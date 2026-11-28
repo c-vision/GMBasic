@@ -9,8 +9,8 @@
 ' Le descrittive (ex namespace parallelo, soppresso) sono wrapper BASIC a 1 argomento che
 ' calcolano `n = UBOUND(a)+1` e chiamano `gs_stats_*`: la libreria è l'unica fonte.
 '
-' Restano nel builtin (non ancora migrate): le famiglie con parametri OPZIONALI
-' (Normal/Lognormal/Logistic/Triangular/Uniform/SkewedNormal), `ZTPoisson`, e le funzioni DICT.
+' Restano nel builtin solo le funzioni con risultato DICT/UDT (Anova, TTest, LinRegress,
+' Describe, ...); distribuzioni, ISF e scalari sono migrate (2026-11-28).
 
 NAMESPACE STATS
 
@@ -232,4 +232,45 @@ END FUNCTION
 DECLARE NATIVE FUNCTION SXN_TRIANGULARISF LIB "gmbstats" ALIAS "gs_basic_triangular_isf" (p AS DOUBLE, min AS DOUBLE, mode AS DOUBLE, max AS DOUBLE) AS DOUBLE
 PUBLIC FUNCTION TriangularIsf(p AS DOUBLE, OPTIONAL min AS DOUBLE = 0.0, OPTIONAL mode AS DOUBLE = 0.5, OPTIONAL max AS DOUBLE = 1.0) AS DOUBLE
     RETURN SXN_TRIANGULARISF(p, min, mode, max)
+END FUNCTION
+
+' ── seconda ondata (2026-11-28): F/T non centrali, ISF, discrete, scalari ──
+PUBLIC DECLARE FUNCTION NCBETASF LIB "gmbstats" ALIAS "gs_basic_nc_beta_sf" (x AS DOUBLE, a AS DOUBLE, b AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCGAMMASF LIB "gmbstats" ALIAS "gs_basic_nc_gamma_sf" (x AS DOUBLE, shape AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCFPDF LIB "gmbstats" ALIAS "gs_basic_nc_f_pdf" (x AS DOUBLE, d1 AS DOUBLE, d2 AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCFCDF LIB "gmbstats" ALIAS "gs_basic_nc_f_cdf" (x AS DOUBLE, d1 AS DOUBLE, d2 AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCFSF LIB "gmbstats" ALIAS "gs_basic_nc_f_sf" (x AS DOUBLE, d1 AS DOUBLE, d2 AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCFPPF LIB "gmbstats" ALIAS "gs_basic_nc_f_ppf" (p AS DOUBLE, d1 AS DOUBLE, d2 AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCFISF LIB "gmbstats" ALIAS "gs_basic_nc_f_isf" (p AS DOUBLE, d1 AS DOUBLE, d2 AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCTPDF LIB "gmbstats" ALIAS "gs_basic_nc_t_pdf" (x AS DOUBLE, df AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCTCDF LIB "gmbstats" ALIAS "gs_basic_nc_t_cdf" (x AS DOUBLE, df AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCTSF LIB "gmbstats" ALIAS "gs_basic_nc_t_sf" (x AS DOUBLE, df AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCTPPF LIB "gmbstats" ALIAS "gs_basic_nc_t_ppf" (p AS DOUBLE, df AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCTISF LIB "gmbstats" ALIAS "gs_basic_nc_t_isf" (p AS DOUBLE, df AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NCCHI2SF LIB "gmbstats" ALIAS "gs_basic_nc_chi2_sf" (x AS DOUBLE, df AS DOUBLE, nc AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION CHIISF LIB "gmbstats" ALIAS "gs_basic_chi_isf" (p AS DOUBLE, k AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION BETAISF LIB "gmbstats" ALIAS "gs_basic_beta_isf" (p AS DOUBLE, a AS DOUBLE, b AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION LOGISTICISF LIB "gmbstats" ALIAS "gs_basic_logistic_isf" (p AS DOUBLE, location AS DOUBLE, scale AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION WEIBULLISF LIB "gmbstats" ALIAS "gs_basic_weibull_isf" (p AS DOUBLE, shape AS DOUBLE, scale AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION PARETOISF LIB "gmbstats" ALIAS "gs_basic_pareto_isf" (p AS DOUBLE, scale AS DOUBLE, shape AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION BERNOULLIPMF LIB "gmbstats" ALIAS "gs_basic_bernoulli_pmf" (x AS DOUBLE, p AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION BINOMIALPMF LIB "gmbstats" ALIAS "gs_basic_binomial_pmf" (x AS DOUBLE, n AS DOUBLE, p AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION POISSONPMF LIB "gmbstats" ALIAS "gs_basic_poisson_pmf" (x AS DOUBLE, lambda AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION GEOMETRICPMF LIB "gmbstats" ALIAS "gs_basic_geometric_pmf" (x AS DOUBLE, p AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION NEGATIVEBINOMIALPMF LIB "gmbstats" ALIAS "gs_basic_negbinom_pmf" (x AS DOUBLE, r AS DOUBLE, p AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION HYPERGEOMETRICPMF LIB "gmbstats" ALIAS "gs_basic_hypergeom_pmf" (x AS DOUBLE, N AS DOUBLE, K AS DOUBLE, n AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION ZTPOISSONPMF LIB "gmbstats" ALIAS "gs_basic_ztpoisson_pmf" (x AS DOUBLE, lambda AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION ZTPOISSONCDF LIB "gmbstats" ALIAS "gs_basic_ztpoisson_cdf" (x AS DOUBLE, lambda AS DOUBLE) AS DOUBLE
+
+PUBLIC DECLARE NATIVE FUNCTION SXN_MODE LIB "gmbstats" ALIAS "gs_basic_mode" (a() AS DOUBLE, n AS LONG) AS DOUBLE
+PUBLIC DECLARE NATIVE FUNCTION SXN_MOMENT LIB "gmbstats" ALIAS "gs_basic_moment" (a() AS DOUBLE, n AS LONG, order AS LONG) AS DOUBLE
+PUBLIC DECLARE NATIVE FUNCTION SXN_IQR LIB "gmbstats" ALIAS "gs_basic_iqr" (a() AS DOUBLE, n AS LONG) AS DOUBLE
+PUBLIC FUNCTION MODE(a() AS DOUBLE) AS DOUBLE
+    RETURN SXN_MODE(a, UBOUND(a) + 1)
+END FUNCTION
+PUBLIC FUNCTION MOMENT(a() AS DOUBLE, order AS LONG) AS DOUBLE
+    RETURN SXN_MOMENT(a, UBOUND(a) + 1, order)
+END FUNCTION
+PUBLIC FUNCTION IQR(a() AS DOUBLE) AS DOUBLE
+    RETURN SXN_IQR(a, UBOUND(a) + 1)
 END FUNCTION

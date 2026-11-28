@@ -86,3 +86,41 @@ double gs_basic_uniform_isf(double p, double a, double b) { return gs_dist_unifo
 double gs_basic_triangular_cdf(double x, double min, double mode, double max) { return gs_dist_triangular_cdf(min, max, mode, x); }
 double gs_basic_triangular_sf(double x, double min, double mode, double max) { return gs_dist_triangular_sf(min, max, mode, x); }
 double gs_basic_triangular_isf(double p, double min, double mode, double max) { return gs_dist_triangular_isf(min, max, mode, p); }
+
+/* ── seconda ondata (2026-11-28): F/T non centrali, ISF, discrete, scalari ── */
+#include <stdint.h>
+#include "gs_nonparam.h"
+
+double gs_basic_nc_f_pdf(double x, double d1, double d2, double nc) { return gs_dist2_nc_f_pdf(x, d1, d2, nc); }
+double gs_basic_nc_f_cdf(double x, double d1, double d2, double nc) { return gs_dist2_nc_f_cdf(x, d1, d2, nc); }
+double gs_basic_nc_f_ppf(double p, double d1, double d2, double nc) { return gs_dist2_nc_f_ppf(p, d1, d2, nc); }
+double gs_basic_nc_f_isf(double p, double d1, double d2, double nc) { return gs_dist2_nc_f_isf(p, d1, d2, nc); }
+double gs_basic_nc_f_sf(double x, double d1, double d2, double nc) { return 1.0 - gs_dist2_nc_f_cdf(x, d1, d2, nc); }
+
+double gs_basic_nc_t_pdf(double x, double df, double nc) { return gs_dist2_nc_t_pdf(x, df, nc); }
+double gs_basic_nc_t_cdf(double x, double df, double nc) { return gs_dist2_nc_t_cdf(x, df, nc); }
+double gs_basic_nc_t_ppf(double p, double df, double nc) { return gs_dist2_nc_t_ppf(p, df, nc); }
+double gs_basic_nc_t_isf(double p, double df, double nc) { return gs_dist2_nc_t_isf(p, df, nc); }
+double gs_basic_nc_t_sf(double x, double df, double nc) { return 1.0 - gs_dist2_nc_t_cdf(x, df, nc); }
+
+double gs_basic_chi_isf(double p, double k) { return gs_dist_chi_ppf(k, 1.0 - p); }
+double gs_basic_beta_isf(double p, double a, double b) { return gs_dist_beta_ppf(a, b, 1.0 - p); }
+double gs_basic_logistic_isf(double p, double loc, double sc) { return gs_dist_logistic_ppf(loc, sc, 1.0 - p); }
+double gs_basic_weibull_isf(double p, double shape, double scale) { return gs_dist_weibull_ppf(shape, scale, 1.0 - p); }
+double gs_basic_pareto_isf(double p, double scale, double shape) { return gs_dist_pareto_ppf(scale, shape, 1.0 - p); }
+
+double gs_basic_bernoulli_pmf(double x, double p) { return gs_dist_bernoulli_pmf(p, (int)x); }
+double gs_basic_binomial_pmf(double x, double n, double p) { return gs_dist_binomial_pmf(p, (int)n, (int)x); }
+double gs_basic_poisson_pmf(double x, double lambda) { return gs_dist_poisson_pmf(lambda, (int)x); }
+double gs_basic_geometric_pmf(double x, double p) { return gs_dist_geometric_pmf(p, (int)x); }
+double gs_basic_negbinom_pmf(double x, double r, double p) { return gs_dist_negbinom_pmf(r, p, (int)x); }
+double gs_basic_hypergeom_pmf(double x, double N, double K, double n) { return gs_dist_hypergeom_pmf((int)N, (int)K, (int)n, (int)x); }
+double gs_basic_ztpoisson_pmf(double x, double lambda) { return gs_dist_ztpoisson_pmf(lambda, (int)x); }
+double gs_basic_ztpoisson_cdf(double x, double lambda) { return gs_dist_ztpoisson_cdf(lambda, (int)x); }
+
+double gs_basic_mode(const double *x, int64_t n) { return gs_mode(x, (int)n); }
+double gs_basic_moment(const double *x, int64_t n, int64_t order) { return gs_moment(x, (int)n, (int)order); }
+double gs_basic_iqr(const double *x, int64_t n) { return gs_iqr(x, (int)n); }
+double gs_basic_nc_beta_sf(double x, double a, double b, double nc) { return 1.0 - gs_dist_nc_beta_cdf(a, b, nc, x); }
+double gs_basic_nc_chi2_sf(double x, double df, double nc) { return 1.0 - gs_dist_nc_chi2_cdf(df, nc, x); }
+double gs_basic_nc_gamma_sf(double x, double shape, double nc) { return 1.0 - gs_dist_nc_gamma_cdf(shape, nc, x); }
