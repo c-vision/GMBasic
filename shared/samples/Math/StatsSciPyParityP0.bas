@@ -19,7 +19,7 @@ SUB Main()
 
   PRINT "iqr      ="; MATH.ROUND(STATS.IQR(x), 6)
 
-  DIM r = STATS.TTEST(x, y)
+  DIM r AS STATS.TestResult = STATS.TTEST(x, y)
   PRINT "ttest    ="; MATH.ROUND(r.Statistic, 6); MATH.ROUND(r.PValue, 6)
   r = STATS.TTESTPAIRED(x, paired)
   PRINT "ttpaired ="; MATH.ROUND(r.Statistic, 6); MATH.ROUND(r.PValue, 6)

@@ -6,7 +6,7 @@ IMPORT STATS
 SUB Main()
   DIM x = {1.0, 2.0, 3.0, 4.0, 5.0}
   DIM y = {3.0, 5.0, 7.0, 9.0, 11.0}
-  DIM r AS STATS.RegressionResult
+  DIM r AS STATS.TestResult
   r = STATS.REGRESS(x, y)
   PRINT "slope="; MATH.ROUND(r.Slope, 6)
   PRINT "intercept="; MATH.ROUND(r.Intercept, 6)

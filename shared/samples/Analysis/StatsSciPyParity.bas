@@ -12,7 +12,7 @@ SUB Main()
     DIM groups(1, 3) AS DOUBLE
     groups = {{2.0, 3.0, 4.0, 5.0}, {4.0, 5.0, 6.0, 7.0}}
 
-    DIM result = STATS.TTEST(x, y)
+    DIM result AS STATS.TestResult = STATS.TTEST(x, y)
     PRINT "TTEST="; CDBL(MATH.ROUND(result.Statistic, 6)); ","; CDBL(MATH.ROUND(result.PValue, 6))
     result = STATS.TTESTPAIRED(x, paired)
     PRINT "PAIRED="; CDBL(MATH.ROUND(result.Statistic, 6)); ","; CDBL(MATH.ROUND(result.PValue, 6))

@@ -4,7 +4,7 @@ IMPORT STATS
 SUB Main()
   DIM x = {2.0, 4.0, 5.0, 7.0, 9.0}
   DIM y = {1.0, 3.0, 6.0, 8.0, 10.0}
-  DIM r = STATS.TTEST(x, y)
+  DIM r AS STATS.TestResult = STATS.TTEST(x, y)
   PRINT "t="; MATH.ROUND(r.Statistic, 6)
   PRINT "p="; MATH.ROUND(r.PValue, 6)
 END SUB

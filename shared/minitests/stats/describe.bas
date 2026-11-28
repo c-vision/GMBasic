@@ -4,7 +4,7 @@
 IMPORT STATS
 SUB Main()
   DIM v = {1.0, 2.0, 3.0, 4.0, 5.0}
-  DIM d = STATS.DESCRIBE(v)
+  DIM d AS STATS.TestResult = STATS.DESCRIBE(v)
   PRINT "n="; d.Nobs
   PRINT "min="; d.Min
   PRINT "max="; d.Max

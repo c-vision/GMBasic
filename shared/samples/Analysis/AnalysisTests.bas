@@ -42,7 +42,7 @@ SUB Main()
     PRINT "--- 1. Regressione Lineare ---"
     
     ' Ora 'RegRes' sarà del tipo nativo 'RegressionResultType' fornito da REGRESSION.
-    DIM RegRes AS STATS.RegressionResult
+    DIM RegRes AS STATS.TestResult
     ' Esegue la regressione OLS
     RegRes = STATS.Regress(DatiX, DatiY)
     

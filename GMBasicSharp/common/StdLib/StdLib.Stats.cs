@@ -1,3 +1,4 @@
+// RETIRED (2026-11-28): STATS non è più registrato; la surface è FFI in stats.inc.
 // FILE: Interpreter.StdLib.Stats.cs
 // ReSharper disable InconsistentNaming
 // ReSharper disable CheckNamespace

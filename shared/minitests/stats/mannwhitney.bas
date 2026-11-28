@@ -5,7 +5,7 @@ IMPORT STATS
 SUB Main()
   DIM lo = {1.0, 2.0, 3.0, 4.0}
   DIM hi = {5.0, 6.0, 7.0, 8.0}
-  DIM r = STATS.MANNWHITNEY(lo, hi)
+  DIM r AS STATS.TestResult = STATS.MANNWHITNEY(lo, hi)
   PRINT "u="; MATH.ROUND(r.Statistic, 6)
   PRINT "p="; MATH.ROUND(r.PValue, 6)
 END SUB

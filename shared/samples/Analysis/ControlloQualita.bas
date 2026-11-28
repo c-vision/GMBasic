@@ -19,7 +19,7 @@ SUB Main()
     DIM linee(2, 3) AS DOUBLE
     ' linea A: stretta intorno a 10; linea B: spostata in alto; linea C: spostata in basso
     linee = {{10.1, 10.3, 9.9, 10.0}, {10.4, 10.6, 10.2, 10.5}, {9.7, 9.9, 9.5, 9.8}}
-    DIM aov AS STATS.AnovaResult
+    DIM aov AS STATS.TestResult
     aov = STATS.Anova(linee)
     PRINT "== 1. ANOVA: le linee differiscono? =="
     PRINT "F = "; MATH.ROUND(aov.FValue, 4)

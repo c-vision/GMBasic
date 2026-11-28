@@ -5,7 +5,7 @@ IMPORT STATS
 SUB Main()
   DIM tb(1, 1) AS DOUBLE
   tb = {{10, 20}, {30, 40}}
-  DIM r = STATS.CHI2CON(tb)
+  DIM r AS STATS.TestResult = STATS.CHI2CON(tb)
   PRINT "chi2="; MATH.ROUND(r.Statistic, 6)
   PRINT "p="; MATH.ROUND(r.PValue, 6)
   PRINT "df="; r.DegreesOfFreedom

@@ -182,7 +182,7 @@ public sealed partial class StdLib : IParserRegistry
         // CreateWorkflowNamespace();  // fuso nel namespace AI (2026-08-28): comandi AI WORKFLOW ...
         CreateConstantsNamespace();
         // CreateMcpNamespace();   // fusa nel namespace AI (2026-08-19): non esiste un namespace MCP
-        CreateStatsNamespace();
+        // STATS è interamente FFI (shared/include/stats.inc, gmbstats): il builtin è ritirato.
         // NUMERICAL è solo FFI su array (shared/include/numerical.inc, gmbmath):
         // il builtin storico è ritirato (le funzioni sono in FFI).
         // FITTING: namespace LIBERATO — ri-esposto via FFI (shared/include/fitting.inc, libgmbstats).

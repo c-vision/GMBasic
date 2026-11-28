@@ -258,7 +258,7 @@ PUBLIC DECLARE FUNCTION BINOMIALPMF LIB "gmbstats" ALIAS "gs_basic_binomial_pmf"
 PUBLIC DECLARE FUNCTION POISSONPMF LIB "gmbstats" ALIAS "gs_basic_poisson_pmf" (x AS DOUBLE, lambda AS DOUBLE) AS DOUBLE
 PUBLIC DECLARE FUNCTION GEOMETRICPMF LIB "gmbstats" ALIAS "gs_basic_geometric_pmf" (x AS DOUBLE, p AS DOUBLE) AS DOUBLE
 PUBLIC DECLARE FUNCTION NEGATIVEBINOMIALPMF LIB "gmbstats" ALIAS "gs_basic_negbinom_pmf" (x AS DOUBLE, r AS DOUBLE, p AS DOUBLE) AS DOUBLE
-PUBLIC DECLARE FUNCTION HYPERGEOMETRICPMF LIB "gmbstats" ALIAS "gs_basic_hypergeom_pmf" (x AS DOUBLE, N AS DOUBLE, K AS DOUBLE, n AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION HYPERGEOMETRICPMF LIB "gmbstats" ALIAS "gs_basic_hypergeom_pmf" (x AS DOUBLE, N AS DOUBLE, K AS DOUBLE, draws AS DOUBLE) AS DOUBLE
 PUBLIC DECLARE FUNCTION ZTPOISSONPMF LIB "gmbstats" ALIAS "gs_basic_ztpoisson_pmf" (x AS DOUBLE, lambda AS DOUBLE) AS DOUBLE
 PUBLIC DECLARE FUNCTION ZTPOISSONCDF LIB "gmbstats" ALIAS "gs_basic_ztpoisson_cdf" (x AS DOUBLE, lambda AS DOUBLE) AS DOUBLE
 
@@ -273,4 +273,94 @@ PUBLIC FUNCTION MOMENT(a() AS DOUBLE, order AS LONG) AS DOUBLE
 END FUNCTION
 PUBLIC FUNCTION IQR(a() AS DOUBLE) AS DOUBLE
     RETURN SXN_IQR(a, UBOUND(a) + 1)
+END FUNCTION
+
+
+' ── terza ondata (2026-11-28): test con risultato composto (struct FFI) ──
+' Tipi restituiti per valore: stesso ordine dei campi delle struct C in
+' gs_dict_abi.c. `DIM r = STATS.TTEST(...)` ne inferisce il tipo.
+
+TYPE TestResult
+  Statistic AS DOUBLE
+  PValue AS DOUBLE
+  DegreesOfFreedom AS DOUBLE
+  FValue AS DOUBLE
+  Slope AS DOUBLE
+  Intercept AS DOUBLE
+  R AS DOUBLE
+  R2 AS DOUBLE
+  Stderr AS DOUBLE
+  StandardError AS DOUBLE
+  Nobs AS DOUBLE
+  Min AS DOUBLE
+  Max AS DOUBLE
+  Mean AS DOUBLE
+  Variance AS DOUBLE
+  Skewness AS DOUBLE
+  Kurtosis AS DOUBLE
+END TYPE
+
+
+PUBLIC DECLARE FUNCTION TTEST LIB "gmbstats" ALIAS "ofx_stats_ttest" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION TTESTPAIRED LIB "gmbstats" ALIAS "ofx_stats_ttest_paired" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION TTESTONESAMPLE LIB "gmbstats" ALIAS "ofx_stats_ttest_1samp" (x() AS DOUBLE, mu AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION ZTEST LIB "gmbstats" ALIAS "ofx_stats_ztest" (x() AS DOUBLE, mu AS DOUBLE, sigma AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION CHI2 LIB "gmbstats" ALIAS "ofx_stats_chi2" (o() AS DOUBLE, e() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION SX_CHI2CON LIB "gmbstats" ALIAS "ofx_stats_chi2con" (t() AS DOUBLE, rows AS LONG, cols AS LONG) AS TestResult
+PUBLIC DECLARE FUNCTION FISHER LIB "gmbstats" ALIAS "ofx_stats_fisher" (a AS LONG, b AS LONG, c AS LONG, d AS LONG) AS TestResult
+PUBLIC DECLARE FUNCTION KS LIB "gmbstats" ALIAS "ofx_stats_ks" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION SHAPIRO LIB "gmbstats" ALIAS "ofx_stats_shapiro" (x() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION NORMALTEST LIB "gmbstats" ALIAS "ofx_stats_normaltest2" (x() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION FTEST LIB "gmbstats" ALIAS "ofx_stats_ftest" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION SX_ANOVA LIB "gmbstats" ALIAS "ofx_stats_anova" (g() AS DOUBLE, sizes() AS LONG, k AS LONG) AS TestResult
+PUBLIC DECLARE FUNCTION SX_KRUSKAL LIB "gmbstats" ALIAS "ofx_stats_kruskal" (g() AS DOUBLE, sizes() AS LONG, k AS LONG) AS TestResult
+PUBLIC DECLARE FUNCTION PEARSONR LIB "gmbstats" ALIAS "ofx_stats_pearsonr" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION SPEARMANR LIB "gmbstats" ALIAS "ofx_stats_spearmanr" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION KENDALLTAU LIB "gmbstats" ALIAS "ofx_stats_kendalltau" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION LINREGRESS LIB "gmbstats" ALIAS "ofx_stats_linregress" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION REGRESS LIB "gmbstats" ALIAS "ofx_stats_regress" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION MANNWHITNEY LIB "gmbstats" ALIAS "ofx_stats_mannwhitney" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION WILCOXON LIB "gmbstats" ALIAS "ofx_stats_wilcoxon" (x() AS DOUBLE, y() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION JARQUEBERA LIB "gmbstats" ALIAS "ofx_stats_jarque_bera" (x() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION SKEWTEST LIB "gmbstats" ALIAS "ofx_stats_skewtest2" (x() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION KURTOSISTEST LIB "gmbstats" ALIAS "ofx_stats_kurtosistest2" (x() AS DOUBLE) AS TestResult
+PUBLIC DECLARE FUNCTION DESCRIBE LIB "gmbstats" ALIAS "ofx_stats_describe2" (x() AS DOUBLE) AS TestResult
+
+' Wrapper per le funzioni che ricevono una matrice di gruppi/tabella 2-D:
+' appiattiscono row-major e passano le dimensioni alla primitiva.
+PUBLIC FUNCTION ANOVA(g AS MATRIX OF (INT, INT, DOUBLE)) AS TestResult
+  DIM k AS LONG = MATRIX.ROWCOUNT(g)
+  DIM cols AS LONG = MATRIX.COLUMNCOUNT(g)
+  DIM f(k * cols - 1) AS DOUBLE
+  DIM sz(k - 1) AS LONG
+  DIM i AS LONG, j AS LONG
+  FOR i = 0 TO k - 1
+    sz(i) = cols
+    FOR j = 0 TO cols - 1 : f(i * cols + j) = MATRIX.GETVALUE(g, i, j) : NEXT j
+  NEXT i
+  RETURN SX_ANOVA(f, sz, k)
+END FUNCTION
+
+PUBLIC FUNCTION KRUSKAL(g AS MATRIX OF (INT, INT, DOUBLE)) AS TestResult
+  DIM k AS LONG = MATRIX.ROWCOUNT(g)
+  DIM cols AS LONG = MATRIX.COLUMNCOUNT(g)
+  DIM f(k * cols - 1) AS DOUBLE
+  DIM sz(k - 1) AS LONG
+  DIM i AS LONG, j AS LONG
+  FOR i = 0 TO k - 1
+    sz(i) = cols
+    FOR j = 0 TO cols - 1 : f(i * cols + j) = MATRIX.GETVALUE(g, i, j) : NEXT j
+  NEXT i
+  RETURN SX_KRUSKAL(f, sz, k)
+END FUNCTION
+
+PUBLIC FUNCTION CHI2CON(t AS MATRIX OF (INT, INT, DOUBLE)) AS TestResult
+  DIM rows AS LONG = MATRIX.ROWCOUNT(t)
+  DIM cols AS LONG = MATRIX.COLUMNCOUNT(t)
+  DIM f(rows * cols - 1) AS DOUBLE
+  DIM i AS LONG, j AS LONG
+  FOR i = 0 TO rows - 1
+    FOR j = 0 TO cols - 1 : f(i * cols + j) = MATRIX.GETVALUE(t, i, j) : NEXT j
+  NEXT i
+  RETURN SX_CHI2CON(f, rows, cols)
 END FUNCTION

@@ -3,7 +3,7 @@ IMPORT STATS
 SUB Main()
   DIM g(1, 3) AS DOUBLE
   g = {{2.0, 3.0, 4.0, 5.0}, {4.0, 5.0, 6.0, 7.0}}
-  DIM aov AS STATS.AnovaResult
+  DIM aov AS STATS.TestResult
   aov = STATS.Anova(g)
   PRINT "F="; MATH.ROUND(aov.FValue, 4)
 END SUB

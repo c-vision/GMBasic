@@ -84,7 +84,7 @@ END SUB
 SUB A_udt()
   DIM x(3) AS DOUBLE = {1, 2, 3, 4}
   DIM y(3) AS DOUBLE = {2.1, 4.2, 6.1, 8.0}
-  DIM r AS STATS.RegressionResult
+  DIM r AS STATS.TestResult
   r = STATS.Regress(x, y)
   PRINT ROUND(r.Slope, 12)
   PRINT ROUND(r.Intercept, 12)
@@ -116,7 +116,7 @@ END SUB
 SUB A_anova()
   DIM g(1, 3) AS DOUBLE
   g = {{2.0, 3.0, 4.0, 5.0}, {4.0, 5.0, 6.0, 7.0}}
-  DIM aov AS STATS.AnovaResult
+  DIM aov AS STATS.TestResult
   aov = STATS.Anova(g)
   PRINT "F="; MATH.ROUND(aov.FValue, 4)
 END SUB
