@@ -3,6 +3,7 @@
 ' progredire Ticker prima di pubblicare CPU-HEAVY-DONE.
 IMPORT SIGNAL
 
+IMPORT NUMERICAL
 SUB HeavyCpu(WG AS WAITGROUP)
   DIM x(4095) AS DOUBLE
   DIM k(4095) AS DOUBLE
@@ -19,9 +20,11 @@ SUB HeavyCpu(WG AS WAITGROUP)
     PRINT "FAIL: CPU result"
   END IF
 
-  DIM spectrum() = NUMERICAL.Fft(x)
-  DIM restored() = NUMERICAL.Ifft(spectrum)
-  IF restored(0, 0) > 0.999 AND restored(0, 0) < 1.001 THEN
+  DIM sp_re(4095) AS DOUBLE, sp_im(4095) AS DOUBLE
+  NUMERICAL.FFT(x, sp_re, sp_im)
+  DIM rs_re(4095) AS DOUBLE, rs_im(4095) AS DOUBLE
+  NUMERICAL.IFFT(sp_re, sp_im, rs_re, rs_im)
+  IF rs_re(0) > 0.999 AND rs_re(0) < 1.001 THEN
     PRINT "CPU-IFFT-OK"
   ELSE
     PRINT "FAIL: CPU IFFT round-trip"

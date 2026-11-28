@@ -5,6 +5,7 @@
 IMPORT SIGNAL
 IMPORT INTERP
 
+IMPORT NUMERICAL
 SUB Main()
   ' RFFT su cos(2*pi*i/8): componenti non negative interleaved (2*(n\2+1) valori).
   DIM x(7) AS DOUBLE
@@ -12,9 +13,12 @@ SUB Main()
   DIM rf() = SIGNAL.RFFT(x)
   PRINT "rfft_ok="; IIF(LEN(rf) > 0, 1, 0)
 
-  ' SolveIvp: dy/dt = -1, y(0)=1 => numero di punti risolti.
+  ' SolveIvp: dy/dt = -1, y(0)=1 => numero di punti risolti (meta(0)).
   DIM y0(0) AS DOUBLE = {1}
-  DIM npts = NUMERICAL.SolveIvp({|t, y| RETURN -1}, y0, 0.0, 1.0)
+  DIM traj(1023) AS DOUBLE
+  DIM meta(1) AS LONG
+  NUMERICAL.SolveIvp(FN(y(), t) AS ARRAY OF DOUBLE => {-1}, y0, 0.0, 1.0, traj, meta)
+  DIM npts = meta(0)
   PRINT "solveivp_n="; npts
 
   ' Irfft (spettro reale): re(0)=1 => irfft(0) = 1/4.

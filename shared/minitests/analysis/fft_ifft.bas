@@ -1,8 +1,11 @@
 ' EXPECT: f00= 3|y00= 0
+IMPORT NUMERICAL
 SUB Main()
   DIM x(3) AS DOUBLE = {0, 1, 2, 3}
-  DIM f = NUMERICAL.Fft(x)
-  PRINT "f00="; MATH.ROUND(f(0,0), 4)
-  DIM y = NUMERICAL.Ifft(f)
-  PRINT "y00="; MATH.ROUND(y(0,0), 4)
+  DIM re(3) AS DOUBLE, im(3) AS DOUBLE
+  NUMERICAL.FFT(x, re, im)
+  PRINT "f00="; MATH.ROUND(re(0), 4)
+  DIM yr(3) AS DOUBLE, yi(3) AS DOUBLE
+  NUMERICAL.IFFT(re, im, yr, yi)
+  PRINT "y00="; MATH.ROUND(yr(0), 4)
 END SUB

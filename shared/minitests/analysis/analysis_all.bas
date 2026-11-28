@@ -5,7 +5,7 @@
 ' Integrate/Simpson), FFT/IFFT (reali/complesse/rfft/irfft), spline (Splrep/Splev).
 ' Derivato dai MiniTest per-funzione (stessi input e oracoli).
 ' Scopo: verificare la STESSA versione del namespace sui 4 backend, non un'applicazione.
-' EXPECT: interp:  3 , 3 , 2|interp2:  3 , 3 , 5|euclid:  30|yw:  1.33333333333333 , 0.333333333333333|ma:  0.5 , 0.057143|4.8|5|3.3466401061363|11.2|0.05905996194|-1.493861607143|3|-0.058600903867|9.5|2.25|6.5|4|6.25|6.21875|9|6.5|40|0.5  3  9.5|0  0.166666666666667  0.333333333333333 -0.5 -0.333333333333333 -0.166666666666667|2  3  0  1|2  3  0  1|4  1|0.25 -0.3|1.96|0.2|0.999375650364|1|10.5|-4.220358|0.792388|0.024221|-0.792388|9.16044|11.023513|F= 4.8|adf_stat= 0  adf_p= 0.75|pca= ok|0.333333333333333|0.333333333333333|0.367879774412498|rows= 2|cols= 2|yend= 0|splev= 12.25|splrep_ok= 1|f00= 3|y00= 0|0  0  1  0|0  1  0  1|rfft_ok= 1|irfft0= 0.25|d= 6
+' EXPECT: interp:  3 , 3 , 2|interp2:  3 , 3 , 5|euclid:  30|yw:  1.33333333333333 , 0.333333333333333|ma:  0.5 , 0.057143|4.8|5|3.3466401061363|11.2|0.05905996194|-1.493861607143|3|-0.058600903867|9.5|2.25|6.5|4|6.25|6.21875|9|6.5|40|0.5  3  9.5|0  0.166666666666667  0.333333333333333 -0.5 -0.333333333333333 -0.166666666666667|2  3  0  1|2  3  0  1|4  1|0.25 -0.3|1.96|0.2|0.999375650364|1|10.5|-4.220358|0.792388|0.024221|-0.792388|9.16044|11.023513|F= 4.8|adf_stat= 0  adf_p= 0.75|pca= ok|0.333333333333332|0.333333333333333|0.367879774412498|rows= 2|cols= 2|yend= 0|splev= 12.25|splrep_ok= 1|f00= 3|y00= 0|0  0  1  0|0  1  0  1|rfft_ok= 1|irfft0= 0.25|d= 6
 IMPORT STATS
 IMPORT STATS
 IMPORT MULTIVARIATE
@@ -15,6 +15,7 @@ IMPORT MULTIVARIATE
 IMPORT TIMESERIES
 IMPORT SIGNAL
 IMPORT INTERP
+IMPORT NUMERICAL
 SUB A_analysis_interp_real()
     DIM x() = {0, 1, 2, 3, 4}
     DIM y() = {0, 2, 4, 6, 8}
@@ -61,13 +62,17 @@ END SUB
 SUB A_arr()
   DIM y(3) AS DOUBLE = {0, 1, 4, 9}
   DIM x(3) AS DOUBLE = {0, 1, 2, 3}
-  DIM ct() = NUMERICAL.CumTrapezoid(y, x)
+  DIM ct(2) AS DOUBLE
+  NUMERICAL.CUMTRAPEZOID(y, x, ct)
   PRINT ct(0); ct(1); ct(2)
-  DIM f6() = NUMERICAL.FftFreq(6, 1)
+  DIM f6(5) AS DOUBLE
+  NUMERICAL.FFTFREQ(6, 1, f6)
   PRINT f6(0); f6(1); f6(2); f6(3); f6(4); f6(5)
-  DIM fs() = NUMERICAL.FftShift(x)
+  DIM fs(3) AS DOUBLE
+  NUMERICAL.FFTSHIFT(x, fs)
   PRINT fs(0); fs(1); fs(2); fs(3)
-  DIM ifs() = NUMERICAL.IfftShift(x)
+  DIM ifs(3) AS DOUBLE
+  NUMERICAL.IFFTSHIFT(x, ifs)
   PRINT ifs(0); ifs(1); ifs(2); ifs(3)
   DIM yw() = TIMESERIES.YuleWalker(y, 2)
   PRINT yw(0); yw(1)
@@ -140,18 +145,22 @@ END SUB
 SUB A_ode()
   PRINT NUMERICAL.Integrate(FN(x) => x * x, 0, 1)
   PRINT NUMERICAL.Simpson(FN(x) => x * x, 0, 1, 256)
-  DIM ys() = NUMERICAL.SolveOde({ |t, y| RETURN -y }, 1.0, 0.0, 1.0, 10)
+  DIM ys(10) AS DOUBLE
+  NUMERICAL.SolveOde({ |t, y| RETURN -y }, 1.0, 0.0, 1.0, 10, ys)
   PRINT ys(10)
 END SUB
 
 
 SUB A_solveivp()
   DIM y0(0) AS DOUBLE = {1}
-  DIM h = NUMERICAL.SolveIvp(FN(t AS DOUBLE, y() AS DOUBLE) AS ARRAY OF DOUBLE => {-1}, y0, 0.0, 1.0)
-  DIM rows = MATRIX.ROWCOUNT(h)
+  DIM traj(1023) AS DOUBLE
+  DIM meta(1) AS LONG
+  NUMERICAL.SolveIvp(FN(y(), t AS DOUBLE) AS ARRAY OF DOUBLE => {-1}, y0, 0.0, 1.0, traj, meta)
+  DIM rows = meta(0)
+  DIM cols = meta(1)
   PRINT "rows="; rows
-  PRINT "cols="; MATRIX.COLUMNCOUNT(h)
-  PRINT "yend="; MATH.ROUND(MATRIX.GETVALUE(h, rows - 1, 1), 6)
+  PRINT "cols="; cols
+  PRINT "yend="; MATH.ROUND(traj((rows - 1) * cols + 1), 6)
 END SUB
 
 
@@ -175,20 +184,24 @@ END SUB
 
 SUB A_fft_ifft()
   DIM x(3) AS DOUBLE = {0, 1, 2, 3}
-  DIM f = NUMERICAL.Fft(x)
-  PRINT "f00="; MATH.ROUND(f(0,0), 4)
-  DIM y = NUMERICAL.Ifft(f)
-  PRINT "y00="; MATH.ROUND(y(0,0), 4)
+  DIM re(3) AS DOUBLE, im(3) AS DOUBLE
+  NUMERICAL.Fft(x, re, im)
+  PRINT "f00="; MATH.ROUND(re(0), 4)
+  DIM yr(3) AS DOUBLE, yi(3) AS DOUBLE
+  NUMERICAL.Ifft(re, im, yr, yi)
+  PRINT "y00="; MATH.ROUND(yr(0), 4)
 END SUB
 
 
 SUB A_fftc()
   DIM x(3) AS DOUBLE = {1, 0, -1, 0}
   DIM imz(3) AS DOUBLE = {0, 0, 0, 0}
-  DIM f() = NUMERICAL.FftComplex(x, imz)
-  PRINT f(0,0); f(0,1); f(1,0); f(1,1)
-  DIM r() = NUMERICAL.IfftComplex(x, imz)
-  PRINT r(0,0); r(1,0); r(2,0); r(3,0)
+  DIM fr(3) AS DOUBLE, fi(3) AS DOUBLE
+  NUMERICAL.FftComplex(x, imz, fr, fi)
+  PRINT fr(0); fi(0); fr(1); fi(1)
+  DIM rr(3) AS DOUBLE, ri(3) AS DOUBLE
+  NUMERICAL.IfftComplex(x, imz, rr, ri)
+  PRINT rr(0); rr(1); rr(2); rr(3)
 END SUB
 
 

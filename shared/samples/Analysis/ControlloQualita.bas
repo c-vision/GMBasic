@@ -12,6 +12,7 @@
 IMPORT STATS
 
 IMPORT MULTIVARIATE
+IMPORT NUMERICAL
 SUB Main()
     ' ── 1. ANOVA: tre linee, quattro pezzi ciascuna ──────────────────────────
     ' Se le medie delle linee fossero uguali, F sarebbe vicino a 0 e P alto.
@@ -56,7 +57,8 @@ SUB Main()
     FOR i = 0 TO 31
         segnale(i) = SIN(2 * MATH.PI() * 4 * i / 32.0)
     NEXT i
-    DIM spettro = NUMERICAL.Fft(segnale)
+    DIM spettro_re(31) AS DOUBLE, spettro_im(31) AS DOUBLE
+    NUMERICAL.FFT(segnale, spettro_re, spettro_im)
     PRINT "== 3. FFT: dove sta il picco? =="
     ' Si confronta il modulo della riga 4 con quello delle righe 1..3 e 5..7.
     DIM picco AS LONG
@@ -65,7 +67,7 @@ SUB Main()
     massimo = 0
     FOR i = 0 TO 15
         DIM modulo AS DOUBLE
-        modulo = SQR(spettro(i, 0) * spettro(i, 0) + spettro(i, 1) * spettro(i, 1))
+        modulo = SQR(spettro_re(i) * spettro_re(i) + spettro_im(i) * spettro_im(i))
         IF modulo > massimo THEN
             massimo = modulo
             picco = i
@@ -77,8 +79,9 @@ SUB Main()
     ' ── 4. Ritorno al dominio del tempo (IFFT) ───────────────────────────────
     ' La trasformata è reversibile: ricostruendo il segnale si ritrova il valore
     ' di partenza in ogni punto (qui il primo e l'ottavo).
-    DIM ricostruito = NUMERICAL.Ifft(spettro)
+    DIM ric_re(31) AS DOUBLE, ric_im(31) AS DOUBLE
+    NUMERICAL.IFFT(spettro_re, spettro_im, ric_re, ric_im)
     PRINT "== 4. IFFT: il segnale torna indietro =="
-    PRINT "punto 0:  "; MATH.ROUND(ricostruito(0, 0), 6); " (originale "; MATH.ROUND(segnale(0), 6); ")"
-    PRINT "punto 8:  "; MATH.ROUND(ricostruito(8, 0), 6); " (originale "; MATH.ROUND(segnale(8), 6); ")"
+    PRINT "punto 0:  "; MATH.ROUND(ric_re(0), 6); " (originale "; MATH.ROUND(segnale(0), 6); ")"
+    PRINT "punto 8:  "; MATH.ROUND(ric_re(8), 6); " (originale "; MATH.ROUND(segnale(8), 6); ")"
 END SUB

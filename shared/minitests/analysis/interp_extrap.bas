@@ -5,6 +5,7 @@
 ' EXPECT: extrap= 6 |-2|step= 4 | 0
 IMPORT TIMESERIES
 
+IMPORT NUMERICAL
 SUB Main()
   DIM x() = {0, 1, 2}
   DIM y() = {0, 2, 4}

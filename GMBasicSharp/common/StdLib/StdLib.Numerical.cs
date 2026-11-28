@@ -1,3 +1,4 @@
+// RETIRED (2026-11-28): NUMERICAL non è più registrato; la surface è FFI in numerical.inc.
 using System.Collections.Immutable;
 
 namespace Basic;

@@ -1,4 +1,5 @@
 ' EXPECT: d= 6
+IMPORT NUMERICAL
 SUB Main()
   DIM d = NUMERICAL.Differentiate(FN(x AS DOUBLE) AS DOUBLE => x * x, 3.0)
   PRINT "d="; MATH.ROUND(d, 6)

@@ -2,6 +2,7 @@
 ' Oracoli: scipy 1.18.
 IMPORT SIGNAL
 
+IMPORT NUMERICAL
 SUB Main()
   ' firwin(11, 0.2, 'lowpass', 'hann') → tap centrale 0.4 (DC gain 2·fc)
   DIM fc(0) AS DOUBLE = {0.2}
@@ -16,8 +17,13 @@ SUB Main()
 
   ' solve_ivp: y' = y, y(0)=1 → y(1) = e ≈ 2.71828
   DIM y0(0) AS DOUBLE = {1}
-  h = NUMERICAL.SolveIvp(FN(t AS DOUBLE, y() AS DOUBLE) AS ARRAY OF DOUBLE => {y(0)}, y0, 0, 1)
-  n = MATRIX.ROWCOUNT(h)
+  DIM traj(1023) AS DOUBLE
+  DIM meta(1) AS LONG
+  NUMERICAL.SolveIvp(FN(y() AS DOUBLE, t AS DOUBLE) AS ARRAY OF DOUBLE => {y(0)}, y0, 0, 1, traj, meta)
+  DIM n AS LONG
+  DIM cols AS LONG
+  n = meta(0)
+  cols = meta(1)
   PRINT "ivprows  ="; n
-  PRINT "ivpyend  ="; MATRIX.GETVALUE(h, n - 1, 1)
+  PRINT "ivpyend  ="; traj((n - 1) * cols + 1)
 END SUB

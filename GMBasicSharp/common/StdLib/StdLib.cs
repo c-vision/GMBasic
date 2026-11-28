@@ -183,7 +183,8 @@ public sealed partial class StdLib : IParserRegistry
         CreateConstantsNamespace();
         // CreateMcpNamespace();   // fusa nel namespace AI (2026-08-19): non esiste un namespace MCP
         CreateStatsNamespace();
-        CreateNumericalNamespace();
+        // NUMERICAL è solo FFI su array (shared/include/numerical.inc, gmbmath):
+        // il builtin storico è ritirato (le funzioni sono in FFI).
         // FITTING: namespace LIBERATO — ri-esposto via FFI (shared/include/fitting.inc, libgmbstats).
         // SIMULATION: namespace LIBERATO — ri-esposto via FFI (shared/include/simulation.inc, libgmbstats).
         // REGRESSION: namespace eliminato 2026-11-08 — REGRESS vive in STATS

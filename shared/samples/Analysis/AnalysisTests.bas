@@ -20,6 +20,7 @@ IMPORT MULTIVARIATE
 IMPORT TIMESERIES
 IMPORT JSON
 
+IMPORT NUMERICAL
 SUB Main()
     CLS
     PRINT "╔════════════════════════════════════════════════════════════════════════╗"
@@ -89,16 +90,15 @@ SUB Main()
     PRINT "--- 4. Fast Fourier Transform (FFT) ---"
     
     DIM Signal(8) AS DOUBLE = {1, 1, 1, 1, 0, 0, 0, 0}
-    DIM FftRes() = NUMERICAL.Fft(Signal)
-    ' FFT ritorna una matrice n x 2 (colonna 0 = parte reale, colonna 1 = parte immaginaria —
-    ' vedi CommonLib/Numerics/FFT.cs). MathNet applica scaling simmetrico 1/sqrt(N) sia in
-    ' avanti che all'indietro (FourierOptions.Default), quindi bin 0 NON è la somma grezza del
-    ' segnale ma somma/sqrt(N) — il valore esatto conta meno del fatto che il round-trip
-    ' FFT->IFFT sotto ricostruisca il segnale originale.
-    PRINT "FFT Result bin 0 (re, im):"; FORMAT(FftRes(0, 0), "0.0"); ", "; FORMAT(FftRes(0, 1), "0.0")
+    DIM FftRe(8) AS DOUBLE, FftIm(8) AS DOUBLE
+    NUMERICAL.FFT(Signal, FftRe, FftIm)
+    ' FFT FFI: re/im separati, scaling simmetrico 1/sqrt(N) (convenzione storica
+    ' MathNet). Il round-trip FFT→IFFT ricostruisce il segnale originale.
+    PRINT "FFT Result bin 0 (re, im):"; FORMAT(FftRe(0), "0.0"); ", "; FORMAT(FftIm(0), "0.0")
 
-    DIM IfftRes() = NUMERICAL.Ifft(FftRes)
-    PRINT "IFFT (Ricostruzione):"; FORMAT(IfftRes(0, 0), "0.0"); " (Atteso ~1.0)"
+    DIM IfftRe(8) AS DOUBLE, IfftIm(8) AS DOUBLE
+    NUMERICAL.IFFT(FftRe, FftIm, IfftRe, IfftIm)
+    PRINT "IFFT (Ricostruzione):"; FORMAT(IfftRe(0), "0.0"); " (Atteso ~1.0)"
     PRINT
     
     ' --- 5. INTERPOLAZIONE E CALCOLO ---

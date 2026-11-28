@@ -3,6 +3,7 @@
 ' per YuleWalker/MaCoefficients. Compagno del MiniTest analysis_interp_real.bas.
 IMPORT TIMESERIES
 
+IMPORT NUMERICAL
 SUB Main()
     DIM x() = {0, 1, 2, 3, 4}
     DIM y() = {0, 2, 4, 6, 8}
