@@ -239,6 +239,11 @@ typedef enum {
      * 1=PLAY, 2=FILTER, 3=PLAY PAUSE/RESUME/STOP con l'azione in `flag`), argomenti in
      * net_args; per PLAY LOOP … TIMES n le ripetizioni stanno in `go_wait`. Append-only. */
     GMB_STMT_AUDIO,
+    /* POKE (2026-11-28): `POKE indirizzo, valore` sulla memoria VIRTUALE del programma
+     * (src/gmb_peek.c): indirizzo in file_num, valore in print_args[0] con nprint=1.
+     * Indirizzo fuori area = errore runtime esplicito, mai una scrittura fuori limite.
+     * Append-only. */
+    GMB_STMT_MEMORY_POKE,
 } gmb_stmt_kind_t;
 typedef struct gmb_window { const char* name; const char* action; const char* style; int flag; } gmb_window_t;
 

@@ -1499,6 +1499,26 @@ static gmb_stmt_t* gmb_p_parse_stmt_impl(gmb_parser_t* p, bool* multiline)
         return gmb_p_parse_gfx(p, line);
     {
         const gmb_token_t* nx = gmb_p_peek(p, 1);
+        /* DESIGN e POKE (2026-11-28): non sono token del registry, quindi non hanno un
+         * case nel dispatch: si riconosce la PAROLA all'inizio dello statement (soft
+         * keyword, come Start/Into). `DESIGN = …` / `POKE = …` restano assegnazioni. */
+        if (gmb_p_tok_is_soft_keyword(t, "DESIGN") && !(nx && nx->kind == GMB_TOK_Equal))
+            return gmb_p_parse_gfx(p, line);
+        if (gmb_p_tok_is_soft_keyword(t, "POKE") && !(nx && nx->kind == GMB_TOK_Equal)) {
+            /* POKE indirizzo, valore — memoria VIRTUALE del programma (src/gmb_peek.c):
+             * indirizzo in file_num, valore in print_args[0] (nprint=1). */
+            gmb_p_adv(p);
+            gmb_stmt_t* s = gmb_stmt_new(GMB_STMT_MEMORY_POKE, line);
+            s->file_num = gmb_p_parse_expr(p);
+            if (!gmb_p_match(p, GMB_TOK_Comma)) {
+                gmb_p_set_err(p, "POKE: atteso ',' fra indirizzo e valore", line);
+                return s;
+            }
+            s->print_args = (gmb_expr_t**)calloc(1, sizeof(gmb_expr_t*));
+            s->print_args[0] = gmb_p_parse_expr(p);
+            s->nprint = 1;
+            return s;
+        }
         bool gfx_cmd = (t->kind == GMB_TOK_Screen || t->kind == GMB_TOK_TextMode || t->kind == GMB_TOK_Sync || t->kind == GMB_TOK_Point ||
                         t->kind == GMB_TOK_ScreenSet || t->kind == GMB_TOK_PSet || t->kind == GMB_TOK_Preset ||
                         t->kind == GMB_TOK_Circle || t->kind == GMB_TOK_Paint || t->kind == GMB_TOK_Font ||

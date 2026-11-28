@@ -235,6 +235,21 @@ gmb_stmt_t* gfx_stmt(gmb_parser_t* p, int sub, int argc, int line) {
 gmb_stmt_t* gmb_p_parse_gfx(gmb_parser_t* p, int line)
 {
     const gmb_token_t* t = gmb_p_cur(p);
+    if (gmb_p_tok_is_soft_keyword(t, "DESIGN")) {
+        /* DESIGN id, righe$ (2026-11-28) — immagine definita da righe ASCII: id in
+         * net_args[0], stringa delle righe in net_args[1]; sub 65 → gmb_gfx_design.
+         * Non e' un token del registry: si riconosce la parola (soft keyword), e
+         * `DESIGN = …` resta un'assegnazione (gate in gmb_parser_statements.c). */
+        gmb_p_adv(p);
+        gmb_stmt_t* s = gfx_stmt(p, 65, 2, line);
+        s->net_args[0] = gmb_p_parse_expr(p);
+        if (!gmb_p_match(p, GMB_TOK_Comma)) {
+            gmb_p_set_err(p, "DESIGN: atteso ',' fra l'id e le righe ASCII", line);
+            return s;
+        }
+        s->net_args[1] = gmb_p_parse_expr(p);
+        return s;
+    }
     if (t->kind == GMB_TOK_Sync) {
         gmb_p_adv(p);
         return gfx_stmt(p, 2, 0, line);

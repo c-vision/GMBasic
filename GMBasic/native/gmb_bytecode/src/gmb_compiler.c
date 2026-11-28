@@ -4388,6 +4388,12 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         cc_label(c, lbl);
     }
     switch (s->kind) {
+    case GMB_STMT_MEMORY_POKE:
+        /* POKE della memoria virtuale del programma: il motore è nel runtime condiviso
+         * (src/gmb_peek.c) e su questa gamba non è collegato. Errore ESPLICITO in
+         * compilazione, non una scrittura silenziosa che poi non si ritrova. */
+        cc_err(c, "POKE non ancora supportato su questa gamba (C99Native sì)");
+        return;
     case GMB_STMT_PRINT: {
         /* PRINT USING: il formattatore a campi è nel runtime condiviso (§0bis) e su questa
          * gamba non è ancora collegato. Errore ESPLICITO in compilazione, non una stampa
@@ -7002,6 +7008,7 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             case 9:  code = 217; argc = 6; break;                                  /* LINE x1,y1,x2,y2[,c[,style]] */
             case 10: code = 218; argc = 5; break;                                  /* CIRCLE x,y,r[,c[,aspect]] */
             case 11: code = 219; argc = 4; break;                                  /* PAINT x,y[,fill[,border]] */
+            case 65: cc_err(c, "DESIGN non ancora supportato su questa gamba (C99Native sì)"); return;
             default: cc_err(c, "statement grafico non supportato dal chunk compiler"); return;
         }
         for (int i = 0; i < argc; i++) {
