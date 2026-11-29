@@ -23,6 +23,7 @@
 #include "gmb_vm_value.h"
 #include "gmb_commonlib.h"
 #include "gmb_graphics.h"
+#include "gmb_peek.h"   /* POKE/MEMORY_POKE: memoria virtuale del programma (gmb_peek.c) */
 #include "gmb_network.h"
 #include "gmb_matrix.h"
 #include "gmb_audio.h"   /* SOUND/PLAY: varianti asincrone + park del task (OP_AUDIO_CMD, §0ter) */
@@ -6540,6 +6541,34 @@ char mp[1024]; vm_pop_str(task, mp, sizeof(mp));
 push_num_entry(task, (double)gmb_mmap_open(mp), GMB_BT_NUMBER);
 return;
 }
+/* POKE indirizzo, valore (GMB_SC_MEMORY_POKE = 529): memoria VIRTUALE del programma (64 KB).
+ * Sorgente UNICA = runtime C condiviso (gmb_peek.c, la stessa che IL/PCode/C99Native usano via
+ * gmb_poke): nessuna copia qui. Indirizzo fuori area = errore ESPLICITO e catturabile
+ * (gmb_raise_basic_error → TRY/CATCH → ON ERROR, come PCode RaiseBasicError e IL Throw),
+ * mai un clamp silenzioso. */
+static void vm_sys_memory_poke(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double v, addr;
+    vm_pop_num(task, &v);
+    vm_pop_num(task, &addr);
+    if (addr < 0.0 || addr > (double)(GMB_PEEK_SIZE - 1) || gmb_poke((unsigned int)addr, (int)v) < 0)
+        gmb_raise_basic_error(task, 5 /* Illegal function call */,
+            "POKE: indirizzo fuori dall'area di memoria virtuale (0..65535)");
+}
+
+/* DESIGN id, righe$ (GMB_SC_DESIGN = 530): immagine da righe ASCII → texture sprite.
+ * Sorgente UNICA = gmb_gfx_design (runtime grafico condiviso); il motivo dell'errore arriva da
+ * gmb_gfx_design_error() e finisce in ON ERROR. */
+static void vm_sys_design(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    char rows[8192];
+    double id;
+    vm_pop_str(task, rows, sizeof(rows));
+    vm_pop_num(task, &id);
+    if (gmb_gfx_design((int)id, rows) < 0)
+        gmb_raise_basic_error(task, 5 /* Illegal function call */, gmb_gfx_design_error());
+}
+
 static void vm_sys_memmap_peek(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code; (void)argc;
 double off; gmb_stack_entry_t h;
@@ -7309,6 +7338,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_WINDOW_RESIZE, vm_sys_delegate_tui },
     { GMB_SC_CONTROL_LAST_HANDLE, vm_sys_delegate_tui },
     { GMB_SC_TUI_SPLITTER, vm_sys_delegate_tui },
+    /* PALETTE dei comandi (overlay Ctrl+K): registro/filtro/tasto e azione scelta —
+     * `gmb_palette_command_n` del runtime condiviso, come le altre gambe. */
+    { GMB_SC_PALETTE_COMMAND, vm_sys_delegate_tui },
     { GMB_SC_TUI_CONTEXTMENU, vm_sys_delegate_tui },
     { 411, vm_sys_delegate_tui }, { 412, vm_sys_delegate_tui }, { 413, vm_sys_delegate_tui },
     { 414, vm_sys_delegate_tui }, { 415, vm_sys_delegate_tui }, { 416, vm_sys_delegate_tui },
@@ -7539,6 +7571,8 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_MEMORYMAP_OPEN, vm_sys_memmap_open },
     { GMB_SC_MEMORYMAP_PEEK, vm_sys_memmap_peek },
     { GMB_SC_MEMORYMAP_POKE, vm_sys_memmap_poke },
+    { GMB_SC_MEMORY_POKE, vm_sys_memory_poke },
+    { GMB_SC_DESIGN, vm_sys_design },
     { GMB_SC_MEMORYMAP_READBYTES, vm_sys_memmap_readbytes },
     { GMB_SC_MEMORYMAP_WRITEBYTES, vm_sys_memmap_writebytes },
     { GMB_SC_FILE_LOCK, vm_sys_lock_342 },       /* FILE_LOCK */
@@ -15921,6 +15955,23 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     case 0: /* ADD a, b (in place su a) */
                     case 1: /* SUB a, b */
                     {
+                        gmb_obj_shared_val_t* A = (argCount >= 1 && ordered[0].type == 2)
+                            ? (gmb_obj_shared_val_t*)ordered[0].ref : NULL;
+                        if (A && A->list)
+                        {
+                            gmb_obj_shared_val_t* B = (argCount >= 2 && ordered[1].type == 2)
+                                ? (gmb_obj_shared_val_t*)ordered[1].ref : NULL;
+                            int an = (int)gmb_list_count(*A->list);
+                            for (int i = 0; i < an; i++)
+                            {
+                                double av = gmb_val_to_double(gmb_list_get(*A->list, i));
+                                double bv = (B && B->list && i < (int)gmb_list_count(*B->list))
+                                    ? gmb_val_to_double(gmb_list_get(*B->list, i))
+                                    : (argCount >= 2 ? ordered[1].num : 0.0);
+                                gmb_list_set(A->list, i, gmb_make_val_double(subCode == 0 ? av + bv : av - bv));
+                            }
+                            break;
+                        }
                         int64_t a = (int64_t)(argCount >= 1 ? ordered[0].num : -1);
                         int64_t b = (int64_t)(argCount >= 2 ? ordered[1].num : -1);
                         if (subCode == 0) gmb_vector_add(a, b); else gmb_vector_sub(a, b);
@@ -15929,13 +15980,39 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     case 2: /* MUL a, s */
                     case 3: /* DIV a, s */
                     {
+                        gmb_obj_shared_val_t* A = (argCount >= 1 && ordered[0].type == 2)
+                            ? (gmb_obj_shared_val_t*)ordered[0].ref : NULL;
+                        if (A && A->list)
+                        {
+                            gmb_obj_shared_val_t* B = (argCount >= 2 && ordered[1].type == 2)
+                                ? (gmb_obj_shared_val_t*)ordered[1].ref : NULL;
+                            double s = (argCount >= 2 ? ordered[1].num : 0.0);
+                            int an = (int)gmb_list_count(*A->list);
+                            for (int i = 0; i < an; i++)
+                            {
+                                double av = gmb_val_to_double(gmb_list_get(*A->list, i));
+                                double bv = (B && B->list && i < (int)gmb_list_count(*B->list))
+                                    ? gmb_val_to_double(gmb_list_get(*B->list, i)) : s;
+                                gmb_list_set(A->list, i, gmb_make_val_double(subCode == 2 ? av * bv : av / bv));
+                            }
+                            break;
+                        }
                         int64_t a = (int64_t)(argCount >= 1 ? ordered[0].num : -1);
                         double s = (argCount >= 2 ? ordered[1].num : 0);
                         if (subCode == 2) gmb_vector_mul(a, s); else gmb_vector_div(a, s);
                         break;
                     }
-                    case 4: /* SET v, i, val */
+                    case 4: /* SET v, val (array) / SET v, i, val (handle) */
                     {
+                        gmb_obj_shared_val_t* A = (argCount >= 1 && ordered[0].type == 2)
+                            ? (gmb_obj_shared_val_t*)ordered[0].ref : NULL;
+                        if (A && A->list)
+                        {
+                            double val = (argCount >= 2 ? ordered[1].num : 0.0);
+                            int an = (int)gmb_list_count(*A->list);
+                            for (int i = 0; i < an; i++) gmb_list_set(A->list, i, gmb_make_val_double(val));
+                            break;
+                        }
                         int64_t v = (int64_t)(argCount >= 1 ? ordered[0].num : -1);
                         int i = (int)(argCount >= 2 ? ordered[1].num : 0);
                         gmb_vector_set(v, i, argCount >= 3 ? ordered[2].num : 0);
@@ -15943,16 +16020,37 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     }
                     case 5: /* FILLRANDOM v, lo, hi */
                     {
+                        gmb_obj_shared_val_t* A = (argCount >= 1 && ordered[0].type == 2)
+                            ? (gmb_obj_shared_val_t*)ordered[0].ref : NULL;
+                        double lo = (argCount >= 2 ? ordered[1].num : 0.0);
+                        double hi = (argCount >= 3 ? ordered[2].num : 1.0);
+                        if (A && A->list)
+                        {
+                            int an = (int)gmb_list_count(*A->list);
+                            for (int i = 0; i < an; i++)
+                                gmb_list_set(A->list, i, gmb_make_val_double(lo + (hi - lo) * gmb_rnd()));
+                            break;
+                        }
                         int64_t v = (int64_t)(argCount >= 1 ? ordered[0].num : -1);
-                        gmb_vector_fill_random(v, argCount >= 2 ? ordered[1].num : 0,
-                                              argCount >= 3 ? ordered[2].num : 1);
+                        gmb_vector_fill_random(v, lo, hi);
                         break;
                     }
                     case 6: /* WRAP v, min, max */
                     {
+                        gmb_obj_shared_val_t* A = (argCount >= 1 && ordered[0].type == 2)
+                            ? (gmb_obj_shared_val_t*)ordered[0].ref : NULL;
+                        double mn = (argCount >= 2 ? ordered[1].num : 0.0);
+                        double mx = (argCount >= 3 ? ordered[2].num : 0.0);
+                        if (A && A->list)
+                        {
+                            int an = (int)gmb_list_count(*A->list);
+                            for (int i = 0; i < an; i++)
+                                gmb_list_set(A->list, i, gmb_make_val_double(
+                                    gmb_wrap_range(gmb_val_to_double(gmb_list_get(*A->list, i)), mn, mx)));
+                            break;
+                        }
                         int64_t v = (int64_t)(argCount >= 1 ? ordered[0].num : -1);
-                        gmb_vector_wrap(v, argCount >= 2 ? ordered[1].num : 0,
-                                       argCount >= 3 ? ordered[2].num : 1);
+                        gmb_vector_wrap(v, mn, mx);
                         break;
                     }
                     case 7: /* ADDWRAP v, src, min, max (verbo su due parole) */
