@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 static const gmb_tokenkind_t gmb_tk_nx2_end_toks[] = { GMB_TOK_Newline, GMB_TOK_Colon, GMB_TOK_Eof };
+/* ParseMatchValueExpr del parser C#: gerarchia completa MENO il delimitatore `=>` della
+ * clausola e le postfisse IS/HAS/IN (vedi gmb_parser_expressions.c). Serve solo a questo file. */
+gmb_expr_t* gmb_p_parse_match_value(gmb_parser_t* p);   /* ParseMatchValueExpr */
 static int gmb_tk_nx2_end_in(gmb_tokenkind_t k)
 {
     for (unsigned i = 0; i < sizeof(gmb_tk_nx2_end_toks) / sizeof(gmb_tk_nx2_end_toks[0]); i++)
@@ -242,6 +245,120 @@ gmb_stmt_t* gmb_p_parse_select_case(gmb_parser_t* p, int line, bool* multiline)
             continue;
         }
         gmb_p_adv(p);
+    }
+    return s;
+}
+
+/* MATCH <expr> ... CASE <pattern> => body ... END MATCH (pattern matching stile Rust).
+ * Speculare a Parser.Stmt.Branches.cs (ParseMatchStatement) e a Compiler.VisitMatchStatement:
+ * l'espressione è valutata UNA volta, ogni clausola ha UN test (niente liste OR-ate) e
+ * matcha se il test è vero; `CASE _` matcha sempre e chiude la ricerca (un CASE _ seguito
+ * da altre clausole rende irraggiungibile quelle dopo, come nelle altre gambe).
+ * Pattern riconosciuti: valore semplice, range `lo TO hi`, `CASE IS <op> val`, `CASE _`.
+ * NON supportati da nessuna gamba (IL lancia NotSupportedException, il p-code non ha
+ * binding di variabile): `CASE IS <tipo>` e `CASE <val> AS var [WHEN cond]` — errore
+ * esplicito, mai un match silenzioso. */
+gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
+{
+    gmb_stmt_t* s = gmb_stmt_new(GMB_STMT_MATCH, line);
+    gmb_p_adv(p);   /* MATCH */
+    s->cond = gmb_p_parse_expr(p);
+    *multiline = true;
+    int cap_cases = 0;
+    for (;;) {
+        gmb_p_skip_eol(p);
+        if (gmb_p_at_end(p)) { gmb_p_set_err(p, "blocco MATCH non terminato (manca END MATCH)", line); return s; }
+        const gmb_token_t* t = gmb_p_cur(p);
+        if (t->kind == GMB_TOK_EndMatch || (t->kind == GMB_TOK_End && gmb_p_tok_is_soft_keyword(gmb_p_peek(p, 1), "MATCH"))) {
+            gmb_p_adv(p);                                   /* END */
+            if (t->kind == GMB_TOK_End) gmb_p_adv(p);        /* MATCH */
+            break;
+        }
+        if (t->kind == GMB_TOK_End) {
+            /* END nudo: terminatore universale (chiude anche il MATCH, come i blocchi) */
+            gmb_p_adv(p);
+            if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_Match || gmb_p_tok_is_keyword(gmb_p_cur(p), "Match"))) gmb_p_adv(p);
+            break;
+        }
+        if (!(t->kind == GMB_TOK_Case || gmb_p_tok_is_keyword(t, "Case"))) {
+            /* END <parola non gestita> (es. un END SELECT che chiude un blocco esterno) o
+             * qualunque altro statement: il blocco MATCH si chiude qui, l'END resta al
+             * chiamante — così un errore di nesting si vede al blocco di competenza e non
+             * qui (parità con gmb_p_parse_block: END <parola> termina il blocco). */
+            if (t->kind == GMB_TOK_End) break;
+            gmb_p_set_err(p, "atteso CASE o END MATCH nel blocco MATCH", t->line);
+            return s;
+        }
+        gmb_p_adv(p);   /* CASE */
+        gmb_stmt_t* c = gmb_stmt_new(GMB_STMT_CASE, t->line);
+        c->case_tests = (gmb_expr_t**)calloc(1, sizeof(gmb_expr_t*));
+        c->case_hi = (gmb_expr_t**)calloc(1, sizeof(gmb_expr_t*));
+        c->case_cmp = (char**)calloc(1, sizeof(char*));
+        const gmb_token_t* pc = gmb_p_cur(p);
+        /* CASE _ (wildcard): matcha sempre — `else` perché il wildcard chiude la ricerca */
+        if (pc && pc->kind == GMB_TOK_Identifier && pc->length == 1 && pc->lexeme[0] == '_') {
+            gmb_p_adv(p);
+            c->case_else = true;
+        } else if (pc && pc->kind == GMB_TOK_Is) {
+            /* CASE IS <op> val — comparazione esplicita (stessa lettura di SELECT CASE) */
+            gmb_p_adv(p);
+            const gmb_token_t* ot = gmb_p_cur(p);
+            const char* is_op = NULL;
+            if (ot) {
+                switch (ot->kind) {
+                    case GMB_TOK_GreaterThan: is_op = ">"; break;
+                    case GMB_TOK_GreaterEqual: is_op = ">="; break;
+                    case GMB_TOK_LessThan: is_op = "<"; break;
+                    case GMB_TOK_LessEqual: is_op = "<="; break;
+                    case GMB_TOK_NotEqual: is_op = "<>"; break;
+                    case GMB_TOK_Equal: is_op = "="; break;
+                    default: break;
+                }
+                if (is_op) gmb_p_adv(p);
+            }
+            if (!is_op) {
+                /* `CASE IS <tipo>`: binding di TIpo non supportato (né IL né p-code) */
+                gmb_p_set_err(p, "CASE IS <tipo> non supportato (MATCH: solo CASE IS <op> <valore>)", t->line);
+                gmb_stmt_free(c);
+                return s;
+            }
+            c->case_tests[0] = gmb_p_parse_match_value(p);
+            c->case_cmp[0] = strdup(is_op);
+        } else {
+            /* CASE <valore> [TO <valore>] | CASE <valore> AS var [WHEN cond].
+             * ParseMatchValueExpr del parser C# = ParseExpression PRIVO del solo
+             * operatore `=>`: senza quel taglio `CASE 5 =>` verrebbe letto come
+             * `5 => (corpo)` (FatArrow / `:>`) e il delimitatore della clausola si
+             * perderebbe. La gerarchia completa MENO `=>` è gmb_p_parse_cmp. */
+            c->case_tests[0] = gmb_p_parse_match_value(p);
+            if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_To || gmb_p_tok_is_keyword(gmb_p_cur(p), "To"))) {
+                gmb_p_adv(p);
+                c->case_hi[0] = gmb_p_parse_match_value(p);
+            } else if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_As) {
+                gmb_p_set_err(p, "CASE <valore> AS <var> non supportato (binding di variabile nel MATCH)", t->line);
+                gmb_stmt_free(c);
+                return s;
+            }
+        }
+        c->n_case_tests = 1;
+        /* `=>` obbligatorio dopo il pattern (parità parser C#, che lo richiede) */
+        if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_FatArrow || gmb_p_cur(p)->kind == GMB_TOK_Arrow)) gmb_p_adv(p);
+        else if (gmb_p_cur(p) && gmb_p_cur(p)->kind != GMB_TOK_Newline && gmb_p_cur(p)->kind != GMB_TOK_Eof) {
+            gmb_p_set_err(p, "atteso '=>' dopo il pattern del CASE", t->line);
+            gmb_stmt_free(c);
+            return s;
+        }
+        /* corpo fino al prossimo CASE o a END MATCH: parse_block si ferma su CASE per nome
+         * (bloccante) e END <parola> per competenza (addendum), stesso schema del parser C# */
+        gmb_stmt_list_t body = gmb_p_stmt_list_new();
+        gmb_p_parse_block(p, &body, GMB_TOK_Case, "Case", line);
+        c->case_body = body.items; c->n_case_body = body.n;
+        if (s->n_select_cases >= cap_cases) {
+            cap_cases = cap_cases ? cap_cases * 2 : 4;
+            s->select_cases = (gmb_stmt_t**)realloc(s->select_cases, (size_t)cap_cases * sizeof(gmb_stmt_t*));
+        }
+        s->select_cases[s->n_select_cases++] = c;
+        if (p->error) return s;
     }
     return s;
 }

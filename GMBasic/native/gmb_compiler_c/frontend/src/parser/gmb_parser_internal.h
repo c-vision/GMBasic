@@ -185,6 +185,7 @@ gmb_stmt_t* gmb_p_parse_tick(gmb_parser_t* p, int line, bool* multiline);
 /* Parser.Stmt.Branches.cs */
 gmb_stmt_t* gmb_p_parse_if(gmb_parser_t* p, int line, bool* multiline);
 gmb_stmt_t* gmb_p_parse_select_case(gmb_parser_t* p, int line, bool* multiline);
+gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline);
 /* Parser.Stmt.Goto.cs */
 gmb_stmt_t* gmb_p_parse_goto(gmb_parser_t* p, int line);
 gmb_stmt_t* gmb_p_parse_gosub(gmb_parser_t* p, int line);

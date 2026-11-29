@@ -242,7 +242,11 @@ void gmb_p_parse_block(gmb_parser_t* p, gmb_stmt_list_t* out, gmb_tokenkind_t st
              * END nudo = statement STOP (non termina il blocco) */
             gmb_tokenkind_t nk = gmb_p_peek(p, 1)->kind;
             bool end_matches = false;
-            if (stop_kw == GMB_TOK_EndIf && nk == GMB_TOK_If) end_matches = true;
+            /* MATCH annidato: il corpo di un CASE (stop_kw = CASE) e qualunque blocco che
+             * contiene un MATCH si fermano su END MATCH — altrimenti il 'END' passava come
+             * statement STOP e il 'MATCH' come parola estranea (blocco non terminato). */
+            if (nk == GMB_TOK_Match && gmb_p_tok_is_soft_keyword(gmb_p_peek(p, 1), "MATCH")) end_matches = true;
+            else if (stop_kw == GMB_TOK_EndIf && nk == GMB_TOK_If) end_matches = true;
             else if (stop_kw == GMB_TOK_Else && nk == GMB_TOK_If) end_matches = true;
             else if (stop_kw == GMB_TOK_EndFunction && nk == GMB_TOK_Function) end_matches = true;
             else if (stop_kw == GMB_TOK_Case && nk == GMB_TOK_Select) end_matches = true;
@@ -1901,36 +1905,7 @@ if (gmb_tk_rem_vari_in(t->kind)) {
         gmb_p_set_err(p, msg, line);
         return NULL;
     }
-    if (t->kind == GMB_TOK_Match) {
-        /* MATCH <expr> ... CASE <pattern> => body ... (Rust-style) */
-        gmb_p_adv(p);
-        gmb_expr_t* me = gmb_p_parse_expr(p);
-        if (me) gmb_expr_free(me);
-        gmb_stmt_t* s = gmb_stmt_new(GMB_STMT_REM, line);
-        for (;;) {
-            gmb_p_skip_eol(p);
-            if (gmb_p_at_end(p)) break;
-            const gmb_token_t* tt = gmb_p_cur(p);
-            if (!(tt->kind == GMB_TOK_Case || gmb_p_tok_is_keyword(tt, "Case"))) break;
-            gmb_p_adv(p);
-            /* pattern fino a '=>' o fine riga */
-            while (!gmb_p_at_end(p) && !gmb_p_check(p, GMB_TOK_Newline)
-                   && !gmb_p_check(p, GMB_TOK_FatArrow) && !gmb_p_check(p, GMB_TOK_Arrow)) gmb_p_adv(p);
-            gmb_p_match(p, GMB_TOK_FatArrow); gmb_p_match(p, GMB_TOK_Arrow);
-            /* body fino al prossimo CASE o al terminatore del blocco esterno */
-            for (;;) {
-                gmb_p_skip_eol(p);
-                if (gmb_p_at_end(p)) break;
-                if (gmb_p_check(p, GMB_TOK_Case) || gmb_p_tok_is_keyword(gmb_p_cur(p), "Case")) break;
-                if (gmb_p_check(p, GMB_TOK_End) && gmb_p_peek(p, 1)) break;
-                bool ml2 = false;
-                gmb_stmt_t* st = gmb_p_parse_stmt(p, &ml2);
-                if (!st) { if (p->error) break; gmb_p_adv(p); continue; }
-                gmb_stmt_free(st);
-            }
-        }
-        return s;
-    }
+    if (t->kind == GMB_TOK_Match) return gmb_p_parse_match(p, line, multiline);
     /* direttiva #REGION/#ENDREGION */
     if (t->kind == GMB_TOK_Hash) {
         gmb_p_consume_statement(p);

@@ -5424,6 +5424,8 @@ static const REG_STMT_TBL_row REG_STMT_TBL[] = {
     { GMB_STMT_WHILE, reg_while },
     { GMB_STMT_DO, reg_do },
     { GMB_STMT_SELECT, reg_select },
+    /* MATCH usa la stessa registrazione: le clausole sono GMB_STMT_CASE con i corpi. */
+    { GMB_STMT_MATCH, reg_select },
     { GMB_STMT_TRY, reg_try },
     { GMB_STMT_USING, reg_using },
     { GMB_STMT_FUNCTION, reg_function },
@@ -5744,6 +5746,7 @@ static const PROP_STMT_TBL_row PROP_STMT_TBL[] = {
     { GMB_STMT_WHILE, prop_while },
     { GMB_STMT_DO, prop_do },
     { GMB_STMT_SELECT, prop_select },
+    { GMB_STMT_MATCH, prop_select },
     { GMB_STMT_GOSELECT, prop_goselect },
     { GMB_STMT_TRY, prop_try }
 };
@@ -24009,6 +24012,114 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
     }
 }
 
+/* Una clausola di MATCH (GMB_STMT_CASE, UN solo test). Emette l'espressione booleana che
+ * dice se il selettore `__sel<id>` (già valutato e memorizzato) matcha:
+ *   valore semplice  -> uguaglianza (stringa: ordinale, gmb_string_equals)
+ *   CASE lo TO hi    -> lo <= sel && sel <= hi (stringa: ordinale, gmb_string_cmp)
+ *   CASE IS <op> val -> confronto esplicito (stesso operatore di SELECT CASE)
+ *   CASE _           -> sempre vero (gestito dal chiamante)
+ * Il tipo è quello del SELETTORE (st): parità con <see cref="EmitCaseTestMatches"/> del
+ * backend IL, che decide `isString` dal subject del MATCH. */
+static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
+    gmb_expr_t* lo = cs->case_tests ? cs->case_tests[0] : NULL;
+    gmb_expr_t* hi = cs->case_hi ? cs->case_hi[0] : NULL;
+    const char* cmp = cs->case_cmp ? cs->case_cmp[0] : NULL;
+    if (hi) {
+        if (st == TY_STR) {
+            sb_put(&c->out, "(gmb_string_cmp(__sel");
+            sb_printf(&c->out, "%d, ", id);
+            emit_expr(c, lo);
+            sb_printf(&c->out, ") >= 0 && gmb_string_cmp(__sel%d, ", id);
+            emit_expr(c, hi);
+            sb_put(&c->out, ") <= 0)");
+        } else {
+            sb_put(&c->out, "(__sel");
+            sb_printf(&c->out, "%d >= (", id);
+            emit_expr(c, lo);
+            sb_printf(&c->out, ")) && (__sel%d <= (", id);
+            emit_expr(c, hi);
+            sb_put(&c->out, "))");
+        }
+    } else if (cmp) {
+        if (st == TY_STR) {
+            sb_put(&c->out, "(gmb_string_cmp(__sel");
+            sb_printf(&c->out, "%d, ", id);
+            emit_expr(c, lo);
+            sb_put(&c->out, ") ");
+            if (strcmp(cmp, "=") == 0) sb_put(&c->out, "==");
+            else if (strcmp(cmp, "<>") == 0) sb_put(&c->out, "!=");
+            else sb_put(&c->out, cmp);
+            sb_put(&c->out, " 0)");
+        } else {
+            sb_put(&c->out, "(__sel");
+            sb_printf(&c->out, "%d ", id);
+            if (strcmp(cmp, "=") == 0) sb_put(&c->out, "==");
+            else if (strcmp(cmp, "<>") == 0) sb_put(&c->out, "!=");
+            else sb_put(&c->out, cmp);
+            sb_put(&c->out, " (");
+            emit_expr(c, lo);
+            sb_put(&c->out, "))");
+        }
+    } else if (st == TY_STR) {
+        sb_put(&c->out, "gmb_string_equals(__sel");
+        sb_printf(&c->out, "%d, ", id);
+        emit_expr(c, lo);
+        sb_put(&c->out, ")");
+    } else {
+        sb_put(&c->out, "(__sel");
+        sb_printf(&c->out, "%d == (", id);
+        emit_expr(c, lo);
+        sb_put(&c->out, "))");
+    }
+}
+
+/* MATCH <expr> ... CASE <pattern> => body ... END MATCH (pattern matching stile Rust).
+ * Parità con Compiler.VisitMatchStatement (p-code) e EmitMatchStatement (IL): l'espressione
+ * è valutata UNA volta, ogni clausola ha UN test, la prima che matcha esegue il proprio
+ * corpo e salta alla fine del MATCH (mai fall-through); `CASE _` (case_else) matcha sempre
+ * e chiude la ricerca. Prima di questo nodo il parser riduceva l'intero blocco a REM: su
+ * C99Native il MATCH non eseguiva NESSUN corpo (gap trovato con samples/Branches/
+ * BranchesMatch.bas). */
+static void st_match(ctx_t* c, gmb_stmt_t* s) {
+{
+        static int mt_uid = 0;
+        int id = ++mt_uid;
+        int st = etype(c, s->cond);
+        ind(c); sb_put(&c->out, "{\n");
+        c->indent++;
+        ind(c);
+        sb_printf(&c->out, "%s __sel%d = ", ctype_name(st), id);
+        emit_expr(c, s->cond);
+        sb_put(&c->out, ";\n");
+        ind(c); sb_printf(&c->out, "int __selm%d = 0;\n", id);
+        gmb_stmt_t* wildcard = NULL;
+        for (int k = 0; k < s->n_select_cases && !c->error[0]; k++) {
+            gmb_stmt_t* cs = s->select_cases[k];
+            if (!cs) continue;
+            if (cs->case_else) { wildcard = cs; continue; }
+            ind(c);
+            sb_printf(&c->out, "if (!__selm%d && (", id);
+            emit_match_case_test(c, id, st, cs);
+            sb_put(&c->out, ")) {\n");
+            c->indent++;
+            ind(c); sb_printf(&c->out, "__selm%d = 1;\n", id);
+            emit_block(c, cs->case_body, cs->n_case_body);
+            c->indent--;
+            ind(c); sb_put(&c->out, "}\n");
+        }
+        if (wildcard && !c->error[0]) {
+            ind(c); sb_printf(&c->out, "if (!__selm%d) {\n", id);
+            c->indent++;
+            emit_block(c, wildcard->case_body, wildcard->n_case_body);
+            c->indent--;
+            ind(c); sb_put(&c->out, "}\n");
+        }
+        c->indent--;
+        ind(c); sb_put(&c->out, "}\n");
+        return;
+    }
+}
+
 static void st_exit(ctx_t* c, gmb_stmt_t* s) {
 {
         /* EXIT FOR/WHILE/DO → break; EXIT FUNCTION/SUB → return (parity StopStmt/RETURN) */
@@ -33260,6 +33371,7 @@ static const ST_EMIT_TBL_row ST_EMIT_TBL[] = {
     { GMB_STMT_TRY, st_try },
     { GMB_STMT_USING, st_using },
     { GMB_STMT_SELECT, st_select },
+    { GMB_STMT_MATCH, st_match },
     { GMB_STMT_EXIT, st_exit },
     { GMB_STMT_CONTINUE, st_continue },
     { GMB_STMT_RETURN, st_return },
@@ -36958,6 +37070,7 @@ static void lambda_prepass_stmt(ctx_t* c, gmb_stmt_t* s) {
         case GMB_STMT_EXPR:    lambda_prepass_expr(c, s->expr); break;
         case GMB_STMT_CALL:    lambda_prepass_expr(c, s->expr); break;
         case GMB_STMT_SELECT:  lambda_prepass_list(c, s->select_cases, s->n_select_cases); break;
+        case GMB_STMT_MATCH:   lambda_prepass_expr(c, s->cond); lambda_prepass_list(c, s->select_cases, s->n_select_cases); break;
         case GMB_STMT_CASE:    for (int i = 0; i < s->n_case_tests; i++) { lambda_prepass_expr(c, s->case_tests[i]); lambda_prepass_expr(c, s->case_hi[i]); }
                                lambda_prepass_list(c, s->case_body, s->n_case_body); break;
         case GMB_STMT_TRY:     lambda_prepass_expr(c, s->error_code); lambda_prepass_list(c, s->try_body, s->n_try);

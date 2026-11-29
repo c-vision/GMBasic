@@ -244,6 +244,13 @@ typedef enum {
      * Indirizzo fuori area = errore runtime esplicito, mai una scrittura fuori limite.
      * Append-only. */
     GMB_STMT_MEMORY_POKE,
+    /* MATCH <expr> ... CASE <pattern> => <body> ... END MATCH (pattern matching stile
+     * Rust, canonico per IL/PCode/VM-C). RIUSA i campi di GMB_STMT_SELECT: cond =
+     * espressione matchata; select_cases = clausole (GMB_STMT_CASE), al più un test per
+     * clausola: case_tests[i] = valore o limite inferiore, case_hi[i] = limite superiore
+     * del range, case_cmp[i] = operatore di CASE IS <op>, case_else = `CASE _` (wildcard,
+     * matcha sempre). Append-only. */
+    GMB_STMT_MATCH,
 } gmb_stmt_kind_t;
 typedef struct gmb_window { const char* name; const char* action; const char* style; int flag; } gmb_window_t;
 

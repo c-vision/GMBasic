@@ -132,6 +132,7 @@ static void link_stmt(gmb_link_result_t* r, gmb_stmt_t* s)
             link_expr(r, s->expr);
             break;
         case GMB_STMT_SELECT:
+        case GMB_STMT_MATCH:
             link_expr(r, s->cond);
             for (int i = 0; i < s->n_select_cases; i++) link_stmt(r, s->select_cases[i]);
             break;
@@ -532,7 +533,8 @@ static void dump_stmt(gmb_stmt_t* s, FILE* out, int indent)
         case GMB_STMT_ADD_HANDLER: fprintf(out, "ADD HANDLER (L%d)\n", s->line); dump_expr(s->channel, out, indent + 2); dump_expr(s->send_value, out, indent + 2); break;
         case GMB_STMT_REMOVE_HANDLER: fprintf(out, "REMOVE HANDLER (L%d)\n", s->line); dump_expr(s->channel, out, indent + 2); dump_expr(s->send_value, out, indent + 2); break;
         case GMB_STMT_SELECT:
-            fprintf(out, "SELECT (L%d)\n", s->line); dump_expr(s->cond, out, indent + 2);
+        case GMB_STMT_MATCH:
+            fprintf(out, "%s (L%d)\n", s->kind == GMB_STMT_MATCH ? "MATCH" : "SELECT", s->line); dump_expr(s->cond, out, indent + 2);
             for (int i = 0; i < s->n_select_cases; i++) dump_stmt(s->select_cases[i], out, indent + 2);
             break;
         case GMB_STMT_CASE:

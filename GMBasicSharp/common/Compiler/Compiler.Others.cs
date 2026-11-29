@@ -301,6 +301,7 @@ public sealed partial class Compiler
             if (skipToNextJump.HasValue)
             {
                 PatchJump(skipToNextJump.Value);
+                skipToNextJump = null;   // patchato: non va ripatchato a fine MATCH
                 _isReachable = true;
             }
             // Il fallimento del limite INFERIORE di un range deve cadere nello stesso punto
@@ -312,22 +313,36 @@ public sealed partial class Compiler
             }
             
             bool isWildcard = mc.WildcardToken != null && mc.WildcardToken.Kind != TokenKind.Empty;
-            bool isDefault = mc.ValueTest == null && mc.RangeTest == null && 
-                             mc.ComparisonTest == null && mc.NullPattern == null &&
-                             mc.TypePattern == null && mc.ValuePattern == null && !isWildcard;
-            
-            // Carica il valore da matchare (se non è default/wildcard)
-            if (!isDefault && !isWildcard)
+            if (isWildcard)
             {
-                EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
+                // `CASE _` è il ramo else: il selettore NON va caricato (ogni altro pattern lo carica
+                // con il LOAD_LOCAL sotto). Il POP incondizionato del ramo "non matchato" ne
+                // consumava comunque uno — il valore lasciato dal ramo precedente — e da lì in
+                // poi la VM leggeva i valori sbagliati (istruzioni salariate: il resto della SUB
+                // spariva dopo il MATCH).
+                foreach (var s in mc.Statements)
+                {
+                    VisitStatement(s);
+                }
+
+                // 5. Salta alla fine del MATCH (no fall-through)
+                endJumps.Add(EmitJump((byte)OpCode.OP_JUMP_FORWARD));
+                continue;
             }
-            
+
             bool matched = false;
-            
+
+            // Il selettore è ricaricato all'inizio di OGNI clausola: i test lo consumano
+            // sempre (CMP_* o POP) e il ramo "non matchato" non lascia residui. Il salto
+            // in avanti di una clausola fallita atterra QUI, quindi lo stack è pulito.
+            EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
+
             // 2. Testa il pattern
-            if (isWildcard || isDefault)
+            if (mc.TypePattern != null)
             {
-                // CASE _ o DEFAULT — matcha sempre
+                // CASE IS <tipo>: il tipo non è selezionato (come nelle altre gambe) — il
+                // selettore caricato sopra viene scartato e la clausola matcha sempre.
+                EmitByte((byte)OpCode.OP_POP);
                 matched = true;
             }
             else if (mc.NullPattern != null)
@@ -340,7 +355,7 @@ public sealed partial class Compiler
             }
             else if (mc.ValueTest != null)
             {
-                // CASE value (semplice)
+                // CASE value (semplice) — il CMP_EQ consuma il selettore
                 VisitExpression(mc.ValueTest.Value);
                 EmitByte((byte)OpCode.OP_CMP_EQ);
                 skipToNextJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
@@ -358,9 +373,9 @@ public sealed partial class Compiler
             }
             else if (mc.RangeTest != null)
             {
-                // CASE start TO end. Il valore da matchare è già sullo stack dal LOAD_LOCAL
-                // emesso sopra: ricaricarlo lasciava un valore in più che, sul fallimento del
-                // primo confronto, OP_JUMP_IF_FALSE/TRUE finiva per leggere (sotto-range
+                // CASE start TO end. Il selettore è già sullo stack (LOAD_LOCAL per-clausola):
+                // ricaricarlo lasciava un valore in più che, sul fallimento del primo
+                // confronto, OP_JUMP_IF_FALSE/TRUE finiva per leggere (sotto-range
                 // combaciante per sbaglio). Start usa il valore già presente.
                 VisitExpression(mc.RangeTest.Start);
                 EmitByte((byte)OpCode.OP_CMP_GTE);
@@ -389,12 +404,6 @@ public sealed partial class Compiler
                 skipToNextJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
                 matched = true;
             }
-            else if (mc.TypePattern != null)
-            {
-                EmitByte((byte)OpCode.OP_POP);
-                matched = true;
-            }
-            
             if (matched)
             {
                 // 3. Se c'è una variabile di binding, assegna il valore
@@ -416,11 +425,17 @@ public sealed partial class Compiler
             }
             else
             {
-                // Nessun pattern matchato — pulisci la stack
+                // Clausola senza pattern: il selettore è comunque sullo stack, va rimosso.
                 EmitByte((byte)OpCode.OP_POP);
             }
         }
         
+        // I salti dell'ULTIMA clausola non hanno una clausola successiva che li patchi:
+        // senza patch resterebbero al segnaposto 0xFFFF (Ip += 65535 → fine del chunk) e
+        // il resto della SUB spariva. Atterrano a fine MATCH, come i salti di uscita.
+        if (skipToNextJump.HasValue) PatchJump(skipToNextJump.Value);
+        if (rangeLowerFailJump.HasValue) PatchJump(rangeLowerFailJump.Value);
+
         // Patcha i salti alla fine
         foreach (var j in endJumps)
             PatchJump(j);

@@ -452,6 +452,32 @@ gmb_expr_t* gmb_p_parse_not(gmb_parser_t* p)
     }
     return gmb_p_parse_cmp(p);
 }
+/* ParseMatchValueExpr del parser C# (Parser.Stmt.Branches.cs): la gerarchia completa dei
+ * confronti (gmb_p_parse_cmp) MENO le forme che nel MATCH delimitano il pattern — `=>`
+ * (il FatArrow della clausola: in gmb_p_parse_cmp è anche l'operatore `>=`, quindi `CASE
+ * IS > 100 =>` verrebbe letto come `IS(> (100 >= corpo))`) e le forme postfisse IS <tipo> /
+ * HAS / IN. Usata SOLO dal parser MATCH (gmb_p_parse_match): nessun altro chiamante. */
+gmb_expr_t* gmb_p_parse_match_value(gmb_parser_t* p)
+{
+    gmb_expr_t* e = gmb_p_parse_add(p);
+    for (;;) {
+        const gmb_token_t* t = gmb_p_cur(p);
+        gmb_tokenkind_t k = t ? t->kind : GMB_TOK_Unknown;
+        const char* op = NULL;
+        if (k == GMB_TOK_Equal && gmb_p_peek(p, 1) && gmb_p_peek(p, 1)->kind == GMB_TOK_LessThan) { gmb_p_adv(p); op = "<="; }
+        else if (k == GMB_TOK_Equal) op = "=";
+        else if (k == GMB_TOK_NotEqual) op = "<>";
+        else if (k == GMB_TOK_GreaterThan && gmb_p_peek(p, 1) && gmb_p_peek(p, 1)->kind == GMB_TOK_LessThan) { gmb_p_adv(p); op = "<>"; }
+        else if (k == GMB_TOK_LessThan) op = "<";
+        else if (k == GMB_TOK_LessEqual) op = "<=";
+        else if (k == GMB_TOK_GreaterThan) op = ">";
+        else if (k == GMB_TOK_GreaterEqual) op = ">=";
+        if (!op) break;
+        gmb_p_adv(p);
+        e = gmb_expr_binary(op, e, gmb_p_parse_add(p), t->line);
+    }
+    return e;
+}
 gmb_expr_t* gmb_p_parse_cmp(gmb_parser_t* p)
 {
     gmb_expr_t* e = gmb_p_parse_add(p);
