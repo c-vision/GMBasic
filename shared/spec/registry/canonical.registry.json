@@ -11796,295 +11796,9 @@
       "pure": true
     },
     {
-      "ns": "VECTOR",
-      "name": "Angle2d",
-      "id": 1073,
-      "tokenKind": 666,
-      "kindName": "Angle2d",
-      "fn": true,
-      "arityMin": 4,
-      "arityMax": 4,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "CHEBYSHEV",
-      "id": 1074,
-      "tokenKind": 643,
-      "kindName": "VectorChebyshev",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "COSINE",
-      "id": 1075,
-      "tokenKind": 644,
-      "kindName": "VectorCosineDistance",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "CREATE",
-      "id": 1076,
-      "tokenKind": 369,
-      "kindName": "LinAlgVectorCreateFunc",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 4,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "Dist2d",
-      "id": 1077,
-      "tokenKind": 662,
-      "kindName": "Dist2d",
-      "fn": true,
-      "arityMin": 4,
-      "arityMax": 4,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "Dist3d",
-      "id": 1078,
-      "tokenKind": 663,
-      "kindName": "Dist3d",
-      "fn": true,
-      "arityMin": 6,
-      "arityMax": 6,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "EUCLIDEA",
-      "id": 1079,
-      "tokenKind": 864,
-      "kindName": "Norm",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "EuclideanDistanceSquared",
-      "id": 1080,
-      "tokenKind": 1976,
-      "kindName": "EuclideanDistanceSquared",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTOR",
-      "name": "MANHATTAN",
-      "id": 1081,
-      "tokenKind": 642,
-      "kindName": "VectorManhattan",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "MINKOWSKI",
-      "id": 1082,
-      "tokenKind": 645,
-      "kindName": "VectorMinkowski",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 3,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "POLAR_X",
-      "id": 1083,
-      "tokenKind": 664,
-      "kindName": "PolarX",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "POLAR_Y",
-      "id": 1084,
-      "tokenKind": 665,
-      "kindName": "PolarY",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "PRODUCT",
-      "id": 1085,
-      "tokenKind": 865,
-      "kindName": "DotProduct",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VADD",
-      "id": 1086,
-      "tokenKind": 758,
-      "kindName": "VAdd",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VANGLE",
-      "id": 1087,
-      "tokenKind": 766,
-      "kindName": "VAngle",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VCROSS",
-      "id": 1088,
-      "tokenKind": 765,
-      "kindName": "VCross",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VDIST",
-      "id": 1089,
-      "tokenKind": 767,
-      "kindName": "VDist",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VDIV",
-      "id": 1090,
-      "tokenKind": 761,
-      "kindName": "VDiv",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VGET",
-      "id": 1091,
-      "tokenKind": 757,
-      "kindName": "VGet",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VLERP",
-      "id": 1092,
-      "tokenKind": 764,
-      "kindName": "VLerp",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 3,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VMAX",
-      "id": 1093,
-      "tokenKind": 769,
-      "kindName": "VMax",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VMIN",
-      "id": 1094,
-      "tokenKind": 768,
-      "kindName": "VMin",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VMUL",
-      "id": 1095,
-      "tokenKind": 760,
-      "kindName": "VMul",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VNORM",
-      "id": 1096,
-      "tokenKind": 763,
-      "kindName": "VNorm",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VSCALE",
-      "id": 1097,
-      "tokenKind": 762,
-      "kindName": "VScale",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "VECTOR",
-      "name": "VSUB",
-      "id": 1098,
-      "tokenKind": 759,
-      "kindName": "VSub",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
       "ns": "VECTORDB",
       "name": "AbTest",
-      "id": 1099,
+      "id": 1073,
       "tokenKind": 2315,
       "kindName": "VectorDbAbTest",
       "fn": true,
@@ -12095,7 +11809,7 @@
     {
       "ns": "VECTORDB",
       "name": "Baseline",
-      "id": 1100,
+      "id": 1074,
       "tokenKind": 2313,
       "kindName": "VectorDbBaseline",
       "fn": true,
@@ -12106,7 +11820,7 @@
     {
       "ns": "VECTORDB",
       "name": "Calibrate",
-      "id": 1101,
+      "id": 1075,
       "tokenKind": 2310,
       "kindName": "VectorDbCalibrate",
       "fn": true,
@@ -12117,7 +11831,7 @@
     {
       "ns": "VECTORDB",
       "name": "Compare",
-      "id": 1102,
+      "id": 1076,
       "tokenKind": 2316,
       "kindName": "VectorDbCompare",
       "fn": true,
@@ -12128,7 +11842,7 @@
     {
       "ns": "VECTORDB",
       "name": "Completeness",
-      "id": 1103,
+      "id": 1077,
       "tokenKind": 2302,
       "kindName": "VectorDbCompleteness",
       "fn": true,
@@ -12139,7 +11853,7 @@
     {
       "ns": "VECTORDB",
       "name": "Count",
-      "id": 1104,
+      "id": 1078,
       "tokenKind": 1050,
       "kindName": "AiVectorCountEmbeddings",
       "fn": true,
@@ -12150,7 +11864,7 @@
     {
       "ns": "VECTORDB",
       "name": "Diagnose",
-      "id": 1105,
+      "id": 1079,
       "tokenKind": 2308,
       "kindName": "VectorDbDiagnose",
       "fn": true,
@@ -12161,7 +11875,7 @@
     {
       "ns": "VECTORDB",
       "name": "DiagnoseReport",
-      "id": 1106,
+      "id": 1080,
       "tokenKind": 2309,
       "kindName": "VectorDbDiagnoseReport",
       "fn": true,
@@ -12172,7 +11886,7 @@
     {
       "ns": "VECTORDB",
       "name": "Drift",
-      "id": 1107,
+      "id": 1081,
       "tokenKind": 2314,
       "kindName": "VectorDbDrift",
       "fn": true,
@@ -12183,7 +11897,7 @@
     {
       "ns": "VECTORDB",
       "name": "Embed",
-      "id": 1108,
+      "id": 1082,
       "tokenKind": 1042,
       "kindName": "AiVectorEmbed",
       "fn": true,
@@ -12194,7 +11908,7 @@
     {
       "ns": "VECTORDB",
       "name": "EnsureCollection",
-      "id": 1109,
+      "id": 1083,
       "tokenKind": 1046,
       "kindName": "AiVectorEnsureCollection",
       "fn": true,
@@ -12205,7 +11919,7 @@
     {
       "ns": "VECTORDB",
       "name": "EvalDiff",
-      "id": 1110,
+      "id": 1084,
       "tokenKind": 2312,
       "kindName": "VectorDbEvalDiff",
       "fn": true,
@@ -12216,7 +11930,7 @@
     {
       "ns": "VECTORDB",
       "name": "EvalGate",
-      "id": 1111,
+      "id": 1085,
       "tokenKind": 2311,
       "kindName": "VectorDbEvalGate",
       "fn": true,
@@ -12227,7 +11941,7 @@
     {
       "ns": "VECTORDB",
       "name": "Faithfulness",
-      "id": 1112,
+      "id": 1086,
       "tokenKind": 2299,
       "kindName": "VectorDbFaithfulness",
       "fn": true,
@@ -12238,7 +11952,7 @@
     {
       "ns": "VECTORDB",
       "name": "GenTest",
-      "id": 1113,
+      "id": 1087,
       "tokenKind": 1055,
       "kindName": "AiVectorGenTest",
       "fn": true,
@@ -12249,7 +11963,7 @@
     {
       "ns": "VECTORDB",
       "name": "Hallucination",
-      "id": 1114,
+      "id": 1088,
       "tokenKind": 2301,
       "kindName": "VectorDbHallucination",
       "fn": true,
@@ -12260,7 +11974,7 @@
     {
       "ns": "VECTORDB",
       "name": "IndexMeta",
-      "id": 1115,
+      "id": 1089,
       "tokenKind": 1047,
       "kindName": "AiVectorIndexMeta",
       "fn": true,
@@ -12271,7 +11985,7 @@
     {
       "ns": "VECTORDB",
       "name": "IndexText",
-      "id": 1116,
+      "id": 1090,
       "tokenKind": 1043,
       "kindName": "AiVectorIndexText",
       "fn": true,
@@ -12282,7 +11996,7 @@
     {
       "ns": "VECTORDB",
       "name": "ListCollections",
-      "id": 1117,
+      "id": 1091,
       "tokenKind": 1053,
       "kindName": "AiVectorListCollections",
       "fn": true,
@@ -12293,7 +12007,7 @@
     {
       "ns": "VECTORDB",
       "name": "LoadDocuments",
-      "id": 1118,
+      "id": 1092,
       "tokenKind": 1052,
       "kindName": "AiVectorLoadDocuments",
       "fn": true,
@@ -12304,7 +12018,7 @@
     {
       "ns": "VECTORDB",
       "name": "Mrr",
-      "id": 1119,
+      "id": 1093,
       "tokenKind": 2297,
       "kindName": "VectorDbMrr",
       "fn": true,
@@ -12315,7 +12029,7 @@
     {
       "ns": "VECTORDB",
       "name": "NdcgAt",
-      "id": 1120,
+      "id": 1094,
       "tokenKind": 2298,
       "kindName": "VectorDbNdcgAt",
       "fn": true,
@@ -12326,7 +12040,7 @@
     {
       "ns": "VECTORDB",
       "name": "PrecisionAt",
-      "id": 1121,
+      "id": 1095,
       "tokenKind": 2295,
       "kindName": "VectorDbPrecisionAt",
       "fn": true,
@@ -12337,7 +12051,7 @@
     {
       "ns": "VECTORDB",
       "name": "PurgeDeprecated",
-      "id": 1122,
+      "id": 1096,
       "tokenKind": 1049,
       "kindName": "AiVectorPurgeDeprecated",
       "fn": true,
@@ -12348,7 +12062,7 @@
     {
       "ns": "VECTORDB",
       "name": "RecallAt",
-      "id": 1123,
+      "id": 1097,
       "tokenKind": 2296,
       "kindName": "VectorDbRecallAt",
       "fn": true,
@@ -12359,7 +12073,7 @@
     {
       "ns": "VECTORDB",
       "name": "Relevance",
-      "id": 1124,
+      "id": 1098,
       "tokenKind": 2300,
       "kindName": "VectorDbRelevance",
       "fn": true,
@@ -12370,7 +12084,7 @@
     {
       "ns": "VECTORDB",
       "name": "RemoveSource",
-      "id": 1125,
+      "id": 1099,
       "tokenKind": 1048,
       "kindName": "AiVectorRemoveSource",
       "fn": true,
@@ -12381,7 +12095,7 @@
     {
       "ns": "VECTORDB",
       "name": "Search",
-      "id": 1126,
+      "id": 1100,
       "tokenKind": 1051,
       "kindName": "AiVectorSearch",
       "fn": true,
@@ -12392,7 +12106,7 @@
     {
       "ns": "WINDOWS",
       "name": "DESKTOP",
-      "id": 1127,
+      "id": 1101,
       "tokenKind": 1506,
       "kindName": "WindowDesktop",
       "fn": true,
@@ -12403,7 +12117,7 @@
     {
       "ns": "WINDOWS",
       "name": "HEIGHT",
-      "id": 1128,
+      "id": 1102,
       "tokenKind": 1504,
       "kindName": "WindowHeight",
       "fn": true,
@@ -12414,7 +12128,7 @@
     {
       "ns": "WINDOWS",
       "name": "THEME",
-      "id": 1129,
+      "id": 1103,
       "tokenKind": 1505,
       "kindName": "WindowTheme",
       "fn": true,
@@ -12425,7 +12139,7 @@
     {
       "ns": "WINDOWS",
       "name": "WIDTH",
-      "id": 1130,
+      "id": 1104,
       "tokenKind": 1503,
       "kindName": "WindowWidth",
       "fn": true,
@@ -12436,7 +12150,7 @@
     {
       "ns": "WINDOWS",
       "name": "WINDOWCLOSED",
-      "id": 1131,
+      "id": 1105,
       "tokenKind": 12,
       "kindName": "Identifier",
       "fn": true,
@@ -12447,7 +12161,7 @@
     {
       "ns": "WINDOWS",
       "name": "X",
-      "id": 1132,
+      "id": 1106,
       "tokenKind": 1501,
       "kindName": "WindowX",
       "fn": true,
@@ -12458,7 +12172,7 @@
     {
       "ns": "WINDOWS",
       "name": "Y",
-      "id": 1133,
+      "id": 1107,
       "tokenKind": 1502,
       "kindName": "WindowY",
       "fn": true,
@@ -12469,7 +12183,7 @@
     {
       "ns": "WORLD",
       "name": "CEILZ",
-      "id": 1134,
+      "id": 1108,
       "tokenKind": 2518,
       "kindName": "CeilZ",
       "fn": true,
@@ -12480,7 +12194,7 @@
     {
       "ns": "WORLD",
       "name": "FLOORZ",
-      "id": 1135,
+      "id": 1109,
       "tokenKind": 2517,
       "kindName": "FloorZ",
       "fn": true,
@@ -12491,7 +12205,7 @@
     {
       "ns": "WORLD",
       "name": "LIGHTNOW",
-      "id": 1136,
+      "id": 1110,
       "tokenKind": 2516,
       "kindName": "LightNow",
       "fn": true,
@@ -12502,7 +12216,7 @@
     {
       "ns": "WORLD",
       "name": "MOVING",
-      "id": 1137,
+      "id": 1111,
       "tokenKind": 2512,
       "kindName": "Moving",
       "fn": true,
@@ -12513,7 +12227,7 @@
     {
       "ns": "WORLD",
       "name": "TIME",
-      "id": 1138,
+      "id": 1112,
       "tokenKind": 2519,
       "kindName": "WorldTime",
       "fn": true,
@@ -14944,7 +14658,7 @@
       "value": 103
     }
   ],
-  "count": 1138,
+  "count": 1112,
   "commandsCount": 118,
   "constantsCount": 285
 }

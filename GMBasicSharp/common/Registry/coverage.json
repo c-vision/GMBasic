@@ -1,11 +1,11 @@
 {
-  "total_canonical": 1256,
+  "total_canonical": 1230,
   "scope": "DECLARED by BackendSupport/Registry (name-match; NON misurato su dispatch reali)",
   "declared_per_backend": {
-    "IL": 1134,
-    "PCodeVM": 1134,
-    "VMC": 1134,
-    "C99Native": 1134
+    "IL": 1108,
+    "PCodeVM": 1108,
+    "VMC": 1108,
+    "C99Native": 1108
   },
   "alias_only_name_matches": [
     {
@@ -10852,266 +10852,6 @@
     },
     {
       "id": 1073,
-      "ns": "VECTOR",
-      "name": "Angle2d",
-      "kind": "Angle2d",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1074,
-      "ns": "VECTOR",
-      "name": "CHEBYSHEV",
-      "kind": "VectorChebyshev",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1075,
-      "ns": "VECTOR",
-      "name": "COSINE",
-      "kind": "VectorCosineDistance",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1076,
-      "ns": "VECTOR",
-      "name": "CREATE",
-      "kind": "LinAlgVectorCreateFunc",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1077,
-      "ns": "VECTOR",
-      "name": "Dist2d",
-      "kind": "Dist2d",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1078,
-      "ns": "VECTOR",
-      "name": "Dist3d",
-      "kind": "Dist3d",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1079,
-      "ns": "VECTOR",
-      "name": "EUCLIDEA",
-      "kind": "Norm",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1080,
-      "ns": "VECTOR",
-      "name": "EuclideanDistanceSquared",
-      "kind": "EuclideanDistanceSquared",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1081,
-      "ns": "VECTOR",
-      "name": "MANHATTAN",
-      "kind": "VectorManhattan",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1082,
-      "ns": "VECTOR",
-      "name": "MINKOWSKI",
-      "kind": "VectorMinkowski",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1083,
-      "ns": "VECTOR",
-      "name": "POLAR_X",
-      "kind": "PolarX",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1084,
-      "ns": "VECTOR",
-      "name": "POLAR_Y",
-      "kind": "PolarY",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1085,
-      "ns": "VECTOR",
-      "name": "PRODUCT",
-      "kind": "DotProduct",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1086,
-      "ns": "VECTOR",
-      "name": "VADD",
-      "kind": "VAdd",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1087,
-      "ns": "VECTOR",
-      "name": "VANGLE",
-      "kind": "VAngle",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1088,
-      "ns": "VECTOR",
-      "name": "VCROSS",
-      "kind": "VCross",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1089,
-      "ns": "VECTOR",
-      "name": "VDIST",
-      "kind": "VDist",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1090,
-      "ns": "VECTOR",
-      "name": "VDIV",
-      "kind": "VDiv",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1091,
-      "ns": "VECTOR",
-      "name": "VGET",
-      "kind": "VGet",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1092,
-      "ns": "VECTOR",
-      "name": "VLERP",
-      "kind": "VLerp",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1093,
-      "ns": "VECTOR",
-      "name": "VMAX",
-      "kind": "VMax",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1094,
-      "ns": "VECTOR",
-      "name": "VMIN",
-      "kind": "VMin",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1095,
-      "ns": "VECTOR",
-      "name": "VMUL",
-      "kind": "VMul",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1096,
-      "ns": "VECTOR",
-      "name": "VNORM",
-      "kind": "VNorm",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1097,
-      "ns": "VECTOR",
-      "name": "VSCALE",
-      "kind": "VScale",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1098,
-      "ns": "VECTOR",
-      "name": "VSUB",
-      "kind": "VSub",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1099,
       "ns": "VECTORDB",
       "name": "AbTest",
       "kind": "VectorDbAbTest",
@@ -11121,7 +10861,7 @@
       "C99Native": true
     },
     {
-      "id": 1100,
+      "id": 1074,
       "ns": "VECTORDB",
       "name": "Baseline",
       "kind": "VectorDbBaseline",
@@ -11131,7 +10871,7 @@
       "C99Native": true
     },
     {
-      "id": 1101,
+      "id": 1075,
       "ns": "VECTORDB",
       "name": "Calibrate",
       "kind": "VectorDbCalibrate",
@@ -11141,7 +10881,7 @@
       "C99Native": true
     },
     {
-      "id": 1102,
+      "id": 1076,
       "ns": "VECTORDB",
       "name": "Compare",
       "kind": "VectorDbCompare",
@@ -11151,7 +10891,7 @@
       "C99Native": true
     },
     {
-      "id": 1103,
+      "id": 1077,
       "ns": "VECTORDB",
       "name": "Completeness",
       "kind": "VectorDbCompleteness",
@@ -11161,7 +10901,7 @@
       "C99Native": true
     },
     {
-      "id": 1104,
+      "id": 1078,
       "ns": "VECTORDB",
       "name": "Count",
       "kind": "AiVectorCountEmbeddings",
@@ -11171,7 +10911,7 @@
       "C99Native": true
     },
     {
-      "id": 1105,
+      "id": 1079,
       "ns": "VECTORDB",
       "name": "Diagnose",
       "kind": "VectorDbDiagnose",
@@ -11181,7 +10921,7 @@
       "C99Native": true
     },
     {
-      "id": 1106,
+      "id": 1080,
       "ns": "VECTORDB",
       "name": "DiagnoseReport",
       "kind": "VectorDbDiagnoseReport",
@@ -11191,7 +10931,7 @@
       "C99Native": true
     },
     {
-      "id": 1107,
+      "id": 1081,
       "ns": "VECTORDB",
       "name": "Drift",
       "kind": "VectorDbDrift",
@@ -11201,7 +10941,7 @@
       "C99Native": true
     },
     {
-      "id": 1108,
+      "id": 1082,
       "ns": "VECTORDB",
       "name": "Embed",
       "kind": "AiVectorEmbed",
@@ -11211,7 +10951,7 @@
       "C99Native": true
     },
     {
-      "id": 1109,
+      "id": 1083,
       "ns": "VECTORDB",
       "name": "EnsureCollection",
       "kind": "AiVectorEnsureCollection",
@@ -11221,7 +10961,7 @@
       "C99Native": true
     },
     {
-      "id": 1110,
+      "id": 1084,
       "ns": "VECTORDB",
       "name": "EvalDiff",
       "kind": "VectorDbEvalDiff",
@@ -11231,7 +10971,7 @@
       "C99Native": true
     },
     {
-      "id": 1111,
+      "id": 1085,
       "ns": "VECTORDB",
       "name": "EvalGate",
       "kind": "VectorDbEvalGate",
@@ -11241,7 +10981,7 @@
       "C99Native": true
     },
     {
-      "id": 1112,
+      "id": 1086,
       "ns": "VECTORDB",
       "name": "Faithfulness",
       "kind": "VectorDbFaithfulness",
@@ -11251,7 +10991,7 @@
       "C99Native": true
     },
     {
-      "id": 1113,
+      "id": 1087,
       "ns": "VECTORDB",
       "name": "GenTest",
       "kind": "AiVectorGenTest",
@@ -11261,7 +11001,7 @@
       "C99Native": true
     },
     {
-      "id": 1114,
+      "id": 1088,
       "ns": "VECTORDB",
       "name": "Hallucination",
       "kind": "VectorDbHallucination",
@@ -11271,7 +11011,7 @@
       "C99Native": true
     },
     {
-      "id": 1115,
+      "id": 1089,
       "ns": "VECTORDB",
       "name": "IndexMeta",
       "kind": "AiVectorIndexMeta",
@@ -11281,7 +11021,7 @@
       "C99Native": true
     },
     {
-      "id": 1116,
+      "id": 1090,
       "ns": "VECTORDB",
       "name": "IndexText",
       "kind": "AiVectorIndexText",
@@ -11291,7 +11031,7 @@
       "C99Native": true
     },
     {
-      "id": 1117,
+      "id": 1091,
       "ns": "VECTORDB",
       "name": "ListCollections",
       "kind": "AiVectorListCollections",
@@ -11301,7 +11041,7 @@
       "C99Native": true
     },
     {
-      "id": 1118,
+      "id": 1092,
       "ns": "VECTORDB",
       "name": "LoadDocuments",
       "kind": "AiVectorLoadDocuments",
@@ -11311,7 +11051,7 @@
       "C99Native": true
     },
     {
-      "id": 1119,
+      "id": 1093,
       "ns": "VECTORDB",
       "name": "Mrr",
       "kind": "VectorDbMrr",
@@ -11321,7 +11061,7 @@
       "C99Native": true
     },
     {
-      "id": 1120,
+      "id": 1094,
       "ns": "VECTORDB",
       "name": "NdcgAt",
       "kind": "VectorDbNdcgAt",
@@ -11331,7 +11071,7 @@
       "C99Native": true
     },
     {
-      "id": 1121,
+      "id": 1095,
       "ns": "VECTORDB",
       "name": "PrecisionAt",
       "kind": "VectorDbPrecisionAt",
@@ -11341,7 +11081,7 @@
       "C99Native": true
     },
     {
-      "id": 1122,
+      "id": 1096,
       "ns": "VECTORDB",
       "name": "PurgeDeprecated",
       "kind": "AiVectorPurgeDeprecated",
@@ -11351,7 +11091,7 @@
       "C99Native": true
     },
     {
-      "id": 1123,
+      "id": 1097,
       "ns": "VECTORDB",
       "name": "RecallAt",
       "kind": "VectorDbRecallAt",
@@ -11361,7 +11101,7 @@
       "C99Native": true
     },
     {
-      "id": 1124,
+      "id": 1098,
       "ns": "VECTORDB",
       "name": "Relevance",
       "kind": "VectorDbRelevance",
@@ -11371,7 +11111,7 @@
       "C99Native": true
     },
     {
-      "id": 1125,
+      "id": 1099,
       "ns": "VECTORDB",
       "name": "RemoveSource",
       "kind": "AiVectorRemoveSource",
@@ -11381,7 +11121,7 @@
       "C99Native": true
     },
     {
-      "id": 1126,
+      "id": 1100,
       "ns": "VECTORDB",
       "name": "Search",
       "kind": "AiVectorSearch",
@@ -11391,7 +11131,7 @@
       "C99Native": true
     },
     {
-      "id": 1127,
+      "id": 1101,
       "ns": "WINDOWS",
       "name": "DESKTOP",
       "kind": "WindowDesktop",
@@ -11401,7 +11141,7 @@
       "C99Native": true
     },
     {
-      "id": 1128,
+      "id": 1102,
       "ns": "WINDOWS",
       "name": "HEIGHT",
       "kind": "WindowHeight",
@@ -11411,7 +11151,7 @@
       "C99Native": true
     },
     {
-      "id": 1129,
+      "id": 1103,
       "ns": "WINDOWS",
       "name": "THEME",
       "kind": "WindowTheme",
@@ -11421,7 +11161,7 @@
       "C99Native": true
     },
     {
-      "id": 1130,
+      "id": 1104,
       "ns": "WINDOWS",
       "name": "WIDTH",
       "kind": "WindowWidth",
@@ -11431,7 +11171,7 @@
       "C99Native": true
     },
     {
-      "id": 1131,
+      "id": 1105,
       "ns": "WINDOWS",
       "name": "WINDOWCLOSED",
       "kind": "Identifier",
@@ -11441,7 +11181,7 @@
       "C99Native": true
     },
     {
-      "id": 1132,
+      "id": 1106,
       "ns": "WINDOWS",
       "name": "X",
       "kind": "WindowX",
@@ -11451,7 +11191,7 @@
       "C99Native": true
     },
     {
-      "id": 1133,
+      "id": 1107,
       "ns": "WINDOWS",
       "name": "Y",
       "kind": "WindowY",
@@ -11461,7 +11201,7 @@
       "C99Native": true
     },
     {
-      "id": 1134,
+      "id": 1108,
       "ns": "WORLD",
       "name": "CEILZ",
       "kind": "CeilZ",
@@ -11471,7 +11211,7 @@
       "C99Native": false
     },
     {
-      "id": 1135,
+      "id": 1109,
       "ns": "WORLD",
       "name": "FLOORZ",
       "kind": "FloorZ",
@@ -11481,7 +11221,7 @@
       "C99Native": false
     },
     {
-      "id": 1136,
+      "id": 1110,
       "ns": "WORLD",
       "name": "LIGHTNOW",
       "kind": "LightNow",
@@ -11491,7 +11231,7 @@
       "C99Native": false
     },
     {
-      "id": 1137,
+      "id": 1111,
       "ns": "WORLD",
       "name": "MOVING",
       "kind": "Moving",
@@ -11501,7 +11241,7 @@
       "C99Native": false
     },
     {
-      "id": 1138,
+      "id": 1112,
       "ns": "WORLD",
       "name": "TIME",
       "kind": "WorldTime",

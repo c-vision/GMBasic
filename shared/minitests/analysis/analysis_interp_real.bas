@@ -9,6 +9,7 @@
 IMPORT TIMESERIES
 
 IMPORT NUMERICAL
+IMPORT VECTOR
 SUB Main()
     DIM x() = {0, 1, 2, 3, 4}
     DIM y() = {0, 2, 4, 6, 8}

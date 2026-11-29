@@ -16,6 +16,7 @@ IMPORT TIMESERIES
 IMPORT SIGNAL
 IMPORT INTERP
 IMPORT NUMERICAL
+IMPORT VECTOR
 SUB A_analysis_interp_real()
     DIM x() = {0, 1, 2, 3, 4}
     DIM y() = {0, 2, 4, 6, 8}
