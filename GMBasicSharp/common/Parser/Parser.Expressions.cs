@@ -276,7 +276,7 @@ public sealed partial class Parser
         return kind switch
         {
             TokenKind.StringType or TokenKind.Integer or TokenKind.Long or TokenKind.Double or
-                TokenKind.Bit or TokenKind.Byte or TokenKind.SByte or TokenKind.Single or
+                TokenKind.Bit or TokenKind.Boolean or TokenKind.Byte or TokenKind.SByte or TokenKind.Single or
                 TokenKind.Currency or TokenKind.Quad or TokenKind.Date or TokenKind.Time or
                 TokenKind.DateTime or TokenKind.Any or TokenKind.Json or
                 TokenKind.Array or TokenKind.List or TokenKind.Dict or TokenKind.HashSet or
@@ -1244,7 +1244,15 @@ public sealed partial class Parser
                             // dispatchare via BuiltInFunctionMap (keyed dal TokenKind lessicale, che
                             // per un Identifier è ambiguo): si scende a UnresolvedCallExpr per un
                             // errore esplicito, invece di un NIL silenzioso.
-                            if (builtinMatch && tokenKind != TokenKind.Identifier)
+                            // Il dispatch builtin richiede che il NAMESPACE sia registrato: un
+                            // namespace FFI (es. TOOL, dopo il ritiro del builtin) può avere un
+                            // membro con lo stesso lessema di una keyword globale (SEARCH): senza
+                            // questo check finiva in BuiltinFunctionCallExpr col TokenKind del
+                            // lessema (AI.SEARCH) invece della chiamata FFI. Con il namespace non
+                            // registrato si scende alla chiamata qualificata, che il linker risolve
+                            // sul modulo importato.
+                            if (builtinMatch && tokenKind != TokenKind.Identifier
+                                && _registry.BuiltinProcedures.ContainsKey(resolvedNs))
                             {
                                 // Strip $ suffix for the BuiltinFunctionCallExpr token (e.g., CONSISTENCYDETAIL$ -> CONSISTENCYDETAIL)
                                 // The linker matches against OriginalName.Lexeme which doesn't have $.
@@ -1318,7 +1326,18 @@ public sealed partial class Parser
                         }
                         else
                         {
-                            expr = new UnresolvedCallExpr(memberToken, args, new InferredType(),
+                            // Namespace MATERIALIZZATO (modulo importato: FFI o utente) senza
+                            // candidati builtin: il membro può avere lo stesso lessema di una
+                            // keyword globale (TOOL.SEARCH dopo il ritiro del builtin). Il token
+                            // deve arrivare al linker come Identifier (risoluzione per nome nel
+                            // namespace), non col TokenKind del lessema: altrimenti IL/PCode/VM-C
+                            // dispatchano un builtin omonimo (SEARCH → AI/CONVERT/STRINGS).
+                            // SEMPRE Identifier: il namespace è già in `QualifiedNamespace`, la
+                            // risoluzione del linker è per LESSEMA dentro quel namespace. Il
+                            // TokenKind del lessema (keyword globale) qui è un accidente e faceva
+                            // dispatchare un builtin omonimo (TOOL.SEARCH → AI/CONVERT/STRINGS).
+                            var callTok = new Token(TokenKind.Identifier, memberToken.Lexeme, memberToken.Lexeme, memberToken.Position);
+                            expr = new UnresolvedCallExpr(callTok, args, new InferredType(),
                                 candidates.Count > 1
                                     ? UnresolvedReason.AmbiguousBuiltinFunctions
                                     : UnresolvedReason.FunctionNotFound,
@@ -1336,6 +1355,7 @@ public sealed partial class Parser
                     case FieldAccessExpr fae:
                     {
                         Expr? resolvedExpr = null;
+                        string? qualifiedNsHint = null;
 
                         // Usiamo NameSuffixed (o NameCleaned) invece di OriginalToken.
                         // I namespace non dovrebbero avere suffissi, quindi NameCleaned andrebbe bene,
@@ -1343,8 +1363,8 @@ public sealed partial class Parser
                         if (fae.Structure is VariableExpr namespaceVar &&
                             _program.Namespaces.Contains(namespaceVar.NameSuffixed.Lexeme))
                         {
-                            resolvedExpr = ResolveBuiltinFunctionCall(fae.Field, args,
-                                namespaceVar.NameCleaned.Lexeme);
+                            qualifiedNsHint = namespaceVar.NameCleaned.Lexeme;
+                            resolvedExpr = ResolveBuiltinFunctionCall(fae.Field, args, qualifiedNsHint);
                         }
                         // Namespace COMPOSTI (es. TRADING.OPTIONS.ZOMMA(...)): la struttura è
                         // FieldAccessExpr(TRADING, OPTIONS) e non una VariableExpr — senza questo
@@ -1354,6 +1374,7 @@ public sealed partial class Parser
                                  TryGetQualifiedNamespace(nestedFae, out var compNs) &&
                                  SymbolTable.BuiltinNamespaceNames.Contains(compNs))
                         {
+                            qualifiedNsHint = compNs;
                             resolvedExpr = ResolveBuiltinFunctionCall(fae.Field, args, compNs);
                         }
 
@@ -1363,6 +1384,18 @@ public sealed partial class Parser
                             Log(
                                 $"[ParsePrimary]     -> Resolved FieldAccessExpr as Qualified Built-in Call: '{expr.GetType().Name}'",
                                 log);
+                        }
+                        else if (qualifiedNsHint != null)
+                        {
+                            // Namespace IMPORTATO (modulo FFI/utente) ma nessun builtin risolto:
+                            // la chiamata va risolta NEL namespace dal linker, non come metodo su
+                            // una variabile. Il token è Identifier (il lessema può coincidere con
+                            // una keyword globale, es. TOOL.SEARCH); prima diventava MethodCallExpr
+                            // su `TOOL` (nil) e IL/PCode/VM-C restituivano 0/-1.
+                            var qTok = new Token(TokenKind.Identifier, fae.Field.Lexeme, fae.Field.Lexeme, fae.Field.Position);
+                            expr = new UnresolvedCallExpr(qTok, args, new InferredType(),
+                                UnresolvedReason.FunctionNotFound, [], qualifiedNsHint);
+                            Log($"[ParsePrimary]     -> Qualified field call on imported namespace '{qualifiedNsHint}': UnresolvedCallExpr", log);
                         }
                         else
                         {
@@ -1760,6 +1793,12 @@ public sealed partial class Parser
             case 1:
             {
                 var procDef = compatibleCandidates[0];
+                // Procedura FFI (DECLARE ... LIB) o utente con corpo: NON è un builtin, anche
+                // se il nome coincide con una keyword globale (TOOL.SEARCH). Il linker la
+                // risolve per (namespace, nome) e il backend emette la chiamata esterna/utente.
+                // Prima veniva avvolta in BuiltinFunctionCallExpr col TokenKind del lessema:
+                // IL/PCode/VM-C dispatchavano un builtin omonimo (AI/CONVERT/STRINGS.SEARCH).
+                if (procDef is not NativeProcedureDefinition) return null;
                 var resolvedNsName = namespaceName ?? ResolveNamespaceOf(procDef);
                 var nsToken = new Token(TokenKind.Identifier, resolvedNsName, null, nameToken.Position);
 

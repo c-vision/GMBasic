@@ -184,18 +184,24 @@ public sealed partial class Compiler
         if (expr.Op.Kind == TokenKind.Is)
         {
             VisitExpression(expr.Left);
-            // IS operator handlers
+            // IS operator handlers. I typeCode di OP_IS_TYPE sono KIND runtime (stessi di
+            // CASE IS <tipo>, parità VM/C e C99Native): 1 = qualunque numerico (BOOLEAN
+            // compreso), 2 = double/float, 3 = NIL (riferimento nullo o NaN). Ogni tipo
+            // numerico BASIC → 1 (il bytecode non conserva il tipo numerico stretto, quindi
+            // 2 risponderebbe NO a un INTEGER).
             var typeCode = expr.Right switch
             {
                 VariableExpr { NameCleaned.Lexeme: "STRING" } => 0,
                 VariableExpr { NameCleaned.Lexeme: "INTEGER" } => 1,
                 VariableExpr { NameCleaned.Lexeme: "DOUBLE" } => 2,
                 VariableExpr { NameCleaned.Lexeme: "NIL" } => 3,
+                VariableExpr { NameCleaned.Lexeme: "NOTHING" } => 3,
                 VariableExpr { NameCleaned.Lexeme: "LIST" } => 5,
                 VariableExpr { NameCleaned.Lexeme: "OBJECT" } => 4,
                 TypeExpr { Type: StringType } => 0,
-                TypeExpr { Type: IntegerType } => 1,
-                TypeExpr { Type: DoubleType or SingleType or CurrencyType } => 2,
+                TypeExpr { Type: DoubleType or SingleType } => 2,
+                TypeExpr { Type: IntegerType or LongType or ULongType or QuadType or UQuadType
+                    or UIntegerType or ByteType or SByteType or CurrencyType or BitType } => 1,
                 TypeExpr { Type: NilType } => 3,
                 TypeExpr { Type: ListType } => 5,
                 TypeExpr { Type: ClassType or UserDefinedType or UnresolvedQualifiedType } => 4,
@@ -669,6 +675,13 @@ public sealed partial class Compiler
         {
             found = true;
             proc = resolvedProc;
+        }
+        else if (expr.ResolvedDefinition is ExternalProcedureDefinition)
+        {
+            // FFI: NON cercare in _procedureMap. La chiave è il solo nome nudo: un omonimo
+            // utente in un altro namespace (es. MEMORY.SEARCH(pattern) vs TOOL.SEARCH(query),
+            // entrambi a 1 argomento) dirottava la chiamata FFI sulla funzione utente e
+            // PCode/VM-C rendevano 0/-1 invece del risultato della libreria.
         }
         else
         {

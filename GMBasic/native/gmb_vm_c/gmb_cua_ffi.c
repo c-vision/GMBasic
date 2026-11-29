@@ -17,6 +17,7 @@
  */
 #include "gmb_cua_runtime.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -121,6 +122,20 @@ const char* ofx_browser_console(const char* clear)               { return cua_re
 const char* ofx_browser_auth(const char* op, const char* name)
 {
     return cua_ret_str(gmb_cua_browser_auth(op ? op : "", name ? name : ""));
+}
+
+/* ---- TOOL / AGENT (motore canonico = C: gmb_cua_runtime.c) ---- */
+const char* ofx_tool_search(const char* query)
+{
+    return cua_ret_str(gmb_cua_tool_search(query ? query : ""));
+}
+double ofx_tool_register(const char* name, const char* description)
+{
+    return (double)gmb_cua_tool_register(name ? name : "", description ? description : "", "native");
+}
+const char* ofx_agent_run(const char* goal, double max_steps)
+{
+    return cua_ret_str(gmb_cua_agent_run(goal ? goal : "", (int)max_steps));
 }
 
 /* ---- COMPUTER: cattura e registrazione (STRING: JSON o percorso) ---- */

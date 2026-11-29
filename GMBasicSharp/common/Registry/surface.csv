@@ -1,5 +1,4 @@
 kind,ns,name,kindName
-procedure,AGENT,Run,AgentRun
 procedure,AI,Active,AiActive
 procedure,AI,AgentAskFile,AiAgentAskFile
 procedure,AI,AgentAskSync,AiAgentAsk
@@ -910,8 +909,6 @@ procedure,SYSTEM,UDTALIGNED,UdtAligned
 procedure,SYSTEM,UDTPACKED,UdtPacked
 procedure,SYSTEM,VALTYPE,ValType
 procedure,SYSTEM,VARPTR,VarPtr
-procedure,TOOL,Register,ToolRegister
-procedure,TOOL,Search,ToolSearch
 procedure,TORCH,ABS,TorchAbs
 procedure,TORCH,ACCURACY,TorchAccuracy
 procedure,TORCH,ADD,TorchAdd

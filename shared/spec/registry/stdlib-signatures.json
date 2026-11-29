@@ -2,28 +2,6 @@
   "schema": "gmb.stdlib-signatures@1",
   "procedures": [
     {
-      "ns": "AGENT",
-      "name": "Run",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "goal",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "max_steps",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
       "ns": "AI",
       "name": "Active",
       "fn": true,
@@ -15851,43 +15829,6 @@
           "type": "\u003Cinferred\u003E",
           "optional": false,
           "byRef": true,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "TOOL",
-      "name": "Register",
-      "fn": true,
-      "return": "bool",
-      "params": [
-        {
-          "name": "name",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "description",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "TOOL",
-      "name": "Search",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "query",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
           "array": false
         }
       ]

@@ -11,7 +11,6 @@
 
 typedef struct { const char* ns; const char* name; gmb_tokenkind_t tk; } gmb_ns_lookup_row_t;
 static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {
-    { "AGENT", "Run", GMB_TOK_AgentRun },
     { "AI", "Active", GMB_TOK_AiActive },
     { "AI", "AgentAskFile", GMB_TOK_AiAgentAskFile },
     { "AI", "AgentAskSync", GMB_TOK_AiAgentAsk },
@@ -877,8 +876,6 @@ static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {
     { "SYSTEM", "UDTPACKED", GMB_TOK_UdtPacked },
     { "SYSTEM", "VALTYPE", GMB_TOK_ValType },
     { "SYSTEM", "VARPTR", GMB_TOK_VarPtr },
-    { "TOOL", "Register", GMB_TOK_ToolRegister },
-    { "TOOL", "Search", GMB_TOK_ToolSearch },
     { "TORCH", "ABS", GMB_TOK_TorchAbs },
     { "TORCH", "ACCURACY", GMB_TOK_TorchAccuracy },
     { "TORCH", "ADD", GMB_TOK_TorchAdd },

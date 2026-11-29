@@ -3,7 +3,6 @@
 #define GMB_NS_TYPES_H
 typedef struct { gmb_tokenkind_t tk; int is_str; } gmb_ns_type_row_t;
 static const gmb_ns_type_row_t gmb_ns_types[] = {
-    { GMB_TOK_AgentRun, 1 },
     { GMB_TOK_AiOcr, 1 },
     { GMB_TOK_AiTranscribe, 1 },
     { GMB_TOK_AiImageInfo, 1 },
@@ -822,8 +821,6 @@ static const gmb_ns_type_row_t gmb_ns_types[] = {
     { GMB_TOK_GoMaxProcs, 0 },
     { GMB_TOK_NumGoroutine, 0 },
     { GMB_TOK_NumCpu, 0 },
-    { GMB_TOK_ToolSearch, 1 },
-    { GMB_TOK_ToolRegister, 0 },
     { GMB_TOK_TorchDevice, 1 },
     { GMB_TOK_TorchLibPath, 1 },
     { GMB_TOK_TorchLoaded, 0 },

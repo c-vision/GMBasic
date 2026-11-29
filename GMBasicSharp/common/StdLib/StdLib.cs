@@ -197,14 +197,16 @@ public sealed partial class StdLib : IParserRegistry
         CreateTrayNamespace();   // TRAY (2026-10-02): icona barra SO
         CreateMessageNamespace(); // MESSAGE (2026-10-05): messaging generico (bus) + ON MESSAGE
         CreateTorchNamespace();
-        CreateToolNamespace();
+        // TOOL è FFI in shared/include/tool.inc (dylib libgmb_bsp): il namespace builtin è
+        // stato ritirato il 2026-11-29. Il canone è il registry C (tool_registry.c).
         CreateUiNamespace();
         // BROWSER è FFI in shared/include/browser.inc (dylib libgmb_bsp): il namespace
         // builtin è stato ritirato il 2026-11-29. Richiede IMPORT BROWSER.
         // COMPUTER è FFI in shared/include/computer.inc (dylib libgmb_bsp): il namespace
         // builtin è stato ritirato il 2026-11-29. Richiede IMPORT COMPUTER.
         CreateConnectorNamespace();
-        CreateAgentNamespace();
+        // AGENT è FFI in shared/include/agent.inc (dylib libgmb_bsp): il namespace builtin è
+        // stato ritirato il 2026-11-29. Il canone è il loop C (gmb_agent_run_goal).
         CreatePolymorphicCommands();
         // AUTH: namespace migrato a FFI (shared/libs/auth, libgmbauth) il 2026-11-08.
         CreateMouseNamespace();
