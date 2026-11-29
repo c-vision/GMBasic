@@ -1106,21 +1106,6 @@ public static partial class Linker
     {
         int symbolId = fe.SymbolId;
 
-        // PEEK(addr) con UN argomento — anche quando il Resolver l'ha legata a NET.PEEK
-        // (`IMPORT NET`, o forma qualificata `NET.PEEK(1)`): è la PEEK di MEMORIA del programma
-        // (gmb_peek), la stessa del C99Native; la peek di SOCKET ha sempre due argomenti
-        // (NET.PEEK(handle, n)). Normalizzata qui a builtin call, così TUTTI i backend usano il
-        // dispatcher di TokenKind.Peek a un argomento invece della firma namespace (con
-        // `numBytes` opzionale l'emissione arrivava a IL invalido).
-        if (fe.OriginalToken.Kind == TokenKind.Peek && fe.Args.Length == 1)
-        {
-            var peekTok = new Token(TokenKind.Peek, "PEEK", null, fe.OriginalToken.Position);
-            var peekNs = new Token(TokenKind.Identifier, "SYSTEM", null, fe.OriginalToken.Position);
-            var peekArgs = fe.Args.Select(a => RewriteExpression(a, context, program)).ToImmutableArray();
-            return new BuiltinFunctionCallExpr(peekNs, peekTok, peekArgs, new DoubleType())
-                { ScopeId = fe.ScopeId };
-        }
-
         // --- CASO 0: Risoluzione ID (se mancante) ---
         if (symbolId < 0)
         {
