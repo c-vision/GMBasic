@@ -46,20 +46,12 @@ public sealed partial class StdLib
     /// Crea e registra tutte le definizioni per il namespace 'VECTOR'.
     /// Contiene comandi e funzioni per i vettori.
     /// </summary>
-    private void CreateVectorNamespace()
+    // Il comando legacy VECTOR (FILL/ADD/WRAP sugli array grafici) NON e il
+    // namespace VECTOR: le funzioni VECTOR.* sono FFI in shared/include/vector.inc
+    // e richiedono IMPORT VECTOR. Il comando e associato a GRAPHICS per non rendere
+    // VECTOR un namespace builtin/default.
+    private void CreateVectorCommand()
     {
-        const string namespaceName = "VECTOR";
-        const SymbolFlags publicFlag = SymbolFlags.IsPublic | SymbolFlags.IsFunction;
-        const SymbolFlags noFlags = SymbolFlags.None;
-        const SymbolFlags optionalFlag = SymbolFlags.IsOptional;
-        var xDataParam = new Parameter(-1, T(TokenKind.Identifier, "x_data"), new DoubleType(),
-            SymbolFlags.IsArray, null, false);
-        var yDataParam = new Parameter(-1, T(TokenKind.Identifier, "y_data"), new DoubleType(),
-            SymbolFlags.IsArray, null, false);
-
-        // --- Comandi (Sintassi Legacy) ---
-        RegisterCommand(TokenKind.Vector, "VECTOR", namespaceName, Parser.DispatchVectorStatement);
-        // Le funzioni VECTOR.* sono FFI in shared/include/vector.inc: qui resta solo
-        // il COMANDO legacy VECTOR (FILL/ADD/WRAP sugli array), che non è algebra vettoriale.
+        RegisterCommand(TokenKind.Vector, "VECTOR", "GRAPHICS", Parser.DispatchVectorStatement);
     }
 }

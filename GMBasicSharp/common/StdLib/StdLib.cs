@@ -147,7 +147,7 @@ public sealed partial class StdLib : IParserRegistry
         // il vecchio builtin a valori MATRIX è stato ritirato (le funzioni sono in FFI).
         // SPECIAL: namespace LIBERATO — ri-esposto via FFI (shared/include/special.inc, libgmbmath).
         CreateSignalNamespace();
-        CreateVectorNamespace();
+        CreateVectorCommand();
         CreateIONamespace();
         CreateFontsNamespace();
         CreateCompressionNamespace();
