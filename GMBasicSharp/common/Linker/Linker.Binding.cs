@@ -1050,6 +1050,9 @@ public static partial class Linker
             case SelectStmt selectStmt:
                 return BindSelectStatement(program, selectStmt, isStrict);
 
+            case MatchStmt matchStmt:
+                return BindMatchStatement(program, matchStmt, isStrict);
+
             case WithStmt withStmt:
                 return BindWithStatement(program, withStmt, isStrict);
 
@@ -2476,6 +2479,111 @@ public static partial class Linker
             ElseClause = boundElseClause
         };
     }
+
+    /// <summary>
+    /// Lega un blocco MATCH...END MATCH. Fino a questo fix il nodo cadeva nel caso
+    /// "default" del binder: l'espressione soggetto e i corpi delle clausole non
+    /// venivano legati, quindi la variabile di cattura (`CASE valore AS v`,
+    /// `CASE IS Tipo AS v`) non era registrata in nessuno scope e i riferimenti a `v`
+    /// nel corpo restavano con SymbolId = -1. Il backend IL non poteva quindi né
+    /// inizializzare né leggere la variabile (NotSupportedException), e il WHEN non
+    /// vedeva il binding. Come per SELECT CASE, ogni clausola ha uno scope di blocco
+    /// proprio: la cattura è visibile solo al WHEN e al corpo di quella clausola.
+    /// </summary>
+    private static MatchStmt BindMatchStatement(BasicProgram program, MatchStmt matchStmt, bool isStrict)
+    {
+        var currentScopeId = program.Symbols.GetCurrentScope().Id;
+        var boundExpression = BindExpression(matchStmt.Expression, program, isStrict);
+
+        var boundCases = matchStmt.Cases.Select(clause =>
+        {
+            program.Symbols.EnterScope(
+                $"MatchCase_{clause.CaseToken.Line}_{clause.CaseToken.Column}",
+                SymbolTable.ScopeType.Block);
+            try
+            {
+                // Il valore del pattern si lega PRIMA di registrare la cattura: non può
+                // riferirsi alla variabile che sta per essere introdotta.
+                CaseValuePattern? boundValuePattern = null;
+                if (clause.ValuePattern is not null)
+                {
+                    var boundPatternValue = BindExpression(clause.ValuePattern.PatternValue, program, isStrict);
+                    boundValuePattern = clause.ValuePattern with { PatternValue = boundPatternValue };
+                }
+
+                // Tipo della cattura: il tipo dichiarato per `CASE IS Tipo AS v`, altrimenti
+                // quello del valore del pattern o del soggetto (il backend IL deve allocare
+                // un local CIL del tipo giusto: un local `object` con un double sopra è IL
+                // non valido nei confronti).
+                var captureToken = clause.TypePattern?.VariableName ?? clause.ValuePattern?.VariableName;
+                if (captureToken is not null)
+                {
+                    DataType captureType = clause.TypePattern?.TargetType
+                        ?? InferMatchBoundExprType(boundValuePattern!.PatternValue, program);
+                    if (captureType is InferredType)
+                        captureType = InferMatchBoundExprType(boundExpression, program);
+                    program.Symbols.RegisterSymbol(
+                        captureToken,
+                        SymbolFlags.IsLocal,
+                        captureType,
+                        captureToken);
+                }
+
+                // WHEN (dopo la registrazione: può usare la cattura) e corpo.
+                var boundTypePattern = clause.TypePattern is null
+                    ? null
+                    : clause.TypePattern with
+                    {
+                        WhenCondition = clause.TypePattern.WhenCondition is null
+                            ? null
+                            : BindExpression(clause.TypePattern.WhenCondition, program, isStrict)
+                    };
+                if (boundValuePattern is not null && clause.ValuePattern!.WhenCondition is not null)
+                {
+                    boundValuePattern = boundValuePattern with
+                    {
+                        WhenCondition = BindExpression(clause.ValuePattern.WhenCondition, program, isStrict)
+                    };
+                }
+
+                var boundStatements = BindListOfStatements(clause.Statements, program, isStrict);
+                return clause with
+                {
+                    TypePattern = boundTypePattern,
+                    ValuePattern = boundValuePattern,
+                    Statements = boundStatements,
+                    ScopeId = program.Symbols.GetCurrentScope().Id
+                };
+            }
+            finally
+            {
+                program.Symbols.ExitScope();
+            }
+        }).ToImmutableArray();
+
+        return matchStmt with
+        {
+            Expression = boundExpression,
+            Cases = boundCases,
+            ScopeId = currentScopeId
+        };
+    }
+
+    /// <summary>
+    /// Tipo "semplice" di un'espressione già legata, usato per la variabile di cattura del
+    /// MATCH. Copre i casi che determinano il tipo senza una vera inferenza (variabile,
+    /// letterali, raggruppamento); tutto il resto resta <see cref="InferredType"/> e viene
+    /// raffinato dal backend a partire dal local del soggetto.
+    /// </summary>
+    private static DataType InferMatchBoundExprType(Expr expr, BasicProgram program) => expr switch
+    {
+        VariableExpr v when v.SymbolId >= 0 => program.Symbols.GetSymbol(v.SymbolId).DataType,
+        NumberExpr => new DoubleType(),
+        StringExpr or CheckedStringExpr => new StringType(),
+        GroupingExpr g => InferMatchBoundExprType(g.Expression, program),
+        NilExpr => new AnyType(),
+        _ => new InferredType()
+    };
 
     private static WithStmt BindWithStatement(BasicProgram program, WithStmt withStmt, bool isStrict)
     {

@@ -297,6 +297,8 @@ void gmb_stmt_free(gmb_stmt_t* s)
     free(s->case_tests);
     free(s->case_hi);
     free(s->case_cmp);
+    if (s->case_bind) free(s->case_bind);
+    gmb_expr_free(s->case_when);
     free_stmt_array(s->case_body, s->n_case_body);
     free_stmt_array(s->select_cases, s->n_select_cases);
     for (int i = 0; i < s->n_netargs; i++) gmb_expr_free(s->net_args[i]);

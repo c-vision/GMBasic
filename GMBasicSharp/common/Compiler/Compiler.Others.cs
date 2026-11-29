@@ -294,7 +294,8 @@ public sealed partial class Compiler
         var endJumps = new List<int>();
         int? skipToNextJump = null;
         int? rangeLowerFailJump = null;
-        
+        int? whenFailJump = null;
+
         foreach (var mc in stmt.Cases)
         {
             // Salta al prossimo CASE se il precedente non ha matchato
@@ -310,6 +311,12 @@ public sealed partial class Compiler
             {
                 PatchJump(rangeLowerFailJump.Value);
                 rangeLowerFailJump = null;
+            }
+            // WHEN falso: stessa destinazione del test di pattern fallito.
+            if (whenFailJump.HasValue)
+            {
+                PatchJump(whenFailJump.Value);
+                whenFailJump = null;
             }
             
             bool isWildcard = mc.WildcardToken != null && mc.WildcardToken.Kind != TokenKind.Empty;
@@ -338,18 +345,46 @@ public sealed partial class Compiler
             EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
 
             // 2. Testa il pattern
-            if (mc.TypePattern != null)
+            if (mc.TypePattern != null && mc.TypePattern.TargetType is not NilType)
             {
-                // CASE IS <tipo>: il tipo non è selezionato (come nelle altre gambe) — il
-                // selettore caricato sopra viene scartato e la clausola matcha sempre.
-                EmitByte((byte)OpCode.OP_POP);
+                // CASE IS <tipo>: test di KIND runtime sul selettore già sullo stack.
+                // Semantica identica al backend IL (EmitMatchTypeTest): qualunque tipo
+                // numerico supera il test su QUALUNQUE tipo numerico, STRING controlla la
+                // stringa, NIL/NOTHING è gestito come il pattern nullo. Gli altri tipi
+                // sono rifiutati esplicitamente — prima la clausola matchava SEMPRE.
+                var typeCode = mc.TypePattern.TargetType switch
+                {
+                    StringType => 0,
+                    NilType => 3,
+                    _ when IsNumericTargetType(mc.TypePattern.TargetType) => 1,
+                    _ => throw new NotSupportedException(
+                        $"P-Code: CASE IS <tipo> supporta solo tipi numerici, STRING e NIL/NOTHING; trovato '{mc.TypePattern.TargetType}'.")
+                };
+                EmitByte((byte)OpCode.OP_IS_TYPE);
+                EmitByte((byte)typeCode);
+                skipToNextJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
                 matched = true;
             }
-            else if (mc.NullPattern != null)
+            else if (mc.NullPattern != null
+                     || mc.TypePattern?.TargetType is NilType)
             {
-                // CASE IS NOTHING
-                EmitByte((byte)OpCode.OP_PUSH_NIL);
-                EmitByte((byte)OpCode.OP_CMP_EQ);
+                // CASE IS NOTHING / NIL (o CASE IS NIL): NIL vale sia per il riferimento
+                // nullo sia per il NaN numerico (sentinel di "niente" del runtime). Il
+                // selettore caricato sopra viene scartato: (v == null) | (v != v) copre
+                // entrambi senza dipendere dal tipo statico del soggetto — `MATCH NIL`
+                // inferisce InferredType (numerico) ma il valore runtime è null.
+                // Il test di null usa OP_IS_TYPE 3 (`val == null`, lo stesso dell'operatore
+                // IS) e NON OP_CMP_EQ con NIL: quel confronto considera uguale a NIL anche
+                // la stringa VUOTA (NullEqualsForCompare), mentre `s IS NOTHING` è falso
+                // per "" su tutte le gambe.
+                EmitByte((byte)OpCode.OP_POP);
+                EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
+                EmitByte((byte)OpCode.OP_IS_TYPE);
+                EmitByte(3);
+                EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
+                EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
+                EmitByte((byte)OpCode.OP_CMP_NE);   // v != v → vero solo per NaN
+                EmitByte((byte)OpCode.OP_BITOR);
                 skipToNextJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
                 matched = true;
             }
@@ -406,14 +441,24 @@ public sealed partial class Compiler
             }
             if (matched)
             {
-                // 3. Se c'è una variabile di binding, assegna il valore
+                // 3. Se c'è una variabile di binding, assegna il valore (PRIMA del WHEN,
+                // che può riferirsi alla cattura).
                 var bindingVar = mc.ValuePattern?.VariableName ?? mc.TypePattern?.VariableName;
                 if (bindingVar != null)
                 {
                     EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
                     AssignVariable(new VariableTarget(-1, bindingVar, bindingVar), isLet: false);
                 }
-                
+
+                // 3bis. Filtro WHEN: se falso la clausola NON matcha e si prosegue con la
+                // successiva (stessa destinazione del test di pattern fallito).
+                var whenCondition = mc.ValuePattern?.WhenCondition ?? mc.TypePattern?.WhenCondition;
+                if (whenCondition != null)
+                {
+                    VisitExpression(whenCondition);
+                    whenFailJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+                }
+
                 // 4. Esegui il corpo
                 foreach (var s in mc.Statements)
                 {
@@ -435,6 +480,7 @@ public sealed partial class Compiler
         // il resto della SUB spariva. Atterrano a fine MATCH, come i salti di uscita.
         if (skipToNextJump.HasValue) PatchJump(skipToNextJump.Value);
         if (rangeLowerFailJump.HasValue) PatchJump(rangeLowerFailJump.Value);
+        if (whenFailJump.HasValue) PatchJump(whenFailJump.Value);
 
         // Patcha i salti alla fine
         foreach (var j in endJumps)

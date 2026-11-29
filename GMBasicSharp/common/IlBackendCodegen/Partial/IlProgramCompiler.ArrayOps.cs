@@ -283,12 +283,12 @@ public sealed partial class IlProgramCompiler
     /// </summary>
     private void EmitSelectStatement(SelectStmt stmt)
     {
-        EmitExpression(stmt.Expression);
         /* SELECT CASE su STRINGA: il locale del selettore è `string`, NON `double` — un
          * `conv.r8` su un riferimento è IL NON VALIDO (InvalidProgramException al primo
          * ingresso nella procedura). Numerico: il locale resta double come sempre. */
         var isString = InferType(stmt.Expression) is StringType;
         var selectLocal = _il.DeclareLocal(isString ? typeof(string) : typeof(double));
+        EmitExpression(stmt.Expression);
         if (!isString) _il.Emit(OpCodes.Conv_R8);
         _il.Emit(OpCodes.Stloc, selectLocal);
         var endLabel = _il.DefineLabel();
@@ -319,25 +319,17 @@ public sealed partial class IlProgramCompiler
     /// <summary>
     /// MATCH...END MATCH: stessa struttura logica di SELECT CASE (espressione valutata
     /// una sola volta, nessun fall-through), ma UN solo test per clausola (mai una lista
-    /// OR-ata) con più forme possibili — vedi <see cref="MatchCaseClause"/>. Copertura
-    /// attuale: valore semplice, intervallo, comparazione (stesso nucleo di SELECT CASE,
-    /// <see cref="EmitCaseTestMatches"/>), <c>CASE IS NOTHING</c> (confronto diretto con
-    /// null — solo per un tipo reference, un value type non passerebbe mai comunque il
-    /// binding a runtime) e <c>CASE _</c> (wildcard, sempre vero). ESPLICITAMENTE non
-    /// supportati: pattern di TIPO (<c>CASE IS Tipo [AS var]</c>) e pattern di valore con
-    /// cattura di variabile (<c>CASE valore AS var</c>) — entrambi richiederebbero
-    /// `isinst`/binding di una nuova variabile locale con scope limitato alla clausola,
-    /// non ancora progettato in questo backend; lanciano esplicito piuttosto che
-    /// approssimare silenziosamente (a differenza del p-code Compiler, che per
-    /// CaseTypePattern oggi it fa match SEMPRE senza controllare il tipo — comportamento
-    /// noto ma non replicato qui di proposito).
+    /// OR-ata) con più forme possibili — vedi <see cref="MatchCaseClause"/>. Copertura:
+    /// valore semplice, intervallo, comparazione (stesso nucleo di SELECT CASE,
+    /// <see cref="EmitCaseTestMatches"/>), <c>CASE IS NOTHING/NIL</c>, <c>CASE IS Tipo</c>,
+    /// <c>CASE valore AS var</c>, <c>CASE IS Tipo AS var</c>, i filtri <c>WHEN</c> e
+    /// <c>CASE _</c> (wildcard, sempre vero). La cattura è un local del backend con lo
+    /// STESSO tipo CLR del soggetto (double/string/object): un local object con un double
+    /// sopra sarebbe IL non valido nei confronti del WHEN/corpo.
     /// </summary>
     private void EmitMatchStatement(MatchStmt stmt)
     {
-        if (stmt.Cases.Any(c => c.TypePattern is not null || c.ValuePattern is not null))
-            throw new NotSupportedException("Backend IL: MATCH con CASE IS <tipo> o CASE valore AS variabile (binding di variabile) non ancora supportato.");
-
-        var matchType = InferType(stmt.Expression);
+        var matchType = NormalizeInferredType(InferType(stmt.Expression));
         var isString = matchType is StringType;
         EmitExpression(stmt.Expression);
         // Normalizza il subject del MATCH a double se NUMERICO: i CASE (es. literal 4)
@@ -365,18 +357,29 @@ public sealed partial class IlProgramCompiler
             }
 
             var nextCaseLabel = _il.DefineLabel();
-            if (mc.NullPattern is not null)
-            {
-                _il.Emit(OpCodes.Ldloc, matchLocal);
-                _il.Emit(OpCodes.Ldnull);
-                _il.Emit(OpCodes.Ceq);
-            }
+            if (mc.NullPattern is not null) EmitMatchNilTest(matchLocal);
+            else if (mc.TypePattern is not null) EmitMatchTypeTest(mc.TypePattern.TargetType, matchLocal);
             else if (mc.ValueTest is not null) EmitCaseTestMatches(mc.ValueTest, matchLocal, isString);
+            else if (mc.ValuePattern is not null) EmitCaseTestMatches(new CaseValue(mc.ValuePattern.PatternValue), matchLocal, isString);
             else if (mc.RangeTest is not null) EmitCaseTestMatches(mc.RangeTest, matchLocal, isString);
             else if (mc.ComparisonTest is not null) EmitCaseTestMatches(mc.ComparisonTest, matchLocal, isString);
             else throw new NotSupportedException("Backend IL: clausola CASE del MATCH senza alcun pattern riconosciuto.");
 
             _il.Emit(OpCodes.Brfalse, nextCaseLabel);
+
+            // Il binding avviene PRIMA del WHEN (che può usare la variabile catturata) e
+            // del corpo. Il valore catturato è sempre il soggetto: per un pattern di
+            // valore il test ha già verificato l'uguaglianza, per un pattern di tipo è
+            // il valore stesso che ha superato il type-check.
+            EmitMatchBinding(mc, matchLocal, matchType);
+
+            var when = mc.ValuePattern?.WhenCondition ?? mc.TypePattern?.WhenCondition;
+            if (when is not null)
+            {
+                EmitConditionBool(when);
+                _il.Emit(OpCodes.Brfalse, nextCaseLabel);
+            }
+
             foreach (var s in mc.Statements) EmitStatement(s);
             _il.Emit(OpCodes.Br, endLabel);
 
@@ -384,6 +387,84 @@ public sealed partial class IlProgramCompiler
         }
 
         _il.MarkLabel(endLabel);
+    }
+
+    /// <summary>
+    /// Test <c>CASE IS NOTHING</c> / <c>CASE IS NIL</c> sul local del soggetto MATCH.
+    /// Il significato di NIL dipende dalla rappresentazione:
+    /// - stringa/riferimento: <c>null</c>;
+    /// - numerico: NaN (sentinel di "niente" del runtime C99 e delle letture safe) —
+    ///   <c>x == x</c> è falso solo per NaN, quindi il test è <c>NOT(x == x)</c>;
+    /// - altri value type: mai NIL.
+    /// </summary>
+    private void EmitMatchNilTest(LocalBuilder valueLocal)
+    {
+        var clr = valueLocal.LocalType;
+        if (clr == typeof(double) || clr == typeof(float) || clr == typeof(decimal)
+            || clr == typeof(int) || clr == typeof(uint) || clr == typeof(long) || clr == typeof(ulong)
+            || clr == typeof(short) || clr == typeof(ushort) || clr == typeof(byte) || clr == typeof(sbyte))
+        {
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            _il.Emit(OpCodes.Ceq);          // 0 per NaN, 1 altrimenti
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);          // inverte: 1 per NaN
+            return;
+        }
+        if (clr == typeof(string) || !clr.IsValueType)
+        {
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Ceq);
+            return;
+        }
+        _il.Emit(OpCodes.Ldc_I4_0);
+    }
+
+    /// <summary>
+    /// Cattura della variabile del MATCH (<c>CASE valore AS v</c> / <c>CASE IS Tipo AS v</c>):
+    /// scrive il soggetto nel local del simbolo registrato dal binder. Il local è creato
+    /// qui con lo STESSO tipo CLR del soggetto; se il binder non ha potuto inferire un tipo
+    /// concreto (simbolo <see cref="InferredType"/>), il tipo del simbolo viene raffinato a
+    /// quello del soggetto, così il WHEN e il corpo emettono operazioni coerenti.
+    /// </summary>
+    private void EmitMatchBinding(MatchCaseClause clause, LocalBuilder matchLocal, DataType matchType)
+    {
+        var nameToken = clause.TypePattern?.VariableName ?? clause.ValuePattern?.VariableName;
+        if (nameToken is null) return;
+
+        var symbolId = ResolveMatchCaptureSymbolId(clause, nameToken);
+        if (symbolId < 0)
+            throw new NotSupportedException(
+                $"Backend IL: variabile di cattura '{nameToken.Lexeme}' del MATCH non risolta dal binder.");
+
+        if (_program.Symbols.GetSymbol(symbolId).DataType is InferredType)
+            _program.Symbols.UpdateSymbolType(symbolId, matchType);
+
+        if (!_locals.TryGetValue(symbolId, out var bindLocal))
+        {
+            bindLocal = _il.DeclareLocal(matchLocal.LocalType);
+            _locals[symbolId] = bindLocal;
+            _localByName[nameToken.Lexeme.ToUpperInvariant()] = bindLocal;
+        }
+
+        _il.Emit(OpCodes.Ldloc, matchLocal);
+        _il.Emit(OpCodes.Stloc, bindLocal);
+    }
+
+    private int ResolveMatchCaptureSymbolId(MatchCaseClause clause, Token nameToken)
+    {
+        if (clause.ScopeId >= 0)
+        {
+            var scope = _program.Symbols.GetScope(clause.ScopeId);
+            if (scope.SymbolsByName.TryGetValue(nameToken.Lexeme, out var ids) && ids.Count > 0)
+                return ids[^1];
+        }
+        var candidates = _program.Symbols.FindSymbolsByName(nameToken.Lexeme);
+        // Preferisci un simbolo LOCALE dello scope della clausola, poi un locale qualsiasi.
+        var local = candidates.FirstOrDefault(s => s.ScopeId == clause.ScopeId)
+                    ?? candidates.FirstOrDefault(s => s.Flags.HasFlag(SymbolFlags.IsLocal));
+        return local?.Id ?? -1;
     }
 
     /// <summary>

@@ -54,9 +54,68 @@ public sealed partial class IlProgramCompiler
                 EmitComparisonOnStackValues(cc.Operator.Kind, isString);
                 break;
 
+            case CaseTypePattern ctp:
+                EmitMatchTypeTest(ctp.TargetType, valueLocal);
+                break;
+
+            case CaseValuePattern cvp:
+                // Il binding della cattura è gestito dal chiamante (MATCH); qui serve solo
+                // il test di uguaglianza col valore del pattern.
+                _il.Emit(OpCodes.Ldloc, valueLocal);
+                EmitExpression(cvp.PatternValue);
+                EmitComparisonOnStackValues(TokenKind.Equal, isString);
+                break;
+
             default:
                 throw new NotSupportedException($"Backend IL: test CASE '{test.GetType().Name}' non ancora supportato.");
         }
+    }
+
+    /// <summary>
+    /// Test <c>CASE IS &lt;tipo&gt;</c> sul local del soggetto, con semantica di KIND
+    /// runtime (NUMERO / STRINGA / NIL), non di tipo statico CLR: un soggetto numerico
+    /// (double, int, single, …) supera un test su QUALUNQUE tipo numerico; una stringa
+    /// supera STRING; NIL/NOTHING è gestito come <c>CASE IS NOTHING</c>. Altri tipi sono
+    /// rifiutati esplicitamente (parità con parser/emitter nativi).
+    /// </summary>
+    private void EmitMatchTypeTest(DataType targetType, LocalBuilder valueLocal)
+    {
+        var target = NormalizeInferredType(targetType);
+        var localClr = valueLocal.LocalType;
+        var subjectIsString = localClr == typeof(string);
+        var subjectIsNumeric = localClr == typeof(double) || localClr == typeof(float)
+            || localClr == typeof(decimal) || localClr == typeof(int) || localClr == typeof(uint)
+            || localClr == typeof(long) || localClr == typeof(ulong) || localClr == typeof(short)
+            || localClr == typeof(ushort) || localClr == typeof(byte) || localClr == typeof(sbyte);
+
+        if (target is NilType)
+        {
+            EmitMatchNilTest(valueLocal);
+            return;
+        }
+
+        if (target is StringType)
+        {
+            if (subjectIsString) { _il.Emit(OpCodes.Ldc_I4_M1); return; }
+            if (subjectIsNumeric) { _il.Emit(OpCodes.Ldc_I4_0); return; }
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            _il.Emit(OpCodes.Isinst, typeof(string));
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Cgt_Un);
+            return;
+        }
+
+        if (IlConversion.IsNumeric(target))
+        {
+            if (subjectIsNumeric) { _il.Emit(OpCodes.Ldc_I4_M1); return; }
+            if (subjectIsString) { _il.Emit(OpCodes.Ldc_I4_0); return; }
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsNumericValue), typeof(object)));
+            return;
+        }
+
+        throw new NotSupportedException(
+            $"Backend IL: CASE IS <tipo> supporta solo tipi numerici, STRING e NIL/NOTHING; trovato '{targetType}'.");
     }
 
     // ============================================================================

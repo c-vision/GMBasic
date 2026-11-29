@@ -249,15 +249,33 @@ gmb_stmt_t* gmb_p_parse_select_case(gmb_parser_t* p, int line, bool* multiline)
     return s;
 }
 
+/* Token di tipo NUMERICO accettati dal pattern `CASE IS <tipo>` del MATCH: qualunque tipo
+ * numerico supera il test su qualunque altro tipo numerico (kind runtime, non tipo statico),
+ * esattamente come EmitMatchTypeTest (IL) e il ramo p-code. BOOLEAN è numerico come BitType
+ * nel backend IL (IlConversion.IsNumeric). */
+static int gmb_match_type_is_numeric(gmb_tokenkind_t k)
+{
+    switch (k) {
+        case GMB_TOK_Integer: case GMB_TOK_Long: case GMB_TOK_Double: case GMB_TOK_Single:
+        case GMB_TOK_Currency: case GMB_TOK_Byte: case GMB_TOK_SByte: case GMB_TOK_Quad:
+        case GMB_TOK_UQuad: case GMB_TOK_ULong: case GMB_TOK_UInteger: case GMB_TOK_Bit:
+        case GMB_TOK_Boolean:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 /* MATCH <expr> ... CASE <pattern> => body ... END MATCH (pattern matching stile Rust).
  * Speculare a Parser.Stmt.Branches.cs (ParseMatchStatement) e a Compiler.VisitMatchStatement:
  * l'espressione è valutata UNA volta, ogni clausola ha UN test (niente liste OR-ate) e
  * matcha se il test è vero; `CASE _` matcha sempre e chiude la ricerca (un CASE _ seguito
  * da altre clausole rende irraggiungibile quelle dopo, come nelle altre gambe).
- * Pattern riconosciuti: valore semplice, range `lo TO hi`, `CASE IS <op> val`, `CASE _`.
- * NON supportati da nessuna gamba (IL lancia NotSupportedException, il p-code non ha
- * binding di variabile): `CASE IS <tipo>` e `CASE <val> AS var [WHEN cond]` — errore
- * esplicito, mai un match silenzioso. */
+ * Pattern riconosciuti: valore semplice, range `lo TO hi`, `CASE IS <op> val`,
+ * `CASE IS NOTHING|NIL`, `CASE IS <tipo numerico|STRING>`, `CASE valore AS var [WHEN cond]`,
+ * `CASE IS <tipo> AS var [WHEN cond]` e `CASE _`. Nel MATCH i pattern di tipo e nullo sono
+ * codificati in case_cmp ("IS_TYPE_NUM"/"IS_TYPE_STR"/"IS_NOTHING"), la cattura in
+ * case_bind e il filtro in case_when. */
 gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
 {
     gmb_stmt_t* s = gmb_stmt_new(GMB_STMT_MATCH, line);
@@ -300,7 +318,9 @@ gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
             gmb_p_adv(p);
             c->case_else = true;
         } else if (pc && pc->kind == GMB_TOK_Is) {
-            /* CASE IS <op> val — comparazione esplicita (stessa lettura di SELECT CASE) */
+            /* CASE IS <op> val — comparazione esplicita (stessa lettura di SELECT CASE)
+             * | CASE IS NOTHING/NIL — pattern nullo
+             * | CASE IS <tipo> [AS var] [WHEN cond] — type pattern (kind runtime). */
             gmb_p_adv(p);
             const gmb_token_t* ot = gmb_p_cur(p);
             const char* is_op = NULL;
@@ -316,14 +336,45 @@ gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
                 }
                 if (is_op) gmb_p_adv(p);
             }
-            if (!is_op) {
-                /* `CASE IS <tipo>`: binding di TIpo non supportato (né IL né p-code) */
-                gmb_p_set_err(p, "CASE IS <tipo> non supportato (MATCH: solo CASE IS <op> <valore>)", t->line);
+            if (is_op) {
+                c->case_tests[0] = gmb_p_parse_match_value(p);
+                c->case_cmp[0] = strdup(is_op);
+            } else if (ot && ot->kind == GMB_TOK_Nil) {
+                /* CASE IS NOTHING / NIL */
+                gmb_p_adv(p);
+                c->case_tests[0] = NULL;
+                c->case_cmp[0] = strdup("IS_NOTHING");
+            } else if (ot && (ot->kind == GMB_TOK_StringType || gmb_match_type_is_numeric(ot->kind))) {
+                /* CASE IS <tipo>: il tipo è controllato a RUNTIME per kind (NUMERO/STRINGA),
+                 * non staticamente — parità con EmitMatchTypeTest (IL) e il p-code. */
+                c->case_tests[0] = NULL;
+                c->case_cmp[0] = strdup(ot->kind == GMB_TOK_StringType ? "IS_TYPE_STR" : "IS_TYPE_NUM");
+                gmb_p_adv(p);
+                /* AS var (o var nuda, come il parser C#) */
+                if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_As) {
+                    gmb_p_adv(p);
+                    const gmb_token_t* bt = gmb_p_cur(p);
+                    if (!bt || bt->kind != GMB_TOK_Identifier) {
+                        gmb_p_set_err(p, "atteso nome di variabile dopo 'AS' nel CASE IS", t->line);
+                        gmb_stmt_free(c);
+                        return s;
+                    }
+                    c->case_bind = gmb_p_tok_strdup(bt);
+                    gmb_p_adv(p);
+                } else if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_Identifier) {
+                    c->case_bind = gmb_p_tok_strdup(gmb_p_cur(p));
+                    gmb_p_adv(p);
+                }
+                /* WHEN <cond> */
+                if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_When) {
+                    gmb_p_adv(p);
+                    c->case_when = gmb_p_parse_match_value(p);
+                }
+            } else {
+                gmb_p_set_err(p, "CASE IS <tipo> supporta solo tipi numerici, STRING e NIL/NOTHING", t->line);
                 gmb_stmt_free(c);
                 return s;
             }
-            c->case_tests[0] = gmb_p_parse_match_value(p);
-            c->case_cmp[0] = strdup(is_op);
         } else {
             /* CASE <valore> [TO <valore>] | CASE <valore> AS var [WHEN cond].
              * ParseMatchValueExpr del parser C# = ParseExpression PRIVO del solo
@@ -334,10 +385,23 @@ gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
             if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_To || gmb_p_tok_is_keyword(gmb_p_cur(p), "To"))) {
                 gmb_p_adv(p);
                 c->case_hi[0] = gmb_p_parse_match_value(p);
-            } else if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_As) {
-                gmb_p_set_err(p, "CASE <valore> AS <var> non supportato (binding di variabile nel MATCH)", t->line);
-                gmb_stmt_free(c);
-                return s;
+            } else {
+                /* CASE valore AS var [WHEN cond] — binding di variabile */
+                if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_As) {
+                    gmb_p_adv(p);
+                    const gmb_token_t* bt = gmb_p_cur(p);
+                    if (!bt || bt->kind != GMB_TOK_Identifier) {
+                        gmb_p_set_err(p, "atteso nome di variabile dopo 'AS' nel CASE", t->line);
+                        gmb_stmt_free(c);
+                        return s;
+                    }
+                    c->case_bind = gmb_p_tok_strdup(bt);
+                    gmb_p_adv(p);
+                }
+                if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_When) {
+                    gmb_p_adv(p);
+                    c->case_when = gmb_p_parse_match_value(p);
+                }
             }
         }
         c->n_case_tests = 1;

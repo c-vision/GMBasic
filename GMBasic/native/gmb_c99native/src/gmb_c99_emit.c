@@ -17871,6 +17871,13 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
               else if (svb && (svb->gkind || svb->is_array)) { sb_put(&c->out, "gmb_make_val_list("); emit_expr(c, value); sb_put(&c->out, ")"); }
               else if (svb && svb->boxed_val && !svb->gkind && !svb->vclass[0] && !svb->is_array) emit_expr(c, value);
               else if (value && etype(c, value) == TY_VAL) emit_expr(c, value);
+              /* `obj = NIL` su una variabile ANY: deve essere il NIL BOXATO (kind NIL),
+               * non gmb_make_val_double(0). Su IL/PCode/VM-C è un riferimento nullo:
+               * senza questo `MATCH o : CASE IS NOTHING` non matchava (divergenza). */
+              else if (value && value->kind == GMB_EXPR_VAR
+                       && (value->tk == GMB_TOK_Nil
+                           || (value->var && strcasecmp(value->var, "NIL") == 0)))
+                  sb_put(&c->out, "gmb_val_nil()");
               /* Builtin che ritorna GIÀ un gmb_val_t boxed (JSON.Parse/Load/ReadSection,
                * KMeans, Fetch, ...): emit RAW. Il cast `(gmb_double_t)(gmb_val_t)` (struct)
                * è C illegale e la variabile boxed restava rotta (bug C99Native-JSON-Load:
@@ -24017,13 +24024,55 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
  *   valore semplice  -> uguaglianza (stringa: ordinale, gmb_string_equals)
  *   CASE lo TO hi    -> lo <= sel && sel <= hi (stringa: ordinale, gmb_string_cmp)
  *   CASE IS <op> val -> confronto esplicito (stesso operatore di SELECT CASE)
+ *   CASE IS NOTHING  -> sel NIL (stringa: data == NULL; numerico: NaN; val: kind NIL)
+ *   CASE IS <tipo>   -> kind runtime (IS_TYPE_NUM / IS_TYPE_STR)
  *   CASE _           -> sempre vero (gestito dal chiamante)
  * Il tipo è quello del SELETTORE (st): parità con <see cref="EmitCaseTestMatches"/> del
  * backend IL, che decide `isString` dal subject del MATCH. */
+/* Converte l'espressione di un pattern in un gmb_val_t (soggetto DINAMICO, st == TY_VAL):
+ * la stringa diventa un val STRING (senza copiare: gmb_make_val_string duplica il testo),
+ * il resto gmb_make_val_double — la forma con cui la VM boxa i numeri. */
+static void emit_match_pattern_as_val(ctx_t* c, gmb_expr_t* e) {
+    int et = etype(c, e);
+    if (et == TY_STR) {
+        sb_put(&c->out, "gmb_make_val_string((");
+        emit_expr(c, e);
+        sb_put(&c->out, ").data)");
+    } else if (et == TY_VAL) {
+        sb_put(&c->out, "(");
+        emit_expr(c, e);
+        sb_put(&c->out, ")");
+    } else {
+        sb_put(&c->out, "gmb_make_val_double((gmb_double_t)(");
+        emit_expr(c, e);
+        sb_put(&c->out, "))");
+    }
+}
+
 static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
     gmb_expr_t* lo = cs->case_tests ? cs->case_tests[0] : NULL;
     gmb_expr_t* hi = cs->case_hi ? cs->case_hi[0] : NULL;
     const char* cmp = cs->case_cmp ? cs->case_cmp[0] : NULL;
+    if (cmp && strcmp(cmp, "IS_NOTHING") == 0) {
+        if (st == TY_STR) sb_printf(&c->out, "(__sel%d.data == NULL)", id);
+        else if (st == TY_VAL) sb_printf(&c->out, "(__sel%d.kind == GMB_TYPE_NIL)", id);
+        else sb_printf(&c->out, "(isnan((gmb_double_t)__sel%d))", id);
+        return;
+    }
+    if (cmp && strcmp(cmp, "IS_TYPE_STR") == 0) {
+        if (st == TY_STR) sb_put(&c->out, "1");
+        else if (st == TY_VAL) sb_printf(&c->out, "(__sel%d.kind == GMB_TYPE_STRING)", id);
+        else sb_put(&c->out, "0");
+        return;
+    }
+    if (cmp && strcmp(cmp, "IS_TYPE_NUM") == 0) {
+        if (st == TY_NUM) sb_put(&c->out, "1");
+        else if (st == TY_VAL)
+            sb_printf(&c->out, "(__sel%d.kind == GMB_TYPE_INT || __sel%d.kind == GMB_TYPE_DOUBLE"
+                               " || __sel%d.kind == GMB_TYPE_CURRENCY)", id, id, id);
+        else sb_put(&c->out, "0");
+        return;
+    }
     if (hi) {
         if (st == TY_STR) {
             sb_put(&c->out, "(gmb_string_cmp(__sel");
@@ -24031,6 +24080,12 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
             emit_expr(c, lo);
             sb_printf(&c->out, ") >= 0 && gmb_string_cmp(__sel%d, ", id);
             emit_expr(c, hi);
+            sb_put(&c->out, ") <= 0)");
+        } else if (st == TY_VAL) {
+            sb_printf(&c->out, "(gmb_val_compare(__sel%d, ", id);
+            emit_match_pattern_as_val(c, lo);
+            sb_printf(&c->out, ") >= 0 && gmb_val_compare(__sel%d, ", id);
+            emit_match_pattern_as_val(c, hi);
             sb_put(&c->out, ") <= 0)");
         } else {
             sb_put(&c->out, "(__sel");
@@ -24045,6 +24100,14 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
             sb_put(&c->out, "(gmb_string_cmp(__sel");
             sb_printf(&c->out, "%d, ", id);
             emit_expr(c, lo);
+            sb_put(&c->out, ") ");
+            if (strcmp(cmp, "=") == 0) sb_put(&c->out, "==");
+            else if (strcmp(cmp, "<>") == 0) sb_put(&c->out, "!=");
+            else sb_put(&c->out, cmp);
+            sb_put(&c->out, " 0)");
+        } else if (st == TY_VAL) {
+            sb_printf(&c->out, "(gmb_val_compare(__sel%d, ", id);
+            emit_match_pattern_as_val(c, lo);
             sb_put(&c->out, ") ");
             if (strcmp(cmp, "=") == 0) sb_put(&c->out, "==");
             else if (strcmp(cmp, "<>") == 0) sb_put(&c->out, "!=");
@@ -24065,6 +24128,10 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
         sb_printf(&c->out, "%d, ", id);
         emit_expr(c, lo);
         sb_put(&c->out, ")");
+    } else if (st == TY_VAL) {
+        sb_printf(&c->out, "gmb_val_equals(__sel%d, ", id);
+        emit_match_pattern_as_val(c, lo);
+        sb_put(&c->out, ")");
     } else {
         sb_put(&c->out, "(__sel");
         sb_printf(&c->out, "%d == (", id);
@@ -24073,23 +24140,70 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
     }
 }
 
+/* Condizione del filtro WHEN (stessa resa di st_if: predicato numerico nudo, stringa
+ * truthy = non vuota, altrimenti operando numerico). */
+static void emit_match_when_cond(ctx_t* c, gmb_expr_t* e) {
+    if (e && expr_is_numeric_predicate(c, e)) {
+        emit_expr(c, e);
+    } else if (e && etype(c, e) == TY_STR) {
+        sb_put(&c->out, "({ gmb_string_t _mcond = ");
+        emit_expr(c, e);
+        sb_put(&c->out, "; _mcond.data && _mcond.data[0]; })");
+    } else {
+        emit_num_operand(c, e);
+    }
+}
+
+/* La cattura del MATCH è uno scalare semplice? Solo in quel caso il nome può essere
+ * ri-dichiarato nello scope della clausola (shadowing C) senza corrompere il descrittore
+ * di un tipo composto (array/collezione/classe). */
+static int match_capture_var_simple(var_t* v) {
+    return v && !v->is_array && !v->gkind && !v->vclass[0] && !v->matrix && !v->matrix_value
+           && !v->jagged && !v->dyn_len && !v->nullable && !v->sb_builder && !v->regex_obj
+           && !v->coll_handle && !v->matrix_handle && !v->cell;
+}
+
 /* MATCH <expr> ... CASE <pattern> => body ... END MATCH (pattern matching stile Rust).
  * Parità con Compiler.VisitMatchStatement (p-code) e EmitMatchStatement (IL): l'espressione
  * è valutata UNA volta, ogni clausola ha UN test, la prima che matcha esegue il proprio
  * corpo e salta alla fine del MATCH (mai fall-through); `CASE _` (case_else) matcha sempre
  * e chiude la ricerca. Prima di questo nodo il parser riduceva l'intero blocco a REM: su
  * C99Native il MATCH non eseguiva NESSUN corpo (gap trovato con samples/Branches/
- * BranchesMatch.bas). */
+ * BranchesMatch.bas). La cattura (`case_bind`) è una variabile C dichiarata nello scope
+ * della clausola con lo STESSO tipo del soggetto (o del tipo del pattern per IS <tipo>);
+ * il filtro `case_when` è valutato DOPO la cattura e, se falso, la clausola non matcha e
+ * la ricerca prosegue con la successiva. */
+/* Tipo C da usare per il SELETTORE del MATCH (parità con sb_var_ctype): una variabile
+ * BOXATA/nullable/handle è sempre un gmb_val_t anche quando etype la classifica STRING o
+ * NUM (es. `DIM o AS ANY` seguito da `o = "z"` nel pre-pass); leggere il descrittore qui
+ * è l'unica fonte coerente — altrimenti il MATCH dichiarava `gmb_string_t __sel = o`. */
+static int match_subject_st(ctx_t* c, gmb_expr_t* e) {
+    if (e && e->kind == GMB_EXPR_VAR && e->var && !strchr(e->var, '.')) {
+        var_t* v = lookup_var(c, e->var);
+        if (v && (v->type == TY_VAL || v->nullable || v->coll_handle
+                  || (v->boxed_val && !v->gkind && !v->vclass[0] && !v->is_array)))
+            return TY_VAL;
+    }
+    return etype(c, e);
+}
+
 static void st_match(ctx_t* c, gmb_stmt_t* s) {
 {
         static int mt_uid = 0;
         int id = ++mt_uid;
-        int st = etype(c, s->cond);
+        int st = match_subject_st(c, s->cond);
+        /* `MATCH NIL` / `MATCH NOTHING`: il letterale non è il numero 0 (che cosa è in
+         * C) ma il valore NIL boxato — altrimenti CASE IS NOTHING non matchava, mentre
+         * IL/PCode/VM-C hanno un riferimento nullo e matchano (parità). */
+        int sel_nil_lit = (s->cond && s->cond->kind == GMB_EXPR_VAR
+                           && s->cond->tk == GMB_TOK_Nil);
+        if (sel_nil_lit) st = TY_VAL;
         ind(c); sb_put(&c->out, "{\n");
         c->indent++;
         ind(c);
         sb_printf(&c->out, "%s __sel%d = ", ctype_name(st), id);
-        emit_expr(c, s->cond);
+        if (sel_nil_lit) sb_put(&c->out, "gmb_val_nil()");
+        else emit_expr(c, s->cond);
         sb_put(&c->out, ";\n");
         ind(c); sb_printf(&c->out, "int __selm%d = 0;\n", id);
         gmb_stmt_t* wildcard = NULL;
@@ -24102,8 +24216,69 @@ static void st_match(ctx_t* c, gmb_stmt_t* s) {
             emit_match_case_test(c, id, st, cs);
             sb_put(&c->out, ")) {\n");
             c->indent++;
+            /* Cattura: variabile C di blocco con il tipo del pattern/soggetto. Il
+             * descrittore è salvato e ripristinato a fine clausola (lo stesso nome può
+             * essere riusato in un'altra clausola con un tipo diverso). */
+            var_t* capv = NULL;
+            int cap_t = st, cap_existed = 0, old_type = 0, old_block = 0, old_late = 0, old_boxed = 0;
+            if (cs->case_bind && cs->case_bind[0]) {
+                if (cs->case_cmp && cs->case_cmp[0]) {
+                    if (strcmp(cs->case_cmp[0], "IS_TYPE_STR") == 0) cap_t = TY_STR;
+                    else if (strcmp(cs->case_cmp[0], "IS_TYPE_NUM") == 0) cap_t = TY_NUM;
+                }
+                vars_t* capscope = c->cur_fn ? &c->cur_fn->locals : &c->globals;
+                capv = vars_find(capscope, cs->case_bind);
+                if (capv) {
+                    if (!match_capture_var_simple(capv)) {
+                        c99_fail(c, cs->line, "MATCH: la variabile di cattura '%s' ombreggia una variabile di tipo composto non supportata", cs->case_bind);
+                        return;
+                    }
+                    cap_existed = 1;
+                    old_type = capv->type; old_block = capv->decl_block;
+                    old_late = capv->late_local; old_boxed = capv->boxed_val;
+                } else {
+                    capv = vars_add(capscope, cs->case_bind, cap_t);
+                }
+                capv->type = cap_t;
+                capv->boxed_val = (cap_t == TY_VAL);
+                capv->late_local = 0;
+                capv->decl_block = c->cur_fn ? (c->cur_blk ? c->cur_blk : -1) : -1;
+                ind(c);
+                sb_printf(&c->out, "%s ", ctype_name(cap_t));
+                emit_ident(c, cs->case_bind);
+                /* Soggetto BOXATO (TY_VAL) e pattern di tipo: la cattura ha il tipo del
+                 * PATTERN (STRING/NUMBER), quindi va estratta dal val — assegnare il
+                 * gmb_val_t a un gmb_string_t/gmb_double_t non compila. */
+                if (st == TY_VAL && cap_t == TY_STR)
+                    sb_printf(&c->out, " = gmb_val_to_string(__sel%d);\n", id);
+                else if (st == TY_VAL && cap_t == TY_NUM)
+                    sb_printf(&c->out, " = gmb_val_to_double(__sel%d);\n", id);
+                else
+                    sb_printf(&c->out, " = __sel%d;\n", id);
+            }
+            int when_nested = 0;
+            if (cs->case_when) {
+                ind(c); sb_put(&c->out, "if (");
+                emit_match_when_cond(c, cs->case_when);
+                sb_put(&c->out, ") {\n");
+                c->indent++;
+                when_nested = 1;
+            }
             ind(c); sb_printf(&c->out, "__selm%d = 1;\n", id);
             emit_block(c, cs->case_body, cs->n_case_body);
+            if (when_nested) {
+                c->indent--;
+                ind(c); sb_put(&c->out, "}\n");
+            }
+            if (capv) {
+                if (cap_existed) {
+                    capv->type = old_type; capv->decl_block = old_block;
+                    capv->late_local = old_late; capv->boxed_val = old_boxed;
+                } else {
+                    capv->decl_block = c->cur_fn
+                        ? (c99_name_has_toplevel_dim(c->cur_fn, capv->name) ? -1 : 0) : -1;
+                }
+            }
             c->indent--;
             ind(c); sb_put(&c->out, "}\n");
         }

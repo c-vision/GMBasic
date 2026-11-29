@@ -1504,7 +1504,12 @@ internal sealed partial class PCodeProcessor
                 bool result = typeCode switch
                 {
                     0 => val is string,
-                    1 => val is int or double or float,
+                    // "numerico" = qualunque primitivo numerico, BOOLEAN compreso: la VM/C
+                    // li tiene TUTTI come num (e.type == 1) e l'IL li tratta come numerici,
+                    // quindi `BOOLEAN TRUE IS INTEGER` deve valere -1 su tutte le gambe
+                    // (prima il p-code boxava il bool e rispondeva 0 → divergenza MATCH).
+                    1 => val is sbyte or byte or short or ushort or int or uint or long or ulong
+                         or float or double or decimal or bool,
                     2 => val is double or float,
                     3 => val == null,
                     4 => val is System.Collections.IDictionary,

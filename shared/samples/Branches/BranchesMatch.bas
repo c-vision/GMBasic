@@ -72,5 +72,58 @@ SUB Main()
     END MATCH
 
     PRINT "OK"
+
+    PRINT
+    PRINT "--- 2. Binding e tipo ---"
+
+    ' CASE <valore> AS var: il valore catturato è disponibile nel corpo
+    MATCH 3
+        CASE 3 AS v =>
+    PRINT "OK: binding 3 -> "; v
+        CASE _ =>
+    PRINT "default"
+    END MATCH
+
+    ' CASE IS <tipo> controlla il KIND runtime (non il tipo statico)
+    MATCH "hello"
+        CASE IS INTEGER =>
+    PRINT "intero"
+        CASE IS STRING AS s =>
+    PRINT "OK: STRING -> "; s
+        CASE _ =>
+    PRINT "default"
+    END MATCH
+
+    PRINT
+    PRINT "--- 3. NOTHING e WHEN ---"
+
+    ' Una stringa vuota NON è NOTHING
+    DIM sv AS STRING
+    sv = ""
+    MATCH sv
+        CASE IS NOTHING =>
+    PRINT "nothing"
+        CASE _ =>
+    PRINT "OK: stringa vuota non e' NOTHING"
+    END MATCH
+
+    ' Il letterale NIL è NOTHING
+    MATCH NIL
+        CASE IS NOTHING =>
+    PRINT "OK: NIL e' NOTHING"
+        CASE _ =>
+    PRINT "default"
+    END MATCH
+
+    ' WHEN falso: la clausola non matcha e si prosegue con la successiva
+    MATCH 7
+        CASE IS INTEGER AS n WHEN n > 10 =>
+    PRINT "grande"
+        CASE IS INTEGER AS n =>
+    PRINT "OK: WHEN falso -> clausola successiva (n="; n; ")"
+        CASE _ =>
+    PRINT "default"
+    END MATCH
+
     PRINT "Test completato."
 END SUB

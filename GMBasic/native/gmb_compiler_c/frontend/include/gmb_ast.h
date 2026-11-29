@@ -406,10 +406,16 @@ struct gmb_stmt {
     /* SELECT CASE */
     gmb_expr_t** case_tests; int n_case_tests;
     gmb_expr_t** case_hi;    /* parallelo a case_tests: upper bound di CASE lo TO hi (NULL se non range) */
-    char** case_cmp;         /* parallelo a case_tests: operatore di CASE IS <op> val ("=","<>",">","<",">=","<="), NULL se non IS */
+    char** case_cmp;         /* parallelo a case_tests: operatore di CASE IS <op> val ("=","<>",">","<",">=","<="), NULL se non IS.
+                              * Nel MATCH codifica anche il PATTERN: "IS_NOTHING" (CASE IS NOTHING/NIL),
+                              * "IS_TYPE_NUM" / "IS_TYPE_STR" (CASE IS <tipo>) — in quei casi case_tests[0] è NULL. */
     gmb_stmt_t** case_body; int n_case_body;
     gmb_stmt_t** select_cases; int n_select_cases;
     bool case_else;
+    /* MATCH: variabile di cattura (`CASE valore AS v`, `CASE IS <tipo> AS v`) e filtro WHEN
+     * della clausola (valutato DOPO il binding, come nel parser/compilatore C#). */
+    char* case_bind;
+    gmb_expr_t* case_when;
     /* ON statement */
     const char* on_kind;   /* "ERROR_GOTO" / "ERROR_RESUME" / "KEY" / "MOUSE" / "WINDOW" */
     char* ce_event;        /* ON <EVENTO> CONTROL ...: nome evento */
