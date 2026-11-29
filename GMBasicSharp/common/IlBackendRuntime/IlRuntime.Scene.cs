@@ -16,6 +16,11 @@ public static partial class IlRuntime
     // SCENE TEXTURE "file.png" (argomento stringa): stesso verbo, texture da PNG.
     public static void SceneTextureFile(string path) => CommonLib.Scene3DNative.TextureFile(path);
 
+    // SCENE LOAD "file" [, o] (P8/M-MESH): geometria di un modello (OBJ, documento
+    // gmb-3d kind:"mesh" o GLB) accodata all'oggetto corrente o a quello indicato.
+    public static void SceneLoad(string path) => CommonLib.Scene3DNative.LoadModel(path);
+    public static void SceneLoadObj(string path, long o) => CommonLib.Scene3DNative.LoadModelObj(path, o);
+
     public static void SceneObject(long r, long g, long b) => CommonLib.Scene3DNative.Object(r, g, b);
 
     public static void SceneVertex(double x, double y, double z, double u, double v)

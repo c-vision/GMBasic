@@ -118,6 +118,9 @@ public sealed partial class Parser
             // P6/M-SND: sorgente audio posizionale (slot, tono, posizione, distanza, volume).
             TokenKind.SceneSound => SceneCmd(command, SceneArgs(parser, 8, 8,
                 "SCENE SOUND n, freq, dur, x, y, z, dist, vol")),
+            // P8/M-MESH: percorso del modello e, facoltativo, l'oggetto (1..nobj).
+            TokenKind.SceneLoad => SceneCmd(command, SceneArgs(parser, 1, 2,
+                "SCENE LOAD \"file\" [, o]")),
             TokenKind.ScenePresent => SceneCmd(command, SceneNoArgs(parser, "SCENE PRESENT non accetta argomenti")),
             TokenKind.SceneRender => SceneCmd(command, SceneNoArgs(parser, "SCENE RENDER non accetta argomenti")),
             TokenKind.SceneSave => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE SAVE: manca il percorso del PNG")),
@@ -167,6 +170,7 @@ public sealed partial class Parser
         "WEIGHT" => TokenKind.SceneWeight,
         "ANIM" => TokenKind.SceneAnim,
         "SOUND" => TokenKind.SceneSound,
+        "LOAD" => TokenKind.SceneLoad,
         "RENDER" => TokenKind.SceneRender,
         "SAVE" => TokenKind.SceneSave,
         _ => TokenKind.Unknown

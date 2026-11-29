@@ -558,6 +558,62 @@ e il 3D fornisce solo il puntatore e le dimensioni del frame.
 Scrive il frame corrente in PNG (stessa risoluzione del target, nessuna scala). È l'unico comando
 del dominio che tocca il filesystem: serve ai test e alle catture, non al ciclo di gioco.
 
+### `SCENE LOAD path$ [, o]`
+
+Aggiunge all'oggetto corrente — o all'oggetto `o`, se lo si indica — la **geometria di un file**:
+è il ponte fra il lavoro d'autore (Blender, un esportatore OBJ, il convertitore
+`tools/basic/obj2gmbscene.bas`) e la scena che si disegna con `SCENE RENDER`.
+
+```basic
+SCENE OBJECT 200, 60, 60
+SCENE LOAD "models/cube.obj"          ' nell'oggetto corrente
+SCENE OBJECT 60, 120, 220
+SCENE LOAD "models/cube.gmbscene", 2  ' nell'oggetto 2, senza spostare il corrente
+```
+
+| argomento | significato |
+|---|---|
+| `path$` | percorso del modello, relativo alla cartella del programma (come `WORLD LOAD`) |
+| `o` | oggetto di destinazione `1..n`; **omesso** = l'oggetto corrente (quello dell'ultimo `SCENE OBJECT`) |
+
+**Il formato lo decide il contenuto del file**, non l'estensione:
+
+| contenuto | che cosa si carica |
+|---|---|
+| testo OBJ | vertici e facce; facce `v`, `v/vt`, `v//vn`, `v/vt/vn`, indici **negativi** relativi, poligoni scomposti a ventaglio. `vn` e i materiali sono ignorati (le normali le calcola il renderer) |
+| documento `gmb-3d` con `kind:"mesh"` | i tre array piatti `vertices` (5 numeri per vertice: `x,y,z,u,v`) e `tris` (3 indici per triangolo); è il formato che scrive `obj2gmbscene.bas` |
+| GLB (glTF 2.0 binario) | il BIN interno: nodi con `TRS` in catena, accessor `POSITION`/`TEXCOORD_0`/`indices`, primitive in `mode` 4. Niente `uri` esterni: il runtime non segue file affiancati |
+
+**Semantica.** La geometria si **accoda** a quella già presente: `SCENE LOAD` non azzera
+l'oggetto, quindi due `LOAD` di fila sommano i vertici (e un `SCENE BOX` prima di un `LOAD` resta).
+I triangoli portano l'indice dei vertici del file già traslato, quindi la geometria resta
+coerente qualunque sia lo stato di partenza. Il caricamento è **atomico**: se il file manca o è
+rotto non entra **niente** nella scena e l'errore è una normale eccezione BASIC, catturabile con
+`TRY`/`CATCH` (o `ON ERROR`).
+
+```basic
+TRY
+  SCENE LOAD "models/non_esiste.obj"
+CATCH e AS ERR
+  PRINT "modello assente"
+END TRY
+```
+
+**Perché è un comando e non una funzione**: esegue un'azione (aggiunge geometria) e non restituisce
+un valore; i conteggi si leggono con `SCENE.VERTS()`/`SCENE.TRIS()`.
+
+MiniTest: `shared/minitests/3d/scene_load.bas` — OBJ (7 vertici, 3 triangoli), documento mesh
+(4/2), file inesistente catturato **senza** toccare la scena, `LOAD` con oggetto esplicito che non
+sposta il corrente, e un quad caricato da file effettivamente disegnato (`drawn= 2`).
+Sample: `shared/samples/3d/mesh_load.bas` — lo stesso cubo nei due formati, affiancati e resi:
+`v= 46  t= 24  err= 1  keep= 46/24  drawn= 16  hash= 937363937`, identico sulle quattro gambe.
+
+Disponibile su **tutte e quattro le gambe** (C99Native, IL, PCodeVM, VM/C) con gli stessi byte:
+lettura, validazione e accodamento vivono una volta sola nel runtime C (`gmb_3d_mesh_io.c`), le
+gambe cambiano solo l'ABI che le chiama. Per ispezionare un GLB prima di usarlo c'è `gltfdump`
+(§«3D tooling» di `tools/README.md`); il gate `tools/sh/check_3d_assets.sh` carica ogni asset mesh
+con questa stessa funzione.
+
 ### `SCENE SOUND n, freq, dur, x, y, z, dist, vol`
 
 Suona un tono e lo **lascia nella scena** come sorgente posizionale nello slot `n`: le due letture

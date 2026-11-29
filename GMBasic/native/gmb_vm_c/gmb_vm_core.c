@@ -6306,6 +6306,25 @@ static void vm_sys_scene_save(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
         gmb_obj_release(a[0].ref);
     }
 }
+/* SCENE LOAD "file" [, o] (P8/M-MESH): modello (OBJ / gmb-3d kind:"mesh" / GLB)
+ * nell'oggetto corrente o in `o`. La stringa arriva come riferimento, come SCENE
+ * SAVE; formati, validazione e atomicita' stanno nel runtime C: qui si inoltra. */
+static void vm_sys_scene_load(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    if (n <= 0) return;
+    vm_pop_args_ordered(task, a, n);
+    const char* path = (a[0].type == 2 && a[0].ref && a[0].ref->kind == GMB_OBJ_STRING)
+        ? ((gmb_obj_string_t*)a[0].ref)->data : NULL;
+    if (path) {
+        if (code == GMB_SC_SCENE_LOAD_OBJ && n >= 2)
+            (void)gmb_scene_load_obj(path, (int64_t)vm_world_num(&a[1]));
+        else
+            (void)gmb_scene_load(path);
+    }
+    gmb_obj_release(a[0].ref);
+}
 
 /* ── TEMPO A PASSO FISSO / CLOCK (2026-11-20) ────────────────────────────────────────────
  * Comandi del dominio CLOCK. Come per WORLD, la VM/C non ha stato proprio: l'orologio vive nel
@@ -7552,6 +7571,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_ANIM_TRS, vm_sys_scene_anim },
     /* P6/M-SND: audio posizionale (listener = camera, pan sul PCM). */
     { GMB_SC_SCENE_SOUND, vm_sys_scene_sound },
+    /* P8/M-MESH: modello da file nell'oggetto corrente o in quello indicato. */
+    { GMB_SC_SCENE_LOAD, vm_sys_scene_load },
+    { GMB_SC_SCENE_LOAD_OBJ, vm_sys_scene_load },
     { GMB_SC_CLOCK_PAUSE, vm_sys_clock_pause },
     { GMB_SC_CLOCK_RESUME, vm_sys_clock_resume },
     { GMB_SC_CLOCK_SCALE, vm_sys_clock_scale },
@@ -7921,7 +7943,13 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
             /* SCENE: il messaggio canonico della facciata (argomento fuori range,
              * NaN/Inf, stato mancante) diventa un errore BASIC, non un no-op.
              * Si azzera prima, così un esito positivo non lascia errori stantii. */
-            const int scene_call = (code >= GMB_SC_SCENE_RESET && code <= GMB_SC_SCENE_PICK);
+            /* I codici SCENE non sono contigui: la finestra copre RESET..PICK, i verbi
+             * arrivati dopo (SOUND 527, LOAD 531/532) stanno fuori. Un verbo escluso
+             * lascerebbe il messaggio canonico in gmb_3d_last_error() senza errore BASIC
+             * (SCENE LOAD in TRY: "BAD-load" stampato invece del CATCH) — si nominano
+             * esplicitamente, senza allargare la finestra ai codici non-SCENE in mezzo. */
+            const int scene_call = (code >= GMB_SC_SCENE_RESET && code <= GMB_SC_SCENE_PICK)
+                                || code == GMB_SC_SCENE_LOAD || code == GMB_SC_SCENE_LOAD_OBJ;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

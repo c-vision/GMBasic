@@ -254,7 +254,13 @@ internal sealed partial class PCodeProcessor
          * catturabile da TRY/CATCH e ON ERROR — con lo STESSO testo delle altre gambe.
          * Senza questo catch l'eccezione sfuggiva al TRY (divergenza misurata su
          * scene_texture_file: il file inesistente fermava la gamba). */
-        if (code >= (ushort)SysCall.SCENE_RESET && code <= (ushort)SysCall.SCENE_LIFT)
+        // I codici SCENE non sono contigui: la finestra storica copre RESET..LIFT, mentre i
+        // verbi arrivati dopo (SOUND 527, LOAD 531/532) stanno più in alto. Un verbo fuori
+        // finestra lascerebbe sfuggire la BasicException al TRY — divergenza misurata su
+        // SCENE LOAD: si nomina esplicitamente, senza allargare la finestra ai codici
+        // non-SCENE che le stanno in mezzo (PALETTE/MEMORY_POKE/DESIGN).
+        if ((code >= (ushort)SysCall.SCENE_RESET && code <= (ushort)SysCall.SCENE_LIFT)
+            || code == (ushort)SysCall.SCENE_LOAD || code == (ushort)SysCall.SCENE_LOAD_OBJ)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1110,6 +1116,24 @@ internal sealed partial class PCodeProcessor
                 var y = PopNum(task); var x = PopNum(task); var dur = PopNum(task);
                 var freq = PopNum(task); var n = (long)PopNum(task);
                 CommonLib.Scene3DNative.Sound(n, freq, dur, x, y, z, dist, vol);
+                break;
+            }
+            // P8/M-MESH: modello da file nell'oggetto corrente o in quello indicato
+            // (stack al contrario: prima l'oggetto, poi il percorso).
+            // P8/M-MESH: come SCENE TEXTURE, il valore grezzo dice il tipo (qui il
+            // percorso è una stringa, ma il boxed del PCode non è un `string` per
+            // ToString: si legge con PopF, la stessa strada delle altre stringhe).
+            case SysCall.SCENE_LOAD:
+            {
+                var path = PopF(task) as string ?? "";
+                CommonLib.Scene3DNative.LoadModel(path);
+                break;
+            }
+            case SysCall.SCENE_LOAD_OBJ:
+            {
+                var o = (long)PopNum(task);
+                var path = PopF(task) as string ?? "";
+                CommonLib.Scene3DNative.LoadModelObj(path, o);
                 break;
             }
             case SysCall.SCENE_FOG:

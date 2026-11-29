@@ -11,9 +11,11 @@
 # COSA CONTROLLA
 #   1. LOAD    ogni `.gmbscene` con `kind:"sectors"` passa dal loader vero: accettato = OK,
 #              rifiutato = FAIL con il messaggio del motore (che nomina l'elemento).
-#   2. MESH    ogni `.gmbscene` con `kind:"mesh"` passa da `obj2gmbscene.bas --check` (stesso
-#              parser del convertitore: un solo validatore della forma mesh). Il motore non
-#              carica ancora i mesh — è il gap dichiarato `SCENE LOAD obj|glb` nel piano.
+#   2. MESH    ogni `.gmbscene` con `kind:"mesh"` passa dal LOADER VERO: `gmb_3d_oracle --mesh`
+#              chiama `gmb_scene_load`, la funzione di `SCENE LOAD` (P8/M-MESH). Deve uscirne
+#              geometria non vuota; i conteggi dichiarati sono stampati (`MESH-OK … verts= tris=`).
+#              I `.glb`/`.gltf` del repository passano da `gltfdump --check` (mode 4, POSITION,
+#              accessor dentro i bufferView, nessun uri esterno: ciò che il runtime sa caricare).
 #   3. MUTAZIONE   5 documenti volutamente rotti (versione, kind, soffitto<=pavimento, `to`
 #              fuori range, indice texture fuori range) DEVONO essere rifiutati. Se il loader ne
 #              accettasse uno, il gate è vuoto e il gate FALLISCE: è la prova che non è finto.
@@ -72,13 +74,22 @@ if [ ! -f "$BUILD/CMakeCache.txt" ]; then
     err "configurazione fallita (vedi $WORK/configure.log)"; exit 2
   fi
 fi
-if ! cmake --build "$BUILD" --target gmb_3d_oracle -j4 >"$WORK/build.log" 2>&1; then
-  err "build di gmb_3d_oracle fallita (vedi $WORK/build.log)"
+if ! cmake --build "$BUILD" --target gmb_3d_oracle gltfdump -j4 >"$WORK/build.log" 2>&1; then
+  err "build di gmb_3d_oracle/gltfdump fallita (vedi $WORK/build.log)"
   grep -E "error:|Error [0-9]" "$WORK/build.log" | head -10 >&2
   exit 2
 fi
 ORACLE="$BUILD/gmb_3d_oracle"
+GLTFDUMP="$BUILD/gltfdump"
 [ -x "$ORACLE" ] || { err "oracolo non trovato: $ORACLE"; exit 2; }
+[ -x "$GLTFDUMP" ] || { err "ispettore glTF non trovato: $GLTFDUMP"; exit 2; }
+# L'ispettore glTF si prova su un GLB minimo che scrive lui stesso in $WORK (mai nel repo):
+# senza questa prova il tool potrebbe essere rotto e il gate non se ne accorgerebbe.
+if "$GLTFDUMP" --selftest "$WORK" >"$WORK/gltfdump.log" 2>&1; then
+  pass "gltfdump --selftest ($(sed -n 's/^GLT-OK //p' "$WORK/gltfdump.log" | head -1))"
+else
+  fail "gltfdump --selftest: $(tail -2 "$WORK/gltfdump.log" | tr '\n' ' ')"
+fi
 
 # ── 1. Raccolta degli asset ────────────────────────────────────────────────────────────────
 roots=("$REPO/shared" "$REPO/Samples3D")
@@ -93,10 +104,8 @@ if [ ${#ASSETS[@]} -eq 0 ]; then
 fi
 say "check_3d_assets: ${#ASSETS[@]} documenti .gmbscene"
 
-# Il convertitore serve solo per i mesh: si copia fuori dal repo (nessun output in tools/).
-CONV="$REPO/tools/basic/obj2gmbscene.bas"
-CONV_WORK="$WORK/obj2gmbscene.bas"
-[ -f "$CONV" ] && cp "$CONV" "$CONV_WORK"
+# I mesh non passano più dal convertitore BASIC (`obj2gmbscene.bas` resta lo strumento che
+# PRODUCE i documenti): la validazione è del runtime, la stessa di `SCENE LOAD`.
 
 kind_of() {   # kind_of FILE -> sectors | mesh | "" (letto dal documento, non indovinato)
   sed -n 's/.*"kind"[[:space:]]*:[[:space:]]*"\([a-zA-Z0-9_-]*\)".*/\1/p' "$1" | head -1
@@ -112,13 +121,31 @@ for f in "${ASSETS[@]}"; do
       if [ $rc -eq 0 ]; then pass "load $rel"; else fail "load $rel: $out"; fi
       ;;
     mesh)
-      if [ ! -f "$CONV_WORK" ]; then fail "mesh $rel: manca il convertitore $CONV"; continue; fi
-      out="$(bash "$REPO/tools/sh/gmb_c99native_run.sh" "$CONV_WORK" assets -- --check "$f" 2>&1)"; rc=$?
-      if [ $rc -eq 0 ]; then pass "mesh $rel"; else fail "mesh $rel: $(printf '%s' "$out" | grep -E '^\s*(ERR|FAIL|mesh)' | head -3 | tr '\n' ' ')"; fi
+      # LOADER VERO (SCENE LOAD): nessuna seconda copia delle regole in shell o nel convertitore.
+      out="$("$ORACLE" --mesh "$f" 2>&1)"; rc=$?
+      if [ $rc -eq 0 ]; then pass "mesh $rel ($(printf '%s' "$out" | sed 's/^MESH-OK [^ ]* //'))"
+      else fail "mesh $rel: $out"; fi
       ;;
     *)  fail "schema $rel: campo \"kind\" assente o non riconosciuto (\"$kind\")" ;;
   esac
 done
+
+# ── 2bis. GLB/glTF: ispezione con gltfdump ───────────────────────────────────────────────
+# Il runtime carica i GLB con `SCENE LOAD`, quindi un GLB che viola le sue regole (uri esterno,
+# mode != 4, accessor fuori dal buffer) è un asset rotto che il gate deve vedere adesso.
+GLBS=()
+while IFS= read -r f; do [ -n "$f" ] && GLBS+=("$f"); done < <(
+  find "${roots[@]}" -type f \( -name '*.glb' -o -name '*.gltf' \) \
+       -not -path '*/bin/*' -not -path '*/build/*' -not -path '*/.git/*' 2>/dev/null | sort)
+for f in ${GLBS[@]+"${GLBS[@]}"}; do
+  out="$("$GLTFDUMP" "$f" 2>&1)"; rc=$?
+  if [ $rc -eq 0 ]; then
+    pass "gltf ${f#$REPO/} ($(printf '%s' "$out" | grep -c 'primitives\[') primitive)"
+  else
+    fail "gltf ${f#$REPO/}: $(printf '%s' "$out" | grep '^FAIL' | head -2 | tr '\n' ' ')"
+  fi
+done
+[ ${#GLBS[@]} -eq 0 ] && say "  (nessun .glb/.gltf nel repository: il runtime li carica, la selftest prova l'ispettore)"
 
 # ── 3. MUTAZIONE: il loader deve RIFIUTARE i documenti rotti ───────────────────────────────
 # Base VALIDA minima: 1 texture, 1 settore chiuso da 3 pareti (il loader esige ≥3 pareti prima
@@ -131,6 +158,9 @@ WALLS='"walls": [ { "x0": 0, "y0": 0, "x1": 32, "y1": 0, "to": -1, "tex": 0 },
 sec() { printf '  "sectors": [ { "floor": %s, "ceil": %s, "floorTex": 0, "ceilTex": 0, %s } ] }\n' "$1" "$2" "$3"; }
 { printf '{ "format": "gmb-3d", "version": 2, "kind": "sectors",\n  %s,\n' "$TEX"; sec 0 32 "$WALLS"; } > "$WORK/mut/version2.gmbscene"
 { printf '{ "format": "gmb-3d", "version": 1, "kind": "mesh", "objects": [] }\n'; } > "$WORK/mut/kind_mesh.gmbscene"
+# Mesh rotte: indice fuori range e geometria vuota DEVONO essere rifiutate da `--mesh`.
+{ printf '{ "format": "gmb-3d", "version": 1, "kind": "mesh", "vertices": [0,0,0,0,0, 1,0,0,0,0, 0,1,0,0,0], "tris": [0,1,7] }\n'; } > "$WORK/mut/mesh_badindex.gmbscene"
+{ printf '{ "format": "gmb-3d", "version": 1, "kind": "mesh", "vertices": [], "tris": [] }\n'; } > "$WORK/mut/mesh_empty.gmbscene"
 { printf '{ "format": "other", "version": 1, "kind": "sectors",\n  %s,\n' "$TEX"; sec 0 32 "$WALLS"; } > "$WORK/mut/format_other.gmbscene"
 { printf '{ "format": "gmb-3d", "version": 1, "kind": "sectors",\n  %s,\n' "$TEX"; sec 64 32 "$WALLS"; } > "$WORK/mut/ceil_below_floor.gmbscene"
 BADW='"walls": [ { "x0": 0, "y0": 0, "x1": 32, "y1": 0, "to": -1, "tex": 0 },
@@ -139,14 +169,16 @@ BADW='"walls": [ { "x0": 0, "y0": 0, "x1": 32, "y1": 0, "to": -1, "tex": 0 },
 { printf '{ "format": "gmb-3d", "version": 1, "kind": "sectors",\n  %s,\n' "$TEX"; sec 0 32 "$BADW"; } > "$WORK/mut/wall_to_range.gmbscene"
 for m in "$WORK"/mut/*.gmbscene; do
   MUT=$((MUT + 1))
-  out="$("$ORACLE" --world "$m" 2>&1)"; rc=$?
+  # Un caso mesh si prova con `--mesh` (la stessa strada degli asset mesh): gli altri con --world.
+  if [ "$(kind_of "$m")" = "mesh" ]; then out="$("$ORACLE" --mesh "$m" 2>&1)"; else out="$("$ORACLE" --world "$m" 2>&1)"; fi
+  rc=$?
   name="$(basename "$m" .gmbscene)"
   if [ $rc -eq 0 ]; then
     fail "mutazione $name: il loader ACCETTA un documento rotto (gate vuoto)"
-  elif ! printf '%s' "$out" | grep -qiE "sectors|wall|tex|kind|version|format|ceil|floor|to"; then
+  elif ! printf '%s' "$out" | grep -qiE "sectors|wall|tex|kind|version|format|ceil|floor|to|mesh|vert|tri|indice|geomet"; then
     fail "mutazione $name: rifiutato senza un messaggio utile: $out"
   else
-    pass "mutazione $name → $(printf '%s' "$out" | sed 's/^WORLD-ERR [^:]*: //' | head -1)"
+    pass "mutazione $name → $(printf '%s' "$out" | sed -E 's/^(WORLD|MESH)-ERR [^:]*: //' | head -1)"
   fi
 done
 
@@ -196,6 +228,20 @@ for p in "${PROGRAMS[@]}"; do
       fail "tex $relp → $ref: immagine assente (attesa in $pdir)"
     fi
   done < <(sed -n 's/.*TEXTURE[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code" | grep -E '\.(png|PNG|jpg|JPG|bmp|BMP)$' | sort -u)
+  # SCENE LOAD "<file>" [, o] (P8/M-MESH: OBJ, gmbscene mesh, GLB)
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    if allowed "$(basename "$ref")"; then
+      say "  SKIP mesh $relp → $ref (caso negativo dichiarato: ASSET-REFS allow-missing)"
+      continue
+    fi
+    REFS=$((REFS + 1))
+    if [ -f "$pdir/$ref" ]; then
+      pass "mesh $relp → $ref"
+    else
+      fail "mesh $relp → $ref: modello assente (atteso in $pdir)"
+    fi
+  done < <(sed -n 's/.*SCENE[[:space:]][[:space:]]*LOAD[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code" | sort -u)
 done
 
 # ── 5. ORFANI (WARN): un .gmbscene sectors che nessun programma carica ────────────────────

@@ -1,0 +1,9 @@
+{"format":"gmb-3d","version":1,"kind":"mesh",
+  "generator":"fixture scene_load",
+  "counts": { "objects":1, "vertices":4, "triangles":2, "polygons":1 },
+  "objects": [
+    { "name":"quad", "color":[200,200,210], "vertexStart":0, "vertexCount":4, "triStart":0, "triCount":2 }
+  ],
+  "vertices": [-1,-1,0,0,0, 1,-1,0,1,0, 1,1,0,1,1, -1,1,0,0,1],
+  "tris": [0,1,2, 0,2,3]
+}

@@ -103,6 +103,17 @@ public static class Scene3DNative
     private static extern long TextureFileRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
     public static long TextureFile(string path) { var rc = TextureFileRaw(path); Check(rc); return rc; }
 
+    // SCENE LOAD "file" [, o] (P8/M-MESH): modello OBJ / gmb-3d kind:"mesh" / GLB.
+    // Il parsing, la validazione e l'accodamento (atomico) sono nel runtime C, uno solo
+    // per le quattro gambe; qui c'e' solo l'ABI della facciata `gmb_scene_load*`.
+    [DllImport(Lib, EntryPoint = "gmb_scene_load", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long LoadModelRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+    public static long LoadModel(string path) { var rc = LoadModelRaw(path); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_load_obj", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long LoadModelObjRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path, long o);
+    public static long LoadModelObj(string path, long o) { var rc = LoadModelObjRaw(path, o); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_object", CallingConvention = CallingConvention.Cdecl)]
     private static extern long ObjectRaw(long r, long g, long b);
     public static long Object(long r, long g, long b) { var rc = ObjectRaw(r, g, b); Check(rc); return rc; }

@@ -68,6 +68,7 @@ static int fail(int rc, const char* fmt, ...)
 typedef struct io_read {
     const char* path;
     char* buf;
+    size_t len;
     volatile int done;
 } io_read_t;
 
@@ -83,7 +84,7 @@ static void* io_read_main(void* p)
         if (len > 0)
         {
             char* b = (char*)malloc((size_t)len + 1);
-            if (b && fread(b, 1, (size_t)len, f) == (size_t)len) { b[len] = 0; j->buf = b; }
+            if (b && fread(b, 1, (size_t)len, f) == (size_t)len) { b[len] = 0; j->buf = b; j->len = (size_t)len; }
             else free(b);
         }
         fclose(f);
@@ -94,11 +95,18 @@ static void* io_read_main(void* p)
     return NULL;
 }
 
-static char* read_bytes(const char* path)
+/* Lettura di un file intero: l'UNICA di questo dominio (§0bis). La usano il loader dei
+ * mondi e quello dei mesh (`SCENE LOAD`), così c'è un solo protocollo di park R11: `extjob`
+ * dichiarato al GPM, file letto fuori dal worker, `yield` finché non è pronto. Senza
+ * `extjob_begin/end` il park non è visibile allo scheduler e la lettura resta appesa.
+ * `len_out` (se non NULL) riceve la lunghezza in byte: serve ai formati binari come GLB, il
+ * testo si ferma al primo NUL comunque perchè il buffer è terminato. */
+char* gmb_3d_read_file_bytes(const char* path, size_t* len_out)
 {
     io_read_t j;
     memset(&j, 0, sizeof(j));
     j.path = path;
+    if (len_out) *len_out = 0;
 
     if (gmb_cur() == NULL)   /* T3: nessuno scheduler, lettura sincrona */
     {
@@ -120,7 +128,13 @@ static char* read_bytes(const char* path)
             GMB_THREAD_JOIN(th);
         }
     }
+    if (len_out && j.buf) *len_out = j.len;
     return j.buf;
+}
+
+static char* read_bytes(const char* path)
+{
+    return gmb_3d_read_file_bytes(path, NULL);
 }
 
 /* --- lettura dei valori JSON --------------------------------------------- */

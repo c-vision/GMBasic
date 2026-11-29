@@ -881,6 +881,7 @@ add_library(gmb_3d SHARED
     # che ora non le contiene più). Comandi e FFI devono condividere lo stesso stato.
     src/gmb_3d_frame.c
     src/gmb_3d_io.c
+    src/gmb_3d_mesh_io.c   # SCENE LOAD: carrier OBJ / gmbscene kind:mesh / GLB (P8)
     src/gmb_3d_sector.c
     src/gmb_3d_move.c
     src/gmb_3d_time.c
@@ -1613,6 +1614,12 @@ add_executable(gmb_3d_oracle tools/gmb_3d_oracle.c tools/gmb_3d_oracle_world.c
     "${GMB_GFX_SUITE}/src/gm_gfx_raster.c" "${GMB_GFX_SUITE}/src/gm_gfx_sector.c")
 target_link_libraries(gmb_3d_oracle PRIVATE gmb_runtime gmb_3d)
 target_include_directories(gmb_3d_oracle PRIVATE include src ${GMB_GFX_SUITE_INCLUDES})
+
+# gltfdump — ispettore glTF/GLB degli asset 3D (piano §P8 tooling): parla del GLB che il
+# runtime carica con `SCENE LOAD`, usando lo stesso parser JSON (`gmb_json_parse`, §0bis).
+add_executable(gltfdump tools/gltfdump.c)
+target_link_libraries(gltfdump PRIVATE gmb_runtime)
+target_include_directories(gltfdump PRIVATE include)
 
 add_executable(gmb_audio_selfcheck tests/gmb_audio_selfcheck.c)
 target_link_libraries(gmb_audio_selfcheck PRIVATE gmb_runtime)

@@ -1,6 +1,6 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
-> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 ha consegnato** culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli) e, il 2026-11-27, i **raggi** (`SHOOT`/`USE`/`SEES`) e le **statistiche** (`SCENE.STATS`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è in corso**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; segue P8 (tooling) e P9 (guide e release).
+> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 ha consegnato** culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli) e, il 2026-11-27, i **raggi** (`SHOOT`/`USE`/`SEES`) e le **statistiche** (`SCENE.STATS`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è in corso**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump` — e resta P9 (guide e release).
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -607,8 +607,8 @@ i blocchi **P6+** (audio 3D posizionale e input).
 (`M-INPUT-LOOK`: il clamp è di chi chiama, perché `TURN` a ±89 è un errore) e i lettori
 devono essere leggibili in headless: è quello che verificano il sample e il MiniTest.
 
-**P6 è chiuso**: audio posizionale e input. Restano P7 (parità 2D Engine1999), P8 (tooling) e
-P9 (guide e release).
+**P6 è chiuso**: audio posizionale e input. **P8 (tooling) è chiuso** (2026-11-29). Restano
+P7 (parità 2D Engine1999) e P9 (guide e release).
 
 ### P7 — Parità 2D Engine1999 (12–18 gg) — **IN CORSO** (blocchi 1–2 + audit §5, 2026-11-28)
 
@@ -862,7 +862,7 @@ decisione va presa nel piano, non nel turtle.
 blocco 1), sotto-scroll del tilemap (già pixel-exact; il clamp 0..15 resta una scelta del chiamante,
 non un gap). Il blocco 1 resta consegnato e congelato: nessuna sua riga va estesa prima del blocco 8.
 
-### P8 — Tooling (6–9 gg) — **consegnato il 2026-11-29, restano gltfdump e il caricatore mesh**
+### P8 — Tooling (6–9 gg) — **chiuso il 2026-11-29** (gltfdump + caricatore mesh consegnati)
 
 Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
 
@@ -873,13 +873,31 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   converte un quad scritto in casa (4 vertici / 2 triangoli / 1 poligono, `--check` verde).
   Fixture `shared/samples/3d/models/cube.obj` → `cube.gmbscene`: 8 posizioni, 4 UV, 6 quad →
   **20 vertici unici**, 12 triangoli, 6 poligoni (un vertice è un angolo `v/vt`, non una posizione).
-  Il runtime non carica i mesh: `--check` valida la **forma**, non il caricamento (gap `SCENE LOAD obj|glb`).
-* **`tools/sh/check_3d_assets.sh`** — PASS: `2 documenti · 33 ok · 0 warn · 26 riferimenti ·
-  5 mutazioni`. I `kind:"sectors"` passano dal **loader vero** (`gmb_3d_oracle --world`, modalità
-  aggiunta per questo gate: la superficie BASIC non basta perché `WORLD LOAD` è silenzioso sugli
-  errori), i `kind:"mesh"` dal convertitore; 5 documenti rotti a mano (version 2, `kind:mesh`,
-  `format` diverso, soffitto sotto il pavimento, porta verso un settore inesistente) devono essere
-  **rifiutati** con un messaggio che nomina l'elemento.
+  `--check` resta il controllo della **forma**; il caricamento lo prova il runtime (vedi sotto).
+* **`SCENE LOAD "file" [, o]`** — comando nuovo (M-MESH): parsing, validazione e accodamento
+  atomico in un solo punto C (`src/gmb_3d_mesh_io.c`, §0bis), che copre i tre formati scelti dal
+  contentuto — **OBJ** (facce `v`, `v/vt`, `v//vn`, `v/vt/vn`, indici negativi relativi, ventaglio
+  dei poligoni, `vn`/materiali ignorati), documento **`gmb-3d` `kind:\"mesh"`** (lo stesso che
+  scrive `obj2gmbscene.bas`) e **GLB** (chunk BIN interno, nodi con TRS in catena, accessor
+  `POSITION`/`TEXCOORD_0`/`indices` in `mode` 4). La geometria si aggiunge all'oggetto corrente o a
+  `o`; un file rotto (o inesistente) è un **errore BASIC catturabile da `TRY`** che lascia la scena
+  intatta (rollback). Wiring: TokenKind `GMB_TOK_SceneLoad`, syscall **531**/**532**
+  (`SCENE_LOAD`/`SCENE_LOAD_OBJ`), stesse quattro gambe.
+* **`gltfdump`** (`tools/c/gltfdump.c`, target CMake accanto all'oracolo) — ispettore glTF 2.0/GLB:
+  stampa versioni, chunk, conteggi e per primitive `mode`, vertici `POSITION`, UV, triangoli;
+  dichiara **FAIL** su ciò che il runtime non carica (uri esterno, `mode` ≠ 4, accessor fuori dal
+  bufferView o dal BIN). `--selftest DIR` scrive un GLB minimo e lo ispeziona: il gate prova il tool
+  anche quando il repository non ha `.glb` da controllare.
+* **`tools/sh/check_3d_assets.sh`** — PASS: `4 documenti · 40 ok · 0 warn · 29 riferimenti ·
+  7 mutazioni` + selftest di `gltfdump`. I `kind:"sectors"` passano dal **loader vero**
+  (`gmb_3d_oracle --world`, modalità aggiunta per questo gate: la superficie BASIC non basta perché
+  `WORLD LOAD` è silenzioso sugli errori), i `kind:"mesh"` da `--mesh` (la stessa `gmb_scene_load`
+  di `SCENE LOAD`): niente più seconda copia delle regole nel convertitore, che resta solo lo
+  **strumento che produce** i documenti. I `.glb`/`.gltf` del repository passano da `gltfdump`.
+  7 documenti rotti a mano (version 2, `kind:mesh` con `objects` vuoto, `format` diverso, soffitto
+  sotto il pavimento, porta verso un settore inesistente, indice di triangolo fuori range, mesh
+  vuota) devono essere **rifiutati** con un messaggio che nomina l'elemento; i riferimenti
+  controllati ora includono anche `SCENE LOAD "modello"`.
 * **`tools/sh/check_3d_renderers.sh`** — inventario dei renderer con prova `file:riga`; hardware
   assente = **SKIP dichiarato** (criteri PH invariati); parità software `parity4 --gfx` su
   `scene_present` e `scene_mesh` verdi su **tutte e quattro** le gambe (2026-11-29). Il vecchio GAP
@@ -900,9 +918,13 @@ I due gate sono **agganciati a `tools_verify.sh` come gruppo opt-in** (`bash too
 solo nei tool. Sono fuori dal default perché compilano C (oracolo del loader) e lanciano `parity4
 --gfx` sulle quattro gambe (~4-5 min): la verifica normale non paga quel costo, e `--list` lo dichiara.
 
-Restano: `tools/c/gltfdump.c` e il caricatore mesh nel runtime (`SCENE LOAD obj|glb`). Il ponte
-SCENE su IL/PCode è **chiuso** (2026-11-29): una sola immagine di `libgmb_3d` per processo, parità
-`il == pcode == vmc == c99n` su `scene_mesh`.
+Il ponte SCENE su IL/PCode è **chiuso** (2026-11-29): una sola immagine di `libgmb_3d` per
+processo, parità `il == pcode == vmc == c99n` su `scene_mesh`. Con `SCENE LOAD` la parità è
+estesa a `shared/minitests/3d/scene_load.bas` (OBJ, `gmb-3d` mesh, oggetto esplicito, atomicità
+sul file inesistente): **quattro gambe identiche**. Due finestre di errore SCENE non contigue al
+resto del dominio (VM/C `GMB_SC_SCENE_RESET..PICK`, PCode `SCENE_RESET..SCENE_LIFT`) sono state
+aperte ai codici nuovi: senza, un errore di `LOAD` dentro `TRY` sfuggiva (divergenza reale
+misurata, non ipotesi).
 
 * **Accettazione**: `tools/README.md` aggiornato (sezione «3D tooling» + conteggi); gate in
   `tools_verify.sh` come gruppo **opt-in `--3d`** (non nel default: build C + `parity4`).

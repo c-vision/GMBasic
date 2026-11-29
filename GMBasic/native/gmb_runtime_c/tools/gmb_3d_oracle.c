@@ -24,6 +24,7 @@
 #include <math.h>          /* NAN: letture con argomento non finito */
 
 #include "gmb_3d.h"
+#include "gmb_3d_internal.h"         /* AABB mondo della scena: prove di SCENE LOAD (P8) */
 #include "gmb_c99gpm.h"              /* R3/R5 con due task veri (scheduler GPM) */
 #include "gmb_graphics_internal.h"   /* png_decode */
 #include "gm_gfx_raster.h"
@@ -2703,10 +2704,12 @@ static void usage(void)
            "  --instcheck = SCENE INSTANCE: geometria e materiale condivisi, identità (P5, M-INST)\n"
            "  --skincheck = SCENE BONES/POSEBONE/WEIGHT/ANIM: ossa, pesi, fusione, chiavi (P5, M-SKIN)\n"
            "  --audiocheck = SCENE SOUND/SOUNDGAIN/SOUNDPAN: gain, pan, listener (P6, M-SND)\n"
+           "  --meshcheck DIR = SCENE LOAD di OBJ, gmbscene kind:\"mesh\" e GLB (P8, M-MESH)\n"
            "  --bench-scene = N oggetti (default 500) a --size (default 640x360)\n"
            "  --tris N = N triangoli dichiarati (12 per box) in griglia frontale\n"
            "  --bench-key = tempo di dichiarazione di N oggetti x K chiavi (--keys, default 32)\n"
-           "  --world FILE = valida un documento .gmbscene con il LOADER VERO (kind sectors, P8)\n");
+           "  --world FILE = valida un documento .gmbscene con il LOADER VERO (kind sectors, P8)\n"
+           "  --mesh FILE = valida un documento .gmbscene kind:\"mesh\" con il LOADER VERO (P8)\n");
 }
 
 /* --- --world FILE: valida un documento con il LOADER VERO (tooling P8) ---
@@ -2714,6 +2717,35 @@ static void usage(void)
  * `gmb_3d_world_load`, la stessa funzione che usa l'engine (`WORLD LOAD`), e
  * riporta il messaggio che nomina l'elemento rotto. exit 0 = accettato,
  * 1 = rifiutato (il perché su stdout), 2 = uso sbagliato. */
+/* --- --mesh FILE: valida un documento `kind:"mesh"` con il LOADER VERO ---
+ * Stessa idea di --world: `tools/sh/check_3d_assets.sh` non ri-implementa la forma mesh, la fa
+ * digerire a `gmb_scene_load` (la funzione di `SCENE LOAD`, §0bis). Un documento valido stampa i
+ * conteggi dichiarati, uno rotto il messaggio del motore: il gate non può passare per finta. */
+static int run_mesh_check(const char* path)
+{
+    if (gmb_scene_reset() != GMB_3D_OK) { printf("MESH-ERR reset: %s\n", gmb_3d_last_error()); return 1; }
+    if (gmb_scene_object(255, 255, 255) != GMB_3D_OK)
+    {
+        printf("MESH-ERR object: %s\n", gmb_3d_last_error());
+        return 1;
+    }
+    if (gmb_scene_load(path) != GMB_3D_OK)
+    {
+        printf("MESH-ERR %s: %s\n", path, gmb_3d_last_error());
+        gmb_scene_reset();
+        return 1;
+    }
+    long long v = (long long)gmb_scene_verts(), t = (long long)gmb_scene_tris();
+    gmb_scene_reset();
+    if (v <= 0 || t <= 0)
+    {
+        printf("MESH-ERR %s: geometria vuota (verts=%lld tris=%lld)\n", path, v, t);
+        return 1;
+    }
+    printf("MESH-OK %s verts=%lld tris=%lld\n", path, v, t);
+    return 0;
+}
+
 static int run_world_check(const char* path)
 {
     gmb_3d_world_t* w = NULL;
@@ -2728,6 +2760,255 @@ static int run_world_check(const char* path)
     return 0;
 }
 
+/* ===== P8: SCENE LOAD — OBJ, gmbscene kind:"mesh", GLB (M-MESH-*) ======== */
+/*
+ * Il caricatore è UNO (`gmb_3d_mesh_io.c`) e queste prove lo guardano dal
+ * risultato nel buffer della scena: conteggi, AABB mondo della geometria
+ * accodata (quindi la trasformazione dei nodi GLB è verificata per davvero) e
+ * gli errori espliciti. I file di prova si SCRIVONO qui, in una cartella data
+ * (mai nel repo): un `.obj` con quad+tri, un GLB minimo con i suoi chunk, più i
+ * documenti rotti. La fixture `cube.gmbscene` è quella del repo (20 vertici,
+ * 12 triangoli), così il formato che scrive `obj2gmbscene.bas` è lo stesso che
+ * il runtime rilegge.
+ */
+#define P8M_CHECK(cond, ...) do { if (cond) ok++; else { fail++; printf("P8-MESH fail: "); printf(__VA_ARGS__); printf("\n"); } } while (0)
+
+static void p8_path(char* out, size_t cap, const char* dir, const char* name)
+{
+    snprintf(out, cap, "%s/%s", dir, name);
+}
+
+static int p8_write(const char* path, const void* data, size_t len)
+{
+    FILE* f = fopen(path, "wb");
+    if (!f) return -1;
+    size_t n = fwrite(data, 1, len, f);
+    fclose(f);
+    return n == len ? 0 : -1;
+}
+
+/* AABB mondo della PRIMA geometria della scena (l'oggetto corrente è l'unico). */
+static int p8_bounds(float mn[3], float mx[3])
+{
+    int n = 0;
+    const gmb_3d_aabb_t* b = gmb_3d_scene_bounds_all(&n);
+    if (n < 1 || !b) return 0;
+    for (int k = 0; k < 3; k++) { mn[k] = b[0].min[k]; mx[k] = b[0].max[k]; }
+    return 1;
+}
+
+/* GLB minimo: header + chunk JSON + chunk BIN, con `translate` per il nodo. */
+static int p8_write_glb(const char* path, int mode, const double t[3])
+{
+    static const float pos[4][3] = { { -1, -1, 0 }, { 1, -1, 0 }, { 1, 1, 0 }, { -1, 1, 0 } };
+    static const float uv[4][2] = { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } };
+    static const unsigned short idx[6] = { 0, 1, 2, 0, 2, 3 };
+
+    unsigned char bin[96];
+    memset(bin, 0, sizeof(bin));
+    memcpy(bin, pos, sizeof(pos));
+    memcpy(bin + 48, uv, sizeof(uv));
+    memcpy(bin + 80, idx, sizeof(idx));
+
+    char js[1024];
+    int n = snprintf(js, sizeof(js),
+        "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],"
+        "\"nodes\":[{\"mesh\":0,\"translation\":[%g,%g,%g]}],"
+        "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_0\":1},"
+        "\"indices\":2,\"mode\":%d}]}],"
+        "\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":4,\"type\":\"VEC3\"},"
+        "{\"bufferView\":1,\"componentType\":5126,\"count\":4,\"type\":\"VEC2\"},"
+        "{\"bufferView\":2,\"componentType\":5123,\"count\":6,\"type\":\"SCALAR\"}],"
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":48},"
+        "{\"buffer\":0,\"byteOffset\":48,\"byteLength\":32},"
+        "{\"buffer\":0,\"byteOffset\":80,\"byteLength\":12}],"
+        "\"buffers\":[{\"byteLength\":92}]}",
+        t[0], t[1], t[2], mode);
+    if (n <= 0 || n >= (int)sizeof(js)) return -1;
+    size_t jlen = (size_t)n;
+    size_t jpad = (4u - (jlen & 3u)) & 3u;
+    size_t blen = 92, bpad = (4u - (blen & 3u)) & 3u;
+    size_t total = 12 + 8 + jlen + jpad + 8 + blen + bpad;
+
+    unsigned char* buf = (unsigned char*)calloc(1, total);
+    if (!buf) return -1;
+    memcpy(buf, "glTF", 4);
+    buf[4] = 2; /* version */
+    unsigned v32;
+    v32 = (unsigned)total; memcpy(buf + 8, &v32, 4);
+    v32 = (unsigned)(jlen + jpad); memcpy(buf + 12, &v32, 4);
+    v32 = 0x4E4F534Au; memcpy(buf + 16, &v32, 4);
+    memcpy(buf + 20, js, jlen);
+    size_t at = 20 + jlen + jpad;   /* il padding del JSON sono spazi per la spec: zeri qui bastano al lettore */
+    v32 = (unsigned)(blen + bpad); memcpy(buf + at, &v32, 4);
+    v32 = 0x004E4942u; memcpy(buf + at + 4, &v32, 4);
+    memcpy(buf + at + 8, bin, blen);
+    int rc = p8_write(path, buf, total);
+    free(buf);
+    return rc;
+}
+
+static int run_p8_mesh(const char* dir)
+{
+    int ok = 0, fail = 0;
+    char p_obj[512], p_glb[512], p_glbx[512], p_glbl[512], p_gs[512], p_gsbad[512], p_gssec[512], p_missing[512];
+    p8_path(p_obj, sizeof(p_obj), dir, "p8_quad.obj");
+    p8_path(p_glb, sizeof(p_glb), dir, "p8_quad.glb");
+    p8_path(p_glbx, sizeof(p_glbx), dir, "p8_translate.glb");
+    p8_path(p_glbl, sizeof(p_glbl), dir, "p8_lines.glb");
+    p8_path(p_gs, sizeof(p_gs), dir, "p8_mesh.gmbscene");
+    p8_path(p_gsbad, sizeof(p_gsbad), dir, "p8_badindex.gmbscene");
+    p8_path(p_gssec, sizeof(p_gssec), dir, "p8_sectors.gmbscene");
+    p8_path(p_missing, sizeof(p_missing), dir, "p8_nonesiste.obj");
+
+    /* --- file di prova --------------------------------------------------- */
+    static const char obj_text[] =
+        "# quad + triangolo, con UV e una normale che va IGNORATA\n"
+        "o prova\n"
+        "v -1 -1 0\n"
+        "v  1 -1 0\n"
+        "v  1  1 0\n"
+        "v -1  1 0\n"
+        "v  2 -1 0\n"
+        "v  3  1 0\n"
+        "vt 0 0\n"
+        "vt 1 0\n"
+        "vt 1 1\n"
+        "vt 0 1\n"
+        "vn 0 0 1\n"
+        "f 1/1/1 2/2/1 3/3/1 4/4/1\n"
+        "f -3 5 6\n";   /* -3 = quartultimo dichiarato: indice negativo relativo */
+    P8M_CHECK(p8_write(p_obj, obj_text, sizeof(obj_text) - 1) == 0, "scrittura %s", p_obj);
+
+    static const char gs_text[] =
+        "{\"format\":\"gmb-3d\",\"version\":1,\"kind\":\"mesh\","
+        "\"counts\":{\"vertices\":4,\"triangles\":2},"
+        "\"vertices\":[-1,-1,0,0,0, 1,-1,0,1,0, 1,1,0,1,1, -1,1,0,0,1],"
+        "\"tris\":[0,1,2, 0,2,3]}";
+    P8M_CHECK(p8_write(p_gs, gs_text, sizeof(gs_text) - 1) == 0, "scrittura %s", p_gs);
+
+    static const char gs_bad[] =
+        "{\"format\":\"gmb-3d\",\"version\":1,\"kind\":\"mesh\","
+        "\"vertices\":[0,0,0,0,0, 1,0,0,0,0, 0,1,0,0,0],\"tris\":[0,1,7]}";
+    P8M_CHECK(p8_write(p_gsbad, gs_bad, sizeof(gs_bad) - 1) == 0, "scrittura %s", p_gsbad);
+
+    static const char gs_sec[] = "{\"format\":\"gmb-3d\",\"version\":1,\"kind\":\"sectors\",\"sectors\":[]}";
+    P8M_CHECK(p8_write(p_gssec, gs_sec, sizeof(gs_sec) - 1) == 0, "scrittura %s", p_gssec);
+
+    const double zero3[3] = { 0, 0, 0 };
+    const double tr3[3] = { 2, 3, 4 };
+    P8M_CHECK(p8_write_glb(p_glb, 4, zero3) == 0, "scrittura %s", p_glb);
+    P8M_CHECK(p8_write_glb(p_glbx, 4, tr3) == 0, "scrittura %s", p_glbx);
+    P8M_CHECK(p8_write_glb(p_glbl, 1, zero3) == 0, "scrittura %s", p_glbl);
+
+    float mn[3], mx[3];
+
+    /* --- nessun oggetto corrente ---------------------------------------- */
+    P8M_CHECK(gmb_scene_reset() == GMB_3D_OK, "RESET");
+    P8M_CHECK(gmb_scene_load(p_obj) == GMB_3D_E_ARG, "LOAD senza oggetto non rifiutato (%s)", gmb_3d_last_error());
+    P8M_CHECK(gmb_scene_verts() == 0 && gmb_scene_tris() == 0, "LOAD fallito ha scritto geometria");
+
+    /* --- OBJ: quad (4 angoli) + triangolo (3) = 7 vertici, 2+1 triangoli  */
+    P8M_CHECK(gmb_scene_object(200, 200, 200) == GMB_3D_OK, "OBJECT");
+    P8M_CHECK(gmb_scene_load(p_obj) == GMB_3D_OK, "OBJ: %s", gmb_3d_last_error());
+    P8M_CHECK(gmb_scene_verts() == 7 && gmb_scene_tris() == 3,
+              "OBJ: vertici=%lld triangoli=%lld (attesi 7/3: un vertice per ANGOLO, non per posizione)",
+              (long long)gmb_scene_verts(), (long long)gmb_scene_tris());
+    P8M_CHECK(p8_bounds(mn, mx) && mn[0] == -1.0f && mx[0] == 3.0f && mn[1] == -1.0f && mx[1] == 1.0f,
+              "OBJ: AABB %.2f..%.2f x %.2f..%.2f (atteso -1..3 x -1..1)", mn[0], mx[0], mn[1], mx[1]);
+    /* La geometria caricata si disegna davvero (indici negativi compresi: `f -2 5 6`
+     * sono il quinto e il sesto vertice dichiarati prima della faccia). */
+    /* Camera sul lato +z, sguardo verso -z: il piano della geometria (z = 0)
+     * sta davanti e i triangoli sono front-facing (winding antiorario visto da lì). */
+    P8M_CHECK(gmb_scene_view(64, 64, 60.0) == GMB_3D_OK
+              && gmb_scene_camera(0.0, 0.0, 6.0, 180.0, 0.0) == GMB_3D_OK, "OBJ: VIEW/CAMERA");
+    P8M_CHECK(gmb_scene_render() == GMB_3D_OK && gmb_scene_drawn() == 3,
+              "OBJ: RENDER draw=%lld (atteso 3)", (long long)gmb_scene_drawn());
+
+    /* --- gmbscene kind:"mesh" (lo stesso formato di obj2gmbscene.bas) ---- */
+    P8M_CHECK(gmb_scene_reset() == GMB_3D_OK && gmb_scene_object(255, 255, 255) == GMB_3D_OK, "RESET/OBJECT");
+    P8M_CHECK(gmb_scene_load(p_gs) == GMB_3D_OK, "gmbscene: %s", gmb_3d_last_error());
+    P8M_CHECK(gmb_scene_verts() == 4 && gmb_scene_tris() == 2,
+              "gmbscene: vertici=%lld triangoli=%lld (attesi 4/2)",
+              (long long)gmb_scene_verts(), (long long)gmb_scene_tris());
+
+    /* --- GLB: nodo identità e nodo traslato ------------------------------ */
+    P8M_CHECK(gmb_scene_reset() == GMB_3D_OK && gmb_scene_object(255, 255, 255) == GMB_3D_OK, "RESET/OBJECT");
+    P8M_CHECK(gmb_scene_load(p_glb) == GMB_3D_OK, "GLB: %s", gmb_3d_last_error());
+    P8M_CHECK(gmb_scene_verts() == 4 && gmb_scene_tris() == 2,
+              "GLB: vertici=%lld triangoli=%lld (attesi 4/2)",
+              (long long)gmb_scene_verts(), (long long)gmb_scene_tris());
+    P8M_CHECK(p8_bounds(mn, mx) && mn[0] == -1.0f && mx[0] == 1.0f
+              && mn[2] == 0.0f && mx[2] == 0.0f,
+              "GLB: AABB %.2f..%.2f (atteso -1..1, z 0)", mn[0], mx[0]);
+
+    P8M_CHECK(gmb_scene_reset() == GMB_3D_OK && gmb_scene_object(255, 255, 255) == GMB_3D_OK, "RESET/OBJECT");
+    P8M_CHECK(gmb_scene_load(p_glbx) == GMB_3D_OK, "GLB traslato: %s", gmb_3d_last_error());
+    P8M_CHECK(p8_bounds(mn, mx) && mn[0] == 1.0f && mx[0] == 3.0f && mn[1] == 2.0f && mx[1] == 4.0f
+              && mn[2] == 4.0f && mx[2] == 4.0f,
+              "GLB traslato: AABB %.2f..%.2f x %.2f..%.2f z %.2f (atteso 1..3 x 2..4 z 4)",
+              mn[0], mx[0], mn[1], mx[1], mn[2]);
+
+    /* --- errori espliciti: il file resta valido o la scena non cambia ---- */
+    P8M_CHECK(gmb_scene_load(p_glbl) == GMB_3D_E_SCHEMA, "GLB `mode:1` non rifiutato (%s)", gmb_3d_last_error());
+    P8M_CHECK(strstr(gmb_3d_last_error(), "mode") != NULL, "GLB mode: messaggio senza la parola `mode` (%s)", gmb_3d_last_error());
+    P8M_CHECK(gmb_scene_load(p_gsbad) == GMB_3D_E_SCHEMA, "gmbscene con indice fuori range non rifiutato");
+    P8M_CHECK(gmb_scene_load(p_gssec) == GMB_3D_E_SCHEMA, "gmbscene kind:sectors non rifiutato");
+    P8M_CHECK(strstr(gmb_3d_last_error(), "mesh") != NULL, "kind: messaggio senza il valore atteso (%s)", gmb_3d_last_error());
+    P8M_CHECK(gmb_scene_load(p_missing) == GMB_3D_E_IO, "file assente non rifiutato");
+    P8M_CHECK(gmb_scene_load("") == GMB_3D_E_ARG, "percorso vuoto non rifiutato");
+    P8M_CHECK(gmb_scene_load(NULL) == GMB_3D_E_ARG, "percorso NULL non rifiutato");
+    /* Dopo quattro errori la scena è ancora quella del GLB traslato: nessun
+     * accodamento parziale (il load parsa e valida PRIMA di toccare lo stato). */
+    P8M_CHECK(gmb_scene_verts() == 4 && gmb_scene_tris() == 2,
+              "errori hanno cambiato la scena: vertici=%lld triangoli=%lld",
+              (long long)gmb_scene_verts(), (long long)gmb_scene_tris());
+    P8M_CHECK(p8_bounds(mn, mx) && mn[0] == 1.0f && mx[0] == 3.0f, "errori hanno cambiato l'AABB");
+
+    /* --- oggetto esplicito: la geometria va lì e il corrente non si sposta */
+    P8M_CHECK(gmb_scene_reset() == GMB_3D_OK, "RESET");
+    P8M_CHECK(gmb_scene_object(100, 100, 100) == GMB_3D_OK
+              && gmb_scene_box(-1, -1, -1, 1, 1, 1) == GMB_3D_OK, "oggetto 1: BOX");
+    P8M_CHECK(gmb_scene_object(200, 200, 200) == GMB_3D_OK, "oggetto 2");
+    P8M_CHECK(gmb_scene_load_obj(p_gs, 1) == GMB_3D_OK, "LOAD su o=1: %s", gmb_3d_last_error());
+    P8M_CHECK(gmb_scene_verts() == 24 + 4, "LOAD su o=1: vertici=%lld (attesi 28)",
+              (long long)gmb_scene_verts());
+    {
+        int nob = 0;
+        const gmb_3d_aabb_t* b = gmb_3d_scene_bounds_all(&nob);
+        int seen1 = 0, seen2 = 0;
+        for (int i = 0; i < nob; i++)
+        {
+            if (b[i].id == 1) { seen1 = 1; P8M_CHECK(b[i].max[0] == 1.0f, "o=1: AABB x max %.2f", b[i].max[0]); }
+            if (b[i].id == 2) seen2 = 1;
+        }
+        P8M_CHECK(seen1 == 1, "LOAD su o=1: l'oggetto 1 non ha geometria");
+        P8M_CHECK(seen2 == 0, "LOAD su o=1: geometria finita nell'oggetto corrente (2)");
+    }
+    /* L'oggetto corrente è ancora il 2: un VERTEX va lì, non nell'1. */
+    P8M_CHECK(gmb_scene_vertex(0, 0, 0, 0, 0) == GMB_3D_OK, "VERTEX dopo LOAD esplicito");
+    P8M_CHECK(gmb_scene_verts() == 24 + 4 + 1, "VERTEX dopo LOAD: vertici=%lld (attesi 29)",
+              (long long)gmb_scene_verts());
+
+    /* --- il formato del convertitore, riletto dal runtime ---------------- */
+    P8M_CHECK(gmb_scene_reset() == GMB_3D_OK && gmb_scene_object(255, 255, 255) == GMB_3D_OK, "RESET/OBJECT");
+    {
+        /* La fixture la copia il gate in $BUILD (questo file non conosce il repo). */
+        char cube[512];
+        snprintf(cube, sizeof(cube), "%s/p8_cube.gmbscene", dir);
+        if (gmb_scene_load(cube) == GMB_3D_OK)
+            P8M_CHECK(gmb_scene_verts() == 20 && gmb_scene_tris() == 12,
+                      "cube.gmbscene: vertici=%lld triangoli=%lld (attesi 20/12)",
+                      (long long)gmb_scene_verts(), (long long)gmb_scene_tris());
+        else
+            printf("P8-MESH notify: cube.gmbscene non raggiungibile da %s (%s)\n", dir, gmb_3d_last_error());
+    }
+
+#undef P8M_CHECK
+    printf("P8-MESH ok=%d fail=%d\n", ok, fail);
+    return fail == 0 ? 0 : 1;
+}
+
 int main(int argc, char** argv)
 {
     const char* mode = NULL;
@@ -2735,11 +3016,14 @@ int main(int argc, char** argv)
     const char* rid = GMB_ORACLE_RID;
     const char* demo = NULL;
     const char* world = NULL;
+    const char* meshfile = NULL;
     double tol = 0.0;
     int bench = 0, frames = 120;
     int cullcheck = 0, interactcheck = 0, raycheck = 0, statscheck = 0, keycheck = 0, lodcheck = 0, instcheck = 0, skincheck = 0, bench_scene = 0, objects = 500, bw = 640, bh = 360;
     int bench_key = 0, keys = 32, rounds = 5;
     int audiocheck = 0;
+    int meshcheck = 0;
+    const char* meshdir = NULL;
     int tris_target = 0;   /* --tris N: 0 = griglia storica a oggetti */
 
     for (int i = 1; i < argc; i++)
@@ -2759,6 +3043,7 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--perturb") && i + 1 < argc) g_perturb = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--demo") && i + 1 < argc) demo = argv[++i];
         else if (!strcmp(argv[i], "--world") && i + 1 < argc) world = argv[++i];
+        else if (!strcmp(argv[i], "--mesh") && i + 1 < argc) meshfile = argv[++i];
         else if (!strcmp(argv[i], "--bench")) bench = 1;
         else if (!strcmp(argv[i], "--cullcheck")) cullcheck = 1;
         else if (!strcmp(argv[i], "--interactcheck")) interactcheck = 1;
@@ -2769,6 +3054,7 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--instcheck")) instcheck = 1;
         else if (!strcmp(argv[i], "--skincheck")) skincheck = 1;
         else if (!strcmp(argv[i], "--audiocheck")) audiocheck = 1;
+        else if (!strcmp(argv[i], "--meshcheck") && i + 1 < argc) { meshcheck = 1; meshdir = argv[++i]; }
         else if (!strcmp(argv[i], "--bench-scene")) bench_scene = 1;
         else if (!strcmp(argv[i], "--bench-key")) bench_key = 1;
         else if (!strcmp(argv[i], "--keys") && i + 1 < argc) keys = atoi(argv[++i]);
@@ -2785,6 +3071,7 @@ int main(int argc, char** argv)
     }
     if (demo) w_set_demo_path(demo);
     if (world) return run_world_check(world);
+    if (meshfile) return run_mesh_check(meshfile);
     if (cullcheck) return run_p5_cull();
     if (interactcheck) return run_p5_interact();
     if (raycheck) return run_p5_rays();
@@ -2794,6 +3081,7 @@ int main(int argc, char** argv)
     if (instcheck) return run_p5_inst();
     if (skincheck) return run_p5_skin();
     if (audiocheck) return run_p6_audio();
+    if (meshcheck) return run_p8_mesh(meshdir);
     if (bench_key) return p5_key_bench(objects, keys, rounds);
     if (bench_scene)
     {

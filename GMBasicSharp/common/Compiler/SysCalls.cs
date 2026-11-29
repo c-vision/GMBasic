@@ -614,6 +614,10 @@ public enum SysCall : ushort
     // P6/M-SND — audio posizionale: sorgente con tono e posizione; il listener è la
     // camera e il pan si applica al PCM sintetizzato. In coda (codici canonici).
     SCENE_SOUND = 527,      // (n, freq, dur, x, y, z, dist, vol)       → gmb_scene_sound
+    // P8/M-MESH — SCENE LOAD: modello OBJ / gmb-3d kind:"mesh" / GLB. Due codici per
+    // le due forme (oggetto corrente / oggetto esplicito), come KEY/ANIM/LAMP.
+    SCENE_LOAD = 531,       // (path$)                                   → gmb_scene_load
+    SCENE_LOAD_OBJ = 532,   // (path$, o)                                → gmb_scene_load_obj
     // PALETTE DEI COMANDI (overlay Ctrl+K): `PALETTE <verbo> args…` sullo STESSO registro
     // del C99Native. Argomenti: verbo$ poi n argomenti; ognuno è seguito da un flag
     // (1=stringa, 0=numero) così `KEY 6658` resta numerico e `ADD "id","titolo"` stringhe.

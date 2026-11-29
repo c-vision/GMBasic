@@ -717,6 +717,19 @@ int64_t gmb_scene_quad(int64_t a, int64_t b, int64_t c, int64_t d)
     return g_scene_push_tri((int)a, (int)c, (int)d, 255u);
 }
 
+/* P8 (`SCENE LOAD`, gmb_3d_mesh_io.c): il caricatore accoda per gli STESSI passi
+ * di VERTEX/TRI — riserva dinamica, range degli indici e AABB restano qui, in una
+ * sola sede. Il triangolo di un modello ha la luce piena, come TRI/QUAD. */
+int gmb_3d_scene_push_vertex(float x, float y, float z, float u, float v)
+{
+    return g_scene_push_vert(x, y, z, u, v);
+}
+
+int gmb_3d_scene_push_triangle(int a, int b, int c)
+{
+    return g_scene_push_tri(a, b, c, 255u);
+}
+
 int64_t gmb_scene_box(double x0, double y0, double z0,
                       double x1, double y1, double z1)
 {

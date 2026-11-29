@@ -229,4 +229,18 @@ gmb_3d_target_t* gmb_scene_target_ref(void);
 int gmb_scene_pick_active(void);
 int gmb_scene_pick_attach(gmb_3d_target_t* t);
 
+/* SCENE LOAD (gmb_3d_mesh_io.c, P8): il caricatore parsa il file in una mesh
+ * neutra e la accoda all'oggetto passando dalle STESSE funzioni dei comandi
+ * VERTEX/QUAD — riserva, validazione e AABB restano in gmb_3d_cmd.c, in una
+ * sola sede. `push_triangle` non prende la luce: i triangoli di un modello
+ * hanno la luce piena, come quelli di `SCENE TRI`/`QUAD`. */
+int gmb_3d_scene_push_vertex(float x, float y, float z, float u, float v);
+int gmb_3d_scene_push_triangle(int a, int b, int c);
+
+/* Lettura di un file intero (gmb_3d_io.c): UNICA del dominio, con il park R11 verso lo
+ * scheduler. La usano il loader dei mondi (`WORLD LOAD`) e quello dei mesh (`SCENE LOAD`),
+ * così il protocollo extjob/yield esiste in un posto solo. `len_out` (opzionale) riceve i
+ * byte letti: serve ai formati binari (GLB); il buffer è comunque terminato da NUL. */
+char* gmb_3d_read_file_bytes(const char* path, size_t* len_out);
+
 #endif /* GMB_3D_INTERNAL_H */

@@ -2591,4 +2591,7 @@ public enum TokenKind
     SceneSound,
     SceneSoundGain,
     SceneSoundPan,
+    // P8/M-MESH — `SCENE LOAD "file" [, o]`: geometria di un modello (OBJ,
+    // documento gmb-3d kind:"mesh", GLB) nell'oggetto corrente o in `o`.
+    SceneLoad,
   }

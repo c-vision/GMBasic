@@ -312,6 +312,24 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_sound", a, 8, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneLoad)
+    {
+        /* P8/M-MESH: percorso (stringa) e, facoltativo, l'oggetto 1..nobj. La forma
+         * con l'oggetto ha la sua funzione: 0 non significa "oggetto corrente". */
+        if (n != 1 && n != 2)
+        {
+            c99_fail(c, s->line, "SCENE LOAD \"file\" [, o]");
+            return;
+        }
+        ind(c);
+        sb_printf(&c->out, "gmb_scene_checked(%s((",
+                  n == 2 ? "gmb_scene_load_obj" : "gmb_scene_load");
+        emit_str_operand(c, a[0]);
+        sb_put(&c->out, ").data");
+        if (n == 2) { sb_put(&c->out, ", "); emit_expr(c, a[1]); }
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneCamera)
     {
         if (n != 5) { c99_fail(c, s->line, "SCENE CAMERA x, y, z, yaw, pitch"); return; }

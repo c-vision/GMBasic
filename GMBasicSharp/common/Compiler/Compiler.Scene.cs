@@ -57,6 +57,8 @@ public sealed partial class Compiler
         TokenKind.SceneAnim => argc == 8 ? SysCall.SCENE_ANIM_TRS : SysCall.SCENE_ANIM,
         // P6/M-SND: sorgente audio posizionale (listener = camera).
         TokenKind.SceneSound => SysCall.SCENE_SOUND,
+        // P8/M-MESH: modello nell'oggetto corrente, o in quello indicato (due codici).
+        TokenKind.SceneLoad => argc == 2 ? SysCall.SCENE_LOAD_OBJ : SysCall.SCENE_LOAD,
         _ => throw new NotImplementedException($"SCENE: verbo '{kind}' non supportato dalla PCodeVM.")
     };
 

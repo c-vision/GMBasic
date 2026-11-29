@@ -323,6 +323,23 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneSave)));
                 return;
 
+            // P8/M-MESH: percorso (stringa) e, facoltativo, l'oggetto 1..nobj.
+            // Due metodi del runtime come KEY/ANIM/LAMP: la forma con l'oggetto ha
+            // il suo, non un `o = 0` che significherebbe "oggetto corrente".
+            case TokenKind.SceneLoad:
+                if (a.Length == 2)
+                {
+                    RequireSceneArgs(stmt, 2, "SCENE LOAD \"file\", o");
+                    EmitStringArgument(a[0]);
+                    EmitInt64Argument(a[1]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneLoadObj)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 1, "SCENE LOAD \"file\"");
+                EmitStringArgument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneLoad)));
+                return;
+
             default:
                 throw new NotSupportedException($"Backend IL: comando SCENE '{stmt.Command.Kind}' non supportato.");
         }

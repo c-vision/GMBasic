@@ -518,6 +518,22 @@ int64_t gmb_scene_weight(int64_t o, int64_t v, int64_t bone, double w);
 int64_t gmb_scene_anim(int64_t b, double t, double x, double y, double z, double yaw);
 int64_t gmb_scene_anim_trs(int64_t b, double t, double x, double y, double z,
                            double yaw, double pitch, double roll);
+/* SCENE LOAD "file" [, o] — P8: aggiunge la geometria di un modello all'oggetto
+ * corrente (quello di `SCENE OBJECT`) oppure a `o` (1..nobj, ordine di
+ * dichiarazione, come LOD/INSTANCE). Formati scelti dal CONTENUTO: OBJ di testo,
+ * documento `gmb-3d` v1 `kind:"mesh"` (quello di `tools/basic/obj2gmbscene.bas`)
+ * e GLB (glTF 2.0 binario: scene/nodi con matrice o TRS, primitive `mode` 4,
+ * POSITION + TEXCOORD_0 facoltativa, indici 8/16/32 bit, solo il BIN interno;
+ * un `uri` esterno o base64 e' un errore esplicito). OBJ: un vertice per ANGOLO
+ * di faccia (come il convertitore), `vn` e materiali ignorati, facce a 3+ angoli
+ * triangolate a ventaglio, UV 0 dove non ci sono. ATOMICO come WORLD LOAD: il
+ * file si parsa e si valida prima, poi si accoda; se l'accodamento non riesce
+ * (limite di scena, memoria) la scena torna esattamente com'era, AABB compreso.
+ * Con `o` esplicito l'oggetto corrente NON cambia. Errori: E_IO file
+ * illeggibile, E_SCHEMA documento non valido con l'elemento nominato, E_ARG
+ * nessun oggetto corrente / oggetto o formato non gestito. */
+int64_t gmb_scene_load(const char* path);
+int64_t gmb_scene_load_obj(const char* path, int64_t o);
 int64_t gmb_scene_camera(double x, double y, double z,
                          double yaw_deg, double pitch_deg);
 /* SCENE LIGHT dx, dy, dz, livello: luce direzionale per faccia. (dx,dy,dz) punta VERSO
