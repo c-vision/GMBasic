@@ -333,6 +333,17 @@ internal static class NativeDb
         }
     }
 
+    /// <summary>`gmb_db_dbf_create` CREA **e APRE**: ritorna l'HANDLE (>= 0), non uno stato
+    /// (contratto in gmb_db.h: <c>int64_t gmb_db_dbf_create(...)</c>). I test storici si
+    /// aspettavano 0 e poi riaprivano: qui l'handle di create viene chiuso subito — libera
+    /// l'area e lascia il file creato — e il test prosegue con l'apertura esplicita.</summary>
+    internal static void DbfCreateAndClose(string path, string fieldDefs)
+    {
+        var h = DbfCreate(path, fieldDefs);
+        if (h < 0) throw new InvalidOperationException($"gmb_db_dbf_create rc={h} err={ReadErr()}");
+        AssertOk(DbfClose(h));
+    }
+
     internal static void AssertOk(int rc)
     {
         if (rc != 0)

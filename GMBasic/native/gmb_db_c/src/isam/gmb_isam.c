@@ -133,9 +133,27 @@ static int isam_parse_schema(const char* defs, gmb_isam_t* s)
         }
         s->schema.SecondaryKeyCount = ni;
     } else {
-        s->schema.PrimaryKey.Name[0] = 0;
-        s->schema.PrimaryKey.KeyExpression[0] = 0;
-        s->schema.PrimaryKey.KeyLength = 20;
+        /* Nessun INDEXED BY: la PRIMARY KEY è il PRIMO campo. Prima Name/KeyExpression
+         * restavano VUOTI con KeyLength=20: engine_index_key non trovava alcun campo e ogni
+         * Engine_Append falliva ("isam insert failed") DOPO aver scritto il record (COUNT
+         * saliva, la riga restava fuori dall'indice). È anche la convenzione che i test
+         * dell'ABI si aspettano (`IsamSeek(h, "BOB")` sul primo campo). */
+        if (n > 0) {
+            int kl = 20;
+            snprintf(s->schema.PrimaryKey.Name, sizeof(s->schema.PrimaryKey.Name),
+                     "%s", s->fields[0].Name);
+            snprintf(s->schema.PrimaryKey.KeyExpression, sizeof(s->schema.PrimaryKey.KeyExpression),
+                     "%s", s->fields[0].Name);
+            if (isam_is_text(&s->fields[0]))
+                kl = s->fields[0].Length > 0 ? s->fields[0].Length : 20;
+            else
+                kl = 10;
+            s->schema.PrimaryKey.KeyLength = kl;
+        } else {
+            s->schema.PrimaryKey.Name[0] = 0;
+            s->schema.PrimaryKey.KeyExpression[0] = 0;
+            s->schema.PrimaryKey.KeyLength = 20;
+        }
         s->schema.PrimaryKey.IsUnique = 1;
         s->schema.SecondaryKeyCount = 0;
     }

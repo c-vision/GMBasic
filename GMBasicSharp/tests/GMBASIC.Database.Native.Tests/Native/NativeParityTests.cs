@@ -64,7 +64,7 @@ public sealed class NativeParityTests
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         var path = NativeDb.Tmp("from_c.dbf");
-        NativeDb.AssertOk(NativeDb.DbfCreate(path, "NAME:C:20,AGE:N:8:0"));
+        NativeDb.DbfCreateAndClose(path, "NAME:C:20,AGE:N:8:0");
         var h = NativeDb.DbfOpen(path);
         NativeDb.AssertOk(NativeDb.DbfAppend(h, "ALICE,30"));
         NativeDb.AssertOk(NativeDb.DbfAppend(h, "BOB,21"));
@@ -86,7 +86,7 @@ public sealed class NativeParityTests
         var path = NativeDb.Tmp("idx.dbf");
         var ntx = NativeDb.Tmp("idx.ntx");
         var ndx = NativeDb.Tmp("idx.ndx");
-        NativeDb.AssertOk(NativeDb.DbfCreate(path, "NAME:C:20,AGE:N:8:0"));
+        NativeDb.DbfCreateAndClose(path, "NAME:C:20,AGE:N:8:0");
         var h = NativeDb.DbfOpen(path);
         NativeDb.AssertOk(NativeDb.DbfAppend(h, "BOB,21"));
         NativeDb.AssertOk(NativeDb.DbfAppend(h, "ALICE,30"));
@@ -205,7 +205,7 @@ public sealed class NativeParityTests
         NativeDb.AssertOk(NativeDb.IsamClose(h));
 
         var dbf = NativeDb.Tmp("imp.dbf");
-        NativeDb.AssertOk(NativeDb.DbfCreate(dbf, "NAME:C:20,AGE:N:8:0"));
+        NativeDb.DbfCreateAndClose(dbf, "NAME:C:20,AGE:N:8:0");
         var dh = NativeDb.DbfOpen(dbf);
         NativeDb.AssertOk(NativeDb.DbfAppend(dh, "CAROL,40"));
         NativeDb.AssertOk(NativeDb.DbfClose(dh));
@@ -294,7 +294,7 @@ public sealed class NativeParityTests
         Assert.Equal(163, (int)SysCall.SPEED_OPEN);
         Assert.Equal(181, (int)SysCall.LEDGER_OPEN);
         var path = NativeDb.Tmp("sys.dbf");
-        NativeDb.AssertOk(NativeDb.DbfCreate(path, "NAME:C:10"));
+        NativeDb.DbfCreateAndClose(path, "NAME:C:10");
         Assert.Equal(0, NativeDb.ApplySyscall(117, path, 0, out var handle));
         Assert.True(handle > 0);
         Assert.Equal(0, NativeDb.ApplySyscall(129, "", 1, out _));
@@ -418,7 +418,7 @@ public sealed class NativeParityTests
         void A(int rc, string step) { if (rc != 0) throw new Xunit.Sdk.XunitException(step + " rc=" + rc); }
         // DBF esteso: append_blank/copy_to/sort_to/transazioni/zap/set_filter via P/Invoke.
         var dpath = NativeDb.Tmp("dbf_ext.dbf");
-        NativeDb.AssertOk(NativeDb.DbfCreate(dpath, "ID:N:4,NAME:C:10"));
+        NativeDb.DbfCreateAndClose(dpath, "ID:N:4,NAME:C:10");
         var dh = NativeDb.DbfOpen(dpath);
         NativeDb.AssertOk(NativeDb.DbfAppend(dh, "1,ALICE"));
         NativeDb.AssertOk(NativeDb.DbfAppend(dh, "2,BOB"));
