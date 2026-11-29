@@ -1121,13 +1121,17 @@ public sealed partial class Parser
                     {
                         var namespaceToken = qne.Parts[0];
                         var memberToken = qne.Parts.Last();
-                        // `WORLD` e `CLOCK` non sono impliciti: le letture qualificate
-                        // (`WORLD.TIME()`, `CLOCK.DT()`, …) richiedono il loro IMPORT come i
-                        // comandi. Gli altri namespace restano risolvibili dal registro senza
+                        // `WORLD`, `CLOCK`, `SCENE` e `TORCH` non sono impliciti: le letture
+                        // qualificate (`WORLD.TIME()`, `CLOCK.DT()`, `TORCH.AVAILABLE()`, …)
+                        // richiedono il loro IMPORT come i comandi. TORCH è il binding a un
+                        // runtime esterno opzionale (libtorch): senza IMPORT TORCH non va
+                        // risolto, per non farlo sembrare parte del linguaggio di base.
+                        // Gli altri namespace restano risolvibili dal registro senza
                         // IMPORT (TRADING.PORTFOLIO.*).
                         if ((string.Equals(namespaceToken.Lexeme, "WORLD", StringComparison.OrdinalIgnoreCase)
                              || string.Equals(namespaceToken.Lexeme, "CLOCK", StringComparison.OrdinalIgnoreCase)
-                             || string.Equals(namespaceToken.Lexeme, "SCENE", StringComparison.OrdinalIgnoreCase))
+                             || string.Equals(namespaceToken.Lexeme, "SCENE", StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(namespaceToken.Lexeme, "TORCH", StringComparison.OrdinalIgnoreCase))
                             && !IsNamespaceLoaded(namespaceToken.Lexeme))
                         {
                             var nsi = namespaceToken.Lexeme.ToUpperInvariant();

@@ -1735,11 +1735,14 @@ gmb_expr_t* gmb_p_parse_primary(gmb_parser_t* p)
                  * gestisce i conflitti per namespace (SHARPERATIO in METRICS vs PORTFOLIO)
                  * e i lexeme ≠ nome enum (EXPECTEDRETURN → PortfolioExpectedReturn).
                  * Fallback SOLO su nomi enum (chiavi canoniche) — mai keyword del lexer. */
-                /* `WORLD` e `CLOCK` non sono impliciti: anche le LETTURE qualificate
-                 * (`WORLD.TIME()`, `WORLD.MOVING(1)`, `CLOCK.DT()`, `CLOCK.ALPHA()`, …) richiedono
-                 * il loro IMPORT, come i comandi (stessa regola e stesso messaggio). */
+                /* `WORLD`, `CLOCK`, `SCENE` e `TORCH` non sono impliciti: anche le LETTURE qualificate
+                 * (`WORLD.TIME()`, `WORLD.MOVING(1)`, `CLOCK.DT()`, `CLOCK.ALPHA()`,
+                 * `TORCH.AVAILABLE()`, …) richiedono il loro IMPORT, come i comandi (stessa regola
+                 * e stesso messaggio). TORCH è il binding a un runtime esterno opzionale
+                 * (libtorch): senza IMPORT TORCH non va risolto, per non farlo sembrare parte
+                 * del linguaggio di base. */
                 if (nsbuf[0] && (strcasecmp(nsbuf, "WORLD") == 0 || strcasecmp(nsbuf, "CLOCK") == 0
-                                 || strcasecmp(nsbuf, "SCENE") == 0)
+                                 || strcasecmp(nsbuf, "SCENE") == 0 || strcasecmp(nsbuf, "TORCH") == 0)
                     && !gmb_p_require_import(p, nsbuf, line))
                     return gmb_expr_num(0, line);
                 int ct = -1;
