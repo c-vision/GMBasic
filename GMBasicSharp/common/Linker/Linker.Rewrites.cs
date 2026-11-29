@@ -715,7 +715,14 @@ public static partial class Linker
                                 };
                                 int famCur = Family(symbol.DataType);
                                 int famNew = Family(inferredType);
-                                if (symbol.DataType is not InferredType && famCur != 0 && famNew != 0 && famCur != famNew)
+                                /* Solo per variabili IMPLICITE (nessun `AS <tipo>`): una
+                                 * variabile DICHIARATA con un tipo concreto NON cambia tipo —
+                                 * il valore si converte al tipo dichiarato (canone: "il valore
+                                 * si converte al tipo della variabile"). Prima `DIM s AS STRING
+                                 * : s = 12.5` diventava ANY e lo slot conteneva un NUMERO
+                                 * (TYPENAME DOUBLE, LEN = cifre) invece del testo "12.5". */
+                                bool declaredExplicitly = symbol.DeclarationNode is VariableDeclaration { HasAsClause: true };
+                                if (!declaredExplicitly && symbol.DataType is not InferredType && famCur != 0 && famNew != 0 && famCur != famNew)
                                 {
                                     program.Symbols.UpdateSymbolType(targetSymbolId, new AnyType());
                                     finalTarget = rewrittenTarget switch

@@ -470,7 +470,8 @@ public sealed partial class Compiler
             }
             else if (hasInitialValue)
             {
-                EmitCollectionAwareInitializer(finalVariableType, CoerceDateValueExpr(finalVariableType, declaration.InitialValue!));
+                EmitCollectionAwareInitializer(finalVariableType,
+                    CoerceStringValueExpr(finalVariableType, CoerceDateValueExpr(finalVariableType, declaration.InitialValue!)));
 
                 // Vedi commento in VisitLetStatement: un UDT (value type) va sempre copiato per
                 // valore quando assegnato a un target UserDefinedType, anche in un
@@ -817,7 +818,7 @@ public sealed partial class Compiler
                 continue;
             }
 
-            VisitExpression(CoerceDateValueExpr(letTargetType, assignment.Value));
+            VisitExpression(CoerceStringValueExpr(letTargetType, CoerceDateValueExpr(letTargetType, assignment.Value)));
             /* DATA → NUMERICO su ELEMENTO di array (`DIM a(3) AS DOUBLE : a(0) = DATEVALUE(...)`
              * o `a(1) = v` con v DATETIME): il valore deve diventare il seriale OADate, come
              * per una variabile scalare (EmitCoerceForTarget). Senza, PCode/VM-C lasciavano un
@@ -1281,6 +1282,26 @@ public sealed partial class Compiler
                 new DateTimeType());
         }
         return value;
+    }
+
+    /// <summary>Valore assegnato a una variabile/espressione di tipo STRINGA: un NUMERO (o un
+    /// bool) diventa TESTO **senza padding** — stesso rendering della concatenazione
+    /// (`"" & 12.5` → "12.5"), non `CSTR` che antepone uno spazio ai non negativi.
+    /// `DIM s AS STRING : s = 12.5` → s = "12.5" (LEN 4, PRINT [12.5]): il tipo DICHIARATO
+    /// resta quello della variabile (prima il linker la rendeva ANY e lo slot conteneva il
+    /// numero → TYPENAME DOUBLE, LEN = cifre, PRINT con il padding VB).</summary>
+    private Expr CoerceStringValueExpr(DataType? targetType, Expr value)
+    {
+        if (targetType is not StringType) return value;
+        var inferred = CompilerInferExpressionType(value);
+        if (inferred is StringType or AnyType or JsonType) return value;
+        if (IsDateProducingExpr(value) || inferred is DateType or DateTimeType) return value;
+        if (!IsNumericTargetType(inferred)) return value;
+        var pos = value.Position;
+        return new BinaryExpr(
+            new StringExpr("", new Token(TokenKind.StringLiteral, "\"\"", "\"\"", pos)),
+            new Token(TokenKind.Plus, "+", null, pos),
+            value);
     }
 
     /// <summary>Coercizione del valore assegnato al tipo del target (canone IL). Il parametro
