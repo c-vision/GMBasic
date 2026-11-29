@@ -8,6 +8,7 @@
 '      l'osservazione NON viene registrata (delta = 0).
 ' EXPECT: shot= work/obs_screen.png|delta=  1|file= work/obs_screen.png|hash= si|err= catturato|delta2=  0
 IMPORT AI
+IMPORT COMPUTER
 
 SUB Main()
   CHDIR PROJECTFOLDER()

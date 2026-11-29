@@ -200,7 +200,8 @@ public sealed partial class StdLib : IParserRegistry
         CreateToolNamespace();
         CreateUiNamespace();
         CreateBrowserNamespace();
-        CreateComputerNamespace();
+        // COMPUTER è FFI in shared/include/computer.inc (dylib libgmb_bsp): il namespace
+        // builtin è stato ritirato il 2026-11-29. Richiede IMPORT COMPUTER.
         CreateConnectorNamespace();
         CreateAgentNamespace();
         CreatePolymorphicCommands();

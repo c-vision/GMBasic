@@ -185,6 +185,7 @@ endif()
 # Il renderer consuma il sidecar A1 "<pagina>.bsp.chunk" (precompilazione managed).
 add_library(gmb_bsp SHARED
     gmb_bsp_pinvoke.c
+    gmb_cua_ffi.c
 )
 target_include_directories(gmb_bsp PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
