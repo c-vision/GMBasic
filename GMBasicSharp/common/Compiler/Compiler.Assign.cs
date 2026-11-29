@@ -1250,22 +1250,55 @@ public sealed partial class Compiler
     {
         if (targetType is not (DateTimeType or DateType)) return value;
         if (IsDateProducingExpr(value)) return value;
-        if (!IsNumericTargetType(CompilerInferExpressionType(value))) return value;
         var pos = value.Position;
-        return new BuiltinFunctionCallExpr(
-            new Token(TokenKind.Identifier, "DATETIME", null, pos),
-            new Token(TokenKind.DateAdd, "DATEADD", null, pos),
-            [
-                new StringExpr("d", new Token(TokenKind.StringLiteral, "d", "d", pos)),
-                new NumberExpr(0, new Token(TokenKind.Number, "0", null, pos)),
-                value
-            ],
-            new DateTimeType());
+        var inferred = CompilerInferExpressionType(value);
+        /* TESTO o valore DINAMICO (JSON/ANY: `x(i).Date` di un `DIM … AS JSON`, campo di
+         * un'espressione non tipizzata) -> la data arriva come STRINGA ISO e va PARSATA.
+         * Va PRIMA del ramo numerico: `IsNumericTargetType` considera "numerico" anche
+         * InferredType (default storico "sconosciuto = numero"), quindi un valore dinamico
+         * finiva in DATEADD("d", 0, <testo>) = 0 -> 1899-12-30 nel campo DATE dell'UDT
+         * (e su IL un valore reinterpretato). DATEVALUE è il canone per il testo
+         * (`t.D = <stringa>`), invariato per i tipi già data. */
+        if (inferred is StringType or InferredType or AnyType or JsonType)
+        {
+            return new BuiltinFunctionCallExpr(
+                new Token(TokenKind.Identifier, "DATETIME", null, pos),
+                new Token(TokenKind.DateValue, "DATEVALUE", null, pos),
+                [value],
+                new DateType());
+        }
+        /* NUMERICO -> seriale OADate: DATEADD("d", 0, v) (nessun primitivo numerico→data). */
+        if (IsNumericTargetType(inferred))
+        {
+            return new BuiltinFunctionCallExpr(
+                new Token(TokenKind.Identifier, "DATETIME", null, pos),
+                new Token(TokenKind.DateAdd, "DATEADD", null, pos),
+                [
+                    new StringExpr("d", new Token(TokenKind.StringLiteral, "d", "d", pos)),
+                    new NumberExpr(0, new Token(TokenKind.Number, "0", null, pos)),
+                    value
+                ],
+                new DateTimeType());
+        }
+        return value;
     }
 
-    private void EmitCoerceForTarget(DataType? targetType, Expr? valueExpr)
+    /// <summary>Coercizione del valore assegnato al tipo del target (canone IL). Il parametro
+    /// opzionale <paramref name="staticValueType"/> permette al chiamante di passare il tipo
+    /// STATICO già noto del valore (es. un elemento di array STRING) senza re-inferenza.</summary>
+    private void EmitCoerceForTarget(DataType? targetType, Expr? valueExpr, DataType? staticValueType = null)
     {
         if (valueExpr is null) return;
+        /* NIL assegnato a una STRINGA non-nullable: il modello canonico (IL/C99Native) è
+         * che la stringa vale SEMPRE testo — "" — e solo `STRING?` può essere NIL. Qui il
+         * bytecode lasciava OP_PUSH_NIL (slot null) → `DIM s AS STRING : s = NIL` dava
+         * `s IS NIL` = -1 su PCode/VM-C e 0 su IL; la "" ha la stessa lettura (LEN 0,
+         * concatenazione, PGUARD) senza essere NIL. */
+        if (targetType is StringType && valueExpr is NilExpr)
+        {
+            EmitConstant("");
+            return;
+        }
         /* DATETIME dichiarato / ANY: la data resta una data (nessuna coercizione). */
         if (targetType is DateTimeType or DateType or AnyType) return;
         /* Data da ESPRESSIONE (builtin data o variabile/elemento con tipo DATETIME): il target

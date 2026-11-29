@@ -38,8 +38,20 @@ internal sealed partial class PCodeProcessor
         [BuiltInFunction.DATEVALUE] = (task, args) =>
         {
                 /* DateTime (non il serial): come IL (IlRuntime.DateValue) e i backend C.
-                 * PRINT/STRINGIFY/LEN di un DateTime sono il formato data/ora (19). */
-                if (args.Length > 0) return Basic.IlBackend.IlRuntime.DateValue(args[0]?.ToString() ?? "");
+                 * PRINT/STRINGIFY/LEN di un DateTime sono il formato data/ora (19).
+                 * Un valore DINAMICO può arrivare come numero/data (JSON numerico): il
+                 * parse testuale fallirebbe, quindi si distingue per tipo e, se il testo non
+                 * è una data, si ripiega sul seriale (mai un'eccezione nel VM). */
+                if (args.Length > 0)
+                {
+                    var a0 = args[0];
+                    if (a0 is string ds)
+                    {
+                        try { return Basic.IlBackend.IlRuntime.DateValue(ds); }
+                        catch { return DateTime.FromOADate(SafeDouble(a0)); }
+                    }
+                    return DateTime.FromOADate(SafeDouble(a0));
+                }
                 return Basic.IlBackend.IlRuntime.DateValue("");
         },
         [BuiltInFunction.DATESERIAL] = (task, args) =>

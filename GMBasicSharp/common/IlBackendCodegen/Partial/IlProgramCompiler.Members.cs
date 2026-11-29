@@ -410,14 +410,20 @@ public sealed partial class IlProgramCompiler
                 // Dictionary → «Unable to cast Dictionary to IConvertible» (risposta 204) e,
                 // sulla rotta 404, double in un campo object SENZA box → «invalid program».
                 var fieldClrIsObject = DataTypeMapper.Map(fieldDataType, _types, _classTypes) == _types.Object;
+                /* Da TEXT a campo DATE: il valore è una STRINGA ISO (es. `t.D = s` oppure
+                 * `u.Date` di un dato JSON) e il campo è value-type DateTime: la conversione
+                 * va fatta ORA (CoerceDynamicDate parsa), altrimenti EmitCoerceTypes
+                 * string→DateTime emetteva un cast/unbox su un riferimento → valore spazzatura
+                 * (01/01/0001). */
+                var dateFromText = fieldDataType is DateType or DateTimeType && valueDynType is StringType;
                 if (!fieldClrIsObject
-                    && DataTypeMapper.Map(valueDynType, _types, _classTypes) == _types.Object)
+                    && (DataTypeMapper.Map(valueDynType, _types, _classTypes) == _types.Object || dateFromText))
                 {
-                    // Valore DINAMICO (JsonFieldGet — campo JSON/ANY): un object boxed va
-                    // risolto al tipo del campo. DATE (DateTime) → data (seriale/ISO);
+                    // Valore DINAMICO (JsonFieldGet — campo JSON/ANY) o stringa: un object/string
+                    // va risolto al tipo del campo. DATE (DateTime) → data (seriale/ISO);
                     // numerico/BIT → numero. Senza: il reference finiva in un campo value-type
                     // (garbage). Bug reale: mapping JSON→UDT del report LEDGER.
-                    if (fieldDataType is DateType)
+                    if (fieldDataType is DateType or DateTimeType)
                     {
                         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.CoerceDynamicDate), typeof(object)));
                     }
