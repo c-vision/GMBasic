@@ -170,7 +170,9 @@ public sealed partial class StdLib : IParserRegistry
         CreateConvertNamespace();
         CreateAiNamespace();
         CreateLlmNamespace();
-        CreateBrainsNamespace();
+        // BRAINS è FFI in shared/include/brains.inc (dylib libgmb_bsp): il namespace builtin
+        // è stato ritirato il 2026-11-29. I comandi BRAINS BUILD/UPDATE/FIND PATH/RDD restano
+        // builtin (keyword parsata in Parser.Stmt.Graph.cs).
         CreateVectorDbNamespace();
         CreateSqlNamespace();
         CreateGrepNamespace();

@@ -15,6 +15,7 @@
 ' Nota: gli slurp di retrieval richiedono un provider embedding REALE; su una macchina senza
 ' provider il blocco stampa `search:skip` e il sample prosegue (mai crash: la GPM/host non c'entra).
 IMPORT AI
+IMPORT BRAINS
 
 TYPE Ctx
     Usati AS STRING * 128

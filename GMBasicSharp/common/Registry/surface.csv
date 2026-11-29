@@ -305,15 +305,6 @@ procedure,ATOMIC,FETCHVALUE,AtomicFetchValue
 procedure,ATOMIC,INCREMENT,AtomicIncrement
 procedure,ATOMIC,STORE,AtomicStore
 procedure,ATOMIC,SWAP,AtomicSwap
-procedure,BRAINS,Adjacency,BrainsAdjacency
-procedure,BRAINS,ByFolder,GraphByFolder
-procedure,BRAINS,ByTag,GraphByTag
-procedure,BRAINS,Dot,GraphDot
-procedure,BRAINS,IsValid,GraphIsValid
-procedure,BRAINS,Neighbors,GraphNeighbors
-procedure,BRAINS,Path,GraphPath
-procedure,BRAINS,QueryMulti,GraphQueryMulti
-procedure,BRAINS,Stats,GraphStats
 procedure,CHART,CREATE,Create
 procedure,CLIP,GET,Get
 procedure,CLOCK,ALPHA,ClockAlpha

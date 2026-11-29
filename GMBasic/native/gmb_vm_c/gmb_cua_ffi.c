@@ -52,6 +52,52 @@ static const char* cua_ret_str(gmb_string_t s)
     return g_cua_buf;
 }
 
+/* Copia una stringa C (non gmb_string_t) nel buffer TLS. Non libera la sorgente. */
+static const char* cua_ret_cstr(const char* src)
+{
+    size_t n = src ? strlen(src) : 0;
+    if (n + 1 > g_cua_cap)
+    {
+        char* b = (char*)realloc(g_cua_buf, n + 1);
+        if (!b) return "";
+        g_cua_buf = b;
+        g_cua_cap = n + 1;
+    }
+    if (n) memcpy(g_cua_buf, src, n);
+    g_cua_buf[n] = '\0';
+    return g_cua_buf;
+}
+
+/* Copia nel TLS e libera la stringa malloc'ed del runtime (char* di gmb_*). */
+static const char* cua_ret_owned(char* p)
+{
+    const char* r = cua_ret_cstr(p ? p : "");
+    free(p);
+    return r;
+}
+
+/* ---- BRAINS: grafo del cervello (gmb_secondbrain.c) ------------------------
+ * `gmb_graph_query_multi`, `gmb_graph_brain_query`, `gmb_graph_active_name` sono
+ * esportati da libgmb_bsp. Le funzioni sono di sola lettura (caricano il grafo JSON
+ * del brain): nessuno stato condiviso, nessun comando da allineare. */
+const char* ofx_brains_query_multi(const char* query, const char* brains)
+{
+    return cua_ret_owned(gmb_graph_query_multi(query ? query : "", brains ? brains : ""));
+}
+const char* ofx_brains_query(const char* brain, const char* op, const char* a1, const char* a2)
+{
+    if (!brain || !*brain) return "Error: BRAINS richiede il nome del cervello";
+    return cua_ret_owned(gmb_graph_brain_query(brain, op ? op : "", a1, a2, 0));
+}
+double ofx_brains_is_valid(const char* brain)
+{
+    if (!brain || !*brain) return 0.0;
+    char* r = gmb_graph_brain_query(brain, "ISVALID", NULL, NULL, 0);
+    double v = r ? atof(r) : 0.0;
+    free(r);
+    return v;
+}
+
 /* ---- azioni (DOUBLE: 0 ok / -1 errore) ---- */
 double ofx_computer_click(double x, double y)        { return gmb_cua_computer_click(x, y); }
 double ofx_computer_double_click(double x, double y) { return gmb_cua_computer_double_click(x, y); }
