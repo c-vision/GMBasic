@@ -158,7 +158,7 @@ gmb_double_t gmb_string_to_double(gmb_string_t s) {
 }
 
 gmb_bool_t gmb_string_equals(gmb_string_t a, gmb_string_t b) {
-    if (!a.data || !b.data) return a.data == b.data;
+    if (!a.data || !b.data) return (a.data == b.data) ? true : false;
     return strcmp(a.data, b.data) == 0;
 }
 
@@ -171,6 +171,10 @@ int gmb_string_compare(gmb_string_t a, gmb_string_t b) {
     const char* sa = a.data ? a.data : "";
     const char* sb = b.data ? b.data : "";
     return strcmp(sa, sb);
+}
+
+int gmb_string_cmp(gmb_string_t a, gmb_string_t b) {
+    return gmb_string_compare(a, b);
 }
 
 /* ---- Stringhe contate (VM/C) ---- header di 16 byte prima di data: [int32 rc][pad]. Marcatore in ref_count. */

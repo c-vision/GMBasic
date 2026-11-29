@@ -293,6 +293,7 @@ public sealed partial class Compiler
         
         var endJumps = new List<int>();
         int? skipToNextJump = null;
+        int? rangeLowerFailJump = null;
         
         foreach (var mc in stmt.Cases)
         {
@@ -301,6 +302,13 @@ public sealed partial class Compiler
             {
                 PatchJump(skipToNextJump.Value);
                 _isReachable = true;
+            }
+            // Il fallimento del limite INFERIORE di un range deve cadere nello stesso punto
+            // (inizio della clausola successiva), non sul test del limite superiore.
+            if (rangeLowerFailJump.HasValue)
+            {
+                PatchJump(rangeLowerFailJump.Value);
+                rangeLowerFailJump = null;
             }
             
             bool isWildcard = mc.WildcardToken != null && mc.WildcardToken.Kind != TokenKind.Empty;
@@ -350,15 +358,16 @@ public sealed partial class Compiler
             }
             else if (mc.RangeTest != null)
             {
-                // CASE start TO end
-                EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
+                // CASE start TO end. Il valore da matchare è già sullo stack dal LOAD_LOCAL
+                // emesso sopra: ricaricarlo lasciava un valore in più che, sul fallimento del
+                // primo confronto, OP_JUMP_IF_FALSE/TRUE finiva per leggere (sotto-range
+                // combaciante per sbaglio). Start usa il valore già presente.
                 VisitExpression(mc.RangeTest.Start);
                 EmitByte((byte)OpCode.OP_CMP_GTE);
-                var jumpIfLess = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+                rangeLowerFailJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
                 EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
                 VisitExpression(mc.RangeTest.End);
                 EmitByte((byte)OpCode.OP_CMP_LTE);
-                PatchJump(jumpIfLess);
                 skipToNextJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
                 matched = true;
             }

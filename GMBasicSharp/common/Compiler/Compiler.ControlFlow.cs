@@ -144,20 +144,27 @@ public sealed partial class Compiler
                         break;
 
                     case CaseRange cr:
-                        // Logica per: selectValue >= startValue AND selectValue <= endValue
-                        // 1. Controlla selectValue >= startValue
-                        EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)selectExprIndex);
+                        // Logica per: selectValue >= startValue AND selectValue <= endValue.
+                        // Il selettore è già sullo stack dal LOAD_LOCAL "sempre" sopra: NON va
+                        // ricaricato (un secondo LOAD_LOCAL restava sullo stack e, sul fallimento
+                        // del primo confronto, era lui — truthy — a essere letto da
+                        // OP_JUMP_IF_TRUE: un sotto-range combaciava per sbaglio, sia numerico sia
+                        // stringa). 1. selectValue >= startValue.
                         VisitExpression(cr.Start);
                         EmitByte((byte)OpCode.OP_CMP_GTE);
                         var jumpIfLess = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
 
-                        // 2. Controlla selectValue <= endValue (se il primo test è passato)
+                        // 2. selectValue <= endValue (se il primo test è passato)
                         EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)selectExprIndex);
                         VisitExpression(cr.End);
                         EmitByte((byte)OpCode.OP_CMP_LTE);
+                        // Il salto "primo test fallito" deve cadere DOPO il JUMP_IF_TRUE del
+                        // secondo test (al prossimo test/clausola), non sul JUMP_IF_TRUE stesso:
+                        // con lo stack vuoto quello leggerebbe un valore qualsiasi.
+                        var jumpIfInside = EmitJump((byte)OpCode.OP_JUMP_IF_TRUE);
                         PatchJump(jumpIfLess);
 
-                        jumpsToBody.Add(EmitJump((byte)OpCode.OP_JUMP_IF_TRUE));
+                        jumpsToBody.Add(jumpIfInside);
                         break;
 
                     case CaseComparison cc:

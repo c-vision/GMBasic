@@ -23931,29 +23931,40 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                 gmb_expr_t* hi = cs->case_hi ? cs->case_hi[t] : NULL;
                 const char* cmp = cs->case_cmp ? cs->case_cmp[t] : NULL;
                 if (hi) {
+                    /* CASE <lo> TO <hi>: parita' con VM/C (OP_CMP_GTE/LTE stringa =
+                     * ordinale, gmb_string_compare). Il selettore C99Native e' gia' stringa. */
                     if (st == TY_STR) {
-                        c99_fail(c, cs->line, "CASE con range su stringhe non supportato");
-                        return;
+                        /* Il test è un VALORE BASIC: vero = -1, falso = 0 (il `if` dello
+                         * switch legge il valore, non il bool C 0/1 — con 0/1 il caso vero
+                         * veniva preso per falso). Nessun helper: `cond ? -1 : 0` è la
+                         * stessa forma che l'emettitore usa per ogni altro confronto. */
+                        sb_put(&c->out, "((gmb_string_cmp(__sel");
+                        sb_printf(&c->out, "%d, ", id);
+                        emit_expr(c, cs->case_tests[t]);
+                        sb_printf(&c->out, ") >= 0 && gmb_string_cmp(__sel%d, ", id);
+                        emit_expr(c, hi);
+                        sb_put(&c->out, ") <= 0) ? -1 : 0)");
+                    } else {
+                        sb_put(&c->out, "((__sel");
+                        sb_printf(&c->out, "%d >= (", id);
+                        emit_expr(c, cs->case_tests[t]);
+                        sb_printf(&c->out, ")) && (__sel%d <= (", id);
+                        emit_expr(c, hi);
+                        sb_put(&c->out, ")))");
                     }
-                    sb_put(&c->out, "((__sel");
-                    sb_printf(&c->out, "%d >= (", id);
-                    emit_expr(c, cs->case_tests[t]);
-                    sb_printf(&c->out, ")) && (__sel%d <= (", id);
-                    emit_expr(c, hi);
-                    sb_put(&c->out, ")))");
                 } else if (cmp) {
                     /* CASE IS <op> <val> — comparazione esplicita (gap C99Native trovato
                      * da minitests/constructs/branching_selectcase.bas: prima il test IS
                      * era ingerito da parse_expr come `(IS > 20)` e cadeva sempre in ELSE) */
                     if (st == TY_STR) {
-                        sb_put(&c->out, "(gmb_string_cmp(__sel");
+                        sb_put(&c->out, "((gmb_string_cmp(__sel");
                         sb_printf(&c->out, "%d, ", id);
                         emit_expr(c, cs->case_tests[t]);
                         sb_put(&c->out, ") ");
                         if (strcmp(cmp, "=") == 0) sb_put(&c->out, "==");
                         else if (strcmp(cmp, "<>") == 0) sb_put(&c->out, "!=");
                         else sb_put(&c->out, cmp);
-                        sb_put(&c->out, " 0)");
+                        sb_put(&c->out, " 0) ? -1 : 0)");
                     } else {
                         sb_put(&c->out, "(__sel");
                         sb_printf(&c->out, "%d ", id);
@@ -23965,10 +23976,12 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                         sb_put(&c->out, "))");
                     }
                 } else if (st == TY_STR) {
-                    sb_put(&c->out, "gmb_string_equals(__sel");
+                    /* gmb_string_equals restituisce un bool 0/1: lo si converte nel VALORE
+                     * BASIC del test (vero = -1), la forma che lo switch legge. */
+                    sb_put(&c->out, "((gmb_string_equals(__sel");
                     sb_printf(&c->out, "%d, ", id);
                     emit_expr(c, cs->case_tests[t]);
-            sb_put(&c->out, ")");
+            sb_put(&c->out, ")) ? -1 : 0)");
                 } else {
                     sb_put(&c->out, "(__sel");
                     sb_printf(&c->out, "%d == (", id);

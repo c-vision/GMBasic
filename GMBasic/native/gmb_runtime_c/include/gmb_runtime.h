@@ -444,6 +444,10 @@ gmb_int_t gmb_string_to_int(gmb_string_t s);
 gmb_double_t gmb_string_to_double(gmb_string_t s);
 gmb_bool_t gmb_string_equals(gmb_string_t a, gmb_string_t b);
 int gmb_string_compare(gmb_string_t a, gmb_string_t b);   /* ordinale: <0 / 0 / >0 (strcmp) */
+/* Ordinale tra due valori stringa del runtime (operandi CASE gia' valutati, es.
+ * CASE IS <op>/CASE <lo> TO <hi> su stringa in C99Native). Stessa semantica di
+ * gmb_string_compare; NULL = stringa vuota. */
+int gmb_string_cmp(gmb_string_t a, gmb_string_t b);
 gmb_string_t gmb_string_char_at(gmb_string_t s, gmb_int_t i);
 
 /* ----------------------------------------------------------------------------
