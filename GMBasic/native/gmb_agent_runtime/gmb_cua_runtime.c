@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdarg.h>
 
 /* ---- TOOL ---- */
 gmb_string_t gmb_cua_tool_search(const char* query) {
@@ -829,9 +830,236 @@ gmb_string_t gmb_cua_browser_auth(const char* op, const char* name)
     }
 }
 
-/* OBSERVE / FIND / NETLOG / CONSOLE: richiedono una sessione CDP attiva → in C
- * l'errore di connessione esplicito (parita' headless del C#). */
-gmb_string_t gmb_cua_browser_observe(const char* preset) { (void)preset; return cua_cdp_error(); }
-gmb_string_t gmb_cua_browser_find(const char* text, int regex) { (void)text; (void)regex; return cua_cdp_error(); }
-gmb_string_t gmb_cua_browser_netlog(int clear) { (void)clear; return cua_cdp_error(); }
-gmb_string_t gmb_cua_browser_console(int clear) { (void)clear; return cua_cdp_error(); }
+/* OBSERVE / FIND / NETLOG / CONSOLE — port C di CdpBrowserClient.
+ *
+ * Prima erano stub ("CDP non disponibile"): su IL/PCode la stessa funzione era invece
+ * reale, quindi una migrazione FFI avrebbe perso funzionalità. Qui la semantica è la
+ * stessa del client managed:
+ *   - FIND      = TreeWalker JS via Runtime.evaluate;
+ *   - NETLOG    = buffer JS window.__gmbNet  (performance entries), clear opzionale;
+ *   - CONSOLE   = buffer JS window.__gmbConsole, clear opzionale;
+ *   - OBSERVE   = url+title + interactables dall'AX tree (ref @eN + bbox) + consoleErrors + tabs.
+ * Il ref @eN popolato da OBSERVE è lo stesso registro usato da CLICK/FILL per gli @eN.
+ * Nessuna scorciatoia: le stringhe JSON passano da gmb_cdp_json_escape. */
+
+typedef struct { char* p; size_t n, cap; } cua_sb;
+static int cua_sb_grow(cua_sb* s, size_t add) {
+    if (s->n + add + 1 <= s->cap) return 1;
+    size_t nc = s->cap ? s->cap : 512;
+    while (nc < s->n + add + 1) nc *= 2;
+    char* np = (char*)realloc(s->p, nc);
+    if (!np) return 0;
+    s->p = np; s->cap = nc;
+    return 1;
+}
+static void cua_sb_addn(cua_sb* s, const char* t, size_t l) {
+    if (!cua_sb_grow(s, l)) return;
+    if (l) memcpy(s->p + s->n, t, l);
+    s->n += l; s->p[s->n] = 0;
+}
+static void cua_sb_add(cua_sb* s, const char* t) {
+    cua_sb_addn(s, t ? t : "", strlen(t ? t : ""));
+}
+static void cua_sb_addf(cua_sb* s, const char* fmt, ...) {
+    char tmp[1024];
+    va_list ap; va_start(ap, fmt);
+    int w = vsnprintf(tmp, sizeof tmp, fmt, ap);
+    va_end(ap);
+    if (w > 0) cua_sb_add(s, tmp);
+}
+static void cua_sb_json(cua_sb* s, const char* v) {
+    if (!v) { cua_sb_add(s, "null"); return; }
+    size_t cap = strlen(v) * 2 + 16;
+    char* esc = (char*)malloc(cap);
+    if (!esc) { cua_sb_add(s, "\"\""); return; }
+    gmb_cdp_json_escape(v, esc, cap);
+    cua_sb_add(s, "\"");
+    cua_sb_add(s, esc);
+    cua_sb_add(s, "\"");
+    free(esc);
+}
+static double ax_json_double(const char* s, const char* key) {
+    const char* k = strstr(s, key);
+    if (!k) return -1;
+    const char* c = strchr(k, ':');
+    if (!c) return -1;
+    return atof(c + 1);
+}
+
+/* interactables dall'AX tree: stessa selezione di gmb_cua_browser_access_tree,
+ * ma in JSON con id/role/name/value/ref e bbox (DOM.getBoxModel). */
+static void cua_observe_interactables(cua_sb* s) {
+    gmb_cdp_t* c = gmb_cdp_singleton();
+    if (!c) return;
+    gmb_cdp_command(c, "DOM.enable", "{}", NULL);
+    gmb_cdp_command(c, "Accessibility.enable", "{}", NULL);
+    char* out = NULL;
+    if (gmb_cdp_command(c, "Accessibility.getFullAXTree", "{}", &out) != 0 || !out) { if (out) free(out); return; }
+    const char* nodes = strstr(out, "\"nodes\"");
+    const char* arr = nodes ? strchr(nodes, '[') : NULL;
+    const char* arr_end = arr ? ax_skip_container(arr) : NULL;
+    if (!arr_end) { free(out); return; }
+    g_ref_reset();
+    int idx = 0, first = 1;
+    const char* p = arr + 1;
+    while (p < arr_end && idx < 100) {
+        while (*p && (*p == ',' || *p == ' ' || *p == '\n' || *p == '\r' || *p == '\t')) p++;
+        if (p >= arr_end || *p != '{') break;
+        const char* elem_end = ax_skip_container(p);
+        if (!elem_end || elem_end >= arr_end) break;
+        const char* igk = strstr(p, "\"ignored\"");
+        if (igk && igk < elem_end) {
+            const char* ic = strchr(igk, ':');
+            if (ic) { ic++; while (*ic == ' ') ic++; if (strncmp(ic, "true", 4) == 0) { p = elem_end + 1; continue; } }
+        }
+        char role[64] = "", name[256] = "", val[256] = "";
+        ax_after_value(p, "\"role\":{", role, sizeof(role));
+        ax_after_value(p, "\"name\":{", name, sizeof(name));
+        ax_after_value(p, "\"value\":{", val, sizeof(val));
+        if (name[0] == 0 && val[0] == 0
+            && (strcmp(role, "generic") == 0 || strcmp(role, "none") == 0 || strcmp(role, "Window") == 0)) {
+            p = elem_end + 1; continue;
+        }
+        idx++;
+        int bid = ax_json_int(p, elem_end, "backendDOMNodeId");
+        if (idx <= 512) { g_ref_backend[idx - 1] = bid; g_ref_n = idx; }
+        if (!first) cua_sb_add(s, ",");
+        first = 0;
+        cua_sb_addf(s, "{\"id\":%d,\"role\":", idx);
+        cua_sb_json(s, role[0] ? role : "node");
+        if (name[0]) { cua_sb_add(s, ",\"name\":"); cua_sb_json(s, name); }
+        if (val[0]) { cua_sb_add(s, ",\"value\":"); cua_sb_json(s, val); }
+        cua_sb_addf(s, ",\"ref\":\"@e%d\"", idx);
+        if (bid > 0) {
+            char bp[64]; char* raw = NULL;
+            snprintf(bp, sizeof(bp), "{\"backendNodeId\":%d}", bid);
+            if (gmb_cdp_command(c, "DOM.getBoxModel", bp, &raw) == 0 && raw) {
+                double w = ax_json_double(raw, "\"width\"");
+                double h = ax_json_double(raw, "\"height\"");
+                if (w >= 0 && h >= 0) cua_sb_addf(s, ",\"bbox\":{\"width\":%g,\"height\":%g}", w, h);
+            }
+            if (raw) free(raw);
+        }
+        cua_sb_add(s, "}");
+        p = elem_end + 1;
+    }
+    free(out);
+}
+
+/* tabs da Target.getTargets (targetInfos[]). */
+static void cua_observe_tabs(cua_sb* s) {
+    gmb_cdp_t* c = gmb_cdp_singleton();
+    if (!c) return;
+    char* out = NULL;
+    if (gmb_cdp_command(c, "Target.getTargets", "{}", &out) != 0 || !out) { if (out) free(out); return; }
+    const char* ti = strstr(out, "\"targetInfos\"");
+    const char* arr = ti ? strchr(ti, '[') : NULL;
+    const char* end = arr ? ax_skip_container(arr) : NULL;
+    if (!end) { free(out); return; }
+    int first = 1;
+    const char* p = arr + 1;
+    while (p < end) {
+        while (*p && (*p == ',' || *p == ' ' || *p == '\n' || *p == '\r' || *p == '\t')) p++;
+        if (p >= end || *p != '{') break;
+        const char* e = ax_skip_container(p);
+        if (!e || e >= end) break;
+        size_t len = (size_t)(e - p + 1);
+        char* elem = (char*)malloc(len + 1);
+        if (elem) {
+            memcpy(elem, p, len); elem[len] = 0;
+            char id[256] = "", title[256] = "", url[1024] = "";
+            gmb_cdp_json_get_str(elem, "targetId", id, sizeof(id));
+            gmb_cdp_json_get_str(elem, "title", title, sizeof(title));
+            gmb_cdp_json_get_str(elem, "url", url, sizeof(url));
+            if (!first) cua_sb_add(s, ",");
+            first = 0;
+            cua_sb_add(s, "{\"id\":"); cua_sb_json(s, id);
+            cua_sb_add(s, ",\"title\":"); cua_sb_json(s, title);
+            cua_sb_add(s, ",\"url\":"); cua_sb_json(s, url);
+            cua_sb_add(s, "}");
+            free(elem);
+        }
+        p = e + 1;
+    }
+    free(out);
+}
+
+gmb_string_t gmb_cua_browser_observe(const char* preset) {
+    gmb_cdp_t* c = gmb_cdp_singleton();
+    if (!c) return cua_cdp_error();
+    cua_sb s = {0};
+    char* url = cua_eval_str("location.href");
+    char* title = cua_eval_str("document.title");
+    cua_sb_add(&s, "{\"url\":"); cua_sb_json(&s, url ? url : "");
+    cua_sb_add(&s, ",\"title\":"); cua_sb_json(&s, title ? title : "");
+    free(url); free(title);
+    cua_sb_add(&s, ",\"interactables\":[");
+    cua_observe_interactables(&s);
+    cua_sb_add(&s, "]");
+    if (!(preset && strcmp(preset, "text") == 0)) {
+        cua_sb_add(&s, ",\"consoleErrors\":[");
+        char* ce = cua_eval_str("(function(){var e=window.__gmbConsole||[];window.__gmbConsole=[];return JSON.stringify(e);})()");
+        if (ce) {
+            const char* a = strchr(ce, '[');
+            const char* e = a ? ax_skip_container(a) : NULL;
+            if (a && e && e > a + 1) cua_sb_addn(&s, a + 1, (size_t)(e - (a + 1)));
+            free(ce);
+        }
+        cua_sb_add(&s, "]");
+    }
+    cua_sb_add(&s, ",\"tabs\":[");
+    cua_observe_tabs(&s);
+    cua_sb_add(&s, "]}");
+    gmb_string_t r = gmb_string_alloc(s.p ? s.p : "{}");
+    free(s.p);
+    return r;
+}
+
+gmb_string_t gmb_cua_browser_find(const char* text, int regex) {
+    gmb_cdp_t* c = gmb_cdp_singleton();
+    if (!c) return cua_cdp_error();
+    char tes[4096] = "";
+    gmb_cdp_json_escape(text ? text : "", tes, sizeof(tes));
+    char js[8192];
+    if (regex)
+        snprintf(js, sizeof(js),
+            "(function(){var r=new RegExp(\"%s\",'i');var w=document.createTreeWalker(document.body,4,null,false);"
+            "var res=[];while(w.nextNode()){if(r.test(w.currentNode.textContent))res.push({tag:w.currentNode.tagName,"
+            "text:w.currentNode.textContent.slice(0,80)});}return JSON.stringify(res);})()", tes);
+    else
+        snprintf(js, sizeof(js),
+            "(function(){var q=\"%s\";var w=document.createTreeWalker(document.body,4,null,false);"
+            "var res=[];while(w.nextNode()){if(w.currentNode.textContent.includes(q))res.push({tag:w.currentNode.tagName,"
+            "text:w.currentNode.textContent.slice(0,80)});}return JSON.stringify(res);})()", tes);
+    char jesc[16384] = "";
+    gmb_cdp_json_escape(js, jesc, sizeof(jesc));
+    char params[17000];
+    snprintf(params, sizeof(params), "{\"expression\":\"%s\",\"returnByValue\":true}", jesc);
+    char* out = NULL;
+    if (gmb_cdp_command(c, "Runtime.evaluate", params, &out) != 0 || !out) { if (out) free(out); return gmb_string_alloc("error: CDP evaluate fallita"); }
+    char* v = gmb_cdp_evaluate_value(out);
+    free(out);
+    gmb_string_t r = gmb_string_alloc(v ? v : "[]");
+    if (v) free(v);
+    return r;
+}
+
+gmb_string_t gmb_cua_browser_netlog(int clear) {
+    gmb_cdp_t* c = gmb_cdp_singleton();
+    if (!c) return cua_cdp_error();
+    char* v = cua_eval_str("JSON.stringify((window.__gmbNet||[]).slice(-200))");
+    if (clear) { char* d = cua_eval_str("window.__gmbNet=[]"); if (d) free(d); }
+    gmb_string_t r = gmb_string_alloc(v ? v : "[]");
+    if (v) free(v);
+    return r;
+}
+
+gmb_string_t gmb_cua_browser_console(int clear) {
+    gmb_cdp_t* c = gmb_cdp_singleton();
+    if (!c) return cua_cdp_error();
+    char* v = cua_eval_str("JSON.stringify((window.__gmbConsole||[]).slice(-200))");
+    if (clear) { char* d = cua_eval_str("window.__gmbConsole=[]"); if (d) free(d); }
+    gmb_string_t r = gmb_string_alloc(v ? v : "[]");
+    if (v) free(v);
+    return r;
+}

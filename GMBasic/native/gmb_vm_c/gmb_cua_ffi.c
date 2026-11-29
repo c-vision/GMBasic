@@ -58,7 +58,72 @@ double ofx_computer_type(const char* text)           { return gmb_cua_computer_t
 double ofx_computer_key(const char* keys)            { return gmb_cua_computer_key(keys ? keys : ""); }
 double ofx_computer_hotkey(const char* combo)        { return gmb_cua_computer_hotkey(combo ? combo : ""); }
 
-/* ---- cattura e registrazione (STRING: JSON o percorso) ---- */
+/* ---- BROWSER (21 funzioni, tutte STRING dalla superficie: parità del builtin) ----
+ * I parametri numerici/booleani sono dichiarati STRING nella superficie storica: qui si
+ * convertono con le stesse regole dei backend (atoi; truthy = non vuoto e non "0"/"false"). */
+static int cua_ieq(const char* a, const char* b)
+{
+    while (*a && *b) {
+        char ca = (*a >= 'A' && *a <= 'Z') ? (char)(*a - 'A' + 'a') : *a;
+        char cb = (*b >= 'A' && *b <= 'Z') ? (char)(*b - 'A' + 'a') : *b;
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == 0 && *b == 0;
+}
+static int cua_arg_bool(const char* s)
+{
+    if (!s || !*s) return 0;
+    if (strcmp(s, "0") == 0) return 0;
+    if (cua_ieq(s, "false") || cua_ieq(s, "no")) return 0;
+    return 1;
+}
+
+const char* ofx_browser_navigate(const char* url)                 { return cua_ret_str(gmb_cua_browser_navigate(url ? url : "")); }
+const char* ofx_browser_snapshot(void)                           { return cua_ret_str(gmb_cua_browser_snapshot()); }
+const char* ofx_browser_click(const char* selector)              { return cua_ret_str(gmb_cua_browser_click(selector ? selector : "")); }
+const char* ofx_browser_fill(const char* selector, const char* value)
+{
+    return cua_ret_str(gmb_cua_browser_fill(selector ? selector : "", value ? value : ""));
+}
+const char* ofx_browser_evaluate(const char* expr)               { return cua_ret_str(gmb_cua_browser_evaluate(expr ? expr : "")); }
+const char* ofx_browser_start(const char* engine, const char* port, const char* profile)
+{
+    return cua_ret_str(gmb_cua_browser_start(engine && *engine ? engine : "auto",
+                                             port ? atoi(port) : 0, profile ? profile : ""));
+}
+const char* ofx_browser_access_tree(void)                        { return cua_ret_str(gmb_cua_browser_access_tree()); }
+const char* ofx_browser_screenshot(const char* path)             { return cua_ret_str(gmb_cua_browser_screenshot(path ? path : "")); }
+const char* ofx_browser_get_cookies(void)                        { return cua_ret_str(gmb_cua_browser_get_cookies()); }
+const char* ofx_browser_set_cookie(const char* name, const char* value, const char* url)
+{
+    return cua_ret_str(gmb_cua_browser_set_cookie(name ? name : "", value ? value : "", url ? url : ""));
+}
+const char* ofx_browser_clear_cookies(void)                      { return cua_ret_str(gmb_cua_browser_clear_cookies()); }
+const char* ofx_browser_set_header(const char* name, const char* value)
+{
+    return cua_ret_str(gmb_cua_browser_set_header(name ? name : "", value ? value : ""));
+}
+const char* ofx_browser_set_user_agent(const char* ua)           { return cua_ret_str(gmb_cua_browser_set_user_agent(ua ? ua : "")); }
+const char* ofx_browser_human_click(const char* selector)        { return cua_ret_str(gmb_cua_browser_human_click(selector ? selector : "")); }
+const char* ofx_browser_human_fill(const char* selector, const char* value)
+{
+    return cua_ret_str(gmb_cua_browser_human_fill(selector ? selector : "", value ? value : ""));
+}
+const char* ofx_browser_human_scroll(const char* dy)             { return cua_ret_str(gmb_cua_browser_human_scroll(dy ? atoi(dy) : 0)); }
+const char* ofx_browser_observe(const char* preset)              { return cua_ret_str(gmb_cua_browser_observe(preset ? preset : "")); }
+const char* ofx_browser_find(const char* text, const char* regex)
+{
+    return cua_ret_str(gmb_cua_browser_find(text ? text : "", cua_arg_bool(regex)));
+}
+const char* ofx_browser_netlog(const char* clear)                { return cua_ret_str(gmb_cua_browser_netlog(cua_arg_bool(clear))); }
+const char* ofx_browser_console(const char* clear)               { return cua_ret_str(gmb_cua_browser_console(cua_arg_bool(clear))); }
+const char* ofx_browser_auth(const char* op, const char* name)
+{
+    return cua_ret_str(gmb_cua_browser_auth(op ? op : "", name ? name : ""));
+}
+
+/* ---- COMPUTER: cattura e registrazione (STRING: JSON o percorso) ---- */
 const char* ofx_computer_screenshot(const char* path)
 {
     return cua_ret_str(gmb_cua_computer_screenshot(path ? path : ""));

@@ -1,8 +1,8 @@
 {
-  "count": 1112,
-  "namespaces": 57,
-  "distinctTokenKinds": 1008,
-  "namesInMultipleNamespaces": 89,
+  "count": 1079,
+  "namespaces": 55,
+  "distinctTokenKinds": 975,
+  "namesInMultipleNamespaces": 85,
   "namesInMultipleNamespacesSample": [
     "Count",
     "Embed",
@@ -20,10 +20,10 @@
     "Search",
     "STORE",
     "Stats",
-    "Click",
-    "Find",
-    "Screenshot",
-    "CREATE"
+    "CREATE",
+    "GET",
+    "CELL",
+    "CELLSTR"
   ],
   "sameNsNameDifferentKinds": []
 }

@@ -199,7 +199,8 @@ public sealed partial class StdLib : IParserRegistry
         CreateTorchNamespace();
         CreateToolNamespace();
         CreateUiNamespace();
-        CreateBrowserNamespace();
+        // BROWSER è FFI in shared/include/browser.inc (dylib libgmb_bsp): il namespace
+        // builtin è stato ritirato il 2026-11-29. Richiede IMPORT BROWSER.
         // COMPUTER è FFI in shared/include/computer.inc (dylib libgmb_bsp): il namespace
         // builtin è stato ritirato il 2026-11-29. Richiede IMPORT COMPUTER.
         CreateConnectorNamespace();
