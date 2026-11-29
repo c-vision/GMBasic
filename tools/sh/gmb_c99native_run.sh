@@ -284,22 +284,15 @@ if [ -f "$ROOT/native/gmb_torch/src/gmb_torch.c" ]; then
     TORCH_OBJS="$TORCH_OBJS $TMPOBJ/gmb_torch_str.o"
   fi
 fi
-# MOTORE 3D (P2): i moduli gmb_3d_* del runtime chiedono la suite grafica minima
-# (gm_gfx_raster + gm_gfx_sector), esattamente come il target gmb_3d_oracle; nell'archivio
-# statico quei simboli restano VOLUTAMENTE non risolti finché qualcuno non li usa. Si
-# compilano qui, e SOLO per i programmi che chiamano la facciata gmb_world_ o il motore
-# gmb_3d_*: gli altri restano con il link di sempre.
-GFX_OBJS=""
-if grep -q "gmb_world_\|gmb_3d_" "$DIR/$CASE.c"; then
-  GFX_SUITE="$ROOT/../shared/libs/graphics"
-  GFX_INC="-I $GFX_SUITE/include -I $ROOT/../shared/libs/math/include -I $ROOT/../shared/libs/compute/include"
-  for _g in gm_gfx_raster gm_gfx_sector; do
-    if ! $CC_BIN $TARGETFLAG $CF $INC $GFX_INC -c "$GFX_SUITE/src/$_g.c" -o "$TMPOBJ/$_g.o"; then
-      echo "[c99native] suite 3D: compilazione di $_g.c fallita" >&2
-      exit 5
-    fi
-    GFX_OBJS="$GFX_OBJS $TMPOBJ/$_g.o"
-  done
+# MOTORE 3D (2026-11-29): il motore vive SOLO nella dylib `gmb_3d` (istanza unica:
+# comandi e letture FFI devono condividere lo stato). L'archivio statico del runtime
+# non contiene più i moduli 3D: i programmi che chiamano gmb_world_/gmb_scene_ linkano
+# la dylib. Rpath = la stessa cartella in cui il loader FFI la cerca (`build/libs/<rid>`),
+# così comando e FFI usano la STESSA immagine.
+LIB3D_FLAGS=""
+if grep -qE "gmb_world_|gmb_3d_|gmb_scene_" "$DIR/$CASE.c"; then
+  LIB3D_DIR="$ROOT/build/libs/$RID"
+  LIB3D_FLAGS="-L$LIB3D_DIR -lgmb_3d -Wl,-rpath,$LIB3D_DIR"
 fi
 # `-w` sul .c GENERATO (convenzione gate C99 + test_minitests_c99native): i warning
 # (es. -Wunused-value delle statement-expression) inquinerebbero lo stdout catturato
@@ -536,7 +529,7 @@ if [ "$STATIC_ARG" = 1 ]; then
   fi
   echo "[c99native] link STATICO ($TARGET_TRIPLE, musl): $(basename "$OUTBIN")" >&2
 else
-$CC_BIN $CF $CCFIRST $STRIPDYLIB $EXPORTDYN $RPATH_LOADER "$DIR/$CASE.o" $TORCH_OBJS $JINJA_OBJ $GFX_OBJS -o "$OUTBIN" \
+$CC_BIN $CF $CCFIRST $STRIPDYLIB $EXPORTDYN $RPATH_LOADER "$DIR/$CASE.o" $TORCH_OBJS $JINJA_OBJ $LIB3D_FLAGS -o "$OUTBIN" \
   "$L/libgmb_vm.a" "$RUNTIME_LIB" $TRAY_LINK \
   ${LLM_LINK[@]+"${LLM_LINK[@]}"} \
   "$ROOT/native/gmb_runtime_c/build/gmb_chart_build/libgmb_chart.a" \
@@ -553,7 +546,9 @@ fi
 # inizializzatore, prima di `main`, zero output). Qui si verifica SUBITO DOPO il link, prima di
 # eseguire: se resta un simbolo scoperto si dice quale e si esce in errore, cancellando il binario.
 if [ "$TARGET_OS" = Darwin ] && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
-  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE"; then
+  _extra3d=""
+  [ -n "$LIB3D_FLAGS" ] && _extra3d="$ROOT/build/libs/$RID/libgmb_3d.dylib"
+  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE" $_extra3d; then
     rm -f "$OUTBIN"
     [ "$_EXPORT_SYMS_TMP" = 1 ] && rm -f "$EXPORT_SYMS_FILE"
     echo "[c99native] ERRORE: link riuscito ma eseguibile INCOMPLETO — i simboli qui sopra sono cercati" >&2

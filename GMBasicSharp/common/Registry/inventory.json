@@ -1,8 +1,8 @@
 {
-  "count": 1079,
+  "count": 1043,
   "namespaces": 55,
-  "distinctTokenKinds": 975,
-  "namesInMultipleNamespaces": 85,
+  "distinctTokenKinds": 939,
+  "namesInMultipleNamespaces": 82,
   "namesInMultipleNamespacesSample": [
     "Count",
     "Embed",
@@ -19,11 +19,11 @@
     "RemoveSource",
     "Search",
     "STORE",
-    "Stats",
     "CREATE",
     "GET",
     "CELL",
-    "CELLSTR"
+    "CELLSTR",
+    "Point"
   ],
   "sameNsNameDifferentKinds": []
 }

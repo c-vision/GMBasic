@@ -80,12 +80,20 @@ case "$MODE" in
 
   verify)
     bin="${2:-}"; list_file="${3:-}"
-    [ -n "$bin" ] && [ -n "$list_file" ] || die "verify: servono <eseguibile> <file-export>"
+    shift 3 2>/dev/null || true
+    [ -n "$bin" ] && [ -n "$list_file" ] || die "verify: servono <eseguibile> <file-export> [<macho-extra>...]"
     [ -f "$bin" ] || die "verify: eseguibile inesistente: $bin"
     [ -f "$list_file" ] || die "verify: lista export inesistente: $list_file"
     need_dyld_info
     exp="$(mktemp "${TMPDIR:-/tmp}/gmbexp.XXXXXX")"
+    # I simboli ABI devono essere DISPONIBILI nel processo: l'eseguibile oppure una dylib
+    # linkata che li esporta (es. `libgmb_3d`, che linka il runtime). Prima si guardava solo
+    # l'eseguibile: con `-lgmb_3d` ld64 soddisfa `-u` dalla dylib e non li esporta dal main.
     exports_of "$bin" > "$exp"
+    for _extra in "$@"; do
+      [ -n "$_extra" ] && [ -f "$_extra" ] && exports_of "$_extra" >> "$exp"
+    done
+    sort -u -o "$exp" "$exp"
     missing="$(comm -23 <(sort -u "$list_file") "$exp")"
     n="$(printf '%s' "$missing" | grep -c '^_' || true)"
     rm -f "$exp"

@@ -1,0 +1,62 @@
+' scene.inc — namespace SCENE (motore 3D, letture) via FFI.
+'
+' Lo stato della scena vive SOLO nella dylib `libgmb_3d` (istanza unica dal 2026-11-29:
+' comandi e letture FFI condividono la stessa immagine, niente più copia statica).
+' I COMANDI `SCENE ...` (RESET/VIEW/TEXTURE/OBJECT/VERTEX/QUAD/BOX/OBJPOS/CAMERA/RENDER/SAVE)
+' restano builtin con dispatcher nel parser: cambia solo la superficie delle letture.
+'
+' Ritorni: AS LONG per i contatori/id (int64_t in C), AS DOUBLE per misure/camera,
+' AS STRING per ZONETAG. Uso: IMPORT SCENE (obbligatorio).
+'
+' Nomi e arità storici:
+'   VERTS TRIS DRAWN CULLED PIXELS HASH
+'   PIXEL(x,y) PICK(x,y)
+'   X Y Z EYE YAW PITCH HIT
+'   FLOORAT(x,y,z) CEILAT(x,y,z) ZONE(x,y,z) ZONETAG(id)
+'   SHOOT(range) SHOTKIND SHOTOBJ SHOTDIST SHOTX SHOTY SHOTZ
+'   SEES(n) USE(reach) SOUNDGAIN(n) SOUNDPAN(n) STATS(name)
+
+NAMESPACE SCENE
+
+' ── contatori del frame ──────────────────────────────────────────────────────
+PUBLIC DECLARE FUNCTION VERTS LIB "gmb_3d" ALIAS "gmb_scene_verts" () AS LONG
+PUBLIC DECLARE FUNCTION TRIS LIB "gmb_3d" ALIAS "gmb_scene_tris" () AS LONG
+PUBLIC DECLARE FUNCTION DRAWN LIB "gmb_3d" ALIAS "gmb_scene_drawn" () AS LONG
+PUBLIC DECLARE FUNCTION CULLED LIB "gmb_3d" ALIAS "gmb_scene_culled" () AS LONG
+PUBLIC DECLARE FUNCTION PIXELS LIB "gmb_3d" ALIAS "gmb_scene_pixels" () AS LONG
+PUBLIC DECLARE FUNCTION HASH LIB "gmb_3d" ALIAS "gmb_scene_hash" () AS LONG
+
+' ── target e picking ─────────────────────────────────────────────────────────
+PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG
+PUBLIC DECLARE FUNCTION PICK LIB "gmb_3d" ALIAS "gmb_scene_pick" (x AS LONG, y AS LONG) AS LONG
+
+' ── camera e corpo (P5) ──────────────────────────────────────────────────────
+PUBLIC DECLARE FUNCTION X LIB "gmb_3d" ALIAS "gmb_scene_x" () AS DOUBLE
+PUBLIC DECLARE FUNCTION Y LIB "gmb_3d" ALIAS "gmb_scene_y" () AS DOUBLE
+PUBLIC DECLARE FUNCTION Z LIB "gmb_3d" ALIAS "gmb_scene_z" () AS DOUBLE
+PUBLIC DECLARE FUNCTION EYE LIB "gmb_3d" ALIAS "gmb_scene_eye" () AS DOUBLE
+PUBLIC DECLARE FUNCTION YAW LIB "gmb_3d" ALIAS "gmb_scene_yaw" () AS DOUBLE
+PUBLIC DECLARE FUNCTION PITCH LIB "gmb_3d" ALIAS "gmb_scene_pitch" () AS DOUBLE
+PUBLIC DECLARE FUNCTION HIT LIB "gmb_3d" ALIAS "gmb_scene_hit" () AS DOUBLE
+
+' ── quote e zone (M-FLOOR / M-ZONE) ──────────────────────────────────────────
+PUBLIC DECLARE FUNCTION FLOORAT LIB "gmb_3d" ALIAS "gmb_scene_floor_at" (x AS DOUBLE, y AS DOUBLE, z AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION CEILAT LIB "gmb_3d" ALIAS "gmb_scene_ceil_at" (x AS DOUBLE, y AS DOUBLE, z AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION ZONE LIB "gmb_3d" ALIAS "gmb_scene_zone_at" (x AS DOUBLE, y AS DOUBLE, z AS DOUBLE) AS LONG
+PUBLIC DECLARE FUNCTION ZONETAG LIB "gmb_3d" ALIAS "gmb_scene_zonetag_text" (id AS LONG) AS STRING
+
+' ── raggi (M-RAYS) ───────────────────────────────────────────────────────────
+PUBLIC DECLARE FUNCTION SHOOT LIB "gmb_3d" ALIAS "gmb_scene_shoot" (range AS DOUBLE) AS LONG
+PUBLIC DECLARE FUNCTION SHOTKIND LIB "gmb_3d" ALIAS "gmb_scene_shotkind" () AS DOUBLE
+PUBLIC DECLARE FUNCTION SHOTOBJ LIB "gmb_3d" ALIAS "gmb_scene_shotobj" () AS DOUBLE
+PUBLIC DECLARE FUNCTION SHOTDIST LIB "gmb_3d" ALIAS "gmb_scene_shotdist" () AS DOUBLE
+PUBLIC DECLARE FUNCTION SHOTX LIB "gmb_3d" ALIAS "gmb_scene_shotx" () AS DOUBLE
+PUBLIC DECLARE FUNCTION SHOTY LIB "gmb_3d" ALIAS "gmb_scene_shoty" () AS DOUBLE
+PUBLIC DECLARE FUNCTION SHOTZ LIB "gmb_3d" ALIAS "gmb_scene_shotz" () AS DOUBLE
+
+' ── interazione ──────────────────────────────────────────────────────────────
+PUBLIC DECLARE FUNCTION SEES LIB "gmb_3d" ALIAS "gmb_scene_sees" (n AS LONG) AS LONG
+PUBLIC DECLARE FUNCTION USE LIB "gmb_3d" ALIAS "gmb_scene_use" (reach AS DOUBLE) AS LONG
+PUBLIC DECLARE FUNCTION SOUNDGAIN LIB "gmb_3d" ALIAS "gmb_scene_sound_gain" (n AS LONG) AS DOUBLE
+PUBLIC DECLARE FUNCTION SOUNDPAN LIB "gmb_3d" ALIAS "gmb_scene_sound_pan" (n AS LONG) AS DOUBLE
+PUBLIC DECLARE FUNCTION STATS LIB "gmb_3d" ALIAS "gmb_scene_stats" (name AS STRING) AS DOUBLE

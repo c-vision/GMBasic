@@ -761,16 +761,15 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # duplicata (due copie da tenere allineate) e la gamba LIBRARY linkava per forza un binario.
   # Array (non stringa) perché il path di rpath può contenere spazi e perché $AGENT/$DOC_SRCS
   # sono già liste: nello stringone i confini dei token dipendevano dallo split implicito.
-  # MOTORE 3D (P2): i moduli gmb_3d_* del runtime chiedono la suite grafica minima
-  # (gm_gfx_raster + gm_gfx_sector), esattamente come il target gmb_3d_oracle; nell'archivio
-  # statico quei simboli restano VOLUTAMENTE non risolti finché qualcuno non li usa. Gli
-  # include della suite sono già in $INC_RT (compute/graphics/math), quindi i due sorgenti si
-  # compilano nella stessa riga di link. Condizionale: chi non usa il 3D non li paga.
-  GFX_SRCS=""
+  # MOTORE 3D (2026-11-29): il motore vive SOLO nella dylib `gmb_3d` (istanza unica:
+  # comandi e letture FFI devono condividere lo stato). L'archivio statico del runtime non
+  # contiene più i moduli 3D: chi usa gmb_world_/gmb_scene_ linka la dylib, con rpath sulla
+  # stessa cartella in cui la cerca il loader FFI (`build/libs/<rid>`).
+  LIB3D=""
   if grep -qE 'gmb_world_|gmb_3d_|gmb_scene_' "$WORK/out.c" 2>/dev/null; then
-    GFX_SRCS="$MONO/shared/libs/graphics/src/gm_gfx_raster.c $MONO/shared/libs/graphics/src/gm_gfx_sector.c"
+    LIB3D="-L$ROOT/build/libs/$RID -lgmb_3d -Wl,-rpath,$ROOT/build/libs/$RID"
   fi
-  LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS $GFX_SRCS )
+  LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS $LIB3D )
   # GATE ORDINE (misurato il 13/11): la dylib del tray deve stare PRIMA di librt.a. Con lld
   # l'ordine è indifferente, con ld64 di Apple no: se l'archivio precede, il suo `gmb_tray.o` —
   # lo stub che risponde backend="none" — viene estratto al posto della dylib, e il MiniTest
@@ -831,7 +830,10 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # PRIMA di eseguire, con i nomi dei simboli scoperti: un crash silenzioso in un inizializzatore
   # diventerebbe un FAIL inspiegabile del MiniTest.
   if [ "$EXPORT_GATE" = 0 ] && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
-    if ! bash "$MONO/tools/sh/libs_exports_file.sh" verify "$WORK/bin" "$EXPORT_SYMS_FILE"; then
+    # L'ABI può arrivare dalla dylib 3D linkata (esporta il runtime): passarla al verify.
+    _extra3d=""
+    [ -n "$LIB3D" ] && _extra3d="$ROOT/build/libs/$RID/libgmb_3d.dylib"
+    if ! bash "$MONO/tools/sh/libs_exports_file.sh" verify "$WORK/bin" "$EXPORT_SYMS_FILE" $_extra3d; then
       echo "" >&2
       echo "ERRORE: l'eseguibile non esporta i simboli che le dylib cercano a load-time (elenco sopra)." >&2
       echo "  Un binario così muore nel costruttore della dylib, prima di \`main\`: si ferma il run invece" >&2

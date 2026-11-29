@@ -400,49 +400,13 @@ set(GMB_ALL_SRCS
     src/gmb_graphics_palette.c
     # P7 del piano 3D: layer 2D con palette PROPRIA, priorita' e composizione (puro stato).
     src/gmb_graphics_layers.c
-    # P1 del piano 3D: target di rendering + cattura headless (nessun header SDL qui).
-    src/gmb_3d_frame.c
-    # P2: mondi a settori — load (stato nel runtime), binding del renderer e
-    # corpo/MOVE con collisione. Nell'archivio statico i simboli gm_* della
-    # suite restano da risolvere solo per chi li usa (come gmb_3d_frame.o).
-    src/gmb_3d_io.c
-    src/gmb_3d_sector.c
-    src/gmb_3d_move.c
-    src/gmb_3d_time.c
+    # 3D (WORLD/SCENE): vive SOLO nella dylib `gmb_3d` (sotto). Tenerlo anche qui
+    # creerebbe DUE stati: i comandi scriverebbero la copia statica e le letture FFI
+    # leggerebbero la dylib (stato vuoto). I target che usano gmb_scene_*/gmb_world_*
+    # devono linkare `gmb_3d`.
     # Base di tempo a passo fisso (include/gmb_clock.h): clock del ciclo grafico
     # (DOEVENTS) e, insieme, punto unico dove si decide quanto tempo e' passato.
     src/gmb_clock.c
-    src/gmb_3d_cmd.c
-    # P5: matrici del renderer e culling per oggetto (M-CULL), separati per non
-    # superare le 1200 righe della facciata dei comandi.
-    src/gmb_3d_scene.c
-    # P5: superficie interattiva (corpo, MOVE, quote, zone), separata per non
-    # superare le 1200 righe della facciata; la texture procedurale ha il suo file.
-    src/gmb_3d_scene_actor.c
-    # P5: buffer della scena a capacità dinamica (200k triangoli) e AABB mondo,
-    # così il frame non alloca e la facciata non cresce.
-    src/gmb_3d_scene_buf.c
-    src/gmb_3d_scene_tex.c
-    # P5/M-RAYS: SHOOT/USE/SEES sulla scena (oggetti + thing), fuori dalla facciata.
-    src/gmb_3d_ray.c
-    # P5/M-STATS: SCENE.STATS — contatori del frame (R4/R6) e memoria riservata.
-    src/gmb_3d_stats.c
-    src/gmb_3d_key.c
-    # P5/M-LOD: livello di dettaglio per oggetto (quale geometria disegnare),
-    # separato per non superare le 1200 righe della facciata dei comandi.
-    src/gmb_3d_lod.c
-    # P5/M-INST: instancing per materiale (geometria e materiale condivisi fra
-    # oggetti), stesso motivo: la facciata dei comandi non cresce.
-    src/gmb_3d_inst.c
-    # P5/M-SKIN: skinning a 64 ossa (ossa, pose, pesi e fusione lineare), stesso
-    # motivo: matrici e pesi in un solo posto, fuori dalla facciata dei comandi.
-    src/gmb_3d_skin.c
-    # P6/M-SND: audio posizionale (sorgenti, gain/pan dal listener = camera),
-    # stesso motivo: la facciata dei comandi non cresce.
-    src/gmb_3d_audio.c
-    # SCENE PICK (buffer di id additivo, spento di default): stato del flag e
-    # superficie, separati per non superare le 1200 righe del dominio.
-    src/gmb_3d_pick.c
     # F3 multimodale (2026-09-11): dominio immagini (decode/resize/crop/encode PNG condivisi).
     src/gmb_image.c
     # F2 multimodale (2026-09-11): estrazione strutturata documenti (euristiche + LLM).
@@ -907,6 +871,15 @@ add_library(gmb_3d SHARED
     src/gmb_3d_inst.c
     src/gmb_3d_skin.c
     src/gmb_3d_audio.c
+    # 2026-11-29 — ISTANZA UNICA del motore 3D: la dylib compila TUTTE le sorgenti 3D
+    # (prima frame/io/sector/move/time/pick venivano dall'archivio statico di gmb_runtime,
+    # che ora non le contiene più). Comandi e FFI devono condividere lo stesso stato.
+    src/gmb_3d_frame.c
+    src/gmb_3d_io.c
+    src/gmb_3d_sector.c
+    src/gmb_3d_move.c
+    src/gmb_3d_time.c
+    src/gmb_3d_pick.c
     # gmb_3d_io.o (dentro gmb_runtime) usa gm_tex_* e il raster della suite: le stesse
     # sorgenti che compila l'oracolo, così la dylib non resta con simboli irrisolti e
     # un dlopen dal C# non muore al primo WORLD LOAD.
@@ -1633,7 +1606,7 @@ gmb_exe_relocatable(gmbimgdiff)
 # una seconda copia da tenere allineata.
 add_executable(gmb_3d_oracle tools/gmb_3d_oracle.c tools/gmb_3d_oracle_world.c
     "${GMB_GFX_SUITE}/src/gm_gfx_raster.c" "${GMB_GFX_SUITE}/src/gm_gfx_sector.c")
-target_link_libraries(gmb_3d_oracle PRIVATE gmb_runtime)
+target_link_libraries(gmb_3d_oracle PRIVATE gmb_runtime gmb_3d)
 target_include_directories(gmb_3d_oracle PRIVATE include src ${GMB_GFX_SUITE_INCLUDES})
 
 add_executable(gmb_audio_selfcheck tests/gmb_audio_selfcheck.c)

@@ -34,39 +34,9 @@ public sealed partial class StdLib
         // I verbi sono sottomandi del dispatcher: il comando è UNO solo (nessuna parentesi, §1).
         RegisterCommand(TokenKind.World, "WORLD", namespaceName, Parser.DispatchWorldStatement);
 
-        // --- letture (funzioni: leggono e basta, §1) ---
-        var procedures = new ProcedureDefinition[]
-        {
-            // MOVING(settore): −1 mentre il settore si muove, 0 quando è fermo (T-SECMOVE).
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.Moving, "MOVING"),
-                [new Parameter(-1, T(TokenKind.Identifier, "sector"), new LongType(), noFlags, null, false)],
-                new DoubleType(), TokenKind.Moving),
-
-            // LIGHTNOW(settore): livello di luce corrente dopo LIGHTFX/LAMP.
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.LightNow, "LIGHTNOW"),
-                [new Parameter(-1, T(TokenKind.Identifier, "sector"), new LongType(), noFlags, null, false)],
-                new DoubleType(), TokenKind.LightNow),
-
-            // TIME(): orologio del mondo in secondi (passo fisso 1/60 con accumulatore).
-            // TokenKind dedicato: `Time` è già la funzione omonima TIME(), e un solo token non può
-            // significare due cose (§12 — il dispatch è per TokenKind).
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.WorldTime, "TIME"),
-                [],
-                new DoubleType(), TokenKind.WorldTime),
-
-            // FLOORZ(settore) / CEILZ(settore): quote attuali, in SOLA LETTURA — non fermano il
-            // mover (a differenza di WORLD HEIGHT, che è un comando).
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FloorZ, "FLOORZ"),
-                [new Parameter(-1, T(TokenKind.Identifier, "sector"), new LongType(), noFlags, null, false)],
-                new DoubleType(), TokenKind.FloorZ),
-
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.CeilZ, "CEILZ"),
-                [new Parameter(-1, T(TokenKind.Identifier, "sector"), new LongType(), noFlags, null, false)],
-                new DoubleType(), TokenKind.CeilZ)
-        };
-
-        var types = new Dictionary<string, DataType>(StringComparer.OrdinalIgnoreCase);
-
-        RegisterBuiltinNamespace(namespaceName, procedures, types);
+        // Le 5 letture sono FFI in shared/include/world.inc (dylib `gmb_3d`,
+        // istanza unica: comandi e FFI condividono lo stato). Richiedono IMPORT WORLD.
+        // Il COMANDO resta builtin (dispatcher nel parser).
+        RegisterBuiltinNamespace(namespaceName, [], new Dictionary<string, DataType>(StringComparer.OrdinalIgnoreCase));
     }
 }

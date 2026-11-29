@@ -151,7 +151,10 @@ add_library(gmb_vm STATIC
 # LLM (LLM TENSOR/ARCH/KERNEL…) e usa direttamente llmmodelio_* → linka gmbllm_core (che a sua
 # volta porta llmcodec/llmtoken/llmdesc in PUBLIC). ASR/DISTILL/modelio passano dal gateway.
 target_include_directories(gmb_vm PUBLIC ${GMB_FFI_INCLUDE_DIR})
-target_link_libraries(gmb_vm PUBLIC pthread gmb_runtime gmb_doc gmb_agent_runtime gmbllm_core ${GMB_FFI_LIBRARY} ${CMAKE_DL_LIBS})
+# 3D (WORLD/SCENE): il motore non è più nell'archivio statico di gmb_runtime ma SOLO
+# nella dylib `gmb_3d` (istanza unica, condivisa da comandi e FFI). La VM la linka come
+# dipendenza dinamica; l'rpath (GMB_LIBS_OUT) la risolve.
+target_link_libraries(gmb_vm PUBLIC pthread gmb_runtime gmb_3d gmb_doc gmb_agent_runtime gmbllm_core ${GMB_FFI_LIBRARY} ${CMAKE_DL_LIBS})
 target_include_directories(gmb_vm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_bytecode/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_compiler_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_compiler_c/frontend/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_doc_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_torch/include ${LLMENV}/LLMEngine/include ${LLMENV}/LLMEngine/mlx ${LLMENV}/LLMEngine/Options ${LLMENV}/LLMEngine/plugin ${LLMENV}/LLMEngine/moe/include ${CMAKE_CURRENT_SOURCE_DIR}/../../gmbllm/include ${CMAKE_CURRENT_SOURCE_DIR}/../../gmbllm/include/quant ${LLMENV}/LLMToken/include ${LLMENV}/LLMCodec/include ${LLMENV}/LLMDesc)
 
 # Database su file (DBF/ISAM/SPEED/Ledger/Clipper RDD) via gmb_db: SEMPRE presente.
