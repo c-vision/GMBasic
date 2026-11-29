@@ -35,45 +35,43 @@ internal static class NativeDb
         lock (Gate)
         {
             if (_ready) return;
-            var root = RepoRoot;
-            var srcDir = Path.Combine(root, "GMBasic", "native", "gmb_db_c");
-            var outDir = Path.Combine(Path.GetTempPath(), "gmb_db_native");
-            Directory.CreateDirectory(outDir);
+            /* Si carica la dylib del PRODOTTO (`gmb_db_shared`), non una ricompilazione di
+             * comodo: è lo stesso artefatto che usa il compilatore, quindi i test verificano
+             * l'ABI reale. Il vecchio link artigianale (force_load di libgmb_db.a + il runtime)
+             * falliva su sqlite/brotli/curl e trascinava agent/chart: era rotto per costruzione
+             * e rompeva TUTTI i test DB di questo progetto. */
             var libName = OperatingSystem.IsWindows() ? "gmb_db.dll"
                 : OperatingSystem.IsMacOS() ? "libgmb_db.dylib" : "libgmb_db.so";
-            var libPath = Path.Combine(outDir, libName);
-            var inc = Path.Combine(srcDir, "include");
-            var rtInc = Path.Combine(root, "GMBasic", "native", "gmb_runtime_c", "include");
-            var sharedFlag = OperatingSystem.IsMacOS() ? "-dynamiclib" : "-shared";
-            // Preferisce le lib statiche pre-buildate (cmake build, aggiornate e veloci);
-            // se mancano, compila i sorgenti gmb_db_c (fallback lento per bootstrap).
-            var dbA = Path.Combine(srcDir, "build", "libgmb_db.a");
-            var rtA = Path.Combine(srcDir, "build", "gmb_runtime_c_from_db", "libgmb_runtime.a");
-            string cmd;
-            if (File.Exists(dbA) && File.Exists(rtA))
+            var rid = Rid();
+            var root = RepoRoot;
+            var candidates = new[]
             {
-                // force-load SOLO la lib db (per esportare l'ABI gmb_db_*); il runtime
-                // resta linkato in modo incrementale (tira solo gli oggetti necessari,
-                // non graphics/tui/network che richiedono SDL ecc.).
-                var dbForce = OperatingSystem.IsMacOS()
-                    ? $"-Wl,-force_load,\"{dbA}\""
-                    : $"-Wl,--whole-archive \"{dbA}\" -Wl,--no-whole-archive";
-                cmd = $"cc -std=c99 -fPIC {sharedFlag} -I\"{inc}\" -I\"{rtInc}\" {dbForce} \"{rtA}\" -lz -lm -lpthread -o \"{libPath}\"";
-            }
-            else
-            {
-                var sources = Directory.GetFiles(Path.Combine(srcDir, "src"), "*.c", SearchOption.AllDirectories)
-                    .OrderBy(f => f, StringComparer.Ordinal)
-                    .Select(s => $"\"{s}\"")
-                    .ToArray();
-                var common = Path.Combine(srcDir, "src", "common");
-                cmd = $"cc -std=c99 -fPIC {sharedFlag} -Wall -I\"{inc}\" -I\"{common}\" -I\"{rtInc}\" {string.Join(" ", sources)} -o \"{libPath}\"";
-            }
-            Run("/bin/sh", ["-c", cmd], outDir);
+                Path.Combine(root, "build", "libs", rid, libName),
+                Path.Combine(root, "GMBasic", "build", "libs", rid, libName),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                             ".gmbasic", "libs", rid, libName),
+                Path.Combine(root, "GMBasic", "native", "gmb_vm_c", "build", "gmb_db_c_build", libName),
+                Path.Combine(root, "GMBasic", "native", "gmb_db_c", "build", libName),
+            };
+            var libPath = candidates.FirstOrDefault(File.Exists)
+                ?? throw new InvalidOperationException(
+                    "libgmb_db non trovata. Costruisci la SHARED del motore DB:\n" +
+                    "  cmake --build GMBasic/native/gmb_vm_c/build --target gmb_db_shared\n" +
+                    "La build la scrive in GMBasic/build/libs/<rid>/ (cercato: " +
+                    string.Join(", ", candidates) + ").");
             _lib = NativeLibrary.Load(libPath);
             Bind();
             _ready = true;
         }
+    }
+
+    /// <summary>RID del processo, stessa mappatura di <c>LibsResolver</c>/<c>GmbRid.cmake</c>.</summary>
+    private static string Rid()
+    {
+        var arch = RuntimeInformation.ProcessArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+        if (OperatingSystem.IsWindows()) return $"win-{arch}";
+        if (OperatingSystem.IsMacOS()) return $"osx-{arch}";
+        return $"linux-{arch}";
     }
 
     private static void Bind()

@@ -42,6 +42,17 @@ target_include_directories(gmb_db_shared PRIVATE src/common)
 target_include_directories(gmb_db_shared PRIVATE ../gmb_runtime_c/include)
 target_compile_definitions(gmb_db_shared PRIVATE GMB_DB_BUILD_SHARED)
 set_target_properties(gmb_db_shared PROPERTIES OUTPUT_NAME gmb_db)
+# Output in `<monorepo>/build/libs/<rid>`: è la PRIMA cartella che il mondo gestito cerca
+# (`GmbBoot.ResolveDllImport` → `gmb_lib_path`), come per libgmb_3d/libgmb_runtime_ai. Senza,
+# la SHARED restava solo nella build dir e un `DllImport("gmb_db")` (LEDGER via NativeLedger)
+# non la trovava: nessun passo di copia manuale, il build scrive dove il loader guarda.
+if(NOT DEFINED GMB_LIBS_OUT)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/GmbRid.cmake)
+endif()
+set_target_properties(gmb_db_shared PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}"
+    RUNTIME_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}"
+    ARCHIVE_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
 target_link_libraries(gmb_db_shared PUBLIC Threads::Threads)
 # Dopo lo split core/AI (2026-11-02) il runtime statico referenzia servizi che vivono in
 # `gmb_agent_runtime` (gmb_brain_ask_sync, gmb_agent_ask_with_tools, ...). Un dylib deve
