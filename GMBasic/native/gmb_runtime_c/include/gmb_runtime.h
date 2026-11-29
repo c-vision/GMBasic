@@ -445,6 +445,11 @@ gmb_string_t gmb_double_to_string(gmb_double_t val);
 gmb_string_t gmb_str_basic(gmb_double_t val);   /* STR$/CSTR: spazio iniziale se >= 0 */
 gmb_int_t gmb_string_to_int(gmb_string_t s);
 gmb_double_t gmb_string_to_double(gmb_string_t s);
+/* Conversione STRETTA testo->numero: l'INTERA stringa (spazi a parte) deve essere un numero,
+ * altrimenti 0. È il canone di CDBL/CSNG/CCUR (parità IlRuntime.ToDouble: `CDBL("12abc")=0`,
+ * `CDBL("2023-01-06")=0`). gmb_string_to_double resta l'`atof` usato da VAL e dai contesti
+ * numerici generici (prefisso numerico, resto ignorato). */
+gmb_double_t gmb_string_to_double_strict(gmb_string_t s);
 gmb_bool_t gmb_string_equals(gmb_string_t a, gmb_string_t b);
 int gmb_string_compare(gmb_string_t a, gmb_string_t b);   /* ordinale: <0 / 0 / >0 (strcmp) */
 /* Ordinale tra due valori stringa del runtime (operandi CASE gia' valutati, es.

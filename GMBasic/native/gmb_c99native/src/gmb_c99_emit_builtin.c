@@ -1809,7 +1809,20 @@ static int cv_cbool(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_p
  * ('gmb_string_t' and 'double')"). In C99 i numerici sono già gmb_double_t, quindi il canone
  * di queste tre conversioni è emit_num_operand: identity per i numerici, `gmb_string_to_double`
  * per le stringhe, `gmb_val_to_double` per i val dinamici (campo DBF/RDD, membro JSON). */
-static int cv_num_operand(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; emit_num_operand(c, a[0]); return 1; }
+static int cv_num_operand(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 1) return 0;
+    /* CDBL/CSNG/CCUR: per una STRINGA la conversione è STRETTA (canone IlRuntime.ToDouble:
+     * "12abc" e "2023-01-06" → 0), non l'atof di gmb_string_to_double che emit_num_operand
+     * usa per i contesti numerici generici/Val. */
+    if (etype(c, a[0]) == TY_STR) {
+        sb_put(&c->out, "gmb_string_to_double_strict(");
+        emit_expr(c, a[0]);
+        sb_put(&c->out, ")");
+        return 1;
+    }
+    emit_num_operand(c, a[0]);
+    return 1;
+}
 typedef struct { gmb_tokenkind_t tk; ma_sp sp; } cv_row;
 static const cv_row CV_TBL[] = {
     { GMB_TOK_Hex, cv_hex }, { GMB_TOK_Oct, cv_oct }, { GMB_TOK_Bin, cv_bin },

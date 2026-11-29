@@ -1320,6 +1320,12 @@ public sealed partial class Compiler
              * assegnazione nei cicli caldi. */
             var vt = CompilerInferExpressionType(valueExpr);
             if (vt is LongType or IntegerType or ByteType or SByteType or ULongType or UIntegerType) return;
+            /* STRINGA assegnata a un target numerico: il valore resta TESTO (modello
+             * "variabile ridefinita", lo stesso di IL e C99Native: `DIM i AS LONG : i = "12abc"`
+             * → i contiene "12abc", e le operazioni numeriche lo convertono al momento
+             * dell'uso). Prima qui si emetteva CLNG/CINT/CBYTE: PCode dava 0 e VM/C 12 (VAL),
+             * IL/C99 lasciavano il testo → 4 gambe diverse. */
+            if (vt is StringType) return;
         }
         /* ARROTONDAMENTO half-even come Convert.To* di IL allo store (2.5→2, 3.5→4). */
         if (targetType is LongType or SByteType or ULongType) EmitOneArgBuiltin(BuiltInFunction.CLNG);

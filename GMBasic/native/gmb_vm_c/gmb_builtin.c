@@ -5204,12 +5204,17 @@ static void gmb_bf_618(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
 static void gmb_bf_6(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
+            /* CDBL/CSNG/CCUR (codici 3/2/6): conversione STRETTA (canone IlRuntime.ToDouble,
+             * parità PCode/CDBL): la stringa INTERA deve essere un numero, altrimenti 0 —
+             * `CDBL("12abc")` = 0, `CDBL("2023-01-06")` = 0. Prima usava gmb_parse_num (VAL:
+             * prefisso numerico) → 12 e 2023, divergenza dalle gambe managed. VAL (codice 1)
+             * resta sul prefisso. */
             if (args[0].type == 1) bout->result = args[0].num;
-            else if (args[0].type == 2 && args[0].ref)
+            else if (args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_STRING)
             {
-                const char* s = ((gmb_obj_string_t*)args[0].ref)->data;
-                int ok = 0;
-                bout->result = gmb_parse_num(s ? s : "", &ok);
+                gmb_obj_string_t* ss = (gmb_obj_string_t*)args[0].ref;
+                gmb_string_t gs = { ss->data, ss->length, 1 };
+                bout->result = gmb_string_to_double_strict(gs);
             }
             else bout->result = 0;
         }

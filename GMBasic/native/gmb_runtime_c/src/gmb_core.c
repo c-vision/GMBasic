@@ -157,6 +157,20 @@ gmb_double_t gmb_string_to_double(gmb_string_t s) {
     return strtod(s.data, NULL);
 }
 
+gmb_double_t gmb_string_to_double_strict(gmb_string_t s) {
+    const char* p;
+    char* end;
+    double v;
+    if (!s.data) return 0.0;
+    p = s.data;
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+    v = strtod(p, &end);
+    if (end == p) return 0.0;                    /* nessuna cifra */
+    while (*end == ' ' || *end == '\t' || *end == '\n' || *end == '\r') end++;
+    if (*end != 0) return 0.0;                   /* sporcizia in coda: "12abc", "2023-01-06" */
+    return (gmb_double_t)v;
+}
+
 gmb_bool_t gmb_string_equals(gmb_string_t a, gmb_string_t b) {
     if (!a.data || !b.data) return (a.data == b.data) ? true : false;
     return strcmp(a.data, b.data) == 0;
