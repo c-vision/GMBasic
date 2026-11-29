@@ -2690,6 +2690,7 @@ static void usage(void)
            "     gmb_3d_oracle --lodcheck\n"
            "     gmb_3d_oracle --bench-scene [--objects N | --tris N] [--size WxH] [--frames N]\n"
            "     gmb_3d_oracle --bench-key [--objects N] [--keys K] [--rounds R]\n"
+           "     gmb_3d_oracle --world FILE\n"
            "  DIR   = cartella delle golden (<scena>.<rid>.png)\n"
            "  --demo MAPPA = mappa demo (.gmbscene): scena `demo`, T-* e bench\n"
            "  --bench = frame time della demo a 640x300 (limite 4 ms)\n"
@@ -2704,7 +2705,27 @@ static void usage(void)
            "  --audiocheck = SCENE SOUND/SOUNDGAIN/SOUNDPAN: gain, pan, listener (P6, M-SND)\n"
            "  --bench-scene = N oggetti (default 500) a --size (default 640x360)\n"
            "  --tris N = N triangoli dichiarati (12 per box) in griglia frontale\n"
-           "  --bench-key = tempo di dichiarazione di N oggetti x K chiavi (--keys, default 32)\n");
+           "  --bench-key = tempo di dichiarazione di N oggetti x K chiavi (--keys, default 32)\n"
+           "  --world FILE = valida un documento .gmbscene con il LOADER VERO (kind sectors, P8)\n");
+}
+
+/* --- --world FILE: valida un documento con il LOADER VERO (tooling P8) ---
+ * `tools/sh/check_3d_assets.sh` non ri-implementa lo schema: chiama
+ * `gmb_3d_world_load`, la stessa funzione che usa l'engine (`WORLD LOAD`), e
+ * riporta il messaggio che nomina l'elemento rotto. exit 0 = accettato,
+ * 1 = rifiutato (il perché su stdout), 2 = uso sbagliato. */
+static int run_world_check(const char* path)
+{
+    gmb_3d_world_t* w = NULL;
+    int rc = gmb_3d_world_load(path, &w);
+    if (rc != GMB_3D_OK)
+    {
+        printf("WORLD-ERR %s: %s\n", path, gmb_3d_last_error());
+        return 1;
+    }
+    gmb_3d_world_free(w);
+    printf("WORLD-OK %s\n", path);
+    return 0;
 }
 
 int main(int argc, char** argv)
@@ -2713,6 +2734,7 @@ int main(int argc, char** argv)
     const char* dir = NULL;
     const char* rid = GMB_ORACLE_RID;
     const char* demo = NULL;
+    const char* world = NULL;
     double tol = 0.0;
     int bench = 0, frames = 120;
     int cullcheck = 0, interactcheck = 0, raycheck = 0, statscheck = 0, keycheck = 0, lodcheck = 0, instcheck = 0, skincheck = 0, bench_scene = 0, objects = 500, bw = 640, bh = 360;
@@ -2736,6 +2758,7 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--tol") && i + 1 < argc) tol = atof(argv[++i]);
         else if (!strcmp(argv[i], "--perturb") && i + 1 < argc) g_perturb = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--demo") && i + 1 < argc) demo = argv[++i];
+        else if (!strcmp(argv[i], "--world") && i + 1 < argc) world = argv[++i];
         else if (!strcmp(argv[i], "--bench")) bench = 1;
         else if (!strcmp(argv[i], "--cullcheck")) cullcheck = 1;
         else if (!strcmp(argv[i], "--interactcheck")) interactcheck = 1;
@@ -2761,6 +2784,7 @@ int main(int argc, char** argv)
         else { printf("argomento non riconosciuto: %s\n", argv[i]); usage(); return 2; }
     }
     if (demo) w_set_demo_path(demo);
+    if (world) return run_world_check(world);
     if (cullcheck) return run_p5_cull();
     if (interactcheck) return run_p5_interact();
     if (raycheck) return run_p5_rays();

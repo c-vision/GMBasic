@@ -18,6 +18,9 @@
 #   bash tools/sh/tools_verify.sh --no-surface  # salta il gate delle superfici del manuale
 #   bash tools/sh/tools_verify.sh --c99native DIR  # compila un'altra copia del C99Native
 #                                         # (serve a validare il gruppo build)
+#   bash tools/sh/tools_verify.sh --3d       # gruppo OPT-IN: i due gate 3D di P8 (compila l'oracolo
+#                                         # del loader e lancia parity4 --gfx, ~4-5 min): fuori
+#                                         # dal default proprio per questo costo
 #
 # Exit: 0 = nessun FAIL · 1 = almeno un FAIL · 2 = nessun FAIL ma un gruppo non
 #       eseguibile per setup mancante (es. cc assente) o uso errato.
@@ -33,6 +36,7 @@ RUN_DYLIB=1
 RUN_README=1
 RUN_TERMINI=1
 RUN_SURFACE=1
+RUN_3D=0
 C99NATIVE="$ROOT/GMBasic/native/gmb_c99native"
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -69,6 +73,14 @@ Gruppi di verifica di tools/
             nessuna riga `|` isolata, blocchi di codice non vuoti e sempre chiusi. Esegue
             tools/sh/check_manual_surface.sh e legge solo il suo esito.
 
+Gruppo OPT-IN (NON eseguito dal default, si attiva con --3d):
+
+  3d        I due gate 3D di P8, letti solo per esito: check_3d_assets.sh (compila l'oracolo
+            e passa ogni .gmbscene dal loader vero o dal convertitore, con 5 mutazioni che
+            devono essere rifiutate) e check_3d_renderers.sh (inventario con prova file:riga
+            + parity4 --gfx sulle 4 gambe). Restano fuori dal default perché compilano C e
+            lanciano la parità (~4-5 min); `--3d` li esegue entrambi con un solo comando.
+
 Controlli NON coperti qui (esistono come script propri, invocabili singolarmente):
   tools/sh/check_file_size.sh          dimensioni file + escape illegali BASIC
   tools/sh/vaultgate.sh                ogni nota del vault linkata da un indice (vault esterno, exit 1 sulle orfane)
@@ -82,6 +94,7 @@ EOF
         --no-readme) RUN_README=0; shift ;;
         --no-termini) RUN_TERMINI=0; shift ;;
         --no-surface) RUN_SURFACE=0; shift ;;
+        --3d) RUN_3D=1; shift ;;
         --c99native) C99NATIVE="${2:-}"; shift 2 ;;
         -h|--help)   awk 'NR>1 && /^#/ {sub(/^# ?/,""); print; next} NR>1 {exit}' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "opzione sconosciuta: $1 (usa --list)" >&2; exit 2 ;;
@@ -409,6 +422,32 @@ group_manual_surface() {
     record FAIL "superfici:manuale" "${head:-difetti strutturali}"$'\n'"$found"
 }
 
+# ── gruppo opt-in: gate 3D (P8) ───────────────────────────────────────────────
+# I due gate 3D costano troppo per il default: `check_3d_assets.sh` configura e compila
+# l'oracolo del runtime (loader vero, §0bis) e `check_3d_renderers.sh` lancia `parity4 --gfx`
+# sulle quattro gambe (~4-5 min). Con `--3d` si eseguono entrambi e qui si legge SOLO l'esito:
+#   0 = verde (PASS o GAP dichiarato con i numeri) · 1 = FAIL · altro = infrastruttura.
+# Il significato del GAP e le sue condizioni restano nei tool, non duplicati qui.
+group_3d() {
+    run_3d_gate() {   # run_3d_gate <nome> <script> [argomenti...]
+        local name="$1" tool="$2"; shift 2
+        if [ ! -f "$tool" ]; then
+            record SKIP "3d:$name" "$(basename "$tool") non trovato in $SCRIPT_DIR"
+            return
+        fi
+        local out rc last
+        out="$(bash "$tool" "$@" 2>&1)"; rc=$?
+        last="$(printf '%s\n' "$out" | grep -E "^check_3d_$name" | tail -1)"
+        case "$rc" in
+            0) record PASS "3d:$name" "${last:-verde}" ;;
+            1) record FAIL "3d:$name" "gate rosso"$'\n'"$(printf '%s\n' "$out" | grep -E 'FAIL' | head -10 | sed 's/^/  /')" ;;
+            *) record SKIP "3d:$name" "gate non eseguibile (rc=$rc): setup mancante"$'\n'"$(printf '%s\n' "$out" | tail -5 | sed 's/^/  /')" ;;
+        esac
+    }
+    run_3d_gate assets "$SCRIPT_DIR/check_3d_assets.sh"
+    run_3d_gate renderers "$SCRIPT_DIR/check_3d_renderers.sh"
+}
+
 # ── esecuzione ────────────────────────────────────────────────────────────────
 # build prima dei test: una rottura di compilazione si vede subito e non sporca i test
 group_build_c99native
@@ -419,6 +458,8 @@ group_option_registry            # mirror C# del registro opzioni ↔ g_opt_core
 [ "$RUN_TERMINI" -eq 1 ] && group_manual_terms
 [ "$RUN_SURFACE" -eq 1 ] && group_manual_surface
 [ "$RUN_README" -eq 1 ] && group_readme_counts
+# opt-in: compila C e lancia parity4, quindi solo su richiesta esplicita
+[ "$RUN_3D" -eq 1 ] && group_3d
 
 # ── riepilogo ─────────────────────────────────────────────────────────────────
 printf '\n================= tools/verify =====================\n'

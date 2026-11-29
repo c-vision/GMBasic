@@ -1,4 +1,6 @@
 ' EXPECT: red= 16711680|loaded= 16711680|drawn= 2|atomic= 16711680
+' ASSET-REFS: allow-missing non_esiste_mai.png   (caso negativo: il load DEVE fallire e
+' lasciare la texture precedente — `tools/sh/check_3d_assets.sh` lo legge e salta il file)
 ' scene_texture_file — SCENE TEXTURE "file.png" (stesso verbo di `SCENE TEXTURE celle`).
 '
 ' Il PNG di prova se lo costruisce la scena stessa: il RENDER di un quad rosso a

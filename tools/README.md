@@ -7,9 +7,9 @@ they were partial copies, and the canonical folder at the root stayed empty.
 
 ```
 tools/
-  basic/    gates and generators written in BASIC (49)   e.g. no_stub.bas, check_enum_ids.bas, gen_c_tokenkind.bas
-  c/        support tools written in C (17)              e.g. gmb_fixture_stats.c, brain_manifest.c
-  sh/       wrappers, harnesses and shell gates (86)     e.g. check_file_size.sh, parity4, test_minitests_c99native
+  basic/    gates and generators written in BASIC (51)   e.g. no_stub.bas, check_enum_ids.bas, gen_c_tokenkind.bas
+  c/        support tools written in C (16)              e.g. gmb_fixture_stats.c, brain_manifest.c
+  sh/       wrappers, harnesses and shell gates (93)     e.g. check_file_size.sh, parity4, test_minitests_c99native
   data/     data read by the tools (3)                   hf_causal_lm_models.txt, llm_arch_allowlist.tsv, base_commit.txt
   fixtures/ minimal fixtures for the parity tests (3)    *.bas + gmb_torch*.o
   audit/    gmb_audit: builtin coverage per backend      Program.cs (legacy project ref: see README)
@@ -29,6 +29,18 @@ counting rule fails the gate instead of passing silently.
 3. **No output in `tools/`**: no `work/`, `out/`, `build/`, no `.o` or executable. Scratch goes to **`/tmp`**; a persistent output of a tool goes to **`tools/out/`**. `work/` is not used in tooling (it is reserved for the sample data artifacts).
 4. **Shell scripts compute the root by themselves**: `$(dirname "$0")/../../GMBasic` (tools that talk to the compiler) or `../../GMBasicSharp` (test kit). Do not use `$(dirname "$0")/..`, which now points to the monorepo root.
 5. **ABI**: the `.gmbarch` descriptors live in `LLMEnv/ABI` (sibling of the monorepo), referenced by the settings. No local copy.
+
+## 3D tooling (P8 of `docs/Piano-Motore-3D.md`)
+
+| tool | one-line use | what it does |
+|---|---|---|
+| `basic/obj2gmbscene.bas` | `tools/sh/gmb_c99native_run.sh tools/basic/obj2gmbscene.bas conv -- "$(pwd)/in.obj" ["$(pwd)/out.gmbscene"]` | OBJ → document `gmb-3d` v1 `kind:"mesh"` with **flat** geometry (5 numbers per vertex `x,y,z,u,v`, 3 indices per triangle) so a checker can read it index by index. Subset: `v`, `vt`, faces `v`, `v/vt`, `v//vn`, `v/vt/vn`, relative indices, polygon fan triangulation, `o`/`g`/`usemtl` groups; `vn` and materials ignored. `--check FILE` re-reads a mesh (envelope + `counts` ↔ real array length + indices in range); `--selftest` converts a quad it writes itself. Relative paths are resolved against the **program's folder** (the runner `cd`s there). Exit 0/1/2 |
+| `sh/check_3d_assets.sh` | `bash tools/sh/check_3d_assets.sh [--quiet] [--dir D] [--keep-work]` | every `.gmbscene` goes through the **real loader** (`gmb_3d_oracle --world` for `kind:"sectors"`) or through the converter (`--check` for `kind:"mesh"`); 5 hand-broken documents must be **refused** with a message naming the element; every `WORLD LOAD "x"`/`TEXTURE "x.png"` in the 3D programs must resolve relative to the program's folder; a sectors document nothing loads is a WARN |
+| `sh/check_3d_renderers.sh` | `bash tools/sh/check_3d_renderers.sh [--quick]` | renderer inventory with `file:line` proof (mesh kernel, sectors, present target); **hardware absent → declared SKIP** (PH criteria unchanged: 10 scenes, mean ≤2/255, differing pixels ≤2%); software parity `parity4 --gfx` on `scene_mesh`/`scene_present`. A divergence is a GAP only in the exact declared shape (IL/PCode not accumulating SCENE geometry), everything else is FAIL |
+
+The fixture `shared/samples/3d/models/cube.obj` → `cube.gmbscene` belongs to the converter: 8 positions,
+4 UVs, 6 quads → 20 unique vertices and 12 triangles (a vertex is a `v/vt` **corner**, not a position).
+Regenerate the document with the command in the `.obj` header; do not edit it by hand.
 
 ## Documentation
 
@@ -59,6 +71,7 @@ tools/sh/parity4 <un-sample>.bas               # 4 legs on one sample
 tools/sh/test_minitests_c99native              # C99Native leg
 bash tools/sh/test_minitests_parity.sh --all   # 4 legs on all MiniTests
 bash tools/sh/tools_verify.sh                  # syntax + C99Native + packages + Structure counts
+bash tools/sh/tools_verify.sh --3d             # OPT-IN 3D gates: assets (real loader) + renderers (parity4 --gfx)
 bash tools/sh/vaultgate.sh --scope Guide/Tools  # vault: every note linked from an index (exit 1 on orphans)
 bash tools/sh/brains_publish_doc.sh --check     # brains index (BRAINS.md) from the manifest
 ```

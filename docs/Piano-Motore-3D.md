@@ -238,7 +238,7 @@ aggiunge nulla di osservabile agli sprite.
 | Collisioni per pixel opaco | **parziale** (motore C fatto, 2026-11-28) | `gmb_gfx_collide_pixels` in `src/gmb_graphics_sprite.c:438` (geometria in `sprite_box:345`, soglia `GMB_GFX_OPAQUE_ALPHA:333` = quella del renderer); `gmb_gfx_collide` resta AABB (`src/gmb_graphics_sprite.c:284-317`, contratto delle 4 gambe invariato); selfcheck `P7-COLLIDE-PIXELS ok=27 fail=0` | superficie BASIC del `COLLIDE` per-pixel con parità 4 gambe + MiniTest + sample: il runtime C c'è, il linguaggio no |
 | Text screen 80×25 a celle con colori | **parziale** (motore fatto, 2026-11-28) | modello: `gmb_gfx_textscreen_set:107`, `gmb_gfx_textscreen_write:156`, `gmb_gfx_textscreen_render:230` in `src/gmb_graphics_textscreen.c` (API `include/gmb_graphics.h:419`): 80×25 celle 8×12, penna/carta per cella, a capo, TAB a zone di 8, scroll, `cell()` in lettura; glifi dal bitmap ASCII 8×16 del runtime campionato a 12 righe (nessun font TTF); primitive TUI invariate (`include/gmb_graphics.h:397`, `src/gmb_gfx_cellfont.c:173`); selfcheck `P7-TEXTSCREEN ok=82 fail=0` | superficie BASIC (`TXT`/`TEXTMODE`, `SYMBOL`, `TXT FILL/COPY/INVERT/SAVE/LOAD`) + MiniTest + sample |
 | `DESIGN`/`@` | **parziale** (motore fatto e superficie `DESIGN` collegata su C99Native, 2026-11-28) | `gmb_gfx_design:49` in `src/gmb_graphics_design.c` (API `include/gmb_graphics.h:385`): righe ASCII separate da `\n` (`\r` e `\n` finale tollerati), tutte della stessa larghezza, indici di palette in base 36 (`0-9`, `A-Z`/`a-z`), `.`/spazio trasparenti, max 256×256 e 4096 pixel; righe disuguali, caratteri non validi e dimensioni eccessive danno errore con messaggio (mai uno sprite a metà); lo sprite passa da `gmb_gfx_sprite_def`, quindi disegno, collisione e gruppi valgono invariati; selfcheck `P7-DESIGN ok=36 fail=0` | `@` (operatore di disegno inline) non ha semantica documentata nel repo: la definisce il linguaggio; mancano la parità del comando e il MiniTest a 4 gambe (chiusi il 2026-11-29). **Linguaggio (2026-11-28)**: `DESIGN id, righe$` è un sottocomando grafico (sub 65) che chiama `gmb_gfx_design`, con l'errore del motore portato su `gmb_raise_error` (riga BASIC, catturabile); MiniTest `shared/minitests/graphics/design.bas` verde con `cc` e `tools/sh/zcc` |
-| `GFX DRAW` (GW-BASIC) | **parziale** (nucleo fatto) | `src/gmb_graphics_primitive.c:220`: `M/U/D/L/R/E/F/G/H/C/P/B/N` | `S` (scala), `A` (angolo), `X` (esegui il contenuto di una variabile) |
+| `GFX DRAW` (GW-BASIC) | **parziale** (`S` e `A` fatti 2026-11-29) | `src/gmb_graphics_primitive.c`: `M/U/D/L/R/E/F/G/H/C/P/B/N` + `S<n>` (scala in quarti, `S4` = ×1, stato fra una `DRAW` e l'altra) e `A<n>` (rotazione di n×90° orari), applicati dal nuovo `draw_step`; selfcheck headless `gmb_gfx_draw_selfcheck` **27 check / 0 fail**; MiniTest `graphics/draw_scale_angle_perleg.bas` (`parity4 --gfx`: il == pcode == vmc == c99n); il turtle managed di IL/PCode è stato **eliminato** lo stesso giorno (`DrawInternal` chiama `gmb_gfx_draw`) | `X<var$>` (esegui il contenuto di una variabile: il runtime non vede le variabili, serve un hook di risoluzione per gamba) |
 | `PRINT USING` / `FORMAT$` | **parziale** (motore fatto, 2026-11-28) | `GMB_TOK_Using` (`include/gmb_tokenkind.h:533`) è il blocco `USING … END USING` (risorsa), non la formattazione. Formattatore a campi: `gmb_print_using_format:242` in `src/gmb_print_using.c` (contratto `include/gmb_print_using.h`): `###`, `.##`, `,`, `+`/`-` iniziali e finali, `$$`, `**`, `&`, `!`, `\ \`, `_`; tipo incoerente, `^^^^` e buffer piccolo = errore esplicito, overflow numerico dichiarato con `%`, formato che riparte a capo quando i campi finiscono; `FORMAT$`/`FORMAT` c'era già (`gmb_format` in `src/gmb_format.c:1094`) e non dà errore di parse; selfcheck `P7-PRINT-USING ok=39 fail=0`. **Linguaggio (2026-11-28)**: `PRINT USING` è nel parser condiviso (`gmb_p_parse_print`, campo `print_using` nell'AST) e l'emitter C99 emette una chiamata a `gmb_print_using_stmt` (`src/gmb_print_using.c`), che prende i valori già valutati come `gmb_val_t` — stringa/numero lo decide il runtime dal valore, non una tabella di tipi per gamba; MiniTest `shared/minitests/strings/print_using.bas` verde su C99Native con `cc` e `tools/sh/zcc` | IL/PCode (parser C#) e VM/C (bytecode) danno un **errore esplicito** di compilazione (`PRINT USING non ancora supportato su questa gamba`), mai una stampa senza formato: mancano la parità su quelle gambe, il sample e la guida |
 | `INPUT` a campi, `PEEK/POKE` | **parziale** (campi fatti; `PEEK/POKE` di memoria: motore fatto e superficie collegata su C99Native, 2026-11-28) | `src/gmb_tui_inputmanager.c:8-72`: `text`, `masked`, `currency`, `date`. memoria **virtuale** da 64 KB: `gmb_peek:14`, `gmb_poke:20`, `gmb_peek_fill:27` in `src/gmb_peek.c` (contratto `include/gmb_peek.h`): indirizzi 0..65535, byte mascherati 0..255, indirizzo fuori intervallo = `-1` (nessun clamp silenzioso); differenza dichiarata: è memoria del programma BASIC, non video né di processo; selfcheck `P7-PEEK ok=23 fail=0` | collegamento `INPUT` a campi; parità `PEEK/POKE` su IL/PCode/VM-C e MiniTest a 4 gambe (chiusi il 2026-11-29). **Linguaggio (2026-11-28)**: `POKE indirizzo, valore` è lo statement `GMB_STMT_MEMORY_POKE` (indirizzo in `file_num`, valore in `print_args[0]`), `PEEK(addr)` è la funzione a **un** argomento su `gmb_peek` (la forma a due argomenti resta `NET.PEEK(handle, n)`, stringa); fuori area = errore runtime esplicito per `POKE` e `-1` per `PEEK`. MiniTest `shared/minitests/memory/peek_poke.bas` verde con `cc` e `tools/sh/zcc` |
 | Synth 8 canali + MML | **chiusa in P6** | `gmb_synth.c` sopra SDL audio | — |
@@ -663,7 +663,7 @@ decisa).
 | **3** | Gruppi di sprite, path, `MOVETO` a tick | le tre feature di gioco del riferimento, non surrogate da altro codice esistente | **motore C consegnato** (2026-11-28); superficie BASIC + MiniTest + sample 2D a 4 gambe |
 | **4** | Text screen 80×25 a celle | primitiva già presente: resta la sola modalità, è il delta più piccolo con effetto visibile | **motore C consegnato** (2026-11-28, `P7-TEXTSCREEN ok=82`); restano superficie BASIC, MiniTest + sample |
 | **5** | `PRINT USING`/`FORMAT$`, `DESIGN`/`@`, `PEEK/POKE` | linguaggio: sblocca i programmi del riferimento; `POKE` solo se un sample lo usa | **motore C consegnato** (2026-11-28, `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) e **tre superfici collegate su C99Native** con un MiniTest ciascuna (`PRINT USING`, `DESIGN`, `PEEK`/`POKE`); restano i MiniTest a 4 gambe e `@` |
-| **6** | `GFX DRAW` con `S`/`A`/`X` | chiude una riga già per due terzi fatta | MiniTest su stringa `DRAW` |
+| **6** | `GFX DRAW` con `S`/`A`/`X` | chiude una riga già per due terzi fatta | **`S` e `A` consegnati** (2026-11-29, con il fix VM/C: `DRAW` era inghiottita dal blocco «delegate console» 210-228 della tabella syscall); selfcheck `gmb_gfx_draw_selfcheck` 27 check, MiniTest `graphics/draw_scale_angle_perleg.bas` identico su tutte e quattro le gambe (c99n, vmc, il, pcode); resta `X` |
 | **7** | UI dichiarativa | sopra il modello form già esistente (`gmb_form.h:95-137`) | MiniTest + sample |
 | **8 (ultimo)** | Superficie BASIC dei layer | non cambia pixel: serve solo a chi scrive esplicitamente contro i 5 layer. La decisione che lo bloccava **è presa** (2026-11-28): le pagine possiedono la composizione, il layer scrive in pagina con `gmb_layers_blit_page` | MiniTest + sample + guida |
 
@@ -829,14 +829,76 @@ reset del ramo collezioni e stampava **vuoto** (no-op silenzioso): ora restituis
 Stesso esito sui due produttori di chunk (C# e `gmbchunk`): `[ 44 ] [ 7 ] [ -1 ] [ 3 ] caught done`
 e `[ok] [caught-righe] [caught-char] [done]`, identici a C99Native.
 
+**Consegnato il 2026-11-29 (blocco 6, `S` e `A` di `DRAW`).** Il turtle condiviso
+(`src/gmb_graphics_primitive.c`) ha i due comandi che mancavano al nucleo, e con essi un solo punto
+in cui si applicano scala e rotazione (`draw_step`), usato da `U/D/L/R/E/F/G/H` e dal passo
+relativo `M<+dx,-dy>`.
+
+| Pezzo | Dove | Verifica |
+|---|---|---|
+| `S<n>` scala in quarti (`S4` = ×1, default; `S2` = metà, `S8` = doppio; 0..255) | `gmb_graphics_primitive.c` (`g_draw_scale`, `draw_step`) | selfcheck: 10 → 5 px con `S2`, 10 → 20 px con `S8`, arrotondamento (5 × 2/4 = 2,5 → 3, non troncamento) |
+| `A<n>` rotazione a quarti di giro **orari** (y verso il basso: `A1` porta `R` in basso), 0..3, `A0` riporta dritto; vale anche per le diagonali | stesso file (`g_draw_angle`) | selfcheck: `A1R10`, `A2U10`, `A3D10`, `A1E10` sui pixel attesi; `A0` che torna a destra |
+| stato **fra** una `DRAW` e l'altra (nel riferimento il turtle continua da riga a riga); il salto assoluto `M x,y` **ignora** scala e angolo e non scrive (invariato) | `g_draw_scale`/`g_draw_angle` statici del modulo | selfcheck §8: `S8A1M200,150` poi `R10` → 20 px in giù, nessuna riga orizzontale |
+| **fix VM/C**: `DRAW` non disegnava NIENTE | `native/gmb_vm_c/gmb_vm_core.c`: la riga `{ 220, vm_sys_delegate_console }` stava nel blocco 210-228 e, essendo la tabella a **primo match**, inghiottiva `GMB_SC_DRAW`; ora `{ GMB_SC_DRAW, vm_sys_draw }` chiama il turtle condiviso | `parity4 --gfx` su `DRAW "R5"`/`"U5"`: prima `0 0 0 0`, ora identico a c99n; MiniTest c99n == vmc |
+| MiniTest è selfcheck headless, nessun TokenKind né superficie BASIC nuovi (`DRAW` esiste già su tutte e quattro le gambe e la stringa arriva intatta al runtime) | `shared/minitests/graphics/draw_scale_angle_perleg.bas`, `tests/gmb_gfx_draw_selfcheck.c` | runner nativo: PASS `15|0|15|0|15|0|15|15|15|0`; selfcheck **27 check / 0 fail**; gate A/B `cc`+`zcc` sui due file, zero warning; `check_file_size.sh --quiet` exit 0 |
+
+**Divergenza CHIUSA il 2026-11-29.** Il turtle **managed** delle gambe IL/PCode
+(`GMBasicSharp/common/CommonGraphics/Graphics/Internals.cs`, `DrawInternal`) era una seconda
+implementazione: lì `S` era la *grossezza della penna* e `A` non esisteva. Ora `DrawInternal`
+chiama il runtime condiviso via `GfxDrawNative` (`Graphics/GfxDrawNative.cs`, `[DllImport("gmb_gfx")]`
+`gmb_gfx_draw`) e rilegge il cursore dal runtime (`gmb_gfx_get_cursor_x/y`), quindi IL e PCode
+disegnano con lo STESSO turtle di C99Native e VM/C: `parity4 --gfx` dà
+`15|0|15|0|15|0|15|15|15|0` su **tutte e quattro** le gambe. È il caso d'uso di §0bis: si toglie la
+copia, non si aggiungono `S`/`A` a una seconda implementazione.
+
+Il MiniTest resta `_perleg` e resta fuori dal cross-leg in-process di `MiniTestsParityTests`, ma
+per un motivo diverso e già noto (`design_index_zero.bas`): legge i **pixel** con `GRAPHICS.POINT`,
+e lì la gamba IL, senza `--gfx`, non ha un motore grafico che drena le operazioni (accoda e legge
+zeri). Il gate è `parity4 --gfx`. `X<var$>` resta fuori: il runtime condiviso non vede le
+variabili, serve un hook di risoluzione registrato dalla gamba (come `gmb_eval_env_get_fn`), e la
+decisione va presa nel piano, non nel turtle.
+
 **Fuori da P7 dopo l'audit**: `JSON` (già completo, 9 procedure), screenshot composto (chiuso dal
 blocco 1), sotto-scroll del tilemap (già pixel-exact; il clamp 0..15 resta una scelta del chiamante,
 non un gap). Il blocco 1 resta consegnato e congelato: nessuna sua riga va estesa prima del blocco 8.
 
-### P8 — Tooling (6–9 gg)
+### P8 — Tooling (6–9 gg) — **consegnato il 2026-11-29, restano gltfdump e il caricatore mesh**
 
-* `tools/basic/scene_census.bas`, `tools/sh/bench_3d.sh`, `check_3d_renderers.sh`, `tools/c/gltfdump.c`, convertitore `obj→gmbscene`, `tools/sh/check_3d_assets.sh`.
-* **Accettazione**: gate in `tools_verify.sh`; `tools/README.md` aggiornato.
+Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
+
+* **`tools/basic/obj2gmbscene.bas`** — OBJ → documento `gmb-3d` v1 `kind:"mesh"` con geometria **piatta**
+  (`vertices`: 5 numeri per vertice, `tris`: 3 indici per triangolo, `counts` con oggetti/vertici/
+  triangoli/poligoni) così che la forma si controlli indice per indice. `--check FILE` verifica busta,
+  coerenza `counts` ↔ lunghezza reale degli array e indici dentro `0..vertices-1`; `--selftest`
+  converte un quad scritto in casa (4 vertici / 2 triangoli / 1 poligono, `--check` verde).
+  Fixture `shared/samples/3d/models/cube.obj` → `cube.gmbscene`: 8 posizioni, 4 UV, 6 quad →
+  **20 vertici unici**, 12 triangoli, 6 poligoni (un vertice è un angolo `v/vt`, non una posizione).
+  Il runtime non carica i mesh: `--check` valida la **forma**, non il caricamento (gap `SCENE LOAD obj|glb`).
+* **`tools/sh/check_3d_assets.sh`** — PASS: `2 documenti · 33 ok · 0 warn · 26 riferimenti ·
+  5 mutazioni`. I `kind:"sectors"` passano dal **loader vero** (`gmb_3d_oracle --world`, modalità
+  aggiunta per questo gate: la superficie BASIC non basta perché `WORLD LOAD` è silenzioso sugli
+  errori), i `kind:"mesh"` dal convertitore; 5 documenti rotti a mano (version 2, `kind:mesh`,
+  `format` diverso, soffitto sotto il pavimento, porta verso un settore inesistente) devono essere
+  **rifiutati** con un messaggio che nomina l'elemento.
+* **`tools/sh/check_3d_renderers.sh`** — inventario dei renderer con prova `file:riga`; hardware
+  assente = **SKIP dichiarato** (criteri PH invariati); parità software `parity4 --gfx` su
+  `scene_present` verde. `scene_mesh` è un **GAP dichiarato**: su IL/PCode `SCENE OBJECT/VERTEX/
+  QUAD/BOX` non arriva al dylib (`v= 0` contro `v= 28` di VM/C e C99Native) — il commit `bb65cf58`
+  del 2026-11-29 ha portato a FFI le **letture** SCENE/WORLD, non le scritture. Il gate resta verde
+  solo per questa forma esatta; qualunque altra divergenza è FAIL.
+* Già presenti: `tools/basic/scene_census.bas`, `tools/sh/bench_3d.sh`.
+
+I due gate sono **agganciati a `tools_verify.sh` come gruppo opt-in** (`bash tools/sh/tools_verify.sh
+--3d`): un solo comando li esegue entrambi e ne rende l'esito come `3d:assets` e `3d:renderers`
+(`0` verde/SKIP/GAP → PASS, `1` → FAIL, `2` infrastruttura → SKIP), con la logica dei gate che resta
+solo nei tool. Sono fuori dal default perché compilano C (oracolo del loader) e lanciano `parity4
+--gfx` sulle quattro gambe (~4-5 min): la verifica normale non paga quel costo, e `--list` lo dichiara.
+
+Restano: `tools/c/gltfdump.c`, il caricatore mesh nel runtime (`SCENE LOAD obj|glb`) e la chiusura del
+ponte SCENE su IL/PCode (P3).
+
+* **Accettazione**: `tools/README.md` aggiornato (sezione «3D tooling» + conteggi); gate in
+  `tools_verify.sh` come gruppo **opt-in `--3d`** (non nel default: build C + `parity4`).
 
 ### P9 — Documentazione e release (5–8 gg)
 

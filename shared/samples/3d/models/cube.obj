@@ -1,0 +1,27 @@
+# cube.obj — fixture del convertitore `tools/basic/obj2gmbscene.bas` (Piano-Motore-3D, P8).
+# Un cubo unitario centrato nell'origine: 8 posizioni, 4 UV, 6 facce quadrate (12 triangoli dopo
+# la triangolazione a ventaglio). Ogni faccia porta 4 angoli `v/vt`, e con 4 sole UV alcuni
+# angoli si ripetono fra facce adiacenti: in uscita sono 20 vertici unici (angoli v/vt), non 8
+# né 24 — è la semantica OBJ (un vertice è un angolo, non una posizione).
+# `cube.gmbscene` accanto a questo file è il risultato (rigenerabile a mano, non a mano libera):
+#   tools/sh/gmb_c99native_run.sh ../tools/basic/obj2gmbscene.bas conv -- cube.obj cube.gmbscene
+o cube
+v -0.5 -0.5 -0.5
+v 0.5 -0.5 -0.5
+v 0.5 0.5 -0.5
+v -0.5 0.5 -0.5
+v -0.5 -0.5 0.5
+v 0.5 -0.5 0.5
+v 0.5 0.5 0.5
+v -0.5 0.5 0.5
+vt 0 0
+vt 1 0
+vt 1 1
+vt 0 1
+usemtl cube
+f 1/1 2/2 3/3 4/4
+f 6/1 5/2 8/3 7/4
+f 5/1 1/2 4/3 8/4
+f 2/1 6/2 7/3 3/4
+f 4/1 3/2 7/3 8/4
+f 5/1 6/2 2/3 1/4
