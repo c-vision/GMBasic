@@ -284,11 +284,13 @@ public sealed partial class IlProgramCompiler
     private void EmitSelectStatement(SelectStmt stmt)
     {
         EmitExpression(stmt.Expression);
-        _il.Emit(OpCodes.Conv_R8);
-        var selectLocal = _il.DeclareLocal(typeof(double));
-        _il.Emit(OpCodes.Stloc, selectLocal);
-
+        /* SELECT CASE su STRINGA: il locale del selettore è `string`, NON `double` — un
+         * `conv.r8` su un riferimento è IL NON VALIDO (InvalidProgramException al primo
+         * ingresso nella procedura). Numerico: il locale resta double come sempre. */
         var isString = InferType(stmt.Expression) is StringType;
+        var selectLocal = _il.DeclareLocal(isString ? typeof(string) : typeof(double));
+        if (!isString) _il.Emit(OpCodes.Conv_R8);
+        _il.Emit(OpCodes.Stloc, selectLocal);
         var endLabel = _il.DefineLabel();
         foreach (var caseClause in stmt.CaseClauses)
         {
