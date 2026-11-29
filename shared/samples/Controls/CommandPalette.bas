@@ -7,12 +7,21 @@
 '     PALETTE ADD "file.save", "Salva il documento", "Ctrl+S", "File"
 '     PALETTE RUN CALL OnCommand          ' OnCommand(id AS STRING)
 '
-' L'esecuzione passa dal GPM: il tasto accoda e il frame esegue. Il sample la
-' guida in modo deterministico con PALETTE TYPE / PALETTE KEY (stessi codici
-' della guida: 13 = Enter, 0x1A01/0x1A02 = frecce), così l'esito è verificabile
-' senza una finestra. In una app reale basta l'overlay: Ctrl+K e le frecce.
+' In una app reale l'overlay è guidato dall'utente (Ctrl+K, frecce, Enter) e
+' l'azione viene eseguita dal FRAME. Un programma lineare può pilotarla in modo
+' deterministico con PALETTE OPEN / TYPE / KEY — e siccome nessun frame pompa,
+' l'istruzione esegue l'azione sul posto: una PALETTE OPEN per ogni scelta
+' (query azzerata e selezione a 0, come fa il frame quando la riapre).
+' Stessi codici della guida: 13 = Enter, 27 = ESC.
 '
 ' Esecuzione:  tools/sh/gmb_c99native_run.sh ../shared/samples/Controls/CommandPalette.bas
+' Atteso (identico sulle 4 gambe):
+'   1) file.save -> salvato ( 17 caratteri)
+'   2) view.diff -> diff
+'   3) file.open -> aperto
+'       documento: README.md
+'   4) nessuna azione (come previsto)
+'   5) chiusa con ESC
 ' ============================================================================
 IMPORT CONTROLS
 
@@ -20,6 +29,7 @@ DIM ultimo    AS STRING
 DIM documento AS STRING
 DIM stato     AS STRING
 DIM riga      AS STRING
+DIM i         AS DOUBLE
 
 ' L'unico punto che tocca il documento: riceve l'ID dell'azione scelta.
 SUB OnCommand(id AS STRING)
@@ -39,6 +49,13 @@ SUB OnCommand(id AS STRING)
         CASE ELSE
             stato = "azione sconosciuta: " + id
     END SELECT
+END SUB
+
+' Una scelta completa: apre (se serve), filtra, preme Invio.
+SUB Scegli(query AS STRING)
+    PALETTE OPEN
+    IF LEN(query) > 0 THEN PALETTE TYPE query
+    PALETTE KEY 13
 END SUB
 
 SUB Main()
@@ -86,8 +103,20 @@ SUB Main()
     IF ultimo = "" THEN PRINT "4) nessuna azione (come previsto)" ELSE PRINT "4) inatteso: "; ultimo
 
     ' --- 5) ESC chiude senza eseguire --------------------------------------
+    ultimo = ""
     PALETTE OPEN
     PALETTE KEY 27
-    PRINT "5) chiusa con ESC"
+    IF ultimo = "" THEN PRINT "5) chiusa con ESC" ELSE PRINT "5) inatteso: "; ultimo
+
+    ' --- 6) un'azione per apertura ------------------------------------------
+    ' Il contratto headless delle 4 gambe: la palette esegue al massimo UNA
+    ' azione per apertura (una PALETTE OPEN per scelta). Due Enter consecutivi
+    ' sulla stessa apertura sono intenzionalmente ignorati.
+    ultimo = "" : stato = ""
+    PALETTE OPEN
+    PALETTE KEY 13                 ' esegue file.save
+    PALETTE KEY 13                 ' seconda scelta: nessuna azione
+    PRINT "6) due Enter su una apertura -> "; ultimo
+
     PRINT "=== fine ==="
 END SUB

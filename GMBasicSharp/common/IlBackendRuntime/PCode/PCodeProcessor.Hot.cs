@@ -425,7 +425,15 @@ internal sealed partial class PCodeProcessor
             // ---- righe originali 1748-1811 ----
             case OpCode.OP_LOAD_GLOBAL:
             {
+                /* Un'assegnazione a un nome NON dichiarato (implicita, es. `ultimo = "b"`)
+                 * non ha un simbolo globale: il compilatore la emette come GLOBAL il cui
+                 * indice non esiste in `task.Globals` — con l'array esattamente della
+                 * dimensione dichiarata, la scrittura andava persa (o finiva su uno slot
+                 * estraneo). L'array va allargato all'indice scritto, come fa già
+                 * OP_STORE_GLOBAL: lo stato dell'implicita vive lì, non sulla pila. */
                 var idx = ReadU16(task);
+                if (idx >= 0 && (task.Globals == null || idx >= task.Globals.Length))
+                    task.EnsureGlobals(idx + 1);
                 var gv = task.GetGlobal(idx);
                 var resolvedGv = gv is ByRefBox box ? box.Value : gv;
                 // Leggere una variabile che contiene ancora un GO FUNCTION future non risolto
@@ -456,8 +464,22 @@ internal sealed partial class PCodeProcessor
             }
             case OpCode.OP_STORE_GLOBAL:
             {
+                /* Il valore da scrivere è SOLO quello appena pushato dallo statement:
+                 * `task.Sp > 0` non basta — nello stack condiviso del task (unico per
+                 * top-level e procedure) possono restare valori residui, e un `LET`
+                 * senza valore push (es. `x = ""` seguito da un altro statement) ne
+                 * pop-ava uno VECCHIO: la variabile tornava al valore precedente).
+                 * Si consuma solo ciò che sta sopra lo stack di ingresso della
+                 * procedura corrente (`SavedStackPointer`); sotto, lo stack è del
+                 * chiamante e va lasciato intatto. */
                 var idx = ReadU16(task);
-                var val = task.Sp > 0 ? task.PopRef() : null;
+                var floor = task.Frame?.SavedStackPointer ?? 0;
+                /* Il compilatore emette `LET x = …` come `<valore>` + OP_STORE_GLOBAL: c'è
+                 * SEMPRE un valore proprio da consumare. Se lo stack non sale sopra il
+                 * pavimento del frame, non c'è un push proprio da prendere (mai leggere la
+                 * cima: appartiene al chiamante) → scrive NIL, come una lettura di variabile
+                 * mai assegnata, invece di sporcare la variabile con un valore estraneo. */
+                var val = task.Sp > floor ? task.PopRef() : null;
                 task.EnsureGlobals(idx + 1);
                 if (task.Globals![idx] is ByRefBox box) box.Value = val;
                 else task.Globals[idx] = val;

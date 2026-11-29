@@ -311,7 +311,7 @@ int emit_control_stmt(ctx_t* c, gmb_stmt_t* s)
         c99_mark_tui(c);
         if (!strcasecmp(sub, "ADD") && na >= 3) {
             const char* fn = (na >= 6) ? "gmb_palette_register" : (na >= 5) ? "gmb_palette_register4" : "gmb_palette_register3";
-            sb_printf(&c->out, "%s(", fn);
+            sb_printf(&c->out, "{ extern int %s(const char*, const char*, const char*, const char*); %s(", fn, fn);
             emit_str_operand(c, a[1]); sb_put(&c->out, ".data, ");
             sb_put(&c->out, "(");
             emit_str_operand(c, a[2]); sb_put(&c->out, ").data, ");
@@ -319,12 +319,12 @@ int emit_control_stmt(ctx_t* c, gmb_stmt_t* s)
             if (na >= 4) emit_str_operand(c, a[3]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
             sb_put(&c->out, ").data");
             if (na >= 5) { sb_put(&c->out, ", ("); emit_str_operand(c, a[4]); sb_put(&c->out, ").data"); }
-            sb_put(&c->out, ");\n");
+            sb_put(&c->out, "); }\n");
             return 1;
         }
-        if (!strcasecmp(sub, "CLEAR")) { sb_put(&c->out, "gmb_palette_clear();\n"); return 1; }
-        if (!strcasecmp(sub, "OPEN"))  { sb_put(&c->out, "gmb_palette_open();\n"); return 1; }
-        if (!strcasecmp(sub, "CLOSE")) { sb_put(&c->out, "gmb_palette_close();\n"); return 1; }
+        if (!strcasecmp(sub, "CLEAR")) { sb_put(&c->out, "{ extern void gmb_palette_clear(void); gmb_palette_clear(); }\n"); return 1; }
+        if (!strcasecmp(sub, "OPEN"))  { sb_put(&c->out, "{ extern void gmb_palette_open(void); gmb_palette_open(); }\n"); return 1; }
+        if (!strcasecmp(sub, "CLOSE")) { sb_put(&c->out, "{ extern void gmb_palette_close(void); gmb_palette_close(); }\n"); return 1; }
         if (!strcasecmp(sub, "RUN") && na >= 2 && a[1] && a[1]->var) {
             /* runner C: riceve l'id, chiama la SUB/FUNCTION BASIC per nome */
             const char* pn = a[1]->var;
@@ -338,16 +338,19 @@ int emit_control_stmt(ctx_t* c, gmb_stmt_t* s)
             return 1;
         }
         if (!strcasecmp(sub, "KEY") && na >= 2) {
-            sb_put(&c->out, "(void)gmb_palette_key((int)(");
+            sb_put(&c->out, "{ extern int gmb_palette_key(int); extern void gmb_palette_pump(void); extern int gmb_palette_frame_pumps(void);\n      (void)gmb_palette_key((int)(");
             emit_expr(c, a[1]);
-            sb_put(&c->out, "));\n");
+            /* l'azione scelta è ACCODADA dal tasto. La esegue il pump FRAME se il programma
+             * ne ha uno (FORM/TUI/GUI: il frame la esegue come task GPM), altrimenti questa
+             * stessa istruzione — mai dentro `gmb_palette_key`. */
+            sb_put(&c->out, ")); if (!gmb_palette_frame_pumps()) gmb_palette_pump(); }\n");
             return 1;
         }
         /* PALETTE TYPE "testo" — scrive nella query (minuscole, spazi singoli) */
         if (!strcasecmp(sub, "TYPE") && na >= 2) {
-            sb_put(&c->out, "gmb_palette_type((");
+            sb_put(&c->out, "{ extern void gmb_palette_type(const char*); gmb_palette_type((");
             emit_str_operand(c, a[1]);
-            sb_put(&c->out, ").data);\n");
+            sb_put(&c->out, ").data); }\n");
             return 1;
         }
         snprintf(c->error, sizeof c->error, "PALETTE %s: argomenti non validi", sub ? sub : "");

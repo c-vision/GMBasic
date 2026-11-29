@@ -380,3 +380,22 @@ Build, esecuzione e screenshot avvengono in `${TMPDIR}/gmb-ui-golden-<rid>`:
 
 Test: `shared/minitests/controls/ui_golden.bas` (campione) e
 `tools/sh/ui_golden_check.sh` (gate).
+
+## 10. Inspector della UI — `ui.inspector`
+
+Sesta voce globale dello strato UI: accesa, il frame disegna un pannello con
+l'albero dei controlli (nome, tipo, rect, flag di layout/flow/animazione) e il
+costo dell'ultimo frame. Serve a **capire** un'interfaccia, non a farla funzionare.
+
+```basic
+AI SET OPTION "ui.inspector", "1"
+AI SET OPTION "ui.inspector", "0"
+```
+
+È un **overlay**: non entra nei registri, non prende il fuoco, non genera eventi
+e non sposta i controlli del programma. Nei golden resta spento (porta un tempo
+di frame, che non è deterministico). Dettagli e tabella delle colonne:
+`Guide/utente/Interfaccia-Avanzata-Guida-Utente.md` §7.
+
+Test: `shared/minitests/controls/ui_inspector.bas` e
+`tests/gmb_inspector_selfcheck.c`.

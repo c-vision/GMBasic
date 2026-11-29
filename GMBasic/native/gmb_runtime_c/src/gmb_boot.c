@@ -120,7 +120,11 @@ int gmb_lib_path(const char* name, char* out, size_t cap)
     }
     /* sviluppo: artefatto appena costruito (solo se esiste). `gmb_paths_repo_root` può indicare la
      * radice del MONOREPO o quella di GMBasic a seconda del chiamante: si provano entrambe (gli
-     * artefatti stanno in <GMBasic>/build/libs/<rid>). */
+     * artefatti stanno in <GMBasic>/build/libs/<rid>). La radice si risolve SEMPRE dal percorso
+     * dell'eseguibile/CWD, MAI dalla tabella dei settings: la boot lib imposta i settings DOPO
+     * (`pr_load`), e leggerla qui innescava `pr_load` → ricorsione sulla stessa lib
+     * (`DYLD_LOCK` → deadlock del processo: `CONTROL SET … "text"` su IL restava appeso finché
+     * non si toccava un'altra proprietà). */
     {
         char root[2048];
         if (gmb_paths_repo_root(root, sizeof root) && root[0])

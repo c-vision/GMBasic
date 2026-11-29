@@ -112,6 +112,10 @@ internal sealed partial class PCodeProcessor
     private void WindowResize(PCodeTask task) { var h = task.PopNum(); var w = task.PopNum(); IlRuntime.WindowResize(w, h); }
     private void FormCtrlGet(PCodeTask task) { var prop = PopS(task); var name = PopS(task); task.PushRef(IlRuntime.FormControlGet(name, prop)); }
     private void FormCtrlGetS(PCodeTask task) { var prop = PopS(task); var name = PopS(task); task.PushRef(IlRuntime.FormControlGetStr(name, prop)); }
+    /* `CONTROL SET nome$, prop$, num, str$`: il compilatore PCode spinge nome, prop, num e
+     * str in quest'ordine (`Compiler.Pixel.cs`), quindi si consumano dalla cima. Per l'argomento
+     * STRINGA serve un valore STRINGA: `PopS` fa `?.ToString() ?? ""` e va bene per un numero o
+     * per una stringa già tipizzata. */
     private void FormCtrlSet(PCodeTask task) { var str = PopS(task); var num = PopI(task); var prop = PopS(task); var name = PopS(task); IlRuntime.FormControlSet(name, prop, num, str); }
     private void FormCtrlMove(PCodeTask task) { var h = PopI(task); var w = PopI(task); var y = PopI(task); var x = PopI(task); var name = PopS(task); IlRuntime.FormControlMove(name, x, y, w, h); }
     private void FormCtrlFocus(PCodeTask task) { var name = PopS(task); IlRuntime.FormControlFocus(name); }

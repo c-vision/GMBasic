@@ -96,5 +96,6 @@ nessun `SUB` BASIC viene invocato da un thread di sistema.
 
 ## 6. Riferimenti
 
+- Guida d'insieme dello strato UI: `Interfaccia-Avanzata-Guida-Utente.md`.
 - Layout e ruoli del tema: `Guide/utente/STYLE-Ruoli-e-Layout-Guida-Utente.md`.
 - Flag di interfaccia: `GMBasic/native/gmb_runtime_c/include/gmb_a11y.h`.

@@ -39,6 +39,13 @@ static int  g_sel = 0;                 /* posizione nell'ELENCO FILTRATO */
 static gmb_palette_runner_t g_runner = NULL;
 static void* g_runner_ctx = NULL;
 static int   g_pending = -1;           /* azione accodata, -1 = nessuna */
+/* Overlay abilitato dal programma (emesso dal driver quando compare `PALETTE …`):
+ * da lì il frame live disegna la palette e pompa le azioni. In headless resta
+ * disabilitato — il test pilotato lo accende scaricando gli stati a mano. */
+static int g_wired = 0;
+static int g_frame_pumping = 0;        /* il programma ha un FRAME che pompa: vedi sotto */
+void gmb_ui_palette_wire(int on) { g_wired = on ? 1 : 0; }
+int  gmb_ui_palette_wired(void) { return g_wired; }
 
 /* Estrae il tasto da un carattere UTF-8 (le lettere accentate restano intere). */
 static int utf8_next(const char** p)
@@ -113,6 +120,9 @@ void gmb_palette_clear(void)
     g_pending = -1;
 }
 
+/* Un'apertura nuova AZZERA query e selezione (l'overlay riparte da capo). La scelta
+ * non ancora prelevata NON si tocca: in un programma lineare la preleva l'HOST subito
+ * dopo `KEY` (contratto: una azione per apertura), e scartarla qui perderebbe l'azione. */
 void gmb_palette_open(void)  { g_open = 1; g_query[0] = '\0'; g_sel = 0; }
 void gmb_palette_close(void) { g_open = 0; g_pending = -1; }
 int  gmb_palette_is_open(void) { return g_open; }
@@ -160,6 +170,7 @@ int gmb_palette_results(int* out, int cap)
         snprintf(m, sizeof m, "%s %s", it->category, it->shortcut);
         norm_copy(misc, sizeof misc, m);
         int sc = pal_score(it, g_query, tn, misc);
+
         if (sc >= 3) continue;
         /* a pari merito: prima l'ordine di registrazione */
         int pos = nb[sc];
@@ -202,12 +213,110 @@ void gmb_palette_set_selected(int idx)
 
 void gmb_palette_set_runner(gmb_palette_runner_t fn, void* ctx) { g_runner = fn; g_runner_ctx = ctx; }
 
-/* Overlay abilitato dal programma (emesso dal driver quando compare `PALETTE …`):
- * da lì il frame live disegna la palette e pompa le azioni. In headless resta
- * disabilitato — il test pilotato lo accende scaricando gli stati a mano. */
-static int g_wired = 0;
-void gmb_ui_palette_wire(int on) { g_wired = on ? 1 : 0; }
-int  gmb_ui_palette_wired(void) { return g_wired; }
+/* ---- gambe MANAGED (IL, PCodeVM): l'azione la esegue l'host ---------------------
+ * Il C# non può consegnare un function pointer: l'hook lo registra il CLIENT managed
+ * (`gmb_palette_set_managed_hook`) e riceve l'ID DELL'AZIONE scelta. Quale SUB
+ * eseguirla lo sa già la gamba managed (l'ha fissata `PALETTE RUN CALL`): il runtime
+ * condiviso non dipende dal managed (senza hook non c'è esecutore, esattamente come
+ * un programma senza RUN CALL). */
+typedef void (*gmb_palette_managed_hook_t)(const char* action_id);
+static gmb_palette_managed_hook_t g_mg_hook = NULL;
+
+void gmb_palette_set_managed_hook(gmb_palette_managed_hook_t fn) { g_mg_hook = fn; }
+
+static void pal_managed_runner(const char* id, void* ctx)
+{
+    (void)ctx;
+    if (g_mg_hook && id) g_mg_hook(id);
+}
+
+/* Buffer dell'id di SUB: stabile per la durata del programma (la palette conserva il ctx). */
+#define GMB_PALETTE_RUNNER_ID_MAX 256
+static char g_pal_runner_ids[8][GMB_PALETTE_RUNNER_ID_MAX];
+static int  g_pal_runner_slot = 0;
+
+/* Chiave con cui le gambe managed registrano il runner: non è un nome, è il segno «c'è
+ * una SUB da eseguire» (quale lo sa l'host managed). Sta PRIMA del suo uso nei due
+ * rami (`RUN` e `gmb_palette_runner_bind`). */
+#define GMB_PALETTE_MANAGED_MARKER "#pal"
+
+int gmb_palette_runner_bind(const char* sub_id)
+{
+    if (!sub_id || !*sub_id) return 0;
+    /* gambe managed: il MARKER stringa è solo un segnaposto ("c'è un runner"); la SUB
+     * da eseguire la ricorda l'host managed. Qui non serve nessun nome. */
+    if (!strcmp(sub_id, GMB_PALETTE_MANAGED_MARKER)) {
+        gmb_palette_set_runner(pal_managed_runner, NULL);
+        return 1;
+    }
+    char* slot = g_pal_runner_ids[g_pal_runner_slot++ % 8];
+    snprintf(slot, GMB_PALETTE_RUNNER_ID_MAX, "%s", sub_id);
+    gmb_palette_set_runner(pal_managed_runner, slot);
+    return 1;
+}
+
+/* PALETTE <verbo>: un solo punto per le 4 gambe (l'emitter C e il managed chiamano qui). */
+int gmb_palette_command_n(const char* verb, const char* const* sargs, const double* dargs,
+                          int n, const unsigned char* is_str)
+{
+    if (!verb || !*verb) return -1;
+#define PAL_S(i) (((is_str) && (i) < (n) && (is_str)[i] && (sargs) && (sargs)[i]) ? (sargs)[i] : "")
+#define PAL_D(i) (((dargs) && (i) < (n)) ? (dargs)[i] : 0.0)
+    if (!strcasecmp(verb, "ADD")) {
+        if (n < 2) return -1;
+        gmb_palette_register(PAL_S(0), PAL_S(1), n > 2 ? PAL_S(2) : "", n > 3 ? PAL_S(3) : "");
+        gmb_ui_palette_wire(1);   /* «il programma usa la palette»: il frame live la disegna */
+        return 0;
+    }
+    if (!strcasecmp(verb, "CLEAR")) { gmb_palette_clear(); return 0; }
+    if (!strcasecmp(verb, "OPEN"))  { gmb_palette_open();  return 0; }
+    if (!strcasecmp(verb, "CLOSE")) { gmb_palette_close(); return 0; }
+    if (!strcasecmp(verb, "TYPE"))  {
+        if (n >= 1) {
+            gmb_palette_type(PAL_S(0));
+        }
+        return 0; }
+    if (!strcasecmp(verb, "KEY"))   {
+        if (n >= 1) (void)gmb_palette_key((int)PAL_D(0));
+        /* In un programma lineare (nessun frame che pompi) l'azione scelta la esegue SUBITO
+         * questa istruzione (`gmb_palette_run_pending`): il tasto l'ha solo ACCODATA.
+         * Eh sì: è BASIC dentro `PALETTE KEY`, ma non dentro `gmb_palette_key` — il tasto
+         * resta una lettura, l'esecuzione è lo statement che l'ha pilotato, come per
+         * ogni altra azione del programma lineare. Con un frame pompa il frame. */
+        if (!g_frame_pumping) (void)gmb_palette_run_pending();
+        return 0;
+    }
+    if (!strcasecmp(verb, "RUN")) {
+        if (n < 1) return -1;
+        /* due forme: `RUN CALL <sub>` (argomenti CALL, sub) e `RUN <sub>`. */
+        const char* name = (n >= 2) ? PAL_S(1) : PAL_S(0);
+        char clean[GMB_PALETTE_RUNNER_ID_MAX];
+        snprintf(clean, sizeof clean, "%s", name);
+        char* p = clean;
+        if ((p[0] == 'L' || p[0] == 'G') && p[1] == ':') {
+            /* `L:<id>`: l'id può coincidere con una KEYWORD (`L:key`) — resta l'id. */
+            p += 2;
+        }
+        /* gambe managed: `#pal` non è un nome ma la chiave del runner («la SUB la
+         * ricorda l'host managed»): si registra così com'è. */
+        gmb_palette_runner_bind(p);
+        gmb_ui_palette_wire(1);
+        return 0;
+    }
+#undef PAL_S
+#undef PAL_D
+    return -1;
+}
+
+/* Chi ESEGUE l'azione scelta da `PALETTE KEY`:
+ *   - programma con un FRAME che pompa (`WINDOW PUMP`, o un controllo FORM/TUI che il
+ *     driver dichiara con `gmb_palette_note_frame`): la esegue il pump del frame
+ *     (`gmb_palette_pump`) — nessun BASIC dentro il percorso del tasto;
+ *   - programma lineare: la esegue la stessa istruzione che ha pilotato il tasto
+ *     (managed: `take_action` dopo la chiamata; C99Native: il `pump` emesso da
+ *     `PALETTE KEY`). Sempre un'istruzione BASIC del programma, mai un thread esterno. */
+void gmb_palette_note_frame(void) { g_frame_pumping = 1; }
+int  gmb_palette_frame_pumps(void) { return g_frame_pumping; }
 
 int gmb_palette_register3(const char* id, const char* title, const char* shortcut)
 { return gmb_palette_register(id, title, shortcut, ""); }
@@ -218,10 +327,13 @@ int gmb_palette_register4(const char* id, const char* title, const char* shortcu
 
 typedef struct { int idx; } pal_job_t;
 
-static void pal_execute(void* arg)
+/* Esegue l'azione `arg` (un `pal_job_t*`). L'host del job lo gestisce chi chiama:
+ * `gmb_palette_pump` passa un blocco mallocato e lo libera dopo, `gmb_palette_run_pending`
+ * la parola sullo stack (`arg_free` decide). */
+static void pal_execute_owned(void* arg, int arg_free)
 {
     pal_job_t job = *(pal_job_t*)arg;
-    free(arg);
+    if (arg_free) free(arg);
     if (job.idx < 0 || job.idx >= g_nitems || !g_items[job.idx].used) return;
     char id[48];
     snprintf(id, sizeof id, "%s", g_items[job.idx].id);
@@ -230,33 +342,61 @@ static void pal_execute(void* arg)
     if (g_runner) g_runner(id, g_runner_ctx);
 }
 
+static void pal_execute(void* arg) { pal_execute_owned(arg, 1); }
+
+/* Azione scelta e non ancora eseguita: la preleva il PROGRAMMA (lineare) quando non c'è
+ * un frame che pompi. Toglie l'azione dalla coda, così non viene eseguita due volte. */
+int gmb_palette_take_action(char* out, int cap)
+{
+    while (g_pending >= 0) {
+        int idx = g_pending;
+        g_pending = -1;
+        if (idx >= g_nitems || !g_items[idx].used) continue;
+        snprintf(out, (size_t)cap, "%s", g_items[idx].id);
+        return 1;
+    }
+    return 0;
+}
+
+
+/* `KEY` senza frame che pompi: l'azione scelta si esegue SUBITO, in coda alla stessa
+ * istruzione `PALETTE KEY` (per costruzione un solo passo per apertura: una volta
+ * eseguita, la selezione si azzera e il passo successivo non tiene l'ultima voce). */
+long gmb_palette_run_pending(void)
+{
+    int idx = g_pending;
+    g_pending = -1;
+    if (idx < 0) return 0;
+    pal_execute_owned(&idx, 0);   /* nessuna malloc: il job vive lo spazio di una parola */
+    return 1;
+}
+
 void gmb_palette_run_selected(void)
 {
+
     int sel[GMB_PALETTE_MAX];
     int n = gmb_palette_results(sel, GMB_PALETTE_MAX);
     if (n <= 0) return;
     if (g_sel >= n) g_sel = n - 1;
     int idx = sel[g_sel];
-    if (gmb_c99gpm_active() && gmb_cur() != NULL) {
-        /* dentro un task: il comando parte come TASK separato (non inline nel
-         * percorso del tasto) e il frame continua. */
-        pal_job_t* job = (pal_job_t*)malloc(sizeof *job);
-        if (job) { job->idx = idx; gmb_task_spawn(pal_execute, job); g_pending = -1; return; }
+    if (gmb_palette_frame_pumps()) {
+        /* il programma ha un FRAME: la esegue il frame (`gmb_palette_pump`), che la
+         * accoda come TASK GPM se c'è lo scheduler. Qui si tocca solo la coda. */
+        g_pending = idx;
+        return;
     }
-    /* Programma lineare (nessuno scheduler, nessun frame che pompi): l'azione si
-     * esegue subito. È il programma stesso a eseguirla — nessun thread esterno, e
-     * quando c'è un frame resta l'accodamento qui sopra. */
-    pal_job_t* job = (pal_job_t*)malloc(sizeof *job);
-    if (!job) return;
-    job->idx = idx;
-    pal_execute(job);
+    /* Programma lineare (nessun frame che pompi): l'azione resta in coda e la esegue la
+     * stessa istruzione che ha pilotato il tasto (managed: `take_action` dopo la
+     * chiamata; C99Native: il `pump` emesso da `PALETTE KEY`) — MAI dentro
+     * `gmb_palette_key`, e mai un BASIC eseguito da un thread esterno. */
+    g_pending = idx;
 }
 
 void gmb_palette_pump(void)
 {
     if (g_pending < 0) return;
     pal_job_t* job = (pal_job_t*)malloc(sizeof *job);
-    if (!job) { pal_execute(NULL); return; }
+    if (!job) return;   /* niente memoria: l'azione resta in coda, la prende `take_action` */
     job->idx = g_pending;
     g_pending = -1;
     pal_execute(job);

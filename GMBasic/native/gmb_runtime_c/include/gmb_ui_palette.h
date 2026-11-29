@@ -66,6 +66,11 @@ void gmb_palette_set_selected(int idx);
  * 0 se il tasto non è della palette (overlay chiuso). Enter esegue la selezione. */
 int  gmb_palette_key(int key);
 
+/* `KEY` in un programma lineare (nessun frame che pompi): esegue l'azione appena scelta
+ * con il runner fissato da `PALETTE RUN CALL`, subito in coda all'istruzione stessa.
+ * Ritorna 1 se un'azione è stata eseguita, 0 se non ce n'era. */
+long gmb_palette_run_pending(void);
+
 /* Elenco filtrato: indice dell'azione in `out` (fino a `cap`), ritorna quante.
  * Ordine: titolo che inizia con la query, poi contenga la query, poi categoria/
  * scorciatoia; a pari merito l'ordine di registrazione. Query vuota = tutte. */
@@ -75,10 +80,39 @@ int  gmb_palette_results(int* out, int cap);
 typedef void (*gmb_palette_runner_t)(const char* id, void* ctx);
 void gmb_palette_set_runner(gmb_palette_runner_t fn, void* ctx);
 
+/* Runner delle gambe MANAGED (IL, PCodeVM): il C# non può passare un function pointer,
+ * passa un id stabile di SUB/funzione; l'esecuzione avviene SEMPRE nel GPM del C# (hook
+ * registrato dal client, null-safe: senza hook la palette resta senza esecutore). Non è
+ * il C che chiama nel C#: è il runtime CONDIVISO che il managed usa come sua libreria. */
+int  gmb_palette_runner_bind(const char* sub_id);
+
+/* Hook registrato dal CLIENT managed (null-safe, opzionale): riceve l'ID DELL'AZIONE
+ * scelta quando la palette la esegue (nel pump del GPM o nell'istruzione del programma
+ * lineare). Quale SUB eseguirla lo sa la gamba managed. La dipendenza resta
+ * monodirezionale: il managed opta-in passando la funzione, il C procede anche senza. */
+typedef void (*gmb_palette_managed_hook_t)(const char* action_id);
+void gmb_palette_set_managed_hook(gmb_palette_managed_hook_t fn);
+
+/* PALETTE <verbo> con argomenti generici: UNA implementazione per le 4 gambe.
+ *   gmb_palette_command_n("ADD", args, n, is_str)      → gmb_palette_register*
+ *   gmb_palette_command_n("CLEAR"|"OPEN"|"CLOSE", …)   → registro/overlay
+ *   gmb_palette_command_n("TYPE", args, n, is_str)     → query
+ *   gmb_palette_command_n("KEY", args, n, is_str)      → gmb_palette_key
+ *   gmb_palette_command_n("RUN", [CALL, nome], …)      → gmb_palette_runner_bind
+ * `is_str[i]` dice se args[i] è una stringa (altrimenti è un numero). Ritorna l'indice
+ * del verbo riconosciuto (>=0) o -1. */
+int  gmb_palette_command_n(const char* verb, const char* const* sargs, const double* dargs,
+                           int n, const unsigned char* is_str);
+
 /* Overlay abilitato dal programma (emesso dal driver per `PALETTE …`): il frame live
  * disegna la palette e pompa le azioni. 0 = disabilitato (default: headless/test). */
 void gmb_ui_palette_wire(int on);
 int  gmb_ui_palette_wired(void);
+
+/* «Il programma ha un frame che pompa» (un controllo è entrato nel frame): le azioni
+ * scelte da `PALETTE KEY` le esegue il pump del frame, non l'istruzione del tasto. */
+void gmb_palette_note_frame(void);
+int  gmb_palette_frame_pumps(void);
 
 /* Esegue l'azione selezionata. Se lo scheduler GPM è attivo la esegue come TASK
  * (e ritorna subito); altrimenti la accoda in modo che `pump` la esegua subito. */
@@ -86,6 +120,11 @@ void gmb_palette_run_selected(void);
 
 /* Chiamata dal frame: esegue un'azione accodata (fuori dal percorso del tasto). */
 void gmb_palette_pump(void);
+
+/* Azione scelta ma non ancora eseguita (id), 1 se c'era. Serve al programma lineare
+ * delle gambe managed: senza frame che pompi, il programma preleva e esegue l'azione
+ * (mai un thread esterno, e mai dentro il percorso del tasto `PALETTE KEY`). */
+int  gmb_palette_take_action(char* out, int cap);
 
 /* Testo dell'overlay (righe separate da '\n'), anche senza disegnare: è la parte
  * verificabile in modo deterministico da un selfcheck. */

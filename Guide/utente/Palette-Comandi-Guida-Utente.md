@@ -116,6 +116,8 @@ il tasto apre la palette (è la convenzione degli editor).
 
 ## 7. Riferimenti
 
-- Inspector della UI (l'altro overlay): `Guide/utente/`.
+- Overview di tutto lo strato UI (tabella delle capacità, esempi, limiti):
+  `Guide/utente/Interfaccia-Avanzata-Guida-Utente.md`.
+- Inspector della UI (`ui.inspector`): §7 della guida d'insieme.
 - Animazione dei controlli: `Animazione-Guida-Utente.md`.
 - Ruoli e layout: `STYLE-Ruoli-e-Layout-Guida-Utente.md`.

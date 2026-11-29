@@ -123,5 +123,6 @@ CONTROL SET "log", "index", tot - 1     ' vai all'ultima riga (tail)
 
 ## 6. Riferimenti
 
+- Guida d'insieme dello strato UI: `Interfaccia-Avanzata-Guida-Utente.md`.
 - Ruoli e layout: `Guide/utente/STYLE-Ruoli-e-Layout-Guida-Utente.md`.
 - Animazione dei controlli: `Guide/utente/Animazione-Guida-Utente.md`.

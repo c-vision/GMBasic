@@ -117,9 +117,12 @@ void gmb_listbox_set_text(gmb_listbox_t* l, const char* text, int mode)
 {
     gmb_widget_t* g = (gmb_widget_t*)l;
     if (g->tv) { gmb_textview_free((gmb_textview_t*)g->tv); g->tv = NULL; }
-    if (!text || !*text) { g->nitems = 0; g->first = 0; g->ival = 0; return; }
+    /* `mode=-1` = "usa quello dello STYLE": si legge `g->tv_mode` PRIMA di sovrascriverlo
+     * (l'assegnazione senza guardia azzerava il modo dichiarato da `STYLE "mode=markdown"`
+     * e la vista nasceva con 1 riga sola). */
     if (mode < 0) mode = g->tv_mode;
     g->tv_mode = mode;
+    if (!text || !*text) { g->nitems = 0; g->first = 0; g->ival = 0; return; }
     /* Larghezza in CELLE: il renderer a celle prima del primo frame ha la
      * larghezza dichiarata; in PIXEL il rect arriva da `gmb_listbox_sync`. */
     int w = g->base.width > 3 ? g->base.width : 40;

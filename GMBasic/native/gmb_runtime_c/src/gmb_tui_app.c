@@ -718,6 +718,11 @@ static gmb_control_t* ctrl_by_handle(int handle)
     return NULL;
 }
 
+/* Controllo TUI per HANDLE (non per posizione): `ctrl_by_handle`. Esposto perché
+ * `CONTROL GET/SET "n"` deve accettare anche il NOME-HANDLE restituito da
+ * `LISTBOX … INTO h` (h = handle del controllo), non solo il nome simbolico. */
+gmb_control_t* gmb_tui_control_by_handle_any(int handle) { return ctrl_by_handle(handle); }
+
 void gmb_control_apply_props_handle(int handle, unsigned flags, const char* name, const char* tag, const char* tooltip,
                                     int tabindex, int visible, int enabled, int tabstop)
 {
@@ -726,10 +731,8 @@ void gmb_control_apply_props_handle(int handle, unsigned flags, const char* name
      * handle 0 veniva rinominato con il NAME del LABEL TUI, anch'esso handle 0).
      * Decide il registry dell'ULTIMO controllo creato, come per le clausole di stile. */
     extern int gmb_form_last_is_tui(void);
-    gmb_control_t* c = NULL;
-    if (gmb_form_last_is_tui()) {
-        c = ctrl_by_handle(handle);
-    } else {
+    gmb_control_t* c = ctrl_by_handle(handle);
+    if (!c) {
         extern void gmb_form_apply_props_handle(int, unsigned, const char*, const char*, const char*, int, int, int, int);
         gmb_form_apply_props_handle(handle, flags, name, tag, tooltip, tabindex, visible, enabled, tabstop);
     }
@@ -1477,9 +1480,11 @@ void gmb_tui_draw_controls(gmb_screen_buffer_t* buf)
     }
     /* COMANDI (Ctrl+K): pump nel frame (azione come task GPM), poi l'overlay. */
     { extern void gmb_palette_pump(void); extern int gmb_palette_is_open(void);
+      extern void gmb_palette_note_frame(void);
       extern int gmb_ui_palette_wired(void);
       extern void gmb_palette_draw_cells(gmb_screen_buffer_t*);
       if (gmb_ui_palette_wired()) {
+          gmb_palette_note_frame();   /* d'ora in poi le azioni le esegue QUESTO frame */
           gmb_palette_pump();
           if (gmb_palette_is_open()) gmb_palette_draw_cells(buf);
       } }

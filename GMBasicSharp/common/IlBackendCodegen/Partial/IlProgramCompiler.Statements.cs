@@ -333,6 +333,57 @@ public sealed partial class IlProgramCompiler
         // PALETTE REPLACE — headless no-op.
     }
 
+    /// <summary>
+    /// PALETTE DEI COMANDI (overlay Ctrl+K): <c>PALETTE &lt;verbo&gt; args…</c> a DUE token,
+    /// come <c>CONTROL &lt;SUB&gt;</c>. Il verbo arriva come stringa e gli argomenti come
+    /// <c>object?[]</c>: il runtime (una sola implementazione, che delega al registro
+    /// condiviso <c>gmb_ui_palette</c> in C) li converte. <c>RUN CALL &lt;sub&gt;</c> registra
+    /// il runner come id di SUB/funzione: l'esecuzione avviene nel GPM (mai inline).
+    /// </summary>
+    private void EmitPaletteCommandStatement(PaletteCommandStmt stmt)
+    {
+        /* `PALETTE RUN CALL <sub>`: il linker ha già risolto il nome in ID STABILE di SUB
+         * (il secondo argomento è la costante numerica dell'id); qui si fissa nel runtime
+         * e si passa al runtime C condiviso con il marker del runner. */
+        if (stmt.Word == "RUN" && stmt.Args.Length >= 2
+            && stmt.Args[0] is StringExpr { Value: "CALL" })
+        {
+            _il.Emit(OpCodes.Ldstr, stmt.Word);
+            BuildObjectArray([stmt.Args[0], stmt.Args[1]], a =>
+            {
+                if (a is StringExpr se) _il.Emit(OpCodes.Ldstr, se.Value ?? "");
+                else EmitObjectBoxedArgument(a);
+            });
+            _il.Emit(OpCodes.Call, IlRuntimePaletteCommandMethod);
+            return;
+        }
+
+        /* Verbo come stringa letterale: l'emitter C lo ricostruisce come parola, quindi
+         * qui è SEMPRE una costante (mai un'etichetta BASIC). */
+        _il.Emit(OpCodes.Ldstr, stmt.Word);
+        BuildObjectArray(stmt.Args, a =>
+        {
+            if (a is StringExpr se) _il.Emit(OpCodes.Ldstr, se.Value ?? "");
+            else EmitObjectBoxedArgument(a);
+        });
+        _il.Emit(OpCodes.Call, IlRuntimePaletteCommandMethod);
+    }
+
+    /// <summary>Costruisce un <c>object[]</c> sullo stack: ogni elemento è emesso da
+    /// <paramref name="emitElem"/> (deve lasciare UN valore boxed/rif). Lascia l'array.</summary>
+    private void BuildObjectArray(System.Collections.Immutable.ImmutableArray<Expr> items, Action<Expr> emitElem)
+    {
+        _il.Emit(OpCodes.Ldc_I4, items.Length);
+        _il.Emit(OpCodes.Newarr, typeof(object));
+        for (var i = 0; i < items.Length; i++)
+        {
+            _il.Emit(OpCodes.Dup);
+            _il.Emit(OpCodes.Ldc_I4, i);
+            emitElem(items[i]);
+            _il.Emit(OpCodes.Stelem_Ref);
+        }
+    }
+
     // ── JSON ─────────────────────────────────────────────────────────
     private void EmitJsonSaveStatement(JsonSaveStmt stmt)
     {
@@ -422,9 +473,11 @@ public sealed partial class IlProgramCompiler
 
     private int ResolveControlEventSymbolId(string name)
     {
+        /* Un handler può avere 0 o 1 parametro (l'id/tag dell'evento): entrambe le forme
+         * sono valide per la palette dei comandi, che passa l'id dell'azione. */
         foreach (var (sid, def) in _procedureDefinitions)
         {
-            if (def.Parameters.Length != 0) continue;
+            if (def.Parameters.Length > 1) continue;
             if (def.OriginalName.Lexeme.Equals(name, StringComparison.OrdinalIgnoreCase)
                 || def.OriginalName.Lexeme.Equals(name + "$", StringComparison.OrdinalIgnoreCase)
                 || def.OriginalName.Lexeme.Equals(name.Replace("_", ""), StringComparison.OrdinalIgnoreCase))
@@ -455,6 +508,19 @@ public sealed partial class IlProgramCompiler
         if (e is StringExpr se) { _il.Emit(OpCodes.Ldstr, se.Value ?? ""); return; }
         EmitObjectBoxedArgument(e); _il.Emit(OpCodes.Call, typeof(Convert).GetMethod(nameof(Convert.ToString), [typeof(object)])!);
     }
+
+    /// <summary>Argomento STRINGA di una chiamata runtime (<c>CONTROL SET/GET …</c>).
+    /// Converte al tipo STATICO dell'espressione con <see cref="EmitStringArg"/> invece di
+    /// passare da <c>object</c> + <c>Convert.ToString(object)</c>: evita il boxing (e la
+    /// risoluzione dell'overload a runtime) per un parametro che è già <c>string</c> nel
+    /// contratto del metodo chiamato — stesso canone di <see cref="EmitLdI4"/>/<see cref="EmitLdDbl"/>,
+    /// che convertono per tipo statico e non con un <c>conv.*</c> nudo.</summary>
+    private void EmitLdStrArg(Expr? e)
+    {
+        if (e is null) { _il.Emit(OpCodes.Ldstr, ""); return; }
+        if (e is StringExpr se) { _il.Emit(OpCodes.Ldstr, se.Value ?? ""); return; }
+        EmitStringArg(e);
+    }
     // Argomenti numerici dei CONTROL <sub>: conversione per TIPO STATICO (IlConversion), non un Conv_* nudo: un argomento ANY/object (es. l'handle `g` di
     // `Paint(g AS ANY)` in CONTROL DRAW) finiva in `conv.r8` su un riferimento -> IL non valido (InvalidProgramException al primo Paint reale);
     // un'espressione intera (`i - 1`) con tipo inferito diverso da quello emesso rompeva anche l'ottimizzatore IL ("Invalid operand types in BinaryInst").
@@ -467,10 +533,10 @@ public sealed partial class IlProgramCompiler
         switch (cm.ResolveSubKind())
         {
             case TokenKind.Set:
-                EmitLdStr(a.Count > 0 ? a[0] : null); EmitLdStr(a.Count > 1 ? a[1] : null); EmitLdDbl(a.Count > 2 ? a[2] : null); EmitLdStr(a.Count > 3 ? a[3] : null);
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); EmitLdStrArg(a.Count > 1 ? a[1] : null); EmitLdDbl(a.Count > 2 ? a[2] : null); EmitLdStrArg(a.Count > 3 ? a[3] : null);
                 _il.Emit(OpCodes.Call, IlRuntimeFormControlSetMethod); break;
             case TokenKind.Get:
-                EmitLdStr(a.Count > 0 ? a[0] : null); EmitLdStr(a.Count > 1 ? a[1] : null);
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); EmitLdStrArg(a.Count > 1 ? a[1] : null);
                 _il.Emit(OpCodes.Call, IlRuntimeFormControlGetMethod);
                 /* Il ritorno di FormControlGet è un double: senza il tipo del valore la
                  * conversione verso un target INTEGER/LONG/BIT non viene emessa e lo store
@@ -478,21 +544,21 @@ public sealed partial class IlProgramCompiler
                 if (cm.Into is VariableTarget gv) EmitAssignTargetFromTop(gv, new DoubleType()); else _il.Emit(OpCodes.Pop);
                 break;
             case TokenKind.ControlGets:
-                EmitLdStr(a.Count > 0 ? a[0] : null); EmitLdStr(a.Count > 1 ? a[1] : null);
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); EmitLdStrArg(a.Count > 1 ? a[1] : null);
                 _il.Emit(OpCodes.Call, IlRuntimeFormControlGetStrMethod);
                 if (cm.Into is VariableTarget gs) EmitAssignTargetFromTop(gs, new StringType()); else _il.Emit(OpCodes.Pop);
                 break;
             case TokenKind.Move:
-                EmitLdStr(a.Count > 0 ? a[0] : null); EmitLdI4(a.Count > 1 ? a[1] : null); EmitLdI4(a.Count > 2 ? a[2] : null); EmitLdI4(a.Count > 3 ? a[3] : null); EmitLdI4(a.Count > 4 ? a[4] : null);
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); EmitLdI4(a.Count > 1 ? a[1] : null); EmitLdI4(a.Count > 2 ? a[2] : null); EmitLdI4(a.Count > 3 ? a[3] : null); EmitLdI4(a.Count > 4 ? a[4] : null);
                 _il.Emit(OpCodes.Call, IlRuntimeFormControlMoveMethod); break;
             case TokenKind.Focus:
-                EmitLdStr(a.Count > 0 ? a[0] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlFocusMethod); break;
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlFocusMethod); break;
             case TokenKind.ControlInvalidate:
-                EmitLdStr(a.Count > 0 ? a[0] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlInvalidateMethod); break;
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlInvalidateMethod); break;
             case TokenKind.Refresh:
-                EmitLdStr(a.Count > 0 ? a[0] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlRefreshMethod); break;
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlRefreshMethod); break;
             case TokenKind.ControlZorder:
-                EmitLdStr(a.Count > 0 ? a[0] : null); EmitLdI4(a.Count > 1 ? a[1] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlZorderMethod); break;
+                EmitLdStrArg(a.Count > 0 ? a[0] : null); EmitLdI4(a.Count > 1 ? a[1] : null); _il.Emit(OpCodes.Call, IlRuntimeFormControlZorderMethod); break;
             case TokenKind.Add:
                 if (a.Count > 0) EmitExpression(a[0]); else _il.Emit(OpCodes.Ldnull);
                 EmitLdI4(a.Count > 1 ? a[1] : null); EmitLdI4(a.Count > 2 ? a[2] : null); EmitLdI4(a.Count > 3 ? a[3] : null); EmitLdI4(a.Count > 4 ? a[4] : null);
@@ -509,7 +575,7 @@ public sealed partial class IlProgramCompiler
             case TokenKind.Draw:
                 EmitLdDbl(a.Count > 0 ? a[0] : null); EmitLdDbl(a.Count > 1 ? a[1] : null); EmitLdDbl(a.Count > 2 ? a[2] : null);
                 EmitLdDbl(a.Count > 3 ? a[3] : null); EmitLdDbl(a.Count > 4 ? a[4] : null); EmitLdDbl(a.Count > 5 ? a[5] : null);
-                EmitLdStr(a.Count > 6 ? a[6] : null);
+                EmitLdStrArg(a.Count > 6 ? a[6] : null);
                 _il.Emit(OpCodes.Call, IlRuntimeFormControlDrawMethod); break;
         }
     }

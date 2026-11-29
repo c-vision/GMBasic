@@ -3632,6 +3632,7 @@ public static partial class Linker
                 // che sarebbero già risolte sopra). MAI il generico "Simbolo non definito".
                 var bareNm = aae.NameCleaned.Lexeme;
                 if (bareNm.EndsWith('$')) bareNm = bareNm[..^1];
+
                 var notImportedNs = KnownLibraryNotImported(program, bareNm);
                 if (notImportedNs is { Count: > 0 })
                     throw CreateError(aae.NameSuffixed,
@@ -4756,6 +4757,8 @@ public static partial class Linker
     {
         var args = s.Args.Select(a => RewriteExpression(a, context, program)).ToList();
         var into = s.Into != null ? RewriteTarget(s.Into, context, program) : null;
+        if (s.Sub.ToUpperInvariant() == "SET")
+            args = NormalizeControlSetArgs(args, program, s.Token);
         if (string.Equals(s.Sub, "ADD", StringComparison.OrdinalIgnoreCase)
             && s.Args.Count > 0 && s.Args[0] is VariableExpr ive
             && program.Symbols.GetSymbol(ive.SymbolId)?.DataType is ClassType ct
@@ -4776,6 +4779,32 @@ public static partial class Linker
             }
         }
         return s with { Args = args, Into = into, ScopeId = s.ScopeId };
+    }
+
+    /// <summary>Normalizza gli argomenti di <c>CONTROL SET</c> alla forma canonica a QUATTRO
+    /// argomenti <c>nome$, prop$, num, str$</c> (quella che i backend/il runtime C si
+    /// aspettano). La forma sorgente ammette anche i tre argomenti
+    /// <c>CONTROL SET nome$, prop$, valore</c>: lì il valore è una STRINGA per le proprietà
+    /// testuali (text/caption/tag/…) e va nel 4° argomento, con <c>0</c> come numero.
+    /// Senza questa normalizzazione i backend leggevano l'indice 2 come numero e il 3 come
+    /// stringa: <c>CONTROL SET "log","text",s</c> mandava <c>s</c> convertita a numero (0) e
+    /// una stringa vuota al posto del testo — divergenza IL/PCode/VM-C contro C99Native, che
+    /// legge la proprietà dal runtime C. La decisione usa la proprietà quando è un letterale,
+    /// altrimenti il tipo dedotto del valore (una stringa non può essere il `num`).</summary>
+    private static List<Expr> NormalizeControlSetArgs(List<Expr> args, BasicProgram program, Token token)
+    {
+        if (args.Count != 3) return args;
+        var stringValue = args[1] is StringExpr propLit && ControlPropIsString(propLit.Value ?? "");
+        if (!stringValue)
+            stringValue = args[2] switch
+            {
+                StringExpr => true,
+                VariableExpr ve => program.Symbols.GetSymbol(ve.SymbolId)?.DataType is StringType,
+                _ => false
+            };
+        if (!stringValue) return args;
+        var normalized = new List<Expr> { args[0], args[1], new NumberExpr(0.0, token), args[2] };
+        return normalized;
     }
 
     private static string? UserControlEventName(string m) => m.ToUpperInvariant() switch
@@ -5385,6 +5414,7 @@ public static partial class Linker
             },
             PaletteSaveStmt s => s with { FileName = RewriteExpression(s.FileName, context, program) },
             PaletteLoadStmt s => s with { FileName = RewriteExpression(s.FileName, context, program) },
+            PaletteCommandStmt s => s with { Args = RewriteArgs(s.Args, context, program) },
             SaveScreenStmt s => s with { Name = RewriteExpression(s.Name, context, program) },
             RestoreScreenStmt s => s with { Name = RewriteExpression(s.Name, context, program) },
             ViewPortStmt s => s with
@@ -6170,4 +6200,12 @@ public static partial class Linker
     }
 
     private static DataType NormalizeInferredTypeForTuple(DataType type) => type is InferredType ? new DoubleType() : type;
+
+    /// <summary>Riscrive gli argomenti di <see cref="PaletteCommandStmt"/> (PALETTE dei comandi).</summary>
+    private static ImmutableArray<Expr> RewriteArgs(ImmutableArray<Expr> args, AstRewriteContext context, BasicProgram program)
+    {
+        var b = ImmutableArray.CreateBuilder<Expr>(args.Length);
+        foreach (var a in args) b.Add(RewriteExpression(a, context, program));
+        return b.MoveToImmutable();
+    }
 }

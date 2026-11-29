@@ -19,6 +19,7 @@
 #include "gmb_tui_io.h"
 #include "gmb_tui_tbrowse.h"
 #include "gmb_graphics.h"
+#include "gmb_ui_palette.h"
 #include <stdio.h>
 #include <ctype.h>
 #include <stdlib.h>
@@ -649,10 +650,24 @@ static void vm_form_ctrl_gets(gmb_vm_t* vm, gmb_task_t* task)
 }
 static void vm_form_ctrl_set(gmb_vm_t* vm, gmb_task_t* task)
 {
-    (void)vm; char str[256], prop[64], name[128];
-    tui_pop_str_into(task, str, sizeof(str)); double num = tui_pop_num(task);
+    (void)vm; char prop[64], name[128];
+    /* `str` NON è un buffer a dimensione fissa: è il testo del controllo (la vista
+     * markdown/diff, l'elenco di una LISTBOX, un log) e può superare il KB. Con un
+     * `char[256]`, `CONTROL SET "n","text",<testo lungo>` veniva TRONCATO a 255 byte:
+     * la vista perdeva le righe oltre la 27ª e il `listcount` divergeva da IL/PCode/
+     * C99Native (che passano il riferimento intero). Si prende la STRINGA dallo stack e
+     * si passa il suo `data` al runtime, che la copia dove serve. */
+    gmb_obj_t* sref = NULL;
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);
+        if (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING) sref = e.ref;
+        else gmb_obj_release(e.ref);
+    }
+    double num = tui_pop_num(task);
     tui_pop_str_into(task, prop, sizeof(prop)); tui_pop_str_into(task, name, sizeof(name));
+    const char* str = (sref && ((gmb_obj_string_t*)sref)->data) ? ((gmb_obj_string_t*)sref)->data : "";
     gmb_form_control_set(name, prop, num, str);
+    if (sref) gmb_obj_release(sref);
 }
 static void vm_chart_create(gmb_vm_t* vm, gmb_task_t* task) { (void)vm; tui_push_num(task, (double)gmb_gfx_chart_create(), GMB_BT_NUMBER); }
 static void vm_chart_clear(gmb_vm_t* vm, gmb_task_t* task) { (void)vm; double h = tui_pop_num(task); gmb_gfx_chart_clear((int)h); }
@@ -854,6 +869,63 @@ static void vm_on_window_event(gmb_vm_t* vm, gmb_task_t* task)
     g_win_ev_vm = NULL; g_win_ev_task = NULL;
 }
 
+/* PALETTE DEI COMANDI (GMB_SC_PALETTE_COMMAND): verbo$, poi per OGNI argomento il valore e
+ * il flag (1=stringa, 0=numero) → `gmb_palette_command_n`, l'UNICA implementazione (stessa
+ * del C99Native e delle gambe managed). Ordine di pop: dal fondo; i flag dicono al runtime
+ * C quale valore è una stringa (`KEY 6658` è numerico, `ADD "id","titolo"` stringhe). */
+static gmb_vm_t* g_pal_vm = NULL;
+static gmb_task_t* g_pal_task = NULL;
+static char g_pal_runner[128] = "";
+void vm_palette_command(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    (void)code;
+    enum { GMB_PAL_MAX = 16 };
+    const char* sargs[GMB_PAL_MAX];
+    double dargs[GMB_PAL_MAX];
+    unsigned char is_str[GMB_PAL_MAX];
+    char keep[GMB_PAL_MAX][256];
+    int n = (argc - 1) / 2;
+    if (n < 0) n = 0;
+    if (n > GMB_PAL_MAX) n = GMB_PAL_MAX;
+    for (int i = n - 1; i >= 0; i--) {
+        int flag = task->sp > 0 ? (int)tui_pop_num(task) : 0;
+        sargs[i] = "";
+        dargs[i] = 0.0;
+        is_str[i] = (unsigned char)(flag != 0);
+        if (flag) {
+            tui_pop_str_into(task, keep[i], sizeof keep[i]);
+            sargs[i] = keep[i];
+        } else {
+            dargs[i] = task->sp > 0 ? tui_pop_num(task) : 0.0;
+        }
+    }
+    char verb[32] = "";
+    if (task->sp > 0) snprintf(verb, sizeof verb, "%s", tui_pop_str(task));
+    if (!strcasecmp(verb, "RUN") && n >= 2 && is_str[1] && sargs[1] && *sargs[1]) {
+        /* `PALETTE RUN CALL <sub>`: il linker ha risolto la SUB in una costante numerica
+         * (id stabile); il nome della procedura lo sa il runtime C (chunk A1). */
+        snprintf(g_pal_runner, sizeof g_pal_runner, "%s", sargs[1]);
+        g_pal_vm = vm;
+        g_pal_task = task;
+    }
+    (void)gmb_palette_command_n(verb, sargs, dargs, n, is_str);
+}
+
+/* Esecutore C dell'azione della palette: la SUB di `PALETTE RUN CALL` eseguita in BASIC
+ * sul TASK che ha pilotato la palette (mai fuori dalla GPM: è la stessa istruzione). */
+static void pal_runner_c(const char* id, void* ctx)
+{
+    (void)ctx;
+    if (!g_pal_vm || !g_pal_task || !g_pal_runner[0]) return;
+    /* il linker ha consegnato l'ID della SUB (costante numerica); il chunk indicizza anche
+     * gli id stabili della tabella simboli: "@sym<id>". Il nome resta il ripiego. */
+    char by_id[32];
+    snprintf(by_id, sizeof by_id, "@sym%s", g_pal_runner);
+    if (g_pal_runner[0] >= '0' && g_pal_runner[0] <= '9' && gmb_vm_proc_addr(g_pal_vm, by_id) > 0)
+        (void)gmb_vm_call_proc_sync_str(g_pal_vm, g_pal_task, by_id, id ? id : "");
+    else
+        (void)gmb_vm_call_proc_sync_str(g_pal_vm, g_pal_task, g_pal_runner, id ? id : "");
+}
 void gmb_vm_exec_tui_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     /* SET SHELL ON|OFF (subcode 21 del SET_CLIPPER): il VM/C instrada i SET_CLIPPER al
@@ -899,6 +971,22 @@ void gmb_vm_exec_tui_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
         case 403: vm_form_close(vm, task); return;
         case 404: vm_form_ctrl_get(vm, task); return;
         case GMB_SC_CONTROL_LAST_HANDLE: tui_push_num(task, (double)tui_last_ctrl_handle(), GMB_BT_NUMBER); return;
+        /* PALETTE DEI COMANDI: registro/filtro/tasto in `gmb_palette_command_n` (runtime
+         * condiviso). L'azione scelta in un programma LINEARE (nessun frame che pompa) la
+         * esegue QUESTA istruzione: la coda la prende il chunk A1 (`gmb_vm_palette_*`) e la
+         * esegue in BASIC sul task, mai un BASIC fuori dalla GPM. */
+        case GMB_SC_PALETTE_COMMAND: {
+            vm_palette_command(vm, task, code, argc);
+            if (g_pal_runner[0]) gmb_palette_set_runner(pal_runner_c, NULL);
+            if (!gmb_palette_frame_pumps())
+            {
+                /* azione scelta in un programma LINEARE: la esegue QUESTA istruzione
+                 * (runner C sopra, che esegue la SUB sul task in corso). */
+                char act[256];
+                while (gmb_palette_take_action(act, (int)sizeof act))
+                    if (g_pal_runner[0]) pal_runner_c(act, NULL);
+            }
+            return; }
         case 405: vm_form_ctrl_gets(vm, task); return;
         case 406: vm_form_ctrl_set(vm, task); return;
         case 407: vm_form_ctrl_move(vm, task); return;

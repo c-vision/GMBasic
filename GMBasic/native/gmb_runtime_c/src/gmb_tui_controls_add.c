@@ -72,8 +72,11 @@ gmb_control_t* gmb_tui_add_statusbar(int x, int y, int w, const char* text)
 gmb_control_t* gmb_tui_add_toggle(int x, int y, int w, const char* caption)
 { gmb_toggle_button_t* c = (gmb_toggle_button_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_toggle_button_init(c, x, y, w, caption); c->ctrl.ctrl_kind = GMB_CK_TOGGLE; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }
 
+/* CSV vuoto/NULL = lista SENZA voci (`gmb_listbox_set_items` con count 0). Prima
+ * `tui_split("")` restituiva 1 voce vuota: una LISTBOX poi riempita con
+ * `CONTROL SET … "text"` contava una riga fantasma prima della vista. */
 gmb_control_t* gmb_tui_add_listbox(int x, int y, int w, int h, const char* csv)
-{ gmb_listbox_t* c = (gmb_listbox_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_listbox_init(c, x, y, w, h); char tmp[64][64]; int n = tui_split(csv, tmp, 64); const char* arr[64]; tui_set_arr(tmp, n, arr); gmb_listbox_set_items(c, arr, n); c->ctrl.ctrl_kind = GMB_CK_LISTBOX; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }
+{ gmb_listbox_t* c = (gmb_listbox_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_listbox_init(c, x, y, w, h); char tmp[64][64]; int n = (csv && *csv) ? tui_split(csv, tmp, 64) : 0; const char* arr[64]; tui_set_arr(tmp, n, arr); gmb_listbox_set_items(c, arr, n); c->ctrl.ctrl_kind = GMB_CK_LISTBOX; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }
 
 gmb_control_t* gmb_tui_add_combobox(int x, int y, int w, const char* csv)
 { gmb_combobox_t* c = (gmb_combobox_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_combobox_init(c, x, y, w); char tmp[64][64]; int n = tui_split(csv, tmp, 64); const char* arr[64]; tui_set_arr(tmp, n, arr); gmb_combobox_set_items(c, arr, n); c->ctrl.ctrl_kind = GMB_CK_COMBOBOX; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }

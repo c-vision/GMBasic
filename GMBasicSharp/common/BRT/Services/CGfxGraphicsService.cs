@@ -437,6 +437,124 @@ public sealed class CGfxGraphicsService : IGraphicsService
         try { gmb_control_apply_props_handle(handle, flags, name ?? "", tag ?? "", tooltip ?? "", (int)(tabindex ?? 0), (visible ?? 0) != 0 ? 1 : 0, (enabled ?? 0) != 0 ? 1 : 0, (tabstop ?? 0) != 0 ? 1 : 0); } catch { }
     }
     public void UiAddTbrowse(int row, int col, int w, int h, string colsCsv, string dataCsv) { try { gmb_tui_add_tbrowse(row, col, w, h, colsCsv ?? "", dataCsv ?? ""); } catch { } }
+
+    // ── PALETTE dei comandi: UNA implementazione nel runtime C condiviso ──────────
+    /// <summary>Runtime C condiviso della palette dei comandi (unica implementazione:
+    /// registro, filtro, testo, esecuzione). Il verbo è una stringa C (LPStr).</summary>
+    [DllImport(Lib, CharSet = CharSet.Ansi, ExactSpelling = true)]
+    private static extern int gmb_palette_command_n(string verb, IntPtr sargs, IntPtr dargs, int n, IntPtr isStr);
+    [DllImport(Lib, CharSet = CharSet.Ansi)] private static extern void gmb_palette_set_managed_hook(IntPtr fn);
+    [DllImport(Lib, CharSet = CharSet.Ansi, ExactSpelling = true)] private static extern int gmb_palette_frame_pumps();
+    [DllImport(Lib)] private static extern int gmb_palette_is_open();
+    [DllImport(Lib)] private static extern int gmb_palette_count();
+    /// <summary>Il programma ha un frame che pompa la palette (un controllo è entrato nel
+    /// frame): le azioni le esegue il frame, non l'istruzione `PALETTE KEY`.</summary>
+    public static bool PaletteFramePumps()
+    {
+        try { return gmb_palette_frame_pumps() != 0; } catch { return false; }
+    }
+    [DllImport(Lib, CharSet = CharSet.Ansi, ExactSpelling = true)]
+    private static extern int gmb_palette_take_action(System.Text.StringBuilder id, int cap);
+    /// <summary>Azione scelta e non ancora eseguita (id della SUB), stringa vuota se non c'è.
+    /// La preleva il PROGRAMMA lineare: senza frame nessuno pompa la palette.</summary>
+    public static string PaletteTakeAction()
+    {
+        try
+        {
+            var sb = new System.Text.StringBuilder(256);
+            return gmb_palette_take_action(sb, sb.Capacity) != 0 ? sb.ToString() : "";
+        }
+        catch { return ""; }
+    }
+    private static readonly gmb_palette_managed_hook_t s_palHook = OnPaletteId;
+    private static IntPtr s_palHookPtr;
+    private static bool s_palHookSet;
+
+    /// <summary>Hook chiamato dal runtime C (pump della palette) con l'id della SUB scelta:
+    /// il C# la esegue come task GPM. Registrato dal client (managed), null-safe lato C.
+    /// Il BRT non può dipendere dal backend IL (dipendenza monodirezionale IL → BRT): si
+    /// accoda soltanto, e chi esegue (IlRuntime) legge la coda.</summary>
+    private static void OnPaletteId(string subId)
+    {
+        lock (s_palacted) s_palacted.Enqueue(subId ?? "");
+    }
+    private static readonly System.Collections.Generic.Queue<string> s_palacted = new();
+    /// <summary>Id delle azioni della palette scelte, nell'ordine (svuotano la coda).
+    /// Prima la coda del runtime C (vale anche per la chiamata diretta, senza bridge),
+    /// poi quella riempita dall'hook. Stringa vuota = niente da eseguire.</summary>
+    public static string TakePaletteAction()
+    {
+        var fromC = PaletteTakeAction();
+        if (fromC.Length > 0) return fromC;
+        lock (s_palacted) return s_palacted.Count > 0 ? s_palacted.Dequeue() : "";
+    }
+
+    /// <summary>Id delle azioni non ancora eseguite (per due gambe managed il runtime C
+    /// condiviso è lo stesso: la coda va svuotata prima di ogni `RUN CALL`).</summary>
+    public static int PalettePendingActions
+    {
+        get { lock (s_palacted) return s_palacted.Count + (PaletteTakeAction().Length > 0 ? 1 : 0); }
+    }
+
+    /// <summary>Id fittizio con cui le gambe managed registrano il runner: il runtime C
+    /// condiviso lo sostituisce con il nome della SUB. La gamba managed la riconosce dal
+    /// runtime (non da un ThreadStatic): vale anche per i task GPM.</summary>
+    public const string PaletteRunnerMarker = "#pal";
+    public int UiPaletteCommand(string verb, object?[] args, bool[] isStr)
+        => PaletteCommandInC(verb, args, isStr);
+
+    /// <summary>Chiamata diretta al runtime C condiviso della palette, senza bisogno di un
+    /// servizio grafico: la usa la gamba managed in headless (dove il servizio è Null e
+    /// quindi non c'è bridge). Registra l'hook C→C# (solo se il client lo vuole) e passa
+    /// verbo/argomenti come le altre gambe.</summary>
+    public static int PaletteCommandInC(string verb, object?[] args, bool[]? isStr)
+    {
+        try
+        {
+            if (!s_palHookSet)
+            {
+                if (s_palHookPtr == IntPtr.Zero) s_palHookPtr = Marshal.GetFunctionPointerForDelegate(s_palHook);
+                gmb_palette_set_managed_hook(s_palHookPtr);
+                s_palHookSet = true;
+            }
+            int n = args?.Length ?? 0;
+            var strPtrs = new IntPtr[n == 0 ? 1 : n];
+            var strKeep = new IntPtr[n == 0 ? 1 : n];
+            var dbls = new double[n == 0 ? 1 : n];
+            var flags = new byte[n == 0 ? 1 : n];
+            for (int i = 0; i < n; i++)
+            {
+                if (isStr != null && i < isStr.Length && isStr[i])
+                {
+                    string? sv = args![i] as string ?? (args[i] != null ? Convert.ToString(args[i]) : "");
+                    strKeep[i] = Marshal.StringToHGlobalAnsi(sv ?? "");
+                    strPtrs[i] = strKeep[i];
+                    flags[i] = 1;
+                }
+                else
+                {
+                    try { dbls[i] = args != null && args[i] != null ? Convert.ToDouble(args[i]) : 0.0; } catch { dbls[i] = 0.0; }
+                }
+            }
+            var sp = Marshal.AllocHGlobal(IntPtr.Size * (n == 0 ? 1 : n));
+            var dp = Marshal.AllocHGlobal(sizeof(double) * (n == 0 ? 1 : n));
+            var fp = Marshal.AllocHGlobal(n == 0 ? 1 : n);
+            try
+            {
+                for (int i = 0; i < n; i++) Marshal.WriteIntPtr(sp, i * IntPtr.Size, strPtrs[i]);
+                Marshal.Copy(dbls, 0, dp, n == 0 ? 1 : n);
+                Marshal.Copy(flags, 0, fp, n == 0 ? 1 : n);
+                return gmb_palette_command_n(verb.ToUpperInvariant(), sp, dp, n, fp);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(sp); Marshal.FreeHGlobal(dp); Marshal.FreeHGlobal(fp);
+                for (int i = 0; i < n; i++) if (strKeep[i] != IntPtr.Zero) Marshal.FreeHGlobal(strKeep[i]);
+            }
+        }
+        catch { return -1; }
+    }
+    private delegate void gmb_palette_managed_hook_t(string subId);
     [DllImport(Lib, CharSet = CharSet.Ansi)] private static extern IntPtr gmb_tui_add_textinput(int x, int y, int w, string initial);
     public void UiAddTextInput(int x, int y, int w, string initial) { try { gmb_tui_add_textinput(x, y, w, initial ?? ""); } catch { } }
     [DllImport(Lib)] private static extern int gmb_tui_control_selrow(int i);
@@ -514,7 +632,7 @@ public sealed class CGfxGraphicsService : IGraphicsService
     public void FormSetLastStyleC(string spec) => gmb_form_set_last_style(spec);
     public void FormSetLastStyleForHandleC(int handle, string spec) => gmb_form_apply_style_handle(handle, spec);
     public double FormControlGetC(string name, string prop) { try { return gmb_form_control_get(name, prop); } catch { return 0; } }
-    public void FormControlSetC(string name, string prop, double num, string str) => gmb_form_control_set(name, prop, num, str ?? "");
+    public void FormControlSetC(string name, string prop, double num, string str) { gmb_form_control_set(name, prop, num, str ?? ""); }
     public string FormControlGetStrC(string name, string prop) { try { return System.Runtime.InteropServices.Marshal.PtrToStringAnsi(gmb_form_control_get_str(name, prop)) ?? ""; } catch { return ""; } }
     public void FormControlMoveC(string name, int x, int y, int w, int h) => gmb_form_control_move(name, x, y, w, h);
     public void FormControlFocusC(string name) => gmb_form_control_focus(name);

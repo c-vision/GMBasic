@@ -426,11 +426,32 @@ static void form_inspector(void)
     gmb_inspector_draw_pixels();
 }
 
+/* VISTA TESTUALE — il modello resta aggiornato anche senza frame.
+ *
+ * Le righe di una LISTBOX in `mode=markdown|diff|plain` e il numero in `listcount`
+ * nascono dal LAYOUT della vista, che dipende dalla larghezza del controllo. Il
+ * frame lo fa a ogni giro, ma un programma lineare (o un MiniTest) legge con
+ * `CONTROL GET … "listcount"` SUBITO DOPO `CONTROL SET … "text"`, senza aver mai
+ * disegnato: prima restava 0 sulle gambe managed e su quella pixel. Qui la vista
+ * viene riallineata con la larghezza corrente: `gmb_textview_layout` ricalcola
+ * solo quando la larghezza cambia davvero, quindi è idempotente e a costo zero
+ * sul percorso caldo. */
+static void form_sync_textview(gmb_widget_t* w)
+{
+#ifdef GMB_WITH_UI
+    if (w && w->base.ctrl_kind == GMB_CK_LISTBOX && w->tv && w->base.width > 0)
+        gmb_listbox_sync((gmb_listbox_t*)w, w->base.width);
+#else
+    (void)w;   /* variante MINIMA: la vista testuale è dell'UI (niente GMB_WITH_UI) */
+#endif
+}
+
 /* COMANDI (`Ctrl+K`): overlay sopra il frame. Il pump gira QUI, nel frame, mai nel
  * percorso del tasto: l'azione scelta viene eseguita come TASK del GPM. */
 static void form_palette(void)
 {
     if (!gmb_ui_palette_wired()) return;
+    gmb_palette_note_frame();   /* d'ora in poi le azioni le esegue QUESTO frame */
     gmb_palette_pump();
     if (gmb_palette_is_open()) gmb_palette_draw_pixels();
 }
@@ -905,8 +926,12 @@ static void style_apply_view_mode(gmb_widget_t* w, const char* spec)
     if (!strcasestr(spec, "mode=") && !strcasestr(spec, "virtual=")) return;
     int nm = gmb_textview_style_mode(spec, w->tv_mode);
     if (nm == w->tv_mode) return;
+#ifdef GMB_WITH_UI
     const char* keep = w->tv ? gmb_textview_source_text((gmb_textview_t*)w->tv) : NULL;
     gmb_listbox_set_text((gmb_listbox_t*)w, keep, nm);
+#else
+    (void)0;   /* variante MINIMA: vista testuale dell'UI (niente GMB_WITH_UI) */
+#endif
     w->tv_mode = nm;
 }
 
@@ -1378,7 +1403,9 @@ static void draw_one_widget(gmb_widget_t* wd, float sc)
             unsigned acc = (s->accent & 0xFFFFFFu) ? s->accent : s->fill_hover;
             /* Vista testuale virtuale: la larghezza utile è in CELLE (il rect qui
              * è in pixel) — la stessa che usa il renderer a celle. */
+#ifdef GMB_WITH_UI
             if (wd->tv) gmb_listbox_sync(wd, cwl > 0 ? w / cwl : w);
+#endif
             if (soft) ui_soft_shadow(x, y, w, h, rr);
             ui_fill_card(x, y, w, h, rr, s);
             GMB_GFX_STROKE_RRECT(x, y, w, h, rr, s->border);
@@ -1930,10 +1957,12 @@ void gmb_form_note_handle(int handle) { g_last_handle = handle; g_last_added = -
 static void sync_layout_to_tui(const char* name, const char* spec)
 {
     if (!name || !*name || !spec) return;
+#ifdef GMB_WITH_UI
     { extern gmb_control_t* gmb_tui_control_find_by_name(const char*);
       extern void gmb_control_apply_layout_spec(gmb_control_t*, const char*);
       gmb_control_t* t = gmb_tui_control_find_by_name(name);
       if (t) gmb_control_apply_layout_spec(t, spec); }
+#endif
 }
 
 /* Applica le clausole dichiarate (NAME/STYLE/metric/…) all'ULTIMO controllo creato,
@@ -1942,10 +1971,22 @@ static void sync_layout_to_tui(const char* name, const char* spec)
 void gmb_form_apply_last_style(const char* spec)
 {
     if (!spec) return;
-    if (g_last_is_tui) {
+    /* Il controllo appena creato può vivere nel registry TUI anche quando
+     * `g_last_is_tui` è 0: le factory polimorfiche LISTBOX/COMBOBOX chiamano
+     * `gmb_form_note_handle` (che ne fa parte) e poi AZZERANO il flag per evitare la
+     * collisione fra gli handle TUI e quelli dei widget pixel. Il flag quindi non dice
+     * dove sta il controllo: lo si cerca per handle nei due registri, e solo se non è in
+     * nessuno si usa il flag come ripiego. Senza, `LISTBOX … NAME "log" STYLE …` su VM/C
+     * applicava NAME/STYLE ai widget pixel: il controllo TUI restava senza nome
+     * (`CONTROL SET "log","text",…` non trovava nulla) e senza `mode=markdown`. */
+    {
         extern void gmb_control_apply_style_handle(int, const char*);
-        gmb_control_apply_style_handle(g_last_handle, spec);
-        return;
+        int in_form = 0;
+        for (int i = 0; i < g_nwid && !in_form; i++) if (g_wid[i].base.handle == g_last_handle) in_form = 1;
+        for (int i = 0; i < g_nbtn && !in_form; i++) if (g_btns[i].base.handle == g_last_handle) in_form = 1;
+        /* non è in un registro pixel: il controllo creato per ultimo è TUI (il flag
+         * `g_last_is_tui` è solo un indizio, non la verità — vedi sopra). */
+        if (!in_form) { gmb_control_apply_style_handle(g_last_handle, spec); return; }
     }
     for (int i = 0; i < g_nwid; i++) if (g_wid[i].base.handle == g_last_handle) {
         style_apply(&g_wid[i].style, spec); apply_base_props(&g_wid[i], spec, i); style_apply_view_mode(&g_wid[i], spec);
@@ -2339,9 +2380,31 @@ static const char* control_extra_get(gmb_control_t* c, const char* key)
     return NULL;
 }
 
+/* Lookup di un controllo TUI per NOME o per HANDLE. `LISTBOX … INTO h` restituisce
+ * l'HANDLE del controllo (parità con C99Native), quindi le gambe managed usano spesso
+ * `CONTROL GET h, …` con h numerico: senza questo ramo la ricerca per nome falliva
+ * (nome "" = nessun controllo) e letture/scritture restavano mute. Il nome simbolico
+ * resta prioritario; il ramo numerico scatta solo su una stringa di sole cifre. */
+static gmb_control_t* tui_find_by_name_or_handle(const char* name)
+{
+    if (!name || !*name) return NULL;
+    gmb_control_t* by_name = gmb_tui_control_find_by_name(name);
+    if (by_name) return by_name;
+    int all_digits = 1;
+    for (const char* q = name; *q; q++) if (*q < '0' || *q > '9') { all_digits = 0; break; }
+    if (!all_digits) return NULL;
+    /* handle numerico: solo con l'UI (registro TUI). La variante MINIMA (senza
+     * GMB_WITH_UI) ha i rami TUI compilati fuori e non deve referenziare quei simboli. */
+#ifdef GMB_WITH_UI
+    { extern gmb_control_t* gmb_tui_control_by_handle_any(int); return gmb_tui_control_by_handle_any(atoi(name)); }
+#else
+    return NULL;
+#endif
+}
+
 static void tui_ctrl_set(const char* name, const char* prop, double num, const char* str)
 {
-    gmb_control_t* c = gmb_tui_control_find_by_name(name); if (!c || !prop) return;
+    gmb_control_t* c = tui_find_by_name_or_handle(name); if (!c || !prop) return;
     /* rect PRIMA della modifica: se il controllo si sposta/nasconde va ripulito anche
      * il vecchio rettangolo (repaint incrementale). */
     int ox0, oy0, ow0, oh0; gmb_control_paint_rect(c, &ox0, &oy0, &ow0, &oh0);
@@ -2363,6 +2426,10 @@ static void tui_ctrl_set(const char* name, const char* prop, double num, const c
             for (char* tk=strtok_r(buf,"|",&save); tk && n<128; tk=strtok_r(NULL,"|",&save)) arr[n++]=tk;
 #ifdef GMB_WITH_UI
             gmb_listbox_set_items((gmb_listbox_t*)c->user,(const char* const*)arr,n);
+            /* righe subito leggibili anche senza frame (vedi form_sync_textview):
+             * una lista TUI non ha `tv`, ma `gmb_listbox_set_items` aggiorna
+             * `nitems` del widget, che è quello che `listcount` restituisce. */
+            if (c->width > 0) gmb_listbox_sync((gmb_listbox_t*)c->user, c->width);
 #else
             gmb_ui_missing_warn();
 #endif
@@ -2384,7 +2451,11 @@ static void tui_ctrl_set(const char* name, const char* prop, double num, const c
                     : !strcasecmp(prop,"diff")     ? GMB_TV_DIFF : -1;
         if (c->ctrl_kind==GMB_CK_LISTBOX && c->user) {
 #ifdef GMB_WITH_UI
-            gmb_listbox_set_text((gmb_listbox_t*)c->user, str, tv_mode);
+            gmb_widget_t* lw = (gmb_widget_t*)c->user;
+            /* `mode` non dichiarato: vale quello dello STYLE (`tv_mode`), mai 0. */
+            gmb_listbox_set_text((gmb_listbox_t*)lw, str, tv_mode < 0 ? lw->tv_mode : tv_mode);
+            /* righe e listcount subito leggibili, senza attendere un frame */
+            if (c->width > 0) gmb_listbox_sync((gmb_listbox_t*)c->user, c->width);
 #else
             gmb_ui_missing_warn();
 #endif
@@ -2464,7 +2535,7 @@ static void tui_ctrl_set(const char* name, const char* prop, double num, const c
 }
 static double tui_ctrl_get(const char* name, const char* prop)
 {
-    gmb_control_t* c = gmb_tui_control_find_by_name(name); if (!c || !prop) return 0;
+    gmb_control_t* c = tui_find_by_name_or_handle(name); if (!c || !prop) return 0;
     if (!strcasecmp(prop,"left")||!strcasecmp(prop,"x")) return c->x;
     if (!strcasecmp(prop,"top")||!strcasecmp(prop,"y")) return c->y;
     if (!strcasecmp(prop,"width")||!strcasecmp(prop,"w")) return c->width;
@@ -2478,7 +2549,18 @@ static double tui_ctrl_get(const char* name, const char* prop)
     if (!strcasecmp(prop,"metric")||!strcasecmp(prop,"coordmode")) return c->coord_mode;
     if (!strcasecmp(prop,"value")||!strcasecmp(prop,"selected")||!strcasecmp(prop,"index")||!strcasecmp(prop,"listindex")) return tui_ctrl_value(c);
     if (!strcasecmp(prop,"listcount")) {
-        if (c->ctrl_kind==GMB_CK_LISTBOX) return (double)((gmb_widget_t*)c->user)->nitems;
+        if (c->ctrl_kind==GMB_CK_LISTBOX) { gmb_widget_t* lw=(gmb_widget_t*)c->user;
+            /* Vista testuale: il numero di righe DELLA VISTA si conosce solo dopo
+             * un giro di layout (che dipende dalla larghezza del controllo e che il
+             * frame faceva, ma che prima del primo frame non avveniva → listcount=0).
+             * Qui è idempotente: fino a `gmb_listbox_sync` non si materializza nulla. */
+#ifdef GMB_WITH_UI
+            extern void gmb_listbox_sync(gmb_listbox_t*, int);
+            if (lw->tv && c->width > 0) gmb_listbox_sync((gmb_listbox_t*)lw, c->width);
+#else
+            (void)lw;
+#endif
+            return (double)lw->nitems; }
         if (c->ctrl_kind==GMB_CK_COMBOBOX) return (double)((gmb_widget_t*)c->user)->nitems;
         return 0;
     }
@@ -2522,7 +2604,7 @@ static double tui_ctrl_get(const char* name, const char* prop)
 }
 static const char* tui_ctrl_get_str(const char* name, const char* prop)
 {
-    gmb_control_t* c = gmb_tui_control_find_by_name(name); if (!c || !prop) return "";
+    gmb_control_t* c = tui_find_by_name_or_handle(name); if (!c || !prop) return "";
     if (!strcasecmp(prop,"caption")||!strcasecmp(prop,"text")||!strcasecmp(prop,"label")) {
         /* LISTBOX in vista virtuale: "text" = riga CORRENTE della vista (markdown
          * ripulito / riga di diff) — è così che si legge ciò che l'utente vede. */
@@ -2567,8 +2649,12 @@ static const char* tui_ctrl_get_str(const char* name, const char* prop)
 void gmb_form_control_set(const char* name, const char* prop, double num, const char* str)
 {
     int b; int i = ctrl_find(name, &b);
-    if (i < 0) { tui_ctrl_set(name, prop, num, str); return; }
     if (!prop) return;
+    /* Controllo non nel registro FORM: lo cerca il registro TUI (nomi e handle). Prima
+     * si tornava subito e il ramo "text" più sotto (vista testuale della LISTBOX TUI)
+     * restava irraggiungibile, e senza l'uscita anticipata `i = -1` faceva indicizzare
+     * `g_wid[-1]`. */
+    if (i < 0) { tui_ctrl_set(name, prop, num, str); return; }
     /* rect prima della modifica (per il repaint incrementale) */
     int ox0, oy0, ow0, oh0; form_control_px_rect(b ? &g_btns[i].base : &g_wid[i].base, &ox0, &oy0, &ow0, &oh0);
     gmb_widget_t* w = b ? NULL : &g_wid[i];
@@ -2599,8 +2685,27 @@ void gmb_form_control_set(const char* name, const char* prop, double num, const 
          * conservano il significato storico di "text" = etichetta. */
         int tv_mode = !strcasecmp(prop, "markdown") ? GMB_TV_MARKDOWN
                     : !strcasecmp(prop, "diff")     ? GMB_TV_DIFF : -1;
+        /* Il registro FORM può contenere un widget STATICO soltanto (g_wid). Se il nome non
+         * c'è oppure il controllo è nel registro TUI, il testo va alla vista della LISTBOX
+         * TUI: la ricerca di `tui_ctrl_set` è per NOME (qui `ctrl_find` ha già fallito). */
+        extern gmb_control_t* gmb_tui_control_find_by_name(const char*);
+        if (!w) {
+            gmb_control_t* tc = name ? gmb_tui_control_find_by_name(name) : NULL;
+            if (tc) { tui_ctrl_set(name, prop, num, str); g_dirty = 1; return; }
+        }
         if (w && w->base.ctrl_kind == GMB_CK_LISTBOX) {
-            if (str) gmb_listbox_set_text((gmb_listbox_t*)w, str, tv_mode);
+            /* Variante MINIMA (senza GMB_WITH_UI): `gmb_listbox_*` non c'è, come nel
+             * gemello TUI qui sopra (`gmb_ui_missing_warn`). */
+#ifdef GMB_WITH_UI
+            /* `mode` non dichiarato: vale quello dello STYLE (`tv_mode`), mai 0. */
+            if (str) gmb_listbox_set_text((gmb_listbox_t*)w, str, tv_mode < 0 ? w->tv_mode : tv_mode);
+            /* il modello va riallineato SUBITO: le gambe managed leggono il
+             * `listcount` senza passare da un frame (vedi form_sync_textview). */
+            form_sync_textview(w);
+#else
+            (void)str; (void)tv_mode;
+            gmb_ui_missing_warn();
+#endif
         }
         else if (str) { if (w) { snprintf(w->label, sizeof(w->label), "%s", str); if (w->strptr || w->kind == W_TEXT) wd_set_str(w, str); } else snprintf(t->label, sizeof(t->label), "%s", str); }
     }
@@ -2662,7 +2767,11 @@ double gmb_form_control_get(const char* name, const char* prop)
      * due registry che il percorso pixel non esponeva → CONTROL GET … "handle" = 0. */
     else if (!strcasecmp(prop, "handle"))                           return (double)(w ? w->base.handle : t->base.handle);
     else if (!strcasecmp(prop, "value") || !strcasecmp(prop, "selected") || !strcasecmp(prop, "index") || !strcasecmp(prop, "listindex")) return w ? wd_num(w) : 0;
-    else if (!strcasecmp(prop, "listcount")) return w ? w->nitems : 0;
+    else if (!strcasecmp(prop, "listcount")) {
+        /* Vedi form_sync_textview: idempotente, nessun costo sul percorso caldo. */
+        form_sync_textview(w);
+        return w ? w->nitems : 0;
+    }
     /* Stile della riga corrente di una LISTBOX in vista virtuale (GMB_TV_S_*). */
     else if (!strcasecmp(prop, "rowstyle"))
         return (w && w->base.ctrl_kind == GMB_CK_LISTBOX && w->tv)
