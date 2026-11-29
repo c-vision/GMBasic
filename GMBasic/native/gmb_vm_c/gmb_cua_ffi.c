@@ -17,6 +17,7 @@
  */
 #include "gmb_cua_runtime.h"
 #include "gmb_compress.h"   /* ARCHIVE: ZIP/UNZIP store-format (gmb_compress.c) */
+#include "gmb_grep.h"       /* GREP: motore di ricerca (gmb_grep.c) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -169,6 +170,73 @@ const char* ofx_browser_console(const char* clear)               { return cua_re
 const char* ofx_browser_auth(const char* op, const char* name)
 {
     return cua_ret_str(gmb_cua_browser_auth(op ? op : "", name ? name : ""));
+}
+
+/* ---- GREP: motore C gmb_grep.c (count_path / matches_arr / files_arr) ----
+ * MATCHES/FILES ritornano ARRAY OF STRING (ABI C99: gmb_string_t* __out + canale
+ * stringa). Il wrapper BASIC chiede il numero di elementi e poi ognuno: la ricerca è
+ * memorizzata in una cache per-thread keyed su (kind,pattern,path), così n+1 chiamate
+ * non rieseguono la scansione n volte. */
+typedef struct { gmb_string_t* a; gmb_int_t n; char* key; } cua_grep_cache_t;
+static GMB_CUA_TLS cua_grep_cache_t g_grep;
+
+static void cua_grep_clear(void)
+{
+    if (g_grep.a)
+    {
+        for (gmb_int_t i = 0; i < g_grep.n; i++)
+            if (g_grep.a[i].data) free(g_grep.a[i].data);
+        free(g_grep.a);
+    }
+    free(g_grep.key);
+    g_grep.a = NULL;
+    g_grep.n = 0;
+    g_grep.key = NULL;
+}
+
+static gmb_string_t* cua_grep_cached(const char* pattern, const char* path, int kind, gmb_int_t* n)
+{
+    char key[8192];
+    snprintf(key, sizeof(key), "%d|%s|%s", kind, pattern ? pattern : "", path ? path : "");
+    if (g_grep.key && strcmp(g_grep.key, key) == 0) { *n = g_grep.n; return g_grep.a; }
+    cua_grep_clear();
+    g_grep.a = (kind == 1)
+        ? gmb_grep_files_arr(pattern ? pattern : "", path ? path : "", &g_grep.n)
+        : gmb_grep_matches_arr(pattern ? pattern : "", path ? path : "", &g_grep.n);
+    g_grep.key = strdup(key);
+    *n = g_grep.n;
+    return g_grep.a;
+}
+
+int64_t ofx_grep_count(const char* pattern, const char* path)
+{
+    return (int64_t)gmb_grep_count_path(pattern ? pattern : "", path ? path : "");
+}
+int64_t ofx_grep_matches_n(const char* pattern, const char* path)
+{
+    gmb_int_t n = 0;
+    cua_grep_cached(pattern, path, 0, &n);
+    return (int64_t)n;
+}
+const char* ofx_grep_matches_i(const char* pattern, const char* path, int64_t idx)
+{
+    gmb_int_t n = 0;
+    gmb_string_t* a = cua_grep_cached(pattern, path, 0, &n);
+    if (!a || idx < 0 || idx >= n) return "";
+    return cua_ret_cstr(a[idx].data ? a[idx].data : "");
+}
+int64_t ofx_grep_files_n(const char* pattern, const char* path)
+{
+    gmb_int_t n = 0;
+    cua_grep_cached(pattern, path, 1, &n);
+    return (int64_t)n;
+}
+const char* ofx_grep_files_i(const char* pattern, const char* path, int64_t idx)
+{
+    gmb_int_t n = 0;
+    gmb_string_t* a = cua_grep_cached(pattern, path, 1, &n);
+    if (!a || idx < 0 || idx >= n) return "";
+    return cua_ret_cstr(a[idx].data ? a[idx].data : "");
 }
 
 /* ---- ARCHIVE (ZIP/UNZIP): motore C gmb_compress.c, gia' in libgmb_bsp ----

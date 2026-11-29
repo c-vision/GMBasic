@@ -6250,6 +6250,11 @@ static const char* fn_ret_ctype(ctx_t* c, const fn_info_t* fn) {
 static int fn_ret_is_arr(const fn_info_t* fn) {
     return fn && fn->stmt && fn->stmt->func_ret_type && strcmp(fn->stmt->func_ret_type, "ARRAY") == 0;
 }
+/* 1 se il ritorno array e' `AS ARRAY OF STRING`: l'ABI usa gmb_string_t* __out (canale
+ * gmb_lambda_ret_str_*), non double*. */
+static int fn_ret_arr_elem_str(const fn_info_t* fn) {
+    return fn && fn->stmt && fn->stmt->func_ret_elem_str;
+}
 /* Ritorno con rank esplicito (`FUNCTION F() AS DOUBLE(,)`): ABI come gli array (void +
  * canale thread-local), ma il valore e' una matrice flat + dimensioni. */
 static int fn_ret_is_mat(const fn_info_t* fn) {
@@ -15193,7 +15198,10 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
                 emit_variadic_pack(c, fn, args, fixed_count, variadic_argc, line);
                 emit_arr_arg_lowers(c, fn, fixed_count, NULL);
             }
-            if (ret_arr_call) sb_put(&c->out, (fixed_count > 0 || is_variadic_last) ? ", NULL); gmb_lambda_ret_ptr_get(); })" : "NULL); gmb_lambda_ret_ptr_get(); })");
+            if (ret_arr_call) {
+                sb_put(&c->out, (fixed_count > 0 || is_variadic_last) ? ", NULL); " : "NULL); ");
+                sb_put(&c->out, fn_ret_arr_elem_str(fn) ? "gmb_lambda_ret_str_get(); })" : "gmb_lambda_ret_ptr_get(); })");
+            }
             else sb_put(&c->out, ")");
             if (ncombo > 1 && combo < ncombo - 1) sb_put(&c->out, " : ");
         }
@@ -24402,11 +24410,15 @@ static void st_return(ctx_t* c, gmb_stmt_t* s) {
             if (av && av->is_array) {
                 /* Chiamata come ESPRESSIONE (`DIM x() = F(...)`): il call site passa
                  * __out = NULL e la funzione alloca l'array esatto, pubblicandolo nel canale
-                 * thread-local insieme alla lunghezza (2026-11-03). */
+                 * thread-local insieme alla lunghezza (2026-11-03). Per ARRAY OF STRING il
+                 * canale e' quello stringa e l'elemento e' gmb_string_t. */
+                int _estr = fn_ret_arr_elem_str(c->cur_fn);
                 ind(c);
                 sb_put(&c->out, "if (!__out) { gmb_int_t __rn = (gmb_int_t)(");
                 emit_arr_len_of(c, av);
-                sb_put(&c->out, "); if (__rn < 1) __rn = 1; __out = (gmb_double_t*)malloc(sizeof(gmb_double_t) * (size_t)__rn); gmb_lambda_ret_ptr_set(__out); }\n");
+                sb_printf(&c->out, "); if (__rn < 1) __rn = 1; __out = (%s*)malloc(sizeof(%s) * (size_t)__rn); %s(__out); }\n",
+                          _estr ? "gmb_string_t" : "gmb_double_t", _estr ? "gmb_string_t" : "gmb_double_t",
+                          _estr ? "gmb_lambda_ret_str_set" : "gmb_lambda_ret_ptr_set");
                 ind(c);
                 sb_put(&c->out, "gmb_lambda_ret_len_set((gmb_int_t)(");
                 emit_arr_len_of(c, av);
@@ -24422,16 +24434,20 @@ static void st_return(ctx_t* c, gmb_stmt_t* s) {
             }
             /* RETURN { e0, ..., en } → letterale-array: scrivi ogni elemento in __out */
             if (s->ret_value->kind == GMB_EXPR_CALL && s->ret_value->var && strcmp(s->ret_value->var, "_array_") == 0) {
+                int _estr = fn_ret_arr_elem_str(c->cur_fn);
                 ind(c);
-                sb_printf(&c->out, "if (!__out) { __out = (gmb_double_t*)malloc(sizeof(gmb_double_t) * %d); gmb_lambda_ret_ptr_set(__out); }\n",
-                          s->ret_value->nargs > 0 ? s->ret_value->nargs : 1);
+                sb_printf(&c->out, "if (!__out) { __out = (%s*)malloc(sizeof(%s) * %d); %s(__out); }\n",
+                          _estr ? "gmb_string_t" : "gmb_double_t", _estr ? "gmb_string_t" : "gmb_double_t",
+                          s->ret_value->nargs > 0 ? s->ret_value->nargs : 1,
+                          _estr ? "gmb_lambda_ret_str_set" : "gmb_lambda_ret_ptr_set");
                 ind(c);
                 sb_printf(&c->out, "gmb_lambda_ret_len_set(%d);\n", s->ret_value->nargs);
                 for (int __k = 0; __k < s->ret_value->nargs; __k++) {
                     ind(c);
-                    sb_printf(&c->out, "__out[%d] = (gmb_double_t)(", __k);
+                    if (_estr) sb_printf(&c->out, "__out[%d] = ", __k);
+                    else sb_printf(&c->out, "__out[%d] = (gmb_double_t)(", __k);
                     emit_expr(c, s->ret_value->args[__k]);
-                    sb_put(&c->out, ");\n");
+                    sb_put(&c->out, _estr ? ";\n" : ");\n");
                 }
                 ind(c); sb_put(&c->out, "return;\n");
                 return;
@@ -35617,7 +35633,10 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
             }
         }
     }
-    if (fn_ret_out_abi(fn)) sb_put(&c->out, (s->n_params || has_ctx || is_lctx || is_lamv || fn->cls_owner[0]) ? ", double* __out" : "double* __out");
+    if (fn_ret_out_abi(fn)) sb_put(&c->out,
+        (s->n_params || has_ctx || is_lctx || is_lamv || fn->cls_owner[0])
+            ? (fn_ret_arr_elem_str(fn) ? ", gmb_string_t* __out" : ", double* __out")
+            : (fn_ret_arr_elem_str(fn) ? "gmb_string_t* __out" : "double* __out"));
     sb_put(&c->out, ") {\n");
     c->indent = 1;
     /* STACK TRACE BASIC: frame della procedura nello stack delle chiamate, aggiornato a ogni
@@ -38446,7 +38465,9 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             }
         }
         if (fn_ret_out_abi(&c->fns[i]))
-            sb_put(&proto, (s->n_params || has_ctx || is_lctx || is_lamv || c->fns[i].cls_owner[0]) ? ", double* __out" : "double* __out");
+            sb_put(&proto, (s->n_params || has_ctx || is_lctx || is_lamv || c->fns[i].cls_owner[0])
+                ? (fn_ret_arr_elem_str(&c->fns[i]) ? ", gmb_string_t* __out" : ", double* __out")
+                : (fn_ret_arr_elem_str(&c->fns[i]) ? "gmb_string_t* __out" : "double* __out"));
         sb_put(&proto, ");\n");
         /* 2026-09-03: prototipo callback dtor (SUB DESTRUCTOR di classe) — usata dal
          * wrapper _NEW (gmb_obj_set_dtor) che può essere emesso PRIMA del corpo del
@@ -38536,9 +38557,11 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             else sb_put(&proto, "gmb_double_t ");
             sb_ident(&proto, fa->stmt->func_params[k]);
         }
-        /* Ritorno ARRAY (2026-11-02): la funzione e' `void (..., double* __out)`; l'adapter
-         * gmb_fn_t deve esporre lo stesso slot finale (callback 144/145 nominati). */
-        if (fa_ret_arr) sb_put(&proto, ", double* __out");
+        /* Ritorno ARRAY (2026-11-02): la funzione e' `void (..., <elem>* __out)`; l'adapter
+         * gmb_fn_t deve esporre lo stesso slot finale (callback 144/145 nominati). Per
+         * ARRAY OF STRING l'elemento e' gmb_string_t: un `double*` qui passava un puntatore
+         * incompatibile alla funzione (errore fatale con clang severo). */
+        if (fa_ret_arr) sb_put(&proto, fn_ret_arr_elem_str(fa) ? ", gmb_string_t* __out" : ", double* __out");
         sb_put(&proto, ") { (void)__fu; ");
         if (!fa_ret_arr) sb_put(&proto, "return ");
         sb_put(&proto, "gmb_user_");

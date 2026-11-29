@@ -1239,6 +1239,11 @@ gmb_int_t gmb_lambda_ret_len_get(void) { return g_lambda_ret_len; }
 void gmb_lambda_ret_len_set(gmb_int_t n) { g_lambda_ret_len = n; }
 gmb_double_t* gmb_lambda_ret_ptr_get(void) { return g_lambda_ret_ptr; }
 void gmb_lambda_ret_ptr_set(gmb_double_t* p) { g_lambda_ret_ptr = p; }
+/* Canale PARALLELO per i ritorni ARRAY OF STRING (le stringhe C99 sono gmb_string_t,
+ * non double). Stessa lunghezza di gmb_lambda_ret_len. */
+static gmb_string_t* g_lambda_ret_str_ptr;
+gmb_string_t* gmb_lambda_ret_str_get(void) { return g_lambda_ret_str_ptr; }
+void gmb_lambda_ret_str_set(gmb_string_t* p) { g_lambda_ret_str_ptr = p; }
 gmb_int_t gmb_lambda_ret_dim_get(int axis) { return (axis >= 0 && axis < 8) ? g_lambda_ret_dims[axis] : 0; }
 void gmb_lambda_ret_dims_set(gmb_int_t d0, gmb_int_t d1) { g_lambda_ret_dims[0] = d0; g_lambda_ret_dims[1] = d1; }
 void gmb_lambda_ret_dim_set(int axis, gmb_int_t v) { if (axis >= 0 && axis < 8) g_lambda_ret_dims[axis] = v; }

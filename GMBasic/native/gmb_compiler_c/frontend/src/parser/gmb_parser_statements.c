@@ -1826,7 +1826,17 @@ static gmb_stmt_t* gmb_p_parse_stmt_impl(gmb_parser_t* p, bool* multiline)
                         if (rr && gmb_keyword_tok(rr) == GMB_TOK_Array) s->func_val_ret_is_arr = 1;
                     }
                 } else if (!ret_matrix) {
-                    gmb_p_adv(p);
+                    /* `AS ARRAY OF STRING`: registra l'ELEMENTO (prima veniva scartato e
+                     * l'emettitore assumeva double). Consuma ARRAY [OF <tipo>]. */
+                    if (rt->kind == GMB_TOK_Array || gmb_p_tok_is_keyword(rt, "Array")) {
+                        const gmb_token_t* el = gmb_consume_array_of(p);
+                        if (el && gmb_p_tok_is_string_type_name(el)) {
+                            s->func_ret_elem_str = 1;
+                            gmb_p_adv(p);   /* consuma il tipo elemento */
+                        }
+                    } else {
+                        gmb_p_adv(p);
+                    }
                 }
             }
         }
@@ -2612,6 +2622,15 @@ if (gmb_tk_rem_vari_in(t->kind)) {
                 char* rb = (char*)malloc((size_t)rt->length + 1);
                 memcpy(rb, rt->lexeme, (size_t)rt->length); rb[rt->length] = 0;
                 s->func_ret_type = rb;
+            }
+            /* `AS ARRAY OF STRING`: registra l'ELEMENTO del ritorno (prima veniva
+             * scartato: l'emettitore assumeva double* __out). */
+            if (rt && (rt->kind == GMB_TOK_Array || gmb_p_tok_is_keyword(rt, "Array"))) {
+                const gmb_token_t* el = gmb_consume_array_of(p);
+                if (el && gmb_p_tok_is_string_type_name(el)) {
+                    s->func_ret_elem_str = 1;
+                    gmb_p_adv(p);   /* consuma il tipo elemento */
+                }
             }
             if (rt && rt->kind == GMB_TOK_Matrix) {
                 /* `AS MATRIX OF (I1, …, In, V)`: rank dagli assi, tipo valore V. */

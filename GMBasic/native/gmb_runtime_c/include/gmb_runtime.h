@@ -72,6 +72,9 @@ void gmb_lambda_ret_len_set(gmb_int_t n);
  * passa `__out == NULL` (la funzione alloca). Vedi gmb_core.c. */
 gmb_double_t* gmb_lambda_ret_ptr_get(void);
 void gmb_lambda_ret_ptr_set(gmb_double_t* p);
+/* Ritorno ARRAY OF STRING: puntatore parallelo (gmb_string_t*) + stessa lunghezza. */
+gmb_string_t* gmb_lambda_ret_str_get(void);
+void gmb_lambda_ret_str_set(gmb_string_t* p);
 /* Dimensioni (rank-2) del valore restituito da `FUNCTION ... AS T(,)` via canale. */
 gmb_int_t gmb_lambda_ret_dim_get(int axis);
 void gmb_lambda_ret_dims_set(gmb_int_t d0, gmb_int_t d1);

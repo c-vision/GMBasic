@@ -175,7 +175,9 @@ public sealed partial class StdLib : IParserRegistry
         // builtin (keyword parsata in Parser.Stmt.Graph.cs).
         CreateVectorDbNamespace();
         CreateSqlNamespace();
-        CreateGrepNamespace();
+        // GREP è FFI in shared/include/grep.inc (dylib libgmb_bsp): il namespace builtin è
+        // stato ritirato il 2026-11-29. Prima IL/PCode restituivano 0 (solo la gamba C era
+        // implementata).
         CreateAsrNamespace();
         // CreateProviderNamespace();  // FUSO in AI (2026-09-03): il registry provider vive nel
         // namespace AI (funzioni AI.X col ritorno + comandi AI ... a spazio). Vedi StdLib.AI.cs.
