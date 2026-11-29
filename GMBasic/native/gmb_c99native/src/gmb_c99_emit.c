@@ -5529,7 +5529,13 @@ static int prop_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
                     }
                 }
             }
-            if (v && !v->gkind && !s->dim_type && !v->matrix_handle && v->type != TY_STR && etype(c, s->value) == TY_STR) { v->type = TY_STR; changed = 1; }
+            /* Propagazione del tipo dall'assegnazione: NON si applica a una variabile
+             * DICHIARATA con `AS <tipo>` (v->decl_type): il tipo dichiarato vince e un valore
+             * di famiglia diversa è un errore (o una coercizione ammessa: numero→STRING).
+             * Prima `DIM i AS LONG : i = "12abc"` veniva silenziosamente RITIPIZZATA a stringa
+             * (gmb_string_t) — cioè il tipo dichiarato era perso, come sul lato stringa prima
+             * del fix del linker. Ora resta LONG e l'assegnazione è rifiutata sotto. */
+            if (v && !v->gkind && !s->dim_type && !v->decl_type[0] && !v->matrix_handle && v->type != TY_STR && etype(c, s->value) == TY_STR) { v->type = TY_STR; changed = 1; }
             /* assegnamento del risultato di una FUNCTION ... AS FUNCTION() → valore funzione */
             if (v && !v->gkind && s->value && s->value->kind == GMB_EXPR_CALL && s->value->var) {
                 fn_info_t* f = find_fn(c, s->value->var);
@@ -18757,9 +18763,14 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
     int is_macro_rhs = value && value->kind == GMB_EXPR_CALL && value->var && strcmp(value->var, "_macro_") == 0;
     if (!v->gkind && !v->boxed_val && !v->vclass[0] && v->type != vt && vt != TY_VAL && !is_macro_rhs) {
         /* 2.8: STRING * N — coercizione implicita numero→stringa (parità IL/PCodeVM).
-         * MQL loose-typing: anche stringa<->numero è coercibile (gmb_double_to_string /
-         * gmb_string_to_double in emissione), non un errore. */
-        int coercible = (v->type == TY_STR && vt == TY_NUM) || (v->type == TY_NUM && vt == TY_STR);
+         * Numero → STRING è sempre coercibile (gmb_double_to_string: `DIM s AS STRING : s = 12.5`
+         * → "12.5", canone). STRINGA → NUMERICO invece è coercibile SOLO per una variabile
+         * IMPLICITA (nessun `AS <tipo>`): una variabile dichiarata con un tipo numerico riceve
+         * solo valori di quella famiglia — `DIM i AS LONG : i = "12abc"` è un errore di
+         * compilazione, come su IL/PCode/VM-C (prima il C99 lo accettava e conservava il testo,
+         * cioè cambiava il tipo della variabile di nascosto). */
+        int coercible = (v->type == TY_STR && vt == TY_NUM)
+                     || (v->type == TY_NUM && vt == TY_STR && !v->decl_type[0]);
         if (!coercible && !(v->fixed_len > 0 && v->type == TY_STR)) {
             c99_fail(c, line, "type mismatch in assegnamento a '%s' (%s vs %s)",
                      target, ctype_name(v->type), ctype_name(vt));
