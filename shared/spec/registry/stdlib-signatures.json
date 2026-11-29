@@ -4963,50 +4963,6 @@
       ]
     },
     {
-      "ns": "ARCHIVE",
-      "name": "UNZIP",
-      "fn": true,
-      "return": "bool",
-      "params": [
-        {
-          "name": "archive",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "dir",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "ARCHIVE",
-      "name": "ZIP",
-      "fn": true,
-      "return": "bool",
-      "params": [
-        {
-          "name": "sources",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "dest",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
       "ns": "ARRAYS",
       "name": "AADD",
       "fn": true,

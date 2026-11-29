@@ -285,8 +285,6 @@ static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {
     { "AI", "WorkflowList", GMB_TOK_WorkflowList },
     { "AI", "WorkflowStatus", GMB_TOK_WorkflowStatus },
     { "AI", "WorkflowSteps", GMB_TOK_WorkflowSteps },
-    { "ARCHIVE", "UNZIP", GMB_TOK_Unzip },
-    { "ARCHIVE", "ZIP", GMB_TOK_Zip },
     { "ARRAYS", "AADD", GMB_TOK_AAdd },
     { "ARRAYS", "ABINARYSEARCH", GMB_TOK_ABinarySearch },
     { "ARRAYS", "ACHUNK", GMB_TOK_AChunk },

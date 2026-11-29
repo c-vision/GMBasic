@@ -343,8 +343,6 @@ static const gmb_builtin_code_row_t gmb_builtin_codes[] = {
     { "APPLYREPLICATION", 1354 },
     { "AppPath", 575 },
     { "Arch", 3811 },
-    { "ARCHIVE.UNZIP", 672 },
-    { "ARCHIVE.ZIP", 671 },
     { "AREDUCE", 517 },
     { "AREVERSE", 521 },
     { "ARGMAX", 809 },
@@ -1774,7 +1772,6 @@ static const gmb_builtin_code_row_t gmb_builtin_codes[] = {
     { "UI.Type", 1374 },
     { "UNIXTIMESTAMP", 292 },
     { "Unregister", 416 },
-    { "UNZIP", 672 },
     { "Upper", 307 },
     { "URLENCODE", 1410 },
     { "USED", 472 },
@@ -1848,7 +1845,6 @@ static const gmb_builtin_code_row_t gmb_builtin_codes[] = {
     { "Y", 394 },
     { "YEAR", 278 },
     { "ZEROS", 1119 },
-    { "ZIP", 671 },
 };
 #define GMB_BUILTIN_CODES_COUNT ((int)(sizeof(gmb_builtin_codes)/sizeof(gmb_builtin_codes[0])))
 #endif

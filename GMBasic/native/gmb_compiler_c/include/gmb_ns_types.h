@@ -277,8 +277,6 @@ static const gmb_ns_type_row_t gmb_ns_types[] = {
     { GMB_TOK_ConnectorCall, 1 },
     { GMB_TOK_ConnectorResources, 1 },
     { GMB_TOK_ConnectorPrompts, 1 },
-    { GMB_TOK_Zip, 0 },
-    { GMB_TOK_Unzip, 0 },
     { GMB_TOK_ASort, 0 },
     { GMB_TOK_AEval, 0 },
     { GMB_TOK_AAdd, 0 },

@@ -16,6 +16,7 @@
  * alla chiamata successiva. Lunghezza illimitata (realloc), non un tetto fisso.
  */
 #include "gmb_cua_runtime.h"
+#include "gmb_compress.h"   /* ARCHIVE: ZIP/UNZIP store-format (gmb_compress.c) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -122,6 +123,19 @@ const char* ofx_browser_console(const char* clear)               { return cua_re
 const char* ofx_browser_auth(const char* op, const char* name)
 {
     return cua_ret_str(gmb_cua_browser_auth(op ? op : "", name ? name : ""));
+}
+
+/* ---- ARCHIVE (ZIP/UNZIP): motore C gmb_compress.c, gia' in libgmb_bsp ----
+ * `gmb_zip_files_semicolon` accetta la lista di sorgenti separata da ';' (stessa forma
+ * della superficie storica). Convenzione C: 0 = OK, -1 = errore; la superficie BASIC
+ * ritorna BIT (-1 = TRUE), come il builtin e come la versione managed. */
+double ofx_archive_zip(const char* sources, const char* dest)
+{
+    return gmb_zip_files_semicolon(sources ? sources : "", dest ? dest : "") == 0 ? -1.0 : 0.0;
+}
+double ofx_archive_unzip(const char* archive, const char* dir)
+{
+    return gmb_unzip_files(archive ? archive : "", dir ? dir : "") == 0 ? -1.0 : 0.0;
 }
 
 /* ---- TOOL / AGENT (motore canonico = C: gmb_cua_runtime.c) ---- */

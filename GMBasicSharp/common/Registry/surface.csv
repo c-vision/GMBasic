@@ -273,8 +273,6 @@ procedure,AI,WorkerSpend,AiWorkerSpend
 procedure,AI,WorkflowList,WorkflowList
 procedure,AI,WorkflowStatus,WorkflowStatus
 procedure,AI,WorkflowSteps,WorkflowSteps
-procedure,ARCHIVE,UNZIP,Unzip
-procedure,ARCHIVE,ZIP,Zip
 procedure,ARRAYS,AADD,AAdd
 procedure,ARRAYS,ABINARYSEARCH,ABinarySearch
 procedure,ARRAYS,ACHUNK,AChunk

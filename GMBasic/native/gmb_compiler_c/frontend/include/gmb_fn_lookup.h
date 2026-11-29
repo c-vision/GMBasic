@@ -1553,8 +1553,6 @@ static const gmb_fn_lookup_row_t gmb_fn_lookup[] = {
     { "UnixTimestamp", GMB_TOK_UnixTimestamp },
     { "UNIXTIMESTAMP", GMB_TOK_UnixTimestamp },
     { "Unregister", GMB_TOK_ProviderUnregister },
-    { "Unzip", GMB_TOK_Unzip },
-    { "UNZIP", GMB_TOK_Unzip },
     { "Upper", GMB_TOK_Upper },
     { "UrlEncode", GMB_TOK_UrlEncode },
     { "URLENCODE", GMB_TOK_UrlEncode },
@@ -1627,8 +1625,6 @@ static const gmb_fn_lookup_row_t gmb_fn_lookup[] = {
     { "YEAR", GMB_TOK_Year },
     { "Yield", GMB_TOK_Yield },
     { "ZEROS", GMB_TOK_TorchZeros },
-    { "Zip", GMB_TOK_Zip },
-    { "ZIP", GMB_TOK_Zip },
 };
 
 /* Nome (grafie StdLib non ambigue o nome enum canonico) → TokenKind; Unknown altrove. */

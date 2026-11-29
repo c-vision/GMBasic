@@ -45,25 +45,8 @@ public sealed partial class StdLib
         RegisterCommand(TokenKind.Unzip, "UNZIP", namespaceName,
             static (parser, ns) => Parser.ParseUnzipStatement(parser, ns));
 
-        var procedures = new ProcedureDefinition[]
-        {
-            // ARCHIVE.ZIP(sources, dest) -> BIT — file/cartelle (sources: ';' o array)
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Zip, "ZIP"),
-                [
-                    new Parameter(-1, T(TokenKind.Identifier, "sources"), new StringType(), noFlags, null, false),
-                    new Parameter(-1, T(TokenKind.Identifier, "dest"), new StringType(), noFlags, null, false)
-                ],
-                new BitType(), TokenKind.Zip),
-
-            // ARCHIVE.UNZIP(archive, dir) -> BIT
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Unzip, "UNZIP"),
-                [
-                    new Parameter(-1, T(TokenKind.Identifier, "archive"), new StringType(), noFlags, null, false),
-                    new Parameter(-1, T(TokenKind.Identifier, "dir"), new StringType(), noFlags, null, false)
-                ],
-                new BitType(), TokenKind.Unzip),
-        };
-
-        RegisterBuiltinNamespace(namespaceName, procedures, ImmutableDictionary<string, DataType>.Empty);
+        // Le 2 letture ZIP/UNZIP sono FFI in shared/include/archive.inc (dylib `gmb_bsp`):
+        // richiedono IMPORT ARCHIVE. I COMANDI legacy ZIP/UNZIP restano builtin.
+        RegisterBuiltinNamespace(namespaceName, [], ImmutableDictionary<string, DataType>.Empty);
     }
 }
