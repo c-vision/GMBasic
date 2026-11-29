@@ -145,6 +145,11 @@ if(NOT WIN32)
         src/gmb_llm_tok.c
         src/gmb_model_io.c
         src/gmb_distill.c
+        # Finetune (wrapper PUL: dlopen della dylib gmb_ai_finetune, nessun subprocess).
+        # Incluso nella dylib per l'ISTANZA UNICA dell'LLM runtime (2026-11-29): lo stato
+        # gmb_ft_* deve essere UNO anche sulle gambe C, altrimenti LLM.FINETUNESTATUS via FFI
+        # leggerebbe la copia statica dell'eseguibile.
+        src/gmb_finetune.c
         src/gmb_ai_decide_local.c
         ../gmb_compiler_c/src/model/gmb_model_quantize.c
         ${LLMENV}/LLMEngine/moe/src/llmengine_moe_quant_alloc.c
