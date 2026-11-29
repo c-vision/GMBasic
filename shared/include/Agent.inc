@@ -198,3 +198,27 @@ PUBLIC CLASS AgentHandle
         END SET
     END PROPERTY
 END CLASS
+
+' =================================================================================================
+'   AGENT (singolare) — loop Brain→Azione CUA (FFI)
+' =================================================================================================
+' `AGENTS` (plurale, sopra) è il proxy OOP dell'agente; `AGENT` (singolare) è il LOOP. Stanno
+' nello stesso file perché sono due namespace dello stesso dominio: l'IMPORT risolve per
+' namespace dichiarato, quindi `IMPORT AGENT` e `IMPORT AGENTS` restano indipendenti.
+'
+' Il loop è il runtime C condiviso (gmb_agent_runtime/gmb_agent_loop.c: gmb_agent_run_goal),
+' esposto da `libgmb_bsp` tramite `ofx_agent_run`. Dal 2026-11-29 il canone è il loop C anche
+' su IL/PCode (prima AGENT.RUN rispondeva con un messaggio fisso senza eseguire il loop).
+'
+' RUN(goal [, max_steps]) -> STRING (log del loop)
+'   goal vuoto             -> "AGENT.RUN: goal mancante"
+'   senza brain registrato -> "brain non disponibile: ..." (errore esplicito)
+'   max_steps default 8, minimo 1.
+
+NAMESPACE AGENT
+
+DECLARE FUNCTION SXF_RUN LIB "gmb_bsp" ALIAS "ofx_agent_run" (goal AS STRING, max_steps AS DOUBLE) AS STRING
+
+PUBLIC FUNCTION RUN(goal AS STRING, OPTIONAL max_steps AS DOUBLE = 8) AS STRING
+    RETURN SXF_RUN(goal, max_steps)
+END FUNCTION
