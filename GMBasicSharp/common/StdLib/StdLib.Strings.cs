@@ -4,9 +4,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Strings — namespace 'STRINGS'
- * 48 funzioni | 0 comandi | 3 tipi | 0 costanti
+ * 49 funzioni | 0 comandi | 3 tipi | 0 costanti
  *
- * FUNZIONI (48):
+ * FUNZIONI (49):
  *   Asc
  *   Camel
  *   Chr
@@ -28,6 +28,7 @@
  *   LTrim
  *   Left
  *   Len
+ *   LenB
  *   Lower
  *   Mid
  *   PadC

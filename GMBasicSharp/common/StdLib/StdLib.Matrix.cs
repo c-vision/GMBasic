@@ -4,9 +4,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Matrix — namespace 'MATRIX'
- * 75 funzioni | 10 comandi | 5 tipi | 0 costanti
+ * 45 funzioni | 10 comandi | 0 tipi | 0 costanti
  *
- * FUNZIONI (75):
+ * FUNZIONI (45):
  *   ABOVEMASK
  *   ABOVEMATRIX
  *   ADDCOLVECTOR
@@ -16,7 +16,6 @@
  *   ASCSV
  *   ASJSON
  *   BLOCKDIAG
- *   CHOLESKY
  *   CIRCULANT
  *   CLONEMATRIX
  *   COL
@@ -26,21 +25,9 @@
  *   COLVARIANCES
  *   CONCATCOLS
  *   CONCATROWS
- *   COND
- *   COSM
  *   CREATE
- *   DETERMINANT
- *   EIG
- *   EVD
- *   EXPM
- *   FACTOR
- *   FRACTIONALPOWER
- *   FROBENIUSNORM
  *   GETVALUE
  *   HANKEL
- *   HESSENBERG
- *   INFINITYNORM
- *   INVERSE
  *   ISCONTIGUOUS
  *   ISLOWERTRIANGULAR
  *   ISORTHOGONAL
@@ -49,39 +36,19 @@
  *   KRONECKER
  *   LOADCSV
  *   LOADJSON
- *   LOGM
- *   LU
  *   MAXVALUE
  *   MINVALUE
  *   MULTIPLY
  *   MULTIPLYLEFTVECTOR
  *   MULTIPLYVECTOR
- *   NORM
- *   NUCLEARNORM
- *   NULLSPACE
- *   ONENORM
- *   ORTH
- *   PINVERSE
- *   POLAR
- *   QR
- *   RANK
  *   RESHAPE
  *   ROW
  *   ROWCOUNT
  *   ROWMEANS
  *   ROWSUMS
  *   ROWVARIANCES
- *   SCHUR
  *   SETVALUE
- *   SIGNM
- *   SINM
  *   SLICE
- *   SOLVE
- *   SOLVETRIANGULAR
- *   SQRTM
- *   SUBSPACEANGLES
- *   SVD
- *   TANM
  *   TOEPLITZ
  *   TRACE
  *   TRANSPOSE
@@ -96,12 +63,6 @@
  *   TRANSLATE
  *   VIEW
  *   WORLD
- * TIPI (5):
- *   CholeskyDecomposition
- *   EvdDecomposition
- *   LuDecomposition
- *   QrDecomposition
- *   SvdDecomposition
     ==== GMB-STDLIB-AUDIT-END ==== */
 
 

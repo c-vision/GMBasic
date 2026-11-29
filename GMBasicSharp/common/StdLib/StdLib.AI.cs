@@ -3,9 +3,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: AI — namespace 'AI'
- * 261 funzioni | 0 comandi | 0 tipi | 0 costanti
+ * 263 funzioni | 0 comandi | 0 tipi | 0 costanti
  *
- * FUNZIONI (261):
+ * FUNZIONI (263):
  *   Active
  *   AgentAskFile
  *   AgentAskSync
@@ -42,7 +42,9 @@
  *   BlackboardWrite
  *   BrainDetach
  *   BrainInfo
+ *   BrainInstall
  *   BrainList
+ *   BrainUninstall
  *   BrainUse
  *   BrainUsed
  *   BrainVaultBuild

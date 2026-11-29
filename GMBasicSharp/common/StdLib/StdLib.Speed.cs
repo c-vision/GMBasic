@@ -4,9 +4,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Speed — namespace 'SPEED'
- * 18 funzioni | 0 comandi | 0 tipi | 0 costanti
+ * 19 funzioni | 0 comandi | 0 tipi | 0 costanti
  *
- * FUNZIONI (18):
+ * FUNZIONI (19):
  *   BEGINGROUPCOMMIT
  *   ENDGROUPCOMMIT
  *   EOF

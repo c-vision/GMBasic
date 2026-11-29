@@ -15,9 +15,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Constants — namespace 'CONSTANTS'
- * 0 funzioni | 0 comandi | 0 tipi | 284 costanti
+ * 0 funzioni | 0 comandi | 0 tipi | 285 costanti
  *
- * COSTANTI (284):
+ * COSTANTI (285):
  *   %ABORT
  *   %ABORTRETRYIGNORE
  *   %ANSI
@@ -70,6 +70,7 @@
  *   %DARK_SLATE_GRAY3
  *   %DARK_TURQUOISE
  *   %DARK_VIOLET
+ *   %DECIDE
  *   %DEEP_PINK4
  *   %DEEP_PINK4_2
  *   %DEEP_SKY_BLUE1

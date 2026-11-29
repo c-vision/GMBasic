@@ -3,32 +3,14 @@
 // ReSharper disable CheckNamespace
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
- * FILE: Vector — namespace 'VECTOR'
- * 13 funzioni | 9 comandi | 0 tipi | 0 costanti
+ * FILE: Vector — comando 'VECTOR' (registrato nel namespace GRAPHICS)
+ * 0 funzioni | 1 comandi | 0 tipi | 0 costanti
  *
- * FUNZIONI (13):
- *   Angle2d
- *   CHEBYSHEV
- *   COSINE
- *   CREATE
- *   Dist2d
- *   Dist3d
- *   EUCLIDEA
- *   MANHATTAN
- *   MINKOWSKI
- *   POLAR_X
- *   POLAR_Y
- *   PRODUCT
- * COMANDI (9):
- *   ADD
- *   ADD WRAP
- *   BOUNCE2D
- *   DIV
- *   FILL RANDOM
- *   FUNCTION
- *   MUL
- *   SET
- *   WRAP
+ * COMANDI (1):
+ *   VECTOR (ADD, SUB, MUL, DIV, SET, WRAP, ADD WRAP, FILL RANDOM, BOUNCE2D)
+ * NOTA: le funzioni di algebra vettoriale non sono più builtin: vivono nel
+ * namespace FFI `VECTOR` (shared/include/vector.inc, dylib `gmbmath`) e
+ * richiedono `IMPORT VECTOR`. Anche il comando richiede `IMPORT VECTOR`.
     ==== GMB-STDLIB-AUDIT-END ==== */
 
 

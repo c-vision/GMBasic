@@ -3,9 +3,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Io — namespace 'IO'
- * 35 funzioni | 22 comandi | 0 tipi | 0 costanti
+ * 36 funzioni | 22 comandi | 0 tipi | 0 costanti
  *
- * FUNZIONI (35):
+ * FUNZIONI (36):
  *   AppPath
  *   BinPath
  *   CountLines
@@ -41,6 +41,7 @@
  *   SEEK
  *   TempDir
  *   TempFile
+ *   WriteBytes
  * COMANDI (22):
  *   CHDIR
  *   CLOSE

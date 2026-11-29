@@ -4,9 +4,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Torch — namespace 'TORCH'
- * 76 funzioni | 0 comandi | 0 tipi | 0 costanti
+ * 77 funzioni | 0 comandi | 0 tipi | 0 costanti
  *
- * FUNZIONI (76):
+ * FUNZIONI (77):
  *   ABS
  *   ACCURACY
  *   ADD
@@ -47,6 +47,7 @@
  *   MODELFORWARD
  *   MODELFREE
  *   MODELINPUT
+ *   MODELLOAD
  *   MODELLOSS
  *   MODELOUTPUT
  *   MODELPARAMETERS
