@@ -2,7 +2,6 @@
 
 using System.Text;
 using Basic.Databases.Speed;
-using Basic.Ledger;
 
 namespace Basic.Database.Native.Tests.Oracle;
 
@@ -25,14 +24,13 @@ public sealed class SpeedLedgerOracleTests
     [Fact]
     public void Ledger_AddTransaction_Writes_Journal_Header()
     {
+        NativeDb.EnsureLoaded();
         var path = NativeDb.Tmp("book.dat");
-        using var ctx = new LedgerContext(path);
-        var id = LedgerManager.AddTransaction(ctx, new DateOnly(2026, 8, 20), "seed",
-        [
-            new LedgerEntry { Description = "seed", Account = "Cash", Amount = 100m, AmountIsExplicit = true },
-            new LedgerEntry { Description = "seed", Account = "Equity", Amount = -100m, AmountIsExplicit = true },
-        ]);
+        var h = NativeDb.LedgerOpen(path);
+        Assert.True(h > 0, NativeDb.ReadErr());
+        var id = NativeDb.LedgerAddCsv(h, "2026-08-20", "seed", "Cash,Equity", "100,-100");
         Assert.Equal(1, id);
+        NativeDb.AssertOk(NativeDb.LedgerClose(h));
         var text = File.ReadAllText(path, Encoding.UTF8);
         Assert.Contains("2026-08-20 seed", text);
         Assert.Contains("Cash", text);

@@ -4,7 +4,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using Basic.Databases;
 using Basic.DBF;
-using Basic.Ledger;
 using Compiler;
 
 namespace Basic.Database.Native.Tests.Native;
@@ -178,13 +177,16 @@ public sealed class NativeParityTests
 
         var text = File.ReadAllText(path, Encoding.UTF8);
         Assert.Contains("2026-08-20 seed", text);
-        using var ctx = new LedgerContext(path);
-        var csId = LedgerManager.AddTransaction(ctx, new DateOnly(2026, 8, 21), "follow",
-        [
-            new LedgerEntry { Description = "follow", Account = "Cash", Amount = 50m, AmountIsExplicit = true },
-            new LedgerEntry { Description = "follow", Account = "Equity", Amount = -50m, AmountIsExplicit = true },
-        ]);
-        Assert.Equal(1, csId); /* C# index empty until reload — still appends as first in-memory */
+
+        /* Riapertura: l'indice .idx viene ricaricato e il nuovo ID prosegue da max+1.
+         * Il motore gestito è deprecato (2026-11-29): l'unico motore è questo. */
+        var h2 = NativeDb.LedgerOpen(path);
+        Assert.True(h2 > 0, NativeDb.ReadErr());
+        Assert.Equal(1, NativeDb.LedgerCount(h2));
+        var id2 = NativeDb.LedgerAddCsv(h2, "2026-08-21", "follow", "Cash,Equity", "50,-50");
+        Assert.Equal(2, id2);
+        Assert.Equal(2, NativeDb.LedgerCount(h2));
+        NativeDb.AssertOk(NativeDb.LedgerClose(h2));
         Assert.Contains("2026-08-21 follow", File.ReadAllText(path, Encoding.UTF8));
     }
 

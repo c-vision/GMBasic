@@ -4,7 +4,6 @@
 
 using Basic.Runtime;
 using Basic.Runtime.Gpm;
-using Basic.Ledger;
 using Compiler;
 using System.Globalization;
 using System.Linq;
@@ -133,7 +132,6 @@ internal sealed partial class PCodeProcessor
 
     private string? _dbfDefaultPath = null;
     private readonly Dictionary<string, Basic.Databases.Speed.Database> _speedDbs = new(StringComparer.OrdinalIgnoreCase);
-    private readonly Dictionary<int, LedgerContext> _ledgerContexts = new();
 
     /// <summary>Rilascia TUTTE le risorse DB aperte da questo processore: DataSession
     /// (ISAM/DBF/SQL), database SPEED (WAL con FileShare.None) e contesti LEDGER.
@@ -146,8 +144,6 @@ internal sealed partial class PCodeProcessor
         try { _dataSession.CloseAll(); _dataSession.Locks.ClearAll(); } catch { }
         foreach (var kv in _speedDbs) { try { kv.Value.Dispose(); } catch { } }
         _speedDbs.Clear();
-        foreach (var kv in _ledgerContexts) { try { kv.Value.Dispose(); } catch { } }
-        _ledgerContexts.Clear();
     }
     
     // RDD: DataSession unificato (condiviso con BasicRuntime.SqlDataSession)
@@ -168,7 +164,7 @@ internal sealed partial class PCodeProcessor
         return null;
     }
 
-    // Lock per mutazione concorrente dei dizionari condivisi (_speedDbs, _ledgerContexts, _dataSession)
+    // Lock per mutazione concorrente dei dizionari condivisi (_speedDbs, _dataSession)
     private readonly object _isamLock = new();
     private readonly object _dbfLock = new();
     private readonly object _speedLock = new();

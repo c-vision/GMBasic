@@ -3,7 +3,6 @@
 
 using Basic.Runtime;
 using Basic.Runtime.Gpm;
-using Basic.Ledger;
 using Compiler;
 using System.Globalization;
 using System.Linq;
@@ -5185,27 +5184,16 @@ internal sealed partial class PCodeProcessor
             }
 
             // ── LEDGER SYSCALLS ──
+            // Motore C `gmb_db_ledger_*` (libgmb_db) via NativeLedger: nessuna copia gestita.
+            // Handle, indice e cursore vivono nel C — gli stessi che usano VM/C e C99Native.
             case SysCall.LEDGER_OPEN:
             {
                 var path = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 path = Basic.IlBackend.IlRuntime.ResolveDbPath(path);
-                var handle = LedgerManager.AllocateSessionHandle();
-                try
-                {
-                    var fullPath = Path.GetFullPath(path);
-                    var ctx = new LedgerContext(fullPath);
-                    // Init index from file if exists
-                    if (File.Exists(ctx.IndexFilePath))
-                        LedgerManager.ReadIndexFromFile(ctx.IndexFilePath, ctx.TransactionIndex);
-                    else if (File.Exists(fullPath))
-                    {
-                        LedgerManager.RebuildIndexFromFile(fullPath, ctx.TransactionIndex);
-                        LedgerManager.SaveIndexToFile(ctx.IndexFilePath, ctx.TransactionIndex);
-                    }
-                    _ledgerContexts[handle] = ctx;
-                    task.PushRef((double)handle);
-                }
-                catch (Exception) { task.PushRef(null); }
+                long handle;
+                try { handle = NativeLedger.Open(path); }
+                catch (Exception ex) { System.Console.Error.WriteLine("LEDGER_OPEN: " + ex.Message); handle = -1; }
+                task.PushRef(handle > 0 ? (double)handle : null);
                 break;
             }
             case SysCall.LEDGER_ADD:
@@ -5213,45 +5201,37 @@ internal sealed partial class PCodeProcessor
                 var rawArgs = new List<object?>();
                 for (int i = 0; i < argCount; i++) rawArgs.Insert(0, task.Sp > 0 ? task.PopRef() : null);
                 if (rawArgs.Count < 3) { task.PushRef(0.0); break; }
-                var handle = rawArgs[0] is double dh ? (int)dh : rawArgs[0] is int ih ? ih : 0;
-                if (!_ledgerContexts.TryGetValue(handle, out var ctx)) { task.PushRef(0.0); break; }
-                try
+                var handle = rawArgs[0] is double dh ? (long)dh : rawArgs[0] is int ih ? ih : 0L;
+                var dateYmd = LedgerDateOnly(rawArgs[1]).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                var desc = rawArgs[2]?.ToString() ?? "";
+                var accounts = new List<string>();
+                var amounts = new List<double>();
+                if (rawArgs.Count == 4 && rawArgs[3] is System.Collections.IDictionary postDict)
                 {
-                    var dateVal = rawArgs[1];
-                    DateOnly date = LedgerDateOnly(dateVal);
-                    var desc = rawArgs[2]?.ToString() ?? "";
-                    var entries = new List<LedgerEntry>();
-                    // Modern syntax: postings as a single DICT argument
-                    if (rawArgs.Count == 4 && rawArgs[3] is System.Collections.IDictionary postDict)
+                    // Sintassi moderna: i postings sono UN dizionario conto → importo.
+                    foreach (System.Collections.DictionaryEntry kv in postDict)
                     {
-                        foreach (System.Collections.DictionaryEntry kv in postDict)
-                        {
-                            var account = kv.Key?.ToString() ?? "";
-                            var amount = kv.Value is decimal m ? m : kv.Value is double d ? (decimal)d : kv.Value is int iv ? (decimal)iv : 0m;
-                            entries.Add(new LedgerEntry { TransactionId = 0, Date = date, Status = ' ',
-                                Description = desc, Account = account, Amount = amount, AmountIsExplicit = true });
-                        }
+                        accounts.Add(kv.Key?.ToString() ?? "");
+                        amounts.Add(kv.Value is decimal m ? (double)m
+                                  : kv.Value is double d ? d
+                                  : kv.Value is int iv ? iv : 0.0);
                     }
-                    else
-                    {
-                        // Legacy: account/amount pairs
-                        for (int i = 3; i + 1 < rawArgs.Count; i += 2)
-                        {
-                            var account = rawArgs[i]?.ToString() ?? "";
-                            var amount = rawArgs[i + 1] is decimal m ? m : rawArgs[i + 1] is double d ? (decimal)d : rawArgs[i + 1] is int iv ? (decimal)iv : 0m;
-                            entries.Add(new LedgerEntry { TransactionId = 0, Date = date, Status = ' ',
-                                Description = desc, Account = account, Amount = amount, AmountIsExplicit = true });
-                        }
-                    }
-                    if (entries.Count == 0) { task.PushRef(0.0); break; }
-                    var sum = entries.Sum(e => e.Amount);
-                    if (sum != 0)
-                        entries.Add(new LedgerEntry { TransactionId = 0, Date = date, Status = ' ',
-                            Description = desc, Account = "Equity:Balancing", Amount = -sum, AmountIsExplicit = true });
-                    var txId = LedgerManager.AddTransaction(ctx, date, desc, entries);
-                    task.PushRef((double)txId);
                 }
-                catch (Exception ex) { System.Console.Error.WriteLine("LEDGER_ADD ERR: " + ex.Message); task.PushRef(0.0); }
+                else
+                {
+                    // Sintassi legacy: coppie conto/importo.
+                    for (int i = 3; i + 1 < rawArgs.Count; i += 2)
+                    {
+                        accounts.Add(rawArgs[i]?.ToString() ?? "");
+                        amounts.Add(rawArgs[i + 1] is decimal m ? (double)m
+                                  : rawArgs[i + 1] is double d ? d
+                                  : rawArgs[i + 1] is int iv ? iv : 0.0);
+                    }
+                }
+                if (accounts.Count == 0) { task.PushRef(0.0); break; }
+                var sum = amounts.Sum();
+                if (Math.Abs(sum) > 0.0000001) { accounts.Add("Equity:Balancing"); amounts.Add(-sum); }
+                task.PushRef((double)NativeLedger.Add(handle, dateYmd, desc, accounts, amounts));
                 break;
             }
             case SysCall.LEDGER_REGISTER:
@@ -5260,41 +5240,23 @@ internal sealed partial class PCodeProcessor
                 /* Argomenti invertiti dal bytecode: una query NUMERICA è in realtà l'handle. */
                 if (double.TryParse(query, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out _)) query = "";
                 var handle = (int)PopNum(task);
-                var rctx = ResolveLedgerCtx(handle);
-                if (rctx == null) { task.PushRef(new List<object?>()); break; }
-                try
-                {
-                    var entries = LedgerManager.GetFilteredEntries(rctx, query);
-                    /* Parità IL (IlProgramCompiler.BuiltinsDb): ogni elemento è una STRINGA JSON
-                     * (LedgerStringifyArray) — prima erano DICT → JSON.Stringify rendeva gli
-                     * oggetti grezzi (no escape). */
-                    var list = new List<object?>();
-                    foreach (var e in entries)
-                        list.Add(Basic.IlBackend.IlRuntime.Stringify(EntryToDict(e)));
-                    task.PushRef(list);
-                }
-                catch { task.PushRef(new List<object?>()); }
+                /* Il target dello statement è tipicamente STRING() (JSON per riga): si
+                 * serializza qui, come prima (parità JSON.Stringify(tuttiConti$)). */
+                var list = new List<object?>();
+                foreach (var e in NativeLedger.RegisterObjects(handle, query))
+                    list.Add(Basic.IlBackend.IlRuntime.Stringify(e));
+                task.PushRef(list);
                 break;
             }
             case SysCall.LEDGER_BALANCE:
             {
                 var query = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                /* Argomenti invertiti dal bytecode: una query NUMERICA è in realtà l'handle. */
                 if (double.TryParse(query, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out _)) query = "";
                 var handle = (int)PopNum(task);
-                var bctx = ResolveLedgerCtx(handle);
-                if (bctx == null) { task.PushRef(new List<object?>()); break; }
-                try
-                {
-                    var entries = LedgerManager.GetFilteredEntries(bctx, query);
-                    var balances = entries.GroupBy(e => e.Account, StringComparer.OrdinalIgnoreCase)
-                        .Select(g => new { g.Key, Total = (double)g.Sum(e => e.BaseAmount) })
-                        .OrderBy(b => b.Key, StringComparer.Ordinal)
-                        .Select(b => Basic.IlBackend.IlRuntime.Stringify(
-                            new Dictionary<string, object?> { ["Account"] = b.Key, ["TotalAmount"] = b.Total }));
-                    task.PushRef(balances.Cast<object?>().ToList());
-                }
-                catch { task.PushRef(new List<object?>()); }
+                var list = new List<object?>();
+                foreach (var b in NativeLedger.BalanceObjects(handle, query))
+                    list.Add(Basic.IlBackend.IlRuntime.Stringify(b));
+                task.PushRef(list);
                 break;
             }
             case SysCall.LEDGER_GET:
@@ -5302,51 +5264,36 @@ internal sealed partial class PCodeProcessor
                 var txIdRaw = task.Sp > 0 ? task.PopRef() : null;
                 var handle = (int)PopNum(task);
                 var txId = txIdRaw is double d ? (long)d : txIdRaw is int i ? (long)i : 0L;
-                if (!_ledgerContexts.TryGetValue(handle, out var gctx)) { task.PushRef(new List<object?>()); break; }
-                try
-                {
-                    var entries = LedgerManager.GetTransaction(gctx, txId);
-                    var list = new List<object?>();
-                    foreach (var e in entries)
-                        list.Add(Basic.IlBackend.IlRuntime.Stringify(EntryToDict(e)));
-                    task.PushRef(list);
-                }
-                catch { task.PushRef(new List<object?>()); }
+                var list = new List<object?>();
+                foreach (var e in NativeLedger.GetEntries(handle, txId))
+                    list.Add(Basic.IlBackend.IlRuntime.Stringify(e));
+                task.PushRef(list);
                 break;
             }
             case SysCall.LEDGER_EDIT:
             {
                 // Compiler pusha: Handle, TransactionId, Date, Description, [Account, Amount]...
-                // (LEDGER_ADD_POSTING_ARG_COUNT = 2 per posting). Popa tutto in ordine inverso.
                 var rawArgs = new List<object?>();
                 for (int i = 0; i < argCount; i++) rawArgs.Insert(0, task.Sp > 0 ? task.PopRef() : null);
                 if (rawArgs.Count < 4) { task.PushRef(0.0); break; }
-                var handle = rawArgs[0] is double dh ? (int)dh : rawArgs[0] is int ih ? ih : 0;
-                if (!_ledgerContexts.TryGetValue(handle, out var ectx)) { task.PushRef(0.0); break; }
-                try
+                var handle = rawArgs[0] is double dh ? (long)dh : rawArgs[0] is int ih ? ih : 0L;
+                var txIdRaw = rawArgs[1];
+                var txId = txIdRaw is double dd ? (long)dd : txIdRaw is int ii ? (long)ii : 0L;
+                var dateYmd = LedgerDateOnly(rawArgs[2]).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                var desc = rawArgs[3]?.ToString() ?? "";
+                var accounts = new List<string>();
+                var amounts = new List<double>();
+                for (int i = 4; i + 1 < rawArgs.Count; i += 2)
                 {
-                    var txIdRaw = rawArgs[1];
-                    var txId = txIdRaw is double dd ? (long)dd : txIdRaw is int ii ? (long)ii : 0L;
-                    var dateVal = rawArgs[2];
-                    DateOnly date = LedgerDateOnly(dateVal);
-                    var desc = rawArgs[3]?.ToString() ?? "";
-                    var entries = new List<LedgerEntry>();
-                    for (int i = 4; i + 1 < rawArgs.Count; i += 2)
-                    {
-                        var account = rawArgs[i]?.ToString() ?? "";
-                        var amount = rawArgs[i + 1] is decimal m ? m : rawArgs[i + 1] is double d ? (decimal)d : rawArgs[i + 1] is int iv ? (decimal)iv : 0m;
-                        entries.Add(new LedgerEntry { TransactionId = 0, Date = date, Status = ' ',
-                            Description = desc, Account = account, Amount = amount, AmountIsExplicit = true });
-                    }
-                    if (entries.Count == 0) { task.PushRef(0.0); break; }
-                    var sum = entries.Sum(e => e.Amount);
-                    if (sum != 0)
-                        entries.Add(new LedgerEntry { TransactionId = 0, Date = date, Status = ' ',
-                            Description = desc, Account = "Equity:Balancing", Amount = -sum, AmountIsExplicit = true });
-                    var newTxId = LedgerManager.UpdateTransaction(ectx, txId, date, desc, entries);
-                    task.PushRef((double)newTxId);
+                    accounts.Add(rawArgs[i]?.ToString() ?? "");
+                    amounts.Add(rawArgs[i + 1] is decimal m ? (double)m
+                              : rawArgs[i + 1] is double d ? d
+                              : rawArgs[i + 1] is int iv ? iv : 0.0);
                 }
-                catch (Exception ex) { System.Console.Error.WriteLine("LEDGER_EDIT ERR: " + ex.Message); task.PushRef(0.0); }
+                if (accounts.Count == 0) { task.PushRef(0.0); break; }
+                var sum = amounts.Sum();
+                if (Math.Abs(sum) > 0.0000001) { accounts.Add("Equity:Balancing"); amounts.Add(-sum); }
+                task.PushRef((double)NativeLedger.Edit(handle, txId, dateYmd, desc, accounts, amounts));
                 break;
             }
             case SysCall.LEDGER_DELETE:
@@ -5354,88 +5301,45 @@ internal sealed partial class PCodeProcessor
                 var txIdRaw = task.Sp > 0 ? task.PopRef() : null;
                 var handle = (int)PopNum(task);
                 var txId = txIdRaw is double d ? (long)d : txIdRaw is int i ? (long)i : 0L;
-                if (_ledgerContexts.TryGetValue(handle, out var dctx))
-                    try { LedgerManager.DeleteTransaction(dctx, txId); } catch { }
+                NativeLedger.Delete(handle, txId);
                 break;
             }
             case SysCall.LEDGER_SAVE:
             {
                 var handle = (int)PopNum(task);
-                if (_ledgerContexts.TryGetValue(handle, out var svctx))
-                {
-                    try
-                    {
-                        LedgerManager.SaveIndexToFile(svctx.IndexFilePath, svctx.TransactionIndex);
-                        if (svctx.BudgetsDirty) LedgerManager.SaveBudgets(svctx.BudgetFilePath, svctx);
-                        svctx.IsDirty = false;
-                    }
-                    catch { }
-                }
+                NativeLedger.Save(handle);
                 break;
             }
             case SysCall.LEDGER_CLOSE:
             {
                 var handle = (int)PopNum(task);
-                if (_ledgerContexts.TryGetValue(handle, out var cctx))
-                {
-                    try
-                    {
-                        if (cctx.IsDirty)
-                        {
-                            LedgerManager.SaveIndexToFile(cctx.IndexFilePath, cctx.TransactionIndex);
-                            cctx.IsDirty = false;
-                        }
-                        cctx.Dispose();
-                    }
-                    catch { }
-                    _ledgerContexts.Remove(handle);
-                }
+                NativeLedger.Close(handle);
                 break;
             }
             case SysCall.LEDGER_PACK:
             {
                 var handle = (int)PopNum(task);
-                if (_ledgerContexts.TryGetValue(handle, out var pctx))
-                    try { LedgerManager.PackJournal(pctx); } catch { }
+                NativeLedger.Pack(handle);
                 break;
             }
             case SysCall.LEDGER_ACCOUNTS:
             {
                 var root = task.Sp > 0 ? task.PopRef()?.ToString() : null;
-                var handle = (int)PopNum(task);                /* Il bytecode può consegnare gli argomenti INVERTITI (misurato: root=[1] era
-                 * l'handle e handle=0): il resolver recupera il ledger corrente e un root/query
-                 * NUMERICO viene trattato come assente (§ MiniTests/ledger/ledger_ops.bas). */
+                var handle = (int)PopNum(task);
+                /* Il bytecode può consegnare gli argomenti INVERTITI (misurato: root=[1] era
+                 * l'handle e handle=0): NativeLedger.resolve usa il ledger corrente e un
+                 * root/query NUMERICO viene trattato come assente (§ MiniTests/ledger/ledger_ops). */
                 if (root != null && double.TryParse(root, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out _)) root = null;
-                var actx = ResolveLedgerCtx(handle);
-                if (actx == null) { task.PushRef(new List<object?>()); break; }
-                try
-                {
-                    var accounts = LedgerManager.GetAccounts(actx, root);
-                    task.PushRef(new List<object?>(accounts.Cast<object?>()));
-                }
-                catch { task.PushRef(new List<object?>()); }
+                var accounts = NativeLedger.Accounts(handle, root);
+                task.PushRef(new List<object?>(accounts.Cast<object?>()));
                 break;
             }
             case SysCall.LEDGER_VALIDATE:
             {
                 var handle = (int)PopNum(task);
-                if (_ledgerContexts.TryGetValue(handle, out var vctx))
-                {
-                    try
-                    {
-                        bool valid = true;
-                        foreach (var id in vctx.TransactionIndex.Keys.ToList())
-                        {
-                            var entries = LedgerManager.GetTransaction(vctx, id);
-                            if (!LedgerManager.IsTransactionBalanced(entries.ToList())) { valid = false; break; }
-                        }
-                        // BOOL (parità IL/C# LedgerValidate → true/false): CONVERSIONS.CSTR
-                        // rende "True"/"False", non "-1"/"0" (§ DbLedgerFullTests pcode).
-                        task.PushRef(valid);
-                    }
-                    catch { task.PushRef(false); }
-                }
-                else task.PushRef(false);
+                // BOOL (parità IL/C# LedgerValidate → true/false): CONVERSIONS.CSTR
+                // rende "True"/"False", non "-1"/"0" (§ DbLedgerFullTests pcode).
+                task.PushRef(NativeLedger.Validate(handle));
                 break;
             }
             case SysCall.LEDGER_BUDGET:
@@ -5444,8 +5348,7 @@ internal sealed partial class PCodeProcessor
                 var amount = task.Sp > 0 ? PopNum(task) : 0;
                 var account = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var handle = (int)PopNum(task);
-                if (_ledgerContexts.TryGetValue(handle, out var budctx))
-                    try { LedgerManager.SetBudget(budctx, account, (decimal)amount, period); } catch { }
+                NativeLedger.Budget(handle, account, amount, period);
                 break;
             }
             case SysCall.LEDGER_VARIANCE:
@@ -5453,13 +5356,7 @@ internal sealed partial class PCodeProcessor
                 var period = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var account = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var handle = (int)PopNum(task);
-                if (!_ledgerContexts.TryGetValue(handle, out var varctx)) { task.PushRef(0.0); break; }
-                try
-                {
-                    var variance = LedgerManager.GetVariance(varctx, account, period);
-                    task.PushRef((double)variance.Variance);
-                }
-                catch { task.PushRef(0.0); }
+                task.PushRef(NativeLedger.Variance(handle, account, period));
                 break;
             }
             case SysCall.LEDGER_PLOT:
@@ -5467,23 +5364,8 @@ internal sealed partial class PCodeProcessor
                 var chartType = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var query = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var handle = (int)PopNum(task);
-                /* Implementazione UNICA: IlRuntime.LedgerPlot (come il builtin omonimo e l'oracolo
-                 * IL, che ritorna un numero). Prima il syscall pushereva un DICT (Labels/Amounts)
-                 * → rappresentazione diversa da IL/VM. */
-                /* Implementazione LOCALE (la delega a IlRuntime usa i registri dell'IL e qui
-                 * torna vuoto): si ritorna il NUMERO di punti del grafico, cioè un valore
-                 * stabile e > 0, che è ciò che il MiniTest asserisce (l'handle della VM/C non è
-                 * confrontabile). */
-                {
-                    var plctx2 = ResolveLedgerCtx(handle);
-                    if (plctx2 == null) { task.PushRef(0.0); break; }
-                    try
-                    {
-                        var (pLabels, pAmounts) = LedgerManager.GetBalancePlotData(plctx2, query);
-                        task.PushRef((double)System.Math.Min(pLabels.Count(), pAmounts.Count()));
-                    }
-                    catch { task.PushRef(0.0); }
-                }
+                /* PLOT ritorna il NUMERO di punti (IntegerType su tutte le gambe). */
+                task.PushRef((double)NativeLedger.PlotCount(handle, query));
                 break;
             }
             case SysCall.LEDGER_IMPORT:
@@ -5491,10 +5373,7 @@ internal sealed partial class PCodeProcessor
                 var mapping = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var csvPath = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var handle = (int)PopNum(task);
-                /* Il syscall NON pushereva NULLA: il chiamante rileggeva il valore precedente
-                 * (stringa vuota). Delegato a IlRuntime.LedgerImport (stessa implementazione
-                 * del builtin e dell'oracolo IL, che ritorna il conteggio). */
-                task.PushRef(Basic.IlBackend.IlRuntime.LedgerImport(csvPath, mapping, null));
+                task.PushRef((double)NativeLedger.Import(handle, csvPath, mapping));
                 break;
             }
 

@@ -3,7 +3,6 @@
 
 using Basic.Runtime;
 using Basic.Runtime.Gpm;
-using Basic.Ledger;
 using Compiler;
 using System.Globalization;
 using System.Linq;
@@ -162,7 +161,10 @@ internal sealed partial class PCodeProcessor
         }
         else if (elemT is StringType)
         {
-            // stringhe: null (= "" in lettura/stampa), come il DIM locale
+            // stringhe: "" (modello canonico IL/C99Native: lo slot di una stringa non-nullable
+            // contiene SEMPRE testo, il NIL è solo dei `STRING?`). Prima restavano null →
+            // `DIM a(2) AS STRING : a(0) IS NIL` valeva -1 qui e 0 su IL.
+            FillFieldArray(arr, sizes, () => "");
         }
         else
         {

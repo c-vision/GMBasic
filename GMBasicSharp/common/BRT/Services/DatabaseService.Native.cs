@@ -1,6 +1,7 @@
 // FILE: Basic.Runtime.Services.DatabaseService.Native.cs
 // Partial NATIVA di DatabaseService: driver su file DBF / ISAM / SPEED / Ledger, sopra i
-// motori C# di modules/Database (Basic.Databases.Rdd.*, Basic.Ledger.LedgerManager).
+// motori C# di modules/Database (Basic.Databases.Rdd.*) e, per il LEDGER, sopra il MOTORE C
+// `gmb_db` (libgmb_db) via NativeLedger — la copia gestita del ledger è deprecata (2026-11-29).
 // Stessa classe della parte SQL/VectorDB: NON esiste piu' un servizio "commerciale" separato
 // (la matrice Edition, l'eccezione dedicata e i gate di build sono stati rimossi).
 //
@@ -1290,326 +1291,131 @@ public sealed partial class DatabaseService
     }
 
     // ================================================================
-    // Ledger
+    // Ledger — motore C (`gmb_db_ledger_*`, libgmb_db) via NativeLedger
     // ================================================================
-    private readonly ConcurrentDictionary<long, Basic.Ledger.LedgerContext> _ledgerContexts = new();
-    private long _ledgerTxId = 1;
+    // NESSUNA copia gestita del motore (deprecata il 2026-11-29): handle, indice `.idx`,
+    // journal, cursore e bilanciamento vivono nel C, come su VM/C e C99Native. Il formato
+    // delle uscite (GET/REGISTER/BALANCE/ACCOUNTS) è il JSON del motore C, riconvertito negli
+    // stessi oggetti (Dictionary con i campi storici) che il compilatore IL già conosce.
+
+    /// <summary>Data BASIC (DateTime, seriale OADate o stringa ISO) → "YYYY-MM-DD" del journal.
+    /// La conversione del seriale è la stessa del resto del runtime (IlRuntime.ToDateTime):
+    /// senza, ogni transazione prendeva la data di OGGI (§ DbLedgerFullTests).</summary>
+    private static string LedgerDateYmd(object? value)
+    {
+        DateOnly date;
+        switch (value)
+        {
+            case DateTime dt: date = DateOnly.FromDateTime(dt); break;
+            case double oa when oa > 0: date = DateOnly.FromDateTime(DateTime.FromOADate(oa)); break;
+            case decimal dec when dec != 0: date = DateOnly.FromDateTime(DateTime.FromOADate((double)dec)); break;
+            case int iv when iv > 0: date = DateOnly.FromDateTime(DateTime.FromOADate(iv)); break;
+            default:
+                var s = value?.ToString() ?? "";
+                if (double.TryParse(s, System.Globalization.NumberStyles.Float,
+                                    System.Globalization.CultureInfo.InvariantCulture, out var oa2) && oa2 > 0)
+                    date = DateOnly.FromDateTime(DateTime.FromOADate(oa2));
+                else if (!DateOnly.TryParse(s, out date))
+                    date = DateOnly.FromDateTime(DateTime.Today);
+                break;
+        }
+        return date.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     public long LedgerOpen(string path)
-    {
-        // PERSISTENZA: all'apertura va CARICATO l'indice (.idx) o, se assente, RICOSTRUITO dal
-        // journal (.dat). Senza, l'indice restava vuoto dopo la riapertura → (1) BALANCE/REGISTER/
-        // GET vuoti e (2) il nuovo ID transazione ripartiva da max(0)+1 = 1 (bug: l'ID non è
-        // stabile). Parità PCode (PCodeProcessor.Syscalls LEDGER_OPEN) — il protocollo LEDGER
-        // (guida §1/§7) prevede che la riapertura ricarichi i dati.
-        var fullPath = System.IO.Path.GetFullPath(path);
-        var ctx = new Basic.Ledger.LedgerContext(fullPath);
-        try
-        {
-            if (System.IO.File.Exists(ctx.IndexFilePath))
-                Basic.Ledger.LedgerManager.ReadIndexFromFile(ctx.IndexFilePath, ctx.TransactionIndex);
-            else if (System.IO.File.Exists(fullPath))
-            {
-                Basic.Ledger.LedgerManager.RebuildIndexFromFile(fullPath, ctx.TransactionIndex);
-                Basic.Ledger.LedgerManager.SaveIndexToFile(ctx.IndexFilePath, ctx.TransactionIndex);
-            }
-        }
-        catch { }
-        var handle = NextHandle;
-        _ledgerContexts[handle] = ctx;
-        return handle;
-    }
-    public void LedgerClose(long handle)
-    {
-        if (_ledgerContexts.TryRemove(handle, out var ctx))
-        {
-            Basic.Ledger.LedgerManager.SaveIndexToFile(ctx.IndexFilePath, ctx.TransactionIndex);
-        }
-        _ledgerCursorIndex.Remove(handle);
-    }
+        => NativeLedger.Open(System.IO.Path.GetFullPath(path));
+
+    public void LedgerClose(long handle) => NativeLedger.Close(handle);
+
     public long LedgerAppend(long handle, string category, object[] values)
     {
-        if (!_ledgerContexts.TryGetValue(handle, out var ctx)) return 0;
-        // values = [dateYMD, desc, accountsCsv, amountsCsv].
-        var dateStr = values.Length > 0 ? values[0]?.ToString() ?? "" : "";
+        // values = [date, desc, accountsCsv(';'), amountsCsv(';')] — schema del compilatore IL.
+        var dateYmd = LedgerDateYmd(values.Length > 0 ? values[0] : null);
         var desc = values.Length > 1 ? values[1]?.ToString() ?? "" : "";
         var accountsCsv = values.Length > 2 ? values[2]?.ToString() ?? "" : "";
         var amountsCsv = values.Length > 3 ? values[3]?.ToString() ?? "" : "";
-        var accounts = accountsCsv.Split(';', StringSplitOptions.RemoveEmptyEntries);
-        var amounts = amountsCsv.Split(';', StringSplitOptions.RemoveEmptyEntries);
-        /* La data BASIC arriva come SERIALE numerico (DATEVALUE/"44927"): TryParse falliva →
-         * TUTTE le transazioni prendevano la data di OGGI (divergenza § DbLedgerFullTests: il
-         * campo Date dei report era sempre oggi). Converte il seriale (OADate) come il resto
-         * del runtime (IlRuntime.ToDateTime → DateTime.FromOADate). */
-        DateOnly date;
-        {
-            double oa;
-            var v0 = values.Length > 0 ? values[0] : null;
-            if (v0 is DateTime dt0) date = DateOnly.FromDateTime(dt0);
-            else if (v0 is double d0) date = DateOnly.FromDateTime(DateTime.FromOADate(d0));
-            else if (!double.TryParse(dateStr, System.Globalization.NumberStyles.Float,
-                                      System.Globalization.CultureInfo.InvariantCulture, out oa) || oa <= 0)
-            { if (!DateOnly.TryParse(dateStr, out date)) date = DateOnly.FromDateTime(DateTime.Today); }
-            else date = DateOnly.FromDateTime(DateTime.FromOADate(oa));
-        }
-        var entries = new List<Basic.Ledger.LedgerEntry>();
-        var txId = _ledgerTxId++;
-        for (var i = 0; i < accounts.Length; i++)
-        {
-            var amount = i < amounts.Length && decimal.TryParse(amounts[i], System.Globalization.CultureInfo.InvariantCulture, out var a)
-                ? a : 0m;
-            entries.Add(new Basic.Ledger.LedgerEntry
-            {
-                TransactionId = txId,
-                Date = date,
-                Status = ' ',
-                Description = desc,
-                Account = accounts[i],
-                Amount = amount,
-                AmountIsExplicit = true,
-            });
-        }
-        return Basic.Ledger.LedgerManager.AddTransaction(ctx, date, desc, entries);
+        return NativeLedger.AddCsv(handle, dateYmd, desc, accountsCsv, amountsCsv);
     }
-    public long LedgerGetCount(long handle)
-        => _ledgerContexts.TryGetValue(handle, out var ctx) ? ctx.TransactionIndex.Count : 0;
 
-    // ── Cursore LEDGER (pattern DBF/ISAM) ──
-    // Il cursore itera le transazioni in ordine ascendente di ID (l'ordine in cui sono
-    // state aggiunte). _ledgerCursorIndex è l'indice 0-based nella lista ordinata;
-    // -1 = prima della prima (BOF), == count = dopo l'ultima (EOF).
-    private readonly Dictionary<long, int> _ledgerCursorIndex = new();
+    public long LedgerGetCount(long handle) => NativeLedger.Count(handle);
 
-    private static long[] LedgerSortedIds(Basic.Ledger.LedgerContext ctx) =>
-        ctx.TransactionIndex.Keys.OrderBy(k => k).ToArray();
+    // ── Cursore LEDGER (pattern DBF/ISAM) — stato nel motore C ──
 
-    public void LedgerGoTop(long handle)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return;
-        var ids = LedgerSortedIds(ctx);
-        _ledgerCursorIndex[handle] = ids.Length > 0 ? 0 : -1;
-    }
-    public void LedgerGoBottom(long handle)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return;
-        var ids = LedgerSortedIds(ctx);
-        _ledgerCursorIndex[handle] = ids.Length > 0 ? ids.Length - 1 : -1;
-    }
-    public void LedgerGo(long handle, long recno)
-    {
-        // GO <transactionId>: posiziona sulla transazione con quell'ID (FOUND riflette l'esito).
-        if (!TryLedgerContext(handle, out var ctx)) return;
-        var ids = LedgerSortedIds(ctx);
-        var idx = Array.IndexOf(ids, recno);
-        if (idx >= 0) _ledgerCursorIndex[handle] = idx;
-        else if (!_ledgerCursorIndex.ContainsKey(handle)) _ledgerCursorIndex[handle] = -1;
-    }
-    public void LedgerSkip(long handle, int count)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return;
-        var ids = LedgerSortedIds(ctx);
-        var cur = _ledgerCursorIndex.TryGetValue(handle, out var c) ? c : -1;
-        _ledgerCursorIndex[handle] = Math.Clamp(cur + count, -1, ids.Length);
-    }
-    public bool LedgerBof(long handle) => LedgerCursorValidIndex(handle) is < 0;
-    public bool LedgerEof(long handle)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return true;
-        var idx = _ledgerCursorIndex.TryGetValue(handle, out var c) ? c : -1;
-        return idx < 0 || idx >= ctx.TransactionIndex.Count;
-    }
-    public long LedgerRecno(long handle)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return 0;
-        var idx = _ledgerCursorIndex.TryGetValue(handle, out var c) ? c : -1;
-        var ids = LedgerSortedIds(ctx);
-        return idx >= 0 && idx < ids.Length ? ids[idx] : 0;
-    }
-    public bool LedgerFound(long handle) => LedgerCursorValidIndex(handle) >= 0;
-
-    private int LedgerCursorValidIndex(long handle)
-        => _ledgerCursorIndex.TryGetValue(handle, out var c) ? c : -1;
+    public void LedgerGoTop(long handle) => NativeLedger.GoTop(handle);
+    public void LedgerGoBottom(long handle) => NativeLedger.GoBottom(handle);
+    public void LedgerGo(long handle, long recno) => NativeLedger.Go(handle, recno);
+    public void LedgerSkip(long handle, int count) => NativeLedger.Skip(handle, count);
+    public bool LedgerBof(long handle) => NativeLedger.Bof(handle);
+    public bool LedgerEof(long handle) => NativeLedger.Eof(handle);
+    public long LedgerRecno(long handle) => NativeLedger.Recno(handle);
+    public bool LedgerFound(long handle) => NativeLedger.Found(handle);
 
     public object?[] LedgerRead(long handle, long recno)
     {
         // GET senza ID (cursore): legge la transazione corrente. GET con ID passa da LedgerGet.
-        if (!TryLedgerContext(handle, out var ctx)) return [];
-        var id = recno > 0 ? recno : LedgerRecno(handle);
+        var id = recno > 0 ? recno : NativeLedger.Recno(handle);
         if (id <= 0) return [];
-        var entries = Basic.Ledger.LedgerManager.GetTransaction(ctx, id);
-        return [.. entries.Select(e => (object?)LedgerEntryJson(e))];
+        return [.. NativeLedger.GetEntries(handle, id).Select(e => (object?)e)];
     }
 
-    // ── Ledger — operazioni reali sul motore (Basic.Ledger.LedgerManager) ──
+    public bool LedgerValidate(long handle) => NativeLedger.Validate(handle);
 
-    private bool TryLedgerContext(long handle, out Basic.Ledger.LedgerContext ctx)
-    {
-        ctx = null!;
-        return _ledgerContexts.TryGetValue(handle, out ctx!);
-    }
-    private static string ToJson(object value) => System.Text.Json.JsonSerializer.Serialize(value);
+    public void LedgerDelete(long handle, long id) => NativeLedger.Delete(handle, id);
 
-    public bool LedgerValidate(long handle)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return false;
-        try
-        {
-            // Tutte le transazioni attive devono essere bilanciate.
-            foreach (var group in Basic.Ledger.LedgerManager.GetFilteredEntries(ctx, "").GroupBy(e => e.TransactionId))
-            {
-                if (!Basic.Ledger.LedgerManager.IsTransactionBalanced([.. group])) return false;
-            }
-            return true;
-        }
-        catch { return false; }
-    }
-    public void LedgerDelete(long handle, long id)
-    {
-        if (TryLedgerContext(handle, out var ctx))
-            Basic.Ledger.LedgerManager.DeleteTransaction(ctx, id);
-    }
-    public void LedgerPack(long handle)
-    {
-        if (TryLedgerContext(handle, out var ctx))
-            Basic.Ledger.LedgerManager.PackJournal(ctx);
-    }
-    public void LedgerSave(long handle)
-    {
-        // SAVE: persiste indice e budget (era EmitDatabaseNoop — non salvava nulla).
-        if (!TryLedgerContext(handle, out var ctx)) return;
-        try
-        {
-            Basic.Ledger.LedgerManager.SaveIndexToFile(ctx.IndexFilePath, ctx.TransactionIndex);
-            if (ctx.BudgetsDirty) Basic.Ledger.LedgerManager.SaveBudgets(ctx.BudgetFilePath, ctx);
-            ctx.IsDirty = false;
-        }
-        catch { }
-    }
+    public void LedgerPack(long handle) => NativeLedger.Pack(handle);
+
+    public void LedgerSave(long handle) => NativeLedger.Save(handle);
+
     public long LedgerUpdate(long handle, long id, object[] values)
     {
-        // EDIT: sostituisce la transazione preservando la semantica del motore
-        // (UpdateTransaction = delete + re-add bilanciato). Prima era delete+append
-        // con una nuova transazione che perdeva id e categoria. Parità PCodeVM LEDGER_EDIT.
-        if (!TryLedgerContext(handle, out var ctx)) return 0;
-        try
+        // EDIT: `gmb_db_ledger_edit` sostituisce la transazione (delete + re-add bilanciato)
+        // preservando ID e semantica; la voce di bilanciamento "Equity:Balancing" è aggiunta
+        // qui quando i postings non chiudono a zero (stessa regola del vecchio servizio).
+        var dateYmd = LedgerDateYmd(values.Length > 0 ? values[0] : null);
+        var desc = values.Length > 1 ? values[1]?.ToString() ?? "" : "";
+        var accountsCsv = values.Length > 2 ? values[2]?.ToString() ?? "" : "";
+        var amountsCsv = values.Length > 3 ? values[3]?.ToString() ?? "" : "";
+        var accounts = accountsCsv.Split(';', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var amounts = amountsCsv.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => double.TryParse(s, System.Globalization.NumberStyles.Float,
+                                         System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0.0)
+            .ToList();
+        if (accounts.Count > 0 && accounts.Count == amounts.Count)
         {
-            var dateStr = values.Length > 0 ? values[0]?.ToString() ?? "" : "";
-            var desc = values.Length > 1 ? values[1]?.ToString() ?? "" : "";
-            var accountsCsv = values.Length > 2 ? values[2]?.ToString() ?? "" : "";
-            var amountsCsv = values.Length > 3 ? values[3]?.ToString() ?? "" : "";
-            var accounts = accountsCsv.Split(';', StringSplitOptions.RemoveEmptyEntries);
-            var amounts = amountsCsv.Split(';', StringSplitOptions.RemoveEmptyEntries);
-            /* Stessa conversione dell'ADD: la data BASIC arriva come DateTime (o seriale). */
-            DateOnly date;
+            var sum = amounts.Sum();
+            if (Math.Abs(sum) > 0.0000001)
             {
-                double oa; var v0 = values.Length > 0 ? values[0] : null;
-                if (v0 is DateTime dt0) date = DateOnly.FromDateTime(dt0);
-                else if (v0 is double d0) date = DateOnly.FromDateTime(DateTime.FromOADate(d0));
-                else if (!double.TryParse(dateStr, System.Globalization.NumberStyles.Float,
-                                          System.Globalization.CultureInfo.InvariantCulture, out oa) || oa <= 0)
-                { if (!DateOnly.TryParse(dateStr, out date)) date = DateOnly.FromDateTime(DateTime.Today); }
-                else date = DateOnly.FromDateTime(DateTime.FromOADate(oa));
+                accounts.Add("Equity:Balancing");
+                amounts.Add(-sum);
             }
-            var entries = new List<Basic.Ledger.LedgerEntry>();
-            for (var i = 0; i < accounts.Length; i++)
-            {
-                var amount = i < amounts.Length && decimal.TryParse(amounts[i], System.Globalization.CultureInfo.InvariantCulture, out var a)
-                    ? a : 0m;
-                entries.Add(new Basic.Ledger.LedgerEntry
-                {
-                    TransactionId = 0,
-                    Date = date,
-                    Status = ' ',
-                    Description = desc,
-                    Account = accounts[i],
-                    Amount = amount,
-                    AmountIsExplicit = true,
-                });
-            }
-            var sum = entries.Sum(e => e.Amount);
-            if (sum != 0)
-                entries.Add(new Basic.Ledger.LedgerEntry
-                {
-                    TransactionId = 0,
-                    Date = date,
-                    Status = ' ',
-                    Description = desc,
-                    Account = "Equity:Balancing",
-                    Amount = -sum,
-                    AmountIsExplicit = true,
-                });
-            return Basic.Ledger.LedgerManager.UpdateTransaction(ctx, id, date, desc, entries);
         }
-        catch { return 0; }
+        return NativeLedger.Edit(handle, id, dateYmd, desc, accounts, amounts);
     }
-    private static object LedgerEntryJson(Basic.Ledger.LedgerEntry e) => new Dictionary<string, object?>()
-    {
-        ["TransactionId"] = e.TransactionId,
-        ["Date"] = e.Date.ToString("yyyy-MM-dd"),
-        ["Status"] = e.Status.ToString(),
-        ["Description"] = e.Description,
-        ["Account"] = e.Account,
-        ["Amount"] = (double)e.Amount,
-        ["Comment"] = e.Comment,
-        ["AmountIsExplicit"] = e.AmountIsExplicit
-    };
+
     public object?[] LedgerRegister(long handle, string query)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return [];
-        var entries = Basic.Ledger.LedgerManager.GetFilteredEntries(ctx, query);
-        return [.. entries.Select(e => (object?)LedgerEntryJson(e))];
-    }
+        => [.. NativeLedger.RegisterObjects(handle, query).Select(e => (object?)e)];
+
     public object?[] LedgerBalance(long handle, string query)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return [];
-        var (labels, amounts) = Basic.Ledger.LedgerManager.GetBalancePlotData(ctx, query);
-        return [.. labels.Zip(amounts, (l, a) => (object?)new Dictionary<string, object?> { ["Account"] = l, ["TotalAmount"] = (double)a })];
-    }
+        => [.. NativeLedger.BalanceObjects(handle, query).Select(e => (object?)e)];
+
     public object?[] LedgerGet(long handle, long id)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return [];
-        var entries = Basic.Ledger.LedgerManager.GetTransaction(ctx, id);
-        return [.. entries.Select(e => (object?)LedgerEntryJson(e))];
-    }
+        => [.. NativeLedger.GetEntries(handle, id).Select(e => (object?)e)];
+
     public string[] LedgerAccounts(long handle, string? root)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return [];
-        return Basic.Ledger.LedgerManager.GetAccounts(ctx, root);
-    }
+        => NativeLedger.Accounts(handle, root);
+
     public void LedgerBudget(long handle, string account, decimal amount, string period)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return;
-        try { Basic.Ledger.LedgerManager.SetBudget(ctx, account, amount, period); } catch { }
-    }
+        => NativeLedger.Budget(handle, account, (double)amount, period);
+
     public object? LedgerVariance(long handle, string account, string period)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return 0.0;
-        try
-        {
-            var variance = Basic.Ledger.LedgerManager.GetVariance(ctx, account, period);
-            return (double)variance.Variance;
-        }
-        catch { return 0.0; }
-    }
+        => NativeLedger.Variance(handle, account, period);
+
+    /// <summary>PLOT ritorna il NUMERO di punti (tipo dichiarato: INTEGER), come VM/C e C99.</summary>
     public object? LedgerPlot(long handle, string query, string chartType)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return null;
-        try
-        {
-            var (labels, amounts) = Basic.Ledger.LedgerManager.GetBalancePlotData(ctx, query);
-            return new Dictionary<string, object?>
-            {
-                ["Labels"] = labels,
-                ["Amounts"] = amounts.Select(a => (object)(double)a).ToList()
-            };
-        }
-        catch { return null; }
-    }
+        => (double)NativeLedger.PlotCount(handle, query);
+
     public double LedgerImport(long handle, string csvPath, string mappingRules)
-    {
-        if (!TryLedgerContext(handle, out var ctx)) return 0;
-        try { return Basic.Ledger.LedgerManager.ImportCsv(ctx, csvPath, mappingRules); } catch { return 0; }
-    }
+        => NativeLedger.Import(handle, csvPath, mappingRules);
     // ── Configurazione (durabilità / replica) ──
 
     public void DbfSetDurability(long handle, string mode)

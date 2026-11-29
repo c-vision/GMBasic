@@ -1414,7 +1414,7 @@ if (args.Length >= 2) { var file = args[0]?.ToString() ?? ""; var section = args
                     if (args[0] is double || args[0] is int)
                     {
                         var bh = args[0] is double bd ? (long)bd : (long)(int)args[0]!;
-                        if (ResolveLedgerCtx((int)bh) != null)
+                        if (NativeLedger.IsOpen(bh))
                             return Basic.IlBackend.IlRuntime.LedgerBofByHandle(bh);
                     }
                     var wa = ResolveIsamArea(task, args[0]);
@@ -1652,9 +1652,8 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                  * 0). § MiniTests/ledger/ledger_ops.bas. */
                 if (args.Length >= 1)
                 {
-                    var lrh = args[0] is double lrd ? (int)lrd : args[0] is int lri ? lri : -1;
-                    var lrctx = ResolveLedgerCtx(lrh);
-                    if (lrctx != null) return (double)lrctx.TransactionIndex.Count;
+                    var lrh = args[0] is double lrd ? (long)lrd : args[0] is int lri ? (long)lri : -1L;
+                    if (NativeLedger.IsOpen(lrh)) return (double)NativeLedger.Count(lrh);
                 }
                 // ISAM.LASTREC(alias): stesso buco — nessun case, tornava sempre 0 (verificato:
                 // "LASTREC(Clienti) dopo aggiunte" stampava 0 invece di 4 dopo 4 APPEND).
@@ -1672,7 +1671,7 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                 if (args.Length >= 1 && (args[0] is double || args[0] is int))
                 {
                     var eh = args[0] is double ed ? (long)ed : (long)(int)args[0]!;
-                    if (ResolveLedgerCtx((int)eh) != null)
+                    if (NativeLedger.IsOpen(eh))
                         return Basic.IlBackend.IlRuntime.LedgerEofByHandle(eh);
                 }
                 return Basic.IlBackend.IlRuntime.LedgerEof(args.Length > 0 ? args[0]?.ToString() : null);
@@ -2324,9 +2323,8 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                 /* LEDGER.COUNT(h): token condiviso Count → stesso caso di LASTREC sopra. */
                 if (args.Length >= 1)
                 {
-                    var cdh = args[0] is double cd ? (int)cd : args[0] is int cdi ? cdi : -1;
-                    var crctx = ResolveLedgerCtx(cdh);
-                    if (crctx != null) return (double)crctx.TransactionIndex.Count;
+                    var cdh = args[0] is double cd ? (long)cd : args[0] is int cdi ? (long)cdi : -1L;
+                    if (NativeLedger.IsOpen(cdh)) return (double)NativeLedger.Count(cdh);
                 }
                 if (args.Length >= 2 && args[0] is string cts) { var cwhat = args[1]?.ToString() ?? ""; if (string.IsNullOrEmpty(cwhat)) return 0.0; int ci = 0, cidx = 0; while ((cidx = cts.IndexOf(cwhat, cidx, System.StringComparison.Ordinal)) >= 0) { ci++; cidx += cwhat.Length; } return (double)ci; }
                 // BAG: rappresentato come Dictionary<object,long> (conteggi) — la semantica

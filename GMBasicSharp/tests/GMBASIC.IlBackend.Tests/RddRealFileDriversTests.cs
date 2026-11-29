@@ -115,15 +115,12 @@ public class RddRealFileDriversTests
 
             if (!File.Exists(Fixture("ledger.dat")))
             {
-                using (var ctx = new Basic.Ledger.LedgerContext(Fixture("ledger.dat")))
-                {
-                    _ledgerTxId = Basic.Ledger.LedgerManager.AddTransaction(ctx, new DateOnly(2026, 8, 21), "seed",
-                        [
-                            new Basic.Ledger.LedgerEntry { Account = "1000", Amount = 100m, AmountIsExplicit = true, ExchangeRate = 1m, Currency = "EUR", Description = "seed" },
-                            new Basic.Ledger.LedgerEntry { Account = "5000", Amount = -100m, AmountIsExplicit = true, ExchangeRate = 1m, Currency = "EUR", Description = "seed" }
-                        ]);
-                    Basic.Ledger.LedgerManager.SaveIndexToFile(ctx.IndexFilePath, ctx.TransactionIndex);
-                }
+                /* Motore C (libgmb_db): la copia gestita del LEDGER è deprecata (2026-11-29). */
+                var lh = Basic.Runtime.NativeLedger.Open(Fixture("ledger.dat"));
+                _ledgerTxId = Basic.Runtime.NativeLedger.Add(lh, "2026-08-21", "seed",
+                    ["1000", "5000"], [100.0, -100.0]);
+                Basic.Runtime.NativeLedger.Save(lh);
+                Basic.Runtime.NativeLedger.Close(lh);
             }
 
             _fixturesReady = true;
@@ -479,11 +476,10 @@ public class RddRealFileDriversTests
     public void Ledger_ReadFixture()
     {
         EnsureFixtures();
-        using var ctx = new Basic.Ledger.LedgerContext(Fixture("ledger.dat"));
-        if (File.Exists(ctx.IndexFilePath))
-            Basic.Ledger.LedgerManager.ReadIndexFromFile(ctx.IndexFilePath, ctx.TransactionIndex);
-        var entries = Basic.Ledger.LedgerManager.GetTransaction(ctx, _ledgerTxId);
+        var lh = Basic.Runtime.NativeLedger.Open(Fixture("ledger.dat"));
+        var entries = Basic.Runtime.NativeLedger.GetEntries(lh, _ledgerTxId);
+        Basic.Runtime.NativeLedger.Close(lh);
         Assert.NotNull(entries);
-        Assert.Contains(entries!, e => e.Account == "1000");
+        Assert.Contains(entries!, e => (string?)e["Account"] == "1000");
     }
 }

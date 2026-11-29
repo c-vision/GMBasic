@@ -4,7 +4,6 @@
 
 using Basic.Runtime;
 using Basic.Runtime.Gpm;
-using Basic.Ledger;
 using Compiler;
 using System.Globalization;
 using System.Linq;
@@ -860,19 +859,6 @@ internal sealed partial class PCodeProcessor
         return null;
     }
 
-    /// <summary>Contesto LEDGER dall'handle, con fallback al ledger CORRENTE (l'ultimo aperto):
-    /// i lettori LEDGER ricevono talvolta un handle 0 (ordine degli argomenti nel bytecode),
-    /// mentre il mondo C ha un "current ledger" implicito. Senza il fallback COUNT/LASTREC/
-    /// ACCOUNTS/BALANCE/REGISTER tornavano 0/vuoto. § MiniTests/ledger/ledger_ops.bas.</summary>
-    private Basic.Ledger.LedgerContext? ResolveLedgerCtx(int handle)
-    {
-        if (_ledgerContexts.TryGetValue(handle, out var c)) return c;
-        if (_ledgerContexts.Count == 0) return null;
-        var last = -1;
-        foreach (var k in _ledgerContexts.Keys) if (k > last) last = k;
-        return _ledgerContexts[last];
-    }
-
     private Basic.Databases.Rdd.IDatabaseDriver? ResolveIsamDriver(PCodeTask task, object? fileRef)
     {
         var area = ResolveAreaNum(task, fileRef, task.CurrentIsamArea);
@@ -1088,23 +1074,6 @@ internal sealed partial class PCodeProcessor
         var bytes = BitConverter.GetBytes(bits);
         if (BitConverter.IsLittleEndian) Array.Reverse(bytes);
         return bytes;
-    }
-
-    private static Dictionary<string, object?> EntryToDict(LedgerEntry e)
-    {
-        // Formato IDENTICO al C# (DatabaseService.LedgerEntryJson): Date come "yyyy-MM-dd"
-        // (prima l'oggetto DateOnly → {}), niente Currency/ExchangeRate/BaseAmount.
-        return new Dictionary<string, object?>
-        {
-            ["TransactionId"] = (double)e.TransactionId,
-            ["Date"] = e.Date.ToString("yyyy-MM-dd"),
-            ["Status"] = e.Status.ToString(),
-            ["Description"] = e.Description,
-            ["Account"] = e.Account,
-            ["Amount"] = (double)e.Amount,
-            ["Comment"] = e.Comment,
-            ["AmountIsExplicit"] = e.AmountIsExplicit
-        };
     }
 
     /// <summary>
