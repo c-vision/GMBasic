@@ -471,9 +471,23 @@ public sealed partial class IlProgramCompiler
         }
         if (expr.Args.Length != 1)
             throw new NotSupportedException("Backend IL: PEEK richiede 1 argomento.");
+
+        // UN argomento: due forme, distinte dal TIPO dell'argomento.
+        //  - COLLEZIONE → PEEK(lista) = primo elemento (contratto storico, conservato);
+        //  - NUMERO (o tipo non ancora noto) → PEEK(addr) = byte della memoria VIRTUALE del
+        //    programma (gmb_peek): è la forma del riferimento (C99Native) e l'unica usata dai
+        //    programmi BASIC. Prima ogni argomento non-collezione finiva in
+        //    CollectionElementType e moriva con "'LONG' non ha un singolo tipo elemento".
+        if (!TryCollectionElementType(NormalizeInferredType(InferType(expr.Args[0])), out var elemType))
+        {
+            EmitDoubleArgument(expr.Args[0]);
+            _il.Emit(OpCodes.Call, IlRuntimePeekMemoryMethod);
+            return;
+        }
+
         EmitExpression(expr.Args[0]);
         _il.Emit(OpCodes.Call, IlRuntimePeekMethod);
-        var elemType = NormalizeInferredType(CollectionElementType(InferType(expr.Args[0])));
+        elemType = NormalizeInferredType(elemType);
         var clr = DataTypeMapper.Map(elemType, _types, _classTypes);
         if (clr.IsValueType) _il.Emit(OpCodes.Unbox_Any, clr);
     }

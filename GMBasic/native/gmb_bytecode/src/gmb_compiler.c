@@ -4389,10 +4389,16 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
     }
     switch (s->kind) {
     case GMB_STMT_MEMORY_POKE:
-        /* POKE della memoria virtuale del programma: il motore è nel runtime condiviso
-         * (src/gmb_peek.c) e su questa gamba non è collegato. Errore ESPLICITO in
-         * compilazione, non una scrittura silenziosa che poi non si ritrova. */
-        cc_err(c, "POKE non ancora supportato su questa gamba (C99Native sì)");
+        /* POKE indirizzo, valore — memoria VIRTUALE del programma: lo statement porta
+         * indirizzo in file_num e valore in print_args[0]; il motore è gmb_peek.c (runtime
+         * condiviso) ed è eseguito dalla VM/C nell'handler di GMB_SC_MEMORY_POKE (=529,
+         * come l'enum SysCall). Stessa semantica delle altre gambe: fuori area = errore. */
+        cc_expr(c, s->file_num);
+        if (c->error) return;
+        if (s->nprint >= 1 && s->print_args && s->print_args[0]) cc_expr(c, s->print_args[0]);
+        else cc_byte(c, GMB_OP_PUSH_NIL);
+        if (c->error) return;
+        cc_syscall(c, 529 /* GMB_SC_MEMORY_POKE */, 2);
         return;
     case GMB_STMT_PRINT: {
         /* PRINT USING: il formattatore a campi è nel runtime condiviso (§0bis) e su questa
@@ -7008,7 +7014,9 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             case 9:  code = 217; argc = 6; break;                                  /* LINE x1,y1,x2,y2[,c[,style]] */
             case 10: code = 218; argc = 5; break;                                  /* CIRCLE x,y,r[,c[,aspect]] */
             case 11: code = 219; argc = 4; break;                                  /* PAINT x,y[,fill[,border]] */
-            case 65: cc_err(c, "DESIGN non ancora supportato su questa gamba (C99Native sì)"); return;
+            /* DESIGN id, righe$ → GMB_SC_DESIGN (=530): gmb_gfx_design nel runtime
+             * condiviso, lo stesso motore delle altre gambe (nessun no-op). */
+            case 65: code = 530; argc = 2; break;
             default: cc_err(c, "statement grafico non supportato dal chunk compiler"); return;
         }
         for (int i = 0; i < argc; i++) {

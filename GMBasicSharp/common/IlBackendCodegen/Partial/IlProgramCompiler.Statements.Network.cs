@@ -1070,6 +1070,15 @@ public sealed partial class IlProgramCompiler
         _il.Emit(OpCodes.Call, IlRuntimeMemoryPokeMethod);
     }
 
+    /// <summary>POKE indirizzo, valore — memoria VIRTUALE del programma (gmb_poke, via
+    /// IlRuntime.PokeMemory). Fuori area = eccezione BASIC catturabile, come su C99Native.</summary>
+    private void EmitVirtualPokeStatement(MemoryPokeStmt stmt)
+    {
+        EmitDoubleArgument(stmt.Address);
+        EmitDoubleArgument(stmt.Value);
+        _il.Emit(OpCodes.Call, IlRuntimePokeMemoryMethod);
+    }
+
     private void EmitMemoryWriteBytesStatement(MemoryMapWriteBytesStmt stmt)
     {
         EmitInt64Argument(stmt.Handle);

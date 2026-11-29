@@ -478,6 +478,16 @@ public sealed partial class IlProgramCompiler
         }
     }
 
+    /// <summary>DESIGN id, righe$ — immagine da righe ASCII. Il motore è l'unico del runtime
+    /// condiviso (gmb_gfx_design): IlRuntime.Design lo chiama e traduce il rifiuto in
+    /// un'eccezione BASIC catturabile (mai un comando muto).</summary>
+    private void EmitDesignStatement(DesignStmt stmt)
+    {
+        EmitDoubleArgument(stmt.Id);
+        EmitStringArg(stmt.Rows);
+        _il.Emit(OpCodes.Call, IlRuntimeDesignMethod);
+    }
+
     private void EmitSpriteCommandStatement(SpriteCommandStmt stmt)
     {
         // SPRITE LOAD "file", handleVar → IGraphicsService.SpriteLoad(string,int) → salva l'id

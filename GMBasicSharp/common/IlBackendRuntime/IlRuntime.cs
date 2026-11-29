@@ -7597,6 +7597,45 @@ public static partial class IlRuntime
         catch { return 0; }
     }
 
+    // ── PEEK/POKE: memoria VIRTUALE del programma (64 KB, gmb_peek.c) ─────────────────────
+    // La semantica è UNA, nel runtime condiviso in C, raggiunta via P/Invoke (`NativePeek`):
+    // IL e PCode chiamano queste due funzioni, C99Native chiama gmb_peek/gmb_poke. Fuori area
+    // PEEK vale -1 e POKE solleva un errore catturabile da ON ERROR, come sulla gamba nativa.
+    // (Da non confondere con MemoryPeek/MemoryPoke sopra: quelli sono i MEMORY MAPPED FILE.)
+
+    /// <summary>PEEK(addr) — byte della memoria virtuale del programma; -1 se fuori area.</summary>
+    public static double PeekMemory(double address)
+    {
+        if (double.IsNaN(address) || address < 0 || address > uint.MaxValue) return -1;
+        return NativePeek.Peek((uint)address);
+    }
+
+    /// <summary>POKE addr, value — scrive un byte (mascherato 0..255). Indirizzo fuori area =
+    /// BasicException catturabile da ON ERROR (parità con gmb_raise_error del C99Native).</summary>
+    public static void PokeMemory(double address, double value)
+    {
+        if (double.IsNaN(address) || address < 0 || address > uint.MaxValue)
+            throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                $"POKE: indirizzo {address} fuori dalla memoria del programma (0..65535).");
+        if (double.IsNaN(value))
+            throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                "POKE: valore non numerico.");
+        if (NativePeek.Poke((uint)address, (int)value) < 0)
+            throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                $"POKE: indirizzo {address} fuori dalla memoria del programma (0..65535).");
+    }
+
+    /// <summary>DESIGN id, righe$ — immagine da righe ASCII. Il motore è l'unico del runtime
+    /// condiviso (gmb_gfx_design): qui si traduce il suo rifiuto in errore BASIC catturabile,
+    /// con il motivo che il motore ha prodotto (mai un comando muto, mai uno sprite a metà).</summary>
+    public static void Design(double id, string? rows)
+    {
+        var error = NativeDesign.Run((int)id, rows ?? "");
+        if (error is not null)
+            throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                "DESIGN: " + error);
+    }
+
     public static byte[] MemoryReadBytes(long handle, long offset, long count)
     {
         if (!_memoryMaps.TryGetValue(handle, out var mmf) || count <= 0) return Array.Empty<byte>();

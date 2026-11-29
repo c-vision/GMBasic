@@ -1137,4 +1137,17 @@ public sealed record WindowShadowStmt(Token? Name, bool Enable, Token Token) : S
     public override AstNode DeepClone() => new WindowShadowStmt((Token?)Name?.DeepClone(), Enable, (Token)Token.DeepClone());
 }
 
+/// <summary>
+/// DESIGN id, righe$ — immagine definita da righe ASCII (indici di palette in base 36,
+/// '.'/' ' trasparenti). Il motore è l'unico del runtime condiviso
+/// (native/gmb_runtime_c/src/gmb_graphics_design.c → libgmb_gfx, `gmb_gfx_design`): il nodo porta
+/// solo id e stringa, nessuna regola duplicata nel frontend.
+/// </summary>
+[JsonDerivedType(typeof(DesignStmt), nameof(DesignStmt))]
+public sealed record DesignStmt(Expr Id, Expr Rows, Token Token) : Stmt(Token.Position)
+{
+    public override string ToString() => $"DESIGN {Id}, {Rows}";
+    public override AstNode DeepClone() => new DesignStmt((Expr)Id.DeepClone(), (Expr)Rows.DeepClone(), (Token)Token.DeepClone());
+}
+
 

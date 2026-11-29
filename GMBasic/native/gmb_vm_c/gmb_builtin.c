@@ -7,6 +7,7 @@
 #include "gmb_vm_events.h"
 #include "gmb_mcp_exec.h"
 #include "gmb_graphics.h"
+#include "gmb_peek.h"   /* PEEK(addr): memoria virtuale del programma (gmb_peek.c) */
 #include "gmb_ai_server.h"
 #include "gmb_model_io.h"
 #include "gmb_moestream.h"
@@ -3622,6 +3623,17 @@ static void gmb_bf_638(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
 static void gmb_bf_639(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
+            /* PEEK(addr) con UN argomento NUMERICO = memoria VIRTUALE del programma (gmb_peek,
+             * 64 KB), parità IL (IlRuntime.PeekMemory) / PCode / C99Native (bf_peek n==1).
+             * Prima questo caso cadeva nel reset finale del collezioni → PEEK(1) stampava
+             * vuoto (no-op silenzioso). PEEK(collezione) resta qui sotto. */
+            if (argc == 1 && args[0].type == 1)
+            {
+                int a = (int)args[0].num;
+                bout->is_num = 1;
+                bout->result = (double)(a < 0 ? -1 : gmb_peek((unsigned int)a));
+                return;
+            }
             if (argc >= 1 && args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_LIST)
             {
                 gmb_obj_shared_val_t* sv = (gmb_obj_shared_val_t*)args[0].ref;

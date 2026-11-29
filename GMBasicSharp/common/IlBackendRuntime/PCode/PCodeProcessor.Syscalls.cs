@@ -562,6 +562,27 @@ internal sealed partial class PCodeProcessor
                 catch { /* oltre la mappa: ignora */ }
                 break;
             }
+            case SysCall.MEMORY_POKE:
+            {
+                // POKE indirizzo, valore — memoria VIRTUALE del programma (gmb_poke).
+                // Fuori area l'errore arriva all'handler ON ERROR (RaiseBasicError), come su
+                // C99Native: MAI un clamp silenzioso.
+                var value = PopNum(task);
+                var addr = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.PokeMemory(addr, value); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.DESIGN:
+            {
+                // DESIGN id, righe$ — immagine da righe ASCII (gmb_gfx_design). Il rifiuto del
+                // motore diventa un errore BASIC catturabile, mai un comando muto.
+                var rows = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var id = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.Design(id, rows); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
             case SysCall.MEMORYMAP_READBYTES:
             {
                 // (handle, offset, count) → BYTE()

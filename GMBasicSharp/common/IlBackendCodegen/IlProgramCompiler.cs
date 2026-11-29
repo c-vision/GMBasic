@@ -2546,6 +2546,7 @@ case SpeedSetFilterStmt spSetFilter:
             // Memory mapping
             case MemoryMapStmt mm: EmitMemoryMapStatement(mm); break;
             case MemoryMapPokeStmt mp: EmitMemoryPokeStatement(mp); break;
+            case MemoryPokeStmt mpv: EmitVirtualPokeStatement(mpv); break;
             case MemoryMapWriteBytesStmt mw: EmitMemoryWriteBytesStatement(mw); break;
             // Network config
             case SetOptionStmt so: EmitSetOptionStatement(so); break;
@@ -2586,6 +2587,7 @@ case SpeedSetFilterStmt spSetFilter:
             case CSaveScreenStmt css: EmitCSaveScreenStatement(css); break;
             case CRestoreScreenStmt crs: EmitCRestoreScreenStatement(crs); break;
             case SpritedefStmt sdef: EmitSpriteDefStatement(sdef); break;
+            case DesignStmt dsg: EmitDesignStatement(dsg); break;
             case SpriteCommandStmt scmd: EmitSpriteCommandStatement(scmd); break;
             case TilemapCommandStmt tm: EmitTilemapCommandStatement(tm); break;
             case TickStmt tick: EmitTickStatement(tick); break;

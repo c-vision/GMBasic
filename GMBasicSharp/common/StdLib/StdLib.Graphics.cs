@@ -4,7 +4,7 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Graphics — namespace 'GRAPHICS'
- * 15 funzioni | 35 comandi | 4 tipi | 0 costanti
+ * 15 funzioni | 36 comandi | 4 tipi | 0 costanti
  *
  * FUNZIONI (15):
  *   C2PX
@@ -22,9 +22,10 @@
  *   Screens
  *   TextHeight
  *   TextWidth
- * COMANDI (35):
+ * COMANDI (36):
  *   BLOAD
  *   BSAVE
+ *   CANVAS
  *   CCLS
  *   CIRCLE
  *   CLEAR
@@ -86,6 +87,13 @@ public sealed partial class StdLib
             publicFlag = SymbolFlags.IsPublic | SymbolFlags.IsFunction;
         const SymbolFlags noFlags = SymbolFlags.None;
         const SymbolFlags optionalFlag = SymbolFlags.IsOptional;
+
+        // DESIGN (2026-11-28): immagine da righe ASCII. Comando registrato per NOME (nessun
+        // TokenKind nuovo, quindi nessun drift del registry generato); `DESIGN = …` resta
+        // un'assegnazione perché IsImplicitAssignment è valutato prima di NamedCommandRegistry.
+        // Il nodo `DesignStmt` porta id e stringa: la semantica è UNA, nel motore C
+        // (gmb_gfx_design) che tutte le gambe chiamano.
+        RegisterCommandByName("DESIGN", namespaceName, Parser.ParseDesignStatement);
 
         // I comandi polimorfici come CLS, COLOR, LOCATE, PRINT sono gestiti da CreatePolymorphicCommands().
 

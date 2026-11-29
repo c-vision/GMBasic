@@ -108,6 +108,14 @@ public sealed partial class IlProgramCompiler
         // applicava la conversione bool->numerico su un double (mul double*int32 =
         // "Invalid operand types in BinaryInst", ABS(<BIT>) su GPM).
         if (f.Name.Kind is TokenKind.Abs) return new DoubleType();
+        /* PEEK con UN argomento non-collezione è PEEK(addr) della memoria VIRTUALE del programma
+         * (gmb_peek): sullo stack c'è un DOUBLE (IlRuntime.PeekMemory), anche quando la
+         * procedura risolta è NET.PEEK (2 argomenti, stringa) via IMPORT NET. Senza questo caso
+         * il consumatore (PRINT/assegnazione) applicava la conversione della STRINGA al double
+         * → InvalidProgramException. PEEK(collezione) resta il tipo dell'elemento. */
+        if (f.Name.Kind is TokenKind.Peek && f.Args.Length == 1
+            && !TryCollectionElementType(NormalizeInferredType(InferType(f.Args[0])), out _))
+            return new DoubleType();
         /* COLLIDE(id1, id2) ritorna -1/0 (numerico) — la stdlib lo dichiara InferredType perché
          * COLLIDE(id) ritorna l'ARRAY degli id in collisione. Con InferredType l'assegnazione
          * `n% = COLLIDE(a,b)` non riceveva la coerce double→INTEGER e lo store scriveva i BIT
@@ -924,32 +932,43 @@ private bool TryInferNativeCollectionIndexType(IndexedAccessExpr expr, out DataT
         return true;
     }
 
-    private static DataType CollectionElementType(DataType collectionType) => collectionType switch
+    private static DataType CollectionElementType(DataType collectionType)
+        => TryCollectionElementType(collectionType, out var elementType)
+            ? elementType
+            : throw new NotSupportedException($"Backend IL: '{collectionType}' non ha un singolo tipo elemento.");
+
+    /// <summary>Elemento "unico" di una collezione; false se il tipo non è una collezione
+    /// (es. un NUMERO: `PEEK(addr)` della memoria virtuale del programma). Una sola lista di
+    /// tipi, condivisa con <see cref="CollectionElementType"/>.</summary>
+    private static bool TryCollectionElementType(DataType collectionType, out DataType elementType)
     {
-        ListType list => list.ElementType,
-        HashSetType set => set.ElementType,
-        QueueType queue => queue.ElementType,
-        StackType stack => stack.ElementType,
-        LinkedListType linked => linked.ElementType,
-        CircularLinkedListType circular => circular.ElementType,
-        DoublyLinkedListType doubly => doubly.ElementType,
-        RingBufferType ring => ring.ElementType,
-        // Strutture chiave→valore: l'elemento "unico" è il VALORE (Tree/RedBlack/AVL/BPlus).
-        TreeType tree => tree.ValueType,
-        RedBlackTreeType rb => rb.ValueType,
-        AVLTreeType avl => avl.ValueType,
-        BPlusTreeType bp => bp.ValueType,
-        BinaryIndexedTreeType bi => bi.ElementType,
-        CacheType cache => cache.ValueType,
-        TimelineType tl => tl.ValueType,
-        BagType bag => bag.ElementType,
-        BinaryHeapType heap => heap.ElementType,
-        TrieType => new StringType(),
-        SparseSetType => new LongType(),
-        GraphType graph => graph.NodeType,
-        HashRingType hr => hr.NodeType,
-        _ => throw new NotSupportedException($"Backend IL: '{collectionType}' non ha un singolo tipo elemento.")
-    };
+        switch (collectionType)
+        {
+            case ListType list: elementType = list.ElementType; return true;
+            case HashSetType set: elementType = set.ElementType; return true;
+            case QueueType queue: elementType = queue.ElementType; return true;
+            case StackType stack: elementType = stack.ElementType; return true;
+            case LinkedListType linked: elementType = linked.ElementType; return true;
+            case CircularLinkedListType circular: elementType = circular.ElementType; return true;
+            case DoublyLinkedListType doubly: elementType = doubly.ElementType; return true;
+            case RingBufferType ring: elementType = ring.ElementType; return true;
+            // Strutture chiave→valore: l'elemento "unico" è il VALORE (Tree/RedBlack/AVL/BPlus).
+            case TreeType tree: elementType = tree.ValueType; return true;
+            case RedBlackTreeType rb: elementType = rb.ValueType; return true;
+            case AVLTreeType avl: elementType = avl.ValueType; return true;
+            case BPlusTreeType bp: elementType = bp.ValueType; return true;
+            case BinaryIndexedTreeType bi: elementType = bi.ElementType; return true;
+            case CacheType cache: elementType = cache.ValueType; return true;
+            case TimelineType tl: elementType = tl.ValueType; return true;
+            case BagType bag: elementType = bag.ElementType; return true;
+            case BinaryHeapType heap: elementType = heap.ElementType; return true;
+            case TrieType: elementType = new StringType(); return true;
+            case SparseSetType: elementType = new LongType(); return true;
+            case GraphType graph: elementType = graph.NodeType; return true;
+            case HashRingType hr: elementType = hr.NodeType; return true;
+            default: elementType = new InferredType(); return false;
+        }
+    }
 
     /// <summary>
     /// Tipo di un FieldAccessExpr quando il Linker non ha popolato FieldSymbolId (campo

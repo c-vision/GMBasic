@@ -3544,6 +3544,22 @@ public static partial class Linker
                 }
             }
 
+            // PEEK(addr) — UN indice: funzione di MEMORIA del programma (gmb_peek, la stessa del
+            // C99Native). Il parser la produce come accesso indicizzato (PEEK è una keyword) e,
+            // senza IMPORT NET, non c'è nessuna procedura omonima: senza questa riscrittura si
+            // cadeva nell'hint "namespace non importato (NET)", che suggeriva un IMPORT inutile.
+            // Dispatch sulla TokenKind, mai sul lessema; la forma a due argomenti
+            // (NET.PEEK(handle, n), socket) e PEEK(collezione) non passano di qui.
+            if (symbolId < 0 && aae.NameCleaned.Kind == TokenKind.Peek && aae.Indices.Length == 1)
+            {
+                var peekTok = new Token(TokenKind.Peek, "PEEK", null, aae.NameCleaned.Position);
+                var peekNs = new Token(TokenKind.Identifier, "SYSTEM", null, aae.NameCleaned.Position);
+                var peekArgs = aae.Indices.Select(i => RewriteExpression(i, context, program))
+                    .ToImmutableArray();
+                return new BuiltinFunctionCallExpr(peekNs, peekTok, peekArgs, new DoubleType())
+                    { ScopeId = aae.ScopeId };
+            }
+
             // Builtin bare senza prefisso: COUNT(arr) → SYSTEM.COUNT(arr), stessa
             // riscrittura del metodo fluente `arr.Count()` (RewriteMemberCall). COUNT è
             // una keyword del linguaggio, quindi non può collidere con variabili o UDF.
@@ -5508,6 +5524,19 @@ public static partial class Linker
                     Handle = RewriteTarget(s.Handle, context, program)
                 },
             MemoryMapPokeStmt s => RewriteMemoryMapPokeStatement(s, context, program),
+            // DESIGN id, righe$ — il motore (gmb_gfx_design) sta nel runtime condiviso: qui si
+            // riscrivono solo le due espressioni.
+            DesignStmt dsg => dsg with
+            {
+                Id = RewriteExpression(dsg.Id, context, program),
+                Rows = RewriteExpression(dsg.Rows, context, program)
+            },
+            // POKE indirizzo, valore — memoria virtuale del programma (gmb_poke).
+            MemoryPokeStmt mpv => mpv with
+            {
+                Address = RewriteExpression(mpv.Address, context, program),
+                Value = RewriteExpression(mpv.Value, context, program)
+            },
             MemoryMapWriteBytesStmt s => RewriteMemoryMapWriteBytesStatement(s, context, program),
             // --- ARRAYS & COLLECTIONS ---
             AAddStmt s => s with

@@ -347,6 +347,8 @@ public sealed partial class Compiler
             case IoUnwatchStmt iouns: EmitIoUnwatchStatement(iouns); break;
             case MemoryMapStmt mms: EmitMemoryMapStatement(mms); break;
             case MemoryMapPokeStmt mmps: EmitMemoryPokeStatement(mmps); break;
+            case MemoryPokeStmt mpv: EmitVirtualPokeStatement(mpv); break;
+            case DesignStmt dsgn: EmitDesignStatement(dsgn); break;
             case MemoryMapWriteBytesStmt mmwbs: EmitMemoryWriteBytesStatement(mmwbs); break;
             case EvaluateIndicesStmt eis: EmitExprAndPop(eis); break;
             case UsingStmt us:
@@ -1298,6 +1300,23 @@ public sealed partial class Compiler
             "BINARY" => FileOpenMode.Binary,
             _ => FileOpenMode.Input, // INPUT / READ / R
         };
+    }
+
+    /// <summary>Compila POKE indirizzo, valore — syscall MEMORY_POKE (memoria virtuale del
+    /// programma, gmb_peek.c: unica semantica, chiamata anche dalle altre gambe).</summary>
+    private void EmitVirtualPokeStatement(MemoryPokeStmt stmt)
+    {
+        VisitExpression(stmt.Address);
+        VisitExpression(stmt.Value);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.MEMORY_POKE); EmitByte((byte)2);
+    }
+
+    /// <summary>Compila DESIGN id, righe$ — syscall DESIGN (motore gmb_gfx_design).</summary>
+    private void EmitDesignStatement(DesignStmt stmt)
+    {
+        VisitExpression(stmt.Id);
+        VisitExpression(stmt.Rows);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DESIGN); EmitByte((byte)2);
     }
 
     /// <summary>Compila MMAPPOKE handle, offset, value — syscall MEMORYMAP_POKE.</summary>

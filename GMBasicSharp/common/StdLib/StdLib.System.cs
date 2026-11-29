@@ -3,16 +3,18 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: System — namespace 'SYSTEM'
- * 26 funzioni | 2 comandi | 1 tipi | 0 costanti
+ * 28 funzioni | 2 comandi | 1 tipi | 0 costanti
  *
- * FUNZIONI (26):
+ * FUNZIONI (28):
  *   CHOOSE
  *   COMMAND
  *   COMMANDCOUNT
  *   CTYPE
  *   Count
  *   EMPTY
+ *   ENV
  *   GOMAXPROCS
+ *   HAS
  *   IIF
  *   LBOUND
  *   NUMCPU
@@ -66,6 +68,12 @@ public sealed partial class StdLib
             (parser, ns) => Parser.ParseRandomizeStatement(parser));
         RegisterCommand(TokenKind.Shell, "SHELL", namespaceName,
             (parser, ns) => Parser.ParseSystemShellStatement(parser, ns));
+
+        // POKE (2026-11-28): memoria virtuale del programma (gmb_peek.c nel runtime condiviso).
+        // Comando registrato per NOME (nessun TokenKind nuovo → nessun drift del registry
+        // generato) e `POKE = …` resta un'assegnazione. Il nodo `MemoryPokeStmt` porta
+        // indirizzo e valore; il runtime delle gambe chiama gmb_poke (sorgente unica, §0bis).
+        RegisterCommandByName("POKE", namespaceName, Parser.ParsePokeStatement);
 
 
         var procedures = new ProcedureDefinition[]

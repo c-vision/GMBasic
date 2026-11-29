@@ -1434,6 +1434,24 @@ public sealed partial class Parser
         return new SpritedefStmt(spriteId, rows.ToImmutable(), spritedefToken);
     }
 
+    /// <summary>
+    /// `DESIGN id, righe$` — immagine definita da righe ASCII. Comando registrato per NOME
+    /// (`DESIGN = …` resta un'assegnazione: IsImplicitAssignment è valutato prima del
+    /// NamedCommandRegistry), quindi la parola va consumata qui.
+    /// </summary>
+    public static Stmt ParseDesignStatement(Parser parser, string? expectedNamespace)
+    {
+        var designToken = parser.Peek();
+        parser.Advance(); // DESIGN
+
+        var id = parser.ParseExpression();
+        if (!parser.Match(TokenKind.Comma))
+            throw CreateError(parser.Peek(), "DESIGN: atteso ',' fra l'id e le righe ASCII.");
+        var rows = parser.ParseExpression();
+
+        return new DesignStmt(id, rows, designToken);
+    }
+
     public static Stmt ParseUnloadStatement(Parser parser)
     {
         var unloadToken = parser.Consume(TokenKind.Unload, "Expected 'UNLOAD'.");

@@ -1523,6 +1523,22 @@ public static partial class Linker
                     Value = BindExpression(s.Value, program, isStrict)
                 };
 
+            // DESIGN id, righe$ — immagine da righe ASCII (gmb_gfx_design).
+            case DesignStmt dsg:
+                return dsg with
+                {
+                    Id = BindExpression(dsg.Id, program, isStrict),
+                    Rows = BindExpression(dsg.Rows, program, isStrict)
+                };
+
+            // POKE indirizzo, valore — memoria virtuale del programma (gmb_poke).
+            case MemoryPokeStmt mpv:
+                return mpv with
+                {
+                    Address = BindExpression(mpv.Address, program, isStrict),
+                    Value = BindExpression(mpv.Value, program, isStrict)
+                };
+
             case MemoryMapWriteBytesStmt s:
                 return s with
                 {

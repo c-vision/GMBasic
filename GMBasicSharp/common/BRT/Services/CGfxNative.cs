@@ -42,4 +42,26 @@ internal static class CGfxNative
     /// che non le appartengono. Cerca la lib per nome in libs-runtime, Resources e build native.</summary>
     internal static IntPtr ResolveAny(string name, Assembly assembly, DllImportSearchPath? paths)
         => CommonLib.GmbBoot.ResolveDllImport(name);
+
+    // ── DESIGN: immagine da righe ASCII ──
+    // Il motore è l'unico del runtime condiviso (native/gmb_runtime_c/src/gmb_graphics_design.c):
+    // il managed lo CHIAMA, non ne ricopia le regole (base 36, '.' trasparente, dimensioni).
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern int gmb_gfx_design(int id, string rows);
+
+    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr gmb_gfx_design_error();
+
+    /// <summary>
+    /// Esegue `gmb_gfx_design`; <c>null</c> = fatto, altrimenti il messaggio del motore
+    /// (mai un comando muto: l'errore dice quale riga/carattere non va).
+    /// </summary>
+    internal static string? Design(int id, string rows)
+    {
+        EnsureResolver();
+        if (gmb_gfx_design(id, rows ?? "") == 0) return null;
+        var p = gmb_gfx_design_error();
+        var msg = p == IntPtr.Zero ? "" : Marshal.PtrToStringAnsi(p) ?? "";
+        return string.IsNullOrEmpty(msg) ? "DESIGN rifiutata dal motore grafico" : msg;
+    }
 }

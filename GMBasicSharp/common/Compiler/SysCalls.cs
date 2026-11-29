@@ -614,6 +614,11 @@ public enum SysCall : ushort
     // P6/M-SND — audio posizionale: sorgente con tono e posizione; il listener è la
     // camera e il pan si applica al PCM sintetizzato. In coda (codici canonici).
     SCENE_SOUND = 527,      // (n, freq, dur, x, y, z, dist, vol)       → gmb_scene_sound
+    // PEEK/POKE della memoria VIRTUALE del programma (64 KB, gmb_peek.c) e DESIGN.
+    // In coda, con valore ESPLICITO: la testa dell'enum è implicita e un inserimento a metà
+    // rinumererebbe tutti i codici successivi (chunk C# ↔ gmb_syscall_codes.h disallineati).
+    MEMORY_POKE = 529,      // (indirizzo, valore)                     → gmb_poke
+    DESIGN = 530,           // (id, righe$)                            → gmb_gfx_design
 }
 
 /// <summary>

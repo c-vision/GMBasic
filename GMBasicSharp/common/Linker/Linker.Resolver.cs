@@ -1207,6 +1207,20 @@ public static partial class Linker
                     ResolveTarget(sl.Handle, program),
                     sl.Token) { ScopeId = sl.ScopeId };
 
+            // DESIGN id, righe$ — immagine da righe ASCII (motore C gmb_gfx_design).
+            case DesignStmt dsg:
+                return new DesignStmt(
+                    ResolveExpression(dsg.Id, program),
+                    ResolveExpression(dsg.Rows, program),
+                    dsg.Token) { ScopeId = dsg.ScopeId };
+
+            // POKE indirizzo, valore — memoria virtuale del programma (gmb_poke).
+            case MemoryPokeStmt mpv:
+                return new MemoryPokeStmt(
+                    ResolveExpression(mpv.Address, program),
+                    ResolveExpression(mpv.Value, program),
+                    mpv.Token) { ScopeId = mpv.ScopeId };
+
             case SoundPlayStmt sp:
                 return new SoundPlayStmt(
                     ResolveExpression(sp.Handle, program),

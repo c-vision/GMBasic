@@ -600,6 +600,16 @@ target_include_directories(gmb_screen PRIVATE include src)
 target_link_libraries(gmb_screen PRIVATE gmb_runtime_deps)
 set_target_properties(gmb_screen PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
+
+# ── libgmb_peek: PEEK/POKE della memoria VIRTUALE del programma ────────────────────────────────
+# Stessa sorgente della static (src/gmb_peek.c), esposta come libreria CONDIVISA per il P/Invoke
+# delle gambe managed (IL/PCodeVM): il C# CONSUMA gmb_peek/gmb_poke, non ne tiene una copia
+# (§0bis: una sola sede della semantica, 64 KB, byte 0..255, fuori area = -1).
+add_library(gmb_peek SHARED src/gmb_peek.c)
+target_include_directories(gmb_peek PRIVATE include)
+set_target_properties(gmb_peek PROPERTIES
+    C_VISIBILITY_PRESET default
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
 target_link_libraries(gmb_runtime_min PUBLIC gmb_runtime_deps)
 add_library(gmb_runtime_ui STATIC $<TARGET_OBJECTS:gmb_runtime_ui_obj>)
 target_link_libraries(gmb_runtime PUBLIC gmb_runtime_deps)

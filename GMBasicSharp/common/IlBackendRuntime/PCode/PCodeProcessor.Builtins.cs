@@ -2429,7 +2429,12 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                     return Basic.IlBackend.IlRuntime.TcpPeek((long)SafeDouble(args[0]), (int)SafeDouble(args[1]));
                 // Runtime comune (IlRuntime): ritorna il PRIMO elemento (canone IL) — prima
                 // il PCode ritornava l'ultimo (divergenza corretta verso il canone).
-                if (args.Length >= 1 && args[0] is System.Collections.IList pl && pl.Count > 0) return Basic.IlBackend.IlRuntime.Peek(pl);
+                if (args.Length >= 1 && args[0] is System.Collections.IList pl)
+                    return pl.Count > 0 ? Basic.IlBackend.IlRuntime.Peek(pl) : null;
+                // UN argomento non-collezione = PEEK(addr) della memoria VIRTUALE del programma
+                // (gmb_peek, via IlRuntime.PeekMemory): fuori area = -1, come su C99Native.
+                if (args.Length == 1)
+                    return Basic.IlBackend.IlRuntime.PeekMemory(SafeDouble(args[0]));
                 return null;
         },
         [BuiltInFunction.CONTAINS] = (task, args) =>
