@@ -440,6 +440,30 @@ SCENE RENDER
 (alpha-test, cull e hash bilineare/nearest). Sample: `Samples3D/MaterialFlags.bas` (fogliame
 con buchi attorno a un anello di lastre, tre fasi con i flag scambiati).
 
+### `SCENE AA on|off`
+
+**Antialiasing per supersampling** (`SSAA 2x`): con `AA on` il frame si disegna su un target
+**doppio** e ogni pixel del target vero è la **media** dei suoi quattro campioni. Costa quattro
+volte i pixel sulla superficie e un target in più; con `AA off` (il **default**) non si alloca
+niente e i byte sono esattamente quelli di una scena senza `AA`.
+
+```basic
+SCENE AA ON
+SCENE RENDER
+PRINT SCENE.PIXEL(320, 150)      ' colore mediato sui 4 campioni
+```
+
+Due cose da sapere:
+
+* **l'id non si media**: con `SCENE PICK on` (e `AA on`) `SCENE.PICK(x, y)` torna l'id del
+  campione a **profondità minima**, non un id "medio" (specifica `M-PICK-DEPTH`). Un pixel di
+  bordo fra due oggetti appartiene al più vicino, non al fondo;
+* **è stato di scena**, non dell'oggetto: sopravvive a `SCENE RESET`, come `SMOOTH`/`ALPHA`/
+  `TWOSIDED` e `PICK`, e vale per tutte le istanze disegnate nel frame (`M-INST-MAT`).
+
+MiniTest: `shared/minitests/3d/scene_aa.bas` (spento = byte di P4, acceso = media dei quattro
+campioni, id non mediato), con lo stesso esito su C99Native, IL, PCode e VM/C.
+
 ### `SCENE PICK on|off`
 
 Accende un **buffer di id per pixel**, additivo e **spento di default**: serve a sapere *quale
@@ -1153,6 +1177,23 @@ hash:      2805902046
 geometria. Un triangolo tagliato dal frustum viene scomposto e contato in `CULLED` (il pezzo
 dietro la camera o oltre il bordo) **e** in `DRAWN` (il pezzo che resta); `TRIS()` resta la
 geometria dichiarata. Per questo i contatori si leggono insieme, mai come somma.
+
+### Polimorfismo della superficie 3D
+
+Tre forme polimorfiche, tutte decise dal **tipo dell'argomento** o dal **contesto**, mai da un
+verbo diverso:
+
+| verbo | forme | come si distingue |
+|---|---|---|
+| `SCENE TEXTURE` | scacchiera procedurale / immagine PNG | numero → scacchiera, stringa → file |
+| `SCENE LOAD` | documento `gmb-3d` `kind:"mesh"`, OBJ o GLB | il **contenuto** del file: `WORLD` rifiuta `kind:"mesh"`, `SCENE` rifiuta `kind:"sectors"` |
+| `SCENE PRESENT` | pagina 2D corrente (canvas o `SCREEN`) | il **contesto** di disegno del task: il 3D non sceglie la destinazione, la eredita |
+
+Le **letture** non sono mai polimorfiche: `SCENE.PIXEL`, `SCENE.PICK`, `SCENE.STATS` e le quote
+tornano un numero con la stessa sentinella su tutte le gambe. Il resto della superficie 3D è
+**headless e deterministico**: nessun comando 3D dipende da driver, finestra o GPU, e l'unico
+confine con il 2D è `PRESENT` (più l'ingresso dei file: `TEXTURE`, `LOAD`, risolti rispetto alla
+cartella del programma).
 
 ---
 

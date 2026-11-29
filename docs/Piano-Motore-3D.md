@@ -1,6 +1,6 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
-> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 ha consegnato** culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli) e, il 2026-11-27, i **raggi** (`SHOOT`/`USE`/`SEES`) e le **statistiche** (`SCENE.STATS`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è in corso**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump` — e resta P9 (guide e release).
+> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 ha consegnato** culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli) e, il 2026-11-27, i **raggi** (`SHOOT`/`USE`/`SEES`) e le **statistiche** (`SCENE.STATS`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è in corso**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con **due voci aperte dichiarate**: le schede tool non sono verificabili (manca il vault per `tools_docs.sh`) e `check_minitests.sh` è uno sweep globale non eseguito. **P7 resta in corso** (blocchi 6–8).
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -929,10 +929,49 @@ misurata, non ipotesi).
 * **Accettazione**: `tools/README.md` aggiornato (sezione «3D tooling» + conteggi); gate in
   `tools_verify.sh` come gruppo **opt-in `--3d`** (non nel default: build C + `parity4`).
 
-### P9 — Documentazione e release (5–8 gg)
+### P9 — Documentazione e release (5–8 gg) — **consegnata il 2026-11-29, con due voci dichiarate aperte**
 
 * Guide `SCENE-*`, `WORLD-*`, polimorfismo, tabella di migrazione da Engine1999; schede tool con `tools_docs.sh`.
 * **Accettazione**: ogni comando ha MiniTest + sample + guida (§4.1 AGENTS); `check_minitests.sh` verde; nessun file > 1200 righe.
+
+**Consegnato.**
+
+1. `Guide/utente/WORLD-Guida-Utente.md` (nuova, il buco principale): i 9 comandi e le 5 letture con
+   argomenti/semantica/errori, lo schema `.gmbscene` `kind:"sectors"` con la tabella delle chiavi
+   lette dal loader, le regole di authoring **fatali** con i messaggi reali (`sectors[0]: soffitto
+   <= pavimento`), i limiti (4096 settori, 512 pareti/settore, 8 lampade, 64 portali/raggio, 4
+   traslucide/colonna), il passo fisso `T-FIXED`, il park R11 nel load, la tabella 4 gambe →
+   file:riga, un programma completo, i **20** MiniTest `world_*`/`secmove_*`/… e «cosa non c'è».
+   Chiarita lì la convenzione degli assi del dominio (piano `x, y`, quota `z`).
+2. `Guide/utente/SCENE-Guida-Utente.md`: sezione **`SCENE AA on|off`** (SSAA 2x, default spento =
+   byte di P4, `PICK` non mediato = campione a profondità minima, stato che sopravvive a `RESET`,
+   MiniTest `scene_aa.bas`), che prima era citata solo di sfuggita; e sezione **«Polimorfismo della
+   superficie 3D»** (`TEXTURE` numero/file, `LOAD` per `kind`, `PRESENT` per contesto, letture mai
+   polimorfiche, superficie headless).
+3. `docs/Migrazione-Engine1999.md` (nuova): le 5 divergenze trasversali da applicare a **ogni**
+   script (tempo, `SEES`, assi, JSON, hardware) con la riga di conversione per `SEES` che la
+   specifica §12.3 chiedeva; le rinomine `W3D`→`WORLD` e `M3D`→`SCENE`; la tabella delle 14 righe
+   2D dell'audit §5 con lo stato ✔/◐/✖; linguaggio/esecuzione (`bascomp`→`gmb build`, `instset`→
+   TokenKind); cosa **non** si porta e perché; ordine di migrazione consigliato.
+4. `docs/3D-Specifica-Comportamenti.md`: `C-DIVERGE-AXES` **chiarita** — il y-up vale per `SCENE`
+   (mesh), mentre `WORLD` tiene la convenzione a settori del riferimento (piano `x, y`, quota `z`,
+   prova: `gmb_3d_sector.c:29` passa la camera così com'è, `WORLD.FLOORZ`/`CEILZ`, documento
+   `demo.gmbscene`). Prima la riga si poteva leggere come «tutto y-up» ed era in contraddizione con
+   il dominio a settori.
+
+**Aperto (dichiarato, non verde finto).**
+
+* **Schede tool (`tools_docs.sh`)**: il vault non è raggiungibile da qui — `tools_docs.sh --quiet`
+  risponde `ERRORE: schede non trovate in /Users/gaetano/Documents//Guide/Tools` e
+  `~/Documents/AiWiki/Guide/Tools` non esiste. Serve il vault vero o un `--vault DIR` valido; `--write`
+  scriverebbe **fuori dal progetto** e non è stato usato. Le schede non sono verificabili in questa
+  sessione.
+* **`check_minitests.sh`**: è uno **sweep globale**, non un check puntuale; non è stato eseguito
+  perché richiede un permesso esplicito (regola di sessione). Non è né verde né rosso: **non eseguito**.
+
+Una nota di scopo: la voce «polimorfismo» è soddisfatta **per i domini 3D** dentro le guide di
+`SCENE`/`WORLD`; un documento trasversale a tutto il linguaggio non esiste nel repo e non fa parte
+del piano 3D.
 
 ### PH — Hardware con parità (8–12 gg) — **fuori numerazione: ultimo, o mai**
 
