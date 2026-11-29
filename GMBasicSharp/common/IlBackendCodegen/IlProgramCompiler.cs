@@ -958,6 +958,7 @@ public sealed partial class IlProgramCompiler
             case LocateStmt locate: EmitLocateStatement(locate); break;
             case ConsoleCaptionStmt caption: EmitConsoleCaptionStatement(caption); break;
             case PaletteStmt palette: EmitPaletteStatement(palette); break;
+            case PaletteCommandStmt palcmd: EmitPaletteCommandStatement(palcmd); break;
             case ViewPrintStmt view: EmitViewPrintStatement(view); break;
             case PSetStmt pset: EmitPSetStatement(pset); break;
             case PresetStmt preset: EmitPresetStatement(preset); break;

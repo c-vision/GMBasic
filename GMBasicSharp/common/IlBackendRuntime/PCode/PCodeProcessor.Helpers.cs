@@ -1391,6 +1391,7 @@ internal sealed partial class PCodeProcessor
     }
 
     private string? PopString(PCodeTask task) { return task.PopRef()?.ToString(); }
+
     private int? PopOptInt(PCodeTask task) { if (task.Sp <= 0) return null; return (int)task.PopNum(); }
 
     /// <summary>Pop di un valore numerico opzionale che distingue PUSH_NIL (null) da 0:

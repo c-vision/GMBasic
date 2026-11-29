@@ -1372,6 +1372,16 @@ public static partial class Linker
             case PaletteLoadStmt s:
                 return s with { FileName = BindExpression(s.FileName, program, isStrict) };
 
+            case PaletteCommandStmt s:
+            {
+                /* Verbo in CONSTANTE STRINGA: `CLEAR`/`OPEN` senza argomenti non hanno
+                 * espressioni da legare e il binding ricostruiva lo statement con `Word`
+                 * vuoto (il runtime non riconosceva più il verbo). */
+                var bargs = ImmutableArray.CreateBuilder<Expr>(s.Args.Length);
+                foreach (var a in s.Args) bargs.Add(BindExpression(a, program, isStrict));
+                return s with { Word = s.Word, Args = bargs.MoveToImmutable() };
+            }
+
             case ClearRectStmt s:
                 return s with
                 {

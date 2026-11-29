@@ -17273,6 +17273,158 @@ public static double TextWidth(string s)
         Current.Console.SetPaletteColor(index, r, g, b);
     }
 
+    /// <summary>
+    /// PALETTE DEI COMANDI (overlay Ctrl+K): <c>PALETTE &lt;verbo&gt; args…</c>.
+    /// L'implementazione è UNA, nel runtime C condiviso (<c>gmb_palette_command_n</c>):
+    /// registro, filtro, testo dell'overlay ed esecuzione via GPM sono gli stessi di
+    /// C99Native. Qui si passa solo il verbo, gli argomenti e la loro natura (stringa o
+    /// numero — <c>KEY 6658</c> è numerico, <c>ADD "id","titolo"</c> sono stringhe).
+    /// </summary>
+    public static void PaletteCommand(string verb, object?[] args)
+    {
+        try
+        {
+            int n = args?.Length ?? 0;
+            var isStr = new bool[n];
+            for (int i = 0; i < n; i++) isStr[i] = args![i] is string;
+            /* Coda del runtime C: in un programma lineare (senza frame) non la pompa nessuno;
+             * la pulizia prima di un nuovo `RUN CALL` evita che un'azione rimasta da
+             * un'esecuzione precedente venga attribuita al runner nuovo. */
+            if (string.Equals(verb, "RUN", StringComparison.OrdinalIgnoreCase))
+            {
+                try { while (PaletteTakeActionFromBridge() is { Length: > 0 }) { } } catch { }
+                /* `RUN CALL <id>`: il LINKER ha risolto la SUB in una costante numerica
+                 * (stringa): è il runner della palette — fissato qui, accanto al registro,
+                 * così le azioni che seguono sanno chi eseguire. */
+                if (n >= 2 && int.TryParse(Convert.ToString(args![1], CultureInfo.InvariantCulture),
+                        NumberStyles.Integer, CultureInfo.InvariantCulture, out int runnerSid)
+                    && runnerSid >= 0)
+                    PaletteSetRunnerId(runnerSid);
+                /* Il marker «c'è un runner» viaggia in SOSTITUZIONE dell'id (come per VM/C
+                 * e C99Native): il C non deve consegnarlo come id di SUB — su PCode l'id
+                 * finiva nel nome del runner (`@sym` + id) e l'azione andava persa. */
+                args = n >= 2 ? [args![0], CGfxGraphicsService.PaletteRunnerMarker] : args;
+                isStr = new bool[args?.Length ?? 0];
+                for (int i = 0; i < isStr.Length; i++) isStr[i] = args![i] is string;
+            }
+            /* In HEADLESS il servizio grafico è Null (nessuna finestra, nessun overlay) e il
+             * ponte C non esiste: registro, filtro e azione passano comunque dal runtime C
+             * condiviso — la STESSA implementazione, solo senza disegno. */
+            int rc = Current.Graphics is NullGraphicsService
+                ? CGfxGraphicsService.PaletteCommandInC(verb ?? "", args ?? [], isStr)
+                : Current.Graphics.UiPaletteCommand(verb ?? "", args ?? [], isStr);
+
+            /* L'azione scelta la esegue il runtime C condiviso (programma lineare: la stessa
+             * istruzione `PALETTE KEY`; con un frame che pompa: il frame). Qui resta solo la
+             * coda dell'HOOK: se il runtime non aveva un esecutore, l'azione è arrivata al C#
+             * e la esegue questa istruzione — mai un task implicito (il programma lineare
+             * non gira nel GPM). */
+            /* La gamba NON ha un frame che pompa (programma lineare): l'azione scelta da
+             * `PALETTE KEY` la esegue QUESTA istruzione, subito dopo la chiamata al C —
+             * mai un task implicito. Con un frame che pompa, la esegue il frame. */
+            bool framePumps = false;
+            try { framePumps = CGfxGraphicsService.PaletteFramePumps(); } catch { framePumps = false; }
+            if (!framePumps) DrainPaletteActions();
+        }
+        catch { }
+    }
+
+    /// <summary>SUB eseguita dalle azioni della palette (<c>PALETTE RUN CALL &lt;sub&gt;</c>):
+    /// l'id stabile che il LINKER ha risolto al compile. Stato del runtime (non del
+    /// ThreadStatic): vale anche per i task GPM. &#45;1 = nessun runner.</summary>
+    private static int _paletteSubId = -1;
+    public static void PaletteSetRunnerId(int symbolId) { _paletteSubId = symbolId; }
+
+    /// <summary>Id delle azioni della palette scelte e non ancora eseguite (le accoda
+    /// l'hook del bridge C, che non può eseguire BASIC).</summary>
+    public static string PaletteTakeActionFromBridge()
+    {
+        try { return Basic.Runtime.CGfxGraphicsService.TakePaletteAction(); } catch { return ""; }
+    }
+
+    /// <summary>Esegue le azioni già scelte. Programma con un FRAME: le esegue il pump
+    /// del frame (già fatto, era lui a sceglierle); programma lineare: le esegue questa
+    /// istruzione, sul posto — mai un BASIC su un thread esterno.</summary>
+    private static void DrainPaletteActions()
+    {
+        while (true)
+        {
+            var id = PaletteTakeActionFromBridge();
+            if (string.IsNullOrEmpty(id)) return;
+            RunPaletteAction(id);
+        }
+    }
+
+    /// <summary>Svuota la coda dell'hook dalla gamba PCodeVM (stesso percorso di
+    /// <c>DrainPaletteActions</c> di IL: l'azione la esegue questa istruzione, mai un
+    /// thread esterno).</summary>
+    internal static void PaletteDrainFromBridge() => DrainPaletteActions();
+
+    /// <summary>Azioni della palette scelte e non ancora eseguite: le legge la gamba che ha un
+    /// proprio esecutore di procedura (PCodeVM, chiamata per nome sul task in corso).</summary>
+    internal static string PaletteTakeAction() => PaletteTakeActionFromBridge();
+
+    /// <summary>Azione della palette su una gamba SENZA esecutore proprio (VM/C): si esegue
+    /// con il percorso comune (SUB fissata da <c>PALETTE RUN CALL</c>, task GPM se c'è).</summary>
+    internal static void PaletteRunActionOnLeg(string id) => RunPaletteAction(id);
+
+    /// <summary>Esegue UNA azione della palette già scelta. L'azione si esegue con la SUB
+    /// fissata da `PALETTE RUN CALL` (id del linker); un id/nome esplicito viene risolto
+    /// come ripiego. Come task GPM se lo scheduler è attivo (mai BASIC sul thread del
+    /// frame), altrimenti sul posto: siamo dentro l'istruzione che ha pilotato la palette.</summary>
+    private static void RunPaletteAction(string id)
+    {
+        /* `RUN CALL <sub>`: la SUB è quella fissata dal linker (id stabile), NON l'id
+         * dell'azione — l'id dell'azione è un'etichetta ("file.save"), non una procedura. */
+        int sid = _paletteSubId;
+        if (sid < 0)
+            sid = int.TryParse(id, NumberStyles.Integer, CultureInfo.InvariantCulture, out int numericSid)
+                ? numericSid
+                : ResolveProcedureIdByName(id);
+        if (sid < 0) return;
+        string arg = id;
+        bool sched;
+        try { sched = IlGpmRuntime.CurrentScheduler != null; } catch { sched = false; }
+        if (sched)
+        {
+            try { IlGpmRuntime.SpawnGoSub(IlGpmRuntime.CurrentScheduler, sid, [arg], null); return; }
+            catch { }
+        }
+        RunPaletteSubNow(sid, arg);
+    }
+
+    /// <summary>Nome BASIC → id di procedura (tabella che il prologo del programma
+    /// registra: nome → SymbolId). Serve alle azioni della palette registrate per nome.</summary>
+    private static int ResolveProcedureIdByName(string name) =>
+        !string.IsNullOrEmpty(name) && _basicProcedures.TryGetValue(name, out var info) ? info.SymbolId : -1;
+
+    /// <summary>Esecuzione sul posto dell'azione (programma lineare senza GPM).</summary>
+    private static void RunPaletteSubNow(int sid, string subName)
+    {
+        try
+        {
+            var method = FindProcedureMethod(sid, null);
+            if (method == null) return;
+            var scope = ProgramGlobalScope;
+            if (scope != null) BeginGlobalScope(scope);
+            try
+            {
+                var ps = method.GetParameters();
+                method.Invoke(null, ps.Length switch
+                {
+                    0 => null,
+                    1 => [subName],
+                    _ => new object?[ps.Length]
+                });
+            }
+            finally { if (scope != null) EndGlobalScope(); }
+        }
+        catch (Exception ex)
+        {
+            try { Console.Error.WriteLine($"[PALETTE] runner {sid}: {ex.GetType().Name}: {ex.Message}"); } catch { }
+        }
+    }
+
     public static void SetWindowRegion(bool screen, int x1, int y1, int x2, int y2)
     {
         // WINDOW (x1,y1)-(x2,y2) [SCREEN]: finestra di coordinate logiche. Con grafica

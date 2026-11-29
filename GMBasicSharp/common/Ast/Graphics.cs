@@ -499,6 +499,25 @@ public sealed record PaletteLoadStmt(Expr FileName, Token Token) : Stmt(Token.Po
 }
 
 /// <summary>
+/// <c>PALETTE &lt;verbo&gt; [argomenti]</c> — PALETTE DEI COMANDI (overlay Ctrl+K).
+/// Statement a DUE token come <c>CONTROL &lt;SUB&gt;</c>: il verbo (ADD/CLEAR/OPEN/
+/// CLOSE/TYPE/KEY/RUN CALL) arriva come identificatore, NON come TokenKind. Il verbo
+/// resta in <see cref="Word"/> (stringa, non un <c>Expr</c> perché <c>KEY 6658</c> può
+/// essere un numero o una variabile) e gli argomenti sono espressioni normali, così
+/// anche l'emitter C (che ricostruisce la forma a due token) li risolve come sempre.
+/// </summary>
+public sealed record PaletteCommandStmt(string Word, ImmutableArray<Expr> Args, Token Token) : Stmt(Token.Position)
+{
+    public override string ToString() => $"{Word} {string.Join(", ", Args)}";
+    public override AstNode DeepClone()
+    {
+        var args = ImmutableArray.CreateBuilder<Expr>(Args.Length);
+        foreach (var a in Args) args.Add((Expr)a.DeepClone());
+        return new PaletteCommandStmt(Word, args.MoveToImmutable(), (Token)Token.DeepClone());
+    }
+}
+
+/// <summary>
 /// Rappresenta l'istruzione IMAGEPUTS per il disegno in batch.
 /// </summary>
 public sealed record ImagePutsStmt(Target SpriteArray, Target PositionsArray, Expr? Mode, Token Token)

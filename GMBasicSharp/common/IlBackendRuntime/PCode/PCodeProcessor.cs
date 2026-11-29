@@ -212,6 +212,13 @@ internal sealed partial class PCodeProcessor
     private System.Collections.Generic.Stack<object?>? _vmStack;
     // Island bridge
     private ClipperLib.Controls.WindowManager? _tuiWindows;
+
+    /// <summary>PALETTE dei comandi: nome della PROCEDURA (del chunk) che esegue le azioni
+    /// scelte — quella di `PALETTE RUN CALL &lt;sub&gt;`, risolta dal linker in una costante
+    /// numerica e poi ricondotta al nome qui. Svuotata la coda, la gamba chiama questa
+    /// procedura per nome sul task in corso (mai reflection: il bytecode è qui).</summary>
+    private string? _paletteRunnerProc;
+
     private bool _tuiWindowEventsSubscribed;
     // Finestre PIXEL (Fase W-Pixel) — solo con schermo grafico attivo
     private CommonGraphics.Graphics.GfxWindowManager? _gfxWindows;

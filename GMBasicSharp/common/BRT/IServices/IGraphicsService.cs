@@ -37,6 +37,10 @@ public interface IGraphicsService
     void UiControlApplyProps(int handle, string? name, string? tag, string? tooltip, double? tabindex, double? visible, double? enabled, double? tabstop) { }
     void UiControlApplyStyle(int handle, string? spec) { }
     void UiControlApplyFocus(int handle) { }
+    /// <summary>PALETTE dei comandi (overlay Ctrl+K): verbo + argomenti. L'implementazione
+    /// è UNA, nel runtime C condiviso (`gmb_palette_command_n`): registro, filtro, overlay,
+    /// esecuzione via GPM. `isStr[i]` dice se l'argomento i è una stringa o un numero.</summary>
+    int UiPaletteCommand(string verb, object?[] args, bool[] isStr) => -1;
     void UiAddTbrowse(int row, int col, int w, int h, string colsCsv, string dataCsv) { }
     void UiAddTextInput(int x, int y, int w, string initial) { }
     int UiTbrowseSelRow(int i) => -1;

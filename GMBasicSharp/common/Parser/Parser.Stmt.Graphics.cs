@@ -638,6 +638,38 @@ public sealed partial class Parser
         if (parser.Match(TokenKind.Load))
             return ParsePaletteLoadSub(parser, paletteToken);
 
+        // --- PALETTE COMANDI (overlay Ctrl+K): due token, come `CONTROL <SUB>` ---
+        //     PALETTE ADD "id","titolo"[,"scorciatoia"[,"categoria"]]
+        //     PALETTE CLEAR | OPEN | CLOSE | TYPE "testo" | KEY codice | RUN CALL <sub>
+        //     Il verbo ha una KEYWORD propria (ADD/CLEAR/OPEN/CLOSE/TYPE/KEY/RUN) e NON
+        //     una TokenKind nuova: si riconosce qui, prim'ancora che il verbo finisca nel
+        //     ramo "colore" (PALETTE index, r, g, b), che resta per gli argomenti numerici.
+        if (paletteCommandKind(parser.Peek().Kind) is { } palWord)
+        {
+            parser.Advance();
+            var args = new List<Expr>();
+            /* Gli argomenti seguono il verbo e sono separati da virgola: le virgole sono
+             * SEPARATORI, non prefissi (il primo argomento non è preceduto da nulla; con
+             * "virgola iniziale" si perderebbe il primo e il resto andrebbe una a una). */
+            /* `<verbo> CALL <sub>` (PALETTE RUN CALL OnCommand): `CALL` è una KEYWORD e non
+             * un'espressione — si annota come stringa "CALL" e il runtime sceglie la forma
+             * a due argomenti (CALL, nome). Il nome può essere anche una keyword
+             * (`PALETTE RUN CALL Key`): si accetta qualunque token non-fine-istruzione. */
+            if (parser.Check(TokenKind.Call) && paletteCommandKind(parser.Peek().Kind) is null)
+            {
+                parser.Advance();
+                args.Add(new StringExpr("CALL", parser.Previous()));
+                if (!parser.IsAtEndOfStatement()) args.Add(PaletteSubNameExpr(parser.Advance()));
+                return new PaletteCommandStmt(palWord, args.ToImmutableArray(), paletteToken);
+            }
+            while (!parser.IsAtEndOfStatement())
+            {
+                args.Add(parser.ParseExpression());
+                if (!parser.Match(TokenKind.Comma)) break;
+            }
+            return new PaletteCommandStmt(palWord, args.ToImmutableArray(), paletteToken);
+        }
+
         // --- Sintassi unificata (legacy e qualificata fusa): PALETTE index, r, g, b ---
         Expr index, r, g, b;
         index = parser.ParseExpression();
@@ -649,6 +681,28 @@ public sealed partial class Parser
         b = parser.ParseExpression();
         return new PaletteStmt(index, r, g, b, paletteToken);
     }
+
+    /// <summary>
+    /// Verbi di <c>PALETTE &lt;verbo&gt;</c> (palette dei comandi, overlay Ctrl+K), per
+    /// <see cref="TokenKind"/>: il dispatch usa la KEYWORD, mai il lessema (§TokenKind golden
+    /// rule). Ritorna <c>null</c> se il token che segue PALETTE non è un verbo della palette
+    /// (così la forma numerica <c>PALETTE index, r, g, b</c> resta raggiungibile).
+    /// </summary>
+    private static string? paletteCommandKind(TokenKind k) => k switch
+    {
+        TokenKind.Add => "ADD",
+        TokenKind.Clear => "CLEAR",
+        TokenKind.Open => "OPEN",
+        TokenKind.Close => "CLOSE",
+        TokenKind.Type => "TYPE",
+        TokenKind.Key => "KEY",
+        TokenKind.Run => "RUN",
+        _ => null
+    };
+
+    /// <summary>Nome di SUB dopo <c>RUN CALL</c>: l'identificatore (o la keyword usata come
+    /// nome) diventa una costante stringa — è il nome del runner, non un valore.</summary>
+    private static Expr PaletteSubNameExpr(Token t) => new StringExpr(t.Lexeme, t);
 
     private static Stmt ParsePaletteQualified(Parser parser, Token paletteToken)
     {

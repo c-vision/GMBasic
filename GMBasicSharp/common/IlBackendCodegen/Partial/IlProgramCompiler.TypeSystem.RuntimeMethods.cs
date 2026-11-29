@@ -343,6 +343,10 @@ public sealed partial class IlProgramCompiler
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.ClsDispatch), [typeof(object)])!;
     private static readonly MethodInfo IlRuntimePaletteDispatchMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.PaletteDispatch), [typeof(int), typeof(int), typeof(int), typeof(int)])!;
+    private static readonly MethodInfo IlRuntimePaletteCommandMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.PaletteCommand), [typeof(string), typeof(object[])])!;
+    private static readonly MethodInfo IlRuntimePaletteSetRunnerIdMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.PaletteSetRunnerId), [typeof(int)])!;
     private static readonly MethodInfo IlRuntimeDisplayModeFieldMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.DisplayModeField), [typeof(object), typeof(string)])!;
     private static readonly MethodInfo IlRuntimeColorDispatchMethod =

@@ -399,6 +399,35 @@ internal sealed partial class PCodeProcessor
         DispatchEventHandler(task, chain[0].Handler, chain[0].Args);
     }
 
+    /// <summary>Chiama una PROCEDURA del chunk corrente dal suo NOME sullo stack del task
+    /// già in esecuzione (come <see cref="DispatchEventHandler"/>): niente reflection, il
+    /// bytecode è qui. La usa l'azione della palette (`PALETTE RUN CALL &lt;sub&gt;`), che il
+    /// runtime C condiviso consegna alla gamba come id dell'azione: il nome della SUB che
+    /// la esegue lo sa la gamba (parametro), non il C. Ritorna false se la procedura non
+    /// esiste.</summary>
+    internal bool CallPaletteProcedure(PCodeTask task, string procName, object?[] args)
+    {
+        if (string.IsNullOrEmpty(procName) || task is null || task.State != PCodeTaskState.Running) return false;
+        if (!_procedureAddresses.TryGetValue(procName, out var addr)) return false;
+        /* Come DispatchEventHandler: se l'arità dichiarata è nota e MINORE degli argomenti,
+         * si tronca — un valore in eccesso finirebbe legato all'ultimo parametro. */
+        if (_procedureArities.TryGetValue(addr, out var arity) && arity < args.Length)
+            args = args[..arity];
+        for (var i = 0; i < args.Length; i++) task.PushRef(args[i]);
+        var newFrame = new PCodeCallFrame
+        {
+            SavedStackPointer = task.Sp - args.Length,
+            ReturnIp = task.Ip,
+            Previous = task.Frame,
+            LocalVariables = CreateLocals(),
+            IsEventDispatch = false
+        };
+        EnterProcedureErrorScope(task, newFrame);
+        task.Frame = newFrame;
+        task.Ip = addr;
+        return true;
+    }
+
     private void DispatchEventHandler(PCodeTask task, string handlerName, object?[] args)
     {
         if (!_procedureAddresses.TryGetValue(handlerName, out var addr))

@@ -369,6 +369,7 @@ public sealed partial class Compiler
             case PaletteReplaceStmt prs: EmitPaletteReplaceStatement(prs); break;
             case PaletteSaveStmt pss: EmitPaletteSave(pss); break;
             case PaletteLoadStmt pls: EmitPaletteLoad(pls); break;
+            case PaletteCommandStmt pcm: EmitPaletteCommandStatement(pcm); break;
 
             // --- CONSOLE/CLIPBOARD/CURSOR (handled by GPM at runtime) ---
             case ClipStmt cs: EmitClipStatement(cs); break;
@@ -1550,6 +1551,28 @@ public sealed partial class Compiler
         VisitExpression(stmt.Name); VisitExpression(stmt.Colors);
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.PALETTE_REPLACE); EmitByte((byte)2);
     }
+
+    /// <summary>PALETTE DEI COMANDI (overlay Ctrl+K) — <c>PALETTE &lt;verbo&gt; args…</c>
+    /// (ADD/CLEAR/OPEN/CLOSE/TYPE/KEY/RUN CALL). Statement a due token, nessun TokenKind
+    /// nuovo: il verbo viaggia come stringa e ogni argomento è seguito da un flag
+    /// (1=stringa, 0=numero) perché `KEY 6658` è numerico e `ADD "id","titolo"` stringhe.
+    /// Il registro, il filtro e l'esecuzione sono in UN solo posto:
+    /// <c>gmb_palette_command_n</c> del runtime C condiviso (parità con C99Native).</summary>
+    private void EmitPaletteCommandStatement(PaletteCommandStmt stmt)
+    {
+        EmitConstant(stmt.Word);
+        foreach (var a in stmt.Args)
+        {
+            VisitExpression(a);
+            EmitConstant(a is Expr && IsStringValuedExpr(a) ? 1.0 : 0.0);
+        }
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.PALETTE_COMMAND);
+        EmitByte((byte)(1 + stmt.Args.Length * 2));
+    }
+
+    /// <summary>Un argomento della palette è stringa? (letterale o espressione di tipo
+    /// stringa). Il flag lo legge il runtime C, che altrimenti userebbe il valore numerico.</summary>
+    private bool IsStringValuedExpr(Expr e) => e is StringExpr;
 
     // ── FILE LOCK/UNLOCK ──────────────────────────────────────────────────────────
 

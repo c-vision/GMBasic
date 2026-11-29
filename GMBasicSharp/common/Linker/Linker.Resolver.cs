@@ -475,6 +475,16 @@ public static partial class Linker
             || p.OriginalName.Lexeme.Equals(name + "$", StringComparison.OrdinalIgnoreCase)
             || p.OriginalName.Lexeme.Equals(name.Replace("_", ""), StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Id della SUB di <c>PALETTE RUN CALL &lt;sub&gt;</c> (handler a 0 o 1 parametro,
+    /// come i gestori di evento dei controlli: il parametro è l'id dell'azione). &#45;1 se
+    /// non esiste una procedura con quel nome.</summary>
+    private static int ResolvePaletteRunnerId(BasicProgram program, string name) =>
+        program.Symbols.GetAllProcedures()
+            .FirstOrDefault(p =>
+                p.OriginalName.Lexeme.Equals(name, StringComparison.OrdinalIgnoreCase)
+                || p.OriginalName.Lexeme.Equals(name + "$", StringComparison.OrdinalIgnoreCase))
+            ?.SymbolId ?? -1;
+
     private static Stmt ResolveStatement(Stmt stmt, BasicProgram program)
     {
         switch (stmt)
@@ -1424,6 +1434,25 @@ public static partial class Linker
                     ResolveExpression(s.FileName, program),
                     s.Token
                 ) { ScopeId = s.ScopeId };
+
+            case PaletteCommandStmt s:
+            {
+                /* `RUN CALL <sub>`: il nome è un RIFERIMENTO a procedura, non un valore.
+                 * Si risolve QUI (id stabile) e viaggia in una costante stringa: nessun
+                 * lookup per nome a runtime, e la costante non viene riscritta. */
+                if (s.Word == "RUN" && s.Args.Length >= 2
+                    && s.Args[0] is StringExpr { Value: "CALL" }
+                    && s.Args[1] is StringExpr name)
+                {
+                    int sid = ResolvePaletteRunnerId(program, name.Value ?? "");
+                    var call = new StringExpr("CALL", s.Token);
+                    var id = new StringExpr(sid.ToString(System.Globalization.CultureInfo.InvariantCulture), name.Token);
+                    return s with { Args = ImmutableArray.Create<Expr>(call, id), ScopeId = s.ScopeId };
+                }
+                var rargs = ImmutableArray.CreateBuilder<Expr>(s.Args.Length);
+                foreach (var a in s.Args) rargs.Add(ResolveExpression(a, program));
+                return s with { Args = rargs.MoveToImmutable(), ScopeId = s.ScopeId };
+            }
 
             case ImagePutsStmt s:
                 return new ImagePutsStmt(

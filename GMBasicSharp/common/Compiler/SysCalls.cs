@@ -614,6 +614,11 @@ public enum SysCall : ushort
     // P6/M-SND — audio posizionale: sorgente con tono e posizione; il listener è la
     // camera e il pan si applica al PCM sintetizzato. In coda (codici canonici).
     SCENE_SOUND = 527,      // (n, freq, dur, x, y, z, dist, vol)       → gmb_scene_sound
+    // PALETTE DEI COMANDI (overlay Ctrl+K): `PALETTE <verbo> args…` sullo STESSO registro
+    // del C99Native. Argomenti: verbo$ poi n argomenti; ognuno è seguito da un flag
+    // (1=stringa, 0=numero) così `KEY 6658` resta numerico e `ADD "id","titolo"` stringhe.
+    // La logica è UNA nel runtime C condiviso (`gmb_palette_command_n`).
+    PALETTE_COMMAND = 528,  // (verbo$, arg1, isStr1, …)               → gmb_palette_command_n
     // PEEK/POKE della memoria VIRTUALE del programma (64 KB, gmb_peek.c) e DESIGN.
     // In coda, con valore ESPLICITO: la testa dell'enum è implicita e un inserimento a metà
     // rinumererebbe tutti i codici successivi (chunk C# ↔ gmb_syscall_codes.h disallineati).

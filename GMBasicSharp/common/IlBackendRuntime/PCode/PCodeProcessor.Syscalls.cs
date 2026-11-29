@@ -6092,6 +6092,78 @@ internal sealed partial class PCodeProcessor
                 return;
             }}
 
+            case SysCall.PALETTE_COMMAND:
+            {
+                /* `PALETTE <verbo> args…` — registro, filtro ed esecuzione in UN solo posto:
+                 * `gmb_palette_command_n` del runtime C condiviso (parità con C99Native/IL).
+                 * Sulla coda: verbo$, poi per OGNI argomento il valore e il flag 1=stringa
+                 * (0=numero) — `KEY 6658` è numerico, `ADD "id","titolo"` stringhe.
+                 * `argCount` (dal bytecode) dice QUANTI valori sono questa istruzione: lo stack
+                 * del task è condiviso con il chiamante, quindi si consuma solo quello (prima
+                 * si svuotava fino a `Sp > 1` e la PRIMA istruzione del SUB leggeva lo stack
+                 * del chiamante — verbo vuoto e valori sballati). */
+                int palCount = Math.Max(0, Math.Min(argCount, task.Sp));
+                var palArgs = new List<object?>();
+                var palStr = new List<bool>();
+                for (int k = 0; k < palCount - 1; k += 2)
+                {
+                    bool isStr = SafeDouble(task.PopRef()) != 0;
+                    var v = task.PopRef();
+                    palArgs.Insert(0, v);
+                    palStr.Insert(0, isStr);
+                }
+                var palVerb = palCount > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                try
+                {
+                    /* `RUN CALL <sub>`: il LINKER ha già risolto la SUB nell'id stabile
+                     * (costante numerica) — è il runner della palette. */
+                    if (string.Equals(palVerb, "RUN", StringComparison.OrdinalIgnoreCase) && palArgs.Count >= 2)
+                    {
+                        /* L'id dell'AZIONE lo consegna il C; la PROCEDURA da eseguire la
+                         * ricorda questa gamba, in NOME di procedura del chunk. Il marker
+                         * «c'è un runner» non è un id di SUB e non tocca `_paletteRunnerProc`. */
+                        var palRunner = palArgs[1]?.ToString() ?? "";
+                        if (palRunner == CGfxGraphicsService.PaletteRunnerMarker)
+                        {
+                            /* nessuna SUB in memoria (primo RUN CALL): resta l'id fissato
+                             * dalla gamba al `RUN CALL` — qui il marker non lo tocca. */
+                        }
+                        /* il nome della SUB (se il chunk la ha) e, in mancanza, il suo id. */
+                        else if (_procedureAddresses.ContainsKey(palRunner))
+                            _paletteRunnerProc = palRunner;
+                        else if (int.TryParse(palRunner, out int palSid))
+                        {
+                            /* il chunk indicizza anche gli id STABILI della tabella simboli:
+                             * "@sym<id>" (indipendente dal nome, semantica GOLDEN RULE). */
+                            _paletteRunnerProc = _procedureAddresses.ContainsKey($"@sym{palSid}")
+                                ? $"@sym{palSid}"
+                                : _procedureAddresses.FirstOrDefault(kv => kv.Value == palSid).Key;
+                        }
+                        else
+                            _paletteRunnerProc = null;
+                    }
+                    _ = CGfxGraphicsService.PaletteCommandInC(
+                        palVerb, palArgs.ToArray(), palStr.ToArray());
+                    /* La gamba NON ha un frame che pompa (programma lineare): l'azione
+                     * accodata la preleva QUESTA istruzione. `rc != 0` vale solo per i verbi
+                     * sconosciuti e non condiziona il prelievo: con quelle condizioni una
+                     * `PALETTE KEY` valida lasciava l'azione in coda e la scelta si perdeva.
+                     * L'azione la esegue QUESTA istruzione (niente GPM attivo) chiamando la
+                     * PROCEDURA del chunk per nome sullo stesso task: UNA azione per istruzione,
+                     * come le altre gambe — la SUB crea il suo frame e il programma prosegue
+                     * quando ha finito. Nessun BASIC nel percorso del tasto. */
+                    var palAction = IlRuntime.PaletteTakeActionFromBridge();
+                    if (!string.IsNullOrEmpty(palAction))
+                    {
+                        if (string.IsNullOrEmpty(_paletteRunnerProc))
+                            IlRuntime.PaletteRunActionOnLeg(palAction);
+                        else
+                            _ = CallPaletteProcedure(task, _paletteRunnerProc, [palAction]);
+                    }
+                }
+                catch { }
+                break;
+            }
             case SysCall.WINDOW_ACTION:
             {
                 var name = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
