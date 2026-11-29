@@ -19,6 +19,11 @@
 #
 # USO
 #   tools/sh/libs_index_publish.sh [--rid RID] [--manifest FILE] [--publish] [--out DIR]
+#                                  [--repo OWNER/REPO]
+#
+# NOTA: con `--publish` l'upload è seguito da una VERIFICA (riscarica `index-<rid>.txt` e lo
+# confronta byte per byte con quello generato): un indice pubblicato diverso dal manifest è
+# esattamente il guasto che il client C non può accorgersi di avere.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../GMBasic" && pwd)"
@@ -31,7 +36,8 @@ while [ $# -gt 0 ]; do
     --manifest) MANIFEST="${2:-}"; shift 2;;
     --publish) PUBLISH=1; shift;;
     --out) OUT="${2:-}"; shift 2;;
-    -h|--help) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    --repo) REPO="${2:-}"; shift 2;;
+    -h|--help) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "opzione sconosciuta: $1" >&2; exit 2;;
   esac
 done
@@ -66,9 +72,25 @@ for r in "${RIDS[@]}"; do
 done
 
 if [ "$PUBLISH" = "1" ]; then
-  gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || \
+  # Il tag `libs-index` è MUTABILE di proposito: URL stabile, contenuto aggiornato con --clobber.
+  if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
     gh release create "$TAG" --repo "$REPO" --title "libs-index (indice piatto per RID)" \
-      --notes "TSV per il bootstrap C: nome<TAB>sha256<TAB>size<TAB>url<TAB>scope. Aggiornato con --clobber: URL stabile." >/dev/null
-  gh release upload "$TAG" "$OUT"/index-*.txt --repo "$REPO" --clobber >/dev/null \
-    && echo "pubblicato: $TAG/index-<rid>.txt"
+      --notes "TSV per il bootstrap C: nome<TAB>sha256<TAB>size<TAB>url<TAB>scope. Aggiornato con --clobber: URL stabile." >/dev/null 2>&1 || true
+  fi
+  gh release upload "$TAG" "$OUT"/index-*.txt --repo "$REPO" --clobber >/dev/null || {
+    echo "ERRORE: upload di index-<rid>.txt su $TAG fallito (manifest e indice DIVERGONO)" >&2; exit 1; }
+  # VERIFICA, non solo upload: i byte pubblicati devono essere quelli generati dal manifest.
+  # Prima lo script stampava "pubblicato" anche quando l'upload falliva (nessun controllo di rc).
+  CHK="$(mktemp -d "${TMPDIR:-/tmp}/gmbidxchk.XXXXXX")"; BAD=0
+  for r in "${RIDS[@]}"; do
+    if ! gh release download "$TAG" --repo "$REPO" --pattern "index-$r.txt" --dir "$CHK" --clobber >/dev/null 2>&1; then
+      echo "ERRORE: index-$r.txt non presente su $TAG dopo l'upload" >&2; BAD=1; continue
+    fi
+    cmp -s "$OUT/index-$r.txt" "$CHK/index-$r.txt" || {
+      echo "ERRORE: index-$r.txt pubblicato ≠ generato ($(grep -vc '^#' "$OUT/index-$r.txt" 2>/dev/null || echo 0) righe attese)" >&2
+      BAD=1; }
+  done
+  rm -rf "$CHK"
+  [ "$BAD" = "0" ] || exit 1
+  echo "pubblicato e verificato: $TAG/index-<rid>.txt (${RIDS[*]})"
 fi

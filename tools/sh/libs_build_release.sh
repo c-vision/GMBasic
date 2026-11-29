@@ -17,8 +17,9 @@
 #     --publish          pubblica su c-vision/GMBasicModules (release + indice)
 #     --tag TAG          tag della release (default: gmb-<gruppo>-<data>)
 #     --allow-gaps       pubblica anche se il set non copre l'indice (SCONSIGLIATO, lo stampa)
-#     --no-index         non rigenera l'indice (per CI: l'indice si aggiorna in un job unico,
-#                        altrimenti N RID in parallelo si sovrascrivono lo stesso manifest)
+#     --no-index         non rigenera gli indici (manifest `libs-manifest.json` + `index-<rid>.txt`).
+#                        Per CI: gli indici si aggiornano in un job unico, altrimenti N RID in
+#                        parallelo si sovrascrivono lo stesso manifest/indice.
 #     --stage-dir DIR    dove lasciare i file raccolti (default: temp, cancellata all'uscita).
 #                        Serve al runner in container: il bundle esce su un volume montato.
 #     --deps DIR         (gruppo `dev`) terze parti del RID: attributi `include/` e `lib/`
@@ -77,7 +78,7 @@ while [ $# -gt 0 ]; do
     --no-verify) DO_VERIFY=0; shift;;
     --dry-run) DRY=1; shift;;
     --yes) YES=1; shift;;
-    -h|--help) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    -h|--help) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "opzione sconosciuta: $1" >&2; exit 2;;
   esac
 done
@@ -463,6 +464,8 @@ fi
 args=("$GROUP" "$RID" --source "$STAGE")
 [ -n "$TAG" ] && args+=(--tag "$TAG")
 [ "$YES" = "1" ] && args+=(--yes)
-args+=(--index --push-manifest)
+# --no-index era onorato solo nel ramo engine/llmmotor: qui veniva ignorato e ogni RID della CI
+# pushava il manifest per conto proprio (mentre `index` è dichiarato l'unico writer).
+[ "$NO_INDEX" = "0" ] && args+=(--index --push-manifest)
 echo "== 4) pubblicazione: libs_publish_gh.sh ${args[*]} =="
 bash "$SCRIPT_DIR/libs_publish_gh.sh" "${args[@]}"

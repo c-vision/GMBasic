@@ -49,7 +49,9 @@ COPYFILE_DISABLE=1 tar --no-mac-metadata -czf gmb-ffi-src.tar.gz -C staging .
 ```bash
 tools/sh/libs_publish_files_gh.sh ffi win-arm64 --source <dir-con-le-dll> --tag ffi-v1 --yes
 tools/sh/libs_manifest_gh.sh build --rid win-arm64 --groups ffi
-tools/sh/libs_index_publish.sh --publish
+# UN comando per i DUE indici: `push` pubblica libs-manifest.json su main e ripubblica
+# index-win-arm64.txt (verificato byte per byte dopo l'upload).
+tools/sh/libs_manifest_gh.sh push --rid win-arm64
 ```
 
 ## Third parties for win-arm64

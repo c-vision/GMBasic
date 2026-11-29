@@ -20,6 +20,7 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <time.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
 #endif
@@ -234,8 +235,11 @@ static int libs_check(int argc, char** argv)
 {
     char idx[4096], cache[2048];
     const char* explicit = NULL;
-    for (int i = 2; i < argc; i++)
+    int offline = 0;   /* --offline: non rinfrescare l'indice (rete assente, CI, cache in scatola chiusa) */
+    for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--index") && i + 1 < argc) explicit = argv[++i];
+        else if (!strcmp(argv[i], "--offline") || !strcmp(argv[i], "--no-refresh")) offline = 1;
+    }
     gmb_paths_libs_cache_dir(cache, sizeof cache);
     const char* rid = gmb_libs_rid();
     /* Sorgenti dell'indice, in ordine di affidabilità:
@@ -244,18 +248,46 @@ static int libs_check(int argc, char** argv)
      *   3. `<cache>/<rid>/index.txt` (scaricato dal bootstrap del primo uso);
      *   4. `<repo>/shared/settings/libs-index-<rid>.tsv` (versionato: c'è anche in uno ZIP).
      * Il vecchio fallback `tools/basic/bin/libs.txt` era un artefatto di build del repo e in una
-     * distribuzione non esiste: spariva con «indice non trovato» anche quando l'indice c'era. */
+     * distribuzione non esiste: spariva con «indice non trovato» anche quando l'indice c'era.
+     * La fonte 3 (cache) viene RINFRESCATA prima del confronto (vedi sotto): era l'unica letta
+     * senza aggiornamento, e un indice vecchio nascondeva i file nuovi. */
+    int from_cache = 0;   /* l'indice scelto è quello scaricato nella cache del RID */
     if (explicit && *explicit) snprintf(idx, sizeof idx, "%s", explicit);
     else {
         libs_index_path(idx, sizeof idx);
-        if (access(idx, R_OK) != 0) snprintf(idx, sizeof idx, "%s/%s/index.txt", cache, rid);
+        if (access(idx, R_OK) != 0) { snprintf(idx, sizeof idx, "%s/%s/index.txt", cache, rid); from_cache = 1; }
         if (access(idx, R_OK) != 0) {
+            from_cache = 0;
             char root[4096];
             if (gmb_paths_repo_root(root, sizeof root) && root[0])
                 snprintf(idx, sizeof idx, "%s/shared/settings/libs-index-%s.tsv", root, rid);
             else
                 snprintf(idx, sizeof idx, "shared/settings/libs-index-%s.tsv", rid);
         }
+    }
+    /* ── RINFRESCO DELL'INDICE (parità con `ensure`, che fa unlink + bootstrap) ───────────────
+     * Misurato 2026-11-29: indice in cache fermo al 12/11 → `libs check` non vedeva
+     * `libgmb_peek.dylib` e dichiarava integra una cache incompleta. Un `check` senza rete
+     * NON deve mentire: se il rinfresco non riesce, si DICE data e conseguenza dell'indice usato.
+     * L'indice accanto all'eseguibile (`<exe>/libs.txt`) e il TSV del repo sono elenchi PINNATI
+     * dal deploy/build: non si sovrascrivono con quello di rete. */
+    if (from_cache) {
+        struct stat st;
+        char when[64] = "data sconosciuta";
+        if (stat(idx, &st) == 0) {
+            struct tm tmv;
+            localtime_r(&st.st_mtime, &tmv);
+            strftime(when, sizeof when, "%Y-%m-%d %H:%M", &tmv);
+        }
+        int r = offline ? -1 : gmb_libs_index_refresh(rid, 0);
+        if (r == 1) printf("libs check: indice rinfrescato ora (%s)\n", idx);
+        else if (r == -1 && !offline) printf("libs check: indice in cache del %s (già fresco)\n", when);
+        else
+            fprintf(stderr,
+                    "?libs check: indice NON rinfrescato%s — confronto con quello in cache del %s\n"
+                    "            un indice VECCHIO non elenca i file nuovi: la cache può risultare\n"
+                    "            integra pur mancandone qualcuno. Rimedia: `gmb libs ensure`.\n",
+                    offline ? " (--offline)" : " (rete assente, o indice non pubblicato per il RID?)", when);
     }
     FILE* f = fopen(idx, "r");
     if (!f) {
@@ -275,14 +307,24 @@ static int libs_check(int argc, char** argv)
         if (sscanf(line, "%511s %127s", name, sha) != 2) continue;
         char path[2400];
         snprintf(path, sizeof path, "%s/%s/%s", cache, rid, name);
-        if (access(path, R_OK) != 0) { missing++; continue; }
+        if (access(path, R_OK) != 0) {
+            missing++;
+            /* i mancanti si NOMINANO (fino a 25): il solo conteggio è ciò che ha nascosto
+             * `libgmb_peek.dylib` per giorni, e un totale su 1200 file non dice quale. */
+            if (missing <= 25) printf("  MANCA %s\n", name);
+            continue;
+        }
         char actual[65] = "";
         if (!gmb_pkg_sha256_file(path, actual, sizeof actual)) { bad++; printf("  BAD   %s (hash non calcolabile)\n", name); continue; }
         if (strcasecmp(actual, sha) == 0) ok++;
         else { bad++; printf("  BAD   %s (sha diverso)\n", name); }
     }
     fclose(f);
+    if (missing > 25) printf("  ... e altri %d mancanti\n", missing - 25);
     printf("libs check: %d OK, %d corrotti, %d mancanti (cache %s/%s)\n", ok, bad, missing, cache, rid);
+    if (missing)
+        printf("libs check: %d file dell'indice NON sono in cache%s — `gmb libs ensure` li scarica\n",
+               missing, bad ? " (cache NON integra)" : " (cache incompleta)");
     return bad ? 1 : 0;
 }
 
@@ -296,7 +338,9 @@ int gmbadmin_libs(int argc, char** argv)
         printf("uso: gmb libs <status|ensure|check|prune|index|publish>\n");
         printf("  ensure|install [--profile runtime|build|all] [--runtime-only|--dev|--components|--all]:\n");
         printf("      download dalla cache; build = runtime+dev (header e statiche per compilare)\n");
-        printf("  status: cache ~/.gmbasic/libs/<rid>/\n  check [--index file]: sha256 vs indice\n");
+        printf("  status: cache ~/.gmbasic/libs/<rid>/\n"
+               "  check [--index file] [--offline]: sha256 vs indice (l'indice in cache è rinfrescato\n"
+               "      prima del confronto come fa `ensure`; --offline usa quello che c'è e ne stampa la data)\n");
         printf("  publish <support|engine|core> <rid> [--yes]: release su GMBasicModules\n");
         printf("  prune [--dry-run]: rimuove dalla cache i file non presenti nel manifest\n");
         printf("  index [--rid R]: rigenera l'indice delle librerie (script di release)\n");

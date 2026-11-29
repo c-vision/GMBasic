@@ -24,6 +24,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <dirent.h>
+#include <time.h>
 
 #include "gmb_runtime.h"
 
@@ -373,3 +374,41 @@ int gmb_bootstrap_rid(const char* rid_explicit, int scope)
 }
 
 int gmb_bootstrap(int scope) { return gmb_bootstrap_rid(gmb_rid(), scope); }
+
+/* ── RINFRESCO dell'indice piatto: un indice VECCHIO dichiara "tutto a posto" ────────────── */
+/* Misurato 2026-11-29: `<cache>/osx-arm64/index.txt` fermo al 12/11 → `gmb libs check`
+ * confrontava la cache con un elenco che non conteneva `libgmb_peek.dylib` e la riportava
+ * integra (9 mancanti invece di 10). `libs ensure` lo rinfrescava (unlink prima del bootstrap),
+ * `check` no: stesso file, due comportamenti. Qui il rinfresco è UNA funzione condivisa —
+ * stessa URL della release stabile `libs-index`, stessa destinazione del bootstrap — e ATOMICA:
+ * si scarica `index.txt.part` e si rinomina, così un download interrotto non lascia un indice
+ * troncato al posto di quello buono.
+ *   max_age_sec > 0 → salta il download se l'indice in cache è più recente (0 = scarica sempre)
+ * Ritorno: 1 = indice aggiornato ora · -1 = già fresco (nessun download) ·
+ *          0 = download fallito (l'indice in cache, se c'è, resta ma può essere vecchio). */
+int gmb_libs_index_refresh(const char* rid_explicit, long max_age_sec)
+{
+    const char* rid = (rid_explicit && *rid_explicit) ? rid_explicit : gmb_rid();
+    char cache[2048];
+    if (!gmb_cache(cache, sizeof cache)) return 0;
+    char dir[2304], index[2400], part[2450], url[2600];
+    snprintf(dir, sizeof dir, "%s/%s", cache, rid);
+    snprintf(index, sizeof index, "%s/index.txt", dir);
+    snprintf(part, sizeof part, "%s.part", index);
+    if (max_age_sec > 0)
+    {
+        struct stat st;
+        if (stat(index, &st) == 0 && (long)(time(NULL) - st.st_mtime) < max_age_sec) return -1;
+    }
+    /* mkdir -p della cache del RID: la cache può essere stata svuotata o non esistere */
+    {
+        char tmp[2304];
+        snprintf(tmp, sizeof tmp, "%s", dir);
+        for (char* p = tmp + 1; *p; p++) if (*p == '/') { *p = '\0'; mkdir(tmp, 0755); *p = '/'; }
+        mkdir(tmp, 0755);
+    }
+    snprintf(url, sizeof url, GMB_INDEX_URL_FMT, rid);
+    if (!gmb_fetch_url(url, part)) { remove(part); return 0; }
+    if (rename(part, index) != 0) { remove(part); return 0; }
+    return 1;
+}

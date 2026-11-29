@@ -41,7 +41,9 @@
 #     --dry-run        crea lo zip, stampa file/sha/size, nessun upload
 #     --yes            non chiede conferma prima dell'upload
 #     --index          dopo l'upload rigenera `libs-manifest.json` (tools/sh/libs_manifest_gh.sh build)
-#     --push-manifest  come --index, e pubblica il manifest su `main`
+#     --push-manifest  come --index, e pubblica il manifest su `main` E ripubblica l'indice
+#                      piatto `index-<rid>.txt` (release `libs-index`) con VERIFICA post-upload:
+#                      i due indici che i client leggono non possono restare disallineati
 #     --manifest FILE  percorso del manifest (default: <monorepo>/shared/settings/libs-manifest.json)
 #
 # ESEMPI
@@ -53,7 +55,7 @@
 set -euo pipefail
 
 GROUP="${1:-}"; RID="${2:-}"
-if [ -z "$GROUP" ] || [ -z "$RID" ]; then sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 2; fi
+if [ -z "$GROUP" ] || [ -z "$RID" ]; then sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'; exit 2; fi
 case "$GROUP" in support|engine|llmmotor|core) ;; *) echo "gruppo non valido: $GROUP (support|engine|llmmotor|core)" >&2; exit 2;; esac
 
 shift 2
@@ -172,6 +174,8 @@ fi
 if [ "$INDEX" = "1" ]; then
   bash "$SCRIPT_DIR/libs_manifest_gh.sh" build --rid "$RID" --repo "$REPO" --manifest "$MANIFEST"
   if [ "$PUSH" = "1" ]; then
-    bash "$SCRIPT_DIR/libs_manifest_gh.sh" push --manifest "$MANIFEST" --repo "$REPO"
+    # `push` è l'unico writer dei DUE indici: libs-manifest.json (resolver C#) e index-<rid>.txt
+    # (bootstrap C). Passargli il RID evita di riscrivere gli indici degli altri RID.
+    bash "$SCRIPT_DIR/libs_manifest_gh.sh" push --manifest "$MANIFEST" --repo "$REPO" --rid "$RID"
   fi
 fi

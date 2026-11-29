@@ -240,7 +240,9 @@ jobs:
       - name: "rigenera l'indice per ogni RID (sequenziale: un solo flusso di push)"
         run: |
           # `libs_manifest_gh.sh build` FONDE il RID nel manifest esistente (nel checkout), `push`
-          # lo pubblica su main. In sequenza i push sono cumulativi: nessuna corsa fra RID.
+          # lo pubblica su main E ripubblica l'indice piatto `index-<rid>.txt` di quel RID (con
+          # verifica post-upload): manifest e indice non possono divergere. `--rid` limita
+          # l'indice al RID appena pubblicato. In sequenza i push sono cumulativi: nessuna corsa.
           #
           # I RID si prendono dalla MATRICE del job `plan` (= quelli davvero pubblicati), non da una
           # lista scritta a mano: quella lista aveva i soli 4 RID Unix e con `group=toolchain`
@@ -249,7 +251,7 @@ jobs:
           echo "RID da indicizzare: $(echo $RIDS)"
           for rid in $RIDS; do
             if bash tools/sh/libs_manifest_gh.sh build --rid "$rid"; then
-              bash tools/sh/libs_manifest_gh.sh push || exit 1
+              bash tools/sh/libs_manifest_gh.sh push --rid "$rid" || exit 1
             else
               echo "RID $rid: nessuna release pubblicata (salto)"
             fi

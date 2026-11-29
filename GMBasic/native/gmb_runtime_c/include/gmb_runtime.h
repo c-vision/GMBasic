@@ -2979,6 +2979,12 @@ int  gmb_bootstrap(int scope);
 int  gmb_bootstrap_rid(const char* rid, int scope);
 /* Download grezzo di un URL in un file (indice piatto `index-<rid>.txt`). 1 = ok. */
 int  gmb_fetch_url(const char* url, const char* dest);
+/* Rinfresca `<cache>/<rid>/index.txt` dalla release stabile `libs-index` (atomico: .part + rename).
+ * `max_age_sec` > 0 = salta se l'indice in cache è più recente (0 = scarica sempre).
+ * Ritorno: 1 = aggiornato ora · -1 = già fresco · 0 = download fallito (resta quello di prima).
+ * Lo usa `gmb libs check`: un indice vecchio non elenca i file nuovi e dichiara integra una cache
+ * incompleta (misurato 2026-11-29 con `libgmb_peek`). */
+int  gmb_libs_index_refresh(const char* rid, long max_age_sec);
 /* Procura un file nella cache di un RID ESPLICITO (`<cache>/<rid>/<file>`). */
 int  gmb_libs_ensure_file_for_rid(const char* index_path, const char* rid, const char* fileName,
                                  char* out_path, size_t cap);

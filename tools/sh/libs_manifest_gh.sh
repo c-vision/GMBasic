@@ -44,7 +44,17 @@
 #   tools/sh/libs_manifest_gh.sh build [--rid RID] [--repo OWNER/REPO] [--manifest FILE]
 #                                   [--groups support,engine,core] [--no-torch]
 #   tools/sh/libs_manifest_gh.sh push  [--manifest FILE] [--repo OWNER/REPO]
+#                                   [--rid RID | (tutti i RID del manifest)] [--index-only]
 #   tools/sh/libs_manifest_gh.sh show  [--manifest FILE] [--rid RID]
+#
+# `push` NON pubblica più solo il manifest: dopo il push rigenera e ripubblica anche l'INDICE
+# PIATTO `index-<rid>.txt` del RID (release `libs-index`), così i DUE canali che i client leggono
+# restano allineati con un solo comando. Trappola reale (2026-11-29): manifest aggiornato, indice
+# piatto fermo a prima → il client col bootstrap C (`<cache>/<rid>/index.txt`) non scaricava il
+# file nuovo e nessun comando lo diceva. `--rid` limita l'indice al RID pubblicato; senza `--rid`
+# si ripubblicano gli indici di TUTTI i RID del manifest (derivano dallo stesso file: restano
+# coerenti). `--index-only` allinea SOLO l'indice, senza riscrivere il manifest su `main`
+# (riparazione/rehearsal).
 #
 # DEFAULT: --rid = RID della macchina; --manifest = <monorepo>/shared/settings/libs-manifest.json;
 #          --repo = c-vision/GMBasicModules.
@@ -67,7 +77,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../../GMBasic" && pwd)"
 MANIFEST="$ROOT/../shared/settings/libs-manifest.json"   # CONFIG CONDIVISA
 TORCH_MANIFEST="$ROOT/../shared/settings/ml-manifest.json"       # CONFIG CONDIVISA (radice monorepo)
-RID=""
+RID=""; INDEX_ONLY=0
 # Gruppi INDICIZZATI di default. `runtime` (boot+core+engine+support: ciò che serve a ESEGUIRE),
 # `llmmotor` (motori AI), `dev` (header/statiche per compilare), `ffi` (le nostre lib caricate con
 # DECLARE … LIB: amqp, grpc, kafka, media, mqtt, nats, protobuf) + `torch` (external, sotto).
@@ -95,10 +105,12 @@ while [ $# -gt 0 ]; do
     --manifest) MANIFEST="${2:-}"; shift 2;;
     --groups) GROUP_LIST="${2:-}"; shift 2;;
     --no-torch) WITH_TORCH=0; shift;;
+    --index-only) INDEX_ONLY=1; shift;;
     *) echo "opzione sconosciuta: $1" >&2; exit 2;;
   esac
 done
-[ -n "$RID" ] || RID="$(default_rid)"
+# Il RID di default (macchina) vale per `build`/`show`; per `push` un --rid assente significa
+# "tutti i RID del manifest" (l'indice piatto da allineare non è uno solo).
 
 command -v jq >/dev/null || { echo "jq richiesto" >&2; exit 1; }
 command -v gh >/dev/null || { echo "gh richiesto" >&2; exit 1; }
@@ -256,6 +268,7 @@ torch_group() {
 }
 
 do_build() {
+  [ -n "$RID" ] || RID="$(default_rid)"
   local work; work="$(mktemp -d "${TMPDIR:-/tmp}/gmblibsman.XXXXXX")"
   trap 'rm -rf "$work"' RETURN
 
@@ -400,8 +413,27 @@ do_build() {
   echo "indice TSV: $sidecar ($(grep -cv '^#' "$sidecar" 2>/dev/null || echo 0) file per-file)"
 }
 
+# ── INDICE PIATTO: stesso writer del manifest, nello stesso comando ─────────────────────────────
+# Il manifest NON è l'unico indice che i client leggono: il bootstrap C (`libgmb_boot`) apre
+# `<cache>/<rid>/index.txt`, cioè la release `libs-index`. Aggiornare solo il JSON lasciava il
+# secondo canale fermo e il file nuovo non arrivava a chi usa il runtime C — senza alcun errore.
+index_sync() {
+  local -a iargs=(--manifest "$MANIFEST" --publish --repo "$REPO")
+  [ -n "$RID" ] && iargs+=(--rid "$RID")
+  echo "== indice piatto: libs_index_publish.sh ${iargs[*]} =="
+  bash "$SCRIPT_DIR/libs_index_publish.sh" "${iargs[@]}" || {
+    echo "ERRORE: il manifest è pubblicato ma l'indice piatto NO → i due canali divergono." >&2
+    echo "        Ripara con: tools/sh/libs_manifest_gh.sh push${RID:+ --rid $RID} (o --index-only)." >&2
+    exit 1; }
+}
+
 do_push() {
   [ -f "$MANIFEST" ] || { echo "manifest assente: $MANIFEST" >&2; exit 1; }
+  if [ "$INDEX_ONLY" = "1" ]; then
+    echo "push --index-only: libs-manifest.json NON viene riscritto su main (solo indice piatto)"
+    index_sync
+    return 0
+  fi
   local clone; clone="$(mktemp -d "${TMPDIR:-/tmp}/gmbmod.XXXXXX")"
   git clone --depth 1 "https://github.com/$REPO.git" "$clone" >/dev/null 2>&1
   cp "$MANIFEST" "$clone/libs-manifest.json"
@@ -431,9 +463,12 @@ do_push() {
            && echo "manifest pubblicato: https://github.com/$REPO/blob/main/libs-manifest.json"
        fi )
   rm -rf "$clone"
+  # Nello stesso comando: l'indice piatto del RID pubblicato (o di tutti, se --rid è assente).
+  index_sync
 }
 
 do_show() {
+  [ -n "$RID" ] || RID="$(default_rid)"
   [ -f "$MANIFEST" ] || { echo "manifest assente: $MANIFEST" >&2; exit 1; }
   jq -r --arg r "$RID" '
     "version=\(.version) cache=\(.cacheDir) rid=\($r)",
@@ -447,5 +482,5 @@ case "$CMD" in
   build) do_build ;;
   push)  do_push ;;
   show)  do_show ;;
-  *) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,71p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

@@ -109,7 +109,8 @@ say "=== manifest per i 6 RID ==="
 for rid in osx-arm64 osx-x64 linux-x64 linux-arm64 win-x64 win-arm64; do
   until_ok "manifest $rid" tools/sh/libs_manifest_gh.sh build --rid "$rid" --groups dev
 done
-until_ok "push manifest" tools/sh/libs_manifest_gh.sh push
-until_ok "index publish" tools/sh/libs_index_publish.sh --publish
+# `push` pubblica il manifest E ripubblica `index-<rid>.txt` di ogni RID del manifest: una sola
+# chiamata, due indici allineati (prima l'indice piatto era un comando separato, dimenticabile).
+until_ok "push manifest + indice piatto" tools/sh/libs_manifest_gh.sh push
 say "FINITO"
 touch /tmp/finish-done
