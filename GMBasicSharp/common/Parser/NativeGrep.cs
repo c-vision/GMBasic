@@ -1,14 +1,19 @@
 // FILE: Interpreter.Parser.NativeGrep.cs
-// Binding P/Invoke al motore grep del runtime C condiviso (native/gmb_runtime_c →
-// libgmb_grep). Direzione unica C# → C: il C# CONSUMA la fonte C, non tiene una copia
+// Binding P/Invoke al motore grep del runtime C condiviso (native/gmb_runtime_c:
+// gmb_grep.c). Direzione unica C# → C: il C# CONSUMA la fonte C, non tiene una copia
 // divergente. API a stringhe JSON (ABI stabile): ricerca + formattazione.
+//
+// LIB = "gmb_bsp": gmb_grep_* NON vive in una libgmb_grep separata (non esiste), ma
+// nell'archivio del runtime linkato da libgmb_bsp. Con "gmb_grep" il DllImport non
+// risolveva e GREP.COUNT/MATCHES/FILES restituivano 0/vuoto su IL/PCode mentre la gamba
+// C era corretta (bug chiuso il 2026-11-29).
 using System.Runtime.InteropServices;
 
 namespace Basic;
 
 public static class NativeGrep
 {
-    private const string Lib = "gmb_grep";
+    private const string Lib = "gmb_bsp";
 
     /// <summary>Resolver condiviso dell'assembly (ModuleInitializer: vince sui resolver per-lib
     /// che verrebbero installati nei ctor statici). Risolve per NOME qualsiasi
