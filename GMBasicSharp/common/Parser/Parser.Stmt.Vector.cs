@@ -58,6 +58,12 @@ public sealed partial class Parser
     /// </summary>
     public static Stmt DispatchVectorStatement(Parser parser, string expectedNamespace)
     {
+        var vectorToken = parser.Peek();
+        /* VECTOR non è un namespace di default: il comando legacy richiede
+         * IMPORT VECTOR (le funzioni VECTOR.* sono FFI in vector.inc). */
+        if (!parser.IsNamespaceLoaded("VECTOR"))
+            throw CreateError(vectorToken,
+                "namespace non importato: VECTOR (aggiungi IMPORT VECTOR).");
         parser.Consume(TokenKind.Vector, "Internal parser error: Expected 'VECTOR' token.");
         var subCommandToken = parser.Peek();
 

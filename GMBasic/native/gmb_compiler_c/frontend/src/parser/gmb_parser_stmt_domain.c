@@ -269,6 +269,13 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
         s->win_tk = ns->kind;                    /* token del dominio (mai from_name a valle) */
         gmb_p_adv(p);
     }
+    /* VECTOR non è un namespace di default: il comando legacy richiede IMPORT VECTOR
+     * (le funzioni VECTOR.* sono FFI in vector.inc). Stessa regola del frontend C#. */
+    if (s->win_tk == GMB_TOK_Vector && !gmb_p_require_import(p, "VECTOR", line))
+    {
+        gmb_stmt_free(s);
+        return NULL;
+    }
     /* verbo: parola chiave (o identificatore) immediatamente successiva.
      * act_tk = TokenKind P_* del sottocomando (tassonomia L/P): keyword di dominio
      * direttamente, altrimenti verbi-statement risolti dalla CommandName map. */
