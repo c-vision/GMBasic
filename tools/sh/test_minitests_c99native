@@ -761,15 +761,17 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # duplicata (due copie da tenere allineate) e la gamba LIBRARY linkava per forza un binario.
   # Array (non stringa) perché il path di rpath può contenere spazi e perché $AGENT/$DOC_SRCS
   # sono già liste: nello stringone i confini dei token dipendevano dallo split implicito.
-  # MOTORE 3D (2026-11-29): il motore vive SOLO nella dylib `gmb_3d` (istanza unica:
-  # comandi e letture FFI devono condividere lo stato). L'archivio statico del runtime non
-  # contiene più i moduli 3D: chi usa gmb_world_/gmb_scene_ linka la dylib, con rpath sulla
-  # stessa cartella in cui la cerca il loader FFI (`build/libs/<rid>`).
+  # MOTORE 3D (2026-11-29): il motore vive nella dylib `gmb_3d` (istanza unica: comandi e
+  # letture FFI devono condividere lo stato). Chi usa gmb_world_/gmb_scene_ linka la dylib,
+  # con rpath sulla stessa cartella in cui la cerca il loader FFI (`build/libs/<rid>`), e la
+  # dylib va PRIMA di librt.a: l'archivio statico contiene ancora gli stessi `gmb_scene_*` e
+  # con ld64 (Apple) verrebbe estratto lui, lasciando le scritture su una copia e le letture
+  # FFI sull'altra (mini test 3D a v=0 solo con cc; con lld di zig l'ordine è indifferente).
   LIB3D=""
   if grep -qE 'gmb_world_|gmb_3d_|gmb_scene_' "$WORK/out.c" 2>/dev/null; then
     LIB3D="-L$ROOT/build/libs/$RID -lgmb_3d -Wl,-rpath,$ROOT/build/libs/$RID"
   fi
-  LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS $LIB3D )
+  LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
   # GATE ORDINE (misurato il 13/11): la dylib del tray deve stare PRIMA di librt.a. Con lld
   # l'ordine è indifferente, con ld64 di Apple no: se l'archivio precede, il suo `gmb_tray.o` —
   # lo stub che risponde backend="none" — viene estratto al posto della dylib, e il MiniTest
@@ -786,6 +788,22 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
     done
     if [ -z "$tray_at" ] || [ -z "$rt_at" ] || [ "$tray_at" -ge "$rt_at" ]; then
       echo "FAIL $name (ordine del link: libgmb_tray è alla posizione $tray_at, librt.a alla $rt_at — la dylib deve venire prima)"
+      fail=$((fail+1)); continue
+    fi
+  fi
+  # Stessa regola per il motore 3D, e per lo stesso motivo: con ld64 di Apple, se librt.a
+  # precede `-lgmb_3d` il suo `gmb_scene_object` viene estratto al posto della dylib e le
+  # scritture finiscono in una copia che le letture FFI non vedono (misurato il 29/11: la
+  # gamba cc dava `v= 0` dove zig dava `v= 28`, con lo stesso sorgente C generato).
+  if [ -n "$LIB3D" ]; then
+    d3_at=""; rt3_at=""; pos=0
+    for a in "${LINK_IN[@]}"; do
+      if [ "$a" = "-lgmb_3d" ] && [ -z "$d3_at" ]; then d3_at=$pos; fi
+      if [ "$a" = "$RT_LIB" ] && [ -z "$rt3_at" ]; then rt3_at=$pos; fi
+      pos=$((pos+1))
+    done
+    if [ -z "$d3_at" ] || [ -z "$rt3_at" ] || [ "$d3_at" -ge "$rt3_at" ]; then
+      echo "FAIL $name (ordine del link: -lgmb_3d è alla posizione $d3_at, librt.a alla $rt3_at — la dylib deve venire prima)"
       fail=$((fail+1)); continue
     fi
   fi
