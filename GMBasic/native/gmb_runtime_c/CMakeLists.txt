@@ -206,6 +206,7 @@ set(GMB_ALL_SRCS
     src/gmb_events.c
     src/gmb_ide.c
     src/gmb_form.c
+    src/gmb_form_decl.c   # P7 blocco 7: UI dichiarativa (descrizione YAML -> controlli del form)
     src/gmb_widget_model.c
     src/gmb_form_read.c
     src/gmb_msg.c
@@ -1552,6 +1553,12 @@ add_executable(gmb_form_selfcheck tests/gmb_form_selfcheck.c)
 target_link_libraries(gmb_form_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_form_selfcheck PRIVATE include)
 add_test(NAME gmb_form_selfcheck COMMAND gmb_form_selfcheck)
+
+# P7 blocco 7 — UI dichiarativa: descrizione YAML -> controlli del form.
+add_executable(gmb_form_decl_selfcheck tests/gmb_form_decl_selfcheck.c)
+target_link_libraries(gmb_form_decl_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_form_decl_selfcheck PRIVATE include)
+add_test(NAME gmb_form_decl_selfcheck COMMAND gmb_form_decl_selfcheck)
 
 add_executable(gmb_form_events_selfcheck tests/gmb_form_events_selfcheck.c)
 target_link_libraries(gmb_form_events_selfcheck PRIVATE gmb_runtime)

@@ -1,6 +1,6 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
-> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 ha consegnato** culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli) e, il 2026-11-27, i **raggi** (`SHOOT`/`USE`/`SEES`) e le **statistiche** (`SCENE.STATS`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è in corso**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e **una sola voce aperta**: `check_minitests.sh`, prerequisiti verificati ma sweep globale in attesa di permesso. **P7 resta in corso** (blocchi 6–8).
+> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 ha consegnato** culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli) e, il 2026-11-27, i **raggi** (`SHOOT`/`USE`/`SEES`) e le **statistiche** (`SCENE.STATS`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è in corso**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 resta in corso**: i sette blocchi hanno il motore C, mancano le superfici BASIC dei blocchi 2–5, `X<var$>` del blocco 6 e il blocco 8.
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -242,7 +242,7 @@ aggiunge nulla di osservabile agli sprite.
 | `PRINT USING` / `FORMAT$` | **parziale** (motore fatto, 2026-11-28) | `GMB_TOK_Using` (`include/gmb_tokenkind.h:533`) è il blocco `USING … END USING` (risorsa), non la formattazione. Formattatore a campi: `gmb_print_using_format:242` in `src/gmb_print_using.c` (contratto `include/gmb_print_using.h`): `###`, `.##`, `,`, `+`/`-` iniziali e finali, `$$`, `**`, `&`, `!`, `\ \`, `_`; tipo incoerente, `^^^^` e buffer piccolo = errore esplicito, overflow numerico dichiarato con `%`, formato che riparte a capo quando i campi finiscono; `FORMAT$`/`FORMAT` c'era già (`gmb_format` in `src/gmb_format.c:1094`) e non dà errore di parse; selfcheck `P7-PRINT-USING ok=39 fail=0`. **Linguaggio (2026-11-28)**: `PRINT USING` è nel parser condiviso (`gmb_p_parse_print`, campo `print_using` nell'AST) e l'emitter C99 emette una chiamata a `gmb_print_using_stmt` (`src/gmb_print_using.c`), che prende i valori già valutati come `gmb_val_t` — stringa/numero lo decide il runtime dal valore, non una tabella di tipi per gamba; MiniTest `shared/minitests/strings/print_using.bas` verde su C99Native con `cc` e `tools/sh/zcc` | IL/PCode (parser C#) e VM/C (bytecode) danno un **errore esplicito** di compilazione (`PRINT USING non ancora supportato su questa gamba`), mai una stampa senza formato: mancano la parità su quelle gambe, il sample e la guida |
 | `INPUT` a campi, `PEEK/POKE` | **parziale** (campi fatti; `PEEK/POKE` di memoria: motore fatto e superficie collegata su C99Native, 2026-11-28) | `src/gmb_tui_inputmanager.c:8-72`: `text`, `masked`, `currency`, `date`. memoria **virtuale** da 64 KB: `gmb_peek:14`, `gmb_poke:20`, `gmb_peek_fill:27` in `src/gmb_peek.c` (contratto `include/gmb_peek.h`): indirizzi 0..65535, byte mascherati 0..255, indirizzo fuori intervallo = `-1` (nessun clamp silenzioso); differenza dichiarata: è memoria del programma BASIC, non video né di processo; selfcheck `P7-PEEK ok=23 fail=0` | collegamento `INPUT` a campi; parità `PEEK/POKE` su IL/PCode/VM-C e MiniTest a 4 gambe (chiusi il 2026-11-29). **Linguaggio (2026-11-28)**: `POKE indirizzo, valore` è lo statement `GMB_STMT_MEMORY_POKE` (indirizzo in `file_num`, valore in `print_args[0]`), `PEEK(addr)` è la funzione a **un** argomento su `gmb_peek` (la forma a due argomenti resta `NET.PEEK(handle, n)`, stringa); fuori area = errore runtime esplicito per `POKE` e `-1` per `PEEK`. MiniTest `shared/minitests/memory/peek_poke.bas` verde con `cc` e `tools/sh/zcc` |
 | Synth 8 canali + MML | **chiusa in P6** | `gmb_synth.c` sopra SDL audio | — |
-| UI dichiarativa | **parziale** (modello fatto) | `include/gmb_form.h:95-137` (`gmb_form_add_*`), `src/gmb_widget_model.c`: modello **imperativo** completo | descrizione **dichiarativa** sopra quel modello |
+| UI dichiarativa | **parziale** (motore fatto, 2026-11-29) | `include/gmb_form.h:95-137` (`gmb_form_add_*`), `src/gmb_widget_model.c`: modello **imperativo** completo. Descrizione dichiarativa: `gmb_form_config_t` (`gmb_tui_yaml.h`, parser `gmb_yaml_parse`) → `gmb_form_decl_apply` (`src/gmb_form_decl.c`), selfcheck `P7-FORM-DECL ok=47 fail=0` | superficie BASIC della UI (statement + 4 gambe) + MiniTest + sample: il builder è C, il linguaggio no |
 | `JSON` namespace | **già c'è** | `shared/spec/registry/surface.csv:620-628` (9 procedure: Extract/KEYS/Load/Parse/ReadSection/ReadValue/Stringify/ToJson/ToObject), parser `frontend/src/parser/gmb_parser_stmt_json.c:10` | nulla |
 | `SCREENSHOT` composto | **già c'è** | pagina: `src/gmb_graphics_screenshot.c:113` (`gmb_gfx_save_screen_png`); layer: `gmb_layers_screenshot` (blocco 1) | nulla |
 
@@ -610,7 +610,7 @@ devono essere leggibili in headless: è quello che verificano il sample e il Min
 **P6 è chiuso**: audio posizionale e input. **P8 (tooling) è chiuso** (2026-11-29). Restano
 P7 (parità 2D Engine1999) e P9 (guide e release).
 
-### P7 — Parità 2D Engine1999 (12–18 gg) — **IN CORSO** (blocchi 1–2 + audit §5, 2026-11-28)
+### P7 — Parità 2D Engine1999 (12–18 gg) — **IN CORSO** (blocchi 1–7 con audit §5; restano le superfici BASIC di 2–5, `X` di `DRAW` e il blocco 8)
 
 * Tutto §5. Shim `shared/libs/e99compat.inc` per le parti esprimibili come routine.
 * **Accettazione**: checklist §1.2–1.5 verde con un MiniTest per riga e una demo per sottosistema.
@@ -664,7 +664,7 @@ decisa).
 | **4** | Text screen 80×25 a celle | primitiva già presente: resta la sola modalità, è il delta più piccolo con effetto visibile | **motore C consegnato** (2026-11-28, `P7-TEXTSCREEN ok=82`); restano superficie BASIC, MiniTest + sample |
 | **5** | `PRINT USING`/`FORMAT$`, `DESIGN`/`@`, `PEEK/POKE` | linguaggio: sblocca i programmi del riferimento; `POKE` solo se un sample lo usa | **motore C consegnato** (2026-11-28, `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) e **tre superfici collegate su C99Native** con un MiniTest ciascuna (`PRINT USING`, `DESIGN`, `PEEK`/`POKE`); restano i MiniTest a 4 gambe e `@` |
 | **6** | `GFX DRAW` con `S`/`A`/`X` | chiude una riga già per due terzi fatta | **`S` e `A` consegnati** (2026-11-29, con il fix VM/C: `DRAW` era inghiottita dal blocco «delegate console» 210-228 della tabella syscall); selfcheck `gmb_gfx_draw_selfcheck` 27 check, MiniTest `graphics/draw_scale_angle_perleg.bas` identico su tutte e quattro le gambe (c99n, vmc, il, pcode); resta `X` |
-| **7** | UI dichiarativa | sopra il modello form già esistente (`gmb_form.h:95-137`) | MiniTest + sample |
+| **7** | UI dichiarativa | sopra il modello form già esistente (`gmb_form.h:95-137`) | **motore C consegnato** (2026-11-29, `P7-FORM-DECL ok=47 fail=0`); restano superficie BASIC, MiniTest + sample |
 | **8 (ultimo)** | Superficie BASIC dei layer | non cambia pixel: serve solo a chi scrive esplicitamente contro i 5 layer. La decisione che lo bloccava **è presa** (2026-11-28): le pagine possiedono la composizione, il layer scrive in pagina con `gmb_layers_blit_page` | MiniTest + sample + guida |
 
 **Consegnato il 2026-11-28 (blocco 2: collisione per pixel opaco).** `gmb_gfx_collide_pixels(id1,id2)`
@@ -858,6 +858,35 @@ zeri). Il gate è `parity4 --gfx`. `X<var$>` resta fuori: il runtime condiviso n
 variabili, serve un hook di risoluzione registrato dalla gamba (come `gmb_eval_env_get_fn`), e la
 decisione va presa nel piano, non nel turtle.
 
+**Consegnato il 2026-11-29 (blocco 7, motore: UI dichiarativa).** Una descrizione YAML diventa i
+controlli del form **esistente**: nessun secondo modello di widget, quindi stile, tema, layout, INTO e
+handle restano quelli di sempre.
+
+| Pezzo | Dove | Verifica |
+|---|---|---|
+| Descrizione → controlli: `text/string` → textbox, `int/number/float` → spinner (min/max/step), `checkbox`, `toggle`, `combo/dropdown/select`, `list`, `radio`, `grid/table`, `progress`; larghezza/altezza dichiarate o default del tipo (dichiarati, non nascosti) | `src/gmb_form_decl.c` (nuovo, 372 righe) + `include/gmb_form_decl.h` | `P7-FORM-DECL` |
+| Valori di proprietà del descrittore (`gmb_form_decl_t`): `double` + buffer di testo legati ai widget, getter/setter per nome, handle per nome | stesso file | selfcheck §2 |
+| Descrizione sbagliata = **rifiuto per intero** con messaggio (tipo sconosciuto, nome mancante o duplicato, `items`/`columns` assenti, `max < min`): validazione di TUTTI i campi prima di registrare il primo controllo | stesso file (`validate`) | selfcheck §4 (5 forme rifiutate, zero controlli registrati) |
+| Parser: `gmb_yaml_parse` + `gmb_yaml_form_config_from_node` (già esistenti, invariati); accetta il form in radice o dentro un unico nodo (`form:`) | `src/gmb_tui_yaml.c` (non toccato) | selfcheck §3 |
+| Selfcheck headless, 47 check, registrato in CTest come `gmb_form_decl_selfcheck` | `tests/gmb_form_decl_selfcheck.c` | `P7-FORM-DECL ok=47 fail=0`, exit 0, `ctest -R gmb_form_decl_selfcheck` Passed |
+
+**Scelte dichiarate.** (a) Le clausole di validazione del campo (`max_len`, `min_len`, `case`,
+`allowed`, `mask`, `format`, `decimals`, `century`, `frozen`, `multi_select`, `searchable`) **restano
+nella descrizione** e si leggono da `gmb_form_decl_config()`: il blocco costruisce controlli, non un
+secondo validatore d'ingresso accanto a quello dei widget. (b) La finestra è descritta e leggibile ma
+**non** ridimensiona la pagina: la dimensione ha un'unica sede (`gmb_window_resize`) e chi chiama
+decide; un builder che ridimensionasse il foglio come effetto collaterale sarebbe un secondo
+proprietario del layout. (c) Le liste sono **sequenze a blocchi**: il parser del repo non legge i
+flussi `[a, b]`, quindi un flusso vale zero voci e combo/list/radio lo rifiutano con il messaggio su
+`items` mancanti, mai una lista vuota in silenzio. (d) Il widget registrato dipende dal modo: in
+grafica è del registry form, in testo del registry TUI (dispatch polimorfico già esistente) — il
+selfcheck verifica l'handle contro `gmb_control_last_handle()`, che vale su entrambi.
+
+Gate A/B `cc` + `tools/sh/zcc` sui due file nuovi (exit 0 entrambi, zero warning dai file nuovi: i
+soli warning sono i `-Wcomment` già presenti in `gmb_runtime.h`/`gmb_network.h`);
+`check_file_size.sh --quiet` exit 0. Nessuna riga dei file dei blocchi 1–6 è stata toccata: il lavoro
+non committato delle altre sessioni resta intatto (modifiche solo additive, nessun commit).
+
 **Fuori da P7 dopo l'audit**: `JSON` (già completo, 9 procedure), screenshot composto (chiuso dal
 blocco 1), sotto-scroll del tilemap (già pixel-exact; il clamp 0..15 resta una scelta del chiamante,
 non un gap). Il blocco 1 resta consegnato e congelato: nessuna sua riga va estesa prima del blocco 8.
@@ -976,13 +1005,18 @@ misurata, non ipotesi).
   all'indice) e già allineate all'estrazione dello script. Aggiornato anche `Tools-Indice.md`
   (165 tool: 51 BASIC, 16 C, 93 shell) e verificato con `vaultgate.sh --scope Guide/Tools`:
   `175 note, 0 orfane, 16 indici — OK`.
-* **`check_minitests.sh`**: prerequisiti verificati sul posto — `GMBasic/native/gmb_compiler_c/build/gmb`
-  è un link eseguibile a `bin/gmb` (Mach-O arm64), il baseline
-  `GMBasic/native/gmb_compiler_c/tests/minitests_baseline.json` esiste con **0 FAIL noti** (`total
-  2392 · run 2350 · skipped_interactive 12 · skipped_heavy 30 · expected_reject 22`), `shared/minitests`
-  c'è con **2520** `.bas` (11 con `' TAG: interactive`) e il gate SemVer `tools/sh/pkg_semver_parity.sh`
-  è presente ed eseguibile. Manca solo il **permesso esplicito**: è uno sweep globale (~2350 file
-  compilati), non un check puntuale.
+* **`check_minitests.sh` — ESEGUITO, gate FAIL (3 regressioni).** Prerequisiti verificati sul posto
+  (`GMBasic/native/gmb_compiler_c/build/gmb` link eseguibile a `bin/gmb`, baseline con 0 FAIL noti,
+  2520 `.bas` in `shared/minitests`, gate SemVer presente) e sweep lanciato il 2026-11-29 con permesso
+  esplicito: `MiniTests: 2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3 (0 crash)`,
+  `baseline: 3 nuovi FAIL, 0 risolti — REGRESSIONE`. Le tre regressioni **non vengono da P7**: sono
+  `graphics/gfx_surface_parity.bas` e `graphics/gfx_surface_pixels.bas` che falliscono in emissione
+  (`emissione: PALETTE DEFINE: argomenti non validi`, rc=4) e `graphics/headless_nonblocking.bas` che
+  non parsa `PALETTE 1, 255, 0, 0` (`statement non riconosciuto`, riga 10/12, rc=3). La causa è nel
+  **lavoro non committato di un'altra sessione** su `GMBasic/native/gmb_c99native/src/gmb_c99_emit.c`
+  (+ `gmb_c99_emit_builtin.c`): finché quel lavoro non è concluso e committato il gate resta rosso, e
+  toccarlo da qui significherebbe riscrivere codice in corso d'opera. Il conteggio dei file eseguiti
+  (2479 su 2520) è coerente con i 11 `' TAG: interactive` e i pesanti saltati dal runner.
 
 Una nota di scopo: la voce «polimorfismo» è soddisfatta **per i domini 3D** dentro le guide di
 `SCENE`/`WORLD`; un documento trasversale a tutto il linguaggio non esiste nel repo e non fa parte
