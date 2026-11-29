@@ -1,9 +1,11 @@
-/* gmb_parser_stmt_signal.c — SIGNAL (namespace SIGNAL): segnali con filtro strutturato.
+/* gmb_parser_stmt_signal.c — SIGNALS (namespace SIGNALS): segnali di TRADING con filtro
+ * strutturato. Il plurale distingue il bus dei segnali da SIGNAL (elaborazione del
+ * segnale, FFI in signal.inc).
  *
- *   SIGNAL SUBSCRIBE [TYPES(..)] [ASSET(..)] [MARKET(..)] [SYMBOLS(..)] [TIMEFRAME(..)] AS "id"
- *   SIGNAL EMIT tipo, simbolo, valore [ASSET(..)] [MARKET(..)] [TIMEFRAME(..)]
- *   SIGNAL UNSUBSCRIBE ["id"]
- *   SIGNAL PING
+ *   SIGNALS SUBSCRIBE [TYPES(..)] [ASSET(..)] [MARKET(..)] [SYMBOLS(..)] [TIMEFRAME(..)] AS "id"
+ *   SIGNALS EMIT tipo, simbolo, valore [ASSET(..)] [MARKET(..)] [TIMEFRAME(..)]
+ *   SIGNALS UNSUBSCRIBE ["id"]
+ *   SIGNALS PING
  *
  * TYPES/SYMBOLS accettano una LISTA fra parentesi. Con argomenti costanti la lista è
  * piegata in un CSV a compile-time ("a,b"); con un solo argomento si usa il valore
@@ -51,13 +53,13 @@ static int sig_clause(gmb_parser_t* p, gmb_expr_t** out, int line)
         buf[0] = 0;
         while (!gmb_p_at_end(p) && !gmb_p_check(p, GMB_TOK_RightParen)) {
             gmb_expr_t* a = gmb_p_parse_expr(p);
-            if (!a) { gmb_p_set_err(p, "SIGNAL: argomento di filtro mancante", line); return 0; }
+            if (!a) { gmb_p_set_err(p, "SIGNALS: argomento di filtro mancante", line); return 0; }
             if (a->kind != GMB_EXPR_STR || !a->str) {
                 if (n == 0) {
                     /* Unico argomento non costante: CSV dinamico. */
                     if (gmb_p_check(p, GMB_TOK_RightParen)) { gmb_p_adv(p); *out = a; return 1; }
                 }
-                gmb_p_set_err(p, "SIGNAL: i filtri TYPES/SYMBOLS accettano solo stringhe costanti", line);
+                gmb_p_set_err(p, "SIGNALS: i filtri TYPES/SYMBOLS accettano solo stringhe costanti", line);
                 return 0;
             }
             if (n > 0 && used + 1 < sizeof(buf)) buf[used++] = ',';
@@ -70,7 +72,7 @@ static int sig_clause(gmb_parser_t* p, gmb_expr_t** out, int line)
             if (gmb_p_check(p, GMB_TOK_Comma)) { gmb_p_adv(p); continue; }
             break;
         }
-        if (!gmb_p_check(p, GMB_TOK_RightParen)) { gmb_p_set_err(p, "SIGNAL: attesa ')'", line); return 0; }
+        if (!gmb_p_check(p, GMB_TOK_RightParen)) { gmb_p_set_err(p, "SIGNALS: attesa ')'", line); return 0; }
         gmb_p_adv(p);
         {
             char* dup = (char*)malloc(used + 1);

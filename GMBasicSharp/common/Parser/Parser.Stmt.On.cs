@@ -57,10 +57,12 @@ public sealed partial class Parser
             return [ParseOnMessageStatement(onToken)];
         }
 
-        // 2a-bis. Gestione Eventi: ON SIGNAL (namespace SIGNAL — comando per nome, non keyword)
-        if (At(0).Lexeme != null && At(0).Lexeme.Equals("SIGNAL", StringComparison.OrdinalIgnoreCase))
+        // 2a-bis. Gestione Eventi: ON SIGNALS (namespace SIGNALS — comando per nome, non keyword).
+        // `SIGNAL` (singolare) è l'elaborazione del segnale (FFI, signal.inc): il bus dei
+        // segnali di TRADING usa il plurale `SIGNALS`.
+        if (At(0).Lexeme != null && At(0).Lexeme.Equals("SIGNALS", StringComparison.OrdinalIgnoreCase))
         {
-            Advance(); // SIGNAL
+            Advance(); // SIGNALS
             return [ParseOnSignalStatement(onToken)];
         }
 

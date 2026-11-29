@@ -1,10 +1,11 @@
 // FILE: Interpreter.Parser.Stmt.Signal.cs
-// Namespace SIGNAL (sintassi a spazio, come MESSAGE):
-//   SIGNAL SUBSCRIBE [TYPES("a","b")] [ASSET("..")] [MARKET("..")] [SYMBOLS("a","b")]
-//                    [TIMEFRAME("h1")] AS "id"
-//   SIGNAL EMIT "tipo", "simbolo", valore [, ASSET("..")] [, MARKET("..")] [, TIMEFRAME("..")]
-//   SIGNAL UNSUBSCRIBE ["id"]   /   SIGNAL PING
-//   ON SIGNAL "id" CALL|GOSUB|STOP <handler>
+// Namespace SIGNALS (sintassi a spazio, come MESSAGE) — segnali di TRADING, distinti da
+// SIGNAL (elaborazione del segnale, FFI in signal.inc):
+//   SIGNALS SUBSCRIBE [TYPES("a","b")] [ASSET("..")] [MARKET("..")] [SYMBOLS("a","b")]
+//                     [TIMEFRAME("h1")] AS "id"
+//   SIGNALS EMIT "tipo", "simbolo", valore [, ASSET("..")] [, MARKET("..")] [, TIMEFRAME("..")]
+//   SIGNALS UNSUBSCRIBE ["id"]   /   SIGNALS PING
+//   ON SIGNALS "id" CALL|GOSUB|STOP <handler>
 // TYPES/SYMBOLS accettano una lista di stringhe COSTANTI, piegata in un CSV a parse-time
 // (stessa regola della leg C): un filtro costruito a runtime non avrebbe parità fra i backend.
 using System;
@@ -15,7 +16,7 @@ namespace Basic;
 
 public sealed partial class Parser
 {
-    /// <summary>Parser del comando SIGNAL (registrato come comando per NOME, come CONTROL).</summary>
+    /// <summary>Parser del comando SIGNALS (registrato come comando per NOME, come CONTROL).</summary>
     public static Stmt ParseSignalStatement(Parser parser, string? expectedNamespace)
     {
         var tok = parser.Peek();
@@ -91,7 +92,7 @@ public sealed partial class Parser
                     parser.Advance();
                     return arg;
                 }
-                throw CreateError(parser.Peek(), "SIGNAL: TYPES/SYMBOLS accept only constant strings.");
+                throw CreateError(parser.Peek(), "SIGNALS: TYPES/SYMBOLS accept only constant strings.");
             }
             parts.Add(se.Value);
             count++;

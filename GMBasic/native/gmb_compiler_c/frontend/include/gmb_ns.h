@@ -57,6 +57,7 @@ static const char* const gmb_ns_names[] = {
     "PROVIDER",
     "RDD",
     "SIGNAL",
+    "SIGNALS",
     "SPECIAL",
     "SPEED",
     "SQL",

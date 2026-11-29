@@ -1,17 +1,17 @@
 // FILE: Interpreter.StdLib.Signal.cs
-// Namespace SIGNAL — segnali trading (sottoscrizione con filtro strutturato + EMIT locale),
-// evento ON SIGNAL.
-// Tutte le funzioni del dominio (finestre, convoluzione/correlazione, filtri IIR, FIR,
-// picchi, ricampionamento, savgol, welch) sono nella lib FFI `signal`
-// (shared/libs/signal + shared/include/signal.inc).
+// Namespace SIGNALS — segnali TRADING distinti da SIGNAL (elaborazione del segnale):
+// bus eventi con filtro strutturato + EMIT locale, evento ON SIGNALS.
+// Le funzioni di elaborazione del segnale (finestre, convoluzione/correlazione, filtri IIR,
+// FIR, picchi, ricampionamento, savgol, welch) sono nel namespace FFI `SIGNAL`
+// (`shared/libs/signal` + `shared/include/signal.inc`): stesso settore, due superfici diverse.
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
- * FILE: Signal — namespace 'SIGNAL'
+ * FILE: Signal — namespace 'SIGNALS'
  * 0 funzioni | 1 comandi | 0 tipi | 0 costanti
  *
  * FUNZIONI (0):
  * COMANDI (1):
- *   SIGNAL
+ *   SIGNALS
     ==== GMB-STDLIB-AUDIT-END ==== */
 
 using System.Collections.Immutable;
@@ -22,15 +22,15 @@ public sealed partial class StdLib
 {
     private void CreateSignalNamespace()
     {
-        const string namespaceName = "SIGNAL";
+        const string namespaceName = "SIGNALS";
 
-        // Comando registrato per NOME (SIGNAL non è una keyword del linguaggio, come CONTROL
-        // e i controlli pixel): richiede IMPORT SIGNAL, quindi non collide con variabili o UDF
-        // chiamate SIGNAL nei programmi che non importano il namespace.
-        RegisterCommandByName("SIGNAL", namespaceName, Parser.ParseSignalStatement);
+        // Comando registrato per NOME (SIGNALS non è una keyword del linguaggio, come CONTROL
+        // e i controlli pixel). Il namespace è `SIGNALS` per non confondere il bus dei segnali
+        // di TRADING con `SIGNAL`, che è l'elaborazione del segnale (FFI, signal.inc).
+        RegisterCommandByName("SIGNALS", namespaceName, Parser.ParseSignalStatement);
 
-        // Le procedure del dominio (finestre, filtri, WELCH, SAVGOL, …) sono nel pacchetto FFI
-        // `signal`: `shared/libs/signal` + `shared/include/signal.inc` (2026-11-23).
+        // Le funzioni di elaborazione (finestre, filtri, WELCH, SAVGOL, …) sono nel namespace
+        // FFI `SIGNAL`: `shared/libs/signal` + `shared/include/signal.inc` (2026-11-23).
         RegisterBuiltinNamespace(namespaceName, [], ImmutableDictionary<string, DataType>.Empty);
     }
 }

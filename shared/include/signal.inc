@@ -17,8 +17,9 @@
 '     registro interno della lib, da passare a LFILTER/FILTFILT/FREQZ.
 '
 ' WELCH è qui, come array interleaved [f0, psd0, …]: non ritorna più un handle di matrice.
-' Il comando SIGNAL / ON SIGNAL
-' (bus eventi con dispatch GPM) resta anch'esso builtin.
+' Il comando SIGNALS / ON SIGNALS
+' (bus eventi con dispatch GPM) è un'altra superficie, nel namespace SIGNALS.
+' `SIGNAL` (singolare) qui è SOLO elaborazione del segnale.
 
 NAMESPACE SIGNAL
 
