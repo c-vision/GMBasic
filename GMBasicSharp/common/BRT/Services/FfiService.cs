@@ -148,6 +148,41 @@ public class FfiService : IFfiService
 
     private IntPtr LoadLibraryUncached(string path)
     {
+        // NOME NUDO → risolutore UNICO del C (`gmb_lib_path_any`): build quando è più nuovo della
+        // cache, altrimenti cache. Deve venire PRIMA del probing .NET, perché un nome nudo lo
+        // risolve dyld e la prima immagine in memoria resta quella: `libgmb_3d` arrivava dalla
+        // cache per le LETTURE FFI (SCENE.VERTS…), mentre i comandi passano da `GmbBoot` che
+        // preferisce il build → due immagini e due stati SCENE (`v= 0` su IL/PCode).
+        // Un `libs/` accanto al programma resta la priorità documentata: si guarda prima.
+        var bare = path.IndexOf('/') < 0 && path.IndexOf('\\') < 0 && path.IndexOf('.') < 0;
+        if (bare)
+        {
+            var localLib = FindInLibsFolders(path);
+            // La cache UTENTE non è una copia "locale": per quella decide il risolutore unico
+            // (`gmb_lib_path_any`: build quando è più nuovo, altrimenti cache), lo stesso che
+            // usano i DllImport. Aiuto/bundle e cartelle accanto al programma restano primi.
+            var cacheDir = CommonLib.GmbiPaths.LibsCacheDir(PlatformRid());
+            var fromUserCache = localLib != null && !string.IsNullOrEmpty(cacheDir)
+                && localLib.StartsWith(cacheDir, StringComparison.Ordinal);
+            if (localLib != null && !fromUserCache)
+            {
+                var localHandle = Preload(localLib);
+                _libraries[localHandle] = localLib;
+                return localHandle;
+            }
+            var canonical = CommonLib.GmbBoot.LibPathAny(path);
+            if (canonical != null && NativeLibrary.TryLoad(canonical, out var canonHandle))
+            {
+                _libraries[canonHandle] = canonical;
+                return canonHandle;
+            }
+            if (localLib != null)
+            {
+                var fallbackHandle = Preload(localLib);
+                _libraries[fallbackHandle] = localLib;
+                return fallbackHandle;
+            }
+        }
         if (NativeLibrary.TryLoad(path, out var handle))
         {
             _libraries[handle] = path;

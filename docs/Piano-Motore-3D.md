@@ -882,10 +882,16 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   **rifiutati** con un messaggio che nomina l'elemento.
 * **`tools/sh/check_3d_renderers.sh`** — inventario dei renderer con prova `file:riga`; hardware
   assente = **SKIP dichiarato** (criteri PH invariati); parità software `parity4 --gfx` su
-  `scene_present` verde. `scene_mesh` è un **GAP dichiarato**: su IL/PCode `SCENE OBJECT/VERTEX/
-  QUAD/BOX` non arriva al dylib (`v= 0` contro `v= 28` di VM/C e C99Native) — il commit `bb65cf58`
-  del 2026-11-29 ha portato a FFI le **letture** SCENE/WORLD, non le scritture. Il gate resta verde
-  solo per questa forma esatta; qualunque altra divergenza è FAIL.
+  `scene_present` e `scene_mesh` verdi su **tutte e quattro** le gambe (2026-11-29). Il vecchio GAP
+  di `scene_mesh` su IL/PCode (`v= 0` contro `v= 28`) non era il ponte mancante: nel processo
+  gestito convivevano **due immagini di `libgmb_3d`** — le letture FFI caricavano quella della
+  cache utente (nome nudo risolto prima di tutto), i comandi via DllImport quella del build — e
+  quindi c'erano due stati SCENE. Ora la risoluzione è una sola: `FfiService` passa dal
+  risolutore unico del C (`gmb_lib_path_any`: build quando è più nuovo, altrimenti cache) anche
+  per le copie in cache, e `Scene3DNative` registra lo stesso resolver all'ingresso della
+  classe, così qualunque entry point arrivi per primo. Il ramo GAP resta nel gate come
+  **guardia** (stessa forma esatta = `v= 0` su IL/PCode e `v= 28` sulle gambe C), qualsiasi altra
+  divergenza è FAIL.
 * Già presenti: `tools/basic/scene_census.bas`, `tools/sh/bench_3d.sh`.
 
 I due gate sono **agganciati a `tools_verify.sh` come gruppo opt-in** (`bash tools/sh/tools_verify.sh
@@ -894,8 +900,9 @@ I due gate sono **agganciati a `tools_verify.sh` come gruppo opt-in** (`bash too
 solo nei tool. Sono fuori dal default perché compilano C (oracolo del loader) e lanciano `parity4
 --gfx` sulle quattro gambe (~4-5 min): la verifica normale non paga quel costo, e `--list` lo dichiara.
 
-Restano: `tools/c/gltfdump.c`, il caricatore mesh nel runtime (`SCENE LOAD obj|glb`) e la chiusura del
-ponte SCENE su IL/PCode (P3).
+Restano: `tools/c/gltfdump.c` e il caricatore mesh nel runtime (`SCENE LOAD obj|glb`). Il ponte
+SCENE su IL/PCode è **chiuso** (2026-11-29): una sola immagine di `libgmb_3d` per processo, parità
+`il == pcode == vmc == c99n` su `scene_mesh`.
 
 * **Accettazione**: `tools/README.md` aggiornato (sezione «3D tooling» + conteggi); gate in
   `tools_verify.sh` come gruppo **opt-in `--3d`** (non nel default: build C + `parity4`).

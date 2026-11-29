@@ -116,17 +116,18 @@ for s in "${SCENES[@]}"; do
   base="$(basename "$s" .bas)"
   l_il="$(leg_out "$base" il)" ; l_pc="$(leg_out "$base" pcode)"
   l_vm="$(leg_out "$base" vmc)"; l_cc="$(leg_out "$base" c99n)"
-  # GAP DICHIARATO, non verde finto — forma ESATTA, verificata riga per riga:
-  # il ponte SCENE delle gambe managed (IL/PCode) legge la scena ma non la accumula:
-  # `SCENE OBJECT/VERTEX/QUAD/BOX` non arriva al dylib, quindi VERTS/TRIS/DRAWN/CULLED
-  # restano 0, mentre VM/C e C99Native — che emettono le stesse `gmb_scene_*` — disegnano
-  # la scena (v= 28 t= 14 d= 11 c= 6). Misurato il 2026-11-29: commit bb65cf58 («SCENE/WORLD
-  # letture a FFI»), la LETTURA è passata a FFI e la SCRITTURA no. Il gate resta verde SOLO
-  # per questa forma; qualunque altra divergenza è FAIL. Quando il ponte è chiuso la riga
-  # diventa OK da sola (il confronto è sul risultato, non su una lista di file).
+  # GAP DICHIARATO, non verde finto — forma ESATTA, verificata riga per riga.
+  # Questa forma è STORICA: fino al 2026-11-29 IL/PCode davano `v= 0` contro `v= 28` delle
+  # gambe C perché nel processo gestito convivevano DUE immagini di `libgmb_3d` — le letture
+  # FFI caricavano quella della cache utente, i comandi via DllImport quella del build — e
+  # quindi esistevano due stati SCENE. Chiuso il 2026-11-29 in `FfiService` (la cache utente
+  # non è più "locale": decide il risolutore unico `gmb_lib_path_any`) e in `Scene3DNative`
+  # (stesso resolver registrato prima del primo DllImport). Il ramo resta come GUARDIA: se la
+  # doppia istanza tornasse, il gate la nomina invece di confonderla con una regressione del
+  # renderer. Qualunque altra divergenza è FAIL.
   if [[ "$l_il" == *"v= 0"* && "$l_pc" == *"v= 0"* && \
         "$l_vm" == *"v= 28"* && "$l_cc" == *"v= 28"* ]]; then
-    gap "SCENE bridge · ${s#$REPO/}: IL/PCode non accumulano la geometria (${l_il// /} vs ${l_cc// /}) — ponte in migrazione a FFI (bb65cf58), non un difetto del renderer"
+    gap "SCENE bridge · ${s#$REPO/}: IL/PCode non accumulano la geometria (${l_il// /} vs ${l_cc// /}) — è tornata la doppia immagine di libgmb_3d chiusa il 2026-11-29, non un difetto del renderer"
   else
     fail "software 4 gambe · ${s#$REPO/}: $(printf '%s' "$out" | grep -E 'DIFF|FAIL|riferimento' | head -3 | tr '\n' ' ')"
   fi

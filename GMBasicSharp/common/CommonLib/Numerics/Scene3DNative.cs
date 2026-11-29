@@ -22,6 +22,7 @@
 // loader (DllNotFoundException): un'alternativa gestita sarebbe uno stub, vietato (§0bis).
 
 using System;
+using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace CommonLib;
@@ -30,6 +31,26 @@ public static class Scene3DNative
 {
     private const string Lib = "gmb_3d";
     private const string FallbackError = "SCENE: comando fallito";
+
+    /// <summary>
+    /// Resolver per-assembly registrato PRIMA del primo DllImport. Senza, il PRIMO entry point
+    /// usato (una lettura, `SCENE.VERTS()`) veniva risolto dal probing .NET — dyld trovava la
+    /// copia in `~/.gmbasic/libs` — mentre dal primo comando in poi entra il resolver di
+    /// <see cref="GmbBoot"/>, che preferisce l'artefatto di build più nuovo: DUE immagini di
+    /// `libgmb_3d` nello stesso processo, quindi due stati SCENE (scritture in una, letture
+    /// nell'altra → `v= 0` su IL/PCode). Qui si registra subito la mappatura unica del C
+    /// (`gmb_lib_path_any`), così l'immagine è una sola qualunque entry point arrivi prima.
+    /// <c>SetDllImportResolver</c> vale una volta per assembly: se un'altra classe di CommonLib
+    /// l'ha già impostato, è lo stesso resolver e non c'è nulla da sovrascrivere.
+    /// </summary>
+    static Scene3DNative()
+    {
+        try { NativeLibrary.SetDllImportResolver(typeof(Scene3DNative).Assembly, Resolve); }
+        catch (InvalidOperationException) { /* resolver già registrato per l'assembly */ }
+    }
+
+    private static IntPtr Resolve(string name, Assembly assembly, DllImportSearchPath? paths)
+        => GmbBoot.ResolveDllImport(name);
 
     /// <summary>
     /// Errore di superficie SCENE → eccezione BASIC di runtime. Il testo è quello del runtime C:
