@@ -200,6 +200,22 @@ void* gmb_obj_data(gmb_val_t v);
  * catturabile (mai SIGSEGV/nil silenzioso). Vedi gmb_core.c. */
 gmb_val_t* gmb_obj_require(gmb_val_t* self, long line);
 const char* gmb_obj_type(gmb_val_t v);
+/* `x IS <Tipo>` sul nome del tipo runtime (operatore IS dei val boxed: classi, UDT, LIST/DICT…).
+ * Confronto case-insensitive, accettando `gmb_udt_`/`gmb_f_` davanti al nome (parità con
+ * TYPEINFO, che per un UDT boxato rende il nome del TYPE). Vedi gmb_core.c. */
+gmb_bool_t gmb_obj_type_is_val(gmb_val_t v, const char* name);
+/* 1 se il KIND del val è numerico: INT, DOUBLE, CURRENCY, BOOL, DATETIME — la stessa
+ * classificazione di IlRuntime.IsNumericKind e della VM/C (dove ogni numerico, BOOLEAN
+ * compreso, è type 1). Usata dall'emissione C99 di `x IS <tipo numerico>` e di
+ * `MATCH ... CASE IS <tipo numerico>`: con un helper l'operando viene valutato UNA volta e
+ * le parentesi dell'espressione restano bilanciate. Vedi gmb_core.c. */
+gmb_bool_t gmb_val_kind_is_number(gmb_val_t v);
+/* 1 se il KIND del val è DATA/ORA: DATETIME (NOW()/TODAY()/CTOD, SQLite via ADO). Usata
+ * dall'emissione C99 di `x IS DATE` / `DATETIME` e di `CASE IS DATE` — un numero nudo
+ * (anche un seriale) non è una data: sul testo ISO-8601 di SQLite/JSON la data va
+ * riconosciuta. Canone di IL (`IlRuntime.IsDateKind`: DateTime boxato o testo parseable)
+ * e PCode (codice tipo 7). Vedi gmb_core.c. */
+gmb_bool_t gmb_val_kind_is_date(gmb_val_t v);
 gmb_val_t gmb_obj_copy_typed(gmb_val_t v, size_t sz);
 
 /* ── Distruttore istanze transpiler (2026-09-03) ──

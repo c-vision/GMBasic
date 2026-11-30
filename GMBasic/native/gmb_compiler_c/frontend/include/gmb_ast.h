@@ -417,6 +417,11 @@ struct gmb_stmt {
      * della clausola (valutato DOPO il binding, come nel parser/compilatore C#). */
     char* case_bind;
     gmb_expr_t* case_when;
+    /* MATCH: 1 se il pattern è una CONDIZIONE (`MATCH TRUE ... CASE <cond>`), 0 se è un
+     * pattern/valore (`MATCH x ... CASE 5`). `CASE <espressione>` nel MATCH TRUE è
+     * l'espressione intera (es. `a IS STRING`) e NON richiede `=>`; in `case_tests[0]`.
+     * Canone comune alle 4 gambe: la condizione scatta se è VERA. */
+    int case_true_match;
     /* ON statement */
     const char* on_kind;   /* "ERROR_GOTO" / "ERROR_RESUME" / "KEY" / "MOUSE" / "WINDOW" */
     char* ce_event;        /* ON <EVENTO> CONTROL ...: nome evento */

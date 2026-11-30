@@ -8,6 +8,10 @@ static const gmb_tokenkind_t gmb_tk_nx2_end_toks[] = { GMB_TOK_Newline, GMB_TOK_
 /* ParseMatchValueExpr del parser C#: gerarchia completa MENO il delimitatore `=>` della
  * clausola e le postfisse IS/HAS/IN (vedi gmb_parser_expressions.c). Serve solo a questo file. */
 gmb_expr_t* gmb_p_parse_match_value(gmb_parser_t* p);   /* ParseMatchValueExpr */
+/* Classificazione del tipo dopo `IS` (numerico/STRING), usata sia dal blocco MATCH sia da
+ * SELECT CASE. Definita più sotto in questo stesso file. */
+static int gmb_match_type_is_numeric(gmb_tokenkind_t k);
+static int gmb_match_type_is_date(gmb_tokenkind_t k);   /* definita più sotto: usata prima */
 static int gmb_tk_nx2_end_in(gmb_tokenkind_t k)
 {
     for (unsigned i = 0; i < sizeof(gmb_tk_nx2_end_toks) / sizeof(gmb_tk_nx2_end_toks[0]); i++)
@@ -208,15 +212,56 @@ gmb_stmt_t* gmb_p_parse_select_case(gmb_parser_t* p, int line, bool* multiline)
                             if (is_op) gmb_p_adv(p);
                         }
                     }
-                    c->case_tests[c->n_case_tests] = gmb_p_parse_expr(p);
-                    c->case_hi[c->n_case_tests] = NULL;
-                    c->case_cmp[c->n_case_tests] = is_op ? strdup(is_op) : NULL;
-                    if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_To || gmb_p_tok_is_keyword(gmb_p_cur(p), "To"))) {
-                        /* CASE 5 TO 10 — range: preserva il limite superiore */
+                    /* CASE IS NOTHING|NIL e CASE IS <tipo> [AS var] — parità con il pattern
+                     * MATCH (EmitMatchTypeTest/emit_match_case_test). Senza questo blocco
+                     * `IS` finiva in gmb_p_parse_expr come lato sinistro nudo e le clausole
+                     * non entravano MAI (il tipo noto non è un pattern di valore). */
+                    const gmb_token_t* sto = gmb_p_cur(p);
+                    int is_nothing = (!is_op && sto && (sto->kind == GMB_TOK_Nil || gmb_p_tok_is_keyword(sto, "Nothing")));
+                    int is_type_num = (!is_op && sto && sto->kind != GMB_TOK_StringType
+                                       && gmb_match_type_is_numeric(sto->kind));
+                    int is_type_date = (!is_op && sto && gmb_match_type_is_date(sto->kind));
+                    if (is_nothing) {
                         gmb_p_adv(p);
-                        c->case_hi[c->n_case_tests] = gmb_p_parse_expr(p);
+                        /* test sul SELETTORE già caricato: NULL non emette un secondo
+                         * operando (stessa convenzione di CASE ELSE nel MATCH). */
+                        c->case_tests[c->n_case_tests] = NULL;
+                        c->case_hi[c->n_case_tests] = NULL;
+                        c->case_cmp[c->n_case_tests] = strdup("IS_NOTHING");
+                        c->n_case_tests++;
+                        if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_To || gmb_p_tok_is_keyword(gmb_p_cur(p), "To"))) {
+                            gmb_p_adv(p);
+                            c->case_hi[c->n_case_tests - 1] = gmb_p_parse_expr(p);
+                        }
+                    } else if (is_type_num || is_type_date || (!is_op && sto && sto->kind == GMB_TOK_StringType)) {
+                        gmb_p_adv(p);
+                        /* CASE IS <tipo> AS var: cattura senza significato nello switch
+                         * (ogni test vive in un `if` stretto, nessuna variabile di durata
+                         * più ampia) → si salta il nome per non confondere il parser. */
+                        if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_As) {
+                            gmb_p_adv(p);
+                            if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_Identifier) gmb_p_adv(p);
+                        }
+                        c->case_tests[c->n_case_tests] = NULL;
+                        c->case_hi[c->n_case_tests] = NULL;
+                        c->case_cmp[c->n_case_tests] = strdup(is_type_date ? "IS_TYPE_DATE"
+                                                           : is_type_num ? "IS_TYPE_NUM" : "IS_TYPE_STR");
+                        c->n_case_tests++;
+                        if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_To || gmb_p_tok_is_keyword(gmb_p_cur(p), "To"))) {
+                            gmb_p_adv(p);
+                            c->case_hi[c->n_case_tests - 1] = gmb_p_parse_expr(p);
+                        }
+                    } else {
+                        c->case_tests[c->n_case_tests] = gmb_p_parse_expr(p);
+                        c->case_hi[c->n_case_tests] = NULL;
+                        c->case_cmp[c->n_case_tests] = is_op ? strdup(is_op) : NULL;
+                        if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_To || gmb_p_tok_is_keyword(gmb_p_cur(p), "To"))) {
+                            /* CASE 5 TO 10 — range: preserva il limite superiore */
+                            gmb_p_adv(p);
+                            c->case_hi[c->n_case_tests] = gmb_p_parse_expr(p);
+                        }
+                        c->n_case_tests++;
                     }
-                    c->n_case_tests++;
                     if (!gmb_p_match(p, GMB_TOK_Comma)) break;
                 }
             }
@@ -266,6 +311,13 @@ static int gmb_match_type_is_numeric(gmb_tokenkind_t k)
     }
 }
 
+/* DATA/DATETIME in `CASE IS <tipo>`: KIND data/ora (canone gmb_val_kind_is_date), non il
+ * generico "numerico" — `d IS DATE` deve fallire su un numero nudo. */
+static int gmb_match_type_is_date(gmb_tokenkind_t k)
+{
+    return k == GMB_TOK_Date || k == GMB_TOK_DateTime;
+}
+
 /* MATCH <expr> ... CASE <pattern> => body ... END MATCH (pattern matching stile Rust).
  * Speculare a Parser.Stmt.Branches.cs (ParseMatchStatement) e a Compiler.VisitMatchStatement:
  * l'espressione è valutata UNA volta, ogni clausola ha UN test (niente liste OR-ate) e
@@ -281,6 +333,11 @@ gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
     gmb_stmt_t* s = gmb_stmt_new(GMB_STMT_MATCH, line);
     gmb_p_adv(p);   /* MATCH */
     s->cond = gmb_p_parse_expr(p);
+    /* `MATCH TRUE`: ogni clausola è una CONDIZIONE (canone comune alle 4 gambe), quindi
+     * `CASE <espressione>` (es. `CASE a IS STRING`) è il test così com'è: niente pattern
+     * di valore, niente `=>` obbligatorio (il corpo sta sulla riga seguente). */
+    int true_match = (s->cond && s->cond->kind == GMB_EXPR_CALL && s->cond->var
+                      && strcmp(s->cond->var, "_true_") == 0);
     *multiline = true;
     int cap_cases = 0;
     for (;;) {
@@ -344,11 +401,13 @@ gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
                 gmb_p_adv(p);
                 c->case_tests[0] = NULL;
                 c->case_cmp[0] = strdup("IS_NOTHING");
-            } else if (ot && (ot->kind == GMB_TOK_StringType || gmb_match_type_is_numeric(ot->kind))) {
-                /* CASE IS <tipo>: il tipo è controllato a RUNTIME per kind (NUMERO/STRINGA),
+            } else if (ot && (ot->kind == GMB_TOK_StringType || gmb_match_type_is_date(ot->kind)
+                              || gmb_match_type_is_numeric(ot->kind))) {
+                /* CASE IS <tipo>: il tipo è controllato a RUNTIME per kind (NUMERO/STRINGA/DATA),
                  * non staticamente — parità con EmitMatchTypeTest (IL) e il p-code. */
                 c->case_tests[0] = NULL;
-                c->case_cmp[0] = strdup(ot->kind == GMB_TOK_StringType ? "IS_TYPE_STR" : "IS_TYPE_NUM");
+                c->case_cmp[0] = strdup(ot->kind == GMB_TOK_StringType ? "IS_TYPE_STR"
+                                     : gmb_match_type_is_date(ot->kind) ? "IS_TYPE_DATE" : "IS_TYPE_NUM");
                 gmb_p_adv(p);
                 /* AS var (o var nuda, come il parser C#) */
                 if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_As) {
@@ -375,7 +434,37 @@ gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
                 gmb_stmt_free(c);
                 return s;
             }
+        } else if (true_match) {
+            /* `MATCH TRUE ... CASE <condizione>`: il test è l'ESPressione intera (con `IS`,
+             * `AND`/`OR`, un confronto…). `CASE ELSE` (o `OTHERWISE`) è il ramo di default,
+             * come `CASE _`: nel MATCH `ELSE` NON è un token dedicato (è un identificatore),
+             * quindi il riconoscimento è sul TESTO del token. Nessun `TO`/`AS`/`WHEN`:
+             * è una condizione, non un pattern. */
+            const gmb_token_t* ce = gmb_p_cur(p);
+            if (ce && (ce->kind == GMB_TOK_Else
+                       || (ce->lexeme && strcasecmp(ce->lexeme, "OTHERWISE") == 0))) {
+                gmb_p_adv(p);
+                c->case_else = true;
+            } else {
+                /* `CASE <espressione>` in MATCH TRUE: l'espressione INTERA (gmb_p_parse_cmp
+                 * gestisce già `x IS <tipo>`, i confronti e HAS/IN). Non è un pattern di
+                 * valore: nessun `TO`, nessuna cattura, nessun `WHEN`. */
+                c->case_true_match = 1;
+                c->case_tests[0] = gmb_p_parse_expr(p);
+            }
         } else {
+            /* CASE ELSE | CASE OTHERWISE: ramo di default, anche nel MATCH su un VALORE (non
+             * solo in `MATCH TRUE`). Senza questo ramo `ELSE` finiva in
+             * `gmb_p_parse_match_value` come un identificatore qualsiasi e il confronto emesso
+             * era `selettore == ELSE` (C non compilabile / ramo mai preso): con `CASE ELSE` il
+             * C99Native saltava il default che IL/PCode prendevano. È lo stesso default di
+             * `CASE _` (`case_else`). */
+            const gmb_token_t* cev = gmb_p_cur(p);
+            if (cev && (cev->kind == GMB_TOK_Else
+                        || (cev->lexeme && strcasecmp(cev->lexeme, "OTHERWISE") == 0))) {
+                gmb_p_adv(p);
+                c->case_else = true;
+            } else {
             /* CASE <valore> [TO <valore>] | CASE <valore> AS var [WHEN cond].
              * ParseMatchValueExpr del parser C# = ParseExpression PRIVO del solo
              * operatore `=>`: senza quel taglio `CASE 5 =>` verrebbe letto come
@@ -403,11 +492,13 @@ gmb_stmt_t* gmb_p_parse_match(gmb_parser_t* p, int line, bool* multiline)
                     c->case_when = gmb_p_parse_match_value(p);
                 }
             }
+            }
         }
         c->n_case_tests = 1;
-        /* `=>` obbligatorio dopo il pattern (parità parser C#, che lo richiede) */
+        /* `=>` obbligatorio dopo il pattern di un `MATCH <valore>` (parità parser C#, che lo
+         * richiede); nel `MATCH TRUE` il test è una condizione e il `=>` è opzionale. */
         if (gmb_p_cur(p) && (gmb_p_cur(p)->kind == GMB_TOK_FatArrow || gmb_p_cur(p)->kind == GMB_TOK_Arrow)) gmb_p_adv(p);
-        else if (gmb_p_cur(p) && gmb_p_cur(p)->kind != GMB_TOK_Newline && gmb_p_cur(p)->kind != GMB_TOK_Eof) {
+        else if (!true_match && gmb_p_cur(p) && gmb_p_cur(p)->kind != GMB_TOK_Newline && gmb_p_cur(p)->kind != GMB_TOK_Eof) {
             gmb_p_set_err(p, "atteso '=>' dopo il pattern del CASE", t->line);
             gmb_stmt_free(c);
             return s;

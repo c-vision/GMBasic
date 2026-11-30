@@ -1504,10 +1504,28 @@ internal sealed partial class PCodeProcessor
                     // li tiene TUTTI come num (e.type == 1) e l'IL li tratta come numerici,
                     // quindi `BOOLEAN TRUE IS INTEGER` deve valere -1 su tutte le gambe
                     // (prima il p-code boxava il bool e rispondeva 0 → divergenza MATCH).
-                    1 => val is sbyte or byte or short or ushort or int or uint or long or ulong
-                         or float or double or decimal or bool,
-                    2 => val is double or float,
-                    3 => val == null,
+                    // Una DATA non è "un numero qualsiasi": né un DateTime boxato né un
+                    // seriale OADate ≥ 1 (che è la forma con cui P-code e VM/C tengono una
+                    // data) — il canone è identico su IL (`IsNumericKindRuntime`) e C99Native
+                    // (`gmb_val_kind_is_number` con `is_date_t` escluso).
+                    1 => IlRuntime.IsNumericKindRuntime(val) && !IlRuntime.IsDateKind(val),
+                    // DATA/ORA: il P-code non ha un tipo date boxato (una `DIM d AS DATE` è un
+                    // OADate double, il DateTime arriva boxato da un valore tipizzato o come
+                    // testo ISO-8601 di SQLite/JSON). Canone IlRuntime.IsDateKind e C99Native
+                    // (`gmb_val_kind_is_date`): DateTime valorizzata → vero; stringa → parsing;
+                    // numero → OADate valido (≥ 1: il seriale 0 non è una data).
+                    /* Una DATA STATICA arriva boxata come DateTime OADate: il seriale 0 è
+                     * 1899-12-30 = `DateTime.MinValue` (un DATE vuoto: né data né numero, come
+                     * IL/C99Native), mentre OADate ≥ 1 è una data valorizzata. Un numero NUdo
+                     * non è una data (`5 IS DATE` = 0), come su IL e C99Native. */
+                    7 => IlRuntime.IsDateKind(val),
+                    // DATE/DOUBLE/DATETIME (test stretto): come il numerico GENERICO, una data
+                    // (DateTime valorizzato o seriale OADate) non è un DOUBLE.
+                    2 => IlRuntime.IsNumericKindRuntime(val) && !IlRuntime.IsDateKind(val),
+                    // NIL = riferimento nullo oppure NaN numerico (sentinel di "niente",
+                    // parità VM/C e C99Native: LOG(-1) IS NIL vale -1).
+                    3 => val == null || (val is double dnv && double.IsNaN(dnv))
+                         || (val is float fv && float.IsNaN(fv)),
                     4 => val is System.Collections.IDictionary,
                     5 => val is System.Collections.IList,
                     _ => false

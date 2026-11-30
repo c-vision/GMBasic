@@ -212,6 +212,24 @@ public sealed partial class IlProgramCompiler
         }
     }
 
+    /// <summary>
+    /// Vero se <paramref name="right"/> è il TIPO a destra di un operatore <c>IS</c> che il
+    /// parser non ha espresso come <see cref="TypeExpr"/> (es. il keyword <c>BOOL</c>). La
+    /// lista è l'UNO delle keyword di tipo del parser (<c>IsTypeStartToken</c>): NIL, che ha
+    /// un percorso proprio, resta fuori.
+    /// </summary>
+    private static bool IsTypeHalfOfIs(Expr right) => right switch
+    {
+        VariableExpr { NameCleaned.Kind: TokenKind kind } => kind is TokenKind.StringType
+            or TokenKind.Integer or TokenKind.Int or TokenKind.Short or TokenKind.Long
+            or TokenKind.UInteger or TokenKind.UInt or TokenKind.UShort or TokenKind.ULong
+            or TokenKind.UQuad or TokenKind.Double or TokenKind.Single or TokenKind.Bit
+            or TokenKind.Bool or TokenKind.Boolean or TokenKind.Byte or TokenKind.SByte
+            or TokenKind.Currency or TokenKind.Quad or TokenKind.Date or TokenKind.Time
+            or TokenKind.DateTime or TokenKind.TimeSpan or TokenKind.Any or TokenKind.Json,
+        _ => false
+    };
+
     private void EmitBinaryExpression(BinaryExpr expr)
     {
         // IS NIL / IS <tipo>: identità e tipo a runtime. Va gestito prima del percorso
@@ -228,13 +246,26 @@ public sealed partial class IlProgramCompiler
                     var leftClr = DataTypeMapper.Map(NormalizeInferredType(InferType(expr.Left)), _types, _classTypes);
                     if (leftClr.IsValueType) _il.Emit(OpCodes.Box, leftClr);
                 }
-                _il.Emit(OpCodes.Ldnull);
-                _il.Emit(OpCodes.Ceq);
+                // NIL/NOTHING = riferimento nullo OPPURE NaN numerico (sentinel di "niente"
+                // delle letture safe e delle funzioni numeriche di errore: LOG(-1) IS NOTHING).
+                // Prima solo `ceq null`: DIM n AS DOUBLE con n=NaN rispondeva 0 su IL e -1
+                // su C99Native.
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsNilKind), typeof(object)));
                 return;
             }
             if (expr.Right is TypeExpr typeExpr)
             {
                 EmitIsTypeExpression(expr.Left, typeExpr.Type);
+                return;
+            }
+            /* Tipo scritto come KEYWORD `IS BOOL`/`IS BOOLEAN`: il parser ha gia' riconosciuto
+             * il tipo (IsTypeStartToken) e lo ha CHIUSO (il tipo BOOL e' BIT -1), lasciando
+             * pero' un'espressione di tipo non-`TypeExpr` (era il NotSupportedException
+             * "lato destro di IS ... 'BOOL#-3'" su IL, mentre PCode/VM-C/C99Native il test lo
+             * eseguivano). Il tipo e' quello dell'espressione di destra. */
+            if (IsTypeHalfOfIs(expr.Right))
+            {
+                EmitIsTypeExpression(expr.Left, InferType(expr.Right));
                 return;
             }
             throw new NotSupportedException($"Backend IL: il lato destro di IS deve essere NIL o un tipo, trovato '{expr.Right}'.");
@@ -613,6 +644,73 @@ public sealed partial class IlProgramCompiler
     {
         var normalizedTarget = NormalizeInferredType(targetType);
         var normalizedValue = NormalizeInferredType(InferType(value));
+        /* Operando DINAMICO (`DIM a AS ANY`, JSON, INFERITO) e tipo di KIND (numerico o
+         * STRING): il test è il KIND del VALORE boxato, come `CASE IS <tipo>` del MATCH e
+         * le altre gambe (`OP_IS_TYPE`, `IS_TYPE_NUM/STR`, `gmb_val_kind_is_number`).
+         * Prima si boxava col tipo INFERITO (spesso `double` dall'assegnazione iniziale
+         * `a = 7`) anche quando lo slot ora contiene una stringa: `box Double` su un
+         * riferimento è IL NON VALIDO (probe mt7/mt8: `var is not a double`), e i test
+         * statici `a IS INTEGER`/`a IS STRING` rispondevano sul local sbagliato.
+         * `InferType` normalizza i simboli INFERITI a double e quelli non dinamici a
+         * TEXT: il dynamic lo dicono sia il tipo inferito sia il tipo del SIMBOLO. */
+        var valueSymbolType = value is VariableExpr { SymbolId: >= 0 } kindVar
+            ? _program.Symbols.GetSymbol(kindVar.SymbolId).DataType : null;
+        var isKindValue = normalizedValue is AnyType or Basic.JsonType or InferredType
+            || valueSymbolType is AnyType or Basic.JsonType;/* `IS ANY`: qualunque valore — test a compile time, come le altre gambe. */
+        if (normalizedTarget is AnyType)
+        {
+            EmitExpression(value);
+            _il.Emit(OpCodes.Pop);
+            _il.Emit(OpCodes.Ldc_I4_M1);
+            return;
+        }
+        /* DATA/ORA (`x IS DATE` / `IS DATETIME`): il test è il KIND del VALORE, non
+         * l'`isinst DateTime` (che su un DATE appena dichiarato — `DateTime.MinValue` —
+         * risponde -1 mentre C99Native e PCode, dove un DATE vuoto è il seriale 0,
+         * rispondono 0). Canone `gmb_val_kind_is_date`: DateTime valorizzata oppure
+         * testo ISO-8601 (SQLite/JSON); su un testo non-data la risposta è 0. */
+        if (normalizedTarget is DateType or DateTimeType)
+        {
+            if (!isKindValue && normalizedValue is StringType)
+            {
+                EmitExpression(value);
+                _il.Emit(OpCodes.Pop);
+                _il.Emit(OpCodes.Ldc_I4_0);
+                return;
+            }
+            EmitObjectBoxedArgument(value);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsDateKind), typeof(object)));
+            return;
+        }
+        /* KIND NUMERICO/STRINGA su un operando STATICO: la risposta è pur sempre il KIND del
+         * VALORE, non l'istanza del tipo statico. Un `DIM n AS DOUBLE : n = 5` finiva nel ramo
+         * generico `box Double` + `isinst Integer` → `n IS INTEGER` rispondeva 0 (mentre
+         * PCode/C99Native: -1); un `DATE` statico non è "un numero" (KIND data/ora). Il box
+         * qui è SICURO (tipo statico noto = tipo del valore sullo stack), a differenza del
+         * box col tipo INFERITO che era il bug dei probe mt7/mt8. */
+        if (IlConversion.IsNumeric(normalizedTarget) || normalizedTarget is StringType)
+        {
+            if (isKindValue)
+            {
+                EmitObjectBoxedArgument(value);
+                _il.Emit(OpCodes.Call, RuntimeMethod(
+                    normalizedTarget is StringType ? nameof(IlRuntime.IsStringKind) : nameof(IlRuntime.IsNumericKind),
+                    typeof(object)));
+                return;
+            }
+            var staticClr = DataTypeMapper.Map(normalizedValue, _types, _classTypes);
+            if (normalizedTarget is StringType)
+            {
+                EmitExpression(value);
+                if (staticClr.IsValueType) _il.Emit(OpCodes.Pop);
+                _il.Emit(staticClr == typeof(string) ? OpCodes.Ldc_I4_M1 : OpCodes.Ldc_I4_0);
+                return;
+            }
+            EmitExpression(value);
+            if (staticClr.IsValueType) _il.Emit(OpCodes.Box, staticClr);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsNumericKindRuntime), typeof(object)));
+            return;
+        }
         EmitExpression(value);
 
         var valueIsAlreadyObject = value is VariableExpr variable
@@ -623,10 +721,49 @@ public sealed partial class IlProgramCompiler
             if (valueClr.IsValueType) _il.Emit(OpCodes.Box, valueClr);
         }
 
+        // Tipi numerici o BOOLEAN: semantica di KIND (come CASE IS <tipo> e le altre gambe),
+        // NON di tipo statico CLR — `ANY` che contiene 5 supera `IS INTEGER`, un BOOLEAN è
+        // numerico, e una stringa NON è numerica nemmeno se contiene cifre.
+        if (IlConversion.IsNumeric(normalizedTarget))
+        {
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsNumericKind), typeof(object)));
+            return;
+        }
+
+        // STRINGA: kind runtime (`null` non è una stringa). Su un valore che ha già il tipo
+        // statico StringType il controllo è costante (una stringa BASIC non-nullable è
+        // sempre ""); su ANY/nullable/altro si controlla l'istanza boxata.
+        if (normalizedTarget is StringType)
+        {
+            var staticallyString = !valueIsAlreadyObject && normalizedValue is StringType;
+            if (staticallyString)
+            {
+                /* Il valore è già sullo stack (`EmitExpression(value)` sopra): il test è
+                 * costante -1 (una stringa BASIC non-nullable è sempre ""), quindi il valore
+                 * va RIMOSSO — senza il pop resta uno slot di stack in più e il `ceq` che
+                 * segue confronta il riferimento con un int (ILOptim "typeL == typeR"). */
+                _il.Emit(OpCodes.Pop);
+                _il.Emit(OpCodes.Ldc_I4_M1);
+                return;
+            }
+            _il.Emit(OpCodes.Isinst, typeof(string));
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Cgt_Un);
+            return;
+        }
+
         var targetClr = DataTypeMapper.Map(normalizedTarget, _types, _classTypes);
         if (IsRawGenericTypeTarget(normalizedTarget) && targetClr.IsGenericType)
         {
-            _il.Emit(OpCodes.Ldstr, targetClr.GetGenericTypeDefinition().FullName!);
+            // Famiglia di COLLEZIONE senza argomenti espliciti (`x IS LIST`, `x IS DICT`,
+            // `x IS TREE`, …): le gambe C# portano tutte le collezioni come List<T>/Dictionary<>
+            // /… non importa il tipo dichiarato, quindi il test è sulla DEFINIZIONE generica
+            // del valore runtime (prima si passava il nome della List<T> alla definizione
+            // DICHIARATA → un `LIST OF LONG` boxato non era né `List<object>` né Dictionary →
+            // 0, mentre PCode/VM-C/C99Native rispondevano -1).
+            var def = targetClr.GetGenericTypeDefinition();
+            var name = def.FullName ?? def.Name;
+            _il.Emit(OpCodes.Ldstr, name);
             _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsRawGenericType), typeof(object), typeof(string)));
             return;
         }
@@ -644,12 +781,11 @@ public sealed partial class IlProgramCompiler
     /// <returns>True quando gli argomenti generici sono segnaposto ANY.</returns>
     private static bool IsRawGenericTypeTarget(DataType type) => type switch
     {
-        ListType { ElementType: AnyType } or HashSetType { ElementType: AnyType }
-            or QueueType { ElementType: AnyType } or StackType { ElementType: AnyType }
-            or LinkedListType { ElementType: AnyType } or DoublyLinkedListType { ElementType: AnyType }
-            or CircularLinkedListType { ElementType: AnyType } => true,
-        DictType { KeyType: AnyType, ValueType: AnyType }
-            or SortedDictType { KeyType: AnyType, ValueType: AnyType } => true,
+        ListType or HashSetType or QueueType or StackType
+            or LinkedListType or DoublyLinkedListType or CircularLinkedListType
+            or DictType or SortedDictType or TreeType or AVLTreeType or RedBlackTreeType
+            or BinaryIndexedTreeType or TrieType or BinaryHeapType or BagType
+            or GraphType or TimelineType or RingBufferType or SparseSetType => true,
         _ => false
     };
 

@@ -749,15 +749,35 @@ public sealed partial class Parser
 
             // Parse the pattern
             Expr? nullPattern = null;
+            CaseTest? parsedTest = null;
             CaseTypePattern? typePattern = null;
             CaseValuePattern? valuePattern = null;
             CaseValue? valueTest = null;
             CaseRange? rangeTest = null;
             CaseComparison? comparisonTest = null;
             Token? wildcardToken = null;
+            // `CASE ELSE` del MATCH (ramo di default, come `CASE _`): nessun test. Senza questo
+            // flag `ELSE` veniva letto come una VARIABILE e finiva in un accesso DBF
+            // (`DbfLateBindFieldNum("ELSE")`) dentro il test della clausola (probe mt7/mt8).
+            var isElseCase = false;
 
+            // Prima di un `CASE` il token successivo appartiene SEMPRE a un pattern: una riga
+            // vuota (o un commento) fra `CASE` e il pattern veniva saltata e lasciava
+            // `nullPattern` a null, quindi `CASE IS NOTHING` finiva nel ramo `IS <tipo>` con il
+            // NEwline come "tipo" (errore) oppure veniva perso. Gli NEWLINE dopo CASE sono
+            // rumore di formattazione, come quelli prima.
+            while (Match(TokenKind.Newline) || Match(TokenKind.LineNumber)) { }
+
+            // CASE ELSE → ramo di default (stessa semantica di CASE _): il corpo scatta solo
+            // se nessuna clausola precedente ha matchato.
+            if (Check(TokenKind.Else))
+            {
+                Advance();
+                isElseCase = true;
+                wildcardToken = caseToken;
+            }
             // CASE _ (wildcard)
-            if (Peek().Kind == TokenKind.Identifier && Peek().Lexeme == "_")
+            else if (Peek().Kind == TokenKind.Identifier && Peek().Lexeme == "_")
             {
                 wildcardToken = Advance();
             }
@@ -768,7 +788,7 @@ public sealed partial class Parser
 
                 if (Check(TokenKind.Nil))
                 {
-                    // CASE IS NOTHING
+                    // CASE IS NOTHING (e CASE IS NIL: `Nil` e `Nothing` sono lo stesso TokenKind)
                     nullPattern = new NilExpr(Advance());
                 }
                 else if (Check(TokenKind.GreaterThan) || Check(TokenKind.LessThan))
@@ -837,6 +857,15 @@ public sealed partial class Parser
             var statements = new List<Stmt>();
             var declarations = new List<AstNode>();
 
+            /* Il test come lo vede il parser, conservato per il `MATCH TRUE` (dove la forma
+             * sintattica — `a IS STRING`, `(1 = 2)` — è la CONDIZIONE, non un confronto col
+             * selettore): le forme tipizzate qui sopra non lo espongono in tutti i casi. */
+            parsedTest = nullPattern is not null
+                ? new CaseValue(nullPattern)
+                : typePattern is not null ? typePattern
+                : valuePattern ?? (CaseTest?)valueTest
+                ?? rangeTest ?? (CaseTest?)comparisonTest;
+
             while (!Check(TokenKind.Case) && !Check(TokenKind.EndMatch) && !IsAtEnd())
             {
                 // Pulisce i metadati (numeri di riga, commenti, righe vuote) all'inizio del corpo.
@@ -864,7 +893,8 @@ public sealed partial class Parser
                 valueTest, rangeTest, comparisonTest,
                 wildcardToken!,
                 statements.ToImmutableArray(),
-                caseToken));
+                caseToken,
+                parsedTest));
         }
 
         Consume(TokenKind.EndMatch, "Expected 'END MATCH' to close the block.");

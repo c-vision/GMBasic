@@ -814,6 +814,17 @@ void emit_num_operand(ctx_t* c, gmb_expr_t* e) {
             return;
         }
     }
+    /* OPERATORE a precedenza bassa (ternario `?:`, confronto, `IS` → `cond ? -1 : 0`)
+     * messo in un OPERANDO: va incapsulato. Il test `x IS <tipo>` è un operatore e sul
+     * nativo emette `((…) ? -1 : 0)`; il chiamante aggiunge `!= 0` e chiude la propria
+     * parentesi, che senza un gruppo esterno finiva DENTRO il ternario
+     * (`(a ? -1 : 0) != 0)` → C non compilabile). */
+    if (e && e->kind == GMB_EXPR_BINARY) {
+        sb_put(&c->out, "(");
+        emit_expr(c, e);
+        sb_put(&c->out, ")");
+        return;
+    }
     emit_expr(c, e);
 }
 
@@ -16804,10 +16815,18 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 sb_put(&c->out, ").data) != NULL ? -1 : 0)");
             }
         } else if (op_is(op, "IS")) {
-            /* type-check / null-check. 2.6(q): `ws IS NOTHING` su WEBSOCKET boxed:
-               vero se non c'è un handle valido (__ws_handle <= 0). */
+            /* type-check / null-check. Il risultato è SEMPRE il valore BASIC vero/falso
+             * -1/0 (le altre gambe emettono -1: con 1 l'aritmetica sul risultato divaricava,
+             * `(o IS STRING) * 2` dava 2 qui e -2 su IL/PCode/VM-C). */
             int rtk = (e->right && e->right->kind == GMB_EXPR_VAR) ? e->right->tk : 0;
+            /* `IS NOTHING` è sinonimo di `IS NIL` (parità con IL/PCode: il parser nativo
+             * conserva il lexeme NOTHING come var-name e tk = GMB_TOK_Nothing). */
+            if (e->right && e->right->kind == GMB_EXPR_VAR && e->right->var
+                && strcasecmp(e->right->var, "NOTHING") == 0)
+                rtk = GMB_TOK_Nil;
+            const char* rtname = (e->right && e->right->kind == GMB_EXPR_VAR) ? e->right->var : NULL;
             var_t* lv = (e->left && e->left->kind == GMB_EXPR_VAR) ? lookup_var(c, e->left->var) : NULL;
+            int lhs_t = e->left ? etype(c, e->left) : TY_NUM;
             if (rtk == GMB_TOK_Nil && lv && (lv->nullable
                 || (lv->boxed_val && !lv->gkind && !lv->vclass[0]))) {
                 /* `x IS NIL` su una variabile nullable o BOXED (gmb_val_t: JSON, HTTPPOSTEDDATA):
@@ -16819,37 +16838,133 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             } else if (rtk == GMB_TOK_Nil && lv && lv->gkind == GK_WEBSOCKET) {
                 sb_put(&c->out, "((gmb_double_t)(gmb_val_to_int(gmb_dict_get(gmb_val_as_dict(");
                 emit_expr(c, e->left);
-                sb_put(&c->out, "), \"__ws_handle\")) <= 0 ? 1 : 0))");
+                sb_put(&c->out, "), \"__ws_handle\")) <= 0 ? -1 : 0))");
             } else if (rtk == GMB_TOK_Nil) {
                 /* IS NIL — il test dipende dal TIPO dell'operando:
-                 *  - stringa: la stringa è NIL quando `.data == NULL` (prima si emetteva
-                 *    isnan((gmb_double_t)(x$)) → C NON compilabile: "operand of type 'gmb_string_t'
-                 *    where arithmetic or pointer type is required", riprodotto dal sample
-                 *    SystemMiscellaneous (`valoreNONNIL$ IS NIL`, riga 95);
-                 *  - numerico: NAN = nil (sentinel delle letture safe/out-of-range). */
-                if (e->left && etype(c, e->left) == TY_STR) {
+                 *  - stringa NON-nullable: SEMPRE falsa. Lo slot contiene sempre testo ("" se
+                 *    mai assegnata, "" anche per `s = NIL`): solo `STRING?` può essere NIL.
+                 *    Prima si testava `.data == NULL`, che con calloc/array dava -1 mentre
+                 *    IL/PCode rispondevano 0;
+                 *  - numerico: NAN = nil (sentinel delle letture safe/out-of-range), come
+                 *    CASE IS NOTHING e VM/C;
+                 *  - val boxato (ANY): kind NIL. */
+                if (lhs_t == TY_STR) {
+                    sb_put(&c->out, "0");
+                } else if (lhs_t == TY_VAL) {
                     sb_put(&c->out, "((");
                     emit_expr(c, e->left);
-                    sb_put(&c->out, ").data == NULL ? -1 : 0)");
+                    sb_put(&c->out, ".kind == GMB_TYPE_NIL) ? -1 : 0)");
                 } else {
                     sb_put(&c->out, "(isnan((gmb_double_t)(");
                     emit_expr(c, e->left);
                     sb_put(&c->out, ")) ? -1 : 0)");
                 }
             } else if (e->right) {
-                /* `x IS <Tipo>` — type-check (parity C# EmitIsTypeCheck). Per variabili a tipo
-                 * STATICO noto è foldable a compile-time; per val boxed usa il kind runtime. */
-                const char* tname = (e->right->kind == GMB_EXPR_VAR) ? e->right->var
-                                  : (e->right->kind == GMB_EXPR_CALL ? e->right->var : NULL);
-                int is_str_t = (e->right->tk == GMB_TOK_StringType || e->right->tk == GMB_TOK_Str
-                                || (tname && (strcasecmp(tname, "STRING") == 0 || strcasecmp(tname, "STR") == 0)));
-                if (lv && !lv->vclass[0] && (lv->boxed_val || lv->gkind)) {
-                    sb_put(&c->out, "(("); emit_expr(c, e->left);
-                    sb_printf(&c->out, ".kind == %s) ? 1 : 0)", is_str_t ? "GMB_TYPE_STRING" : "GMB_TYPE_DOUBLE");
+                /* `x IS <Tipo>` — type-check per KIND RUNTIME (parità EmitIsTypeExpression
+                 * IL, CASE IS <tipo>, OP_IS_TYPE della VM/C e del p-code).
+                 *  - tipo numerico/BOOLEAN: vero per qualunque numerico (BOOLEAN compreso);
+                 *    l'operando numerico statico lo è per costruzione, il val boxato si
+                 *    controlla sul kind, una stringa non è MAI numerica;
+                 *  - STRING: vero per una stringa (un val boxato se kind STRING);
+                 *  - NULLABLE?: vero solo se il val boxato non è NIL;
+                 *  - classe/UDT/LIST/DICT/…: gmb_obj_type sul val boxato — per un operando
+                 *    statico del tipo richiesto il risultato è costante vero.
+                 * Prima: solo DOUBLE/STRING e un `1 : 0` (numero sbagliato e `.kind` emesso su
+                 * gmb_list_t/gmb_dict_t = C non compilabile). */
+                int lhs_gkind = lv ? lv->gkind : 0;
+                int is_str_t = (rtk == GMB_TOK_StringType
+                                || (rtname && strcasecmp(rtname, "STRING") == 0));
+                int is_nullable_t = (e->right->kind == GMB_EXPR_VAR && rtname
+                                     && rtname[strlen(rtname) - 1] == '?');
+                int is_num_t = (rtk == GMB_TOK_Integer || rtk == GMB_TOK_Long || rtk == GMB_TOK_Double
+                                || rtk == GMB_TOK_Single || rtk == GMB_TOK_Currency || rtk == GMB_TOK_Byte
+                                || rtk == GMB_TOK_SByte || rtk == GMB_TOK_Quad || rtk == GMB_TOK_UQuad
+                                || rtk == GMB_TOK_ULong || rtk == GMB_TOK_UInteger
+                                || rtk == GMB_TOK_Bit || rtk == GMB_TOK_Boolean
+                                || (rtname && (strcasecmp(rtname, "INTEGER") == 0 || strcasecmp(rtname, "LONG") == 0
+                                               || strcasecmp(rtname, "DOUBLE") == 0 || strcasecmp(rtname, "SINGLE") == 0
+                                               || strcasecmp(rtname, "NUMERIC") == 0 || strcasecmp(rtname, "BOOLEAN") == 0
+                                               || strcasecmp(rtname, "BOOL") == 0 || strcasecmp(rtname, "BIT") == 0)));
+                /* DATA/DATETIME: KIND data/ora (non "un numero qualsiasi"): il seriale di
+                 * un DATE() nudo non è una data. Canone gmb_val_kind_is_date — e lo stesso
+                 * di IL (`DateTime` boxato NON è IsNumericKind) e PCode (codice 7).
+                 * `DATE` è un tipo NUMERICO BASIC (il DataType C# è DateType/DateTimeType,
+                 * non un ramo di gmb_match_type_is_numeric): va testato PRIMA di is_num_t
+                 * perché `x IS DATE` non deve cadere nel generico numerico. */
+                int is_date_t = (rtk == GMB_TOK_Date || rtk == GMB_TOK_DateTime
+                                 || (rtname && (strcasecmp(rtname, "DATE") == 0
+                                                || strcasecmp(rtname, "DATETIME") == 0)));
+                if (lv && !lv->vclass[0] && lv->boxed_val) {
+                    /* Operando BOXED (ANY / gmb_val_t): il tipo si controlla sul KIND del
+                     * val, mai su quello dell'espressione C. */
+                    if (is_str_t) {
+                        sb_put(&c->out, "((");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ".kind == GMB_TYPE_STRING) ? -1 : 0)");
+                    } else if (is_date_t) {
+                        /* DATA/DATETIME (boxed): kind data/ora, non "numerico qualsiasi". */
+                        sb_put(&c->out, "(gmb_val_kind_is_date(");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ") ? -1 : 0)");
+                    } else if (is_num_t) {
+                        /* Un solo valutazione dell'operando: gmb_val_kind_is_number.
+                         * Prima l'espressione era espansa 5 volte (effetti collaterali)
+                         * e l'ultimo ramo lasciava una parentesi aperta → C non compilabile. */
+                        sb_put(&c->out, "(gmb_val_kind_is_number(");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ") ? -1 : 0)");
+                    } else if (is_nullable_t) {
+                        sb_put(&c->out, "((");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ".kind != GMB_TYPE_NIL) ? -1 : 0)");
+                    } else {
+                        /* classe/UDT/LIST/DICT/…: confronto sul NOME del tipo runtime. */
+                        sb_put(&c->out, "(gmb_obj_type_is_val(");
+                        emit_expr(c, e->left);
+                        sb_printf(&c->out, ", \"%s\") ? -1 : 0)", rtname ? rtname : "");
+                    }
                 } else if (is_str_t) {
-                    sb_printf(&c->out, "%d", etype(c, e->left) == TY_STR ? 1 : 0);
+                    sb_printf(&c->out, "%d", lhs_t == TY_STR ? -1 : 0);
+                } else if (is_date_t) {
+                    /* Operando STATICO: il test è di KIND sul VALORE, ma un numero NUdo non è
+                     * una data (`5 IS DATE` = 0, come IL `IsDateKind` e PCode codice 7). È data
+                     * un'espressione che PRODUCE una data (`NOW()`/`TODAY()`/CTOD…) o una
+                     * variabile dichiarata DATE/DATETIME con seriale OADate ≥ 1 (un DATE vuoto,
+                     * seriale 0, è lo zero del suo tipo: né data né numero). */
+                    char dty2[32];
+                    int lhs_is_date_var = (e->left && e->left->kind == GMB_EXPR_VAR && e->left->var
+                                           && gmb_var_declared_type(c, e->left->var, dty2, sizeof dty2)
+                                           && (strcasecmp(dty2, "DATE") == 0 || strcasecmp(dty2, "DATETIME") == 0));
+                    if (gmb_expr_is_datetime(c, e->left) || lhs_is_date_var) {
+                        sb_put(&c->out, "(((gmb_double_t)(");
+                        emit_num_operand(c, e->left);
+                        sb_put(&c->out, ")) >= 1.0 ? -1 : 0)");
+                    } else {
+                        sb_put(&c->out, "0");
+                    }
+                } else if (is_num_t) {
+                    /* operando STATICO: numerico lo è per costruzione, una stringa mai —
+                     * MA una variabile dichiarata DATE/DATETIME (rappresentata come double,
+                     * non `is_datetime`) non è "un numero": `d IS INTEGER` segue il KIND del
+                     * VALORE, come il ramo boxato (canone IlRuntime.IsNumericKindRuntime e
+                     * PCode `OP_IS_TYPE` 1). */
+                    char dty[32];
+                    int is_date_var = (e->left && e->left->kind == GMB_EXPR_VAR && e->left->var
+                                       && gmb_var_declared_type(c, e->left->var, dty, sizeof dty)
+                                       && (strcasecmp(dty, "DATE") == 0 || strcasecmp(dty, "DATETIME") == 0));
+                    if (is_date_var) {
+                        /* Una variabile DATE non è MAI numerica: né vuota (seriale 0: lo zero
+                         * del suo tipo, come IL/C99Native per un DOUBLE=0) né valorizzata
+                         * (KIND data/ora). Risposta costante 0 — come IL
+                         * `IsNumericKindRuntime` e PCode `OP_IS_TYPE` 1. */
+                        sb_put(&c->out, "0");
+                    } else {
+                        sb_printf(&c->out, "%d", lhs_t == TY_NUM ? -1 : 0);
+                    }
                 } else {
-                    sb_printf(&c->out, "%d", etype(c, e->left) == TY_NUM ? 1 : 0);
+                    /* Classe/UDT/collezione a tipo statico: `x IS <stesso tipo>` è vero
+                     * (il C99 non ha gerarchie di classi → la superclasse non è nota qui). */
+                    sb_printf(&c->out, "%d", lhs_t == TY_VAL ? 0 : -1);
                 }
             } else {
                 c99_fail(c, e->line, "operatore IS non supportato in questo contesto (solo <websocket> IS NOTHING / numerico IS NIL)");
@@ -24002,6 +24117,10 @@ static void st_try(ctx_t* c, gmb_stmt_t* s) {
     }
 }
 
+/* Pattern di un caso MATCH/SELECT come gmb_val_t (definita più sotto). Usata da st_select per
+ * il soggetto dinamico (TY_VAL): il confronto passa da gmb_val_compare come nel MATCH. */
+static void emit_match_pattern_as_val(ctx_t* c, gmb_expr_t* e);
+
 static void st_select(ctx_t* c, gmb_stmt_t* s) {
 {
         static int sel_uid = 0;
@@ -24017,12 +24136,25 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                        || (sv->boxed_val && !sv->gkind && !sv->vclass[0] && !sv->is_array)))
                 st = TY_VAL;
         }
+        /* `SELECT CASE TRUE` (canone `CASE <condizione>`): il selettore è il FLAG di verità
+         * (-1), non un valore da confrontare. Ogni test `CASE` è una CONDIZIONE e scatta se
+         * è VERA (`CASE 0`, `CASE 1`, `CASE (1 = 2)` NON scattano) — stessa semantica di IL
+         * (EmitFlagCaseChain) e PCode (EmitTrueCaseTest). Prima C99Native confrontava il
+         * flag col valore del test (`-1 == 0` sempre falso, o `-1 == <condizione>`): la forma
+         * più usata del linguaggio divergeva da tutte le altre gambe.
+         * Il flag è già NUMERICO (TY_NUM): `CASE IS <tipo>` resta il kind test di `st`
+         * (numerico → vero, stringa → falso), come il ramo `flag != 0` di IL. */
+        int true_sel = (s->cond && s->cond->kind == GMB_EXPR_CALL && s->cond->var
+                        && strcmp(s->cond->var, "_true_") == 0);
         ind(c); sb_put(&c->out, "{\n");
         c->indent++;
         ind(c);
-        sb_printf(&c->out, "%s __sel%d = ", ctype_name(st), id);
-        emit_expr(c, s->cond);
-        sb_put(&c->out, ";\n");
+        if (true_sel) sb_printf(&c->out, "gmb_double_t __selflag%d = -1;\n", id);
+        else {
+            sb_printf(&c->out, "%s __sel%d = ", ctype_name(st), id);
+            emit_expr(c, s->cond);
+            sb_put(&c->out, ";\n");
+        }
         ind(c); sb_printf(&c->out, "int __selm%d = 0;\n", id);
         gmb_stmt_t* else_case = NULL;
         for (int k = 0; k < s->n_select_cases && !c->error[0]; k++) {
@@ -24035,6 +24167,77 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                 if (t) sb_put(&c->out, " || ");
                 gmb_expr_t* hi = cs->case_hi ? cs->case_hi[t] : NULL;
                 const char* cmp = cs->case_cmp ? cs->case_cmp[t] : NULL;
+                if (!true_sel && cmp && (strcmp(cmp, "IS_TYPE_NUM") == 0 || strcmp(cmp, "IS_TYPE_STR") == 0
+                                         || strcmp(cmp, "IS_TYPE_DATE") == 0)) {
+                    /* `SELECT CASE <valore> : CASE IS <tipo>`: test di KIND sul SELETTORE
+                     * (prima `IS_TYPE_NUM` usciva come simbolo C → C non compilabile).
+                     * Canone identico a `emit_match_case_test`. */
+                    if (strcmp(cmp, "IS_TYPE_STR") == 0) {
+                        if (st == TY_STR) sb_put(&c->out, "-1");
+                        else if (st == TY_VAL) sb_printf(&c->out, "(__sel%d.kind == GMB_TYPE_STRING ? -1 : 0)", id);
+                        else sb_put(&c->out, "0");
+                    } else if (strcmp(cmp, "IS_TYPE_DATE") == 0) {
+                        if (st == TY_VAL) sb_printf(&c->out, "(gmb_val_kind_is_date(__sel%d) ? -1 : 0)", id);
+                        else sb_put(&c->out, "0");
+                    } else {
+                        if (st == TY_NUM) sb_put(&c->out, "-1");
+                        else if (st == TY_VAL) sb_printf(&c->out, "(gmb_val_kind_is_number(__sel%d) ? -1 : 0)", id);
+                        else sb_put(&c->out, "0");
+                    }
+                    continue;
+                }
+                if (true_sel) {
+                    /* Condizione del test: vero = -1/0 esatto, come il canone IL/PCode. */
+                    if (cmp && strcmp(cmp, "IS_NOTHING") == 0) {
+                        sb_put(&c->out, "0");
+                    } else if (cmp && strcmp(cmp, "IS_TYPE_STR") == 0) {
+                        sb_put(&c->out, "0");
+                    } else if (cmp && strcmp(cmp, "IS_TYPE_NUM") == 0) {
+                        sb_put(&c->out, "-1");
+                    } else if (cmp && strcmp(cmp, "IS_TYPE_DATE") == 0) {
+                        sb_put(&c->out, "0");   /* il flag di verità è numerico, non una data */
+                    } else if (!cmp && !cs->case_tests[t]) {
+                        /* TEST DI TIPO con case_cmp NULL: `CASE IS <tipo>` del parser C# è
+                         * un TypePattern (nessun case_cmp), e in `SELECT CASE TRUE` va
+                         * emesso come il KIND del FLAG (numerico) — come il ramo
+                         * `IS_TYPE_NUM` qui sopra. */
+                        sb_put(&c->out, "-1");
+                    } else if (hi) {
+                        /* `CASE lo TO hi` sul flag VERO (-1): il caso scatta se -1 ∈ [lo, hi]. */
+                        sb_put(&c->out, "(((gmb_double_t)(");
+                        emit_num_operand(c, cs->case_tests[t]);
+                        sb_put(&c->out, ") <= -1 && -1 <= (gmb_double_t)(");
+                        emit_num_operand(c, hi);
+                        sb_put(&c->out, ")) ? -1 : 0)");
+                    } else if (cmp) {
+                        /* `CASE IS <op> x`: confronto del flag vero col valore. */
+                        sb_put(&c->out, "(((-1) ");
+                        sb_put(&c->out, cmp);
+                        sb_put(&c->out, " (gmb_double_t)(");
+                        emit_num_operand(c, cs->case_tests[t]);
+                        sb_put(&c->out, ")) ? -1 : 0)");
+                    } else if (cs->case_tests[t]) {
+                        /* `CASE <espressione>` (o `CASE x = 7`): la condizione scatta se VERA. */
+                        int et = etype(c, cs->case_tests[t]);
+                        if (et == TY_STR) {
+                        /* Verità TESTUALE (canone unico delle 4 gambe: PCode `PCodeTruthy`,
+                         * VM/C `gmb_value_truthy`, C99Native `gmb_val_is_true`): "" e NIL sono
+                         * FALSI, un testo NON numerico è VERO (solo lo 0 numerico è falso).
+                         * `(gmb_double_t)(testo) != 0` in C si riduce all'indirizzo del
+                         * buffer — sempre vero, e sotto UBSan un cast non compilabile. */
+                        sb_put(&c->out, "(gmb_val_is_true_textual(");
+                        emit_expr(c, cs->case_tests[t]);
+                        sb_put(&c->out, ") ? -1 : 0)");
+                    } else {
+                        sb_put(&c->out, "(((gmb_double_t)(");
+                        emit_num_operand(c, cs->case_tests[t]);
+                        sb_put(&c->out, ")) != 0 ? -1 : 0)");
+                    }
+                    } else {
+                        sb_put(&c->out, "0");
+                    }
+                    continue;
+                }
                 if (hi) {
                     /* CASE <lo> TO <hi>: parita' con VM/C (OP_CMP_GTE/LTE stringa =
                      * ordinale, gmb_string_compare). Il selettore C99Native e' gia' stringa. */
@@ -24050,12 +24253,20 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                         emit_expr(c, hi);
                         sb_put(&c->out, ") <= 0) ? -1 : 0)");
                     } else {
-                        sb_put(&c->out, "((__sel");
-                        sb_printf(&c->out, "%d >= (", id);
-                        emit_expr(c, cs->case_tests[t]);
-                        sb_printf(&c->out, ")) && (__sel%d <= (", id);
-                        emit_expr(c, hi);
-                        sb_put(&c->out, ")))");
+                        if (st == TY_VAL) {
+                            sb_printf(&c->out, "(gmb_val_compare(__sel%d, ", id);
+                            emit_match_pattern_as_val(c, cs->case_tests[t]);
+                            sb_printf(&c->out, ") >= 0 && gmb_val_compare(__sel%d, ", id);
+                            emit_match_pattern_as_val(c, hi);
+                            sb_put(&c->out, ") <= 0)");
+                        } else {
+                            sb_put(&c->out, "((__sel");
+                            sb_printf(&c->out, "%d >= (", id);
+                            emit_expr(c, cs->case_tests[t]);
+                            sb_printf(&c->out, ")) && (__sel%d <= (", id);
+                            emit_expr(c, hi);
+                            sb_put(&c->out, ")))");
+                        }
                     }
                 } else if (cmp) {
                     /* CASE IS <op> <val> — comparazione esplicita (gap C99Native trovato
@@ -24086,7 +24297,13 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                     sb_put(&c->out, "((gmb_string_equals(__sel");
                     sb_printf(&c->out, "%d, ", id);
                     emit_expr(c, cs->case_tests[t]);
-            sb_put(&c->out, ")) ? -1 : 0)");
+                    sb_put(&c->out, ")) ? -1 : 0)");
+                } else if (st == TY_VAL) {
+                    /* Soggetto DINAMICO (ANY): parità con il MATCH — gmb_val_compare sul val
+                     * boxato (PRINT soggetto(val) == pattern(double) divaricava). */
+                    sb_printf(&c->out, "(gmb_val_compare(__sel%d, ", id);
+                    emit_match_pattern_as_val(c, cs->case_tests[t]);
+                    sb_put(&c->out, ") == 0)");
                 } else {
                     sb_put(&c->out, "(__sel");
                     sb_printf(&c->out, "%d == (", id);
@@ -24293,11 +24510,18 @@ static void st_match(ctx_t* c, gmb_stmt_t* s) {
         int sel_nil_lit = (s->cond && s->cond->kind == GMB_EXPR_VAR
                            && s->cond->tk == GMB_TOK_Nil);
         if (sel_nil_lit) st = TY_VAL;
+        /* `MATCH TRUE` (canone `MATCH TRUE : CASE <condizione>`): il soggetto è il FLAG di
+         * verità (-1), come `SELECT CASE TRUE`; i test di VALORE sono CONDIZIONI sul flag
+         * (-1 == <condizione>), il kind resta numerico. Prima il soggetto era il numero 0. */
+        int sel_true_flag = (s->cond && s->cond->kind == GMB_EXPR_CALL && s->cond->var
+                             && strcmp(s->cond->var, "_true_") == 0);
+        if (sel_true_flag) st = TY_NUM;
         ind(c); sb_put(&c->out, "{\n");
         c->indent++;
         ind(c);
         sb_printf(&c->out, "%s __sel%d = ", ctype_name(st), id);
         if (sel_nil_lit) sb_put(&c->out, "gmb_val_nil()");
+        else if (sel_true_flag) sb_put(&c->out, "-1");
         else emit_expr(c, s->cond);
         sb_put(&c->out, ";\n");
         ind(c); sb_printf(&c->out, "int __selm%d = 0;\n", id);
@@ -24308,7 +24532,27 @@ static void st_match(ctx_t* c, gmb_stmt_t* s) {
             if (cs->case_else) { wildcard = cs; continue; }
             ind(c);
             sb_printf(&c->out, "if (!__selm%d && (", id);
-            emit_match_case_test(c, id, st, cs);
+            if (cs->case_true_match) {
+                /* `MATCH TRUE ... CASE <condizione>`: la clausola scatta se la CONDIZIONE è
+                 * VERA (canone IL/PCode: `EmitTrueCaseTest`), non se il pattern è uguale al
+                 * flag. La verità testuale segue il canone unico delle gambe
+                 * (`gmb_val_is_true_textual`: "" e NIL falsi, testo non numerico vero). */
+                gmb_expr_t* cond_e = cs->case_tests ? cs->case_tests[0] : NULL;
+                if (!cond_e) sb_put(&c->out, "0");
+                else {
+                    sb_put(&c->out, "(((gmb_double_t)(");
+                    if (etype(c, cond_e) == TY_STR) {
+                        sb_put(&c->out, "gmb_val_is_true_textual(");
+                        emit_expr(c, cond_e);
+                        sb_put(&c->out, ")");
+                    } else {
+                        emit_num_operand(c, cond_e);
+                    }
+                    sb_put(&c->out, ")) != 0)");
+                }
+            } else {
+                emit_match_case_test(c, id, st, cs);
+            }
             sb_put(&c->out, ")) {\n");
             c->indent++;
             /* Cattura: variabile C di blocco con il tipo del pattern/soggetto. Il

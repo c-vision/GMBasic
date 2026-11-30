@@ -312,6 +312,64 @@ const char* gmb_obj_type(gmb_val_t v) {
     return o ? o->type_name : "";
 }
 
+// `x IS <Tipo>` sul nome del TIPO RUNTIME di un val boxato (operatore IS delle 4 gambe in
+// parità con l'IL, dove il test è `Isinst` sul tipo CLR). Ogni classe C emessa ha un nome
+// unico (cls_owner) quindi il controllo è di uguaglianza, senza gerarchie. Tolleranza sui
+// prefissi di convenzione (`gmb_udt_`, `gmb_obj_`, `gmb_f_`) e case-insensitive; accetta anche
+// la famiglia "LIST"/"DICT" per una collezione boxata.
+gmb_bool_t gmb_obj_type_is_val(gmb_val_t v, const char* name) {
+    if (!name || !*name) return 0;
+    if (v.kind == GMB_TYPE_OBJECT) {
+        const char* tn = gmb_obj_type(v);
+        if (!tn || !*tn) return 0;
+        if (strcasecmp(tn, name) == 0) return 1;
+        static const char* const prefissi[] = { "gmb_udt_", "gmb_obj_", "gmb_f_" };
+        for (size_t i = 0; i < sizeof(prefissi) / sizeof(prefissi[0]); i++) {
+            size_t n = strlen(prefissi[i]);
+            if (strncasecmp(tn, prefissi[i], n) == 0 && strcasecmp(tn + n, name) == 0) return 1;
+        }
+        if (strcasecmp(name, "LIST") == 0 && strcmp(tn, "gmb_list") == 0) return 1;
+        if (strcasecmp(name, "DICT") == 0 && strcmp(tn, "gmb_dict") == 0) return 1;
+        return 0;
+    }
+    if (v.kind == GMB_TYPE_ARRAY && strcasecmp(name, "ARRAY") == 0) return 1;
+    return 0;
+}
+
+/* Classificazione del KIND numerico di un val boxato. Deve coincidere con
+ * IlRuntime.IsNumericKindRuntime (IL) e con il `OP_IS_TYPE` dei backend: numerico è INT,
+ * DOUBLE, CURRENCY e BOOLEAN — NON il DATETIME, che ha un KIND proprio (§3.1.1 del canone
+ * `Canone-SELECT-MATCH-IS.md`). Usata dall'emissione C99 di `x IS <tipo numerico>` e di
+ * `MATCH ... CASE IS <tipo numerico>`; l'operando viene valutato una sola volta. */
+gmb_bool_t gmb_val_kind_is_number(gmb_val_t v) {
+    switch (v.kind) {
+    case GMB_TYPE_INT:
+    case GMB_TYPE_DOUBLE:
+    case GMB_TYPE_CURRENCY:
+    case GMB_TYPE_BOOL:
+        return 1;
+    /* DATETIME NON è un numero (canone `Canone-SELECT-MATCH-IS.md` §3.1.1): è un KIND a sé
+     * (codice 7 di OP_IS_TYPE, `gmb_val_kind_is_date`). `d IS INTEGER` risponde 0 anche per
+     * una data VALORIZZATA; il DATE vuoto è già escluso perché non arriva qui boxed. */
+    default:
+        return 0;
+    }
+}
+
+/* KIND DATA/ORA: il kind DATETIME, oppure il testo ISO-8601 con cui SQLite/JSON rendono una
+ * data (un seriale numerico NON è una data: `IS DATE` è un test di KIND). Il riconoscimento
+ * testuale è deliberatamente stretto (AAAA-MM-GG[ hh:mm:ss]) per non scambiare per data un
+ * numero in forma di testo. */
+gmb_bool_t gmb_val_kind_is_date(gmb_val_t v) {
+    if (v.kind == GMB_TYPE_DATETIME) return 1;
+    if (v.kind != GMB_TYPE_STRING || !v.v_string.data) return 0;
+    const char* s = v.v_string.data;
+    for (int i = 0; i < 4; i++) if (s[i] < '0' || s[i] > '9') return 0;
+    if (s[4] != '-' || s[7] != '-') return 0;
+    for (int i = 5; i < 10; i++) if (i != 7 && (s[i] < '0' || s[i] > '9')) return 0;
+    return 1;
+}
+
 // Copia VALORE di un oggetto boxed tipizzato (semantica UDT: l'assegnamento copia,
 // non aliasa). Duplica il blocco data (sizeof noto al chiamante) in un nuovo oggetto
 // con lo stesso type_name; se v non è un oggetto con data, la restituisce invariata.

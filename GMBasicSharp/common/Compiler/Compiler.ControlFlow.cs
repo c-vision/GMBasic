@@ -101,6 +101,119 @@ public sealed partial class Compiler
     }
 
     /// <summary>
+    /// Codice di tipo per <c>OP_IS_TYPE</c> (test di kind runtime). Gli stessi codici del
+    /// ramo MATCH (vedi <c>VisitMatchStatement</c>): 0 = STRING, 1 = qualunque numerico,
+    /// 3 = NIL/NOTHING, 4 = oggetto/classe/UDT.
+    /// </summary>
+    private static byte SelectTypeCode(DataType targetType) => targetType switch
+    {
+        StringType => 0,
+        NilType => 3,
+        /* DATA/ORA ha un KIND proprio (7): `d IS DATE` deve distinguerla da un numero
+         * qualsiasi, come `gmb_val_kind_is_date` di C99Native e `DateTime` su IL. */
+        DateType or DateTimeType => 7,
+        _ when IsNumericTargetType(targetType) => 1,
+        ClassType or UserDefinedType or UnresolvedQualifiedType => 4,
+        _ => throw new NotSupportedException(
+            $"P-Code: CASE IS <tipo> supporta solo tipi numerici, STRING, NIL/NOTHING e CLASS; trovato '{targetType}'.")
+    };
+
+    /// <summary>
+    /// <c>SELECT CASE TRUE</c>: il selettore è il flag di verità. La VM non ha un selettore
+    /// booleano: si conserva <c>0</c> e ogni test emette <c>condizione != 0 → -1/0</c>
+    /// (canone BASIC), così <c>CASE 0</c>, <c>CASE 1</c>, <c>CASE 5</c> e
+    /// <c>CASE (1 = 2)</c> NON scattano mentre <c>CASE -1</c>, <c>CASE (3 = 3)</c> e
+    /// <c>CASE 1 + 1</c> sì — la stessa semantica di IL e C99Native.
+    /// </summary>
+    private static bool IsTrueSelector(SelectStmt stmt) => stmt.Expression is BooleanExpr { Value: true };
+
+    /// <summary>Vero per <c>MATCH TRUE</c>: ogni clausola è una condizione, non un confronto.</summary>
+    private static bool IsTrueSelector(MatchStmt stmt) => stmt.Expression is BooleanExpr { Value: true };
+
+    /// <summary>
+    /// Emissione del test di una clausola di <c>SELECT CASE TRUE</c>: lascia
+    /// <c>-1</c>/<c>0</c> sullo stack. <c>CASE IS Tipo</c> è la verità del selettore
+    /// (un flag non ha un tipo da testare runtime).
+    /// </summary>
+    private void EmitTrueCaseTest(CaseTest test)
+    {
+        switch (test)
+        {
+            case CaseValue cv:
+                VisitExpression(cv.Value);
+                break;
+            case CaseValuePattern cvp:
+                VisitExpression(cvp.PatternValue);
+                break;
+            case CaseComparison { Operator.Kind: TokenKind.Equal } eqTest:
+                VisitExpression(eqTest.Value);
+                break;
+            case CaseRange cr:
+                /* Flag vero (-1) dentro [lo, hi]: se fuori → 0, dentro → -1. Il flag è
+                 * COSTANTE (-1): si spinge lui e si confronta con ciascun lato
+                 * (`| lo <= -1 && hi >= -1`). Niente `JUMP_IF_FALSE` sui confronti fatti
+                 * sullo stack, che leggerebbe come verità il flag -1 rimasto sopra. */
+                {
+                    EmitConstant(-1.0);
+                    VisitExpression(cr.Start);
+                    EmitByte((byte)OpCode.OP_CMP_GTE);
+                    /* Il primo confronto va conservato: se lo si consuma qui con
+                     * `JUMP_IF_FALSE`, quando il range si chiude senza saltare resta
+                     * sullo stack il FLAG -1 pushato prima (un vero "no match" per
+                     * `SELECT CASE 3`). Si spegne su falso e si ricontrolla su vero. */
+                    var belowStart = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+                    EmitConstant(-1.0);
+                    VisitExpression(cr.End);
+                    EmitByte((byte)OpCode.OP_CMP_LTE);
+                    var aboveEnd = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+                    EmitConstant(-1.0);
+                    var insideJump = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
+                    PatchJump(belowStart);
+                    PatchJump(aboveEnd);
+                    EmitConstant(0.0);
+                    PatchJump(insideJump);
+                    return;
+                }
+            case CaseComparison cc:
+                // `CASE IS > x`: confronto del flag vero (-1) con la condizione
+                EmitConstant(-1.0);
+                VisitExpression(cc.Value);
+                EmitByte((byte)(cc.Operator.Kind switch
+                {
+                    TokenKind.Equal => OpCode.OP_CMP_EQ,
+                    TokenKind.NotEqual => OpCode.OP_CMP_NE,
+                    TokenKind.GreaterThan => OpCode.OP_CMP_GT,
+                    TokenKind.GreaterEqual => OpCode.OP_CMP_GTE,
+                    TokenKind.LessThan => OpCode.OP_CMP_LT,
+                    TokenKind.LessEqual => OpCode.OP_CMP_LTE,
+                    _ => throw new InvalidOperationException(
+                        $"Operatore non supportato in SELECT CASE TRUE: {cc.Operator.Kind}")
+                }));
+                break;
+            case CaseTypePattern ctp:
+                /* `CASE IS <tipo>` con selettore FLAG (`SELECT CASE TRUE`): il test resta
+                 * quello di KIND runtime sul soggetto del selettore — cioè sul FLAG stesso
+                 * (-1/0), che è numerico: esattamente come il ramo `flag != 0` di IL
+                 * (`EmitMatchTypeTestRaw`) e il `IS_TYPE_NUM` del front-end nativo su un
+                 * selettore TY_NUM. Prima era un `EmitConstant(-1)` nudo: ogni `CASE IS
+                 * <tipo>` scattava sempre, divergendo da IL/C99Native. */
+                EmitByte((byte)OpCode.OP_IS_TYPE);
+                EmitByte(SelectTypeCode(ctp.TargetType));
+                break;
+            default:
+                throw new InvalidOperationException(
+                    $"Test CASE non supportato in SELECT CASE TRUE: {test.GetType().Name}");
+        }
+        // condizione/binario → verità 1/0 → canone -1/0
+        var notTrue = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+        EmitConstant(-1.0);
+        var truthEnd = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
+        PatchJump(notTrue);
+        EmitConstant(0.0);
+        PatchJump(truthEnd);
+    }
+
+    /// <summary>
     /// Compila un blocco SELECT CASE.
     /// Aggiornato per gestire la nuova sintassi con intervalli (TO) e comparazioni (IS).
     /// </summary>
@@ -128,10 +241,25 @@ public sealed partial class Compiler
                 _isReachable = true;
             }
 
+            /* Salti "test SUPERATO → corpo della clausola". Ogni `OP_JUMP_IF_TRUE` consuma la
+             * verità del test e salta al corpo; il percorso NON superato semplicemente prosegue
+             * sull'istruzione successiva, cioè il test seguente della stessa clausola (i test
+             * di una clausola si OR-ano) o la clausola dopo. Non serve nessuna lista di salti
+             * "verso il prossimo test": il fall-through È già il prossimo test. */
             var jumpsToBody = new List<int>();
+            var trueSelector = IsTrueSelector(stmt);
 
             foreach (var test in caseClause.Tests)
             {
+                if (trueSelector)
+                {
+                    /* `SELECT CASE TRUE`: il selettore è il flag di verità, non un valore
+                     * memorizzato — il test è la condizione stessa (canone IL/C99Native). */
+                    EmitTrueCaseTest(test);
+                    jumpsToBody.Add(EmitJump((byte)OpCode.OP_JUMP_IF_TRUE));
+                    continue;
+                }
+
                 // Carica sempre il valore salvato dell'espressione SELECT prima di ogni test.
                 EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)selectExprIndex);
 
@@ -163,9 +291,16 @@ public sealed partial class Compiler
                         // con lo stack vuoto quello leggerebbe un valore qualsiasi.
                         var jumpIfInside = EmitJump((byte)OpCode.OP_JUMP_IF_TRUE);
                         PatchJump(jumpIfLess);
+                        /* Entrambi i confronti sono passati: oltre al bool consumato da
+                         * `OP_JUMP_IF_TRUE` resta sullo stack il FLAG del selettore. Lo
+                         * lasciarlo lì sbilancerebbe lo stack rispetto alle clausole che non
+                         * ricaricano nulla → `OP_DROP` prima di saltare al corpo. */
+                        EmitByte((byte)OpCode.OP_POP);
 
                         jumpsToBody.Add(jumpIfInside);
-                        break;
+                        // Il test dell'intervallo ha già consumato (via OP_POP) il selettore
+                        // ricaricato dal `LOAD_LOCAL` comune: si salta al PROSSIMO test.
+                        continue;
 
                     case CaseComparison cc:
                         VisitExpression(cc.Value);
@@ -181,6 +316,35 @@ public sealed partial class Compiler
                                 $"Operatore non supportato in SELECT CASE: {cc.Operator.Kind}")
                         };
                         EmitByte((byte)opCode);
+                        jumpsToBody.Add(EmitJump((byte)OpCode.OP_JUMP_IF_TRUE));
+                        break;
+
+                    case CaseTypePattern ctp:
+                        // `CASE IS <tipo>`: test di KIND runtime sul selettore già sullo stack,
+                        // la STESSA semantica del backend IL (EmitMatchTypeTest) e di MATCH.
+                        // Prima il nodo non aveva un ramo: il selettore restava sullo stack
+                        // senza alcun test e OP_JUMP_IF_TRUE leggeva il selettore (truthy) →
+                        // il primo `CASE IS <tipo>` scattava sempre (divergenza con IL/VM-C).
+                        // Se il TIPO STATICO del selettore è noto e non è dinamico (un double,
+                        // una stringa: `SELECT CASE 3`, `SELECT CASE d`), il test è deciso a
+                        // compile time come in IL/C99Native — OP_IS_TYPE boxava il selettore e
+                        // confrontava il kind del BOX, non il valore.
+                        /* Canone (4 gambe): il test è SEMPRE di KIND sul VALORE, mai sul tipo
+                         * statico del selettore. Ridurre a costante (`selTypeCode == 1`)
+                         * faceva rispondere -1 a `d IS INTEGER` su una `DIM d AS DATE` (un
+                         * DATE vuoto NON è numerico: IL/C99Native rispondono 0) e 0 a
+                         * `d IS DATE` su una data valorizzata (IL/C99Native: -1). Il KIND
+                         * lo decide OP_IS_TYPE sul valore boxato — l'unica autorità. */
+                        var selTypeCode = SelectTypeCode(ctp.TargetType);
+                        EmitByte((byte)OpCode.OP_IS_TYPE);
+                        EmitByte(selTypeCode);
+                        jumpsToBody.Add(EmitJump((byte)OpCode.OP_JUMP_IF_TRUE));
+                        break;
+
+                    case CaseValuePattern cvp:
+                        // `CASE valore`: uguaglianza col selettore (i test si OR-ano tra loro).
+                        VisitExpression(cvp.PatternValue);
+                        EmitByte((byte)OpCode.OP_CMP_EQ);
                         jumpsToBody.Add(EmitJump((byte)OpCode.OP_JUMP_IF_TRUE));
                         break;
                 }

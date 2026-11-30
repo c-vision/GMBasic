@@ -14662,6 +14662,102 @@ public static double TextWidth(string s)
     public static bool IsNumericValue(object? value) => CommonLib.Numerics.IsNumeric(value);
 
     /// <summary>
+    /// Test di KIND numerico per l'operatore BASIC <c>IS &lt;tipo numerico&gt;</c> e per
+    /// <c>CASE IS &lt;tipo numerico&gt;</c>: vero per un valore di tipo numerico boxato
+    /// (BOOLEAN/BIT compreso — le altre gambe lo tengono come numero), MAI per una stringa,
+    /// anche se contiene cifre. A differenza di <see cref="IsNumericValue"/> non fa parsing:
+    /// <c>"123" IS INTEGER</c> è falso.
+    /// <para>
+    /// DATA/ORA (<see cref="DateTime"/>) sono NUMERICI per le altre gambe solo dove il
+    /// valore non è tipizzato (VM/C: <c>type 1</c>; C99Native:
+    /// <c>gmb_val_kind_is_number</c> con DATETIME). Un <see cref="DateTime"/> BOXATO su IL
+    /// resta però del KIND data/ora: se qui risultasse numerico,
+    /// <c>d IS INTEGER</c> e <c>d IS DATE</c> sarebbero entrambi veri (su PCode
+    /// <c>d IS INTEGER</c> risponde 0 e C99Native distingue con <c>is_date_t</c>).
+    /// </para>
+    /// </summary>
+    /// <param name="value">Valore boxed da controllare; null non è numerico.</param>
+    /// <returns>True quando il valore è un primitivo numerico o booleano.</returns>
+    public static bool IsNumericKind(object? value) =>
+        value is sbyte or byte or short or ushort or int or uint or long or ulong
+            or float or double or decimal or bool;
+
+    /// <summary>Verità di un valore boxato con il canone comune delle 4 gambe (testo:
+    /// <see cref="ToTruthyTextual"/>).</summary>
+    public static bool IsTruthyKind(object? value) =>
+        value is string s ? ToTruthyTextual(s) : ToDouble(value) != 0.0;
+
+    /// <summary>I KIND per il test di tipo in un <c>CASE</c> (<c>MATCH/SELECT TRUE</c>): il
+    /// valore può arrivare NON boxato (local object che contiene già il valore), quindi un
+    /// <c>box</c> con il tipo statico dedotto sarebbe IL non valido (probe mt4/mt7). Questi
+    /// accettano qualunque valore; null è NIL e non è né stringa né numero.</summary>
+    public static bool IsNilKindRuntime(object? value) => IsNilKind(value);
+
+    /// <summary>Kind STRINGA, tollerante a un valore già tipizzato (vedi IsNilKindRuntime).</summary>
+    public static bool IsStringKindRuntime(object? value) => value is string;
+
+    /// <summary>Kind NUMERICO (canone <c>gmb_val_kind_is_number</c> di C99Native): un valore
+    /// numerico. Un DATE non è mai "un numero": né una data valorizzata (KIND data/ora, codice
+    /// 7) né un DATE mai assegnato (<c>DateTime.MinValue</c> / seriale 0, che è lo zero del
+    /// suo tipo — né data né numero, come il seriale 0 di C99Native).</summary>
+    public static bool IsNumericKindRuntime(object? value) =>
+        value is DateTime ? false : IsNumericKind(value);
+
+    /// <summary>Kind DATA/ORA (canone <c>gmb_val_kind_is_date</c> di C99Native): un DateTime
+    /// boxato e valorizzato (OADate ≥ 1), oppure il testo ISO-8601 con cui SQLite/JSON
+    /// rappresentano una data. Un DATE mai assegnato (<c>DateTime.MinValue</c> / seriale 0) NON
+    /// è una data: è lo zero del tipo. Un numero NUdo NON è una data, qualunque sia il suo
+    /// valore (`5 IS DATE` = 0): il P-code e la VM/C tengono una data come DateTime boxato dal
+    /// compilatore (DATEADD("d", 0, …) su un operando di tipo statico DATE), non come double.</summary>
+    public static bool IsDateKind(object? value) =>
+        value is DateTime dt ? dt.ToOADate() >= 1.0
+        : value is string s && IsDate(s);
+
+    /// <summary>
+    /// Test di KIND "STRINGA" su un valore boxato: <c>true</c> se — e solo se — il valore è
+    /// una stringa. È il canone di <c>x IS STRING</c> / <c>CASE IS STRING</c> su un soggetto
+    /// dinamico (ANY/JSON) su TUTTE le gambe: PCode <c>OP_IS_TYPE 0</c>, VM/C
+    /// <c>typeCode 0</c> (<c>GMB_OBJ_STRING</c>) e C99Native <c>IS_TYPE_STR</c>. Il test con
+    /// <c>Isinst String</c> non basta (risponde vero per QUALUNQUE oggetto non nullo, es. un
+    /// Double boxato: era ciò che faceva entrare <c>MATCH a</c> con <c>a AS ANY</c> = 7 in
+    /// <c>CASE IS STRING</c>).
+    /// </summary>
+    public static bool IsStringKind(object? value) => value is string;
+
+    /// <summary>Porta una VERITÀ CLR (<c>bool</c> 1/0) al canone BASIC (-1/0). È una
+    /// chiamata e non un <c>Neg</c>/<c>Ceq</c> inline perché KeepAlive/ILOptim non ha modo
+    /// di piegare la chiamata: la verità resta quella del runtime.</summary>
+    public static int Negate(bool value) => value ? -1 : 0;
+
+    /// <summary>Porta qualunque verità numerica (bool CLR, int 1/0, double -1/0) al canone
+    /// BASIC -1/0: <c>≠ 0 → -1</c>, <c>0 → 0</c>. È una chiamata: ILOptim non può piegarla in
+    /// un confronto che il JIT/verificatore poi accoppia col <c>Brtrue</c> del chiamante.</summary>
+    public static int ToCanonicalTruth(object? value) => ToDouble(value) != 0.0 ? -1 : 0;
+
+    /// <summary>
+    /// Test di KIND "NUMERICO" per <c>CASE IS &lt;tipo numerico&gt;</c> su un soggetto
+    /// DINAMICO (ANY/JSON), con la semantica esatta di PCode <c>OP_IS_TYPE 1</c> e di
+    /// VM/C/C99Native: un valore numerico (BOOLEAN compreso) è vero, NIL/NOTHING non lo è,
+    /// una stringa non lo è nemmeno se contiene cifre.
+    /// </summary>
+    public static bool IsMatchNumericKind(object? value) => IsNumericKind(value) && !IsNilKind(value);
+
+    /// <summary>
+    /// Test di NIL per l'operatore BASIC <c>IS NIL</c> / <c>IS NOTHING</c> su un valore
+    /// boxato: riferimento nullo oppure NaN (sentinel di "niente" numerico, lo stesso usato
+    /// da <c>CASE IS NOTHING</c> e dal runtime C <c>isnan</c>).
+    /// </summary>
+    /// <param name="value">Valore boxed da controllare.</param>
+    /// <returns>True quando il valore è NIL/NOTHING.</returns>
+    public static bool IsNilKind(object? value) => value switch
+    {
+        null => true,
+        double d => double.IsNaN(d),
+        float f => float.IsNaN(f),
+        _ => false
+    };
+
+    /// <summary>
     /// Applica l'operatore BASIC + a due valori dinamici, concatenando quando almeno un
     /// operando è stringa e sommando numericamente negli altri casi.
     /// </summary>
@@ -14672,6 +14768,33 @@ public static double TextWidth(string s)
         left is string || right is string
             ? string.Concat(left?.ToString() ?? string.Empty, right?.ToString() ?? string.Empty)
             : ToDouble(left) + ToDouble(right);
+
+    /// <summary>Verità booleana (1 = vero, 0 = falso) di un valore boxato: è il predicato
+    /// `x ≠ 0` usato dai test CASE dei selettori booleani. Copre il risultato double
+    /// <c>-1.0/0.0</c> di <see cref="DynamicEquals"/> e i confronti dinamici, il bool CLR
+    /// 1/0 dei `ceq`, i numerici boxati. Una STRINGA segue
+    /// <see cref="ToTruthyTextual"/> (canone comune alle 4 gambe: <c>""</c> falso, testo
+    /// non numerico VERO) — il vecchio <c>ToDouble != 0</c> rendeva "x" falso su IL e vero
+    /// su PCode/VM-C/C99Native. Il confronto è sempre double/double (mai `ceq`
+    /// int32/double = IL di tipo misto).</summary>
+    public static int ToTruthy(object? value) =>
+        value is string s ? (ToTruthyTextual(s) ? 1 : 0) : (ToDouble(value) != 0.0 ? 1 : 0);
+
+    /// <summary>
+    /// Verità TESTUALE: canone unico di PCode (<c>PCodeTruthy</c>), VM/C e C99Native
+    /// (<c>gmb_val_is_true_textual</c>). <c>""</c> e <c>"FALSE"</c> (case-insensitive) sono
+    /// FALSI, <c>"TRUE"</c> è vero, un testo NUMERICO vale il suo valore (solo 0 è falso),
+    /// un testo NON numerico è VERO.
+    /// </summary>
+    public static bool ToTruthyTextual(string? value)
+    {
+        if (value is null) return false;
+        if (value.Length == 0) return false;
+        if (value.Equals("False", StringComparison.OrdinalIgnoreCase)) return false;
+        if (value.Equals("True", StringComparison.OrdinalIgnoreCase)) return true;
+        return double.TryParse(value, System.Globalization.NumberStyles.Any,
+            System.Globalization.CultureInfo.InvariantCulture, out var d) ? d != 0.0 : true;
+    }
 
     /// <summary>Confronto di uguaglianza dinamico con semantica NIL (parità PCodeVM/Clipper):
     /// NIL==NIL è vero; NIL==qualsiasi altro valore è falso; altrimenti confronto numerico.

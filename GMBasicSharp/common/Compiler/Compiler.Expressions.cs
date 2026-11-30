@@ -183,7 +183,35 @@ public sealed partial class Compiler
         // Gestione operatore IS (type check)
         if (expr.Op.Kind == TokenKind.Is)
         {
-            VisitExpression(expr.Left);
+            /* `IS <tipo>` è il KIND del VALORE (canone 4 gambe, §3 del canone): il bytecode
+             * NON riduce mai al tipo STATICO dell'operando — un `DIM d AS DATE` vuoto non è
+             * né data né numero (IL `IsDateKind`/`IsNumericKindRuntime`, C99Native
+             * `gmb_val_kind_is_date`/`_is_number`). La VM/C e il P-code condividono OP_IS_TYPE
+             * (codice 7 = data/ora), quindi la risposta viene dal valore boxato.
+             * La VM/C e il P-code non hanno un tipo date boxato: una `DIM d AS DATE` è un
+             * OADate double, quindi il valore viene BOXATO con il tipo STATICO dell'operando
+             * (DateType/DateTimeType → DateTime) quando è noto — così OP_IS_TYPE codice 1/2/7
+             * risponde come IL/C99Native. Un operando dinamico (ANY/JSON/INFERITO) resta il
+             * suo valore. */
+            /* L'operando è una DATA STATICA (`DIM d AS DATE`)? Il bytecode non conserva il
+             * tipo (uno slot DATE è un OADate double) → lo si riporta alla forma canonica
+             * data/ora (DateTime), come il canone della coercizione in Compiler.Assign. Su un
+             * DATE vuoto il seriale è 0 → `DateTime.MinValue`/1899-12-30: KIND "né data né
+             * numero", come IL/C99Native. Un operando numerico NON si tocca: un DOUBLE resta
+             * numero (la coercizione a data lo renderebbe data e `5 IS INTEGER` risponderebbe 0). */
+            var leftType = CompilerInferExpressionType(expr.Left);
+            if (leftType is DateType or DateTimeType)
+            {
+                /* DATEADD("d", 0, <data>): lo STESSO ordine della coercizione data del
+                 * Compiler.Assign (interval, numero, valore) — l'argomento è il TERZO. */
+                EmitConstant("d");
+                EmitConstant(0.0);
+                VisitExpression(expr.Left);
+                EmitByte((byte)OpCode.OP_CALL_BUILTIN);
+                EmitShort((ushort)BuiltInFunction.DATEADD);
+                EmitByte(3);
+            }
+            else VisitExpression(expr.Left);
             // IS operator handlers. I typeCode di OP_IS_TYPE sono KIND runtime (stessi di
             // CASE IS <tipo>, parità VM/C e C99Native): 1 = qualunque numerico (BOOLEAN
             // compreso), 2 = double/float, 3 = NIL (riferimento nullo o NaN). Ogni tipo
@@ -203,6 +231,7 @@ public sealed partial class Compiler
                 TypeExpr { Type: IntegerType or LongType or ULongType or QuadType or UQuadType
                     or UIntegerType or ByteType or SByteType or CurrencyType or BitType } => 1,
                 TypeExpr { Type: NilType } => 3,
+                TypeExpr { Type: DateType or DateTimeType } => 7,
                 TypeExpr { Type: ListType } => 5,
                 TypeExpr { Type: ClassType or UserDefinedType or UnresolvedQualifiedType } => 4,
                 TypeExpr => 4, // any unrecognized type → check as OBJECT

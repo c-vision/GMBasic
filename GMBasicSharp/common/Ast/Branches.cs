@@ -187,9 +187,19 @@ public sealed record MatchCaseClause(
     CaseComparison? ComparisonTest, // Per CASE IS > val
     Token WildcardToken,         // Per CASE _ (default)
     ImmutableArray<Stmt> Statements,
-    Token CaseToken)
+    Token CaseToken,
+    /// <summary>
+    /// Il test come lo vede il PARSER (senza i predicati tipizzati di
+    /// <see cref="NullPattern"/>/<see cref="TypePattern"/>/…): serve a chi deve emettere il
+    /// test con la semantica CONDIZIONALE del <c>MATCH TRUE</c>, dove la forma sintattica
+    /// (<c>a IS STRING</c>, <c>1 = 2</c>, <c>IS &gt; 5</c>) è la condizione e non un
+    /// confronto col selettore. Null quando il parser non l'ha fornito.
+    /// </summary>
+    CaseTest? ParsedTest = null)
     : Stmt(CaseToken.Position)
 {
+    /// <summary>Il test sintattico della clausola (vedi <see cref="ParsedTest"/>).</summary>
+    public CaseTest? OwnerTest => ParsedTest;
     public override string ToString()
     {
         if (NullPattern != null) return "CASE IS NOTHING";
@@ -213,7 +223,8 @@ public sealed record MatchCaseClause(
             (CaseComparison?)ComparisonTest?.DeepClone(),
             (Token)WildcardToken.DeepClone(),
             Statements.Select(s => (Stmt)s.DeepClone()).ToImmutableArray(),
-            (Token)CaseToken.DeepClone());
+            (Token)CaseToken.DeepClone(),
+            ParsedTest);
     }
 }
 

@@ -338,14 +338,40 @@ public sealed partial class Compiler
             }
 
             bool matched = false;
+            /* `MATCH TRUE`: ogni clausola è una CONDIZIONE (canone comune alle 4 gambe):
+             * stesso emettitore di `SELECT CASE TRUE`, nessun selettore sullo stack. */
+            var trueMatch = IsTrueSelector(stmt);
 
             // Il selettore è ricaricato all'inizio di OGNI clausola: i test lo consumano
             // sempre (CMP_* o POP) e il ramo "non matchato" non lascia residui. Il salto
             // in avanti di una clausola fallita atterra QUI, quindi lo stack è pulito.
-            EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx);
+            if (!trueMatch) { EmitByte((byte)OpCode.OP_LOAD_LOCAL); EmitShort((ushort)matchIdx); }
 
             // 2. Testa il pattern
-            if (mc.TypePattern != null && mc.TypePattern.TargetType is not NilType)
+            if (trueMatch)
+            {
+                var condTest = mc.ParsedTest ?? (CaseTest?)mc.ValueTest ?? mc.ValuePattern
+                    ?? mc.RangeTest ?? (CaseTest?)mc.ComparisonTest ?? mc.TypePattern
+                    ?? throw new NotSupportedException("P-Code: CASE del MATCH TRUE senza test.");
+                /* `CASE a IS <tipo>` (espressione) è un TEST di tipo sul VALORE che la
+                 * clausola contiene — NON un `IS_TYPE` sul flag del selettore (nessun
+                 * selettore sullo stack in MATCH TRUE). Va emesso come l'operatore `IS`
+                 * (OP_IS_TYPE 1/0/3 sul valore), altrimenti `a IS STRING` con a="x"
+                 * valutava il KIND del flag. */
+                if (condTest is CaseValue { Value: BinaryExpr { Op.Kind: TokenKind.Is } isExpr })
+                {
+                    VisitExpression(isExpr);
+                    skipToNextJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+                    matched = true;
+                }
+                else
+                {
+                    EmitTrueCaseTest(condTest);
+                    skipToNextJump = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+                    matched = true;
+                }
+            }
+            else if (mc.TypePattern != null && mc.TypePattern.TargetType is not NilType)
             {
                 // CASE IS <tipo>: test di KIND runtime sul selettore già sullo stack.
                 // Semantica identica al backend IL (EmitMatchTypeTest): qualunque tipo
