@@ -363,6 +363,8 @@ set(GMB_ALL_SRCS
     # RAG paritario col C# (SqlVectorSchema+hybrid RRF+FTS5, condiviso VM/C e C99)
     src/gmb_rag.c
     src/gmb_rag_search.c
+    # HNSW in memoria (parità VectorHnswIndex C#): usato sopra 1000 candidati
+    src/gmb_rag_hnsw.c
     # Quantizzazione SQ8 + scoring int8 (unica implementazione §0bis, parità C#/VM/C/C99)
     src/gmb_vecquant.c
     # Virtual table `csv` (scan diretto CSV; sorgente unico §0bis, registrazione statica qui e

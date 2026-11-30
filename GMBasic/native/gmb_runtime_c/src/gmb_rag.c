@@ -43,6 +43,13 @@ typedef struct {
     int external;      /* handle sqlite NON posseduto (area SQL OPEN): non va chiuso da gmb_rag */
     char path[1024];
     sqlite3* db;
+    /* HNSW cache (parità SqlVectorSearch._indexCache): una entry per handle, invalidata
+     * quando cambiano collezione/conteggio/metrica/dims. */
+    void* hnsw;
+    int64_t hnsw_coll;
+    int hnsw_n;
+    int hnsw_metric;
+    int hnsw_dims;
 } gmb_rag_db;
 
 static gmb_rag_db g_rdb[GMB_RAG_MAX];
@@ -233,6 +240,7 @@ static int64_t rag_attach_external(sqlite3* db, const char* tag)
 int gmb_rag_close(int64_t h)
 {
     if (h < 1 || h >= GMB_RAG_MAX || !g_rdb[h].used) return -1;
+    if (g_rdb[h].hnsw) { gmb_hnsw_free((gmb_hnsw_t*)g_rdb[h].hnsw); g_rdb[h].hnsw = NULL; }
     if (!g_rdb[h].external) sqlite3_close(g_rdb[h].db);
     memset(&g_rdb[h], 0, sizeof(g_rdb[h]));
     return 0;
@@ -281,6 +289,43 @@ int rag_coll_dims(sqlite3* db, int64_t cid)
 }
 
 /* 1 se la collezione usa storage SQ8, altrimenti 0 (fp32: default anche su DB migrati). */
+int rag_coll_metric(sqlite3* db, int64_t cid)
+{
+    sqlite3_stmt* st = NULL;
+    int m = 0;
+    if (sqlite3_prepare_v2(db, "SELECT metric FROM vec_collections WHERE id=?1", -1, &st, NULL) == SQLITE_OK)
+    {
+        sqlite3_bind_int64(st, 1, cid);
+        if (sqlite3_step(st) == SQLITE_ROW)
+        {
+            const char* v = (const char*)sqlite3_column_text(st, 0);
+            if (v && strcmp(v, "l2") == 0) m = 1;
+        }
+    }
+    sqlite3_finalize(st);
+    return m;
+}
+
+void* rag_hnsw_cache_get(int64_t h, int64_t coll, int n, int metric, int dims)
+{
+    if (h < 1 || h >= GMB_RAG_MAX || !g_rdb[h].used) return NULL;
+    if (g_rdb[h].hnsw && g_rdb[h].hnsw_coll == coll && g_rdb[h].hnsw_n == n
+        && g_rdb[h].hnsw_metric == metric && g_rdb[h].hnsw_dims == dims)
+        return g_rdb[h].hnsw;
+    return NULL;
+}
+
+void rag_hnsw_cache_set(int64_t h, int64_t coll, int n, int metric, int dims, void* idx)
+{
+    if (h < 1 || h >= GMB_RAG_MAX || !g_rdb[h].used) { gmb_hnsw_free((gmb_hnsw_t*)idx); return; }
+    if (g_rdb[h].hnsw && g_rdb[h].hnsw != idx) gmb_hnsw_free((gmb_hnsw_t*)g_rdb[h].hnsw);
+    g_rdb[h].hnsw = idx;
+    g_rdb[h].hnsw_coll = coll;
+    g_rdb[h].hnsw_n = n;
+    g_rdb[h].hnsw_metric = metric;
+    g_rdb[h].hnsw_dims = dims;
+}
+
 int rag_coll_format(sqlite3* db, int64_t cid)
 {
     sqlite3_stmt* st = NULL;
