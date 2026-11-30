@@ -285,7 +285,27 @@ public sealed partial class Compiler
     {
         // 1. Valuta l'espressione da matchare, salvala in __match_expr
         BeginScope();
-        VisitExpression(stmt.Expression);
+        /* Selettore con tipo STATICO DATA (`DIM d AS DATE`, `MATCH d`): stessa coercizione
+         * del `SELECT CASE` (Compiler.ControlFlow.VisitSelectStatement). Il bytecode non
+         * conserva il tipo — uno slot DATE è un OADate double — quindi lo si riporta alla
+         * forma data/ora (DATEADD("d", 0, <data>)): `CASE IS DATE` vede il KIND data (-1) e
+         * un DATE vuoto resta "né data né numero" (0). Senza, PCode/VM-C rispondevano
+         * "isdate" a un `MATCH` su un DATE VUOTO (probe sdrU/sdrV: IL/C99Native "notdate").
+         * Un selettore numerico non si tocca. */
+        if (CompilerInferExpressionType(stmt.Expression) is DateType or DateTimeType
+            && !IsDateProducingExpr(stmt.Expression))
+        {
+            EmitConstant("d");
+            EmitConstant(0.0);
+            VisitExpression(stmt.Expression);
+            EmitByte((byte)OpCode.OP_CALL_BUILTIN);
+            EmitShort((ushort)BuiltInFunction.DATEADD);
+            EmitByte(3);
+        }
+        else
+        {
+            VisitExpression(stmt.Expression);
+        }
         var matchLocal = new Token(TokenKind.Identifier, "__match_expr", null, SourcePosition.Unknown);
         AddLocal(matchLocal);
         int matchIdx = _locals.Count - 1;
@@ -382,9 +402,14 @@ public sealed partial class Compiler
                 {
                     StringType => 0,
                     NilType => 3,
+                    /* DATA/ORA ha un KIND proprio (7, lo stesso codice di `x IS DATE` e di
+                     * `CASE IS <tipo>` del SELECT CASE): prima non aveva un ramo e
+                     * `MATCH d : CASE IS DATE` cadeva in `IsNumericTargetType` → codice 1
+                     * ("numerico"), mentre IL/C99Native rispondevano col KIND data. */
+                    DateType or DateTimeType => 7,
                     _ when IsNumericTargetType(mc.TypePattern.TargetType) => 1,
                     _ => throw new NotSupportedException(
-                        $"P-Code: CASE IS <tipo> supporta solo tipi numerici, STRING e NIL/NOTHING; trovato '{mc.TypePattern.TargetType}'.")
+                        $"P-Code: CASE IS <tipo> supporta solo tipi numerici, STRING, DATA/ORA e NIL/NOTHING; trovato '{mc.TypePattern.TargetType}'.")
                 };
                 EmitByte((byte)OpCode.OP_IS_TYPE);
                 EmitByte((byte)typeCode);

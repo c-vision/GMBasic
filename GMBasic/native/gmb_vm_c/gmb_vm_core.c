@@ -11999,12 +11999,43 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 int typeCode = gmb_vm_read_u8(vm, task);
                 gmb_stack_entry_t e = task->sp > 0 ? gmb_task_pop(task) : (gmb_stack_entry_t){0};
                 int result = 0;
+                /* Valore BOXATO in un gmb_val_t sullo stack: la VM non tiene un tipo
+                 * "val" separato, un ANY finisce come `gmb_obj_shared_val_t` (kind LIST per
+                 * un array, DICT per un oggetto/JSON) o come STRING/DICT/LIST nativi. Il
+                 * KIND va quindi letto dall'oggetto, non dal tipo dell'entry: altrimenti
+                 * `a AS ANY : a = "[1,2]" : a IS STRING` rispondeva 0 (entry `type == 2`) e
+                 * un NIL boxato passava per un riferimento "non nullo". Stessi kind di IL
+                 * (`Isinst`/`IsNilKind`), PCode e C99Native (`x IS <tipo>`). */
+                if (e.type == 2 && e.ref)
+                {
+                    gmb_obj_t* r = e.ref;
+                    switch (typeCode)
+                    {
+                        case 0: result = r->kind == GMB_OBJ_STRING; break;
+                        case 1: case 2: result = 0; break;   /* nessun oggetto è numerico */
+                        case 3: result = 0; break;           /* un riferimento non-null non è NIL */
+                        case 4: result = r->kind == GMB_OBJ_DICT; break;
+                        case 5: result = r->kind == GMB_OBJ_LIST; break;
+                        case 7: result = 0; break;           /* un oggetto non è una data */
+                        default: result = 0; break;
+                    }
+                }
+                else
                 switch (typeCode)
                 {
                     case 0: result = e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING; break;
-                    case 1: result = e.type == 1; break;
-                    case 2: result = e.type == 1; break; /* double/float: la VM tiene tutto come num */
-                    case 3: result = e.type == 0 || (e.type == 2 && e.ref == NULL); break;
+                    /* DATA/ORA (codice 7, canone comune alle 4 gambe): l'entry è una data
+                     * quando è NUMERICA ma marcata GMB_BT_DATE e il seriale OADate è ≥ 1 — un
+                     * DATE mai assegnato (seriale 0) è lo zero del suo tipo: né data né
+                     * numero, come IL (`IsDateKind`) e C99Native (`gmb_val_kind_is_date`). Un
+                     * numero NUdo non è mai una data (`5 IS DATE` = 0). */
+                    case 7: result = e.type == 1 && e.basic_type == GMB_BT_DATE && e.num >= 1.0; break;
+                    /* Il numerico (1/2) ESCLUDE la data: una data valorizzata è un KIND
+                     * proprio, non "un numero" (`IsNumericKindRuntime`/`gmb_val_kind_is_number`). */
+                    case 1: result = e.type == 1 && e.basic_type != GMB_BT_DATE; break;
+                    case 2: result = e.type == 1 && e.basic_type != GMB_BT_DATE; break; /* double/float: la VM tiene tutto come num */
+                    case 3: result = e.type == 0 || (e.type == 2 && e.ref == NULL)
+                                     || (e.type == 1 && e.num != e.num); break; /* NIL o NaN = "niente" */
                     case 4: result = e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_DICT; break;
                     case 5: result = e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_LIST; break;
                     default: result = 0; break;

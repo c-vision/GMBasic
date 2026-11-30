@@ -24377,10 +24377,13 @@ static void emit_match_pattern_as_val(ctx_t* c, gmb_expr_t* e) {
     }
 }
 
-static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
+static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs, int subj_date) {
     gmb_expr_t* lo = cs->case_tests ? cs->case_tests[0] : NULL;
     gmb_expr_t* hi = cs->case_hi ? cs->case_hi[0] : NULL;
     const char* cmp = cs->case_cmp ? cs->case_cmp[0] : NULL;
+    /* Il flag del soggetto vale solo per questo test: il chiamante lo azzera subito dopo
+     * (`emit_match_case_test` non lo tocca, quindi l'epressione del pattern non lo vede). */
+    c->match_date_subj = subj_date;
     if (cmp && strcmp(cmp, "IS_NOTHING") == 0) {
         if (st == TY_STR) sb_printf(&c->out, "(__sel%d.data == NULL)", id);
         else if (st == TY_VAL) sb_printf(&c->out, "(__sel%d.kind == GMB_TYPE_NIL)", id);
@@ -24396,9 +24399,24 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs) {
     if (cmp && strcmp(cmp, "IS_TYPE_NUM") == 0) {
         if (st == TY_NUM) sb_put(&c->out, "1");
         else if (st == TY_VAL)
-            sb_printf(&c->out, "(__sel%d.kind == GMB_TYPE_INT || __sel%d.kind == GMB_TYPE_DOUBLE"
-                               " || __sel%d.kind == GMB_TYPE_CURRENCY)", id, id, id);
+            /* "numerico" = KIND numerico, BOOLEAN e DATETIME compresi: la VM/C li tiene
+             * tutti come num (type 1) e l'IL usa IsNumericKind, quindi
+             * `CASE IS INTEGER` su un TRUE o su una data deve valere come le altre gambe. */
+            sb_printf(&c->out, "gmb_val_kind_is_number(__sel%d)", id);
         else sb_put(&c->out, "0");
+        return;
+    }
+    if (cmp && strcmp(cmp, "IS_TYPE_DATE") == 0) {
+        /* `CASE IS DATE`/`DATETIME`: KIND data/ora (canone di gmb_val_kind_is_date —
+         * IL `IsDateKind`, PCode codice tipo 7). Un seriale numerico nudo NON è una data.
+         * Un DATE vuoto (seriale 0) è lo zero del suo tipo: `MATCH e : CASE IS DATE` non
+         * scatta (canone §3.1.1 — il ramo st_select qui sotto ha la stessa regola). */
+        if (st == TY_STR) sb_put(&c->out, "0");
+        else if (st == TY_VAL)
+            sb_printf(&c->out, "gmb_val_kind_is_date(__sel%d)", id);
+        else if (st == TY_NUM && c->match_date_subj)
+            sb_printf(&c->out, "((gmb_double_t)__sel%d >= 1.0 ? -1 : 0)", id);
+        else sb_put(&c->out, "0");   /* un selettore numerico statico non è una data */
         return;
     }
     if (hi) {
@@ -24567,7 +24585,17 @@ static void st_match(ctx_t* c, gmb_stmt_t* s) {
                     sb_put(&c->out, ")) != 0)");
                 }
             } else {
-                emit_match_case_test(c, id, st, cs);
+                /* Soggetto = VARIABILE dichiarata DATE/DATETIME: il suo slot è un OADate
+                 * numerico senza tipo, ma il KIND è data (`d IS DATE` vero quando
+                 * valorizzata, `CASE IS DATE` non scatta sul DATE vuoto — canone §3.1.1).
+                 * Il fallback `var_type_text` risolve la riga VAR prima del PRE-PASS. */
+                char mdty[32];
+                int m_subj_date = 0;
+                if (s->cond && s->cond->kind == GMB_EXPR_VAR && s->cond->var
+                    && gmb_var_declared_type(c, s->cond->var, mdty, sizeof mdty))
+                    m_subj_date = (strcasecmp(mdty, "DATE") == 0 || strcasecmp(mdty, "DATETIME") == 0);
+                emit_match_case_test(c, id, st, cs, m_subj_date);
+                c->match_date_subj = 0;
             }
             sb_put(&c->out, ")) {\n");
             c->indent++;

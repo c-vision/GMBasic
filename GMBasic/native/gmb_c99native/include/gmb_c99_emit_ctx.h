@@ -27,6 +27,11 @@ typedef struct {
     int uses_mcp;              /* registra tool MCP / serve MCP → emette l'executor generato */
     int uses_plugincall;       /* AI.PLUGINCALL → emette il dispatcher verso le procedure del programma */
     int uses_onerror;          /* FASE 2.6(c): ON ERROR/RESUME attivo → guard setjmp sui LET */
+    int match_date_subj;       /* Soggetto di un `MATCH`/`SELECT CASE` in emissione = una
+                                * VARIABILE dichiarata DATE/DATETIME (`MATCH d`): il suo slot
+                                * è un OADate numerico SENZA tipo, ma il KIND è data. Letto
+                                * da `emit_match_case_test` (ramo `IS_TYPE_DATE`) e azzerato
+                                * dal chiamante subito dopo il test. */
     int err_uid, res_uid;      /* contatori jmp_buf handler ON ERROR / guard RESUME NEXT */
     int err_decl_ids[64]; int n_err_decl;   /* ID jmp_buf ON ERROR da dichiarare nel prologo
                                              * della funzione in emissione (err_decl_record/

@@ -215,6 +215,23 @@ public sealed partial class IlProgramCompiler
         => (_locals.TryGetValue(symbolId, out var local) && local.LocalType == _types.Object)
            || (_parameters.TryGetValue(symbolId, out var param) && param.IsBox);
 
+    /// <summary>Converte il valore sullo stack (int32/bool/int64, può essere anche un
+    /// riferimento boxato) in un BOOL CLR 1/0 — la forma che `brtrue`/`brfalse` e `ceq`
+    /// pretendono. Serve a chi confronta il risultato di un test con un locale int32 (il
+    /// flag di `SELECT CASE TRUE`): `ceq` fra int32 e bool è IL di tipo misto e ILOptim lo
+    /// rifiuta ("typeL == typeR" → InvalidProgram).</summary>
+    private void EmitStackValueToClrBool()
+    {
+        /* `x != 0` → bool CLR: `x == 0` dà 0 se vero / 1 se falso; `ldc.i4.1 / xor` lo
+         * porta a 1 se vero / 0 se falso (il `neg` darebbe -1 per vero, che come bool resta
+         * comodo solo se il consumatore usa `brtrue`; qui serve 1/0 perché il valore può
+         * essere combinato). */
+        _il.Emit(OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Ceq);
+        _il.Emit(OpCodes.Ldc_I4_1);
+        _il.Emit(OpCodes.Xor);
+    }
+
     private void EmitConditionBool(Expr condition)
     {
         EmitExpression(condition);
@@ -281,15 +298,362 @@ public sealed partial class IlProgramCompiler
     /// fine dello statement) — stessa semantica del p-code Compiler
     /// (Compiler.ControlFlow.cs, VisitSelectStatement).
     /// </summary>
+    /// <remarks>
+    /// Due regimi, decisi dal tipo del selettore:
+    /// <list type="bullet">
+    /// <item><c>SELECT CASE TRUE</c> (selettore costante vero): ogni <c>CASE</c> è una
+    /// CONDIZIONE e scatta se è vera (<c>!= 0</c>) — vedi
+    /// <see cref="EmitSelectConditionTest"/>;</item>
+    /// <item>qualsiasi altro selettore: i test sono confronti col VALORE del selettore
+    /// (uguaglianza, intervallo, <c>IS</c>), vedi <see cref="EmitCaseTestMatches"/>.</item>
+    /// </list>
+    /// </remarks>
+    /// <summary>
+    /// Vero se il test <c>CASE</c> di <c>SELECT CASE TRUE</c> lascia sullo stack un <c>bool</c>
+    /// CLR PURO (già 1/0): confronto (<c>CASE x = 7</c>, <c>CASE IS &gt; x</c>) o test di tipo.
+    /// Per questi la normalizzazione <c>!= 0</c> non serve e produrrebbe un <c>ceq</c> bool/int32
+    /// (IL di tipo misto). Le altre forme (verità 1/0 già normalizzate) passano da
+    /// <see cref="EmitStackValueToClrBool"/>.
+    /// </summary>
+    private static bool EndsWithPlainBool(CaseTest test) => test switch
+    {
+        /* `CASE IS <tipo>` su un selettore NON-flags (`EmitMatchTypeTestRaw`) lascia il canone
+         * -1/0; sul selettore-flag di `SELECT/MATCH TRUE` è invece una CONDIZIONE 1/0
+         * (`EmitSelectConditionTest`) che `Brtrue` accetta — lo sa `EmitStackValueToClrBool`
+         * dai Kind dei campi. */
+        CaseComparison { Operator.Kind: not TokenKind.Equal } => true,
+        CaseValue cv => EndsWithPlainBoolExpr(cv.Value),
+        CaseValuePattern cvp => EndsWithPlainBoolExpr(cvp.PatternValue),
+        CaseTypePattern => true,
+        /* `CASE lo TO hi` lascia già la verità del range (bool CLR, o `ldc.i4.0` nel ramo
+         * "fuori intervallo"): una normalizzazione in più sarebbe un `ceq` bool/int32. */
+        CaseRange => true,
+        _ => false
+    };
+    /// <summary>Vero se l'espressione, una volta tolte le parentesi, è un CONFRONTO (bool CLR).</summary>
+    private static bool EndsWithPlainBoolExpr(Expr value) => value switch
+    {
+        GroupingExpr g => EndsWithPlainBoolExpr(g.Expression),
+        BinaryExpr => true,
+        _ => false
+    };
+
+    /// <summary>
+    /// Vero se il test lascia già sullo stack la VERITÀ nel tipo di `Brtrue` (bool o 1/0
+    /// int32 — per un salto condizionale sono la stessa cosa), così che non serva una
+    /// seconda normalizzazione: su un valore COSTANTE un ulteriore `ceq 0` verrebbe
+    /// ripiegato e, in coppia con il `ceq` del test, ripulito da SimplifyInsts nel senso
+    /// sbagliato. Le forme che lasciano un VALORE (BIT, numero, testo) no.
+    /// </summary>
+    private static bool EndsWithCanonicalTruth(CaseTest test) => test switch
+    {
+        CaseComparison => true,
+        CaseTypePattern => true,
+        CaseValue cv => EndsWithPlainBoolExpr(cv.Value),
+        CaseValuePattern cvp => EndsWithPlainBoolExpr(cvp.PatternValue),
+        /* `CASE lo TO hi` termina sempre con la verità del range: un `brfalse` la consuma
+         * così com'è (con la normalizzazione `!= 0` di ILOptim il risultato si
+         * riscriverebbe, `(x op 0) == 0` → `x op 0`). */
+        CaseRange => true,
+        _ => false
+    };
+
+    /// <summary>
+    /// Catena dei CASE per un selettore BOOLEANO (<c>SELECT CASE TRUE</c>): ogni test è una
+    /// CONDIZIONE (<see cref="EmitSelectConditionTest"/>); il corpo scatta se è vera. Le forme
+    /// che finiscono in un <c>bool</c> CLR puro vanno a <c>Brtrue</c> dirette, le verità
+    /// 1/0 già normalizzate passano da <see cref="EmitStackValueToClrBool"/>.
+    /// </summary>
+    private void EmitFlagCaseChain(SelectStmt stmt, LocalBuilder flagLocal)
+    {
+        var endFlag = _il.DefineLabel();
+        foreach (var caseClause in stmt.CaseClauses)
+        {
+            var bodyFlag = _il.DefineLabel();
+            var nextFlag = _il.DefineLabel();
+            foreach (var test in caseClause.Tests)
+            {
+                EmitCaseTestMatches(test, flagLocal, false);
+                if (!EndsWithCanonicalTruth(test))
+                    EmitSelectResultTruth();
+                _il.Emit(OpCodes.Brtrue, bodyFlag);
+            }
+            _il.Emit(OpCodes.Br, nextFlag);
+            _il.MarkLabel(bodyFlag);
+            foreach (var s in caseClause.Statements) EmitStatement(s);
+            _il.Emit(OpCodes.Br, endFlag);
+            _il.MarkLabel(nextFlag);
+        }
+        if (stmt.ElseClause is not null)
+            foreach (var s in stmt.ElseClause.Statements) EmitStatement(s);
+        _il.MarkLabel(endFlag);
+    }
+
+    /// <summary>
+    /// Catena dei CASE per un selettore DINAMICO (<c>SELECT CASE &lt;ANY&gt;</c>): il test è
+    /// l'uguaglianza di VALORE (<c>IlRuntime.DynamicEquals</c>, come MATCH e l'operatore `=`),
+    /// mai `ceq` su un riferimento. Intervalli: lo &lt;= sel &lt;= hi sullo stesso confronto.
+    /// </summary>
+    private void EmitDynamicSelectChain(SelectStmt stmt, LocalBuilder anyLocal)
+    {
+        var endLabel = _il.DefineLabel();
+        foreach (var caseClause in stmt.CaseClauses)
+        {
+            var bodyLabel = _il.DefineLabel();
+            var nextClauseLabel = _il.DefineLabel();
+            foreach (var test in caseClause.Tests)
+            {
+                switch (test)
+                {
+                    case CaseValue cv:
+                        EmitDynamicEqualsTest(anyLocal, cv.Value);
+                        break;
+                    case CaseComparison { Operator.Kind: TokenKind.NotEqual } cc:
+                        EmitDynamicEqualsTest(anyLocal, cc.Value);
+                        _il.Emit(OpCodes.Ldc_I4_1);
+                        _il.Emit(OpCodes.Xor);      // -1/0 → 0/-1 (disuguaglianza)
+                        break;
+                    case CaseValuePattern cvp:
+                        EmitDynamicEqualsTest(anyLocal, cvp.PatternValue);
+                        break;
+                    case CaseTypePattern { VariableName: null, WhenCondition: null } ctp:
+                        /* `CASE IS <tipo>` su un selettore ANY: test di KIND sul valore boxato
+                         * (stesso nucleo del MATCH, EmitMatchTypeTestRaw), non un confronto col
+                         * locale object. Con `AS var`/`WHEN` il binding/cattura non esiste in
+                         * SELECT CASE: errore esplicito, mai un esito silenzioso. */
+                        EmitMatchTypeTest(ctp.TargetType, anyLocal);
+                        /* Il nucleo del MATCH lascia già il canone -1/0; una normalizzazione
+                         * `!= 0` qui (ToCanonicalTruth) lo riscriveva in ILOptim. */
+                        break;
+                    case CaseTypePattern:
+                        throw new NotSupportedException(
+                            "Backend IL: `CASE IS <tipo> AS var / WHEN cond` non è supportato su un selettore ANY (usare MATCH).");
+                    case CaseRange cr:
+                    {
+                        /* lo <= sel && sel <= hi su un selettore ANY: due confronti numerici
+                         * sul valore boxato (nullo → NIL), combinati in UN predicato -1/0.
+                         * Niente normalizzazioni `ToCanonicalTruth`/label: ILOptim le
+                         * ripiegava in un confronto di tipo misto (probe sp25/sp34). */
+                        EmitDynamicRangeMatchTest(cr, anyLocal);
+                        break;
+                    }
+                    default:
+                        throw new NotSupportedException(
+                            $"Backend IL: test CASE '{test.GetType().Name}' non supportato su un selettore ANY.");
+                }
+                _il.Emit(OpCodes.Brtrue, bodyLabel);
+            }
+            _il.Emit(OpCodes.Br, nextClauseLabel);
+            _il.MarkLabel(bodyLabel);
+            foreach (var s in caseClause.Statements) EmitStatement(s);
+            _il.Emit(OpCodes.Br, endLabel);
+            _il.MarkLabel(nextClauseLabel);
+        }
+        if (stmt.ElseClause is not null)
+            foreach (var s in stmt.ElseClause.Statements) EmitStatement(s);
+        _il.MarkLabel(endLabel);
+    }
+
+    /// <summary>
+    /// Local che rappresenta il SOGGETTO di un test di tipo in <c>MATCH TRUE</c>: valuta
+    /// l'espressione della condizione in un local del suo stesso tipo CLR, così
+    /// <see cref="EmitMatchTypeTest"/> lavora su un valore REALE (stringa/numerico/object)
+    /// e non sul local del flag.
+    /// </summary>
+    private LocalBuilder EmitConditionSubjectLocal(Expr subject)
+    {
+        var type = NormalizeInferredType(InferType(subject));
+        /* Il tipo CLR che l'EMISSIONE lascia davvero sullo stack: per un ANY/JSON è `object`
+         * (l'espressione lo boxa), per un testo `string` anche quando il binder (InferredType)
+         * vede un valore numerico iniziale. Prima il mapper sull'InferredType dava `double`
+         * e il testo finiva in un local double → `IsStringKind` mai vero.
+         * `InferType` non basta per un `DIM a AS ANY`: normalizza il tipo del simbolo (TEXT
+         * di default) e il local diventava `double` con una stringa sopra → `box Double` su un
+         * riferimento (probe mt4/mt7: IL non valido, ramo sbagliato). Si guarda anche il
+         * simbolo, come in `EmitIsTypeExpression`. */
+        var isDynamic = type is AnyType or Basic.JsonType or InferredType
+            || subject is VariableExpr { SymbolId: >= 0 } dynVar
+               && _program.Symbols.GetSymbol(dynVar.SymbolId).DataType is AnyType or Basic.JsonType or InferredType;
+        var clr = isDynamic
+            ? typeof(object)
+            : type switch
+            {
+                StringType => typeof(string),
+                _ => DataTypeMapper.Map(type, _types, _classTypes)
+            };
+        var local = _il.DeclareLocal(clr);
+        if (isDynamic) EmitObjectBoxedArgument(subject);
+        else EmitExpression(subject);
+        _il.Emit(OpCodes.Stloc, local);
+        return local;
+    }
+
+    /// <summary>Uguaglianza dinamica soggetto/valore, ridotta alla verità -1/0 (Brtrue-ready).</summary>
+    private void EmitDynamicEqualsTest(LocalBuilder subject, Expr value)
+    {
+        _il.Emit(OpCodes.Ldloc, subject);
+        EmitObjectBoxedArgument(value);
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DynamicEquals), typeof(object), typeof(object)));
+        /* `DynamicEquals` ritorna un DOUBLE -1/0. Passarlo a `ToTruthy(object)` era IL
+         * INVALIDO (un double sul posto di un riferimento: InvalidProgramException nei
+         * metodi abbastanza grandi da farlo validare al JIT, es. un `SELECT CASE <ANY>` con
+         * un caso di valore). La conversione `conv.i4` preserva -1/0: è già il canone. */
+        _il.Emit(OpCodes.Conv_I4);
+    }
+
+    /// <summary>
+    /// <c>CASE lo TO hi</c> del MATCH su un soggetto DINAMICO: <c>lo &lt;= sel &amp;&amp; sel &lt;= hi</c>
+    /// sul valore boxato (due <see cref="EmitDynamicRangeTest"/>), ridotte a UN predicato
+    /// <c>-1/0</c> consumabile da <c>Brfalse</c>/<c>Brtrue</c>. Entrambe le verità escono già
+    /// nello stesso tipo CLR (int32 di <c>conv.i4</c>), quindi il <c>&amp;&amp;</c> è un
+    /// <c>and</c> senza normalizzazioni di tipo.
+    /// </summary>
+    private void EmitDynamicRangeMatchTest(CaseRange range, LocalBuilder subject)
+    {
+        EmitDynamicRangeTest(subject, range.Start, TokenKind.GreaterEqual);
+        EmitDynamicRangeTest(subject, range.End, TokenKind.LessEqual);
+        _il.Emit(OpCodes.And);
+    }
+
+    /// <summary>Confronto numerico dinamico (valore boxato) con un limite, verità -1/0.</summary>
+    private void EmitDynamicRangeTest(LocalBuilder subject, Expr limit, TokenKind op)
+    {
+        _il.Emit(OpCodes.Ldloc, subject);
+        _il.Emit(OpCodes.Call, _types.IlRuntimeToDoubleMethod);
+        EmitDoubleArgument(limit);
+        EmitComparison(op);
+        /* `EmitComparison` lascia un BOOL CLR: `conv.i4` porta 1/0 a int32 (il vecchio
+         * `ToTruthy(object)` era IL invalido per lo stesso motivo di DynamicEquals). */
+        _il.Emit(OpCodes.Conv_I4);
+    }
+
+    /// <summary>
+    /// Vero se il selettore di <c>SELECT CASE</c> è un VALORE letterale (numero/stringa/BIT,
+    /// anche dentro parentesi) e TUTTI i casi sono letterali: il selettore è noto a compile
+    /// time e il confronto avviene sul valore (niente <c>DynamicEquals</c> su un object). Un
+    /// caso CALCOLATO (<c>CASE (1 = 2)</c>) non lo rende dinamico: è una condizione.
+    /// </summary>
+    private static bool IsConstantSelector(SelectStmt stmt)
+    {
+        if (!IsLiteralExpression(stmt.Expression)) return false;
+        foreach (var clause in stmt.CaseClauses)
+            foreach (var test in clause.Tests)
+                switch (test)
+                {
+                    case CaseValue cv when IsCaseLiteralExpression(cv.Value): break;
+                    case CaseValuePattern cvp when IsCaseLiteralExpression(cvp.PatternValue): break;
+                    case CaseRange cr when IsCaseLiteralExpression(cr.Start) && IsCaseLiteralExpression(cr.End): break;
+                    case CaseComparison cc when IsCaseLiteralExpression(cc.Value): break;
+                    default: return false;
+                }
+        return true;
+    }
+
     private void EmitSelectStatement(SelectStmt stmt)
     {
         /* SELECT CASE su STRINGA: il locale del selettore è `string`, NON `double` — un
          * `conv.r8` su un riferimento è IL NON VALIDO (InvalidProgramException al primo
          * ingresso nella procedura). Numerico: il locale resta double come sempre. */
-        var isString = InferType(stmt.Expression) is StringType;
-        var selectLocal = _il.DeclareLocal(isString ? typeof(string) : typeof(double));
+        var selectType = NormalizeInferredType(InferType(stmt.Expression));
+        var isString = selectType is StringType;
+        /* `SELECT CASE TRUE` (canone `SELECT CASE TRUE : CASE <condizione>`): il selettore è
+         * il FLAG booleano vero. Lo si conserva come int32 (non `conv.r8`) e ogni test `CASE`
+         * è una CONDIZIONE che vale se vera (`!= 0`), come nelle altre gambe: `CASE 0` e
+         * `CASE (1 = 2)` NON scattano, `CASE -1`, `CASE (3 = 3)` e `CASE x IS INTEGER` (x
+         * numerico) sì. Vedi EmitSelectConditionTest.
+         *
+         * `SELECT CASE <espressione>` DINAMICA (ANY/JSON) con casi non costanti: il selettore
+         * è un `object`; il test è l'UGUAGLIANZA DI VALORE (IlRuntime.DynamicEquals, come
+         * MATCH e l'operatore `=`), mai `ceq` sui riferimenti.
+         *
+         * `SELECT CASE <costante>` (es. `SELECT CASE 7 : CASE 7`): il selettore è noto a
+         * compile time e si confronta col VALORE, non come flag. */
+        var isTrueSelector = stmt.Expression is BooleanExpr { Value: true };
+        var isAnySelector = !isString && selectType is AnyType or Basic.JsonType or InferredType
+            && !IsConstantSelector(stmt);
+        if (isAnySelector)
+        {
+            EmitExpression(stmt.Expression);
+            var anyLocal = _il.DeclareLocal(typeof(object));
+            _il.Emit(OpCodes.Stloc, anyLocal);
+            EmitDynamicSelectChain(stmt, anyLocal);
+            return;
+        }
+        if (isTrueSelector)
+        {
+            var flagLocal = _il.DeclareLocal(typeof(int));
+            _il.Emit(OpCodes.Ldc_I4_M1);
+            _il.Emit(OpCodes.Stloc, flagLocal);
+            EmitFlagCaseChain(stmt, flagLocal);
+            return;
+        }
+        /* Selettore DETERMINATO ma NON booleano (`SELECT CASE a` con `a = "x"`/`a = 3`,
+         * oppure `SELECT CASE <espressione>`): il selettore è un VALORE e i casi si
+         * confrontano con quello, senza ridurlo a zero ("x" → 0 avrebbe fatto scattare
+         * `CASE 0`). */
+        if (!IsSelectorCondition(stmt))
+        {
+            EmitValueSelectChain(stmt, isString, selectType);
+            return;
+        }
+        /* Selettore che è una CONDIZIONE (`SELECT CASE a = 1`, `SELECT CASE b`, ...), canone
+         * comune alle 4 gambe: il caso scatta se il test è VERO, come `SELECT CASE TRUE`. */
+        EmitLocalValueSelectChain(_il.DeclareLocal(typeof(int)), stmt);
+    }
+
+    /// <summary>
+    /// Vero se l'espressione di <c>SELECT CASE</c> è una CONDIZIONE (confronto, test di
+    /// tipo <c>IS</c>, BIT/BOOLEAN o valore dinamico ANY/JSON): in quel caso ogni
+    /// <c>CASE</c> è un test di verità — è il canone che PCode/VM-C/C99Native applicano
+    /// sempre. Un valore statico (numero, testo, DATA, ...) resta un selettore di VALORE.
+    /// </summary>
+    private bool IsSelectorCondition(SelectStmt stmt)
+    {
+        var inner = UnwrapGrouping(stmt.Expression);
+        if (inner is BinaryExpr) return true;
+        var t = NormalizeInferredType(InferType(inner));
+        return t is BitType or AnyType or Basic.JsonType or InferredType;
+    }
+
+    /// <summary>
+    /// Catena dei CASE di un selettore-condizione che NON è il flag letterale TRUE: il
+    /// selettore viene valutato una volta (BIT → canone -1/0, confronto → bool) e ogni test
+    /// è una CONDIZIONE che vale se vera. Un <c>CASE &lt;costante&gt;</c> con selettore vero
+    /// scatta (canone: `CASE -1`/`CASE 1` sì, `CASE 0` no).
+    /// </summary>
+    private void EmitLocalValueSelectChain(LocalBuilder flagLocal, SelectStmt stmt)
+    {
+        _il.Emit(OpCodes.Ldc_I4_M1);
+        _il.Emit(OpCodes.Stloc, flagLocal);
+        /* Il selettore-condizione è valutato UNA volta (canone: "SELECT CASE x : CASE 1"
+         * non riusa x per il caso, che è comunque un test sulla sola costante); per un BIT
+         * vale -1, per un confronto è una verità già normalizzata che "Brtrue" accetta. */
+        EmitTruthOperand(stmt.Expression);
+        _il.Emit(OpCodes.Pop);
+        EmitFlagCaseChain(stmt, flagLocal);
+    }
+
+    /// <summary>
+    /// Catena dei CASE su un selettore di VALORE (stringa, DATA o double): il selettore è
+    /// valutato una volta e ogni test lo confronta davvero (uguaglianza, intervallo,
+    /// comparazione) — canone delle 4 gambe su un selettore statico.
+    ///
+    /// DATA/DATETIME: il locale è <c>DateTime</c>, NON <c>double</c>. Un <c>conv.r8</c> sul
+    /// seriale OADate faceva perdere il KIND: con un locale double ogni <c>CASE IS &lt;tipo&gt;</c>
+    /// leggeva <c>subjectIsNumeric</c> (<c>EmitMatchTypeTestRaw</c>) e <c>CASE IS DATE</c> dava 0
+    /// anche su una data valorizzata — PCode/VM/C/C99Native rispondevano "date" (probe sdy).
+    /// Il locale DateTime conserva il KIND e il canone è quello già scritto lì: local
+    /// <c>DateTime</c> → <c>IS DATE</c> vero per costruzione, numerico/stringa falsi; i
+    /// confronti di valore passano da <c>EmitCaseValueOperand</c>, che per una data emette
+    /// <c>DateTime</c> (stessa conversione delle altre operazioni miste data/numero).
+    /// </summary>
+    private void EmitValueSelectChain(SelectStmt stmt, bool isString, DataType? selectType = null)
+    {
+        var isDate = selectType is DateType or DateTimeType;
+        var selectLocal = _il.DeclareLocal(
+            isString ? typeof(string) : isDate ? typeof(DateTime) : typeof(double));
         EmitExpression(stmt.Expression);
-        if (!isString) _il.Emit(OpCodes.Conv_R8);
+        if (!isString && !isDate) _il.Emit(OpCodes.Conv_R8);
         _il.Emit(OpCodes.Stloc, selectLocal);
         var endLabel = _il.DefineLabel();
         foreach (var caseClause in stmt.CaseClauses)
@@ -298,7 +662,7 @@ public sealed partial class IlProgramCompiler
             var nextClauseLabel = _il.DefineLabel();
             foreach (var test in caseClause.Tests)
             {
-                EmitCaseTestMatches(test, selectLocal, isString);
+                EmitCaseTestMatches(test, selectLocal, isString, isDate);
                 _il.Emit(OpCodes.Brtrue, bodyLabel);
             }
             _il.Emit(OpCodes.Br, nextClauseLabel);
@@ -329,25 +693,79 @@ public sealed partial class IlProgramCompiler
     /// </summary>
     private void EmitMatchStatement(MatchStmt stmt)
     {
+        /* `MATCH TRUE`: come `SELECT CASE TRUE`, ogni CASE è una CONDIZIONE da valutare
+         * (non un valore da confrontare con 1) — canone comune alle 4 gambe: `CASE a IS
+         * STRING` scatta se il test di tipo è vero, `CASE 0`/`CASE (1 = 2)` non scattano.
+         * Il soggetto è il flag -1, come in SELECT, così il test passa dal percorso
+         * condiviso `EmitCaseTestMatches`. */
+        var isTrueSelector = stmt.Expression is BooleanExpr { Value: true };
         var matchType = NormalizeInferredType(InferType(stmt.Expression));
         var isString = matchType is StringType;
+        /* Soggetto DATA (`MATCH d` con `d AS DATE`): il local è `DateTime` e i test di
+         * VALORE/INTERVALLO/confronto vanno emessi in forma OADate su entrambi gli operandi
+         * (`EmitCaseTestMatches` con `selectIsDate`): un `clt`/`cgt`/`ceq` fra `DateTime` è
+         * IL NON VALIDO (InvalidProgramException sul `CASE lo TO hi` di un MATCH — probe
+         * sdrAO). Stesso canone del SELECT CASE. */
+        var isDate = !isTrueSelector && matchType is DateType or DateTimeType;
+        /* Soggetto DINAMICO: ANY/JSON/INFERITO, oppure un tipo che il mapper porta a `object`
+         * (il binder ha visto solo l'assegnazione iniziale, es. `a = "x"` → string, mentre
+         * il valore può cambiare). Registrato PRIMA della normalizzazione numerica, che per
+         * questi soggetti non si applica (il `=` dinamico lavora sul valore boxato). */
+        var initialClr = DataTypeMapper.Map(matchType, _types, _classTypes);
+        var isDynamicSubject = !isTrueSelector && !isString
+            && (matchType is AnyType or Basic.JsonType or InferredType
+                || (!initialClr.IsValueType && initialClr != _types.String));
         EmitExpression(stmt.Expression);
         // Normalizza il subject del MATCH a double se NUMERICO: i CASE (es. literal 4)
         // sono valutati come double, quindi un subject Int16 (es. FUNCTION AS INTEGER)
         // confrontato via ceq con un double = IL invalido (ceq richiede operandi dello
         // stesso tipo) — ConstStructuralCanary/CanaryMatchTuple.
-        if (matchType is not StringType && DataTypeMapper.Map(matchType, _types, _classTypes) != _types.Double
+        if (matchType is not StringType && !isDynamicSubject
+            && DataTypeMapper.Map(matchType, _types, _classTypes) != _types.Double
             && IlConversion.IsNumeric(matchType))
         {
             _il.Emit(OpCodes.Conv_R8);
             matchType = new DoubleType();
         }
-        var matchLocal = _il.DeclareLocal(DataTypeMapper.Map(matchType, _types, _classTypes));
-        _il.Emit(OpCodes.Stloc, matchLocal);
+        var matchLocal = isTrueSelector
+            ? _il.DeclareLocal(typeof(int))
+            : isDynamicSubject
+            ? _il.DeclareLocal(typeof(object))
+            : _il.DeclareLocal(DataTypeMapper.Map(matchType, _types, _classTypes));
+        if (isTrueSelector)
+        {
+            /* Il selettore di `MATCH TRUE` è il canone BASIC del vero (-1), come in
+             * `SELECT CASE TRUE` (vedi EmitSelectConditionTest). */
+            _il.Emit(OpCodes.Ldc_I4_M1);
+            _il.Emit(OpCodes.Stloc, matchLocal);
+        }
+        /* Soggetto DINAMICO (`MATCH a` con `a AS ANY`): il local deve essere `object` — il
+         * MATCH legge il VALORE con l'uguaglianza dinamica (IlRuntime.DynamicEquals, lo
+         * stesso `=` delle altre gambe), quindi il tipo viene FORZATO a object. Prima
+         * restava il tipo inferito (spesso int32/Bit, perché il binder vede solo l'assegnazione
+         * inizialmente nota): il `CASE <range>` finiva in un `clt` double contro un
+         * riferimento (ILOptim: "typeL == typeR") e `CASE 7` con a = 7 non corrispondeva. */
+        else if (isDynamicSubject)
+        {
+            /* Il TIPO CLR del valore sullo stack è quello di `initialClr` (il mapper del tipo
+             * INFERITO, non della normalizzazione numerica): è quello che va boxato. Prima si
+             * leggeva il tipo del local appena dichiarato (object → nessun box) e il DOUBLE
+             * restava grezzo, mentre il local si aspettava un riferimento. */
+            if (initialClr.IsValueType && !initialClr.IsGenericParameter) _il.Emit(OpCodes.Box, initialClr);
+            _il.Emit(OpCodes.Stloc, matchLocal);
+        }
+        else _il.Emit(OpCodes.Stloc, matchLocal);
+        /* Soggetto DINAMICO (`MATCH a` con `a AS ANY`): il local è `object` e l'uguaglianza
+         * non è `ceq` sul riferimento ma sul VALORE (IlRuntime.DynamicEquals, lo stesso
+         * dell'operatore `=` dinamico e delle altre gambe), altrimenti `CASE 7` con a = 7
+         * (double boxato) non corrisponde mai. */
 
         var endLabel = _il.DefineLabel();
         foreach (var mc in stmt.Cases)
         {
+            /* `CASE ELSE` (parser: WildcardToken = il token CASE) e `CASE _` sono il ramo di
+             * DEFAULT: nessun test, il corpo scatta se nessuna clausola precedente ha matchato.
+             * Prima `CASE ELSE` diventava una variabile e il test finiva in un accesso DBF. */
             var isWildcard = mc.WildcardToken is not null && mc.WildcardToken.Kind != TokenKind.Empty;
             if (isWildcard)
             {
@@ -357,14 +775,72 @@ public sealed partial class IlProgramCompiler
             }
 
             var nextCaseLabel = _il.DefineLabel();
-            if (mc.NullPattern is not null) EmitMatchNilTest(matchLocal);
+            /* `MATCH TRUE`: ogni clausola è una CONDIZIONE (EmitCaseTestMatches sceglie il
+             * percorso del selettore-flag, che è il local int32 -1); `CASE IS <tipo>`
+             * resta il test di tipo sul soggetto, come in SELECT CASE TRUE. */
+            var trueTest = isTrueSelector
+                ? mc.ParsedTest
+                    ?? (CaseTest?)mc.ValueTest ?? (CaseTest?)mc.ValuePattern
+                    ?? (CaseTest?)mc.RangeTest ?? (CaseTest?)mc.ComparisonTest
+                    ?? mc.TypePattern
+                : null;
+            if (trueTest is not null)
+            {
+                /* Il soggetto è DENTRO la condizione (`CASE a IS STRING`): il test va emesso
+                 * sulla sua espressione, MAI sul local del flag -1 (che renderebbe ogni
+                 * `CASE <cond>` una costante vera). `EmitSelectConditionTest` (lo stesso
+                 * emettitore di `SELECT CASE TRUE`) lascia la verità canone -1/0. Per il
+                 * tipo `CASE expr IS <tipo>` la condizione `IS` NON è nel `ParsedTest` del
+                 * parser (espone solo il tipo): il soggetto è la `ValueTest` della clausola. */
+                var typeSubject = mc.ValueTest?.Value ?? mc.ValuePattern?.PatternValue;
+                if (trueTest is CaseTypePattern trueTypePattern && typeSubject is not null)
+                    EmitMatchTypeTest(trueTypePattern.TargetType, EmitConditionSubjectLocal(typeSubject));
+                /* `a IS <tipo>` (senza CASE): il parser espone `ComparisonTest` = `IS <tipo>`,
+                 * non un caso di confronto col selettore. Il test è quello di TIPO
+                 * sull'operando sinistro, mai `EmitSelectConditionTest` (che qui passa da
+                 * `CaseComparison cc` e confronterebbe `-1` con un TIPO → verità dell'oggetto). */
+                // Riparazione di compilabilità: `CaseComparison` espone (Operator, Value), non
+                // (Left, Right) — il valore del test È il tipo a destra dell'`IS`, e il soggetto
+                // è l'espressione della clausola (typeSubject), come nel ramo CaseTypePattern qui sopra.
+                else if (mc.ComparisonTest is { Value: TypeExpr or NilExpr } isComparison
+                         && typeSubject is not null)
+                    EmitMatchTypeTest(
+                        NormalizeInferredType(isComparison.Value is TypeExpr te2 ? te2.Type : new NilType()),
+                        EmitConditionSubjectLocal(typeSubject));
+                else
+                    EmitSelectConditionTest(trueTest, matchLocal);
+            }
+            else if (mc.NullPattern is not null) EmitMatchNilTest(matchLocal);
             else if (mc.TypePattern is not null) EmitMatchTypeTest(mc.TypePattern.TargetType, matchLocal);
-            else if (mc.ValueTest is not null) EmitCaseTestMatches(mc.ValueTest, matchLocal, isString);
-            else if (mc.ValuePattern is not null) EmitCaseTestMatches(new CaseValue(mc.ValuePattern.PatternValue), matchLocal, isString);
-            else if (mc.RangeTest is not null) EmitCaseTestMatches(mc.RangeTest, matchLocal, isString);
-            else if (mc.ComparisonTest is not null) EmitCaseTestMatches(mc.ComparisonTest, matchLocal, isString);
+            /* Soggetto DINAMICO: ogni pattern di VALORE/INTERVALLO passa dall'uguaglianza e dal
+             * confronto dinamico (IlRuntime.DynamicEquals / ToDouble sul valore boxato), MAI da
+             * `EmitCaseTestMatches` col local `object` — quell'emissione confronta sul locale
+             * (un `ldloc` object contro un `ldc.r8` = IL di tipo misto: ILOptim "typeL == typeR"
+             * su `MATCH a` con `a AS ANY` + `CASE 1 TO 2`, probe sp25/sp34/sp35). */
+            else if (mc.ValueTest is not null && isDynamicSubject) EmitMatchDynamicEquals(mc.ValueTest.Value, matchLocal);
+            else if (mc.ValuePattern is not null && isDynamicSubject) EmitMatchDynamicEquals(mc.ValuePattern.PatternValue, matchLocal);
+            else if (mc.ValueTest is not null) EmitCaseTestMatches(mc.ValueTest, matchLocal, isString, isDate);
+            else if (mc.RangeTest is not null && isDynamicSubject) EmitDynamicRangeMatchTest(mc.RangeTest, matchLocal);
+            else if (mc.RangeTest is not null) EmitCaseTestMatches(mc.RangeTest, matchLocal, isString, isDate);
+            else if (mc.ComparisonTest is not null) EmitCaseTestMatches(mc.ComparisonTest, matchLocal, isString, isDate);
             else throw new NotSupportedException("Backend IL: clausola CASE del MATCH senza alcun pattern riconosciuto.");
 
+            /* `EmitCaseTestMatches` (e i test di tipo/NIL) lasciano il canone BASIC -1/0 —
+             * un INT32, che `Brfalse` NON accetta (solo bool/oggetto): il JIT rifiutava
+             * l'intero metodo (InvalidProgramException) con un MATCH su un soggetto ANY
+             * (`MATCH a` con `a AS ANY` + `CASE 8`/`CASE IS STRING`). Si riduce a
+             * `!= 0` con `EmitSelectResultTruth`, come fanno SELECT CASE e i confronti. */
+            /* La verità di un confronto/test di tipo è già nel tipo di `Brfalse`: una
+             * normalizzazione `!= 0` la riscriverebbe (SimplifyInsts di ILOptim). Le
+             * altre forme (canone -1/0, valori) vanno ridotte a `!= 0`. */
+            var finishedTest = isTrueSelector
+                ? trueTest
+                : mc.ParsedTest
+                    ?? (CaseTest?)mc.ValueTest ?? (CaseTest?)mc.ValuePattern
+                    ?? (CaseTest?)mc.RangeTest ?? (CaseTest?)mc.ComparisonTest
+                    ?? mc.TypePattern;
+            if (finishedTest is null || !EndsWithCanonicalTruth(finishedTest))
+                EmitSelectResultTruth();
             _il.Emit(OpCodes.Brfalse, nextCaseLabel);
 
             // Il binding avviene PRIMA del WHEN (che può usare la variabile catturata) e
@@ -397,18 +873,49 @@ public sealed partial class IlProgramCompiler
     ///   <c>x == x</c> è falso solo per NaN, quindi il test è <c>NOT(x == x)</c>;
     /// - altri value type: mai NIL.
     /// </summary>
+    /// <summary>
+    /// Test di uguaglianza per un soggetto DINAMICO del MATCH (<c>a AS ANY</c>): confronto
+    /// di VALORE con <c>IlRuntime.DynamicEquals</c> (double <c>-1.0</c> = uguale), poi
+    /// ridotto alla verità 1/0 richiesta da <c>Brfalse</c> del flusso MATCH
+    /// (<c>IlRuntime.ToTruthy</c>: <c>-1.0 ≠ 0</c> → 1, <c>0.0</c> → 0).
+    /// </summary>
+    private void EmitMatchDynamicEquals(Expr value, LocalBuilder valueLocal)
+    {
+        _il.Emit(OpCodes.Ldloc, valueLocal);
+        EmitObjectBoxedArgument(value);
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DynamicEquals), typeof(object), typeof(object)));
+        /* `DynamicEquals` ritorna un DOUBLE -1/0, non un oggetto: `ToTruthy(object)` era IL
+         * INVALIDO (InvalidProgramException su `MATCH a` con `a AS ANY` e un caso di valore).
+         * `conv.i4` lascia il canone -1/0 consumabile da Brfalse/Brtrue. */
+        _il.Emit(OpCodes.Conv_I4);
+    }
+
     private void EmitMatchNilTest(LocalBuilder valueLocal)
     {
         var clr = valueLocal.LocalType;
+        /* Soggetto TY_VAL (ANY/object, es. `MATCH anyVar`): NIL è il riferimento nullo, il
+         * ramo numerico qui sotto sarebbe `ceq` su un riferimento (IL invalido → ILOptim
+         * "typeL == typeR"): prima di questo caso `MATCH a` con `a AS ANY` e `CASE IS
+         * NOTHING` non compilava. */
+        if (clr == typeof(object))
+        {
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Ceq);
+            _il.Emit(OpCodes.Neg);          // canone -1/0: `true` (bool 1) → -1
+            return;
+        }
         if (clr == typeof(double) || clr == typeof(float) || clr == typeof(decimal)
             || clr == typeof(int) || clr == typeof(uint) || clr == typeof(long) || clr == typeof(ulong)
-            || clr == typeof(short) || clr == typeof(ushort) || clr == typeof(byte) || clr == typeof(sbyte))
+            || clr == typeof(short) || clr == typeof(ushort) || clr == typeof(byte) || clr == typeof(sbyte)
+            || clr == typeof(bool))
         {
             _il.Emit(OpCodes.Ldloc, valueLocal);
             _il.Emit(OpCodes.Ldloc, valueLocal);
             _il.Emit(OpCodes.Ceq);          // 0 per NaN, 1 altrimenti
             _il.Emit(OpCodes.Ldc_I4_0);
             _il.Emit(OpCodes.Ceq);          // inverte: 1 per NaN
+            _il.Emit(OpCodes.Neg);          // 1 → -1 (canone booleano BASIC)
             return;
         }
         if (clr == typeof(string) || !clr.IsValueType)
@@ -416,6 +923,7 @@ public sealed partial class IlProgramCompiler
             _il.Emit(OpCodes.Ldloc, valueLocal);
             _il.Emit(OpCodes.Ldnull);
             _il.Emit(OpCodes.Ceq);
+            _il.Emit(OpCodes.Neg);          // canone -1/0: `true` (bool 1) → -1
             return;
         }
         _il.Emit(OpCodes.Ldc_I4_0);

@@ -223,6 +223,28 @@ public sealed partial class Compiler
         // viene salvato in una variabile locale temporanea.
         BeginScope();
         VisitExpression(stmt.Expression);
+        /* Selettore con tipo STATICO DATA (`DIM d AS DATE`, `SELECT CASE d`): il bytecode
+         * non conserva il tipo (uno slot DATE è un OADate double), quindi lo si riporta
+         * alla forma data/ora (DATEADD("d", 0, <data>), lo stesso ordine della coercizione
+         * in Compiler.Assign/operatore IS) — così `CASE IS DATE` vede il KIND data e, su un
+         * DATE vuoto (seriale 0 → DateTime con ToOADate 0), risponde 0 come IL/C99Native
+         * ("né data né numero", canone §3.1.1). Senza, il selettore restava un double nudo
+         * e `IS DATE` rispondeva 0 anche sulla data valorizzata (probe sdy: PCode/VM-C
+         * "num", IL/C99Native "date"). Un selettore numerico non si tocca. */
+        if (CompilerInferExpressionType(stmt.Expression) is DateType or DateTimeType
+            && !IsDateProducingExpr(stmt.Expression))
+        {
+            EmitConstant("d");
+            EmitConstant(0.0);
+            VisitExpression(stmt.Expression);
+            EmitByte((byte)OpCode.OP_CALL_BUILTIN);
+            EmitShort((ushort)BuiltInFunction.DATEADD);
+            EmitByte(3);
+        }
+        else
+        {
+            VisitExpression(stmt.Expression);
+        }
         var selectLocal = new Token(TokenKind.Identifier, "__select_expr", null, SourcePosition.Unknown);
         AddLocal(selectLocal);
         var selectExprIndex = _locals.Count - 1;

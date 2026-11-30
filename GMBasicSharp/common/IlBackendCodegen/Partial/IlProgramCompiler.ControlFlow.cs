@@ -20,13 +20,54 @@ namespace Basic.IlBackend;
 public sealed partial class IlProgramCompiler
 {
 
-    private void EmitCaseTestMatches(CaseTest test, LocalBuilder valueLocal, bool isString)
+    /// <summary>
+    /// Vero se il test <c>CASE</c> va valutato come CONDIZIONE sul selettore-flag di
+    /// <c>SELECT CASE TRUE</c> (`-1`/`0`):
+    /// <list type="bullet">
+    /// <item><c>CASE &lt;espressione&gt;</c> (valore, pattern, <c>CASE x = 7</c>): la
+    /// condizione è l'espressione;</item>
+    /// </list>
+    /// <c>CASE IS &lt;tipo&gt;</c> è invece un test sul SOGGETTO (il suo tipo runtime, come
+    /// nel MATCH): non una condizione sul flag.
+    /// </summary>
+    private static bool IsTrueSelectorTest(CaseTest test, LocalBuilder valueLocal) =>
+        valueLocal.LocalType == typeof(int) && test is not CaseTypePattern;
+
+    /// <summary>
+    /// Emette il test di UNA clausola <c>CASE</c>: lascia sullo stack un valore -1/0 (canone
+    /// booleano BASIC) che il chiamante consuma con <c>Brtrue</c>.
+    /// </summary>
+    /// <param name="valueLocal">local del selettore (double/string/object/int32 flag).</param>
+    /// <param name="isString">il selettore è una STRINGA (confronti testuali).</param>
+    /// <param name="selectIsDate">il selettore è una DATA (local <c>DateTime</c>): gli
+    /// operandi dei test di VALORE vengono portati a data, altrimenti i confronti
+    /// <c>clt/cgt/ceq</c> tra <c>DateTime</c> e <c>double</c> sono IL NON VALIDO.</param>
+    private void EmitCaseTestMatches(CaseTest test, LocalBuilder valueLocal, bool isString,
+        bool selectIsDate = false)
     {
+        /* Selettore BOOLEANO (`SELECT CASE TRUE`): il soggetto è la condizione, non un
+         * valore da confrontare. Canonico per le 4 gambe: il caso vale se il test è VERO
+         * (`CASE 0`, `CASE 1`, `CASE (1 = 2)` NON scattano; `CASE -1`, `CASE 3 = 3`,
+         * `CASE IS > 5` sì). `CASE x = 7` (CaseComparison) è già il confronto completo. */
+        if (IsTrueSelectorTest(test, valueLocal))
+        {
+            EmitSelectConditionTest(test, valueLocal);
+            return;
+        }
         switch (test)
         {
             case CaseValue cv:
+                if (selectIsDate)
+                {
+                    EmitCaseSelectorAsValue(valueLocal);
+                    if (TryEmitCaseBitOperand(cv.Value)) break;
+                    EmitCaseOperandAsSelectValue(cv.Value, true, false);
+                    EmitComparisonOnStackValues(TokenKind.Equal, false);
+                    break;
+                }
                 _il.Emit(OpCodes.Ldloc, valueLocal);
-                EmitExpression(cv.Value);
+                if (TryEmitCaseBitOperand(cv.Value)) break;
+                EmitCaseOperandAsSelectValue(cv.Value, selectIsDate, isString);
                 EmitComparisonOnStackValues(TokenKind.Equal, isString);
                 break;
 
@@ -34,6 +75,24 @@ public sealed partial class IlProgramCompiler
             {
                 var failLabel = _il.DefineLabel();
                 var doneLabel = _il.DefineLabel();
+                /* Selettore DATA: lo STACK deve avere `[selettore][operando]` — `clt/cgt/[xor]`
+                 * di EmitComparison valutano `sinistra OP destra` con la SINISTRA in cima
+                 * (come EmitBinaryExpression, che spinge prima la destra). */
+                if (selectIsDate)
+                {
+                    EmitCaseSelectorAsValue(valueLocal);
+                    EmitCaseOperandAsSelectValue(cr.Start, true, false);
+                    EmitComparisonOnStackValues(TokenKind.GreaterEqual, false);
+                    _il.Emit(OpCodes.Brfalse, failLabel);
+                    EmitCaseSelectorAsValue(valueLocal);
+                    EmitCaseOperandAsSelectValue(cr.End, true, false);
+                    EmitComparisonOnStackValues(TokenKind.LessEqual, false);
+                    _il.Emit(OpCodes.Br, doneLabel);
+                    _il.MarkLabel(failLabel);
+                    _il.Emit(OpCodes.Ldc_I4_0);
+                    _il.MarkLabel(doneLabel);
+                    break;
+                }
                 _il.Emit(OpCodes.Ldloc, valueLocal);
                 EmitExpression(cr.Start);
                 EmitComparisonOnStackValues(TokenKind.GreaterEqual, isString);
@@ -49,6 +108,13 @@ public sealed partial class IlProgramCompiler
             }
 
             case CaseComparison cc:
+                if (selectIsDate)
+                {
+                    EmitCaseSelectorAsValue(valueLocal);
+                    EmitCaseOperandAsSelectValue(cc.Value, true, false);
+                    EmitComparisonOnStackValues(cc.Operator.Kind, false);
+                    break;
+                }
                 _il.Emit(OpCodes.Ldloc, valueLocal);
                 EmitExpression(cc.Value);
                 EmitComparisonOnStackValues(cc.Operator.Kind, isString);
@@ -62,7 +128,7 @@ public sealed partial class IlProgramCompiler
                 // Il binding della cattura è gestito dal chiamante (MATCH); qui serve solo
                 // il test di uguaglianza col valore del pattern.
                 _il.Emit(OpCodes.Ldloc, valueLocal);
-                EmitExpression(cvp.PatternValue);
+                EmitCaseValueOperand(cvp.PatternValue);
                 EmitComparisonOnStackValues(TokenKind.Equal, isString);
                 break;
 
@@ -72,21 +138,563 @@ public sealed partial class IlProgramCompiler
     }
 
     /// <summary>
-    /// Test <c>CASE IS &lt;tipo&gt;</c> sul local del soggetto, con semantica di KIND
-    /// runtime (NUMERO / STRINGA / NIL), non di tipo statico CLR: un soggetto numerico
-    /// (double, int, single, …) supera un test su QUALUNQUE tipo numerico; una stringa
-    /// supera STRING; NIL/NOTHING è gestito come <c>CASE IS NOTHING</c>. Altri tipi sono
-    /// rifiutati esplicitamente (parità con parser/emitter nativi).
+    /// Test di un <c>CASE</c> di <c>SELECT CASE TRUE</c>: il caso vale se la CONDIZIONE è
+    /// vera (<c>!= 0</c>), come nelle 4 gambe. Il flag -1 del selettore non entra nel test:
+    /// <list type="bullet">
+    /// <item><c>CASE &lt;espr&gt;</c> (<c>CASE x</c>, <c>CASE (3 = 3)</c>) e <c>CASE x = 7</c>
+    /// (parser: <see cref="CaseComparison"/> con <c>=</c>): verità dell'espressione;</item>
+    /// <item><c>CASE IS &gt; x</c> / <c>CASE lo TO hi</c>: verità dei confronti sul FLAG
+    /// (1/0 ≠ 0, il selettore è vero);</item>
+    /// <item><c>CASE IS &lt;tipo&gt;</c>: il test di tipo sul SOGGETTO.</item>
+    /// </list>
     /// </summary>
+    private static Expr UnwrapGrouping(Expr e) => e is GroupingExpr g ? UnwrapGrouping(g.Expression) : e;
+
+    /// <summary>
+    /// Valore di un <c>CASE</c> da confrontare col selettore. Un'ESPRESSIONE calcolata
+    /// (<c>CASE x &gt; 1</c>) non è un valore ma una condizione: il CLR la produce come
+    /// <c>bool</c>, che confrontato col locale double sarebbe IL di tipo misto (ILOptim
+    /// "typeL == typeR"). La sua VERITÀ (0/1) è invece un valore confrontabile: un selettore
+    /// double 0/1 la eguaglia, e un selettore non numerico non può eguagliarla.
+    /// </summary>
+    private void EmitCaseValueOperand(Expr value)
+    {
+        EmitExpression(value);
+        if (UnwrapGrouping(value) is BinaryExpr) EmitSelectResultTruth();
+    }
+
+    /// <summary>
+    /// Converte sullo stack il valore di un operando <c>CASE</c> nella forma confrontabile
+    /// col SELETTORE del <c>SELECT CASE</c> (canone: confronto reale col selettore).
+    /// <list type="bullet">
+    /// <item>selettore DATA (local <c>DateTime</c>): il valore diventa data
+    /// (<see cref="IlRuntime.ToDateTime"/>, OADate/seriali e testo ISO compresi);</item>
+    /// <item>operando DINAMICO su selettore numerico: <see cref="IlRuntime.ToDouble"/> (un
+    /// testo non numerico vale 0), così un <c>CASE 0 TO 10</c> resta un confronto numerico;</item>
+    /// <item>altrimenti: il valore così com'è (stesso tipo CLR del locale).</item>
+    /// </list>
+    /// </summary>
+    private void EmitCaseOperandAsSelectValue(Expr value, bool selectIsDate, bool selectIsString)
+    {
+        if (selectIsDate)
+        {
+            /* Il confronto avviene su OADate (double): `clt/cgt/ceq` su System.DateTime non
+             * sono accettati dal verificatore in tutti i casi (InvalidProgramException sul
+             * `CASE 1` di un selettore DATA). Stesso canone del binario `=`/`>`/… che usa
+             * `IlRuntime.ToOADate` su entrambi gli operandi. */
+            EmitObjectBoxedArgument(value);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDateTime), typeof(object)));
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToOADate), typeof(DateTime)));
+            return;
+        }
+        if (selectIsString) { EmitExpression(value); return; }
+        var t = NormalizeInferredType(InferType(value));
+        if (IlConversion.IsNumeric(t) || t is BitType)
+        {
+            EmitExpression(value);
+            var clr = DataTypeMapper.Map(t, _types, _classTypes);
+            if (clr != _types.Double) IlConversion.EmitConvert(_il, _types, t, clr, _types.Double);
+            return;
+        }
+        EmitExpression(value);
+    }
+
+    /// <summary>Spinge il SELETTORE del <c>SELECT CASE</c> come OADate (double) quando il
+    /// selettore è una data: è la forma su cui si confrontano i `CASE` (vedi
+    /// <see cref="EmitCaseOperandAsSelectValue"/>).</summary>
+    private void EmitCaseSelectorAsValue(LocalBuilder valueLocal)
+    {
+        _il.Emit(OpCodes.Ldloc, valueLocal);
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToOADate), typeof(DateTime)));
+    }
+
+    /// <summary>
+    /// Lato di <c>CASE lo TO hi</c> sul selettore di <c>SELECT CASE TRUE</c>, lasciato come
+    /// VALORE double (è ciò che si confronta con lo zero del range) e non come test di verità:
+    /// <list type="bullet">
+    /// <item>numero/variabile numerica: convertito a double;</item>
+    /// <item>ANY o testo: <c>IlRuntime.ToDouble</c> (il testo non numerico vale 0);</item>
+    /// <item>espressione calcolata (<c>CASE (1 = 1) TO ...</c>): il CLR la produce come
+    /// <c>bool</c>: la sua verità 0/1.</item>
+    /// </list>
+    /// </summary>
+    private void EmitSelectRangeSide(Expr side)
+    {
+        var inner = UnwrapGrouping(side);
+        if (inner is BinaryExpr) { EmitSelectTrueOperand(inner); return; }
+        EmitExpression(side);
+        var type = NormalizeInferredType(InferType(inner));
+        if (type is ByteType or SByteType or BitType or IntegerType or UIntegerType
+            or LongType or ULongType or QuadType or UQuadType or DoubleType or SingleType
+            or CurrencyType)
+        {
+            var clr = DataTypeMapper.Map(type, _types, _classTypes);
+            if (clr != _types.Double) IlConversion.EmitConvert(_il, _types, type, clr, _types.Double);
+            return;
+        }
+        /* ANY / testo / altro valore boxato: lo zero del valore (un testo non numerico vale 0).
+         * Il chiamante paga la conversione solo quando serve. */
+        EmitObjectBoxedArgument(inner);
+        _il.Emit(OpCodes.Call, _types.IlRuntimeToDoubleMethod);
+    }
+
+    private void EmitSelectConditionTest(CaseTest test, LocalBuilder flagLocal)
+    {
+        /* Il parser avvolge in parentesi il test (`CASE (1 = 2)` → GroupingExpr): la forma
+         * interna è quella da emettere, altrimenti InferType del raggruppamento decide il
+         * tipo sbagliato e la verità esce 0 (→ UnwrapGrouping). `CASE IS <tipo>` non arriva
+         * qui: è il test di tipo sul soggetto (vedi IsTrueSelectorTest). */
+        switch (test)
+        {
+            case CaseValue cv:
+                EmitSelectTrueOperand(UnwrapGrouping(cv.Value));
+                break;
+
+            case CaseValuePattern cvp:
+                EmitSelectTrueOperand(UnwrapGrouping(cvp.PatternValue));
+                break;
+
+            case CaseComparison { Operator.Kind: TokenKind.Equal } eqTest:
+                EmitSelectTrueOperand(UnwrapGrouping(eqTest.Value));
+                break;
+
+            case CaseComparison cc:
+            {
+                /* `CASE IS > x` (e altri operatori): il selettore è il flag vero; il confronto
+                 * `-1 > x` è la condizione, e il caso vale se il confronto è VERO. Il flag va
+                 * portato nel formato double prima del confronto (int32 vs double = IL
+                 * invalido: ILOptim "typeL == typeR"). */
+                _il.Emit(OpCodes.Ldc_I4_M1);
+                _il.Emit(OpCodes.Conv_R8);
+                EmitDoubleArgument(cc.Value);
+                EmitComparison(cc.Operator.Kind);
+                break;
+            }
+
+            case CaseRange cr:
+            {
+                /* Il flag del selettore è VERO: il caso vale se il flag cade in [lo, hi].
+                 * I lati del range sono VALORI (variabile, confronto, ANY): si spingono sullo
+                 * stack NEL LORO TIPO e si confrontano col flag -1 dello stesso tipo. Un
+                 * `EmitSelectApprox` (test di verità) non è un valore e lascerebbe lo stack
+                 * vuoto al confronto. */
+                var flagTrueVal = _il.DefineLabel();
+                var flagDone = _il.DefineLabel();
+                EmitSelectRangeSide(cr.Start);
+                _il.Emit(OpCodes.Ldc_I4_M1);
+                _il.Emit(OpCodes.Conv_R8);
+                EmitComparison(TokenKind.LessEqual);        // lo <= -1
+                _il.Emit(OpCodes.Brfalse, flagDone);
+                EmitSelectRangeSide(cr.End);
+                _il.Emit(OpCodes.Ldc_I4_M1);
+                _il.Emit(OpCodes.Conv_R8);
+                EmitComparison(TokenKind.GreaterEqual);     // hi >= -1
+                _il.Emit(OpCodes.Brfalse, flagDone);
+                _il.Emit(OpCodes.Ldc_I4_M1);
+                _il.Emit(OpCodes.Br, flagTrueVal);
+                _il.MarkLabel(flagDone);
+                _il.Emit(OpCodes.Ldc_I4_0);
+                _il.MarkLabel(flagTrueVal);
+                break;
+            }
+
+            case CaseTypePattern:
+                /* Il selettore di `SELECT CASE TRUE` è un flag, non un valore tipizzato:
+                 * `CASE IS <tipo>` vale come il flag (vero = -1). */
+                _il.Emit(OpCodes.Ldloc, flagLocal);
+                break;
+
+            default:
+                throw new NotSupportedException(
+                    $"Backend IL: test CASE '{test.GetType().Name}' non supportato su SELECT CASE TRUE.");
+        }
+    }
+
+    /// <summary>
+    /// Operando di un test nel dominio del FLAG di <c>SELECT CASE TRUE</c> (vedi
+    /// <see cref="EmitSelectStatement"/>): porta sullo stack la VERITÀ della condizione —
+    /// <c>1</c> se vera, <c>0</c> se falsa — per qualunque tipo (numero, stringa, ANY,
+    /// confronto, <c>IS</c>). È il canone delle altre gambe: <c>CASE 0</c> e
+    /// <c>CASE (1 = 2)</c> non scattano, <c>CASE -1</c>, <c>CASE (3 = 3)</c> e
+    /// <c>CASE x IS INTEGER</c> (x numerico) sì.
+    /// </summary>
+    private void EmitSelectTrueOperand(Expr value)
+    {
+        var inner = value is GroupingExpr grp ? grp.Expression : value;
+        /* Costante NOTA (`CASE 0`): la verità si decide a compile time — nessun valore da
+         * valutare. Un `conv.r8` su un valore già double (`a = 7`) era un `ceq` double/double
+         * VALIDO solo per caso; qui la forma è esplicita. */
+        if (TryEmitConstantTruth(inner)) return;
+        /* TEST di tipo (`x IS STRING`, …): dentro un `CASE` il valore è una VERITÀ. Un solo
+         * emettitore, <see cref="EmitTrueCondValue"/>: decide sul KIND del VALORE
+         * (`IsStringKindRuntime`/`IsNumericKindRuntime`, senza `box` del tipo statico — su un
+         * `DIM a AS ANY` il tipo dedotto è TEXT e il `box Double` produceva IL non valido,
+         * probe mt4/mt7/mt8). PRIMA del ramo dei confronti: `IS` è un `BinaryExpr` e
+         * il filtro `not TokenKind.Is` lo lasciava a questo emettitore — con due produttori
+         * della stessa verità qualunque correzione restava inefficace.
+         * Il flag del selettore è 0/-1: un `bool` (verità di un KIND) basta a `Brtrue`. */
+        if (inner is BinaryExpr { Op.Kind: TokenKind.Is } isTypeBinary)
+        {
+            EmitTrueCondValue(isTypeBinary, isTypeTest: true);
+            return;
+        }
+        /* CONFRONTI e combinazioni logiche (AND/OR): il valore sullo stack è già la VERITÀ
+         * dell'istruzione CLR che lo produce (`ceq`/`clt`/`cgt`, `and`/`or`), idonea a
+         * `Brtrue` — nessuna normalizzazione. Un `ceq` su `bool`, che il tipico sorgente
+         * scriverebbe come `(a == b) == 0/1`, sarebbe però riscritto dal pass SimplifyInsts
+         * di ILOptim (`((x op y) == 0)` → `x !op y`) e il ternario verità/falso non verrebbe
+         * più valutato: la semantica sarebbe quella dell'IL NON ottimizzato. */
+        if (inner is BinaryExpr binary)
+        {
+            EmitExpression(binary);
+            /* `AND`/`OR` sono BITWISE in BASIC (il canone di tutte le gambe): un indice
+             * temporaneo resta 1/-1, un terzo valore no — il test deve essere `!= 0`. */
+            if (binary.Op.Kind is TokenKind.And or TokenKind.Or)
+            {
+                _il.Emit(OpCodes.Ldc_I4_0);
+                _il.Emit(OpCodes.Cgt_Un);
+            }
+            return;
+        }
+        /* BIT, BOOLEANO o TEST di un valore ANY (`CASE b` con `b AS BIT`, `CASE x IS INTEGER`,
+         * `CASE <espressione ANY>`): la verità va chiesta al `IlRuntime.ToTruthy(object)`, come
+         * per i numeri. NON a `EmitSelectApproxByType`: per un bool finito in un object quel
+         * ramo emetteva `conv.u1` su un RIFERIMENTO (InvalidProgram) e per un test di tipo
+         * `conv.r8` su un bool (confronto bool/double = ILOptim "typeL == typeR", probe sp6).
+         * Il testo resta sul ramo APPROX della verità testuale ("" → falso). */
+        if (NonTestTextValue(inner))
+        {
+            /* BIT o NULL: int32/bool già sullo stack; si boxa (il runtime accetta null). Il
+             * test di tipo non arriva qui (ramo `IS` sopra). */
+            EmitExpression(inner);
+            var truthClr = DataTypeMapper.Map(NormalizeInferredType(InferType(inner)), _types, _classTypes);
+            if (truthClr.IsValueType) _il.Emit(OpCodes.Box, truthClr);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToTruthy), typeof(object)));
+            return;
+        }
+        if (NormalizeInferredType(InferType(inner)) is not StringType)
+        {
+            /* Verità 1/0 di qualunque valore boxato (anche `-1` del canone BIT) — valore
+             * numerico, non più il flag di confronto. Il `box` è OBBLIGATORIO: senza, il
+             * riferimento restava sullo stack e il JIT rifiutava il metodo. */
+            EmitExpression(inner);
+            if (DataTypeMapper.Map(NormalizeInferredType(InferType(inner)), _types, _classTypes) is { } vt && vt.IsValueType)
+                _il.Emit(OpCodes.Box, vt);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToTruthy), typeof(object)));
+            return;
+        }
+        EmitExpression(value);
+        /* Verità TESTUALE, canone UNICO delle 4 gambe (`PCodeTruthy`, C99Native
+         * `gmb_val_is_true_textual`): "" e NIL sono FALSI, "FALSE" è falso, un testo NON
+         * numerico è VERO (solo lo zero numerico è falso). Prima `ToDouble` riduceva "x" a 0
+         * → su IL `CASE "x"` NON scattava mentre PCode/VM-C/C99Native dicevano vero. */
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToTruthy), typeof(object)));
+        return;
+    }
+
+    /// <summary>
+    /// VERITÀ di un valore (<c>CASE &lt;espressione&gt;</c> in <c>SELECT/MATCH TRUE</c> e
+    /// condizione di un <c>IF</c>) secondo il canone comune delle 4 gambe: confronto/test di
+    /// tipo → la loro verità (bool CLR); valore di tipo noto → verità boxata
+    /// <see cref="IlRuntime.ToTruthy"/>, che per una STRINGA segue
+    /// <see cref="IlRuntime.ToTruthyTextual"/> ("" → falso, "x" → vero).
+    /// </summary>
+    private void EmitTruthOperand(Expr value)
+    {
+        var inner = UnwrapGrouping(value);
+        /* La VERITÀ di un test di tipo è un valore: per un `IS <tipo>` il KIND del valore
+         * boxato (mai un `box` col tipo statico a euristica, probe mt4/mt7). */
+        if (inner is BinaryExpr { Op.Kind: TokenKind.Is })
+        {
+            EmitTrueCondValue(inner, isTypeTest: true);
+            return;
+        }
+        if (inner is BinaryExpr) { EmitExpression(inner); return; }
+        EmitExpression(inner);
+        var clr = DataTypeMapper.Map(NormalizeInferredType(InferType(inner)), _types, _classTypes);
+        if (clr.IsValueType) _il.Emit(OpCodes.Box, clr);
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToTruthy), typeof(object)));
+    }
+
+    /// <summary>
+    /// Verità di un valore usato come CONDIZIONE di un <c>CASE</c>
+    /// (<c>SELECT CASE TRUE : CASE &lt;cond&gt;</c>, <c>MATCH TRUE</c>) come VALORE CLR puro
+    /// <c>1/0</c> (non il canone -1/0): il caso scatta se è <c>1</c>.
+    /// <para>
+    /// Ogni forma è decisa sul VALORE boxato e non sul tipo statico dell'espressione:
+    /// <list type="bullet">
+    /// <item><c>x IS &lt;tipo&gt;</c> / <c>x IS NOTHING</c>: i KIND del runtime
+    /// (<c>IsStringKind</c>/<c>IsNumericKind</c>/<c>IsNilKind</c>, gli stessi di
+    /// <c>CASE IS &lt;tipo&gt;</c> e delle altre gambe). Prima si passava dal tipo CLR del
+    /// soggetto: un <c>DIM a AS ANY</c> poteva emettere <c>box Double</c> su una stringa
+    /// (IL non valido, probe mt4/mt7);</item>
+    /// <item>confronto/logica: la verità CLR già prodotta dall'operatore;</item>
+    /// <item>qualunque altro valore: <see cref="IlRuntime.IsTruthyKind"/>, il canone comune
+    /// (testo <c>""</c>/<c>"False"</c> falso, testo non numerico vero).</item>
+    /// </list>
+    /// </para>
+    /// </summary>
+    private void EmitTrueCondValue(Expr value, bool isTypeTest = false)
+    {
+        var inner = UnwrapGrouping(value);
+        if (inner is BinaryExpr { Op.Kind: TokenKind.Is } isBinary)
+        {
+            /* Il valore resta un `object` (lo stack può contenere il local del soggetto,
+             * già object per un ANY): un `box <tipo statico>` era IL non valido quando
+             * il tipo dedotto non era quello reale (probe mt4/mt7: `box Double` su una
+             * stringa). I KIND leggono il valore com'è. */
+            EmitExpression(isBinary.Left);
+            var target = NormalizeInferredType(isBinary.Right is TypeExpr te ? te.Type : new NilType());
+            if (target is NilType)
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsNilKindRuntime), typeof(object)));
+            else if (target is StringType)
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsStringKindRuntime), typeof(object)));
+            else if (IlConversion.IsNumeric(target))
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsNumericKindRuntime), typeof(object)));
+            else
+            {
+                /* CLASS/collezioni: test di ISTANZA sul valore (vale sia per object che per un
+                 * riferimento tipizzato). */
+                _il.Emit(OpCodes.Isinst, DataTypeMapper.Map(target, _types, _classTypes));
+                _il.Emit(OpCodes.Ldnull);
+                _il.Emit(OpCodes.Cgt_Un);
+            }
+        }
+        else if (inner is BinaryExpr || inner is UnaryExpr { Op.Kind: TokenKind.Not })
+        {
+            /* Confronto/logica: la verità CLR è già il risultato dell'operatore. */
+            EmitExpression(inner);
+        }
+        else
+        {
+            /* Valore: verità boxata (canone testuale compreso). */
+            EmitExpression(inner);
+            var truthClr = DataTypeMapper.Map(NormalizeInferredType(InferType(inner)), _types, _classTypes);
+            if (truthClr.IsValueType) _il.Emit(OpCodes.Box, truthClr);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToTruthy), typeof(object)));
+        }
+        /* VERITÀ come valore CLR puro (1/0, zero = falso). Sullo stack c'è un int32 o un
+         * bool: `ldc.i4.0; cgt.un` è nello stesso tipo (niente `conv.i4`/double, che ILOptim
+         * ripiegava in un confronto INT/NInt, probe is_mt/mt4). */
+        _il.Emit(OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Cgt_Un);
+        _il.Emit(OpCodes.Conv_I4);
+    }
+
+    /// <summary>
+    /// Vero se il valore <paramref name="value"/> va giudicato con
+    /// <see cref="IlRuntime.ToTruthy(object)"/> (verità di un valore BOXATO) e non con i rami
+    /// numerico/testuale di <see cref="EmitSelectTrueOperand"/>: BIT/booleano (il bool CLR non
+    /// è un double e finito in un object romperebbe l'IL), NULL, test di tipo (<c>IS</c>,
+    /// <c>IS NOTHING</c>, che il CLR produce come <c>bool</c>) e qualunque valore la cui verità
+    /// è già l'esito di un'operazione CLR.
+    /// </summary>
+    private bool NonTestTextValue(Expr value)
+    {
+        /* Il raggruppamento è trasparente: `CASE (a IS STRING)` è il test `a IS STRING`. */
+        if (value is GroupingExpr g) return NonTestTextValue(g.Expression);
+        var t = NormalizeInferredType(InferType(value));
+        if (t is BitType or NilType) return true;
+        var clr = DataTypeMapper.Map(t, _types, _classTypes);
+        return clr == typeof(bool);
+    }
+
+    /// <summary>
+    /// Se <paramref name="value"/> è una costante nota (letterale numerico/booleano, anche
+    /// dentro parentesi), lascia sullo stack la sua VERITÀ <c>1</c>/<c>0</c> e ritorna vero.
+    /// Il letterale <c>NumberExpr</c> di un confronto booleano vale -1/0 (canone BASIC); un
+    /// numero nudo la propria verità (<c>≠ 0</c>).
+    /// </summary>
+    private bool TryEmitConstantTruth(Expr value)
+    {
+        switch (value)
+        {
+            case GroupingExpr g:
+                return TryEmitConstantTruth(g.Expression);
+            case BooleanExpr b:
+                _il.Emit(b.Value ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                return true;
+            case NumberExpr n:
+                _il.Emit(n.Value != 0.0 ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                return true;
+            case StringExpr s:
+                _il.Emit(s.Value.Length > 0 ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Vero se <paramref name="value"/> è un'espressione di soli letterali (anche dentro
+    /// parentesi): il suo valore è noto a compile time, quindi non è un selettore dinamico
+    /// da confrontare a runtime.
+    /// </summary>
+    private static bool IsLiteralExpression(Expr value) => value switch
+    {
+        NumberExpr or StringExpr or NilExpr => true,
+        /* `TRUE`/`FALSE` in un CONFRONTO (`CASE TRUE`, `SELECT CASE TRUE : CASE a = TRUE`)
+         * sono una condizione, non un valore noto a compile time: il selettore va valutato
+         * a runtime come le altre gambe. Solo un `TRUE` NURO come caso è la verità 1. */
+        BooleanExpr => false,
+        GroupingExpr g => IsLiteralExpression(g.Expression),
+        _ => false
+    };
+
+    /// <summary>
+    /// Letterale per i CASI di <c>SELECT CASE</c>: come <see cref="IsLiteralExpression"/> ma
+    /// il BIT letterale (<c>CASE TRUE</c>) è un valore noto.
+    /// </summary>
+    private static bool IsCaseLiteralExpression(Expr value) => value switch
+    {
+        BooleanExpr => true,
+        GroupingExpr g => IsCaseLiteralExpression(g.Expression),
+        _ => IsLiteralExpression(value)
+    };
+
+    /// <summary>
+    /// Il caso di un <c>SELECT CASE &lt;valore&gt;</c> che RAPPRESENTA un BIT
+    /// (<c>CASE a = TRUE</c>): è già una CONDIZIONE completa, non <c>a == BIT</c>. Emette
+    /// la condizione una volta sola e la riporta alla verità 1/0 (l'uguaglianza col selettore
+    /// la fa il chiamante). Ritorna falso per le altre forme.
+    /// </summary>
+    private bool TryEmitCaseBitOperand(Expr value)
+    {
+        if (value is not BinaryExpr { Op: { Kind: TokenKind.Equal } }) return false;
+        EmitExpression(value);
+        EmitSelectResultTruth();
+        return true;
+    }
+
+    /// <summary>
+    /// Stima il tipo CLR di un valore DINAMICO pre-compilato (IlRuntime.DynamicEquals e simili
+    /// restituiscono double <c>-1.0/0.0</c>): serve a normalizzare la verità con un confronto
+    /// nello STESSO tipo. Solo le costanti hanno un tipo noto; tutto il resto è double.
+    /// </summary>
+    private static DataType DynamicValueType(Expr value) => value switch
+    {
+        GroupingExpr g => DynamicValueType(g.Expression),
+        BooleanExpr => new BitType(),
+        _ => new DoubleType()
+    };
+    /// <summary>
+    /// Come <see cref="EmitSelectTrueOperand"/> ma per un valore GIÀ valutato e lasciato
+    /// sullo stack (usato dai confronti/range dei test CASE TRUE): il valore è immediato,
+    /// la verità dipende dal tipo inferito.
+    /// </summary>
+    private void EmitSelectApprox(Expr value) =>
+        EmitSelectApproxByType(NormalizeInferredType(InferType(value)));
+
+    private void EmitSelectApproxOf(Expr value) =>
+        EmitSelectApproxByType(NormalizeInferredType(InferType(value)));
+
+    /// <summary>
+    /// Porta il valore lasciato sullo stack nella VERITÀ booleana del canone
+    /// (<c>1</c> = vero, <c>0</c> = falso): unico punto di normalizzazione dei test
+    /// <c>CASE</c> dei selettori booleani (<see cref="EmitCaseTestMatches"/>). Un unico
+    /// predicato <c>valore ≠ 0</c> copre tutte le forme che le gambe producono — bool/int32
+    /// <c>1/0</c>, int32 <c>-1/0</c>, double <c>-1.0/0</c> dei confronti dinamici. Il
+    /// confronto va fatto nel TIPO CLR reale del valore sullo stack: un <c>ceq</c> fra
+    /// int32 e double è IL di tipo misto (ILOptim "typeL == typeR" → InvalidProgram).
+    /// </summary>
+    private void EmitSelectApproxByType(DataType type)
+    {
+        var normalized = NormalizeInferredType(type);
+        var clr = DataTypeMapper.Map(normalized, _types, _classTypes);
+        /* Un valore NON ancora sullo stack nasce `ldc.i4.0` = StackType.NInt: il confronto
+         * `valore != 0` va fatto con un `0` dello stesso tipo (`conv.i8` → 0 int64). La
+         * conversione a double è solo per i valori che arrivano come double. */
+        if (clr == typeof(bool))
+        {
+            /* bool CLR 1/0 già: verità = 1/0 così com'è (niente `conv.r8`). */
+            return;
+        }
+        if (clr != typeof(int) && clr != typeof(long))
+        {
+            /* Il valore può arrivare come double (confronti, numeri) o boxed (ANY): porta la
+             * verità nel tipo CLR REALE — un `ceq` fra int32 e double è IL di tipo misto. */
+            IlConversion.EmitConvert(_il, _types, normalized, clr, _types.Double);
+        }
+        if (clr == typeof(double))
+        {
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Conv_R8);
+            _il.Emit(OpCodes.Cgt_Un);
+            _il.Emit(OpCodes.Conv_I4);      // bool 1/0 → int32 (verità del canone)
+            return;
+        }
+        /* `valore != 0` in UN confronto (`cgt.un` con 0): la candena `ceq 0; xor 1` verrebbe
+         * riscritta dal pass SimplifyInsts di ILOptim (`(x op 0) == 0` → `x op 0`, `== 1` →
+         * `x op 0`) e la normalizzazione sparirebbe — la semantica deve essere quella del
+         * binario finale, non dell'IL non ottimizzato. */
+        _il.Emit(OpCodes.Ldc_I4_0);
+        if (clr is { } t && t != typeof(int))
+        {
+            /* Zero nel TIPO del valore (un `ldc.i4.0` è StackType.NInt): un locale int è
+             * già int32 e il confronto `cgt.un` con NInt è ammesso da ILOptim. */
+            if (t == typeof(bool)) _il.Emit(OpCodes.Conv_U1);
+            else if (t == typeof(long)) _il.Emit(OpCodes.Conv_I8);
+            else if (t == typeof(short)) _il.Emit(OpCodes.Conv_I2);
+            else if (t == typeof(byte) || t == typeof(sbyte)) _il.Emit(OpCodes.Conv_U1);
+        }
+        _il.Emit(OpCodes.Cgt_Un);
+        _il.Emit(OpCodes.Conv_I4);      // bool 1/0 → int32 (verità del canone)
+    }
+
+    /// <summary>
+    /// Riduce a verità 1/0 un test <c>CASE</c> già emesso (è un <c>bool</c> CLR o un int32
+    /// <c>-1/0</c>): <c>conv.i4</c> + <c>cgt.un 0</c>. Un <c>ceq 0; xor 1</c> verrebbe
+    /// riscritto dal pass SimplifyInsts di ILOptim (<c>(x op 0) == 0</c> → <c>x op 0</c>,
+    /// <c>== 1</c> → <c>x op 0</c>): la semantica deve essere quella del binario finale.
+    /// </summary>
+    private void EmitSelectResultTruth()
+    {
+        /* Il test arriva come bool CLR (sottotipo bool, int32 sullo stack) o come int32 -1/0:
+         * il confronto `!= 0` è fatto con un zero int32 (già lo stesso tipo). */
+        _il.Emit(OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Cgt_Un);
+        _il.Emit(OpCodes.Conv_I4);
+    }
+
     private void EmitMatchTypeTest(DataType targetType, LocalBuilder valueLocal)
     {
+        EmitMatchTypeTestRaw(targetType, valueLocal);
+        /* I rami di <see cref="EmitMatchTypeTestRaw"/> lasciano già il canone -1/0
+         * (costanti `ldc.i4.m1/0`, oppure `IsNumericKind` … `neg`): nessuna
+         * normalizzazione ulteriore — un `ceq 0; neg` sarebbe SEMPRE falso (e
+         * riscritto da SimplifyInsts di ILOptim). */
+    }
+
+    private void EmitMatchTypeTestRaw(DataType targetType, LocalBuilder valueLocal)
+    {
         var target = NormalizeInferredType(targetType);
+        /* `CASE IS <tipo>` sul selettore-flag di `SELECT CASE TRUE`: il soggetto è il flag
+         * `-1`, che è NUMERICO — esattamente come il selettore `SELECT CASE 3` (double).
+         * Semantica unica delle 4 gambe: IL risponde qui `flag != 0`, PCode emette
+         * `OP_IS_TYPE` (1 = numerico), C99Native/VM/C `IS_TYPE_NUM` su un numerico. */
+        if (valueLocal.LocalType == typeof(int))
+        {
+            // flag ≠ 0 → vero (-1 in tutte le rappresentazioni int32), 0 → falso. La
+            // normalizzazione `!= 0` (cgt.un 0) resta UNA sola: con `ceq; ceq; mul` il pass
+            // SimplifyInsts di ILOptim la riscriveva e `CASE IS <tipo>` sul flag diventava
+            // "sempre vero" — 4 divergenze da PCode/C99Native (probe sp8/sp16).
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Cgt_Un);
+            _il.Emit(OpCodes.Conv_I4);
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);
+            _il.Emit(OpCodes.Neg);
+            return;
+        }
         var localClr = valueLocal.LocalType;
         var subjectIsString = localClr == typeof(string);
         var subjectIsNumeric = localClr == typeof(double) || localClr == typeof(float)
             || localClr == typeof(decimal) || localClr == typeof(int) || localClr == typeof(uint)
             || localClr == typeof(long) || localClr == typeof(ulong) || localClr == typeof(short)
-            || localClr == typeof(ushort) || localClr == typeof(byte) || localClr == typeof(sbyte);
+            || localClr == typeof(ushort) || localClr == typeof(byte) || localClr == typeof(sbyte)
+            || localClr == typeof(bool);
+        var targetClr = DataTypeMapper.Map(target, _types, _classTypes);
 
         if (target is NilType)
         {
@@ -94,14 +702,23 @@ public sealed partial class IlProgramCompiler
             return;
         }
 
+        /* Local VALUE TYPE (es. `DateTime` del selettore DATA di EmitValueSelectChain)
+         * verso un test di KIND `object`: va BOXATO. Senza, il test numerico seguente
+         * (`CASE IS INTEGER` dopo `CASE IS DATE`) passava un DateTime dove il metodo
+         * attende object → InvalidProgramException (probe sdy). */
+        void EmitSubjectAsObject()
+        {
+            _il.Emit(OpCodes.Ldloc, valueLocal);
+            if (localClr.IsValueType) _il.Emit(OpCodes.Box, localClr);
+        }
+
         if (target is StringType)
         {
             if (subjectIsString) { _il.Emit(OpCodes.Ldc_I4_M1); return; }
             if (subjectIsNumeric) { _il.Emit(OpCodes.Ldc_I4_0); return; }
-            _il.Emit(OpCodes.Ldloc, valueLocal);
-            _il.Emit(OpCodes.Isinst, typeof(string));
-            _il.Emit(OpCodes.Ldnull);
-            _il.Emit(OpCodes.Cgt_Un);
+            EmitSubjectAsObject();
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsStringKind), typeof(object)));
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.Negate)));
             return;
         }
 
@@ -109,13 +726,48 @@ public sealed partial class IlProgramCompiler
         {
             if (subjectIsNumeric) { _il.Emit(OpCodes.Ldc_I4_M1); return; }
             if (subjectIsString) { _il.Emit(OpCodes.Ldc_I4_0); return; }
-            _il.Emit(OpCodes.Ldloc, valueLocal);
-            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsNumericValue), typeof(object)));
+            EmitSubjectAsObject();
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsMatchNumericKind), typeof(object)));
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.Negate)));
+            return;
+        }
+
+        /* `CASE IS DATE` / `CASE IS DATETIME`: KIND data/ora. Su un soggetto di tipo data è
+         * vero per costruzione — MA solo se VALORIZZATA (seriale OADate ≥ 1): un DATE mai
+         * assegnato è lo zero del suo tipo, né data né numero (canone §3.1.1, come il local
+         * object di IL `IsDateKind` e C99Native `seriale >= 1 ? -1 : 0`). Su un dinamico si
+         * controlla il valore (DateTime boxato o testo ISO-8601 di SQLite — lo stesso
+         * fallback di PCode e C99Native). */
+        if (target is DateType or DateTimeType)
+        {
+            if (localClr == typeof(DateTime))
+            {
+                _il.Emit(OpCodes.Ldloc, valueLocal);
+                _il.Emit(OpCodes.Box, typeof(DateTime));
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsDateKind), typeof(object)));
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.Negate)));
+                return;
+            }
+            if (subjectIsString || subjectIsNumeric) { _il.Emit(OpCodes.Ldc_I4_0); return; }
+            EmitSubjectAsObject();
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.IsDateKind), typeof(object)));
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.Negate)));
+            return;
+        }
+
+        if (!targetClr.IsValueType)
+        {
+            if (subjectIsString || subjectIsNumeric) { _il.Emit(OpCodes.Ldc_I4_0); return; }
+            EmitSubjectAsObject();
+            _il.Emit(OpCodes.Isinst, targetClr);
+            _il.Emit(OpCodes.Ldnull);
+            _il.Emit(OpCodes.Cgt_Un);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.Negate)));
             return;
         }
 
         throw new NotSupportedException(
-            $"Backend IL: CASE IS <tipo> supporta solo tipi numerici, STRING e NIL/NOTHING; trovato '{targetType}'.");
+            $"Backend IL: CASE IS <tipo> supporta solo tipi numerici, STRING, NIL/NOTHING e CLASS; trovato '{targetType}'.");
     }
 
     // ============================================================================
