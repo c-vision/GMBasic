@@ -359,7 +359,10 @@ static int io_fcreate(ctx_t* c, gmb_expr_t** a, int n) {
     if (n != 1) return 0;
     sb_put(&c->out, "({ gmb_int_t __fch = 0; gmb_file_open_auto(");
     emit_str_operand(c, a[0]);
-    sb_put(&c->out, ", \"w+\", &__fch); __fch; })");
+    /* "w+t" = FileMode.Create (TRONCA, canone IlRuntime.FCreate). "w+" è OPEN FOR
+     * RANDOM/BINARY (OpenOrCreate senza troncamento): usarlo qui lasciava la coda vecchia
+     * quando il nuovo contenuto era più corto (recon_stdlib --headers). */
+    sb_put(&c->out, ", \"w+t\", &__fch); __fch; })");
     return 1;
 }
 static int io_fwrite(ctx_t* c, gmb_expr_t** a, int n) {

@@ -10162,7 +10162,10 @@ static void gmb_bf_547(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
              * ritorna l'handle reale (1-based, come PCode/C99/C99Native). */
             gmb_string_t p = { (char*)path, strlen(path), 1 };
             gmb_int_t fh = 0;
-            int rc = gmb_file_open_auto(p, "w+", &fh);
+            /* "w+t" = FileMode.Create (TRONCA, canone IlRuntime.FCreate); "w+" è OPEN FOR
+             * RANDOM/BINARY e non tronca — con "w+" la coda vecchia restava oltre il nuovo
+             * contenuto quando questo era più corto. */
+            int rc = gmb_file_open_auto(p, "w+t", &fh);
             bout->result = rc == 0 ? (double)fh : -1;
         }
 }

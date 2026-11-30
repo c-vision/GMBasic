@@ -124,13 +124,19 @@ int gmb_file_error(void) { return g_s_file_error; }
 void gmb_file_error_set(int e) { g_s_file_error = e; }
 
 /* Apre il FILE* (mode BASIC-normalizzato) o NULL, impostando g_s_file_error.
- * "w+" (Random/Binary) = OpenOrCreate SENZA troncamento (se esiste → "r+b", altrimenti "w+b"). */
+ * "w+" (Random/Binary) = OpenOrCreate SENZA troncamento (se esiste → "r+b", altrimenti "w+b").
+ * "w+t" = FCREATE: FileMode.Create del canone IL (IlRuntime.FCreate) — TRONCA il file
+ * esistente. È un mode DISTINTO da "w+" perché OPEN FOR RANDOM/BINARY non deve troncare:
+ * condividere "w+" faceva restare la coda vecchia quando il nuovo contenuto era più corto
+ * (recon_stdlib --headers corrompeva i file StdLib.*.cs, bug 2026-11-28). */
 static FILE* gmb_file_fopen_mode(const char* path, const char* mode) {
     FILE* f = NULL;
     if (mode && strcmp(mode, "w+") == 0) {
         FILE* probe = fopen(path, "rb");
         if (probe) { fclose(probe); f = fopen(path, "r+b"); }
         else f = fopen(path, "w+b");
+    } else if (mode && strcmp(mode, "w+t") == 0) {
+        f = fopen(path, "w+");
     } else {
         f = fopen(path, mode ? mode : "r");
     }

@@ -3356,6 +3356,17 @@ int etype(ctx_t* c, gmb_expr_t* e) {
                 }
             }
         }
+        /* VARIABILE ARRAY omonima di una funzione (utente o di libreria importata): `x(i)` è
+         * un ACCESSO A ELEMENTO, non una call — la variabile dichiarata vince, come nel
+         * linker C# e come già fa l'EMISSIONE (emit_call sceglie l'array). Senza questa
+         * precedenza, con `IMPORT GREP` la variabile locale `files` collideva con la FUNCTION
+         * FILES del modulo: il valore `files(k)` era tipato dal ritorno della funzione (NUM)
+         * mentre l'emissione era l'elemento stringa → C invalido su un programma corretto
+         * (tools/basic/recon_stdlib.bas, riga `files(k-1) = files(k)`). */
+        if (e->var && e->nargs >= 1) {
+            var_t* eav = lookup_var(c, e->var);
+            if (eav && eav->is_array) return eav->type;
+        }
         /* Funzione UTENTE: il suo tipo di ritorno VINCE su keyword/builtin omonimi (es. `ASK`,
          * che nel lexer è la keyword AiVectorAsk→STRING ma qui può essere una FUNCTION AS DOUBLE).
          * Coerente con l'EMISSIONE (gmb_user_<nome>). Prima l'etype usava la keyword → una var
