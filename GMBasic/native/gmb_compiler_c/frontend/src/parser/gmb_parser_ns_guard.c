@@ -271,10 +271,18 @@ int gmb_p_check_bare_builtin(gmb_parser_t* p, gmb_tokenkind_t tk, const char* na
      * semantica è del compilatore (espressione/statement), non della procedura di libreria
      * omonima — il C# le risolve come core e non applica la regola dei namespace
      * (verificato: `FETCH("…")` e `DETERMINANT(A)` compilano su IL senza IMPORT).
+     * L'esenzione vale SOLO se il token della keyword è PROPRIO quello dispatchato: quando
+     * invece il nome risolve a un token di LIBRERIA diverso (WIDTH→WindowWidth,
+     * HEIGHT→WindowHeight, TRACE→MatrixTrace, RECALL→RddRecallScoped) la keyword è solo
+     * un'omonimia di grafia e vale il gate come per ogni nome nudo di libreria. Canone C#:
+     * `WIDTH()` nudo è `KnownLibraryNotImported` (WINDOWS, LAYER) finché nessuno dei due
+     * namespace è caricato — anche con `IMPORT GRAPHICS` (che non li espone).
      * `ANGLE2D`/`DIST2D`, che sono SOLO procedure di libreria, NON sono keyword → restano
      * soggette al gate. */
-    if (gmb_keyword_tok(name) != GMB_TOK_Identifier
-        && gmb_keyword_tok(name) != 0) return 1;
+    {
+        gmb_tokenkind_t kw = gmb_keyword_tok(name);
+        if (kw != 0 && kw != GMB_TOK_Identifier && kw == tk) return 1;
+    }
 
     /* Procedura UTENTE omonima: shadowing (il C# risolve prima i simboli utente). */
     {
