@@ -338,7 +338,7 @@ float rag_keyword_score(const char* query, const char* doc)
  * {"status":"Success|InsufficientEvidence","hits":[{chunkId,documentId,sourceId,score,text,modelVersion}]}
  * Parità VectorSearchJson.Serialize. */
 static char* rag_search_json(const char* db, const char* coll, const char* query, int topk,
-                             int hybrid, const char* filter_json, int keyword_rerank)
+                             int hybrid, const char* filter_json, int keyword_rerank, int explain)
 {
     if (topk < 1) topk = 5;
     if (topk > 50) topk = 50;
@@ -461,6 +461,19 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
         for (int j = i + 1; j < nr; j++)
             if (rrf[j] > rrf[i]) { double t = rrf[i]; rrf[i] = rrf[j]; rrf[j] = t; int ti = rid[i]; rid[i] = rid[j]; rid[j] = ti; }
 
+    /* explain (parità SqlVectorSearch/VectorSearchJson): il punteggio RRF e i rank dei due
+     * backend vanno catturati PRIMA del rerank keyword, che riscrive e riordina `rrf`/`rid`.
+     * rank 1-based, 0 = chunk assente da quel backend. */
+    int rid_fused[4096];
+    double rrf_fused[4096];
+    int nfused = 0;
+    if (explain && nr > 0)
+    {
+        memcpy(rid_fused, rid, sizeof(int) * (size_t)nr);
+        memcpy(rrf_fused, rrf, sizeof(double) * (size_t)nr);
+        nfused = nr;
+    }
+
     /* Rerank KEYWORD sul percorso hybrid (parità C# DefaultReranker = KeywordReranker:
      * score=matches/terms, stable re-sort desc, sostituisce l'RRF) — SOLO se richiesto:
      * %RERANK_OFF (keyword_rerank=0) lascia l'RRF. Sul solo-vettoriale resta la cosine. */
@@ -509,7 +522,18 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
         }
         used += (size_t)p;
         used += gmb_json_escape(o + used, cap2 - used, hit->text);
-        p = snprintf(o + used, cap2 - used, "\",\"modelVersion\":\"%s\",\"vectorRank\":null,\"ftsRank\":null,\"rrfScore\":null}", hit->model_version);
+        if (explain)
+        {
+            int vr = 0, fr = 0;
+            double rvs = 0.0;
+            for (int j = 0; j < nv; j++) if (vrank[j].id == hit->chunk_id) { vr = j + 1; break; }
+            for (int j = 0; j < nf; j++) if (fts_ids[j] == hit->chunk_id) { fr = j + 1; break; }
+            for (int j = 0; j < nfused; j++) if (rid_fused[j] == (int)hit->chunk_id) { rvs = rrf_fused[j]; break; }
+            p = snprintf(o + used, cap2 - used, "\",\"modelVersion\":\"%s\",\"vectorRank\":%d,\"ftsRank\":%d,\"rrfScore\":%.6g}",
+                         hit->model_version, vr, fr, rvs);
+        }
+        else
+            p = snprintf(o + used, cap2 - used, "\",\"modelVersion\":\"%s\",\"vectorRank\":null,\"ftsRank\":null,\"rrfScore\":null}", hit->model_version);
         used += (size_t)p;
     }
     if (used + 3 < cap2) { o[used++] = ']'; o[used++] = '}'; o[used] = '\0'; }
@@ -525,10 +549,10 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
  * ======================================================================== */
 
 char* gmb_rag_search(const char* db, const char* coll, const char* query, int topk, const char* filter_json)
-    { return rag_search_json(db, coll, query, topk, 1, filter_json, 1); }
+    { return rag_search_json(db, coll, query, topk, 1, filter_json, 1, 0); }
 
 char* gmb_rag_search_vector(const char* db, const char* coll, const char* query, int topk, const char* filter_json)
-    { return rag_search_json(db, coll, query, topk, 0, filter_json, 1); }
+    { return rag_search_json(db, coll, query, topk, 0, filter_json, 1, 0); }
 
 static char* rag_sel_err(const char* msg)
 {
@@ -542,7 +566,7 @@ static char* rag_sel_err(const char* msg)
 /* gmb_rag_search_sel: AIVECTOR.SEARCH con knob P1-2b (reranker/minEvidence/explain) — fonte
  * unica (§0bis) per VM/C e C99. Mapping nativo documentato:
  *  - rerank KEYWORD(1, default): leg ibride come da `hybrid`; OFF(0): leg SOLO vettoriale.
- *  - %RERANK_ONNX(2) o explain!=0 -> errore esplicito (mai no-op).
+ *  - %RERANK_ONNX(2) -> errore esplicito (mai no-op); explain≠0 -> rank per backend nel JSON.
  *  - minEvidence finita (>=0): soglia vettoriale `minScore` SOLO con %RERANK_OFF (il minScore
  *    del motore C gating la sola leg vettoriale); con KEYWORD/hybrid o con filter già presente
  *    -> errore esplicito (mai soglia ignorata).
@@ -587,9 +611,9 @@ char* gmb_rag_search_sel(const char* db, const char* coll, const char* query, in
      * reranker keyword si applica SOLO se rerank==1 (%RERANK_KEYWORD). Con %RERANK_OFF
      * (rerank=0) resta l'RRF (prima si cadeva sul solo-vettoriale). */
     if (hybrid == 0)
-        res = rag_search_json(db, coll, query, topk, 0, eff_filter, 1);
+        res = rag_search_json(db, coll, query, topk, 0, eff_filter, 1, explain);
     else
-        res = rag_search_json(db, coll, query, topk, 1, eff_filter, rerank ? 1 : 0);
+        res = rag_search_json(db, coll, query, topk, 1, eff_filter, rerank ? 1 : 0, explain);
     free(built_filter);
     return res;
 }
@@ -624,7 +648,7 @@ char* gmb_rag_context(const char* db, const char* coll, const char* query, int t
         gmb_raise_error(0, rag_embed_err(-1), 0L);
         return NULL;
     }
-    char* hits = rag_search_json(db, coll, query, topk, 1, filter_json, 1);
+    char* hits = rag_search_json(db, coll, query, topk, 1, filter_json, 1, 0);
     if (!hits) return NULL;
     /* ri-usa i hit per costruire il context (parse JSON dei campi text/sourceId/score) */
     char* out = (char*)malloc(65536);
@@ -729,6 +753,9 @@ static int sc_rag_text(int h, const char* text, float* out, int cap)
 int gmb_rag_selfcheck(void)
 {
     gmb_ai_register_embed_backend((void*)sc_rag_load, (void*)sc_rag_unload, (void*)sc_rag_dim, (void*)sc_rag_text);
+    /* Carica il backend del selfcheck: senza, g_emb_handle resta -1 e la pipeline reale
+     * (P0e: niente fixture implicito) fallisce già in ensure_collection (rc=-2). */
+    if (!gmb_ai_embed_load("selfcheck", 0)) return -1;
     char* path = "/tmp/gmb_rag_sc_persist.sqlite";
     remove(path);
     int64_t h = gmb_rag_open(path);
@@ -761,6 +788,18 @@ int gmb_rag_selfcheck(void)
     char* r = gmb_rag_search(path, "docs", "cat", 5, NULL);
     if (!r || strstr(r, "\"status\":\"Success\"") == NULL || !strstr(r, "a.md")) { free(r); gmb_rag_close(h); return -8; }
     free(r);
+
+    /* explain (parità VectorSearchJson): rank 1-based dei due backend e rrfScore nel JSON */
+    char* re = gmb_rag_search_sel(path, "docs", "cat", 5, 1, NULL, 1, -1.0, 1);
+    if (!re || !strstr(re, "\"vectorRank\":") || strstr(re, "\"vectorRank\":null")
+        || !strstr(re, "\"ftsRank\":") || strstr(re, "\"ftsRank\":null")
+        || !strstr(re, "\"rrfScore\":") || strstr(re, "\"rrfScore\":null"))
+    { free(re); gmb_rag_close(h); remove(path); return -17; }
+    free(re);
+    /* senza explain restano null (parità del default) */
+    char* rn = gmb_rag_search_sel(path, "docs", "cat", 5, 1, NULL, 1, -1.0, 0);
+    if (!rn || !strstr(rn, "\"vectorRank\":null")) { free(rn); gmb_rag_close(h); remove(path); return -18; }
+    free(rn);
 
     /* filtri: tenant=t1 su a.md → solo a.md; tenant=nessuno su b.md esclude a.md? no, usa path */
     char* r2 = gmb_rag_search(path, "docs", "quantum", 5, "{\"tenant\":\"t1\"}");
