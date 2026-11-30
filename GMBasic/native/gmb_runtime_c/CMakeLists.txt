@@ -367,6 +367,8 @@ set(GMB_ALL_SRCS
     src/gmb_rag_hnsw.c
     # Provider embedding HTTP (ollama/openai), parità dei provider managed
     src/gmb_rag_embed_http.c
+    # Provider embedding ONNX (dlopen di libgmbonnx: ORT + WordPiece LLMToken)
+    src/gmb_rag_onnx.c
     # Quantizzazione SQ8 + scoring int8 (unica implementazione §0bis, parità C#/VM/C/C99)
     src/gmb_vecquant.c
     # Virtual table `csv` (scan diretto CSV; sorgente unico §0bis, registrazione statica qui e
@@ -1829,6 +1831,13 @@ add_executable(gmb_rag_http_selfcheck tests/gmb_rag_http_selfcheck.c)
 target_link_libraries(gmb_rag_http_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_rag_http_selfcheck PRIVATE include)
 add_test(NAME gmb_rag_http_selfcheck COMMAND gmb_rag_http_selfcheck)
+
+# Provider ONNX: errore esplicito senza modello; embedding reale se il modello fixture
+# (non versionato) è presente. Richiede DYLD_LIBRARY_PATH con shared/libs/onnx.
+add_executable(gmb_rag_onnx_selfcheck tests/gmb_rag_onnx_selfcheck.c)
+target_link_libraries(gmb_rag_onnx_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_rag_onnx_selfcheck PRIVATE include)
+add_test(NAME gmb_rag_onnx_selfcheck COMMAND gmb_rag_onnx_selfcheck)
 
 # Self-Consistency / Semantic Entropy (Spanda R_sc) — P1 gate
 add_executable(gmb_uncertainty_selfcheck tests/gmb_uncertainty_selfcheck.c)

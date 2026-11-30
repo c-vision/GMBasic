@@ -25,38 +25,6 @@
 #define GMB_RAG_HTTP_HAVE_CURL 0
 #endif
 
-/* Estrae "key": "valore" (o un numero/scalare) dal config JSON del provider. */
-static int cfg_get(const char* json, const char* key, char* out, size_t cap)
-{
-    if (!json || !key || !out || cap == 0) return 0;
-    out[0] = 0;
-    char pat[128];
-    snprintf(pat, sizeof pat, "\"%s\"", key);
-    const char* p = strstr(json, pat);
-    if (!p) return 0;
-    p += strlen(pat);
-    while (*p && *p != ':') p++;
-    if (!*p) return 0;
-    p++;
-    while (*p == ' ' || *p == '\t') p++;
-    if (*p == '"')
-    {
-        p++;
-        size_t n = 0;
-        while (*p && *p != '"' && n + 1 < cap)
-        {
-            if (*p == '\\' && p[1]) p++;
-            out[n++] = *p++;
-        }
-        out[n] = 0;
-        return 1;
-    }
-    size_t n = 0;
-    while (*p && *p != ',' && *p != '}' && *p != ']' && n + 1 < cap) out[n++] = *p++;
-    out[n] = 0;
-    return n > 0;
-}
-
 /* JSON-escape minimale per il testo nel body. */
 static void json_escape_append(char* out, size_t cap, const char* s)
 {
@@ -196,10 +164,10 @@ int rag_embed_http(const char* text, int dims, float* out)
     char cfg[8192];
     snprintf(cfg, sizeof cfg, "%s", gmb_provider_active_config("embedding"));
     char model[256] = "", base[512] = "", api_key[512] = "", timeout_s[32] = "";
-    cfg_get(cfg, "model", model, sizeof model);
-    if (!cfg_get(cfg, "baseUrl", base, sizeof base)) cfg_get(cfg, "apiBaseUrl", base, sizeof base);
-    cfg_get(cfg, "apiKey", api_key, sizeof api_key);
-    cfg_get(cfg, "timeout", timeout_s, sizeof timeout_s);
+    rag_cfg_get(cfg, "model", model, sizeof model);
+    if (!rag_cfg_get(cfg, "baseUrl", base, sizeof base)) rag_cfg_get(cfg, "apiBaseUrl", base, sizeof base);
+    rag_cfg_get(cfg, "apiKey", api_key, sizeof api_key);
+    rag_cfg_get(cfg, "timeout", timeout_s, sizeof timeout_s);
     if (!model[0]) return -2;
     if (!base[0])
         snprintf(base, sizeof base, "%s", ollama ? "http://localhost:11434" : "https://api.openai.com/v1");

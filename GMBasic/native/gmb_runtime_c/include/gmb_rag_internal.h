@@ -5,6 +5,7 @@
 #ifndef GMB_RAG_INTERNAL_H
 #define GMB_RAG_INTERNAL_H
 
+#include <stddef.h>
 #include <stdint.h>
 #include <sqlite3.h>
 
@@ -32,6 +33,11 @@ void     rag_hnsw_cache_set(int64_t h, int64_t coll, int n, int metric, int dims
  * `out` è valido solo se ritorno 0. Messaggi d'errore canonici: rag_embed_err(). */
 int      rag_embed(const char* text, int dims, float* out);
 int      rag_embed_http(const char* text, int dims, float* out);  /* provider HTTP ollama/openai */
+int      rag_embed_onnx(const char* text, int dims, float* out);  /* provider ONNX (libgmbonnx) */
+int      rag_embed_onnx_configured(void);
+const char* rag_embed_onnx_err(void);
+/* Estrae "key": "valore" dal config JSON del provider (gmb_rag.c). */
+int      rag_cfg_get(const char* json, const char* key, char* out, size_t cap);
 const char* rag_embed_err(int rc);         /* messaggio errore per il codice rag_embed */
 /* KeywordReranker C# (matches/terms) — implementato in gmb_rag_search.c. */
 float    rag_keyword_score(const char* query, const char* doc);

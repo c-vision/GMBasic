@@ -529,6 +529,38 @@ static void rag_fts_delete_source(sqlite3* db, int64_t coll_id, const char* sour
  * creava la riga SQLite anche senza provider (cid=1) mentre IL dava -1, e count dava
  * 0 mentre IL dava -1 (AiVectorFunctions, VectorKnowledgeBase). Condizione = stessa
  * di rag_embed: modello caricato (gmb_ai_embed_dim > 0) o fixture opt-in esplicito. */
+/* Config JSON del provider: "key": "valore" (stringa) o scalare. Unica implementazione. */
+int rag_cfg_get(const char* json, const char* key, char* out, size_t cap)
+{
+    if (!json || !key || !out || cap == 0) return 0;
+    out[0] = 0;
+    char pat[128];
+    snprintf(pat, sizeof pat, "\"%s\"", key);
+    const char* p = strstr(json, pat);
+    if (!p) return 0;
+    p += strlen(pat);
+    while (*p && *p != ':') p++;
+    if (!*p) return 0;
+    p++;
+    while (*p == ' ' || *p == '\t') p++;
+    size_t n = 0;
+    if (*p == '"')
+    {
+        p++;
+        while (*p && *p != '"' && n + 1 < cap)
+        {
+            if (*p == '\\' && p[1]) p++;
+            out[n++] = *p++;
+        }
+    }
+    else
+    {
+        while (*p && *p != ',' && *p != '}' && *p != ']' && n + 1 < cap) out[n++] = *p++;
+    }
+    out[n] = 0;
+    return n > 0;
+}
+
 int gmb_rag_embedding_available(void)
 {
     if (gmb_ai_embed_dim() > 0) return 1;
@@ -539,7 +571,7 @@ int gmb_rag_embedding_available(void)
     if (p && *p)
     {
         const char* k = gmb_provider_kind(p);
-        if (k && (strcmp(k, "ollama") == 0 || strcmp(k, "openai") == 0)) return 1;
+        if (k && (strcmp(k, "ollama") == 0 || strcmp(k, "openai") == 0 || strcmp(k, "onnx") == 0)) return 1;
     }
     return 0;
 }
@@ -668,6 +700,11 @@ int rag_embed(const char* text, int dims, float* out)
             if (hr == 0) return 0;
             if (hr == -3 || hr == -4) return -3;
         }
+        {
+            int orc = rag_embed_onnx(text, dims, out);
+            if (orc == 0) return 0;
+            if (orc == -3) return -3;
+        }
         return -1;
     }
     if (gmb_ai_embed_text(text, out, dims) == 0)
@@ -692,7 +729,7 @@ int gmb_rag_embedding_is_fixture(void)
     if (p && *p)
     {
         const char* k = gmb_provider_kind(p);
-        if (k && (strcmp(k, "ollama") == 0 || strcmp(k, "openai") == 0)) return 0;
+        if (k && (strcmp(k, "ollama") == 0 || strcmp(k, "openai") == 0 || strcmp(k, "onnx") == 0)) return 0;
     }
     return 1;
 }
