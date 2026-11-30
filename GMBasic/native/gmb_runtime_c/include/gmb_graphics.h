@@ -16,6 +16,10 @@
 
 #include <stdint.h>
 #include <stddef.h>
+/* P7: i layer indicizzati (gmb_layers_*). Incluso qui perché il codice GENERATO da C99Native
+ * include solo gmb_graphics.h: così le letture `LAYER.GET/…` chiamano il motore senza
+ * `extern` inline sparsi nell'emissione (una sola dichiarazione). */
+#include "gmb_graphics_layers.h"
 
 #ifdef __cplusplus
 extern "C" {

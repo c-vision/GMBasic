@@ -554,6 +554,12 @@ public sealed partial class IlProgramCompiler
         "GET" => 6,
         "BLIT" => 7,
         "PALETTE" => 8,
+        // P7 blocco 8bis: letture e operazioni globali (stesse op di IlRuntime.LayerOp).
+        "COUNT" => 9,
+        "WIDTH" => 10,
+        "HEIGHT" => 11,
+        "BACKDROP" => 13,
+        "RESET" => 14,
         _ => 7
     };
 

@@ -648,6 +648,20 @@ internal sealed partial class PCodeProcessor
                 catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
                 break;
             }
+            // P7 blocco 8bis: operazioni GLOBALI dei layer, senza valore di ritorno.
+            case SysCall.LAYER_BACKDROP:
+            {
+                var rgb = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.LayerOp(13, rgb, 0, 0, 0, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_RESET:
+            {
+                try { Basic.IlBackend.IlRuntime.LayerOp(14, 0, 0, 0, 0, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
             case SysCall.MEMORYMAP_READBYTES:
             {
                 // (handle, offset, count) → BYTE()

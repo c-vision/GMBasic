@@ -43,6 +43,13 @@ SUB Main()
   LAYER GET b, 1, 0 INTO idx
   PRINT "sprite idx="; idx
 
+  ' ── 4bis. LETTURE come FUNZIONI qualificate (P7 blocco 8bis): WIDTH/HEIGHT,
+  '    PRIORITY, GET e COUNT. Canone: leggere rende -1, scrivere è un errore. Quindi
+  '    handle ignoto o coordinate fuori dal layer rendono -1 (come CANVAS GET), sia
+  '    qui sia nel comando LAYER GET … INTO; CLEAR/SET/FREE/BLIT/PALETTE sollevano.
+  PRINT "w="; LAYER.WIDTH(a); " h="; LAYER.HEIGHT(a); " pri="; LAYER.PRIORITY(b)
+  PRINT "idx fn="; LAYER.GET(a, 3, 1); " oob="; LAYER.GET(a, 99, 0); " n="; LAYER.COUNT()
+
   ' ── 5. composizione: serve una pagina attiva (SCREEN 12). Senza, BLIT e' un errore
   '    atteso — mai un comando muto — e qui lo si cattura.
   TRY
@@ -62,4 +69,10 @@ SUB Main()
   CATCH
     PRINT "doppio free: errore atteso"
   END TRY
+
+  ' ── 7. operazioni GLOBALI: backdrop sotto tutti i layer e reset del motore ─────
+  LAYER BACKDROP 8421504                ' 0x808080
+  PRINT "backdrop ok"
+  LAYER RESET                           ' libera tutti i layer e azzera il backdrop
+  PRINT "dopo reset n="; LAYER.COUNT(); " w="; LAYER.WIDTH(a)
 END SUB

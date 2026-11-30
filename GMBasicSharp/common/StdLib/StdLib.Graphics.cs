@@ -112,6 +112,37 @@ public sealed partial class StdLib
         RegisterCommand(TokenKind.Layer, "LAYER", namespaceName,
             Parser.DispatchLayerStatement);
 
+        // LAYER (P7 blocco 8bis): le LETTURE dei layer come funzioni qualificate
+        // `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
+        // `LAYER.HEIGHT(id)`. Stesso motore dei comandi (gmb_layers_* del runtime C
+        // condiviso): le quattro gambe chiamano lo stesso codice. Sono LETTURE, quindi NON
+        // sollevano: un handle ignoto o coordinate fuori dal layer rendono -1 (canone unico:
+        // leggere -> -1, scrivere -> errore), come `CANVAS GET`/`CANVAS WIDTH`.
+        var layerProcedures = new ProcedureDefinition[]
+        {
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.LayerGet, "GET"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "x"), new IntegerType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "y"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.LayerGet),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.LayerPriority, "PRIORITY"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.LayerPriority),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.LayerCount, "COUNT"),
+                [], new LongType(), TokenKind.LayerCount),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.LayerWidth, "WIDTH"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.LayerWidth),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.LayerHeight, "HEIGHT"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.LayerHeight),
+        };
+        RegisterBuiltinNamespace("LAYER", layerProcedures, new Dictionary<string, DataType>());
+
         // Comandi registrati globalmente per la sintassi legacy (es. SPRITE ...)
         RegisterCommand(TokenKind.Sprite, "SPRITE", namespaceName,
             Parser.ParseSpriteStatement);

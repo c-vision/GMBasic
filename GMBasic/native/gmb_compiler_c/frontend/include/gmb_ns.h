@@ -44,6 +44,7 @@ static const char* const gmb_ns_names[] = {
     "ISAM",
     "JOY",
     "JSON",
+    "LAYER",
     "LEDGER",
     "MATH",
     "MATRIX",

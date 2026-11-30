@@ -10946,6 +10946,36 @@ void gmb_bf_600_c603(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_c
     (void)vm; (void)task; (void)func_code;
     /* P2CY(y, size) = y/size */ bout->result = gmb_gfx_p2cy(args[0].num, argc >= 2 ? args[1].num : 1.0);
 }
+/* P7 blocco 8bis (2026-11-30) — LETTURE dei layer come funzioni qualificate:
+ * `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
+ * `LAYER.HEIGHT(id)`. Sono LETTURE: un handle ignoto o coordinate fuori dal layer
+ * rendono -1 (come `CANVAS GET`/`CANVAS WIDTH`); i comandi che scrivono, invece, sollevano. Il motore e' UNO,
+ * gmb_layers_* del runtime C condiviso (§0bis), lo stesso di C99Native, IL e PCode. */
+void gmb_bf_layer_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
+{
+    (void)vm; (void)task;
+    bout->result = -1;
+    switch (func_code) {
+    case 3943: /* LAYER.GET(id, x, y) */
+        if (argc >= 3) bout->result = (double)gmb_layers_get((int)args[0].num, (int)args[1].num, (int)args[2].num);
+        break;
+    case 3944: /* LAYER.PRIORITY(id) */
+        if (argc >= 1) bout->result = (double)gmb_layers_priority((int)args[0].num);
+        break;
+    case 3945: /* LAYER.COUNT() */
+        bout->result = (double)gmb_layers_count();
+        break;
+    case 3946: /* LAYER.WIDTH(id) */
+        if (argc >= 1) bout->result = (double)gmb_layers_width((int)args[0].num);
+        break;
+    case 3947: /* LAYER.HEIGHT(id) */
+        if (argc >= 1) bout->result = (double)gmb_layers_height((int)args[0].num);
+        break;
+    default:
+        break;
+    }
+}
+
 static void gmb_bf_702_setcredits(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     (void)vm; (void)task; (void)func_code;

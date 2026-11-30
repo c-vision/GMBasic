@@ -269,8 +269,10 @@ gmb_stmt_t* gmb_p_parse_gfx(gmb_parser_t* p, int line)
         else if (gmb_p_tok_is_soft_keyword(sub, "GET"))     { code = 71; argc = 3; }
         else if (gmb_p_tok_is_soft_keyword(sub, "BLIT"))    { code = 72; argc = 0; }
         else if (gmb_p_tok_is_soft_keyword(sub, "PALETTE")) { code = 73; argc = 3; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "BACKDROP")) { code = 74; argc = 1; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "RESET")) { code = 75; argc = 0; }
         if (code == 0) {
-            gmb_p_set_err(p, "LAYER: atteso CREATE, FREE, PRIORITY, CLEAR, SET, GET, BLIT o PALETTE", line);
+            gmb_p_set_err(p, "LAYER: atteso CREATE, FREE, PRIORITY, CLEAR, SET, GET, BLIT, PALETTE, BACKDROP o RESET", line);
             return gfx_stmt(p, 0, 0, line);
         }
         gmb_p_adv(p);   /* consuma la sotto-parola */

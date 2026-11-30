@@ -528,6 +528,8 @@
 #define GMB_SC_LAYER_GET 538
 #define GMB_SC_LAYER_BLIT 539
 #define GMB_SC_LAYER_PALETTE 540
+#define GMB_SC_LAYER_BACKDROP 541
+#define GMB_SC_LAYER_RESET 542
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

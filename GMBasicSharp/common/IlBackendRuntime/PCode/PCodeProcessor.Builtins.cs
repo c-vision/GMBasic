@@ -4021,6 +4021,29 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         {
                 return Basic.IlBackend.IlRuntime.P2CX(SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1)));
         },
+        // P7 blocco 8bis — LETTURE dei layer: stesse op di IlRuntime.LayerOp (motore unico
+        // gmb_layers_*), quindi il rifiuto diventa BasicException → errore BASIC catturabile.
+        [BuiltInFunction.LAYERGET] = (task, args) =>
+        {
+                return Basic.IlBackend.IlRuntime.LayerRead(6, SafeDouble(ArgOr(args, 0)),
+                    SafeDouble(ArgOr(args, 1)), SafeDouble(ArgOr(args, 2)));
+        },
+        [BuiltInFunction.LAYERPRIORITY] = (task, args) =>
+        {
+                return Basic.IlBackend.IlRuntime.LayerRead(12, SafeDouble(ArgOr(args, 0)), 0, 0);
+        },
+        [BuiltInFunction.LAYERCOUNT] = (task, args) =>
+        {
+                return Basic.IlBackend.IlRuntime.LayerRead(9, 0, 0, 0);
+        },
+        [BuiltInFunction.LAYERWIDTH] = (task, args) =>
+        {
+                return Basic.IlBackend.IlRuntime.LayerRead(10, SafeDouble(ArgOr(args, 0)), 0, 0);
+        },
+        [BuiltInFunction.LAYERHEIGHT] = (task, args) =>
+        {
+                return Basic.IlBackend.IlRuntime.LayerRead(11, SafeDouble(ArgOr(args, 0)), 0, 0);
+        },
         [BuiltInFunction.P2CY] = (task, args) =>
         {
                 return Basic.IlBackend.IlRuntime.P2CY(SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1)));

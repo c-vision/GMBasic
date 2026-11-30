@@ -916,9 +916,30 @@ compilazione (una clausola accettata e ignorata sarebbe un comando muto). `LAYER
 di palette, non il colore: è la differenza dichiarata con `CANVAS GET`. Errori sempre espliciti e
 catturabili: id ignoto, coordinate fuori dal layer, indice fuori 0..255, `BLIT` senza pagina attiva;
 l'alpha di `rgb` è invece **ignorato** dal motore (bit oltre `0xFFFFFF` mascherati), e il messaggio lo
-dice. Non fanno parte di questo blocco, e restano un passo additivo successivo: `LAYER BACKDROP`,
-`LAYER RESET` e le funzioni di lettura `LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT` (il motore le espone già
-come `gmb_layers_*`).
+dice.
+
+**Blocco 8bis — letture e operazioni globali — CONSEGNATO il 2026-11-30.** Chiude la superficie che il
+blocco 8 aveva lasciato fuori, senza toccare il motore (`gmb_layers_*` già esponeva tutto): comandi
+`LAYER BACKDROP rgb` (syscall 541 → `gmb_layers_set_backdrop`, `rgb` fuori 0..0xFFFFFF = errore
+catturabile) e `LAYER RESET` (syscall 542 → `gmb_layers_reset`: libera tutti i layer, backdrop nero,
+contatore id da capo), e le **funzioni qualificate** `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`,
+`LAYER.COUNT()`, `LAYER.WIDTH(id)`, `LAYER.HEIGHT(id)` — TokenKind nuovi in coda
+(`GMB_TOK_LayerGet..LayerHeight`, `GMB_TOK_COUNT` 2762 → 2767), namespace `LAYER` registrato in StdLib,
+`BuiltInFunction` 3943..3947 con handler `gmb_bf_layer_read` in VM/C, IL via `IlRuntime.LayerRead` e
+PCode via il registry dei builtin, C99 con emitter dedicati su `gmb_graphics.h` (che ora include
+`gmb_graphics_layers.h`, così il codice generato vede i prototipi). **Canone unico, deciso dopo il blocco 8bis: leggere rende −1, scrivere è un errore.** Le cinque
+funzioni e il comando `LAYER GET … INTO` rendono −1 per handle ignoto o coordinate fuori dal layer,
+esattamente come `CANVAS GET`/`CANVAS WIDTH`; i comandi che scrivono (`CREATE`, `FREE`, `PRIORITY`,
+`CLEAR`, `SET`, `PALETTE`, `BLIT`, `BACKDROP`) sollevano e restano catturabili. Prima
+dell'unificazione `LAYER GET … INTO` sollevava come gli altri comandi: la stessa operazione aveva
+due esiti a seconda della forma. Scartata l'ipotesi opposta (letture che sollevano):
+contraddirebbe `CANVAS WIDTH`, renderebbe inesprimibile il guardiano `IF LAYER.WIDTH(id) <= 0` e in
+C99 richiederebbe un raise dentro un'espressione. Derivati
+rigenerati con `tools/registry-export/update.sh` (idempotente) e `gmb_ns.h` allineato. Verifica:
+MiniTest `graphics/layer_surface.bas` esteso (EXPECT
+`...|w= 4  h= 3  pri= 7  gx= 3  goob=-1  cnt= 1  gb=-1  bd= ok badbd=caught rst= 0  rw=-1`),
+sample `LayerSurface.bas` esteso, `parity4 --gfx` **PASS** (`il == pcode == vmc == c99n`) su MiniTest e
+sample, A/B `cc` + `zcc`.
 
 | Gamba | File toccati | Forma del cablaggio |
 |---|---|---|
@@ -931,7 +952,7 @@ come `gmb_layers_*`).
 | Chunk C# | `common/Compiler/Compiler.Layer.cs` (nuovo), `compiler/Compiler.Statements.cs` | un syscall per operazione, arità = numero di argomenti, poi `AssignVariable` sul target |
 | IL | `Partial/IlProgramCompiler.Statements.Graphics.cs`, `TypeSystem.RuntimeMethods.cs`, `IlRuntime.cs`, `BRT/Services/CGfxGraphicsService.cs` | `EmitLayerStmt` → `IlRuntime.LayerOp(op, a0..a4)` → `LayerOpNative` → P/Invoke sulle 8 `gmb_layers_*` (§0bis: nessuna copia managed); rifiuto → `BasicException` catturabile |
 | PCode | `PCodeProcessor.Syscalls.cs` | un `case` per `SysCall.LAYER_*`: pop, `IlRuntime.LayerOp`, `RaiseBasicError` sul rifiuto |
-| Prove | `shared/minitests/graphics/layer_surface.bas`, `shared/samples/graphics/LayerSurface.bas`, `Guide/utente/LAYER-Guida-Utente.md` | MiniTest `' EXPECT: a= 1  b= 2  bg= 2  px= 3  oob=caught pal= ok badpal=caught free= ok again=caught blit=caught`; sample che usa tutte e 8 le forme; guida con sintassi, parametri, errori e differenza con `CANVAS` |
+| Prove | `shared/minitests/graphics/layer_surface.bas`, `shared/samples/graphics/LayerSurface.bas`, `Guide/utente/LAYER-Guida-Utente.md` | MiniTest `' EXPECT: a= 1  b= 2  bg= 2  px= 3  oob=-1 pal= ok badpal=caught free= ok again=caught blit=caught` (l'`oob=-1` è il canone unificato dal blocco 8bis: `LAYER GET … INTO` è una lettura); sample che usa tutte le forme; guida con sintassi, parametri, errori e differenza con `CANVAS` |
 
 **Verifica eseguita (misurata).** `GMB_MINI_ONLY="graphics/layer_surface.bas"
 tools/sh/test_minitests_c99native` → **PASS=1 FAIL=0**; `tools/sh/parity4` → **PASS** su MiniTest e sample

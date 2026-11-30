@@ -1,8 +1,8 @@
 {
-  "count": 1026,
-  "namespaces": 51,
-  "distinctTokenKinds": 922,
-  "namesInMultipleNamespaces": 82,
+  "count": 1031,
+  "namespaces": 52,
+  "distinctTokenKinds": 927,
+  "namesInMultipleNamespaces": 85,
   "namesInMultipleNamespacesSample": [
     "Count",
     "Embed",
@@ -14,6 +14,7 @@
     "ListCollections",
     "Load",
     "LoadDocuments",
+    "Priority",
     "PurgeDeprecated",
     "Register",
     "RemoveSource",
@@ -22,8 +23,7 @@
     "CREATE",
     "GET",
     "CELL",
-    "CELLSTR",
-    "Point"
+    "CELLSTR"
   ],
   "sameNsNameDifferentKinds": []
 }

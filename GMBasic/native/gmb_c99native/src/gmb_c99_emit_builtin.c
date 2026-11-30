@@ -2180,6 +2180,32 @@ static int gf_c2px(ctx_t* c, gmb_expr_t** a, int n) { return gf_scale(c, a, n, "
 static int gf_c2py(ctx_t* c, gmb_expr_t** a, int n) { return gf_scale(c, a, n, "c2py"); }
 static int gf_p2cx(ctx_t* c, gmb_expr_t** a, int n) { return gf_scale(c, a, n, "p2cx"); }
 static int gf_p2cy(ctx_t* c, gmb_expr_t** a, int n) { return gf_scale(c, a, n, "p2cy"); }
+/* LAYER (P7 blocco 8bis) — LETTURE dei layer come funzioni qualificate:
+ * `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
+ * `LAYER.HEIGHT(id)`. Sono LETTURE: un handle ignoto o coordinate fuori dal layer rendono
+ * -1, come `CANVAS GET`/`CANVAS WIDTH` (i comandi che scrivono sollevano errore). Il motore è uno solo,
+ * gmb_layers_* del runtime C condiviso (§0bis). */
+static int gf_layer_get(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 3) { sb_put(&c->out, "((gmb_double_t)-1)"); return 1; }
+    sb_put(&c->out, "((gmb_double_t)gmb_layers_get((int)("); emit_expr(c, a[0]);
+    sb_put(&c->out, "), (int)("); emit_expr(c, a[1]);
+    sb_put(&c->out, "), (int)("); emit_expr(c, a[2]); sb_put(&c->out, ")))");
+    return 1;
+}
+static int gf_layer_id1(ctx_t* c, gmb_expr_t** a, int n, const char* fn) {
+    if (n < 1) { sb_put(&c->out, "((gmb_double_t)-1)"); return 1; }
+    sb_printf(&c->out, "((gmb_double_t)%s((int)(", fn); emit_expr(c, a[0]);
+    sb_put(&c->out, ")))");
+    return 1;
+}
+static int gf_layer_priority(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_priority"); }
+static int gf_layer_width(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_width"); }
+static int gf_layer_height(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_height"); }
+static int gf_layer_count(ctx_t* c, gmb_expr_t** a, int n) {
+    (void)a; (void)n;
+    sb_put(&c->out, "((gmb_double_t)gmb_layers_count())");
+    return 1;
+}
 /* POINT/CELL/CELLSTR/SCREEN/COLLIDE headless — parità IL/PCode/VMC. */
 static int gf_point(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 2) { sb_put(&c->out, "((gmb_double_t)-1)"); return 1; }
@@ -2228,6 +2254,9 @@ static const gf_row GF_TBL[] = {
     { GMB_TOK_WIDTH, gf_width }, { GMB_TOK_HEIGHT, gf_height }, { GMB_TOK_Screens, gf_screens },
     { GMB_TOK_C2PX, gf_c2px }, { GMB_TOK_C2PY, gf_c2py },
     { GMB_TOK_P2CX, gf_p2cx }, { GMB_TOK_P2CY, gf_p2cy },
+    { GMB_TOK_LayerGet, gf_layer_get }, { GMB_TOK_LayerPriority, gf_layer_priority },
+    { GMB_TOK_LayerCount, gf_layer_count },
+    { GMB_TOK_LayerWidth, gf_layer_width }, { GMB_TOK_LayerHeight, gf_layer_height },
     { GMB_TOK_Point, gf_point }, { GMB_TOK_Cell, gf_cell }, { GMB_TOK_CellStr, gf_cellstr },
     { GMB_TOK_Screen, gf_screen }, { GMB_TOK_Collide, gf_collide },
     { GMB_TOK_ScreenInfo, gf_screeninfo }, { GMB_TOK_CollideBatch, gf_collidebatch },

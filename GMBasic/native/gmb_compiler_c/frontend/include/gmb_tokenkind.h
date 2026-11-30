@@ -2819,9 +2819,18 @@ typedef enum gmb_tokenkind {
      * come SceneLoad: la chiave di dispatch è il TokenKind, non la grafia.
      * Stesso TokenKind e stesso ordine in GMBasicSharp/common/Ast/TokenKind.cs. */
     GMB_TOK_Layer,
+    /* P7 blocco 8bis (2026-11-30) — le LETTURE dei layer come funzioni qualificate:
+     * `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
+     * `LAYER.HEIGHT(id)`. In coda, come Layer; stesso ordine in
+     * GMBasicSharp/common/Ast/TokenKind.cs. */
+    GMB_TOK_LayerGet,
+    GMB_TOK_LayerPriority,
+    GMB_TOK_LayerCount,
+    GMB_TOK_LayerWidth,
+    GMB_TOK_LayerHeight,
 } gmb_tokenkind_t;
   
-  #define GMB_TOK_COUNT 2762
+  #define GMB_TOK_COUNT 2767
 
 /* 2026-09-09 (direttiva 2026-09-08): gmb_tokenkind_name()/gmb_tokenkind_from_name() e la
  * tabella gmb_token_names[] sono state RIMOSSE — dispatch solo per TokenKind; la risoluzione

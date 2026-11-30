@@ -7797,6 +7797,11 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_Load, emit_bf_sync },
     { NULL, GMB_TOK_Delete, emit_bf_sync },
     { NULL, GMB_TOK_MutexTryLock, emit_bf_sync },
+    { NULL, GMB_TOK_LayerGet, emit_bf_graphics },
+    { NULL, GMB_TOK_LayerPriority, emit_bf_graphics },
+    { NULL, GMB_TOK_LayerCount, emit_bf_graphics },
+    { NULL, GMB_TOK_LayerWidth, emit_bf_graphics },
+    { NULL, GMB_TOK_LayerHeight, emit_bf_graphics },
     { NULL, GMB_TOK_TextWidth, emit_bf_graphics },
     { NULL, GMB_TOK_TextHeight, emit_bf_graphics },
     { NULL, GMB_TOK_WIDTH, emit_bf_graphics },
@@ -28119,7 +28124,7 @@ static void st_gfx(ctx_t* c, gmb_stmt_t* s) {
             emit_expr(c, ga[3]);
             sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"LAYER SET: handle ignoto, coordinate fuori dal layer o indice fuori 0..255\", %dL); }\n", s->line);
             break;
-        case 71: { /* LAYER GET id, x, y INTO v */
+        case 71: { /* LAYER GET id, x, y INTO v — LETTURA: -1 fuori dal layer, non solleva */
             if (!s->net_assign) { c99_fail(c, s->line, "LAYER GET: manca INTO <var>"); return; }
             var_t* gv = lookup_var(c, s->net_assign);
             if (!gv) gv = vars_add(cur_scope(c), s->net_assign, TY_NUM);
@@ -28130,7 +28135,7 @@ static void st_gfx(ctx_t* c, gmb_stmt_t* s) {
             emit_expr(c, ga[1]);
             sb_put(&c->out, "), (int)(");
             emit_expr(c, ga[2]);
-            sb_printf(&c->out, ")); if (__lav < 0) gmb_raise_error(5, \"LAYER GET: handle ignoto o coordinate fuori dal layer\", %dL); ", s->line);
+            sb_put(&c->out, ")); ");   /* canone 8bis: leggere -> -1, scrivere -> errore */
             emit_ident(c, gv->name);
             sb_put(&c->out, " = (gmb_double_t)__lav; }\n");
             break;
@@ -28148,6 +28153,16 @@ static void st_gfx(ctx_t* c, gmb_stmt_t* s) {
             sb_put(&c->out, "), (unsigned int)(");
             emit_expr(c, ga[2]);
             sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"LAYER PALETTE: handle ignoto o indice fuori 0..255 (l'alpha di rgb è ignorato)\", %dL); }\n", s->line);
+            break;
+        case 74: /* LAYER BACKDROP rgb (P7 blocco 8bis) */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_set_backdrop(unsigned int); double __lbr = (double)(");
+            emit_expr(c, ga[0]);
+            sb_printf(&c->out, "); if (__lbr < 0 || __lbr > 16777215.0) gmb_raise_error(5, \"LAYER BACKDROP: rgb fuori 0..0xFFFFFF\", %dL); else gmb_layers_set_backdrop((unsigned int)__lbr); }\n", s->line);
+            break;
+        case 75: /* LAYER RESET — libera tutti i layer e azzera il backdrop */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_reset(void); gmb_layers_reset(); }\n");
             break;
         case 26: /* UNLOAD TEXTURE id / UNLOAD FONT */
             if (ga[0]) {

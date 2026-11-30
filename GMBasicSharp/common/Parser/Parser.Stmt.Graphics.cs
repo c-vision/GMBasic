@@ -157,9 +157,10 @@ public sealed partial class Parser
         var nx = parser.Peek();
         var sub = (nx.Lexeme ?? "").ToUpperInvariant();
         bool isSub = sub is "CREATE" or "FREE" or "PRIORITY" or "CLEAR"
-            or "SET" or "GET" or "BLIT" or "PALETTE";
+            or "SET" or "GET" or "BLIT" or "PALETTE" or "BACKDROP" or "RESET";
         if (!isSub)
-            throw CreateError(nx, "LAYER: atteso CREATE, FREE, PRIORITY, CLEAR, SET, GET, BLIT o PALETTE.");
+            throw CreateError(nx, "LAYER: atteso CREATE, FREE, PRIORITY, CLEAR, SET, GET, BLIT, "
+                + "PALETTE, BACKDROP o RESET.");
         parser.Advance();   // sottocomando
 
         var args = new List<Expr>();
@@ -182,6 +183,8 @@ public sealed partial class Parser
             "GET" => n == 3,
             "BLIT" => n == 0,
             "PALETTE" => n == 3,
+            "BACKDROP" => n == 1,
+            "RESET" => n == 0,
             _ => false
         };
         if (!ok)

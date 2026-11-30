@@ -869,6 +869,12 @@ public sealed partial class Compiler
         { TokenKind.Rgb, BuiltInFunction.RGB },
         { TokenKind.C2PX, BuiltInFunction.C2PX }, { TokenKind.C2PY, BuiltInFunction.C2PY },
         { TokenKind.P2CX, BuiltInFunction.P2CX }, { TokenKind.P2CY, BuiltInFunction.P2CY },
+        // P7 blocco 8bis: LETTURE dei layer (gmb_layers_* nel runtime C condiviso).
+        { TokenKind.LayerGet, BuiltInFunction.LAYERGET },
+        { TokenKind.LayerPriority, BuiltInFunction.LAYERPRIORITY },
+        { TokenKind.LayerCount, BuiltInFunction.LAYERCOUNT },
+        { TokenKind.LayerWidth, BuiltInFunction.LAYERWIDTH },
+        { TokenKind.LayerHeight, BuiltInFunction.LAYERHEIGHT },
         { TokenKind.FgRgb, BuiltInFunction.FGRGB }, { TokenKind.BgRgb, BuiltInFunction.BGRGB },
         { TokenKind.UdtPacked, BuiltInFunction.UDT_PACKED }, { TokenKind.UdtAligned, BuiltInFunction.UDT_ALIGNED },
         { TokenKind.Empty, BuiltInFunction.EMPTY }, { TokenKind.Iif, BuiltInFunction.IIF },

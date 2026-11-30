@@ -1632,4 +1632,13 @@ MCPSERVERMARKETPLACELIST = 730, MCPSERVERMARKETPLACEGET = 731, MCPLISTTOOLSSERVE
     // camera (listener). Sentinelle −1/−2 per slot vuoto: sono letture.
     SCENE_SOUNDGAIN = 3941, // (n)         → gmb_scene_sound_gain (0..1, −1 = vuoto)
     SCENE_SOUNDPAN = 3942,  // (n)         → gmb_scene_sound_pan (−1..1, −2 = vuoto)
+    // P7 blocco 8bis (2026-11-30) — LETTURE dei layer come funzioni qualificate:
+    // `LAYER.GET`, `LAYER.PRIORITY`, `LAYER.COUNT`, `LAYER.WIDTH`, `LAYER.HEIGHT`.
+    // Stesso motore dei comandi (gmb_layers_*
+    // nel runtime C condiviso): mirror in gmb_builtin.c, in coda come sempre.
+    LAYERGET = 3943,        // (id, x, y)  → gmb_layers_get
+    LAYERPRIORITY = 3944,   // (id)        → gmb_layers_priority
+    LAYERCOUNT = 3945,      // ()          → gmb_layers_count
+    LAYERWIDTH = 3946,      // (id)        → gmb_layers_width
+    LAYERHEIGHT = 3947,     // (id)        → gmb_layers_height
 }

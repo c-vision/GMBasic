@@ -10168,6 +10168,87 @@
       ]
     },
     {
+      "ns": "LAYER",
+      "name": "COUNT",
+      "fn": true,
+      "return": "long",
+      "params": []
+    },
+    {
+      "ns": "LAYER",
+      "name": "GET",
+      "fn": true,
+      "return": "long",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "x",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "y",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "LAYER",
+      "name": "HEIGHT",
+      "fn": true,
+      "return": "long",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "LAYER",
+      "name": "PRIORITY",
+      "fn": true,
+      "return": "long",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "LAYER",
+      "name": "WIDTH",
+      "fn": true,
+      "return": "long",
+      "params": [
+        {
+          "name": "id",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
       "ns": "LEDGER",
       "name": "ACCOUNTS",
       "fn": true,

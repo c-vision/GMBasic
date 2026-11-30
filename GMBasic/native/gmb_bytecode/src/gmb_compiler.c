@@ -7017,7 +7017,7 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             /* DESIGN id, righe$ → GMB_SC_DESIGN (=530): gmb_gfx_design nel runtime
              * condiviso, lo stesso motore delle altre gambe (nessun no-op). */
             case 65: code = 530; argc = 2; break;
-            /* LAYER … (P7 blocco 8) → GMB_SC_LAYER_CREATE..PALETTE (531..538):
+            /* LAYER … (P7 blocco 8 e 8bis) → syscall GMB_SC_LAYER_*, intervallo 533..542:
              * gmb_layers_* del runtime grafico condiviso, lo stesso motore delle
              * altre gambe. Gli id dei syscall stanno in coda: mai rinumerare. */
             case 66: code = 533; argc = 3; break;   /* CREATE kind, w, h INTO id */
@@ -7028,6 +7028,8 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             case 71: code = 538; argc = 3; break;   /* GET id, x, y INTO v */
             case 72: code = 539; argc = 0; break;   /* BLIT */
             case 73: code = 540; argc = 3; break;   /* PALETTE id, indice, rgb */
+            case 74: code = 541; argc = 1; break;   /* BACKDROP rgb (P7 blocco 8bis) */
+            case 75: code = 542; argc = 0; break;   /* RESET */
             default: cc_err(c, "statement grafico non supportato dal chunk compiler"); return;
         }
         for (int i = 0; i < argc; i++) {

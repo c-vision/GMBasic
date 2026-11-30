@@ -47,6 +47,13 @@ public sealed class CGfxGraphicsService : IGraphicsService
     [DllImport(Lib)] private static extern int gmb_layers_get(int id, int x, int y);
     [DllImport(Lib)] private static extern int gmb_layers_blit_page();
     [DllImport(Lib)] private static extern int gmb_layers_set_palette_entry(int id, int index, int rgb);
+    // P7 blocco 8bis — LETTURE dei layer e operazioni globali (backdrop sotto tutto, reset).
+    [DllImport(Lib)] private static extern int gmb_layers_count();
+    [DllImport(Lib)] private static extern int gmb_layers_width(int id);
+    [DllImport(Lib)] private static extern int gmb_layers_height(int id);
+    [DllImport(Lib)] private static extern int gmb_layers_priority(int id);
+    [DllImport(Lib)] private static extern int gmb_layers_set_backdrop(uint rgb);
+    [DllImport(Lib)] private static extern int gmb_layers_reset();
     [DllImport(Lib)] private static extern void gmb_gfx_line(int x1, int y1, int x2, int y2, int color, string? style);
     [DllImport(Lib)] private static extern void gmb_gfx_circle(int x, int y, int r, int color, int fill, double start, double end, double aspect);
     [DllImport(Lib)] private static extern void gmb_gfx_paint(int x, int y, int fill, int border);
@@ -1071,6 +1078,38 @@ public sealed class CGfxGraphicsService : IGraphicsService
                 6 => gmb_layers_get((int)a0, (int)a1, (int)a2),
                 7 => gmb_layers_blit_page(),
                 8 => gmb_layers_set_palette_entry((int)a0, (int)a1, (int)a2),
+                // P7 blocco 8bis: LETTURE e operazioni globali dei layer.
+                9 => gmb_layers_count(),
+                10 => gmb_layers_width((int)a0),
+                11 => gmb_layers_height((int)a0),
+                12 => gmb_layers_priority((int)a0),
+                13 => (a0 < 0 || a0 > 16777215.0) ? -1 : (gmb_layers_set_backdrop((uint)a0) < 0 ? -1 : 0),
+                14 => gmb_layers_reset(),
+                _ => -1
+            };
+        }
+        catch { return -1; }
+    }
+
+    /// <summary>LETTURE dei layer (P7 blocco 8bis): `LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT`.
+    /// Sono letture, non operazioni: un handle ignoto o coordinate fuori dal layer rendono −1,
+    /// come `CANVAS GET`/`CANVAS WIDTH` (i comandi che scrivono sollevano un errore). Un solo motore:
+    /// gmb_layers_* del runtime C condiviso.</summary>
+    public static double LayerReadNative(int op, double a0, double a1, double a2)
+    {
+        lock (_opsDrainLock)
+        {
+            while (_ops.TryDequeue(out var queued)) { try { queued(); } catch { } }
+        }
+        try
+        {
+            return op switch
+            {
+                6 => gmb_layers_get((int)a0, (int)a1, (int)a2),
+                9 => gmb_layers_count(),
+                10 => gmb_layers_width((int)a0),
+                11 => gmb_layers_height((int)a0),
+                12 => gmb_layers_priority((int)a0),
                 _ => -1
             };
         }

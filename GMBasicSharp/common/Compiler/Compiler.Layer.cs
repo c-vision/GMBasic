@@ -16,6 +16,8 @@ public sealed partial class Compiler
         "GET" => SysCall.LAYER_GET,
         "BLIT" => SysCall.LAYER_BLIT,
         "PALETTE" => SysCall.LAYER_PALETTE,
+        "BACKDROP" => SysCall.LAYER_BACKDROP,
+        "RESET" => SysCall.LAYER_RESET,
         _ => SysCall.LAYER_BLIT
     };
 

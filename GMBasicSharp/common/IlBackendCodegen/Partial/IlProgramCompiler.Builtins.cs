@@ -42,6 +42,24 @@ public sealed partial class IlProgramCompiler
         _il.Emit(OpCodes.Call, method);
     }
 
+    /// <summary>LETTURA di un layer (P7 blocco 8bis): LayerRead(int op, a0..a2) con l'op
+    /// costante e gli argomenti come double; le caselle non usate vanno a 0. È una lettura:
+    /// un handle ignoto rende −1, non solleva (i comandi che scrivono sollevano).</summary>
+    private void EmitLayerReadCall(BuiltinFunctionCallExpr expr, int op, int nargs)
+    {
+        if (expr.Args.Length < nargs)
+            throw new NotSupportedException(
+                $"Backend IL: {expr.OriginalToken.Lexeme} richiede {nargs} argomenti.");
+        _il.Emit(OpCodes.Ldc_I4, op);
+        for (int i = 0; i < 3; i++)
+        {
+            if (i < nargs) EmitDoubleArgument(expr.Args[i]);
+            else _il.Emit(OpCodes.Ldc_R8, 0.0);
+        }
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.LayerRead),
+            typeof(int), typeof(double), typeof(double), typeof(double)));
+    }
+
     /// <summary>Argomento `handle` OPZIONALE dei polling CONTROLS (CLICKED/CHANGED/…):
     /// 0 argomenti → 0.0 (parità PCode/VM-C/C99Native).</summary>
     private void EmitFormHandleArg(BuiltinFunctionCallExpr expr)
@@ -197,6 +215,14 @@ public sealed partial class IlProgramCompiler
             case TokenKind.C2PY: EmitC2PCall(expr, IlRuntimeC2PYMethod, false); break;
             case TokenKind.P2CX: EmitC2PCall(expr, IlRuntimeP2CXMethod, true); break;
             case TokenKind.P2CY: EmitC2PCall(expr, IlRuntimeP2CYMethod, false); break;
+            // P7 blocco 8bis — LETTURE dei layer (`LAYER.GET(id,x,y)` ecc.): stesse op di
+            // IlRuntime.LayerOp, quindi un solo motore (gmb_layers_* del runtime C) e un solo
+            // canale d'errore (BasicException catturabile).
+            case TokenKind.LayerGet: EmitLayerReadCall(expr, 6, 3); break;
+            case TokenKind.LayerPriority: EmitLayerReadCall(expr, 12, 1); break;
+            case TokenKind.LayerCount: EmitLayerReadCall(expr, 9, 0); break;
+            case TokenKind.LayerWidth: EmitLayerReadCall(expr, 10, 1); break;
+            case TokenKind.LayerHeight: EmitLayerReadCall(expr, 11, 1); break;
             case TokenKind.Cmonth: EmitDateArgBuiltinCall(expr, IlRuntimeCmonthMethod); break;
             case TokenKind.DateDiff: EmitDateDiffCall(expr); break;
             case TokenKind.CType when TryEmitUserDefinedCTypeCall(expr): break;

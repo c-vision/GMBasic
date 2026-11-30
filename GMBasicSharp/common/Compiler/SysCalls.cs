@@ -638,6 +638,9 @@ public enum SysCall : ushort
     LAYER_GET = 538,        // (id, x, y)                 → gmb_layers_get (lascia l'indice)
     LAYER_BLIT = 539,       // ()                         → gmb_layers_blit_page
     LAYER_PALETTE = 540,    // (id, indice, rgb)          → gmb_layers_set_palette_entry
+    // P7 blocco 8bis (2026-11-30): le due operazioni globali dei layer.
+    LAYER_BACKDROP = 541,   // (rgb)                      → gmb_layers_set_backdrop
+    LAYER_RESET = 542,      // ()                         → gmb_layers_reset
 }
 
 /// <summary>

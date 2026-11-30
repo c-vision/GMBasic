@@ -7647,19 +7647,30 @@ public static partial class IlRuntime
     /// <summary>LAYER … (P7 blocco 8): i cinque layer indicizzati del riferimento. Il motore
     /// è uno solo, `gmb_layers_op` nel runtime C condiviso (§0bis); il rifiuto diventa un
     /// errore BASIC catturabile con il nome dell'operazione, mai un comando muto.
-    /// op: 1=CREATE 2=FREE 3=PRIORITY 4=CLEAR 5=SET 6=GET 7=BLIT 8=PALETTE.</summary>
+    /// op: 1=CREATE 2=FREE 3=PRIORITY 4=CLEAR 5=SET 6=GET 7=BLIT 8=PALETTE
+    /// 9=COUNT 10=WIDTH 11=HEIGHT 12=PRIORITY(lettura) 13=BACKDROP 14=RESET.</summary>
     public static double LayerOp(int op, double a0, double a1, double a2, double a3, double a4)
     {
         double r;
         try { r = CGfxGraphicsService.LayerOpNative(op, a0, a1, a2, a3, a4); }
         catch (BasicException) { throw; }
         catch { r = -1; }
-        if (r < 0)
+        // op 6 e' `LAYER GET … INTO`: una LETTURA, quindi non solleva e consegna -1 nel target
+        // (canone del blocco 8bis: leggere -> -1, scrivere -> errore; vedi LayerRead).
+        if (r < 0 && op != 6)
             throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
                 "LAYER " + LayerOpName(op) + ": rifiutato (handle ignoto, indice/coordinate fuori "
                 + "intervallo, o nessuna pagina attiva per BLIT).");
         return r;
     }
+
+    /// <summary>LETTURE dei layer (P7 blocco 8bis): `LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT`.
+    /// Sono letture, non operazioni, quindi NON sollevano: un handle ignoto o coordinate fuori
+    /// dal layer rendono −1 (come `CANVAS GET`/`CANVAS WIDTH`); i comandi che SCRIVONO
+    /// sollevano. `LAYER GET … INTO` passa da LayerOp op 6 e segue lo stesso canone.
+    /// Le op sono le stesse di LayerOp: 6=GET 9=COUNT 10=WIDTH 11=HEIGHT 12=PRIORITY.</summary>
+    public static double LayerRead(int op, double a0, double a1, double a2)
+        => CGfxGraphicsService.LayerReadNative(op, a0, a1, a2);
 
     private static string LayerOpName(int op) => op switch
     {
@@ -7671,6 +7682,12 @@ public static partial class IlRuntime
         6 => "GET",
         7 => "BLIT",
         8 => "PALETTE",
+        9 => "COUNT",
+        10 => "WIDTH",
+        11 => "HEIGHT",
+        12 => "PRIORITY",
+        13 => "BACKDROP",
+        14 => "RESET",
         _ => "?"
     };
 

@@ -6655,7 +6655,7 @@ static void vm_sys_design(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
- * LAYER … (P7 blocco 8, GMB_SC_LAYER_CREATE..PALETTE = 531..538)
+ * LAYER … (P7 blocco 8 e 8bis: syscall GMB_SC_LAYER_*, intervallo 533..542)
  *
  * I cinque layer indicizzati del riferimento. Sorgente UNICA = gmb_layers_*
  * del runtime grafico condiviso (`include/gmb_graphics_layers.h`), la STESSA
@@ -6671,6 +6671,9 @@ extern int gmb_layers_set(int id, int x, int y, int index);
 extern int gmb_layers_get(int id, int x, int y);
 extern int gmb_layers_blit_page(void);
 extern int gmb_layers_set_palette_entry(int id, int index, uint32_t rgb);
+/* P7 blocco 8bis: operazioni globali dei layer (backdrop sotto tutto, reset del motore). */
+extern int gmb_layers_set_backdrop(uint32_t rgb);
+extern int gmb_layers_reset(void);
 
 static void vm_sys_layer_create(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code; (void)argc;
@@ -6721,13 +6724,9 @@ static void vm_sys_layer_get(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     (void)vm; (void)code; (void)argc;
     double y, x, id;
     vm_pop_num(task, &y); vm_pop_num(task, &x); vm_pop_num(task, &id);
-    int v = gmb_layers_get((int)id, (int)x, (int)y);
-    if (v < 0) {
-        gmb_raise_basic_error(task, 5, "LAYER GET: handle ignoto o coordinate fuori dal layer");
-        push_num_entry(task, -1, GMB_BT_NUMBER);
-        return;
-    }
-    push_num_entry(task, (double)v, GMB_BT_NUMBER);
+    /* `LAYER GET` e' una LETTURA: come `LAYER.GET()` e `CANVAS GET` non solleva, consegna -1
+     * nel target INTO. Canone unico (blocco 8bis): leggere -> -1, scrivere -> errore. */
+    push_num_entry(task, (double)gmb_layers_get((int)id, (int)x, (int)y), GMB_BT_NUMBER);
 }
 
 static void vm_sys_layer_blit(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -6742,6 +6741,26 @@ static void vm_sys_layer_palette(gmb_vm_t* vm, gmb_task_t* task, int code, int a
     vm_pop_num(task, &rgb); vm_pop_num(task, &idx); vm_pop_num(task, &id);
     if (gmb_layers_set_palette_entry((int)id, (int)idx, (uint32_t)rgb) != 0)
         gmb_raise_basic_error(task, 5, "LAYER PALETTE: handle ignoto o indice fuori 0..255 (l'alpha di rgb e' ignorato)");
+}
+
+/* P7 blocco 8bis — LAYER BACKDROP rgb / LAYER RESET: operazioni globali. Come i comandi
+ * del blocco 8, un rifiuto del motore e' un errore BASIC catturabile, mai un no-op. */
+static void vm_sys_layer_backdrop(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double rgb;
+    vm_pop_num(task, &rgb);
+    if (rgb < 0 || rgb > 16777215.0) {
+        gmb_raise_basic_error(task, 5, "LAYER BACKDROP: rgb fuori 0..0xFFFFFF");
+        return;
+    }
+    if (gmb_layers_set_backdrop((uint32_t)rgb) != 0)
+        gmb_raise_basic_error(task, 5, "LAYER BACKDROP: rifiutato dal motore");
+}
+
+static void vm_sys_layer_reset(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    if (gmb_layers_reset() != 0)
+        gmb_raise_basic_error(task, 5, "LAYER RESET: rifiutato dal motore");
 }
 
 static void vm_sys_memmap_peek(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -7761,6 +7780,8 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_LAYER_GET, vm_sys_layer_get },
     { GMB_SC_LAYER_BLIT, vm_sys_layer_blit },
     { GMB_SC_LAYER_PALETTE, vm_sys_layer_palette },
+    { GMB_SC_LAYER_BACKDROP, vm_sys_layer_backdrop },
+    { GMB_SC_LAYER_RESET, vm_sys_layer_reset },
     { GMB_SC_MEMORYMAP_READBYTES, vm_sys_memmap_readbytes },
     { GMB_SC_MEMORYMAP_WRITEBYTES, vm_sys_memmap_writebytes },
     { GMB_SC_FILE_LOCK, vm_sys_lock_342 },       /* FILE_LOCK */

@@ -2598,4 +2598,12 @@ public enum TokenKind
     // layer indicizzati del riferimento. In coda, come SceneLoad; stesso ordine in
     // native/gmb_compiler_c/frontend/include/gmb_tokenkind.h.
     Layer,
+    // P7 blocco 8bis (2026-11-30) — le LETTURE dei layer come funzioni qualificate:
+    // `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
+    // `LAYER.HEIGHT(id)`. In coda, come Layer; stesso ordine in gmb_tokenkind.h.
+    LayerGet,
+    LayerPriority,
+    LayerCount,
+    LayerWidth,
+    LayerHeight,
   }

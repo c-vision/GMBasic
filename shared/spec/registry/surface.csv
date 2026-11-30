@@ -578,6 +578,11 @@ procedure,JSON,ReadValue,ReadValue
 procedure,JSON,Stringify,Stringify
 procedure,JSON,ToJson,ObjectToJson
 procedure,JSON,ToObject,JsonToObject
+procedure,LAYER,COUNT,LayerCount
+procedure,LAYER,GET,LayerGet
+procedure,LAYER,HEIGHT,LayerHeight
+procedure,LAYER,PRIORITY,LayerPriority
+procedure,LAYER,WIDTH,LayerWidth
 procedure,LEDGER,ACCOUNTS,Accounts
 procedure,LEDGER,ADD,Add
 procedure,LEDGER,BALANCE,Balance
@@ -1077,6 +1082,7 @@ command,,INKEY,Inkey
 command,,INPUT,Input
 command,,JSON,Json
 command,,KILL,Kill
+command,,LAYER,Layer
 command,,LINE,Line
 command,,LINE INPUT,LineInput
 command,,LOAD,Load
