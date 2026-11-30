@@ -17435,95 +17435,6 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "AbTest",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "variantA",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "variantB",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Baseline",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "sample",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Calibrate",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "cases",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Compare",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "configs",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Completeness",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "question",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "answer",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
       "name": "Count",
       "fn": true,
       "return": "long",
@@ -17537,50 +17448,6 @@
         },
         {
           "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Diagnose",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "result",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "DiagnoseReport",
-      "fn": true,
-      "return": "string",
-      "params": []
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Drift",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "baseline",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "window",
           "type": "string",
           "optional": false,
           "byRef": false,
@@ -17648,72 +17515,6 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "EvalDiff",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "baseline",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "current",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "EvalGate",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "baseline",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "current",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Faithfulness",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "context",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "answer",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
       "name": "GenTest",
       "fn": true,
       "return": "string",
@@ -17734,28 +17535,6 @@
         },
         {
           "name": "types",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Hallucination",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "context",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "answer",
           "type": "string",
           "optional": false,
           "byRef": false,
@@ -17902,86 +17681,6 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "Mrr",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "retrieved",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "ideal",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "NdcgAt",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "retrieved",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "ideal",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "k",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "PrecisionAt",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "retrieved",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "ideal",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "k",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
       "name": "PurgeDeprecated",
       "fn": true,
       "return": "double",
@@ -17995,57 +17694,6 @@
         },
         {
           "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "RecallAt",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "retrieved",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "ideal",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "k",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Relevance",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "question",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "answer",
           "type": "string",
           "optional": false,
           "byRef": false,

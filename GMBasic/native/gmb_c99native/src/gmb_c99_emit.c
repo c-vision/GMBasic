@@ -6988,7 +6988,6 @@ int emit_bf_http_client(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
 int emit_bf_bounds(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
 int emit_bf_stats_arr(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
 int emit_bf_stats_dict(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
-int emit_bf_rageval(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
 /* FIX (2026-09-15): la riga di tabella per questo dominio era stata aggiunta senza la
  * forward declaration nel TU di gmb_c99_emit.c → `emit_bf_uncertainty` undeclared e
  * `gmb_bf_composite[]` incompleta (build di gmb_compiler_c rossa, quindi VM/C rotta). */
@@ -8007,28 +8006,11 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_StatsDescribe, emit_bf_stats_dict },
     { NULL, GMB_TOK_StatsChi2Contingency, emit_bf_stats_dict },
     /* RAG eval (2026-09-14): quartetto retrieval (R1) + giudizi generazione (R2), runtime gmb_rag_eval.c */
-    { NULL, GMB_TOK_VectorDbPrecisionAt, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbRecallAt, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbMrr, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbNdcgAt, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbFaithfulness, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbRelevance, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbHallucination, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbCompleteness, emit_bf_rageval },
     /* RAG eval avanzato (2026-09-15): Diagnose, DiagnoseReport, Calibrate, EvalGate, EvalDiff,
      * Baseline, Drift, AbTest, Compare — runtime gmb_rageval_advanced.c (FD_TBL in
      * gmb_c99_emit_builtin.c). Il ROUTING mancava: le voci in FD_TBL erano irraggiungibili e
      * l'emitter cadeva su "simbolo non trovato ... non definita (backend C99Native)" —
      * copertura solo "in tabella", non eseguibile (§12.3 pt.10). */
-    { NULL, GMB_TOK_VectorDbDiagnose, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbDiagnoseReport, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbCalibrate, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbEvalGate, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbEvalDiff, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbBaseline, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbDrift, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbAbTest, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbCompare, emit_bf_finance_defaults },
     /* Self-Consistency / Semantic Entropy (2026-09-14), runtime gmb_uncertainty.c */
     { NULL, GMB_TOK_AiSelfConsistency, emit_bf_uncertainty },
     { NULL, GMB_TOK_AiLexicalEntropy, emit_bf_uncertainty },

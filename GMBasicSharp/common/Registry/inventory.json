@@ -1,8 +1,8 @@
 {
-  "count": 1031,
+  "count": 1014,
   "namespaces": 52,
-  "distinctTokenKinds": 927,
-  "namesInMultipleNamespaces": 85,
+  "distinctTokenKinds": 910,
+  "namesInMultipleNamespaces": 84,
   "namesInMultipleNamespacesSample": [
     "Count",
     "Embed",

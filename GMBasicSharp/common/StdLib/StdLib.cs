@@ -173,6 +173,11 @@ public sealed partial class StdLib : IParserRegistry
         // BRAINS è FFI in shared/include/brains.inc (dylib libgmb_bsp): il namespace builtin
         // è stato ritirato il 2026-11-29. I comandi BRAINS BUILD/UPDATE/FIND PATH/RDD restano
         // builtin (keyword parsata in Parser.Stmt.Graph.cs).
+        // VECTORDB è IBRIDO dal 2026-11-30: le 11 funzioni di storage/ricerca restano builtin
+        // (dipendono dallo stato globale del provider embedding, che vive nella copia di
+        // runtime del processo e non attraversa il confine della dylib FFI), mentre le 17
+        // funzioni PURE di RAG-eval sono FFI in shared/include/vectordb.inc (libgmb_bsp) e
+        // non hanno più implementazioni C# separate. Stesso schema di STATS/STATSX.
         CreateVectorDbNamespace();
         CreateSqlNamespace();
         // GREP è FFI in shared/include/grep.inc (dylib libgmb_bsp): il namespace builtin è

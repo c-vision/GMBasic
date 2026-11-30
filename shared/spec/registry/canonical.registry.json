@@ -10961,63 +10961,8 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "AbTest",
-      "id": 997,
-      "tokenKind": 2315,
-      "kindName": "VectorDbAbTest",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Baseline",
-      "id": 998,
-      "tokenKind": 2313,
-      "kindName": "VectorDbBaseline",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Calibrate",
-      "id": 999,
-      "tokenKind": 2310,
-      "kindName": "VectorDbCalibrate",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Compare",
-      "id": 1000,
-      "tokenKind": 2316,
-      "kindName": "VectorDbCompare",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Completeness",
-      "id": 1001,
-      "tokenKind": 2302,
-      "kindName": "VectorDbCompleteness",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
       "name": "Count",
-      "id": 1002,
+      "id": 997,
       "tokenKind": 1050,
       "kindName": "AiVectorCountEmbeddings",
       "fn": true,
@@ -11027,41 +10972,8 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "Diagnose",
-      "id": 1003,
-      "tokenKind": 2308,
-      "kindName": "VectorDbDiagnose",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "DiagnoseReport",
-      "id": 1004,
-      "tokenKind": 2309,
-      "kindName": "VectorDbDiagnoseReport",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 0,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Drift",
-      "id": 1005,
-      "tokenKind": 2314,
-      "kindName": "VectorDbDrift",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
       "name": "Embed",
-      "id": 1006,
+      "id": 998,
       "tokenKind": 1042,
       "kindName": "AiVectorEmbed",
       "fn": true,
@@ -11072,7 +10984,7 @@
     {
       "ns": "VECTORDB",
       "name": "EnsureCollection",
-      "id": 1007,
+      "id": 999,
       "tokenKind": 1046,
       "kindName": "AiVectorEnsureCollection",
       "fn": true,
@@ -11082,41 +10994,8 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "EvalDiff",
-      "id": 1008,
-      "tokenKind": 2312,
-      "kindName": "VectorDbEvalDiff",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "EvalGate",
-      "id": 1009,
-      "tokenKind": 2311,
-      "kindName": "VectorDbEvalGate",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Faithfulness",
-      "id": 1010,
-      "tokenKind": 2299,
-      "kindName": "VectorDbFaithfulness",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
       "name": "GenTest",
-      "id": 1011,
+      "id": 1000,
       "tokenKind": 1055,
       "kindName": "AiVectorGenTest",
       "fn": true,
@@ -11126,19 +11005,8 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "Hallucination",
-      "id": 1012,
-      "tokenKind": 2301,
-      "kindName": "VectorDbHallucination",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
       "name": "IndexMeta",
-      "id": 1013,
+      "id": 1001,
       "tokenKind": 1047,
       "kindName": "AiVectorIndexMeta",
       "fn": true,
@@ -11149,7 +11017,7 @@
     {
       "ns": "VECTORDB",
       "name": "IndexText",
-      "id": 1014,
+      "id": 1002,
       "tokenKind": 1043,
       "kindName": "AiVectorIndexText",
       "fn": true,
@@ -11160,7 +11028,7 @@
     {
       "ns": "VECTORDB",
       "name": "ListCollections",
-      "id": 1015,
+      "id": 1003,
       "tokenKind": 1053,
       "kindName": "AiVectorListCollections",
       "fn": true,
@@ -11171,7 +11039,7 @@
     {
       "ns": "VECTORDB",
       "name": "LoadDocuments",
-      "id": 1016,
+      "id": 1004,
       "tokenKind": 1052,
       "kindName": "AiVectorLoadDocuments",
       "fn": true,
@@ -11181,41 +11049,8 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "Mrr",
-      "id": 1017,
-      "tokenKind": 2297,
-      "kindName": "VectorDbMrr",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "NdcgAt",
-      "id": 1018,
-      "tokenKind": 2298,
-      "kindName": "VectorDbNdcgAt",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 3,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "PrecisionAt",
-      "id": 1019,
-      "tokenKind": 2295,
-      "kindName": "VectorDbPrecisionAt",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 3,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
       "name": "PurgeDeprecated",
-      "id": 1020,
+      "id": 1005,
       "tokenKind": 1049,
       "kindName": "AiVectorPurgeDeprecated",
       "fn": true,
@@ -11225,30 +11060,8 @@
     },
     {
       "ns": "VECTORDB",
-      "name": "RecallAt",
-      "id": 1021,
-      "tokenKind": 2296,
-      "kindName": "VectorDbRecallAt",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 3,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Relevance",
-      "id": 1022,
-      "tokenKind": 2300,
-      "kindName": "VectorDbRelevance",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
       "name": "RemoveSource",
-      "id": 1023,
+      "id": 1006,
       "tokenKind": 1048,
       "kindName": "AiVectorRemoveSource",
       "fn": true,
@@ -11259,7 +11072,7 @@
     {
       "ns": "VECTORDB",
       "name": "Search",
-      "id": 1024,
+      "id": 1007,
       "tokenKind": 1051,
       "kindName": "AiVectorSearch",
       "fn": true,
@@ -11270,7 +11083,7 @@
     {
       "ns": "WINDOWS",
       "name": "DESKTOP",
-      "id": 1025,
+      "id": 1008,
       "tokenKind": 1506,
       "kindName": "WindowDesktop",
       "fn": true,
@@ -11281,7 +11094,7 @@
     {
       "ns": "WINDOWS",
       "name": "HEIGHT",
-      "id": 1026,
+      "id": 1009,
       "tokenKind": 1504,
       "kindName": "WindowHeight",
       "fn": true,
@@ -11292,7 +11105,7 @@
     {
       "ns": "WINDOWS",
       "name": "THEME",
-      "id": 1027,
+      "id": 1010,
       "tokenKind": 1505,
       "kindName": "WindowTheme",
       "fn": true,
@@ -11303,7 +11116,7 @@
     {
       "ns": "WINDOWS",
       "name": "WIDTH",
-      "id": 1028,
+      "id": 1011,
       "tokenKind": 1503,
       "kindName": "WindowWidth",
       "fn": true,
@@ -11314,7 +11127,7 @@
     {
       "ns": "WINDOWS",
       "name": "WINDOWCLOSED",
-      "id": 1029,
+      "id": 1012,
       "tokenKind": 12,
       "kindName": "Identifier",
       "fn": true,
@@ -11325,7 +11138,7 @@
     {
       "ns": "WINDOWS",
       "name": "X",
-      "id": 1030,
+      "id": 1013,
       "tokenKind": 1501,
       "kindName": "WindowX",
       "fn": true,
@@ -11336,7 +11149,7 @@
     {
       "ns": "WINDOWS",
       "name": "Y",
-      "id": 1031,
+      "id": 1014,
       "tokenKind": 1502,
       "kindName": "WindowY",
       "fn": true,
@@ -13773,7 +13586,7 @@
       "value": 103
     }
   ],
-  "count": 1031,
+  "count": 1014,
   "commandsCount": 119,
   "constantsCount": 285
 }

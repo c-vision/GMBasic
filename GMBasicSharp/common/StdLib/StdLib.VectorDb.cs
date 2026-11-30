@@ -3,35 +3,18 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: VectorDb — namespace 'VECTORDB'
- * 28 funzioni | 0 comandi | 0 tipi | 0 costanti
+ * 11 funzioni | 0 comandi | 0 tipi | 0 costanti
  *
  * FUNZIONI (28):
- *   AbTest
- *   Baseline
- *   Calibrate
- *   Compare
- *   Completeness
  *   Count
- *   Diagnose
- *   DiagnoseReport
- *   Drift
  *   Embed
  *   EnsureCollection
- *   EvalDiff
- *   EvalGate
- *   Faithfulness
  *   GenTest
- *   Hallucination
  *   IndexMeta
  *   IndexText
  *   ListCollections
  *   LoadDocuments
- *   Mrr
- *   NdcgAt
- *   PrecisionAt
  *   PurgeDeprecated
- *   RecallAt
- *   Relevance
  *   RemoveSource
  *   Search
     ==== GMB-STDLIB-AUDIT-END ==== */
@@ -70,27 +53,7 @@ public sealed partial class StdLib
             new NativeProcedureDefinition(-1, pub, T(TokenKind.AiVectorSearch, "Search"), [P("db", false), P("coll", false), P("query", false), P("topK", false), P("hybrid", true), P("filter", true), P("reranker", true), P("minEvidence", true), P("explain", true)], new StringType(), TokenKind.AiVectorSearch, ExecutionKind: NativeExecutionKind.Pure),
             new NativeProcedureDefinition(-1, pub, T(TokenKind.AiVectorListCollections, "ListCollections"), [P("db", false)], new StringType(), TokenKind.AiVectorListCollections, ExecutionKind: NativeExecutionKind.Pure),
             new NativeProcedureDefinition(-1, pub, T(TokenKind.AiVectorLoadDocuments, "LoadDocuments"), [P("db", false), P("coll", false), P("path", false), P("pattern", true), P("loader", true)], new IntegerType(), TokenKind.AiVectorLoadDocuments, ExecutionKind: NativeExecutionKind.Pure),
-            // RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione tier-1 (R2).
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbPrecisionAt, "PrecisionAt"), [P("retrieved", false), P("ideal", false), P("k", false)], new DoubleType(), TokenKind.VectorDbPrecisionAt, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbRecallAt, "RecallAt"), [P("retrieved", false), P("ideal", false), P("k", false)], new DoubleType(), TokenKind.VectorDbRecallAt, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbMrr, "Mrr"), [P("retrieved", false), P("ideal", false)], new DoubleType(), TokenKind.VectorDbMrr, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbNdcgAt, "NdcgAt"), [P("retrieved", false), P("ideal", false), P("k", false)], new DoubleType(), TokenKind.VectorDbNdcgAt, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbFaithfulness, "Faithfulness"), [P("context", false), P("answer", false)], new DoubleType(), TokenKind.VectorDbFaithfulness, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbRelevance, "Relevance"), [P("question", false), P("answer", false)], new DoubleType(), TokenKind.VectorDbRelevance, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbHallucination, "Hallucination"), [P("context", false), P("answer", false)], new DoubleType(), TokenKind.VectorDbHallucination, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbCompleteness, "Completeness"), [P("question", false), P("answer", false)], new DoubleType(), TokenKind.VectorDbCompleteness, ExecutionKind: NativeExecutionKind.Pure),
-            // GenTest (2026-09-15): genera testset sintetici da collection vettoriale (R3).
             new NativeProcedureDefinition(-1, pub, T(TokenKind.AiVectorGenTest, "GenTest"), [P("collection", false), P("n", false), P("types", false)], new StringType(), TokenKind.AiVectorGenTest, ExecutionKind: NativeExecutionKind.Pure),
-            // RAG eval avanzato (2026-09-15): 9 funzioni diagnostica/calibrazione/drift/A-B test.
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbDiagnose, "Diagnose"), [P("result", false)], new StringType(), TokenKind.VectorDbDiagnose, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbDiagnoseReport, "DiagnoseReport"), [], new StringType(), TokenKind.VectorDbDiagnoseReport, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbCalibrate, "Calibrate"), [P("cases", false)], new StringType(), TokenKind.VectorDbCalibrate, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbEvalGate, "EvalGate"), [P("baseline", false), P("current", false)], new StringType(), TokenKind.VectorDbEvalGate, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbEvalDiff, "EvalDiff"), [P("baseline", false), P("current", false)], new StringType(), TokenKind.VectorDbEvalDiff, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbBaseline, "Baseline"), [P("sample", false)], new StringType(), TokenKind.VectorDbBaseline, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbDrift, "Drift"), [P("baseline", false), P("window", false)], new DoubleType(), TokenKind.VectorDbDrift, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbAbTest, "AbTest"), [P("variantA", false), P("variantB", false)], new StringType(), TokenKind.VectorDbAbTest, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.VectorDbCompare, "Compare"), [P("configs", false)], new StringType(), TokenKind.VectorDbCompare, ExecutionKind: NativeExecutionKind.Pure),
         };
         RegisterBuiltinNamespace(ns, procedures, new Dictionary<string, DataType>());
     }
