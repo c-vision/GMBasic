@@ -57,8 +57,14 @@ libs_group_pick() {
         # linkano anche terze parti (SDL2, zstd, brotli, lzma, lz4, crypto/ssl), quindi con
         # gruppi separati NESSUN bundle era autoconsistente (gate libs_bundle_selfcheck).
         # `llmmotor` resta fuori (motori AI, 63 MB, solo per inferenza locale) come `dev`.
+        # `libgmb_3d` è QUI (2026-11-30): da bb65cf58 il motore 3D non è più nell'archivio
+        # statico di gmb_runtime ma è SOLO la dylib, e `gmb_vm_host` la linka come dipendenza
+        # diretta (`target_link_libraries(gmb_vm PUBLIC … gmb_3d …)`): senza il bundle la cache
+        # resta indietro. Caso reale: cache del 29 nov 17:03 (senza `gmb_scene_load`, aggiunto
+        # dalle 22:02) vs `gmb_vm_host` ricostruito → dyld "Symbol not found" per CHIUNQUE
+        # riusasse quella cache, cioè la VM/C non partiva più.
         case "$f" in
-          libgmb_boot.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
+          libgmb_boot.*|libgmb_3d.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
           libgmb_torch*) ;;                          # wrapper torch: vive col componente `torch` (libtorch è external)
           libgmb_*|gmb_sql_*) ;;                     # nostro ma non in runtime
           libgmbamqp.*|libgmbgrpc.*|libgmbkafka.*|libgmbmqtt.*|libgmbnats.*|libgmbprotobuf.*|libgmbmedia.*) ;;  # gruppo `ffi`
@@ -72,7 +78,7 @@ libs_group_pick() {
         # → tenerli separati rendeva i bundle NON autoconsistenti (gate libs_bundle_selfcheck).
         # `boot` sta qui perché è la prima lib che serve (il C# la carica per risolvere le altre).
         case "$f" in
-          libgmb_boot.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
+          libgmb_boot.*|libgmb_3d.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
         esac;;
       ffi)
         # Shim FFI delle nostre lib (gmbsuite): caricate a runtime con `DECLARE … LIB "<nome>"`
@@ -108,7 +114,7 @@ libs_group_pick() {
           libgmb_boot.*) echo "$f";;
         esac;;
       core) case "$f" in
-          libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*) echo "$f";;
+          libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_3d.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*) echo "$f";;
         esac;;
       support) case "$f" in
           libgmb_*|gmb_sql_*|libllm*|libllama*|libggml*|libmtmd*|mlx.metallib|libtorch*|libc10*|libomp*) ;;

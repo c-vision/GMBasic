@@ -175,7 +175,7 @@ build_core() {
   # gmb_runtime_c: gfx (SDL), screen (buffer testo), peek (memoria virtuale PEEK/POKE, la
   # carica il BRT managed via P/Invoke "gmb_peek"), pkg, compress, grep, tray, ai_llm
   plan=(
-    "$ROOT/native/gmb_runtime_c|gmb_gfx gmb_screen gmb_peek gmb_pkg gmb_compress gmb_grep gmbclm gmb_tray gmb_ai_llm"
+    "$ROOT/native/gmb_runtime_c|gmb_gfx gmb_screen gmb_peek gmb_pkg gmb_compress gmb_grep gmbclm gmb_tray gmb_ai_llm gmb_3d"
     "$ROOT/native/gmb_compiler_c|gmb_ai_modelio"
     "$ROOT/native/gmb_sql_ext|gmb_sql_csv_ext gmb_sql_parquet_ext"
   )

@@ -234,6 +234,21 @@ endif()
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/GmbRid.cmake)
 gmb_exe_relocatable(gmb_vm_host)
 
+# CACHE FRESCA per le dipendenze DIRETTE dell'host. `gmb_vm_host` risolve `@rpath/libgmb_3d`
+# (e le altre nostre lib) dalla CACHE utente attraverso il symlink `bin/libs/<rid>`, non da
+# `build/libs/<rid>`: con l'eseguibile in `bin/` i percorsi `../GMBasic/build/libs` del suo
+# rpath non escono da lì. Una cache vecchia faceva morire dyld PRIMA di `main` ("Symbol not
+# found" — caso reale 2026-11-30, e nessun gesto dell'utente lo riparava). Il POST_BUILD
+# allinea la cache agli artefatti appena compilati (vince il mtime più recente, lo stesso
+# criterio di `gmb_boot.gmb_lib_path`); il C# non ne ha bisogno perché `GmbBoot` la rinfresca.
+add_custom_command(TARGET gmb_vm_host POST_BUILD
+    COMMAND ${CMAKE_COMMAND}
+            "-DEXE=$<TARGET_FILE:gmb_vm_host>"
+            "-DBUILD_LIBS=${GMB_LIBS_OUT}"
+            "-DCACHE_LIBS=$ENV{HOME}/.gmbasic/libs/${GMB_RID}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/GmbRefreshCacheLibs.cmake"
+    COMMENT "cache utente allineata alle lib appena compilate (dyld le carica da lì)")
+
 # Tool-loop di AI AGENT ASK (parità AgentToolLoop.AskWithTools C#): test deterministico
 # con brain finto + registry tool. Linka gmb_runtime (gmb_agent_ask) e gmb_agent_runtime
 # (loop/registry, transitiva da gmb_vm).
