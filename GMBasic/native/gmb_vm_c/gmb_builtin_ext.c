@@ -98,6 +98,7 @@ void gmb_bf_600_c602(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*
 void gmb_bf_600_c603(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 /* P7 blocco 8bis: LETTURE dei layer (LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT). */
 void gmb_bf_layer_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
+void gmb_bf_collidepixels(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_setcredits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_credits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_704_c704(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
@@ -393,6 +394,7 @@ static const gmb_bf_impl_t gmb_bf_ext[] = {
     { 3945, gmb_bf_layer_read },
     { 3946, gmb_bf_layer_read },
     { 3947, gmb_bf_layer_read },
+    { 3948, gmb_bf_collidepixels },   /* COLLIDEPIXELS(id1, id2) */
     { 719, gmb_bf_714_c719 },
     { 840, gmb_bf_840_c840 },
     { 841, gmb_bf_840_c841 },

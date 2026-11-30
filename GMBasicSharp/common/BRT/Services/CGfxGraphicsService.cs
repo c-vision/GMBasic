@@ -102,6 +102,7 @@ public sealed class CGfxGraphicsService : IGraphicsService
     [DllImport(Lib)] private static extern void gmb_gfx_sprite_draw(int id);
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_pixels_to_array(int src, int[] outv, int max);
     [DllImport(Lib)] private static extern int gmb_gfx_collide(int id1, int id2);
+    [DllImport(Lib)] private static extern int gmb_gfx_collide_pixels(int id1, int id2);
     [DllImport(Lib)] private static extern int gmb_gfx_take_collisions(int[] id1, int[] id2, float[] x, float[] y, int max);
     [DllImport(Lib)] private static extern int gmb_gfx_chart_create();
     [DllImport(Lib)] private static extern void gmb_gfx_chart_plot(int handle, double[] xs, double[] ys, int count, string label);
@@ -1334,6 +1335,14 @@ public sealed class CGfxGraphicsService : IGraphicsService
     public double SpriteCollide(int id1, int id2)
     {
         var d = gmb_gfx_collide(id1, id2);
+        if (d > 0) _lastCollisions.Add(new SpriteCollisionHit(id1, id2, 0, 0));
+        return d;
+    }
+    /// <summary>COLLIDEPIXELS: come SpriteCollide ma sui PIXEL OPACHI (stessa soglia del
+    /// renderer, geometria del renderer) — il calcolo è UNO, `gmb_gfx_collide_pixels` (§0bis).</summary>
+    public double SpriteCollidePixels(int id1, int id2)
+    {
+        var d = gmb_gfx_collide_pixels(id1, id2);
         if (d > 0) _lastCollisions.Add(new SpriteCollisionHit(id1, id2, 0, 0));
         return d;
     }

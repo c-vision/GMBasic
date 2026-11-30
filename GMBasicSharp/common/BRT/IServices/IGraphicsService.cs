@@ -275,6 +275,9 @@ public interface IGraphicsService
     // GraphicsManager (Type.GetType("CommonGraphics...")) — mai reflection per la
     // grafica: sono metodi dell'interfaccia, iniettati dal runner (SdlGraphicsService).
     double SpriteCollide(int id1, int id2);
+    // COLLIDEPIXELS(id1, id2): -1/0 sui PIXEL OPACHI del renderer (gmb_gfx_collide_pixels).
+    // Il servizio che non ha i pixel (Null, motore SDL legacy) solleva un errore esplicito.
+    double SpriteCollidePixels(int id1, int id2);
     object[] SpriteCollideAll(int id);
     object[] SpriteCollideBatch(float[] xs, float[] ys, float w, float h);
     // Comandi sprite (SPRITE LOAD / SPRITE SET POSITION / SPRITE ON / SPRITE OFF /

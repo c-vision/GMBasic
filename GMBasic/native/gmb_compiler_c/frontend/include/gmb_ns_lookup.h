@@ -470,6 +470,7 @@ static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {
     { "GRAPHICS", "CELLSTR", GMB_TOK_CellStr },
     { "GRAPHICS", "COLLIDE", GMB_TOK_Collide },
     { "GRAPHICS", "COLLIDEBATCH", GMB_TOK_CollideBatch },
+    { "GRAPHICS", "COLLIDEPIXELS", GMB_TOK_CollidePixels },
     { "GRAPHICS", "P2CX", GMB_TOK_P2CX },
     { "GRAPHICS", "P2CY", GMB_TOK_P2CY },
     { "GRAPHICS", "Point", GMB_TOK_Point },

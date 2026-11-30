@@ -1108,6 +1108,14 @@ return (double)CommonLib.UdtUtils.VarPtr(args.Length > 0 ? args[0] : null);
                 }
                 return 0L;
         },
+        [BuiltInFunction.COLLIDEPIXELS] = (task, args) =>
+        {
+                /* COLLIDEPIXELS(id1, id2) → -1/0 sui PIXEL OPACHI del renderer (gmb_gfx_collide_pixels):
+                 * due sprite che si sovrappongono solo con le aree trasparenti NON collidono. */
+                if (args.Length < 2) return 0L;
+                return PCodeGraphics.Instance.CollidePixels((int)SafeDouble(args[0]), (int)SafeDouble(args[1]))
+                    ? -1L : 0L;
+        },
         [BuiltInFunction.COLLIDEBATCH] = (task, args) =>
         {
             {

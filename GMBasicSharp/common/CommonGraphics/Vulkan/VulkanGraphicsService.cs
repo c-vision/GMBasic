@@ -122,6 +122,7 @@ public sealed class VulkanGraphicsService : IGraphicsService
     public void CSaveScreen(string p) => _sdl.CSaveScreen(p);
     public void CRestoreScreen(string p) => _sdl.CRestoreScreen(p);
     public double SpriteCollide(int id1, int id2) => _sdl.SpriteCollide(id1, id2);
+    public double SpriteCollidePixels(int id1, int id2) => _sdl.SpriteCollidePixels(id1, id2);
     public object[] SpriteCollideAll(int id) => _sdl.SpriteCollideAll(id);
     public object[] SpriteCollideBatch(float[] xs, float[] ys, float w, float h) => _sdl.SpriteCollideBatch(xs, ys, w, h);
     public int SpriteLoad(string filePath, int spriteId) => _sdl.SpriteLoad(filePath, spriteId);

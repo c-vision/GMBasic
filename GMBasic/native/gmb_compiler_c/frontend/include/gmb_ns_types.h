@@ -453,6 +453,7 @@ static const gmb_ns_type_row_t gmb_ns_types[] = {
     { GMB_TOK_TextHeight, 0 },
     { GMB_TOK_Collide, 0 },
     { GMB_TOK_CollideBatch, 0 },
+    { GMB_TOK_CollidePixels, 0 },
     { GMB_TOK_Rgb, 0 },
     { GMB_TOK_C2PX, 0 },
     { GMB_TOK_C2PY, 0 },

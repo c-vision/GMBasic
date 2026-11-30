@@ -447,6 +447,8 @@ static const gmb_fn_lookup_row_t gmb_fn_lookup[] = {
     { "COLLIDE", GMB_TOK_Collide },
     { "CollideBatch", GMB_TOK_CollideBatch },
     { "COLLIDEBATCH", GMB_TOK_CollideBatch },
+    { "CollidePixels", GMB_TOK_CollidePixels },
+    { "COLLIDEPIXELS", GMB_TOK_CollidePixels },
     { "COLMEANS", GMB_TOK_MatrixColMeans },
     { "COLSUMS", GMB_TOK_MatrixColSums },
     { "COLUMNCOUNT", GMB_TOK_MatrixColumnCount },

@@ -254,6 +254,15 @@ new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.CollideBatch, "COLLIDE
                 new Parameter(-1, T(TokenKind.Identifier, "w"), new DoubleType(), noFlags, null, false),
                 new Parameter(-1, T(TokenKind.Identifier, "h"), new DoubleType(), noFlags, null, false)
             ], new ArrayType(new InferredType()), TokenKind.CollideBatch),
+            /* COLLIDEPIXELS(id1, id2) → -1/0 come COLLIDE, ma confronta i PIXEL OPACHI
+             * (gmb_gfx_collide_pixels) invece dell'AABB: due sprite le cui aree
+             * trasparenti si sovrappongono non collidono. Ritorno DoubleType dichiarato:
+             * non ha la forma a un argomento di COLLIDE. */
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.CollidePixels, "COLLIDEPIXELS"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id1"), new IntegerType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "id2"), new IntegerType(), noFlags, null, false)
+            ], new DoubleType(), TokenKind.CollidePixels),
 
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.Rgb, "RGB"),
             [

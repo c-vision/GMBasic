@@ -324,6 +324,15 @@ internal sealed class PCodeGraphics
          * con gli sprite sovrapposti (C99/IL/VM-C davano -1). */
         => _c is null ? GraphicsManager.Instance.Collide(id1, id2) : _c.SpriteCollide(id1, id2) != 0;
 
+    /* COLLIDEPIXELS: pixel OPACHI, non l'AABB. Senza motore C (`_c` null) l'informazione non
+     * esiste: errore BASIC esplicito e catturabile (BasicException → RaiseBasicError, canone dei
+     * comandi LAYER), invece di restituire l'AABB al posto dei pixel (§0bis). */
+    internal bool CollidePixels(int id1, int id2)
+        => _c is null
+            ? throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                "COLLIDEPIXELS richiede il motore grafico C (gmb_gfx): la PCodeVM senza motore non ha i pixel degli sprite.")
+            : _c.SpriteCollidePixels(id1, id2) != 0;
+
     internal int[] CollideAll(int id)
     {
         if (_c is null) return GraphicsManager.Instance.CollideAll(id);

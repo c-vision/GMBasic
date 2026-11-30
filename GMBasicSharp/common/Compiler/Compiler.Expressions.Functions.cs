@@ -995,6 +995,7 @@ public sealed partial class Compiler
         { TokenKind.SpeedValidate, BuiltInFunction.SPEEDVALIDATE },
         { TokenKind.Collide, BuiltInFunction.COLLIDE },
         { TokenKind.CollideBatch, BuiltInFunction.COLLIDEBATCH },
+        { TokenKind.CollidePixels, BuiltInFunction.COLLIDEPIXELS },
         { TokenKind.Bof, BuiltInFunction.BOF },
         { TokenKind.Found, BuiltInFunction.FOUND },
         { TokenKind.Lastrec, BuiltInFunction.LASTREC },

@@ -6728,6 +6728,14 @@ static void gmb_bf_460(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
     }
     bout->result = 0;
 }
+/* P7 blocco 2 — COLLIDEPIXELS(id1, id2) → -1/0 sui PIXEL OPACHI: due sprite le cui aree
+ * TRASPARENTI si sovrappongono non collidono. Stessa soglia di opacità del renderer e stessa
+ * geometria; il calcolo è UNO, `gmb_gfx_collide_pixels` del runtime C condiviso (§0bis). */
+void gmb_bf_collidepixels(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
+{
+    (void)vm; (void)func_code; (void)task;
+    bout->result = argc >= 2 ? (double)gmb_gfx_collide_pixels((int)args[0].num, (int)args[1].num) : 0.0;
+}
 static void gmb_bf_271(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     const char* interval = (argc >= 1 && args[0].type == 2 && args[0].ref) ? ((gmb_obj_string_t*)args[0].ref)->data : "d";

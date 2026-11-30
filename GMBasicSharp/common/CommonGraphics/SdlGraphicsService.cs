@@ -230,6 +230,13 @@ public sealed class SdlGraphicsService : IGraphicsService
     }
     // Collisioni sprite (AABB) — delega a GraphicsManager (Collide/CollideAll/CollideBatch).
     public double SpriteCollide(int id1, int id2) => Gfx.Collide(id1, id2) ? -1 : 0;
+    // COLLIDEPIXELS: il motore C# (SDL) espone solo l'AABB (GraphicsManager.Collide) e non
+    // conserva i pixel dello sprite: errore BASIC esplicito e CATTURABILE con ON ERROR (canone
+    // dei comandi LAYER), mai l'AABB al posto dei pixel (§0bis) né un'eccezione .NET che il
+    // programma non può prendere. Con il motore C di default il servizio è CGfxGraphicsService.
+    public double SpriteCollidePixels(int id1, int id2)
+        => throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+            "COLLIDEPIXELS richiede il motore grafico C (gmb_gfx): il motore SDL gestito non ha i pixel degli sprite.");
     public object[] SpriteCollideAll(int id) => Gfx.CollideAll(id).Cast<object>().ToArray();
     public object[] SpriteCollideBatch(float[] xs, float[] ys, float w, float h)
         => Gfx.CollideBatch(xs, ys, w, h).Cast<object>().ToArray();

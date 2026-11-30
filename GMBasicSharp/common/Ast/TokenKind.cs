@@ -2606,4 +2606,7 @@ public enum TokenKind
     LayerCount,
     LayerWidth,
     LayerHeight,
+    // COLLIDEPIXELS(id1, id2) → collisione per PIXEL OPACO (P7 blocco 2: motore
+    // gmb_gfx_collide_pixels). In coda, come Layer*; stesso ordine in gmb_tokenkind.h.
+    CollidePixels,
   }

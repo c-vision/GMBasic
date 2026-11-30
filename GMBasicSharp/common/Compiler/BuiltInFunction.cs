@@ -1641,4 +1641,5 @@ MCPSERVERMARKETPLACELIST = 730, MCPSERVERMARKETPLACEGET = 731, MCPLISTTOOLSSERVE
     LAYERCOUNT = 3945,      // ()          → gmb_layers_count
     LAYERWIDTH = 3946,      // (id)        → gmb_layers_width
     LAYERHEIGHT = 3947,     // (id)        → gmb_layers_height
+    COLLIDEPIXELS = 3948,   // (id1, id2)  → gmb_gfx_collide_pixels (-1/0)
 }

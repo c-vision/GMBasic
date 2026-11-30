@@ -474,6 +474,7 @@ procedure,GRAPHICS,CELL,Cell
 procedure,GRAPHICS,CELLSTR,CellStr
 procedure,GRAPHICS,COLLIDE,Collide
 procedure,GRAPHICS,COLLIDEBATCH,CollideBatch
+procedure,GRAPHICS,COLLIDEPIXELS,CollidePixels
 procedure,GRAPHICS,P2CX,P2CX
 procedure,GRAPHICS,P2CY,P2CY
 procedure,GRAPHICS,Point,Point

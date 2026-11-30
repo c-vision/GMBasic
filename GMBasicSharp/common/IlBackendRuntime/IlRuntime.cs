@@ -14360,6 +14360,11 @@ public static double TextWidth(string s)
     //     il runner inietta l'implementazione SDL; headless → NullGraphicsService). ---
     public static double SpriteCollide(int id1, int id2) => Current.Graphics.SpriteCollide(id1, id2);
 
+    /// <summary>COLLIDEPIXELS(id1, id2): come COLLIDE ma sui PIXEL OPACHI (motore C
+    /// `gmb_gfx_collide_pixels`). Il motore gestito legacy (SDL) non ha i pixel: il servizio
+    /// solleva un errore esplicito invece di rispondere l'AABB (sarebbe una risposta sbagliata).</summary>
+    public static double SpriteCollidePixels(int id1, int id2) => Current.Graphics.SpriteCollidePixels(id1, id2);
+
     public static object[] SpriteCollideAll(int id) => Current.Graphics.SpriteCollideAll(id);
 
     public static object[] SpriteCollideBatch(object xArr, object yArr, object w, object h)

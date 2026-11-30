@@ -2230,6 +2230,13 @@ static int gf_collide(ctx_t* c, gmb_expr_t** a, int n) {
     sb_put(&c->out, "), (int)("); emit_expr(c, a[1]); sb_put(&c->out, ")))");
     return 1;
 }
+/* COLLIDEPIXELS(id1, id2): -1/0 sui PIXEL OPACHI (motore C, `gmb_gfx_collide_pixels`). */
+static int gf_collidepixels(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 2) return 0;
+    sb_put(&c->out, "((gmb_double_t)gmb_gfx_collide_pixels((int)("); emit_expr(c, a[0]);
+    sb_put(&c->out, "), (int)("); emit_expr(c, a[1]); sb_put(&c->out, ")))");
+    return 1;
+}
 static int gf_screeninfo(ctx_t* c, gmb_expr_t** a, int n);
 static int gf_collidebatch(ctx_t* c, gmb_expr_t** a, int n);
 /* WINDOWS.WIDTH()/HEIGHT(): dimensioni della finestra attiva dal runtime condiviso
@@ -2262,6 +2269,7 @@ static const gf_row GF_TBL[] = {
     { GMB_TOK_LayerWidth, gf_layer_width }, { GMB_TOK_LayerHeight, gf_layer_height },
     { GMB_TOK_Point, gf_point }, { GMB_TOK_Cell, gf_cell }, { GMB_TOK_CellStr, gf_cellstr },
     { GMB_TOK_Screen, gf_screen }, { GMB_TOK_Collide, gf_collide },
+    { GMB_TOK_CollidePixels, gf_collidepixels },
     { GMB_TOK_ScreenInfo, gf_screeninfo }, { GMB_TOK_CollideBatch, gf_collidebatch },
 };
 static int gf_rgb(ctx_t* c, gmb_expr_t** a, int n, int line) {

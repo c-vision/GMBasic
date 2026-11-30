@@ -59,6 +59,14 @@ public class NullGraphicsService : IGraphicsService
         if (!a.Vis || !b.Vis) return 0;          /* sprite spento (SPRITE OFF) non collide */
         return NullOverlap(a, b) ? -1 : 0;
     }
+    /* COLLIDEPIXELS: questo modello conosce il RETTANGOLO dello sprite (PNG × posizione), non i
+     * pixel. Rispondere l'AABB al posto dei pixel sarebbe una risposta sbagliata in silenzio
+     * (§0bis). Errore BASIC esplicito e CATTURABILE con ON ERROR (stesso canone dei comandi
+     * LAYER: BasicException(IllegalFunctionCall) → RaiseBasicError), mai una NotSupportedException
+     * .NET che sfugge al programma. Le gambe managed usano il motore C (gmb_gfx) di default. */
+    public double SpriteCollidePixels(int id1, int id2)
+        => throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+            "COLLIDEPIXELS richiede il motore grafico C (gmb_gfx): questa gamba non ha i pixel degli sprite.");
     public object[] SpriteCollideAll(int id)
     {
         var hits = new List<object>();

@@ -504,6 +504,8 @@ public sealed partial class IlProgramCompiler
         typeof(System.Math).GetMethod(nameof(System.Math.Truncate), [typeof(double)])!;
     private static readonly MethodInfo IlRuntimeCollideMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.SpriteCollide), [typeof(int), typeof(int)])!;
+    private static readonly MethodInfo IlRuntimeCollidePixelsMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.SpriteCollidePixels), [typeof(int), typeof(int)])!;
     private static readonly MethodInfo IlRuntimeCollideAllMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.SpriteCollideAll), [typeof(int)])!;
     private static readonly MethodInfo IlRuntimeCollideBatchMethod =

@@ -235,7 +235,7 @@ aggiunge nulla di osservabile agli sprite.
 | Gruppi di sprite (w×h come un oggetto) | **parziale** (motore C fatto, 2026-11-28) | `gmb_gfx_sprite_set_size:188` in `src/gmb_graphics_sprite_group.c` (layout `gmb_gfx_group_relayout:88`, tabella inversa testa→membro O(1) per SYNC); render/collisione group-aware in `src/gmb_graphics_sprite.c:284`/`:438` e `src/gmb_graphics.c:1064`; selfcheck `P7-SPRITE-GROUPS ok=97 fail=0`. Differenza dichiarata: cella = `cell_w/cell_h` della testa, non 16×24 fisso | superficie BASIC (`SPRITE n, SIZE w, h`) + MiniTest + sample a 4 gambe |
 | Path di sprite (`X+n/M/W/A/E/[ ]n/R`) | **parziale** (motore C fatto, 2026-11-28) | compilatore `path_compile:142` ed esecutore `gmb_gfx_sprite_path:299` in `src/gmb_graphics_sprite_motion.c`; `X+3*20` = 3 px **per frame** per 20 frame, `X=`/`Y=` istantanei, `W`/`T`/`E`/`[ ]n` (≤4 livelli) / `R`, 4096 comandi, 256 istantanei per frame; `A`/`D`/`H`/`S`/`P` = **errore esplicito** (niente sequenze immagini nel runtime C); selfcheck `P7-SPRITE-PATH ok=90 fail=0` | superficie BASIC (`SPRITE n, PATH a$`, `SPRITE("PATH",n)`) + MiniTest a 4 gambe |
 | `MOVETO ticks` | **parziale** (motore C fatto, 2026-11-28) | `gmb_gfx_sprite_moveto:389` e `gmb_gfx_sprites_tick:440` in `src/gmb_graphics_sprite_motion.c`: un passo per frame, arrivo esatto, sostituzione da nuova posizione/MOVETO; `gmb_gfx_sync` avanza un frame prima di disegnare (`src/gmb_graphics.c:1064`); selfcheck `P7-SPRITE-PATH ok=90 fail=0` | superficie BASIC (`MOVETO x,y,ticks`, `MOVING`) + MiniTest a 4 gambe |
-| Collisioni per pixel opaco | **parziale** (motore C fatto, 2026-11-28) | `gmb_gfx_collide_pixels` in `src/gmb_graphics_sprite.c:438` (geometria in `sprite_box:345`, soglia `GMB_GFX_OPAQUE_ALPHA:333` = quella del renderer); `gmb_gfx_collide` resta AABB (`src/gmb_graphics_sprite.c:284-317`, contratto delle 4 gambe invariato); selfcheck `P7-COLLIDE-PIXELS ok=27 fail=0` | superficie BASIC del `COLLIDE` per-pixel con parità 4 gambe + MiniTest + sample: il runtime C c'è, il linguaggio no |
+| Collisioni per pixel opaco | **parziale** (motore C fatto, 2026-11-28) | `gmb_gfx_collide_pixels` in `src/gmb_graphics_sprite.c:438` (geometria in `sprite_box:345`, soglia `GMB_GFX_OPAQUE_ALPHA:333` = quella del renderer); `gmb_gfx_collide` resta AABB (`src/gmb_graphics_sprite.c:284-317`, contratto delle 4 gambe invariato); selfcheck `P7-COLLIDE-PIXELS ok=27 fail=0` | superficie BASIC `COLLIDEPIXELS(id1, id2)` su 4 gambe (2026-11-30) + MiniTest + sample |
 | Text screen 80×25 a celle con colori | **parziale** (motore fatto, 2026-11-28) | modello: `gmb_gfx_textscreen_set:107`, `gmb_gfx_textscreen_write:156`, `gmb_gfx_textscreen_render:230` in `src/gmb_graphics_textscreen.c` (API `include/gmb_graphics.h:419`): 80×25 celle 8×12, penna/carta per cella, a capo, TAB a zone di 8, scroll, `cell()` in lettura; glifi dal bitmap ASCII 8×16 del runtime campionato a 12 righe (nessun font TTF); primitive TUI invariate (`include/gmb_graphics.h:397`, `src/gmb_gfx_cellfont.c:173`); selfcheck `P7-TEXTSCREEN ok=82 fail=0` | superficie BASIC (`TXT`/`TEXTMODE`, `SYMBOL`, `TXT FILL/COPY/INVERT/SAVE/LOAD`) + MiniTest + sample |
 | `DESIGN`/`@` | **parziale** (motore fatto e superficie `DESIGN` collegata su C99Native, 2026-11-28) | `gmb_gfx_design:49` in `src/gmb_graphics_design.c` (API `include/gmb_graphics.h:385`): righe ASCII separate da `\n` (`\r` e `\n` finale tollerati), tutte della stessa larghezza, indici di palette in base 36 (`0-9`, `A-Z`/`a-z`), `.`/spazio trasparenti, max 256×256 e 4096 pixel; righe disuguali, caratteri non validi e dimensioni eccessive danno errore con messaggio (mai uno sprite a metà); lo sprite passa da `gmb_gfx_sprite_def`, quindi disegno, collisione e gruppi valgono invariati; selfcheck `P7-DESIGN ok=36 fail=0` | `@` (operatore di disegno inline) non ha semantica documentata nel repo: la definisce il linguaggio; mancano la parità del comando e il MiniTest a 4 gambe (chiusi il 2026-11-29). **Linguaggio (2026-11-28)**: `DESIGN id, righe$` è un sottocomando grafico (sub 65) che chiama `gmb_gfx_design`, con l'errore del motore portato su `gmb_raise_error` (riga BASIC, catturabile); MiniTest `shared/minitests/graphics/design.bas` verde con `cc` e `tools/sh/zcc` |
 | `GFX DRAW` (GW-BASIC) | **completo** (`S`, `A` e `X` fatti 2026-11-29) | `src/gmb_graphics_primitive.c`: `M/U/D/L/R/E/F/G/H/C/P/B/N` + `S<n>` (scala in quarti, `S4` = ×1, stato fra una `DRAW` e l'altra) e `A<n>` (rotazione di n×90° orari), applicati dal nuovo `draw_step`; selfcheck headless `gmb_gfx_draw_selfcheck` **32 check / 0 fail**; **`X<var$>`** (esegue la stringa di una **STRING GLOBALE**) con l'hook `gmb_gfx_draw_set_var_fn` + `gmb_gfx_draw_error()` (stampo di `gmb_eval_env_get_fn`) registrato da ogni gamba — C99 `__gmb_draw_x` emessa, VM/C su `global_names`, IL tabella (nome, valore), PCode su `GlobalNames` + `task.Globals` — e `draw_exec` ricorsivo (max 4 livelli, errore catturabile, mai muto); MiniTest `graphics/draw_scale_angle_perleg.bas` e `graphics/draw_x_var.bas` (`parity4 --gfx`: il == pcode == vmc == c99n), sample `shared/samples/graphics/DrawTurtle.bas`, guida `Guide/utente/DRAW-Guida-Utente.md`; il turtle managed di IL/PCode è stato **eliminato** lo stesso giorno (`DrawInternal` chiama `gmb_gfx_draw`) | — |
@@ -610,7 +610,7 @@ devono essere leggibili in headless: è quello che verificano il sample e il Min
 **P6 è chiuso**: audio posizionale e input. **P8 (tooling) è chiuso** (2026-11-29). Restano
 P7 (parità 2D Engine1999) e P9 (guide e release).
 
-### P7 — Parità 2D Engine1999 (12–18 gg) — **IN CORSO** (blocchi 1–8 con audit §5; restano le superfici BASIC di 2–5)
+### P7 — Parità 2D Engine1999 (12–18 gg) — **IN CORSO** (blocchi 1–8 con audit §5; restano le superfici BASIC di 3–5)
 
 * Tutto §5. Shim `shared/libs/e99compat.inc` per le parti esprimibili come routine.
 * **Accettazione**: checklist §1.2–1.5 verde con un MiniTest per riga e una demo per sottosistema.
@@ -659,7 +659,7 @@ decisa).
 
 | Blocco | Righe §5 | Perché in questa posizione | Verifica |
 |---|---|---|---|
-| **2** | Collisione per pixel opaco | unico gap con un difetto **osservabile**: oggi due sprite trasparenti collidono (`gmb_graphics_sprite.c:284-317` è AABB). ~60-80 righe, riusa `gmb_gfx_canvas_get` | MiniTest `COLLIDE` con sprite bucato, 4 gambe |
+| **2** | Collisione per pixel opaco | unico gap con un difetto **osservabile**: oggi due sprite trasparenti collidono (`gmb_graphics_sprite.c:284-317` è AABB). ~60-80 righe, riusa `gmb_gfx_canvas_get` | **CHIUSO il 2026-11-30**: `COLLIDEPIXELS(id1, id2)` sulle quattro gambe, MiniTest `graphics/collide_pixels_parity.bas` (`il == pcode == vmc == c99n`), sample `CollidePixels.bas`, guida `COLLIDEPIXELS-Guida-Utente.md` |
 | **3** | Gruppi di sprite, path, `MOVETO` a tick | le tre feature di gioco del riferimento, non surrogate da altro codice esistente | **motore C consegnato** (2026-11-28); superficie BASIC + MiniTest + sample 2D a 4 gambe |
 | **4** | Text screen 80×25 a celle | primitiva già presente: resta la sola modalità, è il delta più piccolo con effetto visibile | **motore C consegnato** (2026-11-28, `P7-TEXTSCREEN ok=82`); restano superficie BASIC, MiniTest + sample |
 | **5** | `PRINT USING`/`FORMAT$`, `DESIGN`/`@`, `PEEK/POKE` | linguaggio: sblocca i programmi del riferimento; `POKE` solo se un sample lo usa | **motore C consegnato** (2026-11-28, `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) e **tre superfici collegate su C99Native** con un MiniTest ciascuna (`PRINT USING`, `DESIGN`, `PEEK`/`POKE`); restano i MiniTest a 4 gambe e `@` |
@@ -970,6 +970,38 @@ A/B sul C generato con **`cc`** (`CC_ARG=cc gmb_c99native_run.sh`) e **`tools/sh
 il ramo `a IS <tipo>` usa ora `Value` e il soggetto della clausola, come il ramo `CaseTypePattern` sopra).
 Il sample **non apre una finestra**: gira identico headless su quattro gambe e mostra il contratto di
 `LAYER BLIT` senza pagina (errore atteso e catturato); con una `SCREEN` attiva il `BLIT` compone.
+
+**Blocco 2 — superficie BASIC della collisione per pixel — CONSEGNATO il 2026-11-30.** Il motore c'era
+(blocco 2 del 2026-11-28, `gmb_gfx_collide_pixels`): mancava il linguaggio. È una **funzione** del
+namespace `GRAPHICS`, `COLLIDEPIXELS(id1, id2)` → `-1`/`0` con la stessa convenzione di `COLLIDE`
+(`0` anche per sprite spento o id ignoto) e due argomenti obbligatori: la forma a un argomento resta
+`COLLIDE(id)`. Il calcolo è **uno** (`gmb_gfx_collide_pixels`, §0bis): nessuna copia nei backend.
+
+| Gamba | Cablaggio |
+|---|---|
+| Chiave + registry | `TokenKind.CollidePixels` / `GMB_TOK_CollidePixels` in coda, `BuiltInFunction.COLLIDEPIXELS = 3948`, registrazione in `StdLib.Graphics.cs`; derivati rigenerati (`gmb_ns_lookup.h`, `gmb_fn_lookup.h`, `gmb_builtin_codes.h`, `gmb_ns_types.h`, `surface.csv`, canonical/coverage) |
+| IL | `IlProgramCompiler.Builtins` → `EmitSpriteCollideCall(pixels: true)` → `IlRuntime.SpriteCollidePixels` → `IGraphicsService.SpriteCollidePixels` → P/Invoke `gmb_gfx_collide_pixels` |
+| PCode | `PCodeProcessor.Builtins[COLLIDEPIXELS]` → `PCodeGraphics.CollidePixels` (motore C) |
+| VM/C | `gmb_bf_collidepixels` (3948) in `gmb_builtin.c`, riga nella tabella di `gmb_builtin_ext.c` |
+| C99 | `gf_collidepixels` in `gmb_c99_emit_builtin.c` → chiamata diretta alla funzione del runtime |
+
+**Canone esplicito, mai silenzioso.** I motori che non hanno i pixel (modello headless
+`NullGraphicsService`, vecchio motore SDL gestito, PCode senza motore) sollevano un **errore BASIC
+catturabile** — `BasicException(ErrorCode.IllegalFunctionCall)`, cioè **ERR 5** con il canone dei
+comandi `LAYER`, instradato da `RaiseBasicError` sulla PCodeVM — invece di restituire l'AABB, che
+sarebbe una risposta sbagliata in silenzio (§0bis), e mai una `NotSupportedException` .NET che
+`ON ERROR` non può prendere. Misura: su IL headless senza `--gfx` il programma con `ON ERROR RESUME
+NEXT` vede `ERR.Number = 5` e **continua**; senza handler esce `[RUN] BasicException: … in Main
+(riga 7)`, nessuno stack .NET. Il motore C è il default delle gambe managed
+(`CGfxGraphicsService`), quindi lì la funzione risponde davvero.
+
+**Prove.** Due fixture nuove 4×4 a metà opaca complementare (`shared/samples/Fixtures/sprite_half_l.png`
+e `sprite_half_r.png`): alla stessa posizione `COLLIDE = -1` ma `COLLIDEPIXELS = 0`, a `-1` px `-1`,
+sprite spento `0`. MiniTest `graphics/collide_pixels_parity.bas` → `parity4 --gfx` **PASS**
+(`il == pcode == vmc == c99n`); A/B `cc` + `tools/sh/zcc` sullo stesso MiniTest (stesso output);
+`check_file_size.sh --quiet` exit 0. Sample `shared/samples/graphics/CollidePixels.bas` (scansione da
+14 a 8, valori raccolti a schermo e stampati dopo `SCREEN 0`) **PASS** sulle quattro gambe. Guida
+`Guide/utente/COLLIDEPIXELS-Guida-Utente.md`.
 
 **Fuori da P7 dopo l'audit**: `JSON` (già completo, 9 procedure), screenshot composto (chiuso dal
 blocco 1), sotto-scroll del tilemap (già pixel-exact; il clamp 0..15 resta una scelta del chiamante,

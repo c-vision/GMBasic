@@ -1380,11 +1380,20 @@ private void EmitBrowserHumanScrollCall(BuiltinFunctionCallExpr expr)
         _il.Emit(OpCodes.Callvirt, GraphicsChartCreateMethod);
     }
 
-    private void EmitSpriteCollideCall(BuiltinFunctionCallExpr expr, bool batch)
+    private void EmitSpriteCollideCall(BuiltinFunctionCallExpr expr, bool batch, bool pixels = false)
     {
         // COLLIDE(id1, id2) → -1/0 (GraphicsManager.Collide); COLLIDE(id) → int[]
-        // (CollideAll); COLLIDEBATCH(X(), Y(), w, h) → int[] coppie AABB.
+        // (CollideAll); COLLIDEBATCH(X(), Y(), w, h) → int[] coppie AABB;
+        // COLLIDEPIXELS(id1, id2) → -1/0 sui PIXEL OPACHI (gmb_gfx_collide_pixels).
         // Sincrono: senza schermo/sprite restituisce false/array vuoto (come la PCodeVM).
+        if (pixels)
+        {
+            if (expr.Args.Length != 2)
+                throw new NotSupportedException("Backend IL: COLLIDEPIXELS richiede 2 argomenti (id1, id2).");
+            foreach (var a in expr.Args) EmitInt32Arg(a);
+            _il.Emit(OpCodes.Call, IlRuntimeCollidePixelsMethod);
+            return;
+        }
         if (batch)
         {
             if (expr.Args.Length != 4)
