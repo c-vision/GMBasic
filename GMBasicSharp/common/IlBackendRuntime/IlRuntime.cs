@@ -11424,69 +11424,6 @@ public static double TextWidth(string s)
         catch (Exception ex) { return $"ERROR: {ex.Message}"; }
     }
 
-    // ── RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione tier-1
-    // (R2), namespace VECTORDB. Canone C = gmb_runtime_c/src/gmb_rag_eval.c.
-    public static double VectorDbPrecisionAt(string retrieved, string ideal, double k)
-        => Basic.AI.Rag.AiVectorRuntime.PrecisionAt(retrieved, ideal, (int)k);
-    public static double VectorDbRecallAt(string retrieved, string ideal, double k)
-        => Basic.AI.Rag.AiVectorRuntime.RecallAt(retrieved, ideal, (int)k);
-    public static double VectorDbMrr(string retrieved, string ideal)
-        => Basic.AI.Rag.AiVectorRuntime.Mrr(retrieved, ideal);
-    public static double VectorDbNdcgAt(string retrieved, string ideal, double k)
-        => Basic.AI.Rag.AiVectorRuntime.NdcgAt(retrieved, ideal, (int)k);
-    public static double VectorDbFaithfulness(string context, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Faithfulness(context, answer);
-    public static double VectorDbRelevance(string question, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Relevance(question, answer);
-    public static double VectorDbHallucination(string context, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Hallucination(context, answer);
-    public static double VectorDbCompleteness(string question, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Completeness(question, answer);
-
-    // ── RAG eval avanzato (2026-09-15): diagnostica, calibrazione, drift, A/B test. See gmb_rageval_advanced.c.
-    public static string VectorDbDiagResultJson(string result)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.DiagResultJson(result); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbDiagReport()
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.DiagReport(); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbCalibrate(string cases)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.Calibrate(cases); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbEvalGate(string baseline, string current)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.EvalGate(baseline, current); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbEvalDiff(string baseline, string current)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.EvalDiff(baseline, current); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbBaseline(string sample)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.Baseline(sample); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static double VectorDbDrift(string baseline, string window)
-        => Basic.AI.Rag.AiVectorRuntime.Drift(baseline, window);
-    public static string VectorDbAbTest(string variantA, string variantB)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.AbTest(variantA, variantB); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbCompare(string configs)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.Compare(configs); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-
     // ── Self-Consistency / Semantic Entropy — AI namespace.
     // Il backend gestito implementa lo stesso algoritmo in C# (Basic.AI.Uncertainty.SemanticEntropy);
     // il P/Invoke C# → C sarebbe ammesso (CLAUDE.md), ma oggi non serve. Parità di risultato col

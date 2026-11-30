@@ -643,21 +643,6 @@ public sealed partial class Compiler
         { TokenKind.AiVectorLoadDocuments, BuiltInFunction.AIVECTORLOADDOCUMENTS }, { TokenKind.AiVectorListCollections, BuiltInFunction.AIVECTORLISTCOLLECTIONS },
         { TokenKind.AiVectorRerank, BuiltInFunction.AIVECTORRERANK },
         { TokenKind.AiVectorGenTest, BuiltInFunction.AIVECTORGENTEST },
-        // RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione (R2) — VECTORDB.
-        { TokenKind.VectorDbPrecisionAt, BuiltInFunction.VECTORDBPRECISIONAT }, { TokenKind.VectorDbRecallAt, BuiltInFunction.VECTORDBRECALLAT },
-        { TokenKind.VectorDbMrr, BuiltInFunction.VECTORDBMRR }, { TokenKind.VectorDbNdcgAt, BuiltInFunction.VECTORDBNDCGAT },
-        { TokenKind.VectorDbFaithfulness, BuiltInFunction.VECTORDBFAITHFULNESS }, { TokenKind.VectorDbRelevance, BuiltInFunction.VECTORDBRELEVANCE },
-        { TokenKind.VectorDbHallucination, BuiltInFunction.VECTORDBHALLUCINATION }, { TokenKind.VectorDbCompleteness, BuiltInFunction.VECTORDBCOMPLETENESS },
-        // RAG eval avanzato (2026-09-15): 9 funzioni diagnostica/calibrazione/drift/A-B test.
-        { TokenKind.VectorDbDiagnose, BuiltInFunction.VECTORDBDIAGNOSE },
-        { TokenKind.VectorDbDiagnoseReport, BuiltInFunction.VECTORDBDIAGNOSEREPORT },
-        { TokenKind.VectorDbCalibrate, BuiltInFunction.VECTORDBCALIBRATE },
-        { TokenKind.VectorDbEvalGate, BuiltInFunction.VECTORDBEVALGATE },
-        { TokenKind.VectorDbEvalDiff, BuiltInFunction.VECTORDBEVALDIFF },
-        { TokenKind.VectorDbBaseline, BuiltInFunction.VECTORDBBASELINE },
-        { TokenKind.VectorDbDrift, BuiltInFunction.VECTORDBDRIFT },
-        { TokenKind.VectorDbAbTest, BuiltInFunction.VECTORDBABTEST },
-        { TokenKind.VectorDbCompare, BuiltInFunction.VECTORDBCOMPARE },
         // Self-Consistency / Semantic Entropy (2026-09-14) — AI namespace.
         { TokenKind.AiSelfConsistency, BuiltInFunction.AICONSISTENCY },
         { TokenKind.AiLexicalEntropy, BuiltInFunction.AILEXICALENTROPY },

@@ -1513,29 +1513,6 @@ public sealed partial class IlProgramCompiler
             case TokenKind.AiVectorListCollections: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiVectorListCollections))); break;
             case TokenKind.AiVectorRerank: EmitAiVectorRerankCall(expr); break;
             case TokenKind.AiVectorGenTest: EmitAiVectorGenTestCall(expr); break;
-            // RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione (R2) — VECTORDB.
-            case TokenKind.VectorDbPrecisionAt: EmitRagEvalMetricCall(expr, nameof(IlRuntime.VectorDbPrecisionAt)); break;
-            case TokenKind.VectorDbRecallAt: EmitRagEvalMetricCall(expr, nameof(IlRuntime.VectorDbRecallAt)); break;
-            case TokenKind.VectorDbNdcgAt: EmitRagEvalMetricCall(expr, nameof(IlRuntime.VectorDbNdcgAt)); break;
-            case TokenKind.VectorDbMrr: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbMrr)); break;
-            case TokenKind.VectorDbFaithfulness: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbFaithfulness)); break;
-            case TokenKind.VectorDbRelevance: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbRelevance)); break;
-            case TokenKind.VectorDbHallucination: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbHallucination)); break;
-            case TokenKind.VectorDbCompleteness: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbCompleteness)); break;
-            // RAG eval avanzato (2026-09-15): diagnostica/calibrazione/drift/A-B test.
-            case TokenKind.VectorDbDiagnose: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbDiagResultJson))); break;
-            case TokenKind.VectorDbDiagnoseReport: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbDiagReport))); break;
-            case TokenKind.VectorDbCalibrate: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbCalibrate))); break;
-            case TokenKind.VectorDbEvalGate: EmitStringBinaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbEvalGate))); break;
-            // NB: EvalDiff prende DUE stringhe (baseline, current) come la firma runtime
-            // `IlRuntime.VectorDbEvalDiff(string, string)` e come i codegen C: emesso no-arg
-            // produceva CIL malformato (stack underflow) — vedi
-            // Bugs/(open) - VectorDB-Diagnose-Nome-Canonico-Divergente.md.
-            case TokenKind.VectorDbEvalDiff: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbEvalDiff)); break;
-            case TokenKind.VectorDbBaseline: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbBaseline))); break;
-            case TokenKind.VectorDbDrift: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbDrift)); break;
-            case TokenKind.VectorDbAbTest: EmitStringBinaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbAbTest))); break;
-            case TokenKind.VectorDbCompare: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbCompare))); break;
             // Self-Consistency / Semantic Entropy (2026-09-14)
             case TokenKind.AiSelfConsistency: EmitAiConsistencyCall(expr); break;
             case TokenKind.AiLexicalEntropy: EmitAiLexicalEntropyCall(expr); break;
