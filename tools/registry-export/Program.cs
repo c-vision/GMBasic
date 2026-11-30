@@ -472,6 +472,20 @@ static string BuildNsLookupH(List<ProcRow> procs, HashSet<string> members)
     return sb.ToString();
 }
 
+// Grafie NUDE con un TITOLARE STORICO: il nome nudo resta al namespace che lo pubblicava gia',
+// anche quando una superficie nuova lo rende ambiguo. I derivati sono append-only sui nomi
+// pubblicati: una lettura nuda esistente non deve SPARIRE ne' cambiare token solo perche' un
+// altro namespace registra lo stesso nome (blocco 8bis: LAYER.WIDTH/HEIGHT/PRIORITY avevano
+// cancellato WIDTH/HEIGHT/PRIORITY da gmb_fn_lookup.h e rimappato il nome nudo sul codice di
+// LAYER in gmb_builtin_codes.h). Elenco ESPLICITO e chiuso (come noEnumNameKey): ogni aggiunta
+// richiede l'approvazione dell'utente.
+static Dictionary<string, string> BareIncumbentNamespaces() => new(StringComparer.OrdinalIgnoreCase)
+{
+    ["WIDTH"] = "WINDOWS",   // WIDTH() nudo = WINDOWS.WIDTH; LayerWidth si chiama LAYER.WIDTH(id)
+    ["HEIGHT"] = "WINDOWS",  // HEIGHT() nudo = WINDOWS.HEIGHT; LayerHeight = LAYER.HEIGHT(id)
+    ["PRIORITY"] = "AI",     // PRIORITY(p) nudo = AI.PRIORITY; LayerPriority = LAYER.PRIORITY(id)
+};
+
 static string BuildFnLookupH(List<ProcRow> procs, HashSet<string> members)
 {
     // Nome-enum che NON è una grafia di superficie (decisione utente 2026-10-27).
@@ -493,27 +507,29 @@ static string BuildFnLookupH(List<ProcRow> procs, HashSet<string> members)
         enumRows[p.DisplayKind] = "GMB_TOK_" + p.DisplayKind;
     }
 
-    var lex = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-    var lexOrig = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-    foreach (var p in procs)
+    // Grafia nuda -> TokenKind del suo titolare: un solo token ovunque, oppure il titolare
+    // storico (BareIncumbentNamespaces). Un nome condiviso senza titolare resta FUORI: si
+    // risolve solo qualificato via gmb_ns_lookup.
+    var incumbent = BareIncumbentNamespaces();
+    var lex = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    var lexOrig = new Dictionary<string, string>(StringComparer.Ordinal);
+    foreach (var g in procs.Where(p => !string.IsNullOrEmpty(p.Name))
+                           .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase))
     {
-        var k = p.Name;
-        if (lex.TryGetValue(k, out var cur))
-        {
-            if (cur != p.DisplayKind) lex[k] = null;
-        }
-        else
-        {
-            lex[k] = p.DisplayKind;
-            lexOrig[k] = p.Name;
-        }
+        ProcRow winner;
+        if (g.Select(p => p.DisplayKind).Distinct(StringComparer.Ordinal).Count() == 1) winner = g.First();
+        else if (incumbent.TryGetValue(g.Key, out var owner)
+                 && g.FirstOrDefault(p => string.Equals(p.Ns, owner, StringComparison.OrdinalIgnoreCase)) is { } ownerRow)
+            winner = ownerRow;
+        else continue;
+        lex[g.Key] = winner.DisplayKind;
+        lexOrig[g.Key] = winner.Name;
     }
     var enumLower = enumRows.Keys.ToDictionary(k => k, k => k, StringComparer.OrdinalIgnoreCase);
     var entries = new Dictionary<string, string>(StringComparer.Ordinal);
     foreach (var (tk, cname) in enumRows) entries[tk] = cname;
     foreach (var (k, tk) in lex)
     {
-        if (tk is null) continue;
         if (enumLower.TryGetValue(k, out var e) && e != tk) continue;
         if (!entries.ContainsKey(lexOrig[k])) entries[lexOrig[k]] = "GMB_TOK_" + tk;
     }
@@ -525,7 +541,10 @@ static string BuildFnLookupH(List<ProcRow> procs, HashSet<string> members)
     sb.Append(" * GENERATA da common/Registry/stdlib_tokens.csv (stessa fonte di gmb_ns_lookup.h). Chiavi:\n");
     sb.Append(" * nomi enum canonici (sempre) + grafie StdLib NON ambigue (un solo token ovunque).\n");
     sb.Append(" * I nomi ambigui tra namespace (SHARPERATIO, SEARCH, GET, ...) NON ci sono: si\n");
-    sb.Append(" * risolvono solo qualificati via gmb_ns_lookup. Direttiva 2026-09-08: niente\n");
+    sb.Append(" * risolvono solo qualificati via gmb_ns_lookup. Fa eccezione una grafia nuda con un\n");
+    sb.Append(" * TITOLARE STORICO (WIDTH/HEIGHT -> WINDOWS, Priority -> AI): resta sua, non sparisce\n");
+    sb.Append(" * e non cambia token quando un namespace nuovo registra lo stesso nome. Direttiva\n");
+    sb.Append(" * 2026-09-08: niente\n");
     sb.Append(" * gmb_tokenkind_from_name a valle. Rigenerare: tools/registry-export --all. */\n");
     sb.Append("#ifndef GMB_FN_LOOKUP_H\n#define GMB_FN_LOOKUP_H\n\n#include \"gmb_tokenkind.h\"\n#include <strings.h>\n\n");
     sb.Append("typedef struct { const char* k; gmb_tokenkind_t tk; } gmb_fn_lookup_row_t;\n");
@@ -576,8 +595,19 @@ static string BuildBuiltinCodesH(List<ProcRow> procs, string gs)
     // Chiavi: il NOME di superficie (`Angle2d`) e la forma QUALIFICATA (`VECTOR.Angle2d`),
     // così il compilatore può preferire la qualificata quando il parser l'ha registrata
     // (`SQL.FETCH` ≠ `HTTP.FETCH`). Ordine deterministico: Ns poi Name; un nome nudo
-    // condiviso da più namespace tiene la PRIMA riga (namespace in ordine alfabetico).
+    // condiviso da più namespace tiene la PRIMA riga (namespace in ordine alfabetico),
+    // tranne i titolari storici di BareIncumbentNamespaces (pre-pass sopra).
     var keys = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+    // Titolari storici PRIMA dell'ordine alfabetico: senza, un namespace nuovo che ordina prima
+    // (LAYER < WINDOWS) rubava WIDTH/HEIGHT al codice di WINDOWS.
+    var incumbent = BareIncumbentNamespaces();
+    foreach (var p in procs.Where(x => !string.IsNullOrEmpty(x.Name) && incumbent.ContainsKey(x.Name)))
+    {
+        if (!string.Equals(p.Ns, incumbent[p.Name], StringComparison.OrdinalIgnoreCase)) continue;
+        if (!codes.TryGetValue(p.DisplayKind, out var incumbentCode)) continue;
+        keys.TryAdd(p.Name, incumbentCode);
+        keys.TryAdd(p.Ns + "." + p.Name, incumbentCode);
+    }
     foreach (var p in procs.OrderBy(x => x.Ns, StringComparer.OrdinalIgnoreCase)
                            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase))
     {

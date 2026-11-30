@@ -2,7 +2,10 @@
  * GENERATA da common/Registry/stdlib_tokens.csv (stessa fonte di gmb_ns_lookup.h). Chiavi:
  * nomi enum canonici (sempre) + grafie StdLib NON ambigue (un solo token ovunque).
  * I nomi ambigui tra namespace (SHARPERATIO, SEARCH, GET, ...) NON ci sono: si
- * risolvono solo qualificati via gmb_ns_lookup. Direttiva 2026-09-08: niente
+ * risolvono solo qualificati via gmb_ns_lookup. Fa eccezione una grafia nuda con un
+ * TITOLARE STORICO (WIDTH/HEIGHT -> WINDOWS, Priority -> AI): resta sua, non sparisce
+ * e non cambia token quando un namespace nuovo registra lo stesso nome. Direttiva
+ * 2026-09-08: niente
  * gmb_tokenkind_from_name a valle. Rigenerare: tools/registry-export --all. */
 #ifndef GMB_FN_LOOKUP_H
 #define GMB_FN_LOOKUP_H
@@ -731,6 +734,7 @@ static const gmb_fn_lookup_row_t gmb_fn_lookup[] = {
     { "HashVerify", GMB_TOK_AiHashVerify },
     { "Headings", GMB_TOK_MdHeadings },
     { "HealthCheckInterval", GMB_TOK_ProviderHealthCheckInterval },
+    { "HEIGHT", GMB_TOK_WindowHeight },
     { "Hex", GMB_TOK_Hex },
     { "HfRepo", GMB_TOK_AiHfRepo },
     { "HookEvents", GMB_TOK_AiHookEvents },
@@ -1113,6 +1117,7 @@ static const gmb_fn_lookup_row_t gmb_fn_lookup[] = {
     { "PrecisionAt", GMB_TOK_VectorDbPrecisionAt },
     { "PrefillStats", GMB_TOK_AiPrefillStats },
     { "PRESENT", GMB_TOK_MousePresent },
+    { "Priority", GMB_TOK_AiPriority },
     { "ProjectFolder", GMB_TOK_ProjectFolderFunc },
     { "ProjectFolderFunc", GMB_TOK_ProjectFolderFunc },
     { "PropertyInfo", GMB_TOK_PropertyInfo },
@@ -1582,6 +1587,7 @@ static const gmb_fn_lookup_row_t gmb_fn_lookup[] = {
     { "WEEKDAY", GMB_TOK_Weekday },
     { "Weight", GMB_TOK_AiWeight },
     { "WHEEL", GMB_TOK_MouseWheel },
+    { "WIDTH", GMB_TOK_WindowWidth },
     { "WINDOWCLOSED", GMB_TOK_Identifier },
     { "WindowDesktop", GMB_TOK_WindowDesktop },
     { "WindowHeight", GMB_TOK_WindowHeight },
