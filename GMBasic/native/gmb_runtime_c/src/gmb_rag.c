@@ -532,7 +532,16 @@ static void rag_fts_delete_source(sqlite3* db, int64_t coll_id, const char* sour
 int gmb_rag_embedding_available(void)
 {
     if (gmb_ai_embed_dim() > 0) return 1;
-    return gmb_fixture_embed_wanted();
+    if (gmb_fixture_embed_wanted()) return 1;
+    /* Provider HTTP (ollama/openai): parità dei provider managed, l'embedding arriva
+     * dalla chiamata HTTP di rag_embed_http (gmb_rag_embed_http.c). */
+    const char* p = gmb_provider_active("embedding");
+    if (p && *p)
+    {
+        const char* k = gmb_provider_kind(p);
+        if (k && (strcmp(k, "ollama") == 0 || strcmp(k, "openai") == 0)) return 1;
+    }
+    return 0;
 }
 
 /* Variante con formato storage ('fp32'|'sq8'; NULL = conserva l'esistente, mai reset
@@ -654,6 +663,11 @@ int rag_embed(const char* text, int dims, float* out)
          * Senza flag, o senza SETACTIVE fixture: -1 come prima (P0e intatto). */
         if (gmb_fixture_embed_wanted() && gmb_fixture_embed(text ? text : "", dims, out) == 0)
             return 0;
+        {
+            int hr = rag_embed_http(text, dims, out);
+            if (hr == 0) return 0;
+            if (hr == -3 || hr == -4) return -3;
+        }
         return -1;
     }
     if (gmb_ai_embed_text(text, out, dims) == 0)
@@ -666,11 +680,22 @@ const char* rag_embed_err(int rc)
 {
     if (rc == -1) return "Operazione AI RAG richiede un provider embedding attivo (AI SET ACTIVE %EMBEDDING, alias)";
     if (rc == -2) return "dimensione embedding richiesta != dimensione del modello attivo (ricrea la collection)";
+    if (rc == -3) return "provider embedding HTTP (ollama/openai): chiamata fallita o risposta non valida";
     return "errore embedding sconosciuto";
 }
 
 /* Indica se l'embedding attivo è il fixture (nessun modello reale caricato). */
-int gmb_rag_embedding_is_fixture(void) { return gmb_ai_embed_dim() <= 0 ? 1 : 0; }
+int gmb_rag_embedding_is_fixture(void)
+{
+    if (gmb_ai_embed_dim() > 0) return 0;
+    const char* p = gmb_provider_active("embedding");
+    if (p && *p)
+    {
+        const char* k = gmb_provider_kind(p);
+        if (k && (strcmp(k, "ollama") == 0 || strcmp(k, "openai") == 0)) return 0;
+    }
+    return 1;
+}
 
 /* Parsea metadata JSON (status/tenant/role). status default "current". */
 typedef struct {

@@ -365,6 +365,8 @@ set(GMB_ALL_SRCS
     src/gmb_rag_search.c
     # HNSW in memoria (parità VectorHnswIndex C#): usato sopra 1000 candidati
     src/gmb_rag_hnsw.c
+    # Provider embedding HTTP (ollama/openai), parità dei provider managed
+    src/gmb_rag_embed_http.c
     # Quantizzazione SQ8 + scoring int8 (unica implementazione §0bis, parità C#/VM/C/C99)
     src/gmb_vecquant.c
     # Virtual table `csv` (scan diretto CSV; sorgente unico §0bis, registrazione statica qui e
@@ -1820,6 +1822,13 @@ add_executable(gmb_rag_selfcheck tests/gmb_rag_selfcheck.c)
 target_link_libraries(gmb_rag_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_rag_selfcheck PRIVATE include)
 add_test(NAME gmb_rag_selfcheck COMMAND gmb_rag_selfcheck)
+
+# Provider embedding HTTP (ollama/openai) contro un server LOCALE: URL, body, Bearer,
+# parsing della risposta e FitDimensions (parità dei provider managed).
+add_executable(gmb_rag_http_selfcheck tests/gmb_rag_http_selfcheck.c)
+target_link_libraries(gmb_rag_http_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_rag_http_selfcheck PRIVATE include)
+add_test(NAME gmb_rag_http_selfcheck COMMAND gmb_rag_http_selfcheck)
 
 # Self-Consistency / Semantic Entropy (Spanda R_sc) — P1 gate
 add_executable(gmb_uncertainty_selfcheck tests/gmb_uncertainty_selfcheck.c)

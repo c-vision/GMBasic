@@ -31,6 +31,7 @@ void     rag_hnsw_cache_set(int64_t h, int64_t coll, int n, int metric, int dims
  * Ritorna 0 = ok; -1 = nessun modello caricato; -2 = dimensione richiesta != dim del modello.
  * `out` è valido solo se ritorno 0. Messaggi d'errore canonici: rag_embed_err(). */
 int      rag_embed(const char* text, int dims, float* out);
+int      rag_embed_http(const char* text, int dims, float* out);  /* provider HTTP ollama/openai */
 const char* rag_embed_err(int rc);         /* messaggio errore per il codice rag_embed */
 /* KeywordReranker C# (matches/terms) — implementato in gmb_rag_search.c. */
 float    rag_keyword_score(const char* query, const char* doc);
