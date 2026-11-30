@@ -1543,6 +1543,19 @@ gmb_int_t gmb_val_length(gmb_val_t v)
 {
     /* Stringa: lunghezza in UNITÀ UTF-16 (come `string.Length` C#), non in byte. */
     if (v.kind == GMB_TYPE_STRING) return gmb_chars_len(v.v_string.data);
+    /* NUMERO in una variabile VARIANTE (`DIM x AS ANY` / implicita mista): LEN = numero di
+     * cifre, canone di `IlRuntime.Len` (gmb_len_number: 12→2, 1.25→3, -1.5→2). Prima
+     * ritornava 0 (era gestita solo la stringa/collezione). */
+    if (v.kind == GMB_TYPE_DOUBLE || v.kind == GMB_TYPE_INT || v.kind == GMB_TYPE_CURRENCY)
+        return gmb_len_number(gmb_val_to_double(v));
+    /* DATA in una variante: LEN della sua forma "dd/MM/yyyy HH:mm:ss" (19), come IL. */
+    if (v.kind == GMB_TYPE_DATETIME)
+    {
+        gmb_string_t ds = gmb_dt_datetime_to_string(v.v_double);
+        gmb_int_t n = gmb_chars_len(ds.data);
+        gmb_string_free(&ds);
+        return n;
+    }
     if (v.kind == GMB_TYPE_OBJECT && v.v_ptr)
     {
         gmb_obj_t* o = (gmb_obj_t*)v.v_ptr;

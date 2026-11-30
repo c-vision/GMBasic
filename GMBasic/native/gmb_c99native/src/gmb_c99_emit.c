@@ -4091,6 +4091,20 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                 int dts = s->dim_type_tk;
                 if (dts == GMB_TOK_StringType) ty = TY_STR;
                 else if (gmb_tk_in(dts, gmb_tk_dim_num, (unsigned)(sizeof(gmb_tk_dim_num)/sizeof(gmb_tk_dim_num[0])))) ty = TY_NUM;
+                /* Fallback sul TESTO del tipo quando il token non è stato catturato
+                 * (`STATIC b AS STRING`, dove dim_type_tk resta 0): senza, la variabile
+                 * restava gmb_double_t e ogni assegnazione di testo era un type mismatch
+                 * (constructs/static_persistenza). Il testo è la stessa fonte di decl_type. */
+                else if (s->dim_type[0]) {
+                    if (strcasecmp(s->dim_type, "STRING") == 0 || strncasecmp(s->dim_type, "STRING *", 8) == 0)
+                        ty = TY_STR;
+                    else if (strcasecmp(s->dim_type, "FLOAT") == 0 || strcasecmp(s->dim_type, "DOUBLE") == 0
+                          || strcasecmp(s->dim_type, "SINGLE") == 0 || strcasecmp(s->dim_type, "LONG") == 0
+                          || strcasecmp(s->dim_type, "INTEGER") == 0 || strcasecmp(s->dim_type, "INT") == 0
+                          || strcasecmp(s->dim_type, "BIT") == 0 || strcasecmp(s->dim_type, "BOOLEAN") == 0
+                          || strcasecmp(s->dim_type, "BYTE") == 0 || strcasecmp(s->dim_type, "CURRENCY") == 0)
+                        ty = TY_NUM;
+                }
             }
             /* `DIM v = NEW <Classe>(...)` → variabile oggetto (vclass, parity reg_using):
              * prima la var restava gmb_double_t e l'assegnazione del val-obj non compilava
@@ -5535,7 +5549,29 @@ static int prop_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
              * Prima `DIM i AS LONG : i = "12abc"` veniva silenziosamente RITIPIZZATA a stringa
              * (gmb_string_t) — cioè il tipo dichiarato era perso, come sul lato stringa prima
              * del fix del linker. Ora resta LONG e l'assegnazione è rifiutata sotto. */
-            if (v && !v->gkind && !s->dim_type && !v->decl_type[0] && !v->matrix_handle && v->type != TY_STR && etype(c, s->value) == TY_STR) { v->type = TY_STR; changed = 1; }
+            /* Propagazione del tipo dall'assegnazione: si applica solo alle variabili NON
+             * dichiarate con `AS <tipo>` (v->decl_type) — il tipo dichiarato vince e un
+             * valore di famiglia diversa è un errore (o una coercizione ammessa:
+             * numero→STRING). Fra le implicite, numero E testo sulla stessa variabile la
+             * rendono una VARIANTE (parità IL/PCode/VM-C, che promuovono a AnyType). */
+            if (v && !v->gkind && !s->dim_type && !v->decl_type[0] && !v->matrix_handle
+                && !v->boxed_val && !v->vclass[0] && !v->is_array && !v->nullable && !v->sb_builder
+                && !v->regex_obj && !v->coll_handle) {
+                int vstr = (etype(c, s->value) == TY_STR);
+                int vval = (etype(c, s->value) == TY_VAL);
+                /* Un valore DINAMICO (TY_VAL) porta il suo tipo a runtime: non decide la
+                 * famiglia della variabile. */
+                if (!vval) {
+                    if (vstr) {
+                        if (v->saw_num) { v->boxed_val = 1; v->type = TY_VAL; changed = 1; }
+                        else if (v->type != TY_STR) { v->type = TY_STR; changed = 1; }
+                        v->saw_str = 1;
+                    } else {
+                        if (v->saw_str) { v->boxed_val = 1; v->type = TY_VAL; changed = 1; }
+                        v->saw_num = 1;
+                    }
+                }
+            }
             /* assegnamento del risultato di una FUNCTION ... AS FUNCTION() → valore funzione */
             if (v && !v->gkind && s->value && s->value->kind == GMB_EXPR_CALL && s->value->var) {
                 fn_info_t* f = find_fn(c, s->value->var);
@@ -8998,6 +9034,19 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
             char vtn[64];
             if (gmb_udt_var_type(c, args[0]->var, vtn, sizeof(vtn))) {
                 sb_put(&c->out, "gmb_string_alloc(\"O\")"); return 1;
+            }
+        }
+        /* Variabile VARIANTE (`DIM x AS ANY` / implicita mista / campo RDD nudo): la lettera
+         * viene dal VALORE a runtime (gmb_val_valtype: C/N/D/…), non dal tipo statico. */
+        if (args[0]->kind == GMB_EXPR_VAR && args[0]->var) {
+            var_t* vv3 = lookup_var(c, args[0]->var);
+            if (vv3 && vv3->boxed_val && !vv3->gkind && !vv3->vclass[0] && !vv3->is_array
+                && !vv3->nullable && !vv3->rgba_obj && !vv3->regex_obj)
+            {
+                sb_put(&c->out, "gmb_val_valtype(");
+                emit_ident(c, vv3->name);
+                sb_put(&c->out, ")");
+                return 1;
             }
         }
         /* Collezione (DIM AS DICT/LIST/QUEUE/STACK/SET/SORTED): lettera Clipper dal typeCode
@@ -12497,6 +12546,19 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
                     sb_put(&c->out, "gmb_string_alloc(\"BIT\")");
                     return;
                 }
+            }
+        }
+        /* Variabile VARIANTE: il nome del tipo è quello del VALORE a runtime
+         * (gmb_val_typename), non quello statico. */
+        if (args[0]->kind == GMB_EXPR_VAR && args[0]->var) {
+            var_t* tnv = lookup_var(c, args[0]->var);
+            if (tnv && tnv->boxed_val && !tnv->gkind && !tnv->vclass[0] && !tnv->is_array
+                && !tnv->nullable && !tnv->rgba_obj && !tnv->regex_obj)
+            {
+                sb_put(&c->out, "gmb_val_typename(");
+                emit_ident(c, tnv->name);
+                sb_put(&c->out, ")");
+                return;
             }
         }
         if (etype(c, args[0]) == TY_STR) sb_put(&c->out, "gmb_string_alloc(\"STRING\")");
@@ -23152,15 +23214,19 @@ static void st_for(ctx_t* c, gmb_stmt_t* s) {
             emit_ident(c, fv->name); sb_put(&c->out, ";\n");
         }
         ind(c); sb_printf(&c->out, "gmb_double_t __to%d = ", id);
-        emit_expr(c, s->for_to); sb_put(&c->out, ";\n");
+        /* Limiti con emit_num_operand: un limite che è un VALORE DINAMICO (variabile
+         * VARIANTE/`AS ANY`, campo RDD nudo) va SBALLATO con gmb_val_to_double — prima
+         * `emit_expr` metteva un gmb_val_t in un gmb_double_t (errore C). Per numerici e
+         * stringhe il risultato è identico a prima. */
+        emit_num_operand(c, s->for_to); sb_put(&c->out, ";\n");
         ind(c); sb_printf(&c->out, "gmb_double_t __step%d = ", id);
-        if (s->for_step) emit_expr(c, s->for_step); else sb_put(&c->out, "1");
+        if (s->for_step) emit_num_operand(c, s->for_step); else sb_put(&c->out, "1");
         sb_put(&c->out, ";\n");
         ind(c);
         sb_printf(&c->out, "for (");
         emit_ident(c, fv->name);
         sb_put(&c->out, " = ");
-        emit_expr(c, s->for_from);
+        emit_num_operand(c, s->for_from);
         sb_printf(&c->out, "; __step%d >= 0 ? ", id);
         emit_ident(c, fv->name);
         sb_printf(&c->out, " <= __to%d : ", id);
@@ -23941,6 +24007,16 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
         static int sel_uid = 0;
         int id = ++sel_uid;
         int st = etype(c, s->cond);
+        /* Soggetto di un SELECT CASE: una VARIABILE VARIANTE (`DIM x AS ANY` / implicita
+         * mista / campo RDD nudo) è un gmb_val_t, non un double — senza questo il
+         * dichiaratore `gmb_double_t __sel = <gmb_val_t>` non compila
+         * (constructs/branching_selectcase_any). Stesso predicato di match_subject_st. */
+        if (s->cond && s->cond->kind == GMB_EXPR_VAR && s->cond->var && !strchr(s->cond->var, '.')) {
+            var_t* sv = lookup_var(c, s->cond->var);
+            if (sv && (sv->type == TY_VAL || sv->nullable || sv->coll_handle
+                       || (sv->boxed_val && !sv->gkind && !sv->vclass[0] && !sv->is_array)))
+                st = TY_VAL;
+        }
         ind(c); sb_put(&c->out, "{\n");
         c->indent++;
         ind(c);

@@ -24,6 +24,14 @@ typedef struct { char* name; int type; int is_array; int ndims; int byref; int g
                  int decomp_kind;   /* decomposizione (1=LU, 2=QR, 3=SVD, 4=EVD, 5=CHOLESKY):
                                      * i CAMPI sono i fattori (`lu.U` → FACTOR "U"). */
                  int boxed_val; /* (b4): variabile gmb_val_t (dict-valued, es. MULTIVARIATE.KMeans) */
+                 /* VARIANTE IMPLICITA (parità IL/PCode/VM-C): una variabile NON dichiarata
+                  * (`x = …`, `DIM x` senza AS) che riceve valori di famiglie DIVERSE (testo e
+                  * numero) diventa `gmb_val_t`: il tipo è quello del valore a runtime
+                  * (TYPENAME/VALTYPE/LEN/PRINT corretti, `x + 1` sballa con gmb_val_to_double).
+                  * Le due bandiere registrano le famiglie viste dal pre-pass; appena sono
+                  * entrambe accese la variabile passa a boxed_val (type TY_VAL). */
+                 int saw_num;
+                 int saw_str;
                   int rgba_obj; /* DIM/param AS RGBA → dict boxed {Red,Green,Blue,Alpha} (gmb_val_t);
                                 * membri .Red/.Green/.Blue/.Alpha numerici, COLOR usa il dict. */
                   int sb_builder; /* DIM v AS STRINGBUILDER → gmb_stringbuilder_t* (gmb_sb_*) */
