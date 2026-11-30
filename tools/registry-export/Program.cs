@@ -443,6 +443,50 @@ static string BuildPconstInc(List<ConstRow> consts)
     return sb.ToString();
 }
 
+// Ordine GLOBALE dei namespace ricavato dalle liste note (nome → namespace in ordine di
+// registrazione): grafo dei "viene prima" sulle coppie consecutive, Kahn con spareggio
+// alfabetico. Le liste non sono esposte altrimenti. Se un registro non ammette un ordine
+// globale (ciclo) o una lista non ne è una sottosequenza, la generazione FALLISCE: meglio
+// nessun derivato che un ordine diverso da quello delle gambe C#.
+static List<string> MergeNamespaceOrder(List<List<string>> lists)
+{
+    var succ = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+    var indeg = new Dictionary<string, int>(StringComparer.Ordinal);
+    void Node(string ns)
+    {
+        if (succ.ContainsKey(ns)) return;
+        succ[ns] = new HashSet<string>(StringComparer.Ordinal);
+        indeg[ns] = 0;
+    }
+    foreach (var list in lists)
+    {
+        foreach (var ns in list) Node(ns);
+        for (int i = 0; i + 1 < list.Count; i++)
+            if (succ[list[i]].Add(list[i + 1])) indeg[list[i + 1]]++;
+    }
+    var ready = new SortedSet<string>(
+        indeg.Where(kv => kv.Value == 0).Select(kv => kv.Key), StringComparer.OrdinalIgnoreCase);
+    var order = new List<string>();
+    while (ready.Count > 0)
+    {
+        var ns = ready.Min!;
+        ready.Remove(ns);
+        order.Add(ns);
+        foreach (var nx in succ[ns])
+            if (--indeg[nx] == 0) ready.Add(nx);
+    }
+    if (order.Count != indeg.Count)
+        throw new InvalidOperationException(
+            "ordine di registrazione dei namespace non ricavabile (ciclo): " + string.Join(", ", indeg.Keys));
+    foreach (var list in lists)
+        for (int i = 1; i < list.Count; i++)
+            if (order.FindIndex(o => o.Equals(list[i - 1], StringComparison.OrdinalIgnoreCase))
+                >= order.FindIndex(o => o.Equals(list[i], StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException(
+                    "nessun ordine globale di namespace compatibile con: " + string.Join(", ", list));
+    return order;
+}
+
 static string BuildNsLookupH(List<ProcRow> procs, HashSet<string> members)
 {
     var seen = new HashSet<(string, string)>();
@@ -468,7 +512,26 @@ static string BuildNsLookupH(List<ProcRow> procs, HashSet<string> members)
     sb.Append("typedef struct { const char* ns; const char* name; gmb_tokenkind_t tk; } gmb_ns_lookup_row_t;\n");
     sb.Append("static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {\n");
     foreach (var r in rows) sb.Append($"    {{ \"{r.ns}\", \"{r.name}\", GMB_TOK_{r.tk} }},\n");
-    sb.Append("};\n#define GMB_NS_LOOKUP_COUNT ((int)(sizeof(gmb_ns_lookup)/sizeof(gmb_ns_lookup[0])))\n#endif\n");
+    sb.Append("};\n#define GMB_NS_LOOKUP_COUNT ((int)(sizeof(gmb_ns_lookup)/sizeof(gmb_ns_lookup[0])))\n\n");
+
+    // ORDINE di REGISTRAZIONE dei namespace: è l'ordine con cui le gambe C# elencano i namespace
+    // di un nome CONDIVISO nel messaggio "namespace non importato (...)" (StdLib.
+    // FunctionNameToNamespacesMap: `WIDTH()` → `WINDOWS, LAYER`), mentre la tabella gmb_ns_lookup
+    // qui sopra è ordinata per namespace (LAYER prima di WINDOWS) e il messaggio della gamba C
+    // risultava con lo stesso contenuto ma ordine diverso. Un indice per NAMESPACE (poche decine,
+    // solo quelli coinvolti in nomi condivisi) basta a ordinare i titolari trovati a runtime.
+    var sharedLists = ((IParserRegistry)Basic.StdLib.Instance).FunctionNameToNamespacesMap
+        .Where(kv => kv.Value.Count > 1)
+        .OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+        .Select(kv => kv.Value)
+        .ToList();
+    sb.Append("/* Ordine di REGISTRAZIONE dei namespace coinvolti in nomi condivisi (quello delle\n");
+    sb.Append(" * gambe C#: StdLib.FunctionNameToNamespacesMap). Ordinare i titolari trovati con\n");
+    sb.Append(" * questo indice rende il messaggio identico a quello di IL/PCode/VM-C. */\n");
+    sb.Append("static const char* const gmb_ns_reg_order[] = {\n");
+    foreach (var ns in MergeNamespaceOrder(sharedLists))
+        sb.Append($"    \"{ns}\",\n");
+    sb.Append("};\n#define GMB_NS_REG_ORDER_COUNT ((int)(sizeof(gmb_ns_reg_order)/sizeof(gmb_ns_reg_order[0])))\n#endif\n");
     return sb.ToString();
 }
 

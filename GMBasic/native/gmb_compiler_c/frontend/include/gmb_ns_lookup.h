@@ -999,4 +999,43 @@ static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {
     { "WINDOWS", "Y", GMB_TOK_WindowY },
 };
 #define GMB_NS_LOOKUP_COUNT ((int)(sizeof(gmb_ns_lookup)/sizeof(gmb_ns_lookup[0])))
+
+/* Ordine di REGISTRAZIONE dei namespace coinvolti in nomi condivisi (quello delle
+ * gambe C#: StdLib.FunctionNameToNamespacesMap). Ordinare i titolari trovati con
+ * questo indice rende il messaggio identico a quello di IL/PCode/VM-C. */
+static const char* const gmb_ns_reg_order[] = {
+    "ATOMIC",
+    "CLIP",
+    "CONSOLE",
+    "GRAPHICS",
+    "HTTP",
+    "IO",
+    "DBF",
+    "JOY",
+    "JSON",
+    "LLM",
+    "MATH",
+    "ISAM",
+    "MATRIX",
+    "CHART",
+    "SPEED",
+    "SQL",
+    "STRINGS",
+    "SYNCMAP",
+    "SYSTEM",
+    "DATETIME",
+    "TYPEINFO",
+    "UI",
+    "WINDOWS",
+    "LAYER",
+    "MOUSE",
+    "POOL",
+    "LEDGER",
+    "CONVERT",
+    "AI",
+    "RDD",
+    "TORCH",
+    "VECTORDB",
+};
+#define GMB_NS_REG_ORDER_COUNT ((int)(sizeof(gmb_ns_reg_order)/sizeof(gmb_ns_reg_order[0])))
 #endif

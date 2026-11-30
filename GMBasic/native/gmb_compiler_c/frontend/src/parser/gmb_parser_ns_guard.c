@@ -259,6 +259,16 @@ void gmb_p_collect_imports(gmb_parser_t* p)
     }
 }
 
+/* Posizione del namespace nell'ordine di REGISTRAZIONE (quello che le gambe C# usano per
+ * elencare i namespace di un nome condiviso). Chi non compare fra i nomi condivisi va in coda,
+ * dove resta l'ordine della tabella. */
+static int ns_reg_rank(const char* ns)
+{
+    for (int i = 0; i < GMB_NS_REG_ORDER_COUNT; i++)
+        if (strcasecmp(gmb_ns_reg_order[i], ns) == 0) return i;
+    return GMB_NS_REG_ORDER_COUNT;
+}
+
 int gmb_p_check_bare_builtin(gmb_parser_t* p, gmb_tokenkind_t tk, const char* name, int line)
 {
     if (tk == GMB_TOK_Unknown || !name || !*name) return 1;
@@ -341,6 +351,21 @@ int gmb_p_check_bare_builtin(gmb_parser_t* p, gmb_tokenkind_t tk, const char* na
     if (n_owners == 0) return 1;                 /* non è una funzione di libreria registrata */
     for (int k = 0; k < n_owners; k++)
         if (ns_is_loaded(mod, owners[k])) return 1;
+
+    /* ORDINE dell'elenco: quello delle altre tre gambe, cioè l'ordine di REGISTRAZIONE dei
+     * namespace (`WIDTH()` → `WINDOWS, LAYER`), non l'ordine per namespace della tabella
+     * `gmb_ns_lookup` (LAYER prima di WINDOWS). L'indice è generato accanto alla tabella. */
+    for (int i = 1; i < n_owners; i++) {
+        char cur[64];
+        snprintf(cur, sizeof cur, "%s", owners[i]);
+        int rank = ns_reg_rank(cur);
+        int k = i - 1;
+        while (k >= 0 && ns_reg_rank(owners[k]) > rank) {
+            snprintf(owners[k + 1], sizeof owners[0], "%s", owners[k]);
+            k--;
+        }
+        snprintf(owners[k + 1], sizeof owners[0], "%s", cur);
+    }
 
     char list[256];
     int used = 0;
