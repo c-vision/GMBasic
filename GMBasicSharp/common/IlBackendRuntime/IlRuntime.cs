@@ -14365,6 +14365,12 @@ public static double TextWidth(string s)
     /// solleva un errore esplicito invece di rispondere l'AABB (sarebbe una risposta sbagliata).</summary>
     public static double SpriteCollidePixels(int id1, int id2) => Current.Graphics.SpriteCollidePixels(id1, id2);
 
+    /// <summary>LETTURE dello stato sprite (P7 blocco 3): op 1=SPRITEX 2=SPRITEY
+    /// 3=SPRITEGROUPCOLS 4=SPRITEGROUPROWS 5=SPRITEPATHACTIVE 6=SPRITEMOVING.
+    /// Sono letture: id inesistente rende il valore del motore (0/1/0), mai un'eccezione.
+    /// Un solo motore, `gmb_gfx_sprite_*` del runtime C condiviso (§0bis), come LayerRead.</summary>
+    public static double SpriteRead(int op, int id) => CGfxGraphicsService.SpriteReadNative(op, id);
+
     public static object[] SpriteCollideAll(int id) => Current.Graphics.SpriteCollideAll(id);
 
     public static object[] SpriteCollideBatch(object xArr, object yArr, object w, object h)

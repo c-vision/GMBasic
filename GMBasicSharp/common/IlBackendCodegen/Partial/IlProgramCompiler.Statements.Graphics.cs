@@ -675,6 +675,37 @@ public sealed partial class IlProgramCompiler
             _il.Emit(OpCodes.Callvirt, GraphicsSpriteSetRotationMethod);
             return;
         }
+        // P7 blocco 3 — SPRITE SIZE id, w, h → IGraphicsService.SpriteSetSize(int, int, int).
+        // Un rifiuto del motore (dimensioni, conflitto fra gruppi) è un errore BASIC catturabile.
+        if (stmt.Command.Kind == TokenKind.SpriteSize && stmt.Arguments.Length >= 3)
+        {
+            EmitLoadGraphicsService();
+            EmitInt32Arg(stmt.Arguments[0]);
+            EmitInt32Arg(stmt.Arguments[1]);
+            EmitInt32Arg(stmt.Arguments[2]);
+            _il.Emit(OpCodes.Callvirt, GraphicsSpriteSetSizeMethod);
+            return;
+        }
+        // SPRITE PATH id, a$ → IGraphicsService.SpriteSetPath(int, string).
+        if (stmt.Command.Kind == TokenKind.SpritePath && stmt.Arguments.Length >= 2)
+        {
+            EmitLoadGraphicsService();
+            EmitInt32Arg(stmt.Arguments[0]);
+            EmitStringArg(stmt.Arguments[1]);
+            _il.Emit(OpCodes.Callvirt, GraphicsSpriteSetPathMethod);
+            return;
+        }
+        // SPRITE MOVETO id, x, y, ticks → IGraphicsService.SpriteMoveTo(int, float, float, int).
+        if (stmt.Command.Kind == TokenKind.SpriteMoveTo && stmt.Arguments.Length >= 4)
+        {
+            EmitLoadGraphicsService();
+            EmitInt32Arg(stmt.Arguments[0]);
+            EmitFloatArg(stmt.Arguments[1]);
+            EmitFloatArg(stmt.Arguments[2]);
+            EmitInt32Arg(stmt.Arguments[3]);
+            _il.Emit(OpCodes.Callvirt, GraphicsSpriteMoveToMethod);
+            return;
+        }
         // SPRITE GETPIXELS src, dstArray → IGraphicsService.SpriteGetPixels(int) → int[]
         // ([w, h, indice_palette...]) copiato nel target (schema PCodeVM SPRITE_GETPIXELS).
         if (stmt.Command.Kind == TokenKind.SpriteGetPixels && stmt.Arguments.Length >= 2)

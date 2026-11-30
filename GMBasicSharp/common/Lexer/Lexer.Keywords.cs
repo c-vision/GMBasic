@@ -760,6 +760,7 @@ public sealed partial class Lexer
         { "PRIORITY", TokenKind.Priority },
         { "TRANSFORM", TokenKind.Transform },
         { "GETPIXELS", TokenKind.SpriteGetPixels },
+        { "MOVETO", TokenKind.MoveTo },   // SPRITE MOVETO id, x, y, ticks (P7 blocco 3)
 
         // Comandi LINALG
         { "VECTOR", TokenKind.Vector },

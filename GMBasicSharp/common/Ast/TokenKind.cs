@@ -2609,4 +2609,20 @@ public enum TokenKind
     // COLLIDEPIXELS(id1, id2) → collisione per PIXEL OPACO (P7 blocco 2: motore
     // gmb_gfx_collide_pixels). In coda, come Layer*; stesso ordine in gmb_tokenkind.h.
     CollidePixels,
+    // P7 blocco 3 — superficie BASIC di gruppi, path e MOVETO a tick:
+    // `SPRITE SIZE id, w, h`, `SPRITE PATH id, a$`, `SPRITE MOVETO id, x, y, ticks`.
+    // In coda, come CollidePixels; stesso ordine in gmb_tokenkind.h.
+    SpriteSize,
+    SpritePath,
+    SpriteMoveTo,
+    // Keyword del sottocomando `SPRITE MOVETO` (SIZE/PATH sono già keyword del lessico).
+    MoveTo,
+    // LETTURE dello stato sprite (funzioni del namespace GRAPHICS):
+    // SPRITEX/SPRITEY, SPRITEGROUPCOLS/ROWS, SPRITEPATHACTIVE, SPRITEMOVING.
+    SpriteX,
+    SpriteY,
+    SpriteGroupCols,
+    SpriteGroupRows,
+    SpritePathActive,
+    SpriteMoving,
   }

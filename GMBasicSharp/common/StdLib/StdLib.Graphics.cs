@@ -263,6 +263,35 @@ new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.CollideBatch, "COLLIDE
                 new Parameter(-1, T(TokenKind.Identifier, "id1"), new IntegerType(), noFlags, null, false),
                 new Parameter(-1, T(TokenKind.Identifier, "id2"), new IntegerType(), noFlags, null, false)
             ], new DoubleType(), TokenKind.CollidePixels),
+            /* P7 blocco 3 — LETTURE dello stato sprite: posizione (SPRITEX/SPRITEY),
+             * dimensioni del gruppo (SPRITEGROUPCOLS/ROWS), path in corso
+             * (SPRITEPATHACTIVE, -1 mentre corre) e movimento a tick (SPRITEMOVING, 1 in moto).
+             * Sono letture: id inesistente rende 0/1/0, mai un errore. Il motore è uno solo
+             * (gmb_gfx_sprite_* del runtime C condiviso). */
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteX, "SPRITEX"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new DoubleType(), TokenKind.SpriteX),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteY, "SPRITEY"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new DoubleType(), TokenKind.SpriteY),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteGroupCols, "SPRITEGROUPCOLS"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.SpriteGroupCols),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteGroupRows, "SPRITEGROUPROWS"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.SpriteGroupRows),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpritePathActive, "SPRITEPATHACTIVE"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.SpritePathActive),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteMoving, "SPRITEMOVING"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
+            ], new LongType(), TokenKind.SpriteMoving),
 
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.Rgb, "RGB"),
             [

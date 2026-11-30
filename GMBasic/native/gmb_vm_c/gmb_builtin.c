@@ -6736,6 +6736,25 @@ void gmb_bf_collidepixels(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int f
     (void)vm; (void)func_code; (void)task;
     bout->result = argc >= 2 ? (double)gmb_gfx_collide_pixels((int)args[0].num, (int)args[1].num) : 0.0;
 }
+/* P7 blocco 3 — LETTURE dello stato sprite (funzioni qualificate GRAPHICS):
+ * `SPRITEX/SPRITEY`, `SPRITEGROUPCOLS/ROWS`, `SPRITEPATHACTIVE`, `SPRITEMOVING`.
+ * Sono letture: id inesistente rende il valore del motore (0/1/0), mai un errore.
+ * Il motore e' UNO, `gmb_gfx_sprite_*` del runtime C condiviso (§0bis). */
+void gmb_bf_sprite_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
+{
+    (void)vm; (void)task;
+    int id = argc >= 1 ? (int)args[0].num : 0;
+    bout->result = -1;
+    switch (func_code) {
+    case 3949: bout->result = gmb_gfx_sprite_x(id); break;            /* SPRITEX(id) */
+    case 3950: bout->result = gmb_gfx_sprite_y(id); break;            /* SPRITEY(id) */
+    case 3951: bout->result = (double)gmb_gfx_sprite_cols(id); break; /* SPRITEGROUPCOLS(id) */
+    case 3952: bout->result = (double)gmb_gfx_sprite_rows(id); break; /* SPRITEGROUPROWS(id) */
+    case 3953: bout->result = (double)gmb_gfx_sprite_path_active(id); break; /* SPRITEPATHACTIVE(id) */
+    case 3954: bout->result = (double)gmb_gfx_sprite_moving(id); break;      /* SPRITEMOVING(id) */
+    default: break;
+    }
+}
 static void gmb_bf_271(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     const char* interval = (argc >= 1 && args[0].type == 2 && args[0].ref) ? ((gmb_obj_string_t*)args[0].ref)->data : "d";

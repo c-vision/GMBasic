@@ -103,6 +103,17 @@ public sealed class CGfxGraphicsService : IGraphicsService
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_pixels_to_array(int src, int[] outv, int max);
     [DllImport(Lib)] private static extern int gmb_gfx_collide(int id1, int id2);
     [DllImport(Lib)] private static extern int gmb_gfx_collide_pixels(int id1, int id2);
+    // P7 blocco 3 — gruppi di sprite, path e MOVETO a tick + letture dello stato.
+    [DllImport(Lib)] private static extern int gmb_gfx_sprite_set_size(int head, int w, int h);
+    [DllImport(Lib)] private static extern int gmb_gfx_sprite_path(int id, string program);
+    [DllImport(Lib)] private static extern IntPtr gmb_gfx_sprite_path_error();
+    [DllImport(Lib)] private static extern int gmb_gfx_sprite_moveto(int id, float x, float y, int ticks);
+    [DllImport(Lib)] private static extern double gmb_gfx_sprite_x(int id);
+    [DllImport(Lib)] private static extern double gmb_gfx_sprite_y(int id);
+    [DllImport(Lib)] private static extern int gmb_gfx_sprite_cols(int head);
+    [DllImport(Lib)] private static extern int gmb_gfx_sprite_rows(int head);
+    [DllImport(Lib)] private static extern int gmb_gfx_sprite_path_active(int id);
+    [DllImport(Lib)] private static extern int gmb_gfx_sprite_moving(int id);
     [DllImport(Lib)] private static extern int gmb_gfx_take_collisions(int[] id1, int[] id2, float[] x, float[] y, int max);
     [DllImport(Lib)] private static extern int gmb_gfx_chart_create();
     [DllImport(Lib)] private static extern void gmb_gfx_chart_plot(int handle, double[] xs, double[] ys, int count, string label);
@@ -1092,6 +1103,67 @@ public sealed class CGfxGraphicsService : IGraphicsService
         catch { return -1; }
     }
 
+    /* P7 blocco 3 — GRUPPI, PATH e MOVETO a tick. Un solo motore: `gmb_gfx_sprite_set_size`,
+     * `gmb_gfx_sprite_path`, `gmb_gfx_sprite_moveto` del runtime C condiviso (§0bis). Prima si
+     * drenano le ops accodate (coerenza con le primitive); un rifiuto del motore solleva un
+     * errore BASIC catturabile con ERR 5 (canone dei comandi LAYER), mai un comando muto. */
+    private static void DrainOps()
+    {
+        lock (_opsDrainLock)
+        {
+            while (_ops.TryDequeue(out var queued)) { try { queued(); } catch { } }
+        }
+    }
+
+    public static void SpriteSizeNative(int id, int w, int h)
+    {
+        DrainOps();
+        if (gmb_gfx_sprite_set_size(id, w, h) != 0)
+            throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+                "SPRITE SIZE: dimensioni non valide (1..8, w*h <= 64), testa inesistente o blocco che invade un altro gruppo.");
+    }
+
+    public static void SpritePathNative(int id, string program)
+    {
+        DrainOps();
+        if (gmb_gfx_sprite_path(id, program ?? "") != 0)
+        {
+            var why = Marshal.PtrToStringAnsi(gmb_gfx_sprite_path_error());
+            throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+                "SPRITE PATH: " + (string.IsNullOrEmpty(why) ? "programma non compilabile." : why));
+        }
+    }
+
+    public static void SpriteMoveToNative(int id, float x, float y, int ticks)
+    {
+        DrainOps();
+        if (gmb_gfx_sprite_moveto(id, x, y, ticks) != 0)
+            throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+                "SPRITE MOVETO: sprite inesistente.");
+    }
+
+    /// <summary>LETTURE dello stato sprite (P7 blocco 3): op 1=X 2=Y 3=GROUPCOLS
+    /// 4=GROUPROWS 5=PATHACTIVE 6=MOVING. Sono letture: id inesistente rende il valore del
+    /// motore (0/1/0), mai un'eccezione; se il motore non è disponibile → −1.</summary>
+    public static double SpriteReadNative(int op, int id)
+    {
+        DrainOps();
+        try
+        {
+            return op switch
+            {
+                1 => gmb_gfx_sprite_x(id),
+                2 => gmb_gfx_sprite_y(id),
+                3 => gmb_gfx_sprite_cols(id),
+                4 => gmb_gfx_sprite_rows(id),
+                5 => gmb_gfx_sprite_path_active(id),
+                6 => gmb_gfx_sprite_moving(id),
+                _ => -1
+            };
+        }
+        catch { return -1; }
+    }
+
     /// <summary>LETTURE dei layer (P7 blocco 8bis): `LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT`.
     /// Sono letture, non operazioni: un handle ignoto o coordinate fuori dal layer rendono −1,
     /// come `CANVAS GET`/`CANVAS WIDTH` (i comandi che scrivono sollevano un errore). Un solo motore:
@@ -1323,6 +1395,11 @@ public sealed class CGfxGraphicsService : IGraphicsService
     public void SpriteSetPriority(int spriteId, int priority) => Enq(() => gmb_gfx_sprite_set_priority(spriteId, priority));
     public void SpriteSetScale(int spriteId, float sx, float sy) => Enq(() => gmb_gfx_sprite_set_scale(spriteId, sx, sy));
     public void SpriteSetRotation(int spriteId, float degrees) => Enq(() => gmb_gfx_sprite_set_rotation(spriteId, degrees));
+    // P7 blocco 3 — comandi che cambiano lo stato: il rifiuto del motore (dimensioni non
+    // valide, path non compilabile, sprite inesistente) diventa un errore BASIC catturabile.
+    public void SpriteSetSize(int spriteId, int w, int h) => SpriteSizeNative(spriteId, w, h);
+    public void SpriteSetPath(int spriteId, string program) => SpritePathNative(spriteId, program);
+    public void SpriteMoveTo(int spriteId, float x, float y, int ticks) => SpriteMoveToNative(spriteId, x, y, ticks);
     public void SpriteSetTransform(int spriteId, long matrixId) => SpriteSetMatrix(spriteId, matrixId);
     public void SpriteSetMatrix(int spriteId, long matrixId) => Enq(() =>
     {

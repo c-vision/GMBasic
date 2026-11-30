@@ -434,6 +434,13 @@ public sealed partial class IlProgramCompiler
         typeof(Runtime.IGraphicsService).GetMethod(nameof(Runtime.IGraphicsService.SpriteSetScale), [typeof(int), typeof(float), typeof(float)])!;
     private static readonly MethodInfo GraphicsSpriteSetRotationMethod =
         typeof(Runtime.IGraphicsService).GetMethod(nameof(Runtime.IGraphicsService.SpriteSetRotation), [typeof(int), typeof(float)])!;
+    // P7 blocco 3 — gruppi (SIZE), path e MOVETO a tick.
+    private static readonly MethodInfo GraphicsSpriteSetSizeMethod =
+        typeof(Runtime.IGraphicsService).GetMethod(nameof(Runtime.IGraphicsService.SpriteSetSize), [typeof(int), typeof(int), typeof(int)])!;
+    private static readonly MethodInfo GraphicsSpriteSetPathMethod =
+        typeof(Runtime.IGraphicsService).GetMethod(nameof(Runtime.IGraphicsService.SpriteSetPath), [typeof(int), typeof(string)])!;
+    private static readonly MethodInfo GraphicsSpriteMoveToMethod =
+        typeof(Runtime.IGraphicsService).GetMethod(nameof(Runtime.IGraphicsService.SpriteMoveTo), [typeof(int), typeof(float), typeof(float), typeof(int)])!;
     private static readonly MethodInfo GraphicsSpriteSetTransformMethod =
         typeof(Runtime.IGraphicsService).GetMethod(nameof(Runtime.IGraphicsService.SpriteSetTransform), [typeof(int), typeof(long)])!;
     private static readonly MethodInfo GraphicsSpriteSetMatrixMethod =

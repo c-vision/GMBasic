@@ -480,6 +480,12 @@ procedure,GRAPHICS,P2CY,P2CY
 procedure,GRAPHICS,Point,Point
 procedure,GRAPHICS,RGB,Rgb
 procedure,GRAPHICS,SCREEN,Screen
+procedure,GRAPHICS,SPRITEGROUPCOLS,SpriteGroupCols
+procedure,GRAPHICS,SPRITEGROUPROWS,SpriteGroupRows
+procedure,GRAPHICS,SPRITEMOVING,SpriteMoving
+procedure,GRAPHICS,SPRITEPATHACTIVE,SpritePathActive
+procedure,GRAPHICS,SPRITEX,SpriteX
+procedure,GRAPHICS,SPRITEY,SpriteY
 procedure,GRAPHICS,ScreenInfo,ScreenInfo
 procedure,GRAPHICS,Screens,Screens
 procedure,GRAPHICS,TextHeight,TextHeight

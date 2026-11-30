@@ -273,6 +273,17 @@ public sealed class SdlGraphicsService : IGraphicsService
         => Gfx.SPRITE_SET_SCALE_GPM(spriteId, sx, sy, Noop);
     public void SpriteSetRotation(int spriteId, float degrees)
         => Gfx.SPRITE_SET_ROTATION_GPM(spriteId, degrees, Noop);
+    // P7 blocco 3: il motore SDL gestito non ha gruppi, path né movimento a tick — errore
+    // BASIC esplicito e catturabile (canone LAYER), mai un no-op silenzioso (§0bis).
+    public void SpriteSetSize(int spriteId, int w, int h)
+        => throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+            "SPRITE SIZE richiede il motore grafico C (gmb_gfx): il motore SDL gestito non ha i gruppi di sprite.");
+    public void SpriteSetPath(int spriteId, string program)
+        => throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+            "SPRITE PATH richiede il motore grafico C (gmb_gfx): il motore SDL gestito non ha i path degli sprite.");
+    public void SpriteMoveTo(int spriteId, float x, float y, int ticks)
+        => throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+            "SPRITE MOVETO richiede il motore grafico C (gmb_gfx): il motore SDL gestito non ha il movimento a tick.");
     public void SpriteSetVisible(int spriteId, bool visible)
     {
         if (visible) Gfx.SPRITE_ON_GPM(spriteId, Noop);

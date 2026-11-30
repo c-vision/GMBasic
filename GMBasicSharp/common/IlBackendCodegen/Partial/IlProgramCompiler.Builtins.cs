@@ -60,6 +60,18 @@ public sealed partial class IlProgramCompiler
             typeof(int), typeof(double), typeof(double), typeof(double)));
     }
 
+    /// <summary>LETTURA dello stato sprite (P7 blocco 3): SpriteRead(op, id) con l'op costante.
+    /// Sono letture: id inesistente rende il valore del motore, non solleva.</summary>
+    private void EmitSpriteReadCall(BuiltinFunctionCallExpr expr, int op)
+    {
+        if (expr.Args.Length < 1)
+            throw new NotSupportedException(
+                $"Backend IL: {expr.OriginalToken.Lexeme} richiede 1 argomento (id).");
+        _il.Emit(OpCodes.Ldc_I4, op);
+        EmitInt32Arg(expr.Args[0]);
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpriteRead), typeof(int), typeof(int)));
+    }
+
     /// <summary>Argomento `handle` OPZIONALE dei polling CONTROLS (CLICKED/CHANGED/…):
     /// 0 argomenti → 0.0 (parità PCode/VM-C/C99Native).</summary>
     private void EmitFormHandleArg(BuiltinFunctionCallExpr expr)
@@ -2025,6 +2037,13 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
             case TokenKind.Collide: EmitSpriteCollideCall(expr, batch: false); break;
             case TokenKind.CollideBatch: EmitSpriteCollideCall(expr, batch: true); break;
             case TokenKind.CollidePixels: EmitSpriteCollideCall(expr, batch: false, pixels: true); break;
+            // P7 blocco 3 — letture dello stato sprite (un solo motore: gmb_gfx_sprite_*).
+            case TokenKind.SpriteX: EmitSpriteReadCall(expr, 1); break;
+            case TokenKind.SpriteY: EmitSpriteReadCall(expr, 2); break;
+            case TokenKind.SpriteGroupCols: EmitSpriteReadCall(expr, 3); break;
+            case TokenKind.SpriteGroupRows: EmitSpriteReadCall(expr, 4); break;
+            case TokenKind.SpritePathActive: EmitSpriteReadCall(expr, 5); break;
+            case TokenKind.SpriteMoving: EmitSpriteReadCall(expr, 6); break;
             case TokenKind.JoyCount: EmitNoArgBuiltinCall(expr, IlRuntimeJoyCountMethod); break;
             case TokenKind.JoyPresent: EmitJoySingleArgCall(expr, IlRuntimeJoyPresentMethod); break;
             case TokenKind.JoyName: EmitJoySingleArgCall(expr, IlRuntimeJoyNameMethod); break;

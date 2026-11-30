@@ -617,6 +617,9 @@ static const gmb_keyword_t gmb_keywords[] = {
      * dispatch a valle è per TokenKind (§12) e mai per lessema. */
     GMB_KEYWORD_ENTRY("SECMOVE", SecMove),
     GMB_KEYWORD_ENTRY("MOVING", Moving),
+    /* P7 blocco 3 — `SPRITE MOVETO id, x, y, ticks`: keyword dedicata, così il parser
+     * normalizza il sottocomando in un TokenKind e l'emitter dispatcha per TokenKind (§12). */
+    GMB_KEYWORD_ENTRY("MOVETO", MoveTo),
     GMB_KEYWORD_ENTRY("ANIM", Anim),
     GMB_KEYWORD_ENTRY("LAMP", Lamp),
     GMB_KEYWORD_ENTRY("LIGHTFX", LightFx),

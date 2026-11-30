@@ -151,6 +151,17 @@ public class NullGraphicsService : IGraphicsService
     public void SpriteSetPriority(int spriteId, int priority) { }
     public void SpriteSetScale(int spriteId, float sx, float sy) { }
     public void SpriteSetRotation(int spriteId, float degrees) { }
+    // P7 blocco 3: il modello Null non ha gruppi, path né movimento a tick. Errore BASIC
+    // esplicito e catturabile con ON ERROR (canone dei comandi LAYER), non un no-op muto.
+    public void SpriteSetSize(int spriteId, int w, int h)
+        => throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+            "SPRITE SIZE richiede il motore grafico C (gmb_gfx): questa gamba non ha i gruppi di sprite.");
+    public void SpriteSetPath(int spriteId, string program)
+        => throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+            "SPRITE PATH richiede il motore grafico C (gmb_gfx): questa gamba non ha i path degli sprite.");
+    public void SpriteMoveTo(int spriteId, float x, float y, int ticks)
+        => throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+            "SPRITE MOVETO richiede il motore grafico C (gmb_gfx): questa gamba non ha il movimento a tick.");
     public void SpriteLoadGpm(string filePath, Action<object?, Exception?> completion) => completion(NullSpriteAdd(filePath), null);
     public void LoadTextureGpm(string path, Action<object?, Exception?> completion) => completion(1, null);
     public void LoadTextureSheetGpm(string path, int cellW, int cellH, Action<object?, Exception?> completion)

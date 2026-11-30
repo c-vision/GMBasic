@@ -141,6 +141,9 @@ public sealed class VulkanGraphicsService : IGraphicsService
     public void SpriteSetPosition(int spriteId, float x, float y) => _sdl.SpriteSetPosition(spriteId, x, y);
     public void SpriteSetScale(int spriteId, float sx, float sy) => _sdl.SpriteSetScale(spriteId, sx, sy);
     public void SpriteSetRotation(int spriteId, float degrees) => _sdl.SpriteSetRotation(spriteId, degrees);
+    public void SpriteSetSize(int spriteId, int w, int h) => _sdl.SpriteSetSize(spriteId, w, h);
+    public void SpriteSetPath(int spriteId, string program) => _sdl.SpriteSetPath(spriteId, program);
+    public void SpriteMoveTo(int spriteId, float x, float y, int ticks) => _sdl.SpriteMoveTo(spriteId, x, y, ticks);
     public void SpriteSetVisible(int spriteId, bool visible) => _sdl.SpriteSetVisible(spriteId, visible);
     public void SpriteSetPriority(int spriteId, int priority) => _sdl.SpriteSetPriority(spriteId, priority);
     public void Print(string? text) => _sdl.Print(text);

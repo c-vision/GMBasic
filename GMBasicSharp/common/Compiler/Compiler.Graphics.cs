@@ -554,6 +554,9 @@ public sealed partial class Compiler
         TokenKind.Scale => "SET SCALE",
         TokenKind.Rotate => "SET ROTATION",
         TokenKind.SpriteGetPixels => "GETPIXELS",
+        TokenKind.SpriteSize => "SIZE",
+        TokenKind.SpritePath => "PATH",
+        TokenKind.SpriteMoveTo => "MOVETO",
         _ => "UNKNOWN"
     };
     // Stesso schema di VisitSpriteDefStmtC: il nome del sottocomando e' pushato per ULTIMO

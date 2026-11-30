@@ -7854,6 +7854,12 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_TorchAvailable, emit_bf_torch },
     { NULL, GMB_TOK_TorchCreate, emit_bf_torch },
     { NULL, GMB_TOK_TorchFrom, emit_bf_torch },
+    { NULL, GMB_TOK_SpriteX, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteY, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteGroupCols, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteGroupRows, emit_bf_graphics },
+    { NULL, GMB_TOK_SpritePathActive, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteMoving, emit_bf_graphics },
     { NULL, GMB_TOK_TorchAdd, emit_bf_torch },
     { NULL, GMB_TOK_TorchSub, emit_bf_torch },
     { NULL, GMB_TOK_TorchMul, emit_bf_torch },
@@ -17463,6 +17469,50 @@ static void emit_sprite_domain(ctx_t* c, gmb_stmt_t* s) {
     }
     c99_fail(c, s->line, "SPRITE %s: azione non supportata dall'emitter nativo",
              s->mutex_action ? s->mutex_action : "?");
+    /* P7 blocco 3 — SPRITE SIZE id, w, h: rende l'id la TESTA di un blocco w×h. Il motore
+     * (`gmb_gfx_sprite_set_size`) rifiuta dimensioni fuori 1..8 / w*h>64, una testa
+     * inesistente e l'invasione di un altro gruppo: errore BASIC catturabile (ERR 5), mai
+     * un comando muto. */
+    if (s->mutex_action && gmb_keyword_tok(s->mutex_action) == GMB_TOK_Size) {
+        if (na < 3 || !ga[0] || !ga[1] || !ga[2]) {
+            c99_fail(c, s->line, "SPRITE SIZE: attesa forma SPRITE SIZE <id>, <w>, <h>");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "if (gmb_gfx_sprite_set_size((int)("); emit_expr(c, ga[0]);
+        sb_put(&c->out, "), (int)("); emit_expr(c, ga[1]);
+        sb_put(&c->out, "), (int)("); emit_expr(c, ga[2]);
+        sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"SPRITE SIZE: dimensioni non valide (1..8, w*h <= 64), testa inesistente o blocco che invade un altro gruppo\", %d);\n", s->line);
+        return;
+    }
+    /* P7 blocco 3 — SPRITE PATH id, a$: compilazione TUTTA prima; un errore lascia il path
+     * precedente intatto e il motivo arriva da gmb_gfx_sprite_path_error(). */
+    if (s->mutex_action && gmb_keyword_tok(s->mutex_action) == GMB_TOK_Path) {
+        if (na < 2 || !ga[0] || !ga[1]) {
+            c99_fail(c, s->line, "SPRITE PATH: attesa forma SPRITE PATH <id>, <programma$>");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "if (gmb_gfx_sprite_path((int)("); emit_expr(c, ga[0]);
+        sb_put(&c->out, "), ("); emit_str_operand(c, ga[1]);
+        sb_printf(&c->out, ").data) != 0) gmb_raise_error(5, gmb_gfx_sprite_path_error(), %d);\n", s->line);
+        return;
+    }
+    /* P7 blocco 3 — SPRITE MOVETO id, x, y, ticks: un passo per frame, arrivo esatto;
+     * ticks <= 0 imposta subito. Su un membro e' ignorato (comanda la testa). */
+    if (s->mutex_action && gmb_keyword_tok(s->mutex_action) == GMB_TOK_MoveTo) {
+        if (na < 4 || !ga[0] || !ga[1] || !ga[2] || !ga[3]) {
+            c99_fail(c, s->line, "SPRITE MOVETO: attesa forma SPRITE MOVETO <id>, <x>, <y>, <ticks>");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "if (gmb_gfx_sprite_moveto((int)("); emit_expr(c, ga[0]);
+        sb_put(&c->out, "), (float)("); emit_expr(c, ga[1]);
+        sb_put(&c->out, "), (float)("); emit_expr(c, ga[2]);
+        sb_put(&c->out, "), (int)("); emit_expr(c, ga[3]);
+        sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"SPRITE MOVETO: sprite inesistente\", %d);\n", s->line);
+        return;
+    }
 }
 
 /* ─────────────────────────── emissione stmt ─────────────────────────── */

@@ -266,6 +266,16 @@ internal sealed partial class PCodeProcessor
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
             return;
         }
+        /* P7 blocco 3 — SPRITE_CMD: SIZE/PATH/MOVETO possono rifiutare (dimensioni, path non
+         * compilabile, id inesistente). La BasicException del servizio C diventa un errore BASIC
+         * dello schema RaiseBasicError (TRY/CATCH → ON ERROR → fatale), con lo STESSO testo delle
+         * altre gambe; senza questo catch sfuggiva al TRY (misurato sul probe ERR 5). */
+        if (code == (ushort)SysCall.SPRITE_CMD)
+        {
+            try { ExecuteSyscallInner(task, code, argCount); }
+            catch (Basic.BasicException bex) { RaiseBasicError(task, (double)bex.Code, bex.Message); }
+            return;
+        }
         ExecuteSyscallInner(task, code, argCount);
     }
 
@@ -6634,6 +6644,11 @@ internal sealed partial class PCodeProcessor
                     case "ON": gfx.SPRITE_ON_GPM(PopInt(task), noOpCb); break;
                     case "OFF": gfx.SPRITE_OFF_GPM(PopInt(task), noOpCb); break;
                     case "PRIORITY": { var pr = PopInt(task); var id = PopInt(task); gfx.SPRITE_PRIORITY_GPM(id, pr, noOpCb); break; }
+                    // P7 blocco 3 — gruppi, path e MOVETO a tick (argomenti poppati in ordine LIFO
+                    // inverso alla push del compilatore: id, poi i valori).
+                    case "SIZE": { var hh = PopInt(task); var ww = PopInt(task); var id = PopInt(task); gfx.SPRITE_SET_SIZE_GPM(id, ww, hh, noOpCb); break; }
+                    case "PATH": { var prog = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : ""; var id = PopInt(task); gfx.SPRITE_SET_PATH_GPM(id, prog, noOpCb); break; }
+                    case "MOVETO": { var ticks = PopInt(task); var yy = (float)PopNum(task); var xx = (float)PopNum(task); var id = PopInt(task); gfx.SPRITE_MOVETO_GPM(id, xx, yy, ticks, noOpCb); break; }
                     // TRANSFORM/MATRIX mancavano interamente (cadevano nel default, no-op silenzioso).
                     case "TRANSFORM": { var matrixId = (long)PopNum(task); var id = PopInt(task); gfx.SPRITE_TRANSFORM_GPM(id, matrixId, noOpCb); break; }
                     case "MATRIX": { var matrixId = (long)PopNum(task); var id = PopInt(task); gfx.SPRITE_SET_MATRIX_GPM(id, matrixId, noOpCb); break; }

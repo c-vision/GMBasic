@@ -99,6 +99,8 @@ void gmb_bf_600_c603(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*
 /* P7 blocco 8bis: LETTURE dei layer (LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT). */
 void gmb_bf_layer_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_collidepixels(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
+/* P7 blocco 3: letture di posizione/gruppo/path/movimento degli sprite. */
+void gmb_bf_sprite_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_setcredits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_credits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_704_c704(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
@@ -395,6 +397,12 @@ static const gmb_bf_impl_t gmb_bf_ext[] = {
     { 3946, gmb_bf_layer_read },
     { 3947, gmb_bf_layer_read },
     { 3948, gmb_bf_collidepixels },   /* COLLIDEPIXELS(id1, id2) */
+    { 3949, gmb_bf_sprite_read },     /* SPRITEX(id) */
+    { 3950, gmb_bf_sprite_read },     /* SPRITEY(id) */
+    { 3951, gmb_bf_sprite_read },     /* SPRITEGROUPCOLS(id) */
+    { 3952, gmb_bf_sprite_read },     /* SPRITEGROUPROWS(id) */
+    { 3953, gmb_bf_sprite_read },     /* SPRITEPATHACTIVE(id) */
+    { 3954, gmb_bf_sprite_read },     /* SPRITEMOVING(id) */
     { 719, gmb_bf_714_c719 },
     { 840, gmb_bf_840_c840 },
     { 841, gmb_bf_840_c841 },

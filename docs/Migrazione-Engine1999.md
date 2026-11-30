@@ -84,9 +84,9 @@ parte sotto «ciò che c'è» gira.
 | 5 layer bitmap con palette propria e priorità | layer come **superficie indicizzata**; composizione nelle **pagine** (`gmb_layers_blit_page`) | ◐ | superficie BASIC dei layer: `SCENE PRESENT`, `CANVAS BLIT`, `SCREENSHOT` e le primitive già convivono nelle pagine |
 | Tile a griglia con sotto-scroll in pixel | tile/sprite a griglia: l'offset è in **pixel** | ✔ | nulla (le celle 16×24 del riferimento non sono imposte) |
 | Sprite (priorità 0…7, sequenze) | sprite con priorità **per sprite** | ✔ | nulla: la priorità non richiede un layer dedicato |
-| Gruppi `SIZE w,h` come un oggetto | `SIZE w,h` (`w*h ≤ 64`), matrice/rotazione/scala sulla testa | ◐ | superficie BASIC + sample |
-| Path `X+n/M/W/A/E/[ ]n/R` | compilatore ed esecutore di path nel motore sprite | ◐ | superficie BASIC + MiniTest |
-| `MOVETO` a tick | un passo per frame, arrivo esatto | ◐ | superficie BASIC + MiniTest |
+| Gruppi `SIZE w,h` come un oggetto | `SIZE w,h` (`w*h ≤ 64`), matrice/rotazione/scala sulla testa | ✔ | `SPRITE SIZE id, w, h` + `SPRITEGROUPCOLS/ROWS` su quattro gambe (MiniTest `graphics/sprite_motion_parity.bas`, sample `SpriteGroups.bas`) |
+| Path `X+n/M/W/A/E/[ ]n/R` | compilatore ed esecutore di path nel motore sprite | ✔ | `SPRITE PATH id, a$` + `SPRITEPATHACTIVE(id)` su quattro gambe (stessi MiniTest/sample); `A/D/H/S/P` sono un errore esplicito dichiarato |
+| `MOVETO` a tick | un passo per frame, arrivo esatto | ✔ | `SPRITE MOVETO id, x, y, ticks` + `SPRITEX/SPRITEY/SPRITEMOVING` su quattro gambe (stessi MiniTest/sample) |
 | Collisione **per pixel opaco** | `gmb_gfx_collide_pixels` (stessa soglia di opacità del renderer) | ◐ | superficie BASIC: oggi il linguaggio usa l'AABB |
 | Text screen 80×25 a celle | modello `textscreen` (set/write/render) | ◐ | superficie BASIC (la primitiva esiste già) |
 | `GFX DRAW` (GW-BASIC) | `DRAW` con `M/U/D/L/R/E/F/G/H/C/P/B/N`, `S` (scala in quarti), `A` (angolo) | ◐ | `X` (esecuzione di sotto-stringa) |

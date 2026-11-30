@@ -290,6 +290,12 @@ public interface IGraphicsService
     // SPRITE SET SCALE id, sx, sy / SPRITE SET ROTATION id, gradi (parità gmb_gfx_sprite_set_scale/rotation).
     void SpriteSetScale(int spriteId, float sx, float sy);
     void SpriteSetRotation(int spriteId, float degrees);
+    // P7 blocco 3 — gruppi di sprite, path e MOVETO a tick. Il servizio che non ha il motore
+    // C (Null headless, SDL gestito) solleva un errore BASIC esplicito e catturabile, mai un
+    // no-op silenzioso (§0bis). Con il motore C il servizio è CGfxGraphicsService.
+    void SpriteSetSize(int spriteId, int w, int h);
+    void SpriteSetPath(int spriteId, string program);
+    void SpriteMoveTo(int spriteId, float x, float y, int ticks);
     // Enqueue GPM (coda SDL, callback sul main thread). Il backend IL parcheggia il
     // PCodeTask; VIETATO attendere con GetAwaiter/Wait/Thread.Sleep.
     void SpriteLoadGpm(string filePath, Action<object?, Exception?> completion);

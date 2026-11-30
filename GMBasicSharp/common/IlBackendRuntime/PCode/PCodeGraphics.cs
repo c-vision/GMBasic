@@ -399,6 +399,36 @@ internal sealed class PCodeGraphics
         _c.RunGpm(() => _c.SpriteSetRotation(spriteId, degrees), cb);
     }
 
+    // P7 blocco 3 — gruppi, path e MOVETO a tick. Il motore C li ha; la PCodeVM senza motore
+    // solleva un errore BASIC esplicito e catturabile (canone COLLIDEPIXELS/LAYER), mai un no-op.
+    /* P7 blocco 3 — i tre comandi cambiano stato in modo SINCRONO: chiamano il servizio C
+     * direttamente (drena le ops, poi parla al motore), così un rifiuto — dimensioni, path
+     * non compilabile, id inesistente — è un BasicException che la PCodeVM traduce in un
+     * errore BASIC catturabile da TRY/CATCH. Dentro RunGpm la callback la inghiottirebbe. */
+    internal void SPRITE_SET_SIZE_GPM(int spriteId, int w, int h, Action<object?, Exception?> cb)
+    {
+        if (_c is null) throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+            "SPRITE SIZE richiede il motore grafico C (gmb_gfx): la PCodeVM senza motore non ha i gruppi di sprite.");
+        _c.SpriteSetSize(spriteId, w, h);
+        cb(null, null);
+    }
+
+    internal void SPRITE_SET_PATH_GPM(int spriteId, string program, Action<object?, Exception?> cb)
+    {
+        if (_c is null) throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+            "SPRITE PATH richiede il motore grafico C (gmb_gfx): la PCodeVM senza motore non ha i path degli sprite.");
+        _c.SpriteSetPath(spriteId, program);
+        cb(null, null);
+    }
+
+    internal void SPRITE_MOVETO_GPM(int spriteId, float x, float y, int ticks, Action<object?, Exception?> cb)
+    {
+        if (_c is null) throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+            "SPRITE MOVETO richiede il motore grafico C (gmb_gfx): la PCodeVM senza motore non ha il movimento a tick.");
+        _c.SpriteMoveTo(spriteId, x, y, ticks);
+        cb(null, null);
+    }
+
     internal void SPRITE_ON_GPM(int spriteId, Action<object?, Exception?> cb)
     {
         if (_c is null) { GraphicsManager.Instance.SPRITE_ON_GPM(spriteId, cb); return; }

@@ -2202,6 +2202,14 @@ static int gf_layer_id1(ctx_t* c, gmb_expr_t** a, int n, const char* fn) {
     return 1;
 }
 static int gf_layer_priority(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_priority"); }
+/* P7 blocco 3 — LETTURE dello stato sprite (id, funzione del runtime C): stessa forma di
+ * gf_layer_id1, un solo argomento, nessun errore (id inesistente rende il valore del motore). */
+static int gf_sprite_x(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_x"); }
+static int gf_sprite_y(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_y"); }
+static int gf_sprite_group_cols(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_cols"); }
+static int gf_sprite_group_rows(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_rows"); }
+static int gf_sprite_path_active(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_path_active"); }
+static int gf_sprite_moving(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_moving"); }
 static int gf_layer_width(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_width"); }
 static int gf_layer_height(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_height"); }
 static int gf_layer_count(ctx_t* c, gmb_expr_t** a, int n) {
@@ -2267,6 +2275,9 @@ static const gf_row GF_TBL[] = {
     { GMB_TOK_LayerGet, gf_layer_get }, { GMB_TOK_LayerPriority, gf_layer_priority },
     { GMB_TOK_LayerCount, gf_layer_count },
     { GMB_TOK_LayerWidth, gf_layer_width }, { GMB_TOK_LayerHeight, gf_layer_height },
+    { GMB_TOK_SpriteX, gf_sprite_x }, { GMB_TOK_SpriteY, gf_sprite_y },
+    { GMB_TOK_SpriteGroupCols, gf_sprite_group_cols }, { GMB_TOK_SpriteGroupRows, gf_sprite_group_rows },
+    { GMB_TOK_SpritePathActive, gf_sprite_path_active }, { GMB_TOK_SpriteMoving, gf_sprite_moving },
     { GMB_TOK_Point, gf_point }, { GMB_TOK_Cell, gf_cell }, { GMB_TOK_CellStr, gf_cellstr },
     { GMB_TOK_Screen, gf_screen }, { GMB_TOK_Collide, gf_collide },
     { GMB_TOK_CollidePixels, gf_collidepixels },

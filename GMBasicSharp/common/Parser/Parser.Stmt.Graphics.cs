@@ -1342,6 +1342,16 @@ public sealed partial class Parser
             case TokenKind.Priority:
                 subCommandToken = firstSubToken with { Kind = TokenKind.SpritePriority, Lexeme = "PRIORITY" };
                 break;
+            // P7 blocco 3: `SPRITE SIZE id, w, h`, `SPRITE PATH id, a$`, `SPRITE MOVETO id, x, y, ticks`.
+            case TokenKind.Size:
+                subCommandToken = firstSubToken with { Kind = TokenKind.SpriteSize, Lexeme = "SIZE" };
+                break;
+            case TokenKind.Path:
+                subCommandToken = firstSubToken with { Kind = TokenKind.SpritePath, Lexeme = "PATH" };
+                break;
+            case TokenKind.MoveTo:
+                subCommandToken = firstSubToken with { Kind = TokenKind.SpriteMoveTo, Lexeme = "MOVETO" };
+                break;
             case TokenKind.Transform:
                 subCommandToken = firstSubToken with { Kind = TokenKind.SpriteTransform, Lexeme = "TRANSFORM" };
                 break;

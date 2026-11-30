@@ -1642,4 +1642,12 @@ MCPSERVERMARKETPLACELIST = 730, MCPSERVERMARKETPLACEGET = 731, MCPLISTTOOLSSERVE
     LAYERWIDTH = 3946,      // (id)        → gmb_layers_width
     LAYERHEIGHT = 3947,     // (id)        → gmb_layers_height
     COLLIDEPIXELS = 3948,   // (id1, id2)  → gmb_gfx_collide_pixels (-1/0)
+    // P7 blocco 3 — LETTURE dello stato sprite (funzioni qualificate GRAPHICS):
+    // un solo motore, le gmb_gfx_sprite_* del runtime C condiviso (§0bis).
+    SPRITEX = 3949,         // (id)        → gmb_gfx_sprite_x
+    SPRITEY = 3950,         // (id)        → gmb_gfx_sprite_y
+    SPRITEGROUPCOLS = 3951, // (id)        → gmb_gfx_sprite_cols (1 se non è testa)
+    SPRITEGROUPROWS = 3952, // (id)        → gmb_gfx_sprite_rows
+    SPRITEPATHACTIVE = 3953,// (id)        → gmb_gfx_sprite_path_active (-1 in corso)
+    SPRITEMOVING = 3954,    // (id)        → gmb_gfx_sprite_moving (1 in moto)
 }

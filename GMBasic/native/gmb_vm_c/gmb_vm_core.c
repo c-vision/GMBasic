@@ -7390,6 +7390,28 @@ static void vm_sys_sprite_cmd(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
     } else if (strcasecmp(cmd, "PRIORITY") == 0) {
         gmb_gfx_sprite_set_priority(SPR_INT(0), SPR_INT(1));
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    } else if (strcasecmp(cmd, "SIZE") == 0) {
+        /* P7 blocco 3 — SPRITE SIZE id, w, h: gruppi di sprite. Rifiuto del motore
+         * (dimensioni 1..8 e w*h<=64, testa esistente, nessuna invasione) -> errore BASIC
+         * catturabile, mai un no-op. Motore UNO: gmb_gfx_sprite_set_size (§0bis). */
+        if (gmb_gfx_sprite_set_size(SPR_INT(0), SPR_INT(1), SPR_INT(2)) != 0)
+            gmb_raise_basic_error(task, 5, "SPRITE SIZE: dimensioni non valide (1..8, w*h <= 64), testa inesistente o blocco che invade un altro gruppo.");
+        push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    } else if (strcasecmp(cmd, "PATH") == 0) {
+        /* P7 blocco 3 — SPRITE PATH id, a$: il programma si compila TUTTA prima; un errore
+         * lascia intatto il path precedente e arriva in ON ERROR con il motivo del motore. */
+        const char* prog = (a[1].type == 2 && a[1].ref && a[1].ref->kind == GMB_OBJ_STRING
+                            && ((gmb_obj_string_t*)a[1].ref)->data)
+                               ? ((gmb_obj_string_t*)a[1].ref)->data : "";
+        if (gmb_gfx_sprite_path(SPR_INT(0), prog) != 0)
+            gmb_raise_basic_error(task, 5, gmb_gfx_sprite_path_error());
+        push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    } else if (strcasecmp(cmd, "MOVETO") == 0) {
+        /* P7 blocco 3 — SPRITE MOVETO id, x, y, ticks: un passo per frame, arrivo esatto;
+         * ticks <= 0 imposta subito. Su un membro del gruppo e' ignorato (comanda la testa). */
+        if (gmb_gfx_sprite_moveto(SPR_INT(0), (float)SPR_NUM(1), (float)SPR_NUM(2), SPR_INT(3)) != 0)
+            gmb_raise_basic_error(task, 5, "SPRITE MOVETO: sprite inesistente.");
+        push_num_entry(task, 0.0, GMB_BT_NUMBER);
     } else if (strcasecmp(cmd, "GETPIXELS") == 0) {
         int buf[8192];
         int got = gmb_gfx_sprite_pixels_to_array(SPR_INT(0), buf, 8192);

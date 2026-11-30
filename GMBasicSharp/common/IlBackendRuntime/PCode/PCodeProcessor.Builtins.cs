@@ -1116,6 +1116,20 @@ return (double)CommonLib.UdtUtils.VarPtr(args.Length > 0 ? args[0] : null);
                 return PCodeGraphics.Instance.CollidePixels((int)SafeDouble(args[0]), (int)SafeDouble(args[1]))
                     ? -1L : 0L;
         },
+        // P7 blocco 3 — LETTURE dello stato sprite: stesse op di IlRuntime.SpriteRead (motore
+        // unico gmb_gfx_sprite_*). Sono letture: id inesistente rende il valore del motore.
+        [BuiltInFunction.SPRITEX] = (task, args) =>
+                Basic.IlBackend.IlRuntime.SpriteRead(1, (int)SafeDouble(ArgOr(args, 0))),
+        [BuiltInFunction.SPRITEY] = (task, args) =>
+                Basic.IlBackend.IlRuntime.SpriteRead(2, (int)SafeDouble(ArgOr(args, 0))),
+        [BuiltInFunction.SPRITEGROUPCOLS] = (task, args) =>
+                Basic.IlBackend.IlRuntime.SpriteRead(3, (int)SafeDouble(ArgOr(args, 0))),
+        [BuiltInFunction.SPRITEGROUPROWS] = (task, args) =>
+                Basic.IlBackend.IlRuntime.SpriteRead(4, (int)SafeDouble(ArgOr(args, 0))),
+        [BuiltInFunction.SPRITEPATHACTIVE] = (task, args) =>
+                Basic.IlBackend.IlRuntime.SpriteRead(5, (int)SafeDouble(ArgOr(args, 0))),
+        [BuiltInFunction.SPRITEMOVING] = (task, args) =>
+                Basic.IlBackend.IlRuntime.SpriteRead(6, (int)SafeDouble(ArgOr(args, 0))),
         [BuiltInFunction.COLLIDEBATCH] = (task, args) =>
         {
             {
