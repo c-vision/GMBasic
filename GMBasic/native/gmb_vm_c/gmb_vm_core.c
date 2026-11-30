@@ -7,6 +7,7 @@
 
 #include "gmb_vm_core.h"
 #include "gmb_call.h"
+#include <ctype.h>   /* tolower: confronto nomi per `DRAW X<var$>` (P7 blocco 6) */
 
 /* Specchio di GMB_FFI_MAX_ARGS in gmb_bytecode/include/gmb_compiler.h. */
 #ifndef GMB_FFI_MAX_ARGS
@@ -6575,6 +6576,71 @@ static void vm_sys_memory_poke(gmb_vm_t* vm, gmb_task_t* task, int code, int arg
             "POKE: indirizzo fuori dall'area di memoria virtuale (0..65535)");
 }
 
+/* DRAW stringa (GMB_SC_DRAW = 220): il turtle del runtime condiviso (§0bis), lo stesso che usa
+ * C99Native e le gambe managed (IL/PCode: `GraphicsManager.DrawInternal` chiama `gmb_gfx_draw`
+ * via P/Invoke, quindi la copia del turtle in C# non esiste più — Piano-Motore-3D, P7 blocco 6).
+ * Prima questo codice NON aveva handler: su VM/C `DRAW` era un no-op
+ * silenzioso (misurato 2026-11-29: `DRAW "R5"` non produceva un pixel, mentre LINE/PSET/POINT
+ * funzionavano). Ora il turtle è uno solo, con anche S (scala) e A (angolo). */
+/* P7 blocco 6 — `DRAW X<var$>`: risolutore REGISTRATO DALLA GAMBA (VM/C), stampo
+ * `gmb_eval_env_get_fn`. Il motore grafico non vede le variabili: qui si risolvono le
+ * STRING GLOBALI del chunk per nome (`global_names`), lo stesso canone di C99Native,
+ * IL e PCode. Le LOCALI non hanno un nome a runtime nel chunk → non sono risolte su
+ * nessuna gamba (superficie identica, dichiarata nella guida). Il task è passato per
+ * thread-locale: il worker GPM è uno solo per task e la DRAW è sincrona. */
+static __thread gmb_vm_t* g_draw_vm = NULL;
+static __thread gmb_task_t* g_draw_task = NULL;
+
+/* Nome BASIC equivalente: il lessico espone `A` dove il sorgente scrive `A$` (il `$` è il
+ * suffisso di tipo), quindi il `$` finale non conta da nessuna delle due parti. */
+static int vm_draw_name_eq(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    size_t la = strlen(a), lb = strlen(b);
+    if (la > 0 && a[la - 1] == '$') la--;
+    if (lb > 0 && b[lb - 1] == '$') lb--;
+    if (la != lb) return 0;
+    for (size_t i = 0; i < la; i++) {
+        int ca = tolower((unsigned char)a[i]), cb = tolower((unsigned char)b[i]);
+        if (ca != cb) return 0;
+    }
+    return 1;
+}
+
+static int vm_draw_x_get(void* ctx, const char* name, char* out, int cap)
+{
+    (void)ctx;
+    if (!g_draw_vm || !g_draw_task || !name || !out || cap <= 0) return 0;
+    const gmb_chunk_t* ch = g_draw_vm->chunk;
+    if (!ch || !ch->global_names) return 0;
+    for (uint32_t i = 0; i < ch->global_name_count; i++) {
+        if (!vm_draw_name_eq(ch->global_names[i], name)) continue;
+        if (i >= g_draw_task->globals_count || g_draw_task->globals_types[i] != 2) return 0;
+        gmb_obj_t* o = g_draw_task->globals_refs[i];
+        if (!o || o->kind != GMB_OBJ_STRING) return 0;
+        const char* v = ((gmb_obj_string_t*)o)->data;
+        snprintf(out, (size_t)cap, "%s", v ? v : "");
+        return 1;
+    }
+    return 0;
+}
+
+static void vm_sys_draw(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)code; (void)argc;
+    char cmd[4096];
+    vm_pop_str(task, cmd, sizeof(cmd));
+    g_draw_vm = vm;
+    g_draw_task = task;
+    gmb_gfx_draw_set_var_fn(vm_draw_x_get, NULL);
+    gmb_gfx_draw(cmd);
+    gmb_gfx_draw_set_var_fn(NULL, NULL);
+    g_draw_vm = NULL;
+    g_draw_task = NULL;
+    /* Rifiuto di `X` (nome ignoto / nessun risolutore): errore BASIC catturabile. */
+    if (gmb_gfx_draw_error()[0])
+        gmb_raise_basic_error(task, 5 /* Illegal function call */, gmb_gfx_draw_error());
+}
+
 /* DESIGN id, righe$ (GMB_SC_DESIGN = 530): immagine da righe ASCII → texture sprite.
  * Sorgente UNICA = gmb_gfx_design (runtime grafico condiviso); il motivo dell'errore arriva da
  * gmb_gfx_design_error() e finisce in ON ERROR. */
@@ -6586,6 +6652,96 @@ static void vm_sys_design(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     vm_pop_num(task, &id);
     if (gmb_gfx_design((int)id, rows) < 0)
         gmb_raise_basic_error(task, 5 /* Illegal function call */, gmb_gfx_design_error());
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * LAYER … (P7 blocco 8, GMB_SC_LAYER_CREATE..PALETTE = 531..538)
+ *
+ * I cinque layer indicizzati del riferimento. Sorgente UNICA = gmb_layers_*
+ * del runtime grafico condiviso (`include/gmb_graphics_layers.h`), la STESSA
+ * che chiamano C99Native, IL e PCode (§0bis): la VM/C non reimplementa niente.
+ * Ogni rifiuto del motore (handle ignoto, indice fuori 0..255, coordinate fuori
+ * dal layer) diventa un errore BASIC catturabile con TRY/CATCH — mai un no-op.
+ * ═══════════════════════════════════════════════════════════════════════════ */
+extern int gmb_layers_create(int kind, int w, int h, int opaque);
+extern int gmb_layers_free(int id);
+extern int gmb_layers_set_priority(int id, int priority);
+extern int gmb_layers_clear(int id, int index);
+extern int gmb_layers_set(int id, int x, int y, int index);
+extern int gmb_layers_get(int id, int x, int y);
+extern int gmb_layers_blit_page(void);
+extern int gmb_layers_set_palette_entry(int id, int index, uint32_t rgb);
+
+static void vm_sys_layer_create(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double h, w, kind;
+    vm_pop_num(task, &h); vm_pop_num(task, &w); vm_pop_num(task, &kind);
+    int id = gmb_layers_create((int)kind, (int)w, (int)h, 1 /* indice 0 opaco */);
+    if (id < 0) {
+        gmb_raise_basic_error(task, 5, "LAYER CREATE rifiutato: kind 0..4, w/h > 0, massimo 8 layer");
+        push_num_entry(task, -1, GMB_BT_NUMBER);
+        return;
+    }
+    push_num_entry(task, (double)id, GMB_BT_NUMBER);
+}
+
+static void vm_sys_layer_free(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double id;
+    vm_pop_num(task, &id);
+    if (gmb_layers_free((int)id) != 0)
+        gmb_raise_basic_error(task, 5, "LAYER FREE: handle ignoto");
+}
+
+static void vm_sys_layer_priority(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double p, id;
+    vm_pop_num(task, &p); vm_pop_num(task, &id);
+    if (gmb_layers_set_priority((int)id, (int)p) != 0)
+        gmb_raise_basic_error(task, 5, "LAYER PRIORITY: handle ignoto");
+}
+
+static void vm_sys_layer_clear(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double idx, id;
+    vm_pop_num(task, &idx); vm_pop_num(task, &id);
+    if (gmb_layers_clear((int)id, (int)idx) != 0)
+        gmb_raise_basic_error(task, 5, "LAYER CLEAR: handle ignoto o indice fuori 0..255");
+}
+
+static void vm_sys_layer_set(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double idx, y, x, id;
+    vm_pop_num(task, &idx); vm_pop_num(task, &y); vm_pop_num(task, &x); vm_pop_num(task, &id);
+    if (gmb_layers_set((int)id, (int)x, (int)y, (int)idx) != 0)
+        gmb_raise_basic_error(task, 5, "LAYER SET: handle ignoto, coordinate fuori dal layer o indice fuori 0..255");
+}
+
+static void vm_sys_layer_get(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double y, x, id;
+    vm_pop_num(task, &y); vm_pop_num(task, &x); vm_pop_num(task, &id);
+    int v = gmb_layers_get((int)id, (int)x, (int)y);
+    if (v < 0) {
+        gmb_raise_basic_error(task, 5, "LAYER GET: handle ignoto o coordinate fuori dal layer");
+        push_num_entry(task, -1, GMB_BT_NUMBER);
+        return;
+    }
+    push_num_entry(task, (double)v, GMB_BT_NUMBER);
+}
+
+static void vm_sys_layer_blit(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    if (gmb_layers_blit_page() < 0)
+        gmb_raise_basic_error(task, 5, "LAYER BLIT: nessuna pagina attiva (SCREEN mai aperto)");
+}
+
+static void vm_sys_layer_palette(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double rgb, idx, id;
+    vm_pop_num(task, &rgb); vm_pop_num(task, &idx); vm_pop_num(task, &id);
+    if (gmb_layers_set_palette_entry((int)id, (int)idx, (uint32_t)rgb) != 0)
+        gmb_raise_basic_error(task, 5, "LAYER PALETTE: handle ignoto o indice fuori 0..255 (l'alpha di rgb e' ignorato)");
 }
 
 static void vm_sys_memmap_peek(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -7412,7 +7568,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { 217, vm_sys_delegate_console },
     { 218, vm_sys_delegate_console },
     { 219, vm_sys_delegate_console },
-    { 220, vm_sys_delegate_console },
+    /* 220 = GMB_SC_DRAW: la riga era dentro il blocco 210-228 "delegate console" e, essendo la
+     * tabella a PRIMO MATCH, inghiottiva DRAW (no-op silenzioso). Ora va al turtle condiviso. */
+    { GMB_SC_DRAW, vm_sys_draw },
     { 221, vm_sys_delegate_console },
     { 222, vm_sys_delegate_console },
     { 223, vm_sys_delegate_console },
@@ -7595,6 +7753,14 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_MEMORYMAP_POKE, vm_sys_memmap_poke },
     { GMB_SC_MEMORY_POKE, vm_sys_memory_poke },
     { GMB_SC_DESIGN, vm_sys_design },
+    { GMB_SC_LAYER_CREATE, vm_sys_layer_create },
+    { GMB_SC_LAYER_FREE, vm_sys_layer_free },
+    { GMB_SC_LAYER_PRIORITY, vm_sys_layer_priority },
+    { GMB_SC_LAYER_CLEAR, vm_sys_layer_clear },
+    { GMB_SC_LAYER_SET, vm_sys_layer_set },
+    { GMB_SC_LAYER_GET, vm_sys_layer_get },
+    { GMB_SC_LAYER_BLIT, vm_sys_layer_blit },
+    { GMB_SC_LAYER_PALETTE, vm_sys_layer_palette },
     { GMB_SC_MEMORYMAP_READBYTES, vm_sys_memmap_readbytes },
     { GMB_SC_MEMORYMAP_WRITEBYTES, vm_sys_memmap_writebytes },
     { GMB_SC_FILE_LOCK, vm_sys_lock_342 },       /* FILE_LOCK */

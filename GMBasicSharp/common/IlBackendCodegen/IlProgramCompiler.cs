@@ -2627,6 +2627,8 @@ case SpeedSetFilterStmt spSetFilter:
             case ChartCloseStmt ccs2: EmitChartCloseStatement(ccs2); break;
             // CANVAS (canvas offscreen): sempre via runtime C (IlRuntime.CanvasOp).
             case CanvasStmt cv: EmitCanvasStmt(cv); break;
+            // LAYER (P7 blocco 8): i cinque layer indicizzati, via runtime C (IlRuntime.LayerOp).
+            case LayerStmt lyr: EmitLayerStmt(lyr); break;
             // Internal/OOP (no-op)
             case AmbiguousMethodStmt: break;
             case BaseConstructorCallStmt: break;

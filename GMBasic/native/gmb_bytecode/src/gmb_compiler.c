@@ -7017,6 +7017,17 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             /* DESIGN id, righe$ → GMB_SC_DESIGN (=530): gmb_gfx_design nel runtime
              * condiviso, lo stesso motore delle altre gambe (nessun no-op). */
             case 65: code = 530; argc = 2; break;
+            /* LAYER … (P7 blocco 8) → GMB_SC_LAYER_CREATE..PALETTE (531..538):
+             * gmb_layers_* del runtime grafico condiviso, lo stesso motore delle
+             * altre gambe. Gli id dei syscall stanno in coda: mai rinumerare. */
+            case 66: code = 533; argc = 3; break;   /* CREATE kind, w, h INTO id */
+            case 67: code = 534; argc = 1; break;   /* FREE id */
+            case 68: code = 535; argc = 2; break;   /* PRIORITY id, p */
+            case 69: code = 536; argc = 2; break;   /* CLEAR id, indice */
+            case 70: code = 537; argc = 4; break;   /* SET id, x, y, indice */
+            case 71: code = 538; argc = 3; break;   /* GET id, x, y INTO v */
+            case 72: code = 539; argc = 0; break;   /* BLIT */
+            case 73: code = 540; argc = 3; break;   /* PALETTE id, indice, rgb */
             default: cc_err(c, "statement grafico non supportato dal chunk compiler"); return;
         }
         for (int i = 0; i < argc; i++) {
@@ -7030,9 +7041,9 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             else cc_push_str_const(c, "");
         }
         cc_syscall(c, code, argc);
-        if (sub == 3 && s->net_assign && s->net_assign[0])
+        if ((sub == 3 || sub == 66 || sub == 71) && s->net_assign && s->net_assign[0])
             cc_store_target(c, s->net_assign, s->line);
-        else if (sub == 3)
+        else if (sub == 3 || sub == 66 || sub == 71)
             cc_byte(c, GMB_OP_POP);
         break;
     }

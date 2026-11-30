@@ -105,9 +105,48 @@ public sealed partial class IlProgramCompiler
 
     private void EmitDrawStatement(DrawStmt stmt)
     {
-        EmitLoadGraphicsService();
+        // P7 blocco 6 — `DRAW X<var$>`: il turtle resta quello del runtime C; qui si passano le
+        // STRING GLOBALI del programma (nome, valore) perché il comando possa eseguirne il
+        // contenuto. Canone identico a C99Native e VM/C: la variabile risolta è GLOBALE (le
+        // locali non hanno un nome a runtime, nemmeno nel chunk). Il rifiuto del motore diventa
+        // errore BASIC catturabile (IlRuntime.DrawVars).
+        var globs = _program.Symbols.GetGlobalSymbolIds()
+            .Select(id => _program.Symbols.GetSymbol(id))
+            // `A$` assegnata senza DIM ha tipo INFERITO: il suffisso `$` del nome è la prova
+            // del tipo, e senza di lui la tabella non conteneva nessuna stringa.
+            .Where(s => s.DataType is StringType
+                        || s.OriginalName.EndsWith("$", StringComparison.Ordinal))
+            .Select(s => (s.Id, s.OriginalName))
+            .ToList();
+        if (globs.Count == 0)
+        {
+            EmitLoadGraphicsService();
+            EmitStringArg(stmt.CommandString);
+            _il.Emit(OpCodes.Callvirt, GraphicsDrawMethod);
+            return;
+        }
         EmitStringArg(stmt.CommandString);
-        _il.Emit(OpCodes.Callvirt, GraphicsDrawMethod);
+        _il.Emit(OpCodes.Ldc_I4, globs.Count);
+        _il.Emit(OpCodes.Newarr, typeof(string));
+        for (int i = 0; i < globs.Count; i++)
+        {
+            _il.Emit(OpCodes.Dup);
+            _il.Emit(OpCodes.Ldc_I4, i);
+            _il.Emit(OpCodes.Ldstr, globs[i].OriginalName);
+            _il.Emit(OpCodes.Stelem_Ref);
+        }
+        _il.Emit(OpCodes.Ldc_I4, globs.Count);
+        _il.Emit(OpCodes.Newarr, typeof(object));
+        for (int i = 0; i < globs.Count; i++)
+        {
+            _il.Emit(OpCodes.Dup);
+            _il.Emit(OpCodes.Ldc_I4, i);
+            _il.Emit(OpCodes.Ldc_I4, globs[i].Id);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.LoadGlobal), typeof(int)));
+            _il.Emit(OpCodes.Stelem_Ref);
+        }
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DrawVars),
+            typeof(string), typeof(string[]), typeof(object[])));
     }
 
     private void EmitPaintStatement(PaintStmt stmt)
@@ -487,6 +526,36 @@ public sealed partial class IlProgramCompiler
         EmitStringArg(stmt.Rows);
         _il.Emit(OpCodes.Call, IlRuntimeDesignMethod);
     }
+
+    /// <summary>LAYER … (P7 blocco 8): i cinque layer indicizzati. Il motore è uno solo
+    /// (gmb_layers_op nel runtime C condiviso) e IlRuntime.LayerOp traduce il rifiuto in
+    /// un'eccezione BASIC catturabile. op: 1=CREATE … 8=PALETTE; a0..a4 = argomenti.</summary>
+    private void EmitLayerStmt(LayerStmt ly)
+    {
+        _il.Emit(OpCodes.Ldc_I4, LayerOpCode(ly.Sub));
+        for (int i = 0; i < 4; i++)
+        {
+            if (i < ly.Args.Length) EmitDoubleArgument(ly.Args[i]);
+            else _il.Emit(OpCodes.Ldc_R8, 0.0);
+        }
+        _il.Emit(OpCodes.Ldc_R8, 0.0);   // a4: riservato (nessuna forma lo usa)
+        _il.Emit(OpCodes.Call, IlRuntimeLayerOpMethod);
+        if (ly.Into is VariableTarget gv) EmitAssignTargetFromTop(gv, new DoubleType());
+        else _il.Emit(OpCodes.Pop);
+    }
+
+    private static int LayerOpCode(string sub) => sub switch
+    {
+        "CREATE" => 1,
+        "FREE" => 2,
+        "PRIORITY" => 3,
+        "CLEAR" => 4,
+        "SET" => 5,
+        "GET" => 6,
+        "BLIT" => 7,
+        "PALETTE" => 8,
+        _ => 7
+    };
 
     private void EmitSpriteCommandStatement(SpriteCommandStmt stmt)
     {

@@ -106,6 +106,12 @@ public sealed partial class StdLib
         RegisterCommand(TokenKind.Canvas, "CANVAS", namespaceName,
             Parser.DispatchCanvasStatement);
 
+        // LAYER (P7 blocco 8): i cinque layer indicizzati del riferimento. Ha un
+        // TokenKind dedicato (TokenKind.Layer, in coda), quindi il dispatch è per CHIAVE,
+        // non per grafia; il motore è uno solo, gmb_layers_* nel runtime C condiviso.
+        RegisterCommand(TokenKind.Layer, "LAYER", namespaceName,
+            Parser.DispatchLayerStatement);
+
         // Comandi registrati globalmente per la sintassi legacy (es. SPRITE ...)
         RegisterCommand(TokenKind.Sprite, "SPRITE", namespaceName,
             Parser.ParseSpriteStatement);

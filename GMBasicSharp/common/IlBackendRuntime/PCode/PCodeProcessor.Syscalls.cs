@@ -588,6 +588,66 @@ internal sealed partial class PCodeProcessor
                 catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
                 break;
             }
+
+            // ── LAYER … (P7 blocco 8) ─────────────────────────────────────
+            // Un case per operazione; il motore è uno solo (gmb_layers_op nel runtime C
+            // condiviso, via IlRuntime.LayerOp). CREATE e GET lasciano il valore sullo
+            // stack per il target INTO; gli altri comandi non producono valori.
+            case SysCall.LAYER_CREATE:
+            {
+                var lh = PopNum(task); var lw = PopNum(task); var lk = PopNum(task);
+                try { task.PushNum(Basic.IlBackend.IlRuntime.LayerOp(1, lk, lw, lh, 0, 0)); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_FREE:
+            {
+                var id = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.LayerOp(2, id, 0, 0, 0, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_PRIORITY:
+            {
+                var p = PopNum(task); var id = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.LayerOp(3, id, p, 0, 0, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_CLEAR:
+            {
+                var idx = PopNum(task); var id = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.LayerOp(4, id, idx, 0, 0, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_SET:
+            {
+                var idx = PopNum(task); var y = PopNum(task); var x = PopNum(task); var id = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.LayerOp(5, id, x, y, idx, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_GET:
+            {
+                var y = PopNum(task); var x = PopNum(task); var id = PopNum(task);
+                try { task.PushNum(Basic.IlBackend.IlRuntime.LayerOp(6, id, x, y, 0, 0)); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_BLIT:
+            {
+                try { Basic.IlBackend.IlRuntime.LayerOp(7, 0, 0, 0, 0, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.LAYER_PALETTE:
+            {
+                var rgb = PopNum(task); var idx = PopNum(task); var id = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.LayerOp(8, id, idx, rgb, 0, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
             case SysCall.MEMORYMAP_READBYTES:
             {
                 // (handle, offset, count) → BYTE()
@@ -5773,7 +5833,12 @@ internal sealed partial class PCodeProcessor
             case SysCall.DRAW:
             {
                 var cmdString = task.PopRef()?.ToString() ?? "";
-                ParkGraphics(task, cb => PCodeGraphics.Instance.DRAW_GPM(cmdString, cb));
+                // P7 blocco 6 — `X<var$>`: le STRING GLOBALI (nomi del chunk + valori correnti)
+                // vanno al motore C, che le risolve durante la DRAW. Canone identico a C99Native,
+                // VM/C e IL: la variabile risolta è GLOBALE.
+                var drawNames = _hostGlobalNames;
+                var drawGlobals = task.Globals;
+                ParkGraphics(task, cb => PCodeGraphics.Instance.DRAW_GPM(cmdString, drawNames, drawGlobals, cb));
                 return;
             }
             case SysCall.LINE:

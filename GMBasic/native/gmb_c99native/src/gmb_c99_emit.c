@@ -27265,10 +27265,15 @@ static void st_gfx(ctx_t* c, gmb_stmt_t* s) {
             sb_put(&c->out, ", -1);\n");
             break;
         }
-        case 13: /* DRAW <comando stringa> */
+        case 13: /* DRAW <comando stringa> — `X<var$>` risolto dalle STRING globali */
             ind(c);
-            sb_put(&c->out, "gmb_gfx_draw(");
+            c->uses_draw_x = 1;
+            sb_put(&c->out, "gmb_gfx_draw_set_var_fn(__gmb_draw_x, NULL); gmb_gfx_draw(");
             emit_str_operand(c, ga[0]); sb_put(&c->out, ".data);\n");
+            /* Rifiuto di `X` (nome ignoto / nessun risolutore): errore BASIC catturabile,
+             * lo stesso canale degli altri comandi grafici. */
+            ind(c);
+            sb_printf(&c->out, "if (gmb_gfx_draw_error()[0]) gmb_raise_error(5, gmb_gfx_draw_error(), %dL);\n", s->line);
             break;
         case 14: { /* FONT "file", size */
             ind(c);
@@ -27740,6 +27745,90 @@ static void st_gfx(ctx_t* c, gmb_stmt_t* s) {
             sb_printf(&c->out, ").data) != 0) gmb_raise_error(5, gmb_gfx_design_error(), %dL);\n", s->line);
             break;
         }
+        /* ── LAYER … (P7 blocco 8) — i cinque layer indicizzati del riferimento.
+         * Motore: gmb_layers_* del runtime grafico condiviso (§0bis), lo STESSO per
+         * tutte e quattro le gambe; qui si emette solo la chiamata. Errori sempre
+         * espliciti (gmb_raise_error), mai un no-op silenzioso. */
+        case 66: { /* LAYER CREATE kind, w, h INTO id */
+            if (!s->net_assign) { c99_fail(c, s->line, "LAYER CREATE: manca INTO <var>"); return; }
+            var_t* tv = lookup_var(c, s->net_assign);
+            if (!tv) tv = vars_add(cur_scope(c), s->net_assign, TY_NUM);
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_create(int, int, int, int); int __lay = gmb_layers_create((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[2]);
+            sb_printf(&c->out, "), 1); if (__lay < 0) gmb_raise_error(5, \"LAYER CREATE rifiutato: kind 0..4, w/h > 0, massimo 8 layer\", %dL); ", s->line);
+            emit_ident(c, tv->name);
+            sb_put(&c->out, " = (gmb_double_t)__lay; }\n");
+            break;
+        }
+        case 67: /* LAYER FREE id */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_free(int); if (gmb_layers_free((int)(");
+            emit_expr(c, ga[0]);
+            sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"LAYER FREE: handle ignoto\", %dL); }\n", s->line);
+            break;
+        case 68: /* LAYER PRIORITY id, p */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_set_priority(int, int); if (gmb_layers_set_priority((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"LAYER PRIORITY: handle ignoto\", %dL); }\n", s->line);
+            break;
+        case 69: /* LAYER CLEAR id, indice */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_clear(int, int); if (gmb_layers_clear((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"LAYER CLEAR: handle ignoto o indice fuori 0..255\", %dL); }\n", s->line);
+            break;
+        case 70: /* LAYER SET id, x, y, indice */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_set(int, int, int, int); if (gmb_layers_set((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[2]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[3]);
+            sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"LAYER SET: handle ignoto, coordinate fuori dal layer o indice fuori 0..255\", %dL); }\n", s->line);
+            break;
+        case 71: { /* LAYER GET id, x, y INTO v */
+            if (!s->net_assign) { c99_fail(c, s->line, "LAYER GET: manca INTO <var>"); return; }
+            var_t* gv = lookup_var(c, s->net_assign);
+            if (!gv) gv = vars_add(cur_scope(c), s->net_assign, TY_NUM);
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_get(int, int, int); int __lav = gmb_layers_get((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[2]);
+            sb_printf(&c->out, ")); if (__lav < 0) gmb_raise_error(5, \"LAYER GET: handle ignoto o coordinate fuori dal layer\", %dL); ", s->line);
+            emit_ident(c, gv->name);
+            sb_put(&c->out, " = (gmb_double_t)__lav; }\n");
+            break;
+        }
+        case 72: /* LAYER BLIT — compone i layer nella pagina attiva */
+            ind(c);
+            sb_printf(&c->out, "{ extern int gmb_layers_blit_page(void); if (gmb_layers_blit_page() < 0) gmb_raise_error(5, \"LAYER BLIT: nessuna pagina attiva (SCREEN mai aperto)\", %dL); }\n", s->line);
+            break;
+        case 73: /* LAYER PALETTE id, indice, rgb */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_layers_set_palette_entry(int, int, unsigned int); if (gmb_layers_set_palette_entry((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_put(&c->out, "), (unsigned int)(");
+            emit_expr(c, ga[2]);
+            sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"LAYER PALETTE: handle ignoto o indice fuori 0..255 (l'alpha di rgb è ignorato)\", %dL); }\n", s->line);
+            break;
         case 26: /* UNLOAD TEXTURE id / UNLOAD FONT */
             if (ga[0]) {
                 ind(c);
@@ -39159,6 +39248,34 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         sb_put(&fin, gv->type == TY_STR ? " = {0};\n" : " = 0;\n");
     }
     if (c->globals.n) sb_put(&fin, "\n");
+    /* P7 blocco 6 — risolutore di `X<var$>` registrato dal programma C (stampo
+     * gmb_eval_env_get_fn). Il canone del blocco è: la variabile risolta è una STRING
+     * GLOBALE; le locali non hanno un nome a runtime nel C emesso, e il chunk della VM/C
+     * trasporta solo i globali (global_names) — così le quattro gambe hanno la stessa
+     * superficie. Emesso qui, dopo TUTTE le dichiarazioni dei globali e prima dei corpi
+     * (fin precede c->out), quindi le DRAW lo vedono senza prototipo. */
+    if (c->uses_draw_x) {
+        sb_put(&fin, "#include <strings.h>\n");
+        sb_put(&fin, "/* Risolutore di `DRAW X<var$>`: le STRING globali del programma. */\n"
+                     "static int __gmb_draw_x(void* ctx, const char* name, char* out, int cap) {\n"
+                     "    (void)ctx;\n"
+                     "    if (!name || !out || cap <= 0) return 0;\n");
+        for (int _gi = 0; _gi < c->globals.n; _gi++) {
+            var_t* _gv = &c->globals.v[_gi];
+            if (!_gv->name || _gv->type != TY_STR) continue;
+            if (_gv->is_array || _gv->matrix || _gv->cell || _gv->boxed_val) continue;
+            if (_gv->nullable || _gv->sb_builder || _gv->vclass[0]) continue;
+            sb_put(&fin, "    if (!strcasecmp(name, \"");
+            sb_put(&fin, _gv->name);
+            sb_put(&fin, "\")) { snprintf(out, (size_t)cap, \"%s\", ");
+            sb_ident(&fin, _gv->name);
+            sb_put(&fin, ".data ? ");
+            sb_ident(&fin, _gv->name);
+            sb_put(&fin, ".data : \"\"); return 1; }\n");
+        }
+        sb_put(&fin, "    return 0;\n}\n\n");
+        c->uses_draw_x = 2;   /* emesso (idempotente fra le passate) */
+    }
     /* 2.7(d): campi STATIC delle classi → globali dedicate (parity PCodeVM) */
     for (int i = 0; i < c->n_classes; i++) {
         struct cls_info* ci = &c->classes[i];

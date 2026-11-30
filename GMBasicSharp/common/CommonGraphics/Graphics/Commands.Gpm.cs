@@ -391,6 +391,23 @@ public sealed partial class GraphicsManager
             return null;
         }, completionCallback);
 
+    /// <summary>VERSIONE GPM con il risolutore di `X&lt;var$&gt;` (P7 blocco 6): la gamba passa i
+    /// nomi dei propri globali e l'array dei valori; la tabella si compone all'esecuzione
+    /// dell'operazione (valori correnti, non quelli dell'accodamento).</summary>
+    public void DRAW_GPM(string cs, string[]? names, object?[]? globals,
+                         Action<object?, Exception?> completionCallback) =>
+        EnqueueGpmOperation(() =>
+        {
+            object?[]? values = null;
+            if (names is { Length: > 0 } && globals is not null)
+            {
+                values = new object?[names.Length];
+                for (int i = 0; i < names.Length; i++) values[i] = i < globals.Length ? globals[i] : null;
+            }
+            DrawInternal(cs, names, values);
+            return null;
+        }, completionCallback);
+
     /// <summary>
     /// VERSIONE GPM: Copia una pagina grafica. Accoda l'operazione e notifica il completamento.
     /// </summary>

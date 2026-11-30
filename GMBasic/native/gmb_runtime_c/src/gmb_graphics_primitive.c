@@ -215,7 +215,62 @@ void gmb_gfx_paint(int x, int y, int fill_color, int border_color)
     free(stack);
 }
 
-/* DRAW "turtle": M<dx,dy>|M<dx>,<dy>, U/D/L/R[<n>], E/F/G/H[<n>], C<n>, P<fill>,<border>, B (pen up). */
+/* DRAW "turtle": M<dx,dy>|M<dx>,<dy>, U/D/L/R[<n>], E/F/G/H[<n>], C<n>, P<fill>,<border>,
+ * B (pen up), N (pen down), S<n> (scala in quarti: S4 = ×1, default), A<n> (rotazione
+ * di n×90° in senso orario sullo schermo, 0..3, default 0).
+ *
+ * `S` e `A` sono STATO FRA UNA `DRAW` E L'ALTRA (nel riferimento il turtle continua da una
+ * riga alla successiva) e valgono per i passi RELATIVI — `U/D/L/R/E/F/G/H` e `M<+dx,-dy>`.
+ * Il movimento assoluto `M x,y` resta in pixel assoluti, senza scala né rotazione: è un salto
+ * di punto, non un passo, e la penna non scrive (comportamento invariato). */
+static int g_draw_scale = 4;   /* S, quarti: 4 = ×1 */
+static int g_draw_angle = 0;   /* A, quarti di giro orari */
+
+/* Un passo del turtle: scala, rotazione, tratto (se la penna è giù), nuovo punto. */
+static void draw_step(int* x, int* y, long dx, long dy, int color, int pen_down)
+{
+    long sx = (long)lround((double)dx * (double)g_draw_scale / 4.0);
+    long sy = (long)lround((double)dy * (double)g_draw_scale / 4.0);
+    long rx = sx, ry = sy;
+    switch (g_draw_angle & 3)
+    {
+        case 1: rx = -sy; ry = sx;  break;   /* 90° orario: y cresce verso il basso */
+        case 2: rx = -sx; ry = -sy; break;
+        case 3: rx = sy;  ry = -sx; break;
+        default: break;
+    }
+    int nx = *x + (int)rx, ny = *y + (int)ry;
+    if (pen_down) gmb_gfx_line(*x, *y, nx, ny, color, NULL);
+    *x = nx; *y = ny;
+}
+
+/* P7 blocco 6 — `X<var$>`: esegue il contenuto di una variabile stringa. Il motore grafico
+ * non vede le variabili BASIC, quindi la gamba REGISTRA il proprio risolutore (pattern
+ * `gmb_eval_env_get_fn`): nome → valore. Il rifiuto non è mai muto: finisce in
+ * `gmb_gfx_draw_error()` e la gamba lo trasforma in errore BASIC. */
+static gmb_gfx_draw_var_fn g_draw_var_fn = NULL;
+static void* g_draw_var_ctx = NULL;
+static char g_draw_err[192];
+
+void gmb_gfx_draw_set_var_fn(gmb_gfx_draw_var_fn fn, void* ctx)
+{
+    g_draw_var_fn = fn;
+    g_draw_var_ctx = ctx;
+}
+
+const char* gmb_gfx_draw_error(void) { return g_draw_err; }
+
+static void set_draw_err(const char* msg)
+{
+    snprintf(g_draw_err, sizeof g_draw_err, "%s", msg ? msg : "errore");
+}
+
+/* Esecutore del turtle: ricorsivo per `X` (il contenuto della variabile è un'altra stringa
+ * di comandi, al massimo 4 livelli). Posizione, colore e penna si passano per riferimento:
+ * i comandi annidati continuano dal punto in cui il turtle si trova. Scala `S` e angolo `A`
+ * restano stato di modulo (come fra una DRAW e l'altra). */
+static int draw_exec(const char* s, int depth, int* px, int* py, int* pcolor, int* ppen);
+
 void gmb_gfx_draw(const char* command)
 {
     gmb_gfx_page_t* p = active_page();
@@ -224,7 +279,21 @@ void gmb_gfx_draw(const char* command)
     int x = g_gfx.cursor_x, y = g_gfx.cursor_y;
     int color = g_gfx.fg;
     int pen_down = 1;
-    const char* s = command;
+    g_draw_err[0] = 0;
+    if (draw_exec(command, 0, &x, &y, &color, &pen_down) < 0)
+    {
+        /* Comando interrotto: il cursore resta dove il turtle si è fermato. */
+        g_gfx.cursor_x = x;
+        g_gfx.cursor_y = y;
+        return;
+    }
+    g_gfx.cursor_x = x;
+    g_gfx.cursor_y = y;
+}
+
+static int draw_exec(const char* s, int depth, int* px, int* py, int* pcolor, int* ppen)
+{
+    int x = *px, y = *py, color = *pcolor, pen_down = *ppen;
 
     while (*s)
     {
@@ -235,32 +304,57 @@ void gmb_gfx_draw(const char* command)
         while (isdigit((unsigned char)*s) || *s == ' ') { if (isdigit((unsigned char)*s)) { n1 = n1 * 10 + (*s - '0'); have1 = 1; } s++; }
         if (*s == ',') { s++; while (isspace((unsigned char)*s)) s++; while (isdigit((unsigned char)*s)) { n2 = n2 * 10 + (*s - '0'); have2 = 1; s++; } }
         (void)have2;
-        if (!have1 && cmd != 'B' && cmd != 'C' && cmd != 'P') n1 = 1;
+        if (!have1 && cmd != 'B' && cmd != 'C' && cmd != 'P' && cmd != 'S' && cmd != 'A') n1 = 1;
 
         switch (cmd)
         {
             case 'M':
                 if (have1 && have2) { x = (int)n1; y = (int)n2; }
-                else if (have1) { x += (int)n1; }
-                else if (*s == '+' || *s == '-') { int sign = (*s == '-') ? -1 : 1; s++; long dx = 0, dy = 0; int isd = 0; while (isdigit((unsigned char)*s)) { dx = dx * 10 + (*s - '0'); s++; isd = 1; } if (isd) dx *= sign; if (*s == ',') { s++; int sg2 = 1; if (*s == '-') { sg2 = -1; s++; } while (isdigit((unsigned char)*s)) { dy = dy * 10 + (*s - '0'); s++; } dy *= sg2; } if (pen_down) gmb_gfx_line(x, y, x + (int)dx, y + (int)dy, color, NULL); x += (int)dx; y += (int)dy; }
+                else if (have1) { draw_step(&x, &y, n1, 0, color, 0); }   /* salto, senza penna */
+                else if (*s == '+' || *s == '-') { int sign = (*s == '-') ? -1 : 1; s++; long dx = 0, dy = 0; int isd = 0; while (isdigit((unsigned char)*s)) { dx = dx * 10 + (*s - '0'); s++; isd = 1; } if (isd) dx *= sign; if (*s == ',') { s++; int sg2 = 1; if (*s == '-') { sg2 = -1; s++; } while (isdigit((unsigned char)*s)) { dy = dy * 10 + (*s - '0'); s++; } dy *= sg2; } draw_step(&x, &y, dx, dy, color, pen_down); }
                 break;
-            case 'U': if (pen_down) gmb_gfx_line(x, y, x, y - (int)n1, color, NULL); y -= (int)n1; break;
-            case 'D': if (pen_down) gmb_gfx_line(x, y, x, y + (int)n1, color, NULL); y += (int)n1; break;
-            case 'L': if (pen_down) gmb_gfx_line(x, y, x - (int)n1, y, color, NULL); x -= (int)n1; break;
-            case 'R': if (pen_down) gmb_gfx_line(x, y, x + (int)n1, y, color, NULL); x += (int)n1; break;
-            case 'E': if (pen_down) gmb_gfx_line(x, y, x + (int)n1, y - (int)n1, color, NULL); x += (int)n1; y -= (int)n1; break;
-            case 'F': if (pen_down) gmb_gfx_line(x, y, x + (int)n1, y + (int)n1, color, NULL); x += (int)n1; y += (int)n1; break;
-            case 'G': if (pen_down) gmb_gfx_line(x, y, x - (int)n1, y + (int)n1, color, NULL); x -= (int)n1; y += (int)n1; break;
-            case 'H': if (pen_down) gmb_gfx_line(x, y, x - (int)n1, y - (int)n1, color, NULL); x -= (int)n1; y -= (int)n1; break;
+            case 'U': draw_step(&x, &y, 0, -n1, color, pen_down); break;
+            case 'D': draw_step(&x, &y, 0, n1, color, pen_down); break;
+            case 'L': draw_step(&x, &y, -n1, 0, color, pen_down); break;
+            case 'R': draw_step(&x, &y, n1, 0, color, pen_down); break;
+            case 'E': draw_step(&x, &y, n1, -n1, color, pen_down); break;
+            case 'F': draw_step(&x, &y, n1, n1, color, pen_down); break;
+            case 'G': draw_step(&x, &y, -n1, n1, color, pen_down); break;
+            case 'H': draw_step(&x, &y, -n1, -n1, color, pen_down); break;
+            case 'S': if (have1) g_draw_scale = (int)(n1 > 255 ? 255 : n1); break;
+            case 'A': if (have1) g_draw_angle = (int)(n1 % 4); break;
             case 'B': pen_down = 0; break;
             case 'N': pen_down = 1; break;
             case 'C': color = (int)n1; break;
             case 'P': gmb_gfx_paint(x, y, (int)n1, have2 ? (int)n2 : -1); break;
+            /* `X<var$>[;]`: esegue la stringa contenuta nella variabile, risolta dalla gamba. */
+            case 'X':
+            {
+                while (isspace((unsigned char)*s)) s++;
+                char name[64];
+                int nl = 0;
+                while (*s && *s != ';' && nl < (int)sizeof name - 1) name[nl++] = *s++;
+                name[nl] = 0;
+                while (nl > 0 && isspace((unsigned char)name[nl - 1])) name[--nl] = 0;
+                if (*s == ';') s++;
+                if (!name[0]) { set_draw_err("DRAW X: manca il nome della variabile stringa"); return -1; }
+                if (!g_draw_var_fn) { set_draw_err("DRAW X: nessun risolutore di variabili registrato da questa gamba"); return -1; }
+                char value[1024];
+                if (!g_draw_var_fn(g_draw_var_ctx, name, value, (int)sizeof value))
+                {
+                    snprintf(g_draw_err, sizeof g_draw_err,
+                             "DRAW X: variabile stringa non globale o ignota: %s", name);
+                    return -1;
+                }
+                if (depth >= 4) { set_draw_err("DRAW X: annidamento oltre 4 livelli"); return -1; }
+                if (draw_exec(value, depth + 1, &x, &y, &color, &pen_down) < 0) return -1;
+                break;
+            }
             default: break;
         }
     }
-    g_gfx.cursor_x = x;
-    g_gfx.cursor_y = y;
+    *px = x; *py = y; *pcolor = color; *ppen = pen_down;
+    return 0;
 }
 
 void gmb_gfx_polygon(const float* points, int count, int color)

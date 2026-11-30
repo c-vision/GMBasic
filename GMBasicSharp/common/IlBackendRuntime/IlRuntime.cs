@@ -7636,6 +7636,44 @@ public static partial class IlRuntime
                 "DESIGN: " + error);
     }
 
+    /// <summary>DRAW … (P7 blocco 6): il turtle è UNO, nel runtime C condiviso; qui si passano
+    /// le STRING GLOBALI del programma (nome, valore) perché `X&lt;var$&gt;` le possa eseguire.
+    /// Le locali non sono visibili su nessuna gamba (il chunk trasporta solo global_names).
+    /// Il rifiuto del motore (nome ignoto, annidamento eccessivo) diventa errore BASIC
+    /// catturabile, mai un comando muto.</summary>
+    public static void DrawVars(string command, string[] names, object?[] values)
+        => CGfxGraphicsService.DrawWithVarsNative(command, names, values);
+
+    /// <summary>LAYER … (P7 blocco 8): i cinque layer indicizzati del riferimento. Il motore
+    /// è uno solo, `gmb_layers_op` nel runtime C condiviso (§0bis); il rifiuto diventa un
+    /// errore BASIC catturabile con il nome dell'operazione, mai un comando muto.
+    /// op: 1=CREATE 2=FREE 3=PRIORITY 4=CLEAR 5=SET 6=GET 7=BLIT 8=PALETTE.</summary>
+    public static double LayerOp(int op, double a0, double a1, double a2, double a3, double a4)
+    {
+        double r;
+        try { r = CGfxGraphicsService.LayerOpNative(op, a0, a1, a2, a3, a4); }
+        catch (BasicException) { throw; }
+        catch { r = -1; }
+        if (r < 0)
+            throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                "LAYER " + LayerOpName(op) + ": rifiutato (handle ignoto, indice/coordinate fuori "
+                + "intervallo, o nessuna pagina attiva per BLIT).");
+        return r;
+    }
+
+    private static string LayerOpName(int op) => op switch
+    {
+        1 => "CREATE",
+        2 => "FREE",
+        3 => "PRIORITY",
+        4 => "CLEAR",
+        5 => "SET",
+        6 => "GET",
+        7 => "BLIT",
+        8 => "PALETTE",
+        _ => "?"
+    };
+
     public static byte[] MemoryReadBytes(long handle, long offset, long count)
     {
         if (!_memoryMaps.TryGetValue(handle, out var mmf) || count <= 0) return Array.Empty<byte>();

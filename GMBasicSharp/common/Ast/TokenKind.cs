@@ -2594,4 +2594,8 @@ public enum TokenKind
     // P8/M-MESH — `SCENE LOAD "file" [, o]`: geometria di un modello (OBJ,
     // documento gmb-3d kind:"mesh", GLB) nell'oggetto corrente o in `o`.
     SceneLoad,
+    // P7 blocco 8 — `LAYER CREATE/FREE/PRIORITY/CLEAR/SET/GET/BLIT/PALETTE`: i cinque
+    // layer indicizzati del riferimento. In coda, come SceneLoad; stesso ordine in
+    // native/gmb_compiler_c/frontend/include/gmb_tokenkind.h.
+    Layer,
   }

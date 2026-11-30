@@ -628,6 +628,16 @@ public enum SysCall : ushort
     // rinumererebbe tutti i codici successivi (chunk C# ↔ gmb_syscall_codes.h disallineati).
     MEMORY_POKE = 529,      // (indirizzo, valore)                     → gmb_poke
     DESIGN = 530,           // (id, righe$)                            → gmb_gfx_design
+    // P7 blocco 8 — LAYER: i cinque layer indicizzati del riferimento. In coda
+    // (mai rinumerare); stesso ordine in native/gmb_vm_c/gmb_syscall_codes.h.
+    LAYER_CREATE = 533,     // (kind, w, h)               → gmb_layers_create (lascia l'id)
+    LAYER_FREE = 534,       // (id)                       → gmb_layers_free
+    LAYER_PRIORITY = 535,   // (id, p)                    → gmb_layers_set_priority
+    LAYER_CLEAR = 536,      // (id, indice)               → gmb_layers_clear
+    LAYER_SET = 537,        // (id, x, y, indice)         → gmb_layers_set
+    LAYER_GET = 538,        // (id, x, y)                 → gmb_layers_get (lascia l'indice)
+    LAYER_BLIT = 539,       // ()                         → gmb_layers_blit_page
+    LAYER_PALETTE = 540,    // (id, indice, rgb)          → gmb_layers_set_palette_entry
 }
 
 /// <summary>

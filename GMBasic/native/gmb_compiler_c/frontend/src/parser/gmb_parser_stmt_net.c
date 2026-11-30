@@ -250,6 +250,47 @@ gmb_stmt_t* gmb_p_parse_gfx(gmb_parser_t* p, int line)
         s->net_args[1] = gmb_p_parse_expr(p);
         return s;
     }
+    if (t->kind == GMB_TOK_Layer) {
+        /* LAYER CREATE kind, w, h INTO id | FREE id | PRIORITY id, p | CLEAR id, indice |
+         * SET id, x, y, indice | GET id, x, y INTO v | BLIT | PALETTE id, indice, rgb
+         * (P7 blocco 8). Il motore e' gmb_layers_* nel runtime grafico condiviso: le
+         * quattro gambe chiamano lo stesso codice (§0bis), qui si compila solo la forma.
+         * La sotto-parola e' una parola all'inizio dello statement (soft keyword), come
+         * per i sottocomandi di CANVAS/CHART: il comando invece e' dispatchato per
+         * TokenKind (GMB_TOK_Layer), non per grafia. */
+        gmb_p_adv(p);
+        const gmb_token_t* sub = gmb_p_cur(p);
+        int code = 0, argc = 0;
+        if (gmb_p_tok_is_soft_keyword(sub, "CREATE"))        { code = 66; argc = 3; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "FREE"))    { code = 67; argc = 1; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "PRIORITY")) { code = 68; argc = 2; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "CLEAR"))   { code = 69; argc = 2; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "SET"))     { code = 70; argc = 4; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "GET"))     { code = 71; argc = 3; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "BLIT"))    { code = 72; argc = 0; }
+        else if (gmb_p_tok_is_soft_keyword(sub, "PALETTE")) { code = 73; argc = 3; }
+        if (code == 0) {
+            gmb_p_set_err(p, "LAYER: atteso CREATE, FREE, PRIORITY, CLEAR, SET, GET, BLIT o PALETTE", line);
+            return gfx_stmt(p, 0, 0, line);
+        }
+        gmb_p_adv(p);   /* consuma la sotto-parola */
+        gmb_stmt_t* s = gfx_stmt(p, code, argc, line);
+        for (int i = 0; i < argc; i++) {
+            if (i > 0 && !gmb_p_match(p, GMB_TOK_Comma)) {
+                gmb_p_set_err(p, "LAYER: argomenti separati da ','", line);
+                return s;
+            }
+            s->net_args[i] = gmb_p_parse_expr(p);
+        }
+        if (code == 66 || code == 71) {   /* CREATE e GET scrivono in una variabile */
+            if (!gmb_p_match(p, GMB_TOK_Into)) {
+                gmb_p_set_err(p, "LAYER CREATE/GET: atteso INTO <variabile>", line);
+                return s;
+            }
+            s->net_assign = net_target_name(p);
+        }
+        return s;
+    }
     if (t->kind == GMB_TOK_Sync) {
         gmb_p_adv(p);
         return gfx_stmt(p, 2, 0, line);

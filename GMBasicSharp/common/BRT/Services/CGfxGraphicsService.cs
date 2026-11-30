@@ -37,10 +37,28 @@ public sealed class CGfxGraphicsService : IGraphicsService
     [DllImport(Lib)] private static extern void gmb_gfx_preset(int x, int y);
     [DllImport(Lib)] private static extern int gmb_gfx_point(int x, int y);
     [DllImport(Lib)] private static extern double gmb_gfx_canvas_op(string op, double[] args, int nargs, string? path);
+    // P7 blocco 8 — LAYER: motore UNO nel runtime C condiviso (§0bis). IL e PCode passano
+    // tutti da LayerOpNative, che smista qui e non reimplementa niente.
+    [DllImport(Lib)] private static extern int gmb_layers_create(int kind, int w, int h, int fill);
+    [DllImport(Lib)] private static extern int gmb_layers_free(int id);
+    [DllImport(Lib)] private static extern int gmb_layers_set_priority(int id, int priority);
+    [DllImport(Lib)] private static extern int gmb_layers_clear(int id, int index);
+    [DllImport(Lib)] private static extern int gmb_layers_set(int id, int x, int y, int index);
+    [DllImport(Lib)] private static extern int gmb_layers_get(int id, int x, int y);
+    [DllImport(Lib)] private static extern int gmb_layers_blit_page();
+    [DllImport(Lib)] private static extern int gmb_layers_set_palette_entry(int id, int index, int rgb);
     [DllImport(Lib)] private static extern void gmb_gfx_line(int x1, int y1, int x2, int y2, int color, string? style);
     [DllImport(Lib)] private static extern void gmb_gfx_circle(int x, int y, int r, int color, int fill, double start, double end, double aspect);
     [DllImport(Lib)] private static extern void gmb_gfx_paint(int x, int y, int fill, int border);
     [DllImport(Lib)] private static extern void gmb_gfx_draw(string command);
+    // P7 blocco 6 — DRAW X<var$>: risolutore REGISTRATO DALLA GAMBA (IL/PCode). Il motore
+    // grafico non vede le variabili: qui la gamba passa le proprie STRING GLOBALI (nome,
+    // valore) e il C le interroga durante la DRAW. Nessun BASIC gira nel callback: legge
+    // solo una tabella già pronta (regola GPM).
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate int GfxDrawVarFn(IntPtr ctx, IntPtr name, IntPtr outBuf, int cap);
+    [DllImport(Lib)] private static extern void gmb_gfx_draw_set_var_fn(GfxDrawVarFn? fn, IntPtr ctx);
+    [DllImport(Lib)] private static extern IntPtr gmb_gfx_draw_error();
     [DllImport(Lib)] private static extern void gmb_gfx_polygon(float[] points, int count, int color);
     [DllImport(Lib)] private static extern void gmb_gfx_polygon_fill(float[] points, int count, int color);
     [DllImport(Lib)] private static extern void gmb_gfx_font(string path, int size);
@@ -1030,6 +1048,94 @@ public sealed class CGfxGraphicsService : IGraphicsService
         }
         try { return gmb_gfx_canvas_op(op ?? "", new[] { a0, a1, a2, a3 }, 4, path ?? ""); }
         catch { return -1; }
+    }
+
+    /// <summary>LAYER (P7 blocco 8): i cinque layer indicizzati. Come CANVAS, prima si
+    /// drenano le ops accodate (coerenza con le primitive) e poi si chiama il runtime C:
+    /// la semantica resta una sola, in gmb_layers_op.</summary>
+    public static double LayerOpNative(int op, double a0, double a1, double a2, double a3, double a4)
+    {
+        lock (_opsDrainLock)
+        {
+            while (_ops.TryDequeue(out var queued)) { try { queued(); } catch { } }
+        }
+        try
+        {
+            return op switch
+            {
+                1 => gmb_layers_create((int)a0, (int)a1, (int)a2, 1),
+                2 => gmb_layers_free((int)a0),
+                3 => gmb_layers_set_priority((int)a0, (int)a1),
+                4 => gmb_layers_clear((int)a0, (int)a1),
+                5 => gmb_layers_set((int)a0, (int)a1, (int)a2, (int)a3),
+                6 => gmb_layers_get((int)a0, (int)a1, (int)a2),
+                7 => gmb_layers_blit_page(),
+                8 => gmb_layers_set_palette_entry((int)a0, (int)a1, (int)a2),
+                _ => -1
+            };
+        }
+        catch { return -1; }
+    }
+
+    /* P7 blocco 6 — `DRAW X<var$>`: la gamba fornisce le STRING GLOBALI (nome, valore) e il
+     * motore C le risolve durante la DRAW con un hook registrato per la chiamata. Le locali
+     * non sono visibili su nessuna gamba (il chunk trasporta solo global_names): superficie
+     * identica a C99Native e VM/C. Il rifiuto del motore diventa errore BASIC catturabile. */
+    [ThreadStatic] private static string[]? _drawVarNames;
+    [ThreadStatic] private static object?[]? _drawVarValues;
+    private static readonly GfxDrawVarFn DrawVarCb = DrawVarGet;
+
+    private static int DrawVarGet(IntPtr ctx, IntPtr namePtr, IntPtr outBuf, int cap)
+    {
+        _ = ctx;
+        var names = _drawVarNames;
+        var values = _drawVarValues;
+        if (names is null || values is null || namePtr == IntPtr.Zero || outBuf == IntPtr.Zero || cap <= 0) return 0;
+        var name = Marshal.PtrToStringAnsi(namePtr) ?? "";
+        for (int i = 0; i < names.Length && i < values.Length; i++)
+        {
+            if (!BasicNameEq(names[i], name)) continue;
+            var bytes = System.Text.Encoding.UTF8.GetBytes(values[i]?.ToString() ?? "");
+            int n = Math.Min(bytes.Length, cap - 1);
+            Marshal.Copy(bytes, 0, outBuf, n);
+            Marshal.WriteByte(outBuf, n, 0);
+            return 1;
+        }
+        return 0;
+    }
+
+    /// <summary>Nome BASIC equivalente: il lessico espone `A` quando il sorgente scrive `A$`
+    /// (il `$` è il suffisso di tipo), quindi il confronto ignora un `$` finale da entrambe le
+    /// parti. Senza, il risolutore non trovava mai le variabili stringa.</summary>
+    private static bool BasicNameEq(string? a, string? b)
+    {
+        static string Norm(string? s) => s is not null && s.EndsWith("$", StringComparison.Ordinal) ? s[..^1] : s ?? "";
+        return string.Equals(Norm(a), Norm(b), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>DRAW con le STRING GLOBALI visibili a `X&lt;var$&gt;` (stesso canone del C).</summary>
+    public static void DrawWithVarsNative(string command, string[] names, object?[] values)
+    {
+        lock (_opsDrainLock)
+        {
+            while (_ops.TryDequeue(out var queued)) { try { queued(); } catch { } }
+        }
+        _drawVarNames = names;
+        _drawVarValues = values;
+        try
+        {
+            gmb_gfx_draw_set_var_fn(DrawVarCb, IntPtr.Zero);
+            try { gmb_gfx_draw(command ?? ""); }
+            finally { gmb_gfx_draw_set_var_fn(null, IntPtr.Zero); }
+            var msg = Marshal.PtrToStringAnsi(gmb_gfx_draw_error());
+            if (!string.IsNullOrEmpty(msg))
+                throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown, msg);
+        }
+        finally
+        {
+            _drawVarNames = null;
+            _drawVarValues = null;
+        }
     }
 
     public int Point(int x, int y)

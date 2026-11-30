@@ -130,7 +130,25 @@ double* gmb_gfx_collide_batch(const double* xs, int nx, const double* ys, int ny
  * fill: 1 = cerchio pieno (pseudo-radius). aspect: ellisse verticale (C#). */
 void gmb_gfx_circle(int x, int y, int radius, int color, int fill, double start, double end, double aspect);
 void gmb_gfx_paint(int x, int y, int fill_color, int border_color);
+/* DRAW <comandi turtle> (GW-BASIC): M<dx,dy>|M<dx>,<dy>, U/D/L/R[<n>], E/F/G/H[<n>], C<n>,
+ * P<fill>[,<border>], B, N, S<n> (scala in quarti), A<n> (rotazione) e `X<var$>[;]`.
+ *
+ * `X<var$>` esegue la stringa contenuta in una VARIABILE, che il motore grafico non vede:
+ * la gamba REGISTRA il proprio risolutore con gmb_gfx_draw_set_var_fn (pattern
+ * gmb_eval_env_get_fn: nome → valore, ctx del chiamante). Nel canone di questo blocco la
+ * variabile risolta è una STRINGA GLOBALE del programma: il chunk trasporta solo i nomi dei
+ * globali (global_names), quindi le locali non sono visibili al risolutore su nessuna gamba.
+ * Il contenuto è un'altra stringa di comandi (max 4 livelli di annidamento).
+ * Ogni rifiuto è ESPLICITO: finisce in gmb_gfx_draw_error() e la gamba lo trasforma in
+ * errore BASIC catturabile (mai un comando muto). */
 void gmb_gfx_draw(const char* command);
+/* Risolutore di `X<var$>` registrato dalla gamba. `fn` ritorna 1 e scrive il valore in
+ * `out` (cap byte), 0 se il nome non è risolvibile. `fn` = NULL rimuove il risolutore
+ * (le DRAW successive con `X` danno errore esplicito). */
+typedef int (*gmb_gfx_draw_var_fn)(void* ctx, const char* name, char* out, int cap);
+void gmb_gfx_draw_set_var_fn(gmb_gfx_draw_var_fn fn, void* ctx);
+/* Motivo dell'ultima DRAW fallita ("" = nessun errore). */
+const char* gmb_gfx_draw_error(void);
 void gmb_gfx_polygon(const float* points, int count, int color);
 
 /* ---- Testo ---- */

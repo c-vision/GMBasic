@@ -19,6 +19,9 @@ typedef struct {
     fn_info_t* cur_fn;         /* funzione in emissione (NULL = top level) */
     int indent;
     int uses_eval;             /* programma usa &/EVAL → emetti env host_expr */
+    /* P7 blocco 6: almeno una `DRAW` emessa → serve il risolutore di `X<var$>` (le STRING
+     * globali del programma) prima dei corpi. 0 = nessuna DRAW: non si emette nulla. */
+    int uses_draw_x;
     int uses_net;              /* programma usa statement rete → gmb_net_init() in main */
     int uses_gpm;              /* FASE 2.6(b): programma concorrente → main via gmb_gpm_start */
     int uses_mcp;              /* registra tool MCP / serve MCP → emette l'executor generato */

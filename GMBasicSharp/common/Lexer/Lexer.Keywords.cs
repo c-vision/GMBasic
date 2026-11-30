@@ -690,6 +690,7 @@ public sealed partial class Lexer
 
         // --- NUOVI KEYWORD GRAFICI E DI MANIPOLAZIONE BUFFER ---
         { "SCREEN", TokenKind.Screen },
+        { "LAYER", TokenKind.Layer },   // P7 blocco 8: superficie dei cinque layer
         { "TEXTMODE", TokenKind.TextMode },
         { "PSET", TokenKind.PSet },
         { "PRESET", TokenKind.Preset },

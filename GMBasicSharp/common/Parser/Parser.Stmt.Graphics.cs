@@ -144,6 +144,61 @@ public sealed partial class Parser
         return new CanvasStmt(sub, [.. args], into, tok);
     }
 
+    // ========================================================================
+    // --- LAYER: i cinque layer indicizzati del riferimento (P7 blocco 8).
+    //     CREATE kind, w, h INTO id | FREE id | PRIORITY id, p | CLEAR id, indice |
+    //     SET id, x, y, indice | GET id, x, y INTO indice | BLIT | PALETTE id, indice, rgb
+    //     Dispatch per TokenKind (TokenKind.Layer): niente forma qualificata, come
+    //     stabilito per i comandi (§2.0).
+    // ========================================================================
+    public static Stmt DispatchLayerStatement(Parser parser, string? ns)
+    {
+        var tok = parser.Consume(TokenKind.Layer, "Internal parser error: expected 'LAYER'.");
+        var nx = parser.Peek();
+        var sub = (nx.Lexeme ?? "").ToUpperInvariant();
+        bool isSub = sub is "CREATE" or "FREE" or "PRIORITY" or "CLEAR"
+            or "SET" or "GET" or "BLIT" or "PALETTE";
+        if (!isSub)
+            throw CreateError(nx, "LAYER: atteso CREATE, FREE, PRIORITY, CLEAR, SET, GET, BLIT o PALETTE.");
+        parser.Advance();   // sottocomando
+
+        var args = new List<Expr>();
+        if (parser.Peek().Kind is not (TokenKind.Newline or TokenKind.Eof or TokenKind.Into))
+        {
+            args.Add(parser.ParseExpression());
+            while (parser.Match(TokenKind.Comma)) args.Add(parser.ParseExpression());
+        }
+        Target? into = null;
+        if (parser.Match(TokenKind.Into)) into = parser.ParseTarget();
+
+        int n = args.Count;
+        bool ok = sub switch
+        {
+            "CREATE" => n == 3,
+            "FREE" => n == 1,
+            "PRIORITY" => n == 2,
+            "CLEAR" => n == 2,
+            "SET" => n == 4,
+            "GET" => n == 3,
+            "BLIT" => n == 0,
+            "PALETTE" => n == 3,
+            _ => false
+        };
+        if (!ok)
+            throw CreateError(tok, $"LAYER {sub}: numero di argomenti non valido ({n}).");
+
+        // Solo CREATE e GET producono un valore: INTO è obbligatorio lì e vietato altrove
+        // (una clausola accettata e ignorata sarebbe un comando muto, §0bis).
+        if (sub is "CREATE" or "GET")
+        {
+            if (into == null) throw CreateError(tok, $"LAYER {sub}: atteso INTO <variabile>.");
+        }
+        else if (into != null)
+            throw CreateError(tok, $"LAYER {sub}: INTO non è previsto.");
+
+        return new LayerStmt(sub, [.. args], into, tok);
+    }
+
     /// <summary>
     /// [FASE 1] Parsa un'istruzione SCREEN.
     /// </summary>

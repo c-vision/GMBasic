@@ -617,6 +617,9 @@ public sealed partial class IlProgramCompiler
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.PokeMemory), [typeof(double), typeof(double)])!;
     private static readonly MethodInfo IlRuntimeDesignMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.Design), [typeof(double), typeof(string)])!;
+    private static readonly MethodInfo IlRuntimeLayerOpMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.LayerOp),
+            [typeof(int), typeof(double), typeof(double), typeof(double), typeof(double), typeof(double)])!;
     private static readonly MethodInfo IlRuntimeMemoryReadBytesMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.MemoryReadBytes), [typeof(long), typeof(long), typeof(long)])!;
     private static readonly MethodInfo IlRuntimeMemoryWriteBytesMethod =

@@ -687,88 +687,32 @@ public sealed partial class GraphicsManager
     }
 
     /// <summary>
-    /// Implementazione interna del metodo DRAW. Esegue i comandi di disegno.
+    /// Implementazione interna del metodo DRAW: UN solo turtle, quello del runtime C condiviso
+    /// (<c>gmb_gfx_draw</c>) — lo stesso di C99Native e VM/C, con <c>S</c> (scala in quarti) e
+    /// <c>A</c> (rotazione a quarti di giro). Qui c'era una seconda implementazione in C#
+    /// (SDL_RenderDrawLine) in cui <c>S</c> era la grossezza della penna e <c>A</c> non
+    /// esisteva: due semantiche dello stesso comando (§0bis). Il cursore viene riletto dal
+    /// runtime, così PSET/LINE del managed restano allineati al punto d'arrivo.
     /// </summary>
     private void DrawInternal(string cs)
     {
-        if (!IsScreenOn || _programContext is null) return;
-        var targetRenderer = _programContext.RendererHandle;
+        if (!IsScreenOn || string.IsNullOrEmpty(cs)) return;
+        _cursorPosition = GfxDrawNative.Draw(cs);
+    }
 
-        SetRenderTargetToActivePage();
-        int cx = _cursorPosition.x, cy = _cursorPosition.y;
-        double ad = 0;
-        var sc = 4.0;
-        var dc = _currentColor;
-        var rx = DrawCommandRegex();
-        foreach (Match m in rx.Matches(cs.ToUpperInvariant()))
+    /// <summary>DRAW con le STRING GLOBALI visibili a `X&lt;var$&gt;` (P7 blocco 6): il turtle
+    /// resta quello del runtime C, che interroga la tabella (nome, valore) fornita dalla gamba.
+    /// Le locali non sono visibili su nessuna gamba (canone del blocco).</summary>
+    private void DrawInternal(string cs, string[]? names, object?[]? values)
+    {
+        if (!IsScreenOn || string.IsNullOrEmpty(cs)) return;
+        if (names is null || names.Length == 0 || values is null)
         {
-            var cmd = m.Groups[1].Value;
-            var arg = m.Groups[2].Value;
-            var dd = true;
-            if (cmd is "B" or "N")
-            {
-                dd = false;
-                if (string.IsNullOrEmpty(arg)) continue;
-                cmd = arg[..1];
-                arg = arg.Length > 1 ? arg[1..] : string.Empty;
-            }
-
-            if (!int.TryParse(arg, out var v)) v = (int)sc;
-            switch (cmd)
-            {
-                case "C":
-                    dc = GetColor(v);
-                    continue;
-                case "S":
-                    sc = v;
-                    continue;
-                case "A":
-                    ad = v % 4 * 90;
-                    continue;
-                case "TA":
-                    ad = (ad + v) % 360;
-                    continue;
-            }
-
-            if (cmd == "M")
-            {
-                // M x,y — sposta il cursore a coordinate assolute SENZA disegnare (e BM x,y
-                // col prefisso B: dd=false). Senza questo comando il cursore restava al punto
-                // del comando precedente (bug DRAW: "M400,100 R50 D50 L50 U50" disegnava il
-                // quadrato da dove era il cursore, es. dopo un PRESET a (300,250)).
-                var mParts = arg.Split(',');
-                if (mParts.Length >= 2 &&
-                    int.TryParse(mParts[0].Trim(), out var mx) &&
-                    int.TryParse(mParts[1].Trim(), out var my))
-                {
-                    cx = mx; cy = my;
-                }
-                continue;
-            }
-
-            var rad = cmd switch
-            {
-                "U" => -Math.PI / 2, "D" => Math.PI / 2, "L" => Math.PI, "R" => 0, "E" => -Math.PI / 4,
-                "F" => Math.PI / 4, "G" => 3 * Math.PI / 4, "H" => -3 * Math.PI / 4, _ => double.NaN
-            };
-            if (double.IsNaN(rad)) continue;
-            var rot = ad * (Math.PI / 180.0);
-            var fin = rad + rot;
-            var mov = v * (sc / 4.0);
-            var nx = cx + (int)Math.Round(Math.Cos(fin) * mov);
-            var ny = cy + (int)Math.Round(Math.Sin(fin) * mov);
-
-            if (dd)
-            {
-                SDL.SDL_SetRenderDrawColor(targetRenderer, dc[0], dc[1], dc[2], 255);
-                SDL.SDL_RenderDrawLine(targetRenderer, cx, cy, nx, ny);
-            }
-
-            cx = nx;
-            cy = ny;
+            _cursorPosition = GfxDrawNative.Draw(cs);
+            return;
         }
-
-        _cursorPosition = (cx, cy);
+        Basic.Runtime.CGfxGraphicsService.DrawWithVarsNative(cs, names, values);
+        _cursorPosition = GfxDrawNative.Cursor();
     }
 
     /// <summary>

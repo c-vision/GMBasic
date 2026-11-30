@@ -1,0 +1,106 @@
+# LAYER — Guida utente
+
+`LAYER` dà accesso ai **cinque layer indicizzati** del riferimento (Engine1999,
+§graphics-subsystem): background, tile, text, graphics, sprites. Ognuno è una bitmap di
+**indici di palette** con una **palette propria**, una priorità scambiabile e un solo ponte
+verso lo schermo, `LAYER BLIT`.
+
+Il motore vive **una sola volta**, in `native/gmb_runtime_c/src/gmb_graphics_layers.c`
+(`gmb_layers_*`): le quattro gambe lo chiamano, nessun backend ne tiene una copia.
+Disponibile su **tutte e quattro le gambe** (C99Native, IL, PCodeVM, VM/C), con gli stessi
+parametri e gli stessi risultati.
+
+---
+
+## 1. Sintassi
+
+| Forma | Sintassi | Che cosa fa |
+|---|---|---|
+| Creazione | `LAYER CREATE kind, w, h INTO id` | crea un layer `w`×`h` di indici, tipo `kind`, e mette l'handle in `id` (≥ 1) |
+| Chiusura | `LAYER FREE id` | libera il layer (l'handle non è più valido) |
+| Priorità | `LAYER PRIORITY id, p` | mette il layer alla priorità `p` (più alto = disegnato sopra) |
+| Pulizia | `LAYER CLEAR id, indice` | riempie tutto il layer con `indice` |
+| Scrittura | `LAYER SET id, x, y, indice` | scrive l'indice nel pixel (`x`, `y`) |
+| Lettura | `LAYER GET id, x, y INTO indice` | legge l'**indice** del pixel (`x`, `y`) |
+| Composizione | `LAYER BLIT` | compone tutti i layer nella **pagina attiva** (serve `SCREEN`) |
+| Palette | `LAYER PALETTE id, indice, rgb` | imposta il colore `rgb` (0x00RRGGBB) dell'`indice` del layer |
+
+`LAYER` è un **comando** con un `TokenKind` proprio: niente parentesi, niente `IMPORT` —
+è una parola del linguaggio, non un membro di un dominio. Il sottocomando segue sulla stessa
+riga.
+
+| Parametro | Tipo | Significato |
+|---|---|---|
+| `kind` | 0..4 | `0` background, `1` tile, `2` text, `3` graphics, `4` sprites (è anche la priorità iniziale) |
+| `w`, `h` | > 0 | dimensioni in pixel-indice |
+| `id` | handle | valore restituito da `CREATE`; `0` non è mai un layer |
+| `p` | numerico | priorità di composizione (default = `kind`) |
+| `indice` | 0..255 | indice nella palette del layer |
+| `rgb` | 0..0xFFFFFF | colore `0x00RRGGBB`; l'alpha si ignora (vedi §4) |
+
+Al massimo **8 layer** vivi contemporaneamente; `CREATE` prende il primo slot libero.
+
+---
+
+## 2. Come si vede un layer
+
+Un layer **non** compone lo schermo da solo. Le pagine sono l'unico proprietario della
+composizione: primitive, sprite, `SCENE PRESENT`, `CANVAS BLIT` e `SCREENSHOT` convergono
+tutti lì. Il layer è una superficie che **scrive in una pagina**:
+
+```
+SCREEN 12                 ' pagina attiva
+LAYER CREATE 1, 8, 4 INTO a
+LAYER PALETTE a, 2, 65280
+LAYER CLEAR a, 0
+LAYER SET a, 1, 1, 2
+LAYER BLIT                ' compone i layer nella pagina attiva
+```
+
+`LAYER BLIT` senza una pagina attiva è un **errore** (non un comando muto): il layer si vede
+solo passando da una pagina. La trasparenza non è un canale alpha: è **l'indice 0** di un
+layer non opaco, che lascia vedere i layer sotto.
+
+---
+
+## 3. Layer e CANVAS: la differenza
+
+| | `CANVAS` | `LAYER` |
+|---|---|---|
+| Contenuto di un pixel | colore ARGB a **colore diretto** | **indice** 0..255 |
+| Colori | uno per pixel | una **palette per layer** (`LAYER PALETTE`) |
+| Lettura | `CANVAS GET` → colore impaccato | `LAYER GET` → **indice** |
+| Ordine | uno sopra l'altro, a mano (`CANVAS BLIT c`) | **priorità** (`LAYER PRIORITY`) e `LAYER BLIT` compone tutti |
+| Scopo | buffer di disegno generico | gli strati del riferimento (sfondo, tile, testo, grafica, sprite) |
+
+In breve: un canvas è una superficie a colore diretto, un layer è una superficie indicizzata
+con palette propria. Cambiare la palette di un layer cambia i colori di tutti i suoi pixel
+senza riscriverli.
+
+---
+
+## 4. Errori e limiti
+
+Ogni rifiuto è un **errore BASIC catturabile** (`TRY`/`CATCH`), mai un comando muto:
+
+| Situazione | Esito |
+|---|---|
+| `CREATE` con `kind` fuori 0..4, `w`/`h` ≤ 0, o 8 layer già vivi | errore; `id` non viene assegnato |
+| `FREE`/`PRIORITY`/`CLEAR`/`SET`/`GET`/`PALETTE` con handle ignoto | errore |
+| `SET`/`GET` con coordinate fuori dal layer | errore |
+| `CLEAR`/`SET`/`PALETTE` con `indice` fuori 0..255 | errore |
+| `BLIT` senza pagina attiva | errore |
+| `rgb` con bit alti (alpha) | accettato: i bit oltre `0xFFFFFF` sono **ignorati** |
+
+L'`INTO` è obbligatorio su `CREATE` e `GET` (sono le due forme che producono un valore) e
+**vietato** sulle altre: una clausola accettata e poi ignorata sarebbe un comando muto.
+
+---
+
+## 5. Esempio completo
+
+`shared/samples/graphics/LayerSurface.bas`: due layer (un 8×4 "tile" e un 4×2 "sprite" con
+priorità 9), palette per indice, una riga di pixel, la rilettura con `LAYER GET`, la
+composizione con `LAYER BLIT` e la chiusura con `FREE` (incluso il doppio `FREE`, che è un
+errore atteso e catturato). Il MiniTest corrispondente è
+`shared/minitests/graphics/layer_surface.bas`.

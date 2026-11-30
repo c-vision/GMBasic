@@ -159,6 +159,21 @@ internal sealed class PCodeGraphics
         _c.RunGpm(() => _c.Draw(cs), cb);
     }
 
+    /// <summary>DRAW con il risolutore di `X&lt;var$&gt;` (P7 blocco 6): la gamba passa i nomi dei
+    /// propri GLOBALI e l'array dei valori; la tabella si compone all'esecuzione dell'operazione
+    /// (valori correnti). Il turtle resta quello del runtime C condiviso.</summary>
+    internal void DRAW_GPM(string cs, string[]? names, object?[]? globals, Action<object?, Exception?> cb)
+    {
+        if (names is null || names.Length == 0 || globals is null) { DRAW_GPM(cs, cb); return; }
+        if (_c is null) { GraphicsManager.Instance.DRAW_GPM(cs, names, globals, cb); return; }
+        _c.RunGpm(() =>
+        {
+            var values = new object?[names.Length];
+            for (int i = 0; i < names.Length; i++) values[i] = i < globals.Length ? globals[i] : null;
+            CGfxGraphicsService.DrawWithVarsNative(cs, names, values);
+        }, cb);
+    }
+
     internal void DrawText_GPM(string text, int x, int y, Action<object?, Exception?> cb)
     {
         if (_c is null) { GraphicsManager.Instance.DrawText_GPM(text, x, y, cb); return; }
