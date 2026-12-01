@@ -233,6 +233,12 @@ public sealed partial class IlProgramCompiler
     /// </summary>
     private static bool IsTypeHalfOfIs(Expr right) => right switch
     {
+        /* Il tipo qualificato (`IS INTEGER`, `IS LIST OF INTEGER`, …) arriva dal parser come
+         * TypeExpr: senza questo caso un test di tipo veniva classificato come "IS non-tipo"
+         * (`a IS <espressione>`), e `EmitDoubleArgument` saltava la conversione del bool
+         * (0/1) a double → `ceq` bool/double = IL invalido ("typeL == typeR" di ILOptim,
+         * probe `(r IS INTEGER) = 1`; e l'aritmetica dava 1 invece di -1). */
+        TypeExpr => true,
         VariableExpr { NameCleaned.Kind: TokenKind kind } => kind is TokenKind.StringType
             or TokenKind.Integer or TokenKind.Int or TokenKind.Short or TokenKind.Long
             or TokenKind.UInteger or TokenKind.UInt or TokenKind.UShort or TokenKind.ULong

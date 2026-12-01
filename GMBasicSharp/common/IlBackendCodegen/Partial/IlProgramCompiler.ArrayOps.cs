@@ -258,7 +258,13 @@ public sealed partial class IlProgramCompiler
         {
             var clr = DataTypeMapper.Map(condType, _types, _classTypes);
             if (clr == typeof(double) || clr == typeof(float) || clr == typeof(int) || clr == typeof(long)
-                || clr == typeof(short) || clr == typeof(byte) || clr == typeof(decimal))
+                || clr == typeof(short) || clr == typeof(byte) || clr == typeof(decimal)
+                /* DATA/ORA (`IF r THEN`, `WHILE d`): la verità è il SERIALE ≠ 0 (una DATE
+                 * vuota è il seriale 0 = falso, come PCode/VM-C/C99). Senza, il valore
+                 * DateTime restava grezzo sullo stack davanti al `brfalse` e ILOptim
+                 * rifiutava l'import ("Const.CreateZero: Specified method is not supported",
+                 * probe `IF r THEN`). */
+                || clr == typeof(DateTime) || clr == typeof(System.TimeSpan))
             {
                 // double → int32: value != 0. (0.0 = false, != 0 = true)
                 IlConversion.EmitConvert(_il, _types, condType, clr, _types.Double);
