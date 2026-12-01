@@ -3760,23 +3760,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                   return IlRuntime.ConvertToMd(cp);
               return ""; }
         },
-        [BuiltInFunction.CONVHTML] = (task, args) =>
-        {
-            { if (args.Length >= 1 && args[0] is string hPath)
-                  return IlRuntime.ConvertToHtml(hPath);
-              return ""; }
-        },
-        [BuiltInFunction.CONVTEXT] = (task, args) =>
-        {
-            { if (args.Length >= 1 && args[0] is string tPath)
-                  return IlRuntime.ConvertToText(tPath);
-              return ""; }
-        },
-        [BuiltInFunction.CONVFMTS] = (task, args) =>
-        {
-                return ConversionLazy.ConvertFormats();
-            // === DOCUMENT/PDF namespace (Fase 4): handle-based via NativeDocPdf ===
-        },
         [BuiltInFunction.CONVERTEXTRACTTO] = (task, args) =>
         {
             { if (args.Length >= 2 && args[0] is string xsrc && args[1] is string xdst)
@@ -4315,7 +4298,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         (DATEBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDate(t, fn, a)),
         (DBFBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDbf(t, fn, a)),
         (DICTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDict(t, fn, a)),
-        (DOCBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDoc(t, fn, a)),
         (FFTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInFft(t, fn, a)),
         (HTTPBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInHttp(t, fn, a)),
         (INTERPOLATEBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInInterpolate(t, fn, a)),

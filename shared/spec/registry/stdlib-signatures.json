@@ -5947,86 +5947,12 @@
     },
     {
       "ns": "CONVERT",
-      "name": "Batch",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "dir",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "fmt",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "rec",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Close",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
       "name": "CodeBlocks",
       "fn": true,
       "return": "LIST OF JSON",
       "params": [
         {
           "name": "doc",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Extract",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "src",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "ExtractEngine",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "src",
           "type": "string",
           "optional": false,
           "byRef": false,
@@ -6048,13 +5974,6 @@
           "array": false
         }
       ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Formats",
-      "fn": true,
-      "return": "string",
-      "params": []
     },
     {
       "ns": "CONVERT",
@@ -6080,57 +5999,6 @@
     },
     {
       "ns": "CONVERT",
-      "name": "Html",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "page",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Images",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "page",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "dir",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
       "name": "Links",
       "fn": true,
       "return": "LIST OF JSON",
@@ -6146,79 +6014,12 @@
     },
     {
       "ns": "CONVERT",
-      "name": "Markdown",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "page",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
       "name": "MdImages",
       "fn": true,
       "return": "LIST OF JSON",
       "params": [
         {
           "name": "doc",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Metadata",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Open",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "src",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "PageCount",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "h",
           "type": "string",
           "optional": false,
           "byRef": false,
@@ -6265,42 +6066,6 @@
     },
     {
       "ns": "CONVERT",
-      "name": "Render",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "page",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "dpi",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "out",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
       "name": "RenderHtml",
       "fn": true,
       "return": "string",
@@ -6322,28 +6087,6 @@
       "params": [
         {
           "name": "doc",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Search",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "pattern",
           "type": "string",
           "optional": false,
           "byRef": false,
@@ -6383,73 +6126,6 @@
     },
     {
       "ns": "CONVERT",
-      "name": "Text",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "h",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "page",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "ToHtml",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "path",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "ToMd",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "path",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "ToText",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "path",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
       "name": "Tree",
       "fn": true,
       "return": "string",
@@ -6471,21 +6147,6 @@
       "params": [
         {
           "name": "text",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "CONVERT",
-      "name": "Web",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "url",
           "type": "string",
           "optional": false,
           "byRef": false,

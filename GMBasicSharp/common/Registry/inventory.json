@@ -1,8 +1,8 @@
 {
-  "count": 908,
+  "count": 890,
   "namespaces": 50,
-  "distinctTokenKinds": 815,
-  "namesInMultipleNamespaces": 62,
+  "distinctTokenKinds": 797,
+  "namesInMultipleNamespaces": 59,
   "namesInMultipleNamespacesSample": [
     "Info",
     "Load",
@@ -14,16 +14,16 @@
     "CELL",
     "CELLSTR",
     "Point",
-    "Extract",
     "Format",
-    "Open",
     "Parse",
-    "Search",
     "Validate",
     "CTOD",
     "DTOC",
     "STRTI",
-    "TI"
+    "TI",
+    "TODAY",
+    "APPENDMANY",
+    "APPLYREPLICATION"
   ],
   "sameNsNameDifferentKinds": []
 }

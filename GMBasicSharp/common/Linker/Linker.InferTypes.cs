@@ -561,6 +561,31 @@ public static partial class Linker
                 return new NullableType(sce.TargetType);
 
             // --- Chiamate a Funzione e Metodi ---
+            /* Chiamata NON ANCORA RISOLTA (modulo FFI/utente importato: il parser crea
+             * l'UnresolvedCallExpr prima che l'`.inc` sia registrato). Il tipo di ritorno
+             * va preso dalla PROCEDURA candidata (namespace qualificato + nome + arità):
+             * senza, un `x = CONVERT.METADATA(h)` implicito restava InferredType → double
+             * nell'emitter, mentre la call rende STRING (stloc string in un local double =
+             * InvalidProgramException). Stesso schema di RewriteUnresolvedCall. */
+            case UnresolvedCallExpr uce:
+            {
+                ProcedureDefinition? best = null;
+                if (uce.QualifiedNamespace is { Length: > 0 } qns)
+                {
+                    best = program.GetProceduresForNamespace(qns)
+                        .FirstOrDefault(p => p.OriginalName.Lexeme.Equals(uce.Name.Lexeme, StringComparison.OrdinalIgnoreCase)
+                                             && SymbolTable.IsProcedureSignatureCompatible(p, uce.Arguments.Length));
+                }
+                best ??= FindProcedureCandidatesInScope(uce.Name.Lexeme, context, program)
+                    .FirstOrDefault(p => SymbolTable.IsProcedureSignatureCompatible(p, uce.Arguments.Length));
+                return best switch
+                {
+                    FunctionDefinition cfd => cfd.ReturnType is InferredType ? new InferredType() : cfd.ReturnType,
+                    NativeProcedureDefinition npd => npd.ReturnType,
+                    ExternalProcedureDefinition epd => epd.ReturnType ?? new InferredType(),
+                    _ => new InferredType()
+                };
+            }
             case BuiltinFunctionCallExpr bce:
             {
                 if (bce.Name.Kind == TokenKind.Iif && bce.Args.Length == 3)
@@ -604,13 +629,24 @@ public static partial class Linker
                 return feInd.ReturnType;
 
             case FunctionExpr fe:
-                if (fe.ResolvedDefinition is FunctionDefinition fd)
+                /* La chiamata può essere risolta a una FUNCTION del modulo (utente) oppure a
+                 * una DECLARE FFI (ExternalProcedureDefinition) / builtin (NativeProcedure):
+                 * in TUTTI i casi il tipo di ritorno è dichiarato. Prima solo FunctionDefinition
+                 * era gestita: un `x = CONVERT.METADATA(h)` (FFI AS STRING) implicito restava
+                 * InferredType → double nell'emitter, mentre la call rende STRING (stloc
+                 * string in un local double = InvalidProgramException). */
+                switch (fe.ResolvedDefinition)
                 {
-                    // Se il tipo di ritorno non è ancora inferito, proviamo a farlo ora.
-                    return fd.ReturnType is InferredType ? InferUdfReturnType(fd, context, program) : fd.ReturnType;
+                    case FunctionDefinition fd:
+                        // Se il tipo di ritorno non è ancora inferito, proviamo a farlo ora.
+                        return fd.ReturnType is InferredType ? InferUdfReturnType(fd, context, program) : fd.ReturnType;
+                    case ExternalProcedureDefinition epd:
+                        return epd.ReturnType ?? new InferredType();
+                    case NativeProcedureDefinition npd:
+                        return npd.ReturnType;
+                    default:
+                        return new InferredType();
                 }
-
-                return new InferredType();
 
             // EVAL(target [, args...]): con un code block di tipo noto il risultato è il suo
             // ReturnType; per una stringa (macro-eval) il valore dipende dal testo compilato a

@@ -191,10 +191,6 @@ public sealed partial class IlProgramCompiler
     }
 
     // ── DOCUMENT/PDF (Fase 4): handle-based. Argomenti numerici = double BASIC, cast nel runtime. ──
-    private void EmitDocIntArg(BuiltinFunctionCallExpr expr, int index)
-    {
-        EmitExpression(expr.Args[index]);
-    }
 
     // ── Fase 5 — Markdown AST ──
     private void EmitMdParseCall(BuiltinFunctionCallExpr expr) // MdParse(string text) → object
@@ -246,83 +242,6 @@ public sealed partial class IlProgramCompiler
         if (expr.Args.Length != 2) throw new NotSupportedException("Backend IL: CONVERT RENDER richiede 2 argomenti (src, dest).");
         EmitExpression(expr.Args[0]); EmitExpression(expr.Args[1]);
         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ConvertRenderTo), typeof(string), typeof(string)));
-    }
-
-    private void EmitDocExtractEngineCall(BuiltinFunctionCallExpr expr) // DocExtractEngine(string path)
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: DOCUMENT.EXTRACTENGINE richiede 1 argomento.");
-        EmitExpression(expr.Args[0]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocExtractEngine), typeof(string)));
-    }
-
-    private void EmitDocExtractCall(BuiltinFunctionCallExpr expr) // DocExtract(string path) → string
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: DOCUMENT.EXTRACT richiede 1 argomento.");
-        EmitExpression(expr.Args[0]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocExtract), typeof(string)));
-    }
-
-    private void EmitDocOpenCall(BuiltinFunctionCallExpr expr)   // DocOpen(string path) → int
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: DOCUMENT.OPEN richiede 1 argomento.");
-        EmitExpression(expr.Args[0]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocOpen), typeof(string)));
-    }
-
-    private void EmitDocCloseCall(BuiltinFunctionCallExpr expr)  // DocClose(int h)
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: DOCUMENT.CLOSE richiede 1 argomento.");
-        EmitDocIntArg(expr, 0);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocClose), typeof(double)));
-    }
-
-    private void EmitDocPageCountCall(BuiltinFunctionCallExpr expr) // DocPageCount(int h) → int
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: DOCUMENT.PAGECOUNT richiede 1 argomento.");
-        EmitDocIntArg(expr, 0);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocPageCount), typeof(double)));
-    }
-
-    private void EmitDocPageStringCall(BuiltinFunctionCallExpr expr, string method) // DocText/Markdown/Html(int h, int page=-1)
-    {
-        if (expr.Args.Length is < 1 or > 2) throw new NotSupportedException($"Backend IL: {method} richiede 1 o 2 argomenti.");
-        EmitDocIntArg(expr, 0);
-        if (expr.Args.Length >= 2) EmitDocIntArg(expr, 1); else _il.Emit(OpCodes.Ldc_R8, -1.0);
-        _il.Emit(OpCodes.Call, RuntimeMethod(method, typeof(double), typeof(double)));
-    }
-
-    private void EmitDocMetadataCall(BuiltinFunctionCallExpr expr) // DocMetadata(int h) → string
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: DOCUMENT.METADATA richiede 1 argomento.");
-        EmitDocIntArg(expr, 0);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocMetadata), typeof(double)));
-    }
-
-    private void EmitDocSearchCall(BuiltinFunctionCallExpr expr)  // DocSearch(int h, string pattern)
-    {
-        if (expr.Args.Length != 2) throw new NotSupportedException("Backend IL: DOCUMENT.SEARCH richiede 2 argomenti.");
-        EmitDocIntArg(expr, 0);
-        EmitExpression(expr.Args[1]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocSearch), typeof(double), typeof(string)));
-    }
-
-    private void EmitDocImagesCall(BuiltinFunctionCallExpr expr)  // DocImages(int h, int page=0, string dir)
-    {
-        if (expr.Args.Length is < 2 or > 3) throw new NotSupportedException("Backend IL: DOCUMENT.IMAGES richiede 2 o 3 argomenti.");
-        EmitDocIntArg(expr, 0);
-        if (expr.Args.Length >= 3) EmitDocIntArg(expr, 1); else _il.Emit(OpCodes.Ldc_R8, 0.0);
-        EmitExpression(expr.Args[expr.Args.Length - 1]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocImages), typeof(double), typeof(double), typeof(string)));
-    }
-
-    private void EmitDocRenderCall(BuiltinFunctionCallExpr expr)  // DocRender(int h, int page, int dpi=150, string out)
-    {
-        if (expr.Args.Length is < 3 or > 4) throw new NotSupportedException("Backend IL: DOCUMENT.RENDER richiede 3 o 4 argomenti.");
-        EmitDocIntArg(expr, 0);
-        EmitDocIntArg(expr, 1);
-        if (expr.Args.Length >= 4) EmitDocIntArg(expr, 2); else _il.Emit(OpCodes.Ldc_R8, 150.0);
-        EmitExpression(expr.Args[expr.Args.Length - 1]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DocRender), typeof(double), typeof(double), typeof(double), typeof(string)));
     }
 
     /// <summary>AI.OCR(path [, model]): il p-code VM (PCodeProcessor.Builtins.cs, case AIOCR)

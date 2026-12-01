@@ -20325,41 +20325,14 @@ public static double TextWidth(string s)
     /// è nella VM, così ForEachValues/ForEachEntries e l'accesso a campo dinamico
     /// (JsonFieldGet) funzionano identici sia sul risultato di JSON.PARSE sia su LIST/DICT.
     /// </summary>
-    // === Convert & AI helpers (2026-08-07) ===
+    // === Convert helpers: COMANDI legacy CONVERT / CONVBAT / WEB2MD ===
+    // Le FUNZIONI del namespace CONVERT sono FFI (`shared/include/convert.inc` →
+    // `ofx_doc_*` in libgmb_bsp). Qui restano i metodi usati dai COMANDI, che chiamano
+    // lo STESSO motore C (`gmb_doc_c`): nessuna conversione managed nel percorso CONVERT.
+    public static string ConvertToMd(string path) => CommonLib.NativeDoc.ToMd(path);
+    public static string ConvertToHtml(string path) => CommonLib.NativeDoc.ToHtml(path);
+    public static string ConvertToText(string path) => CommonLib.NativeDoc.ToText(path);
 
-    public static string ConvertToMd(string path) => ConvertDocPdfPreferred(path, "md");
-    public static string ConvertToHtml(string path) => ConvertDocPdfPreferred(path, "html");
-    public static string ConvertToText(string path) => ConvertDocPdfPreferred(path, "txt");
-
-    /// <summary>CONVERT.ToMd/ToHtml/ToText con preferenza PDFOxide (Fase 3): per i PDF usa
-    /// la stessa lib della catena C (NativeDocPdf, parità di output con VM/C/C99) quando è
-    /// disponibile; altrimenti fallback a PdfPig/ConversionLib. Semantica identica a
-    /// gmb_doc_pdf_convert: md → to_markdown_all; html/text → per pagina.</summary>
-    private static string ConvertDocPdfPreferred(string path, string fmt)
-    {
-        if (!string.IsNullOrEmpty(path) && path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
-            && NativeDocPdf.IsAvailable())
-        {
-            var h = NativeDocPdf.Open(path);
-            if (h > 0)
-            {
-                try
-                {
-                    if (fmt == "md") return NativeDocPdf.Markdown(h, -1);
-                    var sb = new System.Text.StringBuilder();
-                    var pages = NativeDocPdf.PageCount(h);
-                    for (var p = 0; p < pages; p++)
-                    {
-                        sb.Append(fmt == "html" ? NativeDocPdf.Html(h, p) : NativeDocPdf.Text(h, p));
-                        sb.Append('\n');
-                    }
-                    return sb.ToString();
-                }
-                finally { NativeDocPdf.Close(h); }
-            }
-        }
-        return ConversionLazy.ConvertFile(path, fmt);
-    }
     /// <summary>CONVERT(source, format): dispatch sul formato (md/html/txt).</summary>
     public static string ConvertDocDispatch(string source, string format)
     {
@@ -20372,39 +20345,10 @@ public static double TextWidth(string s)
         };
     }
     public static string ConvertBatch(string dir, string? fmt = null, bool rec = false) =>
-        ConversionLazy.ConvertBatch(dir, fmt ?? "md", rec);
-    public static string ConvertWeb(string url) => ConversionLazy.ConvertUrl(url);
-    public static string ConvertFormats() => ConversionLazy.ConvertFormats();
+        CommonLib.NativeDoc.Batch(dir, fmt ?? "md", rec);
+    public static string ConvertWeb(string url) => CommonLib.NativeDoc.Web(url);
+    public static string ConvertFormats() => CommonLib.NativeDoc.Formats();
 
-    // ── DOCUMENT/PDF namespace (Fase 4): handle-based via NativeDocPdf (P/Invoke PDFOxide) ──
-    public static double DocOpen(string path) => NativeDocPdf.Open(path);
-    public static double DocClose(double h) { NativeDocPdf.Close((int)h); return 0; }
-    public static double DocPageCount(double h) => NativeDocPdf.PageCount((int)h);
-    public static string DocText(double h, double page) => NativeDocPdf.Text((int)h, (int)page);
-    public static string DocMarkdown(double h, double page) => NativeDocPdf.Markdown((int)h, (int)page);
-    public static string DocHtml(double h, double page) => NativeDocPdf.Html((int)h, (int)page);
-    public static string DocMetadata(double h) => NativeDocPdf.Metadata((int)h);
-    public static string DocSearch(double h, string pattern) => NativeDocPdf.Search((int)h, pattern);
-    public static double DocImages(double h, double page, string dir) => NativeDocPdf.Images((int)h, (int)page, dir);
-    public static double DocRender(double h, double page, double dpi, string outPath) => NativeDocPdf.RenderPng((int)h, (int)page, (int)dpi, outPath);
-    public static string DocExtractEngine(string path)
-    {
-        // Classificazione senza fare OCR: conta le pagine con text-layer vs senza
-        // (placeholder PDFOxide "OCR REQUIRED"). Ritorna PDFOXIDE / OCR / HYBRID.
-        var h = NativeDocPdf.Open(path);
-        if (h == 0) return "";
-        int pages = NativeDocPdf.PageCount(h);
-        if (pages < 1) pages = 1;
-        int text = 0, ocr = 0;
-        for (int p = 0; p < pages; p++)
-        {
-            var md = NativeDocPdf.Markdown(h, p);
-            if (md.Trim().Length >= 20 && !md.Contains("OCR REQUIRED")) text++;
-            else ocr++;
-        }
-        NativeDocPdf.Close(h);
-        return ocr == 0 ? "PDFOXIDE" : text == 0 ? "OCR" : "HYBRID";
-    }
 
     // ── Fase 5 — Markdown AST (MdSupport) ──
     public static object MdParse(string text) => MdSupport.MdParse(text);
@@ -20422,74 +20366,12 @@ public static double TextWidth(string s)
     public static string MdFormat(object doc) => MdSupport.MdFormat(doc);
 
     public static double ConvertExtractTo(string src, string dest)
-    {
-        var text = DocExtract(src);
-        System.IO.File.WriteAllText(dest, text);
-        return 1.0;
-    }
+        => CommonLib.NativeDoc.ExtractTo(src, dest) == 0 ? 1.0 : -1.0;
 
     public static double ConvertRenderTo(string src, string dest)
-    {
-        var h = NativeDocPdf.Open(src);
-        if (h == 0) return -1.0;
-        int rc = NativeDocPdf.RenderPng(h, 0, 150, dest);
-        NativeDocPdf.Close(h);
-        return rc == 0 ? 1.0 : -1.0;
-    }
+        => CommonLib.NativeDoc.RenderTo(src, dest) == 0 ? 1.0 : -1.0;
 
-    public static string DocExtract(string path)
-    {
-        // ROUTING HYBRID per pagina: text-layer via PDFOxide dove presente; sulle pagine
-        // senza text-layer (placeholder PDFOxide "OCR REQUIRED" / vuote) → OCR locale
-        // (immagine embedded dello scan; fallback render 150dpi downscalato a 1280).
-        var h = NativeDocPdf.Open(path);
-        if (h == 0) return "";
-        // FAST PATH (parità col C): documento a solo text-layer → to_markdown_all grezzo,
-        // identico a gmb_doc_pdf_convert (nessun trim del newline finale). Il placeholder
-        // "OCR REQUIRED" segnala pagine scansionate → altrimenti loop hybrid sotto.
-        var all = NativeDocPdf.Markdown(h, -1);
-        if (!all.Contains("OCR REQUIRED") && all.Trim().Length >= 20)
-        {
-            NativeDocPdf.Close(h);
-            return all;
-        }
-        var sb = new System.Text.StringBuilder();
-        int pages = NativeDocPdf.PageCount(h);
-        if (pages < 1) pages = 1;
-        var tmpDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gmb-extract-" + System.Guid.NewGuid().ToString("N"));
-        int ocrPages = 0;
-        for (int p = 0; p < pages; p++)
-        {
-            var md = NativeDocPdf.Markdown(h, p);
-            bool hasText = md.Trim().Length >= 20 && !md.Contains("OCR REQUIRED");
-            if (hasText)
-            {
-                if (sb.Length > 0) sb.Append('\n');
-                sb.Append(md.Trim());
-                continue;
-            }
-            // pagina scanned → OCR
-            var emb = NativeDocPdf.ExtractFirstImage(h, p, tmpDir);
-            string ocr;
-            if (!string.IsNullOrEmpty(emb) && System.IO.File.Exists(emb))
-                ocr = AiOcr(emb);
-            else
-            {
-                var tmpPng = System.IO.Path.Combine(tmpDir, "p" + p + ".png");
-                NativeDocPdf.RenderPngMaxWidth(h, p, 150, tmpPng, 1280);
-                ocr = AiOcr(tmpPng);
-            }
-            if (!string.IsNullOrWhiteSpace(ocr) && !ocr.Contains("OCR REQUIRED"))
-            {
-                if (sb.Length > 0) sb.Append('\n');
-                sb.Append(ocr.Trim());
-            }
-            ocrPages++;
-        }
-        NativeDocPdf.Close(h);
-        try { System.IO.Directory.Delete(tmpDir, true); } catch { }
-        return sb.ToString();
-    }
+    public static string DocExtract(string path) => CommonLib.NativeDoc.Extract(path);
 
     public static string AiOcr(string path) => AiOcrFull(path, "Extract all text from this image.");
     public static string AiOcrFull(string path, string prompt) => AiOcrFull(path, prompt, 0);

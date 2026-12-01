@@ -1924,15 +1924,10 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
             // IlRuntime ha già i wrapper (ConvertToMd/Html/Text/Batch/Web/Formats, AiOcr/
             // Transcribe/Providers/SetKey/SetModel, AiStub) — mancava solo questo dispatch.
             case TokenKind.ConvDoc: EmitConvDocCall(expr); break;
-            case TokenKind.ConvHtml: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertToHtml))); break;
-            case TokenKind.ConvText: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertToText))); break;
             case TokenKind.WebToMd: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertWeb))); break;
-            case TokenKind.ConvFormats: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertFormats))); break;
              case TokenKind.CvtBatch: EmitConvertBatchCall(expr); break;
              // DOCUMENT/PDF namespace (Fase 4): handle-based PDF via NativeDocPdf.
-             case TokenKind.DocExtract: EmitDocExtractCall(expr); break;
-             case TokenKind.DocExtractEngine: EmitDocExtractEngineCall(expr); break;
-             case TokenKind.ConvertExtractTo: EmitConvertExtractToCall(expr); break;
+               case TokenKind.ConvertExtractTo: EmitConvertExtractToCall(expr); break;
              case TokenKind.ConvertRenderTo: EmitConvertRenderToCall(expr); break;
              case TokenKind.MdParse: EmitMdParseCall(expr); break;
              case TokenKind.MdHeadings: EmitMdHeadingsCall(expr); break;
@@ -1947,17 +1942,7 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
              case TokenKind.MdQuery: EmitMdQueryCall(expr); break;
              case TokenKind.MdStrip: EmitMdStripCall(expr); break;
              case TokenKind.MdFormat: EmitMdDocCall(expr, nameof(IlRuntime.MdFormat)); break;
-             case TokenKind.DocOpen: EmitDocOpenCall(expr); break;
-             case TokenKind.DocClose: EmitDocCloseCall(expr); break;
-             case TokenKind.DocPageCount: EmitDocPageCountCall(expr); break;
-             case TokenKind.DocText: EmitDocPageStringCall(expr, nameof(IlRuntime.DocText)); break;
-             case TokenKind.DocMarkdown: EmitDocPageStringCall(expr, nameof(IlRuntime.DocMarkdown)); break;
-             case TokenKind.DocHtml: EmitDocPageStringCall(expr, nameof(IlRuntime.DocHtml)); break;
-             case TokenKind.DocMetadata: EmitDocMetadataCall(expr); break;
-             case TokenKind.DocSearch: EmitDocSearchCall(expr); break;
-             case TokenKind.DocImages: EmitDocImagesCall(expr); break;
-             case TokenKind.DocRender: EmitDocRenderCall(expr); break;
-            case TokenKind.AiTranscribe: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiTranscribe))); break;
+                      case TokenKind.AiTranscribe: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiTranscribe))); break;
             case TokenKind.AiKeys: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiProviders))); break;
             case TokenKind.AiKey: EmitAiSetKeyCall(expr); break;
             case TokenKind.AiOcr: EmitAiOcrCall(expr); break;
