@@ -163,7 +163,10 @@ target_include_directories(gmb_vm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CUR
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gmb_db_c gmb_db_c_build)
 target_compile_definitions(gmb_vm PRIVATE GMB_NATIVE_DB)
 target_include_directories(gmb_vm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_db_c/include)
-target_link_libraries(gmb_vm PRIVATE gmb_db)
+# DB: UNA sola istanza per processo. La VM e le dylib FFI linkano la SHARED
+# `libgmb_db` (stessa dylib caricata da NativeDb/NativeLedger), non l'archivio
+# statico: comandi e funzioni FFI vedono lo stesso stato DB.
+target_link_libraries(gmb_vm PRIVATE gmb_db_shared)
 target_include_directories(gmb_vm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/graphics/include ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/math/include ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/compute/include)
 
 # ── Valutatore a runtime come libreria CONDIVISA (libgmb_eval) ──────────────

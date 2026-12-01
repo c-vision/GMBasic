@@ -443,6 +443,11 @@ for _t in $_ENSURE_TARGETS; do
   fi
 done
 
+# DB: la SHARED `libgmb_db` è l'unica istanza del motore (comandi + FFI). La
+# ricostruzione è incrementale e silenziosa; il fallback all'archivio statico
+# resta per build vecchie/RID senza dylib.
+cmake --build "$L" --target gmb_db_shared -j4 >/dev/null 2>&1 || true
+
 # Set di link dal resolver (F5): `LS_FRAMEWORKS` è vuoto fuori da macOS (niente `-framework` su
 # Linux/Windows), `LS_SYS` non contiene `-lcompression` fuori da macOS, `LS_THIRD` è
 # `-L<cache> -l<crypto|ssl|…>` con l'estensione che sceglie il linker.
@@ -546,6 +551,12 @@ if [ "$STATIC_ARG" = 1 ]; then
   fi
   echo "[c99native] link STATICO ($TARGET_TRIPLE, musl): $(basename "$OUTBIN")" >&2
 else
+DB_LINK=()
+if [ -n "${SHARED_RT_DIR:-}" ] && [ -f "$SHARED_RT_DIR/libgmb_db.$_shext" ]; then
+  DB_LINK=(-L"$SHARED_RT_DIR" -lgmb_db -Wl,-rpath,"$SHARED_RT_DIR")
+else
+  DB_LINK=("$L/gmb_db_c_build/libgmb_db.a")
+fi
 $CC_BIN $CF $CCFIRST $STRIPDYLIB $EXPORTDYN $RPATH_LOADER "$DIR/$CASE.o" $TORCH_OBJS $JINJA_OBJ $LIB3D_FLAGS -o "$OUTBIN" \
   "$L/libgmb_vm.a" ${RUNTIME_LINK[@]+"${RUNTIME_LINK[@]}"} $TRAY_LINK \
   ${LLM_LINK[@]+"${LLM_LINK[@]}"} \
@@ -553,7 +564,7 @@ $CC_BIN $CF $CCFIRST $STRIPDYLIB $EXPORTDYN $RPATH_LOADER "$DIR/$CASE.o" $TORCH_
   "$L/gmb_compiler_c_build/libgmb_compiler_c.a" -lpthread \
   "$L/gmb_doc_c_build/libgmb_doc.a" $AGENT_LIB \
   ${LS_FRAMEWORKS[@]+"${LS_FRAMEWORKS[@]}"} \
-  "$L/gmb_db_c_build/libgmb_db.a" -lm ${LS_SYS[@]+"${LS_SYS[@]}"} \
+  ${DB_LINK[@]+"${DB_LINK[@]}"} -lm ${LS_SYS[@]+"${LS_SYS[@]}"} \
   -Wl,-rpath,"$LIBS_CACHE" ${LS_THIRD[@]+"${LS_THIRD[@]}"} \
   -lz
 fi
