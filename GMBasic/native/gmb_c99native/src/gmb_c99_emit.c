@@ -4004,7 +4004,12 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
              * dedicato, gmb_str_split_strings). Classificarli lista qui lasciava la variabile
              * dichiarata `gmb_string_t*` ma letta da UBOUND/JOIN come `gmb_list_t`
              * (cc: incompatible type; StringsExamples.bas). */
-            int split_like = s->value && s->value->kind == GMB_EXPR_CALL
+            /* Una FUNCTION utente/FFI con lo stesso lessema di un builtin (TORCH.SPLIT,
+             * TORCH.ATOKENS...) NON è quel builtin: i rami "ritorna lista"/"array di
+             * stringhe" qui sotto non devono scattare (preferenza al simbolo risolto,
+             * stessa regola di emit_call/ffi_ns_declares). */
+            int ufn_any = s->value && s->value->kind == GMB_EXPR_CALL && call_is_user_fn(c, s->value);
+            int split_like = s->value && s->value->kind == GMB_EXPR_CALL && !ufn_any
                              && (s->value->tk == GMB_TOK_Split || s->value->tk == GMB_TOK_ATokens);
             /* `AI.Embed(...)`/`VECTORDB.Embed(...)`: il nome è un TokenKind builtin (la
              * tabella `tk_returns_list` lo classificherebbe LISTA) ma la funzione è un
@@ -4015,7 +4020,7 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
              * ammessa: user_fn_ret_arr risolve sul nome nudo e sull'arità. */
             int ufn_arr = s->value && s->value->kind == GMB_EXPR_CALL && s->value->var
                           && user_fn_ret_arr(c, s->value->var, s->value->nargs);
-            if (s->value && s->value->kind == GMB_EXPR_CALL && !split_like && !ufn_arr
+            if (s->value && s->value->kind == GMB_EXPR_CALL && !split_like && !ufn_arr && !ufn_any
                 && !(s->value->tk == GMB_TOK_ReadLinesFunc && tv->is_array && tv->dyn_len && tv->type == TY_STR)
                 && (!tv->is_array || (tv->dyn_len && !tv->gkind && !tv->matrix))) {
                 int es0 = 0;
@@ -4031,7 +4036,7 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
              * UBOUND deve riflettere i nuovi elementi (semantica PCode/IL — StringsExamples
              * stampa fino a UBOUND(LIST$) = 2, non al bound dichiarato 5). Prima x restava
              * "fisso" e l'assegnazione emetteva `L_len` MAI dichiarato (3 errori cc). */
-            if (s->value && s->value->kind == GMB_EXPR_CALL && s->value->tk == GMB_TOK_Split
+            if (s->value && s->value->kind == GMB_EXPR_CALL && !ufn_any && s->value->tk == GMB_TOK_Split
                 && !tv->coll_handle && !tv->gkind && !tv->boxed_val) {
                 tv->is_array = 1; tv->dyn_len = 1; tv->ndims = 1; tv->type = TY_STR;
             }
@@ -11928,7 +11933,13 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
     if ((!ns || !ns[0]) && name && name[0]) {
         const char* ndot = strrchr(name, '.');
         const char* bare = ndot ? ndot + 1 : name;
-        if (find_fn_arity(c, bare, nargs, NULL)) tk = GMB_TOK_Unknown;
+        /* Il simbolo utente/FFI vince sul TokenKind SOLO se il nome non è un builtin
+         * ANCORA REGISTRATO (stessa regola del linker C#: un builtin registrato vince,
+         * altrimenti si risolve l'import). Senza questo controllo `IMPORT TORCH` faceva
+         * vincere TORCH.ABS (handle→handle) sul MATH.ABS globale: `ABS(0)` rendeva -1
+         * (handle d'errore) invece di 0, e solo su C99 (IL/PCode/VM-C: 0). */
+        if (find_fn_arity(c, bare, nargs, NULL) && gmb_fn_tok(bare) == GMB_TOK_Unknown)
+            tk = GMB_TOK_Unknown;
     }
     /* PRECEDENZA della VARIABILE sul builtin omonimo (2026-11-24): `count(2)`/`LIST$(i)` con
      * una variabile `count()`/`LIST$` DICHIARATA sono letture di ELEMENTO, non le funzioni
@@ -15035,6 +15046,13 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
      * (es. MATH.SQR(16) con solo SQR/2 utente → builtin SQR/1); solo se anche il
      * builtin rifiuta, l'errore riporta le arità utente disponibili (vedi sotto). */
     fn_info_t* fn = find_fn_arity(c, name, nargs, ns);
+    /* Chiamata NON qualificata con un nome che è un BUILTIN ANCORA REGISTRATO (MATH.ABS,
+     * STRINGS.SUM, ...): vince il builtin, non un simbolo omonimo importato da un modulo
+     * (`IMPORT TORCH` importa ABS/SUM/MAX/MIN/EXP/LOG/SQRT/...). Stessa regola del linker
+     * C# (un builtin registrato vince; l'import si usa solo se il nome non è più builtin —
+     * caso TSOUTLIERS/TSROLLMINMAX migrati a FFI). Senza: `ABS(0)` dopo IMPORT TORCH
+     * chiamava TORCH.ABS (handle→handle) e rendeva -1 solo su C99. */
+    if (fn && (!ns || !ns[0]) && name && gmb_fn_tok(name) != GMB_TOK_Unknown) fn = NULL;
     /* Con qualifica ns NON VUOTA vale solo un simbolo dello STESSO namespace: find_fn_arity
      * ricade su qualunque ns (preferenza, non filtro) e quindi lasciava vincere le DECLARE
      * di un altro namespace omonime (statsx.inc NORMALCDF C-order su STATS.NORMALCDF
@@ -18279,7 +18297,7 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
      /* SPLIT(s, sep) / ARRAYS.ATOKENS(s, delims) su array nativo gmb_string* + <name>_len
         (dynamic string array, parity VM-C): DIM x() AS STRING → x = <fn>(...). */
       if (target && value && value->kind == GMB_EXPR_CALL && value->var && !strchr(target, '.')
-          && !strchr(value->var, '.')
+          && !strchr(value->var, '.') && !call_is_user_fn(c, value)
           && (value->tk == GMB_TOK_Split || value->tk == GMB_TOK_ATokens)) {
          int is_atk = (value->tk == GMB_TOK_ATokens);
           var_t* spv = lookup_var(c, target);
@@ -21631,7 +21649,11 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
              emit_matrix_create_value(c, dv, s->dim_init);
              return;
          }
-         if (dv && s->dim_init && (s->dim_init->tk == GMB_TOK_Transpose
+         /* Una FUNCTION utente/FFI con lo stesso TokenKind di un builtin MATRIX (es.
+          * TORCH.RESHAPE) NON è quel builtin: senza il guard si emetteva l'assegnazione
+          * matrice (`tA = calloc(...)`, tA__b0/__b1) su una variabile `AS LONG`. */
+         if (dv && s->dim_init && !call_is_user_fn(c, s->dim_init)
+             && (s->dim_init->tk == GMB_TOK_Transpose
              || s->dim_init->tk == GMB_TOK_MatrixSlice
              || s->dim_init->tk == GMB_TOK_MatrixReshape
              || s->dim_init->tk == GMB_TOK_MatrixClone

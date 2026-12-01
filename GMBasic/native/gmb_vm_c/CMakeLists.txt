@@ -190,6 +190,7 @@ add_library(gmb_bsp SHARED
     gmb_bsp_pinvoke.c
     gmb_cua_ffi.c
     gmb_vecdb_ffi.c
+    gmb_torch_ffi.c
 )
 target_include_directories(gmb_bsp PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

@@ -207,7 +207,6 @@ public sealed partial class StdLib : IParserRegistry
         // BITS: namespace migrato a FFI (shared/libs/bits, libgmbbits) l'08-11-2026.
         CreateTrayNamespace();   // TRAY (2026-10-02): icona barra SO
         CreateMessageNamespace(); // MESSAGE (2026-10-05): messaging generico (bus) + ON MESSAGE
-        CreateTorchNamespace();
         // TOOL è FFI in shared/include/tool.inc (dylib libgmb_bsp): il namespace builtin è
         // stato ritirato il 2026-11-29. Il canone è il registry C (tool_registry.c).
         CreateUiNamespace();

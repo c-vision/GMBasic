@@ -4336,7 +4336,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         (TEAMBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTeam(t, fn, a)),
         (ORCHESTRATIONBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInOrchestration(t, fn, a)),
         (TimeseriesBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTimeseries(t, fn, a)),
-        (TorchBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTorch(t, fn, a)),
         (VAULTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInVault(t, fn, a)),
         (WINDOWBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInWindow(t, fn, a)),
         (WORKFLOWBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInWorkflow(t, fn, a)),
