@@ -178,7 +178,9 @@ public sealed partial class StdLib : IParserRegistry
         // runtime del processo e non attraversa il confine della dylib FFI), mentre le 17
         // funzioni PURE di RAG-eval sono FFI in shared/include/vectordb.inc (libgmb_bsp) e
         // non hanno più implementazioni C# separate. Stesso schema di STATS/STATSX.
-        CreateVectorDbNamespace();
+        // VECTORDB è FFI in shared/include/vectordb.inc (dylib libgmb_bsp, core condivisa):
+        // namespace builtin ritirato il 2026-12-01. I comandi legacy VECTORDB … restano
+        // builtin (Parser.Stmt.VectorDb.cs).
         CreateSqlNamespace();
         // GREP è FFI in shared/include/grep.inc (dylib libgmb_bsp): il namespace builtin è
         // stato ritirato il 2026-11-29. Prima IL/PCode restituivano 0 (solo la gamba C era

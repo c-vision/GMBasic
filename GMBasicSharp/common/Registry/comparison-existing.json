@@ -1,7 +1,7 @@
 {
   "canonical": {
-    "count": 1014,
-    "namespaces": 45
+    "count": 1003,
+    "namespaces": 44
   },
   "enum_cs": {
     "tokenkind_members": 2601,

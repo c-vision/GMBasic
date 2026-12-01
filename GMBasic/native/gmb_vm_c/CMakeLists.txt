@@ -236,6 +236,12 @@ endif()
 # l'rpath portava `/Users/<nome>/.gmbasic/libs/<rid>` e `…/gmb_runtime_c_build/llmtoken_build`:
 # copiato in un bundle non partiva. Vedi gmb_exe_relocatable (native/cmake/GmbRid.cmake).
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/GmbRid.cmake)
+# `GMB_LIBS_OUT` è definita da GmbRid.cmake (incluso DOPO i target): il property su
+# gmb_bsp va (ri)applicato qui, altrimenti resta la directory di build e il loader FFI
+# non la trova in build/libs/<rid>.
+if(TARGET gmb_bsp)
+    set_target_properties(gmb_bsp PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
+endif()
 gmb_exe_relocatable(gmb_vm_host)
 
 # Tool-loop di AI AGENT ASK (parità AgentToolLoop.AskWithTools C#): test deterministico

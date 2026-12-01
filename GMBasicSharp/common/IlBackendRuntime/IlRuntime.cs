@@ -12818,6 +12818,7 @@ public static double TextWidth(string s)
                 || string.Equals(role, "reranker", StringComparison.OrdinalIgnoreCase))
             {
                 prov.RegisterSource(name, role, kind, string.IsNullOrEmpty(configJson) ? null : configJson);
+                Basic.Providers.NativeProviderRuntime.SyncActive(NormalizeRole(role), name);
                 return 1.0;
             }
             prov.RegisterFromJson(NormalizeRole(role), name, kind, configJson);
@@ -13091,6 +13092,9 @@ public static double TextWidth(string s)
                 Basic.Providers.ProviderServer.Instance.TryGetActiveEmbedding();
             Basic.SQLite.Vector.EmbeddingProviderResolver.ActiveDimensions =
                 Basic.Providers.ProviderServer.Instance.ActiveDimensions;
+            /* Rifondazione "C unico motore": il registry C è la fonte per l'embedding
+             * (VECTORDB via FFI usa la core condivisa). Nessun mirroring: stessa istanza. */
+            Basic.Providers.NativeProviderRuntime.SyncActive(normalizedRole, name);
         }
         return 1.0;
     }

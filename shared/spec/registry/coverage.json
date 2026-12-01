@@ -1,11 +1,11 @@
 {
-  "total_canonical": 1133,
+  "total_canonical": 1122,
   "scope": "DECLARED by BackendSupport/Registry (name-match; NON misurato su dispatch reali)",
   "declared_per_backend": {
-    "IL": 1034,
-    "PCodeVM": 1034,
-    "VMC": 1034,
-    "C99Native": 1034
+    "IL": 1023,
+    "PCodeVM": 1023,
+    "VMC": 1023,
+    "C99Native": 1023
   },
   "alias_only_name_matches": [
     {
@@ -10068,116 +10068,6 @@
     },
     {
       "id": 997,
-      "ns": "VECTORDB",
-      "name": "Count",
-      "kind": "AiVectorCountEmbeddings",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 998,
-      "ns": "VECTORDB",
-      "name": "Embed",
-      "kind": "AiVectorEmbed",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 999,
-      "ns": "VECTORDB",
-      "name": "EnsureCollection",
-      "kind": "AiVectorEnsureCollection",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1000,
-      "ns": "VECTORDB",
-      "name": "GenTest",
-      "kind": "AiVectorGenTest",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1001,
-      "ns": "VECTORDB",
-      "name": "IndexMeta",
-      "kind": "AiVectorIndexMeta",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1002,
-      "ns": "VECTORDB",
-      "name": "IndexText",
-      "kind": "AiVectorIndexText",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1003,
-      "ns": "VECTORDB",
-      "name": "ListCollections",
-      "kind": "AiVectorListCollections",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1004,
-      "ns": "VECTORDB",
-      "name": "LoadDocuments",
-      "kind": "AiVectorLoadDocuments",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1005,
-      "ns": "VECTORDB",
-      "name": "PurgeDeprecated",
-      "kind": "AiVectorPurgeDeprecated",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1006,
-      "ns": "VECTORDB",
-      "name": "RemoveSource",
-      "kind": "AiVectorRemoveSource",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1007,
-      "ns": "VECTORDB",
-      "name": "Search",
-      "kind": "AiVectorSearch",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1008,
       "ns": "WINDOWS",
       "name": "DESKTOP",
       "kind": "WindowDesktop",
@@ -10187,7 +10077,7 @@
       "C99Native": true
     },
     {
-      "id": 1009,
+      "id": 998,
       "ns": "WINDOWS",
       "name": "HEIGHT",
       "kind": "WindowHeight",
@@ -10197,7 +10087,7 @@
       "C99Native": true
     },
     {
-      "id": 1010,
+      "id": 999,
       "ns": "WINDOWS",
       "name": "THEME",
       "kind": "WindowTheme",
@@ -10207,7 +10097,7 @@
       "C99Native": true
     },
     {
-      "id": 1011,
+      "id": 1000,
       "ns": "WINDOWS",
       "name": "WIDTH",
       "kind": "WindowWidth",
@@ -10217,7 +10107,7 @@
       "C99Native": true
     },
     {
-      "id": 1012,
+      "id": 1001,
       "ns": "WINDOWS",
       "name": "WINDOWCLOSED",
       "kind": "Identifier",
@@ -10227,7 +10117,7 @@
       "C99Native": true
     },
     {
-      "id": 1013,
+      "id": 1002,
       "ns": "WINDOWS",
       "name": "X",
       "kind": "WindowX",
@@ -10237,7 +10127,7 @@
       "C99Native": true
     },
     {
-      "id": 1014,
+      "id": 1003,
       "ns": "WINDOWS",
       "name": "Y",
       "kind": "WindowY",

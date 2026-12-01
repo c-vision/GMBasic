@@ -10960,130 +10960,9 @@
       "pure": true
     },
     {
-      "ns": "VECTORDB",
-      "name": "Count",
-      "id": 997,
-      "tokenKind": 1050,
-      "kindName": "AiVectorCountEmbeddings",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Embed",
-      "id": 998,
-      "tokenKind": 1042,
-      "kindName": "AiVectorEmbed",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "EnsureCollection",
-      "id": 999,
-      "tokenKind": 1046,
-      "kindName": "AiVectorEnsureCollection",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 4,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "GenTest",
-      "id": 1000,
-      "tokenKind": 1055,
-      "kindName": "AiVectorGenTest",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 3,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "IndexMeta",
-      "id": 1001,
-      "tokenKind": 1047,
-      "kindName": "AiVectorIndexMeta",
-      "fn": true,
-      "arityMin": 4,
-      "arityMax": 5,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "IndexText",
-      "id": 1002,
-      "tokenKind": 1043,
-      "kindName": "AiVectorIndexText",
-      "fn": true,
-      "arityMin": 4,
-      "arityMax": 4,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "ListCollections",
-      "id": 1003,
-      "tokenKind": 1053,
-      "kindName": "AiVectorListCollections",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "LoadDocuments",
-      "id": 1004,
-      "tokenKind": 1052,
-      "kindName": "AiVectorLoadDocuments",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 5,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "PurgeDeprecated",
-      "id": 1005,
-      "tokenKind": 1049,
-      "kindName": "AiVectorPurgeDeprecated",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "RemoveSource",
-      "id": 1006,
-      "tokenKind": 1048,
-      "kindName": "AiVectorRemoveSource",
-      "fn": true,
-      "arityMin": 3,
-      "arityMax": 3,
-      "pure": true
-    },
-    {
-      "ns": "VECTORDB",
-      "name": "Search",
-      "id": 1007,
-      "tokenKind": 1051,
-      "kindName": "AiVectorSearch",
-      "fn": true,
-      "arityMin": 4,
-      "arityMax": 9,
-      "pure": true
-    },
-    {
       "ns": "WINDOWS",
       "name": "DESKTOP",
-      "id": 1008,
+      "id": 997,
       "tokenKind": 1506,
       "kindName": "WindowDesktop",
       "fn": true,
@@ -11094,7 +10973,7 @@
     {
       "ns": "WINDOWS",
       "name": "HEIGHT",
-      "id": 1009,
+      "id": 998,
       "tokenKind": 1504,
       "kindName": "WindowHeight",
       "fn": true,
@@ -11105,7 +10984,7 @@
     {
       "ns": "WINDOWS",
       "name": "THEME",
-      "id": 1010,
+      "id": 999,
       "tokenKind": 1505,
       "kindName": "WindowTheme",
       "fn": true,
@@ -11116,7 +10995,7 @@
     {
       "ns": "WINDOWS",
       "name": "WIDTH",
-      "id": 1011,
+      "id": 1000,
       "tokenKind": 1503,
       "kindName": "WindowWidth",
       "fn": true,
@@ -11127,7 +11006,7 @@
     {
       "ns": "WINDOWS",
       "name": "WINDOWCLOSED",
-      "id": 1012,
+      "id": 1001,
       "tokenKind": 12,
       "kindName": "Identifier",
       "fn": true,
@@ -11138,7 +11017,7 @@
     {
       "ns": "WINDOWS",
       "name": "X",
-      "id": 1013,
+      "id": 1002,
       "tokenKind": 1501,
       "kindName": "WindowX",
       "fn": true,
@@ -11149,7 +11028,7 @@
     {
       "ns": "WINDOWS",
       "name": "Y",
-      "id": 1014,
+      "id": 1003,
       "tokenKind": 1502,
       "kindName": "WindowY",
       "fn": true,
@@ -13586,7 +13465,7 @@
       "value": 103
     }
   ],
-  "count": 1014,
+  "count": 1003,
   "commandsCount": 119,
   "constantsCount": 285
 }
