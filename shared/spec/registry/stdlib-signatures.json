@@ -7578,21 +7578,6 @@
     },
     {
       "ns": "HTTP",
-      "name": "DELETE",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "url",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "HTTP",
       "name": "DETECTCONTENTTYPE",
       "fn": true,
       "return": "string",
@@ -7623,94 +7608,6 @@
           "name": "options",
           "type": "HTTPOPTIONS",
           "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "HTTP",
-      "name": "GET",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "url",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "HTTP",
-      "name": "POST",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "url",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "body",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "contentType",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "HTTP",
-      "name": "PUT",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "url",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "body",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "contentType",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "HTTP",
-      "name": "SAFEFILENAME",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "fileName",
-          "type": "string",
-          "optional": false,
           "byRef": false,
           "array": false
         }

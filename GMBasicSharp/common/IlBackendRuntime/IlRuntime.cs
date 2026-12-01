@@ -2155,7 +2155,6 @@ public static partial class IlRuntime
     public static string UrlEncode(string value) => CommonLib.WebEncoding.CoreUrlEncode(value ?? string.Empty);
     public static string JsEncode(string value) => CommonLib.WebEncoding.CoreJsEncode(value ?? string.Empty);
     // JWT: superficie RIMOSSA (lib `auth` via FFI, shared/libs/auth).
-    public static string HttpSafeFileName(string name) => CommonLib.Http.FileUpload.SecureFileName(name ?? "");
     public static string HttpDetectContentType(object? data) => CommonLib.Http.FileUpload.DetectContentType(CryptoBytes(data)) ?? "";
     public static string HttpSessionCreate(string user, string role)
     {
@@ -20823,38 +20822,6 @@ public static double TextWidth(string s)
         {
             return new CommonLib.Http.FetchResult();
         }
-    }
-
-    /// <summary>HTTP.GET(url) → body (string). Client via HttpClientHelper (canone condiviso).</summary>
-    public static string HttpGet(string url) => HttpRequest(url, "GET", null, null);
-
-    /// <summary>HTTP.POST(url [, body [, contentType]]) → body (string).</summary>
-    public static string HttpPost(string url, string? body = null, string? contentType = null)
-        => HttpRequest(url, "POST", body, contentType);
-
-    /// <summary>HTTP.PUT(url [, body [, contentType]]) → body (string).</summary>
-    public static string HttpPut(string url, string? body = null, string? contentType = null)
-        => HttpRequest(url, "PUT", body, contentType);
-
-    /// <summary>HTTP.DELETE(url) → body (string).</summary>
-    public static string HttpDelete(string url) => HttpRequest(url, "DELETE", null, null);
-
-    private static string HttpRequest(string url, string method, string? body, string? contentType)
-    {
-        try
-        {
-            var helper = SharedHttpClient;
-            var opts = new CommonLib.Http.HttpOptions
-            {
-                Method = method,
-                Body = body ?? ""
-            };
-            if (!string.IsNullOrEmpty(contentType))
-                opts.Headers.ContentType = contentType;
-            var result = helper.PerformRequestAsync(url, opts).GetAwaiter().GetResult();
-            return result.Body ?? "";
-        }
-        catch { return ""; }
     }
 
     /// <summary>FETCH asincrono con CALLBACK (FETCH url[, opts] INTO Sub): la richiesta parte

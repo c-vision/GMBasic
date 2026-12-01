@@ -18,24 +18,6 @@ internal sealed partial class PCodeProcessor
     /// completamento asincrono prima del wake del PCB. Non e' un valore BASIC osservabile.</summary>
     private static readonly object ParkedBuiltinResult = new();
 
-    private object ParkHttpBuiltin(PCodeTask task, string method, object?[] args)
-    {
-        var options = new HttpOptions
-        {
-            Method = method,
-            Body = args.Length > 1 ? args[1]?.ToString() ?? "" : ""
-        };
-        if (args.Length > 2 && !string.IsNullOrEmpty(args[2]?.ToString()))
-            options.Headers.ContentType = args[2]!.ToString()!;
-
-        var url = args.Length > 0 ? args[0]?.ToString() ?? "" : "";
-        ParkAsync(task, PCodeWaitKind.Http,
-            ct => new ValueTask<FetchResult>(
-                _runtime.HttpClientHelper.PerformRequestAsync(url, options, ct)),
-            result => task.PushRef(result.Body ?? ""));
-        return ParkedBuiltinResult;
-    }
-
 private static double[] ToDoubleArr(object? arg) => Basic.IlBackend.RuntimeFlatten.ToDoubles(arg);
     private static double[][] ToDoubleMatrix(object? value) => ToJaggedArr(value);
     private static double[][] ToJaggedArr(object? value)
@@ -1235,7 +1217,6 @@ if (args.Length >= 2) { var row = (int)SafeDouble(args[0]); var col = (int)SafeD
                     task.PushRef);
                 return ParkedBuiltinResult;
             }
-            // --- HTTP: delegato a ExecuteBuiltInHttp (PCodeProcessor.Builtins.Http.cs) ---
         },
         [BuiltInFunction.HOST] = (task, args) =>
         {
@@ -3481,10 +3462,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                 return Basic.IlBackend.IlRuntime.JsEncode(ArgOr(args, 0)?.ToString() ?? "");
         },
         // JWT: superficie RIMOSSA (lib `auth` via FFI, shared/libs/auth).
-        [BuiltInFunction.HTTP_SAFEFILENAME] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.HttpSafeFileName(ArgOr(args, 0)?.ToString() ?? "");
-        },
         [BuiltInFunction.HTTP_DETECTCONTENTTYPE] = (task, args) =>
         {
                 return Basic.IlBackend.IlRuntime.HttpDetectContentType(ArgOr(args, 0));
@@ -4243,7 +4220,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         (DBFBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDbf(t, fn, a)),
         (DICTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDict(t, fn, a)),
         (FFTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInFft(t, fn, a)),
-        (HTTPBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInHttp(t, fn, a)),
         (INTERPOLATEBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInInterpolate(t, fn, a)),
         (ISAMBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInIsam(t, fn, a)),
         (TRAYBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTray(t, fn, a)),

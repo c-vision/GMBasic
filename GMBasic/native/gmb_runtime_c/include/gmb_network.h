@@ -215,6 +215,9 @@ char* gmb_net_http_get(const char* url);
    con free) o NULL su errore di rete. Fonte unica per C99/C99Native/VM-C (§0bis); method
    default "GET". body NULL/vuoto per GET/DELETE. */
 char* gmb_net_http_body(const char* method, const char* url, const char* body);
+/* Come gmb_net_http_body, con Content-Type esplicito (NULL/vuoto = nessun header). */
+char* gmb_net_http_body_ct(const char* method, const char* url, const char* body,
+                           const char* content_type);
 
 /* Opzioni HTTP per richieste avanzate — mapping 1:1 con CommonLib.Http.HttpOptions (PCodeVM).
    Tutti i campi devono essere settati (default) dal chiamante. */

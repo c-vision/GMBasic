@@ -434,13 +434,8 @@ procedure,GRAPHICS,ScreenInfo,ScreenInfo
 procedure,GRAPHICS,Screens,Screens
 procedure,GRAPHICS,TextHeight,TextHeight
 procedure,GRAPHICS,TextWidth,TextWidth
-procedure,HTTP,DELETE,HttpDelete
 procedure,HTTP,DETECTCONTENTTYPE,DetectContentType
 procedure,HTTP,FETCH,Fetch
-procedure,HTTP,GET,HttpGet
-procedure,HTTP,POST,HttpPost
-procedure,HTTP,PUT,HttpPut
-procedure,HTTP,SAFEFILENAME,SafeFileName
 procedure,HTTP,SESSIONCREATE,SessionCreate
 procedure,IO,AppPath,AppPathFunc
 procedure,IO,BinPath,BinPathFunc

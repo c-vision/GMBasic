@@ -269,16 +269,11 @@ public sealed partial class IlProgramCompiler
             case TokenKind.IsCreditCard: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.IsValidCreditCard))); break;
             case TokenKind.IsLength: EmitValidationLengthCall(expr); break;
             // JWT: superficie RIMOSSA (lib `auth` via FFI).
-            case TokenKind.SafeFileName: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpSafeFileName))); break;
             case TokenKind.DetectContentType: EmitCryptoObjectUnaryCall(expr, nameof(IlRuntime.HttpDetectContentType)); break;
             case TokenKind.SessionCreate: EmitStringBinaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpSessionCreate))); break;
             case TokenKind.Count when expr.Args.Length == 1 && TryGetNativeCollectionType(InferType(expr.Args[0]), out _): EmitNativeCollectionCountCall(expr); break;
             case TokenKind.UniqueCount: EmitObjectArgCall(expr, IlRuntimeUniqueCountMethod); break;
             case TokenKind.Fetch: EmitFetchFunctionCall(expr); break;
-            case TokenKind.HttpGet: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpGet))); break;
-            case TokenKind.HttpDelete: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpDelete))); break;
-            case TokenKind.HttpPost: EmitHttpBodyCall(expr, nameof(IlRuntime.HttpPost)); break;
-            case TokenKind.HttpPut: EmitHttpBodyCall(expr, nameof(IlRuntime.HttpPut)); break;
             case TokenKind.Count when expr.Args.Length == 1 && NormalizeInferredType(InferType(expr.Args[0])) is ArrayType: EmitArrayLengthCall(expr); break;
             case TokenKind.Count when expr.Args.Length == 1 && NormalizeInferredType(InferType(expr.Args[0])) is AnyType or TreeType or AVLTreeType
                 or RedBlackTreeType or BinaryIndexedTreeType or TrieType or BPlusTreeType or GraphType

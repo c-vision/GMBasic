@@ -308,7 +308,6 @@ public sealed partial class Compiler
         { TokenKind.IsUrl, BuiltInFunction.ISURL }, { TokenKind.IsCreditCard, BuiltInFunction.ISCREDITCARD },
         { TokenKind.IsLength, BuiltInFunction.ISLENGTH },
         // JWT: superficie RIMOSSA (lib `auth` via FFI).
-        { TokenKind.SafeFileName, BuiltInFunction.HTTP_SAFEFILENAME },
         { TokenKind.DetectContentType, BuiltInFunction.HTTP_DETECTCONTENTTYPE },
         { TokenKind.SessionCreate, BuiltInFunction.HTTP_SESSIONCREATE },
         { TokenKind.Tab, BuiltInFunction.TAB },
@@ -726,8 +725,6 @@ public sealed partial class Compiler
         { TokenKind.Host, BuiltInFunction.HOST }, { TokenKind.LocalPort, BuiltInFunction.LOCALPORT },
         { TokenKind.GetHostIp, BuiltInFunction.GETHOSTIP }, { TokenKind.Peek, BuiltInFunction.PEEK },
         { TokenKind.Fetch, BuiltInFunction.FETCH },
-        { TokenKind.HttpGet, BuiltInFunction.HTTPGET }, { TokenKind.HttpPost, BuiltInFunction.HTTPPOST },
-        { TokenKind.HttpPut, BuiltInFunction.HTTPPUT }, { TokenKind.HttpDelete, BuiltInFunction.HTTPDELETE },
         // --- Funzioni Grafiche e Console (7) ---
         { TokenKind.TextWidth, BuiltInFunction.TEXTWIDTH }, { TokenKind.TextHeight, BuiltInFunction.TEXTHEIGHT },
         { TokenKind.Point, BuiltInFunction.POINT }, { TokenKind.Screens, BuiltInFunction.SCREENS },

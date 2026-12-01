@@ -6,9 +6,11 @@
 ' percorsi di ricerca IMPORT). Pattern core:
 '   - Authorization Code + PKCE (S256)
 '   - Client Credentials / Refresh (request token)
-' Usa i namespace builtin CRYPTOGRAPHY, STRINGS e HTTP (da importare nel programma che la usa).
+' Usa i namespace CRYPTOGRAPHY, STRINGS e HTTP (HTTP è FFI: importato qui sotto).
 ' Discovery .well-known e presets IdP (Azure/Auth0/Okta/Google) sono configurazione: qui si
 ' passano gli endpoint, non si indovina nulla.
+
+IMPORT HTTP
 
 NAMESPACE OAUTH
 
