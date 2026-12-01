@@ -1145,6 +1145,18 @@ internal sealed partial class PCodeProcessor
                 CommonLib.Scene3DNative.View(w, h, fov);
                 break;
             }
+            // SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore.
+            case SysCall.SCENE_DEBUG:
+                CommonLib.Scene3DNative.Debug(PopInt(task));
+                break;
+            // VIEW a 5 argomenti: origine (x, y) nella pagina, poi target e fov.
+            case SysCall.SCENE_VIEW_AT:
+            {
+                var fov = PopNum(task); var h = PopInt(task); var w = PopInt(task);
+                var y0 = PopInt(task); var x0 = PopInt(task);
+                CommonLib.Scene3DNative.ViewAt(x0, y0, w, h, fov);
+                break;
+            }
             case SysCall.SCENE_TEXTURE:
             {
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.

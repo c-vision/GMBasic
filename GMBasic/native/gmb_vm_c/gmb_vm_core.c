@@ -5935,6 +5935,27 @@ static void vm_sys_scene_view(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
         (void)gmb_scene_view((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]),
                              vm_world_num(&a[2]));
 }
+/* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
+ * normali). Lo stato e il disegno vivono nel modulo 3D. */
+static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_debug((int64_t)vm_world_num(&a[0]));
+}
+/* SCENE VIEW x, y, w, h, fov (P3, scissor): stessa vista, la copia di PRESENT atterra
+ * nel sotto-rettangolo che parte da (x, y) della pagina 2D, ritagliata ai suoi bordi. */
+static void vm_sys_scene_view_at(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[5];
+    int n = argc > 5 ? 5 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 5)
+        (void)gmb_scene_view_at((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]),
+                                (int64_t)vm_world_num(&a[2]), (int64_t)vm_world_num(&a[3]),
+                                vm_world_num(&a[4]));
+}
 /* SCENE TEXTURE: due forme, un verbo. Numero = scacchiera procedurale, stringa = PNG
  * su disco; decide il TIPO del valore, come sulle altre tre gambe (stessa semantica,
  * nessun lessema). */
@@ -6192,8 +6213,11 @@ static void vm_sys_scene_present(gmb_vm_t* vm, gmb_task_t* task, int code, int a
     if (gmb_scene_present_check() != GMB_3D_OK) return;   /* guardia GPM + frame */
     int w = 0, h = 0;
     const uint32_t* px = gmb_scene_frame(&w, &h);
+    /* origine dichiarata da SCENE VIEW x, y, w, h, fov (0,0 nella forma a tre argomenti) */
+    int dx = 0, dy = 0;
+    gmb_scene_view_origin(&dx, &dy);
     /* copia nel modulo delle pagine; il frame si chiude solo se la copia riesce (M-STATS) */
-    if (px != NULL && gmb_gfx_present_argb(px, w, h) >= 0) gmb_scene_present_done();
+    if (px != NULL && gmb_gfx_present_argb_at(px, w, h, dx, dy) >= 0) gmb_scene_present_done();
 }
 /* SCENE KEY o, t, x, y, z, yaw, pitch, roll (M-KEY): chiave TRS dell'oggetto al tempo t.
  * Otto argomenti in ordine di arrivo (l'oggetto per primo); lo stato e il campionamento
@@ -8082,6 +8106,8 @@ static const vm_sys_row VM_SYS_TBL[] = {
     /* motore 3D — renderer mesh (2026-11-24, P3): comandi SCENE → facciata gmb_scene_* */
     { GMB_SC_SCENE_RESET, vm_sys_scene_reset },
     { GMB_SC_SCENE_VIEW, vm_sys_scene_view },
+    { GMB_SC_SCENE_VIEW_AT, vm_sys_scene_view_at },
+    { GMB_SC_SCENE_DEBUG, vm_sys_scene_debug },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },

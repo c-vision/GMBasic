@@ -2675,6 +2675,141 @@ static int p5_key_bench(int nobj, int nkeys, int rounds)
     return 0;
 }
 
+/* --- scissor della vista (P3): golden della PAGINA, non del target -------- */
+/* `SCENE VIEW x, y, w, h, fov` porta il frame in un sotto-rettangolo della pagina
+ * 2D; la copia vive nel modulo delle pagine, quindi la cattura dal solo target non
+ * potrebbe provarla. Qui si rende lo stesso quad su un target 20x14, si PRESENTa in
+ * una pagina 64x48 all'origine (40, 28) e la golden è quella della PAGINA. Le tre
+ * proprietà sono verificate sui pixel, non a vista: dentro il colore reso, fuori lo
+ * sfondo, oltre il bordo nessuna scrittura; poi i due casi di taglio (pannello che
+ * sborda e pannello interamente fuori pagina).
+ *
+ * Uso: --scissorcheck DIR (confronto) | --scissorbless DIR (scrive la golden). */
+/* Si chiama il VERO `gmb_scene_present` (guardia → copia → chiusura), non una copia
+ * fatta a mano: il gate deve esercitare il wrapper `SCENE PRESENT`, non una sua
+ * imitazione. `libgmb_3d` però porta una PROPRIA copia statica del runtime, quindi la
+ * pagina che PRESENT riempie è quella della dylib: i pixel si leggono con le
+ * `gmb_gfx_canvas_*` prese dalla dylib stessa, altrimenti si guarderebbe una pagina
+ * diversa da quella scritta. Il legame è per basename — `gmb_ffi_dl_open("gmb_3d")`
+ * restituisce l'immagine già caricata (regola dell'istanza unica in gmb_ffi_dl.c),
+ * quindi comandi, PRESENT e lettura della pagina sono una sola immagine. */
+typedef struct {
+    int (*canvas_new)(int, int);
+    int (*canvas_use)(int);            /* 0 = schermo */
+    int (*canvas_clear)(int, int);
+    int (*canvas_get)(int, int, int);
+    int (*canvas_save)(int, const char*);
+} scissor_page_t;
+
+static int scissor_page_bind(scissor_page_t* pg)
+{
+    memset(pg, 0, sizeof(*pg));
+    void* h = gmb_ffi_dl_open("gmb_3d");
+    if (h == NULL) return -1;
+    pg->canvas_new   = (int (*)(int, int))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_new");
+    pg->canvas_use   = (int (*)(int))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_use");
+    pg->canvas_clear = (int (*)(int, int))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_clear");
+    pg->canvas_get   = (int (*)(int, int, int))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_get");
+    pg->canvas_save  = (int (*)(int, const char*))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_save");
+    return (pg->canvas_new && pg->canvas_use && pg->canvas_clear && pg->canvas_get &&
+            pg->canvas_save) ? 0 : -1;
+}
+
+static int run_scissor(const char* dir, const char* rid, double tol, int bless)
+{
+    const int PW = 64, PH = 48, VW = 20, VH = 14, VX = 40, VY = 28;
+    char path[1024];
+    scissor_page_t pg;
+    if (scissor_page_bind(&pg) != 0)
+    { printf("FAIL scissor: pagina della dylib non legata (gmb_gfx_canvas_*)\n"); return 2; }
+    int page = pg.canvas_new(PW, PH);
+    if (page < 0) { printf("FAIL scissor: canvas %dx%d\n", PW, PH); return 2; }
+    pg.canvas_use(page);
+
+    /* Stessa scena del MiniTest: quad rosso che riempie il target. */
+    int rc = 0;
+    if (pg.canvas_clear(page, 1) < 0) rc = -1;
+    const long base = (long)pg.canvas_get(page, 2, 2);
+    if (gmb_scene_reset() != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_view_at(VX, VY, VW, VH, 60.0) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_object(255, 0, 0) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_vertex(-3, -3, 0, 0, 1) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_vertex( 3, -3, 0, 1, 1) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_vertex( 3,  3, 0, 1, 0) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_vertex(-3,  3, 0, 0, 0) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_quad(0, 3, 2, 1) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_camera(0, 0, -3, 0, 0) != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_render() != GMB_3D_OK) rc = -1;
+    if (rc == 0 && gmb_scene_present() != GMB_3D_OK) rc = -1;
+    if (rc != 0) { printf("FAIL scissor: %s\n", gmb_3d_last_error()); return 1; }
+
+    const long in     = (long)pg.canvas_get(page, VX + 1, VY + 1);
+    const long out    = (long)pg.canvas_get(page, 2, 2);
+    const long right  = (long)pg.canvas_get(page, VX + VW - 2, VY + 1);
+    const long beyond = (long)pg.canvas_get(page, VX + VW + 1, VY + 1);
+
+    /* Fotogramma della pagina per la golden (prima dei casi di taglio, che la sporcano). */
+    snprintf(path, sizeof(path), "%s/scissor.%s.png", dir, rid);
+    uint32_t* shot = (uint32_t*)malloc((size_t)PW * PH * sizeof(uint32_t));
+    if (shot == NULL) { printf("FAIL scissor: memoria\n"); return 2; }
+    for (int y = 0; y < PH; y++)
+        for (int x = 0; x < PW; x++)
+            shot[(size_t)y * PW + x] = (uint32_t)pg.canvas_get(page, x, y);
+
+    /* La golden si scrive QUI, prima dei casi di taglio che modificano la pagina. */
+    if (bless)
+    {
+        if (pg.canvas_save(page, path) != 0)
+        { printf("FAIL scissor: salvataggio %s\n", path); free(shot); return 1; }
+        printf("BLESS scissor -> %s\n", path);
+    }
+
+    int ok = 1;
+    if (in == out) { printf("FAIL scissor: il pannello non scrive (dentro == sfondo)\n"); ok = 0; }
+    if (right != in) { printf("FAIL scissor: ultimo pixel del pannello diverso dal reso\n"); ok = 0; }
+    if (beyond == in) { printf("FAIL scissor: la copia sborda oltre il pannello\n"); ok = 0; }
+    if (out != base) { printf("FAIL scissor: PRESENT ha toccato fuori dal pannello\n"); ok = 0; }
+
+    /* Taglio: pannello 20x14 in (56, 42) su 64x48 → restano 8x6, troncati, non
+     * riportati altrove; poi del tutto fuori pagina: nessuna scrittura. */
+    if (gmb_scene_view_at(56, 42, VW, VH, 60.0) != GMB_3D_OK ||
+        gmb_scene_render() != GMB_3D_OK || gmb_scene_present() != GMB_3D_OK)
+    { printf("FAIL scissor: taglio (%s)\n", gmb_3d_last_error()); free(shot); return 1; }
+    long last = (long)pg.canvas_get(page, PW - 1, PH - 1);
+    /* (5,5): fuori da entrambi i pannelli, quindi deve essere ancora sfondo. */
+    long untouched = (long)pg.canvas_get(page, 5, 5);
+    if (last != in) { printf("FAIL scissor: l'ultimo pixel della pagina non e' il pannello\n"); ok = 0; }
+    if (untouched != base) { printf("FAIL scissor: il taglio ha scritto dove non doveva\n"); ok = 0; }
+
+    if (pg.canvas_clear(page, 1) < 0) ok = 0;
+    if (gmb_scene_view_at(70, 50, VW, VH, 60.0) != GMB_3D_OK ||
+        gmb_scene_render() != GMB_3D_OK || gmb_scene_present() != GMB_3D_OK)
+    { printf("FAIL scissor: fuori pagina (%s)\n", gmb_3d_last_error()); free(shot); return 1; }
+    if ((long)pg.canvas_get(page, VX + 1, VY + 1) != base)
+    { printf("FAIL scissor: un pannello fuori pagina ha scritto\n"); ok = 0; }
+
+    if (bless) { free(shot); return ok ? 0 : 1; }
+
+    size_t len = 0;
+    unsigned char* raw = read_file(path, &len);
+    if (!raw) { printf("GOLDEN scissor rid=%s SKIP (assente: %s)\n", rid, path); free(shot); return ok ? 0 : 1; }
+    uint32_t* gp = NULL; int gw = 0, gh = 0;
+    if (png_decode(raw, len, &gp, &gw, &gh) != 0 || !gp)
+    { free(raw); printf("GOLDEN scissor rid=%s SKIP (PNG illeggibile)\n", rid); free(shot); return ok ? 0 : 1; }
+    free(raw);
+    if (gw != PW || gh != PH)
+    { printf("GOLDEN scissor rid=%s DIFF (dimensioni %dx%d vs %dx%d)\n", rid, gw, gh, PW, PH); free(gp); free(shot); return 1; }
+    long n = 0;
+    for (size_t k = 0; k < (size_t)PW * PH; k++)
+        if ((gp[k] & 0xFFFFFFu) != (shot[k] & 0xFFFFFFu)) n++;
+    double pct = 100.0 * (double)n / (double)(PW * PH);
+    int good = (pct <= tol);
+    printf("GOLDEN scissor rid=%s total=%d diff=%ld pct=%.3f%% tol=%.2f%% %s\n",
+           rid, PW * PH, n, pct, tol, good ? "OK" : "DIFF");
+    free(gp); free(shot);
+    return (good && ok) ? 0 : 1;
+}
+
 /* --- main ---------------------------------------------------------------- */
 
 static void usage(void)
@@ -2709,7 +2844,9 @@ static void usage(void)
            "  --tris N = N triangoli dichiarati (12 per box) in griglia frontale\n"
            "  --bench-key = tempo di dichiarazione di N oggetti x K chiavi (--keys, default 32)\n"
            "  --world FILE = valida un documento .gmbscene con il LOADER VERO (kind sectors, P8)\n"
-           "  --mesh FILE = valida un documento .gmbscene kind:\"mesh\" con il LOADER VERO (P8)\n");
+           "  --mesh FILE = valida un documento .gmbscene kind:\"mesh\" con il LOADER VERO (P8)\n"
+           "  --scissorcheck DIR = GREEN del scissor di VIEW: pannello 3D in una pagina 2D (P3)\n"
+           "  --scissorbless DIR = scrive la golden <dir>/scissor.<rid>.png\n");
 }
 
 /* --- --world FILE: valida un documento con il LOADER VERO (tooling P8) ---
@@ -3020,6 +3157,7 @@ int main(int argc, char** argv)
     double tol = 0.0;
     int bench = 0, frames = 120;
     int cullcheck = 0, interactcheck = 0, raycheck = 0, statscheck = 0, keycheck = 0, lodcheck = 0, instcheck = 0, skincheck = 0, bench_scene = 0, objects = 500, bw = 640, bh = 360;
+    int scissorcheck = 0, scissorbless = 0;
     int bench_key = 0, keys = 32, rounds = 5;
     int audiocheck = 0;
     int meshcheck = 0;
@@ -3055,6 +3193,8 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--skincheck")) skincheck = 1;
         else if (!strcmp(argv[i], "--audiocheck")) audiocheck = 1;
         else if (!strcmp(argv[i], "--meshcheck") && i + 1 < argc) { meshcheck = 1; meshdir = argv[++i]; }
+        else if (!strcmp(argv[i], "--scissorcheck") && i + 1 < argc) { scissorcheck = 1; dir = argv[++i]; }
+        else if (!strcmp(argv[i], "--scissorbless") && i + 1 < argc) { scissorbless = 1; dir = argv[++i]; }
         else if (!strcmp(argv[i], "--bench-scene")) bench_scene = 1;
         else if (!strcmp(argv[i], "--bench-key")) bench_key = 1;
         else if (!strcmp(argv[i], "--keys") && i + 1 < argc) keys = atoi(argv[++i]);
@@ -3082,6 +3222,8 @@ int main(int argc, char** argv)
     if (skincheck) return run_p5_skin();
     if (audiocheck) return run_p6_audio();
     if (meshcheck) return run_p8_mesh(meshdir);
+    if (scissorcheck) return run_scissor(dir, rid, tol, 0);
+    if (scissorbless) return run_scissor(dir, rid, tol, 1);
     if (bench_key) return p5_key_bench(objects, keys, rounds);
     if (bench_scene)
     {

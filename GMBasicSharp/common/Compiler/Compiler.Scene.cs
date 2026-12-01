@@ -14,7 +14,8 @@ public sealed partial class Compiler
         TokenKind.SceneReset => SysCall.SCENE_RESET,
         // SCENE v2: azzera geometria e thing (camera e impostazioni restano).
         TokenKind.SceneClear => SysCall.SCENE_CLEAR,
-        TokenKind.SceneView => SysCall.SCENE_VIEW,
+        // VIEW: 5 argomenti = origine (x, y) della copia nella pagina 2D + w, h, fov.
+        TokenKind.SceneView => argc == 5 ? SysCall.SCENE_VIEW_AT : SysCall.SCENE_VIEW,
         // TEXTURE a due argomenti = slot + sorgente: la variante stringa la sceglie il
         // chiamante (VisitSceneCommandStatement), perché qui l'arità da sola non basta.
         TokenKind.SceneTexture => SysCall.SCENE_TEXTURE,
@@ -65,6 +66,7 @@ public sealed partial class Compiler
         TokenKind.SceneThingTrans => SysCall.SCENE_THING_TRANS,
         TokenKind.SceneThingMove => SysCall.SCENE_THING_MOVE,
         TokenKind.SceneAa => SysCall.SCENE_AA,
+        TokenKind.SceneDebug => SysCall.SCENE_DEBUG,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

@@ -683,6 +683,11 @@ public enum SysCall : ushort
     SCENE_THING_LIGHT = 571,       // (n, livello)                     → gmb_scene_thing_light
     SCENE_THING_TRANS = 572,       // (n, on)                          → gmb_scene_thing_trans
     SCENE_THING_MOVE = 573,        // (n, dx, dy, dz)                  → gmb_scene_thing_move
+    // Scissor della vista (P3, §4.2): stessa VIEW, forma a 5 argomenti = origine nella
+    // pagina 2D + target. In coda: nessun codice esistente si rinumera.
+    SCENE_VIEW_AT = 574,           // (x, y, w, h, fov)                → gmb_scene_view_at
+    // Overlay diagnostico (M-DEBUG): wireframe, frustum, normali.
+    SCENE_DEBUG = 575,             // (modo 0..3)                      → gmb_scene_debug
 }
 
 /// <summary>

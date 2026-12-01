@@ -302,6 +302,11 @@ const uint32_t* gmb_gfx_visible_pixels(int* out_w, int* out_h);
  * sinistra, ritagliata alle due dimensioni, nessuna scalatura. Ritorna i pixel copiati,
  * -1 se non c'è una pagina (o argomenti non validi). Non tocca SDL. */
 int gmb_gfx_present_argb(const uint32_t* src, int w, int h);
+/* Stessa copia, ma a un'ORIGINE (dx, dy) nella pagina e con scissor ai bordi: la regione
+ * che sborda viene troncata, non scalata e non wrappata. dx, dy >= 0. È la copia che usa
+ * `SCENE PRESENT` quando `SCENE VIEW x, y, w, h, fov` ha dichiarato una destinazione.
+ * Ritorna i pixel copiati (0 se il rettangolo è interamente fuori pagina), -1 su errore. */
+int gmb_gfx_present_argb_at(const uint32_t* src, int w, int h, int dx, int dy);
 
 /* ---- Screenshot (verifica headless) ---- */
 /* Salva la pagina attiva come PNG. Ritorna 0 ok, -1 errore. */

@@ -948,20 +948,29 @@ double gmb_gfx_canvas_op(const char* op, const double* a, int nargs, const char*
  * vivono qui, quindi la copia vive qui (§0bis): il 3D espone solo il proprio target
  * (`gmb_scene_frame`) e le quattro gambe chiamano questa funzione. 1:1 dall'angolo in
  * alto a sinistra, ritagliata alle due dimensioni: nessuna scalatura implicita. */
-int gmb_gfx_present_argb(const uint32_t* src, int w, int h)
+int gmb_gfx_present_argb_at(const uint32_t* src, int w, int h, int dx, int dy)
 {
-    if (src == NULL || w <= 0 || h <= 0) return -1;
+    if (src == NULL || w <= 0 || h <= 0 || dx < 0 || dy < 0) return -1;
     gmb_gfx_page_t* p = active_page();
     if (p == NULL || !p->in_use || p->pixels == NULL) return -1;
-    int cw = (w < p->w) ? w : p->w;
-    int ch = (h < p->h) ? h : p->h;
+    /* SCISSOR ai bordi della pagina: si tronca il rettangolo, non si scala e non si
+     * wrappa (una riga che sborda non finisce nella riga sotto). */
+    int cw = w, ch = h;
+    if (dx >= p->w || dy >= p->h) return 0;   /* interamente fuori: nulla da copiare */
+    if (dx + cw > p->w) cw = p->w - dx;
+    if (dy + ch > p->h) ch = p->h - dy;
     for (int y = 0; y < ch; y++)
     {
         const uint32_t* s = src + (size_t)y * (size_t)w;
-        uint32_t* d = p->pixels + (size_t)y * (size_t)p->w;
+        uint32_t* d = p->pixels + (size_t)(dy + y) * (size_t)p->w + (size_t)dx;
         for (int x = 0; x < cw; x++) d[x] = s[x] & 0xFFFFFFu;
     }
     return cw * ch;
+}
+
+int gmb_gfx_present_argb(const uint32_t* src, int w, int h)
+{
+    return gmb_gfx_present_argb_at(src, w, h, 0, 0);
 }
 
 const uint32_t* gmb_gfx_visible_pixels(int* out_w, int* out_h)

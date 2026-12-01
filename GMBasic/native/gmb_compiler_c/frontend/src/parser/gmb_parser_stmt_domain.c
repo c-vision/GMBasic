@@ -225,6 +225,8 @@ static int gmb_p_scene_verb_tk(const char* v)
         { "FAR", GMB_TOK_SceneFar }, { "SKY", GMB_TOK_SceneSky },
         { "COLORMAP", GMB_TOK_SceneColormap }, { "THING", GMB_TOK_SceneThing },
         { "AA", GMB_TOK_SceneAa },
+        /* Overlay diagnostico del rasterizzatore (wireframe/frustum/normali). */
+        { "DEBUG", GMB_TOK_SceneDebug },
         /* SCENE PICK on|off: buffer di id additivo (lettura SCENE.PICK). */
         { "PICK", GMB_TOK_ScenePick },
         /* P5: superficie interattiva. ZONE è anche lettura (SCENE.ZONE). */

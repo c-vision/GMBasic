@@ -83,7 +83,9 @@ public sealed partial class Parser
         {
             TokenKind.SceneReset => SceneCmd(command, SceneNoArgs(parser, "SCENE RESET non accetta argomenti")),
             TokenKind.SceneClear => SceneCmd(command, SceneNoArgs(parser, "SCENE CLEAR non accetta argomenti")),
-            TokenKind.SceneView => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE VIEW w, h, fov")),
+            // VIEW: 3 = target e fov; 5 = in più l'origine (x, y) nella pagina 2D (scissor).
+            TokenKind.SceneView => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE VIEW w, h, fov | x, y, w, h, fov", 3, 5)),
             // TEXTURE: 1 argomento = texture corrente; 2 = slot (1..8) e sorgente.
             TokenKind.SceneTexture => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE TEXTURE celle | \"file.png\" | n, <sorgente>", 1, 2)),
@@ -114,6 +116,8 @@ public sealed partial class Parser
                 => SceneCmd(command, SceneFlagArg(parser, "SCENE SMOOTH|ALPHA|TWOSIDED|AA on|off")),
             // Buffer di id per pixel: un flag ON/OFF, additivo e spento di default.
             TokenKind.ScenePick => SceneCmd(command, SceneFlagArg(parser, "SCENE PICK on|off")),
+            // Overlay diagnostico: 0 spento, 1 wireframe, 2 +frustum, 3 +normali.
+            TokenKind.SceneDebug => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE DEBUG 0..3")),
             // P4: lampada puntiforme (6 argomenti) o spot (10), fog, FAR, cielo,
             // colormap a 32 livelli e thing.
             TokenKind.SceneLamp => SceneCmd(command, SceneArgsOneOf(parser,
@@ -202,6 +206,7 @@ public sealed partial class Parser
         "COLORMAP" => TokenKind.SceneColormap,
         "THING" => TokenKind.SceneThing,
         "AA" => TokenKind.SceneAa,
+        "DEBUG" => TokenKind.SceneDebug,
         "PICK" => TokenKind.ScenePick,
         "ZONE" => TokenKind.SceneZone,
         "PLAYER" => TokenKind.ScenePlayer,

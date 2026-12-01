@@ -428,6 +428,29 @@ double gmb_world_ceil(int sector);
  */
 int64_t gmb_scene_reset(void);                       /* azzera geometria e camera */
 int64_t gmb_scene_view(int64_t w, int64_t h, double fov_deg);   /* target + fov */
+/* `SCENE VIEW x, y, w, h, fov` — stesso target della forma a 3 argomenti, ma il frame
+ * viene PRESENTato nel sotto-rettangolo che parte da (x, y) della pagina 2D attiva; la
+ * copia e' ritagliata (scissor) ai bordi della pagina. x, y >= 0; 0,0 equivale alla
+ * forma a 3 argomenti. Serve a split-screen e ai pannelli 3D/HUD dentro una pagina. */
+int64_t gmb_scene_view_at(int64_t x, int64_t y, int64_t w, int64_t h, double fov_deg);
+/* Origine (x, y) impostata da VIEW, la legge chi fa la copia fuori da questo modulo. */
+void gmb_scene_view_origin(int* x, int* y);
+
+/* `SCENE DEBUG 0..3` — overlay diagnostico del rasterizzatore, cumulativo:
+ *   0 = spento (byte identici a prima);
+ *   1 = wireframe: i bordi dei triangoli effettivamente disegnati (dopo clip e cull);
+ *   2 = 1 + frustum: gli spigoli del tronco di vista della camera;
+ *   3 = 2 + normali: un segmento per vertice lungo la normale (solo mesh con normali).
+ * L'overlay non scrive la profondità e non altera la rasterizzazione normale, quindi un
+ * difetto (buco, back-face sbagliata, clip, winding) si vede nel frame invece di essere
+ * dedotto dai contatori. Colore: verde wireframe, ciano frustum, magenta normali. */
+int64_t gmb_scene_debug(int64_t mode);
+void gmb_3d_debug_set(int mode);
+int  gmb_3d_debug_mode(void);
+/* Spigoli del tronco di vista (near 0.1, far di visualizzazione 20), proiettati con la
+ * stessa camera del frame. Chiamata da RENDER quando il modo >= 2. */
+void gmb_3d_debug_frustum(gmb_3d_target_t* t, const float eye[3], const float fwd[3],
+                           double fov_deg, float aspect);
 /* Chiude/libera il target di render (VIEW) senza toccare geometria/camera: usato dagli
  * harness per riportare il processo allo stato di una gamba "fresca" (il target, come i
  * flag AA/PICK, sopravvive di proposito a SCENE RESET). Non è un comando BASIC. */

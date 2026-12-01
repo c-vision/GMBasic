@@ -2675,4 +2675,5 @@ public enum TokenKind
     SceneThingLight,    // SCENE THING LIGHT n, livello
     SceneThingTrans,    // SCENE THING TRANS n, on|off
     SceneThingMove,     // SCENE THING MOVE n, dx, dy, dz
+    SceneDebug,         // SCENE DEBUG 0..3 — overlay: wireframe, frustum, normali
 }

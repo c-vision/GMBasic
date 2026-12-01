@@ -19,7 +19,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 |---|---|---|
 | Comando | `SCENE RESET` | azzera geometria, oggetti e camera |
 | Comando | `SCENE CLEAR` | azzera geometria, oggetti, raggi, piste e skin (camera e impostazioni restano) |
-| Comando | `SCENE VIEW w, h, fov` | crea il target `w×h` e imposta il campo visivo **verticale** |
+| Comando | `SCENE VIEW w, h, fov` / `SCENE VIEW x, y, w, h, fov` | crea il target `w×h`, imposta il campo visivo **verticale** e, nella forma a cinque argomenti, la **destinazione** nella pagina 2D |
 | Comando | `SCENE TEXTURE celle` | texture a scacchi procedurale (1…64 celle) |
 | Comando | `SCENE TEXTURE "file.png"` | texture da un PNG su disco (stesso verbo, argomento stringa) |
 | Comando | `SCENE TEXTURE n, <sorgente>` | carica lo **slot** `n` (`1…8`) e lo rende corrente |
@@ -130,6 +130,37 @@ PRINT SCENE.VERTS(), SCENE.TRIS()   ' 0, 0
 Alloca (o rialloca) il target `w×h` e lo riempie col fondo della scena (`0x0F1729`). `fov` è il
 campo visivo **verticale** in gradi: valori validi `1 < fov < 179`, altrimenti il comando è
 rifiutato e **il target precedente resta quello di prima**. Il rapporto d'aspetto è `w / h`.
+
+#### Forma a cinque argomenti — `SCENE VIEW x, y, w, h, fov` (scissor)
+
+Stesso target e stesso campo visivo della forma a tre; in più dichiara **dove** il frame atterra
+nella pagina 2D: `PRESENT` lo copia in un sotto-rettangolo che parte da `(x, y)`, ritagliato
+(**scissor**) ai bordi della pagina. `x, y` devono essere `0…8192`; `0, 0` equivale alla forma a
+tre argomenti. La rasterizzazione non cambia: il target resta `w×h` e il clip del frustum è lo
+stesso — cambia solo la destinazione della copia.
+
+```basic
+CANVAS NEW 320, 180 INTO pg : CANVAS USE pg
+CANVAS CLEAR pg, 1
+
+' pannello principale a tutto schermo
+SCENE VIEW 0, 0, 320, 180, 55
+SCENE RENDER : SCENE PRESENT
+
+' pannello HUD 3D in basso a destra: 96x54, sopra il primo
+SCENE VIEW 220, 122, 96, 54, 70
+SCENE RENDER : SCENE PRESENT      ' scrive SOLO il rettangolo (220,122)-(315,175)
+```
+
+Semantica del ritaglio: un pannello che sborda a destra o in basso viene **troncato** (la parte
+che non entra non è disegnata e non "va a capo" altrove); un pannello interamente fuori pagina
+non scrive nulla e non è un errore. Serve a split-screen, minimappe e HUD 3D dentro una pagina
+condivisa con la grafica 2D. La destinazione fa parte della **vista**, non del target: `RESET`
+la riporta a `(0, 0)`, `SCENE CLEAR` no.
+
+Prove: `shared/minitests/3d/scene_view_scissor.bas` (valori attesi, quattro gambe) e la golden
+della pagina `shared/minitests/3d/golden/scissor.<rid>.png` (`gmb_3d_oracle --scissorcheck`,
+nel gate `tools/sh/check_3d_oracle.sh`).
 
 ### `SCENE TEXTURE celle` / `SCENE TEXTURE "file.png"`
 
@@ -701,7 +732,8 @@ LINE (1, 1)-(318, 1), 3    ' HUD 2D disegnato SOPRA
 vuoto senza nessun errore:
 
 1. `SCENE RENDER` scrive nel **target** del 3D;
-2. `SCENE PRESENT` copia il target nella pagina 2D (dall'angolo in alto a sinistra);
+2. `SCENE PRESENT` copia il target nella pagina 2D (dall'angolo in alto a sinistra, oppure in
+   `(x, y)` se la vista è stata dichiarata con `SCENE VIEW x, y, w, h, fov`);
 3. i comandi 2D successivi disegnano **sopra** il 3D, sulla stessa pagina.
 
 Un `PRESENT` prima del primo `RENDER` è rifiutato: senza target non c'è niente da copiare. Un
@@ -712,7 +744,8 @@ volte di fila dà lo stesso risultato della prima (il target non è cambiato).
 #### Copia 1:1, nessuna scalatura
 
 La copia è **pixel per pixel** con lo stesso formato (il target e le pagine contengono lo stesso
-valore `0x00RRGGBB`), **dall'angolo in alto a sinistra** e **ritagliata** alle due dimensioni più
+valore `0x00RRGGBB`), **dall'origine della vista** (in alto a sinistra con `VIEW w, h, fov`;
+in `(x, y)` con `VIEW x, y, w, h, fov`) e **ritagliata** alle due dimensioni più
 piccole: se il target è `8×8` in una pagina `16×16`, riempie solo l'angolo in alto a sinistra e
 il resto della pagina resta quello che c'era prima. Non c'è uno "stiramento" implicito: per
 occupare tutta la pagina il target deve avere le **stesse dimensioni** (`SCENE VIEW` con la
@@ -878,6 +911,61 @@ PRINT "p="; SCENE.SOUNDPAN(2)                  ' p≈ 0.97
 
 MiniTest: `shared/minitests/3d/scene_sound.bas`, con gli stessi valori su C99Native, IL, PCode e
 VM/C.
+
+---
+
+### `SCENE DEBUG 0..3`
+
+Accende un **overlay diagnostico** sul frame: serve a vedere i difetti del rasterizzatore in
+un fotogramma invece di dedurli dal confronto fra golden. I modi sono cumulativi.
+
+| Modo | Che cosa aggiunge | Colore |
+|---|---|---|
+| `0` | niente (spento, default) | — |
+| `1` | wireframe: **bordi dei triangoli effettivamente disegnati** | verde `0x00FF00` |
+| `2` | `1` + **frustum**: il tronco di vista in un diagramma in basso a destra | ciano `0x00FFFF` |
+| `3` | `2` + **normali**: un segmento per vertice lungo la normale (mezze unità) | magenta `0xFF00FF` |
+
+Perché il wireframe sta **dentro** il rasterizzatore e non in un pass separato: disegna il
+bordo di ogni triangolo che ha superato clip, near/far, back-face cull e far-plane, cioè gli
+stessi triangoli che hanno scritto i pixel. Un wireframe costruito dalla geometria dichiarata
+mostrerebbe i triangoli *attesi*, e nasconderebbe proprio il difetto da cercare (un buco, una
+faccia scartata, un clip sbagliato).
+
+Tre proprietà che rendono il modo utilizzabile:
+
+* **non altera la rasterizzazione**: l'overlay non scrive la profondità, quindi i triangoli
+  successivi restano correttamente visibili; con `SCENE DEBUG 0` il frame è **identico** a
+  prima (vedi il MiniTest, che confronta l'hash di andata e ritorno);
+* **non conta**: `SCENE.DRAWN()`, `SCENE.TRIS()` e `SCENE.PIXELS()` non cambiano — l'overlay è
+  diagnostica, non geometria, e non falsa le misure;
+* **non si salva nello stato della scena**: non tocca materiali, oggetti o camera. È però
+  un'impostazione di visualizzazione e **sopravvive a `SCENE RESET`** (come `SMOOTH`, `ALPHA`,
+  `AA`): spegnerla è compito di `SCENE DEBUG 0`.
+
+Il frustum si guarda **da fuori**, in un diagramma (piramide con l'apice nell'occhio) che occupa
+il quadrato in basso a destra: proiettato con la camera stessa, il tronco degenererebbe sempre
+nel **bordo del frame**, perché le facce laterali passano per l'occhio e per gli spigoli del
+frame — un rettangolo che sembra una cornice e non dice niente. Il tronco del diagramma è
+**near 0.1 / far 20**: il far è quello di visualizzazione, non il `SCENE FAR` della nebbia, così
+la piramide sta nel riquadro. Le normali esistono solo per le mesh che le dichiarano (vertici
+`SCENE VERTEX` a 8 argomenti, o `SCENE BOX`): senza normali il modo 3 è il modo 2.
+
+```
+SCENE DEBUG 1                 ' un difetto si guarda
+SCENE RENDER
+SCENE SAVE "Wire.png"
+SCENE DEBUG 3
+SCENE RENDER
+SCENE SAVE "Normali.png"
+SCENE DEBUG 0                 ' si torna esattamente al frame di prima
+SCENE RENDER
+```
+
+Sample: `Samples3D/DebugViews.bas`, che salva un PNG per ciascuno dei quattro modi.
+MiniTest: `shared/minitests/3d/scene_debug.bas` — quattro hash distinti, ritorno a `0`
+identico all'hash di partenza, contatori invariati, scan della riga centrale che trova il
+verde del wireframe, e `h3 <> h2` (le normali disegnano davvero).
 
 ---
 
@@ -1294,7 +1382,7 @@ non un comando a metà.
 
 | Verbo | Regola | Messaggio |
 |---|---|---|
-| `VIEW` | `w`,`h` 1..8192; `fov` 1..179 e finito | `SCENE VIEW: …` |
+| `VIEW` | `w`,`h` 1..8192; `x`,`y` 0..8192 (forma a 5); `fov` 1..179 e finito | `SCENE VIEW: …` |
 | `TEXTURE` | celle 1..64; PNG leggibile, max 4096 per lato | `SCENE TEXTURE: …` |
 | `TEXTURE` (slot) | slot `1…8`; sorgente come sopra | `SCENE TEXTURE: slot tra 1 e 8` |
 | `VERTEX`/`BOX`/`OBJPOS`/`CAMERA` | coordinate finite; serve un oggetto corrente | `SCENE …: coordinate non finite` / `… serve un oggetto corrente` |

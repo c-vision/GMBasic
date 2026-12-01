@@ -30,11 +30,29 @@ public sealed partial class IlProgramCompiler
                 return;
 
             case TokenKind.SceneView:
-                RequireSceneArgs(stmt, 3, "SCENE VIEW w, h, fov");
+                // Due forme, un verbo: 3 = target e fov; 5 = anche l'origine (x, y) della
+                // copia nella pagina 2D (scissor ai bordi).
+                if (a.Length == 5)
+                {
+                    EmitInt64Argument(a[0]);
+                    EmitInt64Argument(a[1]);
+                    EmitInt64Argument(a[2]);
+                    EmitInt64Argument(a[3]);
+                    EmitDoubleArgument(a[4]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneViewAt)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 3, "SCENE VIEW w, h, fov | x, y, w, h, fov");
                 EmitInt64Argument(a[0]);
                 EmitInt64Argument(a[1]);
                 EmitDoubleArgument(a[2]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneView)));
+                return;
+
+            case TokenKind.SceneDebug:
+                RequireSceneArgs(stmt, 1, "SCENE DEBUG 0..3");
+                EmitInt64Argument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneDebug)));
                 return;
 
             case TokenKind.SceneTexture:

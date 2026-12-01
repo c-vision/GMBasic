@@ -196,6 +196,10 @@ typedef gmb_3d_scene_thing_rt gmb_scene_thing_t;
 
 static gmb_3d_target_t g_scene_target;   /* argb != NULL = target allocato */
 static double  g_scene_fov = 60.0;
+/* Destinazione nella pagina 2D attiva (SCENE VIEW a 5 argomenti). 0,0 = forma a tre
+ * argomenti: la copia di PRESENT parte dall'angolo in alto a sinistra, come sempre. */
+static int     g_scene_view_dx = 0;
+static int     g_scene_view_dy = 0;
 static float   g_scene_eye[3] = { 0.0f, 1.5f, 6.0f };
 static float   g_scene_yaw = 0.0f, g_scene_pitch = 0.0f;
 /* Buffer della geometria: puntatori e capacità stanno in `g_scene` (vedi sopra). */
@@ -403,6 +407,8 @@ int64_t gmb_scene_reset(void)
     g_scene_pitch = 0.0f;
     gmb_3d_actor_reset();   /* corpo ai default M-PLAYER, zone azzerate */
     g_scene_fov = 60.0;
+    g_scene_view_dx = 0;   /* la destinazione appartiene alla vista, non al target */
+    g_scene_view_dy = 0;
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -416,10 +422,15 @@ int64_t gmb_scene_target_close(void)
     return GMB_3D_OK;
 }
 
-int64_t gmb_scene_view(int64_t w, int64_t h, double fov_deg)
+/* Unica sede della vista: la forma a tre argomenti è quella a cinque con origine 0,0.
+ * `x, y` non toccano il target né la rasterizzazione: dicono solo DOVE la copia di
+ * PRESENT atterra nella pagina 2D (sotto-rettangolo, scissor ai bordi della pagina). */
+int64_t gmb_scene_view_at(int64_t x, int64_t y, int64_t w, int64_t h, double fov_deg)
 {
     if (w <= 0 || h <= 0 || w > 8192 || h > 8192)
         return g_scene_err("SCENE VIEW: w e h devono essere tra 1 e 8192");
+    if (x < 0 || y < 0 || x > 8192 || y > 8192)
+        return g_scene_err("SCENE VIEW: x e y devono essere tra 0 e 8192");
     if (!isfinite(fov_deg))
         return g_scene_err("SCENE VIEW: fov deve essere un numero finito");
     if (fov_deg <= 1.0 || fov_deg >= 179.0)
@@ -427,9 +438,35 @@ int64_t gmb_scene_view(int64_t w, int64_t h, double fov_deg)
     int rc = gmb_3d_target_alloc(&g_scene_target, (int)w, (int)h);
     if (rc != GMB_3D_OK) return rc;
     g_scene_fov = fov_deg;
+    g_scene_view_dx = (int)x;
+    g_scene_view_dy = (int)y;
     rc = gmb_3d_target_clear(&g_scene_target, GMB_SCENE_BG, 0.0f);
     if (rc != GMB_3D_OK) return rc;
     return gmb_scene_pick_attach(&g_scene_target);   /* SCENE PICK acceso: id della nuova dimensione */
+}
+
+int64_t gmb_scene_view(int64_t w, int64_t h, double fov_deg)
+{
+    return gmb_scene_view_at(0, 0, w, h, fov_deg);
+}
+
+void gmb_scene_view_origin(int* x, int* y)
+{
+    if (x) *x = g_scene_view_dx;
+    if (y) *y = g_scene_view_dy;
+}
+
+/* SCENE DEBUG 0..3 — overlay diagnostico (P3 §4.3). Lo stato e il disegno vivono nel
+ * modulo del rasterizzatore (`gmb_3d_frame.c`): qui solo la superficie del comando e la
+ * validazione. È un'impostazione di visualizzazione, quindi sopravvive a RESET come i
+ * flag di materiale; `SCENE DEBUG 0` la spegne. */
+int64_t gmb_scene_debug(int64_t mode)
+{
+    if (mode < 0 || mode > 3)
+        return g_scene_err("SCENE DEBUG: modo 0..3 (0 spento, 1 wireframe, 2 +frustum, 3 +normali)");
+    gmb_3d_debug_set((int)mode);
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
 }
 
 /* Sostituzione ATOMICA della texture corrente, unica sede: la usano la
@@ -1264,6 +1301,13 @@ int64_t gmb_scene_render(void)
         }
     }
 
+    /* SCENE DEBUG 2+: spigoli del tronco di vista, disegnati DOPO la scena (overlay
+     * sempre visibile: niente depth test). L'hash qui sotto li include, così un test
+     * può provare che il modo è cambiato senza guardare i pixel a mano. */
+    if (gmb_3d_debug_mode() >= 2)
+        gmb_3d_debug_frustum(&g_scene_target, g_scene_eye, fwd, g_scene_fov,
+                             (float)g_scene_target.w / (float)g_scene_target.h);
+
     /* FNV-1a del frame: due render identici devono dare lo stesso numero. */
     uint64_t h = 1469598103934665603ull;
     const size_t np = (size_t)g_scene_target.w * (size_t)g_scene_target.h;
@@ -1347,7 +1391,7 @@ int64_t gmb_scene_present(void)
     int w = 0, h = 0;
     const uint32_t* px = gmb_scene_frame(&w, &h);
     if (px == NULL) return GMB_3D_E_ARG;
-    if (gmb_gfx_present_argb(px, w, h) < 0)
+    if (gmb_gfx_present_argb_at(px, w, h, g_scene_view_dx, g_scene_view_dy) < 0)
     {
         gmb_3d_set_error("SCENE PRESENT: nessuna pagina 2D attiva (SCREEN o CANVAS USE prima)");
         return GMB_3D_E_ARG;

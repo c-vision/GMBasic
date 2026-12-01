@@ -37,6 +37,15 @@
 #define GMB_DL_SYM(handle,name) dlsym((handle), (name))
 #endif
 
+/* Enumerazione delle immagini GIA' caricate nel processo: serve alla regola
+ * dell'istanza unica (vedi ffi_dl_open_loaded). macOS = dyld, Linux = dl_iterate_phdr,
+ * Windows = GetModuleHandleA sul nome del modulo. */
+#if defined(__APPLE__)
+#include <mach-o/dyld.h>
+#elif defined(__linux__) || defined(__FreeBSD__)
+#include <link.h>
+#endif
+
 #define GMB_FFI_DL_CACHE_MAX 64
 
 /* Cache path -> handle (2026-11-07, banco FFI). Senza cache OGNI chiamata FFI rifaceva
@@ -420,6 +429,82 @@ void gmb_ffi_dl_set_quiet(int quiet) { g_ffi_quiet = quiet; }
  * (.dylib/.so/.dll native). dlopen/LoadLibrary NON possono caricare assembly .NET
  * (managed): falliscono con errore OS (es. ERROR_BAD_EXE_FORMAT su Windows). Il
  * runtime C non carica MAI codice gestito — nessun ponte C→C#. */
+/* --- Regola dell'istanza unica (2026-12-01) -------------------------------
+ * Se nel processo c'è GIA' un'immagine con questo basename — tipicamente perché
+ * l'eseguibile la linka (`libgmb_3d` nei programmi C99Native e nell'oracolo) — un
+ * `DECLARE ... LIB "nome"` deve risolvere QUELLA. Caricarne una seconda copia dello
+ * stesso file da un altro path (cache utente in rpath, `~/.gmbasic/libs`) non è
+ * "ricaricare": è duplicare lo stato. Caso reale: `SCENE.xxx()` finiva sull'immagine
+ * di `~/.gmbasic` mentre i comandi `SCENE ...` chiamavano quella della build, quindi
+ * `g_scene` era DUE volte e fuori dal repo le letture vedevano una scena vuota.
+ * Il match è per BASENAME (non per path): due build della stessa libreria in posti
+ * diversi sono la stessa libreria per il programma, e il suo stato è uno solo. */
+#if defined(__APPLE__)
+static const char* ffi_dl_loaded_path(const char* want, char* out, size_t cap)
+{
+    uint32_t n = _dyld_image_count();
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const char* img = _dyld_get_image_name(i);
+        if (img == NULL || *img == '\0') continue;
+        char base[128];
+        gmb_ffi_dl_basename(img, base, sizeof(base));
+        if (strcmp(base, want) == 0) { snprintf(out, cap, "%s", img); return out; }
+    }
+    return NULL;
+}
+#elif defined(__linux__) || defined(__FreeBSD__)
+typedef struct { const char* want; char* out; size_t cap; int found; } ffi_dl_scan_t;
+static int ffi_dl_scan_cb(struct dl_phdr_info* info, size_t size, void* data)
+{
+    (void)size;
+    ffi_dl_scan_t* s = (ffi_dl_scan_t*)data;
+    if (info->dlpi_name == NULL || info->dlpi_name[0] == '\0') return 0;
+    char base[128];
+    gmb_ffi_dl_basename(info->dlpi_name, base, sizeof(base));
+    if (strcmp(base, s->want) == 0)
+    {
+        snprintf(s->out, s->cap, "%s", info->dlpi_name);
+        s->found = 1;
+        return 1;
+    }
+    return 0;
+}
+static const char* ffi_dl_loaded_path(const char* want, char* out, size_t cap)
+{
+    ffi_dl_scan_t s = { want, out, cap, 0 };
+    dl_iterate_phdr(ffi_dl_scan_cb, &s);
+    return s.found ? out : NULL;
+}
+#else
+static const char* ffi_dl_loaded_path(const char* want, char* out, size_t cap)
+{
+    (void)want; (void)out; (void)cap;
+    return NULL;
+}
+#endif
+
+static void* ffi_dl_open_loaded(const char* path)
+{
+    char want[128];
+    gmb_ffi_dl_basename(path, want, sizeof(want));
+    if (want[0] == '\0') return NULL;
+#if defined(_WIN32) || defined(_WIN64)
+    char mod[128];
+    snprintf(mod, sizeof(mod), "lib%s.dll", want);
+    HMODULE m = GetModuleHandleA(mod);
+    if (m == NULL) { snprintf(mod, sizeof(mod), "%s.dll", want); m = GetModuleHandleA(mod); }
+    return (void*)m;
+#else
+    char img[4096];
+    const char* found = ffi_dl_loaded_path(want, img, sizeof(img));
+    if (found == NULL) return NULL;
+    /* dlopen di un path già caricato restituisce lo STESSO handle: nessuna seconda
+     * immagine, quindi nessun secondo stato. */
+    return GMB_DL_OPEN(found);
+#endif
+}
+
 /* Scoperta LOCALE di una libreria per NOME NUDO: bundle (<exe>/libs…), walk-up dal CWD
  * (`<dir>/libs`, `<dir>/shared/libs`, `<dir>/build/libs/<rid>`), cache pacchetti e match per
  * basename sulle pre-caricate. Restituisce l'handle o NULL.
@@ -477,6 +562,11 @@ void* gmb_ffi_dl_open(const char* path)
     const int explicit_path = (strchr(path, '/') != NULL) || (strchr(path, '\\') != NULL);
     if (!explicit_path)
     {
+        /* 0. La libreria è GIA' nel processo (l'eseguibile la linka)? Vince lei: il suo
+         *    stato è quello che i comandi del programma usano, e una seconda immagine
+         *    sarebbe un secondo stato (vedi ffi_dl_open_loaded). */
+        void* hloaded = ffi_dl_open_loaded(path);
+        if (hloaded != NULL) { gmb_dl_cache_put(path, hloaded); return hloaded; }
         void* hl = ffi_dl_open_local(path);
         if (hl != NULL) { gmb_dl_cache_put(path, hl); return hl; }
     }

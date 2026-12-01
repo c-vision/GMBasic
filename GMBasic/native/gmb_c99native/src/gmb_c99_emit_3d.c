@@ -179,8 +179,11 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     }
     if (tk == GMB_TOK_SceneView)
     {
-        if (n != 3) { c99_fail(c, s->line, "SCENE VIEW w, h, fov"); return; }
-        wscene(c, "gmb_scene_view", a, 3, s->line);
+        /* Due forme, un verbo (§4.2): 3 = target e fov; 5 = in più l'origine (x, y)
+         * della copia nella pagina 2D (scissor ai bordi della pagina). */
+        if (n == 3) { wscene(c, "gmb_scene_view", a, 3, s->line); return; }
+        if (n == 5) { wscene(c, "gmb_scene_view_at", a, 5, s->line); return; }
+        c99_fail(c, s->line, "SCENE VIEW w, h, fov | x, y, w, h, fov");
         return;
     }
     if (tk == GMB_TOK_SceneTexture)
@@ -418,6 +421,13 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
                                                     : "SCENE SMOOTH|ALPHA|TWOSIDED|AA on|off";
         if (n != 1) { c99_fail(c, s->line, usage); return; }
         wscene(c, fn, a, 1, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneDebug)
+    {
+        /* Overlay diagnostico: 0 spento, 1 wireframe, 2 +frustum, 3 +normali. */
+        if (n != 1) { c99_fail(c, s->line, "SCENE DEBUG 0..3"); return; }
+        wscene(c, "gmb_scene_debug", a, 1, s->line);
         return;
     }
     if (tk == GMB_TOK_SceneLight)

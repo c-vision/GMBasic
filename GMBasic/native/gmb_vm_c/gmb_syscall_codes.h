@@ -548,8 +548,6 @@
 #define GMB_SC_SCENE_OBJPOS_O 558
 #define GMB_SC_SCENE_OBJSHOW 559
 #define GMB_SC_SCENE_OBJLIGHT 560
-/* SCENE v2, superficie residua (2026-12-01): texture con handle, forme a oggetto
- * esplicito, verbi per-thing. In coda; stesso ordine di Compiler/SysCalls.cs. */
 #define GMB_SC_SCENE_TEXTURE_SLOT 561
 #define GMB_SC_SCENE_TEXTURE_SLOT_FILE 562
 #define GMB_SC_SCENE_OBJECT_SEL 563
@@ -563,6 +561,8 @@
 #define GMB_SC_SCENE_THING_LIGHT 571
 #define GMB_SC_SCENE_THING_TRANS 572
 #define GMB_SC_SCENE_THING_MOVE 573
+#define GMB_SC_SCENE_VIEW_AT 574
+#define GMB_SC_SCENE_DEBUG 575
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

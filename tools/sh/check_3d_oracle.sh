@@ -211,10 +211,20 @@ fi
 if [ "$BLESS" = "1" ]; then
   mkdir -p "$GOLDEN" || exit 1
   "$BIN" --bless "$GOLDEN" --demo "$DEMO"
-  exit $?
+  SC_RC=$?
+  # P3 scissor: la golden è della PAGINA (la copia vive nel modulo grafico).
+  "$BIN" --scissorbless "$GOLDEN" || exit 1
+  exit $SC_RC
 fi
 if [ ! -d "$GOLDEN" ]; then
   echo "GOLDEN SKIP: manca la cartella $GOLDEN (generala con --bless)" >&2
   exit 0
 fi
 "$BIN" --check "$GOLDEN" --tol "$TOL" --demo "$DEMO"
+
+# 5) P3 scissor: SCENE VIEW x, y, w, h, fov — il frame 3D dentro un sotto-rettangolo
+# della pagina 2D, con taglio ai bordi. Golden della pagina (64x48), non del target.
+if ! "$BIN" --scissorcheck "$GOLDEN" --tol "$TOL"; then
+  echo "check_3d_oracle: scissor di SCENE VIEW FALLITO" >&2
+  exit 1
+fi

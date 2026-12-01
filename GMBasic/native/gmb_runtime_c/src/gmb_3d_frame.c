@@ -396,6 +396,155 @@ static unsigned gmb3d_clamp255(int v)
     return (v < 0) ? 0u : (v > 255 ? 255u : (unsigned)v);
 }
 
+/* ── SCENE DEBUG 0..3 (overlay diagnostico) ────────────────────────────────
+ * Stesso modulo del rasterizzatore perché l'overlay deve vedere ESATTAMENTE i
+ * triangoli che il rasterizzatore ha accettato (dopo clip, far, cull e winding):
+ * un wireframe costruito altrove mostrerebbe la geometria dichiarata, non quella
+ * disegnata, e nasconderebbe proprio il difetto da cercare. Non scrive mai la
+ * profondità: i triangoli successivi restano visibili e il frame normale non
+ * cambia quando il modo è 0. */
+static int g_debug_mode = 0;
+void gmb_3d_debug_set(int mode) { g_debug_mode = (mode < 0) ? 0 : (mode > 3 ? 3 : mode); }
+int  gmb_3d_debug_mode(void) { return g_debug_mode; }
+
+#define DBG_WIRE 0x00FF00u   /* verde: bordi dei triangoli disegnati */
+#define DBG_FRUST 0x00FFFFu  /* ciano: spigoli del tronco di vista */
+#define DBG_NORM 0xFF00FFu   /* magenta: normali per vertice */
+
+/* Segmento in screen space con depth test (d < 0 = nessun test, per gli overlay
+ * che devono restare visibili). Bias relativo: il bordo di un triangolo ha la
+ * stessa profondità della sua superficie, un confronto esatto lo scarterebbe. */
+static void dbg_line(gmb_3d_target_t* t, float x0, float y0, float d0,
+                     float x1, float y1, float d1, uint32_t rgb)
+{
+    if (t == NULL || t->argb == NULL || t->depth == NULL || t->w <= 0 || t->h <= 0) return;
+    float dx = x1 - x0, dy = y1 - y0;
+    float fx = fabsf(dx), fy = fabsf(dy);
+    int steps = (int)(fx > fy ? fx : fy);
+    if (steps < 1) steps = 1;
+    if (steps > 4 * (t->w + t->h)) return;   /* segmento degenere */
+    for (int i = 0; i <= steps; i++)
+    {
+        float k = (float)i / (float)steps;
+        int x = (int)(x0 + dx * k + 0.5f);
+        int y = (int)(y0 + dy * k + 0.5f);
+        if (x < 0 || y < 0 || x >= t->w || y >= t->h) continue;
+        size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
+        if (d0 >= 0.0f)
+        {
+            float d = d0 + (d1 - d0) * k;
+            if (t->depth[idx] != 0.0f && d > t->depth[idx] * 1.02f + 0.02f) continue;
+        }
+        t->argb[idx] = rgb & 0xFFFFFFu;
+    }
+}
+
+/* Proiezione di un punto del mondo: 0 = fuori/dietro, 1 = coordinate scritte. */
+static int dbg_project(const float* mvp, const float p[3], int W, int H,
+                       float* sx, float* sy, float* d)
+{
+    float x = mvp[0] * p[0] + mvp[4] * p[1] + mvp[8]  * p[2] + mvp[12];
+    float y = mvp[1] * p[0] + mvp[5] * p[1] + mvp[9]  * p[2] + mvp[13];
+    float w = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
+    if (w <= 1e-6f) return 0;
+    float iw = 1.0f / w;
+    *sx = (x * iw * 0.5f + 0.5f) * (float)(W - 1);
+    *sy = (0.5f - y * iw * 0.5f) * (float)(H - 1);
+    if (d) *d = w;
+    return 1;
+}
+
+/* Proiezione in un sotto-rettangolo del target (per il diagramma del tronco). */
+static int dbg_project_sub(const float* mvp, const float p[3],
+                           float x0, float y0, float w, float h,
+                           float* sx, float* sy)
+{
+    float x = mvp[0] * p[0] + mvp[4] * p[1] + mvp[8]  * p[2] + mvp[12];
+    float y = mvp[1] * p[0] + mvp[5] * p[1] + mvp[9]  * p[2] + mvp[13];
+    float ww = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
+    if (ww <= 1e-6f) return 0;
+    float iw = 1.0f / ww;
+    *sx = x0 + (x * iw * 0.5f + 0.5f) * w;
+    *sy = y0 + (0.5f - y * iw * 0.5f) * h;
+    return 1;
+}
+
+void gmb_3d_debug_frustum(gmb_3d_target_t* t, const float eye[3], const float fwd[3],
+                          double fov_deg, float aspect)
+{
+    if (t == NULL || t->argb == NULL || eye == NULL || fwd == NULL || aspect <= 0.0f) return;
+
+    /* Base della camera dalla stessa direzione usata dal frame. Il frustum si vede
+     * come tronco (near/far 20 unità, non il far del fog): deve stare nel campo, non
+     * sparire dietro il clip. */
+    float f[3] = { fwd[0], fwd[1], fwd[2] };
+    float fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+    if (fl < 1e-6f) return;
+    f[0] /= fl; f[1] /= fl; f[2] /= fl;
+    const float upw[3] = { 0.0f, 1.0f, 0.0f };
+    float r[3] = { f[1] * upw[2] - f[2] * upw[1], f[2] * upw[0] - f[0] * upw[2],
+                   f[0] * upw[1] - f[1] * upw[0] };
+    float rl = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
+    if (rl < 1e-6f) return;
+    r[0] /= rl; r[1] /= rl; r[2] /= rl;
+    float u[3] = { r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2],
+                   r[0] * f[1] - r[1] * f[0] };
+
+    const float nearz = 0.1f, farz = 20.0f;
+    float tr = tanf((float)(fov_deg * 3.14159265358979 / 360.0));
+    float tw = tr * aspect, th = tr;
+
+    /* Il tronco si guarda DA FUORI: proiettato con la camera di scena degenererebbe
+     * sempre nel bordo del frame, perché facce laterali e spigoli del frame passano
+     * per l'occhio. Un diagramma in basso a destra (camera dietro-alto-a-destra,
+     * guarda il centro del cono) mostra invece la piramide vera: apice nell'occhio,
+     * anello near piccolo, anello far largo. */
+    float c[3] = { eye[0] + f[0] * 10.0f, eye[1] + f[1] * 10.0f, eye[2] + f[2] * 10.0f };
+    float dir[3] = { -f[0] * 0.15f - r[0] * 0.60f + u[0] * 0.78f,
+                     -f[1] * 0.15f - r[1] * 0.60f + u[1] * 0.78f,
+                     -f[2] * 0.15f - r[2] * 0.60f + u[2] * 0.78f };
+    float dl = sqrtf(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+    if (dl < 1e-6f) return;
+    float de[3] = { c[0] + dir[0] / dl * 100.0f, c[1] + dir[1] / dl * 100.0f,
+                    c[2] + dir[2] / dl * 100.0f };
+    float view[16], proj[16], vp[16];
+    gmb_3d_m4_look_at(view, de, c, upw);
+    gmb_3d_m4_perspective(proj, 45.0f * 3.14159265358979f / 180.0f, 1.0f, 5.0f, 240.0f);
+    gmb_3d_m4_mul(vp, proj, view);
+
+    /* riquadro del diagramma: quadrato in basso a destra, 40% del lato corto */
+    float sq = (t->w < t->h ? (float)t->w : (float)t->h) * 0.40f;
+    if (sq < 8.0f) return;
+    float x0 = (float)t->w - sq - 2.0f, y0 = (float)t->h - sq - 2.0f;
+
+    /* 9 punti: apice (0) + 4 sul piano near (1..4) + 4 sul far (5..8). */
+    float px[9], py[9];
+    int ok[9];
+    ok[0] = dbg_project_sub(vp, eye, x0, y0, sq, sq, &px[0], &py[0]);
+    for (int i = 1; i < 9; i++)
+    {
+        float z = (i < 5) ? nearz : farz;
+        float sxn = (i & 1) ? 1.0f : -1.0f;
+        float syn = ((i - 1) & 2) ? 1.0f : -1.0f;
+        float p[3] = { eye[0] + f[0] * z + r[0] * (tw * z * sxn) + u[0] * (th * z * syn),
+                       eye[1] + f[1] * z + r[1] * (tw * z * sxn) + u[1] * (th * z * syn),
+                       eye[2] + f[2] * z + r[2] * (tw * z * sxn) + u[2] * (th * z * syn) };
+        ok[i] = dbg_project_sub(vp, p, x0, y0, sq, sq, &px[i], &py[i]);
+    }
+    static const int edges[16][2] = {
+        {1,2},{2,4},{4,3},{3,1},           /* anello near */
+        {5,6},{6,8},{8,7},{7,5},           /* anello far  */
+        {1,5},{2,6},{3,7},{4,8},           /* connettori  */
+        {0,1},{0,2},{0,3},{0,4}            /* spigoli dall'occhio */
+    };
+    for (int e = 0; e < 16; e++)
+    {
+        int a = edges[e][0], b = edges[e][1];
+        if (!ok[a] || !ok[b]) continue;
+        dbg_line(t, px[a], py[a], -1.0f, px[b], py[b], -1.0f, DBG_FRUST);
+    }
+}
+
 /* Un triangolo già in screen space (y verso il basso), con 1/w e UV per vertice.
  * Winding: una faccia frontale è CCW vista da fuori, e con y verso il basso la sua
  * area calcolata da gmb3d_edge resta POSITIVA (verificato dai check dell'oracolo:
@@ -510,6 +659,20 @@ static void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
              * Buffer NULL (spento) = nessuna scrittura: byte di sempre. */
             if (t->id != NULL) t->id[idx] = mat->id;
             st->pixels++;
+        }
+    }
+
+    /* SCENE DEBUG 1+: bordi del triangolo APPENA riempito (stessi vertici, stessa
+     * profondità). Un triangolo scartato da clip/cull/far non arriva qui, quindi il
+     * wireframe mostra esattamente ciò che il rasterizzatore ha disegnato. */
+    if (g_debug_mode >= 1)
+    {
+        float dd[3];
+        for (int k = 0; k < 3; k++) dd[k] = (iw[k] > 1e-12f) ? 1.0f / iw[k] : 0.0f;
+        for (int k = 0; k < 3; k++)
+        {
+            int hn = (k + 1) % 3;
+            dbg_line(t, s[k][0], s[k][1], dd[k], s[hn][0], s[hn][1], dd[hn], DBG_WIRE);
         }
     }
 }
@@ -719,6 +882,24 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
             if (!mat->two_sided && a2 < 0.0f) { stats->tris_culled++; continue; }  /* back-face */
             gmb3d_tri(dt, mat, env, s, tiw, tuv, twp, tnm, has_nm, stats);
             stats->tris_drawn++;
+
+            /* SCENE DEBUG 3: un segmento per vertice lungo la normale (mezze unità
+             * del mondo). Sempre visibile: serve a vedere SE la normale punta nel
+             * verso giusto, non a misurare l'occlusione. */
+            if (g_debug_mode >= 3 && has_nm)
+            {
+                for (int k2 = 0; k2 < 3; k2++)
+                {
+                    float p0[3] = { twp[k2][0], twp[k2][1], twp[k2][2] };
+                    float p1[3] = { p0[0] + tnm[k2][0] * 0.5f,
+                                    p0[1] + tnm[k2][1] * 0.5f,
+                                    p0[2] + tnm[k2][2] * 0.5f };
+                    float ax, ay, bx, by, da, db;
+                    if (dbg_project(mvp, p0, dt->w, dt->h, &ax, &ay, &da) &&
+                        dbg_project(mvp, p1, dt->w, dt->h, &bx, &by, &db))
+                        dbg_line(dt, ax, ay, -1.0f, bx, by, -1.0f, DBG_NORM);
+                }
+            }
         }
     }
 

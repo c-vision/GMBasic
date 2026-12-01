@@ -87,6 +87,19 @@ public static class Scene3DNative
     private static extern long ViewRaw(long w, long h, double fovDeg);
     public static long View(long w, long h, double fovDeg) { var rc = ViewRaw(w, h, fovDeg); Check(rc); return rc; }
 
+    // SCENE VIEW x, y, w, h, fov: stesso target, ma PRESENT copia nel sotto-rettangolo
+    // che parte da (x, y) della pagina 2D attiva (scissor ai bordi).
+    // SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
+    // normali). Stato nel modulo 3D, non nella gamba.
+    [DllImport(Lib, EntryPoint = "gmb_scene_debug", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long DebugRaw(long mode);
+    public static long Debug(long mode) { var rc = DebugRaw(mode); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_view_at", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ViewAtRaw(long x, long y, long w, long h, double fovDeg);
+    public static long ViewAt(long x, long y, long w, long h, double fovDeg)
+    { var rc = ViewAtRaw(x, y, w, h, fovDeg); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_target_close", CallingConvention = CallingConvention.Cdecl)]
     private static extern long CloseTargetRaw();
     /// <summary>Chiude il target di render (VIEW) senza toccare geometria/camera. Solo harness:
@@ -408,6 +421,13 @@ public static class Scene3DNative
     [DllImport("gmb_gfx", EntryPoint = "gmb_gfx_present_argb", CallingConvention = CallingConvention.Cdecl)]
     private static extern int GfxPresentArgb(IntPtr src, int w, int h);
 
+    [DllImport("gmb_gfx", EntryPoint = "gmb_gfx_present_argb_at", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int GfxPresentArgbAt(IntPtr src, int w, int h, int dx, int dy);
+
+    // L'origine (x, y) la possiede il modulo 3D: qui si legge, non si duplica.
+    [DllImport(Lib, EntryPoint = "gmb_scene_view_origin", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void ViewOriginRaw(out int x, out int y);
+
     /// <summary>
     /// `SCENE PRESENT`: target 3D → pagina 2D corrente. Gira dentro il task GPM che esegue
     /// il comando (GPM = unico esecutore di BASIC, §0ter); non tocca SDL, che resta al pump
@@ -420,7 +440,8 @@ public static class Scene3DNative
         long w = 0, h = 0;
         IntPtr px = SceneFrame(ref w, ref h);
         if (px == IntPtr.Zero || w <= 0 || h <= 0) Fail("SCENE PRESENT: nessun frame (manca VIEW o RENDER)");
-        if (GfxPresentArgb(px, (int)w, (int)h) < 0)
+        ViewOriginRaw(out int dx, out int dy);
+        if (GfxPresentArgbAt(px, (int)w, (int)h, dx, dy) < 0)
             Fail("SCENE PRESENT: nessuna pagina 2D attiva (SCREEN o CANVAS USE prima)");
         PresentDoneRaw();
         return 0;
