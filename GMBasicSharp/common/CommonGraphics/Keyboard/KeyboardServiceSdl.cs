@@ -677,6 +677,9 @@ public static partial class Keyboard
     }
     public string? ReadLine(string? prompt) => ReadLineAsync(null!, prompt ?? "", null).GetAwaiter().GetResult();
     public TerminalKeyInfo? TryReadKey() => TryReadKey(false).HasValue ? ReadKey() : null;
-    public void SendKey(char key) { }
+    /// <summary>SendKey da BASIC (CONSOLE.SENDKEY): accoda nel buffer non bloccante come se il
+    /// tasto fosse stato digitato. Prima era un no-op: sulla gamba SDL SENDKEY si perdeva del
+    /// tutto (READ/INPUT appesi nonostante i tasti iniettati).</summary>
+    public void SendKey(char key) => _nonBlockingKeyBuffer.Writer.TryWrite(new ConsoleKeyInfo(key, (ConsoleKey)key, false, false, false));
     }
 }

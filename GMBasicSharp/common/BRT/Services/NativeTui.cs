@@ -40,6 +40,15 @@ public static class NativeTui
     [DllImport(CGfxNative.Lib, EntryPoint = "gmb_tui_inject_keys", CallingConvention = CallingConvention.Cdecl)]
     private static extern void GInjectKeys(string keys);
 
+    /// <summary>Inietta tasti nella typeahead NATIVA (stessa coda di SENDKEY sulle gambe
+    /// C). Serve al READ: è il loop nativo condiviso, quindi i tasti che i backend gestiti
+    /// tengono nella loro coda vanno passati qui perché il campo li veda.</summary>
+    public static void InjectKeys(string keys)
+    {
+        if (string.IsNullOrEmpty(keys)) return;
+        try { CGfxNative.EnsureResolver(); GInjectKeys(keys); } catch { }
+    }
+
     /// <summary>Inietta l'input scriptato dei test nella typeahead nativa (stessa
     /// variabile GMB_TUI_SCRIPT usata dalle gambe C99/VM-C).</summary>
     public static void InjectScriptFromEnv()

@@ -775,6 +775,11 @@ public sealed partial class IlProgramCompiler
                 else _il.Emit(OpCodes.Ldc_R8, 10.0);
                 EmitReadInitial(vt.SymbolId, isStr);
                 _il.Emit(OpCodes.Ldstr, f.ControlType ?? "");
+                /* PICTURE anche nel percorso sequenziale (campi con WHEN/VALID): senza,
+                 * lì `TYPE "masked"` restava senza maschera e `TYPE "currency"` a 2
+                 * decimali per caso. */
+                if (f.Picture is not null) EmitExpression(f.Picture);
+                else _il.Emit(OpCodes.Ldstr, "");
                 EmitDoubleOrZero(f.MinValue ?? f.RangeLo);
                 EmitDoubleOrZero(f.MaxValue ?? f.RangeHi);
                 EmitDoubleOrZero(f.StepValue);
@@ -821,7 +826,12 @@ public sealed partial class IlProgramCompiler
             if (f.ControlWidth != null) { EmitExpression(f.ControlWidth); _il.Emit(OpCodes.Conv_R8); } else _il.Emit(OpCodes.Ldc_R8, 10.0);
             EmitReadInitial(vt.SymbolId, isStr);
             _il.Emit(OpCodes.Ldstr, f.ControlType ?? "");
-            _il.Emit(OpCodes.Ldstr, "");   // PICTURE
+            /* PICTURE: serve al campo (`TYPE "masked"` prende la maschera da qui,
+             * `TYPE "currency"` i decimali). Prima era sempre "": sulla gamba IL la
+             * maschera non si applicava e il testo confermato restava non normalizzato
+             * (le altre tre gambe lo normalizzavano). */
+            if (f.Picture is not null) EmitExpression(f.Picture);
+            else _il.Emit(OpCodes.Ldstr, "");
             _il.Emit(OpCodes.Ldstr, "");   // ITEMS
             EmitDoubleOrZero(f.MinValue ?? f.RangeLo);
             EmitDoubleOrZero(f.MaxValue ?? f.RangeHi);

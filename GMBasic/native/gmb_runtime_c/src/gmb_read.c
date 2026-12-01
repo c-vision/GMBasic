@@ -8,6 +8,7 @@
 #include "gmb_gfx_input.h"
 #include "gmb_ui_gfx.h"
 static int type_is(const char* t, const char* name);
+static void read_edit_set(gmb_read_field_t* f, const char* text);
 struct gmb_read_field;
 gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int col, int width,
                                               const char* initial, const char* type,
@@ -91,7 +92,11 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
             f->form_wid = gmb_form_add_checkbox(fx0, fy0, initial ? initial : "", &f->num);
         } else {
             extern int gmb_form_add_textbox(int,int,int,int,void*);
-            f->kind = 0; f->val = gmb_string_alloc(initial ? initial : "");
+            /* I campi con REGOLA (masked/currency, kind 6/7) tengono il loro kind anche
+             * in grafica: prima veniva sovrascritto a 0 e la regola NON si applicava
+             * alla conferma (`@GET TYPE "masked"` senza effetto con --gfx). */
+            if (f->kind != 6 && f->kind != 7) f->kind = 0;
+            f->val = gmb_string_alloc(initial ? initial : "");
             f->form_wid = gmb_form_add_textbox(fx0, fy0, fw0, fh0, &f->val);
         }
         f->ctrl = NULL; f->handle = -1;
@@ -102,6 +107,9 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
     }
     f->row = row; f->col = col; f->width = width;
     if (initial) snprintf(f->initial, sizeof(f->initial), "%s", initial);
+    /* Buffer del loop: parte dallo stesso valore iniziale del controllo/widget, così
+     * headless, TUI e grafica mostrano lo stesso testo di partenza. */
+    read_edit_set(f, initial);
     return f;
 }
 
@@ -218,6 +226,31 @@ int gmb_read_wait_key(int timeout_ms)
 #define GMB_UI_PRESENT_READ(fn) 0
 #endif
 
+/* Tasti SCRIPTATI (SENDKEY / gmb_tui_inject_keys -> typeahead globale): canale separato
+ * dall'input della finestra, che gmb_form_poll drena per primo. Il loop lo legge ANCHE in
+ * grafica: senza questo i tasti iniettati restano nella coda e il campo resta vuoto, cioè
+ * un READ non e' pilotabile headless (misurato il 2026-12-02). */
+static int read_scripted_key(void)
+{
+    extern int gmb_tui_global_typeahead_read(void);
+    int k = gmb_tui_global_typeahead_read();
+    if (k < 0) return 0;
+    switch (k)
+    {
+        case 27:          return GMB_KEY_ESC;
+        case 13: case 10: return GMB_KEY_ENTER;
+        case 9:           return GMB_KEY_TAB;
+        case 8: case 127: return GMB_K_BS;
+        case GMB_K_LEFT:  return GMB_K_LEFT;
+        case GMB_K_RIGHT: return GMB_K_RIGHT;
+        case 5:           return GMB_KEY_UP;     /* SU  (codice clipper) */
+        case 24:          return GMB_KEY_DOWN;   /* GIU' (codice clipper) */
+        case GMB_K_HOME:  return GMB_K_HOME;
+        case GMB_K_END:   return GMB_K_END;
+        default:          return (k >= 32 && k < 127) ? k : 0;
+    }
+}
+
 int gmb_read_wait_key_text(int timeout_ms)
 {
     gmb_string_t s = gmb_key_wait_park(timeout_ms);
@@ -267,6 +300,68 @@ static int read_money_decimals(const char* picture)
     return d > 6 ? 6 : d;
 }
 
+/* Il LOOP CONDIVISO tiene il testo del campo quando nessun controllo lo edita:
+ * runtime headless senza text-input TUI (il controllo e' uno stub NULL), oppure campo
+ * non reso come widget form. E' il buffer minimo di editing che rende il READ
+ * pilotabile headless: i caratteri iniettati (SENDKEY / gmb_tui_inject_keys) finiscono
+ * qui e il campo confermato porta il testo digitato.
+ *
+ * GRAZIE a questo il comportamento e' lo stesso su tutte e quattro le gambe: in grafica
+ * edita il widget form, in TUI il text-input del registry, in headless questo buffer. */
+static int read_field_owns_text(gmb_read_field_t* f)
+{
+    if (!f) return 0;
+    if (f->ctrl && f->ctrl->user) return 0;   /* text-input TUI: edita lui */
+    if (f->form_wid >= 0) return 0;           /* widget form (grafica): edita lui */
+    return 1;
+}
+
+/* Editing minimo del buffer: inserimento in posizione, BS/DEL, frecce, HOME/END.
+ * Stessi codici e stesse regole del text-input unificato (gmb_tui_textinput.c). */
+static void read_edit_key(gmb_read_field_t* f, int key)
+{
+    if (!f) return;
+    int len = (int)strlen(f->edit);
+    if (f->edit_cur < 0) f->edit_cur = 0;
+    if (f->edit_cur > len) f->edit_cur = len;
+    if (key >= 32 && key <= 126)
+    {
+        if (len + 1 < (int)sizeof(f->edit))
+        {
+            memmove(f->edit + f->edit_cur + 1, f->edit + f->edit_cur, (size_t)(len - f->edit_cur) + 1);
+            f->edit[f->edit_cur] = (char)key;
+            f->edit_cur++;
+        }
+        return;
+    }
+    switch (key)
+    {
+        case GMB_K_BS:
+            if (f->edit_cur > 0)
+            {
+                memmove(f->edit + f->edit_cur - 1, f->edit + f->edit_cur, (size_t)(len - f->edit_cur) + 1);
+                f->edit_cur--;
+            }
+            break;
+        case GMB_K_DEL:
+            if (f->edit_cur < len)
+                memmove(f->edit + f->edit_cur, f->edit + f->edit_cur + 1, (size_t)(len - f->edit_cur));
+            break;
+        case GMB_K_LEFT:  if (f->edit_cur > 0) f->edit_cur--; break;
+        case GMB_K_RIGHT: if (f->edit_cur < len) f->edit_cur++; break;
+        case GMB_K_HOME:  f->edit_cur = 0; break;
+        case GMB_K_END:   f->edit_cur = len; break;
+        default: break;
+    }
+}
+
+static void read_edit_set(gmb_read_field_t* f, const char* text)
+{
+    if (!f) return;
+    snprintf(f->edit, sizeof(f->edit), "%s", text ? text : "");
+    f->edit_cur = (int)strlen(f->edit);
+}
+
 /* P7 blocco 9 — la REGOLA del campo (maschera / valuta) si applica alla conferma,
  * prima di VALID: un testo fuori regola non conferma il campo, resta attivo e il
  * motivo finisce in ERROR (visibile con MESSAGE/ERROR del READ). Il testo
@@ -297,6 +392,7 @@ static int read_field_rules(gmb_read_field_t* f)
             gmb_text_input_set_text((gmb_text_input_t*)f->ctrl->user, norm);
         }
         else if (f->form_wid >= 0) f->val = gmb_string_alloc(norm);
+        else read_edit_set(f, norm);   /* headless: il testo normalizzato resta nel loop */
     }
     return 1;
 }
@@ -341,7 +437,9 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         case GMB_KEY_UP:
             if (ctx->n_fields > 0) ctx->active = (ctx->active + ctx->n_fields - 1) % ctx->n_fields; return;
         default:
-            /* Edit del campo: delega al controllo attivo (text-input unificato). */
+            /* Edit del campo: se nessun controllo lo edita (headless) edita il buffer
+             * del loop; altrimenti delega al controllo attivo (text-input unificato). */
+            if (read_field_owns_text(f)) { read_edit_key(f, key); return; }
             if (f && f->ctrl && f->ctrl->handle_key_fn)
                 f->ctrl->handle_key_fn(f->ctrl->user, f->ctrl, key);
             return;
@@ -461,6 +559,9 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
             if (rk == '\r' || rk == '\n') key = GMB_KEY_ENTER;
             else if (rk == '\t') key = GMB_KEY_TAB;
             else if (rk == 0x1b) key = GMB_KEY_ESC;
+            /* Canale scriptato DOPO form_poll (che ha gia' drenato l'input vero della
+             * finestra): rende il READ pilotabile headless anche con --gfx. */
+            if (!key) key = read_scripted_key();
         } else key = gmb_read_wait_key_text(50);
         /* PARK; 0 = timeout → ridisegna */
         if (key == 0) continue;
@@ -488,6 +589,7 @@ int gmb_read_run(gmb_read_ctx_t* ctx)
             gmb_read_field_t* ff = &ctx->fields[i];
             if (ff->ctrl && ff->ctrl->user) gmb_text_input_set_text((gmb_text_input_t*)ff->ctrl->user, ff->initial);
             else if (ff->form_wid >= 0) { ff->val = gmb_string_alloc(ff->initial); extern void gmb_form_focus_widget(int); (void)ff; }
+            else read_edit_set(ff, ff->initial);   /* headless: annulla = valore iniziale */
         }
     }
     if (gfx) { extern void gmb_form_set_read_mode(int); gmb_form_set_read_mode(0); }
@@ -531,8 +633,12 @@ const char* gmb_read_field_text(gmb_read_field_t* f)
         return f->valbuf;
     }
     if (f && f->form_wid >= 0) return f->val.data ? f->val.data : "";
+    if (read_field_owns_text(f)) return f->edit;   /* headless: buffer del loop */
     if (!f || !f->ctrl || !f->ctrl->user) return "";
-    return ((gmb_text_input_t*)f->ctrl->user)->text;
+    /* Il testo digitato vive in `itext` (campo di gmb_widget_t). Prima si leggeva
+     * `text`, che e' la union del CAPTION: il campo sembrava sempre vuoto anche se
+     * l'editing del text-input accumulava i caratteri. */
+    return ((gmb_text_input_t*)f->ctrl->user)->itext;
 }
 
 const char* gmb_read_value_at(int idx)

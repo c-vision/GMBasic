@@ -815,10 +815,11 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.CONSOLE_SENDKEY:
             {
-                // (keys) → KeyboardService.SendKey (inietta un tasto nel buffer di input)
+                // (keys) → KeyboardService.SendKey (inietta i tasti nel buffer di input).
+                // TUTTA la stringa, non solo il primo carattere: le gambe C e IL iniettano
+                // ogni char (SENDKEY "ABC" perdeva B e C solo qui).
                 var keys = PopString(task) ?? "";
-                if (keys.Length > 0)
-                    _runtime.Keyboard.SendKey(keys[0]);
+                foreach (var ch in keys) _runtime.Keyboard.SendKey(ch);
                 break;
             }
             case SysCall.CONSOLE_SCROLLMODE:
@@ -5816,6 +5817,10 @@ internal sealed partial class PCodeProcessor
             {
                 // READ con la UNICA implementazione (runtime nativo condiviso): niente più
                 // loop park C# duplicato. Modalità bloccante come nei backend C.
+                // I tasti iniettati (SENDKEY) stanno nella coda gestita, ma il loop legge la
+                // typeahead nativa: glieli passiamo prima di partire (il READ li consuma).
+                while (_runtime.Keyboard.TryReadKey(false) is { } k && k.KeyChar != '\0')
+                    Basic.Runtime.Services.NativeTui.InjectKeys(k.KeyChar.ToString());
                 var st = Basic.Runtime.Services.NativeTui.ReadRun();
                 if (st == 1)
                     foreach (var (idx, apply) in _nativeReadApply)

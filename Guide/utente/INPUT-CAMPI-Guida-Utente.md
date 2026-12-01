@@ -163,8 +163,9 @@ PRINT nome; " "; saldo; " "; nato
 | PCodeVM | ✔ | `BuiltInFunction.FIELDTEXT…FIELDERROR` → stesso `IlRuntime` |
 
 `@GET TYPE "masked"/"currency"` è nel runtime condiviso (`gmb_read.c`): una modifica sola vale per
-tutte e quattro le gambe. Il campo vero però **non è esercitabile headless** (misure e limite
-dichiarato in §6bis): qui è verificato per compilazione e per lettura, non da un MiniTest.
+tutte e quattro le gambe — anche per il **campo vero**, che è esercitato end-to-end dal MiniTest
+`shared/minitests/tui/read_field_types_parity.bas` (tasti iniettati con `SENDKEY`, nessuna finestra;
+misure e difetti corretti in §6bis).
 
 ---
 
@@ -175,35 +176,54 @@ dichiarato in §6bis): qui è verificato per compilazione e per lettura, non da 
   (`il == pcode == vmc == c99n`), suite cross-leg in-process **superata**, runner nativo
   `PASS=1 FAIL=0` con **`cc`** e **`tools/sh/zcc`**.
 * Sample `shared/samples/Controls/InputFields.bas` — **PASS** sulle quattro gambe.
+* MiniTest del **campo vero** `shared/minitests/tui/read_field_types_parity.bas` (maschera, importo,
+  rifiuto, campo vuoto) — `parity4 --gfx` **PASS** (`il == pcode == vmc == c99n`, output
+  `mask=123.456 money=1234.50` / `empty=0/0`), runner nativo `PASS=1 FAIL=0` con **`cc`** e
+  **`tools/sh/zcc`**.
 
-### 6bis. Il campo vero (`@GET` + `READ`) sotto test headless: cosa è stato misurato
+### 6bis. Il campo vero (`@GET` + `READ`) pilotato headless: misure e difetti corretti
 
-Il `READ` con campi attivi **non è pilotabile headless**. Non è una supposizione: il 2026-12-02
-sono stati provati i tre canali di input scriptato, con questi esiti misurati (stesso programma,
-`parity4 --gfx`, `--timeout 45`):
+Il `READ` con campi attivi **ora è pilotabile headless**: i tasti iniettati con `SENDKEY` finiscono
+nel buffer di editing del loop condiviso, la regola si applica alla conferma e la variabile bersaglio
+riceve la forma canonica. Non lo era: il 2026-12-02, con un programma di prova su `parity4 --gfx`, la
+gamba nativa stampava `mask=[] money=[]` (tasti consegnati, campo vuoto) e IL/PCodeVM andavano in
+timeout (`exit 142`: i tasti iniettati non arrivavano al loop).
 
-| Canale | Esito misurato |
+Cause misurate e corrette (tutte nello stesso percorso, nessuna regola duplicata):
+
+| Difetto | Effetto misurato | Correzione |
+|---|---|---|
+| `gmb_read_field_text` leggeva `text` (la union del CAPTION) invece di `itext`, il campo vero del text-input | il campo sembrava sempre vuoto anche se l'editing accumulava i caratteri | legge `itext` (`gmb_read.c`) |
+| in grafica il `kind` del campo con regola (6/7) veniva sovrascritto a 0 creando il textbox | `@GET TYPE "masked"` senza effetto con `--gfx` | il `kind` della regola resta |
+| il loop in grafica leggeva solo la coda della finestra (`gmb_form_poll`), mai la typeahead scriptata | `SENDKEY`/`GMB_TUI_SCRIPT` invisibili al `READ` | `read_scripted_key()` dopo `form_poll` |
+| nessun buffer di editing quando nessun controllo edita il campo (runtime headless) | tasti persi, campo vuoto | `edit[]`/`edit_cur` nel campo + `read_edit_key` (inserimento, BS/DEL, frecce, HOME/END) |
+| IL: `PICTURE` emesso sempre come `""` | sulla gamba IL la maschera non si applicava (`123456` restava `123456`) | l'emitter emette `f.Picture` (percorso nativo **e** sequenziale con `WHEN`/`VALID`) |
+| IL/PCode: `SENDKEY` finiva nella coda gestita, che il loop nativo non legge; `KeyboardServiceSdl.SendKey` era un no-op e PCode iniettava solo il primo carattere | IL/PCode in timeout sul `READ` | `SendKey` accoda su SDL, PCode inietta tutta la stringa, il `READ` travasa la coda gestita nella typeahead nativa prima di partire |
+
+Misure **dopo** la correzione (stesso MiniTest, `parity4 --gfx --timeout 60`):
+
+| Gamba | Esito |
 |---|---|
-| `SENDKEY` nel programma, prima del `READ` | 3 gambe in timeout (exit 142), VM/C exit 2: i tasti non arrivano al `READ` |
-| `gmb_tui_inject_keys(...)` (FFI da BASIC) | IL/PCode exit 0, C99Native timeout, VM/C exit 2: il `DECLARE ... LIB` non è un canale portabile fra le gambe |
-| `GMB_TUI_SCRIPT` (canale documentato in `tools/KIT-README.md`) | le quattro gambe **finiscono** il `READ`, ma i campi restano **vuoti** (`masked=` / `currency=` stampati vuoti) |
+| IL | **PASS** — `mask=123.456 money=1234.50` / `empty=0/0` |
+| PCodeVM | **PASS** — identico |
+| VM/C | **PASS** — identico |
+| C99Native | **PASS** — identico (riferimento) |
 
-Che i tasti arrivino davvero è stato misurato a parte: con `GMB_TUI_SCRIPT="Ada\r"` un `INKEY(300)`
-riceve `A`, `d`, `a`, `CHR(13)` **una per chiamata** sulle quattro gambe. Quindi la typeahead
-consegna i caratteri al `READ`, ma il **testo del campo resta vuoto**: headless il campo non ha
-l'editing che accumula i caratteri (il `READ` consuma solo INVIO/TAB/ESC/frecce).
+Runner nativo, stesso file: `PASS=1 FAIL=0` con **`cc`** (Apple clang) e con **`tools/sh/zcc`**.
+Restano verdi, rilanciati dopo la modifica al loop: `tui/input_field_parity.bas`,
+`console/get_when_skip_parity.bas` (quattro gambe) e il campo `masked` nel percorso con `WHEN`
+(`123456` → `123.456` su tutte e quattro).
 
-Conseguenza dichiarata: **la normalizzazione e il rifiuto del campo a schermo non sono coperti da un
-MiniTest**. Sono coperti dal motore — `FIELD.*` chiama le stesse `gmb_input_rules_*` che il `READ`
-usa alla conferma — e il cablaggio del `READ` è verificato per lettura del codice e per compilazione
-sulle quattro gambe, **non** end-to-end. Per chiudere il buco servirebbe dare al `READ` headless un
-buffer di editing (una modifica al loop condiviso, non un test): è una decisione da prendere, non una
-cosa da aggiungere di sfuggita.
+Il MiniTest esercita i casi che contano, non solo la lettura:
 
-**Difetto trovato da questa misura e corretto**: un campo `masked` **vuoto** non si poteva confermare
-(ENTER → regola sulla stringa vuota → rifiuto → ri-prompt). Ora il campo vuoto conferma (vedi §3) e
-lo stesso programma di prova, che prima andava in timeout su 3 gambe e in errore sulla quarta,
-**termina su tutte e quattro** con `masked=` e `currency=` vuoti.
+* `"12A"` viene **rifiutato** dalla maschera (una lettera dove serve una cifra): il campo non si
+  conferma e resta aperto; i tre backspace correggono, poi `"123456"` diventa `123.456`;
+* `"1.234,5"` diventa `1234.50` (separatore di gruppo tolto, virgola decimale risolta);
+* un secondo `READ` con i campi **vuoti** conferma (`empty=0/0`, vedi §3).
+
+**Difetto trovato dalla prima misura e corretto**: un campo `masked` **vuoto** non si poteva
+confermare (ENTER → regola sulla stringa vuota → rifiuto → ri-prompt). Ora il campo vuoto conferma
+(§3) e il caso è nel MiniTest.
 
 ---
 

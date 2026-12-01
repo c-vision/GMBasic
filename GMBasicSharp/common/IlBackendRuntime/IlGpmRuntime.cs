@@ -1305,7 +1305,7 @@ public static class IlGpmRuntime
     /// predicato vede i valori gia' confermati dei campi precedenti (semantica Clipper).
     /// skip != 0 → nessun fuoco, la variabile resta al valore iniziale.</summary>
     public static string ReadSequentialField(double row, double col, double w, object? initial,
-        string? type, double vmin, double vmax, double step, int skip)
+        string? type, string? picture, double vmin, double vmax, double step, int skip)
     {
         /* initial e' il VALORE CORRENTE della variabile (boxato: string o double), non gia'
          * testo: cosi' un campo numerico non digitato conserva il valore invece di azzerarsi
@@ -1313,8 +1313,9 @@ public static class IlGpmRuntime
         var init = EditInitial(initial);
         if (skip != 0) return init;
         Basic.Runtime.Services.NativeTui.ReadReset();
+        DrainKeysToNative();
         int idx = Basic.Runtime.Services.NativeTui.ReadAddTyped((int)row, (int)col,
-            w > 0 ? (int)w : 10, init, type ?? "", "", "", vmin, vmax, step);
+            w > 0 ? (int)w : 10, init, type ?? "", picture ?? "", "", vmin, vmax, step);
         int st = Basic.Runtime.Services.NativeTui.ReadRun();
         string val = (st == 1 && idx >= 0) ? Basic.Runtime.Services.NativeTui.ReadValue(idx) : init;
         Basic.Runtime.Services.NativeTui.ReadReset();
@@ -1342,7 +1343,20 @@ public static class IlGpmRuntime
                                     string? picture, string? items, double vmin, double vmax, double step)
         => Basic.Runtime.Services.NativeTui.ReadAddTyped((int)row, (int)col, (int)w, EditInitial(initial),
                                                          type ?? "", picture ?? "", items ?? "", vmin, vmax, step);
-    public static int ReadNativeRun() => Basic.Runtime.Services.NativeTui.ReadRun();
+    /// <summary>READ: prima di entrare nel loop NATIVO passa i tasti già accodati dai backend
+    /// gestiti (SENDKEY → QueueInkey) nella typeahead nativa, che è l'UNICA coda letta dal
+    /// loop condiviso. Così @GET/READ è pilotabile anche su IL/PCode come sulle gambe C, e
+    /// i tasti non restano duplicati nelle due code (li consuma il READ, come in C).</summary>
+    private static void DrainKeysToNative()
+    {
+        while (IlRuntime.TryDequeueInkey(out var k)) Basic.Runtime.Services.NativeTui.InjectKeys(k);
+    }
+
+    public static int ReadNativeRun()
+    {
+        DrainKeysToNative();
+        return Basic.Runtime.Services.NativeTui.ReadRun();
+    }
     public static string ReadNativeValue(int idx) => Basic.Runtime.Services.NativeTui.ReadValue(idx);
     public static void ReadNativeReset() => Basic.Runtime.Services.NativeTui.ReadReset();
 

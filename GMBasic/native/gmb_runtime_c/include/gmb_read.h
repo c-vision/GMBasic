@@ -41,6 +41,12 @@ typedef struct gmb_read_field {
     char  message[128], error[128];
     void* apply_target;         /* ByRef/ref variabile: dove scrivere il valore */
     char  initial[256];         /* per re-prompt / annulla */
+    /* Buffer minimo di editing del LOOP condiviso: vale quando nessun controllo edita
+     * il testo (runtime headless senza text-input TUI). E' quello che rende il READ
+     * pilotabile headless: i caratteri iniettati (SENDKEY/gmb_tui_inject_keys) finiscono
+     * qui e il campo confermato porta il testo digitato. */
+    char  edit[256];
+    int   edit_cur;
 } gmb_read_field_t;
 
 typedef enum {
