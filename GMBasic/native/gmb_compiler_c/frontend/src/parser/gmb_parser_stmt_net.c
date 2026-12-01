@@ -325,6 +325,33 @@ gmb_stmt_t* gmb_p_parse_gfx(gmb_parser_t* p, int line)
         }
         return s;
     }
+    if (t->kind == GMB_TOK_FormDecl) {
+        /* FORMDECL LOAD yaml$ | SET nome$, valore | PUT nome$, testo$ | CLEAR
+         * (P7 blocco 7: UI dichiarativa). Il motore è gmb_form_decl_* del runtime
+         * condiviso: le quattro gambe chiamano lo stesso codice (§0bis), qui si
+         * compila solo la forma. Le letture sono funzioni del namespace FORMDECL. */
+        gmb_p_adv(p);
+        const gmb_token_t* fd_sub = gmb_p_cur(p);
+        int code = 0, argc = 0;
+        if (gmb_p_tok_is_soft_keyword(fd_sub, "LOAD"))       { code = 84; argc = 1; }
+        else if (gmb_p_tok_is_soft_keyword(fd_sub, "SET"))   { code = 85; argc = 2; }
+        else if (gmb_p_tok_is_soft_keyword(fd_sub, "PUT"))   { code = 86; argc = 2; }
+        else if (gmb_p_tok_is_soft_keyword(fd_sub, "CLEAR")) { code = 87; argc = 0; }
+        if (code == 0) {
+            gmb_p_set_err(p, "FORMDECL: atteso LOAD, SET, PUT o CLEAR", line);
+            return gfx_stmt(p, 0, 0, line);
+        }
+        gmb_p_adv(p);   /* consuma la sotto-parola */
+        gmb_stmt_t* s = gfx_stmt(p, code, argc, line);
+        for (int i = 0; i < argc; i++) {
+            if (i > 0 && !gmb_p_match(p, GMB_TOK_Comma)) {
+                gmb_p_set_err(p, "FORMDECL: argomenti separati da ','", line);
+                return s;
+            }
+            s->net_args[i] = gmb_p_parse_expr(p);
+        }
+        return s;
+    }
     if (t->kind == GMB_TOK_Sync) {
         gmb_p_adv(p);
         return gfx_stmt(p, 2, 0, line);

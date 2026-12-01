@@ -738,6 +738,37 @@ internal sealed partial class PCodeProcessor
                 try { Basic.IlBackend.IlRuntime.TextScreenOp(8, 0, 0, ""); }
                 catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
                 break;
+            // ── FORMDECL … (P7 blocco 7, UI dichiarativa) ──────────────────
+            // Un case per operazione; il motore è uno solo (gmb_form_decl_live_*, via
+            // IlRuntime.FormDeclOp). Un rifiuto è un errore BASIC catturabile con il
+            // messaggio del motore, mai un comando muto.
+            case SysCall.FORMDECL_LOAD:
+            {
+                var yaml = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                try { Basic.IlBackend.IlRuntime.FormDeclOp(1, yaml, "", 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.FORMDECL_SET:
+            {
+                var v = PopNum(task);
+                var name = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                try { Basic.IlBackend.IlRuntime.FormDeclOp(2, name, "", v); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.FORMDECL_PUT:
+            {
+                var txt = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var name = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                try { Basic.IlBackend.IlRuntime.FormDeclOp(3, name, txt, 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.FORMDECL_CLEAR:
+                try { Basic.IlBackend.IlRuntime.FormDeclOp(4, "", "", 0); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
             case SysCall.MEMORYMAP_READBYTES:
             {
                 // (handle, offset, count) → BYTE()

@@ -228,6 +228,38 @@ int main(void)
         CHECK(ok, "ogni handle della ricostruzione è valido");
     }
 
+    /* ---- 6. istanza "live" del linguaggio (comando FORMDECL) ---- */
+    gmb_form_decl_live_clear();
+    CHECK(gmb_form_decl_live_count() == 0, "live: nessuna descrizione -> count 0");
+    CHECK(strcmp(gmb_form_decl_live_name(0), "") == 0, "live: nome senza descrizione = \"\"");
+    CHECK(gmb_form_decl_live_handle("eta") == -1, "live: handle senza descrizione = -1");
+    CHECK(gmb_form_decl_live_value("eta") == -1.0, "live: valore senza descrizione = -1");
+    CHECK(gmb_form_decl_live_set_value("eta", 1.0) == -1, "live: SET senza descrizione = -1");
+
+    gmb_form_reset();
+    CHECK(gmb_form_decl_live_load(k_doc) == 5, "live: LOAD registra cinque campi");
+    CHECK(gmb_form_decl_live_count() == 5, "live: count 5");
+    CHECK(strcmp(gmb_form_decl_live_name(1), "eta") == 0, "live: nome per indice");
+    CHECK(strcmp(gmb_form_decl_live_type(1), "int") == 0, "live: tipo per indice");
+    CHECK(gmb_form_decl_live_find("colore") == 3, "live: find per nome");
+    CHECK(gmb_form_decl_live_handle("colore") == gmb_form_decl_live_handle("colore"),
+          "live: handle stabile per nome");
+    CHECK(gmb_form_decl_live_set_value("eta", 42.0) == 1, "live: SET scrive il double");
+    CHECK(gmb_form_decl_live_value("eta") == 42.0, "live: VALUE rilegge il double");
+    CHECK(gmb_form_decl_live_set_text("nome", "Ada") == 0, "live: PUT scrive il testo");
+    CHECK(strcmp(gmb_form_decl_live_text("nome"), "Ada") == 0, "live: TEXT rilegge il testo");
+    CHECK(gmb_form_decl_live_set_text("ignoto", "x") == -1, "live: PUT su nome assente = -1");
+    CHECK(strcmp(gmb_form_decl_live_text("ignoto"), "") == 0, "live: TEXT su nome assente = \"\"");
+
+    /* una seconda LOAD mentre la prima è viva è un errore dichiarato: i widget puntano
+     * ai buffer della descrizione, riscriverli sotto sarebbe un cambio silenzioso. */
+    CHECK(gmb_form_decl_live_load(k_doc) == -1, "live: seconda LOAD rifiutata");
+    CHECK(strstr(gmb_form_decl_error(), "gia'") != NULL, "live: messaggio della seconda LOAD");
+
+    gmb_form_decl_live_clear();
+    CHECK(gmb_form_decl_live_count() == 0, "live: CLEAR azzera");
+    CHECK(gmb_form_decl_live_value("eta") == -1.0, "live: dopo CLEAR il valore torna -1");
+
     printf("P7-FORM-DECL ok=%d fail=%d\n", g_checks - g_fails, g_fails);
     return g_fails == 0 ? 0 : 1;
 }

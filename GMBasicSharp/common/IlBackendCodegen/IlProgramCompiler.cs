@@ -2632,6 +2632,7 @@ case SpeedSetFilterStmt spSetFilter:
             // TEXTSCREEN (P7 blocco 4): lo schermo di testo 80×25, via runtime C
             // (IlRuntime.TextScreenOp).
             case TextScreenStmt tsc: EmitTextScreenStmt(tsc); break;
+            case FormDeclStmt fdc: EmitFormDeclStmt(fdc); break;
             // Internal/OOP (no-op)
             case AmbiguousMethodStmt: break;
             case BaseConstructorCallStmt: break;

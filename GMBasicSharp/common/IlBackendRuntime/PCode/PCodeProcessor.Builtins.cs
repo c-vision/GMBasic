@@ -4084,6 +4084,22 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         {
                 return Basic.IlBackend.IlRuntime.LayerRead(11, SafeDouble(ArgOr(args, 0)), 0, 0);
         },
+        // P7 blocco 7 — LETTURE della UI dichiarativa: stesso motore del runtime C
+        // (gmb_form_decl_live_*). Sono letture: nome/indice ignoto → -1 o "", non sollevano.
+        [BuiltInFunction.FORMDECLCOUNT] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FormDeclCount(),
+        [BuiltInFunction.FORMDECLNAME] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FormDeclName(SafeDouble(ArgOr(args, 0))),
+        [BuiltInFunction.FORMDECLTYPE] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FormDeclType(SafeDouble(ArgOr(args, 0))),
+        [BuiltInFunction.FORMDECLHANDLE] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FormDeclHandle(ArgOr(args, 0)?.ToString() ?? ""),
+        [BuiltInFunction.FORMDECLFIND] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FormDeclFind(ArgOr(args, 0)?.ToString() ?? ""),
+        [BuiltInFunction.FORMDECLVALUE] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FormDeclValue(ArgOr(args, 0)?.ToString() ?? ""),
+        [BuiltInFunction.FORMDECLTEXT] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FormDeclText(ArgOr(args, 0)?.ToString() ?? ""),
         [BuiltInFunction.P2CY] = (task, args) =>
         {
                 return Basic.IlBackend.IlRuntime.P2CY(SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1)));

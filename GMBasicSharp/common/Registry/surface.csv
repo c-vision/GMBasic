@@ -468,6 +468,13 @@ procedure,DBF,USED,Used
 procedure,FONTS,TTGLYPHS,TtGlyphsFunc
 procedure,FONTS,TTMETRICS,TtMetricsFunc
 procedure,FONTS,TTRENDER,TtRenderFunc
+procedure,FORMDECL,COUNT,FormDeclCount
+procedure,FORMDECL,FIND,FormDeclFind
+procedure,FORMDECL,HANDLE,FormDeclHandle
+procedure,FORMDECL,NAME,FormDeclName
+procedure,FORMDECL,TEXT,FormDeclText
+procedure,FORMDECL,TYPE,FormDeclType
+procedure,FORMDECL,VALUE,FormDeclValue
 procedure,GRAPHICS,C2PX,C2PX
 procedure,GRAPHICS,C2PY,C2PY
 procedure,GRAPHICS,CELL,Cell
@@ -1086,6 +1093,7 @@ command,,DRAW,Draw
 command,,ERASE,Erase
 command,,FETCH,Fetch
 command,,FONT,Font
+command,,FORMDECL,FormDecl
 command,,FREAD,FRead
 command,,GET,Get
 command,,GO,Go

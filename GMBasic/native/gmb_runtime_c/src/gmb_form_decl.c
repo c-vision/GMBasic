@@ -363,3 +363,82 @@ const char* gmb_form_decl_error(void)
 {
     return g_error;
 }
+
+/* ============================================================================
+ * Istanza "live" (superficie BASIC FORMDECL): vedi include/gmb_form_decl.h.
+ * Una sola descrizione viva per processo, perché i widget sono legati ai suoi
+ * buffer; `clear` (che azzera il form) è l'unico modo per ricominciare.
+ * ============================================================================ */
+static gmb_form_decl_t g_live;
+static int g_live_ok = 0;
+
+int gmb_form_decl_live_load(const char* yaml)
+{
+    if (g_live_ok)
+    {
+        set_error("descrizione gia' caricata: FORMDECL CLEAR prima di ricaricare", NULL, NULL);
+        return -1;
+    }
+    int n = gmb_form_decl_load(yaml, &g_live);
+    if (n < 0)
+    {
+        memset(&g_live, 0, sizeof(g_live));
+        return -1;                       /* il motivo è già in gmb_form_decl_error() */
+    }
+    g_live_ok = 1;
+    return n;
+}
+
+void gmb_form_decl_live_clear(void)
+{
+    gmb_form_reset();                    /* i widget della descrizione vanno con il form */
+    memset(&g_live, 0, sizeof(g_live));
+    g_live_ok = 0;
+    g_error[0] = 0;
+}
+
+int gmb_form_decl_live_count(void)
+{
+    return g_live_ok ? g_live.count : 0;
+}
+
+const char* gmb_form_decl_live_name(int i)
+{
+    return g_live_ok ? gmb_form_decl_name(&g_live, i) : "";
+}
+
+const char* gmb_form_decl_live_type(int i)
+{
+    return g_live_ok ? gmb_form_decl_type(&g_live, i) : "";
+}
+
+int gmb_form_decl_live_handle(const char* name)
+{
+    return g_live_ok ? gmb_form_decl_handle_by_name(&g_live, name) : -1;
+}
+
+int gmb_form_decl_live_find(const char* name)
+{
+    return g_live_ok ? gmb_form_decl_find(&g_live, name) : -1;
+}
+
+double gmb_form_decl_live_value(const char* name)
+{
+    if (!g_live_ok || gmb_form_decl_find(&g_live, name) < 0) return -1.0;
+    return gmb_form_decl_value(&g_live, name);
+}
+
+const char* gmb_form_decl_live_text(const char* name)
+{
+    return g_live_ok ? gmb_form_decl_text(&g_live, name) : "";
+}
+
+int gmb_form_decl_live_set_value(const char* name, double v)
+{
+    return g_live_ok ? gmb_form_decl_set_value(&g_live, name, v) : -1;
+}
+
+int gmb_form_decl_live_set_text(const char* name, const char* s)
+{
+    return g_live_ok ? gmb_form_decl_set_text(&g_live, name, s) : -1;
+}

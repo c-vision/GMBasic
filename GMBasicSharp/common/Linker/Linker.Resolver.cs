@@ -2778,6 +2778,11 @@ public static partial class Linker
                     [.. s.Args.Select(a => ResolveExpression(a, program))],
                     s.Token) { ScopeId = s.ScopeId };
 
+            case FormDeclStmt s:
+                return new FormDeclStmt(s.Sub,
+                    [.. s.Args.Select(a => ResolveExpression(a, program))],
+                    s.Token) { ScopeId = s.ScopeId };
+
             case LayerStmt s:
                 return new LayerStmt(s.Sub,
                     [..s.Args.Select(a => ResolveExpression(a, program))],

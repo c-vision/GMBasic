@@ -2638,4 +2638,16 @@ public enum TokenKind
     TextScreenChar,
     TextScreenFg,
     TextScreenBg,
+    // P7 blocco 7 — superficie BASIC della UI dichiarativa (motore gmb_form_decl_*):
+    // il comando `FORMDECL LOAD|SET|PUT|CLEAR` e le letture del descrittore
+    // (conteggio, nome/tipo per indice, handle/find/valore/testo per nome).
+    // In coda, come TextScreenBg; stesso ordine in gmb_tokenkind.h.
+    FormDecl,
+    FormDeclCount,
+    FormDeclName,
+    FormDeclType,
+    FormDeclHandle,
+    FormDeclFind,
+    FormDeclValue,
+    FormDeclText,
 }

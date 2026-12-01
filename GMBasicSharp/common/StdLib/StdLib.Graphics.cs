@@ -118,6 +118,46 @@ public sealed partial class StdLib
         RegisterCommand(TokenKind.TextScreen, "TEXTSCREEN", namespaceName,
             Parser.DispatchTextScreenStatement);
 
+        // FORMDECL (P7 blocco 7): UI DICHIARATIVA — una descrizione YAML diventa i
+        // controlli del form esistente. Motore unico `gmb_form_decl_*` del runtime C
+        // condiviso; TokenKind dedicato (in coda), dispatch per CHIAVE come LAYER.
+        RegisterCommand(TokenKind.FormDecl, "FORMDECL", namespaceName,
+            Parser.DispatchFormDeclStatement);
+
+        // FORMDECL (P7 blocco 7): le LETTURE del descrittore vivo. Sono LETTURE,
+        // quindi NON sollevano: descrizione assente, indice o nome ignoto rendono -1
+        // (numeriche) o "" (testuali), come `LAYER`/`CANVAS`.
+        var formDeclProcedures = new ProcedureDefinition[]
+        {
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FormDeclCount, "COUNT"),
+                [], new LongType(), TokenKind.FormDeclCount),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FormDeclName, "NAME"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "index"), new IntegerType(), noFlags, null, false)
+            ], new StringType(), TokenKind.FormDeclName),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FormDeclType, "TYPE"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "index"), new IntegerType(), noFlags, null, false)
+            ], new StringType(), TokenKind.FormDeclType),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FormDeclHandle, "HANDLE"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "name"), new StringType(), noFlags, null, false)
+            ], new LongType(), TokenKind.FormDeclHandle),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FormDeclFind, "FIND"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "name"), new StringType(), noFlags, null, false)
+            ], new LongType(), TokenKind.FormDeclFind),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FormDeclValue, "VALUE"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "name"), new StringType(), noFlags, null, false)
+            ], new DoubleType(), TokenKind.FormDeclValue),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FormDeclText, "TEXT"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "name"), new StringType(), noFlags, null, false)
+            ], new StringType(), TokenKind.FormDeclText),
+        };
+        RegisterBuiltinNamespace("FORMDECL", formDeclProcedures, new Dictionary<string, DataType>());
+
         // LAYER (P7 blocco 8bis): le LETTURE dei layer come funzioni qualificate
         // `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
         // `LAYER.HEIGHT(id)`. Stesso motore dei comandi (gmb_layers_* del runtime C

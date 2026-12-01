@@ -7054,6 +7054,13 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             case 81: code = 548; argc = 1; break;   /* WRITE testo$ */
             case 82: code = 549; argc = 1; break;   /* SCROLL righe */
             case 83: code = 550; argc = 0; break;   /* RENDER */
+            /* FORMDECL … (P7 blocco 7) → syscall GMB_SC_FORMDECL_*, intervallo 552..555:
+             * gmb_form_decl_live_* del runtime condiviso, lo stesso motore delle altre
+             * gambe. Gli id dei syscall stanno in coda: mai rinumerare. */
+            case 84: code = 552; argc = 1; break;   /* LOAD yaml$ */
+            case 85: code = 553; argc = 2; break;   /* SET nome$, valore */
+            case 86: code = 554; argc = 2; break;   /* PUT nome$, testo$ */
+            case 87: code = 555; argc = 0; break;   /* CLEAR */
             default: cc_err(c, "statement grafico non supportato dal chunk compiler"); return;
         }
         for (int i = 0; i < argc; i++) {

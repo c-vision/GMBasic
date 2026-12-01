@@ -1204,6 +1204,11 @@ add_library(gmb_gfx SHARED
     src/gmb_graphics_screenshot.c
     src/gmb_graphics_palette.c
     src/gmb_graphics_layers.c
+    # P7 blocco 7 — UI dichiarativa: IL/PCode la raggiungono via P/Invoke su gmb_gfx
+    # (gmb_form_decl_live_*). Va elencata ESPLICITAMENTE: nessun altro oggetto la
+    # referenzia, quindi la static non la trascinerebbe (gmb_form.c ci finisce perché
+    # gmb_tui_* lo chiama).
+    src/gmb_form_decl.c
     src/gmb_gfx_present_sdl.c
     src/gmb_sdl_manager.c
     src/gmb_sdl_context.c

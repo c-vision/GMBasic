@@ -6684,6 +6684,12 @@ extern int gmb_gfx_textscreen_write(const char* text);
 extern int gmb_gfx_textscreen_scroll(int lines);
 extern int gmb_gfx_textscreen_clear(void);
 extern int gmb_gfx_textscreen_render(void);
+/* P7 blocco 7 — UI dichiarativa: motore unico gmb_form_decl_* del runtime condiviso. */
+extern int gmb_form_decl_live_load(const char* yaml);
+extern void gmb_form_decl_live_clear(void);
+extern int gmb_form_decl_live_set_value(const char* name, double v);
+extern int gmb_form_decl_live_set_text(const char* name, const char* s);
+extern const char* gmb_form_decl_error(void);
 
 static void vm_sys_layer_create(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code; (void)argc;
@@ -6839,6 +6845,50 @@ static void vm_sys_textscreen_render(gmb_vm_t* vm, gmb_task_t* task, int code, i
     (void)vm; (void)code; (void)argc;
     if (gmb_gfx_textscreen_render() == 0)
         gmb_raise_basic_error(task, 5, "TEXTSCREEN RENDER: modo spento o nessuna pagina attiva (serve SCREEN)");
+}
+
+/* P7 blocco 7 — FORMDECL: UI dichiarativa. Il motore è uno solo (gmb_form_decl_live_*),
+ * lo stesso delle altre gambe (§0bis); un rifiuto è un errore BASIC catturabile con il
+ * messaggio del motore, mai un comando muto. */
+static void vm_sys_formdecl_load(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    gmb_stack_entry_t e = gmb_task_pop(task);
+    const char* yaml = (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING)
+                       ? ((gmb_obj_string_t*)e.ref)->data : "";
+    if (gmb_form_decl_live_load(yaml ? yaml : "") < 0)
+        gmb_raise_basic_error(task, 5, gmb_form_decl_error());
+    if (e.ref) gmb_obj_release(e.ref);
+}
+
+static void vm_sys_formdecl_set(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double v;
+    vm_pop_num(task, &v);
+    gmb_stack_entry_t e = gmb_task_pop(task);
+    const char* name = (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING)
+                       ? ((gmb_obj_string_t*)e.ref)->data : "";
+    if (gmb_form_decl_live_set_value(name ? name : "", v) < 0)
+        gmb_raise_basic_error(task, 5, "FORMDECL SET: nome assente nella descrizione");
+    if (e.ref) gmb_obj_release(e.ref);
+}
+
+static void vm_sys_formdecl_put(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    gmb_stack_entry_t txt = gmb_task_pop(task);
+    gmb_stack_entry_t e = gmb_task_pop(task);
+    const char* text = (txt.type == 2 && txt.ref && txt.ref->kind == GMB_OBJ_STRING)
+                       ? ((gmb_obj_string_t*)txt.ref)->data : "";
+    const char* name = (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING)
+                       ? ((gmb_obj_string_t*)e.ref)->data : "";
+    if (gmb_form_decl_live_set_text(name ? name : "", text ? text : "") < 0)
+        gmb_raise_basic_error(task, 5, "FORMDECL PUT: nome assente nella descrizione");
+    if (e.ref) gmb_obj_release(e.ref);
+    if (txt.ref) gmb_obj_release(txt.ref);
+}
+
+static void vm_sys_formdecl_clear(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)task; (void)code; (void)argc;
+    gmb_form_decl_live_clear();
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -7954,6 +8004,10 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_TEXTSCREEN_SCROLL, vm_sys_textscreen_scroll },
     { GMB_SC_TEXTSCREEN_RENDER, vm_sys_textscreen_render },
     { GMB_SC_PRINT_USING, vm_sys_print_using },
+    { GMB_SC_FORMDECL_LOAD, vm_sys_formdecl_load },
+    { GMB_SC_FORMDECL_SET, vm_sys_formdecl_set },
+    { GMB_SC_FORMDECL_PUT, vm_sys_formdecl_put },
+    { GMB_SC_FORMDECL_CLEAR, vm_sys_formdecl_clear },
     { GMB_SC_MEMORYMAP_READBYTES, vm_sys_memmap_readbytes },
     { GMB_SC_MEMORYMAP_WRITEBYTES, vm_sys_memmap_writebytes },
     { GMB_SC_FILE_LOCK, vm_sys_lock_342 },       /* FILE_LOCK */

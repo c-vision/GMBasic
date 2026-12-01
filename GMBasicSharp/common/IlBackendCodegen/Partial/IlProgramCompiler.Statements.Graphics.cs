@@ -579,6 +579,32 @@ public sealed partial class IlProgramCompiler
         _il.Emit(OpCodes.Call, IlRuntimeTextScreenOpMethod);
     }
 
+    /// <summary>FORMDECL … (P7 blocco 7, UI dichiarativa): una descrizione YAML diventa i
+    /// controlli del form esistente. Il motore è uno solo (gmb_form_decl_live_* del runtime
+    /// C condiviso) e IlRuntime.FormDeclOp traduce il rifiuto in un'eccezione BASIC
+    /// catturabile. op: 1=LOAD 2=SET 3=PUT 4=CLEAR; a/b = argomenti testuali, v = valore.</summary>
+    private void EmitFormDeclStmt(FormDeclStmt fs)
+    {
+        _il.Emit(OpCodes.Ldc_I4, FormDeclOpCode(fs.Sub));
+        if (fs.Sub == "LOAD") EmitStringArg(fs.Args[0]);
+        else if (fs.Sub is "SET" or "PUT") EmitStringArg(fs.Args[0]);
+        else _il.Emit(OpCodes.Ldstr, "");
+        if (fs.Sub == "PUT") EmitStringArg(fs.Args[1]);
+        else _il.Emit(OpCodes.Ldstr, "");
+        if (fs.Sub == "SET") EmitDoubleArgument(fs.Args[1]);
+        else _il.Emit(OpCodes.Ldc_R8, 0.0);
+        _il.Emit(OpCodes.Call, IlRuntimeFormDeclOpMethod);
+    }
+
+    private static int FormDeclOpCode(string sub) => sub switch
+    {
+        "LOAD" => 1,
+        "SET" => 2,
+        "PUT" => 3,
+        "CLEAR" => 4,
+        _ => 4
+    };
+
     private static int TextScreenOpCode(string sub) => sub switch
     {
         "ON" => 1,

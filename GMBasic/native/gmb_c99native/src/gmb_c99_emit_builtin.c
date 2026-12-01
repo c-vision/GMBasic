@@ -2239,6 +2239,46 @@ static int gf_layer_count(ctx_t* c, gmb_expr_t** a, int n) {
     sb_put(&c->out, "((gmb_double_t)gmb_layers_count())");
     return 1;
 }
+/* P7 blocco 7 — LETTURE della UI dichiarativa (`FORMDECL.COUNT/NAME/TYPE/HANDLE/FIND/
+ * VALUE/TEXT`). Sono LETTURE: descrizione assente, indice o nome ignoto rendono -1 o "",
+ * non sollevano (i comandi che scrivono sollevano). Un solo motore: gmb_form_decl_live_*
+ * del runtime condiviso (§0bis). */
+static int gf_formdecl_count(ctx_t* c, gmb_expr_t** a, int n) {
+    (void)a; (void)n;
+    sb_put(&c->out, "((gmb_double_t)gmb_form_decl_live_count())");
+    return 1;
+}
+static int gf_formdecl_name(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 1) { sb_put(&c->out, "gmb_string_alloc(\"\")"); return 1; }
+    sb_put(&c->out, "gmb_string_alloc(gmb_form_decl_live_name((int)(");
+    emit_expr(c, a[0]);
+    sb_put(&c->out, ")))");
+    return 1;
+}
+static int gf_formdecl_type(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 1) { sb_put(&c->out, "gmb_string_alloc(\"\")"); return 1; }
+    sb_put(&c->out, "gmb_string_alloc(gmb_form_decl_live_type((int)(");
+    emit_expr(c, a[0]);
+    sb_put(&c->out, ")))");
+    return 1;
+}
+static int gf_formdecl_byname(ctx_t* c, gmb_expr_t** a, int n, const char* fn) {
+    if (n < 1) { sb_put(&c->out, "((gmb_double_t)-1)"); return 1; }
+    sb_printf(&c->out, "((gmb_double_t)%s((", fn);
+    emit_str_operand(c, a[0]);
+    sb_put(&c->out, ").data))");
+    return 1;
+}
+static int gf_formdecl_handle(ctx_t* c, gmb_expr_t** a, int n) { return gf_formdecl_byname(c, a, n, "gmb_form_decl_live_handle"); }
+static int gf_formdecl_find(ctx_t* c, gmb_expr_t** a, int n) { return gf_formdecl_byname(c, a, n, "gmb_form_decl_live_find"); }
+static int gf_formdecl_value(ctx_t* c, gmb_expr_t** a, int n) { return gf_formdecl_byname(c, a, n, "gmb_form_decl_live_value"); }
+static int gf_formdecl_text(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 1) { sb_put(&c->out, "gmb_string_alloc(\"\")"); return 1; }
+    sb_put(&c->out, "gmb_string_alloc(gmb_form_decl_live_text((");
+    emit_str_operand(c, a[0]);
+    sb_put(&c->out, ").data))");
+    return 1;
+}
 /* POINT/CELL/CELLSTR/SCREEN/COLLIDE headless — parità IL/PCode/VMC. */
 static int gf_point(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 2) { sb_put(&c->out, "((gmb_double_t)-1)"); return 1; }
@@ -2304,6 +2344,10 @@ static const gf_row GF_TBL[] = {
     { GMB_TOK_TextScreenRows, gf_textscreen_rows }, { GMB_TOK_TextScreenX, gf_textscreen_x },
     { GMB_TOK_TextScreenY, gf_textscreen_y }, { GMB_TOK_TextScreenChar, gf_textscreen_char },
     { GMB_TOK_TextScreenFg, gf_textscreen_fg }, { GMB_TOK_TextScreenBg, gf_textscreen_bg },
+    { GMB_TOK_FormDeclCount, gf_formdecl_count }, { GMB_TOK_FormDeclName, gf_formdecl_name },
+    { GMB_TOK_FormDeclType, gf_formdecl_type }, { GMB_TOK_FormDeclHandle, gf_formdecl_handle },
+    { GMB_TOK_FormDeclFind, gf_formdecl_find }, { GMB_TOK_FormDeclValue, gf_formdecl_value },
+    { GMB_TOK_FormDeclText, gf_formdecl_text },
     { GMB_TOK_Point, gf_point }, { GMB_TOK_Cell, gf_cell }, { GMB_TOK_CellStr, gf_cellstr },
     { GMB_TOK_Screen, gf_screen }, { GMB_TOK_Collide, gf_collide },
     { GMB_TOK_CollidePixels, gf_collidepixels },

@@ -655,6 +655,12 @@ public enum SysCall : ushort
     // Il formattatore a campi è uno solo (gmb_print_using.c, runtime condiviso): PCodeVM e VM/C
     // chiamano rispettivamente IlRuntime.PrintUsing e gmb_print_using_stmt.
     PRINT_USING = 551,       // (fmt, v1..vn, n) → stringa formattata
+    // P7 blocco 7 — FORMDECL: UI dichiarativa sopra il modello form esistente. In coda
+    // (mai rinumerare); stesso ordine in native/gmb_vm_c/gmb_syscall_codes.h.
+    FORMDECL_LOAD = 552,     // (yaml$)              → gmb_form_decl_live_load
+    FORMDECL_SET = 553,      // (nome$, valore)      → gmb_form_decl_live_set_value
+    FORMDECL_PUT = 554,      // (nome$, testo$)      → gmb_form_decl_live_set_text
+    FORMDECL_CLEAR = 555,    // ()                   → gmb_form_decl_live_clear
 }
 
 /// <summary>

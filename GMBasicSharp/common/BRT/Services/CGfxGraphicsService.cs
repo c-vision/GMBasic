@@ -1182,6 +1182,100 @@ public sealed class CGfxGraphicsService : IGraphicsService
         catch { return -1; }
     }
 
+    /* P7 blocco 7 — UI DICHIARATIVA (FORMDECL): un solo motore, `gmb_form_decl_live_*` del
+     * runtime C condiviso (§0bis). I comandi che SCRIVONO sollevano un errore BASIC
+     * catturabile con il messaggio del motore; le LETTURE non sollevano (‑1 o ""). */
+    [DllImport(Lib)] private static extern int gmb_form_decl_live_load(string yaml);
+    [DllImport(Lib)] private static extern void gmb_form_decl_live_clear();
+    [DllImport(Lib)] private static extern int gmb_form_decl_live_set_value(string name, double v);
+    [DllImport(Lib)] private static extern int gmb_form_decl_live_set_text(string name, string s);
+    [DllImport(Lib)] private static extern int gmb_form_decl_live_count();
+    [DllImport(Lib)] private static extern IntPtr gmb_form_decl_live_name(int i);
+    [DllImport(Lib)] private static extern IntPtr gmb_form_decl_live_type(int i);
+    [DllImport(Lib)] private static extern int gmb_form_decl_live_handle(string name);
+    [DllImport(Lib)] private static extern int gmb_form_decl_live_find(string name);
+    [DllImport(Lib)] private static extern double gmb_form_decl_live_value(string name);
+    [DllImport(Lib)] private static extern IntPtr gmb_form_decl_live_text(string name);
+    [DllImport(Lib)] private static extern IntPtr gmb_form_decl_error();
+
+    private static string FormDeclEngineError()
+    {
+        var p = gmb_form_decl_error();
+        var s = p == IntPtr.Zero ? "" : (Marshal.PtrToStringAnsi(p) ?? "");
+        return string.IsNullOrEmpty(s) ? "descrizione o nome non validi." : s;
+    }
+
+    public static void FormDeclOpNative(int op, string a, string b, double v)
+    {
+        DrainOps();
+        switch (op)
+        {
+            case 1:
+                if (gmb_form_decl_live_load(a ?? "") < 0)
+                    throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+                        "FORMDECL LOAD: " + FormDeclEngineError());
+                break;
+            case 2:
+                if (gmb_form_decl_live_set_value(a ?? "", v) < 0)
+                    throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+                        "FORMDECL SET: nome assente nella descrizione.");
+                break;
+            case 3:
+                if (gmb_form_decl_live_set_text(a ?? "", b ?? "") < 0)
+                    throw new Basic.BasicException(Basic.ErrorCode.IllegalFunctionCall, Basic.SourcePosition.Unknown,
+                        "FORMDECL PUT: nome assente nella descrizione.");
+                break;
+            case 4:
+                gmb_form_decl_live_clear();
+                break;
+        }
+    }
+
+    public static double FormDeclCountNative()
+    {
+        DrainOps();
+        try { return gmb_form_decl_live_count(); } catch { return 0; }
+    }
+
+    private static string FormDeclStr(IntPtr p) =>
+        p == IntPtr.Zero ? "" : (Marshal.PtrToStringAnsi(p) ?? "");
+
+    public static string FormDeclNameNative(double i)
+    {
+        DrainOps();
+        try { return FormDeclStr(gmb_form_decl_live_name((int)i)); } catch { return ""; }
+    }
+
+    public static string FormDeclTypeNative(double i)
+    {
+        DrainOps();
+        try { return FormDeclStr(gmb_form_decl_live_type((int)i)); } catch { return ""; }
+    }
+
+    public static double FormDeclHandleNative(string name)
+    {
+        DrainOps();
+        try { return gmb_form_decl_live_handle(name ?? ""); } catch { return -1; }
+    }
+
+    public static double FormDeclFindNative(string name)
+    {
+        DrainOps();
+        try { return gmb_form_decl_live_find(name ?? ""); } catch { return -1; }
+    }
+
+    public static double FormDeclValueNative(string name)
+    {
+        DrainOps();
+        try { return gmb_form_decl_live_value(name ?? ""); } catch { return -1; }
+    }
+
+    public static string FormDeclTextNative(string name)
+    {
+        DrainOps();
+        try { return FormDeclStr(gmb_form_decl_live_text(name ?? "")); } catch { return ""; }
+    }
+
     /// <summary>LETTURE dei layer (P7 blocco 8bis): `LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT`.
     /// Sono letture, non operazioni: un handle ignoto o coordinate fuori dal layer rendono −1,
     /// come `CANVAS GET`/`CANVAS WIDTH` (i comandi che scrivono sollevano un errore). Un solo motore:

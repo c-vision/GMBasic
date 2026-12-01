@@ -100,6 +100,37 @@ int         gmb_form_decl_set_text(gmb_form_decl_t* d, const char* name, const c
 /* Ultimo errore (stringa vuota se l'ultima chiamata è andata a buon fine). */
 const char* gmb_form_decl_error(void);
 
+/* ----------------------------------------------------------------------------
+ * Istanza "live" — la superficie BASIC (P7 blocco 7, comando FORMDECL).
+ *
+ * Il linguaggio non ha un tipo descrittore da passare in giro: una descrizione alla
+ * volta vive nel runtime e i widget restano legati ai suoi buffer. Le funzioni qui
+ * sotto sono il canale UNICO delle quattro gambe (§0bis): C99, VM/C, IL e PCode
+ * chiamano queste, non una copia della semantica.
+ *
+ * Contratto:
+ *  - `load` costruisce i controlli nella pagina corrente; se una descrizione è già
+ *    viva ritorna -1 (i widget della precedente puntano ai suoi buffer: una seconda
+ *    LOAD li riscriverebbe sotto). Per ricominciare si chiama `clear`.
+ *  - `clear` azzera il form (`gmb_form_reset`) e dimentica la descrizione: è l'unico
+ *    modo per tornare allo stato iniziale.
+ *  - Le LETTURE non sollevano mai: descrizione assente, nome o indice ignoto rendono
+ *    -1 (numeriche) o "" (testuali), come `LAYER`/`CANVAS` leggono -1.
+ *  - Le SCRITTURE rendono -1 sul nome ignoto: la gamba lo traduce in errore BASIC
+ *    catturabile (mai un comando muto).
+ * ---------------------------------------------------------------------------- */
+int         gmb_form_decl_live_load(const char* yaml);   /* campi registrati, -1 errore */
+void        gmb_form_decl_live_clear(void);              /* form azzerato + descrizione dimenticata */
+int         gmb_form_decl_live_count(void);              /* 0 se non c'è descrizione */
+const char* gmb_form_decl_live_name(int i);              /* "" fuori intervallo */
+const char* gmb_form_decl_live_type(int i);              /* "" fuori intervallo */
+int         gmb_form_decl_live_handle(const char* name); /* -1 se assente */
+int         gmb_form_decl_live_find(const char* name);   /* -1 se assente */
+double      gmb_form_decl_live_value(const char* name);  /* -1 se assente */
+const char* gmb_form_decl_live_text(const char* name);   /* "" se assente */
+int         gmb_form_decl_live_set_value(const char* name, double v);
+int         gmb_form_decl_live_set_text(const char* name, const char* s);
+
 #ifdef __cplusplus
 }
 #endif

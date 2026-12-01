@@ -1661,4 +1661,13 @@ MCPSERVERMARKETPLACELIST = 730, MCPSERVERMARKETPLACEGET = 731, MCPLISTTOOLSSERVE
     TEXTSCREENCHAR = 3960,  // (col, row)  → gmb_gfx_textscreen_char (-1 fuori griglia)
     TEXTSCREENFG = 3961,    // (col, row)  → gmb_gfx_textscreen_fg (-1 fuori griglia)
     TEXTSCREENBG = 3962,    // (col, row)  → gmb_gfx_textscreen_bg (-1 fuori griglia)
+    // P7 blocco 7 — LETTURE della UI dichiarativa (funzioni qualificate FORMDECL):
+    // descrittore vivo del comando FORMDECL, un solo motore (gmb_form_decl_live_*).
+    FORMDECLCOUNT = 3963,   // ()          → gmb_form_decl_live_count
+    FORMDECLNAME = 3964,    // (i)         → gmb_form_decl_live_name (stringa)
+    FORMDECLTYPE = 3965,    // (i)         → gmb_form_decl_live_type (stringa)
+    FORMDECLHANDLE = 3966,  // (nome$)     → gmb_form_decl_live_handle (-1 se assente)
+    FORMDECLFIND = 3967,    // (nome$)     → gmb_form_decl_live_find (-1 se assente)
+    FORMDECLVALUE = 3968,   // (nome$)     → gmb_form_decl_live_value (-1 se assente)
+    FORMDECLTEXT = 3969,    // (nome$)     → gmb_form_decl_live_text (stringa)
 }

@@ -337,6 +337,7 @@ public sealed partial class Compiler
             case CanvasStmt cs: VisitCanvasStatement(cs); break;
             case LayerStmt ls: VisitLayerStatement(ls); break;
             case TextScreenStmt ts: VisitTextScreenStatement(ts); break;
+            case FormDeclStmt fds: VisitFormDeclStatement(fds); break;
             case ConsoleCaptionStmt ccs3: EmitConsoleCaptionStatement(ccs3); break;
             case ConsoleSendKeyStmt csks: EmitConsoleSendKeyStatement(csks); break;
             case ConsoleScrollModeStmt csms: EmitConsoleScrollModeStatement(csms); break;

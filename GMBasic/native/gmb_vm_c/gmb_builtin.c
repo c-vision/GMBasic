@@ -7,6 +7,7 @@
 #include "gmb_vm_events.h"
 #include "gmb_mcp_exec.h"
 #include "gmb_graphics.h"
+#include "gmb_form_decl.h"   /* P7 blocco 7: LETTURE della UI dichiarativa (FORMDECL.*) */
 #include "gmb_peek.h"   /* PEEK(addr): memoria virtuale del programma (gmb_peek.c) */
 #include "gmb_ai_server.h"
 #include "gmb_model_io.h"
@@ -11003,6 +11004,47 @@ void gmb_bf_600_c603(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_c
  * `LAYER.HEIGHT(id)`. Sono LETTURE: un handle ignoto o coordinate fuori dal layer
  * rendono -1 (come `CANVAS GET`/`CANVAS WIDTH`); i comandi che scrivono, invece, sollevano. Il motore e' UNO,
  * gmb_layers_* del runtime C condiviso (§0bis), lo stesso di C99Native, IL e PCode. */
+/* P7 blocco 7 — LETTURE della UI dichiarativa (`FORMDECL.COUNT/NAME/TYPE/HANDLE/FIND/
+ * VALUE/TEXT`). Sono LETTURE: descrizione assente, indice o nome ignoto rendono -1 o "",
+ * non sollevano. Un solo motore: gmb_form_decl_live_* del runtime condiviso (§0bis). */
+void gmb_bf_formdecl_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
+{
+    (void)vm; (void)task;
+    switch (func_code) {
+    case 3963: /* FORMDECL.COUNT() */
+        bout->result = (double)gmb_form_decl_live_count();
+        break;
+    case 3964: /* FORMDECL.NAME(i) */
+        if (argc >= 1) { gmb_obj_string_t* s = gmb_str_cstr(gmb_form_decl_live_name((int)args[0].num));
+                         bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING; }
+        else { gmb_obj_string_t* s = gmb_str_cstr(""); bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING; }
+        break;
+    case 3965: /* FORMDECL.TYPE(i) */
+        if (argc >= 1) { gmb_obj_string_t* s = gmb_str_cstr(gmb_form_decl_live_type((int)args[0].num));
+                         bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING; }
+        else { gmb_obj_string_t* s = gmb_str_cstr(""); bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING; }
+        break;
+    case 3966: /* FORMDECL.HANDLE(nome$) */
+        bout->result = (double)gmb_form_decl_live_handle(vm_builtin_sarg(args, argc, 0));
+        break;
+    case 3967: /* FORMDECL.FIND(nome$) */
+        bout->result = (double)gmb_form_decl_live_find(vm_builtin_sarg(args, argc, 0));
+        break;
+    case 3968: /* FORMDECL.VALUE(nome$) */
+        bout->result = gmb_form_decl_live_value(vm_builtin_sarg(args, argc, 0));
+        break;
+    case 3969: /* FORMDECL.TEXT(nome$) */
+    {
+        gmb_obj_string_t* s = gmb_str_cstr(gmb_form_decl_live_text(vm_builtin_sarg(args, argc, 0)));
+        bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING;
+        break;
+    }
+    default:
+        bout->result = -1;
+        break;
+    }
+}
+
 void gmb_bf_layer_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     (void)vm; (void)task;

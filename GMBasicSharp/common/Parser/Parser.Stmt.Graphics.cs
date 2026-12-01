@@ -241,6 +241,44 @@ public sealed partial class Parser
         return new TextScreenStmt(sub, [.. args], tok);
     }
 
+    // ========================================================================
+    // --- FORMDECL: UI DICHIARATIVA (P7 blocco 7).
+    //     LOAD yaml$ | SET nome$, valore | PUT nome$, testo$ | CLEAR
+    //     Una descrizione YAML diventa i controlli del form esistente; il motore
+    //     è uno solo (gmb_form_decl_* del runtime C condiviso). Dispatch per
+    //     TokenKind (TokenKind.FormDecl), come LAYER e TEXTSCREEN.
+    // ========================================================================
+    public static Stmt DispatchFormDeclStatement(Parser parser, string? ns)
+    {
+        var tok = parser.Consume(TokenKind.FormDecl, "Internal parser error: expected 'FORMDECL'.");
+        var nx = parser.Peek();
+        var sub = (nx.Lexeme ?? "").ToUpperInvariant();
+        bool isSub = sub is "LOAD" or "SET" or "PUT" or "CLEAR";
+        if (!isSub)
+            throw CreateError(nx, "FORMDECL: atteso LOAD, SET, PUT o CLEAR.");
+        parser.Advance();   // sottocomando
+
+        var args = new List<Expr>();
+        if (parser.Peek().Kind is not (TokenKind.Newline or TokenKind.Eof))
+        {
+            args.Add(parser.ParseExpression());
+            while (parser.Match(TokenKind.Comma)) args.Add(parser.ParseExpression());
+        }
+
+        int n = args.Count;
+        bool ok = sub switch
+        {
+            "LOAD" => n == 1,
+            "SET" or "PUT" => n == 2,
+            "CLEAR" => n == 0,
+            _ => false
+        };
+        if (!ok)
+            throw CreateError(tok, $"FORMDECL {sub}: numero di argomenti non valido ({n}).");
+
+        return new FormDeclStmt(sub, [.. args], tok);
+    }
+
     /// <summary>
     /// [FASE 1] Parsa un'istruzione SCREEN.
     /// </summary>

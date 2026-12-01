@@ -540,6 +540,11 @@
 #define GMB_SC_TEXTSCREEN_RENDER 550
 /* P7 blocco 5 — PRINT USING: (formato, v1..vn, n) → riga formattata (STRINGA sullo stack). */
 #define GMB_SC_PRINT_USING 551
+/* P7 blocco 7 — FORMDECL: UI dichiarativa (YAML -> controlli del form esistente). */
+#define GMB_SC_FORMDECL_LOAD 552
+#define GMB_SC_FORMDECL_SET 553
+#define GMB_SC_FORMDECL_PUT 554
+#define GMB_SC_FORMDECL_CLEAR 555
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

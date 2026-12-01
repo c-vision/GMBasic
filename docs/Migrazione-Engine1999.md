@@ -96,7 +96,7 @@ parte sotto «ciò che c'è» gira.
 | `PEEK`/`POKE`/`PEKS` di memoria | `PEEK`/`POKE` (memoria virtuale di 64 KB) | ✔ | nulla per `PEEK`/`POKE`: a parità quattro gambe (MiniTest `memory/peek_poke.bas`, sample `PrintUsingDemo.bas`, [PEEK-Guida-Utente.md](../Guide/utente/PEEK-Guida-Utente.md), [POKE-Guida-Utente.md](../Guide/utente/POKE-Guida-Utente.md)); `PEKS` non ha semantica documentata |
 | `JSON` (14 operazioni) | namespace `JSON` (9 procedure) | ✔ | le operazioni non coperte si compongono con quelle presenti |
 | `SCREENSHOT` composto | `gmb_gfx_save_screen_png` + `gmb_layers_screenshot` | ✔ | nulla |
-| UI dichiarativa (label, button, …) | modello form/widget **imperativo** completo | ◐ | descrizione dichiarativa sopra il modello |
+| UI dichiarativa (label, button, …) | modello form/widget **imperativo** completo + descrizione `FORMDECL` | ✔ | nulla: `FORMDECL LOAD yaml$` costruisce i controlli del form esistente (nessun secondo modello) e `SET`/`PUT`/`CLEAR` + le letture `FORMDECL.COUNT/NAME/TYPE/HANDLE/FIND/VALUE/TEXT` sono a parità quattro gambe (MiniTest `tui/form_decl_parity.bas`, sample `Controls/FormDeclare.bas`, [FORMDECL-Guida-Utente.md](../Guide/utente/FORMDECL-Guida-Utente.md)); la finestra descritta è leggibile ma non ridimensiona la pagina, e `CLEAR` azzera il form |
 | Synth 8 canali, ADSR, MML | sintetizzatore del runtime | ✔ | chiusa in P6; le differenze di timbro sono dichiarate, non silenziose |
 
 ---

@@ -37,6 +37,7 @@ static const char* const gmb_ns_names[] = {
     "CRYPTOGRAPHY",
     "DATETIME",
     "DBF",
+    "FORMDECL",   /* P7 blocco 7: UI dichiarativa (FORMDECL.COUNT/NAME/TYPE/HANDLE/FIND/VALUE/TEXT) */
     "GRAPHICS",
     "GREP",
     "HTTP",

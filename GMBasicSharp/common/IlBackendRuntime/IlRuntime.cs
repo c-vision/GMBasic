@@ -7743,6 +7743,25 @@ public static partial class IlRuntime
     public static double TextScreenRead(int op, double a0, double a1)
         => CGfxGraphicsService.TextScreenReadNative(op, a0, a1);
 
+    /// <summary>FORMDECL … (P7 blocco 7, UI dichiarativa): una descrizione YAML diventa i
+    /// controlli del form esistente. Il motore è uno solo (gmb_form_decl_live_* del runtime
+    /// C condiviso, §0bis); il rifiuto diventa un errore BASIC catturabile con il messaggio
+    /// del motore (formato non valido, descrizione già caricata, nome assente), mai un
+    /// comando muto. op: 1=LOAD 2=SET 3=PUT 4=CLEAR.</summary>
+    public static void FormDeclOp(int op, string? a, string? b, double v)
+        => CGfxGraphicsService.FormDeclOpNative(op, a ?? "", b ?? "", v);
+
+    /// <summary>LETTURE della UI dichiarativa (P7 blocco 7): COUNT/NAME/TYPE/HANDLE/FIND/
+    /// VALUE/TEXT. Sono letture, quindi NON sollevano: descrizione assente, indice o nome
+    /// ignoto rendono −1 (numeriche) o "" (testuali), come LAYER/CANVAS.</summary>
+    public static double FormDeclCount() => CGfxGraphicsService.FormDeclCountNative();
+    public static string FormDeclName(double i) => CGfxGraphicsService.FormDeclNameNative(i);
+    public static string FormDeclType(double i) => CGfxGraphicsService.FormDeclTypeNative(i);
+    public static double FormDeclHandle(string? name) => CGfxGraphicsService.FormDeclHandleNative(name ?? "");
+    public static double FormDeclFind(string? name) => CGfxGraphicsService.FormDeclFindNative(name ?? "");
+    public static double FormDeclValue(string? name) => CGfxGraphicsService.FormDeclValueNative(name ?? "");
+    public static string FormDeclText(string? name) => CGfxGraphicsService.FormDeclTextNative(name ?? "");
+
     private static string TextScreenOpName(int op) => op switch
     {
         1 => "ON",

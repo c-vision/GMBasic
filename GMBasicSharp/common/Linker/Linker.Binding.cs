@@ -1970,6 +1970,8 @@ public static partial class Linker
                 return s with { Args = [..s.Args.Select(a => BindExpression(a, program, isStrict))] };
             case TextScreenStmt s:
                 return s with { Args = [.. s.Args.Select(a => BindExpression(a, program, isStrict))] };
+            case FormDeclStmt s:
+                return s with { Args = [.. s.Args.Select(a => BindExpression(a, program, isStrict))] };
             case LayerStmt s:
                 return s with {
                     Args = [.. s.Args.Select(a => BindExpression(a, program, isStrict))],

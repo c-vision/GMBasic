@@ -8323,6 +8323,103 @@
       ]
     },
     {
+      "ns": "FORMDECL",
+      "name": "COUNT",
+      "fn": true,
+      "return": "long",
+      "params": []
+    },
+    {
+      "ns": "FORMDECL",
+      "name": "FIND",
+      "fn": true,
+      "return": "long",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FORMDECL",
+      "name": "HANDLE",
+      "fn": true,
+      "return": "long",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FORMDECL",
+      "name": "NAME",
+      "fn": true,
+      "return": "string",
+      "params": [
+        {
+          "name": "index",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FORMDECL",
+      "name": "TEXT",
+      "fn": true,
+      "return": "string",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FORMDECL",
+      "name": "TYPE",
+      "fn": true,
+      "return": "string",
+      "params": [
+        {
+          "name": "index",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FORMDECL",
+      "name": "VALUE",
+      "fn": true,
+      "return": "double",
+      "params": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
       "ns": "GRAPHICS",
       "name": "C2PX",
       "fn": true,

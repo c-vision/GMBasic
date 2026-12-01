@@ -2072,6 +2072,36 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
             case TokenKind.TextScreenChar: EmitTextScreenReadCall(expr, 6, 2); break;
             case TokenKind.TextScreenFg: EmitTextScreenReadCall(expr, 7, 2); break;
             case TokenKind.TextScreenBg: EmitTextScreenReadCall(expr, 8, 2); break;
+            // P7 blocco 7 — LETTURE della UI dichiarativa (`FORMDECL.*`): un solo motore
+            // (gmb_form_decl_live_* del runtime C). Sono letture: un nome o indice ignoto
+            // rende -1 o "", non solleva.
+            case TokenKind.FormDeclCount:
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclCount)));
+                break;
+            case TokenKind.FormDeclName:
+                EmitDoubleArgument(expr.Args[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclName), typeof(double)));
+                break;
+            case TokenKind.FormDeclType:
+                EmitDoubleArgument(expr.Args[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclType), typeof(double)));
+                break;
+            case TokenKind.FormDeclHandle:
+                EmitStringArg(expr.Args[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclHandle), typeof(string)));
+                break;
+            case TokenKind.FormDeclFind:
+                EmitStringArg(expr.Args[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclFind), typeof(string)));
+                break;
+            case TokenKind.FormDeclValue:
+                EmitStringArg(expr.Args[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclValue), typeof(string)));
+                break;
+            case TokenKind.FormDeclText:
+                EmitStringArg(expr.Args[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclText), typeof(string)));
+                break;
             case TokenKind.JoyCount: EmitNoArgBuiltinCall(expr, IlRuntimeJoyCountMethod); break;
             case TokenKind.JoyPresent: EmitJoySingleArgCall(expr, IlRuntimeJoyPresentMethod); break;
             case TokenKind.JoyName: EmitJoySingleArgCall(expr, IlRuntimeJoyNameMethod); break;

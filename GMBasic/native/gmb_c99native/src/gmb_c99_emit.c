@@ -28310,6 +28310,36 @@ static void st_gfx(ctx_t* c, gmb_stmt_t* s) {
             ind(c);
             sb_printf(&c->out, "{ extern int gmb_gfx_textscreen_render(void); if (gmb_gfx_textscreen_render() == 0) gmb_raise_error(5, \"TEXTSCREEN RENDER: modo spento o nessuna pagina attiva (serve SCREEN)\", %dL); }\n", s->line);
             break;
+        /* ── FORMDECL … (P7 blocco 7) — UI dichiarativa: una descrizione YAML diventa
+         * i controlli del form esistente. Motore: gmb_form_decl_* del runtime condiviso,
+         * lo STESSO per tutte e quattro le gambe (§0bis); qui si emette solo la chiamata.
+         * Errori sempre espliciti (gmb_raise_error con il messaggio del motore). */
+        case 84: /* FORMDECL LOAD yaml$ — valida TUTTO, poi registra; una descrizione viva è un errore */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_form_decl_live_load(const char*); extern const char* gmb_form_decl_error(void); if (gmb_form_decl_live_load((");
+            emit_str_operand(c, ga[0]);
+            sb_printf(&c->out, ").data) < 0) gmb_raise_error(5, gmb_form_decl_error(), %dL); }\n", s->line);
+            break;
+        case 85: /* FORMDECL SET nome$, valore — scrive il double legato al widget */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_form_decl_live_set_value(const char*, double); if (gmb_form_decl_live_set_value((");
+            emit_str_operand(c, ga[0]);
+            sb_put(&c->out, ").data, (double)(");
+            emit_expr(c, ga[1]);
+            sb_printf(&c->out, ")) < 0) gmb_raise_error(5, \"FORMDECL SET: nome assente nella descrizione\", %dL); }\n", s->line);
+            break;
+        case 86: /* FORMDECL PUT nome$, testo$ — scrive il testo del campo (troncato a 127 byte) */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_form_decl_live_set_text(const char*, const char*); if (gmb_form_decl_live_set_text((");
+            emit_str_operand(c, ga[0]);
+            sb_put(&c->out, ").data, (");
+            emit_str_operand(c, ga[1]);
+            sb_printf(&c->out, ").data) < 0) gmb_raise_error(5, \"FORMDECL PUT: nome assente nella descrizione\", %dL); }\n", s->line);
+            break;
+        case 87: /* FORMDECL CLEAR — azzera il form e dimentica la descrizione */
+            ind(c);
+            sb_put(&c->out, "{ extern void gmb_form_decl_live_clear(void); gmb_form_decl_live_clear(); }\n");
+            break;
         case 26: /* UNLOAD TEXTURE id / UNLOAD FONT */
             if (ga[0]) {
                 ind(c);
@@ -39579,7 +39609,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     sb_put(&fin, "#include \"gmb_bits.h\"\n");
     sb_put(&fin, "#include \"gmb_tray.h\"\n");
     sb_put(&fin, "#include \"gmb_events.h\"\n");
-    sb_put(&fin, "#include \"gmb_form.h\"\n");
+    sb_put(&fin, "#include \"gmb_form.h\"\n#include \"gmb_form_decl.h\"\n");
     sb_put(&fin, "#include \"gmb_form_read.h\"\n#include \"gmb_read.h\"\n");
     sb_put(&fin, "#include \"gmb_console_extra.h\"\n");
     sb_put(&fin, "#include \"gmb_iconsole.h\"\n");
