@@ -1,5 +1,5 @@
-' ledger.inc — namespace LEDGER: 16 funzioni via FFI sul motore C (libgmb_db).
-' OPEN resta builtin finché i COMANDI non useranno l'handle esplicito.
+' ledger.inc — namespace LEDGER: 17 funzioni via FFI sul motore C (libgmb_db).
+' I COMANDI usano l'handle numerico esplicito (niente registro managed).
 '
 ' PERCHÉ. Il journal, l'indice, il cursore e il bilanciamento vivono in C
 ' (`gmb_db_ledger_*`, libgmb_db). Erano builtin: IL/PCode passavano da
@@ -18,6 +18,8 @@
 IMPORT JSON
 
 NAMESPACE LEDGER
+
+PUBLIC DECLARE FUNCTION OPEN LIB "gmb_db" ALIAS "ofx_ledger_open" (path AS STRING) AS LONG
 
 DECLARE FUNCTION SXF_LEDGER_ADD LIB "gmb_db" ALIAS "ofx_ledger_add" (h AS LONG, date AS STRING, desc AS STRING, postingsJson AS STRING) AS LONG
 PUBLIC FUNCTION ADD(h AS LONG, date AS STRING, desc AS STRING, postings AS DICT OF STRING, CURRENCY) AS LONG

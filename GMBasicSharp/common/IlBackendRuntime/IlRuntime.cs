@@ -6592,6 +6592,14 @@ public static partial class IlRuntime
 
     private static long LedgerHandleFor(string? alias)
     {
+        /* Handle NUMERICO (i comandi lo passano come stringa del valore, es. "1"):
+         * il motore C lo riconosce direttamente, senza il registro _ledgerHandles
+         * popolato da LEDGER.OPEN (che ora è FFI). */
+        if (!string.IsNullOrEmpty(alias)
+            && long.TryParse(alias, System.Globalization.NumberStyles.Integer,
+                             System.Globalization.CultureInfo.InvariantCulture, out var numeric)
+            && numeric > 0)
+            return numeric;
         if (alias != null && _ledgerHandles.TryGetValue(alias, out var h)) return h;
         if (_ledgerCurrentAlias.Length > 0 && _ledgerHandles.TryGetValue(_ledgerCurrentAlias, out var ch)) return ch;
         return _ledgerHandles.Count > 0 ? _ledgerHandles.Values.First() : -1;
@@ -6613,7 +6621,10 @@ public static partial class IlRuntime
     }
     public static double LedgerAdd(string category, object?[] values, string? alias = null)
     {
-        var h = LedgerHandleFor(alias); if (h < 0) return 0.0;
+        /* Il primo argomento è l'ALIAS/HANDLE del comando (`LEDGER ADD h ...`): il
+         * compilatore lo passa qui e lascia `alias` null. Usarlo anche per il
+         * LedgerHandleFor, così un handle numerico è risolto direttamente (OPEN FFI). */
+        var h = LedgerHandleFor(alias ?? category); if (h < 0) return 0.0;
         return Current.Database.LedgerAppend(h, category, (object[])values ?? Array.Empty<object>());
     }
     public static double LedgerCount(string? alias = null)

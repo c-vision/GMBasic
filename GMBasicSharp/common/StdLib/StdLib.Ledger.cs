@@ -4,7 +4,7 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Ledger — namespace 'LEDGER'
- * 1 builtin (OPEN) + 16 FFI in ledger.inc | 0 comandi | 1 tipi | 0 costanti
+ * 17 funzioni FFI in ledger.inc | 0 comandi | 1 tipi | 0 costanti
  *
  * FUNZIONI (17):
  *   ACCOUNTS
@@ -84,16 +84,9 @@ public sealed partial class StdLib
 
         // --- 3. Definisce le FUNZIONI NATIVE per la sintassi a espressione ---
         // Queste definizioni permettono di usare i comandi sul lato destro di un'assegnazione.
-        // 16 funzioni FFI in shared/include/ledger.inc (libgmb_db, ofx_ledger_*).
-        // OPEN resta per ora builtin: popola `_ledgerHandles` usato dai COMANDI
-        // (LEDGER ADD/EDIT/...) che ricevono un handle numerico. La sua migrazione
-        // richiede il refactor dei comandi a handle esplicito (prossimo passo).
-        var procedures = new ProcedureDefinition[]
-        {
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Open, "OPEN"),
-                [new Parameter(-1, T(TokenKind.Identifier, "filePath"), new StringType(), noFlags, null, false)],
-                new IntegerType(), TokenKind.Open),
-        };
-        RegisterBuiltinNamespace(namespaceName, procedures, types);
+        // 17 funzioni FFI in shared/include/ledger.inc (libgmb_db, ofx_ledger_*).
+        // Restano qui il tipo LEDGERENTRY e i comandi legacy (stessa dylib); i
+        // comandi con handle numerico usano il valore, non _ledgerHandles.
+        RegisterBuiltinNamespace(namespaceName, new ProcedureDefinition[0], types);
     }
 }

@@ -503,7 +503,6 @@ static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {
     { "LAYER", "HEIGHT", GMB_TOK_LayerHeight },
     { "LAYER", "PRIORITY", GMB_TOK_LayerPriority },
     { "LAYER", "WIDTH", GMB_TOK_LayerWidth },
-    { "LEDGER", "OPEN", GMB_TOK_Open },
     { "LLM", "Arch", GMB_TOK_LlmArchOut },
     { "LLM", "BenchResult", GMB_TOK_AiBenchResult },
     { "LLM", "CacheStats", GMB_TOK_AiCacheStats },

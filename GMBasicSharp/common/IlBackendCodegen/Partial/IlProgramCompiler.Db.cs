@@ -291,9 +291,27 @@ public sealed partial class IlProgramCompiler
     /// ("100.00 USD @ 0.95") → importo × tasso (il motore bilancia in valuta base).</summary>
     private void EmitLedgerAliasArg(Expr handle)
     {
+        /* Un HANDLE NUMERICO (`LEDGER ADD h ...`, h AS LONG/INTEGER) va passato come
+         * VALORE, non come nome della variabile: `LedgerHandleFor` riconosce la stringa
+         * numerica e usa direttamente l'handle C (niente _ledgerHandles). Prima emetteva
+         * il lexeme "h", che non era né un alias registrato né un handle → ADD/EDIT/...
+         * fallivano (0) quando OPEN era FFI. Gli alias STRINGA restano per nome. */
         if (handle is VariableExpr lvVe)
-            _il.Emit(OpCodes.Ldstr, lvVe.NameCleaned.Lexeme);
-        else EmitStringArg(handle);
+        {
+            var ht = NormalizeInferredType(InferType(handle));
+            if (IlConversion.IsNumeric(ht))
+            {
+                EmitExpression(handle);
+                EmitConvertToString(ht);
+            }
+            else _il.Emit(OpCodes.Ldstr, lvVe.NameCleaned.Lexeme);
+        }
+        else
+        {
+            var ht = NormalizeInferredType(InferType(handle));
+            if (IlConversion.IsNumeric(ht)) { EmitExpression(handle); EmitConvertToString(ht); }
+            else EmitStringArg(handle);
+        }
     }
 
 }

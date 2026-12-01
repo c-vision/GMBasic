@@ -464,7 +464,6 @@ static const gmb_ns_type_row_t gmb_ns_types[] = {
     { GMB_TOK_LayerCount, 0 },
     { GMB_TOK_LayerWidth, 0 },
     { GMB_TOK_LayerHeight, 0 },
-    { GMB_TOK_Open, 0 },
     { GMB_TOK_AiCacheStats, 1 },
     { GMB_TOK_AiStreamStats, 1 },
     { GMB_TOK_AiPrefillStats, 1 },

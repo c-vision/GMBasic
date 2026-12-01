@@ -524,7 +524,6 @@ procedure,LAYER,GET,LayerGet
 procedure,LAYER,HEIGHT,LayerHeight
 procedure,LAYER,PRIORITY,LayerPriority
 procedure,LAYER,WIDTH,LayerWidth
-procedure,LEDGER,OPEN,Open
 procedure,LLM,Arch,LlmArchOut
 procedure,LLM,BenchResult,AiBenchResult
 procedure,LLM,CacheStats,AiCacheStats

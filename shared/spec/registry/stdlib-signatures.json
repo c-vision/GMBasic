@@ -8999,21 +8999,6 @@
       ]
     },
     {
-      "ns": "LEDGER",
-      "name": "OPEN",
-      "fn": true,
-      "return": "int",
-      "params": [
-        {
-          "name": "filePath",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
       "ns": "LLM",
       "name": "Arch",
       "fn": true,

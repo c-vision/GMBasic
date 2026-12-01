@@ -927,8 +927,6 @@ static const gmb_fn_lookup_row_t gmb_fn_lookup[] = {
     { "OCR", GMB_TOK_AiOcr },
     { "Oct", GMB_TOK_Oct },
     { "OLDVAL", GMB_TOK_RddOldVal },
-    { "Open", GMB_TOK_Open },
-    { "OPEN", GMB_TOK_Open },
     { "Option", GMB_TOK_AiOption },
     { "OrchLoad", GMB_TOK_AiOrchLoad },
     { "OrchSave", GMB_TOK_AiOrchSave },
