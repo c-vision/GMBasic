@@ -47,6 +47,9 @@ typedef struct { char* name; int type; int is_array; int ndims; int byref; int g
                                  * lettura grezza gmb_dict_get, mai json_path_text/coercizione. */
                  int elem_boxed;/* LIST gkind i cui elementi sono gmb_val_t boxed (CONVERT
                                  * HEADINGS/LINKS/...): FOR EACH bind la var come gmb_val_t. */
+                 int elem_val;  /* ARRAY nativo `x(n) AS ANY` (non collezione): elementi
+                                 * gmb_val_t*, non double. Conserva il KIND del valore scritto
+                                 * (`a(0) = CTOD(...)` → `a(0) IS DATE` = -1, parità IL/PCode/VM-C). */
                  int fixed_len; /* 2.8: STRING * N — lunghezza fissa (0 = non fissa) */
                  char decl_type[32]; /* testo del tipo DICHIARATO nel DIM ("INTEGER", "LONG",
                                      * "STRING * 10", UDT…): serve a gmb_var_declared_type per

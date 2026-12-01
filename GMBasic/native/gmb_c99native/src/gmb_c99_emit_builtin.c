@@ -8831,7 +8831,37 @@ DT_D1(datevalue, "datevalue")
 DT_D1(ctod, "ctod")
 DT_D1(stod, "stod")
 DT_SS1(dtoc, "dtoc")
-DT_SS1(dtos, "dtos")
+/* DTOS(v): accetta una data NUMERICA (seriale OADate) o un valore ANY BOXATO (gmb_val_t, es.
+ * `DIM x AS ANY : x = CTOD(...)`). Per il box si estrae il seriale con gmb_val_to_oadate:
+ * prima l'emitter passava il gmb_val_t a gmb_dt_dtos(double) → errore cc "incompatible type"
+ * (probe d8). */
+static int dt_dtos(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n != 1) return 0;
+    int _is_val = (etype(c, a[0]) == BF_TY_VAL);
+    if (!_is_val && a[0] && a[0]->kind == GMB_EXPR_VAR && a[0]->var) {
+        /* Variabile dichiarata ANY (boxed gmb_val_t): etype può non restituire TY_VAL in
+         * pre-pass, ma il valore C è comunque un gmb_val_t. */
+        char _dty[32];
+        if (gmb_var_declared_type(c, a[0]->var, _dty, sizeof _dty) && strcasecmp(_dty, "ANY") == 0)
+            _is_val = 1;
+    }
+    if (!_is_val && a[0] && a[0]->kind == GMB_EXPR_CALL && a[0]->var) {
+        /* Elemento di un array `x(n) AS ANY` (elem_val): lettura gmb_val_t → si converte
+         * col KIND (parità IL/PCode/VM-C: `DTOS(a(0))` sulla data scritta). */
+        var_t* _av = lookup_var(c, a[0]->var);
+        if (_av && _av->is_array && _av->elem_val) _is_val = 1;
+    }
+    if (_is_val) {
+        sb_put(&c->out, "gmb_dt_dtos(gmb_val_to_oadate(");
+        emit_expr(c, a[0]);
+        sb_put(&c->out, "))");
+        return 1;
+    }
+    sb_put(&c->out, "gmb_dt_dtos(");
+    emit_expr(c, a[0]);
+    sb_put(&c->out, ")");
+    return 1;
+}
 DT_SS1(cdow, "cdow")
 DT_SS1(cmonth, "cmonth")
 DT_D1(dow, "dow")

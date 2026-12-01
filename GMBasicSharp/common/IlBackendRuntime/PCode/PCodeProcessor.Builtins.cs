@@ -652,6 +652,11 @@ if (args.Length > 0) { try { var sizes = new List<int>(); foreach (var a in args
                         case "Trie": return "TRIE";
                         case "SparseSet": return "SPARSESET";
                         case "OrderedSet": return "HASHSET`1";   /* set ordinato per inserimento */
+                        /* Data boxed nel P-CODE: IL vede un DateTime → "DATETIME" (il nome CLR
+                         * "DATEVALUE" non è un tipo BASIC). Lo slot a tipo DATA vuoto è un
+                         * DateValue(0) (OP_PUSH_DATE0): il seriale 0 resta "né data né numero"
+                         * per `IS`/PRINT, ma il TYPENAME è DATETIME come le altre gambe. */
+                        case "DateValue": return "DATETIME";
                     }
                 }
                 return Basic.IlBackend.IlRuntime.TypeInfo(v!);
@@ -857,14 +862,7 @@ if (args.Length > 0) { try { var sizes = new List<int>(); foreach (var a in args
         },
         [BuiltInFunction.DTOS] = (task, args) =>
         {
-                if (args.Length > 0) { try {
-                    // Una data JSON arriva come STRINGA ISO ("YYYY-MM-DD") (campo di un report
-                    // LEDGER): va PARSA (DateValue), non SafeDouble (che dà 0 → 18991230).
-                    var a0 = args[0];
-                    if (a0 is string ds && ds.Length >= 8 && (ds.Contains('-') || ds.Contains('/')))
-                        return Basic.IlBackend.IlRuntime.Dtos(Basic.IlBackend.IlRuntime.DateValue(ds));
-                    return Basic.IlBackend.IlRuntime.Dtos(DateTime.FromOADate(SafeDouble(a0)));
-                } catch { return ""; } }
+                if (args.Length > 0) return Basic.IlBackend.IlRuntime.DtosValue(args[0]);
                 return "";
         },
         [BuiltInFunction.SECONDS] = (task, args) =>

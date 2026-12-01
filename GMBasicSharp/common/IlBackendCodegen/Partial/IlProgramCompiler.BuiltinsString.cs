@@ -431,6 +431,15 @@ public sealed partial class IlProgramCompiler
             return;
         }
         if (expr.Args.Length != 1) throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} richiede 1 argomento.");
+        // DTOS(value): un valore NON-data (numero = seriale OADate, stringa da parsare) va
+        // risolto a runtime: `Dtos(DateTime)` con la conversione preventiva perdeva l'ora
+        // di un TIME (IlConversion DOUBLE→DateTime passa per il seriale).
+        if (method == IlRuntimeDtosMethod)
+        {
+            EmitObjectBoxedArgument(expr.Args[0]);
+            _il.Emit(OpCodes.Call, typeof(IlRuntime).GetMethod(nameof(IlRuntime.DtosValue), [typeof(object)])!);
+            return;
+        }
         EmitExpression(expr.Args[0]);
         // Le builtin DateTime (YEAR/MONTH/ISLEAPYEAR/DAYSINMONTH/...) richiedono DateTime CLR.
         // Se l'argomento è un NUMERO (OADate, es. ISLEAPYEAR(2024) o DATE serializzato) va

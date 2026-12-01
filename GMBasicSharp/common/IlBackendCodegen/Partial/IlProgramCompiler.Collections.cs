@@ -881,12 +881,32 @@ public sealed partial class IlProgramCompiler
 
     private void EmitCoerceToElementClr(DataType elementType)
     {
+        EmitCoerceToElementClr(elementType, null);
+    }
+
+    /// <summary>Coercizione del valore in cima allo stack al tipo CLR dell'elemento di array.
+    /// <paramref name="sourceType"/> serve SOLO per il caso elemento DINAMICO (object[]: array
+    /// `x(n) AS ANY`), dove un valore scalare va boxato prima di <c>stelem.ref</c>.</summary>
+    private void EmitCoerceToElementClr(DataType elementType, DataType? sourceType, bool _ = true)
+    {
         // Gli ARRAY SINGLE restano float[] (ABI FFI/AI.EMBED, vedi DataTypeMapper: caso
         // ArrayType): l'elemento va coercito a float32 anche quando lo SCALARE SINGLE è mappato
         // a double — con la mappatura scalare si emetteva conv.r8 su uno stelem.r4.
         if (elementType is SingleType) { _il.Emit(OpCodes.Conv_R4); return; }
         var elementClr = DataTypeMapper.Map(elementType, _types, _classTypes);
-        if (elementClr == _types.Int16) _il.Emit(OpCodes.Conv_I2);
+        /* Elemento DINAMICO (array `x(n) AS ANY` → object[]): un valore scalare (double/INTEGER)
+         * deve essere BOXATO prima di `stelem.ref`. Senza, lo stack ha un double dove il
+         * `stelem.ref` si aspetta un riferimento → IL corrotto e il CLR va in
+         * AccessViolationException in CastHelpers.IsInstanceOfClass su `PRINT a(0)`/`a(0) IS …`
+         * (probe d9 sull'IL). */
+        if (elementClr == typeof(object))
+        {
+            var srcClr = sourceType is null || sourceType is AnyType or Basic.JsonType or InferredType
+                ? typeof(object)
+                : DataTypeMapper.Map(sourceType, _types, _classTypes);
+            if (srcClr.IsValueType) _il.Emit(OpCodes.Box, srcClr);
+        }
+        else if (elementClr == _types.Int16) _il.Emit(OpCodes.Conv_I2);
         else if (elementClr == _types.Int32) _il.Emit(OpCodes.Conv_I4);
         else if (elementClr == _types.Int64) _il.Emit(OpCodes.Conv_I8);
         else if (elementClr == _types.Byte || elementClr == _types.SByte) _il.Emit(OpCodes.Conv_I1);
@@ -894,7 +914,7 @@ public sealed partial class IlProgramCompiler
         else if (elementClr == _types.Single) _il.Emit(OpCodes.Conv_R4);
     }
 
-    private void EmitArrayElementStore(ArrayElementTarget target, Action emitValue)
+    private void EmitArrayElementStore(ArrayElementTarget target, Action emitValue, DataType? valueType = null)
     {
         var info = GetArrayInfo(target.SymbolId, target.Indices.Length);
         EmitLoadArrayRefAndIndices(info, target.Indices);
@@ -905,7 +925,7 @@ public sealed partial class IlProgramCompiler
         // come il P-Code.
         if (info.Rank == 1)
         {
-            EmitCoerceToElementClr(info.ElementDataType);
+            EmitCoerceToElementClr(info.ElementDataType, valueType is null ? null : NormalizeInferredType(valueType));
             EmitArrayElementStore(info.ElementDataType);
         }
         else
@@ -1036,7 +1056,7 @@ public sealed partial class IlProgramCompiler
         {
             EmitExpression(value);
             EmitCoerceTypes(NormalizeInferredType(InferType(value)), elementDataType);
-        });
+        }, NormalizeInferredType(InferType(value)));
     }
 
     private void EmitLoadArrayRefAndIndices(Action emitLoadRef, int rank, int[] lowerBounds, ImmutableArray<Expr> indices, Type infoClrArrayType, ArrayInfo? lowerInfo = null)
@@ -1312,5 +1332,11 @@ public sealed partial class IlProgramCompiler
         }
         else _il.Emit(OpCodes.Ldnull);
         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.Add), typeof(object), typeof(object), typeof(object)));
+    }
+
+    /// <inheritdoc cref="EmitCoerceToElementClr(DataType, DataType?)"/>
+    private void EmitCoerceToElementClr(DataType elementType, DataType? sourceType)
+    {
+        EmitCoerceToElementClr(elementType, sourceType, true);
     }
 }

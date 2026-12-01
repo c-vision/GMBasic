@@ -127,8 +127,14 @@ public sealed class IlTypeContext
     public required MethodInfo IlRuntimeToDoubleMethod { get; init; }
     /// <summary>IlRuntime.ToOADate(DateTime) — DateTime→double OA date (Convert.ToDouble lancia InvalidCast).</summary>
     public required MethodInfo IlRuntimeToOADateMethod { get; init; }
+    /// <summary>IlRuntime.TimeSpanToDays(TimeSpan) — TimeSpan→double in GIORNI (`d1 - d2`): il
+    /// metodo d'istanza get_TotalDays su un valuetype temporaneo non è chiamabile via IL.</summary>
+    public required MethodInfo IlRuntimeTimeSpanToDaysMethod { get; init; }
     /// <summary>IlRuntime.FromOADate(double) — double OA date → DateTime (Convert.ToDateTime(double) lancia su .NET Core).</summary>
     public required MethodInfo IlRuntimeFromOADateMethod { get; init; }
+    /// <summary>IlRuntime.ToDateTime(object?) — boxed (DateTime o numero) → DateTime: coercizione verso un
+    /// parametro/ritorno DateTime da una variabile ANY.</summary>
+    public required MethodInfo IlRuntimeToDateTimeMethod { get; init; }
     public required MethodInfo IlRuntimeArrayElementAtMethod { get; init; }
     public required MethodInfo IlRuntimeToBoolMethod { get; init; }
 
@@ -311,7 +317,9 @@ public sealed class IlTypeContext
         ConvertToDoubleDateTime = typeof(Convert).GetMethod(nameof(Convert.ToDouble), [typeof(DateTime)])!,
         IlRuntimeToDoubleMethod = typeof(Basic.IlBackend.IlRuntime).GetMethod(nameof(Basic.IlBackend.IlRuntime.ToDouble))!,
         IlRuntimeToOADateMethod = typeof(Basic.IlBackend.IlRuntime).GetMethod(nameof(Basic.IlBackend.IlRuntime.ToOADate))!,
+        IlRuntimeTimeSpanToDaysMethod = typeof(Basic.IlBackend.IlRuntime).GetMethod(nameof(Basic.IlBackend.IlRuntime.TimeSpanToDays))!,
         IlRuntimeFromOADateMethod = typeof(Basic.IlBackend.IlRuntime).GetMethod(nameof(Basic.IlBackend.IlRuntime.FromOADate))!,
+        IlRuntimeToDateTimeMethod = typeof(Basic.IlBackend.IlRuntime).GetMethod(nameof(Basic.IlBackend.IlRuntime.ToDateTime), [typeof(object)])!,
         IlRuntimeArrayElementAtMethod = typeof(Basic.IlBackend.IlRuntime).GetMethod(nameof(Basic.IlBackend.IlRuntime.ArrayElementAt))!,
         IlRuntimeToBoolMethod = typeof(Basic.IlBackend.IlRuntime).GetMethod(nameof(Basic.IlBackend.IlRuntime.ToBool))!,
         DecimalAdd = typeof(decimal).GetMethod("op_Addition", [typeof(decimal), typeof(decimal)])!,
@@ -473,8 +481,12 @@ public sealed class IlTypeContext
                 .GetMethod(nameof(Basic.IlBackend.IlRuntime.ToDouble), [Resolve("System.Object")])!,
             IlRuntimeToOADateMethod = ilBackendAssembly.GetType(typeof(Basic.IlBackend.IlRuntime).FullName!)!
                 .GetMethod(nameof(Basic.IlBackend.IlRuntime.ToOADate), [Resolve("System.DateTime")])!,
+            IlRuntimeTimeSpanToDaysMethod = ilBackendAssembly.GetType(typeof(Basic.IlBackend.IlRuntime).FullName!)!
+                .GetMethod(nameof(Basic.IlBackend.IlRuntime.TimeSpanToDays), [Resolve("System.TimeSpan")])!,
             IlRuntimeFromOADateMethod = ilBackendAssembly.GetType(typeof(Basic.IlBackend.IlRuntime).FullName!)!
                 .GetMethod(nameof(Basic.IlBackend.IlRuntime.FromOADate), [doubleType])!,
+            IlRuntimeToDateTimeMethod = ilBackendAssembly.GetType(typeof(Basic.IlBackend.IlRuntime).FullName!)!
+                .GetMethod(nameof(Basic.IlBackend.IlRuntime.ToDateTime), [Resolve("System.Object")])!,
             IlRuntimeArrayElementAtMethod = ilBackendAssembly.GetType(typeof(Basic.IlBackend.IlRuntime).FullName!)!
                 .GetMethod(nameof(Basic.IlBackend.IlRuntime.ArrayElementAt), [Resolve("System.Object"), Resolve("System.Int32")])!,
             IlRuntimeToBoolMethod = ilBackendAssembly.GetType(typeof(Basic.IlBackend.IlRuntime).FullName!)!

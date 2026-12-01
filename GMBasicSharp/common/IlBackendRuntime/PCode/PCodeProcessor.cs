@@ -1307,6 +1307,12 @@ internal sealed partial class PCodeProcessor
                 lock (_consoleLock) _printColumn += formatted.Length;
                 return true;
             }
+            case OpCode.OP_PUSH_DATE0:
+                /* Default di uno slot a tipo DATA: una DATA col seriale 0, non un double nudo
+                 * (TYPENAME → DATETIME come IL/C99Native). PRINT la stampa " 0" e `IS` risponde
+                 * 0 come su IL (seriale 0 = né data né numero). */
+                task.PushRef(new DateValue(0.0));
+                return true;
             case OpCode.OP_PRINT_FLUSH:
             {
                 /* Fine di una PRINT SENZA newline finale (`PRINT x;` / `PRINT x,`): il

@@ -333,7 +333,19 @@ public sealed partial class IlProgramCompiler
         {
             // Il primo argomento (l: DateTime) è il valore DATE/DateTime/TimeSpan DIRETTO
             // (un box a object causerebbe mismatch con la firma → InvalidProgram).
+            // Il tipo STATICO di un operando non-data è DOUBLE (nessuna conversione verso il
+            // tipo del ramo data): `n * 3` con `DIM n AS DOUBLE` emetteva un double dove
+            // serviva un DateTime e il fronte ILOptim rifiutava il BinaryInst non generico
+            // ("Invalid operand types in BinaryInst"). Il vincolo rende valida solo la forma
+            // generica (call non generica → InvalidProgram) e non tocca il percorso numerico.
+            var leftClrForDate = DataTypeMapper.Map(NormalizeInferredType(leftType), _types, _classTypes);
             EmitExpression(expr.Left);
+            if (!leftClrForDate.IsValueType)
+            {
+                // Lato non-data (DOUBLE/INTEGER/ANY): portalo al tipo di data come seriale.
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FromOADateSafe), typeof(double)));
+            }
             _il.Emit(OpCodes.Ldc_R8, expr.Op.Kind == TokenKind.Minus ? 1.0 : 0.0);
             _il.Emit(OpCodes.Ldc_R8, TypeKindOf(NormalizeInferredType(leftType)));
             EmitExpression(expr.Right);
@@ -557,8 +569,23 @@ public sealed partial class IlProgramCompiler
         }
         else
         {
-            EmitExpression(expr.Left);
-            EmitExpression(expr.Right);
+            // Aritmetica con operandi NON numerici e NON dinamici: se uno è una data (o il
+            // risultato è una data) va consumata in double, altrimenti `n * 3` con
+            // `DIM n AS DOUBLE` emetteva `mul` su un double dove il fronte ILOptim rifiuta il
+            // BinaryInst ("Invalid operand types in BinaryInst"); DATE (DateTime) + * dà una
+            // data → il tipo data si converte in seriale.
+            var isDateish = NormalizeInferredType(leftType) is DateType or TimeType or DateTimeType or TimeSpanType
+                || NormalizeInferredType(rightType) is DateType or TimeType or DateTimeType or TimeSpanType;
+            if (isDateish)
+            {
+                EmitDoubleArgument(expr.Left);
+                EmitDoubleArgument(expr.Right);
+            }
+            else
+            {
+                EmitExpression(expr.Left);
+                EmitExpression(expr.Right);
+            }
         }
         if (expr.Op.Kind == TokenKind.Power)
         {

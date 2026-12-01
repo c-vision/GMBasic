@@ -702,6 +702,18 @@ public enum OpCode : byte
     /// <para>Formato: [OP_PRINT_FLUSH] - 1 byte</para>
     /// </summary>
     OP_PRINT_FLUSH = 216,
+
+    /// <summary>
+    /// Default di una variabile a TIPO DATA (`DIM d AS DATE`, `LOCAL t AS TIME`,
+    /// `DIM x AS DATETIME`) senza inizializzatore: spinge la data col SERIALE 0
+    /// (OADate 0 = 30/12/1899), NON il double nudo `0.0`.
+    /// <para>Perché serve: il tipo statico DATE non viaggia nel valore, quindi uno slot
+    /// inizializzato a `0.0` era un DOUBLE per `TYPENAME` (PCode/VM-C dicevano DOUBLE
+    /// mentre IL/C99Native dicono DATETIME), pur restando coerente per PRINT/DTOS/`IS`
+    /// (serial 0 = né data né numero, canone §3.1.1).</para>
+    /// <para>Formato: [OP_PUSH_DATE0] - 1 byte</para>
+    /// </summary>
+    OP_PUSH_DATE0 = 217,
     
     // ========================================================================
     // --- Opcodes per Cooperativo Scheduling ---

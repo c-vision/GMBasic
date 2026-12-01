@@ -566,7 +566,12 @@ public sealed partial class Compiler
                 else
                 {
                     // Push default value for numeric/date types
-                    if (finalVariableType is SingleType or DoubleType or CurrencyType or IntegerType or LongType or ByteType or QuadType or BitType or DateType or TimeType or DateTimeType)
+                    if (finalVariableType is DateType or TimeType or DateTimeType)
+                        // La data vuota è una DATA (seriale 0), non un double nudo: TYPENAME
+                        // deve dire DATETIME come IL/C99Native. Per PRINT/DTOS/`IS` il seriale
+                        // resta 0 (né data né numero, canone §3.1.1).
+                        EmitByte((byte)OpCode.OP_PUSH_DATE0);
+                    else if (finalVariableType is SingleType or DoubleType or CurrencyType or IntegerType or LongType or ByteType or QuadType or BitType)
                         EmitConstant(0.0);
                     else if (finalVariableType is UserDefinedType udtType)
                     {
@@ -1234,7 +1239,11 @@ public sealed partial class Compiler
     private static bool IsNumericTargetType(DataType? t) =>
         t is null or InferredType
           || t is DoubleType or SingleType or LongType or ULongType or QuadType or UQuadType
-                or IntegerType or UIntegerType or ByteType or SByteType or CurrencyType or BitType;
+                or IntegerType or UIntegerType or ByteType or SByteType or CurrencyType or BitType
+                // DATA/ORA numerica: canone `gmb_val_kind_is_number` (C99Native) e VM/C
+                // (tutto num). Il test STATICO di `SELECT CASE d` deve concordare col
+                // test runtime di `OP_IS_TYPE` 1.
+                or DateType or DateTimeType;
 
     private void EmitOneArgBuiltin(BuiltInFunction fn)
     {

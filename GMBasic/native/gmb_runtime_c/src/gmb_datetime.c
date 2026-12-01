@@ -70,19 +70,34 @@ gmb_double_t gmb_dt_datevalue(gmb_string_t s) {
 gmb_double_t gmb_val_to_oadate(gmb_val_t v) {
     if (v.kind == GMB_TYPE_DOUBLE) return v.v_double;
     if (v.kind == GMB_TYPE_INT) return (gmb_double_t)v.v_int;
+    /* KIND data/ora: il seriale OADate vive in v_double (gmb_make_val_datetime). Senza
+     * questo ramo `DTOS(x)` su un box data rendeva 0 → 1899-12-30 (probe d8/d9). */
+    if (v.kind == GMB_TYPE_DATETIME) return v.v_double;
     if (v.kind == GMB_TYPE_STRING) return gmb_dt_datevalue(v.v_string);
     return 0.0;
 }
 
-/* CTOD("MM/DD/YYYY" o "MM/DD/YY") → OADate (anno 2 cifre: 00-29→2000, 30-99→1900). */
+/* CTOD → OADate. Formati accettati:
+ *   - "dd/mm/yyyy" / "dd-mm-yyyy"  (canone Clipper, SET DATE FORMAT) — il PRIMO campo è il giorno
+ *   - "mm/dd/yyyy"  (forma US) quando il primo campo > 12 non può essere un giorno, oppure il
+ *     secondo campo > 12 non può essere un mese: si disambigua sui valori, come fa la gente
+ *   - "yyyy-mm-dd"  ISO
+ *   - anno a 2 cifre: 00-29→2000, 30-99→1900 (comportamento storico).
+ * Prima il primo campo era sempre il MESE: `CTOD("25/12/2020")` dava 0 e `CTOD("12/25/2020")`
+ * il 25 dicembre, mentre IL/C99 usavano il giorno. Le quattro gambe devono concordare. */
 gmb_double_t gmb_dt_ctod(gmb_string_t s) {
     if (!s.data) return 0;
     int a=0, b=0, c=0;
     if (sscanf(s.data, "%d/%d/%d", &a, &b, &c) == 3) {
         int y = c;
         if (y < 100) y += (y < 30) ? 2000 : 1900;
-        if (a < 1 || a > 12 || b < 1 || b > gmb_dt_days_in_month(y, a)) return 0;
-        return (gmb_double_t)(gmb_dt_days_from_civil(y, a, b) + 25569);
+        int day = a, mon = b;
+        /* Disambiguazione: se il primo campo non può essere un mese è il giorno; se il
+         * secondo non può essere un mese è il mese (formato US). Altrimenti gg/mm. */
+        if (a > 12 && b <= 12) { day = a; mon = b; }
+        else if (b > 12 && a <= 12) { day = b; mon = a; }
+        if (mon < 1 || mon > 12 || day < 1 || day > gmb_dt_days_in_month(y, mon)) return 0;
+        return (gmb_double_t)(gmb_dt_days_from_civil(y, mon, day) + 25569);
     }
     return gmb_dt_parse_oa(s.data);
 }

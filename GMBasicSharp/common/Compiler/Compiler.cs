@@ -1474,7 +1474,12 @@ public sealed partial class Compiler
                             {
                                 AddLocal(decl.NameCleaned, dt);
                                 // Push default value for numeric/date types
-                                if (dt is SingleType or DoubleType or CurrencyType or IntegerType or LongType or ByteType or BitType or QuadType or DateType or TimeType or DateTimeType)
+                                if (dt is DateType or TimeType or DateTimeType)
+                                    // La data vuota è una DATA (seriale 0), non un double nudo:
+                                    // TYPENAME deve dire DATETIME come IL/C99Native. Per
+                                    // PRINT/DTOS/`IS` il seriale resta 0 (canone §3.1.1).
+                                    EmitByte((byte)OpCode.OP_PUSH_DATE0);
+                                else if (dt is SingleType or DoubleType or CurrencyType or IntegerType or LongType or ByteType or BitType or QuadType)
                                     EmitConstant(0.0);
                                 else
                                     EmitByte((byte)OpCode.OP_PUSH_NIL);

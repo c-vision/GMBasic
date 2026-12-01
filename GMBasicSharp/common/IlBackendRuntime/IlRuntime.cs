@@ -433,6 +433,20 @@ public static partial class IlRuntime
     /// <summary>Numerico → bool: 0 = false, qualsiasi altro valore = true (semantica BASIC).</summary>
     public static bool ToBool(double value) => value != 0.0;
 
+    /// <summary>Seriale OADate → DateTime (canone data: 0 = 1899-12-30). Usato dall'aritmetica
+    /// data del backend IL quando un operando non è di tipo data: `n * 3` con `DIM n AS DOUBLE`
+    /// lasciava sullo stack un double dove `IlRuntime.DateBinary` vuole un DateTime.</summary>
+    public static DateTime FromOADateSafe(double value)
+    {
+        try { return DateTime.FromOADate(value); }
+        catch { return DateTime.FromOADate(0); }
+    }
+
+    /// <summary>TimeSpan → giorni (canone `d1 - d2`: 10 giorni di scarto → 10, come
+    /// PCode/VM-C/C99). Wrapper statico: il metodo d'istanza su un valuetype temporaneo
+    /// non è chiamabile direttamente da IL Reflection.Emit.</summary>
+    public static double TimeSpanToDays(TimeSpan value) => value.TotalDays;
+
     public static DateTime ToDateTime(object? value)
     {
         if (value is DateTime dt) return dt;
@@ -3497,6 +3511,28 @@ public static partial class IlRuntime
     // TIMESERIAL: solo ORA del giorno (data = OADate 0 = 30/12/1899, canone VB), cosi' il serial e' la frazione di giorno come nel runtime C.
     public static DateTime TimeSerial(short hour, short minute, short second) => DateTime.FromOADate(0).Add(new TimeSpan(hour, minute, second));
     public static string Dtos(DateTime value) => CommonLib.DateUtils.CoreDtos(value);
+
+    /// <summary>DTOS(value) come lo vede ogni gamba: un DateTime va a data (yyyyMMdd); un
+    /// numero è un SERIALE OADate (0 → 18991230, canone); una stringa va parsata
+    /// (DateValue). Il backend IL emetteva `Dtos(DateTime)` e convertiva l'argomento con
+    /// `IlConversion`, che per DOUBLE→DateTime passa per il seriale: l'ora di un TIME
+    /// (frazione di giornata) restava quindi nella data. Il PCode lo perdeva quando la
+    /// conversione avveniva PRIMA (a0 già DateTime). Fonte unica: le due gambe chiamano
+    /// questo metodo.</summary>
+    public static string DtosValue(object? value)
+    {
+        try
+        {
+            return value switch
+            {
+                DateTime dt => CommonLib.DateUtils.CoreDtos(dt),
+                DateOnly d => CommonLib.DateUtils.CoreDtos(d.ToDateTime(TimeOnly.MinValue)),
+                string s when s.Length >= 8 && (s.Contains('-') || s.Contains('/')) => CommonLib.DateUtils.CoreDtos(DateValue(s)),
+                _ => CommonLib.DateUtils.CoreDtos(DateTime.FromOADate(ToDouble(value)))
+            };
+        }
+        catch { return ""; }
+    }
     public static DateTime Stod(string value) => CommonLib.DateUtils.CoreStod(value).ToDateTime(TimeOnly.MinValue);
 
     /// <summary>CTOD con SET EPOCH: anno a 2 cifre → 19xx/20xx col cutoff di SetEpoch.
@@ -3512,15 +3548,33 @@ public static partial class IlRuntime
     {
         try
         {
-            var m = System.Text.RegularExpressions.Regex.Match(value ?? "", @"^(\d{1,2})[/-](\d{1,2})[/-](\d{2})$");
+            /* Canone Clipper `dd/mm/yyyy` (SET DATE FORMAT): il PRIMO campo è il GIORNO.
+             * Prima c'era solo la forma a 2 cifre d'anno, quindi `CTOD("01/01/2020")` non
+             * entrava in nessun ramo e finiva in CoreCtod (InvariantCulture = MM/dd/yyyy):
+             * IL/PCode davano il seriale 0, VM-C/C99 leggevano male le date non ambigue
+             * (probe d4/d10). L'anno a 4 cifre segue la STESSA regola del 2 cifre. */
+            var m = System.Text.RegularExpressions.Regex.Match(value ?? "", @"^(\d{1,2})[/-](\d{1,2})[/-](\d{2}|\d{4})$");
             if (m.Success)
             {
                 var yy = int.Parse(m.Groups[3].Value);
-                var ec = Current.Graphics.ClipperEpoch();
-                int fy = ec >= 2000 ? 2000 + yy
-                    : ec <= 1900 ? 1900 + yy
-                    : yy >= (ec % 100) ? 1900 + yy : 2000 + yy;
-                return new DateTime(fy, int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)).ToOADate();
+                int fy = yy;
+                if (m.Groups[3].Value.Length == 2)
+                {
+                    var ec = Current.Graphics.ClipperEpoch();
+                    fy = ec >= 2000 ? 2000 + yy
+                        : ec <= 1900 ? 1900 + yy
+                        : yy >= (ec % 100) ? 1900 + yy : 2000 + yy;
+                }
+                var f1 = int.Parse(m.Groups[1].Value);
+                var f2 = int.Parse(m.Groups[2].Value);
+                /* Canone gg/mm; la forma US `mm/dd` si riconosce dal valore: se il PRIMO
+                 * campo non può essere un mese è il giorno, se il SECONDO non può esserlo è
+                 * il mese. Senza, `CTOD("25/12/2020")` faceva `new DateTime(2020, 25, 12)`
+                 * → eccezione → seriale 0 (le gambe C lo leggevano 25 dicembre). */
+                int day = f1, mon = f2;
+                if (f1 > 12 && f2 <= 12) { day = f1; mon = f2; }
+                else if (f2 > 12 && f1 <= 12) { day = f2; mon = f1; }
+                return new DateTime(fy, mon, day).ToOADate();
             }
             var mi = System.Text.RegularExpressions.Regex.Match(value ?? "", @"^(\d{4})-(\d{1,2})-(\d{1,2})$");
             if (mi.Success)

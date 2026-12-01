@@ -111,10 +111,13 @@ public static class IlConversion
             il.Emit(OpCodes.Call, types.IlRuntimeToOADateMethod);
             return;
         }
-        // TimeSpan → double (secondi, es. DATEDIFF su TimeSpan).
+        // TimeSpan → double in GIORNI (canone: `d1 - d2` con 10 giorni di scarto → 10, come
+        // PCode/VM-C/C99). Passa dal wrapper statico IlRuntime.TimeSpanToDays: `call
+        // TimeSpan::get_TotalDays` su un valuetype temporaneo (unbox.any) non è chiamabile
+        // direttamente (SIGSEGV nel JIT), e TotalSeconds dava 864000 per lo stesso caso.
         if (fromClr == typeof(System.TimeSpan) && toClr == typeof(double))
         {
-            il.Emit(OpCodes.Call, typeof(System.TimeSpan).GetMethod("get_TotalSeconds")!);
+            il.Emit(OpCodes.Call, types.IlRuntimeTimeSpanToDaysMethod);
             return;
         }
         // Entrambi value type (es. lo stesso UDT struct) ma fromClr != toClr per identity:
@@ -136,6 +139,15 @@ public static class IlConversion
         // Da object (variabile con tipo RIDEFINITO, es. S/S$): il boxed può essere di un
         // tipo diverso dal target (SINGLE, STRING, ...) — Unbox_Any diretto lancerebbe.
         // IlRuntime.ToDouble(object) gestisce qualunque boxed/stringa numerica.
+        /* ANY (object) → DateTime: il boxed è GIÀ un DateTime (`DIM x AS ANY : x = CTOD(...)`)
+         * o un numero. Va gestito PRIMA del ramo generico object→valueType qui sotto, che fa
+         * ToDouble(object) + EmitNumeric: su un box DateTime lancia "Invalid cast from
+         * 'DateTime' to 'Double'" (probe d8: DTOS(x) con x ANY). */
+        if (fromClr == typeof(object) && toClr == types.DateTime)
+        {
+            il.Emit(OpCodes.Call, types.IlRuntimeToDateTimeMethod);
+            return;
+        }
         if (fromClr == typeof(object) && toClr.IsValueType && toClr != typeof(object))
         {
             if (toClr == typeof(double))
@@ -355,7 +367,7 @@ public static class IlConversion
         }
         if (toClr == types.DateTime)
         {
-            // DateTime from double (OA date) or long (ticks)
+            /* (object→DateTime gestito sopra, prima del ramo generico object→valueType.) */
             if (fromClr == typeof(double))
             {
                 // Convert.ToDateTime(double) lancia InvalidCast su .NET Core → FromOADate.

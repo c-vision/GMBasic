@@ -1131,6 +1131,7 @@ int gmb_var_declared_type(ctx_t* c, const char* name, char* out, int cap) {
 }
 /* Vero se l'espressione e' un valore DATA/ORA (canone: NOW()/TODAY() -> kind DATETIME nel
  * value-model C, cosi' JSON ISO-8601 e PRINT leggibile differiscono dal numero). */
+static fn_info_t* find_fn(ctx_t* c, const char* name);
 int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
     if (!e) return 0;
     /* DATETIME (IL: DateTime) — non i SERIALI: DATE()/TIME()/SECONDS()/TI() restano numerici
@@ -1145,8 +1146,13 @@ int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
     if (e->kind == GMB_EXPR_VAR && e->var) {
         var_t* dv = lookup_var(c, e->var);
         if (dv && dv->is_datetime) return 1;
+        /* `DIM d AS DATE` è un KIND data come DATETIME (IL/PCode/VM-C: TYPENAME DATETIME,
+         * LEN 19, PRINT "dd/mm/yyyy hh:mm:ss"). Prima il C99 stampava il SERIALE OADate
+         * (`46356`) e TYPENAME dava DOUBLE (probe d1/d11): le gambe divergivano. */
         char ty[32];
-        if (gmb_var_declared_type(c, e->var, ty, sizeof ty) && strcasecmp(ty, "DATETIME") == 0) return 1;
+        if (gmb_var_declared_type(c, e->var, ty, sizeof ty)
+            && (strcasecmp(ty, "DATETIME") == 0 || strcasecmp(ty, "DATE") == 0
+                || strcasecmp(ty, "TIME") == 0)) return 1;
     }
     /* ELEMENTO di un array dichiarato `AS DATETIME` (`datef(0)`): il valore C è un
      * gmb_double_t ma il tipo statico BASIC è DATETIME → PRINT/TYPENAME/VALTYPE devono
@@ -1156,6 +1162,24 @@ int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
         var_t* av = lookup_var(c, e->var);
         if (av && av->is_array && av->elem_datetime) return 1;
     }
+    /* CHIAMATA a FUNZIONE utente dichiarata `AS DATE/DATETIME/TIME`: il valore è una data
+     * (parità con IL/PCode/VM-C, dove il tipo di ritorno viaggia nel valore). Senza, il
+     * test diretto `f() IS DATE` cadeva sul tipo C `gmb_double_t` e dava 0 mentre lo slot
+     * (`r = f()`) era già una data — probe d15/d16: `direct-isdate= 0` contro -1. */
+    if (e->kind == GMB_EXPR_CALL && e->var && !strchr(e->var, '.')) {
+        fn_info_t* uf = find_fn(c, e->var);
+        const char* rt = (uf && uf->stmt) ? uf->stmt->func_ret_type : NULL;
+        if (rt && (strcasecmp(rt, "DATETIME") == 0 || strcasecmp(rt, "DATE") == 0
+                   || strcasecmp(rt, "TIME") == 0)) return 1;
+    }
+    /* ARITMETICA su data: `<data> + <numero>` / `<numero> + <data>` / `<data> - <numero>`
+     * è ancora una data (canone: il risultato di IlRuntime.DateBinary è un DateTime). Senza,
+     * `TYPENAME(TODAY() + 1)` dava DOUBLE mentre IL/PCode/VM-C danno DATETIME (probe d3).
+     * `data - data` è invece un TimeSpan (numero), quindi il lato sinistro data NON basta
+     * se anche il destro lo è. */
+    if (e->kind == GMB_EXPR_BINARY && e->left && e->right
+        && (e->op[0] == '+' || e->op[0] == '-')
+        && gmb_expr_is_datetime(c, e->left) && !gmb_expr_is_datetime(c, e->right)) return 1;
     return 0;
 }
 static void sb_var_ctype(sb_t* b, var_t* v) {
@@ -1165,6 +1189,7 @@ static void sb_var_ctype(sb_t* b, var_t* v) {
     if (v->coll_handle) { sb_put(b, "gmb_val_t"); return; }
     if (v->nullable) { sb_put(b, "gmb_val_t"); return; }
     if (v->type == TY_VAL || (v->boxed_val && !v->gkind && !v->vclass[0])) { sb_put(b, "gmb_val_t"); return; }
+    if (v->is_array && v->elem_val) { sb_put(b, "gmb_val_t"); if (v->byref) sb_put(b, "*"); return; }
     if (v->vclass[0]) {
         /* 2.7: istanza di classe boxed. BYREF → gmb_val_t* (puntatore all'istanza boxed). */
         if (v->byref) { sb_put(b, "gmb_val_t*"); return; }
@@ -3074,6 +3099,9 @@ int etype(ctx_t* c, gmb_expr_t* e) {
         if (jiv && jiv->boxed_val && !jiv->gkind && !jiv->vclass[0]
             && (e->tk == GMB_TOK_Unknown || strcmp(jiv->name, e->var) == 0))
             return TY_VAL;
+        /* ARRAY `x(n) AS ANY` (elem_val): la lettura è un gmb_val_t boxed → TY_VAL, anche
+         * quando il TokenKind del nome non è Unknown (probe d9: `a(0) IS DATE`). */
+        if (jiv && jiv->is_array && jiv->elem_val) return TY_VAL;
     }
     /* _prop_(BASE, "campo") su elemento di campo LISTA di UDT (es. t.legs(i).strike):
      * il tipo segue il campo dell'elemento. */
@@ -3365,7 +3393,7 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * (tools/basic/recon_stdlib.bas, riga `files(k-1) = files(k)`). */
         if (e->var && e->nargs >= 1) {
             var_t* eav = lookup_var(c, e->var);
-            if (eav && eav->is_array) return eav->type;
+            if (eav && eav->is_array) return eav->elem_val ? TY_VAL : eav->type;
         }
         /* Funzione UTENTE: il suo tipo di ritorno VINCE su keyword/builtin omonimi (es. `ASK`,
          * che nel lexer è la keyword AiVectorAsk→STRING ma qui può essere una FUNCTION AS DOUBLE).
@@ -3441,7 +3469,7 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * VINCE sul builtin (parità IL/PCode/VM-C), quindi il tipo è quello dell'elemento. */
         if (e->var && !strchr(e->var, '.') && !e->ns) {
             var_t* lav = lookup_var(c, e->var);
-            if (lav && lav->is_array) return lav->type;
+            if (lav && lav->is_array) return lav->elem_val ? TY_VAL : lav->type;
         }
         /* PEEK(addr) a UN argomento: byte della memoria VIRTUALE del programma
          * (gmb_peek, NUMERO; -1 fuori area). La forma a DUE argomenti resta NET.PEEK
@@ -3636,9 +3664,11 @@ int etype(ctx_t* c, gmb_expr_t* e) {
                 return TY_VAL;
             }
         }
-        /* lettura array: nome(i) è una CALL nell'AST; il tipo è quello dell'elemento */
+        /* lettura array: nome(i) è una CALL nell'AST; il tipo è quello dell'elemento.
+         * `x(n) AS ANY` (elem_val): l'elemento è un gmb_val_t → TY_VAL (PRIMA di av->type,
+         * che per un array ANY sarebbe TY_NUM e passerebbe il box a gmb_print_double). */
         var_t* av = lookup_var(c, e->var ? e->var : "");
-        if (av && av->is_array) return av->type;
+        if (av && av->is_array) return av->elem_val ? TY_VAL : av->type;
         /* DICT<...,ANY/JSON/UDT> (elem_boxed): la lettura è un gmb_val_t NUDO (percorso
          * "dict di val") → TY_VAL, altrimenti PRINT lo passa a gmb_print_double (C non
          * compilabile / NaN). */
@@ -4279,10 +4309,15 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                 || strcasecmp(s->dim_type, "BOOL") == 0 || strcasecmp(s->dim_type, "BOOLEAN") == 0))
                 v->is_bit = 1;
             /* `DIM r AS <TipoRisultato StdLib>` → oggetto boxed (gmb_val_t), non double.
-             * Esclusi i TYPE/CLASS utente (cls_find li risolve → struct). */
-            if (s->dim_type && !s->array_size && (is_stdlib_object_type(s->dim_type)
-                || !strcasecmp(s->dim_type, "ANY") || !strcasecmp(s->dim_type, "VARIANT")
-                || !strcasecmp(s->dim_type, "OBJECT"))
+             * Esclusi i TYPE/CLASS utente (cls_find li risolve → struct). Il testo ANY/VARIANT/
+             * OBJECT è gestito sotto, SOLO per lo scalare: `x(n) AS ANY` è un array di valori
+             * dinamici (ramo elem_val sul `s->array_size`). */
+            /* `x(n) AS ANY` è un ARRAY di valori DINAMICI (gmb_val_t*): elem_val, non boxed_val
+             * scalare (elem_val è gestito dal ramo `s->array_size`, con gmb_cvv_ctype). */
+            if (s->dim_type && !s->array_size
+                && (is_stdlib_object_type(s->dim_type)
+                    || strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0
+                    || strcasecmp(s->dim_type, "OBJECT") == 0)
                 && !cls_find(c, s->dim_type))
             { v->boxed_val = 1; v->type = TY_NUM; }
             /* `DIM v AS RGBA` → dict boxed {Red,Green,Blue,Alpha} (gmb_val_t), parità C#
@@ -4489,6 +4524,13 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
             }
             if (s->array_size) {
                 v->is_array = 1; v->ndims = 1 + s->n_dim_extra;
+                /* ARRAY nativo `x(n) AS ANY` (NON collezione): elementi DINAMICI boxed
+                 * (`gmb_val_t*`, come i dict di val). Il tipo elemento non primitivo arriva dal
+                 * parser in dim_elem_class solo per le collezioni: qui l'array diventava un
+                 * double* e `a(0) = CTOD(...)` perdeva il tag data (`a(0) IS DATE` = 0,
+                 * `IS INTEGER` = -1 — probe d9). Parità IL/PCode/VM-C: l'elemento conserva il
+                 * KIND del valore che vi è stato scritto. */
+                if (strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0) v->elem_val = 1;
                 /* DIM con TO (anche su una sola dimensione): servono le compagne __bloK
                  * emesse nella dichiarazione e usate da indicizzazione/LBOUND/FOR EACH. */
                 if (s->dim_to_hi) v->has_blo = 1;
@@ -16856,6 +16898,13 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 rtk = GMB_TOK_Nil;
             const char* rtname = (e->right && e->right->kind == GMB_EXPR_VAR) ? e->right->var : NULL;
             var_t* lv = (e->left && e->left->kind == GMB_EXPR_VAR) ? lookup_var(c, e->left->var) : NULL;
+            /* `a(i) IS <tipo>` su un ARRAY `a(n) AS ANY` (elem_val): l'operando è un VALORE
+             * boxed (gmb_val_t) → test sul KIND, come per una variabile ANY scalare
+             * (probe d9: `a(0) IS DATE`). */
+            if (!lv && e->left && e->left->kind == GMB_EXPR_CALL && e->left->var && !strchr(e->left->var, '.')) {
+                var_t* lbv = lookup_var(c, e->left->var);
+                if (lbv && lbv->is_array && lbv->elem_val) lv = lbv;
+            }
             int lhs_t = e->left ? etype(c, e->left) : TY_NUM;
             if (rtk == GMB_TOK_Nil && lv && (lv->nullable
                 || (lv->boxed_val && !lv->gkind && !lv->vclass[0]))) {
@@ -16924,7 +16973,31 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 int is_date_t = (rtk == GMB_TOK_Date || rtk == GMB_TOK_DateTime
                                  || (rtname && (strcasecmp(rtname, "DATE") == 0
                                                 || strcasecmp(rtname, "DATETIME") == 0)));
-                if (lv && !lv->vclass[0] && lv->boxed_val) {
+                if (lv && !lv->vclass[0] && lv->elem_val && lhs_t == TY_VAL) {
+                    /* Elemento di array `x(n) AS ANY`: è un VALORE boxed (gmb_val_t) →
+                     * stesso test sul KIND del box (parità IL/PCode/VM-C). */
+                    if (is_str_t) {
+                        sb_put(&c->out, "((");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ".kind == GMB_TYPE_STRING) ? -1 : 0)");
+                    } else if (is_date_t) {
+                        sb_put(&c->out, "(gmb_val_kind_is_date(");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ") ? -1 : 0)");
+                    } else if (is_num_t) {
+                        sb_put(&c->out, "(gmb_val_kind_is_number(");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ") ? -1 : 0)");
+                    } else if (is_nullable_t) {
+                        sb_put(&c->out, "((");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ".kind != GMB_TYPE_NIL) ? -1 : 0)");
+                    } else {
+                        sb_put(&c->out, "(gmb_obj_type_is_val(");
+                        emit_expr(c, e->left);
+                        sb_printf(&c->out, ", \"%s\") ? -1 : 0)", rtname ? rtname : "");
+                    }
+                } else if (lv && !lv->vclass[0] && lv->boxed_val) {
                     /* Operando BOXED (ANY / gmb_val_t): il tipo si controlla sul KIND del
                      * val, mai su quello dell'espressione C. */
                     if (is_str_t) {
@@ -18150,6 +18223,12 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
                * DIM (dim_val_init_kind), così la forma in assegnazione non diverge. */
               else if (value && dim_val_init_kind(c, value))
                   emit_expr(c, value);
+              /* Valore DATA in una variabile ANY scalare: va boxato col KIND data
+               * (`DIM x AS ANY : x = CTOD(...)`). Con `gmb_make_val_double` il box
+               * perdeva il tag → `x IS DATE` = 0, `x IS INTEGER` = -1, TYPENAME
+               * DOUBLE (probe d8; PCode/VM-C conservano il tag nel valore). */
+              else if (value && gmb_expr_is_datetime(c, value))
+                  { sb_put(&c->out, "gmb_make_val_datetime((gmb_double_t)("); emit_expr(c, value); sb_put(&c->out, "))"); }
               else if (value && etype(c, value) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, value); sb_put(&c->out, ").data)"); }
               /* NEW LIST/DICT/... (COLLNEW) su un val boxed → gmb_make_val_list/dict (non
                * gmb_make_val_double((double)(gmb_list_new())) = cast list→double, cc error). */
@@ -20639,6 +20718,13 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                              && (strcmp(s->value->var, "_true_") == 0 || strcmp(s->value->var, "_false_") == 0)) {
                         sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, ")));");
                     }
+                    /* ELEMENTO `AS ANY` di un array/lista: un valore DATA va boxato col KIND
+                     * data (non `gmb_make_val_double`), altrimenti `a(0) IS DATE` = 0 e
+                     * `a(0) IS INTEGER` = -1 (probe d9). Controparte PCode/VM-C: il valore
+                     * già porta il tag e il box lo conserva. */
+                    else if (gmb_expr_is_datetime(c, s->value)) {
+                        sb_put(&c->out, "gmb_make_val_datetime((double)("); emit_expr(c, s->value); sb_put(&c->out, ")));");
+                    }
                     else { sb_put(&c->out, "gmb_make_val_double(("); emit_expr(c, s->value); sb_put(&c->out, ")));"); }
                     sb_put(&c->out, "\n");
                 } else {
@@ -20659,6 +20745,10 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                     else if (s->value && s->value->var
                              && (strcmp(s->value->var, "_true_") == 0 || strcmp(s->value->var, "_false_") == 0)) {
                         sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, ")));");
+                    }
+                    /* Valore DATA in un dict/chiave→valore `AS ANY`: KIND data (parità d9). */
+                    else if (gmb_expr_is_datetime(c, s->value)) {
+                        sb_put(&c->out, "gmb_make_val_datetime((double)("); emit_expr(c, s->value); sb_put(&c->out, ")));");
                     }
                     else { sb_put(&c->out, "gmb_make_val_double(("); emit_expr(c, s->value); sb_put(&c->out, ")));"); }
                     sb_put(&c->out, "\n");
@@ -20900,7 +20990,7 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
              * la classificazione di NEW come TY_VAL (prima era TY_NUM e "combaciava" per caso). */
             int elem_vty = etype(c, s->value);
             if (v->type != elem_vty
-                && !((v->vclass[0] || v->elem_class[0]) && elem_vty == TY_VAL)) {
+                && !((v->vclass[0] || v->elem_class[0] || v->elem_val) && elem_vty == TY_VAL)) {
                 c99_fail(c, s->line, "type mismatch in assegnamento a elemento di '%s' (%s vs %s)",
                          s->target, ctype_name(v->type), ctype_name(elem_vty));
                 { res_guard_end(c, res_guard); return; }
@@ -20931,7 +21021,19 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
             ind(c);
             emit_flat_index(c, v, idxs, ni);
             sb_put(&c->out, " = ");
-            emit_expr(c, s->value);
+            if (v->elem_val && etype(c, s->value) != TY_VAL) {
+                /* ARRAY `x(n) AS ANY`: l'elemento è un gmb_val_t boxed — un valore scalare
+                 * (numero/stringa/data) va BOXATO col suo KIND (parità IL/PCode/VM-C). */
+                if (etype(c, s->value) == TY_STR) {
+                    sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data)");
+                } else if (gmb_expr_is_datetime(c, s->value)) {
+                    sb_put(&c->out, "gmb_make_val_datetime((double)("); emit_expr(c, s->value); sb_put(&c->out, "))");
+                } else {
+                    sb_put(&c->out, "gmb_make_val_double((double)("); emit_expr(c, s->value); sb_put(&c->out, "))");
+                }
+            }
+            else
+                emit_expr(c, s->value);
             sb_put(&c->out, ";\n");
         } else if (s->value && s->value->kind == GMB_EXPR_CALL && s->value->var
                    && strcmp(s->value->var, "_array_") == 0
@@ -21982,7 +22084,8 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
             sb_printf(&c->out, "); ");
             emit_ident(c, v->name);
             /* 2.7(d): array di classi → elementi gmb_val_t boxed */
-            const char* elct = v->vclass[0] ? "gmb_val_t" : (v->jagged ? "gmb_double_t*" : ctype_name(v->type));
+            const char* elct = v->vclass[0] ? "gmb_val_t"
+                : (v->elem_val ? "gmb_val_t" : (v->jagged ? "gmb_double_t*" : ctype_name(v->type)));
             sb_printf(&c->out, " = (%s*)calloc(1", elct);
             for (int k = 0; k < v->ndims; k++)
                 sb_printf(&c->out, " * ((size_t)__dim%d_%d + 1)", id, k);
@@ -24243,6 +24346,51 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                 const char* cmp = cs->case_cmp ? cs->case_cmp[t] : NULL;
                 if (!true_sel && cmp && (strcmp(cmp, "IS_TYPE_NUM") == 0 || strcmp(cmp, "IS_TYPE_STR") == 0
                                          || strcmp(cmp, "IS_TYPE_DATE") == 0)) {
+                    /* KIND del selettore STATICO (double/stringa): il tipo C di un DATE è
+                     * `gmb_double_t`, quindi i rami qui sotto davano `IS_TYPE_DATE` = 0 anche
+                     * su una DATA valorizzata e `IS_TYPE_NUM` = -1: `SELECT CASE d : CASE IS
+                     * DATE` stampava il ramo "numerico" mentre PCode/VM/C davano "date"
+                     * (probe sdy). Canone IDENTICO all'operatore `x IS DATE` dello stesso
+                     * emitter (ramo `is_date_t`): è DATA un'espressione che PRODUCE una data
+                     * (`gmb_expr_is_datetime`: NOW/TODAY/CTOD/DATEADD…) o una variabile di tipo
+                     * DICHIARATO DATE/DATETIME; il seriale OADate deve essere ≥ 1 (un DATE
+                     * vuoto non è né data né numero). Una variabile DATE non è MAI numerica
+                     * (`IlRuntime.IsNumericKindRuntime`, `OP_IS_TYPE` 1). Nel SELECT CASE la
+                     * riga VAR non è ancora dichiarata nel PRE-PASS: il fallback
+                     * `var_type_text` di `gmb_var_declared_type` la risolve per nome. */
+                    if (st != TY_VAL && (strcmp(cmp, "IS_TYPE_NUM") == 0 || strcmp(cmp, "IS_TYPE_DATE") == 0)) {
+                        gmb_expr_t* subj = s->cond;
+                        char sdty[32];
+                        /* Due domande distinte, canone §3.1.1:
+                         *  - l'espressione PRODUCE una data (TODAY/NOW/CTOD/DATEADD…)? → il suo
+                         *    KIND è data anche col seriale 0 (non è mai "un numero");
+                         *  - l'oggetto è una VARIABILE dichiarata DATE/DATETIME? → è data se il
+                         *    seriale ≥ 1, altrimenti è lo zero del tipo (né data né numero). */
+                        int subj_is_date_expr = subj && gmb_expr_is_datetime(c, subj);
+                        int subj_is_date_var = 0;
+                        if (!subj_is_date_expr && subj && subj->kind == GMB_EXPR_VAR && subj->var
+                            && gmb_var_declared_type(c, subj->var, sdty, sizeof sdty))
+                            subj_is_date_var = (strcasecmp(sdty, "DATE") == 0 || strcasecmp(sdty, "DATETIME") == 0);
+                        if (strcmp(cmp, "IS_TYPE_DATE") == 0) {
+                            if (subj_is_date_expr && st != TY_STR) sb_printf(&c->out, "((__sel%d) >= 1.0 ? -1 : 0)", id);
+                            else if (subj_is_date_var && st != TY_STR) sb_printf(&c->out, "((__sel%d) >= 1.0 ? -1 : 0)", id);
+                            else sb_put(&c->out, "0");
+                        } else if (subj_is_date_expr) {
+                            /* produttore di data: mai numerico (seriale 0 compreso) */
+                            sb_put(&c->out, "0");
+                        } else if (subj_is_date_var) {
+                            /* Una VARIABILE dichiarata DATE/DATETIME non è mai numerica, né
+                             * vuota (seriale 0 = zero del tipo, non un numero) né valorizzata:
+                             * `d IS INTEGER` = 0 su IL (`IsMatchNumericKind` su DateTime),
+                             * PCode/VM-C (OP_IS_TYPE del box DateTime) e C99Native. */
+                            sb_put(&c->out, "0");
+                        } else if (st == TY_STR) {
+                            sb_put(&c->out, "0");
+                        } else {
+                            sb_put(&c->out, "-1");
+                        }
+                        continue;
+                    }
                     /* `SELECT CASE <valore> : CASE IS <tipo>`: test di KIND sul SELETTORE
                      * (prima `IS_TYPE_NUM` usciva come simbolo C → C non compilabile).
                      * Canone identico a `emit_match_case_test`. */
@@ -24455,7 +24603,12 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs, int s
         return;
     }
     if (cmp && strcmp(cmp, "IS_TYPE_NUM") == 0) {
-        if (st == TY_NUM) sb_put(&c->out, "1");
+        /* Una VARIABILE dichiarata DATE/DATETIME/TIME non è MAI numerica (né vuota né
+         * valorizzata): `MATCH d : CASE IS INTEGER` non deve scattare. Senza questo ramo un
+         * soggetto DATE (double in C) cadeva in `st == TY_NUM → 1` e stampava il ramo
+         * "integer" mentre IL/PCode/VM-C davano `else` (probe d13). */
+        if (st == TY_NUM && c->match_date_subj) sb_put(&c->out, "0");
+        else if (st == TY_NUM) sb_put(&c->out, "1");
         else if (st == TY_VAL)
             /* "numerico" = KIND numerico, BOOLEAN e DATETIME compresi: la VM/C li tiene
              * tutti come num (type 1) e l'IL usa IsNumericKind, quindi
@@ -36504,7 +36657,11 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
                 }
             }
         } else if (v->is_array) {
-            sb_printf(&c->out, "%s* ", ctype_name(v->type));
+            /* `x(n) AS ANY`: array di VALORI dinamici (gmb_val_t*), non double*. Il KIND del
+             * valore scritto resta nel box (`a(0) = CTOD(..)` → `a(0) IS DATE` = -1, parità
+             * IL/PCode/VM-C). Senza, la dichiarazione restava gmb_double_t* mentre l'alloc e
+             * la scrittura erano gmb_val_t (probe d9). */
+            sb_printf(&c->out, "%s* ", v->elem_val ? "gmb_val_t" : ctype_name(v->type));
             emit_ident(c, v->name);
             sb_put(&c->out, " = NULL;\n");
             int nd = v->ndims > 0 ? v->ndims : 1;

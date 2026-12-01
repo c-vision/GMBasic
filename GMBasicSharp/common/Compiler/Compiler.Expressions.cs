@@ -3618,8 +3618,12 @@ public sealed partial class Compiler
             case GroupingExpr ge:
                 return CompilerInferExpressionType(ge.Expression);
 
-            //case FunctionExpr fe:
-            //    return fe.ReturnType;
+            case FunctionExpr fe:
+                /* Tipo di ritorno dichiarato della funzione (`FUNCTION f AS DATE`). Il record
+                 * lo porta dal Linker. Serviva: `r = f()` con r DATE passava `InferredType`
+                 * → CoerceDateValueExpr lo avvolgeva in `DATEVALUE(<data>)`, che su un valore
+                 * già-data rende 0 (VM/C `r IS DATE` = 0 contro -1 di IL/PCode/C99). */
+                return fe.ReturnType ?? new InferredType();
 
             case BuiltinFunctionCallExpr bce:
             {

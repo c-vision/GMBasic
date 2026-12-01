@@ -1063,6 +1063,17 @@ public sealed partial class IlProgramCompiler
             IlConversion.EmitConvert(_il, _types, new DoubleType(), _types.Double, dynToClr);
             return;
         }
+        // TIMESPAN → target NUMERICO in GIORNI: `x = d1 - d2` (data meno data) lascia sullo
+        // stack un System.TimeSpan; senza questa conversione restava TimeSpan dove serve un
+        // double (stloc/conv) → InvalidProgramException (`STR(x)` esplodeva, `PRINT x`
+        // stampava ~4.2E-312). Canone: 10 giorni di scarto → 10 (parità PCode/VM-C/C99).
+        if (valueType is TimeSpanType && IlConversion.IsNumeric(targetType))
+        {
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.TimeSpanToDays), typeof(TimeSpan)));
+            var tsToClr = DataTypeMapper.Map(targetType, _types, _classTypes);
+            IlConversion.EmitConvert(_il, _types, new DoubleType(), _types.Double, tsToClr);
+            return;
+        }
         if (!IlConversion.IsNumeric(valueType)) return;
         var fromClr = DataTypeMapper.Map(valueType, _types, _classTypes);
         var toClr = DataTypeMapper.Map(targetType, _types, _classTypes);
@@ -1102,6 +1113,16 @@ public sealed partial class IlProgramCompiler
         if (valueType is DateTimeType or DateType or TimeType && IlConversion.IsNumeric(targetType))
         {
             _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToOADate), typeof(DateTime)));
+            valueType = new DoubleType();
+        }
+        /* TIMESPAN → NUMERICO: `x = d1 - d2` (data meno data) lascia sullo stack un
+         * System.TimeSpan; senza questa conversione lo stack restava TimeSpan dove serve un
+         * double (stelem.r8/conv.r8) e il programma moriva con InvalidProgramException
+         * (PRINT x stampava spazzatura ~4.2E-312, STR(x) esplodeva). Canone: il risultato è
+         * in GIORNI (parità PCode/VM-C/C99: `d1 - d2` con 10 giorni di scarto → 10). */
+        if (valueType is TimeSpanType && IlConversion.IsNumeric(targetType))
+        {
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.TimeSpanToDays), typeof(TimeSpan)));
             valueType = new DoubleType();
         }
         // Valore DINAMICO (AnyType — CHOOSE/IIF/letture da dict ritornano un object boxed):

@@ -71,7 +71,15 @@ internal sealed partial class PCodeProcessor
                 } else if (a is double da2 && b is DateValue dvb2) {
                     // number + date = new date
                     task.PushRef(new DateValue(da2 + dvb2.OADate));
-                } else if (a is string || b is string)
+                } else if (a is DateTime dtA && b is not string)
+                    // DateTime (TODAY()/NOW()/CTOD, come IL) + numero → DateTime. La stessa
+                    // IlRuntime.DateBinary del backend IL (§0bis: una sola fonte). Prima il
+                    // DateTime cadeva in NumOf → double, e `TYPENAME(TODAY() + 1)` dava DOUBLE
+                    // su PCode/VM-C mentre IL dava DATETIME (probe d3).
+                    task.PushRef(Basic.IlBackend.IlRuntime.DateBinary(dtA, 0.0, 0, b, b is DateTime ? 0 : 3));
+                else if (a is not string && b is DateTime dtB)
+                    task.PushRef(Basic.IlBackend.IlRuntime.DateBinary(dtB, 0.0, 0, a, a is DateTime ? 0 : 3));
+                else if (a is string || b is string)
                     // Formattazione coerente con IL e VM/C: G15 in cultura INVARIANTE per i
                     // numeri (ToString() userebbe la cultura corrente → virgola) e "[...]" per
                     // le collezioni (es. tupla annidata → "[1, 2]", non "System.Object[]").

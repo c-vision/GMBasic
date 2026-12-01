@@ -260,6 +260,7 @@ enum {
     OP_DYN_DECLARE = 213,
     OP_DYN_LOAD = 214,
     OP_DYN_STORE = 215,
+    OP_PUSH_DATE0 = 217,
     OP_LIST_DEDUP = 200,
     OP_DICT_SORTED = 201,
     OP_FE_DICT = 202,
@@ -11068,6 +11069,20 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     if (b.type == 2 && b.ref) gmb_obj_release(b.ref);
                     break;
                 }
+                /* Aritmetica data: DATE/DATETIME + numero → data (canone delle 4 gambe,
+                 * il tipo del risultato è quello di IlRuntime.DateBinary). Prima la VM
+                 * produceva un num NUDO e `TYPENAME(TODAY() + 1)` dava DOUBLE mentre IL
+                 * dava DATETIME (probe d3). Stessa cosa per numero + data. */
+                if (a.type == 1 && a.basic_type == GMB_BT_DATE && b.type == 1)
+                {
+                    push_num_entry(task, a.num + b.num, GMB_BT_DATE);
+                    break;
+                }
+                if (b.type == 1 && b.basic_type == GMB_BT_DATE && a.type == 1)
+                {
+                    push_num_entry(task, a.num + b.num, GMB_BT_DATE);
+                    break;
+                }
                 double r = (a.type == 1 ? a.num : 0) + (b.type == 1 ? b.num : 0);
                 /* Nessuno dei due era una stringa: se uno era comunque un ref (es. un
                  * dict/list usato per errore in un `+` numerico), va scartato con
@@ -15806,6 +15821,12 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 if (e.type == 2 && e.ref) gmb_obj_release(e.ref);
                 break;
             }
+            case OP_PUSH_DATE0:
+                /* Default di uno slot a tipo DATA: seriale 0 con TAG DATA (non un num nudo).
+                 * PRINT " 0", DTOS 18991230, `IS DATE`/`IS INTEGER` = 0 (canone §3.1.1),
+                 * TYPENAME DATETIME — come IL/C99Native. */
+                push_num_entry(task, 0.0, GMB_BT_DATE);
+                break;
             case OP_PRINT_FLUSH:
             {
                 /* Fine di una PRINT SENZA newline finale (`PRINT x;` / `PRINT x,`): il

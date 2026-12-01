@@ -196,15 +196,28 @@ public sealed partial class IlProgramCompiler
                 else _il.Emit(OpCodes.Ldnull);
                 return;
             }
-            // DATE/TIME/DATETIME: mappati a System.DateTime (DataTypeMapper) — il default
-            // è 0001-01-01, mai null (value type).
+            // DATE/TIME/DATETIME: mappati a System.DateTime (DataTypeMapper). Il default è il SERIALE
+            // 0 (OADate 0 = 30/12/1899), NON 0001-01-01: è il canone §3.1.1 (DATE vuota = zero del
+            // suo tipo, né data né numero — `d IS DATE` = 0, `d IS INTEGER` = 0 su tutte le
+            // gambe: IL `IsDateKind` OADate ≥ 1, PCode/VM-C codice 7, C99Native seriale ≥ 1).
+            // Il 0001-01-01 ha `ToOADate() == 0` solo perché fuori scala (clamp), ma per il
+            // resto del mondo è una DATA valorizzata: PCode/VM-C/C99Native inizializzano a 0.
             case DateType or TimeType or DateTimeType or TimeSpanType:
             {
                 var dtClr = DataTypeMapper.Map(type, _types, _classTypes);
-                var tmpLocal = _il.DeclareLocal(dtClr);
-                _il.Emit(OpCodes.Ldloca, tmpLocal);
-                _il.Emit(OpCodes.Initobj, dtClr);
-                _il.Emit(OpCodes.Ldloc, tmpLocal);
+                if (type is DateType or TimeType or DateTimeType)
+                {
+                    /* Seriale 0 → DateTime OADate (1899-12-30): il default di quello slot. */
+                    _il.Emit(OpCodes.Ldstr, "");
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.CoerceDynamicDate), typeof(object)));
+                }
+                else
+                {
+                    var tmpLocal = _il.DeclareLocal(dtClr);
+                    _il.Emit(OpCodes.Ldloca, tmpLocal);
+                    _il.Emit(OpCodes.Initobj, dtClr);
+                    _il.Emit(OpCodes.Ldloc, tmpLocal);
+                }
                 return;
             }
             // Un array è anch'esso un reference type CLR — default null, come CLASS/INTERFACE
