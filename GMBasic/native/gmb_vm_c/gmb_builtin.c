@@ -6755,6 +6755,28 @@ void gmb_bf_sprite_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int fun
     default: break;
     }
 }
+/* P7 blocco 4 — LETTURE del text screen 80×25 a celle (funzioni qualificate GRAPHICS):
+ * TEXTSCREENON/COLS/ROWS/X/Y (senza argomenti) e TEXTSCREENCHAR/FG/BG(col,row).
+ * Sono letture: coordinate fuori dalla griglia rendono -1, mai un errore. Il motore e'
+ * UNO, `gmb_gfx_textscreen_*` del runtime C condiviso (§0bis). */
+void gmb_bf_textscreen_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
+{
+    (void)vm; (void)task;
+    int a0 = argc >= 1 ? (int)args[0].num : 0;
+    int a1 = argc >= 2 ? (int)args[1].num : 0;
+    bout->result = -1;
+    switch (func_code) {
+    case 3955: bout->result = (double)gmb_gfx_textscreen_on(); break;         /* TEXTSCREENON() */
+    case 3956: bout->result = (double)gmb_gfx_textscreen_cols(); break;       /* TEXTSCREENCOLS() */
+    case 3957: bout->result = (double)gmb_gfx_textscreen_rows(); break;       /* TEXTSCREENROWS() */
+    case 3958: bout->result = (double)gmb_gfx_textscreen_cursor_x(); break;   /* TEXTSCREENX() */
+    case 3959: bout->result = (double)gmb_gfx_textscreen_cursor_y(); break;   /* TEXTSCREENY() */
+    case 3960: bout->result = (double)gmb_gfx_textscreen_char(a0, a1); break; /* TEXTSCREENCHAR(col,row) */
+    case 3961: bout->result = (double)gmb_gfx_textscreen_fg(a0, a1); break;   /* TEXTSCREENFG(col,row) */
+    case 3962: bout->result = (double)gmb_gfx_textscreen_bg(a0, a1); break;   /* TEXTSCREENBG(col,row) */
+    default: break;
+    }
+}
 static void gmb_bf_271(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     const char* interval = (argc >= 1 && args[0].type == 2 && args[0].ref) ? ((gmb_obj_string_t*)args[0].ref)->data : "d";

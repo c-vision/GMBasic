@@ -1967,9 +1967,11 @@ public static partial class Linker
             case ChartCloseStmt s: return s with { Handle = BindExpression(s.Handle, program, isStrict) };
             case ChartRenderStmt s:
                 return s with { Args = [..s.Args.Select(a => BindExpression(a, program, isStrict))] };
+            case TextScreenStmt s:
+                return s with { Args = [.. s.Args.Select(a => BindExpression(a, program, isStrict))] };
             case LayerStmt s:
                 return s with {
-                    Args = [..s.Args.Select(a => BindExpression(a, program, isStrict))],
+                    Args = [.. s.Args.Select(a => BindExpression(a, program, isStrict))],
                     // INTO va BINDATO e la variabile implicita registrata (come CANVAS):
                     // senza SymbolId lo store non avviene e CREATE/GET perdono il valore.
                     Into = s.Into != null

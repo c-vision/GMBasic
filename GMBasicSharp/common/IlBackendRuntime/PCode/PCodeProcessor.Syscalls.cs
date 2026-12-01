@@ -672,6 +672,53 @@ internal sealed partial class PCodeProcessor
                 catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
                 break;
             }
+            // ── TEXTSCREEN … (P7 blocco 4) ────────────────────────────────
+            // Un case per operazione; il motore è uno solo (gmb_gfx_textscreen_*, via
+            // IlRuntime.TextScreenOp). Nessuna forma lascia un valore sullo stack.
+            case SysCall.TEXTSCREEN_ON:
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(1, 0, 0, ""); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            case SysCall.TEXTSCREEN_OFF:
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(2, 0, 0, ""); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            case SysCall.TEXTSCREEN_CLEAR:
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(3, 0, 0, ""); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            case SysCall.TEXTSCREEN_PEN:
+            {
+                var bg = PopNum(task); var fg = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(4, fg, bg, ""); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.TEXTSCREEN_LOCATE:
+            {
+                var row = PopNum(task); var col = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(5, col, row, ""); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.TEXTSCREEN_WRITE:
+            {
+                var txt = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(6, 0, 0, txt); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.TEXTSCREEN_SCROLL:
+            {
+                var lines = PopNum(task);
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(7, lines, 0, ""); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
+            }
+            case SysCall.TEXTSCREEN_RENDER:
+                try { Basic.IlBackend.IlRuntime.TextScreenOp(8, 0, 0, ""); }
+                catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
+                break;
             case SysCall.MEMORYMAP_READBYTES:
             {
                 // (handle, offset, count) → BYTE()

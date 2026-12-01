@@ -2839,9 +2839,18 @@ typedef enum gmb_tokenkind {
     GMB_TOK_SpriteGroupRows,
     GMB_TOK_SpritePathActive,
     GMB_TOK_SpriteMoving,
+    GMB_TOK_TextScreen,
+    GMB_TOK_TextScreenOn,
+    GMB_TOK_TextScreenCols,
+    GMB_TOK_TextScreenRows,
+    GMB_TOK_TextScreenX,
+    GMB_TOK_TextScreenY,
+    GMB_TOK_TextScreenChar,
+    GMB_TOK_TextScreenFg,
+    GMB_TOK_TextScreenBg,
 } gmb_tokenkind_t;
   
-  #define GMB_TOK_COUNT 2778
+  #define GMB_TOK_COUNT 2787
 
 /* 2026-09-09 (direttiva 2026-09-08): gmb_tokenkind_name()/gmb_tokenkind_from_name() e la
  * tabella gmb_token_names[] sono state RIMOSSE — dispatch solo per TokenKind; la risoluzione

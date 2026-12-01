@@ -1130,6 +1130,24 @@ return (double)CommonLib.UdtUtils.VarPtr(args.Length > 0 ? args[0] : null);
                 Basic.IlBackend.IlRuntime.SpriteRead(5, (int)SafeDouble(ArgOr(args, 0))),
         [BuiltInFunction.SPRITEMOVING] = (task, args) =>
                 Basic.IlBackend.IlRuntime.SpriteRead(6, (int)SafeDouble(ArgOr(args, 0))),
+        // P7 blocco 4 — LETTURE del text screen: stesse op del runtime C
+        // (gmb_gfx_textscreen_*). Sono letture: fuori griglia → -1, mai un errore.
+        [BuiltInFunction.TEXTSCREENON] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(1, 0, 0),
+        [BuiltInFunction.TEXTSCREENCOLS] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(2, 0, 0),
+        [BuiltInFunction.TEXTSCREENROWS] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(3, 0, 0),
+        [BuiltInFunction.TEXTSCREENX] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(4, 0, 0),
+        [BuiltInFunction.TEXTSCREENY] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(5, 0, 0),
+        [BuiltInFunction.TEXTSCREENCHAR] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(6, SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1))),
+        [BuiltInFunction.TEXTSCREENFG] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(7, SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1))),
+        [BuiltInFunction.TEXTSCREENBG] = (task, args) =>
+                Basic.IlBackend.IlRuntime.TextScreenRead(8, SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1))),
         [BuiltInFunction.COLLIDEBATCH] = (task, args) =>
         {
             {

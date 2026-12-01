@@ -114,6 +114,24 @@ public sealed class CGfxGraphicsService : IGraphicsService
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_rows(int head);
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_path_active(int id);
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_moving(int id);
+    // P7 blocco 4 — schermo di testo 80×25 a celle (modello + letture per cella).
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_set(int on);
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_on();
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_cols();
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_rows();
+    [DllImport(Lib)] private static extern void gmb_gfx_textscreen_pen(int fg, int bg);
+    [DllImport(Lib)] private static extern void gmb_gfx_textscreen_locate(int col, int row);
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_cursor_x();
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_cursor_y();
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_write(string text);
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_scroll(int lines);
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_clear();
+    // Le tre letture per cella passano da `cell()` (unico punto nel motore): il header le
+    // dichiara `static inline`, quindi non sono simboli ABI da importare.
+    [DllImport(Lib, EntryPoint = "gmb_gfx_textscreen_cell")]
+    private static extern int gmb_gfx_textscreen_cell_read(int col, int row,
+        out int ch, out uint fg, out uint bg);
+    [DllImport(Lib)] private static extern int gmb_gfx_textscreen_render();
     [DllImport(Lib)] private static extern int gmb_gfx_take_collisions(int[] id1, int[] id2, float[] x, float[] y, int max);
     [DllImport(Lib)] private static extern int gmb_gfx_chart_create();
     [DllImport(Lib)] private static extern void gmb_gfx_chart_plot(int handle, double[] xs, double[] ys, int count, string label);
@@ -1187,6 +1205,69 @@ public sealed class CGfxGraphicsService : IGraphicsService
             };
         }
         catch { return -1; }
+    }
+
+    /// <summary>TEXTSCREEN (P7 blocco 4): lo schermo di testo 80×25 a celle. Come LAYER,
+    /// prima si drenano le ops accodate e poi si parla al runtime C: la semantica resta una
+    /// sola, in gmb_gfx_textscreen_*. Ritorna 0 su successo, -1 sul rifiuto del motore
+    /// (modo spento, righe < 1, nessuna pagina attiva per RENDER), mai un no-op silenzioso.</summary>
+    public static double TextScreenOpNative(int op, double a0, double a1, string? text)
+    {
+        DrainOps();
+        try
+        {
+            switch (op)
+            {
+                case 1: gmb_gfx_textscreen_set(1); return 0;
+                case 2: gmb_gfx_textscreen_set(0); return 0;
+                case 3: return gmb_gfx_textscreen_clear() != 0 ? 0 : -1;
+                case 4: gmb_gfx_textscreen_pen((int)a0, (int)a1); return 0;
+                case 5: gmb_gfx_textscreen_locate((int)a0, (int)a1); return 0;
+                case 6:
+                    if (gmb_gfx_textscreen_on() == 0) return -1;
+                    gmb_gfx_textscreen_write(text ?? "");
+                    return 0;
+                case 7:
+                    if (gmb_gfx_textscreen_on() == 0 || (int)a0 < 1) return -1;
+                    gmb_gfx_textscreen_scroll((int)a0);
+                    return 0;
+                case 8: return gmb_gfx_textscreen_render() > 0 ? 0 : -1;
+                default: return -1;
+            }
+        }
+        catch { return -1; }
+    }
+
+    /// <summary>LETTURE del text screen (P7 blocco 4): op 1=ON 2=COLS 3=ROWS 4=X 5=Y
+    /// 6=CHAR 7=FG 8=BG. Sono letture: coordinate fuori dalla griglia rendono −1, mai
+    /// un'eccezione; se il motore non è disponibile → −1.</summary>
+    public static double TextScreenReadNative(int op, double a0, double a1)
+    {
+        DrainOps();
+        try
+        {
+            return op switch
+            {
+                1 => gmb_gfx_textscreen_on(),
+                2 => gmb_gfx_textscreen_cols(),
+                3 => gmb_gfx_textscreen_rows(),
+                4 => gmb_gfx_textscreen_cursor_x(),
+                5 => gmb_gfx_textscreen_cursor_y(),
+                6 => ReadTextScreenCell((int)a0, (int)a1, 1),
+                7 => ReadTextScreenCell((int)a0, (int)a1, 2),
+                8 => ReadTextScreenCell((int)a0, (int)a1, 3),
+                _ => -1
+            };
+        }
+        catch { return -1; }
+    }
+
+    /// <summary>Una lettura di cella del text screen (1=carattere 2=penna 3=carta):
+    /// `cell()` con gli out; fuori griglia → −1 (lettura, non errore).</summary>
+    private static double ReadTextScreenCell(int col, int row, int which)
+    {
+        if (gmb_gfx_textscreen_cell_read(col, row, out var ch, out var fg, out var bg) == 0) return -1;
+        return which switch { 1 => ch, 2 => fg, 3 => bg, _ => -1 };
     }
 
     /* P7 blocco 6 — `DRAW X<var$>`: la gamba fornisce le STRING GLOBALI (nome, valore) e il

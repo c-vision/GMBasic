@@ -202,6 +202,45 @@ public sealed partial class Parser
         return new LayerStmt(sub, [.. args], into, tok);
     }
 
+    // ========================================================================
+    // --- TEXTSCREEN: lo schermo di TESTO 80×25 a celle (P7 blocco 4).
+    //     ON | OFF | CLEAR | PEN fg, bg | LOCATE col, row | WRITE testo$ |
+    //     SCROLL righe | RENDER
+    //     Dispatch per TokenKind (TokenKind.TextScreen), come LAYER.
+    // ========================================================================
+    public static Stmt DispatchTextScreenStatement(Parser parser, string? ns)
+    {
+        var tok = parser.Consume(TokenKind.TextScreen, "Internal parser error: expected 'TEXTSCREEN'.");
+        var nx = parser.Peek();
+        var sub = (nx.Lexeme ?? "").ToUpperInvariant();
+        bool isSub = sub is "ON" or "OFF" or "CLEAR" or "PEN" or "LOCATE"
+            or "WRITE" or "SCROLL" or "RENDER";
+        if (!isSub)
+            throw CreateError(nx, "TEXTSCREEN: atteso ON, OFF, CLEAR, PEN, LOCATE, WRITE, "
+                + "SCROLL o RENDER.");
+        parser.Advance();   // sottocomando
+
+        var args = new List<Expr>();
+        if (parser.Peek().Kind is not (TokenKind.Newline or TokenKind.Eof))
+        {
+            args.Add(parser.ParseExpression());
+            while (parser.Match(TokenKind.Comma)) args.Add(parser.ParseExpression());
+        }
+
+        int n = args.Count;
+        bool ok = sub switch
+        {
+            "ON" or "OFF" or "CLEAR" or "RENDER" => n == 0,
+            "PEN" or "LOCATE" => n == 2,
+            "WRITE" or "SCROLL" => n == 1,
+            _ => false
+        };
+        if (!ok)
+            throw CreateError(tok, $"TEXTSCREEN {sub}: numero di argomenti non valido ({n}).");
+
+        return new TextScreenStmt(sub, [.. args], tok);
+    }
+
     /// <summary>
     /// [FASE 1] Parsa un'istruzione SCREEN.
     /// </summary>

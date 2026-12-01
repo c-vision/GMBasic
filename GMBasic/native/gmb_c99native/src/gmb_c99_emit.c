@@ -7813,6 +7813,14 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_LayerCount, emit_bf_graphics },
     { NULL, GMB_TOK_LayerWidth, emit_bf_graphics },
     { NULL, GMB_TOK_LayerHeight, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenOn, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenCols, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenRows, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenX, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenY, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenChar, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenFg, emit_bf_graphics },
+    { NULL, GMB_TOK_TextScreenBg, emit_bf_graphics },
     { NULL, GMB_TOK_TextWidth, emit_bf_graphics },
     { NULL, GMB_TOK_TextHeight, emit_bf_graphics },
     { NULL, GMB_TOK_WIDTH, emit_bf_graphics },
@@ -28252,6 +28260,55 @@ static void st_gfx(ctx_t* c, gmb_stmt_t* s) {
         case 75: /* LAYER RESET — libera tutti i layer e azzera il backdrop */
             ind(c);
             sb_put(&c->out, "{ extern int gmb_layers_reset(void); gmb_layers_reset(); }\n");
+            break;
+        /* ── TEXTSCREEN … (P7 blocco 4) — lo schermo di testo 80×25 a celle 8×12.
+         * Motore: gmb_gfx_textscreen_* del runtime grafico condiviso (§0bis), lo STESSO per
+         * tutte e quattro le gambe; qui si emette solo la chiamata. Un rifiuto del motore
+         * (modo spento, righe < 1, nessuna pagina attiva) è un errore BASIC catturabile,
+         * mai un comando muto. */
+        case 76: /* TEXTSCREEN ON — accende, azzera e (con SCREEN aperto) porta la pagina a 640×300 */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_gfx_textscreen_set(int); gmb_gfx_textscreen_set(1); }\n");
+            break;
+        case 77: /* TEXTSCREEN OFF — spegne lasciando il contenuto */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_gfx_textscreen_set(int); gmb_gfx_textscreen_set(0); }\n");
+            break;
+        case 78: /* TEXTSCREEN CLEAR — azzera la griglia col cursore in 0,0 */
+            ind(c);
+            sb_printf(&c->out, "{ extern int gmb_gfx_textscreen_clear(void); if (gmb_gfx_textscreen_clear() == 0) gmb_raise_error(5, \"TEXTSCREEN CLEAR: modo spento (serve TEXTSCREEN ON)\", %dL); }\n", s->line);
+            break;
+        case 79: /* TEXTSCREEN PEN fg, bg — -1 lascia il colore attuale */
+            ind(c);
+            sb_put(&c->out, "{ extern void gmb_gfx_textscreen_pen(int, int); gmb_gfx_textscreen_pen((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_put(&c->out, ")); }\n");
+            break;
+        case 80: /* TEXTSCREEN LOCATE col, row — fuori griglia si clampa (0..79, 0..24) */
+            ind(c);
+            sb_put(&c->out, "{ extern void gmb_gfx_textscreen_locate(int, int); gmb_gfx_textscreen_locate((int)(");
+            emit_expr(c, ga[0]);
+            sb_put(&c->out, "), (int)(");
+            emit_expr(c, ga[1]);
+            sb_put(&c->out, ")); }\n");
+            break;
+        case 81: /* TEXTSCREEN WRITE testo$ — al cursore, con a capo e scroll */
+            ind(c);
+            sb_printf(&c->out, "{ extern int gmb_gfx_textscreen_on(void); extern int gmb_gfx_textscreen_write(const char*); if (!gmb_gfx_textscreen_on()) gmb_raise_error(5, \"TEXTSCREEN WRITE: modo spento (serve TEXTSCREEN ON)\", %dL); else gmb_gfx_textscreen_write((", s->line);
+            emit_str_operand(c, ga[0]);
+            sb_put(&c->out, ").data); }\n");
+            break;
+        case 82: /* TEXTSCREEN SCROLL righe — righe >= 1 */
+            ind(c);
+            sb_put(&c->out, "{ extern int gmb_gfx_textscreen_on(void); extern int gmb_gfx_textscreen_scroll(int); double __tsn = (double)(");
+            emit_expr(c, ga[0]);
+            sb_printf(&c->out, "); if (!gmb_gfx_textscreen_on() || __tsn < 1) gmb_raise_error(5, \"TEXTSCREEN SCROLL: modo spento o righe < 1\", %dL); else gmb_gfx_textscreen_scroll((int)__tsn); }\n", s->line);
+            break;
+        case 83: /* TEXTSCREEN RENDER — disegna le 2000 celle sulla pagina attiva */
+            ind(c);
+            sb_printf(&c->out, "{ extern int gmb_gfx_textscreen_render(void); if (gmb_gfx_textscreen_render() == 0) gmb_raise_error(5, \"TEXTSCREEN RENDER: modo spento o nessuna pagina attiva (serve SCREEN)\", %dL); }\n", s->line);
             break;
         case 26: /* UNLOAD TEXTURE id / UNLOAD FONT */
             if (ga[0]) {

@@ -293,6 +293,38 @@ gmb_stmt_t* gmb_p_parse_gfx(gmb_parser_t* p, int line)
         }
         return s;
     }
+    if (t->kind == GMB_TOK_TextScreen) {
+        /* TEXTSCREEN ON|OFF|CLEAR|PEN fg,bg|LOCATE col,row|WRITE testo$|SCROLL righe|RENDER
+         * (P7 blocco 4). Il motore è gmb_gfx_textscreen_* del runtime grafico condiviso:
+         * le quattro gambe chiamano lo stesso codice (§0bis), qui si compila solo la forma.
+         * La sotto-parola è una parola all'inizio dello statement (soft keyword), come per i
+         * sottocomandi di CANVAS/CHART/LAYER; il comando è dispatchato per TokenKind. */
+        gmb_p_adv(p);
+        const gmb_token_t* ts_sub = gmb_p_cur(p);
+        int code = 0, argc = 0;
+        if (gmb_p_tok_is_soft_keyword(ts_sub, "ON"))           { code = 76; argc = 0; }
+        else if (gmb_p_tok_is_soft_keyword(ts_sub, "OFF"))     { code = 77; argc = 0; }
+        else if (gmb_p_tok_is_soft_keyword(ts_sub, "CLEAR"))   { code = 78; argc = 0; }
+        else if (gmb_p_tok_is_soft_keyword(ts_sub, "PEN"))     { code = 79; argc = 2; }
+        else if (gmb_p_tok_is_soft_keyword(ts_sub, "LOCATE"))  { code = 80; argc = 2; }
+        else if (gmb_p_tok_is_soft_keyword(ts_sub, "WRITE"))   { code = 81; argc = 1; }
+        else if (gmb_p_tok_is_soft_keyword(ts_sub, "SCROLL"))  { code = 82; argc = 1; }
+        else if (gmb_p_tok_is_soft_keyword(ts_sub, "RENDER"))  { code = 83; argc = 0; }
+        if (code == 0) {
+            gmb_p_set_err(p, "TEXTSCREEN: atteso ON, OFF, CLEAR, PEN, LOCATE, WRITE, SCROLL o RENDER", line);
+            return gfx_stmt(p, 0, 0, line);
+        }
+        gmb_p_adv(p);   /* consuma la sotto-parola */
+        gmb_stmt_t* s = gfx_stmt(p, code, argc, line);
+        for (int i = 0; i < argc; i++) {
+            if (i > 0 && !gmb_p_match(p, GMB_TOK_Comma)) {
+                gmb_p_set_err(p, "TEXTSCREEN: argomenti separati da ','", line);
+                return s;
+            }
+            s->net_args[i] = gmb_p_parse_expr(p);
+        }
+        return s;
+    }
     if (t->kind == GMB_TOK_Sync) {
         gmb_p_adv(p);
         return gfx_stmt(p, 2, 0, line);

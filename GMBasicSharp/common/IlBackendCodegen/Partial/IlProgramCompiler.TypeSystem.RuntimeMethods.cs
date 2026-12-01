@@ -629,6 +629,9 @@ public sealed partial class IlProgramCompiler
     private static readonly MethodInfo IlRuntimeLayerOpMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.LayerOp),
             [typeof(int), typeof(double), typeof(double), typeof(double), typeof(double), typeof(double)])!;
+    private static readonly MethodInfo IlRuntimeTextScreenOpMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.TextScreenOp),
+            [typeof(int), typeof(double), typeof(double), typeof(string)])!;
     private static readonly MethodInfo IlRuntimeMemoryReadBytesMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.MemoryReadBytes), [typeof(long), typeof(long), typeof(long)])!;
     private static readonly MethodInfo IlRuntimeMemoryWriteBytesMethod =

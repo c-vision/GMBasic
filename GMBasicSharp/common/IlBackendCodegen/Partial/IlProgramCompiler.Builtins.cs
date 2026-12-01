@@ -60,6 +60,24 @@ public sealed partial class IlProgramCompiler
             typeof(int), typeof(double), typeof(double), typeof(double)));
     }
 
+    /// <summary>LETTURA del text screen (P7 blocco 4): TextScreenRead(op, a0, a1) con l'op
+    /// costante e gli argomenti come double; le caselle non usate vanno a 0. È una lettura:
+    /// coordinate fuori dalla griglia rendono −1, non solleva.</summary>
+    private void EmitTextScreenReadCall(BuiltinFunctionCallExpr expr, int op, int nargs)
+    {
+        if (expr.Args.Length < nargs)
+            throw new NotSupportedException(
+                $"Backend IL: {expr.OriginalToken.Lexeme} richiede {nargs} argomenti.");
+        _il.Emit(OpCodes.Ldc_I4, op);
+        for (int i = 0; i < 2; i++)
+        {
+            if (i < nargs) EmitDoubleArgument(expr.Args[i]);
+            else _il.Emit(OpCodes.Ldc_R8, 0.0);
+        }
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.TextScreenRead),
+            typeof(int), typeof(double), typeof(double)));
+    }
+
     /// <summary>LETTURA dello stato sprite (P7 blocco 3): SpriteRead(op, id) con l'op costante.
     /// Sono letture: id inesistente rende il valore del motore, non solleva.</summary>
     private void EmitSpriteReadCall(BuiltinFunctionCallExpr expr, int op)
@@ -2044,6 +2062,16 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
             case TokenKind.SpriteGroupRows: EmitSpriteReadCall(expr, 4); break;
             case TokenKind.SpritePathActive: EmitSpriteReadCall(expr, 5); break;
             case TokenKind.SpriteMoving: EmitSpriteReadCall(expr, 6); break;
+            // P7 blocco 4 — letture del text screen 80×25 (gmb_gfx_textscreen_*): stato,
+            // geometria, cursore e cella. Sono letture: fuori griglia → -1.
+            case TokenKind.TextScreenOn: EmitTextScreenReadCall(expr, 1, 0); break;
+            case TokenKind.TextScreenCols: EmitTextScreenReadCall(expr, 2, 0); break;
+            case TokenKind.TextScreenRows: EmitTextScreenReadCall(expr, 3, 0); break;
+            case TokenKind.TextScreenX: EmitTextScreenReadCall(expr, 4, 0); break;
+            case TokenKind.TextScreenY: EmitTextScreenReadCall(expr, 5, 0); break;
+            case TokenKind.TextScreenChar: EmitTextScreenReadCall(expr, 6, 2); break;
+            case TokenKind.TextScreenFg: EmitTextScreenReadCall(expr, 7, 2); break;
+            case TokenKind.TextScreenBg: EmitTextScreenReadCall(expr, 8, 2); break;
             case TokenKind.JoyCount: EmitNoArgBuiltinCall(expr, IlRuntimeJoyCountMethod); break;
             case TokenKind.JoyPresent: EmitJoySingleArgCall(expr, IlRuntimeJoyPresentMethod); break;
             case TokenKind.JoyName: EmitJoySingleArgCall(expr, IlRuntimeJoyNameMethod); break;

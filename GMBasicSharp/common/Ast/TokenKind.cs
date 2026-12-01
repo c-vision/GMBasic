@@ -2625,4 +2625,17 @@ public enum TokenKind
     SpriteGroupRows,
     SpritePathActive,
     SpriteMoving,
-  }
+    // P7 blocco 4 — superficie BASIC del text screen 80×25 a celle (motore
+    // gmb_gfx_textscreen_*): il comando `TEXTSCREEN ON|OFF|CLEAR|PEN|LOCATE|WRITE|SCROLL|RENDER`
+    // e le letture del modello (stato, geometria, cursore, cella con penna e carta).
+    // In coda, come SpriteMoving; stesso ordine in gmb_tokenkind.h.
+    TextScreen,
+    TextScreenOn,
+    TextScreenCols,
+    TextScreenRows,
+    TextScreenX,
+    TextScreenY,
+    TextScreenChar,
+    TextScreenFg,
+    TextScreenBg,
+}

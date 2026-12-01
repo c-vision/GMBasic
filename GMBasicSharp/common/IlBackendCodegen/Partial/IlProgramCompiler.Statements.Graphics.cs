@@ -563,6 +563,35 @@ public sealed partial class IlProgramCompiler
         _ => 7
     };
 
+    /// <summary>TEXTSCREEN … (P7 blocco 4): lo schermo di testo 80×25 a celle. Il motore è
+    /// uno solo (gmb_gfx_textscreen_* nel runtime C condiviso) e IlRuntime.TextScreenOp
+    /// traduce il rifiuto in un'eccezione BASIC catturabile. op: 1=ON 2=OFF 3=CLEAR 4=PEN
+    /// 5=LOCATE 6=WRITE 7=SCROLL 8=RENDER; a0/a1 = argomenti numerici, text = WRITE.</summary>
+    private void EmitTextScreenStmt(TextScreenStmt ts)
+    {
+        _il.Emit(OpCodes.Ldc_I4, TextScreenOpCode(ts.Sub));
+        if (ts.Args.Length > 0) EmitDoubleArgument(ts.Args[0]);
+        else _il.Emit(OpCodes.Ldc_R8, 0.0);
+        if (ts.Args.Length > 1) EmitDoubleArgument(ts.Args[1]);
+        else _il.Emit(OpCodes.Ldc_R8, 0.0);
+        if (ts.Sub == "WRITE") EmitStringArg(ts.Args[0]);
+        else _il.Emit(OpCodes.Ldstr, "");
+        _il.Emit(OpCodes.Call, IlRuntimeTextScreenOpMethod);
+    }
+
+    private static int TextScreenOpCode(string sub) => sub switch
+    {
+        "ON" => 1,
+        "OFF" => 2,
+        "CLEAR" => 3,
+        "PEN" => 4,
+        "LOCATE" => 5,
+        "WRITE" => 6,
+        "SCROLL" => 7,
+        "RENDER" => 8,
+        _ => 1
+    };
+
     private void EmitSpriteCommandStatement(SpriteCommandStmt stmt)
     {
         // SPRITE LOAD "file", handleVar → IGraphicsService.SpriteLoad(string,int) → salva l'id

@@ -2772,6 +2772,11 @@ public static partial class Linker
                     s.Into, s.Token
                 ) { ScopeId = s.ScopeId };
 
+            case TextScreenStmt s:
+                return new TextScreenStmt(s.Sub,
+                    [.. s.Args.Select(a => ResolveExpression(a, program))],
+                    s.Token) { ScopeId = s.ScopeId };
+
             case LayerStmt s:
                 return new LayerStmt(s.Sub,
                     [..s.Args.Select(a => ResolveExpression(a, program))],

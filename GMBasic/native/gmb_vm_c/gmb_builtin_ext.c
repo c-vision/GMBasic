@@ -101,6 +101,7 @@ void gmb_bf_layer_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_
 void gmb_bf_collidepixels(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 /* P7 blocco 3: letture di posizione/gruppo/path/movimento degli sprite. */
 void gmb_bf_sprite_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
+void gmb_bf_textscreen_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_setcredits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_credits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_704_c704(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
@@ -403,6 +404,14 @@ static const gmb_bf_impl_t gmb_bf_ext[] = {
     { 3952, gmb_bf_sprite_read },     /* SPRITEGROUPROWS(id) */
     { 3953, gmb_bf_sprite_read },     /* SPRITEPATHACTIVE(id) */
     { 3954, gmb_bf_sprite_read },     /* SPRITEMOVING(id) */
+    { 3955, gmb_bf_textscreen_read }, /* TEXTSCREENON() */
+    { 3956, gmb_bf_textscreen_read }, /* TEXTSCREENCOLS() */
+    { 3957, gmb_bf_textscreen_read }, /* TEXTSCREENROWS() */
+    { 3958, gmb_bf_textscreen_read }, /* TEXTSCREENX() */
+    { 3959, gmb_bf_textscreen_read }, /* TEXTSCREENY() */
+    { 3960, gmb_bf_textscreen_read }, /* TEXTSCREENCHAR(col,row) */
+    { 3961, gmb_bf_textscreen_read }, /* TEXTSCREENFG(col,row) */
+    { 3962, gmb_bf_textscreen_read }, /* TEXTSCREENBG(col,row) */
     { 719, gmb_bf_714_c719 },
     { 840, gmb_bf_840_c840 },
     { 841, gmb_bf_840_c841 },

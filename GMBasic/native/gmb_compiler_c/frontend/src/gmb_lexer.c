@@ -530,6 +530,7 @@ static const gmb_keyword_t gmb_keywords[] = {
     GMB_KEYWORD_ENTRY("WHERE", Where),
     GMB_KEYWORD_ENTRY("SCREEN", Screen),
     GMB_KEYWORD_ENTRY("LAYER", Layer),   /* P7 blocco 8: superficie dei cinque layer */
+    GMB_KEYWORD_ENTRY("TEXTSCREEN", TextScreen),   /* P7 blocco 4: text screen 80×25 a celle */
     GMB_KEYWORD_ENTRY("TEXTMODE", TextMode),
     GMB_KEYWORD_ENTRY("PSET", PSet),
     GMB_KEYWORD_ENTRY("PRESET", Preset),

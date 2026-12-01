@@ -112,6 +112,12 @@ public sealed partial class StdLib
         RegisterCommand(TokenKind.Layer, "LAYER", namespaceName,
             Parser.DispatchLayerStatement);
 
+        // TEXTSCREEN (P7 blocco 4): lo schermo di TESTO 80×25 a celle del riferimento.
+        // Motore unico `gmb_gfx_textscreen_*` del runtime C condiviso; il comando ha un
+        // TokenKind dedicato (in coda), quindi il dispatch è per CHIAVE come LAYER.
+        RegisterCommand(TokenKind.TextScreen, "TEXTSCREEN", namespaceName,
+            Parser.DispatchTextScreenStatement);
+
         // LAYER (P7 blocco 8bis): le LETTURE dei layer come funzioni qualificate
         // `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
         // `LAYER.HEIGHT(id)`. Stesso motore dei comandi (gmb_layers_* del runtime C
@@ -321,6 +327,36 @@ new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.CollideBatch, "COLLIDE
                 new Parameter(-1, T(TokenKind.Identifier, "y"), new DoubleType(), noFlags, null, false),
                 new Parameter(-1, T(TokenKind.Identifier, "size"), new DoubleType(), optionalFlag, null, false)
             ], new DoubleType(), TokenKind.P2CY),
+
+            /* P7 blocco 4 — LETTURE del text screen 80×25: stato della modalità, geometria
+             * (80×25 di celle 8×12), cursore e contenuto di una cella con penna e carta.
+             * Sono letture: coordinate fuori dalla griglia rendono -1, mai un errore. Il
+             * motore è uno solo (gmb_gfx_textscreen_* del runtime C condiviso). */
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenOn, "TEXTSCREENON"),
+                [], new DoubleType(), TokenKind.TextScreenOn),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenCols, "TEXTSCREENCOLS"),
+                [], new DoubleType(), TokenKind.TextScreenCols),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenRows, "TEXTSCREENROWS"),
+                [], new DoubleType(), TokenKind.TextScreenRows),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenX, "TEXTSCREENX"),
+                [], new DoubleType(), TokenKind.TextScreenX),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenY, "TEXTSCREENY"),
+                [], new DoubleType(), TokenKind.TextScreenY),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenChar, "TEXTSCREENCHAR"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "col"), new IntegerType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "row"), new IntegerType(), noFlags, null, false)
+            ], new DoubleType(), TokenKind.TextScreenChar),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenFg, "TEXTSCREENFG"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "col"), new IntegerType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "row"), new IntegerType(), noFlags, null, false)
+            ], new DoubleType(), TokenKind.TextScreenFg),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.TextScreenBg, "TEXTSCREENBG"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "col"), new IntegerType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "row"), new IntegerType(), noFlags, null, false)
+            ], new DoubleType(), TokenKind.TextScreenBg),
 
         };
 

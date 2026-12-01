@@ -641,6 +641,16 @@ public enum SysCall : ushort
     // P7 blocco 8bis (2026-11-30): le due operazioni globali dei layer.
     LAYER_BACKDROP = 541,   // (rgb)                      → gmb_layers_set_backdrop
     LAYER_RESET = 542,      // ()                         → gmb_layers_reset
+    // P7 blocco 4 — TEXTSCREEN: lo schermo di testo 80×25 a celle. In coda (mai rinumerare);
+    // stesso ordine in native/gmb_vm_c/gmb_syscall_codes.h.
+    TEXTSCREEN_ON = 543,     // ()            → gmb_gfx_textscreen_set(1)
+    TEXTSCREEN_OFF = 544,    // ()            → gmb_gfx_textscreen_set(0)
+    TEXTSCREEN_CLEAR = 545,  // ()            → gmb_gfx_textscreen_clear
+    TEXTSCREEN_PEN = 546,    // (fg, bg)      → gmb_gfx_textscreen_pen
+    TEXTSCREEN_LOCATE = 547, // (col, row)    → gmb_gfx_textscreen_locate
+    TEXTSCREEN_WRITE = 548,  // (testo$)      → gmb_gfx_textscreen_write
+    TEXTSCREEN_SCROLL = 549, // (righe)       → gmb_gfx_textscreen_scroll
+    TEXTSCREEN_RENDER = 550, // ()            → gmb_gfx_textscreen_render
 }
 
 /// <summary>

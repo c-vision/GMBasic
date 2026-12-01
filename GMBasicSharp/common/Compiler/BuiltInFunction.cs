@@ -1650,4 +1650,15 @@ MCPSERVERMARKETPLACELIST = 730, MCPSERVERMARKETPLACEGET = 731, MCPLISTTOOLSSERVE
     SPRITEGROUPROWS = 3952, // (id)        → gmb_gfx_sprite_rows
     SPRITEPATHACTIVE = 3953,// (id)        → gmb_gfx_sprite_path_active (-1 in corso)
     SPRITEMOVING = 3954,    // (id)        → gmb_gfx_sprite_moving (1 in moto)
+    // P7 blocco 4 — LETTURE del text screen 80×25 a celle (funzioni qualificate GRAPHICS).
+    // Un solo motore, le gmb_gfx_textscreen_* del runtime C condiviso (§0bis):
+    // stato, geometria 80×25, cursore e contenuto di una cella (carattere, penna, carta).
+    TEXTSCREENON = 3955,    // ()          → gmb_gfx_textscreen_on (1/0)
+    TEXTSCREENCOLS = 3956,  // ()          → gmb_gfx_textscreen_cols (80)
+    TEXTSCREENROWS = 3957,  // ()          → gmb_gfx_textscreen_rows (25)
+    TEXTSCREENX = 3958,     // ()          → gmb_gfx_textscreen_cursor_x
+    TEXTSCREENY = 3959,     // ()          → gmb_gfx_textscreen_cursor_y
+    TEXTSCREENCHAR = 3960,  // (col, row)  → gmb_gfx_textscreen_char (-1 fuori griglia)
+    TEXTSCREENFG = 3961,    // (col, row)  → gmb_gfx_textscreen_fg (-1 fuori griglia)
+    TEXTSCREENBG = 3962,    // (col, row)  → gmb_gfx_textscreen_bg (-1 fuori griglia)
 }

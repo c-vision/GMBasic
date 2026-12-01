@@ -88,7 +88,7 @@ parte sotto «ciò che c'è» gira.
 | Path `X+n/M/W/A/E/[ ]n/R` | compilatore ed esecutore di path nel motore sprite | ✔ | `SPRITE PATH id, a$` + `SPRITEPATHACTIVE(id)` su quattro gambe (stessi MiniTest/sample); `A/D/H/S/P` sono un errore esplicito dichiarato |
 | `MOVETO` a tick | un passo per frame, arrivo esatto | ✔ | `SPRITE MOVETO id, x, y, ticks` + `SPRITEX/SPRITEY/SPRITEMOVING` su quattro gambe (stessi MiniTest/sample) |
 | Collisione **per pixel opaco** | `gmb_gfx_collide_pixels` (stessa soglia di opacità del renderer) | ◐ | superficie BASIC: oggi il linguaggio usa l'AABB |
-| Text screen 80×25 a celle | modello `textscreen` (set/write/render) | ◐ | superficie BASIC (la primitiva esiste già) |
+| Text screen 80×25 a celle | modello `textscreen` (set/write/render) | ✔ | superficie BASIC `TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture `TEXTSCREENON/COLS/ROWS/X/Y/CHAR/FG/BG` sulle quattro gambe (2026-11-30); `TEXTSCREEN RENDER` è esplicito e disegna sulla pagina attiva, errori di scrittura = `ERR 5`, letture fuori griglia = `-1` |
 | `GFX DRAW` (GW-BASIC) | `DRAW` con `M/U/D/L/R/E/F/G/H/C/P/B/N`, `S` (scala in quarti), `A` (angolo) | ◐ | `X` (esecuzione di sotto-stringa) |
 | `DESIGN` / `@` | `DESIGN` (righe ASCII, palette) | ◐ collegata su C99Native | le altre gambe ([DESIGN-Guida-Utente.md](../Guide/utente/DESIGN-Guida-Utente.md)) |
 | `PRINT USING` / `FORMAT$` | formattatore a campi nel motore | ◐ | superficie BASIC |

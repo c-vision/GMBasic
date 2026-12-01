@@ -462,6 +462,30 @@ int  gmb_gfx_textscreen_write(const char* text);
 int  gmb_gfx_textscreen_scroll(int lines);
 int  gmb_gfx_textscreen_clear(void);
 int  gmb_gfx_textscreen_cell(int col, int row, int* ch, unsigned int* fg, unsigned int* bg);
+/* Letture di UNA cella in una funzione sola (BASIC: TEXTSCREENCHAR/FG/BG): stessi valori di
+ * `cell()`, -1 per coordinate fuori dalla griglia (nessun clamp silenzioso).
+ * `static inline` di proposito: nessun simbolo ABI nuovo (le quattro gambe e i loro host
+ * precompilati vedono le funzioni nel header, e la regola resta UNA: `cell()`).
+ * Il blocco ha una guardia PROPRIA: la sezione estensioni di questo header sta fuori da
+ * `GMB_GRAPHICS_H` (le dichiarazioni si possono ripetere, una DEFINIZIONE no). */
+#ifndef GMB_GFX_TEXTSCREEN_INLINE
+#define GMB_GFX_TEXTSCREEN_INLINE
+static inline int gmb_gfx_textscreen_char(int col, int row)
+{
+    int ch;
+    return gmb_gfx_textscreen_cell(col, row, &ch, NULL, NULL) ? ch : -1;
+}
+static inline int gmb_gfx_textscreen_fg(int col, int row)
+{
+    unsigned int fg;
+    return gmb_gfx_textscreen_cell(col, row, NULL, &fg, NULL) ? (int)fg : -1;
+}
+static inline int gmb_gfx_textscreen_bg(int col, int row)
+{
+    unsigned int bg;
+    return gmb_gfx_textscreen_cell(col, row, NULL, NULL, &bg) ? (int)bg : -1;
+}
+#endif /* GMB_GFX_TEXTSCREEN_INLINE */
 int  gmb_gfx_textscreen_render(void);
 /* Font a celle 8x16: disegna un codepoint in una cella (tiling esatto). */
 void gmb_gfx_draw_cell(int x, int y, int cw, int ch, uint32_t cp, uint32_t fg, uint32_t bg);

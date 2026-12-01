@@ -1528,7 +1528,8 @@ static gmb_stmt_t* gmb_p_parse_stmt_impl(gmb_parser_t* p, bool* multiline)
                         t->kind == GMB_TOK_ScreenSet || t->kind == GMB_TOK_PSet || t->kind == GMB_TOK_Preset ||
                         t->kind == GMB_TOK_Circle || t->kind == GMB_TOK_Paint || t->kind == GMB_TOK_Font ||
                         t->kind == GMB_TOK_PCopy || t->kind == GMB_TOK_Palette || t->kind == GMB_TOK_View ||
-                        t->kind == GMB_TOK_Viewport || t->kind == GMB_TOK_Layer);
+                        t->kind == GMB_TOK_Viewport || t->kind == GMB_TOK_Layer ||
+                        t->kind == GMB_TOK_TextScreen);
         /* LINE non e' LINE INPUT; DRAW non e' DRAW TEXTURES */
         if (t->kind == GMB_TOK_Line && nx && nx->kind != GMB_TOK_Input) gfx_cmd = true;
         if (t->kind == GMB_TOK_Draw && nx && nx->kind != GMB_TOK_DrawTextures) gfx_cmd = true;

@@ -7030,6 +7030,17 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             case 73: code = 540; argc = 3; break;   /* PALETTE id, indice, rgb */
             case 74: code = 541; argc = 1; break;   /* BACKDROP rgb (P7 blocco 8bis) */
             case 75: code = 542; argc = 0; break;   /* RESET */
+            /* TEXTSCREEN … (P7 blocco 4) → syscall GMB_SC_TEXTSCREEN_*, intervallo 543..550:
+             * gmb_gfx_textscreen_* del runtime grafico condiviso, lo stesso motore delle
+             * altre gambe. Gli id dei syscall stanno in coda: mai rinumerare. */
+            case 76: code = 543; argc = 0; break;   /* ON */
+            case 77: code = 544; argc = 0; break;   /* OFF */
+            case 78: code = 545; argc = 0; break;   /* CLEAR */
+            case 79: code = 546; argc = 2; break;   /* PEN fg, bg */
+            case 80: code = 547; argc = 2; break;   /* LOCATE col, row */
+            case 81: code = 548; argc = 1; break;   /* WRITE testo$ */
+            case 82: code = 549; argc = 1; break;   /* SCROLL righe */
+            case 83: code = 550; argc = 0; break;   /* RENDER */
             default: cc_err(c, "statement grafico non supportato dal chunk compiler"); return;
         }
         for (int i = 0; i < argc; i++) {

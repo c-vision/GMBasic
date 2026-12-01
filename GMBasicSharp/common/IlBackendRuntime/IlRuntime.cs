@@ -7691,6 +7691,37 @@ public static partial class IlRuntime
         _ => "?"
     };
 
+    /// <summary>TEXTSCREEN … (P7 blocco 4): lo schermo di testo 80×25 a celle. Il motore è
+    /// uno solo, `gmb_gfx_textscreen_*` del runtime C condiviso (§0bis); il rifiuto diventa
+    /// un errore BASIC catturabile con il nome dell'operazione, mai un comando muto.
+    /// op: 1=ON 2=OFF 3=CLEAR 4=PEN 5=LOCATE 6=WRITE 7=SCROLL 8=RENDER.</summary>
+    public static void TextScreenOp(int op, double a0, double a1, string? text)
+    {
+        var r = CGfxGraphicsService.TextScreenOpNative(op, a0, a1, text ?? "");
+        if (r < 0)
+            throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                "TEXTSCREEN " + TextScreenOpName(op) + ": rifiutato (modo spento, righe < 1, "
+                + "nessuna pagina attiva per RENDER).");
+    }
+
+    /// <summary>LETTURE del text screen (P7 blocco 4): stato, geometria, cursore e cella.
+    /// Sono letture, quindi NON sollevano: coordinate fuori dalla griglia rendono −1.</summary>
+    public static double TextScreenRead(int op, double a0, double a1)
+        => CGfxGraphicsService.TextScreenReadNative(op, a0, a1);
+
+    private static string TextScreenOpName(int op) => op switch
+    {
+        1 => "ON",
+        2 => "OFF",
+        3 => "CLEAR",
+        4 => "PEN",
+        5 => "LOCATE",
+        6 => "WRITE",
+        7 => "SCROLL",
+        8 => "RENDER",
+        _ => "?"
+    };
+
     public static byte[] MemoryReadBytes(long handle, long offset, long count)
     {
         if (!_memoryMaps.TryGetValue(handle, out var mmf) || count <= 0) return Array.Empty<byte>();

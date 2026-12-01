@@ -6674,6 +6674,15 @@ extern int gmb_layers_set_palette_entry(int id, int index, uint32_t rgb);
 /* P7 blocco 8bis: operazioni globali dei layer (backdrop sotto tutto, reset del motore). */
 extern int gmb_layers_set_backdrop(uint32_t rgb);
 extern int gmb_layers_reset(void);
+/* P7 blocco 4 — text screen 80×25 a celle: stesso motore del runtime condiviso. */
+extern int gmb_gfx_textscreen_set(int on);
+extern int gmb_gfx_textscreen_on(void);
+extern void gmb_gfx_textscreen_pen(int fg, int bg);
+extern void gmb_gfx_textscreen_locate(int col, int row);
+extern int gmb_gfx_textscreen_write(const char* text);
+extern int gmb_gfx_textscreen_scroll(int lines);
+extern int gmb_gfx_textscreen_clear(void);
+extern int gmb_gfx_textscreen_render(void);
 
 static void vm_sys_layer_create(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code; (void)argc;
@@ -6761,6 +6770,74 @@ static void vm_sys_layer_reset(gmb_vm_t* vm, gmb_task_t* task, int code, int arg
     (void)vm; (void)code; (void)argc;
     if (gmb_layers_reset() != 0)
         gmb_raise_basic_error(task, 5, "LAYER RESET: rifiutato dal motore");
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+ * TEXTSCREEN … (P7 blocco 4: syscall GMB_SC_TEXTSCREEN_*, intervallo 543..550)
+ *
+ * Lo schermo di TESTO 80×25 a celle 8×12. Sorgente UNICA = gmb_gfx_textscreen_*
+ * del runtime grafico condiviso, la STESSA che chiamano C99Native, IL e PCode
+ * (§0bis): la VM/C non reimplementa niente. Un rifiuto del motore (modo spento,
+ * righe < 1, nessuna pagina attiva per RENDER) diventa un errore BASIC catturabile
+ * con TRY/CATCH — mai un no-op. */
+static void vm_sys_textscreen_on(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    gmb_gfx_textscreen_set(1);
+}
+
+static void vm_sys_textscreen_off(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    gmb_gfx_textscreen_set(0);
+}
+
+static void vm_sys_textscreen_clear(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    if (gmb_gfx_textscreen_clear() == 0)
+        gmb_raise_basic_error(task, 5, "TEXTSCREEN CLEAR: modo spento (serve TEXTSCREEN ON)");
+}
+
+static void vm_sys_textscreen_pen(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double bg, fg;
+    vm_pop_num(task, &bg); vm_pop_num(task, &fg);
+    gmb_gfx_textscreen_pen((int)fg, (int)bg);
+}
+
+static void vm_sys_textscreen_locate(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double row, col;
+    vm_pop_num(task, &row); vm_pop_num(task, &col);
+    gmb_gfx_textscreen_locate((int)col, (int)row);
+}
+
+static void vm_sys_textscreen_write(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    /* Si legge la stringa REF (nessuna copia in un buffer che troncherebbe): il motore
+     * consuma il testo prima del rilascio. */
+    gmb_stack_entry_t e = gmb_task_pop(task);
+    const char* txt = (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING)
+                      ? ((gmb_obj_string_t*)e.ref)->data : "";
+    if (!gmb_gfx_textscreen_on())
+        gmb_raise_basic_error(task, 5, "TEXTSCREEN WRITE: modo spento (serve TEXTSCREEN ON)");
+    else
+        gmb_gfx_textscreen_write(txt ? txt : "");
+    if (e.ref) gmb_obj_release(e.ref);
+}
+
+static void vm_sys_textscreen_scroll(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    double lines;
+    vm_pop_num(task, &lines);
+    if (!gmb_gfx_textscreen_on() || lines < 1)
+        gmb_raise_basic_error(task, 5, "TEXTSCREEN SCROLL: modo spento o righe < 1");
+    else
+        gmb_gfx_textscreen_scroll((int)lines);
+}
+
+static void vm_sys_textscreen_render(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    if (gmb_gfx_textscreen_render() == 0)
+        gmb_raise_basic_error(task, 5, "TEXTSCREEN RENDER: modo spento o nessuna pagina attiva (serve SCREEN)");
 }
 
 static void vm_sys_memmap_peek(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -7804,6 +7881,14 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_LAYER_PALETTE, vm_sys_layer_palette },
     { GMB_SC_LAYER_BACKDROP, vm_sys_layer_backdrop },
     { GMB_SC_LAYER_RESET, vm_sys_layer_reset },
+    { GMB_SC_TEXTSCREEN_ON, vm_sys_textscreen_on },
+    { GMB_SC_TEXTSCREEN_OFF, vm_sys_textscreen_off },
+    { GMB_SC_TEXTSCREEN_CLEAR, vm_sys_textscreen_clear },
+    { GMB_SC_TEXTSCREEN_PEN, vm_sys_textscreen_pen },
+    { GMB_SC_TEXTSCREEN_LOCATE, vm_sys_textscreen_locate },
+    { GMB_SC_TEXTSCREEN_WRITE, vm_sys_textscreen_write },
+    { GMB_SC_TEXTSCREEN_SCROLL, vm_sys_textscreen_scroll },
+    { GMB_SC_TEXTSCREEN_RENDER, vm_sys_textscreen_render },
     { GMB_SC_MEMORYMAP_READBYTES, vm_sys_memmap_readbytes },
     { GMB_SC_MEMORYMAP_WRITEBYTES, vm_sys_memmap_writebytes },
     { GMB_SC_FILE_LOCK, vm_sys_lock_342 },       /* FILE_LOCK */

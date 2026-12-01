@@ -2210,6 +2210,28 @@ static int gf_sprite_group_cols(ctx_t* c, gmb_expr_t** a, int n) { return gf_lay
 static int gf_sprite_group_rows(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_rows"); }
 static int gf_sprite_path_active(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_path_active"); }
 static int gf_sprite_moving(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_gfx_sprite_moving"); }
+/* P7 blocco 4 — LETTURE del text screen 80×25 a celle: stato/geometria/cursore senza
+ * argomenti e cella (carattere, penna, carta) con due argomenti. Sono letture: fuori
+ * dalla griglia rendono -1. Il motore è uno solo, gmb_gfx_textscreen_* (§0bis). */
+static int gf_textscreen_zero(ctx_t* c, gmb_expr_t** a, int n, const char* fn) {
+    (void)a; (void)n;
+    sb_printf(&c->out, "((gmb_double_t)%s())", fn);
+    return 1;
+}
+static int gf_textscreen_on(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_zero(c, a, n, "gmb_gfx_textscreen_on"); }
+static int gf_textscreen_cols(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_zero(c, a, n, "gmb_gfx_textscreen_cols"); }
+static int gf_textscreen_rows(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_zero(c, a, n, "gmb_gfx_textscreen_rows"); }
+static int gf_textscreen_x(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_zero(c, a, n, "gmb_gfx_textscreen_cursor_x"); }
+static int gf_textscreen_y(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_zero(c, a, n, "gmb_gfx_textscreen_cursor_y"); }
+static int gf_textscreen_cell(ctx_t* c, gmb_expr_t** a, int n, const char* fn) {
+    if (n < 2) { sb_put(&c->out, "((gmb_double_t)-1)"); return 1; }
+    sb_printf(&c->out, "((gmb_double_t)%s((int)(", fn); emit_expr(c, a[0]);
+    sb_put(&c->out, "), (int)("); emit_expr(c, a[1]); sb_put(&c->out, ")))");
+    return 1;
+}
+static int gf_textscreen_char(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_cell(c, a, n, "gmb_gfx_textscreen_char"); }
+static int gf_textscreen_fg(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_cell(c, a, n, "gmb_gfx_textscreen_fg"); }
+static int gf_textscreen_bg(ctx_t* c, gmb_expr_t** a, int n) { return gf_textscreen_cell(c, a, n, "gmb_gfx_textscreen_bg"); }
 static int gf_layer_width(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_width"); }
 static int gf_layer_height(ctx_t* c, gmb_expr_t** a, int n) { return gf_layer_id1(c, a, n, "gmb_layers_height"); }
 static int gf_layer_count(ctx_t* c, gmb_expr_t** a, int n) {
@@ -2278,6 +2300,10 @@ static const gf_row GF_TBL[] = {
     { GMB_TOK_SpriteX, gf_sprite_x }, { GMB_TOK_SpriteY, gf_sprite_y },
     { GMB_TOK_SpriteGroupCols, gf_sprite_group_cols }, { GMB_TOK_SpriteGroupRows, gf_sprite_group_rows },
     { GMB_TOK_SpritePathActive, gf_sprite_path_active }, { GMB_TOK_SpriteMoving, gf_sprite_moving },
+    { GMB_TOK_TextScreenOn, gf_textscreen_on }, { GMB_TOK_TextScreenCols, gf_textscreen_cols },
+    { GMB_TOK_TextScreenRows, gf_textscreen_rows }, { GMB_TOK_TextScreenX, gf_textscreen_x },
+    { GMB_TOK_TextScreenY, gf_textscreen_y }, { GMB_TOK_TextScreenChar, gf_textscreen_char },
+    { GMB_TOK_TextScreenFg, gf_textscreen_fg }, { GMB_TOK_TextScreenBg, gf_textscreen_bg },
     { GMB_TOK_Point, gf_point }, { GMB_TOK_Cell, gf_cell }, { GMB_TOK_CellStr, gf_cellstr },
     { GMB_TOK_Screen, gf_screen }, { GMB_TOK_Collide, gf_collide },
     { GMB_TOK_CollidePixels, gf_collidepixels },

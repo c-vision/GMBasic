@@ -2629,6 +2629,9 @@ case SpeedSetFilterStmt spSetFilter:
             case CanvasStmt cv: EmitCanvasStmt(cv); break;
             // LAYER (P7 blocco 8): i cinque layer indicizzati, via runtime C (IlRuntime.LayerOp).
             case LayerStmt lyr: EmitLayerStmt(lyr); break;
+            // TEXTSCREEN (P7 blocco 4): lo schermo di testo 80×25, via runtime C
+            // (IlRuntime.TextScreenOp).
+            case TextScreenStmt tsc: EmitTextScreenStmt(tsc); break;
             // Internal/OOP (no-op)
             case AmbiguousMethodStmt: break;
             case BaseConstructorCallStmt: break;

@@ -8734,6 +8734,107 @@
     },
     {
       "ns": "GRAPHICS",
+      "name": "TEXTSCREENBG",
+      "fn": true,
+      "return": "double",
+      "params": [
+        {
+          "name": "col",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "row",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "GRAPHICS",
+      "name": "TEXTSCREENCHAR",
+      "fn": true,
+      "return": "double",
+      "params": [
+        {
+          "name": "col",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "row",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "GRAPHICS",
+      "name": "TEXTSCREENCOLS",
+      "fn": true,
+      "return": "double",
+      "params": []
+    },
+    {
+      "ns": "GRAPHICS",
+      "name": "TEXTSCREENFG",
+      "fn": true,
+      "return": "double",
+      "params": [
+        {
+          "name": "col",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "row",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "GRAPHICS",
+      "name": "TEXTSCREENON",
+      "fn": true,
+      "return": "double",
+      "params": []
+    },
+    {
+      "ns": "GRAPHICS",
+      "name": "TEXTSCREENROWS",
+      "fn": true,
+      "return": "double",
+      "params": []
+    },
+    {
+      "ns": "GRAPHICS",
+      "name": "TEXTSCREENX",
+      "fn": true,
+      "return": "double",
+      "params": []
+    },
+    {
+      "ns": "GRAPHICS",
+      "name": "TEXTSCREENY",
+      "fn": true,
+      "return": "double",
+      "params": []
+    },
+    {
+      "ns": "GRAPHICS",
       "name": "TextHeight",
       "fn": true,
       "return": "double",

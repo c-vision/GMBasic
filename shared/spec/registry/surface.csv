@@ -488,6 +488,14 @@ procedure,GRAPHICS,SPRITEX,SpriteX
 procedure,GRAPHICS,SPRITEY,SpriteY
 procedure,GRAPHICS,ScreenInfo,ScreenInfo
 procedure,GRAPHICS,Screens,Screens
+procedure,GRAPHICS,TEXTSCREENBG,TextScreenBg
+procedure,GRAPHICS,TEXTSCREENCHAR,TextScreenChar
+procedure,GRAPHICS,TEXTSCREENCOLS,TextScreenCols
+procedure,GRAPHICS,TEXTSCREENFG,TextScreenFg
+procedure,GRAPHICS,TEXTSCREENON,TextScreenOn
+procedure,GRAPHICS,TEXTSCREENROWS,TextScreenRows
+procedure,GRAPHICS,TEXTSCREENX,TextScreenX
+procedure,GRAPHICS,TEXTSCREENY,TextScreenY
 procedure,GRAPHICS,TextHeight,TextHeight
 procedure,GRAPHICS,TextWidth,TextWidth
 procedure,HTTP,DELETE,HttpDelete
@@ -1140,6 +1148,7 @@ command,,SPRITE,Sprite
 command,,SPRITEDEF,Spritedef
 command,,SYNC,Sync
 command,,TEXTMODE,TextMode
+command,,TEXTSCREEN,TextScreen
 command,,TILEMAP,Tilemap
 command,,UNLOCK,Unlock
 command,,UNWATCH,Unwatch
