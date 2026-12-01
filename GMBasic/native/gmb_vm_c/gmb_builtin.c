@@ -454,7 +454,7 @@ static void gmb_bf_17(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_
 static void gmb_bf_18(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
-            if (args[0].type == 1) bout->result = 1.0;
+            if (args[0].type == 1) bout->result = -1.0;
             else if (args[0].type == 2 && args[0].ref)
                 bout->result = gmb_is_numeric(((gmb_obj_string_t*)args[0].ref)->data) ? -1.0 : 0.0;
             else bout->result = 0.0;

@@ -172,14 +172,6 @@ public sealed partial class IlProgramCompiler
     internal static bool IsNonTypeIs(Expr e) => e is BinaryExpr { Op.Kind: TokenKind.Is } b
         && b.Right is not (NilExpr or TypeExpr { Type: NilType }) && !IsTypeHalfOfIs(b.Right);
 
-    /// <summary>Operando che È un `a IS &lt;non-tipo&gt;` (attraverso le parentesi): sullo stack
-    /// c'è già un double -1/0 e nessuna conversione va applicata.</summary>
-    private static bool IsNonTypeIsOperand(Expr e)
-    {
-        while (e is GroupingExpr g) e = g.Expression;
-        return IsNonTypeIs(e);
-    }
-
     private void EmitComparisonNumericSide(Expr side, DataType sideType)
     {
         var nt = NormalizeInferredType(sideType);
@@ -294,13 +286,12 @@ public sealed partial class IlProgramCompiler
              * <espressione>` = è vero che <espressione>). Prima: NotSupportedException in
              * generazione, mentre PCode/VM-C/C99Native rispondevano già. */
             EmitTrueCondValue(expr.Right);
-            /* Canone -1/0 in DOUBLE: la STESSA forma di un confronto BASIC, così ogni
-             * consumatore (PRINT, STR, aritmetica, AND/OR) vede un numero. `x * -1` NON si
-             * usa: ILOptim fondeva quel `ldc.i4.m1` con il `mul -1` delle conversioni BIT
-             * (`x * 1 → x`) e il risultato si perdeva (`(a IS 5) * 2` = 2 su IL, -2 sulle
-             * altre gambe). `neg` 0/1 → 0/-1 è 1:1 e 0 non diventa `-0`. */
-            _il.Emit(OpCodes.Neg);
-            _il.Emit(OpCodes.Conv_R8);
+            /* Verità CLR 0/1 (int32), NON già -1/0 in double: la normalizzazione -1/0 la fa
+             * ogni consumatore con la stessa conversione di un confronto (`IlConversion.
+             * EmitNumeric`: bool→`neg` → 0/-1), così lo STORE su BIT/DOUBLE e l'aritmetica
+             * non applicano due volte il segno (`r = a IS 5` dava 1 su IL, -1 sulle altre
+             * gambe). Prima qui si emetteva `neg; conv.r8` e `EmitDoubleArgument` saltava la
+             * conversione per non raddoppiare: due strade per lo stesso valore. */
             return;
         }
 
@@ -462,6 +453,21 @@ public sealed partial class IlProgramCompiler
                     EmitComparisonOnStackValues(expr.Op.Kind, false);
                     return;
                 }
+            }
+            /* Confronto MISTO stringa/numero: canone PCode/VM-C/C99Native = NUMERICO
+             * (`NumOf`/atof: una stringa non numerica vale 0). Prima `isString` mandava il
+             * confronto a String.Equals/CompareOrdinal con un lato double → IL invalido
+             * (`(1=1) = "x"`, `s = 5`, `5 = "05"`: InvalidProgramException su IL).
+             * ToDouble(object) replica `NumOf` (bool -1/0, testo non numerico → 0). */
+            if (isString && !(leftType is StringType && rightType is StringType)
+                && (IlConversion.IsNumeric(leftType) || IlConversion.IsNumeric(rightType)))
+            {
+                EmitObjectBoxedArgument(expr.Left);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
+                EmitObjectBoxedArgument(expr.Right);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
+                EmitComparisonOnStackValues(expr.Op.Kind, false, floatSides: true);
+                return;
             }
             // CIL ceq/clt/cgt richiede operandi numerici dello stesso tipo. I
             // letterali BASIC sono DOUBLE mentre UBOUND/LBOUND e molte funzioni

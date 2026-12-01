@@ -1942,7 +1942,7 @@ static int ma_isnum(ctx_t* c, gmb_expr_t** a, int n) {
     if (n != 1) return 0;
     sb_put(&c->out, "((gmb_is_numeric(");
     if (etype(c, a[0]) == TY_STR) { emit_str_operand(c, a[0]); sb_put(&c->out, ".data)) ? -1.0 : 0.0)"); }
-    else { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, a[0]); sb_put(&c->out, "))) ? -1.0 : 0.0)"); }
+    else { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, a[0]); sb_put(&c->out, ").data)) ? -1.0 : 0.0)"); }
     return 1;
 }
 static int ma_clamp(ctx_t* c, gmb_expr_t** a, int n) { if (n != 3) return 0; sb_put(&c->out, "gmb_clamp("); emit_expr(c, a[0]); sb_put(&c->out, ", "); emit_expr(c, a[1]); sb_put(&c->out, ", "); emit_expr(c, a[2]); sb_put(&c->out, ")"); return 1; }

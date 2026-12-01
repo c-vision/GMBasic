@@ -1,15 +1,12 @@
 ' TAG: none
-' EXPECT: is-num5=true|is-num0=false|is-true=true|is-false=false|is-strx=true|is-strempty=false|is-exp5=true|is-typ=true|is-mul=true|is-nest1=true|is-nest2=true|is-nest3=true|is-arith=true
+' EXPECT: is-num5=true|is-num0=false|is-true=true|is-false=false|is-strx=true|is-strempty=false|is-exp5=true|is-typ=true|is-mul=true|is-storebit=true|is-storedbl=true|is-nest1=true|is-nest2=true|is-nest3=true|is-arith=true
 SUB Main()
     ' `IS <non-tipo>` è una CONDIZIONE: il risultato è la verità del LATO DESTRO (-1/0),
     ' il sinistro non entra nel calcolo (canone §3.2 di `Canone-SELECT-MATCH-IS.md`).
     ' Parità IL / PCodeVM / VM-C / C99Native su tutte le gambe.
     '
-    ' NOTA (divergenza PREESISTENTE di IL, fuori dal canone `IS` — non introdotta qui):
-    '  - store su `BIT` di una CONDIZIONE: `DIM r AS BIT : r = a IS 5` lascia 1 nella
-    '    variabile su IL e -1 su PCode/VM-C/C99Native. Il valore della condizione ha il canone
-    '    giusto (vedi `is-mul`, `is-arith`), quindi l'asserzione non è inclusa qui per non
-    '    dipendere da una divergenza estranea al `IS`.
+    ' Lo STORE di una condizione su BIT/DOUBLE vale -1/0 su tutte le gambe: su IL il
+    ' risultato era già -1/0 ma lo store su BIT applicava una seconda negazione (dava 1).
 
     DIM a AS DOUBLE
     a = 5
@@ -36,6 +33,14 @@ SUB Main()
     ' --- Il risultato è un numero -1/0 consumabile dall'aritmetica.
     n = (a IS 5) * 2
     PRINT "is-mul=" + truthword(n = -2)
+
+    ' --- Store di una condizione su BIT e DOUBLE: -1/0, come le altre gambe.
+    DIM rb AS BIT
+    rb = a IS 5
+    PRINT "is-storebit=" + truthword(rb = -1)
+    DIM rd AS DOUBLE
+    rd = a IS 5
+    PRINT "is-storedbl=" + truthword(rd = -1)
 
     ' --- Annidamento con operatori logici e NOT.
     PRINT "is-nest1=" + truthword(t AND (a IS 5))

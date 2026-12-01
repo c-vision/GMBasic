@@ -1,4 +1,4 @@
-' EXPECT: -1|-1|-1|0|0|0|-1|-1|0|0
+' EXPECT: -1|-1|-1|0|0|0|-1|-1|-1|-1|-1|0|0
 SUB Main()
   PRINT ISNUMERIC("12.5")
   PRINT ISNUMERIC("-3")
@@ -6,6 +6,10 @@ SUB Main()
   PRINT ISNUMERIC("")
   PRINT ISNUMERIC("  ")
   PRINT ISNUMERIC("0x1F")
+  ' Argomento già NUMERICO (non testo): -1 su tutte le gambe. VM-C rispondeva 1.
+  PRINT ISNUMERIC(1.5)
+  PRINT ISNUMERIC(0)
+  PRINT ISNUMERIC(-3)
   PRINT ISDATE("2024-01-15")
   PRINT ISDATE("15/01/2024")
   PRINT ISDATE("2024-13-01")

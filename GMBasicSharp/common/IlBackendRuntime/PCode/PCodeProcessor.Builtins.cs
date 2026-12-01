@@ -2066,7 +2066,19 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         {
                 // Runtime comune (StringHelpers→CommonLib.FormatUtils): gestisce boolean/
                 // DateTime/OADate/numeric — unica implementazione (canone IL).
-                if (args.Length >= 2) return StringHelpers.Format(args[0], args[1]?.ToString() ?? "");
+                if (args.Length >= 2)
+                {
+                        // PCode rappresenta le date come `DateValue` (wrapper del seriale OADate):
+                        // FormatUtils non lo conosce e ricadeva su ToString ignorando la MASCHERA
+                        // (`FORMAT(d, "dd/MM/yyyy HH:mm:ss")` dava la sola data). IL ha un
+                        // DateTime, quindi si converte qui per applicare la stessa maschera.
+                        var v = args[0];
+                        if (v is DateValue dv)
+                        {
+                                try { v = DateTime.FromOADate(dv.OADate); } catch { /* seriale fuori range: resta DateValue */ }
+                        }
+                        return StringHelpers.Format(v, args[1]?.ToString() ?? "");
+                }
                 return args.Length > 0 ? args[0]?.ToString() ?? "" : "";
         },
         [BuiltInFunction.FGRGB] = (task, args) =>

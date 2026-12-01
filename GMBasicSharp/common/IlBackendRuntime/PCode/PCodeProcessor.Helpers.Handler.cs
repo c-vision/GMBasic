@@ -621,10 +621,11 @@ internal sealed partial class PCodeProcessor
             {
                 if (OADate > 0.0 && OADate < 1.0)
                     return DateTime.FromOADate(OADate).ToString("HH:mm:ss");
+                /* Sempre `dd/MM/yyyy HH:mm:ss`, anche a frazione zero: un DIM ... AS DATE/TIME/
+                 * DATETIME vuoto (OADate 0) deve stampare come IL/VM-C/C99Native
+                 * (`30/12/1899 00:00:00`). Prima il ramo `frac < 1e-10` restituiva la sola
+                 * data e PCode divergeva (probe p_date: a/e/f/g). */
                 var dt = DateTime.FromOADate(OADate);
-                var frac = Math.Abs(OADate - Math.Round(OADate));
-                if (frac < 1e-10)
-                    return dt.ToString("dd/MM/yyyy");
                 return new DateTime(dt.Year, dt.Month, dt.Day, dt.Hour, dt.Minute, dt.Second).ToString("dd/MM/yyyy HH:mm:ss");
             }
             catch { return OADate.ToString(System.Globalization.CultureInfo.InvariantCulture); }
