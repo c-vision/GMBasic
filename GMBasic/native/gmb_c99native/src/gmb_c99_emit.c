@@ -828,6 +828,86 @@ void emit_num_operand(ctx_t* c, gmb_expr_t* e) {
     emit_expr(c, e);
 }
 
+/* VERITÀ di un operando come espressione C `int` (0/1), per i rami che ne hanno bisogno
+ * solo per DECIDERE (short-circuit di AND/OR, salto): il VALORE resta quello dell'operando.
+ * Un operando non numerico non è confrontabile con 0 in C (`x != 0` su una stringa =
+ * "incompatible operand types ('double' and 'gmb_string_t')"), quindi il testo usa
+ * `gmb_val_is_true_textual` — lo stesso helper del lato destro NON-tipo di `IS` e del
+ * canone testuale condiviso (""/"False" falsi, "True" vero, testo numerico = valore) — e
+ * un val boxato `gmb_val_is_true`. */
+void emit_truth_operand(ctx_t* c, gmb_expr_t* e) {
+    int t = e ? etype(c, e) : TY_NUM;
+    if (t == TY_STR) {
+        sb_put(&c->out, "gmb_val_is_true_textual(");
+        emit_expr(c, e);
+        sb_put(&c->out, ")");
+        return;
+    }
+    if (t == TY_VAL) {
+        sb_put(&c->out, "gmb_val_is_true(");
+        emit_expr(c, e);
+        sb_put(&c->out, ")");
+        return;
+    }
+    sb_put(&c->out, "((");
+    emit_num_operand(c, e);
+    sb_put(&c->out, ") != 0)");
+}
+
+/* `gmb_expr_var` porta in `tk` il TokenKind del NOME risolto nell'AST (`c` -> un
+ * TokenKind, `TRUE` -> True, un identificatore nudo -> Identifier), NON il fatto che
+ * l'operando sia un tipo: distinguere tipo-vs-espressione col `tk != 0` faceva prendere
+ * a `a IS c` il ramo test-di-tipo. Qui il tipo si riconosce dal LESSEMA, la stessa tabella
+ * del parser (`gmb_p_is_type_keyword`) più i nomi di tipo utente e NOTHING (normalizzato a
+ * NIL sopra). Un TIPO UTENTE è un nome MAIUSCOLO che non è né una variabile né una classe
+ * nota: il test di istanza ha comunque il suo ramo dedicato. */
+static int right_operand_is_type_name(ctx_t* c, const gmb_expr_t* e) {
+    if (!e || e->kind != GMB_EXPR_VAR || !e->var) return 0;
+    gmb_tokenkind_t k = (gmb_tokenkind_t)gmb_keyword_tok(e->var);
+    switch (k) {
+        case GMB_TOK_StringType: case GMB_TOK_Bit: case GMB_TOK_Bool: case GMB_TOK_Boolean:
+        case GMB_TOK_Byte: case GMB_TOK_SByte: case GMB_TOK_Integer: case GMB_TOK_Short:
+        case GMB_TOK_Int: case GMB_TOK_UInteger: case GMB_TOK_UShort: case GMB_TOK_UInt:
+        case GMB_TOK_Long: case GMB_TOK_ULong: case GMB_TOK_Quad: case GMB_TOK_UQuad:
+        case GMB_TOK_Single: case GMB_TOK_Double: case GMB_TOK_Currency: case GMB_TOK_Any:
+        case GMB_TOK_Date: case GMB_TOK_Time: case GMB_TOK_DateTime: case GMB_TOK_TimeSpan:
+        case GMB_TOK_Array: case GMB_TOK_List: case GMB_TOK_Dict: case GMB_TOK_HashSet:
+        case GMB_TOK_Queue: case GMB_TOK_Stack: case GMB_TOK_Sorted: case GMB_TOK_Json:
+        case GMB_TOK_Nil: case GMB_TOK_Nothing:
+        case GMB_TOK_VectorType: case GMB_TOK_RgbaType:
+            return 1;
+        default:
+            break;
+    }
+    /* TIPO UTENTE (classe/UDT) o VARIANTE connull nome maiuscolo: non è una variabile
+     * dichiarata e il `tk` dell'AST è l'Identifier nudo. */
+    /* VARIABILE DICHIARATA nella tabella: il nome non è un tipo, anche se il suo TokenKind
+     * è noto (`a IS c`, `a IS t`). */
+    if (lookup_var(c, e->var) != NULL) return 0;
+    if (e->tk == GMB_TOK_Identifier) return 1;
+    return 0;
+}
+
+/* VALORE destro del ramo di un AND/OR short-circuit (il ternario deve restare double). Un
+ * TESTO non ha un valore numerico: vale la sua VERITÀ -1/0 (canone testuale, vedi
+ * emit_truth_operand), come su IL/PCode/VM-C. */
+void emit_and_or_branch_value(ctx_t* c, gmb_expr_t* e) {
+    int t = e ? etype(c, e) : TY_NUM;
+    if (t == TY_STR) {
+        sb_put(&c->out, "(gmb_val_is_true_textual(");
+        emit_expr(c, e);
+        sb_put(&c->out, ") ? -1.0 : 0.0)");
+        return;
+    }
+    if (t == TY_VAL) {
+        sb_put(&c->out, "(gmb_val_is_true(");
+        emit_expr(c, e);
+        sb_put(&c->out, ") ? -1.0 : 0.0)");
+        return;
+    }
+    emit_num_operand(c, e);
+}
+
 /* Keyword C (C11 + estensioni comuni) con cui un identificatore BASIC emesso tal quale può
  * collidere — bug Identificatore-BASIC-Come-Keyword-C (trovato 2026-09-16): un nome
  * come "auto" (perfettamente lecito in BASIC: `DIM auto AS STRING`) produceva C non
@@ -1175,11 +1255,17 @@ int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
     /* ARITMETICA su data: `<data> + <numero>` / `<numero> + <data>` / `<data> - <numero>`
      * è ancora una data (canone: il risultato di IlRuntime.DateBinary è un DateTime). Senza,
      * `TYPENAME(TODAY() + 1)` dava DOUBLE mentre IL/PCode/VM-C danno DATETIME (probe d3).
-     * `data - data` è invece un TimeSpan (numero), quindi il lato sinistro data NON basta
-     * se anche il destro lo è. */
+     * `numero + data` è SIMMETRICO (canone §3.1.2: `1 + CTOD(...)` → data), mentre
+     * `numero - data` è un NUMERO (seriale, `10 - d` = -46346) e `data - data` è un
+     * TimeSpan/numero in giorni — quindi il lato destro data NON basta da solo. */
     if (e->kind == GMB_EXPR_BINARY && e->left && e->right
-        && (e->op[0] == '+' || e->op[0] == '-')
-        && gmb_expr_is_datetime(c, e->left) && !gmb_expr_is_datetime(c, e->right)) return 1;
+        && (e->op[0] == '+' || e->op[0] == '-'))
+    {
+        int ld = gmb_expr_is_datetime(c, e->left);
+        int rd = gmb_expr_is_datetime(c, e->right);
+        if (ld && !rd) return 1;                              /* data + numero / data - numero */
+        if (rd && !ld && e->op[0] == '+') return 1;            /* numero + data → data */
+    }
     return 0;
 }
 static void sb_var_ctype(sb_t* b, var_t* v) {
@@ -7444,6 +7530,16 @@ static int bf_m_len(ctx_t* c, gmb_expr_t** a, int n){
      * Dispatch per TokenKind (regola d'oro), non per lexeme. */
     if (a[0] && (a[0]->tk == GMB_TOK_Accounts || a[0]->tk == GMB_TOK_Balance || a[0]->tk == GMB_TOK_Register
                  || a[0]->tk == GMB_TOK_Get)) {
+        /* `Get` che restituisce un VAL BOXED (es. `d.Get("k")` di un DICT: stringa, LISTA o
+         * DICT) → lunghezza RUNTIME con gmb_val_length. Prima si emetteva sempre
+         * gmb_list_count sul val → `gmb_list_count(gmb_val_t)` = C non compilabile
+         * (LEN(d.Get("k")) su un DICT OF STRING, STRING). */
+        if (a[0]->tk == GMB_TOK_Get && a[0]->nargs > 0 && etype(c, a[0]) == TY_VAL) {
+            sb_put(&c->out, "((gmb_double_t)gmb_val_length(");
+            emit_expr(c, a[0]);
+            sb_put(&c->out, "))");
+            return 1;
+        }
         sb_put(&c->out, "((gmb_double_t)gmb_list_count(");
         emit_expr(c, a[0]);
         sb_put(&c->out, "))");
@@ -7500,11 +7596,40 @@ static int ld_len_val(ctx_t* c, gmb_expr_t** a, int n)
     sb_put(&c->out, "))");
     return 1;
 }
+/* Vero se l'espressione ha un TIPO di COLLEZIONE: variabile con gkind di collezione oppure
+ * `resolved_type` del linker C (`gmb_rewrite`, copre anche un risultato di funzione). Serve al
+ * contratto di PEEK: vedi bf_peek. */
+static int expr_is_collection_typed(ctx_t* c, gmb_expr_t* e) {
+    if (!e) return 0;
+    if (e->kind == GMB_EXPR_VAR && e->var && *e->var) {
+        var_t* v = lookup_var(c, e->var);
+        if (v && v->gkind
+            && (gk_is_list(v->gkind) || gk_is_dict(v->gkind) || v->gkind == GK_GRAPH)) return 1;
+    }
+    const char* t = e->resolved_type;
+    if (t && *t) {
+        static const char* nomi[] = { "LIST", "DICT", "HASHSET", "SET", "QUEUE", "STACK", "SORTED", "GRAPH" };
+        for (unsigned i = 0; i < sizeof(nomi) / sizeof(nomi[0]); i++) {
+            size_t l = strlen(nomi[i]);
+            if (strncasecmp(t, nomi[i], l) == 0
+                && (t[l] == 0 || t[l] == ' ' || t[l] == '<' || t[l] == '(')) return 1;
+        }
+    }
+    return 0;
+}
 /* PEEK(addr) — byte della memoria VIRTUALE del programma (src/gmb_peek.c). Fuori area
  * ritorna -1 (stesso valore di gmb_peek), mai una lettura fuori dai limiti. Con arità
- * diversa da 1 il token resta al percorso namespace (NET.PEEK(handle, n)). */
+ * diversa da 1 il token resta al percorso namespace (NET.PEEK(handle, n)).
+ * CONTRATTO (2026-11-29): l'argomento è un INDIRIZZO numerico; una COLLEZIONE è un errore di
+ * COMPILAZIONE con lo stesso testo del Linker C# (storia: IL stampava il primo elemento, PCode
+ * un puntatore, VM/C il vuoto, il C99 non compilava). L'elemento si legge con `<coll>.Peek`. */
 static int bf_peek(ctx_t* c, gmb_expr_t** a, int n){
     if (n != 1 || !a[0]) return 0;
+    if (expr_is_collection_typed(c, a[0])) {
+        c99_fail(c, a[0]->line,
+                 "PEEK: atteso un indirizzo numerico (0..65535); per una collezione usa <collezione>.Peek");
+        return 1;
+    }
     sb_put(&c->out, "((gmb_double_t)gmb_peek((unsigned)(");
     emit_num_operand(c, a[0]);
     sb_put(&c->out, ")))");
@@ -7855,6 +7980,12 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_LayerCount, emit_bf_graphics },
     { NULL, GMB_TOK_LayerWidth, emit_bf_graphics },
     { NULL, GMB_TOK_LayerHeight, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteX, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteY, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteGroupCols, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteGroupRows, emit_bf_graphics },
+    { NULL, GMB_TOK_SpritePathActive, emit_bf_graphics },
+    { NULL, GMB_TOK_SpriteMoving, emit_bf_graphics },
     { NULL, GMB_TOK_TextScreenOn, emit_bf_graphics },
     { NULL, GMB_TOK_TextScreenCols, emit_bf_graphics },
     { NULL, GMB_TOK_TextScreenRows, emit_bf_graphics },
@@ -7904,12 +8035,6 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_TorchAvailable, emit_bf_torch },
     { NULL, GMB_TOK_TorchCreate, emit_bf_torch },
     { NULL, GMB_TOK_TorchFrom, emit_bf_torch },
-    { NULL, GMB_TOK_SpriteX, emit_bf_graphics },
-    { NULL, GMB_TOK_SpriteY, emit_bf_graphics },
-    { NULL, GMB_TOK_SpriteGroupCols, emit_bf_graphics },
-    { NULL, GMB_TOK_SpriteGroupRows, emit_bf_graphics },
-    { NULL, GMB_TOK_SpritePathActive, emit_bf_graphics },
-    { NULL, GMB_TOK_SpriteMoving, emit_bf_graphics },
     { NULL, GMB_TOK_TorchAdd, emit_bf_torch },
     { NULL, GMB_TOK_TorchSub, emit_bf_torch },
     { NULL, GMB_TOK_TorchMul, emit_bf_torch },
@@ -13230,8 +13355,19 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
                             sb_put(&c->out, ", ");
                             emit_dict_key_v(c, args[0], !gmb_c99_var_coll_sorted(c, cv->name));
                             sb_put(&c->out, ", ");
+                            /* Valore NIL letterale: in C il NIL non è un numero ma il valore
+                             * nullo — `gmb_make_val_string((NIL).data)` non compila e per un
+                             * dict di stringhe va "" (stringa non-nullable), altrimenti
+                             * gmb_val_nil() (parità con le 3 gambe gestite). */
+                            int dict_val_nil = args[1] && args[1]->kind == GMB_EXPR_VAR
+                                && (args[1]->tk == GMB_TOK_Nil
+                                    || (args[1]->var && strcasecmp(args[1]->var, "NIL") == 0));
                             /* DICT<...,JSON>: il valore e' gia' gmb_val_t → nessun wrap. */
-                            if (cv->elem_boxed) { emit_expr(c, args[1]); }
+                            if (dict_val_nil) {
+                                if (!cv->elem_boxed && cv->elem_str) sb_put(&c->out, "gmb_make_val_string(gmb_string_alloc(\"\").data)");
+                                else sb_put(&c->out, "gmb_val_nil()");
+                            }
+                            else if (cv->elem_boxed) { emit_expr(c, args[1]); }
                             else if (cv->elem_str) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, args[1]); sb_put(&c->out, ").data)"); }
                             /* TIMELINE e map-like senza tipo-elemento dichiarato: il valore va
                              * boxato secondo il SUO tipo — prima una stringa finiva in
@@ -16897,6 +17033,17 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 && strcasecmp(e->right->var, "NOTHING") == 0)
                 rtk = GMB_TOK_Nil;
             const char* rtname = (e->right && e->right->kind == GMB_EXPR_VAR) ? e->right->var : NULL;
+            /* DESTRO TIPO o ESPRESSIONE? Il parser marca come TIPO solo la VAR che è una
+             * keyword di tipo o un nome di tipo utente (`tk != 0`); un'espressione
+             * (`a IS TRUE`, `a IS 5`, `a IS (2+3)`, `a IS t`) arriva con `tk == 0` (o con un
+             * kind diverso da VAR). */
+            /* Il `tk` di una VAR non e' il discriminante tipo-vs-espressione: `gmb_expr_var`
+             * lo riempie con il nome risolto nell'AST (`c` -> un TokenKind, `TRUE` -> True,
+             * un identificatore nudo -> Identifier). Il tipo e' il LESSEMA del token di tipo
+             * (e NOTHING, normalizzato a NIL sopra). Prima `a IS c` prendeva il ramo
+             * test-di-tipo numerico e usava il SINISTRO (`lhs_t` numerico -> costante -1)
+             * mentre il canone §3.2 vuole la verita' del DESTRO (0). */
+            int right_is_type = right_operand_is_type_name(c, e->right);
             var_t* lv = (e->left && e->left->kind == GMB_EXPR_VAR) ? lookup_var(c, e->left->var) : NULL;
             /* `a(i) IS <tipo>` su un ARRAY `a(n) AS ANY` (elem_val): l'operando è un VALORE
              * boxed (gmb_val_t) → test sul KIND, come per una variabile ANY scalare
@@ -16906,7 +17053,27 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 if (lbv && lbv->is_array && lbv->elem_val) lv = lbv;
             }
             int lhs_t = e->left ? etype(c, e->left) : TY_NUM;
-            if (rtk == GMB_TOK_Nil && lv && (lv->nullable
+            if (e->right && !right_is_type) {
+                /* Lato destro NON-tipo: `x IS <espressione>` è una CONDIZIONE, vale la VERITÀ
+                 * del valore DESTRO (-1/0), canone `Canone-SELECT-MATCH-IS.md` §3.2 — la stessa
+                 * normalizzazione di `CASE <espressione>` qui sotto. Il sinistro non entra nel
+                 * calcolo. Il testo segue `gmb_val_is_true_textual` ("" falso, "x" vero), il val
+                 * boxato `gmb_val_is_true` (stessa semantica sui KIND), i numeri `!= 0`. */
+                int et = etype(c, e->right);
+                if (et == TY_STR) {
+                    sb_put(&c->out, "(gmb_val_is_true_textual(");
+                    emit_expr(c, e->right);
+                    sb_put(&c->out, ") ? -1 : 0)");
+                } else if (et == TY_VAL) {
+                    sb_put(&c->out, "(gmb_val_is_true(");
+                    emit_expr(c, e->right);
+                    sb_put(&c->out, ") ? -1 : 0)");
+                } else {
+                    sb_put(&c->out, "(((gmb_double_t)(");
+                    emit_num_operand(c, e->right);
+                    sb_put(&c->out, ")) != 0 ? -1 : 0)");
+                }
+            } else if (rtk == GMB_TOK_Nil && lv && (lv->nullable
                 || (lv->boxed_val && !lv->gkind && !lv->vclass[0]))) {
                 /* `x IS NIL` su una variabile nullable o BOXED (gmb_val_t: JSON, HTTPPOSTEDDATA):
                  * kind == NIL. Prima il boxed cadeva sul ramo numerico →
@@ -17074,13 +17241,21 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             }
         } else if (op_is(op, "AND")) {
             /* AND (keyword) short-circuit con il canone condiviso: sinistra falsa -> 0,
-             * altrimenti il VALORE destro (`6 AND 3` = 3, `(2<>0) AND 5` = 5). */
-            sb_put(&c->out, "((("); emit_expr(c, e->left); sb_put(&c->out, ") != 0) ? (");
-            emit_expr(c, e->right); sb_put(&c->out, ") : 0.0)");
+             * altrimenti il VALORE destro (`6 AND 3` = 3, `(2<>0) AND 5` = 5). La VERITÀ
+             * della sinistra (solo per il salto, il valore resta il destro) passa dall'helper
+             * per tipo: una STRINGA non è un double — `x AND s` con `s` testo dava C non
+             * compilabile ("incompatible operand types ('double' and 'gmb_string_t')"). */
+            sb_put(&c->out, "((");
+            emit_truth_operand(c, e->left);
+            sb_put(&c->out, ") ? (");
+            emit_and_or_branch_value(c, e->right); sb_put(&c->out, ") : 0.0)");
         } else if (op_is(op, "OR")) {
-            /* OR (keyword) short-circuit: sinistra vera -> -1, altrimenti il VALORE destro. */
-            sb_put(&c->out, "((("); emit_expr(c, e->left); sb_put(&c->out, ") != 0) ? -1.0 : (");
-            emit_expr(c, e->right); sb_put(&c->out, "))");
+            /* OR (keyword) short-circuit: sinistra vera -> -1, altrimenti il VALORE destro
+             * (verità della sinistra con lo stesso helper di AND, vedi sopra). */
+            sb_put(&c->out, "((");
+            emit_truth_operand(c, e->left);
+            sb_put(&c->out, ") ? -1.0 : (");
+            emit_and_or_branch_value(c, e->right); sb_put(&c->out, "))");
         } else if (op_is(op, "XOR")) {
             /* XOR (keyword) = BITWISE sui valori (canone: `6 XOR 3` = 5, `255 XOR 15` = 240). */
             sb_put(&c->out, "((gmb_double_t)((gmb_int_t)(");

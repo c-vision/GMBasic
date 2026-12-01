@@ -185,10 +185,11 @@ public static class IlConversion
         {
             if (toClr == typeof(bool)) return;
             // BASIC: il valore numerico di true è -1 (parità PCode/VM/C/C99). Un bool CLR è
-            // un I4 0/1: * -1 → 0/-1, poi conversione al target (MUL, non NEG: il -1
-            // numerico dei veri va prodotto qui, il letterale resta 1 nel mondo CLR).
-            il.Emit(OpCodes.Ldc_I4_M1);
-            il.Emit(OpCodes.Mul);
+            // un I4 0/1: `neg` → 0/-1 (il letterale resta 1 nel mondo CLR), poi conversione
+            // al target. NON si usa `* -1`: la piega `x * 1 → x` di ILOptim inglobava il
+            // `ldc.i4.m1` del consumatore e il `mul` si perdeva (`(a IS 5) * 2` = 2 su IL,
+            // -2 sulle altre gambe; `PRINT` di un confronto dava "true").
+            il.Emit(OpCodes.Neg);
             // decimal (CURRENCY: CCUR(TRUE)) non ha opcode Conv: ConvertOpcode lanciava
             // "nessun opcode di conversione per 'Decimal'" e CCUR(TRUE) non compilava.
             // Stessa via degli integrali (ramo toClr == Decimal): conv.r8 + Convert.ToDecimal(double).

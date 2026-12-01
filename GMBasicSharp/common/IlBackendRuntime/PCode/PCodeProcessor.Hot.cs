@@ -72,11 +72,18 @@ internal sealed partial class PCodeProcessor
                     // number + date = new date
                     task.PushRef(new DateValue(da2 + dvb2.OADate));
                 } else if (a is DateTime dtA && b is not string)
-                    // DateTime (TODAY()/NOW()/CTOD, come IL) + numero → DateTime. La stessa
-                    // IlRuntime.DateBinary del backend IL (§0bis: una sola fonte). Prima il
-                    // DateTime cadeva in NumOf → double, e `TYPENAME(TODAY() + 1)` dava DOUBLE
-                    // su PCode/VM-C mentre IL dava DATETIME (probe d3).
-                    task.PushRef(Basic.IlBackend.IlRuntime.DateBinary(dtA, 0.0, 0, b, b is DateTime ? 0 : 3));
+                    /* DateTime (TODAY()/NOW()/CTOD, come IL) + numero/TIME → DateTime. La stessa
+                     * IlRuntime.DateBinary del backend IL (§0bis: una sola fonte). Prima il
+                     * DateTime cadeva in NumOf → double, e `TYPENAME(TODAY() + 1)` dava DOUBLE
+                     * su PCode/VM-C mentre IL dava DATETIME (probe d3).
+                     * Il KIND del destro NON è nel bytecode: un TIME (`TIMESERIAL`) è un
+                     * DateTime con la PARTE DATA all'epoca OADate (1899-12-30), un DATE/DATETIME
+                     * no. Con rk=0 `d + TIMESERIAL(...)` sommava i TICKS dei due DateTime e
+                     * usciva nell'anno 3924 (regressione 2026-12-01, MiniTest
+                     * datetime/format_datetime); rk=1 aggiunge la PARTE ORARIA, come
+                     * IL/VM-C/C99Native. */
+                    task.PushRef(Basic.IlBackend.IlRuntime.DateBinary(dtA, 0.0, 0, b,
+                        b is DateTime bt ? (IsTimeOfDaySerial(bt) ? 1 : 0) : 3));
                 else if (a is not string && b is DateTime dtB)
                     task.PushRef(Basic.IlBackend.IlRuntime.DateBinary(dtB, 0.0, 0, a, a is DateTime ? 0 : 3));
                 else if (a is string || b is string)
@@ -95,8 +102,24 @@ internal sealed partial class PCodeProcessor
             }
             case OpCode.OP_SUBTRACT:
             {
-                var b = PopNum(task); var a = PopNum(task);
-                task.PushNum(a - b);
+                var b = task.PopRef(); var a = task.PopRef();
+                /* Aritmetica DATA (canone `Canone-SELECT-MATCH-IS` §3.1.2), stesso
+                 * dispatch di OP_ADD via IlRuntime.DateBinary:
+                 *   data - numero → DATA              data - data → numero (giorni)
+                 *   numero - data → numero (seriale)
+                 * Prima ogni sottrazione passava da PopNum: `PRINT d - 1` stampava il
+                 * seriale (46355) invece della data (29/11/2026), divergendo da IL/C99. */
+                if (a is DateTime dtA)
+                {
+                    if (b is DateTime dtB)
+                        task.PushNum(dtA.ToOADate() - dtB.ToOADate());
+                    else
+                        task.PushRef(Basic.IlBackend.IlRuntime.DateBinary(dtA, 1.0, 0, b, 3));
+                }
+                else if (b is DateTime dtB2 && a is not string)
+                    task.PushNum(NumOf(a) - dtB2.ToOADate());
+                else
+                    task.PushNum(NumOf(a) - NumOf(b));
                 return true;
             }
             case OpCode.OP_MULTIPLY:
@@ -1019,4 +1042,9 @@ internal sealed partial class PCodeProcessor
         task.Sp = sp - 3;
         return true;
     }
+
+    /// <summary>Vero se un <see cref="DateTime"/> porta un'ORA e non una DATA: la sua parte
+    /// data è l'epoca OADate (1899-12-30), come la costruisce <c>TIMESERIAL</c>. Serve a
+    /// OP_ADD, dove il KIND (DATE/DATETIME/TIME) non viaggia nel bytecode.</summary>
+    private static bool IsTimeOfDaySerial(DateTime dt) => dt.Date == DateTime.FromOADate(0).Date;
 }

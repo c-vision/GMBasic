@@ -167,6 +167,19 @@ public sealed partial class IlProgramCompiler
         }
     }
 
+    /* `IS` con lato destro NON-tipo (condizione, canone §3.2): `a IS 5`, `a IS c`, `a IS (c+3)`.
+     * Il risultato è la verità del DESTRO, non un test di tipo. */
+    internal static bool IsNonTypeIs(Expr e) => e is BinaryExpr { Op.Kind: TokenKind.Is } b
+        && b.Right is not (NilExpr or TypeExpr { Type: NilType }) && !IsTypeHalfOfIs(b.Right);
+
+    /// <summary>Operando che È un `a IS &lt;non-tipo&gt;` (attraverso le parentesi): sullo stack
+    /// c'è già un double -1/0 e nessuna conversione va applicata.</summary>
+    private static bool IsNonTypeIsOperand(Expr e)
+    {
+        while (e is GroupingExpr g) e = g.Expression;
+        return IsNonTypeIs(e);
+    }
+
     private void EmitComparisonNumericSide(Expr side, DataType sideType)
     {
         var nt = NormalizeInferredType(sideType);
@@ -268,7 +281,21 @@ public sealed partial class IlProgramCompiler
                 EmitIsTypeExpression(expr.Left, InferType(expr.Right));
                 return;
             }
-            throw new NotSupportedException($"Backend IL: il lato destro di IS deve essere NIL o un tipo, trovato '{expr.Right}'.");
+            /* Lato destro NON-tipo: `a IS TRUE`, `a IS 5`, `a IS (2+3)`, `a IS t` NON sono
+             * test di tipo ma una CONDIZIONE (canone `Canone-SELECT-MATCH-IS.md` §3.2): il
+             * risultato è la VERITÀ del valore destro (-1/0), la stessa normalizzazione di
+             * `SELECT CASE TRUE`. Il sinistro non entra nel calcolo (l'operatore è `x IS
+             * <espressione>` = è vero che <espressione>). Prima: NotSupportedException in
+             * generazione, mentre PCode/VM-C/C99Native rispondevano già. */
+            EmitTrueCondValue(expr.Right);
+            /* Canone -1/0 in DOUBLE: la STESSA forma di un confronto BASIC, così ogni
+             * consumatore (PRINT, STR, aritmetica, AND/OR) vede un numero. `x * -1` NON si
+             * usa: ILOptim fondeva quel `ldc.i4.m1` con il `mul -1` delle conversioni BIT
+             * (`x * 1 → x`) e il risultato si perdeva (`(a IS 5) * 2` = 2 su IL, -2 sulle
+             * altre gambe). `neg` 0/1 → 0/-1 è 1:1 e 0 non diventa `-0`. */
+            _il.Emit(OpCodes.Neg);
+            _il.Emit(OpCodes.Conv_R8);
+            return;
         }
 
         var leftType = InferType(expr.Left);
@@ -331,6 +358,32 @@ public sealed partial class IlProgramCompiler
             && (NormalizeInferredType(leftType) is DateType or TimeType or DateTimeType or TimeSpanType
                 || NormalizeInferredType(rightType) is DateType or TimeType or DateTimeType or TimeSpanType))
         {
+            var leftNorm = NormalizeInferredType(leftType);
+            var rightNorm = NormalizeInferredType(rightType);
+            var resultClr = DataTypeMapper.Map(NormalizeInferredType(InferType(expr)), _types, _classTypes);
+            var leftClrForDate = DataTypeMapper.Map(leftNorm, _types, _classTypes);
+
+            if (leftNorm is not (DateType or TimeType or DateTimeType or TimeSpanType))
+            {
+                /* Lato SINISTRO non-data (`1 + d`, `10 - d`, `n + d` con `n` numerico):
+                 * il primo parametro di DateBinary è un DateTime, quindi passargli un
+                 * int32/double produceva `InvalidProgramException` (canone §3.1.2,
+                 * riga `numero + data`). `IlRuntime.DateBinaryNumberLeft` conserva
+                 * l'ordine di valutazione sinistra→destra e applica il canone:
+                 *   numero + data → DATA (simmetrico)
+                 *   numero - data → NUMERO (seriale), come PCode/VM-C/C99Native. */
+                EmitExpression(expr.Left);
+                IlConversion.EmitConvert(_il, _types, leftNorm, leftClrForDate, typeof(double));
+                _il.Emit(OpCodes.Ldc_R8, expr.Op.Kind == TokenKind.Minus ? 1.0 : 0.0);
+                EmitExpression(expr.Right);
+                var rightClrForNum = DataTypeMapper.Map(rightNorm, _types, _classTypes);
+                if (rightClrForNum.IsValueType) _il.Emit(OpCodes.Box, rightClrForNum);
+                _il.Emit(OpCodes.Ldc_R8, TypeKindOf(rightNorm));
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DateBinaryNumberLeft), typeof(double), typeof(double), typeof(object), typeof(double)));
+                if (resultClr.IsValueType) _il.Emit(OpCodes.Unbox_Any, resultClr);
+                return;
+            }
+
             // Il primo argomento (l: DateTime) è il valore DATE/DateTime/TimeSpan DIRETTO
             // (un box a object causerebbe mismatch con la firma → InvalidProgram).
             // Il tipo STATICO di un operando non-data è DOUBLE (nessuna conversione verso il
@@ -338,23 +391,15 @@ public sealed partial class IlProgramCompiler
             // serviva un DateTime e il fronte ILOptim rifiutava il BinaryInst non generico
             // ("Invalid operand types in BinaryInst"). Il vincolo rende valida solo la forma
             // generica (call non generica → InvalidProgram) e non tocca il percorso numerico.
-            var leftClrForDate = DataTypeMapper.Map(NormalizeInferredType(leftType), _types, _classTypes);
             EmitExpression(expr.Left);
-            if (!leftClrForDate.IsValueType)
-            {
-                // Lato non-data (DOUBLE/INTEGER/ANY): portalo al tipo di data come seriale.
-                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
-                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FromOADateSafe), typeof(double)));
-            }
             _il.Emit(OpCodes.Ldc_R8, expr.Op.Kind == TokenKind.Minus ? 1.0 : 0.0);
-            _il.Emit(OpCodes.Ldc_R8, TypeKindOf(NormalizeInferredType(leftType)));
+            _il.Emit(OpCodes.Ldc_R8, TypeKindOf(leftNorm));
             EmitExpression(expr.Right);
-            var rightClr = DataTypeMapper.Map(NormalizeInferredType(rightType), _types, _classTypes);
+            var rightClr = DataTypeMapper.Map(rightNorm, _types, _classTypes);
             if (rightClr.IsValueType) _il.Emit(OpCodes.Box, rightClr);
-            _il.Emit(OpCodes.Ldc_R8, TypeKindOf(NormalizeInferredType(rightType)));
+            _il.Emit(OpCodes.Ldc_R8, TypeKindOf(rightNorm));
             _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DateBinary), typeof(DateTime), typeof(double), typeof(double), typeof(object), typeof(double)));
             // DateBinary ritorna object boxed (DateTime/TimeSpan): unbox al tipo del risultato.
-            var resultClr = DataTypeMapper.Map(NormalizeInferredType(InferType(expr)), _types, _classTypes);
             if (resultClr.IsValueType) _il.Emit(OpCodes.Unbox_Any, resultClr);
             return;
         }
@@ -420,10 +465,16 @@ public sealed partial class IlProgramCompiler
             {
                 EmitDoubleArgument(expr.Left);
                 EmitDoubleArgument(expr.Right);
+                // Entrambi i lati sono stati convertiti a DOUBLE: confronto in modalità float.
+                EmitComparisonOnStackValues(expr.Op.Kind, false, floatSides: true);
+                return;
             }
             else if (expr.Op.Kind is TokenKind.Equal or TokenKind.ExactlyEqual or TokenKind.NotEqual
                      && (NormalizeInferredType(leftType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType
-                         || NormalizeInferredType(rightType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType))
+                         || NormalizeInferredType(rightType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType)
+                     // Un lato NON numerico (es. BIT, DATE): non passa di qui — la semantica NIL
+                     // non vale e la conversione ToDouble del lato BIT applicherebbe `mul -1`.
+                     && IlConversion.IsNumeric(leftType) && IlConversion.IsNumeric(rightType))
             {
                 // Semantica NIL (parità PCodeVM/Clipper, golden ClipperSyntax): NIL==NIL è
                 // vero, NIL==<qualsiasi valore> è falso (ToDouble(null)=0 avrebbe detto
@@ -485,15 +536,22 @@ public sealed partial class IlProgramCompiler
         // AND/OR short-circuit con semantica condivisa col Compiler (PCode/VM-C):
         //   AND: sinistra falsa -> 0, altrimenti VALORE destro.
         //   OR:  sinistra vera  -> -1 (TRUE), altrimenti VALORE destro.
+        // Il RAMO VERO/FALSO di AND/OR è un booleano: un TESTO a destra (`n OR s`) non è un
+        // double e il valore non può restare testo (stesso canone di C99Native, che emette
+        // `? -1.0 : (<valore>)` e un testo lo giudica con gmb_val_is_true_textual).
+        // `NormalizeAndOrBranchValue` riporta il ramo al numero del canone.
         if (expr.Op.Kind == TokenKind.And)
         {
             var falseL = _il.DefineLabel();
             var endL = _il.DefineLabel();
             /* Sinitra convertita a double (gestisce anche i local OBJECT boxed: un BIT
              * ri-tipato dal Linker vive in un object e `conv.i8` su un riferimento testava
-             * l'INDIRIZZO → `FALSO(0) OR 5` dava -1). */
-            EmitDoubleArgument(expr.Left); _il.Emit(OpCodes.Conv_I8); _il.Emit(OpCodes.Brfalse, falseL);
-            EmitDoubleArgument(expr.Right);   /* VALORE destro (double), non normalizzato a -1/0 */
+             * l'INDIRIZZO → `FALSO(0) OR 5` dava -1). Un TESTO (STRING) non è un double:
+             * va giudicato con il canone testuale `IlRuntime.ToTruthyTextual` — stessa
+             * regola di C99Native/PCode/VM-C (""/"False" falsi, "True" vero, testo
+             * numerico = valore) — altrimenti `x AND s` produceva `1` invece di -1. */
+            EmitLeftTruthForShortCircuit(expr.Left); _il.Emit(OpCodes.Brfalse, falseL);
+            EmitAndOrBranchValue(expr.Right);   /* VALORE destro, -1/0 se è un TESTO */
             _il.Emit(OpCodes.Br, endL);
             _il.MarkLabel(falseL); _il.Emit(OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Conv_R8);
             _il.MarkLabel(endL);
@@ -503,8 +561,8 @@ public sealed partial class IlProgramCompiler
         {
             var trueL = _il.DefineLabel();
             var endL = _il.DefineLabel();
-            EmitDoubleArgument(expr.Left); _il.Emit(OpCodes.Conv_I8); _il.Emit(OpCodes.Brtrue, trueL);
-            EmitDoubleArgument(expr.Right);   /* VALORE destro (double), non normalizzato a -1/0 */
+            EmitLeftTruthForShortCircuit(expr.Left); _il.Emit(OpCodes.Brtrue, trueL);
+            EmitAndOrBranchValue(expr.Right);   /* VALORE destro, -1/0 se è un TESTO */
             _il.Emit(OpCodes.Br, endL);
             _il.MarkLabel(trueL); _il.Emit(OpCodes.Ldc_I4_M1); _il.Emit(OpCodes.Conv_R8);
             _il.MarkLabel(endL);
@@ -860,7 +918,11 @@ public sealed partial class IlProgramCompiler
     /// IL ha solo ceq/clt/cgt diretti: NotEqual/LessEqual/GreaterEqual si ottengono
     /// negando il confronto opposto (es. A>=B equivale a NOT(A&lt;B)).
     /// </summary>
-    private void EmitComparison(TokenKind op)
+    /// <param name="floatSides">Confronto fra DUE DOUBLE ancora sullo stack: `NOT` si ottiene con
+    /// gli opcode FLOAT negati (`clt; ldc.i4.0; ceq`) e mai con `xor`/`ldc.i4.1`, che su un
+    /// float accanto a un int è IL invalido per ILOptim. `Equal`/`NotEqual` non passano di
+    /// qui (double ceq → int32 0/1, già la risposta canonica).</param>
+    private void EmitComparison(TokenKind op, bool floatSides = false)
     {
         switch (op)
         {
@@ -869,10 +931,34 @@ public sealed partial class IlProgramCompiler
             case TokenKind.NotEqual: _il.Emit(OpCodes.Ceq); _il.Emit(OpCodes.Ldc_I4_1); _il.Emit(OpCodes.Xor); break;
             case TokenKind.LessThan: _il.Emit(OpCodes.Clt); break;
             case TokenKind.GreaterThan: _il.Emit(OpCodes.Cgt); break;
-            case TokenKind.LessEqual: _il.Emit(OpCodes.Cgt); _il.Emit(OpCodes.Ldc_I4_1); _il.Emit(OpCodes.Xor); break;
-            case TokenKind.GreaterEqual: _il.Emit(OpCodes.Clt); _il.Emit(OpCodes.Ldc_I4_1); _il.Emit(OpCodes.Xor); break;
+            case TokenKind.LessEqual:
+                // NOT (x > y): con float il `not` è `0 == (x > y)`.
+                _il.Emit(OpCodes.Cgt);
+                if (floatSides) { _il.Emit(OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Ceq); }
+                else { _il.Emit(OpCodes.Ldc_I4_1); _il.Emit(OpCodes.Xor); }
+                break;
+            case TokenKind.GreaterEqual:
+                _il.Emit(OpCodes.Clt);
+                if (floatSides) { _il.Emit(OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Ceq); }
+                else { _il.Emit(OpCodes.Ldc_I4_1); _il.Emit(OpCodes.Xor); }
+                break;
             default: throw new NotSupportedException($"Backend IL: operatore di confronto '{op}' non ancora supportato.");
         }
+    }
+
+    /// <summary>Confronto fra due DOUBLE sullo stack: `&lt;&gt;` usa `ceq` float e quanto lascia
+    /// è l'opposto (0/1 → `ldc.i4.0; ceq`); i relazionali passano a <see cref="EmitComparison"/>
+    /// in modalità float.</summary>
+    private void EmitComparisonFloat(TokenKind op)
+    {
+        if (op == TokenKind.NotEqual)
+        {
+            _il.Emit(OpCodes.Ceq);
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);
+            return;
+        }
+        EmitComparison(op, floatSides: true);
     }
 
     /// <summary>
@@ -886,10 +972,17 @@ public sealed partial class IlProgramCompiler
     /// risultato con 0 (stessa semantica lessicografica dell'Executor esistente).
     /// Numeri: <see cref="EmitComparison"/>.
     /// </summary>
-    private void EmitComparisonOnStackValues(TokenKind op, bool isString)
+    /// <param name="floatSides">Gli operandi sono DOUBLE già sullo stack: i confronti devono
+    /// usare gli opcode float (e `NOT` mediante `ceq` con 0, che sull'int32 1/0 è valido).</param>
+    private void EmitComparisonOnStackValues(TokenKind op, bool isString, bool floatSides = false)
     {
         if (!isString)
         {
+            if (floatSides)
+            {
+                EmitComparisonFloat(op);
+                return;
+            }
             EmitComparison(op);
             return;
         }
@@ -965,15 +1058,45 @@ public sealed partial class IlProgramCompiler
         }
     }
 
-    /// <summary>Normalizza il valore di un'espressione a -1 (vero) / 0 (falso).</summary>
-    private void EmitBoolNormalized(Expr e)
+    /// <summary>
+    /// Lascia sullo stack la VERITÀ (bool CLR 0/1) della SINISTRA di un AND/OR
+    /// short-circuit, solo per DECIDERE il salto: il valore dell'espressione resta quello
+    /// del destro. Un TESTO segue il canone testuale (<see cref="IlRuntime.ToTruthyTextual"/>,
+    /// identico a PCode/VM-C/C99Native `gmb_val_is_true_textual`): prima `conv.i8` su un
+    /// double e la verità del testo veniva da `ToDouble("x")` = 0 → `x AND s` dava 1
+    /// invece di -1. Tutto il resto passa da <see cref="EmitDoubleArgument"/> (un local
+    /// OBJECT boxed vive in un reference e `conv.i8` ne testava l'INDIRIZZO).
+    /// </summary>
+    private void EmitLeftTruthForShortCircuit(Expr e)
     {
-        var trueL = _il.DefineLabel();
-        var endL = _il.DefineLabel();
-        EmitExpression(e); _il.Emit(OpCodes.Conv_I8); _il.Emit(OpCodes.Brtrue, trueL);
-        _il.Emit(OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Conv_R8); _il.Emit(OpCodes.Br, endL);
-        _il.MarkLabel(trueL); _il.Emit(OpCodes.Ldc_I4_M1); _il.Emit(OpCodes.Conv_R8);
-        _il.MarkLabel(endL);
+        var isText = NormalizeInferredType(InferType(e)) is StringType;
+        // Un local OBJECT (BIT ri-tipato dal Linker) è un riferimento: mai `call ToTruthyTextual`.
+        if (isText && (e is not VariableExpr v || !(_locals.TryGetValue(v.SymbolId, out var lb) && lb.LocalType == typeof(object))))
+        {
+            EmitExpression(e);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToTruthyTextual), typeof(string)));
+            return;
+        }
+        EmitDoubleArgument(e);
+        _il.Emit(OpCodes.Conv_I8);
+    }
+
+    /// <summary>
+    /// VALORE destro del ramo di un AND/OR short-circuit (lasciato come double). Un TESTO
+    /// non ha un valore numerico: vale la sua VERITÀ -1/0 (canone testuale, vedi
+    /// <see cref="EmitLeftTruthForShortCircuit"/>), come il `? -1 : 0` di C99Native.
+    /// </summary>
+    private void EmitAndOrBranchValue(Expr e)
+    {
+        var isText = NormalizeInferredType(InferType(e)) is StringType;
+        if (isText && (e is not VariableExpr v || !(_locals.TryGetValue(v.SymbolId, out var lb) && lb.LocalType == typeof(object))))
+        {
+            EmitExpression(e);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToTruthyTextual), typeof(string)));
+            _il.Emit(OpCodes.Ldc_I4_M1); _il.Emit(OpCodes.Mul); _il.Emit(OpCodes.Conv_R8);
+            return;
+        }
+        EmitDoubleArgument(e);
     }
 
     private static bool IsDirectToStringType(DataType t) => t is DoubleType or SingleType or LongType

@@ -11283,6 +11283,28 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
             case OP_SUBTRACT: case OP_MULTIPLY: case OP_DIVIDE:
             case OP_INT_DIVIDE: case OP_MOD: case OP_POWER: case OP_XOR: case OP_BITAND: case OP_BITOR:
             {
+                /* Aritmetica DATA, solo per la sottrazione (canone §3.1.2 di
+                 * `Canone-SELECT-MATCH-IS`): data - numero → DATA, data - data → NUMERO
+                 * (giorni), numero - data → NUMERO (seriale). Prima entrambi gli operandi
+                 * passavano da gmb_task_pop_num e `PRINT d - 1` stampava il seriale
+                 * (46355) invece della data (29/11/2026), come IL e C99Native. Si guardano
+                 * i due slot in cima SENZA popparli: se non sono date il percorso numerico
+                 * (e i suoi errori) resta identico a prima. */
+                if (op == OP_SUBTRACT && task->sp >= 2)
+                {
+                    const gmb_stack_entry_t* ap = &task->stack[task->sp - 2];
+                    const gmb_stack_entry_t* bp = &task->stack[task->sp - 1];
+                    int ad = (ap->type == 1 && ap->basic_type == GMB_BT_DATE);
+                    int bd = (bp->type == 1 && bp->basic_type == GMB_BT_DATE);
+                    if (ad || bd)
+                    {
+                        double bn = gmb_task_pop_num(task);
+                        double an = gmb_task_pop_num(task);
+                        push_num_entry(task, an - bn,
+                                       (ad && !bd) ? GMB_BT_DATE : GMB_BT_NUMBER);
+                        break;
+                    }
+                }
                 double b = gmb_task_pop_num(task);
                 double a = gmb_task_pop_num(task);
                 /* Divisione / divisione intera `\` / MOD con divisore 0 → ERR 11 "Division by zero",

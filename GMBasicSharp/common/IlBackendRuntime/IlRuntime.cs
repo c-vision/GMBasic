@@ -3642,14 +3642,33 @@ public static partial class IlRuntime
             {
                 return isSub ? left.Subtract(span) : left.Add(span);
             }
-            if (rk == 0 && isSub) // Date - Date → TimeSpan
-                return left.Subtract(rDt ?? default);
+            if (rk == 0 && isSub) // Date - Date → numero di giorni (canone §3.1.2)
+                return left.ToOADate() - (rDt ?? default).ToOADate();
             if (rk == 0) // Date + Date → DateTime (somma delle parti)
                 return new DateTime(left.Ticks + (rDt ?? default).Ticks);
             // Date + numero → AddDays
             return isSub ? left.AddDays(-(rNum ?? 0)) : left.AddDays(rNum ?? 0);
         }
         catch { return null; }
+    }
+
+    /// <summary>Specchio di <see cref="DateBinary"/> quando il lato SINISTRO è un NUMERO
+    /// (`numero + data`, `numero - data`). Canone (§3.1.2 di `Canone-SELECT-MATCH-IS`):
+    /// `numero + data` → DATA (simmetrico), `numero - data` → NUMERO (seriale).
+    /// Esiste perché DateBinary ha il primo parametro `DateTime`: passargli un int32/double
+    /// era IL non valido (`InvalidProgramException`), e convertire il numero in OADate per
+    /// poi rileggerlo con ToOADate perderebbe i valori fuori dal range OADate.</summary>
+    public static object? DateBinaryNumberLeft(double n, double op, object? r, double rKind)
+    {
+        var isSub = op != 0;
+        try
+        {
+            if ((int)rKind == 0 && r is DateTime rd)
+                return isSub ? n - rd.ToOADate() : rd.AddDays(n);
+            var rn = ToDouble(r);
+            return isSub ? n - rn : n + rn;
+        }
+        catch { return isSub ? n - ToDouble(r) : n + ToDouble(r); }
     }
 
     /// <summary>Converte un valore generico in byte[] per operazioni di rete/file binari.</summary>
