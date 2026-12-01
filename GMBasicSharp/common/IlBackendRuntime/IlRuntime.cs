@@ -13282,31 +13282,6 @@ public static double TextWidth(string s)
         return value;
     }
 
-    // --- JOYSTICK (SDL reale via CommonGraphics.JoyManager; 0 se nessun joystick) ---
-    public static long JoyCount()
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.JoystickCount; }
-        catch { return 0; }
-    }
-    /* BIT (AVAILABLE): int32 -1/0 — la firma CLR deve corrispondere al tipo dichiarato BIT,
-     * altrimenti il codegen lo tratta come bool (int32) e la normalizzazione * -1 mescola
-     * int64 e int32 (ILOptim: "Invalid operand types in BinaryInst" su joy_all). */
-    public static int JoyPresent(int port)
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.IsPresent(port) ? -1 : 0; }
-        catch { return 0; }
-    }
-    public static string JoyName(int port)
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.GetName(port) ?? ""; }
-        catch { return ""; }
-    }
-    public static long Joy(int port)
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.GetState(port); }
-        catch { return 0; }
-    }
-
     // --- ON SPRITE COLLISION(S) ---
     // Capture sul main (callback SYNC); dispatch nel worker. Gli handler sono Proc_*
     // non-park: Invoke dal worker è lecito (gmo hijacka l'IP del task).

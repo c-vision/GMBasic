@@ -896,8 +896,6 @@ public sealed partial class Compiler
         // passa dalla mappa builtin -> getter ClipperSet.Message().
         { TokenKind.Message, BuiltInFunction.MESSAGE },
         { TokenKind.Zip, BuiltInFunction.COMPRESSIONZIP }, { TokenKind.Unzip, BuiltInFunction.COMPRESSIONUNZIP },
-        { TokenKind.Joy, BuiltInFunction.JOY }, { TokenKind.JoyCount, BuiltInFunction.JOYCOUNT },
-        { TokenKind.JoyName, BuiltInFunction.JOYNAME }, { TokenKind.JoyPresent, BuiltInFunction.JOYPRESENT },
         { TokenKind.DbfLookup, BuiltInFunction.DBFLOOKUP },
         { TokenKind.DbfFlushDurability, BuiltInFunction.DBFFLUSHDURABILITY },
         { TokenKind.DbfReplicationShipTcp, BuiltInFunction.DBFREPLICATIONSHIP },

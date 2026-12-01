@@ -8770,58 +8770,6 @@
       ]
     },
     {
-      "ns": "JOY",
-      "name": "AVAILABLE",
-      "fn": true,
-      "return": "bool",
-      "params": [
-        {
-          "name": "port",
-          "type": "int",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "JOY",
-      "name": "MASK",
-      "fn": true,
-      "return": "long",
-      "params": [
-        {
-          "name": "port",
-          "type": "int",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "JOY",
-      "name": "NAME",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "port",
-          "type": "int",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "JOY",
-      "name": "PORTS",
-      "fn": true,
-      "return": "int",
-      "params": []
-    },
-    {
       "ns": "JSON",
       "name": "Extract",
       "fn": true,

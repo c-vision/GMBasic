@@ -3885,34 +3885,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
             // ────────────────────────────────────────────────────────────────
             // JOY(port) → stato bitmask della porta.
         },
-        [BuiltInFunction.JOY] = (task, args) =>
-        {
-                // Runtime comune (IlRuntime): stessa logica — unica implementazione.
-                return (double)Basic.IlBackend.IlRuntime.Joy(args.Length > 0 ? (int)SafeDouble(args[0]) : 0);
-            // JOYCOUNT() → numero di joystick rilevati.
-        },
-        [BuiltInFunction.JOYCOUNT] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.JoyCount();
-            // JOYNAME(port) → nome del joystick.
-        },
-        [BuiltInFunction.JOYNAME] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.JoyName(args.Length > 0 ? (int)SafeDouble(args[0]) : 0);
-            // JOYPRESENT(port) → -1 se il joystick è presente.
-        },
-        [BuiltInFunction.JOYPRESENT] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.JoyPresent(args.Length > 0 ? (int)SafeDouble(args[0]) : 0);
-        
-            // ==================================================================
-            // GAP CHIUSI 2026-08-29 — 67 BuiltInFunction ora delegate a IlRuntime
-            // (runtime condiviso con ILBackend, regola §0bis: una sola implementazione).
-            // ==================================================================
-        
-            // ── AI CONFIG LOAD/SAVE ──────────────────────────────────────────
-            // --- AI: delegato a ExecuteBuiltInAi (PCodeProcessor.Builtins.Ai.cs) ---
-        },
         [BuiltInFunction.C2PX] = (task, args) =>
         {
                 return Basic.IlBackend.IlRuntime.C2PX(SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1)));

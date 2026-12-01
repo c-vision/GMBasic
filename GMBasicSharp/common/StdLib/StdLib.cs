@@ -134,7 +134,6 @@ public sealed partial class StdLib : IParserRegistry
         CreateOnKeyNamespace();
         CreateCollectionsNamespace();
         CreateConversionsNamespace();
-        CreateJoyNamespace();
         CreateWindowNamespace();
         CreateStringsNamespace();
         CreateDateTimeNamespace();

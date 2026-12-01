@@ -511,10 +511,6 @@ procedure,ISAM,SETREPLICATION,IsamSetReplication
 procedure,ISAM,SETREPLICATION,IsamSetReplication
 procedure,ISAM,SETREPLICATION,IsamSetReplication
 procedure,ISAM,USED,Used
-procedure,JOY,AVAILABLE,JoyPresent
-procedure,JOY,MASK,Joy
-procedure,JOY,NAME,JoyName
-procedure,JOY,PORTS,JoyCount
 procedure,JSON,Extract,Extract
 procedure,JSON,KEYS,Keys
 procedure,JSON,Load,Load

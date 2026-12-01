@@ -1964,10 +1964,6 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
              case TokenKind.AiBase: EmitAiConfigBinaryOrUnaryCall(expr, nameof(IlRuntime.AiSetBase), nameof(IlRuntime.AiGetBase)); break;
             case TokenKind.Collide: EmitSpriteCollideCall(expr, batch: false); break;
             case TokenKind.CollideBatch: EmitSpriteCollideCall(expr, batch: true); break;
-            case TokenKind.JoyCount: EmitNoArgBuiltinCall(expr, IlRuntimeJoyCountMethod); break;
-            case TokenKind.JoyPresent: EmitJoySingleArgCall(expr, IlRuntimeJoyPresentMethod); break;
-            case TokenKind.JoyName: EmitJoySingleArgCall(expr, IlRuntimeJoyNameMethod); break;
-            case TokenKind.Joy: EmitJoySingleArgCall(expr, IlRuntimeJoyMethod); break;
              case TokenKind.Create: EmitChartCreateCall(expr); break;
              case TokenKind.ChartCreate: EmitChartCreateCall(expr); break;
 

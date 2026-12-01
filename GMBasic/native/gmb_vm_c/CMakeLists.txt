@@ -195,6 +195,7 @@ add_library(gmb_bsp SHARED
     gmb_doc_ffi.c
     gmb_md_ffi.c
     gmb_http_ffi.c
+    gmb_joy_ffi.c
 )
 target_include_directories(gmb_bsp PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}

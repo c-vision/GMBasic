@@ -510,14 +510,6 @@ public sealed partial class IlProgramCompiler
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.SpriteCollideBatch), [typeof(object), typeof(object), typeof(object), typeof(object)])!;
     private static readonly MethodInfo IlRuntimeChartCreateMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.ChartCreate), [])!;
-    private static readonly MethodInfo IlRuntimeJoyCountMethod =
-        typeof(IlRuntime).GetMethod(nameof(IlRuntime.JoyCount), [])!;
-    private static readonly MethodInfo IlRuntimeJoyPresentMethod =
-        typeof(IlRuntime).GetMethod(nameof(IlRuntime.JoyPresent), [typeof(int)])!;
-    private static readonly MethodInfo IlRuntimeJoyNameMethod =
-        typeof(IlRuntime).GetMethod(nameof(IlRuntime.JoyName), [typeof(int)])!;
-    private static readonly MethodInfo IlRuntimeJoyMethod =
-        typeof(IlRuntime).GetMethod(nameof(IlRuntime.Joy), [typeof(int)])!;
     private static readonly MethodInfo ConsoleSetScrollRegionMethod =
         typeof(Runtime.IConsoleService).GetMethod(nameof(Runtime.IConsoleService.SetScrollRegion), [typeof(int), typeof(int)])!;
     private static readonly MethodInfo FileCloseMethod =
