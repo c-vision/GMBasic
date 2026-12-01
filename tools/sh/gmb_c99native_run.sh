@@ -466,6 +466,23 @@ if [ "$LS_LLM" = 1 ]; then
 else
   echo "[c99native] llmtoken/llmcodec_* omesse per $RID: la pila LLM e' costruita per $LS_HOST_RID (LS_LLM=0)" >&2
 fi
+  # Rifondazione "C unico motore": se la variante CONDIVISA del core è costruita, il
+  # binario la linka (una sola istanza con le dylib FFI nello stesso processo). Fallback
+  # all'archivio statico se la shared non c'è (build vecchie / RID senza artefatti).
+  MONO_ROOT="$(cd "$ROOT/.." && pwd)"
+  case "$(uname -s)" in Darwin) _shext="dylib" ;; *) _shext="so" ;; esac
+  # HOST: gli artefatti del build stanno in GMBasic/build/libs/<rid>; CROSS: in
+  # <monorepo>/build/libs/<rid> (build cross).
+  if [ "$RID" = "$HOST_RID" ]; then
+    SHARED_RT_DIR="$ROOT/build/libs/$RID"
+  else
+    SHARED_RT_DIR="$MONO_ROOT/build/libs/$RID"
+  fi
+  if [ -f "$SHARED_RT_DIR/libgmb_runtime_core.$_shext" ]; then
+    RUNTIME_LINK=(-L"$SHARED_RT_DIR" -lgmb_runtime_core -Wl,-rpath,"$SHARED_RT_DIR")
+  else
+    RUNTIME_LINK=("$RUNTIME_LIB")
+  fi
 if [ "$STATIC_ARG" = 1 ]; then
   # ── LINK STATICO (musl) ────────────────────────────────────────────────────────────────
   # Binario a FILE SINGOLO: nessuna dylib/.so, nessun rpath, nessun SDK. Si linkano SOLO gli
@@ -530,7 +547,7 @@ if [ "$STATIC_ARG" = 1 ]; then
   echo "[c99native] link STATICO ($TARGET_TRIPLE, musl): $(basename "$OUTBIN")" >&2
 else
 $CC_BIN $CF $CCFIRST $STRIPDYLIB $EXPORTDYN $RPATH_LOADER "$DIR/$CASE.o" $TORCH_OBJS $JINJA_OBJ $LIB3D_FLAGS -o "$OUTBIN" \
-  "$L/libgmb_vm.a" "$RUNTIME_LIB" $TRAY_LINK \
+  "$L/libgmb_vm.a" ${RUNTIME_LINK[@]+"${RUNTIME_LINK[@]}"} $TRAY_LINK \
   ${LLM_LINK[@]+"${LLM_LINK[@]}"} \
   "$ROOT/native/gmb_runtime_c/build/gmb_chart_build/libgmb_chart.a" \
   "$L/gmb_compiler_c_build/libgmb_compiler_c.a" -lpthread \
@@ -548,7 +565,12 @@ fi
 if [ "$TARGET_OS" = Darwin ] && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
   _extra3d=""
   [ -n "$LIB3D_FLAGS" ] && _extra3d="$ROOT/build/libs/$RID/libgmb_3d.dylib"
-  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE" $_extra3d; then
+  # Con il runtime CONDIVISO i simboli ABI sono esportati dalla dylib, non dal main:
+  # passala al gate come "extra" (il processo li vede comunque).
+  _extrashared=""
+  [ -n "${SHARED_RT_DIR:-}" ] && [ -f "$SHARED_RT_DIR/libgmb_runtime_core.$_shext" ] \
+    && _extrashared="$SHARED_RT_DIR/libgmb_runtime_core.$_shext"
+  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE" $_extra3d $_extrashared; then
     rm -f "$OUTBIN"
     [ "$_EXPORT_SYMS_TMP" = 1 ] && rm -f "$EXPORT_SYMS_FILE"
     echo "[c99native] ERRORE: link riuscito ma eseguibile INCOMPLETO — i simboli qui sopra sono cercati" >&2

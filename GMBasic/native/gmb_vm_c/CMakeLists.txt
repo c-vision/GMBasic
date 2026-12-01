@@ -154,7 +154,7 @@ target_include_directories(gmb_vm PUBLIC ${GMB_FFI_INCLUDE_DIR})
 # 3D (WORLD/SCENE): il motore non è più nell'archivio statico di gmb_runtime ma SOLO
 # nella dylib `gmb_3d` (istanza unica, condivisa da comandi e FFI). La VM la linka come
 # dipendenza dinamica; l'rpath (GMB_LIBS_OUT) la risolve.
-target_link_libraries(gmb_vm PUBLIC pthread gmb_runtime gmb_3d gmb_doc gmb_agent_runtime gmbllm_core ${GMB_FFI_LIBRARY} ${CMAKE_DL_LIBS})
+target_link_libraries(gmb_vm PUBLIC pthread gmb_runtime_core_shared gmb_3d gmb_doc gmb_agent_runtime gmbllm_core ${GMB_FFI_LIBRARY} ${CMAKE_DL_LIBS})
 target_include_directories(gmb_vm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_bytecode/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_compiler_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_compiler_c/frontend/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_doc_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_torch/include ${LLMENV}/LLMEngine/include ${LLMENV}/LLMEngine/mlx ${LLMENV}/LLMEngine/Options ${LLMENV}/LLMEngine/plugin ${LLMENV}/LLMEngine/moe/include ${CMAKE_CURRENT_SOURCE_DIR}/../../gmbllm/include ${CMAKE_CURRENT_SOURCE_DIR}/../../gmbllm/include/quant ${LLMENV}/LLMToken/include ${LLMENV}/LLMCodec/include ${LLMENV}/LLMDesc)
 
 # Database su file (DBF/ISAM/SPEED/Ledger/Clipper RDD) via gmb_db: SEMPRE presente.
@@ -173,7 +173,7 @@ add_library(gmb_eval SHARED gmb_eval_lib.c)
 target_include_directories(gmb_eval PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
-target_link_libraries(gmb_eval PRIVATE gmb_vm gmb_runtime gmb_compiler_c pthread ${CMAKE_DL_LIBS})
+target_link_libraries(gmb_eval PRIVATE gmb_vm gmb_compiler_c pthread ${CMAKE_DL_LIBS})
 set_target_properties(gmb_eval PROPERTIES
     OUTPUT_NAME gmb_eval
     C_VISIBILITY_PRESET default)
@@ -194,7 +194,7 @@ add_library(gmb_bsp SHARED
 target_include_directories(gmb_bsp PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
-target_link_libraries(gmb_bsp PRIVATE gmb_vm gmb_runtime pthread ${CMAKE_DL_LIBS})
+target_link_libraries(gmb_bsp PRIVATE gmb_vm pthread ${CMAKE_DL_LIBS})
 # Il runtime (gmb_verify.c/gmb_observe_test.c) referenzia il compilatore C
 # (gmb_compile_bas_file): come per gmb_vm_host, va linkato anche qui.
 if(GMB_VM_LINK_COMPILER)
@@ -202,6 +202,9 @@ if(GMB_VM_LINK_COMPILER)
 endif()
 set_target_properties(gmb_bsp PROPERTIES
     OUTPUT_NAME gmb_bsp
+    # La dylib FFI va dove il loader la cerca (`GMBasic/build/libs/<rid>`), accanto alla
+    # runtime core condivisa: così il runner non deve copiarla a mano.
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}"
     C_VISIBILITY_PRESET default)
 # Il registro dei builtin di dominio si registra via constructor in una static lib:
 # con -dead_strip serve un riferimento esplicito (stesso ancoraggio di gmb_vm_host).
@@ -215,7 +218,7 @@ endif()
 add_executable(gmb_vm_host
     gmb_vm_host.c
 )
-target_link_libraries(gmb_vm_host PRIVATE gmb_vm gmb_runtime pthread)
+target_link_libraries(gmb_vm_host PRIVATE gmb_vm pthread)
 if(GMB_VM_LINK_COMPILER)
     target_link_libraries(gmb_vm_host PRIVATE gmb_compiler_c)
 endif()
@@ -239,14 +242,14 @@ gmb_exe_relocatable(gmb_vm_host)
 # con brain finto + registry tool. Linka gmb_runtime (gmb_agent_ask) e gmb_agent_runtime
 # (loop/registry, transitiva da gmb_vm).
 add_executable(gmb_agent_tool_loop_selfcheck tests/agent_tool_loop_selfcheck.c)
-target_link_libraries(gmb_agent_tool_loop_selfcheck PRIVATE gmb_vm gmb_runtime pthread)
+target_link_libraries(gmb_agent_tool_loop_selfcheck PRIVATE gmb_vm pthread)
 target_include_directories(gmb_agent_tool_loop_selfcheck PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
 add_test(NAME gmb_agent_tool_loop_selfcheck COMMAND gmb_agent_tool_loop_selfcheck)
 
 # Attesa su EVENTO del task (§0ter): handler HTTP/WS e tool MCP non pollano piu' con nanosleep.
 add_executable(gmb_park_wait_selfcheck tests/park_wait_selfcheck.c)
-target_link_libraries(gmb_park_wait_selfcheck PRIVATE gmb_vm gmb_runtime pthread)
+target_link_libraries(gmb_park_wait_selfcheck PRIVATE gmb_vm pthread)
 target_include_directories(gmb_park_wait_selfcheck PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
 add_test(NAME gmb_park_wait_selfcheck COMMAND gmb_park_wait_selfcheck)
