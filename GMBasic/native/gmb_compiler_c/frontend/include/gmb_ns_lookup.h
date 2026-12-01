@@ -297,7 +297,6 @@ static const gmb_ns_lookup_row_t gmb_ns_lookup[] = {
     { "ARRAYS", "ATOKENS", GMB_TOK_ATokens },
     { "ARRAYS", "AUNIQUE", GMB_TOK_AUnique },
     { "ARRAYS", "AZIP", GMB_TOK_AZip },
-    { "ASR", "RECOGNIZE", GMB_TOK_AsrTranscribe },
     { "ATOMIC", "COMPARESWAP", GMB_TOK_AtomicCompareSwap },
     { "ATOMIC", "FETCHVALUE", GMB_TOK_AtomicFetchValue },
     { "ATOMIC", "INCREMENT", GMB_TOK_AtomicIncrement },

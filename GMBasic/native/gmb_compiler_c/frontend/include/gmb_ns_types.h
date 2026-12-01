@@ -289,7 +289,6 @@ static const gmb_ns_type_row_t gmb_ns_types[] = {
     { GMB_TOK_AMax, 0 },
     { GMB_TOK_AMin, 0 },
     { GMB_TOK_ASum, 0 },
-    { GMB_TOK_AsrTranscribe, 1 },
     { GMB_TOK_AtomicIncrement, 0 },
     { GMB_TOK_AtomicFetchValue, 0 },
     { GMB_TOK_AtomicStore, 0 },

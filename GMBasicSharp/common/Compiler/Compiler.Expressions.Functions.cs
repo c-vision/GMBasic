@@ -518,7 +518,6 @@ public sealed partial class Compiler
         { TokenKind.LlmModuleOut, BuiltInFunction.LLMMODULEOUT },
         { TokenKind.LlmKernelOut, BuiltInFunction.LLMKERNELOUT },
         { TokenKind.LlmKvOut, BuiltInFunction.LLMKVOUT },
-        { TokenKind.AsrTranscribe, BuiltInFunction.ASRTRANSCRIBE },
         { TokenKind.AiServerStart, BuiltInFunction.AISERVERSTART },
         { TokenKind.AiServerStop, BuiltInFunction.AISERVERSTOP },
         { TokenKind.AiServerStatus, BuiltInFunction.AISERVERSTATUS },

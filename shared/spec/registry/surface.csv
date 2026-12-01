@@ -285,7 +285,6 @@ procedure,ARRAYS,ASUM,ASum
 procedure,ARRAYS,ATOKENS,ATokens
 procedure,ARRAYS,AUNIQUE,AUnique
 procedure,ARRAYS,AZIP,AZip
-procedure,ASR,RECOGNIZE,AsrTranscribe
 procedure,ATOMIC,COMPARESWAP,AtomicCompareSwap
 procedure,ATOMIC,FETCHVALUE,AtomicFetchValue
 procedure,ATOMIC,INCREMENT,AtomicIncrement
