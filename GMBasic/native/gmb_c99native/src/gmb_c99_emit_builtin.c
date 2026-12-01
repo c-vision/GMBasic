@@ -2279,6 +2279,53 @@ static int gf_formdecl_text(ctx_t* c, gmb_expr_t** a, int n) {
     sb_put(&c->out, ").data))");
     return 1;
 }
+/* P7 blocco 9 — INPUT a campi: le regole dei quattro campi del riferimento
+ * (`FIELD.TEXT/MASK/MONEY/DATE/ERROR`). Emitter SOTTILE: nessuna regola qui, tutto
+ * il motore è in gmb_input_rules_* del runtime condiviso (§0bis), lo stesso che
+ * `@GET`/`READ` usa per convalidare il campo confermato. */
+static int gf_field_str_str(ctx_t* c, gmb_expr_t** a, int n, const char* fn)
+{
+    if (n < 2) { sb_put(&c->out, "gmb_string_alloc(\"\")"); return 1; }
+    sb_printf(&c->out, "gmb_string_alloc((const char*)%s((", fn);
+    emit_str_operand(c, a[0]);
+    sb_put(&c->out, ").data, (");
+    emit_str_operand(c, a[1]);
+    sb_put(&c->out, ").data))");
+    return 1;
+}
+static int gf_field_text(ctx_t* c, gmb_expr_t** a, int n)
+{
+    if (n < 4) { sb_put(&c->out, "gmb_string_alloc(\"\")"); return 1; }
+    sb_put(&c->out, "gmb_string_alloc((const char*)gmb_input_rules_text((");
+    emit_str_operand(c, a[0]);
+    sb_put(&c->out, ").data, (");
+    emit_str_operand(c, a[1]);
+    sb_put(&c->out, ").data, (int)(");
+    emit_expr(c, a[2]);
+    sb_put(&c->out, "), (int)(");
+    emit_expr(c, a[3]);
+    sb_put(&c->out, ")))");
+    return 1;
+}
+static int gf_field_mask(ctx_t* c, gmb_expr_t** a, int n) { return gf_field_str_str(c, a, n, "gmb_input_rules_mask"); }
+static int gf_field_str_num(ctx_t* c, gmb_expr_t** a, int n, const char* fn)
+{
+    if (n < 2) { sb_put(&c->out, "gmb_string_alloc(\"\")"); return 1; }
+    sb_printf(&c->out, "gmb_string_alloc((const char*)%s((", fn);
+    emit_str_operand(c, a[0]);
+    sb_put(&c->out, ").data, (int)(");
+    emit_expr(c, a[1]);
+    sb_put(&c->out, ")))");
+    return 1;
+}
+static int gf_field_money(ctx_t* c, gmb_expr_t** a, int n) { return gf_field_str_num(c, a, n, "gmb_input_rules_money"); }
+static int gf_field_date(ctx_t* c, gmb_expr_t** a, int n) { return gf_field_str_num(c, a, n, "gmb_input_rules_date"); }
+static int gf_field_error(ctx_t* c, gmb_expr_t** a, int n)
+{
+    (void)a; (void)n;
+    sb_put(&c->out, "gmb_string_alloc((const char*)gmb_input_rules_error())");
+    return 1;
+}
 /* POINT/CELL/CELLSTR/SCREEN/COLLIDE headless — parità IL/PCode/VMC. */
 static int gf_point(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 2) { sb_put(&c->out, "((gmb_double_t)-1)"); return 1; }
@@ -2348,6 +2395,9 @@ static const gf_row GF_TBL[] = {
     { GMB_TOK_FormDeclType, gf_formdecl_type }, { GMB_TOK_FormDeclHandle, gf_formdecl_handle },
     { GMB_TOK_FormDeclFind, gf_formdecl_find }, { GMB_TOK_FormDeclValue, gf_formdecl_value },
     { GMB_TOK_FormDeclText, gf_formdecl_text },
+    { GMB_TOK_FieldText, gf_field_text }, { GMB_TOK_FieldMask, gf_field_mask },
+    { GMB_TOK_FieldMoney, gf_field_money }, { GMB_TOK_FieldDate, gf_field_date },
+    { GMB_TOK_FieldError, gf_field_error },
     { GMB_TOK_Point, gf_point }, { GMB_TOK_Cell, gf_cell }, { GMB_TOK_CellStr, gf_cellstr },
     { GMB_TOK_Screen, gf_screen }, { GMB_TOK_Collide, gf_collide },
     { GMB_TOK_CollidePixels, gf_collidepixels },

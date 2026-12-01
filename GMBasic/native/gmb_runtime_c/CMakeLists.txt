@@ -1578,6 +1578,12 @@ target_link_libraries(gmb_form_decl_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_form_decl_selfcheck PRIVATE include)
 add_test(NAME gmb_form_decl_selfcheck COMMAND gmb_form_decl_selfcheck)
 
+# P7 blocco 9 — INPUT a campi: regole pure dei quattro campi (text/mask/money/date).
+add_executable(gmb_input_field_selfcheck tests/gmb_input_field_selfcheck.c)
+target_link_libraries(gmb_input_field_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_input_field_selfcheck PRIVATE include)
+add_test(NAME gmb_input_field_selfcheck COMMAND gmb_input_field_selfcheck)
+
 add_executable(gmb_form_events_selfcheck tests/gmb_form_events_selfcheck.c)
 target_link_libraries(gmb_form_events_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_form_events_selfcheck PRIVATE include)

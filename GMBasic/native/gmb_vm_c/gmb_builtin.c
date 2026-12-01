@@ -8,6 +8,7 @@
 #include "gmb_mcp_exec.h"
 #include "gmb_graphics.h"
 #include "gmb_form_decl.h"   /* P7 blocco 7: LETTURE della UI dichiarativa (FORMDECL.*) */
+#include "gmb_input_field.h"   /* P7 blocco 9: regole dei campi (FIELD.*) */
 #include "gmb_peek.h"   /* PEEK(addr): memoria virtuale del programma (gmb_peek.c) */
 #include "gmb_ai_server.h"
 #include "gmb_model_io.h"
@@ -11004,6 +11005,40 @@ void gmb_bf_600_c603(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_c
  * `LAYER.HEIGHT(id)`. Sono LETTURE: un handle ignoto o coordinate fuori dal layer
  * rendono -1 (come `CANVAS GET`/`CANVAS WIDTH`); i comandi che scrivono, invece, sollevano. Il motore e' UNO,
  * gmb_layers_* del runtime C condiviso (§0bis), lo stesso di C99Native, IL e PCode. */
+/* P7 blocco 9 — INPUT a campi: le regole dei quattro campi (`FIELD.TEXT/MASK/MONEY/
+ * DATE/ERROR`). Sono LETTURE pure e deterministiche: un testo fuori regola rende ""
+ * (mai un esito muto) e il motivo resta in `FIELD.ERROR()`. Un solo motore:
+ * gmb_input_rules_* del runtime condiviso (§0bis), lo stesso che `@GET`/`READ` usa
+ * per convalidare il campo confermato. */
+void gmb_bf_field_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
+{
+    (void)vm; (void)task;
+    const char* r = "";
+    switch (func_code)
+    {
+    case 3970: /* FIELD.TEXT(testo$, ammessi$, minlen, maxlen) */
+        r = gmb_input_rules_text(vm_builtin_sarg(args, argc, 0), vm_builtin_sarg(args, argc, 1),
+                                 argc > 2 ? (int)args[2].num : 0, argc > 3 ? (int)args[3].num : 0);
+        break;
+    case 3971: /* FIELD.MASK(testo$, maschera$) */
+        r = gmb_input_rules_mask(vm_builtin_sarg(args, argc, 0), vm_builtin_sarg(args, argc, 1));
+        break;
+    case 3972: /* FIELD.MONEY(testo$, decimali) */
+        r = gmb_input_rules_money(vm_builtin_sarg(args, argc, 0), argc > 1 ? (int)args[1].num : 2);
+        break;
+    case 3973: /* FIELD.DATE(testo$, secolo) */
+        r = gmb_input_rules_date(vm_builtin_sarg(args, argc, 0), argc > 1 ? (int)args[1].num : 1);
+        break;
+    case 3974: /* FIELD.ERROR() */
+        r = gmb_input_rules_error();
+        break;
+    default:
+        break;
+    }
+    gmb_obj_string_t* s = gmb_str_cstr(r ? r : "");
+    bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING;
+}
+
 /* P7 blocco 7 — LETTURE della UI dichiarativa (`FORMDECL.COUNT/NAME/TYPE/HANDLE/FIND/
  * VALUE/TEXT`). Sono LETTURE: descrizione assente, indice o nome ignoto rendono -1 o "",
  * non sollevano. Un solo motore: gmb_form_decl_live_* del runtime condiviso (§0bis). */

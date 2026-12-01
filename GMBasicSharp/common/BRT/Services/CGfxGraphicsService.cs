@@ -1276,6 +1276,43 @@ public sealed class CGfxGraphicsService : IGraphicsService
         try { return FormDeclStr(gmb_form_decl_live_text(name ?? "")); } catch { return ""; }
     }
 
+    // ── INPUT a campi (P7 blocco 9): regole PURE dei campi, motore unico del runtime C.
+    // Il rifiuto è la stringa vuota e il motivo si legge con gmb_input_rules_error().
+    [DllImport(Lib)] private static extern IntPtr gmb_input_rules_text(string text, string allowed, int minlen, int maxlen);
+    [DllImport(Lib)] private static extern IntPtr gmb_input_rules_mask(string text, string mask);
+    [DllImport(Lib)] private static extern IntPtr gmb_input_rules_money(string text, int decimals);
+    [DllImport(Lib)] private static extern IntPtr gmb_input_rules_date(string text, int century);
+    [DllImport(Lib)] private static extern IntPtr gmb_input_rules_error();
+
+    public static string FieldTextNative(string text, string allowed, int minlen, int maxlen)
+    {
+        DrainOps();
+        try { return FormDeclStr(gmb_input_rules_text(text ?? "", allowed ?? "", minlen, maxlen)); } catch { return ""; }
+    }
+
+    public static string FieldMaskNative(string text, string mask)
+    {
+        DrainOps();
+        try { return FormDeclStr(gmb_input_rules_mask(text ?? "", mask ?? "")); } catch { return ""; }
+    }
+
+    public static string FieldMoneyNative(string text, int decimals)
+    {
+        DrainOps();
+        try { return FormDeclStr(gmb_input_rules_money(text ?? "", decimals)); } catch { return ""; }
+    }
+
+    public static string FieldDateNative(string text, int century)
+    {
+        DrainOps();
+        try { return FormDeclStr(gmb_input_rules_date(text ?? "", century)); } catch { return ""; }
+    }
+
+    public static string FieldErrorNative()
+    {
+        try { return FormDeclStr(gmb_input_rules_error()); } catch { return ""; }
+    }
+
     /// <summary>LETTURE dei layer (P7 blocco 8bis): `LAYER.GET/PRIORITY/COUNT/WIDTH/HEIGHT`.
     /// Sono letture, non operazioni: un handle ignoto o coordinate fuori dal layer rendono −1,
     /// come `CANVAS GET`/`CANVAS WIDTH` (i comandi che scrivono sollevano un errore). Un solo motore:

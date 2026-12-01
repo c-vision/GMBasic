@@ -2856,9 +2856,14 @@ typedef enum gmb_tokenkind {
     GMB_TOK_FormDeclFind,
     GMB_TOK_FormDeclValue,
     GMB_TOK_FormDeclText,
+    GMB_TOK_FieldText,
+    GMB_TOK_FieldMask,
+    GMB_TOK_FieldMoney,
+    GMB_TOK_FieldDate,
+    GMB_TOK_FieldError,
 } gmb_tokenkind_t;
   
-  #define GMB_TOK_COUNT 2795
+  #define GMB_TOK_COUNT 2800
 
 /* 2026-09-09 (direttiva 2026-09-08): gmb_tokenkind_name()/gmb_tokenkind_from_name() e la
  * tabella gmb_token_names[] sono state RIMOSSE — dispatch solo per TokenKind; la risoluzione

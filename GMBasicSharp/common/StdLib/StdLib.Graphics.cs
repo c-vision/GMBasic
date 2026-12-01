@@ -158,6 +158,41 @@ public sealed partial class StdLib
         };
         RegisterBuiltinNamespace("FORMDECL", formDeclProcedures, new Dictionary<string, DataType>());
 
+        // FIELD (P7 blocco 9) — INPUT a campi: le REGOLE dei quattro campi del
+        // riferimento (testo con caratteri ammessi e lunghezze, maschera posizionale,
+        // importo con decimali, data di calendario) come LETTURE deterministiche. Non
+        // sono un secondo motore: sono la stessa `gmb_input_rules_*` del runtime C che
+        // il loop `@GET`/`READ` usa per convalidare il campo confermato (§0bis).
+        // Rifiuto = stringa vuota; il motivo resta in FIELD.ERROR().
+        var fieldProcedures = new ProcedureDefinition[]
+        {
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FieldText, "TEXT"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "text"), new StringType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "allowed"), new StringType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "minlen"), new IntegerType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "maxlen"), new IntegerType(), noFlags, null, false)
+            ], new StringType(), TokenKind.FieldText),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FieldMask, "MASK"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "text"), new StringType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "mask"), new StringType(), noFlags, null, false)
+            ], new StringType(), TokenKind.FieldMask),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FieldMoney, "MONEY"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "text"), new StringType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "decimals"), new IntegerType(), noFlags, null, false)
+            ], new StringType(), TokenKind.FieldMoney),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FieldDate, "DATE"),
+            [
+                new Parameter(-1, T(TokenKind.Identifier, "text"), new StringType(), noFlags, null, false),
+                new Parameter(-1, T(TokenKind.Identifier, "century"), new IntegerType(), noFlags, null, false)
+            ], new StringType(), TokenKind.FieldDate),
+            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.FieldError, "ERROR"),
+            [], new StringType(), TokenKind.FieldError),
+        };
+        RegisterBuiltinNamespace("FIELD", fieldProcedures, new Dictionary<string, DataType>());
+
         // LAYER (P7 blocco 8bis): le LETTURE dei layer come funzioni qualificate
         // `LAYER.GET(id, x, y)`, `LAYER.PRIORITY(id)`, `LAYER.COUNT()`, `LAYER.WIDTH(id)`,
         // `LAYER.HEIGHT(id)`. Stesso motore dei comandi (gmb_layers_* del runtime C

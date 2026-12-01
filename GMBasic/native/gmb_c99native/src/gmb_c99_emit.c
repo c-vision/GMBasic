@@ -39609,7 +39609,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     sb_put(&fin, "#include \"gmb_bits.h\"\n");
     sb_put(&fin, "#include \"gmb_tray.h\"\n");
     sb_put(&fin, "#include \"gmb_events.h\"\n");
-    sb_put(&fin, "#include \"gmb_form.h\"\n#include \"gmb_form_decl.h\"\n");
+    sb_put(&fin, "#include \"gmb_form.h\"\n#include \"gmb_form_decl.h\"\n#include \"gmb_input_field.h\"\n");
     sb_put(&fin, "#include \"gmb_form_read.h\"\n#include \"gmb_read.h\"\n");
     sb_put(&fin, "#include \"gmb_console_extra.h\"\n");
     sb_put(&fin, "#include \"gmb_iconsole.h\"\n");

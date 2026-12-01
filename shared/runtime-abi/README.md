@@ -5,7 +5,7 @@ ABI version: **`ABI_VERSION` = 1.0.0**. Gate: `./runtime-abi/check_all.sh`.
 | `*.symbols` | Dylib | Verified |
 |---|---|---|
 | `gmb_db` | `libgmb_db.dylib` | **51/51** |
-| `gmb_gfx` | `libgmb_gfx.dylib` | **397/397** |
+| `gmb_gfx` | `libgmb_gfx.dylib` | **402/402** |
 | `gmb_ai_llm` | `libgmb_ai_llm.dylib` | **61/61** |
 | `gmb_ai_modelio` | `libgmb_ai_modelio.dylib` | **4/4** |
 | `gmb_ai_mlx` | `libgmb_ai_mlx.dylib` | **40/40** |

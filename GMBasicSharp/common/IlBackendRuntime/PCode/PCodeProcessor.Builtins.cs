@@ -4100,6 +4100,22 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                 Basic.IlBackend.IlRuntime.FormDeclValue(ArgOr(args, 0)?.ToString() ?? ""),
         [BuiltInFunction.FORMDECLTEXT] = (task, args) =>
                 Basic.IlBackend.IlRuntime.FormDeclText(ArgOr(args, 0)?.ToString() ?? ""),
+        // P7 blocco 9 — INPUT a campi: regole pure dei campi (stesso motore del runtime C).
+        [BuiltInFunction.FIELDTEXT] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FieldText(ArgOr(args, 0)?.ToString() ?? "",
+                    ArgOr(args, 1)?.ToString() ?? "",
+                    SafeDouble(ArgOr(args, 2)), SafeDouble(ArgOr(args, 3))),
+        [BuiltInFunction.FIELDMASK] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FieldMask(ArgOr(args, 0)?.ToString() ?? "",
+                    ArgOr(args, 1)?.ToString() ?? ""),
+        [BuiltInFunction.FIELDMONEY] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FieldMoney(ArgOr(args, 0)?.ToString() ?? "",
+                    SafeDouble(ArgOr(args, 1))),
+        [BuiltInFunction.FIELDDATE] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FieldDate(ArgOr(args, 0)?.ToString() ?? "",
+                    SafeDouble(ArgOr(args, 1))),
+        [BuiltInFunction.FIELDERROR] = (task, args) =>
+                Basic.IlBackend.IlRuntime.FieldError(),
         [BuiltInFunction.P2CY] = (task, args) =>
         {
                 return Basic.IlBackend.IlRuntime.P2CY(SafeDouble(ArgOr(args, 0)), SafeDouble(ArgOr(args, 1)));

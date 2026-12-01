@@ -1017,6 +1017,12 @@ public sealed partial class Compiler
         { TokenKind.FormDeclFind, BuiltInFunction.FORMDECLFIND },
         { TokenKind.FormDeclValue, BuiltInFunction.FORMDECLVALUE },
         { TokenKind.FormDeclText, BuiltInFunction.FORMDECLTEXT },
+        // P7 blocco 9 — INPUT a campi: regole pure dei campi (FIELD.TEXT/MASK/MONEY/DATE/ERROR).
+        { TokenKind.FieldText, BuiltInFunction.FIELDTEXT },
+        { TokenKind.FieldMask, BuiltInFunction.FIELDMASK },
+        { TokenKind.FieldMoney, BuiltInFunction.FIELDMONEY },
+        { TokenKind.FieldDate, BuiltInFunction.FIELDDATE },
+        { TokenKind.FieldError, BuiltInFunction.FIELDERROR },
         { TokenKind.Bof, BuiltInFunction.BOF },
         { TokenKind.Found, BuiltInFunction.FOUND },
         { TokenKind.Lastrec, BuiltInFunction.LASTREC },

@@ -15,6 +15,7 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
                                               double vmin, double vmax, double step);
 #include <string.h>
 #include <stdio.h>
+#include "gmb_input_field.h"   /* P7 blocco 9: regole dei campi (maschera/valuta) alla conferma */
 
 /* Presentazione grafica unificata (stessi renderer CONTROLS): senza questo la form
  * @SAY/@GET+READ resterebbe invisibile sulla pagina grafica. */
@@ -62,6 +63,13 @@ gmb_read_field_t* gmb_read_add_textfield_typed(gmb_read_ctx_t* ctx, int row, int
     { extern void gmb_form_cell_px(int*, int*); gmb_form_cell_px(&cw, &ch); }
     if (type) snprintf(f->type, sizeof(f->type), "%s", type);
     if (items) snprintf(f->items, sizeof(f->items), "%s", items);
+    if (picture) snprintf(f->picture, sizeof(f->picture), "%s", picture);
+    /* P7 blocco 9 — INPUT a campi: i due tipi con una REGOLA del riferimento.
+     * `masked` prende la maschera da PICTURE, `currency` i decimali da PICTURE
+     * ("2" o vuoto = 2). La regola si applica alla conferma del campo (vedi
+     * read_field_rules), con il motore unico gmb_input_rules_* (§0bis). */
+    if (type_is(type, "masked") || type_is(type, "mask")) f->kind = 6;
+    else if (type_is(type, "currency") || type_is(type, "money")) f->kind = 7;
     if (gmb_gfx_screen_on()) {
         /* GRAFICA: widget form per TIPO (text/numeric/spinner/date/check/list). */
         int fx0 = col * cw, fy0 = row * ch, fw0 = width * cw, fh0 = ch - 6;
@@ -248,6 +256,46 @@ int gmb_read_when_ok(gmb_read_ctx_t* ctx, gmb_read_field_t* f)
     return ctx->pred(ctx->pred_user, f->when_addr) != 0;
 }
 
+/* Decimali di un campo valuta: PICTURE porta il numero ("2"), vuoto = 2. */
+static int read_money_decimals(const char* picture)
+{
+    if (!picture) return 2;
+    while (*picture == ' ') picture++;
+    if (*picture < '0' || *picture > '9') return 2;
+    int d = 0;
+    while (*picture >= '0' && *picture <= '9') { d = d * 10 + (*picture - '0'); picture++; }
+    return d > 6 ? 6 : d;
+}
+
+/* P7 blocco 9 — la REGOLA del campo (maschera / valuta) si applica alla conferma,
+ * prima di VALID: un testo fuori regola non conferma il campo, resta attivo e il
+ * motivo finisce in ERROR (visibile con MESSAGE/ERROR del READ). Il testo
+ * accettato viene NORMALIZZATO nel campo, così il target riceve la forma
+ * canonica e non quella digitata. */
+static int read_field_rules(gmb_read_field_t* f)
+{
+    if (!f || (f->kind != 6 && f->kind != 7)) return 1;
+    if (f->skip || f->visited == 0) return 1;
+    const char* txt = gmb_read_field_text(f);
+    const char* norm = (f->kind == 6) ? gmb_input_rules_mask(txt, f->picture)
+                                      : gmb_input_rules_money(txt, read_money_decimals(f->picture));
+    if (!norm || !norm[0])
+    {
+        snprintf(f->error, sizeof(f->error), "%s", gmb_input_rules_error());
+        return 0;
+    }
+    if (strcmp(norm, txt ? txt : "") != 0)
+    {
+        if (f->ctrl && f->ctrl->user)
+        {
+            extern void gmb_text_input_set_text(gmb_text_input_t*, const char*);
+            gmb_text_input_set_text((gmb_text_input_t*)f->ctrl->user, norm);
+        }
+        else if (f->form_wid >= 0) f->val = gmb_string_alloc(norm);
+    }
+    return 1;
+}
+
 int gmb_read_valid_ok(gmb_read_ctx_t* ctx, gmb_read_field_t* f)
 {
     if (f && f->valid_fn) return f->valid_fn(f->valid_user) != 0;
@@ -269,7 +317,7 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         case GMB_KEY_DOWN:
         {
             /* TAB cicla fra i campi (wrap): non termina piu' la form. */
-            int okv = gmb_read_valid_ok(ctx, f);
+            int okv = read_field_rules(f) && gmb_read_valid_ok(ctx, f);
             if (f) f->err_active = okv ? 0 : 1;
             if (okv && ctx->n_fields > 0)
                 ctx->active = (ctx->active + 1) % ctx->n_fields;
@@ -277,7 +325,7 @@ void gmb_read_key(gmb_read_ctx_t* ctx, gmb_read_field_t* f, int key)
         }
         case GMB_KEY_ENTER:
         {
-            int okv = gmb_read_valid_ok(ctx, f);
+            int okv = read_field_rules(f) && gmb_read_valid_ok(ctx, f);
             if (f) f->err_active = okv ? 0 : 1;
             if (okv) {
                 if (ctx->active + 1 >= ctx->n_fields) ctx->state = GMB_READ_CONFIRMED;

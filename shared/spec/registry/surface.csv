@@ -465,6 +465,11 @@ procedure,DBF,SETREPLICATION,DbfSetReplication
 procedure,DBF,SETREPLICATION,DbfSetReplication
 procedure,DBF,SETREPLICATION,DbfSetReplication
 procedure,DBF,USED,Used
+procedure,FIELD,DATE,FieldDate
+procedure,FIELD,ERROR,FieldError
+procedure,FIELD,MASK,FieldMask
+procedure,FIELD,MONEY,FieldMoney
+procedure,FIELD,TEXT,FieldText
 procedure,FONTS,TTGLYPHS,TtGlyphsFunc
 procedure,FONTS,TTMETRICS,TtMetricsFunc
 procedure,FONTS,TTRENDER,TtRenderFunc

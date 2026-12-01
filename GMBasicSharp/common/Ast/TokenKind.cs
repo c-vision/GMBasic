@@ -2650,4 +2650,12 @@ public enum TokenKind
     FormDeclFind,
     FormDeclValue,
     FormDeclText,
+
+    // P7 blocco 9 — INPUT a campi: le regole dei quattro campi del riferimento
+    // (testo/maschera/valuta/data) come letture deterministiche `FIELD.*`.
+    FieldText,
+    FieldMask,
+    FieldMoney,
+    FieldDate,
+    FieldError,
 }

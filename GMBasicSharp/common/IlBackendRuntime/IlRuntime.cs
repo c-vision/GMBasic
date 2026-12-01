@@ -7762,6 +7762,21 @@ public static partial class IlRuntime
     public static double FormDeclValue(string? name) => CGfxGraphicsService.FormDeclValueNative(name ?? "");
     public static string FormDeclText(string? name) => CGfxGraphicsService.FormDeclTextNative(name ?? "");
 
+    /// <summary>INPUT a campi (P7 blocco 9): le REGOLE dei quattro campi del riferimento
+    /// (testo, maschera posizionale, importo, data) come letture PURE e deterministiche.
+    /// Motore unico `gmb_input_rules_*` del runtime C condiviso (§0bis) — lo stesso che
+    /// `@GET`/`READ` usa per convalidare il campo confermato. Rifiuto = "" (mai un esito
+    /// muto) e il motivo resta in <see cref="FieldError"/>.</summary>
+    public static string FieldText(string? text, string? allowed, double minlen, double maxlen)
+        => CGfxGraphicsService.FieldTextNative(text ?? "", allowed ?? "", (int)minlen, (int)maxlen);
+    public static string FieldMask(string? text, string? mask)
+        => CGfxGraphicsService.FieldMaskNative(text ?? "", mask ?? "");
+    public static string FieldMoney(string? text, double decimals)
+        => CGfxGraphicsService.FieldMoneyNative(text ?? "", (int)decimals);
+    public static string FieldDate(string? text, double century)
+        => CGfxGraphicsService.FieldDateNative(text ?? "", (int)century);
+    public static string FieldError() => CGfxGraphicsService.FieldErrorNative();
+
     private static string TextScreenOpName(int op) => op switch
     {
         1 => "ON",

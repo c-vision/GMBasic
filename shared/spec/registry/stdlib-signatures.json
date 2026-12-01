@@ -8250,6 +8250,115 @@
       ]
     },
     {
+      "ns": "FIELD",
+      "name": "DATE",
+      "fn": true,
+      "return": "string",
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "century",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FIELD",
+      "name": "ERROR",
+      "fn": true,
+      "return": "string",
+      "params": []
+    },
+    {
+      "ns": "FIELD",
+      "name": "MASK",
+      "fn": true,
+      "return": "string",
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "mask",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FIELD",
+      "name": "MONEY",
+      "fn": true,
+      "return": "string",
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "decimals",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
+      "ns": "FIELD",
+      "name": "TEXT",
+      "fn": true,
+      "return": "string",
+      "params": [
+        {
+          "name": "text",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "allowed",
+          "type": "string",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "minlen",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        },
+        {
+          "name": "maxlen",
+          "type": "int",
+          "optional": false,
+          "byRef": false,
+          "array": false
+        }
+      ]
+    },
+    {
       "ns": "FONTS",
       "name": "TTGLYPHS",
       "fn": true,

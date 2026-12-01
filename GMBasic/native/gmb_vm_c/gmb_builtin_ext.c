@@ -104,6 +104,8 @@ void gmb_bf_sprite_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out
 void gmb_bf_textscreen_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 /* P7 blocco 7 — LETTURE della UI dichiarativa (FORMDECL.*), stesso motore del runtime C. */
 void gmb_bf_formdecl_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
+/* P7 blocco 9 — INPUT a campi: regole dei campi (FIELD.*), stesso motore del runtime C. */
+void gmb_bf_field_read(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_setcredits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_702_credits(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
 void gmb_bf_704_c704(gmb_vm_t*, gmb_stack_entry_t*, int, int, gmb_builtin_out_t*, gmb_task_t*);
@@ -421,6 +423,11 @@ static const gmb_bf_impl_t gmb_bf_ext[] = {
     { 3967, gmb_bf_formdecl_read }, /* FORMDECLFIND(nome$) */
     { 3968, gmb_bf_formdecl_read }, /* FORMDECLVALUE(nome$) */
     { 3969, gmb_bf_formdecl_read }, /* FORMDECLTEXT(nome$) */
+    { 3970, gmb_bf_field_read }, /* FIELDTEXT(testo$, ammessi$, minlen, maxlen) */
+    { 3971, gmb_bf_field_read }, /* FIELDMASK(testo$, maschera$) */
+    { 3972, gmb_bf_field_read }, /* FIELDMONEY(testo$, decimali) */
+    { 3973, gmb_bf_field_read }, /* FIELDDATE(testo$, secolo) */
+    { 3974, gmb_bf_field_read }, /* FIELDERROR() */
     { 719, gmb_bf_714_c719 },
     { 840, gmb_bf_840_c840 },
     { 841, gmb_bf_840_c841 },

@@ -251,6 +251,11 @@ gmb_ide_tab_close
 gmb_ide_tab_count
 gmb_ide_tab_name
 gmb_ide_tab_open
+gmb_input_rules_date
+gmb_input_rules_error
+gmb_input_rules_mask
+gmb_input_rules_money
+gmb_input_rules_text
 gmb_key_pressed
 gmb_managed_window_append_line
 gmb_managed_window_box_at

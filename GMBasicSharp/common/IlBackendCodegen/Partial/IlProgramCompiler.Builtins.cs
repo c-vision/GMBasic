@@ -2102,6 +2102,27 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
                 EmitStringArg(expr.Args[0]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FormDeclText), typeof(string)));
                 break;
+            // P7 blocco 9 — INPUT a campi: regole PURE dei campi (`FIELD.*`). Un solo motore
+            // (gmb_input_rules_* del runtime C condiviso); rifiuto = "", motivo in FIELD.ERROR().
+            case TokenKind.FieldText:
+                EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.FieldText),
+                    typeof(string), typeof(string), typeof(double), typeof(double)));
+                break;
+            case TokenKind.FieldMask:
+                EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.FieldMask),
+                    typeof(string), typeof(string)));
+                break;
+            case TokenKind.FieldMoney:
+                EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.FieldMoney),
+                    typeof(string), typeof(double)));
+                break;
+            case TokenKind.FieldDate:
+                EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.FieldDate),
+                    typeof(string), typeof(double)));
+                break;
+            case TokenKind.FieldError:
+                EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.FieldError)));
+                break;
             case TokenKind.JoyCount: EmitNoArgBuiltinCall(expr, IlRuntimeJoyCountMethod); break;
             case TokenKind.JoyPresent: EmitJoySingleArgCall(expr, IlRuntimeJoyPresentMethod); break;
             case TokenKind.JoyName: EmitJoySingleArgCall(expr, IlRuntimeJoyNameMethod); break;

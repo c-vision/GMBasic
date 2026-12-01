@@ -1670,4 +1670,12 @@ MCPSERVERMARKETPLACELIST = 730, MCPSERVERMARKETPLACEGET = 731, MCPLISTTOOLSSERVE
     FORMDECLFIND = 3967,    // (nome$)     → gmb_form_decl_live_find (-1 se assente)
     FORMDECLVALUE = 3968,   // (nome$)     → gmb_form_decl_live_value (-1 se assente)
     FORMDECLTEXT = 3969,    // (nome$)     → gmb_form_decl_live_text (stringa)
+
+    // P7 blocco 9 — INPUT a campi: regole PURE dei quattro campi (motore unico
+    // gmb_input_rules_* del runtime C). Rifiuto = stringa vuota, motivo in FIELD.ERROR().
+    FIELDTEXT = 3970,       // (testo$, ammessi$, minlen, maxlen) → gmb_input_rules_text
+    FIELDMASK = 3971,       // (testo$, maschera$)               → gmb_input_rules_mask
+    FIELDMONEY = 3972,      // (testo$, decimali)                → gmb_input_rules_money
+    FIELDDATE = 3973,       // (testo$, secolo)                  → gmb_input_rules_date
+    FIELDERROR = 3974,      // ()                                → gmb_input_rules_error
 }
