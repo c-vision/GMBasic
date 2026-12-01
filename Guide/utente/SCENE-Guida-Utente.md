@@ -343,6 +343,11 @@ dominio.
 MiniTest: `shared/minitests/3d/scene_obj_addr.bas` (`CLEAR`, `FACE`, `OBJPOS o`, `OBJSHOW`,
 `OBJLIGHT`, id inesistente in `TRY`). Sample: `Samples3D/SceneObjects.bas`.
 
+Il sample stampa le misure della sua scena (due casse da 12 triangoli più una faccia singola):
+`tris= 25`, `objs= 3`, `drawn= 25`, `hide2= 13`, `dim1= 25`, `moved= 25`, `cleared= 0`,
+`rebuilt= 12`, `objs2= 1`. Valori identici sulle quattro gambe (`parity4 --gfx`: C99Native, IL,
+PCode, VM/C).
+
 ### `SCENE CAMERA x, y, z, yaw, pitch`
 
 `yaw` in **gradi**: `0` guarda verso `+z`, `90` verso `+x`. `pitch` in **gradi**, negativo =
