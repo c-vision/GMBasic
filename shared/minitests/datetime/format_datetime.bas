@@ -6,7 +6,7 @@
 ' DATESERIAL + TIMESERIAL (DATEVALUE restituisce solo la data, senza ora) per avere un
 ' oracolo deterministico su tutte e 4 le gambe.
 '
-' EXPECT: d=02/01/2026 03:04:05|date=02/01/2026|iso=2026-01-02T03:04:05|len= 19|month-end=31/01/2026|dtoc=01-02-2026|serial=46024.000000|pct=4602400.00%|tnum=0.127836|thms=03:04:05|numhms=18:00:00|halfhms=12:00:00
+' EXPECT: d=02/01/2026 03:04:05|date=02/01/2026|iso=2026-01-02T03:04:05|len= 19|month-end=31/01/2026|dtoc=01-02-2026|serial=46024.000000|pct=4602400.00%|tnum=0.127836|thms=03:04:05|numhms=18:00:00|halfhms=12:00:00|strdmy=15/06/2024|strhms=18:30:00
 IMPORT DATETIME
 
 SUB Main()
@@ -52,4 +52,10 @@ SUB Main()
   '     "00:00:00" e le gambe C "30/12/1899"; ora è identico sulle quattro gambe.
   PRINT "numhms="; FORMAT(45000.75, "HH:mm:ss")
   PRINT "halfhms="; FORMAT(0.5, "HH:mm:ss")
+
+  ' (10) STRINGA con maschera ORA: una stringa NON è un seriale e non si converte in
+  '      data — il testo si restituisce com'è (FormatUtils.FormatValue, canone 4 gambe).
+  '      Prima VM-C/C99 passavano il solo numero (0.0) e stampavano "00:00:00".
+  PRINT "strdmy="; FORMAT("15/06/2024", "HH:mm:ss")
+  PRINT "strhms="; FORMAT("18:30:00", "HH:mm:ss")
 END SUB

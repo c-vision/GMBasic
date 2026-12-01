@@ -1120,6 +1120,18 @@ gmb_string_t gmb_dt_timedollar(gmb_double_t oa);
 
 /* --- FORMAT(FormatUtils C#): mask numeriche e token data/ora --- */
 gmb_string_t gmb_format(gmb_double_t value, gmb_string_t format);
+/* FORMAT su un valore di KIND qualunque (parità con FormatUtils.FormatValue):
+ *   kind == GMB_FMT_STR  → `value_str` è il testo: una stringa non è un seriale, quindi
+ *                          NON si converte in data (canone delle 4 gambe);
+ *   kind == GMB_FMT_DATE → `value` è l'OADate: la maschera decide (numerica → seriale);
+ *   kind == GMB_FMT_NUM  → numero nudo: con una maschera data/ora si interpreta l'OADate.
+ * `gmb_format(v, f)` resta l'entry numerica (= gmb_fmt_value(v, f, GMB_FMT_NUM, NULL)).
+ * Nome `gmb_fmt_value` (non `gmb_format_value`): quel simbolo è già usato dalla VM/C
+ * con un'altra firma (`void gmb_format_value(char*, size_t, gmb_stack_entry_t)`). */
+#define GMB_FMT_NUM  0
+#define GMB_FMT_STR  1
+#define GMB_FMT_DATE 2
+gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gmb_string_t value_str);
 
 /* --- Builtin matematiche (Numerics C#) --- */
 gmb_double_t gmb_round(gmb_double_t value, gmb_int_t digits);

@@ -468,7 +468,20 @@ static int gmb_fmt_pick_section(double value, int n, int numeric) {
  * 5. altrimenti → val.ToString(fmt) standard .NET
  * ============================================================================ */
 gmb_string_t gmb_format(gmb_double_t value, gmb_string_t format) {
+    return gmb_fmt_value(value, format, GMB_FMT_NUM, (gmb_string_t){ NULL, 0, 1 });
+}
+
+gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gmb_string_t value_str) {
     const char* fmt = format.data ? format.data : "";
+
+    /* 0. STRINGA: una stringa non è un seriale — nessuna conversione in data, in nessun
+     *    ramo (parità FormatUtils.FormatValue: il ramo stringa non produce mai una data).
+     *    Prima `FORMAT("2026-06-15 18:30:00", "HH:mm:ss")` finiva in gmb_fmt_datetime
+     *    con value = 0.0 e stampava "00:00:00" (IL/PCode: "18:30:00"). Le maschere con
+     *    token data/ora non hanno significato su un testo: si restituisce il testo. */
+    if (kind == GMB_FMT_STR)
+        return gmb_string_alloc(value_str.data ? value_str.data : "");
+
     if (!fmt[0]) return gmb_double_to_string(value);
 
     /* 1. percentuale finale */

@@ -6860,7 +6860,19 @@ static void gmb_bf_295(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
                 fmtbuf = ((gmb_obj_string_t*)args[1].ref)->data;
             fmt.data = fmtbuf;
             fmt.length = strlen(fmtbuf);
-            gmb_string_t out = gmb_format(val, fmt);
+            /* KIND del PRIMO argomento: una stringa non è un seriale (canone 4 gambe, vedi
+             * gmb_fmt_value) e una data/ora si formatta dalla sua OADate. Prima si passava
+             * solo il numero: FORMAT("2026-06-15 18:30:00", "HH:mm:ss") dava "00:00:00". */
+            int kind = GMB_FMT_NUM;
+            gmb_string_t vstr = { NULL, 0, 1 };
+            if (argc >= 1 && args[0].type == 2 && args[0].ref) {
+                kind = GMB_FMT_STR;
+                vstr.data = ((gmb_obj_string_t*)args[0].ref)->data;
+                vstr.length = vstr.data ? strlen(vstr.data) : 0;
+            } else if (argc >= 1 && args[0].basic_type == GMB_BT_DATE) {
+                kind = GMB_FMT_DATE;
+            }
+            gmb_string_t out = gmb_fmt_value(val, fmt, kind, vstr);
             if (out.data)
             {
                 gmb_obj_string_t* s = gmb_str_alloc(out.data, (uint32_t)out.length);

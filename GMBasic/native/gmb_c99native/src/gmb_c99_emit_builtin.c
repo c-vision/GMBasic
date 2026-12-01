@@ -1881,8 +1881,26 @@ static int ma_sleepasync(ctx_t* c, gmb_expr_t** a, int n) {
 }
 static int ma_format(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 2) return 0;
-    sb_put(&c->out, "gmb_format((gmb_double_t)("); emit_num_operand(c, a[0]);
-    sb_put(&c->out, "), "); emit_str_operand(c, a[1]); sb_put(&c->out, ")");
+    /* KIND del primo argomento (parità FormatUtils.FormatValue): una STRINGA non è un
+     * seriale e non si converte in data (prima FORMAT("2026-06-15 18:30:00", "HH:mm:ss")
+     * dava "00:00:00" contro "18:30:00" di IL/PCode); una DATA usa la sua OADate. */
+    int t = etype(c, a[0]);
+    /* Primo argomento NUMERICO (o DATA come OADate): la firma `gmb_format` storica.
+     * Solo la STRINGA ha bisogno della variante tipo-aware: il suo valore non è un
+     * seriale e il testo viaggia in `value_str`. */
+    if (t != TY_STR) {
+        sb_put(&c->out, "gmb_format((gmb_double_t)(");
+        emit_num_operand(c, a[0]);
+        sb_put(&c->out, "), ");
+        emit_str_operand(c, a[1]);
+        sb_put(&c->out, ")");
+        return 1;
+    }
+    sb_put(&c->out, "gmb_fmt_value(0.0, ");
+    emit_str_operand(c, a[1]);
+    sb_put(&c->out, ", GMB_FMT_STR, ");
+    emit_str_operand(c, a[0]);
+    sb_put(&c->out, ")");
     return 1;
 }
 static int ma_round(ctx_t* c, gmb_expr_t** a, int n) {
