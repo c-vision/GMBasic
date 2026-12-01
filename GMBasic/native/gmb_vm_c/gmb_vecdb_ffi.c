@@ -18,6 +18,7 @@
  */
 #include "gmb_runtime.h"
 
+#include <setjmp.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -177,4 +178,59 @@ double ofx_vecdb_load_documents(const char* db, const char* coll, const char* pa
 const char* ofx_vecdb_gentest(const char* coll, const char* n_str, const char* types)
 {
     return vdb_ret_str(gmb_vectordb_gentest(coll, coll, n_str, types));
+}
+
+/* ── AI.VECTOR (namespace AI, stessi motori di VECTORDB) ──────────────────────────────
+ * Le funzioni `AI.*` di vettori/RAG hanno la stessa semantica di VECTORDB (motore rag C
+ * condiviso), tranne RAGCONTEXT/ASK/RERANK che hanno wrapper propri. Stanno qui perché
+ * `libgmb_bsp` è l'unica dylib FFI del namespace AI (come `Agent.inc`/`brains.inc`), e il
+ * runtime è la core condivisa: nessuna copia di stato. */
+
+/* RAGCONTEXT/ASK possono ALZARE un errore (senza provider embedding) e su IL/PCode la
+ * chiamata arriva via P/Invoke: un `gmb_raise_error` non gestito chiama exit(6) e
+ * ucciderebbe il processo (il runner xUnit: "arresto anomalo del processo host"). Al
+ * confine FFI l'errore diventa un VALORE ("ERROR: <messaggio>"), la convenzione già usata
+ * da LISTCOLLECTIONS: mai silenzio, mai morte del processo. Il testo è quello canonico
+ * (`gmb_err_description`), identico sulle 4 gambe. */
+static GMB_VDB_TLS jmp_buf g_ai_ctx_jmp;
+
+static char* ai_err_str(void)
+{
+    const char* d = gmb_err_description();
+    if (!d || !*d) d = "errore nel motore RAG";
+    size_t n = strlen(d) + 8;
+    char* e = (char*)malloc(n);
+    if (e) snprintf(e, n, "ERROR: %s", d);
+    return e;
+}
+
+const char* ofx_ai_ragcontext(const char* db, const char* coll, const char* query,
+                              int64_t topk, int64_t rerank, double min_evidence)
+{
+    volatile char* out = NULL;
+    jmp_buf* prev = gmb_err_set_handler(&g_ai_ctx_jmp);
+    if (setjmp(g_ai_ctx_jmp) == 0)
+        out = gmb_rag_context_sel(db, coll, query, (int)topk, (int)rerank, min_evidence);
+    else
+        out = ai_err_str();
+    gmb_err_set_handler(prev);
+    return vdb_ret_str((char*)out);
+}
+
+const char* ofx_ai_ask(const char* db, const char* coll, const char* question,
+                       int64_t topk, int64_t rerank, double min_evidence)
+{
+    volatile char* out = NULL;
+    jmp_buf* prev = gmb_err_set_handler(&g_ai_ctx_jmp);
+    if (setjmp(g_ai_ctx_jmp) == 0)
+        out = gmb_rag_ask_sel(db, coll, question, (int)topk, (int)rerank, min_evidence);
+    else
+        out = ai_err_str();
+    gmb_err_set_handler(prev);
+    return vdb_ret_str((char*)out);
+}
+
+const char* ofx_ai_rerank(const char* query, const char* json_results, int64_t top_k)
+{
+    return vdb_ret_str(gmb_ai_rerank(query, json_results, (int)top_k));
 }

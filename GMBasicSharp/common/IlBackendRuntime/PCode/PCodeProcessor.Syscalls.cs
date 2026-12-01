@@ -4364,8 +4364,8 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var id = AiVectorRuntime.EnsureCollection(db, coll, dims, fmt);
-                    task.PushRef((double)id);
+                    var id = Basic.IlBackend.IlRuntime.AiVectorEnsureCollection(db, coll, dims, fmt);
+                    task.PushRef(id);
                 }
                 catch { task.PushRef(-1.0); }
                 break;
@@ -4378,7 +4378,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var outcome = AiVectorRuntime.IndexText(db, coll, srcId, text);
+                    var outcome = Basic.IlBackend.IlRuntime.AiVectorIndexText(db, coll, srcId, text);
                     task.PushRef((double)outcome);
                 }
                 catch { task.PushRef(0.0); }
@@ -4393,7 +4393,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var outcome = AiVectorRuntime.IndexTextWithMetadata(db, coll, srcId, text, metaJson);
+                    var outcome = Basic.IlBackend.IlRuntime.AiVectorIndexMeta(db, coll, srcId, text, metaJson);
                     task.PushRef((double)outcome);
                 }
                 catch { task.PushRef(0.0); }
@@ -4411,7 +4411,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var json = AiVectorRuntime.SearchJson(db, coll, query, topK, hybrid != 0, filterJson);
+                    var json = Basic.IlBackend.IlRuntime.AiVectorSearch(db, coll, query, topK, hybrid, filterJson);
                     task.PushRef(json ?? "[]");
                 }
                 catch { task.PushRef("[]"); }
@@ -4423,8 +4423,8 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var purged = AiVectorRuntime.PurgeDeprecated(db, coll);
-                    task.PushRef((double)purged);
+                    var purged = Basic.IlBackend.IlRuntime.AiVectorPurgeDeprecated(db, coll);
+                    task.PushRef(purged);
                 }
                 catch { task.PushRef(0.0); }
                 break;
@@ -4435,7 +4435,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var count = AiVectorRuntime.CountEmbeddings(db, coll);
+                    var count = Basic.IlBackend.IlRuntime.AiVectorCountEmbeddings(db, coll);
                     task.PushRef((double)count);
                 }
                 catch { task.PushRef(0.0); }
@@ -4458,7 +4458,7 @@ internal sealed partial class PCodeProcessor
                 var srcId = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var coll = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                try { AiVectorRuntime.RemoveSource(db, coll, srcId); task.PushRef(12345.0); }
+                try { Basic.IlBackend.IlRuntime.AiVectorRemoveSource(db, coll, srcId); task.PushRef(12345.0); }
                 catch { task.PushRef(0.0); }
                 break;
             }
@@ -4469,7 +4469,7 @@ internal sealed partial class PCodeProcessor
                 var path = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var coll = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                try { var n = AiVectorRuntime.LoadDocuments(db, coll, path, pattern, metaJson); task.PushRef((double)n); }
+                try { var n = Basic.IlBackend.IlRuntime.AiVectorLoadDocuments(db, coll, path, pattern, metaJson); task.PushRef(n); }
                 catch { task.PushRef(0.0); }
                 break;
             }

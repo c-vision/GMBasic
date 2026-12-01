@@ -26,7 +26,6 @@ procedure,AI,ArtifactLink,AiArtifactLink
 procedure,AI,ArtifactList,AiArtifactList
 procedure,AI,ArtifactPut,AiArtifactPut
 procedure,AI,ArtifactRemove,AiArtifactRemove
-procedure,AI,Ask,AiVectorAsk
 procedure,AI,AskChain,AiAskChain
 procedure,AI,AskMulti,AiAskMulti
 procedure,AI,Backlinks,Backlinks
@@ -76,17 +75,13 @@ procedure,AI,ContextUsed,AiContextUsed
 procedure,AI,ContextValid,AiContextValid
 procedure,AI,ContextView,AiContextView
 procedure,AI,ContextViewDebug,AiContextViewDebug
-procedure,AI,Count,AiVectorCountEmbeddings
 procedure,AI,Credits,AiCredits
 procedure,AI,Discover,ProviderDiscover
 procedure,AI,DocExtract,AiDocExtract
 procedure,AI,DocFields,AiDocFields
-procedure,AI,Embed,AiVectorEmbed
 procedure,AI,Enrich,Enrich
-procedure,AI,EnsureCollection,AiVectorEnsureCollection
 procedure,AI,Fail,ProviderMarkFailed
 procedure,AI,FleetStats,AiFleetStats
-procedure,AI,GenTest,AiVectorGenTest
 procedure,AI,GetBase,AiGetBase
 procedure,AI,GetDefault,AiGetDefault
 procedure,AI,GetKey,AiGetKey
@@ -121,8 +116,6 @@ procedure,AI,ImageDetect,AiImageDetect
 procedure,AI,ImageEmbed,AiImageEmbed
 procedure,AI,ImageInfo,AiImageInfo
 procedure,AI,ImageResize,AiImageResize
-procedure,AI,IndexMeta,AiVectorIndexMeta
-procedure,AI,IndexText,AiVectorIndexText
 procedure,AI,Info,AiInfo
 procedure,AI,IngestWeb,AiIngestWeb
 procedure,AI,KgAddEdge,AiKgAddEdge
@@ -133,9 +126,7 @@ procedure,AI,LinkDangling,LinkDangling
 procedure,AI,LinkJson,LinkJson
 procedure,AI,LinksOut,LinksOut
 procedure,AI,List,AiList
-procedure,AI,ListCollections,AiVectorListCollections
 procedure,AI,Load,ProviderLoad
-procedure,AI,LoadDocuments,AiVectorLoadDocuments
 procedure,AI,McpCall,McpCall
 procedure,AI,McpListTools,McpListTools
 procedure,AI,McpListToolsServer,McpListToolsServer
@@ -183,12 +174,9 @@ procedure,AI,PluginsInfo,AiPluginInfo
 procedure,AI,PluginsList,AiPluginsList
 procedure,AI,Priority,AiPriority
 procedure,AI,Providers,AiKeys
-procedure,AI,PurgeDeprecated,AiVectorPurgeDeprecated
 procedure,AI,QaAnswer,QaAnswer
-procedure,AI,RagContext,AiVectorRagContext
 procedure,AI,RagContextMulti,AiRagContextMulti
 procedure,AI,Register,ProviderRegister
-procedure,AI,RemoveSource,AiVectorRemoveSource
 procedure,AI,ReplayClear,AiReplayClear
 procedure,AI,ReplayGet,AiReplayGet
 procedure,AI,ReplayList,AiReplayList
@@ -196,7 +184,6 @@ procedure,AI,ReplayRecord,AiReplayRecord
 procedure,AI,ReplayRun,AiReplayRun
 procedure,AI,ReplayStart,AiReplayStart
 procedure,AI,ReplayStop,AiReplayStop
-procedure,AI,Rerank,AiVectorRerank
 procedure,AI,ResetFailed,ProviderResetFailed
 procedure,AI,ResourceAvailable,AiResourceAvailable
 procedure,AI,ResourceGet,AiResourceGet
@@ -212,7 +199,6 @@ procedure,AI,RulesList,AiRulesList
 procedure,AI,RulesRemove,AiRulesRemove
 procedure,AI,RunHealthCheck,ProviderRunHealthCheck
 procedure,AI,Save,ProviderSave
-procedure,AI,Search,AiVectorSearch
 procedure,AI,SearchMulti,AiSearchMulti
 procedure,AI,SetActive,ProviderSetActive
 procedure,AI,SetCredits,ProviderSetCredits

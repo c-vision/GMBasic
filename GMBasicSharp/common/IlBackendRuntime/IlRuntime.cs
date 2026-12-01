@@ -11325,104 +11325,47 @@ public static double TextWidth(string s)
 
     // AI.EMBED è dichiarato ArrayType(SingleType()) → Single[] (float[]): ritornare double[]
     // causava "Unable to cast object of type 'System.Double[]' to type 'System.Single[]'".
+    //
+    // MOTORE: runtime C condiviso (`libgmb_runtime_core`) tramite `NativeVectorRuntime`. È la
+    // stessa istanza vista da `AI.*` via FFI (shared/include/ai.inc → libgmb_bsp) e dal VM/C:
+    // un solo provider/RAG, un solo DB `:memory:`. Prima questi metodi usavano
+    // `AiVectorRuntime` (SQLite managed) e il comando `AI RAG INDEX META` + la funzione
+    // `AI.SEARCH` lavoravano su due database diversi.
     public static float[] AiVectorEmbed(string text, double dims)
-        => Basic.AI.Rag.AiVectorRuntime.Embed(text, (int)dims);
+        => Basic.AI.Rag.NativeVectorRuntime.Embed(text, (int)dims);
     public static double AiVectorEnsureCollection(string db, string coll, double dims)
-    => AiVectorEnsureCollection(db, coll, dims, null);
+        => AiVectorEnsureCollection(db, coll, dims, null);
     public static double AiVectorEnsureCollection(string db, string coll, double dims, string? format)
-    { try { return Basic.AI.Rag.AiVectorRuntime.EnsureCollection(db, coll, (int)dims, format); } catch { return -1.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.EnsureCollection(db, coll, (int)dims, format);
     public static long AiVectorIndexText(string db, string coll, string sourceId, string text)
-    { try { return (long)Basic.AI.Rag.AiVectorRuntime.IndexText(db, coll, sourceId, text); } catch { return -1; } }
+        => Basic.AI.Rag.NativeVectorRuntime.IndexText(db, coll, sourceId, text);
     public static long AiVectorIndexMeta(string db, string coll, string sourceId, string text, string? metadata)
-    { try { return (long)Basic.AI.Rag.AiVectorRuntime.IndexTextWithMetadata(db, coll, sourceId, text, metadata); } catch { return -1; } }
+        => Basic.AI.Rag.NativeVectorRuntime.IndexMeta(db, coll, sourceId, text, metadata);
     public static double AiVectorRemoveSource(string db, string coll, string sourceId)
-    { try { Basic.AI.Rag.AiVectorRuntime.RemoveSource(db, coll, sourceId); return 1.0; } catch { return -1.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.RemoveSource(db, coll, sourceId);
     public static double AiVectorPurgeDeprecated(string db, string coll)
-    { try { return Basic.AI.Rag.AiVectorRuntime.PurgeDeprecated(db, coll); } catch { return 0.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.PurgeDeprecated(db, coll);
     public static long AiVectorCountEmbeddings(string db, string coll)
-    { try { return Basic.AI.Rag.AiVectorRuntime.CountEmbeddings(db, coll); } catch { return 0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.CountEmbeddings(db, coll);
     public static string AiVectorSearch(string db, string coll, string query, double topK, double hybrid, string? filterJson,
         double reranker = 1, double minEvidence = double.NaN, double explain = 0)
-    {
-        // Senza provider embedding attivo (es. sample admin) la ricerca dà lista vuota "[]" come
-        // il PCode (VECTORDB_SEARCH catch -> "[]"); prima l'eccezione propagava e interrompeva
-        // la gamba IL (VectorDbAdmin.bas).
-        try
-        {
-            var rk = Basic.AI.Rag.AiVectorRuntime.RerankerFor(reranker);
-            return Basic.AI.Rag.AiVectorRuntime.SearchJson(db, coll, query, (int)topK, hybrid != 0, filterJson,
-                reranker: rk, rerankEvidenceMin: minEvidence, explain: explain != 0, rerankEnabled: reranker != 0) ?? "[]";
-        }
-        catch { return "[]"; }
-    }
+        => Basic.AI.Rag.NativeVectorRuntime.SearchJson(db, coll, query, (int)topK, hybrid != 0, filterJson,
+            reranker, minEvidence, explain != 0);
     public static string AiVectorRagContext(string db, string coll, string query, double topK,
         double reranker = 1, double minEvidence = double.NaN)
-    {
-        var rk = Basic.AI.Rag.AiVectorRuntime.RerankerFor(reranker);
-        return Basic.AI.Rag.AiVectorRuntime.RagContext(db, coll, query, (int)topK,
-            reranker: rk, rerankEvidenceMin: minEvidence, rerankEnabled: reranker != 0);
-    }
+        => Basic.AI.Rag.NativeVectorRuntime.RagContext(db, coll, query, (int)topK, reranker, minEvidence);
     public static string AiVectorAsk(string db, string coll, string question, double topK,
         double reranker = 1, double minEvidence = double.NaN)
-    {
-        var rk = Basic.AI.Rag.AiVectorRuntime.RerankerFor(reranker);
-        return Basic.AI.Rag.AiVectorRuntime.Ask(db, coll, question, (int)topK,
-            reranker: rk, rerankEvidenceMin: minEvidence, rerankEnabled: reranker != 0);
-    }
-    public static double AiVectorLoadDocuments(string db, string coll, string path, string? glob, string? loader)
-    { try { return Basic.AI.Rag.AiVectorRuntime.LoadDocuments(db, coll, path, glob, loader); } catch { return -1.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.Ask(db, coll, question, (int)topK, reranker, minEvidence);
+    public static double AiVectorLoadDocuments(string db, string coll, string path, string? glob, string? metadataJson)
+        => Basic.AI.Rag.NativeVectorRuntime.LoadDocuments(db, coll, path, glob, metadataJson);
     public static string AiVectorRerank(string query, string jsonResults, double topK)
-    {
-        var k = (int)topK; if (k <= 0) k = 5;
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(jsonResults);
-            var root = doc.RootElement;
-            var hits = root.TryGetProperty("hits", out var h) ? h : default;
-            if (hits.ValueKind != System.Text.Json.JsonValueKind.Array) return jsonResults;
-            var results = new System.Collections.Generic.List<Basic.SQLite.Vector.VectorSearchResult>();
-            foreach (var hit in hits.EnumerateArray())
-            {
-                results.Add(new Basic.SQLite.Vector.VectorSearchResult(
-                    hit.TryGetProperty("chunkId", out var cid) ? cid.GetInt64() : 0,
-                    hit.TryGetProperty("documentId", out var did) ? did.GetInt64() : 0,
-                    hit.TryGetProperty("sourceId", out var sid) ? sid.GetString() ?? "" : "",
-                    hit.TryGetProperty("text", out var txt) ? txt.GetString() ?? "" : "",
-                    (hit.TryGetProperty("score", out var sc) && sc.TryGetSingle(out var f)) ? f : 0f,
-                    hit.TryGetProperty("modelVersion", out var mv) ? mv.GetString() ?? "" : "",
-                    hit.TryGetProperty("metadataJson", out var mj) ? mj.GetString() : null));
-            }
-            var reranker = Basic.Providers.ProviderServer.Instance.GetActiveReranker();
-            var reranked = Basic.SQLite.Vector.RerankerScoring.Rerank(reranker, query, results, k);
-            var sb = new System.Text.StringBuilder();
-            sb.Append("{\"status\":\"Success\",\"hits\":[");
-            for (var i = 0; i < reranked.Count; i++)
-            {
-                if (i > 0) sb.Append(',');
-                sb.Append(System.Text.Json.JsonSerializer.Serialize(reranked[i]));
-            }
-            sb.Append("]}");
-            return sb.ToString();
-        }
-        catch { return jsonResults; }
-    }
-
+        => Basic.AI.Rag.NativeVectorRuntime.Rerank(query, jsonResults, (int)topK);
     public static string AiVectorListCollections(string db)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.ListCollections(db); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-
+        => Basic.AI.Rag.NativeVectorRuntime.ListCollections(db);
     // ── GenTest (2026-09-15): testset sintetici da collection vettoriale (R3).
     public static string AiVectorGenTest(string collection, string n, string types)
-    {
-        try
-        {
-            var count = int.TryParse(n, out var c) ? c : 5;
-            return Basic.AI.Rag.AiVectorRuntime.GenTest(collection, count, types);
-        }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
+        => Basic.AI.Rag.NativeVectorRuntime.GenTest(collection, int.TryParse(n, out var c) ? c : 5, types);
 
     // ── Self-Consistency / Semantic Entropy — AI namespace.
     // Il backend gestito implementa lo stesso algoritmo in C# (Basic.AI.Uncertainty.SemanticEntropy);
@@ -12818,7 +12761,13 @@ public static double TextWidth(string s)
                 || string.Equals(role, "reranker", StringComparison.OrdinalIgnoreCase))
             {
                 prov.RegisterSource(name, role, kind, string.IsNullOrEmpty(configJson) ? null : configJson);
-                Basic.Providers.NativeProviderRuntime.SyncActive(NormalizeRole(role), name);
+                /* Solo REGISTRAZIONE nel registry C (nessuna attivazione): `AI REGISTER`
+                 * registra ma NON attiva (ProviderServer.Register, parità C — il pin
+                 * esplicito lo fa `AI SET ACTIVE`). Prima si chiamava SyncActive e su IL
+                 * il provider risultava già attivo dopo REGISTER, mentre sulle gambe C no
+                 * (VectorProviderFailover: la ricerca trovava documenti solo su IL). */
+                Basic.Providers.NativeProviderRuntime.Register(NormalizeRole(role), name, kind ?? "",
+                    string.IsNullOrEmpty(configJson) ? "{}" : configJson);
                 return 1.0;
             }
             prov.RegisterFromJson(NormalizeRole(role), name, kind, configJson);

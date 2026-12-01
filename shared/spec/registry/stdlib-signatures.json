@@ -545,56 +545,6 @@
     },
     {
       "ns": "AI",
-      "name": "Ask",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "question",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "topK",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "reranker",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "minEvidence",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
       "name": "AskChain",
       "fn": true,
       "return": "string",
@@ -1441,28 +1391,6 @@
     },
     {
       "ns": "AI",
-      "name": "Count",
-      "fn": true,
-      "return": "long",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
       "name": "Credits",
       "fn": true,
       "return": "int",
@@ -1558,28 +1486,6 @@
     },
     {
       "ns": "AI",
-      "name": "Embed",
-      "fn": true,
-      "return": "SINGLE[]",
-      "params": [
-        {
-          "name": "text",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "dimensions",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
       "name": "Enrich",
       "fn": true,
       "return": "string",
@@ -1595,35 +1501,6 @@
           "name": "mode",
           "type": "string",
           "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
-      "name": "EnsureCollection",
-      "fn": true,
-      "return": "long",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "dimensions",
-          "type": "double",
-          "optional": true,
           "byRef": false,
           "array": false
         }
@@ -1650,35 +1527,6 @@
       "fn": true,
       "return": "string",
       "params": []
-    },
-    {
-      "ns": "AI",
-      "name": "GenTest",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "collection",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "n",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "types",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
     },
     {
       "ns": "AI",
@@ -2237,85 +2085,6 @@
     },
     {
       "ns": "AI",
-      "name": "IndexMeta",
-      "fn": true,
-      "return": "long",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "sourceId",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "text",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "metadataJson",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
-      "name": "IndexText",
-      "fn": true,
-      "return": "long",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "sourceId",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "text",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
       "name": "Info",
       "fn": true,
       "return": "string",
@@ -2494,21 +2263,6 @@
     },
     {
       "ns": "AI",
-      "name": "ListCollections",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
       "name": "Load",
       "fn": true,
       "return": "double",
@@ -2517,49 +2271,6 @@
           "name": "path",
           "type": "string",
           "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
-      "name": "LoadDocuments",
-      "fn": true,
-      "return": "long",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "path",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "pattern",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "metadataJson",
-          "type": "string",
-          "optional": true,
           "byRef": false,
           "array": false
         }
@@ -3326,28 +3037,6 @@
     },
     {
       "ns": "AI",
-      "name": "PurgeDeprecated",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
       "name": "QaAnswer",
       "fn": true,
       "return": "string",
@@ -3368,56 +3057,6 @@
         },
         {
           "name": "window",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
-      "name": "RagContext",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "query",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "topK",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "reranker",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "minEvidence",
           "type": "double",
           "optional": true,
           "byRef": false,
@@ -3490,35 +3129,6 @@
         },
         {
           "name": "configJson",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
-      "name": "RemoveSource",
-      "fn": true,
-      "return": "double",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "sourceId",
           "type": "string",
           "optional": false,
           "byRef": false,
@@ -3613,35 +3223,6 @@
       "fn": true,
       "return": "double",
       "params": []
-    },
-    {
-      "ns": "AI",
-      "name": "Rerank",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "query",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "json",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "topK",
-          "type": "double",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
     },
     {
       "ns": "AI",
@@ -3845,77 +3426,6 @@
           "name": "path",
           "type": "string",
           "optional": false,
-          "byRef": false,
-          "array": false
-        }
-      ]
-    },
-    {
-      "ns": "AI",
-      "name": "Search",
-      "fn": true,
-      "return": "string",
-      "params": [
-        {
-          "name": "db",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "coll",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "query",
-          "type": "string",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "topK",
-          "type": "double",
-          "optional": false,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "hybrid",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "filter",
-          "type": "string",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "reranker",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "minEvidence",
-          "type": "double",
-          "optional": true,
-          "byRef": false,
-          "array": false
-        },
-        {
-          "name": "explain",
-          "type": "double",
-          "optional": true,
           "byRef": false,
           "array": false
         }

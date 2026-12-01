@@ -1,15 +1,13 @@
 {
-  "count": 1003,
+  "count": 989,
   "namespaces": 51,
-  "distinctTokenKinds": 910,
+  "distinctTokenKinds": 896,
   "namesInMultipleNamespaces": 75,
   "namesInMultipleNamespacesSample": [
-    "Count",
     "Info",
     "Load",
     "Priority",
     "Register",
-    "Search",
     "STORE",
     "CREATE",
     "GET",
@@ -20,10 +18,12 @@
     "Format",
     "Open",
     "Parse",
+    "Search",
     "Validate",
     "CTOD",
     "DTOC",
-    "STRTI"
+    "STRTI",
+    "TI"
   ],
   "sameNsNameDifferentKinds": []
 }

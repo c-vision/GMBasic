@@ -23,7 +23,9 @@ PUBLIC FUNCTION EMBED(text AS STRING, OPTIONAL dimensions AS LONG = 0) AS ARRAY 
     DIM n AS LONG
     n = SXF_EMBED_N(text, dimensions)
     IF n <= 0 THEN
-        DIM vuoto(0) AS SINGLE
+        ' Nessun embedding (provider non configurato / errore): array VUOTO (UBOUND -1),
+        ' non un vettore finto di 1 elemento. Semantica unica sulle 4 gambe.
+        DIM vuoto() AS SINGLE
         RETURN vuoto
     END IF
     DIM o(n - 1) AS SINGLE

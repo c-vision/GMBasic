@@ -4006,7 +4006,16 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
              * (cc: incompatible type; StringsExamples.bas). */
             int split_like = s->value && s->value->kind == GMB_EXPR_CALL
                              && (s->value->tk == GMB_TOK_Split || s->value->tk == GMB_TOK_ATokens);
-            if (s->value && s->value->kind == GMB_EXPR_CALL && !split_like
+            /* `AI.Embed(...)`/`VECTORDB.Embed(...)`: il nome è un TokenKind builtin (la
+             * tabella `tk_returns_list` lo classificherebbe LISTA) ma la funzione è un
+             * MODULO FFI (`shared/include/ai.inc`/`vectordb.inc`) che ritorna un array
+             * nativo (ABI void + canale). La funzione utente VINCE sul tokenkind: senza,
+             * `_x = AI.EMBED(...)` dichiarava gmb_list_t e l'assegnazione di double*
+             * non compilava (MiniTest ai_all). La qualifica di namespace (`AI.`) è
+             * ammessa: user_fn_ret_arr risolve sul nome nudo e sull'arità. */
+            int ufn_arr = s->value && s->value->kind == GMB_EXPR_CALL && s->value->var
+                          && user_fn_ret_arr(c, s->value->var, s->value->nargs);
+            if (s->value && s->value->kind == GMB_EXPR_CALL && !split_like && !ufn_arr
                 && !(s->value->tk == GMB_TOK_ReadLinesFunc && tv->is_array && tv->dyn_len && tv->type == TY_STR)
                 && (!tv->is_array || (tv->dyn_len && !tv->gkind && !tv->matrix))) {
                 int es0 = 0;
@@ -4028,9 +4037,7 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
             }
             /* a = <FUNCTION utente AS ARRAY OF …>(...): l'assegnazione SOSTITUISCE l'array
              * (parità IL/VM-C) → la var diventa dinamica (`double*` + `_len`). */
-            if (s->value && s->value->kind == GMB_EXPR_CALL
-                && s->value->var && !strchr(s->value->var, '.')
-                && user_fn_ret_arr(c, s->value->var, s->value->nargs)
+            if (s->value && s->value->kind == GMB_EXPR_CALL && ufn_arr
                 && !tv->coll_handle && !tv->gkind && !tv->boxed_val && !tv->vclass[0]
                 && !is_param_of_cur(c, s->target)) {
                 tv->is_array = 1; tv->dyn_len = 1; tv->ndims = 1; tv->matrix = 0; tv->jagged = 0;
