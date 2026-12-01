@@ -280,6 +280,14 @@ public sealed partial class IlProgramCompiler
 
     private void EmitPrintStatement(PrintStmt stmt)
     {
+        // PRINT USING <fmt>; v1; v2 …: il formattatore a campi è nel runtime condiviso
+        // (IlRuntime.PrintUsing → gmb_print_using_format); la riga formattata si stampa con la
+        // stessa via di una stringa, quindi printer/console/video e staging sono quelli di PRINT.
+        if (stmt.Using is not null)
+        {
+            EmitPrintUsingStatement(stmt);
+            return;
+        }
         // Staging per-statement: il parziale non deve sopravvivere a un errore durante la
         // valutazione di un argomento (canone: scartare, parità PCode/VM-C/C99).
         _il.Emit(OpCodes.Call, IlRuntimePrintStageBeginMethod);
@@ -406,6 +414,67 @@ public sealed partial class IlProgramCompiler
         _il.Emit(OpCodes.Brtrue, skipNewLine);
         _il.Emit(OpCodes.Call, IlRuntimePrintNewLineDispatchMethod);
         _il.MarkLabel(skipNewLine);
+        _il.Emit(OpCodes.Ldc_I4_1);
+        _il.Emit(OpCodes.Call, IlRuntimePrintStageEndMethod);
+    }
+
+    /// <summary>PRINT USING formato$; v1; v2 … — formattazione a campi con il motore del
+    /// runtime condiviso (`gmb_print_using_format`, via IlRuntime.PrintUsing). Formato e valori
+    /// diventano un object[] (stringa o numero lo decide il VALORE); la riga risultante si
+    /// scrive come una stringa e il newline si sopprime con ';'/',' finale, come su PRINT.
+    /// Un formato/valori incoerenti sollevano l'errore BASIC del motore (catturabile).</summary>
+    private void EmitPrintUsingStatement(PrintStmt stmt)
+    {
+        var valueCount = 0;
+        foreach (var a in stmt.Arguments) if (a.Expression is not null) valueCount++;
+        var textLocal = _il.DeclareLocal(typeof(string));
+
+        _il.Emit(OpCodes.Call, IlRuntimePrintStageBeginMethod);
+        EmitExpression(stmt.Using!);
+        EmitDynamicValueBox(stmt.Using!);
+        _il.Emit(OpCodes.Ldc_I4, valueCount);
+        _il.Emit(OpCodes.Newarr, typeof(object));
+        var slot = 0;
+        foreach (var a in stmt.Arguments)
+        {
+            if (a.Expression is null) continue;
+            _il.Emit(OpCodes.Dup);
+            _il.Emit(OpCodes.Ldc_I4, slot++);
+            EmitExpression(a.Expression);
+            EmitDynamicValueBox(a.Expression);
+            _il.Emit(OpCodes.Stelem_Ref);
+        }
+        _il.Emit(OpCodes.Call, IlRuntimePrintUsingMethod);
+        _il.Emit(OpCodes.Stloc, textLocal);
+
+        EmitLoadConsoleService();
+        _il.Emit(OpCodes.Ldloc, textLocal);
+        EmitPrinterWrite(stmt.Token.Position, newLine: false);
+        var skipVideo = _il.DefineLabel();
+        var afterVideo = _il.DefineLabel();
+        _il.Emit(OpCodes.Call, IlPrinterOnlyMethod);
+        _il.Emit(OpCodes.Brtrue, skipVideo);
+        _il.Emit(OpCodes.Call, IlRuntimePrintDispatchMethod);
+        _il.Emit(OpCodes.Pop); // console scartato (PrintDispatch ha consumato la stringa)
+        _il.Emit(OpCodes.Br, afterVideo);
+        _il.MarkLabel(skipVideo);
+        _il.Emit(OpCodes.Pop); // testo NON stampato a video (DEVICE=PRINTER)
+        _il.Emit(OpCodes.Pop); // console scartata
+        _il.MarkLabel(afterVideo);
+
+        var holds = stmt.Arguments.Length > 0
+            && stmt.Arguments[^1] is { Expression: null, Separator: ";" or "," };
+        if (!holds)
+        {
+            _il.Emit(OpCodes.Ldstr, "");
+            _il.Emit(OpCodes.Ldc_I4_1);
+            _il.Emit(OpCodes.Call, IlWritePrinterMethod);
+            _il.Emit(OpCodes.Call, IlPrinterOnlyMethod);
+            var skipNewLine = _il.DefineLabel();
+            _il.Emit(OpCodes.Brtrue, skipNewLine);
+            _il.Emit(OpCodes.Call, IlRuntimePrintNewLineDispatchMethod);
+            _il.MarkLabel(skipNewLine);
+        }
         _il.Emit(OpCodes.Ldc_I4_1);
         _il.Emit(OpCodes.Call, IlRuntimePrintStageEndMethod);
     }

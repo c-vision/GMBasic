@@ -651,6 +651,10 @@ public enum SysCall : ushort
     TEXTSCREEN_WRITE = 548,  // (testo$)      → gmb_gfx_textscreen_write
     TEXTSCREEN_SCROLL = 549, // (righe)       → gmb_gfx_textscreen_scroll
     TEXTSCREEN_RENDER = 550, // ()            → gmb_gfx_textscreen_render
+    // P7 blocco 5 — PRINT USING: (formato, v1..vn, n) → riga formattata (STRINGA sullo stack).
+    // Il formattatore a campi è uno solo (gmb_print_using.c, runtime condiviso): PCodeVM e VM/C
+    // chiamano rispettivamente IlRuntime.PrintUsing e gmb_print_using_stmt.
+    PRINT_USING = 551,       // (fmt, v1..vn, n) → stringa formattata
 }
 
 /// <summary>

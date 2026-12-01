@@ -4401,11 +4401,24 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         cc_syscall(c, 529 /* GMB_SC_MEMORY_POKE */, 2);
         return;
     case GMB_STMT_PRINT: {
-        /* PRINT USING: il formattatore a campi è nel runtime condiviso (§0bis) e su questa
-         * gamba non è ancora collegato. Errore ESPLICITO in compilazione, non una stampa
-         * senza formato: meglio un programma che non compila di uno che mente. */
+        /* PRINT USING <fmt>; v1; v2 … (P7 blocco 5): formato + valori + conteggio, poi la syscall
+         * che restituisce la riga formattata dal formattatore a campi del runtime condiviso
+         * (gmb_print_using_stmt, §0bis). La stampa riusa gli opcode di PRINT (OP_PRINT_LINE /
+         * OP_PRINT_VALUE + OP_PRINT_FLUSH): newline, staging e routing restano quelli canonici. */
         if (s->print_using) {
-            cc_err(c, "PRINT USING non ancora supportato su questa gamba (C99Native sì)");
+            int nv = 0;
+            cc_expr(c, s->print_using);
+            if (c->error) return;
+            for (int i = 0; i < s->nprint; i++) {
+                if (s->print_args && s->print_args[i]) cc_expr(c, s->print_args[i]);
+                else { int z = cc_add_const(c, GMB_CCONST_DOUBLE, 0.0, NULL); cc_byte(c, GMB_OP_PUSH_CONST); cc_u16(c, z); }
+                if (c->error) return;
+                nv++;
+            }
+            { int zc = cc_add_const(c, GMB_CCONST_DOUBLE, (double)nv, NULL); cc_byte(c, GMB_OP_PUSH_CONST); cc_u16(c, zc); }
+            cc_syscall(c, 551 /* GMB_SC_PRINT_USING */, nv + 1);
+            if (s->print_hold) { cc_byte(c, GMB_OP_PRINT_VALUE); cc_byte(c, GMB_OP_PRINT_FLUSH); }
+            else cc_byte(c, GMB_OP_PRINT_LINE);
             return;
         }
         if (s->nprint == 0) { cc_byte(c, GMB_OP_PRINT_NEWLINE); break; }

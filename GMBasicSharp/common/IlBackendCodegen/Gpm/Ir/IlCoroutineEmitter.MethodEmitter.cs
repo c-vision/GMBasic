@@ -150,6 +150,9 @@ internal sealed partial class MethodEmitter
             typeof(IlRuntime).GetMethod(nameof(IlRuntime.PrintStageBegin))!;
         private static readonly MethodInfo PrintStageEndMethod =
             typeof(IlRuntime).GetMethod(nameof(IlRuntime.PrintStageEnd), [typeof(bool)])!;
+        // PRINT USING: formattatore a campi del runtime condiviso (gmb_print_using_format).
+        private static readonly MethodInfo PrintUsingMethod =
+            typeof(IlRuntime).GetMethod(nameof(IlRuntime.PrintUsing), [typeof(object), typeof(object[])])!;
 
         private static readonly ConstructorInfo ChannelInfoCtor =
             typeof(ChannelInfo).GetConstructor(new[] { typeof(int) })!;
@@ -898,6 +901,33 @@ internal sealed partial class MethodEmitter
                     break;
                 case PrintStmt p:
                     _il.Emit(OpCodes.Call, PrintStageBeginMethod);
+                    if (p.Using is { } pUsing)
+                    {
+                        // PRINT USING nel v2: formato + valori → riga formattata dal runtime
+                        // condiviso (IlRuntime.PrintUsing), poi la stampa di PrintValue(string).
+                        EmitExprObject(pUsing);
+                        var uvCount = 0;
+                        foreach (var ua in p.Arguments) if (ua.Expression is not null) uvCount++;
+                        _il.Emit(OpCodes.Ldc_I4, uvCount);
+                        _il.Emit(OpCodes.Newarr, typeof(object));
+                        var uvSlot = 0;
+                        foreach (var ua in p.Arguments)
+                        {
+                            if (ua.Expression is not { } uex) continue;
+                            _il.Emit(OpCodes.Dup);
+                            _il.Emit(OpCodes.Ldc_I4, uvSlot++);
+                            EmitExprObject(uex);
+                            _il.Emit(OpCodes.Stelem_Ref);
+                        }
+                        _il.Emit(OpCodes.Call, PrintUsingMethod);
+                        _il.Emit(OpCodes.Call, PrintValueMethod);
+                        var uholds = p.Arguments.Length > 0
+                            && p.Arguments[^1] is { Expression: null, Separator: ";" or "," };
+                        if (!uholds) _il.Emit(OpCodes.Call, PrintNewLineMethod);
+                        _il.Emit(OpCodes.Ldc_I4_1);
+                        _il.Emit(OpCodes.Call, PrintStageEndMethod);
+                        break;
+                    }
                     for (var i = 0; i < p.Arguments.Length; i++)
                     {
                         var arg = p.Arguments[i];

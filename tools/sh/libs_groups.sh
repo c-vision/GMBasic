@@ -64,7 +64,7 @@ libs_group_pick() {
         # dalle 22:02) vs `gmb_vm_host` ricostruito → dyld "Symbol not found" per CHIUNQUE
         # riusasse quella cache, cioè la VM/C non partiva più.
         case "$f" in
-          libgmb_boot.*|libgmb_3d.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
+          libgmb_boot.*|libgmb_3d.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_print_using.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
           libgmb_torch*) ;;                          # wrapper torch: vive col componente `torch` (libtorch è external)
           libgmb_*|gmb_sql_*) ;;                     # nostro ma non in runtime
           libgmbamqp.*|libgmbgrpc.*|libgmbkafka.*|libgmbmqtt.*|libgmbnats.*|libgmbprotobuf.*|libgmbmedia.*) ;;  # gruppo `ffi`
@@ -78,7 +78,7 @@ libs_group_pick() {
         # → tenerli separati rendeva i bundle NON autoconsistenti (gate libs_bundle_selfcheck).
         # `boot` sta qui perché è la prima lib che serve (il C# la carica per risolvere le altre).
         case "$f" in
-          libgmb_boot.*|libgmb_3d.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
+          libgmb_boot.*|libgmb_3d.*|libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_print_using.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*|libllmcodec_*|libllmtoken.*|libllmengine_moe_stream.*|libgmb_codec_*) echo "$f";;
         esac;;
       ffi)
         # Shim FFI delle nostre lib (gmbsuite): caricate a runtime con `DECLARE … LIB "<nome>"`
@@ -114,7 +114,7 @@ libs_group_pick() {
           libgmb_boot.*) echo "$f";;
         esac;;
       core) case "$f" in
-          libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_3d.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*) echo "$f";;
+          libgmb_ai_llm.*|libgmb_ai_modelio.*|libgmb_3d.*|libgmb_torch*|libgmb_tray.*|libgmb_pkg.*|libgmb_gfx.*|libgmb_screen.*|libgmb_peek.*|libgmb_print_using.*|libgmb_compress.*|libgmb_grep.*|libgmbclm.*|gmb_sql_*) echo "$f";;
         esac;;
       support) case "$f" in
           libgmb_*|gmb_sql_*|libllm*|libllama*|libggml*|libmtmd*|mlx.metallib|libtorch*|libc10*|libomp*) ;;

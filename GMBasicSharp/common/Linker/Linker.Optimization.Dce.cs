@@ -131,6 +131,9 @@ public static partial class Linker
                     {
                         if (arg.Expression != null) CollectReferencedSymbols(arg.Expression, reachableSymbols, worklist);
                     }
+                    /* PRINT USING: anche il FORMATO è un'espressione (una variabile usata solo
+                     * lì non deve essere eliminata come "non referenziata"). */
+                    if (printStmt.Using != null) CollectReferencedSymbols(printStmt.Using, reachableSymbols, worklist);
                     break;
 
                 case ReturnStmt returnStmt:

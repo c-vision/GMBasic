@@ -90,10 +90,10 @@ parte sotto «ciò che c'è» gira.
 | Collisione **per pixel opaco** | `gmb_gfx_collide_pixels` (stessa soglia di opacità del renderer) | ◐ | superficie BASIC: oggi il linguaggio usa l'AABB |
 | Text screen 80×25 a celle | modello `textscreen` (set/write/render) | ✔ | superficie BASIC `TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture `TEXTSCREENON/COLS/ROWS/X/Y/CHAR/FG/BG` sulle quattro gambe (2026-11-30); `TEXTSCREEN RENDER` è esplicito e disegna sulla pagina attiva, errori di scrittura = `ERR 5`, letture fuori griglia = `-1` |
 | `GFX DRAW` (GW-BASIC) | `DRAW` con `M/U/D/L/R/E/F/G/H/C/P/B/N`, `S` (scala in quarti), `A` (angolo) | ◐ | `X` (esecuzione di sotto-stringa) |
-| `DESIGN` / `@` | `DESIGN` (righe ASCII, palette) | ◐ collegata su C99Native | le altre gambe ([DESIGN-Guida-Utente.md](../Guide/utente/DESIGN-Guida-Utente.md)) |
-| `PRINT USING` / `FORMAT$` | formattatore a campi nel motore | ◐ | superficie BASIC |
+| `DESIGN` / `@` | `DESIGN` (righe ASCII, palette) | ✔ | nulla per `DESIGN`: è a parità quattro gambe (`DESIGN id, righe$`, MiniTest `graphics/design.bas`, sample `PrintUsingDemo.bas`, [DESIGN-Guida-Utente.md](../Guide/utente/DESIGN-Guida-Utente.md)); `@` (disegno inline) non ha semantica documentata |
+| `PRINT USING` / `FORMAT$` | formattatore a campi nel motore | ✔ | nulla: `PRINT USING <fmt>; v1; v2 …` è a parità quattro gambe (MiniTest `strings/print_using.bas`, sample `PrintUsingDemo.bas`, [PRINT-USING-Guida-Utente.md](../Guide/utente/PRINT-USING-Guida-Utente.md)); `^^^^` resta un errore dichiarato, l'esponenziale si fa con `FORMAT$` |
 | `INPUT` a campi | campo testo/mask/valuta, … | ✔ | nulla |
-| `PEEK`/`POKE`/`PEKS` di memoria | `PEEK`/`POKE` (memoria) collegati su C99Native | ◐ | le altre gambe ([PEEK-Guida-Utente.md](../Guide/utente/PEEK-Guida-Utente.md), [POKE-Guida-Utente.md](../Guide/utente/POKE-Guida-Utente.md)) |
+| `PEEK`/`POKE`/`PEKS` di memoria | `PEEK`/`POKE` (memoria virtuale di 64 KB) | ✔ | nulla per `PEEK`/`POKE`: a parità quattro gambe (MiniTest `memory/peek_poke.bas`, sample `PrintUsingDemo.bas`, [PEEK-Guida-Utente.md](../Guide/utente/PEEK-Guida-Utente.md), [POKE-Guida-Utente.md](../Guide/utente/POKE-Guida-Utente.md)); `PEKS` non ha semantica documentata |
 | `JSON` (14 operazioni) | namespace `JSON` (9 procedure) | ✔ | le operazioni non coperte si compongono con quelle presenti |
 | `SCREENSHOT` composto | `gmb_gfx_save_screen_png` + `gmb_layers_screenshot` | ✔ | nulla |
 | UI dichiarativa (label, button, …) | modello form/widget **imperativo** completo | ◐ | descrizione dichiarativa sopra il modello |

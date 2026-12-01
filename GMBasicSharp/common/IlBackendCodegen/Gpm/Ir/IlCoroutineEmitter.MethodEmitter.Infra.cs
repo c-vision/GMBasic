@@ -108,6 +108,7 @@ internal sealed partial class MethodEmitter
                     }
                     break;
                 case PrintStmt p:
+                    if (p.Using is { } pu) WalkExpr(pu, use);
                     foreach (var a in p.Arguments) if (a.Expression is { } ex) WalkExpr(ex, use);
                     break;
                 case CPrintStmt cp:

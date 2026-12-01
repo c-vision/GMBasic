@@ -7636,6 +7636,40 @@ public static partial class IlRuntime
                 "DESIGN: " + error);
     }
 
+    // ── PRINT USING: formattatore a CAMPI del runtime condiviso (gmb_print_using.c) ─────────
+    /// <summary>`PRINT USING formato$; v1; v2 …`: formattazione a campi (###, .##, ',', +/-, $$,
+    /// **, &amp;, !, \...\, _). Le regole restano UNA sola sede — `gmb_print_using_format` nel
+    /// runtime C condiviso (§0bis): qui si passano i VALORI (stringa o numero lo decide il
+    /// valore, come `gmb_print_using_stmt` sul lato C) e si traduce il rifiuto in errore BASIC
+    /// catturabile, mai una stampa senza formato.</summary>
+    public static string PrintUsing(object? format, object?[]? values)
+    {
+        var fmt = format?.ToString() ?? string.Empty;
+        int n = values?.Length ?? 0;
+        var kinds = new int[n];
+        var strs = new string?[n];
+        var nums = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            var v = values![i];
+            if (v is string s) { kinds[i] = 1; strs[i] = s; continue; }
+            kinds[i] = 0;
+            nums[i] = v switch
+            {
+                null => 0.0,
+                bool b => b ? 1.0 : 0.0,
+                DateTime dt => dt.ToOADate(),   /* seriale OADate: lo stesso delle altre gambe */
+                IConvertible c => c.ToDouble(System.Globalization.CultureInfo.InvariantCulture),
+                _ => 0.0
+            };
+        }
+        var text = NativePrintUsing.Format(fmt, kinds, strs, nums, out var error);
+        if (text is null)
+            throw new BasicException(ErrorCode.IllegalFunctionCall, SourcePosition.Unknown,
+                "PRINT USING: " + (string.IsNullOrEmpty(error) ? "formato o valori non validi" : error));
+        return text;
+    }
+
     /// <summary>DRAW … (P7 blocco 6): il turtle è UNO, nel runtime C condiviso; qui si passano
     /// le STRING GLOBALI del programma (nome, valore) perché `X&lt;var$&gt;` le possa eseguire.
     /// Le locali non sono visibili su nessuna gamba (il chunk trasporta solo global_names).

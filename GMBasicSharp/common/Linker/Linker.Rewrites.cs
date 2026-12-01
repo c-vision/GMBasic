@@ -1224,7 +1224,8 @@ public static partial class Linker
                 ReturnStmt n => [n.Value],
                 IfStmt n => n.IfClauses.SelectMany(c => new AstNode[] { c.Condition }.Concat(c.Statements))
                     .Concat(n.ElseClause?.Statements ?? Enumerable.Empty<AstNode>()),
-                PrintStmt n => n.Arguments.Where(a => a.Expression != null).Select(a => a.Expression),
+                PrintStmt n => n.Arguments.Where(a => a.Expression != null).Select(a => a.Expression)
+                    .Concat(n.Using is null ? Enumerable.Empty<Expr>() : [n.Using]),
                 ForStmt n => [n.Variable, n.Start, n.End, n.Step],
                 ForEachStmt n => new AstNode[] { n.Collection }.Concat(n.Body),
                 ExpressionStmt n => [n.Expression],
@@ -1338,7 +1339,8 @@ public static partial class Linker
                 ReturnStmt n => [n.Value],
                 IfStmt n => n.IfClauses.SelectMany(c => new AstNode[] { c.Condition }.Concat(c.Statements))
                     .Concat(n.ElseClause?.Statements ?? Enumerable.Empty<AstNode>()),
-                PrintStmt n => n.Arguments.Where(a => a.Expression != null).Select(a => a.Expression),
+                PrintStmt n => n.Arguments.Where(a => a.Expression != null).Select(a => a.Expression)
+                    .Concat(n.Using is null ? Enumerable.Empty<Expr>() : [n.Using]),
                 ForStmt n => [n.Variable, n.Start, n.End, n.Step],
                 ForEachStmt n => new AstNode[] { n.Collection }.Concat(n.Body),
                 ExpressionStmt n => [n.Expression],
@@ -5173,7 +5175,8 @@ public static partial class Linker
                     ..s.Arguments.Select(a => a.Expression != null
                         ? a with { Expression = RewriteExpression(a.Expression, context, program) }
                         : a)
-                ]
+                ],
+                Using = s.Using is null ? null : RewriteExpression(s.Using, context, program)
             },
             ReturnStmt s => s with
             {

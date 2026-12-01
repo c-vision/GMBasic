@@ -1160,8 +1160,13 @@ public sealed partial class Parser
     {
         // Accetta sia Print che QuestionMark
         var printToken = parser.Consume(TokenKind.Print, TokenKind.QuestionMark);
+        // PRINT USING <formato>; v1; v2 … (riferimento GW-BASIC/Engine1999): il formato è una
+        // espressione, i valori seguono i separatori di PRINT (ParsePrintArguments). Il
+        // formattatore a campi sta nel runtime condiviso: qui si riconosce solo la FORMA.
+        Expr? usingFormat = null;
+        if (parser.Match(TokenKind.Using)) usingFormat = parser.ParseExpression();
         var arguments = parser.ParsePrintArguments();
-        return new PrintStmt(arguments, printToken);
+        return new PrintStmt(arguments, printToken, usingFormat);
     }
 
     /// <summary>

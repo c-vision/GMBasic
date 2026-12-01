@@ -116,6 +116,32 @@ public sealed partial class Compiler
     /// </summary>
     private void VisitPrintStatement(PrintStmt stmt)
     {
+        // PRINT USING <fmt>; v1; v2 … — il formato è un'espressione, poi i valori e il loro
+        // NUMERO; la syscall PRINT_USING restituisce la riga formattata (formattatore del
+        // runtime condiviso) e la stampa riusa gli opcode di PRINT: così newline, staging e
+        // routing console/video/printer restano gli stessi.
+        if (stmt.Using is not null)
+        {
+            var values = stmt.Arguments.Where(a => a.Expression is not null).ToArray();
+            VisitExpression(stmt.Using);
+            foreach (var v in values) VisitExpression(v.Expression!);
+            EmitConstant((double)values.Length);
+            EmitByte((byte)OpCode.OP_SYSCALL);
+            EmitSysCall(SysCall.PRINT_USING);
+            EmitByte((byte)(values.Length + 1));
+            var holds = stmt.Arguments.Length > 0
+                && stmt.Arguments[^1] is { Expression: null, Separator: ";" or "," };
+            if (holds)
+            {
+                EmitByte((byte)OpCode.OP_PRINT_VALUE);
+                EmitByte((byte)OpCode.OP_PRINT_FLUSH);
+            }
+            else
+            {
+                EmitByte((byte)OpCode.OP_PRINT_LINE);
+            }
+            return;
+        }
         // Caso speciale: PRINT senza argomenti è solo un a capo.
         if (stmt.Arguments.IsEmpty)
         {

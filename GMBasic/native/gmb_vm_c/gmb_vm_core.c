@@ -25,6 +25,7 @@
 #include "gmb_commonlib.h"
 #include "gmb_graphics.h"
 #include "gmb_peek.h"   /* POKE/MEMORY_POKE: memoria virtuale del programma (gmb_peek.c) */
+#include "gmb_print_using.h"   /* PRINT USING: formattatore a campi (gmb_print_using.c) */
 #include "gmb_network.h"
 #include "gmb_matrix.h"
 #include "gmb_audio.h"   /* SOUND/PLAY: varianti asincrone + park del task (OP_AUDIO_CMD, §0ter) */
@@ -6840,6 +6841,69 @@ static void vm_sys_textscreen_render(gmb_vm_t* vm, gmb_task_t* task, int code, i
         gmb_raise_basic_error(task, 5, "TEXTSCREEN RENDER: modo spento o nessuna pagina attiva (serve SCREEN)");
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════
+ * PRINT USING … (P7 blocco 5: syscall GMB_SC_PRINT_USING = 551)
+ *
+ * (formato, v1..vn, n) → riga formattata. Il formattatore è UNO (gmb_print_using_stmt del
+ * runtime condiviso, §0bis): qui si costruiscono i gmb_val_t dai valori già valutati e si
+ * lascia la STRINGA sullo stack; la stampa la fanno gli stessi opcode di PRINT
+ * (OP_PRINT_LINE / OP_PRINT_VALUE + OP_PRINT_FLUSH), quindi newline, staging e routing non si
+ * duplicano. Un formato incoerente è un ERR 5 catturabile, mai una stampa senza formato: la
+ * stringa vuota resta sullo stack per non sfalsare il frame. */
+static void vm_sys_print_using(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    (void)vm; (void)code; (void)argc;
+    double dn = 0;
+    vm_pop_num(task, &dn);
+    int n = (int)dn;
+    if (n < 0) n = 0;
+    gmb_val_t local[8];
+    gmb_val_t* vals = local;
+    if (n > (int)(sizeof(local) / sizeof(local[0])))
+    {
+        vals = (gmb_val_t*)calloc((size_t)n, sizeof(*vals));
+        if (!vals) { push_str_entry(task, ""); gmb_raise_basic_error(task, 5, "PRINT USING: memoria esaurita"); return; }
+    }
+    for (int i = n - 1; i >= 0; i--)
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);
+        if (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING)
+        {
+            gmb_obj_string_t* s = (gmb_obj_string_t*)e.ref;
+            vals[i] = gmb_make_val_string_counted_n(s->data, s->length);
+        }
+        else
+        {
+            vals[i] = gmb_make_val_double(e.type == 1 ? e.num : 0.0);
+        }
+        if (e.ref) gmb_obj_release(e.ref);
+    }
+    gmb_stack_entry_t fe = gmb_task_pop(task);
+    gmb_string_t fmt;
+    fmt.data = (char*)"";
+    fmt.length = 0;
+    fmt.ref_count = 0;
+    if (fe.type == 2 && fe.ref && fe.ref->kind == GMB_OBJ_STRING)
+    {
+        gmb_obj_string_t* fs = (gmb_obj_string_t*)fe.ref;
+        fmt.data = fs->data;
+        fmt.length = fs->length;
+    }
+    gmb_string_t out;
+    int rc = gmb_print_using_stmt(fmt, n > 0 ? vals : NULL, n, &out);
+    for (int i = 0; i < n; i++) gmb_val_discard(vals[i]);
+    if (vals != local) free(vals);
+    if (fe.ref) gmb_obj_release(fe.ref);
+    if (rc != 0)
+    {
+        push_str_entry(task, "");
+        gmb_raise_basic_error(task, 5, gmb_print_using_error());
+        return;
+    }
+    push_str_entry(task, out.data ? out.data : "");
+    gmb_string_free(&out);
+}
+
 static void vm_sys_memmap_peek(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code; (void)argc;
 double off; gmb_stack_entry_t h;
@@ -7889,6 +7953,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_TEXTSCREEN_WRITE, vm_sys_textscreen_write },
     { GMB_SC_TEXTSCREEN_SCROLL, vm_sys_textscreen_scroll },
     { GMB_SC_TEXTSCREEN_RENDER, vm_sys_textscreen_render },
+    { GMB_SC_PRINT_USING, vm_sys_print_using },
     { GMB_SC_MEMORYMAP_READBYTES, vm_sys_memmap_readbytes },
     { GMB_SC_MEMORYMAP_WRITEBYTES, vm_sys_memmap_writebytes },
     { GMB_SC_FILE_LOCK, vm_sys_lock_342 },       /* FILE_LOCK */

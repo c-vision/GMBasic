@@ -580,6 +580,19 @@ target_include_directories(gmb_peek PRIVATE include)
 set_target_properties(gmb_peek PROPERTIES
     C_VISIBILITY_PRESET default
     LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
+
+# ── libgmb_print_using: formattatore a campi di PRINT USING ───────────────────────────────────
+# Stessa sorgente della static (src/gmb_print_using.c) in versione PURA: le gambe managed
+# (IL/PCodeVM) chiamano gmb_print_using_format/gmb_print_using_error via P/Invoke, così le
+# regole dei campi restano UNA sola sede (§0bis) e il C# non ne tiene una copia. L'innesto
+# gmb_print_using_stmt (gmb_string_t/gmb_val_t) resta nella static, dietro
+# GMB_PRINT_USING_NO_STMT.
+add_library(gmb_print_using SHARED src/gmb_print_using.c)
+target_include_directories(gmb_print_using PRIVATE include)
+target_compile_definitions(gmb_print_using PRIVATE GMB_PRINT_USING_NO_STMT)
+set_target_properties(gmb_print_using PROPERTIES
+    C_VISIBILITY_PRESET default
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
 target_link_libraries(gmb_runtime_min PUBLIC gmb_runtime_deps)
 add_library(gmb_runtime_ui STATIC $<TARGET_OBJECTS:gmb_runtime_ui_obj>)
 target_link_libraries(gmb_runtime PUBLIC gmb_runtime_deps)

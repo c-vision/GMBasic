@@ -877,7 +877,8 @@ public static partial class Linker
                             ? a with { Expression = ResolveExpression(a.Expression, program) }
                             : a)
                     ],
-                    s.Token
+                    s.Token,
+                    s.Using is null ? null : ResolveExpression(s.Using, program)
                 ) { ScopeId = s.ScopeId, SourceLineIndex = s.SourceLineIndex };
 
             case ConsoleSendKeyStmt s:

@@ -24,7 +24,8 @@ public static partial class Linker
                 },
                 PrintStmt printStmt => printStmt with
                 {
-                    Arguments = [.. printStmt.Arguments.Select(arg => arg.Expression != null ? arg with { Expression = FoldExpression(arg.Expression) } : arg)]
+                    Arguments = [.. printStmt.Arguments.Select(arg => arg.Expression != null ? arg with { Expression = FoldExpression(arg.Expression) } : arg)],
+                    Using = printStmt.Using is null ? null : FoldExpression(printStmt.Using)
                 },
                 ReturnStmt returnStmt => returnStmt.Value != null ? returnStmt with { Value = FoldExpression(returnStmt.Value) } : returnStmt,
                 ForStmt forStmt => forStmt with

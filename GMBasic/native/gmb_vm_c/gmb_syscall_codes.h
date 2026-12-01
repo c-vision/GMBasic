@@ -538,6 +538,8 @@
 #define GMB_SC_TEXTSCREEN_WRITE 548
 #define GMB_SC_TEXTSCREEN_SCROLL 549
 #define GMB_SC_TEXTSCREEN_RENDER 550
+/* P7 blocco 5 — PRINT USING: (formato, v1..vn, n) → riga formattata (STRINGA sullo stack). */
+#define GMB_SC_PRINT_USING 551
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

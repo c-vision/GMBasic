@@ -60,7 +60,7 @@ internal static class SemanticQueryHook
                     return;
                 }
                 // PRINT/CPRINT: `PrintArg` e' struct -> esplicito.
-                if (n is Basic.PrintStmt ps) { foreach (var a in ps.Arguments) if (a.Expression is not null) W(a.Expression, encl); return; }
+                if (n is Basic.PrintStmt ps) { if (ps.Using is not null) W(ps.Using, encl); foreach (var a in ps.Arguments) if (a.Expression is not null) W(a.Expression, encl); return; }
                 if (n is Basic.CPrintStmt cps) { foreach (var a in cps.Arguments) if (a.Expression is not null) W(a.Expression, encl); return; }
                 foreach (var c in Basic.AstReflectiveWalk.ChildNodes(n)) W(c, encl);
             }

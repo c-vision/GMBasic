@@ -278,7 +278,8 @@ public static class IlCoroutineEmitter
                          && nameToId.TryGetValue(ub.Name.Lexeme, out var uid)
                          && mayPark.Contains(uid) && ub.Args.All(ExprIsV2))));
             case PrintStmt p:
-                return p.Arguments.All(a => a.Expression is null || ExprIsV2(a.Expression));
+                return (p.Using is null || ExprIsV2(p.Using))
+                    && p.Arguments.All(a => a.Expression is null || ExprIsV2(a.Expression));
             case CPrintStmt cp:
                 // CPRINT (console grafico): nel v2 emesso come PRINT verso l'output host —
                 // nel harness headless (NullGraphicsService) il marker deve comunque apparire.

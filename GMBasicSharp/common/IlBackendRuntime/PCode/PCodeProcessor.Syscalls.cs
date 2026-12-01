@@ -598,6 +598,25 @@ internal sealed partial class PCodeProcessor
                 catch (BasicException bex) { RaiseBasicError(task, (double)(int)bex.Code, bex.Message); }
                 break;
             }
+            case SysCall.PRINT_USING:
+            {
+                // PRINT USING (P7 blocco 5): (formato, v1..vn, n) → riga formattata, lasciata
+                // sullo stack per gli opcode di PRINT (OP_PRINT_LINE / OP_PRINT_VALUE + FLUSH).
+                // Il formattatore è quello del runtime condiviso (gmb_print_using_format, via
+                // IlRuntime.PrintUsing): le regole dei campi non sono replicate qui.
+                var count = (int)PopNum(task);
+                if (count < 0) count = 0;
+                var usingValues = new object?[count];
+                for (int ui = count - 1; ui >= 0; ui--) usingValues[ui] = task.Sp > 0 ? task.PopRef() : null;
+                var usingFmt = task.Sp > 0 ? task.PopRef() : null;
+                try { task.PushRef(Basic.IlBackend.IlRuntime.PrintUsing(usingFmt, usingValues)); }
+                catch (BasicException bex)
+                {
+                    task.PushRef("");
+                    RaiseBasicError(task, (double)(int)bex.Code, bex.Message);
+                }
+                break;
+            }
 
             // ── LAYER … (P7 blocco 8) ─────────────────────────────────────
             // Un case per operazione; il motore è uno solo (gmb_layers_op nel runtime C

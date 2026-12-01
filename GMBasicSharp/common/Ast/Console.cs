@@ -216,7 +216,12 @@ public sealed record LocateStmt(Expr LineExpr, Expr ColumnExpr, Token Token) : S
 /// <summary>
 /// Rappresenta l'istruzione PRINT.
 /// </summary>
-public sealed record PrintStmt(ImmutableArray<PrintArg> Arguments, Token Token) : Stmt(Token.Position)
+/// <remarks>
+/// <see cref="Using"/> non è null per la forma `PRINT USING &lt;formato&gt;; v1; v2 …`: il
+/// formato è un'espressione e gli argomenti sono i VALORI (il formattatore a campi è nel
+/// runtime condiviso, `gmb_print_using.c`).
+/// </remarks>
+public sealed record PrintStmt(ImmutableArray<PrintArg> Arguments, Token Token, Expr? Using = null) : Stmt(Token.Position)
 {
     /// <summary>
     /// Restituisce una rappresentazione testuale compatta del nodo.
@@ -230,8 +235,9 @@ public sealed record PrintStmt(ImmutableArray<PrintArg> Arguments, Token Token) 
     public override AstNode DeepClone()
     {
         var clonedArguments = Arguments.Select(a => a.DeepClone()).ToImmutableArray();
+        var clonedUsing = (Expr?)Using?.DeepClone();
         var clonedToken = (Token)Token.DeepClone();
-        return new PrintStmt(clonedArguments, clonedToken);
+        return new PrintStmt(clonedArguments, clonedToken, clonedUsing);
     }
 }
 

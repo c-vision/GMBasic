@@ -335,7 +335,13 @@ int gmb_print_using_format(const char* format, const gmb_using_value_t* values, 
 #undef PU_PUT
 }
 
+#ifndef GMB_PRINT_USING_NO_STMT
 /* ---- innesto nel linguaggio: `PRINT USING <fmt>; v1; v2 …` (contratto in gmb_print_using.h) ----
+ *
+ * Guardia GMB_PRINT_USING_NO_STMT: la libreria CONDIVISA `gmb_print_using` (P/Invoke delle
+ * gambe managed) compila questo file senza l'innesto, che dipende da gmb_string_t/gmb_val_t
+ * della static `gmb_runtime`. Le regole dei campi (gmb_print_using_format) restano le stesse
+ * per tutti: il C# CONSUMA il formattatore, non ne tiene una copia (§0bis).
  *
  * L'emitter C99 emette UNA chiamata a questa funzione: niente logica di formato nel codice
  * generato e niente tabella di tipi duplicata per gamba (§0bis). La capienza del buffer è
@@ -388,3 +394,4 @@ int gmb_print_using_stmt(gmb_string_t fmt, const gmb_val_t* vals, int n, gmb_str
     free(buf);
     return 0;
 }
+#endif /* GMB_PRINT_USING_NO_STMT */

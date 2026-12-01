@@ -1186,7 +1186,8 @@ public static partial class Linker
                         ..s.Arguments.Select(a => a.Expression != null
                             ? a with { Expression = BindExpression(a.Expression, program, isStrict) }
                             : a)
-                    ]
+                    ],
+                    Using = s.Using is null ? null : BindExpression(s.Using, program, isStrict)
                 };
 
             case InputStmt s:
