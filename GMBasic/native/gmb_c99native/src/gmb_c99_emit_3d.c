@@ -170,6 +170,13 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_reset", a, 0, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneClear)
+    {
+        /* Azzera geometria e thing: camera, target, texture e impostazioni restano. */
+        if (n > 0) { c99_fail(c, s->line, "SCENE CLEAR non accetta argomenti"); return; }
+        wscene(c, "gmb_scene_clear", a, 0, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneView)
     {
         if (n != 3) { c99_fail(c, s->line, "SCENE VIEW w, h, fov"); return; }
@@ -178,7 +185,25 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     }
     if (tk == GMB_TOK_SceneTexture)
     {
-        if (n != 1) { c99_fail(c, s->line, "SCENE TEXTURE celle | \"file.png\""); return; }
+        /* SCENE TEXTURE n, <sorgente>: dal 2026-12-01 il verbo ha anche la forma con lo
+         * SLOT (1..8). La sorgente è la stessa delle forme a un argomento e si sceglie
+         * dal TIPO dell'espressione: numero = scacchiera, stringa = PNG. */
+        if (n == 2)
+        {
+            if (etype(c, a[1]) == TY_STR)
+            {
+                ind(c);
+                sb_put(&c->out, "gmb_scene_checked(gmb_scene_texture_slot_file(");
+                emit_expr(c, a[0]);
+                sb_put(&c->out, ", (");
+                emit_str_operand(c, a[1]);
+                sb_printf(&c->out, ").data), %d);\n", s->line);
+                return;
+            }
+            wscene(c, "gmb_scene_texture_slot", a, 2, s->line);
+            return;
+        }
+        if (n != 1) { c99_fail(c, s->line, "SCENE TEXTURE celle | \"file.png\" | n, <sorgente>"); return; }
         /* Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
          * La scelta sta nel TIPO dell'espressione (etype), non nel lessema (§12): una
          * variabile stringa (`p$`) passa da `gmb_scene_texture_file`, un numero da
@@ -200,7 +225,12 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         /* 3 argomenti = tinta; 5 = tinta + flag M-FLAGS + luce base dell'oggetto.
          * Le forme intermedie non esistono nel kernel e non si accettano. */
         if (n == 5) { wscene(c, "gmb_scene_object_flags", a, 5, s->line); return; }
-        if (n != 3) { c99_fail(c, s->line, "SCENE OBJECT r, g, b [, flags [, luce]]"); return; }
+        /* SCENE v2: 1 argomento = rende corrente l'oggetto `o`; 2 = lo rende corrente e
+         * imposta i flag M-FLAGS. La forma con la tinta (3 e 5 argomenti) è un'altra
+         * cosa: apre un oggetto NUOVO. */
+        if (n == 2) { wscene(c, "gmb_scene_object_flags_sel", a, 2, s->line); return; }
+        if (n == 1) { wscene(c, "gmb_scene_object_sel", a, 1, s->line); return; }
+        if (n != 3) { c99_fail(c, s->line, "SCENE OBJECT r, g, b [, flags [, luce]] | o [, flags]"); return; }
         wscene(c, "gmb_scene_object", a, 3, s->line);
         return;
     }
@@ -208,8 +238,16 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     {
         /* 5 argomenti = vertice senza normale; 8 = con la normale MONDO (M-LIGHT-N).
          * Le forme intermedie non esistono nel kernel. */
+        /* SCENE v2: 6 e 9 argomenti = il primo è l'oggetto `o` (1..nobj); 9 porta anche
+         * la normale MONDO. La forma è decisa dall'ARITÀ, non dal lessema (§12). */
+        if (n == 9) { wscene(c, "gmb_scene_vertex_no", a, 9, s->line); return; }
         if (n == 8) { wscene(c, "gmb_scene_vertex_n", a, 8, s->line); return; }
-        if (n != 5) { c99_fail(c, s->line, "SCENE VERTEX x, y, z, u, v [, nx, ny, nz]"); return; }
+        if (n == 6) { wscene(c, "gmb_scene_vertex_o", a, 6, s->line); return; }
+        if (n != 5)
+        {
+            c99_fail(c, s->line, "SCENE VERTEX x, y, z, u, v [, nx, ny, nz] | o, x, y, z, u, v [, nx, ny, nz]");
+            return;
+        }
         wscene(c, "gmb_scene_vertex", a, 5, s->line);
         return;
     }
@@ -221,14 +259,45 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     }
     if (tk == GMB_TOK_SceneBox)
     {
-        if (n != 6) { c99_fail(c, s->line, "SCENE BOX x0, y0, z0, x1, y1, z1"); return; }
+        /* SCENE v2: 7 argomenti = il primo è l'oggetto `o` (1..nobj). */
+        if (n == 7) { wscene(c, "gmb_scene_box_o", a, 7, s->line); return; }
+        if (n != 6)
+        {
+            c99_fail(c, s->line, "SCENE BOX x0, y0, z0, x1, y1, z1 | o, x0, y0, z0, x1, y1, z1");
+            return;
+        }
         wscene(c, "gmb_scene_box", a, 6, s->line);
         return;
     }
     if (tk == GMB_TOK_SceneObjPos)
     {
-        if (n != 4) { c99_fail(c, s->line, "SCENE OBJPOS x, y, z, yaw"); return; }
+        /* 4 argomenti = oggetto CORRENTE; 5 = oggetto esplicito (1..nobj, come
+         * KEY/LOD/INSTANCE). La forma si scegle per ARITÀ, non per lessema (§12). */
+        if (n == 5) { wscene(c, "gmb_scene_objpos_o", a, 5, s->line); return; }
+        if (n != 4) { c99_fail(c, s->line, "SCENE OBJPOS x, y, z, yaw | o, x, y, z, yaw"); return; }
         wscene(c, "gmb_scene_objpos", a, 4, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneFace)
+    {
+        /* Un triangolo dell'oggetto `o` sugli indici dei SUOI vertici: la faccia
+         * singola non cambia l'oggetto corrente. */
+        if (n != 4) { c99_fail(c, s->line, "SCENE FACE o, a, b, c"); return; }
+        wscene(c, "gmb_scene_face", a, 4, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneObjShow)
+    {
+        /* Spento nel disegno: geometria, quote, raggi e collisione non cambiano. */
+        if (n != 2) { c99_fail(c, s->line, "SCENE OBJSHOW o, on|off"); return; }
+        wscene(c, "gmb_scene_obj_show", a, 2, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneObjLight)
+    {
+        /* Luce BASE dell'oggetto (0..255, clampata): quella a cui si sommano le lampade. */
+        if (n != 2) { c99_fail(c, s->line, "SCENE OBJLIGHT o, livello"); return; }
+        wscene(c, "gmb_scene_obj_light", a, 2, s->line);
         return;
     }
     if (tk == GMB_TOK_SceneKey)
@@ -401,6 +470,43 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     {
         if (n != 6) { c99_fail(c, s->line, "SCENE THING n, x, y, z, w, h"); return; }
         wscene(c, "gmb_scene_thing", a, 6, s->line);
+        return;
+    }
+    /* SCENE v2 — verbi per-thing: cambiano UN aspetto del billboard già dichiarato. */
+    if (tk == GMB_TOK_SceneThingPos)
+    {
+        if (n != 4) { c99_fail(c, s->line, "SCENE THING POS n, x, y, z"); return; }
+        wscene(c, "gmb_scene_thing_pos", a, 4, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneThingTex)
+    {
+        if (n != 2) { c99_fail(c, s->line, "SCENE THING TEX n, tex"); return; }
+        wscene(c, "gmb_scene_thing_tex", a, 2, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneThingOff)
+    {
+        if (n != 3) { c99_fail(c, s->line, "SCENE THING OFF n, uo, vo"); return; }
+        wscene(c, "gmb_scene_thing_off", a, 3, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneThingLight)
+    {
+        if (n != 2) { c99_fail(c, s->line, "SCENE THING LIGHT n, livello"); return; }
+        wscene(c, "gmb_scene_thing_light", a, 2, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneThingTrans)
+    {
+        if (n != 2) { c99_fail(c, s->line, "SCENE THING TRANS n, on|off"); return; }
+        wscene(c, "gmb_scene_thing_trans", a, 2, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneThingMove)
+    {
+        if (n != 4) { c99_fail(c, s->line, "SCENE THING MOVE n, dx, dy, dz"); return; }
+        wscene(c, "gmb_scene_thing_move", a, 4, s->line);
         return;
     }
     /* P5 — superficie interattiva (specifica §3.3). Cambia solo la forma degli

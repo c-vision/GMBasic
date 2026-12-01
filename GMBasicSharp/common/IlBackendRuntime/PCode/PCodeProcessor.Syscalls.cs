@@ -260,7 +260,13 @@ internal sealed partial class PCodeProcessor
         // SCENE LOAD: si nomina esplicitamente, senza allargare la finestra ai codici
         // non-SCENE che le stanno in mezzo (PALETTE/MEMORY_POKE/DESIGN).
         if ((code >= (ushort)SysCall.SCENE_RESET && code <= (ushort)SysCall.SCENE_LIFT)
-            || code == (ushort)SysCall.SCENE_LOAD || code == (ushort)SysCall.SCENE_LOAD_OBJ)
+            || code == (ushort)SysCall.SCENE_LOAD || code == (ushort)SysCall.SCENE_LOAD_OBJ
+            // SCENE v2 (556..560): stessa finestra esplicita, così un rifiuto resta
+            // catturabile da TRY/ON ERROR come sugli altri verbi del dominio.
+            || (code >= (ushort)SysCall.SCENE_CLEAR && code <= (ushort)SysCall.SCENE_OBJLIGHT)
+            // SCENE v2 residuo (561..573): texture con handle, forme a oggetto esplicito e
+            // verbi per-thing — un rifiuto deve restare catturabile da TRY/ON ERROR.
+            || (code >= (ushort)SysCall.SCENE_TEXTURE_SLOT && code <= (ushort)SysCall.SCENE_THING_MOVE))
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1186,6 +1192,126 @@ internal sealed partial class PCodeProcessor
             {
                 var yaw = PopNum(task); var z = PopNum(task); var y = PopNum(task); var x = PopNum(task);
                 CommonLib.Scene3DNative.ObjPos(x, y, z, yaw);
+                break;
+            }
+            // SCENE v2 — indirizzamento per oggetto (piano §4.2). `o` è 1..nobj:
+            // lo stesso indice di KEY/LOD/INSTANCE e degli id di SCENE.PICK.
+            case SysCall.SCENE_CLEAR:
+                CommonLib.Scene3DNative.ClearGeometry();
+                break;
+            case SysCall.SCENE_FACE:
+            {
+                var c = (long)PopNum(task); var b = (long)PopNum(task);
+                var a0 = (long)PopNum(task); var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.Face(o, a0, b, c);
+                break;
+            }
+            case SysCall.SCENE_OBJPOS_O:
+            {
+                var yaw = PopNum(task); var z = PopNum(task); var y = PopNum(task);
+                var x = PopNum(task); var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.ObjPosO(o, x, y, z, yaw);
+                break;
+            }
+            case SysCall.SCENE_OBJSHOW:
+            {
+                var on = (long)PopNum(task); var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.ObjShow(o, on);
+                break;
+            }
+            case SysCall.SCENE_OBJLIGHT:
+            {
+                var level = (long)PopNum(task); var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.ObjLight(o, level);
+                break;
+            }
+            // ── SCENE v2, superficie residua (2026-12-01) ──────────────────────────────
+            // Texture con handle: slot 1..8 e sorgente (scacchiera o PNG su disco).
+            case SysCall.SCENE_TEXTURE_SLOT:
+            {
+                var cells = (long)PopNum(task); var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.TextureSlot(n, cells);
+                break;
+            }
+            case SysCall.SCENE_TEXTURE_SLOT_FILE:
+            {
+                var path = (string)PopF(task)!; var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.TextureSlotFile(n, path);
+                break;
+            }
+            // Forme a oggetto esplicito (o = 1..nobj): scelta e geometria.
+            case SysCall.SCENE_OBJECT_SEL:
+            {
+                var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.ObjectSel(o);
+                break;
+            }
+            case SysCall.SCENE_OBJECT_FLAGS_SEL:
+            {
+                var flags = (long)PopNum(task); var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.ObjectFlagsSel(o, flags);
+                break;
+            }
+            case SysCall.SCENE_VERTEX_O:
+            {
+                var v = PopNum(task); var u = PopNum(task); var z = PopNum(task);
+                var y = PopNum(task); var x = PopNum(task); var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.VertexO(o, x, y, z, u, v);
+                break;
+            }
+            case SysCall.SCENE_VERTEX_NO:
+            {
+                var nz = PopNum(task); var ny = PopNum(task); var nx = PopNum(task);
+                var v = PopNum(task); var u = PopNum(task); var z = PopNum(task);
+                var y = PopNum(task); var x = PopNum(task); var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.VertexNO(o, x, y, z, u, v, nx, ny, nz);
+                break;
+            }
+            case SysCall.SCENE_BOX_O:
+            {
+                var z1 = PopNum(task); var y1 = PopNum(task); var x1 = PopNum(task);
+                var z0 = PopNum(task); var y0 = PopNum(task); var x0 = PopNum(task);
+                var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.BoxO(o, x0, y0, z0, x1, y1, z1);
+                break;
+            }
+            // Verbi per-thing: cambiano un aspetto del billboard già dichiarato.
+            case SysCall.SCENE_THING_POS:
+            {
+                var z = PopNum(task); var y = PopNum(task); var x = PopNum(task);
+                var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.ThingPos(n, x, y, z);
+                break;
+            }
+            case SysCall.SCENE_THING_TEX:
+            {
+                var tex = (long)PopNum(task); var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.ThingTex(n, tex);
+                break;
+            }
+            case SysCall.SCENE_THING_OFF:
+            {
+                var vo = PopNum(task); var uo = PopNum(task); var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.ThingOff(n, uo, vo);
+                break;
+            }
+            case SysCall.SCENE_THING_LIGHT:
+            {
+                var level = (long)PopNum(task); var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.ThingLight(n, level);
+                break;
+            }
+            case SysCall.SCENE_THING_TRANS:
+            {
+                var on = (long)PopNum(task); var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.ThingTrans(n, on);
+                break;
+            }
+            case SysCall.SCENE_THING_MOVE:
+            {
+                var dz = PopNum(task); var dy = PopNum(task); var dx = PopNum(task);
+                var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.ThingMove(n, dx, dy, dz);
                 break;
             }
             case SysCall.SCENE_CAMERA:

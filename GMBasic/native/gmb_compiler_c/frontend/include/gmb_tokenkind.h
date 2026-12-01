@@ -2861,9 +2861,19 @@ typedef enum gmb_tokenkind {
     GMB_TOK_FieldMoney,
     GMB_TOK_FieldDate,
     GMB_TOK_FieldError,
+    GMB_TOK_SceneClear,
+    GMB_TOK_SceneFace,
+    GMB_TOK_SceneObjShow,
+    GMB_TOK_SceneObjLight,
+    GMB_TOK_SceneThingPos,
+    GMB_TOK_SceneThingTex,
+    GMB_TOK_SceneThingOff,
+    GMB_TOK_SceneThingLight,
+    GMB_TOK_SceneThingTrans,
+    GMB_TOK_SceneThingMove,
 } gmb_tokenkind_t;
   
-  #define GMB_TOK_COUNT 2800
+  #define GMB_TOK_COUNT 2810
 
 /* 2026-09-09 (direttiva 2026-09-08): gmb_tokenkind_name()/gmb_tokenkind_from_name() e la
  * tabella gmb_token_names[] sono state RIMOSSE — dispatch solo per TokenKind; la risoluzione

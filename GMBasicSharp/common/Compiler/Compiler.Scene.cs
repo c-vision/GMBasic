@@ -12,13 +12,36 @@ public sealed partial class Compiler
     private static SysCall SceneSysCall(TokenKind kind, int argc) => kind switch
     {
         TokenKind.SceneReset => SysCall.SCENE_RESET,
+        // SCENE v2: azzera geometria e thing (camera e impostazioni restano).
+        TokenKind.SceneClear => SysCall.SCENE_CLEAR,
         TokenKind.SceneView => SysCall.SCENE_VIEW,
+        // TEXTURE a due argomenti = slot + sorgente: la variante stringa la sceglie il
+        // chiamante (VisitSceneCommandStatement), perché qui l'arità da sola non basta.
         TokenKind.SceneTexture => SysCall.SCENE_TEXTURE,
-        TokenKind.SceneObject => argc == 5 ? SysCall.SCENE_OBJECT_FLAGS : SysCall.SCENE_OBJECT,
-        TokenKind.SceneVertex => argc == 8 ? SysCall.SCENE_VERTEX_N : SysCall.SCENE_VERTEX,
+        // OBJECT: 1 = rende corrente l'oggetto, 2 = anche i flag, 3 = tinta, 5 = tinta+flag+luce.
+        TokenKind.SceneObject => argc switch
+        {
+            1 => SysCall.SCENE_OBJECT_SEL,
+            2 => SysCall.SCENE_OBJECT_FLAGS_SEL,
+            5 => SysCall.SCENE_OBJECT_FLAGS,
+            _ => SysCall.SCENE_OBJECT
+        },
+        // VERTEX: 6/9 = oggetto esplicito (con normale nella forma a 9).
+        TokenKind.SceneVertex => argc switch
+        {
+            9 => SysCall.SCENE_VERTEX_NO,
+            8 => SysCall.SCENE_VERTEX_N,
+            6 => SysCall.SCENE_VERTEX_O,
+            _ => SysCall.SCENE_VERTEX
+        },
         TokenKind.SceneQuad => SysCall.SCENE_QUAD,
-        TokenKind.SceneBox => SysCall.SCENE_BOX,
-        TokenKind.SceneObjPos => SysCall.SCENE_OBJPOS,
+        // BOX: 7 argomenti = oggetto esplicito.
+        TokenKind.SceneBox => argc == 7 ? SysCall.SCENE_BOX_O : SysCall.SCENE_BOX,
+        // SCENE v2: la forma a 5 argomenti nomina l'oggetto (1..nobj) e non tocca il corrente.
+        TokenKind.SceneFace => SysCall.SCENE_FACE,
+        TokenKind.SceneObjShow => SysCall.SCENE_OBJSHOW,
+        TokenKind.SceneObjLight => SysCall.SCENE_OBJLIGHT,
+        TokenKind.SceneObjPos => argc == 5 ? SysCall.SCENE_OBJPOS_O : SysCall.SCENE_OBJPOS,
         TokenKind.SceneCamera => SysCall.SCENE_CAMERA,
         TokenKind.SceneRender => SysCall.SCENE_RENDER,
         TokenKind.SceneSave => SysCall.SCENE_SAVE,
@@ -34,6 +57,13 @@ public sealed partial class Compiler
         TokenKind.SceneSky => SysCall.SCENE_SKY,
         TokenKind.SceneColormap => SysCall.SCENE_COLORMAP,
         TokenKind.SceneThing => SysCall.SCENE_THING,
+        // SCENE v2 — verbi per-thing (seconda parola del verbo, normalizzata nel parser).
+        TokenKind.SceneThingPos => SysCall.SCENE_THING_POS,
+        TokenKind.SceneThingTex => SysCall.SCENE_THING_TEX,
+        TokenKind.SceneThingOff => SysCall.SCENE_THING_OFF,
+        TokenKind.SceneThingLight => SysCall.SCENE_THING_LIGHT,
+        TokenKind.SceneThingTrans => SysCall.SCENE_THING_TRANS,
+        TokenKind.SceneThingMove => SysCall.SCENE_THING_MOVE,
         TokenKind.SceneAa => SysCall.SCENE_AA,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
@@ -73,7 +103,14 @@ public sealed partial class Compiler
             VisitExpression(arg);
 
         EmitByte((byte)OpCode.OP_SYSCALL);
-        EmitSysCall(SceneSysCall(stmt.Command.Kind, stmt.Arguments.Length));
+        // TEXTURE a due argomenti: la variante la decide il TIPO della sorgente (stringa →
+        // PNG su disco, numero → scacchiera), la stessa regola delle altre gambe.
+        var sys = stmt.Command.Kind == TokenKind.SceneTexture && stmt.Arguments.Length == 2
+            ? (Parser.IsStringExpression(stmt.Arguments[1])
+                ? SysCall.SCENE_TEXTURE_SLOT_FILE
+                : SysCall.SCENE_TEXTURE_SLOT)
+            : SceneSysCall(stmt.Command.Kind, stmt.Arguments.Length);
+        EmitSysCall(sys);
         EmitByte((byte)stmt.Arguments.Length);
     }
 }

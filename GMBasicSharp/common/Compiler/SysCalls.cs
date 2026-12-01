@@ -661,6 +661,28 @@ public enum SysCall : ushort
     FORMDECL_SET = 553,      // (nome$, valore)      → gmb_form_decl_live_set_value
     FORMDECL_PUT = 554,      // (nome$, testo$)      → gmb_form_decl_live_set_text
     FORMDECL_CLEAR = 555,    // ()                   → gmb_form_decl_live_clear
+    // SCENE v2 — indirizzamento per oggetto (piano §4.2). In coda, come FORMDECL_CLEAR: nessun
+    // codice esistente si rinumera. `o` è 1..nobj (ordine di dichiarazione, come KEY/LOD/INSTANCE).
+    SCENE_CLEAR = 556,       // ()                                   → gmb_scene_clear
+    SCENE_FACE = 557,        // (o, a, b, c)                         → gmb_scene_face
+    SCENE_OBJPOS_O = 558,    // (o, x, y, z, yaw)                    → gmb_scene_objpos_o
+    SCENE_OBJSHOW = 559,     // (o, on)                              → gmb_scene_obj_show
+    SCENE_OBJLIGHT = 560,    // (o, livello)                         → gmb_scene_obj_light
+    // SCENE v2 — superficie residua (2026-12-01): texture con handle, forme a oggetto
+    // esplicito e verbi per-thing. In coda: nessun codice esistente si rinumera.
+    SCENE_TEXTURE_SLOT = 561,      // (n, celle)                        → gmb_scene_texture_slot
+    SCENE_TEXTURE_SLOT_FILE = 562, // (n, path)                         → gmb_scene_texture_slot_file
+    SCENE_OBJECT_SEL = 563,        // (o)                               → gmb_scene_object_sel
+    SCENE_OBJECT_FLAGS_SEL = 564,  // (o, flags)                        → gmb_scene_object_flags_sel
+    SCENE_VERTEX_O = 565,          // (o, x, y, z, u, v)                → gmb_scene_vertex_o
+    SCENE_VERTEX_NO = 566,         // (o, x, y, z, u, v, nx, ny, nz)    → gmb_scene_vertex_no
+    SCENE_BOX_O = 567,             // (o, x0, y0, z0, x1, y1, z1)       → gmb_scene_box_o
+    SCENE_THING_POS = 568,         // (n, x, y, z)                      → gmb_scene_thing_pos
+    SCENE_THING_TEX = 569,         // (n, tex)                         → gmb_scene_thing_tex
+    SCENE_THING_OFF = 570,         // (n, uo, vo)                      → gmb_scene_thing_off
+    SCENE_THING_LIGHT = 571,       // (n, livello)                     → gmb_scene_thing_light
+    SCENE_THING_TRANS = 572,       // (n, on)                          → gmb_scene_thing_trans
+    SCENE_THING_MOVE = 573,        // (n, dx, dy, dz)                  → gmb_scene_thing_move
 }
 
 /// <summary>

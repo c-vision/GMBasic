@@ -228,8 +228,25 @@ static int g_scene_alpha = 1;         /* 1 = alpha 0 scartato (alpha-test) */
 static int g_scene_two_sided = 0;     /* 1 = niente back-face cull */
 static int g_scene_aa = 0;            /* 1 = SSAA 2x per draw (spento: come P4) */
 /* Contatori in `g_scene`: nv, nt, nobj, cur (capacità: cap_v, cap_t, cap_o). */
+/* Banco delle texture (SCENE v2): il BASIC può nominare fino a OTTO slot, ma la
+ * scena ne disegna UNA alla volta. Lo slot selezionato è «la texture corrente», e
+ * `g_scene_tex` punta sempre al suo buffer: RENDER, SKY e THING leggono quella
+ * sola sede, quindi non esiste una seconda copia della texture corrente. */
+#define GMB_SCENE_TEX_SLOTS 8
+typedef struct { unsigned char* px; int w, h; } scene_tex_slot_t;
+static scene_tex_slot_t g_tex_bank[GMB_SCENE_TEX_SLOTS];
+static int     g_tex_cur = 0;                 /* 0-based: slot 1 del BASIC */
 static unsigned char* g_scene_tex = NULL;
 static int     g_scene_tex_w = 0, g_scene_tex_h = 0;
+
+/* Riallinea la texture corrente al suo slot. Unico punto in cui i due stati
+ * possono divergere, quindi lo chiama solo set_texture e il selettore di slot. */
+static void scene_tex_sync(void)
+{
+    g_scene_tex = g_tex_bank[g_tex_cur].px;
+    g_scene_tex_w = g_tex_bank[g_tex_cur].w;
+    g_scene_tex_h = g_tex_bank[g_tex_cur].h;
+}
 static gmb_3d_draw_stats_t g_scene_stats;
 static uint64_t g_scene_hash = 0;
 
@@ -243,6 +260,16 @@ static unsigned char* g_scene_sky = NULL;
 static int      g_scene_sky_w = 0, g_scene_sky_h = 0;
 static float    g_scene_sky_repeat = 1.0f, g_scene_sky_shift = 0.0f;
 static gmb_scene_thing_t g_scene_thing[GMB_SCENE_MAX_THINGS];
+
+/* accessore MUTABILE per i verbi per-thing (gmb_3d_scene_obj.c): l'array resta di
+ * questo file, una sola copia (§0bis). NULL = slot fuori range o mai dichiarato:
+ * i verbi rispondono con lo stesso messaggio canonico. */
+gmb_3d_scene_thing_rt* gmb_3d_scene_thing_mut(int64_t n)
+{
+    if (n < 0 || n >= GMB_SCENE_MAX_THINGS) return NULL;
+    if (!g_scene_thing[n].used) return NULL;
+    return (gmb_3d_scene_thing_rt*)&g_scene_thing[n];
+}
 
 /* accessore in sola lettura per i raggi (gmb_3d_ray.c): l'array resta di questo
  * file, una sola copia (§0bis). */
@@ -410,10 +437,11 @@ int64_t gmb_scene_view(int64_t w, int64_t h, double fov_deg)
  * SKY e THING. */
 void gmb_3d_scene_set_texture(unsigned char* buf, int w, int h)
 {
-    free(g_scene_tex);
-    g_scene_tex = buf;
-    g_scene_tex_w = w;
-    g_scene_tex_h = h;
+    free(g_tex_bank[g_tex_cur].px);
+    g_tex_bank[g_tex_cur].px = buf;
+    g_tex_bank[g_tex_cur].w = w;
+    g_tex_bank[g_tex_cur].h = h;
+    scene_tex_sync();
 }
 
 /* SCENE TEXTURE "file.png": il PNG diventa il materiale di tutti i draw successivi.
@@ -470,12 +498,68 @@ int64_t gmb_scene_texture_file(const char* path)
     }
     free(px);
 
-    free(g_scene_tex);
-    g_scene_tex = buf;
-    g_scene_tex_w = w;
-    g_scene_tex_h = h;
+    /* Sostituzione nello SLOT corrente (set_texture è l'unica sede): le due forme
+     * di SCENE TEXTURE restano atomiche, slot compreso. */
+    gmb_3d_scene_set_texture(buf, w, h);
     gmb_3d_set_error("");
     return GMB_3D_OK;
+}
+
+/* --- banco delle texture: SCENE TEXTURE n, <sorgente> --------------------
+ * `n` è lo slot 1..8 (1-based, come gli id di SCENE.PICK e gli oggetti di
+ * KEY/LOD). Caricare uno slot lo RENDE corrente: la scena ne disegna una sola,
+ * quindi «carica e seleziona» è un solo gesto. Lo slot precedente resta intatto:
+ * un errore di decode non lascia la scena senza texture (atomico come la forma a
+ * un argomento). 0 non significa «corrente»: uno slot inesistente è E_ARG. */
+static int64_t scene_tex_slot_check(int64_t n)
+{
+    if (n < 1 || n > GMB_SCENE_TEX_SLOTS)
+        return g_scene_err("SCENE TEXTURE: lo slot deve essere tra 1 e 8");
+    return GMB_3D_OK;
+}
+
+/* Scacchiera procedurale in uno slot (TEXTURE n, celle). */
+int64_t gmb_scene_texture_slot(int64_t n, int64_t cells)
+{
+    int64_t rc = scene_tex_slot_check(n);
+    if (rc != GMB_3D_OK) return rc;
+    const int save = g_tex_cur;
+    g_tex_cur = (int)n - 1;
+    rc = gmb_scene_checker(cells);
+    if (rc != GMB_3D_OK)
+    {
+        g_tex_cur = save;
+        scene_tex_sync();
+    }
+    return rc;
+}
+
+/* PNG in uno slot (TEXTURE n, "file.png"). */
+int64_t gmb_scene_texture_slot_file(int64_t n, const char* path)
+{
+    int64_t rc = scene_tex_slot_check(n);
+    if (rc != GMB_3D_OK) return rc;
+    const int save = g_tex_cur;
+    g_tex_cur = (int)n - 1;
+    rc = gmb_scene_texture_file(path);
+    if (rc != GMB_3D_OK)
+    {
+        g_tex_cur = save;
+        scene_tex_sync();
+    }
+    return rc;
+}
+
+/* Sola lettura per il disegno (gmb_3d_scene_obj.c e il ciclo dei thing): la
+ * texture di uno slot, o NULL se è vuoto. Nessuna copia, nessun lock. */
+const unsigned char* gmb_3d_scene_tex_slot_px(int slot, int* w, int* h)
+{
+    if (slot < 1 || slot > GMB_SCENE_TEX_SLOTS) return NULL;
+    const scene_tex_slot_t* s = &g_tex_bank[slot - 1];
+    if (s->px == NULL || s->w <= 0 || s->h <= 0) return NULL;
+    if (w) *w = s->w;
+    if (h) *h = s->h;
+    return s->px;
 }
 
 /* SCENE LIGHT dx, dy, dz, livello: direzione unitaria verso la luce + livello 0..255.
@@ -675,6 +759,7 @@ int64_t gmb_scene_object(int64_t r, int64_t g, int64_t b)
     o->b = (unsigned char)g_scene_clampi(b);
     o->flags = 0;
     o->light = 255u;
+    o->hidden = 0;
     o->has_nrm = 0; o->has_skin = 0;   /* M-SKIN: nessun peso finché non arriva WEIGHT */
     g_scene.cur = g_scene.nobj++;
     return GMB_3D_OK;
@@ -690,6 +775,75 @@ int64_t gmb_scene_object_flags(int64_t r, int64_t g, int64_t b, int64_t flags, i
     /* 1 masked, 2 traslucido, 4 passabile, 8 see-through, 16 due lati. */
     g_scene.obj[g_scene.cur].flags = (unsigned char)(flags & 0x1F);
     g_scene.obj[g_scene.cur].light = (unsigned char)g_scene_clampi(light);
+    return GMB_3D_OK;
+}
+
+/* --- SCENE v2: indirizzamento per oggetto (piano §4.2) -------------------
+ * `o` è 1..nobj, l'ordine di dichiarazione — lo STESSO indice di KEY/LOD/
+ * INSTANCE/WEIGHT e degli id di SCENE.PICK. La validazione sta qui, una volta
+ * sola, così ogni verbo nuovo risponde con lo stesso messaggio. */
+gmb_scene_obj_t* gmb_3d_scene_obj_at(int64_t o)
+{
+    if (o < 1 || o > (int64_t)g_scene.nobj) return NULL;
+    return &g_scene.obj[o - 1];
+}
+
+int64_t gmb_scene_clear(void)
+{
+    gmb_3d_scene_geom_clear();          /* contatori a zero, capacità conservata */
+    memset(g_scene_thing, 0, sizeof(g_scene_thing));
+    memset(&g_scene_stats, 0, sizeof(g_scene_stats));
+    g_scene_hash = 0;
+    gmb_3d_ray_reset();                 /* il colpo non può puntare a geometria sparita */
+    gmb_3d_key_reset();                 /* le piste nominano oggetti che non ci sono più */
+    gmb_3d_skin_reset();                /* pesi e ossa appartengono alla geometria */
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+int64_t gmb_scene_face(int64_t o, int64_t a, int64_t b, int64_t c)
+{
+    gmb_scene_obj_t* ob = gmb_3d_scene_obj_at(o);
+    if (!ob) return g_scene_err("SCENE FACE: oggetto inesistente (1..nobj)");
+    if (gmb_3d_scene_reserve_tris(g_scene.nt + 1) != GMB_3D_OK) return GMB_3D_E_ARG;
+    if (a < 0 || b < 0 || c < 0
+        || a >= (int64_t)ob->nvert || b >= (int64_t)ob->nvert || c >= (int64_t)ob->nvert)
+        return g_scene_err("SCENE FACE: indice di vertice fuori range");
+    g_scene.idx[g_scene.nt * 3 + 0] = (int)a;
+    g_scene.idx[g_scene.nt * 3 + 1] = (int)b;
+    g_scene.idx[g_scene.nt * 3 + 2] = (int)c;
+    g_scene.light[g_scene.nt] = 255u;
+    g_scene.nt++;
+    ob->ntri++;
+    return GMB_3D_OK;
+}
+
+int64_t gmb_scene_objpos_o(int64_t o, double x, double y, double z, double yaw_deg)
+{
+    gmb_scene_obj_t* ob = gmb_3d_scene_obj_at(o);
+    if (!ob) return g_scene_err("SCENE OBJPOS: oggetto inesistente (1..nobj)");
+    if (!isfinite(x) || !isfinite(y) || !isfinite(z) || !isfinite(yaw_deg))
+        return g_scene_err("SCENE OBJPOS: coordinate non finite");
+    ob->x = (float)x;
+    ob->y = (float)y;
+    ob->z = (float)z;
+    ob->yaw = (float)yaw_deg;
+    return GMB_3D_OK;
+}
+
+int64_t gmb_scene_obj_show(int64_t o, int64_t on)
+{
+    gmb_scene_obj_t* ob = gmb_3d_scene_obj_at(o);
+    if (!ob) return g_scene_err("SCENE OBJSHOW: oggetto inesistente (1..nobj)");
+    ob->hidden = on ? 0u : 1u;
+    return GMB_3D_OK;
+}
+
+int64_t gmb_scene_obj_light(int64_t o, int64_t level)
+{
+    gmb_scene_obj_t* ob = gmb_3d_scene_obj_at(o);
+    if (!ob) return g_scene_err("SCENE OBJLIGHT: oggetto inesistente (1..nobj)");
+    ob->light = (unsigned char)g_scene_clampi(level);
     return GMB_3D_OK;
 }
 
@@ -1015,14 +1169,14 @@ int64_t gmb_scene_render(void)
 
     for (int oi = 0; oi < g_scene.nobj; oi++)
     {
+        if (g_scene.obj[oi].hidden) continue;   /* SCENE OBJSHOW o, 0 */
         if ((g_scene.obj[gmb_3d_inst_mat(oi)].flags & 2) != 0) continue;   /* traslucido: dopo i thing */
         rc = scene_draw_object(oi, vp, planes, &g_scene_env);
         if (rc != GMB_3D_OK) return rc;
     }
 
-    /* Thing: da lontano a vicino, con depth test (M-THINGS). Usano la texture
-     * corrente; senza texture non c'è picture e si saltano. */
-    if (g_scene_tex != NULL && g_scene_tex_w > 0 && g_scene_tex_h > 0)
+    /* Thing: da lontano a vicino, con depth test (M-THINGS). Ognuno usa la sua
+     * texture (THING TEX) oppure la corrente; senza picture si salta. */
     {
         int order[GMB_SCENE_MAX_THINGS];
         float dist[GMB_SCENE_MAX_THINGS];
@@ -1049,14 +1203,24 @@ int64_t gmb_scene_render(void)
         for (int k = 0; k < cnt; k++)
         {
             const gmb_scene_thing_t* th = &g_scene_thing[order[k]];
+            /* SCENE THING TEX n, tex: 1..8 = slot del banco, 0 = texture corrente. */
+            const unsigned char* tpx = g_scene_tex;
+            int tw = g_scene_tex_w, thh = g_scene_tex_h;
+            if (th->tex >= 1 && th->tex <= GMB_SCENE_TEX_SLOTS)
+            {
+                tpx = gmb_3d_scene_tex_slot_px(th->tex, &tw, &thh);
+            }
+            if (tpx == NULL || tw <= 0 || thh <= 0) continue;   /* slot vuoto: niente picture */
             gmb_3d_thing_t gt;
             memset(&gt, 0, sizeof(gt));
             gt.x = th->x; gt.y = th->y; gt.z = th->z;
             gt.w = th->w; gt.h = th->h;
-            gt.rgba = g_scene_tex;
-            gt.tw = g_scene_tex_w;
-            gt.th = g_scene_tex_h;
+            gt.rgba = tpx;
+            gt.tw = tw;
+            gt.th = thh;
             gt.light = th->light;
+            gt.uo = th->uo; gt.vo = th->vo;          /* SCENE THING OFF */
+            gt.translucent = th->translucent;        /* SCENE THING TRANS */
             gmb_3d_draw_stats_t s;
             rc = gmb_3d_thing_draw(&g_scene_target, view, proj, &gt, g_scene_eye, &g_scene_env, &s);
             if (rc != GMB_3D_OK) return rc;
@@ -1075,6 +1239,7 @@ int64_t gmb_scene_render(void)
         int cnt = 0;
         for (int oi = 0; oi < g_scene.nobj; oi++)
         {
+            if (g_scene.obj[oi].hidden) continue;   /* SCENE OBJSHOW o, 0 */
             if ((g_scene.obj[gmb_3d_inst_mat(oi)].flags & 2) == 0) continue;
             float dx = g_scene.obj[oi].x - g_scene_eye[0];
             float dy = g_scene.obj[oi].y - g_scene_eye[1];

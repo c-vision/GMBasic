@@ -23,6 +23,12 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneReset)));
                 return;
 
+            // SCENE v2: azzera geometria e thing (camera, target e impostazioni restano).
+            case TokenKind.SceneClear:
+                RequireSceneArgs(stmt, 0, "SCENE CLEAR non accetta argomenti");
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneClear)));
+                return;
+
             case TokenKind.SceneView:
                 RequireSceneArgs(stmt, 3, "SCENE VIEW w, h, fov");
                 EmitInt64Argument(a[0]);
@@ -35,7 +41,23 @@ public sealed partial class IlProgramCompiler
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa
                 // etype()): una variabile `p$` o un letterale stringa vanno al file.
-                RequireSceneArgs(stmt, 1, "SCENE TEXTURE celle | \"file.png\"");
+                // SCENE v2: 2 argomenti = handle dello slot (1..8) e la stessa sorgente.
+                if (a.Length == 2)
+                {
+                    EmitInt64Argument(a[0]);
+                    if (Parser.IsStringExpression(a[1]))
+                    {
+                        EmitStringArgument(a[1]);
+                        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTextureSlotFile)));
+                    }
+                    else
+                    {
+                        EmitInt64Argument(a[1]);
+                        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTextureSlot)));
+                    }
+                    return;
+                }
+                RequireSceneArgs(stmt, 1, "SCENE TEXTURE celle | \"file.png\" | n, <sorgente>");
                 if (Parser.IsStringExpression(a[0]))
                 {
                     EmitStringArgument(a[0]);
@@ -55,7 +77,22 @@ public sealed partial class IlProgramCompiler
                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneObjectFlags)));
                     return;
                 }
-                RequireSceneArgs(stmt, 3, "SCENE OBJECT r, g, b [, flags [, luce]]");
+                // SCENE v2: 1 argomento = rende corrente l'oggetto `o` (1..nobj);
+                // 2 = lo rende corrente e ne imposta i flag M-FLAGS.
+                if (a.Length == 2)
+                {
+                    EmitInt64Argument(a[0]);
+                    EmitInt64Argument(a[1]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneObjectFlagsSel)));
+                    return;
+                }
+                if (a.Length == 1)
+                {
+                    EmitInt64Argument(a[0]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneObjectSel)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 3, "SCENE OBJECT r, g, b [, flags [, luce]] | o [, flags]");
                 EmitInt64Argument(a[0]);
                 EmitInt64Argument(a[1]);
                 EmitInt64Argument(a[2]);
@@ -69,7 +106,23 @@ public sealed partial class IlProgramCompiler
                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneVertexN)));
                     return;
                 }
-                RequireSceneArgs(stmt, 5, "SCENE VERTEX x, y, z, u, v [, nx, ny, nz]");
+                // SCENE v2: 6/9 argomenti = il primo è l'oggetto `o` (1..nobj); la forma a 9
+                // porta anche la normale MONDO.
+                if (a.Length == 9)
+                {
+                    EmitInt64Argument(a[0]);
+                    for (int i = 1; i < 9; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneVertexNO)));
+                    return;
+                }
+                if (a.Length == 6)
+                {
+                    EmitInt64Argument(a[0]);
+                    for (int i = 1; i < 6; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneVertexO)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 5, "SCENE VERTEX x, y, z, u, v [, nx, ny, nz] | o, x, y, z, u, v [, nx, ny, nz]");
                 for (int i = 0; i < 5; i++) EmitDoubleArgument(a[i]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneVertex)));
                 return;
@@ -81,15 +134,52 @@ public sealed partial class IlProgramCompiler
                 return;
 
             case TokenKind.SceneBox:
-                RequireSceneArgs(stmt, 6, "SCENE BOX x0, y0, z0, x1, y1, z1");
+                // SCENE v2: 7 argomenti = il primo è l'oggetto `o` (1..nobj).
+                if (a.Length == 7)
+                {
+                    EmitInt64Argument(a[0]);
+                    for (int i = 1; i < 7; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneBoxO)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 6, "SCENE BOX x0, y0, z0, x1, y1, z1 | o, x0, y0, z0, x1, y1, z1");
                 for (int i = 0; i < 6; i++) EmitDoubleArgument(a[i]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneBox)));
                 return;
 
+            // SCENE v2: 4 argomenti = oggetto corrente, 5 = oggetto esplicito (1..nobj);
+            // più la faccia singola e i due verbi per oggetto (visibilità, luce base).
             case TokenKind.SceneObjPos:
+                if (a.Length == 5)
+                {
+                    EmitInt64Argument(a[0]);
+                    for (int i = 1; i < 5; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneObjPosO)));
+                    return;
+                }
                 RequireSceneArgs(stmt, 4, "SCENE OBJPOS x, y, z, yaw");
                 for (int i = 0; i < 4; i++) EmitDoubleArgument(a[i]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneObjPos)));
+                return;
+
+            case TokenKind.SceneFace:
+                RequireSceneArgs(stmt, 4, "SCENE FACE o, a, b, c");
+                for (int i = 0; i < 4; i++) EmitInt64Argument(a[i]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneFace)));
+                return;
+
+            case TokenKind.SceneObjShow:
+                RequireSceneArgs(stmt, 2, "SCENE OBJSHOW o, on|off");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneObjShow)));
+                return;
+
+            case TokenKind.SceneObjLight:
+                RequireSceneArgs(stmt, 2, "SCENE OBJLIGHT o, livello");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneObjLight)));
                 return;
 
             case TokenKind.SceneCamera:
@@ -310,6 +400,50 @@ public sealed partial class IlProgramCompiler
                 EmitInt64Argument(a[0]);
                 for (int i = 1; i < 6; i++) EmitDoubleArgument(a[i]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneThing)));
+                return;
+
+            // SCENE v2 — verbi per-thing (seconda parola del verbo, normalizzata nel parser).
+            case TokenKind.SceneThingPos:
+                RequireSceneArgs(stmt, 4, "SCENE THING POS n, x, y, z");
+                EmitInt64Argument(a[0]);
+                for (int i = 1; i < 4; i++) EmitDoubleArgument(a[i]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneThingPos)));
+                return;
+
+            case TokenKind.SceneThingTex:
+                RequireSceneArgs(stmt, 2, "SCENE THING TEX n, tex");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneThingTex)));
+                return;
+
+            case TokenKind.SceneThingOff:
+                RequireSceneArgs(stmt, 3, "SCENE THING OFF n, uo, vo");
+                EmitInt64Argument(a[0]);
+                EmitDoubleArgument(a[1]);
+                EmitDoubleArgument(a[2]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneThingOff)));
+                return;
+
+            case TokenKind.SceneThingLight:
+                RequireSceneArgs(stmt, 2, "SCENE THING LIGHT n, livello");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneThingLight)));
+                return;
+
+            case TokenKind.SceneThingTrans:
+                RequireSceneArgs(stmt, 2, "SCENE THING TRANS n, on|off");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneThingTrans)));
+                return;
+
+            case TokenKind.SceneThingMove:
+                RequireSceneArgs(stmt, 4, "SCENE THING MOVE n, dx, dy, dz");
+                EmitInt64Argument(a[0]);
+                for (int i = 1; i < 4; i++) EmitDoubleArgument(a[i]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneThingMove)));
                 return;
 
             case TokenKind.SceneRender:

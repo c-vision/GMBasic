@@ -2658,4 +2658,21 @@ public enum TokenKind
     FieldMoney,
     FieldDate,
     FieldError,
+
+    // SCENE v2 — indirizzamento per oggetto (piano §4.2): `SCENE CLEAR`, `SCENE FACE o, a, b, c`,
+    // `SCENE OBJPOS o, x, y, z, yaw`, `SCENE OBJSHOW o, on|off`, `SCENE OBJLIGHT o, livello`.
+    // In coda, come FieldError; stesso ordine in gmb_tokenkind.h.
+    SceneClear,
+    SceneFace,
+    SceneObjShow,
+    SceneObjLight,
+    // SCENE v2 — verbi per-thing (piano §4.2): verbo su DUE parole (`SCENE THING POS …`).
+    // Il parser normalizza la coppia una volta sola, qui: a valle il dispatch è per
+    // TokenKind, come per ogni altro verbo (§12). In coda (ordinali canonici).
+    SceneThingPos,      // SCENE THING POS n, x, y, z
+    SceneThingTex,      // SCENE THING TEX n, tex (0 = corrente, 1..8 = slot)
+    SceneThingOff,      // SCENE THING OFF n, uo, vo
+    SceneThingLight,    // SCENE THING LIGHT n, livello
+    SceneThingTrans,    // SCENE THING TRANS n, on|off
+    SceneThingMove,     // SCENE THING MOVE n, dx, dy, dz
 }

@@ -85,7 +85,10 @@ typedef struct gmb_3d_aabb {
 typedef struct gmb_3d_scene_thing_rt {
     int used;
     float x, y, z, w, h;
+    float uo, vo;               /* SCENE THING OFF: scostamento delle UV (0 = intera) */
+    int   tex;                  /* 0 = texture corrente, 1..8 = slot del banco */
     unsigned char light;
+    unsigned char translucent;  /* SCENE THING TRANS: fusione col già disegnato */
 } gmb_3d_scene_thing_rt;
 
 /* Array dei thing (capacità GMB_SCENE_MAX_THINGS), sola lettura per i raggi. */
@@ -173,6 +176,7 @@ typedef struct gmb_scene_obj {
     unsigned char flags;   /* M-FLAGS: 1 masked, 2 traslucido, 4 passabile, 8 see-through, 16 due lati */
     unsigned char light;   /* luce base dell'oggetto 0..255 */
     unsigned char has_nrm; /* 1 = i vertici dichiarano la normale (M-LIGHT-N) */
+    unsigned char hidden;  /* SCENE OBJSHOW 0: oggetto non disegnato (geometria e collisione invariate) */
     int   has_skin;        /* M-SKIN: almeno un vertice ha un peso */
     float bmin[3], bmax[3];
 } gmb_scene_obj_t;
@@ -206,6 +210,9 @@ int  gmb_3d_scene_skin_touch(void);
 void gmb_3d_scene_skin_clear(int nvert);
 int  gmb_3d_scene_reserve_tris(int need);
 int  gmb_3d_scene_reserve_objs(int need);
+/* Oggetto per id 1..nobj (NULL = inesistente). Unica sede della validazione,
+ * condivisa dai verbi per oggetto e dalle letture SCENE.OBJ*. */
+gmb_scene_obj_t* gmb_3d_scene_obj_at(int64_t o);
 /* AABB mondo di tutti gli oggetti con geometria, buffer persistente. */const gmb_3d_aabb_t* gmb_3d_scene_bounds_all(int* count);
 /* Memoria RISERVATA dalla geometria (capacità, non uso), in byte: la sa il file
  * che possiede i buffer e i loro passi, così `SCENE.STATS("bytes")` non ripete
@@ -236,6 +243,14 @@ int gmb_scene_pick_attach(gmb_3d_target_t* t);
  * hanno la luce piena, come quelli di `SCENE TRI`/`QUAD`. */
 int gmb_3d_scene_push_vertex(float x, float y, float z, float u, float v);
 int gmb_3d_scene_push_triangle(int a, int b, int c);
+
+/* --- SCENE v2, seconda parte (gmb_3d_scene_obj.c) ---------------------------
+ * I verbi per-thing, le forme a oggetto esplicito della geometria e le letture
+ * degli oggetti lavorano sullo STESSO stato della facciata: il thing si muta in
+ * place (accessore qui sotto), la geometria passa da `gmb_3d_scene_geom()` e dai
+ * push di gmb_3d_cmd.c. Nessuna seconda copia della scena (§0bis). */
+gmb_3d_scene_thing_rt* gmb_3d_scene_thing_mut(int64_t n);   /* NULL = non dichiarato */
+const unsigned char* gmb_3d_scene_tex_slot_px(int slot, int* w, int* h);
 
 /* Lettura di un file intero (gmb_3d_io.c): UNICA del dominio, con il park R11 verso lo
  * scheduler. La usano il loader dei mondi (`WORLD LOAD`) e quello dei mesh (`SCENE LOAD`),

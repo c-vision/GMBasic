@@ -262,6 +262,14 @@ typedef struct gmb_3d_thing {
     const unsigned char* rgba;
     int tw, th;
     unsigned char light;    /* 0..255 */
+    /* SCENE THING OFF: scostamento delle UV in unità di texture (0 = picture
+     * intera, il comportamento di P4 bit per bit). Le UV restano ripetute, come
+     * per le mesh (`SCENE VERTEX … 0, 10`). */
+    float uo, vo;
+    /* SCENE THING TRANS: il billboard si miscela col già disegnato (la stessa
+     * regola di `translucent` nel materiale: alpha 255 = metà e metà). 0 = opaco,
+     * gli stessi byte di sempre. */
+    int translucent;
 } gmb_3d_thing_t;
 
 int gmb_3d_thing_draw(gmb_3d_target_t* t, const float* view, const float* proj,
@@ -437,6 +445,29 @@ int64_t gmb_scene_texture_file(const char* path);
  * a cui si sommano le lampade (default 255). */
 int64_t gmb_scene_object(int64_t r, int64_t g, int64_t b);
 int64_t gmb_scene_object_flags(int64_t r, int64_t g, int64_t b, int64_t flags, int64_t light);
+/* --- SCENE v2: indirizzamento per oggetto (piano §4.2) -------------------
+ * `o` è 1..nobj, l'ordine di dichiarazione: lo STESSO indice di KEY/LOD/INSTANCE/
+ * WEIGHT e degli id di SCENE.PICK. 0 non significa "oggetto corrente" (come per
+ * la forma con l'oggetto di LOAD): un id inesistente è E_ARG con il suo messaggio. */
+/* SCENE CLEAR: azzera la geometria e i thing dichiarati, come se si ricominciasse
+ * a costruire la scena. NON tocca camera, VIEW/target, texture, luce, fog, FAR,
+ * sky, colormap, flag di materiale, zone e audio: quelli sono impostazioni della
+ * scena, non contenuto. Non alloca e non riduce le capacità (come RESET). */
+int64_t gmb_scene_clear(void);
+/* SCENE FACE o, a, b, c: un triangolo dell'oggetto `o` sugli indici dei SUOI
+ * vertici (0-based, relativi a o come gli indici di QUAD). Luce piena (255),
+ * come TRI/QUAD; non cambia l'oggetto corrente. */
+int64_t gmb_scene_face(int64_t o, int64_t a, int64_t b, int64_t c);
+/* SCENE OBJPOS o, x, y, z, yaw: posizione e rotazione dell'oggetto `o` (la
+ * forma a 4 argomenti resta quella dell'oggetto corrente). */
+int64_t gmb_scene_objpos_o(int64_t o, double x, double y, double z, double yaw_deg);
+/* SCENE OBJSHOW o, on: acceso/spento nel DISEGNO. Spento l'oggetto non entra
+ * nel frame (né nei conteggi DRAWN/CULLED di quel frame); AABB, quote, raggi e
+ * collisione restano quelli della geometria dichiarata, come per LOD/INSTANCE. */
+int64_t gmb_scene_obj_show(int64_t o, int64_t on);
+/* SCENE OBJLIGHT o, livello: luce BASE dell'oggetto `o` (0..255, clampata),
+ * quella a cui le lampade si sommano; il valore per triangolo non cambia. */
+int64_t gmb_scene_obj_light(int64_t o, int64_t level);
 int64_t gmb_scene_vertex(double x, double y, double z, double u, double v);
 /* VERTEX a 8 argomenti: come sopra, con la normale MONDO del vertice (M-LIGHT-N).
  * In un oggetto le normali ci sono per TUTTI i vertici o per nessuno; mescolarle
@@ -563,7 +594,46 @@ int64_t gmb_scene_sky(double repeat, double shift);
 /* SCENE THING n, x, y, z, w, h [, luce]: billboard con la texture corrente
  * (alpha 0 trasparente), base a z, sempre rivolto all'osservatore (M-THINGS). */
 int64_t gmb_scene_thing(int64_t n, double x, double y, double z, double w, double h);
-int64_t gmb_scene_thing_light(int64_t n, int64_t level);
+/* --- SCENE v2: i verbi per-thing (piano §4.2, `THING POS/TEX/OFF/LIGHT/TRANS/MOVE`)
+ * Il thing `n` deve essere già dichiarato con `SCENE THING n, x, y, z, w, h`: i sei
+ * verbi cambiano UN aspetto del billboard e non lo ricreano (w/h, luce e texture non
+ * toccate dai verbi che non le nominano). E_ARG con lo stesso messaggio canonico per
+ * uno slot 0..255 mai dichiarato: mai un no-op. */
+int64_t gmb_scene_thing_pos(int64_t n, double x, double y, double z);   /* base */
+int64_t gmb_scene_thing_move(int64_t n, double dx, double dy, double dz); /* base += d */
+int64_t gmb_scene_thing_tex(int64_t n, int64_t tex);   /* 0 = corrente, 1..8 = slot */
+int64_t gmb_scene_thing_off(int64_t n, double uo, double vo);          /* UV */
+int64_t gmb_scene_thing_trans(int64_t n, int64_t on);                 /* fusione */
+int64_t gmb_scene_thing_light(int64_t n, int64_t level);               /* 0..255 */
+/* --- SCENE TEXTURE n, <sorgente>: banco di otto texture ------------------
+ * `n` 1..8 è lo slot (1-based, come gli oggetti di KEY/LOD e gli id di PICK);
+ * caricarlo lo RENDE corrente, perché la scena ne disegna una sola. La sorgente è
+ * la stessa delle due forme a un argomento: `celle` = scacchiera procedurale,
+ * `"file.png"` = PNG su disco. Atomico: se il decode fallisce restano slot e
+ * texture precedenti. E_ARG = slot fuori 1..8, sorgente non valida. */
+int64_t gmb_scene_texture_slot(int64_t n, int64_t cells);
+int64_t gmb_scene_texture_slot_file(int64_t n, const char* path);
+/* --- SCENE v2: forme a oggetto esplicito della geometria -----------------
+ * `o` è 1..nobj (ordine di dichiarazione, come FACE/OBJPOS/LOD). Nessuna di
+ * queste forme cambia l'oggetto CORRENTE: VERTEX e BOX aggiungono geometria a `o`,
+ * OBJECT lo rende corrente (ed è l'unica che lo fa, con o senza i flag). */
+int64_t gmb_scene_vertex_o(int64_t o, double x, double y, double z, double u, double v);
+int64_t gmb_scene_vertex_no(int64_t o, double x, double y, double z, double u, double v,
+                            double nx, double ny, double nz);
+int64_t gmb_scene_box_o(int64_t o, double x0, double y0, double z0,
+                        double x1, double y1, double z1);
+int64_t gmb_scene_object_sel(int64_t o);                          /* rende o corrente */
+int64_t gmb_scene_object_flags_sel(int64_t o, int64_t flags);      /* + flag M-FLAGS */
+/* --- SCENE v2: letture degli oggetti (`SCENE.OBJON/OBJX/OBJY/OBJZ/OBJYAW`)
+ * Sono FFI (shared/include/scene.inc), quindi non hanno una syscall. OBJON: 1
+ * visibile, 0 spento con OBJSHOW, −1 oggetto inesistente. OBJX/Y/Z/YAW: posizione
+ * e rotazione dell'oggetto, in gradi come OBJPOS; oggetto inesistente = −1000000,
+ * la sentinella delle quote (C-SENTINEL), non un errore di superficie. */
+int64_t gmb_scene_obj_on(int64_t o);
+double  gmb_scene_obj_x(int64_t o);
+double  gmb_scene_obj_y(int64_t o);
+double  gmb_scene_obj_z(int64_t o);
+double  gmb_scene_obj_yaw(int64_t o);
 /* SCENE SMOOTH|ALPHA|TWOSIDED on|off (idea #5): espongono i flag già presenti in
  * `gmb_3d_material_t` del kernel — bilineare, alpha-test, niente back-face cull. `on` != 0
  * accende. I default (1, 1, 0) riproducono il comportamento storico, quindi le scene che

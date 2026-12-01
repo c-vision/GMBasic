@@ -144,6 +144,95 @@ public static class Scene3DNative
     public static long ObjPos(double x, double y, double z, double yawDeg)
     { var rc = ObjPosRaw(x, y, z, yawDeg); Check(rc); return rc; }
 
+    // SCENE v2 — indirizzamento per oggetto (piano §4.2). `o` è 1..nobj, l'ordine di
+    // dichiarazione; un id inesistente è E_ARG col messaggio canonico del C (Check lo alza).
+    [DllImport(Lib, EntryPoint = "gmb_scene_clear", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ClearGeometryRaw();
+    public static long ClearGeometry() { var rc = ClearGeometryRaw(); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_face", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long FaceRaw(long o, long a, long b, long c);
+    public static long Face(long o, long a, long b, long c) { var rc = FaceRaw(o, a, b, c); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_objpos_o", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ObjPosORaw(long o, double x, double y, double z, double yawDeg);
+    public static long ObjPosO(long o, double x, double y, double z, double yawDeg)
+    { var rc = ObjPosORaw(o, x, y, z, yawDeg); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_obj_show", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ObjShowRaw(long o, long on);
+    public static long ObjShow(long o, long on) { var rc = ObjShowRaw(o, on); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_obj_light", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ObjLightRaw(long o, long level);
+    public static long ObjLight(long o, long level) { var rc = ObjLightRaw(o, level); Check(rc); return rc; }
+
+    // ── SCENE v2, superficie residua (2026-12-01) ───────────────────────────────────────
+    // Texture con handle: slot 1..8, sorgente scacchiera o PNG (la decodifica è una sola,
+    // nel runtime). Caricare uno slot lo rende corrente, perché la scena ne disegna una.
+    [DllImport(Lib, EntryPoint = "gmb_scene_texture_slot", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TextureSlotRaw(long n, long cells);
+    public static long TextureSlot(long n, long cells) { var rc = TextureSlotRaw(n, cells); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_texture_slot_file", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TextureSlotFileRaw(long n, [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+    public static long TextureSlotFile(long n, string path) { var rc = TextureSlotFileRaw(n, path); Check(rc); return rc; }
+
+    // Forme a oggetto esplicito della geometria: non cambiano l'oggetto corrente, tranne
+    // OBJECT, che serve a sceglierlo.
+    [DllImport(Lib, EntryPoint = "gmb_scene_object_sel", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ObjectSelRaw(long o);
+    public static long ObjectSel(long o) { var rc = ObjectSelRaw(o); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_object_flags_sel", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ObjectFlagsSelRaw(long o, long flags);
+    public static long ObjectFlagsSel(long o, long flags) { var rc = ObjectFlagsSelRaw(o, flags); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_vertex_o", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long VertexORaw(long o, double x, double y, double z, double u, double v);
+    public static long VertexO(long o, double x, double y, double z, double u, double v)
+    { var rc = VertexORaw(o, x, y, z, u, v); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_vertex_no", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long VertexNORaw(long o, double x, double y, double z, double u, double v,
+                                           double nx, double ny, double nz);
+    public static long VertexNO(long o, double x, double y, double z, double u, double v,
+                                double nx, double ny, double nz)
+    { var rc = VertexNORaw(o, x, y, z, u, v, nx, ny, nz); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_box_o", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long BoxORaw(long o, double x0, double y0, double z0,
+                                       double x1, double y1, double z1);
+    public static long BoxO(long o, double x0, double y0, double z0, double x1, double y1, double z1)
+    { var rc = BoxORaw(o, x0, y0, z0, x1, y1, z1); Check(rc); return rc; }
+
+    // Verbi per-thing: POS, TEX, OFF, LIGHT, TRANS, MOVE su un billboard dichiarato.
+    [DllImport(Lib, EntryPoint = "gmb_scene_thing_pos", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ThingPosRaw(long n, double x, double y, double z);
+    public static long ThingPos(long n, double x, double y, double z)
+    { var rc = ThingPosRaw(n, x, y, z); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_thing_tex", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ThingTexRaw(long n, long tex);
+    public static long ThingTex(long n, long tex) { var rc = ThingTexRaw(n, tex); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_thing_off", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ThingOffRaw(long n, double uo, double vo);
+    public static long ThingOff(long n, double uo, double vo) { var rc = ThingOffRaw(n, uo, vo); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_thing_light", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ThingLightRaw(long n, long level);
+    public static long ThingLight(long n, long level) { var rc = ThingLightRaw(n, level); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_thing_trans", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ThingTransRaw(long n, long on);
+    public static long ThingTrans(long n, long on) { var rc = ThingTransRaw(n, on); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_thing_move", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long ThingMoveRaw(long n, double dx, double dy, double dz);
+    public static long ThingMove(long n, double dx, double dy, double dz)
+    { var rc = ThingMoveRaw(n, dx, dy, dz); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_camera", CallingConvention = CallingConvention.Cdecl)]
     private static extern long CameraRaw(double x, double y, double z, double yawDeg, double pitchDeg);
     public static long Camera(double x, double y, double z, double yawDeg, double pitchDeg)

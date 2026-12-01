@@ -246,6 +246,27 @@ static int gmb_p_scene_verb_tk(const char* v)
         { "SOUND", GMB_TOK_SceneSound },
         /* P8/M-MESH: modello da file (OBJ / gmb-3d kind:"mesh" / GLB). */
         { "LOAD", GMB_TOK_SceneLoad },
+        /* SCENE v2 — indirizzamento per oggetto (piano §4.2). `OBJPOS` resta il verbo
+         * di sempre: la forma con l'oggetto si distingue per ARITÀ nell'emitter. */
+        { "CLEAR", GMB_TOK_SceneClear }, { "FACE", GMB_TOK_SceneFace },
+        { "OBJSHOW", GMB_TOK_SceneObjShow }, { "OBJLIGHT", GMB_TOK_SceneObjLight },
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;
+    return 0;
+}
+
+/* SCENE THING POS|TEX|OFF|LIGHT|TRANS|MOVE: il verbo del thing è su DUE parole, come
+ * `LLM TENSOR <verbo>`. La seconda parola si normalizza QUI nel TokenKind dedicato, e solo
+ * se NON è seguita da una virgola: `SCENE THING pos, 1, 2, 3, 4, 5` resta il thing numero
+ * `pos` (una variabile può chiamarsi così), mentre `SCENE THING POS 1, …` è il verbo. La
+ * regola è sull'ARITÀ della frase, mai sul solo lessema (§12). */
+static int gmb_p_scene_thing_subtk(const char* v)
+{
+    static const struct { const char* word; gmb_tokenkind_t tk; } map[] = {
+        { "POS",   GMB_TOK_SceneThingPos   }, { "TEX",    GMB_TOK_SceneThingTex   },
+        { "OFF",   GMB_TOK_SceneThingOff   }, { "LIGHT",  GMB_TOK_SceneThingLight },
+        { "TRANS", GMB_TOK_SceneThingTrans }, { "MOVE",   GMB_TOK_SceneThingMove  },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;
@@ -312,6 +333,22 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
                 if (stk) s->act_tk = stk;
             }
             gmb_p_adv(p);
+            /* SCENE THING <verbo>: seconda parola del verbo (vedi gmb_p_scene_thing_subtk).
+             * Solo con un'ALTRA parola dopo: con una virgola è l'indice del thing. */
+            if (s->win_tk == GMB_TOK_Scene && s->act_tk == (int)GMB_TOK_SceneThing)
+            {
+                const gmb_token_t* sw = gmb_p_cur(p);
+                const gmb_token_t* nx = gmb_p_peek(p, 1);
+                if (sw && sw->length > 0 && sw->kind != GMB_TOK_StringLiteral
+                    && nx && nx->kind != GMB_TOK_Comma && nx->kind != GMB_TOK_Newline
+                    && nx->kind != GMB_TOK_Eof && nx->kind != GMB_TOK_Colon)
+                {
+                    char wb[16]; int wl = sw->length < 15 ? sw->length : 15;
+                    memcpy(wb, sw->lexeme, (size_t)wl); wb[wl] = 0;
+                    int sub = gmb_p_scene_thing_subtk(wb);
+                    if (sub) { s->act_tk = sub; gmb_p_adv(p); }
+                }
+            }
             /* AI LIST OPTIONS: il verbo `LIST` e' keyword, la parola `OPTIONS` NO (l'unica
              * keyword e' OPTION, che serve a `AI SET OPTION`). La si riconosce UNA volta qui,
              * nel parser, e si normalizza nel TokenKind dedicato: gli stadi a valle (emitter
@@ -395,7 +432,8 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
          * questi tre act_tk li assegna solo gmb_p_scene_verb_tk (verbi di SCENE). */
         if (s->act_tk == (int)GMB_TOK_SceneSmooth || s->act_tk == (int)GMB_TOK_SceneAlpha
             || s->act_tk == (int)GMB_TOK_SceneTwoSided || s->act_tk == (int)GMB_TOK_SceneAa
-            || s->act_tk == (int)GMB_TOK_ScenePick) {
+            || s->act_tk == (int)GMB_TOK_ScenePick || s->act_tk == (int)GMB_TOK_SceneObjShow
+            || s->act_tk == (int)GMB_TOK_SceneThingTrans) {
             const gmb_token_t* ft = gmb_p_cur(p);
             if (ft && (ft->kind == GMB_TOK_On || ft->kind == GMB_TOK_Off)) {
                 gmb_expr_t* fe = gmb_expr_num(ft->kind == GMB_TOK_On ? 1.0 : 0.0, line);

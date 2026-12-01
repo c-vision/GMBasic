@@ -15,6 +15,7 @@
 '   FLOORAT(x,y,z) CEILAT(x,y,z) ZONE(x,y,z) ZONETAG(id)
 '   SHOOT(range) SHOTKIND SHOTOBJ SHOTDIST SHOTX SHOTY SHOTZ
 '   SEES(n) USE(reach) SOUNDGAIN(n) SOUNDPAN(n) STATS(name)
+'   OBJON(o) OBJX(o) OBJY(o) OBJZ(o) OBJYAW(o)   — SCENE v2, oggetti 1..nobj
 
 NAMESPACE SCENE
 
@@ -60,3 +61,14 @@ PUBLIC DECLARE FUNCTION USE LIB "gmb_3d" ALIAS "gmb_scene_use" (reach AS DOUBLE)
 PUBLIC DECLARE FUNCTION SOUNDGAIN LIB "gmb_3d" ALIAS "gmb_scene_sound_gain" (n AS LONG) AS DOUBLE
 PUBLIC DECLARE FUNCTION SOUNDPAN LIB "gmb_3d" ALIAS "gmb_scene_sound_pan" (n AS LONG) AS DOUBLE
 PUBLIC DECLARE FUNCTION STATS LIB "gmb_3d" ALIAS "gmb_scene_stats" (name AS STRING) AS DOUBLE
+
+' ── oggetti (SCENE v2, piano §4.2) ───────────────────────────────────────────
+' `o` è 1..nobj, l'ordine di dichiarazione: lo STESSO indice di FACE/OBJPOS/
+' LOD/KEY e degli id di SCENE.PICK. OBJON: 1 visibile, 0 spento con OBJSHOW,
+' −1 oggetto inesistente. OBJX/OBJY/OBJZ/OBJYAW: posizione e rotazione (gradi,
+' come OBJPOS); oggetto inesistente = −1000000, la sentinella delle quote.
+PUBLIC DECLARE FUNCTION OBJON LIB "gmb_3d" ALIAS "gmb_scene_obj_on" (o AS LONG) AS LONG
+PUBLIC DECLARE FUNCTION OBJX LIB "gmb_3d" ALIAS "gmb_scene_obj_x" (o AS LONG) AS DOUBLE
+PUBLIC DECLARE FUNCTION OBJY LIB "gmb_3d" ALIAS "gmb_scene_obj_y" (o AS LONG) AS DOUBLE
+PUBLIC DECLARE FUNCTION OBJZ LIB "gmb_3d" ALIAS "gmb_scene_obj_z" (o AS LONG) AS DOUBLE
+PUBLIC DECLARE FUNCTION OBJYAW LIB "gmb_3d" ALIAS "gmb_scene_obj_yaw" (o AS LONG) AS DOUBLE

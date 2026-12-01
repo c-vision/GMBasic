@@ -538,13 +538,31 @@
 #define GMB_SC_TEXTSCREEN_WRITE 548
 #define GMB_SC_TEXTSCREEN_SCROLL 549
 #define GMB_SC_TEXTSCREEN_RENDER 550
-/* P7 blocco 5 — PRINT USING: (formato, v1..vn, n) → riga formattata (STRINGA sullo stack). */
 #define GMB_SC_PRINT_USING 551
-/* P7 blocco 7 — FORMDECL: UI dichiarativa (YAML -> controlli del form esistente). */
 #define GMB_SC_FORMDECL_LOAD 552
 #define GMB_SC_FORMDECL_SET 553
 #define GMB_SC_FORMDECL_PUT 554
 #define GMB_SC_FORMDECL_CLEAR 555
+#define GMB_SC_SCENE_CLEAR 556
+#define GMB_SC_SCENE_FACE 557
+#define GMB_SC_SCENE_OBJPOS_O 558
+#define GMB_SC_SCENE_OBJSHOW 559
+#define GMB_SC_SCENE_OBJLIGHT 560
+/* SCENE v2, superficie residua (2026-12-01): texture con handle, forme a oggetto
+ * esplicito, verbi per-thing. In coda; stesso ordine di Compiler/SysCalls.cs. */
+#define GMB_SC_SCENE_TEXTURE_SLOT 561
+#define GMB_SC_SCENE_TEXTURE_SLOT_FILE 562
+#define GMB_SC_SCENE_OBJECT_SEL 563
+#define GMB_SC_SCENE_OBJECT_FLAGS_SEL 564
+#define GMB_SC_SCENE_VERTEX_O 565
+#define GMB_SC_SCENE_VERTEX_NO 566
+#define GMB_SC_SCENE_BOX_O 567
+#define GMB_SC_SCENE_THING_POS 568
+#define GMB_SC_SCENE_THING_TEX 569
+#define GMB_SC_SCENE_THING_OFF 570
+#define GMB_SC_SCENE_THING_LIGHT 571
+#define GMB_SC_SCENE_THING_TRANS 572
+#define GMB_SC_SCENE_THING_MOVE 573
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

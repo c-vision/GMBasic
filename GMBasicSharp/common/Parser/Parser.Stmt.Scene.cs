@@ -58,18 +58,54 @@ public sealed partial class Parser
         var command = verb with { Kind = kind };
         parser.Advance();
 
+        /* SCENE THING POS|TEX|OFF|LIGHT|TRANS|MOVE: il verbo del thing è su DUE parole. La
+         * seconda si normalizza qui, una volta sola, e SOLO se non è seguita da una virgola:
+         * `SCENE THING pos, 1, 2, 3, 4, 5` resta il thing numero `pos` (una variabile può
+         * chiamarsi così). La regola è sull'arità della frase, mai sul solo lessema (§12).
+         * Il parser C fa la stessa cosa in gmb_parser_stmt_domain.c. */
+        if (kind == TokenKind.SceneThing)
+        {
+            var sub = parser.Peek();
+            var next = parser.At(1);
+            // Il lessema basta: POS/OFF/TRANS sono anche parole chiave del linguaggio, quindi
+            // non si può pretendere TokenKind.Identifier (il parser C guarda il testo e basta).
+            if (sub.Kind != TokenKind.StringLiteral
+                && next.Kind is not (TokenKind.Comma or TokenKind.Newline or TokenKind.Eof or TokenKind.Colon)
+                && SceneThingKind(sub) is var subKind && subKind != TokenKind.Unknown)
+            {
+                kind = subKind;
+                command = sub with { Kind = subKind };
+                parser.Advance();
+            }
+        }
+
         return kind switch
         {
             TokenKind.SceneReset => SceneCmd(command, SceneNoArgs(parser, "SCENE RESET non accetta argomenti")),
+            TokenKind.SceneClear => SceneCmd(command, SceneNoArgs(parser, "SCENE CLEAR non accetta argomenti")),
             TokenKind.SceneView => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE VIEW w, h, fov")),
-            TokenKind.SceneTexture => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE TEXTURE celle | \"file.png\"")),
+            // TEXTURE: 1 argomento = texture corrente; 2 = slot (1..8) e sorgente.
+            TokenKind.SceneTexture => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE TEXTURE celle | \"file.png\" | n, <sorgente>", 1, 2)),
+            // OBJECT: 3 = tinta di un nuovo oggetto; 5 = tinta + flag + luce; 1 = rende
+            // corrente l'oggetto `o`; 2 = lo rende corrente e imposta i flag M-FLAGS.
             TokenKind.SceneObject => SceneCmd(command, SceneArgsOneOf(parser,
-                "SCENE OBJECT r, g, b [, flags [, luce]]", 3, 5)),
+                "SCENE OBJECT r, g, b [, flags [, luce]] | o [, flags]", 1, 2, 3, 5)),
+            // VERTEX: 5 = oggetto corrente; 8 = con normale; 6 e 9 = oggetto esplicito.
             TokenKind.SceneVertex => SceneCmd(command, SceneArgsOneOf(parser,
-                "SCENE VERTEX x, y, z, u, v [, nx, ny, nz]", 5, 8)),
+                "SCENE VERTEX x, y, z, u, v [, nx, ny, nz] | o, x, y, z, u, v [, nx, ny, nz]", 5, 6, 8, 9)),
             TokenKind.SceneQuad => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE QUAD a, b, c, d")),
-            TokenKind.SceneBox => SceneCmd(command, SceneArgs(parser, 6, 6, "SCENE BOX x0, y0, z0, x1, y1, z1")),
-            TokenKind.SceneObjPos => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE OBJPOS x, y, z, yaw")),
+            // SCENE v2: triangolo di un oggetto esplicito (indici relativi a o).
+            TokenKind.SceneFace => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE FACE o, a, b, c")),
+            // BOX: 6 argomenti = oggetto corrente; 7 = oggetto esplicito (primo argomento).
+            TokenKind.SceneBox => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE BOX x0, y0, z0, x1, y1, z1 | o, x0, y0, z0, x1, y1, z1", 6, 7)),
+            // 4 argomenti = oggetto corrente; 5 = oggetto esplicito (come KEY/LOD/INSTANCE).
+            TokenKind.SceneObjPos => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE OBJPOS x, y, z, yaw | o, x, y, z, yaw", 4, 5)),
+            // SCENE v2: visibilità e luce base di un oggetto esplicito.
+            TokenKind.SceneObjShow => SceneCmd(command, SceneObjectFlagArgs(parser, "SCENE OBJSHOW o, on|off")),
+            TokenKind.SceneObjLight => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE OBJLIGHT o, livello")),
             TokenKind.SceneCamera => SceneCmd(command, SceneArgs(parser, 5, 5, "SCENE CAMERA x, y, z, yaw, pitch")),
             TokenKind.SceneLight => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE LIGHT dx, dy, dz, livello")),
             // I tre flag di materiale hanno la stessa forma (un ON/OFF): una sola riga.
@@ -87,6 +123,13 @@ public sealed partial class Parser
             TokenKind.SceneSky => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE SKY repeat, shift")),
             TokenKind.SceneColormap => SceneCmd(command, SceneNoArgs(parser, "SCENE COLORMAP non accetta argomenti")),
             TokenKind.SceneThing => SceneCmd(command, SceneArgs(parser, 6, 6, "SCENE THING n, x, y, z, w, h")),
+            // SCENE v2 — verbi per-thing (seconda parola del verbo, vedi sopra).
+            TokenKind.SceneThingPos => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE THING POS n, x, y, z")),
+            TokenKind.SceneThingTex => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE THING TEX n, tex")),
+            TokenKind.SceneThingOff => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE THING OFF n, uo, vo")),
+            TokenKind.SceneThingLight => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE THING LIGHT n, livello")),
+            TokenKind.SceneThingTrans => SceneCmd(command, SceneObjectFlagArgs(parser, "SCENE THING TRANS n, on|off")),
+            TokenKind.SceneThingMove => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE THING MOVE n, dx, dy, dz")),
             // P5 — superficie interattiva (specifica §3.3).
             TokenKind.SceneZone => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag]", 7, 8)),
@@ -135,6 +178,10 @@ public sealed partial class Parser
     private static TokenKind SceneVerbKind(Token verb) => verb.Lexeme.ToUpperInvariant() switch
     {
         "RESET" => TokenKind.SceneReset,
+        "CLEAR" => TokenKind.SceneClear,
+        "FACE" => TokenKind.SceneFace,
+        "OBJSHOW" => TokenKind.SceneObjShow,
+        "OBJLIGHT" => TokenKind.SceneObjLight,
         "VIEW" => TokenKind.SceneView,
         "TEXTURE" => TokenKind.SceneTexture,
         "OBJECT" => TokenKind.SceneObject,
@@ -173,6 +220,21 @@ public sealed partial class Parser
         "LOAD" => TokenKind.SceneLoad,
         "RENDER" => TokenKind.SceneRender,
         "SAVE" => TokenKind.SceneSave,
+        _ => TokenKind.Unknown
+    };
+
+    /// <summary>
+    /// Seconda parola di <c>SCENE THING POS|TEX|OFF|LIGHT|TRANS|MOVE</c> → TokenKind dedicato
+    /// (stessa mappa del parser C, <c>gmb_p_scene_thing_subtk</c>).
+    /// </summary>
+    private static TokenKind SceneThingKind(Token word) => word.Lexeme.ToUpperInvariant() switch
+    {
+        "POS" => TokenKind.SceneThingPos,
+        "TEX" => TokenKind.SceneThingTex,
+        "OFF" => TokenKind.SceneThingOff,
+        "LIGHT" => TokenKind.SceneThingLight,
+        "TRANS" => TokenKind.SceneThingTrans,
+        "MOVE" => TokenKind.SceneThingMove,
         _ => TokenKind.Unknown
     };
 
@@ -235,6 +297,28 @@ public sealed partial class Parser
         if (!parser.IsAtEndOfStatement())
             throw CreateError(parser.Peek(), usage);
         return ImmutableArray<Expr>.Empty;
+    }
+
+    /// <summary>
+    /// Argomenti di <c>SCENE OBJSHOW o, on|off</c>: l'oggetto è un'espressione, poi il flag — che
+    /// nel lessico è una keyword (ON/OFF), non un'espressione: qui diventa il letterale 1/0, come
+    /// per `SCENE PICK`. Accetta anche un numero esplicito (<c>SCENE OBJSHOW 1, 0</c>).
+    /// </summary>
+    private static ImmutableArray<Expr> SceneObjectFlagArgs(Parser parser, string usage)
+    {
+        var args = ImmutableArray.CreateBuilder<Expr>();
+        args.Add(parser.ParseExpression());
+        if (!parser.IsAtEndOfStatement()) parser.Consume(TokenKind.Comma, "Expected ','.");
+        var t = parser.Peek();
+        if (t.Kind is TokenKind.On or TokenKind.Off)
+        {
+            parser.Advance();
+            args.Add(new NumberExpr(t.Kind == TokenKind.On ? 1.0 : 0.0, t));
+        }
+        else args.Add(parser.ParseExpression());
+        if (!parser.IsAtEndOfStatement())
+            throw CreateError(parser.Peek(), usage);
+        return args.ToImmutable();
     }
 
     private static ImmutableArray<Expr> SceneFlagArg(Parser parser, string usage)

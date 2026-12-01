@@ -18,14 +18,24 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Forma | Sintassi | Che cosa fa |
 |---|---|---|
 | Comando | `SCENE RESET` | azzera geometria, oggetti e camera |
+| Comando | `SCENE CLEAR` | azzera geometria, oggetti, raggi, piste e skin (camera e impostazioni restano) |
 | Comando | `SCENE VIEW w, h, fov` | crea il target `w×h` e imposta il campo visivo **verticale** |
 | Comando | `SCENE TEXTURE celle` | texture a scacchi procedurale (1…64 celle) |
 | Comando | `SCENE TEXTURE "file.png"` | texture da un PNG su disco (stesso verbo, argomento stringa) |
+| Comando | `SCENE TEXTURE n, <sorgente>` | carica lo **slot** `n` (`1…8`) e lo rende corrente |
 | Comando | `SCENE OBJECT r, g, b [, flags [, luce]]` | apre un oggetto: tinta, flag di materiale e luce base |
-| Comando | `SCENE VERTEX x, y, z, u, v` | aggiunge un vertice all'oggetto corrente |
+| Comando | `SCENE OBJECT o` | rende **corrente** l'oggetto `o` (geometria e materiali restano) |
+| Comando | `SCENE OBJECT o, flags` | rende corrente `o` e ne imposta i flag di materiale |
+| Comando | `SCENE VERTEX x, y, z, u, v [, nx, ny, nz]` | aggiunge un vertice all'oggetto corrente |
+| Comando | `SCENE VERTEX o, x, y, z, u, v [, nx, ny, nz]` | aggiunge il vertice all'oggetto **`o`**, senza cambiare il corrente |
 | Comando | `SCENE QUAD a, b, c, d` | due triangoli sui quattro vertici indicati |
 | Comando | `SCENE BOX x0, y0, z0, x1, y1, z1` | parallelepipedo: 24 vertici, 12 triangoli, UV per faccia |
+| Comando | `SCENE BOX o, x0, y0, z0, x1, y1, z1` | lo stesso box, aggiunto all'oggetto **`o`** |
+| Comando | `SCENE FACE o, a, b, c` | un triangolo sull'oggetto `o`, con indici **relativi** a quell'oggetto |
 | Comando | `SCENE OBJPOS x, y, z, yaw` | posizione e rotazione dell'oggetto corrente |
+| Comando | `SCENE OBJPOS o, x, y, z, yaw` | posizione e rotazione dell'oggetto **`o`** (stessa forma, un argomento in più) |
+| Comando | `SCENE OBJSHOW o, on\|off` | `off` toglie l'oggetto `o` dal **disegno**, senza toccarne la geometria |
+| Comando | `SCENE OBJLIGHT o, livello` | luce base `0…255` dell'oggetto `o` (il `luce` di `OBJECT`) |
 | Comando | `SCENE CAMERA x, y, z, yaw, pitch` | posizione (dell'**occhio**) e orientamento dell'osservatore |
 | Comando | `SCENE PLAYER raggio, altezza, occhio, step` | misure della capsula del corpo |
 | Comando | `SCENE MOVE avanti, destra` | sposta il corpo con collisione, scivolamento e gradini |
@@ -40,6 +50,12 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE SKY repeat, shift` | cielo per angolo, con la texture corrente |
 | Comando | `SCENE COLORMAP` | luce quantizzata a 32 livelli |
 | Comando | `SCENE THING n, x, y, z, w, h` | billboard con la texture corrente |
+| Comando | `SCENE THING POS n, x, y, z` | sposta la base del billboard `n` (posizione assoluta) |
+| Comando | `SCENE THING MOVE n, dx, dy, dz` | sposta la base di `n` di `dx, dy, dz` (relativo) |
+| Comando | `SCENE THING TEX n, tex` | texture del thing: `0` = corrente, `1…8` = slot del banco |
+| Comando | `SCENE THING OFF n, uo, vo` | scosta le UV del thing di `uo, vo` unità di texture |
+| Comando | `SCENE THING LIGHT n, livello` | luce base `0…255` del thing |
+| Comando | `SCENE THING TRANS n, on\|off` | fusione al 50% col fondo (M-PALALPHA) |
 | Comando | `SCENE SMOOTH on\|off` | filtro della texture: bilineare o nearest |
 | Comando | `SCENE ALPHA on\|off` | alpha-test: i texel trasparenti si scartano o si disegnano |
 | Comando | `SCENE TWOSIDED on\|off` | facce visibili da entrambi i lati (niente back-face cull) |
@@ -66,6 +82,9 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Funzione | `SCENE.HIT()` | esito dell'ultimo `MOVE`/`LIFT`: `1` parete, `2` fermo, `4` quota cambiata (maschera) |
 | Funzione | `SCENE.FLOORAT(x, y, z)` | superficie calpestabile più alta a o sotto `y`, `−1000000` se nessuna |
 | Funzione | `SCENE.CEILAT(x, y, z)` | soffitto più basso a o sopra `y`, `−1000000` se nessuno |
+| Funzione | `SCENE.OBJON(o)` | `1` visibile, `0` spento con `OBJSHOW`, `−1` oggetto inesistente |
+| Funzione | `SCENE.OBJX(o)` / `SCENE.OBJY(o)` / `SCENE.OBJZ(o)` | posizione dell'oggetto `o`, `−1000000` se non esiste |
+| Funzione | `SCENE.OBJYAW(o)` | rotazione in gradi dell'oggetto `o`, `−1000000` se non esiste |
 | Funzione | `SCENE.ZONE(x, y, z)` | id della prima zona che contiene il punto, `−1` se nessuna |
 | Funzione | `SCENE.ZONETAG(id)` | tag della zona, `""` se l'id non esiste |
 | Funzione | `SCENE.SOUNDGAIN(n)` | gain `0..1` della sorgente `n`, `−1` se vuoto o fuori `1..16` |
@@ -87,6 +106,24 @@ namespace non importato: SCENE (aggiungi IMPORT SCENE).
 Azzera vertici, triangoli, oggetti e statistiche, riporta la camera a `(0, 1.5, 6)` con
 `yaw = pitch = 0` e fov `60`. **Non** libera il target: dopo un `RESET` si può ridichiarare la
 scena e chiamare `RENDER` senza un nuovo `VIEW`.
+
+### `SCENE CLEAR`
+
+Azzera il **contenuto**: vertici, triangoli, oggetti, raggi, piste delle chiavi `KEY` e skin
+(`BONES`/`WEIGHT`). L'oggetto corrente si chiude: il primo `OBJECT` dopo un `CLEAR` riparte da
+`1`.
+
+**Non** tocca la camera né la posizione del corpo, il target (`VIEW`), la texture, la luce
+(`LIGHT`/`LAMP`), la nebbia (`FOG`/`FAR`), il cielo (`SKY`), `COLORMAP`, i flag (`SMOOTH`,
+`ALPHA`, `TWOSIDED`, `AA`, `PICK`), le zone, le sorgenti audio e le statistiche storiche: si
+azzera la scena, non l'ambiente. `CLEAR` **non libera** la memoria del target (un nuovo `VIEW`
+non serve), ed è la differenza con `RESET`, che invece riporta anche la camera a `(0, 1.5, 6)`
+fov `60`.
+
+```basic
+SCENE CLEAR                  ' stessa camera, stesso target, scena vuota
+PRINT SCENE.VERTS(), SCENE.TRIS()   ' 0, 0
+```
 
 ### `SCENE VIEW w, h, fov`
 
@@ -144,6 +181,25 @@ salvati da `SCENE SAVE`.
 MiniTest: `shared/minitests/3d/scene_texture_file.bas` (round-trip RENDER → SAVE → TEXTURE, con
 anche il caso del file inesistente). Sample: `Samples3D/TextureFile.bas`.
 
+**Forma con lo slot — `SCENE TEXTURE n, celle` / `SCENE TEXTURE n, "file.png"`**
+
+Il verbo ha anche un **banco di otto slot**: `n` è lo slot `1…8` (1-based) e la sorgente è la
+stessa delle forme a un argomento, scelta dal **tipo** (numero = scacchiera, stringa = PNG).
+
+```basic
+SCENE TEXTURE 1, 4                 ' slot 1: scacchiera 4×4
+SCENE TEXTURE 2, "pelle.png"       ' slot 2: PNG, e lo slot 2 diventa il corrente
+SCENE THING TEX 3, 1               ' il solo billboard 3 usa lo slot 1
+```
+
+Caricare uno slot lo rende **corrente**: le forme a un argomento e i thing che non scelgono uno
+slot continuano a usare quello corrente (`g_scene_tex` è l'alias dello slot corrente). Lo slot
+`0` non esiste — `THING TEX n, 0` significa «usa il corrente». Un `n` fuori da `1…8` è un errore
+BASIC catturabile e lascia intatti banco e slot corrente (atomico, come la forma a un
+argomento). `SCENE RESET` non svuota il banco: le texture sono materiale, non geometria.
+
+MiniTest: `shared/minitests/3d/scene_thing_opts.bas`.
+
 ### `SCENE OBJECT r, g, b [, flags [, luce]]`
 
 Apre un **nuovo oggetto** e lo rende quello corrente: i `VERTEX`, `QUAD` e `BOX` successivi
@@ -172,6 +228,25 @@ Flag e luce valgono per **quell'oggetto**, non per la scena: è la differenza ri
 `SCENE ALPHA OFF`; il bit `2` rende l'oggetto traslucido e lo sposta in fondo all'ordine di
 disegno.
 
+**Le forme che nominano un oggetto — `SCENE OBJECT o` / `SCENE OBJECT o, flags`**
+
+Con **un** argomento il verbo non apre nulla: rende **corrente** l'oggetto `o` (`1…nobj`), così i
+`VERTEX`/`QUAD`/`BOX` senza id tornano a scrivere lì. Con **due** argomenti rende corrente `o` e
+ne imposta i flag di materiale (stessa maschera dei cinque argomenti, senza toccare tinta e
+luce). Le forme si distinguono dall'**arità**, mai dal lessema: `OBJECT 1, 2` sono l'oggetto e i
+flag, `OBJECT 1, 2, 3` è la tinta di un oggetto nuovo. La forma `OBJECT o, flags, luce` non
+esiste, perché sarebbe indistinguibile dalla tinta a tre argomenti: per la luce c'è `OBJLIGHT`.
+
+```basic
+SCENE OBJECT 200, 90, 70      ' oggetto 1
+SCENE BOX -4, 0, 0, -2, 2, 2
+SCENE OBJECT 1                ' torna a scrivere nell'oggetto 1
+SCENE OBJECT 2, 2             ' oggetto 2 corrente, traslucido
+SCENE OBJLIGHT 2, 60
+```
+
+MiniTest: `shared/minitests/3d/scene_obj_reads.bas`.
+
 ### `SCENE VERTEX x, y, z, u, v`
 
 Aggiunge un vertice **all'oggetto corrente** con la sua coordinata di texture `(u, v)` in unità
@@ -181,6 +256,18 @@ poligono: `QUAD`/`BOX` li interpretano in quell'ordine.
 **Winding**: i vertici si dichiarano in senso **antiorario visto da fuori**. Una faccia scritta al
 contrario è una back-face e finisce in `SCENE.CULLED()`, non sullo schermo: se un oggetto
 "sparisce", il primo sospetto è l'ordine dei vertici, non la camera.
+
+**Forme a oggetto esplicito.** Con **6** argomenti il primo è l'oggetto: `SCENE VERTEX o, x, y, z,
+u, v` scrive in `o` (`1…nobj`) **senza** cambiare l'oggetto corrente; con **9** argomenti la
+forma porta anche la normale (`o, x, y, z, u, v, nx, ny, nz`), utile per la luce per vertice. La
+forma a 8 argomenti (`x, y, z, u, v, nx, ny, nz`) resta quella dell'oggetto corrente. L'arità
+decide tutto: 5 e 8 = corrente, 6 e 9 = `o` per primo.
+
+```basic
+SCENE OBJECT 200, 90, 70      ' oggetto 1
+SCENE OBJECT 90, 200, 120     ' oggetto 2 (corrente)
+SCENE VERTEX 1, -2, 0, 0, 0, 1   ' va nell'oggetto 1: il corrente resta il 2
+```
 
 ### `SCENE QUAD a, b, c, d`
 
@@ -193,10 +280,68 @@ Parallelepipedo allineato agli assi, in coordinate dell'oggetto: 24 vertici e 12
 UV `0…1` su ogni faccia. Le sei facce hanno **luci diverse** (`220, 160, 255, 110, 190, 140` per
 `+X, −X, +Y, −Y, +Z, −Z`): è così che si legge il volume senza un modello di luce completo.
 
-### `SCENE OBJPOS x, y, z, yaw`
+### `SCENE FACE o, a, b, c`
 
-Posizione dell'oggetto corrente nel mondo e rotazione attorno all'asse verticale, in **gradi**
-(`0` = nessuna rotazione). Il motore costruisce la matrice: il BASIC non maneggia matrici.
+Aggiunge **un triangolo** all'oggetto `o` sui tre vertici `a, b, c`. Gli indici sono **relativi
+all'oggetto** (il primo vertice che gli hai dato è `0`), come in `QUAD`: per una faccia singola
+non serve inventare un quarto vertice, e non si tocca l'oggetto corrente — `FACE 2, …` lavora su
+`2` e lascia corrente quello che era.
+
+```basic
+SCENE OBJECT 220, 220, 120
+SCENE VERTEX -1, 0, 0, 0, 1
+SCENE VERTEX  1, 0, 0, 1, 1
+SCENE VERTEX  0, 3, 0, 0.5, 0
+SCENE FACE 1, 0, 1, 2       ' un triangolo sull'oggetto 1
+```
+
+L'ordine dei vertici conta come in `QUAD`: con `TWOSIDED off` la faccia si vede da un lato solo.
+Un indice fuori dai vertici dell'oggetto, o un oggetto inesistente, è un **errore BASIC**
+catturabile con `TRY`/`CATCH`, mai un no-op.
+
+### `SCENE OBJPOS x, y, z, yaw` · `SCENE OBJPOS o, x, y, z, yaw`
+
+Posizione nel mondo e rotazione attorno all'asse verticale, in **gradi** (`0` = nessuna
+rotazione). Il motore costruisce la matrice: il BASIC non maneggia matrici.
+
+È **lo stesso verbo in due forme, distinte dall'arità**: quattro argomenti = oggetto corrente,
+cinque = oggetto `o` per primo. La forma a cinque serve a collocare un oggetto già dichiarato
+senza riaprirlo (e senza cambiare quale oggetto è corrente):
+
+```basic
+SCENE OBJPOS 0, 0, 0, 0            ' l'oggetto corrente
+SCENE OBJPOS 2, 5, 0, 0, 45        ' l'oggetto 2, ruotato di 45 gradi
+```
+
+### `SCENE OBJSHOW o, on|off` · `SCENE OBJLIGHT o, livello`
+
+`OBJSHOW off` toglie l'oggetto `o` dal **disegno**: i due pass di `RENDER` lo saltano, quindi non
+finisce in `DRAWN`/`PIXELS`/`HASH` e non lascia pixel nel target. La **geometria resta**: vertici e
+triangoli continuano a contare in `SCENE.VERTS()`/`SCENE.TRIS()`, e l'AABB, le quote
+(`FLOORAT`/`CEILAT`), i raggi e la collisione del corpo continuano a vederlo — è la stessa scelta
+di `LOD` e `INSTANCE` (nascondere il disegno non falsifica la fisica). `on` lo riporta nel frame.
+
+`OBJLIGHT` cambia la **luce base** dell'oggetto `o` (`0…255`), quella che `OBJECT` accetta come
+quarto argomento: si moltiplica con la texture e con la luce di faccia, quindi a `0` l'oggetto
+diventa nero ma continua a essere disegnato (per spegnerlo serve `OBJSHOW off`). Il colore cambia,
+i conteggi no.
+
+```basic
+SCENE OBJSHOW 2, off        ' una cassa fuori dal disegno, la collisione resta
+SCENE OBJSHOW 2, on
+SCENE OBJLIGHT 1, 60        ' la cassa 1 più scura, sempre nel frame
+```
+
+### Gli oggetti per indice: `o`
+
+In tutti i verbi per oggetto `o` è **`1 … nobj`**, l'**ordine di dichiarazione** (il primo
+`SCENE OBJECT` è `1`), esattamente come in `KEY`, `LOD`, `INSTANCE`, `WEIGHT`, `POSEBONE` e come
+gli id letti da `SCENE.PICK`: un solo modo di nominare un oggetto nel dominio. Un `o` fuori
+intervallo è un errore BASIC catturabile (codice `5`), coerente con le altre validazioni del
+dominio.
+
+MiniTest: `shared/minitests/3d/scene_obj_addr.bas` (`CLEAR`, `FACE`, `OBJPOS o`, `OBJSHOW`,
+`OBJLIGHT`, id inesistente in `TRY`). Sample: `Samples3D/SceneObjects.bas`.
 
 ### `SCENE CAMERA x, y, z, yaw, pitch`
 
@@ -385,8 +530,8 @@ Un **billboard**: un rettangolo texturizzato con la texture corrente, sempre riv
 all'osservatore, con la **base** in `(x, y, z)` e `y` = altezza (la convenzione della superficie
 `SCENE`). `w` e `h` sono larghezza e altezza in unità del mondo e devono essere `> 0`; `n` è lo
 slot `0…255`. Il disegno è `masked` (alpha `0` = trasparente) e **due lati**, con depth test, e
-usa la stessa pipeline delle mesh: niente seconda via di rasterizzazione. La luce del thing è
-piena (`255`), salvo la facciata C `gmb_scene_thing_light`, che il BASIC non espone ancora.
+usa la stessa pipeline delle mesh: niente seconda via di rasterizzazione. La luce del thing è piena (`255`) finché non la si cambia con `SCENE THING LIGHT`; texture e UV
+sono quelle correnti finché non si usano `THING TEX` e `THING OFF`.
 
 I thing si disegnano **dopo** gli opachi e **prima** dei traslucidi, da lontano a vicino. Un thing
 senza texture viene saltato, e una scena di **soli thing** si disegna lo stesso.
@@ -398,6 +543,38 @@ SCENE THING 0, 0, 0, 3, 1, 2      ' un albero 1×2 in piedi a (0,0,3)
 
 MiniTest: `shared/minitests/3d/scene_thing.bas` (`16711680` sul corpo, `8943360` sul bordo
 bilineare, `988969` sotto la base).
+
+### I verbi per-thing: `SCENE THING POS|MOVE|TEX|OFF|LIGHT|TRANS`
+
+Il billboard si dichiara una volta con `SCENE THING n, x, y, z, w, h`; i sei verbi ne cambiano
+**un** aspetto senza ridichiararlo. Il verbo è su **due parole**, come `LLM TENSOR`: la seconda
+parola si riconosce se **non** è seguita da una virgola, quindi `SCENE THING pos, 1, 2, 3, 4, 5`
+resta il thing numero `pos` (una variabile può chiamarsi così).
+
+| Verbo | Effetto |
+|---|---|
+| `THING POS n, x, y, z` | base **assoluta** del billboard |
+| `THING MOVE n, dx, dy, dz` | base **più** `dx, dy, dz` (relativo, come `SCENE MOVE` per il corpo) |
+| `THING TEX n, tex` | texture: `0` = corrente della scena, `1…8` = slot del banco (`SCENE TEXTURE n, …`) |
+| `THING OFF n, uo, vo` | scostamento delle **UV** in unità di texture (`0.5` = mezza immagine) |
+| `THING LIGHT n, livello` | luce base `0…255` del thing (le lampade si sommano) |
+| `THING TRANS n, on\|off` | fusione al 50% col fondo, come i traslucidi di `M-PALALPHA` |
+
+`n` è lo slot del thing (`0…255`, lo stesso di `SCENE THING`); un `n` mai dichiarato, uno slot
+texture fuori da `1…8` e UV non finite sono errori BASIC catturabili, mai no-op. I verbi cambiano
+il **disegno**, non i conteggi: `VERTS`/`TRIS`/`DRAWN` restano quelli della dichiarazione.
+
+```basic
+SCENE TEXTURE 1, 8
+SCENE TEXTURE 2, "albero.png"
+SCENE THING 0, 0, 0, 3, 1, 2
+SCENE THING TEX 0, 2          ' l'albero usa il PNG, gli altri la scacchiera
+SCENE THING OFF 0, 0.25, 0    ' scorre le UV di un quarto
+SCENE THING TRANS 0, on       ' l'albero diventa traslucido
+SCENE THING MOVE 0, 0, 0.1, 0 ' sale di 0.1 per frame
+```
+
+MiniTest: `shared/minitests/3d/scene_thing_opts.bas`. Sample: `Samples3D/SceneThings.bas`.
 
 ### Ordine di disegno
 
@@ -700,6 +877,31 @@ VM/C.
 ---
 
 ## 3. Letture
+
+### `SCENE.OBJON(o)` / `SCENE.OBJX(o)` / `SCENE.OBJY(o)` / `SCENE.OBJZ(o)` / `SCENE.OBJYAW(o)`
+
+Leggono lo **stato di un oggetto** (`o` = `1…nobj`, l'ordine di dichiarazione) dichiarato in
+`shared/include/scene.inc` e disponibile su tutte e quattro le gambe. Sono letture: **non**
+alzano errori e rispondono con le sentinelle documentate.
+
+| Lettura | Ritorna |
+|---|---|
+| `SCENE.OBJON(o)` | `1` visibile, `0` spento con `OBJSHOW off`, `−1` oggetto inesistente |
+| `SCENE.OBJX(o)` / `OBJY(o)` / `OBJZ(o)` | posizione (mondo) dell'oggetto, `−1000000` se non esiste |
+| `SCENE.OBJYAW(o)` | rotazione in gradi, `−1000000` se non esiste |
+
+La posizione è quella che `OBJPOS`/`KEY` hanno scritto (per le chiavi, quella del tempo di scena
+corrente): è la stessa che il `RENDER` usa, non una seconda copia. Per le misure aggregate c'è
+`SCENE.STATS`.
+
+```basic
+SCENE OBJPOS 2, 3, 4, 5, 30
+PRINT SCENE.OBJX(2); SCENE.OBJY(2); SCENE.OBJZ(2); SCENE.OBJYAW(2)
+PRINT SCENE.OBJON(2)      ' 1
+PRINT SCENE.OBJON(9)      ' −1: non esiste
+```
+
+MiniTest: `shared/minitests/3d/scene_obj_reads.bas`.
 
 ### `SCENE.VERTS()` / `SCENE.TRIS()`
 
@@ -1077,10 +1279,11 @@ Il messaggio è quello canonico della facciata C e il gate
 con lo **stesso exit code** (`6` a runtime; `2` per arità sbagliata, che è un errore di
 compilazione).
 
-**Arità esatta.** Ogni verbo accetta solo le forme dichiarate: `OBJECT` 3 o 5 argomenti, `VERTEX`
-5 o 8, `LAMP` 6 o 10, gli altri un numero fisso. Le forme intermedie (`OBJECT` a 4, `LAMP` a 7-9)
-e gli argomenti in più sono un errore di compilazione con il testo della forma, non un comando a
-metà.
+**Arità esatta.** Ogni verbo accetta solo le forme dichiarate: `OBJECT` 1, 2, 3 o 5 argomenti,
+`VERTEX` 5, 6, 8 o 9, `BOX` 6 o 7, `TEXTURE` 1 o 2, `LAMP` 6 o 10, i verbi per-thing il loro
+numero fisso, gli altri un numero fisso. Le forme intermedie (`OBJECT` a 4, `BOX` a 5, `VERTEX` a
+7, `LAMP` a 7-9) e gli argomenti in più sono un errore di compilazione con il testo della forma,
+non un comando a metà.
 
 **Valori rifiutati** (NaN/Inf compresi: un non-finito non entra nel kernel):
 
@@ -1088,7 +1291,11 @@ metà.
 |---|---|---|
 | `VIEW` | `w`,`h` 1..8192; `fov` 1..179 e finito | `SCENE VIEW: …` |
 | `TEXTURE` | celle 1..64; PNG leggibile, max 4096 per lato | `SCENE TEXTURE: …` |
+| `TEXTURE` (slot) | slot `1…8`; sorgente come sopra | `SCENE TEXTURE: slot tra 1 e 8` |
 | `VERTEX`/`BOX`/`OBJPOS`/`CAMERA` | coordinate finite; serve un oggetto corrente | `SCENE …: coordinate non finite` / `… serve un oggetto corrente` |
+| `VERTEX`/`BOX` (id esplicito) | `o` in `1…nobj` | `SCENE VERTEX: oggetto inesistente (1..nobj)` |
+| `OBJECT o` | `o` in `1…nobj` | `SCENE OBJECT: oggetto inesistente (1..nobj)` |
+| `THING POS/MOVE/TEX/OFF/LIGHT/TRANS` | thing dichiarato, slot texture `0…8`, valori finiti | `SCENE THING: thing non dichiarato (SCENE THING n, x, y, z, w, h prima)` |
 | `QUAD` | indici dentro i vertici dell'oggetto | `SCENE QUAD: indice di vertice fuori range` |
 | `CAMERA` | `pitch` tra −89 e 89 | `SCENE CAMERA: pitch tra -89 e 89 gradi` |
 | `LIGHT` | direzione non nulla e finita | `SCENE LIGHT: direzione nulla` / `… non finita` |
@@ -1188,6 +1395,11 @@ verbo diverso:
 | `SCENE TEXTURE` | scacchiera procedurale / immagine PNG | numero → scacchiera, stringa → file |
 | `SCENE LOAD` | documento `gmb-3d` `kind:"mesh"`, OBJ o GLB | il **contenuto** del file: `WORLD` rifiuta `kind:"mesh"`, `SCENE` rifiuta `kind:"sectors"` |
 | `SCENE PRESENT` | pagina 2D corrente (canvas o `SCREEN`) | il **contesto** di disegno del task: il 3D non sceglie la destinazione, la eredita |
+| `SCENE OBJPOS` | oggetto corrente / oggetto `o` | l'**arità**: 4 argomenti = corrente, 5 = `o` per primo (mai il lessema) |
+| `SCENE TEXTURE` | texture corrente / texture dello slot `n` | l'**arità**: 1 argomento = corrente, 2 = `n` per primo |
+| `SCENE VERTEX` / `SCENE BOX` | oggetto corrente / oggetto `o` | l'**arità**: `VERTEX` 5 o 8 = corrente, 6 o 9 = `o`; `BOX` 6 = corrente, 7 = `o` |
+| `SCENE OBJECT` | apre un oggetto con la tinta / rende corrente / rende corrente coi flag | l'**arità**: 3 o 5 = tinta, 1 = `o`, 2 = `o` + flag |
+| `SCENE THING POS\|MOVE\|TEX\|OFF\|LIGHT\|TRANS` | sei verbi su una parola chiave `THING` | la **seconda parola** del verbo, riconosciuta solo se non è seguita da una virgola |
 
 Le **letture** non sono mai polimorfiche: `SCENE.PIXEL`, `SCENE.PICK`, `SCENE.STATS` e le quote
 tornano un numero con la stessa sentinella su tutte le gambe. Il resto della superficie 3D è
@@ -1200,16 +1412,13 @@ cartella del programma).
 ## 6. Che cosa non c'è ancora
 
 La superficie `SCENE` copre oggi tutti i verbi e le letture elencati in §1 (P3 + P4 + la
-superficie interattiva di P5 + l'audio posizionale di P6). Mancano, e arriveranno con le fasi successive del piano:
+superficie interattiva di P5 + l'audio posizionale di P6 + SCENE v2, cioè indirizzamento per
+oggetto, forme a id esplicito, banco texture, verbi per-thing e letture `SCENE.OBJ*`). Mancano, e
+arriveranno con le fasi successive del piano:
 
-* `CLEAR`, `WORLD`, `SOFTWARE`/`HARDWARE`;
-* le forme a **id oggetto esplicito** (`VERTEX o, …`, `OBJECT o, flags, light`, `BOX o, …`), la
-  faccia singola (`FACE`) e le texture con handle numerico (`TEXTURE n, a$`); oggi l'oggetto
-  corrente lo apre `OBJECT` e la texture è una sola per scena (PNG o scacchiera);
-* i comandi per-thing (`THING POS/TEX/OFF/LIGHT/TRANS/MOVE`): il BASIC ha solo
-  `THING n, x, y, z, w, h`, con luce piena e la texture corrente;
-* le letture degli **oggetti** (`SCENE.OBJ*`); la camera e il corpo hanno già le loro
-  (`SCENE.X/Y/Z/EYE/YAW/PITCH/HIT`) e le misure aggregate `SCENE.STATS`;
+* `WORLD`, `SOFTWARE`/`HARDWARE`;
+* la forma `OBJECT o, flags, luce` (sarebbe indistinguibile dalla tinta a tre argomenti: per la
+  luce c'è `OBJLIGHT`);
 * il present **a video** e il tetto dei frame: `SCENE PRESENT` porta il target nella pagina 2D
   (canvas o `SCREEN`), e la finestra la mostra il pump SDL al tick successivo; il controllo del
   frame rate resta fuori dal dominio.
@@ -1221,9 +1430,12 @@ la P3, `scene_lamp_point_spot.bas`, `scene_fog.bas`, `scene_far.bas`, `scene_sky
 `LIFT`, `HIT`, letture camera), `scene_zones.bas` (zone, tag, `FLOORAT`/`CEILAT`, passabile) e
 `scene_rays.bas` (raggi, flag 8 contro flag 4, linea di vista), `scene_stats.bas` (`SCENE.STATS`,
 `renders`/`renders_max`, `RESET`) e `scene_walk.bas` (controllore di input: mask, mouse-look,
-salto, accovacciato) per la superficie interattiva — tutti con gli stessi valori su
-C99Native, IL, PCode e VM/C. Sample: `Samples3D/MeshBasics.bas`, `TextureFile.bas`, `LightFaces.bas`,
-`MaterialFlags.bas`, `PresentLoop.bas`, `Walk.bas`.
+salto, accovacciato) per la superficie interattiva, `scene_obj_addr.bas` (`CLEAR`, `FACE`,
+`OBJPOS o`, `OBJSHOW`, `OBJLIGHT`), `scene_thing_opts.bas` (`TEXTURE n, …`, i sei verbi per-thing,
+slot e id inesistenti in `TRY`) e `scene_obj_reads.bas` (forme a id esplicito e letture `OBJ*`,
+sentinelle comprese) per SCENE v2 — tutti con gli stessi valori su C99Native, IL, PCode e VM/C.
+Sample: `Samples3D/MeshBasics.bas`, `TextureFile.bas`, `LightFaces.bas`, `MaterialFlags.bas`,
+`PresentLoop.bas`, `Walk.bas`, `SceneObjects.bas`, `SceneThings.bas`.
 
 ### Ciclo di gioco: pad, mouse-look, salto, accovacciato
 

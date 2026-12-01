@@ -945,7 +945,11 @@ int gmb_3d_thing_draw(gmb_3d_target_t* t, const float* view, const float* proj,
         th->x + rx * hw, th->y + th->h,  th->z + rz * hw,   /* alto destra   */
         th->x - rx * hw, th->y + th->h,  th->z - rz * hw    /* alto sinistra */
     };
-    const float uv[8] = { 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f };
+    /* SCENE THING OFF: lo scostamento entra nelle UV (0,0 = picture intera: gli
+     * stessi byte di P4). Il wrap resta quello di gm_tex_sample. */
+    const float u0 = th->uo, v0 = th->vo;
+    const float uv[8] = { u0, 1.0f + v0, 1.0f + u0, 1.0f + v0,
+                          1.0f + u0, v0, u0, v0 };
     const int idx[6] = { 0, 1, 2, 0, 2, 3 };
 
     gmb_3d_mesh_t m;
@@ -961,6 +965,7 @@ int gmb_3d_thing_draw(gmb_3d_target_t* t, const float* view, const float* proj,
     mat.bilinear = 1;
     mat.masked = 1;          /* alpha 0 = trasparente (C-INDEX0) */
     mat.two_sided = 1;
+    mat.translucent = th->translucent;   /* SCENE THING TRANS (0 = come P4) */
 
     float mvp[16];
     gmb3d_m4_mul(mvp, proj, view);

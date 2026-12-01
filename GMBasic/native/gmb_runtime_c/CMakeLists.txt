@@ -883,6 +883,7 @@ add_library(gmb_3d SHARED
     src/gmb_3d_scene_actor.c
     src/gmb_3d_scene_buf.c
     src/gmb_3d_scene_tex.c
+    src/gmb_3d_scene_obj.c   # SCENE v2: verbi per-thing, forme a oggetto esplicito, letture OBJ*
     src/gmb_3d_ray.c
     src/gmb_3d_stats.c
     src/gmb_3d_key.c

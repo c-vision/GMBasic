@@ -6006,6 +6006,170 @@ static void vm_sys_scene_objpos(gmb_vm_t* vm, gmb_task_t* task, int code, int ar
         (void)gmb_scene_objpos(vm_world_num(&a[0]), vm_world_num(&a[1]), vm_world_num(&a[2]),
                                vm_world_num(&a[3]));
 }
+/* SCENE v2 — indirizzamento per oggetto (piano §4.2): azzeramento della geometria,
+ * faccia di un oggetto esplicito, sua posizione, visibilità e luce base. Stessa
+ * facciata C delle altre gambe; la validazione di `o` (1..nobj) è lì. */
+static void vm_sys_scene_clear(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)task; (void)code; (void)argc;
+    (void)gmb_scene_clear();
+}
+static void vm_sys_scene_face(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[4];
+    int n = argc > 4 ? 4 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 4)
+        (void)gmb_scene_face((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]),
+                             (int64_t)vm_world_num(&a[2]), (int64_t)vm_world_num(&a[3]));
+}
+static void vm_sys_scene_objpos_o(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[5];
+    int n = argc > 5 ? 5 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 5)
+        (void)gmb_scene_objpos_o((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                 vm_world_num(&a[2]), vm_world_num(&a[3]),
+                                 vm_world_num(&a[4]));
+}
+static void vm_sys_scene_objshow(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2)
+        (void)gmb_scene_obj_show((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]));
+}
+static void vm_sys_scene_objlight(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2)
+        (void)gmb_scene_obj_light((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]));
+}
+/* SCENE v2, superficie residua (2026-12-01): texture con handle, forme a oggetto
+ * esplicito e verbi per-thing. Un verbo, un handler, una facciata C (§0bis): la
+ * validazione (slot 1..8, `o` in 1..nobj, thing esistente) sta nel runtime. */
+static void vm_sys_scene_texture_slot(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2)
+        (void)gmb_scene_texture_slot((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]));
+}
+static void vm_sys_scene_texture_slot_file(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2) {
+        const char* path = (a[1].type == 2 && a[1].ref && a[1].ref->kind == GMB_OBJ_STRING)
+            ? ((gmb_obj_string_t*)a[1].ref)->data : NULL;
+        if (path != NULL)
+            (void)gmb_scene_texture_slot_file((int64_t)vm_world_num(&a[0]), path);
+        if (a[1].ref) gmb_obj_release(a[1].ref);
+    }
+}
+static void vm_sys_scene_object_sel(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_object_sel((int64_t)vm_world_num(&a[0]));
+}
+static void vm_sys_scene_object_flags_sel(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2)
+        (void)gmb_scene_object_flags_sel((int64_t)vm_world_num(&a[0]),
+                                         (int64_t)vm_world_num(&a[1]));
+}
+static void vm_sys_scene_vertex_o(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[6];
+    int n = argc > 6 ? 6 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 6)
+        (void)gmb_scene_vertex_o((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                 vm_world_num(&a[2]), vm_world_num(&a[3]),
+                                 vm_world_num(&a[4]), vm_world_num(&a[5]));
+}
+static void vm_sys_scene_vertex_no(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[9];
+    int n = argc > 9 ? 9 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 9)
+        (void)gmb_scene_vertex_no((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                  vm_world_num(&a[2]), vm_world_num(&a[3]),
+                                  vm_world_num(&a[4]), vm_world_num(&a[5]),
+                                  vm_world_num(&a[6]), vm_world_num(&a[7]), vm_world_num(&a[8]));
+}
+static void vm_sys_scene_box_o(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[7];
+    int n = argc > 7 ? 7 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 7)
+        (void)gmb_scene_box_o((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                              vm_world_num(&a[2]), vm_world_num(&a[3]),
+                              vm_world_num(&a[4]), vm_world_num(&a[5]), vm_world_num(&a[6]));
+}
+static void vm_sys_scene_thing_pos(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[4];
+    int n = argc > 4 ? 4 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 4)
+        (void)gmb_scene_thing_pos((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                  vm_world_num(&a[2]), vm_world_num(&a[3]));
+}
+static void vm_sys_scene_thing_tex(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2)
+        (void)gmb_scene_thing_tex((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]));
+}
+static void vm_sys_scene_thing_off(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[3];
+    int n = argc > 3 ? 3 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 3)
+        (void)gmb_scene_thing_off((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                  vm_world_num(&a[2]));
+}
+static void vm_sys_scene_thing_light(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2)
+        (void)gmb_scene_thing_light((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]));
+}
+static void vm_sys_scene_thing_trans(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 2)
+        (void)gmb_scene_thing_trans((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]));
+}
+static void vm_sys_scene_thing_move(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[4];
+    int n = argc > 4 ? 4 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 4)
+        (void)gmb_scene_thing_move((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                   vm_world_num(&a[2]), vm_world_num(&a[3]));
+}
 static void vm_sys_scene_camera(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code;
     gmb_stack_entry_t a[5];
@@ -7925,6 +8089,26 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_QUAD, vm_sys_scene_quad },
     { GMB_SC_SCENE_BOX, vm_sys_scene_box },
     { GMB_SC_SCENE_OBJPOS, vm_sys_scene_objpos },
+    /* SCENE v2 — indirizzamento per oggetto. */
+    { GMB_SC_SCENE_CLEAR, vm_sys_scene_clear },
+    { GMB_SC_SCENE_FACE, vm_sys_scene_face },
+    { GMB_SC_SCENE_OBJPOS_O, vm_sys_scene_objpos_o },
+    { GMB_SC_SCENE_OBJSHOW, vm_sys_scene_objshow },
+    { GMB_SC_SCENE_OBJLIGHT, vm_sys_scene_objlight },
+    /* SCENE v2, superficie residua (2026-12-01). */
+    { GMB_SC_SCENE_TEXTURE_SLOT, vm_sys_scene_texture_slot },
+    { GMB_SC_SCENE_TEXTURE_SLOT_FILE, vm_sys_scene_texture_slot_file },
+    { GMB_SC_SCENE_OBJECT_SEL, vm_sys_scene_object_sel },
+    { GMB_SC_SCENE_OBJECT_FLAGS_SEL, vm_sys_scene_object_flags_sel },
+    { GMB_SC_SCENE_VERTEX_O, vm_sys_scene_vertex_o },
+    { GMB_SC_SCENE_VERTEX_NO, vm_sys_scene_vertex_no },
+    { GMB_SC_SCENE_BOX_O, vm_sys_scene_box_o },
+    { GMB_SC_SCENE_THING_POS, vm_sys_scene_thing_pos },
+    { GMB_SC_SCENE_THING_TEX, vm_sys_scene_thing_tex },
+    { GMB_SC_SCENE_THING_OFF, vm_sys_scene_thing_off },
+    { GMB_SC_SCENE_THING_LIGHT, vm_sys_scene_thing_light },
+    { GMB_SC_SCENE_THING_TRANS, vm_sys_scene_thing_trans },
+    { GMB_SC_SCENE_THING_MOVE, vm_sys_scene_thing_move },
     { GMB_SC_SCENE_CAMERA, vm_sys_scene_camera },
     { GMB_SC_SCENE_RENDER, vm_sys_scene_render },
     { GMB_SC_SCENE_SAVE, vm_sys_scene_save },
@@ -8363,7 +8547,11 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
              * (SCENE LOAD in TRY: "BAD-load" stampato invece del CATCH) — si nominano
              * esplicitamente, senza allargare la finestra ai codici non-SCENE in mezzo. */
             const int scene_call = (code >= GMB_SC_SCENE_RESET && code <= GMB_SC_SCENE_PICK)
-                                || code == GMB_SC_SCENE_LOAD || code == GMB_SC_SCENE_LOAD_OBJ;
+                                || code == GMB_SC_SCENE_LOAD || code == GMB_SC_SCENE_LOAD_OBJ
+                                /* SCENE v2 (556..560): stesso trattamento dei verbi 483..532. */
+                                || (code >= GMB_SC_SCENE_CLEAR && code <= GMB_SC_SCENE_OBJLIGHT)
+                                /* SCENE v2 residuo (561..573): stessa finestra a coda. */
+                                || (code >= GMB_SC_SCENE_TEXTURE_SLOT && code <= GMB_SC_SCENE_THING_MOVE);
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

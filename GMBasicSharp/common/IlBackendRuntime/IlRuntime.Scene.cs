@@ -37,6 +37,38 @@ public static partial class IlRuntime
     public static void SceneObjPos(double x, double y, double z, double yawDeg)
         => CommonLib.Scene3DNative.ObjPos(x, y, z, yawDeg);
 
+    // SCENE v2 — indirizzamento per oggetto (piano §4.2). `o` è 1..nobj, l'ordine di
+    // dichiarazione (lo stesso di KEY/LOD/INSTANCE/WEIGHT e di SCENE.PICK).
+    public static void SceneClear() => CommonLib.Scene3DNative.ClearGeometry();
+    public static void SceneFace(long o, long a, long b, long c)
+        => CommonLib.Scene3DNative.Face(o, a, b, c);
+    public static void SceneObjPosO(long o, double x, double y, double z, double yawDeg)
+        => CommonLib.Scene3DNative.ObjPosO(o, x, y, z, yawDeg);
+    public static void SceneObjShow(long o, long on) => CommonLib.Scene3DNative.ObjShow(o, on);
+    public static void SceneObjLight(long o, long level) => CommonLib.Scene3DNative.ObjLight(o, level);
+
+    // SCENE v2, superficie residua (2026-12-01): texture con handle, forme a oggetto
+    // esplicito e verbi per-thing. Stesse facciate C delle altre gambe.
+    public static void SceneTextureSlot(long n, long cells) => CommonLib.Scene3DNative.TextureSlot(n, cells);
+    public static void SceneTextureSlotFile(long n, string path) => CommonLib.Scene3DNative.TextureSlotFile(n, path);
+    public static void SceneObjectSel(long o) => CommonLib.Scene3DNative.ObjectSel(o);
+    public static void SceneObjectFlagsSel(long o, long flags) => CommonLib.Scene3DNative.ObjectFlagsSel(o, flags);
+    public static void SceneVertexO(long o, double x, double y, double z, double u, double v)
+        => CommonLib.Scene3DNative.VertexO(o, x, y, z, u, v);
+    public static void SceneVertexNO(long o, double x, double y, double z, double u, double v,
+                                     double nx, double ny, double nz)
+        => CommonLib.Scene3DNative.VertexNO(o, x, y, z, u, v, nx, ny, nz);
+    public static void SceneBoxO(long o, double x0, double y0, double z0, double x1, double y1, double z1)
+        => CommonLib.Scene3DNative.BoxO(o, x0, y0, z0, x1, y1, z1);
+    public static void SceneThingPos(long n, double x, double y, double z)
+        => CommonLib.Scene3DNative.ThingPos(n, x, y, z);
+    public static void SceneThingTex(long n, long tex) => CommonLib.Scene3DNative.ThingTex(n, tex);
+    public static void SceneThingOff(long n, double uo, double vo) => CommonLib.Scene3DNative.ThingOff(n, uo, vo);
+    public static void SceneThingLight(long n, long level) => CommonLib.Scene3DNative.ThingLight(n, level);
+    public static void SceneThingTrans(long n, long on) => CommonLib.Scene3DNative.ThingTrans(n, on);
+    public static void SceneThingMove(long n, double dx, double dy, double dz)
+        => CommonLib.Scene3DNative.ThingMove(n, dx, dy, dz);
+
     public static void SceneCamera(double x, double y, double z, double yawDeg, double pitchDeg)
         => CommonLib.Scene3DNative.Camera(x, y, z, yawDeg, pitchDeg);
 
