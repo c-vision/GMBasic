@@ -1895,15 +1895,18 @@ private void EmitBrowserHumanScrollCall(BuiltinFunctionCallExpr expr)
             // BIT/BOOL → numero con la convenzione VMBASIC TRUE = -1.
             // Il valore sullo stack NON è sempre un bool CLR: una VARIABILE BIT vive in un
             // local int32 (GetOrDeclareLocal) e vale già -1/0 (o il numero assegnato, es. 5).
-            // Solo letterali/confronti/chiamate BIT sono bool 0/1 da moltiplicare per -1:
+            // Solo letterali/confronti/chiamate BIT sono bool 0/1 da portare a -1/0:
             // senza la distinzione `STR$(b)` stampava " 1" su IL contro "-1" delle gambe C.
             EmitExpression(expr.Args[0]);
-            _il.Emit(OpCodes.Conv_R8);
             if (EmitsClrBoolValue(expr.Args[0]))
             {
-                _il.Emit(OpCodes.Ldc_R8, -1.0);
-                _il.Emit(OpCodes.Mul);
+                // `neg` PRIMA di conv.r8: sul double `0.0 * -1.0` = **-0.0** e STR/FORMAT
+                // stampano "-0" (`STR(r IS INTEGER)` con r DATE dava " -0" su IL contro
+                // " 0" di PCode/VM-C/C99Native, MiniTest constructs/date_kind_parity).
+                // Sul bool I4 0/1 `neg` è esatto (0→0, 1→-1) e lo zero resta POSITIVO.
+                _il.Emit(OpCodes.Neg);
             }
+            _il.Emit(OpCodes.Conv_R8);
         }
         else
         {
