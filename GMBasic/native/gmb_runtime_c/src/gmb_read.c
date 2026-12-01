@@ -277,6 +277,11 @@ static int read_field_rules(gmb_read_field_t* f)
     if (!f || (f->kind != 6 && f->kind != 7)) return 1;
     if (f->skip || f->visited == 0) return 1;
     const char* txt = gmb_read_field_text(f);
+    /* Campo lasciato VUOTO: non c'e' regola da applicare. Per la maschera "incompleta" non
+     * e' un errore (contratto gmb_input_rules_mask: rende quel che si e' riempito), quindi
+     * senza questa uscita un campo masked vuoto non si poteva MAI confermare: ENTER -> testo
+     * normalizzato "" -> rifiuto -> ri-prompt, per sempre. */
+    if (!txt || !txt[0]) return 1;
     const char* norm = (f->kind == 6) ? gmb_input_rules_mask(txt, f->picture)
                                       : gmb_input_rules_money(txt, read_money_decimals(f->picture));
     if (!norm || !norm[0])

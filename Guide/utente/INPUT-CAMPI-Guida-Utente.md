@@ -128,6 +128,10 @@ Semantica comune (una sola, nel runtime condiviso):
   (visibile con `MESSAGE`/`ERROR` del READ) e `VALID` non viene consultato;
 * un testo accettato viene **normalizzato nel campo**: la variabile bersaglio riceve la forma
   canonica (`"1.234,5"` → `"1234.50"`), non quella digitata;
+* un campo **lasciato vuoto conferma** senza applicare la regola: per la maschera «incompleta»
+  non è un errore (contratto di `gmb_input_rules_mask`) e per l'importo il vuoto resta vuoto —
+  senza questa uscita un campo `masked` vuoto non si poteva confermare affatto (ENTER → testo
+  normalizzato `""` → rifiuto → ri-prompt, all'infinito: corretto il 2026-12-02);
 * un campo saltato da `WHEN` non viene validato (la variabile resta invariata).
 
 ---
@@ -159,7 +163,8 @@ PRINT nome; " "; saldo; " "; nato
 | PCodeVM | ✔ | `BuiltInFunction.FIELDTEXT…FIELDERROR` → stesso `IlRuntime` |
 
 `@GET TYPE "masked"/"currency"` è nel runtime condiviso (`gmb_read.c`): una modifica sola vale per
-tutte e quattro le gambe.
+tutte e quattro le gambe. Il campo vero però **non è esercitabile headless** (misure e limite
+dichiarato in §6bis): qui è verificato per compilazione e per lettura, non da un MiniTest.
 
 ---
 
@@ -170,6 +175,35 @@ tutte e quattro le gambe.
   (`il == pcode == vmc == c99n`), suite cross-leg in-process **superata**, runner nativo
   `PASS=1 FAIL=0` con **`cc`** e **`tools/sh/zcc`**.
 * Sample `shared/samples/Controls/InputFields.bas` — **PASS** sulle quattro gambe.
+
+### 6bis. Il campo vero (`@GET` + `READ`) sotto test headless: cosa è stato misurato
+
+Il `READ` con campi attivi **non è pilotabile headless**. Non è una supposizione: il 2026-12-02
+sono stati provati i tre canali di input scriptato, con questi esiti misurati (stesso programma,
+`parity4 --gfx`, `--timeout 45`):
+
+| Canale | Esito misurato |
+|---|---|
+| `SENDKEY` nel programma, prima del `READ` | 3 gambe in timeout (exit 142), VM/C exit 2: i tasti non arrivano al `READ` |
+| `gmb_tui_inject_keys(...)` (FFI da BASIC) | IL/PCode exit 0, C99Native timeout, VM/C exit 2: il `DECLARE ... LIB` non è un canale portabile fra le gambe |
+| `GMB_TUI_SCRIPT` (canale documentato in `tools/KIT-README.md`) | le quattro gambe **finiscono** il `READ`, ma i campi restano **vuoti** (`masked=` / `currency=` stampati vuoti) |
+
+Che i tasti arrivino davvero è stato misurato a parte: con `GMB_TUI_SCRIPT="Ada\r"` un `INKEY(300)`
+riceve `A`, `d`, `a`, `CHR(13)` **una per chiamata** sulle quattro gambe. Quindi la typeahead
+consegna i caratteri al `READ`, ma il **testo del campo resta vuoto**: headless il campo non ha
+l'editing che accumula i caratteri (il `READ` consuma solo INVIO/TAB/ESC/frecce).
+
+Conseguenza dichiarata: **la normalizzazione e il rifiuto del campo a schermo non sono coperti da un
+MiniTest**. Sono coperti dal motore — `FIELD.*` chiama le stesse `gmb_input_rules_*` che il `READ`
+usa alla conferma — e il cablaggio del `READ` è verificato per lettura del codice e per compilazione
+sulle quattro gambe, **non** end-to-end. Per chiudere il buco servirebbe dare al `READ` headless un
+buffer di editing (una modifica al loop condiviso, non un test): è una decisione da prendere, non una
+cosa da aggiungere di sfuggita.
+
+**Difetto trovato da questa misura e corretto**: un campo `masked` **vuoto** non si poteva confermare
+(ENTER → regola sulla stringa vuota → rifiuto → ri-prompt). Ora il campo vuoto conferma (vedi §3) e
+lo stesso programma di prova, che prima andava in timeout su 3 gambe e in errore sulla quarta,
+**termina su tutte e quattro** con `masked=` e `currency=` vuoti.
 
 ---
 
