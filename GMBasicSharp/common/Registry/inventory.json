@@ -1,8 +1,8 @@
 {
-  "count": 890,
+  "count": 877,
   "namespaces": 50,
-  "distinctTokenKinds": 797,
-  "namesInMultipleNamespaces": 59,
+  "distinctTokenKinds": 784,
+  "namesInMultipleNamespaces": 57,
   "namesInMultipleNamespacesSample": [
     "Info",
     "Load",
@@ -14,16 +14,16 @@
     "CELL",
     "CELLSTR",
     "Point",
-    "Format",
-    "Parse",
-    "Validate",
     "CTOD",
     "DTOC",
     "STRTI",
     "TI",
     "TODAY",
     "APPENDMANY",
-    "APPLYREPLICATION"
+    "APPLYREPLICATION",
+    "BEGINGROUPCOMMIT",
+    "BOF",
+    "DBFILTER"
   ],
   "sameNsNameDifferentKinds": []
 }

@@ -2579,6 +2579,23 @@ static int bd_lbound(ctx_t* c, gmb_expr_t** a, int n, int line) {
 }
 static int bd_ubound(ctx_t* c, gmb_expr_t** a, int n, int line) {
     if (n != 1 && n != 2) return 0;
+    /* UBOUND(<call a funzione con ritorno OPACO: JSON/ANY/...>) — il valore è un gmb_val_t
+     * boxed (lista o dict): il bound è gmb_val_length(val) - 1 (lista → elementi, dict →
+     * chiavi, stessa semantica di IlRuntime.CollectionCount). Le funzioni del namespace
+     * CONVERT sono ora wrapper FFI dichiarati negli `.inc`: non hanno più un TokenKind
+     * dedicato, quindi il vecchio ramo cv_is_md_list non le vede. */
+    if (n == 1 && a[0] && a[0]->kind == GMB_EXPR_CALL && a[0]->var) {
+        const char* ufn = a[0]->var;
+        const char* udot = strrchr(ufn, '.');
+        if (udot && udot[1]) ufn = udot + 1;
+        fn_info_t* ub_f = find_fn_arity(c, ufn, a[0]->nargs, a[0]->ns);
+        if (ub_f && fn_ret_is_opaque_val(ub_f)) {
+            sb_put(&c->out, "(gmb_double_t)(gmb_val_length(");
+            emit_expr(c, a[0]);
+            sb_put(&c->out, ") - 1)");
+            return 1;
+        }
+    }
     /* UBOUND(<ist>.<campo matrice>[, asse]) — campo rank-2 numerico di CLASSE/UDT: i bound
      * sono STATICI nel tipo del campo (0-based). Prima questa forma con l'asse (n==2) non
      * entrava nei rami sotto (guardati da n==1) e cadeva in "UBOUND è una funzione di

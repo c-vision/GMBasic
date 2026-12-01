@@ -1,21 +1,26 @@
-' convert.inc — namespace CONVERT: conversione documentale via FFI (gmb_doc_c).
+' convert.inc — namespace CONVERT: conversione documentale e Markdown AST via FFI.
 '
-' PERCHÉ. La conversione file → md/html/text, l'API a handle dei PDF e l'estrazione
-' vivono già in C (`native/gmb_doc_c`, `gmb_doc.h`). Erano builtin: IL/PCode passavano
-' da `IlRuntime.Doc*`/`NativeDocPdf`/`ConversionLazy`, VM/C e C99Native dal C. Qui
-' diventano un modulo FFI con UNA sola implementazione per le 4 gambe (§0bis).
+' PERCHÉ. Tutto il namespace vive in C: la conversione file → md/html/text, l'API a
+' handle dei PDF e l'estrazione in `native/gmb_doc_c` (`gmb_doc.h`), il Markdown AST
+' in `native/gmb_runtime_c/src/gmb_md.c` (`gmb_md.h`). Erano builtin: IL/PCode
+' passavano da `IlRuntime.Doc*`/`NativeDocPdf`/`ConversionLazy`/`MdSupport`, VM/C e
+' C99Native dal C. Ora sono un modulo FFI con UNA sola implementazione per le 4 gambe
+' (§0bis).
 '
-' DOVE VIVE. `libgmb_bsp` (linka `gmb_vm`, che include `gmb_doc`): adattatori
-' `ofx_doc_*` in `native/gmb_vm_c/gmb_doc_ffi.c`.
+' DOVE VIVE. `libgmb_bsp` (linka `gmb_vm`, che include `gmb_doc` e il runtime
+' condiviso): adattatori `ofx_doc_*` in `native/gmb_vm_c/gmb_doc_ffi.c` e
+' `ofx_md_*` in `native/gmb_vm_c/gmb_md_ffi.c`.
 '
-' Restano builtin le funzioni del **Markdown AST** (`PARSE`, `HEADINGS`, `LINKS`,
-' `MDIMAGES`, `TABLES`, `CODEBLOCKS`, `TREE`, `RENDERHTML`, `RENDERTEXT`, `VALIDATE`,
-' `QUERY`, `STRIP`, `FORMAT`): lavorano su valori JSON e il parser/renderer è managed
-' (`ConversionLib`), senza un motore C equivalente. I comandi `CONVERT … TO …`,
-' `CONVBAT`, `WEB2MD`, `CONVERT EXTRACT TO`, `CONVERT RENDER TO` restano builtin ma
-' passano dallo stesso motore C.
+' I comandi `CONVERT … TO …`, `CONVBAT`, `WEB2MD`, `CONVERT EXTRACT TO`,
+' `CONVERT RENDER TO` restano builtin ma passano dallo stesso motore C.
 '
 ' Uso: IMPORT CONVERT
+
+' JSON.PARSE è usato dai wrapper per ricostruire il valore dal testo JSON. L'IMPORT
+' rende caricato il namespace JSON: senza, una chiamata qualificata `JSON.PARSE` dentro
+' il namespace CONVERT (che dichiara una funzione `PARSE`) non trova il builtin e il
+' linker la lega alla funzione utente PARSE → ricorsione infinita.
+IMPORT JSON
 
 NAMESPACE CONVERT
 
@@ -78,3 +83,68 @@ END FUNCTION
 ' ── estrazione ─────────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION EXTRACT LIB "gmb_bsp" ALIAS "ofx_doc_extract" (path AS STRING) AS STRING
 PUBLIC DECLARE FUNCTION EXTRACTENGINE LIB "gmb_bsp" ALIAS "ofx_doc_extract_engine" (path AS STRING) AS STRING
+
+' ═══════════════════════════════════════════════════════════════════════════
+' Markdown AST — motore C unico (`gmb_md.c`), ponte JSON testuale.
+' Il BASIC serializza il doc con JSON.STRINGIFY e ricostruisce i risultati con
+' JSON.PARSE: l'ABI FFI non trasporta `gmb_val_t`, il VALORE (dict/list AST)
+' resta identico su tutte e 4 le gambe.
+' ═══════════════════════════════════════════════════════════════════════════
+
+PUBLIC DECLARE FUNCTION SXF_MD_PARSE LIB "gmb_bsp" ALIAS "ofx_md_parse" (text AS STRING) AS STRING
+PUBLIC FUNCTION PARSE(text AS STRING) AS JSON
+    RETURN JSON.PARSE(SXF_MD_PARSE(text))
+END FUNCTION
+
+PUBLIC DECLARE FUNCTION SXF_MD_HEADINGS LIB "gmb_bsp" ALIAS "ofx_md_headings" (docJson AS STRING, level AS LONG) AS STRING
+PUBLIC FUNCTION HEADINGS(doc AS JSON, OPTIONAL level AS LONG = 0) AS JSON
+    RETURN JSON.PARSE(SXF_MD_HEADINGS(JSON.STRINGIFY(doc), level))
+END FUNCTION
+
+PUBLIC DECLARE FUNCTION SXF_MD_LINKS LIB "gmb_bsp" ALIAS "ofx_md_links" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION LINKS(doc AS JSON) AS JSON
+    RETURN JSON.PARSE(SXF_MD_LINKS(JSON.STRINGIFY(doc)))
+END FUNCTION
+
+PUBLIC DECLARE FUNCTION SXF_MD_IMAGES LIB "gmb_bsp" ALIAS "ofx_md_images" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION MDIMAGES(doc AS JSON) AS JSON
+    RETURN JSON.PARSE(SXF_MD_IMAGES(JSON.STRINGIFY(doc)))
+END FUNCTION
+
+PUBLIC DECLARE FUNCTION SXF_MD_TABLES LIB "gmb_bsp" ALIAS "ofx_md_tables" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION TABLES(doc AS JSON) AS JSON
+    RETURN JSON.PARSE(SXF_MD_TABLES(JSON.STRINGIFY(doc)))
+END FUNCTION
+
+PUBLIC DECLARE FUNCTION SXF_MD_CODEBLOCKS LIB "gmb_bsp" ALIAS "ofx_md_codeblocks" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION CODEBLOCKS(doc AS JSON) AS JSON
+    RETURN JSON.PARSE(SXF_MD_CODEBLOCKS(JSON.STRINGIFY(doc)))
+END FUNCTION
+
+PUBLIC DECLARE FUNCTION SXF_MD_QUERY LIB "gmb_bsp" ALIAS "ofx_md_query" (docJson AS STRING, selector AS STRING) AS STRING
+PUBLIC FUNCTION QUERY(doc AS JSON, selector AS STRING) AS JSON
+    RETURN JSON.PARSE(SXF_MD_QUERY(JSON.STRINGIFY(doc), selector))
+END FUNCTION
+
+DECLARE FUNCTION SXF_MD_TREE LIB "gmb_bsp" ALIAS "ofx_md_tree" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION TREE(doc AS JSON) AS STRING
+    RETURN SXF_MD_TREE(JSON.STRINGIFY(doc))
+END FUNCTION
+
+DECLARE FUNCTION SXF_MD_HTML LIB "gmb_bsp" ALIAS "ofx_md_to_html" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION RENDERHTML(doc AS JSON) AS STRING
+    RETURN SXF_MD_HTML(JSON.STRINGIFY(doc))
+END FUNCTION
+
+DECLARE FUNCTION SXF_MD_TEXT LIB "gmb_bsp" ALIAS "ofx_md_to_text" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION RENDERTEXT(doc AS JSON) AS STRING
+    RETURN SXF_MD_TEXT(JSON.STRINGIFY(doc))
+END FUNCTION
+
+DECLARE FUNCTION SXF_MD_FORMAT LIB "gmb_bsp" ALIAS "ofx_md_format" (docJson AS STRING) AS STRING
+PUBLIC FUNCTION FORMAT(doc AS JSON) AS STRING
+    RETURN SXF_MD_FORMAT(JSON.STRINGIFY(doc))
+END FUNCTION
+
+PUBLIC DECLARE FUNCTION VALIDATE LIB "gmb_bsp" ALIAS "ofx_md_validate" (text AS STRING) AS STRING
+PUBLIC DECLARE FUNCTION STRIP LIB "gmb_bsp" ALIAS "ofx_md_strip" (text AS STRING) AS STRING

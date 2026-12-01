@@ -20350,20 +20350,7 @@ public static double TextWidth(string s)
     public static string ConvertFormats() => CommonLib.NativeDoc.Formats();
 
 
-    // ── Fase 5 — Markdown AST (MdSupport) ──
-    public static object MdParse(string text) => MdSupport.MdParse(text);
-    public static object MdHeadings(object doc, double level) => MdSupport.MdHeadings(doc, (int)level);
-    public static object MdLinks(object doc) => MdSupport.MdLinks(doc);
-    public static object MdImages(object doc) => MdSupport.MdImages(doc);
-    public static object MdTables(object doc) => MdSupport.MdTables(doc);
-    public static object MdCodeBlocks(object doc) => MdSupport.MdCodeBlocks(doc);
-    public static string MdTree(object doc) => MdSupport.MdTree(doc);
-    public static string MdToHtml(object doc) => MdSupport.MdToHtml(doc);
-    public static string MdToText(object doc) => MdSupport.MdToText(doc);
-    public static string MdValidate(string text) => MdSupport.MdValidate(text);
-    public static object MdQuery(object doc, string selector) => MdSupport.MdQuery(doc, selector);
-    public static string MdStrip(string text) => MdSupport.MdStrip(text);
-    public static string MdFormat(object doc) => MdSupport.MdFormat(doc);
+    // Markdown AST: interamente in C (`gmb_md.c`) via FFI (`shared/include/convert.inc`).
 
     public static double ConvertExtractTo(string src, string dest)
         => CommonLib.NativeDoc.ExtractTo(src, dest) == 0 ? 1.0 : -1.0;

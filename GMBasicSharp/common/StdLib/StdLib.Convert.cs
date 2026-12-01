@@ -3,7 +3,7 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Convert — namespace 'CONVERT'
- * 13 funzioni (AST) + 18 FFI in convert.inc | 4 comandi | 0 tipi | 0 costanti
+ * 31 funzioni FFI in convert.inc | 4 comandi | 0 tipi | 0 costanti
  *
  * FUNZIONI (31):
  *   Batch
@@ -56,23 +56,12 @@ public sealed partial class StdLib
         var pub = SymbolFlags.IsPublic;
         var procedures = new ProcedureDefinition[]
         {
-            // Conversione documentale (ToMd/ToHtml/ToText/Batch/Web/Formats, API a handle
-            // PDF, Extract/ExtractEngine) → FFI in shared/include/convert.inc (libgmb_bsp,
-            // motore gmb_doc_c). Restano builtin le funzioni Markdown AST (sotto).
-            // Fase 5 — Markdown AST.
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdParse, "Parse"), [P("text", false)], new JsonType(), TokenKind.MdParse, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdHeadings, "Headings"), [P("doc", false), P("level", true)], new ListType(new JsonType()), TokenKind.MdHeadings, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdLinks, "Links"), [P("doc", false)], new ListType(new JsonType()), TokenKind.MdLinks, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdImages, "MdImages"), [P("doc", false)], new ListType(new JsonType()), TokenKind.MdImages, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdTables, "Tables"), [P("doc", false)], new ListType(new JsonType()), TokenKind.MdTables, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdCodeBlocks, "CodeBlocks"), [P("doc", false)], new ListType(new JsonType()), TokenKind.MdCodeBlocks, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdTree, "Tree"), [P("doc", false)], new StringType(), TokenKind.MdTree, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdToHtml, "RenderHtml"), [P("doc", false)], new StringType(), TokenKind.MdToHtml, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdToText, "RenderText"), [P("doc", false)], new StringType(), TokenKind.MdToText, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdValidate, "Validate"), [P("text", false)], new StringType(), TokenKind.MdValidate, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdQuery, "Query"), [P("doc", false), P("selector", false)], new ListType(new JsonType()), TokenKind.MdQuery, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdStrip, "Strip"), [P("text", false)], new StringType(), TokenKind.MdStrip, ExecutionKind: NativeExecutionKind.Pure),
-            new NativeProcedureDefinition(-1, pub, T(TokenKind.MdFormat, "Format"), [P("doc", false)], new StringType(), TokenKind.MdFormat, ExecutionKind: NativeExecutionKind.Pure),
+            // Tutte le 31 funzioni sono FFI in shared/include/convert.inc: la conversione
+            // documentale (ToMd/ToHtml/ToText/Batch/Web/Formats, API a handle PDF,
+            // Extract/ExtractEngine) usa gmb_doc_c, il Markdown AST
+            // (PARSE/HEADINGS/LINKS/MDIMAGES/TABLES/CODEBLOCKS/QUERY/TREE/RENDERHTML/
+            // RENDERTEXT/VALIDATE/STRIP/FORMAT) usa gmb_md.c con ponte JSON.
+            // Nessuna procedura CONVERT resta registrata come builtin.
         };
         RegisterBuiltinNamespace(ns, procedures, new Dictionary<string, DataType>());
         RegisterCommand(TokenKind.ConvDoc, "CONVERT", ns, Parser.ParseConvertStatement);

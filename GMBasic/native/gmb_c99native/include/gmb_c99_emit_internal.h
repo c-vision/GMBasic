@@ -212,6 +212,8 @@ int propagate_stmt(ctx_t* c, gmb_stmt_t* s, vars_t* scope);
 void emit_str_literal(ctx_t* c, const char* s);
 fn_info_t* find_fn(ctx_t* c, const char* name);
 int fn_ret_is_str(const fn_info_t* fn);
+int fn_ret_is_opaque_val(const fn_info_t* fn);
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
 int fn_ret_is_func(const fn_info_t* fn);
 const char* fn_ret_ctype(ctx_t* c, const fn_info_t* fn);
 int bi_is(const char* name, const char* base);

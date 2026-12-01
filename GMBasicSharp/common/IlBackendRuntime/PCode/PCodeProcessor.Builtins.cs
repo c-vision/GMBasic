@@ -3772,62 +3772,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                 return IlRuntime.ConvertRenderTo(rsrc, rdst);
               return -1.0; }
         },
-        [BuiltInFunction.MDPARSE] = (task, args) =>
-        {
-            { if (args.Length >= 1 && args[0] is string mt) return IlRuntime.MdParse(mt);
-              return new Dictionary<string, object?>(); }
-        },
-        [BuiltInFunction.MDHEADINGS] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdHeadings(args[0]!, args.Length >= 2 && args[1] is double ml ? ml : 0);
-              return new List<object?>(); }
-        },
-        [BuiltInFunction.MDLINKS] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdLinks(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDIMAGES] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdImages(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDTABLES] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdTables(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDCODEBLOCKS] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdCodeBlocks(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDTREE] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdTree(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDTOHTML] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdToHtml(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDTOTEXT] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdToText(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDVALIDATE] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdValidate(args[0]?.ToString() ?? ""); return ""; }
-        },
-        [BuiltInFunction.MDSTRIP] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdStrip(args[0]?.ToString() ?? ""); return ""; }
-        },
-        [BuiltInFunction.MDFORMAT] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdFormat(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDQUERY] = (task, args) =>
-        {
-            { if (args.Length >= 2 && args[1] is string sel) return IlRuntime.MdQuery(args[0]!, sel);
-              return new List<object?>(); }
-            // --- DOC: delegato a ExecuteBuiltInDoc (PCodeProcessor.Builtins.Doc.cs) ---
-        },
         [BuiltInFunction.CVTBATCH] = (task, args) =>
         {
             { if (args.Length >= 1 && args[0] is string bd) {

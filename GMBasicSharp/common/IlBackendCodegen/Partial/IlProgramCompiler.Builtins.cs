@@ -1929,19 +1929,6 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
              // DOCUMENT/PDF namespace (Fase 4): handle-based PDF via NativeDocPdf.
                case TokenKind.ConvertExtractTo: EmitConvertExtractToCall(expr); break;
              case TokenKind.ConvertRenderTo: EmitConvertRenderToCall(expr); break;
-             case TokenKind.MdParse: EmitMdParseCall(expr); break;
-             case TokenKind.MdHeadings: EmitMdHeadingsCall(expr); break;
-             case TokenKind.MdLinks: EmitMdDocCall(expr, nameof(IlRuntime.MdLinks)); break;
-             case TokenKind.MdImages: EmitMdDocCall(expr, nameof(IlRuntime.MdImages)); break;
-             case TokenKind.MdTables: EmitMdDocCall(expr, nameof(IlRuntime.MdTables)); break;
-             case TokenKind.MdCodeBlocks: EmitMdDocCall(expr, nameof(IlRuntime.MdCodeBlocks)); break;
-             case TokenKind.MdTree: EmitMdDocCall(expr, nameof(IlRuntime.MdTree)); break;
-             case TokenKind.MdToHtml: EmitMdDocCall(expr, nameof(IlRuntime.MdToHtml)); break;
-             case TokenKind.MdToText: EmitMdDocCall(expr, nameof(IlRuntime.MdToText)); break;
-             case TokenKind.MdValidate: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.MdValidate))); break;
-             case TokenKind.MdQuery: EmitMdQueryCall(expr); break;
-             case TokenKind.MdStrip: EmitMdStripCall(expr); break;
-             case TokenKind.MdFormat: EmitMdDocCall(expr, nameof(IlRuntime.MdFormat)); break;
                       case TokenKind.AiTranscribe: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiTranscribe))); break;
             case TokenKind.AiKeys: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiProviders))); break;
             case TokenKind.AiKey: EmitAiSetKeyCall(expr); break;

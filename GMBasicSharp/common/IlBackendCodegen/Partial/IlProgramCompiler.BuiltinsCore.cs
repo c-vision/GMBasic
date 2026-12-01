@@ -193,42 +193,6 @@ public sealed partial class IlProgramCompiler
     // ── DOCUMENT/PDF (Fase 4): handle-based. Argomenti numerici = double BASIC, cast nel runtime. ──
 
     // ── Fase 5 — Markdown AST ──
-    private void EmitMdParseCall(BuiltinFunctionCallExpr expr) // MdParse(string text) → object
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: CONVERT.PARSE richiede 1 argomento.");
-        EmitExpression(expr.Args[0]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.MdParse), typeof(string)));
-    }
-
-    private void EmitMdDocCall(BuiltinFunctionCallExpr expr, string method) // Md*(object doc)
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException($"Backend IL: {method} richiede 1 argomento.");
-        EmitExpression(expr.Args[0]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(method, typeof(object)));
-    }
-
-    private void EmitMdHeadingsCall(BuiltinFunctionCallExpr expr) // MdHeadings(object doc, double level=0)
-    {
-        if (expr.Args.Length is < 1 or > 2) throw new NotSupportedException("Backend IL: CONVERT.HEADINGS richiede 1 o 2 argomenti.");
-        EmitExpression(expr.Args[0]);
-        if (expr.Args.Length >= 2) EmitExpression(expr.Args[1]); else _il.Emit(OpCodes.Ldc_R8, 0.0);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.MdHeadings), typeof(object), typeof(double)));
-    }
-
-    private void EmitMdStripCall(BuiltinFunctionCallExpr expr) // MdStrip(string text)
-    {
-        if (expr.Args.Length != 1) throw new NotSupportedException("Backend IL: CONVERT.STRIP richiede 1 argomento.");
-        EmitExpression(expr.Args[0]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.MdStrip), typeof(string)));
-    }
-
-    private void EmitMdQueryCall(BuiltinFunctionCallExpr expr) // MdQuery(object doc, string selector)
-    {
-        if (expr.Args.Length != 2) throw new NotSupportedException("Backend IL: CONVERT.QUERY richiede 2 argomenti.");
-        EmitExpression(expr.Args[0]);
-        EmitExpression(expr.Args[1]);
-        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.MdQuery), typeof(object), typeof(string)));
-    }
 
     private void EmitConvertExtractToCall(BuiltinFunctionCallExpr expr) // (string src, string dest)
     {

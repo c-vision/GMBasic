@@ -1621,7 +1621,8 @@ static int cls_inherits_named(ctx_t* c, const char* clsname, const char* target)
 static int fn_ret_is_str(const fn_info_t* fn);
 static int fn_ret_is_tuple(const fn_info_t* fn);
 static int fn_ret_is_func(const fn_info_t* fn);
-static fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
+int fn_ret_is_opaque_val(const fn_info_t* fn);
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
 static const char* fn_ret_ctype(ctx_t* c, const fn_info_t* fn);
 static void lambda_synth(ctx_t* c, gmb_expr_t* e);
 int bi_is(const char* name, const char* base);
@@ -1798,7 +1799,8 @@ static int dim_val_init_kind(ctx_t* c, const gmb_expr_t* e) {
     {
         const char* b = strrchr(e->var, '.');
         b = (b && b[1]) ? b + 1 : e->var;
-        if (find_fn_arity(c, b, e->nargs, NULL)) return 0;
+        fn_info_t* uf = find_fn_arity(c, b, e->nargs, e->ns);
+        if (uf) return fn_ret_is_opaque_val(uf) ? 1 : 0;
     }
     if (e->tk == GMB_TOK_KMeans) return e->nargs >= 2 ? 1 : 0;
     if (e->tk == GMB_TOK_Fetch) return e->nargs >= 1 ? 1 : 0;
@@ -3948,6 +3950,18 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
         if (s->target && (let_shadow || !use_global(c, scope, s->target))) {
             var_t* tv = vars_add(scope, s->target, suffix_type(s->target));
             if (let_shadow && tv) { tv->late_local = 1; tv->decl_indent = 0; }
+            /* x = UserFn(...) dove UserFn AS JSON/ANY/... (variabile IMPLICITA, senza DIM):
+             * x è gmb_val_t boxed — `fn_ret_ctype` dichiara il ritorno gmb_val_t. Senza,
+             * `d = CONVERT.PARSE(src$)` / `h0 = CONVERT.HEADINGS(d, 0)` restavano double e
+             * l'emissione falliva ("valore dinamico assegnato alla variabile numerica"). */
+            if (tv && !tv->boxed_val && !tv->gkind && !tv->is_array
+                && s->value && s->value->kind == GMB_EXPR_CALL && s->value->var) {
+                const char* ofn = s->value->var;
+                const char* odot = strrchr(ofn, '.');
+                if (odot && odot[1]) ofn = odot + 1;
+                fn_info_t* of = find_fn_arity(c, ofn, s->value->nargs, s->value->ns);
+                if (of && fn_ret_is_opaque_val(of)) { tv->boxed_val = 1; tv->type = TY_NUM; }
+            }
             /* F2: `x = MATRIX.TRANSPOSE/SLICE/RESHAPE/CLONEMATRIX(...)` su variabile
              * implicita → matrice rank-2 nativa (double* + __bK). */
             if (s->value && s->value->kind == GMB_EXPR_CALL && !call_is_user_fn(c, s->value)
@@ -4665,6 +4679,19 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                     if (dvf->stmt->func_ret_tuple_fields && !v->tuple_fields)
                         v->tuple_fields = strdup(dvf->stmt->func_ret_tuple_fields);
                 }
+            }
+            /* DIM x = UserFn(...) dove UserFn AS JSON/ANY/... → x è gmb_val_t boxed.
+             * `fn_ret_ctype` dichiara il ritorno gmb_val_t: senza questo la variabile
+             * restava `gmb_double_t` e l'assegnazione non compilava (cc: incompatible type).
+             * Caso reale: `DIM d = CONVERT.PARSE(md$)` e `DIM h = CONVERT.HEADINGS(d, 0)`
+             * (Markdown AST, funzioni FFI dichiarate negli `.inc`). */
+            if (!v->boxed_val && !v->gkind && s->dim_init && s->dim_init->kind == GMB_EXPR_CALL
+                && s->dim_init->var) {
+                const char* ofn = s->dim_init->var;
+                const char* odot = strrchr(ofn, '.');
+                if (odot && odot[1]) ofn = odot + 1;
+                fn_info_t* of = find_fn_arity(c, ofn, s->dim_init->nargs, s->dim_init->ns);
+                if (of && fn_ret_is_opaque_val(of)) { v->boxed_val = 1; v->type = TY_NUM; }
             }
             /* CONVERT.PARSE → AST markdown boxed; i membri (.text/.url/.rows/...) si leggono
              * con gmb_dict_get (raw val) e le liste derivate (DIM rs = tb.rows) restano boxed. */
@@ -5688,6 +5715,21 @@ static int prop_dim(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
                         v->tuple_fields = strdup(tf->stmt->func_ret_tuple_fields);
                 }
             }
+            /* DIM v = UserFn(...) dove UserFn AS JSON/ANY/... → v è boxed_val (gmb_val_t).
+             * `fn_ret_ctype` dichiara già il ritorno come gmb_val_t; senza questo la var
+             * restava `gmb_double_t` e l'assegnazione non compilava (cc: incompatible type)
+             * — blocco Markdown AST (`DIM d = CONVERT.PARSE(...)`, `DIM h = HEADINGS(...)`).
+             * Risolve anche le chiamate QUALIFICATE (ns nel nodo) e i forward-reference:
+             * gira a punto fisso, dopo la registrazione di tutte le funzioni. */
+            if (v && !v->gkind && !v->boxed_val && s->dim_init->kind == GMB_EXPR_CALL && s->dim_init->var) {
+                const char* ofn = s->dim_init->var;
+                const char* odot = strrchr(ofn, '.');
+                if (odot && odot[1]) ofn = odot + 1;
+                fn_info_t* of = find_fn_arity(c, ofn, s->dim_init->nargs, s->dim_init->ns);
+                if (of && fn_ret_is_opaque_val(of)) {
+                    v->boxed_val = 1; v->type = TY_NUM; changed = 1;
+                }
+            }
             /* DIM v = <var già boxed_val> (copia semplice, es. il temporaneo __tdN generato
              * dal desugar di "DIM (a,b,c) = t" quando t è già una tupla): propaga boxed_val
              * a v — a punto fisso, per gestire anche t dichiarata dopo v nel sorgente. */
@@ -5918,7 +5960,7 @@ static fn_info_t* find_fn(ctx_t* c, const char* name) {
  * es. PrintMessage globale vs MATHUTILS.PrintMessage). Seconda passata senza il
  * vincolo di namespace (fallback: comportamento per-nome). Ritorna NULL se nessun
  * omonimo accetta nargs (il chiamante emette l'errore forte). */
-static fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
 
 /* 1 se esiste una FUNCTION/SUB utente con questo nome (e arità) — anche con ritorno
  * SCALARE: serve a non instradare i nomi migrati a FFI sui rami builtin-per-TokenKind. */
@@ -5929,7 +5971,7 @@ static int user_fn_exists(ctx_t* c, const char* name, int nargs) {
     return find_fn_arity(c, name, nargs, NULL) != NULL;
 }
 
-static fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns) {
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns) {
     const char* want = ns ? ns : "";
     fn_info_t* enc = NULL;   /* exact arity + ns match */
     fn_info_t* anc = NULL;   /* arity accepts + ns match */
@@ -6245,6 +6287,15 @@ static int fn_ret_is_func(const fn_info_t* fn) {
      * func_val_arity>0 dalla firma del delegate, vedi pass 1c). */
     if (fn->stmt->func_ret_type && gmb_keyword_tok(fn->stmt->func_ret_type) == GMB_TOK_Function) return 1;
     return fn->stmt->func_val_arity > 0;
+}
+
+/* FUNCTION ... AS JSON/ANY/HTTPRESPONSE/...: il ritorno è un VALORE OPACO (gmb_val_t),
+ * non uno scalare double. Serve a marcare boxed_val le variabili che ricevono il risultato
+ * (`DIM d = CONVERT.PARSE(...)`, `DIM h = CONVERT.HEADINGS(...)`) e a riconoscere
+ * `UBOUND(<call>)` su un valore boxed: senza, il C emesso dichiarava `gmb_double_t` e
+ * assegnava un `gmb_val_t` (cc: incompatible type — blocchi Markdown AST su C99Native). */
+int fn_ret_is_opaque_val(const fn_info_t* fn) {
+    return fn && fn->stmt && decl_is_opaque_val(fn->stmt->func_ret_type);
 }
 
 /* Una funzione USATA COME VALORE (gmb_fn_t) ha bisogno di un adapter ctx-first quando la
@@ -18084,6 +18135,34 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
               if (svb && svb->sb_builder) { sb_put(&c->out, "gmb_make_val_ptr("); emit_expr(c, value); sb_put(&c->out, ")"); }
               else if (svb && (svb->gkind || svb->is_array)) { sb_put(&c->out, "gmb_make_val_list("); emit_expr(c, value); sb_put(&c->out, ")"); }
               else if (svb && svb->boxed_val && !svb->gkind && !svb->vclass[0] && !svb->is_array) emit_expr(c, value);
+              /* `x = <base>.<membro>` con base JSON/val boxed (`DIM rs = tb.rows`): il membro
+               * è un VALORE raw (lista/dict/scalare) e va estratto con gmb_dict_get — non
+               * `emit_expr`, che per un path JSON emette la STRINGA gmb_json_path_text e
+               * assegna gmb_string_t a un gmb_val_t (cc: incompatible type). Stesso ramo del
+               * gemello più sotto, che qui non si raggiunge perché questo block ritorna. */
+              else if (value && value->kind == GMB_EXPR_VAR && value->var
+                       && strchr(value->var, '.') && !strchr(strchr(value->var, '.') + 1, '.')) {
+                  const char* mdot = strchr(value->var, '.');
+                  char mbase[160]; size_t mbl = (size_t)(mdot - value->var);
+                  var_t* mbv2 = NULL;
+                  if (mbl < sizeof(mbase)) {
+                      memcpy(mbase, value->var, mbl); mbase[mbl] = 0;
+                      mbv2 = lookup_var(c, mbase);
+                  }
+                  if (mbv2 && (mbv2->boxed_val || mbv2->type == TY_VAL)
+                      && !mbv2->gkind && !mbv2->vclass[0]) {
+                      sb_put(&c->out, "gmb_dict_get(gmb_val_as_dict(");
+                      emit_ident(c, mbv2->name);
+                      sb_put(&c->out, "), \"");
+                      for (const char* q = mdot + 1; *q; q++) {
+                          if (*q == '"' || *q == '\\') sb_put(&c->out, "\\");
+                          sb_putn(&c->out, q, 1);
+                      }
+                      sb_put(&c->out, "\")");
+                  } else if (value && etype(c, value) == TY_VAL) emit_expr(c, value);
+                  else if (value && etype(c, value) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, value); sb_put(&c->out, ").data)"); }
+                  else { sb_put(&c->out, "gmb_make_val_double((gmb_double_t)("); emit_expr(c, value); sb_put(&c->out, "))"); }
+              }
               else if (value && etype(c, value) == TY_VAL) emit_expr(c, value);
               /* `obj = NIL` su una variabile ANY: deve essere il NIL BOXATO (kind NIL),
                * non gmb_make_val_double(0). Su IL/PCode/VM-C è un riferimento nullo:
@@ -18254,14 +18333,14 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
       * gestito sopra e ritorna prima. */
      if (target && value && value->kind == GMB_EXPR_VAR && value->var && !strchr(target, '.')) {
          var_t* jbv = lookup_var(c, target);
-         if (jbv && jbv->boxed_val && !jbv->gkind && !jbv->vclass[0] && !jbv->stats_val && !jbv->boxed_md) {
+         if (jbv && (jbv->boxed_val || jbv->type == TY_VAL) && !jbv->gkind && !jbv->vclass[0] && !jbv->stats_val && !jbv->boxed_md) {
              const char* jd = strchr(value->var, '.');
              if (jd && jd != value->var && !strchr(jd + 1, '.')) {
                  char jbase[160]; size_t jbl = (size_t)(jd - value->var);
                  if (jbl < sizeof(jbase)) {
                      memcpy(jbase, value->var, jbl); jbase[jbl] = 0;
                      var_t* jbv2 = lookup_var(c, jbase);
-                     if (jbv2 && jbv2->boxed_val && !jbv2->gkind && !jbv2->vclass[0]) {
+                     if (jbv2 && (jbv2->boxed_val || jbv2->type == TY_VAL) && !jbv2->gkind && !jbv2->vclass[0]) {
                          ind(c); emit_ident(c, jbv->name);
                          sb_put(&c->out, " = gmb_dict_get(gmb_val_as_dict(");
                          emit_ident(c, jbv2->name);
