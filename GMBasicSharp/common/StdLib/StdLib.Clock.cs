@@ -4,9 +4,9 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Clock — namespace 'CLOCK' (tempo a passo fisso)
- * 4 funzioni | 1 comando | 0 tipi | 0 costanti
+ * 0 funzioni | 1 comando | 0 tipi | 0 costanti
  *
- * FUNZIONI (4): DT, ALPHA, FPS, SCALE
+ * FUNZIONI: nessuna — DT/ALPHA/FPS/SCALE sono FFI in shared/include/clock.inc
  * COMANDO (1): CLOCK (PAUSE | RESUME | SCALE | FPS)
  * ==== GMB-STDLIB-AUDIT-END ==== */
 
@@ -19,11 +19,9 @@ public sealed partial class StdLib
     // ========================================================================
 
     /// <summary>
-    /// Registra il dominio <c>CLOCK</c>: il comando che governa l'orologio a passo fisso del
-    /// ciclo grafico (PAUSE/RESUME/SCALE/FPS) e le quattro letture qualificate. Non c'è logica
-    /// qui: lo stato vive nel runtime C (<c>include/gmb_clock.h</c>) e ogni backend lo raggiunge
-    /// con la facciata <c>gmb_clock_frame_*</c> — P/Invoke per IL/PCodeVM (CommonLib.ClockNative),
-    /// chiamata diretta per VM/C e C99Native. Una sola sorgente di tempo (§0bis).
+    /// Registra il COMANDO <c>CLOCK</c> (PAUSE/RESUME/SCALE/FPS). Le quattro letture
+    /// (DT/ALPHA/FPS/SCALE) sono FFI in <c>shared/include/clock.inc</c> (ofx_clock_* in
+    /// libgmb_bsp): lo stato vive solo nel runtime C (`gmb_clock_frame_*`).
     /// </summary>
     private void CreateClockNamespace()
     {
@@ -35,28 +33,10 @@ public sealed partial class StdLib
         // di variabile per i programmi esistenti.
         RegisterCommand(TokenKind.Clock, "CLOCK", namespaceName, Parser.DispatchClockStatement);
 
-        // --- letture (funzioni: leggono e basta, §1) ---
-        var procedures = new ProcedureDefinition[]
-        {
-            // DT(): durata di UN passo di simulazione, in secondi (= 1 / FPS).
-            new NativeProcedureDefinition(-1, SymbolFlags.IsPublic | SymbolFlags.IsFunction,
-                T(TokenKind.ClockDt, "DT"), [], new DoubleType(), TokenKind.ClockDt),
-
-            // ALPHA(): parte di passo rimasta nella coda, 0..1 (per interpolare il disegno).
-            new NativeProcedureDefinition(-1, SymbolFlags.IsPublic | SymbolFlags.IsFunction,
-                T(TokenKind.ClockAlpha, "ALPHA"), [], new DoubleType(), TokenKind.ClockAlpha),
-
-            // FPS(): passi di simulazione al secondo (frequenza nominale del passo fisso).
-            new NativeProcedureDefinition(-1, SymbolFlags.IsPublic | SymbolFlags.IsFunction,
-                T(TokenKind.ClockFps, "FPS"), [], new DoubleType(), TokenKind.ClockFps),
-
-            // SCALE(): moltiplicatore del tempo reale in ingresso (1 = normale, 0.5 = lento).
-            new NativeProcedureDefinition(-1, SymbolFlags.IsPublic | SymbolFlags.IsFunction,
-                T(TokenKind.ClockScale, "SCALE"), [], new DoubleType(), TokenKind.ClockScale)
-        };
-
         var types = new Dictionary<string, DataType>(StringComparer.OrdinalIgnoreCase);
 
-        RegisterBuiltinNamespace(namespaceName, procedures, types);
+        // Nessuna procedura builtin: il namespace resta noto (IMPORT CLOCK) per il comando e
+        // per la qualifica CLOCK.* delle funzioni FFI.
+        RegisterBuiltinNamespace(namespaceName, Array.Empty<ProcedureDefinition>(), types);
     }
 }

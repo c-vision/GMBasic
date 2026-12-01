@@ -1,7 +1,7 @@
 {
-  "count": 912,
+  "count": 908,
   "namespaces": 50,
-  "distinctTokenKinds": 819,
+  "distinctTokenKinds": 815,
   "namesInMultipleNamespaces": 62,
   "namesInMultipleNamespacesSample": [
     "Info",

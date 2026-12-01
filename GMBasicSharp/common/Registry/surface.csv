@@ -293,10 +293,6 @@ procedure,ATOMIC,STORE,AtomicStore
 procedure,ATOMIC,SWAP,AtomicSwap
 procedure,CHART,CREATE,Create
 procedure,CLIP,GET,Get
-procedure,CLOCK,ALPHA,ClockAlpha
-procedure,CLOCK,DT,ClockDt
-procedure,CLOCK,FPS,ClockFps
-procedure,CLOCK,SCALE,ClockScale
 procedure,CONCURRENCY,SleepAsync,Sleep
 procedure,CONCURRENCY,TaskYield,Yield
 procedure,CONSOLE,ALERT,Alert
