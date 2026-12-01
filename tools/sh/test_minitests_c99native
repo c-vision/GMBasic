@@ -707,6 +707,19 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # (native/gmb_db_c + libgmb_db): include e libreria vanno aggiunti qui (i sample DB
   # fallivano con "call to undeclared function gmb_db_dbf_*").
   DB_LIB="$ROOT/native/gmb_db_c/build/libgmb_db.a"
+  # DB: una sola istanza per processo. Se la SHARED esiste, il runner linka
+  # `-lgmb_db` (stessa dylib dei comandi e delle FFI `ofx_ledger_*`); fallback
+  # all'archivio statico per build vecchie/RID senza dylib.
+  DB_DYLIB="$ROOT/build/libs/$RID/libgmb_db.$LS_DYLIBEXT"
+  if [ ! -f "$DB_DYLIB" ]; then
+    cmake --build "$ROOT/native/gmb_db_c/build" --target gmb_db_shared -j4 >/dev/null 2>&1 || true
+  fi
+  DB_LINK=()
+  if [ -f "$DB_DYLIB" ]; then
+    DB_LINK=(-L"${DB_DYLIB%/*}" -lgmb_db -Wl,-rpath,"${DB_DYLIB%/*}")
+  else
+    DB_LINK=("$DB_LIB")
+  fi
   DB_INC="-I$ROOT/native/gmb_db_c/include -I$ROOT/native/gmb_torch/include -I$ROOT/native/gmb_doc_c/include"
   # F2 multimodale (2026-09-11): AI.DOCFIELDS/DOCEXTRACT emettono gmb_docfields_json/
   # gmb_docextract_json che chiamano gmb_doc_extract (gmb_doc_c, fuori da librt.a) —
@@ -786,9 +799,9 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
     LIB3D="-L$ROOT/build/libs/$RID -lgmb_3d -Wl,-rpath,$ROOT/build/libs/$RID"
   fi
   if [ "$USE_SHARED_RT" = 1 ]; then
-    LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D $SHARED_RT_FLAGS $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
+    LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D $SHARED_RT_FLAGS $AGENT $COMPILER ${DB_LINK[@]+"${DB_LINK[@]}"} ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
   else
-    LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
+    LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D "$RT_LIB" $AGENT $COMPILER ${DB_LINK[@]+"${DB_LINK[@]}"} ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
   fi
   # GATE ORDINE (misurato il 13/11): la dylib del tray deve stare PRIMA di librt.a. Con lld
   # l'ordine è indifferente, con ld64 di Apple no: se l'archivio precede, il suo `gmb_tray.o` —

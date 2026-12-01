@@ -7313,6 +7313,21 @@ static int is_byval_arr_param(ctx_t* c, const char* name);
 static int is_byte_expr(ctx_t* c, gmb_expr_t* e);
 static int bf_m_len(ctx_t* c, gmb_expr_t** a, int n){
     if(n!=1)return 0;
+    /* LEN(<call a funzione con ritorno OPACO JSON/DICT: LEDGER.ACCOUNTS/REGISTER/...>):
+     * il valore è gmb_val_t → gmb_val_length (lista = elementi, dict = chiavi).
+     * Prima cadeva nel ramo numerico (gmb_len_number su un gmb_val_t, C invalido). */
+    if (a[0] && a[0]->kind == GMB_EXPR_CALL && a[0]->var) {
+        const char* lfn = a[0]->var;
+        const char* ldot = strrchr(lfn, '.');
+        if (ldot && ldot[1]) lfn = ldot + 1;
+        fn_info_t* lf = find_fn_arity(c, lfn, a[0]->nargs, a[0]->ns);
+        if (lf && fn_ret_is_opaque_val(lf)) {
+            sb_put(&c->out, "((gmb_double_t)gmb_val_length(");
+            emit_expr(c, a[0]);
+            sb_put(&c->out, "))");
+            return 1;
+        }
+    }
     /* LEN di una MATRICE a valore (descrittore) o di un CAMPO matrice di CLASSE/UDT:
      * numero di elementi = rows*cols (parità IL/PCode/VM-C). Prima emetteva
      * `<var>_len`/`.length` su un descrittore o su un double* → errore C. */
@@ -7515,7 +7530,10 @@ static int bf_m_lenb(ctx_t* c, gmb_expr_t** a, int n){
 static int ld_len_val(ctx_t* c, gmb_expr_t** a, int n)
 {
     if (n < 1 || !a[0]) return 0;
-    sb_put(&c->out, "((gmb_double_t)gmb_list_count(");
+    /* LEDGER.* rende JSON (gmb_val_t) dal ponte FFI: gmb_val_length copre lista
+     * (elementi) e dict (chiavi), come LEN nelle altre gambe. gmb_list_count
+     * su un gmb_val_t non compila. */
+    sb_put(&c->out, "((gmb_double_t)gmb_val_length(");
     emit_expr(c, a[0]);
     sb_put(&c->out, "))");
     return 1;
@@ -7743,6 +7761,11 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_FolderSizeFunc, emit_bf_io_files },
     { NULL, GMB_TOK_ResolveFilePathFunc, emit_bf_io_files },
     { NULL, GMB_TOK_Eof, emit_bf_io_files },
+    /* EOF(handle) NUDO = file EOF (IO): il TokenKind è condiviso con DBF/ISAM/RDD
+     * (EofFunc), ma senza qualifica la chiamata è quella dei file. Prima il
+     * dispatcher senza-ns non aveva questa riga e `EOF(1)` cadeva nel guard di
+     * arità "DBF.EOF attesi 0" (regressione emersa migrando LEDGER.EOF). */
+    { NULL, GMB_TOK_EofFunc, emit_bf_io_files },
     /* IO.EOF(handle) — TokenKind CONDIVISO con DBF/ISAM/RDD: riga filtrata su ns="IO"
      * così l'EOF di un'area DBF/ISAM non finisce su gmb_file_eof (trovato da
      * MiniTests/io/io_handles.bas: la gamba C99Native dichiarava IO.EOF "non definita"). */
