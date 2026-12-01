@@ -274,6 +274,10 @@ GMB_DB_API int      gmb_db_speed_end_group_commit(int64_t h);
 GMB_DB_API gmb_string_t gmb_db_speed_set_durability_str(int64_t h, const char* mode);
 GMB_DB_API gmb_string_t gmb_db_speed_info_str(int64_t h);
 GMB_DB_API int      gmb_db_speed_register_table_alias(const char* alias, int tableId);
+/* Rende `h` il database SPEED CORRENTE del processo (gmb_db_current_speed()).
+ * Serve a IL/PCode, che tengono piu' handle e devono dire al motore quale usano
+ * le funzioni FFI (INFO/EOF/VALIDATE/...). */
+GMB_DB_API void     gmb_db_speed_make_current(int64_t h);
 GMB_DB_API int      gmb_db_speed_table_by_alias(const char* alias);
 GMB_DB_API int      gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable);
 GMB_DB_API int      gmb_db_speed_create_view(const char* viewName, int fromTableId);
@@ -311,6 +315,19 @@ GMB_DB_API int      gmb_db_speed_skip(int64_t h, int tableId, int recordCount);
 GMB_DB_API int      gmb_db_speed_seek(int64_t h, int tableId, const void* key, int keyLen, const char* indexName);
 GMB_DB_API int      gmb_db_speed_get_current(int64_t h, int tableId, void* val, int* vlen);
 GMB_DB_API int      gmb_db_speed_eof(int64_t h, int tableId);
+GMB_DB_API int      gmb_db_speed_bof(int64_t h, int tableId);
+/* Chiave corrente del cursore: `pk` = chiave primaria, `index` = chiave
+ * dell'indice attivo (o la primaria se nessun ordine secondario).
+ * Ritorna GMB_DB_OK e imposta *klen alla lunghezza REALE (copiando solo se
+ * la capacità in *klen è sufficiente), GMB_DB_NOTFOUND se non c'è posizione. */
+GMB_DB_API int      gmb_db_speed_get_current_key(int64_t h, int tableId, void* key, int* klen);
+GMB_DB_API int      gmb_db_speed_get_current_index_key(int64_t h, int tableId, void* key, int* klen);
+/* Snapshot NON distruttivo di TUTTE le coppie vive della tabella, come JSON
+ * `[{"k":"<base64>","v":"<base64>"},...]` in un buffer per-thread (valido fino
+ * alla chiamata successiva sullo stesso thread). NULL se il database non è aperto. */
+GMB_DB_API const char* gmb_db_speed_scan_json(int64_t h, int tableId);
+/* Cancella TUTTE le coppie della tabella. Ritorna il numero rimosso. */
+GMB_DB_API int      gmb_db_speed_zap(int64_t h, int tableId);
 GMB_DB_API int      gmb_db_speed_validate(int64_t h, char* out, int outCap);
 /* Motore di query SPEED (port JSON di SpeedExecuteSelect): piano JSON → array JSON di righe.
  * Vedi native/gmb_db_c/src/speed/gmb_speed_query.c per il formato del piano. */

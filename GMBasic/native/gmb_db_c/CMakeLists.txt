@@ -15,6 +15,7 @@ set(GMB_DB_ABI_SOURCES
     src/speed/gmb_speed_query.c
     src/ledger/gmb_ledger.c
     src/gmb_ledger_ffi.c
+    src/gmb_speed_ffi.c
     src/wal/gmb_dbf_wal.c
     src/wal/gmb_speed_wal.c
     src/lock/gmb_db_lock.c

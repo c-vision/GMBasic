@@ -652,6 +652,7 @@ int Database_Skip(Database* self, int tableId, int recordCount);
 int Database_Seek(Database* self, int tableId, const uint8_t* key, int keyLen, const char* indexName);
 int Database_GetCurrent(Database* self, int tableId, uint8_t** value, int* valueLen);
 int Database_GetCurrentKey(Database* self, int tableId, const uint8_t** key, int* keyLen);
+int Database_GetCurrentIndexKey(Database* self, int tableId, const uint8_t** key, int* keyLen);
 int Database_Eof(const Database* self, int tableId);
 int Database_Bof(const Database* self, int tableId);
 int Database_DropView(Database* self, const char* viewName);

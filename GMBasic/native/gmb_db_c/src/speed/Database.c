@@ -2770,6 +2770,17 @@ int Database_GetCurrentKey(Database* self, int tableId, const uint8_t** key, int
     return 1;
 }
 
+int Database_GetCurrentIndexKey(Database* self, int tableId, const uint8_t** key, int* keyLen)
+{
+    SpeedTableCursor* c = db_cursor_find(self, tableId);
+    if (key) *key = NULL;
+    if (keyLen) *keyLen = 0;
+    if (!c) return 0;
+    if (key) *key = c->indexKey ? c->indexKey : c->pk;
+    if (keyLen) *keyLen = c->indexKey ? c->indexKeyLen : c->pkLen;
+    return (c->indexKey || c->pk) ? 1 : 0;
+}
+
 int Database_Eof(const Database* self, int tableId)
 {
     SpeedTableCursor* c = db_cursor_find(self, tableId);

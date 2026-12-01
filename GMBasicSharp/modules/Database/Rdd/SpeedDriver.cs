@@ -63,7 +63,24 @@ public class SpeedDriver : BaseDriver
         _tableId = tableId;
         _schema = null;
         LoadSchema();
+        BindEngineTable();
         SyncCursorState();
+    }
+
+    /// <summary>
+    /// Dichiara al MOTORE C l'alias e la tabella corrente di questo driver: le funzioni
+    /// FFI del namespace SPEED (`SPEED.INFO/EOF/VALIDATE/SETDURABILITY/...` → `ofx_speed_*`)
+    /// lavorano sul database CORRENTE e risolvono l'alias con `gmb_db_speed_table_by_alias`,
+    /// registri che il percorso managed non tocca mai da solo (li popolano solo `SPEED OPEN`
+    /// e `SPEED USE` del percorso C). Senza, `SPEED.EOF(T)` cadeva sulla tabella corrente
+    /// sbagliata e `INFO()` guardava un database mai aperto.
+    /// </summary>
+    public void BindEngineTable()
+    {
+        if (_db is null || _tableId <= 0) return;
+        NativeSpeed.MakeCurrent(_db.Handle);
+        NativeSpeed.Use(_db.Handle, _tableId);
+        if (!string.IsNullOrEmpty(_alias)) NativeSpeed.RegisterTableAlias(_alias, _tableId);
     }
 
     public override void Open(DbOpenInfo info)
@@ -86,6 +103,7 @@ public class SpeedDriver : BaseDriver
                 [])).Id;
             LoadSchema();
         }
+        BindEngineTable();
         SyncCursorState();
     }
 
@@ -103,10 +121,11 @@ public class SpeedDriver : BaseDriver
 
     public override void GoTop()
     {
+        // Il filtro (SPEED SET FILTER) è valutato dal MOTORE C dentro go_top/skip (§0bis):
+        // nessun loop gestito qui, così IL/PCode e VM/C/C99 navigano allo stesso modo.
         _db?.GoTop(_tableId);
         FetchCurrentValue();
         SyncCursorState();
-        while (!_eof && !PassesFilter()) { _db?.Skip(_tableId, 1); FetchCurrentValue(); SyncCursorState(); }
     }
 
     public override void GoBottom()
@@ -137,10 +156,6 @@ public class SpeedDriver : BaseDriver
             FetchCurrentValue();
             SyncCursorState();
             if (_eof) break;
-            if (_filterEval != null)
-            {
-                while (!_eof && !PassesFilter()) { _db?.Skip(_tableId, Math.Sign(n)); FetchCurrentValue(); SyncCursorState(); }
-            }
         }
     }
 
@@ -303,24 +318,10 @@ public class SpeedDriver : BaseDriver
         return Seek(new DbSeekInfo { Key = parentValue });
     }
 
-    private RuntimeExpressionEvaluator.ExpressionEvaluator? _filterEval;
-    public override void SetFilter(string? expression)
-    {
-        _filterEval = RuntimeExpressionEvaluator.CreateEvaluator(expression);
-    }
-
-    private bool PassesFilter()
-    {
-        if (_filterEval == null || _currentValue == null) return true;
-        try
-        {
-            var ctx = GetCurrentRecord() is { } rec
-                ? rec.ToDictionary(kv => _fields.FirstOrDefault(f => f.SymbolId == kv.Key)?.Name ?? kv.Key.ToString(), kv => kv.Value, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            return _filterEval("", ctx);
-        }
-        catch { return true; }
-    }
+    /// <summary>`SPEED SET FILTER`: il predicato va al MOTORE C, che lo applica durante
+    /// la navigazione (stessa istanza per IL/PCode, VM/C e C99Native). Prima era un
+    /// valutatore gestito solo per IL/PCode: il filtro esisteva su due motori diversi.</summary>
+    public override void SetFilter(string? expression) => _db?.SetFilter(expression);
 
     public void DropIndex(string indexName)
     {

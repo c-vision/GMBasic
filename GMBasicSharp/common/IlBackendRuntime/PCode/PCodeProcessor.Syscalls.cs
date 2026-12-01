@@ -4896,6 +4896,9 @@ internal sealed partial class PCodeProcessor
                     var areaNum = _dataSession.AllocateArea();
                     var spd = new Basic.Databases.Rdd.SpeedDriver(db, areaAlias);
                     spd._tableId = meta.Id;
+                    // Registra alias/tabella nel MOTORE C: le funzioni FFI SPEED.* (ofx_speed_*)
+                    // lavorano sul database corrente e risolvono l'alias da lì (§0bis).
+                    spd.BindEngineTable();
                     _dataSession.RegisterDirect(areaNum, spd, areaAlias);
                     var spwa = _dataSession.GetWorkArea(areaNum);
                     if (spwa != null)

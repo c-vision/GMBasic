@@ -122,6 +122,11 @@ int gmb_db_speed_register_table_alias(const char* alias, int tableId)
     return GMB_DB_OK;
 }
 
+void gmb_db_speed_make_current(int64_t h)
+{
+    if (h > 0) gmb_db_set_current_speed(h);
+}
+
 int gmb_db_speed_table_by_alias(const char* alias)
 {
     int i;
@@ -465,6 +470,129 @@ int gmb_db_speed_eof(int64_t h, int tableId)
     return Database_Eof(hh->u.speed.db, tableId) ? 1 : 0;
 }
 
+int gmb_db_speed_bof(int64_t h, int tableId)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
+    if (!hh || !hh->u.speed.db) return 1;
+    return Database_Bof(hh->u.speed.db, tableId) ? 1 : 0;
+}
+
+/* Copia (se la capacità lo consente) la chiave corrente; *klen riceve sempre la
+ * lunghezza REALE, così il chiamante può riprovare con un buffer adeguato. */
+static int gmb_db_speed_copy_cursor_key(int64_t h, int tableId, void* key, int* klen, int useIndex)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
+    const uint8_t* k = NULL;
+    int kl = 0;
+    int ok;
+    if (!hh || !hh->u.speed.db || !klen) return GMB_DB_ERR;
+    ok = useIndex
+        ? Database_GetCurrentIndexKey(hh->u.speed.db, tableId, &k, &kl)
+        : Database_GetCurrentKey(hh->u.speed.db, tableId, &k, &kl);
+    if (!ok) { *klen = 0; return GMB_DB_NOTFOUND; }
+    if (key && *klen >= kl && kl > 0) memcpy(key, k, (size_t)kl);
+    *klen = kl;
+    return GMB_DB_OK;
+}
+
+int gmb_db_speed_get_current_key(int64_t h, int tableId, void* key, int* klen)
+{
+    return gmb_db_speed_copy_cursor_key(h, tableId, key, klen, 0);
+}
+
+int gmb_db_speed_get_current_index_key(int64_t h, int tableId, void* key, int* klen)
+{
+    return gmb_db_speed_copy_cursor_key(h, tableId, key, klen, 1);
+}
+
+#if defined(_MSC_VER)
+#define GMB_SPEED_TLS __declspec(thread)
+#else
+#define GMB_SPEED_TLS __thread
+#endif
+
+static GMB_SPEED_TLS char* g_speed_scan_buf;
+static GMB_SPEED_TLS size_t g_speed_scan_cap;
+
+static void scan_buf_append(size_t* n, const char* s, size_t len)
+{
+    if (*n + len + 1 > g_speed_scan_cap) {
+        size_t ncap = (*n + len + 1) * 2;
+        char* nb = (char*)realloc(g_speed_scan_buf, ncap);
+        if (!nb) return;
+        g_speed_scan_buf = nb;
+        g_speed_scan_cap = ncap;
+    }
+    memcpy(g_speed_scan_buf + *n, s, len);
+    *n += len;
+    g_speed_scan_buf[*n] = 0;
+}
+
+const char* gmb_db_speed_scan_json(int64_t h, int tableId)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
+    DatabaseScan* scan;
+    uint8_t *k = NULL, *v = NULL;
+    int kl = 0, vl = 0;
+    size_t n = 0;
+    int first = 1;
+    if (!hh || !hh->u.speed.db) return NULL;
+    if (g_speed_scan_cap < 16) {
+        char* nb = (char*)realloc(g_speed_scan_buf, 4096);
+        if (!nb) return NULL;
+        g_speed_scan_buf = nb;
+        g_speed_scan_cap = 4096;
+    }
+    n = 0;
+    g_speed_scan_buf[0] = 0;
+    scan_buf_append(&n, "[", 1);
+    scan = Database_Scan(hh->u.speed.db, tableId);
+    if (scan) {
+        while (Database_ScanNext(scan, &k, &kl, &v, &vl)) {
+            char* bk = (kl > 0) ? gmb_base64_encode(k, (size_t)kl) : NULL;
+            char* bv = (vl > 0) ? gmb_base64_encode(v, (size_t)vl) : NULL;
+            size_t need = (size_t)((bk ? strlen(bk) : 0) + (bv ? strlen(bv) : 0) + 32);
+            char* item = (char*)malloc(need);
+            if (item) {
+                int w = snprintf(item, need, "%s{\"k\":\"%s\",\"v\":\"%s\"}",
+                                 first ? "" : ",", bk ? bk : "", bv ? bv : "");
+                if (w > 0) scan_buf_append(&n, item, (size_t)w);
+                free(item);
+            }
+            free(bk);
+            free(bv);
+            free(k); k = NULL;
+            free(v); v = NULL;
+            first = 0;
+        }
+        Database_ScanDispose(scan);
+    }
+    scan_buf_append(&n, "]", 1);
+    return g_speed_scan_buf;
+}
+
+int gmb_db_speed_zap(int64_t h, int tableId)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
+    DatabaseScan* scan;
+    uint8_t *k = NULL, *v = NULL;
+    int kl = 0, vl = 0;
+    int removed = 0;
+    if (!hh || !hh->u.speed.db) return GMB_DB_ERR;
+    scan = Database_Scan(hh->u.speed.db, tableId);
+    if (!scan) return 0;
+    while (Database_ScanNext(scan, &k, &kl, &v, &vl)) {
+        if (v && vl > 0) {
+            Database_Delete(hh->u.speed.db, tableId, k, kl);
+            removed++;
+        }
+        free(k); k = NULL;
+        free(v); v = NULL;
+    }
+    Database_ScanDispose(scan);
+    return removed;
+}
+
 int gmb_db_speed_validate(int64_t h, char* out, int outCap)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
@@ -528,6 +656,91 @@ int gmb_db_speed_set_many(int64_t h, gmb_list_t list, const char* alias)
 
 typedef struct { int64_t h; int tableId; } speed_filter_ctx_t;
 
+/* Tipo del campo `fieldName` della tabella (nome canonico, es. "LongType"). */
+static int speed_filter_field_type(Manifest* man, int tableId, const char* fieldName, char* out, int cap)
+{
+    int n, i;
+    if (!man || !fieldName || !out || cap <= 0) return 0;
+    n = Manifest_FieldCount(man, tableId);
+    for (i = 0; i < n; i++) {
+        char fn[64];
+        if (!Manifest_GetField(man, tableId, i, fn, (int)sizeof(fn), out, cap, NULL)) return 0;
+        if (gmb_strcasecmp(fn, fieldName) == 0) return 1;
+    }
+    return 0;
+}
+
+/* Record nel formato BINARIO UDT del marshaller C# (`[len32][bytes]` per campo,
+ * nell'ordine del manifest): è il formato scritto da IL/PCode (SpeedDriver), mentre
+ * VM/C e C99Native scrivono JSON. Qui il campo viene decodificato secondo il TIPO
+ * dichiarato nello schema, così il filtro `SPEED SET FILTER` funziona su entrambi i
+ * formati — prima su IL/PCode il record binario non era JSON e il filtro scartava
+ * ogni riga. */
+static int speed_filter_get_binary(Manifest* man, int tableId, const uint8_t* raw, int rawLen,
+                                   const char* name, char* out, int cap)
+{
+    char typeName[64] = "";
+    SpeedDataTypeKind kind;
+    uint8_t* ex = NULL;
+    int elen = 0;
+    if (!speed_filter_field_type(man, tableId, name, typeName, (int)sizeof(typeName))) return GMB_DB_ERR;
+    if (!SpeedMarshaller_ExtractField(man, tableId, raw, rawLen, name, &ex, &elen) || !ex) return GMB_DB_ERR;
+    kind = SpeedDataType_Parse(typeName);
+    switch (kind) {
+        case SpeedDataType_Long:
+        case SpeedDataType_Quad: {
+            int64_t v = 0;
+            if (elen >= 8) memcpy(&v, ex, 8); else if (elen >= 4) { int32_t w = 0; memcpy(&w, ex, 4); v = w; }
+            snprintf(out, (size_t)cap, "%lld", (long long)v);
+            break;
+        }
+        case SpeedDataType_Integer:
+        case SpeedDataType_UInteger: {
+            int16_t w = 0; uint16_t uw = 0;
+            if (elen >= 2) { memcpy(&w, ex, 2); memcpy(&uw, ex, 2); }
+            if (kind == SpeedDataType_Integer) snprintf(out, (size_t)cap, "%d", (int)w);
+            else snprintf(out, (size_t)cap, "%u", (unsigned)uw);
+            break;
+        }
+        case SpeedDataType_ULong:
+        case SpeedDataType_UQuad: {
+            uint64_t v = 0;
+            if (elen >= 8) memcpy(&v, ex, 8);
+            snprintf(out, (size_t)cap, "%llu", (unsigned long long)v);
+            break;
+        }
+        case SpeedDataType_Byte: out[0] = 0; if (cap > 1) snprintf(out, (size_t)cap, "%u", (unsigned)ex[0]); break;
+        case SpeedDataType_SByte: snprintf(out, (size_t)cap, "%d", (int)(int8_t)ex[0]); break;
+        case SpeedDataType_Single: { float f = 0.0f; if (elen >= 4) memcpy(&f, ex, 4); snprintf(out, (size_t)cap, "%g", (double)f); break; }
+        case SpeedDataType_Double: { double d = 0.0; if (elen >= 8) memcpy(&d, ex, 8); snprintf(out, (size_t)cap, "%g", d); break; }
+        case SpeedDataType_Bit: snprintf(out, (size_t)cap, "%d", (elen > 0 && ex[0]) ? 1 : 0); break;
+        case SpeedDataType_Date:
+        case SpeedDataType_DateTime: { int64_t ticks = 0; if (elen >= 8) memcpy(&ticks, ex, 8); snprintf(out, (size_t)cap, "%lld", (long long)ticks); break; }
+        case SpeedDataType_Currency: {
+            /* decimal C#: 4 int32 little-endian (lo, mid, hi, flags); scala nei bit 16..23 di flags. */
+            int32_t bits[4] = {0, 0, 0, 0};
+            double d;
+            int scale;
+            if (elen >= 16) memcpy(bits, ex, 16);
+            d = (double)bits[0] + (double)bits[1] * 4294967296.0 + (double)bits[2] * 18446744073709551616.0;
+            scale = (bits[3] >> 16) & 0xFF;
+            while (scale-- > 0) d /= 10.0;
+            if (bits[3] < 0) d = -d;
+            snprintf(out, (size_t)cap, "%.10g", d);
+            break;
+        }
+        default: {
+            int n = elen < cap - 1 ? elen : cap - 1;
+            if (n < 0) n = 0;
+            memcpy(out, ex, (size_t)n);
+            out[n] = 0;
+            break;
+        }
+    }
+    free(ex);
+    return GMB_DB_OK;
+}
+
 static int speed_filter_get(void* ctx, const char* name, char* out, int cap)
 {
     /* Legge il campo per nome dal record corrente SPEED.
@@ -561,6 +774,12 @@ static int speed_filter_get(void* ctx, const char* name, char* out, int cap)
             r = GMB_DB_OK;
         }
         gmb_dict_free(&d);
+        if (r == GMB_DB_OK) { free(raw); return r; }
+    }
+    /* Non è JSON (o il campo non c'è): il record è nel formato BINARIO UDT di IL/PCode. */
+    {
+        int r = speed_filter_get_binary(Database_GetManifest(hh->u.speed.db), fc->tableId, raw, rawLen,
+                                        name, out, cap);
         free(raw);
         return r;
     }

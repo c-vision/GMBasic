@@ -7892,10 +7892,10 @@
     },
     {
       "ns": "SPEED",
-      "name": "BEGINGROUPCOMMIT",
+      "name": "SELECTED",
       "id": 718,
-      "tokenKind": 1023,
-      "kindName": "SpeedBeginGroupCommit",
+      "tokenKind": 1001,
+      "kindName": "Selected",
       "fn": true,
       "arityMin": 0,
       "arityMax": 0,
@@ -7903,10 +7903,10 @@
     },
     {
       "ns": "SPEED",
-      "name": "BEGINGROUPCOMMIT",
+      "name": "SELECTED",
       "id": 719,
-      "tokenKind": 1023,
-      "kindName": "SpeedBeginGroupCommit",
+      "tokenKind": 1001,
+      "kindName": "Selected",
       "fn": true,
       "arityMin": 0,
       "arityMax": 1,
@@ -7914,186 +7914,21 @@
     },
     {
       "ns": "SPEED",
-      "name": "ENDGROUPCOMMIT",
+      "name": "SETMANY",
       "id": 720,
-      "tokenKind": 1024,
-      "kindName": "SpeedEndGroupCommit",
+      "tokenKind": 1025,
+      "kindName": "SpeedSetMany",
       "fn": true,
-      "arityMin": 0,
-      "arityMax": 0,
+      "arityMin": 1,
+      "arityMax": 1,
       "pure": false
     },
     {
       "ns": "SPEED",
-      "name": "ENDGROUPCOMMIT",
+      "name": "SETMANY",
       "id": 721,
-      "tokenKind": 1024,
-      "kindName": "SpeedEndGroupCommit",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "EOF",
-      "id": 722,
-      "tokenKind": 979,
-      "kindName": "EofFunc",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "FLUSHDURABILITY",
-      "id": 723,
-      "tokenKind": 1022,
-      "kindName": "SpeedFlushDurability",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 0,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "FLUSHDURABILITY",
-      "id": 724,
-      "tokenKind": 1022,
-      "kindName": "SpeedFlushDurability",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "INFO",
-      "id": 725,
-      "tokenKind": 1026,
-      "kindName": "SpeedInfo",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 0,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "INFO",
-      "id": 726,
-      "tokenKind": 1026,
-      "kindName": "SpeedInfo",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "SELECTED",
-      "id": 727,
-      "tokenKind": 1001,
-      "kindName": "Selected",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 0,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "SELECTED",
-      "id": 728,
-      "tokenKind": 1001,
-      "kindName": "Selected",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "SETDURABILITY",
-      "id": 729,
-      "tokenKind": 1021,
-      "kindName": "SpeedSetDurability",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "SETDURABILITY",
-      "id": 730,
-      "tokenKind": 1021,
-      "kindName": "SpeedSetDurability",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "SETMANY",
-      "id": 731,
       "tokenKind": 1025,
       "kindName": "SpeedSetMany",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "SETMANY",
-      "id": 732,
-      "tokenKind": 1025,
-      "kindName": "SpeedSetMany",
-      "fn": true,
-      "arityMin": 2,
-      "arityMax": 2,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "id": 733,
-      "tokenKind": 1027,
-      "kindName": "SpeedValidate",
-      "fn": true,
-      "arityMin": 0,
-      "arityMax": 0,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "id": 734,
-      "tokenKind": 1027,
-      "kindName": "SpeedValidate",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "id": 735,
-      "tokenKind": 1027,
-      "kindName": "SpeedValidate",
-      "fn": true,
-      "arityMin": 1,
-      "arityMax": 1,
-      "pure": false
-    },
-    {
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "id": 736,
-      "tokenKind": 1027,
-      "kindName": "SpeedValidate",
       "fn": true,
       "arityMin": 2,
       "arityMax": 2,
@@ -8102,7 +7937,7 @@
     {
       "ns": "SQL",
       "name": "CHANGES",
-      "id": 737,
+      "id": 722,
       "tokenKind": 1035,
       "kindName": "SqlChanges",
       "fn": true,
@@ -8113,7 +7948,7 @@
     {
       "ns": "SQL",
       "name": "COL",
-      "id": 738,
+      "id": 723,
       "tokenKind": 2475,
       "kindName": "SqlCol",
       "fn": true,
@@ -8124,7 +7959,7 @@
     {
       "ns": "SQL",
       "name": "DFSCHEMA",
-      "id": 739,
+      "id": 724,
       "tokenKind": 2474,
       "kindName": "SqlDfSchema",
       "fn": true,
@@ -8135,7 +7970,7 @@
     {
       "ns": "SQL",
       "name": "EXEC",
-      "id": 740,
+      "id": 725,
       "tokenKind": 1029,
       "kindName": "SqlExec",
       "fn": true,
@@ -8146,7 +7981,7 @@
     {
       "ns": "SQL",
       "name": "FETCH",
-      "id": 741,
+      "id": 726,
       "tokenKind": 1033,
       "kindName": "SqlFetch",
       "fn": true,
@@ -8157,7 +7992,7 @@
     {
       "ns": "SQL",
       "name": "FROMCSV",
-      "id": 742,
+      "id": 727,
       "tokenKind": 2477,
       "kindName": "SqlFromCsv",
       "fn": true,
@@ -8168,7 +8003,7 @@
     {
       "ns": "SQL",
       "name": "LASTINSERTROWID",
-      "id": 743,
+      "id": 728,
       "tokenKind": 1034,
       "kindName": "SqlLastInsertRowId",
       "fn": true,
@@ -8179,7 +8014,7 @@
     {
       "ns": "SQL",
       "name": "TOCSV",
-      "id": 744,
+      "id": 729,
       "tokenKind": 2476,
       "kindName": "SqlToCsv",
       "fn": true,
@@ -8190,7 +8025,7 @@
     {
       "ns": "STRINGS",
       "name": "Asc",
-      "id": 745,
+      "id": 730,
       "tokenKind": 593,
       "kindName": "Asc",
       "fn": true,
@@ -8201,7 +8036,7 @@
     {
       "ns": "STRINGS",
       "name": "Camel",
-      "id": 746,
+      "id": 731,
       "tokenKind": 906,
       "kindName": "Camel",
       "fn": true,
@@ -8212,7 +8047,7 @@
     {
       "ns": "STRINGS",
       "name": "Chr",
-      "id": 747,
+      "id": 732,
       "tokenKind": 595,
       "kindName": "Chr",
       "fn": true,
@@ -8223,7 +8058,7 @@
     {
       "ns": "STRINGS",
       "name": "Contains",
-      "id": 748,
+      "id": 733,
       "tokenKind": 923,
       "kindName": "Contains",
       "fn": true,
@@ -8234,7 +8069,7 @@
     {
       "ns": "STRINGS",
       "name": "Dup",
-      "id": 749,
+      "id": 734,
       "tokenKind": 900,
       "kindName": "Dup",
       "fn": true,
@@ -8245,7 +8080,7 @@
     {
       "ns": "STRINGS",
       "name": "EndsWith",
-      "id": 750,
+      "id": 735,
       "tokenKind": 925,
       "kindName": "EndsWith",
       "fn": true,
@@ -8256,7 +8091,7 @@
     {
       "ns": "STRINGS",
       "name": "Format",
-      "id": 751,
+      "id": 736,
       "tokenKind": 895,
       "kindName": "Format",
       "fn": true,
@@ -8267,7 +8102,7 @@
     {
       "ns": "STRINGS",
       "name": "HTMLENCODE",
-      "id": 752,
+      "id": 737,
       "tokenKind": 932,
       "kindName": "HtmlEncode",
       "fn": true,
@@ -8278,7 +8113,7 @@
     {
       "ns": "STRINGS",
       "name": "ISCREDITCARD",
-      "id": 753,
+      "id": 738,
       "tokenKind": 938,
       "kindName": "IsCreditCard",
       "fn": true,
@@ -8289,7 +8124,7 @@
     {
       "ns": "STRINGS",
       "name": "ISEMAIL",
-      "id": 754,
+      "id": 739,
       "tokenKind": 936,
       "kindName": "IsEmail",
       "fn": true,
@@ -8300,7 +8135,7 @@
     {
       "ns": "STRINGS",
       "name": "ISLENGTH",
-      "id": 755,
+      "id": 740,
       "tokenKind": 939,
       "kindName": "IsLength",
       "fn": true,
@@ -8311,7 +8146,7 @@
     {
       "ns": "STRINGS",
       "name": "ISREQUIRED",
-      "id": 756,
+      "id": 741,
       "tokenKind": 935,
       "kindName": "IsRequired",
       "fn": true,
@@ -8322,7 +8157,7 @@
     {
       "ns": "STRINGS",
       "name": "ISURL",
-      "id": 757,
+      "id": 742,
       "tokenKind": 937,
       "kindName": "IsUrl",
       "fn": true,
@@ -8333,7 +8168,7 @@
     {
       "ns": "STRINGS",
       "name": "Instr",
-      "id": 758,
+      "id": 743,
       "tokenKind": 899,
       "kindName": "Instr",
       "fn": true,
@@ -8344,7 +8179,7 @@
     {
       "ns": "STRINGS",
       "name": "Instr",
-      "id": 759,
+      "id": 744,
       "tokenKind": 899,
       "kindName": "Instr",
       "fn": true,
@@ -8355,7 +8190,7 @@
     {
       "ns": "STRINGS",
       "name": "JSENCODE",
-      "id": 760,
+      "id": 745,
       "tokenKind": 934,
       "kindName": "JsEncode",
       "fn": true,
@@ -8366,7 +8201,7 @@
     {
       "ns": "STRINGS",
       "name": "Join",
-      "id": 761,
+      "id": 746,
       "tokenKind": 919,
       "kindName": "Join",
       "fn": true,
@@ -8377,7 +8212,7 @@
     {
       "ns": "STRINGS",
       "name": "Kebab",
-      "id": 762,
+      "id": 747,
       "tokenKind": 908,
       "kindName": "Kebab",
       "fn": true,
@@ -8388,7 +8223,7 @@
     {
       "ns": "STRINGS",
       "name": "LCASE",
-      "id": 763,
+      "id": 748,
       "tokenKind": 903,
       "kindName": "Lower",
       "fn": true,
@@ -8399,7 +8234,7 @@
     {
       "ns": "STRINGS",
       "name": "LTrim",
-      "id": 764,
+      "id": 749,
       "tokenKind": 912,
       "kindName": "LTrim",
       "fn": true,
@@ -8410,7 +8245,7 @@
     {
       "ns": "STRINGS",
       "name": "Left",
-      "id": 765,
+      "id": 750,
       "tokenKind": 896,
       "kindName": "Left",
       "fn": true,
@@ -8421,7 +8256,7 @@
     {
       "ns": "STRINGS",
       "name": "Len",
-      "id": 766,
+      "id": 751,
       "tokenKind": 598,
       "kindName": "Len",
       "fn": true,
@@ -8432,7 +8267,7 @@
     {
       "ns": "STRINGS",
       "name": "LenB",
-      "id": 767,
+      "id": 752,
       "tokenKind": 2485,
       "kindName": "LenB",
       "fn": true,
@@ -8443,7 +8278,7 @@
     {
       "ns": "STRINGS",
       "name": "Lower",
-      "id": 768,
+      "id": 753,
       "tokenKind": 903,
       "kindName": "Lower",
       "fn": true,
@@ -8454,7 +8289,7 @@
     {
       "ns": "STRINGS",
       "name": "Mid",
-      "id": 769,
+      "id": 754,
       "tokenKind": 898,
       "kindName": "Mid",
       "fn": true,
@@ -8465,7 +8300,7 @@
     {
       "ns": "STRINGS",
       "name": "PadC",
-      "id": 770,
+      "id": 755,
       "tokenKind": 929,
       "kindName": "PadC",
       "fn": true,
@@ -8476,7 +8311,7 @@
     {
       "ns": "STRINGS",
       "name": "PadL",
-      "id": 771,
+      "id": 756,
       "tokenKind": 927,
       "kindName": "PadL",
       "fn": true,
@@ -8487,7 +8322,7 @@
     {
       "ns": "STRINGS",
       "name": "PadR",
-      "id": 772,
+      "id": 757,
       "tokenKind": 928,
       "kindName": "PadR",
       "fn": true,
@@ -8498,7 +8333,7 @@
     {
       "ns": "STRINGS",
       "name": "Pascal",
-      "id": 773,
+      "id": 758,
       "tokenKind": 905,
       "kindName": "Pascal",
       "fn": true,
@@ -8509,7 +8344,7 @@
     {
       "ns": "STRINGS",
       "name": "Petscii",
-      "id": 774,
+      "id": 759,
       "tokenKind": 926,
       "kindName": "Petscii",
       "fn": true,
@@ -8520,7 +8355,7 @@
     {
       "ns": "STRINGS",
       "name": "RTrim",
-      "id": 775,
+      "id": 760,
       "tokenKind": 913,
       "kindName": "RTrim",
       "fn": true,
@@ -8531,7 +8366,7 @@
     {
       "ns": "STRINGS",
       "name": "Remove",
-      "id": 776,
+      "id": 761,
       "tokenKind": 922,
       "kindName": "Remove",
       "fn": true,
@@ -8542,7 +8377,7 @@
     {
       "ns": "STRINGS",
       "name": "Repeat",
-      "id": 777,
+      "id": 762,
       "tokenKind": 902,
       "kindName": "RepeatFunc",
       "fn": true,
@@ -8553,7 +8388,7 @@
     {
       "ns": "STRINGS",
       "name": "Replace",
-      "id": 778,
+      "id": 763,
       "tokenKind": 914,
       "kindName": "Replace",
       "fn": true,
@@ -8564,7 +8399,7 @@
     {
       "ns": "STRINGS",
       "name": "Reverse",
-      "id": 779,
+      "id": 764,
       "tokenKind": 915,
       "kindName": "Reverse",
       "fn": true,
@@ -8575,7 +8410,7 @@
     {
       "ns": "STRINGS",
       "name": "Right",
-      "id": 780,
+      "id": 765,
       "tokenKind": 897,
       "kindName": "Right",
       "fn": true,
@@ -8586,7 +8421,7 @@
     {
       "ns": "STRINGS",
       "name": "Search",
-      "id": 781,
+      "id": 766,
       "tokenKind": 920,
       "kindName": "Search",
       "fn": true,
@@ -8597,7 +8432,7 @@
     {
       "ns": "STRINGS",
       "name": "Sentence",
-      "id": 782,
+      "id": 767,
       "tokenKind": 910,
       "kindName": "Sentence",
       "fn": true,
@@ -8608,7 +8443,7 @@
     {
       "ns": "STRINGS",
       "name": "Snake",
-      "id": 783,
+      "id": 768,
       "tokenKind": 907,
       "kindName": "Snake",
       "fn": true,
@@ -8619,7 +8454,7 @@
     {
       "ns": "STRINGS",
       "name": "Space",
-      "id": 784,
+      "id": 769,
       "tokenKind": 901,
       "kindName": "Space",
       "fn": true,
@@ -8630,7 +8465,7 @@
     {
       "ns": "STRINGS",
       "name": "Split",
-      "id": 785,
+      "id": 770,
       "tokenKind": 918,
       "kindName": "Split",
       "fn": true,
@@ -8641,7 +8476,7 @@
     {
       "ns": "STRINGS",
       "name": "StartsWith",
-      "id": 786,
+      "id": 771,
       "tokenKind": 924,
       "kindName": "StartsWith",
       "fn": true,
@@ -8652,7 +8487,7 @@
     {
       "ns": "STRINGS",
       "name": "Str",
-      "id": 787,
+      "id": 772,
       "tokenKind": 604,
       "kindName": "Str",
       "fn": true,
@@ -8663,7 +8498,7 @@
     {
       "ns": "STRINGS",
       "name": "Title",
-      "id": 788,
+      "id": 773,
       "tokenKind": 909,
       "kindName": "Title",
       "fn": true,
@@ -8674,7 +8509,7 @@
     {
       "ns": "STRINGS",
       "name": "Trim",
-      "id": 789,
+      "id": 774,
       "tokenKind": 911,
       "kindName": "Trim",
       "fn": true,
@@ -8685,7 +8520,7 @@
     {
       "ns": "STRINGS",
       "name": "UCASE",
-      "id": 790,
+      "id": 775,
       "tokenKind": 904,
       "kindName": "Upper",
       "fn": true,
@@ -8696,7 +8531,7 @@
     {
       "ns": "STRINGS",
       "name": "URLENCODE",
-      "id": 791,
+      "id": 776,
       "tokenKind": 933,
       "kindName": "UrlEncode",
       "fn": true,
@@ -8707,7 +8542,7 @@
     {
       "ns": "STRINGS",
       "name": "Upper",
-      "id": 792,
+      "id": 777,
       "tokenKind": 904,
       "kindName": "Upper",
       "fn": true,
@@ -8718,7 +8553,7 @@
     {
       "ns": "STRINGS",
       "name": "WRAP",
-      "id": 793,
+      "id": 778,
       "tokenKind": 917,
       "kindName": "Wrap",
       "fn": true,
@@ -8729,7 +8564,7 @@
     {
       "ns": "SYNCMAP",
       "name": "DELETE",
-      "id": 794,
+      "id": 779,
       "tokenKind": 2061,
       "kindName": "SyncMapDelete",
       "fn": false,
@@ -8740,7 +8575,7 @@
     {
       "ns": "SYNCMAP",
       "name": "LOAD",
-      "id": 795,
+      "id": 780,
       "tokenKind": 2060,
       "kindName": "SyncMapLoad",
       "fn": false,
@@ -8751,7 +8586,7 @@
     {
       "ns": "SYNCMAP",
       "name": "LOADORSTORE",
-      "id": 796,
+      "id": 781,
       "tokenKind": 2062,
       "kindName": "SyncMapLoadOrStore",
       "fn": false,
@@ -8762,7 +8597,7 @@
     {
       "ns": "SYNCMAP",
       "name": "STORE",
-      "id": 797,
+      "id": 782,
       "tokenKind": 2059,
       "kindName": "SyncMapStore",
       "fn": true,
@@ -8773,7 +8608,7 @@
     {
       "ns": "SYSTEM",
       "name": "CHOOSE",
-      "id": 798,
+      "id": 783,
       "tokenKind": 976,
       "kindName": "Choose",
       "fn": true,
@@ -8784,7 +8619,7 @@
     {
       "ns": "SYSTEM",
       "name": "COMMAND",
-      "id": 799,
+      "id": 784,
       "tokenKind": 1490,
       "kindName": "Command",
       "fn": true,
@@ -8795,7 +8630,7 @@
     {
       "ns": "SYSTEM",
       "name": "COMMANDCOUNT",
-      "id": 800,
+      "id": 785,
       "tokenKind": 1489,
       "kindName": "CommandCount",
       "fn": true,
@@ -8806,7 +8641,7 @@
     {
       "ns": "SYSTEM",
       "name": "CTYPE",
-      "id": 801,
+      "id": 786,
       "tokenKind": 590,
       "kindName": "CType",
       "fn": true,
@@ -8817,7 +8652,7 @@
     {
       "ns": "SYSTEM",
       "name": "Count",
-      "id": 802,
+      "id": 787,
       "tokenKind": 921,
       "kindName": "Count",
       "fn": true,
@@ -8828,7 +8663,7 @@
     {
       "ns": "SYSTEM",
       "name": "EMPTY",
-      "id": 803,
+      "id": 788,
       "tokenKind": 974,
       "kindName": "Empty",
       "fn": true,
@@ -8839,7 +8674,7 @@
     {
       "ns": "SYSTEM",
       "name": "ENV",
-      "id": 804,
+      "id": 789,
       "tokenKind": 2497,
       "kindName": "EnvGet",
       "fn": true,
@@ -8850,7 +8685,7 @@
     {
       "ns": "SYSTEM",
       "name": "GOMAXPROCS",
-      "id": 805,
+      "id": 790,
       "tokenKind": 2040,
       "kindName": "GoMaxProcs",
       "fn": true,
@@ -8861,7 +8696,7 @@
     {
       "ns": "SYSTEM",
       "name": "HAS",
-      "id": 806,
+      "id": 791,
       "tokenKind": 2498,
       "kindName": "EnvHas",
       "fn": true,
@@ -8872,7 +8707,7 @@
     {
       "ns": "SYSTEM",
       "name": "IIF",
-      "id": 807,
+      "id": 792,
       "tokenKind": 975,
       "kindName": "Iif",
       "fn": true,
@@ -8883,7 +8718,7 @@
     {
       "ns": "SYSTEM",
       "name": "LBOUND",
-      "id": 808,
+      "id": 793,
       "tokenKind": 650,
       "kindName": "LBound",
       "fn": true,
@@ -8894,7 +8729,7 @@
     {
       "ns": "SYSTEM",
       "name": "NUMCPU",
-      "id": 809,
+      "id": 794,
       "tokenKind": 2042,
       "kindName": "NumCpu",
       "fn": true,
@@ -8905,7 +8740,7 @@
     {
       "ns": "SYSTEM",
       "name": "NUMGOROUTINE",
-      "id": 810,
+      "id": 795,
       "tokenKind": 2041,
       "kindName": "NumGoroutine",
       "fn": true,
@@ -8916,7 +8751,7 @@
     {
       "ns": "SYSTEM",
       "name": "Next",
-      "id": 811,
+      "id": 796,
       "tokenKind": 172,
       "kindName": "Next",
       "fn": true,
@@ -8927,7 +8762,7 @@
     {
       "ns": "SYSTEM",
       "name": "SHELLCODE",
-      "id": 812,
+      "id": 797,
       "tokenKind": 224,
       "kindName": "ShellCode",
       "fn": true,
@@ -8938,7 +8773,7 @@
     {
       "ns": "SYSTEM",
       "name": "SHELLOUT",
-      "id": 813,
+      "id": 798,
       "tokenKind": 223,
       "kindName": "ShellOut",
       "fn": true,
@@ -8949,7 +8784,7 @@
     {
       "ns": "SYSTEM",
       "name": "SIZEOF",
-      "id": 814,
+      "id": 799,
       "tokenKind": 1428,
       "kindName": "SizeOf",
       "fn": true,
@@ -8960,7 +8795,7 @@
     {
       "ns": "SYSTEM",
       "name": "STRPTR",
-      "id": 815,
+      "id": 800,
       "tokenKind": 1430,
       "kindName": "StrPtr",
       "fn": true,
@@ -8971,7 +8806,7 @@
     {
       "ns": "SYSTEM",
       "name": "STRTI",
-      "id": 816,
+      "id": 801,
       "tokenKind": 1426,
       "kindName": "StrTi",
       "fn": true,
@@ -8982,7 +8817,7 @@
     {
       "ns": "SYSTEM",
       "name": "SYS",
-      "id": 817,
+      "id": 802,
       "tokenKind": 1427,
       "kindName": "Sys",
       "fn": true,
@@ -8993,7 +8828,7 @@
     {
       "ns": "SYSTEM",
       "name": "TAB",
-      "id": 818,
+      "id": 803,
       "tokenKind": 930,
       "kindName": "Tab",
       "fn": true,
@@ -9004,7 +8839,7 @@
     {
       "ns": "SYSTEM",
       "name": "TI",
-      "id": 819,
+      "id": 804,
       "tokenKind": 1425,
       "kindName": "Ti",
       "fn": true,
@@ -9015,7 +8850,7 @@
     {
       "ns": "SYSTEM",
       "name": "TYPENAME",
-      "id": 820,
+      "id": 805,
       "tokenKind": 1434,
       "kindName": "TypeName",
       "fn": true,
@@ -9026,7 +8861,7 @@
     {
       "ns": "SYSTEM",
       "name": "UBOUND",
-      "id": 821,
+      "id": 806,
       "tokenKind": 651,
       "kindName": "UBound",
       "fn": true,
@@ -9037,7 +8872,7 @@
     {
       "ns": "SYSTEM",
       "name": "UDTALIGNED",
-      "id": 822,
+      "id": 807,
       "tokenKind": 1433,
       "kindName": "UdtAligned",
       "fn": true,
@@ -9048,7 +8883,7 @@
     {
       "ns": "SYSTEM",
       "name": "UDTPACKED",
-      "id": 823,
+      "id": 808,
       "tokenKind": 1432,
       "kindName": "UdtPacked",
       "fn": true,
@@ -9059,7 +8894,7 @@
     {
       "ns": "SYSTEM",
       "name": "VALTYPE",
-      "id": 824,
+      "id": 809,
       "tokenKind": 1435,
       "kindName": "ValType",
       "fn": true,
@@ -9070,7 +8905,7 @@
     {
       "ns": "SYSTEM",
       "name": "VARPTR",
-      "id": 825,
+      "id": 810,
       "tokenKind": 1429,
       "kindName": "VarPtr",
       "fn": true,
@@ -9081,7 +8916,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYAVAILABLE",
-      "id": 826,
+      "id": 811,
       "tokenKind": 2437,
       "kindName": "TrayAvailable",
       "fn": true,
@@ -9092,7 +8927,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYBACKEND",
-      "id": 827,
+      "id": 812,
       "tokenKind": 2435,
       "kindName": "TrayBackend",
       "fn": true,
@@ -9103,7 +8938,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYCREATE",
-      "id": 828,
+      "id": 813,
       "tokenKind": 2429,
       "kindName": "TrayCreate",
       "fn": true,
@@ -9114,7 +8949,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYITEM",
-      "id": 829,
+      "id": 814,
       "tokenKind": 2430,
       "kindName": "TrayItem",
       "fn": true,
@@ -9125,7 +8960,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYLAST",
-      "id": 830,
+      "id": 815,
       "tokenKind": 2438,
       "kindName": "TrayLast",
       "fn": true,
@@ -9136,7 +8971,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYPOLL",
-      "id": 831,
+      "id": 816,
       "tokenKind": 2433,
       "kindName": "TrayPoll",
       "fn": true,
@@ -9147,7 +8982,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYREMOVE",
-      "id": 832,
+      "id": 817,
       "tokenKind": 2434,
       "kindName": "TrayRemove",
       "fn": true,
@@ -9158,7 +8993,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYSELFTEST",
-      "id": 833,
+      "id": 818,
       "tokenKind": 2436,
       "kindName": "TraySelfTest",
       "fn": true,
@@ -9169,7 +9004,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYSEP",
-      "id": 834,
+      "id": 819,
       "tokenKind": 2431,
       "kindName": "TraySep",
       "fn": true,
@@ -9180,7 +9015,7 @@
     {
       "ns": "TRAY",
       "name": "TRAYTOOLTIP",
-      "id": 835,
+      "id": 820,
       "tokenKind": 2432,
       "kindName": "TrayTooltip",
       "fn": true,
@@ -9191,7 +9026,7 @@
     {
       "ns": "TYPEINFO",
       "name": "HAS",
-      "id": 836,
+      "id": 821,
       "tokenKind": 1085,
       "kindName": "TypeInfoHas",
       "fn": true,
@@ -9202,7 +9037,7 @@
     {
       "ns": "TYPEINFO",
       "name": "METHODINFO",
-      "id": 837,
+      "id": 822,
       "tokenKind": 1086,
       "kindName": "MethodInfo",
       "fn": true,
@@ -9213,7 +9048,7 @@
     {
       "ns": "TYPEINFO",
       "name": "PROPERTYINFO",
-      "id": 838,
+      "id": 823,
       "tokenKind": 1087,
       "kindName": "PropertyInfo",
       "fn": true,
@@ -9224,7 +9059,7 @@
     {
       "ns": "TYPEINFO",
       "name": "TYPEINFO",
-      "id": 839,
+      "id": 824,
       "tokenKind": 1084,
       "kindName": "TypeInfo",
       "fn": true,
@@ -9235,7 +9070,7 @@
     {
       "ns": "UI",
       "name": "Click",
-      "id": 840,
+      "id": 825,
       "tokenKind": 2126,
       "kindName": "UiClick",
       "fn": true,
@@ -9246,7 +9081,7 @@
     {
       "ns": "UI",
       "name": "Find",
-      "id": 841,
+      "id": 826,
       "tokenKind": 2124,
       "kindName": "UiFind",
       "fn": true,
@@ -9257,7 +9092,7 @@
     {
       "ns": "UI",
       "name": "FindAll",
-      "id": 842,
+      "id": 827,
       "tokenKind": 2125,
       "kindName": "UiFindAll",
       "fn": true,
@@ -9268,7 +9103,7 @@
     {
       "ns": "UI",
       "name": "Type",
-      "id": 843,
+      "id": 828,
       "tokenKind": 2127,
       "kindName": "UiType",
       "fn": true,
@@ -9279,7 +9114,7 @@
     {
       "ns": "WINDOWS",
       "name": "DESKTOP",
-      "id": 844,
+      "id": 829,
       "tokenKind": 1506,
       "kindName": "WindowDesktop",
       "fn": true,
@@ -9290,7 +9125,7 @@
     {
       "ns": "WINDOWS",
       "name": "HEIGHT",
-      "id": 845,
+      "id": 830,
       "tokenKind": 1504,
       "kindName": "WindowHeight",
       "fn": true,
@@ -9301,7 +9136,7 @@
     {
       "ns": "WINDOWS",
       "name": "THEME",
-      "id": 846,
+      "id": 831,
       "tokenKind": 1505,
       "kindName": "WindowTheme",
       "fn": true,
@@ -9312,7 +9147,7 @@
     {
       "ns": "WINDOWS",
       "name": "WIDTH",
-      "id": 847,
+      "id": 832,
       "tokenKind": 1503,
       "kindName": "WindowWidth",
       "fn": true,
@@ -9323,7 +9158,7 @@
     {
       "ns": "WINDOWS",
       "name": "WINDOWCLOSED",
-      "id": 848,
+      "id": 833,
       "tokenKind": 12,
       "kindName": "Identifier",
       "fn": true,
@@ -9334,7 +9169,7 @@
     {
       "ns": "WINDOWS",
       "name": "X",
-      "id": 849,
+      "id": 834,
       "tokenKind": 1501,
       "kindName": "WindowX",
       "fn": true,
@@ -9345,7 +9180,7 @@
     {
       "ns": "WINDOWS",
       "name": "Y",
-      "id": 850,
+      "id": 835,
       "tokenKind": 1502,
       "kindName": "WindowY",
       "fn": true,
@@ -11782,7 +11617,7 @@
       "value": 103
     }
   ],
-  "count": 850,
+  "count": 835,
   "commandsCount": 119,
   "constantsCount": 285
 }

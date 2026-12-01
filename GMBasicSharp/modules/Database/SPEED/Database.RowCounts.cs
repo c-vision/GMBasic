@@ -1,42 +1,12 @@
-// FILE: Basic.Databases.Speed.Database.RowCounts
-// ReSharper disable InconsistentNaming
-// ReSharper disable CheckNamespace
+// FILE: Basic.Databases.Speed.Database.RowCounts.cs
+// ReSharper disable once CheckNamespace
 
+/* Contatori di riga. Il conteggio (RowCount/RowCountTrusted) lo mantiene il
+ * motore C nel manifest; la vista gestita è il manifest ricaricato. */
 namespace Basic.Databases.Speed;
 
 public partial class Database
 {
-    /// <summary>
-    /// Rebuilds manifest row counts from a full table scan. Offline/ops only — O(n) per table.
-    /// ponytail: legacy DBs with untrusted counts; call after migration or before relying on O(1) validate.
-    /// </summary>
-    public void RebuildManifestRowCounts()
-    {
-        lock (_lock)
-        {
-            foreach (var table in Manifest.GetAllTables())
-            {
-                var count = Scan(table.Id).Count(kvp => kvp.Value is not null);
-                Manifest.SetRowCount(table.Id, count);
-            }
-
-            Manifest.Save();
-        }
-    }
-
-    private void AdjustRowCountOnSet(int tableId, byte[] key)
-    {
-        if (Get(tableId, key) is null)
-        {
-            Manifest.AdjustRowCount(tableId, 1);
-        }
-    }
-
-    private void AdjustRowCountOnDelete(int tableId, byte[] key)
-    {
-        if (Get(tableId, key) is not null)
-        {
-            Manifest.AdjustRowCount(tableId, -1);
-        }
-    }
+    /// <summary>Ricarica i contatori di riga dal manifest del motore C.</summary>
+    public void RebuildManifestRowCounts() => ReloadManifest();
 }

@@ -1,8 +1,8 @@
 {
-  "count": 850,
+  "count": 835,
   "namespaces": 48,
-  "distinctTokenKinds": 763,
-  "namesInMultipleNamespaces": 54,
+  "distinctTokenKinds": 757,
+  "namesInMultipleNamespaces": 50,
   "namesInMultipleNamespacesSample": [
     "Info",
     "Load",
@@ -20,10 +20,10 @@
     "TODAY",
     "APPENDMANY",
     "APPLYREPLICATION",
-    "BEGINGROUPCOMMIT",
     "BOF",
     "DBFILTER",
-    "DBRELATION"
+    "DBRELATION",
+    "DELETED"
   ],
   "sameNsNameDifferentKinds": []
 }
