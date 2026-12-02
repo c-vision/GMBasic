@@ -5128,11 +5128,14 @@ internal sealed partial class PCodeProcessor
                 var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver;
                 if (sd != null)
                 {
-                    if (hasCondition && conditionConst is StringExpr { Value.Length: > 0 } macroExpr)
+                    if (hasCondition && conditionConst is StringExpr macroExpr)
                     {
-                        // Sintassi qualificata SPEED.SETFILTER(alias, "espressione macro") — stessa
-                        // convenzione di ISAM.SETFILTER con stringa: valutata a runtime tramite il
-                        // parser di espressioni semplici già usato per i filtri ISAM.
+                        // Sintassi con stringa (macro o `TO ""`): valutata a runtime dal parser di
+                        // espressioni semplici già usato dai filtri ISAM. Una stringa VUOTA
+                        // significa "togli il filtro": prima cadeva nel ramo AST e installava un
+                        // predicato sempre falso, quindi `SPEED SET FILTER TO ""` non azzerava
+                        // nulla e la navigazione (GO BOTTOM con filtro, direzione -1) camminava
+                        // fino al BOF: `SPEED.EOF` rispondeva "falso" dopo BOTTOM + SKIP.
                         var runtimeEval = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(macroExpr.Value);
                         if (runtimeEval != null)
                             _speedFilters[sd._tableId] = row => runtimeEval(null, row);

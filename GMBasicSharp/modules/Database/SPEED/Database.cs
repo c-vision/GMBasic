@@ -173,15 +173,20 @@ public partial class Database : IDisposable
     internal bool IsOpen => _h > 0;
 
     /// <summary>
-    /// Rende questo database il "corrente" del motore C. Le funzioni FFI del namespace
-    /// SPEED (`ofx_speed_*`: INFO/EOF/VALIDATE/…) operano sul database CORRENTE, quindi
-    /// ogni operazione lo riallinea al database che si sta davvero usando: con due
-    /// database aperti (MioDb + AltroDb) `SPEED.EOF(Clienti)` deve guardare il cursore di
-    /// MioDb, non quello dell'ultimo aperto.
+    /// Riallinea lo stato "corrente" del motore C a questa operazione: il database
+    /// (con due database aperti, es. MioDb + AltroDb, le FFI devono guardare quello su
+    /// cui si sta lavorando) e la TABELLA. La tabella corrente è ciò che le funzioni FFI
+    /// usano quando l'alias non arriva: `SPEED.EOF(T)` è dichiarata in `speed.inc` con un
+    /// parametro STRING, quindi su IL/PCode l'identificatore `T` viene valutato come
+    /// variabile (stringa vuota) e `ofx_speed_eof` ricade su `gmb_db_speed_curtable`.
+    /// Senza questo aggiornamento, dopo un secondo `SPEED USE` la "tabella corrente"
+    /// restava l'altra e `SPEED.EOF(Cl)` leggeva il cursore sbagliato.
     /// </summary>
-    private void Touch()
+    private void Touch(int tableId = 0)
     {
-        if (_h > 0) NativeSpeed.MakeCurrent(_h);
+        if (_h <= 0) return;
+        NativeSpeed.MakeCurrent(_h);
+        if (tableId > 0) NativeSpeed.Use(_h, tableId);
     }
 
     /// <summary>Handle nativo del motore C (per i servizi che devono chiamarlo direttamente).</summary>
@@ -638,7 +643,7 @@ public partial class Database : IDisposable
     public void Set(int tableId, byte[] key, byte[] value)
     {
         if (_h <= 0) throw new InvalidOperationException("SPEED: database non aperto.");
-        Touch();
+        Touch(tableId);
         NativeSpeed.Set(_h, tableId, key, value);
     }
 
@@ -753,7 +758,7 @@ public partial class Database : IDisposable
     public bool SetOrder(int tableId, string indexName)
     {
         if (_h <= 0) return false;
-        Touch();
+        Touch(tableId);
         var cursor = GetCursor(tableId);
         cursor.ActiveIndexName = string.IsNullOrEmpty(indexName) ? cursor.PrimaryKeyName : indexName;
         return NativeSpeed.SetOrder(_h, tableId, indexName) == 0;
@@ -763,7 +768,7 @@ public partial class Database : IDisposable
     public bool GoTop(int tableId)
     {
         if (_h <= 0) return false;
-        Touch();
+        Touch(tableId);
         return NativeSpeed.GoTop(_h, tableId) == 0;
     }
 
@@ -771,7 +776,7 @@ public partial class Database : IDisposable
     public bool GoBottom(int tableId)
     {
         if (_h <= 0) return false;
-        Touch();
+        Touch(tableId);
         return NativeSpeed.GoBottom(_h, tableId) == 0;
     }
 
@@ -779,25 +784,41 @@ public partial class Database : IDisposable
     public bool Skip(int tableId, int recordCount = 1)
     {
         if (_h <= 0 || recordCount == 0) return false;
-        Touch();
+        Touch(tableId);
         return NativeSpeed.Skip(_h, tableId, recordCount) == 0;
     }
 
     /// <summary>Imposta (o rimuove, con espressione vuota) il filtro di navigazione: il
     /// predicato è valutato dal MOTORE C durante GO/SKIP, quindi è lo stesso su tutte le
     /// gambe (prima IL/PCode filtravano nel driver gestito e VM/C/C99 nel C).</summary>
-    public void SetFilter(string? filterExpression)
+    public void SetFilter(string? filterExpression, int tableId = 0)
     {
         if (_h <= 0) return;
-        Touch();
+        Touch(tableId);
         NativeSpeed.SetFilter(_h, filterExpression);
+    }
+
+    /// <summary>True se il cursore della tabella è oltre l'ultimo record (stato del MOTORE C).</summary>
+    public bool Eof(int tableId)
+    {
+        if (_h <= 0) return true;
+        Touch(tableId);
+        return NativeSpeed.Eof(_h, tableId) != 0;
+    }
+
+    /// <summary>True se il cursore della tabella è prima del primo record (stato del MOTORE C).</summary>
+    public bool Bof(int tableId)
+    {
+        if (_h <= 0) return true;
+        Touch(tableId);
+        return NativeSpeed.Bof(_h, tableId) != 0;
     }
 
     /// <summary>Record alla posizione corrente del cursore (null se nessuna posizione valida).</summary>
     public byte[]? GetCurrent(int tableId)
     {
         if (_h <= 0) return null;
-        Touch();
+        Touch(tableId);
         return NativeSpeed.GetCurrent(_h, tableId);
     }
 
@@ -805,7 +826,7 @@ public partial class Database : IDisposable
     public bool Seek(int tableId, byte[] keyToSeek, string? indexName)
     {
         if (_h <= 0 || keyToSeek.Length == 0) return false;
-        Touch();
+        Touch(tableId);
         var cursor = GetCursor(tableId);
         var target = string.IsNullOrEmpty(indexName) ? cursor.ActiveIndexName : indexName;
         return NativeSpeed.Seek(_h, tableId, keyToSeek, target) == 0;

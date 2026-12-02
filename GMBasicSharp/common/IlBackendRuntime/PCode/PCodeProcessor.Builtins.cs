@@ -1333,12 +1333,13 @@ if (args.Length >= 2) { var file = args[0]?.ToString() ?? ""; var section = args
                 // alias o area corrente; poi il file sequenziale (IO.EOF(n)).
                 if (args.Length > 0 && args[0] is string eofAlias)
                 {
-                    // SPEED.EOF(alias): cursore dell'area SPEED (stesso registro alias di
-                    // SPEED GET/PUT). Si legge il record corrente dal DB (come GET): il
-                    // flag `_eof` del driver può essere stale (GO TOP non lo risincronizza).
-                    // Prima cadeva sul ramo FILE → sempre true.
+                    // SPEED.EOF(alias): EOF del cursore del MOTORE C (libgmb_db). Lo specchio
+                    // `_eof` del driver può essere stale (le syscall SPEED GO/SKIP parlano
+                    // direttamente con il motore) e `GetCurrent()==null` non distingue
+                    // "oltre l'ultimo" da "posizione invalidata". Prima cadeva sul ramo FILE
+                    // → sempre true.
                     if (_dataSession.FindAlias(eofAlias) is Basic.Databases.Rdd.SpeedDriver spEof)
-                        return (spEof._db?.GetCurrent(spEof._tableId) == null) ? -1.0 : 0.0;
+                        return spEof.EngineEof() ? -1.0 : 0.0;
                     var eofEngine = ResolveDbfEngine(task, eofAlias);
                     if (eofEngine != null) return eofEngine.Eof ? -1.0 : 0.0;
                     // Driver RDD NON-DBF (CSV/DELIM/SDF/ARRAY): ResolveDbfEngine copre solo

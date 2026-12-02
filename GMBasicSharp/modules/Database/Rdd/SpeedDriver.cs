@@ -321,7 +321,7 @@ public class SpeedDriver : BaseDriver
     /// <summary>`SPEED SET FILTER`: il predicato va al MOTORE C, che lo applica durante
     /// la navigazione (stessa istanza per IL/PCode, VM/C e C99Native). Prima era un
     /// valutatore gestito solo per IL/PCode: il filtro esisteva su due motori diversi.</summary>
-    public override void SetFilter(string? expression) => _db?.SetFilter(expression);
+    public override void SetFilter(string? expression) => _db?.SetFilter(expression, _tableId);
 
     public void DropIndex(string indexName)
     {
@@ -350,6 +350,13 @@ public class SpeedDriver : BaseDriver
     };
 
     // ═══ Helpers ═══
+
+    /// <summary>
+    /// EOF del cursore letto dal MOTORE (non dallo specchio `_eof`): su PCode le syscall
+    /// `SPEED SKIP/GO` chiamano il motore direttamente, quindi lo specchio può essere
+    /// indietro di un passo — `SPEED.EOF(alias)` deve rispondere sulla posizione reale.
+    /// </summary>
+    public bool EngineEof() => _db is not null && _db.Eof(_tableId);
 
     private void SyncCursorState()
     {

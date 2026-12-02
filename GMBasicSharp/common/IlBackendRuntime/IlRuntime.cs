@@ -6225,6 +6225,10 @@ public static partial class IlRuntime
     /// copriva il namespace SPEED → "Handle file non valido".</summary>
     public static double SpeedEof(string? alias = null)
     {
+        // Stato del cursore dal MOTORE (libgmb_db): lo specchio gestito `_eof` non è
+        // aggiornato dalle syscall PCode che parlano direttamente con il C.
+        var drv = SpeedDriverForArea(alias);
+        if (drv is not null) { try { return drv.EngineEof() ? -1.0 : 0.0; } catch { return 0.0; } }
         var h = SpeedHandleFor(alias);
         if (h < 0) return 0.0;
         try { return Current.Database.SpeedEof(h) ? -1.0 : 0.0; } catch { return 0.0; }
