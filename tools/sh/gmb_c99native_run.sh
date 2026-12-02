@@ -290,9 +290,11 @@ fi
 # la dylib. Rpath = la stessa cartella in cui il loader FFI la cerca (`build/libs/<rid>`),
 # così comando e FFI usano la STESSA immagine.
 LIB3D_FLAGS=""
+LIB3D_DYLIB=""
 if grep -qE "gmb_world_|gmb_3d_|gmb_scene_" "$DIR/$CASE.c"; then
   LIB3D_DIR="$ROOT/build/libs/$RID"
   LIB3D_FLAGS="-L$LIB3D_DIR -lgmb_3d -Wl,-rpath,$LIB3D_DIR"
+  LIB3D_DYLIB="$LIB3D_DIR/libgmb_3d.$DYLIBEXT"
 fi
 # `-w` sul .c GENERATO (convenzione gate C99 + test_minitests_c99native): i warning
 # (es. -Wunused-value delle statement-expression) inquinerebbero lo stdout catturato
@@ -381,8 +383,13 @@ fi
 # stub a 0 e crash nei percorsi AI. `-export_dynamic` lo accetta solo ld64 (`--export-dynamic`
 # solo lld) e in lld non cambia gli export: si usa invece `-u,_simbolo` per OGNI simbolo cercato
 # a load-time, che è ADDITIVO (non una lista chiusa) e supportato da entrambi i linker.
-# QUALI simboli si forzano: SOLO l'ABI minima (`libs_exports_file.sh abi`, 4 simboli), cioè
-# `gmb_abi_set_llmdesc` — chiamato dal COSTRUTTORE della dylib — più i tre target del `dlsym`.
+# QUALI simboli si forzano: l'ABI minima (`libs_exports_file.sh abi`, 4 simboli), cioè
+# `gmb_abi_set_llmdesc` — chiamato dal COSTRUTTORE della dylib — più i tre target del `dlsym`,
+# E, quando il programma linka `libgmb_3d`, TUTTI gli import flat-namespace di quella dylib
+# (`libs_exports_file.sh imports <dylib>`). Motivo (misurato 2026-12-02): `libgmb_3d` non linka
+# il runtime, lo risolve a load-time; lld, che nessuno referenzia, lo dead-strippa e il programma
+# muore PRIMA di `main` con «symbol not found in flat namespace '_gmb_c99gpm_active'» (zcc,
+# rc 134). Sono 21 simboli e tutti definiti in libgmb_runtime.a, quindi `-u` li trattiene.
 #
 # PERCHÉ NON TUTTI GLI IMPORT DELLE DYLIB (misurato 2026-11-12). `-u` non "esporta" un simbolo:
 # obbliga il linker a TENERE l'oggetto che lo definisce. Forzare l'unione degli import di tutte le
@@ -402,6 +409,12 @@ case "$TARGET_OS" in
       EXPORT_SYMS_FILE="$(mktemp "${TMPDIR:-/tmp}/gmbexports.XXXXXX")"
       _EXPORT_SYMS_TMP=1
       bash "$TOOLS_DIR/libs_exports_file.sh" abi > "$EXPORT_SYMS_FILE"
+      # 3D: gli import flat-namespace della dylib sono requisiti del PROGRAMMA (la dylib li cerca
+      # nella tabella degli export dell'eseguibile). Si aggiungono alla STESSA lista usata per `-u`
+      # e per il gate che segue il link, così «forzato» e «verificato» restano la stessa cosa.
+      if [ -n "$LIB3D_DYLIB" ] && [ -f "$LIB3D_DYLIB" ]; then
+        bash "$TOOLS_DIR/libs_exports_file.sh" imports "$LIB3D_DYLIB" >> "$EXPORT_SYMS_FILE"
+      fi
       while IFS= read -r _s; do EXPORTDYN="$EXPORTDYN -Wl,-u,$_s"; done < "$EXPORT_SYMS_FILE"
     else
       echo "[c99native] dyld_info assente: export dell'ABI minima (llmdesc) non forzato" >&2
@@ -546,9 +559,10 @@ fi
 # inizializzatore, prima di `main`, zero output). Qui si verifica SUBITO DOPO il link, prima di
 # eseguire: se resta un simbolo scoperto si dice quale e si esce in errore, cancellando il binario.
 if [ "$TARGET_OS" = Darwin ] && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
-  _extra3d=""
-  [ -n "$LIB3D_FLAGS" ] && _extra3d="$ROOT/build/libs/$RID/libgmb_3d.dylib"
-  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE" $_extra3d; then
+  # `$LIB3D_DYLIB` in coda: `verify` ne legge gli import flat-namespace come REQUISITI e li
+  # confronta con gli export dell'eseguibile (non con quelli della dylib: unirli era il buco che
+  # lasciava passare il binario zcc che moriva al load).
+  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE" "$LIB3D_DYLIB"; then
     rm -f "$OUTBIN"
     [ "$_EXPORT_SYMS_TMP" = 1 ] && rm -f "$EXPORT_SYMS_FILE"
     echo "[c99native] ERRORE: link riuscito ma eseguibile INCOMPLETO — i simboli qui sopra sono cercati" >&2

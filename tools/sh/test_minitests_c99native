@@ -767,9 +767,20 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # dylib va PRIMA di librt.a: l'archivio statico contiene ancora gli stessi `gmb_scene_*` e
   # con ld64 (Apple) verrebbe estratto lui, lasciando le scritture su una copia e le letture
   # FFI sull'altra (mini test 3D a v=0 solo con cc; con lld di zig l'ordine è indifferente).
-  LIB3D=""
+  LIB3D=""; EXPORT3D_FLAGS=()
   if grep -qE 'gmb_world_|gmb_3d_|gmb_scene_' "$WORK/out.c" 2>/dev/null; then
     LIB3D="-L$ROOT/build/libs/$RID -lgmb_3d -Wl,-rpath,$ROOT/build/libs/$RID"
+    # Stessa regola di `gmb_c99native_run.sh` (una sola regola, due runner): `libgmb_3d` non linka
+    # il runtime, lo risolve a load-time, quindi gli import flat-namespace della dylib devono
+    # restare nell'eseguibile. Con lld di `zig cc` i simboli che nessuno referenzia vengono
+    # dead-strippati e il binario muore PRIMA di `main` («symbol not found in flat namespace
+    # '_gmb_c99gpm_active'», misurato 2026-12-02). `-u` li trattiene (tutti definiti in librt.a).
+    _d3="$ROOT/build/libs/$RID/libgmb_3d.$LS_DYLIBEXT"
+    if [ "$LS_OS" = Darwin ] && [ -f "$_d3" ] && command -v dyld_info >/dev/null 2>&1; then
+      while IFS= read -r _s; do
+        [ -n "$_s" ] && EXPORT3D_FLAGS+=("-Wl,-u,$_s")
+      done < <(bash "$MONO/tools/sh/libs_exports_file.sh" imports "$_d3")
+    fi
   fi
   LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
   # GATE ORDINE (misurato il 13/11): la dylib del tray deve stare PRIMA di librt.a. Con lld
@@ -840,18 +851,20 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   fi
   # `EXPORT_FLAGS` SOLO sull'eseguibile: su `-shared` una `-u` verso un simbolo non definito lì
   # sarebbe un errore di link (la gamba LIBRARY resta com'era).
-  if ! $FC $TF "$WORK/out.c" "${LINK_IN[@]}" "${LINK_FLAGS[@]}" ${EXPORT_FLAGS[@]+"${EXPORT_FLAGS[@]}"} -o "$WORK/bin" 2>"$WORK/ccerr.txt"; then
+  if ! $FC $TF "$WORK/out.c" "${LINK_IN[@]}" "${LINK_FLAGS[@]}" ${EXPORT_FLAGS[@]+"${EXPORT_FLAGS[@]}"} ${EXPORT3D_FLAGS[@]+"${EXPORT3D_FLAGS[@]}"} -o "$WORK/bin" 2>"$WORK/ccerr.txt"; then
     echo "FAIL $name (cc: $(tail -3 "$WORK/ccerr.txt" | tr '\n' ' '))"; fail=$((fail+1)); continue
   fi
   # GATE EXPORT (una volta sola, al primo eseguibile): il link può riuscire e produrre un binario
   # che muore all'avvio, perché per le dylib conta ciò che l'eseguibile ESPORTA. Qui si verifica
   # PRIMA di eseguire, con i nomi dei simboli scoperti: un crash silenzioso in un inizializzatore
   # diventerebbe un FAIL inspiegabile del MiniTest.
-  if [ "$EXPORT_GATE" = 0 ] && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
-    # L'ABI può arrivare dalla dylib 3D linkata (esporta il runtime): passarla al verify.
+  if { [ "$EXPORT_GATE" = 0 ] || [ ${#EXPORT3D_FLAGS[@]} -gt 0 ]; } \
+     && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
+    # Con la dylib 3D linkata i REQUISITI cambiano da caso a caso (gli import flat-namespace di
+    # libgmb_3d), quindi il gate si ripete per i casi 3D; per gli altri basta una volta.
     _extra3d=""
-    [ -n "$LIB3D" ] && _extra3d="$ROOT/build/libs/$RID/libgmb_3d.dylib"
-    if ! bash "$MONO/tools/sh/libs_exports_file.sh" verify "$WORK/bin" "$EXPORT_SYMS_FILE" $_extra3d; then
+    [ -n "$LIB3D" ] && _extra3d="$ROOT/build/libs/$RID/libgmb_3d.$LS_DYLIBEXT"
+    if ! bash "$MONO/tools/sh/libs_exports_file.sh" verify "$WORK/bin" "$EXPORT_SYMS_FILE" "$_extra3d"; then
       echo "" >&2
       echo "ERRORE: l'eseguibile non esporta i simboli che le dylib cercano a load-time (elenco sopra)." >&2
       echo "  Un binario così muore nel costruttore della dylib, prima di \`main\`: si ferma il run invece" >&2

@@ -18,8 +18,17 @@
 #
 # Uso:
 #   libs_exports_file.sh [abi]                              → i simboli ABI MINIMI (4), su stdout
-#   libs_exports_file.sh list   <dir> [<dir>…]               → stampa la lista completa su stdout
-#   libs_exports_file.sh verify <eseguibile> <file-export>   → exit 1 se restano simboli scoperti
+#   libs_exports_file.sh list    <dir> [<dir>…]              → stampa la lista completa su stdout
+#   libs_exports_file.sh imports <macho>                     → gli import flat-namespace di UNA dylib
+#   libs_exports_file.sh verify  <eseguibile> <file-export> [<macho>…]
+#                                                            → exit 1 se restano simboli scoperti
+#
+# `verify`: i <macho> in coda ai requisiti sono le dylib LINKATE che risolvono a load-time
+# (`-undefined dynamic_lookup`): i LORO import flat-namespace sono requisiti, e si confrontano con
+# gli EXPORT DELL'ESEGUIBILE. Prima si univano anche gli export di quelle dylib, e bastava un
+# simbolo definito lì per far passare il gate: era il modo in cui `libgmb_3d` mascherava gli import
+# che l'eseguibile non esportava (misurato 2026-12-02: con `zig cc` il binario moriva con
+# «symbol not found in flat namespace '_gmb_c99gpm_active'» mentre il gate era verde).
 #
 # QUALI si forzano al link. SOLO `abi` (4 simboli): sono quelli che il core offre alla dylib
 # quando questa si carica, e forzarli costa pochi KB. LA LISTA COMPLETA NON SI FORZA PIÙ: `-u`
@@ -63,6 +72,13 @@ case "$MODE" in
     printf '%s\n' _gmb_abi_set_llmdesc "${DLSYM_SYMS[@]}"
     ;;
 
+  imports)
+    [ "$#" -ge 2 ] || die "imports: serve il percorso di un Mach-O"
+    [ -f "$2" ] || die "imports: file inesistente: $2"
+    need_dyld_info
+    imports_of "$2" | sort -u
+    ;;
+
   list)
     [ "$#" -ge 2 ] || die "list: serve almeno una directory"
     need_dyld_info
@@ -86,17 +102,19 @@ case "$MODE" in
     [ -f "$list_file" ] || die "verify: lista export inesistente: $list_file"
     need_dyld_info
     exp="$(mktemp "${TMPDIR:-/tmp}/gmbexp.XXXXXX")"
-    # I simboli ABI devono essere DISPONIBILI nel processo: l'eseguibile oppure una dylib
-    # linkata che li esporta (es. `libgmb_3d`, che linka il runtime). Prima si guardava solo
-    # l'eseguibile: con `-lgmb_3d` ld64 soddisfa `-u` dalla dylib e non li esporta dal main.
-    exports_of "$bin" > "$exp"
+    req="$(mktemp "${TMPDIR:-/tmp}/gmbreq.XXXXXX")"
+    # Requisiti: la lista (ABI minima) + gli IMPORT FLAT-NAMESPACE di ogni dylib linkata passata
+    # in coda. Gli export della dylib NON contano: chi li deve fornire è l'ESEGUIBILE, perché è la
+    # sua tabella degli export che il loader consulta quando carica la dylib.
+    sort -u "$list_file" > "$req"
     for _extra in "$@"; do
-      [ -n "$_extra" ] && [ -f "$_extra" ] && exports_of "$_extra" >> "$exp"
+      [ -n "$_extra" ] && [ -f "$_extra" ] && imports_of "$_extra" >> "$req"
     done
-    sort -u -o "$exp" "$exp"
-    missing="$(comm -23 <(sort -u "$list_file") "$exp")"
+    sort -u -o "$req" "$req"
+    exports_of "$bin" > "$exp"
+    missing="$(comm -23 "$req" "$exp")"
     n="$(printf '%s' "$missing" | grep -c '^_' || true)"
-    rm -f "$exp"
+    rm -f "$exp" "$req"
     if [ "${n:-0}" -gt 0 ]; then
       echo "libs_exports_file: $n simboli cercati a load-time dalle dylib NON esportati da $(basename "$bin"):" >&2
       printf '%s\n' "$missing" | sed 's/^/    /' >&2
