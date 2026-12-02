@@ -293,13 +293,11 @@ fi
 # ── EXPORT dei simboli che le NOSTRE dylib cercano a load-time ───────────────────────────────
 # Stessa regola di `tools/sh/gmb_c99native_run.sh` (una sola regola, due runner). Le dylib AI sono
 # linkate con `-undefined dynamic_lookup`: non importano il core, lo risolvono quando dyld le carica,
-# e chi glielo fornisce è la TABELLA DEGLI EXPORT dell'eseguibile. Su Darwin ld64 li esporta da sé
-# mentre lld di `zig cc` dead-strippa i simboli che nulla referenzia (stub NULL → crash in un
-# inizializzatore, prima di `main`); su LINUX senza `--export-dynamic` l'eseguibile non li esporta
-# affatto — qui mancava del tutto, quindi i MiniTest AI su linux-x64 linkavano e morivano all'avvio.
-# Si forzano SOLO i 4 simboli ABI (`libs_exports_file.sh abi`), non gli import di tutte le dylib:
-# `-u` trattiene l'oggetto che definisce il simbolo, e la lista piena infilava oggetti AI/grafici
-# in ogni eseguibile (misurato: 198 KB → 594 KB su un `PRINT`).
+# e chi glielo fornisce è la TABELLA DEGLI EXPORT dell'eseguibile: su Linux senza
+# `--export-dynamic` non li esporta affatto (qui mancava, e i MiniTest AI su linux-x64 morivano
+# all'avvio), su Darwin lld dead-strippa ciò che nulla referenzia. Si forzano i simboli di
+# `libs_exports_file.sh abi` (4 ABI, più gli import della dylib 3D nei casi 3D): `-u` trattiene
+# l'oggetto che definisce il simbolo, e forzare tutte le dylib gonfiava ogni eseguibile.
 EXPORT_FLAGS=()
 EXPORT_SYMS_FILE=""; EXPORT_SYMS_TMP=0; EXPORT_GATE=0
 # Il flag dipende dall'OS di DESTINAZIONE (F5: con `--rid linux-x64` da macOS serve
@@ -310,11 +308,8 @@ case "$LS_OS" in
   Darwin)
     if command -v dyld_info >/dev/null 2>&1; then
       EXPORT_SYMS_FILE="$(mktemp "${TMPDIR:-/tmp}/gmbexports.XXXXXX")"; EXPORT_SYMS_TMP=1
-      # SOLO l'ABI minima (4 simboli), non l'unione degli import di tutte le dylib: `-u`
-      # obbliga a TENERE l'oggetto che definisce il simbolo, quindi la lista piena ficcava
-      # oggetti AI (e grafici) in ogni eseguibile — misurato: 198 KB → 594 KB su `PRINT "ciao"`.
       bash "$MONO/tools/sh/libs_exports_file.sh" abi > "$EXPORT_SYMS_FILE"
-      while IFS= read -r _s; do EXPORT_FLAGS+=("-Wl,-u,$_s"); done < "$EXPORT_SYMS_FILE"
+      EXPORT_FLAGS=($(sed 's/^/-Wl,-u,/' "$EXPORT_SYMS_FILE"))
     else
       echo "test_minitests_c99native: dyld_info assente — export dell'ABI minima (llmdesc) non forzato" >&2
     fi
@@ -767,19 +762,16 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # dylib va PRIMA di librt.a: l'archivio statico contiene ancora gli stessi `gmb_scene_*` e
   # con ld64 (Apple) verrebbe estratto lui, lasciando le scritture su una copia e le letture
   # FFI sull'altra (mini test 3D a v=0 solo con cc; con lld di zig l'ordine è indifferente).
-  LIB3D=""; EXPORT3D_FLAGS=()
+  LIB3D=""; EXPORT3D_FLAGS=(); EXPORT3D_LIST=""
   if grep -qE 'gmb_world_|gmb_3d_|gmb_scene_' "$WORK/out.c" 2>/dev/null; then
     LIB3D="-L$ROOT/build/libs/$RID -lgmb_3d -Wl,-rpath,$ROOT/build/libs/$RID"
-    # Stessa regola di `gmb_c99native_run.sh` (una sola regola, due runner): `libgmb_3d` non linka
-    # il runtime, lo risolve a load-time, quindi gli import flat-namespace della dylib devono
-    # restare nell'eseguibile. Con lld di `zig cc` i simboli che nessuno referenzia vengono
-    # dead-strippati e il binario muore PRIMA di `main` («symbol not found in flat namespace
-    # '_gmb_c99gpm_active'», misurato 2026-12-02). `-u` li trattiene (tutti definiti in librt.a).
+    # `libgmb_3d` non linka il runtime: i suoi import vanno tenuti nell'eseguibile (la regola è
+    # in `libs_exports_file.sh`). I requisiti cambiano per caso → lista e gate per-caso.
     _d3="$ROOT/build/libs/$RID/libgmb_3d.$LS_DYLIBEXT"
     if [ "$LS_OS" = Darwin ] && [ -f "$_d3" ] && command -v dyld_info >/dev/null 2>&1; then
-      while IFS= read -r _s; do
-        [ -n "$_s" ] && EXPORT3D_FLAGS+=("-Wl,-u,$_s")
-      done < <(bash "$MONO/tools/sh/libs_exports_file.sh" imports "$_d3")
+      EXPORT3D_LIST="$WORK/exports3d.txt"
+      bash "$MONO/tools/sh/libs_exports_file.sh" abi "$_d3" > "$EXPORT3D_LIST"
+      EXPORT3D_FLAGS=($(sed 's/^/-Wl,-u,/' "$EXPORT3D_LIST"))
     fi
   fi
   LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
@@ -854,17 +846,13 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   if ! $FC $TF "$WORK/out.c" "${LINK_IN[@]}" "${LINK_FLAGS[@]}" ${EXPORT_FLAGS[@]+"${EXPORT_FLAGS[@]}"} ${EXPORT3D_FLAGS[@]+"${EXPORT3D_FLAGS[@]}"} -o "$WORK/bin" 2>"$WORK/ccerr.txt"; then
     echo "FAIL $name (cc: $(tail -3 "$WORK/ccerr.txt" | tr '\n' ' '))"; fail=$((fail+1)); continue
   fi
-  # GATE EXPORT (una volta sola, al primo eseguibile): il link può riuscire e produrre un binario
-  # che muore all'avvio, perché per le dylib conta ciò che l'eseguibile ESPORTA. Qui si verifica
-  # PRIMA di eseguire, con i nomi dei simboli scoperti: un crash silenzioso in un inizializzatore
-  # diventerebbe un FAIL inspiegabile del MiniTest.
-  if { [ "$EXPORT_GATE" = 0 ] || [ ${#EXPORT3D_FLAGS[@]} -gt 0 ]; } \
+  # GATE EXPORT (al primo eseguibile, e per ogni caso 3D che ha requisiti propri): il link può
+  # riuscire e produrre un binario che muore all'avvio, perché per le dylib conta ciò che
+  # l'eseguibile ESPORTA. Si verifica PRIMA di eseguire, con i nomi dei simboli scoperti: un crash
+  # silenzioso in un inizializzatore diventerebbe un FAIL inspiegabile del MiniTest.
+  if { [ "$EXPORT_GATE" = 0 ] || [ -n "$EXPORT3D_LIST" ]; } \
      && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
-    # Con la dylib 3D linkata i REQUISITI cambiano da caso a caso (gli import flat-namespace di
-    # libgmb_3d), quindi il gate si ripete per i casi 3D; per gli altri basta una volta.
-    _extra3d=""
-    [ -n "$LIB3D" ] && _extra3d="$ROOT/build/libs/$RID/libgmb_3d.$LS_DYLIBEXT"
-    if ! bash "$MONO/tools/sh/libs_exports_file.sh" verify "$WORK/bin" "$EXPORT_SYMS_FILE" "$_extra3d"; then
+    if ! bash "$MONO/tools/sh/libs_exports_file.sh" verify "$WORK/bin" "${EXPORT3D_LIST:-$EXPORT_SYMS_FILE}"; then
       echo "" >&2
       echo "ERRORE: l'eseguibile non esporta i simboli che le dylib cercano a load-time (elenco sopra)." >&2
       echo "  Un binario così muore nel costruttore della dylib, prima di \`main\`: si ferma il run invece" >&2

@@ -375,29 +375,15 @@ if grep -q 'gmb_tray_' "$DIR/$CASE.c" 2>/dev/null; then
     echo "[c99native] TRAY: libgmb_tray.dylib assente (target gmb_tray non costruito)" >&2
   fi
 fi
-# SPLIT core/AI: le nostre dylib risolvono a LOAD-TIME i simboli del core (import
-# `<flat-namespace>`, linkate con `-undefined dynamic_lookup`). Su ELF l'eseguibile deve
-# esportarli (`--export-dynamic`). Su Darwin ld64 esporta i globali dell'eseguibile di default,
-# lld di `zig cc` NO: dead-strippa ciò che nulla referenzia — misurato il 2026-11-12, stesso
-# link: clang 4020 simboli esportati (0 su 35 assenti), zig 198 con **32 su 35** assenti, cioè
-# stub a 0 e crash nei percorsi AI. `-export_dynamic` lo accetta solo ld64 (`--export-dynamic`
-# solo lld) e in lld non cambia gli export: si usa invece `-u,_simbolo` per OGNI simbolo cercato
-# a load-time, che è ADDITIVO (non una lista chiusa) e supportato da entrambi i linker.
-# QUALI simboli si forzano: l'ABI minima (`libs_exports_file.sh abi`, 4 simboli), cioè
-# `gmb_abi_set_llmdesc` — chiamato dal COSTRUTTORE della dylib — più i tre target del `dlsym`,
-# E, quando il programma linka `libgmb_3d`, TUTTI gli import flat-namespace di quella dylib
-# (`libs_exports_file.sh imports <dylib>`). Motivo (misurato 2026-12-02): `libgmb_3d` non linka
-# il runtime, lo risolve a load-time; lld, che nessuno referenzia, lo dead-strippa e il programma
-# muore PRIMA di `main` con «symbol not found in flat namespace '_gmb_c99gpm_active'» (zcc,
-# rc 134). Sono 21 simboli e tutti definiti in libgmb_runtime.a, quindi `-u` li trattiene.
-#
-# PERCHÉ NON TUTTI GLI IMPORT DELLE DYLIB (misurato 2026-11-12). `-u` non "esporta" un simbolo:
-# obbliga il linker a TENERE l'oggetto che lo definisce. Forzare l'unione degli import di tutte le
-# dylib (AI, LLM, fonts, grafica) faceva entrare quel codice in OGNI programma: su `PRINT "ciao"`
-# il binario passava da 198 KB a 594 KB, con 604 export al posto di 189 e oggetti `gmb_ai_*` mai
-# chiamati dal BASIC. Con l'anchor in `gmb_abi.c` (gmb_abi_set_llmdesc referenziato dal core) lld
-# tiene ed esporta da sé ciò che le dylib si aspettano: i sette MiniTest AI passano con zig senza
-# forzare nulla, mentre i 4 simboli qui sotto coprono il caso del bug originale (costruttore).
+# SPLIT core/AI: le nostre dylib risolvono il core a LOAD-TIME (`-undefined dynamic_lookup`),
+# quindi è la tabella degli export dell'ESEGUIBILE a doverli offrire. Su Darwin lld di `zig cc`
+# dead-strippa ciò che nulla referenzia (misurato 2026-11-12: 32 assenti su 35 contro 0 di clang)
+# e `-export_dynamic` non cambia gli export: si tengono gli oggetti con `-Wl,-u,<simbolo>`,
+# additivo e valido per entrambi i linker.
+# La lista è UNA: `libs_exports_file.sh abi` = ABI minima (4) +, se il programma linka
+# `libgmb_3d`, gli import flat-namespace di quella dylib (21, misurato 2026-12-02: senza, `zcc`
+# moriva prima di `main` con «symbol not found in flat namespace '_gmb_c99gpm_active'»).
+# La stessa lista serve al gate qui sotto: «forzato» e «verificato» sono lo stesso elenco.
 EXPORTDYN=""
 EXPORT_SYMS_FILE=""
 _EXPORT_SYMS_TMP=0
@@ -408,14 +394,8 @@ case "$TARGET_OS" in
     if command -v dyld_info >/dev/null 2>&1; then
       EXPORT_SYMS_FILE="$(mktemp "${TMPDIR:-/tmp}/gmbexports.XXXXXX")"
       _EXPORT_SYMS_TMP=1
-      bash "$TOOLS_DIR/libs_exports_file.sh" abi > "$EXPORT_SYMS_FILE"
-      # 3D: gli import flat-namespace della dylib sono requisiti del PROGRAMMA (la dylib li cerca
-      # nella tabella degli export dell'eseguibile). Si aggiungono alla STESSA lista usata per `-u`
-      # e per il gate che segue il link, così «forzato» e «verificato» restano la stessa cosa.
-      if [ -n "$LIB3D_DYLIB" ] && [ -f "$LIB3D_DYLIB" ]; then
-        bash "$TOOLS_DIR/libs_exports_file.sh" imports "$LIB3D_DYLIB" >> "$EXPORT_SYMS_FILE"
-      fi
-      while IFS= read -r _s; do EXPORTDYN="$EXPORTDYN -Wl,-u,$_s"; done < "$EXPORT_SYMS_FILE"
+      bash "$TOOLS_DIR/libs_exports_file.sh" abi "$LIB3D_DYLIB" > "$EXPORT_SYMS_FILE"
+      EXPORTDYN="$(sed 's/^/-Wl,-u,/' "$EXPORT_SYMS_FILE" | tr '\n' ' ')"
     else
       echo "[c99native] dyld_info assente: export dell'ABI minima (llmdesc) non forzato" >&2
     fi
@@ -554,15 +534,12 @@ $CC_BIN $CF $CCFIRST $STRIPDYLIB $EXPORTDYN $RPATH_LOADER "$DIR/$CASE.o" $TORCH_
   -lz
 fi
 # ── GATE EXPORT: il link può "riuscire" e produrre un binario che crasha all'avvio ────────────
-# Per le dylib conta ciò che l'eseguibile ESPORTA. Con lld un simbolo che nulla referenzia non è
-# un errore di link: la dylib ha uno stub NULL e ci salta al primo uso (EXC_BAD_ACCESS at 0x0 in un
-# inizializzatore, prima di `main`, zero output). Qui si verifica SUBITO DOPO il link, prima di
-# eseguire: se resta un simbolo scoperto si dice quale e si esce in errore, cancellando il binario.
+# Per le dylib conta ciò che l'eseguibile ESPORTA: con lld un simbolo che nulla referenzia non è
+# un errore di link, la dylib ha uno stub NULL e ci salta al primo uso (prima di `main`, zero
+# output). Si verifica SUBITO DOPO il link, prima di eseguire: se resta un simbolo scoperto si
+# dice quale e si esce in errore, cancellando il binario.
 if [ "$TARGET_OS" = Darwin ] && [ -n "$EXPORT_SYMS_FILE" ] && [ -s "$EXPORT_SYMS_FILE" ]; then
-  # `$LIB3D_DYLIB` in coda: `verify` ne legge gli import flat-namespace come REQUISITI e li
-  # confronta con gli export dell'eseguibile (non con quelli della dylib: unirli era il buco che
-  # lasciava passare il binario zcc che moriva al load).
-  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE" "$LIB3D_DYLIB"; then
+  if ! bash "$TOOLS_DIR/libs_exports_file.sh" verify "$OUTBIN" "$EXPORT_SYMS_FILE"; then
     rm -f "$OUTBIN"
     [ "$_EXPORT_SYMS_TMP" = 1 ] && rm -f "$EXPORT_SYMS_FILE"
     echo "[c99native] ERRORE: link riuscito ma eseguibile INCOMPLETO — i simboli qui sopra sono cercati" >&2
