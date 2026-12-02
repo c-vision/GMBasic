@@ -102,22 +102,30 @@ static int g_speed_relations_n = 0;
 
 /* ── Tabella alias -> tableId (popolato da SPEED USE/SELECT). ── */
 #define GMB_SPEED_MAX_ALIAS 32
-static struct { char alias[64]; int tableId; } g_speed_table_alias[GMB_SPEED_MAX_ALIAS];
+/* Alias di TABELLA → (database, tableId). Il tableId è LOCALE al database: con due
+ * database aperti `Clienti` (id 1 in MioDb) e una tabella di AltroDb con lo stesso id
+ * sono cose diverse. Tenere anche l'handle del database fa sì che risolvere un alias
+ * riporti il motore sul database a cui l'alias appartiene (prima ogni comando usava
+ * l'ULTIMO database aperto e `EOF`/`GET`/`SKIP` leggevano la tabella sbagliata). */
+static struct { char alias[64]; int tableId; int64_t db; } g_speed_table_alias[GMB_SPEED_MAX_ALIAS];
 static int g_speed_table_alias_n = 0;
 
 int gmb_db_speed_register_table_alias(const char* alias, int tableId)
 {
     int i;
+    int64_t db = gmb_db_current_speed();
     if (!alias || !*alias) return GMB_DB_ERR;
     for (i = 0; i < g_speed_table_alias_n; i++) {
         if (strcasecmp(g_speed_table_alias[i].alias, alias) == 0) {
             g_speed_table_alias[i].tableId = tableId;
+            g_speed_table_alias[i].db = db;
             return GMB_DB_OK;
         }
     }
     if (g_speed_table_alias_n >= GMB_SPEED_MAX_ALIAS) return GMB_DB_ERR;
     snprintf(g_speed_table_alias[g_speed_table_alias_n].alias, 64, "%s", alias);
     g_speed_table_alias[g_speed_table_alias_n].tableId = tableId;
+    g_speed_table_alias[g_speed_table_alias_n].db = db;
     g_speed_table_alias_n++;
     return GMB_DB_OK;
 }
@@ -127,13 +135,60 @@ void gmb_db_speed_make_current(int64_t h)
     if (h > 0) gmb_db_set_current_speed(h);
 }
 
+/* ── Alias di DATABASE (SPEED OPEN … ALIAS <x>) ──────────────────────────────
+ * Il motore ha UN handle "corrente": con due database aperti (`MioDb` + `AltroDb`)
+ * ogni comando finiva sull'ultimo aperto, ignorando `FROM <dbAlias>` di SPEED USE.
+ * Qui si registra alias→handle all'OPEN e lo si applica all'USE. */
+#define GMB_SPEED_MAX_DBS 16
+static struct { char alias[64]; int64_t h; } g_speed_db_alias[GMB_SPEED_MAX_DBS];
+static int g_speed_db_alias_n = 0;
+
+void gmb_db_speed_register_db_alias(const char* alias, int64_t h)
+{
+    int i;
+    if (!alias || !*alias || h <= 0) return;
+    for (i = 0; i < g_speed_db_alias_n; i++) {
+        if (strcasecmp(g_speed_db_alias[i].alias, alias) == 0) { g_speed_db_alias[i].h = h; return; }
+    }
+    if (g_speed_db_alias_n >= GMB_SPEED_MAX_DBS) return;
+    snprintf(g_speed_db_alias[g_speed_db_alias_n].alias, 64, "%s", alias);
+    g_speed_db_alias[g_speed_db_alias_n].h = h;
+    g_speed_db_alias_n++;
+}
+
+int64_t gmb_db_speed_db_by_alias(const char* alias)
+{
+    int i;
+    if (!alias || !*alias) return -1;
+    for (i = 0; i < g_speed_db_alias_n; i++)
+        if (strcasecmp(g_speed_db_alias[i].alias, alias) == 0) return g_speed_db_alias[i].h;
+    return -1;
+}
+
 int gmb_db_speed_table_by_alias(const char* alias)
 {
     int i;
     if (!alias) return -1;
-    for (i = 0; i < g_speed_table_alias_n; i++)
-        if (strcasecmp(g_speed_table_alias[i].alias, alias) == 0) return g_speed_table_alias[i].tableId;
+    for (i = 0; i < g_speed_table_alias_n; i++) {
+        if (strcasecmp(g_speed_table_alias[i].alias, alias) != 0) continue;
+        /* La tabella appartiene a UN database: riporta il motore su quello. */
+        if (g_speed_table_alias[i].db > 0 && g_speed_table_alias[i].db != gmb_db_current_speed())
+            gmb_db_set_current_speed(g_speed_table_alias[i].db);
+        return g_speed_table_alias[i].tableId;
+    }
     return -1;
+}
+
+/* Handle del database dell'alias, DOPO aver risolto l'alias (che commuta il database
+ * corrente). Serve alle chiamate del tipo `op(alias_handle(a), table_by_alias(a))`: le due
+ * funzioni sono idempotenti, quindi l'ordine di valutazione degli argomenti (non
+ * specificato in C) non cambia il risultato. Prima si emetteva
+ * `op(gmb_db_current_speed(), table_by_alias(a))` e l'handle veniva letto PRIMA della
+ * commutazione, lasciando il comando sul database sbagliato. */
+int64_t gmb_db_speed_alias_handle(const char* alias)
+{
+    (void)gmb_db_speed_table_by_alias(alias);
+    return gmb_db_current_speed();
 }
 
 int gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable)

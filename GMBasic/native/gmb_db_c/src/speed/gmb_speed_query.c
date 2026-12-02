@@ -114,20 +114,40 @@ static int sq_cmp(gmb_val_t a, gmb_val_t b) {
 
 /* ── scansione di una tabella: ogni record JSON → dict qualificato con alias ── */
 static void sq_qualify(gmb_dict_t* d, const char* alias) {
-    size_t i;
+    size_t i, n;
     char q[160];
     if (!alias || !alias[0]) return;
-    for (i = 0; i < d->count; i++) {
+    /* Snapshot del numero di campi PRIMA di aggiungere le chiavi qualificate:
+     * `gmb_dict_set` ALLUNGA `d->items`, quindi `i < d->count` continuava a vedere le
+     * chiavi appena inserite e le ri-qualificava (`T.T.ID`, `T.T.T.ID`, …) finché il
+     * buffer da 160 byte saturava. Costo per riga enorme (misurato: 16 s per 20.000
+     * righe) e dizionari sporcati di chiavi inutili. */
+    n = d->count;
+    for (i = 0; i < n; i++) {
+        if (!d->items[i].key) continue;
         snprintf(q, sizeof(q), "%s.%s", alias, d->items[i].key);
         gmb_dict_set(d, q, d->items[i].value);
     }
 }
+/* Legge TUTTE le righe della tabella.
+ *
+ * PERCHÉ NON USA IL CURSORE. Prima iterava con `Database_GoTop` +
+ * `Database_GetCurrent` + `Database_Skip(tid, 1)`: ogni `Skip` ri-scandisce la tabella
+ * per ritrovare la chiave corrente, quindi una SELECT costava O(N²).
+ * Misurato su 20.000 righe: 32.228 ms con goTop+skip(1) contro 4,5 ms con
+ * `Database_Scan` (stesso database, `gmb_db_speed_scan_json`) — ~7.000x.
+ * `Database_Scan` è uno snapshot non distruttivo: non sposta il cursore dell'utente
+ * (prima una SELECT lasciava il cursore a EOF). */
 static void sq_scan(Database* db, int tableId, const char* alias, sq_rows_t* out) {
+    DatabaseScan* scan;
+    uint8_t* key = NULL;
+    uint8_t* val = NULL;
+    int klen = 0, vlen = 0;
     if (!db || tableId < 0) return;
-    if (!Database_GoTop(db, tableId)) return;
-    while (!Database_Eof(db, tableId)) {
-        uint8_t* val = NULL; int vlen = 0;
-        if (Database_GetCurrent(db, tableId, &val, &vlen) && val && vlen > 0) {
+    scan = Database_Scan(db, tableId);
+    if (!scan) return;
+    while (Database_ScanNext(scan, &key, &klen, &val, &vlen)) {
+        if (val && vlen > 0) {
             char* js = (char*)malloc((size_t)vlen + 1);
             if (js) {
                 gmb_dict_t* d;
@@ -138,9 +158,10 @@ static void sq_scan(Database* db, int tableId, const char* alias, sq_rows_t* out
                 free(js);
             }
         }
-        if (val) free(val);
-        if (!Database_Skip(db, tableId, 1)) break;
+        free(key); key = NULL;
+        free(val); val = NULL;
     }
+    Database_ScanDispose(scan);
 }
 
 /* ── JOIN: merge di due dict (left + right, chiavi già qualificate) ── */

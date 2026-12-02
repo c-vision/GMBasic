@@ -96,8 +96,12 @@ int ofx_speed_validate(void)
  * corrente del database. */
 int ofx_speed_eof(const char* alias)
 {
-    int64_t h = gmb_db_current_speed();
+    /* L'alias va risolto PRIMA di leggere l'handle: la risoluzione commuta il database
+     * corrente su quello che possiede la tabella. Con l'ordine inverso, con due database
+     * aperti, si interrogava l'ULTIMO aperto (DbSpeedFullTests: `SPEED.EOF` "no" su
+     * VM/C e C99Native contro "si" su IL/PCode). */
     int tableId = (alias && alias[0]) ? gmb_db_speed_table_by_alias(alias) : -1;
+    int64_t h = gmb_db_current_speed();
     if (tableId < 0) tableId = gmb_db_speed_curtable(h);
     return gmb_db_speed_eof(h, tableId) ? -1 : 0;
 }

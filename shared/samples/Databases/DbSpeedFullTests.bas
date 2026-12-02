@@ -308,7 +308,10 @@ SPEED DROP INDEX "NomeIdx" ON Clienti
     // SPEED.EOF: vero oltre l'ultimo record
     SPEED GO Clienti, BOTTOM
     SPEED SKIP Clienti, 1
-    IF SPEED.EOF(Clienti) THEN PRINT "  SPEED.EOF fine: si" ELSE PRINT "  SPEED.EOF fine: no."
+    ' L'alias è un ARGOMENTO STRINGA della funzione (SPEED.EOF è una funzione, non un
+    ' comando): passare l'identificatore nudo `Clienti` trasmetteva il VALORE di una
+    ' variabile mai definita ("0") e la funzione ricadeva sulla tabella corrente.
+    IF SPEED.EOF("Clienti") THEN PRINT "  SPEED.EOF fine: si" ELSE PRINT "  SPEED.EOF fine: no."
 
     // SPEED CLOSE [alias | DATABASES]
     SPEED CLOSE Clienti

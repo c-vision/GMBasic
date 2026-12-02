@@ -312,7 +312,10 @@ int gmb_db_apply_syscall_known(int code)
         /* SPEED_SELECT ESCLUSO: multi-argomento (campi/WHERE/JOIN/GROUP BY/INTO) — gestito
          * dal case dedicato nel VM/C marshaller (gmb_syscall_db.c gmb_sys_GMB_SYS_SPEED_SELECT
          * → gmb_db_speed_select). */
-        case GMB_SYS_SPEED_OPEN:
+        /* SPEED_OPEN ESCLUSO: il path generico riceve UN solo sarg (il path) e SCARTA
+         * l'ALIAS, quindi il database non veniva registrato per alias e `SPEED USE …
+         * FROM <dbAlias>` non poteva scegliere il database. Gestito dalla tabella del
+         * VM/C (gmb_sys_impl → gmb_sys_GMB_SYS_SPEED_OPEN), che registra alias→handle. */
         /* LEDGER: DELETE/SAVE/CLOSE/PACK/VALIDATE NON passano più dal path generico
          * (sarg/iarg): il modello generico raccoglie UN solo numero, quindi DELETE riceveva
          * l'handle al posto del tx_id e non cancellava nulla (ledger/ledger_all: afterDelete

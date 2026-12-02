@@ -552,6 +552,16 @@ int n;
                 spTmpN++;
             }
         }
+        /* `FROM <dbAlias>`: commuta il database CORRENTE su quello dell'alias (con più DB
+         * aperti ogni comando finiva sull'ultimo aperto). */
+        if (n > 1) {
+            char dbAlias[128] = "";
+            vm_entry_str(raw[1], dbAlias, (int)sizeof(dbAlias));
+            if (dbAlias[0]) {
+                int64_t dbh = gmb_db_speed_db_by_alias(dbAlias);
+                if (dbh > 0) gmb_db_speed_make_current(dbh);
+            }
+        }
         /* Nome della TABELLA (primo argomento) letto PRIMA di rilasciare gli argomenti:
          * dopo `gmb_obj_release` gli oggetti sono liberati e la lettura dava "" (o
          * memoria riusata). Con il nome giusto `SPEED USE "V" … ALIAS V2` apre la VISTA
@@ -2208,6 +2218,29 @@ gmb_stack_entry_t e;
 static void speed_push_select_rows(gmb_task_t* task, const char* plan,
                                   char destName[][64], const int* destSid, int destN);
 
+/* SPEED OPEN <path> ALIAS <alias> → apre il database e REGISTRA l'alias
+ * (`gmb_db_speed_register_db_alias`), così `SPEED USE … FROM <dbAlias>` può fare
+ * riferimento al database giusto anche con più database aperti. Prima si passava dal
+ * path generico, che riceve solo il PATH: l'alias andava perso e ogni comando finiva
+ * sull'ultimo database aperto. */
+static int gmb_sys_GMB_SYS_SPEED_OPEN(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    char aliasb[128] = "", pathb[1024] = "";
+    gmb_stack_entry_t a, p;
+    int64_t h;
+    (void)vm; (void)code; (void)argc;
+    a = gmb_task_pop(task);   /* alias */
+    if (a.ref) vm_entry_str(a, aliasb, (int)sizeof(aliasb));
+    gmb_obj_release(a.ref);
+    p = gmb_task_pop(task);   /* path */
+    if (p.ref) vm_entry_str(p, pathb, (int)sizeof(pathb));
+    gmb_obj_release(p.ref);
+    h = pathb[0] ? gmb_db_speed_open(pathb) : -1;
+    if (h > 0 && aliasb[0]) gmb_db_speed_register_db_alias(aliasb, h);
+    push_num_entry(task, (double)h, GMB_BT_NUMBER);
+    return 0;
+}
+
 /* SPEED CREATE VIEW <nome> OF <Tipo> AS SELECT ...: il MOTORE C crea la tabella fisica
  * della vista e la popola eseguendo il piano di query (gmb_db_speed_create_view).
  * Riceve il piano già in forma testuale dal compilatore; lascia sullo stack le righe
@@ -2770,6 +2803,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_SPEED_SET_ORDER, gmb_sys_GMB_SYS_SPEED_SET_ORDER },
     { GMB_SYS_SPEED_DELETE_RECORD, gmb_sys_GMB_SYS_SPEED_DELETE_RECORD },
     { GMB_SYS_SPEED_SET_RELATION, gmb_sys_GMB_SYS_SPEED_SET_RELATION },
+    { GMB_SYS_SPEED_OPEN, gmb_sys_GMB_SYS_SPEED_OPEN },
     { GMB_SYS_SPEED_CREATE_VIEW, gmb_sys_GMB_SYS_SPEED_CREATE_VIEW },
     { GMB_SYS_SPEED_REFRESH_VIEW, gmb_sys_GMB_SYS_SPEED_REFRESH_VIEW },
     { GMB_SYS_SPEED_DROP_VIEW, gmb_sys_GMB_SYS_SPEED_DROP_VIEW },

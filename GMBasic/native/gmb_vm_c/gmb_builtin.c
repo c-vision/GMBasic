@@ -9181,7 +9181,7 @@ void gmb_bf_466(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, 
                     /* SPEED.EOF(alias): cursore dell'area SPEED (stesso registro alias di
                      * SPEED PUT/GET). Prima cadeva su gmb_dbf_eof() → sempre 0 → i loop
                      * `DO WHILE NOT SPEED.EOF(T)` non finivano mai. */
-                    bout->result = gmb_db_speed_eof(gmb_db_current_speed(), gmb_db_speed_table_by_alias(dbfAlias)) ? -1 : 0;
+                    bout->result = gmb_db_speed_eof(gmb_db_speed_alias_handle(dbfAlias), gmb_db_speed_table_by_alias(dbfAlias)) ? -1 : 0;
                 else if (gmb_db_current_isam() > 0)
                     /* EOF dell'area ISAM corrente (motore B+Tree). */
                     bout->result = gmb_db_isam_eof(gmb_db_current_isam()) ? -1 : 0;

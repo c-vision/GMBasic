@@ -53,12 +53,21 @@ static struct cls_info* sp_rec_class(ctx_t* c, const char* vn) {
     return NULL;
 }
 
-/* SPEED OPEN "dir" [ALIAS x] → gmb_db_speed_open (imposta la corrente, come ISAM). */
+/* SPEED OPEN "dir" [ALIAS x] → gmb_db_speed_open + registro alias-DB.
+ * L'alias (`SPEED OPEN "MioDatabase" ALIAS MioDb`) viene registrato con
+ * `gmb_db_speed_register_db_alias`, così `SPEED USE … FROM <dbAlias>` lavora sul
+ * database giusto anche con PIÙ database aperti (prima ogni comando finiva
+ * sull'ultimo aperto, perché il motore ha un solo handle "corrente"). */
 static void sp_open(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
+    const char* an;
     if (na < 1) { c99_fail(c, s->line, "SPEED OPEN: atteso il path"); return; }
+    an = sp_after_kw_name(a, na, "ALIAS");
     ind(c); sb_put(&c->out, "{ gmb_string_t _sp_p = ");
     emit_str_operand(c, a[0]); sb_put(&c->out, ";\n");
-    ind(c); sb_put(&c->out, "(void)gmb_db_speed_open(_sp_p.data ? _sp_p.data : \"\");\n");
+    ind(c); sb_put(&c->out, "int64_t _sp_h = gmb_db_speed_open(_sp_p.data ? _sp_p.data : \"\");\n");
+    if (an && an[0]) {
+        ind(c); sb_printf(&c->out, "if (_sp_h > 0) gmb_db_speed_register_db_alias(\"%s\", _sp_h);\n", an);
+    }
     ind(c); sb_put(&c->out, "}\n");
 }
 
@@ -80,6 +89,16 @@ static void sp_use(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     }
     dom_schema_defs(c, tn, defs, (int)sizeof(defs));
     if (!defs[0]) { c99_fail(c, s->line, "SPEED USE: tipo '%s' senza campi", tn); return; }
+    /* `FROM <dbAlias>`: commuta il database CORRENTE dell'engine su quello dell'alias
+     * (registrato da SPEED OPEN). Con più database aperti ogni comando finiva
+     * sull'ultimo aperto e `EOF`/`GET`/`USE` leggevano il DB sbagliato. */
+    {
+        const char* dba = sp_after_kw_name(a, na, "FROM");
+        if (dba && dba[0]) {
+            ind(c); sb_printf(&c->out, "{ int64_t _sp_db = gmb_db_speed_db_by_alias(\"%s\");\n", dba);
+            ind(c); sb_put(&c->out, "  if (_sp_db > 0) gmb_db_speed_make_current(_sp_db); }\n");
+        }
+    }
     /* La TABELLA è il primo argomento (`SPEED USE <tabella> FROM ...`), l'ALIAS è solo il
      * nome con cui il programma la chiama: prima si creava/cercava la tabella con l'ALIAS,
      * quindi `SPEED USE "V" ... ALIAS V2` creava una tabella "V2" VUOTA invece di aprire la
@@ -158,7 +177,7 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
                 }
             }
             ind(c); sb_put(&c->out, "gmb_string_t _sp_js = gmb_dict_to_json(&_sp_d);\n");
-            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, (int)strlen(_sp_k), (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, (int)strlen(_sp_k), (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
             ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); gmb_dict_free(&_sp_d); }\n");
             return;
         }
@@ -198,7 +217,7 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         sb_put(&c->out, "));\n");
     }
     ind(c); sb_put(&c->out, "gmb_string_t _sp_js = gmb_dict_to_json(&_sp_d);\n");
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, (int)strlen(_sp_k), (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, (int)strlen(_sp_k), (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
     ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); gmb_dict_free(&_sp_d); }\n");
 }
 
@@ -217,7 +236,7 @@ static void sp_get(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     ci = sp_rec_class(c, vn);
     if (!ci) { c99_fail(c, s->line, "SPEED GET: record '%s' non risolvibile come UDT", vn); return; }
     ind(c); sb_put(&c->out, "{ char _sp_g[16384]; int _sp_glen = (int)sizeof(_sp_g);\n");
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_get_current(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), _sp_g, &_sp_glen);\n", an);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_get_current(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_g, &_sp_glen);\n", an, an);
     ind(c); sb_put(&c->out, "if (_sp_glen < 0) _sp_glen = 0; if (_sp_glen >= (int)sizeof(_sp_g)) _sp_glen = (int)sizeof(_sp_g) - 1; _sp_g[_sp_glen] = 0;\n");
     ind(c); sb_put(&c->out, "gmb_dict_t _sp_d = gmb_dict_new(); gmb_json_parse_to_dict(_sp_g, &_sp_d);\n");
     for (i = 0; i < ci->nfields; i++) {
@@ -244,16 +263,16 @@ static void sp_go(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     }
     ind(c);
     if (loc && strcasecmp(loc, "BOTTOM") == 0)
-        sb_printf(&c->out, "(void)gmb_db_speed_go_bottom(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"));\n", an);
+        sb_printf(&c->out, "(void)gmb_db_speed_go_bottom(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"));\n", an, an);
     else
-        sb_printf(&c->out, "(void)gmb_db_speed_go_top(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"));\n", an);
+        sb_printf(&c->out, "(void)gmb_db_speed_go_top(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"));\n", an, an);
 }
 
 /* SPEED SKIP T [, n] → skip (default 1, come ISAM). */
 static void sp_skip(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     const char* an = (na >= 1) ? dom_ident(a[0]) : NULL;
     if (!an || !an[0]) { c99_fail(c, s->line, "SPEED SKIP: alias mancante"); return; }
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_skip(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), (int)(", an);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_skip(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (int)(", an, an);
     if (na >= 2) emit_expr(c, a[1]); else sb_put(&c->out, "1");
     sb_put(&c->out, "));\n");
 }
@@ -269,13 +288,13 @@ static void sp_set(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         ind(c); sb_put(&c->out, "(void)gmb_db_speed_set_filter(gmb_db_current_speed(), (");
         emit_str_operand(c, a[2]); sb_put(&c->out, ").data);\n");
         /* parity emitter C#: dopo il filtro si riposiziona in testa. */
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_go_top(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"));\n", an);
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_go_top(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"));\n", an, an);
         return;
     }
     if (sub && strcasecmp(sub, "ORDER") == 0) {
         if (na < 3) { c99_fail(c, s->line, "SPEED SET ORDER: atteso TO <indice> ON <alias>"); return; }
         if (!an || !an[0]) { c99_fail(c, s->line, "SPEED SET ORDER: clausola ON <alias> mancante"); return; }
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set_order(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), (", an);
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set_order(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (", an, an);
         emit_str_operand(c, a[2]); sb_put(&c->out, ").data);\n");
         return;
     }
@@ -287,7 +306,7 @@ static void sp_set(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             c99_fail(c, s->line, "SPEED SET RELATION: atteso SET RELATION ON <padre> [TO <key> INTO <figlio>]");
             return;
         }
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set_relation_table(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), ", parent);
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set_relation_table(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), ", parent, parent);
         if (child && child[0]) sb_printf(&c->out, "gmb_db_speed_table_by_alias(\"%s\")", child);
         else sb_put(&c->out, "-1");
         sb_put(&c->out, ");\n");
@@ -645,7 +664,7 @@ static void sp_create(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         c99_fail(c, s->line, "SPEED CREATE INDEX: atteso CREATE INDEX <nome> ON <alias> KEY (<campo>)");
         return;
     }
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_index(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), \"%s\", \"%s\", 0);\n", an, nm, key);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_index(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), \"%s\", \"%s\", 0);\n", an, an, nm, key);
 }
 
 static void sp_drop(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
@@ -664,7 +683,7 @@ static void sp_drop(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         c99_fail(c, s->line, "SPEED DROP INDEX: atteso DROP INDEX <nome> ON <alias>");
         return;
     }
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_drop_index(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), \"%s\");\n", an, nm);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_drop_index(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), \"%s\");\n", an, an, nm);
 }
 
 /* SPEED DELETE alias, key|rec → gmb_db_speed_delete (runtime condiviso).
@@ -689,12 +708,12 @@ static void sp_delete(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
                 sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)(");
                 sb_cls_field(&c->out, ci, sn, ci->fname[0]); sb_put(&c->out, "));\n");
             }
-            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), (const void*)_sp_k, (int)strlen(_sp_k));\n", an);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (const void*)_sp_k, (int)strlen(_sp_k));\n", an, an);
             ind(c); sb_put(&c->out, "}\n");
             return;
         }
     }
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), ", an);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), ", an, an);
     if (src) {
         sb_put(&c->out, "("); emit_str_operand(c, src); sb_put(&c->out, ").data, (int)(");
         emit_str_operand(c, src); sb_put(&c->out, ").length");
@@ -707,7 +726,7 @@ static void sp_seek(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     const char* an = (na >= 1) ? dom_ident(a[0]) : NULL;
     const char* idx = sp_after_kw_name(a, na, "USING");
     if (!an || !an[0] || na < 2) { c99_fail(c, s->line, "SPEED SEEK: attesi alias e chiave"); return; }
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_seek(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), ", an);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_seek(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), ", an, an);
     sb_put(&c->out, "("); emit_str_operand(c, a[1]); sb_put(&c->out, ").data, (int)(");
     emit_str_operand(c, a[1]); sb_put(&c->out, ").length, ");
     if (idx && idx[0]) sb_printf(&c->out, "\"%s\"", idx); else sb_put(&c->out, "NULL");
@@ -808,7 +827,7 @@ int emit_bf_speed(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk
          * -1 su IL/PCode/VM-C. */
         const char* an = (nargs >= 1) ? dom_ident(args[0]) : NULL;
         if (an && an[0])
-            sb_printf(&c->out, "((double)(gmb_db_speed_eof(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\")) ? -1.0 : 0.0))", an);
+            sb_printf(&c->out, "((double)(gmb_db_speed_eof(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\")) ? -1.0 : 0.0))", an, an);
         else
             sb_put(&c->out, "((double)(gmb_db_speed_eof(gmb_db_current_speed(), gmb_db_speed_curtable(gmb_db_current_speed())) ? -1.0 : 0.0))");
         return 1;

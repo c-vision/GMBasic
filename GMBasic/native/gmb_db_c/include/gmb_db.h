@@ -278,7 +278,14 @@ GMB_DB_API int      gmb_db_speed_register_table_alias(const char* alias, int tab
  * Serve a IL/PCode, che tengono piu' handle e devono dire al motore quale usano
  * le funzioni FFI (INFO/EOF/VALIDATE/...). */
 GMB_DB_API void     gmb_db_speed_make_current(int64_t h);
+/* Alias di DATABASE (SPEED OPEN … ALIAS <x>): registra/risolve l'handle, così
+ * `SPEED USE … FROM <dbAlias>` lavora sul database giusto anche con più DB aperti. */
+GMB_DB_API void     gmb_db_speed_register_db_alias(const char* alias, int64_t h);
+GMB_DB_API int64_t  gmb_db_speed_db_by_alias(const char* alias);
 GMB_DB_API int      gmb_db_speed_table_by_alias(const char* alias);
+/* Handle del database a cui appartiene l'alias (risolve l'alias e commuta il DB
+ * corrente). Usato negli emitter per non dipendere dall'ordine di valutazione. */
+GMB_DB_API int64_t  gmb_db_speed_alias_handle(const char* alias);
 GMB_DB_API int      gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable);
 /* VISTE: la vista è una TABELLA FISICA, creata e popolata eseguendo il piano di
  * query (`planJson`, formato di gmb_speed_query.c) sul motore. `refresh` la
