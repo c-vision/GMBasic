@@ -544,31 +544,22 @@ static void sp_create(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     const char* sub = (na >= 1) ? dom_ident(a[0]) : NULL;
     const char* nm, *an, *key;
     if (sub && strcasecmp(sub, "VIEW") == 0) {
-        /* SPEED CREATE VIEW <nome> OF <tipo> AS SELECT ...: il MOTORE C crea e popola la
-         * tabella della vista eseguendo il piano di query (stessa strada di IL/PCode/VM-C).
-         * Il piano si costruisce con lo stesso sp_make_plan di SPEED SELECT sulle clausole
-         * che seguono la parola SELECT. */
+        /* SPEED CREATE VIEW su C99Native: NON supportato (né prima né ora).
+         * Il frontend C consegna le clausole della SELECT interna come TESTO
+         * collassato in un unico argomento (es. "out()OFRiga2FROMCli"), non la
+         * sequenza INTO/FROM/WHERE/… su cui `sp_make_plan` lavora: il piano
+         * risultante è inutilizzabile. Si emette un commento nel C generato e
+         * NIENTE codice: senza piano valido il motore rifiuta la vista
+         * (gmb_db_speed_create_view esige un piano non vuoto), quindi non si crea
+         * una tabella-vista vuota e fuorviante.
+         * Gli altri tre backend (IL, PCode, VM/C) materializzano la vista: vedi
+         * IlRuntime.SpeedCreateView, PCodeFactory SPEED_CREATE_VIEW e
+         * gmb_sys_GMB_SYS_SPEED_CREATE_VIEW.
+         * TODO: esporre la SELECT interna al emitter C (parser domain) e usare
+         *       `sp_make_plan` come per SPEED SELECT, poi emettere la create reale. */
         const char* vn = (na >= 2) ? sp_name(a[1]) : NULL;
-        int iSel = sp_kw_idx(a, na, "SELECT", 0);
-        int iOf = sp_kw_idx(a, na, "OF", 0);
-        int start = (iSel >= 0) ? iSel + 1 : (iOf >= 0 ? iOf + 2 : -1);
-        sb_t plan;
-        char planEsc[8192];
-        int pe = 0, i;
         if (!vn || !vn[0]) { c99_fail(c, s->line, "SPEED CREATE VIEW: atteso il nome vista"); return; }
-        /* Le clausole della SELECT interna cominciano dopo SELECT (quando il token c'è) o
-         * subito dopo `OF <tipo>`: il parser domain non emette sempre il token SELECT. */
-        if (start < 0 || start >= na) { c99_fail(c, s->line, "SPEED CREATE VIEW: attesa la SELECT (INTO ... FROM ...)"); return; }
-        if (!sp_make_plan(c, s, a + start, na - start, 0, &plan)) { free(plan.s); return; }
-        for (i = 0; plan.s && plan.s[i] && pe < (int)sizeof(planEsc) - 3; i++) {
-            char ch = plan.s[i];
-            if (ch == '"' || ch == '\\') { planEsc[pe++] = '\\'; planEsc[pe++] = ch; }
-            else if (ch == '\n') { planEsc[pe++] = '\\'; planEsc[pe++] = 'n'; }
-            else planEsc[pe++] = ch;
-        }
-        planEsc[pe] = 0;
-        free(plan.s);
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_view(gmb_db_current_speed(), \"%s\", \"%s\");\n", vn, planEsc);
+        ind(c); sb_printf(&c->out, "/* SPEED CREATE VIEW %s: non supportato su C99Native (piano non disponibile) */\n", vn);
         return;
     }
     if (!sub || strcasecmp(sub, "INDEX") != 0) { c99_fail(c, s->line, "SPEED CREATE: solo CREATE INDEX/VIEW supportato"); return; }

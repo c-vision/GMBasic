@@ -552,6 +552,12 @@ int n;
                 spTmpN++;
             }
         }
+        /* Nome della TABELLA (primo argomento) letto PRIMA di rilasciare gli argomenti:
+         * dopo `gmb_obj_release` gli oggetti sono liberati e la lettura dava "" (o
+         * memoria riusata). Con il nome giusto `SPEED USE "V" … ALIAS V2` apre la VISTA
+         * "V" invece di creare una tabella "V2" vuota. */
+        char tableName[128] = "";
+        if (n > 0) vm_entry_str(raw[0], tableName, (int)sizeof(tableName));
         for (i = 0; i < n; i++) gmb_obj_release(raw[i].ref);
 
         /* typeSymbolId NON è un tableId valido per il motore Database/Manifest nativo: è
@@ -575,8 +581,6 @@ int n;
         /* La TABELLA è il primo argomento di SPEED USE (`SPEED USE <tabella> FROM ...`);
          * l'ALIAS serve solo al programma. Usare l'alias come nome tabella creava una
          * tabella VUOTA per `SPEED USE "V" ... ALIAS V2` (la vista "V" non si apriva). */
-        char tableName[128] = "";
-        if (n > 0) vm_entry_str(raw[0], tableName, (int)sizeof(tableName));
         int realTableId = gmb_db_speed_create_table(gmb_db_current_speed(),
                               tableName[0] ? tableName : alb, fieldsCsv);
         if (realTableId <= 0) realTableId = typeSymbolId; /* fallback difensivo */
@@ -2235,6 +2239,7 @@ static int gmb_sys_GMB_SYS_SPEED_CREATE_VIEW(gmb_vm_t* vm, gmb_task_t* task, int
         int64_t cur = gmb_db_current_speed();
         int rc = (cur > 0 && vnb[0] && plan[0]) ? gmb_db_speed_create_view(cur, vnb, plan) : GMB_DB_ERR;
         if (rc != GMB_DB_OK) { push_num_entry(task, -1.0, GMB_BT_NUMBER); return 0; }
+        /* Righe della SELECT interna per la clausola INTO (come PCode e IL). */
         speed_push_select_rows(task, plan, destName, destSid, destN);
         return 0;
     }
