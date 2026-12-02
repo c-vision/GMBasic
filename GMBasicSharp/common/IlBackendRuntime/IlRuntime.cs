@@ -6265,10 +6265,10 @@ public static partial class IlRuntime
         var h = SpeedHandleFor(alias); if (h < 0) return;
         Current.Database.SpeedDelete(h, key);
     }
-    public static void SpeedSeek(string key, string? alias = null)
+    public static void SpeedSeek(string key, string? alias = null, string? indexName = null)
     {
         var h = SpeedHandleFor(alias); if (h < 0) return;
-        Current.Database.SpeedSeek(h, key);
+        Current.Database.SpeedSeek(h, key, indexName);
     }
 
     /// <summary>

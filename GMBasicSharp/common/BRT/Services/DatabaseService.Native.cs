@@ -1180,10 +1180,10 @@ public sealed partial class DatabaseService
         drv.Seek(new DbSeekInfo { Key = key });
         drv.Delete();
     }
-    public void SpeedSeek(long handle, string key)
+    public void SpeedSeek(long handle, string key, string? indexName = null)
     {
         var drv = DriverFor(handle); if (drv is null) return;
-        drv.Seek(new DbSeekInfo { Key = key });
+        drv.Seek(new DbSeekInfo { Key = key, IndexName = indexName });
         SyncChildRelations(drv);
     }
     /// <summary>

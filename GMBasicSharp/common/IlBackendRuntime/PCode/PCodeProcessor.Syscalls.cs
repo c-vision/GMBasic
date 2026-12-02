@@ -5092,7 +5092,9 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.SPEED_CREATE_INDEX:
             {
-                // Push order (VisitSpeedCreateIndexStatement): Alias, IndexName, KeyExpression(AST).
+                // Push order (VisitSpeedCreateIndexStatement): Alias, IndexName,
+                // KeyExpression(AST), KeyExpressionText.
+                var keyExprText = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var keyExprConst = task.Sp > 0 ? task.PopRef() : null;
                 var indexName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var alias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
@@ -5103,7 +5105,8 @@ internal sealed partial class PCodeProcessor
                     {
                         // Indice VERO nel motore C (stessa strada di VM/C e C99Native): prima
                         // PCode teneva solo un elenco di metadati e l'indice non esisteva.
-                        var fieldName = SpeedPlainFieldName(keyExprConst) ?? indexName;
+                        var fieldName = !string.IsNullOrEmpty(keyExprText) ? keyExprText
+                                      : SpeedPlainFieldName(keyExprConst) ?? indexName;
                         sd.CreateIndex(new Basic.Databases.Rdd.DbOrderInfo
                         {
                             Name = indexName,

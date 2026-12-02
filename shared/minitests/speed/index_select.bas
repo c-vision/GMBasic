@@ -4,7 +4,7 @@
 ' restituiva 1 riga invece di N. Ora la chiave è `valore + pk` (multi-entry) e il
 ' pianificatore sceglie l'indice sull'uguaglianza.
 ' Verifica anche il fallback: predicato composto (AND) → scansione completa, stesso esito.
-' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3
+' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3|seek B id=  4|after skip id=  5|seek C using id=  6|seek pk 6 id=  6|seek mancante: nessuna eccezione|dopo update righe=   9|Cat=D righe=   1
 IMPORT IO
 IMPORT SPEED
 
@@ -57,5 +57,53 @@ SUB Main()
   SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Cat = "A" AND T.ID > 0
   n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
   PRINT "AND righe= " + CONVERSIONS.CSTR(n)
+  ' SEEK con un indice ATTIVO (SET ORDER): chiave logica "B" -> prima entry col valore.
+  SPEED SET ORDER TO "Icat" ON T
+  r.ID = 0
+  SPEED SEEK T, "B"
+  SPEED GET T, r
+  PRINT "seek B id= " + CONVERSIONS.CSTR(r.ID)
+  SPEED SKIP T, 1
+  SPEED GET T, r
+  PRINT "after skip id= " + CONVERSIONS.CSTR(r.ID)
+  SPEED SET ORDER TO "" ON T
+
+  ' SEEK con indice ESPLICITO (USING), senza cambiare l'ordine attivo.
+  r.ID = 0
+  SPEED SEEK T, "C" USING "Icat"
+  SPEED GET T, r
+  PRINT "seek C using id= " + CONVERSIONS.CSTR(r.ID)
+
+  ' SEEK sulla CHIAVE PRIMARIA numerica (il motore converte il testo nel double sortable).
+  r.ID = 0
+  SPEED SEEK T, 6
+  SPEED GET T, r
+  PRINT "seek pk 6 id= " + CONVERSIONS.CSTR(r.ID)
+
+  ' SEEK su una chiave INESISTENTE: nessuna eccezione, GET restituisce un record vuoto.
+  ' (Prima, su IL, un SEEK fallito lasciava il cursore non posizionato e il GET
+  ' successivo lanciava IndexOutOfRange.)
+  r.ID = 0
+  SPEED SEEK T, "ZZZ"
+  SPEED GET T, r
+  PRINT "seek mancante: nessuna eccezione"
+
+  ' PUT dopo GET con un ORDINE ATTIVO: deve AGGIORNARE il record corrente, non crearne
+  ' uno nuovo sotto la chiave dell'indice (con gli indici multi-entry la chiave del
+  ' cursore è composta: usarla come chiave di scrittura duplicava la riga).
+  SPEED SET ORDER TO "Icat" ON T
+  SPEED SEEK T, "C" USING "Icat"
+  SPEED GET T, r
+  r.Cat = "D"
+  SPEED PUT T, r
+  SPEED SET ORDER TO "" ON T
+  DIM tot() AS Riga
+  SPEED SELECT T.ID INTO tot() OF Riga FROM T
+  n = 0 : IF UBOUND(tot) >= 0 THEN n = UBOUND(tot) + 1
+  PRINT "dopo update righe=  " + CONVERSIONS.CSTR(n)
+  SPEED SELECT T.ID INTO tot() OF Riga FROM T WHERE T.Cat = "D"
+  n = 0 : IF UBOUND(tot) >= 0 THEN n = UBOUND(tot) + 1
+  PRINT "Cat=D righe=  " + CONVERSIONS.CSTR(n)
+
   SPEED CLOSE DATABASES
 END SUB

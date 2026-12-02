@@ -127,7 +127,11 @@ public class SpeedDriver : BaseDriver
     {
         if (_db == null || _tableId <= 0) return;
         var cursor = _db.GetCursor(_tableId);
-        _currentKey = cursor.CurrentIndexKey ?? cursor.CurrentPrimaryKey;
+        // `_currentKey` è la CHIAVE PRIMARIA del record corrente: con un ordine attivo la
+        // `CurrentIndexKey` è la chiave dell'INDICE (e, con gli indici multi-entry, è
+        // composta `valore 0x00 0x00 pk`). Usarla qui faceva scrivere un PUT successivo
+        // sotto la chiave dell'indice, duplicando il record.
+        _currentKey = cursor.CurrentPrimaryKey;
         _currentValue = _db.GetCurrent(_tableId);
     }
 
@@ -297,10 +301,15 @@ public class SpeedDriver : BaseDriver
     {
         if (_db == null || info.Key == null) return false;
         var key = System.Text.Encoding.UTF8.GetBytes(info.Key.ToString()!);
-        _currentValue = _db.Get(_tableId, key);
-        _currentKey = key;
-        _found = _currentValue != null;
-        _recNo = 1;
+        /* SEEK VERO del motore C: cerca sulla chiave primaria O sull'indice attivo /
+         * indicato da USING, e POSIZIONA il cursore (prima si faceva `_db.Get` esatto
+         * sulla tabella principale: con un ordine d'indice attivo il seek non trovava mai
+         * nulla, e un `GET` successivo leggeva un cursore non posizionato → eccezione
+         * IndexOutOfRange su IL). */
+        var ok = _db.Seek(_tableId, key, info.IndexName);
+        FetchCurrentValue();
+        SyncCursorState();
+        _found = ok && _currentValue != null;
         return _found;
     }
 

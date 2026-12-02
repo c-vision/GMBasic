@@ -724,7 +724,11 @@ static void sp_delete(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
 /* SPEED SEEK alias, key [USING index] → gmb_db_speed_seek. */
 static void sp_seek(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     const char* an = (na >= 1) ? dom_ident(a[0]) : NULL;
-    const char* idx = sp_after_kw_name(a, na, "USING");
+    /* `USING` accetta un LETTERALE stringa (`USING "Icat"`) oltre a un identificatore:
+     * `sp_after_kw_name` usa `dom_ident`, che per un letterale restituisce NULL e
+     * l'indice veniva perso (seek sull'ordine attivo invece che su quello indicato). */
+    int iUsing = sp_kw_idx(a, na, "USING", 0);
+    const char* idx = (iUsing >= 0 && iUsing + 1 < na) ? sp_name(a[iUsing + 1]) : NULL;
     if (!an || !an[0] || na < 2) { c99_fail(c, s->line, "SPEED SEEK: attesi alias e chiave"); return; }
     ind(c); sb_printf(&c->out, "(void)gmb_db_speed_seek(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), ", an, an);
     sb_put(&c->out, "("); emit_str_operand(c, a[1]); sb_put(&c->out, ").data, (int)(");

@@ -148,7 +148,7 @@ public interface IDatabaseService
     /// per chiave.</summary>
     object?[] SpeedGetCurrent(long handle);
     void SpeedDelete(long handle, string key);
-    void SpeedSeek(long handle, string key);
+    void SpeedSeek(long handle, string key, string? indexName = null);
     bool SpeedEof(long handle);
     void SpeedSkip(long handle, int count);
     void SpeedGo(long handle, long position);

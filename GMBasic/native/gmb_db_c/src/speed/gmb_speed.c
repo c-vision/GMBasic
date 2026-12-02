@@ -1,6 +1,8 @@
 /* FILE: gmb_speed.c — ABI gmb_db_speed_* delega a Database (port 1:1) */
 #include "gmb_db_internal.h"
 #include "gmb_runtime.h"
+#include <ctype.h>
+#include <stdlib.h>
 
 /* forward declarations for filter functions (defined below) */
 static int  speed_filter_pass(int64_t h, int tableId);
@@ -668,8 +670,35 @@ int gmb_db_speed_skip(int64_t h, int tableId, int recordCount)
 int gmb_db_speed_seek(int64_t h, int tableId, const void* key, int keyLen, const char* indexName)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
-    if (!hh || !hh->u.speed.db || !key) return GMB_DB_ERR;
-    return Database_Seek(hh->u.speed.db, tableId, (const uint8_t*)key, keyLen, indexName) ? GMB_DB_OK : GMB_DB_ERR;
+    if (!hh || !hh->u.speed.db || !key || keyLen <= 0) return GMB_DB_ERR;
+    if (Database_Seek(hh->u.speed.db, tableId, (const uint8_t*)key, keyLen, indexName))
+        return GMB_DB_OK;
+    /* Chiave LOGICA numerica passata come TESTO (`SPEED SEEK T, 102` su una primary key
+     * numerica): la chiave del record è un double "sortable" a 8 byte, non il testo.
+     * Tutte le gambe passano il TESTO (IL/PCode dal valore BASIC, VM/C dalla stringa,
+     * C99 dall'emitter): qui si riprova con l'encoding numerico, così `SEEK` funziona
+     * anche sulle primary key numeriche senza che ogni backend debba conoscerlo. */
+    {
+        char txt[64];
+        int n = keyLen < (int)sizeof(txt) - 1 ? keyLen : (int)sizeof(txt) - 1;
+        int i, numeric = n > 0;
+        memcpy(txt, key, (size_t)n);
+        txt[n] = 0;
+        for (i = 0; i < n; i++) {
+            unsigned char c = (unsigned char)txt[i];
+            if (c == 0 || (!isdigit(c) && c != '-' && c != '+' && c != '.' && c != 'e' && c != 'E')) {
+                numeric = 0;
+                break;
+            }
+        }
+        if (numeric) {
+            uint8_t buf[8];
+            gmb_speed_sortable_double_bytes(atof(txt), buf);
+            if (Database_Seek(hh->u.speed.db, tableId, buf, 8, indexName))
+                return GMB_DB_OK;
+        }
+    }
+    return GMB_DB_ERR;
 }
 
 int gmb_db_speed_get_current(int64_t h, int tableId, void* val, int* vlen)
@@ -713,6 +742,35 @@ static int gmb_db_speed_copy_cursor_key(int64_t h, int tableId, void* key, int* 
         ? Database_GetCurrentIndexKey(hh->u.speed.db, tableId, &k, &kl)
         : Database_GetCurrentKey(hh->u.speed.db, tableId, &k, &kl);
     if (!ok) { *klen = 0; return GMB_DB_NOTFOUND; }
+    if (useIndex) {
+        /* La chiave dell'indice è COMPOSITA (`valore 0x00 0x00 pk`): al chiamante si
+         * restituisce la chiave LOGICA (solo il valore, con l'escape 0x00 0x01 -> 0x00).
+         * Serve al facade C#: `_currentKey` non deve mai diventare la chiave d'indice,
+         * o un PUT dopo GET scriverebbe sotto una chiave sbagliata. */
+        int i, o = 0;
+        for (i = 0; i < kl; i++) {
+            if (k[i] == 0) {
+                if (i + 1 < kl && k[i + 1] == 0) break;      /* terminatore: fine chiave */
+                if (i + 1 < kl) { o++; i++; continue; }      /* 0x00 0x01 = un byte 0x00 */
+            }
+            o++;
+        }
+        if (key && *klen >= o && o > 0) {
+            uint8_t* out = (uint8_t*)key;
+            int j, w = 0;
+            for (j = 0; j < kl; j++) {
+                if (k[j] == 0) {
+                    if (j + 1 < kl && k[j + 1] == 0) break;
+                    if (j + 1 < kl) { out[w++] = 0; j++; continue; }
+                }
+                out[w++] = k[j];
+            }
+            *klen = w;
+            return GMB_DB_OK;
+        }
+        *klen = o;
+        return GMB_DB_OK;
+    }
     if (key && *klen >= kl && kl > 0) memcpy(key, k, (size_t)kl);
     *klen = kl;
     return GMB_DB_OK;

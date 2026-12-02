@@ -1971,7 +1971,11 @@ public sealed partial class IlProgramCompiler
              {
                  EmitStringArg(spSeek.KeyValue);
                  EmitSpeedAliasArg(spSeek.Alias);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedSeek), typeof(string), typeof(string)));
+                 // `USING <indice>`: prima l'argomento veniva IGNORATO e il seek usava
+                 // sempre l'ordine attivo (o la primaria) — divergenza da PCode/VM-C/C99.
+                 if (spSeek.IndexName is not null) EmitStringArg(spSeek.IndexName);
+                 else _il.Emit(OpCodes.Ldnull);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedSeek), typeof(string), typeof(string), typeof(string)));
                  break;
              }
              // Prima TUTTI no-op incondizionati (EmitDatabaseNoop) — dopo SPEED PUT il cursore

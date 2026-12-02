@@ -183,7 +183,7 @@ public class NullDatabaseService : IDatabaseService
     public object?[] SpeedGet(long handle, string key) => [];
     public object?[] SpeedGetCurrent(long handle) => [];
     public void SpeedDelete(long handle, string key) { }
-    public void SpeedSeek(long handle, string key) { }
+    public void SpeedSeek(long handle, string key, string? indexName = null) { }
     public bool SpeedEof(long handle) => true;
     public void SpeedSkip(long handle, int count) { }
     public void SpeedGo(long handle, long position) { }

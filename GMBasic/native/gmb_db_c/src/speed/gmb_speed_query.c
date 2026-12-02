@@ -389,6 +389,49 @@ static int sq_parse_eq(const char* where, char* aliasOut, int aliasCap,
     return fieldOut[0] && valOut[0];
 }
 
+/* Copia il termine `idx` di una congiunzione `A AND B AND C` in `out` (rispettando
+ * virgolette e parentesi). Ritorna 1 se il termine esiste. */
+static int sq_and_term(const char* where, int idx, char* out, int cap)
+{
+    const char* p = where;
+    int term = 0, depth = 0, n = 0;
+    char quote = 0;
+    if (!where || !out || cap <= 0) return 0;
+    out[0] = 0;
+    while (*p) {
+        if (quote) {
+            if (*p == '\\' && p[1]) { if (term == idx && n + 1 < cap) out[n++] = *p; p++; if (term == idx && n + 1 < cap) out[n++] = *p; p++; continue; }
+            if (*p == quote) quote = 0;
+            if (term == idx && n + 1 < cap) out[n++] = *p;
+            p++;
+            continue;
+        }
+        if (*p == '"' || *p == '\'') { quote = *p; if (term == idx && n + 1 < cap) out[n++] = *p; p++; continue; }
+        if (*p == '(') { depth++; if (term == idx && n + 1 < cap) out[n++] = *p; p++; continue; }
+        if (*p == ')') { if (depth > 0) depth--; if (term == idx && n + 1 < cap) out[n++] = *p; p++; continue; }
+        if (depth == 0 && (p == where || p[-1] == ' ' || p[-1] == ')') &&
+            strncasecmp(p, "AND", 3) == 0 && (p[3] == ' ' || p[3] == 0)) {
+            if (term == idx) break;          /* fine del termine cercato */
+            term++;
+            p += 3;
+            while (*p == ' ') p++;
+            continue;
+        }
+        if (term == idx && n + 1 < cap) out[n++] = *p;
+        p++;
+    }
+    out[n < cap ? n : cap - 1] = 0;
+    /* trim */
+    {
+        int a = 0, b = (int)strlen(out);
+        while (a < b && (out[a] == ' ' || out[a] == '\t')) a++;
+        while (b > a && (out[b - 1] == ' ' || out[b - 1] == '\t')) b--;
+        memmove(out, out + a, (size_t)(b - a));
+        out[b - a] = 0;
+    }
+    return term == idx && out[0] != 0;
+}
+
 /* Scan della tabella usando l'indice sul campo del predicato.
  * Ritorna 1 se l'indice è stato usato (anche con 0 righe), 0 se non applicabile. */
 static int sq_scan_indexed(Database* db, int tableId, const char* alias,
@@ -400,11 +443,22 @@ static int sq_scan_indexed(Database* db, int tableId, const char* alias,
     int idxId;
     DatabaseScan* sc;
     if (!db || !where || !where[0]) return 0;
-    if (!sq_parse_eq(where, qAlias, (int)sizeof(qAlias), field, (int)sizeof(field), val, (int)sizeof(val)))
-        return 0;
-    if (qAlias[0] && strcasecmp(qAlias, alias) != 0) return 0;
-    idxId = Database_FindSecondaryIndexField(db, tableId, field, NULL, 0, NULL);
-    if (idxId < 0) return 0;
+    /* `A AND B AND ...`: si usa l'indice sul PRIMO termine che ne ha uno. Il WHERE
+     * completo viene comunque riapplicato dopo, quindi il risultato non cambia. */
+    {
+        char term[512];
+        int t;
+        idxId = -1;
+        for (t = 0; sq_and_term(where, t, term, (int)sizeof(term)); t++) {
+            if (!sq_parse_eq(term, qAlias, (int)sizeof(qAlias), field, (int)sizeof(field),
+                             val, (int)sizeof(val)))
+                continue;
+            if (qAlias[0] && strcasecmp(qAlias, alias) != 0) continue;
+            idxId = Database_FindSecondaryIndexField(db, tableId, field, NULL, 0, NULL);
+            if (idxId >= 0) break;
+        }
+        if (idxId < 0) return 0;
+    }
     if (!Database_IndexPrefixFromText(val, (int)strlen(val), &start, &sl, &end, &el)) return 0;
     sc = Database_ScanRange(db, idxId, start, sl, end, el);
     free(start);

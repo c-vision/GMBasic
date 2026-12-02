@@ -819,17 +819,21 @@ int rc;
         e = gmb_task_pop(task);                      /* keyVal */
         a = gmb_task_pop(task);                      /* alias */
         char aliasb[128] = ""; vm_entry_str(a, aliasb, (int)sizeof(aliasb));
+        char idxb[128] = "";
+        if (idx.ref) vm_entry_str(idx, idxb, (int)sizeof(idxb));
         int tableId = aliasb[0] ? gmb_db_speed_table_by_alias(aliasb) : 0;
         if (tableId < 0) tableId = 0;
-        uint8_t keybuf[64]; int klen;
-        if (e.type == 1) { gmb_speed_sortable_double_bytes(e.num, keybuf); klen = 8; }
-        else {
-            char keystr[64];
-            vm_entry_str(e, keystr, (int)sizeof(keystr));
-            klen = (int)strlen(keystr);
-            memcpy(keybuf, keystr, (size_t)klen);
-        }
-        rc = gmb_db_speed_seek(gmb_db_current_speed(), tableId, keybuf, klen, NULL);
+        /* Chiave SEMPRE come TESTO: il motore la interpreta sulla primary key (con
+         * fallback all'encoding numerico "sortable double" per i campi numerici) o,
+         * con un indice, sul testo della chiave d'indice. Prima si codificava subito
+         * un double e un SEEK su indice non poteva mai combaciare con la chiave testuale. */
+        char keystr[64];
+        int klen;
+        if (e.type == 1) snprintf(keystr, sizeof(keystr), "%.15g", e.num);
+        else vm_entry_str(e, keystr, (int)sizeof(keystr));
+        klen = (int)strlen(keystr);
+        rc = gmb_db_speed_seek(gmb_db_current_speed(), tableId, keystr, klen,
+                               idxb[0] ? idxb : NULL);
         push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
         gmb_obj_release(idx.ref); gmb_obj_release(e.ref); gmb_obj_release(a.ref);
         return 0;
@@ -2067,21 +2071,38 @@ static int gmb_sys_GMB_SYS_DBF_LUPDATE(gmb_vm_t* vm, gmb_task_t* task, int code,
     return -1; /* non gestito */
 }
 
+/* TableId da un argomento SPEED che può essere il NUMERO (chiamate interne) o il NOME
+ * dell'alias. `EmitFileNumber` in Compiler.Isam.cs emette il NOME quando l'argomento è
+ * una VariableExpr: gli handler che leggevano solo `type == 1` ottenevano 0 e il
+ * comando falliva in silenzio (CREATE/DROP INDEX non creavano nulla, SET ORDER non
+ * attivava l'indice → SEEK su indice impossibile). */
+static int speed_tid_from_entry(gmb_stack_entry_t e)
+{
+    char a[128] = "";
+    if (e.type == 1) return (int)e.num;
+    vm_entry_str(e, a, (int)sizeof(a));
+    return a[0] ? gmb_db_speed_table_by_alias(a) : 0;
+}
+
 static int gmb_sys_GMB_SYS_SPEED_CREATE_INDEX(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 int rc;
 {
-        gmb_stack_entry_t kl = gmb_task_pop(task);
-        gmb_stack_entry_t ke2 = gmb_task_pop(task);
-        gmb_stack_entry_t nm = gmb_task_pop(task);
-        gmb_stack_entry_t tb = gmb_task_pop(task);
-        char keb[512], nmb[128];
-        int klen = kl.type == 1 ? (int)kl.num : 0;
+        /* Push (VisitSpeedCreateIndexStatement): Alias, IndexName, KeyExpression(AST),
+         * KeyExpressionText. Prima si poppavano 4 argomenti con un `keyLength` che il
+         * compilatore non manda: si leggeva l'AST come lunghezza, il NOME come espressione
+         * e l'alias come nome → indice mai creato (o creato con nome "T"). */
+        gmb_stack_entry_t ke2 = gmb_task_pop(task);   /* espressione chiave (TESTO) */
+        gmb_stack_entry_t ast = gmb_task_pop(task);   /* nodo AST (solo PCode) */
+        gmb_stack_entry_t nm = gmb_task_pop(task);    /* nome indice */
+        gmb_stack_entry_t tb = gmb_task_pop(task);    /* alias tabella */
+        char keb[512] = "", nmb[128] = "";
         vm_entry_str(ke2, keb, (int)sizeof(keb));
         vm_entry_str(nm, nmb, (int)sizeof(nmb));
-        int tid2 = tb.type == 1 ? (int)tb.num : 0;
-        gmb_obj_release(kl.ref); gmb_obj_release(ke2.ref); gmb_obj_release(nm.ref); gmb_obj_release(tb.ref);
-        rc = gmb_db_speed_create_index(gmb_db_current_speed(), tid2, nmb, keb, klen);
+        int tid2 = speed_tid_from_entry(tb);
+        gmb_obj_release(ke2.ref); gmb_obj_release(ast.ref);
+        gmb_obj_release(nm.ref); gmb_obj_release(tb.ref);
+        rc = gmb_db_speed_create_index(gmb_db_current_speed(), tid2, nmb, keb, 0);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
@@ -2095,7 +2116,7 @@ int rc;
         gmb_stack_entry_t tb2 = gmb_task_pop(task);
         char nmb2[128];
         vm_entry_str(nm2, nmb2, (int)sizeof(nmb2));
-        int tid3 = tb2.type == 1 ? (int)tb2.num : 0;
+        int tid3 = speed_tid_from_entry(tb2);
         gmb_obj_release(nm2.ref); gmb_obj_release(tb2.ref);
         rc = gmb_db_speed_drop_index(gmb_db_current_speed(), tid3, nmb2);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
@@ -2109,9 +2130,16 @@ int rc;
 {
         gmb_stack_entry_t nm3 = gmb_task_pop(task);
         gmb_stack_entry_t tb3 = gmb_task_pop(task);
-        char nmb3[128];
+        char nmb3[128], alb3[128] = "";
         vm_entry_str(nm3, nmb3, (int)sizeof(nmb3));
-        int tid4 = tb3.type == 1 ? (int)tb3.num : 0;
+        /* L'alias arriva come STRINGA: `VisitSpeedSetOrderStatement` usa EmitFileNumber,
+         * che per una VariableExpr emette il NOME (Compiler.Isam.cs). Prima si leggeva
+         * come numero → tid=0 → `SET ORDER` falliva SEMPRE su VM/C e `SEEK` restava
+         * sulla chiave primaria (unico backend rotto: IL/PCode/C99 passano il tid). */
+        if (tb3.type == 1) snprintf(alb3, sizeof(alb3), "%d", (int)tb3.num);
+        else vm_entry_str(tb3, alb3, (int)sizeof(alb3));
+        int tid4 = alb3[0] ? gmb_db_speed_table_by_alias(alb3) : 0;
+        if (tid4 <= 0) tid4 = gmb_db_speed_curtable(gmb_db_current_speed());
         gmb_obj_release(nm3.ref); gmb_obj_release(tb3.ref);
         rc = gmb_db_speed_set_order(gmb_db_current_speed(), tid4, nmb3);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);

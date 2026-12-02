@@ -284,8 +284,13 @@ public sealed partial class Compiler
         // l'oggetto Expr così com'è: OP_PUSH_CONST pusha qualunque valore .NET presente nella
         // constant pool, quindi funziona per un nodo AST tanto quanto per una stringa o un numero.
         EmitConstant(stmt.KeyExpression);
+        // Arg 4: lo STESSO campo in TESTO. La VM/C è un processo C: il nodo AST C#
+        // (OP_PUSH_CONST di un oggetto) non è interpretabile e `vm_entry_str` dava "",
+        // quindi l'indice veniva creato con l'espressione sbagliata (o non creato).
+        // PCode continua a usare l'AST (arg 3); il testo serve a VM/C.
+        EmitConstant(ExprPlain.From(stmt.KeyExpression));
 
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_INDEX); EmitByte((byte)3);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_INDEX); EmitByte((byte)4);
     }
 
     /// <summary>
