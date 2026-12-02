@@ -121,6 +121,25 @@ internal static class NativeSpeed
     [DllImport(Lib, EntryPoint = "gmb_db_speed_drop_view", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CDropView([MarshalAs(UnmanagedType.LPUTF8Str)] string viewName);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_speed_drop_table", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CDropTable(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string tableName);
+
+    /// <summary>`gmb_string_t` del runtime C (stringa con ref-count): restituita BY VALUE
+    /// da `gmb_db_speed_select`, va liberata con `gmb_string_free`.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GString
+    {
+        public IntPtr Data;
+        public nuint Length;
+        public int RefCount;
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_db_speed_select", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSelect(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string planJson, out GString outJson);
+
+    [DllImport(Lib, EntryPoint = "gmb_string_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void CStringFree(ref GString s);
+
     [DllImport(Lib, EntryPoint = "gmb_db_speed_register_table_alias", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CRegisterTableAlias([MarshalAs(UnmanagedType.LPUTF8Str)] string alias, int tableId);
 
@@ -176,10 +195,26 @@ internal static class NativeSpeed
     [DllImport(Lib, EntryPoint = "gmb_db_speed_set_filter", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetFilter(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string filterExpr);
 
+    /// <summary>Rimuove la vista: la sua tabella fisica (se esiste) e la registrazione.</summary>
     internal static int DropView(long h, string viewName)
     {
-        _ = h;
-        return CDropView(viewName);
+        var rc = CDropTable(h, viewName);
+        CDropView(viewName);
+        return rc;
+    }
+
+    /// <summary>`SPEED SELECT` eseguito dal motore C: piano JSON (formato di
+    /// `gmb_speed_query.c`) → array JSON di righe (oggetti per alias/display name).</summary>
+    internal static string Select(long h, string planJson)
+    {
+        var rc = CSelect(h, planJson, out var s);
+        try
+        {
+            return rc != 0 || s.Data == IntPtr.Zero || s.Length == 0
+                ? ""
+                : Marshal.PtrToStringUTF8(s.Data, (int)s.Length) ?? "";
+        }
+        finally { CStringFree(ref s); }
     }
 
     [DllImport(Lib, EntryPoint = "gmb_db_speed_make_current", CallingConvention = CallingConvention.Cdecl)]

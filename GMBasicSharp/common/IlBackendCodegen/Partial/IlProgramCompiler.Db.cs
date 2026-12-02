@@ -230,6 +230,11 @@ public sealed partial class IlProgramCompiler
                 .Append(']');
         }
         sb.Append(",\"DestFields\":[").Append(string.Join(",", destFields.Select(df => System.Text.Json.JsonSerializer.Serialize(df)))).Append(']');
+        // Tipi dei campi di destinazione: il risultato arriva dal motore C come JSON, quindi
+        // va riportato ai tipi CLR che lo struct UDT si aspetta (`long` per LONG, `decimal` per
+        // CURRENCY, `bool` per BIT, …). Vedi IlRuntime.SpeedSelect.
+        var destTypes = destUdt?.Fields.Select(f => IsamTypeCode(f.DataType)).ToList() ?? [];
+        sb.Append(",\"DestTypes\":[").Append(string.Join(",", destTypes.Select(dt => System.Text.Json.JsonSerializer.Serialize(dt)))).Append(']');
         sb.Append('}');
         return sb.ToString();
     }

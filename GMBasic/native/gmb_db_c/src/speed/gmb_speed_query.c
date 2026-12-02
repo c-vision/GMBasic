@@ -151,6 +151,22 @@ static void sq_decompose_join(const char* cond, const char* fromAlias, const cha
     char lhs[160] = "", rhs[160] = "";
     leftOut[0] = 0; rightOut[0] = 0;
     if (!cond) return;
+    /* Condizione fra PARENTESI: `(A.x = B.y)`. Il compilatore BASIC conserva le
+     * parentesi del sorgente (IlProgramCompiler.CleanQueryExprText), mentre l'emitter
+     * C le toglie: senza questo trim il lato sinistro restava "(Clienti.ID", l'eval
+     * falliva e il JOIN non produceva righe (o le produceva senza filtro). */
+    while (*cond && isspace((unsigned char)*cond)) cond++;
+    if (*cond == '(') {
+        size_t cl = strlen(cond);
+        if (cl > 1 && cond[cl - 1] == ')') {
+            static __thread char tmpCond[512];
+            size_t n = cl - 2;
+            if (n >= sizeof(tmpCond)) n = sizeof(tmpCond) - 1;
+            memcpy(tmpCond, cond + 1, n);
+            tmpCond[n] = 0;
+            cond = tmpCond;
+        }
+    }
     eq = strchr(cond, '=');
     if (!eq) { snprintf(leftOut, leftCap, "%s", cond); return; }
     /* lato sinistro: trim */

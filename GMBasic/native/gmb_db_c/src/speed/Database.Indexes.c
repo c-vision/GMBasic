@@ -435,6 +435,44 @@ static const uint8_t* db_idx_key(const uint8_t* value, int valueLen, int keyLeng
     return value;
 }
 
+/* Chiave d'indice da un record JSON (`{"Campo":valore,...}`): estrae il valore del
+ * campo `field` e lo rende TESTO (i numeri senza decimali superflui), così l'ordine
+ * lessicografico della tabella-indice segue il campo e non il testo dell'intero
+ * record. Serve perché il motore C scrive i record come JSON (VM/C, C99Native e, da
+ * 2026-12-02, anche IL/PCode): senza, `SpeedMarshaller_ExtractField` (formato binario)
+ * falliva e `db_idx_key` usava il record INTERO come chiave, rendendo `SET ORDER`
+ * un ordinamento per testo del record anziché per campo indicizzato. */
+static int db_idx_json_field_key(const uint8_t* value, int valueLen, const char* field,
+                                 uint8_t** out, int* outLen)
+{
+    char stackbuf[4096];
+    char* js;
+    gmb_dict_t d;
+    gmb_val_t v;
+    gmb_string_t text;
+    int ok = 0;
+    if (out) *out = NULL;
+    if (outLen) *outLen = 0;
+    if (!value || valueLen <= 0 || !field || !field[0]) return 0;
+    if (value[0] != '{') return 0; /* non è JSON: lascia decidere agli altri percorsi */
+    js = (valueLen + 1 <= (int)sizeof(stackbuf)) ? stackbuf : (char*)malloc((size_t)valueLen + 1);
+    if (!js) return 0;
+    memcpy(js, value, (size_t)valueLen);
+    js[valueLen] = 0;
+    memset(&d, 0, sizeof(d));
+    gmb_json_parse_to_dict(js, &d);
+    v = gmb_dict_get(d, field);
+    text = gmb_val_to_text(v);
+    if (text.data && text.length > 0) {
+        *out = (uint8_t*)malloc(text.length);
+        if (*out) { memcpy(*out, text.data, text.length); *outLen = (int)text.length; ok = 1; }
+    }
+    gmb_string_free(&text);
+    gmb_dict_free(&d);
+    if (js != stackbuf) free(js);
+    return ok;
+}
+
 static uint8_t* db_idx_materialize_key(Database* self, int tableId, const uint8_t* value, int valueLen,
                                        const char* keyExpression, int keyLength, int* outLen)
 {
@@ -444,6 +482,12 @@ static uint8_t* db_idx_materialize_key(Database* self, int tableId, const uint8_
     uint8_t* copy;
     if (outLen) *outLen = 0;
     if (!self || !value || valueLen <= 0) return NULL;
+    if (keyExpression && keyExpression[0] &&
+        db_idx_json_field_key(value, valueLen, keyExpression, &extracted, &elen)) {
+        if (keyLength > 0 && keyLength < elen) elen = keyLength;
+        if (outLen) *outLen = elen;
+        return extracted;
+    }
     if (keyExpression && keyExpression[0] &&
         Database_EvalIndexKey(self, tableId, keyExpression, value, valueLen, &extracted, &elen)) {
         if (keyLength > 0 && keyLength < elen) elen = keyLength;

@@ -4896,6 +4896,7 @@ internal sealed partial class PCodeProcessor
                     var areaNum = _dataSession.AllocateArea();
                     var spd = new Basic.Databases.Rdd.SpeedDriver(db, areaAlias);
                     spd._tableId = meta.Id;
+                    if (!string.IsNullOrEmpty(pkFieldName)) spd.PrimaryKeyField = pkFieldName;
                     // Registra alias/tabella nel MOTORE C: le funzioni FFI SPEED.* (ofx_speed_*)
                     // lavorano sul database corrente e risolvono l'alias da lì (§0bis).
                     spd.BindEngineTable();
@@ -5019,9 +5020,9 @@ internal sealed partial class PCodeProcessor
                     var goDirection = loc == (int)TokenKind.Top ? 1 : -1;
                     if (loc == (int)TokenKind.Top) sd._db!.GoTop(sd._tableId);
                     else sd._db!.GoBottom(sd._tableId);
-                    // SET FILTER/SET RELATION: storage puro senza effetto sulla navigazione prima
-                    // di questo fix — vedi commenti su SpeedApplyFilter/SpeedSyncChildRelation.
-                    SpeedApplyFilter(sd, goDirection);
+                    // Il filtro (`SPEED SET FILTER`) è applicato dal MOTORE C dentro go_top/skip;
+                    // qui resta solo la sincronizzazione del cursore figlio (SET RELATION).
+                    _ = goDirection;
                     SpeedSyncChildRelation(sd);
                 }
                 catch { }
@@ -5034,8 +5035,8 @@ internal sealed partial class PCodeProcessor
                 var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver; if (sd == null) break;
                 try
                 {
+                    // Filtro e navigazione li applica il motore C (gmb_db_speed_skip).
                     sd._db!.Skip(sd._tableId, count);
-                    SpeedApplyFilter(sd, count >= 0 ? 1 : -1);
                     SpeedSyncChildRelation(sd);
                 }
                 catch { }
@@ -5109,11 +5110,15 @@ internal sealed partial class PCodeProcessor
                 {
                     try
                     {
+                        // Indice VERO nel motore C (stessa strada di VM/C e C99Native): prima
+                        // PCode teneva solo un elenco di metadati e l'indice non esisteva.
                         var fieldName = SpeedPlainFieldName(keyExprConst) ?? indexName;
-                        if (!_speedIndexes.TryGetValue(sd._tableId, out var list))
-                            _speedIndexes[sd._tableId] = list = new List<(string, string)>();
-                        list.RemoveAll(e => e.Name.Equals(indexName, StringComparison.OrdinalIgnoreCase));
-                        list.Add((indexName, fieldName));
+                        sd.CreateIndex(new Basic.Databases.Rdd.DbOrderInfo
+                        {
+                            Name = indexName,
+                            KeyExpression = fieldName,
+                            KeyLength = 0,
+                        });
                     }
                     catch { }
                 }
@@ -5128,28 +5133,20 @@ internal sealed partial class PCodeProcessor
                 var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver;
                 if (sd != null)
                 {
-                    if (hasCondition && conditionConst is StringExpr macroExpr)
-                    {
-                        // Sintassi con stringa (macro o `TO ""`): valutata a runtime dal parser di
-                        // espressioni semplici già usato dai filtri ISAM. Una stringa VUOTA
-                        // significa "togli il filtro": prima cadeva nel ramo AST e installava un
-                        // predicato sempre falso, quindi `SPEED SET FILTER TO ""` non azzerava
-                        // nulla e la navigazione (GO BOTTOM con filtro, direzione -1) camminava
-                        // fino al BOF: `SPEED.EOF` rispondeva "falso" dopo BOTTOM + SKIP.
-                        var runtimeEval = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(macroExpr.Value);
-                        if (runtimeEval != null)
-                            _speedFilters[sd._tableId] = row => runtimeEval(null, row);
-                        else
-                            _speedFilters.Remove(sd._tableId);
-                    }
-                    else if (hasCondition && conditionConst is Expr condExpr)
-                    {
-                        _speedFilters[sd._tableId] = row => SpeedIsTrue(SpeedEvaluateExpr(condExpr, row));
-                    }
-                    else
-                    {
-                        _speedFilters.Remove(sd._tableId);
-                    }
+                    // Il predicato va al MOTORE C come testo (stessa strada di IL e VM/C):
+                    // la stringa vuota toglie il filtro. Prima PCode teneva un dizionario di
+                    // valutatori gestiti e applicava il filtro nei propri GO/SKIP — un secondo
+                    // motore di filtro, con `TO ""` che non azzerava nulla.
+                    string text = "";
+                    if (hasCondition)
+                        text = conditionConst switch
+                        {
+                            string s1 => s1,
+                            StringExpr se => se.Value,
+                            Expr e => ExprPlain.From(e),
+                            _ => "",
+                        };
+                    sd.SetFilter(string.IsNullOrWhiteSpace(text) ? null : text);
                 }
                 break;
             }
@@ -5220,28 +5217,55 @@ internal sealed partial class PCodeProcessor
                 var joinAlias = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var fromAlias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
 
-                // Campi del TYPE di destinazione (nome, symbolId) — pushati per PRIMI dal
-                // compilatore (in fondo allo stack) per la VM/C. Qui non servono: si
-                // consumano soltanto, per non lasciare residui sullo stack operandi.
+                // Campi del TYPE di destinazione (nome, symbolId), pushati per PRIMI: servono
+                // per espandere `SELECT *` e per avvolgere le righe risultato.
                 var destFieldCount = (int)PopNum(task);
-                for (int di = 0; di < destFieldCount; di++) { task.PopRef(); task.PopRef(); }
+                var destFields = new List<(string Name, int SymbolId)>();
+                for (int di = 0; di < destFieldCount; di++)
+                {
+                    var symId = (int)PopNum(task);
+                    var name = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                    destFields.Insert(0, (name, symId));
+                }
 
                 var fromSd = _dataSession.FindAlias(fromAlias) as Basic.Databases.Rdd.SpeedDriver;
-                var joinSd = !string.IsNullOrEmpty(joinAlias) ? _dataSession.FindAlias(joinAlias) as Basic.Databases.Rdd.SpeedDriver : null;
-                if (fromSd?._db != null)
+                var db = fromSd?._db;
+                if (db == null) { task.PushRef(new List<object?>()); break; }
+
+                // Piano nel formato del MOTORE C (gmb_speed_query.c): una sola semantica di
+                // query per le quattro gambe (prima PCode aveva un motore di query proprio).
+                var plan = new Basic.Databases.Speed.SpeedQueryPlan.Builder
                 {
-                    try
-                    {
-                        var resultRows = SpeedExecuteSelect(
-                            fromSd._db, fromAlias, fromSd._tableId,
-                            joinSd != null ? joinAlias : null, joinSd?._tableId ?? 0, joinLeftKeyExpr, joinRightFieldName,
-                            whereExpr, groupByExprs, havingExpr, orderBy, selectFields);
-                        var wrappedRows = SpeedWrapRowsForUdt(resultRows, fromSd);
-                        task.PushRef(wrappedRows.Select(r => (object?)r).ToList());
-                    }
-                    catch { task.PushRef(new List<object?>()); }
+                    From = fromAlias,
+                    Where = whereExpr is null ? "" : ExprPlain.FromQualified(whereExpr),
+                    Having = havingExpr is null ? "" : ExprPlain.FromQualified(havingExpr),
+                };
+                if (!string.IsNullOrEmpty(joinAlias))
+                {
+                    plan.Join = joinAlias;
+                    var left = joinLeftKeyExpr is null ? "" : ExprPlain.FromQualified(joinLeftKeyExpr);
+                    plan.JoinCondition = $"{left} = {joinAlias}.{joinRightFieldName}";
                 }
-                else task.PushRef(new List<object?>());
+                foreach (var g in groupByExprs) plan.Group(ExprPlain.FromQualified(g));
+                foreach (var (oExpr, desc) in orderBy) plan.Order(ExprPlain.FromQualified(oExpr), desc);
+                foreach (var (fExpr, fAlias) in selectFields)
+                {
+                    if (fExpr is StringExpr { Value: "*" })
+                    {
+                        foreach (var (name, _) in destFields) plan.Select($"{fromAlias}.{name}", name);
+                        continue;
+                    }
+                    var text = ExprPlain.FromQualified(fExpr);
+                    plan.Select(text, fAlias ?? SpeedPlainName(fExpr));
+                }
+
+                try
+                {
+                    var rows = db.SelectJson(plan.ToJson());
+                    var wrapped = SpeedWrapRowsForUdt(rows, destFields);
+                    task.PushRef(wrapped.Select(r => (object?)r).ToList());
+                }
+                catch { task.PushRef(new List<object?>()); }
                 break;
             }
             case SysCall.SPEED_CREATE_VIEW:

@@ -14,6 +14,14 @@ public class SpeedDriver : BaseDriver
     private byte[]? _currentValue;
     private Config.SpeedSchema? _schema;
 
+    /// <summary>
+    /// Nome del campo CHIAVE del record (clausola `INDEXED BY` di `SPEED USE`). È la chiave
+    /// del KV store: senza, `Append` usava il PRIMO campo dello schema e due record con lo
+    /// stesso primo campo (es. due ordini dello stesso cliente, con chiave `ID_Ordine`)
+    /// finivano sulla stessa chiave — il secondo sovrascriveva il primo, silenziosamente.
+    /// </summary>
+    public string? PrimaryKeyField { get; set; }
+
     /// <summary>Accesso al motore SPEED per le operazioni di configurazione (durabilità).</summary>
     public Database? Db => _db;
 
@@ -33,8 +41,8 @@ public class SpeedDriver : BaseDriver
     }
 
     /// <summary>Carica lo schema della tabella dal manifest e popola _fields (nomi+ordine).
-    /// Necessario per serializzare i record nel formato NATIVO del motore (SpeedMarshaller),
-    /// non JSON — altrimenti Delete/indici non riescono a deserializzare il vecchio record.</summary>
+    /// Serve al driver per mappare i campi della UDT sui nomi del record JSON
+    /// (vedi <see cref="SpeedRecordJson"/>).</summary>
     private void LoadSchema()
     {
         if (_db == null || _schema != null || _tableId <= 0) return;
@@ -103,6 +111,10 @@ public class SpeedDriver : BaseDriver
                 [])).Id;
             LoadSchema();
         }
+        if (string.IsNullOrEmpty(PrimaryKeyField) && _schema is not null
+            && !string.IsNullOrEmpty(_schema.PrimaryKey.Name)
+            && !_schema.PrimaryKey.Name.Equals("Id", StringComparison.OrdinalIgnoreCase))
+            PrimaryKeyField = _schema.PrimaryKey.Name;
         BindEngineTable();
         SyncCursorState();
     }
@@ -174,12 +186,15 @@ public class SpeedDriver : BaseDriver
         LoadSchema();
         if (_schema == null) return 0;
         var byName = FieldsToSchemaDict(fields);
-        var val = SpeedMarshaller.ToBytes(byName, _schema);
-        // Convenzione SPEED: il primo campo del record è la chiave primaria (USE INDEXED BY).
-        var keyVal = fields.Count > 0
-            ? fields.OrderBy(kv => kv.Key).First().Value?.ToString()
-            : null;
-        var key = System.Text.Encoding.UTF8.GetBytes(string.IsNullOrEmpty(keyVal) ? _recCount.ToString() : keyVal);
+        // Formato UNICO dei record = JSON per nome campo (vedi SpeedRecordJson): lo stesso
+        // scritto da VM/C, C99Native e PCodeVM, quindi filtri, indici e SELECT del motore C
+        // vedono i record di IL.
+        var val = SpeedRecordJson.ToBytes(byName, _schema);
+        // Chiave = campo dichiarato in `SPEED USE ... INDEXED BY <campo>`; in mancanza, il
+        // primo campo dello schema (convenzione storica del motore).
+        var keyName = !string.IsNullOrEmpty(PrimaryKeyField) ? PrimaryKeyField : _schema.Fields.FirstOrDefault()?.Name;
+        var keyVal = keyName is not null && byName.TryGetValue(keyName, out var first) ? first : null;
+        var key = SpeedRecordJson.KeyBytes(keyVal ?? (object)_recNo);
         _db.Set(_tableId, key, val);
         SyncCursorState();
         return _recNo;
@@ -237,8 +252,9 @@ public class SpeedDriver : BaseDriver
         if (_schema == null) return null;
         try
         {
-            var byName = SpeedMarshaller.FromBytes(_currentValue, _schema) as IReadOnlyDictionary<string, object?>;
-            if (byName is null) return null;
+            // Decodifica TIPIZZATA: i valori devono tornare nei tipi CLR che gli struct UDT
+            // si aspettano (`long` per LONG, `decimal` per CURRENCY, `bool` per BIT, …).
+            var byName = SpeedRecordJson.FromBytes(_currentValue, _schema);
             var result = new Dictionary<int, object?>();
             for (var i = 0; i < _fields.Length; i++)
                 if (byName.TryGetValue(_fields[i].Name, out var v)) result[i] = v;
@@ -253,7 +269,7 @@ public class SpeedDriver : BaseDriver
         LoadSchema();
         if (_schema == null) return;
         var byName = FieldsToSchemaDict(fields);
-        _currentValue = SpeedMarshaller.ToBytes(byName, _schema);
+        _currentValue = SpeedRecordJson.ToBytes(byName, _schema);
         _db.Set(_tableId, _currentKey, _currentValue);
         SyncCursorState();
     }

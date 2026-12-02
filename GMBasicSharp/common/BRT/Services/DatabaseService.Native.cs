@@ -1116,6 +1116,10 @@ public sealed partial class DatabaseService
             var meta = db.CreateTable(new Basic.Databases.Speed.Config.SpeedSchema(tableName, fields, pk, []));
 
             var driver = new Basic.Databases.Rdd.SpeedDriver(db, tableAlias);
+            // `INDEXED BY <campo>` è la CHIAVE del record: il driver la usa per comporre la
+            // chiave del KV store (vedi SpeedDriver.Append). Il manifest scritto dal motore C
+            // dichiara `PrimaryKey` = "Id" per ogni tabella, quindi non basta rileggerlo.
+            driver.PrimaryKeyField = pkName;
             driver.UseTable(meta.Id);
 
             var handle = NextHandle;
