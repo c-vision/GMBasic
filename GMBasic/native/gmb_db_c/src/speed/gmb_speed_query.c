@@ -112,6 +112,28 @@ static int sq_cmp(gmb_val_t a, gmb_val_t b) {
     return (sq_num(a) < sq_num(b)) ? -1 : (sq_num(a) > sq_num(b) ? 1 : 0);
 }
 
+/* Normalizza i campi STRING appena letti dal record: `STRING*N` è memorizzato
+ * RIEMPITO (`"A       "`), mentre i letterali BASIC non lo sono. Il facade C#
+ * trimma in lettura (SpeedRecordJson.Unwrap → TrimEnd), quindi la query C deve
+ * fare lo stesso, altrimenti `WHERE T.Cat = "A"` non trova nulla. Il dict è
+ * appena stato creato dal parser (nessuna condivisione): si può accorciare in
+ * place, terminatore compreso. */
+static void sq_trim_record(gmb_dict_t* d)
+{
+    size_t i;
+    if (!d) return;
+    for (i = 0; i < d->count; i++) {
+        gmb_val_t* v = &d->items[i].value;
+        size_t n;
+        if (v->kind != GMB_TYPE_STRING || !v->v_string.data) continue;
+        n = v->v_string.length;
+        while (n > 0 && (v->v_string.data[n - 1] == ' ' || v->v_string.data[n - 1] == '\0')) n--;
+        if (n == v->v_string.length) continue;
+        v->v_string.data[n] = 0;
+        v->v_string.length = n;
+    }
+}
+
 /* ── scansione di una tabella: ogni record JSON → dict qualificato con alias ── */
 static void sq_qualify(gmb_dict_t* d, const char* alias) {
     size_t i, n;
@@ -154,6 +176,7 @@ static void sq_scan(Database* db, int tableId, const char* alias, sq_rows_t* out
                 memcpy(js, val, (size_t)vlen); js[vlen] = 0;
                 d = sq_rows_add(out);
                 gmb_json_parse_to_dict(js, d);
+                sq_trim_record(d);
                 sq_qualify(d, alias);
                 free(js);
             }
@@ -291,6 +314,131 @@ static int sq_order_cmp(gmb_dict_t* a, gmb_dict_t* b, const char** exprs, const 
     return 0;
 }
 
+/* ── Pianificatore: uguaglianza su campo indicizzato ────────────────────────
+ * Riconosce il predicato `[Alias.]Campo = <letterale>` (stringa fra virgolette o
+ * numero) e, se la tabella ha un indice secondario su quel campo, legge SOLO le
+ * entry di quel valore (`Database_ScanRange` sul prefisso) invece di scansionare
+ * tutta la tabella. Il WHERE viene comunque riapplicato dopo: se il predicato è
+ * più complesso (AND/OR, altri operatori) la funzione rinuncia e si torna allo
+ * scan completo. Senza questo, un indice non veniva usato MAI dalle query. */
+
+static int sq_is_ident_start(int c) { return isalpha(c) || c == '_'; }
+static int sq_is_ident(int c) { return isalnum(c) || c == '_'; }
+
+/* where = `[alias.]campo = valore` → 1 se riconosciuto. `*aliasOut` vuoto se il
+ * campo non era qualificato. */
+static int sq_parse_eq(const char* where, char* aliasOut, int aliasCap,
+                       char* fieldOut, int fieldCap, char* valOut, int valCap)
+{
+    const char* p = where;
+    int n;
+    if (aliasOut && aliasCap) aliasOut[0] = 0;
+    if (fieldOut && fieldCap) fieldOut[0] = 0;
+    if (valOut && valCap) valOut[0] = 0;
+    if (!where || !fieldOut || !valOut) return 0;
+    while (*p == ' ' || *p == '\t') p++;
+    if (!sq_is_ident_start((unsigned char)*p)) return 0;
+    n = 0;
+    while (sq_is_ident((unsigned char)*p)) {
+        if (n + 1 < (aliasOut ? aliasCap : 0)) { aliasOut[n] = *p; n++; }
+        p++;
+    }
+    if (aliasOut) aliasOut[n < aliasCap ? n : aliasCap - 1] = 0;
+    if (*p == '.') {
+        /* alias.campo: l'ident letto è l'ALIAS, il campo viene dopo */
+        char alias[64];
+        snprintf(alias, sizeof(alias), "%s", aliasOut ? aliasOut : "");
+        p++;
+        if (!sq_is_ident_start((unsigned char)*p)) return 0;
+        n = 0;
+        while (sq_is_ident((unsigned char)*p)) {
+            if (n + 1 < fieldCap) fieldOut[n] = *p, n++;
+            p++;
+        }
+        fieldOut[n] = 0;
+        if (aliasOut) snprintf(aliasOut, (size_t)aliasCap, "%s", alias);
+    } else {
+        /* nudo: era il CAMPO */
+        snprintf(fieldOut, (size_t)fieldCap, "%s", aliasOut ? aliasOut : "");
+        if (aliasOut) aliasOut[0] = 0;
+    }
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p != '=') return 0;
+    p++;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p == '"' || *p == '\'') {
+        char q = *p++;
+        n = 0;
+        while (*p && *p != q) {
+            char c = *p++;
+            if (c == '\\' && *p) c = *p++;
+            if (n + 1 < valCap) valOut[n++] = c;
+        }
+        if (*p != q) return 0;
+        p++;
+    } else {
+        n = 0;
+        while (*p && *p != ' ' && *p != '\t' && *p != ')' && *p != ')' ) {
+            if (n + 1 < valCap) valOut[n++] = *p;
+            p++;
+        }
+    }
+    valOut[n < valCap ? n : valCap - 1] = 0;
+    while (*p == ' ' || *p == '\t') p++;
+    if (*p) return 0;   /* AND/OR/altro: predicato non elementare */
+    return fieldOut[0] && valOut[0];
+}
+
+/* Scan della tabella usando l'indice sul campo del predicato.
+ * Ritorna 1 se l'indice è stato usato (anche con 0 righe), 0 se non applicabile. */
+static int sq_scan_indexed(Database* db, int tableId, const char* alias,
+                           const char* where, sq_rows_t* out)
+{
+    char qAlias[64], field[64], val[256];
+    uint8_t *start = NULL, *end = NULL, *k = NULL, *v = NULL;
+    int sl = 0, el = 0, kl = 0, vl = 0;
+    int idxId;
+    DatabaseScan* sc;
+    if (!db || !where || !where[0]) return 0;
+    if (!sq_parse_eq(where, qAlias, (int)sizeof(qAlias), field, (int)sizeof(field), val, (int)sizeof(val)))
+        return 0;
+    if (qAlias[0] && strcasecmp(qAlias, alias) != 0) return 0;
+    idxId = Database_FindSecondaryIndexField(db, tableId, field, NULL, 0, NULL);
+    if (idxId < 0) return 0;
+    if (!Database_IndexPrefixFromText(val, (int)strlen(val), &start, &sl, &end, &el)) return 0;
+    sc = Database_ScanRange(db, idxId, start, sl, end, el);
+    free(start);
+    free(end);
+    if (!sc) return 0;   /* niente range: si torna alla scansione */
+    while (Database_ScanNext(sc, &k, &kl, &v, &vl)) {
+        if (v && vl > 0) {
+            uint8_t* rec = NULL;
+            int rlen = 0;
+            if (Database_Get(db, tableId, v, vl, &rec, &rlen) && rec && rlen > 0) {
+                char* js = (char*)malloc((size_t)rlen + 1);
+                if (js) {
+                    gmb_dict_t* d;
+                    memcpy(js, rec, (size_t)rlen);
+                    js[rlen] = 0;
+                    d = sq_rows_add(out);
+                    gmb_json_parse_to_dict(js, d);
+                    sq_trim_record(d);
+                    sq_qualify(d, alias);
+                    free(js);
+                }
+            }
+            free(rec);
+        }
+        free(k); free(v);
+        k = NULL; v = NULL;
+    }
+    Database_ScanDispose(sc);
+    /* Zero righe dall'indice: si RIPETE con lo scan completo. Così una differenza
+     * di forma fra il letterale e il testo indicizzato (numeri con formati diversi,
+     * indici non aggiornati) costa prestazioni, mai righe mancanti. */
+    return out->n > 0;
+}
+
 int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
@@ -361,7 +509,10 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
     }
 
     sq_rows_init(&rows); sq_rows_init(&joined); sq_rows_init(&result);
-    sq_scan(db, fromTable, fromAlias, &rows);
+    /* Piano: se il WHERE è un'uguaglianza su un campo INDICIZZATO si legge solo
+     * quel valore; altrimenti (o con JOIN) scansione completa. */
+    if (joinAlias[0] || !sq_scan_indexed(db, fromTable, fromAlias, where, &rows))
+        sq_scan(db, fromTable, fromAlias, &rows);
 
     if (joinAlias[0] && joinTable >= 0) {
         sq_rows_t right;

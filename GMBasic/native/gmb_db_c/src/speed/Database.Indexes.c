@@ -464,8 +464,15 @@ static int db_idx_json_field_key(const uint8_t* value, int valueLen, const char*
     v = gmb_dict_get(d, field);
     text = gmb_val_to_text(v);
     if (text.data && text.length > 0) {
-        *out = (uint8_t*)malloc(text.length);
-        if (*out) { memcpy(*out, text.data, text.length); *outLen = (int)text.length; ok = 1; }
+        /* STRING*N: il record porta il campo RIEMPITO (`"A       "`), mentre il
+         * letterale del WHERE non lo è (`"A"`). La chiave d'indice si costruisce
+         * senza spazi/NUL finali, come fa il facade C# in lettura (TrimEnd). */
+        size_t tl = text.length;
+        while (tl > 0 && (text.data[tl - 1] == ' ' || text.data[tl - 1] == '\0')) tl--;
+        if (tl > 0) {
+            *out = (uint8_t*)malloc(tl);
+            if (*out) { memcpy(*out, text.data, tl); *outLen = (int)tl; ok = 1; }
+        }
     }
     gmb_string_free(&text);
     gmb_dict_free(&d);
@@ -511,17 +518,109 @@ static uint8_t* db_idx_materialize_key(Database* self, int tableId, const uint8_
     return copy;
 }
 
+/* ── Layout delle chiavi d'indice: chiave 0x00 0x00 pk ───────────────────────
+ * La tabella-indice è una tabella SPEED come le altre e tiene UNA entry per RECORD:
+ * la chiave deve quindi contenere anche la primary key. Il layout storico usava la
+ * sola chiave (`Database_Set(indexTable, chiave, pk)`), quindi i record con lo
+ * stesso valore si SOVRASCRIVEVANO: un indice su un campo non unico perdeva righe e
+ * un WHERE indicizzato restituiva una riga invece di N.
+ * Formato: escape(chiave) || 0x00 0x00 || pk, escape: 0x00 -> 0x00 0x01.
+ * Il terminatore rende il prefisso univoco; il range [prefisso, prefisso||0x01)
+ * seleziona esattamente le entry di quel valore. */
+#define IDX_LAYOUT_MULTI 2
+
+static int idx_esc_len(const uint8_t* k, int n)
+{
+    int i, len = 0;
+    for (i = 0; i < n; i++) len += (k[i] == 0) ? 2 : 1;
+    return len;
+}
+
+/* escape di `k` in `out`; ritorna la lunghezza scritta, -1 se non ci sta. */
+static int idx_esc_into(const uint8_t* k, int n, uint8_t* out, int cap)
+{
+    int i, o = 0;
+    for (i = 0; i < n; i++) {
+        if (k[i] == 0) {
+            if (o + 2 > cap) return -1;
+            out[o++] = 0; out[o++] = 1;
+        } else {
+            if (o + 1 > cap) return -1;
+            out[o++] = k[i];
+        }
+    }
+    return o;
+}
+
+/* entry = escape(chiave) || 0x00 0x00 || pk */
+static uint8_t* idx_compose(const uint8_t* key, int keyLen, const uint8_t* pk, int pkLen, int* outLen)
+{
+    uint8_t* out;
+    int el, o;
+    if (outLen) *outLen = 0;
+    if (!key || keyLen <= 0 || !pk || pkLen <= 0) return NULL;
+    el = idx_esc_len(key, keyLen);
+    out = (uint8_t*)malloc((size_t)el + 2 + (size_t)pkLen);
+    if (!out) return NULL;
+    o = idx_esc_into(key, keyLen, out, el);
+    if (o < 0) { free(out); return NULL; }
+    out[o++] = 0; out[o++] = 0;
+    memcpy(out + o, pk, (size_t)pkLen);
+    o += pkLen;
+    if (outLen) *outLen = o;
+    return out;
+}
+
+/* prefisso = escape(chiave) || 0x00 0x00 ; fine = escape(chiave) || 0x00 0x01 */
+static int idx_prefix_range(const uint8_t* key, int keyLen,
+                            uint8_t** start, int* startLen, uint8_t** end, int* endLen)
+{
+    uint8_t *s, *e;
+    int el, o;
+    if (start) *start = NULL;
+    if (end) *end = NULL;
+    if (startLen) *startLen = 0;
+    if (endLen) *endLen = 0;
+    if (!key || keyLen <= 0) return 0;
+    el = idx_esc_len(key, keyLen);
+    s = (uint8_t*)malloc((size_t)el + 2);
+    e = (uint8_t*)malloc((size_t)el + 2);
+    if (!s || !e) { free(s); free(e); return 0; }
+    o = idx_esc_into(key, keyLen, s, el);
+    if (o < 0) { free(s); free(e); return 0; }
+    memcpy(e, s, (size_t)o);
+    s[o] = 0; s[o + 1] = 0;
+    e[o] = 0; e[o + 1] = 1;
+    if (start) *start = s; else free(s);
+    if (startLen) *startLen = o + 2;
+    if (end) *end = e; else free(e);
+    if (endLen) *endLen = o + 2;
+    return 1;
+}
+
 static void db_idx_write_entry(Database* self, int indexTableId, const uint8_t* indexKey, int indexKeyLen,
                               const uint8_t* pk, int pkLen)
 {
+    uint8_t* entry;
+    int elen = 0;
     if (!self || !indexKey || indexKeyLen <= 0 || !pk || pkLen <= 0) return;
-    Database_Set(self, indexTableId, indexKey, indexKeyLen, pk, pkLen);
+    entry = idx_compose(indexKey, indexKeyLen, pk, pkLen, &elen);
+    if (!entry) return;
+    Database_Set(self, indexTableId, entry, elen, pk, pkLen);
+    free(entry);
 }
 
-static void db_idx_write_delete(Database* self, int indexTableId, const uint8_t* indexKey, int indexKeyLen)
+static void db_idx_write_delete(Database* self, int indexTableId, const uint8_t* indexKey, int indexKeyLen,
+                               const uint8_t* pk, int pkLen)
 {
+    uint8_t* entry;
+    int elen = 0;
     if (!self || !indexKey || indexKeyLen <= 0) return;
-    Database_Delete(self, indexTableId, indexKey, indexKeyLen);
+    if (!pk || pkLen <= 0) { Database_Delete(self, indexTableId, indexKey, indexKeyLen); return; }
+    entry = idx_compose(indexKey, indexKeyLen, pk, pkLen, &elen);
+    if (!entry) return;
+    Database_Delete(self, indexTableId, entry, elen);
+    free(entry);
 }
 
 void Database_MaintainSecondaryIndexesOnPut(Database* self, int tableId,
@@ -542,7 +641,7 @@ void Database_MaintainSecondaryIndexesOnPut(Database* self, int tableId,
         if (!db_idx_resolve(self, tableId, iname, &indexTableId)) continue;
         if (oldVal && oldLen > 0) {
             k = db_idx_materialize_key(self, tableId, oldVal, oldLen, expr, keyLength, &klen);
-            if (k) { db_idx_write_delete(self, indexTableId, k, klen); free((void*)k); }
+            if (k) { db_idx_write_delete(self, indexTableId, k, klen, pk, pkLen); free((void*)k); }
         }
         k = db_idx_materialize_key(self, tableId, newVal, newLen, expr, keyLength, &klen);
         if (k) { db_idx_write_entry(self, indexTableId, k, klen, pk, pkLen); free((void*)k); }
@@ -554,8 +653,6 @@ void Database_MaintainSecondaryIndexesOnDelete(Database* self, int tableId,
                                                const uint8_t* oldVal, int oldLen)
 {
     int n, i;
-    (void)pk;
-    (void)pkLen;
     if (!self || !oldVal || oldLen <= 0 || !Database_IsMainDataTable(self, tableId)) return;
     n = Manifest_SecondaryKeyCount(Database_GetManifest(self), tableId);
     for (i = 0; i < n; i++) {
@@ -567,7 +664,7 @@ void Database_MaintainSecondaryIndexesOnDelete(Database* self, int tableId,
             continue;
         if (!db_idx_resolve(self, tableId, iname, &indexTableId)) continue;
         k = db_idx_materialize_key(self, tableId, oldVal, oldLen, expr, keyLength, &klen);
-        if (k) { db_idx_write_delete(self, indexTableId, k, klen); free((void*)k); }
+        if (k) { db_idx_write_delete(self, indexTableId, k, klen, pk, pkLen); free((void*)k); }
     }
 }
 
@@ -607,6 +704,123 @@ int Database_CreateSecondaryIndex(Database* self, int mainTableId, const char* i
     }
     Manifest_Save(man);
     return indexTableId;
+}
+
+/* ── Ricostruzione degli indici scritti col layout storico ───────────────────
+ * Un DB creato prima del layout multi-entry ha tabelle-indice con una entry per
+ * valore (duplicati persi): si svuotano e si ricostruiscono dalla tabella principale,
+ * poi si marca `KeyLayout = 2` nel manifest. Costa O(righe) UNA volta per database. */
+int Database_MigrateIndexLayout(Database* self)
+{
+    Manifest* man;
+    int n, t, changed = 0;
+    if (!self || !(man = Database_GetManifest(self))) return 0;
+    n = Manifest_TableCount(man);
+    for (t = 0; t < n; t++) {
+        int id = 0, secN, s;
+        char tname[128];
+        if (!Manifest_GetTableIdAt(man, t, &id) || id <= 0) continue;
+        if (!Manifest_TryGetTable(man, id, tname, (int)sizeof(tname))) continue;
+        if (db_idx_is_index_name(tname)) continue;
+        secN = Manifest_SecondaryKeyCount(man, id);
+        for (s = 0; s < secN; s++) {
+            char iname[64], expr[64], idxName[256];
+            int keyLength = 0, idxId = 0;
+            if (!Manifest_GetSecondaryKey(man, id, s, iname, (int)sizeof(iname),
+                                          expr, (int)sizeof(expr), &keyLength))
+                continue;
+            if (Manifest_SecondaryKeyLayout(man, id, s) >= IDX_LAYOUT_MULTI) continue;
+            Manifest_IndexTableName(tname, iname, idxName, (int)sizeof(idxName));
+            if (Manifest_TryGetTableByName(man, idxName, &idxId) && idxId > 0) {
+                DatabaseScan* sc = Database_Scan(self, idxId);
+                if (sc) {
+                    uint8_t* k = NULL; int kl = 0;
+                    uint8_t* v = NULL; int vl = 0;
+                    while (Database_ScanNext(sc, &k, &kl, &v, &vl)) {
+                        Database_Delete(self, idxId, k, kl);
+                        free(k); free(v);
+                        k = NULL; v = NULL;
+                    }
+                    Database_ScanDispose(sc);
+                }
+                sc = Database_Scan(self, id);
+                if (sc) {
+                    uint8_t* k = NULL; int kl = 0;
+                    uint8_t* v = NULL; int vl = 0;
+                    while (Database_ScanNext(sc, &k, &kl, &v, &vl)) {
+                        if (v && vl > 0) {
+                            int ikl = 0;
+                            uint8_t* ik = db_idx_materialize_key(self, id, v, vl, expr, keyLength, &ikl);
+                            if (ik) { db_idx_write_entry(self, idxId, ik, ikl, k, kl); free(ik); }
+                        }
+                        free(k); free(v);
+                        k = NULL; v = NULL;
+                    }
+                    Database_ScanDispose(sc);
+                }
+            }
+            Manifest_SetSecondaryKeyLayout(man, id, s, IDX_LAYOUT_MULTI);
+            changed = 1;
+        }
+    }
+    if (changed) Manifest_Save(man);
+    return changed;
+}
+
+/* Tabella-indice secondaria sul campo `field` (nome del campo o espressione
+ * dell'indice): -1 se non esiste. Usata dal pianificatore di query. */
+int Database_FindSecondaryIndexField(Database* self, int tableId, const char* field,
+                                     char* nameOut, int nameCap, int* indexTableId)
+{
+    Manifest* man;
+    char tname[128], idxName[256];
+    int secN, s, idxId = 0;
+    if (indexTableId) *indexTableId = -1;
+    if (nameOut && nameCap) nameOut[0] = 0;
+    if (!self || !field || !field[0] || !(man = Database_GetManifest(self))) return -1;
+    if (!Manifest_TryGetTable(man, tableId, tname, (int)sizeof(tname))) return -1;
+    secN = Manifest_SecondaryKeyCount(man, tableId);
+    for (s = 0; s < secN; s++) {
+        char iname[64], expr[64];
+        if (!Manifest_GetSecondaryKey(man, tableId, s, iname, (int)sizeof(iname),
+                                      expr, (int)sizeof(expr), NULL))
+            continue;
+        if (gmb_strcasecmp(expr, field) != 0) continue;
+        Manifest_IndexTableName(tname, iname, idxName, (int)sizeof(idxName));
+        if (!Manifest_TryGetTableByName(man, idxName, &idxId) || idxId <= 0) return -1;
+        if (nameOut && nameCap) snprintf(nameOut, (size_t)nameCap, "%s", iname);
+        if (indexTableId) *indexTableId = idxId;
+        return idxId;
+    }
+    return -1;
+}
+
+/* Range di prefisso per un valore di chiave TESTUALE: [start, end) seleziona le
+ * entry dell'indice con quel valore, qualunque sia la primary key. */
+int Database_IndexPrefixFromText(const char* text, int textLen,
+                                 uint8_t** start, int* startLen, uint8_t** end, int* endLen)
+{
+    if (!text || textLen <= 0) return 0;
+    return idx_prefix_range((const uint8_t*)text, textLen, start, startLen, end, endLen);
+}
+
+/* Chiave LOGICA (senza suffisso pk) di una entry d'indice: */
+int Database_IndexKeyFromEntry(const uint8_t* entry, int entryLen, const uint8_t** key, int* keyLen)
+{
+    int i;
+    if (key) *key = NULL;
+    if (keyLen) *keyLen = 0;
+    if (!entry || entryLen <= 0) return 0;
+    for (i = 0; i + 1 < entryLen; i++) {
+        if (entry[i] == 0 && entry[i + 1] == 0) {
+            if (key) *key = entry;
+            if (keyLen) *keyLen = i;   /* ancora con l'escape: il chiamante lo toglie */
+            return 1;
+        }
+    }
+    if (key) *key = entry;
+    if (keyLen) *keyLen = entryLen;
+    return 1;
 }
 
 static int db_idx_append_err(char* msg, int cap, const char* add)

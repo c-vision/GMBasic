@@ -577,6 +577,10 @@ int Manifest_ReplaceAllSstAfterMajorCompact(Manifest* self, int tableId, int des
 int Manifest_AddSecondaryIndex(Manifest* self, const char* mainTableName, const char* indexName,
                                const char* keyExpression, int keyLength);
 int Manifest_SecondaryKeyCount(const Manifest* self, int tableId);
+/* Layout delle chiavi di un indice secondario (0 = storico, 2 = multi-entry
+ * `chiave 0x00 0x00 pk`: più record con lo stesso valore di chiave convivono). */
+int Manifest_SecondaryKeyLayout(const Manifest* self, int tableId, int i);
+int Manifest_SetSecondaryKeyLayout(Manifest* self, int tableId, int i, int layout);
 int Manifest_GetSecondaryKey(const Manifest* self, int tableId, int i,
                              char* nameOut, int nameCap, char* exprOut, int exprCap, int* keyLength);
 void Manifest_IndexTableName(const char* mainTableName, const char* indexName, char* out, int cap);
@@ -666,6 +670,18 @@ void Database_AdjustRowCountOnDelete(Database* self, int tableId, const uint8_t*
 int Database_ForceCompactTable(Database* self, const char* tableName);
 int Database_CompactAll(Database* self);
 int Database_CollectGarbage(Database* self);
+/* Migra le tabelle-indice dal layout storico (una entry per valore, duplicati
+ * sovrascritti) al layout multi-entry `chiave 0x00 0x00 pk`. Ritorna 1 se ha
+ * ricostruito qualcosa. Da chiamare in Database_Open. */
+int Database_MigrateIndexLayout(Database* self);
+/* Pianificatore di query: tabella-indice sul campo `field` (-1 se non c'e') e
+ * range di prefisso [start,end) per un valore di chiave testuale. */
+int Database_FindSecondaryIndexField(Database* self, int tableId, const char* field,
+                                     char* nameOut, int nameCap, int* indexTableId);
+int Database_IndexPrefixFromText(const char* text, int textLen,
+                                 uint8_t** start, int* startLen, uint8_t** end, int* endLen);
+int Database_IndexKeyFromEntry(const uint8_t* entry, int entryLen,
+                               const uint8_t** key, int* keyLen);
 int Database_CreateSecondaryIndex(Database* self, int mainTableId, const char* indexName,
                                   const char* keyExpression, int keyLength);
 int Database_ValidateIntegrity(Database* self, char* message, int messageCap);
