@@ -681,68 +681,15 @@ void Database_MaintainSecondaryIndexesOnDelete(Database* self, int tableId,
                                                const uint8_t* oldVal, int oldLen);
 int Database_Indexes_SelfCheck(void);
 
-#define QueryOptimizer_MaxEqualities 8
-typedef struct QueryOptimizerParsedEquality {
-    char FieldName[64];
-    char TableAlias[64];
-    char RawValue[256];
-} QueryOptimizerParsedEquality;
-typedef struct QueryOptimizerIndexAccessPlan {
-    char IndexName[64];
-    int IsPrimaryKey;
-    int EstimatedSstFiles;
-    int64_t EstimatedRows;
-} QueryOptimizerIndexAccessPlan;
-int QueryOptimizer_TryParseSimpleEquality(const char* expression, const char* expectedTableAlias,
-                                          QueryOptimizerParsedEquality* out);
-int QueryOptimizer_TryParseCompoundAndEqualities(const char* expression, const char* expectedTableAlias,
-                                                 QueryOptimizerParsedEquality* out, int cap, int* nOut);
-int QueryOptimizer_PredicateMatchesIndex(const char* fieldName, const char* indexName, const char* keyExpression);
-void QueryOptimizer_CoerceLiteral(const char* rawValue, char* out, int cap);
-int QueryOptimizer_SelectBestIndex(const Manifest* manifest, int tableId,
-                                   const QueryOptimizerParsedEquality* predicates, int predicateN,
-                                   const char* hintFieldName, QueryOptimizerIndexAccessPlan* out);
-int QueryOptimizer_ResolveJoinIndex(const Manifest* manifest, int tableId, const char* joinFieldName,
-                                    char* indexNameOut, int cap);
-int Database_TrySeekIndexedEquality(Database* self, int tableId, const char* whereClause,
-                                    uint8_t** value, int* valueLen);
-int QueryOptimizer_SelfCheck(void);
 
+/* Righe/celle usate dall'hook dell'evaluator di chiave d'indice
+ * (`Database_EvalIndexKey` → `Database_SetIndexKeyEvaluator`). Il VECCHIO piano di
+ * query C (`QueryPlan`/`QueryResult` + `Database_ExecuteQuery*`/`QueryPlan_*`,
+ * port 1:1 della C# `Database.ExecuteQuery`) è stato RIMOSSO il 2026-12-02: la
+ * query SPEED la esegue `gmb_speed_query.c` (gmb_db_speed_select), unico motore
+ * per le quattro gambe. `QueryPlan.c`/`QueryOptimizer.c` erano codice portato e
+ * mai raggiunto. */
 #define QUERYPLAN_MAX_PROJ 16
-#define QUERYPLAN_MAX_ORDER 4
-#define QUERYPLAN_MAX_GROUP 4
-typedef struct QueryProjection {
-    char ExpressionString[64];
-    char Alias[64];
-} QueryProjection;
-typedef struct QuerySource {
-    char TableName[128];
-    char Alias[64];
-} QuerySource;
-typedef struct QueryJoin {
-    int Present;
-    QuerySource RightSource;
-    char LeftKeyExpressionString[64];
-    char RightIndexName[64];
-} QueryJoin;
-typedef struct QueryOrderBy {
-    char ExpressionString[64];
-    int Descending;
-} QueryOrderBy;
-typedef struct QueryPlan {
-    QueryProjection Projections[QUERYPLAN_MAX_PROJ];
-    int ProjectionN;
-    char DestinationVariableName[64];
-    char DestinationUdtName[64];
-    QuerySource FromSource;
-    QueryJoin JoinClause;
-    char WhereClauseString[256];
-    char GroupByClauseStrings[QUERYPLAN_MAX_GROUP][64];
-    int GroupByN;
-    char HavingClauseString[256];
-    QueryOrderBy OrderByClauses[QUERYPLAN_MAX_ORDER];
-    int OrderByN;
-} QueryPlan;
 typedef struct QueryResultCell {
     char Alias[64];
     uint8_t* Bytes;
@@ -754,14 +701,11 @@ typedef struct QueryResultRow {
     uint8_t* PrimaryKey;
     int PrimaryKeyLen;
 } QueryResultRow;
-typedef struct QueryResult {
-    QueryResultRow* Rows;
-    int N;
-} QueryResult;
 
-/* C#: Basic.Databases.Speed.ExpressionEvaluator
- * (string expressionString, Dictionary<string, object?> rowContext) → object?
- * Dummy = hook SPEED (default evaluator). Il body è gmb_expr_eval_filter. */
+/* C#: Basic.Databases.Speed.ExpressionEvaluator — hook per la CHIAVE d'indice
+ * (string expressionString, Dictionary<string,object?> rowContext) → object?.
+ * Resta: `Database_EvalIndexKey` lo usa per calcolare la chiave di un indice
+ * secondario da un record. */
 typedef struct SpeedEvalValue {
     int isNull;
     int isBool;
@@ -783,18 +727,6 @@ int SpeedExpressionEvaluator_Dummy(const char* expressionString,
                                    SpeedEvalValue* out);
 void Database_SetIndexKeyEvaluator(Database* self, int mainTableId,
                                    SpeedExpressionEvaluator evaluator, void* evalUser);
-
-void QueryPlan_Init(QueryPlan* plan);
-int QueryPlan_AddProjection(QueryPlan* plan, const char* expression, const char* alias);
-void QueryResult_Dispose(QueryResult* result);
-int Database_ExecuteQuery(Database* self, const QueryPlan* plan, QueryResult* out);
-int Database_ExecuteQueryEval(Database* self, const QueryPlan* plan,
-                              SpeedExpressionEvaluator evaluator, void* evalUser,
-                              QueryResult* out);
-int Database_RefreshView(Database* self, const char* viewName, const QueryPlan* plan);
-int Database_RefreshViewEval(Database* self, const char* viewName, const QueryPlan* plan,
-                             SpeedExpressionEvaluator evaluator, void* evalUser);
-int QueryPlan_SelfCheck(void);
 
 typedef enum SpeedDataTypeKind {
     SpeedDataType_Unknown = 0,

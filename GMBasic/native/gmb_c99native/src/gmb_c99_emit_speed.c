@@ -442,14 +442,34 @@ static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int req
         { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iOrderBy + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
         sb_put(plan, "]");
     }
-    /* select: campi [expr] [AS alias], separati da AS (le virgole non sopravvivono al parser) */
+    /* select: campi [expr] [AS alias]. Il parser C consegna ogni espressione come UN
+     * argomento (le virgole non sopravvivono), quindi:
+     *  - se nella regione c'è almeno un `AS`, si raggruppa per AS (comportamento storico:
+     *    `expr AS alias` può occupare più argomenti, es. `Cli.Nome AS N`);
+     *  - se NON c'è nessun `AS`, ogni argomento è un campo a sé. Prima si prendeva l'intera
+     *    regione come un'unica espressione e `sp_args_text` CONCATENAVA i campi
+     *    (`SELECT ID, Nome` → "IDNome"), rendendo inutilizzabile anche il piano di
+     *    `SPEED CREATE VIEW … AS SELECT ID, Nome`. */
     {
         int hi = (iInto >= 0) ? iInto : na;
         int star = (hi == 1 && a[0] && a[0]->kind == GMB_EXPR_VAR && a[0]->var && strcmp(a[0]->var, "*") == 0);
+        int hasAs = 0;
+        for (i = 0; i < hi; i++)
+            if (a[i] && a[i]->kind == GMB_EXPR_VAR && a[i]->var && strcasecmp(a[i]->var, "AS") == 0) { hasAs = 1; break; }
         sb_put(plan, ",\"star\":");
         sb_put(plan, star ? "true" : "false");
         sb_put(plan, ",\"selE\":[");
-        {
+        if (!hasAs) {
+            int first = 1;
+            for (i = 0; i < hi; i++) {
+                sb_t t; memset(&t, 0, sizeof(t));
+                sp_args_text(&t, a, i, i + 1);
+                if (!first) sb_put(plan, ",");
+                sp_json_str(plan, t.s ? t.s : "");
+                free(t.s);
+                first = 0;
+            }
+        } else {
             int lo = 0, first = 1;
             for (i = 0; i <= hi; i++) {
                 int isAs = (i < hi && a[i] && a[i]->kind == GMB_EXPR_VAR && a[i]->var && strcasecmp(a[i]->var, "AS") == 0);
@@ -466,7 +486,17 @@ static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int req
             }
         }
         sb_put(plan, "],\"selA\":[");
-        {
+        if (!hasAs) {
+            int first = 1;
+            for (i = 0; i < hi; i++) {
+                sb_t t; memset(&t, 0, sizeof(t));
+                sp_args_text(&t, a, i, i + 1);
+                if (!first) sb_put(plan, ",");
+                sp_json_str(plan, t.s ? t.s : "");
+                free(t.s);
+                first = 0;
+            }
+        } else {
             int lo = 0, first = 1;
             for (i = 0; i <= hi; i++) {
                 int isAs = (i < hi && a[i] && a[i]->kind == GMB_EXPR_VAR && a[i]->var && strcasecmp(a[i]->var, "AS") == 0);
@@ -481,6 +511,37 @@ static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int req
     }
     sb_put(plan, "}");
     return 1;
+}
+
+/* Popola l'array INTO (<arrName>) con le righe del piano già eseguito: emette il codice
+ * che chiama gmb_db_speed_select, converte l'array JSON e riempie le istanze UDT. Usato da
+ * SPEED SELECT ... INTO e da SPEED CREATE VIEW ... AS SELECT ... INTO. */
+static void sp_emit_into(ctx_t* c, const char* planEsc, const char* arrName, struct cls_info* ci)
+{
+    ind(c); sb_put(&c->out, "{ gmb_string_t _sp_js = gmb_string_alloc(\"\");\n");
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_select(gmb_db_current_speed(), \"%s\", &_sp_js);\n", planEsc);
+    ind(c); sb_put(&c->out, "gmb_val_t _sp_arr = gmb_json_parse(_sp_js.data ? _sp_js.data : \"[]\");\n");
+    ind(c); sb_put(&c->out, "gmb_list_t _sp_l = gmb_val_as_list(_sp_arr);\n");
+    ind(c); sb_printf(&c->out, "%s_len = (gmb_int_t)_sp_l.count;\n", arrName);
+    ind(c); sb_printf(&c->out, "%s = (gmb_val_t*)realloc(%s, (size_t)(_sp_l.count > 0 ? _sp_l.count : 1) * sizeof(gmb_val_t));\n", arrName, arrName);
+    ind(c); sb_put(&c->out, "{ size_t _sp_i; for (_sp_i = 0; _sp_i < _sp_l.count; _sp_i++) {\n");
+    ind(c); sb_put(&c->out, "  gmb_dict_t* _sp_rd = (gmb_dict_t*)(((gmb_obj_t*)_sp_l.items[_sp_i].v_ptr)->data);\n");
+    ind(c); sb_printf(&c->out, "  %s[_sp_i] = gmb_make_val_obj(gmb_obj_new_typed(calloc(1, sizeof(gmb_obj_%s)), \"%s\"));\n", arrName, ci->name, ci->name);
+    {
+        char base[128];
+        snprintf(base, sizeof(base), "%s[_sp_i]", arrName);
+        for (int i = 0; i < ci->nfields; i++) {
+            ind(c); sb_printf(&c->out, "  { gmb_val_t _sp_v = gmb_dict_get(*_sp_rd, \"%s\"); ", ci->fname[i]);
+            sb_cls_field(&c->out, ci, base, ci->fname[i]);
+            if (cls_field_is_str(ci, ci->fname[i]))
+                sb_put(&c->out, " = gmb_string_alloc(_sp_v.kind == GMB_TYPE_STRING && _sp_v.v_string.data ? _sp_v.v_string.data : \"\");");
+            else
+                sb_put(&c->out, " = (gmb_int_t)gmb_val_to_double(_sp_v);");
+            sb_put(&c->out, " }\n");
+        }
+    }
+    ind(c); sb_put(&c->out, "} }\n");
+    ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); }\n");
 }
 
 static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
@@ -513,30 +574,7 @@ static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     planEsc[pe] = 0;
     free(plan.s);
 
-    ind(c); sb_put(&c->out, "{ gmb_string_t _sp_js = gmb_string_alloc(\"\");\n");
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_select(gmb_db_current_speed(), \"%s\", &_sp_js);\n", planEsc);
-    ind(c); sb_put(&c->out, "gmb_val_t _sp_arr = gmb_json_parse(_sp_js.data ? _sp_js.data : \"[]\");\n");
-    ind(c); sb_put(&c->out, "gmb_list_t _sp_l = gmb_val_as_list(_sp_arr);\n");
-    ind(c); sb_printf(&c->out, "%s_len = (gmb_int_t)_sp_l.count;\n", arrName);
-    ind(c); sb_printf(&c->out, "%s = (gmb_val_t*)realloc(%s, (size_t)(_sp_l.count > 0 ? _sp_l.count : 1) * sizeof(gmb_val_t));\n", arrName, arrName);
-    ind(c); sb_put(&c->out, "{ size_t _sp_i; for (_sp_i = 0; _sp_i < _sp_l.count; _sp_i++) {\n");
-    ind(c); sb_put(&c->out, "  gmb_dict_t* _sp_rd = (gmb_dict_t*)(((gmb_obj_t*)_sp_l.items[_sp_i].v_ptr)->data);\n");
-    ind(c); sb_printf(&c->out, "  %s[_sp_i] = gmb_make_val_obj(gmb_obj_new_typed(calloc(1, sizeof(gmb_obj_%s)), \"%s\"));\n", arrName, ci->name, ci->name);
-    {
-        char base[128];
-        snprintf(base, sizeof(base), "%s[_sp_i]", arrName);
-        for (i = 0; i < ci->nfields; i++) {
-            ind(c); sb_printf(&c->out, "  { gmb_val_t _sp_v = gmb_dict_get(*_sp_rd, \"%s\"); ", ci->fname[i]);
-            sb_cls_field(&c->out, ci, base, ci->fname[i]);
-            if (cls_field_is_str(ci, ci->fname[i]))
-                sb_put(&c->out, " = gmb_string_alloc(_sp_v.kind == GMB_TYPE_STRING && _sp_v.v_string.data ? _sp_v.v_string.data : \"\");");
-            else
-                sb_put(&c->out, " = (gmb_int_t)gmb_val_to_double(_sp_v);");
-            sb_put(&c->out, " }\n");
-        }
-    }
-    ind(c); sb_put(&c->out, "} }\n");
-    ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); }\n");
+    sp_emit_into(c, planEsc, arrName, ci);
 }
 
 /* SPEED CREATE INDEX <n> ON <a> KEY (<k>) / DROP INDEX <n> ON <a>. */
@@ -544,22 +582,40 @@ static void sp_create(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     const char* sub = (na >= 1) ? dom_ident(a[0]) : NULL;
     const char* nm, *an, *key;
     if (sub && strcasecmp(sub, "VIEW") == 0) {
-        /* SPEED CREATE VIEW su C99Native: NON supportato (né prima né ora).
-         * Il frontend C consegna le clausole della SELECT interna come TESTO
-         * collassato in un unico argomento (es. "out()OFRiga2FROMCli"), non la
-         * sequenza INTO/FROM/WHERE/… su cui `sp_make_plan` lavora: il piano
-         * risultante è inutilizzabile. Si emette un commento nel C generato e
-         * NIENTE codice: senza piano valido il motore rifiuta la vista
-         * (gmb_db_speed_create_view esige un piano non vuoto), quindi non si crea
-         * una tabella-vista vuota e fuorviante.
-         * Gli altri tre backend (IL, PCode, VM/C) materializzano la vista: vedi
-         * IlRuntime.SpeedCreateView, PCodeFactory SPEED_CREATE_VIEW e
-         * gmb_sys_GMB_SYS_SPEED_CREATE_VIEW.
-         * TODO: esporre la SELECT interna al emitter C (parser domain) e usare
-         *       `sp_make_plan` come per SPEED SELECT, poi emettere la create reale. */
+        /* SPEED CREATE VIEW <nome> OF <tipo> AS SELECT ...: il MOTORE C crea e popola la
+         * tabella della vista eseguendo il piano di query (stessa strada di IL/PCode/VM-C).
+         * Il frontend C consegna gli argomenti PIATTI:
+         *   VIEW <nome> OF <tipo> AS SELECT <campo>... INTO ... OF ... FROM ...
+         * quindi il piano si costruisce con lo stesso `sp_make_plan` di SPEED SELECT
+         * sulle clausole che seguono la parola SELECT. */
         const char* vn = (na >= 2) ? sp_name(a[1]) : NULL;
+        int iSel = sp_kw_idx(a, na, "SELECT", 0);
+        int iOf = sp_kw_idx(a, na, "OF", 0);
+        int start = (iSel >= 0) ? iSel + 1 : (iOf >= 0 ? iOf + 2 : -1);
+        sb_t plan;
+        char planEsc[8192];
+        int pe = 0, i;
         if (!vn || !vn[0]) { c99_fail(c, s->line, "SPEED CREATE VIEW: atteso il nome vista"); return; }
-        ind(c); sb_printf(&c->out, "/* SPEED CREATE VIEW %s: non supportato su C99Native (piano non disponibile) */\n", vn);
+        if (start < 0 || start >= na) { c99_fail(c, s->line, "SPEED CREATE VIEW: attesa la SELECT (INTO ... FROM ...)"); return; }
+        if (!sp_make_plan(c, s, a + start, na - start, 0, &plan)) { free(plan.s); return; }
+        for (i = 0; plan.s && plan.s[i] && pe < (int)sizeof(planEsc) - 3; i++) {
+            char ch = plan.s[i];
+            if (ch == '"' || ch == '\\') { planEsc[pe++] = '\\'; planEsc[pe++] = ch; }
+            else if (ch == '\n') { planEsc[pe++] = '\\'; planEsc[pe++] = 'n'; }
+            else planEsc[pe++] = ch;
+        }
+        planEsc[pe] = 0;
+        free(plan.s);
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_view(gmb_db_current_speed(), \"%s\", \"%s\");\n", vn, planEsc);
+        /* Clausola INTO ... OF <tipo> della SELECT interna: popola l'array con le righe. */
+        {
+            int iIntoV = sp_kw_idx(a, na, "INTO", 0);
+            int iOfV = (iIntoV >= 0) ? sp_kw_idx(a, na, "OF", iIntoV) : -1;
+            const char* arrV = (iIntoV >= 0 && iIntoV + 1 < na) ? dom_ident(a[iIntoV + 1]) : NULL;
+            const char* typV = (iOfV >= 0 && iOfV + 1 < na) ? dom_ident(a[iOfV + 1]) : NULL;
+            struct cls_info* ciV = typV ? cls_find(c, typV) : NULL;
+            if (arrV && arrV[0] && ciV) sp_emit_into(c, planEsc, arrV, ciV);
+        }
         return;
     }
     if (!sub || strcasecmp(sub, "INDEX") != 0) { c99_fail(c, s->line, "SPEED CREATE: solo CREATE INDEX/VIEW supportato"); return; }

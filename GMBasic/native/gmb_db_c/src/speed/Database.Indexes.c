@@ -766,6 +766,45 @@ static int db_idx_check_index_scan_counts(Database* self, int enforceAll, char* 
     return ok;
 }
 
+/* Valore di valutazione dell'hook chiave-d'indice: libera il buffer e azzera. */
+void SpeedEvalValue_Clear(SpeedEvalValue* v)
+{
+    if (!v) return;
+    free(v->bytes);
+    memset(v, 0, sizeof(*v));
+}
+
+/* Hook di default: risolve il nome di campo nella riga (celle per alias) e ne copia i
+ * byte. Prima viveva in QueryPlan.c (piano di query C# rimosso il 2026-12-02): qui resta
+ * solo ciò che serve a `Database_EvalIndexKey` e al self-check degli indici. */
+int SpeedExpressionEvaluator_Dummy(const char* expressionString, const QueryResultRow* rowContext,
+                                   void* user, SpeedEvalValue* out)
+{
+    int c, n;
+    (void)user;
+    if (out) memset(out, 0, sizeof(*out));
+    if (!expressionString || !out) return GMB_DB_ARG;
+    if (!rowContext) { out->isNull = 1; return GMB_DB_OK; }
+    n = (int)strlen(expressionString);
+    for (c = 0; c < rowContext->CellN; c++) {
+        const QueryResultCell* cell = &rowContext->Cells[c];
+        if (strcasecmp(cell->Alias, expressionString) != 0) continue;
+        if (!cell->Bytes || cell->Len <= 0) { out->isNull = 1; return GMB_DB_OK; }
+        out->bytes = (uint8_t*)malloc((size_t)cell->Len);
+        if (!out->bytes) return GMB_DB_ERR;
+        memcpy(out->bytes, cell->Bytes, (size_t)cell->Len);
+        out->len = cell->Len;
+        return GMB_DB_OK;
+    }
+    /* nome qualificato "Alias.Campo": prova la coda dopo l'ultimo '.' */
+    {
+        const char* dot = strrchr(expressionString, '.');
+        if (dot && dot[1] && n > 0) return SpeedExpressionEvaluator_Dummy(dot + 1, rowContext, user, out);
+    }
+    out->isNull = 1;
+    return GMB_DB_OK;
+}
+
 int Database_ValidateIntegrityQuick(Database* self, char* message, int messageCap)
 {
     int ok;
