@@ -334,6 +334,11 @@ esac
 FULL_LIB="$ROOT/native/gmb_runtime_c/build/libgmb_runtime.a"
 [ -f "$FULL_LIB" ] || FULL_LIB="$L/gmb_runtime_c_build/libgmb_runtime.a"
 RUNTIME_LIB="$FULL_LIB"
+# Archivi del build cross che il runtime per-RID NON contiene: `build/libs/<rid>/libgmb_runtime.a`
+# è core+sql (senza UI/SDL, così `--static` resta a file singolo) mentre l'host linka il target
+# CMake `gmb_runtime` = core+ui+sql. Su un RID ≠ host UI e chart vanno quindi aggiunti qui,
+# altrimenti il link dichiara undefined OGNI `gmb_gfx_*`/`gmb_widget_*`/`gmb_tui_*`.
+CROSS_LIBS=()
 # CROSS (F5): il runtime dell'host NON è linkabile per un altro RID — è Mach-O, lld non ne tira
 # nessun oggetto e il linker dichiara undefined OGNI simbolo del runtime (`gmb_print_stage_end`,
 # `gmb_string_alloc`, `gmb_type_register_udt`, `gmb_print_double`, …), un errore che non dice
@@ -359,6 +364,12 @@ if [ "$RID" != "$HOST_RID" ]; then
     echo "    GMB_MINI_ONLY=\"<dominio>/<file>.bas\" tools/sh/test_minitests_c99native --rid $RID  # cache per-RID" >&2
     exit 2
   fi
+  # UI e chart: stanno in archivi a parte anche nel build cross. Ordine: UI (dipende dal
+  # runtime), poi chart (grafica 2D che la UI usa). Se mancano, il link lo dice con i simboli
+  # undefined — nessun ripiego silenzioso.
+  for _a in libgmb_ui libgmb_chart; do
+    [ -f "$MONO_DIR/build/libs/$RID/$_a.a" ] && CROSS_LIBS+=("$MONO_DIR/build/libs/$RID/$_a.a")
+  done
 fi
 # TRAY: le funzioni gmb_tray_* vivono in una dylib CONDIVISA (target CMake gmb_tray), non
 # nella statica del runtime. La si ricostruisce in modo incrementale e la si aggiunge al link
@@ -523,7 +534,7 @@ if [ "$STATIC_ARG" = 1 ]; then
   echo "[c99native] link STATICO ($TARGET_TRIPLE, musl): $(basename "$OUTBIN")" >&2
 else
 $CC_BIN $CF $CCFIRST $STRIPDYLIB $EXPORTDYN $RPATH_LOADER "$DIR/$CASE.o" $TORCH_OBJS $JINJA_OBJ $LIB3D_FLAGS -o "$OUTBIN" \
-  "$L/libgmb_vm.a" "$RUNTIME_LIB" $TRAY_LINK \
+  "$L/libgmb_vm.a" "$RUNTIME_LIB" ${CROSS_LIBS[@]+"${CROSS_LIBS[@]}"} $TRAY_LINK \
   ${LLM_LINK[@]+"${LLM_LINK[@]}"} \
   "$ROOT/native/gmb_runtime_c/build/gmb_chart_build/libgmb_chart.a" \
   "$L/gmb_compiler_c_build/libgmb_compiler_c.a" -lpthread \

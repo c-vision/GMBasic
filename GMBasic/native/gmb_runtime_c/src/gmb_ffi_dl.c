@@ -17,6 +17,13 @@
  * Su Windows mappa a LoadLibraryA/GetProcAddress.
  * ============================================================================ */
 
+/* glibc dichiara `struct dl_phdr_info` e `dl_iterate_phdr` (match per basename delle librerie
+ * già caricate, vedi ffi_dl_loaded_path) SOLO con _GNU_SOURCE: senza, il target linux si ferma
+ * su «incomplete definition of type 'struct dl_phdr_info'». Deve precedere ogni header. */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE 1
+#endif
+
 #include "gmb_runtime.h"
 
 #include <stdio.h>
