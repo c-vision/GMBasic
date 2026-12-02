@@ -560,6 +560,17 @@ if(UNIX AND NOT APPLE)
     target_link_options(gmb_runtime INTERFACE "-Wl,--export-dynamic")
     target_link_options(gmb_runtime_min INTERFACE "-Wl,--export-dynamic")
     target_link_options(gmb_runtime_core INTERFACE "-Wl,--export-dynamic")
+elseif(APPLE)
+    # Gemello Mach-O dello `--export-dynamic` ELF: ld64 non conosce quella grafia e vuole
+    # `-export_dynamic`, che mette nel dynamic symbol table dell'eseguibile host i simboli
+    # globali del runtime linkato staticamente. Serve a libgmb_3d.dylib: non linka più
+    # l'archivio (istanza unica del motore 3D) e risolve `gmb_c99gpm_*`, `gmb_cur`,
+    # `gmb_gfx_present_argb_at`, ecc. dall'host con `-undefined dynamic_lookup`. Senza
+    # l'export il primo `bl` verso lo stub lazy va in SIGSEGV (misurato: `gmb_scene_present
+    # + 16`, `cbz w0` subito dopo la call).
+    target_link_options(gmb_runtime INTERFACE "-Wl,-export_dynamic")
+    target_link_options(gmb_runtime_min INTERFACE "-Wl,-export_dynamic")
+    target_link_options(gmb_runtime_core INTERFACE "-Wl,-export_dynamic")
 endif()
 
 # ── libgmb_screen: SOLO il buffer di schermo a celle (zero terze parti) ────────────────────────
@@ -891,6 +902,9 @@ add_library(gmb_3d SHARED
     src/gmb_3d_inst.c
     src/gmb_3d_skin.c
     src/gmb_3d_audio.c
+    # Sonda di identità dell'immagine del runtime (host ↔ dylib): usata
+    # dall'oracolo per accorgersi di una SECONDA copia di gmb_c99gpm.c.
+    src/gmb_3d_rt.c
     # 2026-11-29 — ISTANZA UNICA del motore 3D: la dylib compila TUTTE le sorgenti 3D
     # (prima frame/io/sector/move/time/pick venivano dall'archivio statico di gmb_runtime,
     # che ora non le contiene più). Comandi e FFI devono condividere lo stesso stato.
@@ -909,13 +923,21 @@ add_library(gmb_3d SHARED
 )
 target_include_directories(gmb_3d PUBLIC include
     PRIVATE "${GMB_GFX_SUITE}/include" "${GMB_GFX_SUITE}/../math/include" "${GMB_GFX_SUITE}/../compute/include")
-target_link_libraries(gmb_3d PRIVATE gmb_runtime)
+# NIENTE archivio statico qui: `gmb_3d` compila già tutte le sorgenti 3D, quindi linkare
+# `gmb_runtime` trascinava dentro la dylib una SECONDA copia di gmb_c99gpm.c (e di gmb_io,
+# rendering, ecc.). Lo stato GPM (`gmb_cur`, `g_parks`) viveva due volte: l'host vedeva
+# `active=1, cur=<task>`, la dylib `active=0, cur=NULL`, e claim/park dell'oracolo
+# fallivano (E_BUSY al secondo task, claim vivo dopo END del non-proprietario, park 0 su
+# WORLD LOAD). I simboli del runtime che la dylib usa arrivano dall'host via
+# `-undefined dynamic_lookup` (Mach-O) / `--allow-shlib-undefined` (ELF): per questo
+# l'INTERFACE di gmb_runtime esporta i simboli dell'eseguibile.
 set_target_properties(gmb_3d PROPERTIES
     OUTPUT_NAME gmb_3d
     C_VISIBILITY_PRESET default
     LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
-# Stessa ricetta di gmb_matrix_flat: la static gmb_runtime trascina oggetti UI/TUI con simboli
-# forniti dall'host; la facciata 3D non li usa → risolti a runtime.
+# La dylib 3D non porta con sé il runtime: i simboli `gmb_*` che usa sono forniti
+# dall'eseguibile host e risolti a load-time. Su Mach-O servono `-undefined dynamic_lookup`
+# qui e `-export_dynamic` sull'host (INTERFACE di gmb_runtime).
 if(APPLE)
     target_link_options(gmb_3d PRIVATE -Wl,-undefined,dynamic_lookup)
 else()
@@ -1646,6 +1668,21 @@ add_executable(gmb_3d_oracle tools/gmb_3d_oracle.c tools/gmb_3d_oracle_world.c
     "${GMB_GFX_SUITE}/src/gm_gfx_raster.c" "${GMB_GFX_SUITE}/src/gm_gfx_sector.c")
 target_link_libraries(gmb_3d_oracle PRIVATE gmb_runtime gmb_3d)
 target_include_directories(gmb_3d_oracle PRIVATE include src ${GMB_GFX_SUITE_INCLUDES})
+# La dylib gmb_3d (gmb_3d_audio.c) chiama due funzioni di gmb_audio.c che nessun oggetto
+# dell'oracolo referenzia: il linker statico non estrae `gmb_audio.c.o` dall'archivio, i
+# due simboli restano `U` nella dylib e il primo SCENE SOUND muore nel dynamic_lookup
+# (SIGSEGV). `-u` li forza dentro l'eseguibile come farebbe un riferimento esplicito:
+# UNA sola copia, quella dell'archivio (mai compilare gmb_audio.c in un secondo target),
+# e `-export_dynamic` (INTERFACE di gmb_runtime) la rende visibile alla dylib.
+if(APPLE)
+    target_link_options(gmb_3d_oracle PRIVATE
+        -Wl,-u,_gmb_audio_sound_panned_slot
+        -Wl,-u,_gmb_audio_update_panned)
+else()
+    target_link_options(gmb_3d_oracle PRIVATE
+        -Wl,-u,gmb_audio_sound_panned_slot
+        -Wl,-u,gmb_audio_update_panned)
+endif()
 
 # gltfdump — ispettore glTF/GLB degli asset 3D (piano §P8 tooling): parla del GLB che il
 # runtime carica con `SCENE LOAD`, usando lo stesso parser JSON (`gmb_json_parse`, §0bis).

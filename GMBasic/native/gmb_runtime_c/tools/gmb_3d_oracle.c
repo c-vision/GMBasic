@@ -897,6 +897,24 @@ static void sched_main(void* arg)
 {
     (void)arg;
 
+    /* (0) IDENTITÀ DELL'IMMAGINE: host e dylib devono essere lo STESSO runtime.
+     * gmb_c99gpm_active e gmb_cur portano lo stato globale del GPM
+     * (g_gpm_active, task corrente): se la dylib ne avesse una SECONDA copia —
+     * per esempio perché `gmb_3d` tornasse a linkare libgmb_runtime.a — i suoi
+     * indirizzi differirebbero da quelli dell'eseguibile. Due scheduler e due
+     * `gmb_cur` = claim/park che si vedono a metà, cioè il bug del 2026-11-29.
+     * L'indirizzo è il testimone: uguale = una sola immagine. Il confronto è
+     * grezzo (puntatori di funzione già risolti da dyld/ld.so), non chiama
+     * nulla: la sonda non può alterare lo stato che sta misurando. */
+    const void* dll_gpm = gmb_3d_runtime_fn(0);
+    const void* dll_cur = gmb_3d_runtime_fn(1);
+    SCHED_CHECK(dll_gpm != NULL && dll_cur != NULL,
+                "sonda identità runtime: la dylib risolve le due funzioni");
+    SCHED_CHECK(dll_gpm == (const void*)&gmb_c99gpm_active,
+                "host e dylib condividono gmb_c99gpm_active (una sola immagine del runtime)");
+    SCHED_CHECK(dll_cur == (const void*)&gmb_cur,
+                "host e dylib condividono gmb_cur (una sola immagine del runtime)");
+
     /* (1) proprietario VIVO: il non-proprietario non lo scalza e non lo chiude. */
     g_t_started = 0; g_t_hold_ms = 300; g_t_begin_rc = 99; g_t_owner = NULL;
     gmb_task_spawn(sched_owner, NULL);
@@ -2687,12 +2705,14 @@ static int p5_key_bench(int nobj, int nkeys, int rounds)
  * Uso: --scissorcheck DIR (confronto) | --scissorbless DIR (scrive la golden). */
 /* Si chiama il VERO `gmb_scene_present` (guardia → copia → chiusura), non una copia
  * fatta a mano: il gate deve esercitare il wrapper `SCENE PRESENT`, non una sua
- * imitazione. `libgmb_3d` però porta una PROPRIA copia statica del runtime, quindi la
- * pagina che PRESENT riempie è quella della dylib: i pixel si leggono con le
- * `gmb_gfx_canvas_*` prese dalla dylib stessa, altrimenti si guarderebbe una pagina
- * diversa da quella scritta. Il legame è per basename — `gmb_ffi_dl_open("gmb_3d")`
- * restituisce l'immagine già caricata (regola dell'istanza unica in gmb_ffi_dl.c),
- * quindi comandi, PRESENT e lettura della pagina sono una sola immagine. */
+ * imitazione. La pagina che PRESENT riempie e quella che si legge devono essere la
+ * STESSA: si cercano prima sull'immagine della dylib (era così quando `libgmb_3d`
+ * linkava l'archivio del runtime) e, se lì non ci sono, sulle funzioni linkate in
+ * questo eseguibile — caso attuale: la dylib non porta più una copia statica del
+ * runtime, quindi PRESENT inoltra a `gmb_gfx_present_argb_at` dell'host e il pool
+ * delle pagine è UNO solo, quello dell'eseguibile. Il legame per basename —
+ * `gmb_ffi_dl_open("gmb_3d")` restituisce l'immagine già caricata (regola
+ * dell'istanza unica in gmb_ffi_dl.c) — resta per il primo caso. */
 typedef struct {
     int (*canvas_new)(int, int);
     int (*canvas_use)(int);            /* 0 = schermo */
@@ -2711,6 +2731,16 @@ static int scissor_page_bind(scissor_page_t* pg)
     pg->canvas_clear = (int (*)(int, int))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_clear");
     pg->canvas_get   = (int (*)(int, int, int))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_get");
     pg->canvas_save  = (int (*)(int, const char*))gmb_ffi_dl_sym(h, "gmb_gfx_canvas_save");
+    /* Tutto-o-niente: mescolare le due immagini darebbe due pool di pagine. */
+    if (!(pg->canvas_new && pg->canvas_use && pg->canvas_clear && pg->canvas_get &&
+          pg->canvas_save))
+    {
+        pg->canvas_new   = gmb_gfx_canvas_new;
+        pg->canvas_use   = gmb_gfx_canvas_use;
+        pg->canvas_clear = gmb_gfx_canvas_clear;
+        pg->canvas_get   = gmb_gfx_canvas_get;
+        pg->canvas_save  = gmb_gfx_canvas_save;
+    }
     return (pg->canvas_new && pg->canvas_use && pg->canvas_clear && pg->canvas_get &&
             pg->canvas_save) ? 0 : -1;
 }

@@ -819,6 +819,14 @@ int64_t gmb_scene_checked(int64_t rc, int64_t line);
  * VM/C per non leggere un messaggio stantio di un comando precedente). */
 void gmb_scene_clear_error(void);
 
+/* SONDA DI IDENTITÀ dell'immagine del runtime: indirizzo con cui QUESTA immagine
+ * (la dylib) ha risolto due funzioni che portano stato globale del GPM —
+ * 0 = gmb_c99gpm_active(), 1 = gmb_cur(), altro = NULL. L'host confronta questi
+ * indirizzi con i propri: uguali = una sola copia del runtime condivisa;
+ * diversi = la dylib ha una SECONDA copia (il bug del 2026-11-29). Vedi
+ * src/gmb_3d_rt.c. */
+const void* gmb_3d_runtime_fn(int which);
+
 #ifdef __cplusplus
 }
 #endif
