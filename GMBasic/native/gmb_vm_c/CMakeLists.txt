@@ -180,6 +180,22 @@ target_link_libraries(gmb_eval PRIVATE gmb_vm gmb_compiler_c pthread ${CMAKE_DL_
 set_target_properties(gmb_eval PROPERTIES
     OUTPUT_NAME gmb_eval
     C_VISIBILITY_PRESET default)
+if(NOT WIN32)
+    # libgmb_eval è caricata ON DEMAND con dlopen (filtri/query DBF e SPEED, programmi
+    # C99Native): il suo rpath deve essere RILOCABILE. Con l'rpath assoluto cucito dal
+    # builder, `@rpath/libgmb_3d.dylib` finiva nella cartella di un ALTRO checkout e la
+    # dlopen falliva con "Symbol not found" → OGNI espressione valutata a nil, in silenzio
+    # (SELECT e SET FILTER restituivano nulli su IL/C99Native). `@loader_path` fa risolvere
+    # le dipendenze accanto alla dylib (cache utente o build/libs), che sono lo stesso build.
+    if(APPLE)
+        set(_eval_origin "@loader_path")
+    else()
+        set(_eval_origin "$ORIGIN")
+    endif()
+    set_target_properties(gmb_eval PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE
+        INSTALL_RPATH "${_eval_origin};${_eval_origin}/libs/${GMB_RID};${_eval_origin}/../../build/libs/${GMB_RID};${_eval_origin}/../../../build/libs/${GMB_RID};${_eval_origin}/gmb_runtime_c_build/llmtoken_build")
+endif()
 if(APPLE)
     target_link_options(gmb_eval PRIVATE "LINKER:-u,_gmb_builtin_ext_anchor")
 endif()

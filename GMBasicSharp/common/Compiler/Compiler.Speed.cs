@@ -115,7 +115,17 @@ public sealed partial class Compiler
     private void VisitSpeedUseStatement(SpeedUseStmt stmt)
     {
         // Argomenti base (6)
-        VisitExpression(stmt.TableName);            // 1. Nome della tabella (stringa)
+        // 1. Nome della TABELLA: come COSTANTE, non come espressione valutata. La VM/C legge
+        // gli argomenti stringa con `vm_entry_str`, che su un valore espressione/StringExpr
+        // restituiva "" → `SPEED USE "V" ... ALIAS V2` creava una tabella "V2" vuota invece
+        // di aprire "V" (le viste materializzate non si leggevano).
+        // Il nome può arrivare come letterale (`SPEED USE "V"`) o come identificatore
+        // (`SPEED USE V`): in entrambi i casi va spedito il TESTO. Con `VisitExpression`
+        // su un identificatore la VM riceveva una VARIABILE (inesistente → "") e finiva
+        // per usare l'alias come nome tabella.
+        if (stmt.TableName is StringExpr tsName) EmitConstant(tsName.Value);
+        else if (stmt.TableName is VariableExpr tvName) EmitConstant(tvName.NameCleaned.Lexeme);
+        else VisitExpression(stmt.TableName);
         EmitFileNumber(stmt.DatabaseReference);       // 2. Alias del database (come stringa)
         EmitConstant((double)stmt.TypeSymbolId);      // 3. ID del simbolo del tipo UDT (numero)
         EmitConstant(stmt.OriginalTypeName.Lexeme); // 4. Nome originale del tipo (stringa, per diagnostica)
@@ -548,7 +558,27 @@ public sealed partial class Compiler
     /// </summary>
     private void VisitSpeedCreateViewStatement(SpeedCreateViewStmt stmt)
     {
-        // Arg 1: Nome della vista (stringa)
+        // Campi del TYPE di destinazione (`OF <Tipo>`), pushati per PRIMI come in
+        // SPEED SELECT: la VM/C ne ha bisogno per avvolgere le righe risultato con i
+        // SymbolId reali (`__m<sid>`) destinate alla clausola INTO.
+        var destFieldCount = 0;
+        if (_ctx != null && stmt.OriginalTypeName is { } destTok)
+        {
+            var destUdt = _ctx.GetAllUserDefinedTypes().FirstOrDefault(u =>
+                u.Name.Lexeme.Equals(destTok.Lexeme, StringComparison.OrdinalIgnoreCase));
+            if (destUdt != null)
+            {
+                destFieldCount = destUdt.Fields.Length;
+                foreach (var df in destUdt.Fields)
+                {
+                    EmitConstant(df.Name.Lexeme);
+                    EmitConstant((double)df.SymbolId);
+                }
+            }
+        }
+        EmitConstant((double)destFieldCount);
+
+        // Nome della vista (stringa)
         EmitConstant(stmt.OriginalViewName.Lexeme);
 
         EmitConstant((double)stmt.OfTypeSymbolId); // Passa l'ID del tipo
@@ -565,7 +595,11 @@ public sealed partial class Compiler
         var effectiveSelect = stmt.SelectStatement ?? TryParseDynamicSpeedSelect(stmt.QueryExpression);
         if (effectiveSelect is not null)
         {
-            EmitConstant(effectiveSelect);
+            // PIANO già in forma testuale (formato del motore C): la VM lo passa a
+            // `gmb_db_speed_create_view`, che materializza la vista. Prima si spediva
+            // l'AST: la VM/C non poteva usarlo (la syscall lo scartava) e PCode lo
+            // interpretava con un motore di query proprio.
+            EmitConstant(SpeedPlanText.FromSelectStmt(effectiveSelect));
         }
         else
         {
@@ -585,9 +619,10 @@ public sealed partial class Compiler
             EmitByte((byte)OpCode.OP_PUSH_NIL);
         }
 
-        // Numero di argomenti: ViewName(1) + TypeSymbolId(1) + OriginalTypeName(1) +
-        // SelectStatement(1) + QueryExpression(1) = 5
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_VIEW); EmitByte((byte)5);
+        // Argomenti: DestFieldCount(1) + DestFields(2N) + ViewName(1) + TypeSymbolId(1) +
+        // OriginalTypeName(1) + Piano(1) + QueryExpression(1).
+        var createViewArgs = (byte)(1 + destFieldCount * 2 + 1 + 1 + 1 + 1 + 1);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_VIEW); EmitByte(createViewArgs);
 
         // La syscall lascia sempre sullo stack l'array dei risultati della SELECT interna
         // (vuoto se non c'è una SELECT statica/dinamica risolta) — va sempre consumato per

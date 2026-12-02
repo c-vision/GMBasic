@@ -4891,7 +4891,12 @@ internal sealed partial class PCodeProcessor
                         new("__key__", null!, 0)
                     };
                     var pk = new Basic.Databases.Speed.Config.SpeedIndexDefinition("PK", "__key__", dt, 8, true, false);
-                    var schema = new Basic.Databases.Speed.Config.SpeedSchema(typeName, fields, pk, new());
+                    // Nome della tabella = PRIMO argomento di `SPEED USE <tabella> ...`
+                    // (l'alias è solo il nome usato dal programma): usando il nome del TYPE
+                    // (`typeName`) si creava una tabella diversa da quella reale — per una
+                    // VISTA (`SPEED USE "V" ... ALIAS V2`) si leggeva una tabella vuota.
+                    var physicalName = string.IsNullOrEmpty(tableName) ? typeName : tableName;
+                    var schema = new Basic.Databases.Speed.Config.SpeedSchema(physicalName, fields, pk, new());
                     var meta = db.CreateTable(schema);
                     var areaNum = _dataSession.AllocateArea();
                     var spd = new Basic.Databases.Rdd.SpeedDriver(db, areaAlias);
@@ -5056,20 +5061,6 @@ internal sealed partial class PCodeProcessor
                 var alias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver; if (sd == null) break;
                 try { sd._db!.DropIndex(sd._tableId, idxName); } catch { }
-                break;
-            }
-            case SysCall.SPEED_DROP_VIEW:
-            {
-                // Era su _speedDbs[viewName] (alias→Database): non trovava MAI la vista
-                // (registrata in _speedViews per nome) → DROP VIEW non rimuoveva nulla.
-                var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                if (_speedViews.Remove(viewName))
-                {
-                    foreach (var db in _speedDbs.Values)
-                    {
-                        try { db.DropView(viewName); } catch { }
-                    }
-                }
                 break;
             }
             case SysCall.SPEED_SETMANY:
@@ -5271,29 +5262,34 @@ internal sealed partial class PCodeProcessor
             case SysCall.SPEED_CREATE_VIEW:
             {
                 // Push order (VisitSpeedCreateViewStatement): ViewName, TypeSymbolId, TypeName,
-                // SelectStatement(AST o NIL), QueryExpression(valore valutato o NIL).
+                // PIANO di query (testo, formato del motore C) o NIL, QueryExpression.
                 var queryExpressionVal = task.Sp > 0 ? task.PopRef() : null;
-                var selectStmtConst = task.Sp > 0 ? task.PopRef() as SpeedSelectStmt : null;
+                var planText = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var typeName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var typeSymbolId = (int)PopNum(task);
                 var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 _ = typeName; _ = typeSymbolId; _ = queryExpressionVal;
                 var createdRows = new List<Dictionary<string, object?>>();
-                if (!string.IsNullOrEmpty(viewName) && selectStmtConst?.From != null)
+                if (!string.IsNullOrEmpty(viewName) && !string.IsNullOrWhiteSpace(planText))
                 {
-                    var fromSd = _dataSession.FindAlias(selectStmtConst.From.TableAlias.Lexeme) as Basic.Databases.Rdd.SpeedDriver;
-                    if (fromSd != null)
+                    // Il motore C crea e popola la tabella della vista (stessa strada di IL,
+                    // VM/C e C99Native). Prima: mini-motore di query PCode + vista non materializzata.
+                    var fromAlias = FromAliasOfPlan(planText!);
+                    var fromSd = !string.IsNullOrEmpty(fromAlias)
+                        ? _dataSession.FindAlias(fromAlias) as Basic.Databases.Rdd.SpeedDriver
+                        : null;
+                    if (fromSd?._db != null)
                     {
-                        _speedViews[viewName] = (selectStmtConst, fromSd._tableId);
-                        createdRows = SpeedRunViewQuery(selectStmtConst, fromSd);
+                        try
+                        {
+                            fromSd._db.CreateView(viewName, planText!);
+                            createdRows = fromSd._db.SelectJson(planText!);
+                        }
+                        catch { }
                     }
-                    // La sintassi dinamica AS "stringa SQL" (QueryExpression) non è supportata —
-                    // richiederebbe un parser SQL-like a runtime, vedi commento in
-                    // VisitSpeedSelectStatement: resta senza effetto, la vista non viene registrata.
+                    if (fromSd != null) _speedViews[viewName] = fromSd._tableId;
                 }
-                // La CREATE VIEW compilata consuma sempre un valore di ritorno (AssignVariable
-                // sulla clausola INTO della SELECT interna, o un OP_POP se assente) — va quindi
-                // sempre pushato, anche vuoto, per bilanciare lo stack. Vedi VisitSpeedCreateViewStatement.
+                // La CREATE VIEW compilata consuma sempre un valore (AssignVariable sull'INTO).
                 task.PushRef(createdRows.Select(r => (object?)r).ToList());
                 break;
             }
@@ -5301,13 +5297,32 @@ internal sealed partial class PCodeProcessor
             {
                 var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var refreshedRows = new List<Dictionary<string, object?>>();
-                if (_speedViews.TryGetValue(viewName, out var view) && view.Stmt.From != null)
+                if (_speedViews.TryGetValue(viewName, out var fromTableId))
                 {
-                    var fromSd = _dataSession.FindAlias(view.Stmt.From.TableAlias.Lexeme) as Basic.Databases.Rdd.SpeedDriver;
-                    if (fromSd != null) refreshedRows = SpeedRunViewQuery(view.Stmt, fromSd);
+                    var fromSd = SpeedFindDriverByTableId(fromTableId);
+                    if (fromSd?._db != null)
+                    {
+                        try { fromSd._db.RefreshView(viewName); refreshedRows = fromSd._db.SelectJson(""); }
+                        catch { }
+                    }
                 }
-                // Stesso bilanciamento stack di SPEED_CREATE_VIEW — vedi VisitSpeedRefreshViewStatement.
+                // Stesso bilanciamento stack di SPEED_CREATE_VIEW.
                 task.PushRef(refreshedRows.Select(r => (object?)r).ToList());
+                break;
+            }
+            case SysCall.SPEED_DROP_VIEW:
+            {
+                var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                if (!string.IsNullOrEmpty(viewName))
+                {
+                    if (_speedViews.TryGetValue(viewName, out var fromTableId))
+                    {
+                        var sd = SpeedFindDriverByTableId(fromTableId);
+                        try { sd?._db?.DropView(viewName); } catch { }
+                        _speedViews.Remove(viewName);
+                    }
+                }
+                task.PushRef(null);
                 break;
             }
 

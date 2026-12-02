@@ -59,42 +59,10 @@ public static class SpeedQueryPlan
             return this;
         }
 
-        /// <summary>JSON del piano (ordine delle chiavi stabile, così è confrontabile nei log).</summary>
-        public string ToJson()
-        {
-            var sb = new StringBuilder(256);
-            sb.Append('{');
-            AppendString(sb, "from", From, false);
-            AppendString(sb, "join", Join, true);
-            AppendString(sb, "joinCond", JoinCondition, true);
-            AppendString(sb, "where", Where, true);
-            AppendString(sb, "having", Having, true);
-            sb.Append(",\"star\":").Append(Star ? "true" : "false");
-            AppendArray(sb, "groupBy", GroupBy);
-            AppendArray(sb, "orderBy", OrderBy);
-            AppendArray(sb, "selE", SelectExpressions);
-            AppendArray(sb, "selA", SelectAliases);
-            sb.Append('}');
-            return sb.ToString();
-        }
-
-        private static void AppendString(StringBuilder sb, string key, string value, bool comma)
-        {
-            if (comma) sb.Append(',');
-            sb.Append('"').Append(key).Append("\":").Append(Quote(value));
-        }
-
-        private static void AppendArray(StringBuilder sb, string key, List<string> values)
-        {
-            sb.Append(",\"").Append(key).Append("\":[");
-            for (var i = 0; i < values.Count; i++)
-            {
-                if (i > 0) sb.Append(',');
-                sb.Append(Quote(values[i]));
-            }
-            sb.Append(']');
-        }
-
-        private static string Quote(string value) => System.Text.Json.JsonSerializer.Serialize(value ?? "");
+        /// <summary>JSON del piano (formato e ordine delle chiavi definiti in
+        /// <see cref="Basic.SpeedPlanText"/>, unica implementazione).</summary>
+        public string ToJson() => Basic.SpeedPlanText.Build(
+            From, Join, JoinCondition, Where, Having, GroupBy, OrderBy, Star,
+            SelectExpressions, SelectAliases);
     }
 }

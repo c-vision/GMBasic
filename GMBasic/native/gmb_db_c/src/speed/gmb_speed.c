@@ -158,52 +158,220 @@ int gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable)
     return GMB_DB_OK;
 }
 
-/* ── VIEW SPEED: registry viewName -> source tableId (snapshot del table sorgente;
- * la query SELECT completa richiederebbe un parser SQL-like — la vista esegue la
- * scansione del table sorgente come la C# SpeedRunViewQuery senza filtri). ── */
+/* ── VISTE SPEED (materializzate) ────────────────────────────────────────────
+ * `SPEED CREATE VIEW <nome> OF <Tipo> AS SELECT ...` crea una tabella FISICA nel
+ * database e la riempie eseguendo la query sul motore di query C
+ * (`gmb_db_speed_select`): stesso risultato su tutte e quattro le gambe.
+ *
+ * Prima era un registro nome→tabella sorgente senza alcun popolamento (e
+ * `refresh_view` un no-op che rispondeva "OK"): la vista esisteva solo come nome,
+ * `SPEED USE <vista>` leggeva una tabella vuota e `REFRESH VIEW` non aggiornava
+ * nulla. La definizione della query resta in memoria per processo (è un concetto
+ * del programma BASIC: il motore salva la tabella, non la SELECT).
+ *
+ * Colonne della vista: inferite dalla PRIMA riga del risultato (`Double` per i
+ * numeri, `Bit` per i booleani, `String*200` per il testo); senza righe si usano
+ * i nomi di `selA` del piano come colonne String*200.
+ * ------------------------------------------------------------------------- */
 #define GMB_SPEED_MAX_VIEWS 32
-static struct { char name[64]; int tableId; } g_speed_views[GMB_SPEED_MAX_VIEWS];
+typedef struct {
+    char name[64];
+    int tableId;
+    char* plan;      /* piano JSON del motore di query (malloc) */
+} SpeedViewSlot;
+
+static SpeedViewSlot g_speed_views[GMB_SPEED_MAX_VIEWS];
 static int g_speed_views_n = 0;
 
-int gmb_db_speed_create_view(const char* viewName, int fromTableId)
+static SpeedViewSlot* speed_view_find(const char* name)
 {
     int i;
-    if (!viewName || !*viewName || fromTableId < 0) return GMB_DB_ERR;
-    for (i = 0; i < g_speed_views_n; i++) {
-        if (strcasecmp(g_speed_views[i].name, viewName) == 0) {
-            g_speed_views[i].tableId = fromTableId;
-            return GMB_DB_OK;
+    if (!name || !*name) return NULL;
+    for (i = 0; i < g_speed_views_n; i++)
+        if (strcasecmp(g_speed_views[i].name, name) == 0) return &g_speed_views[i];
+    return NULL;
+}
+
+/* Nomi delle colonne da `selA` del piano (vista senza righe). */
+static int speed_view_plan_columns(const char* plan, const char* names[], int max)
+{
+    int n = 0;
+    const char* p;
+    if (!plan) return 0;
+    p = strstr(plan, "\"selA\":[");
+    if (!p) return 0;
+    p += strlen("\"selA\":[");
+    while (*p && *p != ']' && n < max) {
+        static __thread char buf[GMB_SPEED_MAX_VIEWS][64];
+        int i = 0;
+        if (*p == '"') {
+            p++;
+            while (*p && *p != '"' && i < 63) {
+                buf[n][i++] = *p++;
+            }
+            buf[n][i] = 0;
+            if (*p == '"') p++;
+            if (i > 0) names[n++] = buf[n];
+        } else p++;
+        while (*p && *p != ',' && *p != ']') p++;
+        if (*p == ',') p++;
+    }
+    return n;
+}
+
+/* Riempie la tabella della vista con le righe del risultato JSON. */
+static int speed_view_fill(Database* db, int tableId, gmb_list_t list)
+{
+    gmb_int_t n = gmb_list_count(list), i;
+    int written = 0;
+    for (i = 0; i < n; i++) {
+        gmb_val_t rv = gmb_list_get(list, i);
+        gmb_dict_t rd;
+        gmb_string_t json;
+        uint8_t keybuf[256];
+        int klen = 0;
+        if (rv.kind != GMB_TYPE_OBJECT) continue;
+        rd = gmb_val_as_dict(rv);
+        if (rd.count == 0) continue;
+        /* Chiave = PRIMO campo della riga (convenzione SPEED, come i record). */
+        {
+            gmb_val_t kv = rd.items[0].value;
+            if (kv.kind == GMB_TYPE_INT || kv.kind == GMB_TYPE_DOUBLE) {
+                gmb_speed_sortable_double_bytes(gmb_val_to_double(kv), keybuf);
+                klen = 8;
+            } else {
+                gmb_string_t t = gmb_val_to_text(kv);
+                if (t.data && t.length > 0) {
+                    klen = (int)(t.length < sizeof(keybuf) ? t.length : sizeof(keybuf));
+                    memcpy(keybuf, t.data, (size_t)klen);
+                }
+                gmb_string_free(&t);
+            }
+        }
+        if (klen <= 0) continue;
+        json = gmb_val_to_json(rv);
+        if (json.data && json.length > 0 &&
+            Database_Set(db, tableId, keybuf, klen, (const uint8_t*)json.data, (int)json.length) == GMB_DB_OK)
+            written++;
+        gmb_string_free(&json);
+    }
+    return written;
+}
+
+/* Ricrea (drop + create + fill) la tabella della vista dal piano salvato. */
+static int speed_view_materialize(int64_t h, SpeedViewSlot* v)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
+    Database* db;
+    gmb_string_t out = {0};
+    gmb_val_t arr, first;
+    gmb_list_t rows;
+    gmb_int_t n;
+    const char* names[64];
+    const char* types[64];
+    int lens[64];
+    static char nameBuf[64][64];
+    static char typeBuf[64][16];
+    int nf = 0, tid;
+    if (!hh || !hh->u.speed.db || !v || !v->plan) return GMB_DB_ERR;
+    db = hh->u.speed.db;
+
+    /* 1. la tabella fisica precedente (se c'è) va rimossa: la vista si ricalcola. */
+    Database_DropTableInternal(db, v->name);
+    v->tableId = 0;
+
+    /* 2. esegue la query sul motore di query C. */
+    if (gmb_db_speed_select(h, v->plan, &out) != GMB_DB_OK) { gmb_string_free(&out); return GMB_DB_ERR; }
+    arr = gmb_json_parse(out.data ? out.data : "[]");
+    rows = gmb_val_as_list(arr);
+    n = gmb_list_count(rows);
+
+    /* 3. colonne: dalla PRIMA riga (tipi reali), altrimenti dai nomi di selA. */
+    first = n > 0 ? gmb_list_get(rows, 0) : gmb_val_nil();
+    if (first.kind == GMB_TYPE_OBJECT) {
+        gmb_dict_t d0 = gmb_val_as_dict(first);
+        size_t k;
+        for (k = 0; k < d0.count && nf < 64; k++) {
+            gmb_val_t cv = d0.items[k].value;
+            snprintf(nameBuf[nf], sizeof(nameBuf[nf]), "%s", d0.items[k].key ? d0.items[k].key : "");
+            if (!nameBuf[nf][0]) continue;
+            snprintf(typeBuf[nf], sizeof(typeBuf[nf]), "%s",
+                     (cv.kind == GMB_TYPE_INT || cv.kind == GMB_TYPE_DOUBLE) ? "Double"
+                     : (cv.kind == GMB_TYPE_BOOL) ? "Bit" : "String");
+            lens[nf] = (cv.kind == GMB_TYPE_STRING) ? 200 : (cv.kind == GMB_TYPE_BOOL ? 2 : 8);
+            names[nf] = nameBuf[nf];
+            types[nf] = typeBuf[nf];
+            nf++;
         }
     }
-    if (g_speed_views_n >= GMB_SPEED_MAX_VIEWS) return GMB_DB_ERR;
-    snprintf(g_speed_views[g_speed_views_n].name, 64, "%s", viewName);
-    g_speed_views[g_speed_views_n].tableId = fromTableId;
-    g_speed_views_n++;
+    if (nf == 0) {
+        static char planCols[GMB_SPEED_MAX_VIEWS][64];
+        const char* colNames[GMB_SPEED_MAX_VIEWS];
+        int nc = speed_view_plan_columns(v->plan, colNames, GMB_SPEED_MAX_VIEWS), i;
+        for (i = 0; i < nc && nf < 64; i++) {
+            snprintf(planCols[nf], sizeof(planCols[nf]), "%s", colNames[i]);
+            snprintf(typeBuf[nf], sizeof(typeBuf[nf]), "String");
+            lens[nf] = 200;
+            names[nf] = planCols[nf];
+            types[nf] = typeBuf[nf];
+            nf++;
+        }
+    }
+    if (nf == 0) { gmb_val_release(arr); gmb_string_free(&out); return GMB_DB_ERR; }
+
+    /* 4. tabella + righe. */
+    tid = Database_CreateTableWithFields(db, v->name, names, types, lens, nf);
+    if (tid <= 0) { gmb_val_release(arr); gmb_string_free(&out); return GMB_DB_ERR; }
+    v->tableId = tid;
+    speed_view_fill(db, tid, rows);
+    gmb_val_release(arr);
+    gmb_string_free(&out);
     return GMB_DB_OK;
 }
 
-int gmb_db_speed_refresh_view(const char* viewName)
+int gmb_db_speed_create_view(int64_t h, const char* viewName, const char* planJson)
 {
-    int i;
-    if (!viewName) return GMB_DB_ERR;
-    for (i = 0; i < g_speed_views_n; i++)
-        if (strcasecmp(g_speed_views[i].name, viewName) == 0) return GMB_DB_OK;
-    return GMB_DB_ERR;
+    SpeedViewSlot* v;
+    char* planCopy;
+    if (!viewName || !*viewName || !planJson || !*planJson) return GMB_DB_ERR;
+    planCopy = strdup(planJson);
+    if (!planCopy) return GMB_DB_ERR;
+    v = speed_view_find(viewName);
+    if (v) {
+        free(v->plan);
+        v->plan = planCopy;
+    } else {
+        if (g_speed_views_n >= GMB_SPEED_MAX_VIEWS) { free(planCopy); return GMB_DB_ERR; }
+        v = &g_speed_views[g_speed_views_n++];
+        snprintf(v->name, sizeof(v->name), "%s", viewName);
+        v->tableId = 0;
+        v->plan = planCopy;
+    }
+    return speed_view_materialize(h, v);
 }
 
-int gmb_db_speed_drop_view(const char* viewName)
+int gmb_db_speed_refresh_view(int64_t h, const char* viewName)
 {
-    int i;
-    if (!viewName) return GMB_DB_ERR;
-    for (i = 0; i < g_speed_views_n; i++) {
-        if (strcasecmp(g_speed_views[i].name, viewName) == 0) {
-            if (i < g_speed_views_n - 1)
-                g_speed_views[i] = g_speed_views[g_speed_views_n - 1];
-            g_speed_views_n--;
-            return GMB_DB_OK;
-        }
+    SpeedViewSlot* v = speed_view_find(viewName);
+    if (!v || !v->plan) return GMB_DB_ERR;
+    return speed_view_materialize(h, v);
+}
+
+int gmb_db_speed_drop_view(int64_t h, const char* viewName)
+{
+    SpeedViewSlot* v = speed_view_find(viewName);
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
+    int rc = GMB_DB_OK;
+    /* La vista è una TABELLA FISICA: va rimossa anche dal motore (prima si toglieva
+     * solo la registrazione e la tabella restava, con i suoi dati). */
+    if (hh && hh->u.speed.db) rc = Database_DropTableInternal(hh->u.speed.db, viewName);
+    if (v) {
+        int i = (int)(v - g_speed_views);
+        free(v->plan);
+        if (i < g_speed_views_n - 1) g_speed_views[i] = g_speed_views[g_speed_views_n - 1];
+        g_speed_views_n--;
     }
-    return GMB_DB_ERR;
+    return rc;
 }
 
 int gmb_db_speed_view_table(const char* viewName)

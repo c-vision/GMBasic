@@ -326,36 +326,26 @@ public partial class Database : IDisposable
     }
 
     /// <summary>
-    /// Ripopola una vista: riesegue il PIANO sul motore di query C (`gmb_db_speed_select`,
-    /// lo stesso che usano VM/C e C99Native) e riscrive la tabella fisica con lo stesso
-    /// schema. <paramref name="planJson"/> è il piano nel formato di `gmb_speed_query.c`.
+    /// Crea (o ricrea) una VISTA: il motore C esegue il piano di query
+    /// (`gmb_speed_query.c`) e materializza una tabella fisica con le colonne del
+    /// risultato. La definizione della query resta nel motore per-processo, così
+    /// `REFRESH VIEW` la ricalcola senza ripassarla.
     /// </summary>
-    public void RefreshView(string viewName, string planJson)
+    public void CreateView(string viewName, string planJson)
     {
-        if (!Manifest.TryGetTable(viewName, out var viewMeta) || viewMeta is null)
-            throw new InvalidOperationException($"Vista '{viewName}' non trovata.");
+        if (_h <= 0) return;
+        Touch();
+        NativeSpeed.CreateView(_h, viewName, planJson);
+        ReloadManifest();
+    }
 
-        var schema = viewMeta.Schema;
-        DropView(viewName);
-        var newMeta = CreateTable(schema);
-
-        // Chiave del record di vista = PRIMO campo dello schema (convenzione SPEED, la stessa
-        // dei comandi): il manifest scritto dal C dichiara `PrimaryKey` = "Id" per ogni
-        // tabella, quindi non si può usare `Schema.PrimaryKey.Name` per trovare il valore.
-        var keyField = schema.Fields.Count > 0 ? schema.Fields[0].Name : newMeta.Schema.PrimaryKey.Name;
-
-        BeginGroupCommit();
-        try
-        {
-            foreach (var row in SelectJson(planJson))
-            {
-                if (!row.TryGetValue(keyField, out var pkValue))
-                    throw new InvalidOperationException(
-                        $"La query per la vista '{viewName}' non produce un valore per la chiave '{keyField}'.");
-                Set(newMeta.Id, SpeedRecordJson.KeyBytes(pkValue), SpeedRecordJson.ToBytes(row, schema));
-            }
-        }
-        finally { EndGroupCommit(); }
+    /// <summary>Ricalcola la vista dal piano salvato alla CREATE.</summary>
+    public void RefreshView(string viewName)
+    {
+        if (_h <= 0) return;
+        Touch();
+        NativeSpeed.RefreshView(_h, viewName);
+        ReloadManifest();
     }
 
     #endregion

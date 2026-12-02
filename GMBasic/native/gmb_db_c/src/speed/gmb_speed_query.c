@@ -92,7 +92,13 @@ static gmb_val_t sq_eval(const char* expr, gmb_dict_t* row) {
     int rc = gmb_eval_filter_env(expr, sq_get, NULL, row, NULL,
                                   NULL, NULL, NULL, NULL, &res);
     if (rc != 0)
+    {
+        /* Nessun valutatore a runtime (libgmb_eval non caricabile): l'espressione NON è
+         * stata valutata. Non si restituisce nil in silenzio — il chiamante (SELECT) deve
+         * fallire in modo esplicito invece di produrre righe con valori nulli. */
+        gmb_db_set_err(gmb_eval_last_error());
         return gmb_val_nil();
+    }
     return res;
 }
 

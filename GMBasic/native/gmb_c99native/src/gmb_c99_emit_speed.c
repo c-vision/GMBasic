@@ -80,7 +80,20 @@ static void sp_use(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     }
     dom_schema_defs(c, tn, defs, (int)sizeof(defs));
     if (!defs[0]) { c99_fail(c, s->line, "SPEED USE: tipo '%s' senza campi", tn); return; }
-    ind(c); sb_printf(&c->out, "{ int _sp_tid = gmb_db_speed_create_table(gmb_db_current_speed(), \"%s\", \"%s\");\n", an, defs);
+    /* La TABELLA è il primo argomento (`SPEED USE <tabella> FROM ...`), l'ALIAS è solo il
+     * nome con cui il programma la chiama: prima si creava/cercava la tabella con l'ALIAS,
+     * quindi `SPEED USE "V" ... ALIAS V2` creava una tabella "V2" VUOTA invece di aprire la
+     * vista "V" (materializzata da CREATE VIEW). */
+    {
+        const char* tbl = NULL;
+        for (i = 0; i < na; i++)
+            if (a[i] && a[i]->kind == GMB_EXPR_STR && a[i]->str && a[i]->str[0]) { tbl = a[i]->str; break; }
+        if (tbl && tbl[0]) {
+            ind(c); sb_printf(&c->out, "{ int _sp_tid = gmb_db_speed_create_table(gmb_db_current_speed(), \"%s\", \"%s\");\n", tbl, defs);
+        } else {
+            ind(c); sb_printf(&c->out, "{ int _sp_tid = gmb_db_speed_create_table(gmb_db_current_speed(), \"%s\", \"%s\");\n", an, defs);
+        }
+    }
     ind(c); sb_printf(&c->out, "(void)gmb_db_speed_register_table_alias(\"%s\", _sp_tid);\n", an);
     ind(c); sb_put(&c->out, "(void)gmb_db_speed_use(gmb_db_current_speed(), _sp_tid);\n");
     /* INDEXED BY f1, f2 → un indice per campo (come emitter C# CreateIndex). */
@@ -349,29 +362,31 @@ static void sp_json_str(sb_t* b, const char* s) {
 /* SPEED SELECT <campi> INTO <arr>() OF <tipo> FROM <a> [JOIN <b> ON <cond>] [WHERE <c>]
  * [GROUP BY <g>] [HAVING <h>] [ORDER BY <o>] — esegue gmb_db_speed_select e riempie l'array
  * UDT di destinazione (parity PCode SpeedExecuteSelect). */
-static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
+/* Costruisce il piano di query (formato gmb_speed_query.c) dalle clausole di
+ * SPEED SELECT / SPEED CREATE VIEW ... AS SELECT. Ritorna 1 su successo. */
+static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int requireInto, sb_t* plan)
+{
     int iInto, iOf, iFrom, iJoin, iOn, iWhere, iGroup, iBy, iHaving, iOrder, iOrderBy;
     int i;
     const char* an;
     const char* arrName;
     const char* typeName;
     struct cls_info* ci;
-    sb_t plan;
-    char planEsc[8192];
-    int pe = 0;
-
+    memset(plan, 0, sizeof(*plan));
     iInto = sp_kw_idx(a, na, "INTO", 0);
     iFrom = sp_kw_idx(a, na, "FROM", 0);
-    if (iFrom < 0) { c99_fail(c, s->line, "SPEED SELECT: clausola FROM <alias> mancante"); return; }
+    if (iFrom < 0) { c99_fail(c, s->line, "SPEED SELECT: clausola FROM <alias> mancante"); return 0; }
     an = (iFrom + 1 < na) ? dom_ident(a[iFrom + 1]) : NULL;
-    if (!an || !an[0]) { c99_fail(c, s->line, "SPEED SELECT: FROM <alias> non risolto"); return; }
+    if (!an || !an[0]) { c99_fail(c, s->line, "SPEED SELECT: FROM <alias> non risolto"); return 0; }
     iOf = (iInto >= 0) ? sp_kw_idx(a, na, "OF", iInto) : -1;
     arrName = (iInto >= 0 && iInto + 1 < na) ? dom_ident(a[iInto + 1]) : NULL;
     typeName = (iOf >= 0 && iOf + 1 < na) ? dom_ident(a[iOf + 1]) : NULL;
-    if (!arrName || !arrName[0]) { c99_fail(c, s->line, "SPEED SELECT: INTO <array>() mancante"); return; }
-    if (!typeName || !typeName[0]) { c99_fail(c, s->line, "SPEED SELECT: OF <tipo> mancante"); return; }
-    ci = cls_find(c, typeName);
-    if (!ci) { c99_fail(c, s->line, "SPEED SELECT: tipo '%s' non trovato", typeName); return; }
+    if (requireInto) {
+        if (!arrName || !arrName[0]) { c99_fail(c, s->line, "SPEED SELECT: INTO <array>() mancante"); return 0; }
+        if (!typeName || !typeName[0]) { c99_fail(c, s->line, "SPEED SELECT: OF <tipo> mancante"); return 0; }
+        ci = cls_find(c, typeName);
+        if (!ci) { c99_fail(c, s->line, "SPEED SELECT: tipo '%s' non trovato", typeName); return 0; }
+    }
 
     iJoin = sp_kw_idx(a, na, "JOIN", iFrom);
     iOn = (iJoin >= 0) ? sp_kw_idx(a, na, "ON", iJoin) : -1;
@@ -383,20 +398,20 @@ static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     iOrderBy = (iOrder >= 0) ? sp_kw_idx(a, na, "BY", iOrder) : -1;
 
     /* costruisce il piano JSON in un buffer sb_t */
-    memset(&plan, 0, sizeof(plan));
-    sb_put(&plan, "{");
-    sb_put(&plan, "\"from\":"); sp_json_str(&plan, an);
+    memset(plan, 0, sizeof(plan));
+    sb_put(plan, "{");
+    sb_put(plan, "\"from\":"); sp_json_str(plan, an);
     if (iJoin >= 0 && iJoin + 1 < na) {
         const char* jn = dom_ident(a[iJoin + 1]);
-        sb_put(&plan, ",\"join\":"); sp_json_str(&plan, jn ? jn : "");
+        sb_put(plan, ",\"join\":"); sp_json_str(plan, jn ? jn : "");
         if (iOn >= 0) {
             int hi = na;
             if (iWhere >= 0 && iWhere < hi) hi = iWhere;
             if (iGroup >= 0 && iGroup < hi) hi = iGroup;
             if (iOrder >= 0 && iOrder < hi) hi = iOrder;
             if (iHaving >= 0 && iHaving < hi) hi = iHaving;
-            sb_put(&plan, ",\"joinCond\":");
-            { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iOn + 1, hi); sp_json_str(&plan, t.s ? t.s : ""); free(t.s); }
+            sb_put(plan, ",\"joinCond\":");
+            { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iOn + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
         }
     }
     if (iWhere >= 0) {
@@ -404,36 +419,36 @@ static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         if (iGroup >= 0 && iGroup < hi) hi = iGroup;
         if (iOrder >= 0 && iOrder < hi) hi = iOrder;
         if (iHaving >= 0 && iHaving < hi) hi = iHaving;
-        sb_put(&plan, ",\"where\":");
-        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iWhere + 1, hi); sp_json_str(&plan, t.s ? t.s : ""); free(t.s); }
+        sb_put(plan, ",\"where\":");
+        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iWhere + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
     }
     if (iGroup >= 0 && iBy >= 0) {
         int hi = na;
         if (iOrder >= 0 && iOrder < hi) hi = iOrder;
         if (iHaving >= 0 && iHaving < hi) hi = iHaving;
-        sb_put(&plan, ",\"groupBy\":[");
-        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iBy + 1, hi); sp_json_str(&plan, t.s ? t.s : ""); free(t.s); }
-        sb_put(&plan, "]");
+        sb_put(plan, ",\"groupBy\":[");
+        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iBy + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
+        sb_put(plan, "]");
     }
     if (iHaving >= 0) {
         int hi = na;
         if (iOrder >= 0 && iOrder < hi) hi = iOrder;
-        sb_put(&plan, ",\"having\":");
-        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iHaving + 1, hi); sp_json_str(&plan, t.s ? t.s : ""); free(t.s); }
+        sb_put(plan, ",\"having\":");
+        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iHaving + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
     }
     if (iOrder >= 0 && iOrderBy >= 0) {
         int hi = na;
-        sb_put(&plan, ",\"orderBy\":[");
-        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iOrderBy + 1, hi); sp_json_str(&plan, t.s ? t.s : ""); free(t.s); }
-        sb_put(&plan, "]");
+        sb_put(plan, ",\"orderBy\":[");
+        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iOrderBy + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
+        sb_put(plan, "]");
     }
     /* select: campi [expr] [AS alias], separati da AS (le virgole non sopravvivono al parser) */
     {
         int hi = (iInto >= 0) ? iInto : na;
         int star = (hi == 1 && a[0] && a[0]->kind == GMB_EXPR_VAR && a[0]->var && strcmp(a[0]->var, "*") == 0);
-        sb_put(&plan, ",\"star\":");
-        sb_put(&plan, star ? "true" : "false");
-        sb_put(&plan, ",\"selE\":[");
+        sb_put(plan, ",\"star\":");
+        sb_put(plan, star ? "true" : "false");
+        sb_put(plan, ",\"selE\":[");
         {
             int lo = 0, first = 1;
             for (i = 0; i <= hi; i++) {
@@ -441,8 +456,8 @@ static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
                 if (isAs || (i == hi && lo < hi)) {
                     sb_t t; memset(&t, 0, sizeof(t));
                     sp_args_text(&t, a, lo, i);
-                    if (!first) sb_put(&plan, ",");
-                    sp_json_str(&plan, t.s ? t.s : "");
+                    if (!first) sb_put(plan, ",");
+                    sp_json_str(plan, t.s ? t.s : "");
                     free(t.s);
                     first = 0;
                     lo = (isAs && i + 1 < hi) ? i + 2 : i + 1;
@@ -450,21 +465,43 @@ static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
                 }
             }
         }
-        sb_put(&plan, "],\"selA\":[");
+        sb_put(plan, "],\"selA\":[");
         {
             int lo = 0, first = 1;
             for (i = 0; i <= hi; i++) {
                 int isAs = (i < hi && a[i] && a[i]->kind == GMB_EXPR_VAR && a[i]->var && strcasecmp(a[i]->var, "AS") == 0);
                 if (isAs) {
-                    if (!first) sb_put(&plan, ",");
-                    sp_json_str(&plan, (i + 1 < hi) ? (dom_ident(a[i + 1]) ? dom_ident(a[i + 1]) : "") : "");
+                    if (!first) sb_put(plan, ",");
+                    sp_json_str(plan, (i + 1 < hi) ? (dom_ident(a[i + 1]) ? dom_ident(a[i + 1]) : "") : "");
                     first = 0;
                 }
             }
         }
-        sb_put(&plan, "]");
+        sb_put(plan, "]");
     }
-    sb_put(&plan, "}");
+    sb_put(plan, "}");
+    return 1;
+}
+
+static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
+    int iInto, iOf, iFrom, iJoin, iOn, iWhere, iGroup, iBy, iHaving, iOrder, iOrderBy;
+    int i;
+    const char* an;
+    const char* arrName;
+    const char* typeName;
+    struct cls_info* ci;
+    sb_t plan;
+    char planEsc[8192];
+    int pe = 0;
+
+    if (!sp_make_plan(c, s, a, na, 1, &plan)) { free(plan.s); return; }
+    iInto = sp_kw_idx(a, na, "INTO", 0);
+    iOf = (iInto >= 0) ? sp_kw_idx(a, na, "OF", iInto) : -1;
+    arrName = (iInto >= 0 && iInto + 1 < na) ? dom_ident(a[iInto + 1]) : NULL;
+    typeName = (iOf >= 0 && iOf + 1 < na) ? dom_ident(a[iOf + 1]) : NULL;
+    ci = typeName ? cls_find(c, typeName) : NULL;
+    if (!arrName || !ci) { c99_fail(c, s->line, "SPEED SELECT: INTO/OF non risolti"); free(plan.s); return; }
+
 
     /* escape per il letterale C */
     for (i = 0; plan.s && plan.s[i] && pe < (int)sizeof(planEsc) - 3; i++) {
@@ -507,10 +544,31 @@ static void sp_create(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     const char* sub = (na >= 1) ? dom_ident(a[0]) : NULL;
     const char* nm, *an, *key;
     if (sub && strcasecmp(sub, "VIEW") == 0) {
-        /* SPEED CREATE VIEW <nome> OF <tipo> AS ... → gmb_db_speed_create_view. */
+        /* SPEED CREATE VIEW <nome> OF <tipo> AS SELECT ...: il MOTORE C crea e popola la
+         * tabella della vista eseguendo il piano di query (stessa strada di IL/PCode/VM-C).
+         * Il piano si costruisce con lo stesso sp_make_plan di SPEED SELECT sulle clausole
+         * che seguono la parola SELECT. */
         const char* vn = (na >= 2) ? sp_name(a[1]) : NULL;
+        int iSel = sp_kw_idx(a, na, "SELECT", 0);
+        int iOf = sp_kw_idx(a, na, "OF", 0);
+        int start = (iSel >= 0) ? iSel + 1 : (iOf >= 0 ? iOf + 2 : -1);
+        sb_t plan;
+        char planEsc[8192];
+        int pe = 0, i;
         if (!vn || !vn[0]) { c99_fail(c, s->line, "SPEED CREATE VIEW: atteso il nome vista"); return; }
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_view(\"%s\", gmb_db_speed_curtable(gmb_db_current_speed()));\n", vn);
+        /* Le clausole della SELECT interna cominciano dopo SELECT (quando il token c'è) o
+         * subito dopo `OF <tipo>`: il parser domain non emette sempre il token SELECT. */
+        if (start < 0 || start >= na) { c99_fail(c, s->line, "SPEED CREATE VIEW: attesa la SELECT (INTO ... FROM ...)"); return; }
+        if (!sp_make_plan(c, s, a + start, na - start, 0, &plan)) { free(plan.s); return; }
+        for (i = 0; plan.s && plan.s[i] && pe < (int)sizeof(planEsc) - 3; i++) {
+            char ch = plan.s[i];
+            if (ch == '"' || ch == '\\') { planEsc[pe++] = '\\'; planEsc[pe++] = ch; }
+            else if (ch == '\n') { planEsc[pe++] = '\\'; planEsc[pe++] = 'n'; }
+            else planEsc[pe++] = ch;
+        }
+        planEsc[pe] = 0;
+        free(plan.s);
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_view(gmb_db_current_speed(), \"%s\", \"%s\");\n", vn, planEsc);
         return;
     }
     if (!sub || strcasecmp(sub, "INDEX") != 0) { c99_fail(c, s->line, "SPEED CREATE: solo CREATE INDEX/VIEW supportato"); return; }
@@ -549,7 +607,7 @@ static void sp_drop(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     if (sub && strcasecmp(sub, "VIEW") == 0) {
         const char* vn = (na >= 2) ? sp_name(a[1]) : NULL;
         if (!vn || !vn[0]) { c99_fail(c, s->line, "SPEED DROP VIEW: atteso il nome vista"); return; }
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_drop_view(\"%s\");\n", vn);
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_drop_view(gmb_db_current_speed(), \"%s\");\n", vn);
         return;
     }
     if (!sub || strcasecmp(sub, "INDEX") != 0) { c99_fail(c, s->line, "SPEED DROP: solo DROP INDEX/VIEW supportato"); return; }
@@ -617,7 +675,7 @@ static void sp_refresh(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         c99_fail(c, s->line, "SPEED REFRESH VIEW: atteso REFRESH VIEW <nome>");
         return;
     }
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_refresh_view(\"%s\");\n", nm);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_refresh_view(gmb_db_current_speed(), \"%s\");\n", nm);
 }
 
 void emit_speed_domain(ctx_t* c, gmb_stmt_t* s) {

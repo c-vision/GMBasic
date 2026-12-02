@@ -280,9 +280,12 @@ GMB_DB_API int      gmb_db_speed_register_table_alias(const char* alias, int tab
 GMB_DB_API void     gmb_db_speed_make_current(int64_t h);
 GMB_DB_API int      gmb_db_speed_table_by_alias(const char* alias);
 GMB_DB_API int      gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable);
-GMB_DB_API int      gmb_db_speed_create_view(const char* viewName, int fromTableId);
-GMB_DB_API int      gmb_db_speed_refresh_view(const char* viewName);
-GMB_DB_API int      gmb_db_speed_drop_view(const char* viewName);
+/* VISTE: la vista è una TABELLA FISICA, creata e popolata eseguendo il piano di
+ * query (`planJson`, formato di gmb_speed_query.c) sul motore. `refresh` la
+ * ricalcola, `drop` rimuove tabella + registrazione. */
+GMB_DB_API int      gmb_db_speed_create_view(int64_t h, const char* viewName, const char* planJson);
+GMB_DB_API int      gmb_db_speed_refresh_view(int64_t h, const char* viewName);
+GMB_DB_API int      gmb_db_speed_drop_view(int64_t h, const char* viewName);
 GMB_DB_API int      gmb_db_speed_view_table(const char* viewName);
 GMB_DB_API int      gmb_db_speed_curtable(int64_t h);
 GMB_DB_API int      gmb_db_dbf_replace_field_name(int64_t h, const char* fieldName, const char* value);

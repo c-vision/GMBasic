@@ -6425,19 +6425,7 @@ public static partial class IlRuntime
             List<System.Collections.Generic.Dictionary<string, object?>> rows;
             try { rows = db.SelectJson(SpeedPlanToC(root)); } catch { return []; }
 
-            var result = new object?[rows.Count][];
-            for (var i = 0; i < rows.Count; i++)
-            {
-                var arr = new object?[destFields.Length];
-                for (var j = 0; j < destFields.Length; j++)
-                {
-                    if (!rows[i].TryGetValue(destFields[j], out var v)) { arr[j] = null; continue; }
-                    var type = SpeedTypeFromCode(j < destTypes.Length ? destTypes[j] : "");
-                    arr[j] = type is null ? v : Basic.Databases.Speed.SpeedRecordJson.Coerce(v, type);
-                }
-                result[i] = arr;
-            }
-            return result;
+            return SpeedRowsToArrays(rows, destFields, destTypes);
         }
     }
 
@@ -6463,36 +6451,61 @@ public static partial class IlRuntime
         _ => null,
     };
 
-    /// <summary>`SPEED CREATE VIEW viewName OF Type AS SELECT ...`: crea la tabella fisica
-    /// della vista (schema derivato dal TYPE di destinazione, risolto a compile-time — vedi
-    /// `IlProgramCompiler.BuildSpeedQueryPlanJson`/`BuildIsamSchemaJson`) e la popola
-    /// eseguendo la query sul motore C.</summary>
-    public static void SpeedCreateView(string fromAlias, string viewName, string schemaJson, string planJson)
+    /// <summary>`SPEED CREATE VIEW viewName OF Type AS SELECT ...`: il motore C crea e
+    /// POPOLA la tabella fisica della vista eseguendo il piano di query
+    /// (`gmb_db_speed_create_view`) — stessa implementazione di VM/C e C99Native.</summary>
+    public static object?[][] SpeedCreateView(string fromAlias, string viewName, string schemaJson, string planJson)
     {
-        var h = SpeedHandleFor(fromAlias); if (h < 0) return;
-        if (!Current.Database.SpeedCreateViewTable(h, viewName, schemaJson)) return;
+        var h = SpeedHandleFor(fromAlias); if (h < 0) return [];
+        var db = Current.Database.SpeedGetDatabaseFor(h); if (db is null) return [];
         _speedViewDefs[viewName] = (fromAlias, planJson);
-        RefreshSpeedViewTable(viewName, fromAlias, planJson);
-    }
-
-    /// <summary>`SPEED REFRESH VIEW viewName`: ri-esegue la STESSA query della CREATE VIEW
-    /// (cache in-process, vedi `_speedViewDefs`) e ripopola la tabella della vista.</summary>
-    public static void SpeedRefreshView(string viewName)
-    {
-        if (!_speedViewDefs.TryGetValue(viewName, out var def)) return;
-        RefreshSpeedViewTable(viewName, def.FromAlias, def.PlanJson);
-    }
-
-    private static void RefreshSpeedViewTable(string viewName, string fromAlias, string planJson)
-    {
-        var h = SpeedHandleFor(fromAlias); if (h < 0) return;
-        var db = Current.Database.SpeedGetDatabaseFor(h); if (db is null) return;
         try
         {
             using var doc = System.Text.Json.JsonDocument.Parse(planJson);
-            db.RefreshView(viewName, SpeedPlanToC(doc.RootElement));
+            var cPlan = SpeedPlanToC(doc.RootElement);
+            db.CreateView(viewName, cPlan);
+            // Righe per la clausola INTO della SELECT interna (come PCode e VM/C).
+            var destFields = doc.RootElement.TryGetProperty("DestFields", out var df)
+                && df.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? df.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+                : [];
+            var destTypes = doc.RootElement.TryGetProperty("DestTypes", out var dt)
+                && dt.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? dt.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+                : [];
+            return SpeedRowsToArrays(db.SelectJson(cPlan), destFields, destTypes);
         }
-        catch { }
+        catch { return []; }
+    }
+
+    /// <summary>Righe (nome→valore) → `object?[][]` nell'ordine/tipo dei campi di destinazione.</summary>
+    private static object?[][] SpeedRowsToArrays(
+        List<System.Collections.Generic.Dictionary<string, object?>> rows,
+        string[] destFields, string[] destTypes)
+    {
+        var result = new object?[rows.Count][];
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var arr = new object?[destFields.Length];
+            for (var j = 0; j < destFields.Length; j++)
+            {
+                if (!rows[i].TryGetValue(destFields[j], out var v)) { arr[j] = null; continue; }
+                var type = SpeedTypeFromCode(j < destTypes.Length ? destTypes[j] : "");
+                arr[j] = type is null ? v : Basic.Databases.Speed.SpeedRecordJson.Coerce(v, type);
+            }
+            result[i] = arr;
+        }
+        return result;
+    }
+
+    /// <summary>`SPEED REFRESH VIEW viewName`: il motore C ricalcola la vista dal piano
+    /// salvato alla CREATE (cache in-process, vedi `_speedViewDefs`).</summary>
+    public static void SpeedRefreshView(string viewName)
+    {
+        if (!_speedViewDefs.TryGetValue(viewName, out var def)) return;
+        var h = SpeedHandleFor(def.FromAlias); if (h < 0) return;
+        var db = Current.Database.SpeedGetDatabaseFor(h); if (db is null) return;
+        try { db.RefreshView(viewName); } catch { }
     }
 
     /// <summary>`SPEED DROP VIEW viewName`: prima un no-op incondizionato.</summary>

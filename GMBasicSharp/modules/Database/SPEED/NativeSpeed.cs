@@ -118,11 +118,15 @@ internal static class NativeSpeed
     [DllImport(Lib, EntryPoint = "gmb_db_speed_end_group_commit", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CEndGroupCommit(long h);
 
-    [DllImport(Lib, EntryPoint = "gmb_db_speed_drop_view", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CDropView([MarshalAs(UnmanagedType.LPUTF8Str)] string viewName);
+    [DllImport(Lib, EntryPoint = "gmb_db_speed_create_view", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CCreateView(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string viewName,
+                                          [MarshalAs(UnmanagedType.LPUTF8Str)] string planJson);
 
-    [DllImport(Lib, EntryPoint = "gmb_db_speed_drop_table", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CDropTable(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string tableName);
+    [DllImport(Lib, EntryPoint = "gmb_db_speed_refresh_view", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CRefreshView(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string viewName);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_speed_drop_view", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CDropView(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string viewName);
 
     /// <summary>`gmb_string_t` del runtime C (stringa con ref-count): restituita BY VALUE
     /// da `gmb_db_speed_select`, va liberata con `gmb_string_free`.</summary>
@@ -195,13 +199,14 @@ internal static class NativeSpeed
     [DllImport(Lib, EntryPoint = "gmb_db_speed_set_filter", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetFilter(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string filterExpr);
 
-    /// <summary>Rimuove la vista: la sua tabella fisica (se esiste) e la registrazione.</summary>
-    internal static int DropView(long h, string viewName)
-    {
-        var rc = CDropTable(h, viewName);
-        CDropView(viewName);
-        return rc;
-    }
+    /// <summary>Crea/ricalcola la vista: tabella fisica popolata eseguendo il piano di query.</summary>
+    internal static int CreateView(long h, string viewName, string planJson) => CCreateView(h, viewName, planJson);
+
+    /// <summary>Ricalcola la vista usando il piano salvato alla CREATE.</summary>
+    internal static int RefreshView(long h, string viewName) => CRefreshView(h, viewName);
+
+    /// <summary>Rimuove la vista: tabella fisica (il C la droppa) e registrazione.</summary>
+    internal static int DropView(long h, string viewName) => CDropView(h, viewName);
 
     /// <summary>`SPEED SELECT` eseguito dal motore C: piano JSON (formato di
     /// `gmb_speed_query.c`) → array JSON di righe (oggetti per alias/display name).</summary>

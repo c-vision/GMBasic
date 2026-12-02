@@ -19,9 +19,20 @@ internal sealed partial class PCodeProcessor
     // tableId → (nome campo chiave, tableId figlio): sincronizzazione del cursore figlio.
     private readonly Dictionary<int, (string KeyField, int ChildTableId)> _speedRelations = new();
 
-    // nome vista → definizione (statement SELECT + tabella FROM) per REFRESH VIEW.
-    private readonly Dictionary<string, (SpeedSelectStmt Stmt, int FromTableId)> _speedViews =
-        new(StringComparer.OrdinalIgnoreCase);
+    // nome vista → tableId della tabella FROM: serve a DROP/REFRESH VIEW per risalire al
+    // Database che contiene la vista (la definizione della query vive nel motore C).
+    private readonly Dictionary<string, int> _speedViews = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Alias FROM letto dal piano JSON (campo `from`): risale al Database della vista.</summary>
+    private static string FromAliasOfPlan(string planJson)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(planJson);
+            return doc.RootElement.TryGetProperty("from", out var f) ? f.GetString() ?? "" : "";
+        }
+        catch { return ""; }
+    }
 
     /// <summary>Trova il driver SPEED registrato per un tableId (per risalire dall'alias).</summary>
     private Basic.Databases.Rdd.SpeedDriver? SpeedFindDriverByTableId(int tableId)
@@ -138,22 +149,6 @@ internal sealed partial class PCodeProcessor
             }
         }
         return plan;
-    }
-
-    /// <summary>
-    /// Esegue la SELECT interna di una VISTA sul motore C e restituisce le righe risultato.
-    /// Usato da `SPEED CREATE VIEW` e `SPEED REFRESH VIEW` (stessa query, ricalcolata).
-    /// </summary>
-    private List<Dictionary<string, object?>> SpeedRunViewQuery(SpeedSelectStmt stmt,
-        Basic.Databases.Rdd.SpeedDriver fromSd)
-    {
-        var rows = new List<Dictionary<string, object?>>();
-        var db = fromSd._db;
-        if (db == null || stmt.From == null) return rows;
-        var destFields = SpeedResolveFieldSymbols(fromSd) ?? [];
-        try { rows = db.SelectJson(SpeedBuildPlan(stmt, destFields).ToJson()); }
-        catch { }
-        return rows;
     }
 
     /// <summary>Nome "nudo" del campo da un argomento (AST o stringa): chiave d'indice e

@@ -572,7 +572,13 @@ int n;
             int w = snprintf(fieldsCsv + fcPos, sizeof(fieldsCsv) - fcPos, "%s%s", i ? "," : "", spTmpNames[i]);
             if (w > 0) fcPos += (size_t)w;
         }
-        int realTableId = gmb_db_speed_create_table(gmb_db_current_speed(), alb, fieldsCsv);
+        /* La TABELLA è il primo argomento di SPEED USE (`SPEED USE <tabella> FROM ...`);
+         * l'ALIAS serve solo al programma. Usare l'alias come nome tabella creava una
+         * tabella VUOTA per `SPEED USE "V" ... ALIAS V2` (la vista "V" non si apriva). */
+        char tableName[128] = "";
+        if (n > 0) vm_entry_str(raw[0], tableName, (int)sizeof(tableName));
+        int realTableId = gmb_db_speed_create_table(gmb_db_current_speed(),
+                              tableName[0] ? tableName : alb, fieldsCsv);
         if (realTableId <= 0) realTableId = typeSymbolId; /* fallback difensivo */
 
         /* Registra l'ALIAS REALE (non il nome tabella — possono differire, es. ALIAS Cl):
@@ -2195,35 +2201,63 @@ gmb_stack_entry_t e;
     return -1; /* non gestito */
 }
 
+static void speed_push_select_rows(gmb_task_t* task, const char* plan,
+                                  char destName[][64], const int* destSid, int destN);
+
+/* SPEED CREATE VIEW <nome> OF <Tipo> AS SELECT ...: il MOTORE C crea la tabella fisica
+ * della vista e la popola eseguendo il piano di query (gmb_db_speed_create_view).
+ * Riceve il piano già in forma testuale dal compilatore; lascia sullo stack le righe
+ * della SELECT interna per la clausola INTO (dict con chiavi "__m<SymbolId>"). */
 static int gmb_sys_GMB_SYS_SPEED_CREATE_VIEW(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-{
-        gmb_stack_entry_t qe = gmb_task_pop(task); gmb_obj_release(qe.ref);
-        gmb_stack_entry_t ss = gmb_task_pop(task); gmb_obj_release(ss.ref);
-        gmb_stack_entry_t tn = gmb_task_pop(task); gmb_obj_release(tn.ref);
-        gmb_stack_entry_t ts = gmb_task_pop(task); gmb_obj_release(ts.ref);
-        gmb_stack_entry_t vn = gmb_task_pop(task); char vnb[128]; vm_entry_str(vn, vnb, (int)sizeof(vnb)); gmb_obj_release(vn.ref);
+    char destName[32][64]; int destSid[32]; int destN = 0, i;
+    char vnb[128] = "", plan[8192] = "";
+    (void)vm; (void)code; (void)argc;
+    {
+        gmb_stack_entry_t qe = gmb_task_pop(task); gmb_obj_release(qe.ref);           /* QueryExpression */
+        gmb_stack_entry_t pl = gmb_task_pop(task);                                    /* PIANO (testo) */
+        if (pl.type == 2 && pl.ref) vm_entry_str(pl, plan, (int)sizeof(plan));
+        gmb_obj_release(pl.ref);
+        gmb_stack_entry_t tn = gmb_task_pop(task); gmb_obj_release(tn.ref);           /* TypeName */
+        gmb_stack_entry_t ts = gmb_task_pop(task); gmb_obj_release(ts.ref);           /* TypeSymbolId */
+        gmb_stack_entry_t vn = gmb_task_pop(task); vm_entry_str(vn, vnb, (int)sizeof(vnb)); gmb_obj_release(vn.ref);
+        gmb_stack_entry_t dc = gmb_task_pop(task); destN = dc.type == 1 ? (int)dc.num : 0; gmb_obj_release(dc.ref);
+        if (destN > 32) destN = 32;
+        for (i = destN - 1; i >= 0; i--) {
+            gmb_stack_entry_t s2 = gmb_task_pop(task);   /* sid */
+            gmb_stack_entry_t n2 = gmb_task_pop(task);   /* name */
+            destSid[i] = s2.type == 1 ? (int)s2.num : 0;
+            vm_entry_str(n2, destName[i], (int)sizeof(destName[i]));
+            gmb_obj_release(s2.ref); gmb_obj_release(n2.ref);
+        }
+    }
+    {
         int64_t cur = gmb_db_current_speed();
-        int rc5 = (cur > 0 && vnb[0]) ? gmb_db_speed_create_view(vnb, (int)gmb_db_speed_curtable(cur)) : GMB_DB_ERR;
-        push_num_entry(task, rc5 == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+        int rc = (cur > 0 && vnb[0] && plan[0]) ? gmb_db_speed_create_view(cur, vnb, plan) : GMB_DB_ERR;
+        if (rc != GMB_DB_OK) { push_num_entry(task, -1.0, GMB_BT_NUMBER); return 0; }
+        speed_push_select_rows(task, plan, destName, destSid, destN);
         return 0;
     }
 }
 
 static int gmb_sys_GMB_SYS_SPEED_REFRESH_VIEW(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-{
+    (void)vm; (void)code; (void)argc;
+    {
         gmb_stack_entry_t vn2 = gmb_task_pop(task); char vn2b[128]; vm_entry_str(vn2, vn2b, (int)sizeof(vn2b)); gmb_obj_release(vn2.ref);
-        push_num_entry(task, gmb_db_speed_refresh_view(vn2b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+        int64_t cur2 = gmb_db_current_speed();
+        push_num_entry(task, gmb_db_speed_refresh_view(cur2, vn2b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
 }
 
 static int gmb_sys_GMB_SYS_SPEED_DROP_VIEW(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-{
+    (void)vm; (void)code; (void)argc;
+    {
         gmb_stack_entry_t vn3 = gmb_task_pop(task); char vn3b[128]; vm_entry_str(vn3, vn3b, (int)sizeof(vn3b)); gmb_obj_release(vn3.ref);
-        push_num_entry(task, gmb_db_speed_drop_view(vn3b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+        int64_t cur3 = gmb_db_current_speed();
+        push_num_entry(task, gmb_db_speed_drop_view(cur3, vn3b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
 }
@@ -2365,6 +2399,48 @@ static void gmb_sq_json_esc(char* dst, size_t cap, const char* s)
  * runtime C non ha la SymbolTable. Pop order LIFO, speculare al push del compilatore:
  * SelectCount, [alias,expr]*, OrderCount, [desc,expr]*, Having, GroupCount, [expr]*,
  * Where, JoinRight, JoinLeft, JoinAlias, FromAlias, DestCount, [sid,name]*. */
+/* Esegue il piano e spinge la LISTA di righe per la clausola INTO: ogni riga è un dict
+ * con chiavi "__m<SymbolId>" (i SymbolId del TYPE di destinazione), così il bytecode
+ * copia i valori nello struct UDT. Usato da SPEED SELECT e da SPEED CREATE VIEW. */
+static void speed_push_select_rows(gmb_task_t* task, const char* plan,
+                                  char destName[][64], const int* destSid, int destN)
+{
+    int i;
+    gmb_string_t out;
+    gmb_val_t arr;
+    gmb_list_t rows;
+    gmb_obj_shared_val_t* list;
+    out = gmb_string_alloc("");
+    (void)gmb_db_speed_select(gmb_db_current_speed(), plan, &out);
+    arr = gmb_json_parse(out.data ? out.data : "[]");
+    rows = gmb_val_as_list(arr);
+    list = gmb_shared_list_new();
+    if (list) {
+        gmb_int_t rn = gmb_list_count(rows);
+        for (gmb_int_t ri = 0; ri < rn; ri++) {
+            gmb_val_t rv = gmb_list_get(rows, ri);
+            gmb_obj_shared_val_t* rec;
+            gmb_dict_t rd;
+            if (rv.kind != GMB_TYPE_OBJECT) continue;
+            rec = gmb_shared_dict_new();
+            if (!rec) continue;
+            rd = gmb_val_as_dict(rv);
+            for (i = 0; i < destN; i++) {
+                gmb_val_t v = gmb_dict_get(rd, destName[i]);
+                if (v.kind != GMB_TYPE_NIL) {
+                    char mk[32];
+                    snprintf(mk, sizeof(mk), "__m%d", destSid[i]);
+                    gmb_dict_set(rec->dict, mk, v);
+                }
+            }
+            gmb_list_add(list->list, gmb_make_val_obj((gmb_obj_t*)rec));
+        }
+    }
+    gmb_string_free(&out);
+    if (list) push_ref_entry(task, (gmb_obj_t*)list, GMB_BT_OBJECT);
+    else push_nil(task);
+}
+
 static int gmb_sys_GMB_SYS_SPEED_SELECT(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     (void)vm; (void)code; (void)argc;
@@ -2476,37 +2552,10 @@ static int gmb_sys_GMB_SYS_SPEED_SELECT(gmb_vm_t* vm, gmb_task_t* task, int code
     }
     pl += (size_t)snprintf(plan + pl, sizeof(plan) - pl, "]}");
 
-    out = gmb_string_alloc("");
-    (void)gmb_db_speed_select(gmb_db_current_speed(), plan, &out);
-    arr = gmb_json_parse(out.data ? out.data : "[]");
-    rows = gmb_val_as_list(arr);
-    list = gmb_shared_list_new();
-    if (list) {
-        gmb_int_t rn = gmb_list_count(rows);
-        for (gmb_int_t ri = 0; ri < rn; ri++) {
-            gmb_val_t rv = gmb_list_get(rows, ri);
-            gmb_obj_shared_val_t* rec;
-            gmb_dict_t rd;
-            if (rv.kind != GMB_TYPE_OBJECT) continue;
-            rec = gmb_shared_dict_new();
-            if (!rec) continue;
-            rd = gmb_val_as_dict(rv);
-            for (i = 0; i < destN; i++) {
-                gmb_val_t v = gmb_dict_get(rd, destName[i]);
-                if (v.kind != GMB_TYPE_NIL) {
-                    char mk[32];
-                    snprintf(mk, sizeof(mk), "__m%d", destSid[i]);
-                    gmb_dict_set(rec->dict, mk, v);
-                }
-            }
-            gmb_list_add(list->list, gmb_make_val_obj((gmb_obj_t*)rec));
-        }
-    }
-    gmb_string_free(&out);
-    if (list) push_ref_entry(task, (gmb_obj_t*)list, GMB_BT_OBJECT);
-    else push_nil(task);
+    speed_push_select_rows(task, plan, destName, destSid, destN);
     return 0;
 }
+
 
 /* Tabella GMB_IMPL: {label GMB_SYS_*, handler}. Il valore numerico è il #define
  * di gmb_db.h; il lookup per codice. Conteggio: sizeof(gmb_sys_impl)/sizeof. */

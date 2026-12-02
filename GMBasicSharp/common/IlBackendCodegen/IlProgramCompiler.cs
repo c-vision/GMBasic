@@ -2053,6 +2053,13 @@ case SpeedSetFilterStmt spSetFilter:
                  _il.Emit(OpCodes.Ldstr, viewSchemaJson);
                  _il.Emit(OpCodes.Ldstr, viewPlanJson);
                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedCreateView), typeof(string), typeof(string), typeof(string), typeof(string)));
+                 // La clausola INTO della SELECT interna riceve le righe della vista
+                 // (stesso contratto di PCode e VM/C).
+                 if (spCView.SelectStatement.IntoTarget is { } cvInto)
+                     EmitCopyObjectArrayArrayToUdtArrayTarget(cvInto, FindUdtByName(spCView.OriginalTypeName.Lexeme)
+                         ?? throw new NotSupportedException($"Backend IL: TYPE '{spCView.OriginalTypeName.Lexeme}' non trovato per SPEED CREATE VIEW."));
+                 else
+                     _il.Emit(OpCodes.Pop);
                  break;
              }
              case SpeedRefreshViewStmt spRView:
