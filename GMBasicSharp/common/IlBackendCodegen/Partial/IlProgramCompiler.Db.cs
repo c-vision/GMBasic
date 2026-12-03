@@ -197,7 +197,11 @@ public sealed partial class IlProgramCompiler
                 else
                 {
                     var exprText = CleanQueryExprText(f.Expression);
-                    fields.Add((exprText, f.Alias?.Lexeme ?? exprText));
+                    // Alias implicito = NOME SEMPLICE (`T.ID` -> `ID`): con l'espressione
+                    // qualificata il mapping per NOME verso i campi del TYPE di destinazione
+                    // (SpeedRowsToArrays: DestFields -> dict della riga) non trovava nulla e
+                    // `SPEED SELECT T.ID INTO arr() OF Tipo` lasciava i campi a 0.
+                    fields.Add((exprText, f.Alias?.Lexeme ?? SpeedPlanText.PlainName(f.Expression)));
                 }
             }
         }

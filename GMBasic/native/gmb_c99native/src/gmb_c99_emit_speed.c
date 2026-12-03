@@ -74,6 +74,29 @@ static void sp_open(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
 /* SPEED USE "tab" FROM db OF Tipo ALIAS T [INDEXED BY f1, f2]
  * (parity VMC gmb_sys_GMB_SYS_SPEED_USE: crea la tabella con l'ALIAS, id reale,
  * registra alias→id, use. Senza tabella nel Manifest i cursori falliscono.) */
+/* Campo chiave primaria dichiarato con `SPEED USE ... INDEXED BY <campo>` per l'alias. */
+static const char* sp_pk_of(ctx_t* c, const char* alias)
+{
+    int i;
+    if (!c || !alias) return NULL;
+    for (i = 0; i < c->sp_pk_n; i++)
+        if (strcasecmp(c->sp_pk_alias[i], alias) == 0) return c->sp_pk_field[i];
+    return NULL;
+}
+
+static void sp_set_pk_of(ctx_t* c, const char* alias, const char* field)
+{
+    int i;
+    if (!c || !alias || !alias[0] || !field || !field[0]) return;
+    for (i = 0; i < c->sp_pk_n; i++) {
+        if (strcasecmp(c->sp_pk_alias[i], alias) == 0) { snprintf(c->sp_pk_field[i], sizeof(c->sp_pk_field[i]), "%s", field); return; }
+    }
+    if (c->sp_pk_n >= 32) return;
+    snprintf(c->sp_pk_alias[c->sp_pk_n], sizeof(c->sp_pk_alias[0]), "%s", alias);
+    snprintf(c->sp_pk_field[c->sp_pk_n], sizeof(c->sp_pk_field[0]), "%s", field);
+    c->sp_pk_n++;
+}
+
 static void sp_use(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     const char* tn = sp_after_kw_name(a, na, "OF");
     const char* an = sp_after_kw_name(a, na, "ALIAS");
@@ -125,6 +148,8 @@ static void sp_use(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
                 if (!fn || !fn[0]) continue;
                 if (strcasecmp(fn, "BY") == 0 || strcasecmp(fn, "ON") == 0 ||
                     strcasecmp(fn, "TO") == 0 || strcasecmp(fn, "ALIAS") == 0) continue;
+                /* Il PRIMO campo di INDEXED BY è la chiave primaria della tabella. */
+                if (!sp_pk_of(c, an)) sp_set_pk_of(c, an, fn);
                 ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_index(gmb_db_current_speed(), _sp_tid, \"%s_%s\", \"%s\", 0);\n", an, fn, fn);
             }
             break;
@@ -202,19 +227,23 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             sb_put(&c->out, ")));\n");
         }
     }
-    /* chiave record = primo campo (pk tipico), come VMC (INDEXED BY / fallback ID). */
+    /* chiave record = campo di INDEXED BY (pk dichiarata) o, in mancanza, primo campo. */
+    {
+    const char* pkf = sp_pk_of(c, an);
+    if (!pkf || !pkf[0]) pkf = ci->fname[0];
     ind(c); sb_put(&c->out, "char _sp_k[64];\n");
     ind(c);
-    if (cls_field_is_str(ci, ci->fname[0])) {
+    if (cls_field_is_str(ci, pkf)) {
         sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
-        sb_cls_field(&c->out, ci, vn, ci->fname[0]);
+        sb_cls_field(&c->out, ci, vn, pkf);
         sb_put(&c->out, ".data ? ");
-        sb_cls_field(&c->out, ci, vn, ci->fname[0]);
+        sb_cls_field(&c->out, ci, vn, pkf);
         sb_put(&c->out, ".data : \"\");\n");
     } else {
         sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)(");
-        sb_cls_field(&c->out, ci, vn, ci->fname[0]);
+        sb_cls_field(&c->out, ci, vn, pkf);
         sb_put(&c->out, "));\n");
+    }
     }
     ind(c); sb_put(&c->out, "gmb_string_t _sp_js = gmb_dict_to_json(&_sp_d);\n");
     ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, (int)strlen(_sp_k), (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
@@ -383,6 +412,32 @@ static void sp_json_str(sb_t* b, const char* s) {
  * UDT di destinazione (parity PCode SpeedExecuteSelect). */
 /* Costruisce il piano di query (formato gmb_speed_query.c) dalle clausole di
  * SPEED SELECT / SPEED CREATE VIEW ... AS SELECT. Ritorna 1 su successo. */
+/* Alias IMPLICITO di una colonna: NOME SEMPLICE dell'espressione (`T.ID` -> `ID`).
+ * Per una chiamata/espressione (es. `SUM(X.F)`) resta il testo intero. Serve perché
+ * l'INTO riempie i campi del TYPE per NOME: con l'alias qualificato (`"T.ID"`) il
+ * campo `ID` non veniva trovato e restava 0 (parità col canone C#: `PlainName`). */
+static void sp_plain_alias(const char* text, char* out, int cap)
+{
+    const char* dot;
+    const char* p;
+    const char* e;
+    if (!out || cap <= 0) return;
+    out[0] = 0;
+    if (!text || !text[0]) return;
+    if (strchr(text, '(')) { snprintf(out, (size_t)cap, "%s", text); return; }
+    dot = strrchr(text, '.');
+    p = dot ? dot + 1 : text;
+    while (*p == ' ') p++;
+    e = p + strlen(p);
+    while (e > p && (e[-1] == ' ' || e[-1] == '\t')) e--;
+    {
+        size_t n = (size_t)(e - p);
+        if (n >= (size_t)cap) n = (size_t)cap - 1;
+        memcpy(out, p, n);
+        out[n] = 0;
+    }
+}
+
 static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int requireInto, sb_t* plan)
 {
     int iInto, iOf, iFrom, iJoin, iOn, iWhere, iGroup, iBy, iHaving, iOrder, iOrderBy;
@@ -509,9 +564,11 @@ static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int req
             int first = 1;
             for (i = 0; i < hi; i++) {
                 sb_t t; memset(&t, 0, sizeof(t));
+                char plain[256];
                 sp_args_text(&t, a, i, i + 1);
+                sp_plain_alias(t.s, plain, (int)sizeof(plain));
                 if (!first) sb_put(plan, ",");
-                sp_json_str(plan, t.s ? t.s : "");
+                sp_json_str(plan, plain);
                 free(t.s);
                 first = 0;
             }
@@ -697,16 +754,18 @@ static void sp_delete(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         const char* sn = src ? dom_ident(src) : NULL;
         struct cls_info* ci = sn ? sp_rec_class(c, sn) : NULL;
         if (ci && ci->nfields > 0) {
-            /* chiave = primo campo (PK), stessa forma della PUT (snprintf %g / stringa). */
+            /* chiave = campo di INDEXED BY (pk dichiarata), stessa forma della PUT. */
+            const char* pkf = sp_pk_of(c, an);
+            if (!pkf || !pkf[0]) pkf = ci->fname[0];
             ind(c); sb_put(&c->out, "{ char _sp_k[64];\n");
             ind(c);
-            if (cls_field_is_str(ci, ci->fname[0])) {
+            if (cls_field_is_str(ci, pkf)) {
                 sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
-                sb_cls_field(&c->out, ci, sn, ci->fname[0]); sb_put(&c->out, ".data ? ");
-                sb_cls_field(&c->out, ci, sn, ci->fname[0]); sb_put(&c->out, ".data : \"\");\n");
+                sb_cls_field(&c->out, ci, sn, pkf); sb_put(&c->out, ".data ? ");
+                sb_cls_field(&c->out, ci, sn, pkf); sb_put(&c->out, ".data : \"\");\n");
             } else {
                 sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)(");
-                sb_cls_field(&c->out, ci, sn, ci->fname[0]); sb_put(&c->out, "));\n");
+                sb_cls_field(&c->out, ci, sn, pkf); sb_put(&c->out, "));\n");
             }
             ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (const void*)_sp_k, (int)strlen(_sp_k));\n", an, an);
             ind(c); sb_put(&c->out, "}\n");

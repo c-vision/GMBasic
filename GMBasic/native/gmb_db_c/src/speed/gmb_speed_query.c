@@ -367,16 +367,54 @@ static void sq_display_name(const char* expr, char* out, int cap) {
     snprintf(out, cap, "%s", dot ? dot + 1 : expr);
 }
 
-/* ── ORDER BY: insertion sort stabile su una lista di dict ── */
-static int sq_order_cmp(gmb_dict_t* a, gmb_dict_t* b, const char** exprs, const int* descs, int n) {
+/* ── ORDER BY: qsort con chiavi PRECALCOLATE (decorate-sort-undecorate) ──
+ * Prima era un insertion sort che valutava le espressioni A OGNI CONFRONTO:
+ * O(n²) confronti e O(n² log n) valutazioni del motore di espressioni (20.000
+ * righe = minuti). Ora ogni riga valuta le chiavi UNA volta (O(n·k)) e il
+ * confronto legge solo i valori cache; l'indice originale fa da tie-break, così
+ * l'ordinamento resta STABILE come prima (output identico a parità di chiavi). */
+typedef struct { gmb_val_t* keys; int idx; } sq_sort_ent;
+
+static const char** sq_sort_exprs;
+static const int* sq_sort_descs;
+static int sq_sort_n;
+
+static int sq_sort_cmp(const void* a, const void* b)
+{
+    const sq_sort_ent* x = (const sq_sort_ent*)a;
+    const sq_sort_ent* y = (const sq_sort_ent*)b;
     int i;
-    for (i = 0; i < n; i++) {
-        gmb_val_t va = sq_eval(exprs[i], a);
-        gmb_val_t vb = sq_eval(exprs[i], b);
-        int c = sq_cmp(va, vb);
-        if (c != 0) return descs[i] ? -c : c;
+    for (i = 0; i < sq_sort_n; i++) {
+        int c = sq_cmp(x->keys[i], y->keys[i]);
+        if (c != 0) return sq_sort_descs[i] ? -c : c;
     }
-    return 0;
+    return (x->idx < y->idx) ? -1 : (x->idx > y->idx ? 1 : 0);
+}
+
+static void sq_sort_rows(sq_rows_t* rows, const char** exprs, const int* descs, int n)
+{
+    sq_sort_ent* ent;
+    gmb_dict_t* copy;
+    int i, k;
+    if (!rows || rows->n < 2 || n <= 0) return;
+    ent = (sq_sort_ent*)calloc((size_t)rows->n, sizeof(sq_sort_ent));
+    if (!ent) return;
+    for (i = 0; i < rows->n; i++) {
+        ent[i].keys = (gmb_val_t*)calloc((size_t)n, sizeof(gmb_val_t));
+        ent[i].idx = i;
+        if (!ent[i].keys) { int t; for (t = 0; t <= i; t++) free(ent[t].keys); free(ent); return; }
+        for (k = 0; k < n; k++) ent[i].keys[k] = sq_eval(exprs[k], &rows->rows[i]);
+    }
+    sq_sort_exprs = exprs; sq_sort_descs = descs; sq_sort_n = n;
+    qsort(ent, (size_t)rows->n, sizeof(sq_sort_ent), sq_sort_cmp);
+    copy = (gmb_dict_t*)calloc((size_t)rows->n, sizeof(gmb_dict_t));
+    if (copy) {
+        for (i = 0; i < rows->n; i++) copy[i] = rows->rows[ent[i].idx];
+        for (i = 0; i < rows->n; i++) rows->rows[i] = copy[i];
+        free(copy);
+    }
+    for (i = 0; i < rows->n; i++) free(ent[i].keys);
+    free(ent);
 }
 
 /* ── Pianificatore: uguaglianza su campo indicizzato ────────────────────────
@@ -771,37 +809,37 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
                 if (sq_truthy(sq_eval(having, &result.rows[i]))) result.rows[w++] = result.rows[i];
             result.n = w;
         }
-    } else if (star || nSel == 0) {
-        for (i = 0; i < joined.n; i++) {
-            gmb_dict_t* outRow = sq_rows_add(&result);
-            for (j = 0; (size_t)j < joined.rows[i].count; j++) {
-                const char* k = joined.rows[i].items[j].key;
-                if (strchr(k, '.')) continue; /* salta le chiavi qualificate */
-                gmb_dict_set(outRow, k, joined.rows[i].items[j].value);
-            }
-        }
     } else {
-        for (i = 0; i < joined.n; i++) {
-            gmb_dict_t* outRow = sq_rows_add(&result);
-            for (j = 0; j < nSel; j++) {
-                char name[160];
-                if (selA[j] && selA[j][0]) snprintf(name, sizeof(name), "%s", selA[j]);
-                else sq_display_name(selE[j], name, (int)sizeof(name));
-                gmb_dict_set(outRow, name, sq_eval(selE[j], &joined.rows[i]));
+        /* Ramo NON aggregato: l'ordinamento va fatto sul dict COMPLETO (chiavi nude
+         * + qualificate) PRIMA della proiezione — `ORDER BY T.Nome` sui dict
+         * proiettati valeva nil e l'ordine restava quello di scansione. */
+        if (nOrder > 0) sq_sort_rows(&joined, orderE, orderD, nOrder);
+        if (star || nSel == 0) {
+            for (i = 0; i < joined.n; i++) {
+                gmb_dict_t* outRow = sq_rows_add(&result);
+                for (j = 0; (size_t)j < joined.rows[i].count; j++) {
+                    const char* k = joined.rows[i].items[j].key;
+                    if (strchr(k, '.')) continue; /* salta le chiavi qualificate */
+                    gmb_dict_set(outRow, k, joined.rows[i].items[j].value);
+                }
+            }
+        } else {
+            for (i = 0; i < joined.n; i++) {
+                gmb_dict_t* outRow = sq_rows_add(&result);
+                for (j = 0; j < nSel; j++) {
+                    char name[160];
+                    if (selA[j] && selA[j][0]) snprintf(name, sizeof(name), "%s", selA[j]);
+                    else sq_display_name(selE[j], name, (int)sizeof(name));
+                    gmb_dict_set(outRow, name, sq_eval(selE[j], &joined.rows[i]));
+                }
             }
         }
     }
 
-    /* ORDER BY: insertion sort stabile */
-    for (i = 1; i < result.n; i++) {
-        gmb_dict_t key = result.rows[i];
-        j = i - 1;
-        while (j >= 0 && sq_order_cmp(&result.rows[j], &key, orderE, orderD, nOrder) > 0) {
-            result.rows[j + 1] = result.rows[j];
-            j--;
-        }
-        result.rows[j + 1] = key;
-    }
+    /* ORDER BY degli AGGREGATI: si ordina il risultato (le espressioni qui sono gli
+     * alias del SELECT, es. `ORDER BY TotaleImporto`). */
+    if ((nGroup > 0 || hasAgg) && nOrder > 0)
+        sq_sort_rows(&result, orderE, orderD, nOrder);
 
     /* serializza array JSON di oggetti */
     if (outJson) {

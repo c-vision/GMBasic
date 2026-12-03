@@ -7,7 +7,7 @@
 '   · il pianificatore usi l'indice su uguaglianza e range, e riapplichi il WHERE.
 ' Verifica anche SEEK su indice attivo/USING, SEEK su chiave primaria numerica, SEEK
 ' senza risultato e PUT dopo GET con ordine attivo.
-' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3|Val>=9 righe=  5|Val>8 righe=  5|Val<=8 righe=  6|Cat>"B" righe=  6|order-first Val=  2|seek B id=  4|after skip id=  5|seek C using id=  6|seek pk 6 id=  6|seek mancante: nessuna eccezione|dopo update righe=   11|Cat=D righe=   3
+' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3|Val>=9 righe=  5|Val>8 righe=  5|Val<=8 righe=  6|Cat>"B" righe=  6|ORDER BY Val: primo=  11 ultimo=  10|order-first Val=  2|seek B id=  4|after skip id=  5|seek C using id=  6|seek pk 6 id=  6|seek mancante: nessuna eccezione|dopo update righe=   11|Cat=D righe=   3
 IMPORT IO
 IMPORT SPEED
 
@@ -78,6 +78,12 @@ SUB Main()
   SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Cat > "B"
   n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
   PRINT "Cat>""B"" righe= " + CONVERSIONS.CSTR(n)
+
+  ' ORDER BY su campo NON proiettato (`T.Val`): prima era IGNORATO in silenzio —
+  ' le chiavi qualificate esistono nel dict completo, non in quello proiettato.
+  SPEED SELECT T.ID INTO out() OF Riga FROM T ORDER BY T.Val
+  n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
+  PRINT "ORDER BY Val: primo= " + CONVERSIONS.CSTR(out(0).ID) + " ultimo= " + CONVERSIONS.CSTR(out(n - 1).ID)
 
   ' SET ORDER su indice NUMERICO: il primo record è Val=2, non "10" (ordine testuale).
   SPEED SET ORDER TO "Ival" ON T
