@@ -120,8 +120,14 @@ if [ "$OS" = Windows ]; then
 fi
 
 echo "libs_cross_build: $RID ($TRIPLE) → $OUT"
+# `-DGMB_RID`: è l'override PREVISTO per il cross (native/cmake/GmbRid.cmake) e serve a sapere
+# DOVE CMake scrive i target condivisi (`GMB_LIBS_OUT` = `build/libs/<rid>`): senza, su un
+# cross Darwin il RID verrebbe derivato dall'architettura dell'HOST e la dylib 3D finirebbe
+# nella cartella di un altro RID. Gli archivi runtime/ui/chart non ne dipendono (si ricreano
+# qui dagli oggetti), ma la destinazione dei condivisi sì.
 cmake -S "$ROOT/native/gmb_runtime_c" -B "$CROSS_OUT" \
   "${_CMAKE_SYS[@]}" \
+  -DGMB_RID="$RID" \
   -DCMAKE_C_COMPILER="$ZIG" -DCMAKE_C_COMPILER_ARG1=cc \
   -DCMAKE_C_FLAGS="$_CFLAGS" \
   -DCMAKE_AR="$OUT/bin/zig-ar" -DCMAKE_RANLIB="$OUT/bin/zig-ranlib" \
@@ -144,8 +150,17 @@ if [ "$OS" = Windows ]; then
   # Il chart è un target autonomo (non dipende dalle LLM): si costruisce normalmente.
   cmake --build "$CROSS_OUT" --target gmb_chart -j "$JOBS" > "$OUT/build-gmb_chart.log" 2>&1 \
     || echo "  gmb_chart: build FALLITA (log: $OUT/build-gmb_chart.log)" >&2
+  # Stessa ragione per la dylib 3D: non ha dipendenze di target (compila le sue sorgenti),
+  # quindi non trascina la pila LLM che su Windows non compila. Non fatale come il chart.
+  cmake --build "$CROSS_OUT" --target gmb_3d -j "$JOBS" > "$OUT/build-gmb_3d.log" 2>&1 \
+    || echo "  gmb_3d: build FALLITA (log: $OUT/build-gmb_3d.log)" >&2
 else
-  cmake --build "$CROSS_OUT" --target gmb_runtime -j "$JOBS" > "$OUT/cmake-build.log" 2>&1 \
+  # `gmb_3d` è nella STESSA passata del runtime: è un target SHARED, non un archivio, e senza
+  # di lui un RID ricostruito da zero resta senza motore 3D (il link dei casi 3D muore con
+  # «unable to find dynamic system library gmb_3d»), com'era fino al 2026-12-03 — serviva un
+  # `cmake --build ... --target gmb_3d` a mano. Non entra in nessun archivio: si costruisce e
+  # basta, il file lo scrive CMake nella cartella dei condivisi del RID.
+  cmake --build "$CROSS_OUT" --target gmb_runtime gmb_3d -j "$JOBS" > "$OUT/cmake-build.log" 2>&1 \
     || { echo "  build FALLITO (log: $OUT/cmake-build.log)" >&2; grep -m5 'error:' "$OUT/cmake-build.log" >&2; exit 1; }
 fi
 
@@ -163,8 +178,37 @@ _arch libgmb_runtime.a "$CROSS_OUT/CMakeFiles/gmb_runtime_core_obj.dir" "$CROSS_
 _arch libgmb_ui.a      "$CROSS_OUT/CMakeFiles/gmb_runtime_ui_obj.dir" || exit 1
 _arch libgmb_chart.a   "$CROSS_OUT/gmb_chart_build" || exit 1
 
+# ── libgmb_3d: la dylib/so del motore 3D (non è un archivio) ──────────────────────────────────
+# Va dove la scrive CMake (`GMB_LIBS_OUT` = `build/libs/<rid>`, cioè la cartella in cui la
+# cercano l'rpath compilato e i runner): qui si verifica che ci sia e, se `--out` punta
+# altrove, se ne tiene una copia lì, così la cartella del RID è completa.
+case "$OS" in
+  Darwin)  _soext=dylib ;;
+  Windows) _soext=dll ;;
+  *)       _soext=so ;;
+esac
+LIBS_OUT_CMAKE="$ROOT/build/libs/$RID"
+SO_FILE="$LIBS_OUT_CMAKE/libgmb_3d.$_soext"
+HAVE_3D=0
+if [ ! -f "$SO_FILE" ]; then
+  if [ "$OS" = Windows ]; then
+    echo "  libgmb_3d.$_soext: non prodotto (ramo Windows, fuori perimetro del gate)" >&2
+  else
+    echo "  libgmb_3d.$_soext: ASSENTE in $LIBS_OUT_CMAKE — il RID resterebbe senza motore 3D" >&2
+    exit 1
+  fi
+elif [ "$(cd "$LIBS_OUT_CMAKE" && pwd -P)" != "$(cd "$OUT" && pwd -P)" ]; then
+  cp -f "$SO_FILE" "$OUT/libgmb_3d.$_soext" || { echo "  libgmb_3d: copia in $OUT fallita" >&2; exit 1; }
+  HAVE_3D=1
+  echo "  libgmb_3d.$_soext: $(wc -c < "$SO_FILE" | tr -d ' ') byte (copiata in $OUT)"
+else
+  HAVE_3D=1
+  echo "  libgmb_3d.$_soext: $(wc -c < "$SO_FILE" | tr -d ' ') byte"
+fi
+
 # `libgmb_vm/compiler/db/doc` NON servono al percorso C99Native (il driver è host e il C emesso
 # chiama solo il runtime); per gli altri target del monorepo si costruiscono con lo stesso CMake
 # quando avranno un target autonomo per RID.
 printf 'rid=%s\ntriple=%s\n' "$RID" "$TRIPLE" > "$OUT/TARGET"
-echo "libs_cross_build: $RID → $OUT (runtime, ui, chart)"
+_HAVE3D_TXT=""; [ "$HAVE_3D" = 1 ] && _HAVE3D_TXT=", 3d"
+echo "libs_cross_build: $RID → $OUT (runtime, ui, chart$_HAVE3D_TXT)"

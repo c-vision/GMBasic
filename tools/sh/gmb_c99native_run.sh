@@ -32,7 +32,9 @@ fi
 #   --rid    RID di destinazione (i sei del piano: osx-arm64, osx-x64, linux-x64, linux-arm64,
 #            win-x64, win-arm64). Fissa triple, OS, framework e terze parti via
 #            `tools/sh/gmb_link_set.sh` (F5): con `--rid linux-x64` da macOS si PRODUCE il binario
-#            Linux e NON lo si esegue (l'esecuzione richiede il RID host).
+#            Linux e lo si ESEGUE in un container (`tools/sh/cross_exec_lib.sh`: cache del RID e
+#            cartella delle .so montate agli stessi path). Se il container non è disponibile il
+#            binario resta prodotto e lo script dice perché non è stato eseguito.
 #   RUNTIME con un RID ≠ host (cross): il runtime dell'host NON è linkabile per un altro RID —
 #   è Mach-O/COFF, il linker non ne tira nessun oggetto e dichiara undefined OGNI simbolo del
 #   runtime (`gmb_print_stage_end`, `gmb_string_alloc`, `gmb_type_register_udt`, …), un errore
@@ -47,9 +49,10 @@ fi
 #     2. l'ARCHIVIO DEL BUILD CROSS: <monorepo>/build/libs/<rid>/libgmb_runtime.a
 #        (`tools/sh/libs_cross_build.sh <rid> --zig <zig>`).
 #   Serve produrne UNA delle due UNA VOLTA SOLA per RID: poi ogni caso cross si costruisce allo
-#   stesso modo di un caso host e si esegue col comando Docker che lo script stampa (per Linux;
-#   un PE32+ richiede Windows/Wine). Se non esiste né la cache né l'archivio, lo script esce 2
-#   elencando i due comandi che li producono, invece di lasciare decine di undefined a valle.
+#   stesso modo di un caso host e si esegue in un container Linux (per un PE32+ serve
+#   Windows/Wine: lì il binario resta solo prodotto). Se non esiste né la cache né l'archivio,
+#   lo script esce 2 elencando i due comandi che li producono, invece di lasciare decine di
+#   undefined a valle.
 #   Run host (nessun `--rid`, o il RID dell'host): percorso invariato, runtime canonico di
 #   `native/gmb_runtime_c/build` con il suo `cmake --build` incrementale.
 #   --target triple di destinazione (default: host), es. aarch64-linux-musl / x86_64-apple-darwin.
@@ -123,6 +126,8 @@ fi
 
 ROOT=$(cd "$(dirname "$0")/../../GMBasic" && pwd)
 TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # tools/ (script ausiliari)
+# Esecuzione CROSS in container: UNA implementazione, condivisa col MiniTest (`--rid`).
+. "$TOOLS_DIR/cross_exec_lib.sh"
 # ── F5: `--rid` fissa la triple. Il mapping RID→triple vive SOLO in `gmb_link_set.sh` (§17.1):
 # duplicarlo qui lo farebbe divergere al primo RID nuovo. `--target` resta più specifico.
 if [ -n "$RID_ARG" ] && [ -z "$TARGET_TRIPLE" ]; then
@@ -653,23 +658,30 @@ fi
 
 # Esegue (CWD = cartella del sample) per un eseguibile; per una libreria si verifica solo
 # che i simboli esportati siano presenti.
-# CROSS (F5): un binario per un altro RID si produce e si verifica, NON si esegue — chiedere al
-# loader dell'host un ELF eseguibile su macOS produce solo un errore di exec fuorviante.
-# `HOST_RID` è calcolato in cima (serve alla scelta del runtime). Qui si stampa anche COME
-# eseguirlo, così un caso cross si prova senza passare dalla suite.
+# CROSS (F5): un binario per un altro RID NON può girare sul loader dell'host (un ELF su macOS
+# darebbe solo un errore di exec fuorviante), ma gira in un container Linux che esegue
+# l'architettura del RID (nativa o via emulazione) — vedi `tools/sh/cross_exec_lib.sh`. Così un
+# caso cross è ESEGUITO, non solo linkato; se il container non c'è, il binario resta prodotto e
+# si dice perché non è stato eseguito (nessun successo silenzioso).
 if grep -q "int main" "$DIR/$CASE.c" && [ "$RID" != "$HOST_RID" ]; then
-  echo "[c99native] cross $RID: binario prodotto ($OUTBIN), non eseguito su $HOST_RID" >&2
-  case "$RID" in
-    linux-x64|linux-arm64)
-      _plat="linux/amd64"; [ "$RID" = linux-arm64 ] && _plat="linux/arm64"
-      echo "  esecuzione (Docker, usa solo la cache del RID):" >&2
-      echo "    docker run --rm --platform $_plat -v \"$OUTBIN:/p\" -v \"$LIBS_CACHE:$LIBS_CACHE:ro\" \\" >&2
-      echo "      -e LD_LIBRARY_PATH=$LIBS_CACHE ubuntu:24.04 /p" >&2
-      ;;
-    win-*)
-      echo "  esecuzione: serve Windows/Wine; il PE32+ è in $OUTBIN" >&2
-      ;;
-  esac
+  echo "[c99native] cross $RID: binario prodotto ($OUTBIN) su $HOST_RID" >&2
+  if cross_exec_check "$RID"; then
+    echo "[c99native] esecuzione in container ($CROSS_EXEC_PLAT, $CROSS_EXEC_IMAGE)" >&2
+    # Cache del RID + cartella delle .so del RID montate agli stessi path (rpath e
+    # LD_LIBRARY_PATH puntano lì); CWD = cartella del sample, come sul ramo host.
+    # Il sample sta nel monorepo (path tipico `shared/samples/<x>`): i suoi `../..` devono
+    # esistere nel container come sull'host, quindi il monorepo si monta in sola lettura e la
+    # cartella del sample resta SCRIVIBILE (mount più specifico, che docker applica sopra).
+    CROSS_EXEC_EXTRA_VOLS=()
+    _cross_mono="$(cd "$ROOT/.." && pwd)"
+    case "$DIR" in
+      "$_cross_mono"/*) CROSS_EXEC_EXTRA_VOLS=(-v "$_cross_mono:$_cross_mono:ro") ;;
+    esac
+    cross_exec_run "$RID" "$OUTBIN" "$DIR" "$ROOT/build/libs/$RID" \
+      ${PROG_ARGS[@]+"${PROG_ARGS[@]}"}
+  else
+    echo "[c99native] cross $RID: NON eseguito — $CROSS_EXEC_REASON" >&2
+  fi
 elif grep -q "int main" "$DIR/$CASE.c"; then
   GMB_TORCH_PATH="${GMB_TORCH_PATH:-$HOME/.gmbasic/libs/ml/$RID}"
   (cd "$DIR" && GMB_TORCH_PATH="$GMB_TORCH_PATH" ./bin/"$(basename "$CASE")" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"})

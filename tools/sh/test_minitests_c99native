@@ -44,7 +44,10 @@ fi
 #
 # Uso: tools/sh/test_minitests_c99native [--cc <compilatore>] [--target <triple>] [--rid <rid>]
 #   F5: gli stessi argomenti del runner diretto. `--rid` prende triple, framework, sistema e terze
-#   parti da `tools/sh/gmb_link_set.sh` (stessa fonte di `gmb_c99native_run.sh`).
+#   parti da `tools/sh/gmb_link_set.sh` (stessa fonte di `gmb_c99native_run.sh`) e, per un RID
+#   Linux, ESEGUE il binario in un container (`tools/sh/cross_exec_lib.sh`, la stessa libreria del
+#   runner diretto): un PASS cross è un programma che ha girato, non solo un link riuscito. Senza
+#   container il caso è SKIP dichiarato con il motivo, mai PASS.
 #   Filtro dei file: GMB_MINI_ONLY="<dominio>/<file>[,<altro>]".
 set -u
 PRE_CC=""; PRE_TRIPLE=""; PRE_RID=""
@@ -170,8 +173,18 @@ case "$PRE_CC" in
               [ -n "$ZIGBIN" ] && AR_CMD="$ZIGBIN ar" ;;   # ar di Apple rifiuta oggetti non-Mach-O
              esac
 FRAMEWORKS="${LS_FRAMEWORKS[*]+${LS_FRAMEWORKS[*]}}"   # vuoto fuori da macOS; `set -u` + bash 3.2
+# Esecuzione CROSS in container: UNA implementazione, la stessa del runner diretto
+# (`gmb_c99native_run.sh`). Il probe si fa UNA volta qui: o si esegue ogni caso, o nessuno.
+. "$MONO/tools/sh/cross_exec_lib.sh"
+CROSS_RUN=0
 if [ "$TARGET_RID" != "$HOST_RID" ]; then
-  echo "cross $TARGET_RID da $HOST_RID: i binari vengono linkati ma NON eseguiti" >&2
+  if cross_exec_check "$TARGET_RID"; then
+    CROSS_RUN=1
+    echo "cross $TARGET_RID da $HOST_RID: i binari vengono ESEGUITI in container ($CROSS_EXEC_PLAT, $CROSS_EXEC_IMAGE)" >&2
+  else
+    echo "cross $TARGET_RID da $HOST_RID: linkati ma NON eseguibili qui ($CROSS_EXEC_REASON)" >&2
+    echo "  → i casi cross saranno SKIP (link verificato, esecuzione no), mai PASS" >&2
+  fi
 fi
 
 # Il driver va RICOMPILATO se manca OPPURE se è più vecchio della libreria del compilatore
@@ -328,6 +341,12 @@ broker_cleanup() {
 }
 
 WORK="$(mktemp -d /tmp/minitests_c99native.XXXXXX)"
+# Mount del container per i casi cross: lo specchio del caso sta qui (scrivibile), mentre gli
+# antenati symlinkati puntano al monorepo, che va montato in sola lettura agli stessi path perché
+# `..`/`../..` (`shared/samples/…`) restino identici dentro e fuori dal container.
+if [ "$CROSS_RUN" = 1 ]; then
+  CROSS_EXEC_EXTRA_VOLS=(-v "$MONO:$MONO:ro" -v "$WORK:$WORK")
+fi
 # ── CWD PULITA PER CASO ────────────────────────────────────────────────────
 # Ogni MiniTest gira nella SUA directory (i path relativi "work/…" e
 # "../../samples/…" devono valere), ma i file che il caso CREA non devono finire
@@ -415,6 +434,15 @@ prepare_case_cwd() {    # $1 = dir assoluta del MiniTest; imposta CASE_CWD
     touch "$WORK/casecwd.stamp"
     ( cd "$dst" && find . -mindepth 1 \( -type f -o -type l \) | sed 's|^\./||' ) > "$WORK/casecwd.files"
     CASE_CWD="$dst"
+}
+# Esecuzione del binario del caso: host, oppure container per un RID cross. UNA sola definizione
+# del comando, così il ramo cross non può divergere da quello host (stesso CWD, stesso stdout).
+run_case_bin() {   # $1 = CASE_CWD; stdout/stderr li redirige il chiamante
+  if [ "$CROSS_RUN" = 1 ]; then
+    cross_exec_run "$TARGET_RID" "$WORK/bin" "$1" "$ROOT/build/libs/$TARGET_RID"
+  else
+    ( cd "$1" && DYLD_LIBRARY_PATH="$ROOT/build/libs/$RID:$HOME/.gmbasic/libs/$RID${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" "$WORK/bin" )
+  fi
 }
 trap 'rm -rf "$WORK"; [ "$EXPORT_SYMS_TMP" = 1 ] && rm -f "$EXPORT_SYMS_FILE" "$EXPORT_SYMS_FILE.m"; broker_cleanup' EXIT
 pass=0; fail=0; skip=0
@@ -861,11 +889,12 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
     fi
     EXPORT_GATE=1
   fi
-  # CROSS (F5): il binario per un altro RID si linka e si verifica, non si esegue — il loader
-  # dell'host rifiuterebbe un ELF con un errore che non dice nulla sul codice BASIC.
-  if [ "$TARGET_RID" != "$HOST_RID" ]; then
-    echo "PASS $name :: (cross $TARGET_RID: linkato, non eseguito)"
-    pass=$((pass+1)); continue
+  # CROSS (F5): il binario per un altro RID si esegue in un container. Se il container non c'è
+  # (docker/immagine/emulazione assenti) il caso è SKIP, NON PASS: un PASS senza esecuzione
+  # direbbe che il programma funziona quando nessuno l'ha fatto girare.
+  if [ "$TARGET_RID" != "$HOST_RID" ] && [ "$CROSS_RUN" != 1 ]; then
+    echo "SKIP $name (cross $TARGET_RID: linkato, NON eseguito — $CROSS_EXEC_REASON)"
+    skip=$((skip+1)); continue
   fi
   # Il motore MLX (dlopen in LLM QUALITY/REGISTRY MEASURE) e' raggiungibile via loader path: senza,
   # le gambe C sono standalone e la PPL reale darebbe `ppl=na` (divergenza vs IL). I log engine
@@ -878,7 +907,7 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # relativi "work/…" e "../../samples/…"), ma i file che CREANO (es. `x`, che poi faceva
   # fallire i gen_AI_*) restavano nei sorgenti e contaminavano i casi successivi.
   prepare_case_cwd "$(cd "$(dirname "$f")" && pwd)"
-  if ! (cd "$CASE_CWD" && DYLD_LIBRARY_PATH="$ROOT/build/libs/$RID:$HOME/.gmbasic/libs/$RID${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" "$WORK/bin" >"$WORK/out.txt" 2>&1); then
+  if ! run_case_bin "$CASE_CWD" >"$WORK/out.txt" 2>&1; then
     # TEST DI ERRORE ATTESO (marker header `' TAG: expected-error`): l'EXPECT descrive il
     # messaggio che DEVE comparire. Serve ai MiniTest che verificano un errore esplicito
     # (es. AI.DISCOVER su endpoint irraggiungibile): prima erano FAIL solo per l'exit != 0.
