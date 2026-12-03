@@ -134,6 +134,43 @@ static void sq_trim_record(gmb_dict_t* d)
     }
 }
 
+/* Chiave di GROUP BY di una riga: stessi pezzi e stesso formato della vecchia
+ * implementazione (stringhe così come sono, numeri "%.10g", separatore '|'), così
+ * i gruppi restano identici — cambia solo il COSTO (una valutazione per riga invece
+ * che una per coppia di righe). */
+static void sq_group_key(const char* const* exprs, int n, gmb_dict_t* row, char* out, int cap)
+{
+    int k;
+    out[0] = 0;
+    for (k = 0; k < n; k++) {
+        gmb_val_t gv = sq_eval(exprs[k], row);
+        char part[128];
+        if (gv.kind == GMB_TYPE_STRING) snprintf(part, sizeof(part), "%s", sq_str(gv));
+        else snprintf(part, sizeof(part), "%.10g", sq_num(gv));
+        if (k) strncat(out, "|", (size_t)cap - strlen(out) - 1);
+        strncat(out, part, (size_t)cap - strlen(out) - 1);
+    }
+}
+
+typedef struct { char* key; int idx; } sq_gkey;
+typedef struct { int first; int start; int end; } sq_grange;
+
+static int sq_gkey_cmp(const void* a, const void* b)
+{
+    const sq_gkey* x = (const sq_gkey*)a;
+    const sq_gkey* y = (const sq_gkey*)b;
+    int c = strcmp(x->key, y->key);
+    if (c != 0) return c;
+    return (x->idx < y->idx) ? -1 : (x->idx > y->idx ? 1 : 0);
+}
+
+static int sq_grange_cmp(const void* a, const void* b)
+{
+    const sq_grange* x = (const sq_grange*)a;
+    const sq_grange* y = (const sq_grange*)b;
+    return x->first - y->first;
+}
+
 /* ── scansione di una tabella: ogni record JSON → dict qualificato con alias ── */
 static void sq_qualify(gmb_dict_t* d, const char* alias) {
     size_t i, n;
@@ -191,6 +228,34 @@ static void sq_scan(Database* db, int tableId, const char* alias, sq_rows_t* out
 static void sq_merge(gmb_dict_t* dst, gmb_dict_t* src) {
     size_t i;
     for (i = 0; i < src->count; i++) gmb_dict_set(dst, src->items[i].key, src->items[i].value);
+}
+
+/* Chiave di JOIN in forma canonica, con la STESSA semantica di `sq_cmp`:
+ * stringhe case-insensitive, numeri per VALORE (non per testo), NIL distinto.
+ * Serve a sostituire il nested-loop O(n*m) con un sort+binary-search O(m log m + n log m). */
+static void sq_join_key(gmb_val_t v, char* out, int cap)
+{
+    if (!out || cap <= 0) return;
+    switch (v.kind) {
+        case GMB_TYPE_NIL: snprintf(out, (size_t)cap, "\x01nil"); break;
+        case GMB_TYPE_STRING: {
+            int i;
+            snprintf(out, (size_t)cap, "s%s", sq_str(v));
+            for (i = 0; out[i]; i++) out[i] = (char)tolower((unsigned char)out[i]);
+            break;
+        }
+        case GMB_TYPE_BOOL: snprintf(out, (size_t)cap, "n%d", v.v_bool ? 1 : 0); break;
+        default: snprintf(out, (size_t)cap, "n%.17g", sq_num(v)); break;
+    }
+}
+
+typedef struct { char* key; int idx; } sq_jkey;
+
+static int sq_jkey_cmp(const void* a, const void* b)
+{
+    const sq_jkey* x = (const sq_jkey*)a;
+    const sq_jkey* y = (const sq_jkey*)b;
+    return strcmp(x->key, y->key);
 }
 
 /* Scompone la condizione di JOIN "X = Y" in (expr lato FROM, campo lato JOIN) —
@@ -446,7 +511,7 @@ static int sq_and_term(const char* where, int idx, char* out, int cap)
 static int sq_scan_indexed(Database* db, int tableId, const char* alias,
                            const char* where, sq_rows_t* out)
 {
-    char qAlias[64], field[64], val[256];
+    char field[64], val[256];
     char op = 0;
     int idxId = -1, tag;
     if (!db || !where || !where[0]) return 0;
@@ -600,16 +665,41 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
         sq_rows_init(&right);
         sq_scan(db, joinTable, joinAlias, &right);
         sq_decompose_join(joinCond, fromAlias, joinAlias, joinLeft, (int)sizeof(joinLeft), joinRight, (int)sizeof(joinRight));
-        for (i = 0; i < rows.n; i++) {
-            gmb_val_t lk = sq_eval(joinLeft, &rows.rows[i]);
-            for (j = 0; j < right.n; j++) {
-                gmb_val_t rv = sq_dget(right.rows[j], joinRight);
-                if (sq_cmp(lk, rv) != 0) continue;
-                {
-                    gmb_dict_t* m = sq_rows_add(&joined);
-                    sq_merge(m, &rows.rows[i]);
-                    sq_merge(m, &right.rows[j]);
+        /* JOIN ordinato: si indicizza il lato DESTRO per chiave (testo canonico) e si
+         * cerca in binario per ogni riga sinistra — O(m log m + n log m) invece del
+         * nested-loop O(n*m). Stessa semantica di `sq_cmp` (stringhe case-insensitive,
+         * numeri per valore). */
+        if (right.n > 0) {
+            sq_jkey* keys = (sq_jkey*)calloc((size_t)right.n, sizeof(sq_jkey));
+            if (keys) {
+                for (j = 0; j < right.n; j++) {
+                    char kb[256];
+                    sq_join_key(sq_dget(right.rows[j], joinRight), kb, (int)sizeof(kb));
+                    keys[j].key = strdup(kb);
+                    keys[j].idx = j;
                 }
+                qsort(keys, (size_t)right.n, sizeof(sq_jkey), sq_jkey_cmp);
+                for (i = 0; i < rows.n; i++) {
+                    char lkb[256];
+                    int lo = 0, hi = right.n;
+                    gmb_val_t lk = sq_eval(joinLeft, &rows.rows[i]);
+                    sq_join_key(lk, lkb, (int)sizeof(lkb));
+                    while (lo < hi) {
+                        int mid = lo + (hi - lo) / 2;
+                        if (strcmp(keys[mid].key, lkb) < 0) lo = mid + 1;
+                        else hi = mid;
+                    }
+                    for (j = lo; j < right.n && keys[j].key && strcmp(keys[j].key, lkb) == 0; j++) {
+                        if (sq_cmp(lk, sq_dget(right.rows[keys[j].idx], joinRight)) != 0) continue;
+                        {
+                            gmb_dict_t* m = sq_rows_add(&joined);
+                            sq_merge(m, &rows.rows[i]);
+                            sq_merge(m, &right.rows[keys[j].idx]);
+                        }
+                    }
+                }
+                for (j = 0; j < right.n; j++) free(keys[j].key);
+                free(keys);
             }
         }
         sq_rows_free(&right);
@@ -629,49 +719,51 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
     }
 
     if (nGroup > 0 || hasAgg) {
-        int* used = (int*)calloc((size_t)(joined.n > 0 ? joined.n : 1), sizeof(int));
-        for (i = 0; i < joined.n; i++) {
-            char key[512]; int k;
-            gmb_dict_t* outRow;
-            if (used[i]) continue;
-            key[0] = 0;
-            for (k = 0; k < nGroup; k++) {
-                gmb_val_t gv = sq_eval(groupBy[k], &joined.rows[i]);
-                char part[128];
-                if (gv.kind == GMB_TYPE_STRING) snprintf(part, sizeof(part), "%s", sq_str(gv));
-                else snprintf(part, sizeof(part), "%.10g", sq_num(gv));
-                if (k) strncat(key, "|", sizeof(key) - strlen(key) - 1);
-                strncat(key, part, sizeof(key) - strlen(key) - 1);
+        /* GROUP BY in O(n log n): una chiave per riga, ordinamento, run contigui.
+         * Prima era O(n²) (per ogni gruppo si ri-scansionavano tutte le righe
+         * successive, ricalcolando le chiavi): 20.000 righe unite = 12 s. */
+        sq_gkey* gk = (sq_gkey*)calloc((size_t)(joined.n > 0 ? joined.n : 1), sizeof(sq_gkey));
+        sq_grange* gr = (sq_grange*)calloc((size_t)(joined.n > 0 ? joined.n : 1), sizeof(sq_grange));
+        int nGr = 0;
+        if (gk && gr) {
+            int t;
+            for (t = 0; t < joined.n; t++) {
+                char kb[512];
+                sq_group_key(groupBy, nGroup, &joined.rows[t], kb, (int)sizeof(kb));
+                gk[t].key = strdup(kb);
+                gk[t].idx = t;
             }
-            /* raccogli il gruppo */
-            {
-                sq_rows_t grp; sq_rows_init(&grp);
-                for (j = i; j < joined.n; j++) {
-                    char jk[512]; int m;
-                    if (used[j]) continue;
-                    jk[0] = 0;
-                    for (m = 0; m < nGroup; m++) {
-                        gmb_val_t gv = sq_eval(groupBy[m], &joined.rows[j]);
-                        char part[128];
-                        if (gv.kind == GMB_TYPE_STRING) snprintf(part, sizeof(part), "%s", sq_str(gv));
-                        else snprintf(part, sizeof(part), "%.10g", sq_num(gv));
-                        if (m) strncat(jk, "|", sizeof(jk) - strlen(jk) - 1);
-                        strncat(jk, part, sizeof(jk) - strlen(jk) - 1);
-                    }
-                    if (strcmp(jk, key) == 0) { used[j] = 1; sq_merge(sq_rows_add(&grp), &joined.rows[j]); }
-                }
+            qsort(gk, (size_t)joined.n, sizeof(sq_gkey), sq_gkey_cmp);
+            for (t = 0; t < joined.n; ) {
+                int u = t + 1;
+                while (u < joined.n && gk[u].key && gk[t].key && strcmp(gk[u].key, gk[t].key) == 0) u++;
+                gr[nGr].first = gk[t].idx;   /* dentro il run gli idx sono crescenti */
+                gr[nGr].start = t;
+                gr[nGr].end = u;
+                nGr++;
+                t = u;
+            }
+            qsort(gr, (size_t)nGr, sizeof(sq_grange), sq_grange_cmp);  /* ordine di prima occorrenza */
+            for (t = 0; t < nGr; t++) {
+                sq_rows_t grp;
+                gmb_dict_t* outRow;
+                int kk;
+                sq_rows_init(&grp);
+                for (kk = gr[t].start; kk < gr[t].end; kk++)
+                    sq_merge(sq_rows_add(&grp), &joined.rows[gk[kk].idx]);
                 outRow = sq_rows_add(&result);
-                for (k = 0; k < nSel; k++) {
+                for (kk = 0; kk < nSel; kk++) {
                     char name[160];
-                    if (selA[k] && selA[k][0]) snprintf(name, sizeof(name), "%s", selA[k]);
-                    else sq_display_name(selE[k], name, (int)sizeof(name));
-                    if (isAgg[k]) gmb_dict_set(outRow, name, sq_aggregate(aggFunc[k], grp.rows, grp.n, aggInner[k]));
-                    else if (grp.n > 0) gmb_dict_set(outRow, name, sq_eval(selE[k], &grp.rows[0]));
+                    if (selA[kk] && selA[kk][0]) snprintf(name, sizeof(name), "%s", selA[kk]);
+                    else sq_display_name(selE[kk], name, (int)sizeof(name));
+                    if (isAgg[kk]) gmb_dict_set(outRow, name, sq_aggregate(aggFunc[kk], grp.rows, grp.n, aggInner[kk]));
+                    else if (grp.n > 0) gmb_dict_set(outRow, name, sq_eval(selE[kk], &grp.rows[0]));
                 }
                 sq_rows_free(&grp);
             }
         }
-        free(used);
+        if (gk) { int t; for (t = 0; t < joined.n; t++) free(gk[t].key); free(gk); }
+        free(gr);
         /* HAVING */
         if (having[0]) {
             int w = 0;
