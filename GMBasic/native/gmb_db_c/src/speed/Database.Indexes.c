@@ -1056,7 +1056,7 @@ static int db_idx_check_index_manifest_counts(Database* self, char* msg, int cap
 static int db_idx_check_index_scan_counts(Database* self, int enforceAll, char* msg, int cap)
 {
     Manifest* man;
-    int t, n, ok = 1;
+    int t, n, ok = 1, repaired = 0;
     if (!self) return 0;
     man = Database_GetManifest(self);
     n = Manifest_TableCount(man);
@@ -1067,9 +1067,26 @@ static int db_idx_check_index_scan_counts(Database* self, int enforceAll, char* 
         if (!Manifest_GetTableIdAt(man, t, &id) || id <= 0) continue;
         if (!Manifest_TryGetTable(man, id, tname, (int)sizeof(tname))) continue;
         if (strncmp(tname, "_idx_", 5) == 0) continue;
+        /* Modalità RAPIDA: per le tabelle grandi si salta la scansione e ci si fida del
+         * conteggio del manifest (>10.000 righe): `SPEED.VALIDATE()` resta O(1) e la
+         * verifica riga-per-riga la fa `SPEED.VALIDATE(..., -1)` (enforceAll). */
+        if (!enforceAll && Manifest_IsRowCountTrusted(man, id) &&
+            Manifest_GetRowCount(man, id) > 10000)
+            continue;
+        mainCount = db_idx_scan_live(self, id);
+        /* Il RowCount del manifest è un HINT: dopo una chiusura non pulita può essere
+         * stantio (PUT non salvate). Qui lo si verifica contro le righe REALI e, se
+         * diverge, lo si riallinea (è metadato derivato: i dati non si toccano). */
+        if (Manifest_IsRowCountTrusted(man, id) && Manifest_GetRowCount(man, id) != mainCount) {
+            char line[320];
+            snprintf(line, sizeof(line), "RowCount manifest '%s' (%lld) != righe reali (%lld): riallineato",
+                     tname, (long long)Manifest_GetRowCount(man, id), (long long)mainCount);
+            db_idx_append_err(msg, cap, line);
+            Manifest_SetRowCount(man, id, mainCount);
+            repaired = 1;
+        }
         secN = Manifest_SecondaryKeyCount(man, id);
         if (secN <= 0) continue;
-        mainCount = db_idx_scan_live(self, id);
         if (!enforceAll && mainCount > 10000) continue;
         for (s = 0; s < secN; s++) {
             char iname[64], idxName[256], line[320];
@@ -1146,7 +1163,7 @@ int Database_ValidateIntegrityQuick(Database* self, char* message, int messageCa
     }
     ok = db_idx_check_sst(self, message, messageCap);
     if (!db_idx_check_index_manifest_counts(self, message, messageCap)) ok = 0;
-    if (ok && message && messageCap) snprintf(message, (size_t)messageCap, "OK");
+    if (ok && message && messageCap && message[0] == 0) snprintf(message, (size_t)messageCap, "OK");
     return ok;
 }
 
@@ -1160,7 +1177,7 @@ int Database_ValidateIntegrity(Database* self, char* message, int messageCap)
     }
     ok = db_idx_check_sst(self, message, messageCap);
     if (!db_idx_check_index_scan_counts(self, 0, message, messageCap)) ok = 0;
-    if (ok && message && messageCap) snprintf(message, (size_t)messageCap, "OK");
+    if (ok && message && messageCap && message[0] == 0) snprintf(message, (size_t)messageCap, "OK");
     return ok;
 }
 

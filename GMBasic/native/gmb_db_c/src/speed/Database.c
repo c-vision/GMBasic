@@ -2139,6 +2139,10 @@ void Database_Dispose(Database* self)
         self->cursors[i].used = 0;
     }
     db_tx_clear(self);
+    /* Il manifest porta RowCount, campi e indici aggiornati IN MEMORIA: senza il save
+     * finale una PUT fatta con `SPEED USE` lasciava sul disco il conteggio del momento
+     * dell'ultimo flush (es. 3 righe reali, 1 dichiarata). */
+    if (self->manifest) Manifest_Save(self->manifest);
     Manifest_Dispose(self->manifest);
     if (self->lockHeld)
         SpeedDatabaseLock_Release(self->DatabasePath);

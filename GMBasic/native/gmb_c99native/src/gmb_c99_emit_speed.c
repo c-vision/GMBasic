@@ -344,9 +344,24 @@ static void sp_set(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     c99_fail(c, s->line, "SPEED SET %s: non supportato dall'emitter nativo", sub ? sub : "?");
 }
 
-/* SPEED CLOSE → chiude l'area corrente. */
-static void sp_close(ctx_t* c, gmb_stmt_t* s) {
+/* SPEED CLOSE [DATABASES | alias]: DATABASES chiude TUTTI i database aperti (e salva
+ * il manifest di ognuno), un alias chiude quel database, niente chiude la corrente. */
+static void sp_close(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
+    const char* nm;
+    int i;
     (void)s;
+    for (i = 0; i < na; i++) {
+        nm = dom_ident(a[i]);
+        if (nm && strcasecmp(nm, "DATABASES") == 0) {
+            ind(c); sb_put(&c->out, "(void)gmb_db_speed_close_all();\n");
+            return;
+        }
+    }
+    nm = (na >= 1) ? sp_name(a[0]) : NULL;
+    if (nm && nm[0] && strcasecmp(nm, "DATABASES") != 0) {
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_close(gmb_db_speed_db_by_alias(\"%s\"));\n", nm);
+        return;
+    }
     ind(c); sb_put(&c->out, "(void)gmb_db_speed_close(gmb_db_current_speed());\n");
 }
 
@@ -438,6 +453,48 @@ static void sp_plain_alias(const char* text, char* out, int cap)
     }
 }
 
+/* Array JSON con UN elemento per ARGOMENTO: il parser consegna ogni espressione
+ * separata da virgola come argomento a sé (`ORDER BY T.Cat, T.Val` → due argomenti),
+ * e `sp_args_text` li CONCATENAVA (`"T.CatT.Val"`): chiave invalida, ordinamento
+ * ignorato. Con `order_mode` gestisce anche ASC/DESC (prefisso `~` = DESC, come il
+ * formato del piano). */
+static void sp_emit_text_array(sb_t* b, gmb_expr_t** a, int lo, int hi, int order_mode)
+{
+    char keys[16][256];
+    int desc[16];
+    int n = 0, i;
+    for (i = lo; i < hi && n < 16; i++) {
+        sb_t t;
+        const char* s;
+        memset(&t, 0, sizeof(t));
+        sp_arg_text(&t, a[i]);
+        s = t.s ? t.s : "";
+        if (!s[0]) { free(t.s); continue; }
+        /* fine clausola (le keyword arrivano come argomenti) */
+        if (strcasecmp(s, "INTO") == 0 || strcasecmp(s, "FROM") == 0 || strcasecmp(s, "WHERE") == 0 ||
+            strcasecmp(s, "GROUP") == 0 || strcasecmp(s, "HAVING") == 0 || strcasecmp(s, "ORDER") == 0 ||
+            strcasecmp(s, "JOIN") == 0 || strcasecmp(s, "ON") == 0 || strcasecmp(s, "AS") == 0 ||
+            strcasecmp(s, "OF") == 0 || strcasecmp(s, "INDEXED") == 0 || strcasecmp(s, "ALIAS") == 0) {
+            free(t.s);
+            break;
+        }
+        if (order_mode && strcasecmp(s, "ASC") == 0) { free(t.s); continue; }
+        if (order_mode && strcasecmp(s, "DESC") == 0) { if (n > 0) desc[n - 1] = 1; free(t.s); continue; }
+        snprintf(keys[n], sizeof(keys[n]), "%s", s);
+        desc[n] = 0;
+        n++;
+        free(t.s);
+    }
+    sb_put(b, "[");
+    for (i = 0; i < n; i++) {
+        char buf[320];
+        if (i) sb_put(b, ",");
+        snprintf(buf, sizeof(buf), "%s%s", (order_mode && desc[i]) ? "~" : "", keys[i]);
+        sp_json_str(b, buf);
+    }
+    sb_put(b, "]");
+}
+
 static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int requireInto, sb_t* plan)
 {
     int iInto, iOf, iFrom, iJoin, iOn, iWhere, iGroup, iBy, iHaving, iOrder, iOrderBy;
@@ -500,9 +557,8 @@ static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int req
         int hi = na;
         if (iOrder >= 0 && iOrder < hi) hi = iOrder;
         if (iHaving >= 0 && iHaving < hi) hi = iHaving;
-        sb_put(plan, ",\"groupBy\":[");
-        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iBy + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
-        sb_put(plan, "]");
+        sb_put(plan, ",\"groupBy\":");
+        sp_emit_text_array(plan, a, iBy + 1, hi, 0);
     }
     if (iHaving >= 0) {
         int hi = na;
@@ -511,10 +567,8 @@ static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int req
         { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iHaving + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
     }
     if (iOrder >= 0 && iOrderBy >= 0) {
-        int hi = na;
-        sb_put(plan, ",\"orderBy\":[");
-        { sb_t t; memset(&t, 0, sizeof(t)); sp_args_text(&t, a, iOrderBy + 1, hi); sp_json_str(plan, t.s ? t.s : ""); free(t.s); }
-        sb_put(plan, "]");
+        sb_put(plan, ",\"orderBy\":");
+        sp_emit_text_array(plan, a, iOrderBy + 1, na, 1);
     }
     /* select: campi [expr] [AS alias]. Il parser C consegna ogni espressione come UN
      * argomento (le virgole non sopravvivono), quindi:
@@ -821,7 +875,7 @@ void emit_speed_domain(ctx_t* c, gmb_stmt_t* s) {
     case GMB_TOK_Seek: sp_seek(c, s, a, na); return;
     case GMB_TOK_Delete: sp_delete(c, s, a, na); return;
     case GMB_TOK_Set: sp_set(c, s, a, na); return;
-    case GMB_TOK_Close: sp_close(c, s); return;
+    case GMB_TOK_Close: sp_close(c, s, a, na); return;
     case GMB_TOK_Select: sp_select(c, s, a, na); return;
     case GMB_TOK_Create: sp_create(c, s, a, na); return;
     case GMB_TOK_Drop: sp_drop(c, s, a, na); return;

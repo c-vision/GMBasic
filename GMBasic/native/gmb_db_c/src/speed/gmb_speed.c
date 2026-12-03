@@ -8,6 +8,15 @@
 static int  speed_filter_pass(int64_t h, int tableId);
 static void speed_filter_advance(int64_t h, int tableId, int direction);
 
+/* Chiusura all'USCITA del processo: un programma che finisce senza
+ * `SPEED CLOSE DATABASES` non chiamava mai Database_Dispose e il manifest restava
+ * all'ultimo salvataggio (RowCount stantio: 3 righe reali, 1 dichiarata). */
+static void gmb_speed_atexit_close(void)
+{
+    (void)gmb_db_speed_close_all();
+}
+static int g_speed_atexit_ok = 0;
+
 int64_t gmb_db_speed_open(const char* dir)
 {
     int64_t h;
@@ -16,6 +25,7 @@ int64_t gmb_db_speed_open(const char* dir)
         gmb_db_set_err("null speed path");
         return -1;
     }
+    if (!g_speed_atexit_ok) { atexit(gmb_speed_atexit_close); g_speed_atexit_ok = 1; }
     h = gmb_db_alloc(GMB_H_SPEED);
     if (h < 0) return -1;
     hh = &g_handles[h];
@@ -30,6 +40,21 @@ int64_t gmb_db_speed_open(const char* dir)
      * diretta (C99Native) lavorava su un'area inesistente. */
     gmb_db_set_current_speed(h);
     return h;
+}
+
+/* Chiude TUTTI i database SPEED aperti (e salva il manifest di ognuno via
+ * Database_Dispose). `SPEED CLOSE DATABASES` chiudeva solo l'area CORRENTE: con due
+ * database aperti il primo restava aperto e il suo manifest non veniva mai salvato
+ * (RowCount/indici persi alla chiusura). Parità IL: IlRuntime.SpeedCloseAll. */
+int gmb_db_speed_close_all(void)
+{
+    int i, n = 0;
+    for (i = 1; i < GMB_DB_MAX_HANDLES; i++) {
+        if (g_handles[i].kind != GMB_H_SPEED) continue;
+        if (gmb_db_speed_close(i) == GMB_DB_OK) n++;
+    }
+    gmb_db_set_current_speed(0);
+    return n;
 }
 
 int gmb_db_speed_close(int64_t h)
@@ -874,13 +899,14 @@ int gmb_db_speed_zap(int64_t h, int tableId)
     return removed;
 }
 
-int gmb_db_speed_validate(int64_t h, char* out, int outCap)
+static int speed_validate_impl(int64_t h, int full, char* out, int outCap)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     char msg[512] = "";
     int rc;
     if (!hh || !hh->u.speed.db) return GMB_DB_ERR;
-    rc = Database_ValidateIntegrity(hh->u.speed.db, msg, (int)sizeof(msg));
+    rc = full ? Database_ValidateIntegrityFull(hh->u.speed.db, msg, (int)sizeof(msg))
+              : Database_ValidateIntegrity(hh->u.speed.db, msg, (int)sizeof(msg));
     if (out && outCap > 0) {
         char safe[512];
         int i, n = 0;
@@ -891,6 +917,20 @@ int gmb_db_speed_validate(int64_t h, char* out, int outCap)
             rc ? "true" : "false", safe);
     }
     return rc ? GMB_DB_OK : GMB_DB_ERR;
+}
+
+/* Validazione RAPIDA: metadati (SST + conteggi del manifest) e, per le tabelle fino a
+ * 10.000 righe, confronto indice/righe reali. */
+int gmb_db_speed_validate(int64_t h, char* out, int outCap)
+{
+    return speed_validate_impl(h, 0, out, outCap);
+}
+
+/* Validazione COMPLETA (`SPEED.VALIDATE(..., -1)`): scansione di TUTTE le tabelle e
+ * indici senza limite di righe, con verifica e riallineamento del RowCount del manifest. */
+int gmb_db_speed_validate_full(int64_t h, char* out, int outCap)
+{
+    return speed_validate_impl(h, 1, out, outCap);
 }
 
 /* SPEED.SETMANY(alias, list): bulk set da LIST OF UDT boxate. PK = primo campo del

@@ -71,17 +71,25 @@ PUBLIC FUNCTION ENDGROUPCOMMIT(dbAlias AS STRING) AS BIT
     RETURN SXF_SPEED_ENDGC() <> 0
 END FUNCTION
 
-' ── VALIDATE() / (dbAlias) / (dbAlias, full) ────────────────────────────────
-' Il controllo è sempre completo (il flag `full` è informativo, come in C99Native).
+' ── VALIDATE() / (dbAlias) / (alias, full) ──────────────────────────────────
+' Senza `full` = controllo dei metadati (SST, conteggi del manifest) e, fino a 10.000
+' righe, confronto indice/righe reali. Con `full = -1` = scansione COMPLETA di tabelle
+' e indici senza limite, con verifica e riallineamento del RowCount del manifest.
+' L'alias seleziona il DATABASE da validare (prima veniva ignorato: si validava sempre
+' il corrente). Nota: il linguaggio ammette overload solo per ARITÀ diversa, quindi
+' `VALIDATE(-1)` arriva come stringa "-1" e viene interpretato come flag `full` sul
+' database corrente.
 DECLARE FUNCTION SXF_SPEED_VALIDATE LIB "gmb_db" ALIAS "ofx_speed_validate" () AS LONG
+DECLARE FUNCTION SXF_SPEED_VALIDATE_DB LIB "gmb_db" ALIAS "ofx_speed_validate_db" (alias AS STRING) AS LONG
+DECLARE FUNCTION SXF_SPEED_VALIDATE_DB_FULL LIB "gmb_db" ALIAS "ofx_speed_validate_db_full" (alias AS STRING) AS LONG
 PUBLIC FUNCTION VALIDATE() AS BIT
     RETURN SXF_SPEED_VALIDATE() <> 0
 END FUNCTION
 PUBLIC FUNCTION VALIDATE(dbAlias AS STRING) AS BIT
-    RETURN SXF_SPEED_VALIDATE() <> 0
+    RETURN SXF_SPEED_VALIDATE_DB(dbAlias) <> 0
 END FUNCTION
 PUBLIC FUNCTION VALIDATE(dbAlias AS STRING, full AS BIT) AS BIT
-    RETURN SXF_SPEED_VALIDATE() <> 0
+    RETURN SXF_SPEED_VALIDATE_DB_FULL(dbAlias) <> 0
 END FUNCTION
 
 ' ── EOF([alias]) ────────────────────────────────────────────────────────────

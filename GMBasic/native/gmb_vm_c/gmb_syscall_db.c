@@ -2402,11 +2402,22 @@ static int gmb_sys_GMB_SYS_SPEED_SETMANY(gmb_vm_t* vm, gmb_task_t* task, int cod
 static int gmb_sys_GMB_SYS_SPEED_CLOSE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     (void)vm; (void)code; (void)argc;
-    /* Stack (compilatore C#): [alias] — alias vuoto/"" = area corrente o tutte.
-     * SPEED condivide UN handle di processo (gmb_db_current_speed): si chiude quello. */
+    /* Stack (compilatore C#): [alias] — "" = area corrente; "DATABASES" = TUTTI.
+     * Chiudere solo l'area corrente lasciava aperti gli altri database e il loro
+     * manifest non veniva mai salvato (RowCount/indici persi). */
     gmb_stack_entry_t a = gmb_task_pop(task);
+    char aliasb[128] = "";
+    vm_entry_str(a, aliasb, (int)sizeof(aliasb));
     gmb_obj_release(a.ref);
-    (void)gmb_db_speed_close(gmb_db_current_speed());
+    if (strcasecmp(aliasb, "DATABASES") == 0) {
+        (void)gmb_db_speed_close_all();
+    } else if (aliasb[0]) {
+        int64_t dbh = gmb_db_speed_db_by_alias(aliasb);
+        if (dbh > 0) (void)gmb_db_speed_close(dbh);
+        else (void)gmb_db_speed_close(gmb_db_current_speed());
+    } else {
+        (void)gmb_db_speed_close(gmb_db_current_speed());
+    }
     push_num_entry(task, 0.0, GMB_BT_NUMBER);
     return 0;
 }

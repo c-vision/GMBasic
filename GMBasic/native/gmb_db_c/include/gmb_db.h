@@ -305,6 +305,8 @@ GMB_DB_API int      gmb_db_dbf_reindex(int64_t h);
 /* ---- SPEED (logical k/v; WAL proprio) ---------------------------------- */
 GMB_DB_API int64_t  gmb_db_speed_open(const char* dir);
 GMB_DB_API int      gmb_db_speed_close(int64_t h);
+/* Chiude tutti i database SPEED aperti (SPEED CLOSE DATABASES). */
+GMB_DB_API int      gmb_db_speed_close_all(void);
 GMB_DB_API int      gmb_db_speed_set_many(int64_t h, gmb_list_t list, const char* alias);
 GMB_DB_API int      gmb_db_speed_set_filter(int64_t h, const char* filterExpr);
 GMB_DB_API int      gmb_db_speed_set(int64_t h, int table_id, const void* key, int klen,
@@ -339,6 +341,9 @@ GMB_DB_API const char* gmb_db_speed_scan_json(int64_t h, int tableId);
 /* Cancella TUTTE le coppie della tabella. Ritorna il numero rimosso. */
 GMB_DB_API int      gmb_db_speed_zap(int64_t h, int tableId);
 GMB_DB_API int      gmb_db_speed_validate(int64_t h, char* out, int outCap);
+/* Validazione COMPLETA: scansione di tutte le tabelle/indici senza limite di righe,
+ * con verifica e riallineamento del RowCount del manifest. */
+GMB_DB_API int      gmb_db_speed_validate_full(int64_t h, char* out, int outCap);
 /* Motore di query SPEED (port JSON di SpeedExecuteSelect): piano JSON → array JSON di righe.
  * Vedi native/gmb_db_c/src/speed/gmb_speed_query.c per il formato del piano. */
 GMB_DB_API int      gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson);

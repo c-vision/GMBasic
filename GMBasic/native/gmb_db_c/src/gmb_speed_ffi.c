@@ -86,9 +86,45 @@ int ofx_speed_endgroupcommit(void)
 
 /* SPEED.VALIDATE() → -1 se il database è integro (controllo sempre completo:
  * il flag "full" delle varianti di ariità è informativo, come in C99Native). */
+/* Handle del database per alias ("" = corrente). */
+static int64_t spd_db_handle(const char* alias)
+{
+    int64_t h;
+    if (alias && alias[0]) {
+        h = gmb_db_speed_db_by_alias(alias);
+        if (h > 0) return h;
+    }
+    return gmb_db_current_speed();
+}
+
 int ofx_speed_validate(void)
 {
     return gmb_db_speed_validate(gmb_db_current_speed(), NULL, 0) == GMB_DB_OK ? -1 : 0;
+}
+
+/* VALIDATE(<arg>): l'argomento può essere un ALIAS di database oppure il flag `full`
+ * (-1/1/TRUE scritti come numero: il linguaggio ammette overload solo per ARITÀ, quindi
+ * `VALIDATE(-1)` arriva qui come stringa "-1"). Alias → valida QUEL database (prima
+ * l'argomento era ignorato); flag → scansione completa sul database corrente. */
+int ofx_speed_validate_db(const char* alias)
+{
+    int64_t h;
+    if (alias && alias[0]) {
+        int i, numeric = 1;
+        for (i = 0; alias[i]; i++) {
+            char c = alias[i];
+            if (!(c >= '0' && c <= '9') && c != '-' && c != '+' && c != '.' && c != ' ') { numeric = 0; break; }
+        }
+        if (numeric) return gmb_db_speed_validate_full(gmb_db_current_speed(), NULL, 0) == GMB_DB_OK ? -1 : 0;
+    }
+    h = spd_db_handle(alias);
+    return gmb_db_speed_validate(h, NULL, 0) == GMB_DB_OK ? -1 : 0;
+}
+
+/* VALIDATE(alias, full). */
+int ofx_speed_validate_db_full(const char* alias)
+{
+    return gmb_db_speed_validate_full(spd_db_handle(alias), NULL, 0) == GMB_DB_OK ? -1 : 0;
 }
 
 /* SPEED.EOF([alias]) → -1 se il cursore è oltre l'ultimo record.
