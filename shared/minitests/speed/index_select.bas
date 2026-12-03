@@ -7,7 +7,7 @@
 '   · il pianificatore usi l'indice su uguaglianza e range, e riapplichi il WHERE.
 ' Verifica anche SEEK su indice attivo/USING, SEEK su chiave primaria numerica, SEEK
 ' senza risultato e PUT dopo GET con ordine attivo.
-' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3|Val>=9 righe=  5|Val>8 righe=  5|Val<=8 righe=  6|Cat>"B" righe=  6|ORDER BY Val: primo=  11 ultimo=  10|ORDER BY Val DESC: primo=  10 ultimo=  11|ORDER BY Cat DESC, Val: primo=  11 secondo=  10|order-first Val=  2|seek B id=  4|after skip id=  5|seek C using id=  6|seek pk 6 id=  6|seek mancante: nessuna eccezione|dopo update righe=   11|Cat=D righe=   3
+' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3|Val>=9 righe=  5|Val>8 righe=  5|Val<=8 righe=  6|Cat>"B" righe=  6|ORDER BY Val: primo=  11 ultimo=  10|ORDER BY Val DESC: primo=  10 ultimo=  11|ORDER BY Cat DESC, Val: primo=  11 secondo=  10|agg HAVING N>3 gruppi=  1 N=  4|min/max Cat= A/D|order-first Val=  2|seek B id=  4|after skip id=  5|seek C using id=  6|seek pk 6 id=  6|seek mancante: nessuna eccezione|dopo update righe=   11|Cat=D righe=   3
 IMPORT IO
 IMPORT SPEED
 
@@ -15,6 +15,16 @@ TYPE Riga
   ID AS LONG
   Cat AS STRING * 8
   Val AS LONG
+END TYPE
+
+TYPE Agg
+  Cat AS STRING * 8
+  N AS LONG
+END TYPE
+
+TYPE MinMax
+  MinC AS STRING * 8
+  MaxC AS STRING * 8
 END TYPE
 
 SUB Main()
@@ -93,6 +103,15 @@ SUB Main()
   SPEED SELECT T.ID INTO out() OF Riga FROM T ORDER BY T.Cat DESC, T.Val
   n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
   PRINT "ORDER BY Cat DESC, Val: primo= " + CONVERSIONS.CSTR(out(0).ID) + " secondo= " + CONVERSIONS.CSTR(out(1).ID)
+
+  ' AGGREGATI: COUNT(expr) (prima rendeva NIL), MIN/MAX su TESTO (prima 0) e HAVING.
+  DIM ag() AS Agg
+  SPEED SELECT T.Cat AS Cat, COUNT(T.Val) AS N INTO ag() OF Agg FROM T GROUP BY T.Cat HAVING N > 3 ORDER BY T.Cat
+  n = 0 : IF UBOUND(ag) >= 0 THEN n = UBOUND(ag) + 1
+  PRINT "agg HAVING N>3 gruppi= " + CONVERSIONS.CSTR(n) + " N= " + CONVERSIONS.CSTR(ag(0).N)
+  DIM mm() AS MinMax
+  SPEED SELECT MIN(T.Cat) AS MinC, MAX(T.Cat) AS MaxC INTO mm() OF MinMax FROM T
+  PRINT "min/max Cat= " + mm(0).MinC + "/" + mm(0).MaxC
 
   ' SET ORDER su indice NUMERICO: il primo record è Val=2, non "10" (ordine testuale).
   SPEED SET ORDER TO "Ival" ON T

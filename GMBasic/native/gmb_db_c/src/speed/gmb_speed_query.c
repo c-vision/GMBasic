@@ -339,23 +339,35 @@ static int sq_detect_agg(const char* expr, char* funcOut, int funcCap, char* inn
     return 0;
 }
 static gmb_val_t sq_aggregate(const char* func, gmb_dict_t* group, int groupN, const char* inner) {
-    int i;
-    double acc = 0.0; int cnt = 0; double mn = 0, mx = 0;
+    int i, cnt = 0, hasBest = 0;
+    int isMin = (strcasecmp(func, "MIN") == 0);
+    int isMax = (strcasecmp(func, "MAX") == 0);
+    double acc = 0.0;
+    gmb_val_t best = gmb_val_nil();
     if (strcasecmp(func, "COUNT") == 0 && (!inner || !inner[0] || strcmp(inner, "*") == 0))
         return gmb_make_val_double((double)groupN);
     for (i = 0; i < groupN; i++) {
         gmb_val_t v = sq_eval(inner, &group[i]);
         if (v.kind == GMB_TYPE_NIL) continue;
-        {
-            double d = sq_num(v);
-            if (cnt == 0) { mn = d; mx = d; } else { if (d < mn) mn = d; if (d > mx) mx = d; }
-            acc += d; cnt++;
+        if (isMin || isMax) {
+            /* MIN/MAX usano `sq_cmp` (numerico per numeri, lessicografico per stringhe):
+             * prima confrontavano solo come numeri e `MIN(T.Nome)` rendeva 0. */
+            if (!hasBest || (isMin ? sq_cmp(v, best) < 0 : sq_cmp(v, best) > 0)) {
+                best = v;
+                hasBest = 1;
+            }
+            cnt++;
+            continue;
         }
+        acc += sq_num(v);
+        cnt++;
     }
     if (strcasecmp(func, "SUM") == 0) return gmb_make_val_double(acc);
+    /* COUNT(expr): conta i valori NON nil (semantica SQL); prima cadeva nel ramo
+     * finale e restituiva NIL per qualunque argomento diverso da `*`. */
+    if (strcasecmp(func, "COUNT") == 0) return gmb_make_val_double((double)cnt);
     if (strcasecmp(func, "AVG") == 0) return gmb_make_val_double(cnt > 0 ? acc / cnt : 0.0);
-    if (strcasecmp(func, "MIN") == 0) return cnt > 0 ? gmb_make_val_double(mn) : gmb_val_nil();
-    if (strcasecmp(func, "MAX") == 0) return cnt > 0 ? gmb_make_val_double(mx) : gmb_val_nil();
+    if (isMin || isMax) return hasBest ? best : gmb_val_nil();
     return gmb_val_nil();
 }
 
