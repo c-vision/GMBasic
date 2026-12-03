@@ -551,6 +551,8 @@ const char* SstReader_GetFilePath(const SstReader* self);
 int SstReader_HasBloomFilter(const SstReader* self);
 int SstReader_TryFind(SstReader* self, const uint8_t* key, int keyLen, uint8_t** value, int* valueLen);
 int SstReader_Rewind(SstReader* self);
+/* Lower bound: posiziona il lettore prima della prima entry >= key (1 = trovata). */
+int SstReader_RewindFrom(SstReader* self, const uint8_t* key, int keyLen);
 int SstReader_Next(SstReader* self, uint8_t** key, int* keyLen, uint8_t** value, int* valueLen);
 int SstReader_TryValidateFooter(const char* filePath, char* error, int errorCap);
 int SstReader_SelfCheck(void);
@@ -580,6 +582,9 @@ int Manifest_SecondaryKeyCount(const Manifest* self, int tableId);
 /* Layout delle chiavi di un indice secondario (0 = storico, 2 = multi-entry
  * `chiave 0x00 0x00 pk`: più record con lo stesso valore di chiave convivono). */
 int Manifest_SecondaryKeyLayout(const Manifest* self, int tableId, int i);
+/* Tipo (DataType) del campo su cui è definita la chiave secondaria `i`: serve a
+ * scegliere l'ENCODING della chiave d'indice (numerico sortable vs testo). */
+int Manifest_SecondaryKeyType(const Manifest* self, int tableId, int i, char* out, int cap);
 int Manifest_SetSecondaryKeyLayout(Manifest* self, int tableId, int i, int layout);
 int Manifest_GetSecondaryKey(const Manifest* self, int tableId, int i,
                              char* nameOut, int nameCap, char* exprOut, int exprCap, int* keyLength);
@@ -678,8 +683,13 @@ int Database_MigrateIndexLayout(Database* self);
  * range di prefisso [start,end) per un valore di chiave testuale. */
 int Database_FindSecondaryIndexField(Database* self, int tableId, const char* field,
                                      char* nameOut, int nameCap, int* indexTableId);
-int Database_IndexPrefixFromText(const char* text, int textLen,
-                                 uint8_t** start, int* startLen, uint8_t** end, int* endLen);
+/* Bytes della chiave d'indice per un letterale, con il TAG dell'encoding
+ * (1 = numerico sortable, 2 = testo: i range dei due tag sono disgiunti) e range
+ * [start,end) per un confronto: op = '=' '>' 'g'(>=) '<' 'l'(<=). NULL = limite aperto. */
+int Database_IndexKeyBytes(const char* text, int textLen, int tag,
+                           uint8_t** out, int* outLen);
+int Database_IndexRange(const uint8_t* key, int keyLen, int op,
+                        uint8_t** start, int* startLen, uint8_t** end, int* endLen);
 int Database_IndexKeyFromEntry(const uint8_t* entry, int entryLen,
                                const uint8_t** key, int* keyLen);
 int Database_CreateSecondaryIndex(Database* self, int mainTableId, const char* indexName,

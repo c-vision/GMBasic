@@ -1,10 +1,13 @@
-' MiniTest SPEED — SELECT con indice secondario su campo NON unico.
-' `Cat` ha duplicati (3 "A", 2 "B", 4 "C"): la tabella-indice storica teneva UNA
-' entry per valore (i duplicati si sovrascrivevano), quindi un WHERE indicizzato
-' restituiva 1 riga invece di N. Ora la chiave è `valore + pk` (multi-entry) e il
-' pianificatore sceglie l'indice sull'uguaglianza.
-' Verifica anche il fallback: predicato composto (AND) → scansione completa, stesso esito.
-' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3|seek B id=  4|after skip id=  5|seek C using id=  6|seek pk 6 id=  6|seek mancante: nessuna eccezione|dopo update righe=   9|Cat=D righe=   1
+' MiniTest SPEED — SELECT con indice secondario (uguaglianza, range) su campo NON unico.
+' `Cat` ha duplicati (3 "A", 2 "B", 4 "C", 2 "D") e `Val` è numerico con duplicati
+' (7,7,7, 8,8, 9,9,9,9, 10, 2): serve a verificare che
+'   · la chiave d'indice sia MULTI-ENTRY (valore + pk, non una entry per valore);
+'   · un range su un campo numerico usi l'ORDINE NUMERICO e non quello testuale
+'     ("10" < "2" < "9" con le chiavi testuali: `Val >= 9` deve includere 10);
+'   · il pianificatore usi l'indice su uguaglianza e range, e riapplichi il WHERE.
+' Verifica anche SEEK su indice attivo/USING, SEEK su chiave primaria numerica, SEEK
+' senza risultato e PUT dopo GET con ordine attivo.
+' EXPECT: Cat=A righe=  3|Cat=B righe=  2|Cat=C righe=  4|Cat=ZZ righe=  0|ID=5 righe=  1|Val=7 righe=  3|AND righe=  3|Val>=9 righe=  5|Val>8 righe=  5|Val<=8 righe=  6|Cat>"B" righe=  6|order-first Val=  2|seek B id=  4|after skip id=  5|seek C using id=  6|seek pk 6 id=  6|seek mancante: nessuna eccezione|dopo update righe=   11|Cat=D righe=   3
 IMPORT IO
 IMPORT SPEED
 
@@ -32,9 +35,12 @@ SUB Main()
   r.ID = 7 : r.Cat = "C" : r.Val = 9 : SPEED PUT T, r
   r.ID = 8 : r.Cat = "C" : r.Val = 9 : SPEED PUT T, r
   r.ID = 9 : r.Cat = "C" : r.Val = 9 : SPEED PUT T, r
+  r.ID = 10 : r.Cat = "D" : r.Val = 10 : SPEED PUT T, r
+  r.ID = 11 : r.Cat = "D" : r.Val = 2 : SPEED PUT T, r
   DIM n AS LONG
   SPEED CREATE INDEX "Icat" ON T KEY (Cat)
   SPEED CREATE INDEX "Ival" ON T KEY (Val)
+
   DIM out() AS Riga
   SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Cat = "A"
   n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
@@ -57,7 +63,31 @@ SUB Main()
   SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Cat = "A" AND T.ID > 0
   n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
   PRINT "AND righe= " + CONVERSIONS.CSTR(n)
-  ' SEEK con un indice ATTIVO (SET ORDER): chiave logica "B" -> prima entry col valore.
+
+  ' RANGE su campo numerico: 9,10 (numerico) — con chiavi testuali sarebbe solo "9".
+  SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Val >= 9
+  n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
+  PRINT "Val>=9 righe= " + CONVERSIONS.CSTR(n)
+  SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Val > 8
+  n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
+  PRINT "Val>8 righe= " + CONVERSIONS.CSTR(n)
+  SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Val <= 8
+  n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
+  PRINT "Val<=8 righe= " + CONVERSIONS.CSTR(n)
+  ' RANGE su stringa (ordine lessicografico): "C" e "D" -> 4+2.
+  SPEED SELECT T.ID INTO out() OF Riga FROM T WHERE T.Cat > "B"
+  n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
+  PRINT "Cat>""B"" righe= " + CONVERSIONS.CSTR(n)
+
+  ' SET ORDER su indice NUMERICO: il primo record è Val=2, non "10" (ordine testuale).
+  SPEED SET ORDER TO "Ival" ON T
+  SPEED GO T, TOP
+  r.ID = 0 : r.Val = -1
+  SPEED GET T, r
+  PRINT "order-first Val= " + CONVERSIONS.CSTR(r.Val)
+  SPEED SET ORDER TO "" ON T
+
+  ' SEEK con indice ATTIVO: chiave logica "B" -> prima entry col valore.
   SPEED SET ORDER TO "Icat" ON T
   r.ID = 0
   SPEED SEEK T, "B"
@@ -67,30 +97,23 @@ SUB Main()
   SPEED GET T, r
   PRINT "after skip id= " + CONVERSIONS.CSTR(r.ID)
   SPEED SET ORDER TO "" ON T
-
   ' SEEK con indice ESPLICITO (USING), senza cambiare l'ordine attivo.
   r.ID = 0
   SPEED SEEK T, "C" USING "Icat"
   SPEED GET T, r
   PRINT "seek C using id= " + CONVERSIONS.CSTR(r.ID)
-
-  ' SEEK sulla CHIAVE PRIMARIA numerica (il motore converte il testo nel double sortable).
+  ' SEEK sulla CHIAVE PRIMARIA numerica (testo -> double sortable).
   r.ID = 0
   SPEED SEEK T, 6
   SPEED GET T, r
   PRINT "seek pk 6 id= " + CONVERSIONS.CSTR(r.ID)
-
-  ' SEEK su una chiave INESISTENTE: nessuna eccezione, GET restituisce un record vuoto.
-  ' (Prima, su IL, un SEEK fallito lasciava il cursore non posizionato e il GET
-  ' successivo lanciava IndexOutOfRange.)
+  ' SEEK senza risultato: nessuna eccezione (IL lanciava IndexOutOfRange nel GET).
   r.ID = 0
   SPEED SEEK T, "ZZZ"
   SPEED GET T, r
   PRINT "seek mancante: nessuna eccezione"
 
-  ' PUT dopo GET con un ORDINE ATTIVO: deve AGGIORNARE il record corrente, non crearne
-  ' uno nuovo sotto la chiave dell'indice (con gli indici multi-entry la chiave del
-  ' cursore è composta: usarla come chiave di scrittura duplicava la riga).
+  ' PUT dopo GET con un ORDINE ATTIVO: aggiorna il record corrente, non ne crea uno nuovo.
   SPEED SET ORDER TO "Icat" ON T
   SPEED SEEK T, "C" USING "Icat"
   SPEED GET T, r

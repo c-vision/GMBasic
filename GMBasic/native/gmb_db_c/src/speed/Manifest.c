@@ -1240,6 +1240,17 @@ int Manifest_SecondaryKeyLayout(const Manifest* self, int tableId, int i)
     return t->sec[i].keyLayout;
 }
 
+int Manifest_SecondaryKeyType(const Manifest* self, int tableId, int i, char* out, int cap)
+{
+    const ManifestTable* t;
+    if (out && cap) out[0] = 0;
+    if (!self) return 0;
+    t = manifest_table_by_id((Manifest*)self, tableId);
+    if (!t || i < 0 || i >= t->secN) return 0;
+    if (out && cap) snprintf(out, (size_t)cap, "%s", t->sec[i].typeName);
+    return 1;
+}
+
 int Manifest_SetSecondaryKeyLayout(Manifest* self, int tableId, int i, int layout)
 {
     ManifestTable* t;

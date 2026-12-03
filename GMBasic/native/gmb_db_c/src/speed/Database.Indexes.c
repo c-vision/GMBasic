@@ -442,6 +442,9 @@ static const uint8_t* db_idx_key(const uint8_t* value, int valueLen, int keyLeng
  * 2026-12-02, anche IL/PCode): senza, `SpeedMarshaller_ExtractField` (formato binario)
  * falliva e `db_idx_key` usava il record INTERO come chiave, rendendo `SET ORDER`
  * un ordinamento per testo del record anziché per campo indicizzato. */
+#define IDX_TAG_NUM  1
+#define IDX_TAG_TEXT 2
+
 static int db_idx_json_field_key(const uint8_t* value, int valueLen, const char* field,
                                  uint8_t** out, int* outLen)
 {
@@ -449,7 +452,7 @@ static int db_idx_json_field_key(const uint8_t* value, int valueLen, const char*
     char* js;
     gmb_dict_t d;
     gmb_val_t v;
-    gmb_string_t text;
+    gmb_string_t text = {0};   /* inizializzato: il ramo NUMERICO non lo assegna */
     int ok = 0;
     if (out) *out = NULL;
     if (outLen) *outLen = 0;
@@ -462,6 +465,29 @@ static int db_idx_json_field_key(const uint8_t* value, int valueLen, const char*
     memset(&d, 0, sizeof(d));
     gmb_json_parse_to_dict(js, &d);
     v = gmb_dict_get(d, field);
+    /* TAG dell'encoding nel primo byte della chiave:
+     *   0x01 = NUMERICO, seguito dal double "sortable" a 8 byte (ordine numerico sotto
+     *          confronto lessicografico; il TESTO di un numero non lo conserva:
+     *          "10" < "9" — con le chiavi testuali un range darebbe risultati sbagliati
+     *          e `SET ORDER` un ordine lessicografico);
+     *   0x02 = TESTO.
+     * Il tag è costante per tutte le entry di un indice, quindi non altera l'ordine; e
+     * rende i range dei due encoding DISGIUNTI, così il pianificatore può provarli
+     * entrambi senza ambiguità (non serve conoscere il tipo del campo dal manifesto,
+     * che su VM/C/PCode non è affidabile). */
+    if (v.kind == GMB_TYPE_INT || v.kind == GMB_TYPE_DOUBLE || v.kind == GMB_TYPE_CURRENCY) {
+        uint8_t* nb = (uint8_t*)malloc(9);
+        if (nb) {
+            nb[0] = IDX_TAG_NUM;
+            gmb_speed_sortable_double_bytes(gmb_val_to_double(v), nb + 1);
+            *out = nb;
+            *outLen = 9;
+            ok = 1;
+        }
+        gmb_dict_free(&d);
+        if (js != stackbuf) free(js);
+        return ok;
+    }
     text = gmb_val_to_text(v);
     if (text.data && text.length > 0) {
         /* STRING*N: il record porta il campo RIEMPITO (`"A       "`), mentre il
@@ -470,8 +496,13 @@ static int db_idx_json_field_key(const uint8_t* value, int valueLen, const char*
         size_t tl = text.length;
         while (tl > 0 && (text.data[tl - 1] == ' ' || text.data[tl - 1] == '\0')) tl--;
         if (tl > 0) {
-            *out = (uint8_t*)malloc(tl);
-            if (*out) { memcpy(*out, text.data, tl); *outLen = (int)tl; ok = 1; }
+            *out = (uint8_t*)malloc(tl + 1);
+            if (*out) {
+                (*out)[0] = IDX_TAG_TEXT;
+                memcpy(*out + 1, text.data, tl);
+                *outLen = (int)tl + 1;
+                ok = 1;
+            }
         }
     }
     gmb_string_free(&text);
@@ -491,7 +522,7 @@ static uint8_t* db_idx_materialize_key(Database* self, int tableId, const uint8_
     if (!self || !value || valueLen <= 0) return NULL;
     if (keyExpression && keyExpression[0] &&
         db_idx_json_field_key(value, valueLen, keyExpression, &extracted, &elen)) {
-        if (keyLength > 0 && keyLength < elen) elen = keyLength;
+        /* keyLength non si applica: la chiave porta il tag + l'encoding completo. */
         if (outLen) *outLen = elen;
         return extracted;
     }
@@ -527,7 +558,7 @@ static uint8_t* db_idx_materialize_key(Database* self, int tableId, const uint8_
  * Formato: escape(chiave) || 0x00 0x00 || pk, escape: 0x00 -> 0x00 0x01.
  * Il terminatore rende il prefisso univoco; il range [prefisso, prefisso||0x01)
  * seleziona esattamente le entry di quel valore. */
-#define IDX_LAYOUT_MULTI 2
+#define IDX_LAYOUT_MULTI 4
 
 static int idx_esc_len(const uint8_t* k, int n)
 {
@@ -686,7 +717,8 @@ int Database_CreateSecondaryIndex(Database* self, int mainTableId, const char* i
     indexTableId = Database_CreateTable(self, idxName);
     if (indexTableId <= 0) return -1;
     keyLenDef = keyLength;
-    scan = Database_Scan(self, mainTableId);
+    {
+        scan = Database_Scan(self, mainTableId);
     if (scan) {
         uint8_t *k = NULL, *v = NULL;
         int kl = 0, vl = 0;
@@ -701,6 +733,7 @@ int Database_CreateSecondaryIndex(Database* self, int mainTableId, const char* i
             free(v);
         }
         Database_ScanDispose(scan);
+    }
     }
     Manifest_Save(man);
     return indexTableId;
@@ -795,13 +828,97 @@ int Database_FindSecondaryIndexField(Database* self, int tableId, const char* fi
     return -1;
 }
 
-/* Range di prefisso per un valore di chiave TESTUALE: [start, end) seleziona le
- * entry dell'indice con quel valore, qualunque sia la primary key. */
-int Database_IndexPrefixFromText(const char* text, int textLen,
-                                 uint8_t** start, int* startLen, uint8_t** end, int* endLen)
+/* Bytes della chiave d'indice per un letterale del WHERE, con il TAG dell'encoding:
+ *   tag 1 (IDX_TAG_NUM)  -> double sortable a 8 byte (preceduto dal tag)
+ *   tag 2 (IDX_TAG_TEXT) -> testo
+ * Il pianificatore prova i due tag: i range sono disgiunti, quindi nessuna ambiguità. */
+int Database_IndexKeyBytes(const char* text, int textLen, int tag,
+                           uint8_t** out, int* outLen)
 {
+    if (out) *out = NULL;
+    if (outLen) *outLen = 0;
     if (!text || textLen <= 0) return 0;
-    return idx_prefix_range((const uint8_t*)text, textLen, start, startLen, end, endLen);
+    if (tag == IDX_TAG_NUM) {
+        uint8_t* b = (uint8_t*)malloc(9);
+        if (!b) return 0;
+        b[0] = IDX_TAG_NUM;
+        gmb_speed_sortable_double_bytes(atof(text), b + 1);
+        if (out) *out = b; else free(b);
+        if (outLen) *outLen = 9;
+        return 1;
+    }
+    {
+        uint8_t* b = (uint8_t*)malloc((size_t)textLen + 1);
+        if (!b) return 0;
+        b[0] = IDX_TAG_TEXT;
+        memcpy(b + 1, text, (size_t)textLen);
+        if (out) *out = b; else free(b);
+        if (outLen) *outLen = textLen + 1;
+        return 1;
+    }
+}
+
+/* entry = escape(chiave) || 0x00 <term>   (term 0 = prima entry, 1 = prima successiva) */
+static uint8_t* idx_build(const uint8_t* key, int keyLen, int term, int* outLen)
+{
+    uint8_t* out;
+    int el, o;
+    if (outLen) *outLen = 0;
+    if (!key || keyLen <= 0) return NULL;
+    el = idx_esc_len(key, keyLen);
+    out = (uint8_t*)malloc((size_t)el + 2);
+    if (!out) return NULL;
+    o = idx_esc_into(key, keyLen, out, el);
+    if (o < 0) { free(out); return NULL; }
+    out[o] = 0;
+    out[o + 1] = (uint8_t)(term ? 1 : 0);
+    if (outLen) *outLen = o + 2;
+    return out;
+}
+
+/* Range [start,end) sull'indice per un confronto con `key`:
+ *   '='  uguaglianza (o prefisso di BETWEEN)
+ *   '>'  strettamente maggiore        'g'  maggiore o uguale
+ *   '<'  strettamente minore          'l'  minore o uguale
+ * Il confronto è fra chiavi GREZZE (numeri = 8 byte sortable), quindi l'ordine
+ * lessicografico coincide con quello dei valori. */
+/* Limite di un tag: la chiave di un solo byte `tag` sta PRIMA di tutte le entry di
+ * quel tag, `tag+1` sta DOPO. Serve a chiudere un range aperto dentro il proprio
+ * encoding: senza, `>= x` con il tag numerico scorrerebbe anche le entry testuali. */
+static uint8_t* idx_tag_bound(int tag, int* outLen)
+{
+    uint8_t* b = (uint8_t*)malloc(1);
+    if (b) b[0] = (uint8_t)tag;
+    if (outLen) *outLen = b ? 1 : 0;
+    return b;
+}
+
+int Database_IndexRange(const uint8_t* key, int keyLen, int op,
+                        uint8_t** start, int* startLen, uint8_t** end, int* endLen)
+{
+    int sl = 0, el = 0;
+    uint8_t* s = NULL;
+    uint8_t* e = NULL;
+    int tag;
+    if (start) *start = NULL;
+    if (end) *end = NULL;
+    if (startLen) *startLen = 0;
+    if (endLen) *endLen = 0;
+    if (!key || keyLen <= 0) return 0;
+    tag = key[0];   /* primo byte = TAG dell'encoding (1 numerico, 2 testo) */
+    switch (op) {
+        case '=': s = idx_build(key, keyLen, 0, &sl); e = idx_build(key, keyLen, 1, &el); break;
+        case '>': s = idx_build(key, keyLen, 1, &sl); e = idx_tag_bound(tag + 1, &el); break;
+        case 'g': s = idx_build(key, keyLen, 0, &sl); e = idx_tag_bound(tag + 1, &el); break;
+        case '<': s = idx_tag_bound(tag, &sl);       e = idx_build(key, keyLen, 0, &el); break;
+        case 'l': s = idx_tag_bound(tag, &sl);       e = idx_build(key, keyLen, 1, &el); break;
+        default: return 0;
+    }
+    if (start) *start = s; else free(s);
+    if (end) *end = e; else free(e);
+    if (startLen) *startLen = sl;
+    if (endLen) *endLen = el;
+    return 1;
 }
 
 /* Chiave LOGICA (senza suffisso pk) di una entry d'indice: */

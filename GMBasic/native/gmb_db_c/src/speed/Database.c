@@ -2505,13 +2505,14 @@ static DatabaseScan* db_scan_range_memtable(Database* self, int tableId,
     Memtable* mem;
     char names[SPEED_SST_SEARCH_MAX][256];
     int i, n, first;
-    if (!self || !startKey || startKeyLen <= 0) return NULL;
+    if (!self) return NULL;
+    if (!(startKey && startKeyLen > 0) && !(endKey && endKeyLen > 0)) return NULL;
     if (Manifest_CollectSstOldestFirst(self->manifest, tableId, names, SPEED_SST_SEARCH_MAX) != 0)
         return NULL;
     mem = db_get_or_create_memtable(self, tableId);
     if (!mem) return NULL;
     n = Memtable_get_KeyCount(mem);
-    first = db_mem_find_ge(mem, startKey, startKeyLen);
+    first = (startKey && startKeyLen > 0) ? db_mem_find_ge(mem, startKey, startKeyLen) : 0;
     scan = (DatabaseScan*)calloc(1, sizeof(*scan));
     if (!scan) return NULL;
     for (i = first; i < n; i++) {
@@ -2558,11 +2559,22 @@ DatabaseScan* Database_ScanRange(Database* self, int tableId,
         snprintf(path, sizeof(path), "%s/%s/%s", self->DatabasePath, Config_SstDirectoryName, names[i]);
         r = db_sst_get_or_add(self, path);
         if (!r) continue;
-        SstReader_Rewind(r);
+        /* Lower bound nel file: un range scan non deve leggere tutto l'SST. */
+        if (startKey && startKeyLen > 0) {
+            if (!SstReader_RewindFrom(r, startKey, startKeyLen)) continue;
+        } else {
+            SstReader_Rewind(r);
+        }
         for (;;) {
             uint8_t *k = NULL, *v = NULL;
             int kl = 0, vl = 0;
             if (!SstReader_Next(r, &k, &kl, &v, &vl)) break;
+            if (endKey && endKeyLen > 0 &&
+                ByteArrayComparer_Compare(k, kl, endKey, endKeyLen) >= 0) {
+                free(k);
+                free(v);
+                break;
+            }
             db_scan_push(&ents, &n, &cap, k, kl, v, vl, v == NULL, src);
             free(k);
             free(v);
@@ -2800,25 +2812,36 @@ int Database_Seek(Database* self, int tableId, const uint8_t* key, int keyLen, c
          * entry composte `chiave 0x00 0x00 pk`, quindi si posiziona sulla PRIMA
          * entry con quel valore (prima si cercava la chiave esatta e il seek
          * falliva sempre). */
-        uint8_t *rStart = NULL, *rEnd = NULL, *rk = NULL, *rv = NULL;
-        int rSl = 0, rEl = 0, rkl = 0, rvl = 0;
-        if (!isIndex || !Database_IndexPrefixFromText((const char*)key, keyLen, &rStart, &rSl, &rEnd, &rEl)) {
+        int tag;
+        if (!isIndex) {
             free(found);
             db_cursor_clear_pos(c);
             return 0;
         }
-        {
-            DatabaseScan* sc = Database_ScanRange(self, srcId, rStart, rSl, rEnd, rEl);
-            int got = sc && Database_ScanNext(sc, &rk, &rkl, &rv, &rvl);
+        /* La chiave dell'indice porta un TAG (1 numerico / 2 testo): si provano entrambi,
+         * i range sono disgiunti, quindi non c'è ambiguità e non serve il tipo del campo. */
+        for (tag = 1; tag <= 2; tag++) {
+            uint8_t *rStart = NULL, *rEnd = NULL, *rk = NULL, *rv = NULL, *kb = NULL;
+            int rSl = 0, rEl = 0, rkl = 0, rvl = 0, kbl = 0;
+            DatabaseScan* sc;
+            int got;
+            if (!Database_IndexKeyBytes((const char*)key, keyLen, tag, &kb, &kbl)) continue;
+            if (!Database_IndexRange(kb, kbl, '=', &rStart, &rSl, &rEnd, &rEl)) { free(kb); continue; }
+            free(kb);
+            sc = Database_ScanRange(self, srcId, rStart, rSl, rEnd, rEl);
+            got = sc && Database_ScanNext(sc, &rk, &rkl, &rv, &rvl);
             if (sc) Database_ScanDispose(sc);
             free(rStart); free(rEnd);
-            if (!got) { free(rk); free(rv); free(found); db_cursor_clear_pos(c); return 0; }
+            if (!got) { free(rk); free(rv); continue; }
             if (!db_cursor_set(c, rk, rkl, rv, rvl)) {
                 free(rk); free(rv); free(found); db_cursor_clear_pos(c); return 0;
             }
             free(rk); free(rv); free(found);
             return 1;
         }
+        free(found);
+        db_cursor_clear_pos(c);
+        return 0;
     }
     if (isIndex) {
         uint8_t* main = NULL;

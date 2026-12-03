@@ -542,6 +542,38 @@ int SstReader_TryValidateFooter(const char* filePath, char* error, int errorCap)
     return 1;
 }
 
+/* Posiziona il lettore sulla PRIMA entry con chiave >= `key` (lower bound), così un
+ * range scan parte dal blocco giusto invece di leggere tutto il file. Usa l'indice dei
+ * blocchi (binary search: ultimo blocco la cui prima chiave è <= key) e poi scansiona
+ * linearmente DENTRO i blocchi: `Next` continua a leggere in modo sequenziale, quindi
+ * attraversa i confini di blocco senza stato aggiuntivo.
+ * Ritorna 1 se esiste una entry >= key (il lettore è posizionato PRIMA di essa, così
+ * `Next` la restituisce), 0 se non c'è (lettore a fine dato). */
+int SstReader_RewindFrom(SstReader* self, const uint8_t* key, int keyLen)
+{
+    int blockIndex;
+    int64_t blockStart;
+    if (!self || !self->stream || !key || keyLen <= 0) return 0;
+    blockIndex = SstReader_FindBlockIndexForKey(self, key, keyLen);
+    if (blockIndex < 0) blockIndex = 0;
+    blockStart = self->index[blockIndex].offset;
+    if (fseek(self->stream, (long)blockStart, SEEK_SET) != 0) return 0;
+    for (;;) {
+        long entryStart = ftell(self->stream);
+        uint8_t* k = NULL;
+        int kl = 0;
+        uint8_t* v = NULL;
+        int vl = 0;
+        if (entryStart < 0) return 0;
+        if (!SstReader_Next(self, &k, &kl, &v, &vl)) return 0;
+        if (ByteArrayComparer_Compare(k, kl, key, keyLen) >= 0) {
+            free(k); free(v);
+            return fseek(self->stream, entryStart, SEEK_SET) == 0 ? 1 : 0;
+        }
+        free(k); free(v);
+    }
+}
+
 int SstReader_Rewind(SstReader* self)
 {
     if (!self || !self->stream) return GMB_DB_ERR;

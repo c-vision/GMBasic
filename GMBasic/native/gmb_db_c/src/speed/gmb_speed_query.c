@@ -325,16 +325,18 @@ static int sq_order_cmp(gmb_dict_t* a, gmb_dict_t* b, const char** exprs, const 
 static int sq_is_ident_start(int c) { return isalpha(c) || c == '_'; }
 static int sq_is_ident(int c) { return isalnum(c) || c == '_'; }
 
-/* where = `[alias.]campo = valore` → 1 se riconosciuto. `*aliasOut` vuoto se il
- * campo non era qualificato. */
-static int sq_parse_eq(const char* where, char* aliasOut, int aliasCap,
-                       char* fieldOut, int fieldCap, char* valOut, int valCap)
+/* where = `[alias.]campo <op> valore` → 1 se riconosciuto. `opOut` riceve
+ * '=' '>' 'g'(>=) '<' 'l'(<=). `aliasOut` vuoto se il campo non era qualificato. */
+static int sq_parse_pred(const char* where, char* aliasOut, int aliasCap,
+                         char* fieldOut, int fieldCap, char* opOut,
+                         char* valOut, int valCap)
 {
     const char* p = where;
     int n;
     if (aliasOut && aliasCap) aliasOut[0] = 0;
     if (fieldOut && fieldCap) fieldOut[0] = 0;
     if (valOut && valCap) valOut[0] = 0;
+    if (opOut) *opOut = 0;
     if (!where || !fieldOut || !valOut) return 0;
     while (*p == ' ' || *p == '\t') p++;
     if (!sq_is_ident_start((unsigned char)*p)) return 0;
@@ -345,7 +347,6 @@ static int sq_parse_eq(const char* where, char* aliasOut, int aliasCap,
     }
     if (aliasOut) aliasOut[n < aliasCap ? n : aliasCap - 1] = 0;
     if (*p == '.') {
-        /* alias.campo: l'ident letto è l'ALIAS, il campo viene dopo */
         char alias[64];
         snprintf(alias, sizeof(alias), "%s", aliasOut ? aliasOut : "");
         p++;
@@ -358,17 +359,20 @@ static int sq_parse_eq(const char* where, char* aliasOut, int aliasCap,
         fieldOut[n] = 0;
         if (aliasOut) snprintf(aliasOut, (size_t)aliasCap, "%s", alias);
     } else {
-        /* nudo: era il CAMPO */
         snprintf(fieldOut, (size_t)fieldCap, "%s", aliasOut ? aliasOut : "");
         if (aliasOut) aliasOut[0] = 0;
     }
     while (*p == ' ' || *p == '\t') p++;
-    if (*p != '=') return 0;
-    p++;
+    if (p[0] == '>' && p[1] == '=') { if (opOut) *opOut = 'g'; p += 2; }
+    else if (p[0] == '<' && p[1] == '=') { if (opOut) *opOut = 'l'; p += 2; }
+    else if (p[0] == '>') { if (opOut) *opOut = '>'; p += 1; }
+    else if (p[0] == '<') { if (opOut) *opOut = '<'; p += 1; }
+    else if (p[0] == '=') { if (opOut) *opOut = '='; p += 1; }
+    else return 0;
     while (*p == ' ' || *p == '\t') p++;
+    n = 0;
     if (*p == '"' || *p == '\'') {
         char q = *p++;
-        n = 0;
         while (*p && *p != q) {
             char c = *p++;
             if (c == '\\' && *p) c = *p++;
@@ -377,8 +381,7 @@ static int sq_parse_eq(const char* where, char* aliasOut, int aliasCap,
         if (*p != q) return 0;
         p++;
     } else {
-        n = 0;
-        while (*p && *p != ' ' && *p != '\t' && *p != ')' && *p != ')' ) {
+        while (*p && *p != ' ' && *p != '\t' && *p != ')' && *p != '(') {
             if (n + 1 < valCap) valOut[n++] = *p;
             p++;
         }
@@ -433,64 +436,88 @@ static int sq_and_term(const char* where, int idx, char* out, int cap)
 }
 
 /* Scan della tabella usando l'indice sul campo del predicato.
- * Ritorna 1 se l'indice è stato usato (anche con 0 righe), 0 se non applicabile. */
+ * Ritorna 1 se l'indice è stato usato (con almeno una riga), 0 per lo scan completo.
+ *
+ * Selezione: fra i termini della congiunzione AND si preferisce un'UGUAGLIANZA su campo
+ * indicizzato, poi un RANGE. La chiave d'indice porta un TAG (numerico sortable / testo)
+ * e i due range sono disgiunti: si provano entrambi, così non serve conoscere il tipo
+ * del campo dal manifesto (su VM/C e PCode i tipi non sono affidabili). Il WHERE
+ * completo viene comunque riapplicato, quindi il risultato resta quello dello scan. */
 static int sq_scan_indexed(Database* db, int tableId, const char* alias,
                            const char* where, sq_rows_t* out)
 {
     char qAlias[64], field[64], val[256];
-    uint8_t *start = NULL, *end = NULL, *k = NULL, *v = NULL;
-    int sl = 0, el = 0, kl = 0, vl = 0;
-    int idxId;
-    DatabaseScan* sc;
+    char op = 0;
+    int idxId = -1, tag;
     if (!db || !where || !where[0]) return 0;
-    /* `A AND B AND ...`: si usa l'indice sul PRIMO termine che ne ha uno. Il WHERE
-     * completo viene comunque riapplicato dopo, quindi il risultato non cambia. */
+
+    /* 1) scelta del termine: prima le uguaglianze, poi i range */
     {
-        char term[512];
-        int t;
-        idxId = -1;
-        for (t = 0; sq_and_term(where, t, term, (int)sizeof(term)); t++) {
-            if (!sq_parse_eq(term, qAlias, (int)sizeof(qAlias), field, (int)sizeof(field),
-                             val, (int)sizeof(val)))
-                continue;
-            if (qAlias[0] && strcasecmp(qAlias, alias) != 0) continue;
-            idxId = Database_FindSecondaryIndexField(db, tableId, field, NULL, 0, NULL);
-            if (idxId >= 0) break;
+        int rank;
+        for (rank = 0; rank < 2 && idxId < 0; rank++) {
+            char term[512];
+            int t;
+            for (t = 0; sq_and_term(where, t, term, (int)sizeof(term)); t++) {
+                char qa[64], fl[64], vl[256], o2 = 0;
+                if (!sq_parse_pred(term, qa, (int)sizeof(qa), fl, (int)sizeof(fl),
+                                   &o2, vl, (int)sizeof(vl)))
+                    continue;
+                if (qa[0] && strcasecmp(qa, alias) != 0) continue;
+                if (rank == 0 && o2 != '=') continue;
+                if (rank == 1 && o2 == '=') continue;
+                if (Database_FindSecondaryIndexField(db, tableId, fl, NULL, 0, &idxId) < 0) {
+                    idxId = -1;
+                    continue;
+                }
+                snprintf(field, sizeof(field), "%s", fl);
+                snprintf(val, sizeof(val), "%s", vl);
+                op = o2;
+                break;
+            }
         }
         if (idxId < 0) return 0;
     }
-    if (!Database_IndexPrefixFromText(val, (int)strlen(val), &start, &sl, &end, &el)) return 0;
-    sc = Database_ScanRange(db, idxId, start, sl, end, el);
-    free(start);
-    free(end);
-    if (!sc) return 0;   /* niente range: si torna alla scansione */
-    while (Database_ScanNext(sc, &k, &kl, &v, &vl)) {
-        if (v && vl > 0) {
-            uint8_t* rec = NULL;
-            int rlen = 0;
-            if (Database_Get(db, tableId, v, vl, &rec, &rlen) && rec && rlen > 0) {
-                char* js = (char*)malloc((size_t)rlen + 1);
-                if (js) {
-                    gmb_dict_t* d;
-                    memcpy(js, rec, (size_t)rlen);
-                    js[rlen] = 0;
-                    d = sq_rows_add(out);
-                    gmb_json_parse_to_dict(js, d);
-                    sq_trim_record(d);
-                    sq_qualify(d, alias);
-                    free(js);
+
+    /* 2) si prova l'encoding numerico e poi quello testuale */
+    for (tag = 1; tag <= 2; tag++) {
+        uint8_t *kb = NULL, *start = NULL, *end = NULL, *k = NULL, *v = NULL;
+        int kbl = 0, sl = 0, el = 0, kl = 0, vl = 0;
+        DatabaseScan* sc;
+        if (!Database_IndexKeyBytes(val, (int)strlen(val), tag, &kb, &kbl)) continue;
+        if (!Database_IndexRange(kb, kbl, op, &start, &sl, &end, &el)) { free(kb); continue; }
+        free(kb);
+        sc = Database_ScanRange(db, idxId, start, sl, end, el);
+        free(start);
+        free(end);
+        if (!sc) continue;
+        while (Database_ScanNext(sc, &k, &kl, &v, &vl)) {
+            if (v && vl > 0) {
+                uint8_t* rec = NULL;
+                int rlen = 0;
+                if (Database_Get(db, tableId, v, vl, &rec, &rlen) && rec && rlen > 0) {
+                    char* js = (char*)malloc((size_t)rlen + 1);
+                    if (js) {
+                        gmb_dict_t* d;
+                        memcpy(js, rec, (size_t)rlen);
+                        js[rlen] = 0;
+                        d = sq_rows_add(out);
+                        gmb_json_parse_to_dict(js, d);
+                        sq_trim_record(d);
+                        sq_qualify(d, alias);
+                        free(js);
+                    }
                 }
+                free(rec);
             }
-            free(rec);
+            free(k); free(v);
+            k = NULL; v = NULL;
         }
-        free(k); free(v);
-        k = NULL; v = NULL;
+        Database_ScanDispose(sc);
+        if (out->n > 0) return 1;
     }
-    Database_ScanDispose(sc);
-    /* Zero righe dall'indice: si RIPETE con lo scan completo. Così una differenza
-     * di forma fra il letterale e il testo indicizzato (numeri con formati diversi,
-     * indici non aggiornati) costa prestazioni, mai righe mancanti. */
-    return out->n > 0;
+    /* Nessuna riga: si RIPETE con lo scan completo (un encoding diverso da quello
+     * indicizzato costa prestazioni, mai righe mancanti). */
+    return 0;
 }
 
 int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
