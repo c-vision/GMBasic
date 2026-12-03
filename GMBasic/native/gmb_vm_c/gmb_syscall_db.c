@@ -797,8 +797,12 @@ double d;
             }
             gmb_dict_free(&named);
         }
+        int found = (rec && rc == 0 && vlen > 0) ? 1 : 0;
         if (rec) push_ref_new(task, (gmb_obj_t*)rec, GMB_BT_OBJECT);
         else push_nil(task);
+        /* Flag TROVATO in cima: il compilatore non assegna la destinazione quando non
+         * c'è un record corrente (parità con IL/C99Native: prima la azzerava). */
+        push_num_entry(task, found ? 1.0 : 0.0, GMB_BT_NUMBER);
         gmb_obj_release(a.ref);
         return 0;
     }

@@ -276,7 +276,11 @@ static void sp_get(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     ci = sp_rec_class(c, vn);
     if (!ci) { c99_fail(c, s->line, "SPEED GET: record '%s' non risolvibile come UDT", vn); return; }
     ind(c); sb_put(&c->out, "{ char _sp_g[16384]; int _sp_glen = (int)sizeof(_sp_g);\n");
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_get_current(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_g, &_sp_glen);\n", an, an);
+    ind(c); sb_printf(&c->out, "int _sp_rc = gmb_db_speed_get_current(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_g, &_sp_glen);\n", an, an);
+    /* Se NON c'è un record corrente (es. dopo un SEEK fallito) la destinazione non si
+     * tocca: prima si assegnavano comunque i campi da un JSON vuoto (tutto a 0),
+     * mentre IL/VM-C/PCode la lasciavano com'era. */
+    ind(c); sb_put(&c->out, "if (_sp_rc == 0 && _sp_glen > 0) {\n");
     ind(c); sb_put(&c->out, "if (_sp_glen < 0) _sp_glen = 0; if (_sp_glen >= (int)sizeof(_sp_g)) _sp_glen = (int)sizeof(_sp_g) - 1; _sp_g[_sp_glen] = 0;\n");
     ind(c); sb_put(&c->out, "gmb_dict_t _sp_d = gmb_dict_new(); gmb_json_parse_to_dict(_sp_g, &_sp_d);\n");
     for (i = 0; i < ci->nfields; i++) {
@@ -290,7 +294,7 @@ static void sp_get(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             sb_put(&c->out, " = (gmb_int_t)gmb_val_to_double(_sp_v);");
         sb_put(&c->out, " }\n");
     }
-    ind(c); sb_put(&c->out, "gmb_dict_free(&_sp_d); }\n");
+    ind(c); sb_put(&c->out, "gmb_dict_free(&_sp_d); } }\n");
 }
 
 /* SPEED GO T, TOP|BOTTOM (parity emitter C#: TOP; BOTTOM come VMC). */

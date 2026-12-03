@@ -233,7 +233,15 @@ public sealed partial class Compiler
     {
         EmitFileNumber(stmt.Alias);
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_GET); EmitByte((byte)1);
+        // La syscall lascia [valore, trovato(0/1)]: se NON c'è un record corrente (es. dopo
+        // un SEEK fallito) la destinazione non si tocca. Prima PCode la rendeva vuota,
+        // mentre IL/VM-C/C99Native la lasciavano com'era (divergenza di parità).
+        var skipAssign = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
         AssignVariable(stmt.Destination, isLet: false);
+        var skipDiscard = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
+        PatchJump(skipAssign);
+        EmitByte((byte)OpCode.OP_POP);
+        PatchJump(skipDiscard);
     }
 
     /// <summary>

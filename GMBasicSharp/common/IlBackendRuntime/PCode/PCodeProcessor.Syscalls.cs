@@ -4921,38 +4921,47 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.SPEED_GET:
             {
+                // Pila: [valore, trovato(0/1)]. Il flag serve al compilatore per NON
+                // assegnare quando non c'è un record corrente (parità con IL/VM-C/C99).
                 var alias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver; if (sd == null) { task.PushRef(null); break; }
-                try
+                var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver;
+                object? value = null;
+                var found = 0.0;
+                if (sd != null)
                 {
-                    var bytes = sd._db!.GetCurrent(sd._tableId);
-                    if (bytes != null)
+                    try
                     {
-                        var raw = BytesToSpeedRecord(bytes);
-                        var fieldSymbols = SpeedResolveFieldSymbols(sd);
-                        if (fieldSymbols != null && fieldSymbols.Count > 0)
+                        var bytes = sd._db!.GetCurrent(sd._tableId);
+                        if (bytes != null)
                         {
-                            // Il dizionario grezzo contiene già una chiave "__class__", ma è il
-                            // BLOB JSON serializzato al momento del PUT (deserializzato come
-                            // JsonElement, non IDictionary): OP_LOAD_MEMBER non può usarlo così
-                            // com'è. Va ricostruito qui con i SymbolId REALI del compilatore
-                            // (registrati da SPEED USE), stesso pattern già usato per DBF GET —
-                            // senza, "rec.Campo" dopo un SPEED GET risolveva sempre a NIL.
-                            var fieldNames = new Dictionary<int, string>();
-                            var wrapped = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-                            wrapped["__class__"] = new Dictionary<string, object?> { ["FieldNames"] = fieldNames };
-                            foreach (var (name, symId) in fieldSymbols)
+                            var raw = BytesToSpeedRecord(bytes);
+                            var fieldSymbols = SpeedResolveFieldSymbols(sd);
+                            if (fieldSymbols != null && fieldSymbols.Count > 0)
                             {
-                                fieldNames[symId] = name;
-                                wrapped[name] = raw.TryGetValue(name, out var v) ? v : null;
+                                // Il dizionario grezzo contiene già una chiave "__class__", ma è il
+                                // BLOB JSON serializzato al momento del PUT (deserializzato come
+                                // JsonElement, non IDictionary): OP_LOAD_MEMBER non può usarlo così
+                                // com'è. Va ricostruito qui con i SymbolId REALI del compilatore
+                                // (registrati da SPEED USE), stesso pattern già usato per DBF GET —
+                                // senza, "rec.Campo" dopo un SPEED GET risolveva sempre a NIL.
+                                var fieldNames = new Dictionary<int, string>();
+                                var wrapped = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                                wrapped["__class__"] = new Dictionary<string, object?> { ["FieldNames"] = fieldNames };
+                                foreach (var (name, symId) in fieldSymbols)
+                                {
+                                    fieldNames[symId] = name;
+                                    wrapped[name] = raw.TryGetValue(name, out var v) ? v : null;
+                                }
+                                value = wrapped;
                             }
-                            task.PushRef(wrapped);
+                            else value = raw;
+                            found = 1.0;
                         }
-                        else task.PushRef(raw);
                     }
-                    else task.PushRef(null);
+                    catch { }
                 }
-                catch { task.PushRef(null); }
+                task.PushRef(value);
+                task.PushNum(found);
                 break;
             }
             case SysCall.SPEED_PUT:

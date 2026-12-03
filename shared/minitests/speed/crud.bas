@@ -2,7 +2,7 @@
 ' Prima dell'audit DELETE non aveva alcun test; qui si verifica che la cancellazione
 ' sparisca davvero (righe e SEEK), che l'update non crei un doppione e che la
 ' navigazione (BOTTOM/SKIP -1) resti coerente.
-' EXPECT: dopo insert=  3|update righe=  1 nome= B2|seek 3=  3 C|bottom=  3|skip-1=  2|dopo delete=  2|seek cancellato: nessuna eccezione
+' EXPECT: dopo insert=  3|update righe=  1 nome= B2|seek 3=  3 C|bottom=  3|skip-1=  2|dopo delete=  2|seek cancellato=  7
 IMPORT IO
 IMPORT SPEED
 
@@ -56,13 +56,12 @@ SUB Main()
   n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
   PRINT "dopo delete= " + CONVERSIONS.CSTR(n)
 
-  ' SEEK della chiave cancellata: NESSUNA eccezione. (La destinazione resta com'era su
-  ' IL/VM/C/C99; su PCode il GET senza record la lascia vuota — divergenza nota, non un
-  ' crash: il test verifica il comportamento garantito.)
-  r.ID = 0 : r.Nome = ""
+  ' SEEK della chiave cancellata: nessuna eccezione e la DESTINAZIONE NON SI TOCCA
+  ' (su tutte e 4 le gambe: prima PCode la azzerava). r.ID=7 resta 7 dopo il GET.
+  r.ID = 7 : r.Nome = "Z"
   SPEED SEEK T, 1
   SPEED GET T, r
-  PRINT "seek cancellato: nessuna eccezione"
+  PRINT "seek cancellato= " + CONVERSIONS.CSTR(r.ID)
 
   SPEED CLOSE DATABASES
 END SUB
