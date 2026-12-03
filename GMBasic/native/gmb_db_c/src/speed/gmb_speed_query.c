@@ -666,6 +666,14 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
     star = sq_truthy(sq_dget(plan, "star"));
 
     fromTable = gmb_db_speed_table_by_alias(fromAlias);
+    /* La risoluzione dell'alias può aver COMMUTATO il database corrente (alias che
+     * appartiene a un ALTRO database): l'handle va riletto DOPO. Prima, con due
+     * database aperti, `SELECT ... FROM TA` leggeva la tabella omonima dell'ULTIMO
+     * aperto (due DB con una tabella "T": conteggi scambiati). */
+    h = gmb_db_current_speed();
+    hh = gmb_db_get(h, GMB_H_SPEED);
+    if (!hh || !hh->u.speed.db) { gmb_dict_free(&plan); return GMB_DB_ERR; }
+    db = hh->u.speed.db;
     joinTable = joinAlias[0] ? gmb_db_speed_table_by_alias(joinAlias) : -1;
     if (fromTable < 0) fromTable = gmb_db_speed_curtable(h);
     if (fromTable < 0) { gmb_dict_free(&plan); return GMB_DB_ERR; }

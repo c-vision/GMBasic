@@ -223,11 +223,24 @@ int gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable)
     int i;
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (h <= 0 || !hh) return GMB_DB_ERR;
+    /* childTable < 0 = RIMOZIONE (`SET RELATION ON <padre>` senza INTO/TO): si tolgono
+     * le relazioni uscenti da quel padre. Prima si AGGIUNGEVA una relazione con
+     * childTable = -1 e quella vera restava attiva (la rimozione non funzionava). */
+    if (childTable < 0) {
+        for (i = 0; i < g_speed_relations_n; ) {
+            if (g_speed_relations[i].child == h && g_speed_relations[i].parentTable == parentTable) {
+                if (i < g_speed_relations_n - 1)
+                    g_speed_relations[i] = g_speed_relations[g_speed_relations_n - 1];
+                g_speed_relations_n--;
+                continue;
+            }
+            i++;
+        }
+        return GMB_DB_OK;
+    }
     for (i = 0; i < g_speed_relations_n; i++) {
-        if (g_speed_relations[i].child == h && g_speed_relations[i].childTable == childTable) {
-            g_speed_relations[i].parent = h;
+        if (g_speed_relations[i].child == h && g_speed_relations[i].parentTable == parentTable) {
             g_speed_relations[i].childTable = childTable;
-            g_speed_relations[i].parentTable = parentTable;
             return GMB_DB_OK;
         }
     }
@@ -666,9 +679,12 @@ int gmb_db_speed_go_top(int64_t h, int tableId)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (!hh || !hh->u.speed.db) return GMB_DB_ERR;
-        gmb_db_speed_sync_relations(h);
     if (!Database_GoTop(hh->u.speed.db, tableId)) return GMB_DB_ERR;
     speed_filter_advance(h, tableId, 1);
+    /* Il figlio si riposiziona DOPO lo spostamento del padre: prima sincronizzava con
+     * la chiave PRECEDENTE (off-by-one: GO TOP → figlio 0, SKIP → figlio del padre
+     * precedente). */
+    gmb_db_speed_sync_relations(h);
     return GMB_DB_OK;
 }
 
@@ -676,9 +692,9 @@ int gmb_db_speed_go_bottom(int64_t h, int tableId)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (!hh || !hh->u.speed.db) return GMB_DB_ERR;
-        gmb_db_speed_sync_relations(h);
     if (!Database_GoBottom(hh->u.speed.db, tableId)) return GMB_DB_ERR;
     speed_filter_advance(h, tableId, -1);
+    gmb_db_speed_sync_relations(h);
     return GMB_DB_OK;
 }
 
@@ -686,9 +702,9 @@ int gmb_db_speed_skip(int64_t h, int tableId, int recordCount)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (!hh || !hh->u.speed.db) return GMB_DB_ERR;
-        gmb_db_speed_sync_relations(h);
     if (!Database_Skip(hh->u.speed.db, tableId, recordCount)) return GMB_DB_ERR;
     speed_filter_advance(h, tableId, recordCount >= 0 ? 1 : -1);
+    gmb_db_speed_sync_relations(h);
     return GMB_DB_OK;
 }
 
@@ -696,8 +712,10 @@ int gmb_db_speed_seek(int64_t h, int tableId, const void* key, int keyLen, const
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (!hh || !hh->u.speed.db || !key || keyLen <= 0) return GMB_DB_ERR;
-    if (Database_Seek(hh->u.speed.db, tableId, (const uint8_t*)key, keyLen, indexName))
+    if (Database_Seek(hh->u.speed.db, tableId, (const uint8_t*)key, keyLen, indexName)) {
+        gmb_db_speed_sync_relations(h);
         return GMB_DB_OK;
+    }
     /* Chiave LOGICA numerica passata come TESTO (`SPEED SEEK T, 102` su una primary key
      * numerica): la chiave del record è un double "sortable" a 8 byte, non il testo.
      * Tutte le gambe passano il TESTO (IL/PCode dal valore BASIC, VM/C dalla stringa,
@@ -719,8 +737,10 @@ int gmb_db_speed_seek(int64_t h, int tableId, const void* key, int keyLen, const
         if (numeric) {
             uint8_t buf[8];
             gmb_speed_sortable_double_bytes(atof(txt), buf);
-            if (Database_Seek(hh->u.speed.db, tableId, buf, 8, indexName))
+            if (Database_Seek(hh->u.speed.db, tableId, buf, 8, indexName)) {
+                gmb_db_speed_sync_relations(h);
                 return GMB_DB_OK;
+            }
         }
     }
     return GMB_DB_ERR;

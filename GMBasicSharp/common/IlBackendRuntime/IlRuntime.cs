@@ -6479,6 +6479,24 @@ public static partial class IlRuntime
     }
 
     /// <summary>Righe (nome→valore) → `object?[][]` nell'ordine/tipo dei campi di destinazione.</summary>
+    /// <summary>Valore di DEFAULT per un campo della destinazione non presente nella riga
+    /// (es. `SELECT ID, Nome INTO arr() OF Tipo` con Tipo che ha anche altri campi). Serve a
+    /// NON passare null alla copia IL: `Unbox_Any` su null lanciava NullReferenceException,
+    /// quindi selezionare un sottoinsieme dei campi del TYPE faceva abortire il programma.</summary>
+    private static object DefaultFor(Basic.DataType type) => type switch
+    {
+        StringType => "",
+        JsonType => "",
+        BitType => false,
+        CurrencyType => 0m,
+        SingleType => 0f,
+        DoubleType => 0.0,
+        DateType => DateOnly.MinValue,
+        DateTimeType => DateTime.MinValue,
+        TimeSpanType => TimeSpan.Zero,
+        _ => 0,
+    };
+
     private static object?[][] SpeedRowsToArrays(
         List<System.Collections.Generic.Dictionary<string, object?>> rows,
         string[] destFields, string[] destTypes)
@@ -6489,8 +6507,12 @@ public static partial class IlRuntime
             var arr = new object?[destFields.Length];
             for (var j = 0; j < destFields.Length; j++)
             {
-                if (!rows[i].TryGetValue(destFields[j], out var v)) { arr[j] = null; continue; }
                 var type = SpeedTypeFromCode(j < destTypes.Length ? destTypes[j] : "");
+                if (!rows[i].TryGetValue(destFields[j], out var v) || v is null)
+                {
+                    arr[j] = type is null ? null : DefaultFor(type);
+                    continue;
+                }
                 arr[j] = type is null ? v : Basic.Databases.Speed.SpeedRecordJson.Coerce(v, type);
             }
             result[i] = arr;

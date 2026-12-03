@@ -74,6 +74,17 @@ static void sp_open(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
 /* SPEED USE "tab" FROM db OF Tipo ALIAS T [INDEXED BY f1, f2]
  * (parity VMC gmb_sys_GMB_SYS_SPEED_USE: crea la tabella con l'ALIAS, id reale,
  * registra alias→id, use. Senza tabella nel Manifest i cursori falliscono.) */
+/* Il campo `i` dell'UDT è memorizzato come `gmb_double_t`? Serve a NON troncare
+ * DOUBLE/CURRENCY a int nell'assegnamento da JSON (prima ogni campo non-stringa
+ * passava da `(gmb_int_t)`: 3.5 diventava 3 e 1234.56 diventava 1234). */
+static int sp_field_is_double(ctx_t* c, struct cls_info* ci, int i)
+{
+    const char* ct;
+    if (!c || !ci || i < 0 || i >= ci->nfields) return 0;
+    ct = cls_field_ctype(c, ci->ftype[i]);
+    return ct && strstr(ct, "gmb_double_t") != NULL;
+}
+
 /* Campo chiave primaria dichiarato con `SPEED USE ... INDEXED BY <campo>` per l'alias. */
 static const char* sp_pk_of(ctx_t* c, const char* alias)
 {
@@ -273,6 +284,8 @@ static void sp_get(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         sb_cls_field(&c->out, ci, vn, ci->fname[i]);
         if (cls_field_is_str(ci, ci->fname[i]))
             sb_put(&c->out, " = gmb_string_alloc(_sp_v.kind == GMB_TYPE_STRING && _sp_v.v_string.data ? _sp_v.v_string.data : \"\");");
+        else if (sp_field_is_double(c, ci, i))
+            sb_put(&c->out, " = (gmb_double_t)gmb_val_to_double(_sp_v);");
         else
             sb_put(&c->out, " = (gmb_int_t)gmb_val_to_double(_sp_v);");
         sb_put(&c->out, " }\n");
@@ -666,7 +679,10 @@ static void sp_emit_into(ctx_t* c, const char* planEsc, const char* arrName, str
             if (cls_field_is_str(ci, ci->fname[i]))
                 sb_put(&c->out, " = gmb_string_alloc(_sp_v.kind == GMB_TYPE_STRING && _sp_v.v_string.data ? _sp_v.v_string.data : \"\");");
             else
-                sb_put(&c->out, " = (gmb_int_t)gmb_val_to_double(_sp_v);");
+                if (sp_field_is_double(c, ci, i))
+                    sb_put(&c->out, " = (gmb_double_t)gmb_val_to_double(_sp_v);");
+                else
+                    sb_put(&c->out, " = (gmb_int_t)gmb_val_to_double(_sp_v);");
             sb_put(&c->out, " }\n");
         }
     }

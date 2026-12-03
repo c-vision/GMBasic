@@ -1930,7 +1930,9 @@ static int decl_is_opaque_val(const char* tn) {
         || !strcasecmp(tn, "HTTPHEADERS") || !strcasecmp(tn, "HTTPCONFIG")
         || !strcasecmp(tn, "HTTPPOSTEDDATA") || !strcasecmp(tn, "WEBSOCKET"));
 }
-static const char* cls_field_ctype(ctx_t* c, const char* tn) {
+/* Non-static: dichiarata in gmb_c99_emit_internal.h e usata anche dagli emitter di
+ * dominio (SPEED: scelta del cast numerico corretto per DOUBLE/CURRENCY). */
+const char* cls_field_ctype(ctx_t* c, const char* tn) {
     /* Campo-ARRAY di classe (parser: tipo marcato con suffisso "[]", es. "INTEGER[]"):
      * la struct C lo dichiara come PUNTATORE all'elemento (parity emitter C#
      * MapType(ArrayType) == Elem*). Prima ricadeva a gmb_double_t scalare → 'SELF.arr'

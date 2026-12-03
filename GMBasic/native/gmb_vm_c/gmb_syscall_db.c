@@ -2228,9 +2228,11 @@ gmb_stack_entry_t e;
         gmb_stack_entry_t pa4 = gmb_task_pop(task); char pa4b[128]; vm_entry_str(pa4, pa4b, (int)sizeof(pa4b)); gmb_obj_release(pa4.ref);
         int64_t cur = gmb_db_current_speed();
         if (cur > 0) {
-            int childT = gmb_db_speed_table_by_alias(ca4b);
+            /* Senza INTO (`SET RELATION ON <padre>`) si RIMUOVE: prima si usciva senza
+             * fare nulla (childT = -1) e la relazione restava attiva. */
+            int childT = ca4b[0] ? gmb_db_speed_table_by_alias(ca4b) : -1;
             int parentT = gmb_db_speed_table_by_alias(pa4b);
-            if (childT >= 0 && parentT >= 0)
+            if (parentT >= 0)
                 gmb_db_speed_set_relation_table(cur, parentT, childT);
         }
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
