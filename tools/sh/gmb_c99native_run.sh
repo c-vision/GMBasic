@@ -667,16 +667,12 @@ if grep -q "int main" "$DIR/$CASE.c" && [ "$RID" != "$HOST_RID" ]; then
   echo "[c99native] cross $RID: binario prodotto ($OUTBIN) su $HOST_RID" >&2
   if cross_exec_check "$RID"; then
     echo "[c99native] esecuzione in container ($CROSS_EXEC_PLAT, $CROSS_EXEC_IMAGE)" >&2
-    # Cache del RID + cartella delle .so del RID montate agli stessi path (rpath e
-    # LD_LIBRARY_PATH puntano lì); CWD = cartella del sample, come sul ramo host.
-    # Il sample sta nel monorepo (path tipico `shared/samples/<x>`): i suoi `../..` devono
-    # esistere nel container come sull'host, quindi il monorepo si monta in sola lettura e la
-    # cartella del sample resta SCRIVIBILE (mount più specifico, che docker applica sopra).
-    CROSS_EXEC_EXTRA_VOLS=()
+    # Il sample sta nel monorepo: i suoi `../..` devono esistere anche nel container, quindi il
+    # monorepo si monta in sola lettura e la cartella del sample resta scrivibile (mount più
+    # specifico, che docker applica sopra).
     _cross_mono="$(cd "$ROOT/.." && pwd)"
-    case "$DIR" in
-      "$_cross_mono"/*) CROSS_EXEC_EXTRA_VOLS=(-v "$_cross_mono:$_cross_mono:ro") ;;
-    esac
+    CROSS_EXEC_EXTRA_VOLS=()
+    case "$DIR" in "$_cross_mono"/*) CROSS_EXEC_EXTRA_VOLS=(-v "$_cross_mono:$_cross_mono:ro") ;; esac
     cross_exec_run "$RID" "$OUTBIN" "$DIR" "$ROOT/build/libs/$RID" \
       ${PROG_ARGS[@]+"${PROG_ARGS[@]}"}
   else

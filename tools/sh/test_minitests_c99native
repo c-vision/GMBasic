@@ -173,8 +173,8 @@ case "$PRE_CC" in
               [ -n "$ZIGBIN" ] && AR_CMD="$ZIGBIN ar" ;;   # ar di Apple rifiuta oggetti non-Mach-O
              esac
 FRAMEWORKS="${LS_FRAMEWORKS[*]+${LS_FRAMEWORKS[*]}}"   # vuoto fuori da macOS; `set -u` + bash 3.2
-# Esecuzione CROSS in container: UNA implementazione, la stessa del runner diretto
-# (`gmb_c99native_run.sh`). Il probe si fa UNA volta qui: o si esegue ogni caso, o nessuno.
+# Esecuzione CROSS in container: la stessa libreria del runner diretto. Probe UNA volta qui:
+# o si esegue ogni caso, o nessuno.
 . "$MONO/tools/sh/cross_exec_lib.sh"
 CROSS_RUN=0
 if [ "$TARGET_RID" != "$HOST_RID" ]; then
@@ -341,9 +341,8 @@ broker_cleanup() {
 }
 
 WORK="$(mktemp -d /tmp/minitests_c99native.XXXXXX)"
-# Mount del container per i casi cross: lo specchio del caso sta qui (scrivibile), mentre gli
-# antenati symlinkati puntano al monorepo, che va montato in sola lettura agli stessi path perché
-# `..`/`../..` (`shared/samples/…`) restino identici dentro e fuori dal container.
+# Mount per i casi cross: gli antenati symlinkati puntano al monorepo (in sola lettura agli
+# stessi path, così `../..` resta identico dentro e fuori) e lo specchio del caso è scrivibile.
 if [ "$CROSS_RUN" = 1 ]; then
   CROSS_EXEC_EXTRA_VOLS=(-v "$MONO:$MONO:ro" -v "$WORK:$WORK")
 fi
