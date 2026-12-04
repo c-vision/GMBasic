@@ -362,9 +362,15 @@ public sealed partial class Compiler
         }
         else EmitByte((byte)OpCode.OP_PUSH_NIL);
 
+        // Arg 3: lo STESSO campo in TESTO. La VM/C è un processo C e l'AST non è
+        // interpretabile: senza il testo l'espressione di SET RELATION veniva ignorata
+        // e le gambe C relazionavano per chiave di tabella del padre.
+        if (stmt.KeyExpression is not null) EmitConstant(ExprPlain.From(stmt.KeyExpression));
+        else EmitByte((byte)OpCode.OP_PUSH_NIL);
+
         if (stmt.ChildAlias is not null) EmitFileNumber(stmt.ChildAlias);
         else EmitByte((byte)OpCode.OP_PUSH_NIL);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_SET_RELATION); EmitByte((byte)3);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_SET_RELATION); EmitByte((byte)4);
     }
 
     // --- Comandi di Query ---

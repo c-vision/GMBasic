@@ -2228,7 +2228,8 @@ static int gmb_sys_GMB_SYS_SPEED_SET_RELATION(gmb_vm_t* vm, gmb_task_t* task, in
 gmb_stack_entry_t e;
 {
         gmb_stack_entry_t ca4 = gmb_task_pop(task); char ca4b[128]; vm_entry_str(ca4, ca4b, (int)sizeof(ca4b)); gmb_obj_release(ca4.ref);
-        gmb_stack_entry_t ke4 = gmb_task_pop(task); gmb_obj_release(ke4.ref); /* keyExpr non usato (key = chiave tabella) */
+        gmb_stack_entry_t kt4 = gmb_task_pop(task); char kt4b[256] = ""; vm_entry_str(kt4, kt4b, (int)sizeof(kt4b)); gmb_obj_release(kt4.ref); /* testo */
+        gmb_stack_entry_t ke4 = gmb_task_pop(task); gmb_obj_release(ke4.ref); /* AST (serve a PCode) */
         gmb_stack_entry_t pa4 = gmb_task_pop(task); char pa4b[128]; vm_entry_str(pa4, pa4b, (int)sizeof(pa4b)); gmb_obj_release(pa4.ref);
         int64_t cur = gmb_db_current_speed();
         if (cur > 0) {
@@ -2237,7 +2238,7 @@ gmb_stack_entry_t e;
             int childT = ca4b[0] ? gmb_db_speed_table_by_alias(ca4b) : -1;
             int parentT = gmb_db_speed_table_by_alias(pa4b);
             if (parentT >= 0)
-                gmb_db_speed_set_relation_table(cur, parentT, childT);
+                gmb_db_speed_set_relation_table(cur, parentT, childT, kt4b);
         }
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
         return 0;

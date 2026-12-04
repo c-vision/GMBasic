@@ -1,15 +1,15 @@
-' MiniTest SPEED — SET RELATION padre→figlio.
-' Semantica PORTABILE sulle 4 gambe: `ON <padre> TO <chiave del padre> INTO <figlio>`
-' riposiziona il figlio sulla propria CHIAVE PRIMARIA uguale al valore della chiave del
-' padre (l'esempio del parser è `ON Clienti TO ID INTO Ordini`). Le gambe C usano la
-' chiave di TABELLA del padre; IL/PCode valutano l'espressione.
-' EXPECT: rel1=  1|rel2=  2|senza=  2
+' MiniTest SPEED — SET RELATION padre→figlio con ESPRESSIONE (`TO <campo del padre>`).
+' Il figlio viene riposizionato sulla propria CHIAVE PRIMARIA uguale al valore
+' dell'espressione valutata sul RECORD DEL PADRE (qui `Ultimo`, diverso dalla chiave
+' `ID`: se le gambe usassero la chiave di tabella del padre i valori sarebbero 1,2).
+' Verifica anche la rimozione della relazione (senza TO/INTO).
+' EXPECT: rel1=  2|rel2=  3|senza=  3
 IMPORT IO
 IMPORT SPEED
 
 TYPE Cliente
   ID AS LONG
-  Nome AS STRING * 16
+  Ultimo AS LONG
 END TYPE
 
 TYPE Ordine
@@ -28,13 +28,14 @@ SUB Main()
   SPEED USE "Ordini" FROM D OF Ordine ALIAS O INDEXED BY ID_Ordine
 
   DIM c AS Cliente
-  c.ID = 1 : c.Nome = "Uno" : SPEED PUT C, c
-  c.ID = 2 : c.Nome = "Due" : SPEED PUT C, c
+  c.ID = 1 : c.Ultimo = 2 : SPEED PUT C, c
+  c.ID = 2 : c.Ultimo = 3 : SPEED PUT C, c
   DIM o AS Ordine
   o.ID_Ordine = 1 : o.Importo = 10 : SPEED PUT O, o
   o.ID_Ordine = 2 : o.Importo = 20 : SPEED PUT O, o
+  o.ID_Ordine = 3 : o.Importo = 30 : SPEED PUT O, o
 
-  SPEED SET RELATION ON C TO C.ID INTO O
+  SPEED SET RELATION ON C TO Ultimo INTO O
   SPEED GO C, TOP
   SPEED GET C, c
   o.ID_Ordine = 0

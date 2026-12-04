@@ -11,6 +11,10 @@
 #include <strings.h>
 #include <stdio.h>
 
+/* Forward: usati da sp_set (SET RELATION) prima della loro definizione nel file. */
+static int sp_kw_idx(gmb_expr_t** a, int na, const char* kw, int from);
+static void sp_args_text(sb_t* b, gmb_expr_t** a, int lo, int hi);
+
 /* valore dopo una keyword negli args: KEY <val> → <val> (come ident o expr). */
 static gmb_expr_t* sp_after_kw(gmb_expr_t** a, int na, const char* kw) {
     int i;
@@ -345,17 +349,47 @@ static void sp_set(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         return;
     }
     if (sub && strcasecmp(sub, "RELATION") == 0) {
-        /* SET RELATION ON <parent> [TO <key> INTO <child>]; senza INTO rimuove. */
+        /* SET RELATION ON <parent> [TO <key> INTO <child>]; senza INTO rimuove.
+         * `TO <key>` è l'ESPRESSIONE valutata sul record del padre (chiave del figlio). */
         const char* parent = sp_after_kw_name(a, na, "ON");
         const char* child = sp_after_kw_name(a, na, "INTO");
+        int iTo = sp_kw_idx(a, na, "TO", 0);
+        int iInto = sp_kw_idx(a, na, "INTO", 0);
+        char keyText[256] = "";
         if (!parent || !parent[0]) {
             c99_fail(c, s->line, "SPEED SET RELATION: atteso SET RELATION ON <padre> [TO <key> INTO <figlio>]");
             return;
         }
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set_relation_table(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), ", parent, parent);
+        if (iTo >= 0) {
+            sb_t t;
+            int hi = (iInto > iTo) ? iInto : na;
+            memset(&t, 0, sizeof(t));
+            sp_args_text(&t, a, iTo + 1, hi);
+            if (t.s) {
+                /* `TO "Campo"` (letterale) equivale a `TO Campo`: si toglie la
+                 * quotatura, altrimenti il testo emesso sarebbe `""Campo""` e il
+                 * valutatore vedrebbe un letterale invece del campo. */
+                size_t L = strlen(t.s);
+                if (L >= 2 && (t.s[0] == '"' || t.s[0] == '\'') && t.s[L - 1] == t.s[0])
+                    snprintf(keyText, sizeof(keyText), "%.*s", (int)(L - 2), t.s + 1);
+                else
+                    snprintf(keyText, sizeof(keyText), "%s", t.s);
+            }
+            free(t.s);
+        }
+        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set_relation_table(gmb_db_current_speed(), gmb_db_speed_table_by_alias(\"%s\"), ", parent);
         if (child && child[0]) sb_printf(&c->out, "gmb_db_speed_table_by_alias(\"%s\")", child);
         else sb_put(&c->out, "-1");
-        sb_put(&c->out, ");\n");
+        {
+            char esc[600];
+            int ei = 0, ci;
+            for (ci = 0; keyText[ci] && ei < (int)sizeof(esc) - 3; ci++) {
+                if (keyText[ci] == '"' || keyText[ci] == '\\') esc[ei++] = '\\';
+                esc[ei++] = keyText[ci];
+            }
+            esc[ei] = 0;
+            sb_printf(&c->out, ", \"%s\");\n", esc);
+        }
         return;
     }
     c99_fail(c, s->line, "SPEED SET %s: non supportato dall'emitter nativo", sub ? sub : "?");

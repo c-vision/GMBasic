@@ -124,7 +124,7 @@ int gmb_db_speed_compact(int64_t h)
 /* ── SPEED SET RELATION: registry figlio->padre (la chiave del padre = key di seek
  * del figlio). Sync su navigazione del padre. ── */
 #define GMB_SPEED_MAX_RELATIONS 16
-static struct { int64_t child; int64_t parent; int childTable; int parentTable; } g_speed_relations[GMB_SPEED_MAX_RELATIONS];
+static struct { int64_t child; int64_t parent; int childTable; int parentTable; char keyExpr[128]; } g_speed_relations[GMB_SPEED_MAX_RELATIONS];
 static int g_speed_relations_n = 0;
 
 /* ── Tabella alias -> tableId (popolato da SPEED USE/SELECT). ── */
@@ -218,7 +218,83 @@ int64_t gmb_db_speed_alias_handle(const char* alias)
     return gmb_db_current_speed();
 }
 
-int gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable)
+/* Getter per il valutatore: risolve il nome (nudo o "Alias.Campo") nel record JSON
+ * del padre. Stessa tolleranza del motore di query (case-insensitive, alias ignorato). */
+static int spd_rel_get(void* env, const char* name, gmb_val_t* out)
+{
+    gmb_dict_t* d = (gmb_dict_t*)env;
+    size_t i;
+    const char* dot;
+    if (out) *out = gmb_val_nil();
+    if (!d || !name || !out) return 0;
+    for (i = 0; i < d->count; i++)
+        if (d->items[i].key && strcasecmp(d->items[i].key, name) == 0) { *out = d->items[i].value; return 0; }
+    dot = strrchr(name, '.');
+    if (dot && dot[1]) {
+        for (i = 0; i < d->count; i++)
+            if (d->items[i].key && strcasecmp(d->items[i].key, dot + 1) == 0) { *out = d->items[i].value; return 0; }
+    }
+    return 0;
+}
+
+/* Valuta `expr` sul record JSON del padre. Ritorna 1 e il valore in *out. */
+static int spd_eval_relation_value(const uint8_t* rec, int recLen, const char* expr, gmb_val_t* out)
+{
+    char stackbuf[4096];
+    char* js;
+    gmb_dict_t d;
+    int ok = 0;
+    char exprBuf[256];
+    if (out) *out = gmb_val_nil();
+    if (!rec || recLen <= 0 || !expr || !expr[0] || !out) return 0;
+    /* `TO "Campo"` (letterale): il testo dell'espressione è `"Campo"`, che il
+     * valutatore tratterebbe come STRINGA costante. Si usa il contenuto come nome. */
+    {
+        size_t L = strlen(expr);
+        if (L >= 2 && (expr[0] == '"' || expr[0] == '\'') && expr[L - 1] == expr[0]) {
+            snprintf(exprBuf, sizeof(exprBuf), "%.*s", (int)(L - 2), expr + 1);
+            expr = exprBuf;
+        }
+    }
+    js = (recLen + 1 <= (int)sizeof(stackbuf)) ? stackbuf : (char*)malloc((size_t)recLen + 1);
+    if (!js) return 0;
+    memcpy(js, rec, (size_t)recLen);
+    js[recLen] = 0;
+    memset(&d, 0, sizeof(d));
+    gmb_json_parse_to_dict(js, &d);
+    if (gmb_eval_filter_env(expr, spd_rel_get, NULL, &d, NULL, NULL, NULL, NULL, NULL, out) == 0)
+        ok = (out->kind != GMB_TYPE_NIL);
+    gmb_dict_free(&d);
+    if (js != stackbuf) free(js);
+    return ok;
+}
+
+/* Cerca il figlio per VALORE della chiave provando ENTRAMBI gli encoding: TESTO
+ * (`%g`/stringa — è quello che scrive la PUT di C99Native) e, se non trova, il
+ * double "sortable" a 8 byte (IL/PCode/VM/C per i campi numerici). */
+static int spd_seek_relation_value(Database* db, int tableId, const gmb_val_t* v)
+{
+    if (!db || !v || v->kind == GMB_TYPE_NIL) return 0;
+    if (v->kind == GMB_TYPE_STRING && v->v_string.data) {
+        int n = (int)v->v_string.length;
+        if (n > 0 && Database_Seek(db, tableId, (const uint8_t*)v->v_string.data, n, NULL)) return 1;
+        return 0;
+    }
+    if (v->kind == GMB_TYPE_BOOL) {
+        const char* t = v->v_bool ? "1" : "0";
+        return Database_Seek(db, tableId, (const uint8_t*)t, 1, NULL) ? 1 : 0;
+    }
+    {
+        char txt[64];
+        int n = snprintf(txt, sizeof(txt), "%g", gmb_val_to_double(*v));
+        uint8_t b[8];
+        if (n > 0 && Database_Seek(db, tableId, (const uint8_t*)txt, n, NULL)) return 1;
+        gmb_speed_sortable_double_bytes(gmb_val_to_double(*v), b);
+        return Database_Seek(db, tableId, b, 8, NULL) ? 1 : 0;
+    }
+}
+
+int gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable, const char* keyExpr)
 {
     int i;
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
@@ -241,6 +317,8 @@ int gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable)
     for (i = 0; i < g_speed_relations_n; i++) {
         if (g_speed_relations[i].child == h && g_speed_relations[i].parentTable == parentTable) {
             g_speed_relations[i].childTable = childTable;
+            snprintf(g_speed_relations[i].keyExpr, sizeof(g_speed_relations[i].keyExpr), "%s",
+                     keyExpr ? keyExpr : "");
             return GMB_DB_OK;
         }
     }
@@ -249,6 +327,8 @@ int gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable)
     g_speed_relations[g_speed_relations_n].parent = h;
     g_speed_relations[g_speed_relations_n].childTable = childTable;
     g_speed_relations[g_speed_relations_n].parentTable = parentTable;
+    snprintf(g_speed_relations[g_speed_relations_n].keyExpr, sizeof(g_speed_relations[0].keyExpr), "%s",
+             keyExpr ? keyExpr : "");
     g_speed_relations_n++;
     return GMB_DB_OK;
 }
@@ -526,6 +606,22 @@ int gmb_db_speed_sync_relations(int64_t parent)
             if (!ph || !ch || !ph->u.speed.db || !ch->u.speed.db) continue;
             if (!Database_GetCurrentKey(ph->u.speed.db, pt, &key, &klen) || !key || klen <= 0)
                 { rc = GMB_DB_ERR; continue; }
+            if (g_speed_relations[i].keyExpr[0]) {
+                /* `TO <espressione>`: si valuta sul RECORD DEL PADRE e si cerca il figlio
+                 * sulla propria chiave primaria. Prima le gambe C ignoravano
+                 * l'espressione e usavano la chiave di tabella del padre. */
+                uint8_t* prec = NULL;
+                int prlen = 0;
+                gmb_val_t rv = gmb_val_nil();
+                int evok = 0;
+                if (Database_GetCurrent(ph->u.speed.db, pt, &prec, &prlen) && prec && prlen > 0)
+                    evok = spd_eval_relation_value(prec, prlen, g_speed_relations[i].keyExpr, &rv);
+                free(prec);
+                if (!evok) { rc = GMB_DB_ERR; continue; }
+                if (!spd_seek_relation_value(ch->u.speed.db, g_speed_relations[i].childTable, &rv))
+                    rc = GMB_DB_ERR;
+                continue;
+            }
             if (!Database_Seek(ch->u.speed.db, g_speed_relations[i].childTable, key, klen, NULL))
                 rc = GMB_DB_ERR;
         }

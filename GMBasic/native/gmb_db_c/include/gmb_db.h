@@ -286,7 +286,8 @@ GMB_DB_API int      gmb_db_speed_table_by_alias(const char* alias);
 /* Handle del database a cui appartiene l'alias (risolve l'alias e commuta il DB
  * corrente). Usato negli emitter per non dipendere dall'ordine di valutazione. */
 GMB_DB_API int64_t  gmb_db_speed_alias_handle(const char* alias);
-GMB_DB_API int      gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable);
+GMB_DB_API int      gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable,
+                                                    const char* keyExpr);
 /* VISTE: la vista è una TABELLA FISICA, creata e popolata eseguendo il piano di
  * query (`planJson`, formato di gmb_speed_query.c) sul motore. `refresh` la
  * ricalcola, `drop` rimuove tabella + registrazione. */

@@ -5155,8 +5155,10 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.SPEED_SET_RELATION:
             {
-                // Push order (VisitSpeedSetRelationStatement): ParentAlias, KeyExpression(AST o NIL), ChildAlias o NIL.
+                // Push order (VisitSpeedSetRelationStatement): ParentAlias,
+                // KeyExpression(AST o NIL), KeyExpressionText, ChildAlias o NIL.
                 var childAliasVal = task.Sp > 0 ? task.PopRef() : null;
+                var keyExprText = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var keyExprConst = task.Sp > 0 ? task.PopRef() : null;
                 var parentAlias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var parentSd = _dataSession.FindAlias(parentAlias) as Basic.Databases.Rdd.SpeedDriver;
@@ -5166,7 +5168,8 @@ internal sealed partial class PCodeProcessor
                     var childSd = !string.IsNullOrEmpty(childAlias) ? _dataSession.FindAlias(childAlias) as Basic.Databases.Rdd.SpeedDriver : null;
                     if (childSd != null)
                     {
-                        var keyField = SpeedPlainFieldName(keyExprConst) ?? "";
+                        var keyField = !string.IsNullOrEmpty(keyExprText) ? keyExprText
+                                     : SpeedPlainFieldName(keyExprConst) ?? "";
                         _speedRelations[parentSd._tableId] = (keyField, childSd._tableId);
                     }
                     else
