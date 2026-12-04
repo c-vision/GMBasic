@@ -4,10 +4,15 @@
 # Pipeline: raster della suite -> TARGET 3D del runtime -> cattura DAL TARGET -> PNG
 # -> golden per RID. Non usa gmb_gfx_present_capture (headless = -1).
 #
-# Uso: tools/sh/check_3d_oracle.sh [--bless] [--tol PCT] [--quiet]
+# Uso: tools/sh/check_3d_oracle.sh [--bless] [--tol PCT] [--quiet] [--rid linux-x64|linux-arm64]
 #
 # Build in una cartella FUORI dal repo (come tools/sh/test_c_selfchecks.sh): il working
 # tree è condiviso e non si creano cartelle di build da ripulire.
+#
+# `--rid linux-*`: gamba CROSS — l'oracolo si compila PER QUEL RID (zig) e gira nel container
+# (tools/sh/cross_exec_lib.sh), così le golden per RID di linux-x64/linux-arm64 si generano e
+# si verificano davvero. Banchi dei tempi esclusi: sotto emulazione il numero non è quello
+# della RID. Il RID deve avere gli archivi: `tools/sh/libs_cross_build.sh <rid>`.
 set -u
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 SRC="$REPO/GMBasic/native/gmb_runtime_c"
@@ -18,16 +23,102 @@ BUILD="${TMPDIR:-/tmp}/gmb-3d-oracle-build"
 BLESS=0
 TOL="0.0"
 QUIET=0
+RID=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --bless) BLESS=1; shift ;;
     --tol)   TOL="${2:-0.0}"; shift 2 ;;
     --quiet) QUIET=1; shift ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --rid)   RID="${2:-}"; shift 2 ;;
+    --rid=*) RID="${1#--rid=}"; shift ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
     *) echo "check_3d_oracle: argomento non riconosciuto: $1" >&2; exit 2 ;;
   esac
 done
 say() { [ "$QUIET" = "1" ] || echo "$@"; }
+
+# ── Gamba CROSS (`--rid linux-*`) ─────────────────────────────────────────────────────────────
+# Le golden sono per RID (P1): su macOS si producono solo quelle del host. Le due RID Linux
+# vogliono un binario ELF (zig) e un'esecuzione vera: il container è quello della stessa
+# libreria dei MiniTest, quindi una sola implementazione dell'esecuzione cross.
+HOST_RID="unknown"
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64)  HOST_RID=osx-arm64 ;;
+  Darwin-x86_64) HOST_RID=osx-x64 ;;
+  Linux-x86_64)  HOST_RID=linux-x64 ;;
+  Linux-aarch64) HOST_RID=linux-arm64 ;;
+esac
+
+cross_main() {   # $1 = RID Linux
+  local rid="$1"
+  local out="$REPO/build/libs/$rid" so="$REPO/GMBasic/build/libs/$rid"
+  local build="${TMPDIR:-/tmp}/gmb-3d-oracle-cross/$rid"
+  local bin="$build/gmb_3d_oracle" zig proc rc=0
+  [ -f "$out/libgmb_runtime.a" ] || {
+    echo "check_3d_oracle: manca $out/libgmb_runtime.a — si costruisce con tools/sh/libs_cross_build.sh $rid" >&2
+    return 2
+  }
+  eval "$(bash "$REPO/tools/sh/gmb_link_set.sh" --rid "$rid" --cache "$HOME/.gmbasic/libs/$rid")" || return 2
+  zig="$(bash "$REPO/tools/sh/zigcc.sh" --print-zig)" || return 2
+  # `ar`/`ranlib` del target: wrapper su `zig ar` (l'ar di Apple non archivia oggetti ELF).
+  mkdir -p "$out/bin"
+  printf '#!/bin/sh\nexec "%s" ar "$@"\n' "$zig" > "$out/bin/zig-ar"
+  printf '#!/bin/sh\nexec "%s" ranlib "$@"\n' "$zig" > "$out/bin/zig-ranlib"
+  chmod +x "$out/bin/zig-ar" "$out/bin/zig-ranlib"
+  proc=x86_64; [ "$LS_ARCH" = aarch64 ] && proc=aarch64
+  mkdir -p "$build" || return 1
+  if [ ! -f "$build/CMakeCache.txt" ]; then
+    say "configuro $build ($rid, $LS_TRIPLE)"
+    # `CMAKE_C_STANDARD_LIBRARIES`: l'oracolo tira dentro `gmb_libs_fetch` (curl) e zlib dal
+    # runtime; la lista è quella del RID, la stessa del link dei MiniTest — niente liste a mano
+    # e nessuna modifica al CMakeLists per il cross.
+    cmake -S "$SRC" -B "$build" -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR="$proc" -DGMB_RID="$rid" \
+      -DCMAKE_C_COMPILER="$zig" -DCMAKE_C_COMPILER_ARG1=cc -DCMAKE_C_FLAGS="-target $LS_TRIPLE" \
+      -DCMAKE_AR="$out/bin/zig-ar" -DCMAKE_RANLIB="$out/bin/zig-ranlib" \
+      -DCMAKE_C_COMPILER_AR="$out/bin/zig-ar" -DCMAKE_C_COMPILER_RANLIB="$out/bin/zig-ranlib" \
+      -DCMAKE_C_STANDARD_LIBRARIES="${LS_SYS[*]} ${LS_THIRD[*]}" \
+      > "$build/configure.log" 2>&1 || {
+        echo "check_3d_oracle: configurazione cross fallita (vedi $build/configure.log)" >&2
+        return 1
+      }
+  fi
+  if ! cmake --build "$build" --target gmb_3d_oracle -j4 > "$build/build.log" 2>&1; then
+    echo "check_3d_oracle: build cross fallita (vedi $build/build.log)" >&2
+    grep -E 'error:|Error [0-9]' "$build/build.log" | head -10 >&2
+    return 1
+  fi
+  [ -x "$bin" ] || { echo "check_3d_oracle: binario cross non trovato: $bin" >&2; return 1; }
+
+  # Esecuzione: CWD = cartella delle golden (è lì che `--bless` scrive) e monorepo in sola
+  # lettura agli stessi path (il demo `.gmbscene` ci sta dentro; docker monta il path più
+  # specifico sopra quello del monorepo, quindi la cartella delle golden resta scrivibile).
+  . "$REPO/tools/sh/cross_exec_lib.sh"
+  cross_exec_check "$rid" || { echo "GOLDEN SKIP ($rid): $CROSS_EXEC_REASON" >&2; return 2; }
+  CROSS_EXEC_EXTRA_VOLS=(-v "$REPO:$REPO:ro")
+  mkdir -p "$GOLDEN" || return 1
+  if [ "$BLESS" = "1" ]; then
+    cross_exec_run "$rid" "$bin" "$GOLDEN" "$so" --bless "$GOLDEN" --demo "$DEMO" || return 1
+    cross_exec_run "$rid" "$bin" "$GOLDEN" "$so" --scissorbless "$GOLDEN" || return 1
+    return 0
+  fi
+  cross_exec_run "$rid" "$bin" "$build" "$so" --selftest "$build" --demo "$DEMO" \
+    || { echo "FAIL  selftest ($rid)" >&2; rc=1; }
+  cross_exec_run "$rid" "$bin" "$GOLDEN" "$so" --check "$GOLDEN" --tol "$TOL" --demo "$DEMO" \
+    || { echo "FAIL  golden 3D ($rid, tol=$TOL)" >&2; rc=1; }
+  cross_exec_run "$rid" "$bin" "$GOLDEN" "$so" --scissorcheck "$GOLDEN" --tol "$TOL" \
+    || { echo "FAIL  scissor SCENE VIEW ($rid)" >&2; rc=1; }
+  [ "$rc" = "0" ] && say "gamba cross $rid: PASS (selftest + golden + scissor; banchi dei tempi esclusi: sotto emulazione il numero non è quello della RID)"
+  return "$rc"
+}
+
+if [ -n "$RID" ] && [ "$RID" != "$HOST_RID" ]; then
+  case "$RID" in
+    linux-x64|linux-arm64) ;;
+    *) echo "check_3d_oracle: --rid $RID non è eseguibile qui — la gamba cross esegue solo ELF Linux (linux-x64, linux-arm64)" >&2; exit 2 ;;
+  esac
+  cross_main "$RID"; exit $?
+fi
 
 mkdir -p "$BUILD" || exit 1
 
