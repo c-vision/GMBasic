@@ -69,10 +69,70 @@ int gmb_db_speed_close(int64_t h)
     return GMB_DB_OK;
 }
 
+/* Decodifica un double "sortable" (8 byte, big-endian order-preserving). Ritorna 1
+ * solo se i byte sono un encoding CANONICO (re-encode identico): così una chiave di
+ * testo lunga 8 byte non viene scambiata per un double. */
+static int spd_decode_sortable(const uint8_t* b, int len, double* out)
+{
+    uint64_t u = 0;
+    int64_t bits;
+    double d;
+    uint8_t chk[8];
+    int i;
+    if (!b || len != 8 || !out) return 0;
+    for (i = 0; i < 8; i++) u = (u << 8) | (uint64_t)b[i];
+    bits = (int64_t)u;
+    if (bits < 0) bits ^= INT64_MIN;
+    else bits = ~bits;
+    memcpy(&d, &bits, sizeof(d));
+    gmb_speed_sortable_double_bytes(d, chk);
+    if (memcmp(chk, b, 8) != 0) return 0;
+    *out = d;
+    return 1;
+}
+
+/* Testo numerico CANONICO (identico a ciò che produce "%g"): evita di convertire
+ * chiavi come "007" o "5.0", che non sono la stessa entità di 7 / 5. */
+static int spd_parse_canonical_number(const uint8_t* b, int len, double* out)
+{
+    char txt[64], chk[64];
+    char* endp = NULL;
+    double d;
+    int n;
+    if (!b || len <= 0 || len >= (int)sizeof(txt) || !out) return 0;
+    memcpy(txt, b, (size_t)len);
+    txt[len] = 0;
+    d = strtod(txt, &endp);
+    if (endp == txt || !endp || *endp != 0) return 0;
+    n = snprintf(chk, sizeof(chk), "%g", d);
+    if (n != len || memcmp(chk, txt, (size_t)len) != 0) return 0;
+    *out = d;
+    return 1;
+}
+
 int gmb_db_speed_set(int64_t h, int table_id, const void* key, int klen, const void* val, int vlen)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (!hh || !hh->u.speed.db || !key || klen < 0 || vlen < 0) return GMB_DB_ERR;
+    /* CHIAVE UNICA fra le gambe: numerico = double sortable a 8 byte (memcmp-ordering,
+     * dimensione fissa), testo = UTF-8. Un database scritto da una gamba con l'encoding
+     * storico (testo `%g`) viene MIGRATO pigramente: se esiste il record equivalente
+     * nell'altro encoding, lo si elimina prima di scrivere (un solo record per entità,
+     * indici e conteggi aggiornati da Database_Delete). */
+    if (Database_IsMainDataTable(hh->u.speed.db, table_id) && klen > 0) {
+        double dv;
+        if (spd_decode_sortable((const uint8_t*)key, klen, &dv)) {
+            char txt[64];
+            int tl = snprintf(txt, sizeof(txt), "%g", dv);
+            if (tl > 0 && Database_Get(hh->u.speed.db, table_id, (const uint8_t*)txt, tl, NULL, NULL))
+                Database_Delete(hh->u.speed.db, table_id, (const uint8_t*)txt, tl);
+        } else if (spd_parse_canonical_number((const uint8_t*)key, klen, &dv)) {
+            uint8_t sb[8];
+            gmb_speed_sortable_double_bytes(dv, sb);
+            if (Database_Get(hh->u.speed.db, table_id, sb, 8, NULL, NULL))
+                Database_Delete(hh->u.speed.db, table_id, sb, 8);
+        }
+    }
     if (Database_Set(hh->u.speed.db, table_id, (const uint8_t*)key, klen,
                      (const uint8_t*)val, vlen) != GMB_DB_OK) {
         gmb_db_set_err("speed set failed");

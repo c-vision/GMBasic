@@ -2,7 +2,7 @@
 ' Verifica che dati, indici e conteggi sopravvivano alla chiusura (WAL replay + manifest):
 ' prima del fix il RowCount veniva salvato solo se il programma chiudeva esplicitamente, e
 ' gli indici dovevano restare interrogabili dopo il riavvio.
-' EXPECT: dopo insert=  3|dopo reopen=  3|query indice=  1|count(*)=  3|validate= -1
+' EXPECT: dopo insert=  3|dopo reopen=  3|query indice=  1|count(*)=  3|validate= -1|count dopo put=  3|put sostituisce=  1
 IMPORT IO
 IMPORT SPEED
 
@@ -46,5 +46,14 @@ SUB Main()
   SPEED SELECT COUNT(*) AS N INTO c() OF Cnt FROM T2
   PRINT "count(*)= " + CONVERSIONS.CSTR(c(0).N)
   PRINT "validate= "; SPEED.VALIDATE("D2")
+
+  ' Stesso ID dopo la riapertura: con l'encoding unico (numerico = double sortable
+  ' a 8 byte, testo = UTF-8) la PUT SOSTITUISCE il record, non ne crea un duplicato.
+  r.ID = 2 : r.Nome = "Beta2" : SPEED PUT T2, r
+  SPEED SELECT COUNT(*) AS N INTO c() OF Cnt FROM T2
+  PRINT "count dopo put= " + CONVERSIONS.CSTR(c(0).N)
+  SPEED SELECT T2.ID INTO out() OF Riga FROM T2 WHERE T2.Nome = "Beta2"
+  n = 0 : IF UBOUND(out) >= 0 THEN n = UBOUND(out) + 1
+  PRINT "put sostituisce= " + CONVERSIONS.CSTR(n)
   SPEED CLOSE DATABASES
 END SUB

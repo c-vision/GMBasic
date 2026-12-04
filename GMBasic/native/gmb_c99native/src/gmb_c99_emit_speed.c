@@ -89,6 +89,50 @@ static int sp_field_is_double(ctx_t* c, struct cls_info* ci, int i)
     return ct && strstr(ct, "gmb_double_t") != NULL;
 }
 
+/* Il campo è una chiave NUMERICA (double sortable)? Stesso perimetro del canone IL
+ * (SpeedRecordJson.KeyBytes): numerici -> sortable, BIT/DATA/JSON/TIMESPAN -> testo. */
+static int sp_field_is_numeric_key(struct cls_info* ci, const char* f)
+{
+    int i;
+    if (!ci || !f) return 0;
+    for (i = 0; i < ci->nfields; i++) {
+        const char* t;
+        if (strcasecmp(ci->fname[i], f) != 0) continue;
+        t = ci->ftype[i];
+        if (!t) return 0;
+        if (strncasecmp(t, "STRING", 6) == 0) return 0;
+        if (strncasecmp(t, "BIT", 3) == 0) return 0;
+        if (strncasecmp(t, "DATE", 4) == 0) return 0;
+        if (strncasecmp(t, "TIME", 4) == 0) return 0;
+        if (strncasecmp(t, "JSON", 4) == 0) return 0;
+        return 1;
+    }
+    return 0;
+}
+
+/* Chiave del record con l'ENCODING UNICO delle gambe: numerico = double sortable a
+ * 8 byte (dimensione fissa, ordine memcmp), stringa/BIT/DATA = testo. */
+static void sp_emit_key_udt(ctx_t* c, struct cls_info* ci, const char* vn, const char* pkf)
+{
+    ind(c); sb_put(&c->out, "char _sp_k[64]; int _sp_klen = 0;\n");
+    ind(c);
+    if (sp_field_is_numeric_key(ci, pkf)) {
+        sb_put(&c->out, "gmb_speed_sortable_double_bytes((gmb_double_t)(");
+        sb_cls_field(&c->out, ci, vn, pkf);
+        sb_put(&c->out, "), (uint8_t*)_sp_k); _sp_klen = 8;\n");
+    } else if (cls_field_is_str(ci, pkf)) {
+        sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
+        sb_cls_field(&c->out, ci, vn, pkf);
+        sb_put(&c->out, ".data ? ");
+        sb_cls_field(&c->out, ci, vn, pkf);
+        sb_put(&c->out, ".data : \"\"); _sp_klen = (int)strlen(_sp_k);\n");
+    } else {
+        sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)(");
+        sb_cls_field(&c->out, ci, vn, pkf);
+        sb_put(&c->out, ")); _sp_klen = (int)strlen(_sp_k);\n");
+    }
+}
+
 /* Campo chiave primaria dichiarato con `SPEED USE ... INDEXED BY <campo>` per l'alias. */
 static const char* sp_pk_of(ctx_t* c, const char* alias)
 {
@@ -207,17 +251,17 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             }
             {
                 gmb_expr_t* fv = rec->args[1];
-                ind(c); sb_put(&c->out, "char _sp_k[64];\n");
+                ind(c); sb_put(&c->out, "char _sp_k[64]; int _sp_klen = 0;\n");
                 ind(c);
                 if (fv && fv->kind == GMB_EXPR_STR) {
                     sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
-                    emit_str_operand(c, fv); sb_put(&c->out, ".data ? "); emit_str_operand(c, fv); sb_put(&c->out, ".data : \"\");\n");
+                    emit_str_operand(c, fv); sb_put(&c->out, ".data ? "); emit_str_operand(c, fv); sb_put(&c->out, ".data : \"\"); _sp_klen = (int)strlen(_sp_k);\n");
                 } else {
-                    sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)("); emit_expr(c, fv); sb_put(&c->out, "));\n");
+                    sb_put(&c->out, "gmb_speed_sortable_double_bytes((gmb_double_t)("); emit_expr(c, fv); sb_put(&c->out, "), (uint8_t*)_sp_k); _sp_klen = 8;\n");
                 }
             }
             ind(c); sb_put(&c->out, "gmb_string_t _sp_js = gmb_dict_to_json(&_sp_d);\n");
-            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, (int)strlen(_sp_k), (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, _sp_klen, (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
             ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); gmb_dict_free(&_sp_d); }\n");
             return;
         }
@@ -246,22 +290,10 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     {
     const char* pkf = sp_pk_of(c, an);
     if (!pkf || !pkf[0]) pkf = ci->fname[0];
-    ind(c); sb_put(&c->out, "char _sp_k[64];\n");
-    ind(c);
-    if (cls_field_is_str(ci, pkf)) {
-        sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
-        sb_cls_field(&c->out, ci, vn, pkf);
-        sb_put(&c->out, ".data ? ");
-        sb_cls_field(&c->out, ci, vn, pkf);
-        sb_put(&c->out, ".data : \"\");\n");
-    } else {
-        sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)(");
-        sb_cls_field(&c->out, ci, vn, pkf);
-        sb_put(&c->out, "));\n");
-    }
+    sp_emit_key_udt(c, ci, vn, pkf);
     }
     ind(c); sb_put(&c->out, "gmb_string_t _sp_js = gmb_dict_to_json(&_sp_d);\n");
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, (int)strlen(_sp_k), (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, _sp_klen, (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
     ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); gmb_dict_free(&_sp_d); }\n");
 }
 
@@ -865,17 +897,9 @@ static void sp_delete(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             /* chiave = campo di INDEXED BY (pk dichiarata), stessa forma della PUT. */
             const char* pkf = sp_pk_of(c, an);
             if (!pkf || !pkf[0]) pkf = ci->fname[0];
-            ind(c); sb_put(&c->out, "{ char _sp_k[64];\n");
-            ind(c);
-            if (cls_field_is_str(ci, pkf)) {
-                sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
-                sb_cls_field(&c->out, ci, sn, pkf); sb_put(&c->out, ".data ? ");
-                sb_cls_field(&c->out, ci, sn, pkf); sb_put(&c->out, ".data : \"\");\n");
-            } else {
-                sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)(");
-                sb_cls_field(&c->out, ci, sn, pkf); sb_put(&c->out, "));\n");
-            }
-            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (const void*)_sp_k, (int)strlen(_sp_k));\n", an, an);
+            ind(c); sb_put(&c->out, "{ ");
+            sp_emit_key_udt(c, ci, sn, pkf);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (const void*)_sp_k, _sp_klen);\n", an, an);
             ind(c); sb_put(&c->out, "}\n");
             return;
         }
