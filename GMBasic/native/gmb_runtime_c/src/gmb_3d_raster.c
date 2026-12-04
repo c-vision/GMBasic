@@ -32,6 +32,23 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
     float area = gmb3d_edge(s[0][0], s[0][1], s[1][0], s[1][1], s[2][0], s[2][1]);
     if (area == 0.0f) return;
 
+    /* Barycentriche a COEFFICIENTI: gmb3d_edge(a,b,p) = (px-ax)*(by-ay) -
+     * (py-ay)*(bx-ax) è un piano in p, quindi si riscrive A*x + B*y + C una volta
+     * per triangolo, già diviso per l'area. La divisione si paga UNA volta per
+     * triangolo invece di tre volte per pixel, e il pixel fa due moltiplicazioni
+     * e due somme per bordo (nessuna sottrazione di vertice, nessuna divisione). */
+    float inv_area = 1.0f / area;
+    float bax[3], bay[3], bac[3];
+    for (int k = 0; k < 3; k++)
+    {
+        int ka = (k + 1) % 3, kb = (k + 2) % 3;   /* b_k = edge(a,b,p) con a,b i due lati */
+        float ex = s[kb][0] - s[ka][0];           /* bx - ax */
+        float ey = s[kb][1] - s[ka][1];           /* by - ay */
+        bax[k] = ey * inv_area;
+        bay[k] = -ex * inv_area;
+        bac[k] = (s[ka][1] * ex - s[ka][0] * ey) * inv_area;
+    }
+
     int minx = (int)floorf(fminf(fminf(s[0][0], s[1][0]), s[2][0]));
     int maxx = (int)ceilf (fmaxf(fmaxf(s[0][0], s[1][0]), s[2][0]));
     int miny = (int)floorf(fminf(fminf(s[0][1], s[1][1]), s[2][1]));
@@ -47,20 +64,53 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
     tx.h = mat->th;
     tx.rgba = (unsigned char*)mat->rgba;   /* sola lettura: il campionatore non scrive */
 
+    /* Addendi prospettici pronti per il triangolo: uv*iw (e wp*iw, nm*iw quando
+     * servono), così il pixel moltiplica tre volte invece di moltiplicare due e
+     * dividere per componente. Tutto quello che non si usa non si calcola. */
+    float uvx[3], uvy[3];
+    if (mat->rgba != NULL)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            uvx[k] = uv[k][0] * iw[k];
+            uvy[k] = uv[k][1] * iw[k];
+        }
+    }
+    float wpx[3], wpy[3], wpz[3];
+    if (env != NULL)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            wpx[k] = wp[k][0] * iw[k];
+            wpy[k] = wp[k][1] * iw[k];
+            wpz[k] = wp[k][2] * iw[k];
+        }
+    }
+    float nmx[3], nmy[3], nmz[3];
+    if (env != NULL && has_nm)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            nmx[k] = nm[k][0] * iw[k];
+            nmy[k] = nm[k][1] * iw[k];
+            nmz[k] = nm[k][2] * iw[k];
+        }
+    }
+
     for (int y = miny; y <= maxy; y++)
     {
         float py = (float)y + 0.5f;
         for (int x = minx; x <= maxx; x++)
         {
             float px = (float)x + 0.5f;
-            float b0 = gmb3d_edge(s[1][0], s[1][1], s[2][0], s[2][1], px, py) / area;
-            float b1 = gmb3d_edge(s[2][0], s[2][1], s[0][0], s[0][1], px, py) / area;
-            float b2 = gmb3d_edge(s[0][0], s[0][1], s[1][0], s[1][1], px, py) / area;
+            float b0 = bax[0] * px + bay[0] * py + bac[0];
+            float b1 = bax[1] * px + bay[1] * py + bac[1];
+            float b2 = bax[2] * px + bay[2] * py + bac[2];
             if (b0 < 0.0f || b1 < 0.0f || b2 < 0.0f) continue;
 
             float iws = b0 * iw[0] + b1 * iw[1] + b2 * iw[2];
             if (iws <= 0.0f) continue;
-            float d = 1.0f / iws;                       /* distanza di vista */
+            float d = 1.0f / iws;   /* distanza di vista: l'unica divisione per pixel */
             size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
             /* Depth = distanza (convenzione di gm_sector_render): 0 = niente
              * disegnato, altrimenti vince la distanza PIU' PICCOLA (più vicino).
@@ -72,8 +122,8 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
             float tex_a = 1.0f;                 /* alpha del texel (M-PALALPHA) */
             if (mat->rgba != NULL)
             {
-                float u = (b0 * uv[0][0] * iw[0] + b1 * uv[1][0] * iw[1] + b2 * uv[2][0] * iw[2]) / iws;
-                float v = (b0 * uv[0][1] * iw[0] + b1 * uv[1][1] * iw[1] + b2 * uv[2][1] * iw[2]) / iws;
+                float u = (b0 * uvx[0] + b1 * uvx[1] + b2 * uvx[2]) * d;
+                float v = (b0 * uvy[0] + b1 * uvy[1] + b2 * uvy[2]) * d;
                 /* Il kernel è tutto in float: si campiona con la variante float
                  * (stesso wrap e stesso filtro). Il campionatore double resta
                  * intatto e resta l'oracolo delle altre gambe. */
@@ -97,15 +147,15 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
             int lv = mat->light;
             if (env != NULL)
             {
-                float wx = (b0 * wp[0][0] * iw[0] + b1 * wp[1][0] * iw[1] + b2 * wp[2][0] * iw[2]) / iws;
-                float wy = (b0 * wp[0][1] * iw[0] + b1 * wp[1][1] * iw[1] + b2 * wp[2][1] * iw[2]) / iws;
-                float wz = (b0 * wp[0][2] * iw[0] + b1 * wp[1][2] * iw[1] + b2 * wp[2][2] * iw[2]) / iws;
+                float wx = (b0 * wpx[0] + b1 * wpx[1] + b2 * wpx[2]) * d;
+                float wy = (b0 * wpy[0] + b1 * wpy[1] + b2 * wpy[2]) * d;
+                float wz = (b0 * wpz[0] + b1 * wpz[1] + b2 * wpz[2]) * d;
                 if (has_nm)   /* M-LIGHT-N: normale interpolata, poi normalizzata nel nucleo */
                 {
                     float n[3];
-                    n[0] = (b0 * nm[0][0] * iw[0] + b1 * nm[1][0] * iw[1] + b2 * nm[2][0] * iw[2]) / iws;
-                    n[1] = (b0 * nm[0][1] * iw[0] + b1 * nm[1][1] * iw[1] + b2 * nm[2][1] * iw[2]) / iws;
-                    n[2] = (b0 * nm[0][2] * iw[0] + b1 * nm[1][2] * iw[1] + b2 * nm[2][2] * iw[2]) / iws;
+                    n[0] = (b0 * nmx[0] + b1 * nmx[1] + b2 * nmx[2]) * d;
+                    n[1] = (b0 * nmy[0] + b1 * nmy[1] + b2 * nmy[2]) * d;
+                    n[2] = (b0 * nmz[0] + b1 * nmz[1] + b2 * nmz[2]) * d;
                     lv = (int)gmb_3d_light_eval_n(env, wx, wy, wz, n, mat->light, d);
                 }
                 else
