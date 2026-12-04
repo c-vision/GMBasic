@@ -1962,9 +1962,22 @@ public sealed partial class IlProgramCompiler
              }
              case SpeedDeleteStmt spDel:
              {
-                 EmitSpeedKeyArg(spDel);
-                 EmitSpeedAliasArg(spDel.Alias);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedDelete), typeof(string), typeof(string)));
+                 // Record UDT: la chiave e' il campo INDEXED BY, non il primo campo del
+                 // TYPE (EmitSpeedKeyArg estraeva il primo) -> si passa il record e la
+                 // chiave si risolve a runtime dallo schema (SpeedDeleteRecord).
+                 if (spDel.Source is VariableExpr spDelRec
+                     && NormalizeInferredType(_program.Symbols.GetSymbol(spDelRec.SymbolId).DataType) is UserDefinedType)
+                 {
+                     EmitObjectArrayArg(spDel.Source);
+                     EmitSpeedAliasArg(spDel.Alias);
+                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedDeleteRecord), typeof(object[]), typeof(string)));
+                 }
+                 else
+                 {
+                     EmitSpeedKeyArg(spDel);
+                     EmitSpeedAliasArg(spDel.Alias);
+                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedDelete), typeof(string), typeof(string)));
+                 }
                  break;
              }
              case SpeedSeekStmt spSeek:

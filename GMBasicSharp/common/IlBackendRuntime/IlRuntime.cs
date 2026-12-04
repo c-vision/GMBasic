@@ -6265,6 +6265,33 @@ public static partial class IlRuntime
         var h = SpeedHandleFor(alias); if (h < 0) return;
         Current.Database.SpeedDelete(h, key);
     }
+    /// <summary>`SPEED DELETE alias, recordUDT`: la chiave e' il campo dichiarato in
+    /// `SPEED USE ... INDEXED BY <campo>`, NON il PRIMO campo del TYPE. Il record arriva
+    /// posizionale e il nome della chiave si risolve a runtime dallo schema del driver
+    /// (stessa fonte di SpeedDriver.Append): prima EmitSpeedKeyArg(SpeedDeleteStmt)
+    /// emetteva il primo campo, quindi con TYPE {Nome, ID} INDEXED BY ID la DELETE
+    /// cercava la chiave "alfa" e non cancellava nulla (IL divergeva da PCode/VM-C/C99).</summary>
+    public static void SpeedDeleteRecord(object?[] values, string? alias = null)
+    {
+        var drv = SpeedDriverForArea(alias); if (drv is null) return;
+        var h = SpeedHandleFor(alias); if (h < 0) return;
+        var pkName = drv.PrimaryKeyField;
+        object? pk = null;
+        if (!string.IsNullOrEmpty(pkName) && drv.Fields is { } fs)
+        {
+            for (var i = 0; i < fs.Length; i++)
+                if (string.Equals(fs[i].Name, pkName, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (values is not null && i < values.Length) pk = values[i];
+                    break;
+                }
+        }
+        if (pk is null && values is { Length: > 0 }) pk = values[0];
+        if (pk is null) return;
+        var key = Convert.ToString(pk, System.Globalization.CultureInfo.InvariantCulture);
+        if (string.IsNullOrEmpty(key)) return;
+        Current.Database.SpeedDelete(h, key);
+    }
     public static void SpeedSeek(string key, string? alias = null, string? indexName = null)
     {
         var h = SpeedHandleFor(alias); if (h < 0) return;

@@ -770,7 +770,6 @@ double d;
 
 static int gmb_sys_GMB_SYS_SPEED_GET(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-char csv[16384];
 gmb_stack_entry_t a;
 int rc;
 int n;
@@ -780,25 +779,35 @@ double d;
         char aliasb[128] = ""; vm_entry_str(a, aliasb, (int)sizeof(aliasb));
         int tableId = aliasb[0] ? gmb_db_speed_table_by_alias(aliasb) : 0;
         if (tableId < 0) tableId = 0;
-        int vlen = (int)sizeof(csv); /* capacità del buffer, non 0 (vedi nota sopra) */
-        rc = gmb_db_speed_get_current(gmb_db_current_speed(), tableId, csv, &vlen);
+        /* Record di lunghezza arbitraria: prima due buffer da 16 KB sullo STACK (i record
+         * lunghi venivano troncati e, con lo stack ridotto dei task, la GET andava in
+         * segfault). Ora si chiede prima la sola lunghezza e si legge in un buffer
+         * allocato: nessun limite e nessuno stack fisso. */
+        int vlen = 0;
+        rc = gmb_db_speed_get_current(gmb_db_current_speed(), tableId, NULL, &vlen);
         gmb_obj_shared_val_t* rec = gmb_shared_dict_new();
         if (rec && rc == 0 && vlen > 0) {
-            char jsbuf[16384];
-            int n = vlen < (int)sizeof(jsbuf) - 1 ? vlen : (int)sizeof(jsbuf) - 1;
-            memcpy(jsbuf, csv, (size_t)n); jsbuf[n] = 0;
-            gmb_dict_t named = gmb_dict_new();
-            gmb_json_parse_to_dict(jsbuf, &named);
-            int slot = vm_speed_field_slot(vm, (int64_t)tableId);
-            int fcount = slot >= 0 ? vm->vm_speed_field_count[slot] : 0;
-            for (int fi = 0; fi < fcount; fi++) {
-                gmb_val_t v = gmb_dict_get(named, vm->vm_speed_field_names[slot][fi]);
-                if (v.kind != GMB_TYPE_NIL) {
-                    char mkey[32]; snprintf(mkey, sizeof(mkey), "__m%d", vm->vm_speed_field_sids[slot][fi]);
-                    gmb_dict_set(rec->dict, mkey, v);
+            char* jsbuf = (char*)malloc((size_t)vlen + 1);
+            int cap = vlen;
+            if (!jsbuf || gmb_db_speed_get_current(gmb_db_current_speed(), tableId, jsbuf, &cap) != 0) {
+                rc = GMB_DB_ERR;
+            } else {
+                vlen = cap;
+                jsbuf[vlen] = 0;
+                gmb_dict_t named = gmb_dict_new();
+                gmb_json_parse_to_dict(jsbuf, &named);
+                int slot = vm_speed_field_slot(vm, (int64_t)tableId);
+                int fcount = slot >= 0 ? vm->vm_speed_field_count[slot] : 0;
+                for (int fi = 0; fi < fcount; fi++) {
+                    gmb_val_t v = gmb_dict_get(named, vm->vm_speed_field_names[slot][fi]);
+                    if (v.kind != GMB_TYPE_NIL) {
+                        char mkey[32]; snprintf(mkey, sizeof(mkey), "__m%d", vm->vm_speed_field_sids[slot][fi]);
+                        gmb_dict_set(rec->dict, mkey, v);
+                    }
                 }
+                gmb_dict_free(&named);
             }
-            gmb_dict_free(&named);
+            free(jsbuf); /* free(NULL) e' lecito */
         }
         int found = (rec && rc == 0 && vlen > 0) ? 1 : 0;
         if (rec) push_ref_new(task, (gmb_obj_t*)rec, GMB_BT_OBJECT);

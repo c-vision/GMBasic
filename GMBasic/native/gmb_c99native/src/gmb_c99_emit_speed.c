@@ -261,7 +261,21 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
                 }
             }
             {
+                /* La chiave e' il campo INDEXED BY (o il primo campo), NON il primo valore
+                 * scritto nel letterale: prima `{Nome: "alfa", ID: 7}` con INDEXED BY ID
+                 * produceva la chiave "alfa", quindi il record era irraggiungibile da
+                 * SEEK 7 e da DELETE (divergenza da IL/PCode/VM-C). */
+                const char* lpk = sp_pk_of(c, an);
                 gmb_expr_t* fv = rec->args[1];
+                if (lpk && lpk[0]) {
+                    int kk;
+                    for (kk = 0; kk < np; kk++) {
+                        gmb_expr_t* ke2 = rec->args[kk * 2];
+                        const char* kn2 = dom_ident(ke2);
+                        if (!kn2 && ke2 && ke2->kind == GMB_EXPR_STR) kn2 = ke2->str;
+                        if (kn2 && strcasecmp(kn2, lpk) == 0) { fv = rec->args[kk * 2 + 1]; break; }
+                    }
+                }
                 if (fv && (fv->kind == GMB_EXPR_STR || etype(c, fv) == TY_STR)) {
                     /* Valutata UNA volta (prima `.data` e `.length` erano due emissioni
                      * dell'espressione) e senza buffer fisso: la chiave e' l'INTERO testo. */
@@ -325,13 +339,22 @@ static void sp_get(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     if (!an || !an[0] || !vn || !vn[0]) { c99_fail(c, s->line, "SPEED GET: alias/variabile non risolti"); return; }
     ci = sp_rec_class(c, vn);
     if (!ci) { c99_fail(c, s->line, "SPEED GET: record '%s' non risolvibile come UDT", vn); return; }
-    ind(c); sb_put(&c->out, "{ char _sp_g[16384]; int _sp_glen = (int)sizeof(_sp_g);\n");
-    ind(c); sb_printf(&c->out, "int _sp_rc = gmb_db_speed_get_current(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_g, &_sp_glen);\n", an, an);
+    ind(c); sb_put(&c->out, "{ char _sp_gbuf[16385]; char* _sp_g = _sp_gbuf; int _sp_malloc = 0; int _sp_glen = (int)sizeof(_sp_gbuf) - 1;\n");
+    ind(c); sb_printf(&c->out, "int _sp_rc = gmb_db_speed_get_current(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_gbuf, &_sp_glen);\n", an, an);
+    /* Record piu' grande del buffer (memo/long text): il primo giro ha restituito la
+     * LUNGHEZZA senza copiare (valore != NULL ma capacita' insufficiente) -> si rilegge
+     * in un buffer allocato. Prima si troncava a 16 KB. */
+    ind(c); sb_put(&c->out, "if (_sp_rc == 0 && _sp_glen > (int)sizeof(_sp_gbuf) - 1) {\n");
+    ind(c); sb_put(&c->out, "  _sp_g = (char*)malloc((size_t)_sp_glen + 1);\n");
+    ind(c); sb_put(&c->out, "  if (_sp_g) { int _sp_cap = _sp_glen; _sp_malloc = 1;\n");
+    ind(c); sb_printf(&c->out, "    if (gmb_db_speed_get_current(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_g, &_sp_cap) != 0) _sp_rc = -1; else _sp_glen = _sp_cap;\n", an, an);
+    ind(c); sb_put(&c->out, "  } else _sp_rc = -1;\n");
+    ind(c); sb_put(&c->out, "}\n");
     /* Se NON c'è un record corrente (es. dopo un SEEK fallito) la destinazione non si
      * tocca: prima si assegnavano comunque i campi da un JSON vuoto (tutto a 0),
      * mentre IL/VM-C/PCode la lasciavano com'era. */
     ind(c); sb_put(&c->out, "if (_sp_rc == 0 && _sp_glen > 0) {\n");
-    ind(c); sb_put(&c->out, "if (_sp_glen < 0) _sp_glen = 0; if (_sp_glen >= (int)sizeof(_sp_g)) _sp_glen = (int)sizeof(_sp_g) - 1; _sp_g[_sp_glen] = 0;\n");
+    ind(c); sb_put(&c->out, "if (_sp_glen < 0) _sp_glen = 0; if (!_sp_malloc && _sp_glen > (int)sizeof(_sp_gbuf) - 1) _sp_glen = (int)sizeof(_sp_gbuf) - 1; _sp_g[_sp_glen] = 0;\n");
     ind(c); sb_put(&c->out, "gmb_dict_t _sp_d = gmb_dict_new(); gmb_json_parse_to_dict(_sp_g, &_sp_d);\n");
     for (i = 0; i < ci->nfields; i++) {
         ind(c); sb_printf(&c->out, "{ gmb_val_t _sp_v = gmb_dict_get(_sp_d, \"%s\"); ", ci->fname[i]);
@@ -344,7 +367,8 @@ static void sp_get(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             sb_put(&c->out, " = (gmb_int_t)gmb_val_to_double(_sp_v);");
         sb_put(&c->out, " }\n");
     }
-    ind(c); sb_put(&c->out, "gmb_dict_free(&_sp_d); } }\n");
+    ind(c); sb_put(&c->out, "gmb_dict_free(&_sp_d); }\n");
+    ind(c); sb_put(&c->out, "if (_sp_malloc) free(_sp_g); }\n");
 }
 
 /* SPEED GO T, TOP|BOTTOM (parity emitter C#: TOP; BOTTOM come VMC). */
