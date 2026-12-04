@@ -683,7 +683,8 @@ int rc;
  * gmb_db_speed_set. Ritorna 0 su successo. Condivisa da SPEED PUT (singolo) e SPEED SETMANY. */
 static int vm_speed_set_record(gmb_vm_t* vm, int tableId, gmb_dict_t* d)
 {
-    uint8_t keybuf[64]; int klen = 0;
+    uint8_t keybuf[8]; char keytxt[64];
+    const uint8_t* keyp = keybuf; int klen = 0;
     const uint8_t* val = (const uint8_t*)""; int vlen = 0;
     gmb_string_t jsonVal = {0};
     int slot = vm_speed_field_slot(vm, (int64_t)tableId);
@@ -712,18 +713,20 @@ static int vm_speed_set_record(gmb_vm_t* vm, int tableId, gmb_dict_t* d)
     if (kv.kind == GMB_TYPE_NIL) kv = vm_dict_get_ci(&named, pkName);
     if (kv.kind == GMB_TYPE_INT || kv.kind == GMB_TYPE_DOUBLE) {
         gmb_speed_sortable_double_bytes(gmb_val_to_double(kv), keybuf);
-        klen = 8;
-    } else if (kv.kind == GMB_TYPE_STRING && kv.v_string.data) {
-        klen = (int)(kv.v_string.length < sizeof(keybuf) ? kv.v_string.length : sizeof(keybuf));
-        memcpy(keybuf, kv.v_string.data, (size_t)klen);
+        keyp = keybuf; klen = 8;
+    } else if (kv.kind == GMB_TYPE_STRING) {
+        /* La chiave e' l'INTERO testo (non un prefisso di 64 byte): copiarla in un
+         * buffer fisso faceva collassare due PK uguali nei primi 64 byte. */
+        keyp = kv.v_string.data ? (const uint8_t*)kv.v_string.data : (const uint8_t*)"";
+        klen = kv.v_string.data ? (int)kv.v_string.length : 0;
     } else {
-        char keystr[64]; vm_val_csv(kv, keystr, (int)sizeof(keystr));
-        klen = (int)strlen(keystr); memcpy(keybuf, keystr, (size_t)klen);
+        vm_val_csv(kv, keytxt, (int)sizeof(keytxt));
+        keyp = (const uint8_t*)keytxt; klen = (int)strlen(keytxt);
     }
     jsonVal = gmb_dict_to_json(&named);
     gmb_dict_free(&named);
     val = (const uint8_t*)jsonVal.data; vlen = (int)jsonVal.length;
-    int rc = gmb_db_speed_set(gmb_db_current_speed(), tableId, keybuf, klen, val, vlen);
+    int rc = gmb_db_speed_set(gmb_db_current_speed(), tableId, keyp, klen, val, vlen);
     if (jsonVal.data) gmb_string_free(&jsonVal);
     return rc;
 }
@@ -832,11 +835,21 @@ int rc;
          * con un indice, sul testo della chiave d'indice. Prima si codificava subito
          * un double e un SEEK su indice non poteva mai combaciare con la chiave testuale. */
         char keystr[64];
+        const char* kp;
         int klen;
-        if (e.type == 1) snprintf(keystr, sizeof(keystr), "%.15g", e.num);
-        else vm_entry_str(e, keystr, (int)sizeof(keystr));
-        klen = (int)strlen(keystr);
-        rc = gmb_db_speed_seek(gmb_db_current_speed(), tableId, keystr, klen,
+        if (e.type == 1) {
+            snprintf(keystr, sizeof(keystr), "%.15g", e.num);
+            kp = keystr; klen = (int)strlen(keystr);
+        } else if (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING) {
+            /* Chiave = INTERO testo: un buffer da 64 byte troncava le PK lunghe. */
+            gmb_obj_string_t* ks = (gmb_obj_string_t*)e.ref;
+            kp = ks->data ? ks->data : "";
+            klen = (int)ks->length;
+        } else {
+            vm_entry_str(e, keystr, (int)sizeof(keystr));
+            kp = keystr; klen = (int)strlen(keystr);
+        }
+        rc = gmb_db_speed_seek(gmb_db_current_speed(), tableId, kp, klen,
                                idxb[0] ? idxb : NULL);
         push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
         gmb_obj_release(idx.ref); gmb_obj_release(e.ref); gmb_obj_release(a.ref);
@@ -2171,7 +2184,8 @@ double d;
          * es. "SPEED DELETE Clienti, clienteRec") — in quel caso va normalizzato con lo
          * stesso registro campi e la stessa risoluzione __key__/pkField di PUT, non
          * trattato come se fosse già la chiave. */
-        uint8_t kdb[64]; int kdlen = 0;
+        uint8_t kdb[8]; char kdtxt[64];
+        const uint8_t* kdp = kdb; int kdlen = 0;
         if (kd.type == 2 && kd.ref && kd.ref->kind == GMB_OBJ_DICT) {
             gmb_dict_t* d = ((gmb_obj_shared_val_t*)kd.ref)->dict;
             gmb_dict_t named = gmb_dict_new();
@@ -2199,21 +2213,20 @@ double d;
             if (kv.kind == GMB_TYPE_INT || kv.kind == GMB_TYPE_DOUBLE) {
                 gmb_speed_sortable_double_bytes(gmb_val_to_double(kv), kdb);
                 kdlen = 8;
-            } else if (kv.kind == GMB_TYPE_STRING && kv.v_string.data) {
-                kdlen = (int)(kv.v_string.length < sizeof(kdb) ? kv.v_string.length : sizeof(kdb));
-                memcpy(kdb, kv.v_string.data, (size_t)kdlen);
+            } else if (kv.kind == GMB_TYPE_STRING) {
+                kdp = kv.v_string.data ? (const uint8_t*)kv.v_string.data : (const uint8_t*)"";
+                kdlen = kv.v_string.data ? (int)kv.v_string.length : 0;
             }
             gmb_dict_free(&named);
         } else if (kd.type == 1) {
-            gmb_speed_sortable_double_bytes(kd.num, kdb); kdlen = 8;
+            gmb_speed_sortable_double_bytes(kd.num, kdb); kdp = kdb; kdlen = 8;
         } else {
-            char kdstr[64];
-            vm_entry_str(kd, kdstr, (int)sizeof(kdstr));
-            kdlen = (int)strlen(kdstr);
-            memcpy(kdb, kdstr, (size_t)kdlen);
+            vm_entry_str(kd, kdtxt, (int)sizeof(kdtxt));
+            kdp = (const uint8_t*)kdtxt; kdlen = (int)strlen(kdtxt);
         }
+        /* kdp puo' puntare ai byte dell'oggetto stringa kd.ref: liberare DOPO la delete. */
+        rc = gmb_db_speed_delete(gmb_db_current_speed(), tdid, kdp, kdlen);
         gmb_obj_release(kd.ref); gmb_obj_release(td.ref);
-        rc = gmb_db_speed_delete(gmb_db_current_speed(), tdid, kdb, kdlen);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }

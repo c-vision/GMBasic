@@ -111,25 +111,33 @@ static int sp_field_is_numeric_key(struct cls_info* ci, const char* f)
 }
 
 /* Chiave del record con l'ENCODING UNICO delle gambe: numerico = double sortable a
- * 8 byte (dimensione fissa, ordine memcmp), stringa/BIT/DATA = testo. */
+ * 8 byte (dimensione fissa, ordine memcmp), stringa/BIT/DATA = testo. La chiave non si
+ * copia in un buffer di dimensione arbitraria: per le stringhe `_sp_kp` punta ai byte
+ * del campo, quindi la chiave e' l'INTERO valore. Prima un buffer da 64 byte troncava
+ * le PK lunghe e due record uguali nei primi 64 byte collassavano in uno solo. */
 static void sp_emit_key_udt(ctx_t* c, struct cls_info* ci, const char* vn, const char* pkf)
 {
-    ind(c); sb_put(&c->out, "char _sp_k[64]; int _sp_klen = 0;\n");
-    ind(c);
     if (sp_field_is_numeric_key(ci, pkf)) {
-        sb_put(&c->out, "gmb_speed_sortable_double_bytes((gmb_double_t)(");
+        ind(c); sb_put(&c->out, "uint8_t _sp_kb[8]; const uint8_t* _sp_kp; int _sp_klen = 0;\n");
+        ind(c); sb_put(&c->out, "gmb_speed_sortable_double_bytes((gmb_double_t)(");
         sb_cls_field(&c->out, ci, vn, pkf);
-        sb_put(&c->out, "), (uint8_t*)_sp_k); _sp_klen = 8;\n");
+        sb_put(&c->out, "), _sp_kb); _sp_kp = _sp_kb; _sp_klen = 8;\n");
     } else if (cls_field_is_str(ci, pkf)) {
-        sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
+        ind(c); sb_put(&c->out, "const uint8_t* _sp_kp; int _sp_klen = 0;\n");
+        ind(c); sb_put(&c->out, "_sp_kp = (const uint8_t*)(");
         sb_cls_field(&c->out, ci, vn, pkf);
         sb_put(&c->out, ".data ? ");
         sb_cls_field(&c->out, ci, vn, pkf);
-        sb_put(&c->out, ".data : \"\"); _sp_klen = (int)strlen(_sp_k);\n");
-    } else {
-        sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%g\", (double)(");
+        sb_put(&c->out, ".data : \"\"); _sp_klen = (int)(");
         sb_cls_field(&c->out, ci, vn, pkf);
-        sb_put(&c->out, ")); _sp_klen = (int)strlen(_sp_k);\n");
+        sb_put(&c->out, ".data ? ");
+        sb_cls_field(&c->out, ci, vn, pkf);
+        sb_put(&c->out, ".length : 0);\n");
+    } else {
+        ind(c); sb_put(&c->out, "char _sp_kt[64]; const uint8_t* _sp_kp; int _sp_klen = 0;\n");
+        ind(c); sb_put(&c->out, "snprintf(_sp_kt, sizeof(_sp_kt), \"%g\", (double)(");
+        sb_cls_field(&c->out, ci, vn, pkf);
+        sb_put(&c->out, ")); _sp_kp = (const uint8_t*)_sp_kt; _sp_klen = (int)strlen(_sp_kt);\n");
     }
 }
 
@@ -242,7 +250,10 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
                 const char* kn = dom_ident(ke);
                 if (!kn && ke && ke->kind == GMB_EXPR_STR) kn = ke->str;
                 ind(c); sb_printf(&c->out, "gmb_dict_set(&_sp_d, \"%s\", ", kn ? kn : "");
-                if (ve && ve->kind == GMB_EXPR_STR) {
+                /* `etype` copre anche le VARIABILI stringa: prima solo il letterale
+                 * era riconosciuto e `{K: kVar}` finiva in gmb_make_val_double(kVar)
+                 * (C invalido) su C99Native. */
+                if (ve && (ve->kind == GMB_EXPR_STR || etype(c, ve) == TY_STR)) {
                     sb_put(&c->out, "gmb_make_val_string("); emit_str_operand(c, ve);
                     sb_put(&c->out, ".data ? "); emit_str_operand(c, ve); sb_put(&c->out, ".data : \"\"));\n");
                 } else {
@@ -251,17 +262,20 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             }
             {
                 gmb_expr_t* fv = rec->args[1];
-                ind(c); sb_put(&c->out, "char _sp_k[64]; int _sp_klen = 0;\n");
-                ind(c);
-                if (fv && fv->kind == GMB_EXPR_STR) {
-                    sb_put(&c->out, "snprintf(_sp_k, sizeof(_sp_k), \"%s\", ");
-                    emit_str_operand(c, fv); sb_put(&c->out, ".data ? "); emit_str_operand(c, fv); sb_put(&c->out, ".data : \"\"); _sp_klen = (int)strlen(_sp_k);\n");
+                if (fv && (fv->kind == GMB_EXPR_STR || etype(c, fv) == TY_STR)) {
+                    /* Valutata UNA volta (prima `.data` e `.length` erano due emissioni
+                     * dell'espressione) e senza buffer fisso: la chiave e' l'INTERO testo. */
+                    ind(c); sb_put(&c->out, "gmb_string_t _sp_ks = "); emit_str_operand(c, fv);
+                    sb_put(&c->out, "; const uint8_t* _sp_kp = (const uint8_t*)(_sp_ks.data ? _sp_ks.data : \"\"); int _sp_klen = (int)(_sp_ks.data ? _sp_ks.length : 0);\n");
+                } else if (fv) {
+                    ind(c); sb_put(&c->out, "uint8_t _sp_kb[8]; const uint8_t* _sp_kp; int _sp_klen = 0;\n");
+                    ind(c); sb_put(&c->out, "gmb_speed_sortable_double_bytes((gmb_double_t)("); emit_expr(c, fv); sb_put(&c->out, "), _sp_kb); _sp_kp = _sp_kb; _sp_klen = 8;\n");
                 } else {
-                    sb_put(&c->out, "gmb_speed_sortable_double_bytes((gmb_double_t)("); emit_expr(c, fv); sb_put(&c->out, "), (uint8_t*)_sp_k); _sp_klen = 8;\n");
+                    ind(c); sb_put(&c->out, "const uint8_t* _sp_kp = (const uint8_t*)\"\"; int _sp_klen = 0;\n");
                 }
             }
             ind(c); sb_put(&c->out, "gmb_string_t _sp_js = gmb_dict_to_json(&_sp_d);\n");
-            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, _sp_klen, (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_kp, _sp_klen, (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
             ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); gmb_dict_free(&_sp_d); }\n");
             return;
         }
@@ -293,7 +307,7 @@ static void sp_put(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     sp_emit_key_udt(c, ci, vn, pkf);
     }
     ind(c); sb_put(&c->out, "gmb_string_t _sp_js = gmb_dict_to_json(&_sp_d);\n");
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_k, _sp_klen, (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
+    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_set(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), _sp_kp, _sp_klen, (const uint8_t*)_sp_js.data, (int)_sp_js.length);\n", an, an);
     ind(c); sb_put(&c->out, "gmb_string_free(&_sp_js); gmb_dict_free(&_sp_d); }\n");
 }
 
@@ -899,7 +913,7 @@ static void sp_delete(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             if (!pkf || !pkf[0]) pkf = ci->fname[0];
             ind(c); sb_put(&c->out, "{ ");
             sp_emit_key_udt(c, ci, sn, pkf);
-            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (const void*)_sp_k, _sp_klen);\n", an, an);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_speed_delete(gmb_db_speed_alias_handle(\"%s\"), gmb_db_speed_table_by_alias(\"%s\"), (const void*)_sp_kp, _sp_klen);\n", an, an);
             ind(c); sb_put(&c->out, "}\n");
             return;
         }
