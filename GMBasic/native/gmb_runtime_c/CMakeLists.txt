@@ -909,6 +909,7 @@ add_library(gmb_3d SHARED
     # (prima frame/io/sector/move/time/pick venivano dall'archivio statico di gmb_runtime,
     # che ora non le contiene più). Comandi e FFI devono condividere lo stesso stato.
     src/gmb_3d_frame.c
+    src/gmb_3d_raster.c
     src/gmb_3d_io.c
     src/gmb_3d_mesh_io.c   # SCENE LOAD: carrier OBJ / gmbscene kind:mesh / GLB (P8)
     src/gmb_3d_sector.c

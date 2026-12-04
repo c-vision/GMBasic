@@ -49,6 +49,31 @@ void gmb_3d_set_error(const char* msg);
  * gmb_3d_alloc_count): serve a DIMOSTRARE che il frame non alloca. */
 void gmb_3d_note_alloc(unsigned long n);
 
+/* gmb_3d_raster.c — riempimento dei triangoli in screen space (P3), estratto da
+ * gmb_3d_frame.c senza cambiare una sola operazione: il frame decide clip, far,
+ * cull e winding, il raster riempie e traccia il wireframe di DEBUG. */
+/* L'edge sta QUI, inline, e non in un .c: è chiamato tre volte per pixel, e da
+ * funzione esterna costava il 7% del frame (misurato: 18.2 → 19.6 ms sul banco
+ * 200k). Inline in entrambe le unità: il flusso resta uno solo. */
+static inline float gmb3d_edge(float ax, float ay, float bx, float by, float px, float py)
+{
+    return (px - ax) * (by - ay) - (py - ay) * (bx - ax);
+}
+void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
+               const gmb_3d_env_t* env,
+               const float s[3][2], const float iw[3], const float uv[3][2],
+               const float wp[3][3], const float nm[3][3], int has_nm,
+               gmb_3d_draw_stats_t* st);
+
+/* Overlay SCENE DEBUG 0..3: il modo lo scrive la facciata (gmb_3d_frame.c), il
+ * raster lo legge per i bordi dei triangoli disegnati; la penna sta nel frame. */
+extern int g_debug_mode;
+#define DBG_WIRE 0x00FF00u   /* verde: bordi dei triangoli disegnati */
+#define DBG_FRUST 0x00FFFFu  /* ciano: spigoli del tronco di vista */
+#define DBG_NORM 0xFF00FFu   /* magenta: normali per vertice */
+void dbg_line(gmb_3d_target_t* t, float x0, float y0, float d0,
+              float x1, float y1, float d1, uint32_t rgb);
+
 /* gmb_3d_scene.c — matrici del renderer e culling per oggetto (P5, M-CULL).
  * La matematica sta UNA volta sola fuori dalla facciata dei comandi, che resta
  * sotto le 1200 righe (§0quater). 
