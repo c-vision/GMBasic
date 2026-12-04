@@ -763,6 +763,16 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
         return GMB_3D_OK;
     }
 
+    /* Derivati per lampada UNA VOLTA PER DRAW, non per pixel. Copia locale:
+     * `env` e' const e un chiamante C puo' aver riempito le lampade a mano. */
+    gmb_3d_env_t envp;
+    if (env != NULL && env->nlamps > 0)
+    {
+        envp = *env;
+        gmb_3d_env_prepare(&envp);
+        env = &envp;
+    }
+
     const int has_uv = (m->uv != NULL);
     const int has_nm = (m->nrm != NULL);   /* M-LIGHT-N: assente = percorso P4 identico */
 
@@ -922,6 +932,24 @@ void gmb_3d_env_clear(gmb_3d_env_t* env)
     if (env != NULL) memset(env, 0, sizeof(*env));
 }
 
+/* |dir| e cos(half_angle) per lampada: sono costanti per pixel (dipendono solo
+ * dalla lampada), quindi si calcolano QUI una volta, con le stesse espressioni
+ * float che il kernel usava nel loop. Cosi' i byte restano identici. */
+void gmb_3d_env_prepare(gmb_3d_env_t* env)
+{
+    int nl;
+    if (env == NULL) return;
+    nl = env->nlamps;
+    if (nl > GMB_3D_MAX_LAMPS) nl = GMB_3D_MAX_LAMPS;
+    for (int i = 0; i < nl; i++)
+    {
+        gmb_3d_lamp_t* L = &env->lamps[i];
+        L->dir_len = sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
+        L->cos_half = cosf(L->half_angle);
+        L->prep = 1;
+    }
+}
+
 /* Nucleo UNICO di M-LIGHT/M-LIGHT-N. `n` NULL = nessun orientamento: e' il
  * percorso di P4, con le stesse operazioni di prima (niente normalizzazione,
  * niente prodotto scalare), quindi gli stessi byte. Con `n`, ogni lampada conta
@@ -965,11 +993,14 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
             f *= ndl;
         }
 
-        float dl = sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
+        /* Derivati presi dal precalcolo quando l'ambiente e' preparato; a 0
+         * (chiamante che riempie la struct a mano) si ricade sul calcolo inline. */
+        float dl = L->prep ? L->dir_len
+                           : sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
         if (dl > 1e-6f && L->half_angle > 0.0f)         /* cono spot */
         {
             float cosT = (dx * L->dir[0] + dy * L->dir[1] + dz * L->dir[2]) / (d > 1e-6f ? d * dl : 1e-6f);
-            float ch = cosf(L->half_angle);
+            float ch = L->prep ? L->cos_half : cosf(L->half_angle);
             float s = (1.0f - ch > 1e-6f) ? (cosT - ch) / (1.0f - ch)
                                           : (cosT >= 1.0f ? 1.0f : 0.0f);
             if (s < 0.0f) s = 0.0f;

@@ -670,6 +670,7 @@ int64_t gmb_scene_lamp(int64_t n, double x, double y, double z, double radius, d
     L->radius = (float)radius;
     L->amount = (unsigned char)g_scene_clampi((int64_t)(amount + 0.5));
     if (g_scene_env.nlamps < (int)n + 1) g_scene_env.nlamps = (int)n + 1;
+    gmb_3d_env_prepare(&g_scene_env);   /* |dir| e cos(half_angle), una volta qui */
     return GMB_3D_OK;
 }
 
@@ -696,6 +697,7 @@ int64_t gmb_scene_lamp_spot(int64_t n, double x, double y, double z, double radi
     L->dir[1] = (float)(dy / len);
     L->dir[2] = (float)(dz / len);
     L->half_angle = (float)(angle_deg * (GMB_SCENE_PI / 180.0));
+    gmb_3d_env_prepare(&g_scene_env);   /* dir/half_angle cambiati: ricalcola */
     return GMB_3D_OK;
 }
 

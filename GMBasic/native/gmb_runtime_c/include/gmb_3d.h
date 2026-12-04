@@ -206,6 +206,14 @@ typedef struct gmb_3d_lamp {
     float dir[3];        /* asse del cono (puntata); 0,0,0 = puntiforme */
     float half_angle;    /* radianti, 0..pi/2; usato solo se dir non e' nulla */
     unsigned char amount;/* 0..255: quanto schiarisce sull'asse */
+    /* DERIVATI: li riempie gmb_3d_env_prepare (|dir| e cos(half_angle)), cosi'
+     * il kernel non li ricalcola a ogni pixel. `prep` = 1 significa "validi";
+     * a 0 il kernel ricade sul calcolo inline (ambiente non preparato). Non
+     * vanno scritti a mano: dopo aver cambiato x/y/z/radius/dir/half_angle/
+     * amount chiamare gmb_3d_env_prepare. */
+    float dir_len;
+    float cos_half;
+    unsigned char prep;
 } gmb_3d_lamp_t;
 
 /* Ambiente di una scena (P4). `fog` = distanza a cui si arriva al buio (0 =
@@ -221,6 +229,13 @@ typedef struct gmb_3d_env {
 
 /* Azzera l'ambiente (fog/far spenti, nessuna lampada, colormap continua). */
 void gmb_3d_env_clear(gmb_3d_env_t* env);
+
+/* Precalcola i derivati delle lampade (|dir| e cos(half_angle)) una volta sola:
+ * il kernel li legge invece di rifare sqrtf/cosf a ogni pixel. O(lamps), nessuna
+ * allocazione. Il disegno la chiama su una COPIA dell'ambiente, quindi un
+ * chiamante che riempie la struct a mano resta corretto; chi chiama
+ * gmb_3d_light_eval su un ambiente preparato a mano deve chiamarla lui. */
+void gmb_3d_env_prepare(gmb_3d_env_t* env);
 
 /* Luce finale 0..255 in un punto del MONDO (M-LIGHT): `base` (luce dell'oggetto)
  * + somma delle lampade, poi fog sulla distanza di vista `dist`, poi la
