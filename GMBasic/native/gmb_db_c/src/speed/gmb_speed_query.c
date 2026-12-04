@@ -138,18 +138,37 @@ static void sq_trim_record(gmb_dict_t* d)
  * implementazione (stringhe così come sono, numeri "%.10g", separatore '|'), così
  * i gruppi restano identici — cambia solo il COSTO (una valutazione per riga invece
  * che una per coppia di righe). */
-static void sq_group_key(const char* const* exprs, int n, gmb_dict_t* row, char* out, int cap)
+/* Chiave di gruppo ALLOCATA. Prima ogni valore era copiato in `char part[128]` e la
+ * chiave intera in 512 byte: due valori distinti piu' lunghi di 127 caratteri finivano
+ * nello STESSO gruppo (aggregati sbagliati, nessun errore). Ritorna NULL solo su OOM. */
+static char* sq_group_key_alloc(const char* const* exprs, int n, gmb_dict_t* row)
 {
+    size_t cap = 64, len = 0;
+    char* out = (char*)malloc(cap);
     int k;
+    if (!out) return NULL;
     out[0] = 0;
     for (k = 0; k < n; k++) {
         gmb_val_t gv = sq_eval(exprs[k], row);
-        char part[128];
-        if (gv.kind == GMB_TYPE_STRING) snprintf(part, sizeof(part), "%s", sq_str(gv));
-        else snprintf(part, sizeof(part), "%.10g", sq_num(gv));
-        if (k) strncat(out, "|", (size_t)cap - strlen(out) - 1);
-        strncat(out, part, (size_t)cap - strlen(out) - 1);
+        char num[64];
+        const char* part;
+        size_t plen;
+        if (gv.kind == GMB_TYPE_STRING) part = sq_str(gv);
+        else { snprintf(num, sizeof(num), "%.10g", sq_num(gv)); part = num; }
+        plen = strlen(part);
+        if (len + plen + 2 > cap) {
+            char* nb;
+            while (len + plen + 2 > cap) cap *= 2;
+            nb = (char*)realloc(out, cap);
+            if (!nb) { free(out); return NULL; }
+            out = nb;
+        }
+        if (k) out[len++] = '|';
+        memcpy(out + len, part, plen);
+        len += plen;
+        out[len] = 0;
     }
+    return out;
 }
 
 typedef struct { char* key; int idx; } sq_gkey;
@@ -640,7 +659,12 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     Database* db;
     gmb_dict_t plan;
-    char fromAlias[64], joinAlias[64], joinCond[256], where[256], having[256];
+    /* Clausole e alias puntano DIRETTAMENTE al piano JSON (vive fino a
+     * gmb_dict_free(&plan)): prima venivano copiati in buffer da 64/256 byte e una
+     * WHERE piu' lunga di 255 caratteri veniva TRONCATA — le condizioni in coda
+     * sparivano (righe in piu') o la clausola tagliata a meta' letterale non
+     * valutava piu' nulla (righe mancanti). */
+    const char *fromAlias, *joinAlias, *joinCond, *where, *having;
     char joinLeft[160], joinRight[64];
     int fromTable, joinTable, star;
     const char* selE[SQ_MAX_SEL]; const char* selA[SQ_MAX_SEL]; int nSel = 0;
@@ -658,11 +682,11 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
     memset(&plan, 0, sizeof(plan));
     gmb_json_parse_to_dict(planJson, &plan);
 
-    snprintf(fromAlias, sizeof(fromAlias), "%s", sq_str(sq_dget(plan, "from")));
-    snprintf(joinAlias, sizeof(joinAlias), "%s", sq_str(sq_dget(plan, "join")));
-    snprintf(joinCond, sizeof(joinCond), "%s", sq_str(sq_dget(plan, "joinCond")));
-    snprintf(where, sizeof(where), "%s", sq_str(sq_dget(plan, "where")));
-    snprintf(having, sizeof(having), "%s", sq_str(sq_dget(plan, "having")));
+    fromAlias = sq_str(sq_dget(plan, "from"));
+    joinAlias = sq_str(sq_dget(plan, "join"));
+    joinCond = sq_str(sq_dget(plan, "joinCond"));
+    where = sq_str(sq_dget(plan, "where"));
+    having = sq_str(sq_dget(plan, "having"));
     star = sq_truthy(sq_dget(plan, "star"));
 
     fromTable = gmb_db_speed_table_by_alias(fromAlias);
@@ -786,9 +810,8 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
         if (gk && gr) {
             int t;
             for (t = 0; t < joined.n; t++) {
-                char kb[512];
-                sq_group_key(groupBy, nGroup, &joined.rows[t], kb, (int)sizeof(kb));
-                gk[t].key = strdup(kb);
+                gk[t].key = sq_group_key_alloc(groupBy, nGroup, &joined.rows[t]);
+                if (!gk[t].key) gk[t].key = strdup("");
                 gk[t].idx = t;
             }
             qsort(gk, (size_t)joined.n, sizeof(sq_gkey), sq_gkey_cmp);

@@ -2018,7 +2018,30 @@ public sealed partial class IlProgramCompiler
              }
 case SpeedSetFilterStmt spSetFilter:
               {
-                  if (spSetFilter.Condition is not null) _il.Emit(OpCodes.Ldstr, ExprPlain.FilterText(spSetFilter.Condition)); else _il.Emit(OpCodes.Ldnull);
+                  // StringExpr/VariableExpr: VALORE a runtime. Con `SET FILTER TO <variabile>`
+                  // ExprPlain.FilterText emetteva il NOME della variabile ("f"): il filtro
+                  // scartava ogni riga (IL divergeva da C99/VM-C). Le condizioni non-stringa
+                  // (`TO Saldo > 0`, testo sorgente) restano sul testo dell'AST.
+                  // Il tipo di una VARIABILE si legge dal SYMBOL (InferType qui dava
+                  // DoubleType per una `DIM f AS STRING`), come fa EmitSpeedKeyArg per i
+                  // campi UDT.
+                  bool condIsString = spSetFilter.Condition is StringExpr;
+                  if (!condIsString && spSetFilter.Condition is VariableExpr fvar)
+                  {
+                      // Nel contesto del filtro il Linker lascia il SymbolId NON risolto
+                      // (-1): il tipo si legge dal local registrato per NOME (l'assegnazione
+                      // lo crea) oppure, se risolto, dal symbol.
+                      if (fvar.SymbolId > 0 && !_redefinedTypeSymbols.Contains(fvar.SymbolId))
+                          condIsString = NormalizeInferredType(_program.Symbols.GetSymbol(fvar.SymbolId).DataType) is StringType;
+                      else if (_localByName.TryGetValue(fvar.NameCleaned.Lexeme.ToUpperInvariant(), out var fLocal))
+                          condIsString = fLocal.LocalType == _types.String;
+                  }
+                  if (condIsString)
+                  {
+                      EmitExpression(spSetFilter.Condition); /* già stringa: nessuna conversione */
+                  }
+                  else if (spSetFilter.Condition is not null) _il.Emit(OpCodes.Ldstr, ExprPlain.FilterText(spSetFilter.Condition));
+                  else _il.Emit(OpCodes.Ldnull);
                   EmitSpeedAliasArg(spSetFilter.Alias);
                   _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedSetFilter), typeof(string), typeof(string)));
                   break;

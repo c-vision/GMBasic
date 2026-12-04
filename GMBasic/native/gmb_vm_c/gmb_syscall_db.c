@@ -2362,9 +2362,17 @@ static int gmb_sys_GMB_SYS_SPEED_SET_FILTER(gmb_vm_t* vm, gmb_task_t* task, int 
     (void)vm; (void)code;
     /* Stack: condition(top), hasCondition, alias(bottom) */
     gmb_stack_entry_t ce = gmb_task_pop(task);
-    char condb[1024] = "";
-    if (ce.type == 2 && ce.ref) vm_entry_str(ce, condb, (int)sizeof(condb));
-    gmb_obj_release(ce.ref);
+    /* Il testo del filtro si legge DIRETTAMENTE dall'oggetto stringa: un buffer fisso
+     * (1024) troncava la coda del filtro e le ultime condizioni sparivano. */
+    char condb[64] = "";
+    const char* cond = "";
+    if (ce.type == 2 && ce.ref && ce.ref->kind == GMB_OBJ_STRING) {
+        gmb_obj_string_t* cs = (gmb_obj_string_t*)ce.ref;
+        cond = cs->data ? cs->data : "";
+    } else if (ce.type == 2 && ce.ref) {
+        vm_entry_str(ce, condb, (int)sizeof(condb));
+        cond = condb;
+    }
     /* hasCondition: flag booleano, scartato */
     gmb_stack_entry_t hc = gmb_task_pop(task); gmb_obj_release(hc.ref);
     /* alias */
@@ -2381,15 +2389,16 @@ static int gmb_sys_GMB_SYS_SPEED_SET_FILTER(gmb_vm_t* vm, gmb_task_t* task, int 
         if (aliasb[0]) {
             int tid = gmb_db_speed_table_by_alias(aliasb);
             if (tid > 0) {
-                gmb_db_speed_set_filter(h, condb);
+                gmb_db_speed_set_filter(h, cond);
                 /* riposiziona per applicare il filtro subito (stile DBF/ISAM) */
                 gmb_db_speed_go_top(h, tid);
             }
         } else {
-            gmb_db_speed_set_filter(h, condb);
+            gmb_db_speed_set_filter(h, cond);
         }
         rc = GMB_DB_OK;
     }
+    gmb_obj_release(ce.ref); /* DOPO l'uso: cond può puntare ai suoi byte */
     push_num_entry(task, rc == GMB_DB_OK ? 0.0 : -1.0, GMB_BT_NUMBER);
     return 0;
 }

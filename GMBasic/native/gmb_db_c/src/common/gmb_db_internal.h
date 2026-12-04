@@ -75,7 +75,8 @@ typedef struct {
     struct Database* db;
     int curTable;
     int durability; /* SPEED SET DURABILITY: 0=Full, 1=Buffered */
-    char filter[1024]; /* SPEED SET FILTER: expression for RuntimeExpressionEvaluator */
+    char* filter; /* SPEED SET FILTER: espressione (allocata: nessun limite di lunghezza,
+                   * prima un buffer da 1024 troncava in silenzio la coda del filtro) */
 } gmb_speed_t;
 
 typedef struct {

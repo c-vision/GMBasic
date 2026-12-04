@@ -61,6 +61,7 @@ int gmb_db_speed_close(int64_t h)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (!hh) return GMB_DB_ERR;
+    if (hh->u.speed.filter) { free(hh->u.speed.filter); hh->u.speed.filter = NULL; }
     if (hh->u.speed.db) {
         Database_Dispose(hh->u.speed.db);
         hh->u.speed.db = NULL;
@@ -1285,7 +1286,7 @@ static int speed_filter_get(void* ctx, const char* name, char* out, int cap)
 static int speed_filter_pass(int64_t h, int tableId)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
-    if (!hh || !hh->u.speed.db || !hh->u.speed.filter[0]) return 1; /* nessun filtro → passa */
+    if (!hh || !hh->u.speed.db || !hh->u.speed.filter || !hh->u.speed.filter[0]) return 1; /* nessun filtro → passa */
     speed_filter_ctx_t fc = { h, tableId };
     /* RuntimeExpressionEvaluator_Eval ritorna già un BOOLEANO di verità (0/1, vedi
      * rt_val_truth), non un codice d'errore stile GMB_DB_OK — confrontarlo con GMB_DB_OK
@@ -1297,7 +1298,7 @@ static int speed_filter_pass(int64_t h, int tableId)
 static void speed_filter_advance(int64_t h, int tableId, int direction)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
-    if (!hh || !hh->u.speed.db || !hh->u.speed.filter[0]) return;
+    if (!hh || !hh->u.speed.db || !hh->u.speed.filter || !hh->u.speed.filter[0]) return;
     Database* db = hh->u.speed.db;
     for (int guard = 0; guard < 1000000; guard++) {
         int atEnd = direction > 0 ? Database_Eof(db, tableId) : Database_Bof(db, tableId);
@@ -1313,6 +1314,7 @@ int gmb_db_speed_set_filter(int64_t h, const char* filterExpr)
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_SPEED);
     if (!hh || !hh->u.speed.db) return GMB_DB_ERR;
     if (!filterExpr) filterExpr = "";
-    snprintf(hh->u.speed.filter, sizeof(hh->u.speed.filter), "%s", filterExpr);
+    if (hh->u.speed.filter) { free(hh->u.speed.filter); hh->u.speed.filter = NULL; }
+    if (filterExpr[0]) hh->u.speed.filter = strdup(filterExpr);
     return GMB_DB_OK;
 }

@@ -336,9 +336,17 @@ public sealed partial class Compiler
             // dell'interno è il testo del filtro).
             VisitExpression(macroFilter.Expression);
         }
+        else if (stmt.Condition is StringExpr || stmt.Condition is VariableExpr)
+        {
+            // VALORE a runtime (letterale o variabile). Prima si pushava l'AST e con
+            // `SET FILTER TO <variabile>` il runtime usava il NOME della variabile come
+            // testo del filtro (nessuna riga passava).
+            VisitExpression(stmt.Condition);
+        }
         else if (stmt.Condition is not null)
         {
-            // Nodo AST grezzo, non code-ref — vedi commento in VisitSpeedCreateIndexStatement.
+            // Condizione non-stringa (`TO Saldo > 0`): TESTO sorgente dall'AST — non è
+            // valutabile al setup (i campi della tabella non sono variabili del programma).
             EmitConstant(stmt.Condition);
         }
         else
