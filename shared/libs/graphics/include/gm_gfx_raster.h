@@ -56,6 +56,14 @@ void gm_tex_set(gm_tex *t, int x, int y,
 void gm_tex_sample(const gm_tex *t, gm_real u, gm_real v, int bilinear,
                    gm_real out_rgb[3], gm_real *out_a);
 
+/* Variante float dello STESSO campionamento: stesso wrap repeat, stesso nearest/
+ * bilineare, stessa convenzione out_rgb e *out_a in 0..1. Serve ai kernel che
+ * girano interamente in float (la mesh 3D) e non vogliono promuovere a double a
+ * ogni pixel. È additiva: gm_tex_sample resta l'oracolo delle golden, e chi usa
+ * questa funzione confronta i propri risultati con sé stesso, non col double. */
+void gm_tex_sample_f(const gm_tex *t, float u, float v, int bilinear,
+                     float out_rgb[3], float *out_a);
+
 /* Triangolo texturizzato in screen space.
  * p = (x,y,z) per vertice (stessa convenzione di gm_raster_triangle: z piccolo =
  * vicino), uv = (u,v) per vertice, invw = 1/w per vertice (opzionale, NULL =

@@ -197,6 +197,60 @@ void gm_tex_sample(const gm_tex *t, gm_real u, gm_real v, int bilinear,
     if (out_a) *out_a = a;
 }
 
+/* Stessa cosa in float: il percorso double qui sopra resta l'oracolo (nessuna
+ * sua riga cambia). Il wrap è identico — floor, poi indice troncato e clampato
+ * — e il bilineare pesa con la stessa distanza dal centro del texel. */
+static int tex_index_f(float c, int n)
+{
+    float f = c - floorf(c);
+    int i = (int)(f * (float)n);
+    if (i < 0) i = 0;
+    if (i >= n) i = n - 1;
+    return i;
+}
+
+void gm_tex_sample_f(const gm_tex *t, float u, float v, int bilinear,
+                     float out_rgb[3], float *out_a)
+{
+    float rgb[3];
+    float a = 1.0f;
+    if (out_rgb == NULL) return;
+    rgb[0] = rgb[1] = rgb[2] = 0.0f;
+    if (t == NULL || t->rgba == NULL || t->w <= 0 || t->h <= 0) {
+        out_rgb[0] = out_rgb[1] = out_rgb[2] = 0.0f;
+        if (out_a) *out_a = 0.0f;
+        return;
+    }
+    if (!bilinear) {
+        int x = tex_index_f(u, t->w), y = tex_index_f(v, t->h);
+        const unsigned char *p = t->rgba + ((size_t)y * (size_t)t->w + (size_t)x) * 4u;
+        rgb[0] = (float)p[0] / 255.0f; rgb[1] = (float)p[1] / 255.0f;
+        rgb[2] = (float)p[2] / 255.0f; a = (float)p[3] / 255.0f;
+    } else {
+        float tx = (u - floorf(u)) * (float)t->w;
+        float ty = (v - floorf(v)) * (float)t->h;
+        int x0 = (int)tx, y0 = (int)ty, x1, y1, k;
+        if (x0 >= t->w) { x0 = t->w - 1; tx = (float)t->w; }
+        if (y0 >= t->h) { y0 = t->h - 1; ty = (float)t->h; }
+        tx -= (float)x0;
+        ty -= (float)y0;
+        x1 = (x0 + 1) % t->w;
+        y1 = (y0 + 1) % t->h;
+        for (k = 0; k < 4; k++) {
+            const unsigned char *p00 = t->rgba + ((size_t)y0 * (size_t)t->w + (size_t)x0) * 4u + (size_t)k;
+            const unsigned char *p10 = t->rgba + ((size_t)y0 * (size_t)t->w + (size_t)x1) * 4u + (size_t)k;
+            const unsigned char *p01 = t->rgba + ((size_t)y1 * (size_t)t->w + (size_t)x0) * 4u + (size_t)k;
+            const unsigned char *p11 = t->rgba + ((size_t)y1 * (size_t)t->w + (size_t)x1) * 4u + (size_t)k;
+            float top = (float)(*p00) * (1.0f - tx) + (float)(*p10) * tx;
+            float bot = (float)(*p01) * (1.0f - tx) + (float)(*p11) * tx;
+            float val = (top * (1.0f - ty) + bot * ty) / 255.0f;
+            if (k < 3) rgb[k] = val; else a = val;
+        }
+    }
+    out_rgb[0] = rgb[0]; out_rgb[1] = rgb[1]; out_rgb[2] = rgb[2];
+    if (out_a) *out_a = a;
+}
+
 void gm_raster_triangle_tex(gm_raster *r, const gm_tex *t,
                             const gm_real *p0, const gm_real *p1, const gm_real *p2,
                             const gm_real *uv0, const gm_real *uv1, const gm_real *uv2,

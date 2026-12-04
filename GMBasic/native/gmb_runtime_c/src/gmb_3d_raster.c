@@ -74,14 +74,17 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
             {
                 float u = (b0 * uv[0][0] * iw[0] + b1 * uv[1][0] * iw[1] + b2 * uv[2][0] * iw[2]) / iws;
                 float v = (b0 * uv[0][1] * iw[0] + b1 * uv[1][1] * iw[1] + b2 * uv[2][1] * iw[2]) / iws;
-                gm_real rgb[3];
-                gm_real a = 1.0;
-                gm_tex_sample(&tx, (gm_real)u, (gm_real)v, mat->bilinear, rgb, &a);
-                if (mat->masked && a <= 0.0) continue;  /* alpha-test */
-                tex_a = (float)a;
-                cr = (int)((gmb3d_clamp255((int)(rgb[0] * 255.0 + 0.5)) * mat->tint_r) / 255u);
-                cg = (int)((gmb3d_clamp255((int)(rgb[1] * 255.0 + 0.5)) * mat->tint_g) / 255u);
-                cb = (int)((gmb3d_clamp255((int)(rgb[2] * 255.0 + 0.5)) * mat->tint_b) / 255u);
+                /* Il kernel è tutto in float: si campiona con la variante float
+                 * (stesso wrap e stesso filtro). Il campionatore double resta
+                 * intatto e resta l'oracolo delle altre gambe. */
+                float rgb[3];
+                float a = 1.0f;
+                gm_tex_sample_f(&tx, u, v, mat->bilinear, rgb, &a);
+                if (mat->masked && a <= 0.0f) continue;  /* alpha-test */
+                tex_a = a;
+                cr = (int)((gmb3d_clamp255((int)(rgb[0] * 255.0f + 0.5f)) * mat->tint_r) / 255u);
+                cg = (int)((gmb3d_clamp255((int)(rgb[1] * 255.0f + 0.5f)) * mat->tint_g) / 255u);
+                cb = (int)((gmb3d_clamp255((int)(rgb[2] * 255.0f + 0.5f)) * mat->tint_b) / 255u);
             }
             else
             {
