@@ -1,0 +1,118 @@
+# .github/workflows/wasm.yml — gate della gamba wasm32-wasi (F9 del piano
+# `Piani/(open) - C99Native-Wasm32-Wasi-e-Gamba-GPM.md` §6).
+#
+# PERCHÉ ESISTE. Il wasm è nato con sonde manuali (`wasm_probe.sh`, `wasm_test_boot.sh`):
+# senza un gate in CI la prima regressione (runtime, emitter, tabella FFI, profilo core) non
+# si sarebbe vista. Questo workflow costruisce il driver C nativo e fa girare
+# `tools/sh/wasm_gate.sh --only dim,wasm`: 80 MiniTest fissi emessi, compilati per wasm,
+# linkati ed ESEGUITI con `node:wasi`, con confronto dell'`EXPECT`.
+#
+# COSA VERIFICA
+#   1. `gmbnative` si costruisce da zero dal checkout (build del compilatore C).
+#   2. Il runtime `gmb_runtime_c` + le nostre lib FFI compilano per wasm32-wasi e si
+#      archiviano (il gate usa un workdir NUOVO: nessun oggetto stantio).
+#   3. 80/80 MiniTest del campione fisso (`tools/sh/wasm_gate_samples.txt`) danno l'output
+#      identico all'oracolo. Il campione è deliberatamente testuale e senza FFI dinamica:
+#      copre math/bits/collections/constructs/conversions/datetime/exceptions/json/loops/
+#      misc/strings/types/trig/arrays.
+#   4. Igiene: `check_file_size.sh --quiet` (dimensione + escape BASIC).
+#
+# COSA NON VERIFICA (dichiarato, non nascosto)
+#   - Il gate `4gambe`/`ab` completo richiede gli harness C# (IL/PCode/VM-C) e il runtime
+#     nativo: in CI si gira `--only dim,wasm`. In locale `tools/sh/wasm_gate.sh` fa TUTTI i
+#     gate (incluso A/B `cc` vs `zig cc`).
+#   - Il closure LLM (`--require-llm`): richiede le guardie `__wasm32__` in LLMEnv, che
+#     vivono in un commit LLMEnv separato. Il report scrive `llm=<stato>`; quando LLMEnv
+#     pubblicato le contiene, si aggiunge `--require-llm`.
+#   - Windows: fuori perimetro (runtime POSIX), come `ffi.yml`/`libs.yml`.
+#
+# SEGRETI/VARIABILI: `LLMENV_REPO` (variable, es. `c-vision/LLMEnv`) è necessario perché
+# `gmb_compiler_c` include LLMEnv (MoE/model compiler) già in configure.
+name: wasm
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "wasm-*"
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: gate wasm ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: osx-arm64
+            os: macos-14
+    runs-on: ${{ matrix.os }}
+    env:
+      LLMENV: ${{ github.workspace }}/LLMEnv
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: checkout LLMEnv
+        if: ${{ vars.LLMENV_REPO != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.LLMENV_REPO }}
+          path: LLMEnv
+
+      - name: LLMEnv presente? (errore chiaro)
+        run: |
+          if [ -z "${LLMENV:-}" ] || [ ! -d "$LLMENV" ]; then
+            echo "::error::LLMEnv non trovato: imposta la variable LLMENV_REPO (es. c-vision/LLMEnv)." >&2
+            exit 1
+          fi
+
+      - name: dipendenze (cmake, xz)
+        run: |
+          command -v cmake >/dev/null 2>&1 || brew install cmake
+          command -v xz    >/dev/null 2>&1 || brew install xz
+
+      - name: toolchain zig (versione dichiarata da tools/sh/zigcc.sh)
+        run: |
+          ZV="$(sed -n 's/^ZIG_VERSION="\([^"]*\)".*/\1/p' tools/sh/zigcc.sh)"
+          case "$RUNNER_ARCH" in
+            ARM64) ZA=aarch64-macos ;;
+            X64)   ZA=x86_64-macos ;;
+            *) echo "::error::architettura runner non gestita: $RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          [ -n "$ZV" ] || { echo "::error::ZIG_VERSION non trovata in tools/sh/zigcc.sh" >&2; exit 1; }
+          curl -fsSL "https://ziglang.org/download/${ZV}/zig-${ZA}-${ZV}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
+          mkdir -p "$RUNNER_TEMP/zig"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/zig/zig" version
+
+      - name: build driver gmbnative
+        run: |
+          cmake -S GMBasic/native/gmb_compiler_c -B GMBasic/native/gmb_compiler_c/build \
+            -DCMAKE_BUILD_TYPE=Release
+          cmake --build GMBasic/native/gmb_compiler_c/build --target gmbnative -j 4
+          test -x bin/gmbnative
+          bin/gmbnative --version 2>/dev/null || true
+
+      - name: LLMEnv FetchContent (pcre2/cJSON/sds, per il closure LLM wasm)
+        run: cmake -S LLMEnv/LLMToken -B LLMEnv/build-llmtoken -DCMAKE_BUILD_TYPE=Release
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: node:wasi disponibile
+        run: node --version
+
+      - name: gate wasm (dim + 80 MiniTest su node:wasi)
+        run: bash tools/sh/wasm_gate.sh --only dim,wasm
+
+      - name: report del gate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasm-gate-${{ matrix.rid }}
+          path: tools/reports/wasm_gate.tsv
+          if-no-files-found: warn
