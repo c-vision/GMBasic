@@ -62,7 +62,7 @@ inc_flags() {
     INC+=(-I "$LLM/LLMCodec/include" -I "$LLM/LLMJinja" -I "$LLM/LLMEngine/moe/include"
       -I "$LLM/LLMEngine/asr/include" -I "$LLM/LLMEngine/mlx" -I "$LLM/LLMEngine/include"
       -I "$LLM/LLMEngine/Options" -I "$LLM/LLMEngine/plugin" -I "$LLM/LLMDesc"
-      -I "$LLM/LLMToken/include")
+      -I "$LLM/LLMToken/include" -I "$LLM/LLMToken")
   fi
 }
 
@@ -124,7 +124,10 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
 # un cross di terze parti o una primitiva che WASI preview1 non ha. Restano fuori dal profilo
 # (il programma che ne ha bisogno non è un programma testuale portabile), quindi si escludono
 # QUI — così il conteggio del profilo è onesto (0 fallimenti) e la ragione è scritta una volta.
-#   gmb_distill        LLM (`llmtoken.h`) — engine fuori profilo
+#   gmb_distill        NON PIU' ESCLUSO (F4c): con il closure LLM nel profilo (llmtoken/pcre2)
+#                      compila e si archivia come gli altri moduli core. `dlopen` esiste in
+#                      wasi-libc e restituisce NULL: il sample di distillazione riporta la
+#                      capacita' assente a runtime, non un finto successo.
 #   gmb_ipc_client     spawn di processo (`posix_spawn`/`pipe`/`waitpid`, `getrusage`)
 #   gmb_memory         sqlite3 (`sqlite3.h`; l'amalgama non è nel repo, solo l'header)
 #   gmb_orchestration  sqlite3
@@ -135,7 +138,7 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
 #   gmb_pkg_ecdsa      OpenSSL (`openssl/evp.h`, non cross-compilato)
 #   gmb_pkg_ed25519    OpenSSL
 # Le singole voci sono nomi di FILE esatti (`\.c`): nessun prefisso condiviso con moduli core.
-WASM_EXCLUDE="$WASM_EXCLUDE|gmb_distill\\.c|gmb_ipc_client\\.c|gmb_memory\\.c|gmb_orchestration\\.c|gmb_vectordb\\.c|gmb_moestream\\.c|gmb_msg\\.c|gmb_observe_sources\\.c|gmb_pkg_ecdsa\\.c|gmb_pkg_ed25519\\.c"
+WASM_EXCLUDE="$WASM_EXCLUDE|gmb_ipc_client\\.c|gmb_memory\\.c|gmb_orchestration\\.c|gmb_vectordb\\.c|gmb_moestream\\.c|gmb_msg\\.c|gmb_observe_sources\\.c|gmb_pkg_ecdsa\\.c|gmb_pkg_ed25519\\.c"
 # moduli core che il filtro per nome classificherebbe UI (piano §1.4)
 # `gmb_ui_gfx.c` è la TABELLA dell'interfaccia grafica (una variabile core, vuota
 # finché il modulo UI non la installa): il filtro la scarta per il prefisso `gmb_ui_`,
@@ -147,8 +150,6 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_distill\\.c|gmb_ipc_client\\.c|gmb_memory\\.c|gm
 # `gmb_brains.c` è la RISOLUZIONE dei cervelli (vendor → exe → brainsDir → cache): il filtro
 # la scarta perché `gmb_brain` è un PREFISSO e combacia con `gmb_brains`; il file però non
 # tocca SQLite ed è ciò che il motore grafo usa per trovare il JSON di un cervello (F8b).
-WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c gmb_input_feeder.c'
-
 WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c gmb_input_feeder.c'
 
 # --- closure LLM (MODEL COMPILER) per wasm ---------------------------------

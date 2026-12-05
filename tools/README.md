@@ -57,7 +57,7 @@ the cast emitted by the C generator (any width difference makes `wasm-ld` build 
 
 | tool | one-line use | what it does |
 |---|---|---|
-| `sh/wasm_test_boot.sh` | `bash tools/sh/wasm_test_boot.sh [--no-oracle] <workdir> <file.bas> [args…]` | the canonical 5 steps (emit, table, runtime, link, run). With an `EXPECT` it compares and prints `=> PARI`; a program that uses the GPM prints `NON SUPPORTATO (atteso)` (see below); `--no-oracle` runs and propagates the program's exit code. A signature mismatch that involves the FFI table exits **5** instead of trapping later |
+| `sh/wasm_test_boot.sh` | `bash tools/sh/wasm_test_boot.sh [--no-oracle] [--preopen <guest>=<host>]… <workdir> <file.bas> [args…]` | the canonical 5 steps (emit, table, runtime, link, run). With an `EXPECT` it compares and prints `=> PARI`; a program that uses the GPM prints `NON SUPPORTATO (atteso)` (see below); `--no-oracle` runs and propagates the program's exit code. A signature mismatch that involves the FFI table exits **5** instead of trapping later. A program declares its own WASI mounts with `' WASM PREOPEN: <guest>=<host>` in the header (host relative to the repo root); the CLI `--preopen` wins on the same guest, so no requirement lives only in the tool |
 | `sh/wasm_ffi_thunk_gen.sh` | `bash tools/sh/wasm_ffi_thunk_gen.sh <emitted.c> <lib families> <root>` | generates `ffimap.c` **from the emitted C** (never a hand-written list): for every `gmb_ffi_dl_sym` call it emits a thunk with the cast signature and converts each argument to the real type |
 | `sh/wasm_ffi_signature.sh` | `bash tools/sh/wasm_ffi_signature.sh <symbol> [<cast params>]` | the **true** prototype of a symbol, normalized for wasm (i32 is `int/long`, i64 is `int64_t`), looked up in the lib headers then in the definitions; the optional 2nd argument disambiguates same-name symbols across libs by arity |
 | `sh/wasm_ffi_battery.sh` | `bash tools/sh/wasm_ffi_battery.sh <workdir> [files…]` | PASS / KO / SKIP driver over the MiniTests that have an `EXPECT` (default families: `stats finance bits`) |
@@ -96,6 +96,22 @@ pay nothing. `wasm_test_boot.sh` recognises that marker and reports
 `NON SUPPORTATO (atteso) … (codice N)`; `wasm_probe.sh run` counts it as `UNSUP`. The native legs
 are untouched at the token level (the host preprocessed output of `gmb_core.c` is byte-identical
 before/after). The real fix — resuming via error polling instead of `longjmp` — is F4b.
+
+**Error profile (F4b/F4c).** Under `--profile core` the emitter no longer relies on `longjmp`:
+every statement is followed by a pending-error poll, and `ON ERROR GOTO`, `TRY/CATCH` and
+`RESUME NEXT` work per procedure (`resume_next_statement`, `division_by_zero`, `resume_backward`
+are **PARI** on wasm). `RESUME NEXT` with the handler placed **before** the failing statements
+jumps to an end-of-procedure dispatch block built from *all* resume points (the earlier inline
+`switch` could only see points belonging to statements that cannot fail — it looped). The branch is
+core-only: `--profile full` is byte-identical to no flag.
+
+**LLM on wasm (F4c).** `LLM MODEL CONVERT` is an inline builtin, so the core profile carries the
+model-compiler closure: `wasm_probe.sh runtime-lib` compiles `llmmodelio_model/imatrix/infer/
+tokenizer`, the PUL quant encoders (`iq2_xxs`, `iq4_xs`, `moe_quant`), `llmcodec`, `llmtoken`,
+`llmdesc` and their third parties (`pcre2`, `sds`, `cJSON`, resolved by glob under
+`LLMEnv/build*/_deps` — never a versioned path; if they are missing the closure is skipped and
+said so in `llm.status`). The objects go to `libgmb_llm_wasm.a` and into the merge archive with a
+fingerprint, so `on_error_goto_forward` / `on_error_label_in_function` link and run **PARI**.
 
 **Static FFI loader (F6).** There is no `dlopen` on wasm, and on wasm the whole called code is
 already in the process, so the loader is a generated `name → pointer` table:
