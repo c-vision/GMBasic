@@ -1793,6 +1793,15 @@ target_link_libraries(gmb_gfx_design_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_gfx_design_selfcheck PRIVATE include)
 add_test(NAME gmb_gfx_design_selfcheck COMMAND gmb_gfx_design_selfcheck)
 
+# Stati del puntatore (riposo/hover/pressed) su chip e widget per ogni preset di tema:
+# stati distinti (regressione qbasic: hover e press sullo stesso colore) e riposo invariato.
+add_executable(gmb_ui_hover_states_selfcheck tests/gmb_ui_hover_states_selfcheck.c)
+target_link_libraries(gmb_ui_hover_states_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_ui_hover_states_selfcheck PRIVATE include)
+add_test(NAME gmb_ui_hover_states_selfcheck COMMAND gmb_ui_hover_states_selfcheck)
+# disegna su una superficie offscreen: nessuna finestra durante ctest/CI
+set_tests_properties(gmb_ui_hover_states_selfcheck PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+
 # P7 blocco 6: DRAW con S (scala in quarti) e A (rotazione), su canvas offscreen.
 add_executable(gmb_gfx_draw_selfcheck tests/gmb_gfx_draw_selfcheck.c)
 target_link_libraries(gmb_gfx_draw_selfcheck PRIVATE gmb_runtime)
