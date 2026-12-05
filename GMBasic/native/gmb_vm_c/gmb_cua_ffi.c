@@ -130,7 +130,7 @@ const char* ofx_browser_auth(const char* op, const char* name)
  * memorizzata in una cache per-thread keyed su (kind,pattern,path), così n+1 chiamate
  * non rieseguono la scansione n volte. */
 typedef struct { gmb_string_t* a; gmb_int_t n; char* key; } cua_grep_cache_t;
-static GMB_CUA_TLS cua_grep_cache_t g_grep;
+static GMB_FFI_TLS cua_grep_cache_t g_grep;
 
 static void cua_grep_clear(void)
 {
