@@ -441,6 +441,9 @@ GMB_DB_API int      gmb_db_isam_go(int64_t h, int recno);
 GMB_DB_API int      gmb_db_isam_skip(int64_t h, int n);
 GMB_DB_API int      gmb_db_isam_seek(int64_t h, const char* key);
 GMB_DB_API int      gmb_db_isam_eof(int64_t h);
+/* Lettura in BLOCCHI (prototipo): fino a maxRecs record dal cursore in un buffer,
+ * campi 0x1F / record 0x1E. Ritorna il numero di record, *bytes i byte scritti. */
+GMB_DB_API int      gmb_db_isam_get_block(int64_t h, char* out, int cap, int maxRecs, int* bytes);
 GMB_DB_API int      gmb_db_isam_found(int64_t h);
 GMB_DB_API int      gmb_db_isam_flock(int64_t h);
 GMB_DB_API int      gmb_db_isam_funlock(int64_t h);

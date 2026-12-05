@@ -2269,9 +2269,6 @@ static BPlusInsertResult BPlusLeaf_SplitAndPromote(BPlusTreeManager* self, BPlus
     int right = leaf->KeyCount - splitIndex, i;
     BPlusInsertResult r;
     int64_t originalNext = leaf->NextLeafOffset;
-    /* TEMP DEBUG: con inserimenti in ordine crescente lo split avviene SEMPRE sull'ultima
-     * foglia (originalNext == -1). Un valore diverso significa che la catena era già
-     * rotta: si stampa il primo caso per trovare il percorso che la corrompe. */
     BPlusNode_EnsureKeys(sibling, right);
     for (i = 0; i < right; i++) {
         int src = splitIndex + i;
@@ -3446,34 +3443,82 @@ void BPlusTreeManager_ReloadRootFromHeader(BPlusTreeManager* self)
     self->rootNodeOffset = (r == 0) ? -1 : r;
 }
 
+/* Set di offset (open addressing) per la riparazione dopo lo spostamento dell'heap:
+ * prima la BFS usava queue[1024]/seen[1024] FISSI e oltre 1024 pagine (≈98k record)
+ * smetteva di visitare le pagine in eccesso, lasciandone i NextLeafOffset/Children/
+ * Recs ai VECCHI offset: la catena delle foglie puntava a pagine pre-relocation
+ * (bug deterministico >~98k record, scansione che "gira"). */
+typedef struct { int64_t* keys; uint8_t* used; size_t cap, n; } ptrset_t;
+
+static int ptrset_init(ptrset_t* s, size_t cap)
+{
+    size_t c = 64;
+    while (c < cap * 2) c <<= 1;
+    s->keys = (int64_t*)malloc(c * sizeof(int64_t));
+    s->used = (uint8_t*)calloc(c, 1);
+    s->cap = c;
+    s->n = 0;
+    return s->keys && s->used;
+}
+static void ptrset_free(ptrset_t* s) { free(s->keys); free(s->used); s->keys = NULL; s->used = NULL; s->cap = s->n = 0; }
+static int ptrset_add(ptrset_t* s, int64_t k)
+{
+    size_t mask = s->cap - 1, i;
+    if ((s->n + 1) * 10 >= s->cap * 7) { /* grow al 70% */
+        ptrset_t g;
+        size_t j;
+        if (!ptrset_init(&g, s->cap)) return 0;
+        for (j = 0; j < s->cap; j++)
+            if (s->used[j]) ptrset_add(&g, s->keys[j]);
+        ptrset_free(s);
+        *s = g;
+        mask = s->cap - 1;
+    }
+    i = (size_t)((uint64_t)k * 11400714819323198485ull) & mask;
+    while (s->used[i]) {
+        if (s->keys[i] == k) return 0; /* già presente */
+        i = (i + 1) & mask;
+    }
+    s->used[i] = 1;
+    s->keys[i] = k;
+    s->n++;
+    return 1;
+}
+
 int BPlusTreeManager_RepairPointersAfterHeapMove(BPlusTreeManager* self,
                                                  int64_t heapStart, int64_t heapEnd, int64_t delta)
 {
-    int64_t queue[1024];
-    int64_t seen[1024];
-    int qh = 0, qt = 0, nseen = 0;
-    if (!self) return GMB_DB_ERR;
+    int64_t* queue = NULL;
+    size_t qcap = 0, qn = 0, qh = 0;
+    ptrset_t seen;
+    int rc = GMB_DB_OK;
+    if (!self || delta == 0 || heapEnd <= heapStart) return GMB_DB_OK;
     IsamLruCache_Clear(self->nodeCache);
+    self->lastLocatedLeaf = -1; /* l'offset memorizzato non è più valido dopo lo spostamento */
     if (self->rootNodeOffset < 0) return GMB_DB_OK;
-    queue[qt++] = self->rootNodeOffset;
-    while (qh < qt) {
+    if (!ptrset_init(&seen, 64)) return GMB_DB_ERR;
+    qcap = 64;
+    queue = (int64_t*)malloc(qcap * sizeof(int64_t));
+    if (!queue) { ptrset_free(&seen); return GMB_DB_ERR; }
+    if (ptrset_add(&seen, self->rootNodeOffset)) queue[qn++] = self->rootNodeOffset;
+    while (qh < qn) {
         int64_t off = queue[qh++];
-        BPlusNode* node;
-        int s, dup = 0, i;
-        for (s = 0; s < nseen; s++) {
-            if (seen[s] == off) { dup = 1; break; }
-        }
-        if (dup) continue;
-        if (nseen < 1024) seen[nseen++] = off;
-        node = BPlusTreeManager_LoadNode(self, off);
+        BPlusNode* node = BPlusTreeManager_LoadNode(self, off);
+        int i;
         if (!node) continue;
         node->NodeOffset = off;
         if (!node->IsLeaf) {
             for (i = 0; i < node->ChildCount; i++) {
                 if (node->Children[i] >= heapStart && node->Children[i] < heapEnd)
                     node->Children[i] += delta;
-                if (node->Children[i] >= heapStart && qt < 1024)
-                    queue[qt++] = node->Children[i];
+                if (node->Children[i] >= heapStart && ptrset_add(&seen, node->Children[i])) {
+                    if (qn == qcap) {
+                        int64_t* nq = (int64_t*)realloc(queue, qcap * 2 * sizeof(int64_t));
+                        if (!nq) { rc = GMB_DB_ERR; goto done; }
+                        queue = nq; qcap *= 2;
+                    }
+                    queue[qn++] = node->Children[i];
+                }
             }
         } else {
             if (node->NextLeafOffset >= heapStart && node->NextLeafOffset < heapEnd)
@@ -3487,12 +3532,21 @@ int BPlusTreeManager_RepairPointersAfterHeapMove(BPlusTreeManager* self,
                         node->Recs[i][r] += delta;
                 }
             }
-            if (node->NextLeafOffset >= heapStart && qt < 1024)
-                queue[qt++] = node->NextLeafOffset;
+            if (node->NextLeafOffset >= heapStart && ptrset_add(&seen, node->NextLeafOffset)) {
+                if (qn == qcap) {
+                    int64_t* nq = (int64_t*)realloc(queue, qcap * 2 * sizeof(int64_t));
+                    if (!nq) { rc = GMB_DB_ERR; goto done; }
+                    queue = nq; qcap *= 2;
+                }
+                queue[qn++] = node->NextLeafOffset;
+            }
         }
         BPlusTreeManager_SaveNode(self, node);
     }
-    return GMB_DB_OK;
+done:
+    free(queue);
+    ptrset_free(&seen);
+    return rc;
 }
 
 

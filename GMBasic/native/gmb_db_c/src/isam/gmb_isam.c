@@ -527,6 +527,32 @@ int gmb_db_isam_sync_relations(int64_t parent)
     return rc;
 }
 
+/* Formatta il campo `idx` di un record già letto in `vals`. Unico punto di
+ * formattazione: lo usano gmb_db_isam_read (campo singolo) e gmb_db_isam_get_block
+ * (record interi in blocco), così il testo è identico. */
+static void isam_format_field(gmb_handle_t* hh, IsamFieldValue* vals, int idx, char* buf, int cap)
+{
+    if (!buf || cap <= 0) return;
+    buf[0] = 0;
+    if (isam_is_text(&hh->u.isam.fields[idx])) {
+        const char* src = vals[idx].textOut ? vals[idx].textOut : "";
+        strncpy(buf, src, (size_t)cap - 1);
+        buf[cap - 1] = 0;
+        gmb_db_trim_field(buf);
+    } else if (strcmp(hh->u.isam.fields[idx].DataTypeCode, "CurrencyType") == 0) {
+        /* CURRENCY: i64 scalato ×10^4 → testo decimale (trim zeri finali, parità IL/C#). */
+        int len;
+        snprintf(buf, (size_t)cap, "%.4f", (double)vals[idx].i64 / 10000.0);
+        len = (int)strlen(buf);
+        while (len > 0 && buf[len - 1] == '0') buf[--len] = 0;
+        if (len > 0 && buf[len - 1] == '.') buf[--len] = 0;
+    } else if (IsamField_IsFloat(&hh->u.isam.fields[idx])) {
+        IsamField_FormatFloat(&hh->u.isam.fields[idx], vals[idx].i64, buf, cap);
+    } else {
+        snprintf(buf, (size_t)cap, "%lld", (long long)vals[idx].i64);
+    }
+}
+
 int gmb_db_isam_read(int64_t h, int field_idx, char* buf, int cap)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
@@ -545,24 +571,63 @@ int gmb_db_isam_read(int64_t h, int field_idx, char* buf, int cap)
         text[i][0] = 0;
     }
     if (Engine_GetCurrent(hh->u.isam.engine, vals, n, &meta) != GMB_DB_OK) return GMB_DB_ERR;
-    if (isam_is_text(&hh->u.isam.fields[field_idx])) {
-        const char* src = vals[field_idx].textOut ? vals[field_idx].textOut : "";
-        strncpy(buf, src, (size_t)cap - 1);
-        buf[cap - 1] = 0;
-        gmb_db_trim_field(buf);
-    } else if (strcmp(hh->u.isam.fields[field_idx].DataTypeCode, "CurrencyType") == 0) {
-        /* CURRENCY: i64 scalato ×10^4 → testo decimale (trim zeri finali, parità IL/C#). */
-        int len;
-        snprintf(buf, (size_t)cap, "%.4f", (double)vals[field_idx].i64 / 10000.0);
-        len = (int)strlen(buf);
-        while (len > 0 && buf[len - 1] == '0') buf[--len] = 0;
-        if (len > 0 && buf[len - 1] == '.') buf[--len] = 0;
-    } else if (IsamField_IsFloat(&hh->u.isam.fields[field_idx])) {
-        IsamField_FormatFloat(&hh->u.isam.fields[field_idx], vals[field_idx].i64, buf, cap);
-    } else {
-        snprintf(buf, (size_t)cap, "%lld", (long long)vals[field_idx].i64);
-    }
+    isam_format_field(hh, vals, field_idx, buf, cap);
     return GMB_DB_OK;
+}
+
+/* ── Lettura in BLOCCHI ────────────────────────────────────────────────────────
+ * `ISAM GETBLOCK`/scan in blocco (prototipo, API del motore C): legge fino a
+ * `maxRecs` record dal cursore DESCIVENDO UNA SOLA VOLTA il record e formattando
+ * TUTTI i campi per record (la GET per campo rifà Engine_GetCurrent — lettura e
+ * parsing dell'intero record — per OGNI campo).
+ * Formato del blocco: campi separati da 0x1F, record da 0x1E, NUL finale.
+ * Avanza il cursore. Ritorna il numero di record; *bytes = byte scritti (senza NUL).
+ * Se il primo record non entra in `cap` ritorna GMB_DB_ERR; se non entra un record
+ * successivo si ferma PRIMA di consumarlo (il chiamante riprende dal cursore). */
+int gmb_db_isam_get_block(int64_t h, char* out, int cap, int maxRecs, int* bytes)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    IsamFieldValue vals[GMB_DB_MAX_FIELDS];
+    char text[GMB_DB_MAX_FIELDS][256];
+    RecordMetadata meta;
+    int n, i, recs = 0, pos = 0;
+    if (bytes) *bytes = 0;
+    if (!hh || !hh->u.isam.engine || !out || cap <= 1) return GMB_DB_ERR;
+    n = hh->u.isam.schema.FieldCount;
+    if (n <= 0 || n > GMB_DB_MAX_FIELDS) return GMB_DB_ERR;
+    if (maxRecs <= 0) maxRecs = 1;
+    while (recs < maxRecs && !gmb_db_isam_eof(h)) {
+        char rec[8192];
+        int rp = 0;
+        memset(vals, 0, sizeof(vals));
+        for (i = 0; i < n; i++) {
+            if (!isam_is_text(&hh->u.isam.fields[i])) continue;
+            vals[i].textOut = text[i];
+            vals[i].textOutCap = (int)sizeof(text[i]);
+            text[i][0] = 0;
+        }
+        if (Engine_GetCurrent(hh->u.isam.engine, vals, n, &meta) != GMB_DB_OK) break;
+        for (i = 0; i < n; i++) {
+            char field[512];
+            int flen;
+            isam_format_field(hh, vals, i, field, (int)sizeof(field));
+            flen = (int)strlen(field);
+            if (rp + flen + 2 > (int)sizeof(rec)) break; /* record oltre il buffer: tronca i campi? no, esci */
+            if (i) rec[rp++] = '\x1f';
+            memcpy(rec + rp, field, (size_t)flen);
+            rp += flen;
+        }
+        if (recs == 0 && pos + rp + 2 > cap) return GMB_DB_ERR;
+        if (pos + rp + 2 > cap) break; /* non entra: non consumare questo record */
+        if (recs) out[pos++] = '\x1e';
+        memcpy(out + pos, rec, (size_t)rp);
+        pos += rp;
+        recs++;
+        if (Engine_Skip(hh->u.isam.engine, 1) != GMB_DB_OK) break;
+    }
+    out[pos] = 0;
+    if (bytes) *bytes = pos;
+    return recs;
 }
 
 /* Tipo del campo ISAM i-esimo, nella stessa convenzione a singolo carattere di
