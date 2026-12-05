@@ -33,10 +33,6 @@ public static class RuntimeFilterParser
     public static Expr? Parse(string? condition)
     {
         if (string.IsNullOrWhiteSpace(condition)) return null;
-        // Stessa normalizzazione dei filtri runtime: `ID = 'A2'` (idioma SQL) -> `ID = "A2"`,
-        // perché in BASIC l'apice singolo apre un commento e il parser scarterebbe la
-        // condizione (o la troncherebbe) trattandola come "nessun filtro".
-        condition = Basic.Databases.Rdd.RuntimeExpressionEvaluator.NormalizeQuotes(condition);
         try
         {
             var line = new SourceLine(0, condition, 1, condition);
