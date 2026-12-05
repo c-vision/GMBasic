@@ -16,10 +16,10 @@
 ' Geometria: 45 mattoni (9x5, ognuno corpo + pannello frontale) + pavimento +
 ' pareti + fondo + racchetta col filo + palla + neon + strisce del pavimento.
 ' Tutto è un oggetto SCENE, in ordine di dichiarazione. I mattoni sono gia' in
-' quota: la luce per pixel usa le coordinate del mesh, e un oggetto spostato con
-' OBJPOS resterebbe illuminato come se fosse all'origine. Si spengono con
-' `SCENE OBJSHOW o, off`; racchetta e palla si spostano con `SCENE OBJPOS o, x, y, z, yaw`
-' — la collisione è in BASIC, il motore disegna.
+' quota e non si muovono, quindi si dichiarano una volta sola; solo racchetta e
+' palla passano per `SCENE OBJPOS o, x, y, z, yaw` e la luce per pixel li segue
+' nel mondo. I mattoni si spengono con `SCENE OBJSHOW o, off`; la collisione è in
+' BASIC, il motore disegna.
 '
 ' Per giocarci davvero: `LIVE = 1` e `SCREEN 12, 1280, 720, 32` al posto del
 ' canvas (l'input legge JOY.MASK(0): bit 4 = sinistra, bit 8 = destra). Con
@@ -27,7 +27,7 @@
 ' due versioni si confrontano con lo stesso `SCENE.HASH()`.
 '
 ' Non scrive file: l'esito è il riepilogo a video.
-'   tools/sh/gmb_c99native_run.sh Samples3D/Arkanoid3D.bas
+'   tools/sh/gmb_c99native_run.sh ../shared/samples/3d/Arkanoid3D.bas
 
 IMPORT SCENE
 IMPORT GRAPHICS
@@ -117,11 +117,9 @@ SUB Main()
       ' Due oggetti per mattone: corpo e pannello chiaro sulla faccia frontale.
       ' È il pannello che fa leggere lo spessore: la sola tinta piatta, anche
       ' spessa, resta un rettangolo colorato.
-      ' Geometria già alla quota definitiva, SENZA OBJPOS: la luce per pixel si
-      ' valuta sulle coordinate del mesh, quindi un oggetto spostato con OBJPOS
-      ' resta illuminato come se fosse all'origine e la lampada della palla lo
-      ' ignora (misurato: 0 pixel cambiati spegnendo la lampada). Un BOX in quota
-      ' invece si accende.  Luce base 180 e non 235: la lampada si somma alla base
+      ' Geometria già alla quota definitiva, SENZA OBJPOS: i mattoni non si muovono,
+      ' quindi si dichiarano una volta sola e la collisione in BASIC lavora sulle
+      ' loro quote fisse. Luce base 180 e non 235: la lampada si somma alla base
       ' e si ferma a 255, quindi su un mattone già a 235 non aveva spazio.
       SCENE OBJECT kr, kg, kb, 0, 180
       SCENE BOX cx - BW, cy - BH, ZB - ZTH, cx + BW, cy + BH, ZB + ZTH
