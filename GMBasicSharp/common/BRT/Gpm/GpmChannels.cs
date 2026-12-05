@@ -108,23 +108,49 @@ public sealed class ChannelInfo
         }
     }
 
-    /// <summary>Prova a inviare. Se il buffer non e' pieno, accoda.</summary>
+    /// <summary>Prova a inviare SENZA parcheggiare. Canale cap 0 (unbuffered Go): riesce solo
+    /// se un receiver REALE è già in attesa — handoff diretto del valore + wake. Un beacon di
+    /// GO SELECT non è "pronto" per un tentativo non bloccante (parità C99Native trysend: la
+    /// consegna al beacon richiede di parcheggiare il mittente, cosa che fa la fase di park).
+    /// Buffer (cap&gt;0) invariato.</summary>
     public bool TrySend(object? value)
     {
         lock (_lock)
         {
             if (_closed) return false; // Go: send su chiuso fallisce (panic nel park path).
-            if (_buffer.Count >= (Capacity > 0 ? Capacity : 1)) return false;
+            if (Capacity == 0)
+            {
+                if (!TryPeekRealReceiver(out var rcv)) return false;
+                DeliverToReceiver(rcv, value);
+                rcv.TryWake(null); // il receiver era parcheggiato: sveglialo
+                return true;
+            }
+            if (_buffer.Count >= Capacity) return false;
             _buffer.Enqueue(value);
             return true;
         }
     }
 
-    /// <summary>Prova a ricevere. Se il buffer non e' vuoto, preleva.</summary>
+    /// <summary>Prova a ricevere. Buffer non vuoto → preleva. Canale cap 0: preleva
+    /// direttamente il valore di un sender REALE in attesa (handoff, parità Go recvq←sendq),
+    /// ne segna la consegna e lo sveglia; senza sender il tentativo fallisce. Un beacon di
+    /// GO SELECT non è pronto in un tentativo non bloccante (C99Native tryrecv).</summary>
     public bool TryReceive(out object? value)
     {
         lock (_lock)
         {
+            if (Capacity == 0)
+            {
+                if (TryPeekRealSender(out var snd))
+                {
+                    value = snd.Value;
+                    CompleteSenderHandoff(snd);
+                    snd.TryWake(null); // il sender era parcheggiato: sveglialo
+                    return true;
+                }
+                value = null;
+                return false; // nessun sender: SELECT lo tratta come non-pronto.
+            }
             if (_buffer.TryDequeue(out value))
             {
                 // Bug pre-esistente (esposto dal run-to-suspend del v2): liberare uno slot deve
@@ -150,6 +176,19 @@ public sealed class ChannelInfo
     {
         lock (_lock)
         {
+            if (Capacity == 0)
+            {
+                if (TryDequeueActiveSender(out var snd0))
+                {
+                    value = snd0.Value;
+                    CompleteSenderHandoff(snd0);
+                    wokenSenderTask = snd0.Task;
+                    return true;
+                }
+                value = null;
+                wokenSenderTask = null;
+                return false;
+            }
             if (_buffer.TryDequeue(out value))
             {
                 if (TryDequeueActiveSender(out var snd))
@@ -166,13 +205,24 @@ public sealed class ChannelInfo
     }
 
     /// <summary>Invio per GO SELECT (fase di prova): come <see cref="TrySendOrPark"/> ma
-    /// SENZA registrarsi se il buffer è pieno. Se riesce, sveglia anche il receiver in
-    /// attesa. Atomico.</summary>
+    /// SENZA registrarsi se non c'è un receiver. Canale cap 0: consegna diretta a un receiver
+    /// in attesa (beacon compreso, che viene rivendicato). Atomico.</summary>
     public bool TrySendWake(object? value, out PCodeTask? wokenReceiverTask)
     {
         lock (_lock)
         {
-            if (_buffer.Count < (Capacity > 0 ? Capacity : 1))
+            if (Capacity == 0)
+            {
+                if (TryDequeueActiveReceiver(out var rcv0))
+                {
+                    DeliverToReceiver(rcv0, value);
+                    wokenReceiverTask = rcv0.Task;
+                    return true;
+                }
+                wokenReceiverTask = null;
+                return false;
+            }
+            if (_buffer.Count < Capacity)
             {
                 _buffer.Enqueue(value);
                 if (TryDequeueActiveReceiver(out var rcv))
@@ -223,7 +273,35 @@ public sealed class ChannelInfo
         {
             if (_closed)
                 throw new InvalidOperationException("send su canale chiuso");
-            if (_buffer.Count < (Capacity > 0 ? Capacity : 1))
+            if (Capacity == 0)
+            {
+                // Rendezvous Go: il SEND riesce solo se un receiver è già in attesa
+                // (handoff diretto); altrimenti il mittente si parcheggia col valore.
+                if (!HasActiveReceiver())
+                {
+                    ParkSender(senderEntry);
+                    wokenReceiver = null;
+                    return false;
+                }
+                // Se questo è un case SEND di una SELECT, rivendicalo PRIMA di consumare il
+                // receiver: se un altro case ha già vinto, non prelevare la controparte.
+                if (senderEntry.SelectCtx != null &&
+                    !senderEntry.SelectCtx.TrySetResult(senderEntry.CaseIndex, null))
+                {
+                    wokenReceiver = null;
+                    return false;
+                }
+                if (TryDequeueActiveReceiver(out var rcv0))
+                {
+                    DeliverToReceiver(rcv0, value);
+                    wokenReceiver = rcv0;
+                    return true;
+                }
+                ParkSender(senderEntry);
+                wokenReceiver = null;
+                return false;
+            }
+            if (_buffer.Count < Capacity)
             {
                 // Durante la registrazione multi-canale un altro case può vincere fra il check
                 // IsPending del chiamante e questo lock. Rivendica il SELECT PRIMA di mutare il
@@ -269,6 +347,47 @@ public sealed class ChannelInfo
     {
         lock (_lock)
         {
+            if (Capacity == 0)
+            {
+                // Rendezvous Go: la RECV riesce solo se un sender è già in attesa (handoff
+                // diretto); altrimenti il ricevente si parcheggia.
+                if (_closed)
+                {
+                    if (receiverEntry.SelectCtx != null)
+                        receiverEntry.SelectCtx.TrySetResult(receiverEntry.CaseIndex, null, closed: true);
+                    else
+                        receiverEntry.Registration?.TryComplete(() => receiverEntry.Task.PushRef(null));
+                    value = null;
+                    wokenSender = null;
+                    return true;
+                }
+                if (!HasActiveSender())
+                {
+                    ParkReceiver(receiverEntry);
+                    value = null;
+                    wokenSender = null;
+                    return false;
+                }
+                // Case RECV di una SELECT: rivendicalo PRIMA di consumare il sender.
+                if (receiverEntry.SelectCtx != null &&
+                    !receiverEntry.SelectCtx.TrySetResult(receiverEntry.CaseIndex, null))
+                {
+                    value = null;
+                    wokenSender = null;
+                    return false;
+                }
+                if (TryDequeueActiveSender(out var snd0))
+                {
+                    value = snd0.Value;
+                    CompleteSenderHandoff(snd0);
+                    wokenSender = snd0;
+                    return true;
+                }
+                ParkReceiver(receiverEntry);
+                value = null;
+                wokenSender = null;
+                return false;
+            }
             // Canale chiuso e buffer vuoto: receive restituisce subito ok=false (Go).
             // Se il buffer ha ancora elementi, vengono serviti PRIMA (Go: i valori buffered
             // restano ricevibili dopo la chiusura, poi ok=false).
@@ -333,7 +452,7 @@ public sealed class ChannelInfo
         }
     }
 
-    private bool TryDequeueActiveReceiver(out ChannelReceiverWaiter? entry)
+    private bool TryDequeueActiveReceiver([NotNullWhen(true)] out ChannelReceiverWaiter? entry)
     {
         while (_waitingReceivers.TryDequeue(out ChannelReceiverWaiter? item))
         {
@@ -372,6 +491,129 @@ public sealed class ChannelInfo
             }
         }
         entry = default!;
+        return false;
+    }
+
+    // ── Rendezvous cap 0 (parità Go / xfer_done C99Native) ──────────────────────────
+    // Per cap 0 non esiste buffer: il valore in transito vive SUL SENDER parcheggiato
+    // (ChannelSenderWaiter.Value). Un receiver che arriva lo preleva direttamente e segna
+    // ChannelHandoffDone sul sender (il suo retry non deve ritentare l'invio). Un sender che
+    // arriva con un receiver parcheggiato consegna il valore direttamente al receiver
+    // (ChannelHandoffDone + ChannelHandoffValue sul receiver) e lo sveglia; il retry del
+    // receiver consuma il valore senza ritentare la ricezione.
+
+    /// <summary>Consegna diretta del valore a un receiver parcheggiato: il valore resta
+    /// riservato al task (niente buffer) e il suo retry lo consumerà.</summary>
+    private static void DeliverToReceiver(ChannelReceiverWaiter entry, object? value)
+    {
+        entry.Task.ChannelHandoffDone = true;
+        entry.Task.ChannelHandoffValue = value;
+    }
+
+    /// <summary>Segna che un sender parcheggiato ha già consegnato il suo valore: il retry del
+    /// SEND deve solo considerare l'invio avvenuto, senza rispedire.</summary>
+    private static void CompleteSenderHandoff(ChannelSenderWaiter entry)
+    {
+        entry.Task.ChannelHandoffDone = true;
+        entry.Task.ChannelHandoffValue = null;
+    }
+
+    private void ParkSender(ChannelSenderWaiter entry)
+    {
+        if (entry.SelectCtx == null)
+        {
+            RemoveWaiter(entry.Task);
+            var registration = entry.Task.ReuseOrBeginWait(
+                PCodeWaitKind.Channel, () => RemoveWaiter(entry.Task));
+            entry = entry with { Registration = registration };
+        }
+        else
+        {
+            entry.Task.State = PCodeTaskState.Blocked;
+        }
+        _waitingSenders.Enqueue(entry);
+    }
+
+    private void ParkReceiver(ChannelReceiverWaiter entry)
+    {
+        if (entry.SelectCtx == null)
+        {
+            RemoveWaiter(entry.Task);
+            var registration = entry.Task.ReuseOrBeginWait(
+                PCodeWaitKind.Channel, () => RemoveWaiter(entry.Task));
+            entry = entry with { Registration = registration };
+        }
+        else
+        {
+            entry.Task.State = PCodeTaskState.Blocked;
+        }
+        _waitingReceivers.Enqueue(entry);
+    }
+
+    /// <summary>True se esiste un receiver attivo (reale Pending, o beacon di SELECT non
+    /// ancora rivendicato). Usato per decidere se un SEND cap 0 può consegnare subito.</summary>
+    private bool HasActiveReceiver()
+    {
+        foreach (var e in _waitingReceivers)
+        {
+            if (e.SelectCtx == null)
+            {
+                if (e.Registration == null || e.Registration.IsPending) return true;
+            }
+            else if (e.SelectCtx.IsPending) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Speculare a <see cref="HasActiveReceiver"/> sul lato sender.</summary>
+    private bool HasActiveSender()
+    {
+        foreach (var e in _waitingSenders)
+        {
+            if (e.SelectCtx == null)
+            {
+                if (e.Registration == null || e.Registration.IsPending) return true;
+            }
+            else if (e.SelectCtx.IsPending) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Preleva il primo receiver REALE attivo (scartando gli stantii) senza toccare i
+    /// beacon di SELECT: la variante non bloccante non può consegnare a un beacon senza
+    /// parcheggiare il mittente (parità C99Native trysend).</summary>
+    private bool TryPeekRealReceiver([NotNullWhen(true)] out ChannelReceiverWaiter? entry)
+    {
+        while (_waitingReceivers.Count > 0)
+        {
+            var head = _waitingReceivers.Peek();
+            if (head.SelectCtx != null) { entry = null; return false; }
+            _waitingReceivers.Dequeue();
+            if (head.Registration == null || head.Registration.IsPending)
+            {
+                entry = head;
+                return true;
+            }
+        }
+        entry = null;
+        return false;
+    }
+
+    /// <summary>Speculare a <see cref="TryPeekRealReceiver"/> sul lato sender.</summary>
+    private bool TryPeekRealSender([NotNullWhen(true)] out ChannelSenderWaiter? entry)
+    {
+        while (_waitingSenders.Count > 0)
+        {
+            var head = _waitingSenders.Peek();
+            if (head.SelectCtx != null) { entry = null; return false; }
+            _waitingSenders.Dequeue();
+            if (head.Registration == null || head.Registration.IsPending)
+            {
+                entry = head;
+                return true;
+            }
+        }
+        entry = null;
         return false;
     }
 

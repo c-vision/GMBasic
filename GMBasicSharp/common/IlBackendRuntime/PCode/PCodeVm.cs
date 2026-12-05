@@ -25,6 +25,12 @@ internal sealed class PCodeVm : IDisposable
     private readonly object _workersLock = new();
     private Thread[] _workers = [];
     private CancellationTokenSource? _workerCts;
+    private volatile bool _deadlockDetected;
+
+    /// <summary>True se il watchdog ha dichiarato un deadlock (tutti i task Blocked su attese
+    /// interne, nessun timer): il runner lo traduce in exit code NON-zero (parità C99Native,
+    /// exit 2) invece di lasciare il processo appeso e perdere lo stdout.</summary>
+    public bool DeadlockDetected => _deadlockDetected;
 
     /// <summary>Eccezioni non gestite di QUALUNQUE task (non solo _mainTask), raccolte per
     /// diagnostica — non cambia la semantica di propagazione esistente (vedi ExecutionException),
@@ -277,13 +283,18 @@ internal sealed class PCodeVm : IDisposable
             // timer reale è già pendente, il caso comune): overhead trascurabile, ma
             // basta a rilevare un programma completamente bloccato in pochi secondi
             // invece di restare appeso per sempre.
-            if (_scheduler.CheckDeadlock(NowMs()))
+            if (!_deadlockDetected && _scheduler.CheckDeadlock(NowMs()))
             {
                 Console.Error.WriteLine("fatal error: all goroutines are asleep - deadlock!");
                 Console.Error.WriteLine("[GMBASIC] nessun task puo' piu' fare progressi (nessun task runnable/in " +
                     "esecuzione, nessun timer in attesa) -- probabile SEND senza un RECEIVE corrispondente, o un " +
                     "WAIT su un WAITGROUP mai completato.");
-                _scheduler.RequestCancellation();
+                Console.Out.Flush();
+                _deadlockDetected = true;
+                // Nessun task potrà mai soddisfare queste attese: cancellale TUTTE (anche quelle
+                // cooperative interne, che RequestCancellation risparmia) così l'unwind drena e il
+                // run TERMINA invece di restare appeso (parità C99Native, exit 2).
+                _scheduler.CancelDeadlockedTasks();
             }
             var nextWake = _scheduler.EarliestSleepDeadline();
             var waitMs = nextWake == null

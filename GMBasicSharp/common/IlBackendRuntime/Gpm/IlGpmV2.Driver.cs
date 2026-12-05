@@ -460,6 +460,11 @@ namespace Basic.IlBackend.Gpm;
                         Console.Error.WriteLine("[GMBASIC] nessun task puo' piu' fare progressi (nessun task " +
                             "runnable/in esecuzione, nessun timer in attesa) -- probabile SEND senza un RECEIVE " +
                             "corrispondente, o un WAIT su un WAITGROUP mai completato.");
+                        Console.Out.Flush();
+                        // Un deadlock NON è un successo (prima l'exit restava 0): exit code
+                        // canonico 2, parità C99Native. Un eventuale RETURN/EXIT del task
+                        // principale non può più sovrascriverlo perché è bloccato.
+                        IlRuntime.SetProgramExitCode(2);
                     }
                     if (deadline.IsCancellationRequested || deadlockTriggered)
                     {

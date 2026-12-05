@@ -413,6 +413,16 @@ public sealed class PCodeTask
     public bool YieldRequested { get; set; }
     public bool CancellationRequested { get; set; }
     public bool CancellationUnwindStarted { get; set; }
+    /// <summary>Handoff diretto di un canale cap 0 (parità Go rendezvous; specchio di
+    /// <c>gmb_task.xfer_done</c> del runtime C99Native). Quando true, l'operazione di canale su
+    /// cui questo task era parcheggiato è già stata soddisfatta dalla controparte che ha
+    /// prelevato (SEND) o consegnato (RECEIVE) il valore: il retry dell'opcode/await DEVE
+    /// consumare questo stato e NON ritentare il trasferimento. Senza, un SEND già consegnato
+    /// ri-parchierebbe (deadlock) e un RECEIVE già servito perderebbe il valore.
+    /// <see cref="ChannelHandoffValue"/> porta il valore consegnato a un RECEIVE (null per un
+    /// SEND). Consumato (azzerato) dal retry, sotto il lock del canale o dello scheduler.</summary>
+    public bool ChannelHandoffDone { get; set; }
+    public object? ChannelHandoffValue { get; set; }
     public int LastProcessorIndex { get; internal set; } = -1;
     internal long RunnableSinceTimestamp { get; set; }
     private long _waitGeneration;
@@ -1465,6 +1475,30 @@ public sealed class PCodeScheduler : IDisposable
     {
         CancelTasks(GetTasks());
         CancelExternalOperations();
+    }
+
+    /// <summary>Cancellazione da DEADLOCK ACCERTATO dal watchdog (<see cref="CheckDeadlock"/>):
+    /// a differenza di <see cref="RequestCancellation"/>, che RISPARMIA le attese cooperative
+    /// interne (Channel/WaitGroup/Future/Select/Mutex/Once/Cond) perché di norma qualcuno le
+    /// soddisferà, qui il watchdog ha già stabilito che NESSUN task potrà mai soddisfarle.
+    /// Quindi vanno cancellate TUTTE, altrimenti i task restano Blocked per sempre,
+    /// <c>WaitForAllTasks</c> non ritorna e il processo resta appeso (difetto misurato: PCode
+    /// stampava il messaggio di deadlock ma non terminava). Cancellarle fa drenare l'unwind
+    /// (FINALLY) e terminare il run, come fa C99Native che esce subito con exit 2.</summary>
+    public void CancelDeadlockedTasks()
+    {
+        foreach (var task in GetTasks())
+        {
+            if (task.IsFinished) continue;
+            task.CancellationRequested = true;
+            task.PendingSelect?.Cancel();
+            task.PendingSelect = null;
+            task.CancelPendingWait();
+            task.SleepUntilMs = 0;
+            WakeTask(task);
+        }
+        CancelExternalOperations();
+        _timerChanged.Set();
     }
 
     /// <summary>Annulla una nursery implicita: root e tutti i discendenti GO, senza toccare

@@ -1234,11 +1234,13 @@ gmb_channel_t* gmb_channel_create(int capacity)
     c->header.kind = GMB_OBJ_CHANNEL;
     c->header.release_fn = channel_release_fn;
     pthread_mutex_init(&c->lock, NULL);
-    /* Parità C# ChannelInfo: capacity 0 = unbuffered (handshake Go make(chan T)),
-     * implementato come 1 slot fisico in transito — il sender del valore successivo
-     * parcheggia finché un receiver non preleva. Prima era :10 (divergenza). */
-    c->capacity = capacity > 0 ? capacity : 1;
-    c->buffer_cap = c->capacity;
+    /* Parità C# ChannelInfo/Go make(chan T): capacity 0 = UNBUFFERED vero (rendezvous).
+     * Prima era emulato con 1 slot fisico in transito (divergenza: SEND senza receiver
+     * non bloccava, e lo stesso canale usato nei due versi andava in deadlock). Ora
+     * `capacity` conserva il valore reale (0) per i rami cap-0 di send/recv; `buffer_cap`
+     * resta ≥1 perché il buffer è comunque allocato (mai usato quando capacity == 0). */
+    c->capacity = capacity > 0 ? capacity : 0;
+    c->buffer_cap = capacity > 0 ? capacity : 1;
     c->buffer = (gmb_stack_entry_t*)calloc(c->buffer_cap, sizeof(gmb_stack_entry_t));
     return c;
 }
@@ -1382,6 +1384,64 @@ int gmb_channel_send_or_park(gmb_channel_t* c, gmb_obj_t* value, double num, int
         pthread_mutex_unlock(&c->lock);
         return -1;
     }
+    if (c->capacity == 0)
+    {
+        /* Rendezvous Go cap 0: nessun buffer. Il SEND riesce SOLO consegnando
+         * direttamente a un receiver già parcheggiato; altrimenti il mittente si
+         * parcheggia col valore in prestito nella propria entry (mai un buffer).
+         * Speculare a gmb_chan_send_or_park del C99Native. */
+        for (;;)
+        {
+            if (c->recv_count == 0)
+            {
+                /* nessun receiver: parcheggia il mittente col valore offerto. */
+                sender->state = GMB_TS_BLOCKED;
+                gmb_wait_entry_t pe = { sender, sel, case_idx, value, num, is_num };
+                cq_push(&c->send_entries, &c->send_cap, &c->send_head, &c->send_tail,
+                        &c->send_count, pe);
+                *woken_receiver = NULL;
+                pthread_mutex_unlock(&c->lock);
+                return 0;
+            }
+            gmb_wait_entry_t h = c->recv_entries[c->recv_head];
+            if (h.sel)
+            {
+                /* Beacon GO SELECT (case RECV): pop e rivendica FUORI dal lock del canale
+                 * (gmb_select_claim → detach prende i lock dei canali: mai annidarli). NON
+                 * si consegna qui: si parcheggia il SENDER nel canale e si sveglia il select,
+                 * che al retry fa try_recv e preleva dalla coda sotto lock — il valore resta
+                 * sempre nel canale (robusto alla corsa col TIMEOUT/abbandono del select). */
+                gmb_wait_entry_t e = cq_pop(&c->recv_entries, &c->recv_cap, &c->recv_head,
+                                            &c->recv_tail, &c->recv_count);
+                pthread_mutex_unlock(&c->lock);
+                int win = gmb_select_claim(e.sel, e.case_idx);
+                gmb_select_release(e.sel);
+                pthread_mutex_lock(&c->lock);
+                if (!win) continue;   /* stale: riprova (lock tenuto) */
+                if (c->closed) { *woken_receiver = NULL; pthread_mutex_unlock(&c->lock); return -1; }
+                sender->state = GMB_TS_BLOCKED;
+                gmb_wait_entry_t pe = { sender, sel, case_idx, value, num, is_num };
+                cq_push(&c->send_entries, &c->send_cap, &c->send_head, &c->send_tail,
+                        &c->send_count, pe);
+                *woken_receiver = e.task;
+                pthread_mutex_unlock(&c->lock);
+                return 0;   /* parcheggiato: il select svegliato farà try_recv */
+            }
+            /* Receiver reale: handoff diretto (Go sendq→recvq). Il retain per il
+             * receiver va preso ORA, sotto il lock, prima di svegliare il mittente che
+             * rilascerà il proprio (altrimenti use-after-free multi-thread). */
+            gmb_wait_entry_t e = cq_pop(&c->recv_entries, &c->recv_cap, &c->recv_head,
+                                        &c->recv_tail, &c->recv_count);
+            e.task->xfer_done = 1;
+            e.task->xfer_is_num = is_num;
+            e.task->xfer_num = num;
+            e.task->xfer_ref = NULL;
+            if (value) { gmb_obj_retain(value); e.task->xfer_ref = value; }
+            *woken_receiver = e.task;
+            pthread_mutex_unlock(&c->lock);
+            return 1;
+        }
+    }
     if (c->buffer_count < c->capacity)
     {
         /* buffer con spazio: accoda entry completa. Il buffer RITIENE il ref: il
@@ -1426,6 +1486,57 @@ bool gmb_channel_recv_or_park(gmb_channel_t* c, gmb_task_t* receiver, gmb_obj_t*
         pthread_mutex_unlock(&c->lock);
         return true;
     }
+    if (c->capacity == 0)
+    {
+        /* Rendezvous Go cap 0 (speculare a gmb_chan_recv_or_park del C99Native): la
+         * RECEIVE riesce SOLO prelevando direttamente da un sender già parcheggiato;
+         * altrimenti il receiver si parcheggia (nessun buffer). */
+        for (;;)
+        {
+            if (c->send_count == 0)
+            {
+                receiver->state = GMB_TS_BLOCKED;
+                gmb_wait_entry_t pe = { receiver, sel, case_idx, NULL, 0, 0 };
+                cq_push(&c->recv_entries, &c->recv_cap, &c->recv_head, &c->recv_tail,
+                        &c->recv_count, pe);
+                *woken_sender = NULL;
+                pthread_mutex_unlock(&c->lock);
+                return false;
+            }
+            gmb_wait_entry_t h = c->send_entries[c->send_head];
+            if (h.sel)
+            {
+                /* Beacon GO SELECT (case SEND): pop e rivendica FUORI dal lock. NON si
+                 * preleva qui: si parcheggia il RECEIVER reale e si sveglia il select, che
+                 * al retry fa try_send sul receiver parcheggiato (il valore resta nello
+                 * stack del select finché il case non vince, robusto al TIMEOUT). */
+                gmb_wait_entry_t e = cq_pop(&c->send_entries, &c->send_cap, &c->send_head,
+                                            &c->send_tail, &c->send_count);
+                pthread_mutex_unlock(&c->lock);
+                int win = gmb_select_claim(e.sel, e.case_idx);
+                gmb_select_release(e.sel);
+                pthread_mutex_lock(&c->lock);
+                if (!win) continue;   /* stale (lock tenuto) */
+                receiver->state = GMB_TS_BLOCKED;
+                gmb_wait_entry_t pe = { receiver, sel, case_idx, NULL, 0, 0 };
+                cq_push(&c->recv_entries, &c->recv_cap, &c->recv_head, &c->recv_tail,
+                        &c->recv_count, pe);
+                *woken_sender = e.task;
+                pthread_mutex_unlock(&c->lock);
+                return false;   /* parcheggiato: il select svegliato farà try_send */
+            }
+            /* Sender reale: presa diretta del valore in transito. Il retain per QUESTO
+             * receiver va preso sotto il lock, prima di svegliare il sender. */
+            gmb_wait_entry_t e = cq_pop(&c->send_entries, &c->send_cap, &c->send_head,
+                                        &c->send_tail, &c->send_count);
+            if (e.is_num) { *num = e.num; *is_num = 1; *value = NULL; }
+            else { *value = e.value; *is_num = 0; *num = 0; if (*value) gmb_obj_retain(*value); }
+            e.task->xfer_done = 1;   /* il SEND parcheggiato è concluso */
+            *woken_sender = e.task;
+            pthread_mutex_unlock(&c->lock);
+            return true;
+        }
+    }
     if (c->buffer_count > 0)
     {
         gmb_stack_entry_t e = c->buffer[c->buffer_head];
@@ -1461,6 +1572,28 @@ bool gmb_channel_try_send(gmb_channel_t* c, gmb_obj_t* value, double num, int is
 {
     pthread_mutex_lock(&c->lock);
     if (c->closed) { *woken_receiver = NULL; pthread_mutex_unlock(&c->lock); return false; }
+    if (c->capacity == 0)
+    {
+        /* Try-send non bloccante (GO SELECT, specchio gmb_chan_trysend C99Native): pronto
+         * solo con un receiver REALE parcheggiato. Un beacon select non è una promessa
+         * (il sender dovrebbe parcheggiare) → non pronto. */
+        if (c->recv_count == 0 || c->recv_entries[c->recv_head].sel)
+        {
+            *woken_receiver = NULL;
+            pthread_mutex_unlock(&c->lock);
+            return false;
+        }
+        gmb_wait_entry_t e = cq_pop(&c->recv_entries, &c->recv_cap, &c->recv_head,
+                                    &c->recv_tail, &c->recv_count);
+        e.task->xfer_done = 1;
+        e.task->xfer_is_num = is_num;
+        e.task->xfer_num = num;
+        e.task->xfer_ref = NULL;
+        if (value) { gmb_obj_retain(value); e.task->xfer_ref = value; }
+        *woken_receiver = e.task;
+        pthread_mutex_unlock(&c->lock);
+        return true;
+    }
     if (c->buffer_count < c->capacity)
     {
         /* Stesso protocollo di send_or_park: il buffer RITIENE il ref. */
@@ -1485,6 +1618,25 @@ bool gmb_channel_try_recv(gmb_channel_t* c, gmb_obj_t** value, double* num, int*
     gmb_task_t** woken_sender)
 {
     pthread_mutex_lock(&c->lock);
+    if (c->capacity == 0)
+    {
+        /* Try-recv non bloccante (GO SELECT, specchio gmb_chan_tryrecv C99Native): pronto
+         * solo con un sender REALE parcheggiato; un beacon non è pronto in try. */
+        if (c->send_count == 0 || c->send_entries[c->send_head].sel)
+        {
+            *woken_sender = NULL;
+            pthread_mutex_unlock(&c->lock);
+            return false;
+        }
+        gmb_wait_entry_t e = cq_pop(&c->send_entries, &c->send_cap, &c->send_head,
+                                    &c->send_tail, &c->send_count);
+        if (e.is_num) { *num = e.num; *is_num = 1; *value = NULL; }
+        else { *value = e.value; *is_num = 0; *num = 0; if (*value) gmb_obj_retain(*value); }
+        e.task->xfer_done = 1;   /* il SEND parcheggiato è concluso */
+        *woken_sender = e.task;
+        pthread_mutex_unlock(&c->lock);
+        return true;
+    }
     if (c->buffer_count > 0)
     {
         gmb_stack_entry_t e = c->buffer[c->buffer_head];
@@ -2093,6 +2245,10 @@ void gmb_task_free(gmb_task_t* t)
     }
     /* V6: ref del task al SelectContext di un GO SELECT ancora parcheggiato. */
     if (t->select_ctx) { gmb_select_release(t->select_ctx); t->select_ctx = NULL; }
+    /* Handoff cap 0 non consumato (task ucciso/cancellato prima del retry): il retain
+     * posseduto va rilasciato. */
+    if (t->xfer_ref) { gmb_obj_release(t->xfer_ref); t->xfer_ref = NULL; }
+    t->xfer_done = 0;
     /* V6d: ref del task al Once iniziato (OP_ONCE_BEGIN senza OP_ONCE_END raggiunto). */
     if (t->pending_once) { gmb_obj_release((gmb_obj_t*)t->pending_once); t->pending_once = NULL; }
     /* SCOPE DINAMICO: fallback top-level (vedi gmb_gpm.h gmb_task_t.dyn_base). */

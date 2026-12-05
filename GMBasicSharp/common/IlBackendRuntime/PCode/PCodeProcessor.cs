@@ -4054,6 +4054,15 @@ internal sealed partial class PCodeProcessor
             }
             case OpCode.OP_SEND:
             {
+                // Rendezvous cap 0: un receiver ha già prelevato il valore del mittente
+                // parcheggiato → il SEND è concluso. Consuma senza rispedire (xfer_done C99).
+                if (task.ChannelHandoffDone)
+                {
+                    task.ChannelHandoffDone = false;
+                    task.ChannelHandoffValue = null;
+                    task.Sp -= 2; // [val, ch] preparati prima del park
+                    return true;
+                }
                 // WaitingReceivers/WaitingSenders sono liste "chi svegliare", NON un canale di
                 // trasferimento diretto: il trasferimento passa SEMPRE dal buffer. Un task
                 // risvegliato ri-esegue l'opcode da capo (Ip riavvolto) e ritenta l'operazione.
@@ -4077,7 +4086,7 @@ internal sealed partial class PCodeProcessor
                     task.PushRef(val);
                     task.PushRef(ch);
                     task.Ip--; // ri-esegue OP_SEND al risveglio (se effettivamente parcheggiato)
-                    if (ch.TrySendOrPark(val, new ChannelSenderWaiter(task, null, null, 0), out var wokenReceiver))
+                    if (ch.TrySendOrPark(val, new ChannelSenderWaiter(task, val, null, 0), out var wokenReceiver))
                     {
                         // Inviato con successo: annulla la preparazione di retry appena fatta.
                         task.Sp -= 2;
@@ -4093,6 +4102,17 @@ internal sealed partial class PCodeProcessor
             }
             case OpCode.OP_RECV:
             {
+                // Rendezvous cap 0: un sender ha già consegnato il valore a questo task
+                // parcheggiato → consuma senza ritentare la ricezione (xfer_done C99).
+                if (task.ChannelHandoffDone)
+                {
+                    var handoffRecv = task.ChannelHandoffValue;
+                    task.ChannelHandoffDone = false;
+                    task.ChannelHandoffValue = null;
+                    task.Sp -= 1; // [ch] preparato prima del park
+                    task.PushRef(handoffRecv);
+                    return true;
+                }
                 // Stesso motivo di OP_SEND: TryReceiveOrPark fa "prova a ricevere, altrimenti
                 // registrati come in attesa" in UN SOLO lock hold, per non lasciare la finestra
                 // in cui un SEND concorrente riempie il buffer proprio fra un TryReceive fallito
@@ -4119,6 +4139,17 @@ internal sealed partial class PCodeProcessor
             }
             case OpCode.OP_RECV_OK:
             {
+                // Rendezvous cap 0: valore già consegnato a questo task parcheggiato.
+                if (task.ChannelHandoffDone)
+                {
+                    var handoffOk = task.ChannelHandoffValue;
+                    task.ChannelHandoffDone = false;
+                    task.ChannelHandoffValue = null;
+                    task.Sp -= 1; // [ch] preparato prima del park
+                    task.PushRef(handoffOk);
+                    task.PushRef(handoffOk != null ? 1.0 : 0.0);
+                    return true;
+                }
                 // RECEIVE v FROM ch OK ok (parità Go v, ok := <-ch): pusha (valore, flag).
                 // Flag = 1 se il valore è reale, 0 se il canale è chiuso e svuotato (il runtime
                 // pusha null in quel caso). Identico protocollo di OP_RECV, ma al termine pusha
@@ -4444,6 +4475,25 @@ internal sealed partial class PCodeProcessor
 
                 if (baseSp >= 0)
                 {
+                    // Rendezvous cap 0: la controparte ha già consegnato il valore (case RECV)
+                    // o prelevato il nostro (case SEND) rivendicando il case. Consuma l'handoff
+                    // e salta al case vincente senza ritentare il trasferimento (xfer_done C99).
+                    if (task.ChannelHandoffDone &&
+                        task.PendingSelect is { WinningCaseIndex: >= 0 } handoffSelect)
+                    {
+                        var handoffCase = handoffSelect.WinningCaseIndex;
+                        if (handoffCase < numCases)
+                        {
+                            var handoffValue = task.ChannelHandoffValue;
+                            task.ChannelHandoffDone = false;
+                            task.ChannelHandoffValue = null;
+                            task.PendingSelect = null;
+                            task.Sp -= numCases + numSends;
+                            if (handoffCase >= numSends) task.PushRef(handoffValue);
+                            task.Ip = caseAddrs[handoffCase];
+                            return true;
+                        }
+                    }
                     // Un producer/consumer ha già vinto il CAS del SELECT parcheggiato:
                     // rispetta quella decisione prima della scansione ordinaria. Il valore/slot
                     // resta nel canale secondo il protocollo retry corrente; se una terza parte
@@ -4528,8 +4578,10 @@ internal sealed partial class PCodeProcessor
                         if (isRecv && ch.TryReceive(out var rv))
                         {
                             // Il buffer si è liberato di uno slot: sveglia un mittente in
-                            // attesa, se c'è (stesso wake-only pattern di OP_RECV).
-                            if (ch.TryDequeueSender(out var freedSnd))
+                            // attesa, se c'è (stesso wake-only pattern di OP_RECV). Per cap 0
+                            // TryReceive ha GIÀ prelevato/svegliato il sender reale: un
+                            // ulteriore dequeue rivendicherebbe un beacon SELECT a vuoto.
+                            if (ch.Capacity > 0 && ch.TryDequeueSender(out var freedSnd))
                                 freedSnd!.TryWake(_scheduler);
                             task.Sp -= numCases + numSends;
                             task.PushRef(rv);
@@ -4560,7 +4612,9 @@ internal sealed partial class PCodeProcessor
                             : null;
                         if (sendCh.TrySend(sendVal))
                         {
-                            if (sendCh.TryDequeueReceiver(out var rcv))
+                            // Per cap 0 TrySend ha già consegnato/svegliato il receiver reale;
+                            // un ulteriore dequeue rivendicherebbe un beacon SELECT a vuoto.
+                            if (sendCh.Capacity > 0 && sendCh.TryDequeueReceiver(out var rcv))
                                 rcv!.TryWake(_scheduler);
                             task.Sp -= numCases + numSends;
                             task.Ip = caseAddrs[j];

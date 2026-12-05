@@ -131,6 +131,13 @@ if (engine == "pcode")
         Console.Error.WriteLine(output[midx..].TrimEnd());
     }
     else Console.Write(output);
+    if (result.Deadlock)
+    {
+        // Deadlock del GPM: NON è un successo (un programma appeso/errato non deve passare in
+        // CI). Exit code canonico 2, parità C99Native; lo stdout del programma è già stato scritto.
+        Console.Error.WriteLine($"[RUN] deadlock (exit code {result.ExitCode})");
+        return result.ExitCode;
+    }
     if (!result.RuntimeError) { Console.WriteLine("[OK] terminato senza eccezioni"); return result.ExitCode; }
     Console.Error.WriteLine($"[RUN] exit code {result.ExitCode}");
     return 6;

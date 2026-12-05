@@ -123,6 +123,23 @@ public static class IlGpmRuntime
         closed = false;
         var registration = task.BeginWait(PCodeWaitKind.Select, ctx.Cancel);
         task.PendingSelect = ctx;
+        // Rendezvous cap 0: la controparte ha già consegnato il valore (case RECV) o prelevato
+        // il nostro (case SEND) rivendicando questo case via SelectContext. Consuma e NON
+        // ri-eseguire il trasferimento (parità xfer_done C99Native).
+        if (task.ChannelHandoffDone && ctx.WinningCaseIndex >= 0)
+        {
+            var handoffCase = ctx.WinningCaseIndex;
+            var handoffValue = task.ChannelHandoffValue;
+            task.ChannelHandoffDone = false;
+            task.ChannelHandoffValue = null;
+            if (handoffCase >= 0 && handoffCase < channels.Length)
+            {
+                caseIndex = handoffCase;
+                value = isSend[handoffCase] ? null : handoffValue;
+                closed = false;
+                return true;
+            }
+        }
         for (var i = 0; i < channels.Length; i++)
         {
             if (isTimeout[i])

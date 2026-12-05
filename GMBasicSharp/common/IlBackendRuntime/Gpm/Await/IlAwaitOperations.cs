@@ -142,7 +142,17 @@ public sealed class IlChannelReceiveAwait : IlAwaitOperationBase
         // immediato), TryConsume consuma il risultato senza ri-dequeuare un secondo valore.
         if (Status is IlAwaitStatus.Pending)
         {
-            if (_channel.TryReceive(out var value))
+            // Rendezvous cap 0: se un sender ha già consegnato il valore a questo task
+            // parcheggiato, consumalo e NON ritentare la ricezione (parità xfer_done C99).
+            var receiverTask = _waiter.Task;
+            if (receiverTask.ChannelHandoffDone)
+            {
+                var handed = receiverTask.ChannelHandoffValue;
+                receiverTask.ChannelHandoffDone = false;
+                receiverTask.ChannelHandoffValue = null;
+                CompleteOnce(handed, null);
+            }
+            else if (_channel.TryReceive(out var value))
             {
                 CompleteOnce(value, null);
             }
@@ -216,7 +226,15 @@ public sealed class IlChannelSendAwait : IlAwaitOperationBase
         // (generation-safe; il waiter è già stato rimosso dal canale al wake).
         if (Status is IlAwaitStatus.Pending)
         {
-            if (_channel.TrySendOrPark(_waiter.Value, _waiter, out var wokenReceiver))
+            // Rendezvous cap 0: se un receiver ha già prelevato il nostro valore, il SEND è
+            // concluso — non rispedire (parità xfer_done C99).
+            if (_task.ChannelHandoffDone)
+            {
+                _task.ChannelHandoffDone = false;
+                _task.ChannelHandoffValue = null;
+                CompleteOnce(null, null);
+            }
+            else if (_channel.TrySendOrPark(_waiter.Value, _waiter, out var wokenReceiver))
             {
                 CompleteOnce(null, null);
                 if (wokenReceiver is { } rcv) rcv.TryWake(_task.Scheduler);

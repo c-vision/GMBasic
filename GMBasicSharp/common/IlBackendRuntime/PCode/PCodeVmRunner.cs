@@ -16,6 +16,9 @@ public sealed class PCodeVmResult
     public required string Output { get; init; }
     /// <summary>Errore di esecuzione (non un EXIT CODE voluto da FUNCTION Main).</summary>
     public bool RuntimeError { get; init; }
+    /// <summary>Il run è terminato perché il watchdog ha dichiarato un deadlock (tutti i task
+    /// Bloccati su attese interne, nessun timer). Exit code canonico 2 (parità C99Native).</summary>
+    public bool Deadlock { get; init; }
     public bool Success => !RuntimeError;
 }
 
@@ -75,6 +78,11 @@ public static class PCodeVmRunner
             PCodeGraphics.Bind(host); /* routing grafico: motore C se host.Graphics è CGfx */
             using var vm = new PCodeVm(chunk, host);
             RunWithGraphicsPump(vm, host, cancellationToken);
+            // Deadlock PRIMA di ExecutionException: l'hard-cancel dell'unwind lascia sul task
+            // principale una OperationCanceledException, ma non è un errore BASIC — è il
+            // deadlock, con exit code canonico 2 (parità C99Native) e stdout preservato.
+            if (vm.DeadlockDetected)
+                return new PCodeVmResult { ExitCode = 2, Output = sw.ToString(), Deadlock = true };
             if (vm.ExecutionException is { } ex)
             {
                 sw.Write($"[P-CODE ERROR] {ex.Message}");

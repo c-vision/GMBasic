@@ -18842,6 +18842,16 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
             }
             case OP_SEND:
             {
+                /* Handoff cap 0: un receiver ha già prelevato il valore del mittente
+                 * parcheggiato → il SEND è concluso. Consuma il retry stack [val, ch]
+                 * senza rispedire (specchio C99Native task->xfer_done). */
+                if (task->xfer_done)
+                {
+                    task->xfer_done = 0;
+                    if (task->sp >= 2) gmb_task_truncate(task, task->sp - 2);
+                    if (task->xfer_ref) { gmb_obj_release(task->xfer_ref); task->xfer_ref = NULL; }
+                    break;   /* retry: ip è già oltre l'opcode */
+                }
                 if (task->sp < 2) break;
                 gmb_stack_entry_t ce = gmb_task_pop(task);   /* canale in cima */
                 gmb_stack_entry_t ve = gmb_task_pop(task);   /* valore */
@@ -18885,12 +18895,32 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                      * retain presi con push_ref); rilascia solo i retain del pop. */
                     if (ve.type == 2 && ve.ref) gmb_obj_release(ve.ref);
                     if (ce.type == 2 && ce.ref) gmb_obj_release(ce.ref);
+                    /* Un park può aver svegliato la controparte di un beacon (parità
+                     * C99Native: "la controparte va svegliata" anche quando si parcheggia). */
+                    if (woken) gmb_sched_enqueue(vm->scheduler, woken);
                     return 0; /* parcheggiato */
                 }
                 break;
             }
             case OP_RECV:
             {
+                /* Handoff cap 0: un sender ha già consegnato il valore → consuma il retry
+                 * stack [ch] e pusha il valore, senza ritentare la ricezione. */
+                if (task->xfer_done)
+                {
+                    task->xfer_done = 0;
+                    if (task->sp >= 1) gmb_task_truncate(task, task->sp - 1);
+                    if (task->xfer_is_num) push_num_entry(task, task->xfer_num, GMB_BT_NUMBER);
+                    else if (task->xfer_ref)
+                    {
+                        push_ref_entry(task, task->xfer_ref,
+                            task->xfer_ref->kind == GMB_OBJ_STRING ? GMB_BT_STRING : GMB_BT_OBJECT);
+                        gmb_obj_release(task->xfer_ref);
+                        task->xfer_ref = NULL;
+                    }
+                    else push_nil(task);
+                    break;
+                }
                 if (task->sp <= 0) break;
                 gmb_stack_entry_t ce = gmb_task_pop(task);
                 if (ce.type == 2 && ce.ref && ce.basic_type == GMB_BT_OBJECT)
@@ -18920,6 +18950,8 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         break;
                     }
                     if (ce.type == 2 && ce.ref) gmb_obj_release(ce.ref);
+                    /* Un park può svegliare la controparte di un beacon: va accodata. */
+                    if (woken) gmb_sched_enqueue(vm->scheduler, woken);
                     return 0; /* parcheggiato */
                 }
                 break;
@@ -18935,6 +18967,24 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                  * Operando: idxSlot (u16) — letto/scritto con gmb_task_load_local/
                  * gmb_task_store_local, NON un local "fisso" come per OP_LOAD_LOCAL. */
                 int idxSlot = gmb_vm_read_u16(vm, task);
+                /* Handoff cap 0: il FOR EACH stava ricevendo da un canale e un sender ha
+                 * già consegnato il valore → consuma il retry stack [ch] e pusha valore+ok. */
+                if (task->xfer_done)
+                {
+                    task->xfer_done = 0;
+                    if (task->sp >= 1) gmb_task_truncate(task, task->sp - 1);
+                    if (task->xfer_is_num) push_num_entry(task, task->xfer_num, GMB_BT_NUMBER);
+                    else if (task->xfer_ref)
+                    {
+                        push_ref_entry(task, task->xfer_ref,
+                            task->xfer_ref->kind == GMB_OBJ_STRING ? GMB_BT_STRING : GMB_BT_OBJECT);
+                        gmb_obj_release(task->xfer_ref);
+                        task->xfer_ref = NULL;
+                    }
+                    else push_nil(task);
+                    push_num_entry(task, 1.0, GMB_BT_NUMBER);
+                    break;
+                }
                 gmb_stack_entry_t ce = task->sp > 0 ? gmb_task_pop(task) : (gmb_stack_entry_t){0};
                 if (ce.type == 2 && ce.ref && ce.basic_type == GMB_BT_OBJECT &&
                     ((gmb_obj_t*)ce.ref)->kind == GMB_OBJ_CHANNEL)
@@ -18964,6 +19014,8 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         break;
                     }
                     if (ce.type == 2 && ce.ref) gmb_obj_release(ce.ref);
+                    /* Un park può svegliare la controparte di un beacon: va accodata. */
+                    if (woken) gmb_sched_enqueue(vm->scheduler, woken);
                     return 0; /* parcheggiato */
                 }
                 if (ce.type == 2 && ce.ref &&
@@ -19346,6 +19398,22 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 /* RECEIVE v FROM ch OK ok (parità Go v, ok := <-ch): stesso protocollo
                  * retry/park di OP_RECV, ma pusha DUE valori: il valore ricevuto e il
                  * flag ok (1 valore reale, 0 canale chiuso+svuotato → valore null). */
+                if (task->xfer_done)
+                {
+                    task->xfer_done = 0;
+                    if (task->sp >= 1) gmb_task_truncate(task, task->sp - 1);
+                    if (task->xfer_is_num) push_num_entry(task, task->xfer_num, GMB_BT_NUMBER);
+                    else if (task->xfer_ref)
+                    {
+                        push_ref_entry(task, task->xfer_ref,
+                            task->xfer_ref->kind == GMB_OBJ_STRING ? GMB_BT_STRING : GMB_BT_OBJECT);
+                        gmb_obj_release(task->xfer_ref);
+                        task->xfer_ref = NULL;
+                    }
+                    else push_nil(task);
+                    push_num_entry(task, 1.0, GMB_BT_NUMBER);   /* handoff = valore reale, ok=1 */
+                    break;
+                }
                 if (task->sp <= 0) break;
                 gmb_stack_entry_t ce = gmb_task_pop(task);
                 if (ce.type == 2 && ce.ref && ce.basic_type == GMB_BT_OBJECT)
@@ -19376,6 +19444,8 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         break;
                     }
                     if (ce.type == 2 && ce.ref) gmb_obj_release(ce.ref);
+                    /* Un park può svegliare la controparte di un beacon: va accodata. */
+                    if (woken) gmb_sched_enqueue(vm->scheduler, woken);
                     return 0; /* parcheggiato */
                 }
                 break;
@@ -20008,6 +20078,9 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                             free(case_addrs);
                             return 1;
                         }
+                        /* Parcheggiato: il park può aver svegliato il select della
+                         * controparte (beacon) — va accodato per il retry. */
+                        if (woken) gmb_sched_enqueue(vm->scheduler, woken);
                     }
                     else
                     {
@@ -20036,6 +20109,9 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                             free(case_addrs);
                             return 1;
                         }
+                        /* Parcheggiato (sr == 0): il park può aver svegliato il select
+                         * della controparte (beacon) — va accodato per il retry. */
+                        if (woken) gmb_sched_enqueue(vm->scheduler, woken);
                     }
                 }
                 /* Tutti i case parcheggiati (o un claim concorrente ci ha già vinti e
@@ -20721,8 +20797,13 @@ static void* sleep_watcher_loop(void* arg)
                                  "[GMBASIC] nessun task puo' piu' fare progressi (nessun task runnable/in "
                                  "esecuzione, nessun timer o I/O in attesa) -- probabile SEND senza un "
                                  "RECEIVE corrispondente, o un WAIT su un WAITGROUP mai completato.\n");
-                gmb_sched_request_cancellation(vm->scheduler);
-                break;
+                /* Parità C99Native/Go: il deadlock NON è un successo e non deve restare
+                 * appeso (era exit 6 con cancellazione cooperativa). Esci subito con
+                 * l'exit canonico 2, dopo aver scaricato lo stdout: senza flush l'output
+                 * del programma va perso quando il watchdog uccide il processo. */
+                fflush(stdout);
+                fflush(stderr);
+                _Exit(2);
             }
         }
         else stuck_streak = 0;

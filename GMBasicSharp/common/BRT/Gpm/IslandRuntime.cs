@@ -147,7 +147,7 @@ public static class IslandRuntime
 
         task.PushRef(value);
         task.PushRef(ch);
-        if (ch.TrySendOrPark(value, new ChannelSenderWaiter(task, null, null, 0), out var wokenReceiver))
+        if (ch.TrySendOrPark(value, new ChannelSenderWaiter(task, value, null, 0), out var wokenReceiver))
         {
             task.Sp -= 2;
             if (wokenReceiver is { } rcv) rcv.TryWake(task.Scheduler);
@@ -183,7 +183,16 @@ public static class IslandRuntime
 
         if (task.Frame?.IslandSendRetry == true)
         {
-            if (ch.TrySendOrPark(value, new ChannelSenderWaiter(task, null, null, 0), out var wokenReceiver))
+            // Rendezvous cap 0: il valore è già stato prelevato → SEND concluso.
+            if (task.ChannelHandoffDone)
+            {
+                task.ChannelHandoffDone = false;
+                task.ChannelHandoffValue = null;
+                task.Sp -= 2;
+                if (task.Frame != null) task.Frame.IslandSendRetry = false;
+                return;
+            }
+            if (ch.TrySendOrPark(value, new ChannelSenderWaiter(task, value, null, 0), out var wokenReceiver))
             {
                 task.Sp -= 2;
                 if (task.Frame != null) task.Frame.IslandSendRetry = false;
@@ -195,7 +204,7 @@ public static class IslandRuntime
 
         task.PushRef(value);
         task.PushRef(ch);
-        if (ch.TrySendOrPark(value, new ChannelSenderWaiter(task, null, null, 0), out var wokenReceiver2))
+        if (ch.TrySendOrPark(value, new ChannelSenderWaiter(task, value, null, 0), out var wokenReceiver2))
         {
             task.Sp -= 2;
             if (wokenReceiver2 is { } rcv) rcv.TryWake(task.Scheduler);
@@ -232,6 +241,16 @@ public static class IslandRuntime
 
         if (task.Frame?.IslandRecvRetry == true)
         {
+            // Rendezvous cap 0: valore già consegnato a questo task → consumalo.
+            if (task.ChannelHandoffDone)
+            {
+                var handed = task.ChannelHandoffValue;
+                task.ChannelHandoffDone = false;
+                task.ChannelHandoffValue = null;
+                task.Sp -= 1;
+                if (task.Frame != null) task.Frame.IslandRecvRetry = false;
+                return handed;
+            }
             if (ch.TryReceiveOrPark(new ChannelReceiverWaiter(task, null, 0), out var rv, out var wokenSender))
             {
                 task.Sp -= 1;

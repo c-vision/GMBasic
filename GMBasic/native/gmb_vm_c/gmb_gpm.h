@@ -62,6 +62,13 @@ typedef struct gmb_wait_entry {
     gmb_task_t* task;
     gmb_select_ctx_t* sel;   /* NULL per OP_SEND/OP_RECV semplici */
     int case_idx;
+    /* Handoff cap 0 (parità C99Native gmb_waiter_t.val/has_val, specchio Go sendq):
+     * valore OFFERTO da un sender parcheggiato. È un PRESTITO: il retain vive nello
+     * stack di retry del sender finché il receiver non ne prende uno proprio sotto il
+     * lock del canale. Per i receiver è sempre zero (non offrono nulla). */
+    gmb_obj_t* value;
+    double num;
+    int is_num;
 } gmb_wait_entry_t;
 
 /* ---- TRY/CATCH/FINALLY sospendibile (specchio TryInfo + PCodeUnwindState PCodeVM) ---- */
@@ -430,6 +437,16 @@ struct gmb_task {
     int error_resume_next_ip;    /* -1 = nessuno (RESUME NEXT) */
     /* future da risolvere (GO FUNCTION) */
     gmb_future_t* future_to_resolve;
+    /* Handoff diretto di un canale cap 0 (parità C99Native task->xfer_done, specchio
+     * PCodeTask.ChannelHandoffDone): l'operazione di canale su cui questo task era
+     * parcheggiato è già stata soddisfatta dalla controparte. Il retry dell'opcode DEVE
+     * consumare questo stato e NON ritentare il trasferimento (senza, un SEND già
+     * consegnato ri-parcheggerebbe in deadlock e un RECEIVE già servito perderebbe il
+     * valore). xfer_ref è un retain POSSEDUTO dal task, rilasciato al consumo. */
+    uint8_t xfer_done;
+    uint8_t xfer_is_num;
+    double xfer_num;
+    gmb_obj_t* xfer_ref;
     /* waitgroup implicito (GO SUB/FUNCTION ... IN wg): il contatore viene decrementato
      * (gmb_wg_done) quando il task finisce — specchio di PCodeTask.WaitGroup in IlGpm. */
     gmb_waitgroup_t* waitgroup;
