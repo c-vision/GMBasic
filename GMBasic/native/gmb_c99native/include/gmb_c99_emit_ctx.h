@@ -159,6 +159,10 @@ typedef struct {
     int try_seqs[16];
     int resume_points[128]; int n_resume_points;
     int resume_uid;
+    /* RESUME NEXT con handler PRIMA delle istruzioni che falliscono: al sito dell'handler i
+     * punti di ripresa non sono ancora noti, quindi si salta a un blocco di dispatch emesso
+     * alla FINE della procedura (dove tutti gli id sono raccolti). 0 = nessun dispatch. */
+    int resume_dispatch_uid;
     struct { int try_id; int cont_id; int is_return; char label[64]; } ret_conts[64]; int n_ret_conts;
     int ret_cont_uid;
     /* FASE 2.6(w): AI.BLACKBOARDWAIT/AI.AGENTSWARM async (parity FETCH espressione, FASE 2.6p):

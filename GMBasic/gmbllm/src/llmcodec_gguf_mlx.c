@@ -49,6 +49,13 @@ static uint64_t llmcodec_phys_ram(void) {
 }
 static int llmcodec_stream_enable(uint64_t need_bytes) {
     if (g_str_on || need_bytes == 0) return g_str_on;
+#if defined(__wasm32__)
+    /* wasm32-wasi: `mkstemp` non esiste in wasi-libc e l'arena stream mappa il file
+     * temporaneo (`mmap`/`ftruncate`), primitiva assente in WASI preview1. La modalità
+     * stream non è quindi disponibile: si resta su RAM/heap, che è il comportamento
+     * quando la RAM basta (il chiamante arriva qui solo se `need_bytes` la supera). */
+    return 0;
+#else
     uint64_t ram = llmcodec_phys_ram();
     if (ram == 0 || need_bytes < ram * 3 / 5) return 0;            /* sta in RAM: nessun cambiamento */
     snprintf(g_str_path, sizeof g_str_path, "%s", "/tmp/llmcodec_stream_XXXXXX.tmpdata");
@@ -57,6 +64,7 @@ static int llmcodec_stream_enable(uint64_t need_bytes) {
     snprintf(g_str_path, sizeof g_str_path, "%s", tmpl);
     g_str_fd = fd; g_str_off = 0; g_str_cap = 0; g_str_nchunks = 0; g_str_on = 1;
     return 1;
+#endif
 }
 static int llmcodec_str_in_chunk(const uint8_t* p, uint64_t* chunk_idx) {
     for (int i = g_str_nchunks - 1; i >= 0; --i) {
@@ -424,7 +432,11 @@ int llmcodec_mlx_to_gguf_ex(const char* mlx_dir, const char* out_path, int ggml_
                 int tt = ggml_type;
                 { const char* fmt=llmcodec_rolemap_fmt(rm, llmcodec_rolemap_of(rm,t->name)); if(fmt){int z=llmcodec_ggml_type_of_fmt(fmt); if(z>=0)tt=z;} }
                 const LlmCodec* gc = llmcodec_resolve("ggml");
-                uint64_t slab_nb=0, aux_nb=0; uint8_t* obuf=NULL; int cerr=1;
+                /* `gc->sizes` espone la dimensione in `size_t` (il tipo dell'ABI del plugin):
+                 * con `uint64_t` su wasm32 (size_t a 32 bit) i due tipi hanno larghezza
+                 * DIVERSA e il puntatore passato corromperebbe lo stack. Sui RID a 64 bit
+                 * coincideva per larghezza ma non per tipo. */
+                size_t slab_nb=0, aux_nb=0; uint8_t* obuf=NULL; int cerr=1;
                 if (gc && gc->sizes(tt,0,0,rows,cols,&slab_nb,&aux_nb)==0) {
                     obuf = llmcodec_stream_alloc((size_t)slab_nb*(size_t)E);
                     if (obuf) { cerr=0; for (int e=0; !cerr && e<E; ++e) { size_t ol=0,al=0;

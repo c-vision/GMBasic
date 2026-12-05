@@ -149,6 +149,94 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_distill\\.c|gmb_ipc_client\\.c|gmb_memory\\.c|gm
 # tocca SQLite ed è ciò che il motore grafo usa per trovare il JSON di un cervello (F8b).
 WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c gmb_input_feeder.c'
 
+WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c gmb_input_feeder.c'
+
+# --- closure LLM (MODEL COMPILER) per wasm ---------------------------------
+# PERCHÉ SERVE. `LLM MODEL CONVERT` è un builtin INLINE: il C emesso chiama
+# `llmmodelio_model_convert` direttamente, quindi il profilo `core` deve contenerne il
+# closure o i due MiniTest ON ERROR non LINKANO (era il limite dichiarato nel piano §523).
+# Il set è quello del target nativo `gmb_ai_llm` (model/imatrix/infer/tokenizer + quant PUL)
+# PIÙ codec/tokenizer/desc di LLMEnv e le loro terze parti: pcre2 (regex del tokenizer),
+# sds (stringhe), cJSON (tokenizer.json). Niente stub: se una sorgente manca si salta il
+# closure e lo si DICE (il link del programma che usa LLM fallisce con l'undefined vero).
+#
+# Le terze parti sono le FetchContent di LLMEnv (`build*/_deps/<nome>-src`): si risolvono
+# per glob, mai un percorso versionato cablato. Se mancano, il rimedio è configurare LLMEnv
+# una volta (`cmake -S ../LLMEnv -B ../LLMEnv/build`), che le materializza.
+_llm_glob_dep() {   # $1 = nome cartella sotto build*/_deps ; stampa la prima trovata
+  local d
+  for d in "$LLM"/build*/_deps/"$1"; do
+    [ -d "$d" ] && { printf '%s\n' "$d"; return 0; }
+  done
+  return 1
+}
+
+# Compila il closure in <out>/*.o; 0 = fatto, 1 = saltato (motivo in <out>/skip.txt).
+llm_closure() {
+  local out="$1"
+  mkdir -p "$out"
+  rm -f "$out/skip.txt"
+  if [ ! -d "$LLM/LLMCodec/include" ]; then
+    echo "LLMEnv non trovato in $LLM" >"$out/skip.txt"; return 1
+  fi
+  local PCRE_S PCRE_B SDS CJSON
+  PCRE_S="$(_llm_glob_dep pcre2-src)" || { echo "pcre2 non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
+  PCRE_B="$(_llm_glob_dep pcre2-build)" || { echo "pcre2-build assente accanto a pcre2-src" >"$out/skip.txt"; return 1; }
+  SDS="$(_llm_glob_dep sds-src)"     || { echo "sds non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
+  CJSON="$(_llm_glob_dep cjson-src)" || { echo "cJSON non materializzato (FetchContent di LLMEnv)" >"$out/skip.txt"; return 1; }
+
+  local inc=(-I "$R/include" -I "$R/src"
+    -I "$G/gmbllm/include" -I "$G/gmbllm/include/quant" -I "$G/gmbllm/src"
+    -I "$LLM/LLMCodec/include" -I "$LLM/LLMEngine/include" -I "$LLM/LLMEngine/moe/include"
+    -I "$LLM/LLMEngine/asr/include" -I "$LLM/LLMEngine/plugin"
+    -I "$LLM/LLMToken" -I "$LLM/LLMDesc" -I "$LLM/LLMJinja" -I "$LLM/LLMCPU"
+    -I "$PCRE_B/interface" -I "$SDS" -I "$CJSON")
+
+  # Sorgenti: codec intero tranne `llmcodec_make_qp.c` (i suoi due simboli hanno UNA copia
+  # nella sorgente PUL `quant/llmcodec_iq2_xxs.c`, che è quella linkata da `gmb_ai_llm`).
+  local srcs=()
+  local f
+  for f in "$LLM"/LLMCodec/src/*.c; do
+    case "$(basename "$f")" in llmcodec_make_qp.c) continue;; esac
+    srcs+=("$f")
+  done
+  for f in "$LLM"/LLMToken/llmtoken.c "$LLM"/LLMToken/llmtoken_sp.c "$LLM"/LLMToken/llmtoken_wordpiece.c \
+           "$LLM"/LLMDesc/llmdesc.c \
+           "$G/gmbllm/src/llmmodelio_model.c" "$G/gmbllm/src/llmmodelio_imatrix.c" \
+           "$G/gmbllm/src/llmmodelio_infer.c" "$G/gmbllm/src/llmmodelio_tokenizer.c" \
+           "$G/gmbllm/src/llmcodec_gguf_mlx.c" \
+           "$G/gmbllm/src/quant/llmcodec_iq2_xxs.c" "$G/gmbllm/src/quant/llmcodec_iq4_xs.c" \
+           "$G/gmbllm/src/quant/llmcodec_moe_quant.c" \
+           "$SDS/sds.c" "$CJSON/cJSON.c"; do
+    [ -f "$f" ] || { echo "sorgente LLM mancante: $f" >"$out/skip.txt"; return 1; }
+    srcs+=("$f")
+  done
+
+  local n=0 fail=0 bn o err
+  # pcre2: 8-bit statico. `pcre2_chartables.c` NON è nel sorgente (si genera): il `.dist`
+  # ufficiale è già la tabella compilata, si compila con lo stesso set di define.
+  cp "$PCRE_S/src/pcre2_chartables.c.dist" "$out/pcre2_chartables.c"
+  for f in "$PCRE_S"/src/pcre2_*.c "$out/pcre2_chartables.c"; do
+    bn="$(basename "$f")"
+    case "$bn" in pcre2test*|pcre2grep*|pcre2demo*|pcre2_fuzzsupport*|pcre2_dftables*|pcre2posix*|pcre2_jit_test*) continue;; esac
+    o="$out/${bn%.c}.o"; [ -f "$o" ] && continue
+    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} -c -DPCRE2_CODE_UNIT_WIDTH=8 -DPCRE2_STATIC \
+             -DHAVE_CONFIG_H -I"$PCRE_B/src" -I"$PCRE_B/interface" -I"$PCRE_S/src" \
+             "$f" -o "$o" 2>&1 | grep -m1 'error:')"
+    if [ -n "$err" ]; then fail=$((fail+1)); echo "SKIP pcre2/$(basename "$f"): $err" >&2
+    else n=$((n+1)); fi
+  done
+  for f in "${srcs[@]}"; do
+    bn="$(basename "$f")"; o="$out/${bn%.c}.o"; [ -f "$o" ] && continue
+    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} -c -DPCRE2_CODE_UNIT_WIDTH=8 -DPCRE2_STATIC \
+             "${inc[@]}" "$f" -o "$o" 2>&1 | grep -m1 'error:')"
+    if [ -n "$err" ]; then fail=$((fail+1)); echo "SKIP $bn: $(printf '%s' "$err" | sed 's/.*error: //' | cut -c1-110)" >&2
+    else n=$((n+1)); fi
+  done
+  echo "LLM wasm: compilati $n, falliti $fail"
+  [ "$fail" -eq 0 ]
+}
+
 cmd_runtime_lib() {
   local out="${1:-}" ; [ -n "$out" ] || usage
   inc_flags
@@ -172,6 +260,15 @@ cmd_runtime_lib() {
   done
   echo "compilati: $n   falliti: $fail"
   "$ZIG" ar rcs "$out/libgmb_runtime_wasm.a" "$out"/obj/*.o && ls -l "$out/libgmb_runtime_wasm.a"
+  # Closure LLM in un archivio SUO: il suo stato non deve essere nascosto da un
+  # `libgmb_runtime_wasm.a` già presente (riuso) né viceversa.
+  if llm_closure "$out/llm"; then
+    "$ZIG" ar rcs "$out/libgmb_llm_wasm.a" "$out/llm"/*.o && ls -l "$out/libgmb_llm_wasm.a"
+    echo "ok" > "$out/llm.status"
+  else
+    echo "skip: $(cat "$out/llm/skip.txt" 2>/dev/null)" > "$out/llm.status"
+    echo "LLM escluso dal profilo wasm: $(cat "$out/llm.status")" >&2
+  fi
 }
 
 # --- run ------------------------------------------------------------------

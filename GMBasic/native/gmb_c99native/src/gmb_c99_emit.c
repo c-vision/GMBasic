@@ -17932,6 +17932,29 @@ static void emit_err_poll(ctx_t* c) {
     if (resume_id) { ind(c); sb_printf(&c->out, "__resume_%d:;\n", resume_id); }
 }
 
+/* Blocco di dispatch dei punti di ripresa emesso alla FINE della procedura (o di main per il
+ * codice di modulo). Serve quando il `RESUME NEXT` è PRIMA delle istruzioni che possono
+ * fallire: lì la lista dei punti non è ancora completa. Si salta qui con
+ * `goto __resume_dispatch_<uid>` e da qui allo statement successivo al guasto, che è
+ * esattamente la label registrata dal poll (`__resume_<id>`). Tutte le label sono già
+ * emesse: il salto è all'indietro, consentito in C (nessun VLA nel codice emesso). */
+static void emit_resume_dispatch(ctx_t* c) {
+    if (!c->resume_dispatch_uid) return;
+    int uid = c->resume_dispatch_uid;
+    c->resume_dispatch_uid = 0;
+    /* Si entra nel dispatch SOLO con `goto __resume_dispatch_<uid>`: la caduta normale del
+     * corpo (dopo l'ultima istruzione) deve proseguire verso l'epilogo, non rientrare nello
+     * switch (altrimenti `case N: goto __resume_N` rimanderebbe in coda all'infinito). */
+    ind(c); sb_printf(&c->out, "goto __resume_dispatch_done_%d;\n", uid);
+    ind(c); sb_printf(&c->out, "__resume_dispatch_%d:;\n", uid);
+    ind(c); sb_put(&c->out, "switch (gmb_err_take_resume_point()) {\n");
+    for (int i = 0; i < c->n_resume_points; i++)
+        { ind(c); sb_printf(&c->out, "case %d: goto __resume_%d;\n", c->resume_points[i], c->resume_points[i]); }
+    ind(c); sb_put(&c->out, "default: gmb_err_resume_mode_on(); break;\n");
+    ind(c); sb_put(&c->out, "}\n");
+    ind(c); sb_printf(&c->out, "__resume_dispatch_done_%d:;\n", uid);
+}
+
 static void emit_list(ctx_t* c, gmb_stmt_t** list, int n) {
     for (int i = 0; i < n && !c->error[0]; i++) {
         if (list[i] && (i == 0 || !list[i - 1] || list[i - 1]->bas_line != list[i]->bas_line))
@@ -24163,17 +24186,15 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
                 sb_put(&c->out, "; /* RESUME */\n");
             } else {
                 /* ON ERROR RESUME [NEXT] / RESUME NEXT / RESUME (parity oracolo).
-                 * F4b (wasm, profilo core): niente longjmp, quindi si riprende dal punto
-                 * registrato dal poll dell'istruzione fallita (le label `__resume_<id>` sono
-                 * emesse nel corpo della STESSA procedura). Se il programma non ha prodotto
-                 * punti (handler PRIMA delle istruzioni che falliscono), si ricade sulla
-                 * modalità resume-next del runtime: documentato, non un finto successo. */
-                if (g_emit_profile && c->uses_resume_next && c->n_resume_points > 0) {
-                    ind(c); sb_put(&c->out, "switch (gmb_err_take_resume_point()) {\n");
-                    for (int i = 0; i < c->n_resume_points; i++)
-                        { ind(c); sb_printf(&c->out, "case %d: goto __resume_%d;\n", c->resume_points[i], c->resume_points[i]); }
-                    ind(c); sb_put(&c->out, "default: gmb_err_resume_mode_on(); break;\n");
-                    ind(c); sb_put(&c->out, "}\n");
+                 * F4b (wasm, profilo core): niente longjmp. Si salta SEMPRE al dispatch
+                 * emesso a fine procedura, dove sono raccolti TUTTI i punti di ripresa:
+                 * quelli emessi prima dell'handler (caso "handler in avanti") sarebbero
+                 * ambigui — appartengono a istruzioni che non possono aver fallito — e
+                 * sceglierne uno riporta al punto sbagliato (misurato: ciclo infinito).
+                 * Il punto corretto è quello registrato dal poll dell'istruzione fallita. */
+                if (g_emit_profile && c->uses_resume_next) {
+                    if (!c->resume_dispatch_uid) c->resume_dispatch_uid = ++c->resume_uid;
+                    ind(c); sb_printf(&c->out, "goto __resume_dispatch_%d;\n", c->resume_dispatch_uid);
                 } else {
                     ind(c); sb_put(&c->out, "gmb_err_resume_next();\n");
                 }
@@ -37292,7 +37313,10 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
     c->n_try_ids = 0;
     c->oe_poll_kind = 0; c->oe_poll_id = 0;
     c->n_resume_points = 0;
+    c->resume_dispatch_uid = 0;
     emit_list(c, s->func_body, s->n_funcbody);
+    /* RESUME NEXT con handler all'indietro: il dispatch usa i punti raccolti qui sopra. */
+    emit_resume_dispatch(c);
     if (fn->n_defers > 0) emit_defer_epilogue(c);
     else if (fn_ret_is_arr(fn)) { ind(c); sb_put(&c->out, "return;\n"); }
     else emit_fn_return(c);
@@ -39812,6 +39836,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             sb_put(&c->out, "(void) {\n");
             c->indent = 1;
             c->cur_fn = NULL;
+            c->n_resume_points = 0; c->resume_dispatch_uid = 0;
             for (int i = c->mod_label_idx[m]; i < prog->n && !c->error[0]; i++) {
                 gmb_stmt_t* s = prog->stmts[i];
                 if (!s) continue;
@@ -39821,6 +39846,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                         || (s->kind == GMB_STMT_RETURN && !s->ret_value))) break;
                 emit_tracked(c, prog->stmts, i);
             }
+            emit_resume_dispatch(c);
             c->indent = 0;
             sb_put(&c->out, "}\n\n");
         }
@@ -39845,6 +39871,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             sb_printf(&c->out, "static void lfn_num_%d(void) {\n", tv);
             c->indent = 1;
             c->cur_fn = NULL;
+            c->n_resume_points = 0; c->resume_dispatch_uid = 0;
             int err_sv = c->n_err_decl;
             size_t err_pos = c->out.len;
             for (int i = start; i < prog->n && !c->error[0]; i++) {
@@ -39856,6 +39883,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                         || (s->kind == GMB_STMT_RETURN && !s->ret_value))) break;
                 emit_tracked(c, prog->stmts, i);
             }
+            emit_resume_dispatch(c);
             err_decl_insert(c, err_sv, err_pos);
             c->indent = 0;
             sb_put(&c->out, "}\n\n");
@@ -39875,6 +39903,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                 sb_printf(&c->out, "    __gmb_udt_reg_%s();\n", c->classes[i].name);
         int err_sv = c->n_err_decl;
         size_t err_pos = c->out.len;
+        c->n_resume_points = 0; c->resume_dispatch_uid = 0;
         for (int i = 0; i < prog->n && !c->error[0]; i++) {
             gmb_stmt_t* s = prog->stmts[i];
             if (s && s->kind != GMB_STMT_FUNCTION && s->kind != GMB_STMT_CLASS) {
@@ -39890,6 +39919,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                 emit_tracked(c, prog->stmts, i);
             }
         }
+        emit_resume_dispatch(c);
         err_decl_insert(c, err_sv, err_pos);
         if (c->n_top_defers > 0 && !c->error[0]) emit_defer_epilogue(c);
         sb_put(&c->out, "}\n\n");
@@ -39945,6 +39975,9 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         }
         emit_src_blob(c);
         sb_put(&c->out, "int main(int argc, char** argv) {\n");
+        /* F4b: il codice top-level vive QUI (quando c'è Main); i punti di ripresa e il
+         * dispatch sono per-funzione C, quindi si azzerano all'ingresso di main. */
+        c->n_resume_points = 0; c->resume_dispatch_uid = 0;
         if (c->src_text && c->src_text[0]) sb_put(&c->out, "    gmb_src_text_register(__gmb_src_text);\n");
         sb_put(&c->out, "    gmb_set_command_args(argc, argv);\n");
         /* Boot UI/console SOLO se il programma usa grafica/controls/TUI (Eseguibili-C-Minimali):
@@ -40081,6 +40114,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             emit_ident(c, gv->name);
             sb_put(&c->out, ");\n");
         }
+        emit_resume_dispatch(c);
         err_decl_insert(c, err_sv, err_pos);   /* jmp_buf ON ERROR top-level (scope di main) */
         sb_put(&c->out, "    return 0;\n}\n");
     }
@@ -40133,7 +40167,11 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_DOM("#include \"gmb_db.h\"\n");
     INC_DOM("#include \"gmb_ml.h\"\n");
     INC_DOM("#include \"gmb_torch.h\"\n");
-    INC_DOM("#include \"llmmodelio_model.h\"\n");
+    /* MODEL COMPILER LLM: `LLM MODEL CONVERT` è un builtin INLINE (llmmodelio_model_convert),
+     * quindi l'header serve in OGNI profilo. Prima era DOM (solo nativo) e il ramo wasm/corpus
+     * emetteva una chiamata senza prototipo → "call to undeclared function" (i due MiniTest
+     * ON ERROR con LLM MODEL CONVERT non linkavano). */
+    INC_CORE("#include \"llmmodelio_model.h\"\n");
     INC_DOM("#include \"gmb_print_using.h\"\n");
     INC_DOM("#include \"gmb_peek.h\"\n");
     INC_CORE("#include \"gmb_dscope.h\"\n");

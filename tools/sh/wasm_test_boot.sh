@@ -36,6 +36,28 @@ done
 WD="${1:?workdir}"; FILE="${2:-shared/minitests/stats/ztest.bas}"
 shift 1; [ "$#" -gt 0 ] && shift 1
 PROG_ARGS=("$@")
+
+# PREOPEN DICHIARATI DAL PROGRAMMA. Un test che legge fixture o scrive file li dichiara
+# accanto all'EXPECT (`' WASM PREOPEN: <guest>=<host>`, host relativo alla radice del
+# monorepo): il requisito di capability sta con il programma, non in una lista cablata nel
+# tool e non in una bandiera da ricordare a mano. I `--preopen` da riga di comando hanno la
+# precedenza per lo stesso `guest` (non si duplica la mappa).
+if [ -f "$FILE" ]; then
+  while IFS= read -r _line; do
+    case "$_line" in
+      "' WASM PREOPEN:"*|"; WASM PREOPEN:"*)
+        _spec="${_line#*WASM PREOPEN:}"
+        _spec="$(printf '%s' "$_spec" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+        [ -n "$_spec" ] || continue
+        _guest="${_spec%%=*}"
+        _dup=0
+        for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do [ "${_p%%=*}" = "$_guest" ] && _dup=1; done
+        [ "$_dup" = 0 ] && PREOPENS+=("$_spec")
+        ;;
+    esac
+  done < <(head -80 "$FILE")
+fi
+
 ZIG="$(bash tools/sh/zigcc.sh --print-zig)" || { echo "zig non trovato (gmbadmin first-use)" >&2; exit 1; }
 LIBS="stats math compute finance bits neural graph flow opt quant geo pgm kdtree wsp signal"
 
@@ -122,9 +144,14 @@ int setjmp(jmp_buf b) { (void)b; return 0; }
 EOF
 
 # ── 3) runtime + nostre lib per wasm ──────────────────────────────────────────────────────────
-[ -f "$WD/rt/libgmb_runtime_wasm.a" ] || bash tools/sh/wasm_probe.sh runtime-lib "$WD/rt" > "$WD/rt.log" 2>&1
+# `llm.status` è il marcatore del closure LLM (MODEL COMPILER): senza, un runtime già
+# archiviato da un'esecuzione precedente nasconderebbe l'aggiunta (o l'assenza) degli oggetti
+# LLM e il link userebbe uno stato vecchio.
+if [ ! -f "$WD/rt/libgmb_runtime_wasm.a" ] || [ ! -f "$WD/rt/llm.status" ]; then
+  bash tools/sh/wasm_probe.sh runtime-lib "$WD/rt" > "$WD/rt.log" 2>&1
+fi
 [ -f "$WD/rt/libgmb_runtime_wasm.a" ] || { echo "runtime wasm non compilato (vedi $WD/rt.log)" >&2; exit 3; }
-echo "[3/5] runtime wasm ok"
+echo "[3/5] runtime wasm ok$( [ -f "$WD/rt/libgmb_llm_wasm.a" ] && echo " + LLM (model compiler)" )"
 
 # Famiglie da archiviare = base storica UNIONE famiglie realmente aperte dal C emesso (`FAM`).
 # La base resta perché alcuni simboli si risolvono fra lib imparentate; `FAM` è indispensabile
@@ -141,11 +168,14 @@ done
 # al profilo wasm gli `ofx_brains_*` dallo STESSO sorgente del target `gmb_bsp`: nessuna
 # seconda implementazione, nessuna lista di simboli a mano.
 WASM_ADAPTERS=(GMBasic/native/gmb_vm_c/gmb_brains_ffi.c)
-# L'archivio si chiama con l'IMPRONTA della lista (e del contenuto degli adattatori): due
-# programmi con famiglie diverse non devono riusare lo stesso `merge.a`, e una modifica agli
-# adattatori deve invalidare un archivio costruito prima. Gli oggetti restano in
-# `$WD/ffi/<lib>/` e si riusano, cambia solo l'`ar`.
-MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; } | cksum | cut -d' ' -f1).a"
+# Closure LLM (MODEL COMPILER): `LLM MODEL CONVERT` è un builtin inline, quindi i suoi
+# oggetti fanno parte del profilo. Entrano nell'archivio unico del link (un solo `ar`:
+# gli oggetti LLM chiamano la runtime e viceversa, e due archivi in cascata non si
+# risolverebbero senza un gruppo). La lista entra nell'impronta del nome, così aggiungere
+# o togliere un oggetto LLM invalida l'archivio costruito prima.
+LLMOBJS=()
+for _lo in "$WD/rt/llm"/*.o; do [ -f "$_lo" ] && LLMOBJS+=("$_lo"); done
+MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
 if [ ! -f "$MERGE" ]; then
   LIBSDIR="$ROOT/shared/libs"; objs=()
   for lib in $ALL_LIBS; do
@@ -182,7 +212,7 @@ if [ ! -f "$MERGE" ]; then
       -c "$ROOT/$_a" -o "$_o" 2>/dev/null
     [ -f "$_o" ] && objs+=("$_o")
   done
-  "$ZIG" ar rcs "$MERGE" "$WD/rt/obj/"*.o "${objs[@]}"
+  "$ZIG" ar rcs "$MERGE" "$WD/rt/obj/"*.o ${LLMOBJS[@]+"${LLMOBJS[@]}"} "${objs[@]}"
   echo "[4/5] archivio runtime+FFI: ${#objs[@]} oggetti nostre lib (+ runtime), $(basename "$MERGE")"
 else
   echo "[4/5] archivio gia' presente (riuso): $(basename "$MERGE")"
