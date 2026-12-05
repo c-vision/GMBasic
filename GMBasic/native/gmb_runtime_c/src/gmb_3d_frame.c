@@ -350,6 +350,18 @@ static float gmb3d_plane_d(const gmb_3d_vclip* v, int plane)
     }
 }
 
+/* 1 = il vertice sta nei sei piani, quindi nessuno dei sei tagli lo toccherebbe.
+ * I sei piani sono scritti qui in chiaro e non in un ciclo: con l'indice
+ * costante il compilatore scioglie lo switch di gmb3d_plane_d e restano sei
+ * somme e sei confronti. Se un giorno i piani diventano sette, va aggiornata
+ * questa riga insieme a gmb3d_plane_d. */
+static int gmb3d_v_inside(const gmb_3d_vclip* v)
+{
+    return gmb3d_plane_d(v, 0) >= 0.0f && gmb3d_plane_d(v, 1) >= 0.0f
+        && gmb3d_plane_d(v, 2) >= 0.0f && gmb3d_plane_d(v, 3) >= 0.0f
+        && gmb3d_plane_d(v, 4) >= 0.0f && gmb3d_plane_d(v, 5) >= 0.0f;
+}
+
 /* Sutherland-Hodgman su un piano del frustum: interpola anche u,v (lineari in
  * clip space), così il taglio non introduce cuciture nelle coordinate. */
 static int gmb3d_clip_plane(const gmb_3d_vclip* in, int n, int plane, gmb_3d_vclip* out)
@@ -695,14 +707,23 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
             o->nz = has_nm ? m->nrm[(size_t)ii[k] * 3 + 2] : 0.0f;
         }
 
+        /* Via rapida, ed è il caso normale: col triangolo tutto dentro i sei
+         * piani Sutherland-Hodgman non taglia niente e si limita a ricopiare i
+         * vertici (dodici float per vertice, per ognuno dei sei piani). Quando i
+         * tre vertici stanno dentro, il clip si salta del tutto: i byte in uscita
+         * sono gli stessi, perché il clip di un triangolo interamente accettato
+         * è una copia. */
         int n = 3;
-        for (int plane = 0; plane < 6 && n >= 3; plane++)
+        if (!(gmb3d_v_inside(&poly[0]) && gmb3d_v_inside(&poly[1]) && gmb3d_v_inside(&poly[2])))
         {
-            n = gmb3d_clip_plane(poly, n, plane, tmp);
-            for (int k = 0; k < n; k++) poly[k] = tmp[k];
+            for (int plane = 0; plane < 6 && n >= 3; plane++)
+            {
+                n = gmb3d_clip_plane(poly, n, plane, tmp);
+                for (int k = 0; k < n; k++) poly[k] = tmp[k];
+            }
+            if (n < 3) { stats->tris_culled++; continue; }   /* fuori dal frustum */
+            if (n > 3) stats->tris_clipped++;
         }
-        if (n < 3) { stats->tris_culled++; continue; }   /* fuori dal frustum */
-        if (n > 3) stats->tris_clipped++;
 
         /* FAR (M-FOG): oltre la distanza dichiarata il triangolo si salta. La
          * distanza e' il w medio (distanza di vista; il clip non altera il piano). */
