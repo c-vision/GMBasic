@@ -219,16 +219,9 @@ public interface IDatabaseService
     double LedgerImport(long handle, string csvPath, string mappingRules);
 
 
-    // === VectorDB ===
-    long VectorOpen(string path);
-    void VectorClose(long handle);
-    void VectorInsert(long handle, float[] vector, object? metadata);
-    object?[] VectorSearch(long handle, float[] query, int topK);
-    object?[] VectorSearchText(string dbPath, string collection, string query, int topK);
-    long VectorCount(string dbPath, string collection);
-    void VectorEnsureCollection(string dbPath, string collection);
-    void VectorIndexText(string dbPath, string collection, string docId, string text);
-    void VectorLoadDocuments(string dbPath, string dirPath, string collection);
+    // (VectorDB rimosso: le API Vector* erano stub senza chiamanti — VectorOpen => -1,
+    // VectorInsert no-op, VectorSearch => [] — mentre il percorso vivo è NativeVectorRuntime
+    // (P/Invoke -> gmb_vectordb) usato da AI RAG. Vedi deprecated/README.md.)
 
     void DbfSetDurability(long handle, string mode);
     void DbfFlushDurability(long handle);

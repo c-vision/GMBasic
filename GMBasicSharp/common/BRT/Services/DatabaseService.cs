@@ -44,17 +44,10 @@ public sealed partial class DatabaseService : IDatabaseService, IDisposable
     private void ExecSql(long handle, string sql) { if (Get<Microsoft.Data.Sqlite.SqliteConnection>(handle) is { } c) { using var cmd = c.CreateCommand(); cmd.CommandText = sql; cmd.ExecuteNonQuery(); } }
 
     // ================================================================
-    // VectorDB
+    // VectorDB — NON qui: le API Vector* di questo servizio erano stub senza chiamanti e sono
+    // state rimosse. Il percorso vivo è NativeVectorRuntime (P/Invoke -> gmb_vectordb), usato
+    // da AI RAG; la ricerca vettoriale lato SQL usa Basic.SQLite.Vector.
     // ================================================================
-    public long VectorOpen(string path) => -1;
-    public void VectorClose(long handle) { DisposeHandle(handle); }
-    public void VectorInsert(long handle, float[] vector, object? metadata) { }
-    public object?[] VectorSearch(long handle, float[] query, int topK) => [];
-    public object?[] VectorSearchText(string dbPath, string collection, string query, int topK) => [];
-    public long VectorCount(string dbPath, string collection) => 0;
-    public void VectorEnsureCollection(string dbPath, string collection) { }
-    public void VectorIndexText(string dbPath, string collection, string docId, string text) { }
-    public void VectorLoadDocuments(string dbPath, string dirPath, string collection) { }
 
     // ================================================================
     // Helpers (usati anche dalla partial nativa)

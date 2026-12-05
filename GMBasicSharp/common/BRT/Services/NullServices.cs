@@ -232,15 +232,7 @@ public class NullDatabaseService : IDatabaseService
     public object? LedgerVariance(long handle, string account, string period) => null;
     public object? LedgerPlot(long handle, string query, string chartType) => null;
     public double LedgerImport(long handle, string csvPath, string mappingRules) => 0;
-    public long VectorOpen(string path) => -1;
-    public void VectorClose(long handle) { }
-    public void VectorInsert(long handle, float[] vector, object? metadata) { }
-    public object?[] VectorSearch(long handle, float[] query, int topK) => [];
-    public object?[] VectorSearchText(string dbPath, string collection, string query, int topK) => [];
-    public long VectorCount(string dbPath, string collection) => 0;
-    public void VectorEnsureCollection(string dbPath, string collection) { }
-    public void VectorIndexText(string dbPath, string collection, string docId, string text) { }
-    public void VectorLoadDocuments(string dbPath, string dirPath, string collection) { }
+    /* VectorDB: API rimosse (stub senza chiamanti) — vedi deprecated/README.md. */
 
     public void DbfSetDurability(long handle, string mode) { }
     public void DbfFlushDurability(long handle) { }
