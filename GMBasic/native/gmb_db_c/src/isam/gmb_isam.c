@@ -286,6 +286,19 @@ int64_t gmb_db_isam_open(const char* path)
     return h;
 }
 
+/* "Full" = fsync a ogni scrittura (durabile anche su blackout); "Buffered" = fflush
+ * (default: commit/chiusura/FLUSHDURABILITY fanno fsync). */
+int gmb_db_isam_set_durability(int64_t h, const char* mode)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    int m;
+    if (!hh || !hh->u.isam.engine || !mode) return GMB_DB_ERR;
+    if (strcasecmp(mode, "Full") == 0) m = 0;
+    else if (strcasecmp(mode, "Buffered") == 0) m = 1;
+    else return GMB_DB_ARG;
+    return Engine_SetDurabilityMode(hh->u.isam.engine, m);
+}
+
 int gmb_db_isam_field_length(int64_t h, int index)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
@@ -848,7 +861,7 @@ int gmb_db_isam_integrity(int64_t h, char* out, int outCap)
     if (ok) {
         /* coerenza: conteggio indice primario vs header (port di Engine.ValidateIntegrityCore) */
         int64_t idxCount = 0;
-        if (IsamIntegrityChecker_CountRecords(pk, &idxCount) == GMB_DB_OK &&
+        if (IsamIntegrityChecker_CountActiveRecords(fh, pk, &idxCount) == GMB_DB_OK &&
             idxCount != fh->Header.ActiveRecordCount) {
             snprintf(err, sizeof(err),
                 "Errore di coerenza: l'header riporta %lld record attivi, ma l'indice primario ne contiene %lld.",

@@ -1486,6 +1486,8 @@ typedef struct BPlusTreeManager BPlusTreeManager;
 int IsamIntegrityChecker_ValidatePageFreeList(IsamFileHandle* self, char* err, int errCap);
 int IsamIntegrityChecker_ValidateActiveRecordPointers(IsamFileHandle* self, BPlusTreeManager* primary, char* err, int errCap);
 int IsamIntegrityChecker_CountRecords(BPlusTreeManager* primary, int64_t* out);
+/* Conteggio dei soli record ATTIVI (DELETE soft: i tombstone restano nell'indice). */
+int IsamIntegrityChecker_CountActiveRecords(IsamFileHandle* handle, BPlusTreeManager* primary, int64_t* out);
 BPlusTreeManager* BPlusTreeManager_New(const char* filePath, int keyLength, int isUnique);
 BPlusTreeManager* BPlusTreeManager_NewOnHandle(IsamFileHandle* handle, int keyLength, int isUnique);
 BPlusTreeManager* BPlusTreeManager_NewOnHandleAt(IsamFileHandle* handle, int keyLength, int isUnique,
@@ -1570,6 +1572,9 @@ int Engine_BeginTransaction(Engine* self);
 int Engine_Commit(Engine* self);
 void Engine_Rollback(Engine* self);
 int Engine_FlushDurability(Engine* self);
+/* Durabilita ISAM: 0 = Full (fsync per scrittura), 1 = Buffered (default). */
+int Engine_SetDurabilityMode(Engine* self, int mode);
+int Engine_GetDurabilityMode(const Engine* self);
 int Engine_HasActiveTransaction(const Engine* self);
 int Engine_LockCurrentRecord(Engine* self);
 void Engine_UnlockCurrentRecord(Engine* self);

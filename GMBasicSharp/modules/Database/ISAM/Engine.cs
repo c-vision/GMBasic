@@ -1776,7 +1776,8 @@ public class Engine : IDisposable
                 _handle.RecordLockManager.ReleaseWriteLock(lockKey);
             }
 
-            Cursor.CurrentRecordOffset = -1;
+            /* Il cursore RESTA sul record (xBase: DELETE marca, RECALL smarca il
+             * record corrente). Azzerarlo rendeva RECALL un no-op silenzioso. */
             Cursor.LastReadRecordVersion = -1;
         }
     }
@@ -2825,11 +2826,26 @@ public class Engine : IDisposable
         errorMessages.AddRange(IsamIntegrityChecker.ValidatePageFreeList(_handle));
         errorMessages.AddRange(IsamIntegrityChecker.ValidateActiveRecordPointers(_handle, _primaryIndexManager));
 
-        // 3. Controlla la coerenza tra il numero di record nell'indice primario e l'header.
+        // 3. Controlla la coerenza tra il numero di record ATTIVI nell'indice primario e
+        // l'header. DELETE è SOFT (il tombstone resta nell'indice per RECALL): contare
+        // tutte le voci dichiarava invalido un DB sano dopo qualunque DELETE senza PACK.
+        bool IsActiveOffset(long offset)
+        {
+            try
+            {
+                return _handle.ReadRecordMetadata(offset, _handle.FileEncoding).Status
+                    == Config.RecordStatusActive;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
         long recordCountInPrimaryIndex = 0;
         if (_useInMemoryIndex && GetPrimaryMemoryIndex() is { } pkMemoryIndex)
         {
-            recordCountInPrimaryIndex = pkMemoryIndex.Values.Sum(list => list.Count);
+            recordCountInPrimaryIndex = pkMemoryIndex.Values.Sum(list => list.Count(IsActiveOffset));
         }
         else
         {
@@ -2843,7 +2859,7 @@ public class Engine : IDisposable
                 {
                     foreach (var offsetList in currentLeaf.RecordOffsets)
                     {
-                        recordCountInPrimaryIndex += offsetList.Count;
+                        recordCountInPrimaryIndex += offsetList.Count(IsActiveOffset);
                     }
 
                     currentLeaf = currentLeaf.NextLeafOffset != -1

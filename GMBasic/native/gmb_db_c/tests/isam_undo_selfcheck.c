@@ -122,6 +122,19 @@ int main(void)
     gmb_db_isam_close(h);
     expect("dopo commit + close", count_now(), 160);
 
+    /* 7. modalità di durabilità: Full e Buffered accettate, modo invalido rifiutato */
+    h = gmb_db_isam_open(DB);
+    if (gmb_db_isam_set_durability(h, "Full") != GMB_DB_OK) { printf("FAIL: set Full\n"); fails++; }
+    else printf("ok   durability Full\n");
+    for (i = 601; i <= 610; i++) ins(h, i);
+    if (gmb_db_isam_set_durability(h, "Buffered") != GMB_DB_OK) { printf("FAIL: set Buffered\n"); fails++; }
+    else printf("ok   durability Buffered\n");
+    for (i = 611; i <= 620; i++) ins(h, i);
+    if (gmb_db_isam_set_durability(h, "Boh") == GMB_DB_OK) { printf("FAIL: modo invalido accettato\n"); fails++; }
+    else printf("ok   modo invalido rifiutato\n");
+    gmb_db_isam_close(h);
+    expect("dopo Full+Buffered", count_now(), 180);
+
     remove(DB);
     remove(DB ".undo");
     printf(fails ? "FAILED (%d)\n" : "PASS\n", fails);

@@ -5008,6 +5008,7 @@ struct Engine {
     IsamIndexDefinition ownedSecs[15];
     int ownsSchema;
     int txDepth;
+    int durability; /* 0 = Full (fsync a ogni scrittura), 1 = Buffered (solo fflush) */
     int fileLocked;
     int recLocked;
     int64_t recLockOffset;
@@ -5215,6 +5216,7 @@ Engine* Engine_Open(const char* filePath, const IsamSchema* schema)
     self = (Engine*)calloc(1, sizeof(*self));
     if (!self) return NULL;
     self->recLockOffset = -1;
+    self->durability = 1; /* default Buffered: fflush per scrittura, fsync a commit/chiusura */
     if (!schemaUsed) {
         if (engine_load_schema_file(filePath, &self->ownedSchema, self->ownedFields, 64,
                                     self->ownedSecs, 15) != GMB_DB_OK) {
@@ -5303,6 +5305,18 @@ void Engine_Rollback(Engine* self)
     Engine_Reindex(self);
 }
 
+int Engine_SetDurabilityMode(Engine* self, int mode)
+{
+    if (!self || mode < 0 || mode > 1) return GMB_DB_ARG;
+    self->durability = mode;
+    return GMB_DB_OK;
+}
+
+int Engine_GetDurabilityMode(const Engine* self)
+{
+    return self ? self->durability : -1;
+}
+
 int Engine_FlushDurability(Engine* self)
 {
     if (!self || !self->handle) return GMB_DB_ERR;
@@ -5317,6 +5331,9 @@ int Engine_HasActiveTransaction(const Engine* self)
 static int engine_maybe_flush(Engine* self)
 {
     if (Engine_HasActiveTransaction(self)) return GMB_DB_OK;
+    /* Full: fsync a ogni scrittura (durabile anche su blackout, ~100-1000 scritture/s).
+     * Buffered: fflush (veloce); commit, chiusura e FLUSHDURABILITY fanno fsync. */
+    if (self->durability == 0) return IsamFileHandle_FlushDurability(self->handle);
     return IsamFileHandle_Flush(self->handle);
 }
 
@@ -6215,7 +6232,10 @@ int Engine_DeleteCurrent(Engine* self)
     engine_repl_emit(self, ReplicationOp_Delete, NULL, 0);
 
 done:
-    self->currentOffset = -1;
+    /* Il cursore RESTA sul record (semantica xBase: DELETE marca, RECALL smarca il
+     * record corrente). Prima si azzerava currentOffset e `ISAM RECALL` diventava un
+     * no-op silenzioso: il record cancellato non tornava attivo. La versione di
+     * lettura va invalidata (il record è cambiato), non la posizione. */
     self->lastReadVersion = -1;
     return rc;
 }

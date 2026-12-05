@@ -6968,12 +6968,17 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.ISAM_RECALL:
             {
-                var area_ = (int)PopNum(task);
-                var eng_ = ResolveIsamEngine(task, area_);
-                if (eng_ != null) try { eng_.RecallCurrent(null); } catch { }
-                // Bug ISAM-Comandi-Parita-5-Backend: come DELETE/APPEND/PACK/REINDEX,
-                // RecallCurrent va sul motore raw e non aggiorna IsamDriver._recCount.
-                (ResolveIsamDriver(task, area_) as Basic.Databases.Rdd.IsamDriver)?.SyncCursorState();
+                // Push order (VisitIsamRecallStatement): FileNumber, hasScope, n/scope,
+                // codeRef/NIL = 4 argomenti. Prima si poppava SOLO un valore (il
+                // codeRef/NIL, in cima) e lo si usava come area: RECALL agiva
+                // sull'area sbagliata e lasciava 3 argomenti sullo stack.
+                if (task.Sp > 0) task.PopRef();   // codeRef o NIL
+                if (task.Sp > 0) task.PopRef();   // n / espressione di scope
+                if (task.Sp > 0) PopNum(task);    // hasScope
+                var fileRef = task.Sp > 0 ? task.PopRef() : null;
+                var wa = ResolveIsamArea(task, fileRef);
+                if (wa?.Engine != null) try { wa.Engine.RecallCurrent(wa.Engine.Evaluator); } catch { }
+                (wa?.Driver as Basic.Databases.Rdd.IsamDriver)?.SyncCursorState();
                 task.PushRef(null);
                 break;
             }
