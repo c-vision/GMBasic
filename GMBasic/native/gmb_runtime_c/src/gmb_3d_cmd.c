@@ -1083,6 +1083,10 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     m.pos = pos + (size_t)g->first_vert * 3;
     m.uv = g_scene.uv + (size_t)g->first_vert * 2;
     m.nv = g->nvert;
+    /* La geometria e' nello spazio dell'OGGETTO: la luce per pixel la porta nel
+     * mondo con lo stesso modello che ha composto mvp, altrimenti un oggetto
+     * spostato con OBJPOS verrebbe illuminato all'origine del suo mesh. */
+    m.xform = model;
     /* Normali: dichiarate nello spazio dell'oggetto, quindi girano con lui. Il
      * modello e' traslazione + rotazione su y, quindi basta la sua 3x3 (niente
      * traslazione, niente scala); la normalizzazione la fa il nucleo della luce. */

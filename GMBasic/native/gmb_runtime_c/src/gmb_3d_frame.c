@@ -330,7 +330,10 @@ const char* gmb_3d_last_error(void)
  */
 
 /* wx,wy,wz = posizione MONDO del vertice: si interpolano come u,v e servono alla
- * luce per pixel (lampade e fog dipendono dal punto, non dal triangolo).
+ * luce per pixel (lampade e fog dipendono dal punto, non dal triangolo). Si
+ * ricavano da `m->xform` (oggetto->mondo, NULL = pos gia' nel mondo): senza
+ * quel prodotto un oggetto spostato con OBJPOS resterebbe illuminato come se
+ * fosse all'origine del suo mesh, cioe' nel punto sbagliato del mondo.
  * nx,ny,nz = normale MONDO del vertice, opzionale (M-LIGHT-N): resta 0 quando la
  * mesh non ne dichiara; in quel caso non entra in nessun calcolo. */
 typedef struct gmb_3d_vclip { float x, y, z, w, u, v, wx, wy, wz, nx, ny, nz; } gmb_3d_vclip;
@@ -646,6 +649,7 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
 
     const int has_uv = (m->uv != NULL);
     const int has_nm = (m->nrm != NULL);   /* M-LIGHT-N: assente = percorso P4 identico */
+    const float* xf = m->xform;            /* oggetto->mondo per la luce, NULL = identita' */
 
     /* SSAA 2x: si disegna nel target doppio, inizializzato col colore e con la
      * profondita' gia' presenti (il pass di settori resta rispettato). */
@@ -701,7 +705,16 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
             o->w = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
             o->u = has_uv ? m->uv[(size_t)ii[k] * 2 + 0] : 0.0f;
             o->v = has_uv ? m->uv[(size_t)ii[k] * 2 + 1] : 0.0f;
-            o->wx = p[0]; o->wy = p[1]; o->wz = p[2];
+            if (xf != NULL)
+            {
+                o->wx = xf[0] * p[0] + xf[4] * p[1] + xf[8]  * p[2] + xf[12];
+                o->wy = xf[1] * p[0] + xf[5] * p[1] + xf[9]  * p[2] + xf[13];
+                o->wz = xf[2] * p[0] + xf[6] * p[1] + xf[10] * p[2] + xf[14];
+            }
+            else
+            {
+                o->wx = p[0]; o->wy = p[1]; o->wz = p[2];
+            }
             o->nx = has_nm ? m->nrm[(size_t)ii[k] * 3 + 0] : 0.0f;
             o->ny = has_nm ? m->nrm[(size_t)ii[k] * 3 + 1] : 0.0f;
             o->nz = has_nm ? m->nrm[(size_t)ii[k] * 3 + 2] : 0.0f;
@@ -1060,7 +1073,7 @@ int gmb_3d_thing_draw(gmb_3d_target_t* t, const float* view, const float* proj,
     const int idx[6] = { 0, 1, 2, 0, 2, 3 };
 
     gmb_3d_mesh_t m;
-    m.pos = pos; m.uv = uv; m.nv = 4; m.idx = idx; m.nt = 2; m.nrm = NULL;
+    m.pos = pos; m.uv = uv; m.nv = 4; m.idx = idx; m.nt = 2; m.nrm = NULL; m.xform = NULL;
 
     gmb_3d_material_t mat;
     memset(&mat, 0, sizeof(mat));

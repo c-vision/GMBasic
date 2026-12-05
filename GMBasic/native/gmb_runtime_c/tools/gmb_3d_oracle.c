@@ -301,6 +301,7 @@ static int scene_mesh_cube(gmb_3d_target_t* t)
     mesh_material(&mat, &tex, 0);
     gmb_3d_mesh_t m;
     m.pos = CUBE_POS; m.uv = CUBE_UV; m.nv = 24; m.idx = CUBE_IDX; m.nt = 12; m.nrm = NULL;
+    m.xform = NULL;   /* vertici gia' nel mondo */
     gmb_3d_draw_stats_t st;
     int rc = gmb_3d_mesh_draw(t, mvp, &m, &mat, &st);
     gm_tex_free(&tex);
@@ -451,6 +452,7 @@ static gmb_3d_mesh_t p4_mesh(const p4_quad_t* q)
     gmb_3d_mesh_t m;
     m.pos = q->pos; m.uv = q->uv; m.nv = 4; m.idx = q->idx; m.nt = 2;
     m.nrm = NULL;
+    m.xform = NULL;   /* p4_quad_t dichiara gia' posizioni mondo */
     return m;
 }
 

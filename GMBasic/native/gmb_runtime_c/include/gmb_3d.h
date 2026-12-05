@@ -155,6 +155,14 @@ typedef struct gmb_3d_mesh {
      * byte (le golden restano valide). Presenti = N.L per lampada (M-LIGHT-N).
      * In coda alla struct per non rompere gli inizializzatori posizionali esistenti. */
     const float* nrm;
+    /* Trasformazione oggetto->mondo (4x4 colonna-maggiore, la stessa forma di
+     * `mvp`) che il nucleo applica a `pos` per la luce per pixel: le lampade
+     * devono vedere l'oggetto dove OBJPOS/KEY lo hanno messo, non all'origine
+     * del suo mesh. NULL = `pos` e' gia' nel mondo (identita'), quindi le
+     * chiamate che disegnano geometria mondo non cambiano byte. Deve essere la
+     * STESSA matrix con cui e' stato composto `mvp` (vp * modello); le normali
+     * NON si toccano: `nrm` arriva gia' nello spazio mondo quando serve. */
+    const float* xform;
 } gmb_3d_mesh_t;
 
 /* Contatori del pass: `tris_drawn` è ciò che SCENE.DRAWN espone, `tris_culled`
