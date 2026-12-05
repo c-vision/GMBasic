@@ -93,6 +93,14 @@ typedef struct {
     char idx_field[256];   /* campo della clausola INDEXED BY (parità C#: PK+secondary) */
     char path[1024];
     char alias[64];
+    /* Cache dell'ultimo record letto da gmb_db_isam_read: la GET per CAMPO rifaceva
+     * Engine_GetCurrent (lettura + parsing dell'INTERO record) per ogni campo: con F
+     * campi il record veniva letto/parsato F volte. Cache su (offset, versione). */
+    int64_t rd_off;
+    int64_t rd_ver;
+    int rd_n;
+    IsamFieldValue* rd_vals;
+    char (*rd_text)[256];
 } gmb_isam_t;
 
 typedef struct {

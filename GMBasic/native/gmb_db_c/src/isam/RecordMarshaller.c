@@ -688,6 +688,7 @@ int RecordMarshaller_WriteRecordWithMetadata(IsamFileHandle* fileHandle, int64_t
     IsamFieldValue* local = NULL;
     int i, jsonPass = 0;
     if (!fileHandle || !fileHandle->Schema || !meta) return GMB_DB_ERR;
+    fileHandle->writeGen++;
     recSize = SchemaManager_CalculateRecordSize(fileHandle->Schema);
     if (recSize < 0) return GMB_DB_ERR;
     /* JSON pre-pass (port LOB heap): per ogni campo JsonType con valore testuale, scrivi il

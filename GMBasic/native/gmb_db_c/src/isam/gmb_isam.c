@@ -248,6 +248,10 @@ int gmb_db_isam_close(int64_t h)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     if (!hh) return GMB_DB_ERR;
+    free(hh->u.isam.rd_vals);
+    free(hh->u.isam.rd_text);
+    hh->u.isam.rd_vals = NULL;
+    hh->u.isam.rd_text = NULL;
     if (hh->u.isam.engine) {
         Engine_Dispose(hh->u.isam.engine);
         hh->u.isam.engine = NULL;
@@ -553,25 +557,49 @@ static void isam_format_field(gmb_handle_t* hh, IsamFieldValue* vals, int idx, c
     }
 }
 
+/* Rilegge e riparsa il record corrente nella cache dell'handle (se serve). Ritorna
+ * 1 se la cache contiene il record corrente. */
+static int isam_refresh_read_cache(gmb_handle_t* hh)
+{
+    gmb_isam_t* is = &hh->u.isam;
+    RecordMetadata meta;
+    IsamFileHandle* fh = Engine_GetHandle(is->engine);
+    int i, n = is->schema.FieldCount;
+    int64_t off = Engine_GetCurrentOffset(is->engine);
+    unsigned long long gen = fh ? fh->writeGen : 0;
+    if (!is->engine || off < 0) return 0;
+    /* (offset, writeGen): la seconda lettura dello stesso record non rilegge né i
+     * metadati né il record; una scrittura qualsiasi (anche in-place) cambia gen. */
+    if (is->rd_vals && is->rd_off == off && is->rd_ver == (int64_t)gen) return 1;
+    if (!is->rd_vals) {
+        is->rd_vals = (IsamFieldValue*)calloc((size_t)GMB_DB_MAX_FIELDS, sizeof(IsamFieldValue));
+        is->rd_text = (char (*)[256])calloc((size_t)GMB_DB_MAX_FIELDS, 256);
+        if (!is->rd_vals || !is->rd_text) { free(is->rd_vals); free(is->rd_text); is->rd_vals = NULL; is->rd_text = NULL; return 0; }
+    }
+    memset(is->rd_vals, 0, (size_t)GMB_DB_MAX_FIELDS * sizeof(IsamFieldValue));
+    for (i = 0; i < n; i++) {
+        is->rd_vals[i].textOut = is->rd_text[i];
+        is->rd_vals[i].textOutCap = 256;
+        is->rd_text[i][0] = 0;
+    }
+    if (Engine_GetCurrent(is->engine, is->rd_vals, n, &meta) != GMB_DB_OK) return 0;
+    is->rd_off = off;
+    is->rd_ver = (int64_t)gen;
+    is->rd_n = n;
+    return 1;
+}
+
 int gmb_db_isam_read(int64_t h, int field_idx, char* buf, int cap)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
-    IsamFieldValue vals[GMB_DB_MAX_FIELDS];
-    char text[GMB_DB_MAX_FIELDS][256];
-    RecordMetadata meta;
-    int i, n;
+    int n;
     if (!hh || !hh->u.isam.engine || !buf || cap <= 0) return GMB_DB_ERR;
     n = hh->u.isam.schema.FieldCount;
     if (field_idx < 0 || field_idx >= n) return GMB_DB_ERR;
-    memset(vals, 0, sizeof(vals));
-    for (i = 0; i < n; i++) {
-        if (!isam_is_text(&hh->u.isam.fields[i])) continue;
-        vals[i].textOut = text[i];
-        vals[i].textOutCap = (int)sizeof(text[i]);
-        text[i][0] = 0;
-    }
-    if (Engine_GetCurrent(hh->u.isam.engine, vals, n, &meta) != GMB_DB_OK) return GMB_DB_ERR;
-    isam_format_field(hh, vals, field_idx, buf, cap);
+    /* Cache su (offset, versione): la seconda lettura dello stesso record (gli altri
+     * campi) non rifà lettura+parsing. Invalidate automaticamente da offset/versione. */
+    if (!isam_refresh_read_cache(hh)) return GMB_DB_ERR;
+    isam_format_field(hh, hh->u.isam.rd_vals, field_idx, buf, cap);
     return GMB_DB_OK;
 }
 

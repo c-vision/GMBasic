@@ -1416,6 +1416,11 @@ typedef struct IsamFileHandle {
     int64_t* undoHeapOff;
     int undoN;
     int undoCap;
+    /* Generazione di scrittura dei record: incrementata da OGNI scrittura
+     * (RecordMarshaller_WriteRecordWithMetadata). Serve alla cache di lettura per
+     * campo (gmb_db_isam_read): (offset, writeGen) identifica il contenuto senza
+     * rileggere i metadati a ogni campo. */
+    unsigned long long writeGen;
 } IsamFileHandle;
 
 IsamFileHandle* IsamFileHandle_Open(const char* filePath, const IsamSchema* schema);
@@ -1499,6 +1504,7 @@ void BPlusTreeManager_AddTreeToFreeList(BPlusTreeManager* self);
 
 Engine* Engine_Open(const char* filePath, const IsamSchema* schema);
 IsamFileHandle* Engine_GetHandle(Engine* self);
+int64_t Engine_GetCurrentOffset(Engine* self);
 BPlusTreeManager* Engine_GetPrimaryIndex(Engine* self);
 int Engine_EnableMmapReadOnly(Engine* self);
 int Engine_get_UseMmapReadOnly(const Engine* self);
