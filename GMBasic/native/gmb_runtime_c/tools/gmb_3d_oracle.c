@@ -2892,9 +2892,22 @@ static int p5_lit_bench(int n, int w, int h, int frames, int rounds, int grid)
  *               transform, clip, FAR, cull e setup passano, ma le coordinate
  *               crollano su 0 e l'area è 0 — il raster esce PRIMA del ciclo dei
  *               pixel. È il costo per triangolo, non per pixel;
- *  - `present`: `gmb_scene_present()` VERO nella pagina 2D w x h (la copia).
+ *  - `present`: `gmb_scene_present()` VERO nella pagina 2D w x h (la copia);
+ *  - `cover`  : la stessa draw sul target w x h con la profondità GIÀ PIENA a una
+ *               distanza più vicina di ogni triangolo: il depth test rifiuta ogni
+ *               pixel dopo baricentriche, 1/w e distanza, ma prima di texture,
+ *               luce e scrittura. È il traversal per pixel, da solo;
+ *  - `deepclr`: il solo clear con quella profondità, cioè la baseline di `cover`;
+ *  - `nolight`: la stessa draw senza ambiente: il kernel salta l'interpolazione del
+ *               punto mondo e il nucleo della luce. L'ambiente del banco è vuoto
+ *               (nessuna lampada, nebbia o colormap), quindi la luce vale 255 e il
+ *               pixel non entra nel blocco di scalatura: i byte scritti sono gli
+ *               stessi di `full`.
  *
- * Derivate: `raster = full - clear - geom` (fill + depth + texture/luce/write),
+ * Derivate: `geom` è il costo per triangolo; il per-pixel `raster = draw - geom` si
+ * spezza in `traversal = (cover - deepclr) - geom` (bbox, baricentriche, 1/w,
+ * depth test), `fill = (nolight - clear) - (cover - deepclr)` (tinta/texture e
+ * scrittura) e `luce = draw - (nolight - clear)`; le tre voci sommano a `raster`.
  * `overhead = scene - clear - (full - clear)` (matrice modello, piani di frustum,
  * un draw per oggetto, thing/traslucidi); il frame con PRESENT è `scene + present`.
  *
@@ -2902,6 +2915,14 @@ static int p5_lit_bench(int n, int w, int h, int frames, int rounds, int grid)
  * scartare gli stessi triangoli: se `drawn`/`culled` divergono il banco fallisce,
  * altrimenti il «raster» sarebbe un delta fra due lavori diversi. La copertura
  * della replica si confronta con quella della scena vera (stessa geometria).
+ *
+ * Il traversal è un TEMPO: da solo non dice quanto costa una visita del ciclo dei
+ * bbox né quanto del rettangolo è triangolo. Una passata di solo conteggio (fuori
+ * dal cronometro, senza scrivere su nessun target) rifà il percorso per triangolo
+ * del frame e somma le aree dei bbox clampati (`bbox_px`), più i pixel dentro il
+ * triangolo (`tri_px`). Da lì: `bbox_px - tri_px` = angoli vuoti del rettangolo,
+ * `tri_px - pixels` = pixel persi al depth test (occlusione), e i ns per visita si
+ * leggono su `bbox_px` invece che sulla sola copertura.
  * Richiede la griglia frontale (`--tris N`): è quella dei 200k. */
 
 #define GMB_SPLIT_BG 0x0F1729u   /* lo stesso fondo di GMB_SCENE_BG */
@@ -2966,10 +2987,175 @@ static void split_mvp(int w, int h, float mvp[16])
     gmb_3d_m4_mul(mvp, proj, view);
 }
 
-enum { SPLIT_SCENE = 0, SPLIT_FULL, SPLIT_CLEAR, SPLIT_GEOM, SPLIT_PRESENT };
+/* ── Conteggio dei CANDIDATI (visite del ciclo dei bbox) ──────────────────
+ * Non disegna e non tocca il target: sta fuori dal cronometro, quindi non cambia
+ * né i byte né i tempi delle gambe. Rifà per ogni triangolo lo stesso percorso del
+ * frame (proiezione, via rapida del clip, clip sui sei piani, FAR, fan, winding) e
+ * conta le visite del ciclo dei bbox con le STESSE soglie del kernel (floor/ceil,
+ * clamp a w-1/h-1), più i pixel che passano baricentriche e 1/w (baricentro
+ * «dentro il triangolo», indipendente dal depth test). Il clip qui interpola solo
+ * x,y,z,w: gli altri campi non spostano il bbox. La replica è credibile solo se
+ * drawn/clipped/culled coincidono con quelli del kernel (check nel banco). */
+typedef struct gmb_split_vc { float x, y, z, w; } gmb_split_vc;
 
-/* Un frame di una gamba. `st` riceve i contatori solo per FULL e GEOM: le due
- * gambe del kernel devono avere gli stessi, ed è il banco a verificarlo. */
+static float split_plane_d(const gmb_split_vc* v, int plane)
+{
+    switch (plane)
+    {
+        case 0:  return v->w + v->x;   /* x >= -w */
+        case 1:  return v->w - v->x;   /* x <=  w */
+        case 2:  return v->w + v->y;   /* y >= -w */
+        case 3:  return v->w - v->y;   /* y <=  w */
+        case 4:  return v->w + v->z;   /* near: z >= -w */
+        default: return v->w - v->z;   /* far:  z <=  w */
+    }
+}
+
+static int split_v_inside(const gmb_split_vc* v)
+{
+    return split_plane_d(v, 0) >= 0.0f && split_plane_d(v, 1) >= 0.0f
+        && split_plane_d(v, 2) >= 0.0f && split_plane_d(v, 3) >= 0.0f
+        && split_plane_d(v, 4) >= 0.0f && split_plane_d(v, 5) >= 0.0f;
+}
+
+static int split_clip_plane(const gmb_split_vc* in, int n, int plane, gmb_split_vc* out)
+{
+    int on = 0;
+    for (int i = 0; i < n; i++)
+    {
+        const gmb_split_vc* a = &in[i];
+        const gmb_split_vc* b = &in[(i + 1) % n];
+        float da = split_plane_d(a, plane), db = split_plane_d(b, plane);
+        int ina = da >= 0.0f, inb = db >= 0.0f;
+        if (ina) out[on++] = *a;
+        if (ina != inb)
+        {
+            float k = da / (da - db);
+            gmb_split_vc m;
+            m.x = a->x + k * (b->x - a->x);
+            m.y = a->y + k * (b->y - a->y);
+            m.z = a->z + k * (b->z - a->z);
+            m.w = a->w + k * (b->w - a->w);
+            out[on++] = m;
+        }
+    }
+    return on;
+}
+
+#define GMB_SPLIT_CLIP_MAX 12
+
+static void split_count_candidates(const float* mvp, const gmb_3d_mesh_t* m,
+                                   const gmb_3d_material_t* mat, const gmb_3d_env_t* env,
+                                   int w, int h, double* bbox_out, long* tri_out,
+                                   long* drawn_out, long* clipped_out, long* culled_out)
+{
+    double bbox_px = 0.0;
+    long tri_px = 0, drawn = 0, clipped = 0, culled = 0;
+    const float sw = (float)(w - 1), sh = (float)(h - 1);
+
+    for (int i = 0; i < m->nt; i++)
+    {
+        gmb_split_vc poly[GMB_SPLIT_CLIP_MAX], tmp[GMB_SPLIT_CLIP_MAX];
+        for (int k = 0; k < 3; k++)
+        {
+            const float* p = m->pos + (size_t)m->idx[i * 3 + k] * 3;
+            gmb_split_vc* o = &poly[k];
+            o->x = mvp[0] * p[0] + mvp[4] * p[1] + mvp[8]  * p[2] + mvp[12];
+            o->y = mvp[1] * p[0] + mvp[5] * p[1] + mvp[9]  * p[2] + mvp[13];
+            o->z = mvp[2] * p[0] + mvp[6] * p[1] + mvp[10] * p[2] + mvp[14];
+            o->w = mvp[3] * p[0] + mvp[7] * p[1] + mvp[11] * p[2] + mvp[15];
+        }
+
+        int n = 3;
+        if (!(split_v_inside(&poly[0]) && split_v_inside(&poly[1]) && split_v_inside(&poly[2])))
+        {
+            for (int plane = 0; plane < 6 && n >= 3; plane++)
+            {
+                n = split_clip_plane(poly, n, plane, tmp);
+                for (int k = 0; k < n; k++) poly[k] = tmp[k];
+            }
+            if (n < 3) { culled++; continue; }   /* fuori dal frustum */
+            if (n > 3) clipped++;
+        }
+
+        if (env != NULL && env->far > 0.0f)      /* FAR (M-FOG): distanza = w medio */
+        {
+            float wsum = 0.0f;
+            for (int k = 0; k < n; k++) wsum += poly[k].w;
+            if (wsum / (float)n > env->far) { culled++; continue; }
+        }
+
+        float sx[GMB_SPLIT_CLIP_MAX], sy[GMB_SPLIT_CLIP_MAX], iw[GMB_SPLIT_CLIP_MAX];
+        for (int k = 0; k < n; k++)
+        {
+            float invw = 1.0f / poly[k].w;
+            sx[k] = (poly[k].x * invw * 0.5f + 0.5f) * sw;
+            sy[k] = (0.5f - poly[k].y * invw * 0.5f) * sh;
+            iw[k] = invw;
+        }
+
+        for (int k = 1; k + 1 < n; k++)
+        {
+            float s[3][2] = { { sx[0], sy[0] }, { sx[k], sy[k] }, { sx[k + 1], sy[k + 1] } };
+            float tiw[3] = { iw[0], iw[k], iw[k + 1] };
+            float area = gmb3d_edge(s[0][0], s[0][1], s[1][0], s[1][1], s[2][0], s[2][1]);
+            if (area == 0.0f) continue;
+            if (!mat->two_sided && area < 0.0f) { culled++; continue; }   /* back-face */
+            drawn++;
+
+            int minx = (int)floorf(fminf(fminf(s[0][0], s[1][0]), s[2][0]));
+            int maxx = (int)ceilf (fmaxf(fmaxf(s[0][0], s[1][0]), s[2][0]));
+            int miny = (int)floorf(fminf(fminf(s[0][1], s[1][1]), s[2][1]));
+            int maxy = (int)ceilf (fmaxf(fmaxf(s[0][1], s[1][1]), s[2][1]));
+            if (minx < 0) minx = 0;
+            if (miny < 0) miny = 0;
+            if (maxx > w - 1) maxx = w - 1;
+            if (maxy > h - 1) maxy = h - 1;
+            if (minx > maxx || miny > maxy) continue;
+            bbox_px += (double)(maxx - minx + 1) * (double)(maxy - miny + 1);
+
+            /* Stessi coefficienti del kernel: qui serve solo sapere se il pixel
+             * sta dentro il triangolo (e con 1/w > 0), non cosa scrivere. */
+            float inv_area = 1.0f / area;
+            float bax[3], bay[3], bac[3];
+            for (int q = 0; q < 3; q++)
+            {
+                int qa = (q + 1) % 3, qb = (q + 2) % 3;
+                float ex = s[qb][0] - s[qa][0];
+                float ey = s[qb][1] - s[qa][1];
+                bax[q] = ey * inv_area;
+                bay[q] = -ex * inv_area;
+                bac[q] = (s[qa][1] * ex - s[qa][0] * ey) * inv_area;
+            }
+            for (int y = miny; y <= maxy; y++)
+            {
+                float py = (float)y + 0.5f;
+                for (int x = minx; x <= maxx; x++)
+                {
+                    float px = (float)x + 0.5f;
+                    float b0 = bax[0] * px + bay[0] * py + bac[0];
+                    float b1 = bax[1] * px + bay[1] * py + bac[1];
+                    float b2 = bax[2] * px + bay[2] * py + bac[2];
+                    if (b0 < 0.0f || b1 < 0.0f || b2 < 0.0f) continue;
+                    if (b0 * tiw[0] + b1 * tiw[1] + b2 * tiw[2] <= 0.0f) continue;
+                    tri_px++;
+                }
+            }
+        }
+    }
+
+    *bbox_out = bbox_px; *tri_out = tri_px;
+    *drawn_out = drawn; *clipped_out = clipped; *culled_out = culled;
+}
+
+#define GMB_SPLIT_NEAR 1.0f   /* più vicino di ogni triangolo (la scena sta a ~120) */
+
+enum { SPLIT_SCENE = 0, SPLIT_FULL, SPLIT_CLEAR, SPLIT_GEOM, SPLIT_PRESENT,
+       SPLIT_COVER, SPLIT_DEEPCLR, SPLIT_NOLIGHT };
+
+/* Un frame di una gamba. `st` riceve i contatori per FULL, GEOM, COVER e NOLIGHT:
+ * le gambe del kernel devono avere gli stessi triangoli (e COVER zero pixel), ed
+ * è il banco a verificarlo. */
 static int split_frame(int leg, gmb_3d_target_t* t, gmb_3d_target_t* t1,
                        const float* mvp, const gmb_3d_mesh_t* mesh,
                        const gmb_3d_material_t* mat, const gmb_3d_env_t* env,
@@ -2990,6 +3176,19 @@ static int split_frame(int leg, gmb_3d_target_t* t, gmb_3d_target_t* t1,
             if (gmb_3d_target_clear(dt, GMB_SPLIT_BG, 0.0f) != GMB_3D_OK) return -1;
             return (gmb_3d_mesh_draw_env(dt, mvp, mesh, mat, env, st) == GMB_3D_OK) ? 0 : -1;
         }
+        /* Profondità pre-riempita più vicina di ogni triangolo: ogni pixel fallisce
+         * il depth test dopo baricentriche e 1/w e prima di texture/luce/scrittura.
+         * `st` lo prova: pixels = 0 e gli stessi tris_drawn di FULL. */
+        case SPLIT_DEEPCLR:
+            return (gmb_3d_target_clear(t, GMB_SPLIT_BG, GMB_SPLIT_NEAR) == GMB_3D_OK) ? 0 : -1;
+        case SPLIT_COVER:
+            if (gmb_3d_target_clear(t, GMB_SPLIT_BG, GMB_SPLIT_NEAR) != GMB_3D_OK) return -1;
+            return (gmb_3d_mesh_draw_env(t, mvp, mesh, mat, env, st) == GMB_3D_OK) ? 0 : -1;
+        /* Senza ambiente restano traversal, tinta/texture e scrittura; con l'ambiente
+         * vuoto i byte sono quelli di FULL (luce = base 255, nessuna scalatura). */
+        case SPLIT_NOLIGHT:
+            if (gmb_3d_target_clear(t, GMB_SPLIT_BG, 0.0f) != GMB_3D_OK) return -1;
+            return (gmb_3d_mesh_draw_env(t, mvp, mesh, mat, NULL, st) == GMB_3D_OK) ? 0 : -1;
         default:
             return -1;
     }
@@ -3092,9 +3291,14 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
     double* dge = (double*)malloc((size_t)rounds * sizeof(double));
     double* dpr = (double*)malloc((size_t)rounds * sizeof(double));
     double* dsc = (double*)malloc((size_t)rounds * sizeof(double));
-    if (fa == NULL || dr == NULL || dcl == NULL || dge == NULL || dpr == NULL || dsc == NULL)
+    double* dcv = (double*)malloc((size_t)rounds * sizeof(double));
+    double* ddc = (double*)malloc((size_t)rounds * sizeof(double));
+    double* dnv = (double*)malloc((size_t)rounds * sizeof(double));
+    if (fa == NULL || dr == NULL || dcl == NULL || dge == NULL || dpr == NULL || dsc == NULL
+        || dcv == NULL || ddc == NULL || dnv == NULL)
     {
         free(fa); free(dr); free(dcl); free(dge); free(dpr); free(dsc);
+        free(dcv); free(ddc); free(dnv);
         gmb_gfx_canvas_use(0); gmb_gfx_canvas_free(page);
         free(pos); free(idx);
         gmb_3d_target_free(&t); gmb_3d_target_free(&t1);
@@ -3102,14 +3306,22 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
     }
 
     unsigned long alloc0 = gmb_3d_alloc_count();
-    gmb_3d_draw_stats_t st_full;
+    gmb_3d_draw_stats_t st_full, st_cover, st_nolight;
     memset(&st_full, 0, sizeof(st_full));
+    memset(&st_cover, 0, sizeof(st_cover));
+    memset(&st_nolight, 0, sizeof(st_nolight));
     int bad = 0;
 
     for (int r = 0; r < rounds; r++)
     {
         if (split_leg_run(SPLIT_FULL, &t, &t1, mvp, &mesh, &mat, &env, frames, fa, &st_full) != 0) { bad = 1; break; }
         dr[r] = bench_median(fa, frames);
+        if (split_leg_run(SPLIT_NOLIGHT, &t, &t1, mvp, &mesh, &mat, &env, frames, fa, &st_nolight) != 0) { bad = 1; break; }
+        dnv[r] = bench_median(fa, frames);
+        if (split_leg_run(SPLIT_COVER, &t, &t1, mvp, &mesh, &mat, &env, frames, fa, &st_cover) != 0) { bad = 1; break; }
+        dcv[r] = bench_median(fa, frames);
+        if (split_leg_run(SPLIT_DEEPCLR, &t, &t1, mvp, &mesh, &mat, &env, frames, fa, NULL) != 0) { bad = 1; break; }
+        ddc[r] = bench_median(fa, frames);
         if (split_leg_run(SPLIT_GEOM, &t, &t1, mvp, &mesh, &mat, &env, frames, fa, NULL) != 0) { bad = 1; break; }
         dge[r] = bench_median(fa, frames);
         if (split_leg_run(SPLIT_CLEAR, &t, &t1, mvp, &mesh, &mat, NULL, frames, fa, NULL) != 0) { bad = 1; break; }
@@ -3125,6 +3337,7 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
     {
         printf("BENCH-SPLIT render: %s\n", gmb_3d_last_error());
         free(fa); free(dr); free(dcl); free(dge); free(dpr); free(dsc);
+        free(dcv); free(ddc); free(dnv);
         gmb_gfx_canvas_use(0); gmb_gfx_canvas_free(page);
         free(pos); free(idx);
         gmb_3d_target_free(&t); gmb_3d_target_free(&t1);
@@ -3140,6 +3353,20 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
     double raster = draw_full - med_geom;                 /* geom = solo triangoli */
     double overhead = med_scene - med_clear - draw_full;  /* per-oggetto, piani, draw */
     double px = (double)st_full.pixels;
+    /* Per-pixel: traversal (bbox, baricentriche, 1/w, depth test) + fill (tinta/
+     * texture e scrittura) + luce (punto mondo, nucleo, scalatura). */
+    double med_cover = bench_median(dcv, rounds);
+    double med_deepclr = bench_median(ddc, rounds);
+    double med_nolight = bench_median(dnv, rounds);
+    /* `cover` include ANCHE il lavoro per triangolo (transform, clip, accettazione,
+     * setup delle baricentriche) che è già `geom`, misurato sul target 1x1 e
+     * indipendente dalla risoluzione: toglierlo lascia il solo traversal per pixel
+     * e fa sommare esattamente le tre voci a `raster`. */
+    double per_tri = med_cover - med_deepclr;             /* triangoli + traversal */
+    double traversal = per_tri - med_geom;                /* solo pixel */
+    double nolight_draw = med_nolight - med_clear;        /* triangoli + trav + fill */
+    double fill = nolight_draw - per_tri;
+    double light = draw_full - nolight_draw;
 
     printf("BENCH-SPLIT objects=%d verts=%d tris=%d w=%d h=%d frames=%d rounds=%d allocs=%lu\n",
            n, nv, nt, w, h, frames, rounds, alloc_n);
@@ -3163,6 +3390,47 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
            nt > 0 ? med_geom * 1.0e6 / (double)nt : 0.0);
     for (int r = 0; r < rounds; r++) printf("%s%.3f", r ? " " : "", dr[r] - dcl[r]);
     printf("\n");
+    printf("BENCH-SPLIT raster_parts traversal=%.3f fill=%.3f light=%.3f somma=%.3f raster=%.3f "
+           "cover=%.3f deepclr=%.3f nolight=%.3f\n",
+           traversal, fill, light, traversal + fill + light, raster,
+           med_cover, med_deepclr, med_nolight);
+    printf("BENCH-SPLIT raster_parts_share traversal=%.1f%% fill=%.1f%% light=%.1f%% "
+           "ns_px traversal=%.2f fill=%.2f light=%.2f\n",
+           raster > 0.0 ? 100.0 * traversal / raster : 0.0,
+           raster > 0.0 ? 100.0 * fill / raster : 0.0,
+           raster > 0.0 ? 100.0 * light / raster : 0.0,
+           px > 0.0 ? traversal * 1.0e6 / px : 0.0,
+           px > 0.0 ? fill * 1.0e6 / px : 0.0,
+           px > 0.0 ? light * 1.0e6 / px : 0.0);
+    printf("BENCH-SPLIT rounds_traversal=");
+    for (int r = 0; r < rounds; r++) printf("%s%.3f", r ? " " : "", dcv[r] - ddc[r] - dge[r]);
+    printf("\n");
+
+    /* Conteggio dei candidati: UNA passata fuori dal cronometro, nessuna scrittura
+     * sul target, quindi i tempi e i byte qui sopra restano quelli di prima. */
+    double bbox_px = 0.0;
+    long tri_px = 0, cand_drawn = 0, cand_clipped = 0, cand_culled = 0;
+    split_count_candidates(mvp, &mesh, &mat, &env, w, h, &bbox_px, &tri_px,
+                           &cand_drawn, &cand_clipped, &cand_culled);
+    const double covered = (double)st_full.pixels;
+    printf("BENCH-SPLIT candidates bbox_px=%.0f tri_px=%ld covered=%ld tris=%ld "
+           "bbox_px_tri=%.1f bbox_per_coperto=%.2fx tri_per_coperto=%.3fx\n",
+           bbox_px, tri_px, (long)st_full.pixels, cand_drawn,
+           cand_drawn > 0 ? bbox_px / (double)cand_drawn : 0.0,
+           covered > 0.0 ? bbox_px / covered : 0.0,
+           covered > 0.0 ? (double)tri_px / covered : 0.0);
+    /* Del rettangolo: quanto è triangolo, quanto sono angoli vuoti, quanto è
+     * triangolo ma perso al depth test. Le tre quote sommano a 100%. */
+    printf("BENCH-SPLIT candidates_share coperto=%.1f%% occlusi=%.1f%% angoli_vuoti=%.1f%% "
+           "(del bbox_px)\n",
+           bbox_px > 0.0 ? 100.0 * covered / bbox_px : 0.0,
+           bbox_px > 0.0 ? 100.0 * ((double)tri_px - covered) / bbox_px : 0.0,
+           bbox_px > 0.0 ? 100.0 * (bbox_px - (double)tri_px) / bbox_px : 0.0);
+    printf("BENCH-SPLIT candidates_ns traversal ns/bbox_px=%.2f ns/tri_px=%.2f "
+           "ns/coperto=%.2f\n",
+           bbox_px > 0.0 ? traversal * 1.0e6 / bbox_px : 0.0,
+           tri_px > 0 ? traversal * 1.0e6 / (double)tri_px : 0.0,
+           covered > 0.0 ? traversal * 1.0e6 / covered : 0.0);
 
     if (alloc_n != 0)
     {
@@ -3185,8 +3453,56 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
                "(la replica deve coincidere)\n", (long)st_full.pixels, px_scene);
         bad = 1;
     }
+    /* Le tre gambe del per-pixel devono lavorare sugli stessi triangoli; `cover`
+     * non deve scrivere nemmeno un pixel (se scrivesse, il traversal sarebbe
+     * sporco di fill) e `nolight` deve coprire esattamente come `full`. */
+    if (st_cover.pixels != 0)
+    {
+        printf("BENCH-SPLIT traversal: %ld pixel scritti (il depth prefill non ha vinto)\n",
+               (long)st_cover.pixels);
+        bad = 1;
+    }
+    if (st_cover.tris_drawn != st_full.tris_drawn)
+    {
+        printf("BENCH-SPLIT traversal su triangoli diversi: %ld vs %ld\n",
+               (long)st_cover.tris_drawn, (long)st_full.tris_drawn);
+        bad = 1;
+    }
+    if (st_nolight.tris_drawn != st_full.tris_drawn || st_nolight.pixels != st_full.pixels)
+    {
+        printf("BENCH-SPLIT senza luce su un disegno diverso: %ld/%ld vs %ld/%ld tris/pixel\n",
+               (long)st_nolight.tris_drawn, (long)st_nolight.pixels,
+               (long)st_full.tris_drawn, (long)st_full.pixels);
+        bad = 1;
+    }
+    /* La replica dei candidati deve vedere gli stessi triangoli del kernel, e i
+     * pixel «dentro il triangolo» devono contenere quelli scritti: se no, il
+     * bbox_px misurato è di un altro disegno e il banco non vale. */
+    if (cand_drawn != (long)st_full.tris_drawn || cand_clipped != (long)st_full.tris_clipped
+        || cand_culled != (long)st_full.tris_culled)
+    {
+        printf("BENCH-SPLIT candidati su triangoli diversi: %ld/%ld/%ld vs %ld/%ld/%ld "
+               "drawn/clipped/culled\n",
+               cand_drawn, cand_clipped, cand_culled,
+               (long)st_full.tris_drawn, (long)st_full.tris_clipped,
+               (long)st_full.tris_culled);
+        bad = 1;
+    }
+    if (bbox_px < covered || (double)tri_px < covered)
+    {
+        printf("BENCH-SPLIT candidati sotto la copertura: bbox_px=%.0f tri_px=%ld vs %ld "
+               "pixel coperti (impossibile)\n", bbox_px, tri_px, (long)st_full.pixels);
+        bad = 1;
+    }
+    if (cand_drawn > 0 && bbox_px <= 0.0)
+    {
+        printf("BENCH-SPLIT candidati: %ld triangoli disegnati ma nessuna visita\n",
+               cand_drawn);
+        bad = 1;
+    }
 
     free(fa); free(dr); free(dcl); free(dge); free(dpr); free(dsc);
+    free(dcv); free(ddc); free(dnv);
     gmb_gfx_canvas_use(0);
     gmb_gfx_canvas_free(page);
     free(pos); free(idx);
@@ -3441,8 +3757,9 @@ static void usage(void)
            "  --bench-tex = campionamento texture a tutto schermo, nearest e bilineare a giri alterni\n"
            "  --tris N = N triangoli dichiarati (12 per box) in griglia frontale\n"
            "  --bench-key = tempo di dichiarazione di N oggetti x K chiavi (--keys, default 32)\n"
-           "  --bench-split = il frame scomposto: clear, triangoli (target 1x1), raster,\n"
-           "                  scene e present, alla stessa risoluzione e nello stesso giro\n"
+           "  --bench-split = il frame scomposto: clear, triangoli (target 1x1), raster\n"
+           "                  (traversal + fill + luce per pixel), scene e present,\n"
+           "                  alla stessa risoluzione e nello stesso giro\n"
            "  --world FILE = valida un documento .gmbscene con il LOADER VERO (kind sectors, P8)\n"
            "  --mesh FILE = valida un documento .gmbscene kind:\"mesh\" con il LOADER VERO (P8)\n"
            "  --scissorcheck DIR = GREEN del scissor di VIEW: pannello 3D in una pagina 2D (P3)\n"
