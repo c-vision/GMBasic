@@ -595,7 +595,7 @@ static int form_split_items(const char* items, char out[][256], int cap)
     return n;
 }
 
-void gmb_form_reset(void) { g_nbtn = 0; g_nwid = 0; g_closed = 0; g_dirty = 1; g_last_mouse_event = 0; g_last_key_event = 0; g_click_wid = -1; g_click_ms = 0; g_down_wid = -1; g_dragging = 0; }
+void gmb_form_reset(void) { g_nbtn = 0; g_nwid = 0; g_closed = 0; g_dirty = 1; g_last_mouse_event = 0; g_last_key_event = 0; g_click_wid = -1; g_click_ms = 0; g_down_wid = -1; g_dragging = 0; gmb_form_opaque_cover_reset_stats(); }
 
 int gmb_form_add_button(int x, int y, int w, int h, const char* label, gmb_form_cb cb)
 {
@@ -1666,6 +1666,15 @@ void gmb_px_draw_ex(int wkind, int x, int y, int w, int h, const char* label,
 
 static int g_draw_full = 1;   /* il frame corrente e. totale (nessun damage) */
 
+/* Copertura opaca (ottimizzazione): 1 = attiva (default), 0 = disabilitata (test A/B). */
+static int g_opaque_cover_skip = 1;
+/* Quanti controlli sono stati saltati nell'ultimo form_draw (per i selfcheck). */
+static int g_opaque_cover_skipped = 0;
+
+void gmb_form_set_opaque_cover_skip(int on) { g_opaque_cover_skip = on ? 1 : 0; }
+int  gmb_form_opaque_cover_skipped(void) { return g_opaque_cover_skipped; }
+void gmb_form_opaque_cover_reset_stats(void) { g_opaque_cover_skipped = 0; }
+
 /* ---- COPERTURA OPACA: skip dei controlli nascosti sotto un riempimento pieno ----
  * Un controllo COPRE quando il suo renderer riempie TUTTO il base rect con un colore
  * opaco (alpha 255), senza angoli arrotondati e senza popup aperto (il popup disegna
@@ -1776,24 +1785,27 @@ static int covered_at(int i, const gmb_widget_style_t* cur, int pad)
 
 static int widget_occluded(int i, float sc, const gmb_widget_style_t* cur)
 {
+    if (!g_opaque_cover_skip) return 0;
     const gmb_widget_t* wd = &g_wid[i];
     if (wd->open) return 0;   /* la lista aperta e' un overlay: si disegna comunque */
     /* prima il rect nudo (costo zero): la misura del testo serve solo se un copritore
      * c'e' gia', altrimenti ogni widget pagherebbe una misura di font per frame. */
     if (!covered_at(i, cur, 0)) return 0;
-    return covered_at(i, cur, widget_paint_pad(wd, cur, sc));
+    if (covered_at(i, cur, widget_paint_pad(wd, cur, sc))) { g_opaque_cover_skipped++; return 1; }
+    return 0;
 }
 
 /* Bottone nascosto da un bottone successivo (i bottoni si disegnano in ordine). */
 static int btn_occluded(int i)
 {
+    if (!g_opaque_cover_skip) return 0;
     const gmb_form_btn_t* b = &g_btns[i];
     int pad = btn_paint_pad(b);
     for (int j = i + 1; j < g_nbtn; j++)
     {
         const gmb_form_btn_t* c = &g_btns[j];
         if (!btn_covers(c)) continue;
-        if (base_contains(&c->base, &b->base, pad)) return 1;
+        if (base_contains(&c->base, &b->base, pad)) { g_opaque_cover_skipped++; return 1; }
     }
     return 0;
 }
@@ -1907,6 +1919,7 @@ static void form_draw(void)
 {
     if (!GMB_GFX_SCREEN_ON()) return;
     g_in_form_draw = 1;
+    g_opaque_cover_skipped = 0;
     /* Repaint INCREMENTALE: se ci sono zone sporche si ripuliscono e ridisegnano
      * solo quelle; altrimenti (primo frame, cambio scala, CLS) si ripulisce tutto.
      * Il colore di sfondo è quello di pagina (stesso di CLS senza argomento). */

@@ -90,6 +90,11 @@ void gmb_form_win_run(gmb_form_win_t* w,
 
 /* Azzera bottoni e stato (nuovo form / nuovo SCREEN). */
 void gmb_form_reset(void);
+/* Copertura opaca (ottimizzazione): abilita/disabilita lo skip dei controlli coperti.
+ * Default attivo. Esposto per i selfcheck A/B (pixel identici con/senza skip). */
+void gmb_form_set_opaque_cover_skip(int on);
+int  gmb_form_opaque_cover_skipped(void);
+void gmb_form_opaque_cover_reset_stats(void);
 
 /* Registra un bottone. Coordinate LOGICHE (come gmb_gfx_*); l'hit-test le mappa
  * in pixel nativi con gmb_gfx_render_scale(). Ritorna l'indice o -1. */
