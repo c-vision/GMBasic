@@ -1703,15 +1703,10 @@ static int widget_covers(const gmb_widget_t* wd, const gmb_widget_style_t* s)
 {
     if (!wd->base.visible || wd->base.width <= 0 || wd->base.height <= 0) return 0;
     if (wd->open) return 0;                          /* lista/calendario: dipinge fuori */
-    switch (wd->kind)
-    {
-    case W_PROGRESS:   /* forma classica: FILL_RRECT raggio 0 su tutto il rect */
-    {
-        unsigned fill = wd->base.pressed ? s->fill_press : (wd->base.hovered ? s->fill_hover : s->fill);
-        return s->shape != 1 && cover_col_opaque(fill);
-    }
-    default: return 0;   /* gli altri kind hanno angoli, ombre o buchi fra i blocchi */
-    }
+    if (wd->kind != W_PROGRESS) return 0;            /* gli altri kind hanno angoli, ombre o buchi */
+    /* W_PROGRESS: FILL_RRECT raggio 0 su tutto il rect */
+    unsigned fill = wd->base.pressed ? s->fill_press : (wd->base.hovered ? s->fill_hover : s->fill);
+    return s->shape != 1 && cover_col_opaque(fill);
 }
 
 /* Ingombro che il renderer del widget puo' disegnare fuori dal suo rect (ombre soft,

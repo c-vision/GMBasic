@@ -78,7 +78,6 @@ static uint64_t hash_px(const uint32_t* px, int n)
 static void build_covered(void)
 {
     gmb_form_reset();
-    gmb_form_opaque_cover_reset_stats();
     gmb_form_add_progress_v(20, 20, 80, 50.0);
     gmb_form_add_button_css(10, 10, 120, 50, "", NULL, "flat bg=#FF3333");
 }
@@ -87,7 +86,6 @@ static void build_covered(void)
 static void build_shadow(void)
 {
     gmb_form_reset();
-    gmb_form_opaque_cover_reset_stats();
     gmb_form_add_button_css(20, 20, 60, 30, "X", NULL, "shadow=3,3");
     gmb_form_add_button_css(18, 18, 64, 34, "", NULL, "flat bg=#3333FF");
 }
