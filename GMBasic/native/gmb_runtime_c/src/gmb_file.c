@@ -22,6 +22,14 @@
 #endif
 #include "gmb_compat_win.h"   /* mkstemps + close (solo su Windows) */
 
+#if defined(__wasm32__)
+/* wasi-libc: niente `mkstemps` (né `mkstemp`, né i lock F_SETLK) — vedi i due rami
+ * wasm più sotto. `open`/`O_CREAT`/`O_EXCL` e `clock` vengono da qui. */
+#include <errno.h>
+#include <fcntl.h>
+#include <time.h>
+#endif
+
 gmb_bool_t gmb_file_exists(const char* path) {
 #if defined(_WIN32) || defined(_WIN64)
     DWORD attr = GetFileAttributesA(path);
@@ -1422,6 +1430,38 @@ char* gmb_path_parent(const char* path) {
     return r;
 }
 
+#if defined(__wasm32__)
+/* wasi-libc non fornisce `mkstemps` (né `mkstemp`): unico uso nel runtime è qui sotto.
+ * Si riempiono le sei X con caratteri alfanumerici pseudo-casuali e si apre con
+ * O_CREAT|O_EXCL: se il nome esiste già si riprova (il template viene riscritto col nome
+ * creato, come la GNU). Nessuno stub: il file nasce davvero e l'fd torna al chiamante. */
+static int gmb_mkstemps_wasm(char* tmpl, int suffixlen) {
+    static const char alnum[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+    unsigned long seed;
+    size_t n, start;
+    int tries;
+    if (!tmpl) { errno = EINVAL; return -1; }
+    n = strlen(tmpl);
+    if (suffixlen < 0 || (size_t)suffixlen > n || n < (size_t)suffixlen + 6) {
+        errno = EINVAL;
+        return -1;
+    }
+    start = n - (size_t)suffixlen - 6;   /* le sei X prima del suffisso */
+    seed = (unsigned long)clock();
+    for (tries = 0; tries < 100; tries++) {
+        unsigned long v = seed + (unsigned long)tries * 1103515245UL;
+        int i, fd;
+        for (i = 0; i < 6; i++) { tmpl[start + i] = alnum[v % 36]; v = v / 36 + 7; }
+        fd = open(tmpl, O_CREAT | O_EXCL | O_WRONLY, 0600);
+        if (fd >= 0) return fd;
+        if (errno != EEXIST) return -1;
+    }
+    errno = EEXIST;
+    return -1;
+}
+#define mkstemps(tpl, suflen) gmb_mkstemps_wasm((tpl), (suflen))
+#endif
+
 /* TEMPFILE: nome univoco di file temporaneo — parità C# `Path.GetTempFileName()`
  * (2026-10-27, allineamento dei path: "i path di lunghezza corretta vanno allineati").
  * Prima il C scriveva SEMPRE "/tmp/gmb_tmp_XXXXXX" (19 caratteri) mentre IL/PCode davano
@@ -1933,6 +1973,23 @@ int gmb_file_get_fd(gmb_int_t handle) {
     return fileno(gmb_file_handles[handle]);
 }
 
+#if defined(__wasm32__)
+/* wasi-libc non ha i lock di intervallo POSIX (`fcntl` F_SETLK / F_WRLCK): il profilo
+ * dichiara l'operazione NON disponibile invece di fingere di aver preso il lock.
+ * gmb_raise_error, su wasm, stampa messaggio e stack trace ed esce col numero
+ * dell'errore (F4a): nessun risultato silenzioso. */
+int gmb_file_lock(gmb_int_t handle, long position, long length) {
+    (void)handle; (void)position; (void)length;
+    gmb_raise_error(5, "LOCK non disponibile su wasm32-wasi (wasi-libc non ha fcntl F_SETLK)", 0);
+    return 0;
+}
+
+int gmb_file_unlock(gmb_int_t handle, long position, long length) {
+    (void)handle; (void)position; (void)length;
+    gmb_raise_error(5, "UNLOCK non disponibile su wasm32-wasi (wasi-libc non ha fcntl F_SETLK)", 0);
+    return 0;
+}
+#else
 int gmb_file_lock(gmb_int_t handle, long position, long length) {
     int fd = gmb_file_get_fd(handle);
     if (fd < 0) return 0;
@@ -1956,6 +2013,7 @@ int gmb_file_unlock(gmb_int_t handle, long position, long length) {
     fl.l_len = length;
     return fcntl(fd, F_SETLK, &fl) == 0;
 }
+#endif
 
 /* WRITEBYTES(path, bytes): scrive un blocco di byte su file in modo BYTE-ESATTO.
  * Perché serve: `gmb_file_write_string` usa fputs(), quindi si ferma al primo 0x00 e non

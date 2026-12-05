@@ -10,6 +10,9 @@
 #   il secondo argomento (i parametri del cast emesso) serve a DISAMBIGUARE quando piu' lib
 #   definiscono lo stesso nome: vince la definizione con la stessa arita'.
 set -u
+# LC_ALL=C su OGNI awk che legge file: l'awk di macOS (BWK) decodifica in UTF-8 e su una
+# riga lunga con multibyte si ferma con «multibyte conversion failure», troncando la
+# scansione in silenzio (stessa nota in wasm_ffi_thunk_gen.sh).
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 S="${1:?symbol}"
 CASTP="${2:-}"
@@ -38,7 +41,7 @@ find_proto() {   # $1 = glob; imposta PROTO (prototipo) e PROTOF (file in cui lo
     # porta come INIZIO DI RIGA (^) e come parola intera: `${S}` puo' contenere caratteri di
     # regex, e il `grep` ERE di sistema riparte da ogni posizione cercando il pattern in tutto il
     # file (anche dentro i commenti: `t[0..n]` in una lib produce "repetition-operator invalid").
-    ln=$(awk -v s="$S" '$0 ~ "^[A-Za-z_][A-Za-z0-9_ *]*[ *]" s "[[:space:]]*\\(" { print NR; exit }' "$f" 2>/dev/null)
+    ln=$(LC_ALL=C awk -v s="$S" '$0 ~ "^[A-Za-z_][A-Za-z0-9_ *]*[ *]" s "[[:space:]]*\\(" { print NR; exit }' "$f" 2>/dev/null)
     [ -n "$ln" ] && { PROTO=$(join_lines "$f" "$ln"); PROTOF="$f"; return 0; }
   done
   return 1
@@ -54,7 +57,7 @@ proto="$PROTO"
 
 # TABELLA dei typedef SCALARI (nome -> tipo base) da tutti gli header: i parametri/ritorni che
 # usano un typedef (`gc_real x`) vanno risolti al tipo vero, o il thunk li tronca a int.
-TYPEDEFS=$(awk '/^[ \t]*typedef[ \t]/ && $0 !~ /\(/ && $0 ~ /;[ \t]*$/ {
+TYPEDEFS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 !~ /\(/ && $0 ~ /;[ \t]*$/ {
     line = $0; sub(/^[ \t]*typedef[ \t]+/, "", line); sub(/;.*$/, "", line)
     gsub(/[ \t]+/, " ", line); n = split(line, w, " ")
     if (n >= 2 && w[n] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && w[n-1] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && line !~ /\*/)
@@ -66,7 +69,7 @@ TYPEDEFS=$(awk '/^[ \t]*typedef[ \t]/ && $0 !~ /\(/ && $0 ~ /;[ \t]*$/ {
 # tabella un parametro `gor_optb_fx f` cadeva nel ramo finale e diventava `int`, e il thunk
 # passava `(int)a1` a una funzione che vuole un puntatore (errore di compilazione del C
 # generato: caso reale `opt/mt41_brent`).
-FPTYPEDEFS=$(awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
+FPTYPEDEFS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
     line = $0; sub(/^[ \t]*typedef[ \t]+/, "", line)
     p = index(line, "(*"); if (p == 0) next
     nm = substr(line, p + 2); sub(/^[ \t]*/, "", nm); sub(/[ \t]*\).*$/, "", nm); sub(/.*\*/, "", nm)
@@ -80,7 +83,7 @@ FPTYPEDEFS=$(awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
 # linker che la firma e' diversa -> thunk troncato a runtime. Si raccolgono TUTTE le definizioni
 # il cui nome NON e' quello del file (una funzione omonima al file e' il simbolo principale)
 # e si sceglie per AFFINITA' di arita' con il cast emesso.
-OTHERS=$(awk -v s="$S" '
+OTHERS=$(LC_ALL=C awk -v s="$S" '
   FNR == 1 { fn = FILENAME; sub(/^.*\//, "", fn); sub(/\.c$/, "", fn) }
   $0 ~ "^[A-Za-z_][A-Za-z0-9_ ]*[ *]" s "[[:space:]]*\\(" {
     if (fn != s) print FILENAME ":" FNR

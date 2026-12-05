@@ -48,8 +48,10 @@ echo "[1/5] C emesso: $(wc -l < "$WD/$BASE.c" | tr -d ' ') righe"
 # ── 2) tabella FFI statica ────────────────────────────────────────────────────────────────────
 # I nomi si prendono dal C emesso: nessuna lista a mano, nessuna divergenza possibile.
 # (awk e non `grep -o`: su una riga lunga con cast a puntatore a funzione il `grep -o`
-#  di sistema si inceppa con "repetition-operator operand invalid")
-awk '
+#  di sistema si inceppa con "repetition-operator operand invalid"; LC_ALL=C perche' l'awk di
+#  macOS su una riga lunga con multibyte si ferma con "multibyte conversion failure" e la
+#  scansione si troncherebbe in silenzio — vedi la nota in wasm_ffi_thunk_gen.sh)
+LC_ALL=C awk '
   {
     i = 1
     while ((p = index(substr($0, i), "gmb_ffi_dl_sym(__ffi_lib_h, ")) > 0) {
@@ -69,7 +71,7 @@ echo "[2/5] simboli FFI richiesti: $NSYM"
 # "repetition-operator operand invalid" sulle righe lunghe del C emesso (i cast a puntatore
 # di funzione), e una lista vuota qui produrrebbe una tabella senza thunk (mismatch a runtime).
 FAM=""
-for lib in $(awk '
+for lib in $(LC_ALL=C awk '
   {
     i = 1
     # `gmb_ffi_dl_open("` e lunga 17 caratteri PRIMA del nome (il nome inizia quindi a

@@ -18,6 +18,11 @@ C="${1:?c-emesso}"; FAM="${2:-}"; ROOT="${3:?root}"
 cd "$ROOT"
 SDIR="$(dirname "$C")"
 TAB=$(printf '\t')
+# File di lavoro PER PROGRAMMA (nome del C emesso): due programmi emessi nella stessa
+# cartella — anche in parallelo — non devono sovrascriversi la lista dei simboli.
+BS="$(basename "$C" .c)"
+STSV="$SDIR/$BS.ffi_sigtsv.txt"
+SYMS="$SDIR/$BS.ffi_syms.txt"
 
 echo '/* tabella FFI statica: generata da wasm_ffi_thunk_gen.sh — NON modificare a mano */'
 echo '#include <stdint.h>'
@@ -38,7 +43,12 @@ NEEDLE_EOF
 read -r NP <<'NP_EOF'
 gmb_ffi_dl_sym(__ffi_lib_h, "
 NP_EOF
-awk -v NEEDLE="$NEEDLE" -v NP="$NP" '
+# LC_ALL=C: l'awk di macOS (BWK) DECODIFICA i byte in UTF-8 e si ferma con «multibyte
+# conversion failure» sulle righe lunghe del C emesso che contengono caratteri multibyte
+# (es. `─` dei commenti `.inc` finiti nel C). Il file verrebbe scandito a metà: simboli e
+# typedef dopo quel punto sparivano in silenzio. In locale C l'awk legge i BYTE, che è
+# tutto ciò che serve qui (identificatori e tipi C sono ASCII).
+LC_ALL=C awk -v NEEDLE="$NEEDLE" -v NP="$NP" '
   # commenti SENZA apostrofi e nomi awk propri (`n`, `i`, `d`, `j`, `k` sono spesso anche di
   # bash e awk le prenderebbe dall ambiente)
   {
@@ -70,7 +80,7 @@ awk -v NEEDLE="$NEEDLE" -v NP="$NP" '
       }
       I0 = I0 + P0 + 40
     }
-  }' "$C" | sort -u | awk -F'\t' '!seen[$1]++' > "$SDIR/ffi_sigtsv.txt"
+  }' "$C" | sort -u | awk -F'\t' '!seen[$1]++' > "$STSV"
 
 # ── header da includere: SOLO quelli che dichiarano un simbolo della tabella ─────────────────
 # Includere tutti gli header di tutte le famiglie metteva nello stesso TU definizioni omonime e
@@ -78,8 +88,8 @@ awk -v NEEDLE="$NEEDLE" -v NP="$NP" '
 # `typedef gc_status` in math/gm_core.h): il file generato non compilava. Si includono quindi
 # solo gli header NECESSARI (quelli che dichiarano un simbolo usato), col percorso ASSOLUTO
 # (basenames omonimi fra lib, es. `gc_core.h` in compute e neural, non sono intercambiabili).
-cut -f1 "$SDIR/ffi_sigtsv.txt" > "$SDIR/ffi_syms.txt"
-INCS=$(grep -lwF -f "$SDIR/ffi_syms.txt" "$ROOT"/shared/libs/*/include/*.h 2>/dev/null | sort -u)
+cut -f1 "$STSV" > "$SYMS"
+INCS=$(grep -lwF -f "$SYMS" "$ROOT"/shared/libs/*/include/*.h 2>/dev/null | sort -u)
 # Testo degli header inclusi: un typedef che vi compare non si ri-emette.
 FAMHDR=""
 for h in $INCS; do
@@ -93,7 +103,7 @@ echo ''
 # Se non ci sono header (programma senza FFI) `awk` leggerebbe stdin e resterebbe appeso:
 # il caso vuoto si gestisce esplicitamente.
 DECL_SYMS=""
-[ -n "$INCS" ] && DECL_SYMS=$(awk '
+[ -n "$INCS" ] && DECL_SYMS=$(LC_ALL=C awk '
   { p = index($0, "("); if (!p) next
     head = substr($0, 1, p - 1)
     n = split(head, w, /[^A-Za-z0-9_]+/)
@@ -155,7 +165,7 @@ lib_fp_typedef() {
   case "$t" in *'(*)'*) ;; *) cast_ctype "$t"; return ;; esac
   c=$(cast_ctype "$t")
   for lib in $FAM; do
-    ld=$(awk -v ct="$c" '
+    ld=$(LC_ALL=C awk -v ct="$c" '
       /^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
         line = $0
         sub(/^[ \t]*typedef[ \t]+/, "", line)
@@ -189,7 +199,7 @@ lib_fp_typedef() {
 # bottiglia: ~7 minuti su `mt41_brent`). SOLO header: un typedef dichiarato in un `.c`
 # (es. `ffx_mask_cb` in gametheory/src/game_ffi.c) non e' visibile nel TU generato e usarlo
 # produce «unknown type name».
-FP_NAMES=$(awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
+FP_NAMES=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
     line = $0; sub(/^[ \t]*typedef[ \t]+/, "", line)
     p = index(line, "(*"); if (p == 0) next
     x = substr(line, p + 2); sub(/^[ \t]*/, "", x); sub(/[ \t]*\).*$/, "", x); sub(/.*\*/, "", x)
@@ -281,14 +291,14 @@ emit_typedef() {
   # inline: in C il typedef e il tipo inline `double (*)(double*, int64_t)` NON sono lo stesso
   # tipo, quindi il thunk deve usare il NOME (`ofx_sim_fv a1`) e il typedef va emesso in testa.
   # gia' nel testo degli header inclusi? allora niente: ri-emetterlo sarebbe una ridefinizione.
-  printf '%s\n' "$FAMHDR" | awk -v nm="$name" '
+  printf '%s\n' "$FAMHDR" | LC_ALL=C awk -v nm="$name" '
     /^[ \t]*typedef[ \t]/ { p = index($0, nm)
       if (p > 0) { r = substr($0, p + length(nm)); if (r ~ /^[ \t]*[;)]/) F = 1 } }
     END { exit (F ? 0 : 1) }' && return
   case " $UDTS_DONE " in *" $name "*) return ;; esac
   UDTS_DONE="$UDTS_DONE $name"
   # (testo LETTERALE, non regex: `index` invece di `~`, il nome puo' contenere `(*)(...)`)
-  td=$(awk -v nm="$name" '
+  td=$(LC_ALL=C awk -v nm="$name" '
     /^[ \t]*typedef[ \t]/ {
       p = index($0, nm)
       if (p > 0) { r = substr($0, p + length(nm)); if (r ~ /^[ \t]*[;)]/) {
@@ -478,10 +488,10 @@ EOF
     printf 'static %s __th_%s(%s)\n  { return (%s)%s(%s); }\n' \
       "$TRET" "$s" "${TDECL#, }" "$TRET" "$s" "${ARGS#, }"
   fi
-done < "$SDIR/ffi_sigtsv.txt"
+done < "$STSV"
 
 echo 'static const gmb_ffimap_t g_ffimap[] = {'
-cut -f1 "$SDIR/ffi_sigtsv.txt" | while IFS= read -r s; do
+cut -f1 "$STSV" | while IFS= read -r s; do
   printf '  {"%s", (void*)__th_%s},\n' "$s" "$s"
 done
 echo '};'
