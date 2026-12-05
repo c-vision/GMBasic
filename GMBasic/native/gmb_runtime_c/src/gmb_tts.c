@@ -51,6 +51,13 @@ static void tts_mkdir_parent(const char* path)
 
 int gmb_tts_synthesize(const char* text, const char* output)
 {
+#if defined(__wasm32__)
+    /* wasm32-wasi: nessun motore TTS di sistema e nessuno spawn di processi
+     * (system/popen/espeak/say assenti in WASI). Non si finge una sintesi: si
+     * ritorna 0, il valore di errore documentato della funzione. */
+    (void)text; (void)output;
+    return 0;
+#else
     char tmpl[] = "/tmp/gmb_tts_XXXXXX";
     char qt[512], qo[1200], cmd[2048];
     int fd, rc;
@@ -79,4 +86,5 @@ int gmb_tts_synthesize(const char* text, const char* output)
     rc = system(cmd);
     unlink(tmpl);
     return rc == 0 ? 1 : 0;
+#endif
 }

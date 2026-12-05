@@ -20,6 +20,10 @@
 #include <pwd.h>
 #elif defined(_WIN32)
 #include <windows.h>
+#elif defined(__wasm32__)
+/* wasi-libc non ha un database utenti: niente <pwd.h>/getpwuid. Il ramo USER
+ * risponde vuoto (vedi sotto), non un nome inventato. */
+#include <unistd.h>
 #else
 #include <unistd.h>
 #include <pwd.h>
@@ -127,6 +131,10 @@ const char* gmb_sys_info(const char* property) {
 #if defined(_WIN32)
         char un[128] = {0}; DWORD sz = sizeof(un); GetUserNameA(un, &sz);
         snprintf(g_sysbuf, sizeof(g_sysbuf), "%s", un);
+#elif defined(__wasm32__)
+        /* WASI non espone uid/utenti (getuid/getpwuid assenti in wasi-libc):
+         * la proprietà è vuota, come su un sistema senza account. */
+        g_sysbuf[0] = '\0';
 #else
         struct passwd* pw = getpwuid(getuid());
         snprintf(g_sysbuf, sizeof(g_sysbuf), "%s", pw && pw->pw_name ? pw->pw_name : "");

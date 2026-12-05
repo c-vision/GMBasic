@@ -30,6 +30,17 @@
 #include <unistd.h>
 #endif
 
+#if defined(__wasm32__)
+/* wasm32-wasi: WASI non ha un device terminale (niente tty, niente raw reader).
+ * Il feeder esiste per contratto — INKEY/WAITKEY/GET e il GPM lo chiamano — e
+ * risponde la verità del profilo: nessun terminale, nessun tasto in coda.
+ * È lo stesso esito del ramo nativo quando stdin NON è un tty (`isatty(0)==0`),
+ * che è il comportamento CI/redirect già canonico: non un finto successo. */
+bool gmb_input_terminal_available(void) { return false; }
+int gmb_input_pump(void) { return 0; }
+
+#else
+
 /* Traduce il keycode GMB_K_* nel tasto UTF-8 della coda: STESSA codifica della pump
  * SDL (gmb_gfx_present_sdl.c) — così la coda è una sola per entrambe le fonti. */
 static int gmb_feeder_key_to_utf8(int key, char* out, int cap)
@@ -86,3 +97,5 @@ int gmb_input_pump(void)
     }
     return n;
 }
+
+#endif /* !__wasm32__ */

@@ -119,6 +119,23 @@ WASM_EXCLUDE='gmb_sql|gmb_rdd|gmb_csv_vtab|gmb_parquet_vtab|gmb_secondbrain|gmb_
 # ATTENZIONE ai prefissi: `gmb_form` combacia anche con `gmb_format.c` (NON e' UI form).
 WASM_EXCLUDE="$(printf '%s' "$WASM_EXCLUDE" | sed 's/|gmb_form|/|gmb_form_|/')"
 WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
+# Fuori perimetro per DIPENDENZA ESTERNA, non per classe di dominio (piano §7, F8).
+# Sono i moduli che non compilano su wasm32 e NON si sostituiscono con stub: ognuno richiede
+# un cross di terze parti o una primitiva che WASI preview1 non ha. Restano fuori dal profilo
+# (il programma che ne ha bisogno non è un programma testuale portabile), quindi si escludono
+# QUI — così il conteggio del profilo è onesto (0 fallimenti) e la ragione è scritta una volta.
+#   gmb_distill        LLM (`llmtoken.h`) — engine fuori profilo
+#   gmb_ipc_client     spawn di processo (`posix_spawn`/`pipe`/`waitpid`, `getrusage`)
+#   gmb_memory         sqlite3 (`sqlite3.h`; l'amalgama non è nel repo, solo l'header)
+#   gmb_orchestration  sqlite3
+#   gmb_vectordb       sqlite3
+#   gmb_moestream      `dlopen`/`dladdr` del motore LLM (`Dl_info` non esiste in wasm)
+#   gmb_msg            socket (`socket`/`connect`, assente in WASI preview1)
+#   gmb_observe_sources `popen` + socket
+#   gmb_pkg_ecdsa      OpenSSL (`openssl/evp.h`, non cross-compilato)
+#   gmb_pkg_ed25519    OpenSSL
+# Le singole voci sono nomi di FILE esatti (`\.c`): nessun prefisso condiviso con moduli core.
+WASM_EXCLUDE="$WASM_EXCLUDE|gmb_distill\\.c|gmb_ipc_client\\.c|gmb_memory\\.c|gmb_orchestration\\.c|gmb_vectordb\\.c|gmb_moestream\\.c|gmb_msg\\.c|gmb_observe_sources\\.c|gmb_pkg_ecdsa\\.c|gmb_pkg_ed25519\\.c"
 # moduli core che il filtro per nome classificherebbe UI (piano §1.4)
 # `gmb_ui_gfx.c` è la TABELLA dell'interfaccia grafica (una variabile core, vuota
 # finché il modulo UI non la installa): il filtro la scarta per il prefisso `gmb_ui_`,
@@ -130,7 +147,7 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
 # `gmb_brains.c` è la RISOLUZIONE dei cervelli (vendor → exe → brainsDir → cache): il filtro
 # la scarta perché `gmb_brain` è un PREFISSO e combacia con `gmb_brains`; il file però non
 # tocca SQLite ed è ciò che il motore grafo usa per trovare il JSON di un cervello (F8b).
-WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c'
+WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c gmb_input_feeder.c'
 
 cmd_runtime_lib() {
   local out="${1:-}" ; [ -n "$out" ] || usage

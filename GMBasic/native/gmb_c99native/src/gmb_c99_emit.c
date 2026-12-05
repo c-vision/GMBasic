@@ -35503,12 +35503,18 @@ static void emit_ffi_cb_tramp(ctx_t* c, int id, int n, const unsigned char* kind
     sb_printf(o, "static gmb_fn_t gmb_cbslot_%d[2];\n", id);
     sb_printf(o, "static int gmb_cbinuse_%d[2];\n", id);
     for (int s = 0; s < 2; s++) {
+        /* Il puntatore nello slot e' o una LAMBDA (f.ctx != NULL, ABI `double(void*, args...)`)
+         * o una FUNCTION nominata passata con `.ctx = NULL` (ABI `double(args...)`).
+         * Chiamare una nominata con la forma a due argomenti e' UB: su arm64/x86-64 "funziona
+         * per caso" (il registro del ctx in piu' viene ignorato), su wasm32 la firma fa parte
+         * del tipo dell'indirect call e TRAPA (`function signature mismatch` dentro
+         * gmb_cbtramp_*, misurato su opt/mt41_brent). Si sceglie la firma ESATTA da `f.ctx`. */
         if (retkind == 2)
-            sb_printf(o, "static void gmb_cbtramp_%d_%d(%s) { gmb_fn_t f = gmb_cbslot_%d[%d]; ((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); }\n",
-                      id, s, params, id, s, n > 0 ? ", " : "", dtypes, n > 0 ? ", " : "", dargs);
+            sb_printf(o, "static void gmb_cbtramp_%d_%d(%s) { gmb_fn_t f = gmb_cbslot_%d[%d]; if (f.ctx) ((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); else ((gmb_double_t(*)(%s))f.fn)(%s); }\n",
+                      id, s, params, id, s, n > 0 ? ", " : "", dtypes, n > 0 ? ", " : "", dargs, dtypes, dargs);
         else
-            sb_printf(o, "static %s gmb_cbtramp_%d_%d(%s) { gmb_fn_t f = gmb_cbslot_%d[%d]; return (%s)((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); }\n",
-                      retC, id, s, params, id, s, retC, n > 0 ? ", " : "", dtypes, n > 0 ? ", " : "", dargs);
+            sb_printf(o, "static %s gmb_cbtramp_%d_%d(%s) { gmb_fn_t f = gmb_cbslot_%d[%d]; if (f.ctx) return (%s)((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); return (%s)((gmb_double_t(*)(%s))f.fn)(%s); }\n",
+                      retC, id, s, params, id, s, retC, n > 0 ? ", " : "", dtypes, n > 0 ? ", " : "", dargs, retC, dtypes, dargs);
     }
     if (retkind == 2)
         sb_printf(o, "static void (*gmb_cbptr_%d[2])(%s) = { gmb_cbtramp_%d_0, gmb_cbtramp_%d_1 };\n", id, ptypes, id, id);
