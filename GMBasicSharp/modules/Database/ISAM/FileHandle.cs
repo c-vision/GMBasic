@@ -110,10 +110,10 @@ public class IsamFileHandle : IDisposable // Rimosso ITransactionalFileHandle
     /// <summary>
     /// Backing store (disk <see cref="FileStream"/> or shared <see cref="IsamMemStream"/> for <c>MEM:</c> tables).
     /// </summary>
-    private readonly Stream _backingStream;
+    private Stream _backingStream;
 
     /// <summary>Disk stream when not <c>MEM:</c>-backed; source for RandomAccess.Read (pread diretto).</summary>
-    private readonly FileStream? _diskStream;
+    private FileStream? _diskStream;
 
     /// <summary>True when <see cref="FilePath"/> uses the <see cref="IsamMemPath.Prefix"/> scheme.</summary>
     private readonly bool _isMemBacked;
@@ -642,12 +642,31 @@ public class IsamFileHandle : IDisposable // Rimosso ITransactionalFileHandle
     /// <summary>
     /// Ricarica header e mappa indici dopo una sostituzione esterna del file (es. PACK).
     /// </summary>
+    /// <summary>
+    /// Ricarica header/schema dopo una sostituzione ESTERNA del file (PACK). Su POSIX
+    /// <c>File.Replace</c> scollega il vecchio inode: il <see cref="FileStream"/> già
+    /// aperto continua a leggere il file PRE-PACK, quindi rileggere l'header dalla
+    /// stessa stream restituiva le radici vecchie (cursore a EOF, scan vuoto dopo PACK).
+    /// Qui il file viene RIAPERTO dal path, la cache pagine svuotata e il WAL (con
+    /// offset del file vecchio) azzerato.
+    /// </summary>
     internal void ReloadAfterExternalReplace(Config.IsamSchema codeSchema)
     {
         LockFile();
         try
         {
-            FlushBackingStream(true);
+            if (!_isMemBacked && _diskStream != null)
+            {
+                ResetWriteAheadLog();
+                try { _diskStream.Dispose(); } catch { /* best effort */ }
+                _diskStream = OpenFileWithRetry(FilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite);
+                _backingStream = _diskStream;
+                ReadPageCache?.Clear();
+            }
+            else
+            {
+                FlushBackingStream(true);
+            }
             (Header, Schema) = ReadAndValidateHeaderFromStream(codeSchema);
             InitializeHeapRegionTracking();
         }

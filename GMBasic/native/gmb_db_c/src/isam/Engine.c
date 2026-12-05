@@ -5015,6 +5015,7 @@ struct Engine {
 
 static int engine_step(Engine* self, int direction);
 IsamFileHandle* Engine_GetHandle(Engine* self) { return self ? self->handle : NULL; }
+int64_t Engine_GetCurrentOffset(Engine* self) { return self ? self->currentOffset : -1; }
 BPlusTreeManager* Engine_GetPrimaryIndex(Engine* self) { return self ? self->primary : NULL; }
 
 static int engine_evaluate_filter(Engine* self);
@@ -6261,6 +6262,8 @@ int Engine_Pack(Engine* self)
 {
     char orig[1024];
     char tmp[1040];
+    char savedFilter[512];
+    BPlusTreeManager* savedActive;
     const IsamSchema* schema;
     Engine* packed;
     IsamFieldValue* fields;
@@ -6268,6 +6271,14 @@ int Engine_Pack(Engine* self)
     int n, keyLen;
 
     if (!self || !self->handle || !self->handle->Schema) return GMB_DB_ERR;
+    /* PACK opera su TUTTA la tabella: (a) il SET FILTER attivo non deve limitare i
+     * record copiati (i non filtrati verrebbero ELIMINATI); (b) la copia deve scorrere
+     * il PRIMARIO, non l'indice ATTIVO (con un secondary in SET ORDER si copiavano solo
+     * i record raggiungibili da quell'indice, perdendone alcuni: DbIsamFullTests). */
+    snprintf(savedFilter, sizeof(savedFilter), "%s", self->filterExpr);
+    self->filterExpr[0] = 0;
+    savedActive = self->active;
+    self->active = self->primary;
     schema = self->handle->Schema;
     n = schema->FieldCount;
     keyLen = schema->PrimaryKey.KeyLength;
@@ -6324,9 +6335,15 @@ int Engine_Pack(Engine* self)
     self->eof = 1;
     self->bof = 1;
     self->handle->FoundFlag = 0;
+    /* NIENTE restore di savedActive: PACK ha distrutto e ricreato i secondari, il
+     * puntatore salvato sarebbe dangling (crash VM/C). L'ordine attivo torna il
+     * primario, come già faceva il motore. */
+    snprintf(self->filterExpr, sizeof(self->filterExpr), "%s", savedFilter);
     return GMB_DB_OK;
 
 fail:
+    self->active = savedActive;
+    snprintf(self->filterExpr, sizeof(self->filterExpr), "%s", savedFilter);
     engine_free_fields(fields, n);
     if (packed) Engine_Dispose(packed);
     unlink(tmp);

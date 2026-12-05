@@ -648,9 +648,9 @@ ISAM BACKUP -1 TO g_work + "/ordini_backup.isdb"
 
     ' Pulisci i file nella subdirectory work/
     KILL cPath + "/clienti.isdb"
-    KILL cPath + "/clienti.isdb.wal"
+    KILL cPath + "/clienti.wal"
     KILL cPath + "/ordini.isdb"
-    KILL cPath + "/ordini.isdb.wal"
+    KILL cPath + "/ordini.wal"
     KILL cPath + "/clienti_backup.isdb"
     KILL cPath + "/ordini_backup.isdb"
     KILL cPath + "/clienti_roma.isdb"

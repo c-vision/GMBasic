@@ -2278,6 +2278,15 @@ static BPlusInsertResult BPlusLeaf_SplitAndPromote(BPlusTreeManager* self, BPlus
         sibling->RecCounts[i] = leaf->RecCounts[src];
     }
     sibling->KeyCount = right;
+    /* La foglia SINISTRA non deve conservare i puntatori (Keys/Recs) copiati nel
+     * sibling: lo slot splitIndex verrebbe riusato dal prossimo insert e
+     * SOVRASCRIVEREBBE il primo elemento del sibling (stessi puntatori). */
+    for (i = splitIndex; i < leaf->KeyCount; i++) {
+        leaf->Keys[i] = NULL;
+        leaf->KeyLens[i] = 0;
+        leaf->Recs[i] = NULL;
+        leaf->RecCounts[i] = 0;
+    }
     leaf->KeyCount = splitIndex;
     if (leaf->NodeOffset <= 0) BPlusTreeManager_SaveNode(self, leaf);
     sibling->NextLeafOffset = originalNext;
@@ -2648,6 +2657,7 @@ int BPlusTreeManager_InsertManyAppendOrdered(BPlusTreeManager* self,
     if (!self || n < 0) return GMB_DB_ERR;
     if (n == 0) return GMB_DB_OK;
     pthread_mutex_lock(&self->syncRoot);
+    self->lastLocatedLeaf = -1;
     if (self->rootNodeOffset == -1) { leaf = BPlusNode_New(1); }
     else {
         leaf = BPlusTreeManager_FindLastLeaf(self);
@@ -2683,6 +2693,8 @@ int BPlusTreeManager_Insert(BPlusTreeManager* self, const uint8_t* key, int keyL
 {
     BPlusInsertResult result;
     pthread_mutex_lock(&self->syncRoot);
+    /* Cache del cursore: un insert può cambiare la foglia (split) o la sua posizione. */
+    self->lastLocatedLeaf = -1;
     if (self->rootNodeOffset == -1) {
         BPlusNode* root = BPlusNode_New(1);
         BPlusLeaf_Insert(self, root, key, keyLen, recordOffset);
@@ -3143,6 +3155,10 @@ static int BPlusLeaf_Remove(BPlusNode* leaf, const uint8_t* key, int keyLen, int
                 leaf->Recs[k] = leaf->Recs[k + 1];
                 leaf->RecCounts[k] = leaf->RecCounts[k + 1];
             }
+            leaf->Keys[leaf->KeyCount - 1] = NULL;
+            leaf->KeyLens[leaf->KeyCount - 1] = 0;
+            leaf->Recs[leaf->KeyCount - 1] = NULL;
+            leaf->RecCounts[leaf->KeyCount - 1] = 0;
             leaf->KeyCount--;
         }
         return 1;
@@ -3153,6 +3169,7 @@ static int BPlusLeaf_Remove(BPlusNode* leaf, const uint8_t* key, int keyLen, int
 static void BPlusTreeManager_AddPageToFreeList(BPlusTreeManager* self, int64_t pageOffset)
 {
     IsamFileHeader h;
+    if (self) self->lastLocatedLeaf = -1; /* la pagina può essere riusata per un'altra foglia */
     uint8_t page[BPlusPage_Size];
     int i;
     if (pageOffset < 0) return;
@@ -3392,6 +3409,7 @@ int BPlusTreeManager_Delete(BPlusTreeManager* self, const uint8_t* key, int keyL
     BPlusNode* rootPage;
     if (!self || !key) return GMB_DB_ERR;
     pthread_mutex_lock(&self->syncRoot);
+    self->lastLocatedLeaf = -1; /* merge/rebalance possono spostare le voci */
     if (self->rootNodeOffset == -1) {
         pthread_mutex_unlock(&self->syncRoot);
         return GMB_DB_OK;
@@ -3427,6 +3445,7 @@ static void bplus_add_tree_pages(BPlusTreeManager* self, int64_t pageOffset)
 void BPlusTreeManager_AddTreeToFreeList(BPlusTreeManager* self)
 {
     if (!self || self->rootNodeOffset < 0) return;
+    self->lastLocatedLeaf = -1;
     bplus_add_tree_pages(self, self->rootNodeOffset);
     self->rootNodeOffset = -1;
     IsamLruCache_Clear(self->nodeCache);
@@ -3436,6 +3455,7 @@ void BPlusTreeManager_ReloadRootFromHeader(BPlusTreeManager* self)
 {
     int64_t r;
     if (!self || !self->handle) return;
+    self->lastLocatedLeaf = -1;
     if (self->secondarySlot >= 0 && self->secondarySlot < 15)
         r = self->handle->Header.SecondaryIndexRootOffsets[self->secondarySlot];
     else
