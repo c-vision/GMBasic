@@ -3,16 +3,15 @@
 ' Non è una vetrina di comandi: è un'applicazione. Ogni frame fa, nell'ordine,
 ' il ciclo che un gioco chiede davvero:
 '
-'   1. INPUT        — pad (JOY.MASK) o autopilota deterministico (`LIVE`);
-'   2. FISICA       — palla in 2D sul piano (x, y) con 2 sotto-passi, rimbalzi su
-'                     muri, racchetta e mattoni (rettangolo espanso dal raggio),
-'                     vite, punteggio, vittoria/sconfitta;
-'   3. MONDO        — la stessa geometria dichiarata UNA volta, mossa con OBJPOS e
-'                     spenta con OBJSHOW: niente ricostruzione per frame;
-'   4. RENDER       — SCENE CAMERA + SCENE RENDER;
-'   5. PRESENT      — il target 3D nella pagina 2D (SCENE PRESENT);
-'   6. HUD          — testo e barre 2D SOPRA il 3D, sulla stessa pagina (DRAW TEXT);
-'   7. SAVE         — i frame chiave in PNG, per guardare la partita senza finestra.
+'   1. INPUT   — pad (JOY.MASK) o autopilota deterministico (`LIVE`);
+'   2. FISICA  — palla in 2D sul piano (x, y) con 2 sotto-passi, rimbalzi su
+'                muri, racchetta e mattoni (rettangolo espanso dal raggio),
+'                vite, punteggio, vittoria/sconfitta;
+'   3. MONDO   — la stessa geometria dichiarata UNA volta, mossa con OBJPOS e
+'                spenta con OBJSHOW: niente ricostruzione per frame;
+'   4. RENDER  — SCENE CAMERA + SCENE RENDER;
+'   5. PRESENT — il target 3D nella pagina 2D (SCENE PRESENT);
+'   6. HUD     — barre e testo 2D SOPRA il 3D, sulla stessa pagina.
 '
 ' Geometria: 45 mattoni (9x5) + pavimento + due pareti + fondo + racchetta + palla.
 ' Tutto è un oggetto SCENE (id 1..n in ordine di dichiarazione): i mattoni si
@@ -20,16 +19,11 @@
 ' `SCENE OBJPOS o, x, y, z, yaw` — la collisione è in BASIC, il motore disegna.
 '
 ' Per giocarci davvero: `LIVE = 1` e `SCREEN 12, 1280, 720, 32` al posto del
-' canvas (il resto è identico; l'input legge JOY.MASK(0): bit 4 sinistra, 8
-' destra, 16 lancia). Con `LIVE = 0` gioca l'autopilota: stesso codice, stessa
-' fisica, percorso deterministico su tutte e quattro le gambe.
+' canvas (l'input legge JOY.MASK(0): bit 4 = sinistra, bit 8 = destra). Con
+' `LIVE = 0` gioca l'autopilota: stessa fisica, partita deterministica, così
+' due versioni si confrontano con lo stesso `SCENE.HASH()`.
 '
-' `LAYOUT = 1` gira in 9:16 (1080x1920) con la vista 3D al centro e l'HUD sopra
-' e sotto: è lo stesso gioco, cambia solo il rettangolo della vista. `REC = 1`
-' salva OGNI frame numerato, per montare un video, e scrive gli eventi dei colpi
-' (frame + tipo + riga) in EVLOG$: sono i tempi veri per sincronizzare l'audio.
-'
-' Uscita: /tmp/arkanoid3d/f<frame>.png più il riepilogo a video.
+' Non scrive file: l'esito è il riepilogo a video.
 '   tools/sh/gmb_c99native_run.sh Samples3D/Arkanoid3D.bas
 
 IMPORT SCENE
@@ -37,59 +31,9 @@ IMPORT GRAPHICS
 IMPORT CONVERSIONS
 
 SUB Main()
-  OUTDIR$ = "/tmp/arkanoid3d/f"
   LIVE = 0                  ' 1 = pad vero (finestra), 0 = autopilota
-  REC = 0                   ' 1 = salva OGNI frame numerato in RECDIR$ (per il video)
-  RECDIR$ = "/tmp/arkanoid3d/v/frames/f"
-  ' Con REC = 1 il gioco scrive anche gli EVENTI (frame + tipo): servono a
-  ' sincronizzare l'audio del video sui colpi veri, non a occhio.
-  EVLOG$ = "/tmp/arkanoid3d/v/events.txt"
-
-  ' ── formato della pagina ─────────────────────────────────────────────────
-  ' LAYOUT 0 = 16:9 orizzontale, HUD sovrapposto in alto;
-  ' LAYOUT 1 = 9:16 verticale, vista 3D al centro e HUD sopra e sotto.
-  ' La vista 3D è un RETTANGOLO nella pagina (`SCENE VIEW x, y, w, h, fov`),
-  ' quindi il formato non tocca né la fisica né la scena: cambia la finestra.
-  LAYOUT = 0
-  IF LAYOUT = 1 THEN
-    PW = 1080
-    PH = 1920
-    RVX = 0
-    RVY = 300
-    RVW = 1080
-    RVH = 1320
-    FOV = 62
-    BARW = 700
-    MBBW = 900
-    BARH = 80
-    SCX = 60
-    SCY = 200
-    MBX = 90
-    MBY = 1640
-    LVX = 1010
-    LVY = 200
-    LVS = 56
-    LVG = 80
-  ELSE
-    PW = 1280
-    PH = 720
-    RVX = 0
-    RVY = 0
-    RVW = 1280
-    RVH = 720
-    FOV = 55
-    BARW = 520
-    MBBW = 520
-    BARH = 14
-    SCX = 10
-    SCY = 30
-    MBX = 10
-    MBY = 52
-    LVX = 1050
-    LVY = 12
-    LVS = 14
-    LVG = 22
-  END IF
+  PW = 1280                 ' la vista 3D occupa la pagina: HUD sopra
+  PH = 720
 
   ' ── piano di gioco (unità mondo) ───────────────────────────────────────────
   XMAX = 12.8               ' pareti laterali
@@ -97,35 +41,53 @@ SUB Main()
   R = 0.45                  ' raggio della palla
   BW = 1.3                  ' mezzo mattone (larghezza)
   BH = 0.5                  ' mezzo mattone (altezza)
-  ZB = 19.5                 ' quota dei mattoni
+  ' Profondità: mattoni spessi, non lastre. Lo spessore crea i piani superiori e
+  ' le facce laterali: è quello che distingue un muro da un poster. Le file
+  ' stanno tutte alla stessa quota (sfalsarle le faceva scivolare di lato in
+  ' prospettiva, e il mattone di bordo sembrava uscito dal campo).
+  ZB = 18.8                 ' quota dei mattoni
+  ZTH = 1.0                 ' mezzo spessore del mattone
   ZP = 18.0                 ' quota della racchetta
-  ZA = 18.6                 ' quota della palla (davanti ai mattoni)
+  ZA = 17.0                 ' quota della palla (davanti ai mattoni)
   HALFP = 3.0               ' mezza racchetta
   YP = 1.8                  ' quota della racchetta
   NB = 45                   ' mattoni: 9 colonne x 5 righe
+  OB0 = 5                   ' primo id dei mattoni (ognuno ne occupa DUE)
   SPR = 0.72                ' velocità della palla (unità per frame)
+  ' Storto di pochi gradi: il muro visto di faccia è un quadro, inclinato si
+  ' vedono i piani che sfuggono e la profondità si legge subito.
+  CAMYAW = -8
 
   ' ── pagina 2D e target 3D ─────────────────────────────────────────────────
   CANVAS NEW PW, PH INTO page
   CANVAS USE page
-  IF REC = 1 THEN OPEN EVLOG$ FOR OUTPUT AS #7
   FONT "font.ttf", 16          ' retro/legacy: il runtime usa il font di sistema
   SCENE RESET
-  SCENE VIEW RVX, RVY, RVW, RVH, FOV
-  ' Luce quasi frontale (dal lato camera): le facce dei mattoni guardano verso di
-  ' noi, con una luce dall'alto resterebbero nere.
-  SCENE LIGHT 0.15, 0.45, -1.0, 240
+  ' FOV 45 e non 55: a 55 la vista arrivava a ~86° in orizzontale e i mattoni ai
+  ' bordi si allargavano come in un grandangolo, sembrando di un'altra fila.
+  SCENE VIEW PW, PH, 45
+  ' Luce quasi frontale (la faccia dei mattoni guarda verso di noi) con un po' di
+  ' alto: i colori restano saturi e i piani superiori si vedono lo stesso, perché
+  ' la camera è sopra il campo. La componente x serve alle pareti laterali.
+  SCENE LIGHT 0.35, 0.5, -1.0, 240
 
   ' ── mondo: dichiarato una volta sola, poi solo OBJPOS/OBJSHOW ────────────
-  ' id 1: pavimento; 2-3: pareti; 4: fondo; 5..49: mattoni; 50: racchetta; 51: palla
+  ' id 1: pavimento; 2-3: pareti; 4: fondo; 5..94: mattoni (corpo pari,
+  ' pannello dispari); 95: racchetta; 96: palla; 97: filo della racchetta;
+  ' 98: neon; 99: strisce del pavimento.
   SCENE OBJECT 70, 78, 104
   SCENE BOX -14, -0.6, -16, 14, 0, 24
-  SCENE OBJECT 84, 96, 128
-  SCENE BOX -14.6, 0, -16, -14, 16, 24
-  SCENE OBJECT 84, 96, 128
-  SCENE BOX 14, 0, -16, 14.6, 16, 24
-  SCENE OBJECT 54, 62, 86
-  SCENE BOX -14, 0, 24, 14, 16, 24.6
+  ' Pareti alte 20 e non 16: la camera sta a 16,5 e con il muro più basso si
+  ' vedeva il vuoto nero oltre il bordo. Colore chiaro perché le facce interne
+  ' guardano di lato e la luce (quasi frontale) le lascia in penombra.
+  ' Pareti laterali: luce base più bassa (180) perché la lampada della palla
+  ' le investe da vicino e su una base a 255 si bruciavano a bianco.
+  SCENE OBJECT 150, 170, 215, 0, 180
+  SCENE BOX -14.6, 0, -16, -14, 20, 24
+  SCENE OBJECT 150, 170, 215, 0, 180
+  SCENE BOX 14, 0, -16, 14.6, 20, 24
+  SCENE OBJECT 75, 85, 115
+  SCENE BOX -14, 0, 24, 14, 20, 24.6
 
   ' Colore per riga: l'engine non ha un vettore di colori, e lo stato dei mattoni
   ' NON vive in un array BASIC ma nell'engine stesso (`SCENE.OBJON(o)`): spento con
@@ -149,21 +111,51 @@ SUB Main()
       kr = 66 : kg = 178 : kb = 226
     END IF
     FOR col = 0 TO 8
-      SCENE OBJECT kr, kg, kb
-      SCENE BOX -BW, -BH, -0.3, BW, BH, 0.3
-      SCENE OBJPOS (col - 4) * 3.0, 8.6 + (4 - row) * 1.5, ZB, 0
+      cx = (col - 4) * 3.0
+      cy = 8.6 + (4 - row) * 1.5
+      ' Due oggetti per mattone: corpo e pannello chiaro sulla faccia frontale.
+      ' È il pannello che fa leggere lo spessore: la sola tinta piatta, anche
+      ' spessa, resta un rettangolo colorato.
+      ' Geometria già alla quota definitiva, SENZA OBJPOS: la luce per pixel si
+      ' valuta sulle coordinate del mesh, quindi un oggetto spostato con OBJPOS
+      ' resta illuminato come se fosse all'origine e la lampada della palla lo
+      ' ignora (misurato: 0 pixel cambiati spegnendo la lampada). Un BOX in quota
+      ' invece si accende.  Luce base 180 e non 235: la lampada si somma alla base
+      ' e si ferma a 255, quindi su un mattone già a 235 non aveva spazio.
+      SCENE OBJECT kr, kg, kb, 0, 180
+      SCENE BOX cx - BW, cy - BH, ZB - ZTH, cx + BW, cy + BH, ZB + ZTH
+      ' stessa tinta, più chiara ma non slavata: aggiungere 140 a ogni canale
+      ' desatura, moltiplicare no
+      SCENE OBJECT kr * 0.75 + 60, kg * 0.75 + 60, kb * 0.75 + 60, 0, 225
+      SCENE BOX cx - BW + 0.28, cy - BH + 0.20, ZB - ZTH - 0.16, cx + BW - 0.28, cy + BH - 0.20, ZB - ZTH - 0.04
     NEXT col
   NEXT row
 
-  ' racchetta (50) e palla (51): geometria locale, posizione con OBJPOS
+  ' racchetta (95), palla (96) e filo luminoso della racchetta (97)
   SCENE OBJECT 240, 244, 250
   SCENE BOX -HALFP, -0.35, -0.5, HALFP, 0.35, 0.5
-  SCENE OBJECT 252, 226, 120
+  SCENE OBJECT 255, 252, 220, 0, 255
   SCENE BOX -R, -R, -R, R, R, R
+  ' filo sopra la racchetta: la stacca dal pavimento e disegna il punto di lancio
+  SCENE OBJECT 140, 250, 255, 0, 255
+  SCENE BOX -HALFP, 0.30, -0.55, HALFP, 0.44, 0.55
+
+  ' neon del campo (98): due montanti fuori dalla colonna di bordo (i mattoni
+  ' arrivano a x = ±13,3). Niente traverso: passando davanti alla prima fila la
+  ' tagliava.
+  SCENE OBJECT 70, 250, 255, 0, 255
+  SCENE BOX -14.0, 1.0, 18.6, -13.7, 15.5, 19.0
+  SCENE BOX 13.7, 1.0, 18.6, 14.0, 15.5, 19.0
+
+  ' strisce sul pavimento (99): fuga prospettica
+  SCENE OBJECT 40, 46, 64
+  FOR k = 0 TO 8
+    SCENE BOX (k - 4) * 3.0 - 0.12, 0.02, -16, (k - 4) * 3.0 + 0.12, 0.07, 24
+  NEXT k
 
   ' ── stato della partita ───────────────────────────────────────────────────
-  px = 0.0
-  bx = 0.0
+  px = 0.0                  ' racchetta
+  bx = 0.0                  ' palla
   by = 3.2
   vx = 0.42
   vy = 0.55
@@ -172,11 +164,8 @@ SUB Main()
   bricks_left = NB
   over = 0
   won = 0
-  NF = 3000
-  frame_end = NF
-  first_over = -1
 
-  FOR fr = 0 TO NF - 1
+  FOR fr = 0 TO 2999              ' tetto: la partita finisce prima, con EXIT
     ' ── 1. input ────────────────────────────────────────────────────────────
     IF LIVE = 1 THEN
       m = JOY.MASK(0)
@@ -189,10 +178,11 @@ SUB Main()
       tx = bx
       bestd = 1000.0
       FOR i = 0 TO NB - 1
-        IF SCENE.OBJON(5 + i) = 1 THEN
+        IF SCENE.OBJON(OB0 + i * 2) = 1 THEN
           cx = (i MOD 9 - 4) * 3.0
-          IF ABS(cx - bx) < bestd THEN
-            bestd = ABS(cx - bx)
+          ad = ABS(cx - bx)
+          IF ad < bestd THEN
+            bestd = ad
             tx = cx
           END IF
         END IF
@@ -201,8 +191,10 @@ SUB Main()
       IF aim > bx + 2.2 THEN aim = bx + 2.2
       IF aim < bx - 2.2 THEN aim = bx - 2.2
       d = aim - px
-      IF d > 0.85 THEN d = 0.85
-      IF d < -0.85 THEN d = -0.85
+      ' passo corto: la racchetta scivola invece di teletrasportare, e la camera
+      ' (che la segue filtrata) non ha nulla da inseguire a scatti
+      IF d > 0.55 THEN d = 0.55
+      IF d < -0.55 THEN d = -0.55
       px = px + d
     END IF
     IF px > XMAX - HALFP THEN px = XMAX - HALFP
@@ -219,24 +211,21 @@ SUB Main()
         IF bx < -XMAX + R THEN
           bx = -XMAX + R
           vx = ABS(vx)
-          IF REC = 1 THEN PRINT #7, "w " + CSTR(fr)
         END IF
         IF bx > XMAX - R THEN
           bx = XMAX - R
           vx = -ABS(vx)
-          IF REC = 1 THEN PRINT #7, "w " + CSTR(fr)
         END IF
         IF by > YTOP - R THEN
           by = YTOP - R
           vy = -ABS(vy)
-          IF REC = 1 THEN PRINT #7, "w " + CSTR(fr)
         END IF
 
         ' mattoni: rettangolo espanso dal raggio, si sfonda sull'asse con la
         ' penetrazione minore (il caso classico: entra dal lato corto)
         hit = 0
         FOR i = 0 TO NB - 1
-          IF SCENE.OBJON(5 + i) = 1 AND hit = 0 THEN
+          IF SCENE.OBJON(OB0 + i * 2) = 1 AND hit = 0 THEN
             cx = (i MOD 9 - 4) * 3.0
             cy = 8.6 + (4 - (i \ 9)) * 1.5
             ox = (BW + R) - ABS(bx - cx)
@@ -259,8 +248,9 @@ SUB Main()
               END IF
               bricks_left = bricks_left - 1
               score = score + 50 + (4 - (i \ 9)) * 25
-              SCENE OBJSHOW 5 + i, off
-              IF REC = 1 THEN PRINT #7, "b " + CSTR(fr) + " " + CSTR(i \ 9)
+              ' si spengono corpo e pannello: il mattone è UN oggetto logico
+              SCENE OBJSHOW OB0 + i * 2, off
+              SCENE OBJSHOW OB0 + i * 2 + 1, off
               hit = 1
             END IF
           END IF
@@ -273,9 +263,9 @@ SUB Main()
             by = YP + 0.35 + R
             vx = (bx - px) / HALFP * SPR * 0.8
             vy = SPR
-            IF REC = 1 THEN PRINT #7, "p " + CSTR(fr)
             sp = SQR(vx * vx + vy * vy)
             IF sp > 0 THEN
+              ' (sp esiste per costruzione: vy = SPR > 0)
               vx = vx * SPR / sp
               vy = vy * SPR / sp
             END IF
@@ -285,7 +275,6 @@ SUB Main()
         ' palla persa
         IF by < 0.0 THEN
           lives = lives - 1
-          IF REC = 1 THEN PRINT #7, "l " + CSTR(fr)
           IF lives <= 0 THEN
             over = 1
             lives = 0
@@ -301,16 +290,27 @@ SUB Main()
       IF bricks_left = 0 THEN
         won = 1
         over = 1
-        IF REC = 1 THEN PRINT #7, "e " + CSTR(fr)
       END IF
     END IF
 
     ' ── 3. mondo: solo posizioni, la geometria non si ricostruisce ──────────
-    SCENE OBJPOS 50, px, YP, ZP, 0
-    SCENE OBJPOS 51, bx, by, ZA, 0
+    SCENE OBJPOS 95, px, YP, ZP, 0
+    SCENE OBJPOS 97, px, YP, ZP, 0
+    SCENE OBJPOS 96, bx, by, ZA, 0
+    ' La palla è anche una lampada: le facce vicine si schiariscono e si spegne
+    ' la sensazione di adesivo colorato incollato sul muro.
+    ' Lampada corta e forte: raggio 5 e 220. Con l'attenuazione lineare a 0,8
+    ' unità dai mattoni arriva quasi tutta, a 5 svanisce, e la parete di fondo
+    ' (6 unità dietro) non la vede più.
+    SCENE LAMP 0, bx, by, ZA - 1.2, 5.0, 220
 
-    ' ── 4. render: camera che segue appena la racchetta (parallasse) ────────
-    SCENE CAMERA px * 0.35, 12.0, -9.0, 0, -5
+    ' ── 4. render: camera fissa, alta e inclinata ───────────────────────────
+    ' Dall'alto si vedono i piani superiori dei mattoni e il pavimento: è lì che
+    ' si legge la profondità. La camera NON insegue la racchetta. Misurato sulle
+    ' due varianti: inseguimento filtrato = 0,032 unità per frame di scostamento
+    ' (picco 0,148) e 3,4 unità di escursione, che ai bordi spingeva i mattoni
+    ' fuori dal frame; fissa = 0 di scostamento e la parete resta sempre intera.
+    SCENE CAMERA 0.0, 16.0, -9.0, CAMYAW, -9
     SCENE RENDER
 
     ' ── 5. present: target 3D → pagina 2D corrente ─────────────────────────
@@ -318,77 +318,38 @@ SUB Main()
 
     ' ── 6. HUD 2D sopra il 3D ───────────────────────────────────────────────
     ' Il testo (DRAW TEXT) c'è, ma in headless il renderer del font non è
-    ' disponibile: l'HUD porta le stesse informazioni in FORMA (barre e tacche),
-    ' così i frame salvati si leggono anche senza finestra. Le coordinate
-    ' vengono dal LAYOUT, così l'orizzontale e il verticale usano lo stesso codice.
-    IF LAYOUT = 0 THEN
-      LINE (0, 0)-(PW - 1, 24), 1, BF            ' striscia HUD
-      LINE (0, 24)-(PW - 1, 24), 7
-    ELSE
-      ' La vista 3D copre solo il suo rettangolo: le due bande vanno riempite a
-      ' mano, altrimenti restano nere (la pagina nasce nera).
-      LINE (0, 0)-(PW - 1, RVY - 3), 0, BF
-      LINE (0, RVY + RVH + 2)-(PW - 1, PH), 0, BF
-      LINE (RVX, RVY - 2)-(RVX + RVW - 1, RVY - 2), 8 ' cornice della vista 3D
-      LINE (RVX, RVY + RVH + 1)-(RVX + RVW - 1, RVY + RVH + 1), 8
-    END IF
-    LINE (SCX, SCY)-(SCX + BARW, SCY + BARH), 8, BF          ' fondo punteggio
-    LINE (SCX, SCY)-(SCX + BARW * score / 4500, SCY + BARH), 14, BF
-    LINE (MBX, MBY)-(MBX + MBBW, MBY + BARH), 8, BF          ' fondo mattoni
-    LINE (MBX, MBY)-(MBX + MBBW * bricks_left / NB, MBY + BARH), 10, BF
-    DRAW TEXT "ARKANOID 3D", SCX, SCY - 22
-    DRAW TEXT "PUNTI " + CSTR(score), SCX, SCY - 22
-    DRAW TEXT "MATTONI " + CSTR(bricks_left), MBX, MBY - 22
-    FOR lv = 0 TO lives - 1                    ' vite: quadratini pieni
-      LINE (LVX - lv * LVG, LVY)-(LVX - lv * LVG + LVS, LVY + LVS), 12, BF
+    ' disponibile: le stesse informazioni viaggiano in FORMA (barre e tacche),
+    ' così la partita si legge anche senza finestra.
+    LINE (0, 0)-(PW - 1, 24), 1, BF                   ' striscia HUD
+    LINE (0, 24)-(PW - 1, 24), 7
+    LINE (10, 30)-(530, 44), 8, BF                    ' punteggio: 0..4500
+    LINE (10, 30)-(10 + 520 * score / 4500, 44), 14, BF
+    LINE (10, 52)-(530, 66), 8, BF                    ' mattoni rimasti
+    LINE (10, 52)-(10 + 520 * bricks_left / NB, 66), 10, BF
+    DRAW TEXT "PUNTI " + CSTR(score), 10, 8
+    DRAW TEXT "MATTONI " + CSTR(bricks_left), 10, 46
+    FOR lv = 0 TO lives - 1                           ' vite: quadratini pieni
+      LINE (1050 - lv * 22, 12)-(1064 - lv * 22, 26), 12, BF
     NEXT lv
-    CX = RVX + RVW \ 2
-    CY = RVY + RVH \ 2
     IF over = 1 THEN
       IF won = 1 THEN
-        LINE (CX - 170, CY - 34)-(CX + 170, CY + 34), 2, BF
+        LINE (PW \ 2 - 170, PH \ 2 - 34)-(PW \ 2 + 170, PH \ 2 + 34), 2, BF
+        DRAW TEXT "VINTO!  PUNTI " + CSTR(score), PW \ 2 - 96, PH \ 2 - 8
       ELSE
-        LINE (CX - 170, CY - 34)-(CX + 170, CY + 34), 4, BF
+        LINE (PW \ 2 - 170, PH \ 2 - 34)-(PW \ 2 + 170, PH \ 2 + 34), 4, BF
+        DRAW TEXT "GAME OVER  PUNTI " + CSTR(score), PW \ 2 - 120, PH \ 2 - 8
       END IF
-      LINE (CX - 170, CY - 34)-(CX + 170, CY + 34), 15, B
-      IF won = 1 THEN
-        DRAW TEXT "VINTO!  PUNTI " + CSTR(score), CX - 96, CY - 8
-      ELSE
-        DRAW TEXT "GAME OVER  PUNTI " + CSTR(score), CX - 120, CY - 8
-      END IF
-    END IF
-
-    ' Nome a QUATTRO cifre costruito dalle cifre: CSTR mette uno spazio davanti ai
-    ' numeri positivi (" 999") e in ordine alfabetico spaccherebbe la sequenza.
-    ns$ = CHR$(48 + fr \ 1000) + CHR$(48 + ((fr \ 100) MOD 10)) + CHR$(48 + ((fr \ 10) MOD 10)) + CHR$(48 + (fr MOD 10))
-
-    ' ── 7. frame chiave in PNG (senza finestra: si guarda la partita dopo) ──
-    IF fr = 0 OR fr = 45 OR fr = 120 OR fr = 240 OR fr = 400 OR fr = 600 THEN
-      CANVAS SAVE page, OUTDIR$ + ns$ + ".png"
-    END IF
-    ' Registrazione: OGNI frame numerato (l'encoder dei frame li mangia in fila).
-    IF REC = 1 THEN
-      CANVAS SAVE page, RECDIR$ + ns$ + ".png"
+      LINE (PW \ 2 - 170, PH \ 2 - 34)-(PW \ 2 + 170, PH \ 2 + 34), 15, B
     END IF
 
     IF over = 1 THEN
-      IF first_over < 0 THEN
-        first_over = fr
-        frame_end = fr
-      END IF
-      ' Il banner resta in scena ~0,8 s: su un frame solo, in un clip, non si vede.
-      IF fr - first_over >= 60 THEN
-        CANVAS SAVE page, OUTDIR$ + "final.png"
-        EXIT FOR
-      END IF
+      EXIT FOR
     END IF
   NEXT fr
 
-  IF REC = 1 THEN CLOSE #7
-  PRINT "frame giocati: "; frame_end
+  PRINT "frame giocati: "; fr
   PRINT "punti: "; score; "  mattoni rimasti: "; bricks_left; "  vite: "; lives
   PRINT "vinto: "; won; "  palla: x="; bx; " y="; by; " vx="; vx; " vy="; vy
   PRINT "disegnati: "; SCENE.DRAWN(); "  scartati: "; SCENE.CULLED(); "  pixel: "; SCENE.PIXELS()
   PRINT "hash ultimo frame: "; SCENE.HASH()
-  PRINT "frame in "; OUTDIR$
 END SUB
