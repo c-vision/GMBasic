@@ -3095,8 +3095,16 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                     int fillBase = fillArr.GetLowerBound(0);
                     for (int i = fillStart; i < fillStart + fillCount && i < fillArr.Length; i++)
                     {
-                        object? fillVal = SafeDouble(args[1]);
-                        if (fillEt != null && fillEt != typeof(object))
+                        // Elemento STRING: il valore va preso COSÌ COM'È (un array di stringhe
+                        // riempito con "" restava "0": SafeDouble("")=0 → ChangeType→string "0",
+                        // LEN 1 invece di 0). Se l'array è object[] (tipo elemento non noto) si
+                        // conserva comunque il valore ricevuto: per un fill numerico è già un
+                        // double, quindi non cambia nulla. Gli altri tipi restano numerici.
+                        object? fillVal = fillEt == typeof(string)
+                            ? (args[1] is string fs ? fs : args[1]?.ToString() ?? "")
+                            : fillEt == null || fillEt == typeof(object) ? args[1]
+                            : SafeDouble(args[1]);
+                        if (fillEt != null && fillEt != typeof(object) && fillEt != typeof(string))
                             fillVal = System.Convert.ChangeType(fillVal, fillEt,
                                 System.Globalization.CultureInfo.InvariantCulture);
                         fillArr.SetValue(fillVal, i + fillBase);
@@ -3108,8 +3116,11 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                     // si stampa vuota (IL dà 0). SetValue(object,int) NON è legale su array
                     // multi-D ("Array was not a one-dimensional array") → indice multi-array.
                     var fillEtN = fillArrN.GetType().GetElementType();
-                    object? fillValN = SafeDouble(args[1]);
-                    if (fillEtN != null && fillEtN != typeof(object))
+                    object? fillValN = fillEtN == typeof(string)
+                        ? (args[1] is string fns ? fns : args[1]?.ToString() ?? "")
+                        : fillEtN == null || fillEtN == typeof(object) ? args[1]
+                        : SafeDouble(args[1]);
+                    if (fillEtN != null && fillEtN != typeof(object) && fillEtN != typeof(string))
                         fillValN = System.Convert.ChangeType(fillValN, fillEtN,
                             System.Globalization.CultureInfo.InvariantCulture);
                     int rk = fillArrN.Rank;

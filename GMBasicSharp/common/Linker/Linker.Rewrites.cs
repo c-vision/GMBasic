@@ -3362,8 +3362,18 @@ public static partial class Linker
     /// lasciarla arrivare ai backend, dove ogni gamba faceva una cosa diversa. I tipi con un
     /// vero membro `Length` (StringBuilder, RegexMatch) sono già usciti prima dal TypeSchema.
     /// </summary>
-    private static bool IsLengthRejectedType(DataType t) => t is
-        StringType or ArrayType or ListType or DictType or SortedDictType or HashSetType
+    private static bool IsLengthRejectedType(DataType t) => t is StringType || t is ArrayType || IsCollectionType(t);
+
+    /// <summary>
+    /// Tipi che sono COLLEZIONI. Serve al contratto di `PEEK(expr)` a un argomento: quella è la
+    /// forma di MEMORIA (`gmb_peek`, un byte 0..255), l'argomento è un INDIRIZZO numerico 0..65535
+    /// e una collezione non ne ha uno. Prima del rifiuto ogni gamba faceva una cosa diversa (IL il
+    /// primo elemento, PCode un puntatore, VM/C vuoto, C99 non compilava) e "primo elemento"
+    /// contraddice il tipo di ritorno numerico di PEEK e non ha senso per DICT/SET/QUEUE/STACK.
+    /// L'elemento si legge col metodo della collezione: `&lt;collezione&gt;.Peek`.
+    /// </summary>
+    private static bool IsCollectionType(DataType t) => t is
+        ListType or DictType or SortedDictType or HashSetType
         or QueueType or StackType or TreeType or AVLTreeType or RedBlackTreeType
         or BinaryIndexedTreeType or TrieType or LinkedListType or DoublyLinkedListType
         or CircularLinkedListType or BinaryHeapType or BagType or HyperLogLogType
@@ -3558,13 +3568,22 @@ public static partial class Linker
             // senza IMPORT NET, non c'è nessuna procedura omonima: senza questa riscrittura si
             // cadeva nell'hint "namespace non importato (NET)", che suggeriva un IMPORT inutile.
             // Dispatch sulla TokenKind, mai sul lessema; la forma a due argomenti
-            // (NET.PEEK(handle, n), socket) e PEEK(collezione) non passano di qui.
+            // (NET.PEEK(handle, n), socket) non passa di qui.
+            //
+            // CONTRATTO (2026-11-29): PEEK(expr) a UN argomento è SOLO la forma di MEMORIA, quindi
+            // vuole un INDIRIZZO numerico. Una collezione è un ERRORE di COMPILAZIONE, qui una
+            // volta per IL/PCode/VM-C (compilano tutti via Linker) e con lo stesso testo in
+            // `bf_peek` (C99Native): prima IL stampava il primo elemento, PCode un puntatore, VM/C
+            // il vuoto e il C99 non compilava. L'elemento si legge con `&lt;collezione&gt;.Peek`.
             if (symbolId < 0 && aae.NameCleaned.Kind == TokenKind.Peek && aae.Indices.Length == 1)
             {
                 var peekTok = new Token(TokenKind.Peek, "PEEK", null, aae.NameCleaned.Position);
                 var peekNs = new Token(TokenKind.Identifier, "SYSTEM", null, aae.NameCleaned.Position);
                 var peekArgs = aae.Indices.Select(i => RewriteExpression(i, context, program))
                     .ToImmutableArray();
+                if (IsCollectionType(LinkerInferExpressionType(peekArgs[0], context, program)))
+                    throw new BasicException(peekTok,
+                        "PEEK: atteso un indirizzo numerico (0..65535); per una collezione usa <collezione>.Peek");
                 return new BuiltinFunctionCallExpr(peekNs, peekTok, peekArgs, new DoubleType())
                     { ScopeId = aae.ScopeId };
             }

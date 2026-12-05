@@ -379,8 +379,8 @@ public sealed partial class IlProgramCompiler
             var isBoxSeeding = isByRefBoxField && value is MakeByRefExpr;
             if (isByRefBoxField && !isBoxSeeding)
                 _il.Emit(OpCodes.Ldfld, fieldBuilder);
-            EmitExpression(value);
             var fieldDataType = NormalizeInferredType(_program.Symbols.GetSymbol(fieldSymbolId).DataType);
+            EmitExpression(value);
             // Parità VM: campo STRING * N — l'assegnazione PADDA/TRONCA al N (prima
             // EmitCoerceTypes usciva subito su stringa senza applicare il padding, quindi
             // la lettura successiva restituiva la stringa corta invece del campo fisso —
@@ -403,6 +403,13 @@ public sealed partial class IlProgramCompiler
                 // il campo diventava false. Il BIT è int32 1/0/-1: conv.i4 → -1/1 → true,
                 // 0 → false. Golden TypesUdtGlobal 'Attivo:-1' (P1.Attivo = -1).
                 var valueDynType = NormalizeInferredType(InferType(value));
+                /* NIL: il tipo inferito è ANY (DataTypeMapper → object), MA il codice CLR di
+                 * `EmitExpression(NilExpr)` è `ldnull` (riferimento). Trattarlo come object
+                 * mandava la coercizione `CoerceDynamicNumber(null)` + `ObjToStr` → "0": su
+                 * un campo STRING `o.n = NIL` dava `LEN(o.n)` = 1 invece di 0 (le altre 3
+                 * gambe danno ""). Il NIL è un riferimento, non un numero dinamico. */
+                if (value is NilExpr)
+                    valueDynType = new StringType();
                 // Il CAMPO è object (HTTPREQUEST/HTTPRESPONSE/JSON/ANY → object: DataTypeMapper
                 // li mappa a object): il valore va memorizzato TALE E QUALE — coercizione
                 // numerica di un oggetto è esattamente il difetto del bridge MVC
@@ -704,10 +711,11 @@ public sealed partial class IlProgramCompiler
             _il.Emit(OpCodes.Ldc_I4, fl);
             _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.AdjustFixedString)));
         }
-        else if (DataTypeMapper.Map(valueDynType, _types, _classTypes) == _types.Object)
+        else if (DataTypeMapper.Map(valueDynType, _types, _classTypes) == _types.Object
+                 || (fieldDataType is DateType or DateTimeType && valueDynType is StringType))
         {
             EmitExpression(value);
-            if (fieldDataType is DateType)
+            if (fieldDataType is DateType or DateTimeType)
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.CoerceDynamicDate), typeof(object)));
             else
             {

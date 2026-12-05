@@ -117,11 +117,10 @@ public sealed partial class IlProgramCompiler
         // "Invalid operand types in BinaryInst", ABS(<BIT>) su GPM).
         if (f.Name.Kind is TokenKind.Abs) return new DoubleType();
         /* PEEK con UN argomento non-collezione è PEEK(addr) della memoria VIRTUALE del programma
-         * (gmb_peek): sullo stack c'è un DOUBLE (IlRuntime.PeekMemory), mentre il registry conosce
-         * solo NET.PEEK (2 argomenti, stringa) — con IMPORT NET la procedura risolta dichiara
-         * STRINGA. Senza questo caso il consumatore (PRINT/assegnazione) applicava la conversione
-         * della STRINGA a un double → InvalidProgramException (verificato: `IMPORT NET` + PEEK(1)
-         * muore con exit 6 se questo ramo manca). PEEK(collezione) resta il tipo dell'elemento. */
+         * (gmb_peek): sullo stack c'è un DOUBLE (IlRuntime.PeekMemory), anche quando la
+         * procedura risolta è NET.PEEK (2 argomenti, stringa) via IMPORT NET. Senza questo caso
+         * il consumatore (PRINT/assegnazione) applicava la conversione della STRINGA al double
+         * → InvalidProgramException. PEEK(collezione) resta il tipo dell'elemento. */
         if (f.Name.Kind is TokenKind.Peek && f.Args.Length == 1
             && !TryCollectionElementType(NormalizeInferredType(InferType(f.Args[0])), out _))
             return new DoubleType();

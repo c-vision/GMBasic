@@ -1481,6 +1481,12 @@ public sealed partial class Compiler
                                     EmitByte((byte)OpCode.OP_PUSH_DATE0);
                                 else if (dt is SingleType or DoubleType or CurrencyType or IntegerType or LongType or ByteType or BitType or QuadType)
                                     EmitConstant(0.0);
+                                // STRING non-nullable: "" (modello canonico IL/C99Native, lo
+                                // stesso del DIM con inizializzatore e del GLOBALE). Prima
+                                // OP_PUSH_NIL → `DIM s AS STRING` non assegnata dava
+                                // `s IS NIL`=-1 su PCode/VM-C e 0 su IL, e TYPENAME(s)=NIL.
+                                else if (dt is StringType)
+                                    EmitConstant("");
                                 else
                                     EmitByte((byte)OpCode.OP_PUSH_NIL);
                                 var li = ResolveLocal(decl.NameCleaned.Lexeme);

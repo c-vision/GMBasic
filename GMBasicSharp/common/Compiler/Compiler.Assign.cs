@@ -432,13 +432,14 @@ public sealed partial class Compiler
                 // fill vale anche per le matrici N-D (prima solo 1-D).
                 if (!hasInitialValue && declaration.Dimensions.Length >= 1
                     && finalVariableType is ArrayType { ElementType: var elemFillT }
-                    && (IsNumericScalarElement(elemFillT) || elemFillT is AnyType))
+                    && (IsNumericScalarElement(elemFillT) || elemFillT is AnyType || elemFillT is StringType))
                 {
                     int fillTmp = _locals.Count;
                     AddLocal(new Token(TokenKind.Identifier, "__dimfill" + fillTmp, null, declaration.NameSuffixed.Position));
                     EmitByte((byte)OpCode.OP_STORE_LOCAL); EmitShort((ushort)fillTmp);
                     EmitByte((byte)OpCode.OP_PUSH_REF_LOCAL); EmitShort((ushort)fillTmp);
-                    EmitConstant(0.0);                    // valore
+                    if (elemFillT is StringType) EmitConstant("");
+                    else EmitConstant(0.0);               // valore
                     EmitByte((byte)OpCode.OP_PUSH_NIL);   // start (default 0)
                     EmitByte((byte)OpCode.OP_PUSH_NIL);   // count (default = lunghezza)
                     EmitByte((byte)OpCode.OP_CALL_BUILTIN); EmitShort((ushort)BuiltInFunction.AFILL); EmitByte((byte)4);
@@ -573,6 +574,11 @@ public sealed partial class Compiler
                         EmitByte((byte)OpCode.OP_PUSH_DATE0);
                     else if (finalVariableType is SingleType or DoubleType or CurrencyType or IntegerType or LongType or ByteType or QuadType or BitType)
                         EmitConstant(0.0);
+                    // STRING: "" (come il DIM GLOBALE qui sopra e il default CLR dell'IL).
+                    // Senza, lo slot restava null → `DIM s AS STRING` non assegnata dava
+                    // `s IS NIL` = -1 su PCode/VM-C e 0 su IL/C99Native.
+                    else if (finalVariableType is StringType)
+                        EmitConstant("");
                     else if (finalVariableType is UserDefinedType udtType)
                     {
                         var key = udtType.Name.Lexeme + "#" + udtType.SymbolId;
@@ -824,6 +830,20 @@ public sealed partial class Compiler
             }
 
             VisitExpression(CoerceStringValueExpr(letTargetType, CoerceDateValueExpr(letTargetType, assignment.Value)));
+            /* NIL su target STRINGA non-nullable: "" (modello canonico IL/C99Native — lo slot
+             * di una stringa contiene SEMPRE testo, solo `STRING?` può essere NIL). Per una
+             * variabile passa già da EmitCoerceForTarget; qui coprono gli ELEMENTI di array e i
+             * CAMPI di classe (`a(0) = NIL`, `o.n = NIL`), che altrimenti su PCode/VM-C
+             * lasciavano lo slot null → `a(0) IS NIL` = -1 contro 0 di IL/C99Native.
+             * Le stringhe NULLABLE restano escluse: il loro NIL è significativo. */
+            if (assignment.Value is NilExpr
+                && letTargetType is StringType
+                && assignment.Target is ArrayElementTarget or IndexedTarget or FieldTarget)
+            {
+                EmitConstant("");
+                AssignVariable(assignment.Target, stmt.LetToken is not null, assignment.Value);
+                continue;
+            }
             /* DATA → NUMERICO su ELEMENTO di array (`DIM a(3) AS DOUBLE : a(0) = DATEVALUE(...)`
              * o `a(1) = v` con v DATETIME): il valore deve diventare il seriale OADate, come
              * per una variabile scalare (EmitCoerceForTarget). Senza, PCode/VM-C lasciavano un
