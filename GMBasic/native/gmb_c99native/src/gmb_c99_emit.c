@@ -30788,7 +30788,7 @@ const char* dom_ident(gmb_expr_t* e) {
 /* defs "NOME:C:20,ALTRO:N:10" per gmb_db_dbf_create / gmb_db_isam_create
  * (parity BuildSchemaDefs dell'emitter C#: C stringa, N numerico, L logico, D data).
  * Non-static: condivisa con gmb_c99_emit_speed.c (split per dominio, §0quater). */
-void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
+static void dom_schema_defs_impl(ctx_t* c, const char* typeName, char* out, int cap, int precise) {
     struct cls_info* ci = typeName ? cls_find(c, typeName) : NULL;
     int i, n = 0;
     out[0] = 0;
@@ -30810,10 +30810,25 @@ void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
          * motore C troncava il valore a intero (19.99 -> 19). */
         else if (strncasecmp(ft, "DOUBLE", 6) == 0) { tcode = 'F'; tlen = 18; }
         else if (strncasecmp(ft, "SINGLE", 6) == 0) { tcode = 'S'; tlen = 18; }
+        /* Tipi interi: prima INTEGER collassava su 'N' (LongType, 4 byte) e il layout del
+         * record divergeva dal motore C# (IntegerType=2, Byte=1, ...). Codici dedicati,
+         * gli stessi letti/scritti da RecordMarshaller (SchemaManager_GetFieldSize). */
+        else if (precise && strncasecmp(ft, "UQUAD", 5) == 0) { tcode = 'U'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "QUAD", 4) == 0) { tcode = 'Q'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "ULONG", 5) == 0) { tcode = 'G'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "UINTEGER", 8) == 0) { tcode = 'K'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "INTEGER", 7) == 0) { tcode = 'H'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "SBYTE", 5) == 0) { tcode = 'X'; tlen = 1; }
+        else if (precise && strncasecmp(ft, "BYTE", 4) == 0) { tcode = 'Z'; tlen = 1; }
         else if (strncasecmp(ft, "NUMERIC", 7) == 0 || strncasecmp(ft, "INTEGER", 7) == 0
                  || strncasecmp(ft, "LONG", 4) == 0) { tcode = 'N'; tlen = 18; }
         else if (strncasecmp(ft, "BIT", 3) == 0 || strncasecmp(ft, "BOOL", 4) == 0) { tcode = 'L'; tlen = 1; }
+        /* DATETIME ha il prefisso di DATE: va controllato PRIMA. TIME prima di TIMESPAN? no:
+         * TIMESPAN non inizia con TIME ("TIME" vs "TIME"+"SPAN": sì, è un prefisso) → TIMESPAN prima. */
+        else if (precise && strncasecmp(ft, "DATETIME", 8) == 0) { tcode = 'E'; tlen = 8; }
         else if (strncasecmp(ft, "DATE", 4) == 0) { tcode = 'D'; tlen = 8; }
+        else if (precise && strncasecmp(ft, "TIMESPAN", 8) == 0) { tcode = 'W'; tlen = 8; }
+        else if (precise && strncasecmp(ft, "TIME", 4) == 0) { tcode = 'T'; tlen = 8; }
         /* CURRENCY (16 byte, .NET decimal): mancava del tutto -> fallthrough su 'N' (LongType, 4) e
          * RECSIZE/stride dello schema C divergeva dal C# (CurrencyType=sizeof(decimal)=16). */
         else if (strncasecmp(ft, "CURRENCY", 8) == 0 || strncasecmp(ft, "MONEY", 5) == 0) { tcode = 'Y'; tlen = 16; }
@@ -30822,6 +30837,16 @@ void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
         if (w <= 0) break;
         n += w;
     }
+}
+
+void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
+    dom_schema_defs_impl(c, typeName, out, cap, 0);
+}
+
+/* ISAM: codici precisi (IntegerType/Quad/Byte/DateTime/Time/TimeSpan) così il layout del
+ * record coincide col motore C# che il runtime IL/PCode usa per lo stesso TYPE. */
+void dom_schema_defs_precise(ctx_t* c, const char* typeName, char* out, int cap) {
+    dom_schema_defs_impl(c, typeName, out, cap, 1);
 }
 
 /* CSV dei valori di un record letterale {Campo: valore, ...} nell'ORDINE dei campi della
@@ -31582,7 +31607,7 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
     switch (s->act_tk) {
     case GMB_TOK_Open:
         if (na < 1) { c99_fail(c, s->line, "ISAM OPEN: atteso il path"); return; }
-        dom_schema_defs(c, tn, defs, (int)sizeof(defs));
+        dom_schema_defs_precise(c, tn, defs, (int)sizeof(defs));
         /* create-on-demand (come il marshaller VM/C e l'emitter C#): se il file non esiste si
          * crea con lo schema del TYPE della clausola OF, poi si apre. */
         {
@@ -31906,7 +31931,7 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
                            ? a[kk + 1]->str : dom_ident(a[kk + 1]);
                 }
             }
-            dom_schema_defs(c, ctype, defs, (int)sizeof(defs));
+            dom_schema_defs_precise(c, ctype, defs, (int)sizeof(defs));
             ind(c); sb_put(&c->out, "(void)gmb_db_isam_create((");
             emit_str_operand(c, cdst);
             sb_put(&c->out, ").data, gmb_string_alloc(\"");
@@ -31939,7 +31964,9 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
     case GMB_TOK_Repair:
         ind(c); sb_put(&c->out, "(void)gmb_db_isam_repair(gmb_db_current_isam());\n"); return;
     case GMB_TOK_Backup:
-        ind(c); sb_put(&c->out, "(void)gmb_db_isam_backup(gmb_db_current_isam(), (");
+        /* File singolo (snapshot): è la semantica del comando BASIC e del motore gestito;
+         * gmb_db_isam_backup crea una CARTELLA di backup incrementale. */
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_snapshot(gmb_db_current_isam(), (");
         if (na >= 1) emit_str_operand(c, a[na - 1]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
         sb_put(&c->out, ").data);\n"); return;
     case GMB_TOK_Copy: {

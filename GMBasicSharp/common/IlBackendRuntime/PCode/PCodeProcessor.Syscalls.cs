@@ -2358,27 +2358,14 @@ internal sealed partial class PCodeProcessor
                         pkDef = new Basic.ISAM.Config.IndexDefinition("", "", 20, true, false);
                     }
                     var schema = new Basic.ISAM.Config.IsamSchema(typeName, fields, pkDef, secondary);
-                    var isamAlreadyExists = Basic.ISAM.IsamMemPath.IsMemPath(fileName)
-                        ? Basic.ISAM.IsamMemStore.Exists(Basic.ISAM.IsamMemPath.NormalizeKey(fileName))
-                        : File.Exists(fileName);
-                    // ISAM USE/OPEN è sia "apri esistente" che "crea al primo uso" (semantica xBase):
-                    // CreateNew usa FileMode.Create, che SOVRASCRIVE incondizionatamente un file già
-                    // presente. Un file scritto in precedenza nella STESSA esecuzione (es. ISAM CONVERT
-                    // DBF TO ISAM seguito da ISAM OPEN sullo stesso path) veniva quindi azzerato appena
-                    // riaperto, perdendo tutti i record appena convertiti — scoperto testando
-                    // DbIsamFullTests.bas sezione 11 ("Verifica dati convertiti:" restituiva sempre
-                    // EOF immediato nonostante ISAM CONVERT avesse scritto correttamente 2 record).
-                    if (!isamAlreadyExists)
-                        Basic.ISAM.IsamFileHandle.CreateNew(fileName, schema, System.Text.Encoding.UTF8);
-                    // Per mem:// ReadSnapshot non puo' aprire il path (non e' un file): lo schema
-                    // e' gia' quello appena scritto, lo riuso direttamente. Per i file reali rileggi.
-                    Basic.ISAM.Config.IsamSchema effSchema = schema;
-                    if (!Basic.ISAM.IsamMemPath.IsMemPath(fileName))
+                    // Per mem:// non c'è un file da rileggere: lo schema è quello del TYPE.
+                    // Per i file esistenti vale lo schema scritto nel file (parità engine C).
+                    var effSchema = schema;
+                    if (!Basic.ISAM.IsamMemPath.IsMemPath(fileName) && File.Exists(fileName))
                         effSchema = Basic.Tools.Isam.IsamOfflineToolkit.ReadSnapshot(fileName).Schema;
                     var udt = Basic.Tools.Isam.IsamOfflineToolkit.BuildMinimalUdt(effSchema);
-                    var handle = new Basic.ISAM.IsamFileHandle(fileName, effSchema, udt, lockMode);
-                    var engine = new Basic.ISAM.Engine(handle);
-                    engine.Evaluator = (expr, ctx, tt) => { if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber(); if (ctx != null && ctx.TryGetValue(expr, out var val)) return val; return expr; };
+                    // Motore C (mem:// compreso: IsamFileHandle_Open gestisce IsamMemPath).
+                    var engine = new Basic.ISAM.NativeIsamEngine(fileName, effSchema, udt, alias);
                     var areaNum = _dataSession.AllocateArea();
                     _dataSession.RegisterDirect(areaNum, new Basic.Databases.Rdd.IsamDriver(engine, udt, alias), alias);
                     var wa = _dataSession.GetWorkArea(areaNum); if (wa != null) { wa.Meta["Udt"] = udt; wa.Meta["Schema"] = effSchema; wa.Meta["FieldSymbolIds"] = fieldSymbolIds; wa.Meta["FieldNames"] = fieldNames; wa.Meta["SchemaBuffer"] = Basic.Databases.Rdd.SchemaBuffer.FromUdt(udt); }
@@ -2495,25 +2482,10 @@ internal sealed partial class PCodeProcessor
                 {
                     try
                     {
-                        // Usa l'indice ATTIVO (SET ORDER), non sempre la PK: `ISAM SEEK … USING "X"`
-                        // (e SEEK dopo SET ORDER TO "X") deve cercare nell'indice X. Il compiler PCode
-                        // scarta la clausola USING, ma l'ordine attivo è già stato commutato da SET ORDER
-                        // — stesso comportamento dell'IL (IsamSeek → IsamDriver.Seek usa l'ordine attivo).
-                        var seekDef = wa.Schema!.PrimaryKey;
-                        var actName = wa.Engine.ActiveIndexName();
-                        if (!string.IsNullOrEmpty(actName))
-                        {
-                            foreach (var sk in wa.Schema.SecondaryKeys)
-                                if (string.Equals(sk.Name, actName, StringComparison.OrdinalIgnoreCase)) { seekDef = sk; break; }
-                        }
-                        // NON convertire seekVal in stringa qui: SchemaManager.FormatKeyString ha rami di
-                        // formattazione diversi per numeri (zero-padded, es. G17 per double) e stringhe
-                        // (solo uppercase, nessun padding) — passare gia' una stringa forzava SEMPRE il
-                        // ramo stringa, producendo per le chiavi numeriche una rappresentazione binaria
-                        // diversa da quella scritta da ISAM_APPEND (che passa il valore nativo dal campo
-                        // UDT), quindi SEEK non trovava mai un record appena scritto con chiave numerica.
-                        var keyBytes = Basic.ISAM.SchemaManager.SerializeKeyValue(seekVal, seekDef);
-                        wa.Engine.Seek(keyBytes);
+                        // Il motore C riceve il VALORE e lo ri-encoda con la stessa regola
+                        // dell'insert (numeri sortable, testi UTF-8 maiuscolo): niente più
+                        // serializzazione locale delle chiavi.
+                        wa.Engine.Seek(seekVal);
                         task.LastIsamFound = wa.Engine.WasFound();
                         // Vedi il commento gemello in ISAM_RECORD/ISAM_SKIP.
                         SyncChildRelations(ResolveIsamDriver(task, fileRef));
@@ -2954,40 +2926,27 @@ internal sealed partial class PCodeProcessor
             
             case SysCall.ISAM_SET_FILTER:
             {
-                // Arg 3: ClosureData per lambda compilata (FN(rec) => ...), oppure stringa per filtro runtime
+                // Il compilatore emissiona il TESTO della condizione (anche per le lambda:
+                // ExprPlain.FilterText). Il motore C lo ri-parsa per record e usa il proprio
+                // pushdown sugli indici; nessun evaluator gestito.
                 var conditionArg = task.Sp > 0 ? task.PopRef() : null;
                 var hasCondition = PopNum(task) != 0;
                 var fileRef = task.Sp > 0 ? task.PopRef() : null;
                 var wa = ResolveIsamArea(task, fileRef);
-                if (wa?.Engine != null && hasCondition)
+                if (wa?.Engine != null)
                 {
-                    if (conditionArg is string filterExpr && !string.IsNullOrEmpty(filterExpr))
+                    var text = conditionArg as string;
+                    if (hasCondition && !string.IsNullOrEmpty(text))
                     {
-                        // Runtime filter da stringa (macro &(expr))
-                        var evaluator = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(filterExpr);
-                        wa.Engine.SetFilter((_, ctx) => evaluator?.Invoke(null, ctx) ?? false, null);
-                    }
-                    else if (conditionArg is ClosureData filterClosure)
-                    {
-                        // Lambda compilata: richiama la closure BASIC per ogni record durante la
-                        // navigazione, passando il record come Dictionary<string,object?> (stessa
-                        // convenzione di AFILTER — il compilatore risolve rec.Campo via OP_LOAD_FIELD
-                        // per nome, non serve un tipo forte).
-                        wa.Engine.SetFilter((_, ctx) =>
-                        {
-                            var recDict = new Dictionary<string, object?>(ctx, StringComparer.OrdinalIgnoreCase);
-                            var result = CallClosureSync(task, filterClosure, recDict);
-                            return SafeDouble(result) != 0.0;
-                        }, null);
+                        wa.Engine.SetFilterText(text);
                     }
                     else
                     {
-                        wa.Engine.SetFilter(null, null); // stringa vuota o valore non riconosciuto: nessun filtro
+                        if (hasCondition && conditionArg is ClosureData)
+                            System.Console.Error.WriteLine(
+                                "[ISAM SET FILTER] closure senza testo: la via PCode deve emettere il testo (ExprPlain.FilterText) — filtro azzerato");
+                        wa.Engine.SetFilterText(null);
                     }
-                }
-                else if (wa?.Engine != null)
-                {
-                    wa.Engine.SetFilter(null, null); // Clear filter
                 }
                 break;
             }
@@ -7123,13 +7082,16 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.ISAM_JOIN_WITH:
             {
-                var key2_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var key1_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var area2_ = (int)PopNum(task);
+                var condText_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var destPath_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var secAlias_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var area_ = (int)PopNum(task);
                 var eng_ = ResolveIsamEngine(task, area_);
+                var area2_ = string.IsNullOrEmpty(secAlias_) ? 0 : ResolveAreaNum(task, secAlias_, 0);
                 var eng2_ = area2_ > 0 ? (_dataSession.GetWorkArea(area2_)?.Driver as Basic.Databases.Rdd.IsamDriver)?._engine : null;
-                if (eng_ != null && eng2_ != null) try { eng_.JoinWith(eng2_, key1_, null!, null!, null, key2_); } catch { }
+                var ast_ = Basic.IlBackend.RuntimeFilterParser.Parse(condText_);
+                if (eng_ != null && eng2_ != null && ast_ != null)
+                    try { eng_.JoinWith(eng2_, destPath_, ast_, null, null, secAlias_); } catch { }
                 task.PushRef(null);
                 break;
             }

@@ -115,7 +115,7 @@ internal sealed partial class PCodeProcessor
     // Database engines
     private sealed class IsamWorkArea
     {
-        public Basic.ISAM.Engine? Engine;
+        public Basic.ISAM.NativeIsamEngine? Engine;
         public Basic.UserDefinedType? Udt;
         public Basic.ISAM.Config.IsamSchema? Schema;
         public List<string>? LastAppendKeys = null;

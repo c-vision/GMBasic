@@ -208,8 +208,26 @@ public static class IsamExportImport
             }
             schema = schema with { Fields = overriddenFields };
         }
-        var udt = IsamOfflineToolkit.BuildMinimalUdt(schema);
-        Engine.ConvertFromDbf(sourceDbf, destinationIsdb, pkName, primaryKeyLength, udt, evaluator);
+        // Crea il file col motore C e copia i record con gmb_db_isam_import_dbf: la copia
+        // gestita scriveva la CURRENCY con la scala .NET (2) mentre il motore C la legge a
+        // scala 4 (12.34 -> 0.1234) e il layout restava quello del RecordMarshaller C#.
+        var pkDef = new Config.IndexDefinition(pkName, pkName, primaryKeyLength, true, false);
+        var nativeSchema = schema with { PrimaryKey = pkDef };
+        var udt = IsamOfflineToolkit.BuildMinimalUdt(nativeSchema);
+        using var native = new NativeIsamEngine(destinationIsdb, nativeSchema, udt);
+        native.ImportDbf(sourceDbf);
+        // Il DBF letto dal motore C crea `<sorgente>.wal.xlock` (lock di processo del WAL,
+        // lasciato sul disco per scelta del motore, anche da VM/C e C99). La conversione è
+        // un'operazione CHIUSA sul DBF di input: si rimuove l'artefatto, altrimenti il
+        // cleanup del programma (RMDIR della cartella) fallisce su IL/PCode.
+        try
+        {
+            // Il WAL del motore C vive in `<base>.wal` (estensione del DBF sostituita), quindi
+            // il lock è `<base>.wal.xlock` — NON `<db>.dbf.wal.xlock`.
+            var xl = Path.ChangeExtension(sourceDbf, ".wal") + ".xlock";
+            File.Delete(xl);
+        }
+        catch { }
     }
 
     /// <summary>Stesso formato short-code di IlProgramCompiler.IsamTypeCode/

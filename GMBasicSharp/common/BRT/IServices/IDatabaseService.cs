@@ -24,6 +24,8 @@ public interface IDatabaseService
     void IsamSeek(long handle, object key);
     void IsamSetOrder(long handle, int indexNum);
     void IsamSetFilter(long handle, string? filterExpr);
+    void IsamSetFilterText(long handle, string? filterText);
+    string IsamInfoJson(long handle);
     void IsamPack(long handle);
     void IsamReindex(long handle);
     bool IsamFound(long handle);

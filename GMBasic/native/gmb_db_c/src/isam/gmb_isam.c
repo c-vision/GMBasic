@@ -122,6 +122,37 @@ static int isam_parse_schema(const char* defs, gmb_isam_t* s)
         } else if (type == 'N' || type == 'I' || type == 'B') {
             snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "LongType");
             (void)dec;
+        } else if (type == 'Q') {
+            /* QUAD (Int64): prima non rappresentabile, collassava su 'N' (LongType, 4 byte). */
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "QuadType");
+            (void)dec;
+        } else if (type == 'U') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "UQuadType");
+            (void)dec;
+        } else if (type == 'G') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "ULongType");
+            (void)dec;
+        } else if (type == 'H') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "IntegerType");
+            (void)dec;
+        } else if (type == 'K') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "UIntegerType");
+            (void)dec;
+        } else if (type == 'Z') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "ByteType");
+            (void)dec;
+        } else if (type == 'X') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "SByteType");
+            (void)dec;
+        } else if (type == 'E') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "DateTimeType");
+            (void)dec;
+        } else if (type == 'T') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "TimeType");
+            (void)dec;
+        } else if (type == 'W') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "TimeSpanType");
+            (void)dec;
         } else if (type == 'L') {
             snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "BitType");
         } else if (type == 'D') {
@@ -961,6 +992,13 @@ int gmb_db_isam_put(int64_t h, const char* values_csv)
     return Engine_Put(hh->u.isam.engine, vals, hh->u.isam.schema.FieldCount);
 }
 
+int gmb_db_isam_deleted(int64_t h)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    if (!hh || !hh->u.isam.engine) return 0;
+    return Engine_IsDeletedCurrent(hh->u.isam.engine);
+}
+
 int gmb_db_isam_delete(int64_t h)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
@@ -1152,6 +1190,32 @@ gmb_string_t gmb_db_isam_info_str(int64_t h)
 }
 
 /* --- BACKUP / REPAIR / COPY / SORT --- */
+/* ISAM BACKUP <area> TO <file>: SNAPSHOT del file (flush + copia). Semantica del comando
+ * BASIC e del vecchio motore gestito (SnapshotManager.CreateSnapshot): un file, non la
+ * cartella di backup incrementale di gmb_db_isam_backup (`ISAM BACKUP` su VM/C/C99
+ * creava una CARTELLA con il nome del file e il cleanup del programma falliva). */
+int gmb_db_isam_snapshot(int64_t h, const char* destFile)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    FILE* src;
+    FILE* dst;
+    char buf[65536];
+    size_t n;
+    if (!hh || !hh->u.isam.engine || !destFile || !destFile[0]) return GMB_DB_ERR;
+    if (IsamMemPath_IsMemPath(hh->u.isam.path)) return GMB_DB_ERR;
+    if (gmb_db_isam_flushdurability(h) != GMB_DB_OK) return GMB_DB_ERR;
+    src = fopen(hh->u.isam.path, "rb");
+    if (!src) return GMB_DB_ERR;
+    dst = fopen(destFile, "wb");
+    if (!dst) { fclose(src); return GMB_DB_ERR; }
+    while ((n = fread(buf, 1, sizeof(buf), src)) > 0) {
+        if (fwrite(buf, 1, n, dst) != n) { fclose(src); fclose(dst); return GMB_DB_ERR; }
+    }
+    fclose(src);
+    if (fclose(dst) != 0) return GMB_DB_ERR;
+    return GMB_DB_OK;
+}
+
 int gmb_db_isam_backup(int64_t h, const char* destDir)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);

@@ -1541,6 +1541,8 @@ int Engine_JoinWith(Engine* left, Engine* right, const char* destPath,
                     const char* leftField, const char* rightField);
 int Engine_LastJoinExecutionMode(const Engine* self);
 int Engine_GetCurrent(Engine* self, IsamFieldValue* fields, int fieldCount, RecordMetadata* meta);
+/* DELETE è SOFT: 1 se il record corrente è un tombstone (ISAM DELETED()). */
+int Engine_IsDeletedCurrent(Engine* self);
 int Engine_Put(Engine* self, const IsamFieldValue* fields, int fieldCount);
 int Engine_DeleteCurrent(Engine* self);
 int Engine_RecallCurrent(Engine* self);

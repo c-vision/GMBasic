@@ -5760,6 +5760,14 @@ int Engine_SeekText(Engine* self, const char* text)
     return rc;
 }
 
+int Engine_IsDeletedCurrent(Engine* self)
+{
+    RecordMetadata m;
+    if (!self || self->currentOffset < 0) return 0;
+    if (IsamFileHandle_ReadRecordMetadata(self->handle, self->currentOffset, &m) != GMB_DB_OK) return 0;
+    return m.Status == Config_RecordStatusDeleted;
+}
+
 int Engine_GetCurrent(Engine* self, IsamFieldValue* fields, int fieldCount, RecordMetadata* meta)
 {
     int recSize, rc;

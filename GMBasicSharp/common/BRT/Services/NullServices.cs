@@ -96,6 +96,9 @@ public class NullDatabaseService : IDatabaseService
     public void IsamSeek(long handle, object key) { }
     public void IsamSetOrder(long handle, int indexNum) { }
     public void IsamSetFilter(long handle, string? filterExpr) { }
+
+    public void IsamSetFilterText(long handle, string? filterText) { }
+    public string IsamInfoJson(long handle) => "{}";
     public void IsamPack(long handle) { }
     public void IsamReindex(long handle) { }
     public bool IsamFound(long handle) => false;

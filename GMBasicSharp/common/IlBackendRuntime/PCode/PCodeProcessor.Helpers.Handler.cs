@@ -821,7 +821,7 @@ internal sealed partial class PCodeProcessor
         return _dataSession.CurrentArea;
     }
 
-    private Basic.ISAM.Engine? ResolveIsamEngine(PCodeTask task, object? fileRef)
+    private Basic.ISAM.NativeIsamEngine? ResolveIsamEngine(PCodeTask task, object? fileRef)
     {
         var area = ResolveAreaNum(task, fileRef, task.CurrentIsamArea);
         var wa = area > 0 ? _dataSession.GetWorkArea(area) : null;
@@ -831,9 +831,9 @@ internal sealed partial class PCodeProcessor
     /// <summary>Tutti i motori ISAM attualmente aperti in una qualsiasi work area (deduplicati),
     /// usati da BEGIN TRANSACTION/COMMIT/ROLLBACK non qualificati per operare su tutte le
     /// aree ISAM aperte (nessun alias in questa sintassi legacy).</summary>
-    private IEnumerable<Basic.ISAM.Engine> GetOpenIsamEngines()
+    private IEnumerable<Basic.ISAM.NativeIsamEngine> GetOpenIsamEngines()
     {
-        var seen = new HashSet<Basic.ISAM.Engine>();
+        var seen = new HashSet<Basic.ISAM.NativeIsamEngine>();
         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
         {
             var engine = (_dataSession.GetWorkArea(a)?.Driver as Basic.Databases.Rdd.IsamDriver)?._engine;

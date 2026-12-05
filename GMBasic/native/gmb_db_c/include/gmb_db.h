@@ -471,6 +471,7 @@ GMB_DB_API int      gmb_db_isam_go_bottom(int64_t h);
 GMB_DB_API int      gmb_db_isam_bof(int64_t h);
 GMB_DB_API int64_t  gmb_db_isam_recno(int64_t h);
 GMB_DB_API int      gmb_db_isam_put(int64_t h, const char* values_csv);
+GMB_DB_API int      gmb_db_isam_deleted(int64_t h);   /* 1 = tombstone (DELETE soft) sul record corrente */
 GMB_DB_API int      gmb_db_isam_delete(int64_t h);
 GMB_DB_API int      gmb_db_isam_recall(int64_t h);
 GMB_DB_API int      gmb_db_isam_appendmany(int64_t h, const char* records_csv);
@@ -489,6 +490,7 @@ GMB_DB_API int      gmb_db_isam_validate(int64_t h);
 GMB_DB_API int      gmb_db_isam_info(int64_t h, char* out, int outCap);
 GMB_DB_API gmb_string_t gmb_db_isam_info_str(int64_t h);
 GMB_DB_API int      gmb_db_isam_backup(int64_t h, const char* destDir);
+GMB_DB_API int      gmb_db_isam_snapshot(int64_t h, const char* destFile);   /* flush + copia: un file */
 GMB_DB_API int      gmb_db_isam_restore(const char* backupDir, const char* targetIsdb);
 GMB_DB_API int      gmb_db_isam_repair(int64_t h);
 GMB_DB_API int      gmb_db_isam_copy_to(int64_t h, const char* destPath, const char* forCondition);

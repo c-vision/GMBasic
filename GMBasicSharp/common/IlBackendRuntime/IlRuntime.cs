@@ -3965,35 +3965,12 @@ public static partial class IlRuntime
                 ? session.CurrentArea
                 : FindAreaByAlias(session, alias);
             var wa = session.GetWorkArea(area);
-            if (wa?.Driver is Basic.Databases.Rdd.IsamDriver idrv && idrv.Engine is { } eng)
+            if (wa?.Driver is Basic.Databases.Rdd.IsamDriver idrv && idrv.Engine is not null)
             {
-                var hdr = eng.Header;
-                var schema = eng.Schema ?? (wa.Meta != null && wa.Meta.TryGetValue("Schema", out var s) ? s as Basic.ISAM.Config.IsamSchema : null);
-                var fields = idrv.Fields ?? [];
-                var sb = new System.Text.StringBuilder();
-                sb.Append('{');
-                sb.Append("\"file\":\"").Append(eng.FilePath).Append('"');
-                sb.Append(",\"size_bytes\":").Append(eng.GetFileLength());
-                sb.Append(",\"format_version\":").Append(hdr.Version);
-                sb.Append(",\"type_name\":\"").Append(schema?.TypeName ?? "").Append('"');
-                sb.Append(",\"record_size\":").Append(hdr.RecordSize);
-                sb.Append(",\"active_records\":").Append(hdr.ActiveRecordCount);
-                sb.Append(",\"last_rec_number\":").Append(hdr.LastRecNumber);
-                sb.Append(",\"primary_key_root\":").Append(hdr.PrimaryKeyRootOffset);
-                sb.Append(",\"lob_heap_start\":").Append(hdr.LobHeapStartOffset);
-                sb.Append(",\"next_available_page\":").Append(hdr.NextAvailablePageOffset);
-                sb.Append(",\"free_list_head\":").Append(hdr.FreeListHeadOffset);
-                sb.Append(",\"page_free_list_head\":").Append(hdr.PageFreeListHeadOffset);
-                sb.Append(",\"schema_offset\":").Append(hdr.SchemaOffset);
-                sb.Append(",\"schema_length\":").Append(hdr.SchemaLength);
-                sb.Append(",\"secondary_indexes\":").Append(schema?.SecondaryKeys?.Count ?? 0);
-                sb.Append(",\"durability_mode\":\"").Append(eng.DurabilityMode).Append('"');
-                sb.Append(",\"locking_strategy\":\"").Append(eng.LockingStrategy).Append('"');
-                sb.Append(",\"field_names\":[");
-                sb.Append(string.Join(",", fields.Select(f => "\"" + f.Name + "\"")));
-                sb.Append(']');
-                sb.Append('}');
-                return sb.ToString();
+                // Il motore C produce lo STESSO JSON d'ispezione (header + schema) usato da
+                // VM/C e C99: niente più ricostruzione lato gestito.
+                var hInfo = IsamHandleFor(alias);
+                if (hInfo >= 0) return Current.Database.IsamInfoJson(hInfo);
             }
             // Fallback: DatabaseService (record count/record size/field names).
             var h = IsamHandleFor(alias);
@@ -5541,10 +5518,10 @@ public static partial class IlRuntime
     /// DataSession condivisa (dedup per istanza: un engine può comparire su più alias/aree
     /// tramite JOIN/relazioni). Stesso pattern di PCodeProcessor.Helpers.GetOpenIsamEngines
     /// (motore di riferimento già corretto per BEGIN/COMMIT/ROLLBACK).</summary>
-    private static System.Collections.Generic.IEnumerable<Basic.ISAM.Engine> GetOpenIsamEngines()
+    private static System.Collections.Generic.IEnumerable<Basic.ISAM.NativeIsamEngine> GetOpenIsamEngines()
     {
         var session = Current.SqlDataSession;
-        var seen = new System.Collections.Generic.HashSet<Basic.ISAM.Engine>();
+        var seen = new System.Collections.Generic.HashSet<Basic.ISAM.NativeIsamEngine>();
         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
         {
             var engine = (session.GetWorkArea(a)?.Driver as Basic.Databases.Rdd.IsamDriver)?.Engine;
@@ -5752,8 +5729,9 @@ public static partial class IlRuntime
     public static void IsamSetFilter(object? condition, string? alias = null)
     {
         var h = IsamHandleFor(alias); if (h < 0) return;
-        var (ast, eval) = RuntimeFilterParser.CreateEvaluator(condition?.ToString());
-        try { Current.Database.IsamSetFilterExpr(h, ast, eval); } catch { }
+        // Motore C: il filtro è TESTO (come per PCode/VM-C/C99); il C lo ri-parsa per record
+        // e usa il proprio pushdown sugli indici. Niente AST/evaluator gestito.
+        try { Current.Database.IsamSetFilterText(h, condition?.ToString()); } catch { }
     }
     public static void IsamCreateIndex(string indexName, string keyExpression, double keyLength, string? alias = null)
     {
