@@ -1421,7 +1421,21 @@ typedef struct IsamFileHandle {
      * campo (gmb_db_isam_read): (offset, writeGen) identifica il contenuto senza
      * rileggere i metadati a ogni campo. */
     unsigned long long writeGen;
+    /* Undo log di transazione (<db>.undo): VEDI IsamUndoLog.c. */
+    FILE* undoFp;
+    int64_t undoBytes;
+    void* undoSeen; /* set degli offset già loggati in questa transazione (dedup) */
 } IsamFileHandle;
+
+/* Undo log (WAL di transazione, IsamUndoLog.c). */
+int  IsamUndoLog_Begin(IsamFileHandle* self);
+int  IsamUndoLog_Log(IsamFileHandle* self, int64_t off, int len);
+int  IsamUndoLog_Commit(IsamFileHandle* self);
+void IsamUndoLog_Abort(IsamFileHandle* self);
+void IsamUndoLog_CloseKeep(IsamFileHandle* self);
+int  IsamUndoLog_Recover(const char* dbPath);
+/* fflush + fsync (durabilità reale dei commit). */
+int  IsamFileHandle_FlushDurability(IsamFileHandle* self);
 
 IsamFileHandle* IsamFileHandle_Open(const char* filePath, const IsamSchema* schema);
 void IsamFileHandle_Dispose(IsamFileHandle* self);
@@ -1555,6 +1569,7 @@ int Engine_AppendMany(Engine* self, const IsamFieldValue* records, int recordCou
 int Engine_BeginTransaction(Engine* self);
 int Engine_Commit(Engine* self);
 void Engine_Rollback(Engine* self);
+int Engine_FlushDurability(Engine* self);
 int Engine_HasActiveTransaction(const Engine* self);
 int Engine_LockCurrentRecord(Engine* self);
 void Engine_UnlockCurrentRecord(Engine* self);

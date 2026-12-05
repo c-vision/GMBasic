@@ -433,6 +433,8 @@ GMB_DB_API int      gmb_db_ledger_register(int64_t h, const char* query, char* o
 GMB_DB_API int      gmb_db_isam_create(const char* path, const char* schema);
 GMB_DB_API int64_t  gmb_db_isam_open(const char* path);
 GMB_DB_API int      gmb_db_isam_close(int64_t h);
+/* fflush + fsync: rende durevoli su disco le scritture già effettuate. */
+GMB_DB_API int      gmb_db_isam_flushdurability(int64_t h);
 GMB_DB_API void     gmb_db_isam_set_alias(int64_t h, const char* alias);
 GMB_DB_API int64_t  gmb_db_isam_select(const char* alias);
 GMB_DB_API int64_t  gmb_db_isam_selected(const char* alias);   /* read-only */

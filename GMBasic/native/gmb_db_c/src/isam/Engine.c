@@ -5286,7 +5286,9 @@ int Engine_Commit(Engine* self)
     if (!self || !self->handle || self->txDepth <= 0) return GMB_DB_ERR;
     self->txDepth--;
     if (self->txDepth == 0) {
-        if (IsamFileHandle_Flush(self->handle) != GMB_DB_OK) return GMB_DB_ERR;
+        /* fsync REALE prima di dichiarare il commit: il log di undo viene rimosso
+         * solo dopo che i dati sono su disco. */
+        if (IsamFileHandle_FlushDurability(self->handle) != GMB_DB_OK) return GMB_DB_ERR;
         return IsamFileHandle_CommitTransaction(self->handle);
     }
     return GMB_DB_OK;
@@ -5299,6 +5301,12 @@ void Engine_Rollback(Engine* self)
     self->txDepth = 0;
     self->lastReadVersion = -1;
     Engine_Reindex(self);
+}
+
+int Engine_FlushDurability(Engine* self)
+{
+    if (!self || !self->handle) return GMB_DB_ERR;
+    return IsamFileHandle_FlushDurability(self->handle);
 }
 
 int Engine_HasActiveTransaction(const Engine* self)

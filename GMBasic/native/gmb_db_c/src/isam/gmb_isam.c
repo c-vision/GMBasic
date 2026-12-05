@@ -244,6 +244,13 @@ int64_t gmb_db_isam_open(const char* path)
     return h;
 }
 
+int gmb_db_isam_flushdurability(int64_t h)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
+    return Engine_FlushDurability(hh->u.isam.engine);
+}
+
 int gmb_db_isam_close(int64_t h)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);

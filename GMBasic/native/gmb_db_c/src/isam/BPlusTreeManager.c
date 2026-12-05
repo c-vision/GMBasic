@@ -2243,6 +2243,8 @@ static int64_t BPlusTreeManager_SaveNode(BPlusTreeManager* self, BPlusNode* node
     memcpy(page, b.p, (size_t)b.n);
     free(b.p);
     IsamPageChecksum_WriteChecksum(page, BPlusPage_Size);
+    if (self->handle && IsamUndoLog_Log(self->handle, node->NodeOffset, BPlusPage_Size) != GMB_DB_OK)
+        return -1;
     fseek(self->fs, (long)node->NodeOffset, SEEK_SET);
     if (fwrite(page, 1, BPlusPage_Size, self->fs) != BPlusPage_Size) return -1;
     fflush(self->fs);
@@ -3178,6 +3180,7 @@ static void BPlusTreeManager_AddPageToFreeList(BPlusTreeManager* self, int64_t p
     for (i = 0; i < 8; i++)
         page[i] = (uint8_t)((uint64_t)h.PageFreeListHeadOffset >> (8 * i));
     page[8] = 0xFE;
+    if (self->handle) IsamUndoLog_Log(self->handle, pageOffset, BPlusPage_Size);
     fseek(self->fs, (long)pageOffset, SEEK_SET);
     fwrite(page, 1, BPlusPage_Size, self->fs);
     h.PageFreeListHeadOffset = pageOffset;

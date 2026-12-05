@@ -2657,6 +2657,7 @@ static void fh_init_heap_region(IsamFileHandle* self)
 int IsamFileHandle_UpdateHeader(IsamFileHandle* self)
 {
     if (!self || !self->fs) return GMB_DB_ERR;
+    if (IsamUndoLog_Log(self, 0, Config_HeaderSize) != GMB_DB_OK) return GMB_DB_ERR;
     return IsamFileHeader_Write(self->fs, &self->Header);
 }
 
@@ -2664,6 +2665,21 @@ int IsamFileHandle_Flush(IsamFileHandle* self)
 {
     if (!self || !self->fs) return GMB_DB_ERR;
     return fflush(self->fs) == 0 ? GMB_DB_OK : GMB_DB_ERR;
+}
+
+/* Durabilità REALE: fflush + fsync (Windows: _commit). Usata ai COMMIT, alla
+ * chiusura e da ISAM.FLUSHDURABILITY. Prima il motore faceva solo fflush: un
+ * blackout poteva perdere i commit. */
+int IsamFileHandle_FlushDurability(IsamFileHandle* self)
+{
+    if (!self || !self->fs) return GMB_DB_ERR;
+    if (fflush(self->fs) != 0) return GMB_DB_ERR;
+#if defined(_WIN32)
+    if (_commit(_fileno(self->fs)) != 0) return GMB_DB_ERR;
+#else
+    if (fsync(fileno(self->fs)) != 0) return GMB_DB_ERR;
+#endif
+    return GMB_DB_OK;
 }
 
 int64_t IsamFileHandle_DataAreaStartOffset(const IsamFileHandle* self)
@@ -2814,6 +2830,9 @@ int IsamFileHandle_WriteSchemaBlockForReplication(IsamFileHandle* self, const ui
 
 IsamFileHandle* IsamFileHandle_Open(const char* filePath, const IsamSchema* schema)
 {
+    /* Undo log di una transazione interrotta (crash): si ripristina PRIMA di
+     * leggere header/schema, altrimenti l'header in memoria sarebbe quello del tx. */
+    (void)IsamUndoLog_Recover(filePath);
     IsamFileHandle* self;
     char key[256], backing[1024];
     const char* fsPath = filePath;
@@ -2863,6 +2882,14 @@ void IsamFileHandle_Dispose(IsamFileHandle* self)
 {
     if (!self) return;
     IsamFileHandle_DisableMmapReadOnly(self);
+    if (self->hasTxSnapshot) {
+        /* Chiusura con transazione aperta: NON è un commit. Il log resta e la
+         * prossima apertura annulla la transazione. */
+        IsamUndoLog_CloseKeep(self);
+    } else {
+        if (self->fs) IsamFileHandle_FlushDurability(self); /* ultimo commit alla chiusura */
+        IsamUndoLog_Abort(self);
+    }
     free(self->undoGridOff);
     free(self->undoHeapOff);
     if (self->ownsFile && self->fs) fclose(self->fs);
@@ -2884,6 +2911,7 @@ int64_t IsamFileHandle_RelocateHeapRegion(IsamFileHandle* self, int64_t newStart
     length = oldEnd - oldStart;
     if (length <= 0) { self->heapRegionStart = newStart; return GMB_DB_OK; }
     if (length > 0x7fffffff) return GMB_DB_ERR;   /* IsamFileHandle_ReadBytesAt usa int */
+    if (IsamUndoLog_Log(self, oldStart, (int)length) != GMB_DB_OK) return GMB_DB_ERR;
     delta = newStart - oldStart;
     buf = (uint8_t*)malloc((size_t)length);
     if (!buf) return GMB_DB_ERR;
@@ -2998,6 +3026,7 @@ int IsamFileHandle_AllocateNewRecordOffsetBatchCore(IsamFileHandle* self, int64_
 int IsamFileHandle_WriteRecordFromBuffer(IsamFileHandle* self, int64_t offset, const uint8_t* buf, int len)
 {
     if (!self || !buf || len <= 0) return GMB_DB_ERR;
+    if (IsamUndoLog_Log(self, offset, len) != GMB_DB_OK) return GMB_DB_ERR;
     fseek(self->fs, (long)offset, SEEK_SET);
     if ((int)fwrite(buf, 1, (size_t)len, self->fs) != len) return GMB_DB_ERR;
     return GMB_DB_OK;
@@ -3242,6 +3271,8 @@ int64_t IsamFileHandle_BeginTransaction(IsamFileHandle* self)
 {
     if (!self) return 0;
     if (self->hasTxSnapshot) return self->currentTxId;
+    /* undo log PRIMA di qualunque scrittura della transazione */
+    if (IsamUndoLog_Begin(self) != GMB_DB_OK) return 0;
     self->txSnapshotHeader = self->Header;
     self->hasTxSnapshot = 1;
     self->nextTxId++;
@@ -3256,6 +3287,8 @@ int IsamFileHandle_CommitTransaction(IsamFileHandle* self)
     fh_tx_clear_undo(self);
     self->hasTxSnapshot = 0;
     self->currentTxId = 0;
+    /* Il DB è già fsyncato da Engine_Commit: marker + rimozione del log. */
+    IsamUndoLog_Commit(self);
     fh_tx_delete_wal(self);
     return GMB_DB_OK;
 }
@@ -3284,11 +3317,11 @@ int IsamFileHandle_RollbackTransaction(IsamFileHandle* self)
     self->Header = self->txSnapshotHeader;
     fh_init_heap_region(self);
     if (IsamFileHandle_UpdateHeader(self) != GMB_DB_OK) return GMB_DB_ERR;
-    if (IsamFileHandle_Flush(self) != GMB_DB_OK) return GMB_DB_ERR;
+    if (IsamFileHandle_FlushDurability(self) != GMB_DB_OK) return GMB_DB_ERR;
     fh_tx_clear_undo(self);
     self->hasTxSnapshot = 0;
     self->currentTxId = 0;
-    fh_tx_delete_wal(self);
+    IsamUndoLog_Abort(self);
     return GMB_DB_OK;
 }
 
