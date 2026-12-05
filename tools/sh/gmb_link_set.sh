@@ -9,7 +9,8 @@
 # framework Apple e file che su Linux non esistono — F5 non poteva funzionare, e ogni nuova
 # libreria andava aggiunta a mano in due script.
 #
-# COSA FA. Dato un RID (i sei del piano) emette il set di link corretto per QUELLA piattaforma:
+# COSA FA. Dato un RID (i sei del piano, + `wasm32-wasi` per il profilo wasm di F1) emette il
+# set di link corretto per QUELLA piattaforma:
 #   - mapping RID → triple `zig` (§17.1 del piano, UNA tabella);
 #   - `-framework` SOLO su Darwin;
 #   - librerie di sistema per OS (`-lcompression` esiste solo su macOS);
@@ -17,7 +18,13 @@
 #     l'estensione la sceglie il linker (`.dylib` / `.so` / `.dll.a`), non lo script;
 #   - `libgmb_agent_runtime` solo su Darwin (i suoi oggetti usano AX/CG: su Linux non linkano);
 #   - nomi ESATTI dei file da scaricare, letti dall'indice `shared/settings/libs-index-<rid>.tsv`
-#     (nessun `.dylib` cablato nel downloader).
+#     (nessun `.dylib` cablato nel downloader);
+#   - flag di COMPILAZIONE del target (`LS_CFLAGS`, F3 del piano wasm): li dichiara solo
+#     `wasm32-wasi`; sui RID nativi la lista è vuota e i cflags vengono dai settings.
+#
+# wasm32-wasi NON è un RID di distribuzione: è il target del profilo `core` del piano
+# C99Native-wasm (F1). Lì non esistono framework, dylib né terze parti: `LS_DYLIBEXT` è vuoto,
+# `LS_SYS`/`LS_THIRD`/`LS_FRAMEWORKS` sono vuoti e `LS_AGENT`/`LS_LLM` sono 0.
 #
 # Uso:
 #   eval "$(bash tools/sh/gmb_link_set.sh --rid osx-arm64 [--cache <dir>])"
@@ -43,7 +50,7 @@ while [ $# -gt 0 ]; do
 done
 
 die() { echo "gmb_link_set: $*" >&2; exit 2; }
-[ -n "$RID" ] || die "serve --rid <osx-arm64|osx-x64|linux-x64|linux-arm64|win-x64|win-arm64>"
+[ -n "$RID" ] || die "serve --rid <osx-arm64|osx-x64|linux-x64|linux-arm64|win-x64|win-arm64|wasm32-wasi>"
 
 MONO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROOT="$MONO/GMBasic"
@@ -74,7 +81,11 @@ case "$RID" in
   linux-arm64) LS_OS=Linux;  LS_ARCH=arm64;  LS_TRIPLE=aarch64-linux-gnu.2.39 ;;
   win-x64)     LS_OS=Windows; LS_ARCH=x86_64; LS_TRIPLE=x86_64-windows-gnu ;;
   win-arm64)   LS_OS=Windows; LS_ARCH=arm64; LS_TRIPLE=aarch64-windows-gnu ;;
-  *) die "RID non riconosciuto: $RID (attesi i 6 del piano)" ;;
+  # wasm32-wasi (F1): NON è un RID della distribuzione — è il target del profilo `core` che
+  # dimostra «un programma GMBASIC gira su wasm». La triple è quella che `zig cc -target` accetta
+  # e che `node:wasi` esegue; nessun `-arch`, nessun framework, nessuna dylib.
+  wasm32-wasi) LS_OS=wasi; LS_ARCH=wasm32; LS_TRIPLE=wasm32-wasi ;;
+  *) die "RID non riconosciuto: $RID (attesi i 6 del piano + wasm32-wasi)" ;;
 esac
 
 [ -n "$CACHE" ] || CACHE="$HOME/.gmbasic/libs/$RID"
@@ -101,6 +112,13 @@ case "$LS_OS" in
     ;;
   Windows)
     LS_DYLIBEXT="dll"                      # import library dei .dll mingw; `nm` non serve
+    LS_NM_GU=""
+    ;;
+  wasi)
+    # wasm non ha librerie dinamiche: il runtime è un archivio statico (`libgmb_runtime_wasm.a`)
+    # e il «loader» è la tabella FFI statica (`tools/sh/wasm_ffi_thunk_gen.sh`). Estensione vuota
+    # = nessun look-up di `.so`/`.dylib` in cache.
+    LS_DYLIBEXT=""
     LS_NM_GU=""
     ;;
 esac
@@ -165,7 +183,23 @@ case "$LS_OS" in
   # arrivano manglati (`__declspec(dllimport) CertCloseStore`) e sono PROPRIO così anche
   # nell'import lib del mingw: con `-lcrypt32` linkano (verificato: 0 simboli scoperti).
   Windows) LS_SYS=(-lws2_32 -lbcrypt -luserenv -lole32 -luuid -lversion -limm32 -lcrypt32 -lm) ;;
+  # wasm32-wasi: la libc E la libm le fornisce zig (wasi-libc). Nessuna `-l` di sistema.
+  wasi)    LS_SYS=() ;;
 esac
+
+# ── Flag di COMPILAZIONE del RID (F3 del piano wasm: UN SOLO POSTO) ──────────────────────────
+# Solo il target wasm ne ha bisogno: sui RID nativi i cflags vengono dai settings del compilatore
+# (`Resources/system.settings.json`, sezione compiler) e qui restano VUOTI — emetterne un default
+# significherebbe duplicare una decisione che vive altrove.
+# Chi compila per wasm (`tools/sh/wasm_probe.sh`, `tools/sh/wasm_test_boot.sh`) NON li scrive:
+# fa `eval "$(gmb_link_set.sh --rid wasm32-wasi)"` e usa `${LS_CFLAGS[@]}`. `-O1`/`-w` stanno
+# qui perché valgono per l'intero corpus (le nostre lib si compilano a O1 senza warning-block).
+LS_CFLAGS=()
+if [ "$LS_OS" = wasi ]; then
+  LS_CFLAGS=(-target "$LS_TRIPLE" -O1 -fwasm-exceptions
+             -D__wasm_exception_handling__=1
+             -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -w)
+fi
 
 # ── Terze parti: NOME LOGICO + `-L<cache>`; l'estensione la sceglie il linker. ────────────────
 # Si emette una `-l` SOLO se nella cache esiste un file per quel nome: su un RID di cui non si è
@@ -183,10 +217,17 @@ THIRD_LOGIC=(crypto ssl zstd brotlienc brotlidec pcre2-8 SDL2_mixer SDL2_ttf SDL
 # (senza: lld-link "undefined symbol" sul link PE di qualunque MiniTest). Su Darwin/Linux la
 # dylib di enc/dec porta gia' le sue dipendenze e la voce non serve.
 [ "$LS_OS" = Windows ] && THIRD_LOGIC=(crypto ssl zstd brotlicommon brotlienc brotlidec pcre2-8 SDL2_mixer SDL2_ttf SDL2 lzma lz4 curl z sqlite3)
+# wasm32-wasi: NESSUNA terza parte — OpenSSL/SDL/sqlite/curl non sono cross-compilate per wasm
+# (è il lavoro F8 del piano). La lista si AZZERA qui: emettere una `-l` farebbe fermare il link
+# con «unable to find -l…», che nasconde la causa vera; senza, il link procede e ciò che manca
+# emerge come simbolo, con il suo nome.
+[ "$LS_OS" = wasi ] && THIRD_LOGIC=()
 
 LS_THIRD=()
 LS_MISSING=()
-for _l in "${THIRD_LOGIC[@]}"; do
+# Il `+` non è cosmetico: con `set -u` il bash 3.2 di macOS dichiara «unbound variable» su
+# `${THIRD_LOGIC[@]}` quando la lista è VUOTA (wasm32-wasi: nessuna terza parte, F8).
+for _l in ${THIRD_LOGIC[@]+"${THIRD_LOGIC[@]}"}; do
   case "$LS_DYLIBEXT" in
     dylib) _pat="$CACHE/lib$_l.dylib" ;;   # `-l` risolve via symlink non versionato
     so)    _pat="$CACHE/lib$_l.so" ;;
@@ -273,10 +314,12 @@ if [ -n "$PRINT" ]; then
     os)       echo "$LS_OS" ;;
     arch)     echo "$LS_ARCH" ;;
     dylibext) echo "$LS_DYLIBEXT" ;;
+    # F3: i flag di compilazione del target, gia' pronti per `zig cc`.
+    cflags)   printf '%s ' ${LS_CFLAGS[@]+"${LS_CFLAGS[@]}"} | sed 's/ $//'; echo ;;
     agent)    echo "$LS_AGENT" ;;
     llm)      echo "$LS_LLM" ;;
     host-rid) echo "$LS_HOST_RID" ;;
-      *) die "--print: campo sconosciuto: $PRINT (triple|os|arch|dylibext|agent|llm|host-rid)" ;;
+      *) die "--print: campo sconosciuto: $PRINT (triple|os|arch|dylibext|agent|llm|host-rid|cflags)" ;;
   esac
   exit 0
 fi
@@ -291,6 +334,9 @@ printf 'LS_STRIP=%q\n' "$LS_STRIP"
 printf 'LS_RPATH=%q\n' "$LS_RPATH"
 printf 'LS_UNDEF=%q\n' "$LS_UNDEF"
 printf 'LS_NM_GU=%q\n' "$LS_NM_GU"
+printf 'LS_CFLAGS=('
+for _a in ${LS_CFLAGS[@]+"${LS_CFLAGS[@]}"}; do printf '%q ' "$_a"; done
+printf ')\n'
 printf 'LS_AGENT=%q\n' "$LS_AGENT"
 printf 'LS_LLM=%q\n' "$LS_LLM"
 printf 'LS_HOST_RID=%q\n' "$LS_HOST_RID"

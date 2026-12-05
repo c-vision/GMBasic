@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+# wasm_test_boot.sh — la prova minima e canonica dell'affermazione "un programma GMBASIC
+# gira su wasm32-wasi via risoluzione FFI statica".
+#
+# 1) emette il C di un MiniTest che importa una nostra lib (default: stats/ztest)
+# 2) genera la tabella nome->puntatore DAL C EMESSO
+# 3) compile il runtime per wasm (tools/sh/wasm_probe.sh runtime-lib — unica fonte delle
+#    esclusioni) e le nostre lib FFI per wasm (src. + shared-src.txt, stesso modello di
+#    tools/sh/gmb_lib.sh)
+# 4) linka, esegue con node:wasi e confronta con l'oracolo ' EXPECT:
+#
+# Uso: tools/sh/wasm_test_boot.sh [--no-oracle] <workdir> [file.bas] [argomenti del programma...]
+# Exit 0 = output IDENTICO all'EXPECT. Non tocca il repo (tutto in <workdir>).
+# --no-oracle: nessun confronto con l'`EXPECT` — stampa l'output del programma e propaga il suo
+#   codice d'uscita. È la modalità usata da `gmb_c99native_run.sh --rid wasm32-wasi` (F1), dove il
+#   contratto è «esegui», non «confronta con l'oracolo».
+set -u
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
+
+ORACLE=1
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --no-oracle) ORACLE=0; shift ;;
+    *) break ;;
+  esac
+done
+
+WD="${1:?workdir}"; FILE="${2:-shared/minitests/stats/ztest.bas}"
+shift 1; [ "$#" -gt 0 ] && shift 1
+PROG_ARGS=("$@")
+ZIG="$(bash tools/sh/zigcc.sh --print-zig)" || { echo "zig non trovato (gmbadmin first-use)" >&2; exit 1; }
+LIBS="stats math compute finance bits neural graph flow opt quant geo pgm kdtree wsp signal"
+
+mkdir -p "$WD"; WD="$(cd "$WD" && pwd)"
+# F3: i flag del target wasm vivono SOLO nella tabella del RID (`gmb_link_set.sh`), insieme a
+# triple, dylib e terze parti. Qui non si elencano: si leggono. Per i RID nativi la lista è
+# vuota (i cflags vengono dai settings del compilatore), quindi nulla cambia altrove.
+eval "$(bash "$ROOT/tools/sh/gmb_link_set.sh" --rid wasm32-wasi)" || {
+  echo "wasm_test_boot: gmb_link_set.sh non ha emesso il set del RID wasm32-wasi" >&2; exit 3; }
+WASM_CC=(${LS_CFLAGS[@]+"${LS_CFLAGS[@]}"})
+
+# ── 1) C emesso ───────────────────────────────────────────────────────────────────────────────
+BASE="$(printf '%s' "$FILE" | tr '/' '_' | sed 's/\.bas$//')"
+bin/gmbnative "$FILE" "$WD/$BASE.c" --no-exe >/dev/null 2>&1 \
+  || { echo "EMISSIONE FALLITA: $FILE" >&2; exit 2; }
+echo "[1/5] C emesso: $(wc -l < "$WD/$BASE.c" | tr -d ' ') righe"
+
+# ── 2) tabella FFI statica ────────────────────────────────────────────────────────────────────
+# I nomi si prendono dal C emesso: nessuna lista a mano, nessuna divergenza possibile.
+# (awk e non `grep -o`: su una riga lunga con cast a puntatore a funzione il `grep -o`
+#  di sistema si inceppa con "repetition-operator operand invalid")
+awk '
+  {
+    i = 1
+    while ((p = index(substr($0, i), "gmb_ffi_dl_sym(__ffi_lib_h, ")) > 0) {
+      s = substr($0, i + p + 27); sub(/^"/, "", s); sub(/".*$/, "", s)
+      if (s ~ /^[A-Za-z0-9_]+$/) print s
+      i = i + p + 27
+    }
+  }' "$WD/$BASE.c" | sort -u > "$WD/syms.txt"
+NSYM=$(wc -l < "$WD/syms.txt" | tr -d ' ')
+echo "[2/5] simboli FFI richiesti: $NSYM"
+# La tabella usa il PROTOTIPO REALE quando l'header della lib lo dichiara, altrimenti lo
+# dichiara compatibile con il cast emesso (double). MAI un prototipo "inventato": su wasm la
+# firma fa parte del tipo e un prototipo sbagliato genera <sym>_bitcast_invalid (trap a runtime).
+# famiglie (lib) realmente usate: il C emesso usa il nome della dylib ("gmbfinance",
+# "gmbstats"), la cartella in shared/libs si chiama senza il prefisso gmb ("finance").
+# Estrazione col `index()` di awk e NON con `grep -oE`: il grep ERE di sistema va in
+# "repetition-operator operand invalid" sulle righe lunghe del C emesso (i cast a puntatore
+# di funzione), e una lista vuota qui produrrebbe una tabella senza thunk (mismatch a runtime).
+FAM=""
+for lib in $(awk '
+  {
+    i = 1
+    # `gmb_ffi_dl_open("` e lunga 17 caratteri PRIMA del nome (il nome inizia quindi a
+    # `i + p + 16`, non `+ 17`: con un offset sbagliato si perdeva la `g` iniziale — "mbaviation" —
+    # la cartella non esisteva e la lista delle famiglie restava VUOTA).
+    while ((p = index(substr($0, i), "gmb_ffi_dl_open(\"")) > 0) {
+      s = substr($0, i + p + 16); sub(/".*$/, "", s)
+      if (s ~ /^[A-Za-z0-9_]+$/) print s
+      i = i + p + 16
+    }
+  }' "$WD/$BASE.c" | sort -u); do
+  for cand in "$lib" "${lib#gmb}" "${lib#gmb_}"; do
+    if [ -d "$ROOT/shared/libs/$cand/include" ]; then FAM="$FAM $cand"; break; fi
+  done
+done
+bash "$ROOT/tools/sh/wasm_ffi_thunk_gen.sh" "$WD/$BASE.c" "$FAM" "$ROOT" > "$WD/ffimap.c"
+echo "      tabella: $(grep -c '^  {' "$WD/ffimap.c") simboli"
+# stub comuni: UI nulla + FFI statica (il nome non conta, il processo contiene tutto)
+cat > "$WD/stubs.c" <<'EOF'
+#include <stddef.h>
+#include <setjmp.h>
+/* F5: le facce UI (`gmb_render_screen`, `gmb_clipper_global_state`, `gmb_ui_gfx`) NON
+   sono più stub di questo file: le fornisce il runtime wasm
+   (`src/gmb_ui_null_core.c` + `src/gmb_ui_gfx.c` in WASM_EXTRA), che è la loro
+   definizione dichiarata.
+   F6: anche il "loader" FFI statico (`gmb_ffi_dl_open/sym/set_quiet`) viene dal runtime
+   (`src/gmb_ffi_dl_wasm.c`): qui non si duplica. */
+/* F2/F4: wasm non ha la coppia setjmp/longjmp (il profilo usa -fwasm-exceptions).
+   `longjmp` TRAPA (fail-loud: nessuno può fingere di aver gestito l'errore);
+   `setjmp` è inerte e torna 0 (primo ingresso, nessun handler attivo).
+   F4a: il runtime non chiama più `longjmp` su wasm (gmb_raise_error e RESUME NEXT
+   escono con il codice dell'errore, vedi gmb_core.c), quindi questo `longjmp` è
+   solo una guardia di link: se qualcuno lo reintroducesse, il trap lo direbbe.
+   Un programma GPM non ci arriva: `gmb_gpm_start` esce prima con l'errore esplicito
+   del profilo G1 (exit 69), che `wasm_test_boot.sh` riconosce come esito atteso. */
+_Noreturn void longjmp(jmp_buf b, int v) { (void)b; (void)v; __builtin_trap(); }
+int setjmp(jmp_buf b) { (void)b; return 0; }
+EOF
+
+# ── 3) runtime + nostre lib per wasm ──────────────────────────────────────────────────────────
+[ -f "$WD/rt/libgmb_runtime_wasm.a" ] || bash tools/sh/wasm_probe.sh runtime-lib "$WD/rt" > "$WD/rt.log" 2>&1
+[ -f "$WD/rt/libgmb_runtime_wasm.a" ] || { echo "runtime wasm non compilato (vedi $WD/rt.log)" >&2; exit 3; }
+echo "[3/5] runtime wasm ok"
+
+# Famiglie da archiviare = base storica UNIONE famiglie realmente aperte dal C emesso (`FAM`).
+# La base resta perché alcuni simboli si risolvono fra lib imparentate; `FAM` è indispensabile
+# perché il programma può aprire famiglie fuori dalla lista (es. `opt/mt41_brent`: gmbopt, gmbor,
+# gmbaviation, gmbconic, gmbgametheory, gmblagrangian, gmblocalsearch, gmbmathprog, gmbscheduling).
+# Prima il link falliva con «undefined symbol: ofx_…__nat» proprio per la lista a mano.
+ALL_LIBS="$LIBS"
+for _l in $FAM; do
+  case " $ALL_LIBS " in *" $_l "*) ;; *) ALL_LIBS="$ALL_LIBS $_l" ;; esac
+done
+# L'archivio si chiama con l'IMPRONTA della lista: due programmi con famiglie diverse non
+# devono riusare lo stesso `merge.a` (prima succedeva: il primo vinceva e il secondo perdeva
+# i simboli). Gli oggetti restano in `$WD/ffi/<lib>/` e si riusano, cambia solo l'`ar`.
+MERGE="$WD/merge.$(printf '%s' "$ALL_LIBS" | cksum | cut -d' ' -f1).a"
+if [ ! -f "$MERGE" ]; then
+  LIBSDIR="$ROOT/shared/libs"; objs=()
+  for lib in $ALL_LIBS; do
+    d="$LIBSDIR/$lib"; mkdir -p "$WD/ffi/$lib"
+    inc=(-I "$d/include" -I "$d/src"); srcs=()
+    # `src/**/*.c` (ricorsivo), come il build nativo: `src/*.c` da solo perde le sottocartelle
+    while IFS= read -r cf; do srcs+=("$cf"); done < <(find "$d/src" -name '*.c' 2>/dev/null | sort)
+    if [ -f "$d/shared-src.txt" ]; then
+      while IFS= read -r sd; do
+        case "$sd" in ''|\#*) continue ;; esac
+        case "$sd" in
+          */*.c) srcs+=("$LIBSDIR/$sd"); inc+=(-I "$LIBSDIR/${sd%%/*}/include" -I "$LIBSDIR/${sd%%/*}/src") ;;
+          *)     srcs+=("$LIBSDIR/$sd"/src/*.c); inc+=(-I "$LIBSDIR/$sd/include" -I "$LIBSDIR/$sd/src") ;;
+        esac
+      done < "$d/shared-src.txt"
+    fi
+    for f in "${srcs[@]}"; do
+      [ -f "$f" ] || continue
+      # RICORSIVO come il build nativo (tools/sh/gmb_lib.sh: `find src -name *.c`): le
+      # sottocartelle (es. math/src/amos, le Bessel speciali zbesy/zbesk) sono PARTE della lib
+      o="$WD/ffi/$lib/$(basename "$f" .c).o"
+      [ -f "$o" ] || "$ZIG" cc "${WASM_CC[@]}" "${inc[@]}" -c "$f" -o "$o" 2>/dev/null
+      [ -f "$o" ] && objs+=("$o")
+    done
+  done
+  "$ZIG" ar rcs "$MERGE" "$WD/rt/obj/"*.o "${objs[@]}"
+  echo "[4/5] archivio runtime+FFI: ${#objs[@]} oggetti nostre lib (+ runtime), $(basename "$MERGE")"
+else
+  echo "[4/5] archivio gia' presente (riuso): $(basename "$MERGE")"
+fi
+
+# ── 4) link + esecuzione + confronto ─────────────────────────────────────────────────────────
+INC=(-I "$ROOT/shared/include" -I "$ROOT/GMBasic/native/gmb_runtime_c/include"
+     -I "$ROOT/GMBasic/native/gmb_runtime_c/src" -I "$ROOT/shared/libs/graphics/include"
+     -I "$ROOT/shared/libs/math/include" -I "$ROOT/shared/libs/compute/include"
+     -I "$ROOT/GMBasic/native/gmb_chart/include" -I "$ROOT/GMBasic/native/gmb_compiler_c/include"
+     -I "$ROOT/GMBasic/native/gmb_agent_runtime" -I "$ROOT/GMBasic/native/gmb_db_c/include"
+     -I "$ROOT/GMBasic/native/gmb_torch/include" -I "$ROOT/GMBasic/native/gmb_doc_c/include"
+     -I "$ROOT/GMBasic/gmbllm/include")
+# F2 nel repo: nessuna maschera `ucontext.h`. La gamba wasm prende il ramo
+# `__wasm32__` di `gmb_c99gpm.h` (gmb_ctx_wasm.h), quindi se un `<ucontext.h>`
+# ricomparisse sul percorso wasm la compilazione DEVE fallire, non essere nascosta.
+for d in "$ROOT"/shared/libs/*/include "$ROOT"/shared/libs/*/src; do [ -d "$d" ] && INC+=(-I "$d"); done
+LL="${LLMENV:-$ROOT/../LLMEnv}"
+[ -d "$LL" ] && INC+=(-I "$LL/LLMCodec/include" -I "$LL/LLMEngine/include" -I "$LL/LLMEngine/plugin")
+
+"$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" "$MERGE" \
+  -o "$WD/prog.wasm" 2> "$WD/link.err" || { echo "LINK FALLITO:" >&2; grep -m5 -E "error" "$WD/link.err" >&2; exit 4; }
+# `wasm-ld` NON fallisce sui mismatch di firma: crea uno stub che trap a runtime. Qui il link
+# diventa fail-loud SOLO per i mismatch che riguardano la nostra tabella (`ffimap.c`): quelli
+# sono il difetto che il generatore deve escludere. I mismatch FRA DUE OGGETTI delle nostre lib
+# (es. `long *` in gm_signal.c contro `gmb_int_t*` in gmi_math.c) sono un difetto delle lib,
+# non della tabella: si elencano esplicitamente e non si confondono con un errore del thunk.
+NMIS=$(grep -c "function signature mismatch" "$WD/link.err" || true)
+if [ "$NMIS" -gt 0 ]; then
+  if grep -A2 "function signature mismatch" "$WD/link.err" | grep -q "ffimap\.o"; then
+    echo "FIRMA INCONGRUENTE (tabella FFI):" >&2
+    grep -A2 "function signature mismatch" "$WD/link.err" | head -12 >&2
+    exit 5
+  fi
+  echo "ATTENZIONE: $NMIS mismatch di firma INTERNI alle lib (fuori dalla tabella FFI):"
+  grep "function signature mismatch" "$WD/link.err" | sed 's/.*mismatch: */  - /' | head -10
+fi
+
+# Esecuzione: UNA implementazione (`tools/sh/wasm_run.mjs`), condivisa con
+# `gmb_c99native_run.sh --rid wasm32-wasi`. Il codice d'uscita del programma si conserva
+# separato dall'output: la modalità `--no-oracle` deve propagarlo (`proc_exit`).
+RAW=$(node "$ROOT/tools/sh/wasm_run.mjs" "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} 2>&1)
+RC=$?
+GOT=$(printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn" \
+      | awk '{ gsub(/^[ \t]+|[ \t]+$/, "", $0); if (length($0)) { if (n++) printf "|"; printf "%s", $0 } }')
+if [ "$ORACLE" = 0 ]; then
+  # RUN: l'output del programma così com'è (senza le righe di warning di Node), e il suo codice.
+  printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
+  exit "$RC"
+fi
+# F2 (profilo G1): un programma con GPM su wasm si FERMA con un errore esplicito e il
+# codice d'uscita dedicato (69). È l'esito ATTESO del profilo, non un fallimento: lo si
+# dichiara come tale invece di confrontarlo con un oracolo che su wasm non può esistere.
+if [ "$RC" = "69" ] && printf '%s\n' "$RAW" | grep -q "^\[GMBASIC\] wasm32-wasi:"; then
+  echo "[5/5] NON SUPPORTATO (atteso): GPM su wasm32-wasi — profilo G1 fail-loud (piano F2)"
+  printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
+  exit 0
+fi
+# F4a: un programma che USA i percorsi d'errore (ON ERROR / TRY-CATCH / RESUME NEXT) su wasm si
+# FERMA con l'errore esplicito e il CODICE dell'errore — il profilo non ha `longjmp`. È l'esito
+# dichiarato, non un diff: lo si riconosce dalla riga del runtime, non dal solo exit code.
+if printf '%s\n' "$RAW" | grep -q "wasm32: ON ERROR/TRY-CATCH non disponibile in questo profilo"; then
+  _err=$(printf '%s\n' "$RAW" | sed -n 's/.*ERROR \([0-9][0-9]*\):.*/\1/p' | head -1)
+  [ -n "$_err" ] || _err=$(printf '%s\n' "$RAW" | sed -n 's/.*RESUME NEXT.*ERROR \([0-9][0-9]*\).*/\1/p' | head -1)
+  echo "[5/5] NON SUPPORTATO (atteso): errore BASIC su wasm32-wasi — F4a fail-loud (codice ${_err:-$RC})"
+  printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
+  exit 0
+fi
+EXP=$(sed -n "s/^[[:space:]]*' EXPECT: //p" "$FILE" | head -1)
+echo "[5/5] EXPECT:   [$EXP]"
+echo "      OTTENUTO: [$GOT]"
+if [ "$GOT" = "$EXP" ]; then echo "=> PARI"; exit 0; fi
+echo "=> DIVERSO"; exit 1

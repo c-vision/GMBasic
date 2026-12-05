@@ -764,7 +764,19 @@ void gmb_err_resume_next(void) {
      *  - RESUME NEXT dentro un handler ON ERROR GOTO: il guard dell'istruzione fallita è
      *    ancora attivo (il longjmp all'handler non lo ha ripulito) → riprende subito dopo
      *    quell'istruzione, come prima. */
+#if defined(__wasm32__)
+    /* F4a: niente longjmp su wasm. `RESUME NEXT` non può riprendere: si fallisce con
+     * l'errore già registrato (gmb_raise_error_impl è l'unico che produce il messaggio,
+     * ma qui non c'è un errore nuovo: si riporta l'ultimo stato e si esce con il suo
+     * codice). Fail-loud, nessuno stub. */
+    fprintf(stderr, "[GMBASIC] RESUME NEXT (line %ld) — wasm32: ON ERROR/TRY-CATCH "
+                    "non disponibile in questo profilo\n", g_err_line);
+    if (gmb_err_trace()[0]) fprintf(stderr, "%s", gmb_err_trace());
+    fflush(stderr);
+    exit((g_err_number > 0 && g_err_number < 256) ? g_err_number : 6);
+#else
     if (g_err_resume) longjmp(*g_err_resume, 1);
+#endif
     g_err_resume_mode = 1;
 }
 
@@ -833,6 +845,15 @@ static void gmb_raise_error_impl(int number, const char* description, long line,
      * delle procedure attraversate non esistono più). La leggono `ERR.StackTrace` e il
      * messaggio fatale qui sotto. */
     gmb_trace_snapshot();
+#if defined(__wasm32__)
+    /* F4a del piano wasm: WASI con `-fwasm-exceptions` NON ha `longjmp` e il `setjmp`
+     * del profilo è inerte, quindi ON ERROR GOTO / RESUME NEXT / TRY-CATCH non possono
+     * riprendere il controllo. FAIL-LOUD: si dice che il profilo non li supporta e si
+     * esce con il CODICE dell'errore — mai fingere di averlo gestito (nessuno stub).
+     * I programmi senza percorsi d'errore non passano di qui: non pagano nulla. */
+    fprintf(stderr, "[GMBASIC] ERROR %d: %s (line %ld) — wasm32: ON ERROR/TRY-CATCH "
+                    "non disponibile in questo profilo\n", number, g_err_description, line);
+#else
     if (g_err_jmp) {
         longjmp(*g_err_jmp, number);
     }
@@ -843,11 +864,20 @@ static void gmb_raise_error_impl(int number, const char* description, long line,
     }
     fprintf(stderr, "[GMBASIC] ERROR %d: %s (line %ld)\n", number,
             g_err_description, line);
+#endif
     if (gmb_err_trace()[0]) fprintf(stderr, "%s", gmb_err_trace());
+#if defined(__wasm32__)
+    /* Codice d'uscita = numero dell'errore (1..255): il profilo non può riprendere,
+     * quindi il codice deve dire QUALE errore è stato. Fuori da quel range (o 0) si usa
+     * 6, il codice canonico degli altri backend per un errore non gestito. */
+    fflush(stderr);
+    exit((number > 0 && number < 256) ? number : 6);
+#else
     /* Codice d'uscita canonico per un errore BASIC a runtime NON gestito: 6, allineato a
      * IL/PCode (test_ilrun) e VM/C (gmb_vm_host). Vedi
      * Bugs/(solved) - Semantica-Errore-Builtin-Tra-Backend.md. */
     exit(6);
+#endif
 }
 
 void gmb_raise_error(int number, const char* description, long line) {

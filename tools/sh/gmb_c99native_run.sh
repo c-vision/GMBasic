@@ -30,11 +30,14 @@ fi
 #            compilatori). `--cc cc` / `--cc tools/sh/zcc` servono anche per la gamba A/B.
 #            Accetta anche una stringa multi-parola: `--cc "<zig> cc"`.
 #   --rid    RID di destinazione (i sei del piano: osx-arm64, osx-x64, linux-x64, linux-arm64,
-#            win-x64, win-arm64). Fissa triple, OS, framework e terze parti via
+#            win-x64, win-arm64, piu' `wasm32-wasi`). Fissa triple, OS, framework e terze parti via
 #            `tools/sh/gmb_link_set.sh` (F5): con `--rid linux-x64` da macOS si PRODUCE il binario
 #            Linux e lo si ESEGUE in un container (`tools/sh/cross_exec_lib.sh`: cache del RID e
 #            cartella delle .so montate agli stessi path). Se il container non è disponibile il
 #            binario resta prodotto e lo script dice perché non è stato eseguito.
+#            `--rid wasm32-wasi` (F1) DELEGA a `tools/sh/wasm_test_boot.sh --no-oracle`: emette il
+#            C, genera la tabella FFI statica, archivia il runtime per wasm, linka ed esegue con
+#            `tools/sh/wasm_run.mjs` (node:wasi). Nessun binario nativo, nessuna dylib.
 #   RUNTIME con un RID ≠ host (cross): il runtime dell'host NON è linkabile per un altro RID —
 #   è Mach-O/COFF, il linker non ne tira nessun oggetto e dichiara undefined OGNI simbolo del
 #   runtime (`gmb_print_stage_end`, `gmb_string_alloc`, `gmb_type_register_udt`, …), un errore
@@ -205,6 +208,27 @@ B="${1:?uso: $0 <file.bas> [suffisso] [cflags]}"
 SUFF="${2:-out}"
 CF_OVERRIDE="${3:-}"
 cd "$ROOT"
+
+# ── F1: RID wasm32-wasi — UNA pipeline, non una seconda implementazione ──────────────────────
+# Il link wasm non ha dylib, terze parti né ld64: il runtime per wasm e la tabella FFI statica
+# (un thunk per simbolo, con la firma ESATTA del cast emesso) sono prodotti dalla pipeline che
+# li misura, `tools/sh/wasm_test_boot.sh`, chiamata qui in modalità `--no-oracle` (esegui, non
+# confrontare con l'`EXPECT`). Delegando, la logica di wasm resta in UN solo posto.
+# Il suffisso non si usa: il workdir è `<dir del programma>/bin/wasm` — riusa `rt/` e l'archivio
+# runtime+lib (nome con l'impronta della lista di famiglie) fra esecuzioni diverse dello stesso
+# sample invece di ricompilare ~360 oggetti ogni volta.
+# Gli argomenti del programma (dopo `--`) sono passati al `.wasm`; l'ambiente WASI resta vuoto.
+if [ "${RID_ARG:-}" = "wasm32-wasi" ]; then
+  # `TOOLS_DIR` è assoluto ed è già calcolato PRIMA del `cd "$ROOT"`: non si ricalcola da
+  # `${BASH_SOURCE[0]}`, che a questo punto è relativo al chiamante e non risolverebbe più.
+  # Il file va passato ASSOLUTO: `wasm_test_boot.sh` entra nella radice del MONOREPO (là dove sta
+  # `bin/gmbnative` e `shared/`), mentre qui i percorsi sono relativi a `GMBasic/`.
+  _wabs="$(cd "$(dirname "$B")" && pwd)/$(basename "$B")"
+  _wdir="$(dirname "$_wabs")/bin/wasm"
+  echo "wasm32-wasi: pipeline tools/sh/wasm_test_boot.sh (F1)" >&2
+  exec bash "$TOOLS_DIR/wasm_test_boot.sh" --no-oracle "$_wdir" "$_wabs" \
+    ${PROG_ARGS[@]+"${PROG_ARGS[@]}"}
+fi
 # Driver: si preferisce quello del BUILD del compilatore, se più recente di quello in tools/.
 # La copia in tools/ diventa stantia dopo ogni modifica all'emitter/parser nativo e il sintomo è
 # "driver fallito" senza dettaglio (misurato: RDD_Demo non emetteva dopo l'aggiunta degli

@@ -1158,12 +1158,20 @@ void gmb_sleep_ms(int ms) {
     /* Pompa il present SOLO se siamo sul thread UI (gmb_tui_present_gfx lo verifica):
      * sui worker GPM è no-op, quindi nessuna violazione (SDL solo sul main). */
     extern void gmb_tui_present_gfx(void);
+    /* F2 del piano wasm: WASI preview1 non ha socket, quindi `gmb_msg.c` non esiste in
+     * quel profilo e il bus dei messaggi non c'è. Il pump si dichiara assente qui invece
+     * di lasciare un simbolo indefinito che farebbe fallire il LINK di ogni programma
+     * che tira dentro gmb_console.o (es. la GPM che chiama gmb_sleep_ms). */
+#if !defined(__wasm32__)
     extern void gmb_msg_pump_all(void);
+#endif
     int remaining = ms;
     while (remaining > 0) {
         int step = remaining > 8 ? 8 : remaining;
         gmb_tui_present_gfx();
+#if !defined(__wasm32__)
         gmb_msg_pump_all();
+#endif
         if (GMB_GFX_SHOULD_QUIT()) exit(0);
 #if defined(_WIN32) || defined(_WIN64)
         Sleep(step);

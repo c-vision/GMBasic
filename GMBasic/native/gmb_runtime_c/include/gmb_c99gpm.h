@@ -42,6 +42,10 @@ extern "C" {
     typedef struct { void* sp; void* pc;
         unsigned long rbx,rbp,r12,r13,r14,r15;
     } gmb_ctx_t;
+    #elif defined(__wasm32__)
+    /* QUARTO ramo (F2): wasm non ha stack di coroutine. Il tipo e le due
+     * operazioni vivono in gmb_ctx_wasm.h; il profilo è fail-loud (vedi lì). */
+    #include "gmb_ctx_wasm.h"
     #else
     #include <ucontext.h>
     typedef ucontext_t gmb_ctx_t;

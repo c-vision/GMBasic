@@ -437,6 +437,9 @@ set(GMB_ALL_SRCS
     src/gmb_settings.c
     src/gmb_tui.c
     src/gmb_c99gpm.c
+    src/gmb_ctx_wasm.c   # F2 del piano wasm: quarto ramo gmb_ctx_t (fail-loud)
+    src/gmb_ui_null_core.c   # F5: facce UI che il core referenzia, solo profilo wasm
+    src/gmb_ffi_dl_wasm.c    # F6: loader FFI statico del profilo wasm (fuori: TU vuota)
     # AMOS (Bessel special functions): traduzione f2c 1:1 della libreria AMOS di
     # D. E. Amos (scipy/netlib) — bit-esatta con MathNet 5.0.0 (canone C# SPECIAL).
     ${AMOS_SRCS}

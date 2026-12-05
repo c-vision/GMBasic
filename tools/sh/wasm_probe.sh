@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+# tools/sh/wasm_probe.sh — misura riproducibile di C99Native verso wasm32-wasi.
+#
+# PERCHÉ ESISTE. Il piano `Piani/(open) - C99Native-Wasm32-Wasi-e-Gamba-GPM.md` (§1)
+# riporta numeri misurati (emissione, compilazione wasm, archivio runtime, esecuzione
+# reale). Questi numeri devono essere RIFATTI con un comando versionato, non con sonde
+# in /tmp (AGENTS §0quinquies): senza, la prima regressione non si vede.
+#
+# SOTTOCAMANDI
+#   measure <lista> [--sjlj]   .bas -> C (gmbnative --no-exe) -> compila wasm; TSV
+#                              path, fase, esito, dettaglio (fase = emit | cc_wasm)
+#   runtime-lib <outdir>       archivia il runtime core compilato per wasm
+#                              (outdir/libgmb_runtime_wasm.a)
+#   run <lista> [--verbose]    link + esegue con node:wasi + confronta con l'`EXPECT`
+#                              del MiniTest (normalizzazione dell'oracolo ufficiale)
+#
+# NIENTE VARIABILI D'AMBIENTE per il comportamento (AGENTS, regola primaria):
+# il compilatore si sceglie con `--zig <path>` o si risolve da `tools/sh/zigcc.sh`.
+# L'output va SEMPRE in una directory passata dall'utente (mai la radice del repo).
+set -u
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+G="$ROOT/GMBasic"
+R="$G/native/gmb_runtime_c"
+LLM="${LLMENV:-$ROOT/../LLMEnv}"
+
+usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+# --- risoluzione zig: mai un percorso versionato cablato -------------------
+ZIG_ARG=()
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --zig) ZIG_ARG=(--zig "${2:-}"); shift 2 ;;
+    --zig=*) ZIG_ARG=(--zig "${1#--zig=}"); shift ;;
+    *) break ;;
+  esac
+done
+ZIG="$(bash "$ROOT/tools/sh/zigcc.sh" "${ZIG_ARG[@]+"${ZIG_ARG[@]}"}" --print-zig)" || {
+  echo "wasm_probe: zig non risolto (vedi tools/sh/zigcc.sh)" >&2; exit 1; }
+
+# --- F3: i flag del target wasm vivono SOLO nella tabella del RID ---------------------------
+# Prima erano cablati in 5 punti di questo file (e in 2 di wasm_test_boot.sh): aggiungere un
+# flag significava ricordarsi di tutti e sette. Ora la fonte è `gmb_link_set.sh`, la stessa che
+# dichiara triple, dylib e terze parti. `LS_CFLAGS` è vuoto per i RID nativi (lì i cflags
+# vengono dai settings del compilatore), quindi questo `eval` non tocca la gamba nativa.
+eval "$(bash "$ROOT/tools/sh/gmb_link_set.sh" --rid wasm32-wasi)" || {
+  echo "wasm_probe: gmb_link_set.sh non ha emesso il set del RID wasm32-wasi" >&2; exit 1; }
+WASM_CC=(${LS_CFLAGS[@]+"${LS_CFLAGS[@]}"})
+
+# --- set di include (lo stesso della gamba nativa, + LLMEnv) --------------
+# Riempe INC (array globale): bash 3.2 di macOS non ha `mapfile`.
+INC=()
+inc_flags() {
+  INC=(-I "$ROOT/shared/include" -I "$R/include" -I "$R/src"
+    -I "$G/native/gmb_chart/include" -I "$G/native/gmb_compiler_c/include"
+    -I "$G/native/gmb_agent_runtime" -I "$G/native/gmb_db_c/include"
+    -I "$G/native/gmb_torch/include" -I "$G/native/gmb_doc_c/include"
+    -I "$G/gmbllm/include"
+    -I "$ROOT/shared/libs/graphics/include" -I "$ROOT/shared/libs/math/include"
+    -I "$ROOT/shared/libs/compute/include")
+  if [ -d "$LLM" ]; then
+    INC+=(-I "$LLM/LLMCodec/include" -I "$LLM/LLMJinja" -I "$LLM/LLMEngine/moe/include"
+      -I "$LLM/LLMEngine/asr/include" -I "$LLM/LLMEngine/mlx" -I "$LLM/LLMEngine/include"
+      -I "$LLM/LLMEngine/Options" -I "$LLM/LLMEngine/plugin" -I "$LLM/LLMDesc"
+      -I "$LLM/LLMToken/include")
+  fi
+}
+
+# F2 nel repo: `gmb_c99gpm.h` NON include più <ucontext.h> sul ramo `__wasm32__`
+# (il tipo e le due operazioni stanno in `gmb_ctx_wasm.h`), quindi la maschera di
+# misura che c'era qui — e che esisteva solo per far compilare l'header — è stata
+# ELIMINATA. Se un giorno ricomparisse un `<ucontext.h>` sul percorso wasm, la
+# compilazione deve fallire, non essere mascherata.
+
+# --- measure --------------------------------------------------------------
+cmd_measure() {
+  local list="${1:-}" out="${2:-}" mode="${3:-eh}"
+  [ -n "$list" ] && [ -n "$out" ] || usage
+  [ -r "$list" ] || { echo "wasm_probe: lista non leggibile: $list" >&2; exit 2; }
+  local -a cc
+  cc=(${WASM_CC[@]+"${WASM_CC[@]}"} -c)
+  if [ "$mode" = "sjlj" ]; then
+    # Variante MISURATA e SCARTATA (23/925 rompono il lowering `catchret`): si sostituisce
+    # `-fwasm-exceptions` con sjlj. È l'unico punto in cui si deroga alla tabella del RID, e
+    # l'eccezione è dichiarata qui invece di essere un secondo elenco di flag.
+    cc=()
+    for _x in ${WASM_CC[@]+"${WASM_CC[@]}"}; do
+      [ "$_x" = "-fwasm-exceptions" ] || cc+=("$_x")
+    done
+    cc+=(-c -mllvm -wasm-enable-sjlj)
+  fi
+  inc_flags
+  mkdir -p "$out"
+  local f base c err
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    base="$(printf '%s' "$f" | tr '/' '_' | sed 's/\.bas$//')"
+    c="$out/$base.c"
+    if ! "$ROOT/bin/gmbnative" "$f" "$c" --no-exe >"$out/$base.emit.log" 2>&1; then
+      printf '%s\temit\tFAIL\t%s\n' "$f" \
+        "$(grep -m1 -i 'error' "$out/$base.emit.log" | tr '\t' ' ' | cut -c1-120)"
+      continue
+    fi
+    printf '%s\temit\tOK\t%s\n' "$f" "$(wc -c < "$c" | tr -d ' ')"
+    err="$("$ZIG" cc "${cc[@]}" "${INC[@]}" "$c" -o "$out/$base.o" 2>&1 |
+          grep -m1 'error:\|fatal error:')"
+    if [ -z "$err" ]; then
+      printf '%s\tcc_wasm\tOK\t%s\n' "$f" "$(wc -c < "$out/$base.o" | tr -d ' ')"
+    else
+      printf '%s\tcc_wasm\tFAIL\t%s\n' "$f" \
+        "$(printf '%s' "$err" | sed 's/.*error: //' | tr '\t' ' ' | cut -c1-140)"
+    fi
+  done < "$list"
+}
+
+# --- runtime-lib ----------------------------------------------------------
+# Esclusioni misurate (piano §1.4): classi fuori perimetro verso wasm.
+WASM_EXCLUDE='gmb_sql|gmb_rdd|gmb_csv_vtab|gmb_parquet_vtab|gmb_secondbrain|gmb_ai|gmb_agent|gmb_rag|gmb_brain|gmb_grep|gmb_regex_extra|gmb_compress|gmb_bzip2|gmb_zip|gmb_network|gmb_ws_|gmb_http|gmb_net|gmb_sdl|gmb_gfx|gmb_tui|gmb_graphics|gmb_iconsole|gmb_console_extra|gmb_joy|gmb_keyboard_extra|gmb_tray|gmb_audio|gmb_form|gmb_ui_|gmb_fetch|gmb_connector|gmb_mqtt|gmb_messag|gmb_signal|gmb_shell|gmb_proc|gmb_subprocess|gmb_module|gmb_doc|gmb_md|gmb_ffi|gmb_ws_client|gmb_ml|gmb_torch|gmb_peek|gmb_print_using|gmb_screen|gmb_screens|gmb_input|gmb_widget|gmb_bsp|gmb_3d|gmb_read|gmb_mouse|gmb_cua'
+# ATTENZIONE ai prefissi: `gmb_form` combacia anche con `gmb_format.c` (NON e' UI form).
+WASM_EXCLUDE="$(printf '%s' "$WASM_EXCLUDE" | sed 's/|gmb_form|/|gmb_form_|/')"
+WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
+# moduli core che il filtro per nome classificherebbe UI (piano §1.4)
+# `gmb_ui_gfx.c` è la TABELLA dell'interfaccia grafica (una variabile core, vuota
+# finché il modulo UI non la installa): il filtro la scarta per il prefisso `gmb_ui_`,
+# non perché sia UI. Compilarla è la definizione vera, non un surrogato.
+# `gmb_ui_null_core.c` è il backend nullo delle facce UI che il core referenzia
+# (F5): anche lui è `gmb_ui_*` per scelta esplicita del piano, quindi si aggiunge qui.
+# `gmb_ffi_dl_wasm.c` è il loader FFI statico del profilo (F6): il filtro lo scarta
+# per il prefisso `gmb_ffi`, ma è il runtime a doverlo definire, non lo stub del tool.
+WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c'
+
+cmd_runtime_lib() {
+  local out="${1:-}" ; [ -n "$out" ] || usage
+  inc_flags
+  mkdir -p "$out/obj"
+  local n=0 fail=0 f bn o err
+  for f in "$R"/src/*.c; do
+    bn="$(basename "$f")"
+    printf '%s' "$bn" | grep -qE "^($WASM_EXCLUDE)" && continue
+    o="$out/obj/${bn%.c}.o"
+    [ -f "$o" ] && continue
+    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} -c "${INC[@]}" "$f" -o "$o" 2>&1 |
+          grep -m1 'error:')"
+    if [ -n "$err" ]; then
+      fail=$((fail+1)); echo "SKIP $bn: $(printf '%s' "$err" | sed 's/.*error: //' | cut -c1-90)"
+    else n=$((n+1)); fi
+  done
+  for bn in $WASM_EXTRA; do
+    o="$out/obj/${bn%.c}.o"; [ -f "$o" ] && continue
+    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} -c "${INC[@]}" "$R/src/$bn" -o "$o" \
+      2>&1 | grep -m1 'error:' && fail=$((fail+1)) || n=$((n+1))
+  done
+  echo "compilati: $n   falliti: $fail"
+  "$ZIG" ar rcs "$out/libgmb_runtime_wasm.a" "$out"/obj/*.o && ls -l "$out/libgmb_runtime_wasm.a"
+}
+
+# --- run ------------------------------------------------------------------
+# Delega alla pipeline canonica (`tools/sh/wasm_test_boot.sh`), UNA per file.
+# PERCHÉ. Fino a F6bis questo sottocomando aveva un link suo, con stub che restituivano NULL
+# (`gmb_ffi_dl_sym` → 0): da quando esiste la tabella FFI statica quel link è FALSO — ogni
+# programma che usa le nostre lib finiva in DIFF con «libreria 'gmbbits' non trovata», che è
+# l'assenza degli stub, non un difetto del programma. `BITS/bitfield` ne era la prova: DIFF qui e
+# PARI con `wasm_test_boot.sh`. La copia è stata quindi eliminata, non corretta.
+# Il workdir è UNO (`<work>/wt`): la runtime per wasm e l'archivio runtime+lib (nome con
+# l'impronta della lista di famiglie) si costruiscono una volta sola e le esecuzioni successive
+# riusano entrambi.
+cmd_run() {
+  local list="${1:-}" verbose="${2:-}"
+  [ -n "$list" ] || usage
+  [ -r "$list" ] || { echo "wasm_probe: lista non leggibile: $list" >&2; exit 2; }
+  local work="${WASM_PROBE_WORK:-${TMPDIR:-/tmp}/gmb_wasm_probe}"
+  local pass=0 fail=0 nolink=0 unsup=0 f out
+  while IFS= read -r f; do
+    [ -z "$f" ] && continue
+    out="$(bash "$ROOT/tools/sh/wasm_test_boot.sh" "$work/wt" "$f" 2>&1)"
+    case "$out" in
+      *"=> PARI"*)
+        pass=$((pass+1))
+        [ "$verbose" = "--verbose" ] && echo "PASS ${f#shared/minitests/}"
+        ;;
+      *"NON SUPPORTATO"*)
+        # F2/G1: GPM su wasm = errore esplicito atteso (exit 69), non un fallimento.
+        unsup=$((unsup+1))
+        [ "$verbose" = "--verbose" ] && echo "UNSUP ${f#shared/minitests/}"
+        ;;
+      *"EMISSIONE FALLITA"*|*"LINK FALLITO"*)
+        nolink=$((nolink+1))
+        echo "NOLINK ${f#shared/minitests/}: $(printf '%s\n' "$out" | awk '
+          { if (r == "") { p = index($0, "undefined symbol: "); if (p > 0) { r = substr($0, p + 17, 40) } } }
+          END { print r }')"
+        ;;
+      *)
+        fail=$((fail+1))
+        # Le ultime due righe di wasm_test_boot.sh sono `OTTENUTO: [...]` e `=> DIVERSO`.
+        echo "DIFF ${f#shared/minitests/}: $(printf '%s\n' "$out" | grep 'OTTENUTO' | head -1 | sed 's/^[[:space:]]*//')"
+        ;;
+    esac
+  done < "$list"
+  echo "PASS=$pass FAIL=$fail NOLINK=$nolink UNSUP=$unsup"
+}
+
+case "${1:-}" in
+  measure)     shift; cmd_measure "$@" ;;
+  runtime-lib) shift; cmd_runtime_lib "$@" ;;
+  run)         shift; cmd_run "$@" ;;
+  -h|--help|"") usage ;;
+  *) echo "wasm_probe: sottocomando sconosciuto: $1" >&2; usage ;;
+esac

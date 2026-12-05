@@ -44,6 +44,9 @@
        solo per arch esotiche non supportate. */
 #if defined(__aarch64__)
 #elif defined(__x86_64__)
+#elif defined(__wasm32__)
+    /* F2: niente ucontext; tipi e funzioni sono in gmb_ctx_wasm.h (incluso da
+       gmb_c99gpm.h). Il ramo è fail-loud: vedi il commento nell'header. */
 #else
     #include <ucontext.h>
 #endif
@@ -128,6 +131,9 @@
         sp[6]=(void*)fn;   /* return address = trampoline */
         ctx->sp = sp; ctx->pc = (void*)fn;
     }
+#elif defined(__wasm32__)
+    /* F2: implementazione in src/gmb_ctx_wasm.c (make registra, switch è
+       fail-loud). Nessuna definizione qui: le firme sono nell'header. */
 #else
     static void gmb_ctx_make(gmb_ctx_t* ctx, void (*fn)(void), char* stack, size_t sz) {
         getcontext(ctx); ctx->uc_stack.ss_sp = stack;
@@ -259,6 +265,17 @@ static size_t gmb_stack_default_size(void) {
 #if defined(_WIN32) || defined(_WIN64)
 /* Windows: lo stack è gestito dalla Fiber (CreateFiber prende la dimensione);
    niente guard page manuale — l'OS protegge lo stack della fiber. */
+#elif defined(__wasm32__)
+/* F2: WASI non ha segnali veri né stack di coroutine. Nessun mapping, nessuna
+   altstack, nessun handler: l'overflow di stack diventa un trap wasm
+   (`unreachable`), che è già un errore esplicito. Le tre funzioni restano
+   definite (no-op) perché i call site sono gli stessi dei rami nativi. */
+static void gmb_stack_install_altstack(void) { }
+static void gmb_stack_install_handler(void) { }
+static void gmb_stack_alloc(size_t size, char** stack_out, void** map_out, size_t* map_len_out) {
+    (void)size;
+    *stack_out = NULL; *map_out = NULL; *map_len_out = 0;
+}
 #else
 /* Alloca lo stack con GUARD PAGE POSIX: mmap stack+1 pagina, la pagina in cima
    (indirizzi più bassi, verso cui cresce SP) è PROT_NONE. Un overflow tocca la
@@ -692,6 +709,14 @@ int gmb_gomaxprocs(int n) {
 }
 
 void gmb_gpm_start(void (*main_entry)(void*)) {
+#if defined(__wasm32__)
+    /* F2 (tappa G1): il profilo wasm NON ha un contesto commutabile. Fermarsi QUI,
+       prima di creare i worker, e non al primo switch: senza worker il pump del
+       main thread girerebbe per sempre su una coda che nessuno svuota, e il
+       programma sembrerebbe appeso invece di dire cosa manca. */
+    (void)main_entry;
+    gmb_ctx_wasm_fatal("GPM (GO/SUB IN, CHANNEL, WAIT, SLEEP dentro un task)");
+#endif
     g_gpm_active = 1;
     gmb_gpm_set_on_worker_query(c99_on_gpm_worker);
     gmb_gpm_set_park_hook(c99_park_sleep);   /* §0ter: gmb_gpm_sleep parcheggia la coroutine */
