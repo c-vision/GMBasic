@@ -194,38 +194,23 @@ FUNCTION LoadDir(rel AS STRING, marker AS STRING) AS STRING
   RETURN t
 END FUNCTION
 
+' Sorgenti .bas di una cartella che CITANO SCENE, concatenati (rel dalla radice repo).
+FUNCTION LoadBasDir(rel AS STRING) AS STRING
+  DIM dir AS STRING, files$() AS STRING, i AS LONG, t AS STRING
+  dir = g_root + "/" + rel
+  t = ""
+  IF NOT DIREXISTS(dir) THEN RETURN ""
+  files$ = GREP.FILES("SCENE", dir)
+  FOR i = 0 TO UBOUND(files$)
+    IF RIGHT$(UPPER(files$(i)), 4) = ".BAS" THEN t = t + UPPER(IO.READFILE(files$(i))) + CHR$(10)
+  NEXT i
+  RETURN t
+END FUNCTION
+
 FUNCTION Corpus()
-  DIM dir AS STRING, files$() AS STRING, i AS LONG
-  DIM t AS STRING, all AS STRING
-  dir = g_root + "/shared/minitests/3d"
-  all = ""
-  IF DIREXISTS(dir) THEN
-    files$ = GREP.FILES("SCENE", dir)
-    FOR i = 0 TO UBOUND(files$)
-      IF RIGHT$(UPPER(files$(i)), 4) = ".BAS" THEN all = all + UPPER(IO.READFILE(files$(i))) + CHR$(10)
-    NEXT i
-  END IF
-  LoadLines(all, 0)
-  dir = g_root + "/Samples3D"
-  all = ""
-  IF DIREXISTS(dir) THEN
-    files$ = GREP.FILES("SCENE", dir)
-    FOR i = 0 TO UBOUND(files$)
-      IF RIGHT$(UPPER(files$(i)), 4) = ".BAS" THEN all = all + UPPER(IO.READFILE(files$(i))) + CHR$(10)
-    NEXT i
-  END IF
-  LoadLines(all, 1)
-  ' I sample del motore stanno anche nella sede canonica condivisa (world_demo, mesh_load,
-  ' Arkanoid3D): stanno qui e non solo sotto Samples3D, quindi si scandiscono tutte e due.
-  dir = g_root + "/shared/samples/3d"
-  all = ""
-  IF DIREXISTS(dir) THEN
-    files$ = GREP.FILES("SCENE", dir)
-    FOR i = 0 TO UBOUND(files$)
-      IF RIGHT$(UPPER(files$(i)), 4) = ".BAS" THEN all = all + UPPER(IO.READFILE(files$(i))) + CHR$(10)
-    NEXT i
-  END IF
-  LoadLines(all, 1)
+  ' I sample del motore stanno in DUE sedi: la canonica condivisa e Samples3D.
+  LoadLines(LoadBasDir("shared/minitests/3d"), 0)
+  LoadLines(LoadBasDir("shared/samples/3d") + LoadBasDir("Samples3D"), 1)
   RETURN 0
 END FUNCTION
 
