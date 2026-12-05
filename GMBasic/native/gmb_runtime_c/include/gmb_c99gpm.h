@@ -28,6 +28,19 @@ extern "C" {
     #define GMB_THREAD_CREATE(t,fn,arg) ((*(t) = CreateThread(NULL,0,(LPTHREAD_START_ROUTINE)(fn),(arg),0,NULL)) != NULL)
     #define GMB_THREAD_JOIN(t)   WaitForSingleObject((t),INFINITE)
     #define GMB_THREAD_DETACH(t) CloseHandle(*(t))
+#elif defined(__wasm32__)
+    /* WASI preview1 senza wasi-threads: un solo flusso di esecuzione. Le
+     * primitive di sincronizzazione non servono (lo scheduler wasm è un pump
+     * cooperativo, vedi gmb_ctx_wasm.c) e pthread_* non è linkabile. Tipi
+     * finti e macro no-op: il resto di gmb_c99gpm.c compila invariato. */
+    typedef int gmb_mutex_t;
+    typedef int gmb_cond_t;
+    typedef int gmb_thread_t;
+    #include "gmb_ctx_wasm.h"
+    typedef struct { volatile int locked; } gmb_lock_t;
+    #define GMB_THREAD_CREATE(t,fn,arg) 0
+    #define GMB_THREAD_JOIN(t)   ((void)0)
+    #define GMB_THREAD_DETACH(t) ((void)0)
 #else
     #include <pthread.h>
     typedef pthread_mutex_t gmb_mutex_t;
@@ -42,10 +55,6 @@ extern "C" {
     typedef struct { void* sp; void* pc;
         unsigned long rbx,rbp,r12,r13,r14,r15;
     } gmb_ctx_t;
-    #elif defined(__wasm32__)
-    /* QUARTO ramo (F2): wasm non ha stack di coroutine. Il tipo e le due
-     * operazioni vivono in gmb_ctx_wasm.h; il profilo è fail-loud (vedi lì). */
-    #include "gmb_ctx_wasm.h"
     #else
     #include <ucontext.h>
     typedef ucontext_t gmb_ctx_t;
@@ -66,6 +75,16 @@ extern "C" {
     #define GMB_COND_BROADCAST(c) WakeAllConditionVariable(c)
     #define GMB_COND_WAIT(c,m)   SleepConditionVariableSRW((c),(m),INFINITE,0)
     #define GMB_COND_WAIT_MS(c,m,ms) SleepConditionVariableSRW((c),(m),(DWORD)(ms),0)
+#elif defined(__wasm32__)
+    /* Single-thread WASI: nessuna sincronizzazione reale da fare. */
+    #define GMB_MUTEX_INIT(m)    ((void)(m))
+    #define GMB_MUTEX_LOCK(m)    ((void)(m))
+    #define GMB_MUTEX_UNLOCK(m)  ((void)(m))
+    #define GMB_COND_INIT(c)     ((void)(c))
+    #define GMB_COND_SIGNAL(c)   ((void)(c))
+    #define GMB_COND_BROADCAST(c) ((void)(c))
+    #define GMB_COND_WAIT(c,m)   ((void)(c))
+    #define GMB_COND_WAIT_MS(c,m,ms) ((void)(c))
 #else
     #define GMB_MUTEX_INIT(m)    pthread_mutex_init((m),NULL)
     #define GMB_MUTEX_LOCK(m)    pthread_mutex_lock(m)
@@ -151,6 +170,28 @@ struct gmb_task {
 
 /* --- Scheduler / avvio --- */
 void gmb_gpm_start(void (*main_entry)(void*));
+/* Punto d'ingresso di un task (definito in gmb_c99gpm.c). Su wasm il pump lo
+ * richiama a ogni ripresa: è la "same initial function" richiesta da Asyncify. */
+void gmb_task_trampoline(void);
+/* 1 se il task corrente è in uscita (GO EXIT): il C emesso dal profilo core
+ * controlla questo flag dopo ogni istruzione e salta al FINALLY più interno o
+ * esce dalla procedura (niente longjmp su wasm). */
+int gmb_unwind_active(void);
+#if defined(__wasm32__)
+/* FINALLY attraversato da un GO EXIT senza longjmp: sospende/ripristina il flag
+ * attorno al corpo (gmb_unwind_restore(v) != 0 → continuare verso l'esterno). */
+int gmb_unwind_suspend(void);
+int gmb_unwind_restore(int v);
+#endif
+#if defined(__wasm32__)
+/* Scheduler single-thread della gamba wasm (definiti in gmb_c99gpm.c, usati da
+ * gmb_ctx_wasm_run). Solo primitive: il pump e Asyncify stanno in gmb_ctx_wasm.c. */
+void        gmb_gpm_wasm_boot(void (*main_entry)(void*));
+gmb_task_t* gmb_gpm_wasm_pick(void);
+void        gmb_gpm_wasm_begin(gmb_task_t* t);
+void        gmb_gpm_wasm_end(gmb_task_t* t);
+void        gmb_gpm_wasm_shutdown(void);
+#endif
 /* 1 se lo scheduler GPM è attivo (tra gmb_gpm_start e lo shutdown). */
 int  gmb_c99gpm_active(void);
 int gmb_gomaxprocs(int n);
@@ -220,7 +261,11 @@ void gmb_grwmutex_lock(gmb_grwmutex_t* m);
 void gmb_grwmutex_unlock(gmb_grwmutex_t* m);
 int gmb_grwmutex_trylock(gmb_grwmutex_t* m);
 gmb_gonce_t* gmb_gonce_new(void);
-void gmb_gonce_run(gmb_gonce_t* o, void (*fn)(void));
+/* Handler ONCE: la firma è quella REALE delle procedure emesse dal transpiler
+ * (`gmb_double_t gmb_user_X(void)`, SUB comprese). Un cast a `void(*)(void)`
+ * funziona per caso sull'ABI nativa ma TRAPA su wasm (`call_indirect` verifica
+ * il tipo): il valore di ritorno viene ignorato. */
+void gmb_gonce_run(gmb_gonce_t* o, gmb_double_t (*fn)(void));
 gmb_gcond_t* gmb_gcond_new(void);
 void gmb_gcond_wait(gmb_gcond_t* c, void* mu, int kind);
 void gmb_gcond_signal(gmb_gcond_t* c);

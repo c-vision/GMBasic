@@ -1168,7 +1168,12 @@ void gmb_sleep_ms(int ms) {
     int remaining = ms;
     while (remaining > 0) {
         int step = remaining > 8 ? 8 : remaining;
+#if !defined(__wasm32__)
+        /* wasm32-wasi non ha UI nel profilo (gmb_ui_null_stubs): il present è un
+         * no-op che alla prima chiamata stampa un avviso su stderr e sporcherebbe
+         * l'output del programma. Qui il pump UI non serve a nulla. */
         gmb_tui_present_gfx();
+#endif
 #if !defined(__wasm32__)
         gmb_msg_pump_all();
 #endif

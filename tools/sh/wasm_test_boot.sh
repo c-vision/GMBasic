@@ -254,6 +254,29 @@ fi
 # Esecuzione: UNA implementazione (`tools/sh/wasm_run.mjs`), condivisa con
 # `gmb_c99native_run.sh --rid wasm32-wasi`. Il codice d'uscita del programma si conserva
 # separato dall'output: la modalità `--no-oracle` deve propagarlo (`proc_exit`).
+# ── F7: GPM su wasm via Asyncify (binaryen) ───────────────────────────────────────────────
+# Il pass instrumenta l'intero call graph: si applica SOLO ai moduli che IMPORTANO il
+# protocollo (`asyncify.*`). Il criterio è il modulo LINKATO, non una riga del C emesso:
+# anche un programma senza `gmb_gpm_start` (es. `AWAIT`/`gmb_yield`) tira dentro
+# `gmb_ctx_wasm.o` e quindi gli import vanno risolti dal pass. Fuori da quei casi è costo
+# puro in dimensione e tempo.
+if grep -aq 'start_unwind' "$WD/prog.wasm" 2>/dev/null; then
+  WASMOPT="$(bash "$ROOT/tools/sh/binaryen.sh" --print-wasm-opt)" || {
+    echo "wasm-opt (binaryen) non trovato: tools/sh/binaryen.sh fetch" >&2; exit 6; }
+  SZ_PRIMA=$(wc -c < "$WD/prog.wasm" | tr -d ' ')
+  # Il linker di zig emette DWARF che wasm-opt 123 non sa leggere (subopcode 5):
+  # si toglie PRIMA del pass, non si maschera l'errore.
+  if ! "$WASMOPT" "$WD/prog.wasm" -o "$WD/prog.nodebug.wasm" --strip-dwarf 2> "$WD/stripdwarf.err"; then
+    echo "STRIP-DWARF FALLITO:" >&2; head -20 "$WD/stripdwarf.err" >&2; exit 6
+  fi
+  if ! "$WASMOPT" "$WD/prog.nodebug.wasm" -o "$WD/prog.asyncify.wasm" --asyncify 2> "$WD/asyncify.err"; then
+    echo "ASYNCIFY FALLITO:" >&2; head -20 "$WD/asyncify.err" >&2; exit 6
+  fi
+  mv "$WD/prog.asyncify.wasm" "$WD/prog.wasm"
+  rm -f "$WD/prog.nodebug.wasm"
+  SZ_DOPO=$(wc -c < "$WD/prog.wasm" | tr -d ' ')
+  echo "[4b/5] Asyncify applicato (GPM): modulo ${SZ_PRIMA} -> ${SZ_DOPO} byte"
+fi
 PRE_ARGS=()
 for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do PRE_ARGS+=(--preopen "$_p"); done
 RAW=$(node "$ROOT/tools/sh/wasm_run.mjs" ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} 2>&1)

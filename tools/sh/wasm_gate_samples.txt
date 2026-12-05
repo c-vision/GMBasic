@@ -13,11 +13,19 @@ shared/minitests/collections/addnodeconsistent.bas
 shared/minitests/collections/addrange.bas
 shared/minitests/collections/addunique.bas
 shared/minitests/collections/bag_heap_trie_surface.bas
+shared/minitests/concurrency/async_helpers.bas
+shared/minitests/concurrency/bool_after_gpm.bas
+shared/minitests/concurrency/channel_rendezvous.bas
+shared/minitests/concurrency/concurrency_all.bas
+shared/minitests/concurrency/gosub_bare_wait.bas
+shared/minitests/concurrency/sleep_async_park_single_worker.bas
 shared/minitests/constructs/array_global_param.bas
 shared/minitests/constructs/branching_match.bas
 shared/minitests/constructs/branching_selectcase_any.bas
 shared/minitests/constructs/branching_selectcase_date.bas
 shared/minitests/constructs/branching_selectcase_string.bas
+shared/minitests/constructs/concurrency_goselect.bas
+shared/minitests/constructs/concurrency_once.bas
 shared/minitests/conversions/bool_numeric.bas
 shared/minitests/conversions/ccur_string.bas
 shared/minitests/conversions/cdbl_string.bas
@@ -78,3 +86,4 @@ shared/minitests/types/bitfield_widths.bas
 shared/minitests/types/class_array_member_double.bas
 shared/minitests/types/class_array_member_string.bas
 shared/minitests/types/class_array_member_udt.bas
+shared/samples/Concurrency/GpmV2GoExit.bas

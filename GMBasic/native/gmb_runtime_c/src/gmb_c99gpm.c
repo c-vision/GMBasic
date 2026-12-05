@@ -222,7 +222,9 @@ int gmb_task_finished(gmb_task_t* t) {
 #if defined(_WIN32) || defined(_WIN64)
 static void __stdcall gmb_task_trampoline(void* _p);
 #else
-static void gmb_task_trampoline(void);
+/* Non static: è dichiarata nell'header perché il pump wasm (gmb_ctx_wasm.c) la
+ * richiama a ogni ripresa (Asyncify richiede la stessa funzione d'ingresso). */
+void gmb_task_trampoline(void);
 #endif
 
 /* --- Enqueue (replica gmb_sched_enqueue) --- */
@@ -372,6 +374,11 @@ void gmb_task_spawn(void (*fn)(void*), void* arg) {
 #if defined(_WIN32) || defined(_WIN64)
     t->stack = NULL; t->stack_map = NULL;
     t->ctx = CreateFiber((SIZE_T)sz, (LPFIBER_START_ROUTINE)gmb_task_trampoline, NULL);
+#elif defined(__wasm32__)
+    /* F7: nessuno stack di coroutine. Il contesto alloca il buffer Asyncify
+     * per-task; lo stack di esecuzione è quello del modulo (uno solo). */
+    t->stack = NULL; t->stack_map = NULL;
+    gmb_ctx_make(&t->ctx, gmb_task_trampoline, NULL, 0);
 #else
     gmb_stack_alloc(sz, &t->stack, &t->stack_map, &t->stack_map_len);
     gmb_ctx_make(&t->ctx, gmb_task_trampoline, t->stack, sz);
@@ -400,7 +407,13 @@ void gmb_task_trampoline(void) { gmb_task_t* g_current = gmb_cur();
     gmb_lock(&g_current->lock);
     g_current->state = GMB_TS_FINISHED;
     gmb_unlock(&g_current->lock);
+#if defined(__wasm32__)
+    /* F7: il task è finito; il ritorno nudo al pump è la commutazione (lui
+     * vede FINISHED e non lo rimette in coda). Niente ctx_switch. */
+    return;
+#else
     gmb_ctx_switch(&g_current->ctx, &g_worker_ctx);
+#endif
 }
 #endif
 
@@ -409,7 +422,9 @@ void gmb_block(void) { gmb_task_t* g_current = gmb_cur();
        DIVERSO (task migration) e il __thread state non segue il task. */
     g_current->err_jmp = gmb_err_set_handler(NULL);
     g_current->err_resume = gmb_err_resume_jmp();
-#if defined(_WIN32) || defined(_WIN64)
+#if defined(__wasm32__)
+    gmb_ctx_wasm_park(&g_current->ctx);
+#elif defined(_WIN32) || defined(_WIN64)
     SwitchToFiber(g_worker_fiber);
 #else
     gmb_ctx_switch(&g_current->ctx, &g_worker_ctx);
@@ -420,7 +435,9 @@ void gmb_block(void) { gmb_task_t* g_current = gmb_cur();
 void gmb_yield(void) { gmb_task_t* g_current = gmb_cur(); g_current->was_yield = 1;
     g_current->err_jmp = gmb_err_set_handler(NULL);
     g_current->err_resume = gmb_err_resume_jmp();
-#if defined(_WIN32) || defined(_WIN64)
+#if defined(__wasm32__)
+    gmb_ctx_wasm_park(&g_current->ctx);
+#elif defined(_WIN32) || defined(_WIN64)
     SwitchToFiber(g_worker_fiber);
 #else
     gmb_ctx_switch(&g_current->ctx, &g_worker_ctx);
@@ -468,6 +485,21 @@ static gmb_task_t* gmb_sched_find_runnable(void) {
     gmb_lock(&t->lock); t->in_queue = 0; t->executing = 1; gmb_unlock(&t->lock);
     return t;
 }
+#if defined(__wasm32__)
+/* F7: variante NON bloccante di gmb_sched_find_runnable. Sul ramo wasm non ci
+ * sono worker da svegliare con una cond: il pump chiede "c'è un task pronto?",
+ * e se non c'è dorme lui (gmb_sleep_ms) o dichiara il deadlock. */
+static gmb_task_t* gmb_sched_pop_nowait(void) {
+    GMB_MUTEX_LOCK(&g_sched.qlock);
+    if (g_sched.qcount == 0) { GMB_MUTEX_UNLOCK(&g_sched.qlock); return NULL; }
+    gmb_task_t* t = g_sched.queue[g_sched.qhead];
+    g_sched.qhead = (g_sched.qhead + 1) % g_sched.qcap;
+    g_sched.qcount--;
+    GMB_MUTEX_UNLOCK(&g_sched.qlock);
+    gmb_lock(&t->lock); t->in_queue = 0; t->executing = 1; gmb_unlock(&t->lock);
+    return t;
+}
+#endif
 static void gmb_sched_release_executing(gmb_task_t* t) {
     int rewake;
     gmb_lock(&t->lock);
@@ -611,8 +643,10 @@ static void* gmb_worker(void* arg) {
     }
     return NULL;
 }
-#if !defined(_WIN32) && !defined(_WIN64)
-/* Attesa a scadenza sul cond (variante POSIX di GMB_COND_WAIT_MS). */
+#if !defined(_WIN32) && !defined(_WIN64) && !defined(__wasm32__)
+/* Attesa a scadenza sul cond (variante POSIX di GMB_COND_WAIT_MS).
+ * F7: esclusa su wasm — lì `gmb_cond_t` è un `int` segnaposto e non esiste
+ * pthread; le attese passano da GMB_COND_WAIT_MS (no-op) e dal park dei task. */
 int gmb_cond_wait_ms(gmb_cond_t* c, gmb_mutex_t* m, int ms) {
     struct timespec ts;
     clock_gettime(CLOCK_REALTIME, &ts);
@@ -710,13 +744,11 @@ int gmb_gomaxprocs(int n) {
 
 void gmb_gpm_start(void (*main_entry)(void*)) {
 #if defined(__wasm32__)
-    /* F2 (tappa G1): il profilo wasm NON ha un contesto commutabile. Fermarsi QUI,
-       prima di creare i worker, e non al primo switch: senza worker il pump del
-       main thread girerebbe per sempre su una coda che nessuno svuota, e il
-       programma sembrerebbe appeso invece di dire cosa manca. */
-    (void)main_entry;
-    gmb_ctx_wasm_fatal("GPM (GO/SUB IN, CHANNEL, WAIT, SLEEP dentro un task)");
-#endif
+    /* F7: scheduler single-thread su Asyncify (gmb_ctx_wasm.c). Nessun worker
+     * OS: il "context switch" è l'unwind/rewind del modulo. */
+    gmb_ctx_wasm_run(main_entry);
+    return;
+#else
     g_gpm_active = 1;
     gmb_gpm_set_on_worker_query(c99_on_gpm_worker);
     gmb_gpm_set_park_hook(c99_park_sleep);   /* §0ter: gmb_gpm_sleep parcheggia la coroutine */
@@ -777,7 +809,92 @@ void gmb_gpm_start(void (*main_entry)(void*)) {
         free(g_sched.all[i]);
     }
 #endif
+#endif /* __wasm32__ */
 }
+
+#if defined(__wasm32__)
+/* --- F7: primitive di scheduling per il pump single-thread (gmb_ctx_wasm.c) ---
+ * Il pump NON duplica lo scheduler: chiama questi cinque punti d'ingresso, che
+ * riusano coda, stato dei task e watchdog definiti qui. Nessun worker OS: su
+ * WASI preview1 senza wasi-threads esiste un solo flusso di esecuzione. */
+void gmb_gpm_wasm_boot(void (*main_entry)(void*)) {
+    g_gpm_active = 1;
+    gmb_gpm_set_on_worker_query(c99_on_gpm_worker);
+    gmb_gpm_set_park_hook(c99_park_sleep);   /* §0ter: SLEEP/TICK parcheggiano il task */
+    gmb_task_t** q = (gmb_task_t**)calloc(64, sizeof(gmb_task_t*));
+    gmb_task_t** a = (gmb_task_t**)calloc(64, sizeof(gmb_task_t*));
+    if (!q || !a) {
+        fprintf(stderr, "[GMBASIC] wasm32-wasi: memoria insufficiente per lo scheduler GPM\n");
+        fflush(stderr);
+        _Exit(2);
+    }
+    g_sched.queue = q; g_sched.qcap = 64;
+    g_sched.all = a; g_sched.all_cap = 64;
+    gmb_task_spawn(main_entry, NULL);
+}
+
+gmb_task_t* gmb_gpm_wasm_pick(void) {
+    for (;;) {
+        gmb_sched_wake_expired_sleepers(gmb_c99_now_ms());
+        /* IO WATCH: stesso poll del watcher POSIX (su wasm non c'è un thread che
+         * lo faccia al posto nostro). Fast-path O(1) se nessuna path è osservata. */
+        if (gmb_iowatch_count() > 0) {
+            char iwp[1024]; void (*iwfn)(void*) = NULL;
+            while (gmb_iowatch_first_changed_fn(iwp, sizeof(iwp), &iwfn)[0] != '\0')
+                if (iwfn) gmb_task_spawn(iwfn, NULL);
+        }
+        gmb_task_t* t = gmb_sched_pop_nowait();
+        if (t) return t;
+        if (!gmb_c99_sched_has_active()) return NULL;   /* tutti FINISHED: fine */
+        int64_t next = gmb_sched_earliest_sleep();
+        if (next < 0 && gmb_iowatch_count() == 0 && g_sql_async_jobs == 0
+            && g_ext_thread_jobs == 0 && gmb_sched_is_stuck()) {
+            /* Single-thread, nessun transiente: un solo check basta. Stesso
+             * messaggio e codice delle altre gambe (parità Go). */
+            fprintf(stderr, "fatal error: all goroutines are asleep - deadlock!\n"
+                             "[GMBASIC] nessun task puo' piu' fare progressi (nessun task runnable/in "
+                             "esecuzione, nessun timer o I/O in attesa) -- probabile SEND senza un "
+                             "RECEIVE corrispondente, o un WAIT su un WAITGROUP mai completato.\n");
+            fflush(stderr);
+            _Exit(2);
+        }
+        int wait_ms = next < 0 ? 50 : (int)(next - gmb_c99_now_ms());
+        if (wait_ms > 250) wait_ms = 250;
+        if (wait_ms < 1) wait_ms = 1;
+        gmb_sleep_ms(wait_ms);
+    }
+}
+
+void gmb_gpm_wasm_begin(gmb_task_t* t) {
+    if (!t) return;
+    gmb_lock(&t->lock);
+    t->state = GMB_TS_RUNNING;
+    gmb_unlock(&t->lock);
+    g_current = t;
+}
+
+void gmb_gpm_wasm_end(gmb_task_t* t) {
+    g_current = NULL;
+    if (!t) return;
+    if (t->state != GMB_TS_FINISHED && t->was_yield) {
+        t->was_yield = 0;
+        gmb_sched_enqueue(t);
+    }
+    gmb_sched_release_executing(t);
+}
+
+void gmb_gpm_wasm_shutdown(void) {
+    g_gpm_active = 0;
+    for (int i = 0; i < g_sched.all_count; i++) {
+        gmb_ctx_wasm_destroy(&g_sched.all[i]->ctx);
+        free(g_sched.all[i]);
+    }
+    g_sched.all_count = 0;
+    free(g_sched.queue); g_sched.queue = NULL;
+    g_sched.qcap = g_sched.qhead = g_sched.qtail = g_sched.qcount = 0;
+    free(g_sched.all); g_sched.all = NULL; g_sched.all_cap = 0;
+}
+#endif /* __wasm32__ */
 
 struct gmb_chan {
     gmb_val_t* buf; int count, cap, head, tail;   /* cap 0 = unbuffered (Go make(chan T)) */
@@ -1216,7 +1333,7 @@ void gmb_grwmutex_unlock(gmb_grwmutex_t* m) {
    e proseguono al completamento senza ri-eseguire (Do once). */
 struct gmb_gonce { gmb_lock_t lock; int state; gmb_task_t* waiters; };  /* state: 0=todo 1=running 2=done */
 gmb_gonce_t* gmb_gonce_new(void) { return (gmb_gonce_t*)calloc(1, sizeof(gmb_gonce_t)); }
-void gmb_gonce_run(gmb_gonce_t* o, void (*fn)(void)) { gmb_task_t* g = gmb_cur();
+void gmb_gonce_run(gmb_gonce_t* o, gmb_double_t (*fn)(void)) { gmb_task_t* g = gmb_cur();
     gmb_lock(&o->lock);
     if (o->state == 2) { gmb_unlock(&o->lock); return; }
     if (o->state == 1) {
@@ -1231,7 +1348,7 @@ void gmb_gonce_run(gmb_gonce_t* o, void (*fn)(void)) { gmb_task_t* g = gmb_cur()
     }
     o->state = 1;
     gmb_unlock(&o->lock);
-    fn();
+    (void)fn();
     gmb_task_t* w;
     gmb_lock(&o->lock);
     o->state = 2; w = o->waiters; o->waiters = NULL;
@@ -1397,7 +1514,12 @@ void gmb_future_check_error(gmb_future_t* f) {
 void gmb_task_exit(void) {
     gmb_task_t* g = gmb_cur();
     gmb_lock(&g->lock); g->state = GMB_TS_FINISHED; gmb_unlock(&g->lock);
-#if defined(_WIN32) || defined(_WIN64)
+#if defined(__wasm32__)
+    /* F7: niente commutazione di contesto. Si srotola lo stack fino al pump
+     * (start_unwind); il task è FINISHED e non viene più ripreso. */
+    gmb_ctx_wasm_park(&g->ctx);
+    return;
+#elif defined(_WIN32) || defined(_WIN64)
     SwitchToFiber(g_worker_fiber);
 #else
     gmb_ctx_switch(&g->ctx, &g_worker_ctx);
@@ -1411,14 +1533,57 @@ void gmb_goexit(void) {
     gmb_task_t* g = gmb_cur();
     if (!g) exit(0);
     g->unwinding = 1;
+#if defined(__wasm32__)
+    /* F7: niente longjmp su wasm. Il C emesso (profilo core) controlla
+     * gmb_unwind_active() dopo ogni istruzione e salta al FINALLY più interno o
+     * esce dalla procedura; i wrapper GO chiudono il task. */
+    return;
+#else
     if (g->unwind_top) longjmp(g->unwind_top->buf, 1);
     gmb_task_exit();
+#endif
 }
 void gmb_unwind_continue(void) {
     gmb_task_t* g = gmb_cur();
+#if defined(__wasm32__)
+    /* Fail-safe: il C emesso dal profilo core non la chiama (salta direttamente
+     * al FINALLY esterno o esce dal task). Se un chiamante non aggiornato la usa,
+     * il task termina invece di restare bloccato. */
+    (void)g;
+    gmb_task_exit();
+#else
     if (g && g->unwind_top) { longjmp(g->unwind_top->buf, 1); return; }
     gmb_task_exit();
+#endif
 }
+
+/* 1 se il task corrente sta uscendo per GO EXIT. Emesso dal C del profilo core
+ * dopo ogni istruzione quando il programma usa la GPM. */
+int gmb_unwind_active(void) {
+    gmb_task_t* g = gmb_cur();
+    return g && g->unwinding;
+}
+
+#if defined(__wasm32__)
+/* GO EXIT senza longjmp: il FINALLY in cui si salta deve eseguire TUTTO il suo
+ * corpo, anche se `unwinding` è ancora attivo (altrimenti il primo statement
+ * ri-salterebbe fuori). All'ingresso si sospende il flag (il valore precedente
+ * resta in una variabile LOCALE del C emesso, quindi l'annidamento è gestito
+ * dallo scope C, senza stato nel task); all'uscita lo si ripristina e si dice
+ * se bisogna continuare verso l'esterno. Un GO EXIT NUOVO dentro il FINALLY
+ * alza di nuovo il flag e il poll salta al FINALLY esterno. */
+int gmb_unwind_suspend(void) {
+    gmb_task_t* g = gmb_cur();
+    if (!g) return 0;
+    { int v = g->unwinding; g->unwinding = 0; return v; }
+}
+int gmb_unwind_restore(int v) {
+    gmb_task_t* g = gmb_cur();
+    if (!g) return v;
+    g->unwinding = v;
+    return v;
+}
+#endif
 
 gmb_sel_state_t* gmb_select_park(gmb_chan_t** chans, int* dir, gmb_val_t* send_vals, int n, long long deadline_ms) {
     gmb_task_t* g_current = gmb_cur();

@@ -1495,12 +1495,15 @@ gmb_string_t* gmb_str_tokens_strings(const char* s, const char* delims, int* cou
  * ---------------------------------------------------------------------------- */
 typedef struct gmb_event_handler {
     const char* name;        /* nome evento (costante stringa) */
-    void (*fn)(void);        /* handler — cast a firma typed al RAISE */
+    /* Firma REALE delle procedure emesse (`gmb_double_t gmb_user_X(void)`);
+     * il RAISE la ricasta alla firma dell'evento e ignora il risultato. Su wasm
+     * un cast a `void(*)(void)` farebbe trapelare `call_indirect`. */
+    gmb_double_t (*fn)(void);
     struct gmb_event_handler* next;
 } gmb_event_handler_t;
 
-void gmb_event_add(const char* name, void (*fn)(void));
-void gmb_event_remove(const char* name, void (*fn)(void));
+void gmb_event_add(const char* name, gmb_double_t (*fn)(void));
+void gmb_event_remove(const char* name, gmb_double_t (*fn)(void));
 int gmb_event_count(const char* name);
 gmb_event_handler_t* gmb_event_first(const char* name);
 gmb_event_handler_t* gmb_event_next(gmb_event_handler_t* h, const char* name);

@@ -18025,6 +18025,27 @@ static void emit_err_poll(ctx_t* c) {
     if (resume_id) { ind(c); sb_printf(&c->out, "__resume_%d:;\n", resume_id); }
 }
 
+/* F7 (wasm, profilo core): GO EXIT senza longjmp. Dopo ogni istruzione, se il
+ * task corrente sta uscendo si salta al FINALLY più interno (che esegue il suo
+ * corpo e poi continua verso l'esterno, vedi st_try) oppure si esce dalla
+ * procedura. Il profilo completo (nativo) usa ancora il longjmp di gmb_goexit:
+ * questo polling è emesso SOLO per `--profile core` e SOLO se il programma usa
+ * la GPM (altrimenti `gmb_unwind_active` sarebbe sempre falsa). */
+static void emit_goexit_poll(ctx_t* c) {
+    if (!g_emit_profile || !c->uses_gpm || c->error[0]) return;
+    ind(c);
+    if (c->n_try_fin > 0) {
+        sb_printf(&c->out, "if (gmb_unwind_active()) goto ___finally_%d;\n",
+                  c->try_fin_stack[c->n_try_fin - 1].id);
+        return;
+    }
+    sb_put(&c->out, "if (gmb_unwind_active()) {\n");
+    c->indent++;
+    emit_fn_return(c);
+    c->indent--;
+    ind(c); sb_put(&c->out, "}\n");
+}
+
 /* Blocco di dispatch dei punti di ripresa emesso alla FINE della procedura (o di main per il
  * codice di modulo). Serve quando il `RESUME NEXT` è PRIMA delle istruzioni che possono
  * fallire: lì la lista dei punti non è ancora completa. Si salta qui con
@@ -18054,6 +18075,7 @@ static void emit_list(ctx_t* c, gmb_stmt_t** list, int n) {
             emit_num_label(c, list[i]->bas_line);
         emit_tracked(c, list, i);
         emit_err_poll(c);
+        emit_goexit_poll(c);
     }
 }
 
@@ -19768,6 +19790,10 @@ static const char* go_wrapper_for(ctx_t* c, fn_info_t* fn, int has_wg) {
         sb_printf(w, "a->a%d", i);
     }
     sb_put(w, ");\n");
+    /* F7 (wasm, core): GO EXIT senza longjmp. Se la SUB chiamata è uscita con
+     * `unwinding` attivo, si passa dal percorso di chiusura (wg/free/task_exit),
+     * esattamente come farebbe il longjmp dell'oracolo. */
+    if (g_emit_profile) sb_put(w, "    if (gmb_unwind_active()) goto __wuf_exit;\n");
     /* Done implicito se il body NON ha DONE esplicito (evita count negativo).
      * Vale anche senza IN (a->wg = implicito): l'implicito non è mai DONE
      * esplicitamente (senza handle) → sempre sicuro (bug 2026-10-01). */
@@ -19826,6 +19852,10 @@ static const char* gofn_wrapper_for(ctx_t* c, fn_info_t* fn) {
         sb_printf(w, "a->a%d", i);
     }
     sb_put(w, ");\n");
+    /* F7 (wasm, core): GO EXIT senza longjmp. Uscita dalla funzione chiamata con
+     * `unwinding` attivo → chiusura del task (il future resta non risolto, come
+     * accade con gmb_task_exit nel percorso longjmp). */
+    if (g_emit_profile) sb_put(w, "        if (gmb_unwind_active()) goto __gf_exit;\n");
     sb_put(w, "        gmb_err_set_handler(__gfprev);\n");
     if (fn_ret_is_str(fn))
         sb_put(w, "        gmb_c99_future_resolve(a->fut, gmb_make_val_string(__gfr.data ? __gfr.data : \"\"));\n");
@@ -19837,6 +19867,13 @@ static const char* gofn_wrapper_for(ctx_t* c, fn_info_t* fn) {
     sb_put(w, "    }\n");
     sb_put(w, "    if (a->wg) gmb_c99_wg_done(a->wg);   /* Done implicito (WAIT nuda) */\n");
     sb_put(w, "    free(a);\n");
+    if (g_emit_profile) {
+        sb_put(w, "    return;\n");
+        sb_put(w, "__gf_exit:\n");
+        sb_put(w, "    if (a->wg) gmb_c99_wg_done(a->wg);\n");
+        sb_put(w, "    free(a);\n");
+        sb_put(w, "    gmb_task_exit();\n");
+    }
     sb_put(w, "}\n\n");
     fn->go_wrap_fn = wrap;
     return wrap;
@@ -24525,6 +24562,10 @@ static void st_try(ctx_t* c, gmb_stmt_t* s) {
         snprintf(finL, sizeof finL, "___finally_%d", id);
         if (has_fin) {
             ind(c); sb_printf(&c->out, "gmb_unwind_frame_t __uf_%d;\n", id);
+            /* F7: valore di `unwinding` sospeso durante il corpo FINALLY (il poll
+             * GO EXIT dentro il FINALLY non deve risaltare fuori). Assegnato alla
+             * label, non inizializzato: un `goto` dal corpo TRY non salta nulla. */
+            if (g_emit_profile) { ind(c); sb_printf(&c->out, "int __uwpend_%d;\n", id); }
             ind(c); sb_printf(&c->out, "if (setjmp(__uf_%d.buf) != 0) goto %s;\n", id, finL);
             ind(c); sb_printf(&c->out, "{ gmb_task_t* __uft_%d = gmb_cur(); if (__uft_%d) { __uf_%d.prev = __uft_%d->unwind_top; __uft_%d->unwind_top = &__uf_%d; } }\n",
                                id, id, id, id, id, id);
@@ -24725,6 +24766,9 @@ static void st_try(ctx_t* c, gmb_stmt_t* s) {
         ind(c); sb_put(&c->out, "}\n");
         if (has_fin) {
             ind(c); sb_printf(&c->out, "%s:;\n", finL);
+            /* F7: sospende il flag GO EXIT per tutto il corpo FINALLY (lo
+             * ripristinerà la leave in coda, che decide se continuare fuori). */
+            if (g_emit_profile) { ind(c); sb_printf(&c->out, "__uwpend_%d = gmb_unwind_suspend();\n", id); }
             /* FASE 2.6(k): pop PRIMA del body FINALLY (un RETURN nel FINALLY non
              * riattraversa questo FINALLY, parity oracolo _activeTryFinally.Pop) */
             if (c->n_try_fin > 0 && c->try_fin_stack[c->n_try_fin - 1].id == id) c->n_try_fin--;
@@ -24737,8 +24781,29 @@ static void st_try(ctx_t* c, gmb_stmt_t* s) {
             if (s->n_catch == 0)
                 ind(c); sb_printf(&c->out, "if (__err_active_%d) gmb_raise_error(__err_num_%d, __err_desc_%d, __err_line_%d);\n",
                                    id, id, id, id);
-            ind(c); sb_printf(&c->out, "{ gmb_task_t* __uwc_%d = gmb_cur(); if (__uwc_%d && __uwc_%d->unwinding) gmb_unwind_continue(); }\n",
-                               id, id, id);
+            if (g_emit_profile) {
+                /* F7 (wasm, core): il flag sospeso dice se questo FINALLY è stato
+                 * attraversato da un GO EXIT. Se sì, si continua verso il FINALLY
+                 * esterno (goto, stesso frame) oppure si ESCE dalla procedura con
+                 * un ritorno normale: il wrapper GO del chiamante vede il flag
+                 * ancora alzato e chiude il task (wg_done/free/task_exit), mentre
+                 * al top (Main/entry) ci pensa gmb_task_trampoline. Non si chiama
+                 * gmb_task_exit qui: salterebbe il wg_done del wrapper. */
+                ind(c);
+                if (c->n_try_fin > 0) {
+                    sb_printf(&c->out, "if (gmb_unwind_restore(__uwpend_%d)) goto ___finally_%d;\n",
+                              id, c->try_fin_stack[c->n_try_fin - 1].id);
+                } else {
+                    sb_printf(&c->out, "if (gmb_unwind_restore(__uwpend_%d)) {\n", id);
+                    c->indent++;
+                    emit_fn_return(c);
+                    c->indent--;
+                    ind(c); sb_put(&c->out, "}\n");
+                }
+            } else {
+                ind(c); sb_printf(&c->out, "{ gmb_task_t* __uwc_%d = gmb_cur(); if (__uwc_%d && __uwc_%d->unwinding) gmb_unwind_continue(); }\n",
+                                   id, id, id);
+            }
             /* FASE 2.6(k): continuazioni RETURN/GOTO registrate dai siti nel body.
              * Con un TRY-with-FINALLY esterno attivo: propaga all'esterno (il FINALLY
              * esterno eseguirà l'azione, parity oracolo); altrimenti esegui l'azione. */
@@ -34175,7 +34240,7 @@ static void st_once(ctx_t* c, gmb_stmt_t* s) {
         if (of->parent && of->n_cap > 0) { c99_fail(c, s->line, "ONCE RUN: closure '%s' con catture non supportata", s->proc_name->var); return; }
         ind(c); sb_put(&c->out, "gmb_gonce_run(");
         emit_expr(c, s->channel);
-        sb_put(&c->out, ", (void(*)(void))gmb_user_");
+        sb_put(&c->out, ", (gmb_double_t(*)(void))gmb_user_");
         emit_ident(c, of->stmt->func_name);
         sb_put(&c->out, ");\n");
         return;
@@ -34610,7 +34675,7 @@ static void st_add_handler(ctx_t* c, gmb_stmt_t* s) {
         }
         const char* hn = (s->send_value && s->send_value->kind == GMB_EXPR_VAR) ? s->send_value->var : NULL;
         if (!evn || !hn) { c99_fail(c, s->line, "ADD/REMOVE HANDLER: evento o handler non risolvibile"); return; }
-        ind(c); sb_printf(&c->out, "gmb_event_%s(\"%s\", (void(*)(void))gmb_user_",
+        ind(c); sb_printf(&c->out, "gmb_event_%s(\"%s\", (gmb_double_t(*)(void))gmb_user_",
                           s->kind == GMB_STMT_ADD_HANDLER ? "add" : "remove", evn);
         sb_ident(&c->out, hn); sb_put(&c->out, ");\n");
         return;
@@ -34623,7 +34688,7 @@ static void st_raise_event(ctx_t* c, gmb_stmt_t* s) {
         if (!evn) { c99_fail(c, s->line, "RAISE EVENT: nome evento non risolvibile"); return; }
         ind(c); sb_printf(&c->out, "for (gmb_event_handler_t* __eh = gmb_event_first(\"%s\"); __eh; __eh = gmb_event_next(__eh, \"%s\")) {\n", evn, evn);
         c->indent++;
-        ind(c); sb_put(&c->out, "((void(*)(");
+        ind(c); sb_put(&c->out, "((gmb_double_t(*)(");
         if (s->n_go_args == 0) sb_put(&c->out, "void");
         for (int i = 0; i < s->n_go_args; i++) {
             if (i) sb_put(&c->out, ", ");

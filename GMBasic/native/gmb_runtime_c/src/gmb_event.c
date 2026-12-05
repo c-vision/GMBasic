@@ -7,7 +7,7 @@
 
 static gmb_event_handler_t* g_event_handlers = NULL;
 
-void gmb_event_add(const char* name, void (*fn)(void)) {
+void gmb_event_add(const char* name, gmb_double_t (*fn)(void)) {
     if (!name || !fn) return;
     gmb_event_handler_t* h = (gmb_event_handler_t*)malloc(sizeof(gmb_event_handler_t));
     if (!h) return;
@@ -17,7 +17,7 @@ void gmb_event_add(const char* name, void (*fn)(void)) {
     g_event_handlers = h;
 }
 
-void gmb_event_remove(const char* name, void (*fn)(void)) {
+void gmb_event_remove(const char* name, gmb_double_t (*fn)(void)) {
     gmb_event_handler_t** pp = &g_event_handlers;
     while (*pp) {
         gmb_event_handler_t* cur = *pp;

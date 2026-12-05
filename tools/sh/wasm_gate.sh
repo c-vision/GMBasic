@@ -10,9 +10,10 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       80 MiniTest fissi (`wasm_gate_samples.txt`) su link + node:wasi + EXPECT
+#   wasm       89 campioni fissi (`wasm_gate_samples.txt`: 88 MiniTest + 1 sample GPM)
+#              su link + node:wasi + EXPECT
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 80 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 89 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO
@@ -205,7 +206,7 @@ if want wasm; then
     if [ "$REQUIRE_LLM" -eq 1 ] && [ "$LLM" != "ok" ]; then
       row wasm FAIL "closure LLM non archiviato: llm=$LLM (LLMEnv non configurato?)"
     elif [ "$LLM" != "ok" ]; then
-      echo "  nota: closure LLM = $LLM (i 80 sample non usano LLM; --require-llm lo rende un FAIL)"
+      echo "  nota: closure LLM = $LLM (gli 89 campioni non usano LLM; --require-llm lo rende un FAIL)"
     fi
   fi
 fi

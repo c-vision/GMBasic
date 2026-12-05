@@ -4,18 +4,20 @@
 # PERCHÉ ESISTE. Il wasm è nato con sonde manuali (`wasm_probe.sh`, `wasm_test_boot.sh`):
 # senza un gate in CI la prima regressione (runtime, emitter, tabella FFI, profilo core) non
 # si sarebbe vista. Questo workflow costruisce il driver C nativo e fa girare
-# `tools/sh/wasm_gate.sh --only dim,wasm`: 80 MiniTest fissi emessi, compilati per wasm,
-# linkati ed ESEGUITI con `node:wasi`, con confronto dell'`EXPECT`.
+# `tools/sh/wasm_gate.sh --only dim,wasm`: 89 campioni fissi (88 MiniTest + 1 sample GPM)
+# emessi, compilati per wasm, linkati ed ESEGUITI con `node:wasi`, con confronto dell'`EXPECT`.
 #
 # COSA VERIFICA
 #   1. `gmbnative` si costruisce da zero dal checkout (build del compilatore C).
 #   2. Il runtime `gmb_runtime_c` + le nostre lib FFI compilano per wasm32-wasi e si
 #      archiviano (il gate usa un workdir NUOVO: nessun oggetto stantio).
-#   3. 80/80 MiniTest del campione fisso (`tools/sh/wasm_gate_samples.txt`) danno l'output
-#      identico all'oracolo. Il campione è deliberatamente testuale e senza FFI dinamica:
-#      copre math/bits/collections/constructs/conversions/datetime/exceptions/json/loops/
-#      misc/strings/types/trig/arrays.
+#   3. 89/89 campioni del set fisso (`tools/sh/wasm_gate_samples.txt`) danno l'output
+#      identico all'oracolo. Il set è deliberatamente testuale e senza FFI dinamica:
+#      copre math/bits/collections/concurrency/constructs/conversions/datetime/exceptions/
+#      json/loops/misc/strings/types/trig/arrays, più il sample GPM `GpmV2GoExit.bas`
+#      (GO EXIT attraverso FINALLY: l'unico posto dove si verifica in automatico).
 #   4. Igiene: `check_file_size.sh --quiet` (dimensione + escape BASIC).
+#   5. I moduli che importano `asyncify.*` (GPM) passano `wasm-opt --asyncify` (binaryen).
 #
 # COSA NON VERIFICA (dichiarato, non nascosto)
 #   - Il gate `4gambe`/`ab` completo richiede gli harness C# (IL/PCode/VM-C) e il runtime
@@ -25,6 +27,10 @@
 #     vivono in un commit LLMEnv separato. Il report scrive `llm=<stato>`; quando LLMEnv
 #     pubblicato le contiene, si aggiunge `--require-llm`.
 #   - Windows: fuori perimetro (runtime POSIX), come `ffi.yml`/`libs.yml`.
+#   - GO EXIT + FINALLY sulla gamba NATIVA classica (senza `--profile core`) ha un livelock
+#     PRE-ESISTENTE (riprodotto su `main` senza le modifiche F7, vedi piano §5.5): il gate lo
+#     copre solo su wasm, che è la gamba toccata da F7. Non è un silenzio: è un difetto noto
+#     della gamba classica, da correggere in un lavoro dedicato.
 #
 # SEGRETI/VARIABILI: `LLMENV_REPO` (variable, es. `c-vision/LLMEnv`) è necessario perché
 # `gmb_compiler_c` include LLMEnv (MoE/model compiler) già in configure.
@@ -88,6 +94,9 @@ jobs:
           echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
           "$RUNNER_TEMP/zig/zig" version
 
+      - name: binaryen (wasm-opt --asyncify per i moduli GPM)
+        run: bash tools/sh/binaryen.sh fetch
+
       - name: build driver gmbnative
         run: |
           cmake -S GMBasic/native/gmb_compiler_c -B GMBasic/native/gmb_compiler_c/build \
@@ -106,7 +115,7 @@ jobs:
       - name: node:wasi disponibile
         run: node --version
 
-      - name: gate wasm (dim + 80 MiniTest su node:wasi)
+      - name: gate wasm (dim + 89 campioni su node:wasi)
         run: bash tools/sh/wasm_gate.sh --only dim,wasm
 
       - name: report del gate
