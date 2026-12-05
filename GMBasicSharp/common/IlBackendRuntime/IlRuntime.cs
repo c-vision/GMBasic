@@ -4041,7 +4041,7 @@ public static partial class IlRuntime
             }
             Basic.ISAM.IsamExportImport.ImportDbf(
                 source, dest,
-                Basic.ISAM.IsamKeyExpressionEvaluator.Chain(null),
+                null,
                 string.IsNullOrEmpty(pkField) ? null : pkField,
                 (int)keyLength > 0 ? (int)keyLength : 16,
                 string.IsNullOrEmpty(typeName) ? null : typeName,

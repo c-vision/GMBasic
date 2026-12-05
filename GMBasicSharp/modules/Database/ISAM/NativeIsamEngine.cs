@@ -202,6 +202,16 @@ public sealed class NativeIsamEngine : IDisposable
     public void GoTop() { EnsureOpen(); Check(NativeIsam.GoTop(_h), "GO TOP"); _foundOverride = null; }
     public void GoBottom() { EnsureOpen(); Check(NativeIsam.GoBottom(_h), "GO BOTTOM"); _foundOverride = null; }
 
+    /// <summary>GOTO n fisico (record number), come <c>gmb_db_isam_go</c> di VM/C/C99.
+    /// Non è l'ordine dell'indice attivo: dopo SORT TO/COPY TO è l'unico modo per leggere
+    /// l'ordine fisico del file di destinazione.</summary>
+    public void GoToRecord(long recno)
+    {
+        EnsureOpen();
+        Check(NativeIsam.Go(_h, (int)recno), "GOTO");
+        _foundOverride = null;
+    }
+
     public void Skip(int direction = 1)
     {
         EnsureOpen();
@@ -382,21 +392,31 @@ public sealed class NativeIsamEngine : IDisposable
                        KeyExpressionEvaluatorCallback? keyEvaluator)
     {
         EnsureOpen();
+        if (sortFields.Count == 0) throw new InvalidOperationException("SORT TO: almeno un campo di ordinamento");
+        var fields = string.Join(",", sortFields.Select(f => CleanFieldName(f.FieldName)));
+        var dirs = string.Join(",", sortFields.Select(f => f.Descending ? "1" : "0"));
         var cond = forConditionAst is null ? null : ExprPlain.FilterText(forConditionAst);
-        // Il motore C ordina su UN campo (API gmb_db_isam_sort_to): il primo. Con più campi
-        // si applica il primo e si segnala (nessun no-op silenzioso lato dati).
-        // I nomi arrivano dall'AST con il suffisso `#SymbolId` (Expr.ToString): il motore C
-        // risolve per NOME campo, quindi si tiene solo la parte prima di '#'.
-        static string Clean(string n)
-        {
-            var at = n.IndexOf('#');
-            return at > 0 ? n[..at] : n;
-        }
-        var firstName = sortFields.Count > 0 ? Clean(sortFields[0].FieldName) : "";
-        var firstDesc = sortFields.Count > 0 && sortFields[0].Descending;
-        if (sortFields.Count > 1)
-            Console.Error.WriteLine($"[ISAM SORT TO] il motore C ordina su un solo campo: uso '{firstName}' (ignorati {sortFields.Count - 1})");
-        Check(NativeIsam.SortTo(_h, destinationFilePath, firstName, firstDesc ? 1 : 0, cond), "SORT TO");
+        Check(NativeIsam.SortToMulti(_h, destinationFilePath, fields, dirs, cond), "SORT TO");
+    }
+
+    /// <summary>Sort con nomi/flag già testuali (PCode: li mette sullo stack il compilatore).</summary>
+    public void SortToText(string destinationFilePath, IReadOnlyList<string> fieldNames,
+                           IReadOnlyList<bool> descending, string? forCondition)
+    {
+        EnsureOpen();
+        if (fieldNames.Count == 0) return;
+        var fields = string.Join(",", fieldNames.Select(CleanFieldName));
+        var dirs = string.Join(",", Enumerable.Range(0, fieldNames.Count)
+            .Select(i => i < descending.Count && descending[i] ? "1" : "0"));
+        Check(NativeIsam.SortToMulti(_h, destinationFilePath, fields, dirs, forCondition), "SORT TO");
+    }
+
+    /// <summary>I nomi arrivano dall'AST con il suffisso `#SymbolId` (Expr.ToString): il motore
+    /// C risolve per NOME campo, quindi si tiene solo la parte prima di '#'.</summary>
+    private static string CleanFieldName(string n)
+    {
+        var at = n.IndexOf('#');
+        return at > 0 ? n[..at] : n;
     }
 
     public void JoinWith(NativeIsamEngine secondary, string destinationFilePath, Expr conditionAst,

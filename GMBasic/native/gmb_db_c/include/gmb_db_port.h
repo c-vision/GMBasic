@@ -1573,6 +1573,10 @@ int Engine_SelfCheck(void);
 int Engine_CopyTo(Engine* self, const char* destinationFilePath, const char* forCondition);
 int Engine_SortTo(Engine* self, const char* destinationFilePath, const char* fieldName, int descending,
                   const char* forCondition);
+/* Sort su PIÙ chiavi (idx/desc paralleli): parità col motore C# (SortFields). */
+int Engine_SortToMulti(Engine* self, const char* destinationFilePath,
+                       const char* const* fieldNames, const int* descending, int fieldCount,
+                       const char* forCondition);
 int Engine_ExportToCsv(Engine* self, const char* filePath);
 int Engine_ImportFromCsv(Engine* self, const char* filePath);
 int Engine_AppendMany(Engine* self, const IsamFieldValue* records, int recordCount, int fieldCount);

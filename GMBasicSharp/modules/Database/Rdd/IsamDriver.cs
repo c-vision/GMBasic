@@ -93,14 +93,11 @@ public class IsamDriver : BaseDriver
 
     public override void GoTo(long n)
     {
-        // ISAM non ha un indirizzamento per recno: posiziona sul TOP e scorre n-1 record.
-        if (_engine == null || n <= 1) { _engine?.Go(Config.CursorMoveOperation.Top); SyncCursorState(); return; }
-        _engine.Go(Config.CursorMoveOperation.Top);
-        for (long i = 1; i < n; i++)
-        {
-            _engine.Skip(1);
-            if (_engine.IsEof()) break;
-        }
+        // GOTO n è il RECORD NUMBER FISICO (parità gmb_db_isam_go di VM/C/C99): il vecchio
+        // GoTop+Skip usava l'ordine dell'indice attivo — sbagliato dopo SORT TO/COPY TO.
+        if (_engine == null) { SyncCursorState(); return; }
+        if (n <= 0) _engine.GoTop();
+        else _engine.GoToRecord(n);
         SyncCursorState();
     }
 

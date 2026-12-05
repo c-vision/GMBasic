@@ -7264,6 +7264,12 @@ static void vm_sys_db(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
                      * stringa (l'alias!) e il filtro riceveva l'alias come espressione. */
                     if (i == 0) sarg = sv; else if (i == 2) snprintf(isamNavAlias, sizeof isamNavAlias, "%s", sv);
                 }
+                else if (code == GMB_SYS_ISAM_BACKUP) {
+                    /* push order = area, dest → pop i: 0=dest, 1=area. Il generico teneva
+                     * l'ULTIMA stringa (l'area) e lo snapshot finiva sul path dell'alias. */
+                    if (i == 0) sarg = sv;
+                    else if (i == 1) snprintf(isamNavAlias, sizeof isamNavAlias, "%s", sv);
+                }
                 else if (code == GMB_SYS_ISAM_SET_ORDER) {
                     /* push order = alias, indexName → pop i: 0=indexName, 1=alias. Il dispatch
                      * generico teneva l'ULTIMO stringa (l'alias) → SET ORDER TO "SaldoIdx" ON

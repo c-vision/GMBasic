@@ -385,7 +385,9 @@ int gmb_db_apply_syscall(int code, const char* sarg, int64_t iarg, int64_t* resu
         case GMB_SYS_ISAM_REPAIR:
             return gmb_db_isam_repair(g_last_isam);
         case GMB_SYS_ISAM_BACKUP:
-            return gmb_db_isam_backup(g_last_isam, sarg);
+            /* `ISAM BACKUP <area> TO <file>` = snapshot in UN FILE (semantica del comando e
+             * del vecchio motore gestito); gmb_db_isam_backup crea una CARTELLA. */
+            return gmb_db_isam_snapshot(g_last_isam, sarg);
         case GMB_SYS_ISAM_LOCK:
             return gmb_db_isam_lock(g_last_isam);
         case GMB_SYS_ISAM_UNLOCK:

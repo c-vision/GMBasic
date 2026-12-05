@@ -31873,20 +31873,51 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
         break;
     }
     case GMB_TOK_Sort: {
-        /* ISAM SORT TO <dest> ON <area> ON <key>[, <key2>...] [/D] [FOR ...] —
-         * parità emitter C#: usa il PRIMO campo chiave, desc=0, forCond=NULL. */
-        gmb_expr_t* sdest = NULL; gmb_expr_t* skey = NULL; gmb_expr_t* scond = NULL; int onn = 0; int k;
+        /* ISAM SORT TO <dest> ON <area> ON <key>[, <key2>...] [/D] [FOR ...]:
+         * il motore C accetta PIÙ chiavi (gmb_db_isam_sort_to_multi): prima si emetteva
+         * solo il primo campo e il flag /D veniva perso. `/D` arriva come espressione
+         * binaria `campo / D` (come nel compilatore PCode): il campo è il lato sinistro. */
+        gmb_expr_t* sdest = NULL; gmb_expr_t* scond = NULL;
+        int onn = 0, listStart = -1, k, nf = 0;
+        char fnames[512] = ""; char fdirs[256] = "";
         for (k = 0; k < na; k++) {
             const char* w = dom_ident(a[k]);
             if (w && strcasecmp(w, "TO") == 0 && k + 1 < na) sdest = a[k + 1];
-            if (w && strcasecmp(w, "ON") == 0) { onn++; if (onn == 2 && k + 1 < na) skey = a[k + 1]; }
+            if (w && strcasecmp(w, "ON") == 0) { onn++; if (onn == 2) listStart = k + 1; }
             if (w && strcasecmp(w, "FOR") == 0 && k + 1 < na) scond = a[k + 1];
         }
-        ind(c); sb_put(&c->out, "(void)gmb_db_isam_sort_to(gmb_db_current_isam(), (");
+        if (listStart >= 0) {
+            for (k = listStart; k < na; k++) {
+                gmb_expr_t* e = a[k];
+                const char* w = dom_ident(e);
+                int desc = 0;
+                const char* nm = NULL;
+                if (w && (strcasecmp(w, "FOR") == 0 || strcasecmp(w, "TO") == 0)) break;
+                if (e && e->kind == GMB_EXPR_BINARY && e->op && strcmp(e->op, "/") == 0
+                    && e->right && e->right->kind == GMB_EXPR_VAR && e->right->var
+                    && strcasecmp(e->right->var, "D") == 0) {
+                    desc = 1;
+                    e = e->left;
+                }
+                if (e && e->kind == GMB_EXPR_VAR && e->var) nm = e->var;
+                if (!nm) nm = dom_ident(e);
+                if (!nm || !nm[0]) continue;   /* espressione composta: il C ordina per nome campo */
+                if (nf) {
+                    strncat(fnames, ",", sizeof(fnames) - strlen(fnames) - 1);
+                    strncat(fdirs, ",", sizeof(fdirs) - strlen(fdirs) - 1);
+                }
+                strncat(fnames, nm, sizeof(fnames) - strlen(fnames) - 1);
+                strncat(fdirs, desc ? "1" : "0", sizeof(fdirs) - strlen(fdirs) - 1);
+                nf++;
+            }
+        }
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_sort_to_multi(gmb_db_current_isam(), (");
         if (sdest) emit_str_operand(c, sdest); else sb_put(&c->out, "gmb_string_alloc(\"\")");
-        sb_put(&c->out, ").data, ");
-        if (skey && dom_ident(skey)) sb_printf(&c->out, "\"%s\"", dom_ident(skey)); else sb_put(&c->out, "\"\"");
-        sb_put(&c->out, ", 0, ");
+        sb_put(&c->out, ").data, \"");
+        sb_put(&c->out, fnames);
+        sb_put(&c->out, "\", \"");
+        sb_put(&c->out, fdirs);
+        sb_put(&c->out, "\", ");
         if (scond) {
             char sc[1024]; sc[0] = 0; char se[2048];
             dom_expr_text(scond, sc, (int)sizeof sc);

@@ -1,5 +1,6 @@
 // FILE: Basic.ISAM.SchemaManager.cs
 
+using Basic.DBF;
 using System.Text;
 
 // ReSharper disable CheckNamespace
@@ -416,4 +417,42 @@ public static class SchemaManager
     };
 
     internal static int GetFieldStorageSize(DataType dataType, int length) => GetFieldSize(dataType, length);
+
+    public static Config.IsamSchema TranslateFromDbf(IReadOnlyList<DbfField> dbfFields, string pkFieldName,
+        int pkLength, string typeName)
+    {
+        var isamFields = new List<Config.IsamFieldSchema>();
+        foreach (var dbfField in dbfFields)
+        {
+            // Mappa i tipi di dato da DBF a ISAM.
+            DataType isamDataType = dbfField.Type switch
+            {
+                DbfFieldType.Character => new StringType(dbfField.Length),
+                DbfFieldType.Numeric => new DoubleType(), // Semplificazione: i numerici DBF diventano Double
+                DbfFieldType.Float => new SingleType(),
+                DbfFieldType.Integer => new LongType(), // DBF Integer (4 byte) mappa a Long (int)
+                DbfFieldType.Logical => new BitType(),
+                DbfFieldType.Date => new DateType(),
+                DbfFieldType.DateTime => new DateTimeType(),
+                DbfFieldType.Double => new DoubleType(),
+                DbfFieldType.Currency => new CurrencyType(),
+                _ => new StringType(dbfField.Length) // Fallback per tipi non gestiti (es. Memo, General)
+            };
+
+            isamFields.Add(new Config.IsamFieldSchema(dbfField.Name, isamDataType, dbfField.Length));
+        }
+
+        // Verifica che il campo scelto per la chiave primaria esista.
+        if (!isamFields.Any(f => f.Name.Equals(pkFieldName, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new InvalidOperationException(
+                $"Il campo '{pkFieldName}' specificato per la chiave primaria non esiste nel file DBF sorgente.");
+        }
+
+        var primaryKeyDef =
+            new Config.IndexDefinition(pkFieldName, pkFieldName, pkLength,
+                true, IsUnsafe: false); // La chiave primaria è sempre univoca e sicura.
+
+        return new Config.IsamSchema(typeName, isamFields, primaryKeyDef, []);
+    }
 }

@@ -187,6 +187,12 @@ internal static class NativeIsam
                                      [MarshalAs(UnmanagedType.LPUTF8Str)] string fieldName, int descending,
                                      [MarshalAs(UnmanagedType.LPUTF8Str)] string? forCondition);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_isam_sort_to_multi", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSortToMulti(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string fieldsCsv,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string dirsCsv,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string? forCondition);
+
     [DllImport(Lib, EntryPoint = "gmb_db_isam_join_with", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CJoinWith(long h1, long h2, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                        [MarshalAs(UnmanagedType.LPUTF8Str)] string leftField,
@@ -355,6 +361,8 @@ internal static class NativeIsam
     internal static int CopyTo(long h, string destPath, string? cond) => CCopyTo(h, destPath, cond);
     internal static int SortTo(long h, string destPath, string field, int desc, string? cond)
         => CSortTo(h, destPath, field, desc, cond);
+    internal static int SortToMulti(long h, string destPath, string fieldsCsv, string dirsCsv, string? cond)
+        => CSortToMulti(h, destPath, fieldsCsv, dirsCsv, cond);
     internal static int JoinWith(long h1, long h2, string destPath, string left, string right)
         => CJoinWith(h1, h2, destPath, left, right);
 

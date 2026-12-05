@@ -245,6 +245,105 @@ static int IsamIntegrity_SelfCheck(void)
     return GMB_DB_OK;
 }
 
+/* SORT TO multi-chiave: l'ordine FISICO del file di destinazione deve rispettare
+ * (G asc, N desc, ID asc) — il motore C ordinava su UN solo campo. */
+static int IsamSortMulti_SelfCheck(void)
+{
+    const char* path = "native/gmb_db_c/build/isam_sort_multi.isdb";
+    const char* out = "native/gmb_db_c/build/isam_sort_multi_out.isdb";
+    IsamFieldSchema fields[3];
+    IsamIndexDefinition pk;
+    IsamSchema schema;
+    Engine* e;
+    IsamFieldValue vals[3];
+    char b0[16], b1[16];
+    const char* names[3];
+    int desc[3];
+    const char* expect[5] = { "A2", "C1", "B1", "A1", "A3" };
+    int i, fails = 0;
+
+    remove(path);
+    remove(out);
+    memset(&schema, 0, sizeof(schema));
+    memset(fields, 0, sizeof(fields));
+    memset(&pk, 0, sizeof(pk));
+    snprintf(schema.TypeName, sizeof(schema.TypeName), "%s", "SortRec");
+    snprintf(fields[0].Name, sizeof(fields[0].Name), "%s", "ID");
+    snprintf(fields[0].DataTypeCode, sizeof(fields[0].DataTypeCode), "%s", "StringType");
+    fields[0].Length = 4;
+    snprintf(fields[1].Name, sizeof(fields[1].Name), "%s", "G");
+    snprintf(fields[1].DataTypeCode, sizeof(fields[1].DataTypeCode), "%s", "StringType");
+    fields[1].Length = 8;
+    snprintf(fields[2].Name, sizeof(fields[2].Name), "%s", "N");
+    snprintf(fields[2].DataTypeCode, sizeof(fields[2].DataTypeCode), "%s", "LongType");
+    schema.Fields = fields;
+    schema.FieldCount = 3;
+    snprintf(pk.Name, sizeof(pk.Name), "%s", "ID");
+    snprintf(pk.KeyExpression, sizeof(pk.KeyExpression), "%s", "ID");
+    pk.KeyLength = 4;
+    pk.IsUnique = 1;
+    schema.PrimaryKey = pk;
+    if (IsamFileHandle_CreateNew(path, &schema) != GMB_DB_OK) return -1;
+    e = Engine_Open(path, &schema);
+    if (!e) return -2;
+    {
+        const char* ids[5] = { "B1", "A1", "A2", "C1", "A3" };
+        const char* gs[5] = { "Roma", "Roma", "Milano", "Milano", "Roma" };
+        int ns[5] = { 2, 1, 3, 1, 1 };
+        for (i = 0; i < 5; i++) {
+            memset(vals, 0, sizeof(vals));
+            vals[0].text = ids[i];
+            vals[1].text = gs[i];
+            vals[2].i64 = ns[i];
+            if (Engine_Append(e, vals, 3) != GMB_DB_OK) { Engine_Dispose(e); return -3; }
+        }
+    }
+    names[0] = "G"; names[1] = "N"; names[2] = "ID";
+    desc[0] = 0; desc[1] = 1; desc[2] = 0;
+    if (Engine_SortToMulti(e, out, names, desc, 3, NULL) != GMB_DB_OK) { Engine_Dispose(e); return -4; }
+    Engine_Dispose(e);
+    e = Engine_Open(out, &schema);
+    if (!e) return -4;
+    for (i = 1; i <= 5; i++) {
+        if (Engine_PositionAtRecord(e, i) != GMB_DB_OK) { Engine_Dispose(e); return -5; }
+        memset(vals, 0, sizeof(vals));
+        memset(b0, 0, sizeof(b0)); memset(b1, 0, sizeof(b1));
+        vals[0].textOut = b0; vals[0].textOutCap = (int)sizeof(b0);
+        vals[1].textOut = b1; vals[1].textOutCap = (int)sizeof(b1);
+        if (Engine_GetCurrent(e, vals, 3, NULL) != GMB_DB_OK) { Engine_Dispose(e); return -6; }
+        if (strcmp(b0, expect[i - 1]) != 0) {
+            fprintf(stderr, "SORT multi pos %d: atteso %s, trovato %s\n", i, expect[i - 1], b0);
+            fails++;
+        }
+    }
+    Engine_Dispose(e);
+    /* Condizione FOR: restano solo N > 1 (A2, B1) nell'ordine del sort. */
+    e = Engine_Open(path, &schema);
+    if (!e) return -7;
+    if (Engine_SortToMulti(e, out, names, desc, 3, "N > 1") != GMB_DB_OK) { Engine_Dispose(e); return -8; }
+    Engine_Dispose(e);
+    e = Engine_Open(out, &schema);
+    if (!e) return -8;
+    {
+        const char* expect2[2] = { "A2", "B1" };
+        for (i = 1; i <= 2; i++) {
+            if (Engine_PositionAtRecord(e, i) != GMB_DB_OK) { Engine_Dispose(e); return -9; }
+            memset(vals, 0, sizeof(vals));
+            memset(b0, 0, sizeof(b0));
+            vals[0].textOut = b0; vals[0].textOutCap = (int)sizeof(b0);
+            if (Engine_GetCurrent(e, vals, 3, NULL) != GMB_DB_OK) { Engine_Dispose(e); return -10; }
+            if (strcmp(b0, expect2[i - 1]) != 0) {
+                fprintf(stderr, "SORT multi FOR pos %d: atteso %s, trovato %s\n", i, expect2[i - 1], b0);
+                fails++;
+            }
+        }
+    }
+    Engine_Dispose(e);
+    remove(path);
+    remove(out);
+    return fails ? -11 : GMB_DB_OK;
+}
+
 int main(void)
 {
     int rc = IsamFileHeader_SelfCheck();
@@ -265,6 +364,13 @@ int main(void)
         return 1;
     }
     puts("BPlusTreeManager_SelfCheck OK");
+    rc = IsamSortMulti_SelfCheck();
+    if (rc != GMB_DB_OK) {
+        fprintf(stderr, "IsamSortMulti_SelfCheck failed: %d\n", rc);
+        return 1;
+    }
+    puts("IsamSortMulti_SelfCheck OK");
+
     rc = Engine_SelfCheck();
     if (rc != GMB_DB_OK) {
         fprintf(stderr, "Engine_SelfCheck failed: %d\n", rc);

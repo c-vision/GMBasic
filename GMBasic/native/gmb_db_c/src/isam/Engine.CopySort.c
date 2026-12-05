@@ -12,13 +12,35 @@ typedef struct {
     const IsamFieldValue* fields;
 } CopyFilterCtx;
 
+#define SORT_MAX_KEYS 8
+
 typedef struct {
     const IsamSchema* schema;
-    int fieldIndex;
-    int descending;
+    int idx[SORT_MAX_KEYS];
+    int desc[SORT_MAX_KEYS];
+    int n;
 } SortCmpCtx;
 
 static SortCmpCtx g_sort_cmp;
+
+/* Confronto TIPIZZATO di un campo (parità col comparer C#: i valori, non il testo):
+ * testi/JSON strcmp; DOUBLE/SINGLE sul valore decodificato; CURRENCY sull'i64 scalato
+ * ×10^4; interi/bit/date/tempi/quad sull'i64 (ticks). */
+static int copy_compare_field(const IsamSchema* s, int fi, const IsamFieldValue* a, const IsamFieldValue* b)
+{
+    const IsamFieldSchema* f = &s->Fields[fi];
+    if (IsamField_IsFloat(f)) {
+        double da = IsamField_BitsToDouble(f, a[fi].i64);
+        double db = IsamField_BitsToDouble(f, b[fi].i64);
+        return da < db ? -1 : da > db ? 1 : 0;
+    }
+    if (strcmp(f->DataTypeCode, "StringType") == 0 || strcmp(f->DataTypeCode, "JsonType") == 0) {
+        const char* ta = a[fi].text ? a[fi].text : (a[fi].textOut ? a[fi].textOut : "");
+        const char* tb = b[fi].text ? b[fi].text : (b[fi].textOut ? b[fi].textOut : "");
+        return strcmp(ta, tb);
+    }
+    return a[fi].i64 < b[fi].i64 ? -1 : a[fi].i64 > b[fi].i64 ? 1 : 0;
+}
 
 static void copy_fields_text_from_out(IsamFieldValue* fields, int fieldCount)
 {
@@ -113,21 +135,13 @@ static int copy_sort_cmp(const void* a, const void* b)
 {
     const IsamFieldValue* ra = *(const IsamFieldValue* const*)a;
     const IsamFieldValue* rb = *(const IsamFieldValue* const*)b;
-    int fi = g_sort_cmp.fieldIndex;
-    int c = 0;
-    const char* ta;
-    const char* tb;
-    if (fi < 0) return 0;
-    if (strcmp(g_sort_cmp.schema->Fields[fi].DataTypeCode, "IntegerType") == 0
-        || strcmp(g_sort_cmp.schema->Fields[fi].DataTypeCode, "LongType") == 0) {
-        if (ra[fi].i64 < rb[fi].i64) c = -1;
-        else if (ra[fi].i64 > rb[fi].i64) c = 1;
-    } else {
-        ta = ra[fi].text ? ra[fi].text : (ra[fi].textOut ? ra[fi].textOut : "");
-        tb = rb[fi].text ? rb[fi].text : (rb[fi].textOut ? rb[fi].textOut : "");
-        c = strcmp(ta, tb);
+    int k;
+    for (k = 0; k < g_sort_cmp.n; k++) {
+        int fi = g_sort_cmp.idx[k];
+        int c = copy_compare_field(g_sort_cmp.schema, fi, ra, rb);
+        if (c != 0) return g_sort_cmp.desc[k] ? -c : c;
     }
-    return g_sort_cmp.descending ? -c : c;
+    return 0;
 }
 
 static int copy_clone_row(const IsamSchema* s, const IsamFieldValue* src, IsamFieldValue** outRow)
@@ -294,43 +308,58 @@ done:
     return rc;
 }
 
-int Engine_SortTo(Engine* self, const char* destinationFilePath, const char* fieldName, int descending,
-                  const char* forCondition)
+int Engine_SortToMulti(Engine* self, const char* destinationFilePath,
+                       const char* const* fieldNames, const int* descending, int fieldCount,
+                       const char* forCondition)
 {
     const IsamSchema* schema;
     Engine* dest = NULL;
     IsamFieldValue* fields;
     IsamFieldValue** rows = NULL;
-    int n, i, count = 0, fi, rc = GMB_DB_ERR;
+    int n, i, count = 0, rc = GMB_DB_ERR;
     int64_t recno;
-    if (!self || !destinationFilePath || !destinationFilePath[0]) return GMB_DB_ARG;
+    if (!self || !destinationFilePath || !destinationFilePath[0] || !fieldNames || fieldCount <= 0)
+        return GMB_DB_ARG;
+    if (fieldCount > SORT_MAX_KEYS) return GMB_DB_ARG;
     schema = Engine_GetSchema(self);
     if (!schema) return GMB_DB_ERR;
-    fi = copy_field_index(schema, fieldName);
-    if (fi < 0) return GMB_DB_ARG;
+
+    g_sort_cmp.schema = schema;
+    g_sort_cmp.n = 0;
+    for (i = 0; i < fieldCount; i++) {
+        int fi = copy_field_index(schema, fieldNames[i]);
+        if (fi < 0) continue;   /* campo ignoto: saltato, come il comparer C# */
+        g_sort_cmp.idx[g_sort_cmp.n] = fi;
+        g_sort_cmp.desc[g_sort_cmp.n] = (descending && descending[i]) ? 1 : 0;
+        g_sort_cmp.n++;
+    }
+    if (g_sort_cmp.n == 0) return GMB_DB_ARG;
+
     n = schema->FieldCount;
     fields = copy_alloc_fields(schema);
     if (!fields) return GMB_DB_ERR;
     recno = Engine_GetCurrentRecordNumber(self);
     if (Engine_Go(self, CursorMoveOperation_Top) != GMB_DB_OK && !Engine_IsEof(self)) goto done;
-    while (!Engine_IsEof(self) && count < COPY_MAX_ROWS) {
+    /* NESSUN tetto di righe: il motore gestito ordinava l'intero insieme; il vecchio
+     * COPY_MAX_ROWS 100000 troncava in silenzio oltre le 100k righe. */
+    while (!Engine_IsEof(self)) {
         IsamFieldValue* cloned = NULL;
         if (Engine_GetCurrent(self, fields, n, NULL) != GMB_DB_OK) goto done;
         copy_fields_text_from_out(fields, n);
         if (copy_row_matches(schema, fields, forCondition)) {
             if (copy_clone_row(schema, fields, &cloned) != GMB_DB_OK) goto done;
-            rows = (IsamFieldValue**)realloc(rows, (size_t)(count + 1) * sizeof(*rows));
-            if (!rows) {
-                copy_free_row(cloned, schema);
-                goto done;
+            {
+                IsamFieldValue** grown = (IsamFieldValue**)realloc(rows, (size_t)(count + 1) * sizeof(*rows));
+                if (!grown) {
+                    copy_free_row(cloned, schema);
+                    goto done;
+                }
+                rows = grown;
             }
             rows[count++] = cloned;
         }
         if (Engine_Skip(self, 1) != GMB_DB_OK && !Engine_IsEof(self)) goto done;
     }
-    g_sort_cmp.schema = schema;
-    g_sort_cmp.fieldIndex = fi;
-    g_sort_cmp.descending = descending ? 1 : 0;
     if (count > 1) qsort(rows, (size_t)count, sizeof(*rows), copy_sort_cmp);
     unlink(destinationFilePath);
     if (IsamFileHandle_CreateNew(destinationFilePath, schema) != GMB_DB_OK) goto done;
@@ -364,6 +393,16 @@ done:
     copy_free_fields(fields, n);
     if (dest) Engine_Dispose(dest);
     return rc;
+}
+
+int Engine_SortTo(Engine* self, const char* destinationFilePath, const char* fieldName, int descending,
+                  const char* forCondition)
+{
+    const char* fields[1];
+    int desc[1];
+    fields[0] = fieldName;
+    desc[0] = descending ? 1 : 0;
+    return Engine_SortToMulti(self, destinationFilePath, fields, desc, 1, forCondition);
 }
 
 int Engine_ExportToCsv(Engine* self, const char* filePath)

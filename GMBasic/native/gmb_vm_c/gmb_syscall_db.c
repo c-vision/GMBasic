@@ -291,23 +291,92 @@ int rc;
 
 static int gmb_sys_GMB_SYS_ISAM_SORT_TO(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-char b1[512];
-char b2[512];
-gmb_stack_entry_t e;
-gmb_stack_entry_t a;
-int rc;
-{
-        e = gmb_task_pop(task); vm_entry_str(e, b2, (int)sizeof(b2)); /* expr */
-        a = gmb_task_pop(task); vm_entry_str(a, b1, (int)sizeof(b1)); /* dest */
-        gmb_stack_entry_t area = gmb_task_pop(task); (void)area;
-        rc = gmb_db_isam_sort_to(gmb_db_current_isam(), b1, b2, 0, NULL);
-        push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
-        gmb_obj_release(e.ref); gmb_obj_release(a.ref); gmb_obj_release(area.ref);
-        return 0;
-    }
+    char names[512] = "";
+    char dirs[256] = "";
+    char destb[1024] = "";
+    char condb[1024] = "";
+    int hasScope = 0;
+    int nfields, i, nf = 0;
+    char fname[16][128];
+    int fdesc[16];
 
-    /* ---- ISAM: INFO (ritorna JSON stringa) ---- */
-    return -1; /* non gestito */
+    (void)vm; (void)code;
+    /* Stack (VisitIsamSortToStatement): area, dest, COUNT, [nome, descending, unsafe]*,
+     * hasScope, condText/NIL. Il count sta SOTTO i campi: si ricava da argc
+     * (argc = 5 + 3*n) e si poppano prima i campi (top-first: unsafe, desc, name). */
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* condizione */
+        if (e.type != 1) vm_entry_str(e, condb, (int)sizeof(condb));
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* hasScope */
+        hasScope = (e.type == 1 && e.num != 0);
+        gmb_obj_release(e.ref);
+    }
+    nfields = argc >= 5 ? (argc - 5) / 3 : 0;
+    if (nfields > 16) nfields = 16;
+    for (i = 0; i < nfields; i++) {
+        gmb_stack_entry_t un = gmb_task_pop(task);  /* unsafe */
+        gmb_stack_entry_t de = gmb_task_pop(task);  /* descending */
+        gmb_stack_entry_t nm = gmb_task_pop(task);  /* nome campo */
+        vm_entry_str(nm, fname[i], (int)sizeof(fname[i]));
+        fdesc[i] = (de.type == 1 && de.num != 0) ? 1 : 0;
+        gmb_obj_release(un.ref); gmb_obj_release(de.ref); gmb_obj_release(nm.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* count (derivato da argc) */
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* dest */
+        vm_entry_str(e, destb, (int)sizeof(destb));
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* area: si usa il current */
+        gmb_obj_release(e.ref);
+    }
+    /* Poppati al contrario: si emettono dal più vecchio (l'ordine dei campi conta). */
+    for (i = nfields - 1; i >= 0; i--) {
+        if (!fname[i][0]) continue;
+        if (nf) {
+            strncat(names, ",", sizeof(names) - strlen(names) - 1);
+            strncat(dirs, ",", sizeof(dirs) - strlen(dirs) - 1);
+        }
+        strncat(names, fname[i], sizeof(names) - strlen(names) - 1);
+        strncat(dirs, fdesc[i] ? "1" : "0", sizeof(dirs) - strlen(dirs) - 1);
+        nf++;
+    }
+    if (nf == 0) { push_num_entry(task, 0.0, GMB_BT_NUMBER); return 0; }
+    {
+        int rc = gmb_db_isam_sort_to_multi(gmb_db_current_isam(), destb, names, dirs,
+                                           hasScope && condb[0] ? condb : NULL);
+        push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
+    }
+    return 0;
+}
+
+/* ISAM BACKUP <area> TO <file>: snapshot in UN file (gmb_db_isam_snapshot), come il
+ * comando BASIC e il motore gestito. Prima non c'era handler: su VM/C era un no-op. */
+static int gmb_sys_GMB_SYS_ISAM_BACKUP(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    char destb[1024] = "";
+    (void)vm; (void)code; (void)argc;
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* dest */
+        vm_entry_str(e, destb, (int)sizeof(destb));
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* area: si usa il current */
+        gmb_obj_release(e.ref);
+    }
+    {
+        int rc = gmb_db_isam_snapshot(gmb_db_current_isam(), destb);
+        push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
+    }
+    return 0;
 }
 
 static int gmb_sys_GMB_SYS_ISAM_INFO(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
@@ -2809,6 +2878,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_ISAM_CLOSE, gmb_sys_GMB_SYS_ISAM_CLOSE },
     { GMB_SYS_ISAM_CREATE_INDEX, gmb_sys_GMB_SYS_ISAM_CREATE_INDEX },
     { GMB_SYS_ISAM_SORT_TO, gmb_sys_GMB_SYS_ISAM_SORT_TO },
+    { GMB_SYS_ISAM_BACKUP, gmb_sys_GMB_SYS_ISAM_BACKUP },
     { GMB_SYS_ISAM_INFO, gmb_sys_GMB_SYS_ISAM_INFO },
     { GMB_SYS_DBF_USE, gmb_sys_GMB_SYS_DBF_USE },
     { GMB_SYS_DBF_CREATE_TABLE, gmb_sys_GMB_SYS_DBF_CREATE_TABLE },

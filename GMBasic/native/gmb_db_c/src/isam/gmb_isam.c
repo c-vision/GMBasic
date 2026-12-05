@@ -1242,6 +1242,29 @@ int gmb_db_isam_copy_to(int64_t h, const char* destPath, const char* forConditio
     return Engine_CopyTo(hh->u.isam.engine, destPath, forCondition);
 }
 
+/* SORT TO su più campi: fieldsCsv = "f1,f2,...", dirsCsv = "0,1,..." (1 = discendente).
+ * Prima il motore C ordinava su UN solo campo: SORT TO con più chiavi perdeva le
+ * secondarie (e il flag /D) in silenzio. */
+int gmb_db_isam_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv,
+                              const char* dirsCsv, const char* forCondition)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    char fparts[16][256];
+    char dparts[16][256];
+    const char* names[16];
+    int desc[16];
+    int n, nd, i;
+    if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
+    n = gmb_db_split_csv(fieldsCsv, fparts, 16);
+    if (n <= 0) return GMB_DB_ARG;
+    nd = (dirsCsv && dirsCsv[0]) ? gmb_db_split_csv(dirsCsv, dparts, 16) : 0;
+    for (i = 0; i < n; i++) {
+        names[i] = fparts[i];
+        desc[i] = (i < nd && dparts[i][0] == '1') ? 1 : 0;
+    }
+    return Engine_SortToMulti(hh->u.isam.engine, destPath, names, desc, n, forCondition);
+}
+
 int gmb_db_isam_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending, const char* forCondition)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);

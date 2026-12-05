@@ -35,10 +35,10 @@ public static class IsamOfflineToolkit
     public static void Repair(string filePath, KeyExpressionEvaluatorCallback evaluator)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        ArgumentNullException.ThrowIfNull(evaluator);
+        ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API: le chiavi le valuta il C
         IsamRepair.PrepareForOpen(filePath);
-        using var engine = OpenEngine(filePath, evaluator);
-        engine.Repair(evaluator);
+        using var engine = OpenEngine(filePath);
+        engine.Repair(null);
     }
 
     /// <summary>
@@ -71,17 +71,16 @@ public static class IsamOfflineToolkit
     }
 
     /// <summary>
-    /// Opens an <see cref="Engine"/> using schema from disk and a synthetic UDT for record I/O.
+    /// Opens the file with the C engine (the same as IL/PCode/VM-C/C99) using the schema from
+    /// disk and a synthetic UDT for record I/O.
     /// </summary>
     /// <param name="filePath">Path to the .isdb file.</param>
-    /// <param name="evaluator">Key expression evaluator for index operations.</param>
     /// <returns>Opened engine; caller must dispose.</returns>
-    public static Engine OpenEngine(string filePath, KeyExpressionEvaluatorCallback? evaluator)
+    public static NativeIsamEngine OpenEngine(string filePath)
     {
         var snapshot = ReadSnapshot(filePath);
         var udt = BuildMinimalUdt(snapshot.Schema);
-        var handle = new IsamFileHandle(filePath, snapshot.Schema, udt, LockingStrategy.IntraProcess);
-        return new Engine(handle) { Evaluator = evaluator };
+        return NativeIsamEngine.OpenExisting(filePath, snapshot.Schema, udt);
     }
 
     /// <summary>
@@ -98,9 +97,9 @@ public static class IsamOfflineToolkit
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replLogPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetIsdbPath);
-        ArgumentNullException.ThrowIfNull(evaluator);
-        using var engine = OpenEngine(targetIsdbPath, evaluator);
-        return IsamReplicationApplier.Apply(replLogPath, engine, evaluator);
+        ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API
+        using var engine = OpenEngine(targetIsdbPath);
+        return engine.ApplyReplication(replLogPath);
     }
 
     public static int FollowReplicationLog(
@@ -111,9 +110,9 @@ public static class IsamOfflineToolkit
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(replLogPath);
         ArgumentException.ThrowIfNullOrWhiteSpace(targetIsdbPath);
-        ArgumentNullException.ThrowIfNull(evaluator);
-        using var engine = OpenEngine(targetIsdbPath, evaluator);
-        return IsamReplicationApplier.Follow(replLogPath, engine, evaluator, checkpointPath);
+        ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API
+        using var engine = OpenEngine(targetIsdbPath);
+        return engine.FollowReplication(replLogPath, checkpointPath);
     }
 
     /// <summary>
@@ -136,13 +135,12 @@ public static class IsamOfflineToolkit
         string? checkpointPath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetIsdbPath);
-        ArgumentNullException.ThrowIfNull(evaluator);
-        using var engine = OpenEngine(targetIsdbPath, evaluator);
-        engine.SetReplication(string.Empty);
-        return ReplicationTcpReceiver.ReceiveOnce(
-            port,
-            (state, line) => IsamReplicationApplier.ApplyLine(line, state, engine, evaluator),
-            checkpointPath);
+        ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API
+        using var engine = OpenEngine(targetIsdbPath);
+        // Ricezione + apply nel motore C (gmb_db_isam_replication_recv): il checkpoint è
+        // gestito dal motore; il parametro resta per compatibilità.
+        _ = checkpointPath;
+        return engine.ReplicationRecvTcp(port, checkpointPath);
     }
 
     /// <summary>

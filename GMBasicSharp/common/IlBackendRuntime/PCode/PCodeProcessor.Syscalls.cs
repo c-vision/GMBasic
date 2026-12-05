@@ -6979,11 +6979,36 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.ISAM_SORT_TO:
             {
-                var expr_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var dest_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var area_ = (int)PopNum(task);
-                var eng_ = ResolveIsamEngine(task, area_);
-                if (eng_ != null) try { eng_.SortTo(dest_, new System.Collections.Generic.List<(string, bool)> { (expr_, false) }, null, null, null); task.PushRef(1.0); } catch { task.PushRef(0.0); }
+                // Stack (VisitIsamSortToStatement): area, dest, count,
+                // [nome TESTO, descending, unsafe]*, hasScope, condText/NIL.
+                // ATTENZIONE all'ordine: il COUNT è SOTTO i campi, quindi si ricava dal
+                // numero di argomenti (argc = 5 + 3*n) e si poppano prima i campi.
+                var condArg = task.Sp > 0 ? task.PopRef() : null;
+                var hasScope = PopNum(task) != 0;
+                var nFields = argCount >= 5 ? (argCount - 5) / 3 : 0;
+                var names = new List<string>();
+                var desc = new List<bool>();
+                for (var i = 0; i < nFields; i++)
+                {
+                    PopNum(task);                                  // unsafe
+                    var d = PopNum(task) != 0;                     // descending
+                    var nm = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                    names.Insert(0, nm);
+                    desc.Insert(0, d);
+                }
+                PopNum(task);                                      // count (derivato da argc)
+                var dest = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var fileRef = task.Sp > 0 ? task.PopRef() : null;
+                var eng = ResolveIsamEngine(task, fileRef);
+                if (eng != null && names.Count > 0)
+                {
+                    try
+                    {
+                        eng.SortToText(dest, names, desc, hasScope ? condArg?.ToString() : null);
+                        task.PushRef(1.0);
+                    }
+                    catch { task.PushRef(0.0); }
+                }
                 else task.PushRef(0.0);
                 break;
             }
@@ -7132,7 +7157,7 @@ internal sealed partial class PCodeProcessor
                     // DBF tronca i nomi campo a 10 caratteri).
                     Basic.ISAM.IsamExportImport.ImportDbf(
                         sourceDbf, destIsdb,
-                        Basic.ISAM.IsamKeyExpressionEvaluator.Chain(null), // GM: nessun equivalente diretto di GMO Basic.Tools.Isam.IsamToolKeyEvaluator; stesso ruolo (evaluator standard built-in UPPER/JSON_VALUE, nessun evaluator utente aggiuntivo)
+                        null, // le chiavi le valuta il motore C
                         string.IsNullOrEmpty(pkField) ? null : pkField,
                         keyLength > 0 ? keyLength : 16,
                         string.IsNullOrEmpty(typeName) ? null : typeName,

@@ -495,6 +495,7 @@ GMB_DB_API int      gmb_db_isam_restore(const char* backupDir, const char* targe
 GMB_DB_API int      gmb_db_isam_repair(int64_t h);
 GMB_DB_API int      gmb_db_isam_copy_to(int64_t h, const char* destPath, const char* forCondition);
 GMB_DB_API int      gmb_db_isam_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending, const char* forCondition);
+GMB_DB_API int      gmb_db_isam_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* dirsCsv, const char* forCondition);
 GMB_DB_API int      gmb_db_isam_begin_transaction(int64_t h);
 GMB_DB_API int      gmb_db_isam_commit(int64_t h);
 GMB_DB_API int      gmb_db_isam_rollback(int64_t h);
