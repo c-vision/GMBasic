@@ -1226,6 +1226,8 @@ int gmb_var_declared_type(ctx_t* c, const char* name, char* out, int cap) {
 /* Vero se l'espressione e' un valore DATA/ORA (canone: NOW()/TODAY() -> kind DATETIME nel
  * value-model C, cosi' JSON ISO-8601 e PRINT leggibile differiscono dal numero). */
 static fn_info_t* find_fn(ctx_t* c, const char* name);
+struct cls_info* cls_find(ctx_t* c, const char* name);   /* definita più sotto */
+
 int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
     if (!e) return 0;
     /* DATETIME (IL: DateTime) — non i SERIALI: DATE()/TIME()/SECONDS()/TI() restano numerici
@@ -1247,6 +1249,32 @@ int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
         if (gmb_var_declared_type(c, e->var, ty, sizeof ty)
             && (strcasecmp(ty, "DATETIME") == 0 || strcasecmp(ty, "DATE") == 0
                 || strcasecmp(ty, "TIME") == 0)) return 1;
+    }
+    /* CAMPO di un TYPE/CLASS dichiarato DATE/DATETIME/TIME (`r.D`): nella struct C è un
+     * gmb_double_t (serial) ma il tipo statico è una data → PRINT/LEN/concatenazione devono
+     * renderla "dd/MM/yyyy HH:mm:ss" come IL/PCode/VM-C. Senza questo caso `PRINT r.D` su un
+     * campo DATE stampava " 46361" (misurato su shared/minitests/dbf + /tmp/probe_dbf_types). */
+    if (e->kind == GMB_EXPR_VAR && e->var && strchr(e->var, '.')) {
+        const char* dot = strrchr(e->var, '.');
+        char base[64]; size_t bl = (size_t)(dot - e->var);
+        if (bl > 0 && bl < sizeof base) {
+            var_t* bv;
+            memcpy(base, e->var, bl); base[bl] = 0;
+            bv = lookup_var(c, base);
+            if (bv && bv->vclass[0]) {
+                struct cls_info* ci2 = cls_find(c, bv->vclass);
+                if (ci2) {
+                    int fi2;
+                    for (fi2 = 0; fi2 < ci2->nfields; fi2++) {
+                        const char* ft2 = ci2->ftype[fi2];
+                        if (!ft2 || strcasecmp(ci2->fname[fi2], dot + 1) != 0) continue;
+                        if (strcasecmp(ft2, "DATE") == 0 || strcasecmp(ft2, "DATETIME") == 0
+                            || strcasecmp(ft2, "TIME") == 0) return 1;
+                        break;
+                    }
+                }
+            }
+        }
     }
     /* ELEMENTO di un array dichiarato `AS DATETIME` (`datef(0)`): il valore C è un
      * gmb_double_t ma il tipo statico BASIC è DATETIME → PRINT/TYPENAME/VALTYPE devono

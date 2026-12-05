@@ -473,6 +473,11 @@ public static partial class IlRuntime
             // Stringa numerica → parsed; stringa NON numerica → 0 (parità `atof`/gmb_string_to_double
             // del runtime C: STR$/builtin numerici su un campo/campo stringa nudo non devono lanciare).
             return double.TryParse(str, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0.0;
+        // DateTime → seriale OADate: è il canone CDBL/GIORNISERIALE e quello delle altre gambe
+        // (gmb_val_to_oadate). Senza questo `STR(<data>)` cadeva in Convert.ToDouble e lanciava
+        // InvalidCastException ("Invalid cast from 'DateTime' to 'Double'") — misurato su
+        // shared/minitests/dbf con un campo DATE.
+        if (value is DateTime dtv) return dtv.ToOADate();
         return Convert.ToDouble(value, CultureInfo.InvariantCulture);
     }
     /// <summary>Conversione di un valore DINAMICO (oggetto JSON/ANY) verso un target numerico:
@@ -15595,6 +15600,11 @@ public static double TextWidth(string s)
             return dtVal.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
         if (value is TimeSpan tsVal)
             return tsVal.ToString("c", System.Globalization.CultureInfo.InvariantCulture);
+        // decimal (CURRENCY): il serializzatore di System.Text.Json lo scrive come NUMERO; senza
+        // questo caso cadeva nel ramo struct-dict sotto ("campi pubblici": un decimal non ne ha)
+        // e un campo CURRENCY finiva in JSON come "N":{} — misurato su un campo DBF Y letto
+        // con DBF GET. Il valore va restituito COSI' COM'È (non double: si perderebbe la scala).
+        if (value is decimal decVal) return decVal;
         // PCode: le date/ore sono DateValue (OADate). Stessa resa ISO-8601 del DateTime (il
         // PCodeDateValueJsonConverter faceva "o" con offset/frazione -> ora formato unico).
         if (value is Basic.IlBackend.PCode.PCodeProcessor.DateValue dvVal)
