@@ -42,8 +42,6 @@ static void dk_apply(gmb_control_t* c, const gmb_draw_req_t* r)
     c->focused = (r->state & GMB_DS_FOCUSED) != 0;
     c->has_error = (r->state & GMB_DS_ERROR) != 0;
     c->uppercase = (r->state & GMB_DS_UPPERCASE) != 0;
-    c->hovered = (r->state & GMB_DS_HOVERED) != 0;
-    c->pressed = (r->state & GMB_DS_PRESSED) != 0;
     c->window_kind = GMB_WIN_STANDARD;   /* client C#: buffer a celle */
     if (r->has_fg || r->has_bg)
     {

@@ -1122,14 +1122,19 @@ static void tui_process_key(int k)
     else if (k > 0) gmb_tui_host_key_push(k);                /* nessun focus -> host */
 }
 
-/* Hit-test + dispatch di un'azione mouse al controllo sotto il cursore (+ focus). */
 static int g_evt_px = 0;   /* evento mouse in coordinate PIXEL (graphics) */
-static void tui_process_mouse(const gmb_mouse_action_t* ma)
+
+/* Hit-test dei controlli TUI: indice di quello SOTTO il punto, -1 se nessuno.
+ * DUE PASSATE: prima i controlli con POPUP APERTO (sono disegnati sopra, quindi
+ * ricevono per primi il click), poi gli altri. L'ordine dentro la passata resta
+ * inverso alla registrazione (l'ultimo creato e' il piu' in alto).
+ * E' l'unico hit-test: lo usano il dispatch e il tracking di hover/press, cosi' lo
+ * stato segue esattamente il controllo che riceverebbe il click. */
+static int tui_hit_index(int x, int y)
 {
-    /* DUE PASSATE: prima i controlli con POPUP APERTO (sono disegnati sopra, quindi
-     * devono ricevere per primi il click), poi gli altri. L'ordine dentro la passata
-     * resta inverso alla registrazione (l'ultimo creato è il più in alto). */
-    for (int pass = 1; pass >= 0; pass--)   /* popup (1) PRIMA: sono disegnati sopra */
+    extern int gmb_form_modal_active(void);
+    if (gmb_form_modal_active()) return -1;   /* il modale ha gia' gestito l'evento */
+    for (int pass = 1; pass >= 0; pass--)
     for (int i = g_reg_n - 1; i >= 0; i--)
     {
         gmb_control_t* cc = g_reg_ctrl[i];
@@ -1139,36 +1144,38 @@ static void tui_process_mouse(const gmb_mouse_action_t* ma)
          * controllo visibile sotto non rispondeva ("sembrano solo disegnati"). */
         if (!cc->visible) continue;
         if ((gmb_control_popup_open(cc) ? 1 : 0) != pass) continue;
-        { extern int gmb_form_modal_active(void);
-          if (gmb_form_modal_active()) continue; }   /* il modale ha già gestito l'evento */
         /* Lo spazio dell'EVENTO dipende dal backend (pixel in grafica, celle in TUI);
-         * lo spazio del CONTROLLO e' quello DICHIARATO (gl_control_coord_transform).
+         * lo spazio del CONTROLLO e' quello DICHIARATO (gmb_control_coord_transform).
          * La stessa funzione usata dal render garantisce disegno e click coerenti. */
-        int tr = gmb_control_coord_transform(cc);
         int hx, hy, hw, hh;
         if (g_evt_px)                      /* evento in PIXEL */
         {
             /* AREA = rettangolo ∪ popup aperto (regola unica col render). */
             { extern void gmb_control_hit_rect(gmb_control_t*, int*, int*, int*, int*);
               gmb_control_hit_rect(cc, &hx, &hy, &hw, &hh); }
-
         }
         else                               /* evento in CELLE */
         {
+            int tr = gmb_control_coord_transform(cc);
             if (tr < 0) { hx = cc->x / GMB_CELL_PX_W; hy = cc->y / GMB_CELL_PX_H;
                           hw = cc->width / GMB_CELL_PX_W; hh = cc->height / GMB_CELL_PX_H;
                           if (hw < 1) hw = 1; if (hh < 1) hh = 1; }
             else        { hx = cc->x; hy = cc->y; hw = cc->width; hh = cc->height; }
         }
-        int inside = (ma->x >= hx && ma->x < hx + hw && ma->y >= hy && ma->y < hy + hh);
-        if (!inside && cc->hit_extra_fn) inside = cc->hit_extra_fn(cc->user, cc, ma->x, ma->y);
-        if (inside)
-        {
-            gmb_control_handle_mouse(cc, ma);
-            g_reg_focus = i;
-            return;
-        }
+        int inside = (x >= hx && x < hx + hw && y >= hy && y < hy + hh);
+        if (!inside && cc->hit_extra_fn) inside = cc->hit_extra_fn(cc->user, cc, x, y);
+        if (inside) return i;
     }
+    return -1;
+}
+
+/* Dispatch di un'azione mouse al controllo sotto il cursore (+ focus). */
+static void tui_process_mouse(const gmb_mouse_action_t* ma)
+{
+    int i = tui_hit_index(ma->x, ma->y);
+    if (i < 0) return;
+    gmb_control_handle_mouse(g_reg_ctrl[i], ma);
+    g_reg_focus = i;
 }
 
 /* Valore corrente di un controllo TUI (per la sincronizzazione INTO del BASIC). */
@@ -1347,32 +1354,23 @@ void gmb_tui_dispatch_mouse_px(int type, int x, int y, int button, int wheel)
     else ma.kind = GMB_MA_MOVE;
     (void)cw; (void)ch;
     ma.x = x; ma.y = y;   /* PIXEL: il render dei controlli e in pixel (draw_px_fn) */
+    g_evt_px = 1;         /* da qui in poi l'evento e' in PIXEL (anche per l'hit-test) */
     /* HOVER/PRESS del percorso PIXEL: lo stato vive nel controllo (hovered/pressed) e i
-     * renderer scelgono la superficie del tema (fill_hover/fill_press). L'hit-test e' lo
-     * stesso del dispatch (rect ∪ popup, dall'alto in basso) e si sporca SOLO cio' che
-     * cambia stato: lasciando un controllo la sua superficie torna normale, quindi va
-     * ridisegnato anche se il puntatore ora e' altrove. */
-    { extern void gmb_control_hit_rect(gmb_control_t*, int*, int*, int*, int*);
-      extern void gmb_control_invalidate_paint(gmb_control_t*);
-      gmb_control_t* hit = NULL;
-      for (int i = g_reg_n - 1; i >= 0 && !hit; i--)
-      {
-          gmb_control_t* cc = g_reg_ctrl[i];
-          if (!cc || !cc->visible) continue;
-          int hx, hy, hw, hh;
-          gmb_control_hit_rect(cc, &hx, &hy, &hw, &hh);
-          if (x >= hx && x < hx + hw && y >= hy && y < hy + hh) hit = cc;
-      }
+     * renderer scelgono la superficie del tema (fill_hover/fill_press). L'hit-test e'
+     * quello del dispatch (tui_hit_index), quindi popup e z-order coincidono; si sporca
+     * solo cio' che cambia stato. */
+    { extern void gmb_control_invalidate_paint(gmb_control_t*);
+      int hi = tui_hit_index(x, y);
       for (int i = 0; i < g_reg_n; i++)
       {
           gmb_control_t* cc = g_reg_ctrl[i];
           if (!cc) continue;
-          bool nh = (cc == hit);
-          bool np = (type == GMB_GFX_MOUSE_DOWN) ? (cc == hit)
+          bool nh = (i == hi);
+          bool np = (type == GMB_GFX_MOUSE_DOWN) ? nh
                   : (type == GMB_GFX_MOUSE_UP)   ? false
                   : (cc->pressed != 0);   /* MOVE/rotella: la pressione tiene */
-          if (cc->hovered && !nh) gmb_control_invalidate_paint(cc);   /* uscita */
-          if (cc->pressed && !np) gmb_control_invalidate_paint(cc);   /* rilascio */
+          if (nh == cc->hovered && np == cc->pressed) continue;
+          gmb_control_invalidate_paint(cc);   /* entrata, uscita o rilascio */
           cc->hovered = nh;
           cc->pressed = np;
       } }
@@ -1389,7 +1387,6 @@ void gmb_tui_dispatch_mouse_px(int type, int x, int y, int button, int wheel)
           if (x >= rx && x < rx + rw && y >= ry && y < ry + rh)
           { extern void gmb_control_invalidate_paint(gmb_control_t*); gmb_control_invalidate_paint(cc); }
       } }
-    g_evt_px = 1;
     s_px_dirty = 1;
     tui_process_mouse(&ma);
     g_evt_px = 0;

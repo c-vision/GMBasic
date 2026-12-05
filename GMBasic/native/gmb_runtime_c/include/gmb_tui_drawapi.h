@@ -60,9 +60,7 @@ enum {
     GMB_DS_CHECKED   = 1 << 3,   /* checkbox/toggle: selezionato */
     GMB_DS_OPEN      = 1 << 4,   /* combobox/menu: popup aperto */
     GMB_DS_READONLY  = 1 << 5,   /* textinput: sola lettura */
-    GMB_DS_PASSWORD  = 1 << 6,   /* textinput: maschera i caratteri */
-    GMB_DS_HOVERED   = 1 << 7,   /* puntatore sopra (percorso PIXEL) */
-    GMB_DS_PRESSED   = 1 << 8    /* pulsante premuto (percorso PIXEL) */
+    GMB_DS_PASSWORD  = 1 << 6    /* textinput: maschera i caratteri */
 };
 
 /* Richiesta di disegno. Tutti i campi sono opzionali tranne kind/x/y/w/h. */
