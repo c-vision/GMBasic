@@ -99,6 +99,10 @@ jobs:
       - name: LLMEnv FetchContent (pcre2/cJSON/sds, per il closure LLM wasm)
         run: cmake -S LLMEnv/LLMToken -B LLMEnv/build-llmtoken -DCMAKE_BUILD_TYPE=Release
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
       - name: node:wasi disponibile
         run: node --version
 
