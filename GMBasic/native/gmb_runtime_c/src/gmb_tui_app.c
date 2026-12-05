@@ -1347,6 +1347,35 @@ void gmb_tui_dispatch_mouse_px(int type, int x, int y, int button, int wheel)
     else ma.kind = GMB_MA_MOVE;
     (void)cw; (void)ch;
     ma.x = x; ma.y = y;   /* PIXEL: il render dei controlli e in pixel (draw_px_fn) */
+    /* HOVER/PRESS del percorso PIXEL: lo stato vive nel controllo (hovered/pressed) e i
+     * renderer scelgono la superficie del tema (fill_hover/fill_press). L'hit-test e' lo
+     * stesso del dispatch (rect ∪ popup, dall'alto in basso) e si sporca SOLO cio' che
+     * cambia stato: lasciando un controllo la sua superficie torna normale, quindi va
+     * ridisegnato anche se il puntatore ora e' altrove. */
+    { extern void gmb_control_hit_rect(gmb_control_t*, int*, int*, int*, int*);
+      extern void gmb_control_invalidate_paint(gmb_control_t*);
+      gmb_control_t* hit = NULL;
+      for (int i = g_reg_n - 1; i >= 0 && !hit; i--)
+      {
+          gmb_control_t* cc = g_reg_ctrl[i];
+          if (!cc || !cc->visible) continue;
+          int hx, hy, hw, hh;
+          gmb_control_hit_rect(cc, &hx, &hy, &hw, &hh);
+          if (x >= hx && x < hx + hw && y >= hy && y < hy + hh) hit = cc;
+      }
+      for (int i = 0; i < g_reg_n; i++)
+      {
+          gmb_control_t* cc = g_reg_ctrl[i];
+          if (!cc) continue;
+          bool nh = (cc == hit);
+          bool np = (type == GMB_GFX_MOUSE_DOWN) ? (cc == hit)
+                  : (type == GMB_GFX_MOUSE_UP)   ? false
+                  : (cc->pressed != 0);   /* MOVE/rotella: la pressione tiene */
+          if (cc->hovered && !nh) gmb_control_invalidate_paint(cc);   /* uscita */
+          if (cc->pressed && !np) gmb_control_invalidate_paint(cc);   /* rilascio */
+          cc->hovered = nh;
+          cc->pressed = np;
+      } }
     /* Repaint incrementale: sporca solo i controlli TUI sotto il puntatore (quello
      * che riceve l'evento). Senza, ogni movimento/click ridisegnava tutto il livello. */
     { extern int gmb_form_damage_hits(int,int,int,int);

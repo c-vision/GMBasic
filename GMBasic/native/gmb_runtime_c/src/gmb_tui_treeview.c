@@ -112,7 +112,7 @@ static void treeview_draw_px(void* u, gmb_control_t* c)
     gmb_widget_t* t = (gmb_widget_t*)u;
     static char _buf[64][128]; static const char* _it[64]; int n = 0;
     for (int i = 0; i < t->nitems && n < 64; i++) { int ind = t->tdepth[i]; if (ind > 12) ind = 12; snprintf(_buf[n], 128, "%*s%s", ind * 2, "", t->items[i]); _it[n] = _buf[n]; n++; }
-    gmb_px_draw_ex(GMB_PX_LISTBOX, c->x, c->y, c->width, c->height, NULL, _it, n, TV_SEL(t), 0, 0, NULL, t->first, NULL, 0);
+    gmb_px_draw_ex(GMB_PX_LISTBOX, c->x, c->y, c->width, c->height, NULL, _it, n, TV_SEL(t), 0, 0, NULL, t->first, NULL, 0, c->hovered, c->pressed);
 }
 void gmb_tree_view_init(gmb_tree_view_t* tv, int x, int y, int w, int h)
 {

@@ -86,8 +86,10 @@ static void button_draw_px(void* u, gmb_control_t* c)
 {
     gmb_button_t* b = (gmb_button_t*)u;
     extern void gmb_form_draw_chip(int x, int y, int w, int h, const char* label, int state);
+    /* 0=normale, 1=hover, 2=premuto/focus: i colori li risolve il tema
+     * (fill_hover/fill_press), qui si passa solo lo stato del puntatore. */
     gmb_form_draw_chip(c->px_x, c->px_y, c->px_w, c->px_h, b->label,
-                       c->focused ? 2 : 0);   /* 0=normale, 2=premuto/focus */
+                       (c->pressed || c->focused) ? 2 : (c->hovered ? 1 : 0));
 }
 
 void gmb_button_init(gmb_button_t* b, int x, int y, int w, const char* label)

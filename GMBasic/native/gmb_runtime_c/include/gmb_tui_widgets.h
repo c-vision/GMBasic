@@ -271,6 +271,10 @@ typedef struct gmb_control {
     char extra_keys[24][40];
     char extra_values[24][96];
     int extra_count;
+    /* Stato del PUNTATORE nel percorso PIXEL: il renderer sceglie la superficie
+     * del tema (fill_hover/fill_press) da qui, senza un secondo stato globale.
+     * In TEXT restano a 0 (il mouse a celle non ha hover). */
+    bool hovered, pressed;
 } gmb_control_t;
 
 /* ══════════════════════════════════════════════════════════════════════════

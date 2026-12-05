@@ -501,7 +501,7 @@ static void gfx_control_draw_px(void* u, gmb_control_t* c)
         }
         return;
     }
-    gmb_px_draw_ex(g->pxkind, x, y, w, h, g->text, NULL, 0, 0, 0, 0, NULL, 0, NULL, 0);
+    gmb_px_draw_ex(g->pxkind, x, y, w, h, g->text, NULL, 0, 0, 0, 0, NULL, 0, NULL, 0, c->hovered, c->pressed);
 }
 
 static gmb_control_t* gfx_control_add(int ck, int px, int x, int y, int w, int h, const char* text)

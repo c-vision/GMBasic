@@ -1211,6 +1211,11 @@ static void draw_one_widget(gmb_widget_t* wd, float sc)
         int i = (wd >= g_wid && wd < g_wid + GMB_FORM_MAX_WIDGETS) ? (int)(wd - g_wid) : -1;   /* solo per i confronti con g_focus_wid */
         wd->style = gmb_widget_style_current();   /* tema corrente (row_h, radius... sempre aggiornati) */
         gmb_widget_style_t* s = &wd->style;
+        /* HOVER/PRESS: il tema ha già i colori (fill_hover/fill_press, anche dai
+         * ruoli); qui si sceglie la superficie per lo stato del puntatore. A
+         * riposo i due flag sono 0 e il disegno è identico a prima. */
+        if (wd->base.pressed)      s->fill = s->fill_press;
+        else if (wd->base.hovered) s->fill = s->fill_hover;
         int x = wd->base.x, y = wd->base.y, w = wd->base.width, h = wd->base.height;
         if (wd->kind == W_PANEL) {
             /* Card di sezione: stessa ricetta delle card del tema. */
@@ -1611,7 +1616,8 @@ static void draw_one_widget(gmb_widget_t* wd, float sc)
 
 void gmb_px_draw_ex(int wkind, int x, int y, int w, int h, const char* label,
                     const char* const* items, int nitems, double value, double vmin, double vmax,
-                    const double* var, int first, const unsigned* colors, int ncolors)
+                    const double* var, int first, const unsigned* colors, int ncolors,
+                    int hovered, int pressed)
 {
     gmb_widget_t wd; memset(&wd, 0, sizeof(wd));
     wd.kind = wkind;
@@ -1622,6 +1628,8 @@ void gmb_px_draw_ex(int wkind, int x, int y, int w, int h, const char* label,
     wd.ival = value; wd.vmin = vmin; wd.vmax = vmax; wd.first = first; wd.var = (double*)var; wd.first = first;
     wd.ncolors = ncolors > 16 ? 16 : ncolors; for (int i = 0; i < wd.ncolors; i++) wd.colors[i] = colors ? colors[i] : 0;
     wd.style = gmb_widget_style_current();
+    wd.base.hovered = hovered != 0;
+    wd.base.pressed = pressed != 0;
     float sc = GMB_GFX_RENDER_SCALE(); if (sc <= 0.0f) sc = 1.0f;
     draw_one_widget(&wd, sc);
 }
@@ -3064,6 +3072,9 @@ void gmb_widget_draw_px(void* u, gmb_control_t* c)
 {
     gmb_widget_t* g = (gmb_widget_t*)(u ? u : c);
     if (!g || !c) return;
+    /* Stato del puntatore dal controllo REALE (registry TUI): il renderer condiviso
+     * legge i flag dalla base, così hover/press arrivano anche da questo percorso. */
+    if ((gmb_control_t*)g != c) { g->base.hovered = c->hovered; g->base.pressed = c->pressed; }
     float sc = GMB_GFX_RENDER_SCALE(); if (sc <= 0.0f) sc = 1.0f;
     /* Le factory TUI posizionano in CELLE finché il frame non calcola il rect
      * PIXEL: qui si usa il rect pixel, come ogni altro renderer grafico. La

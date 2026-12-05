@@ -38,7 +38,8 @@ enum { GMB_PX_CHECK = 1, GMB_PX_RADIO, GMB_PX_TRACK, GMB_PX_DROPDOWN, GMB_PX_PRO
 /* Render pixel ricco di un widget "virtuale" (bridge per i draw_px_fn dei controlli). */
 void gmb_px_draw_ex(int wkind, int x, int y, int w, int h, const char* label,
                     const char* const* items, int nitems, double value, double vmin, double vmax,
-                    const double* var, int first, const unsigned* colors, int ncolors);
+                    const double* var, int first, const unsigned* colors, int ncolors,
+                    int hovered, int pressed);
 
 /* ---- Control BASE (come VB): evento -> callback ---- */
 /* Eventi modello VB6: comuni a tutti i controlli + specifici per tipo. */

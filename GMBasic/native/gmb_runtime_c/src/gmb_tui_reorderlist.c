@@ -155,7 +155,7 @@ static void reorderlistbox_draw_px(void* u, gmb_control_t* c)
     const char* its[32];
     int n = r->nitems; if (n > 32) n = 32;
     for (int i = 0; i < n; i++) its[i] = r->items[i];
-    gmb_px_draw_ex(GMB_PX_LISTBOX, c->x, c->y, c->width, c->height, NULL, its, n, (int)r->ival, 0, n, NULL, r->first, NULL, 0);
+    gmb_px_draw_ex(GMB_PX_LISTBOX, c->x, c->y, c->width, c->height, NULL, its, n, (int)r->ival, 0, n, NULL, r->first, NULL, 0, c->hovered, c->pressed);
 }
 void gmb_reorder_listbox_init(gmb_reorder_listbox_t* rl, int x, int y, int w, int h)
 {

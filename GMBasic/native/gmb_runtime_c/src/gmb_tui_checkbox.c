@@ -40,7 +40,7 @@ static bool checkbox_click(void* u, gmb_control_t* c, int x, int y)
 static void checkbox_draw_px(void* u, gmb_control_t* c)
 {
     gmb_widget_t* cb = (gmb_widget_t*)u;
-    gmb_px_draw_ex(GMB_PX_CHECK, c->x, c->y, c->width, c->height, cb->label, NULL, 0, cb->ival != 0 ? 1.0 : 0.0, 0, 0, NULL, 0, NULL, 0);
+    gmb_px_draw_ex(GMB_PX_CHECK, c->x, c->y, c->width, c->height, cb->label, NULL, 0, cb->ival != 0 ? 1.0 : 0.0, 0, 0, NULL, 0, NULL, 0, c->hovered, c->pressed);
 }
 void gmb_checkbox_init(gmb_checkbox_t* chk, int x, int y, int w, const char* label)
 {
