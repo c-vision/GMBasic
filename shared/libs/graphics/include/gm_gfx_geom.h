@@ -28,6 +28,13 @@ gm_vec3 gm_aabb_extents(gm_aabb b);
 int gm_aabb_test_point(gm_aabb b, gm_vec3 p);
 int gm_aabb_intersect(gm_aabb a, gm_aabb b);
 
+/* Sfera circoscritta (centro + raggio). Quella da AABB e' deterministica e non
+ * iterativa: centro del box, raggio = distanza dall'angolo. `from_points` passa
+ * dall'AABB dei punti, quindi non e' la sfera MINIMA (Welzl), ma la contiene. */
+typedef struct gm_sphere { gm_vec3 center; gm_real radius; } gm_sphere;
+gm_sphere gm_sphere_from_aabb(gm_aabb b);
+gm_sphere gm_sphere_from_points(const gm_vec3 *pts, int n);
+
 /* Proiezioni/vista (mat4 column-major, sistema destrorso, clip z in [-1,1]). */
 gm_mat4 gm_mat4_perspective(gm_real fovy_rad, gm_real aspect, gm_real znear, gm_real zfar);
 gm_mat4 gm_mat4_ortho(gm_real left, gm_real right, gm_real bottom, gm_real top,
@@ -61,6 +68,30 @@ void gm_camera_orbit(gm_camera *c, gm_vec3 target, gm_real yaw, gm_real pitch, g
 void gm_camera_translate(gm_camera *c, gm_vec3 delta);
 /* Direzione del raggio dal NDC ([-1,1]²) nel mondo. */
 gm_vec3 gm_camera_ndc_ray_dir(const gm_camera *c, gm_real ndc_x, gm_real ndc_y);
+
+/* ---- proiezione schermo (pixel) ----
+ *
+ * `view_proj` = projection * view (clip z in [-1,1], come il kernel). Il viewport
+ * e' in pixel e usa la stessa mappa del rasterizzatore: (0,0) e' l'angolo in alto
+ * a sinistra, y cresce verso il basso, il pixel x va da 0 a viewport_w-1.
+ * `screen.z` e' la profondita' NDC ([-1,1], vicino = -1), non il valore di depth
+ * del target (distanza di vista).
+ * Ritorno: 1 = proiettato, 0 = punto non proiettabile (w <= 0, dietro la camera)
+ * o matrice non invertibile, -1 = argomenti invalidi. In caso 0/-1 non scrive. */
+int gm_mat4_project(gm_mat4 view_proj, gm_vec3 world,
+                    gm_real viewport_w, gm_real viewport_h, gm_vec3 *screen);
+int gm_mat4_unproject(gm_mat4 view_proj, gm_vec3 screen,
+                      gm_real viewport_w, gm_real viewport_h, gm_vec3 *world);
+
+/* ---- angoli di Eulero ----
+ *
+ * Inversa della convenzione del motore: R = Ry(yaw) * Rx(pitch) * Rz(roll),
+ * destrorsa, radianti, matrice column-major. Legge la sola parte rotazionale:
+ * le colonne vengono normalizzate, quindi tollera la scala (m = T*R*S) ma non
+ * lo shear. Caso gimbal (|cos pitch| ~ 0): roll = 0 e yaw assorbe la differenza,
+ * l'unica coppia rappresentabile.
+ * Ritorno: 1 = scritto, 0 = matrice degenere (colonna nulla), non scrive. */
+int gm_mat4_extract_euler(gm_mat4 m, gm_real *yaw, gm_real *pitch, gm_real *roll);
 
 #ifdef __cplusplus
 }

@@ -222,7 +222,60 @@ int main(void)
         gmb_gfx_canvas_free(cvs);
     }
 
-    /* ---- 12. reset: tutto libero, riparte da zero ---- */
+    /* ---- 12. compose per rettangoli: si ridisegna solo l'area sporca ---- */
+    {
+        uint32_t prev[W * H], dirty[W * H];
+        int changed;
+        gmb_layers_reset();
+        gmb_layers_set_backdrop(0x101820u);
+        int L = gmb_layers_create(GMB_LAYER_GRAPHICS, W, H, 1);
+        gmb_layers_set_palette_entry(L, 1, 0x00FF00u);
+        gmb_layers_set_palette_entry(L, 2, 0xFF0000u);
+        gmb_layers_clear(L, 1);
+        CHECK(gmb_layers_composite(prev, W, H) == 1, "rect: composizione piena");
+        CHECK(gmb_layers_touched() == 0, "rect: la piena pulisce i flag");
+
+        gmb_layers_set(L, 5, 6, 2);
+        memcpy(dirty, prev, sizeof dirty);
+        CHECK(gmb_layers_composite_dirty(dirty, W, H) == 1, "rect: dirty compone");
+        changed = 0;
+        for (int i = 0; i < W * H; i++) if (dirty[i] != prev[i]) changed++;
+        CHECK(changed == 1, "rect: un pixel scritto ridisegna un solo pixel");
+        CHECK(dirty[6 * W + 5] == 0xFF0000u, "rect: il pixel sporco ha il colore nuovo");
+
+        memcpy(prev, dirty, sizeof prev);
+        gmb_layers_set(L, 2, 2, 2);
+        gmb_layers_set(L, 14, 7, 2);
+        CHECK(gmb_layers_composite_dirty(dirty, W, H) == 1, "rect: due rect lontani");
+        changed = 0;
+        for (int i = 0; i < W * H; i++) if (dirty[i] != prev[i]) changed++;
+        CHECK(changed == 2, "rect: due pixel lontani = due pixel toccati");
+
+        gmb_layers_clear(L, 2);
+        gmb_layers_composite_dirty(dirty, W, H);
+        gmb_layers_composite(prev, W, H);
+        CHECK(memcmp(dirty, prev, sizeof dirty) == 0, "rect: clear dirty == pieno");
+
+        memset(dirty, 0xEE, sizeof dirty);
+        gmb_layers_set_palette_entry(L, 2, 0x0000FFu);
+        gmb_layers_composite_dirty(dirty, W, H);
+        gmb_layers_composite(prev, W, H);
+        CHECK(memcmp(dirty, prev, sizeof dirty) == 0, "rect: palette dirty == pieno");
+
+        CHECK(gmb_layers_free(L) == 0, "rect: layer liberato");
+        CHECK(gmb_layers_composite_dirty(dirty, W, H) == 1, "rect: free sporca il frame");
+        CHECK(dirty[0] == 0x101820u, "rect: senza layer resta il backdrop, non il frame vecchio");
+
+        int big = gmb_layers_create(GMB_LAYER_TILE, W * 2, H * 2, 0);
+        gmb_layers_composite(prev, W, H);
+        memcpy(dirty, prev, sizeof dirty);
+        gmb_layers_set(big, W + 4, 2, 1);   /* scritto, ma fuori dal frame */
+        CHECK(gmb_layers_composite_dirty(dirty, W, H) == 1, "rect: scrittura fuori frame riconosciuta");
+        CHECK(memcmp(dirty, prev, sizeof dirty) == 0, "rect: fuori frame non tocca i pixel");
+        gmb_layers_free(big);
+    }
+
+    /* ---- 13. reset: tutto libero, riparte da zero ---- */
     CHECK(gmb_layers_reset() == 0, "reset");
     CHECK(gmb_layers_count() == 0, "nessun layer dopo il reset");
     CHECK(gmb_layers_touched() == 0, "e nessuno sporco");

@@ -257,3 +257,98 @@ gm_vec3 gm_camera_ndc_ray_dir(const gm_camera *c, gm_real ndc_x, gm_real ndc_y)
                                           gm_vec3_scale(c->up, ndc_y * th)));
     return gm_vec3_normalize(dir);
 }
+
+/* ============================== sfera circoscritta ============================== */
+
+gm_sphere gm_sphere_from_aabb(gm_aabb b)
+{
+    gm_sphere s;
+    s.center = gm_aabb_center(b);
+    s.radius = gm_aabb_valid(b) ? gm_vec3_length(gm_vec3_sub(b.max, s.center)) : 0.0;
+    return s;
+}
+
+gm_sphere gm_sphere_from_points(const gm_vec3 *pts, int n)
+{
+    gm_sphere s;
+    if (pts == NULL || n <= 0) {
+        s.center = gm_vec3_zero();
+        s.radius = 0.0;
+        return s;
+    }
+    return gm_sphere_from_aabb(gm_aabb_from_points(pts, n));
+}
+
+/* ============================== proiezione schermo ============================== */
+
+int gm_mat4_project(gm_mat4 view_proj, gm_vec3 world,
+                    gm_real viewport_w, gm_real viewport_h, gm_vec3 *screen)
+{
+    gm_vec4 c;
+    if (screen == NULL || !(viewport_w > 0.0) || !(viewport_h > 0.0)) return -1;
+    c = gm_mat4_mul_vec4(view_proj, gm_vec4_make(world.x, world.y, world.z, 1.0));
+    if (!(c.w > 0.0)) return 0;   /* dietro la camera: nessun pixel da scrivere */
+    screen->x = ((c.x / c.w) * 0.5 + 0.5) * (viewport_w - 1.0);
+    screen->y = (0.5 - (c.y / c.w) * 0.5) * (viewport_h - 1.0);
+    screen->z = c.z / c.w;
+    return 1;
+}
+
+int gm_mat4_unproject(gm_mat4 view_proj, gm_vec3 screen,
+                      gm_real viewport_w, gm_real viewport_h, gm_vec3 *world)
+{
+    gm_mat4 inv;
+    gm_vec4 p;
+    gm_real nx, ny;
+    if (world == NULL || !(viewport_w > 0.0) || !(viewport_h > 0.0)) return -1;
+    if (gm_mat4_inverse(view_proj, &inv) != GM_OK) return 0;
+    nx = (screen.x / (viewport_w - 1.0)) * 2.0 - 1.0;
+    ny = 1.0 - (screen.y / (viewport_h - 1.0)) * 2.0;
+    p = gm_mat4_mul_vec4(inv, gm_vec4_make(nx, ny, screen.z, 1.0));
+    if (p.w == 0.0) return 0;
+    world->x = p.x / p.w;
+    world->y = p.y / p.w;
+    world->z = p.z / p.w;
+    return 1;
+}
+
+/* ============================== angoli di Eulero ============================== */
+
+int gm_mat4_extract_euler(gm_mat4 m, gm_real *yaw, gm_real *pitch, gm_real *roll)
+{
+    /* Colonne della parte rotazionale: normalizzate per tollerare la scala (T*R*S). */
+    gm_vec3 c0 = gm_vec3_make(m.v[0], m.v[1], m.v[2]);
+    gm_vec3 c1 = gm_vec3_make(m.v[4], m.v[5], m.v[6]);
+    gm_vec3 c2 = gm_vec3_make(m.v[8], m.v[9], m.v[10]);
+    gm_real l0 = gm_vec3_length(c0), l1 = gm_vec3_length(c1), l2 = gm_vec3_length(c2);
+    gm_real r00, r01, r02, r10, r11, r12, r22;
+    gm_real sp, cp, p, y, r;
+    if (!(l0 > 0.0) || !(l1 > 0.0) || !(l2 > 0.0)) return 0;
+    c0 = gm_vec3_scale(c0, 1.0 / l0);
+    c1 = gm_vec3_scale(c1, 1.0 / l1);
+    c2 = gm_vec3_scale(c2, 1.0 / l2);
+    r00 = c0.x; r10 = c0.y;
+    r01 = c1.x; r11 = c1.y;
+    r02 = c2.x; r12 = c2.y; r22 = c2.z;
+
+    /* R = Ry*Rx*Rz: r12 = -sin(pitch), r02 = sin(yaw)*cos(pitch), r22 = cos(yaw)*cos(pitch),
+     * r10 = cos(pitch)*sin(roll), r11 = cos(pitch)*cos(roll). */
+    sp = -r12;
+    if (sp > 1.0) sp = 1.0;
+    if (sp < -1.0) sp = -1.0;
+    p = asin(sp);
+    cp = sqrt(r10 * r10 + r11 * r11);
+    if (cp > 1e-9) {
+        y = atan2(r02, r22);
+        r = atan2(r10, r11);
+    } else {
+        /* Gimbal: yaw e roll non separabili. roll = 0 e yaw assorbe la differenza;
+         * con pitch = +90 r00 = cos(yaw), r01 = sin(yaw), con -90 il segno si inverte. */
+        r = 0.0;
+        y = atan2(sp >= 0.0 ? r01 : -r01, r00);
+    }
+    if (yaw) *yaw = y;
+    if (pitch) *pitch = p;
+    if (roll) *roll = r;
+    return 1;
+}

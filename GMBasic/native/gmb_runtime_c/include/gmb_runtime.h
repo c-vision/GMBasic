@@ -216,6 +216,19 @@ gmb_bool_t gmb_val_kind_is_number(gmb_val_t v);
  * riconosciuta. Canone di IL (`IlRuntime.IsDateKind`: DateTime boxato o testo parseable)
  * e PCode (codice tipo 7). Vedi gmb_core.c. */
 gmb_bool_t gmb_val_kind_is_date(gmb_val_t v);
+/* Verità TESTUALE, canone UNICO delle quattro gambe (IlRuntime.ToTruthyTextual,
+ * PCodeTruthy, VM/C `vm_truthy_entry`) e UNICA implementazione per C99Native/VM-C:
+ * "" e "False" (case-insensitive) sono FALSI, "True" è vero, un testo NUMERICO vale il
+ * suo valore (solo 0 è falso), un testo NON numerico è VERO. Usata dall'emissione C99
+ * della CONDIZIONE (`CASE <espressione stringa>`, `MATCH TRUE ... CASE <cond>`) e del
+ * lato destro NON-tipo dell'operatore `IS` (`a IS "x"`). Vedi gmb_core.c. */
+gmb_bool_t gmb_val_is_true_textual(gmb_string_t s);
+/* Verità di un val BOXATO (ANY/JSON): STRINGA → gmb_val_is_true_textual, NIL falso,
+ * numerici (INT/DOUBLE/CURRENCY/DATETIME) `!= 0`, BOOL come il suo valore, ARRAY/OBJECT
+ * vero se il riferimento esiste. È l'unica implementazione per C99Native; usata
+ * dall'emissione C99 della condizione su un val boxato e del lato destro non-tipo di `IS`.
+ * Vedi gmb_core.c. */
+gmb_bool_t gmb_val_is_true(gmb_val_t v);
 gmb_val_t gmb_obj_copy_typed(gmb_val_t v, size_t sz);
 
 /* ── Distruttore istanze transpiler (2026-09-03) ──

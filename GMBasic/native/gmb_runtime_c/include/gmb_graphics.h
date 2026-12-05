@@ -406,8 +406,10 @@ int  gmb_gfx_sprite_def(int id, int w, int h, const int* pixels);
  * `rows` = righe separate da '\n' (un '\r' finale è ignorato, una '\n' finale non aggiunge
  * una riga), tutte della stessa larghezza, 1..256 colonne/righe e <= 4096 pixel. Ogni
  * carattere è un indice di palette in base 36 ('0'..'9' → 0..9, 'A'..'Z'/'a'..'z' → 10..35);
- * '.' e ' ' sono trasparenti. Lo sprite è una texture normale (`gmb_gfx_sprite_def`), quindi
- * disegno, collisione e gruppi valgono invariati. 0 = fatto; -1 = errore, motivo in
+ * '.' e ' ' sono trasparenti, ogni altro carattere è un colore OPACO — compreso '0', l'indice
+ * 0 della palette (nella VGA il nero), che NON è un buco. Lo sprite è una texture normale
+ * (`gmb_gfx_sprite_def_argb`, trasparenza = alpha 0, nero opaco = 0xFF000000), quindi disegno,
+ * collisione e gruppi valgono invariati. 0 = fatto; -1 = errore, motivo in
  * `gmb_gfx_design_error()` (mai uno sprite a metà). */
 int  gmb_gfx_design(int id, const char* rows);
 const char* gmb_gfx_design_error(void);

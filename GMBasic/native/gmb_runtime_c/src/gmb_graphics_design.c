@@ -11,10 +11,12 @@
  *  - tutte le righe devono avere la STESSA larghezza, almeno 1 colonna e 1 riga, al massimo
  *    256 × 256 e 4096 pixel: oltre si rifiuta (errore esplicito, niente sprite a metà);
  *  - ogni carattere è un indice di PALETTE in base 36: '0'..'9' → 0..9, 'A'..'Z'/'a'..'z'
- *    → 10..35; '.' e ' ' sono TRASPARENTI (il pixel non c'è);
+ *    → 10..35; '.' e ' ' sono TRASPARENTI (il pixel non c'è), mentre '0' è l'indice 0, cioè
+ *    un colore OPACO come gli altri (nella palette VGA è il nero: non è un buco);
  *  - i colori si risolvono con la palette corrente del runtime (palette_rgb), quindi lo
  *    sprite è una texture normale: disegno, collisione e gruppi funzionano come per
- *    `gmb_gfx_sprite_def`;
+ *    `gmb_gfx_sprite_def`. La trasparenza viaggia come alpha (sentinella 0x00000000),
+ *    distinta dal nero opaco 0xFF000000 (porta `gmb_gfx_sprite_def_argb`);
  *  - 0 = fatto; -1 = errore, con il motivo in `gmb_gfx_design_error()`.
  */
 #include "gmb_graphics.h"
@@ -50,7 +52,7 @@ int gmb_gfx_design(int id, const char* rows)
 {
     int w = -1, h = 0, npx, row = 0;
     const char* s;
-    int* px;
+    uint32_t* px;
 
     design_error("");
     if (!rows) { design_error("righe nulle"); return -1; }
@@ -97,7 +99,7 @@ int gmb_gfx_design(int id, const char* rows)
     }
 
     npx = w * h;
-    px = (int*)malloc((size_t)npx * sizeof(int));
+    px = (uint32_t*)malloc((size_t)npx * sizeof(uint32_t));
     if (!px) { design_error("memoria esaurita"); return -1; }
 
     for (s = rows; row < h; row++)
@@ -112,13 +114,15 @@ int gmb_gfx_design(int id, const char* rows)
                 free(px);
                 return -1;
             }
-            px[row * w + col] = (idx < 0) ? 0 : (int)palette_rgb(idx);
+            /* La trasparenza ha la sua sentinella (alpha 0), NON il colore nero: l'indice 0
+             * è 0x000000 ma resta un pixel opaco (0xFF000000). */
+            px[row * w + col] = (idx < 0) ? 0u : (0xFF000000u | palette_rgb(idx));
         }
         while (*s && *s != '\n') s++;
         if (*s == '\n') s++;
     }
 
-    if (gmb_gfx_sprite_def(id, w, h, px) < 0)
+    if (gmb_gfx_sprite_def_argb(id, w, h, px) < 0)
     {
         free(px);
         design_error("sprite non definibile (id o dimensioni non valide)");

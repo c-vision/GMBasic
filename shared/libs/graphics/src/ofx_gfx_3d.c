@@ -555,3 +555,66 @@ int ofx_gfx_raster_tri__nat(int h, const double* p, const double* c) { return of
 int ofx_gfx_raycast_dda__nat(const double* grid, int rows, int cols, double px, double py, double dx, double dy, double* out) { return ofx_gfx_raycast_dda(grid, INT64_MAX, rows, cols, px, py, dx, dy, out, INT64_MAX); }
 int ofx_gfx_raycast_dda_ex__nat(const double* grid, int rows, int cols, const double* ray, double* out) { return ofx_gfx_raycast_dda_ex(grid, INT64_MAX, rows, cols, ray, INT64_MAX, out, INT64_MAX); }
 int ofx_gfx_volume_render__nat(int n, const double* sigma, const double* rgb, const double* dt, double* out_rgb, double* out_acc) { return ofx_gfx_volume_render(n, sigma, INT64_MAX, rgb, INT64_MAX, dt, INT64_MAX, out_rgb, INT64_MAX, out_acc, INT64_MAX); }
+
+/* ── proiezione schermo, angoli di Eulero, sfera ─────────────────────────────
+ * Semantica dei ritorni (gfx3d.inc): 0 = out() scritto, 1 = il punto non e'
+ * proiettabile (dietro la camera) o la matrice e' degenere, -1 = argomenti o
+ * buffer non validi. In caso 1/-1 out() non viene toccato. */
+
+int ofx_gfx_project(const double* m, int64_t m_n, const double* p, int64_t p_n,
+                    double vw, double vh, double* out, int64_t out_n)
+{
+    gm_vec3 s;
+    int r;
+    if (!m || !p || !out_ok(out, out_n, 3)) return -1;
+    r = gm_mat4_project(mat4_in(m), v3(p), vw, vh, &s);
+    if (r != 1) return (r < 0) ? -1 : 1;
+    v3_out(s, out);
+    return 0;
+}
+
+int ofx_gfx_unproject(const double* m, int64_t m_n, const double* screen, int64_t screen_n,
+                      double vw, double vh, double* out, int64_t out_n)
+{
+    gm_vec3 w;
+    int r;
+    if (!m || !screen || !out_ok(out, out_n, 3)) return -1;
+    r = gm_mat4_unproject(mat4_in(m), v3(screen), vw, vh, &w);
+    if (r != 1) return (r < 0) ? -1 : 1;
+    v3_out(w, out);
+    return 0;
+}
+
+int ofx_gfx_extract_euler(const double* m, int64_t m_n, double* out, int64_t out_n)
+{
+    gm_real y, p, r;
+    if (!m || !out_ok(out, out_n, 3)) return -1;
+    if (!gm_mat4_extract_euler(mat4_in(m), &y, &p, &r)) return 1;
+    out[0] = y; out[1] = p; out[2] = r;
+    return 0;
+}
+
+int ofx_gfx_sphere_from_aabb(const double* a, int64_t a_n, double* out, int64_t out_n)
+{
+    gm_sphere s;
+    if (!a || !out_ok(out, out_n, 4)) return -1;
+    s = gm_sphere_from_aabb(box_in(a));
+    out[0] = s.center.x; out[1] = s.center.y; out[2] = s.center.z; out[3] = s.radius;
+    return 0;
+}
+
+int ofx_gfx_sphere_from_points(const double* pts, int64_t pts_n, double* out, int64_t out_n)
+{
+    gm_sphere s;
+    gm_vec3* v;
+    int n;
+    if (!pts || !out_ok(out, out_n, 4) || pts_n < 3) return -1;
+    n = (int)(pts_n / 3);
+    v = (gm_vec3*)malloc(sizeof(gm_vec3) * (size_t)n);
+    if (!v) return -1;
+    for (int i = 0; i < n; i++) v[i] = v3(pts + 3 * i);
+    s = gm_sphere_from_points(v, n);
+    free(v);
+    out[0] = s.center.x; out[1] = s.center.y; out[2] = s.center.z; out[3] = s.radius;
+    return 0;
+}
