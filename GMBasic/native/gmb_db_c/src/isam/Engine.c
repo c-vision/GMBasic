@@ -5008,6 +5008,7 @@ struct Engine {
     IsamIndexDefinition ownedSecs[15];
     int ownsSchema;
     int txDepth;
+    int durability; /* 0 = Full (fsync a ogni scrittura), 1 = Buffered (solo fflush) */
     int fileLocked;
     int recLocked;
     int64_t recLockOffset;
@@ -5015,6 +5016,7 @@ struct Engine {
 
 static int engine_step(Engine* self, int direction);
 IsamFileHandle* Engine_GetHandle(Engine* self) { return self ? self->handle : NULL; }
+int64_t Engine_GetCurrentOffset(Engine* self) { return self ? self->currentOffset : -1; }
 BPlusTreeManager* Engine_GetPrimaryIndex(Engine* self) { return self ? self->primary : NULL; }
 
 static int engine_evaluate_filter(Engine* self);
@@ -5214,6 +5216,7 @@ Engine* Engine_Open(const char* filePath, const IsamSchema* schema)
     self = (Engine*)calloc(1, sizeof(*self));
     if (!self) return NULL;
     self->recLockOffset = -1;
+    self->durability = 1; /* default Buffered: fflush per scrittura, fsync a commit/chiusura */
     if (!schemaUsed) {
         if (engine_load_schema_file(filePath, &self->ownedSchema, self->ownedFields, 64,
                                     self->ownedSecs, 15) != GMB_DB_OK) {
@@ -5285,7 +5288,9 @@ int Engine_Commit(Engine* self)
     if (!self || !self->handle || self->txDepth <= 0) return GMB_DB_ERR;
     self->txDepth--;
     if (self->txDepth == 0) {
-        if (IsamFileHandle_Flush(self->handle) != GMB_DB_OK) return GMB_DB_ERR;
+        /* fsync REALE prima di dichiarare il commit: il log di undo viene rimosso
+         * solo dopo che i dati sono su disco. */
+        if (IsamFileHandle_FlushDurability(self->handle) != GMB_DB_OK) return GMB_DB_ERR;
         return IsamFileHandle_CommitTransaction(self->handle);
     }
     return GMB_DB_OK;
@@ -5300,6 +5305,24 @@ void Engine_Rollback(Engine* self)
     Engine_Reindex(self);
 }
 
+int Engine_SetDurabilityMode(Engine* self, int mode)
+{
+    if (!self || mode < 0 || mode > 1) return GMB_DB_ARG;
+    self->durability = mode;
+    return GMB_DB_OK;
+}
+
+int Engine_GetDurabilityMode(const Engine* self)
+{
+    return self ? self->durability : -1;
+}
+
+int Engine_FlushDurability(Engine* self)
+{
+    if (!self || !self->handle) return GMB_DB_ERR;
+    return IsamFileHandle_FlushDurability(self->handle);
+}
+
 int Engine_HasActiveTransaction(const Engine* self)
 {
     return self && self->txDepth > 0;
@@ -5308,6 +5331,9 @@ int Engine_HasActiveTransaction(const Engine* self)
 static int engine_maybe_flush(Engine* self)
 {
     if (Engine_HasActiveTransaction(self)) return GMB_DB_OK;
+    /* Full: fsync a ogni scrittura (durabile anche su blackout, ~100-1000 scritture/s).
+     * Buffered: fflush (veloce); commit, chiusura e FLUSHDURABILITY fanno fsync. */
+    if (self->durability == 0) return IsamFileHandle_FlushDurability(self->handle);
     return IsamFileHandle_Flush(self->handle);
 }
 
@@ -5732,6 +5758,14 @@ int Engine_SeekText(Engine* self, const char* text)
     rc = Engine_Seek(self, key, keyLen);
     free(key);
     return rc;
+}
+
+int Engine_IsDeletedCurrent(Engine* self)
+{
+    RecordMetadata m;
+    if (!self || self->currentOffset < 0) return 0;
+    if (IsamFileHandle_ReadRecordMetadata(self->handle, self->currentOffset, &m) != GMB_DB_OK) return 0;
+    return m.Status == Config_RecordStatusDeleted;
 }
 
 int Engine_GetCurrent(Engine* self, IsamFieldValue* fields, int fieldCount, RecordMetadata* meta)
@@ -6206,7 +6240,10 @@ int Engine_DeleteCurrent(Engine* self)
     engine_repl_emit(self, ReplicationOp_Delete, NULL, 0);
 
 done:
-    self->currentOffset = -1;
+    /* Il cursore RESTA sul record (semantica xBase: DELETE marca, RECALL smarca il
+     * record corrente). Prima si azzerava currentOffset e `ISAM RECALL` diventava un
+     * no-op silenzioso: il record cancellato non tornava attivo. La versione di
+     * lettura va invalidata (il record è cambiato), non la posizione. */
     self->lastReadVersion = -1;
     return rc;
 }
@@ -6261,6 +6298,8 @@ int Engine_Pack(Engine* self)
 {
     char orig[1024];
     char tmp[1040];
+    char savedFilter[512];
+    BPlusTreeManager* savedActive;
     const IsamSchema* schema;
     Engine* packed;
     IsamFieldValue* fields;
@@ -6268,6 +6307,14 @@ int Engine_Pack(Engine* self)
     int n, keyLen;
 
     if (!self || !self->handle || !self->handle->Schema) return GMB_DB_ERR;
+    /* PACK opera su TUTTA la tabella: (a) il SET FILTER attivo non deve limitare i
+     * record copiati (i non filtrati verrebbero ELIMINATI); (b) la copia deve scorrere
+     * il PRIMARIO, non l'indice ATTIVO (con un secondary in SET ORDER si copiavano solo
+     * i record raggiungibili da quell'indice, perdendone alcuni: DbIsamFullTests). */
+    snprintf(savedFilter, sizeof(savedFilter), "%s", self->filterExpr);
+    self->filterExpr[0] = 0;
+    savedActive = self->active;
+    self->active = self->primary;
     schema = self->handle->Schema;
     n = schema->FieldCount;
     keyLen = schema->PrimaryKey.KeyLength;
@@ -6324,9 +6371,15 @@ int Engine_Pack(Engine* self)
     self->eof = 1;
     self->bof = 1;
     self->handle->FoundFlag = 0;
+    /* NIENTE restore di savedActive: PACK ha distrutto e ricreato i secondari, il
+     * puntatore salvato sarebbe dangling (crash VM/C). L'ordine attivo torna il
+     * primario, come già faceva il motore. */
+    snprintf(self->filterExpr, sizeof(self->filterExpr), "%s", savedFilter);
     return GMB_DB_OK;
 
 fail:
+    self->active = savedActive;
+    snprintf(self->filterExpr, sizeof(self->filterExpr), "%s", savedFilter);
     engine_free_fields(fields, n);
     if (packed) Engine_Dispose(packed);
     unlink(tmp);
@@ -6379,6 +6432,9 @@ int Engine_Reindex(Engine* self)
         if (BPlusTreeManager_Insert(self->primary, key, keyLen, off) != GMB_DB_OK) goto done;
         if (engine_secondary_mutate(self, fields, off, 0) != GMB_DB_OK) goto done;
     }
+    /* Con il flush per-pagina rimosso (costava ~10 us per pagina), il flush a fine
+     * operazione lo fa qui: REINDEX ricostruisce l'intero albero. */
+    if (engine_maybe_flush(self) != GMB_DB_OK) goto done;
     rc = GMB_DB_OK;
 done:
     free(recBuf);
@@ -7176,7 +7232,17 @@ int Engine_SelfCheck(void)
     }
     if (Engine_DeleteCurrent(e) != GMB_DB_OK) { Engine_Dispose(e); return -80; }
     if (Engine_GetTotalRecordCount(e) != 4) { Engine_Dispose(e); return -81; }
-    if (Engine_GetCurrent(e, vals, 2, NULL) == GMB_DB_OK) { Engine_Dispose(e); return -82; }
+    /* DELETE e' SOFT e il cursore RESTA sul record (semantica xBase: RECALL smarca il
+     * record corrente). Prima si pretendeva che GetCurrent fallisse: allineato alla
+     * semantica corrente e, in piu', si verifica lo stato Deleted e la chiave. */
+    memset(vals, 0, sizeof(vals));
+    memset(nameOut, 0, sizeof(nameOut));
+    vals[1].textOut = nameOut;
+    vals[1].textOutCap = (int)sizeof(nameOut);
+    if (Engine_GetCurrent(e, vals, 2, &meta) != GMB_DB_OK
+        || meta.Status != Config_RecordStatusDeleted || vals[0].i64 != 3) {
+        Engine_Dispose(e); return -82;
+    }
     if (Engine_SeekI64(e, 3) != GMB_DB_OK || !Engine_WasFound(e)) { Engine_Dispose(e); return -83; }
     memset(vals, 0, sizeof(vals));
     memset(nameOut, 0, sizeof(nameOut));
@@ -7450,7 +7516,11 @@ int Engine_SelfCheck(void)
             vals[1].text = nbuf;
             if (Engine_Append(e, vals, 2) != GMB_DB_OK) { Engine_Dispose(e); return -162; }
         }
-        if (Engine_SetFilter(e, "Name='N3'") != GMB_DB_OK) { Engine_Dispose(e); return -163; }
+        /* Doppi apici: nel linguaggio BASIC l'apice singolo apre un COMMENTO (e nel
+         * frammento EVAL si mangerebbe la chiusura del wrapper, facendo comparire un
+         * parametro-spazzatura e un filtro sempre falso). La sintassi canonica dei
+         * filtri e' quella dei sample: Citta = "Roma". */
+        if (Engine_SetFilter(e, "Name=\"N3\"") != GMB_DB_OK) { Engine_Dispose(e); return -163; }
         if (Engine_LastFilterUsedSeekPushdown(e)) { Engine_Dispose(e); return -164; }
         memset(vals, 0, sizeof(vals));
         memset(nameOut, 0, sizeof(nameOut));
@@ -7470,7 +7540,7 @@ int Engine_SelfCheck(void)
             Engine_Dispose(e); return -169;
         }
         if (Engine_SetOrder(e, "Name") != GMB_DB_OK) { Engine_Dispose(e); return -170; }
-        if (Engine_SetFilter(e, "Name='N3'") != GMB_DB_OK) { Engine_Dispose(e); return -171; }
+        if (Engine_SetFilter(e, "Name=\"N3\"") != GMB_DB_OK) { Engine_Dispose(e); return -171; }
         if (!Engine_LastFilterUsedSeekPushdown(e)) { Engine_Dispose(e); return -172; }
         memset(vals, 0, sizeof(vals));
         memset(nameOut, 0, sizeof(nameOut));
@@ -7489,9 +7559,9 @@ int Engine_SelfCheck(void)
         if (Engine_IsEof(e) || Engine_GetCurrent(e, vals, 2, NULL) != GMB_DB_OK || vals[0].i64 != 3) {
             Engine_Dispose(e); return -177;
         }
-        if (Engine_SetFilter(e, "Name='ZZ'") != GMB_DB_OK) { Engine_Dispose(e); return -178; }
+        if (Engine_SetFilter(e, "Name=\"ZZ\"") != GMB_DB_OK) { Engine_Dispose(e); return -178; }
         if (!Engine_IsEof(e)) { Engine_Dispose(e); return -179; }
-        if (Engine_SetFilter(e, "Name='N3' OR Id=1") != GMB_DB_OK) { Engine_Dispose(e); return -180; }
+        if (Engine_SetFilter(e, "Name=\"N3\" OR Id=1") != GMB_DB_OK) { Engine_Dispose(e); return -180; }
         if (Engine_LastFilterUsedSeekPushdown(e)) { Engine_Dispose(e); return -181; }
         memset(vals, 0, sizeof(vals));
         memset(nameOut, 0, sizeof(nameOut));

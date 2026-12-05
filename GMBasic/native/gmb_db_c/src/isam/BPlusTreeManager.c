@@ -1992,6 +1992,9 @@ struct BPlusTreeManager {
     int64_t rootNodeOffset;
     IsamLruCache* nodeCache;
     pthread_mutex_t syncRoot;
+    /* Cache dell'ULTIMA foglia localizzata (vedi bplus_locate_record): la scansione
+     * sequenziale (GO TOP + SKIP) chiede la posizione per OGNI record. */
+    int64_t lastLocatedLeaf;
 };
 
 static BPlusNode* BPlusNode_New(int isLeaf)
@@ -2240,9 +2243,13 @@ static int64_t BPlusTreeManager_SaveNode(BPlusTreeManager* self, BPlusNode* node
     memcpy(page, b.p, (size_t)b.n);
     free(b.p);
     IsamPageChecksum_WriteChecksum(page, BPlusPage_Size);
+    if (self->handle && IsamUndoLog_Log(self->handle, node->NodeOffset, BPlusPage_Size) != GMB_DB_OK)
+        return -1;
     fseek(self->fs, (long)node->NodeOffset, SEEK_SET);
     if (fwrite(page, 1, BPlusPage_Size, self->fs) != BPlusPage_Size) return -1;
-    fflush(self->fs);
+    /* NIENTE fflush per pagina: ogni insert scrive 2-3 pagine (primario+secondari)
+     * e un fflush per pagina costava ~10 us a testa. Il flush lo fa l'engine a fine
+     * operazione (engine_maybe_flush) o la chiusura; il commit fa fsync. */
     IsamLruCache_AddOrUpdate(self->nodeCache, (uint64_t)node->NodeOffset, node);
     return node->NodeOffset;
 }
@@ -2275,6 +2282,15 @@ static BPlusInsertResult BPlusLeaf_SplitAndPromote(BPlusTreeManager* self, BPlus
         sibling->RecCounts[i] = leaf->RecCounts[src];
     }
     sibling->KeyCount = right;
+    /* La foglia SINISTRA non deve conservare i puntatori (Keys/Recs) copiati nel
+     * sibling: lo slot splitIndex verrebbe riusato dal prossimo insert e
+     * SOVRASCRIVEREBBE il primo elemento del sibling (stessi puntatori). */
+    for (i = splitIndex; i < leaf->KeyCount; i++) {
+        leaf->Keys[i] = NULL;
+        leaf->KeyLens[i] = 0;
+        leaf->Recs[i] = NULL;
+        leaf->RecCounts[i] = 0;
+    }
     leaf->KeyCount = splitIndex;
     if (leaf->NodeOffset <= 0) BPlusTreeManager_SaveNode(self, leaf);
     sibling->NextLeafOffset = originalNext;
@@ -2467,6 +2483,7 @@ BPlusTreeManager* BPlusTreeManager_New(const char* filePath, int keyLength, int 
     self->Unique = isUnique;
     self->ownsFile = 1;
     self->secondarySlot = -1;
+    self->lastLocatedLeaf = -1;
     self->nodeCache = IsamLruCache_New();
     pthread_mutex_init(&self->syncRoot, NULL);
     self->fs = fopen(filePath, "rb+");
@@ -2495,6 +2512,7 @@ BPlusTreeManager* BPlusTreeManager_NewOnHandleAt(IsamFileHandle* handle, int key
     self->Unique = isUnique;
     self->ownsFile = 0;
     self->secondarySlot = secondarySlot;
+    self->lastLocatedLeaf = -1;
     self->nodeCache = IsamLruCache_New();
     pthread_mutex_init(&self->syncRoot, NULL);
     if (secondarySlot >= 0 && secondarySlot < 15)
@@ -2643,6 +2661,7 @@ int BPlusTreeManager_InsertManyAppendOrdered(BPlusTreeManager* self,
     if (!self || n < 0) return GMB_DB_ERR;
     if (n == 0) return GMB_DB_OK;
     pthread_mutex_lock(&self->syncRoot);
+    self->lastLocatedLeaf = -1;
     if (self->rootNodeOffset == -1) { leaf = BPlusNode_New(1); }
     else {
         leaf = BPlusTreeManager_FindLastLeaf(self);
@@ -2678,6 +2697,8 @@ int BPlusTreeManager_Insert(BPlusTreeManager* self, const uint8_t* key, int keyL
 {
     BPlusInsertResult result;
     pthread_mutex_lock(&self->syncRoot);
+    /* Cache del cursore: un insert può cambiare la foglia (split) o la sua posizione. */
+    self->lastLocatedLeaf = -1;
     if (self->rootNodeOffset == -1) {
         BPlusNode* root = BPlusNode_New(1);
         BPlusLeaf_Insert(self, root, key, keyLen, recordOffset);
@@ -2993,9 +3014,38 @@ static int bplus_find_offset_in_leaf(const BPlusNode* leaf, int64_t recOff, int*
 static BPlusNode* bplus_locate_record(BPlusTreeManager* self, int64_t recOff, int* keyIndex, int* offIndex)
 {
     /* ponytail: C# FindRecordPosition ricalcola la chiave via evaluator; scan foglie per offset. */
-    BPlusNode* leaf = BPlusTreeManager_FindFirstLeaf(self);
+    BPlusNode* leaf;
+    int ki, oi;
+    /* HIT sulla foglia dell'ultima localizzazione. GO TOP + SKIP chiedono la posizione
+     * per OGNI record e la ricerca ripartiva sempre dalla PRIMA foglia: O(n²) sulla
+     * scansione (20.000 record = 27 s, 732 righe/s). Nello SKIP sequenziale il record
+     * successivo è quasi sempre nella stessa foglia (nodo in LRU, nessun I/O). */
+    if (self->lastLocatedLeaf >= 0) {
+        leaf = BPlusTreeManager_LoadNode(self, self->lastLocatedLeaf);
+        if (leaf && bplus_find_offset_in_leaf(leaf, recOff, &ki, &oi)) {
+            if (keyIndex) *keyIndex = ki;
+            if (offIndex) *offIndex = oi;
+            return leaf;
+        }
+        /* Attraversamento sequenziale: il record successivo è quasi sempre nella foglia
+         * SUCCESSIVA. Senza questo controllo il miss riparte dalla PRIMA foglia (O(L) per
+         * ogni cambio di foglia → scansione O(n·L)). */
+        if (leaf && leaf->NextLeafOffset >= 0) {
+            BPlusNode* nx = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
+            if (nx && bplus_find_offset_in_leaf(nx, recOff, &ki, &oi)) {
+                self->lastLocatedLeaf = nx->NodeOffset;
+                if (keyIndex) *keyIndex = ki;
+                if (offIndex) *offIndex = oi;
+                return nx;
+            }
+        }
+    }
+    leaf = BPlusTreeManager_FindFirstLeaf(self);
     while (leaf) {
-        if (bplus_find_offset_in_leaf(leaf, recOff, keyIndex, offIndex)) return leaf;
+        if (bplus_find_offset_in_leaf(leaf, recOff, keyIndex, offIndex)) {
+            self->lastLocatedLeaf = leaf->NodeOffset;
+            return leaf;
+        }
         if (leaf->NextLeafOffset < 0) return NULL;
         leaf = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
     }
@@ -3011,6 +3061,17 @@ static int64_t bplus_step_from(BPlusTreeManager* self, BPlusNode* leaf, int keyI
             offIndex = 0;
             if (keyIndex >= leaf->KeyCount) {
                 if (leaf->NextLeafOffset < 0) return -1;
+                {
+                    /* GUARDIA: la foglia successiva deve iniziare con una chiave MAGGIORE
+                     * dell'ultima della foglia corrente. Una catena non ordinata (bug noto
+                     * >100k record, vedi TODO) farebbe "girare" la scansione all'infinito
+                     * o sommare record già letti: meglio fermarsi (EOF) che mentire. */
+                    BPlusNode* nx = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
+                    if (nx && nx->KeyCount > 0 && leaf->KeyCount > 0 &&
+                        ByteArrayComparer_Compare(leaf->Keys[leaf->KeyCount - 1], leaf->KeyLens[leaf->KeyCount - 1],
+                                                  nx->Keys[0], nx->KeyLens[0]) >= 0)
+                        return -1;
+                }
                 leaf = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
                 if (!leaf || leaf->KeyCount <= 0) return -1;
                 keyIndex = 0;
@@ -3098,6 +3159,10 @@ static int BPlusLeaf_Remove(BPlusNode* leaf, const uint8_t* key, int keyLen, int
                 leaf->Recs[k] = leaf->Recs[k + 1];
                 leaf->RecCounts[k] = leaf->RecCounts[k + 1];
             }
+            leaf->Keys[leaf->KeyCount - 1] = NULL;
+            leaf->KeyLens[leaf->KeyCount - 1] = 0;
+            leaf->Recs[leaf->KeyCount - 1] = NULL;
+            leaf->RecCounts[leaf->KeyCount - 1] = 0;
             leaf->KeyCount--;
         }
         return 1;
@@ -3108,6 +3173,7 @@ static int BPlusLeaf_Remove(BPlusNode* leaf, const uint8_t* key, int keyLen, int
 static void BPlusTreeManager_AddPageToFreeList(BPlusTreeManager* self, int64_t pageOffset)
 {
     IsamFileHeader h;
+    if (self) self->lastLocatedLeaf = -1; /* la pagina può essere riusata per un'altra foglia */
     uint8_t page[BPlusPage_Size];
     int i;
     if (pageOffset < 0) return;
@@ -3116,11 +3182,11 @@ static void BPlusTreeManager_AddPageToFreeList(BPlusTreeManager* self, int64_t p
     for (i = 0; i < 8; i++)
         page[i] = (uint8_t)((uint64_t)h.PageFreeListHeadOffset >> (8 * i));
     page[8] = 0xFE;
+    if (self->handle) IsamUndoLog_Log(self->handle, pageOffset, BPlusPage_Size);
     fseek(self->fs, (long)pageOffset, SEEK_SET);
     fwrite(page, 1, BPlusPage_Size, self->fs);
     h.PageFreeListHeadOffset = pageOffset;
     BPlusTreeManager_WriteHeader(self, &h);
-    fflush(self->fs);
     IsamLruCache_Remove(self->nodeCache, (uint64_t)pageOffset);
 }
 
@@ -3347,6 +3413,7 @@ int BPlusTreeManager_Delete(BPlusTreeManager* self, const uint8_t* key, int keyL
     BPlusNode* rootPage;
     if (!self || !key) return GMB_DB_ERR;
     pthread_mutex_lock(&self->syncRoot);
+    self->lastLocatedLeaf = -1; /* merge/rebalance possono spostare le voci */
     if (self->rootNodeOffset == -1) {
         pthread_mutex_unlock(&self->syncRoot);
         return GMB_DB_OK;
@@ -3382,6 +3449,7 @@ static void bplus_add_tree_pages(BPlusTreeManager* self, int64_t pageOffset)
 void BPlusTreeManager_AddTreeToFreeList(BPlusTreeManager* self)
 {
     if (!self || self->rootNodeOffset < 0) return;
+    self->lastLocatedLeaf = -1;
     bplus_add_tree_pages(self, self->rootNodeOffset);
     self->rootNodeOffset = -1;
     IsamLruCache_Clear(self->nodeCache);
@@ -3391,6 +3459,7 @@ void BPlusTreeManager_ReloadRootFromHeader(BPlusTreeManager* self)
 {
     int64_t r;
     if (!self || !self->handle) return;
+    self->lastLocatedLeaf = -1;
     if (self->secondarySlot >= 0 && self->secondarySlot < 15)
         r = self->handle->Header.SecondaryIndexRootOffsets[self->secondarySlot];
     else
@@ -3398,34 +3467,82 @@ void BPlusTreeManager_ReloadRootFromHeader(BPlusTreeManager* self)
     self->rootNodeOffset = (r == 0) ? -1 : r;
 }
 
+/* Set di offset (open addressing) per la riparazione dopo lo spostamento dell'heap:
+ * prima la BFS usava queue[1024]/seen[1024] FISSI e oltre 1024 pagine (≈98k record)
+ * smetteva di visitare le pagine in eccesso, lasciandone i NextLeafOffset/Children/
+ * Recs ai VECCHI offset: la catena delle foglie puntava a pagine pre-relocation
+ * (bug deterministico >~98k record, scansione che "gira"). */
+typedef struct { int64_t* keys; uint8_t* used; size_t cap, n; } ptrset_t;
+
+static int ptrset_init(ptrset_t* s, size_t cap)
+{
+    size_t c = 64;
+    while (c < cap * 2) c <<= 1;
+    s->keys = (int64_t*)malloc(c * sizeof(int64_t));
+    s->used = (uint8_t*)calloc(c, 1);
+    s->cap = c;
+    s->n = 0;
+    return s->keys && s->used;
+}
+static void ptrset_free(ptrset_t* s) { free(s->keys); free(s->used); s->keys = NULL; s->used = NULL; s->cap = s->n = 0; }
+static int ptrset_add(ptrset_t* s, int64_t k)
+{
+    size_t mask = s->cap - 1, i;
+    if ((s->n + 1) * 10 >= s->cap * 7) { /* grow al 70% */
+        ptrset_t g;
+        size_t j;
+        if (!ptrset_init(&g, s->cap)) return 0;
+        for (j = 0; j < s->cap; j++)
+            if (s->used[j]) ptrset_add(&g, s->keys[j]);
+        ptrset_free(s);
+        *s = g;
+        mask = s->cap - 1;
+    }
+    i = (size_t)((uint64_t)k * 11400714819323198485ull) & mask;
+    while (s->used[i]) {
+        if (s->keys[i] == k) return 0; /* già presente */
+        i = (i + 1) & mask;
+    }
+    s->used[i] = 1;
+    s->keys[i] = k;
+    s->n++;
+    return 1;
+}
+
 int BPlusTreeManager_RepairPointersAfterHeapMove(BPlusTreeManager* self,
                                                  int64_t heapStart, int64_t heapEnd, int64_t delta)
 {
-    int64_t queue[1024];
-    int64_t seen[1024];
-    int qh = 0, qt = 0, nseen = 0;
-    if (!self) return GMB_DB_ERR;
+    int64_t* queue = NULL;
+    size_t qcap = 0, qn = 0, qh = 0;
+    ptrset_t seen;
+    int rc = GMB_DB_OK;
+    if (!self || delta == 0 || heapEnd <= heapStart) return GMB_DB_OK;
     IsamLruCache_Clear(self->nodeCache);
+    self->lastLocatedLeaf = -1; /* l'offset memorizzato non è più valido dopo lo spostamento */
     if (self->rootNodeOffset < 0) return GMB_DB_OK;
-    queue[qt++] = self->rootNodeOffset;
-    while (qh < qt) {
+    if (!ptrset_init(&seen, 64)) return GMB_DB_ERR;
+    qcap = 64;
+    queue = (int64_t*)malloc(qcap * sizeof(int64_t));
+    if (!queue) { ptrset_free(&seen); return GMB_DB_ERR; }
+    if (ptrset_add(&seen, self->rootNodeOffset)) queue[qn++] = self->rootNodeOffset;
+    while (qh < qn) {
         int64_t off = queue[qh++];
-        BPlusNode* node;
-        int s, dup = 0, i;
-        for (s = 0; s < nseen; s++) {
-            if (seen[s] == off) { dup = 1; break; }
-        }
-        if (dup) continue;
-        if (nseen < 1024) seen[nseen++] = off;
-        node = BPlusTreeManager_LoadNode(self, off);
+        BPlusNode* node = BPlusTreeManager_LoadNode(self, off);
+        int i;
         if (!node) continue;
         node->NodeOffset = off;
         if (!node->IsLeaf) {
             for (i = 0; i < node->ChildCount; i++) {
                 if (node->Children[i] >= heapStart && node->Children[i] < heapEnd)
                     node->Children[i] += delta;
-                if (node->Children[i] >= heapStart && qt < 1024)
-                    queue[qt++] = node->Children[i];
+                if (node->Children[i] >= heapStart && ptrset_add(&seen, node->Children[i])) {
+                    if (qn == qcap) {
+                        int64_t* nq = (int64_t*)realloc(queue, qcap * 2 * sizeof(int64_t));
+                        if (!nq) { rc = GMB_DB_ERR; goto done; }
+                        queue = nq; qcap *= 2;
+                    }
+                    queue[qn++] = node->Children[i];
+                }
             }
         } else {
             if (node->NextLeafOffset >= heapStart && node->NextLeafOffset < heapEnd)
@@ -3439,12 +3556,21 @@ int BPlusTreeManager_RepairPointersAfterHeapMove(BPlusTreeManager* self,
                         node->Recs[i][r] += delta;
                 }
             }
-            if (node->NextLeafOffset >= heapStart && qt < 1024)
-                queue[qt++] = node->NextLeafOffset;
+            if (node->NextLeafOffset >= heapStart && ptrset_add(&seen, node->NextLeafOffset)) {
+                if (qn == qcap) {
+                    int64_t* nq = (int64_t*)realloc(queue, qcap * 2 * sizeof(int64_t));
+                    if (!nq) { rc = GMB_DB_ERR; goto done; }
+                    queue = nq; qcap *= 2;
+                }
+                queue[qn++] = node->NextLeafOffset;
+            }
         }
         BPlusTreeManager_SaveNode(self, node);
     }
-    return GMB_DB_OK;
+done:
+    free(queue);
+    ptrset_free(&seen);
+    return rc;
 }
 
 

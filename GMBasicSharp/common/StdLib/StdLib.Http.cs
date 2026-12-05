@@ -4,7 +4,7 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Http — namespace 'HTTP'
- * 8 funzioni | 6 comandi | 12 tipi | 0 costanti
+ * 3 funzioni builtin + 5 FFI in http.inc | 6 comandi | 12 tipi | 0 costanti
  *
  * FUNZIONI (8):
  *   DELETE
@@ -59,9 +59,10 @@ public sealed partial class StdLib
         RegisterCommand(TokenKind.Http, "HTTP", namespaceName, Parser.ParseHttpStatement);
         RegisterCommand(TokenKind.Fetch, "FETCH", namespaceName, Parser.ParseFetchStatement);
 
-        
-        
-
+        // GET/POST/PUT/DELETE/SAFEFILENAME sono FFI in shared/include/http.inc
+        // (client HTTP e upload security sul motore C, `ofx_http_*` in libgmb_bsp).
+        // Restano builtin FETCH (ritorna FetchResult), SESSIONCREATE (store di sessione
+        // del server managed) e DETECTCONTENTTYPE (parametro ANY).
         var procedures = new ProcedureDefinition[]
         {
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.Fetch, "FETCH"),
@@ -70,32 +71,7 @@ public sealed partial class StdLib
                 new Parameter(-1, T(TokenKind.Identifier, "options"), new HttpOptionsType(), optionalFlag, null, false)
             ], new FetchResultType(), TokenKind.Fetch),
 
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.HttpGet, "GET"),
-                [new Parameter(-1, T(TokenKind.Identifier, "url"), new StringType(), noFlags, null, false)],
-                new StringType(), TokenKind.HttpGet),
-
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.HttpPost, "POST"),
-                [
-                    new Parameter(-1, T(TokenKind.Identifier, "url"), new StringType(), noFlags, null, false),
-                    new Parameter(-1, T(TokenKind.Identifier, "body"), new StringType(), optionalFlag, null, false),
-                    new Parameter(-1, T(TokenKind.Identifier, "contentType"), new StringType(), optionalFlag, null, false)
-                ], new StringType(), TokenKind.HttpPost),
-
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.HttpPut, "PUT"),
-                [
-                    new Parameter(-1, T(TokenKind.Identifier, "url"), new StringType(), noFlags, null, false),
-                    new Parameter(-1, T(TokenKind.Identifier, "body"), new StringType(), optionalFlag, null, false),
-                    new Parameter(-1, T(TokenKind.Identifier, "contentType"), new StringType(), optionalFlag, null, false)
-                ], new StringType(), TokenKind.HttpPut),
-
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.HttpDelete, "DELETE"),
-                [new Parameter(-1, T(TokenKind.Identifier, "url"), new StringType(), noFlags, null, false)],
-                new StringType(), TokenKind.HttpDelete),
-
-            // Upload security (2026-09-02): nomi file sicuri + sniff magic-number.
-            new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SafeFileName, "SAFEFILENAME"),
-                [new Parameter(-1, T(TokenKind.Identifier, "fileName"), new StringType(), noFlags, null, false)],
-                new StringType(), TokenKind.SafeFileName, ExecutionKind: NativeExecutionKind.Pure),
+            // Upload security: sniff magic-number (SAFEFILENAME è FFI in http.inc).
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.DetectContentType, "DETECTCONTENTTYPE"),
                 [new Parameter(-1, T(TokenKind.Identifier, "data"), new InferredType(), noFlags, null, false)],
                 new StringType(), TokenKind.DetectContentType, ExecutionKind: NativeExecutionKind.Pure),

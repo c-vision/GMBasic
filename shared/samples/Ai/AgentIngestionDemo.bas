@@ -24,6 +24,10 @@ SUB Main()
     '    oppure la C# IngestionBridge. Qui dimostriamo AI.VECTOR (già wired).
     DIM docPath$ AS STRING
     docPath$ = "work/note_ingestion.txt"
+    ' La cartella degli artefatti del sample non esiste nel checkout: senza MKDIR
+    ' OPEN fallisce e su IL PRINT #1 solleva "Handle file non valido" (le gambe C
+    ' proseguono in silenzio → output divergente). Stessa cura di vectordb_all.
+    MKDIR "work"
     OPEN docPath$ FOR OUTPUT AS #1
     PRINT #1, "Il calcolo del Value at Risk usa la distribuzione dei rendimenti del portafoglio."
     PRINT #1, "La GPM e' l'unico esecutore del codice BASIC concorrente."

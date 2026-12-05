@@ -570,6 +570,20 @@ else
   find "$RT_CACHE_DIR" -maxdepth 1 -name 'librt.*.a' -mmin +180 -delete 2>/dev/null || true
   RT_LIB="$RT_CACHE"
 fi
+# Rifondazione "C unico motore": se la core CONDIVISA esiste per il RID, il test la linka
+# (una sola istanza con le dylib FFI: provider/RAG condivisi). La gamba A/B continua a
+# testare il SAMPLE compilato da cc/zcc; il runtime è la stessa istanza condivisa. Fallback
+# all'archivio per-compilatore se la shared non c'è.
+SHARED_RT_FLAGS=""
+USE_SHARED_RT=0
+_MONO_RT="$(cd "$ROOT/.." && pwd)"
+if [ "$RID" = "$HOST_RID" ]; then _SRT_DIR="$ROOT/build/libs/$RID"; else _SRT_DIR="$_MONO_RT/build/libs/$RID"; fi
+SHARED_RT_LIB=""
+if [ -f "$_SRT_DIR/libgmb_runtime_core.$LS_DYLIBEXT" ]; then
+  SHARED_RT_FLAGS="-L$_SRT_DIR -lgmb_runtime_core -Wl,-rpath,$_SRT_DIR"
+  SHARED_RT_LIB="$_SRT_DIR/libgmb_runtime_core.$LS_DYLIBEXT"
+  USE_SHARED_RT=1
+fi
 # I MiniTest cambiano posto fra i due repository: nella radice di GMBasic in quello originale,
 # in `shared/minitests` nel monorepo (fratello di `GMBasic/`). Si prende il primo che esiste,
 # così lo STESSO script vale in entrambi senza flag. GMB_MINI_ROOT forza una radice diversa.
@@ -715,6 +729,19 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # (native/gmb_db_c + libgmb_db): include e libreria vanno aggiunti qui (i sample DB
   # fallivano con "call to undeclared function gmb_db_dbf_*").
   DB_LIB="$ROOT/native/gmb_db_c/build/libgmb_db.a"
+  # DB: una sola istanza per processo. Se la SHARED esiste, il runner linka
+  # `-lgmb_db` (stessa dylib dei comandi e delle FFI `ofx_ledger_*`); fallback
+  # all'archivio statico per build vecchie/RID senza dylib.
+  DB_DYLIB="$ROOT/build/libs/$RID/libgmb_db.$LS_DYLIBEXT"
+  if [ ! -f "$DB_DYLIB" ]; then
+    cmake --build "$ROOT/native/gmb_db_c/build" --target gmb_db_shared -j4 >/dev/null 2>&1 || true
+  fi
+  DB_LINK=()
+  if [ -f "$DB_DYLIB" ]; then
+    DB_LINK=(-L"${DB_DYLIB%/*}" -lgmb_db -Wl,-rpath,"${DB_DYLIB%/*}")
+  else
+    DB_LINK=("$DB_LIB")
+  fi
   DB_INC="-I$ROOT/native/gmb_db_c/include -I$ROOT/native/gmb_torch/include -I$ROOT/native/gmb_doc_c/include"
   # F2 multimodale (2026-09-11): AI.DOCFIELDS/DOCEXTRACT emettono gmb_docfields_json/
   # gmb_docextract_json che chiamano gmb_doc_extract (gmb_doc_c, fuori da librt.a) —
@@ -801,7 +828,11 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
       EXPORT3D_FLAGS=($(sed 's/^/-Wl,-u,/' "$EXPORT3D_LIST"))
     fi
   fi
-  LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D "$RT_LIB" $AGENT $COMPILER "$DB_LIB" ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
+  if [ "$USE_SHARED_RT" = 1 ]; then
+    LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D $SHARED_RT_FLAGS $AGENT $COMPILER ${DB_LINK[@]+"${DB_LINK[@]}"} ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
+  else
+    LINK_IN=( ${TRAY_IN[@]+"${TRAY_IN[@]}"} $LIB3D "$RT_LIB" $AGENT $COMPILER ${DB_LINK[@]+"${DB_LINK[@]}"} ${LLM_STATIC[@]+"${LLM_STATIC[@]}"} $DOC_SRCS $TORCH_SRCS )
+  fi
   # GATE ORDINE (misurato il 13/11): la dylib del tray deve stare PRIMA di librt.a. Con lld
   # l'ordine è indifferente, con ld64 di Apple no: se l'archivio precede, il suo `gmb_tray.o` —
   # lo stub che risponde backend="none" — viene estratto al posto della dylib, e il MiniTest
@@ -825,7 +856,9 @@ for f in "$MINI"/**/*.bas "$MINI"/*.bas; do
   # precede `-lgmb_3d` il suo `gmb_scene_object` viene estratto al posto della dylib e le
   # scritture finiscono in una copia che le letture FFI non vedono (misurato il 29/11: la
   # gamba cc dava `v= 0` dove zig dava `v= 28`, con lo stesso sorgente C generato).
-  if [ -n "$LIB3D" ]; then
+  if [ "$USE_SHARED_RT" = 1 ]; then
+    :  # idem: niente archivio da precedere
+  elif [ -n "$LIB3D" ]; then
     d3_at=""; rt3_at=""; pos=0
     for a in "${LINK_IN[@]}"; do
       if [ "$a" = "-lgmb_3d" ] && [ -z "$d3_at" ]; then d3_at=$pos; fi

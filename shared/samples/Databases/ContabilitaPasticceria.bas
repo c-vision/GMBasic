@@ -75,7 +75,7 @@ SUB Main()
 
     ' ── 4. Lettura del libro ─────────────────────────────────────────────────
     PRINT "== 4. Piano dei conti =="
-    DIM conti() = LEDGER.ACCOUNTS(h)
+    DIM conti = LEDGER.ACCOUNTS(h)
     DIM i AS LONG
     FOR i = 0 TO LEN(conti) - 1
         PRINT "  - "; conti(i)

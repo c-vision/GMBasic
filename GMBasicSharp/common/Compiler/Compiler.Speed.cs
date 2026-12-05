@@ -115,7 +115,17 @@ public sealed partial class Compiler
     private void VisitSpeedUseStatement(SpeedUseStmt stmt)
     {
         // Argomenti base (6)
-        VisitExpression(stmt.TableName);            // 1. Nome della tabella (stringa)
+        // 1. Nome della TABELLA: come COSTANTE, non come espressione valutata. La VM/C legge
+        // gli argomenti stringa con `vm_entry_str`, che su un valore espressione/StringExpr
+        // restituiva "" → `SPEED USE "V" ... ALIAS V2` creava una tabella "V2" vuota invece
+        // di aprire "V" (le viste materializzate non si leggevano).
+        // Il nome può arrivare come letterale (`SPEED USE "V"`) o come identificatore
+        // (`SPEED USE V`): in entrambi i casi va spedito il TESTO. Con `VisitExpression`
+        // su un identificatore la VM riceveva una VARIABILE (inesistente → "") e finiva
+        // per usare l'alias come nome tabella.
+        if (stmt.TableName is StringExpr tsName) EmitConstant(tsName.Value);
+        else if (stmt.TableName is VariableExpr tvName) EmitConstant(tvName.NameCleaned.Lexeme);
+        else VisitExpression(stmt.TableName);
         EmitFileNumber(stmt.DatabaseReference);       // 2. Alias del database (come stringa)
         EmitConstant((double)stmt.TypeSymbolId);      // 3. ID del simbolo del tipo UDT (numero)
         EmitConstant(stmt.OriginalTypeName.Lexeme); // 4. Nome originale del tipo (stringa, per diagnostica)
@@ -223,7 +233,15 @@ public sealed partial class Compiler
     {
         EmitFileNumber(stmt.Alias);
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_GET); EmitByte((byte)1);
+        // La syscall lascia [valore, trovato(0/1)]: se NON c'è un record corrente (es. dopo
+        // un SEEK fallito) la destinazione non si tocca. Prima PCode la rendeva vuota,
+        // mentre IL/VM-C/C99Native la lasciavano com'era (divergenza di parità).
+        var skipAssign = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
         AssignVariable(stmt.Destination, isLet: false);
+        var skipDiscard = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
+        PatchJump(skipAssign);
+        EmitByte((byte)OpCode.OP_POP);
+        PatchJump(skipDiscard);
     }
 
     /// <summary>
@@ -274,8 +292,13 @@ public sealed partial class Compiler
         // l'oggetto Expr così com'è: OP_PUSH_CONST pusha qualunque valore .NET presente nella
         // constant pool, quindi funziona per un nodo AST tanto quanto per una stringa o un numero.
         EmitConstant(stmt.KeyExpression);
+        // Arg 4: lo STESSO campo in TESTO. La VM/C è un processo C: il nodo AST C#
+        // (OP_PUSH_CONST di un oggetto) non è interpretabile e `vm_entry_str` dava "",
+        // quindi l'indice veniva creato con l'espressione sbagliata (o non creato).
+        // PCode continua a usare l'AST (arg 3); il testo serve a VM/C.
+        EmitConstant(ExprPlain.From(stmt.KeyExpression));
 
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_INDEX); EmitByte((byte)3);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_INDEX); EmitByte((byte)4);
     }
 
     /// <summary>
@@ -313,9 +336,17 @@ public sealed partial class Compiler
             // dell'interno è il testo del filtro).
             VisitExpression(macroFilter.Expression);
         }
+        else if (stmt.Condition is StringExpr || stmt.Condition is VariableExpr)
+        {
+            // VALORE a runtime (letterale o variabile). Prima si pushava l'AST e con
+            // `SET FILTER TO <variabile>` il runtime usava il NOME della variabile come
+            // testo del filtro (nessuna riga passava).
+            VisitExpression(stmt.Condition);
+        }
         else if (stmt.Condition is not null)
         {
-            // Nodo AST grezzo, non code-ref — vedi commento in VisitSpeedCreateIndexStatement.
+            // Condizione non-stringa (`TO Saldo > 0`): TESTO sorgente dall'AST — non è
+            // valutabile al setup (i campi della tabella non sono variabili del programma).
             EmitConstant(stmt.Condition);
         }
         else
@@ -339,9 +370,15 @@ public sealed partial class Compiler
         }
         else EmitByte((byte)OpCode.OP_PUSH_NIL);
 
+        // Arg 3: lo STESSO campo in TESTO. La VM/C è un processo C e l'AST non è
+        // interpretabile: senza il testo l'espressione di SET RELATION veniva ignorata
+        // e le gambe C relazionavano per chiave di tabella del padre.
+        if (stmt.KeyExpression is not null) EmitConstant(ExprPlain.From(stmt.KeyExpression));
+        else EmitByte((byte)OpCode.OP_PUSH_NIL);
+
         if (stmt.ChildAlias is not null) EmitFileNumber(stmt.ChildAlias);
         else EmitByte((byte)OpCode.OP_PUSH_NIL);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_SET_RELATION); EmitByte((byte)3);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_SET_RELATION); EmitByte((byte)4);
     }
 
     // --- Comandi di Query ---
@@ -548,7 +585,27 @@ public sealed partial class Compiler
     /// </summary>
     private void VisitSpeedCreateViewStatement(SpeedCreateViewStmt stmt)
     {
-        // Arg 1: Nome della vista (stringa)
+        // Campi del TYPE di destinazione (`OF <Tipo>`), pushati per PRIMI come in
+        // SPEED SELECT: la VM/C ne ha bisogno per avvolgere le righe risultato con i
+        // SymbolId reali (`__m<sid>`) destinate alla clausola INTO.
+        var destFieldCount = 0;
+        if (_ctx != null && stmt.OriginalTypeName is { } destTok)
+        {
+            var destUdt = _ctx.GetAllUserDefinedTypes().FirstOrDefault(u =>
+                u.Name.Lexeme.Equals(destTok.Lexeme, StringComparison.OrdinalIgnoreCase));
+            if (destUdt != null)
+            {
+                destFieldCount = destUdt.Fields.Length;
+                foreach (var df in destUdt.Fields)
+                {
+                    EmitConstant(df.Name.Lexeme);
+                    EmitConstant((double)df.SymbolId);
+                }
+            }
+        }
+        EmitConstant((double)destFieldCount);
+
+        // Nome della vista (stringa)
         EmitConstant(stmt.OriginalViewName.Lexeme);
 
         EmitConstant((double)stmt.OfTypeSymbolId); // Passa l'ID del tipo
@@ -565,7 +622,11 @@ public sealed partial class Compiler
         var effectiveSelect = stmt.SelectStatement ?? TryParseDynamicSpeedSelect(stmt.QueryExpression);
         if (effectiveSelect is not null)
         {
-            EmitConstant(effectiveSelect);
+            // PIANO già in forma testuale (formato del motore C): la VM lo passa a
+            // `gmb_db_speed_create_view`, che materializza la vista. Prima si spediva
+            // l'AST: la VM/C non poteva usarlo (la syscall lo scartava) e PCode lo
+            // interpretava con un motore di query proprio.
+            EmitConstant(SpeedPlanText.FromSelectStmt(effectiveSelect));
         }
         else
         {
@@ -585,9 +646,10 @@ public sealed partial class Compiler
             EmitByte((byte)OpCode.OP_PUSH_NIL);
         }
 
-        // Numero di argomenti: ViewName(1) + TypeSymbolId(1) + OriginalTypeName(1) +
-        // SelectStatement(1) + QueryExpression(1) = 5
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_VIEW); EmitByte((byte)5);
+        // Argomenti: DestFieldCount(1) + DestFields(2N) + ViewName(1) + TypeSymbolId(1) +
+        // OriginalTypeName(1) + Piano(1) + QueryExpression(1).
+        var createViewArgs = (byte)(1 + destFieldCount * 2 + 1 + 1 + 1 + 1 + 1);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.SPEED_CREATE_VIEW); EmitByte(createViewArgs);
 
         // La syscall lascia sempre sullo stack l'array dei risultati della SELECT interna
         // (vuoto se non c'è una SELECT statica/dinamica risolta) — va sempre consumato per

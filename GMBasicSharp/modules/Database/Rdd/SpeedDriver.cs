@@ -14,6 +14,14 @@ public class SpeedDriver : BaseDriver
     private byte[]? _currentValue;
     private Config.SpeedSchema? _schema;
 
+    /// <summary>
+    /// Nome del campo CHIAVE del record (clausola `INDEXED BY` di `SPEED USE`). È la chiave
+    /// del KV store: senza, `Append` usava il PRIMO campo dello schema e due record con lo
+    /// stesso primo campo (es. due ordini dello stesso cliente, con chiave `ID_Ordine`)
+    /// finivano sulla stessa chiave — il secondo sovrascriveva il primo, silenziosamente.
+    /// </summary>
+    public string? PrimaryKeyField { get; set; }
+
     /// <summary>Accesso al motore SPEED per le operazioni di configurazione (durabilità).</summary>
     public Database? Db => _db;
 
@@ -33,8 +41,8 @@ public class SpeedDriver : BaseDriver
     }
 
     /// <summary>Carica lo schema della tabella dal manifest e popola _fields (nomi+ordine).
-    /// Necessario per serializzare i record nel formato NATIVO del motore (SpeedMarshaller),
-    /// non JSON — altrimenti Delete/indici non riescono a deserializzare il vecchio record.</summary>
+    /// Serve al driver per mappare i campi della UDT sui nomi del record JSON
+    /// (vedi <see cref="SpeedRecordJson"/>).</summary>
     private void LoadSchema()
     {
         if (_db == null || _schema != null || _tableId <= 0) return;
@@ -63,7 +71,24 @@ public class SpeedDriver : BaseDriver
         _tableId = tableId;
         _schema = null;
         LoadSchema();
+        BindEngineTable();
         SyncCursorState();
+    }
+
+    /// <summary>
+    /// Dichiara al MOTORE C l'alias e la tabella corrente di questo driver: le funzioni
+    /// FFI del namespace SPEED (`SPEED.INFO/EOF/VALIDATE/SETDURABILITY/...` → `ofx_speed_*`)
+    /// lavorano sul database CORRENTE e risolvono l'alias con `gmb_db_speed_table_by_alias`,
+    /// registri che il percorso managed non tocca mai da solo (li popolano solo `SPEED OPEN`
+    /// e `SPEED USE` del percorso C). Senza, `SPEED.EOF(T)` cadeva sulla tabella corrente
+    /// sbagliata e `INFO()` guardava un database mai aperto.
+    /// </summary>
+    public void BindEngineTable()
+    {
+        if (_db is null || _tableId <= 0) return;
+        NativeSpeed.MakeCurrent(_db.Handle);
+        NativeSpeed.Use(_db.Handle, _tableId);
+        if (!string.IsNullOrEmpty(_alias)) NativeSpeed.RegisterTableAlias(_alias, _tableId);
     }
 
     public override void Open(DbOpenInfo info)
@@ -86,6 +111,11 @@ public class SpeedDriver : BaseDriver
                 [])).Id;
             LoadSchema();
         }
+        if (string.IsNullOrEmpty(PrimaryKeyField) && _schema is not null
+            && !string.IsNullOrEmpty(_schema.PrimaryKey.Name)
+            && !_schema.PrimaryKey.Name.Equals("Id", StringComparison.OrdinalIgnoreCase))
+            PrimaryKeyField = _schema.PrimaryKey.Name;
+        BindEngineTable();
         SyncCursorState();
     }
 
@@ -97,16 +127,21 @@ public class SpeedDriver : BaseDriver
     {
         if (_db == null || _tableId <= 0) return;
         var cursor = _db.GetCursor(_tableId);
-        _currentKey = cursor.CurrentIndexKey ?? cursor.CurrentPrimaryKey;
+        // `_currentKey` è la CHIAVE PRIMARIA del record corrente: con un ordine attivo la
+        // `CurrentIndexKey` è la chiave dell'INDICE (e, con gli indici multi-entry, è
+        // composta `valore 0x00 0x00 pk`). Usarla qui faceva scrivere un PUT successivo
+        // sotto la chiave dell'indice, duplicando il record.
+        _currentKey = cursor.CurrentPrimaryKey;
         _currentValue = _db.GetCurrent(_tableId);
     }
 
     public override void GoTop()
     {
+        // Il filtro (SPEED SET FILTER) è valutato dal MOTORE C dentro go_top/skip (§0bis):
+        // nessun loop gestito qui, così IL/PCode e VM/C/C99 navigano allo stesso modo.
         _db?.GoTop(_tableId);
         FetchCurrentValue();
         SyncCursorState();
-        while (!_eof && !PassesFilter()) { _db?.Skip(_tableId, 1); FetchCurrentValue(); SyncCursorState(); }
     }
 
     public override void GoBottom()
@@ -137,10 +172,6 @@ public class SpeedDriver : BaseDriver
             FetchCurrentValue();
             SyncCursorState();
             if (_eof) break;
-            if (_filterEval != null)
-            {
-                while (!_eof && !PassesFilter()) { _db?.Skip(_tableId, Math.Sign(n)); FetchCurrentValue(); SyncCursorState(); }
-            }
         }
     }
 
@@ -159,12 +190,15 @@ public class SpeedDriver : BaseDriver
         LoadSchema();
         if (_schema == null) return 0;
         var byName = FieldsToSchemaDict(fields);
-        var val = SpeedMarshaller.ToBytes(byName, _schema);
-        // Convenzione SPEED: il primo campo del record è la chiave primaria (USE INDEXED BY).
-        var keyVal = fields.Count > 0
-            ? fields.OrderBy(kv => kv.Key).First().Value?.ToString()
-            : null;
-        var key = System.Text.Encoding.UTF8.GetBytes(string.IsNullOrEmpty(keyVal) ? _recCount.ToString() : keyVal);
+        // Formato UNICO dei record = JSON per nome campo (vedi SpeedRecordJson): lo stesso
+        // scritto da VM/C, C99Native e PCodeVM, quindi filtri, indici e SELECT del motore C
+        // vedono i record di IL.
+        var val = SpeedRecordJson.ToBytes(byName, _schema);
+        // Chiave = campo dichiarato in `SPEED USE ... INDEXED BY <campo>`; in mancanza, il
+        // primo campo dello schema (convenzione storica del motore).
+        var keyName = !string.IsNullOrEmpty(PrimaryKeyField) ? PrimaryKeyField : _schema.Fields.FirstOrDefault()?.Name;
+        var keyVal = keyName is not null && byName.TryGetValue(keyName, out var first) ? first : null;
+        var key = SpeedRecordJson.KeyBytes(keyVal ?? (object)_recNo);
         _db.Set(_tableId, key, val);
         SyncCursorState();
         return _recNo;
@@ -222,8 +256,9 @@ public class SpeedDriver : BaseDriver
         if (_schema == null) return null;
         try
         {
-            var byName = SpeedMarshaller.FromBytes(_currentValue, _schema) as IReadOnlyDictionary<string, object?>;
-            if (byName is null) return null;
+            // Decodifica TIPIZZATA: i valori devono tornare nei tipi CLR che gli struct UDT
+            // si aspettano (`long` per LONG, `decimal` per CURRENCY, `bool` per BIT, …).
+            var byName = SpeedRecordJson.FromBytes(_currentValue, _schema);
             var result = new Dictionary<int, object?>();
             for (var i = 0; i < _fields.Length; i++)
                 if (byName.TryGetValue(_fields[i].Name, out var v)) result[i] = v;
@@ -238,7 +273,7 @@ public class SpeedDriver : BaseDriver
         LoadSchema();
         if (_schema == null) return;
         var byName = FieldsToSchemaDict(fields);
-        _currentValue = SpeedMarshaller.ToBytes(byName, _schema);
+        _currentValue = SpeedRecordJson.ToBytes(byName, _schema);
         _db.Set(_tableId, _currentKey, _currentValue);
         SyncCursorState();
     }
@@ -266,10 +301,15 @@ public class SpeedDriver : BaseDriver
     {
         if (_db == null || info.Key == null) return false;
         var key = System.Text.Encoding.UTF8.GetBytes(info.Key.ToString()!);
-        _currentValue = _db.Get(_tableId, key);
-        _currentKey = key;
-        _found = _currentValue != null;
-        _recNo = 1;
+        /* SEEK VERO del motore C: cerca sulla chiave primaria O sull'indice attivo /
+         * indicato da USING, e POSIZIONA il cursore (prima si faceva `_db.Get` esatto
+         * sulla tabella principale: con un ordine d'indice attivo il seek non trovava mai
+         * nulla, e un `GET` successivo leggeva un cursore non posizionato → eccezione
+         * IndexOutOfRange su IL). */
+        var ok = _db.Seek(_tableId, key, info.IndexName);
+        FetchCurrentValue();
+        SyncCursorState();
+        _found = ok && _currentValue != null;
         return _found;
     }
 
@@ -303,24 +343,10 @@ public class SpeedDriver : BaseDriver
         return Seek(new DbSeekInfo { Key = parentValue });
     }
 
-    private RuntimeExpressionEvaluator.ExpressionEvaluator? _filterEval;
-    public override void SetFilter(string? expression)
-    {
-        _filterEval = RuntimeExpressionEvaluator.CreateEvaluator(expression);
-    }
-
-    private bool PassesFilter()
-    {
-        if (_filterEval == null || _currentValue == null) return true;
-        try
-        {
-            var ctx = GetCurrentRecord() is { } rec
-                ? rec.ToDictionary(kv => _fields.FirstOrDefault(f => f.SymbolId == kv.Key)?.Name ?? kv.Key.ToString(), kv => kv.Value, StringComparer.OrdinalIgnoreCase)
-                : new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-            return _filterEval("", ctx);
-        }
-        catch { return true; }
-    }
+    /// <summary>`SPEED SET FILTER`: il predicato va al MOTORE C, che lo applica durante
+    /// la navigazione (stessa istanza per IL/PCode, VM/C e C99Native). Prima era un
+    /// valutatore gestito solo per IL/PCode: il filtro esisteva su due motori diversi.</summary>
+    public override void SetFilter(string? expression) => _db?.SetFilter(expression, _tableId);
 
     public void DropIndex(string indexName)
     {
@@ -349,6 +375,13 @@ public class SpeedDriver : BaseDriver
     };
 
     // ═══ Helpers ═══
+
+    /// <summary>
+    /// EOF del cursore letto dal MOTORE (non dallo specchio `_eof`): su PCode le syscall
+    /// `SPEED SKIP/GO` chiamano il motore direttamente, quindi lo specchio può essere
+    /// indietro di un passo — `SPEED.EOF(alias)` deve rispondere sulla posizione reale.
+    /// </summary>
+    public bool EngineEof() => _db is not null && _db.Eof(_tableId);
 
     private void SyncCursorState()
     {

@@ -2604,27 +2604,14 @@ internal sealed partial class PCodeProcessor
                         pkDef = new Basic.ISAM.Config.IndexDefinition("", "", 20, true, false);
                     }
                     var schema = new Basic.ISAM.Config.IsamSchema(typeName, fields, pkDef, secondary);
-                    var isamAlreadyExists = Basic.ISAM.IsamMemPath.IsMemPath(fileName)
-                        ? Basic.ISAM.IsamMemStore.Exists(Basic.ISAM.IsamMemPath.NormalizeKey(fileName))
-                        : File.Exists(fileName);
-                    // ISAM USE/OPEN è sia "apri esistente" che "crea al primo uso" (semantica xBase):
-                    // CreateNew usa FileMode.Create, che SOVRASCRIVE incondizionatamente un file già
-                    // presente. Un file scritto in precedenza nella STESSA esecuzione (es. ISAM CONVERT
-                    // DBF TO ISAM seguito da ISAM OPEN sullo stesso path) veniva quindi azzerato appena
-                    // riaperto, perdendo tutti i record appena convertiti — scoperto testando
-                    // DbIsamFullTests.bas sezione 11 ("Verifica dati convertiti:" restituiva sempre
-                    // EOF immediato nonostante ISAM CONVERT avesse scritto correttamente 2 record).
-                    if (!isamAlreadyExists)
-                        Basic.ISAM.IsamFileHandle.CreateNew(fileName, schema, System.Text.Encoding.UTF8);
-                    // Per mem:// ReadSnapshot non puo' aprire il path (non e' un file): lo schema
-                    // e' gia' quello appena scritto, lo riuso direttamente. Per i file reali rileggi.
-                    Basic.ISAM.Config.IsamSchema effSchema = schema;
-                    if (!Basic.ISAM.IsamMemPath.IsMemPath(fileName))
+                    // Per mem:// non c'è un file da rileggere: lo schema è quello del TYPE.
+                    // Per i file esistenti vale lo schema scritto nel file (parità engine C).
+                    var effSchema = schema;
+                    if (!Basic.ISAM.IsamMemPath.IsMemPath(fileName) && File.Exists(fileName))
                         effSchema = Basic.Tools.Isam.IsamOfflineToolkit.ReadSnapshot(fileName).Schema;
                     var udt = Basic.Tools.Isam.IsamOfflineToolkit.BuildMinimalUdt(effSchema);
-                    var handle = new Basic.ISAM.IsamFileHandle(fileName, effSchema, udt, lockMode);
-                    var engine = new Basic.ISAM.Engine(handle);
-                    engine.Evaluator = (expr, ctx, tt) => { if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber(); if (ctx != null && ctx.TryGetValue(expr, out var val)) return val; return expr; };
+                    // Motore C (mem:// compreso: IsamFileHandle_Open gestisce IsamMemPath).
+                    var engine = new Basic.ISAM.NativeIsamEngine(fileName, effSchema, udt, alias);
                     var areaNum = _dataSession.AllocateArea();
                     _dataSession.RegisterDirect(areaNum, new Basic.Databases.Rdd.IsamDriver(engine, udt, alias), alias);
                     var wa = _dataSession.GetWorkArea(areaNum); if (wa != null) { wa.Meta["Udt"] = udt; wa.Meta["Schema"] = effSchema; wa.Meta["FieldSymbolIds"] = fieldSymbolIds; wa.Meta["FieldNames"] = fieldNames; wa.Meta["SchemaBuffer"] = Basic.Databases.Rdd.SchemaBuffer.FromUdt(udt); }
@@ -2741,25 +2728,10 @@ internal sealed partial class PCodeProcessor
                 {
                     try
                     {
-                        // Usa l'indice ATTIVO (SET ORDER), non sempre la PK: `ISAM SEEK … USING "X"`
-                        // (e SEEK dopo SET ORDER TO "X") deve cercare nell'indice X. Il compiler PCode
-                        // scarta la clausola USING, ma l'ordine attivo è già stato commutato da SET ORDER
-                        // — stesso comportamento dell'IL (IsamSeek → IsamDriver.Seek usa l'ordine attivo).
-                        var seekDef = wa.Schema!.PrimaryKey;
-                        var actName = wa.Engine.ActiveIndexName();
-                        if (!string.IsNullOrEmpty(actName))
-                        {
-                            foreach (var sk in wa.Schema.SecondaryKeys)
-                                if (string.Equals(sk.Name, actName, StringComparison.OrdinalIgnoreCase)) { seekDef = sk; break; }
-                        }
-                        // NON convertire seekVal in stringa qui: SchemaManager.FormatKeyString ha rami di
-                        // formattazione diversi per numeri (zero-padded, es. G17 per double) e stringhe
-                        // (solo uppercase, nessun padding) — passare gia' una stringa forzava SEMPRE il
-                        // ramo stringa, producendo per le chiavi numeriche una rappresentazione binaria
-                        // diversa da quella scritta da ISAM_APPEND (che passa il valore nativo dal campo
-                        // UDT), quindi SEEK non trovava mai un record appena scritto con chiave numerica.
-                        var keyBytes = Basic.ISAM.SchemaManager.SerializeKeyValue(seekVal, seekDef);
-                        wa.Engine.Seek(keyBytes);
+                        // Il motore C riceve il VALORE e lo ri-encoda con la stessa regola
+                        // dell'insert (numeri sortable, testi UTF-8 maiuscolo): niente più
+                        // serializzazione locale delle chiavi.
+                        wa.Engine.Seek(seekVal);
                         task.LastIsamFound = wa.Engine.WasFound();
                         // Vedi il commento gemello in ISAM_RECORD/ISAM_SKIP.
                         SyncChildRelations(ResolveIsamDriver(task, fileRef));
@@ -3200,40 +3172,27 @@ internal sealed partial class PCodeProcessor
             
             case SysCall.ISAM_SET_FILTER:
             {
-                // Arg 3: ClosureData per lambda compilata (FN(rec) => ...), oppure stringa per filtro runtime
+                // Il compilatore emissiona il TESTO della condizione (anche per le lambda:
+                // ExprPlain.FilterText). Il motore C lo ri-parsa per record e usa il proprio
+                // pushdown sugli indici; nessun evaluator gestito.
                 var conditionArg = task.Sp > 0 ? task.PopRef() : null;
                 var hasCondition = PopNum(task) != 0;
                 var fileRef = task.Sp > 0 ? task.PopRef() : null;
                 var wa = ResolveIsamArea(task, fileRef);
-                if (wa?.Engine != null && hasCondition)
+                if (wa?.Engine != null)
                 {
-                    if (conditionArg is string filterExpr && !string.IsNullOrEmpty(filterExpr))
+                    var text = conditionArg as string;
+                    if (hasCondition && !string.IsNullOrEmpty(text))
                     {
-                        // Runtime filter da stringa (macro &(expr))
-                        var evaluator = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(filterExpr);
-                        wa.Engine.SetFilter((_, ctx) => evaluator?.Invoke(null, ctx) ?? false, null);
-                    }
-                    else if (conditionArg is ClosureData filterClosure)
-                    {
-                        // Lambda compilata: richiama la closure BASIC per ogni record durante la
-                        // navigazione, passando il record come Dictionary<string,object?> (stessa
-                        // convenzione di AFILTER — il compilatore risolve rec.Campo via OP_LOAD_FIELD
-                        // per nome, non serve un tipo forte).
-                        wa.Engine.SetFilter((_, ctx) =>
-                        {
-                            var recDict = new Dictionary<string, object?>(ctx, StringComparer.OrdinalIgnoreCase);
-                            var result = CallClosureSync(task, filterClosure, recDict);
-                            return SafeDouble(result) != 0.0;
-                        }, null);
+                        wa.Engine.SetFilterText(text);
                     }
                     else
                     {
-                        wa.Engine.SetFilter(null, null); // stringa vuota o valore non riconosciuto: nessun filtro
+                        if (hasCondition && conditionArg is ClosureData)
+                            System.Console.Error.WriteLine(
+                                "[ISAM SET FILTER] closure senza testo: la via PCode deve emettere il testo (ExprPlain.FilterText) — filtro azzerato");
+                        wa.Engine.SetFilterText(null);
                     }
-                }
-                else if (wa?.Engine != null)
-                {
-                    wa.Engine.SetFilter(null, null); // Clear filter
                 }
                 break;
             }
@@ -4610,8 +4569,8 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var id = AiVectorRuntime.EnsureCollection(db, coll, dims, fmt);
-                    task.PushRef((double)id);
+                    var id = Basic.IlBackend.IlRuntime.AiVectorEnsureCollection(db, coll, dims, fmt);
+                    task.PushRef(id);
                 }
                 catch { task.PushRef(-1.0); }
                 break;
@@ -4624,7 +4583,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var outcome = AiVectorRuntime.IndexText(db, coll, srcId, text);
+                    var outcome = Basic.IlBackend.IlRuntime.AiVectorIndexText(db, coll, srcId, text);
                     task.PushRef((double)outcome);
                 }
                 catch { task.PushRef(0.0); }
@@ -4639,7 +4598,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var outcome = AiVectorRuntime.IndexTextWithMetadata(db, coll, srcId, text, metaJson);
+                    var outcome = Basic.IlBackend.IlRuntime.AiVectorIndexMeta(db, coll, srcId, text, metaJson);
                     task.PushRef((double)outcome);
                 }
                 catch { task.PushRef(0.0); }
@@ -4657,7 +4616,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var json = AiVectorRuntime.SearchJson(db, coll, query, topK, hybrid != 0, filterJson);
+                    var json = Basic.IlBackend.IlRuntime.AiVectorSearch(db, coll, query, topK, hybrid, filterJson);
                     task.PushRef(json ?? "[]");
                 }
                 catch { task.PushRef("[]"); }
@@ -4669,8 +4628,8 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var purged = AiVectorRuntime.PurgeDeprecated(db, coll);
-                    task.PushRef((double)purged);
+                    var purged = Basic.IlBackend.IlRuntime.AiVectorPurgeDeprecated(db, coll);
+                    task.PushRef(purged);
                 }
                 catch { task.PushRef(0.0); }
                 break;
@@ -4681,7 +4640,7 @@ internal sealed partial class PCodeProcessor
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 try
                 {
-                    var count = AiVectorRuntime.CountEmbeddings(db, coll);
+                    var count = Basic.IlBackend.IlRuntime.AiVectorCountEmbeddings(db, coll);
                     task.PushRef((double)count);
                 }
                 catch { task.PushRef(0.0); }
@@ -4704,7 +4663,7 @@ internal sealed partial class PCodeProcessor
                 var srcId = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var coll = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                try { AiVectorRuntime.RemoveSource(db, coll, srcId); task.PushRef(12345.0); }
+                try { Basic.IlBackend.IlRuntime.AiVectorRemoveSource(db, coll, srcId); task.PushRef(12345.0); }
                 catch { task.PushRef(0.0); }
                 break;
             }
@@ -4715,7 +4674,7 @@ internal sealed partial class PCodeProcessor
                 var path = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var coll = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var db = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                try { var n = AiVectorRuntime.LoadDocuments(db, coll, path, pattern, metaJson); task.PushRef((double)n); }
+                try { var n = Basic.IlBackend.IlRuntime.AiVectorLoadDocuments(db, coll, path, pattern, metaJson); task.PushRef(n); }
                 catch { task.PushRef(0.0); }
                 break;
             }
@@ -5137,11 +5096,20 @@ internal sealed partial class PCodeProcessor
                         new("__key__", null!, 0)
                     };
                     var pk = new Basic.Databases.Speed.Config.SpeedIndexDefinition("PK", "__key__", dt, 8, true, false);
-                    var schema = new Basic.Databases.Speed.Config.SpeedSchema(typeName, fields, pk, new());
+                    // Nome della tabella = PRIMO argomento di `SPEED USE <tabella> ...`
+                    // (l'alias è solo il nome usato dal programma): usando il nome del TYPE
+                    // (`typeName`) si creava una tabella diversa da quella reale — per una
+                    // VISTA (`SPEED USE "V" ... ALIAS V2`) si leggeva una tabella vuota.
+                    var physicalName = string.IsNullOrEmpty(tableName) ? typeName : tableName;
+                    var schema = new Basic.Databases.Speed.Config.SpeedSchema(physicalName, fields, pk, new());
                     var meta = db.CreateTable(schema);
                     var areaNum = _dataSession.AllocateArea();
                     var spd = new Basic.Databases.Rdd.SpeedDriver(db, areaAlias);
                     spd._tableId = meta.Id;
+                    if (!string.IsNullOrEmpty(pkFieldName)) spd.PrimaryKeyField = pkFieldName;
+                    // Registra alias/tabella nel MOTORE C: le funzioni FFI SPEED.* (ofx_speed_*)
+                    // lavorano sul database corrente e risolvono l'alias da lì (§0bis).
+                    spd.BindEngineTable();
                     _dataSession.RegisterDirect(areaNum, spd, areaAlias);
                     var spwa = _dataSession.GetWorkArea(areaNum);
                     if (spwa != null)
@@ -5158,38 +5126,47 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.SPEED_GET:
             {
+                // Pila: [valore, trovato(0/1)]. Il flag serve al compilatore per NON
+                // assegnare quando non c'è un record corrente (parità con IL/VM-C/C99).
                 var alias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver; if (sd == null) { task.PushRef(null); break; }
-                try
+                var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver;
+                object? value = null;
+                var found = 0.0;
+                if (sd != null)
                 {
-                    var bytes = sd._db!.GetCurrent(sd._tableId);
-                    if (bytes != null)
+                    try
                     {
-                        var raw = BytesToSpeedRecord(bytes);
-                        var fieldSymbols = SpeedResolveFieldSymbols(sd);
-                        if (fieldSymbols != null && fieldSymbols.Count > 0)
+                        var bytes = sd._db!.GetCurrent(sd._tableId);
+                        if (bytes != null)
                         {
-                            // Il dizionario grezzo contiene già una chiave "__class__", ma è il
-                            // BLOB JSON serializzato al momento del PUT (deserializzato come
-                            // JsonElement, non IDictionary): OP_LOAD_MEMBER non può usarlo così
-                            // com'è. Va ricostruito qui con i SymbolId REALI del compilatore
-                            // (registrati da SPEED USE), stesso pattern già usato per DBF GET —
-                            // senza, "rec.Campo" dopo un SPEED GET risolveva sempre a NIL.
-                            var fieldNames = new Dictionary<int, string>();
-                            var wrapped = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-                            wrapped["__class__"] = new Dictionary<string, object?> { ["FieldNames"] = fieldNames };
-                            foreach (var (name, symId) in fieldSymbols)
+                            var raw = BytesToSpeedRecord(bytes);
+                            var fieldSymbols = SpeedResolveFieldSymbols(sd);
+                            if (fieldSymbols != null && fieldSymbols.Count > 0)
                             {
-                                fieldNames[symId] = name;
-                                wrapped[name] = raw.TryGetValue(name, out var v) ? v : null;
+                                // Il dizionario grezzo contiene già una chiave "__class__", ma è il
+                                // BLOB JSON serializzato al momento del PUT (deserializzato come
+                                // JsonElement, non IDictionary): OP_LOAD_MEMBER non può usarlo così
+                                // com'è. Va ricostruito qui con i SymbolId REALI del compilatore
+                                // (registrati da SPEED USE), stesso pattern già usato per DBF GET —
+                                // senza, "rec.Campo" dopo un SPEED GET risolveva sempre a NIL.
+                                var fieldNames = new Dictionary<int, string>();
+                                var wrapped = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                                wrapped["__class__"] = new Dictionary<string, object?> { ["FieldNames"] = fieldNames };
+                                foreach (var (name, symId) in fieldSymbols)
+                                {
+                                    fieldNames[symId] = name;
+                                    wrapped[name] = raw.TryGetValue(name, out var v) ? v : null;
+                                }
+                                value = wrapped;
                             }
-                            task.PushRef(wrapped);
+                            else value = raw;
+                            found = 1.0;
                         }
-                        else task.PushRef(raw);
                     }
-                    else task.PushRef(null);
+                    catch { }
                 }
-                catch { task.PushRef(null); }
+                task.PushRef(value);
+                task.PushNum(found);
                 break;
             }
             case SysCall.SPEED_PUT:
@@ -5262,9 +5239,9 @@ internal sealed partial class PCodeProcessor
                     var goDirection = loc == (int)TokenKind.Top ? 1 : -1;
                     if (loc == (int)TokenKind.Top) sd._db!.GoTop(sd._tableId);
                     else sd._db!.GoBottom(sd._tableId);
-                    // SET FILTER/SET RELATION: storage puro senza effetto sulla navigazione prima
-                    // di questo fix — vedi commenti su SpeedApplyFilter/SpeedSyncChildRelation.
-                    SpeedApplyFilter(sd, goDirection);
+                    // Il filtro (`SPEED SET FILTER`) è applicato dal MOTORE C dentro go_top/skip;
+                    // qui resta solo la sincronizzazione del cursore figlio (SET RELATION).
+                    _ = goDirection;
                     SpeedSyncChildRelation(sd);
                 }
                 catch { }
@@ -5277,8 +5254,8 @@ internal sealed partial class PCodeProcessor
                 var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver; if (sd == null) break;
                 try
                 {
+                    // Filtro e navigazione li applica il motore C (gmb_db_speed_skip).
                     sd._db!.Skip(sd._tableId, count);
-                    SpeedApplyFilter(sd, count >= 0 ? 1 : -1);
                     SpeedSyncChildRelation(sd);
                 }
                 catch { }
@@ -5298,20 +5275,6 @@ internal sealed partial class PCodeProcessor
                 var alias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver; if (sd == null) break;
                 try { sd._db!.DropIndex(sd._tableId, idxName); } catch { }
-                break;
-            }
-            case SysCall.SPEED_DROP_VIEW:
-            {
-                // Era su _speedDbs[viewName] (alias→Database): non trovava MAI la vista
-                // (registrata in _speedViews per nome) → DROP VIEW non rimuoveva nulla.
-                var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                if (_speedViews.Remove(viewName))
-                {
-                    foreach (var db in _speedDbs.Values)
-                    {
-                        try { db.DropView(viewName); } catch { }
-                    }
-                }
                 break;
             }
             case SysCall.SPEED_SETMANY:
@@ -5343,7 +5306,9 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.SPEED_CREATE_INDEX:
             {
-                // Push order (VisitSpeedCreateIndexStatement): Alias, IndexName, KeyExpression(AST).
+                // Push order (VisitSpeedCreateIndexStatement): Alias, IndexName,
+                // KeyExpression(AST), KeyExpressionText.
+                var keyExprText = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var keyExprConst = task.Sp > 0 ? task.PopRef() : null;
                 var indexName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var alias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
@@ -5352,11 +5317,16 @@ internal sealed partial class PCodeProcessor
                 {
                     try
                     {
-                        var fieldName = SpeedPlainFieldName(keyExprConst) ?? indexName;
-                        if (!_speedIndexes.TryGetValue(sd._tableId, out var list))
-                            _speedIndexes[sd._tableId] = list = new List<(string, string)>();
-                        list.RemoveAll(e => e.Name.Equals(indexName, StringComparison.OrdinalIgnoreCase));
-                        list.Add((indexName, fieldName));
+                        // Indice VERO nel motore C (stessa strada di VM/C e C99Native): prima
+                        // PCode teneva solo un elenco di metadati e l'indice non esisteva.
+                        var fieldName = !string.IsNullOrEmpty(keyExprText) ? keyExprText
+                                      : SpeedPlainFieldName(keyExprConst) ?? indexName;
+                        sd.CreateIndex(new Basic.Databases.Rdd.DbOrderInfo
+                        {
+                            Name = indexName,
+                            KeyExpression = fieldName,
+                            KeyLength = 0,
+                        });
                     }
                     catch { }
                 }
@@ -5371,32 +5341,29 @@ internal sealed partial class PCodeProcessor
                 var sd = _dataSession.FindAlias(alias) as Basic.Databases.Rdd.SpeedDriver;
                 if (sd != null)
                 {
-                    if (hasCondition && conditionConst is StringExpr { Value.Length: > 0 } macroExpr)
-                    {
-                        // Sintassi qualificata SPEED.SETFILTER(alias, "espressione macro") — stessa
-                        // convenzione di ISAM.SETFILTER con stringa: valutata a runtime tramite il
-                        // parser di espressioni semplici già usato per i filtri ISAM.
-                        var runtimeEval = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(macroExpr.Value);
-                        if (runtimeEval != null)
-                            _speedFilters[sd._tableId] = row => runtimeEval(null, row);
-                        else
-                            _speedFilters.Remove(sd._tableId);
-                    }
-                    else if (hasCondition && conditionConst is Expr condExpr)
-                    {
-                        _speedFilters[sd._tableId] = row => SpeedIsTrue(SpeedEvaluateExpr(condExpr, row));
-                    }
-                    else
-                    {
-                        _speedFilters.Remove(sd._tableId);
-                    }
+                    // Il predicato va al MOTORE C come testo (stessa strada di IL e VM/C):
+                    // la stringa vuota toglie il filtro. Prima PCode teneva un dizionario di
+                    // valutatori gestiti e applicava il filtro nei propri GO/SKIP — un secondo
+                    // motore di filtro, con `TO ""` che non azzerava nulla.
+                    string text = "";
+                    if (hasCondition)
+                        text = conditionConst switch
+                        {
+                            string s1 => s1,
+                            StringExpr se => se.Value,
+                            Expr e => ExprPlain.From(e),
+                            _ => "",
+                        };
+                    sd.SetFilter(string.IsNullOrWhiteSpace(text) ? null : text);
                 }
                 break;
             }
             case SysCall.SPEED_SET_RELATION:
             {
-                // Push order (VisitSpeedSetRelationStatement): ParentAlias, KeyExpression(AST o NIL), ChildAlias o NIL.
+                // Push order (VisitSpeedSetRelationStatement): ParentAlias,
+                // KeyExpression(AST o NIL), KeyExpressionText, ChildAlias o NIL.
                 var childAliasVal = task.Sp > 0 ? task.PopRef() : null;
+                var keyExprText = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var keyExprConst = task.Sp > 0 ? task.PopRef() : null;
                 var parentAlias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var parentSd = _dataSession.FindAlias(parentAlias) as Basic.Databases.Rdd.SpeedDriver;
@@ -5406,7 +5373,8 @@ internal sealed partial class PCodeProcessor
                     var childSd = !string.IsNullOrEmpty(childAlias) ? _dataSession.FindAlias(childAlias) as Basic.Databases.Rdd.SpeedDriver : null;
                     if (childSd != null)
                     {
-                        var keyField = SpeedPlainFieldName(keyExprConst) ?? "";
+                        var keyField = !string.IsNullOrEmpty(keyExprText) ? keyExprText
+                                     : SpeedPlainFieldName(keyExprConst) ?? "";
                         _speedRelations[parentSd._tableId] = (keyField, childSd._tableId);
                     }
                     else
@@ -5460,56 +5428,88 @@ internal sealed partial class PCodeProcessor
                 var joinAlias = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var fromAlias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
 
-                // Campi del TYPE di destinazione (nome, symbolId) — pushati per PRIMI dal
-                // compilatore (in fondo allo stack) per la VM/C. Qui non servono: si
-                // consumano soltanto, per non lasciare residui sullo stack operandi.
+                // Campi del TYPE di destinazione (nome, symbolId), pushati per PRIMI: servono
+                // per espandere `SELECT *` e per avvolgere le righe risultato.
                 var destFieldCount = (int)PopNum(task);
-                for (int di = 0; di < destFieldCount; di++) { task.PopRef(); task.PopRef(); }
+                var destFields = new List<(string Name, int SymbolId)>();
+                for (int di = 0; di < destFieldCount; di++)
+                {
+                    var symId = (int)PopNum(task);
+                    var name = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                    destFields.Insert(0, (name, symId));
+                }
 
                 var fromSd = _dataSession.FindAlias(fromAlias) as Basic.Databases.Rdd.SpeedDriver;
-                var joinSd = !string.IsNullOrEmpty(joinAlias) ? _dataSession.FindAlias(joinAlias) as Basic.Databases.Rdd.SpeedDriver : null;
-                if (fromSd?._db != null)
+                var db = fromSd?._db;
+                if (db == null) { task.PushRef(new List<object?>()); break; }
+
+                // Piano nel formato del MOTORE C (gmb_speed_query.c): una sola semantica di
+                // query per le quattro gambe (prima PCode aveva un motore di query proprio).
+                var plan = new Basic.Databases.Speed.SpeedQueryPlan.Builder
                 {
-                    try
-                    {
-                        var resultRows = SpeedExecuteSelect(
-                            fromSd._db, fromAlias, fromSd._tableId,
-                            joinSd != null ? joinAlias : null, joinSd?._tableId ?? 0, joinLeftKeyExpr, joinRightFieldName,
-                            whereExpr, groupByExprs, havingExpr, orderBy, selectFields);
-                        var wrappedRows = SpeedWrapRowsForUdt(resultRows, fromSd);
-                        task.PushRef(wrappedRows.Select(r => (object?)r).ToList());
-                    }
-                    catch { task.PushRef(new List<object?>()); }
+                    From = fromAlias,
+                    Where = whereExpr is null ? "" : ExprPlain.FromQualified(whereExpr),
+                    Having = havingExpr is null ? "" : ExprPlain.FromQualified(havingExpr),
+                };
+                if (!string.IsNullOrEmpty(joinAlias))
+                {
+                    plan.Join = joinAlias;
+                    var left = joinLeftKeyExpr is null ? "" : ExprPlain.FromQualified(joinLeftKeyExpr);
+                    plan.JoinCondition = $"{left} = {joinAlias}.{joinRightFieldName}";
                 }
-                else task.PushRef(new List<object?>());
+                foreach (var g in groupByExprs) plan.Group(ExprPlain.FromQualified(g));
+                foreach (var (oExpr, desc) in orderBy) plan.Order(ExprPlain.FromQualified(oExpr), desc);
+                foreach (var (fExpr, fAlias) in selectFields)
+                {
+                    if (fExpr is StringExpr { Value: "*" })
+                    {
+                        foreach (var (name, _) in destFields) plan.Select($"{fromAlias}.{name}", name);
+                        continue;
+                    }
+                    var text = ExprPlain.FromQualified(fExpr);
+                    plan.Select(text, fAlias ?? SpeedPlainName(fExpr));
+                }
+
+                try
+                {
+                    var rows = db.SelectJson(plan.ToJson());
+                    var wrapped = SpeedWrapRowsForUdt(rows, destFields);
+                    task.PushRef(wrapped.Select(r => (object?)r).ToList());
+                }
+                catch { task.PushRef(new List<object?>()); }
                 break;
             }
             case SysCall.SPEED_CREATE_VIEW:
             {
                 // Push order (VisitSpeedCreateViewStatement): ViewName, TypeSymbolId, TypeName,
-                // SelectStatement(AST o NIL), QueryExpression(valore valutato o NIL).
+                // PIANO di query (testo, formato del motore C) o NIL, QueryExpression.
                 var queryExpressionVal = task.Sp > 0 ? task.PopRef() : null;
-                var selectStmtConst = task.Sp > 0 ? task.PopRef() as SpeedSelectStmt : null;
+                var planText = task.Sp > 0 ? task.PopRef()?.ToString() : null;
                 var typeName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var typeSymbolId = (int)PopNum(task);
                 var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 _ = typeName; _ = typeSymbolId; _ = queryExpressionVal;
                 var createdRows = new List<Dictionary<string, object?>>();
-                if (!string.IsNullOrEmpty(viewName) && selectStmtConst?.From != null)
+                if (!string.IsNullOrEmpty(viewName) && !string.IsNullOrWhiteSpace(planText))
                 {
-                    var fromSd = _dataSession.FindAlias(selectStmtConst.From.TableAlias.Lexeme) as Basic.Databases.Rdd.SpeedDriver;
-                    if (fromSd != null)
+                    // Il motore C crea e popola la tabella della vista (stessa strada di IL,
+                    // VM/C e C99Native). Prima: mini-motore di query PCode + vista non materializzata.
+                    var fromAlias = FromAliasOfPlan(planText!);
+                    var fromSd = !string.IsNullOrEmpty(fromAlias)
+                        ? _dataSession.FindAlias(fromAlias) as Basic.Databases.Rdd.SpeedDriver
+                        : null;
+                    if (fromSd?._db != null)
                     {
-                        _speedViews[viewName] = (selectStmtConst, fromSd._tableId);
-                        createdRows = SpeedRunViewQuery(selectStmtConst, fromSd);
+                        try
+                        {
+                            fromSd._db.CreateView(viewName, planText!);
+                            createdRows = fromSd._db.SelectJson(planText!);
+                        }
+                        catch { }
                     }
-                    // La sintassi dinamica AS "stringa SQL" (QueryExpression) non è supportata —
-                    // richiederebbe un parser SQL-like a runtime, vedi commento in
-                    // VisitSpeedSelectStatement: resta senza effetto, la vista non viene registrata.
+                    if (fromSd != null) _speedViews[viewName] = fromSd._tableId;
                 }
-                // La CREATE VIEW compilata consuma sempre un valore di ritorno (AssignVariable
-                // sulla clausola INTO della SELECT interna, o un OP_POP se assente) — va quindi
-                // sempre pushato, anche vuoto, per bilanciare lo stack. Vedi VisitSpeedCreateViewStatement.
+                // La CREATE VIEW compilata consuma sempre un valore (AssignVariable sull'INTO).
                 task.PushRef(createdRows.Select(r => (object?)r).ToList());
                 break;
             }
@@ -5517,13 +5517,32 @@ internal sealed partial class PCodeProcessor
             {
                 var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var refreshedRows = new List<Dictionary<string, object?>>();
-                if (_speedViews.TryGetValue(viewName, out var view) && view.Stmt.From != null)
+                if (_speedViews.TryGetValue(viewName, out var fromTableId))
                 {
-                    var fromSd = _dataSession.FindAlias(view.Stmt.From.TableAlias.Lexeme) as Basic.Databases.Rdd.SpeedDriver;
-                    if (fromSd != null) refreshedRows = SpeedRunViewQuery(view.Stmt, fromSd);
+                    var fromSd = SpeedFindDriverByTableId(fromTableId);
+                    if (fromSd?._db != null)
+                    {
+                        try { fromSd._db.RefreshView(viewName); refreshedRows = fromSd._db.SelectJson(""); }
+                        catch { }
+                    }
                 }
-                // Stesso bilanciamento stack di SPEED_CREATE_VIEW — vedi VisitSpeedRefreshViewStatement.
+                // Stesso bilanciamento stack di SPEED_CREATE_VIEW.
                 task.PushRef(refreshedRows.Select(r => (object?)r).ToList());
+                break;
+            }
+            case SysCall.SPEED_DROP_VIEW:
+            {
+                var viewName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                if (!string.IsNullOrEmpty(viewName))
+                {
+                    if (_speedViews.TryGetValue(viewName, out var fromTableId))
+                    {
+                        var sd = SpeedFindDriverByTableId(fromTableId);
+                        try { sd?._db?.DropView(viewName); } catch { }
+                        _speedViews.Remove(viewName);
+                    }
+                }
+                task.PushRef(null);
                 break;
             }
 
@@ -7163,12 +7182,17 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.ISAM_RECALL:
             {
-                var area_ = (int)PopNum(task);
-                var eng_ = ResolveIsamEngine(task, area_);
-                if (eng_ != null) try { eng_.RecallCurrent(null); } catch { }
-                // Bug ISAM-Comandi-Parita-5-Backend: come DELETE/APPEND/PACK/REINDEX,
-                // RecallCurrent va sul motore raw e non aggiorna IsamDriver._recCount.
-                (ResolveIsamDriver(task, area_) as Basic.Databases.Rdd.IsamDriver)?.SyncCursorState();
+                // Push order (VisitIsamRecallStatement): FileNumber, hasScope, n/scope,
+                // codeRef/NIL = 4 argomenti. Prima si poppava SOLO un valore (il
+                // codeRef/NIL, in cima) e lo si usava come area: RECALL agiva
+                // sull'area sbagliata e lasciava 3 argomenti sullo stack.
+                if (task.Sp > 0) task.PopRef();   // codeRef o NIL
+                if (task.Sp > 0) task.PopRef();   // n / espressione di scope
+                if (task.Sp > 0) PopNum(task);    // hasScope
+                var fileRef = task.Sp > 0 ? task.PopRef() : null;
+                var wa = ResolveIsamArea(task, fileRef);
+                if (wa?.Engine != null) try { wa.Engine.RecallCurrent(wa.Engine.Evaluator); } catch { }
+                (wa?.Driver as Basic.Databases.Rdd.IsamDriver)?.SyncCursorState();
                 task.PushRef(null);
                 break;
             }
@@ -7210,11 +7234,36 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.ISAM_SORT_TO:
             {
-                var expr_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var dest_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var area_ = (int)PopNum(task);
-                var eng_ = ResolveIsamEngine(task, area_);
-                if (eng_ != null) try { eng_.SortTo(dest_, new System.Collections.Generic.List<(string, bool)> { (expr_, false) }, null, null, null); task.PushRef(1.0); } catch { task.PushRef(0.0); }
+                // Stack (VisitIsamSortToStatement): area, dest, count,
+                // [nome TESTO, descending, unsafe]*, hasScope, condText/NIL.
+                // ATTENZIONE all'ordine: il COUNT è SOTTO i campi, quindi si ricava dal
+                // numero di argomenti (argc = 5 + 3*n) e si poppano prima i campi.
+                var condArg = task.Sp > 0 ? task.PopRef() : null;
+                var hasScope = PopNum(task) != 0;
+                var nFields = argCount >= 5 ? (argCount - 5) / 3 : 0;
+                var names = new List<string>();
+                var desc = new List<bool>();
+                for (var i = 0; i < nFields; i++)
+                {
+                    PopNum(task);                                  // unsafe
+                    var d = PopNum(task) != 0;                     // descending
+                    var nm = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                    names.Insert(0, nm);
+                    desc.Insert(0, d);
+                }
+                PopNum(task);                                      // count (derivato da argc)
+                var dest = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var fileRef = task.Sp > 0 ? task.PopRef() : null;
+                var eng = ResolveIsamEngine(task, fileRef);
+                if (eng != null && names.Count > 0)
+                {
+                    try
+                    {
+                        eng.SortToText(dest, names, desc, hasScope ? condArg?.ToString() : null);
+                        task.PushRef(1.0);
+                    }
+                    catch { task.PushRef(0.0); }
+                }
                 else task.PushRef(0.0);
                 break;
             }
@@ -7313,13 +7362,16 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.ISAM_JOIN_WITH:
             {
-                var key2_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var key1_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var area2_ = (int)PopNum(task);
+                var condText_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var destPath_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var secAlias_ = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var area_ = (int)PopNum(task);
                 var eng_ = ResolveIsamEngine(task, area_);
+                var area2_ = string.IsNullOrEmpty(secAlias_) ? 0 : ResolveAreaNum(task, secAlias_, 0);
                 var eng2_ = area2_ > 0 ? (_dataSession.GetWorkArea(area2_)?.Driver as Basic.Databases.Rdd.IsamDriver)?._engine : null;
-                if (eng_ != null && eng2_ != null) try { eng_.JoinWith(eng2_, key1_, null!, null!, null, key2_); } catch { }
+                var ast_ = Basic.IlBackend.RuntimeFilterParser.Parse(condText_);
+                if (eng_ != null && eng2_ != null && ast_ != null)
+                    try { eng_.JoinWith(eng2_, destPath_, ast_, null, null, secAlias_); } catch { }
                 task.PushRef(null);
                 break;
             }
@@ -7360,7 +7412,7 @@ internal sealed partial class PCodeProcessor
                     // DBF tronca i nomi campo a 10 caratteri).
                     Basic.ISAM.IsamExportImport.ImportDbf(
                         sourceDbf, destIsdb,
-                        Basic.ISAM.IsamKeyExpressionEvaluator.Chain(null), // GM: nessun equivalente diretto di GMO Basic.Tools.Isam.IsamToolKeyEvaluator; stesso ruolo (evaluator standard built-in UPPER/JSON_VALUE, nessun evaluator utente aggiuntivo)
+                        null, // le chiavi le valuta il motore C
                         string.IsNullOrEmpty(pkField) ? null : pkField,
                         keyLength > 0 ? keyLength : 16,
                         string.IsNullOrEmpty(typeName) ? null : typeName,

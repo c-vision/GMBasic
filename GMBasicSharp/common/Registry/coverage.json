@@ -1,33 +1,13 @@
 {
-  "total_canonical": 1179,
+  "total_canonical": 983,
   "scope": "DECLARED by BackendSupport/Registry (name-match; NON misurato su dispatch reali)",
   "declared_per_backend": {
-    "IL": 1051,
-    "PCodeVM": 1051,
-    "VMC": 1051,
-    "C99Native": 1051
+    "IL": 859,
+    "PCodeVM": 859,
+    "VMC": 859,
+    "C99Native": 859
   },
   "alias_only_name_matches": [
-    {
-      "name": "CLIP",
-      "kind": "Clip",
-      "suppliers": [
-        {
-          "name": "TORCH.CLIP",
-          "kind": "TorchClip"
-        }
-      ]
-    },
-    {
-      "name": "CLOSE",
-      "kind": "Close",
-      "suppliers": [
-        {
-          "name": "CONVERT.Close",
-          "kind": "DocClose"
-        }
-      ]
-    },
     {
       "name": "DONE",
       "kind": "Done",
@@ -37,72 +17,48 @@
           "kind": "ContextDone"
         }
       ]
-    },
-    {
-      "name": "PUT",
-      "kind": "Put",
-      "suppliers": [
-        {
-          "name": "HTTP.PUT",
-          "kind": "HttpPut"
-        },
-        {
-          "name": "POOL.PUT",
-          "kind": "PoolPut"
-        }
-      ]
-    },
-    {
-      "name": "SET",
-      "kind": "Set",
-      "suppliers": [
-        {
-          "name": "TORCH.SET",
-          "kind": "TorchSet"
-        }
-      ]
     }
   ],
   "declared_not_present_sample": {
     "IL": [
-      "CLOCK.ALPHA",
-      "CLOCK.DT",
-      "CLOCK.FPS",
-      "CLOCK.SCALE",
       "FIELD.DATE",
       "FIELD.ERROR",
       "FIELD.MASK",
-      "FIELD.MONEY"
+      "FIELD.MONEY",
+      "FIELD.TEXT",
+      "FORMDECL.COUNT",
+      "FORMDECL.FIND",
+      "FORMDECL.HANDLE"
     ],
     "PCodeVM": [
-      "CLOCK.ALPHA",
-      "CLOCK.DT",
-      "CLOCK.FPS",
-      "CLOCK.SCALE",
       "FIELD.DATE",
       "FIELD.ERROR",
       "FIELD.MASK",
-      "FIELD.MONEY"
+      "FIELD.MONEY",
+      "FIELD.TEXT",
+      "FORMDECL.COUNT",
+      "FORMDECL.FIND",
+      "FORMDECL.HANDLE"
     ],
     "VMC": [
-      "CLOCK.ALPHA",
-      "CLOCK.DT",
-      "CLOCK.FPS",
-      "CLOCK.SCALE",
       "FIELD.DATE",
       "FIELD.ERROR",
       "FIELD.MASK",
-      "FIELD.MONEY"
+      "FIELD.MONEY",
+      "FIELD.TEXT",
+      "FORMDECL.COUNT",
+      "FORMDECL.FIND",
+      "FORMDECL.HANDLE"
     ],
     "C99Native": [
-      "CLOCK.ALPHA",
-      "CLOCK.DT",
-      "CLOCK.FPS",
-      "CLOCK.SCALE",
       "FIELD.DATE",
       "FIELD.ERROR",
       "FIELD.MASK",
-      "FIELD.MONEY"
+      "FIELD.MONEY",
+      "FIELD.TEXT",
+      "FORMDECL.COUNT",
+      "FORMDECL.FIND",
+      "FORMDECL.HANDLE"
     ]
   },
   "rows": [
@@ -379,16 +335,6 @@
     {
       "id": 28,
       "ns": "AI",
-      "name": "Ask",
-      "kind": "AiVectorAsk",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 29,
-      "ns": "AI",
       "name": "AskChain",
       "kind": "AiAskChain",
       "IL": true,
@@ -397,7 +343,7 @@
       "C99Native": true
     },
     {
-      "id": 30,
+      "id": 29,
       "ns": "AI",
       "name": "AskMulti",
       "kind": "AiAskMulti",
@@ -407,7 +353,7 @@
       "C99Native": true
     },
     {
-      "id": 31,
+      "id": 30,
       "ns": "AI",
       "name": "Backlinks",
       "kind": "Backlinks",
@@ -417,7 +363,7 @@
       "C99Native": true
     },
     {
-      "id": 32,
+      "id": 31,
       "ns": "AI",
       "name": "BlackboardRead",
       "kind": "BlackboardRead",
@@ -427,7 +373,7 @@
       "C99Native": true
     },
     {
-      "id": 33,
+      "id": 32,
       "ns": "AI",
       "name": "BlackboardWait",
       "kind": "BlackboardWait",
@@ -437,7 +383,7 @@
       "C99Native": true
     },
     {
-      "id": 34,
+      "id": 33,
       "ns": "AI",
       "name": "BlackboardWrite",
       "kind": "BlackboardWrite",
@@ -447,7 +393,7 @@
       "C99Native": true
     },
     {
-      "id": 35,
+      "id": 34,
       "ns": "AI",
       "name": "BrainDetach",
       "kind": "AiBrainDetach",
@@ -457,7 +403,7 @@
       "C99Native": true
     },
     {
-      "id": 36,
+      "id": 35,
       "ns": "AI",
       "name": "BrainInfo",
       "kind": "AiBrainInfo",
@@ -467,7 +413,7 @@
       "C99Native": true
     },
     {
-      "id": 37,
+      "id": 36,
       "ns": "AI",
       "name": "BrainInstall",
       "kind": "AiBrainInstall",
@@ -477,7 +423,7 @@
       "C99Native": true
     },
     {
-      "id": 38,
+      "id": 37,
       "ns": "AI",
       "name": "BrainList",
       "kind": "AiBrainList",
@@ -487,7 +433,7 @@
       "C99Native": true
     },
     {
-      "id": 39,
+      "id": 38,
       "ns": "AI",
       "name": "BrainUninstall",
       "kind": "AiBrainUninstall",
@@ -497,7 +443,7 @@
       "C99Native": true
     },
     {
-      "id": 40,
+      "id": 39,
       "ns": "AI",
       "name": "BrainUse",
       "kind": "AiBrainUse",
@@ -507,7 +453,7 @@
       "C99Native": true
     },
     {
-      "id": 41,
+      "id": 40,
       "ns": "AI",
       "name": "BrainUsed",
       "kind": "AiBrainUsed",
@@ -517,7 +463,7 @@
       "C99Native": true
     },
     {
-      "id": 42,
+      "id": 41,
       "ns": "AI",
       "name": "BrainVaultBuild",
       "kind": "BrainVaultBuild",
@@ -527,7 +473,7 @@
       "C99Native": true
     },
     {
-      "id": 43,
+      "id": 42,
       "ns": "AI",
       "name": "BrainVaultQuery",
       "kind": "BrainVaultQuery",
@@ -537,7 +483,7 @@
       "C99Native": true
     },
     {
-      "id": 44,
+      "id": 43,
       "ns": "AI",
       "name": "BrainVaultWrite",
       "kind": "BrainVaultWrite",
@@ -547,7 +493,7 @@
       "C99Native": true
     },
     {
-      "id": 45,
+      "id": 44,
       "ns": "AI",
       "name": "CONNECTORCALL",
       "kind": "ConnectorCall",
@@ -557,7 +503,7 @@
       "C99Native": true
     },
     {
-      "id": 46,
+      "id": 45,
       "ns": "AI",
       "name": "CONNECTORLIST",
       "kind": "ConnectorList",
@@ -567,7 +513,7 @@
       "C99Native": true
     },
     {
-      "id": 47,
+      "id": 46,
       "ns": "AI",
       "name": "CONNECTORMARKETPLACEGET",
       "kind": "ConnectorMarketplaceGet",
@@ -577,7 +523,7 @@
       "C99Native": true
     },
     {
-      "id": 48,
+      "id": 47,
       "ns": "AI",
       "name": "CONNECTORMARKETPLACELIST",
       "kind": "ConnectorMarketplaceList",
@@ -587,7 +533,7 @@
       "C99Native": true
     },
     {
-      "id": 49,
+      "id": 48,
       "ns": "AI",
       "name": "CONNECTORPOLICYGET",
       "kind": "ConnectorPolicyGet",
@@ -597,7 +543,7 @@
       "C99Native": true
     },
     {
-      "id": 50,
+      "id": 49,
       "ns": "AI",
       "name": "CONNECTORPROMPTS",
       "kind": "ConnectorPrompts",
@@ -607,7 +553,7 @@
       "C99Native": true
     },
     {
-      "id": 51,
+      "id": 50,
       "ns": "AI",
       "name": "CONNECTORRESOURCES",
       "kind": "ConnectorResources",
@@ -617,7 +563,7 @@
       "C99Native": true
     },
     {
-      "id": 52,
+      "id": 51,
       "ns": "AI",
       "name": "CONNECTORSEARCH",
       "kind": "ConnectorSearch",
@@ -627,7 +573,7 @@
       "C99Native": true
     },
     {
-      "id": 53,
+      "id": 52,
       "ns": "AI",
       "name": "CONNECTORSECRETGET",
       "kind": "ConnectorSecretGet",
@@ -637,7 +583,7 @@
       "C99Native": true
     },
     {
-      "id": 54,
+      "id": 53,
       "ns": "AI",
       "name": "CONNECTORSTATUS",
       "kind": "ConnectorStatus",
@@ -647,7 +593,7 @@
       "C99Native": true
     },
     {
-      "id": 55,
+      "id": 54,
       "ns": "AI",
       "name": "CONNECTORTOOLS",
       "kind": "ConnectorTools",
@@ -657,7 +603,7 @@
       "C99Native": true
     },
     {
-      "id": 56,
+      "id": 55,
       "ns": "AI",
       "name": "CategoryAuto",
       "kind": "AiCategoryAuto",
@@ -667,7 +613,7 @@
       "C99Native": true
     },
     {
-      "id": 57,
+      "id": 56,
       "ns": "AI",
       "name": "CategoryFallback",
       "kind": "AiCategoryFallback",
@@ -677,7 +623,7 @@
       "C99Native": true
     },
     {
-      "id": 58,
+      "id": 57,
       "ns": "AI",
       "name": "CategoryList",
       "kind": "AiCategoryList",
@@ -687,7 +633,7 @@
       "C99Native": true
     },
     {
-      "id": 59,
+      "id": 58,
       "ns": "AI",
       "name": "CategoryPick",
       "kind": "AiCategoryPick",
@@ -697,7 +643,7 @@
       "C99Native": true
     },
     {
-      "id": 60,
+      "id": 59,
       "ns": "AI",
       "name": "CategorySet",
       "kind": "AiCategorySet",
@@ -707,7 +653,7 @@
       "C99Native": true
     },
     {
-      "id": 61,
+      "id": 60,
       "ns": "AI",
       "name": "ChannelCreate",
       "kind": "AiChannelCreate",
@@ -717,7 +663,7 @@
       "C99Native": true
     },
     {
-      "id": 62,
+      "id": 61,
       "ns": "AI",
       "name": "ChannelPublish",
       "kind": "AiChannelPublish",
@@ -727,7 +673,7 @@
       "C99Native": true
     },
     {
-      "id": 63,
+      "id": 62,
       "ns": "AI",
       "name": "ChannelSubscribe",
       "kind": "AiChannelSubscribe",
@@ -737,7 +683,7 @@
       "C99Native": true
     },
     {
-      "id": 64,
+      "id": 63,
       "ns": "AI",
       "name": "ChannelUnsubscribe",
       "kind": "AiChannelUnsubscribe",
@@ -747,7 +693,7 @@
       "C99Native": true
     },
     {
-      "id": 65,
+      "id": 64,
       "ns": "AI",
       "name": "Checkpoint",
       "kind": "AiCheckpoint",
@@ -757,7 +703,7 @@
       "C99Native": true
     },
     {
-      "id": 66,
+      "id": 65,
       "ns": "AI",
       "name": "CheckpointClear",
       "kind": "AiCheckpointClear",
@@ -767,7 +713,7 @@
       "C99Native": true
     },
     {
-      "id": 67,
+      "id": 66,
       "ns": "AI",
       "name": "CheckpointList",
       "kind": "AiCheckpointList",
@@ -777,7 +723,7 @@
       "C99Native": true
     },
     {
-      "id": 68,
+      "id": 67,
       "ns": "AI",
       "name": "Configure",
       "kind": "ProviderConfigure",
@@ -787,7 +733,7 @@
       "C99Native": true
     },
     {
-      "id": 69,
+      "id": 68,
       "ns": "AI",
       "name": "Consistency",
       "kind": "AiSelfConsistency",
@@ -797,7 +743,7 @@
       "C99Native": true
     },
     {
-      "id": 70,
+      "id": 69,
       "ns": "AI",
       "name": "ConsistencyDetail",
       "kind": "AiConsistencyDetail",
@@ -807,7 +753,7 @@
       "C99Native": true
     },
     {
-      "id": 71,
+      "id": 70,
       "ns": "AI",
       "name": "ContextBudget",
       "kind": "AiContextBudget",
@@ -817,7 +763,7 @@
       "C99Native": true
     },
     {
-      "id": 72,
+      "id": 71,
       "ns": "AI",
       "name": "ContextHash",
       "kind": "AiContextHash",
@@ -827,7 +773,7 @@
       "C99Native": true
     },
     {
-      "id": 73,
+      "id": 72,
       "ns": "AI",
       "name": "ContextOverflow",
       "kind": "AiContextOverflow",
@@ -837,7 +783,7 @@
       "C99Native": true
     },
     {
-      "id": 74,
+      "id": 73,
       "ns": "AI",
       "name": "ContextUsed",
       "kind": "AiContextUsed",
@@ -847,7 +793,7 @@
       "C99Native": true
     },
     {
-      "id": 75,
+      "id": 74,
       "ns": "AI",
       "name": "ContextValid",
       "kind": "AiContextValid",
@@ -857,7 +803,7 @@
       "C99Native": true
     },
     {
-      "id": 76,
+      "id": 75,
       "ns": "AI",
       "name": "ContextView",
       "kind": "AiContextView",
@@ -867,7 +813,7 @@
       "C99Native": true
     },
     {
-      "id": 77,
+      "id": 76,
       "ns": "AI",
       "name": "ContextViewDebug",
       "kind": "AiContextViewDebug",
@@ -877,17 +823,7 @@
       "C99Native": true
     },
     {
-      "id": 78,
-      "ns": "AI",
-      "name": "Count",
-      "kind": "AiVectorCountEmbeddings",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 79,
+      "id": 77,
       "ns": "AI",
       "name": "Credits",
       "kind": "AiCredits",
@@ -897,7 +833,7 @@
       "C99Native": true
     },
     {
-      "id": 80,
+      "id": 78,
       "ns": "AI",
       "name": "Discover",
       "kind": "ProviderDiscover",
@@ -907,7 +843,7 @@
       "C99Native": true
     },
     {
-      "id": 81,
+      "id": 79,
       "ns": "AI",
       "name": "DocExtract",
       "kind": "AiDocExtract",
@@ -917,7 +853,7 @@
       "C99Native": true
     },
     {
-      "id": 82,
+      "id": 80,
       "ns": "AI",
       "name": "DocFields",
       "kind": "AiDocFields",
@@ -927,17 +863,7 @@
       "C99Native": true
     },
     {
-      "id": 83,
-      "ns": "AI",
-      "name": "Embed",
-      "kind": "AiVectorEmbed",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 84,
+      "id": 81,
       "ns": "AI",
       "name": "Enrich",
       "kind": "Enrich",
@@ -947,17 +873,7 @@
       "C99Native": true
     },
     {
-      "id": 85,
-      "ns": "AI",
-      "name": "EnsureCollection",
-      "kind": "AiVectorEnsureCollection",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 86,
+      "id": 82,
       "ns": "AI",
       "name": "Fail",
       "kind": "ProviderMarkFailed",
@@ -967,7 +883,7 @@
       "C99Native": true
     },
     {
-      "id": 87,
+      "id": 83,
       "ns": "AI",
       "name": "FleetStats",
       "kind": "AiFleetStats",
@@ -977,17 +893,7 @@
       "C99Native": true
     },
     {
-      "id": 88,
-      "ns": "AI",
-      "name": "GenTest",
-      "kind": "AiVectorGenTest",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 89,
+      "id": 84,
       "ns": "AI",
       "name": "GetBase",
       "kind": "AiGetBase",
@@ -997,7 +903,7 @@
       "C99Native": true
     },
     {
-      "id": 90,
+      "id": 85,
       "ns": "AI",
       "name": "GetDefault",
       "kind": "AiGetDefault",
@@ -1007,7 +913,7 @@
       "C99Native": true
     },
     {
-      "id": 91,
+      "id": 86,
       "ns": "AI",
       "name": "GetKey",
       "kind": "AiGetKey",
@@ -1017,7 +923,7 @@
       "C99Native": true
     },
     {
-      "id": 92,
+      "id": 87,
       "ns": "AI",
       "name": "GetModel",
       "kind": "AiGetModel",
@@ -1027,7 +933,7 @@
       "C99Native": true
     },
     {
-      "id": 93,
+      "id": 88,
       "ns": "AI",
       "name": "GetTemp",
       "kind": "AiGetTemp",
@@ -1037,7 +943,7 @@
       "C99Native": true
     },
     {
-      "id": 94,
+      "id": 89,
       "ns": "AI",
       "name": "GoalAgent",
       "kind": "AiGoalAgent",
@@ -1047,7 +953,7 @@
       "C99Native": true
     },
     {
-      "id": 95,
+      "id": 90,
       "ns": "AI",
       "name": "GoalClear",
       "kind": "AiGoalClear",
@@ -1057,7 +963,7 @@
       "C99Native": true
     },
     {
-      "id": 96,
+      "id": 91,
       "ns": "AI",
       "name": "GoalGet",
       "kind": "AiGoalGet",
@@ -1067,7 +973,7 @@
       "C99Native": true
     },
     {
-      "id": 97,
+      "id": 92,
       "ns": "AI",
       "name": "GoalSet",
       "kind": "AiGoalSet",
@@ -1077,7 +983,7 @@
       "C99Native": true
     },
     {
-      "id": 98,
+      "id": 93,
       "ns": "AI",
       "name": "GoalStatus",
       "kind": "AiGoalStatus",
@@ -1087,7 +993,7 @@
       "C99Native": true
     },
     {
-      "id": 99,
+      "id": 94,
       "ns": "AI",
       "name": "GoalTick",
       "kind": "AiGoalTick",
@@ -1097,7 +1003,7 @@
       "C99Native": true
     },
     {
-      "id": 100,
+      "id": 95,
       "ns": "AI",
       "name": "Handoff",
       "kind": "AiHandoff",
@@ -1107,7 +1013,7 @@
       "C99Native": true
     },
     {
-      "id": 101,
+      "id": 96,
       "ns": "AI",
       "name": "HandoffClear",
       "kind": "AiHandoffClear",
@@ -1117,7 +1023,7 @@
       "C99Native": true
     },
     {
-      "id": 102,
+      "id": 97,
       "ns": "AI",
       "name": "HandoffComplete",
       "kind": "AiHandoffComplete",
@@ -1127,7 +1033,7 @@
       "C99Native": true
     },
     {
-      "id": 103,
+      "id": 98,
       "ns": "AI",
       "name": "HandoffList",
       "kind": "AiHandoffList",
@@ -1137,7 +1043,7 @@
       "C99Native": true
     },
     {
-      "id": 104,
+      "id": 99,
       "ns": "AI",
       "name": "HandoffStatus",
       "kind": "AiHandoffStatus",
@@ -1147,7 +1053,7 @@
       "C99Native": true
     },
     {
-      "id": 105,
+      "id": 100,
       "ns": "AI",
       "name": "HashEdit",
       "kind": "AiHashEdit",
@@ -1157,7 +1063,7 @@
       "C99Native": true
     },
     {
-      "id": 106,
+      "id": 101,
       "ns": "AI",
       "name": "HashLine",
       "kind": "AiHashLine",
@@ -1167,7 +1073,7 @@
       "C99Native": true
     },
     {
-      "id": 107,
+      "id": 102,
       "ns": "AI",
       "name": "HashVerify",
       "kind": "AiHashVerify",
@@ -1177,7 +1083,7 @@
       "C99Native": true
     },
     {
-      "id": 108,
+      "id": 103,
       "ns": "AI",
       "name": "HealthCheckInterval",
       "kind": "ProviderHealthCheckInterval",
@@ -1187,7 +1093,7 @@
       "C99Native": true
     },
     {
-      "id": 109,
+      "id": 104,
       "ns": "AI",
       "name": "HfRepo",
       "kind": "AiHfRepo",
@@ -1197,7 +1103,7 @@
       "C99Native": true
     },
     {
-      "id": 110,
+      "id": 105,
       "ns": "AI",
       "name": "HookEvents",
       "kind": "AiHookEvents",
@@ -1207,7 +1113,7 @@
       "C99Native": true
     },
     {
-      "id": 111,
+      "id": 106,
       "ns": "AI",
       "name": "HookFire",
       "kind": "AiHookFire",
@@ -1217,7 +1123,7 @@
       "C99Native": true
     },
     {
-      "id": 112,
+      "id": 107,
       "ns": "AI",
       "name": "HookList",
       "kind": "AiHookList",
@@ -1227,7 +1133,7 @@
       "C99Native": true
     },
     {
-      "id": 113,
+      "id": 108,
       "ns": "AI",
       "name": "HookRegister",
       "kind": "AiHookRegister",
@@ -1237,7 +1143,7 @@
       "C99Native": true
     },
     {
-      "id": 114,
+      "id": 109,
       "ns": "AI",
       "name": "HookUnregister",
       "kind": "AiHookUnregister",
@@ -1247,7 +1153,7 @@
       "C99Native": true
     },
     {
-      "id": 115,
+      "id": 110,
       "ns": "AI",
       "name": "ImageClassify",
       "kind": "AiImageClassify",
@@ -1257,7 +1163,7 @@
       "C99Native": true
     },
     {
-      "id": 116,
+      "id": 111,
       "ns": "AI",
       "name": "ImageCompare",
       "kind": "AiImageCompare",
@@ -1267,7 +1173,7 @@
       "C99Native": true
     },
     {
-      "id": 117,
+      "id": 112,
       "ns": "AI",
       "name": "ImageConvert",
       "kind": "AiImageConvert",
@@ -1277,7 +1183,7 @@
       "C99Native": true
     },
     {
-      "id": 118,
+      "id": 113,
       "ns": "AI",
       "name": "ImageCrop",
       "kind": "AiImageCrop",
@@ -1287,7 +1193,7 @@
       "C99Native": true
     },
     {
-      "id": 119,
+      "id": 114,
       "ns": "AI",
       "name": "ImageDetect",
       "kind": "AiImageDetect",
@@ -1297,7 +1203,7 @@
       "C99Native": true
     },
     {
-      "id": 120,
+      "id": 115,
       "ns": "AI",
       "name": "ImageEmbed",
       "kind": "AiImageEmbed",
@@ -1307,7 +1213,7 @@
       "C99Native": true
     },
     {
-      "id": 121,
+      "id": 116,
       "ns": "AI",
       "name": "ImageInfo",
       "kind": "AiImageInfo",
@@ -1317,7 +1223,7 @@
       "C99Native": true
     },
     {
-      "id": 122,
+      "id": 117,
       "ns": "AI",
       "name": "ImageResize",
       "kind": "AiImageResize",
@@ -1327,27 +1233,7 @@
       "C99Native": true
     },
     {
-      "id": 123,
-      "ns": "AI",
-      "name": "IndexMeta",
-      "kind": "AiVectorIndexMeta",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 124,
-      "ns": "AI",
-      "name": "IndexText",
-      "kind": "AiVectorIndexText",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 125,
+      "id": 118,
       "ns": "AI",
       "name": "Info",
       "kind": "AiInfo",
@@ -1357,7 +1243,7 @@
       "C99Native": true
     },
     {
-      "id": 126,
+      "id": 119,
       "ns": "AI",
       "name": "IngestWeb",
       "kind": "AiIngestWeb",
@@ -1367,7 +1253,7 @@
       "C99Native": true
     },
     {
-      "id": 127,
+      "id": 120,
       "ns": "AI",
       "name": "KgAddEdge",
       "kind": "AiKgAddEdge",
@@ -1377,7 +1263,7 @@
       "C99Native": true
     },
     {
-      "id": 128,
+      "id": 121,
       "ns": "AI",
       "name": "KgAddNode",
       "kind": "AiKgAddNode",
@@ -1387,7 +1273,7 @@
       "C99Native": true
     },
     {
-      "id": 129,
+      "id": 122,
       "ns": "AI",
       "name": "KgQuery",
       "kind": "AiKgQuery",
@@ -1397,7 +1283,7 @@
       "C99Native": true
     },
     {
-      "id": 130,
+      "id": 123,
       "ns": "AI",
       "name": "LexicalEntropy",
       "kind": "AiLexicalEntropy",
@@ -1407,7 +1293,7 @@
       "C99Native": true
     },
     {
-      "id": 131,
+      "id": 124,
       "ns": "AI",
       "name": "LinkDangling",
       "kind": "LinkDangling",
@@ -1417,7 +1303,7 @@
       "C99Native": true
     },
     {
-      "id": 132,
+      "id": 125,
       "ns": "AI",
       "name": "LinkJson",
       "kind": "LinkJson",
@@ -1427,7 +1313,7 @@
       "C99Native": true
     },
     {
-      "id": 133,
+      "id": 126,
       "ns": "AI",
       "name": "LinksOut",
       "kind": "LinksOut",
@@ -1437,7 +1323,7 @@
       "C99Native": true
     },
     {
-      "id": 134,
+      "id": 127,
       "ns": "AI",
       "name": "List",
       "kind": "AiList",
@@ -1447,17 +1333,7 @@
       "C99Native": true
     },
     {
-      "id": 135,
-      "ns": "AI",
-      "name": "ListCollections",
-      "kind": "AiVectorListCollections",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 136,
+      "id": 128,
       "ns": "AI",
       "name": "Load",
       "kind": "ProviderLoad",
@@ -1467,17 +1343,7 @@
       "C99Native": true
     },
     {
-      "id": 137,
-      "ns": "AI",
-      "name": "LoadDocuments",
-      "kind": "AiVectorLoadDocuments",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 138,
+      "id": 129,
       "ns": "AI",
       "name": "McpCall",
       "kind": "McpCall",
@@ -1487,7 +1353,7 @@
       "C99Native": true
     },
     {
-      "id": 139,
+      "id": 130,
       "ns": "AI",
       "name": "McpListTools",
       "kind": "McpListTools",
@@ -1497,7 +1363,7 @@
       "C99Native": true
     },
     {
-      "id": 140,
+      "id": 131,
       "ns": "AI",
       "name": "McpListToolsServer",
       "kind": "McpListToolsServer",
@@ -1507,7 +1373,7 @@
       "C99Native": true
     },
     {
-      "id": 141,
+      "id": 132,
       "ns": "AI",
       "name": "McpPrompts",
       "kind": "McpPrompts",
@@ -1517,7 +1383,7 @@
       "C99Native": true
     },
     {
-      "id": 142,
+      "id": 133,
       "ns": "AI",
       "name": "McpResources",
       "kind": "McpResources",
@@ -1527,7 +1393,7 @@
       "C99Native": true
     },
     {
-      "id": 143,
+      "id": 134,
       "ns": "AI",
       "name": "McpServerList",
       "kind": "McpServerList",
@@ -1537,7 +1403,7 @@
       "C99Native": true
     },
     {
-      "id": 144,
+      "id": 135,
       "ns": "AI",
       "name": "McpServerMarketplaceList",
       "kind": "McpServerMarketplaceList",
@@ -1547,7 +1413,7 @@
       "C99Native": true
     },
     {
-      "id": 145,
+      "id": 136,
       "ns": "AI",
       "name": "McpServerStatus",
       "kind": "McpServerStatus",
@@ -1557,7 +1423,7 @@
       "C99Native": true
     },
     {
-      "id": 146,
+      "id": 137,
       "ns": "AI",
       "name": "MemoryAsk",
       "kind": "MemoryAsk",
@@ -1567,7 +1433,7 @@
       "C99Native": true
     },
     {
-      "id": 147,
+      "id": 138,
       "ns": "AI",
       "name": "MemoryConsolidate",
       "kind": "MemoryConsolidate",
@@ -1577,7 +1443,7 @@
       "C99Native": true
     },
     {
-      "id": 148,
+      "id": 139,
       "ns": "AI",
       "name": "MemoryRank",
       "kind": "MemoryRank",
@@ -1587,7 +1453,7 @@
       "C99Native": true
     },
     {
-      "id": 149,
+      "id": 140,
       "ns": "AI",
       "name": "MetricGet",
       "kind": "AiMetricGet",
@@ -1597,7 +1463,7 @@
       "C99Native": true
     },
     {
-      "id": 150,
+      "id": 141,
       "ns": "AI",
       "name": "MetricList",
       "kind": "AiMetricList",
@@ -1607,7 +1473,7 @@
       "C99Native": true
     },
     {
-      "id": 151,
+      "id": 142,
       "ns": "AI",
       "name": "MetricRecord",
       "kind": "AiMetricRecord",
@@ -1617,7 +1483,7 @@
       "C99Native": true
     },
     {
-      "id": 152,
+      "id": 143,
       "ns": "AI",
       "name": "MetricReset",
       "kind": "AiMetricReset",
@@ -1627,7 +1493,7 @@
       "C99Native": true
     },
     {
-      "id": 153,
+      "id": 144,
       "ns": "AI",
       "name": "NoteExists",
       "kind": "NoteExists",
@@ -1637,7 +1503,7 @@
       "C99Native": true
     },
     {
-      "id": 154,
+      "id": 145,
       "ns": "AI",
       "name": "NoteFolder",
       "kind": "NoteFolder",
@@ -1647,7 +1513,7 @@
       "C99Native": true
     },
     {
-      "id": 155,
+      "id": 146,
       "ns": "AI",
       "name": "NoteGet",
       "kind": "NoteGet",
@@ -1657,7 +1523,7 @@
       "C99Native": true
     },
     {
-      "id": 156,
+      "id": 147,
       "ns": "AI",
       "name": "NoteLink",
       "kind": "AiNoteLink",
@@ -1667,7 +1533,7 @@
       "C99Native": true
     },
     {
-      "id": 157,
+      "id": 148,
       "ns": "AI",
       "name": "NoteSetAlias",
       "kind": "AiNoteSetAlias",
@@ -1677,7 +1543,7 @@
       "C99Native": true
     },
     {
-      "id": 158,
+      "id": 149,
       "ns": "AI",
       "name": "NoteTags",
       "kind": "NoteTags",
@@ -1687,7 +1553,7 @@
       "C99Native": true
     },
     {
-      "id": 159,
+      "id": 150,
       "ns": "AI",
       "name": "NoteTitle",
       "kind": "NoteTitle",
@@ -1697,7 +1563,7 @@
       "C99Native": true
     },
     {
-      "id": 160,
+      "id": 151,
       "ns": "AI",
       "name": "NoteUnlink",
       "kind": "AiNoteUnlink",
@@ -1707,7 +1573,7 @@
       "C99Native": true
     },
     {
-      "id": 161,
+      "id": 152,
       "ns": "AI",
       "name": "NoteWordCount",
       "kind": "NoteWordCount",
@@ -1717,7 +1583,7 @@
       "C99Native": true
     },
     {
-      "id": 162,
+      "id": 153,
       "ns": "AI",
       "name": "OCR",
       "kind": "AiOcr",
@@ -1727,7 +1593,7 @@
       "C99Native": true
     },
     {
-      "id": 163,
+      "id": 154,
       "ns": "AI",
       "name": "Observation",
       "kind": "AiObservationGet",
@@ -1737,7 +1603,7 @@
       "C99Native": true
     },
     {
-      "id": 164,
+      "id": 155,
       "ns": "AI",
       "name": "ObservationCount",
       "kind": "AiObservationCount",
@@ -1747,7 +1613,7 @@
       "C99Native": true
     },
     {
-      "id": 165,
+      "id": 156,
       "ns": "AI",
       "name": "ObservationFile",
       "kind": "AiObservationFile",
@@ -1757,7 +1623,7 @@
       "C99Native": true
     },
     {
-      "id": 166,
+      "id": 157,
       "ns": "AI",
       "name": "ObservationHash",
       "kind": "AiObservationHash",
@@ -1767,7 +1633,7 @@
       "C99Native": true
     },
     {
-      "id": 167,
+      "id": 158,
       "ns": "AI",
       "name": "ObservationLatest",
       "kind": "AiObservationLatest",
@@ -1777,7 +1643,7 @@
       "C99Native": true
     },
     {
-      "id": 168,
+      "id": 159,
       "ns": "AI",
       "name": "ObservationList",
       "kind": "AiObservationList",
@@ -1787,7 +1653,7 @@
       "C99Native": true
     },
     {
-      "id": 169,
+      "id": 160,
       "ns": "AI",
       "name": "Option",
       "kind": "AiOption",
@@ -1797,7 +1663,7 @@
       "C99Native": true
     },
     {
-      "id": 170,
+      "id": 161,
       "ns": "AI",
       "name": "OrchLoad",
       "kind": "AiOrchLoad",
@@ -1807,7 +1673,7 @@
       "C99Native": true
     },
     {
-      "id": 171,
+      "id": 162,
       "ns": "AI",
       "name": "OrchSave",
       "kind": "AiOrchSave",
@@ -1817,7 +1683,7 @@
       "C99Native": true
     },
     {
-      "id": 172,
+      "id": 163,
       "ns": "AI",
       "name": "PlanAdd",
       "kind": "AiPlanAdd",
@@ -1827,7 +1693,7 @@
       "C99Native": true
     },
     {
-      "id": 173,
+      "id": 164,
       "ns": "AI",
       "name": "PlanApprove",
       "kind": "AiPlanApprove",
@@ -1837,7 +1703,7 @@
       "C99Native": true
     },
     {
-      "id": 174,
+      "id": 165,
       "ns": "AI",
       "name": "PlanClear",
       "kind": "AiPlanClear",
@@ -1847,7 +1713,7 @@
       "C99Native": true
     },
     {
-      "id": 175,
+      "id": 166,
       "ns": "AI",
       "name": "PlanDefine",
       "kind": "AiPlanDefine",
@@ -1857,7 +1723,7 @@
       "C99Native": true
     },
     {
-      "id": 176,
+      "id": 167,
       "ns": "AI",
       "name": "PlanList",
       "kind": "AiPlanList",
@@ -1867,7 +1733,7 @@
       "C99Native": true
     },
     {
-      "id": 177,
+      "id": 168,
       "ns": "AI",
       "name": "PlanRun",
       "kind": "AiPlanRun",
@@ -1877,7 +1743,7 @@
       "C99Native": true
     },
     {
-      "id": 178,
+      "id": 169,
       "ns": "AI",
       "name": "PlanStatus",
       "kind": "AiPlanStatus",
@@ -1887,7 +1753,7 @@
       "C99Native": true
     },
     {
-      "id": 179,
+      "id": 170,
       "ns": "AI",
       "name": "PluginCall",
       "kind": "AiPluginCall",
@@ -1897,7 +1763,7 @@
       "C99Native": true
     },
     {
-      "id": 180,
+      "id": 171,
       "ns": "AI",
       "name": "PluginList",
       "kind": "AiPluginList",
@@ -1907,7 +1773,7 @@
       "C99Native": true
     },
     {
-      "id": 181,
+      "id": 172,
       "ns": "AI",
       "name": "PluginsInfo",
       "kind": "AiPluginInfo",
@@ -1917,7 +1783,7 @@
       "C99Native": true
     },
     {
-      "id": 182,
+      "id": 173,
       "ns": "AI",
       "name": "PluginsList",
       "kind": "AiPluginsList",
@@ -1927,7 +1793,7 @@
       "C99Native": true
     },
     {
-      "id": 183,
+      "id": 174,
       "ns": "AI",
       "name": "Priority",
       "kind": "AiPriority",
@@ -1937,7 +1803,7 @@
       "C99Native": true
     },
     {
-      "id": 184,
+      "id": 175,
       "ns": "AI",
       "name": "Providers",
       "kind": "AiKeys",
@@ -1947,17 +1813,7 @@
       "C99Native": true
     },
     {
-      "id": 185,
-      "ns": "AI",
-      "name": "PurgeDeprecated",
-      "kind": "AiVectorPurgeDeprecated",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 186,
+      "id": 176,
       "ns": "AI",
       "name": "QaAnswer",
       "kind": "QaAnswer",
@@ -1967,17 +1823,7 @@
       "C99Native": true
     },
     {
-      "id": 187,
-      "ns": "AI",
-      "name": "RagContext",
-      "kind": "AiVectorRagContext",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 188,
+      "id": 177,
       "ns": "AI",
       "name": "RagContextMulti",
       "kind": "AiRagContextMulti",
@@ -1987,7 +1833,7 @@
       "C99Native": true
     },
     {
-      "id": 189,
+      "id": 178,
       "ns": "AI",
       "name": "Register",
       "kind": "ProviderRegister",
@@ -1997,17 +1843,7 @@
       "C99Native": true
     },
     {
-      "id": 190,
-      "ns": "AI",
-      "name": "RemoveSource",
-      "kind": "AiVectorRemoveSource",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 191,
+      "id": 179,
       "ns": "AI",
       "name": "ReplayClear",
       "kind": "AiReplayClear",
@@ -2017,7 +1853,7 @@
       "C99Native": true
     },
     {
-      "id": 192,
+      "id": 180,
       "ns": "AI",
       "name": "ReplayGet",
       "kind": "AiReplayGet",
@@ -2027,7 +1863,7 @@
       "C99Native": true
     },
     {
-      "id": 193,
+      "id": 181,
       "ns": "AI",
       "name": "ReplayList",
       "kind": "AiReplayList",
@@ -2037,7 +1873,7 @@
       "C99Native": true
     },
     {
-      "id": 194,
+      "id": 182,
       "ns": "AI",
       "name": "ReplayRecord",
       "kind": "AiReplayRecord",
@@ -2047,7 +1883,7 @@
       "C99Native": true
     },
     {
-      "id": 195,
+      "id": 183,
       "ns": "AI",
       "name": "ReplayRun",
       "kind": "AiReplayRun",
@@ -2057,7 +1893,7 @@
       "C99Native": true
     },
     {
-      "id": 196,
+      "id": 184,
       "ns": "AI",
       "name": "ReplayStart",
       "kind": "AiReplayStart",
@@ -2067,7 +1903,7 @@
       "C99Native": true
     },
     {
-      "id": 197,
+      "id": 185,
       "ns": "AI",
       "name": "ReplayStop",
       "kind": "AiReplayStop",
@@ -2077,17 +1913,7 @@
       "C99Native": true
     },
     {
-      "id": 198,
-      "ns": "AI",
-      "name": "Rerank",
-      "kind": "AiVectorRerank",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 199,
+      "id": 186,
       "ns": "AI",
       "name": "ResetFailed",
       "kind": "ProviderResetFailed",
@@ -2097,7 +1923,7 @@
       "C99Native": true
     },
     {
-      "id": 200,
+      "id": 187,
       "ns": "AI",
       "name": "ResourceAvailable",
       "kind": "AiResourceAvailable",
@@ -2107,7 +1933,7 @@
       "C99Native": true
     },
     {
-      "id": 201,
+      "id": 188,
       "ns": "AI",
       "name": "ResourceGet",
       "kind": "AiResourceGet",
@@ -2117,7 +1943,7 @@
       "C99Native": true
     },
     {
-      "id": 202,
+      "id": 189,
       "ns": "AI",
       "name": "ResourceList",
       "kind": "AiResourceList",
@@ -2127,7 +1953,7 @@
       "C99Native": true
     },
     {
-      "id": 203,
+      "id": 190,
       "ns": "AI",
       "name": "ResourceSet",
       "kind": "AiResourceSet",
@@ -2137,7 +1963,7 @@
       "C99Native": true
     },
     {
-      "id": 204,
+      "id": 191,
       "ns": "AI",
       "name": "ResourceSwarmSize",
       "kind": "AiResourceSwarmSize",
@@ -2147,7 +1973,7 @@
       "C99Native": true
     },
     {
-      "id": 205,
+      "id": 192,
       "ns": "AI",
       "name": "Resume",
       "kind": "AiResume",
@@ -2157,7 +1983,7 @@
       "C99Native": true
     },
     {
-      "id": 206,
+      "id": 193,
       "ns": "AI",
       "name": "Rotate",
       "kind": "AiRotate",
@@ -2167,7 +1993,7 @@
       "C99Native": true
     },
     {
-      "id": 207,
+      "id": 194,
       "ns": "AI",
       "name": "RulesAdd",
       "kind": "AiRulesAdd",
@@ -2177,7 +2003,7 @@
       "C99Native": true
     },
     {
-      "id": 208,
+      "id": 195,
       "ns": "AI",
       "name": "RulesClear",
       "kind": "AiRulesClear",
@@ -2187,7 +2013,7 @@
       "C99Native": true
     },
     {
-      "id": 209,
+      "id": 196,
       "ns": "AI",
       "name": "RulesFor",
       "kind": "AiRulesFor",
@@ -2197,7 +2023,7 @@
       "C99Native": true
     },
     {
-      "id": 210,
+      "id": 197,
       "ns": "AI",
       "name": "RulesList",
       "kind": "AiRulesList",
@@ -2207,7 +2033,7 @@
       "C99Native": true
     },
     {
-      "id": 211,
+      "id": 198,
       "ns": "AI",
       "name": "RulesRemove",
       "kind": "AiRulesRemove",
@@ -2217,7 +2043,7 @@
       "C99Native": true
     },
     {
-      "id": 212,
+      "id": 199,
       "ns": "AI",
       "name": "RunHealthCheck",
       "kind": "ProviderRunHealthCheck",
@@ -2227,7 +2053,7 @@
       "C99Native": true
     },
     {
-      "id": 213,
+      "id": 200,
       "ns": "AI",
       "name": "Save",
       "kind": "ProviderSave",
@@ -2237,17 +2063,7 @@
       "C99Native": true
     },
     {
-      "id": 214,
-      "ns": "AI",
-      "name": "Search",
-      "kind": "AiVectorSearch",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 215,
+      "id": 201,
       "ns": "AI",
       "name": "SearchMulti",
       "kind": "AiSearchMulti",
@@ -2257,7 +2073,7 @@
       "C99Native": true
     },
     {
-      "id": 216,
+      "id": 202,
       "ns": "AI",
       "name": "SetActive",
       "kind": "ProviderSetActive",
@@ -2267,7 +2083,7 @@
       "C99Native": true
     },
     {
-      "id": 217,
+      "id": 203,
       "ns": "AI",
       "name": "SetCredits",
       "kind": "ProviderSetCredits",
@@ -2277,7 +2093,7 @@
       "C99Native": true
     },
     {
-      "id": 218,
+      "id": 204,
       "ns": "AI",
       "name": "SetPriority",
       "kind": "ProviderSetPriority",
@@ -2287,7 +2103,7 @@
       "C99Native": true
     },
     {
-      "id": 219,
+      "id": 205,
       "ns": "AI",
       "name": "SetStatus",
       "kind": "ProviderSetStatus",
@@ -2297,7 +2113,7 @@
       "C99Native": true
     },
     {
-      "id": 220,
+      "id": 206,
       "ns": "AI",
       "name": "SetWeight",
       "kind": "ProviderSetWeight",
@@ -2307,7 +2123,7 @@
       "C99Native": true
     },
     {
-      "id": 221,
+      "id": 207,
       "ns": "AI",
       "name": "ShareDecrypt",
       "kind": "ShareDecrypt",
@@ -2317,7 +2133,7 @@
       "C99Native": true
     },
     {
-      "id": 222,
+      "id": 208,
       "ns": "AI",
       "name": "ShareEncrypt",
       "kind": "ShareEncrypt",
@@ -2327,7 +2143,7 @@
       "C99Native": true
     },
     {
-      "id": 223,
+      "id": 209,
       "ns": "AI",
       "name": "SignNote",
       "kind": "SignNote",
@@ -2337,7 +2153,7 @@
       "C99Native": true
     },
     {
-      "id": 224,
+      "id": 210,
       "ns": "AI",
       "name": "SkillsList",
       "kind": "AiSkillsList",
@@ -2347,7 +2163,7 @@
       "C99Native": true
     },
     {
-      "id": 225,
+      "id": 211,
       "ns": "AI",
       "name": "SkillsPaths",
       "kind": "AiSkillsPaths",
@@ -2357,7 +2173,7 @@
       "C99Native": true
     },
     {
-      "id": 226,
+      "id": 212,
       "ns": "AI",
       "name": "SkillsPrompt",
       "kind": "AiSkillsPrompt",
@@ -2367,7 +2183,7 @@
       "C99Native": true
     },
     {
-      "id": 227,
+      "id": 213,
       "ns": "AI",
       "name": "StartHealthCheck",
       "kind": "ProviderStartHealthCheck",
@@ -2377,7 +2193,7 @@
       "C99Native": true
     },
     {
-      "id": 228,
+      "id": 214,
       "ns": "AI",
       "name": "StateLoad",
       "kind": "AiStateLoad",
@@ -2387,7 +2203,7 @@
       "C99Native": true
     },
     {
-      "id": 229,
+      "id": 215,
       "ns": "AI",
       "name": "Status",
       "kind": "AiStatus",
@@ -2397,7 +2213,7 @@
       "C99Native": true
     },
     {
-      "id": 230,
+      "id": 216,
       "ns": "AI",
       "name": "StopHealthCheck",
       "kind": "ProviderStopHealthCheck",
@@ -2407,7 +2223,7 @@
       "C99Native": true
     },
     {
-      "id": 231,
+      "id": 217,
       "ns": "AI",
       "name": "SuggestTags",
       "kind": "SuggestTags",
@@ -2417,7 +2233,7 @@
       "C99Native": true
     },
     {
-      "id": 232,
+      "id": 218,
       "ns": "AI",
       "name": "SyncFolder",
       "kind": "AiSyncFolder",
@@ -2427,7 +2243,7 @@
       "C99Native": true
     },
     {
-      "id": 233,
+      "id": 219,
       "ns": "AI",
       "name": "Synthesize",
       "kind": "AiSynthesize",
@@ -2437,7 +2253,7 @@
       "C99Native": true
     },
     {
-      "id": 234,
+      "id": 220,
       "ns": "AI",
       "name": "TaskAssign",
       "kind": "AiTaskAssign",
@@ -2447,7 +2263,7 @@
       "C99Native": true
     },
     {
-      "id": 235,
+      "id": 221,
       "ns": "AI",
       "name": "TaskClear",
       "kind": "AiTaskClear",
@@ -2457,7 +2273,7 @@
       "C99Native": true
     },
     {
-      "id": 236,
+      "id": 222,
       "ns": "AI",
       "name": "TaskDefine",
       "kind": "AiTaskDefine",
@@ -2467,7 +2283,7 @@
       "C99Native": true
     },
     {
-      "id": 237,
+      "id": 223,
       "ns": "AI",
       "name": "TaskDepends",
       "kind": "AiTaskDepends",
@@ -2477,7 +2293,7 @@
       "C99Native": true
     },
     {
-      "id": 238,
+      "id": 224,
       "ns": "AI",
       "name": "TaskList",
       "kind": "AiTaskList",
@@ -2487,7 +2303,7 @@
       "C99Native": true
     },
     {
-      "id": 239,
+      "id": 225,
       "ns": "AI",
       "name": "TaskMetrics",
       "kind": "AiTaskMetrics",
@@ -2497,7 +2313,7 @@
       "C99Native": true
     },
     {
-      "id": 240,
+      "id": 226,
       "ns": "AI",
       "name": "TaskRun",
       "kind": "AiTaskRun",
@@ -2507,7 +2323,7 @@
       "C99Native": true
     },
     {
-      "id": 241,
+      "id": 227,
       "ns": "AI",
       "name": "TaskStatus",
       "kind": "AiTaskStatus",
@@ -2517,7 +2333,7 @@
       "C99Native": true
     },
     {
-      "id": 242,
+      "id": 228,
       "ns": "AI",
       "name": "TeamAgents",
       "kind": "TeamAgents",
@@ -2527,7 +2343,7 @@
       "C99Native": true
     },
     {
-      "id": 243,
+      "id": 229,
       "ns": "AI",
       "name": "TeamLatent",
       "kind": "TeamLatent",
@@ -2537,7 +2353,7 @@
       "C99Native": true
     },
     {
-      "id": 244,
+      "id": 230,
       "ns": "AI",
       "name": "TeamLinkInfo",
       "kind": "TeamLinkInfo",
@@ -2547,7 +2363,7 @@
       "C99Native": true
     },
     {
-      "id": 245,
+      "id": 231,
       "ns": "AI",
       "name": "TeamList",
       "kind": "TeamList",
@@ -2557,7 +2373,7 @@
       "C99Native": true
     },
     {
-      "id": 246,
+      "id": 232,
       "ns": "AI",
       "name": "TeamOnStream",
       "kind": "TeamOnStream",
@@ -2567,7 +2383,7 @@
       "C99Native": true
     },
     {
-      "id": 247,
+      "id": 233,
       "ns": "AI",
       "name": "TeamRecursion",
       "kind": "TeamRecursion",
@@ -2577,7 +2393,7 @@
       "C99Native": true
     },
     {
-      "id": 248,
+      "id": 234,
       "ns": "AI",
       "name": "TeamRunStart",
       "kind": "TeamRunStart",
@@ -2587,7 +2403,7 @@
       "C99Native": true
     },
     {
-      "id": 249,
+      "id": 235,
       "ns": "AI",
       "name": "TeamRunWait",
       "kind": "TeamRunWait",
@@ -2597,7 +2413,7 @@
       "C99Native": true
     },
     {
-      "id": 250,
+      "id": 236,
       "ns": "AI",
       "name": "TeamRuntimeStats",
       "kind": "TeamRuntimeStats",
@@ -2607,7 +2423,7 @@
       "C99Native": true
     },
     {
-      "id": 251,
+      "id": 237,
       "ns": "AI",
       "name": "TeamTrainStatus",
       "kind": "TeamTrainStatus",
@@ -2617,7 +2433,7 @@
       "C99Native": true
     },
     {
-      "id": 252,
+      "id": 238,
       "ns": "AI",
       "name": "Test",
       "kind": "ProviderTest",
@@ -2627,7 +2443,7 @@
       "C99Native": true
     },
     {
-      "id": 253,
+      "id": 239,
       "ns": "AI",
       "name": "Transcribe",
       "kind": "AiTranscribe",
@@ -2637,7 +2453,7 @@
       "C99Native": true
     },
     {
-      "id": 254,
+      "id": 240,
       "ns": "AI",
       "name": "Unregister",
       "kind": "ProviderUnregister",
@@ -2647,7 +2463,7 @@
       "C99Native": true
     },
     {
-      "id": 255,
+      "id": 241,
       "ns": "AI",
       "name": "VaultAddFolder",
       "kind": "AiVaultAddFolder",
@@ -2657,7 +2473,7 @@
       "C99Native": true
     },
     {
-      "id": 256,
+      "id": 242,
       "ns": "AI",
       "name": "VaultCount",
       "kind": "AiVaultCount",
@@ -2667,7 +2483,7 @@
       "C99Native": true
     },
     {
-      "id": 257,
+      "id": 243,
       "ns": "AI",
       "name": "VaultFolders",
       "kind": "AiVaultFolders",
@@ -2677,7 +2493,7 @@
       "C99Native": true
     },
     {
-      "id": 258,
+      "id": 244,
       "ns": "AI",
       "name": "VaultInfo",
       "kind": "AiVaultInfo",
@@ -2687,7 +2503,7 @@
       "C99Native": true
     },
     {
-      "id": 259,
+      "id": 245,
       "ns": "AI",
       "name": "VaultList",
       "kind": "AiVaultList",
@@ -2697,7 +2513,7 @@
       "C99Native": true
     },
     {
-      "id": 260,
+      "id": 246,
       "ns": "AI",
       "name": "VaultPolicy",
       "kind": "AiVaultPolicy",
@@ -2707,7 +2523,7 @@
       "C99Native": true
     },
     {
-      "id": 261,
+      "id": 247,
       "ns": "AI",
       "name": "VaultRemoveFolder",
       "kind": "AiVaultRemoveFolder",
@@ -2717,7 +2533,7 @@
       "C99Native": true
     },
     {
-      "id": 262,
+      "id": 248,
       "ns": "AI",
       "name": "VaultSetFolderProps",
       "kind": "AiVaultSetFolderProps",
@@ -2727,7 +2543,7 @@
       "C99Native": true
     },
     {
-      "id": 263,
+      "id": 249,
       "ns": "AI",
       "name": "VaultWatch",
       "kind": "AiVaultWatch",
@@ -2737,7 +2553,7 @@
       "C99Native": true
     },
     {
-      "id": 264,
+      "id": 250,
       "ns": "AI",
       "name": "VerifyNote",
       "kind": "VerifyNote",
@@ -2747,7 +2563,7 @@
       "C99Native": true
     },
     {
-      "id": 265,
+      "id": 251,
       "ns": "AI",
       "name": "VideoFrame",
       "kind": "AiVideoFrame",
@@ -2757,7 +2573,7 @@
       "C99Native": true
     },
     {
-      "id": 266,
+      "id": 252,
       "ns": "AI",
       "name": "VideoInfo",
       "kind": "AiVideoInfo",
@@ -2767,7 +2583,7 @@
       "C99Native": true
     },
     {
-      "id": 267,
+      "id": 253,
       "ns": "AI",
       "name": "VideoSnapshot",
       "kind": "AiVideoSnapshot",
@@ -2777,7 +2593,7 @@
       "C99Native": true
     },
     {
-      "id": 268,
+      "id": 254,
       "ns": "AI",
       "name": "Weight",
       "kind": "AiWeight",
@@ -2787,7 +2603,7 @@
       "C99Native": true
     },
     {
-      "id": 269,
+      "id": 255,
       "ns": "AI",
       "name": "WorkerRescued",
       "kind": "AiWorkerRescued",
@@ -2797,7 +2613,7 @@
       "C99Native": true
     },
     {
-      "id": 270,
+      "id": 256,
       "ns": "AI",
       "name": "WorkerRounds",
       "kind": "AiWorkerRounds",
@@ -2807,7 +2623,7 @@
       "C99Native": true
     },
     {
-      "id": 271,
+      "id": 257,
       "ns": "AI",
       "name": "WorkerSpend",
       "kind": "AiWorkerSpend",
@@ -2817,7 +2633,7 @@
       "C99Native": true
     },
     {
-      "id": 272,
+      "id": 258,
       "ns": "AI",
       "name": "WorkflowList",
       "kind": "WorkflowList",
@@ -2827,7 +2643,7 @@
       "C99Native": true
     },
     {
-      "id": 273,
+      "id": 259,
       "ns": "AI",
       "name": "WorkflowStatus",
       "kind": "WorkflowStatus",
@@ -2837,7 +2653,7 @@
       "C99Native": true
     },
     {
-      "id": 274,
+      "id": 260,
       "ns": "AI",
       "name": "WorkflowSteps",
       "kind": "WorkflowSteps",
@@ -2847,7 +2663,7 @@
       "C99Native": true
     },
     {
-      "id": 275,
+      "id": 261,
       "ns": "ARRAYS",
       "name": "AADD",
       "kind": "AAdd",
@@ -2857,7 +2673,7 @@
       "C99Native": true
     },
     {
-      "id": 276,
+      "id": 262,
       "ns": "ARRAYS",
       "name": "ABINARYSEARCH",
       "kind": "ABinarySearch",
@@ -2867,7 +2683,7 @@
       "C99Native": true
     },
     {
-      "id": 277,
+      "id": 263,
       "ns": "ARRAYS",
       "name": "ACHUNK",
       "kind": "AChunk",
@@ -2877,7 +2693,7 @@
       "C99Native": true
     },
     {
-      "id": 278,
+      "id": 264,
       "ns": "ARRAYS",
       "name": "ACLONE",
       "kind": "AClone",
@@ -2887,7 +2703,7 @@
       "C99Native": true
     },
     {
-      "id": 279,
+      "id": 265,
       "ns": "ARRAYS",
       "name": "ACOPY",
       "kind": "ACopy",
@@ -2897,7 +2713,7 @@
       "C99Native": true
     },
     {
-      "id": 280,
+      "id": 266,
       "ns": "ARRAYS",
       "name": "ACOUNT",
       "kind": "ACount",
@@ -2907,7 +2723,7 @@
       "C99Native": true
     },
     {
-      "id": 281,
+      "id": 267,
       "ns": "ARRAYS",
       "name": "ADEL",
       "kind": "ADel",
@@ -2917,7 +2733,7 @@
       "C99Native": true
     },
     {
-      "id": 282,
+      "id": 268,
       "ns": "ARRAYS",
       "name": "AEVAL",
       "kind": "AEval",
@@ -2927,7 +2743,7 @@
       "C99Native": true
     },
     {
-      "id": 283,
+      "id": 269,
       "ns": "ARRAYS",
       "name": "AFILL",
       "kind": "AFill",
@@ -2937,7 +2753,7 @@
       "C99Native": true
     },
     {
-      "id": 284,
+      "id": 270,
       "ns": "ARRAYS",
       "name": "AFILTER",
       "kind": "AFilter",
@@ -2947,7 +2763,7 @@
       "C99Native": true
     },
     {
-      "id": 285,
+      "id": 271,
       "ns": "ARRAYS",
       "name": "AFLAT",
       "kind": "AFlat",
@@ -2957,7 +2773,7 @@
       "C99Native": true
     },
     {
-      "id": 286,
+      "id": 272,
       "ns": "ARRAYS",
       "name": "AINS",
       "kind": "AIns",
@@ -2967,7 +2783,7 @@
       "C99Native": true
     },
     {
-      "id": 287,
+      "id": 273,
       "ns": "ARRAYS",
       "name": "AJOIN",
       "kind": "AJoin",
@@ -2977,7 +2793,7 @@
       "C99Native": true
     },
     {
-      "id": 288,
+      "id": 274,
       "ns": "ARRAYS",
       "name": "AMAP",
       "kind": "AMap",
@@ -2987,7 +2803,7 @@
       "C99Native": true
     },
     {
-      "id": 289,
+      "id": 275,
       "ns": "ARRAYS",
       "name": "AMAX",
       "kind": "AMax",
@@ -2997,7 +2813,7 @@
       "C99Native": true
     },
     {
-      "id": 290,
+      "id": 276,
       "ns": "ARRAYS",
       "name": "AMIN",
       "kind": "AMin",
@@ -3007,7 +2823,7 @@
       "C99Native": true
     },
     {
-      "id": 291,
+      "id": 277,
       "ns": "ARRAYS",
       "name": "APAD",
       "kind": "APad",
@@ -3017,7 +2833,7 @@
       "C99Native": true
     },
     {
-      "id": 292,
+      "id": 278,
       "ns": "ARRAYS",
       "name": "AREDUCE",
       "kind": "AReduce",
@@ -3027,7 +2843,7 @@
       "C99Native": true
     },
     {
-      "id": 293,
+      "id": 279,
       "ns": "ARRAYS",
       "name": "AREVERSE",
       "kind": "AReverse",
@@ -3037,7 +2853,7 @@
       "C99Native": true
     },
     {
-      "id": 294,
+      "id": 280,
       "ns": "ARRAYS",
       "name": "ASCAN",
       "kind": "AScan",
@@ -3047,7 +2863,7 @@
       "C99Native": true
     },
     {
-      "id": 295,
+      "id": 281,
       "ns": "ARRAYS",
       "name": "ASHUFFLE",
       "kind": "AShuffle",
@@ -3057,7 +2873,7 @@
       "C99Native": true
     },
     {
-      "id": 296,
+      "id": 282,
       "ns": "ARRAYS",
       "name": "ASORT",
       "kind": "ASort",
@@ -3067,7 +2883,7 @@
       "C99Native": true
     },
     {
-      "id": 297,
+      "id": 283,
       "ns": "ARRAYS",
       "name": "ASUM",
       "kind": "ASum",
@@ -3077,7 +2893,7 @@
       "C99Native": true
     },
     {
-      "id": 298,
+      "id": 284,
       "ns": "ARRAYS",
       "name": "ATOKENS",
       "kind": "ATokens",
@@ -3087,7 +2903,7 @@
       "C99Native": true
     },
     {
-      "id": 299,
+      "id": 285,
       "ns": "ARRAYS",
       "name": "AUNIQUE",
       "kind": "AUnique",
@@ -3097,7 +2913,7 @@
       "C99Native": true
     },
     {
-      "id": 300,
+      "id": 286,
       "ns": "ARRAYS",
       "name": "AZIP",
       "kind": "AZip",
@@ -3107,17 +2923,7 @@
       "C99Native": true
     },
     {
-      "id": 301,
-      "ns": "ASR",
-      "name": "RECOGNIZE",
-      "kind": "AsrTranscribe",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 302,
+      "id": 287,
       "ns": "ATOMIC",
       "name": "COMPARESWAP",
       "kind": "AtomicCompareSwap",
@@ -3127,7 +2933,7 @@
       "C99Native": true
     },
     {
-      "id": 303,
+      "id": 288,
       "ns": "ATOMIC",
       "name": "FETCHVALUE",
       "kind": "AtomicFetchValue",
@@ -3137,7 +2943,7 @@
       "C99Native": true
     },
     {
-      "id": 304,
+      "id": 289,
       "ns": "ATOMIC",
       "name": "INCREMENT",
       "kind": "AtomicIncrement",
@@ -3147,7 +2953,7 @@
       "C99Native": true
     },
     {
-      "id": 305,
+      "id": 290,
       "ns": "ATOMIC",
       "name": "STORE",
       "kind": "AtomicStore",
@@ -3157,7 +2963,7 @@
       "C99Native": true
     },
     {
-      "id": 306,
+      "id": 291,
       "ns": "ATOMIC",
       "name": "SWAP",
       "kind": "AtomicSwap",
@@ -3167,7 +2973,7 @@
       "C99Native": true
     },
     {
-      "id": 307,
+      "id": 292,
       "ns": "CHART",
       "name": "CREATE",
       "kind": "ChartCreate",
@@ -3177,7 +2983,7 @@
       "C99Native": true
     },
     {
-      "id": 308,
+      "id": 293,
       "ns": "CLIP",
       "name": "GET",
       "kind": "Get",
@@ -3187,47 +2993,7 @@
       "C99Native": true
     },
     {
-      "id": 309,
-      "ns": "CLOCK",
-      "name": "ALPHA",
-      "kind": "ClockAlpha",
-      "IL": false,
-      "PCodeVM": false,
-      "VMC": false,
-      "C99Native": false
-    },
-    {
-      "id": 310,
-      "ns": "CLOCK",
-      "name": "DT",
-      "kind": "ClockDt",
-      "IL": false,
-      "PCodeVM": false,
-      "VMC": false,
-      "C99Native": false
-    },
-    {
-      "id": 311,
-      "ns": "CLOCK",
-      "name": "FPS",
-      "kind": "ClockFps",
-      "IL": false,
-      "PCodeVM": false,
-      "VMC": false,
-      "C99Native": false
-    },
-    {
-      "id": 312,
-      "ns": "CLOCK",
-      "name": "SCALE",
-      "kind": "ClockScale",
-      "IL": false,
-      "PCodeVM": false,
-      "VMC": false,
-      "C99Native": false
-    },
-    {
-      "id": 313,
+      "id": 294,
       "ns": "CONCURRENCY",
       "name": "SleepAsync",
       "kind": "Sleep",
@@ -3237,7 +3003,7 @@
       "C99Native": true
     },
     {
-      "id": 314,
+      "id": 295,
       "ns": "CONCURRENCY",
       "name": "TaskYield",
       "kind": "Yield",
@@ -3247,7 +3013,7 @@
       "C99Native": true
     },
     {
-      "id": 315,
+      "id": 296,
       "ns": "CONSOLE",
       "name": "ALERT",
       "kind": "Alert",
@@ -3257,7 +3023,7 @@
       "C99Native": true
     },
     {
-      "id": 316,
+      "id": 297,
       "ns": "CONSOLE",
       "name": "BGRGB",
       "kind": "BgRgb",
@@ -3267,7 +3033,7 @@
       "C99Native": true
     },
     {
-      "id": 317,
+      "id": 298,
       "ns": "CONSOLE",
       "name": "CELL",
       "kind": "Cell",
@@ -3277,7 +3043,7 @@
       "C99Native": true
     },
     {
-      "id": 318,
+      "id": 299,
       "ns": "CONSOLE",
       "name": "CELLSTR",
       "kind": "CellStr",
@@ -3287,7 +3053,7 @@
       "C99Native": true
     },
     {
-      "id": 319,
+      "id": 300,
       "ns": "CONSOLE",
       "name": "CONFIRM",
       "kind": "Confirm",
@@ -3297,7 +3063,7 @@
       "C99Native": true
     },
     {
-      "id": 320,
+      "id": 301,
       "ns": "CONSOLE",
       "name": "FGRGB",
       "kind": "FgRgb",
@@ -3307,7 +3073,7 @@
       "C99Native": true
     },
     {
-      "id": 321,
+      "id": 302,
       "ns": "CONSOLE",
       "name": "GETCURSORPOS",
       "kind": "GetCursorPos",
@@ -3317,7 +3083,7 @@
       "C99Native": true
     },
     {
-      "id": 322,
+      "id": 303,
       "ns": "CONSOLE",
       "name": "GETPALETTECOLOR",
       "kind": "GetPaletteColor",
@@ -3327,7 +3093,7 @@
       "C99Native": true
     },
     {
-      "id": 323,
+      "id": 304,
       "ns": "CONSOLE",
       "name": "GETTEXTMETRICS",
       "kind": "GetTextMetrics",
@@ -3337,7 +3103,7 @@
       "C99Native": true
     },
     {
-      "id": 324,
+      "id": 305,
       "ns": "CONSOLE",
       "name": "INKEY",
       "kind": "Inkey",
@@ -3347,7 +3113,7 @@
       "C99Native": true
     },
     {
-      "id": 325,
+      "id": 306,
       "ns": "CONSOLE",
       "name": "MESSAGE",
       "kind": "Message",
@@ -3357,7 +3123,7 @@
       "C99Native": true
     },
     {
-      "id": 326,
+      "id": 307,
       "ns": "CONSOLE",
       "name": "Point",
       "kind": "Point",
@@ -3367,7 +3133,7 @@
       "C99Native": true
     },
     {
-      "id": 327,
+      "id": 308,
       "ns": "CONTEXT",
       "name": "BACKGROUND",
       "kind": "ContextBackground",
@@ -3377,7 +3143,7 @@
       "C99Native": true
     },
     {
-      "id": 328,
+      "id": 309,
       "ns": "CONTEXT",
       "name": "CANCEL",
       "kind": "ContextCancel",
@@ -3387,7 +3153,7 @@
       "C99Native": true
     },
     {
-      "id": 329,
+      "id": 310,
       "ns": "CONTEXT",
       "name": "CANCELLED",
       "kind": "ContextCancelled",
@@ -3397,7 +3163,7 @@
       "C99Native": true
     },
     {
-      "id": 330,
+      "id": 311,
       "ns": "CONTEXT",
       "name": "DONE",
       "kind": "ContextDone",
@@ -3407,7 +3173,7 @@
       "C99Native": true
     },
     {
-      "id": 331,
+      "id": 312,
       "ns": "CONTEXT",
       "name": "WITHCANCEL",
       "kind": "ContextWithCancel",
@@ -3417,7 +3183,7 @@
       "C99Native": true
     },
     {
-      "id": 332,
+      "id": 313,
       "ns": "CONTROLS",
       "name": "CHANGED",
       "kind": "Identifier",
@@ -3427,7 +3193,7 @@
       "C99Native": true
     },
     {
-      "id": 333,
+      "id": 314,
       "ns": "CONTROLS",
       "name": "CLICKED",
       "kind": "Identifier",
@@ -3437,7 +3203,7 @@
       "C99Native": true
     },
     {
-      "id": 334,
+      "id": 315,
       "ns": "CONTROLS",
       "name": "CTRLGETPROP",
       "kind": "Identifier",
@@ -3447,7 +3213,7 @@
       "C99Native": true
     },
     {
-      "id": 335,
+      "id": 316,
       "ns": "CONTROLS",
       "name": "CTRLGETPROPS",
       "kind": "Identifier",
@@ -3457,7 +3223,7 @@
       "C99Native": true
     },
     {
-      "id": 336,
+      "id": 317,
       "ns": "CONTROLS",
       "name": "DOUBLECLICKED",
       "kind": "Identifier",
@@ -3467,7 +3233,7 @@
       "C99Native": true
     },
     {
-      "id": 337,
+      "id": 318,
       "ns": "CONTROLS",
       "name": "GOTFOCUSED",
       "kind": "Identifier",
@@ -3477,7 +3243,7 @@
       "C99Native": true
     },
     {
-      "id": 338,
+      "id": 319,
       "ns": "CONTROLS",
       "name": "KEYPRESSED",
       "kind": "Identifier",
@@ -3487,7 +3253,7 @@
       "C99Native": true
     },
     {
-      "id": 339,
+      "id": 320,
       "ns": "CONTROLS",
       "name": "LOSTFOCUSED",
       "kind": "Identifier",
@@ -3497,7 +3263,7 @@
       "C99Native": true
     },
     {
-      "id": 340,
+      "id": 321,
       "ns": "CONTROLS",
       "name": "MOUSECLICKED",
       "kind": "Identifier",
@@ -3507,7 +3273,7 @@
       "C99Native": true
     },
     {
-      "id": 341,
+      "id": 322,
       "ns": "CONTROLS",
       "name": "MOUSEDBLCLICKED",
       "kind": "Identifier",
@@ -3517,7 +3283,7 @@
       "C99Native": true
     },
     {
-      "id": 342,
+      "id": 323,
       "ns": "CONTROLS",
       "name": "MOUSEPRESSED",
       "kind": "Identifier",
@@ -3527,7 +3293,7 @@
       "C99Native": true
     },
     {
-      "id": 343,
+      "id": 324,
       "ns": "CONVERSIONS",
       "name": "Bin",
       "kind": "Bin",
@@ -3537,7 +3303,7 @@
       "C99Native": true
     },
     {
-      "id": 344,
+      "id": 325,
       "ns": "CONVERSIONS",
       "name": "CByte",
       "kind": "CByte",
@@ -3547,7 +3313,7 @@
       "C99Native": true
     },
     {
-      "id": 345,
+      "id": 326,
       "ns": "CONVERSIONS",
       "name": "CCur",
       "kind": "CCur",
@@ -3557,7 +3323,7 @@
       "C99Native": true
     },
     {
-      "id": 346,
+      "id": 327,
       "ns": "CONVERSIONS",
       "name": "CDbl",
       "kind": "CDbl",
@@ -3567,7 +3333,7 @@
       "C99Native": true
     },
     {
-      "id": 347,
+      "id": 328,
       "ns": "CONVERSIONS",
       "name": "CInt",
       "kind": "CInt",
@@ -3577,7 +3343,7 @@
       "C99Native": true
     },
     {
-      "id": 348,
+      "id": 329,
       "ns": "CONVERSIONS",
       "name": "CLng",
       "kind": "CLng",
@@ -3587,7 +3353,7 @@
       "C99Native": true
     },
     {
-      "id": 349,
+      "id": 330,
       "ns": "CONVERSIONS",
       "name": "CSng",
       "kind": "CSng",
@@ -3597,7 +3363,7 @@
       "C99Native": true
     },
     {
-      "id": 350,
+      "id": 331,
       "ns": "CONVERSIONS",
       "name": "CStr",
       "kind": "CStr",
@@ -3607,7 +3373,7 @@
       "C99Native": true
     },
     {
-      "id": 351,
+      "id": 332,
       "ns": "CONVERSIONS",
       "name": "Hex",
       "kind": "Hex",
@@ -3617,7 +3383,7 @@
       "C99Native": true
     },
     {
-      "id": 352,
+      "id": 333,
       "ns": "CONVERSIONS",
       "name": "Oct",
       "kind": "Oct",
@@ -3627,7 +3393,7 @@
       "C99Native": true
     },
     {
-      "id": 353,
+      "id": 334,
       "ns": "CONVERSIONS",
       "name": "Val",
       "kind": "Val",
@@ -3637,317 +3403,7 @@
       "C99Native": true
     },
     {
-      "id": 354,
-      "ns": "CONVERT",
-      "name": "Batch",
-      "kind": "CvtBatch",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 355,
-      "ns": "CONVERT",
-      "name": "Close",
-      "kind": "DocClose",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 356,
-      "ns": "CONVERT",
-      "name": "CodeBlocks",
-      "kind": "MdCodeBlocks",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 357,
-      "ns": "CONVERT",
-      "name": "Extract",
-      "kind": "DocExtract",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 358,
-      "ns": "CONVERT",
-      "name": "ExtractEngine",
-      "kind": "DocExtractEngine",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 359,
-      "ns": "CONVERT",
-      "name": "Format",
-      "kind": "MdFormat",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 360,
-      "ns": "CONVERT",
-      "name": "Formats",
-      "kind": "ConvFormats",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 361,
-      "ns": "CONVERT",
-      "name": "Headings",
-      "kind": "MdHeadings",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 362,
-      "ns": "CONVERT",
-      "name": "Html",
-      "kind": "DocHtml",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 363,
-      "ns": "CONVERT",
-      "name": "Images",
-      "kind": "DocImages",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 364,
-      "ns": "CONVERT",
-      "name": "Links",
-      "kind": "MdLinks",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 365,
-      "ns": "CONVERT",
-      "name": "Markdown",
-      "kind": "DocMarkdown",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 366,
-      "ns": "CONVERT",
-      "name": "MdImages",
-      "kind": "MdImages",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 367,
-      "ns": "CONVERT",
-      "name": "Metadata",
-      "kind": "DocMetadata",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 368,
-      "ns": "CONVERT",
-      "name": "Open",
-      "kind": "DocOpen",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 369,
-      "ns": "CONVERT",
-      "name": "PageCount",
-      "kind": "DocPageCount",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 370,
-      "ns": "CONVERT",
-      "name": "Parse",
-      "kind": "MdParse",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 371,
-      "ns": "CONVERT",
-      "name": "Query",
-      "kind": "MdQuery",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 372,
-      "ns": "CONVERT",
-      "name": "Render",
-      "kind": "DocRender",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 373,
-      "ns": "CONVERT",
-      "name": "RenderHtml",
-      "kind": "MdToHtml",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 374,
-      "ns": "CONVERT",
-      "name": "RenderText",
-      "kind": "MdToText",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 375,
-      "ns": "CONVERT",
-      "name": "Search",
-      "kind": "DocSearch",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 376,
-      "ns": "CONVERT",
-      "name": "Strip",
-      "kind": "MdStrip",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 377,
-      "ns": "CONVERT",
-      "name": "Tables",
-      "kind": "MdTables",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 378,
-      "ns": "CONVERT",
-      "name": "Text",
-      "kind": "DocText",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 379,
-      "ns": "CONVERT",
-      "name": "ToHtml",
-      "kind": "ConvHtml",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 380,
-      "ns": "CONVERT",
-      "name": "ToMd",
-      "kind": "ConvDoc",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 381,
-      "ns": "CONVERT",
-      "name": "ToText",
-      "kind": "ConvText",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 382,
-      "ns": "CONVERT",
-      "name": "Tree",
-      "kind": "MdTree",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 383,
-      "ns": "CONVERT",
-      "name": "Validate",
-      "kind": "MdValidate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 384,
-      "ns": "CONVERT",
-      "name": "Web",
-      "kind": "WebToMd",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 385,
+      "id": 335,
       "ns": "DATETIME",
       "name": "CDOW",
       "kind": "Cdow",
@@ -3957,7 +3413,7 @@
       "C99Native": true
     },
     {
-      "id": 386,
+      "id": 336,
       "ns": "DATETIME",
       "name": "CMONTH",
       "kind": "Cmonth",
@@ -3967,7 +3423,7 @@
       "C99Native": true
     },
     {
-      "id": 387,
+      "id": 337,
       "ns": "DATETIME",
       "name": "CTOD",
       "kind": "Ctod",
@@ -3977,7 +3433,7 @@
       "C99Native": true
     },
     {
-      "id": 388,
+      "id": 338,
       "ns": "DATETIME",
       "name": "DATEADD",
       "kind": "DateAdd",
@@ -3987,7 +3443,7 @@
       "C99Native": true
     },
     {
-      "id": 389,
+      "id": 339,
       "ns": "DATETIME",
       "name": "DATEDIFF",
       "kind": "DateDiff",
@@ -3997,7 +3453,7 @@
       "C99Native": true
     },
     {
-      "id": 390,
+      "id": 340,
       "ns": "DATETIME",
       "name": "DATEFROMUNIX",
       "kind": "DateFromUnix",
@@ -4007,7 +3463,7 @@
       "C99Native": true
     },
     {
-      "id": 391,
+      "id": 341,
       "ns": "DATETIME",
       "name": "DATESERIAL",
       "kind": "DateSerial",
@@ -4017,7 +3473,7 @@
       "C99Native": true
     },
     {
-      "id": 392,
+      "id": 342,
       "ns": "DATETIME",
       "name": "DATEVALUE",
       "kind": "DateValue",
@@ -4027,7 +3483,7 @@
       "C99Native": true
     },
     {
-      "id": 393,
+      "id": 343,
       "ns": "DATETIME",
       "name": "DAY",
       "kind": "Day",
@@ -4037,7 +3493,7 @@
       "C99Native": true
     },
     {
-      "id": 394,
+      "id": 344,
       "ns": "DATETIME",
       "name": "DAYSINMONTH",
       "kind": "DaysInMonth",
@@ -4047,7 +3503,7 @@
       "C99Native": true
     },
     {
-      "id": 395,
+      "id": 345,
       "ns": "DATETIME",
       "name": "DOW",
       "kind": "Dow",
@@ -4057,7 +3513,7 @@
       "C99Native": true
     },
     {
-      "id": 396,
+      "id": 346,
       "ns": "DATETIME",
       "name": "DTOC",
       "kind": "Dtoc",
@@ -4067,7 +3523,7 @@
       "C99Native": true
     },
     {
-      "id": 397,
+      "id": 347,
       "ns": "DATETIME",
       "name": "DTOS",
       "kind": "Dtos",
@@ -4077,7 +3533,7 @@
       "C99Native": true
     },
     {
-      "id": 398,
+      "id": 348,
       "ns": "DATETIME",
       "name": "Date",
       "kind": "Date",
@@ -4087,7 +3543,7 @@
       "C99Native": true
     },
     {
-      "id": 399,
+      "id": 349,
       "ns": "DATETIME",
       "name": "EOMONTH",
       "kind": "Eomonth",
@@ -4097,7 +3553,7 @@
       "C99Native": true
     },
     {
-      "id": 400,
+      "id": 350,
       "ns": "DATETIME",
       "name": "FIRSTDAYOFMONTH",
       "kind": "FirstDayOfMonth",
@@ -4107,7 +3563,7 @@
       "C99Native": true
     },
     {
-      "id": 401,
+      "id": 351,
       "ns": "DATETIME",
       "name": "HOUR",
       "kind": "Hour",
@@ -4117,7 +3573,7 @@
       "C99Native": true
     },
     {
-      "id": 402,
+      "id": 352,
       "ns": "DATETIME",
       "name": "ISDATE",
       "kind": "IsDate",
@@ -4127,7 +3583,7 @@
       "C99Native": true
     },
     {
-      "id": 403,
+      "id": 353,
       "ns": "DATETIME",
       "name": "ISLEAPYEAR",
       "kind": "IsLeapYear",
@@ -4137,7 +3593,7 @@
       "C99Native": true
     },
     {
-      "id": 404,
+      "id": 354,
       "ns": "DATETIME",
       "name": "ISOWEEKOFYEAR",
       "kind": "IsoWeekOfYear",
@@ -4147,7 +3603,7 @@
       "C99Native": true
     },
     {
-      "id": 405,
+      "id": 355,
       "ns": "DATETIME",
       "name": "MINUTE",
       "kind": "Minute",
@@ -4157,7 +3613,7 @@
       "C99Native": true
     },
     {
-      "id": 406,
+      "id": 356,
       "ns": "DATETIME",
       "name": "MONTH",
       "kind": "Month",
@@ -4167,7 +3623,7 @@
       "C99Native": true
     },
     {
-      "id": 407,
+      "id": 357,
       "ns": "DATETIME",
       "name": "NOW",
       "kind": "Now",
@@ -4177,7 +3633,7 @@
       "C99Native": true
     },
     {
-      "id": 408,
+      "id": 358,
       "ns": "DATETIME",
       "name": "SECOND",
       "kind": "Second",
@@ -4187,7 +3643,7 @@
       "C99Native": true
     },
     {
-      "id": 409,
+      "id": 359,
       "ns": "DATETIME",
       "name": "SECONDS",
       "kind": "Seconds",
@@ -4197,7 +3653,7 @@
       "C99Native": true
     },
     {
-      "id": 410,
+      "id": 360,
       "ns": "DATETIME",
       "name": "STOD",
       "kind": "Stod",
@@ -4207,7 +3663,7 @@
       "C99Native": true
     },
     {
-      "id": 411,
+      "id": 361,
       "ns": "DATETIME",
       "name": "STRDATE",
       "kind": "StrDate",
@@ -4217,7 +3673,7 @@
       "C99Native": true
     },
     {
-      "id": 412,
+      "id": 362,
       "ns": "DATETIME",
       "name": "STRTI",
       "kind": "StrTi",
@@ -4227,7 +3683,7 @@
       "C99Native": true
     },
     {
-      "id": 413,
+      "id": 363,
       "ns": "DATETIME",
       "name": "STRTIME",
       "kind": "StrTime",
@@ -4237,7 +3693,7 @@
       "C99Native": true
     },
     {
-      "id": 414,
+      "id": 364,
       "ns": "DATETIME",
       "name": "TI",
       "kind": "Ti",
@@ -4247,7 +3703,7 @@
       "C99Native": true
     },
     {
-      "id": 415,
+      "id": 365,
       "ns": "DATETIME",
       "name": "TIMESERIAL",
       "kind": "TimeSerial",
@@ -4257,7 +3713,7 @@
       "C99Native": true
     },
     {
-      "id": 416,
+      "id": 366,
       "ns": "DATETIME",
       "name": "TODAY",
       "kind": "Today",
@@ -4267,7 +3723,7 @@
       "C99Native": true
     },
     {
-      "id": 417,
+      "id": 367,
       "ns": "DATETIME",
       "name": "Time",
       "kind": "Time",
@@ -4277,7 +3733,7 @@
       "C99Native": true
     },
     {
-      "id": 418,
+      "id": 368,
       "ns": "DATETIME",
       "name": "UNIXTIMESTAMP",
       "kind": "UnixTimestamp",
@@ -4287,7 +3743,7 @@
       "C99Native": true
     },
     {
-      "id": 419,
+      "id": 369,
       "ns": "DATETIME",
       "name": "WEEKDAY",
       "kind": "Weekday",
@@ -4297,7 +3753,7 @@
       "C99Native": true
     },
     {
-      "id": 420,
+      "id": 370,
       "ns": "DATETIME",
       "name": "YEAR",
       "kind": "Year",
@@ -4307,7 +3763,7 @@
       "C99Native": true
     },
     {
-      "id": 421,
+      "id": 371,
       "ns": "DBF",
       "name": "ALIAS",
       "kind": "Alias",
@@ -4317,7 +3773,7 @@
       "C99Native": true
     },
     {
-      "id": 422,
+      "id": 372,
       "ns": "DBF",
       "name": "APPENDMANY",
       "kind": "DbfAppendMany",
@@ -4327,7 +3783,7 @@
       "C99Native": true
     },
     {
-      "id": 423,
+      "id": 373,
       "ns": "DBF",
       "name": "APPENDMANY",
       "kind": "DbfAppendMany",
@@ -4337,7 +3793,7 @@
       "C99Native": true
     },
     {
-      "id": 424,
+      "id": 374,
       "ns": "DBF",
       "name": "APPENDMANY",
       "kind": "DbfAppendMany",
@@ -4347,7 +3803,7 @@
       "C99Native": true
     },
     {
-      "id": 425,
+      "id": 375,
       "ns": "DBF",
       "name": "APPLYREPLICATION",
       "kind": "DbfApplyReplication",
@@ -4357,7 +3813,7 @@
       "C99Native": true
     },
     {
-      "id": 426,
+      "id": 376,
       "ns": "DBF",
       "name": "APPLYREPLICATION",
       "kind": "DbfApplyReplication",
@@ -4367,7 +3823,7 @@
       "C99Native": true
     },
     {
-      "id": 427,
+      "id": 377,
       "ns": "DBF",
       "name": "BEGINGROUPCOMMIT",
       "kind": "DbfBeginGroupCommit",
@@ -4377,7 +3833,7 @@
       "C99Native": true
     },
     {
-      "id": 428,
+      "id": 378,
       "ns": "DBF",
       "name": "BEGINGROUPCOMMIT",
       "kind": "DbfBeginGroupCommit",
@@ -4387,7 +3843,7 @@
       "C99Native": true
     },
     {
-      "id": 429,
+      "id": 379,
       "ns": "DBF",
       "name": "BEGINGROUPCOMMIT",
       "kind": "DbfBeginGroupCommit",
@@ -4397,7 +3853,7 @@
       "C99Native": true
     },
     {
-      "id": 430,
+      "id": 380,
       "ns": "DBF",
       "name": "BOF",
       "kind": "Bof",
@@ -4407,7 +3863,7 @@
       "C99Native": true
     },
     {
-      "id": 431,
+      "id": 381,
       "ns": "DBF",
       "name": "DBFILTER",
       "kind": "DbFilter",
@@ -4417,7 +3873,7 @@
       "C99Native": true
     },
     {
-      "id": 432,
+      "id": 382,
       "ns": "DBF",
       "name": "DBRELATION",
       "kind": "DbRelation",
@@ -4427,7 +3883,7 @@
       "C99Native": true
     },
     {
-      "id": 433,
+      "id": 383,
       "ns": "DBF",
       "name": "DELETED",
       "kind": "Deleted",
@@ -4437,7 +3893,7 @@
       "C99Native": true
     },
     {
-      "id": 434,
+      "id": 384,
       "ns": "DBF",
       "name": "ENDGROUPCOMMIT",
       "kind": "DbfEndGroupCommit",
@@ -4447,7 +3903,7 @@
       "C99Native": true
     },
     {
-      "id": 435,
+      "id": 385,
       "ns": "DBF",
       "name": "ENDGROUPCOMMIT",
       "kind": "DbfEndGroupCommit",
@@ -4457,7 +3913,7 @@
       "C99Native": true
     },
     {
-      "id": 436,
+      "id": 386,
       "ns": "DBF",
       "name": "ENDGROUPCOMMIT",
       "kind": "DbfEndGroupCommit",
@@ -4467,7 +3923,7 @@
       "C99Native": true
     },
     {
-      "id": 437,
+      "id": 387,
       "ns": "DBF",
       "name": "EOF",
       "kind": "EofFunc",
@@ -4477,7 +3933,7 @@
       "C99Native": true
     },
     {
-      "id": 438,
+      "id": 388,
       "ns": "DBF",
       "name": "FIELDNAME",
       "kind": "FieldName",
@@ -4487,7 +3943,7 @@
       "C99Native": true
     },
     {
-      "id": 439,
+      "id": 389,
       "ns": "DBF",
       "name": "FLOCK",
       "kind": "FLock",
@@ -4497,7 +3953,7 @@
       "C99Native": true
     },
     {
-      "id": 440,
+      "id": 390,
       "ns": "DBF",
       "name": "FLUSHDURABILITY",
       "kind": "DbfFlushDurability",
@@ -4507,7 +3963,7 @@
       "C99Native": true
     },
     {
-      "id": 441,
+      "id": 391,
       "ns": "DBF",
       "name": "FLUSHDURABILITY",
       "kind": "DbfFlushDurability",
@@ -4517,7 +3973,7 @@
       "C99Native": true
     },
     {
-      "id": 442,
+      "id": 392,
       "ns": "DBF",
       "name": "FLUSHDURABILITY",
       "kind": "DbfFlushDurability",
@@ -4527,7 +3983,7 @@
       "C99Native": true
     },
     {
-      "id": 443,
+      "id": 393,
       "ns": "DBF",
       "name": "FOLLOWREPLICATION",
       "kind": "DbfFollowReplication",
@@ -4537,7 +3993,7 @@
       "C99Native": true
     },
     {
-      "id": 444,
+      "id": 394,
       "ns": "DBF",
       "name": "FOLLOWREPLICATION",
       "kind": "DbfFollowReplication",
@@ -4547,7 +4003,7 @@
       "C99Native": true
     },
     {
-      "id": 445,
+      "id": 395,
       "ns": "DBF",
       "name": "FOUND",
       "kind": "Found",
@@ -4557,7 +4013,7 @@
       "C99Native": true
     },
     {
-      "id": 446,
+      "id": 396,
       "ns": "DBF",
       "name": "INDEXKEY",
       "kind": "IndexKey",
@@ -4567,7 +4023,7 @@
       "C99Native": true
     },
     {
-      "id": 447,
+      "id": 397,
       "ns": "DBF",
       "name": "INDEXORD",
       "kind": "IndexOrd",
@@ -4577,7 +4033,7 @@
       "C99Native": true
     },
     {
-      "id": 448,
+      "id": 398,
       "ns": "DBF",
       "name": "LASTREC",
       "kind": "Lastrec",
@@ -4587,7 +4043,7 @@
       "C99Native": true
     },
     {
-      "id": 449,
+      "id": 399,
       "ns": "DBF",
       "name": "LOOKUP",
       "kind": "DbfLookup",
@@ -4597,7 +4053,7 @@
       "C99Native": true
     },
     {
-      "id": 450,
+      "id": 400,
       "ns": "DBF",
       "name": "LUPDATE",
       "kind": "LUpdate",
@@ -4607,7 +4063,7 @@
       "C99Native": true
     },
     {
-      "id": 451,
+      "id": 401,
       "ns": "DBF",
       "name": "NETERR",
       "kind": "NetErr",
@@ -4617,7 +4073,7 @@
       "C99Native": true
     },
     {
-      "id": 452,
+      "id": 402,
       "ns": "DBF",
       "name": "RECNO",
       "kind": "Recno",
@@ -4627,7 +4083,7 @@
       "C99Native": true
     },
     {
-      "id": 453,
+      "id": 403,
       "ns": "DBF",
       "name": "RECSIZE",
       "kind": "RecSize",
@@ -4637,7 +4093,7 @@
       "C99Native": true
     },
     {
-      "id": 454,
+      "id": 404,
       "ns": "DBF",
       "name": "REPLICATIONRECV",
       "kind": "DbfReplicationRecvTcp",
@@ -4647,7 +4103,7 @@
       "C99Native": true
     },
     {
-      "id": 455,
+      "id": 405,
       "ns": "DBF",
       "name": "REPLICATIONRECV",
       "kind": "DbfReplicationRecvTcp",
@@ -4657,7 +4113,7 @@
       "C99Native": true
     },
     {
-      "id": 456,
+      "id": 406,
       "ns": "DBF",
       "name": "REPLICATIONSHIP",
       "kind": "DbfReplicationShipTcp",
@@ -4667,7 +4123,7 @@
       "C99Native": true
     },
     {
-      "id": 457,
+      "id": 407,
       "ns": "DBF",
       "name": "REPLICATIONSHIP",
       "kind": "DbfReplicationShipTcp",
@@ -4677,7 +4133,7 @@
       "C99Native": true
     },
     {
-      "id": 458,
+      "id": 408,
       "ns": "DBF",
       "name": "RLOCK",
       "kind": "RLock",
@@ -4687,7 +4143,7 @@
       "C99Native": true
     },
     {
-      "id": 459,
+      "id": 409,
       "ns": "DBF",
       "name": "SELECTED",
       "kind": "Selected",
@@ -4697,7 +4153,7 @@
       "C99Native": true
     },
     {
-      "id": 460,
+      "id": 410,
       "ns": "DBF",
       "name": "SETDURABILITY",
       "kind": "DbfSetDurability",
@@ -4707,7 +4163,7 @@
       "C99Native": true
     },
     {
-      "id": 461,
+      "id": 411,
       "ns": "DBF",
       "name": "SETDURABILITY",
       "kind": "DbfSetDurability",
@@ -4717,7 +4173,7 @@
       "C99Native": true
     },
     {
-      "id": 462,
+      "id": 412,
       "ns": "DBF",
       "name": "SETDURABILITY",
       "kind": "DbfSetDurability",
@@ -4727,7 +4183,7 @@
       "C99Native": true
     },
     {
-      "id": 463,
+      "id": 413,
       "ns": "DBF",
       "name": "SETREPLICATION",
       "kind": "DbfSetReplication",
@@ -4737,7 +4193,7 @@
       "C99Native": true
     },
     {
-      "id": 464,
+      "id": 414,
       "ns": "DBF",
       "name": "SETREPLICATION",
       "kind": "DbfSetReplication",
@@ -4747,7 +4203,7 @@
       "C99Native": true
     },
     {
-      "id": 465,
+      "id": 415,
       "ns": "DBF",
       "name": "SETREPLICATION",
       "kind": "DbfSetReplication",
@@ -4757,7 +4213,7 @@
       "C99Native": true
     },
     {
-      "id": 466,
+      "id": 416,
       "ns": "DBF",
       "name": "USED",
       "kind": "Used",
@@ -4767,7 +4223,7 @@
       "C99Native": true
     },
     {
-      "id": 467,
+      "id": 417,
       "ns": "FIELD",
       "name": "DATE",
       "kind": "FieldDate",
@@ -4777,7 +4233,7 @@
       "C99Native": false
     },
     {
-      "id": 468,
+      "id": 418,
       "ns": "FIELD",
       "name": "ERROR",
       "kind": "FieldError",
@@ -4787,7 +4243,7 @@
       "C99Native": false
     },
     {
-      "id": 469,
+      "id": 419,
       "ns": "FIELD",
       "name": "MASK",
       "kind": "FieldMask",
@@ -4797,7 +4253,7 @@
       "C99Native": false
     },
     {
-      "id": 470,
+      "id": 420,
       "ns": "FIELD",
       "name": "MONEY",
       "kind": "FieldMoney",
@@ -4807,7 +4263,7 @@
       "C99Native": false
     },
     {
-      "id": 471,
+      "id": 421,
       "ns": "FIELD",
       "name": "TEXT",
       "kind": "FieldText",
@@ -4817,7 +4273,7 @@
       "C99Native": false
     },
     {
-      "id": 472,
+      "id": 422,
       "ns": "FONTS",
       "name": "TTGLYPHS",
       "kind": "TtGlyphsFunc",
@@ -4827,7 +4283,7 @@
       "C99Native": true
     },
     {
-      "id": 473,
+      "id": 423,
       "ns": "FONTS",
       "name": "TTMETRICS",
       "kind": "TtMetricsFunc",
@@ -4837,7 +4293,7 @@
       "C99Native": true
     },
     {
-      "id": 474,
+      "id": 424,
       "ns": "FONTS",
       "name": "TTRENDER",
       "kind": "TtRenderFunc",
@@ -4847,7 +4303,7 @@
       "C99Native": true
     },
     {
-      "id": 475,
+      "id": 425,
       "ns": "FORMDECL",
       "name": "COUNT",
       "kind": "FormDeclCount",
@@ -4857,7 +4313,7 @@
       "C99Native": false
     },
     {
-      "id": 476,
+      "id": 426,
       "ns": "FORMDECL",
       "name": "FIND",
       "kind": "FormDeclFind",
@@ -4867,7 +4323,7 @@
       "C99Native": false
     },
     {
-      "id": 477,
+      "id": 427,
       "ns": "FORMDECL",
       "name": "HANDLE",
       "kind": "FormDeclHandle",
@@ -4877,7 +4333,7 @@
       "C99Native": false
     },
     {
-      "id": 478,
+      "id": 428,
       "ns": "FORMDECL",
       "name": "NAME",
       "kind": "FormDeclName",
@@ -4887,7 +4343,7 @@
       "C99Native": false
     },
     {
-      "id": 479,
+      "id": 429,
       "ns": "FORMDECL",
       "name": "TEXT",
       "kind": "FormDeclText",
@@ -4897,7 +4353,7 @@
       "C99Native": false
     },
     {
-      "id": 480,
+      "id": 430,
       "ns": "FORMDECL",
       "name": "TYPE",
       "kind": "FormDeclType",
@@ -4907,7 +4363,7 @@
       "C99Native": false
     },
     {
-      "id": 481,
+      "id": 431,
       "ns": "FORMDECL",
       "name": "VALUE",
       "kind": "FormDeclValue",
@@ -4917,7 +4373,7 @@
       "C99Native": false
     },
     {
-      "id": 482,
+      "id": 432,
       "ns": "GRAPHICS",
       "name": "C2PX",
       "kind": "C2PX",
@@ -4927,7 +4383,7 @@
       "C99Native": true
     },
     {
-      "id": 483,
+      "id": 433,
       "ns": "GRAPHICS",
       "name": "C2PY",
       "kind": "C2PY",
@@ -4937,7 +4393,7 @@
       "C99Native": true
     },
     {
-      "id": 484,
+      "id": 434,
       "ns": "GRAPHICS",
       "name": "CELL",
       "kind": "Cell",
@@ -4947,7 +4403,7 @@
       "C99Native": true
     },
     {
-      "id": 485,
+      "id": 435,
       "ns": "GRAPHICS",
       "name": "CELLSTR",
       "kind": "CellStr",
@@ -4957,7 +4413,7 @@
       "C99Native": true
     },
     {
-      "id": 486,
+      "id": 436,
       "ns": "GRAPHICS",
       "name": "COLLIDE",
       "kind": "Collide",
@@ -4967,7 +4423,7 @@
       "C99Native": true
     },
     {
-      "id": 487,
+      "id": 437,
       "ns": "GRAPHICS",
       "name": "COLLIDEBATCH",
       "kind": "CollideBatch",
@@ -4977,7 +4433,7 @@
       "C99Native": true
     },
     {
-      "id": 488,
+      "id": 438,
       "ns": "GRAPHICS",
       "name": "COLLIDEPIXELS",
       "kind": "CollidePixels",
@@ -4987,7 +4443,7 @@
       "C99Native": false
     },
     {
-      "id": 489,
+      "id": 439,
       "ns": "GRAPHICS",
       "name": "P2CX",
       "kind": "P2CX",
@@ -4997,7 +4453,7 @@
       "C99Native": true
     },
     {
-      "id": 490,
+      "id": 440,
       "ns": "GRAPHICS",
       "name": "P2CY",
       "kind": "P2CY",
@@ -5007,7 +4463,7 @@
       "C99Native": true
     },
     {
-      "id": 491,
+      "id": 441,
       "ns": "GRAPHICS",
       "name": "Point",
       "kind": "Point",
@@ -5017,7 +4473,7 @@
       "C99Native": true
     },
     {
-      "id": 492,
+      "id": 442,
       "ns": "GRAPHICS",
       "name": "RGB",
       "kind": "Rgb",
@@ -5027,7 +4483,7 @@
       "C99Native": true
     },
     {
-      "id": 493,
+      "id": 443,
       "ns": "GRAPHICS",
       "name": "SCREEN",
       "kind": "Screen",
@@ -5037,7 +4493,7 @@
       "C99Native": true
     },
     {
-      "id": 494,
+      "id": 444,
       "ns": "GRAPHICS",
       "name": "SPRITEGROUPCOLS",
       "kind": "SpriteGroupCols",
@@ -5047,7 +4503,7 @@
       "C99Native": false
     },
     {
-      "id": 495,
+      "id": 445,
       "ns": "GRAPHICS",
       "name": "SPRITEGROUPROWS",
       "kind": "SpriteGroupRows",
@@ -5057,7 +4513,7 @@
       "C99Native": false
     },
     {
-      "id": 496,
+      "id": 446,
       "ns": "GRAPHICS",
       "name": "SPRITEMOVING",
       "kind": "SpriteMoving",
@@ -5067,7 +4523,7 @@
       "C99Native": false
     },
     {
-      "id": 497,
+      "id": 447,
       "ns": "GRAPHICS",
       "name": "SPRITEPATHACTIVE",
       "kind": "SpritePathActive",
@@ -5077,7 +4533,7 @@
       "C99Native": false
     },
     {
-      "id": 498,
+      "id": 448,
       "ns": "GRAPHICS",
       "name": "SPRITEX",
       "kind": "SpriteX",
@@ -5087,7 +4543,7 @@
       "C99Native": false
     },
     {
-      "id": 499,
+      "id": 449,
       "ns": "GRAPHICS",
       "name": "SPRITEY",
       "kind": "SpriteY",
@@ -5097,7 +4553,7 @@
       "C99Native": false
     },
     {
-      "id": 500,
+      "id": 450,
       "ns": "GRAPHICS",
       "name": "ScreenInfo",
       "kind": "ScreenInfo",
@@ -5107,7 +4563,7 @@
       "C99Native": true
     },
     {
-      "id": 501,
+      "id": 451,
       "ns": "GRAPHICS",
       "name": "Screens",
       "kind": "Screens",
@@ -5117,7 +4573,7 @@
       "C99Native": true
     },
     {
-      "id": 502,
+      "id": 452,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENBG",
       "kind": "TextScreenBg",
@@ -5127,7 +4583,7 @@
       "C99Native": false
     },
     {
-      "id": 503,
+      "id": 453,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENCHAR",
       "kind": "TextScreenChar",
@@ -5137,7 +4593,7 @@
       "C99Native": false
     },
     {
-      "id": 504,
+      "id": 454,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENCOLS",
       "kind": "TextScreenCols",
@@ -5147,7 +4603,7 @@
       "C99Native": false
     },
     {
-      "id": 505,
+      "id": 455,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENFG",
       "kind": "TextScreenFg",
@@ -5157,7 +4613,7 @@
       "C99Native": false
     },
     {
-      "id": 506,
+      "id": 456,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENON",
       "kind": "TextScreenOn",
@@ -5167,7 +4623,7 @@
       "C99Native": false
     },
     {
-      "id": 507,
+      "id": 457,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENROWS",
       "kind": "TextScreenRows",
@@ -5177,7 +4633,7 @@
       "C99Native": false
     },
     {
-      "id": 508,
+      "id": 458,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENX",
       "kind": "TextScreenX",
@@ -5187,7 +4643,7 @@
       "C99Native": false
     },
     {
-      "id": 509,
+      "id": 459,
       "ns": "GRAPHICS",
       "name": "TEXTSCREENY",
       "kind": "TextScreenY",
@@ -5197,7 +4653,7 @@
       "C99Native": false
     },
     {
-      "id": 510,
+      "id": 460,
       "ns": "GRAPHICS",
       "name": "TextHeight",
       "kind": "TextHeight",
@@ -5207,7 +4663,7 @@
       "C99Native": true
     },
     {
-      "id": 511,
+      "id": 461,
       "ns": "GRAPHICS",
       "name": "TextWidth",
       "kind": "TextWidth",
@@ -5217,17 +4673,7 @@
       "C99Native": true
     },
     {
-      "id": 512,
-      "ns": "HTTP",
-      "name": "DELETE",
-      "kind": "HttpDelete",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 513,
+      "id": 462,
       "ns": "HTTP",
       "name": "DETECTCONTENTTYPE",
       "kind": "DetectContentType",
@@ -5237,7 +4683,7 @@
       "C99Native": true
     },
     {
-      "id": 514,
+      "id": 463,
       "ns": "HTTP",
       "name": "FETCH",
       "kind": "Fetch",
@@ -5247,47 +4693,7 @@
       "C99Native": true
     },
     {
-      "id": 515,
-      "ns": "HTTP",
-      "name": "GET",
-      "kind": "HttpGet",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 516,
-      "ns": "HTTP",
-      "name": "POST",
-      "kind": "HttpPost",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 517,
-      "ns": "HTTP",
-      "name": "PUT",
-      "kind": "HttpPut",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 518,
-      "ns": "HTTP",
-      "name": "SAFEFILENAME",
-      "kind": "SafeFileName",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 519,
+      "id": 464,
       "ns": "HTTP",
       "name": "SESSIONCREATE",
       "kind": "SessionCreate",
@@ -5297,7 +4703,7 @@
       "C99Native": true
     },
     {
-      "id": 520,
+      "id": 465,
       "ns": "IO",
       "name": "AppPath",
       "kind": "AppPathFunc",
@@ -5307,7 +4713,7 @@
       "C99Native": true
     },
     {
-      "id": 521,
+      "id": 466,
       "ns": "IO",
       "name": "BinPath",
       "kind": "BinPathFunc",
@@ -5317,7 +4723,7 @@
       "C99Native": true
     },
     {
-      "id": 522,
+      "id": 467,
       "ns": "IO",
       "name": "CountLines",
       "kind": "CountLinesFunc",
@@ -5327,7 +4733,7 @@
       "C99Native": true
     },
     {
-      "id": 523,
+      "id": 468,
       "ns": "IO",
       "name": "Cwd",
       "kind": "CwdFunc",
@@ -5337,7 +4743,7 @@
       "C99Native": true
     },
     {
-      "id": 524,
+      "id": 469,
       "ns": "IO",
       "name": "DIR",
       "kind": "DirFunc",
@@ -5347,7 +4753,7 @@
       "C99Native": true
     },
     {
-      "id": 525,
+      "id": 470,
       "ns": "IO",
       "name": "DirExists",
       "kind": "DirExistsFunc",
@@ -5357,7 +4763,7 @@
       "C99Native": true
     },
     {
-      "id": 526,
+      "id": 471,
       "ns": "IO",
       "name": "EOF",
       "kind": "EofFunc",
@@ -5367,7 +4773,7 @@
       "C99Native": true
     },
     {
-      "id": 527,
+      "id": 472,
       "ns": "IO",
       "name": "FClose",
       "kind": "FClose",
@@ -5377,7 +4783,7 @@
       "C99Native": true
     },
     {
-      "id": 528,
+      "id": 473,
       "ns": "IO",
       "name": "FCreate",
       "kind": "FCreate",
@@ -5387,7 +4793,7 @@
       "C99Native": true
     },
     {
-      "id": 529,
+      "id": 474,
       "ns": "IO",
       "name": "FError",
       "kind": "FError",
@@ -5397,7 +4803,7 @@
       "C99Native": true
     },
     {
-      "id": 530,
+      "id": 475,
       "ns": "IO",
       "name": "FINPUT",
       "kind": "FileInput",
@@ -5407,7 +4813,7 @@
       "C99Native": true
     },
     {
-      "id": 531,
+      "id": 476,
       "ns": "IO",
       "name": "FOpen",
       "kind": "FOpen",
@@ -5417,7 +4823,7 @@
       "C99Native": true
     },
     {
-      "id": 532,
+      "id": 477,
       "ns": "IO",
       "name": "FRead",
       "kind": "FRead",
@@ -5427,7 +4833,7 @@
       "C99Native": true
     },
     {
-      "id": 533,
+      "id": 478,
       "ns": "IO",
       "name": "FSeek",
       "kind": "FSeek",
@@ -5437,7 +4843,7 @@
       "C99Native": true
     },
     {
-      "id": 534,
+      "id": 479,
       "ns": "IO",
       "name": "FWrite",
       "kind": "FWrite",
@@ -5447,7 +4853,7 @@
       "C99Native": true
     },
     {
-      "id": 535,
+      "id": 480,
       "ns": "IO",
       "name": "FileExists",
       "kind": "FileExistsFunc",
@@ -5457,7 +4863,7 @@
       "C99Native": true
     },
     {
-      "id": 536,
+      "id": 481,
       "ns": "IO",
       "name": "FolderSize",
       "kind": "FolderSizeFunc",
@@ -5467,7 +4873,7 @@
       "C99Native": true
     },
     {
-      "id": 537,
+      "id": 482,
       "ns": "IO",
       "name": "FreeFile",
       "kind": "FreeFile",
@@ -5477,7 +4883,7 @@
       "C99Native": true
     },
     {
-      "id": 538,
+      "id": 483,
       "ns": "IO",
       "name": "GETTEMPDIR",
       "kind": "GetTempDirFunc",
@@ -5487,7 +4893,7 @@
       "C99Native": true
     },
     {
-      "id": 539,
+      "id": 484,
       "ns": "IO",
       "name": "GETTEMPFILE",
       "kind": "GetTempFileFunc",
@@ -5497,7 +4903,7 @@
       "C99Native": true
     },
     {
-      "id": 540,
+      "id": 485,
       "ns": "IO",
       "name": "GetFolderPath",
       "kind": "GetFolderPathFunc",
@@ -5507,7 +4913,7 @@
       "C99Native": true
     },
     {
-      "id": 541,
+      "id": 486,
       "ns": "IO",
       "name": "LOF",
       "kind": "Lof",
@@ -5517,7 +4923,7 @@
       "C99Native": true
     },
     {
-      "id": 542,
+      "id": 487,
       "ns": "IO",
       "name": "NormalizePath",
       "kind": "NormalizePathFunc",
@@ -5527,7 +4933,7 @@
       "C99Native": true
     },
     {
-      "id": 543,
+      "id": 488,
       "ns": "IO",
       "name": "ParentDir",
       "kind": "ParentDirFunc",
@@ -5537,7 +4943,7 @@
       "C99Native": true
     },
     {
-      "id": 544,
+      "id": 489,
       "ns": "IO",
       "name": "ProjectFolder",
       "kind": "ProjectFolderFunc",
@@ -5547,7 +4953,7 @@
       "C99Native": true
     },
     {
-      "id": 545,
+      "id": 490,
       "ns": "IO",
       "name": "ReadBytes",
       "kind": "ReadBytesFunc",
@@ -5557,7 +4963,7 @@
       "C99Native": true
     },
     {
-      "id": 546,
+      "id": 491,
       "ns": "IO",
       "name": "ReadFile",
       "kind": "ReadFileFunc",
@@ -5567,7 +4973,7 @@
       "C99Native": true
     },
     {
-      "id": 547,
+      "id": 492,
       "ns": "IO",
       "name": "ReadLines",
       "kind": "ReadLinesFunc",
@@ -5577,7 +4983,7 @@
       "C99Native": true
     },
     {
-      "id": 548,
+      "id": 493,
       "ns": "IO",
       "name": "ResolveFilePath",
       "kind": "ResolveFilePathFunc",
@@ -5587,7 +4993,7 @@
       "C99Native": true
     },
     {
-      "id": 549,
+      "id": 494,
       "ns": "IO",
       "name": "SEEK",
       "kind": "Seek",
@@ -5597,7 +5003,7 @@
       "C99Native": true
     },
     {
-      "id": 550,
+      "id": 495,
       "ns": "IO",
       "name": "TempDir",
       "kind": "GetTempDirFunc",
@@ -5607,7 +5013,7 @@
       "C99Native": true
     },
     {
-      "id": 551,
+      "id": 496,
       "ns": "IO",
       "name": "TempFile",
       "kind": "GetTempFileFunc",
@@ -5617,7 +5023,7 @@
       "C99Native": true
     },
     {
-      "id": 552,
+      "id": 497,
       "ns": "IO",
       "name": "WriteBytes",
       "kind": "WriteBytesFunc",
@@ -5627,7 +5033,7 @@
       "C99Native": true
     },
     {
-      "id": 553,
+      "id": 498,
       "ns": "ISAM",
       "name": "APPENDMANY",
       "kind": "IsamAppendMany",
@@ -5637,7 +5043,7 @@
       "C99Native": true
     },
     {
-      "id": 554,
+      "id": 499,
       "ns": "ISAM",
       "name": "APPENDMANY",
       "kind": "IsamAppendMany",
@@ -5647,7 +5053,7 @@
       "C99Native": true
     },
     {
-      "id": 555,
+      "id": 500,
       "ns": "ISAM",
       "name": "APPENDMANY",
       "kind": "IsamAppendMany",
@@ -5657,7 +5063,7 @@
       "C99Native": true
     },
     {
-      "id": 556,
+      "id": 501,
       "ns": "ISAM",
       "name": "APPLYREPLICATION",
       "kind": "IsamApplyReplication",
@@ -5667,7 +5073,7 @@
       "C99Native": true
     },
     {
-      "id": 557,
+      "id": 502,
       "ns": "ISAM",
       "name": "APPLYREPLICATION",
       "kind": "IsamApplyReplication",
@@ -5677,7 +5083,7 @@
       "C99Native": true
     },
     {
-      "id": 558,
+      "id": 503,
       "ns": "ISAM",
       "name": "APPLYREPLICATION",
       "kind": "IsamApplyReplication",
@@ -5687,7 +5093,7 @@
       "C99Native": true
     },
     {
-      "id": 559,
+      "id": 504,
       "ns": "ISAM",
       "name": "BOF",
       "kind": "Bof",
@@ -5697,7 +5103,7 @@
       "C99Native": true
     },
     {
-      "id": 560,
+      "id": 505,
       "ns": "ISAM",
       "name": "DBFILTER",
       "kind": "DbFilter",
@@ -5707,7 +5113,7 @@
       "C99Native": true
     },
     {
-      "id": 561,
+      "id": 506,
       "ns": "ISAM",
       "name": "DBFILTER",
       "kind": "DbFilter",
@@ -5717,7 +5123,7 @@
       "C99Native": true
     },
     {
-      "id": 562,
+      "id": 507,
       "ns": "ISAM",
       "name": "DBRELATION",
       "kind": "DbRelation",
@@ -5727,7 +5133,7 @@
       "C99Native": true
     },
     {
-      "id": 563,
+      "id": 508,
       "ns": "ISAM",
       "name": "DBRELATION",
       "kind": "DbRelation",
@@ -5737,7 +5143,7 @@
       "C99Native": true
     },
     {
-      "id": 564,
+      "id": 509,
       "ns": "ISAM",
       "name": "DELETED",
       "kind": "Deleted",
@@ -5747,7 +5153,7 @@
       "C99Native": true
     },
     {
-      "id": 565,
+      "id": 510,
       "ns": "ISAM",
       "name": "DELETED",
       "kind": "Deleted",
@@ -5757,7 +5163,7 @@
       "C99Native": true
     },
     {
-      "id": 566,
+      "id": 511,
       "ns": "ISAM",
       "name": "EOF",
       "kind": "EofFunc",
@@ -5767,7 +5173,7 @@
       "C99Native": true
     },
     {
-      "id": 567,
+      "id": 512,
       "ns": "ISAM",
       "name": "FLOCK",
       "kind": "FLock",
@@ -5777,7 +5183,7 @@
       "C99Native": true
     },
     {
-      "id": 568,
+      "id": 513,
       "ns": "ISAM",
       "name": "FOLLOWREPLICATION",
       "kind": "IsamFollowReplication",
@@ -5787,7 +5193,7 @@
       "C99Native": true
     },
     {
-      "id": 569,
+      "id": 514,
       "ns": "ISAM",
       "name": "FOLLOWREPLICATION",
       "kind": "IsamFollowReplication",
@@ -5797,7 +5203,7 @@
       "C99Native": true
     },
     {
-      "id": 570,
+      "id": 515,
       "ns": "ISAM",
       "name": "FOUND",
       "kind": "Found",
@@ -5807,7 +5213,7 @@
       "C99Native": true
     },
     {
-      "id": 571,
+      "id": 516,
       "ns": "ISAM",
       "name": "INDEXKEY",
       "kind": "IndexKey",
@@ -5817,7 +5223,7 @@
       "C99Native": true
     },
     {
-      "id": 572,
+      "id": 517,
       "ns": "ISAM",
       "name": "INDEXKEY",
       "kind": "IndexKey",
@@ -5827,7 +5233,7 @@
       "C99Native": true
     },
     {
-      "id": 573,
+      "id": 518,
       "ns": "ISAM",
       "name": "INDEXORD",
       "kind": "IndexOrd",
@@ -5837,7 +5243,7 @@
       "C99Native": true
     },
     {
-      "id": 574,
+      "id": 519,
       "ns": "ISAM",
       "name": "INDEXORD",
       "kind": "IndexOrd",
@@ -5847,7 +5253,7 @@
       "C99Native": true
     },
     {
-      "id": 575,
+      "id": 520,
       "ns": "ISAM",
       "name": "INFO",
       "kind": "IsamInfo",
@@ -5857,7 +5263,7 @@
       "C99Native": true
     },
     {
-      "id": 576,
+      "id": 521,
       "ns": "ISAM",
       "name": "INFO",
       "kind": "IsamInfo",
@@ -5867,7 +5273,7 @@
       "C99Native": true
     },
     {
-      "id": 577,
+      "id": 522,
       "ns": "ISAM",
       "name": "INTEGRITY",
       "kind": "IsamIntegrity",
@@ -5877,7 +5283,7 @@
       "C99Native": true
     },
     {
-      "id": 578,
+      "id": 523,
       "ns": "ISAM",
       "name": "INTEGRITY",
       "kind": "IsamIntegrity",
@@ -5887,7 +5293,7 @@
       "C99Native": true
     },
     {
-      "id": 579,
+      "id": 524,
       "ns": "ISAM",
       "name": "LASTREC",
       "kind": "Lastrec",
@@ -5897,7 +5303,7 @@
       "C99Native": true
     },
     {
-      "id": 580,
+      "id": 525,
       "ns": "ISAM",
       "name": "LOG",
       "kind": "IsamLog",
@@ -5907,7 +5313,7 @@
       "C99Native": true
     },
     {
-      "id": 581,
+      "id": 526,
       "ns": "ISAM",
       "name": "LOG",
       "kind": "IsamLog",
@@ -5917,7 +5323,7 @@
       "C99Native": true
     },
     {
-      "id": 582,
+      "id": 527,
       "ns": "ISAM",
       "name": "RECNO",
       "kind": "Recno",
@@ -5927,7 +5333,7 @@
       "C99Native": true
     },
     {
-      "id": 583,
+      "id": 528,
       "ns": "ISAM",
       "name": "RECSIZE",
       "kind": "RecSize",
@@ -5937,7 +5343,7 @@
       "C99Native": true
     },
     {
-      "id": 584,
+      "id": 529,
       "ns": "ISAM",
       "name": "REPLICATIONRECV",
       "kind": "IsamReplicationRecvTcp",
@@ -5947,7 +5353,7 @@
       "C99Native": true
     },
     {
-      "id": 585,
+      "id": 530,
       "ns": "ISAM",
       "name": "REPLICATIONRECV",
       "kind": "IsamReplicationRecvTcp",
@@ -5957,7 +5363,7 @@
       "C99Native": true
     },
     {
-      "id": 586,
+      "id": 531,
       "ns": "ISAM",
       "name": "REPLICATIONSHIP",
       "kind": "IsamReplicationShipTcp",
@@ -5967,7 +5373,7 @@
       "C99Native": true
     },
     {
-      "id": 587,
+      "id": 532,
       "ns": "ISAM",
       "name": "REPLICATIONSHIP",
       "kind": "IsamReplicationShipTcp",
@@ -5977,7 +5383,7 @@
       "C99Native": true
     },
     {
-      "id": 588,
+      "id": 533,
       "ns": "ISAM",
       "name": "RLOCK",
       "kind": "RLock",
@@ -5987,7 +5393,7 @@
       "C99Native": true
     },
     {
-      "id": 589,
+      "id": 534,
       "ns": "ISAM",
       "name": "SELECTED",
       "kind": "Selected",
@@ -5997,7 +5403,7 @@
       "C99Native": true
     },
     {
-      "id": 590,
+      "id": 535,
       "ns": "ISAM",
       "name": "SETREPLICATION",
       "kind": "IsamSetReplication",
@@ -6007,7 +5413,7 @@
       "C99Native": true
     },
     {
-      "id": 591,
+      "id": 536,
       "ns": "ISAM",
       "name": "SETREPLICATION",
       "kind": "IsamSetReplication",
@@ -6017,7 +5423,7 @@
       "C99Native": true
     },
     {
-      "id": 592,
+      "id": 537,
       "ns": "ISAM",
       "name": "SETREPLICATION",
       "kind": "IsamSetReplication",
@@ -6027,7 +5433,7 @@
       "C99Native": true
     },
     {
-      "id": 593,
+      "id": 538,
       "ns": "ISAM",
       "name": "USED",
       "kind": "Used",
@@ -6037,47 +5443,7 @@
       "C99Native": true
     },
     {
-      "id": 594,
-      "ns": "JOY",
-      "name": "AVAILABLE",
-      "kind": "JoyPresent",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 595,
-      "ns": "JOY",
-      "name": "MASK",
-      "kind": "Joy",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 596,
-      "ns": "JOY",
-      "name": "NAME",
-      "kind": "JoyName",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 597,
-      "ns": "JOY",
-      "name": "PORTS",
-      "kind": "JoyCount",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 598,
+      "id": 539,
       "ns": "JSON",
       "name": "Extract",
       "kind": "Extract",
@@ -6087,7 +5453,7 @@
       "C99Native": true
     },
     {
-      "id": 599,
+      "id": 540,
       "ns": "JSON",
       "name": "KEYS",
       "kind": "Keys",
@@ -6097,7 +5463,7 @@
       "C99Native": true
     },
     {
-      "id": 600,
+      "id": 541,
       "ns": "JSON",
       "name": "Load",
       "kind": "Load",
@@ -6107,7 +5473,7 @@
       "C99Native": true
     },
     {
-      "id": 601,
+      "id": 542,
       "ns": "JSON",
       "name": "Parse",
       "kind": "Parse",
@@ -6117,7 +5483,7 @@
       "C99Native": true
     },
     {
-      "id": 602,
+      "id": 543,
       "ns": "JSON",
       "name": "ReadSection",
       "kind": "ReadSection",
@@ -6127,7 +5493,7 @@
       "C99Native": true
     },
     {
-      "id": 603,
+      "id": 544,
       "ns": "JSON",
       "name": "ReadValue",
       "kind": "ReadValue",
@@ -6137,7 +5503,7 @@
       "C99Native": true
     },
     {
-      "id": 604,
+      "id": 545,
       "ns": "JSON",
       "name": "Stringify",
       "kind": "Stringify",
@@ -6147,7 +5513,7 @@
       "C99Native": true
     },
     {
-      "id": 605,
+      "id": 546,
       "ns": "JSON",
       "name": "ToJson",
       "kind": "ObjectToJson",
@@ -6157,7 +5523,7 @@
       "C99Native": true
     },
     {
-      "id": 606,
+      "id": 547,
       "ns": "JSON",
       "name": "ToObject",
       "kind": "JsonToObject",
@@ -6167,7 +5533,7 @@
       "C99Native": true
     },
     {
-      "id": 607,
+      "id": 548,
       "ns": "LAYER",
       "name": "COUNT",
       "kind": "LayerCount",
@@ -6177,7 +5543,7 @@
       "C99Native": false
     },
     {
-      "id": 608,
+      "id": 549,
       "ns": "LAYER",
       "name": "GET",
       "kind": "LayerGet",
@@ -6187,7 +5553,7 @@
       "C99Native": false
     },
     {
-      "id": 609,
+      "id": 550,
       "ns": "LAYER",
       "name": "HEIGHT",
       "kind": "LayerHeight",
@@ -6197,7 +5563,7 @@
       "C99Native": false
     },
     {
-      "id": 610,
+      "id": 551,
       "ns": "LAYER",
       "name": "PRIORITY",
       "kind": "LayerPriority",
@@ -6207,7 +5573,7 @@
       "C99Native": false
     },
     {
-      "id": 611,
+      "id": 552,
       "ns": "LAYER",
       "name": "WIDTH",
       "kind": "LayerWidth",
@@ -6217,177 +5583,7 @@
       "C99Native": false
     },
     {
-      "id": 612,
-      "ns": "LEDGER",
-      "name": "ACCOUNTS",
-      "kind": "Accounts",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 613,
-      "ns": "LEDGER",
-      "name": "ADD",
-      "kind": "Add",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 614,
-      "ns": "LEDGER",
-      "name": "BALANCE",
-      "kind": "Balance",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 615,
-      "ns": "LEDGER",
-      "name": "BOF",
-      "kind": "Bof",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 616,
-      "ns": "LEDGER",
-      "name": "COUNT",
-      "kind": "Count",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 617,
-      "ns": "LEDGER",
-      "name": "EDIT",
-      "kind": "Edit",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 618,
-      "ns": "LEDGER",
-      "name": "EOF",
-      "kind": "Eof",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 619,
-      "ns": "LEDGER",
-      "name": "FOUND",
-      "kind": "Found",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 620,
-      "ns": "LEDGER",
-      "name": "GET",
-      "kind": "Get",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 621,
-      "ns": "LEDGER",
-      "name": "IMPORT",
-      "kind": "Import",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 622,
-      "ns": "LEDGER",
-      "name": "LASTREC",
-      "kind": "Lastrec",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 623,
-      "ns": "LEDGER",
-      "name": "OPEN",
-      "kind": "Open",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 624,
-      "ns": "LEDGER",
-      "name": "PLOT",
-      "kind": "Plot",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 625,
-      "ns": "LEDGER",
-      "name": "RECNO",
-      "kind": "Recno",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 626,
-      "ns": "LEDGER",
-      "name": "REGISTER",
-      "kind": "Register",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 627,
-      "ns": "LEDGER",
-      "name": "VALIDATE",
-      "kind": "Validate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 628,
-      "ns": "LEDGER",
-      "name": "VARIANCE",
-      "kind": "Variance",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 629,
+      "id": 553,
       "ns": "LLM",
       "name": "Arch",
       "kind": "LlmArchOut",
@@ -6397,7 +5593,7 @@
       "C99Native": true
     },
     {
-      "id": 630,
+      "id": 554,
       "ns": "LLM",
       "name": "BenchResult",
       "kind": "AiBenchResult",
@@ -6407,7 +5603,7 @@
       "C99Native": true
     },
     {
-      "id": 631,
+      "id": 555,
       "ns": "LLM",
       "name": "CacheStats",
       "kind": "AiCacheStats",
@@ -6417,7 +5613,7 @@
       "C99Native": true
     },
     {
-      "id": 632,
+      "id": 556,
       "ns": "LLM",
       "name": "Callmap",
       "kind": "AiCallmap",
@@ -6427,7 +5623,7 @@
       "C99Native": true
     },
     {
-      "id": 633,
+      "id": 557,
       "ns": "LLM",
       "name": "CheckRev",
       "kind": "AiCheckrev",
@@ -6437,7 +5633,7 @@
       "C99Native": true
     },
     {
-      "id": 634,
+      "id": 558,
       "ns": "LLM",
       "name": "Commit",
       "kind": "LlmCommit",
@@ -6447,7 +5643,7 @@
       "C99Native": true
     },
     {
-      "id": 635,
+      "id": 559,
       "ns": "LLM",
       "name": "Context",
       "kind": "AiContext",
@@ -6457,7 +5653,7 @@
       "C99Native": true
     },
     {
-      "id": 636,
+      "id": 560,
       "ns": "LLM",
       "name": "DatasetStats",
       "kind": "LlmDatasetStats",
@@ -6467,7 +5663,7 @@
       "C99Native": true
     },
     {
-      "id": 637,
+      "id": 561,
       "ns": "LLM",
       "name": "DecodeStats",
       "kind": "AiDecodeStats",
@@ -6477,7 +5673,7 @@
       "C99Native": true
     },
     {
-      "id": 638,
+      "id": 562,
       "ns": "LLM",
       "name": "Detokenize",
       "kind": "LlmDetokenize",
@@ -6487,7 +5683,7 @@
       "C99Native": true
     },
     {
-      "id": 639,
+      "id": 563,
       "ns": "LLM",
       "name": "DistillCkpt",
       "kind": "AiDistillCkpt",
@@ -6497,7 +5693,7 @@
       "C99Native": true
     },
     {
-      "id": 640,
+      "id": 564,
       "ns": "LLM",
       "name": "DistillDone",
       "kind": "AiDistillDone",
@@ -6507,7 +5703,7 @@
       "C99Native": true
     },
     {
-      "id": 641,
+      "id": 565,
       "ns": "LLM",
       "name": "DistillEvalAccept",
       "kind": "AiDistillEvalAcc",
@@ -6517,7 +5713,7 @@
       "C99Native": true
     },
     {
-      "id": 642,
+      "id": 566,
       "ns": "LLM",
       "name": "DistillEvalPass",
       "kind": "AiDistillEvalPass",
@@ -6527,7 +5723,7 @@
       "C99Native": true
     },
     {
-      "id": 643,
+      "id": 567,
       "ns": "LLM",
       "name": "DistillEvalTok",
       "kind": "AiDistillEvalTok",
@@ -6537,7 +5733,7 @@
       "C99Native": true
     },
     {
-      "id": 644,
+      "id": 568,
       "ns": "LLM",
       "name": "DistillHold",
       "kind": "AiDistillHold",
@@ -6547,7 +5743,7 @@
       "C99Native": true
     },
     {
-      "id": 645,
+      "id": 569,
       "ns": "LLM",
       "name": "DistillLoss",
       "kind": "AiDistillLoss",
@@ -6557,7 +5753,7 @@
       "C99Native": true
     },
     {
-      "id": 646,
+      "id": 570,
       "ns": "LLM",
       "name": "DistillSampleDone",
       "kind": "AiDistillSampleDone",
@@ -6567,7 +5763,7 @@
       "C99Native": true
     },
     {
-      "id": 647,
+      "id": 571,
       "ns": "LLM",
       "name": "DistillSampleFail",
       "kind": "AiDistillSampleFail",
@@ -6577,7 +5773,7 @@
       "C99Native": true
     },
     {
-      "id": 648,
+      "id": 572,
       "ns": "LLM",
       "name": "DistillSampleN",
       "kind": "AiDistillSampleN",
@@ -6587,7 +5783,7 @@
       "C99Native": true
     },
     {
-      "id": 649,
+      "id": 573,
       "ns": "LLM",
       "name": "DistillStatus",
       "kind": "AiDistillStatus",
@@ -6597,7 +5793,7 @@
       "C99Native": true
     },
     {
-      "id": 650,
+      "id": 574,
       "ns": "LLM",
       "name": "EvalGate",
       "kind": "LlmEvalGate",
@@ -6607,7 +5803,7 @@
       "C99Native": true
     },
     {
-      "id": 651,
+      "id": 575,
       "ns": "LLM",
       "name": "FileOutline",
       "kind": "AiFileoutline",
@@ -6617,7 +5813,7 @@
       "C99Native": true
     },
     {
-      "id": 652,
+      "id": 576,
       "ns": "LLM",
       "name": "FindSymbol",
       "kind": "AiFindsymbol",
@@ -6627,7 +5823,7 @@
       "C99Native": true
     },
     {
-      "id": 653,
+      "id": 577,
       "ns": "LLM",
       "name": "FinetuneBaseHold",
       "kind": "AiFinetuneBaseHold",
@@ -6637,7 +5833,7 @@
       "C99Native": true
     },
     {
-      "id": 654,
+      "id": 578,
       "ns": "LLM",
       "name": "FinetuneBaseTrain",
       "kind": "AiFinetuneBaseTrain",
@@ -6647,7 +5843,7 @@
       "C99Native": true
     },
     {
-      "id": 655,
+      "id": 579,
       "ns": "LLM",
       "name": "FinetuneCkpt",
       "kind": "AiFinetuneCkpt",
@@ -6657,7 +5853,7 @@
       "C99Native": true
     },
     {
-      "id": 656,
+      "id": 580,
       "ns": "LLM",
       "name": "FinetuneDemoChanged",
       "kind": "AiFinetuneDemoChanged",
@@ -6667,7 +5863,7 @@
       "C99Native": true
     },
     {
-      "id": 657,
+      "id": 581,
       "ns": "LLM",
       "name": "FinetuneDone",
       "kind": "AiFinetuneDone",
@@ -6677,7 +5873,7 @@
       "C99Native": true
     },
     {
-      "id": 658,
+      "id": 582,
       "ns": "LLM",
       "name": "FinetuneGreedy",
       "kind": "AiFinetuneGreedy",
@@ -6687,7 +5883,7 @@
       "C99Native": true
     },
     {
-      "id": 659,
+      "id": 583,
       "ns": "LLM",
       "name": "FinetuneGreedyAfter",
       "kind": "AiFinetuneGreedyAfter",
@@ -6697,7 +5893,7 @@
       "C99Native": true
     },
     {
-      "id": 660,
+      "id": 584,
       "ns": "LLM",
       "name": "FinetuneHold",
       "kind": "AiFinetuneHold",
@@ -6707,7 +5903,7 @@
       "C99Native": true
     },
     {
-      "id": 661,
+      "id": 585,
       "ns": "LLM",
       "name": "FinetuneLoss",
       "kind": "AiFinetuneLoss",
@@ -6717,7 +5913,7 @@
       "C99Native": true
     },
     {
-      "id": 662,
+      "id": 586,
       "ns": "LLM",
       "name": "FinetuneStatus",
       "kind": "AiFinetuneStatus",
@@ -6727,7 +5923,7 @@
       "C99Native": true
     },
     {
-      "id": 663,
+      "id": 587,
       "ns": "LLM",
       "name": "Impact",
       "kind": "AiImpact",
@@ -6737,7 +5933,7 @@
       "C99Native": true
     },
     {
-      "id": 664,
+      "id": 588,
       "ns": "LLM",
       "name": "Inspect",
       "kind": "LlmInspect",
@@ -6747,7 +5943,7 @@
       "C99Native": true
     },
     {
-      "id": 665,
+      "id": 589,
       "ns": "LLM",
       "name": "Kernel",
       "kind": "LlmKernelOut",
@@ -6757,7 +5953,7 @@
       "C99Native": true
     },
     {
-      "id": 666,
+      "id": 590,
       "ns": "LLM",
       "name": "Kv",
       "kind": "LlmKvOut",
@@ -6767,7 +5963,7 @@
       "C99Native": true
     },
     {
-      "id": 667,
+      "id": 591,
       "ns": "LLM",
       "name": "LoraList",
       "kind": "LlmLoraList",
@@ -6777,7 +5973,7 @@
       "C99Native": true
     },
     {
-      "id": 668,
+      "id": 592,
       "ns": "LLM",
       "name": "LoraLoad",
       "kind": "LlmLoraLoad",
@@ -6787,7 +5983,7 @@
       "C99Native": true
     },
     {
-      "id": 669,
+      "id": 593,
       "ns": "LLM",
       "name": "LoraSave",
       "kind": "LlmLoraSave",
@@ -6797,7 +5993,7 @@
       "C99Native": true
     },
     {
-      "id": 670,
+      "id": 594,
       "ns": "LLM",
       "name": "Module",
       "kind": "LlmModuleOut",
@@ -6807,7 +6003,7 @@
       "C99Native": true
     },
     {
-      "id": 671,
+      "id": 595,
       "ns": "LLM",
       "name": "Patch",
       "kind": "AiPatch",
@@ -6817,7 +6013,7 @@
       "C99Native": true
     },
     {
-      "id": 672,
+      "id": 596,
       "ns": "LLM",
       "name": "Policy",
       "kind": "LlmPolicyOut",
@@ -6827,7 +6023,7 @@
       "C99Native": true
     },
     {
-      "id": 673,
+      "id": 597,
       "ns": "LLM",
       "name": "PrefillStats",
       "kind": "AiPrefillStats",
@@ -6837,7 +6033,7 @@
       "C99Native": true
     },
     {
-      "id": 674,
+      "id": 598,
       "ns": "LLM",
       "name": "RepoMap",
       "kind": "AiRepomap",
@@ -6847,7 +6043,7 @@
       "C99Native": true
     },
     {
-      "id": 675,
+      "id": 599,
       "ns": "LLM",
       "name": "Revision",
       "kind": "AiRevision",
@@ -6857,7 +6053,7 @@
       "C99Native": true
     },
     {
-      "id": 676,
+      "id": 600,
       "ns": "LLM",
       "name": "RunStop",
       "kind": "LlmRunStop",
@@ -6867,7 +6063,7 @@
       "C99Native": true
     },
     {
-      "id": 677,
+      "id": 601,
       "ns": "LLM",
       "name": "RunsClear",
       "kind": "LlmRunsClear",
@@ -6877,7 +6073,7 @@
       "C99Native": true
     },
     {
-      "id": 678,
+      "id": 602,
       "ns": "LLM",
       "name": "RunsCount",
       "kind": "LlmRunsCount",
@@ -6887,7 +6083,7 @@
       "C99Native": true
     },
     {
-      "id": 679,
+      "id": 603,
       "ns": "LLM",
       "name": "RunsItem",
       "kind": "LlmRunsItem",
@@ -6897,7 +6093,7 @@
       "C99Native": true
     },
     {
-      "id": 680,
+      "id": 604,
       "ns": "LLM",
       "name": "RunsJson",
       "kind": "LlmRunsJson",
@@ -6907,7 +6103,7 @@
       "C99Native": true
     },
     {
-      "id": 681,
+      "id": 605,
       "ns": "LLM",
       "name": "StreamStats",
       "kind": "AiStreamStats",
@@ -6917,7 +6113,7 @@
       "C99Native": true
     },
     {
-      "id": 682,
+      "id": 606,
       "ns": "LLM",
       "name": "Symbol",
       "kind": "AiSymbol",
@@ -6927,7 +6123,7 @@
       "C99Native": true
     },
     {
-      "id": 683,
+      "id": 607,
       "ns": "LLM",
       "name": "Tensor",
       "kind": "LlmTensorValue",
@@ -6937,7 +6133,7 @@
       "C99Native": true
     },
     {
-      "id": 684,
+      "id": 608,
       "ns": "LLM",
       "name": "TokenCount",
       "kind": "LlmTokenCount",
@@ -6947,7 +6143,7 @@
       "C99Native": true
     },
     {
-      "id": 685,
+      "id": 609,
       "ns": "LLM",
       "name": "Tokens",
       "kind": "LlmTokens",
@@ -6957,7 +6153,7 @@
       "C99Native": true
     },
     {
-      "id": 686,
+      "id": 610,
       "ns": "LLM",
       "name": "TrainConfig",
       "kind": "LlmTrainConfig",
@@ -6967,7 +6163,7 @@
       "C99Native": true
     },
     {
-      "id": 687,
+      "id": 611,
       "ns": "LLM",
       "name": "TrainConfigSet",
       "kind": "LlmTrainConfigSet",
@@ -6977,7 +6173,7 @@
       "C99Native": true
     },
     {
-      "id": 688,
+      "id": 612,
       "ns": "LLM",
       "name": "TrainExport",
       "kind": "LlmTrainExport",
@@ -6987,7 +6183,7 @@
       "C99Native": true
     },
     {
-      "id": 689,
+      "id": 613,
       "ns": "LLM",
       "name": "Verify",
       "kind": "LlmVerify",
@@ -6997,7 +6193,7 @@
       "C99Native": true
     },
     {
-      "id": 690,
+      "id": 614,
       "ns": "MATH",
       "name": "Abs",
       "kind": "Abs",
@@ -7007,7 +6203,7 @@
       "C99Native": true
     },
     {
-      "id": 691,
+      "id": 615,
       "ns": "MATH",
       "name": "Acos",
       "kind": "Acos",
@@ -7017,7 +6213,7 @@
       "C99Native": true
     },
     {
-      "id": 692,
+      "id": 616,
       "ns": "MATH",
       "name": "Asin",
       "kind": "Asin",
@@ -7027,7 +6223,7 @@
       "C99Native": true
     },
     {
-      "id": 693,
+      "id": 617,
       "ns": "MATH",
       "name": "Atn",
       "kind": "Atn",
@@ -7037,7 +6233,7 @@
       "C99Native": true
     },
     {
-      "id": 694,
+      "id": 618,
       "ns": "MATH",
       "name": "Avg",
       "kind": "Avg",
@@ -7047,7 +6243,7 @@
       "C99Native": true
     },
     {
-      "id": 695,
+      "id": 619,
       "ns": "MATH",
       "name": "COSH",
       "kind": "Cosh",
@@ -7057,7 +6253,7 @@
       "C99Native": true
     },
     {
-      "id": 696,
+      "id": 620,
       "ns": "MATH",
       "name": "Ceiling",
       "kind": "Ceiling",
@@ -7067,7 +6263,7 @@
       "C99Native": true
     },
     {
-      "id": 697,
+      "id": 621,
       "ns": "MATH",
       "name": "Clamp",
       "kind": "Clamp",
@@ -7077,7 +6273,7 @@
       "C99Native": true
     },
     {
-      "id": 698,
+      "id": 622,
       "ns": "MATH",
       "name": "Comb",
       "kind": "Comb",
@@ -7087,7 +6283,7 @@
       "C99Native": true
     },
     {
-      "id": 699,
+      "id": 623,
       "ns": "MATH",
       "name": "Cos",
       "kind": "Cos",
@@ -7097,7 +6293,7 @@
       "C99Native": true
     },
     {
-      "id": 700,
+      "id": 624,
       "ns": "MATH",
       "name": "Deg2Rad",
       "kind": "Deg2Rad",
@@ -7107,7 +6303,7 @@
       "C99Native": true
     },
     {
-      "id": 701,
+      "id": 625,
       "ns": "MATH",
       "name": "Exp",
       "kind": "Exp",
@@ -7117,7 +6313,7 @@
       "C99Native": true
     },
     {
-      "id": 702,
+      "id": 626,
       "ns": "MATH",
       "name": "Fact",
       "kind": "Fact",
@@ -7127,7 +6323,7 @@
       "C99Native": true
     },
     {
-      "id": 703,
+      "id": 627,
       "ns": "MATH",
       "name": "Fix",
       "kind": "Fix",
@@ -7137,7 +6333,7 @@
       "C99Native": true
     },
     {
-      "id": 704,
+      "id": 628,
       "ns": "MATH",
       "name": "Floor",
       "kind": "Floor",
@@ -7147,7 +6343,7 @@
       "C99Native": true
     },
     {
-      "id": 705,
+      "id": 629,
       "ns": "MATH",
       "name": "Hypot",
       "kind": "Hypot",
@@ -7157,7 +6353,7 @@
       "C99Native": true
     },
     {
-      "id": 706,
+      "id": 630,
       "ns": "MATH",
       "name": "Int",
       "kind": "Int",
@@ -7167,7 +6363,7 @@
       "C99Native": true
     },
     {
-      "id": 707,
+      "id": 631,
       "ns": "MATH",
       "name": "IsNumeric",
       "kind": "IsNumeric",
@@ -7177,7 +6373,7 @@
       "C99Native": true
     },
     {
-      "id": 708,
+      "id": 632,
       "ns": "MATH",
       "name": "Log",
       "kind": "Log",
@@ -7187,7 +6383,7 @@
       "C99Native": true
     },
     {
-      "id": 709,
+      "id": 633,
       "ns": "MATH",
       "name": "Log10",
       "kind": "Log10",
@@ -7197,7 +6393,7 @@
       "C99Native": true
     },
     {
-      "id": 710,
+      "id": 634,
       "ns": "MATH",
       "name": "Max",
       "kind": "Max",
@@ -7207,7 +6403,7 @@
       "C99Native": true
     },
     {
-      "id": 711,
+      "id": 635,
       "ns": "MATH",
       "name": "Min",
       "kind": "Min",
@@ -7217,7 +6413,7 @@
       "C99Native": true
     },
     {
-      "id": 712,
+      "id": 636,
       "ns": "MATH",
       "name": "Perm",
       "kind": "Perm",
@@ -7227,7 +6423,7 @@
       "C99Native": true
     },
     {
-      "id": 713,
+      "id": 637,
       "ns": "MATH",
       "name": "Pi",
       "kind": "Pi",
@@ -7237,7 +6433,7 @@
       "C99Native": true
     },
     {
-      "id": 714,
+      "id": 638,
       "ns": "MATH",
       "name": "Pythagoras",
       "kind": "Pythagoras",
@@ -7247,7 +6443,7 @@
       "C99Native": true
     },
     {
-      "id": 715,
+      "id": 639,
       "ns": "MATH",
       "name": "Rad2Deg",
       "kind": "Rad2Deg",
@@ -7257,7 +6453,7 @@
       "C99Native": true
     },
     {
-      "id": 716,
+      "id": 640,
       "ns": "MATH",
       "name": "Range",
       "kind": "Range",
@@ -7267,7 +6463,7 @@
       "C99Native": true
     },
     {
-      "id": 717,
+      "id": 641,
       "ns": "MATH",
       "name": "Rnd",
       "kind": "Rnd",
@@ -7277,7 +6473,7 @@
       "C99Native": true
     },
     {
-      "id": 718,
+      "id": 642,
       "ns": "MATH",
       "name": "Round",
       "kind": "Round",
@@ -7287,7 +6483,7 @@
       "C99Native": true
     },
     {
-      "id": 719,
+      "id": 643,
       "ns": "MATH",
       "name": "SINH",
       "kind": "Sinh",
@@ -7297,7 +6493,7 @@
       "C99Native": true
     },
     {
-      "id": 720,
+      "id": 644,
       "ns": "MATH",
       "name": "Sgn",
       "kind": "Sgn",
@@ -7307,7 +6503,7 @@
       "C99Native": true
     },
     {
-      "id": 721,
+      "id": 645,
       "ns": "MATH",
       "name": "Sin",
       "kind": "Sin",
@@ -7317,7 +6513,7 @@
       "C99Native": true
     },
     {
-      "id": 722,
+      "id": 646,
       "ns": "MATH",
       "name": "Sqr",
       "kind": "Sqr",
@@ -7327,7 +6523,7 @@
       "C99Native": true
     },
     {
-      "id": 723,
+      "id": 647,
       "ns": "MATH",
       "name": "Sum",
       "kind": "Sum",
@@ -7337,7 +6533,7 @@
       "C99Native": true
     },
     {
-      "id": 724,
+      "id": 648,
       "ns": "MATH",
       "name": "TANH",
       "kind": "Tanh",
@@ -7347,7 +6543,7 @@
       "C99Native": true
     },
     {
-      "id": 725,
+      "id": 649,
       "ns": "MATH",
       "name": "Tan",
       "kind": "Tan",
@@ -7357,7 +6553,7 @@
       "C99Native": true
     },
     {
-      "id": 726,
+      "id": 650,
       "ns": "MATH",
       "name": "Trunc",
       "kind": "Trunc",
@@ -7367,7 +6563,7 @@
       "C99Native": true
     },
     {
-      "id": 727,
+      "id": 651,
       "ns": "MATRIX",
       "name": "ABOVEMASK",
       "kind": "MatrixAboveMask",
@@ -7377,7 +6573,7 @@
       "C99Native": true
     },
     {
-      "id": 728,
+      "id": 652,
       "ns": "MATRIX",
       "name": "ABOVEMATRIX",
       "kind": "MatrixAboveMatrix",
@@ -7387,7 +6583,7 @@
       "C99Native": true
     },
     {
-      "id": 729,
+      "id": 653,
       "ns": "MATRIX",
       "name": "ADDCOLVECTOR",
       "kind": "MatrixAddColVector",
@@ -7397,7 +6593,7 @@
       "C99Native": true
     },
     {
-      "id": 730,
+      "id": 654,
       "ns": "MATRIX",
       "name": "ADDROWVECTOR",
       "kind": "MatrixAddRowVector",
@@ -7407,7 +6603,7 @@
       "C99Native": true
     },
     {
-      "id": 731,
+      "id": 655,
       "ns": "MATRIX",
       "name": "ARGMAX",
       "kind": "MatrixArgMax",
@@ -7417,7 +6613,7 @@
       "C99Native": true
     },
     {
-      "id": 732,
+      "id": 656,
       "ns": "MATRIX",
       "name": "ARGMIN",
       "kind": "MatrixArgMin",
@@ -7427,7 +6623,7 @@
       "C99Native": true
     },
     {
-      "id": 733,
+      "id": 657,
       "ns": "MATRIX",
       "name": "ASCSV",
       "kind": "MatrixAsCsv",
@@ -7437,7 +6633,7 @@
       "C99Native": true
     },
     {
-      "id": 734,
+      "id": 658,
       "ns": "MATRIX",
       "name": "ASJSON",
       "kind": "MatrixAsJson",
@@ -7447,7 +6643,7 @@
       "C99Native": true
     },
     {
-      "id": 735,
+      "id": 659,
       "ns": "MATRIX",
       "name": "BLOCKDIAG",
       "kind": "MatrixBlockDiag",
@@ -7457,7 +6653,7 @@
       "C99Native": true
     },
     {
-      "id": 736,
+      "id": 660,
       "ns": "MATRIX",
       "name": "CIRCULANT",
       "kind": "MatrixCirculant",
@@ -7467,7 +6663,7 @@
       "C99Native": true
     },
     {
-      "id": 737,
+      "id": 661,
       "ns": "MATRIX",
       "name": "CLONEMATRIX",
       "kind": "MatrixClone",
@@ -7477,7 +6673,7 @@
       "C99Native": true
     },
     {
-      "id": 738,
+      "id": 662,
       "ns": "MATRIX",
       "name": "COL",
       "kind": "MatrixCol",
@@ -7487,7 +6683,7 @@
       "C99Native": true
     },
     {
-      "id": 739,
+      "id": 663,
       "ns": "MATRIX",
       "name": "COLMEANS",
       "kind": "MatrixColMeans",
@@ -7497,7 +6693,7 @@
       "C99Native": true
     },
     {
-      "id": 740,
+      "id": 664,
       "ns": "MATRIX",
       "name": "COLSUMS",
       "kind": "MatrixColSums",
@@ -7507,7 +6703,7 @@
       "C99Native": true
     },
     {
-      "id": 741,
+      "id": 665,
       "ns": "MATRIX",
       "name": "COLUMNCOUNT",
       "kind": "MatrixColumnCount",
@@ -7517,7 +6713,7 @@
       "C99Native": true
     },
     {
-      "id": 742,
+      "id": 666,
       "ns": "MATRIX",
       "name": "COLVARIANCES",
       "kind": "MatrixColVariances",
@@ -7527,7 +6723,7 @@
       "C99Native": true
     },
     {
-      "id": 743,
+      "id": 667,
       "ns": "MATRIX",
       "name": "CONCATCOLS",
       "kind": "MatrixConcatCols",
@@ -7537,7 +6733,7 @@
       "C99Native": true
     },
     {
-      "id": 744,
+      "id": 668,
       "ns": "MATRIX",
       "name": "CONCATROWS",
       "kind": "MatrixConcatRows",
@@ -7547,7 +6743,7 @@
       "C99Native": true
     },
     {
-      "id": 745,
+      "id": 669,
       "ns": "MATRIX",
       "name": "CREATE",
       "kind": "LinAlgMatrixCreateFunc",
@@ -7557,7 +6753,7 @@
       "C99Native": true
     },
     {
-      "id": 746,
+      "id": 670,
       "ns": "MATRIX",
       "name": "GETVALUE",
       "kind": "MatrixGetValue",
@@ -7567,7 +6763,7 @@
       "C99Native": true
     },
     {
-      "id": 747,
+      "id": 671,
       "ns": "MATRIX",
       "name": "HANKEL",
       "kind": "MatrixHankel",
@@ -7577,7 +6773,7 @@
       "C99Native": true
     },
     {
-      "id": 748,
+      "id": 672,
       "ns": "MATRIX",
       "name": "ISCONTIGUOUS",
       "kind": "MatrixIsContiguous",
@@ -7587,7 +6783,7 @@
       "C99Native": true
     },
     {
-      "id": 749,
+      "id": 673,
       "ns": "MATRIX",
       "name": "ISLOWERTRIANGULAR",
       "kind": "MatrixIsLowerTriangular",
@@ -7597,7 +6793,7 @@
       "C99Native": true
     },
     {
-      "id": 750,
+      "id": 674,
       "ns": "MATRIX",
       "name": "ISORTHOGONAL",
       "kind": "MatrixIsOrthogonal",
@@ -7607,7 +6803,7 @@
       "C99Native": true
     },
     {
-      "id": 751,
+      "id": 675,
       "ns": "MATRIX",
       "name": "ISSYMMETRIC",
       "kind": "MatrixIsSymmetric",
@@ -7617,7 +6813,7 @@
       "C99Native": true
     },
     {
-      "id": 752,
+      "id": 676,
       "ns": "MATRIX",
       "name": "ISUPPERTRIANGULAR",
       "kind": "MatrixIsUpperTriangular",
@@ -7627,7 +6823,7 @@
       "C99Native": true
     },
     {
-      "id": 753,
+      "id": 677,
       "ns": "MATRIX",
       "name": "KRONECKER",
       "kind": "MatrixKron",
@@ -7637,7 +6833,7 @@
       "C99Native": true
     },
     {
-      "id": 754,
+      "id": 678,
       "ns": "MATRIX",
       "name": "LOADCSV",
       "kind": "MatrixLoadCsv",
@@ -7647,7 +6843,7 @@
       "C99Native": true
     },
     {
-      "id": 755,
+      "id": 679,
       "ns": "MATRIX",
       "name": "LOADJSON",
       "kind": "MatrixLoadJson",
@@ -7657,7 +6853,7 @@
       "C99Native": true
     },
     {
-      "id": 756,
+      "id": 680,
       "ns": "MATRIX",
       "name": "MAXVALUE",
       "kind": "MatrixMaxValue",
@@ -7667,7 +6863,7 @@
       "C99Native": true
     },
     {
-      "id": 757,
+      "id": 681,
       "ns": "MATRIX",
       "name": "MINVALUE",
       "kind": "MatrixMinValue",
@@ -7677,7 +6873,7 @@
       "C99Native": true
     },
     {
-      "id": 758,
+      "id": 682,
       "ns": "MATRIX",
       "name": "MULTIPLY",
       "kind": "LinAlgMultiplyFunc",
@@ -7687,7 +6883,7 @@
       "C99Native": true
     },
     {
-      "id": 759,
+      "id": 683,
       "ns": "MATRIX",
       "name": "MULTIPLYLEFTVECTOR",
       "kind": "MatrixMultiplyLeftVector",
@@ -7697,7 +6893,7 @@
       "C99Native": true
     },
     {
-      "id": 760,
+      "id": 684,
       "ns": "MATRIX",
       "name": "MULTIPLYVECTOR",
       "kind": "MatrixMultiplyVector",
@@ -7707,7 +6903,7 @@
       "C99Native": true
     },
     {
-      "id": 761,
+      "id": 685,
       "ns": "MATRIX",
       "name": "RESHAPE",
       "kind": "MatrixReshape",
@@ -7717,7 +6913,7 @@
       "C99Native": true
     },
     {
-      "id": 762,
+      "id": 686,
       "ns": "MATRIX",
       "name": "ROW",
       "kind": "MatrixRow",
@@ -7727,7 +6923,7 @@
       "C99Native": true
     },
     {
-      "id": 763,
+      "id": 687,
       "ns": "MATRIX",
       "name": "ROWCOUNT",
       "kind": "MatrixRowCount",
@@ -7737,7 +6933,7 @@
       "C99Native": true
     },
     {
-      "id": 764,
+      "id": 688,
       "ns": "MATRIX",
       "name": "ROWMEANS",
       "kind": "MatrixRowMeans",
@@ -7747,7 +6943,7 @@
       "C99Native": true
     },
     {
-      "id": 765,
+      "id": 689,
       "ns": "MATRIX",
       "name": "ROWSUMS",
       "kind": "MatrixRowSums",
@@ -7757,7 +6953,7 @@
       "C99Native": true
     },
     {
-      "id": 766,
+      "id": 690,
       "ns": "MATRIX",
       "name": "ROWVARIANCES",
       "kind": "MatrixRowVariances",
@@ -7767,7 +6963,7 @@
       "C99Native": true
     },
     {
-      "id": 767,
+      "id": 691,
       "ns": "MATRIX",
       "name": "SETVALUE",
       "kind": "MatrixSetValue",
@@ -7777,7 +6973,7 @@
       "C99Native": true
     },
     {
-      "id": 768,
+      "id": 692,
       "ns": "MATRIX",
       "name": "SLICE",
       "kind": "MatrixSlice",
@@ -7787,7 +6983,7 @@
       "C99Native": true
     },
     {
-      "id": 769,
+      "id": 693,
       "ns": "MATRIX",
       "name": "TOEPLITZ",
       "kind": "MatrixToeplitz",
@@ -7797,7 +6993,7 @@
       "C99Native": true
     },
     {
-      "id": 770,
+      "id": 694,
       "ns": "MATRIX",
       "name": "TRACE",
       "kind": "MatrixTrace",
@@ -7807,7 +7003,7 @@
       "C99Native": true
     },
     {
-      "id": 771,
+      "id": 695,
       "ns": "MATRIX",
       "name": "TRANSPOSE",
       "kind": "LinAlgTransposeFunc",
@@ -7817,7 +7013,7 @@
       "C99Native": true
     },
     {
-      "id": 772,
+      "id": 696,
       "ns": "MEMORYMAP",
       "name": "MEMORYMAP",
       "kind": "MemoryMap",
@@ -7827,7 +7023,7 @@
       "C99Native": true
     },
     {
-      "id": 773,
+      "id": 697,
       "ns": "MEMORYMAP",
       "name": "MMAPPEEK",
       "kind": "MemoryMapPeek",
@@ -7837,7 +7033,7 @@
       "C99Native": true
     },
     {
-      "id": 774,
+      "id": 698,
       "ns": "MEMORYMAP",
       "name": "MMAPREADBYTES",
       "kind": "MemoryMapReadBytes",
@@ -7847,7 +7043,7 @@
       "C99Native": true
     },
     {
-      "id": 775,
+      "id": 699,
       "ns": "MESSAGE",
       "name": "DELIVERY",
       "kind": "MessageDelivery",
@@ -7857,7 +7053,7 @@
       "C99Native": true
     },
     {
-      "id": 776,
+      "id": 700,
       "ns": "MOUSE",
       "name": "BUTTON",
       "kind": "MouseButton",
@@ -7867,7 +7063,7 @@
       "C99Native": true
     },
     {
-      "id": 777,
+      "id": 701,
       "ns": "MOUSE",
       "name": "CLICK",
       "kind": "MouseClick",
@@ -7877,7 +7073,7 @@
       "C99Native": true
     },
     {
-      "id": 778,
+      "id": 702,
       "ns": "MOUSE",
       "name": "CLICK",
       "kind": "MouseClick",
@@ -7887,7 +7083,7 @@
       "C99Native": true
     },
     {
-      "id": 779,
+      "id": 703,
       "ns": "MOUSE",
       "name": "DBLCLICK",
       "kind": "MouseDblClick",
@@ -7897,7 +7093,7 @@
       "C99Native": true
     },
     {
-      "id": 780,
+      "id": 704,
       "ns": "MOUSE",
       "name": "LEFT",
       "kind": "MouseLeft",
@@ -7907,7 +7103,7 @@
       "C99Native": true
     },
     {
-      "id": 781,
+      "id": 705,
       "ns": "MOUSE",
       "name": "MIDDLE",
       "kind": "MouseMiddle",
@@ -7917,7 +7113,7 @@
       "C99Native": true
     },
     {
-      "id": 782,
+      "id": 706,
       "ns": "MOUSE",
       "name": "MOVE",
       "kind": "MouseMove",
@@ -7927,7 +7123,7 @@
       "C99Native": true
     },
     {
-      "id": 783,
+      "id": 707,
       "ns": "MOUSE",
       "name": "PRESENT",
       "kind": "MousePresent",
@@ -7937,7 +7133,7 @@
       "C99Native": true
     },
     {
-      "id": 784,
+      "id": 708,
       "ns": "MOUSE",
       "name": "RIGHT",
       "kind": "MouseRight",
@@ -7947,7 +7143,7 @@
       "C99Native": true
     },
     {
-      "id": 785,
+      "id": 709,
       "ns": "MOUSE",
       "name": "WHEEL",
       "kind": "MouseWheel",
@@ -7957,7 +7153,7 @@
       "C99Native": true
     },
     {
-      "id": 786,
+      "id": 710,
       "ns": "MOUSE",
       "name": "X",
       "kind": "MouseX",
@@ -7967,7 +7163,7 @@
       "C99Native": true
     },
     {
-      "id": 787,
+      "id": 711,
       "ns": "MOUSE",
       "name": "Y",
       "kind": "MouseY",
@@ -7977,7 +7173,7 @@
       "C99Native": true
     },
     {
-      "id": 788,
+      "id": 712,
       "ns": "MUTEX",
       "name": "TRYLOCK",
       "kind": "MutexTryLock",
@@ -7987,7 +7183,7 @@
       "C99Native": true
     },
     {
-      "id": 789,
+      "id": 713,
       "ns": "NET",
       "name": "CONN",
       "kind": "Conn",
@@ -7997,7 +7193,7 @@
       "C99Native": true
     },
     {
-      "id": 790,
+      "id": 714,
       "ns": "NET",
       "name": "GETHOSTIP",
       "kind": "GetHostIp",
@@ -8007,7 +7203,7 @@
       "C99Native": true
     },
     {
-      "id": 791,
+      "id": 715,
       "ns": "NET",
       "name": "LOCALHOST",
       "kind": "Host",
@@ -8017,7 +7213,7 @@
       "C99Native": true
     },
     {
-      "id": 792,
+      "id": 716,
       "ns": "NET",
       "name": "LOCALPORT",
       "kind": "LocalPort",
@@ -8027,7 +7223,7 @@
       "C99Native": true
     },
     {
-      "id": 793,
+      "id": 717,
       "ns": "NET",
       "name": "PEEK",
       "kind": "Peek",
@@ -8037,7 +7233,7 @@
       "C99Native": true
     },
     {
-      "id": 794,
+      "id": 718,
       "ns": "NET",
       "name": "RECV",
       "kind": "Recv",
@@ -8047,7 +7243,7 @@
       "C99Native": true
     },
     {
-      "id": 795,
+      "id": 719,
       "ns": "NET",
       "name": "REMOTEIP",
       "kind": "RemoteIp",
@@ -8057,7 +7253,7 @@
       "C99Native": true
     },
     {
-      "id": 796,
+      "id": 720,
       "ns": "NET",
       "name": "REMOTEPORT",
       "kind": "RemotePort",
@@ -8067,7 +7263,7 @@
       "C99Native": true
     },
     {
-      "id": 797,
+      "id": 721,
       "ns": "POOL",
       "name": "GET",
       "kind": "PoolGet",
@@ -8077,7 +7273,7 @@
       "C99Native": true
     },
     {
-      "id": 798,
+      "id": 722,
       "ns": "POOL",
       "name": "PUT",
       "kind": "PoolPut",
@@ -8087,7 +7283,7 @@
       "C99Native": true
     },
     {
-      "id": 799,
+      "id": 723,
       "ns": "RDD",
       "name": "BOF",
       "kind": "Bof",
@@ -8097,7 +7293,7 @@
       "C99Native": true
     },
     {
-      "id": 800,
+      "id": 724,
       "ns": "RDD",
       "name": "BUFFER",
       "kind": "RddBuffer",
@@ -8107,7 +7303,7 @@
       "C99Native": true
     },
     {
-      "id": 801,
+      "id": 725,
       "ns": "RDD",
       "name": "CTOD",
       "kind": "RddCtod",
@@ -8117,7 +7313,7 @@
       "C99Native": true
     },
     {
-      "id": 802,
+      "id": 726,
       "ns": "RDD",
       "name": "CURVAL",
       "kind": "RddCurval",
@@ -8127,7 +7323,7 @@
       "C99Native": true
     },
     {
-      "id": 803,
+      "id": 727,
       "ns": "RDD",
       "name": "DELETE",
       "kind": "RddDeleteScoped",
@@ -8137,7 +7333,7 @@
       "C99Native": true
     },
     {
-      "id": 804,
+      "id": 728,
       "ns": "RDD",
       "name": "DTOC",
       "kind": "RddDtoc",
@@ -8147,7 +7343,7 @@
       "C99Native": true
     },
     {
-      "id": 805,
+      "id": 729,
       "ns": "RDD",
       "name": "EOF",
       "kind": "EofFunc",
@@ -8157,7 +7353,7 @@
       "C99Native": true
     },
     {
-      "id": 806,
+      "id": 730,
       "ns": "RDD",
       "name": "FLOAT",
       "kind": "RddFloat",
@@ -8167,7 +7363,7 @@
       "C99Native": true
     },
     {
-      "id": 807,
+      "id": 731,
       "ns": "RDD",
       "name": "FLOCK",
       "kind": "RddFLock",
@@ -8177,7 +7373,7 @@
       "C99Native": true
     },
     {
-      "id": 808,
+      "id": 732,
       "ns": "RDD",
       "name": "FOUND",
       "kind": "Found",
@@ -8187,7 +7383,7 @@
       "C99Native": true
     },
     {
-      "id": 809,
+      "id": 733,
       "ns": "RDD",
       "name": "GETFIELD",
       "kind": "RddGetField",
@@ -8197,7 +7393,7 @@
       "C99Native": true
     },
     {
-      "id": 810,
+      "id": 734,
       "ns": "RDD",
       "name": "GETFLDSTATE",
       "kind": "RddGetFieldState",
@@ -8207,7 +7403,7 @@
       "C99Native": true
     },
     {
-      "id": 811,
+      "id": 735,
       "ns": "RDD",
       "name": "OLDVAL",
       "kind": "RddOldVal",
@@ -8217,7 +7413,7 @@
       "C99Native": true
     },
     {
-      "id": 812,
+      "id": 736,
       "ns": "RDD",
       "name": "RECALL",
       "kind": "RddRecallScoped",
@@ -8227,7 +7423,7 @@
       "C99Native": true
     },
     {
-      "id": 813,
+      "id": 737,
       "ns": "RDD",
       "name": "RECNO",
       "kind": "Recno",
@@ -8237,7 +7433,7 @@
       "C99Native": true
     },
     {
-      "id": 814,
+      "id": 738,
       "ns": "RDD",
       "name": "REPLACE",
       "kind": "RddReplaceScoped",
@@ -8247,7 +7443,7 @@
       "C99Native": true
     },
     {
-      "id": 815,
+      "id": 739,
       "ns": "RDD",
       "name": "RLOCK",
       "kind": "RddRLock",
@@ -8257,7 +7453,7 @@
       "C99Native": true
     },
     {
-      "id": 816,
+      "id": 740,
       "ns": "RDD",
       "name": "SETDELETED",
       "kind": "RddSetDeleted",
@@ -8267,7 +7463,7 @@
       "C99Native": true
     },
     {
-      "id": 817,
+      "id": 741,
       "ns": "RDD",
       "name": "TABLEREVERT",
       "kind": "RddTableRevert",
@@ -8277,7 +7473,7 @@
       "C99Native": true
     },
     {
-      "id": 818,
+      "id": 742,
       "ns": "RDD",
       "name": "TABLEUPDATE",
       "kind": "RddTableUpdate",
@@ -8287,7 +7483,7 @@
       "C99Native": true
     },
     {
-      "id": 819,
+      "id": 743,
       "ns": "RDD",
       "name": "TODAY",
       "kind": "RddToday",
@@ -8297,7 +7493,7 @@
       "C99Native": true
     },
     {
-      "id": 820,
+      "id": 744,
       "ns": "RDD",
       "name": "VALTYPE",
       "kind": "RddValType",
@@ -8307,97 +7503,7 @@
       "C99Native": true
     },
     {
-      "id": 821,
-      "ns": "SPEED",
-      "name": "BEGINGROUPCOMMIT",
-      "kind": "SpeedBeginGroupCommit",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 822,
-      "ns": "SPEED",
-      "name": "BEGINGROUPCOMMIT",
-      "kind": "SpeedBeginGroupCommit",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 823,
-      "ns": "SPEED",
-      "name": "ENDGROUPCOMMIT",
-      "kind": "SpeedEndGroupCommit",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 824,
-      "ns": "SPEED",
-      "name": "ENDGROUPCOMMIT",
-      "kind": "SpeedEndGroupCommit",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 825,
-      "ns": "SPEED",
-      "name": "EOF",
-      "kind": "EofFunc",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 826,
-      "ns": "SPEED",
-      "name": "FLUSHDURABILITY",
-      "kind": "SpeedFlushDurability",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 827,
-      "ns": "SPEED",
-      "name": "FLUSHDURABILITY",
-      "kind": "SpeedFlushDurability",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 828,
-      "ns": "SPEED",
-      "name": "INFO",
-      "kind": "SpeedInfo",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 829,
-      "ns": "SPEED",
-      "name": "INFO",
-      "kind": "SpeedInfo",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 830,
+      "id": 745,
       "ns": "SPEED",
       "name": "SELECTED",
       "kind": "Selected",
@@ -8407,7 +7513,7 @@
       "C99Native": true
     },
     {
-      "id": 831,
+      "id": 746,
       "ns": "SPEED",
       "name": "SELECTED",
       "kind": "Selected",
@@ -8417,27 +7523,7 @@
       "C99Native": true
     },
     {
-      "id": 832,
-      "ns": "SPEED",
-      "name": "SETDURABILITY",
-      "kind": "SpeedSetDurability",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 833,
-      "ns": "SPEED",
-      "name": "SETDURABILITY",
-      "kind": "SpeedSetDurability",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 834,
+      "id": 747,
       "ns": "SPEED",
       "name": "SETMANY",
       "kind": "SpeedSetMany",
@@ -8447,7 +7533,7 @@
       "C99Native": true
     },
     {
-      "id": 835,
+      "id": 748,
       "ns": "SPEED",
       "name": "SETMANY",
       "kind": "SpeedSetMany",
@@ -8457,47 +7543,7 @@
       "C99Native": true
     },
     {
-      "id": 836,
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "kind": "SpeedValidate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 837,
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "kind": "SpeedValidate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 838,
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "kind": "SpeedValidate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 839,
-      "ns": "SPEED",
-      "name": "VALIDATE",
-      "kind": "SpeedValidate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 840,
+      "id": 749,
       "ns": "SQL",
       "name": "CHANGES",
       "kind": "SqlChanges",
@@ -8507,7 +7553,7 @@
       "C99Native": true
     },
     {
-      "id": 841,
+      "id": 750,
       "ns": "SQL",
       "name": "COL",
       "kind": "SqlCol",
@@ -8517,7 +7563,7 @@
       "C99Native": true
     },
     {
-      "id": 842,
+      "id": 751,
       "ns": "SQL",
       "name": "DFSCHEMA",
       "kind": "SqlDfSchema",
@@ -8527,7 +7573,7 @@
       "C99Native": true
     },
     {
-      "id": 843,
+      "id": 752,
       "ns": "SQL",
       "name": "EXEC",
       "kind": "SqlExec",
@@ -8537,7 +7583,7 @@
       "C99Native": true
     },
     {
-      "id": 844,
+      "id": 753,
       "ns": "SQL",
       "name": "FETCH",
       "kind": "SqlFetch",
@@ -8547,7 +7593,7 @@
       "C99Native": true
     },
     {
-      "id": 845,
+      "id": 754,
       "ns": "SQL",
       "name": "FROMCSV",
       "kind": "SqlFromCsv",
@@ -8557,7 +7603,7 @@
       "C99Native": true
     },
     {
-      "id": 846,
+      "id": 755,
       "ns": "SQL",
       "name": "LASTINSERTROWID",
       "kind": "SqlLastInsertRowId",
@@ -8567,7 +7613,7 @@
       "C99Native": true
     },
     {
-      "id": 847,
+      "id": 756,
       "ns": "SQL",
       "name": "TOCSV",
       "kind": "SqlToCsv",
@@ -8577,7 +7623,7 @@
       "C99Native": true
     },
     {
-      "id": 848,
+      "id": 757,
       "ns": "STRINGS",
       "name": "Asc",
       "kind": "Asc",
@@ -8587,7 +7633,7 @@
       "C99Native": true
     },
     {
-      "id": 849,
+      "id": 758,
       "ns": "STRINGS",
       "name": "Camel",
       "kind": "Camel",
@@ -8597,7 +7643,7 @@
       "C99Native": true
     },
     {
-      "id": 850,
+      "id": 759,
       "ns": "STRINGS",
       "name": "Chr",
       "kind": "Chr",
@@ -8607,7 +7653,7 @@
       "C99Native": true
     },
     {
-      "id": 851,
+      "id": 760,
       "ns": "STRINGS",
       "name": "Contains",
       "kind": "Contains",
@@ -8617,7 +7663,7 @@
       "C99Native": true
     },
     {
-      "id": 852,
+      "id": 761,
       "ns": "STRINGS",
       "name": "Dup",
       "kind": "Dup",
@@ -8627,7 +7673,7 @@
       "C99Native": true
     },
     {
-      "id": 853,
+      "id": 762,
       "ns": "STRINGS",
       "name": "EndsWith",
       "kind": "EndsWith",
@@ -8637,7 +7683,7 @@
       "C99Native": true
     },
     {
-      "id": 854,
+      "id": 763,
       "ns": "STRINGS",
       "name": "Format",
       "kind": "Format",
@@ -8647,7 +7693,7 @@
       "C99Native": true
     },
     {
-      "id": 855,
+      "id": 764,
       "ns": "STRINGS",
       "name": "HTMLENCODE",
       "kind": "HtmlEncode",
@@ -8657,7 +7703,7 @@
       "C99Native": true
     },
     {
-      "id": 856,
+      "id": 765,
       "ns": "STRINGS",
       "name": "ISCREDITCARD",
       "kind": "IsCreditCard",
@@ -8667,7 +7713,7 @@
       "C99Native": true
     },
     {
-      "id": 857,
+      "id": 766,
       "ns": "STRINGS",
       "name": "ISEMAIL",
       "kind": "IsEmail",
@@ -8677,7 +7723,7 @@
       "C99Native": true
     },
     {
-      "id": 858,
+      "id": 767,
       "ns": "STRINGS",
       "name": "ISLENGTH",
       "kind": "IsLength",
@@ -8687,7 +7733,7 @@
       "C99Native": true
     },
     {
-      "id": 859,
+      "id": 768,
       "ns": "STRINGS",
       "name": "ISREQUIRED",
       "kind": "IsRequired",
@@ -8697,7 +7743,7 @@
       "C99Native": true
     },
     {
-      "id": 860,
+      "id": 769,
       "ns": "STRINGS",
       "name": "ISURL",
       "kind": "IsUrl",
@@ -8707,7 +7753,7 @@
       "C99Native": true
     },
     {
-      "id": 861,
+      "id": 770,
       "ns": "STRINGS",
       "name": "Instr",
       "kind": "Instr",
@@ -8717,7 +7763,7 @@
       "C99Native": true
     },
     {
-      "id": 862,
+      "id": 771,
       "ns": "STRINGS",
       "name": "Instr",
       "kind": "Instr",
@@ -8727,7 +7773,7 @@
       "C99Native": true
     },
     {
-      "id": 863,
+      "id": 772,
       "ns": "STRINGS",
       "name": "JSENCODE",
       "kind": "JsEncode",
@@ -8737,7 +7783,7 @@
       "C99Native": true
     },
     {
-      "id": 864,
+      "id": 773,
       "ns": "STRINGS",
       "name": "Join",
       "kind": "Join",
@@ -8747,7 +7793,7 @@
       "C99Native": true
     },
     {
-      "id": 865,
+      "id": 774,
       "ns": "STRINGS",
       "name": "Kebab",
       "kind": "Kebab",
@@ -8757,7 +7803,7 @@
       "C99Native": true
     },
     {
-      "id": 866,
+      "id": 775,
       "ns": "STRINGS",
       "name": "LCASE",
       "kind": "Lower",
@@ -8767,7 +7813,7 @@
       "C99Native": true
     },
     {
-      "id": 867,
+      "id": 776,
       "ns": "STRINGS",
       "name": "LTrim",
       "kind": "LTrim",
@@ -8777,7 +7823,7 @@
       "C99Native": true
     },
     {
-      "id": 868,
+      "id": 777,
       "ns": "STRINGS",
       "name": "Left",
       "kind": "Left",
@@ -8787,7 +7833,7 @@
       "C99Native": true
     },
     {
-      "id": 869,
+      "id": 778,
       "ns": "STRINGS",
       "name": "Len",
       "kind": "Len",
@@ -8797,7 +7843,7 @@
       "C99Native": true
     },
     {
-      "id": 870,
+      "id": 779,
       "ns": "STRINGS",
       "name": "LenB",
       "kind": "LenB",
@@ -8807,7 +7853,7 @@
       "C99Native": true
     },
     {
-      "id": 871,
+      "id": 780,
       "ns": "STRINGS",
       "name": "Lower",
       "kind": "Lower",
@@ -8817,7 +7863,7 @@
       "C99Native": true
     },
     {
-      "id": 872,
+      "id": 781,
       "ns": "STRINGS",
       "name": "Mid",
       "kind": "Mid",
@@ -8827,7 +7873,7 @@
       "C99Native": true
     },
     {
-      "id": 873,
+      "id": 782,
       "ns": "STRINGS",
       "name": "PadC",
       "kind": "PadC",
@@ -8837,7 +7883,7 @@
       "C99Native": true
     },
     {
-      "id": 874,
+      "id": 783,
       "ns": "STRINGS",
       "name": "PadL",
       "kind": "PadL",
@@ -8847,7 +7893,7 @@
       "C99Native": true
     },
     {
-      "id": 875,
+      "id": 784,
       "ns": "STRINGS",
       "name": "PadR",
       "kind": "PadR",
@@ -8857,7 +7903,7 @@
       "C99Native": true
     },
     {
-      "id": 876,
+      "id": 785,
       "ns": "STRINGS",
       "name": "Pascal",
       "kind": "Pascal",
@@ -8867,7 +7913,7 @@
       "C99Native": true
     },
     {
-      "id": 877,
+      "id": 786,
       "ns": "STRINGS",
       "name": "Petscii",
       "kind": "Petscii",
@@ -8877,7 +7923,7 @@
       "C99Native": true
     },
     {
-      "id": 878,
+      "id": 787,
       "ns": "STRINGS",
       "name": "RTrim",
       "kind": "RTrim",
@@ -8887,7 +7933,7 @@
       "C99Native": true
     },
     {
-      "id": 879,
+      "id": 788,
       "ns": "STRINGS",
       "name": "Remove",
       "kind": "Remove",
@@ -8897,7 +7943,7 @@
       "C99Native": true
     },
     {
-      "id": 880,
+      "id": 789,
       "ns": "STRINGS",
       "name": "Repeat",
       "kind": "RepeatFunc",
@@ -8907,7 +7953,7 @@
       "C99Native": true
     },
     {
-      "id": 881,
+      "id": 790,
       "ns": "STRINGS",
       "name": "Replace",
       "kind": "Replace",
@@ -8917,7 +7963,7 @@
       "C99Native": true
     },
     {
-      "id": 882,
+      "id": 791,
       "ns": "STRINGS",
       "name": "Reverse",
       "kind": "Reverse",
@@ -8927,7 +7973,7 @@
       "C99Native": true
     },
     {
-      "id": 883,
+      "id": 792,
       "ns": "STRINGS",
       "name": "Right",
       "kind": "Right",
@@ -8937,7 +7983,7 @@
       "C99Native": true
     },
     {
-      "id": 884,
+      "id": 793,
       "ns": "STRINGS",
       "name": "Search",
       "kind": "Search",
@@ -8947,7 +7993,7 @@
       "C99Native": true
     },
     {
-      "id": 885,
+      "id": 794,
       "ns": "STRINGS",
       "name": "Sentence",
       "kind": "Sentence",
@@ -8957,7 +8003,7 @@
       "C99Native": true
     },
     {
-      "id": 886,
+      "id": 795,
       "ns": "STRINGS",
       "name": "Snake",
       "kind": "Snake",
@@ -8967,7 +8013,7 @@
       "C99Native": true
     },
     {
-      "id": 887,
+      "id": 796,
       "ns": "STRINGS",
       "name": "Space",
       "kind": "Space",
@@ -8977,7 +8023,7 @@
       "C99Native": true
     },
     {
-      "id": 888,
+      "id": 797,
       "ns": "STRINGS",
       "name": "Split",
       "kind": "Split",
@@ -8987,7 +8033,7 @@
       "C99Native": true
     },
     {
-      "id": 889,
+      "id": 798,
       "ns": "STRINGS",
       "name": "StartsWith",
       "kind": "StartsWith",
@@ -8997,7 +8043,7 @@
       "C99Native": true
     },
     {
-      "id": 890,
+      "id": 799,
       "ns": "STRINGS",
       "name": "Str",
       "kind": "Str",
@@ -9007,7 +8053,7 @@
       "C99Native": true
     },
     {
-      "id": 891,
+      "id": 800,
       "ns": "STRINGS",
       "name": "Title",
       "kind": "Title",
@@ -9017,7 +8063,7 @@
       "C99Native": true
     },
     {
-      "id": 892,
+      "id": 801,
       "ns": "STRINGS",
       "name": "Trim",
       "kind": "Trim",
@@ -9027,7 +8073,7 @@
       "C99Native": true
     },
     {
-      "id": 893,
+      "id": 802,
       "ns": "STRINGS",
       "name": "UCASE",
       "kind": "Upper",
@@ -9037,7 +8083,7 @@
       "C99Native": true
     },
     {
-      "id": 894,
+      "id": 803,
       "ns": "STRINGS",
       "name": "URLENCODE",
       "kind": "UrlEncode",
@@ -9047,7 +8093,7 @@
       "C99Native": true
     },
     {
-      "id": 895,
+      "id": 804,
       "ns": "STRINGS",
       "name": "Upper",
       "kind": "Upper",
@@ -9057,7 +8103,7 @@
       "C99Native": true
     },
     {
-      "id": 896,
+      "id": 805,
       "ns": "STRINGS",
       "name": "WRAP",
       "kind": "Wrap",
@@ -9067,7 +8113,7 @@
       "C99Native": true
     },
     {
-      "id": 897,
+      "id": 806,
       "ns": "SYNCMAP",
       "name": "DELETE",
       "kind": "SyncMapDelete",
@@ -9077,7 +8123,7 @@
       "C99Native": true
     },
     {
-      "id": 898,
+      "id": 807,
       "ns": "SYNCMAP",
       "name": "LOAD",
       "kind": "SyncMapLoad",
@@ -9087,7 +8133,7 @@
       "C99Native": true
     },
     {
-      "id": 899,
+      "id": 808,
       "ns": "SYNCMAP",
       "name": "LOADORSTORE",
       "kind": "SyncMapLoadOrStore",
@@ -9097,7 +8143,7 @@
       "C99Native": true
     },
     {
-      "id": 900,
+      "id": 809,
       "ns": "SYNCMAP",
       "name": "STORE",
       "kind": "SyncMapStore",
@@ -9107,7 +8153,7 @@
       "C99Native": true
     },
     {
-      "id": 901,
+      "id": 810,
       "ns": "SYSTEM",
       "name": "CHOOSE",
       "kind": "Choose",
@@ -9117,7 +8163,7 @@
       "C99Native": true
     },
     {
-      "id": 902,
+      "id": 811,
       "ns": "SYSTEM",
       "name": "COMMAND",
       "kind": "Command",
@@ -9127,7 +8173,7 @@
       "C99Native": true
     },
     {
-      "id": 903,
+      "id": 812,
       "ns": "SYSTEM",
       "name": "COMMANDCOUNT",
       "kind": "CommandCount",
@@ -9137,7 +8183,7 @@
       "C99Native": true
     },
     {
-      "id": 904,
+      "id": 813,
       "ns": "SYSTEM",
       "name": "CTYPE",
       "kind": "CType",
@@ -9147,7 +8193,7 @@
       "C99Native": true
     },
     {
-      "id": 905,
+      "id": 814,
       "ns": "SYSTEM",
       "name": "Count",
       "kind": "Count",
@@ -9157,7 +8203,7 @@
       "C99Native": true
     },
     {
-      "id": 906,
+      "id": 815,
       "ns": "SYSTEM",
       "name": "EMPTY",
       "kind": "Empty",
@@ -9167,7 +8213,7 @@
       "C99Native": true
     },
     {
-      "id": 907,
+      "id": 816,
       "ns": "SYSTEM",
       "name": "ENV",
       "kind": "EnvGet",
@@ -9177,7 +8223,7 @@
       "C99Native": true
     },
     {
-      "id": 908,
+      "id": 817,
       "ns": "SYSTEM",
       "name": "GOMAXPROCS",
       "kind": "GoMaxProcs",
@@ -9187,7 +8233,7 @@
       "C99Native": true
     },
     {
-      "id": 909,
+      "id": 818,
       "ns": "SYSTEM",
       "name": "HAS",
       "kind": "EnvHas",
@@ -9197,7 +8243,7 @@
       "C99Native": true
     },
     {
-      "id": 910,
+      "id": 819,
       "ns": "SYSTEM",
       "name": "IIF",
       "kind": "Iif",
@@ -9207,7 +8253,7 @@
       "C99Native": true
     },
     {
-      "id": 911,
+      "id": 820,
       "ns": "SYSTEM",
       "name": "LBOUND",
       "kind": "LBound",
@@ -9217,7 +8263,7 @@
       "C99Native": true
     },
     {
-      "id": 912,
+      "id": 821,
       "ns": "SYSTEM",
       "name": "NUMCPU",
       "kind": "NumCpu",
@@ -9227,7 +8273,7 @@
       "C99Native": true
     },
     {
-      "id": 913,
+      "id": 822,
       "ns": "SYSTEM",
       "name": "NUMGOROUTINE",
       "kind": "NumGoroutine",
@@ -9237,7 +8283,7 @@
       "C99Native": true
     },
     {
-      "id": 914,
+      "id": 823,
       "ns": "SYSTEM",
       "name": "Next",
       "kind": "Next",
@@ -9247,7 +8293,7 @@
       "C99Native": true
     },
     {
-      "id": 915,
+      "id": 824,
       "ns": "SYSTEM",
       "name": "SHELLCODE",
       "kind": "ShellCode",
@@ -9257,7 +8303,7 @@
       "C99Native": true
     },
     {
-      "id": 916,
+      "id": 825,
       "ns": "SYSTEM",
       "name": "SHELLOUT",
       "kind": "ShellOut",
@@ -9267,7 +8313,7 @@
       "C99Native": true
     },
     {
-      "id": 917,
+      "id": 826,
       "ns": "SYSTEM",
       "name": "SIZEOF",
       "kind": "SizeOf",
@@ -9277,7 +8323,7 @@
       "C99Native": true
     },
     {
-      "id": 918,
+      "id": 827,
       "ns": "SYSTEM",
       "name": "STRPTR",
       "kind": "StrPtr",
@@ -9287,7 +8333,7 @@
       "C99Native": true
     },
     {
-      "id": 919,
+      "id": 828,
       "ns": "SYSTEM",
       "name": "STRTI",
       "kind": "StrTi",
@@ -9297,7 +8343,7 @@
       "C99Native": true
     },
     {
-      "id": 920,
+      "id": 829,
       "ns": "SYSTEM",
       "name": "SYS",
       "kind": "Sys",
@@ -9307,7 +8353,7 @@
       "C99Native": true
     },
     {
-      "id": 921,
+      "id": 830,
       "ns": "SYSTEM",
       "name": "TAB",
       "kind": "Tab",
@@ -9317,7 +8363,7 @@
       "C99Native": true
     },
     {
-      "id": 922,
+      "id": 831,
       "ns": "SYSTEM",
       "name": "TI",
       "kind": "Ti",
@@ -9327,7 +8373,7 @@
       "C99Native": true
     },
     {
-      "id": 923,
+      "id": 832,
       "ns": "SYSTEM",
       "name": "TYPENAME",
       "kind": "TypeName",
@@ -9337,7 +8383,7 @@
       "C99Native": true
     },
     {
-      "id": 924,
+      "id": 833,
       "ns": "SYSTEM",
       "name": "UBOUND",
       "kind": "UBound",
@@ -9347,7 +8393,7 @@
       "C99Native": true
     },
     {
-      "id": 925,
+      "id": 834,
       "ns": "SYSTEM",
       "name": "UDTALIGNED",
       "kind": "UdtAligned",
@@ -9357,7 +8403,7 @@
       "C99Native": true
     },
     {
-      "id": 926,
+      "id": 835,
       "ns": "SYSTEM",
       "name": "UDTPACKED",
       "kind": "UdtPacked",
@@ -9367,7 +8413,7 @@
       "C99Native": true
     },
     {
-      "id": 927,
+      "id": 836,
       "ns": "SYSTEM",
       "name": "VALTYPE",
       "kind": "ValType",
@@ -9377,7 +8423,7 @@
       "C99Native": true
     },
     {
-      "id": 928,
+      "id": 837,
       "ns": "SYSTEM",
       "name": "VARPTR",
       "kind": "VarPtr",
@@ -9387,777 +8433,7 @@
       "C99Native": true
     },
     {
-      "id": 929,
-      "ns": "TORCH",
-      "name": "ABS",
-      "kind": "TorchAbs",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 930,
-      "ns": "TORCH",
-      "name": "ACCURACY",
-      "kind": "TorchAccuracy",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 931,
-      "ns": "TORCH",
-      "name": "ADD",
-      "kind": "TorchAdd",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 932,
-      "ns": "TORCH",
-      "name": "ALLCLOSE",
-      "kind": "TorchAllclose",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 933,
-      "ns": "TORCH",
-      "name": "ARGMAX",
-      "kind": "TorchArgmax",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 934,
-      "ns": "TORCH",
-      "name": "ARGSORT",
-      "kind": "TorchArgsort",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 935,
-      "ns": "TORCH",
-      "name": "AVAILABLE",
-      "kind": "TorchAvailable",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 936,
-      "ns": "TORCH",
-      "name": "BLEU",
-      "kind": "TorchBleu",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 937,
-      "ns": "TORCH",
-      "name": "CLIP",
-      "kind": "TorchClip",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 938,
-      "ns": "TORCH",
-      "name": "CONCAT",
-      "kind": "TorchConcat",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 939,
-      "ns": "TORCH",
-      "name": "CREATE",
-      "kind": "TorchCreate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 940,
-      "ns": "TORCH",
-      "name": "DATASETLOAD",
-      "kind": "TorchDatasetLoad",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 941,
-      "ns": "TORCH",
-      "name": "DEVICE",
-      "kind": "TorchDevice",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 942,
-      "ns": "TORCH",
-      "name": "DEVICEOF",
-      "kind": "TorchDeviceOf",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 943,
-      "ns": "TORCH",
-      "name": "DIV",
-      "kind": "TorchDiv",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 944,
-      "ns": "TORCH",
-      "name": "DTYPE",
-      "kind": "TorchDtype",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 945,
-      "ns": "TORCH",
-      "name": "EXP",
-      "kind": "TorchExp",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 946,
-      "ns": "TORCH",
-      "name": "EYE",
-      "kind": "TorchEye",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 947,
-      "ns": "TORCH",
-      "name": "FREE",
-      "kind": "TorchFree",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 948,
-      "ns": "TORCH",
-      "name": "FROM",
-      "kind": "TorchFrom",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 949,
-      "ns": "TORCH",
-      "name": "GELU",
-      "kind": "TorchGelu",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 950,
-      "ns": "TORCH",
-      "name": "GET",
-      "kind": "TorchGet",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 951,
-      "ns": "TORCH",
-      "name": "IMATRIXLOAD",
-      "kind": "TorchImatrixLoad",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 952,
-      "ns": "TORCH",
-      "name": "IMATRIXRANKS",
-      "kind": "TorchImatrixRanks",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 953,
-      "ns": "TORCH",
-      "name": "LIBPATH",
-      "kind": "TorchLibPath",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 954,
-      "ns": "TORCH",
-      "name": "LOADED",
-      "kind": "TorchLoaded",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 955,
-      "ns": "TORCH",
-      "name": "LOG",
-      "kind": "TorchLog",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 956,
-      "ns": "TORCH",
-      "name": "LOSSBINARY",
-      "kind": "TorchLossBinary",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 957,
-      "ns": "TORCH",
-      "name": "LOSSCROSSENTROPY",
-      "kind": "TorchLossCrossEntropy",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 958,
-      "ns": "TORCH",
-      "name": "LOSSMSE",
-      "kind": "TorchLossMse",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 959,
-      "ns": "TORCH",
-      "name": "MATMUL",
-      "kind": "TorchMatmul",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 960,
-      "ns": "TORCH",
-      "name": "MAX",
-      "kind": "TorchMax",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 961,
-      "ns": "TORCH",
-      "name": "MEAN",
-      "kind": "TorchMean",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 962,
-      "ns": "TORCH",
-      "name": "MIN",
-      "kind": "TorchMin",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 963,
-      "ns": "TORCH",
-      "name": "MODELCREATE",
-      "kind": "TorchModelCreate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 964,
-      "ns": "TORCH",
-      "name": "MODELDPOSTEP",
-      "kind": "TorchDpoStep",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 965,
-      "ns": "TORCH",
-      "name": "MODELEXPORT",
-      "kind": "TorchModelExport",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 966,
-      "ns": "TORCH",
-      "name": "MODELFORWARD",
-      "kind": "TorchModelForward",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 967,
-      "ns": "TORCH",
-      "name": "MODELFREE",
-      "kind": "TorchModelFree",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 968,
-      "ns": "TORCH",
-      "name": "MODELINPUT",
-      "kind": "TorchModelInput",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 969,
-      "ns": "TORCH",
-      "name": "MODELLOAD",
-      "kind": "TorchModelLoad",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 970,
-      "ns": "TORCH",
-      "name": "MODELLOSS",
-      "kind": "TorchModelLoss",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 971,
-      "ns": "TORCH",
-      "name": "MODELOUTPUT",
-      "kind": "TorchModelOutput",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 972,
-      "ns": "TORCH",
-      "name": "MODELPARAMETERS",
-      "kind": "TorchModelParameters",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 973,
-      "ns": "TORCH",
-      "name": "MODELRESET",
-      "kind": "TorchModelReset",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 974,
-      "ns": "TORCH",
-      "name": "MODELSAVE",
-      "kind": "TorchModelSave",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 975,
-      "ns": "TORCH",
-      "name": "MODELSTATE",
-      "kind": "TorchModelState",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 976,
-      "ns": "TORCH",
-      "name": "MODELTRAINSTEP",
-      "kind": "TorchModelTrainStep",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 977,
-      "ns": "TORCH",
-      "name": "MUL",
-      "kind": "TorchMul",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 978,
-      "ns": "TORCH",
-      "name": "NORMALIZE",
-      "kind": "TorchNormalize",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 979,
-      "ns": "TORCH",
-      "name": "ONEHOT",
-      "kind": "TorchOneHot",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 980,
-      "ns": "TORCH",
-      "name": "ONES",
-      "kind": "TorchOnes",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 981,
-      "ns": "TORCH",
-      "name": "PERMUTE",
-      "kind": "TorchPermute",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 982,
-      "ns": "TORCH",
-      "name": "POW",
-      "kind": "TorchPow",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 983,
-      "ns": "TORCH",
-      "name": "RANDN",
-      "kind": "TorchRandn",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 984,
-      "ns": "TORCH",
-      "name": "RELU",
-      "kind": "TorchRelu",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 985,
-      "ns": "TORCH",
-      "name": "RESHAPE",
-      "kind": "TorchReshape",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 986,
-      "ns": "TORCH",
-      "name": "ROUGE",
-      "kind": "TorchRouge",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 987,
-      "ns": "TORCH",
-      "name": "SET",
-      "kind": "TorchSet",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 988,
-      "ns": "TORCH",
-      "name": "SHAPE",
-      "kind": "TorchShape",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 989,
-      "ns": "TORCH",
-      "name": "SIGMOID",
-      "kind": "TorchSigmoid",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 990,
-      "ns": "TORCH",
-      "name": "SIMILARITY",
-      "kind": "TorchSimilarity",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 991,
-      "ns": "TORCH",
-      "name": "SLICE",
-      "kind": "TorchSlice",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 992,
-      "ns": "TORCH",
-      "name": "SOFTMAX",
-      "kind": "TorchSoftmax",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 993,
-      "ns": "TORCH",
-      "name": "SPLIT",
-      "kind": "TorchSplit",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 994,
-      "ns": "TORCH",
-      "name": "SQRT",
-      "kind": "TorchSqrt",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 995,
-      "ns": "TORCH",
-      "name": "STACK",
-      "kind": "TorchStack",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 996,
-      "ns": "TORCH",
-      "name": "STANDARDIZE",
-      "kind": "TorchStandardize",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 997,
-      "ns": "TORCH",
-      "name": "SUB",
-      "kind": "TorchSub",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 998,
-      "ns": "TORCH",
-      "name": "SUM",
-      "kind": "TorchSum",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 999,
-      "ns": "TORCH",
-      "name": "TANH",
-      "kind": "TorchTanh",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1000,
-      "ns": "TORCH",
-      "name": "TEXTDECODE",
-      "kind": "TorchTextDecode",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1001,
-      "ns": "TORCH",
-      "name": "TEXTENCODE",
-      "kind": "TorchTextEncode",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1002,
-      "ns": "TORCH",
-      "name": "TOARRAY",
-      "kind": "TorchToArray",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1003,
-      "ns": "TORCH",
-      "name": "TOPK",
-      "kind": "TorchTopK",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1004,
-      "ns": "TORCH",
-      "name": "TRANSPOSE",
-      "kind": "TorchTranspose",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1005,
-      "ns": "TORCH",
-      "name": "ZEROS",
-      "kind": "TorchZeros",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1006,
+      "id": 838,
       "ns": "TRAY",
       "name": "TRAYAVAILABLE",
       "kind": "TrayAvailable",
@@ -10167,7 +8443,7 @@
       "C99Native": true
     },
     {
-      "id": 1007,
+      "id": 839,
       "ns": "TRAY",
       "name": "TRAYBACKEND",
       "kind": "TrayBackend",
@@ -10177,7 +8453,7 @@
       "C99Native": true
     },
     {
-      "id": 1008,
+      "id": 840,
       "ns": "TRAY",
       "name": "TRAYCREATE",
       "kind": "TrayCreate",
@@ -10187,7 +8463,7 @@
       "C99Native": true
     },
     {
-      "id": 1009,
+      "id": 841,
       "ns": "TRAY",
       "name": "TRAYITEM",
       "kind": "TrayItem",
@@ -10197,7 +8473,7 @@
       "C99Native": true
     },
     {
-      "id": 1010,
+      "id": 842,
       "ns": "TRAY",
       "name": "TRAYLAST",
       "kind": "TrayLast",
@@ -10207,7 +8483,7 @@
       "C99Native": true
     },
     {
-      "id": 1011,
+      "id": 843,
       "ns": "TRAY",
       "name": "TRAYPOLL",
       "kind": "TrayPoll",
@@ -10217,7 +8493,7 @@
       "C99Native": true
     },
     {
-      "id": 1012,
+      "id": 844,
       "ns": "TRAY",
       "name": "TRAYREMOVE",
       "kind": "TrayRemove",
@@ -10227,7 +8503,7 @@
       "C99Native": true
     },
     {
-      "id": 1013,
+      "id": 845,
       "ns": "TRAY",
       "name": "TRAYSELFTEST",
       "kind": "TraySelfTest",
@@ -10237,7 +8513,7 @@
       "C99Native": true
     },
     {
-      "id": 1014,
+      "id": 846,
       "ns": "TRAY",
       "name": "TRAYSEP",
       "kind": "TraySep",
@@ -10247,7 +8523,7 @@
       "C99Native": true
     },
     {
-      "id": 1015,
+      "id": 847,
       "ns": "TRAY",
       "name": "TRAYTOOLTIP",
       "kind": "TrayTooltip",
@@ -10257,7 +8533,7 @@
       "C99Native": true
     },
     {
-      "id": 1016,
+      "id": 848,
       "ns": "TYPEINFO",
       "name": "HAS",
       "kind": "TypeInfoHas",
@@ -10267,7 +8543,7 @@
       "C99Native": true
     },
     {
-      "id": 1017,
+      "id": 849,
       "ns": "TYPEINFO",
       "name": "METHODINFO",
       "kind": "MethodInfo",
@@ -10277,7 +8553,7 @@
       "C99Native": true
     },
     {
-      "id": 1018,
+      "id": 850,
       "ns": "TYPEINFO",
       "name": "PROPERTYINFO",
       "kind": "PropertyInfo",
@@ -10287,7 +8563,7 @@
       "C99Native": true
     },
     {
-      "id": 1019,
+      "id": 851,
       "ns": "TYPEINFO",
       "name": "TYPEINFO",
       "kind": "TypeInfo",
@@ -10297,7 +8573,7 @@
       "C99Native": true
     },
     {
-      "id": 1020,
+      "id": 852,
       "ns": "UI",
       "name": "Click",
       "kind": "UiClick",
@@ -10307,7 +8583,7 @@
       "C99Native": true
     },
     {
-      "id": 1021,
+      "id": 853,
       "ns": "UI",
       "name": "Find",
       "kind": "UiFind",
@@ -10317,7 +8593,7 @@
       "C99Native": true
     },
     {
-      "id": 1022,
+      "id": 854,
       "ns": "UI",
       "name": "FindAll",
       "kind": "UiFindAll",
@@ -10327,7 +8603,7 @@
       "C99Native": true
     },
     {
-      "id": 1023,
+      "id": 855,
       "ns": "UI",
       "name": "Type",
       "kind": "UiType",
@@ -10337,287 +8613,7 @@
       "C99Native": true
     },
     {
-      "id": 1024,
-      "ns": "VECTORDB",
-      "name": "AbTest",
-      "kind": "VectorDbAbTest",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1025,
-      "ns": "VECTORDB",
-      "name": "Baseline",
-      "kind": "VectorDbBaseline",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1026,
-      "ns": "VECTORDB",
-      "name": "Calibrate",
-      "kind": "VectorDbCalibrate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1027,
-      "ns": "VECTORDB",
-      "name": "Compare",
-      "kind": "VectorDbCompare",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1028,
-      "ns": "VECTORDB",
-      "name": "Completeness",
-      "kind": "VectorDbCompleteness",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1029,
-      "ns": "VECTORDB",
-      "name": "Count",
-      "kind": "AiVectorCountEmbeddings",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1030,
-      "ns": "VECTORDB",
-      "name": "Diagnose",
-      "kind": "VectorDbDiagnose",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1031,
-      "ns": "VECTORDB",
-      "name": "DiagnoseReport",
-      "kind": "VectorDbDiagnoseReport",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1032,
-      "ns": "VECTORDB",
-      "name": "Drift",
-      "kind": "VectorDbDrift",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1033,
-      "ns": "VECTORDB",
-      "name": "Embed",
-      "kind": "AiVectorEmbed",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1034,
-      "ns": "VECTORDB",
-      "name": "EnsureCollection",
-      "kind": "AiVectorEnsureCollection",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1035,
-      "ns": "VECTORDB",
-      "name": "EvalDiff",
-      "kind": "VectorDbEvalDiff",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1036,
-      "ns": "VECTORDB",
-      "name": "EvalGate",
-      "kind": "VectorDbEvalGate",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1037,
-      "ns": "VECTORDB",
-      "name": "Faithfulness",
-      "kind": "VectorDbFaithfulness",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1038,
-      "ns": "VECTORDB",
-      "name": "GenTest",
-      "kind": "AiVectorGenTest",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1039,
-      "ns": "VECTORDB",
-      "name": "Hallucination",
-      "kind": "VectorDbHallucination",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1040,
-      "ns": "VECTORDB",
-      "name": "IndexMeta",
-      "kind": "AiVectorIndexMeta",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1041,
-      "ns": "VECTORDB",
-      "name": "IndexText",
-      "kind": "AiVectorIndexText",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1042,
-      "ns": "VECTORDB",
-      "name": "ListCollections",
-      "kind": "AiVectorListCollections",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1043,
-      "ns": "VECTORDB",
-      "name": "LoadDocuments",
-      "kind": "AiVectorLoadDocuments",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1044,
-      "ns": "VECTORDB",
-      "name": "Mrr",
-      "kind": "VectorDbMrr",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1045,
-      "ns": "VECTORDB",
-      "name": "NdcgAt",
-      "kind": "VectorDbNdcgAt",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1046,
-      "ns": "VECTORDB",
-      "name": "PrecisionAt",
-      "kind": "VectorDbPrecisionAt",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1047,
-      "ns": "VECTORDB",
-      "name": "PurgeDeprecated",
-      "kind": "AiVectorPurgeDeprecated",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1048,
-      "ns": "VECTORDB",
-      "name": "RecallAt",
-      "kind": "VectorDbRecallAt",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1049,
-      "ns": "VECTORDB",
-      "name": "Relevance",
-      "kind": "VectorDbRelevance",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1050,
-      "ns": "VECTORDB",
-      "name": "RemoveSource",
-      "kind": "AiVectorRemoveSource",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1051,
-      "ns": "VECTORDB",
-      "name": "Search",
-      "kind": "AiVectorSearch",
-      "IL": true,
-      "PCodeVM": true,
-      "VMC": true,
-      "C99Native": true
-    },
-    {
-      "id": 1052,
+      "id": 856,
       "ns": "WINDOWS",
       "name": "DESKTOP",
       "kind": "WindowDesktop",
@@ -10627,7 +8623,7 @@
       "C99Native": true
     },
     {
-      "id": 1053,
+      "id": 857,
       "ns": "WINDOWS",
       "name": "HEIGHT",
       "kind": "WindowHeight",
@@ -10637,7 +8633,7 @@
       "C99Native": true
     },
     {
-      "id": 1054,
+      "id": 858,
       "ns": "WINDOWS",
       "name": "THEME",
       "kind": "WindowTheme",
@@ -10647,7 +8643,7 @@
       "C99Native": true
     },
     {
-      "id": 1055,
+      "id": 859,
       "ns": "WINDOWS",
       "name": "WIDTH",
       "kind": "WindowWidth",
@@ -10657,7 +8653,7 @@
       "C99Native": true
     },
     {
-      "id": 1056,
+      "id": 860,
       "ns": "WINDOWS",
       "name": "WINDOWCLOSED",
       "kind": "Identifier",
@@ -10667,7 +8663,7 @@
       "C99Native": true
     },
     {
-      "id": 1057,
+      "id": 861,
       "ns": "WINDOWS",
       "name": "X",
       "kind": "WindowX",
@@ -10677,7 +8673,7 @@
       "C99Native": true
     },
     {
-      "id": 1058,
+      "id": 862,
       "ns": "WINDOWS",
       "name": "Y",
       "kind": "WindowY",

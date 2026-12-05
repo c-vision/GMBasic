@@ -1733,6 +1733,14 @@ typedef struct SpeedTableCursor {
     char activeIndex[64];
     int bof;
     int eof;
+    /* Cache dello SCAN per la navigazione sequenziale: `Database_Skip` ricostruiva
+     * lo snapshot (lettura + sort di TUTTA la tabella) a OGNI chiamata → un ciclo
+     * `DO WHILE ... SKIP 1` costava O(N²). Lo snapshot è ordinato e immutabile:
+     * si tiene vivo e si sposta solo l'indice `scan->i`. `scanGen` lo invalida a
+     * ogni scrittura (Set/Delete), così non si leggono dati stali. */
+    struct DatabaseScan* scan;
+    uint64_t scanGen;
+    int scanSrcId;
 } SpeedTableCursor;
 
 struct Database {
@@ -1774,9 +1782,23 @@ static int db_dup_bytes(const uint8_t* src, int len, uint8_t** out, int* outLen)
     return 1;
 }
 
+/* Generazione delle SCRITTURE: incrementata da ogni Set/Delete/SetMany/commit di
+ * transazione. La cache dello scan di un cursore è valida solo se la generazione
+ * non è cambiata (altrimenti lo snapshot sarebbe stantio). */
+static uint64_t db_write_gen = 0;
+
+static void db_cursor_free_scan(SpeedTableCursor* c)
+{
+    if (!c) return;
+    if (c->scan) { Database_ScanDispose(c->scan); c->scan = NULL; }
+    c->scanGen = 0;
+    c->scanSrcId = -1;
+}
+
 static void db_cursor_clear_pos(SpeedTableCursor* c)
 {
     if (!c) return;
+    db_cursor_free_scan(c);
     free(c->indexKey);
     free(c->pk);
     c->indexKey = NULL;
@@ -1829,6 +1851,27 @@ static int db_move_boundary(SpeedTableCursor* c, int direction)
     if (direction > 0) { c->eof = 1; c->bof = 0; }
     else { c->bof = 1; c->eof = 0; }
     return 0;
+}
+
+/* Aggiorna chiavi/posizione SENZA liberare lo scan in cache (usata da Skip). */
+static int db_cursor_set_keep_scan(SpeedTableCursor* c, const uint8_t* ik, int ikl, const uint8_t* pk, int pkl)
+{
+    uint8_t *nik = NULL, *npk = NULL;
+    int nikl = 0, npkl = 0;
+    if (!db_dup_bytes(ik, ikl, &nik, &nikl) || !db_dup_bytes(pk, pkl, &npk, &npkl)) {
+        free(nik);
+        free(npk);
+        return 0;
+    }
+    free(c->indexKey);
+    free(c->pk);
+    c->indexKey = nik;
+    c->indexKeyLen = nikl;
+    c->pk = npk;
+    c->pkLen = npkl;
+    c->bof = 0;
+    c->eof = 0;
+    return 1;
 }
 
 static int db_cursor_set(SpeedTableCursor* c, const uint8_t* ik, int ikl, const uint8_t* pk, int pkl)
@@ -2071,6 +2114,9 @@ Database* Database_Open(const char* path)
     free(recovered);
     free(ids);
     Database_MaybeRebuildUntrustedRowCounts(self);
+    /* Indici scritti col layout storico (una entry per valore: duplicati persi):
+     * si ricostruiscono una volta sola, poi `KeyLayout = 2` nel manifest. */
+    Database_MigrateIndexLayout(self);
     return self;
 }
 
@@ -2093,6 +2139,10 @@ void Database_Dispose(Database* self)
         self->cursors[i].used = 0;
     }
     db_tx_clear(self);
+    /* Il manifest porta RowCount, campi e indici aggiornati IN MEMORIA: senza il save
+     * finale una PUT fatta con `SPEED USE` lasciava sul disco il conteggio del momento
+     * dell'ultimo flush (es. 3 righe reali, 1 dichiarata). */
+    if (self->manifest) Manifest_Save(self->manifest);
     Manifest_Dispose(self->manifest);
     if (self->lockHeld)
         SpeedDatabaseLock_Release(self->DatabasePath);
@@ -2201,6 +2251,7 @@ int Database_Set(Database* self, int tableId, const uint8_t* key, int keyLen, co
         mem = db_tx_buffer(self, tableId);
         return mem ? Memtable_Set(mem, key, keyLen, value, valueLen) : GMB_DB_ERR;
     }
+    db_write_gen++;
     Database_AdjustRowCountOnSet(self, tableId, key, keyLen);
     if (Database_IsMainDataTable(self, tableId)
         && Manifest_SecondaryKeyCount(self->manifest, tableId) > 0) {
@@ -2232,6 +2283,7 @@ int Database_Delete(Database* self, int tableId, const uint8_t* key, int keyLen)
         mem = db_tx_buffer(self, tableId);
         return mem ? Memtable_Delete(mem, key, keyLen) : GMB_DB_ERR;
     }
+    db_write_gen++;
     Database_AdjustRowCountOnDelete(self, tableId, key, keyLen);
     if (Database_IsMainDataTable(self, tableId)
         && Manifest_SecondaryKeyCount(self->manifest, tableId) > 0) {
@@ -2454,6 +2506,77 @@ static int db_scan_push(ScanEnt** ents, int* n, int* cap, const uint8_t* key, in
     return 0;
 }
 
+/* Primo indice della memtable con chiave >= `key` (la memtable è una skip list
+ * ORDINATA: `Memtable_Nth` è un rank-walk O(log n)). */
+static int db_mem_find_ge(Memtable* mem, const uint8_t* key, int keyLen)
+{
+    int lo = 0, hi = Memtable_get_KeyCount(mem);
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        uint8_t* k = NULL;
+        uint8_t* v = NULL;
+        int kl = 0, vl = 0, tomb = 0;
+        /* Memtable_Nth scrive TUTTI gli out: nessuno può essere NULL. */
+        if (Memtable_Nth(mem, mid, &k, &kl, &v, &vl, &tomb) != GMB_DB_OK) return hi;
+        if (ByteArrayComparer_Compare(k, kl, key, keyLen) < 0) lo = mid + 1;
+        else hi = mid;
+    }
+    return lo;
+}
+
+static void db_scan_add_copy(DatabaseScan* scan, const uint8_t* k, int kl, const uint8_t* v, int vl)
+{
+    ScanEnt* e;
+    scan->live = (ScanEnt*)realloc(scan->live, (size_t)(scan->n + 1) * sizeof(ScanEnt));
+    if (!scan->live) return;
+    e = &scan->live[scan->n++];
+    memset(e, 0, sizeof(*e));
+    e->key = (uint8_t*)malloc((size_t)(kl > 0 ? kl : 1));
+    if (e->key && kl > 0) memcpy(e->key, k, (size_t)kl);
+    e->keyLen = kl;
+    if (vl > 0) {
+        e->val = (uint8_t*)malloc((size_t)vl);
+        if (e->val) memcpy(e->val, v, (size_t)vl);
+        e->valLen = e->val ? vl : 0;
+    }
+}
+
+/* Range scan di una tabella interamente in MEMTABLE (nessun SST): ricerca binaria
+ * del primo >= startKey e stop a endKey — O(log n + risultato) invece di leggere e
+ * ordinare TUTTA la tabella. È ciò che rende conveniente l'indice quando vive in RAM
+ * (20.000 entry: ~0,05 ms invece di ~1,5 ms). Con SST presenti si usa il percorso
+ * completo (fusione dei livelli). */
+static DatabaseScan* db_scan_range_memtable(Database* self, int tableId,
+                                            const uint8_t* startKey, int startKeyLen,
+                                            const uint8_t* endKey, int endKeyLen)
+{
+    DatabaseScan* scan;
+    Memtable* mem;
+    char names[SPEED_SST_SEARCH_MAX][256];
+    int i, n, first;
+    if (!self) return NULL;
+    if (!(startKey && startKeyLen > 0) && !(endKey && endKeyLen > 0)) return NULL;
+    if (Manifest_CollectSstOldestFirst(self->manifest, tableId, names, SPEED_SST_SEARCH_MAX) != 0)
+        return NULL;
+    mem = db_get_or_create_memtable(self, tableId);
+    if (!mem) return NULL;
+    n = Memtable_get_KeyCount(mem);
+    first = (startKey && startKeyLen > 0) ? db_mem_find_ge(mem, startKey, startKeyLen) : 0;
+    scan = (DatabaseScan*)calloc(1, sizeof(*scan));
+    if (!scan) return NULL;
+    for (i = first; i < n; i++) {
+        uint8_t* k = NULL;
+        uint8_t* v = NULL;
+        int kl = 0, vl = 0, tomb = 0;
+        if (Memtable_Nth(mem, i, &k, &kl, &v, &vl, &tomb) != GMB_DB_OK) break;
+        if (endKey && endKeyLen > 0 &&
+            ByteArrayComparer_Compare(k, kl, endKey, endKeyLen) >= 0) break;
+        if (tomb || !v || vl <= 0) continue;
+        db_scan_add_copy(scan, k, kl, v, vl);
+    }
+    return scan;
+}
+
 DatabaseScan* Database_ScanRange(Database* self, int tableId,
                                  const uint8_t* startKey, int startKeyLen,
                                  const uint8_t* endKey, int endKeyLen)
@@ -2465,6 +2588,8 @@ DatabaseScan* Database_ScanRange(Database* self, int tableId,
     char names[SPEED_SST_SEARCH_MAX][256];
     int nfiles;
     if (!self) return NULL;
+    scan = db_scan_range_memtable(self, tableId, startKey, startKeyLen, endKey, endKeyLen);
+    if (scan) return scan;
     mem = db_get_or_create_memtable(self, tableId);
     if (mem) {
         int kc = Memtable_get_KeyCount(mem);
@@ -2483,11 +2608,22 @@ DatabaseScan* Database_ScanRange(Database* self, int tableId,
         snprintf(path, sizeof(path), "%s/%s/%s", self->DatabasePath, Config_SstDirectoryName, names[i]);
         r = db_sst_get_or_add(self, path);
         if (!r) continue;
-        SstReader_Rewind(r);
+        /* Lower bound nel file: un range scan non deve leggere tutto l'SST. */
+        if (startKey && startKeyLen > 0) {
+            if (!SstReader_RewindFrom(r, startKey, startKeyLen)) continue;
+        } else {
+            SstReader_Rewind(r);
+        }
         for (;;) {
             uint8_t *k = NULL, *v = NULL;
             int kl = 0, vl = 0;
             if (!SstReader_Next(r, &k, &kl, &v, &vl)) break;
+            if (endKey && endKeyLen > 0 &&
+                ByteArrayComparer_Compare(k, kl, endKey, endKeyLen) >= 0) {
+                free(k);
+                free(v);
+                break;
+            }
             db_scan_push(&ents, &n, &cap, k, kl, v, vl, v == NULL, src);
             free(k);
             free(v);
@@ -2637,74 +2773,58 @@ int Database_GoBottom(Database* self, int tableId)
 int Database_Skip(Database* self, int tableId, int recordCount)
 {
     SpeedTableCursor* c = db_get_cursor(self, tableId);
-    int srcId = tableId, isIndex = 0, direction, toSkip, ok = 0;
-    DatabaseScan* scan;
-    uint8_t *destK = NULL, *destV = NULL;
-    int destKl = 0, destVl = 0;
-    if (!c || !c->indexKey || recordCount == 0) return 0;
+    int srcId = tableId, isIndex = 0, direction, toSkip;
+    int pos = -1, newPos;
+    if (!c || recordCount == 0) return 0;
     direction = recordCount > 0 ? 1 : -1;
     toSkip = recordCount > 0 ? recordCount : -recordCount;
+    if (!c->indexKey) return db_move_boundary(c, direction);
     if (!db_get_scan_source(self, tableId, c->activeIndex, &srcId, &isIndex))
         return db_move_boundary(c, direction);
-    scan = Database_Scan(self, srcId);
-    if (!scan) return db_move_boundary(c, direction);
-    if (direction > 0) {
-        int seen = 0, remain = toSkip;
-        uint8_t *k = NULL, *v = NULL;
-        int kl = 0, vl = 0;
-        while (Database_ScanNext(scan, &k, &kl, &v, &vl)) {
-            if (!seen) {
-                if (ByteArrayComparer_Compare(k, kl, c->indexKey, c->indexKeyLen) == 0)
-                    seen = 1;
-                free(k); free(v);
-                continue;
-            }
-            remain--;
-            free(destK); free(destV);
-            destK = k; destKl = kl;
-            destV = v; destVl = vl;
-            k = NULL; v = NULL;
-            if (remain == 0) break;
-        }
-        free(k); free(v);
-        if (remain > 0) {
-            free(destK); free(destV);
-            destK = NULL;
-        }
+
+    /* Cache dello snapshot: senza, OGNI Skip rilegge+riordina tutta la tabella
+     * (O(N) per passo → O(N²) in un ciclo di navigazione). */
+    if (c->scan && c->scanGen == db_write_gen) {
+        /* posizione corrente: quella lasciata dall'ultimo Skip (se coincide) */
+        if (c->scan->i < c->scan->n && c->scan->live[c->scan->i].key &&
+            ByteArrayComparer_Compare(c->scan->live[c->scan->i].key,
+                                      c->scan->live[c->scan->i].keyLen,
+                                      c->indexKey, c->indexKeyLen) == 0)
+            pos = c->scan->i;
     } else {
-        typedef struct { uint8_t *k, *v; int kl, vl; } SkipBuf;
-        SkipBuf* buf = (SkipBuf*)calloc((size_t)toSkip, sizeof(SkipBuf));
-        int n = 0, i;
-        uint8_t *k = NULL, *v = NULL;
-        int kl = 0, vl = 0;
-        if (!buf) { Database_ScanDispose(scan); return 0; }
-        while (Database_ScanNext(scan, &k, &kl, &v, &vl)) {
-            if (ByteArrayComparer_Compare(k, kl, c->indexKey, c->indexKeyLen) == 0) {
-                free(k); free(v);
-                break;
-            }
-            if (n == toSkip) {
-                free(buf[0].k); free(buf[0].v);
-                memmove(&buf[0], &buf[1], (size_t)(toSkip - 1) * sizeof(buf[0]));
-                n--;
-            }
-            buf[n].k = k; buf[n].kl = kl; buf[n].v = v; buf[n].vl = vl;
-            n++;
-            k = NULL; v = NULL;
-        }
-        if (n == toSkip) {
-            destK = buf[0].k; destKl = buf[0].kl;
-            destV = buf[0].v; destVl = buf[0].vl;
-            buf[0].k = NULL; buf[0].v = NULL;
-        }
-        for (i = 0; i < n; i++) { free(buf[i].k); free(buf[i].v); }
-        free(buf);
+        db_cursor_free_scan(c);
+        c->scan = Database_Scan(self, srcId);
+        c->scanGen = db_write_gen;
+        c->scanSrcId = srcId;
     }
-    Database_ScanDispose(scan);
-    if (!destK) return db_move_boundary(c, direction);
-    ok = db_cursor_set(c, destK, destKl, isIndex ? destV : destK, isIndex ? destVl : destKl);
-    free(destK); free(destV);
-    return ok ? 1 : db_move_boundary(c, direction);
+    if (!c->scan) return db_move_boundary(c, direction);
+    if (pos < 0) {
+        /* ricerca binaria della chiave corrente (lo snapshot è ORDINATO) */
+        int lo = 0, hi = c->scan->n;
+        while (lo < hi) {
+            int mid = lo + (hi - lo) / 2;
+            int cc = ByteArrayComparer_Compare(c->scan->live[mid].key, c->scan->live[mid].keyLen,
+                                               c->indexKey, c->indexKeyLen);
+            if (cc < 0) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo >= c->scan->n ||
+            ByteArrayComparer_Compare(c->scan->live[lo].key, c->scan->live[lo].keyLen,
+                                      c->indexKey, c->indexKeyLen) != 0)
+            return db_move_boundary(c, direction);
+        pos = lo;
+    }
+    newPos = pos + direction * toSkip;
+    if (newPos < 0 || newPos >= c->scan->n) return db_move_boundary(c, direction);
+    c->scan->i = newPos;
+    if (!db_cursor_set_keep_scan(c,
+            c->scan->live[newPos].key, c->scan->live[newPos].keyLen,
+            isIndex ? c->scan->live[newPos].val : c->scan->live[newPos].key,
+            isIndex ? c->scan->live[newPos].valLen : c->scan->live[newPos].keyLen)) {
+        db_cursor_clear_pos(c);
+        return 0;
+    }
+    return 1;
 }
 
 int Database_Seek(Database* self, int tableId, const uint8_t* key, int keyLen, const char* indexName)
@@ -2721,6 +2841,38 @@ int Database_Seek(Database* self, int tableId, const uint8_t* key, int keyLen, c
         return 0;
     }
     if (!Database_Get(self, srcId, key, keyLen, &found, &foundLen) || !found) {
+        /* Chiave LOGICA (`SPEED SEEK T, "C042" USING Icat`): la tabella-indice ha
+         * entry composte `chiave 0x00 0x00 pk`, quindi si posiziona sulla PRIMA
+         * entry con quel valore (prima si cercava la chiave esatta e il seek
+         * falliva sempre). */
+        int tag;
+        if (!isIndex) {
+            free(found);
+            db_cursor_clear_pos(c);
+            return 0;
+        }
+        /* La chiave dell'indice porta un TAG (1 numerico / 2 testo): si provano entrambi,
+         * i range sono disgiunti, quindi non c'è ambiguità e non serve il tipo del campo. */
+        for (tag = 1; tag <= 2; tag++) {
+            uint8_t *rStart = NULL, *rEnd = NULL, *rk = NULL, *rv = NULL, *kb = NULL;
+            int rSl = 0, rEl = 0, rkl = 0, rvl = 0, kbl = 0;
+            DatabaseScan* sc;
+            int got;
+            if (!Database_IndexKeyBytes((const char*)key, keyLen, tag, &kb, &kbl)) continue;
+            if (!Database_IndexRange(kb, kbl, '=', &rStart, &rSl, &rEnd, &rEl)) { free(kb); continue; }
+            free(kb);
+            sc = Database_ScanRange(self, srcId, rStart, rSl, rEnd, rEl);
+            got = sc && Database_ScanNext(sc, &rk, &rkl, &rv, &rvl);
+            if (sc) Database_ScanDispose(sc);
+            free(rStart); free(rEnd);
+            if (!got) { free(rk); free(rv); continue; }
+            if (!db_cursor_set(c, rk, rkl, rv, rvl)) {
+                free(rk); free(rv); free(found); db_cursor_clear_pos(c); return 0;
+            }
+            free(rk); free(rv); free(found);
+            return 1;
+        }
+        free(found);
         db_cursor_clear_pos(c);
         return 0;
     }
@@ -2768,6 +2920,17 @@ int Database_GetCurrentKey(Database* self, int tableId, const uint8_t** key, int
     if (key) *key = c->pk;
     if (keyLen) *keyLen = c->pkLen;
     return 1;
+}
+
+int Database_GetCurrentIndexKey(Database* self, int tableId, const uint8_t** key, int* keyLen)
+{
+    SpeedTableCursor* c = db_cursor_find(self, tableId);
+    if (key) *key = NULL;
+    if (keyLen) *keyLen = 0;
+    if (!c) return 0;
+    if (key) *key = c->indexKey ? c->indexKey : c->pk;
+    if (keyLen) *keyLen = c->indexKey ? c->indexKeyLen : c->pkLen;
+    return (c->indexKey || c->pk) ? 1 : 0;
 }
 
 int Database_Eof(const Database* self, int tableId)

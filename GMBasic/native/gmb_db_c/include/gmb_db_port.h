@@ -105,6 +105,12 @@ int WriteAheadLog_SelfCheck(void);
 /* C#: RuntimeExpressionEvaluator — SET FILTER. Body = gmb_expr_eval_filter (`=` = uguaglianza). */
 typedef int (*RtFilterGetField)(void* ctx, const char* fieldName, char* out, int cap);
 int RuntimeExpressionEvaluator_Eval(const char* expression, RtFilterGetField get, void* ctx);
+/* Filtri: converte i letterali con apice singolo ('...') nella forma BASIC ("..."),
+ * perché nel linguaggio l'apice singolo apre un commento (filtro sempre falso in
+ * silenzio). `ID = 'T1'` -> `ID = "T1"`; '' -> ' (apice letterale) e " interno
+ * raddoppiato. Un apice non chiuso sulla stessa riga resta un commento. Ritorna la
+ * lunghezza o -1. */
+int gmb_filter_normalize_quotes(const char* src, char* out, int cap);
 
 /* Parità C# (DbExprPCodeEvaluator → PCodeVM): la lettura del campo restituisce gmb_val_t
  * TIPIZZATO (INT/DOUBLE/BOOL/STRING), non testo — così confronti e aritmetica usano il tipo
@@ -497,7 +503,7 @@ void LruCache_Remove(LruCache* self, uint64_t key);
 void LruCache_Clear(LruCache* self);
 
 typedef struct IsamLruCache IsamLruCache;
-#define IsamLruCache_DefaultCapacity 128
+#define IsamLruCache_DefaultCapacity 4096
 IsamLruCache* IsamLruCache_New(void);
 void IsamLruCache_Dispose(IsamLruCache* self);
 int IsamLruCache_TryGetValue(IsamLruCache* self, uint64_t key, void** value);
@@ -551,6 +557,8 @@ const char* SstReader_GetFilePath(const SstReader* self);
 int SstReader_HasBloomFilter(const SstReader* self);
 int SstReader_TryFind(SstReader* self, const uint8_t* key, int keyLen, uint8_t** value, int* valueLen);
 int SstReader_Rewind(SstReader* self);
+/* Lower bound: posiziona il lettore prima della prima entry >= key (1 = trovata). */
+int SstReader_RewindFrom(SstReader* self, const uint8_t* key, int keyLen);
 int SstReader_Next(SstReader* self, uint8_t** key, int* keyLen, uint8_t** value, int* valueLen);
 int SstReader_TryValidateFooter(const char* filePath, char* error, int errorCap);
 int SstReader_SelfCheck(void);
@@ -577,6 +585,13 @@ int Manifest_ReplaceAllSstAfterMajorCompact(Manifest* self, int tableId, int des
 int Manifest_AddSecondaryIndex(Manifest* self, const char* mainTableName, const char* indexName,
                                const char* keyExpression, int keyLength);
 int Manifest_SecondaryKeyCount(const Manifest* self, int tableId);
+/* Layout delle chiavi di un indice secondario (0 = storico, 2 = multi-entry
+ * `chiave 0x00 0x00 pk`: più record con lo stesso valore di chiave convivono). */
+int Manifest_SecondaryKeyLayout(const Manifest* self, int tableId, int i);
+/* Tipo (DataType) del campo su cui è definita la chiave secondaria `i`: serve a
+ * scegliere l'ENCODING della chiave d'indice (numerico sortable vs testo). */
+int Manifest_SecondaryKeyType(const Manifest* self, int tableId, int i, char* out, int cap);
+int Manifest_SetSecondaryKeyLayout(Manifest* self, int tableId, int i, int layout);
 int Manifest_GetSecondaryKey(const Manifest* self, int tableId, int i,
                              char* nameOut, int nameCap, char* exprOut, int exprCap, int* keyLength);
 void Manifest_IndexTableName(const char* mainTableName, const char* indexName, char* out, int cap);
@@ -652,6 +667,7 @@ int Database_Skip(Database* self, int tableId, int recordCount);
 int Database_Seek(Database* self, int tableId, const uint8_t* key, int keyLen, const char* indexName);
 int Database_GetCurrent(Database* self, int tableId, uint8_t** value, int* valueLen);
 int Database_GetCurrentKey(Database* self, int tableId, const uint8_t** key, int* keyLen);
+int Database_GetCurrentIndexKey(Database* self, int tableId, const uint8_t** key, int* keyLen);
 int Database_Eof(const Database* self, int tableId);
 int Database_Bof(const Database* self, int tableId);
 int Database_DropView(Database* self, const char* viewName);
@@ -665,6 +681,23 @@ void Database_AdjustRowCountOnDelete(Database* self, int tableId, const uint8_t*
 int Database_ForceCompactTable(Database* self, const char* tableName);
 int Database_CompactAll(Database* self);
 int Database_CollectGarbage(Database* self);
+/* Migra le tabelle-indice dal layout storico (una entry per valore, duplicati
+ * sovrascritti) al layout multi-entry `chiave 0x00 0x00 pk`. Ritorna 1 se ha
+ * ricostruito qualcosa. Da chiamare in Database_Open. */
+int Database_MigrateIndexLayout(Database* self);
+/* Pianificatore di query: tabella-indice sul campo `field` (-1 se non c'e') e
+ * range di prefisso [start,end) per un valore di chiave testuale. */
+int Database_FindSecondaryIndexField(Database* self, int tableId, const char* field,
+                                     char* nameOut, int nameCap, int* indexTableId);
+/* Bytes della chiave d'indice per un letterale, con il TAG dell'encoding
+ * (1 = numerico sortable, 2 = testo: i range dei due tag sono disgiunti) e range
+ * [start,end) per un confronto: op = '=' '>' 'g'(>=) '<' 'l'(<=). NULL = limite aperto. */
+int Database_IndexKeyBytes(const char* text, int textLen, int tag,
+                           uint8_t** out, int* outLen);
+int Database_IndexRange(const uint8_t* key, int keyLen, int op,
+                        uint8_t** start, int* startLen, uint8_t** end, int* endLen);
+int Database_IndexKeyFromEntry(const uint8_t* entry, int entryLen,
+                               const uint8_t** key, int* keyLen);
 int Database_CreateSecondaryIndex(Database* self, int mainTableId, const char* indexName,
                                   const char* keyExpression, int keyLength);
 int Database_ValidateIntegrity(Database* self, char* message, int messageCap);
@@ -680,68 +713,15 @@ void Database_MaintainSecondaryIndexesOnDelete(Database* self, int tableId,
                                                const uint8_t* oldVal, int oldLen);
 int Database_Indexes_SelfCheck(void);
 
-#define QueryOptimizer_MaxEqualities 8
-typedef struct QueryOptimizerParsedEquality {
-    char FieldName[64];
-    char TableAlias[64];
-    char RawValue[256];
-} QueryOptimizerParsedEquality;
-typedef struct QueryOptimizerIndexAccessPlan {
-    char IndexName[64];
-    int IsPrimaryKey;
-    int EstimatedSstFiles;
-    int64_t EstimatedRows;
-} QueryOptimizerIndexAccessPlan;
-int QueryOptimizer_TryParseSimpleEquality(const char* expression, const char* expectedTableAlias,
-                                          QueryOptimizerParsedEquality* out);
-int QueryOptimizer_TryParseCompoundAndEqualities(const char* expression, const char* expectedTableAlias,
-                                                 QueryOptimizerParsedEquality* out, int cap, int* nOut);
-int QueryOptimizer_PredicateMatchesIndex(const char* fieldName, const char* indexName, const char* keyExpression);
-void QueryOptimizer_CoerceLiteral(const char* rawValue, char* out, int cap);
-int QueryOptimizer_SelectBestIndex(const Manifest* manifest, int tableId,
-                                   const QueryOptimizerParsedEquality* predicates, int predicateN,
-                                   const char* hintFieldName, QueryOptimizerIndexAccessPlan* out);
-int QueryOptimizer_ResolveJoinIndex(const Manifest* manifest, int tableId, const char* joinFieldName,
-                                    char* indexNameOut, int cap);
-int Database_TrySeekIndexedEquality(Database* self, int tableId, const char* whereClause,
-                                    uint8_t** value, int* valueLen);
-int QueryOptimizer_SelfCheck(void);
 
+/* Righe/celle usate dall'hook dell'evaluator di chiave d'indice
+ * (`Database_EvalIndexKey` → `Database_SetIndexKeyEvaluator`). Il VECCHIO piano di
+ * query C (`QueryPlan`/`QueryResult` + `Database_ExecuteQuery*`/`QueryPlan_*`,
+ * port 1:1 della C# `Database.ExecuteQuery`) è stato RIMOSSO il 2026-12-02: la
+ * query SPEED la esegue `gmb_speed_query.c` (gmb_db_speed_select), unico motore
+ * per le quattro gambe. `QueryPlan.c`/`QueryOptimizer.c` erano codice portato e
+ * mai raggiunto. */
 #define QUERYPLAN_MAX_PROJ 16
-#define QUERYPLAN_MAX_ORDER 4
-#define QUERYPLAN_MAX_GROUP 4
-typedef struct QueryProjection {
-    char ExpressionString[64];
-    char Alias[64];
-} QueryProjection;
-typedef struct QuerySource {
-    char TableName[128];
-    char Alias[64];
-} QuerySource;
-typedef struct QueryJoin {
-    int Present;
-    QuerySource RightSource;
-    char LeftKeyExpressionString[64];
-    char RightIndexName[64];
-} QueryJoin;
-typedef struct QueryOrderBy {
-    char ExpressionString[64];
-    int Descending;
-} QueryOrderBy;
-typedef struct QueryPlan {
-    QueryProjection Projections[QUERYPLAN_MAX_PROJ];
-    int ProjectionN;
-    char DestinationVariableName[64];
-    char DestinationUdtName[64];
-    QuerySource FromSource;
-    QueryJoin JoinClause;
-    char WhereClauseString[256];
-    char GroupByClauseStrings[QUERYPLAN_MAX_GROUP][64];
-    int GroupByN;
-    char HavingClauseString[256];
-    QueryOrderBy OrderByClauses[QUERYPLAN_MAX_ORDER];
-    int OrderByN;
-} QueryPlan;
 typedef struct QueryResultCell {
     char Alias[64];
     uint8_t* Bytes;
@@ -753,14 +733,11 @@ typedef struct QueryResultRow {
     uint8_t* PrimaryKey;
     int PrimaryKeyLen;
 } QueryResultRow;
-typedef struct QueryResult {
-    QueryResultRow* Rows;
-    int N;
-} QueryResult;
 
-/* C#: Basic.Databases.Speed.ExpressionEvaluator
- * (string expressionString, Dictionary<string, object?> rowContext) → object?
- * Dummy = hook SPEED (default evaluator). Il body è gmb_expr_eval_filter. */
+/* C#: Basic.Databases.Speed.ExpressionEvaluator — hook per la CHIAVE d'indice
+ * (string expressionString, Dictionary<string,object?> rowContext) → object?.
+ * Resta: `Database_EvalIndexKey` lo usa per calcolare la chiave di un indice
+ * secondario da un record. */
 typedef struct SpeedEvalValue {
     int isNull;
     int isBool;
@@ -782,18 +759,6 @@ int SpeedExpressionEvaluator_Dummy(const char* expressionString,
                                    SpeedEvalValue* out);
 void Database_SetIndexKeyEvaluator(Database* self, int mainTableId,
                                    SpeedExpressionEvaluator evaluator, void* evalUser);
-
-void QueryPlan_Init(QueryPlan* plan);
-int QueryPlan_AddProjection(QueryPlan* plan, const char* expression, const char* alias);
-void QueryResult_Dispose(QueryResult* result);
-int Database_ExecuteQuery(Database* self, const QueryPlan* plan, QueryResult* out);
-int Database_ExecuteQueryEval(Database* self, const QueryPlan* plan,
-                              SpeedExpressionEvaluator evaluator, void* evalUser,
-                              QueryResult* out);
-int Database_RefreshView(Database* self, const char* viewName, const QueryPlan* plan);
-int Database_RefreshViewEval(Database* self, const char* viewName, const QueryPlan* plan,
-                             SpeedExpressionEvaluator evaluator, void* evalUser);
-int QueryPlan_SelfCheck(void);
 
 typedef enum SpeedDataTypeKind {
     SpeedDataType_Unknown = 0,
@@ -1457,7 +1422,26 @@ typedef struct IsamFileHandle {
     int64_t* undoHeapOff;
     int undoN;
     int undoCap;
+    /* Generazione di scrittura dei record: incrementata da OGNI scrittura
+     * (RecordMarshaller_WriteRecordWithMetadata). Serve alla cache di lettura per
+     * campo (gmb_db_isam_read): (offset, writeGen) identifica il contenuto senza
+     * rileggere i metadati a ogni campo. */
+    unsigned long long writeGen;
+    /* Undo log di transazione (<db>.undo): VEDI IsamUndoLog.c. */
+    FILE* undoFp;
+    int64_t undoBytes;
+    void* undoSeen; /* set degli offset già loggati in questa transazione (dedup) */
 } IsamFileHandle;
+
+/* Undo log (WAL di transazione, IsamUndoLog.c). */
+int  IsamUndoLog_Begin(IsamFileHandle* self);
+int  IsamUndoLog_Log(IsamFileHandle* self, int64_t off, int len);
+int  IsamUndoLog_Commit(IsamFileHandle* self);
+void IsamUndoLog_Abort(IsamFileHandle* self);
+void IsamUndoLog_CloseKeep(IsamFileHandle* self);
+int  IsamUndoLog_Recover(const char* dbPath);
+/* fflush + fsync (durabilità reale dei commit). */
+int  IsamFileHandle_FlushDurability(IsamFileHandle* self);
 
 IsamFileHandle* IsamFileHandle_Open(const char* filePath, const IsamSchema* schema);
 void IsamFileHandle_Dispose(IsamFileHandle* self);
@@ -1508,6 +1492,8 @@ typedef struct BPlusTreeManager BPlusTreeManager;
 int IsamIntegrityChecker_ValidatePageFreeList(IsamFileHandle* self, char* err, int errCap);
 int IsamIntegrityChecker_ValidateActiveRecordPointers(IsamFileHandle* self, BPlusTreeManager* primary, char* err, int errCap);
 int IsamIntegrityChecker_CountRecords(BPlusTreeManager* primary, int64_t* out);
+/* Conteggio dei soli record ATTIVI (DELETE soft: i tombstone restano nell'indice). */
+int IsamIntegrityChecker_CountActiveRecords(IsamFileHandle* handle, BPlusTreeManager* primary, int64_t* out);
 BPlusTreeManager* BPlusTreeManager_New(const char* filePath, int keyLength, int isUnique);
 BPlusTreeManager* BPlusTreeManager_NewOnHandle(IsamFileHandle* handle, int keyLength, int isUnique);
 BPlusTreeManager* BPlusTreeManager_NewOnHandleAt(IsamFileHandle* handle, int keyLength, int isUnique,
@@ -1540,6 +1526,7 @@ void BPlusTreeManager_AddTreeToFreeList(BPlusTreeManager* self);
 
 Engine* Engine_Open(const char* filePath, const IsamSchema* schema);
 IsamFileHandle* Engine_GetHandle(Engine* self);
+int64_t Engine_GetCurrentOffset(Engine* self);
 BPlusTreeManager* Engine_GetPrimaryIndex(Engine* self);
 int Engine_EnableMmapReadOnly(Engine* self);
 int Engine_get_UseMmapReadOnly(const Engine* self);
@@ -1554,6 +1541,8 @@ int Engine_JoinWith(Engine* left, Engine* right, const char* destPath,
                     const char* leftField, const char* rightField);
 int Engine_LastJoinExecutionMode(const Engine* self);
 int Engine_GetCurrent(Engine* self, IsamFieldValue* fields, int fieldCount, RecordMetadata* meta);
+/* DELETE è SOFT: 1 se il record corrente è un tombstone (ISAM DELETED()). */
+int Engine_IsDeletedCurrent(Engine* self);
 int Engine_Put(Engine* self, const IsamFieldValue* fields, int fieldCount);
 int Engine_DeleteCurrent(Engine* self);
 int Engine_RecallCurrent(Engine* self);
@@ -1584,12 +1573,20 @@ int Engine_SelfCheck(void);
 int Engine_CopyTo(Engine* self, const char* destinationFilePath, const char* forCondition);
 int Engine_SortTo(Engine* self, const char* destinationFilePath, const char* fieldName, int descending,
                   const char* forCondition);
+/* Sort su PIÙ chiavi (idx/desc paralleli): parità col motore C# (SortFields). */
+int Engine_SortToMulti(Engine* self, const char* destinationFilePath,
+                       const char* const* fieldNames, const int* descending, int fieldCount,
+                       const char* forCondition);
 int Engine_ExportToCsv(Engine* self, const char* filePath);
 int Engine_ImportFromCsv(Engine* self, const char* filePath);
 int Engine_AppendMany(Engine* self, const IsamFieldValue* records, int recordCount, int fieldCount);
 int Engine_BeginTransaction(Engine* self);
 int Engine_Commit(Engine* self);
 void Engine_Rollback(Engine* self);
+int Engine_FlushDurability(Engine* self);
+/* Durabilita ISAM: 0 = Full (fsync per scrittura), 1 = Buffered (default). */
+int Engine_SetDurabilityMode(Engine* self, int mode);
+int Engine_GetDurabilityMode(const Engine* self);
 int Engine_HasActiveTransaction(const Engine* self);
 int Engine_LockCurrentRecord(Engine* self);
 void Engine_UnlockCurrentRecord(Engine* self);

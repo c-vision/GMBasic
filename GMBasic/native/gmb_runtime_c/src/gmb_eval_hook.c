@@ -104,7 +104,13 @@ static void* load_eval_lib(void)
     snprintf(cand[n++], 2048, "%s", file);
 
     for (int i = 0; i < n; i++) {
-        void* h = dlopen(cand[i], RTLD_NOW | RTLD_LOCAL);
+        /* RTLD_GLOBAL: `libgmb_eval` DEFINISCE i simboli del compilatore
+         * (`gmb_compile_bas_file`, …) e le sue dipendenze (`libgmb_runtime_core`, linkata
+         * con `-undefined dynamic_lookup`) li CERCANO nell'immagine. Con RTLD_LOCAL i
+         * simboli dell'eval non sono visibili alle sue dipendenze → la dlopen falliva con
+         * "symbol not found in flat namespace" e ogni espressione valutata restava nil
+         * (SPEED SELECT / SET FILTER restituivano nulli in silenzio su IL e C99Native). */
+        void* h = dlopen(cand[i], RTLD_NOW | RTLD_GLOBAL);
         if (!h) continue;
         eval_abi_fn abi = (eval_abi_fn)dlsym(h, "gmb_eval_abi");
         eval_run_fn run = (eval_run_fn)dlsym(h, "gmb_eval_run_env");

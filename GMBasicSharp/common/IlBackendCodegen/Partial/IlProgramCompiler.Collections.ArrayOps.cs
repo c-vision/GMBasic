@@ -660,6 +660,19 @@ public sealed partial class IlProgramCompiler
         var rank = declaration.Dimensions.Length;
         var elementDataType = symbolArrayType.ElementType;
         var elementClrType = DataTypeMapper.Map(elementDataType, _types, _classTypes);
+        /* ARRAY OF SINGLE = float[] (vedi DataTypeMapper: caso ArrayType, ABI FFI): il tipo
+         * dell'ELEMENTO allocato deve essere quello dell'array mappato, NON Map(SingleType)
+         * (che è double per gli scalari). Con double[] ma un local float[] e letture
+         * `ldelem.r4` il codice era IL invalido: ILOptim lo "riparava" sostituendo lo store
+         * con pop+ldnull, e l'array restava null (NullReferenceException al primo UBOUND,
+         * riprodotto da `DIM dims(7) AS SINGLE : dims = AI.EMBED(...)`). Solo rank 1:
+         * questo è il tipo che il resto del codegen (EmitArrayElementLoad/Store) assume. */
+        if (rank == 1)
+        {
+            var mappedArray = DataTypeMapper.Map(symbolArrayType, _types, _classTypes);
+            if (mappedArray.IsArray && mappedArray.GetElementType() is { } mappedElem)
+                elementClrType = mappedElem;
+        }
 
         // Solo il LOWER BOUND resta vincolato a un intero noto a compile-time: è un int[]
         // "congelato" in ArrayInfo.LowerBounds e riletto ovunque nell'indicizzazione

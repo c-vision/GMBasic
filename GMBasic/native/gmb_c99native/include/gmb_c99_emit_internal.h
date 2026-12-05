@@ -99,6 +99,9 @@ typedef struct { char** names; int n, cap; } namelist_t;
 /* Prototipi delle funzioni static esposte (split per dominio) */
 const char* dom_ident(gmb_expr_t* e);
 void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap);
+/* Variante ISAM: codici dedicati per i tipi interi/date (H/K/G/Q/U/Z/X/E/T/W) così il
+ * layout del record coincide col motore C#. DBF/SPEED restano sulla mappa legacy. */
+void dom_schema_defs_precise(ctx_t* c, const char* typeName, char* out, int cap);
 void emit_speed_domain(ctx_t* c, gmb_stmt_t* s);
 /* Motore 3D (P2): dominio WORLD (comandi) e letture WORLD.MOVING/LIGHTNOW/… */
 void emit_world_domain(ctx_t* c, gmb_stmt_t* s);
@@ -212,6 +215,8 @@ int propagate_stmt(ctx_t* c, gmb_stmt_t* s, vars_t* scope);
 void emit_str_literal(ctx_t* c, const char* s);
 fn_info_t* find_fn(ctx_t* c, const char* name);
 int fn_ret_is_str(const fn_info_t* fn);
+int fn_ret_is_opaque_val(const fn_info_t* fn);
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
 int fn_ret_is_func(const fn_info_t* fn);
 const char* fn_ret_ctype(ctx_t* c, const fn_info_t* fn);
 int bi_is(const char* name, const char* base);

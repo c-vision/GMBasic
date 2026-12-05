@@ -78,7 +78,6 @@ static const char* const gmb_ns_names[] = {
     "TRADING.PORTFOLIO",
     "TYPEINFO",
     "VECTOR",
-    "VECTORDB",
     "WINDOWS",
     /* Motore 3D: namespace BUILTIN (StdLib.World.cs), non implicito — serve a riconoscere
      * `IMPORT WORLD` senza cercarlo su disco e a scomporre `WORLD.TIME()` in (ns, membro).

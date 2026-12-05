@@ -514,6 +514,11 @@ typedef struct {
     char typeName[32];
     int keyLength;
     int isUnique;
+    /* Layout delle CHIAVI della tabella-indice:
+     *   0 = storico (una entry per valore di chiave: i duplicati si sovrascrivevano)
+     *   2 = multi-entry `chiave 0x00 0x00 pk` (vedi Database.Indexes.c)
+     * Un DB scritto con il layout 0 viene ricostruito all'apertura. */
+    int keyLayout;
 } ManifestSecIndex;
 
 typedef struct {
@@ -709,6 +714,8 @@ static int manifest_parse_index_def(const char** ps, ManifestSecIndex* ix)
         } else if (strcmp(key, "IsUnique") == 0) {
             ix->isUnique = json_parse_bool(&s);
             seenUnique = 1;
+        } else if (strcmp(key, "KeyLayout") == 0) {
+            ix->keyLayout = (int)json_parse_int(&s);
         } else if (strcmp(key, "DataType") == 0) {
             if (manifest_parse_datatype(&s, ix->typeName, (int)sizeof(ix->typeName)) != 0) return -1;
         } else {
@@ -975,8 +982,9 @@ int Manifest_Save(Manifest* self)
             const char* tn = t->sec[j].typeName[0] ? t->sec[j].typeName : "StringType";
             fprintf(f, "%s\n          {\n            \"Name\": \"%s\",\n            \"KeyExpression\": \"%s\",\n",
                     j ? "," : "", t->sec[j].name, t->sec[j].keyExpression);
-            fprintf(f, "            \"DataType\": {\n              \"$type\": \"%s\"\n            },\n            \"KeyLength\": %d,\n            \"IsUnique\": %s,\n            \"IsUnsafe\": false\n          }",
-                    tn, t->sec[j].keyLength, t->sec[j].isUnique ? "true" : "false");
+            fprintf(f, "            \"DataType\": {\n              \"$type\": \"%s\"\n            },\n            \"KeyLength\": %d,\n            \"IsUnique\": %s,\n            \"KeyLayout\": %d,\n            \"IsUnsafe\": false\n          }",
+                    tn, t->sec[j].keyLength, t->sec[j].isUnique ? "true" : "false",
+                    t->sec[j].keyLayout);
         }
         fprintf(f, "%s],\n        \"ViewDefinitionQuery\": null\n      },\n", t->secN ? "\n        " : "");
         fprintf(f, "      \"SstFilesByLevel\": {");
@@ -1201,6 +1209,7 @@ int Manifest_AddSecondaryIndex(Manifest* self, const char* mainTableName, const 
     snprintf(t->sec[t->secN].keyExpression, sizeof(t->sec[0].keyExpression), "%s", keyExpression ? keyExpression : "");
     t->sec[t->secN].keyLength = keyLength;
     t->sec[t->secN].isUnique = 1;
+    t->sec[t->secN].keyLayout = 2;   /* multi-entry key+pk */
     snprintf(t->sec[t->secN].typeName, sizeof(t->sec[0].typeName), "StringType");
     if (keyExpression && keyExpression[0]) {
         for (i = 0; i < t->fieldN; i++) {
@@ -1220,6 +1229,36 @@ int Manifest_SecondaryKeyCount(const Manifest* self, int tableId)
     if (!self) return 0;
     t = manifest_table_by_id((Manifest*)self, tableId);
     return t ? t->secN : 0;
+}
+
+int Manifest_SecondaryKeyLayout(const Manifest* self, int tableId, int i)
+{
+    const ManifestTable* t;
+    if (!self) return 0;
+    t = manifest_table_by_id((Manifest*)self, tableId);
+    if (!t || i < 0 || i >= t->secN) return 0;
+    return t->sec[i].keyLayout;
+}
+
+int Manifest_SecondaryKeyType(const Manifest* self, int tableId, int i, char* out, int cap)
+{
+    const ManifestTable* t;
+    if (out && cap) out[0] = 0;
+    if (!self) return 0;
+    t = manifest_table_by_id((Manifest*)self, tableId);
+    if (!t || i < 0 || i >= t->secN) return 0;
+    if (out && cap) snprintf(out, (size_t)cap, "%s", t->sec[i].typeName);
+    return 1;
+}
+
+int Manifest_SetSecondaryKeyLayout(Manifest* self, int tableId, int i, int layout)
+{
+    ManifestTable* t;
+    if (!self) return GMB_DB_ARG;
+    t = manifest_table_by_id(self, tableId);
+    if (!t || i < 0 || i >= t->secN) return GMB_DB_ERR;
+    t->sec[i].keyLayout = layout;
+    return GMB_DB_OK;
 }
 
 int Manifest_GetSecondaryKey(const Manifest* self, int tableId, int i,

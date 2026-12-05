@@ -299,16 +299,11 @@ public sealed partial class IlProgramCompiler
             case TokenKind.IsCreditCard: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.IsValidCreditCard))); break;
             case TokenKind.IsLength: EmitValidationLengthCall(expr); break;
             // JWT: superficie RIMOSSA (lib `auth` via FFI).
-            case TokenKind.SafeFileName: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpSafeFileName))); break;
             case TokenKind.DetectContentType: EmitCryptoObjectUnaryCall(expr, nameof(IlRuntime.HttpDetectContentType)); break;
             case TokenKind.SessionCreate: EmitStringBinaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpSessionCreate))); break;
             case TokenKind.Count when expr.Args.Length == 1 && TryGetNativeCollectionType(InferType(expr.Args[0]), out _): EmitNativeCollectionCountCall(expr); break;
             case TokenKind.UniqueCount: EmitObjectArgCall(expr, IlRuntimeUniqueCountMethod); break;
             case TokenKind.Fetch: EmitFetchFunctionCall(expr); break;
-            case TokenKind.HttpGet: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpGet))); break;
-            case TokenKind.HttpDelete: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.HttpDelete))); break;
-            case TokenKind.HttpPost: EmitHttpBodyCall(expr, nameof(IlRuntime.HttpPost)); break;
-            case TokenKind.HttpPut: EmitHttpBodyCall(expr, nameof(IlRuntime.HttpPut)); break;
             case TokenKind.Count when expr.Args.Length == 1 && NormalizeInferredType(InferType(expr.Args[0])) is ArrayType: EmitArrayLengthCall(expr); break;
             case TokenKind.Count when expr.Args.Length == 1 && NormalizeInferredType(InferType(expr.Args[0])) is AnyType or TreeType or AVLTreeType
                 or RedBlackTreeType or BinaryIndexedTreeType or TrieType or BPlusTreeType or GraphType
@@ -566,10 +561,6 @@ public sealed partial class IlProgramCompiler
             case TokenKind.CeilZ: EmitWorldReadSector(expr, nameof(IlRuntime.WorldCeilZ)); break;
             // CLOCK (tempo a passo fisso): quattro letture senza argomenti, tutte inoltrate al
             // runtime C. Il tempo vive là: nessuna copia managed (§0bis).
-            case TokenKind.ClockDt: EmitWorldReadNoArg(expr, nameof(IlRuntime.ClockDt)); break;
-            case TokenKind.ClockAlpha: EmitWorldReadNoArg(expr, nameof(IlRuntime.ClockAlpha)); break;
-            case TokenKind.ClockFps: EmitWorldReadNoArg(expr, nameof(IlRuntime.ClockFpsValue)); break;
-            case TokenKind.ClockScale: EmitWorldReadNoArg(expr, nameof(IlRuntime.ClockScaleValue)); break;
             // SCENE (motore 3D, renderer mesh): letture della scena — stato solo nel runtime C.
             case TokenKind.SceneVerts: EmitSceneReadNoArg(expr, nameof(IlRuntime.SceneVerts)); break;
             case TokenKind.SceneTris: EmitSceneReadNoArg(expr, nameof(IlRuntime.SceneTris)); break;
@@ -1412,15 +1403,6 @@ public sealed partial class IlProgramCompiler
             case TokenKind.LlmModuleOut: EmitLlmCall(expr, RuntimeMethod(nameof(IlRuntime.LlmModuleOut), typeof(string), typeof(string), typeof(string), typeof(string)), "ssss"); break;
             case TokenKind.LlmKernelOut: EmitLlmCall(expr, RuntimeMethod(nameof(IlRuntime.LlmKernelOut), typeof(string), typeof(string), typeof(string), typeof(string)), "ssss"); break;
             case TokenKind.LlmKvOut: EmitLlmCall(expr, RuntimeMethod(nameof(IlRuntime.LlmKvOut), typeof(string), typeof(string), typeof(string), typeof(string)), "ssss"); break;
-            case TokenKind.AsrTranscribe:
-                // 4° argomento = RIGA: serve a sollevare l'errore catturabile (ERR 5) con la
-                // posizione giusta, come SafeDivide/SafeMod. Prima la firma non aveva la riga e
-                // il fallimento tornava "" in silenzio.
-                EmitStringArg(expr.Args[0]); EmitStringArg(expr.Args[1]);
-                if (expr.Args.Length >= 3) EmitStringArg(expr.Args[2]); else _il.Emit(OpCodes.Ldstr, "");
-                _il.Emit(OpCodes.Ldc_I4, expr.Position.Line > 0 ? expr.Position.Line : 0);
-                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.AsrTranscribe), typeof(string), typeof(string), typeof(string), typeof(int)));
-                break;
             case TokenKind.LlmCompile: EmitLlmCall(expr, RuntimeMethod(nameof(IlRuntime.LlmCompile), typeof(string), typeof(string)), "ss"); break;
             case TokenKind.LlmQuality:
                 // QUALITY/EVAL: (model, prompt/dataset[, out][, ref]). out e ref opzionali.
@@ -1543,29 +1525,6 @@ public sealed partial class IlProgramCompiler
             case TokenKind.AiVectorListCollections: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiVectorListCollections))); break;
             case TokenKind.AiVectorRerank: EmitAiVectorRerankCall(expr); break;
             case TokenKind.AiVectorGenTest: EmitAiVectorGenTestCall(expr); break;
-            // RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione (R2) — VECTORDB.
-            case TokenKind.VectorDbPrecisionAt: EmitRagEvalMetricCall(expr, nameof(IlRuntime.VectorDbPrecisionAt)); break;
-            case TokenKind.VectorDbRecallAt: EmitRagEvalMetricCall(expr, nameof(IlRuntime.VectorDbRecallAt)); break;
-            case TokenKind.VectorDbNdcgAt: EmitRagEvalMetricCall(expr, nameof(IlRuntime.VectorDbNdcgAt)); break;
-            case TokenKind.VectorDbMrr: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbMrr)); break;
-            case TokenKind.VectorDbFaithfulness: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbFaithfulness)); break;
-            case TokenKind.VectorDbRelevance: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbRelevance)); break;
-            case TokenKind.VectorDbHallucination: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbHallucination)); break;
-            case TokenKind.VectorDbCompleteness: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbCompleteness)); break;
-            // RAG eval avanzato (2026-09-15): diagnostica/calibrazione/drift/A-B test.
-            case TokenKind.VectorDbDiagnose: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbDiagResultJson))); break;
-            case TokenKind.VectorDbDiagnoseReport: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbDiagReport))); break;
-            case TokenKind.VectorDbCalibrate: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbCalibrate))); break;
-            case TokenKind.VectorDbEvalGate: EmitStringBinaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbEvalGate))); break;
-            // NB: EvalDiff prende DUE stringhe (baseline, current) come la firma runtime
-            // `IlRuntime.VectorDbEvalDiff(string, string)` e come i codegen C: emesso no-arg
-            // produceva CIL malformato (stack underflow) — vedi
-            // Bugs/(open) - VectorDB-Diagnose-Nome-Canonico-Divergente.md.
-            case TokenKind.VectorDbEvalDiff: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbEvalDiff)); break;
-            case TokenKind.VectorDbBaseline: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbBaseline))); break;
-            case TokenKind.VectorDbDrift: EmitAiVectorPairCall(expr, nameof(IlRuntime.VectorDbDrift)); break;
-            case TokenKind.VectorDbAbTest: EmitStringBinaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbAbTest))); break;
-            case TokenKind.VectorDbCompare: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.VectorDbCompare))); break;
             // Self-Consistency / Semantic Entropy (2026-09-14)
             case TokenKind.AiSelfConsistency: EmitAiConsistencyCall(expr); break;
             case TokenKind.AiLexicalEntropy: EmitAiLexicalEntropyCall(expr); break;
@@ -1981,40 +1940,12 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
             // IlRuntime ha già i wrapper (ConvertToMd/Html/Text/Batch/Web/Formats, AiOcr/
             // Transcribe/Providers/SetKey/SetModel, AiStub) — mancava solo questo dispatch.
             case TokenKind.ConvDoc: EmitConvDocCall(expr); break;
-            case TokenKind.ConvHtml: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertToHtml))); break;
-            case TokenKind.ConvText: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertToText))); break;
             case TokenKind.WebToMd: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertWeb))); break;
-            case TokenKind.ConvFormats: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.ConvertFormats))); break;
              case TokenKind.CvtBatch: EmitConvertBatchCall(expr); break;
              // DOCUMENT/PDF namespace (Fase 4): handle-based PDF via NativeDocPdf.
-             case TokenKind.DocExtract: EmitDocExtractCall(expr); break;
-             case TokenKind.DocExtractEngine: EmitDocExtractEngineCall(expr); break;
-             case TokenKind.ConvertExtractTo: EmitConvertExtractToCall(expr); break;
+               case TokenKind.ConvertExtractTo: EmitConvertExtractToCall(expr); break;
              case TokenKind.ConvertRenderTo: EmitConvertRenderToCall(expr); break;
-             case TokenKind.MdParse: EmitMdParseCall(expr); break;
-             case TokenKind.MdHeadings: EmitMdHeadingsCall(expr); break;
-             case TokenKind.MdLinks: EmitMdDocCall(expr, nameof(IlRuntime.MdLinks)); break;
-             case TokenKind.MdImages: EmitMdDocCall(expr, nameof(IlRuntime.MdImages)); break;
-             case TokenKind.MdTables: EmitMdDocCall(expr, nameof(IlRuntime.MdTables)); break;
-             case TokenKind.MdCodeBlocks: EmitMdDocCall(expr, nameof(IlRuntime.MdCodeBlocks)); break;
-             case TokenKind.MdTree: EmitMdDocCall(expr, nameof(IlRuntime.MdTree)); break;
-             case TokenKind.MdToHtml: EmitMdDocCall(expr, nameof(IlRuntime.MdToHtml)); break;
-             case TokenKind.MdToText: EmitMdDocCall(expr, nameof(IlRuntime.MdToText)); break;
-             case TokenKind.MdValidate: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.MdValidate))); break;
-             case TokenKind.MdQuery: EmitMdQueryCall(expr); break;
-             case TokenKind.MdStrip: EmitMdStripCall(expr); break;
-             case TokenKind.MdFormat: EmitMdDocCall(expr, nameof(IlRuntime.MdFormat)); break;
-             case TokenKind.DocOpen: EmitDocOpenCall(expr); break;
-             case TokenKind.DocClose: EmitDocCloseCall(expr); break;
-             case TokenKind.DocPageCount: EmitDocPageCountCall(expr); break;
-             case TokenKind.DocText: EmitDocPageStringCall(expr, nameof(IlRuntime.DocText)); break;
-             case TokenKind.DocMarkdown: EmitDocPageStringCall(expr, nameof(IlRuntime.DocMarkdown)); break;
-             case TokenKind.DocHtml: EmitDocPageStringCall(expr, nameof(IlRuntime.DocHtml)); break;
-             case TokenKind.DocMetadata: EmitDocMetadataCall(expr); break;
-             case TokenKind.DocSearch: EmitDocSearchCall(expr); break;
-             case TokenKind.DocImages: EmitDocImagesCall(expr); break;
-             case TokenKind.DocRender: EmitDocRenderCall(expr); break;
-            case TokenKind.AiTranscribe: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiTranscribe))); break;
+                      case TokenKind.AiTranscribe: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiTranscribe))); break;
             case TokenKind.AiKeys: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.AiProviders))); break;
             case TokenKind.AiKey: EmitAiSetKeyCall(expr); break;
             case TokenKind.AiOcr: EmitAiOcrCall(expr); break;
@@ -2123,10 +2054,6 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
             case TokenKind.FieldError:
                 EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.FieldError)));
                 break;
-            case TokenKind.JoyCount: EmitNoArgBuiltinCall(expr, IlRuntimeJoyCountMethod); break;
-            case TokenKind.JoyPresent: EmitJoySingleArgCall(expr, IlRuntimeJoyPresentMethod); break;
-            case TokenKind.JoyName: EmitJoySingleArgCall(expr, IlRuntimeJoyNameMethod); break;
-            case TokenKind.Joy: EmitJoySingleArgCall(expr, IlRuntimeJoyMethod); break;
              case TokenKind.Create: EmitChartCreateCall(expr); break;
              case TokenKind.ChartCreate: EmitChartCreateCall(expr); break;
 
@@ -2140,91 +2067,10 @@ case TokenKind.MemoryWatch: EmitStringUnaryBuiltinCall(expr, RuntimeMethod(nameo
              case TokenKind.RddFloat: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.RddFloat), typeof(object))); break;
              case TokenKind.ProviderRegisterLocal: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.ProviderRegisterLocal), typeof(string))); break;
              // ── TORCH: DEVICE/LIBPATH/LOADED (letture) ──
-             case TokenKind.TorchDevice: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.TorchDevice))); break;
-             case TokenKind.TorchLibPath: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.TorchLibPath))); break;
-             case TokenKind.TorchLoaded: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.TorchLoaded))); break;
-             case TokenKind.TorchAvailable: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.TorchAvailable))); break;
-             case TokenKind.TorchDtype: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchDtype), typeof(long))); break;
-             case TokenKind.TorchDeviceOf: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchDeviceOf), typeof(long))); break;
              // ── TORCH: costruttori/aritmetica (handle long) ──
-             case TokenKind.TorchCreate: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchCreate), typeof(long), typeof(long))); break;
-             case TokenKind.TorchFrom: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchFrom), typeof(double[]))); break;
-             case TokenKind.TorchAdd: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchAdd), typeof(long), typeof(long))); break;
-             case TokenKind.TorchSub: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSub), typeof(long), typeof(long))); break;
-             case TokenKind.TorchMul: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchMul), typeof(long), typeof(long))); break;
-             case TokenKind.TorchDiv: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchDiv), typeof(long), typeof(long))); break;
-             case TokenKind.TorchMatmul: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchMatmul), typeof(long), typeof(long))); break;
-             case TokenKind.TorchRelu: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchRelu), typeof(long))); break;
-             case TokenKind.TorchZeros: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchZeros), typeof(long), typeof(long))); break;
-             case TokenKind.TorchOnes: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchOnes), typeof(long), typeof(long))); break;
-             case TokenKind.TorchEye: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchEye), typeof(long))); break;
-             case TokenKind.TorchRandn: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchRandn), typeof(long), typeof(long))); break;
-             case TokenKind.TorchTranspose: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchTranspose), typeof(long))); break;
-             case TokenKind.TorchReshape: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchReshape), typeof(long), typeof(double), typeof(double))); break;
-             case TokenKind.TorchSigmoid: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSigmoid), typeof(long))); break;
-             case TokenKind.TorchTanh: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchTanh), typeof(long))); break;
-             case TokenKind.TorchSoftmax: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSoftmax), typeof(long))); break;
-             case TokenKind.TorchExp: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchExp), typeof(long))); break;
-             case TokenKind.TorchLog: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchLog), typeof(long))); break;
-             case TokenKind.TorchSqrt: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSqrt), typeof(long))); break;
-             case TokenKind.TorchPow: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchPow), typeof(long), typeof(double))); break;
-             case TokenKind.TorchAbs: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchAbs), typeof(long))); break;
-             case TokenKind.TorchGelu: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchGelu), typeof(long))); break;
-             case TokenKind.TorchPermute: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchPermute), typeof(long), typeof(double), typeof(double))); break;
-             case TokenKind.TorchSlice: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSlice), typeof(long), typeof(double), typeof(double), typeof(double))); break;
-             case TokenKind.TorchConcat: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchConcat), typeof(long), typeof(long))); break;
-             case TokenKind.TorchStack: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchStack), typeof(long), typeof(long))); break;
-             case TokenKind.TorchSplit: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSplit), typeof(long), typeof(double), typeof(double))); break;
-             case TokenKind.TorchFree: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchFree), typeof(long))); break;
-             case TokenKind.TorchSet: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSet), typeof(long), typeof(double), typeof(double), typeof(double))); break;
-             case TokenKind.TorchModelCreate: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelCreate), typeof(string), typeof(string))); break;
-             case TokenKind.TorchModelTrainStep when expr.Args.Length > 6: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelTrainStepEx), typeof(long), typeof(long), typeof(long), typeof(string), typeof(string), typeof(double), typeof(string))); break;
-             case TokenKind.TorchModelTrainStep: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelTrainStep), typeof(long), typeof(long), typeof(long), typeof(string), typeof(string), typeof(double))); break;
-             case TokenKind.TorchModelForward: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelForward), typeof(long), typeof(long))); break;
-             case TokenKind.TorchModelParameters: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelParameters), typeof(long))); break;
-             case TokenKind.TorchModelSave: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelSave), typeof(long), typeof(string))); break;
-            case TokenKind.TorchModelLoad: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelLoad), typeof(long), typeof(string))); break;
-             case TokenKind.TorchModelReset: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelReset), typeof(long))); break;
-             case TokenKind.TorchModelInput: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelInput), typeof(long))); break;
-             case TokenKind.TorchModelOutput: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelOutput), typeof(long))); break;
-             case TokenKind.TorchModelState: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelState), typeof(long))); break;
-             case TokenKind.TorchModelFree: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelFree), typeof(long))); break;
              // ── TORCH: scalari (double) ──
-             case TokenKind.TorchGet: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchGet), typeof(long), typeof(double), typeof(double))); break;
-             case TokenKind.TorchSum: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSum), typeof(long))); break;
-             case TokenKind.TorchMean: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchMean), typeof(long))); break;
-             case TokenKind.TorchMax: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchMax), typeof(long))); break;
-             case TokenKind.TorchMin: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchMin), typeof(long))); break;
-             case TokenKind.TorchSimilarity: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchSimilarity), typeof(long), typeof(long), typeof(string))); break;
-             case TokenKind.TorchBleu: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchBleu), typeof(string), typeof(string))); break;
-             case TokenKind.TorchRouge: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchRouge), typeof(string), typeof(string))); break;
-             case TokenKind.TorchDpoStep when expr.Args.Length > 5: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelDpoStep), typeof(long), typeof(long), typeof(long), typeof(long), typeof(long), typeof(string))); break;
-             case TokenKind.TorchDpoStep: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelDpoStep), typeof(long), typeof(long), typeof(long), typeof(long), typeof(long))); break;
-             case TokenKind.TorchTextEncode: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchTextEncode), typeof(string))); break;
-             case TokenKind.TorchTextDecode: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchTextDecode), typeof(long))); break;
-             case TokenKind.TorchDatasetLoad when expr.Args.Length > 1: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchDatasetLoad), typeof(string), typeof(string))); break;
-             case TokenKind.TorchDatasetLoad: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchDatasetLoad), typeof(string))); break;
-             case TokenKind.TorchModelExport when expr.Args.Length > 2: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelExport), typeof(long), typeof(string), typeof(string))); break;
-             case TokenKind.TorchModelExport: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelExport), typeof(long), typeof(string))); break;
-             case TokenKind.TorchImatrixLoad: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchImatrixLoad), typeof(string))); break;
-             case TokenKind.TorchImatrixRanks: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchImatrixRanks), typeof(string), typeof(long), typeof(long))); break;
-             case TokenKind.TorchLossMse: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchLossMse), typeof(long), typeof(long))); break;
-             case TokenKind.TorchLossCrossEntropy: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchLossCrossEntropy), typeof(long), typeof(long))); break;
-             case TokenKind.TorchLossBinary: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchLossBinary), typeof(long), typeof(long))); break;
-             case TokenKind.TorchAccuracy: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchAccuracy), typeof(long), typeof(long))); break;
-             case TokenKind.TorchModelLoss: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchModelLoss), typeof(long), typeof(long), typeof(long))); break;
              // ── TORCH: bool ──
-             case TokenKind.TorchAllclose: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchAllclose), typeof(long), typeof(long), typeof(double))); break;
              // ── TORCH: array (double[]) ──
-             case TokenKind.TorchToArray: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchToArray), typeof(long))); break;
-             case TokenKind.TorchTopK: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchTopK), typeof(long), typeof(double))); break;
-             case TokenKind.TorchArgmax: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchArgmax), typeof(long))); break;
-             case TokenKind.TorchArgsort: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchArgsort), typeof(long))); break;
-             case TokenKind.TorchOneHot: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchOneHot), typeof(double), typeof(double))); break;
-             case TokenKind.TorchClip: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchClip), typeof(long), typeof(double), typeof(double))); break;
-             case TokenKind.TorchNormalize: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchNormalize), typeof(long))); break;
-             case TokenKind.TorchStandardize: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchStandardize), typeof(long))); break;
-             case TokenKind.TorchShape: EmitTypedRuntimeCall(expr, RuntimeMethod(nameof(IlRuntime.TorchShape), typeof(long))); break;
 
              // ==================================================================
              // GAP CHIUSI 2026-08-29 (2ª ondata) — letture DBF/ISAM/SPEED/RDD/NET/ARRAYS

@@ -104,10 +104,9 @@ double d;
         char fileb[1024];
         vm_entry_str(fn, fileb, (int)sizeof(fileb));
         gmb_obj_release(fn.ref);
-        /* Parita' C#: ISAM OPEN crea il file se non esiste (schema dai campi del TYPE). */
-        if (access(fileb, F_OK) != 0) (void)gmb_db_isam_create(fileb, vm->vm_isam_tmp_schema);
-        char* rp_isam = gmb_path_resolve_db(fileb);
-        int64_t hh = gmb_db_isam_open(rp_isam);
+        /* OPEN con lo schema del TYPE: crea se manca e gestisce MEM: (schema in memoria). */
+        char* rp_isam = (strncasecmp(fileb, "MEM:", 4) == 0) ? NULL : gmb_path_resolve_db(fileb);
+        int64_t hh = gmb_db_isam_open_schema(rp_isam ? rp_isam : fileb, vm->vm_isam_tmp_schema);
         free(rp_isam);
         gmb_db_set_current_isam(hh);
         {
@@ -291,23 +290,92 @@ int rc;
 
 static int gmb_sys_GMB_SYS_ISAM_SORT_TO(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-char b1[512];
-char b2[512];
-gmb_stack_entry_t e;
-gmb_stack_entry_t a;
-int rc;
-{
-        e = gmb_task_pop(task); vm_entry_str(e, b2, (int)sizeof(b2)); /* expr */
-        a = gmb_task_pop(task); vm_entry_str(a, b1, (int)sizeof(b1)); /* dest */
-        gmb_stack_entry_t area = gmb_task_pop(task); (void)area;
-        rc = gmb_db_isam_sort_to(gmb_db_current_isam(), b1, b2, 0, NULL);
-        push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
-        gmb_obj_release(e.ref); gmb_obj_release(a.ref); gmb_obj_release(area.ref);
-        return 0;
-    }
+    char names[512] = "";
+    char dirs[256] = "";
+    char destb[1024] = "";
+    char condb[1024] = "";
+    int hasScope = 0;
+    int nfields, i, nf = 0;
+    char fname[16][128];
+    int fdesc[16];
 
-    /* ---- ISAM: INFO (ritorna JSON stringa) ---- */
-    return -1; /* non gestito */
+    (void)vm; (void)code;
+    /* Stack (VisitIsamSortToStatement): area, dest, COUNT, [nome, descending, unsafe]*,
+     * hasScope, condText/NIL. Il count sta SOTTO i campi: si ricava da argc
+     * (argc = 5 + 3*n) e si poppano prima i campi (top-first: unsafe, desc, name). */
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* condizione */
+        if (e.type != 1) vm_entry_str(e, condb, (int)sizeof(condb));
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* hasScope */
+        hasScope = (e.type == 1 && e.num != 0);
+        gmb_obj_release(e.ref);
+    }
+    nfields = argc >= 5 ? (argc - 5) / 3 : 0;
+    if (nfields > 16) nfields = 16;
+    for (i = 0; i < nfields; i++) {
+        gmb_stack_entry_t un = gmb_task_pop(task);  /* unsafe */
+        gmb_stack_entry_t de = gmb_task_pop(task);  /* descending */
+        gmb_stack_entry_t nm = gmb_task_pop(task);  /* nome campo */
+        vm_entry_str(nm, fname[i], (int)sizeof(fname[i]));
+        fdesc[i] = (de.type == 1 && de.num != 0) ? 1 : 0;
+        gmb_obj_release(un.ref); gmb_obj_release(de.ref); gmb_obj_release(nm.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* count (derivato da argc) */
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* dest */
+        vm_entry_str(e, destb, (int)sizeof(destb));
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* area: si usa il current */
+        gmb_obj_release(e.ref);
+    }
+    /* Poppati al contrario: si emettono dal più vecchio (l'ordine dei campi conta). */
+    for (i = nfields - 1; i >= 0; i--) {
+        if (!fname[i][0]) continue;
+        if (nf) {
+            strncat(names, ",", sizeof(names) - strlen(names) - 1);
+            strncat(dirs, ",", sizeof(dirs) - strlen(dirs) - 1);
+        }
+        strncat(names, fname[i], sizeof(names) - strlen(names) - 1);
+        strncat(dirs, fdesc[i] ? "1" : "0", sizeof(dirs) - strlen(dirs) - 1);
+        nf++;
+    }
+    if (nf == 0) { push_num_entry(task, 0.0, GMB_BT_NUMBER); return 0; }
+    {
+        int rc = gmb_db_isam_sort_to_multi(gmb_db_current_isam(), destb, names, dirs,
+                                           hasScope && condb[0] ? condb : NULL);
+        push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
+    }
+    return 0;
+}
+
+/* ISAM BACKUP <area> TO <file>: snapshot in UN file (gmb_db_isam_snapshot), come il
+ * comando BASIC e il motore gestito. Prima non c'era handler: su VM/C era un no-op. */
+static int gmb_sys_GMB_SYS_ISAM_BACKUP(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    char destb[1024] = "";
+    (void)vm; (void)code; (void)argc;
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* dest */
+        vm_entry_str(e, destb, (int)sizeof(destb));
+        gmb_obj_release(e.ref);
+    }
+    {
+        gmb_stack_entry_t e = gmb_task_pop(task);   /* area: si usa il current */
+        gmb_obj_release(e.ref);
+    }
+    {
+        int rc = gmb_db_isam_snapshot(gmb_db_current_isam(), destb);
+        push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
+    }
+    return 0;
 }
 
 static int gmb_sys_GMB_SYS_ISAM_INFO(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
@@ -552,6 +620,22 @@ int n;
                 spTmpN++;
             }
         }
+        /* `FROM <dbAlias>`: commuta il database CORRENTE su quello dell'alias (con più DB
+         * aperti ogni comando finiva sull'ultimo aperto). */
+        if (n > 1) {
+            char dbAlias[128] = "";
+            vm_entry_str(raw[1], dbAlias, (int)sizeof(dbAlias));
+            if (dbAlias[0]) {
+                int64_t dbh = gmb_db_speed_db_by_alias(dbAlias);
+                if (dbh > 0) gmb_db_speed_make_current(dbh);
+            }
+        }
+        /* Nome della TABELLA (primo argomento) letto PRIMA di rilasciare gli argomenti:
+         * dopo `gmb_obj_release` gli oggetti sono liberati e la lettura dava "" (o
+         * memoria riusata). Con il nome giusto `SPEED USE "V" … ALIAS V2` apre la VISTA
+         * "V" invece di creare una tabella "V2" vuota. */
+        char tableName[128] = "";
+        if (n > 0) vm_entry_str(raw[0], tableName, (int)sizeof(tableName));
         for (i = 0; i < n; i++) gmb_obj_release(raw[i].ref);
 
         /* typeSymbolId NON è un tableId valido per il motore Database/Manifest nativo: è
@@ -572,7 +656,11 @@ int n;
             int w = snprintf(fieldsCsv + fcPos, sizeof(fieldsCsv) - fcPos, "%s%s", i ? "," : "", spTmpNames[i]);
             if (w > 0) fcPos += (size_t)w;
         }
-        int realTableId = gmb_db_speed_create_table(gmb_db_current_speed(), alb, fieldsCsv);
+        /* La TABELLA è il primo argomento di SPEED USE (`SPEED USE <tabella> FROM ...`);
+         * l'ALIAS serve solo al programma. Usare l'alias come nome tabella creava una
+         * tabella VUOTA per `SPEED USE "V" ... ALIAS V2` (la vista "V" non si apriva). */
+        int realTableId = gmb_db_speed_create_table(gmb_db_current_speed(),
+                              tableName[0] ? tableName : alb, fieldsCsv);
         if (realTableId <= 0) realTableId = typeSymbolId; /* fallback difensivo */
 
         /* Registra l'ALIAS REALE (non il nome tabella — possono differire, es. ALIAS Cl):
@@ -663,7 +751,8 @@ int rc;
  * gmb_db_speed_set. Ritorna 0 su successo. Condivisa da SPEED PUT (singolo) e SPEED SETMANY. */
 static int vm_speed_set_record(gmb_vm_t* vm, int tableId, gmb_dict_t* d)
 {
-    uint8_t keybuf[64]; int klen = 0;
+    uint8_t keybuf[8]; char keytxt[64];
+    const uint8_t* keyp = keybuf; int klen = 0;
     const uint8_t* val = (const uint8_t*)""; int vlen = 0;
     gmb_string_t jsonVal = {0};
     int slot = vm_speed_field_slot(vm, (int64_t)tableId);
@@ -692,18 +781,20 @@ static int vm_speed_set_record(gmb_vm_t* vm, int tableId, gmb_dict_t* d)
     if (kv.kind == GMB_TYPE_NIL) kv = vm_dict_get_ci(&named, pkName);
     if (kv.kind == GMB_TYPE_INT || kv.kind == GMB_TYPE_DOUBLE) {
         gmb_speed_sortable_double_bytes(gmb_val_to_double(kv), keybuf);
-        klen = 8;
-    } else if (kv.kind == GMB_TYPE_STRING && kv.v_string.data) {
-        klen = (int)(kv.v_string.length < sizeof(keybuf) ? kv.v_string.length : sizeof(keybuf));
-        memcpy(keybuf, kv.v_string.data, (size_t)klen);
+        keyp = keybuf; klen = 8;
+    } else if (kv.kind == GMB_TYPE_STRING) {
+        /* La chiave e' l'INTERO testo (non un prefisso di 64 byte): copiarla in un
+         * buffer fisso faceva collassare due PK uguali nei primi 64 byte. */
+        keyp = kv.v_string.data ? (const uint8_t*)kv.v_string.data : (const uint8_t*)"";
+        klen = kv.v_string.data ? (int)kv.v_string.length : 0;
     } else {
-        char keystr[64]; vm_val_csv(kv, keystr, (int)sizeof(keystr));
-        klen = (int)strlen(keystr); memcpy(keybuf, keystr, (size_t)klen);
+        vm_val_csv(kv, keytxt, (int)sizeof(keytxt));
+        keyp = (const uint8_t*)keytxt; klen = (int)strlen(keytxt);
     }
     jsonVal = gmb_dict_to_json(&named);
     gmb_dict_free(&named);
     val = (const uint8_t*)jsonVal.data; vlen = (int)jsonVal.length;
-    int rc = gmb_db_speed_set(gmb_db_current_speed(), tableId, keybuf, klen, val, vlen);
+    int rc = gmb_db_speed_set(gmb_db_current_speed(), tableId, keyp, klen, val, vlen);
     if (jsonVal.data) gmb_string_free(&jsonVal);
     return rc;
 }
@@ -747,7 +838,6 @@ double d;
 
 static int gmb_sys_GMB_SYS_SPEED_GET(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-char csv[16384];
 gmb_stack_entry_t a;
 int rc;
 int n;
@@ -757,28 +847,42 @@ double d;
         char aliasb[128] = ""; vm_entry_str(a, aliasb, (int)sizeof(aliasb));
         int tableId = aliasb[0] ? gmb_db_speed_table_by_alias(aliasb) : 0;
         if (tableId < 0) tableId = 0;
-        int vlen = (int)sizeof(csv); /* capacità del buffer, non 0 (vedi nota sopra) */
-        rc = gmb_db_speed_get_current(gmb_db_current_speed(), tableId, csv, &vlen);
+        /* Record di lunghezza arbitraria: prima due buffer da 16 KB sullo STACK (i record
+         * lunghi venivano troncati e, con lo stack ridotto dei task, la GET andava in
+         * segfault). Ora si chiede prima la sola lunghezza e si legge in un buffer
+         * allocato: nessun limite e nessuno stack fisso. */
+        int vlen = 0;
+        rc = gmb_db_speed_get_current(gmb_db_current_speed(), tableId, NULL, &vlen);
         gmb_obj_shared_val_t* rec = gmb_shared_dict_new();
         if (rec && rc == 0 && vlen > 0) {
-            char jsbuf[16384];
-            int n = vlen < (int)sizeof(jsbuf) - 1 ? vlen : (int)sizeof(jsbuf) - 1;
-            memcpy(jsbuf, csv, (size_t)n); jsbuf[n] = 0;
-            gmb_dict_t named = gmb_dict_new();
-            gmb_json_parse_to_dict(jsbuf, &named);
-            int slot = vm_speed_field_slot(vm, (int64_t)tableId);
-            int fcount = slot >= 0 ? vm->vm_speed_field_count[slot] : 0;
-            for (int fi = 0; fi < fcount; fi++) {
-                gmb_val_t v = gmb_dict_get(named, vm->vm_speed_field_names[slot][fi]);
-                if (v.kind != GMB_TYPE_NIL) {
-                    char mkey[32]; snprintf(mkey, sizeof(mkey), "__m%d", vm->vm_speed_field_sids[slot][fi]);
-                    gmb_dict_set(rec->dict, mkey, v);
+            char* jsbuf = (char*)malloc((size_t)vlen + 1);
+            int cap = vlen;
+            if (!jsbuf || gmb_db_speed_get_current(gmb_db_current_speed(), tableId, jsbuf, &cap) != 0) {
+                rc = GMB_DB_ERR;
+            } else {
+                vlen = cap;
+                jsbuf[vlen] = 0;
+                gmb_dict_t named = gmb_dict_new();
+                gmb_json_parse_to_dict(jsbuf, &named);
+                int slot = vm_speed_field_slot(vm, (int64_t)tableId);
+                int fcount = slot >= 0 ? vm->vm_speed_field_count[slot] : 0;
+                for (int fi = 0; fi < fcount; fi++) {
+                    gmb_val_t v = gmb_dict_get(named, vm->vm_speed_field_names[slot][fi]);
+                    if (v.kind != GMB_TYPE_NIL) {
+                        char mkey[32]; snprintf(mkey, sizeof(mkey), "__m%d", vm->vm_speed_field_sids[slot][fi]);
+                        gmb_dict_set(rec->dict, mkey, v);
+                    }
                 }
+                gmb_dict_free(&named);
             }
-            gmb_dict_free(&named);
+            free(jsbuf); /* free(NULL) e' lecito */
         }
+        int found = (rec && rc == 0 && vlen > 0) ? 1 : 0;
         if (rec) push_ref_new(task, (gmb_obj_t*)rec, GMB_BT_OBJECT);
         else push_nil(task);
+        /* Flag TROVATO in cima: il compilatore non assegna la destinazione quando non
+         * c'è un record corrente (parità con IL/C99Native: prima la azzerava). */
+        push_num_entry(task, found ? 1.0 : 0.0, GMB_BT_NUMBER);
         gmb_obj_release(a.ref);
         return 0;
     }
@@ -799,17 +903,31 @@ int rc;
         e = gmb_task_pop(task);                      /* keyVal */
         a = gmb_task_pop(task);                      /* alias */
         char aliasb[128] = ""; vm_entry_str(a, aliasb, (int)sizeof(aliasb));
+        char idxb[128] = "";
+        if (idx.ref) vm_entry_str(idx, idxb, (int)sizeof(idxb));
         int tableId = aliasb[0] ? gmb_db_speed_table_by_alias(aliasb) : 0;
         if (tableId < 0) tableId = 0;
-        uint8_t keybuf[64]; int klen;
-        if (e.type == 1) { gmb_speed_sortable_double_bytes(e.num, keybuf); klen = 8; }
-        else {
-            char keystr[64];
+        /* Chiave SEMPRE come TESTO: il motore la interpreta sulla primary key (con
+         * fallback all'encoding numerico "sortable double" per i campi numerici) o,
+         * con un indice, sul testo della chiave d'indice. Prima si codificava subito
+         * un double e un SEEK su indice non poteva mai combaciare con la chiave testuale. */
+        char keystr[64];
+        const char* kp;
+        int klen;
+        if (e.type == 1) {
+            snprintf(keystr, sizeof(keystr), "%.15g", e.num);
+            kp = keystr; klen = (int)strlen(keystr);
+        } else if (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING) {
+            /* Chiave = INTERO testo: un buffer da 64 byte troncava le PK lunghe. */
+            gmb_obj_string_t* ks = (gmb_obj_string_t*)e.ref;
+            kp = ks->data ? ks->data : "";
+            klen = (int)ks->length;
+        } else {
             vm_entry_str(e, keystr, (int)sizeof(keystr));
-            klen = (int)strlen(keystr);
-            memcpy(keybuf, keystr, (size_t)klen);
+            kp = keystr; klen = (int)strlen(keystr);
         }
-        rc = gmb_db_speed_seek(gmb_db_current_speed(), tableId, keybuf, klen, NULL);
+        rc = gmb_db_speed_seek(gmb_db_current_speed(), tableId, kp, klen,
+                               idxb[0] ? idxb : NULL);
         push_num_entry(task, rc == 0 ? 1.0 : 0.0, GMB_BT_NUMBER);
         gmb_obj_release(idx.ref); gmb_obj_release(e.ref); gmb_obj_release(a.ref);
         return 0;
@@ -2047,21 +2165,38 @@ static int gmb_sys_GMB_SYS_DBF_LUPDATE(gmb_vm_t* vm, gmb_task_t* task, int code,
     return -1; /* non gestito */
 }
 
+/* TableId da un argomento SPEED che può essere il NUMERO (chiamate interne) o il NOME
+ * dell'alias. `EmitFileNumber` in Compiler.Isam.cs emette il NOME quando l'argomento è
+ * una VariableExpr: gli handler che leggevano solo `type == 1` ottenevano 0 e il
+ * comando falliva in silenzio (CREATE/DROP INDEX non creavano nulla, SET ORDER non
+ * attivava l'indice → SEEK su indice impossibile). */
+static int speed_tid_from_entry(gmb_stack_entry_t e)
+{
+    char a[128] = "";
+    if (e.type == 1) return (int)e.num;
+    vm_entry_str(e, a, (int)sizeof(a));
+    return a[0] ? gmb_db_speed_table_by_alias(a) : 0;
+}
+
 static int gmb_sys_GMB_SYS_SPEED_CREATE_INDEX(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 int rc;
 {
-        gmb_stack_entry_t kl = gmb_task_pop(task);
-        gmb_stack_entry_t ke2 = gmb_task_pop(task);
-        gmb_stack_entry_t nm = gmb_task_pop(task);
-        gmb_stack_entry_t tb = gmb_task_pop(task);
-        char keb[512], nmb[128];
-        int klen = kl.type == 1 ? (int)kl.num : 0;
+        /* Push (VisitSpeedCreateIndexStatement): Alias, IndexName, KeyExpression(AST),
+         * KeyExpressionText. Prima si poppavano 4 argomenti con un `keyLength` che il
+         * compilatore non manda: si leggeva l'AST come lunghezza, il NOME come espressione
+         * e l'alias come nome → indice mai creato (o creato con nome "T"). */
+        gmb_stack_entry_t ke2 = gmb_task_pop(task);   /* espressione chiave (TESTO) */
+        gmb_stack_entry_t ast = gmb_task_pop(task);   /* nodo AST (solo PCode) */
+        gmb_stack_entry_t nm = gmb_task_pop(task);    /* nome indice */
+        gmb_stack_entry_t tb = gmb_task_pop(task);    /* alias tabella */
+        char keb[512] = "", nmb[128] = "";
         vm_entry_str(ke2, keb, (int)sizeof(keb));
         vm_entry_str(nm, nmb, (int)sizeof(nmb));
-        int tid2 = tb.type == 1 ? (int)tb.num : 0;
-        gmb_obj_release(kl.ref); gmb_obj_release(ke2.ref); gmb_obj_release(nm.ref); gmb_obj_release(tb.ref);
-        rc = gmb_db_speed_create_index(gmb_db_current_speed(), tid2, nmb, keb, klen);
+        int tid2 = speed_tid_from_entry(tb);
+        gmb_obj_release(ke2.ref); gmb_obj_release(ast.ref);
+        gmb_obj_release(nm.ref); gmb_obj_release(tb.ref);
+        rc = gmb_db_speed_create_index(gmb_db_current_speed(), tid2, nmb, keb, 0);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
@@ -2075,7 +2210,7 @@ int rc;
         gmb_stack_entry_t tb2 = gmb_task_pop(task);
         char nmb2[128];
         vm_entry_str(nm2, nmb2, (int)sizeof(nmb2));
-        int tid3 = tb2.type == 1 ? (int)tb2.num : 0;
+        int tid3 = speed_tid_from_entry(tb2);
         gmb_obj_release(nm2.ref); gmb_obj_release(tb2.ref);
         rc = gmb_db_speed_drop_index(gmb_db_current_speed(), tid3, nmb2);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
@@ -2089,9 +2224,16 @@ int rc;
 {
         gmb_stack_entry_t nm3 = gmb_task_pop(task);
         gmb_stack_entry_t tb3 = gmb_task_pop(task);
-        char nmb3[128];
+        char nmb3[128], alb3[128] = "";
         vm_entry_str(nm3, nmb3, (int)sizeof(nmb3));
-        int tid4 = tb3.type == 1 ? (int)tb3.num : 0;
+        /* L'alias arriva come STRINGA: `VisitSpeedSetOrderStatement` usa EmitFileNumber,
+         * che per una VariableExpr emette il NOME (Compiler.Isam.cs). Prima si leggeva
+         * come numero → tid=0 → `SET ORDER` falliva SEMPRE su VM/C e `SEEK` restava
+         * sulla chiave primaria (unico backend rotto: IL/PCode/C99 passano il tid). */
+        if (tb3.type == 1) snprintf(alb3, sizeof(alb3), "%d", (int)tb3.num);
+        else vm_entry_str(tb3, alb3, (int)sizeof(alb3));
+        int tid4 = alb3[0] ? gmb_db_speed_table_by_alias(alb3) : 0;
+        if (tid4 <= 0) tid4 = gmb_db_speed_curtable(gmb_db_current_speed());
         gmb_obj_release(nm3.ref); gmb_obj_release(tb3.ref);
         rc = gmb_db_speed_set_order(gmb_db_current_speed(), tid4, nmb3);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
@@ -2119,7 +2261,8 @@ double d;
          * es. "SPEED DELETE Clienti, clienteRec") — in quel caso va normalizzato con lo
          * stesso registro campi e la stessa risoluzione __key__/pkField di PUT, non
          * trattato come se fosse già la chiave. */
-        uint8_t kdb[64]; int kdlen = 0;
+        uint8_t kdb[8]; char kdtxt[64];
+        const uint8_t* kdp = kdb; int kdlen = 0;
         if (kd.type == 2 && kd.ref && kd.ref->kind == GMB_OBJ_DICT) {
             gmb_dict_t* d = ((gmb_obj_shared_val_t*)kd.ref)->dict;
             gmb_dict_t named = gmb_dict_new();
@@ -2147,21 +2290,20 @@ double d;
             if (kv.kind == GMB_TYPE_INT || kv.kind == GMB_TYPE_DOUBLE) {
                 gmb_speed_sortable_double_bytes(gmb_val_to_double(kv), kdb);
                 kdlen = 8;
-            } else if (kv.kind == GMB_TYPE_STRING && kv.v_string.data) {
-                kdlen = (int)(kv.v_string.length < sizeof(kdb) ? kv.v_string.length : sizeof(kdb));
-                memcpy(kdb, kv.v_string.data, (size_t)kdlen);
+            } else if (kv.kind == GMB_TYPE_STRING) {
+                kdp = kv.v_string.data ? (const uint8_t*)kv.v_string.data : (const uint8_t*)"";
+                kdlen = kv.v_string.data ? (int)kv.v_string.length : 0;
             }
             gmb_dict_free(&named);
         } else if (kd.type == 1) {
-            gmb_speed_sortable_double_bytes(kd.num, kdb); kdlen = 8;
+            gmb_speed_sortable_double_bytes(kd.num, kdb); kdp = kdb; kdlen = 8;
         } else {
-            char kdstr[64];
-            vm_entry_str(kd, kdstr, (int)sizeof(kdstr));
-            kdlen = (int)strlen(kdstr);
-            memcpy(kdb, kdstr, (size_t)kdlen);
+            vm_entry_str(kd, kdtxt, (int)sizeof(kdtxt));
+            kdp = (const uint8_t*)kdtxt; kdlen = (int)strlen(kdtxt);
         }
+        /* kdp puo' puntare ai byte dell'oggetto stringa kd.ref: liberare DOPO la delete. */
+        rc = gmb_db_speed_delete(gmb_db_current_speed(), tdid, kdp, kdlen);
         gmb_obj_release(kd.ref); gmb_obj_release(td.ref);
-        rc = gmb_db_speed_delete(gmb_db_current_speed(), tdid, kdb, kdlen);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
@@ -2176,14 +2318,17 @@ static int gmb_sys_GMB_SYS_SPEED_SET_RELATION(gmb_vm_t* vm, gmb_task_t* task, in
 gmb_stack_entry_t e;
 {
         gmb_stack_entry_t ca4 = gmb_task_pop(task); char ca4b[128]; vm_entry_str(ca4, ca4b, (int)sizeof(ca4b)); gmb_obj_release(ca4.ref);
-        gmb_stack_entry_t ke4 = gmb_task_pop(task); gmb_obj_release(ke4.ref); /* keyExpr non usato (key = chiave tabella) */
+        gmb_stack_entry_t kt4 = gmb_task_pop(task); char kt4b[256] = ""; vm_entry_str(kt4, kt4b, (int)sizeof(kt4b)); gmb_obj_release(kt4.ref); /* testo */
+        gmb_stack_entry_t ke4 = gmb_task_pop(task); gmb_obj_release(ke4.ref); /* AST (serve a PCode) */
         gmb_stack_entry_t pa4 = gmb_task_pop(task); char pa4b[128]; vm_entry_str(pa4, pa4b, (int)sizeof(pa4b)); gmb_obj_release(pa4.ref);
         int64_t cur = gmb_db_current_speed();
         if (cur > 0) {
-            int childT = gmb_db_speed_table_by_alias(ca4b);
+            /* Senza INTO (`SET RELATION ON <padre>`) si RIMUOVE: prima si usciva senza
+             * fare nulla (childT = -1) e la relazione restava attiva. */
+            int childT = ca4b[0] ? gmb_db_speed_table_by_alias(ca4b) : -1;
             int parentT = gmb_db_speed_table_by_alias(pa4b);
-            if (childT >= 0 && parentT >= 0)
-                gmb_db_speed_set_relation_table(cur, parentT, childT);
+            if (parentT >= 0)
+                gmb_db_speed_set_relation_table(cur, parentT, childT, kt4b);
         }
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
         return 0;
@@ -2195,35 +2340,87 @@ gmb_stack_entry_t e;
     return -1; /* non gestito */
 }
 
+static void speed_push_select_rows(gmb_task_t* task, const char* plan,
+                                  char destName[][64], const int* destSid, int destN);
+
+/* SPEED OPEN <path> ALIAS <alias> → apre il database e REGISTRA l'alias
+ * (`gmb_db_speed_register_db_alias`), così `SPEED USE … FROM <dbAlias>` può fare
+ * riferimento al database giusto anche con più database aperti. Prima si passava dal
+ * path generico, che riceve solo il PATH: l'alias andava perso e ogni comando finiva
+ * sull'ultimo database aperto. */
+static int gmb_sys_GMB_SYS_SPEED_OPEN(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    char aliasb[128] = "", pathb[1024] = "";
+    gmb_stack_entry_t a, p;
+    int64_t h;
+    (void)vm; (void)code; (void)argc;
+    a = gmb_task_pop(task);   /* alias */
+    if (a.ref) vm_entry_str(a, aliasb, (int)sizeof(aliasb));
+    gmb_obj_release(a.ref);
+    p = gmb_task_pop(task);   /* path */
+    if (p.ref) vm_entry_str(p, pathb, (int)sizeof(pathb));
+    gmb_obj_release(p.ref);
+    h = pathb[0] ? gmb_db_speed_open(pathb) : -1;
+    if (h > 0 && aliasb[0]) gmb_db_speed_register_db_alias(aliasb, h);
+    push_num_entry(task, (double)h, GMB_BT_NUMBER);
+    return 0;
+}
+
+/* SPEED CREATE VIEW <nome> OF <Tipo> AS SELECT ...: il MOTORE C crea la tabella fisica
+ * della vista e la popola eseguendo il piano di query (gmb_db_speed_create_view).
+ * Riceve il piano già in forma testuale dal compilatore; lascia sullo stack le righe
+ * della SELECT interna per la clausola INTO (dict con chiavi "__m<SymbolId>"). */
 static int gmb_sys_GMB_SYS_SPEED_CREATE_VIEW(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-{
-        gmb_stack_entry_t qe = gmb_task_pop(task); gmb_obj_release(qe.ref);
-        gmb_stack_entry_t ss = gmb_task_pop(task); gmb_obj_release(ss.ref);
-        gmb_stack_entry_t tn = gmb_task_pop(task); gmb_obj_release(tn.ref);
-        gmb_stack_entry_t ts = gmb_task_pop(task); gmb_obj_release(ts.ref);
-        gmb_stack_entry_t vn = gmb_task_pop(task); char vnb[128]; vm_entry_str(vn, vnb, (int)sizeof(vnb)); gmb_obj_release(vn.ref);
+    char destName[32][64]; int destSid[32]; int destN = 0, i;
+    char vnb[128] = "", plan[8192] = "";
+    (void)vm; (void)code; (void)argc;
+    {
+        gmb_stack_entry_t qe = gmb_task_pop(task); gmb_obj_release(qe.ref);           /* QueryExpression */
+        gmb_stack_entry_t pl = gmb_task_pop(task);                                    /* PIANO (testo) */
+        if (pl.type == 2 && pl.ref) vm_entry_str(pl, plan, (int)sizeof(plan));
+        gmb_obj_release(pl.ref);
+        gmb_stack_entry_t tn = gmb_task_pop(task); gmb_obj_release(tn.ref);           /* TypeName */
+        gmb_stack_entry_t ts = gmb_task_pop(task); gmb_obj_release(ts.ref);           /* TypeSymbolId */
+        gmb_stack_entry_t vn = gmb_task_pop(task); vm_entry_str(vn, vnb, (int)sizeof(vnb)); gmb_obj_release(vn.ref);
+        gmb_stack_entry_t dc = gmb_task_pop(task); destN = dc.type == 1 ? (int)dc.num : 0; gmb_obj_release(dc.ref);
+        if (destN > 32) destN = 32;
+        for (i = destN - 1; i >= 0; i--) {
+            gmb_stack_entry_t s2 = gmb_task_pop(task);   /* sid */
+            gmb_stack_entry_t n2 = gmb_task_pop(task);   /* name */
+            destSid[i] = s2.type == 1 ? (int)s2.num : 0;
+            vm_entry_str(n2, destName[i], (int)sizeof(destName[i]));
+            gmb_obj_release(s2.ref); gmb_obj_release(n2.ref);
+        }
+    }
+    {
         int64_t cur = gmb_db_current_speed();
-        int rc5 = (cur > 0 && vnb[0]) ? gmb_db_speed_create_view(vnb, (int)gmb_db_speed_curtable(cur)) : GMB_DB_ERR;
-        push_num_entry(task, rc5 == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+        int rc = (cur > 0 && vnb[0] && plan[0]) ? gmb_db_speed_create_view(cur, vnb, plan) : GMB_DB_ERR;
+        if (rc != GMB_DB_OK) { push_num_entry(task, -1.0, GMB_BT_NUMBER); return 0; }
+        /* Righe della SELECT interna per la clausola INTO (come PCode e IL). */
+        speed_push_select_rows(task, plan, destName, destSid, destN);
         return 0;
     }
 }
 
 static int gmb_sys_GMB_SYS_SPEED_REFRESH_VIEW(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-{
+    (void)vm; (void)code; (void)argc;
+    {
         gmb_stack_entry_t vn2 = gmb_task_pop(task); char vn2b[128]; vm_entry_str(vn2, vn2b, (int)sizeof(vn2b)); gmb_obj_release(vn2.ref);
-        push_num_entry(task, gmb_db_speed_refresh_view(vn2b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+        int64_t cur2 = gmb_db_current_speed();
+        push_num_entry(task, gmb_db_speed_refresh_view(cur2, vn2b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
 }
 
 static int gmb_sys_GMB_SYS_SPEED_DROP_VIEW(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-{
+    (void)vm; (void)code; (void)argc;
+    {
         gmb_stack_entry_t vn3 = gmb_task_pop(task); char vn3b[128]; vm_entry_str(vn3, vn3b, (int)sizeof(vn3b)); gmb_obj_release(vn3.ref);
-        push_num_entry(task, gmb_db_speed_drop_view(vn3b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+        int64_t cur3 = gmb_db_current_speed();
+        push_num_entry(task, gmb_db_speed_drop_view(cur3, vn3b) == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
 }
@@ -2233,9 +2430,17 @@ static int gmb_sys_GMB_SYS_SPEED_SET_FILTER(gmb_vm_t* vm, gmb_task_t* task, int 
     (void)vm; (void)code;
     /* Stack: condition(top), hasCondition, alias(bottom) */
     gmb_stack_entry_t ce = gmb_task_pop(task);
-    char condb[1024] = "";
-    if (ce.type == 2 && ce.ref) vm_entry_str(ce, condb, (int)sizeof(condb));
-    gmb_obj_release(ce.ref);
+    /* Il testo del filtro si legge DIRETTAMENTE dall'oggetto stringa: un buffer fisso
+     * (1024) troncava la coda del filtro e le ultime condizioni sparivano. */
+    char condb[64] = "";
+    const char* cond = "";
+    if (ce.type == 2 && ce.ref && ce.ref->kind == GMB_OBJ_STRING) {
+        gmb_obj_string_t* cs = (gmb_obj_string_t*)ce.ref;
+        cond = cs->data ? cs->data : "";
+    } else if (ce.type == 2 && ce.ref) {
+        vm_entry_str(ce, condb, (int)sizeof(condb));
+        cond = condb;
+    }
     /* hasCondition: flag booleano, scartato */
     gmb_stack_entry_t hc = gmb_task_pop(task); gmb_obj_release(hc.ref);
     /* alias */
@@ -2252,15 +2457,16 @@ static int gmb_sys_GMB_SYS_SPEED_SET_FILTER(gmb_vm_t* vm, gmb_task_t* task, int 
         if (aliasb[0]) {
             int tid = gmb_db_speed_table_by_alias(aliasb);
             if (tid > 0) {
-                gmb_db_speed_set_filter(h, condb);
+                gmb_db_speed_set_filter(h, cond);
                 /* riposiziona per applicare il filtro subito (stile DBF/ISAM) */
                 gmb_db_speed_go_top(h, tid);
             }
         } else {
-            gmb_db_speed_set_filter(h, condb);
+            gmb_db_speed_set_filter(h, cond);
         }
         rc = GMB_DB_OK;
     }
+    gmb_obj_release(ce.ref); /* DOPO l'uso: cond può puntare ai suoi byte */
     push_num_entry(task, rc == GMB_DB_OK ? 0.0 : -1.0, GMB_BT_NUMBER);
     return 0;
 }
@@ -2302,11 +2508,22 @@ static int gmb_sys_GMB_SYS_SPEED_SETMANY(gmb_vm_t* vm, gmb_task_t* task, int cod
 static int gmb_sys_GMB_SYS_SPEED_CLOSE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     (void)vm; (void)code; (void)argc;
-    /* Stack (compilatore C#): [alias] — alias vuoto/"" = area corrente o tutte.
-     * SPEED condivide UN handle di processo (gmb_db_current_speed): si chiude quello. */
+    /* Stack (compilatore C#): [alias] — "" = area corrente; "DATABASES" = TUTTI.
+     * Chiudere solo l'area corrente lasciava aperti gli altri database e il loro
+     * manifest non veniva mai salvato (RowCount/indici persi). */
     gmb_stack_entry_t a = gmb_task_pop(task);
+    char aliasb[128] = "";
+    vm_entry_str(a, aliasb, (int)sizeof(aliasb));
     gmb_obj_release(a.ref);
-    (void)gmb_db_speed_close(gmb_db_current_speed());
+    if (strcasecmp(aliasb, "DATABASES") == 0) {
+        (void)gmb_db_speed_close_all();
+    } else if (aliasb[0]) {
+        int64_t dbh = gmb_db_speed_db_by_alias(aliasb);
+        if (dbh > 0) (void)gmb_db_speed_close(dbh);
+        else (void)gmb_db_speed_close(gmb_db_current_speed());
+    } else {
+        (void)gmb_db_speed_close(gmb_db_current_speed());
+    }
     push_num_entry(task, 0.0, GMB_BT_NUMBER);
     return 0;
 }
@@ -2365,6 +2582,48 @@ static void gmb_sq_json_esc(char* dst, size_t cap, const char* s)
  * runtime C non ha la SymbolTable. Pop order LIFO, speculare al push del compilatore:
  * SelectCount, [alias,expr]*, OrderCount, [desc,expr]*, Having, GroupCount, [expr]*,
  * Where, JoinRight, JoinLeft, JoinAlias, FromAlias, DestCount, [sid,name]*. */
+/* Esegue il piano e spinge la LISTA di righe per la clausola INTO: ogni riga è un dict
+ * con chiavi "__m<SymbolId>" (i SymbolId del TYPE di destinazione), così il bytecode
+ * copia i valori nello struct UDT. Usato da SPEED SELECT e da SPEED CREATE VIEW. */
+static void speed_push_select_rows(gmb_task_t* task, const char* plan,
+                                  char destName[][64], const int* destSid, int destN)
+{
+    int i;
+    gmb_string_t out;
+    gmb_val_t arr;
+    gmb_list_t rows;
+    gmb_obj_shared_val_t* list;
+    out = gmb_string_alloc("");
+    (void)gmb_db_speed_select(gmb_db_current_speed(), plan, &out);
+    arr = gmb_json_parse(out.data ? out.data : "[]");
+    rows = gmb_val_as_list(arr);
+    list = gmb_shared_list_new();
+    if (list) {
+        gmb_int_t rn = gmb_list_count(rows);
+        for (gmb_int_t ri = 0; ri < rn; ri++) {
+            gmb_val_t rv = gmb_list_get(rows, ri);
+            gmb_obj_shared_val_t* rec;
+            gmb_dict_t rd;
+            if (rv.kind != GMB_TYPE_OBJECT) continue;
+            rec = gmb_shared_dict_new();
+            if (!rec) continue;
+            rd = gmb_val_as_dict(rv);
+            for (i = 0; i < destN; i++) {
+                gmb_val_t v = gmb_dict_get(rd, destName[i]);
+                if (v.kind != GMB_TYPE_NIL) {
+                    char mk[32];
+                    snprintf(mk, sizeof(mk), "__m%d", destSid[i]);
+                    gmb_dict_set(rec->dict, mk, v);
+                }
+            }
+            gmb_list_add(list->list, gmb_make_val_obj((gmb_obj_t*)rec));
+        }
+    }
+    gmb_string_free(&out);
+    if (list) push_ref_entry(task, (gmb_obj_t*)list, GMB_BT_OBJECT);
+    else push_nil(task);
+}
+
 static int gmb_sys_GMB_SYS_SPEED_SELECT(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     (void)vm; (void)code; (void)argc;
@@ -2476,37 +2735,10 @@ static int gmb_sys_GMB_SYS_SPEED_SELECT(gmb_vm_t* vm, gmb_task_t* task, int code
     }
     pl += (size_t)snprintf(plan + pl, sizeof(plan) - pl, "]}");
 
-    out = gmb_string_alloc("");
-    (void)gmb_db_speed_select(gmb_db_current_speed(), plan, &out);
-    arr = gmb_json_parse(out.data ? out.data : "[]");
-    rows = gmb_val_as_list(arr);
-    list = gmb_shared_list_new();
-    if (list) {
-        gmb_int_t rn = gmb_list_count(rows);
-        for (gmb_int_t ri = 0; ri < rn; ri++) {
-            gmb_val_t rv = gmb_list_get(rows, ri);
-            gmb_obj_shared_val_t* rec;
-            gmb_dict_t rd;
-            if (rv.kind != GMB_TYPE_OBJECT) continue;
-            rec = gmb_shared_dict_new();
-            if (!rec) continue;
-            rd = gmb_val_as_dict(rv);
-            for (i = 0; i < destN; i++) {
-                gmb_val_t v = gmb_dict_get(rd, destName[i]);
-                if (v.kind != GMB_TYPE_NIL) {
-                    char mk[32];
-                    snprintf(mk, sizeof(mk), "__m%d", destSid[i]);
-                    gmb_dict_set(rec->dict, mk, v);
-                }
-            }
-            gmb_list_add(list->list, gmb_make_val_obj((gmb_obj_t*)rec));
-        }
-    }
-    gmb_string_free(&out);
-    if (list) push_ref_entry(task, (gmb_obj_t*)list, GMB_BT_OBJECT);
-    else push_nil(task);
+    speed_push_select_rows(task, plan, destName, destSid, destN);
     return 0;
 }
+
 
 /* Tabella GMB_IMPL: {label GMB_SYS_*, handler}. Il valore numerico è il #define
  * di gmb_db.h; il lookup per codice. Conteggio: sizeof(gmb_sys_impl)/sizeof. */
@@ -2645,6 +2877,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_ISAM_CLOSE, gmb_sys_GMB_SYS_ISAM_CLOSE },
     { GMB_SYS_ISAM_CREATE_INDEX, gmb_sys_GMB_SYS_ISAM_CREATE_INDEX },
     { GMB_SYS_ISAM_SORT_TO, gmb_sys_GMB_SYS_ISAM_SORT_TO },
+    { GMB_SYS_ISAM_BACKUP, gmb_sys_GMB_SYS_ISAM_BACKUP },
     { GMB_SYS_ISAM_INFO, gmb_sys_GMB_SYS_ISAM_INFO },
     { GMB_SYS_DBF_USE, gmb_sys_GMB_SYS_DBF_USE },
     { GMB_SYS_DBF_CREATE_TABLE, gmb_sys_GMB_SYS_DBF_CREATE_TABLE },
@@ -2716,6 +2949,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_SPEED_SET_ORDER, gmb_sys_GMB_SYS_SPEED_SET_ORDER },
     { GMB_SYS_SPEED_DELETE_RECORD, gmb_sys_GMB_SYS_SPEED_DELETE_RECORD },
     { GMB_SYS_SPEED_SET_RELATION, gmb_sys_GMB_SYS_SPEED_SET_RELATION },
+    { GMB_SYS_SPEED_OPEN, gmb_sys_GMB_SYS_SPEED_OPEN },
     { GMB_SYS_SPEED_CREATE_VIEW, gmb_sys_GMB_SYS_SPEED_CREATE_VIEW },
     { GMB_SYS_SPEED_REFRESH_VIEW, gmb_sys_GMB_SYS_SPEED_REFRESH_VIEW },
     { GMB_SYS_SPEED_DROP_VIEW, gmb_sys_GMB_SYS_SPEED_DROP_VIEW },

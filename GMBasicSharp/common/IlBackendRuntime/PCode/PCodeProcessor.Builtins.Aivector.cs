@@ -33,25 +33,6 @@ internal sealed partial class PCodeProcessor
         BuiltInFunction.AIVECTORRERANK,
         // GenTest (2026-09-15)
         BuiltInFunction.AIVECTORGENTEST,
-        // RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione (R2).
-        BuiltInFunction.VECTORDBPRECISIONAT,
-        BuiltInFunction.VECTORDBRECALLAT,
-        BuiltInFunction.VECTORDBMRR,
-        BuiltInFunction.VECTORDBNDCGAT,
-        BuiltInFunction.VECTORDBFAITHFULNESS,
-        BuiltInFunction.VECTORDBRELEVANCE,
-        BuiltInFunction.VECTORDBHALLUCINATION,
-        BuiltInFunction.VECTORDBCOMPLETENESS,
-        // RAG eval avanzato (2026-09-15): diagnostica/calibrazione/drift/A-B test.
-        BuiltInFunction.VECTORDBDIAGNOSE,
-        BuiltInFunction.VECTORDBDIAGNOSEREPORT,
-        BuiltInFunction.VECTORDBCALIBRATE,
-        BuiltInFunction.VECTORDBEVALGATE,
-        BuiltInFunction.VECTORDBEVALDIFF,
-        BuiltInFunction.VECTORDBBASELINE,
-        BuiltInFunction.VECTORDBDRIFT,
-        BuiltInFunction.VECTORDBABTEST,
-        BuiltInFunction.VECTORDBCOMPARE,
         // Self-Consistency / Semantic Entropy (2026-09-14): i 3 func_code (3538-3540) avevano
         // l'handler in AIVECTORDispatch ma NON erano nel set di routing → su PCode il dispatch
         // cadeva nel default "builtin non implementato" e il programma falliva (IL invece
@@ -191,43 +172,6 @@ internal sealed partial class PCodeProcessor
                                     ArgOr(args, 1)?.ToString() ?? "",
                                     ArgOr(args, 2)?.ToString() ?? "");
         },
-        // RAG eval (2026-09-14): metriche retrieval (R1) + giudizi generazione (R2) — pure math,
-        // nessun park. Canone = stesse formule di IlRuntime (delega).
-        [BuiltInFunction.VECTORDBPRECISIONAT] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbPrecisionAt(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? "", args.Length > 2 ? SafeDouble(ArgOr(args, 2)) : 0),
-        [BuiltInFunction.VECTORDBRECALLAT] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbRecallAt(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? "", args.Length > 2 ? SafeDouble(ArgOr(args, 2)) : 0),
-        [BuiltInFunction.VECTORDBMRR] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbMrr(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBNDCGAT] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbNdcgAt(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? "", args.Length > 2 ? SafeDouble(ArgOr(args, 2)) : 0),
-        [BuiltInFunction.VECTORDBFAITHFULNESS] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbFaithfulness(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBRELEVANCE] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbRelevance(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBHALLUCINATION] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbHallucination(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBCOMPLETENESS] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbCompleteness(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        // RAG eval avanzato (2026-09-15): diagnostica/calibrazione/drift/A-B test.
-        [BuiltInFunction.VECTORDBDIAGNOSE] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbDiagResultJson(ArgOr(args, 0)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBDIAGNOSEREPORT] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbDiagReport(),
-        [BuiltInFunction.VECTORDBCALIBRATE] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbCalibrate(ArgOr(args, 0)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBEVALGATE] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbEvalGate(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBEVALDIFF] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbEvalDiff(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBBASELINE] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbBaseline(ArgOr(args, 0)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBDRIFT] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbDrift(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBABTEST] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbAbTest(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? ""),
-        [BuiltInFunction.VECTORDBCOMPARE] = (task, args) =>
-            Basic.IlBackend.IlRuntime.VectorDbCompare(ArgOr(args, 0)?.ToString() ?? ""),
         // Self-Consistency / Semantic Entropy (2026-09-14) — AI namespace
         [BuiltInFunction.AICONSISTENCY] = (task, args) => {
             string prompt = ArgOr(args, 0)?.ToString() ?? "";

@@ -398,13 +398,7 @@ public sealed partial class IlProgramCompiler
     private void EmitNoArgBuiltinCall(BuiltinFunctionCallExpr expr, MethodInfo method)
     { if (expr.Args.Length != 0) throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} non accetta argomenti."); _il.Emit(OpCodes.Call, method); }
 
-    private void EmitJoySingleArgCall(BuiltinFunctionCallExpr expr, MethodInfo method)
-    {
-        if (expr.Args.Length != 1)
-            throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} richiede 1 argomento (port).");
-        EmitInt32Argument(expr.Args[0]);
-        _il.Emit(OpCodes.Call, method);
-    }    private void EmitInt16TernaryBuiltinCall(BuiltinFunctionCallExpr expr, MethodInfo method)
+    private void EmitInt16TernaryBuiltinCall(BuiltinFunctionCallExpr expr, MethodInfo method)
     { if (expr.Args.Length != 3) throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} richiede 3 argomenti."); foreach (var arg in expr.Args) EmitInt16Argument(arg); _il.Emit(OpCodes.Call, method); }
     private void EmitInt16Argument(Expr expr)
     { EmitExpression(expr); var type = NormalizeInferredType(InferType(expr)); IlConversion.EmitConvert(_il, _types, type, DataTypeMapper.Map(type, _types, _classTypes), _types.Int16); }

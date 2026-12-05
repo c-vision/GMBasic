@@ -822,7 +822,7 @@ internal sealed partial class PCodeProcessor
         return _dataSession.CurrentArea;
     }
 
-    private Basic.ISAM.Engine? ResolveIsamEngine(PCodeTask task, object? fileRef)
+    private Basic.ISAM.NativeIsamEngine? ResolveIsamEngine(PCodeTask task, object? fileRef)
     {
         var area = ResolveAreaNum(task, fileRef, task.CurrentIsamArea);
         var wa = area > 0 ? _dataSession.GetWorkArea(area) : null;
@@ -832,9 +832,9 @@ internal sealed partial class PCodeProcessor
     /// <summary>Tutti i motori ISAM attualmente aperti in una qualsiasi work area (deduplicati),
     /// usati da BEGIN TRANSACTION/COMMIT/ROLLBACK non qualificati per operare su tutte le
     /// aree ISAM aperte (nessun alias in questa sintassi legacy).</summary>
-    private IEnumerable<Basic.ISAM.Engine> GetOpenIsamEngines()
+    private IEnumerable<Basic.ISAM.NativeIsamEngine> GetOpenIsamEngines()
     {
-        var seen = new HashSet<Basic.ISAM.Engine>();
+        var seen = new HashSet<Basic.ISAM.NativeIsamEngine>();
         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
         {
             var engine = (_dataSession.GetWorkArea(a)?.Driver as Basic.Databases.Rdd.IsamDriver)?._engine;
@@ -980,102 +980,32 @@ internal sealed partial class PCodeProcessor
     }
 
     // ── SPEED helpers ──
+    /// <summary>`SPEED.INFO/VALIDATE(<alias>)`: risolve il Database SPEED dell'area (alias di
+    /// work-area da `SPEED USE`); l'alias del DATABASE (`SPEED OPEN … ALIAS G`) non è una
+    /// work-area → fallback all'area CORRENTE, come IL e C99Native.</summary>
     private Basic.Databases.Speed.Database? ResolveSpeedDatabase(PCodeTask task, object? fileRef)
     {
         var area = ResolveAreaNum(task, fileRef, task.CurrentDbfArea);
         var wa = area > 0 ? _dataSession.GetWorkArea(area) : null;
         var db = (wa?.Driver as Basic.Databases.Rdd.SpeedDriver)?._db;
         if (db != null) return db;
-        /* Alias non risolto: `SPEED.VALIDATE/INFO("G")` passa l'alias del DATABASE
-         * (`SPEED OPEN … ALIAS G`), che NON è un alias di work-area (FindAlias lo ignora)
-         * → area 0 e valore vuoto/0. Fallback alla work-area CORRENTE (dove SPEED.USE ha
-         * legato il driver), come IL (DbDriverFor(null)) e C99Native (gmb_db_current_speed). */
         var cur = _dataSession.CurrentArea;
         wa = cur > 0 ? _dataSession.GetWorkArea(cur) : null;
         return (wa?.Driver as Basic.Databases.Rdd.SpeedDriver)?._db;
     }
 
-    // ── SPEED helpers ──
+    // Formato dei record, chiavi e conversione valore→chiave vivono in UNA sola
+    // implementazione condivisa (Basic.Databases.Speed.SpeedRecordJson), la stessa usata
+    // dal driver RDD: prima questo file aveva una copia del serializzatore JSON.
     private static Dictionary<string, object?> BytesToSpeedRecord(byte[] bytes)
-    {
-        // Deserializzazione: dict codificato JSON. Deserialize<Dictionary<string, object?>> lascia
-        // ogni valore come System.Text.Json.JsonElement grezzo (comportamento di default di
-        // System.Text.Json per proprietà tipizzate `object`): né SpeedEvaluateExpr né SpeedCompare
-        // riconoscono JsonElement nei loro pattern match su string/bool/double, quindi OGNI
-        // confronto (WHERE/JOIN/GROUP BY/HAVING/ORDER BY/SET FILTER) cadeva nel fallback
-        // ToString()-vs-ToString() di SpeedCompare — che per coincidenza produce lo stesso testo
-        // per bool/interi semplici (es. "True"/"3") mascherando il problema, ma fallisce silenziosamente
-        // per stringhe a lunghezza fissa (es. "Roma" letterale vs "Roma                " dal campo
-        // STRING*20, mai uguali). Va quindi "srotolato" esplicitamente nei tipi CLR nativi.
-        try
-        {
-            var json = System.Text.Encoding.UTF8.GetString(bytes);
-            using var doc = System.Text.Json.JsonDocument.Parse(json);
-            var dict = new Dictionary<string, object?>();
-            foreach (var prop in doc.RootElement.EnumerateObject())
-                dict[prop.Name] = SpeedUnwrapJsonElement(prop.Value);
-            return dict;
-        }
-        catch { return new Dictionary<string, object?> { ["__raw__"] = bytes }; }
-    }
-
-    private static object? SpeedUnwrapJsonElement(System.Text.Json.JsonElement el)
-    {
-        switch (el.ValueKind)
-        {
-            // TrimEnd('\0', ' ') come RecordMarshaller.cs (DBF/ISAM): i campi STRING*N a
-            // lunghezza fissa arrivano qui già riempiti di spazi dall'assegnazione BASIC
-            // (vedi STRING*N padding), quindi un confronto contro un letterale non-riempito
-            // (es. WHERE Citta = "Roma") fallirebbe sempre senza normalizzare il padding qui.
-            case System.Text.Json.JsonValueKind.String: return el.GetString()?.TrimEnd('\0', ' ');
-            case System.Text.Json.JsonValueKind.Number: return el.GetDouble();
-            case System.Text.Json.JsonValueKind.True: return true;
-            case System.Text.Json.JsonValueKind.False: return false;
-            case System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined: return null;
-            case System.Text.Json.JsonValueKind.Object:
-            {
-                var d = new Dictionary<string, object?>();
-                foreach (var p in el.EnumerateObject()) d[p.Name] = SpeedUnwrapJsonElement(p.Value);
-                return d;
-            }
-            case System.Text.Json.JsonValueKind.Array:
-                return el.EnumerateArray().Select(SpeedUnwrapJsonElement).ToList();
-            default: return null;
-        }
-    }
+        => Basic.Databases.Speed.SpeedRecordJson.FromBytes(bytes);
 
     private static byte[] SpeedRecordToBytes(System.Collections.IDictionary dict)
-    {
-        var d = new Dictionary<string, object?>();
-        foreach (System.Collections.DictionaryEntry kv in dict)
-            d[kv.Key.ToString()!] = kv.Value;
-        return System.Text.Encoding.UTF8.GetBytes(
-            System.Text.Json.JsonSerializer.Serialize(d));
-    }
+        => Basic.Databases.Speed.SpeedRecordJson.ToBytes(
+               Basic.Databases.Speed.SpeedRecordJson.FromDictionary(dict));
 
     private static byte[] SpeedValueToBytes(object? v)
-    {
-        if (v == null) return Array.Empty<byte>();
-        if (v is string s) return System.Text.Encoding.UTF8.GetBytes(s);
-        if (v is double d) return SpeedSortableDoubleBytes(d);
-        if (v is int i) return SpeedSortableDoubleBytes(i);
-        if (v is long l) return SpeedSortableDoubleBytes(l);
-        return System.Text.Encoding.UTF8.GetBytes(v.ToString() ?? "");
-    }
-
-    // Le chiavi SPEED sono ordinate dal motore di storage tramite confronto lessicografico
-    // (byte-a-byte) dei loro byte grezzi (vedi ByteArrayComparer). I byte little-endian di
-    // BitConverter.GetBytes(double) NON preservano l'ordinamento numerico sotto confronto
-    // lessicografico: serve una codifica order-preserving (big-endian, con inversione bit
-    // per i valori negativi/positivi secondo lo schema standard per double IEEE754).
-    private static byte[] SpeedSortableDoubleBytes(double d)
-    {
-        var bits = BitConverter.DoubleToInt64Bits(d);
-        bits = bits >= 0 ? bits ^ long.MinValue : ~bits;
-        var bytes = BitConverter.GetBytes(bits);
-        if (BitConverter.IsLittleEndian) Array.Reverse(bytes);
-        return bytes;
-    }
+        => Basic.Databases.Speed.SpeedRecordJson.KeyBytes(v);
 
     /// <summary>
     /// Converte un valore runtime (array, ListWrapper, stringa, ecc.) in un IEnumerator — stessa

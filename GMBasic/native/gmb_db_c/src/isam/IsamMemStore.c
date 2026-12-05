@@ -237,7 +237,15 @@
 #endif
 
 #define ISAM_MEM_MAX 32
-#define ISAM_MEM_DIR "native/gmb_db_c/build"
+/* Directory dei backing file delle tabelle MEM: era "native/gmb_db_c/build", un path
+ * RELATIVO alla CWD: fuori dal checkout (programmi compilati, test runner) la mkdir
+ * falliva e ISAM OPEN "MEM:..." non funzionava. Ora è una directory assoluta di sistema,
+ * creata al primo uso; i file sono temporanei e sovrascritti alla creazione della tabella. */
+#if defined(_WIN32)
+#define ISAM_MEM_DIR "gmb_isam_mem"
+#else
+#define ISAM_MEM_DIR "/tmp/gmb_isam_mem"
+#endif
 
 typedef struct IsamMemSlot {
     char key[256];

@@ -254,6 +254,14 @@ typedef struct {
      * proprietà del driver (vive per tutta l'emissione). Indice 0 = riga 1, la stessa
      * numerazione dei `#line` e di `gmb_trace_line`. NULL = non incorporare il blob. */
     const char* src_text;
+    /* SPEED: campo chiave PRIMARIA per alias, dichiarato in `SPEED USE ... INDEXED BY <campo>`.
+     * La PUT/la DELETE ricavano la chiave dal record: senza questa mappa usavano il PRIMO
+     * campo del TYPE, mentre IL/PCode usano il campo di INDEXED BY — per una tabella come
+     * `Ordine(Id_Cliente, Id_Ordine) INDEXED BY Id_Ordine` la gamba C scriveva con chiave
+     * Id_Cliente e DUE ordini dello stesso cliente si sovrascrivevano. */
+    int sp_pk_n;
+    char sp_pk_alias[32][48];
+    char sp_pk_field[32][48];
 } ctx_t;
 
 #endif /* GMB_C99_EMIT_CTX_H */

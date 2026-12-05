@@ -3770,6 +3770,15 @@ public static partial class Linker
             for (var i = 0; i < argsCount; i++)
             {
                 var arg = uce.Arguments[i];
+                /* Un argomento VARIABILE di una chiamata qualificata (`NS.FUNC(v)`) può arrivare
+                 * con ScopeId=-1: il parser non lo timbra nel ramo della qualifica. La
+                 * risoluzione per nome del linker partirebbe dallo scope -1 (globale) e
+                 * pescherebbe la prima variabile omonima — spesso il LOCALE di un'ALTRA
+                 * procedura: `VECTORDB.EVALDIFF(base$, curr$)` in una SUB riceveva i valori
+                 * della SUB precedente che dichiarava `base$` (parità 4 gambe VECTORDB).
+                 * Si eredita lo scope della CHIAMATA, esattamente come per la forma nuda. */
+                if (arg is VariableExpr veArg && veArg.ScopeId < 0 && uce.ScopeId >= 0)
+                    arg = veArg with { ScopeId = uce.ScopeId };
                 var param = resolvedProc.Parameters[i];
 
                 if (param.Flags.HasFlag(SymbolFlags.IsByRef) && arg is VariableExpr { SymbolId: < 0 } ve)

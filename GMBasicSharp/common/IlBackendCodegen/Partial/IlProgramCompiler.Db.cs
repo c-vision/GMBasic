@@ -197,7 +197,11 @@ public sealed partial class IlProgramCompiler
                 else
                 {
                     var exprText = CleanQueryExprText(f.Expression);
-                    fields.Add((exprText, f.Alias?.Lexeme ?? exprText));
+                    // Alias implicito = NOME SEMPLICE (`T.ID` -> `ID`): con l'espressione
+                    // qualificata il mapping per NOME verso i campi del TYPE di destinazione
+                    // (SpeedRowsToArrays: DestFields -> dict della riga) non trovava nulla e
+                    // `SPEED SELECT T.ID INTO arr() OF Tipo` lasciava i campi a 0.
+                    fields.Add((exprText, f.Alias?.Lexeme ?? SpeedPlanText.PlainName(f.Expression)));
                 }
             }
         }
@@ -230,6 +234,11 @@ public sealed partial class IlProgramCompiler
                 .Append(']');
         }
         sb.Append(",\"DestFields\":[").Append(string.Join(",", destFields.Select(df => System.Text.Json.JsonSerializer.Serialize(df)))).Append(']');
+        // Tipi dei campi di destinazione: il risultato arriva dal motore C come JSON, quindi
+        // va riportato ai tipi CLR che lo struct UDT si aspetta (`long` per LONG, `decimal` per
+        // CURRENCY, `bool` per BIT, …). Vedi IlRuntime.SpeedSelect.
+        var destTypes = destUdt?.Fields.Select(f => IsamTypeCode(f.DataType)).ToList() ?? [];
+        sb.Append(",\"DestTypes\":[").Append(string.Join(",", destTypes.Select(dt => System.Text.Json.JsonSerializer.Serialize(dt)))).Append(']');
         sb.Append('}');
         return sb.ToString();
     }
@@ -291,9 +300,27 @@ public sealed partial class IlProgramCompiler
     /// ("100.00 USD @ 0.95") → importo × tasso (il motore bilancia in valuta base).</summary>
     private void EmitLedgerAliasArg(Expr handle)
     {
+        /* Un HANDLE NUMERICO (`LEDGER ADD h ...`, h AS LONG/INTEGER) va passato come
+         * VALORE, non come nome della variabile: `LedgerHandleFor` riconosce la stringa
+         * numerica e usa direttamente l'handle C (niente _ledgerHandles). Prima emetteva
+         * il lexeme "h", che non era né un alias registrato né un handle → ADD/EDIT/...
+         * fallivano (0) quando OPEN era FFI. Gli alias STRINGA restano per nome. */
         if (handle is VariableExpr lvVe)
-            _il.Emit(OpCodes.Ldstr, lvVe.NameCleaned.Lexeme);
-        else EmitStringArg(handle);
+        {
+            var ht = NormalizeInferredType(InferType(handle));
+            if (IlConversion.IsNumeric(ht))
+            {
+                EmitExpression(handle);
+                EmitConvertToString(ht);
+            }
+            else _il.Emit(OpCodes.Ldstr, lvVe.NameCleaned.Lexeme);
+        }
+        else
+        {
+            var ht = NormalizeInferredType(InferType(handle));
+            if (IlConversion.IsNumeric(ht)) { EmitExpression(handle); EmitConvertToString(ht); }
+            else EmitStringArg(handle);
+        }
     }
 
 }

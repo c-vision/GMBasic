@@ -10,7 +10,7 @@ PRINT ""
 PRINT "Joysticks found:"
 DIM i% = 0
 WHILE i% < PORTS()
-    PRINT "  Port" + STR$(i%) + ": '" + NAME$(i%) + "'"
+    PRINT "  Port" + STR$(i%) + ": '" + JOY.NAME(i%) + "'"
     i% = i% + 1
 WEND
 

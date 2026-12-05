@@ -3016,13 +3016,26 @@ char* gmb_net_http_get(const char* url)
 
 /* Client HTTP semplificato (GET/POST/PUT/DELETE) → body (malloc) o NULL su errore.
    Fonte unica per C99/C99Native/VM-C (§0bis). */
-char* gmb_net_http_body(const char* method, const char* url, const char* body)
+char* gmb_net_http_body_ct(const char* method, const char* url, const char* body,
+                           const char* content_type)
 {
     gmb_net_http_options_t opts;
     memset(&opts, 0, sizeof(opts));
     opts.method = (method && *method) ? method : "GET";
     opts.timeout_ms = 15000;
     if (body && *body) { opts.body = body; opts.body_len = strlen(body); }
+    /* Content-Type esplicito (HTTP.POST/PUT): header custom, come il client managed.
+     * Senza, curl non aggiunge alcun Content-Type al corpo. */
+    const char* hnames[1];
+    const char* hvalues[1];
+    if (content_type && *content_type)
+    {
+        hnames[0] = "Content-Type";
+        hvalues[0] = content_type;
+        opts.header_names = hnames;
+        opts.header_values = hvalues;
+        opts.header_count = 1;
+    }
     int status = 0;
     char* rb = NULL;
     size_t rl = 0;
@@ -3039,11 +3052,22 @@ char* gmb_net_http_body(const char* method, const char* url, const char* body)
     free(rh);
     return rb;
 }
+
+char* gmb_net_http_body(const char* method, const char* url, const char* body)
+{
+    return gmb_net_http_body_ct(method, url, body, NULL);
+}
 #else
 char* gmb_net_http_get(const char* url)
 {
     /* fallback: nessuna libcurl — HTTP GET minimale via socket (non implementato) */
     (void)url;
+    return NULL;
+}
+char* gmb_net_http_body_ct(const char* method, const char* url, const char* body,
+                           const char* content_type)
+{
+    (void)method; (void)url; (void)body; (void)content_type;
     return NULL;
 }
 char* gmb_net_http_body(const char* method, const char* url, const char* body)

@@ -4,7 +4,7 @@
 
 /* ==== GMB-STDLIB-AUDIT-BEGIN ====
  * FILE: Ledger — namespace 'LEDGER'
- * 17 funzioni | 0 comandi | 1 tipi | 0 costanti
+ * 17 funzioni FFI in ledger.inc | 0 comandi | 1 tipi | 0 costanti
  *
  * FUNZIONI (17):
  *   ACCOUNTS
@@ -84,111 +84,9 @@ public sealed partial class StdLib
 
         // --- 3. Definisce le FUNZIONI NATIVE per la sintassi a espressione ---
         // Queste definizioni permettono di usare i comandi sul lato destro di un'assegnazione.
-        var procedures = new ProcedureDefinition[]
-        {
-            // --- Funzioni che restituiscono un valore scalare ---
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Open, "OPEN"),
-                [new Parameter(-1, T(TokenKind.Identifier, "filePath"), new StringType(), noFlags, null, false)],
-                new IntegerType(), TokenKind.Open),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Add, "ADD"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "date"), new DateType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "description"), new StringType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "postings"),
-                    new DictType(new StringType(), new CurrencyType()), noFlags, null, false)
-            ], new IntegerType(), TokenKind.Add),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Edit, "EDIT"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "transactionId"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "date"), new DateType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "description"), new StringType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "postings"),
-                    new DictType(new StringType(), new CurrencyType()), noFlags, null, false)
-            ], new IntegerType(), TokenKind.Edit),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Validate, "VALIDATE"),
-                [new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false)],
-                new BitType(), TokenKind.Validate),
-
-            // --- Funzioni che restituiscono collezioni (ARRAY) ---
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Register, "REGISTER"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "query"), new StringType(), optionalFlag, null, false)
-            ], new ArrayType(new JsonType()), TokenKind.Register),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Balance, "BALANCE"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "query"), new StringType(), optionalFlag, null, false)
-            ], new ArrayType(new JsonType()), TokenKind.Balance),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Get, "GET"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "transactionId"), new IntegerType(), optionalFlag, null, false)
-            ], new ArrayType(new JsonType()), TokenKind.Get),
-
-            // --- Funzioni cursore (pattern DBF/ISAM): LEDGER.EOF(h), LEDGER.BOF(h), ecc. ---
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Eof, "EOF"),
-                [new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false)],
-                new BitType(), TokenKind.Eof),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Bof, "BOF"),
-                [new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false)],
-                new BitType(), TokenKind.Bof),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Recno, "RECNO"),
-                [new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false)],
-                new LongType(), TokenKind.Recno),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Found, "FOUND"),
-                [new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false)],
-                new BitType(), TokenKind.Found),
-
-            // --- Conteggio record (pattern DBF.RECCOUNT/LASTREC): LEDGER.COUNT(h) /
-            //     LEDGER.LASTREC(h) → numero di transazioni del libro. ---
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Count, "COUNT"),
-                [new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false)],
-                new LongType(), TokenKind.Count),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Lastrec, "LASTREC"),
-                [new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false)],
-                new LongType(), TokenKind.Lastrec),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Accounts, "ACCOUNTS"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "rootAccount"), new StringType(), optionalFlag, null, false)
-            ], new ArrayType(new StringType()), TokenKind.Accounts),
-
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Variance, "VARIANCE"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "account"), new StringType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "period"), new StringType(), noFlags, null, false)
-            ], new DoubleType(), TokenKind.Variance),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Plot, "PLOT"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "query"), new StringType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "chartType"), new StringType(), noFlags, null, false)
-            ], new IntegerType(), TokenKind.Plot),
-
-            new NativeProcedureDefinition(-1, publicFuncFlag, T(TokenKind.Import, "IMPORT"),
-            [
-                new Parameter(-1, T(TokenKind.Identifier, "handle"), new IntegerType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "csvPath"), new StringType(), noFlags, null, false),
-                new Parameter(-1, T(TokenKind.Identifier, "mappingRules"), new StringType(), noFlags, null, false)
-            ], new IntegerType(), TokenKind.Import)
-        };
-
-        RegisterBuiltinNamespace(namespaceName, procedures, types);
+        // 17 funzioni FFI in shared/include/ledger.inc (libgmb_db, ofx_ledger_*).
+        // Restano qui il tipo LEDGERENTRY e i comandi legacy (stessa dylib); i
+        // comandi con handle numerico usano il valore, non _ledgerHandles.
+        RegisterBuiltinNamespace(namespaceName, new ProcedureDefinition[0], types);
     }
 }

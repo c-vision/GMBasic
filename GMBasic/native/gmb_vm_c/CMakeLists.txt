@@ -154,7 +154,7 @@ target_include_directories(gmb_vm PUBLIC ${GMB_FFI_INCLUDE_DIR})
 # 3D (WORLD/SCENE): il motore non è più nell'archivio statico di gmb_runtime ma SOLO
 # nella dylib `gmb_3d` (istanza unica, condivisa da comandi e FFI). La VM la linka come
 # dipendenza dinamica; l'rpath (GMB_LIBS_OUT) la risolve.
-target_link_libraries(gmb_vm PUBLIC pthread gmb_runtime gmb_3d gmb_doc gmb_agent_runtime gmbllm_core ${GMB_FFI_LIBRARY} ${CMAKE_DL_LIBS})
+target_link_libraries(gmb_vm PUBLIC pthread gmb_runtime_core_shared gmb_3d gmb_doc gmb_agent_runtime gmbllm_core ${GMB_FFI_LIBRARY} ${CMAKE_DL_LIBS})
 target_include_directories(gmb_vm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_bytecode/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_compiler_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_compiler_c/frontend/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_doc_c/include ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_torch/include ${LLMENV}/LLMEngine/include ${LLMENV}/LLMEngine/mlx ${LLMENV}/LLMEngine/Options ${LLMENV}/LLMEngine/plugin ${LLMENV}/LLMEngine/moe/include ${CMAKE_CURRENT_SOURCE_DIR}/../../gmbllm/include ${CMAKE_CURRENT_SOURCE_DIR}/../../gmbllm/include/quant ${LLMENV}/LLMToken/include ${LLMENV}/LLMCodec/include ${LLMENV}/LLMDesc)
 
 # Database su file (DBF/ISAM/SPEED/Ledger/Clipper RDD) via gmb_db: SEMPRE presente.
@@ -163,7 +163,10 @@ target_include_directories(gmb_vm PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CUR
 add_subdirectory(${CMAKE_CURRENT_SOURCE_DIR}/../gmb_db_c gmb_db_c_build)
 target_compile_definitions(gmb_vm PRIVATE GMB_NATIVE_DB)
 target_include_directories(gmb_vm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_db_c/include)
-target_link_libraries(gmb_vm PRIVATE gmb_db)
+# DB: UNA sola istanza per processo. La VM e le dylib FFI linkano la SHARED
+# `libgmb_db` (stessa dylib caricata da NativeDb/NativeLedger), non l'archivio
+# statico: comandi e funzioni FFI vedono lo stesso stato DB.
+target_link_libraries(gmb_vm PRIVATE gmb_db_shared)
 target_include_directories(gmb_vm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/graphics/include ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/math/include ${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/compute/include)
 
 # ── Valutatore a runtime come libreria CONDIVISA (libgmb_eval) ──────────────
@@ -173,10 +176,26 @@ add_library(gmb_eval SHARED gmb_eval_lib.c)
 target_include_directories(gmb_eval PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
-target_link_libraries(gmb_eval PRIVATE gmb_vm gmb_runtime gmb_compiler_c pthread ${CMAKE_DL_LIBS})
+target_link_libraries(gmb_eval PRIVATE gmb_vm gmb_compiler_c pthread ${CMAKE_DL_LIBS})
 set_target_properties(gmb_eval PROPERTIES
     OUTPUT_NAME gmb_eval
     C_VISIBILITY_PRESET default)
+if(NOT WIN32)
+    # libgmb_eval è caricata ON DEMAND con dlopen (filtri/query DBF e SPEED, programmi
+    # C99Native): il suo rpath deve essere RILOCABILE. Con l'rpath assoluto cucito dal
+    # builder, `@rpath/libgmb_3d.dylib` finiva nella cartella di un ALTRO checkout e la
+    # dlopen falliva con "Symbol not found" → OGNI espressione valutata a nil, in silenzio
+    # (SELECT e SET FILTER restituivano nulli su IL/C99Native). `@loader_path` fa risolvere
+    # le dipendenze accanto alla dylib (cache utente o build/libs), che sono lo stesso build.
+    if(APPLE)
+        set(_eval_origin "@loader_path")
+    else()
+        set(_eval_origin "$ORIGIN")
+    endif()
+    set_target_properties(gmb_eval PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE
+        INSTALL_RPATH "${_eval_origin};${_eval_origin}/libs/${GMB_RID};${_eval_origin}/../../build/libs/${GMB_RID};${_eval_origin}/../../../build/libs/${GMB_RID};${_eval_origin}/gmb_runtime_c_build/llmtoken_build")
+endif()
 if(APPLE)
     target_link_options(gmb_eval PRIVATE "LINKER:-u,_gmb_builtin_ext_anchor")
 endif()
@@ -190,11 +209,19 @@ add_library(gmb_bsp SHARED
     gmb_bsp_pinvoke.c
     gmb_cua_ffi.c
     gmb_brains_ffi.c
+    gmb_vecdb_ffi.c
+    gmb_torch_ffi.c
+    gmb_clock_ffi.c
+    gmb_doc_ffi.c
+    gmb_md_ffi.c
+    gmb_http_ffi.c
+    gmb_joy_ffi.c
+    gmb_asr_ffi.c
 )
 target_include_directories(gmb_bsp PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
-target_link_libraries(gmb_bsp PRIVATE gmb_vm gmb_runtime pthread ${CMAKE_DL_LIBS})
+target_link_libraries(gmb_bsp PRIVATE gmb_vm pthread ${CMAKE_DL_LIBS})
 # Il runtime (gmb_verify.c/gmb_observe_test.c) referenzia il compilatore C
 # (gmb_compile_bas_file): come per gmb_vm_host, va linkato anche qui.
 if(GMB_VM_LINK_COMPILER)
@@ -202,6 +229,9 @@ if(GMB_VM_LINK_COMPILER)
 endif()
 set_target_properties(gmb_bsp PROPERTIES
     OUTPUT_NAME gmb_bsp
+    # La dylib FFI va dove il loader la cerca (`GMBasic/build/libs/<rid>`), accanto alla
+    # runtime core condivisa: così il runner non deve copiarla a mano.
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}"
     C_VISIBILITY_PRESET default)
 # Il registro dei builtin di dominio si registra via constructor in una static lib:
 # con -dead_strip serve un riferimento esplicito (stesso ancoraggio di gmb_vm_host).
@@ -215,7 +245,7 @@ endif()
 add_executable(gmb_vm_host
     gmb_vm_host.c
 )
-target_link_libraries(gmb_vm_host PRIVATE gmb_vm gmb_runtime pthread)
+target_link_libraries(gmb_vm_host PRIVATE gmb_vm pthread)
 if(GMB_VM_LINK_COMPILER)
     target_link_libraries(gmb_vm_host PRIVATE gmb_compiler_c)
 endif()
@@ -233,6 +263,12 @@ endif()
 # l'rpath portava `/Users/<nome>/.gmbasic/libs/<rid>` e `…/gmb_runtime_c_build/llmtoken_build`:
 # copiato in un bundle non partiva. Vedi gmb_exe_relocatable (native/cmake/GmbRid.cmake).
 include(${CMAKE_CURRENT_SOURCE_DIR}/../cmake/GmbRid.cmake)
+# `GMB_LIBS_OUT` è definita da GmbRid.cmake (incluso DOPO i target): il property su
+# gmb_bsp va (ri)applicato qui, altrimenti resta la directory di build e il loader FFI
+# non la trova in build/libs/<rid>.
+if(TARGET gmb_bsp)
+    set_target_properties(gmb_bsp PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
+endif()
 gmb_exe_relocatable(gmb_vm_host)
 
 # CACHE FRESCA per le dipendenze DIRETTE dell'host. `gmb_vm_host` risolve `@rpath/libgmb_3d`
@@ -254,14 +290,14 @@ add_custom_command(TARGET gmb_vm_host POST_BUILD
 # con brain finto + registry tool. Linka gmb_runtime (gmb_agent_ask) e gmb_agent_runtime
 # (loop/registry, transitiva da gmb_vm).
 add_executable(gmb_agent_tool_loop_selfcheck tests/agent_tool_loop_selfcheck.c)
-target_link_libraries(gmb_agent_tool_loop_selfcheck PRIVATE gmb_vm gmb_runtime pthread)
+target_link_libraries(gmb_agent_tool_loop_selfcheck PRIVATE gmb_vm pthread)
 target_include_directories(gmb_agent_tool_loop_selfcheck PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
 add_test(NAME gmb_agent_tool_loop_selfcheck COMMAND gmb_agent_tool_loop_selfcheck)
 
 # Attesa su EVENTO del task (§0ter): handler HTTP/WS e tool MCP non pollano piu' con nanosleep.
 add_executable(gmb_park_wait_selfcheck tests/park_wait_selfcheck.c)
-target_link_libraries(gmb_park_wait_selfcheck PRIVATE gmb_vm gmb_runtime pthread)
+target_link_libraries(gmb_park_wait_selfcheck PRIVATE gmb_vm pthread)
 target_include_directories(gmb_park_wait_selfcheck PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
 add_test(NAME gmb_park_wait_selfcheck COMMAND gmb_park_wait_selfcheck)
