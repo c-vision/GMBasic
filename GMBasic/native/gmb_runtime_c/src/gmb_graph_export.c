@@ -360,6 +360,18 @@ int gmb_graph_rdd_set(const char* backend) {
 
 char* gmb_graph_brain_query(const char* brain, const char* op, const char* arg1, const char* arg2, int arg3) {
     if (!brain || !op) return NULL;
+    /* Se QUESTA immagine non ha già in RAM il grafo attivo, ricostruiscilo dal `wikiDir`
+     * registrato da BRAINS BUILD. Perché serve: i COMANDI girano nell'immagine
+     * dell'eseguibile, le FUNZIONI BRAINS.* sono FFI nella dylib `libgmb_bsp` → due copie
+     * degli statici. Il `<outDir>/<nome>.json` è l'export LINK-only (6 archi sul fixture
+     * graph-vault), mentre le EXPECT vogliono il grafo arricchito (11 archi tipizzati):
+     * ricostruirlo qui riempie `g_active_graph_h` in questa immagine (cache per il resto
+     * della sessione). Stesso registro per-PID del lato managed. */
+    if (!(g_active_graph_h && strcasecmp(brain, g_active_graph_name) == 0)) {
+        char wiki[4096], outdir[2048];
+        if (sb_build_state_lookup(brain, wiki, sizeof wiki, outdir, sizeof outdir) && wiki[0])
+            (void)gmb_graph_build(wiki, outdir);
+    }
     char path[2048];
     sb_graph_path(brain, path, sizeof(path));
     if (access(path, F_OK) != 0) {

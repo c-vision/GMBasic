@@ -264,6 +264,99 @@ static int sb_resolve_link(const char* target, sb_vnode_t* nodes, int nn) {
     return -1;
 }
 
+/* ── Registro di SESSIONE del build (nome → wikiDir, outDir) ─────────────────────────────────
+ * PERCHÉ ESISTE: i comandi (`BRAINS BUILD`) girano nell'immagine dell'ESEGUIBILE, le funzioni
+ * `BRAINS.*` sono FFI e girano nella dylib `libgmb_bsp`: DUE immagini, quindi due copie degli
+ * statici e `g_graph_active_dir` (in RAM) NON è visibile alla dylib. Il grafo costruito in
+ * `<work>/<nome>.json` non era raggiungibile dalle funzioni (caso reale: minitest
+ * graph/functions.bas e sample graph/GraphQueryMulti.bas → "brain non disponibile come graph").
+ * Il registro è un file PER-PID nella tmp del sistema: stesso processo = stesso file (le due
+ * immagini lo condividono), processi diversi = file diversi (nessuna collisione fra MiniTest
+ * paralleli). È l'unico ponte fra le immagini; il resto dello stato resta in RAM.
+ * Formato: una riga `nome<TAB>wikiDir<TAB>outDir\n` per build; in lettura vince l'ULTIMA. Il
+ * `wikiDir` serve alle funzioni per RICOSTRUIRE il grafo arricchito nell'immagine della dylib
+ * (il solo `<outDir>/<nome>.json` è l'export LINK-only, che NON è il grafo arricchito che le
+ * EXPECT dei MiniTest richiedono). La scrittura gemella dal lato managed sta in
+ * `GraphManager.RecordBuiltGraphDir` (stesso file, stesso PID). */
+static int sb_build_state_path(char* out, size_t cap)
+{
+    char tmp[1024];
+    gmb_paths_temp_dir(tmp, sizeof tmp);
+    if (!tmp[0]) return 0;
+    size_t l = strlen(tmp);
+    while (l > 1 && (tmp[l - 1] == '/' || tmp[l - 1] == '\\')) tmp[--l] = 0;
+    snprintf(out, cap, "%s/gmbasic-graph-%ld.map", tmp, (long)getpid());
+    return 1;
+}
+
+static void sb_build_state_record(const char* name, const char* wiki, const char* outdir)
+{
+    if (!name || !*name || !outdir || !*outdir) return;
+    if (strchr(name, '\t') || strchr(name, '\n') || strchr(name, '\r')) return;
+    if (strchr(outdir, '\t') || strchr(outdir, '\n') || strchr(outdir, '\r')) return;
+    if (wiki && (strchr(wiki, '\t') || strchr(wiki, '\n') || strchr(wiki, '\r'))) return;
+    char path[1200];
+    if (!sb_build_state_path(path, sizeof path)) return;
+    /* riscrive il file senza la voce precedente, poi accoda la nuova (l'ultima vince). */
+    char* keep = NULL;
+    FILE* r = fopen(path, "rb");
+    if (r) {
+        fseek(r, 0, SEEK_END); long sz = ftell(r); fseek(r, 0, SEEK_SET);
+        if (sz > 0 && sz < (1 << 18)) {
+            keep = (char*)malloc((size_t)sz + 1);
+            if (keep) { size_t rd = fread(keep, 1, (size_t)sz, r); keep[rd] = 0; }
+        }
+        fclose(r);
+    }
+    FILE* w = fopen(path, "wb");
+    if (!w) { free(keep); return; }
+    size_t nl = strlen(name);
+    if (keep) {
+        char* p = keep;
+        while (p && *p) {
+            char* eol = strchr(p, '\n');
+            size_t len = eol ? (size_t)(eol - p) : strlen(p);
+            if (!(len > nl && strncmp(p, name, nl) == 0 && p[nl] == '\t')) {
+                fwrite(p, 1, len, w);
+                fputc('\n', w);
+            }
+            p = eol ? eol + 1 : NULL;
+        }
+        free(keep);
+    }
+    fprintf(w, "%s\t%s\t%s\n", name, wiki ? wiki : "", outdir);
+    fclose(w);
+}
+
+/* Ritorna 1 se trovata. `wiki`/`out` sono OPZIONALI (NULL = non serve quel campo). */
+int sb_build_state_lookup(const char* name, char* wiki, size_t wikicap, char* out, size_t cap)
+{
+    if (!name || !*name) return 0;
+    if (wiki && wikicap) wiki[0] = 0;
+    if (out && cap) out[0] = 0;
+    char path[1200];
+    if (!sb_build_state_path(path, sizeof path)) return 0;
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    char line[2300];
+    size_t nl = strlen(name);
+    int found = 0;
+    while (fgets(line, sizeof line, f)) {
+        size_t ll = strlen(line);
+        while (ll > 0 && (line[ll - 1] == '\n' || line[ll - 1] == '\r')) line[--ll] = 0;
+        if (ll > nl && strncmp(line, name, nl) == 0 && line[nl] == '\t') {
+            char* w = line + nl + 1;
+            char* t = strchr(w, '\t');
+            if (wiki && wikicap) snprintf(wiki, wikicap, "%.*s", (int)(t ? (size_t)(t - w) : strlen(w)), w);
+            if (out && cap) snprintf(out, cap, "%s", t ? t + 1 : "");
+            found = 1;
+        }
+    }
+    fclose(f);
+    if (!found) { if (wiki && wikicap) wiki[0] = 0; if (out && cap) out[0] = 0; }
+    return found;
+}
+
 int64_t gmb_graph_build(const char* wikiDir, const char* outputDir) {
     if (!wikiDir || !*wikiDir) return -1;
     struct stat st;
@@ -382,6 +475,8 @@ int64_t gmb_graph_build(const char* wikiDir, const char* outputDir) {
     }
     fputs("],\"dangling\":[],\"folderCounts\":{}}", wf);
     fclose(wf);
+    /* il build è avvenuto: registra la voce per le funzioni FFI (altra immagine, stesso PID) */
+    sb_build_state_record(base, wikiDir, outDir);
     for (int i = 0; i < nn; i++) { free(nodes[i].rel); free(nodes[i].title); free(nodes[i].folder); free(nodes[i].date); for (int k = 0; k < nodes[i].ntags; k++) free(nodes[i].tags[k]); free(nodes[i].tags); free(blower[i]); }
     free(blower);
     free(nodes);
@@ -459,6 +554,15 @@ void sb_graph_path(const char* name, char* out, size_t cap) {
     if (g_graph_active_dir[0]) {
         snprintf(out, cap, "%s/%s.json", g_graph_active_dir, name);
         if (access(out, F_OK) == 0) return;
+    }
+    /* Stessa informazione vista da un'ALTRA immagine dello stesso processo (dylib FFI): il
+     * registro di sessione scritto da BRAINS BUILD (vedi sb_build_state_record). */
+    {
+        char sdir[2048];
+        if (sb_build_state_lookup(name, NULL, 0, sdir, sizeof sdir)) {
+            snprintf(out, cap, "%s/%s.json", sdir, name);
+            if (access(out, F_OK) == 0) return;
+        }
     }
     /* Poi la RISOLUZIONE dei cervelli (vendor → exe → brainsDir → cache <nome>/<versione>) e la
      * cartella di BUILD (paths.graphsDir, default ~/.gmbasic/graphs): una sola implementazione,

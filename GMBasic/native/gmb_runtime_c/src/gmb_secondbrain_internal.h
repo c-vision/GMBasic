@@ -42,6 +42,13 @@ void sb_meta_free(sb_gnode_t* n, int nc, char** ef, char** et, char** ea, int ec
  * → graphsDir). Stringa vuota se non esiste. */
 void sb_graph_path(const char* name, char* out, size_t cap);
 
+/* Registro di sessione del build (nome → wikiDir, outDir), scritto da `gmb_graph_build` e
+ * letto dalle funzioni FFI che vivono in un'ALTRA immagine dello stesso processo (dylib
+ * `libgmb_bsp`): è l'unico ponte fra le immagini (vedi il commento in gmb_graph_engine.c).
+ * Ritorna 1 se la voce esiste; `wiki`/`out` sono opzionali (NULL = non richiesto). */
+int  sb_build_state_lookup(const char* name, char* wiki, size_t wikicap,
+                           char* out, size_t cap);
+
 /* Copia di un grafo sotto forma di handle gmb_graph (0 su errore). */
 int64_t sb_unit_graph(int64_t src);
 

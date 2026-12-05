@@ -24,8 +24,12 @@ const char* ofx_brains_query_multi(const char* query, const char* brains)
 }
 const char* ofx_brains_query(const char* brain, const char* op, const char* a1, const char* a2)
 {
-    if (!brain || !*brain) return "Error: BRAINS richiede il nome del cervello";
-    return gmb_ffi_tls_owned(gmb_graph_brain_query(brain, op ? op : "", a1, a2, 0));
+    /* Nessun caso speciale per il cervello VUOTO: la semantica (e il messaggio JSON
+     * `brain '<nome>' non disponibile come graph`, stile System.Text.Json) sta in UNA sola
+     * implementazione, `gmb_graph_brain_query` — è quella che l'EXPECT dei `gen_GRAPH_*`
+     * registra. Prima qui c'era `"Error: BRAINS richiede il nome del cervello"`, che su
+     * TUTTE le gambe divergeva dall'oracolo (e non era JSON come il resto della superficie). */
+    return gmb_ffi_tls_owned(gmb_graph_brain_query(brain ? brain : "", op ? op : "", a1, a2, 0));
 }
 double ofx_brains_is_valid(const char* brain)
 {

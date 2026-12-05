@@ -12064,6 +12064,10 @@ public static double TextWidth(string s)
         Basic.AI.Knowledge.GraphManager.ActiveGraph = g;
         Basic.AI.Knowledge.GraphManager.ActiveName = name;
         Basic.AI.Knowledge.GraphManager.ActiveDir = graphsDir;
+        /* Ponte per le funzioni FFI (dylib gmb_bsp, altra immagine): nome → (wikiDir, outDir),
+         * così la dylib RICOSTRUISCE il grafo arricchito invece di leggere il solo export
+         * LINK-only. Vedi il metodo. */
+        Basic.AI.Knowledge.GraphManager.RecordBuiltGraphDir(name, dir, graphsDir);
         return g.NodeCount;
     }
 

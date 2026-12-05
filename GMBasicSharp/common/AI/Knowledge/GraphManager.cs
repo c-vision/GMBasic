@@ -162,6 +162,69 @@ public sealed class RichGraph
         /// <summary>Directory in cui è stato persistito il grafo attivo (o GraphsDefaultDir).</summary>
         public static string? ActiveDir { get; set; }
 
+        /// <summary>Registra `nome → (wikiDir, outDir)` dell'ultimo GRAPH/BRAINS BUILD per le
+        /// FUNZIONI FFI. PERCHÉ: i comandi girano in questo processo managed, le funzioni
+        /// BRAINS.* sono FFI nella dylib `libgmb_bsp`; sono due immagini con due copie degli
+        /// statici, quindi `ActiveDir` (in RAM) NON è visibile alla dylib e il grafo appena
+        /// costruito non era raggiungibile (minitest graph/functions.bas, sample
+        /// graph/GraphQueryMulti.bas). Il `wikiDir` serve alla dylib per RICOSTRUIRE il grafo
+        /// arricchito nell'immagine FFI: il solo `&lt;outDir&gt;/&lt;nome&gt;.json` è l'export
+        /// LINK-only, non è il grafo arricchito che le EXPECT richiedono. Il file è PER-PID
+        /// nella tmp del sistema: stesso processo = stesso file, processi diversi = file
+        /// diversi (nessuna collisione fra MiniTest paralleli). Formato gemello di
+        /// `sb_build_state_record` in native/gmb_runtime_c/src/gmb_graph_engine.c: righe
+        /// `nome\twikiDir\toutDir\n`, l'ultima vince. Best-effort.
+        /// <para>La CARTELLA si chiede al runtime C (`gmb_paths_temp_dir` via FFI) e NON si usa
+        /// `Path.GetTempPath()`: nei test xUnit il processo managed vede un `TMPDIR`
+        /// (`.../GmbTestRun-…/`) diverso da quello di libc (`getenv`), quindi la dylib cercava
+        /// il registro altrove e il grafo restava "non disponibile" su IL/PCode — mentre
+        /// VM/C e C99Native (che scrivono dal C) passavano. Chiedendo il percorso alla stessa
+        /// logica C (anche `paths.tempDir` dei settings) le due immagini coincidono sempre.</para></summary>
+        public static void RecordBuiltGraphDir(string name, string wikiDir, string outDir)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(outDir)) return;
+                if (name.IndexOfAny(['\t', '\n', '\r']) >= 0) return;
+                if (wikiDir.IndexOfAny(['\t', '\n', '\r']) >= 0) return;
+                if (outDir.IndexOfAny(['\t', '\n', '\r']) >= 0) return;
+                var path = Path.Combine(NativeTempDir(), $"gmbasic-graph-{Environment.ProcessId}.map");
+                var prefix = name + "\t";
+                var lines = new List<string>();
+                if (File.Exists(path))
+                    foreach (var l in File.ReadAllLines(path))
+                        if (l.Length > 0 && !l.StartsWith(prefix, StringComparison.Ordinal)) lines.Add(l);
+                lines.Add(prefix + wikiDir + "\t" + outDir);
+                File.WriteAllLines(path, lines);
+            }
+            catch { /* best effort: nessun ponte fra immagini, resta lo stato in RAM */ }
+        }
+
+        /* Percorso della tmp calcolato dal runtime C (`gmb_paths_temp_dir`: `paths.tempDir` dei
+         * settings, altrimenti `getenv("TMPDIR")`). Una sola definizione (§0bis), e — cosa che
+         * conta qui — la stessa che usa la dylib per CERCARE il registro. */
+        private static string? _nativeTempDir;
+
+        private static string NativeTempDir()
+        {
+            if (_nativeTempDir != null) return _nativeTempDir;
+            try
+            {
+                global::Basic.Providers.AiNativeResolver.EnsureRegistered(typeof(GraphManager).Assembly);
+                var buf = new byte[1024];
+                gmb_paths_temp_dir(buf, (nuint)buf.Length);
+                var end = Array.IndexOf(buf, (byte)0);
+                var dir = System.Text.Encoding.UTF8.GetString(buf, 0, end < 0 ? buf.Length : end);
+                if (!string.IsNullOrEmpty(dir)) return _nativeTempDir = dir;
+            }
+            catch { /* dylib non caricabile: si ripiega sulla tmp managed */ }
+            return _nativeTempDir = Path.GetTempPath();
+        }
+
+        [System.Runtime.InteropServices.DllImport("gmb_bsp", EntryPoint = "gmb_paths_temp_dir",
+            CallingConvention = System.Runtime.InteropServices.CallingConvention.Cdecl)]
+        private static extern void gmb_paths_temp_dir(byte[] outBuf, nuint cap);
+
         /// <summary>Backend RDD di default per GRAPH BUILD/UPDATE (default MEMORY).</summary>
         public static GraphRddBackend DefaultBackend { get; set; } = GraphRddBackend.Memory;
     /// <summary>Peso minimo di Jaccard sui tag per creare un edge TAG_SHARE.</summary>
