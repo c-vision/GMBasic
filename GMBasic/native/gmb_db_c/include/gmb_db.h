@@ -462,6 +462,8 @@ GMB_DB_API int      gmb_db_isam_reindex(int64_t h);
 GMB_DB_API int      gmb_db_isam_import_dbf(int64_t h, const char* dbf_path);
 GMB_DB_API int      gmb_db_isam_integrity(int64_t h, char* out, int outCap);
 GMB_DB_API int      gmb_db_isam_fields(int64_t h, char* out, int outCap);
+/* Lunghezza dichiarata del campo `index` (4096 se non dichiarata), -1 se fuori range. */
+GMB_DB_API int      gmb_db_isam_field_length(int64_t h, int index);
 GMB_DB_API int      gmb_db_isam_go_top(int64_t h);
 GMB_DB_API int      gmb_db_isam_go_bottom(int64_t h);
 GMB_DB_API int      gmb_db_isam_bof(int64_t h);

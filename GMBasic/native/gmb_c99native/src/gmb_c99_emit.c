@@ -30801,7 +30801,10 @@ void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
             tcode = 'C'; tlen = 64;
             /* `STRING * 20` → lunghezza reale (il parser ora la conserva nel tipo). */
             const char* st = strchr(ft, '*');
-            if (st) { int ln = atoi(st + 1); if (ln > 0 && ln <= 255) tlen = ln; }
+            /* Lunghezza REALE del campo, senza il vecchio tetto a 255 (oltre il quale
+             * restava 64: `STRING * 1000` creava una colonna da 64 e i testi lunghi
+             * venivano troncati già nello schema). */
+            if (st) { int ln = atoi(st + 1); if (ln > 0 && ln <= (1 << 20)) tlen = ln; }
         }
         /* DOUBLE -> 'F' (DoubleType 8 byte IEEE), SINGLE -> 'S' (SingleType 4 byte): prima 'N' = LongType e il
          * motore C troncava il valore a intero (19.99 -> 19). */
@@ -31670,7 +31673,16 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
         var_t* gv = lookup_var(c, vn);
         struct cls_info* gci = (gv && gv->vclass[0]) ? cls_find(c, gv->vclass) : NULL;
         if (!gci) { c99_fail(c, s->line, "ISAM GET: record non risolvibile come UDT"); return; }
-        ind(c); sb_put(&c->out, "{ char _gbuf[4096];\n");
+        {
+            /* Buffer dimensionato sul campo più lungo del tipo: 4 KB fissi troncavano
+             * i campi di testo lunghi (es. STRING * 1000 → 900 byte persi). */
+            int maxl = 4096, z;
+            for (z = 0; z < gci->nfields; z++) {
+                int fl = cls_field_fixed_len(gci, gci->fname[z]);
+                if (fl > 0 && fl + 1 > maxl) maxl = fl + 1;
+            }
+            ind(c); sb_printf(&c->out, "{ char _gbuf[%d];\n", maxl);
+        }
         for (i = 0; i < gci->nfields; i++) {
             ind(c);
             sb_put(&c->out, "(void)gmb_db_isam_read(gmb_db_current_isam(), ");

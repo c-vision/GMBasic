@@ -100,7 +100,14 @@ typedef struct {
     int64_t rd_ver;
     int rd_n;
     IsamFieldValue* rd_vals;
-    char (*rd_text)[256];
+    char* rd_buf;      /* testi del record in cache: un buffer, capacità per campo */
+    int* rd_textoff;   /* offset di ogni campo in rd_buf */
+    int* rd_textcap;   /* capacità di ogni campo (Length+1 dallo schema) */
+    int rd_ncap;
+    /* CSV di lavoro per isam_parse_values: i campi di testo possono superare i 255
+     * byte (prima erano troncati da un buffer [256] fisso). */
+    char* val_scratch;
+    int val_scratch_cap;
 } gmb_isam_t;
 
 typedef struct {

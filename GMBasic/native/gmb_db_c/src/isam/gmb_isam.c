@@ -8,6 +8,48 @@ static int isam_is_text(const IsamFieldSchema* f)
                  strcmp(f->DataTypeCode, "JsonType") == 0);
 }
 
+/* Capacità del buffer di testo di un campo (dallo schema): N byte del campo + NUL.
+ * Length 0 = lunghezza non dichiarata: si usa un default ampio (4 KB). */
+static int isam_text_cap(const IsamFieldSchema* f)
+{
+    int len = f && f->Length > 0 ? (int)f->Length : 4096;
+    return len + 1;
+}
+
+/* Divide IN-PLACE, quote-aware, come gmb_db_split_csv ma senza il tetto di 256 byte:
+ * i campi possono essere lunghi quanto l'input (gli emitter quotano i testi con
+ * gmb_csv_value; `""` dentro le virgolette = un doppio apice letterale). */
+static int isam_split_inplace(char* s, char** out, int maxn)
+{
+    int n = 0;
+    char* p = s;
+    if (!s || maxn <= 0) return 0;
+    while (*p && n < maxn) {
+        if (*p == '"') {
+            char* dst = p;
+            char* src = p + 1;
+            out[n++] = dst;
+            while (*src) {
+                if (*src == '"') {
+                    if (src[1] == '"') { *dst++ = '"'; src += 2; continue; }
+                    src++;
+                    break;
+                }
+                *dst++ = *src++;
+            }
+            while (*src && *src != ',') src++;
+            *dst = 0;
+            if (*src == ',') { *src = 0; p = src + 1; }
+            else p = src;
+        } else {
+            out[n++] = p;
+            while (*p && *p != ',') p++;
+            if (*p == ',') { *p = 0; p++; }
+        }
+    }
+    return n;
+}
+
 /* Testo -> payload i64 di un campo NON testuale: DOUBLE/SINGLE portano i bit IEEE (vedi IsamField_*),
  * gli altri numerici l'intero. */
 static int64_t isam_num_from_text(const IsamFieldSchema* f, const char* v)
@@ -244,6 +286,13 @@ int64_t gmb_db_isam_open(const char* path)
     return h;
 }
 
+int gmb_db_isam_field_length(int64_t h, int index)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    if (!hh || !hh->u.isam.engine || index < 0 || index >= hh->u.isam.schema.FieldCount) return -1;
+    return hh->u.isam.fields[index].Length > 0 ? (int)hh->u.isam.fields[index].Length : 4096;
+}
+
 int gmb_db_isam_flushdurability(int64_t h)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
@@ -256,9 +305,17 @@ int gmb_db_isam_close(int64_t h)
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     if (!hh) return GMB_DB_ERR;
     free(hh->u.isam.rd_vals);
-    free(hh->u.isam.rd_text);
+    free(hh->u.isam.rd_buf);
+    free(hh->u.isam.rd_textoff);
+    free(hh->u.isam.rd_textcap);
+    free(hh->u.isam.val_scratch);
     hh->u.isam.rd_vals = NULL;
-    hh->u.isam.rd_text = NULL;
+    hh->u.isam.rd_buf = NULL;
+    hh->u.isam.rd_textoff = NULL;
+    hh->u.isam.rd_textcap = NULL;
+    hh->u.isam.rd_ncap = 0;
+    hh->u.isam.val_scratch = NULL;
+    hh->u.isam.val_scratch_cap = 0;
     if (hh->u.isam.engine) {
         Engine_Dispose(hh->u.isam.engine);
         hh->u.isam.engine = NULL;
@@ -315,24 +372,15 @@ int64_t gmb_db_isam_selected(const char* alias)
     return 0;
 }
 
+static int isam_parse_values(gmb_handle_t* hh, const char* csv, IsamFieldValue* vals);
 int gmb_db_isam_insert(int64_t h, const char* values_csv)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     IsamFieldValue vals[GMB_DB_MAX_FIELDS];
-    char parts[GMB_DB_MAX_FIELDS][256];
-    int n, i;
     if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
-    n = values_csv ? gmb_db_split_csv(values_csv, parts, GMB_DB_MAX_FIELDS) : 0;
-    memset(vals, 0, sizeof(vals));
-    for (i = 0; i < hh->u.isam.schema.FieldCount; i++) {
-        const char* v = i < n ? parts[i] : "";
-        if (isam_is_text(&hh->u.isam.fields[i]))
-            vals[i].text = v;
-        else if (strcmp(hh->u.isam.fields[i].DataTypeCode, "CurrencyType") == 0)
-            vals[i].i64 = (int64_t)llround(atof(v) * 10000.0);   /* CURRENCY: i64 scalato ×10^4 */
-        else
-            vals[i].i64 = isam_num_from_text(&hh->u.isam.fields[i], v);
-    }
+    /* Parser UNICO (isam_parse_values): i campi di testo possono superare i 255 byte;
+     * prima qui c'era una copia con parts[256] che troncava in scrittura. */
+    if (isam_parse_values(hh, values_csv, vals) != GMB_DB_OK) return GMB_DB_ERR;
     if (Engine_Append(hh->u.isam.engine, vals, hh->u.isam.schema.FieldCount) != GMB_DB_OK) {
         gmb_db_set_err("isam insert failed");
         return GMB_DB_ERR;
@@ -579,15 +627,31 @@ static int isam_refresh_read_cache(gmb_handle_t* hh)
      * metadati né il record; una scrittura qualsiasi (anche in-place) cambia gen. */
     if (is->rd_vals && is->rd_off == off && is->rd_ver == (int64_t)gen) return 1;
     if (!is->rd_vals) {
+        int total = 0, j;
         is->rd_vals = (IsamFieldValue*)calloc((size_t)GMB_DB_MAX_FIELDS, sizeof(IsamFieldValue));
-        is->rd_text = (char (*)[256])calloc((size_t)GMB_DB_MAX_FIELDS, 256);
-        if (!is->rd_vals || !is->rd_text) { free(is->rd_vals); free(is->rd_text); is->rd_vals = NULL; is->rd_text = NULL; return 0; }
+        is->rd_textoff = (int*)calloc((size_t)GMB_DB_MAX_FIELDS, sizeof(int));
+        is->rd_textcap = (int*)calloc((size_t)GMB_DB_MAX_FIELDS, sizeof(int));
+        if (!is->rd_vals || !is->rd_textoff || !is->rd_textcap) {
+            free(is->rd_vals); free(is->rd_textoff); free(is->rd_textcap);
+            is->rd_vals = NULL; is->rd_textoff = NULL; is->rd_textcap = NULL;
+            return 0;
+        }
+        for (j = 0; j < n; j++) {
+            if (!isam_is_text(&is->fields[j])) continue;
+            is->rd_textcap[j] = isam_text_cap(&is->fields[j]);
+            is->rd_textoff[j] = total;
+            total += is->rd_textcap[j];
+        }
+        is->rd_buf = (char*)calloc((size_t)(total > 0 ? total : 1), 1);
+        if (!is->rd_buf) return 0;
+        is->rd_ncap = n;
     }
     memset(is->rd_vals, 0, (size_t)GMB_DB_MAX_FIELDS * sizeof(IsamFieldValue));
     for (i = 0; i < n; i++) {
-        is->rd_vals[i].textOut = is->rd_text[i];
-        is->rd_vals[i].textOutCap = 256;
-        is->rd_text[i][0] = 0;
+        if (!isam_is_text(&is->fields[i])) continue;
+        is->rd_vals[i].textOut = is->rd_buf + is->rd_textoff[i];
+        is->rd_vals[i].textOutCap = is->rd_textcap[i];
+        is->rd_buf[is->rd_textoff[i]] = 0;
     }
     if (Engine_GetCurrent(is->engine, is->rd_vals, n, &meta) != GMB_DB_OK) return 0;
     is->rd_off = off;
@@ -623,7 +687,10 @@ int gmb_db_isam_get_block(int64_t h, char* out, int cap, int maxRecs, int* bytes
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     IsamFieldValue vals[GMB_DB_MAX_FIELDS];
-    char text[GMB_DB_MAX_FIELDS][256];
+    char* text[GMB_DB_MAX_FIELDS];
+    char* rec = NULL;
+    char* field = NULL;
+    int recCap = 0, fieldCap = 0;
     RecordMetadata meta;
     int n, i, recs = 0, pos = 0;
     if (bytes) *bytes = 0;
@@ -631,23 +698,38 @@ int gmb_db_isam_get_block(int64_t h, char* out, int cap, int maxRecs, int* bytes
     n = hh->u.isam.schema.FieldCount;
     if (n <= 0 || n > GMB_DB_MAX_FIELDS) return GMB_DB_ERR;
     if (maxRecs <= 0) maxRecs = 1;
+    /* dimensioni dallo schema: i campi di testo possono essere lunghi (niente 256/512) */
+    for (i = 0; i < n; i++) {
+        int c = isam_text_cap(&hh->u.isam.fields[i]);
+        if (isam_is_text(&hh->u.isam.fields[i]) && c > fieldCap) fieldCap = c;
+        recCap += isam_is_text(&hh->u.isam.fields[i]) ? c : 32;
+        text[i] = NULL;
+    }
+    recCap += n + 2;
+    fieldCap += 1;
+    rec = (char*)malloc((size_t)recCap);
+    field = (char*)malloc((size_t)fieldCap);
+    if (!rec || !field) { free(rec); free(field); return GMB_DB_ERR; }
+    for (i = 0; i < n; i++) {
+        if (!isam_is_text(&hh->u.isam.fields[i])) continue;
+        text[i] = (char*)malloc((size_t)isam_text_cap(&hh->u.isam.fields[i]));
+        if (!text[i]) { int z; for (z = 0; z < i; z++) free(text[z]); free(rec); free(field); return GMB_DB_ERR; }
+    }
     while (recs < maxRecs && !gmb_db_isam_eof(h)) {
-        char rec[8192];
         int rp = 0;
         memset(vals, 0, sizeof(vals));
         for (i = 0; i < n; i++) {
             if (!isam_is_text(&hh->u.isam.fields[i])) continue;
             vals[i].textOut = text[i];
-            vals[i].textOutCap = (int)sizeof(text[i]);
+            vals[i].textOutCap = isam_text_cap(&hh->u.isam.fields[i]);
             text[i][0] = 0;
         }
         if (Engine_GetCurrent(hh->u.isam.engine, vals, n, &meta) != GMB_DB_OK) break;
         for (i = 0; i < n; i++) {
-            char field[512];
             int flen;
-            isam_format_field(hh, vals, i, field, (int)sizeof(field));
+            isam_format_field(hh, vals, i, field, fieldCap);
             flen = (int)strlen(field);
-            if (rp + flen + 2 > (int)sizeof(rec)) break; /* record oltre il buffer: tronca i campi? no, esci */
+            if (rp + flen + 2 > recCap) break; /* non entra: si esce senza consumare il record */
             if (i) rec[rp++] = '\x1f';
             memcpy(rec + rp, field, (size_t)flen);
             rp += flen;
@@ -662,6 +744,9 @@ int gmb_db_isam_get_block(int64_t h, char* out, int cap, int maxRecs, int* bytes
     }
     out[pos] = 0;
     if (bytes) *bytes = pos;
+    for (i = 0; i < n; i++) free(text[i]);
+    free(rec);
+    free(field);
     return recs;
 }
 
@@ -792,10 +877,19 @@ int gmb_db_isam_integrity(int64_t h, char* out, int outCap)
 /* --- helper: CSV -> IsamFieldValue[] (riusato da insert/put/appendmany) --- */
 static int isam_parse_values(gmb_handle_t* hh, const char* csv, IsamFieldValue* vals)
 {
-    char parts[GMB_DB_MAX_FIELDS][256];
-    int n, i;
+    char* parts[GMB_DB_MAX_FIELDS];
+    int n, i, need;
     if (!hh || !vals) return GMB_DB_ERR;
-    n = csv ? gmb_db_split_csv(csv, parts, GMB_DB_MAX_FIELDS) : 0;
+    need = (csv ? (int)strlen(csv) : 0) + 1;
+    if (hh->u.isam.val_scratch_cap < need) {
+        char* nb = (char*)realloc(hh->u.isam.val_scratch, (size_t)need);
+        if (!nb) return GMB_DB_ERR;
+        hh->u.isam.val_scratch = nb;
+        hh->u.isam.val_scratch_cap = need;
+    }
+    if (csv) memcpy(hh->u.isam.val_scratch, csv, (size_t)need);
+    else hh->u.isam.val_scratch[0] = 0;
+    n = isam_split_inplace(hh->u.isam.val_scratch, parts, GMB_DB_MAX_FIELDS);
     memset(vals, 0, (size_t)GMB_DB_MAX_FIELDS * sizeof(*vals));
     for (i = 0; i < hh->u.isam.schema.FieldCount; i++) {
         const char* v = i < n ? parts[i] : "";
@@ -874,7 +968,6 @@ int gmb_db_isam_appendmany(int64_t h, const char* records_csv)
     IsamFieldValue* rows;
     char** texts = NULL;
     int ntexts = 0, textcap = 0;
-    char tmp[GMB_DB_MAX_FIELDS][256];
     int nrec = 0, r, nf, cap, rc;
     const char* start;
     if (!hh || !hh->u.isam.engine || !records_csv) return GMB_DB_ERR;
@@ -888,28 +981,37 @@ int gmb_db_isam_appendmany(int64_t h, const char* records_csv)
     start = records_csv;
     while (*start && nrec < cap) {
         const char* nl = strchr(start, '\n');
-        char line[2048];
+        char* line;
+        char* parts[GMB_DB_MAX_FIELDS];
         size_t ln;
+        int np = 0;
         if (!nl) nl = start + strlen(start);
         ln = (size_t)(nl - start);
-        if (ln >= sizeof(line)) ln = sizeof(line) - 1;
-        memcpy(line, start, ln); line[ln] = 0;
-        gmb_db_split_csv(line, tmp, GMB_DB_MAX_FIELDS);
+        line = (char*)malloc(ln + 1);
+        if (!line) break;
+        memcpy(line, start, ln);
+        line[ln] = 0;
+        /* split in-place: i campi possono superare i 255 byte (niente buffer fissi) */
+        np = isam_split_inplace(line, parts, GMB_DB_MAX_FIELDS);
         for (r = 0; r < nf && r < GMB_DB_MAX_FIELDS; r++) {
             IsamFieldValue* fv = &rows[(size_t)nrec * (size_t)nf + (size_t)r];
+            const char* v = r < np ? parts[r] : "";
             if (isam_is_text(&hh->u.isam.fields[r])) {
-                char* cp = strdup(tmp[r]);
+                char* cp = strdup(v);
+                if (!cp) { free(line); goto out; }
                 if (ntexts >= textcap) { textcap = textcap ? textcap * 2 : 64; texts = (char**)realloc(texts, sizeof(char*) * (size_t)textcap); }
                 texts[ntexts++] = cp;
                 fv->text = cp;
             } else {
-                fv->i64 = isam_num_from_text(&hh->u.isam.fields[r], tmp[r]);
+                fv->i64 = isam_num_from_text(&hh->u.isam.fields[r], v);
             }
         }
+        free(line);
         nrec++;
         if (!*nl) break;
         start = nl + 1;
     }
+out:
     rc = Engine_AppendMany(hh->u.isam.engine, rows, nrec, nf);
     for (r = 0; r < ntexts; r++) free(texts[r]);
     free(texts);
