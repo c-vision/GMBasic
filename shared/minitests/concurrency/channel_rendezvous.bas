@@ -1,14 +1,16 @@
 ' EXPECT: pong= 1|ping= 2|fine
-' Rendezvous BIDIREZIONALE con DUE canali unbuffered (uno per verso): nessuna delle due
-' parti puo' proseguire senza l'altra, quindi il percorso e' un PARK reale (non un yield
-' cooperativo) su tutte le gambe, wasm compresa (Asyncify).
-' Due canali e non uno: l'uso dello STESSO canale nei due versi va in deadlock su PCode
-' (timeout 20s) e VM/C ("all goroutines are asleep") — difetto PRE-ESISTENTE di quelle
-' gambe, riprodotto con un programma minimo indipendente da questo test; con due canali
-' unidirezionali le quattro gambe danno lo stesso output.
-' Ordine: Main riceve per primo (si parcheggia), il figlio invia 1 (si sbloccano
-' entrambi), Main invia 2 sul secondo canale e il figlio lo riceve; il WAITGROUP rende
-' deterministico "fine" dopo "ping".
+' Scambio BIDIREZIONALE fra due task su DUE canali unbuffered (uno per verso), con un
+' WAITGROUP che rende deterministico "fine" dopo "ping".
+' Perche' due canali e non uno: usare lo STESSO canale nei due versi va in deadlock su
+' PCode (timeout 20s, processo appeso) e VM/C (exit 6 dopo "ping= 1") — difetto
+' PRE-ESISTENTE di quelle gambe, riprodotto con un programma minimo indipendente da
+' questo test (vedi Bugs/(open) - GPM-Canale-Bidirezionale-Deadlock-PCode-VMC).
+' Cosa esercita, gamba per gamba: su C99Native (e su wasm, che usa lo stesso runtime) il
+' canale cap 0 blocca anche il SEND, quindi il rendezvous e' pieno; su IL/PCode/VM-C il
+' SEND non blocca (stesso difetto) e il park reale e' quello del RECEIVE su canale vuoto.
+' L'output e' identico sulle quattro gambe.
+' Ordine: Main riceve per primo (si parcheggia), il figlio invia 1, Main invia 2 sul
+' secondo canale e il figlio lo riceve.
 SUB Pinger(OUT AS CHANNEL OF INTEGER, IN AS CHANNEL OF INTEGER, WG AS WAITGROUP)
     SEND 1 TO OUT
     DIM v AS INTEGER
