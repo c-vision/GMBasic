@@ -45,6 +45,10 @@ internal static class NativeIsam
     [DllImport(Lib, EntryPoint = "gmb_db_isam_open", CallingConvention = CallingConvention.Cdecl)]
     private static extern long COpen([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_isam_open_schema", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long COpenSchema([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string schemaDef);
+
     [DllImport(Lib, EntryPoint = "gmb_db_isam_close", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CClose(long h);
 
@@ -267,6 +271,7 @@ internal static class NativeIsam
 
     internal static int Create(string path, string schemaDef) => CCreate(path, schemaDef);
     internal static long Open(string path) => COpen(path);
+    internal static long OpenSchema(string path, string schemaDef) => COpenSchema(path, schemaDef);
     internal static int Close(long h) => CClose(h);
     internal static void SetAlias(long h, string alias) => CSetAlias(h, alias);
 

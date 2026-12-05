@@ -1,6 +1,7 @@
 /* FILE: gmb_isam.c — ABI gmb_db_isam_* delega a Engine (port 1:1) */
 #include "gmb_db_internal.h"
 #include "gmb_runtime.h"
+#include <unistd.h>
 
 static int isam_is_text(const IsamFieldSchema* f)
 {
@@ -283,6 +284,47 @@ int gmb_db_isam_create(const char* path, const char* schema)
 }
 
 void gmb_db_install_isam_rdd_hook(void);
+
+/* OPEN con lo schema del TYPE (semantica xBase): su file normale crea se manca e apre;
+ * su MEM: la tabella in memoria non ha schema su disco, quindi si usa quello del TYPE.
+ * Prima MEM: falliva sempre (isam_load_schema faceva fopen su un path inesistente). */
+int64_t gmb_db_isam_open_schema(const char* path, const char* schemaDef)
+{
+    gmb_isam_t tmp;
+    int64_t h;
+    gmb_handle_t* hh;
+    if (!path || !path[0]) return -1;
+    if (!IsamMemPath_IsMemPath(path)) {
+        if (access(path, F_OK) != 0 && schemaDef && schemaDef[0]) {
+            if (gmb_db_isam_create(path, schemaDef) != GMB_DB_OK) return -1;
+        }
+        return gmb_db_isam_open(path);
+    }
+    if (!schemaDef || isam_parse_schema(schemaDef, &tmp) != GMB_DB_OK) {
+        gmb_db_set_err("invalid isam schema (MEM:)");
+        return -1;
+    }
+    gmb_db_install_isam_rdd_hook();
+    h = gmb_db_alloc(GMB_H_ISAM);
+    if (h < 0) return -1;
+    hh = &g_handles[h];
+    hh->u.isam.schema = tmp.schema;
+    memcpy(hh->u.isam.fields, tmp.fields, sizeof(tmp.fields));
+    memcpy(hh->u.isam.secs, tmp.secs, sizeof(tmp.secs));
+    snprintf(hh->u.isam.idx_field, sizeof(hh->u.isam.idx_field), "%s", tmp.idx_field);
+    hh->u.isam.schema.Fields = hh->u.isam.fields;
+    hh->u.isam.schema.SecondaryKeys = hh->u.isam.secs;
+    strncpy(hh->u.isam.path, path, sizeof(hh->u.isam.path) - 1);
+    hh->u.isam.engine = Engine_Open(path, &hh->u.isam.schema);
+    if (!hh->u.isam.engine) {
+        hh->kind = GMB_H_FREE;
+        gmb_db_set_err("cannot open isam (MEM:)");
+        return -1;
+    }
+    Engine_Go(hh->u.isam.engine, CursorMoveOperation_Top);
+    gmb_db_set_current_isam(h);
+    return h;
+}
 
 int64_t gmb_db_isam_open(const char* path)
 {

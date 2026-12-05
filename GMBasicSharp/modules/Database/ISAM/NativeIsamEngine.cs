@@ -45,20 +45,27 @@ public sealed class NativeIsamEngine : IDisposable
         _schema = schema;
         _udt = udt;
 
-        // MEM: non è un file: IsamFileHandle_Open del motore C crea la tabella in memoria
-        // se non esiste (File.Exists e gmb_db_isam_create non hanno senso su MEM:).
+        // MEM: non è un file: lo schema non sta su disco, quindi si apre con
+        // gmb_db_isam_open_schema (il motore C crea la tabella in memoria se manca).
         var isMem = IsamMemPath.IsMemPath(path);
-        var exists = isMem || File.Exists(path);
-        if (!exists && !createIfMissing)
-            throw new FileNotFoundException($"File ISAM non trovato: {path}");
-        if (!exists)
+        if (isMem)
         {
-            var def = IsamNativeCodec.SchemaDefinition(schema);
-            if (NativeIsam.Create(path, def) != 0 && NativeIsam.Open(path) <= 0)
-                throw new IOException($"ISAM CREATE fallita: {path}");
+            var defMem = IsamNativeCodec.SchemaDefinition(schema);
+            _h = NativeIsam.OpenSchema(path, defMem);
         }
-
-        _h = NativeIsam.Open(path);
+        else
+        {
+            var exists = File.Exists(path);
+            if (!exists && !createIfMissing)
+                throw new FileNotFoundException($"File ISAM non trovato: {path}");
+            if (!exists)
+            {
+                var def = IsamNativeCodec.SchemaDefinition(schema);
+                if (NativeIsam.Create(path, def) != 0 && NativeIsam.Open(path) <= 0)
+                    throw new IOException($"ISAM CREATE fallita: {path}");
+            }
+            _h = NativeIsam.Open(path);
+        }
         if (_h <= 0) throw new IOException($"ISAM OPEN fallita: {path}");
         if (!string.IsNullOrEmpty(alias)) NativeIsam.SetAlias(_h, alias!);
     }

@@ -432,6 +432,8 @@ GMB_DB_API int      gmb_db_ledger_register(int64_t h, const char* query, char* o
 /* ---- ISAM (heap + sorted PK; convert da DBF) --------------------------- */
 GMB_DB_API int      gmb_db_isam_create(const char* path, const char* schema);
 GMB_DB_API int64_t  gmb_db_isam_open(const char* path);
+/* OPEN con schema dal TYPE (crea se manca; MEM: usa lo schema in memoria). */
+GMB_DB_API int64_t  gmb_db_isam_open_schema(const char* path, const char* schemaDef);
 GMB_DB_API int      gmb_db_isam_close(int64_t h);
 /* "Full" = fsync a ogni scrittura, "Buffered" = fflush (default). */
 GMB_DB_API int      gmb_db_isam_set_durability(int64_t h, const char* mode);

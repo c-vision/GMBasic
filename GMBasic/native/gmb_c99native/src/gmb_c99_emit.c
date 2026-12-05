@@ -31636,7 +31636,9 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
                 }
             }
             ind(c); sb_put(&c->out, "{ gmb_string_t _is_p = "); emit_str_operand(c, a[0]); sb_put(&c->out, ";\n");
-            ind(c); sb_put(&c->out, "if (access(_is_p.data ? _is_p.data : \"\", F_OK) != 0) (void)gmb_db_isam_create(_is_p.data ? _is_p.data : \"\", gmb_string_alloc(\"");
+            /* OPEN con lo schema del TYPE: gmb_db_isam_open_schema crea il file se manca e
+             * gestisce MEM: (schema in memoria); niente più create+open duplicati qui. */
+            ind(c); sb_put(&c->out, "int64_t _is_h = gmb_db_isam_open_schema(_is_p.data ? _is_p.data : \"\", gmb_string_alloc(\"");
             /* Formato schema: "<TypeName>|<IndexedBy>|<fields>" (parità C#). */
             if (tn && tn[0]) sb_put(&c->out, tn);
             sb_put(&c->out, "|");
@@ -31645,7 +31647,7 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
             sb_put(&c->out, defs);
             sb_put(&c->out, "\").data);\n");
         }
-        ind(c); sb_put(&c->out, "int64_t _is_h = gmb_db_isam_open(_is_p.data ? _is_p.data : \"\");\n");
+
         {
             /* Registra l'alias della clausola ALIAS nel runtime C (parità VM/C: ISAM_USE
              * chiama gmb_db_isam_set_alias), così ISAM SELECT <alias> trova l'area. \

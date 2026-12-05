@@ -104,10 +104,9 @@ double d;
         char fileb[1024];
         vm_entry_str(fn, fileb, (int)sizeof(fileb));
         gmb_obj_release(fn.ref);
-        /* Parita' C#: ISAM OPEN crea il file se non esiste (schema dai campi del TYPE). */
-        if (access(fileb, F_OK) != 0) (void)gmb_db_isam_create(fileb, vm->vm_isam_tmp_schema);
-        char* rp_isam = gmb_path_resolve_db(fileb);
-        int64_t hh = gmb_db_isam_open(rp_isam);
+        /* OPEN con lo schema del TYPE: crea se manca e gestisce MEM: (schema in memoria). */
+        char* rp_isam = (strncasecmp(fileb, "MEM:", 4) == 0) ? NULL : gmb_path_resolve_db(fileb);
+        int64_t hh = gmb_db_isam_open_schema(rp_isam ? rp_isam : fileb, vm->vm_isam_tmp_schema);
         free(rp_isam);
         gmb_db_set_current_isam(hh);
         {
