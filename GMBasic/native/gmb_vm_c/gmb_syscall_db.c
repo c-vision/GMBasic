@@ -591,7 +591,9 @@ static int gmb_sys_GMB_SYS_DBF_FILL_UDT(gmb_vm_t* vm, gmb_task_t* task, int code
                     memcpy(tr, nm, 10); tr[10] = 0;
                     v = gmb_dict_get_ci(*sd, tr);           /* nome troncato su disco */
                 }
-                /* DBF CHARACTER è paddato a spazi: stessa resa di IL (TrimEnd) */
+                /* Il valore resta TIPIZZATO (currency con scala, DATETIME per le date): una
+                 * conversione a double qui schiacciava `N AS CURRENCY` (1234.56 → 1235) e le
+                 * date (kind perso). Solo le STRINGHE vanno ripulite dal padding DBF. */
                 out = v;
                 if (v.kind == GMB_TYPE_STRING && v.v_string.data) {
                     size_t n = v.v_string.length;

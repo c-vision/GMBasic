@@ -4968,6 +4968,19 @@ void vm_val_csv(gmb_val_t v, char* out, int cap)
         case GMB_TYPE_INT: snprintf(out, cap, "%lld", (long long)v.v_int); break;
         case GMB_TYPE_DOUBLE: snprintf(out, cap, "%g", v.v_double); break;
         case GMB_TYPE_BOOL: out[0] = v.v_bool ? '1' : '0'; out[1] = 0; break;
+        /* DATETIME e CURRENCY cadevano nel `default` → stringa VUOTA nel CSV: `DBF APPEND
+         * RECORD {D: <data>}` sul VM/C scriveva il campo data vuoto (misurato con
+         * /tmp/probe_dbf_types.bas: IL "05/12/2026", VM/C campo vuoto) e una CURRENCY
+         * esplicita perdeva il valore. Forme canoniche: ISO per la data (la accetta
+         * DbfFieldWriter_WriteDate, che riordina), testo decimale per la valuta. */
+        case GMB_TYPE_DATETIME:
+            snprintf(out, cap, "%04d-%02d-%02d %02d:%02d:%02d",
+                     (int)gmb_dt_year(v.v_double), (int)gmb_dt_month(v.v_double), (int)gmb_dt_day(v.v_double),
+                     (int)gmb_dt_hour(v.v_double), (int)gmb_dt_minute(v.v_double), (int)gmb_dt_second(v.v_double));
+            break;
+        case GMB_TYPE_CURRENCY:
+            snprintf(out, cap, "%.*f", v.scale > 0 ? (int)v.scale : 2, v.v_double);
+            break;
         default: out[0] = 0; break;
     }
 }

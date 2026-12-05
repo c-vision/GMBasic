@@ -308,10 +308,37 @@ void DbfFieldWriter_WriteDate(uint8_t* dest, int destLen, const char* value)
     ymd[8] = 0;
     if (value) {
         n = (int)strlen(value);
-        for (i = 0; i < n && digits < 8; i++) {
-            if (value[i] >= '0' && value[i] <= '9') ymd[digits++] = value[i];
+        /* Il testo del campo data arriva dai chiamanti in TRE forme: "YYYYMMDD" (canonica),
+         * "dd/mm/yyyy" o "yyyy-mm-dd" (resa di un DATETIME), e il SERIALE OADate
+         * ("46361"). Prima si prendevano i primi 8 caratteri numerici: con "05/12/2026"
+         * usciva "05122026" (anno 0512!) e con il seriale (5 cifre) il campo restava VUOTO —
+         * misurato con /tmp/probe_dbf_types.bas: IL scriveva la data, VM/C no. */
+        int has_sep = 0, sep = 0;
+        for (i = 0; i < n; i++) if (value[i] == '/' || value[i] == '-' || value[i] == '.') { has_sep = 1; sep = value[i]; break; }
+        if (!has_sep && n > 0 && n < 8) {
+            /* seriale OADate → y/m/d */
+            char* endp = NULL;
+            double oa = strtod(value, &endp);
+            if (endp && *endp == 0) {
+                int y = (int)gmb_dt_year(oa), mo = (int)gmb_dt_month(oa), d = (int)gmb_dt_day(oa);
+                if (y > 0 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31)
+                    snprintf(ymd, 9, "%04d%02d%02d", y, mo, d);
+            }
+        } else if (has_sep) {
+            int p1 = 0, p2 = 0, k = 0, part[3] = { 0, 0, 0 };
+            for (i = 0; i <= n && k < 3; i++) {
+                if (i == n || value[i] == sep) { part[k++] = atoi(value + p1); p1 = i + 1; }
+            }
+            (void)p2;
+            if (k == 3 && part[0] > 99)      snprintf(ymd, 9, "%04d%02d%02d", part[0], part[1], part[2]); /* yyyy-mm-dd */
+            else if (k == 3)                 snprintf(ymd, 9, "%04d%02d%02d", part[2], part[1], part[0]); /* dd/mm/yyyy */
+            else memset(ymd, ' ', 8);
+        } else {
+            for (i = 0; i < n && digits < 8; i++) {
+                if (value[i] >= '0' && value[i] <= '9') ymd[digits++] = value[i];
+            }
+            if (digits != 8) memset(ymd, ' ', 8);
         }
-        if (digits != 8) memset(ymd, ' ', 8);
     }
     memcpy(dest, ymd, 8);
     if (destLen > 8) memset(dest + 8, ' ', (size_t)(destLen - 8));

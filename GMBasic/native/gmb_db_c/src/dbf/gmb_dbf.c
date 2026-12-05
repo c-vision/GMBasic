@@ -635,6 +635,17 @@ gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name)
     if (ty == 'L')
         return gmb_make_val_bool((buf[0] == 'T' || buf[0] == 't' || buf[0] == 'Y'
                                   || buf[0] == 'y' || buf[0] == '1') ? -1 : 0);
+    /* DATE ('D') = "YYYYMMDD" su disco → OADate in un kind DATETIME, come il motore gestito
+     * (`DbfFieldParser.ParseDate` → DateTime). Prima tornava la STRINGA "20261205": su VM/C
+     * `DBF GET` su un campo DATE dava testo (PRINT vuoto, STR 0) contro "05/12/2026 00:00:00"
+     * e STR=OADate su IL/PCode — misurato con /tmp/probe_dbf_types.bas. */
+    if (ty == 'D' && buf[0] >= '1' && buf[0] <= '9') {
+        int y = (buf[0] - '0') * 1000 + (buf[1] - '0') * 100 + (buf[2] - '0') * 10 + (buf[3] - '0');
+        int m = (buf[4] - '0') * 10 + (buf[5] - '0');
+        int d = (buf[6] - '0') * 10 + (buf[7] - '0');
+        if (m >= 1 && m <= 12 && d >= 1 && d <= 31)
+            return gmb_make_val_datetime(gmb_dt_dateserial(y, m, d));
+    }
     if (ty == 'N' || ty == 'F' || ty == 'Y')
     {
         const char* p = strchr(buf, '.');
