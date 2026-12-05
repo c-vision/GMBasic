@@ -5042,6 +5042,26 @@ static int appendmany_is_list(ctx_t* c, const char* vn) {
     if (!v) v = vars_find(&c->globals, vn);
     return v && v->gkind == GK_LIST;
 }
+/* Simbolo del LAYOUT emesso per la classe degli elementi della LIST (`__gmb_udt_layout_X`,
+ * riempito da __gmb_udt_reg_X all'avvio). NULL se la var non è una LIST di UDT nota: in quel
+ * caso si usa la variante senza layout (registro del runtime). */
+static const char* appendmany_type_layout(ctx_t* c, const char* vn) {
+    static char buf[80];
+    var_t* v = c->cur_fn ? vars_find(&c->cur_fn->locals, vn) : NULL;
+    const char* cls;
+    int i;
+    if (!v) v = vars_find(&c->globals, vn);
+    if (!v || v->gkind != GK_LIST) return NULL;
+    cls = v->elem_class[0] ? v->elem_class : v->vclass;   /* `DIM x AS LIST OF Cls` → elem_class */
+    if (!cls[0]) return NULL;
+    for (i = 0; i < c->n_classes; i++)
+        if (c->classes[i].is_udt && c->classes[i].nfields > 0
+            && strcasecmp(c->classes[i].name, cls) == 0) {
+            snprintf(buf, sizeof buf, "__gmb_udt_layout_%s", c->classes[i].name);
+            return buf;
+        }
+    return NULL;
+}
 static int db_appendmany(ctx_t* c, gmb_expr_t** a, int n) {
     const char* vn = NULL; int i;
     for (i = n - 1; i >= 0 && !vn; i--)
@@ -5052,7 +5072,11 @@ static int db_appendmany(ctx_t* c, gmb_expr_t** a, int n) {
      * bound non è noto si ricade su sizeof (array C veri). */
     {
         const char* cnt = emit_dim_count_expr(c, vn);
-        sb_put(&c->out, "((gmb_double_t)gmb_db_dbf_append_many_boxed(gmb_db_current_dbf(), ");
+        /* Layout del TYPE come per ISAM (stato UDT per immagine). */
+        const char* lay = appendmany_type_layout(c, vn);
+        sb_put(&c->out, "((gmb_double_t)");
+        sb_put(&c->out, lay ? "gmb_db_dbf_append_many_boxed_layout(gmb_db_current_dbf(), "
+                            : "gmb_db_dbf_append_many_boxed(gmb_db_current_dbf(), ");
         if (appendmany_is_list(c, vn)) { sb_put(&c->out, vn); sb_put(&c->out, ".items"); }
         else sb_put(&c->out, vn);
         if (cnt) { sb_put(&c->out, ", "); sb_put(&c->out, cnt); }
@@ -5061,6 +5085,7 @@ static int db_appendmany(ctx_t* c, gmb_expr_t** a, int n) {
             sb_put(&c->out, ", (int)(sizeof("); sb_put(&c->out, vn);
             sb_put(&c->out, ")/sizeof("); sb_put(&c->out, vn); sb_put(&c->out, "[0]))");
         }
+        if (lay) { sb_put(&c->out, ", "); sb_put(&c->out, lay); }
         sb_put(&c->out, "))");
     }
     return 1;
@@ -5236,7 +5261,13 @@ static int is_appendmany(ctx_t* c, gmb_expr_t** a, int n) {
      * bound non è noto si ricade su sizeof (array C veri). */
     {
         const char* cnt = emit_dim_count_expr(c, vn);
-        sb_put(&c->out, "((gmb_double_t)gmb_db_isam_append_many_boxed(gmb_db_current_isam(), ");
+        /* Layout del TYPE negli elementi della LIST: il registro UDT del runtime è stato PER
+         * IMMAGINE (libgmb_db porta una copia statica del runtime), quindi qui il layout si
+         * passa come DATO. Senza, gli APPENDMANY su LIST scrivevano campi vuoti (chiave ""). */
+        const char* lay = appendmany_type_layout(c, vn);
+        sb_put(&c->out, "((gmb_double_t)");
+        sb_put(&c->out, lay ? "gmb_db_isam_append_many_boxed_layout(gmb_db_current_isam(), "
+                            : "gmb_db_isam_append_many_boxed(gmb_db_current_isam(), ");
         if (appendmany_is_list(c, vn)) { sb_put(&c->out, vn); sb_put(&c->out, ".items"); }
         else sb_put(&c->out, vn);
         if (cnt) { sb_put(&c->out, ", "); sb_put(&c->out, cnt); }
@@ -5245,6 +5276,7 @@ static int is_appendmany(ctx_t* c, gmb_expr_t** a, int n) {
             sb_put(&c->out, ", (int)(sizeof("); sb_put(&c->out, vn);
             sb_put(&c->out, ")/sizeof("); sb_put(&c->out, vn); sb_put(&c->out, "[0]))");
         }
+        if (lay) { sb_put(&c->out, ", "); sb_put(&c->out, lay); }
         sb_put(&c->out, "))");
     }
     return 1;

@@ -1388,13 +1388,15 @@ int gmb_db_isam_fields(int64_t h, char* out, int outCap)
 /* ISAM.APPENDMANY(list): bulk insert da LIST OF UDT boxate (stesso pattern DBF:
  * layout UDT da gmb_type_udt_*, nomi schema da gmb_db_isam_fields, CSV per riga). */
 /* Come gmb_db_dbf_append_many_boxed: array di UDT boxati → inserimento multiplo. */
+static int isam_append_many_with_layout(int64_t h, gmb_list_t list, const char* layout);
+
 int gmb_db_isam_append_many_boxed(int64_t h, const gmb_val_t* vals, int n)
 {
     gmb_list_t l = gmb_list_new();
     int i, rc = 0;
     if (!vals || n <= 0) return 0;
     for (i = 0; i < n; i++) gmb_list_add(&l, vals[i]);
-    rc = (int)gmb_db_isam_append_many(h, l);
+    rc = isam_append_many_with_layout(h, l, NULL);
     gmb_list_free(&l);
     /* Il runtime ritorna uno STATO (GMB_DB_OK = 0): il builtin, come IlRuntime.*AppendMany,
      * ritorna il NUMERO di record scritti (l'oracolo dei MiniTest è "appendmany: 2"). */
@@ -1404,6 +1406,51 @@ int gmb_db_isam_append_many_boxed(int64_t h, const gmb_val_t* vals, int n)
 }
 
 int gmb_db_isam_append_many(int64_t h, gmb_list_t list)
+{
+    return isam_append_many_with_layout(h, list, NULL);
+}
+
+int gmb_db_isam_append_many_boxed_layout(int64_t h, const gmb_val_t* vals, int n, const char* layout)
+{
+    gmb_list_t l = gmb_list_new();
+    int i, rc = 0;
+    if (!vals || n <= 0) return 0;
+    for (i = 0; i < n; i++) gmb_list_add(&l, vals[i]);
+    rc = isam_append_many_with_layout(h, l, layout);
+    gmb_list_free(&l);
+    return rc > 0 ? rc : 0;
+}
+
+int gmb_db_isam_append_many_layout(int64_t h, gmb_list_t list, const char* layout)
+{
+    return isam_append_many_with_layout(h, list, layout);
+}
+
+/* Campo nel layout esplicito "nome:offset:tipo,..." (stessa sintassi del registro UDT). */
+static int isam_layout_field(const char* layout, const char* field, long* off, int* type)
+{
+    const char* p = layout;
+    size_t fl = strlen(field);
+    while (p && *p) {
+        const char* col1 = strchr(p, ':');
+        if (!col1) break;
+        if ((size_t)(col1 - p) == fl && strncasecmp(p, field, fl) == 0) {
+            const char* col2;
+            *off = atol(col1 + 1);
+            col2 = strchr(col1 + 1, ':');
+            *type = col2 ? atoi(col2 + 1) : 0;
+            return 1;
+        }
+        {   const char* comma = strchr(p, ',');
+            if (!comma) break;
+            p = comma + 1; }
+    }
+    return 0;
+}
+
+/* Implementazione unica del LIST APPENDMANY: `layout` non vuoto = offset/tipi dei campi
+ * forniti dal chiamante (emitter C99), NULL = registro UDT del runtime. */
+static int isam_append_many_with_layout(int64_t h, gmb_list_t list, const char* layout)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     char fieldsBuf[4096];
@@ -1457,7 +1504,10 @@ int gmb_db_isam_append_many(int64_t h, gmb_list_t list)
         base = (const uint8_t*)o->data;
         for (f = 0; f < nf; f++) {
             long off = 0; int t = 0;
-            if (!gmb_type_udt_lookup(udt, fnames[f], &off, &t)) {
+            if (layout && layout[0]) {
+                if (!isam_layout_field(layout, fnames[f], &off, &t)) fbuf[0] = 0;
+                else gmb_type_udt_read_field(base, off, t, fbuf, fcap);
+            } else if (!gmb_type_udt_lookup(udt, fnames[f], &off, &t)) {
                 fbuf[0] = 0;
             } else {
                 gmb_type_udt_read_field(base, off, t, fbuf, fcap);
