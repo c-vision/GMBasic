@@ -13162,7 +13162,15 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     }
                     gmb_obj_release(objE.ref);
                     if (s.type == 2 && s.ref) push_ref_new(task, s.ref, s.basic_type);
-                    else if (s.type == 1) push_num_entry(task, s.num, s.basic_type);
+                    else if (s.type == 1) {
+                        push_num_entry(task, s.num, s.basic_type);
+                        /* La SCALA di una CURRENCY viaggia sull'entry (`scale` + GMB_BT_CURRENCY:
+                         * `stack_to_val_impl` la ricostruisce). `push_num_entry` non la copia,
+                         * quindi `PRINT r.Saldo` su un campo DBF Y stampava con 0 decimali
+                         * (1235 invece di 1234.56) mentre IL/PCode stampano il decimale.
+                         * Si azzera comunque, per non ereditare la scala di uno slot riusato. */
+                        task->stack[task->sp - 1].scale = s.scale;
+                    }
                     else push_nil(task);
                     break;
                 }
@@ -13172,7 +13180,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     gmb_stack_entry_t s = gmb_adapter_val_to_stack(v);
                     gmb_obj_release(objE.ref);
                     if (s.type == 2 && s.ref) push_ref_new(task, s.ref, s.basic_type);
-                    else if (s.type == 1) push_num_entry(task, s.num, s.basic_type);
+                    else if (s.type == 1) { push_num_entry(task, s.num, s.basic_type); task->stack[task->sp - 1].scale = s.scale; }
                     else push_nil(task);
                     break;
                 }

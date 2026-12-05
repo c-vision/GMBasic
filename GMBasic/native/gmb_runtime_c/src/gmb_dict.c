@@ -944,6 +944,10 @@ void gmb_json_append_dict(gmb_dict_t* d, char** buf, size_t* cap, size_t* pos)
         /* Istanza UDT/CLASS (VM-C usa dict con descriptor): escludi le chiavi di
          * bookkeeping "__class__"/"__closure__" dal JSON utente (parità IL/PCode/C99). */
         if (strcmp(key, "__class__") == 0 || strcmp(key, "__closure__") == 0) continue;
+        /* "__m<SymbolId>": codifica INTERNA dei campi di un'istanza UDT sulla VM/C. Dopo un
+         * DBF GET l'istanza porta sia il nome sia la chiave per sid: senza questo filtro il
+         * JSON utente mostrava entrambe ({"C":"abc","__m615":"abc"}). */
+        if (strncmp(key, "__m", 3) == 0) continue;
         if (!_first) { while (*pos + 1 >= *cap) { *cap *= 2; *buf = (char*)realloc(*buf, *cap); } (*buf)[(*pos)++] = ','; }
         _first = 0;
         gmb_json_put_escaped(key, buf, cap, pos);
@@ -1052,6 +1056,17 @@ static void gmb_json_append_val(gmb_val_t v, char** buf, size_t* cap, size_t* po
         char tmp[32]; int n = snprintf(tmp, sizeof(tmp), "%lld", (long long)v.v_int);
         while (*pos + n + 1 >= *cap) { *cap *= 2; *buf = (char*)realloc(*buf, *cap); }
         memcpy(*buf + *pos, tmp, n); *pos += n;
+    }
+    else if (v.kind == GMB_TYPE_CURRENCY)
+    {
+        /* CURRENCY (campo DBF Y / valore con scala): in JSON è un NUMERO con la sua scala.
+         * Prima cadeva nel ramo finale e usciva `null` (misurato: JSON.STRINGIFY di un UDT con
+         * un campo CURRENCY letto da DBF dava "N":null su VM/C). */
+        char tmp[64];
+        int n = snprintf(tmp, sizeof(tmp), "%.*f", v.scale > 0 ? (int)v.scale : 0, v.v_double);
+        if (n < 0) n = 0;
+        while (*pos + (size_t)n + 1 >= *cap) { *cap *= 2; *buf = (char*)realloc(*buf, *cap); }
+        memcpy(*buf + *pos, tmp, (size_t)n); *pos += (size_t)n;
     }
     else if (v.kind == GMB_TYPE_DOUBLE)
     {
