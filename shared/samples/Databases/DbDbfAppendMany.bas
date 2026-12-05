@@ -18,9 +18,10 @@ IF NOT IO.DIREXISTS(g_work) THEN MKDIR g_work
 
 70 DIM batch AS LIST OF Row
 80 batch = NEW LIST OF Row {}
-90 DIM R AS Row
-100 R.Name = "Alpha" : batch.Add(R)
-110 R.Name = "Beta" : batch.Add(R)
+90 DIM R1 AS Row
+100 R1.Name = "Alpha" : batch.Add(R1)
+105 DIM R2 AS Row
+110 R2.Name = "Beta" : batch.Add(R2)
 
 120 DIM n AS LONG
 130 n = DBF.APPENDMANY(Bulk, batch)
