@@ -206,17 +206,14 @@ typedef struct gmb_3d_lamp {
     float dir[3];        /* asse del cono (puntata); 0,0,0 = puntiforme */
     float half_angle;    /* radianti, 0..pi/2; usato solo se dir non e' nulla */
     unsigned char amount;/* 0..255: quanto schiarisce sull'asse */
-    /* DERIVATI: li riempie gmb_3d_env_prepare (|dir| e cos(half_angle)), cosi'
-     * il kernel non li ricalcola a ogni pixel. `prep` = 1 significa "validi";
-     * a 0 il kernel ricade sul calcolo inline (ambiente non preparato). Non
-     * vanno scritti a mano: dopo aver cambiato x/y/z/radius/dir/half_angle/
-     * amount chiamare gmb_3d_env_prepare. */
-    float dir_len;
-    float cos_half;
+    /* DERIVATI: li riempie gmb_3d_env_prepare, cosi' il kernel non rifa' sqrtf e
+     * cosf a ogni pixel. Non vanno scritti a mano: dopo aver cambiato uno degli
+     * addendi chiamare gmb_3d_env_prepare (vedi `prep` di gmb_3d_env_t: un
+     * ambiente mai preparato viene preparato dal nucleo su una copia locale). */
+    float cos_half;      /* cos(half_angle) */
     float inv_radius;    /* 1/radius (0 = radius <= 0) */
     float inv_dl;        /* 1/|dir| (0 = dir nullo o troppo corto) */
     float inv_1mch;      /* 1/(1-cos_half) (0 = cono degenere) */
-    unsigned char prep;
 } gmb_3d_lamp_t;
 
 /* Ambiente di una scena (P4). `fog` = distanza a cui si arriva al buio (0 =
@@ -229,16 +226,23 @@ typedef struct gmb_3d_env {
     int   colormap;
     int   nlamps;
     gmb_3d_lamp_t lamps[GMB_3D_MAX_LAMPS];
+    /* 1 = i derivati sono validi per QUESTO ambiente: `inv_fog` e quelli di tutte
+     * le lampade. Lo mette gmb_3d_env_prepare. A 0 il nucleo ne prepara una copia
+     * locale, quindi un ambiente riempito a mano resta corretto; chi lo modifica
+     * dopo averlo preparato lo richiami (o azzeri questo byte) per non leggere
+     * derivati vecchi. */
+    unsigned char prep;
 } gmb_3d_env_t;
 
 /* Azzera l'ambiente (fog/far spenti, nessuna lampada, colormap continua). */
 void gmb_3d_env_clear(gmb_3d_env_t* env);
 
-/* Precalcola i derivati delle lampade (|dir| e cos(half_angle)) una volta sola:
- * il kernel li legge invece di rifare sqrtf/cosf a ogni pixel. O(lamps), nessuna
- * allocazione. Il disegno la chiama su una COPIA dell'ambiente, quindi un
- * chiamante che riempie la struct a mano resta corretto; chi chiama
- * gmb_3d_light_eval su un ambiente preparato a mano deve chiamarla lui. */
+/* Precalcola i derivati di fog e lampade (1/fog, cos(half_angle) e i reciproci)
+ * una volta sola: il kernel li legge invece di rifare sqrtf/cosf a ogni pixel.
+ * O(lamps), nessuna allocazione, e marca `env->prep`. Il disegno la chiama su una
+ * COPIA dell'ambiente, quindi un chiamante che riempie la struct a mano resta
+ * corretto; chi chiama gmb_3d_light_eval in un ciclo la chiami PRIMA, altrimenti
+ * ogni chiamata copia e prepara l'ambiente da capo. */
 void gmb_3d_env_prepare(gmb_3d_env_t* env);
 
 /* Luce finale 0..255 in un punto del MONDO (M-LIGHT): `base` (luce dell'oggetto)

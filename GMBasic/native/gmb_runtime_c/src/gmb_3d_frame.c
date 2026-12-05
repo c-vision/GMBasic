@@ -804,13 +804,13 @@ void gmb_3d_env_prepare(gmb_3d_env_t* env)
     for (int i = 0; i < nl; i++)
     {
         gmb_3d_lamp_t* L = &env->lamps[i];
-        L->dir_len = sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
+        float dl = sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
         L->cos_half = cosf(L->half_angle);
-        L->inv_dl = (L->dir_len > 1e-6f) ? 1.0f / L->dir_len : 0.0f;
+        L->inv_dl = (dl > 1e-6f) ? 1.0f / dl : 0.0f;
         L->inv_radius = (L->radius > 0.0f) ? 1.0f / L->radius : 0.0f;
         L->inv_1mch = (1.0f - L->cos_half > 1e-6f) ? 1.0f / (1.0f - L->cos_half) : 0.0f;
-        L->prep = 1;
     }
+    env->prep = 1;   /* da qui in poi i derivati di TUTTO l'ambiente sono validi */
 }
 
 /* Nucleo UNICO di M-LIGHT/M-LIGHT-N. `n` NULL = nessun orientamento: e' il
@@ -836,12 +836,12 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
         }
     }
 
-    /* Esperimento “senza rami”: un ambiente non preparato si copia e si prepara
-     * UNA volta (non un ramo per lampada): così il ciclo legge inv_* senza
-     * ternari e le divisioni di fallback non restano nel corpo caldo. */
+    /* Un ambiente non preparato (chiamante che riempie la struct a mano) si copia
+     * e si prepara UNA volta qui: il ciclo legge solo derivati e non ha un
+     * ternario per lampada né sqrtf di riserva nel corpo caldo. Il frame passa
+     * sempre da `gmb_3d_env_prepare`, quindi questo ramo non si prende. */
     gmb_3d_env_t local;
-    if ((env->nlamps > 0 && !env->lamps[0].prep)
-        || (env->fog > 0.0f && !(env->inv_fog > 0.0f)))
+    if (!env->prep)
     {
         local = *env;
         gmb_3d_env_prepare(&local);
@@ -870,17 +870,12 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
             f *= ndl;
         }
 
-        /* Derivati presi dal precalcolo quando l'ambiente e' preparato; a 0
-         * (chiamante che riempie la struct a mano) si ricade sul calcolo inline. */
-        float dl = L->prep ? L->dir_len
-                           : sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
-        if (dl > 1e-6f && L->half_angle > 0.0f)         /* cono spot */
+        /* `inv_dl` > 0 dice anche che la direzione esiste (era il test su |dir|). */
+        if (L->inv_dl > 0.0f && L->half_angle > 0.0f)    /* cono spot */
         {
             float dot = dx * L->dir[0] + dy * L->dir[1] + dz * L->dir[2];
-            (void)dl;
             float cosT = dot * inv_d * L->inv_dl;
-            float ch = L->cos_half;
-            float s = L->inv_1mch > 0.0f ? (cosT - ch) * L->inv_1mch
+            float s = L->inv_1mch > 0.0f ? (cosT - L->cos_half) * L->inv_1mch
                                          : (cosT >= 1.0f ? 1.0f : 0.0f);
             if (s < 0.0f) s = 0.0f;
             if (s > 1.0f) s = 1.0f;

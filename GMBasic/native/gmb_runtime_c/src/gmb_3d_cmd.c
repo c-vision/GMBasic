@@ -708,6 +708,7 @@ int64_t gmb_scene_fog(double d)
     if (!isfinite(d) || !(d >= 0.0))
         return g_scene_err("SCENE FOG: distanza non negativa e finita");
     g_scene_env.fog = (float)d;
+    gmb_3d_env_prepare(&g_scene_env);   /* inv_fog: fog cambiata, ricalcola */
     return GMB_3D_OK;
 }
 

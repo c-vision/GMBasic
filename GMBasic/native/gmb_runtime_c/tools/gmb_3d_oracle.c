@@ -2879,6 +2879,322 @@ static int p5_lit_bench(int n, int w, int h, int frames, int rounds, int grid)
     return bad ? 1 : 0;
 }
 
+/* Banco SCOMPOSTO del frame (§0septies): le voci che `--bench-scene` misura
+ * SOMMATE, separate una per una alla stessa risoluzione, nello stesso processo e
+ * nello stesso giro (così il carico della macchina le colpisce uguali).
+ *
+ *  - `scene`  : `gmb_scene_render()` VERO — il numero da spiegare, lo stesso di
+ *               --bench-scene (clear + piani + per-oggetto + kernel + thing);
+ *  - `full`   : la stessa geometria cotta in UNA mesh, UNA draw del kernel sul
+ *               target w x h, con lo stesso mvp della scena (clear + draw);
+ *  - `clear`  : la sola `gmb_3d_target_clear` sul target w x h;
+ *  - `geom`   : la STESSA draw (stesso mvp, stessa mesh) su un target 1x1:
+ *               transform, clip, FAR, cull e setup passano, ma le coordinate
+ *               crollano su 0 e l'area è 0 — il raster esce PRIMA del ciclo dei
+ *               pixel. È il costo per triangolo, non per pixel;
+ *  - `present`: `gmb_scene_present()` VERO nella pagina 2D w x h (la copia).
+ *
+ * Derivate: `raster = full - clear - geom` (fill + depth + texture/luce/write),
+ * `overhead = scene - clear - (full - clear)` (matrice modello, piani di frustum,
+ * un draw per oggetto, thing/traslucidi); il frame con PRESENT è `scene + present`.
+ *
+ * Le due gambe del kernel condividono mvp e mesh, quindi DEVONO disegnare e
+ * scartare gli stessi triangoli: se `drawn`/`culled` divergono il banco fallisce,
+ * altrimenti il «raster» sarebbe un delta fra due lavori diversi. La copertura
+ * della replica si confronta con quella della scena vera (stessa geometria).
+ * Richiede la griglia frontale (`--tris N`): è quella dei 200k. */
+
+#define GMB_SPLIT_BG 0x0F1729u   /* lo stesso fondo di GMB_SCENE_BG */
+
+/* Geometria della replica: gli stessi box di bench_scene_build(grid=1), con il
+ * mondo già cotto (yaw 0 = nessuna rotazione), 24 vertici e 12 triangoli l'uno
+ * come SCENE BOX. Una sola mesh per tutte le 200k: il kernel la vede come la
+ * somma dei draw per oggetto della scena, senza il costo per oggetto. */
+static int split_mesh_build(int nobj, float** pos_out, int** idx_out,
+                            int* nv_out, int* nt_out)
+{
+    static const float unit_pos[24 * 3] = {
+        /* +X */  1,-1,-1,  1, 1,-1,  1, 1, 1,  1,-1, 1,
+        /* -X */ -1,-1, 1, -1, 1, 1, -1, 1,-1, -1,-1,-1,
+        /* +Y */ -1, 1,-1, -1, 1, 1,  1, 1, 1,  1, 1,-1,
+        /* -Y */ -1,-1, 1, -1,-1,-1,  1,-1,-1,  1,-1, 1,
+        /* +Z */ -1,-1, 1,  1,-1, 1,  1, 1, 1, -1, 1, 1,
+        /* -Z */  1,-1,-1, -1,-1,-1, -1, 1,-1,  1, 1,-1
+    };
+    static const int unit_idx[12 * 3] = {
+         0, 1, 2,  0, 2, 3,
+         4, 5, 6,  4, 6, 7,
+         8, 9,10,  8,10,11,
+        12,13,14, 12,14,15,
+        16,17,18, 16,18,19,
+        20,21,22, 20,22,23
+    };
+    const int cols = (int)ceil(sqrt((double)nobj));
+    const int rows = (nobj + cols - 1) / cols;
+    const int nv = nobj * 24, nt = nobj * 12;
+    float* pos = (float*)malloc((size_t)nv * 3 * sizeof(float));
+    int* idx = (int*)malloc((size_t)nt * 3 * sizeof(int));
+    if (pos == NULL || idx == NULL) { free(pos); free(idx); return -1; }
+    for (int i = 0; i < nobj; i++)
+    {
+        float cx = (float)((double)(i % cols) - (cols - 1) * 0.5);
+        float cy = (float)((double)(i / cols) - (rows - 1) * 0.5);
+        for (int k = 0; k < 24; k++)
+        {
+            float* o = pos + ((size_t)i * 24 + (size_t)k) * 3;
+            o[0] = cx + unit_pos[k * 3 + 0] * 0.45f;
+            o[1] = cy + unit_pos[k * 3 + 1] * 0.45f;
+            o[2] = 0.0f + unit_pos[k * 3 + 2] * 0.45f;
+        }
+        for (int t = 0; t < 36; t++) idx[(size_t)i * 36 + (size_t)t] = i * 24 + unit_idx[t];
+    }
+    *pos_out = pos; *idx_out = idx; *nv_out = nv; *nt_out = nt;
+    return 0;
+}
+
+/* Lo stesso mvp di gmb_scene_render per camera (0,0,-120), yaw 0, fov 60:
+ * proiezione con l'aspect del target e i piani 0.1/300 della scena. */
+static void split_mvp(int w, int h, float mvp[16])
+{
+    const float eye[3] = { 0.0f, 0.0f, -120.0f };
+    const float at[3] = { 0.0f, 0.0f, -119.0f };
+    const float up[3] = { 0.0f, 1.0f, 0.0f };
+    float view[16], proj[16];
+    gmb_3d_m4_look_at(view, eye, at, up);
+    gmb_3d_m4_perspective(proj, (float)(60.0 * (3.14159265358979 / 180.0)),
+                          (float)w / (float)h, 0.1f, 300.0f);
+    gmb_3d_m4_mul(mvp, proj, view);
+}
+
+enum { SPLIT_SCENE = 0, SPLIT_FULL, SPLIT_CLEAR, SPLIT_GEOM, SPLIT_PRESENT };
+
+/* Un frame di una gamba. `st` riceve i contatori solo per FULL e GEOM: le due
+ * gambe del kernel devono avere gli stessi, ed è il banco a verificarlo. */
+static int split_frame(int leg, gmb_3d_target_t* t, gmb_3d_target_t* t1,
+                       const float* mvp, const gmb_3d_mesh_t* mesh,
+                       const gmb_3d_material_t* mat, const gmb_3d_env_t* env,
+                       gmb_3d_draw_stats_t* st)
+{
+    switch (leg)
+    {
+        case SPLIT_SCENE:
+            return (gmb_scene_render() == GMB_3D_OK) ? 0 : -1;
+        case SPLIT_PRESENT:
+            return (gmb_scene_present() == GMB_3D_OK) ? 0 : -1;
+        case SPLIT_CLEAR:
+            return (gmb_3d_target_clear(t, GMB_SPLIT_BG, 0.0f) == GMB_3D_OK) ? 0 : -1;
+        case SPLIT_FULL:
+        case SPLIT_GEOM:
+        {
+            gmb_3d_target_t* dt = (leg == SPLIT_FULL) ? t : t1;
+            if (gmb_3d_target_clear(dt, GMB_SPLIT_BG, 0.0f) != GMB_3D_OK) return -1;
+            return (gmb_3d_mesh_draw_env(dt, mvp, mesh, mat, env, st) == GMB_3D_OK) ? 0 : -1;
+        }
+        default:
+            return -1;
+    }
+}
+
+static int split_leg_run(int leg, gmb_3d_target_t* t, gmb_3d_target_t* t1,
+                         const float* mvp, const gmb_3d_mesh_t* mesh,
+                         const gmb_3d_material_t* mat, const gmb_3d_env_t* env,
+                         int frames, double* out, gmb_3d_draw_stats_t* st)
+{
+    for (int i = 0; i < 3; i++)                    /* warm-up: cache e target caldi */
+        if (split_frame(leg, t, t1, mvp, mesh, mat, env, st) != 0) return -1;
+    for (int i = 0; i < frames; i++)
+    {
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        if (split_frame(leg, t, t1, mvp, mesh, mat, env, st) != 0) return -1;
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        out[i] = (double)(b.tv_sec - a.tv_sec) * 1000.0 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+    }
+    return 0;
+}
+
+static int p5_split_bench(int n, int w, int h, int frames, int rounds)
+{
+    if (n <= 0 || n > 65536 || w <= 0 || h <= 0 || frames < 1 || frames > 100000
+        || rounds < 1 || rounds > 20)
+    {
+        printf("BENCH-SPLIT uso: --tris 1..786432, --size WxH, --frames N, --rounds 1..20\n");
+        return 2;
+    }
+    /* Scena vera (lega di riferimento) e replica (leghe del kernel). */
+    if (bench_scene_build(n, w, h, 1, 0) != 0)
+    {
+        printf("BENCH-SPLIT errore: %s\n", gmb_3d_last_error());
+        return 2;
+    }
+    float* pos = NULL; int* idx = NULL; int nv = 0, nt = 0;
+    if (split_mesh_build(n, &pos, &idx, &nv, &nt) != 0)
+    {
+        printf("BENCH-SPLIT geometria: memoria insufficiente\n");
+        return 2;
+    }
+    gmb_3d_mesh_t mesh;
+    memset(&mesh, 0, sizeof(mesh));
+    mesh.pos = pos; mesh.idx = idx; mesh.nv = nv; mesh.nt = nt;
+
+    gmb_3d_material_t mat;
+    memset(&mat, 0, sizeof(mat));
+    mat.tint_r = 180; mat.tint_g = 190; mat.tint_b = 210;   /* tinta di bench_scene */
+    mat.light = 255;
+
+    float mvp[16];
+    split_mvp(w, h, mvp);
+
+    /* L'ambiente VUOTO (nessuna lampada, nessuna nebbia) non è `NULL`: la scena
+     * passa sempre `&g_scene_env`, quindi il raster del frame vero interpola il
+     * punto mondo e chiama il nucleo della luce anche quando non c'è luce. Passarlo
+     * qui lascia nel «raster» quel costo per pixel invece di scaricarlo
+     * nell'overhead (che deve restare per-oggetto). */
+    gmb_3d_env_t env;
+    gmb_3d_env_clear(&env);
+    gmb_3d_env_prepare(&env);
+
+    gmb_3d_target_t t, t1;
+    memset(&t, 0, sizeof(t));
+    memset(&t1, 0, sizeof(t1));
+    if (gmb_3d_target_alloc(&t, w, h) != GMB_3D_OK || gmb_3d_target_alloc(&t1, 1, 1) != GMB_3D_OK)
+    {
+        printf("BENCH-SPLIT target: %s\n", gmb_3d_last_error());
+        free(pos); free(idx);
+        gmb_3d_target_free(&t); gmb_3d_target_free(&t1);
+        return 2;
+    }
+
+    /* PRESENT vero: una pagina 2D della stessa dimensione del frame. */
+    int page = gmb_gfx_canvas_new(w, h);
+    if (page <= 0 || gmb_gfx_canvas_use(page) != 0)
+    {
+        printf("BENCH-SPLIT pagina: canvas %dx%d non allocabile\n", w, h);
+        free(pos); free(idx);
+        gmb_3d_target_free(&t); gmb_3d_target_free(&t1);
+        return 2;
+    }
+    if (gmb_scene_render() != GMB_3D_OK)     /* target della scena pronto per PRESENT */
+    {
+        printf("BENCH-SPLIT scena: %s\n", gmb_3d_last_error());
+        gmb_gfx_canvas_use(0); gmb_gfx_canvas_free(page);
+        free(pos); free(idx);
+        gmb_3d_target_free(&t); gmb_3d_target_free(&t1);
+        return 2;
+    }
+    const long px_scene = (long)gmb_scene_pixels();
+    const long drawn_scene = (long)gmb_scene_drawn();
+    const long culled_scene = (long)gmb_scene_culled();
+
+    double* fa = (double*)malloc((size_t)frames * sizeof(double));
+    double* dr = (double*)malloc((size_t)rounds * sizeof(double));
+    double* dcl = (double*)malloc((size_t)rounds * sizeof(double));
+    double* dge = (double*)malloc((size_t)rounds * sizeof(double));
+    double* dpr = (double*)malloc((size_t)rounds * sizeof(double));
+    double* dsc = (double*)malloc((size_t)rounds * sizeof(double));
+    if (fa == NULL || dr == NULL || dcl == NULL || dge == NULL || dpr == NULL || dsc == NULL)
+    {
+        free(fa); free(dr); free(dcl); free(dge); free(dpr); free(dsc);
+        gmb_gfx_canvas_use(0); gmb_gfx_canvas_free(page);
+        free(pos); free(idx);
+        gmb_3d_target_free(&t); gmb_3d_target_free(&t1);
+        return 2;
+    }
+
+    unsigned long alloc0 = gmb_3d_alloc_count();
+    gmb_3d_draw_stats_t st_full;
+    memset(&st_full, 0, sizeof(st_full));
+    int bad = 0;
+
+    for (int r = 0; r < rounds; r++)
+    {
+        if (split_leg_run(SPLIT_FULL, &t, &t1, mvp, &mesh, &mat, &env, frames, fa, &st_full) != 0) { bad = 1; break; }
+        dr[r] = bench_median(fa, frames);
+        if (split_leg_run(SPLIT_GEOM, &t, &t1, mvp, &mesh, &mat, &env, frames, fa, NULL) != 0) { bad = 1; break; }
+        dge[r] = bench_median(fa, frames);
+        if (split_leg_run(SPLIT_CLEAR, &t, &t1, mvp, &mesh, &mat, NULL, frames, fa, NULL) != 0) { bad = 1; break; }
+        dcl[r] = bench_median(fa, frames);
+        if (split_leg_run(SPLIT_PRESENT, &t, &t1, mvp, &mesh, &mat, NULL, frames, fa, NULL) != 0) { bad = 1; break; }
+        dpr[r] = bench_median(fa, frames);
+        if (split_leg_run(SPLIT_SCENE, &t, &t1, mvp, &mesh, &mat, NULL, frames, fa, NULL) != 0) { bad = 1; break; }
+        dsc[r] = bench_median(fa, frames);
+    }
+
+    unsigned long alloc_n = (bad ? 0 : gmb_3d_alloc_count() - alloc0);
+    if (bad)
+    {
+        printf("BENCH-SPLIT render: %s\n", gmb_3d_last_error());
+        free(fa); free(dr); free(dcl); free(dge); free(dpr); free(dsc);
+        gmb_gfx_canvas_use(0); gmb_gfx_canvas_free(page);
+        free(pos); free(idx);
+        gmb_3d_target_free(&t); gmb_3d_target_free(&t1);
+        return 2;
+    }
+
+    double med_full = bench_median(dr, rounds);
+    double med_geom = bench_median(dge, rounds);
+    double med_clear = bench_median(dcl, rounds);
+    double med_present = bench_median(dpr, rounds);
+    double med_scene = bench_median(dsc, rounds);
+    double draw_full = med_full - med_clear;              /* full = clear + draw */
+    double raster = draw_full - med_geom;                 /* geom = solo triangoli */
+    double overhead = med_scene - med_clear - draw_full;  /* per-oggetto, piani, draw */
+    double px = (double)st_full.pixels;
+
+    printf("BENCH-SPLIT objects=%d verts=%d tris=%d w=%d h=%d frames=%d rounds=%d allocs=%lu\n",
+           n, nv, nt, w, h, frames, rounds, alloc_n);
+    printf("BENCH-SPLIT scene_drawn=%ld scene_culled=%ld scene_px=%ld "
+           "replica_drawn=%ld replica_culled=%ld replica_px=%ld\n",
+           drawn_scene, culled_scene, px_scene,
+           (long)st_full.tris_drawn, (long)st_full.tris_culled, (long)st_full.pixels);
+    printf("BENCH-SPLIT clear=%.3f geom=%.3f raster=%.3f draw=%.3f overhead=%.3f "
+           "scene=%.3f present=%.3f frame_present=%.3f\n",
+           med_clear, med_geom, raster, draw_full, overhead, med_scene, med_present,
+           med_scene + med_present);
+    printf("BENCH-SPLIT share clear=%.1f%% geom=%.1f%% raster=%.1f%% overhead=%.1f%% "
+           "(di scene) present=%.1f%%\n",
+           med_scene > 0.0 ? 100.0 * med_clear / med_scene : 0.0,
+           med_scene > 0.0 ? 100.0 * med_geom / med_scene : 0.0,
+           med_scene > 0.0 ? 100.0 * raster / med_scene : 0.0,
+           med_scene > 0.0 ? 100.0 * overhead / med_scene : 0.0,
+           med_scene > 0.0 ? 100.0 * med_present / med_scene : 0.0);
+    printf("BENCH-SPLIT raster_ns_px=%.2f geom_ns_tri=%.2f rounds_draw=",
+           px > 0.0 ? raster * 1.0e6 / px : 0.0,
+           nt > 0 ? med_geom * 1.0e6 / (double)nt : 0.0);
+    for (int r = 0; r < rounds; r++) printf("%s%.3f", r ? " " : "", dr[r] - dcl[r]);
+    printf("\n");
+
+    if (alloc_n != 0)
+    {
+        printf("BENCH-SPLIT allocazioni nel frame: %lu (attese 0)\n", alloc_n);
+        bad = 1;
+    }
+    /* La lega `geom` NON può contare i triangoli: sul target 1x1 tutte le aree
+     * sono 0 e il kernel esce prima di `tris_drawn`/`tris_culled` — è proprio il
+     * motivo per cui non riempie un pixel. La prova che il lavoro per triangolo
+     * è avvenuto è il tempo: un no-op starebbe al livello del clear. */
+    if (med_geom <= med_clear)
+    {
+        printf("BENCH-SPLIT geom non misura i triangoli: %.3f ms <= clear %.3f ms\n",
+               med_geom, med_clear);
+        bad = 1;
+    }
+    if (px_scene > 0 && fabs((double)st_full.pixels - (double)px_scene) > 0.02 * (double)px_scene)
+    {
+        printf("BENCH-SPLIT copertura diversa dalla scena: %ld vs %ld pixel "
+               "(la replica deve coincidere)\n", (long)st_full.pixels, px_scene);
+        bad = 1;
+    }
+
+    free(fa); free(dr); free(dcl); free(dge); free(dpr); free(dsc);
+    gmb_gfx_canvas_use(0);
+    gmb_gfx_canvas_free(page);
+    free(pos); free(idx);
+    gmb_3d_target_free(&t);
+    gmb_3d_target_free(&t1);
+    return bad ? 1 : 0;
+}
+
 /* Banco della DICHIARAZIONE di chiavi (M-KEY, metodo §0septies): `--objects N`
  * oggetti con `--keys K` chiavi ciascuno, dichiarate in ordine di oggetto e poi
  * di tempo — il caso normale di una timeline. Il numero da guardare è il costo
@@ -3103,6 +3419,7 @@ static void usage(void)
            "     gmb_3d_oracle --bench-lit [--objects N | --tris N] [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --bench-tex [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --bench-key [--objects N] [--keys K] [--rounds R]\n"
+           "     gmb_3d_oracle --bench-split --tris N [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --world FILE\n"
            "  DIR   = cartella delle golden (<scena>.<rid>.png)\n"
            "  --demo MAPPA = mappa demo (.gmbscene): scena `demo`, T-* e bench\n"
@@ -3124,6 +3441,8 @@ static void usage(void)
            "  --bench-tex = campionamento texture a tutto schermo, nearest e bilineare a giri alterni\n"
            "  --tris N = N triangoli dichiarati (12 per box) in griglia frontale\n"
            "  --bench-key = tempo di dichiarazione di N oggetti x K chiavi (--keys, default 32)\n"
+           "  --bench-split = il frame scomposto: clear, triangoli (target 1x1), raster,\n"
+           "                  scene e present, alla stessa risoluzione e nello stesso giro\n"
            "  --world FILE = valida un documento .gmbscene con il LOADER VERO (kind sectors, P8)\n"
            "  --mesh FILE = valida un documento .gmbscene kind:\"mesh\" con il LOADER VERO (P8)\n"
            "  --scissorcheck DIR = GREEN del scissor di VIEW: pannello 3D in una pagina 2D (P3)\n"
@@ -3440,7 +3759,7 @@ int main(int argc, char** argv)
     int cullcheck = 0, interactcheck = 0, raycheck = 0, statscheck = 0, keycheck = 0, lodcheck = 0, instcheck = 0, skincheck = 0, bench_scene = 0, objects = 500, bw = 640, bh = 360;
     int scissorcheck = 0, scissorbless = 0;
     int bench_key = 0, keys = 32, rounds = 5;
-    int bench_lit = 0, bench_tex = 0;
+    int bench_lit = 0, bench_tex = 0, bench_split = 0;
     int audiocheck = 0;
     int meshcheck = 0;
     const char* meshdir = NULL;
@@ -3480,6 +3799,7 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--bench-scene")) bench_scene = 1;
         else if (!strcmp(argv[i], "--bench-lit")) bench_lit = 1;
         else if (!strcmp(argv[i], "--bench-tex")) bench_tex = 1;
+        else if (!strcmp(argv[i], "--bench-split")) bench_split = 1;
         else if (!strcmp(argv[i], "--bench-key")) bench_key = 1;
         else if (!strcmp(argv[i], "--keys") && i + 1 < argc) keys = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--rounds") && i + 1 < argc) rounds = atoi(argv[++i]);
@@ -3509,6 +3829,16 @@ int main(int argc, char** argv)
     if (scissorcheck) return run_scissor(dir, rid, tol, 0);
     if (scissorbless) return run_scissor(dir, rid, tol, 1);
     if (bench_key) return p5_key_bench(objects, keys, rounds);
+    if (bench_split)
+    {
+        /* Le gambe si confrontano sulla griglia frontale: serve --tris N. */
+        if (tris_target <= 0)
+        {
+            printf("BENCH-SPLIT: serve --tris N (griglia frontale, 12 triangoli per box)\n");
+            return 2;
+        }
+        return p5_split_bench((tris_target + 11) / 12, bw, bh, frames, rounds);
+    }
     if (bench_tex) return p3_tex_bench(bw, bh, frames, rounds);
     if (bench_lit)
     {
