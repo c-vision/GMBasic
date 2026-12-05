@@ -9232,12 +9232,22 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
         else sb_put(&c->out, "(gmb_double_t)1");
         return 1;
     }
-    /* dispatch composito (ns?, tk): primo match che la handler gestisce */
-    for (size_t i = 0; i < GMB_BF_COMPOSITE_COUNT; i++) {
-        const gmb_bf_row_t* r = &gmb_bf_composite[i];
-        if (r->tk != tk) continue;
-        if (r->ns && (!ns || strcasecmp(ns, r->ns))) continue;
-        if (r->fn(c, name, ns, tk, args, nargs, line)) return 1;
+    /* dispatch composito (ns?, tk): primo match che la handler gestisce. DUE PASSI:
+     * prima le righe con namespace ESATTO, poi le wildcard (ns = NULL). Con un solo
+     * passaggio una chiamata QUALIFICATA cadeva nella riga generica che condivide il
+     * TokenKind: `ISAM.EOF(alias)` finiva in gmb_file_eof(alias) (IO) perché la riga
+     * NULL di EOF precede quella "ISAM" (stesso tk di IO/DBF/RDD). */
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t i = 0; i < GMB_BF_COMPOSITE_COUNT; i++) {
+            const gmb_bf_row_t* r = &gmb_bf_composite[i];
+            if (r->tk != tk) continue;
+            if (pass == 0) {
+                if (!r->ns || !ns || strcasecmp(ns, r->ns) != 0) continue;
+            } else if (r->ns) {
+                continue; /* le wildcard si provano solo al secondo passaggio */
+            }
+            if (r->fn(c, name, ns, tk, args, nargs, line)) return 1;
+        }
     }
     /* AI.AGENT* (funzioni GET/ASKSYNC, 2026-09-03): tabella lookup per TokenKind */
     if (emit_bf_ai_agent(c, name, ns, tk, args, nargs, line)) return 1;

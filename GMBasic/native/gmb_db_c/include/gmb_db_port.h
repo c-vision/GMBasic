@@ -497,7 +497,7 @@ void LruCache_Remove(LruCache* self, uint64_t key);
 void LruCache_Clear(LruCache* self);
 
 typedef struct IsamLruCache IsamLruCache;
-#define IsamLruCache_DefaultCapacity 128
+#define IsamLruCache_DefaultCapacity 4096
 IsamLruCache* IsamLruCache_New(void);
 void IsamLruCache_Dispose(IsamLruCache* self);
 int IsamLruCache_TryGetValue(IsamLruCache* self, uint64_t key, void** value);

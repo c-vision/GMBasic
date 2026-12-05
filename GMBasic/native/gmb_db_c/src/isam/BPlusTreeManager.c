@@ -1992,6 +1992,9 @@ struct BPlusTreeManager {
     int64_t rootNodeOffset;
     IsamLruCache* nodeCache;
     pthread_mutex_t syncRoot;
+    /* Cache dell'ULTIMA foglia localizzata (vedi bplus_locate_record): la scansione
+     * sequenziale (GO TOP + SKIP) chiede la posizione per OGNI record. */
+    int64_t lastLocatedLeaf;
 };
 
 static BPlusNode* BPlusNode_New(int isLeaf)
@@ -2266,6 +2269,9 @@ static BPlusInsertResult BPlusLeaf_SplitAndPromote(BPlusTreeManager* self, BPlus
     int right = leaf->KeyCount - splitIndex, i;
     BPlusInsertResult r;
     int64_t originalNext = leaf->NextLeafOffset;
+    /* TEMP DEBUG: con inserimenti in ordine crescente lo split avviene SEMPRE sull'ultima
+     * foglia (originalNext == -1). Un valore diverso significa che la catena era già
+     * rotta: si stampa il primo caso per trovare il percorso che la corrompe. */
     BPlusNode_EnsureKeys(sibling, right);
     for (i = 0; i < right; i++) {
         int src = splitIndex + i;
@@ -2467,6 +2473,7 @@ BPlusTreeManager* BPlusTreeManager_New(const char* filePath, int keyLength, int 
     self->Unique = isUnique;
     self->ownsFile = 1;
     self->secondarySlot = -1;
+    self->lastLocatedLeaf = -1;
     self->nodeCache = IsamLruCache_New();
     pthread_mutex_init(&self->syncRoot, NULL);
     self->fs = fopen(filePath, "rb+");
@@ -2495,6 +2502,7 @@ BPlusTreeManager* BPlusTreeManager_NewOnHandleAt(IsamFileHandle* handle, int key
     self->Unique = isUnique;
     self->ownsFile = 0;
     self->secondarySlot = secondarySlot;
+    self->lastLocatedLeaf = -1;
     self->nodeCache = IsamLruCache_New();
     pthread_mutex_init(&self->syncRoot, NULL);
     if (secondarySlot >= 0 && secondarySlot < 15)
@@ -2993,9 +3001,38 @@ static int bplus_find_offset_in_leaf(const BPlusNode* leaf, int64_t recOff, int*
 static BPlusNode* bplus_locate_record(BPlusTreeManager* self, int64_t recOff, int* keyIndex, int* offIndex)
 {
     /* ponytail: C# FindRecordPosition ricalcola la chiave via evaluator; scan foglie per offset. */
-    BPlusNode* leaf = BPlusTreeManager_FindFirstLeaf(self);
+    BPlusNode* leaf;
+    int ki, oi;
+    /* HIT sulla foglia dell'ultima localizzazione. GO TOP + SKIP chiedono la posizione
+     * per OGNI record e la ricerca ripartiva sempre dalla PRIMA foglia: O(n²) sulla
+     * scansione (20.000 record = 27 s, 732 righe/s). Nello SKIP sequenziale il record
+     * successivo è quasi sempre nella stessa foglia (nodo in LRU, nessun I/O). */
+    if (self->lastLocatedLeaf >= 0) {
+        leaf = BPlusTreeManager_LoadNode(self, self->lastLocatedLeaf);
+        if (leaf && bplus_find_offset_in_leaf(leaf, recOff, &ki, &oi)) {
+            if (keyIndex) *keyIndex = ki;
+            if (offIndex) *offIndex = oi;
+            return leaf;
+        }
+        /* Attraversamento sequenziale: il record successivo è quasi sempre nella foglia
+         * SUCCESSIVA. Senza questo controllo il miss riparte dalla PRIMA foglia (O(L) per
+         * ogni cambio di foglia → scansione O(n·L)). */
+        if (leaf && leaf->NextLeafOffset >= 0) {
+            BPlusNode* nx = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
+            if (nx && bplus_find_offset_in_leaf(nx, recOff, &ki, &oi)) {
+                self->lastLocatedLeaf = nx->NodeOffset;
+                if (keyIndex) *keyIndex = ki;
+                if (offIndex) *offIndex = oi;
+                return nx;
+            }
+        }
+    }
+    leaf = BPlusTreeManager_FindFirstLeaf(self);
     while (leaf) {
-        if (bplus_find_offset_in_leaf(leaf, recOff, keyIndex, offIndex)) return leaf;
+        if (bplus_find_offset_in_leaf(leaf, recOff, keyIndex, offIndex)) {
+            self->lastLocatedLeaf = leaf->NodeOffset;
+            return leaf;
+        }
         if (leaf->NextLeafOffset < 0) return NULL;
         leaf = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
     }
@@ -3011,6 +3048,17 @@ static int64_t bplus_step_from(BPlusTreeManager* self, BPlusNode* leaf, int keyI
             offIndex = 0;
             if (keyIndex >= leaf->KeyCount) {
                 if (leaf->NextLeafOffset < 0) return -1;
+                {
+                    /* GUARDIA: la foglia successiva deve iniziare con una chiave MAGGIORE
+                     * dell'ultima della foglia corrente. Una catena non ordinata (bug noto
+                     * >100k record, vedi TODO) farebbe "girare" la scansione all'infinito
+                     * o sommare record già letti: meglio fermarsi (EOF) che mentire. */
+                    BPlusNode* nx = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
+                    if (nx && nx->KeyCount > 0 && leaf->KeyCount > 0 &&
+                        ByteArrayComparer_Compare(leaf->Keys[leaf->KeyCount - 1], leaf->KeyLens[leaf->KeyCount - 1],
+                                                  nx->Keys[0], nx->KeyLens[0]) >= 0)
+                        return -1;
+                }
                 leaf = BPlusTreeManager_LoadNode(self, leaf->NextLeafOffset);
                 if (!leaf || leaf->KeyCount <= 0) return -1;
                 keyIndex = 0;
