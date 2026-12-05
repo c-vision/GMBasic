@@ -45,7 +45,10 @@ public sealed class NativeIsamEngine : IDisposable
         _schema = schema;
         _udt = udt;
 
-        var exists = File.Exists(path);
+        // MEM: non è un file: IsamFileHandle_Open del motore C crea la tabella in memoria
+        // se non esiste (File.Exists e gmb_db_isam_create non hanno senso su MEM:).
+        var isMem = IsamMemPath.IsMemPath(path);
+        var exists = isMem || File.Exists(path);
         if (!exists && !createIfMissing)
             throw new FileNotFoundException($"File ISAM non trovato: {path}");
         if (!exists)
