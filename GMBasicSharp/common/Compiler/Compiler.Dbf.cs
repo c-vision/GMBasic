@@ -284,6 +284,20 @@ public sealed partial class Compiler
     {
         if (stmt.Destination != null)
         {
+            /* Destinazione UDT TIPIZZATA (`DIM g AS Row : DBF GET g`): i campi sono membri
+             * veri dell'istanza, non chiavi di un dict, quindi assegnare il dict alla variabile
+             * lasciava l'oggetto a zero (campi vuoti su PCode, mentre IL copia i valori
+             * nell'istanza). Qui si riempie l'istanza con DBF_FILL_UDT: src = dict del record,
+             * dest = istanza corrente (con `__class__.FieldNames` per symbolId). */
+            var dstIsUdt = stmt.Destination is VariableTarget
+                && InferExpressionTypeFromTarget(stmt.Destination) is UserDefinedType;
+            if (dstIsUdt)
+            {
+                EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_GET_RECORD); EmitByte((byte)0);
+                LoadVariable(stmt.Destination);
+                EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_FILL_UDT); EmitByte((byte)2);
+                return;
+            }
             // --- Caso 1: GET <variabile> ---
             // Emette una syscall che legge il record e lo spinge sullo stack della VM.
             EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_GET_RECORD); EmitByte((byte)0);

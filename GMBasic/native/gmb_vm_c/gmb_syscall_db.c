@@ -553,13 +553,78 @@ int i;
     return -1; /* non gestito */
 }
 
+/* DBF GET su una variabile UDT TIPIZZATA (`DIM g AS Row : DBF GET g`).
+ * Pila: dest (istanza UDT: dict con `__class__` = descriptor materializzato, FieldNames
+ * symbolId→nome) e src (dict nome→valore del record corrente, quello di DBF_GET_RECORD).
+ * I campi si copiano per NOME (i nomi su disco possono essere troncati a 10 caratteri) e si
+ * scrivono su ENTRAMBE le chiavi: il nome (JSON/late binding) e "__m<sid>" (quella che legge
+ * OP_LOAD_MEMBER). Senza questo handler l'istanza restava a zero: la GET produceva un dict per
+ * nome e OP_STORE_LOCAL lo metteva nella variabile, ma i membri veri non c'erano. */
+static int gmb_sys_GMB_SYS_DBF_FILL_UDT(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    gmb_stack_entry_t d = gmb_task_pop(task);   /* dest: istanza UDT */
+    gmb_stack_entry_t s = gmb_task_pop(task);   /* src: dict del record */
+    (void)vm; (void)code; (void)argc;
+    if (d.ref && d.ref->kind == GMB_OBJ_DICT && s.ref && s.ref->kind == GMB_OBJ_DICT) {
+        gmb_dict_t* dd = ((gmb_obj_shared_val_t*)d.ref)->dict;
+        gmb_dict_t* sd = ((gmb_obj_shared_val_t*)s.ref)->dict;
+        gmb_val_t cls = gmb_dict_get(*dd, "__class__");
+        gmb_val_t fnames = gmb_make_val_obj(NULL);
+        if (cls.kind == GMB_TYPE_OBJECT && cls.v_ptr)
+            fnames = gmb_dict_get(*((gmb_obj_shared_val_t*)cls.v_ptr)->dict, "FieldNames");
+        if (fnames.kind == GMB_TYPE_OBJECT && fnames.v_ptr) {
+            gmb_dict_t* fn = ((gmb_obj_shared_val_t*)fnames.v_ptr)->dict;
+            size_t k;
+            for (k = 0; k < fn->count; k++) {
+                const char* sidKey = fn->items[k].key;     /* symbolId come stringa */
+                gmb_val_t nmv = fn->items[k].value;
+                char nm[128] = "";
+                gmb_val_t v, out;
+                char mk[32];
+                if (!sidKey) continue;
+                if (nmv.kind == GMB_TYPE_STRING && nmv.v_string.data)
+                    snprintf(nm, sizeof(nm), "%s", nmv.v_string.data);
+                if (!nm[0]) continue;
+                v = gmb_dict_get_ci(*sd, nm);
+                if (v.kind == GMB_TYPE_NIL && strlen(nm) > 10) {
+                    char tr[11];
+                    memcpy(tr, nm, 10); tr[10] = 0;
+                    v = gmb_dict_get_ci(*sd, tr);           /* nome troncato su disco */
+                }
+                /* DBF CHARACTER è paddato a spazi: stessa resa di IL (TrimEnd) */
+                out = v;
+                if (v.kind == GMB_TYPE_STRING && v.v_string.data) {
+                    size_t n = v.v_string.length;
+                    while (n > 0 && v.v_string.data[n - 1] == ' ') n--;
+                    if (n != v.v_string.length) {
+                        char* tmp = (char*)malloc(n + 1);
+                        if (tmp) {
+                            memcpy(tmp, v.v_string.data, n);
+                            tmp[n] = 0;
+                            out = gmb_make_val_string(tmp);
+                            free(tmp);
+                        }
+                    }
+                }
+                gmb_dict_set(dd, nm, out);
+                snprintf(mk, sizeof(mk), "__m%s", sidKey);
+                gmb_dict_set(dd, mk, out);
+            }
+        }
+    }
+    if (d.ref) gmb_obj_release(d.ref);
+    if (s.ref) gmb_obj_release(s.ref);
+    return 0;
+}
+
 static int gmb_sys_GMB_SYS_DBF_GET_RECORD(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 char fields[1024];
 int i;
 {
         gmb_obj_shared_val_t* dict = gmb_shared_dict_new();
-        if (gmb_db_dbf_fields(gmb_db_current_dbf(), fields, (int)sizeof(fields)) == 0) {
+        int64_t getH = gmb_db_current_dbf();
+        if (gmb_db_dbf_fields(getH, fields, (int)sizeof(fields)) == 0) {
             const char* p = fields;
             while (*p) {
                 char fname[128]; int fi = 0;
@@ -571,7 +636,7 @@ int i;
                  * confronti numerici su `rec.Campo` erano sbagliati. gmb_db_dbf_field_val_name
                  * è la stessa lettura late-binding usata dai campi nudi (parità IL/PCode). */
                 {
-                    gmb_val_t v = gmb_db_dbf_field_val_name(gmb_db_current_dbf(), fname);
+                    gmb_val_t v = gmb_db_dbf_field_val_name(getH, fname);
                     gmb_dict_set(dict->dict, fname, v);
                 }
             }
@@ -2903,6 +2968,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_DBF_APPEND_RECORD, gmb_sys_GMB_SYS_DBF_APPEND_RECORD },
     { GMB_SYS_DBF_REPLACE, gmb_sys_GMB_SYS_DBF_REPLACE },
     { GMB_SYS_DBF_GET_RECORD, gmb_sys_GMB_SYS_DBF_GET_RECORD },
+    { GMB_SYS_DBF_FILL_UDT, gmb_sys_GMB_SYS_DBF_FILL_UDT },
     { GMB_SYS_SPEED_USE, gmb_sys_GMB_SYS_SPEED_USE },
     { GMB_SYS_SPEED_GO, gmb_sys_GMB_SYS_SPEED_GO },
     { GMB_SYS_SPEED_SKIP, gmb_sys_GMB_SYS_SPEED_SKIP },

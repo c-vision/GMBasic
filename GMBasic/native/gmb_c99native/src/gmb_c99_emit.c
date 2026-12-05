@@ -541,6 +541,20 @@ static void dbf_field_imap_ensure_as(ctx_t* c, const char* key, const char* fiel
 
 /* DBF GET <var>: registra <var> come RECORD VAR (vista del record corrente). Niente codice
  * emesso: `<var>.<campo>` viene risolto in `ensure_dbf_field_var` come campo late-bound. */
+/* Simbolo del LAYOUT emesso per una classe UDT (`__gmb_udt_layout_X`, riempito da
+ * __gmb_udt_reg_X all'avvio), o NULL se la classe non è un TYPE con campi. */
+static const char* udt_layout_symbol(ctx_t* c, const char* cls) {
+    static char buf[80];
+    int i;
+    if (!cls || !cls[0]) return NULL;
+    for (i = 0; i < c->n_classes; i++)
+        if (c->classes[i].is_udt && c->classes[i].nfields > 0
+            && strcasecmp(c->classes[i].name, cls) == 0) {
+            snprintf(buf, sizeof buf, "__gmb_udt_layout_%s", c->classes[i].name);
+            return buf;
+        }
+    return NULL;
+}
 static void dbf_recvar_add(ctx_t* c, const char* name) {
     if (!name || !*name || strchr(name, '.')) return;
     for (int i = 0; i < c->n_recvar; i++) if (strcasecmp(c->recvar_name[i], name) == 0) return;
@@ -33237,7 +33251,23 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 if (strcasecmp(w, "INTO") == 0 || strcasecmp(w, "GET") == 0) continue;
                 rv = w; break;
             }
-            if (rv) dbf_recvar_add(c, rv);
+            if (rv) {
+                /* Variabile già dichiarata come UDT (`DIM g AS Row`): i campi sono membri veri
+                 * della struct, quindi il late binding non li riempie e `g.Nome` restava vuoto
+                 * (parità rotta con IL/PCode). Si riempie l'istanza dal record corrente col
+                 * layout emesso per la classe: logica nel runtime, una sola chiamata qui. */
+                var_t* rvv = c->cur_fn ? vars_find(&c->cur_fn->locals, rv) : NULL;
+                const char* lay;
+                if (!rvv) rvv = vars_find(&c->globals, rv);
+                lay = rvv ? udt_layout_symbol(c, rvv->vclass) : NULL;
+                if (lay) {
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_get_udt(gmb_db_current_dbf(), (gmb_obj_t*)");
+                    emit_ident(c, rv);
+                    sb_printf(&c->out, ".v_ptr, %s);\n", lay);
+                    return;
+                }
+                dbf_recvar_add(c, rv);
+            }
         }
         ind(c); sb_put(&c->out, "/* DBF GET <var>: record var (late binding) */\n"); return;
     case GMB_TOK_Copy:

@@ -645,6 +645,49 @@ gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name)
     return gmb_make_val_string(buf);
 }
 
+/* DBF GET <variabile UDT>: campi del record corrente dentro l'istanza (vedi gmb_db.h).
+ * Ogni campo del layout viene letto per NOME dal record corrente (late binding, come la forma
+ * non tipizzata): così il TYPE può dichiarare nomi più lunghi dei 10 caratteri su disco. */
+int gmb_db_dbf_get_udt(int64_t h, gmb_obj_t* o, const char* layout)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    const char* p;
+    uint8_t* base;
+    if (!hh || !hh->u.dbf.engine || !o || !o->data || !layout) return GMB_DB_ERR;
+    base = (uint8_t*)o->data;
+    p = layout;
+    while (p && *p) {
+        const char* c1 = strchr(p, ':');
+        const char* comma;
+        char fname[64];
+        size_t fl;
+        long off;
+        int ty = 1;
+        gmb_val_t v;
+        if (!c1) break;
+        fl = (size_t)(c1 - p);
+        if (fl >= sizeof fname) fl = sizeof fname - 1;
+        memcpy(fname, p, fl);
+        fname[fl] = 0;
+        off = atol(c1 + 1);
+        { const char* c2 = strchr(c1 + 1, ':');
+          if (c2) ty = atoi(c2 + 1); }
+        v = gmb_db_dbf_field_val_name(h, fname);
+        if (ty == 2) {
+            /* campo STRING: la struct del transpiler lo dichiara gmb_string_t */
+            gmb_string_t sv = gmb_val_to_string_or_empty(v);
+            memcpy(base + off, &sv, sizeof sv);
+        } else {
+            gmb_double_t dv = (gmb_double_t)gmb_val_to_double(v);
+            memcpy(base + off, &dv, sizeof dv);
+        }
+        comma = strchr(p, ',');
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return GMB_DB_OK;
+}
+
 int gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, int toPrint)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);

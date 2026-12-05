@@ -85,6 +85,10 @@ extern "C" {
 #define GMB_SYS_ROLLBACK        113
 #define GMB_SYS_DBF_USE         117
 #define GMB_SYS_DBF_GET_RECORD  119
+/* DBF GET su variabile UDT tipizzata: (src dict nome→valore, dest istanza) → riempie i campi.
+ * Stesso numero del membro C# `SysCall.DBF_FILL_UDT` (Compilatore PCode/VM-C condividono il
+ * chunk: il compilatore emette questa syscall per ENTRAMBE le gambe). */
+#define GMB_SYS_DBF_FILL_UDT    576
 #define GMB_SYS_DBF_SELECT      118
 #define GMB_SYS_DBF_SORT        123
 #define GMB_SYS_DBF_UPDATE      124
@@ -200,6 +204,13 @@ GMB_DB_API int      gmb_db_dbf_field_type(int64_t h, int idx);
 GMB_DB_API int      gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap);
 GMB_DB_API int      gmb_db_dbf_get_field_name(int64_t h, const char* name, char* buf, int cap);
 GMB_DB_API gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name);
+/* DBF GET <variabile UDT tipizzata>: riempie l'istanza `o` (campi in `o->data`) con i valori
+ * del record corrente. `layout` = "campo:offset:tipo,..." (sintassi del registro UDT, la stessa
+ * passata alle APPENDMANY): tipo 2 = campo STRING (gmb_string_t nella struct), ogni altro tipo
+ * è scritto come gmb_double_t — il layout di `map_type` del transpiler. Il nome del campo DBF è
+ * risolto late-binding (troncamento a 10 caratteri compreso), quindi il TYPE può usare nomi
+ * più lunghi di quelli su disco. */
+GMB_DB_API int      gmb_db_dbf_get_udt(int64_t h, gmb_obj_t* o, const char* layout);
 GMB_DB_API int      gmb_db_dbf_append(int64_t h, const char* values_csv);
 GMB_DB_API int      gmb_db_dbf_append_many(int64_t h, gmb_list_t list);
 GMB_DB_API int      gmb_db_dbf_append_many_boxed(int64_t h, const gmb_val_t* vals, int n);

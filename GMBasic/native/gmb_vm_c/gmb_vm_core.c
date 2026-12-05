@@ -8293,6 +8293,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SYS_DBF_COPY_TO, vm_sys_db },
     { GMB_SYS_DBF_SELECT, vm_sys_db },
     { GMB_SYS_DBF_GET_RECORD, vm_sys_db },
+    /* DBF GET su variabile UDT tipizzata (nuovo codice 576, fuori dai range sopra): senza
+     * questa voce il chunk finiva nel fallback generico e l'istanza restava a zero. */
+    { GMB_SYS_DBF_FILL_UDT, vm_sys_db },
     { GMB_SYS_DBF_REPLACE, vm_sys_db },
     { GMB_SYS_DBF_DELETE, vm_sys_db },
     { GMB_SYS_DBF_RECALL, vm_sys_db },

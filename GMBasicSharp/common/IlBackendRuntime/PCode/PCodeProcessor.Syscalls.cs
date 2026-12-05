@@ -3498,6 +3498,39 @@ internal sealed partial class PCodeProcessor
                 break;
             }
             
+            case SysCall.DBF_FILL_UDT:
+            {
+                /* DBF GET su variabile UDT TIPIZZATA (compilatore PCode, vedi Compiler.Dbf.cs):
+                 * src = dict nome→valore del record, dest = istanza UDT (dict con `__class__`).
+                 * I campi si copiano per NOME perché OP_LOAD_MEMBER legge l'istanza per
+                 * symbolId, mentre il record è chiavizzato coi nomi dello schema (troncati a 10
+                 * caratteri su disco): si prova il nome esatto e poi il troncato. Prima la
+                 * GET lasciava l'istanza a zero (`DIM g AS Row : DBF GET g` → campi vuoti su
+                 * PCode, mentre IL li riempiva). */
+                var dstV = task.Sp > 0 ? task.PopRef() : null;
+                var srcV = task.Sp > 0 ? task.PopRef() : null;
+                if (dstV is System.Collections.IDictionary dstFill
+                    && srcV is System.Collections.IDictionary srcFill
+                    && dstFill["__class__"] is System.Collections.IDictionary cdFill
+                    && cdFill["FieldNames"] is System.Collections.IDictionary fnFill)
+                {
+                    var byName = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                    foreach (System.Collections.DictionaryEntry kv in srcFill)
+                        if (kv.Key is string k && !k.StartsWith("__", StringComparison.Ordinal))
+                            byName[k] = kv.Value;
+                    foreach (System.Collections.DictionaryEntry fe in fnFill)
+                    {
+                        if (fe.Value is not string nm || nm.Length == 0) continue;
+                        object? val = null;
+                        if (!byName.TryGetValue(nm, out val) && nm.Length > 10)
+                            byName.TryGetValue(nm[..10], out val);
+                        /* DBF CHARACTER è paddato a spazi: stessa resa di IL (EmitCopyObjectArray) */
+                        if (val is string sv) val = sv.TrimEnd();
+                        dstFill[nm] = val;
+                    }
+                }
+                break;
+            }
             case SysCall.DBF_GET_RECORD:
             {
                 var (engine, fieldSymbols) = ResolveDbfArea(task, null);

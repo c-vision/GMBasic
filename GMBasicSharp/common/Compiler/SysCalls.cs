@@ -688,6 +688,14 @@ public enum SysCall : ushort
     SCENE_VIEW_AT = 574,           // (x, y, w, h, fov)                → gmb_scene_view_at
     // Overlay diagnostico (M-DEBUG): wireframe, frustum, normali.
     SCENE_DEBUG = 575,             // (modo 0..3)                      → gmb_scene_debug
+
+    /* DBF GET su una variabile UDT TIPIZZATA (`DIM g AS Row : DBF GET g`).
+     * Pila: src (dict nome→valore del record) e dest (istanza UDT, dict con
+     * `__class__.FieldNames` per symbolId). Il caso riempie i campi dell'istanza per NOME
+     * (i nomi su disco possono essere troncati a 10 caratteri): i membri veri della struct
+     * li legge OP_LOAD_MEMBER per symbolId, e il dict del record è chiavizzato per nome.
+     * Emesso SOLO dal compilatore PCode; IL/VM-C/C99Native non lo usano. */
+    DBF_FILL_UDT = 576,
 }
 
 /// <summary>
