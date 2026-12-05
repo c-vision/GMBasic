@@ -6424,6 +6424,9 @@ int Engine_Reindex(Engine* self)
         if (BPlusTreeManager_Insert(self->primary, key, keyLen, off) != GMB_DB_OK) goto done;
         if (engine_secondary_mutate(self, fields, off, 0) != GMB_DB_OK) goto done;
     }
+    /* Con il flush per-pagina rimosso (costava ~10 us per pagina), il flush a fine
+     * operazione lo fa qui: REINDEX ricostruisce l'intero albero. */
+    if (engine_maybe_flush(self) != GMB_DB_OK) goto done;
     rc = GMB_DB_OK;
 done:
     free(recBuf);
@@ -7221,7 +7224,17 @@ int Engine_SelfCheck(void)
     }
     if (Engine_DeleteCurrent(e) != GMB_DB_OK) { Engine_Dispose(e); return -80; }
     if (Engine_GetTotalRecordCount(e) != 4) { Engine_Dispose(e); return -81; }
-    if (Engine_GetCurrent(e, vals, 2, NULL) == GMB_DB_OK) { Engine_Dispose(e); return -82; }
+    /* DELETE e' SOFT e il cursore RESTA sul record (semantica xBase: RECALL smarca il
+     * record corrente). Prima si pretendeva che GetCurrent fallisse: allineato alla
+     * semantica corrente e, in piu', si verifica lo stato Deleted e la chiave. */
+    memset(vals, 0, sizeof(vals));
+    memset(nameOut, 0, sizeof(nameOut));
+    vals[1].textOut = nameOut;
+    vals[1].textOutCap = (int)sizeof(nameOut);
+    if (Engine_GetCurrent(e, vals, 2, &meta) != GMB_DB_OK
+        || meta.Status != Config_RecordStatusDeleted || vals[0].i64 != 3) {
+        Engine_Dispose(e); return -82;
+    }
     if (Engine_SeekI64(e, 3) != GMB_DB_OK || !Engine_WasFound(e)) { Engine_Dispose(e); return -83; }
     memset(vals, 0, sizeof(vals));
     memset(nameOut, 0, sizeof(nameOut));
@@ -7495,7 +7508,11 @@ int Engine_SelfCheck(void)
             vals[1].text = nbuf;
             if (Engine_Append(e, vals, 2) != GMB_DB_OK) { Engine_Dispose(e); return -162; }
         }
-        if (Engine_SetFilter(e, "Name='N3'") != GMB_DB_OK) { Engine_Dispose(e); return -163; }
+        /* Doppi apici: nel linguaggio BASIC l'apice singolo apre un COMMENTO (e nel
+         * frammento EVAL si mangerebbe la chiusura del wrapper, facendo comparire un
+         * parametro-spazzatura e un filtro sempre falso). La sintassi canonica dei
+         * filtri e' quella dei sample: Citta = "Roma". */
+        if (Engine_SetFilter(e, "Name=\"N3\"") != GMB_DB_OK) { Engine_Dispose(e); return -163; }
         if (Engine_LastFilterUsedSeekPushdown(e)) { Engine_Dispose(e); return -164; }
         memset(vals, 0, sizeof(vals));
         memset(nameOut, 0, sizeof(nameOut));
@@ -7515,7 +7532,7 @@ int Engine_SelfCheck(void)
             Engine_Dispose(e); return -169;
         }
         if (Engine_SetOrder(e, "Name") != GMB_DB_OK) { Engine_Dispose(e); return -170; }
-        if (Engine_SetFilter(e, "Name='N3'") != GMB_DB_OK) { Engine_Dispose(e); return -171; }
+        if (Engine_SetFilter(e, "Name=\"N3\"") != GMB_DB_OK) { Engine_Dispose(e); return -171; }
         if (!Engine_LastFilterUsedSeekPushdown(e)) { Engine_Dispose(e); return -172; }
         memset(vals, 0, sizeof(vals));
         memset(nameOut, 0, sizeof(nameOut));
@@ -7534,9 +7551,9 @@ int Engine_SelfCheck(void)
         if (Engine_IsEof(e) || Engine_GetCurrent(e, vals, 2, NULL) != GMB_DB_OK || vals[0].i64 != 3) {
             Engine_Dispose(e); return -177;
         }
-        if (Engine_SetFilter(e, "Name='ZZ'") != GMB_DB_OK) { Engine_Dispose(e); return -178; }
+        if (Engine_SetFilter(e, "Name=\"ZZ\"") != GMB_DB_OK) { Engine_Dispose(e); return -178; }
         if (!Engine_IsEof(e)) { Engine_Dispose(e); return -179; }
-        if (Engine_SetFilter(e, "Name='N3' OR Id=1") != GMB_DB_OK) { Engine_Dispose(e); return -180; }
+        if (Engine_SetFilter(e, "Name=\"N3\" OR Id=1") != GMB_DB_OK) { Engine_Dispose(e); return -180; }
         if (Engine_LastFilterUsedSeekPushdown(e)) { Engine_Dispose(e); return -181; }
         memset(vals, 0, sizeof(vals));
         memset(nameOut, 0, sizeof(nameOut));

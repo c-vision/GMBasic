@@ -64,7 +64,20 @@ static int IsamJsonLob_SelfCheck(void)
 static int IsamRealFixture_SelfCheck(void)
 {
     char buf[256];
-    int64_t h = gmb_db_isam_open("samples/Fixtures/items.isdb");
+    /* La fixture vive in shared/samples/Fixtures (i sample sono stati spostati da
+     * samples/ a shared/samples/): si prova prima il percorso storico relativo a
+     * GMBasic/ e poi quello del monorepo, così il selfcheck gira in entrambi. */
+    static const char* candidates[] = {
+        "samples/Fixtures/items.isdb",
+        "../shared/samples/Fixtures/items.isdb",
+        "shared/samples/Fixtures/items.isdb"
+    };
+    int64_t h = -1;
+    size_t ci;
+    for (ci = 0; ci < sizeof(candidates) / sizeof(candidates[0]); ci++) {
+        h = gmb_db_isam_open(candidates[ci]);
+        if (h > 0) break;
+    }
     if (h <= 0) return -2;
     if (gmb_db_isam_go(h, 1) != GMB_DB_OK || gmb_db_isam_read(h, 1, buf, (int)sizeof(buf)) != GMB_DB_OK) {
         gmb_db_isam_close(h); return -3;
@@ -147,11 +160,15 @@ static int IsamAbiFeatures_SelfCheck(void)
     if (gmb_db_isam_validate(h) != GMB_DB_OK) { gmb_db_isam_close(h); return -29; }
     if (gmb_db_isam_info(h, out, (int)sizeof(out)) != GMB_DB_OK || strstr(out, "\"active_records\":3") == NULL) { gmb_db_isam_close(h); return -30; }
 
-    /* delete (decrementa) + recall (no-op: il cursore e' reset come in C#) */
+    /* delete (decrementa) + recall: il cursore RESTA sul record (xBase) e RECALL lo
+     * riattiva davvero; prima RECALL era un no-op silenzioso perché il DELETE
+     * azzerava il cursore. Si ri-cancella per mantenere le attese successive. */
     if (gmb_db_isam_delete(h) != GMB_DB_OK) { gmb_db_isam_close(h); return -16; }
     if (gmb_db_isam_count(h) != 2) { gmb_db_isam_close(h); return -18; }
     if (gmb_db_isam_recall(h) != GMB_DB_OK) { gmb_db_isam_close(h); return -17; }
-    if (gmb_db_isam_count(h) != 2) { gmb_db_isam_close(h); return -118; }
+    if (gmb_db_isam_count(h) != 3) { gmb_db_isam_close(h); return -118; }
+    if (gmb_db_isam_delete(h) != GMB_DB_OK) { gmb_db_isam_close(h); return -119; }
+    if (gmb_db_isam_count(h) != 2) { gmb_db_isam_close(h); return -120; }
 
     /* appendmany: 2 righe (newline-separate) */
     if (gmb_db_isam_appendmany(h, "DAVE,\"{\"\"k\"\":4}\"\nEVE,\"{\"\"k\"\":5}\"") != GMB_DB_OK) { gmb_db_isam_close(h); return -21; }

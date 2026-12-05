@@ -2247,7 +2247,9 @@ static int64_t BPlusTreeManager_SaveNode(BPlusTreeManager* self, BPlusNode* node
         return -1;
     fseek(self->fs, (long)node->NodeOffset, SEEK_SET);
     if (fwrite(page, 1, BPlusPage_Size, self->fs) != BPlusPage_Size) return -1;
-    fflush(self->fs);
+    /* NIENTE fflush per pagina: ogni insert scrive 2-3 pagine (primario+secondari)
+     * e un fflush per pagina costava ~10 us a testa. Il flush lo fa l'engine a fine
+     * operazione (engine_maybe_flush) o la chiusura; il commit fa fsync. */
     IsamLruCache_AddOrUpdate(self->nodeCache, (uint64_t)node->NodeOffset, node);
     return node->NodeOffset;
 }
@@ -3185,7 +3187,6 @@ static void BPlusTreeManager_AddPageToFreeList(BPlusTreeManager* self, int64_t p
     fwrite(page, 1, BPlusPage_Size, self->fs);
     h.PageFreeListHeadOffset = pageOffset;
     BPlusTreeManager_WriteHeader(self, &h);
-    fflush(self->fs);
     IsamLruCache_Remove(self->nodeCache, (uint64_t)pageOffset);
 }
 
