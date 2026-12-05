@@ -829,6 +829,18 @@ public class MiniTestsParityTests
         // in-process (park grafico/modal su SYNC) — RunPCode/RunIl senza timeout del park
         // bloccherebbero il runner. Verificati per-gamba su CLI (exit 0). (2026-09-22,
         // MiniTest-Oracolo §0.53: copertura dei comandi senza-namespace.)
+        // DESIGN con lettura dei pixel (SPRITE GETPIXELS): il confronto vuole il motore
+        // grafico nativo anche su IL/PCode (`--gfx`); l'harness in-process usa il
+        // NullGraphicsService e restituirebbe [0,0] invece dei pixel. Verificato con
+        // `tools/sh/parity4 shared/minitests/graphics/design_index_zero.bas --gfx`.
+        || nome.Equals("design_index_zero.bas", StringComparison.OrdinalIgnoreCase)
+        // DRAW con S/A e lettura dei pixel (GRAPHICS.POINT): stesso motivo di
+        // design_index_zero (il cross-leg in-process non ha un motore grafico che drena le
+        // operazioni; la gamba IL accoda e i POINT leggono zeri). Il turtle è UNO su tutte e
+        // quattro le gambe: verificato con
+        // `tools/sh/parity4 --gfx shared/minitests/graphics/draw_scale_angle_perleg.bas`
+        // (il == pcode == vmc == c99n == EXPECT).
+        || nome.Equals("draw_scale_angle_perleg.bas", StringComparison.OrdinalIgnoreCase)
         || nome.Equals("gfx_parked_perleg.bas", StringComparison.OrdinalIgnoreCase)
         // Widget TUI senza-namespace: CHIUSO il 2026-11-26 — i 10 widget (COMBOBOX/GRID/
         // SLIDER/RADIO/TREEVIEW/COLORPICKER/DATEPICKER/FILEDIALOG/TAB/PRINTERDIALOG) sono

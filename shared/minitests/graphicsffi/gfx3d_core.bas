@@ -1,4 +1,4 @@
-' EXPECT: persp= 0 : 0.666666666666667 , 1 ,-1 , 0|look= 0 : 1 , 1 ,-5|aabb= 0 :-1 ,-1 , 0 , 1 , 2 , 2|center= 0 : 0 , 0.5 , 1|raysph= 1 : 4|raypl= 1 : 5|raytri= 1 : 5|reflect= 0 : 0 , 0 , 1|phong= 0 : 0.5 , 0.5 , 0.5|decomp= 1 : 1 , 1 , 1 : 1 : 0|mesh= 1 : 8 : 12 : 0 :-0.5 ,-0.5 ,-0.5 : 0 : 0 , 1 , 2|mfree= 0|raster= 1 : 0|rtri= 0|rget= 0 : 0.285714285714286 , 0.214285714285714 , 0.5|rfree= 0|surf= 1 : 4 : 2|sfree= 0|dda= 1 : 2 , 0 , 0 , 1.5|ddaex3= 0 : 0 , 0|ddaex10= 1 : 1 , 6 , 4 , 5.5|cyl= 1 : 4|cone= 1 : 4.2|cyln= 0 : 1 , 0 , 0|conen= 0 : 0.992876838486922 , 0.119145220618431 , 0|abtr= 0 :-1 , 1|orbit= 0 : 0 , 2.87655323162522 , 5.26549537134224|camtr= 0 : 1|ndc= 0 : 0 , 0 ,-1|rayat= 0 : 0 , 0 , 1|aabbmk= 0 :-1 ,-1
+' EXPECT: persp= 0 : 0.666666666666667 , 1 ,-1 , 0|look= 0 : 1 , 1 ,-5|aabb= 0 :-1 ,-1 , 0 , 1 , 2 , 2|center= 0 : 0 , 0.5 , 1|raysph= 1 : 4|raypl= 1 : 5|raytri= 1 : 5|reflect= 0 : 0 , 0 , 1|phong= 0 : 0.5 , 0.5 , 0.5|decomp= 1 : 1 , 1 , 1 : 1 : 0|mesh= 1 : 8 : 12 : 0 :-0.5 ,-0.5 ,-0.5 : 0 : 0 , 1 , 2|mfree= 0|raster= 1 : 0|rtri= 0|rget= 0 : 0.285714285714286 , 0.214285714285714 , 0.5|rfree= 0|surf= 1 : 4 : 2|sfree= 0|dda= 1 : 2 , 0 , 0 , 1.5|ddaex3= 0 : 0 , 0|ddaex10= 1 : 1 , 6 , 4 , 5.5|cyl= 1 : 4|cone= 1 : 4.2|cyln= 0 : 1 , 0 , 0|conen= 0 : 0.992876838486922 , 0.119145220618431 , 0|abtr= 0 :-1 , 1|orbit= 0 : 0 , 2.87655323162522 , 5.26549537134224|camtr= 0 : 1|ndc= 0 : 0 , 0 ,-1|rayat= 0 : 0 , 0 , 1|aabbmk= 0 :-1 ,-1|proj= 0 : 60 , 45 , 0.961961961961962|unproj= 1|behind= 1|euler= 3|gimbal= 3|sphbox= 0 : 0 , 0 , 0 , 1.73205080756888|sphpts= 0 : 0 , 0.5 , 1 , 2.06155281280883
 ' FFI gmbgraphics: GFX3D — geometria, raggi/intersezioni, mesh, raster software.
 ' Solo calcolo: nessun display, parità 4 backend.
 IMPORT GFX3D
@@ -136,4 +136,62 @@ SUB Main()
   amn(0) = -1 : amn(1) = -1 : amn(2) = -1
   amx(0) = 1 : amx(1) = 1 : amx(2) = 1
   PRINT "aabbmk="; GFX3D.AABBMAKE(amn(), amx(), tp()); ":"; tp(0); ","; tp(2)
+
+  ' --- proiezione schermo, angoli di Eulero, sfera circoscritta ---
+  DIM vp2(15) AS DOUBLE, sw(2) AS DOUBLE, sp2(2) AS DOUBLE, se(2) AS DOUBLE
+  DIM sr(15) AS DOUBLE, sb(3) AS DOUBLE, spts(8) AS DOUBLE
+  DIM si AS INTEGER, d2r AS DOUBLE
+  GFX3D.CAMERAVIEWPROJECTION(eye(), ctr(), upv(), 1.5707963267948966, 1, 0.1, 100, vp2())
+  sp2(0) = 1 : sp2(1) = 0.5 : sp2(2) = 0
+  PRINT "proj="; GFX3D.PROJECT(vp2(), sp2(), 101, 101, sw()); ":";
+  PRINT sw(0); ","; sw(1); ","; sw(2)
+  sp2(0) = 60 : sp2(1) = 45 : sp2(2) = sw(2)
+  si = 0
+  IF GFX3D.UNPROJECT(vp2(), sp2(), 101, 101, sw()) = 0 THEN
+    IF ABS(sw(0) - 1) < 1E-9 AND ABS(sw(1) - 0.5) < 1E-9 AND ABS(sw(2)) < 1E-9 THEN si = 1
+  END IF
+  PRINT "unproj="; si
+  sp2(0) = 0 : sp2(1) = 0 : sp2(2) = 10
+  PRINT "behind="; GFX3D.PROJECT(vp2(), sp2(), 101, 101, sw())
+
+  ' R = Ry(30) * Rx(20) * Rz(10), column-major come il motore
+  d2r = 3.141592653589793 / 180
+  DIM cy2 AS DOUBLE, sy2 AS DOUBLE, cp2 AS DOUBLE, sp4 AS DOUBLE, cr2 AS DOUBLE, sr2 AS DOUBLE
+  cy2 = COS(30 * d2r) : sy2 = SIN(30 * d2r)
+  cp2 = COS(20 * d2r) : sp4 = SIN(20 * d2r)
+  cr2 = COS(10 * d2r) : sr2 = SIN(10 * d2r)
+  sr(0) = cy2 * cr2 + sy2 * sp4 * sr2 : sr(1) = cp2 * sr2 : sr(2) = -sy2 * cr2 + cy2 * sp4 * sr2 : sr(3) = 0
+  sr(4) = -cy2 * sr2 + sy2 * sp4 * cr2 : sr(5) = cp2 * cr2 : sr(6) = sy2 * sr2 + cy2 * sp4 * cr2 : sr(7) = 0
+  sr(8) = sy2 * cp2 : sr(9) = -sp4 : sr(10) = cy2 * cp2 : sr(11) = 0
+  sr(12) = 0 : sr(13) = 0 : sr(14) = 0 : sr(15) = 1
+  si = 0
+  IF GFX3D.EULERFROM(sr(), se()) = 0 THEN
+    IF ABS(se(0) - 30 * d2r) < 1E-12 THEN si = si + 1
+    IF ABS(se(1) - 20 * d2r) < 1E-12 THEN si = si + 1
+    IF ABS(se(2) - 10 * d2r) < 1E-12 THEN si = si + 1
+  END IF
+  PRINT "euler="; si
+
+  ' Stessa estrazione con pitch = 90 (gimbal): roll = 0, yaw assorbe la differenza
+  cy2 = COS(40 * d2r) : sy2 = SIN(40 * d2r)
+  cp2 = COS(90 * d2r) : sp4 = SIN(90 * d2r)
+  cr2 = 1 : sr2 = 0
+  sr(0) = cy2 * cr2 + sy2 * sp4 * sr2 : sr(1) = cp2 * sr2 : sr(2) = -sy2 * cr2 + cy2 * sp4 * sr2 : sr(3) = 0
+  sr(4) = -cy2 * sr2 + sy2 * sp4 * cr2 : sr(5) = cp2 * cr2 : sr(6) = sy2 * sr2 + cy2 * sp4 * cr2 : sr(7) = 0
+  sr(8) = sy2 * cp2 : sr(9) = -sp4 : sr(10) = cy2 * cp2 : sr(11) = 0
+  si = 0
+  IF GFX3D.EULERFROM(sr(), se()) = 0 THEN
+    IF ABS(se(0) - 40 * d2r) < 1E-9 THEN si = si + 1
+    IF ABS(se(1) - 90 * d2r) < 1E-9 THEN si = si + 1
+    IF ABS(se(2)) < 1E-9 THEN si = si + 1
+  END IF
+  PRINT "gimbal="; si
+
+  PRINT "sphbox="; GFX3D.SPHEREFROMAABB(ibox(), sb()); ":";
+  PRINT sb(0); ","; sb(1); ","; sb(2); ","; sb(3)
+  spts(0) = -1 : spts(1) = -1 : spts(2) = 0
+  spts(3) = 1 : spts(4) = 1 : spts(5) = 2
+  spts(6) = 0 : spts(7) = 2 : spts(8) = 1
+  PRINT "sphpts="; GFX3D.SPHEREFROMPOINTS(spts(), sb()); ":";
+  PRINT sb(0); ","; sb(1); ","; sb(2); ","; sb(3)
 END SUB

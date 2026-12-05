@@ -1665,8 +1665,142 @@ void gmb_px_draw_ex(int wkind, int x, int y, int w, int h, const char* label,
 }
 
 static int g_draw_full = 1;   /* il frame corrente e. totale (nessun damage) */
+
+/* ---- COPERTURA OPACA: skip dei controlli nascosti sotto un riempimento pieno ----
+ * Un controllo COPRE quando il suo renderer riempie TUTTO il base rect con un colore
+ * opaco (alpha 255), senza angoli arrotondati e senza popup aperto (il popup disegna
+ * fuori dal rect). Un controllo PIU' IN BASSO nel z-order che sta interamente dentro
+ * quel rect non puo' contribuire a nessun pixel: si salta. Non cambia il risultato,
+ * cambia solo il lavoro: con le stesse condizioni i pixel sono identici.
+ * Le ombre/glow e il testo possono uscire dal rect: il copritore deve contenere anche
+ * quell'ingombro (pad), altrimenti si continua a disegnare. */
+static int cover_col_opaque(unsigned c) { return ((c >> 24) & 0xFFu) == 0xFFu; }
+
+/* Un bottone piatto e non arrotondato: fill_rect_style su tutto il rect (o gradiente
+ * pieno). Ombra, gloss, bevel e testo stanno DENTRO il rect o sopra il riempimento,
+ * quindi non lasciano trasparire il controllo sotto. */
+static int btn_covers(const gmb_form_btn_t* b)
+{
+    const gmb_widget_style_t* s = &b->style;
+    if (!b->base.visible || b->base.width <= 0 || b->base.height <= 0) return 0;
+    if (s->shape == 1) return 0;                     /* pillola: gli angoli mostrano sotto */
+    unsigned fill = !b->base.enabled ? s->fill_disabled
+                  : (b->pressed ? s->fill_press : (b->hover ? s->fill_hover : s->fill));
+    if (s->gradient_on) return cover_col_opaque(s->grad_top) && cover_col_opaque(s->grad_bottom);
+    return cover_col_opaque(fill);
+}
+
+static int widget_covers(const gmb_widget_t* wd, const gmb_widget_style_t* s)
+{
+    if (!wd->base.visible || wd->base.width <= 0 || wd->base.height <= 0) return 0;
+    if (wd->open) return 0;                          /* lista/calendario: dipinge fuori */
+    switch (wd->kind)
+    {
+    case W_PROGRESS:   /* forma classica: FILL_RRECT raggio 0 su tutto il rect */
+    {
+        unsigned fill = wd->base.pressed ? s->fill_press : (wd->base.hovered ? s->fill_hover : s->fill);
+        return s->shape != 1 && cover_col_opaque(fill);
+    }
+    default: return 0;   /* gli altri kind hanno angoli, ombre o buchi fra i blocchi */
+    }
+}
+
+/* Ingombro che il renderer del widget puo' disegnare fuori dal suo rect (ombre soft,
+ * anello di focus, testo piu' largo del campo). Conservativo: in eccesso non e' un
+ * problema, in difetto si perderebbero pixel. */
+static int widget_paint_pad(const gmb_widget_t* wd, const gmb_widget_style_t* s, float sc)
+{
+    int pad = 0;
+    if (ui_soft(s))
+    {
+        switch (wd->kind)
+        {
+        case W_PANEL: case W_CHECK: case W_DROPDOWN: case W_TOGGLE: case W_STATUSBAR:
+        case W_TABS: case W_LISTBOX: case W_TREE: case W_TEXT: case W_MENUBAR: case W_DATE:
+            pad = 14;   /* ui_soft_shadow: blur 10 + offset 4 */
+            break;
+        default: break;
+        }
+    }
+    if (wd->kind == W_TEXT && pad < 2) pad = 2;   /* anello di focus fuori dal campo */
+    {   /* testo piu' largo del rect: si allarga in entrambe le direzioni (abbondante) */
+        int tw = 0;
+        if (wd->label[0]) tw = (int)(GMB_GFX_TEXT_W(wd->label) / sc + 0.5f);
+        for (int k = 0; k < wd->nitems; k++)
+        { int t2 = (int)(GMB_GFX_TEXT_W(wd->items[k]) / sc + 0.5f); if (t2 > tw) tw = t2; }
+        if (tw > wd->base.width + 4)
+        { int ex = tw - wd->base.width; if (ex > pad) pad = ex; }
+    }
+    return pad;
+}
+
+static int btn_paint_pad(const gmb_form_btn_t* b)
+{
+    const gmb_widget_style_t* s = &b->style;
+    int pad = 0;
+    if (s->shadow_on) pad = 12;                       /* blur 8 + offset */
+    if (s->glow_on) { int g = s->bevel_depth + 2; if (g > pad) pad = g; }
+    if (b->label[0])
+    {
+        float sc = GMB_GFX_RENDER_SCALE(); if (sc <= 0.0f) sc = 1.0f;
+        int tw = (int)(GMB_GFX_TEXT_W(b->label) / sc + 0.5f);
+        if (tw > b->base.width + 4)
+        { int ex = tw - b->base.width; if (ex > pad) pad = ex; }
+    }
+    return pad;
+}
+
+/* `in` sta dentro `cov` con il suo ingombro extra `pad`. */
+static int base_contains(const gmb_control_t* cov, const gmb_control_t* in, int pad)
+{
+    return in->x - pad >= cov->x && in->y - pad >= cov->y &&
+           in->x + in->width + pad <= cov->x + cov->width &&
+           in->y + in->height + pad <= cov->y + cov->height;
+}
+
+/* Un widget e' nascosto se un controllo piu' in alto (bottoni: SOPRA tutti i widget;
+ * widget: indice maggiore) e' coprente e lo contiene. */
+static int covered_at(int i, const gmb_widget_style_t* cur, int pad)
+{
+    const gmb_widget_t* wd = &g_wid[i];
+    for (int b = 0; b < g_nbtn; b++)
+        if (btn_covers(&g_btns[b]) && base_contains(&g_btns[b].base, &wd->base, pad)) return 1;
+    for (int j = i + 1; j < g_nwid; j++)
+    {
+        const gmb_widget_t* c = &g_wid[j];
+        if (c->open || !widget_covers(c, cur)) continue;
+        if (base_contains(&c->base, &wd->base, pad)) return 1;
+    }
+    return 0;
+}
+
+static int widget_occluded(int i, float sc, const gmb_widget_style_t* cur)
+{
+    const gmb_widget_t* wd = &g_wid[i];
+    if (wd->open) return 0;   /* la lista aperta e' un overlay: si disegna comunque */
+    /* prima il rect nudo (costo zero): la misura del testo serve solo se un copritore
+     * c'e' gia', altrimenti ogni widget pagherebbe una misura di font per frame. */
+    if (!covered_at(i, cur, 0)) return 0;
+    return covered_at(i, cur, widget_paint_pad(wd, cur, sc));
+}
+
+/* Bottone nascosto da un bottone successivo (i bottoni si disegnano in ordine). */
+static int btn_occluded(int i)
+{
+    const gmb_form_btn_t* b = &g_btns[i];
+    int pad = btn_paint_pad(b);
+    for (int j = i + 1; j < g_nbtn; j++)
+    {
+        const gmb_form_btn_t* c = &g_btns[j];
+        if (!btn_covers(c)) continue;
+        if (base_contains(&c->base, &b->base, pad)) return 1;
+    }
+    return 0;
+}
+
 static void draw_widgets(float sc)
 {
+    gmb_widget_style_t cur = gmb_widget_style_current();   /* una volta: la usa anche il skip */
     for (int i = 0; i < g_nwid; i++)
     {
         if (!g_wid[i].base.visible) continue;
@@ -1679,6 +1813,8 @@ static void draw_widgets(float sc)
             fh += g_wid[i].base.height * g_wid[i].nitems;
         /* skip dei widget che non toccano la zona sporca (repaint incrementale) */
         if (!g_draw_full && !gmb_form_damage_hits(fx, fy, fw, fh)) continue;
+        /* skip dei widget interamente coperti da un riempimento opaco piu' in alto */
+        if (widget_occluded(i, sc, &cur)) continue;
         draw_one_widget(&g_wid[i], sc);
     }
 }
@@ -1817,6 +1953,7 @@ static void form_draw(void)
     {
         if (!g_btns[i].base.visible) continue;
         if (!full && !gmb_form_damage_hits(g_btns[i].base.x, g_btns[i].base.y, g_btns[i].base.width, g_btns[i].base.height)) continue;
+        if (btn_occluded(i)) continue;   /* coperto da un bottone disegnato dopo */
         if (g_btns[i].style.font_size > 0) fc = 1;
         draw_button_body(&g_btns[i], sc);
     }

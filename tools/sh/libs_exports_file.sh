@@ -49,6 +49,63 @@ exports_of() {
   dyld_info -exports "$1" 2>/dev/null | awk '{print $NF}' | grep '^_[A-Za-z_]' | sort -u || true
 }
 
+# Dipendenze Mach-O del binario (una riga per file), saltando le lib di sistema: quei simboli
+# non sono "nostri" e non servono al confronto.
+deps_of() {
+  otool -L "$1" 2>/dev/null | tail -n +2 | sed -e 's/^[[:space:]]*//' | cut -d' ' -f1 \
+    | grep -v '^/usr/lib/\|^/System/' || true
+}
+
+# LC_RPATH del binario (una riga per path).
+rpaths_of() {
+  otool -l "$1" 2>/dev/null \
+    | awk '$1=="cmd" && $2=="LC_RPATH"{want=1;next} want && $1=="path"{print $2; want=0}' || true
+}
+
+# Path reale di una dipendenza: assoluto, @loader_path/@executable_path, oppure @rpath
+# risolto sulle LC_RPATH del binario.
+resolve_dep() {
+  local exe="$1" dep="$2" ed base p
+  ed="$(cd "$(dirname "$exe")" && pwd)"
+  case "$dep" in
+    @rpath/*)
+      base="${dep#@rpath/}"
+      for p in $(rpaths_of "$exe"); do
+        case "$p" in
+          @loader_path*) p="$ed${p#@loader_path}" ;;
+          @executable_path*) p="$ed${p#@executable_path}" ;;
+        esac
+        if [ -f "$p/$base" ]; then printf '%s\n' "$p/$base"; return 0; fi
+      done
+      ;;
+    @loader_path/*|@executable_path/*)
+      base="${dep#@*_path/}"
+      if [ -f "$ed/$base" ]; then printf '%s\n' "$ed/$base"; return 0; fi
+      ;;
+    /*)
+      if [ -f "$dep" ]; then printf '%s\n' "$dep"; return 0; fi
+      ;;
+  esac
+  return 1
+}
+
+# Tutti i simboli risolvibili A LOAD-TIME: export dell'eseguibile + export delle sue dylib.
+# Serve da quando la core è CONDIVISA (commit 6be729f3): `_gmb_abi_set_llmdesc` vive in
+# `libgmb_runtime_core.dylib`, quindi l'eseguibile lo IMPORTA e non lo esporta. Le dylib nostre
+# lo cercano per nome (flat namespace) e dyld lo trova nell'immagine caricata: il gate deve
+# guardare lì, non solo nella tabella export dell'eseguibile.
+load_time_exports() {
+  local bin="$1" dep r
+  {
+    exports_of "$bin"
+    deps_of "$bin" | while IFS= read -r dep; do
+      [ -n "$dep" ] || continue
+      r="$(resolve_dep "$bin" "$dep")" || continue
+      exports_of "$r"
+    done
+  } | sort -u
+}
+
 case "$MODE" in
   abi)
     # ABI MINIMA che il core deve offrire alla dylib quando questa si carica:
@@ -82,11 +139,13 @@ case "$MODE" in
     [ -f "$bin" ] || die "verify: eseguibile inesistente: $bin"
     [ -f "$list_file" ] || die "verify: lista inesistente: $list_file"
     need_dyld_info
-    # I requisiti sono la LISTA (la stessa passata a `-u`), gli export quelli del SOLO
-    # eseguibile: unire anche gli export delle dylib lasciava passare un binario che non li aveva.
-    missing="$(comm -23 <(sort -u "$list_file") <(exports_of "$bin"))"
+    # I requisiti sono la LISTA (la stessa passata a `-u`); gli export sono quelli caricabili
+    # a load-time: eseguibile + dylib che l'eseguibile carica (core condivisa, vedi sopra).
+    # NON si guardano le dylib della cartella che il binario non linka: quelle non lo
+    # salverebbero, e il gate tornerebbe a lasciar passare un binario incompleto.
+    missing="$(comm -23 <(sort -u "$list_file") <(load_time_exports "$bin"))"
     if [ -n "$missing" ]; then
-      echo "libs_exports_file: $(printf '%s\n' "$missing" | grep -c '^_') simboli cercati a load-time non esportati da $(basename "$bin"):" >&2
+      echo "libs_exports_file: $(printf '%s\n' "$missing" | grep -c '^_') simboli cercati a load-time non esportati da $(basename "$bin") né dalle dylib che carica:" >&2
       printf '%s\n' "$missing" | sed 's/^/    /' >&2
       exit 1
     fi

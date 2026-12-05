@@ -141,22 +141,14 @@ void gmb_gfx_sprite_draw(int id)
     gmb_gfx_draw_texture(s->tex_id, (int)s->x, (int)s->y, rot, sx, sy);
 }
 
-int gmb_gfx_sprite_def(int id, int w, int h, const int* pixels)
+/* Aggancia allo sprite una texture ARGB GIA' costruita (0xAARRGGBB). L'array e' di proprieta'
+ * di questa funzione: viene liberato se la registrazione fallisce. Unica sede della messa in
+ * tabella degli sprite definiti (le due porte pubbliche differiscono solo per il FORMATO di
+ * ingresso). */
+static int sprite_bind_argb(int id, uint32_t* px, int w, int h)
 {
-    uint32_t* px;
     int tex;
     gmb_gfx_sprite_t* s;
-    if (id < 0 || id >= GMB_GFX_MAX_SPRITES || w <= 0 || h <= 0 || !pixels) return -1;
-    gmb_gfx_init();
-    px = (uint32_t*)malloc((size_t)w * h * sizeof(uint32_t));
-    if (!px) return -1;
-    for (int i = 0; i < w * h; i++)
-    {
-        /* Contratto IGraphicsService.SpriteDef: 0 = trasparente, altrimenti 0xRRGGBB opaco.
-         * Formato texture del motore: 0xAARRGGBB (png_decode). */
-        unsigned int rgb = (unsigned int)pixels[i] & 0xFFFFFFu;
-        px[i] = (rgb == 0) ? 0u : (0xFF000000u | rgb);
-    }
     tex = gmb_gfx_register_rgba(px, w, h);
     if (tex < 0) { free(px); return -1; }
     s = &g_gfx.sprites[id];
@@ -168,6 +160,42 @@ int gmb_gfx_sprite_def(int id, int w, int h, const int* pixels)
     s->in_use = 1;
     if (id >= g_gfx.next_sprite_id) g_gfx.next_sprite_id = id + 1;
     return id;
+}
+
+int gmb_gfx_sprite_def(int id, int w, int h, const int* pixels)
+{
+    uint32_t* px;
+    if (id < 0 || id >= GMB_GFX_MAX_SPRITES || w <= 0 || h <= 0 || !pixels) return -1;
+    gmb_gfx_init();
+    px = (uint32_t*)malloc((size_t)w * h * sizeof(uint32_t));
+    if (!px) return -1;
+    for (int i = 0; i < w * h; i++)
+    {
+        /* Contratto IGraphicsService.SpriteDef: 0 = trasparente, altrimenti 0xRRGGBB opaco.
+         * Formato texture del motore: 0xAARRGGBB (png_decode). */
+        unsigned int rgb = (unsigned int)pixels[i] & 0xFFFFFFu;
+        px[i] = (rgb == 0) ? 0u : (0xFF000000u | rgb);
+    }
+    return sprite_bind_argb(id, px, w, h);
+}
+
+/* Porta con la SENTINELLA DISTINTA dalla API a soli 0xRRGGBB: qui la trasparenza e' l'alpha
+ * (0 = buco, 0xFF = opaco), quindi il nero (0xFF000000) resta un pixel. La usa DESIGN, dove
+ * l'indice di palette 0 e' un colore come gli altri: con il contratto «0 = trasparente» il
+ * carattere '0' diventava un buco identico a '.' (bug 2026-11-29). */
+int gmb_gfx_sprite_def_argb(int id, int w, int h, const uint32_t* argb)
+{
+    uint32_t* px;
+    if (id < 0 || id >= GMB_GFX_MAX_SPRITES || w <= 0 || h <= 0 || !argb) return -1;
+    gmb_gfx_init();
+    px = (uint32_t*)malloc((size_t)w * h * sizeof(uint32_t));
+    if (!px) return -1;
+    for (int i = 0; i < w * h; i++)
+    {
+        uint32_t c = argb[i];
+        px[i] = (((c >> 24) & 0xFFu) < 8u) ? 0u : (0xFF000000u | (c & 0xFFFFFFu));
+    }
+    return sprite_bind_argb(id, px, w, h);
 }
 
 /* La matrice si decompone in rotazione+scala (gmb_gfx_sprite_rot_scale), la stessa

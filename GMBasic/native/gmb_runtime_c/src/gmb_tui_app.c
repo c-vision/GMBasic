@@ -880,6 +880,33 @@ void gmb_control_apply_layout_spec(gmb_control_t* c, const char* spec)
     }
 }
 
+/* Scratch del fallback pixel: i tre array (caratteri/fg/bg) si allocano una volta
+ * e si riusano per OGNI controllo, crescendo solo quando arriva un rettangolo piu'
+ * grande. Prima erano tre malloc/free per controllo a ogni ridisegno (fino a 48 KB
+ * l'uno con una cella 64x64): ora si tocca l'allocatore solo quando la dimensione
+ * cambia, mai nel frame caldo. Vive quanto il processo, come il resto dello stato
+ * statico del livello pixel; lo usa solo il main thread (il present): nessun lock. */
+static int* s_fb_chars = NULL;
+static unsigned* s_fb_fg = NULL;
+static unsigned* s_fb_bg = NULL;
+static int s_fb_cap = 0;
+
+static int fb_scratch_ensure(int n)
+{
+    if (n <= s_fb_cap) return 1;
+    int* ch = (int*)realloc(s_fb_chars, (size_t)n * sizeof *ch);
+    if (!ch) return 0;
+    s_fb_chars = ch;
+    unsigned* fg = (unsigned*)realloc(s_fb_fg, (size_t)n * sizeof *fg);
+    if (!fg) return 0;
+    s_fb_fg = fg;
+    unsigned* bg = (unsigned*)realloc(s_fb_bg, (size_t)n * sizeof *bg);
+    if (!bg) return 0;
+    s_fb_bg = bg;
+    s_fb_cap = n;
+    return 1;
+}
+
 /* Fallback PIXEL per i controlli senza draw_px_fn: rende il controllo nel suo
  * renderer a celle (dentro un buffer temporaneo) e lo blitta come pixel alla sua
  * origine. Cosi' OGNI controllo ha una rappresentazione grafica, con il tema,
@@ -903,11 +930,11 @@ static void draw_cells_px_fallback(gmb_control_t* c, int cw, int ch)
     if (c->draw_fn) c->draw_fn(c->user, c, b);
     c->x = sx; c->y = sy;
     int n = w * h;
-    int* chars = (int*)malloc((size_t)n * sizeof(int));
-    unsigned* fg = (unsigned*)malloc((size_t)n * sizeof(unsigned));
-    unsigned* bg = (unsigned*)malloc((size_t)n * sizeof(unsigned));
-    if (chars && fg && bg)
+    if (fb_scratch_ensure(n))
     {
+        int* chars = s_fb_chars;
+        unsigned* fg = s_fb_fg;
+        unsigned* bg = s_fb_bg;
         gmb_screen_cell_t* cells = gmb_screen_cells(b);
         for (int i = 0; i < n; i++)
         {
@@ -920,7 +947,6 @@ static void draw_cells_px_fallback(gmb_control_t* c, int cw, int ch)
         }
         GMB_GFX_RENDER_CELLS_AT(chars, fg, bg, w, h, cw, ch, px, py);
     }
-    free(chars); free(fg); free(bg);
     gmb_screen_free(b);
 }
 /* Dirty del render pixel dei controlli: senza questo OGNI frame ridisegna tutto il

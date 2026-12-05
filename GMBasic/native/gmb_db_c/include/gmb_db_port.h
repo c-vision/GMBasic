@@ -1451,6 +1451,12 @@ int64_t IsamFileHandle_AllocateNewRecordOffsetCore(IsamFileHandle* self);
  * (free-list + sequenziale) con un SOLO EnsureHeapStartsAtOrAbove/ftruncate/UpdateHeader. */
 int IsamFileHandle_AllocateNewRecordOffsetBatchCore(IsamFileHandle* self, int64_t* offsets, int count);
 int IsamFileHandle_WriteRecordFromBuffer(IsamFileHandle* self, int64_t offset, const uint8_t* buf, int len);
+/* Scrittura BULK di un intervallo contiguo di record (append-ordered): UN solo seek + UNA
+ * sola fwrite per l'intero lotto. Serve a `Engine_AppendMany`: con il write per-record
+ * (fseek+fwrite × record) il caricamento bulk costava ~1,8 us/record di sole syscall,
+ * il 33% del tempo totale del lotto. Chiamare SOLO fuori da una transazione aperta
+ * (l'undo log fotografa un intervallo intero, non un record). */
+int IsamFileHandle_WriteRecordsFromBuffer(IsamFileHandle* self, int64_t offset, const uint8_t* buf, int len);
 int IsamFileHandle_ReadRecordBytes(IsamFileHandle* self, int64_t offset, uint8_t* buf, int len);
 int IsamFileHandle_ReadRecordMetadata(IsamFileHandle* self, int64_t offset, RecordMetadata* out);
 int IsamFileHandle_WriteRecordMetadata(IsamFileHandle* self, int64_t offset, const RecordMetadata* meta);

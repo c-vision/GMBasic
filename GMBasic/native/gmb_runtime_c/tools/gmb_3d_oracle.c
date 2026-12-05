@@ -2925,6 +2925,16 @@ static int p5_lit_bench(int n, int w, int h, int frames, int rounds, int grid)
  * triangolo (`tri_px`). Da lì: `bbox_px - tri_px` = angoli vuoti del rettangolo,
  * `tri_px - pixels` = pixel persi al depth test (occlusione), e i ns per visita si
  * leggono su `bbox_px` invece che sulla sola copertura.
+ *
+ * Gli angoli vuoti mescolano DUE cause: il padding di `floor`/`ceil` (fino a una
+ * riga e una colonna intera per lato, che su un triangolo di pochi pixel pesa più
+ * del triangolo) e la forma del triangolo nel suo rettangolo. Per separarle la
+ * stessa passata conta anche `nopad_px`: gli stessi pixel campionati nel centro,
+ * ma presi solo se il centro cade nell'estensione ESATTA del triangolo (nessun
+ * floor/ceil). `bbox_px - nopad_px` è il padding, `nopad_px - tri_px` la forma.
+ * `exact_px` somma l'area continua dell'estensione (il limite del padding a zero),
+ * utile per triangoli sotto il pixel. `nopad_px` contiene sempre `tri_px` per
+ * costruzione (il bordo esatto è reso inclusivo con `nextafterf`).
  * Richiede la griglia frontale (`--tris N`): è quella dei 200k. */
 
 #define GMB_SPLIT_BG 0x0F1729u   /* lo stesso fondo di GMB_SCENE_BG */
@@ -3048,11 +3058,14 @@ static int split_clip_plane(const gmb_split_vc* in, int n, int plane, gmb_split_
 
 static void split_count_candidates(const float* mvp, const gmb_3d_mesh_t* m,
                                    const gmb_3d_material_t* mat, const gmb_3d_env_t* env,
-                                   int w, int h, double* bbox_out, long* tri_out,
+                                   int w, int h, double* bbox_out, double* exact_out,
+                                   long* nopad_out, long* tri_out,
+                                   long* thin_out, double* thin_vis_out, double* thin_pad_out,
                                    long* drawn_out, long* clipped_out, long* culled_out)
 {
-    double bbox_px = 0.0;
-    long tri_px = 0, drawn = 0, clipped = 0, culled = 0;
+    double bbox_px = 0.0, exact_px = 0.0, thin_vis = 0.0, thin_pad = 0.0;
+    long tri_px = 0, nopad_px = 0, drawn = 0, clipped = 0, culled = 0;
+    long thin_tris = 0;
     const float sw = (float)(w - 1), sh = (float)(h - 1);
 
     for (int i = 0; i < m->nt; i++)
@@ -3114,7 +3127,46 @@ static void split_count_candidates(const float* mvp, const gmb_3d_mesh_t* m,
             if (maxx > w - 1) maxx = w - 1;
             if (maxy > h - 1) maxy = h - 1;
             if (minx > maxx || miny > maxy) continue;
-            bbox_px += (double)(maxx - minx + 1) * (double)(maxy - miny + 1);
+            const double pad_area = (double)(maxx - minx + 1) * (double)(maxy - miny + 1);
+            bbox_px += pad_area;
+
+            /* Estensione esatta (clampata al target): il bbox senza padding. Il
+             * centro del pixel entra se cade fra fx0..fx1, cioè con lo stesso
+             * campionamento di tri_px; `nextafterf` rende il bordo inclusivo,
+             * così nopad_px contiene sempre i pixel "dentro il triangolo". */
+            float fx0 = fminf(fminf(s[0][0], s[1][0]), s[2][0]);
+            float fx1 = fmaxf(fmaxf(s[0][0], s[1][0]), s[2][0]);
+            float fy0 = fminf(fminf(s[0][1], s[1][1]), s[2][1]);
+            float fy1 = fmaxf(fmaxf(s[0][1], s[1][1]), s[2][1]);
+            if (fx0 < 0.0f) fx0 = 0.0f;
+            if (fy0 < 0.0f) fy0 = 0.0f;
+            if (fx1 > sw) fx1 = sw;
+            if (fy1 > sh) fy1 = sh;
+            if (fx0 <= fx1 && fy0 <= fy1)
+                exact_px += (double)(fx1 - fx0) * (double)(fy1 - fy0);
+            int ix0 = (int)ceilf(nextafterf(fx0, -INFINITY) - 0.5f);
+            int ix1 = (int)floorf(nextafterf(fx1, INFINITY) - 0.5f);
+            int iy0 = (int)ceilf(nextafterf(fy0, -INFINITY) - 0.5f);
+            int iy1 = (int)floorf(nextafterf(fy1, INFINITY) - 0.5f);
+            if (ix0 < 0) ix0 = 0;
+            if (iy0 < 0) iy0 = 0;
+            if (ix1 > w - 1) ix1 = w - 1;
+            if (iy1 > h - 1) iy1 = h - 1;
+            double np_area = 0.0;
+            if (ix0 <= ix1 && iy0 <= iy1)
+            {
+                np_area = (double)(ix1 - ix0 + 1) * (double)(iy1 - iy0 + 1);
+                nopad_px += (long)np_area;
+            }
+            /* Triangoli SOTTILI (lato corto dell'estensione sotto i 2 px): le
+             * facce viste di taglio, dove una riga o colonna in più raddoppia il
+             * rettangolo. Qui si misura quanta parte del padding viene da loro. */
+            if (fminf(fx1 - fx0, fy1 - fy0) < 2.0f)
+            {
+                thin_tris++;
+                thin_vis += pad_area;
+                thin_pad += pad_area - np_area;
+            }
 
             /* Stessi coefficienti del kernel: qui serve solo sapere se il pixel
              * sta dentro il triangolo (e con 1/w > 0), non cosa scrivere. */
@@ -3129,6 +3181,7 @@ static void split_count_candidates(const float* mvp, const gmb_3d_mesh_t* m,
                 bay[q] = -ex * inv_area;
                 bac[q] = (s[qa][1] * ex - s[qa][0] * ey) * inv_area;
             }
+            long t_tri = 0;
             for (int y = miny; y <= maxy; y++)
             {
                 float py = (float)y + 0.5f;
@@ -3140,13 +3193,16 @@ static void split_count_candidates(const float* mvp, const gmb_3d_mesh_t* m,
                     float b2 = bax[2] * px + bay[2] * py + bac[2];
                     if (b0 < 0.0f || b1 < 0.0f || b2 < 0.0f) continue;
                     if (b0 * tiw[0] + b1 * tiw[1] + b2 * tiw[2] <= 0.0f) continue;
-                    tri_px++;
+                    t_tri++;
                 }
             }
+            tri_px += t_tri;
         }
     }
 
-    *bbox_out = bbox_px; *tri_out = tri_px;
+    *bbox_out = bbox_px; *exact_out = exact_px; *nopad_out = nopad_px;
+    *tri_out = tri_px;
+    *thin_out = thin_tris; *thin_vis_out = thin_vis; *thin_pad_out = thin_pad;
     *drawn_out = drawn; *clipped_out = clipped; *culled_out = culled;
 }
 
@@ -3410,11 +3466,43 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
 
     /* Conteggio dei candidati: UNA passata fuori dal cronometro, nessuna scrittura
      * sul target, quindi i tempi e i byte qui sopra restano quelli di prima. */
-    double bbox_px = 0.0;
-    long tri_px = 0, cand_drawn = 0, cand_clipped = 0, cand_culled = 0;
-    split_count_candidates(mvp, &mesh, &mat, &env, w, h, &bbox_px, &tri_px,
+    double bbox_px = 0.0, exact_px = 0.0, thin_vis = 0.0, thin_pad = 0.0;
+    long tri_px = 0, nopad_px = 0, thin_tris = 0;
+    long cand_drawn = 0, cand_clipped = 0, cand_culled = 0;
+    split_count_candidates(mvp, &mesh, &mat, &env, w, h, &bbox_px, &exact_px,
+                           &nopad_px, &tri_px, &thin_tris, &thin_vis, &thin_pad,
                            &cand_drawn, &cand_clipped, &cand_culled);
     const double covered = (double)st_full.pixels;
+    /* Scomposizione degli angoli vuoti: `bbox_px - tri_px` = padding del bbox
+     * (floor/ceil) + forma del triangolo dentro il rettangolo. `exact_px` è
+     * l'area continua dell'estensione, cioè il padding "a zero". */
+    const double pad_px = bbox_px - (double)nopad_px;
+    const double empty_px = bbox_px - (double)tri_px;
+    const double forma_px = (double)nopad_px - (double)tri_px;
+    printf("BENCH-SPLIT candidates_pad bbox_px=%.0f nopad_px=%ld pad_px=%.0f "
+           "exact_px=%.0f pad_per_tri=%.2f nopad_per_tri=%.2f exact_per_tri=%.2f\n",
+           bbox_px, nopad_px, pad_px, exact_px,
+           cand_drawn > 0 ? pad_px / (double)cand_drawn : 0.0,
+           cand_drawn > 0 ? (double)nopad_px / (double)cand_drawn : 0.0,
+           cand_drawn > 0 ? exact_px / (double)cand_drawn : 0.0);
+    /* Le due cause degli angoli vuoti, sia sugli angoli stessi sia sul bbox
+     * intero (le quote sul bbox si sommano a coperto+occlusi+angoli_vuoti). */
+    printf("BENCH-SPLIT candidates_empty pad=%.1f%% forma=%.1f%% (degli angoli_vuoti) "
+           "pad=%.1f%% forma=%.1f%% (del bbox_px) angoli_vuoti=%.0f px\n",
+           empty_px > 0.0 ? 100.0 * pad_px / empty_px : 0.0,
+           empty_px > 0.0 ? 100.0 * forma_px / empty_px : 0.0,
+           bbox_px > 0.0 ? 100.0 * pad_px / bbox_px : 0.0,
+           bbox_px > 0.0 ? 100.0 * forma_px / bbox_px : 0.0,
+           empty_px);
+    /* Triangoli sottili (lato corto < 2 px): quanti sono, quanto pesano in visite
+     * e quanta parte del padding totale portano. */
+    printf("BENCH-SPLIT candidates_thin lato_corto_lt_2px=%ld (%.1f%% dei tris) "
+           "visite=%.1f%% (del bbox_px) pad=%.1f%% (del pad_px) pad_per_thin=%.2f\n",
+           thin_tris,
+           cand_drawn > 0 ? 100.0 * (double)thin_tris / (double)cand_drawn : 0.0,
+           bbox_px > 0.0 ? 100.0 * thin_vis / bbox_px : 0.0,
+           pad_px > 0.0 ? 100.0 * thin_pad / pad_px : 0.0,
+           thin_tris > 0 ? thin_pad / (double)thin_tris : 0.0);
     printf("BENCH-SPLIT candidates bbox_px=%.0f tri_px=%ld covered=%ld tris=%ld "
            "bbox_px_tri=%.1f bbox_per_coperto=%.2fx tri_per_coperto=%.3fx\n",
            bbox_px, tri_px, (long)st_full.pixels, cand_drawn,
@@ -3428,9 +3516,10 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
            bbox_px > 0.0 ? 100.0 * covered / bbox_px : 0.0,
            bbox_px > 0.0 ? 100.0 * ((double)tri_px - covered) / bbox_px : 0.0,
            bbox_px > 0.0 ? 100.0 * (bbox_px - (double)tri_px) / bbox_px : 0.0);
-    printf("BENCH-SPLIT candidates_ns traversal ns/bbox_px=%.2f ns/tri_px=%.2f "
-           "ns/coperto=%.2f\n",
+    printf("BENCH-SPLIT candidates_ns traversal ns/bbox_px=%.2f ns/nopad_px=%.2f "
+           "ns/tri_px=%.2f ns/coperto=%.2f\n",
            bbox_px > 0.0 ? traversal * 1.0e6 / bbox_px : 0.0,
+           nopad_px > 0 ? traversal * 1.0e6 / (double)nopad_px : 0.0,
            tri_px > 0 ? traversal * 1.0e6 / (double)tri_px : 0.0,
            covered > 0.0 ? traversal * 1.0e6 / covered : 0.0);
 
@@ -3494,6 +3583,16 @@ static int p5_split_bench(int n, int w, int h, int frames, int rounds)
     {
         printf("BENCH-SPLIT candidati sotto la copertura: bbox_px=%.0f tri_px=%ld vs %ld "
                "pixel coperti (impossibile)\n", bbox_px, tri_px, (long)st_full.pixels);
+        bad = 1;
+    }
+    /* Il bbox senza padding è per costruzione un sottoinsieme di quello del
+     * kernel e un sovrainsieme dei pixel dentro il triangolo: se salta, la
+     * replica dell'estensione esatta non sta misurando lo stesso disegno. */
+    if ((double)nopad_px < (double)tri_px || bbox_px < (double)nopad_px)
+    {
+        printf("BENCH-SPLIT candidati senza padding incoerenti: nopad_px=%ld tri_px=%ld "
+               "bbox_px=%.0f (atteso bbox_px >= nopad_px >= tri_px)\n",
+               nopad_px, tri_px, bbox_px);
         bad = 1;
     }
     if (cand_drawn > 0 && bbox_px <= 0.0)

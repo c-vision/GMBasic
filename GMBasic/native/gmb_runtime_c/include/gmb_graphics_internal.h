@@ -86,6 +86,11 @@ extern struct stbtt_fontinfo g_font_info;
 
 uint32_t palette_rgb(int idx);
 uint32_t resolve_color(int color);
+/* Definizione sprite da pixel 0xAARRGGBB: alpha < 8 = trasparente, altrimenti il pixel è
+ * OPACO — anche se è nero (0xFF000000). È la porta che usa DESIGN, dove l'indice di palette 0
+ * è un colore come gli altri: il contratto «0 = trasparente» della API pubblica
+ * gmb_gfx_sprite_def (soli 0xRRGGBB) non può distinguere il nero dal buco. */
+int gmb_gfx_sprite_def_argb(int id, int w, int h, const uint32_t* argb);
 void put_pixel(gmb_gfx_page_t* p, int x, int y, uint32_t c);
 void gmb_gfx_map(int* x, int* y);
 /* Coordinata LOGICA → NATIVA (renderScale): da usare nelle primitive dopo gmb_gfx_map,

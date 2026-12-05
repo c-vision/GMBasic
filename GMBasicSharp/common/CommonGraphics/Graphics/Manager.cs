@@ -382,9 +382,6 @@ public sealed partial class GraphicsManager : IDisposable
 
     #endregion
 
-    [GeneratedRegex("([A-Z])([^A-Z]*)")]
-    private static partial Regex DrawCommandRegex();
-
     #region Main Thread API
 
     /// <summary>

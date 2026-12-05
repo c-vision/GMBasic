@@ -1242,13 +1242,15 @@ int gmb_db_dbf_replace_field_name(int64_t h, const char* fieldName, const char* 
  * generato) invece di una gmb_list_t già costruita — così l'emissione resta una ESPRESSIONE
  * pura (niente blocchi `({…})` dentro gli statement, che rompevano le label del gestore
  * errori) e ritorna il numero di record scritti. */
+static int dbf_append_many_with_layout(int64_t h, gmb_list_t list, const char* layout);
+
 int gmb_db_dbf_append_many_boxed(int64_t h, const gmb_val_t* vals, int n)
 {
     gmb_list_t l = gmb_list_new();
     int i, rc = 0;
     if (!vals || n <= 0) return 0;
     for (i = 0; i < n; i++) gmb_list_add(&l, vals[i]);
-    rc = (int)gmb_db_dbf_append_many(h, l);
+    rc = dbf_append_many_with_layout(h, l, NULL);
     gmb_list_free(&l);
     /* Il runtime ritorna uno STATO (GMB_DB_OK = 0): il builtin, come IlRuntime.*AppendMany,
      * ritorna il NUMERO di record scritti (l'oracolo dei MiniTest è "appendmany: 2"). */
@@ -1257,7 +1259,50 @@ int gmb_db_dbf_append_many_boxed(int64_t h, const gmb_val_t* vals, int n)
     return rc > 0 ? rc : 0;
 }
 
+int gmb_db_dbf_append_many_boxed_layout(int64_t h, const gmb_val_t* vals, int n, const char* layout)
+{
+    gmb_list_t l = gmb_list_new();
+    int i, rc = 0;
+    if (!vals || n <= 0) return 0;
+    for (i = 0; i < n; i++) gmb_list_add(&l, vals[i]);
+    rc = dbf_append_many_with_layout(h, l, layout);
+    gmb_list_free(&l);
+    return rc > 0 ? rc : 0;
+}
+
 int gmb_db_dbf_append_many(int64_t h, gmb_list_t list)
+{
+    return dbf_append_many_with_layout(h, list, NULL);
+}
+
+int gmb_db_dbf_append_many_layout(int64_t h, gmb_list_t list, const char* layout)
+{
+    return dbf_append_many_with_layout(h, list, layout);
+}
+
+/* Campo nel layout esplicito "nome:offset:tipo,..." (sintassi del registro UDT). */
+static int dbf_layout_field(const char* layout, const char* field, long* off, int* type)
+{
+    const char* p = layout;
+    size_t fl = strlen(field);
+    while (p && *p) {
+        const char* col1 = strchr(p, ':');
+        if (!col1) break;
+        if ((size_t)(col1 - p) == fl && strncasecmp(p, field, fl) == 0) {
+            const char* col2;
+            *off = atol(col1 + 1);
+            col2 = strchr(col1 + 1, ':');
+            *type = col2 ? atoi(col2 + 1) : 0;
+            return 1;
+        }
+        {   const char* comma = strchr(p, ',');
+            if (!comma) break;
+            p = comma + 1; }
+    }
+    return 0;
+}
+
+static int dbf_append_many_with_layout(int64_t h, gmb_list_t list, const char* layout)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
@@ -1294,7 +1339,10 @@ int gmb_db_dbf_append_many(int64_t h, gmb_list_t list)
         for (int f = 0; f < nf; f++) {
             long off = 0; int t = 0;
             char val[1024];
-            if (gmb_type_udt_lookup(udt, fnames[f], &off, &t)) {
+            if (layout && layout[0]) {
+                if (dbf_layout_field(layout, fnames[f], &off, &t)) gmb_type_udt_read_field(base, off, t, val, sizeof(val));
+                else val[0] = 0;
+            } else if (gmb_type_udt_lookup(udt, fnames[f], &off, &t)) {
                 gmb_type_udt_read_field(base, off, t, val, sizeof(val));
                 } else { val[0] = 0; }
             if (!first) { if (pos < (int)sizeof(csv) - 1) csv[pos++] = ','; }

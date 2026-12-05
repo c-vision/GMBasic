@@ -785,7 +785,10 @@ public sealed partial class IlProgramCompiler
         }
         emitValue();
         _il.Emit(OpCodes.Stloc, targetLocal);
+        if (!GlobalProbeFlag) { }
     }
+
+    private bool GlobalProbeFlag => false;
 
     /// <summary>
     /// Coerce il valore già sullo stack al tipo CLR del simbolo target (solo scalari

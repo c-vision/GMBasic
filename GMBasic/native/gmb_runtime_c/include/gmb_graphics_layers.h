@@ -98,8 +98,12 @@ int gmb_layers_touch(int id);
 int gmb_layers_touched(void);
 
 /* Compone i layer in `out` (w*h pixel 0x00RRGGBB, riga 0 in alto).
- * `composite` compone sempre; `composite_dirty` compone solo se qualche layer e'
- * modificato e ritorna 0 senza toccare `out` se non c'e' niente da fare.
+ * `composite` compone sempre il frame intero; `composite_dirty` compone solo i
+ * rettangoli sporchi (la bbox dei pixel scritti su ogni layer, fusa quando i rect si
+ * toccano) e ritorna 0 senza toccare `out` se non c'e' niente da fare. Il risultato di
+ * `composite_dirty` e' identico a `composite` sullo stesso stato: cambia il costo, non i
+ * pixel. Le modifiche che non sono scritture di pixel (palette, backdrop, priorita',
+ * clear, free, touch) sporcano il layer intero.
  * La composizione azzera i flag di modifica. Nessuna allocazione.
  * Ritorna 1 = composto, 0 = niente da fare (solo _dirty), -1 = argomenti invalidi. */
 int gmb_layers_composite(uint32_t* out, int w, int h);
@@ -110,8 +114,9 @@ int gmb_layers_composite_dirty(uint32_t* out, int w, int h);
  * altrimenti la pagina dello schermo. Coordinate 1:1 come le primitive su canvas: niente
  * VIEW/WINDOW e niente render-scale, quindi su Retina la pagina e' nativa e il layer va
  * creato alla dimensione nativa (oppure si compone in un canvas e si fa CANVAS BLIT).
- * Il backdrop copre tutta la pagina: il blit SOSTITUISCE il contenuto dell'area, e' un
- * frame intero. 1 = composto, 0 = niente da fare (pagina intatta), -1 = nessuna pagina
+ * Il blit compone come `composite_dirty` (solo i rect sporchi; il backdrop li riempie
+ * prima dei layer, quindi anche l'area ridisegnata e' un frame coerente).
+ * 1 = composto, 0 = niente da fare (pagina intatta), -1 = nessuna pagina
  * attiva (SCREEN mai aperto) o pagina senza pixel. Nessuna allocazione.
  */
 int gmb_layers_blit_page(void);

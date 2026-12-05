@@ -4439,9 +4439,13 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return 0.0;
         try { Current.Database.DbfFlushDurability(h); return -1.0; } catch { return 0.0; }
     }
-    public static double DbfAppendMany(object? batch, string? alias = null)
+    /// <summary>Ritorna LONG: la StdLib dichiara APPENDMANY LongType, quindi il codegen IL
+    /// tratta il valore di ritorno come int64. Con `double` (prima) i bit del double finivano
+    /// reinterpretati: `n = DBF.APPENDMANY(...)` stampava 4.61168601842739E+18 (= 2.0
+    /// reinterpretato come int64), non 2 — stessa classe di DbfFollowReplication.</summary>
+    public static long DbfAppendMany(object? batch, string? alias = null)
     {
-        var h = DbfHandleFor(alias); if (h < 0 || batch is not System.Collections.IEnumerable en) return 0.0;
+        var h = DbfHandleFor(alias); if (h < 0 || batch is not System.Collections.IEnumerable en) return 0L;
         try
         {
             var records = new System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, object?>>();
@@ -4455,7 +4459,7 @@ public static partial class IlRuntime
             }
             return Current.Database.DbfAppendMany(h, records);
         }
-        catch { return 0.0; }
+        catch { return 0L; }
     }
     public static string DbfSetReplication(string logPath, string? alias = null)
     {
@@ -4490,9 +4494,10 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return 0.0;
         try { Current.Database.DbfEndGroupCommit(h); return -1.0; } catch { return 0.0; }
     }
-    public static double IsamAppendMany(object? batch, string? alias = null)
+    /// <summary>Ritorna LONG (vedi DbfAppendMany).</summary>
+    public static long IsamAppendMany(object? batch, string? alias = null)
     {
-        var h = IsamHandleFor(alias); if (h < 0 || batch is not System.Collections.IEnumerable en) return 0.0;
+        var h = IsamHandleFor(alias); if (h < 0 || batch is not System.Collections.IEnumerable en) return 0L;
         try
         {
             var records = new System.Collections.Generic.List<System.Collections.Generic.Dictionary<string, object?>>();
@@ -4512,7 +4517,7 @@ public static partial class IlRuntime
             }
             return Current.Database.IsamAppendMany(h, records);
         }
-        catch { return 0.0; }
+        catch { return 0L; }
     }
     public static double IsamApplyReplication(string replLogPath, string? alias = null)
     {

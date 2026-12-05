@@ -336,6 +336,24 @@ public sealed partial class IlProgramCompiler
         CaseRange => true,
         _ => false
     };
+    /// <summary>
+    /// Forma dell'espressione del lato destro di un <c>CASE lo TO hi</c>: le sue foglie
+    /// possono essere espressioni CALCOLATE (e quindi bool CLR), non solo numeri.
+    /// </summary>
+    private static bool CaseRangeSideIsExpression(Expr side) => UnwrapGrouping(side) switch
+    {
+        BinaryExpr => true,
+        _ => false
+    };
+
+    /// <summary>Vero se un VALUE di <c>CASE</c> contiene almeno un lato CALCOLATO.</summary>
+    private static bool CaseValueHasExpression(Expr value) => value switch
+    {
+        GroupingExpr g => CaseValueHasExpression(g.Expression),
+        BinaryExpr => true,
+        _ => false
+    };
+
     /// <summary>Vero se l'espressione, una volta tolte le parentesi, è un CONFRONTO (bool CLR).</summary>
     private static bool EndsWithPlainBoolExpr(Expr value) => value switch
     {
@@ -355,12 +373,15 @@ public sealed partial class IlProgramCompiler
     {
         CaseComparison => true,
         CaseTypePattern => true,
-        CaseValue cv => EndsWithPlainBoolExpr(cv.Value),
-        CaseValuePattern cvp => EndsWithPlainBoolExpr(cvp.PatternValue),
-        /* `CASE lo TO hi` termina sempre con la verità del range: un `brfalse` la consuma
-         * così com'è (con la normalizzazione `!= 0` di ILOptim il risultato si
-         * riscriverebbe, `(x op 0) == 0` → `x op 0`). */
-        CaseRange => true,
+        CaseValue cv => CaseValueHasExpression(cv.Value) && EndsWithPlainBoolExpr(cv.Value),
+        CaseValuePattern cvp => CaseValueHasExpression(cvp.PatternValue) && EndsWithPlainBoolExpr(cvp.PatternValue),
+        /* `CASE lo TO hi` TERMINA con la verità del range (`brfalse`/`ldc.i4.0`), ma i suoi LATI
+         * possono essere espressioni calcolate che lasciano un bool CLR: lì la forma finale non è
+         * int32 e un `Brtrue` diretto è valido solo per il tipo che lascia `EmitCaseTestMatches` —
+         * un ramo bool e un ramo `ldc.i4.0` sul merge di `CASE a > 0 AND a < 2` davano
+         * "Inconsistent evaluation stack between basic blocks" (ILOptim, probe p_b8). Si
+         * normalizza, così tutti i rami del test convergono sul canone -1/0. */
+        CaseRange cr => !CaseRangeSideIsExpression(cr.Start) && !CaseRangeSideIsExpression(cr.End),
         _ => false
     };
 
@@ -380,7 +401,11 @@ public sealed partial class IlProgramCompiler
             foreach (var test in caseClause.Tests)
             {
                 EmitCaseTestMatches(test, flagLocal, false);
-                if (!EndsWithCanonicalTruth(test))
+                /* Un `CASE lo TO hi` con LATI calcolati lascia un bool CLR nei rami veri e un
+                 * `ldc.i4.0` (NInt) nel ramo "fuori range": sul merge di `Brtrue` i tipi non
+                 * coincidono (ILOptim "Inconsistent evaluation stack"). La verità 1/0 rende i
+                 * rami omogenei int32; per le forme già int32/bool puri non cambia nulla. */
+                if (!EndsWithCanonicalTruth(test) || test is CaseRange)
                     EmitSelectResultTruth();
                 _il.Emit(OpCodes.Brtrue, bodyFlag);
             }
@@ -527,7 +552,7 @@ public sealed partial class IlProgramCompiler
         _il.Emit(OpCodes.Ldloc, subject);
         _il.Emit(OpCodes.Call, _types.IlRuntimeToDoubleMethod);
         EmitDoubleArgument(limit);
-        EmitComparison(op);
+        EmitComparison(op, floatSides: true);
         /* `EmitComparison` lascia un BOOL CLR: `conv.i4` porta 1/0 a int32 (il vecchio
          * `ToTruthy(object)` era IL invalido per lo stesso motivo di DynamicEquals). */
         _il.Emit(OpCodes.Conv_I4);

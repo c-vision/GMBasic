@@ -203,7 +203,24 @@ GMB_DB_API gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name);
 GMB_DB_API int      gmb_db_dbf_append(int64_t h, const char* values_csv);
 GMB_DB_API int      gmb_db_dbf_append_many(int64_t h, gmb_list_t list);
 GMB_DB_API int      gmb_db_dbf_append_many_boxed(int64_t h, const gmb_val_t* vals, int n);
+/* Varianti con LAYOUT del TYPE esplicito — stessa ragione di gmb_db_isam_append_many_layout:
+ * il registro UDT di gmb_runtime_c è stato per immagine e libgmb_db ne ha una copia propria. */
+GMB_DB_API int      gmb_db_dbf_append_many_layout(int64_t h, gmb_list_t list, const char* layout);
+GMB_DB_API int      gmb_db_dbf_append_many_boxed_layout(int64_t h, const gmb_val_t* vals, int n,
+                                                        const char* layout);
 GMB_DB_API int      gmb_db_isam_append_many_boxed(int64_t h, const gmb_val_t* vals, int n);
+/* Varianti con LAYOUT esplicito del TYPE: "campo:offset:tipo,..." (t 0=int 1=double
+ * 2=string 3=bool), la stessa sintassi del registro UDT di gmb_runtime_c.
+ *
+ * Perché servono. Il registro UDT di gmb_runtime_c è STATO PER IMMAGINE: `libgmb_db` porta
+ * dentro una copia statica del runtime, quindi la `gmb_type_register_udt` chiamata dal
+ * PROGRAMMA non è la stessa che `gmb_db_isam_append_many` interroga. L'effetto misurato sulla
+ * gamba C99 era `ISAM.APPENDMANY(list)` che scriveva record con OGNI campo vuoto (chiave ""),
+ * mentre il conteggio tornava "giusto": lookup fallito → campo "" → 3 righe identiche.
+ * Passando il layout come DATO il percorso non dipende più da quale copia del runtime risponde. */
+GMB_DB_API int      gmb_db_isam_append_many_layout(int64_t h, gmb_list_t list, const char* layout);
+GMB_DB_API int      gmb_db_isam_append_many_boxed_layout(int64_t h, const gmb_val_t* vals, int n,
+                                                         const char* layout);
 GMB_DB_API int      gmb_db_dbf_replace_field(int64_t h, int idx, const char* value);
 GMB_DB_API int      gmb_db_dbf_delete(int64_t h);
 GMB_DB_API int      gmb_db_dbf_recall(int64_t h);

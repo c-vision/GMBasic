@@ -508,6 +508,20 @@ if(WIN32)
       llmcodec llmcodec_ggml llmcodec_fp8 llmcodec_mlx_affine llmtoken llmengine_plugin
       llmdesc llm_asr gmbllm_core)
 endif()
+if(APPLE)
+  # Le referenze OPZIONALI al brain/agent (`gmb_brain_ask_sync`, `gmb_brain_mlx_set_system`,
+  # `gmb_brain_mlx_set_max_new`, `gmb_agent_ask_with_tools`, deboli in gmb_agent.c) devono
+  # restare a 0 nei target che non linkano `gmb_agent_runtime`. Su Mach-O `__attribute__((weak))`
+  # NON rende debole una REFERENZA esterna: senza `-U` il link fallisce con "undefined symbol".
+  # Qui sull'INTERFACE di gmb_runtime (non con add_link_options nel direttorio) perché il
+  # destinatario è il LINK FINALE, che avviene in altre cartelle: i selfcheck di gmb_db_c
+  # linkano gmb_runtime senza gmb_agent_runtime e senza queste righe non compilavano.
+  target_link_options(gmb_runtime_deps INTERFACE
+      "-Wl,-U,_gmb_brain_ask_sync"
+      "-Wl,-U,_gmb_brain_mlx_set_system"
+      "-Wl,-U,_gmb_brain_mlx_set_max_new"
+      "-Wl,-U,_gmb_agent_ask_with_tools")
+endif()
 add_library(gmb_runtime_sql_obj OBJECT ${GMB_SQL_SRCS})
 set_target_properties(gmb_runtime_sql_obj PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(gmb_runtime_sql_obj PRIVATE gmb_runtime_deps)
@@ -1826,6 +1840,15 @@ add_executable(gmb_gfx_design_selfcheck tests/gmb_gfx_design_selfcheck.c)
 target_link_libraries(gmb_gfx_design_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_gfx_design_selfcheck PRIVATE include)
 add_test(NAME gmb_gfx_design_selfcheck COMMAND gmb_gfx_design_selfcheck)
+
+# Stati del puntatore (riposo/hover/pressed) su chip e widget per ogni preset di tema:
+# stati distinti (regressione qbasic: hover e press sullo stesso colore) e riposo invariato.
+add_executable(gmb_ui_hover_states_selfcheck tests/gmb_ui_hover_states_selfcheck.c)
+target_link_libraries(gmb_ui_hover_states_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_ui_hover_states_selfcheck PRIVATE include)
+add_test(NAME gmb_ui_hover_states_selfcheck COMMAND gmb_ui_hover_states_selfcheck)
+# disegna su una superficie offscreen: nessuna finestra durante ctest/CI
+set_tests_properties(gmb_ui_hover_states_selfcheck PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
 
 # P7 blocco 6: DRAW con S (scala in quarti) e A (rotazione), su canvas offscreen.
 add_executable(gmb_gfx_draw_selfcheck tests/gmb_gfx_draw_selfcheck.c)

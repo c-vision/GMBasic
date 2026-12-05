@@ -77,6 +77,7 @@ row() { # nome basic_ms duck_ms operazioni
   echo "== bench DB  $(date '+%Y-%m-%d %H:%M:%S')  $(uname -m)  N=$N lookup=$K =="
   printf "%-18s %10s %10s %9s %10s\n" "operazione" "ISAM/SPEED" "DuckDB" "Duck/ns" "op/s"
   row "isam load"        "$(bench isam_insert_ms)"     "$([ "$HAVE_DUCK" = 1 ] && dk 2)" "$N"
+  row "isam bulk load"   "$(bench isam_bulkload_ms)"   "$([ "$HAVE_DUCK" = 1 ] && dk 2)" "$N"
   row "isam scan"        "$(bench isam_scan_ms)"       "$([ "$HAVE_DUCK" = 1 ] && dk 3)" "$N"
   row "isam lookup"      "$(bench isam_lookup_ms)"     "$([ "$HAVE_DUCK" = 1 ] && dk 4)" "$K"
   row "speed load (Full)" "$(bench speed_insert_ms)"    "$([ "$HAVE_DUCK" = 1 ] && dk 2)" "$N"

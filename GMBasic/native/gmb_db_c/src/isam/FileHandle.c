@@ -3032,6 +3032,17 @@ int IsamFileHandle_WriteRecordFromBuffer(IsamFileHandle* self, int64_t offset, c
     return GMB_DB_OK;
 }
 
+/* Bulk: un intervallo contiguo di record scritto con UN seek e UNA fwrite.
+ * Stessa semantica di IsamFileHandle_WriteRecordFromBuffer per il singolo record. */
+int IsamFileHandle_WriteRecordsFromBuffer(IsamFileHandle* self, int64_t offset, const uint8_t* buf, int len)
+{
+    if (!self || !buf || len <= 0) return GMB_DB_ERR;
+    if (IsamUndoLog_Log(self, offset, len) != GMB_DB_OK) return GMB_DB_ERR;
+    if (fseeko(self->fs, (off_t)offset, SEEK_SET) != 0) return GMB_DB_ERR;
+    if ((int)fwrite(buf, 1, (size_t)len, self->fs) != len) return GMB_DB_ERR;
+    return GMB_DB_OK;
+}
+
 void IsamFileHandle_DisableMmapReadOnly(IsamFileHandle* self)
 {
     if (!self) return;

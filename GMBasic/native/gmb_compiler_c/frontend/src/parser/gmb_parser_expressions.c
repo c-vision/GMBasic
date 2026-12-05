@@ -478,6 +478,28 @@ gmb_expr_t* gmb_p_parse_match_value(gmb_parser_t* p)
     }
     return e;
 }
+/* Keyword di TIPO ammesse a DESTRA dell'operatore `IS` (`x IS STRING`, `x IS DATE`, `x IS
+ * LIST`, `x IS NIL`): l'elenco è quello di `IsTypeStartToken` (Parser.Expressions.cs)
+ * meno `Identifier`, che il parser nativo tratta come tipo solo se il nome NON è una
+ * variabile dichiarata (`x IS Punto` è un tipo, `a IS t` è la verità di `t`). */
+static int gmb_p_is_type_keyword(gmb_tokenkind_t k)
+{
+    switch (k) {
+        case GMB_TOK_StringType: case GMB_TOK_Bit: case GMB_TOK_Bool: case GMB_TOK_Boolean:
+        case GMB_TOK_Byte: case GMB_TOK_SByte: case GMB_TOK_Integer: case GMB_TOK_Short:
+        case GMB_TOK_Int: case GMB_TOK_UInteger: case GMB_TOK_UShort: case GMB_TOK_UInt:
+        case GMB_TOK_Long: case GMB_TOK_ULong: case GMB_TOK_Quad: case GMB_TOK_UQuad:
+        case GMB_TOK_Single: case GMB_TOK_Double: case GMB_TOK_Currency: case GMB_TOK_Any:
+        case GMB_TOK_Date: case GMB_TOK_Time: case GMB_TOK_DateTime: case GMB_TOK_TimeSpan:
+        case GMB_TOK_Array: case GMB_TOK_List: case GMB_TOK_Dict: case GMB_TOK_HashSet:
+        case GMB_TOK_Queue: case GMB_TOK_Stack: case GMB_TOK_Sorted: case GMB_TOK_Json:
+        case GMB_TOK_Nil:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
 gmb_expr_t* gmb_p_parse_cmp(gmb_parser_t* p)
 {
     gmb_expr_t* e = gmb_p_parse_add(p);
@@ -498,18 +520,34 @@ gmb_expr_t* gmb_p_parse_cmp(gmb_parser_t* p)
         gmb_p_adv(p);
         e = gmb_expr_binary(op, e, gmb_p_parse_add(p), t->line);
     }
-    /* x IS <tipo> — type-check (es. valoreNIL IS NIL, nome$ IS STRING) */
+    /* x IS <tipo> — type-check (es. valoreNIL IS NIL, nome$ IS STRING).
+     * Il lato destro è un TIPO solo se il token è una keyword di tipo (`STRING`…`SORTED`) o
+     * un nome di tipo UTENTE (Identifier NON dichiarato come variabile). In ogni altro caso
+     * è un'ESPRESSIONE (`a IS TRUE`, `a IS 5`, `a IS (2+3)`, `a IS t`) e l'operatore vale la
+     * VERITÀ del valore destro (canone `Canone-SELECT-MATCH-IS.md` §3.2): la valuta l'emitter.
+     * Prima ogni token diventava un tipo — `a IS (2+3)` moriva con "attesa ')' in chiamata" e
+     * `a IS t` confrontava col NOME "t". */
     if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_Is) {
-        const gmb_token_t* ist = gmb_p_cur(p); gmb_p_adv(p);
-        const gmb_token_t* ty = gmb_p_cur(p);
-        gmb_p_adv(p);
-        if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_Of && gmb_p_peek(p, 1)) { gmb_p_adv(p); gmb_p_adv(p); } /* ARRAY OF DOUBLE */
-        /* il nome del tipo diventa il var-name dell'operando destro, così l'emitter
-           distingue `IS NOTHING` dagli altri type-check */
-        char* _isn = ty ? gmb_p_tok_strdup(ty) : strdup("_type_");
-        gmb_expr_t* _rv = gmb_expr_var(_isn, ty ? ty->line : 0);
-        if (ty && ty->kind != GMB_TOK_Identifier && ty->kind != GMB_TOK_Unknown) _rv->tk = (int)ty->kind;
-        e = gmb_expr_binary("IS", e, _rv, ist->line);
+        const gmb_token_t* ist = gmb_p_cur(p);
+        const gmb_token_t* ty = gmb_p_peek(p, 1);
+        int is_type = ty && (gmb_p_is_type_keyword(ty->kind)
+                             || (ty->kind == GMB_TOK_Identifier && !gmb_p_is_declared_tok(p, ty)));
+        if (!is_type) {
+            gmb_p_adv(p);   /* IS */
+            e = gmb_expr_binary("IS", e, gmb_p_parse_expr(p), ist->line);
+        } else {
+            gmb_p_adv(p);   /* IS */
+            gmb_p_adv(p);   /* tipo */
+            if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_Of && gmb_p_peek(p, 1)) { gmb_p_adv(p); gmb_p_adv(p); } /* ARRAY OF DOUBLE */
+            /* il nome del tipo diventa il var-name dell'operando destro, così l'emitter
+               distingue `IS NOTHING` dagli altri type-check; `tk` è SEMPRE il kind del token
+               (anche Identifier per un tipo utente): è il discriminante tipo-vs-espressione
+               dell'emitter (un'espressione porta tk 0). */
+            char* _isn = ty ? gmb_p_tok_strdup(ty) : strdup("_type_");
+            gmb_expr_t* _rv = gmb_expr_var(_isn, ty ? ty->line : 0);
+            if (ty) _rv->tk = (int)ty->kind;
+            e = gmb_expr_binary("IS", e, _rv, ist->line);
+        }
     }
     /* x HAS VALUE / x HAS NIL — presenza valore */
     if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_Has) {

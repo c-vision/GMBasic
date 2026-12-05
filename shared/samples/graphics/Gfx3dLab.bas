@@ -66,4 +66,31 @@ SUB Main()
   PRINT "dda3="; GFX3D.RAYCASTDDAEX(dg(), 8, 8, dray(), dh()); ":"; dh(0)
   dray(4) = 10
   PRINT "dda10="; GFX3D.RAYCASTDDAEX(dg(), 8, 8, dray(), dh()); ":"; dh(0); ","; dh(1); ","; dh(2)
+
+  ' Proiezione schermo (andata e ritorno), angoli di Eulero, sfera circoscritta.
+  DIM sp(2) AS DOUBLE, sw(2) AS DOUBLE, se(2) AS DOUBLE, sbb(3) AS DOUBLE
+  sp(0) = 0 : sp(1) = 0 : sp(2) = 0
+  PRINT "proj="; GFX3D.PROJECT(m(), sp(), 320, 200, sw()); ":"; sw(0); ","; sw(1)
+  sp(0) = sw(0) : sp(1) = sw(1) : sp(2) = sw(2)
+  PRINT "unproj="; GFX3D.UNPROJECT(m(), sp(), 320, 200, sw()); ":";
+  PRINT sw(0); ","; sw(1); ","; sw(2)
+
+  ' R = Ry(30) * Rx(20) * Rz(10), column-major: EULERFROM la rilegge.
+  DIM rr(15) AS DOUBLE, d2r AS DOUBLE
+  d2r = 3.141592653589793 / 180
+  DIM cy AS DOUBLE, sy AS DOUBLE, cp AS DOUBLE, spitch AS DOUBLE, cr AS DOUBLE, sroll AS DOUBLE
+  cy = COS(30 * d2r) : sy = SIN(30 * d2r)
+  cp = COS(20 * d2r) : spitch = SIN(20 * d2r)
+  cr = COS(10 * d2r) : sroll = SIN(10 * d2r)
+  rr(0) = cy * cr + sy * spitch * sroll : rr(1) = cp * sroll : rr(2) = -sy * cr + cy * spitch * sroll
+  rr(4) = -cy * sroll + sy * spitch * cr : rr(5) = cp * cr : rr(6) = sy * sroll + cy * spitch * cr
+  rr(8) = sy * cp : rr(9) = -spitch : rr(10) = cy * cp : rr(15) = 1
+  PRINT "euler="; GFX3D.EULERFROM(rr(), se()); ":";
+  PRINT se(0) / d2r; ","; se(1) / d2r; ","; se(2) / d2r
+
+  DIM ab(5) AS DOUBLE, ap(8) AS DOUBLE
+  ab(0) = -1 : ab(1) = -1 : ab(2) = -1 : ab(3) = 1 : ab(4) = 1 : ab(5) = 1
+  PRINT "sphbox="; GFX3D.SPHEREFROMAABB(ab(), sbb()); ":"; sbb(3)
+  ap(0) = -1 : ap(1) = -1 : ap(2) = 0 : ap(3) = 1 : ap(4) = 1 : ap(5) = 2 : ap(6) = 0 : ap(7) = 2 : ap(8) = 1
+  PRINT "sphpts="; GFX3D.SPHEREFROMPOINTS(ap(), sbb()); ":"; sbb(0); ","; sbb(1); ","; sbb(2); ","; sbb(3)
 END SUB

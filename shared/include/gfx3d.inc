@@ -37,6 +37,19 @@ DECLARE FUNCTION DECOMPOSESRT LIB "gmbgraphics" ALIAS "ofx_gfx_decompose_srt" (m
 DECLARE FUNCTION CAMERAVIEW LIB "gmbgraphics" ALIAS "ofx_gfx_camera_view" (pos() AS DOUBLE, target() AS DOUBLE, up() AS DOUBLE, m() AS DOUBLE) AS LONG
 DECLARE FUNCTION CAMERAPROJECTION LIB "gmbgraphics" ALIAS "ofx_gfx_camera_projection" (fov AS DOUBLE, aspect AS DOUBLE, znear AS DOUBLE, zfar AS DOUBLE, m() AS DOUBLE) AS LONG
 DECLARE FUNCTION CAMERAVIEWPROJECTION LIB "gmbgraphics" ALIAS "ofx_gfx_camera_view_projection" (pos() AS DOUBLE, target() AS DOUBLE, up() AS DOUBLE, fov AS DOUBLE, aspect AS DOUBLE, znear AS DOUBLE, zfar AS DOUBLE, m() AS DOUBLE) AS LONG
+' Proiezione schermo: m = view-projection, p = punto mondo, viewport in pixel
+' (y verso il basso, x da 0 a w-1). out() = [x, y, ndc_z] con ndc_z in [-1,1].
+' Ritorno 0 = out scritto, 1 = punto non proiettabile (dietro la camera), -1 = errore.
+DECLARE FUNCTION PROJECT LIB "gmbgraphics" ALIAS "ofx_gfx_project" (m() AS DOUBLE, p() AS DOUBLE, vw AS DOUBLE, vh AS DOUBLE, out() AS DOUBLE) AS LONG
+' Inversa: screen() = [x, y, ndc_z] (pixel) -> out() = punto mondo [x,y,z].
+DECLARE FUNCTION UNPROJECT LIB "gmbgraphics" ALIAS "ofx_gfx_unproject" (m() AS DOUBLE, screen() AS DOUBLE, vw AS DOUBLE, vh AS DOUBLE, out() AS DOUBLE) AS LONG
+' Angoli di Eulero da matrice: out() = [yaw, pitch, roll] in radianti,
+' convenzione del motore R = Ry(yaw) * Rx(pitch) * Rz(roll). Ritorno 1 = degenere.
+DECLARE FUNCTION EULERFROM LIB "gmbgraphics" ALIAS "ofx_gfx_extract_euler" (m() AS DOUBLE, out() AS DOUBLE) AS LONG
+' Sfera circoscritta: out() = [cx,cy,cz,r]. Quella da AABB e' deterministica
+' (centro del box, raggio all'angolo), non la sfera minima.
+DECLARE FUNCTION SPHEREFROMAABB LIB "gmbgraphics" ALIAS "ofx_gfx_sphere_from_aabb" (a() AS DOUBLE, out() AS DOUBLE) AS LONG
+DECLARE FUNCTION SPHEREFROMPOINTS LIB "gmbgraphics" ALIAS "ofx_gfx_sphere_from_points" (pts() AS DOUBLE, out() AS DOUBLE) AS LONG
 
 ' ── raggi e intersezioni ──────────────────────────────────────────────────
 ' Sfera: sphere() = [cx,cy,cz,r]; t(0) = parametro del colpo più vicino.

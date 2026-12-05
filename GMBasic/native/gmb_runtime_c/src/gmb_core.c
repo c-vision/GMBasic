@@ -370,6 +370,40 @@ gmb_bool_t gmb_val_kind_is_date(gmb_val_t v) {
     return 1;
 }
 
+/* Verità TESTUALE: canone UNICO delle quattro gambe — IlRuntime.ToTruthyTextual (IL),
+ * PCodeTruthy (PCodeVM), vm_truthy_entry (VM/C) e questa funzione per C99Native. `""` e
+ * `"False"` (case-insensitive) sono FALSI, `"True"` è vero, un testo NUMERICO vale il suo
+ * valore (solo 0 è falso), un testo NON numerico è VERO. Il testo numerico è riconosciuto
+ * solo se la stringa è INTERAMENTE un numero (`strtod` consuma tutto): "12abc" resta un
+ * testo → vero. */
+gmb_bool_t gmb_val_is_true_textual(gmb_string_t s) {
+    const char* text = s.data;
+    if (!text || !*text) return 0;
+    if (strcasecmp(text, "False") == 0) return 0;
+    if (strcasecmp(text, "True") == 0) return 1;
+    char* endp = NULL;
+    double d = strtod(text, &endp);
+    if (endp != text && *endp == '\0') return d != 0.0 ? 1 : 0;
+    return 1;
+}
+
+/* Verità di un val BOXATO: STRINGA → verità testuale (canone unico), NIL falso, numerici
+ * (INT/DOUBLE/CURRENCY/DATETIME, tutti su v_double o v_int) `!= 0`, BOOL come il suo
+ * valore, ARRAY/OBJECT vero se il riferimento esiste (canone VM/C `vm_truthy_entry`). */
+gmb_bool_t gmb_val_is_true(gmb_val_t v) {
+    switch (v.kind) {
+    case GMB_TYPE_STRING:   return gmb_val_is_true_textual(v.v_string);
+    case GMB_TYPE_INT:      return v.v_int != 0;
+    case GMB_TYPE_BOOL:     return v.v_bool != 0;
+    case GMB_TYPE_DOUBLE:
+    case GMB_TYPE_DATETIME:
+    case GMB_TYPE_CURRENCY: return v.v_double != 0.0;
+    case GMB_TYPE_ARRAY:
+    case GMB_TYPE_OBJECT:   return v.v_ptr != NULL;
+    default:                return 0;   /* NIL */
+    }
+}
+
 // Copia VALORE di un oggetto boxed tipizzato (semantica UDT: l'assegnamento copia,
 // non aliasa). Duplica il blocco data (sizeof noto al chiamante) in un nuovo oggetto
 // con lo stesso type_name; se v non è un oggetto con data, la restituisce invariata.

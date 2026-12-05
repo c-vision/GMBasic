@@ -39706,7 +39706,13 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
          * funzionare (nessun layout registrato). */
         if (ci->is_udt && ci->nfields > 0) {
             int fi;
+            /* Layout del TYPE come STRINGA (stessa sintassi del registro del runtime):
+             * la passano i builtin che leggono i campi per offset da un'altra immagine
+             * (ISAM.APPENDMANY su LIST, vedi gmb_db.h). Costruita qui perché l'offset lo
+             * conosce solo il compilatore C (offsetof), non l'emitter. */
+            sb_printf(&proto, "static char __gmb_udt_layout_%s[4096];\n", ci->name);
             sb_printf(&proto, "static void __gmb_udt_reg_%s(void) {\n", ci->name);
+            sb_put(&proto, "    size_t _lo = 0;\n");
             sb_printf(&proto, "    gmb_type_register_udt(\"%s\", %d);\n", ci->name, ci->nfields);
             for (fi = 0; fi < ci->nfields; fi++) {
                 const char* ft = ci->ftype[fi] ? ci->ftype[fi] : "NUMERIC";
@@ -39736,6 +39742,9 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                     if (strncasecmp(ft, "DOUBLE", 6) == 0 || strncasecmp(ft, "SINGLE", 6) == 0) code = 1;
                     else code = 0;   /* intero */
                     sb_printf(&proto, "    gmb_type_udt_field(\"%s\", \"%s\", 0L, %d);\n", ci->name, ci->fname[fi], code);
+                    sb_printf(&proto, "    _lo += (size_t)snprintf(__gmb_udt_layout_%s + _lo, "
+                                      "sizeof __gmb_udt_layout_%s - _lo, \"%%s%s:0:%%d\", _lo ? \",\" : \"\", %d);\n",
+                              ci->name, ci->name, ci->fname[fi], code);
                     continue;
                 }
                 /* Il nome C del campo è SANITIZZATO (sb_ident: `for` → `gmb_kw_for`), come
@@ -39754,8 +39763,14 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                     sb_ident(&proto, ci->fname[fi]);
                     sb_printf(&proto, "), %d);\n", code);
                 }
+                sb_printf(&proto, "    _lo += (size_t)snprintf(__gmb_udt_layout_%s + _lo, "
+                                  "sizeof __gmb_udt_layout_%s - _lo, \"%%s%s:%%ld:%%d\", _lo ? \",\" : \"\", "
+                                  "(long)offsetof(gmb_obj_%s, ",
+                          ci->name, ci->name, ci->fname[fi], ci->name);
+                sb_ident(&proto, ci->fname[fi]);
+                sb_printf(&proto, "), %d);\n", code);
             }
-            sb_put(&proto, "}\n");
+            sb_put(&proto, "    (void)_lo;\n}\n");
         }
     }
     /* Struct/UDT per valore in una firma FFI (2026-09-29): 4 forme FISSE (kind
@@ -40324,6 +40339,15 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                     sb_put(&c->out, "    gmb_gpm_start(gmb_module_entry);\n");
         }
         else if (main_fn) {
+            /* REGISTRO dei layout UDT anche con `SUB Main` esplicita: senza, le funzioni
+             * che leggono un UDT per offset (ISAM/DBF.APPENDMANY su LIST of TYPE,
+             * gmb_val_to_json degli UDT) trovano il registro VUOTO e leggono campi vuoti →
+             * appendmany scriveva record con chiave "" (misurato: C99 1 record su 3).
+             * Le due emissioni qui sotto coprono solo il caso senza Main (gmb_program_main)
+             * e quello GPM (gmb_module_entry): questo ramo era scoperto. */
+            for (int i = 0; i < c->n_classes; i++)
+                if (c->classes[i].is_udt && c->classes[i].nfields > 0)
+                    sb_printf(&c->out, "    __gmb_udt_reg_%s();\n", c->classes[i].name);
             /* 2026-09-03: globali top-level (DIM x = expr / NEW) quando il programma ha
              * SUB Main. Prima il main chiamava solo gmb_user_Main() e le DIM globali con
              * inizializzatore non venivano MAI eseguite (gap C99Native: le globali classe

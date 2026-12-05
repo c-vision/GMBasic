@@ -189,6 +189,15 @@ public sealed partial class IlProgramCompiler
         }
         if (selectIsString) { EmitExpression(value); return; }
         var t = NormalizeInferredType(InferType(value));
+        /* Un'ESPRESSIONE calcolata ha come TIPO la sua verità, non il tipo del valore: un
+         * `conv.r8` sul `bool`/canone che lascia davvero è IL doppio (probe p_b8: `cgt; neg;
+         * conv.r8; conv.i8;`). I KIND del selettore e dell'operando si confrontano sul VALORE:
+         * la verità 1/0 è già un value confrontabile e convergente sul merge. */
+        if (!(selectIsDate || selectIsString) && UnwrapGrouping(value) is BinaryExpr)
+        {
+            EmitSelectTrueOperand(UnwrapGrouping(value));
+            return;
+        }
         if (IlConversion.IsNumeric(t) || t is BitType)
         {
             EmitExpression(value);
@@ -267,7 +276,7 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Ldc_I4_M1);
                 _il.Emit(OpCodes.Conv_R8);
                 EmitDoubleArgument(cc.Value);
-                EmitComparison(cc.Operator.Kind);
+                EmitComparison(cc.Operator.Kind, floatSides: true);
                 break;
             }
 
@@ -283,12 +292,12 @@ public sealed partial class IlProgramCompiler
                 EmitSelectRangeSide(cr.Start);
                 _il.Emit(OpCodes.Ldc_I4_M1);
                 _il.Emit(OpCodes.Conv_R8);
-                EmitComparison(TokenKind.LessEqual);        // lo <= -1
+                EmitComparison(TokenKind.LessEqual, floatSides: true);        // lo <= -1
                 _il.Emit(OpCodes.Brfalse, flagDone);
                 EmitSelectRangeSide(cr.End);
                 _il.Emit(OpCodes.Ldc_I4_M1);
                 _il.Emit(OpCodes.Conv_R8);
-                EmitComparison(TokenKind.GreaterEqual);     // hi >= -1
+                EmitComparison(TokenKind.GreaterEqual, floatSides: true);     // hi >= -1
                 _il.Emit(OpCodes.Brfalse, flagDone);
                 _il.Emit(OpCodes.Ldc_I4_M1);
                 _il.Emit(OpCodes.Br, flagTrueVal);
@@ -347,12 +356,18 @@ public sealed partial class IlProgramCompiler
         if (inner is BinaryExpr binary)
         {
             EmitExpression(binary);
-            /* `AND`/`OR` sono BITWISE in BASIC (il canone di tutte le gambe): un indice
-             * temporaneo resta 1/-1, un terzo valore no — il test deve essere `!= 0`. */
+            /* `AND`/`OR` lasciano il canone -1/0 in DOUBLE (`conv.r8` dei due rami): il test va
+             * fatto come `!= 0` con uno zero double (`ceq; ldc.i4.0; ceq`), MAI con `cgt.un`
+             * (-1.0 non è > 0.0 e il caso non scattava; `cgt.un` è corretto solo per l'int32,
+             * dove il confronto è unsigned). Il confronto double/int è IL rifiutato da ILOptim
+             * ("typeL == typeR") — `SELECT CASE TRUE` con `CASE a > 0 AND a < 2`, probe p_b8. */
             if (binary.Op.Kind is TokenKind.And or TokenKind.Or)
             {
                 _il.Emit(OpCodes.Ldc_I4_0);
-                _il.Emit(OpCodes.Cgt_Un);
+                _il.Emit(OpCodes.Conv_R8);
+                _il.Emit(OpCodes.Ceq);
+                _il.Emit(OpCodes.Ldc_I4_0);
+                _il.Emit(OpCodes.Ceq);
             }
             return;
         }
@@ -439,6 +454,15 @@ public sealed partial class IlProgramCompiler
         var inner = UnwrapGrouping(value);
         if (inner is BinaryExpr { Op.Kind: TokenKind.Is } isBinary)
         {
+            /* `IS` con lato destro NON-tipo (canone §3.2: `a IS 5`, `a IS (c + 3)`): il
+             * risultato è la VERITÀ del DESTRO, non un test di tipo. Senza questo ramo il
+             * fallback `new NilType()` rispondeva "a è NIL" (`CASE a IS 5` in
+             * `SELECT CASE TRUE`). */
+            if (IsNonTypeIs(isBinary))
+            {
+                EmitTrueCondValue(isBinary.Right);
+                return;
+            }
             /* Il valore resta un `object` (lo stack può contenere il local del soggetto,
              * già object per un ANY): un `box <tipo statico>` era IL non valido quando
              * il tipo dedotto non era quello reale (probe mt4/mt7: `box Double` su una
@@ -460,14 +484,12 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Cgt_Un);
             }
         }
-        else if (inner is BinaryExpr || inner is UnaryExpr { Op.Kind: TokenKind.Not })
-        {
-            /* Confronto/logica: la verità CLR è già il risultato dell'operatore. */
-            EmitExpression(inner);
-        }
         else
         {
-            /* Valore: verità boxata (canone testuale compreso). */
+            /* OGNI valore (comprese le BinaryExpr: `a IS (c + 3)`) ha la verità boxata
+             * (canone testuale compreso). Prima le BinaryExpr finivano su un ramo
+             * "la verità CLR è già il risultato dell'operatore", che per `c + 3` non esiste:
+             * `a IS (c + 3)` restava `true` invece di -1 su IL. */
             EmitExpression(inner);
             var truthClr = DataTypeMapper.Map(NormalizeInferredType(InferType(inner)), _types, _classTypes);
             if (truthClr.IsValueType) _il.Emit(OpCodes.Box, truthClr);

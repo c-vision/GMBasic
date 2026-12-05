@@ -73,6 +73,19 @@ int main(void)
         CHECK(out[5] == -1, "' ' è trasparente");
     }
 
+    /* ---- 2b. '0' è l'indice di palette 0: colore OPACO, non trasparenza ----
+     * La texture del motore è 0xAARRGGBB e la trasparenza è alpha 0: il nero (0xFF000000) resta
+     * un pixel. Con il contratto a soli 0xRRGGBB di gmb_gfx_sprite_def l'indice 0 sarebbe
+     * indistinguibile dal buco di '.' — è il bug per cui '0' spariva. */
+    CHECK(gmb_gfx_design(6, "0.\n.0") == 0, "DESIGN con indice 0 e trasparenti");
+    {
+        int out[6];
+        CHECK(gmb_gfx_sprite_pixels_to_array(6, out, 6) == 6, "2×2 con indice 0");
+        CHECK(out[2] == 0, "'0' è l'indice 0 (opaco), non trasparente");
+        CHECK(out[3] == -1, "'.' accanto all'indice 0 resta trasparente");
+        CHECK(out[4] == -1 && out[5] == 0, "indice 0 opaco anche in basso a destra");
+    }
+
     /* ---- 3. base 36: lettere come indici sopra 9 ---- */
     CHECK(gmb_gfx_design(3, "AZ\n9a") == 0, "DESIGN con indici base 36");
     {
@@ -117,6 +130,14 @@ int main(void)
     CHECK((gmb_gfx_canvas_get(cvs, 2, 1) & 0xFFFFFF) == 0x00FF00, "pixel 2 = verde di palette");
     CHECK((gmb_gfx_canvas_get(cvs, 1, 2) & 0xFFFFFF) == 0x0000FF, "pixel 3 = blu di palette");
     CHECK((gmb_gfx_canvas_get(cvs, 2, 2) & 0xFFFFFF) == 0xFFFF00, "pixel 4 = giallo di palette");
+    /* l'indice 0 è DIPINTO: su canvas rosso il pixel '0' diventa nero, il '.' lascia il rosso */
+    CHECK(gmb_gfx_canvas_clear(cvs, 1) == 0, "canvas rosso prima del test dell'indice 0");
+    gmb_gfx_sprite_set_position(6, 2, 2);
+    gmb_gfx_sprite_draw(6);
+    CHECK((gmb_gfx_canvas_get(cvs, 1, 1) & 0xFFFFFF) == 0x000000, "il pixel '0' è dipinto nero (opaco)");
+    CHECK((gmb_gfx_canvas_get(cvs, 2, 1) & 0xFFFFFF) == 0xFF0000, "il pixel '.' lascia il rosso (trasparente)");
+    CHECK((gmb_gfx_canvas_get(cvs, 1, 2) & 0xFFFFFF) == 0xFF0000, "secondo '.' trasparente");
+    CHECK((gmb_gfx_canvas_get(cvs, 2, 2) & 0xFFFFFF) == 0x000000, "secondo '0' dipinto nero");
     gmb_gfx_canvas_use(0);
 
     /* ---- 7. e partecipa ai gruppi come qualunque sprite ---- */
