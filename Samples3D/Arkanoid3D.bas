@@ -7,16 +7,19 @@
 '   2. FISICA  — palla in 2D sul piano (x, y) con 2 sotto-passi, rimbalzi su
 '                muri, racchetta e mattoni (rettangolo espanso dal raggio),
 '                vite, punteggio, vittoria/sconfitta;
-'   3. MONDO   — la stessa geometria dichiarata UNA volta, mossa con OBJPOS e
-'                spenta con OBJSHOW: niente ricostruzione per frame;
+'   3. MONDO     — la stessa geometria dichiarata UNA volta, poi solo OBJPOS
+'                    (racchetta, palla) e OBJSHOW: niente ricostruzione per frame;
 '   4. RENDER  — SCENE CAMERA + SCENE RENDER;
 '   5. PRESENT — il target 3D nella pagina 2D (SCENE PRESENT);
 '   6. HUD     — barre e testo 2D SOPRA il 3D, sulla stessa pagina.
 '
-' Geometria: 45 mattoni (9x5) + pavimento + due pareti + fondo + racchetta + palla.
-' Tutto è un oggetto SCENE (id 1..n in ordine di dichiarazione): i mattoni si
-' spengono con `SCENE OBJSHOW o, off`, racchetta e palla si spostano con
-' `SCENE OBJPOS o, x, y, z, yaw` — la collisione è in BASIC, il motore disegna.
+' Geometria: 45 mattoni (9x5, ognuno corpo + pannello frontale) + pavimento +
+' pareti + fondo + racchetta col filo + palla + neon + strisce del pavimento.
+' Tutto è un oggetto SCENE, in ordine di dichiarazione. I mattoni sono gia' in
+' quota: la luce per pixel usa le coordinate del mesh, e un oggetto spostato con
+' OBJPOS resterebbe illuminato come se fosse all'origine. Si spengono con
+' `SCENE OBJSHOW o, off`; racchetta e palla si spostano con `SCENE OBJPOS o, x, y, z, yaw`
+' — la collisione è in BASIC, il motore disegna.
 '
 ' Per giocarci davvero: `LIVE = 1` e `SCREEN 12, 1280, 720, 32` al posto del
 ' canvas (l'input legge JOY.MASK(0): bit 4 = sinistra, bit 8 = destra). Con
@@ -52,11 +55,8 @@ SUB Main()
   HALFP = 3.0               ' mezza racchetta
   YP = 1.8                  ' quota della racchetta
   NB = 45                   ' mattoni: 9 colonne x 5 righe
-  OB0 = 5                   ' primo id dei mattoni (ognuno ne occupa DUE)
+  OB0 = 4                   ' primo id dei mattoni (ognuno ne occupa DUE)
   SPR = 0.72                ' velocità della palla (unità per frame)
-  ' Storto di pochi gradi: il muro visto di faccia è un quadro, inclinato si
-  ' vedono i piani che sfuggono e la profondità si legge subito.
-  CAMYAW = -8
 
   ' ── pagina 2D e target 3D ─────────────────────────────────────────────────
   CANVAS NEW PW, PH INTO page
@@ -72,19 +72,20 @@ SUB Main()
   SCENE LIGHT 0.35, 0.5, -1.0, 240
 
   ' ── mondo: dichiarato una volta sola, poi solo OBJPOS/OBJSHOW ────────────
-  ' id 1: pavimento; 2-3: pareti; 4: fondo; 5..94: mattoni (corpo pari,
-  ' pannello dispari); 95: racchetta; 96: palla; 97: filo della racchetta;
-  ' 98: neon; 99: strisce del pavimento.
+  ' id 1: pavimento; 2: pareti laterali; 3: fondo; 4..93: mattoni (corpo pari,
+  ' pannello dispari); 94: racchetta; 95: palla; 96: filo della racchetta;
+  ' 97: neon; 98: strisce del pavimento.
+  ' Un OBBIETTIVO per materiale: le due pareti sono la stessa tinta, quindi UN
+  ' oggetto con due BOX (stessi pixel, un oggetto in meno).
   SCENE OBJECT 70, 78, 104
   SCENE BOX -14, -0.6, -16, 14, 0, 24
-  ' Pareti alte 20 e non 16: la camera sta a 16,5 e con il muro più basso si
+  ' Pareti alte 20 e non 16: la camera sta a 16 e con il muro più basso si
   ' vedeva il vuoto nero oltre il bordo. Colore chiaro perché le facce interne
-  ' guardano di lato e la luce (quasi frontale) le lascia in penombra.
-  ' Pareti laterali: luce base più bassa (180) perché la lampada della palla
-  ' le investe da vicino e su una base a 255 si bruciavano a bianco.
+  ' guardano di lato e la luce (quasi frontale) le lascia in penombra, con luce
+  ' base 180 perché la lampada della palla le investe da vicino e su una base a
+  ' 255 si bruciavano a bianco.
   SCENE OBJECT 150, 170, 215, 0, 180
   SCENE BOX -14.6, 0, -16, -14, 20, 24
-  SCENE OBJECT 150, 170, 215, 0, 180
   SCENE BOX 14, 0, -16, 14.6, 20, 24
   SCENE OBJECT 75, 85, 115
   SCENE BOX -14, 0, 24, 14, 20, 24.6
@@ -131,23 +132,23 @@ SUB Main()
     NEXT col
   NEXT row
 
-  ' racchetta (95), palla (96) e filo luminoso della racchetta (97)
+  ' racchetta (94), palla (95) e filo luminoso della racchetta (96)
   SCENE OBJECT 240, 244, 250
   SCENE BOX -HALFP, -0.35, -0.5, HALFP, 0.35, 0.5
-  SCENE OBJECT 255, 252, 220, 0, 255
+  SCENE OBJECT 255, 252, 220          ' flags 0 e luce 255 sono i default
   SCENE BOX -R, -R, -R, R, R, R
   ' filo sopra la racchetta: la stacca dal pavimento e disegna il punto di lancio
-  SCENE OBJECT 140, 250, 255, 0, 255
+  SCENE OBJECT 140, 250, 255
   SCENE BOX -HALFP, 0.30, -0.55, HALFP, 0.44, 0.55
 
-  ' neon del campo (98): due montanti fuori dalla colonna di bordo (i mattoni
+  ' neon del campo (97): due montanti fuori dalla colonna di bordo (i mattoni
   ' arrivano a x = ±13,3). Niente traverso: passando davanti alla prima fila la
   ' tagliava.
-  SCENE OBJECT 70, 250, 255, 0, 255
+  SCENE OBJECT 70, 250, 255
   SCENE BOX -14.0, 1.0, 18.6, -13.7, 15.5, 19.0
   SCENE BOX 13.7, 1.0, 18.6, 14.0, 15.5, 19.0
 
-  ' strisce sul pavimento (99): fuga prospettica
+  ' strisce sul pavimento (98): fuga prospettica
   SCENE OBJECT 40, 46, 64
   FOR k = 0 TO 8
     SCENE BOX (k - 4) * 3.0 - 0.12, 0.02, -16, (k - 4) * 3.0 + 0.12, 0.07, 24
@@ -263,12 +264,10 @@ SUB Main()
             by = YP + 0.35 + R
             vx = (bx - px) / HALFP * SPR * 0.8
             vy = SPR
+            ' rinormalizza a SPR (sp non può essere 0: vy = SPR > 0)
             sp = SQR(vx * vx + vy * vy)
-            IF sp > 0 THEN
-              ' (sp esiste per costruzione: vy = SPR > 0)
-              vx = vx * SPR / sp
-              vy = vy * SPR / sp
-            END IF
+            vx = vx * SPR / sp
+            vy = vy * SPR / sp
           END IF
         END IF
 
@@ -294,9 +293,9 @@ SUB Main()
     END IF
 
     ' ── 3. mondo: solo posizioni, la geometria non si ricostruisce ──────────
-    SCENE OBJPOS 95, px, YP, ZP, 0
-    SCENE OBJPOS 97, px, YP, ZP, 0
-    SCENE OBJPOS 96, bx, by, ZA, 0
+    SCENE OBJPOS 94, px, YP, ZP, 0
+    SCENE OBJPOS 96, px, YP, ZP, 0
+    SCENE OBJPOS 95, bx, by, ZA, 0
     ' La palla è anche una lampada: le facce vicine si schiariscono e si spegne
     ' la sensazione di adesivo colorato incollato sul muro.
     ' Lampada corta e forte: raggio 5 e 220. Con l'attenuazione lineare a 0,8
@@ -304,13 +303,13 @@ SUB Main()
     ' (6 unità dietro) non la vede più.
     SCENE LAMP 0, bx, by, ZA - 1.2, 5.0, 220
 
-    ' ── 4. render: camera fissa, alta e inclinata ───────────────────────────
+    ' ── 4. render: camera fissa, alta, inclinata di 8° ──────────────────────
     ' Dall'alto si vedono i piani superiori dei mattoni e il pavimento: è lì che
-    ' si legge la profondità. La camera NON insegue la racchetta. Misurato sulle
-    ' due varianti: inseguimento filtrato = 0,032 unità per frame di scostamento
-    ' (picco 0,148) e 3,4 unità di escursione, che ai bordi spingeva i mattoni
-    ' fuori dal frame; fissa = 0 di scostamento e la parete resta sempre intera.
-    SCENE CAMERA 0.0, 16.0, -9.0, CAMYAW, -9
+    ' si legge la profondità; lo yaw di pochi gradi evita il muro "quadro".
+    ' La camera NON insegue la racchetta: misurato, l'inseguimento filtrato dava
+    ' 0,032 unità/frame di scostamento (escursione 3,4) e ai bordi spingeva i
+    ' mattoni fuori dal frame; fissa = 0.
+    SCENE CAMERA 0.0, 16.0, -9.0, -8, -9
     SCENE RENDER
 
     ' ── 5. present: target 3D → pagina 2D corrente ─────────────────────────
