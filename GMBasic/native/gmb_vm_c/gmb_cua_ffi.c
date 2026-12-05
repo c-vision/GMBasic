@@ -18,86 +18,38 @@
 #include "gmb_cua_runtime.h"
 #include "gmb_compress.h"   /* ARCHIVE: ZIP/UNZIP store-format (gmb_compress.c) */
 #include "gmb_grep.h"       /* GREP: motore di ricerca (gmb_grep.c) */
+#include "gmb_ffi_tls.h"    /* buffer per-thread degli adattatori (definizione unica) */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_MSC_VER)
-#define GMB_CUA_TLS __declspec(thread)
-#else
-#define GMB_CUA_TLS __thread
-#endif
-
-static GMB_CUA_TLS char* g_cua_buf;
-static GMB_CUA_TLS size_t g_cua_cap;
-
 /* Copia `s` nel buffer TLS (NUL-terminato) e libera l'originale. */
 static const char* cua_ret_str(gmb_string_t s)
 {
     size_t n = (s.data && s.length > 0) ? s.length : 0;
-    if (n + 1 > g_cua_cap)
+    char* b = gmb_ffi_tls_reserve(n);
+    if (!b)
     {
-        char* b = (char*)realloc(g_cua_buf, n + 1);
-        if (!b)
-        {
-            if (s.data) gmb_string_free(&s);
-            return "";
-        }
-        g_cua_buf = b;
-        g_cua_cap = n + 1;
+        if (s.data) gmb_string_free(&s);
+        return "";
     }
-    if (n > 0) memcpy(g_cua_buf, s.data, n);
-    g_cua_buf[n] = '\0';
+    if (n > 0) memcpy(b, s.data, n);
+    b[n] = '\0';
     if (s.data) gmb_string_free(&s);
-    return g_cua_buf;
+    return b;
 }
 
 /* Copia una stringa C (non gmb_string_t) nel buffer TLS. Non libera la sorgente. */
-static const char* cua_ret_cstr(const char* src)
-{
-    size_t n = src ? strlen(src) : 0;
-    if (n + 1 > g_cua_cap)
-    {
-        char* b = (char*)realloc(g_cua_buf, n + 1);
-        if (!b) return "";
-        g_cua_buf = b;
-        g_cua_cap = n + 1;
-    }
-    if (n) memcpy(g_cua_buf, src, n);
-    g_cua_buf[n] = '\0';
-    return g_cua_buf;
-}
+static const char* cua_ret_cstr(const char* src)   { return gmb_ffi_tls_str(src); }
 
 /* Copia nel TLS e libera la stringa malloc'ed del runtime (char* di gmb_*). */
-static const char* cua_ret_owned(char* p)
-{
-    const char* r = cua_ret_cstr(p ? p : "");
-    free(p);
-    return r;
-}
+static const char* cua_ret_owned(char* p)          { return gmb_ffi_tls_owned(p); }
 
-/* ---- BRAINS: grafo del cervello (gmb_secondbrain.c) ------------------------
- * `gmb_graph_query_multi`, `gmb_graph_brain_query`, `gmb_graph_active_name` sono
- * esportati da libgmb_bsp. Le funzioni sono di sola lettura (caricano il grafo JSON
- * del brain): nessuno stato condiviso, nessun comando da allineare. */
-const char* ofx_brains_query_multi(const char* query, const char* brains)
-{
-    return cua_ret_owned(gmb_graph_query_multi(query ? query : "", brains ? brains : ""));
-}
-const char* ofx_brains_query(const char* brain, const char* op, const char* a1, const char* a2)
-{
-    if (!brain || !*brain) return "Error: BRAINS richiede il nome del cervello";
-    return cua_ret_owned(gmb_graph_brain_query(brain, op ? op : "", a1, a2, 0));
-}
-double ofx_brains_is_valid(const char* brain)
-{
-    if (!brain || !*brain) return 0.0;
-    char* r = gmb_graph_brain_query(brain, "ISVALID", NULL, NULL, 0);
-    double v = r ? atof(r) : 0.0;
-    free(r);
-    return v;
-}
+/* ---- BRAINS: trasferiti in gmb_brains_ffi.c --------------------------------
+ * Gli adattatori `ofx_brains_*` sono stati separati (F8b) per poter entrare anche
+ * nell'archivio wasm senza trascinare CUA/compress/grep: vedi il commento in testa a
+ * `gmb_brains_ffi.c`. Restano nello stesso target `gmb_bsp` (`LIB "gmb_bsp"`). */
 
 /* ---- azioni (DOUBLE: 0 ok / -1 errore) ---- */
 double ofx_computer_click(double x, double y)        { return gmb_cua_computer_click(x, y); }

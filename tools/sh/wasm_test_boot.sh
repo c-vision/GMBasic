@@ -9,18 +9,26 @@
 #    tools/sh/gmb_lib.sh)
 # 4) linka, esegue con node:wasi e confronta con l'oracolo ' EXPECT:
 #
-# Uso: tools/sh/wasm_test_boot.sh [--no-oracle] <workdir> [file.bas] [argomenti del programma...]
+# Uso: tools/sh/wasm_test_boot.sh [--no-oracle] [--preopen <guest>=<host>]... <workdir> [file.bas] [argomenti del programma...]
 # Exit 0 = output IDENTICO all'EXPECT. Non tocca il repo (tutto in <workdir>).
 # --no-oracle: nessun confronto con l'`EXPECT` — stampa l'output del programma e propaga il suo
 #   codice d'uscita. È la modalità usata da `gmb_c99native_run.sh --rid wasm32-wasi` (F1), dove il
 #   contratto è «esegui», non «confronta con l'oracolo».
+# --preopen <guest>=<host>: monta una cartella host nello spazio WASI (ripetibile). Default:
+#   NESSUN preopen (ambiente minimo). Serve ai programmi che leggono fixture o scrivono file:
+#   senza, `fopen`/`mkdir` falliscono con ENOENT — è una capability di WASI, non un difetto
+#   del programma. La mappa la dichiara il chiamante (es. `--preopen /samples=<repo>/shared/samples`).
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 
 ORACLE=1
+PREOPENS=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-oracle) ORACLE=0; shift ;;
+    --preopen)
+      [ "$#" -ge 2 ] || { echo "wasm_test_boot: --preopen vuole <guest>=<host>" >&2; exit 2; }
+      PREOPENS+=("$2"); shift 2 ;;
     *) break ;;
   esac
 done
@@ -125,10 +133,17 @@ ALL_LIBS="$LIBS"
 for _l in $FAM; do
   case " $ALL_LIBS " in *" $_l "*) ;; *) ALL_LIBS="$ALL_LIBS $_l" ;; esac
 done
-# L'archivio si chiama con l'IMPRONTA della lista: due programmi con famiglie diverse non
-# devono riusare lo stesso `merge.a` (prima succedeva: il primo vinceva e il secondo perdeva
-# i simboli). Gli oggetti restano in `$WD/ffi/<lib>/` e si riusano, cambia solo l'`ar`.
-MERGE="$WD/merge.$(printf '%s' "$ALL_LIBS" | cksum | cut -d' ' -f1).a"
+# Adattatori FFI che NON stanno nel runtime e NON hanno dipendenze terze (F8b).
+# `gmb_brains_ffi.c` è l'adattatore di `LIB "gmb_bsp"` per il namespace BRAINS, separato da
+# `gmb_cua_ffi.c` (che trascina CUA/compress/grep, fuori perimetro wasm). Compilarlo qui dà
+# al profilo wasm gli `ofx_brains_*` dallo STESSO sorgente del target `gmb_bsp`: nessuna
+# seconda implementazione, nessuna lista di simboli a mano.
+WASM_ADAPTERS=(GMBasic/native/gmb_vm_c/gmb_brains_ffi.c)
+# L'archivio si chiama con l'IMPRONTA della lista (e del contenuto degli adattatori): due
+# programmi con famiglie diverse non devono riusare lo stesso `merge.a`, e una modifica agli
+# adattatori deve invalidare un archivio costruito prima. Gli oggetti restano in
+# `$WD/ffi/<lib>/` e si riusano, cambia solo l'`ar`.
+MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; } | cksum | cut -d' ' -f1).a"
 if [ ! -f "$MERGE" ]; then
   LIBSDIR="$ROOT/shared/libs"; objs=()
   for lib in $ALL_LIBS; do
@@ -153,6 +168,17 @@ if [ ! -f "$MERGE" ]; then
       [ -f "$o" ] || "$ZIG" cc "${WASM_CC[@]}" "${inc[@]}" -c "$f" -o "$o" 2>/dev/null
       [ -f "$o" ] && objs+=("$o")
     done
+  done
+  # Adattatori (sempre ricompilati: sono pochi file e una modifica deve contare subito,
+  # l'oggetto condiviso per nome resterebbe stantio).
+  for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do
+    [ -f "$ROOT/$_a" ] || continue
+    mkdir -p "$WD/ffi/adapters"
+    _o="$WD/ffi/adapters/$(basename "$_a" .c).o"
+    "$ZIG" cc "${WASM_CC[@]}" -I "$ROOT/GMBasic/native/gmb_runtime_c/include" \
+      -I "$ROOT/GMBasic/native/gmb_runtime_c/src" -I "$ROOT/GMBasic/native/gmb_vm_c" \
+      -c "$ROOT/$_a" -o "$_o" 2>/dev/null
+    [ -f "$_o" ] && objs+=("$_o")
   done
   "$ZIG" ar rcs "$MERGE" "$WD/rt/obj/"*.o "${objs[@]}"
   echo "[4/5] archivio runtime+FFI: ${#objs[@]} oggetti nostre lib (+ runtime), $(basename "$MERGE")"
@@ -196,7 +222,9 @@ fi
 # Esecuzione: UNA implementazione (`tools/sh/wasm_run.mjs`), condivisa con
 # `gmb_c99native_run.sh --rid wasm32-wasi`. Il codice d'uscita del programma si conserva
 # separato dall'output: la modalità `--no-oracle` deve propagarlo (`proc_exit`).
-RAW=$(node "$ROOT/tools/sh/wasm_run.mjs" "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} 2>&1)
+PRE_ARGS=()
+for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do PRE_ARGS+=(--preopen "$_p"); done
+RAW=$(node "$ROOT/tools/sh/wasm_run.mjs" ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} 2>&1)
 RC=$?
 GOT=$(printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn" \
       | awk '{ gsub(/^[ \t]+|[ \t]+$/, "", $0); if (length($0)) { if (n++) printf "|"; printf "%s", $0 } }')

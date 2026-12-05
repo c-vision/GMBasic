@@ -127,7 +127,10 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
 # (F5): anche lui è `gmb_ui_*` per scelta esplicita del piano, quindi si aggiunge qui.
 # `gmb_ffi_dl_wasm.c` è il loader FFI statico del profilo (F6): il filtro lo scarta
 # per il prefisso `gmb_ffi`, ma è il runtime a doverlo definire, non lo stub del tool.
-WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c'
+# `gmb_brains.c` è la RISOLUZIONE dei cervelli (vendor → exe → brainsDir → cache): il filtro
+# la scarta perché `gmb_brain` è un PREFISSO e combacia con `gmb_brains`; il file però non
+# tocca SQLite ed è ciò che il motore grafo usa per trovare il JSON di un cervello (F8b).
+WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c'
 
 cmd_runtime_lib() {
   local out="${1:-}" ; [ -n "$out" ] || usage

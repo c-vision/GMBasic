@@ -474,7 +474,11 @@ static int abi_stored(const char* file, char* out, size_t cap)
     return 1;
 }
 
-#if !defined(_WIN32) && !defined(_WIN64)
+/* wasm32-wasi non ha processi figli (niente `system`): il percorso «installa LLMEnv con
+ * Homebrew» non esiste su quel profilo, e `abi_offer_install` dice semplicemente «non
+ * installato» (0) — è la verità, non un risultato finto di un calcolo. Evitare il ramo
+ * toglie l'unico riferimento a `system()` dal runtime wasm (wasi-libc non la fornisce). */
+#if !defined(_WIN32) && !defined(_WIN64) && !defined(__wasm32__)
 static int abi_have_brew(char* cmd, size_t cap)
 {
     static const char* c[] = { "/opt/homebrew/bin/brew", "/usr/local/bin/brew", "/home/linuxbrew/.linuxbrew/bin/brew" };

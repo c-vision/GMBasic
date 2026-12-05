@@ -378,6 +378,10 @@ set(GMB_ALL_SRCS
     src/gmb_uncertainty.c
     src/gmb_graph.c
     src/gmb_graph_alg.c
+    # Motore del grafo dei cervelli (BRAINS): separato da gmb_secondbrain.c (SQLite) per il
+    # profilo wasm32-wasi — due TU per la soglia delle 1200 righe (§0quater).
+    src/gmb_graph_engine.c
+    src/gmb_graph_export.c
     src/gmb_dag.c
     src/gmb_collections.c
     src/gmb_hll.c          # HyperLogLog (stima cardinalità) — runtime condiviso (§0bis)
