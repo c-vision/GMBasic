@@ -3133,43 +3133,38 @@ internal sealed partial class PCodeProcessor
             
             case SysCall.ISAM_APPENDMANY:
             {
+                // Un SOLO AppendMany per il lotto (CSV multi-record → Engine_AppendMany,
+                // bulk tree insert): prima si chiamava Engine.Append per ogni record.
                 var batch = task.Sp > 0 ? task.PopRef() : null;
                 var fileRef = task.Sp > 0 ? task.PopRef() : null;
                 var wa = ResolveIsamArea(task, fileRef);
-                if (wa != null && batch is System.Collections.IList list)
+                if (wa != null && batch is System.Collections.IList list && wa.Engine != null && wa.Udt != null)
                 {
-                    int inserted = 0;
+                    var records = new List<UdtInstance>(list.Count);
                     foreach (var item in list)
                     {
-                        if (item is System.Collections.IDictionary srcDict)
+                        if (item is not System.Collections.IDictionary srcDict) continue;
+                        var fields = new Dictionary<int, object?>();
+                        foreach (var tf in wa.Udt.Fields)
                         {
-                            try
-                            {
-                                var fields = new Dictionary<int, object?>();
-                                foreach (var tf in wa.Udt!.Fields)
-                                {
-                                    var fn = tf.Name.Lexeme;
-                                    object? val = null;
-                                    if (srcDict.Contains(fn)) val = srcDict[fn];
-                                    else foreach (var k in srcDict.Keys)
-                                        if (string.Equals(k!.ToString(), fn, StringComparison.OrdinalIgnoreCase))
-                                        { val = srcDict[k!]; break; }
-                                    fields[tf.SymbolId] = val;
-                                }
-                                var inst = new Basic.UdtInstance(wa.Udt, fields);
-                                wa.Engine!.Append(inst, wa.Engine.Evaluator);
-                                inserted++;
-                            }
-                            catch { /* duplicate key: skip */ }
+                            var fn = tf.Name.Lexeme;
+                            object? val = null;
+                            if (srcDict.Contains(fn)) val = srcDict[fn];
+                            else foreach (var k in srcDict.Keys)
+                                if (string.Equals(k!.ToString(), fn, StringComparison.OrdinalIgnoreCase))
+                                { val = srcDict[k!]; break; }
+                            fields[tf.SymbolId] = val;
                         }
+                        records.Add(new Basic.UdtInstance(wa.Udt, fields));
                     }
+                    int inserted = 0;
+                    try { inserted = wa.Engine.AppendMany(records, null); } catch { inserted = 0; }
                     wa.Driver?.SyncCursorState();
                     task.PushRef((double)inserted);
                 }
                 else task.PushRef(0.0);
                 break;
             }
-            
             case SysCall.ISAM_SET_FILTER:
             {
                 // Il compilatore emissiona il TESTO della condizione (anche per le lambda:

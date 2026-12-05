@@ -38,6 +38,9 @@ SUB Main()
 
   DIM t0 AS LONG
   DIM r AS Riga
+  DIM batch AS LIST OF Riga
+  DIM nb AS LONG
+  DIM done AS LONG
   DIM key AS STRING
   DIM hit AS LONG
   DIM tot AS DOUBLE
@@ -74,6 +77,35 @@ SUB Main()
   NEXT
   PRINT "BENCH isam_lookup_ms " + CONVERSIONS.CSTR(TI() - t0) + " " + CONVERSIONS.CSTR(hit)
   ISAM CLOSE IZ
+
+  ' ─── ISAM bulk load (APPENDMANY, 500 record per chiamata) ──────────────────
+  ' Stesso carico, ma col percorso a blocchi: 500 UDT in una LIST e UNA chiamata
+  ' gmb_db_isam_append_many → Engine_AppendMany (bulk tree insert).
+  t0 = TI()
+  ISAM OPEN W + "/bench_bulk.isdb" OF Riga ALIAS BZ INDEXED BY K
+  batch = NEW LIST OF Riga {}
+  done = 0
+  FOR i = 1 TO n
+    ' `DIM` NEL corpo del ciclo: la LISTA conserva il RIFERIMENTO all'oggetto, quindi
+    ' riusare una sola variabile dichiarata fuori dal ciclo riempirebbe il lotto con 500
+    ' copie dello stesso record (chiavi duplicate → insert rifiutato).
+    DIM rb AS Riga
+    rb.K = FORMAT(i, "000000000000")
+    rb.V = i
+    rb.CAT = i MOD 100
+    batch.Add(rb)
+    IF batch.Count() >= 500 THEN
+      nb = ISAM.APPENDMANY(BZ, batch)
+      done = done + nb
+      batch = NEW LIST OF Riga {}
+    END IF
+  NEXT
+  IF batch.Count() > 0 THEN
+    nb = ISAM.APPENDMANY(BZ, batch)
+    done = done + nb
+  END IF
+  PRINT "BENCH isam_bulkload_ms " + CONVERSIONS.CSTR(TI() - t0) + " " + CONVERSIONS.CSTR(done)
+  ISAM CLOSE BZ
 
   ' ─── SPEED (stesso carico, record JSON) ─────────────────────────────────────
   ' (a) durabilità DEFAULT (Full: commit per operazione, caso peggiore)

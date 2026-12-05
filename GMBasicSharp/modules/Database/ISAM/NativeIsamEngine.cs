@@ -105,22 +105,23 @@ public sealed class NativeIsamEngine : IDisposable
         Check(NativeIsam.Insert(_h, BuildCsv(udtInstance.Fields)), "APPEND");
     }
 
-    public void AppendMany(IReadOnlyList<UdtInstance> records, KeyExpressionEvaluatorCallback? evaluator)
+    public int AppendMany(IReadOnlyList<UdtInstance> records, KeyExpressionEvaluatorCallback? evaluator)
     {
         EnsureOpen();
-        if (records.Count == 0) return;
+        if (records.Count == 0) return 0;
         var lines = new List<string>(records.Count);
         foreach (var r in records) lines.Add(BuildCsv(r.Fields));
         // appendmany separa i record con '\n': se un valore contiene un newline (campo
         // testo) si ricade sugli insert singoli, altrimenti si spezzerebbe il record.
         if (lines.Any(l => l.Contains('\n')))
         {
-            foreach (var l in lines) Check(NativeIsam.Insert(_h, l), "APPEND");
+            var n = 0;
+            foreach (var l in lines) { Check(NativeIsam.Insert(_h, l), "APPEND"); n++; }
+            return n;
         }
-        else
-        {
-            Check(NativeIsam.AppendMany(_h, string.Join("\n", lines)), "APPENDMANY");
-        }
+        var rc = NativeIsam.AppendMany(_h, string.Join("\n", lines));
+        Check(rc, "APPENDMANY");
+        return rc > 0 ? rc : records.Count;
     }
 
     public void Put(UdtInstance newUdtInstance, KeyExpressionEvaluatorCallback? evaluator)
