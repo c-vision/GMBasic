@@ -1,6 +1,7 @@
 ' EXPECT: 0|2
 ' MiniTest — VectorDB INDEXMETA su IL (testo + metadata JSON, oracolo per la parità).
-' Codici IL: 0=Indexed, 2=Updated (metadata cambiato = hash documento cambiato).
+' Codici = enum IndexTextOutcome (fonte unica runtime C): 0=Indexed, 1=Updated, 2=Skipped.
+' Con metadata diverso ma TEST0 identico il motore C considera il documento invariato (2).
 ' Provider deterministico: fixture ESPLICITO (vedi indextext_outcomes.bas). :memory: fresca.
 IMPORT AI
 

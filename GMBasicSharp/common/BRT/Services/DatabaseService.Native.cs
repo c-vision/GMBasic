@@ -151,29 +151,9 @@ public sealed partial class DatabaseService
             }
             var schema = new Basic.ISAM.Config.IsamSchema(typeName, fields, pk, secondary);
             var udt = Basic.Tools.Isam.IsamOfflineToolkit.BuildMinimalUdt(schema);
-            var handle2 = new Basic.ISAM.IsamFileHandle(path, schema, udt, Basic.Databases.LockingStrategy.IntraProcess);
-            var engine = new Basic.ISAM.Engine(handle2);
-            engine.Evaluator = (expr, ctx, tt) =>
-            {
-                if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber();
-                // Lookup diretto per nome campo PRIMA della pipeline P-Code: un identificatore
-                // nudo ("Saldo") compilato produce il load di una variabile non risolta = 0
-                // (valore NON nullo) che intercettava il fallback → chiavi indice secondario
-                // tutte 0 → ordine di inserimento invece dell'ordine dell'indice (CREATE INDEX
-                // su campo non-PK). La pipeline P-Code resta per le espressioni composte
-                // (STR(RECNO()), UPPER(Nome), …).
-                if (ctx != null && ctx.TryGetValue(expr, out var val)) return val;
-                if (Basic.Databases.KeyExpressionPCodeHook.CompileFactory != null)
-                {
-                    var compiled = Basic.Databases.KeyExpressionPCodeHook.CompileFactory(expr);
-                    if (compiled != null)
-                    {
-                        var result = compiled(ctx);
-                        if (result != null) return result;
-                    }
-                }
-                return expr;
-            };
+            // Motore C condiviso con VM/C e C99Native: creazione dal testo di schema, chiavi
+            // valutate dal C (niente più evaluator gestito).
+            var engine = new Basic.ISAM.NativeIsamEngine(path, schema, udt, alias);
             var driver = new Basic.Databases.Rdd.IsamDriver(engine, udt, alias);
             var h = NextHandle;
             AllocateAreaFor(h, driver, alias);
@@ -366,10 +346,10 @@ public sealed partial class DatabaseService
 
     // ── ISAM avanzate (motore Basic.ISAM.Engine) ──
 
-    private Basic.ISAM.Engine? IsamEngineFor(long handle) =>
+    private Basic.ISAM.NativeIsamEngine? IsamEngineFor(long handle) =>
         DriverFor(handle) is Basic.Databases.Rdd.IsamDriver idrv ? idrv.Engine : null;
 
-    private static Basic.ISAM.Engine.IsamExpressionEvaluator IsamEval(
+    private static Basic.ISAM.NativeIsamEngine.IsamExpressionEvaluator IsamEval(
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator) =>
         (_, dict) => evaluator?.Invoke(dict) ?? true;
 
@@ -382,7 +362,21 @@ public sealed partial class DatabaseService
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator)
     {
         var engine = IsamEngineFor(handle); if (engine is null) return;
-        engine.SetFilter(IsamEval(evaluator), filterExpr);
+        // Il motore C lavora sul TESTO della condizione: stessa unparsatura degli emitter C.
+        engine.SetFilterText(filterExpr is null ? null : Basic.ExprPlain.FilterText(filterExpr));
+    }
+
+    /// <summary>SET FILTER con testo già pronto (IL: ExprPlain.FilterText; PCode: costante).
+    /// Il motore C lo ri-parsa per record, con pushdown sugli indici.</summary>
+    public void IsamSetFilterText(long handle, string? filterText)
+    {
+        var engine = IsamEngineFor(handle); if (engine is null) return;
+        try { engine.SetFilterText(filterText); } catch { }
+    }
+    public string IsamInfoJson(long handle)
+    {
+        var engine = IsamEngineFor(handle); if (engine is null) return "{}";
+        try { return engine.InfoJson(); } catch { return "{}"; }
     }
     public void IsamCreateIndex(long handle, string indexName, string keyExpression, long keyLength)
     {
@@ -1116,6 +1110,10 @@ public sealed partial class DatabaseService
             var meta = db.CreateTable(new Basic.Databases.Speed.Config.SpeedSchema(tableName, fields, pk, []));
 
             var driver = new Basic.Databases.Rdd.SpeedDriver(db, tableAlias);
+            // `INDEXED BY <campo>` è la CHIAVE del record: il driver la usa per comporre la
+            // chiave del KV store (vedi SpeedDriver.Append). Il manifest scritto dal motore C
+            // dichiara `PrimaryKey` = "Id" per ogni tabella, quindi non basta rileggerlo.
+            driver.PrimaryKeyField = pkName;
             driver.UseTable(meta.Id);
 
             var handle = NextHandle;
@@ -1176,10 +1174,10 @@ public sealed partial class DatabaseService
         drv.Seek(new DbSeekInfo { Key = key });
         drv.Delete();
     }
-    public void SpeedSeek(long handle, string key)
+    public void SpeedSeek(long handle, string key, string? indexName = null)
     {
         var drv = DriverFor(handle); if (drv is null) return;
-        drv.Seek(new DbSeekInfo { Key = key });
+        drv.Seek(new DbSeekInfo { Key = key, IndexName = indexName });
         SyncChildRelations(drv);
     }
     /// <summary>

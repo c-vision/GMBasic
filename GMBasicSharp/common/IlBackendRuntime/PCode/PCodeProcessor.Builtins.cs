@@ -18,24 +18,6 @@ internal sealed partial class PCodeProcessor
     /// completamento asincrono prima del wake del PCB. Non e' un valore BASIC osservabile.</summary>
     private static readonly object ParkedBuiltinResult = new();
 
-    private object ParkHttpBuiltin(PCodeTask task, string method, object?[] args)
-    {
-        var options = new HttpOptions
-        {
-            Method = method,
-            Body = args.Length > 1 ? args[1]?.ToString() ?? "" : ""
-        };
-        if (args.Length > 2 && !string.IsNullOrEmpty(args[2]?.ToString()))
-            options.Headers.ContentType = args[2]!.ToString()!;
-
-        var url = args.Length > 0 ? args[0]?.ToString() ?? "" : "";
-        ParkAsync(task, PCodeWaitKind.Http,
-            ct => new ValueTask<FetchResult>(
-                _runtime.HttpClientHelper.PerformRequestAsync(url, options, ct)),
-            result => task.PushRef(result.Body ?? ""));
-        return ParkedBuiltinResult;
-    }
-
 private static double[] ToDoubleArr(object? arg) => Basic.IlBackend.RuntimeFlatten.ToDoubles(arg);
     private static double[][] ToDoubleMatrix(object? value) => ToJaggedArr(value);
     private static double[][] ToJaggedArr(object? value)
@@ -1273,7 +1255,6 @@ if (args.Length >= 2) { var row = (int)SafeDouble(args[0]); var col = (int)SafeD
                     task.PushRef);
                 return ParkedBuiltinResult;
             }
-            // --- HTTP: delegato a ExecuteBuiltInHttp (PCodeProcessor.Builtins.Http.cs) ---
         },
         [BuiltInFunction.HOST] = (task, args) =>
         {
@@ -1390,12 +1371,13 @@ if (args.Length >= 2) { var file = args[0]?.ToString() ?? ""; var section = args
                 // alias o area corrente; poi il file sequenziale (IO.EOF(n)).
                 if (args.Length > 0 && args[0] is string eofAlias)
                 {
-                    // SPEED.EOF(alias): cursore dell'area SPEED (stesso registro alias di
-                    // SPEED GET/PUT). Si legge il record corrente dal DB (come GET): il
-                    // flag `_eof` del driver può essere stale (GO TOP non lo risincronizza).
-                    // Prima cadeva sul ramo FILE → sempre true.
+                    // SPEED.EOF(alias): EOF del cursore del MOTORE C (libgmb_db). Lo specchio
+                    // `_eof` del driver può essere stale (le syscall SPEED GO/SKIP parlano
+                    // direttamente con il motore) e `GetCurrent()==null` non distingue
+                    // "oltre l'ultimo" da "posizione invalidata". Prima cadeva sul ramo FILE
+                    // → sempre true.
                     if (_dataSession.FindAlias(eofAlias) is Basic.Databases.Rdd.SpeedDriver spEof)
-                        return (spEof._db?.GetCurrent(spEof._tableId) == null) ? -1.0 : 0.0;
+                        return spEof.EngineEof() ? -1.0 : 0.0;
                     var eofEngine = ResolveDbfEngine(task, eofAlias);
                     if (eofEngine != null) return eofEngine.Eof ? -1.0 : 0.0;
                     // Driver RDD NON-DBF (CSV/DELIM/SDF/ARRAY): ResolveDbfEngine copre solo
@@ -3542,10 +3524,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                 return Basic.IlBackend.IlRuntime.JsEncode(ArgOr(args, 0)?.ToString() ?? "");
         },
         // JWT: superficie RIMOSSA (lib `auth` via FFI, shared/libs/auth).
-        [BuiltInFunction.HTTP_SAFEFILENAME] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.HttpSafeFileName(ArgOr(args, 0)?.ToString() ?? "");
-        },
         [BuiltInFunction.HTTP_DETECTCONTENTTYPE] = (task, args) =>
         {
                 return Basic.IlBackend.IlRuntime.HttpDetectContentType(ArgOr(args, 0));
@@ -3821,23 +3799,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                   return IlRuntime.ConvertToMd(cp);
               return ""; }
         },
-        [BuiltInFunction.CONVHTML] = (task, args) =>
-        {
-            { if (args.Length >= 1 && args[0] is string hPath)
-                  return IlRuntime.ConvertToHtml(hPath);
-              return ""; }
-        },
-        [BuiltInFunction.CONVTEXT] = (task, args) =>
-        {
-            { if (args.Length >= 1 && args[0] is string tPath)
-                  return IlRuntime.ConvertToText(tPath);
-              return ""; }
-        },
-        [BuiltInFunction.CONVFMTS] = (task, args) =>
-        {
-                return ConversionLazy.ConvertFormats();
-            // === DOCUMENT/PDF namespace (Fase 4): handle-based via NativeDocPdf ===
-        },
         [BuiltInFunction.CONVERTEXTRACTTO] = (task, args) =>
         {
             { if (args.Length >= 2 && args[0] is string xsrc && args[1] is string xdst)
@@ -3849,62 +3810,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
             { if (args.Length >= 2 && args[0] is string rsrc && args[1] is string rdst)
                 return IlRuntime.ConvertRenderTo(rsrc, rdst);
               return -1.0; }
-        },
-        [BuiltInFunction.MDPARSE] = (task, args) =>
-        {
-            { if (args.Length >= 1 && args[0] is string mt) return IlRuntime.MdParse(mt);
-              return new Dictionary<string, object?>(); }
-        },
-        [BuiltInFunction.MDHEADINGS] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdHeadings(args[0]!, args.Length >= 2 && args[1] is double ml ? ml : 0);
-              return new List<object?>(); }
-        },
-        [BuiltInFunction.MDLINKS] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdLinks(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDIMAGES] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdImages(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDTABLES] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdTables(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDCODEBLOCKS] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdCodeBlocks(args[0]!); return new List<object?>(); }
-        },
-        [BuiltInFunction.MDTREE] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdTree(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDTOHTML] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdToHtml(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDTOTEXT] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdToText(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDVALIDATE] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdValidate(args[0]?.ToString() ?? ""); return ""; }
-        },
-        [BuiltInFunction.MDSTRIP] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdStrip(args[0]?.ToString() ?? ""); return ""; }
-        },
-        [BuiltInFunction.MDFORMAT] = (task, args) =>
-        {
-            { if (args.Length >= 1) return IlRuntime.MdFormat(args[0]!); return ""; }
-        },
-        [BuiltInFunction.MDQUERY] = (task, args) =>
-        {
-            { if (args.Length >= 2 && args[1] is string sel) return IlRuntime.MdQuery(args[0]!, sel);
-              return new List<object?>(); }
-            // --- DOC: delegato a ExecuteBuiltInDoc (PCodeProcessor.Builtins.Doc.cs) ---
         },
         [BuiltInFunction.CVTBATCH] = (task, args) =>
         {
@@ -4041,34 +3946,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
             // JOY — joystick (JoyManager).
             // ────────────────────────────────────────────────────────────────
             // JOY(port) → stato bitmask della porta.
-        },
-        [BuiltInFunction.JOY] = (task, args) =>
-        {
-                // Runtime comune (IlRuntime): stessa logica — unica implementazione.
-                return (double)Basic.IlBackend.IlRuntime.Joy(args.Length > 0 ? (int)SafeDouble(args[0]) : 0);
-            // JOYCOUNT() → numero di joystick rilevati.
-        },
-        [BuiltInFunction.JOYCOUNT] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.JoyCount();
-            // JOYNAME(port) → nome del joystick.
-        },
-        [BuiltInFunction.JOYNAME] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.JoyName(args.Length > 0 ? (int)SafeDouble(args[0]) : 0);
-            // JOYPRESENT(port) → -1 se il joystick è presente.
-        },
-        [BuiltInFunction.JOYPRESENT] = (task, args) =>
-        {
-                return Basic.IlBackend.IlRuntime.JoyPresent(args.Length > 0 ? (int)SafeDouble(args[0]) : 0);
-        
-            // ==================================================================
-            // GAP CHIUSI 2026-08-29 — 67 BuiltInFunction ora delegate a IlRuntime
-            // (runtime condiviso con ILBackend, regola §0bis: una sola implementazione).
-            // ==================================================================
-        
-            // ── AI CONFIG LOAD/SAVE ──────────────────────────────────────────
-            // --- AI: delegato a ExecuteBuiltInAi (PCodeProcessor.Builtins.Ai.cs) ---
         },
         [BuiltInFunction.C2PX] = (task, args) =>
         {
@@ -4408,9 +4285,7 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         (DATEBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDate(t, fn, a)),
         (DBFBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDbf(t, fn, a)),
         (DICTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDict(t, fn, a)),
-        (DOCBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInDoc(t, fn, a)),
         (FFTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInFft(t, fn, a)),
-        (HTTPBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInHttp(t, fn, a)),
         (INTERPOLATEBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInInterpolate(t, fn, a)),
         (ISAMBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInIsam(t, fn, a)),
         (TRAYBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTray(t, fn, a)),
@@ -4429,7 +4304,6 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
         (TEAMBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTeam(t, fn, a)),
         (ORCHESTRATIONBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInOrchestration(t, fn, a)),
         (TimeseriesBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTimeseries(t, fn, a)),
-        (TorchBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInTorch(t, fn, a)),
         (VAULTBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInVault(t, fn, a)),
         (WINDOWBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInWindow(t, fn, a)),
         (WORKFLOWBuiltInFunctions, (self, t, fn, a) => self.ExecuteBuiltInWorkflow(t, fn, a)),

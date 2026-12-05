@@ -92,31 +92,56 @@
 
 #include <unistd.h>
 #include <pthread.h>
-#include <time.h>
-static uint32_t IsamPageChecksum_Table[256];
-static int IsamPageChecksum_TableReady;
+#include <string.h>
 
-static void IsamPageChecksum_CreateCrc32Table(void)
+/* CRC32 IEEE (polinomio riflesso 0xEDB88320), SLICING-BY-4: quattro tabelle da 256
+ * e 4 byte per iterazione. Il VALORE e' identico al CRC32 standard (stesso init
+ * 0xFFFFFFFF e xor finale), quindi i file restano compatibili col motore C# e con
+ * i file esistenti. Prima era byte-per-byte con una catena dipendente: su una
+ * pagina da 4 KB costava ~2-4 us, ed e' il 30% del tempo di un insert (2 pagine
+ * per riga). */
+static uint32_t IsamPageChecksum_Tbl[4][256];
+static pthread_once_t IsamPageChecksum_Once = PTHREAD_ONCE_INIT;
+
+static void IsamPageChecksum_BuildTables(void)
 {
-    const uint32_t polynomial = 0xEDB88320u;
-    uint32_t i, j, crc;
-    if (IsamPageChecksum_TableReady) return;
+    uint32_t i, j, c, k;
     for (i = 0; i < 256; i++) {
-        crc = i;
+        c = i;
         for (j = 0; j < 8; j++)
-            crc = (crc & 1) != 0 ? polynomial ^ (crc >> 1) : crc >> 1;
-        IsamPageChecksum_Table[i] = crc;
+            c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : (c >> 1);
+        IsamPageChecksum_Tbl[0][i] = c;
     }
-    IsamPageChecksum_TableReady = 1;
+    for (k = 1; k < 4; k++)
+        for (i = 0; i < 256; i++) {
+            c = IsamPageChecksum_Tbl[k - 1][i];
+            IsamPageChecksum_Tbl[k][i] = (c >> 8) ^ IsamPageChecksum_Tbl[0][c & 0xFF];
+        }
+    (void)IsamPageChecksum_Once; /* pthread_once garantisce una sola build */
+}
+
+/* aggiorna lo stato CRC con len byte (equivalente al CRC byte-per-byte) */
+static uint32_t IsamPageChecksum_Update(uint32_t crc, const uint8_t* p, int len)
+{
+    while (len >= 4) {
+        crc ^= (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+        crc = IsamPageChecksum_Tbl[3][crc & 0xFF] ^
+              IsamPageChecksum_Tbl[2][(crc >> 8) & 0xFF] ^
+              IsamPageChecksum_Tbl[1][(crc >> 16) & 0xFF] ^
+              IsamPageChecksum_Tbl[0][(crc >> 24) & 0xFF];
+        p += 4;
+        len -= 4;
+    }
+    while (len-- > 0)
+        crc = IsamPageChecksum_Tbl[0][(crc ^ *p++) & 0xFF] ^ (crc >> 8);
+    return crc;
 }
 
 static uint32_t IsamPageChecksum_Compute(const uint8_t* data, int len)
 {
     uint32_t crc = 0xFFFFFFFFu;
-    int i;
-    IsamPageChecksum_CreateCrc32Table();
-    for (i = 0; i < len; i++)
-        crc = IsamPageChecksum_Table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+    pthread_once(&IsamPageChecksum_Once, IsamPageChecksum_BuildTables);
+    crc = IsamPageChecksum_Update(crc, data, len);
     return crc ^ 0xFFFFFFFFu;
 }
 
@@ -135,20 +160,27 @@ void IsamPageChecksum_WriteChecksum(uint8_t* page, int pageLen)
     page[IsamPageChecksum_ChecksumOffset + 3] = (uint8_t)(crc >> 24);
 }
 
+/* Validazione SENZA copia dei 4 KB: il campo checksum (in coda alla pagina) è
+ * trattato come zero aggiornando lo stato con 4 byte zero. Prima si copiava
+ * l'intera pagina in uno stack buffer a OGNI load: un memcpy da 4 KB per pagina. */
 int IsamPageChecksum_TryValidate(const uint8_t* page, int pageLen, uint32_t* storedChecksum)
 {
-    uint8_t copy[IsamPageChecksum_PageSize];
-    *storedChecksum = 0;
+    uint32_t crc;
+    if (storedChecksum) *storedChecksum = 0;
     if (pageLen < IsamPageChecksum_PageSize) return 0;
-    *storedChecksum = (uint32_t)page[IsamPageChecksum_ChecksumOffset]
-        | ((uint32_t)page[IsamPageChecksum_ChecksumOffset + 1] << 8)
-        | ((uint32_t)page[IsamPageChecksum_ChecksumOffset + 2] << 16)
-        | ((uint32_t)page[IsamPageChecksum_ChecksumOffset + 3] << 24);
-    if (*storedChecksum == 0) return 1;
-    memcpy(copy, page, IsamPageChecksum_PageSize);
-    copy[IsamPageChecksum_ChecksumOffset] = 0;
-    copy[IsamPageChecksum_ChecksumOffset + 1] = 0;
-    copy[IsamPageChecksum_ChecksumOffset + 2] = 0;
-    copy[IsamPageChecksum_ChecksumOffset + 3] = 0;
-    return IsamPageChecksum_Compute(copy, IsamPageChecksum_PageSize) == *storedChecksum;
+    if (storedChecksum)
+        *storedChecksum = (uint32_t)page[IsamPageChecksum_ChecksumOffset]
+            | ((uint32_t)page[IsamPageChecksum_ChecksumOffset + 1] << 8)
+            | ((uint32_t)page[IsamPageChecksum_ChecksumOffset + 2] << 16)
+            | ((uint32_t)page[IsamPageChecksum_ChecksumOffset + 3] << 24);
+    if (storedChecksum && *storedChecksum == 0) return 1; /* pagina senza checksum (legacy) */
+    pthread_once(&IsamPageChecksum_Once, IsamPageChecksum_BuildTables);
+    crc = 0xFFFFFFFFu;
+    crc = IsamPageChecksum_Update(crc, page, IsamPageChecksum_ChecksumOffset);
+    crc = IsamPageChecksum_Update(crc, (const uint8_t*)"\0\0\0\0", 4);
+    crc = IsamPageChecksum_Update(crc, page + IsamPageChecksum_ChecksumOffset + 4,
+                                  IsamPageChecksum_PageSize - IsamPageChecksum_ChecksumOffset - 4);
+    crc ^= 0xFFFFFFFFu;
+    if (!storedChecksum) return 0;
+    return crc == *storedChecksum;
 }

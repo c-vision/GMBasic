@@ -24,6 +24,8 @@ public interface IDatabaseService
     void IsamSeek(long handle, object key);
     void IsamSetOrder(long handle, int indexNum);
     void IsamSetFilter(long handle, string? filterExpr);
+    void IsamSetFilterText(long handle, string? filterText);
+    string IsamInfoJson(long handle);
     void IsamPack(long handle);
     void IsamReindex(long handle);
     bool IsamFound(long handle);
@@ -148,7 +150,7 @@ public interface IDatabaseService
     /// per chiave.</summary>
     object?[] SpeedGetCurrent(long handle);
     void SpeedDelete(long handle, string key);
-    void SpeedSeek(long handle, string key);
+    void SpeedSeek(long handle, string key, string? indexName = null);
     bool SpeedEof(long handle);
     void SpeedSkip(long handle, int count);
     void SpeedGo(long handle, long position);

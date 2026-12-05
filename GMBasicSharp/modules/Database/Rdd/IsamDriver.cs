@@ -8,13 +8,14 @@ namespace Basic.Databases.Rdd;
 [DatabaseDriver("ISAM", Extensions = new[] { ".isdb" }, Description = "ISAM B+Tree database")]
 public class IsamDriver : BaseDriver
 {
-    internal Engine? _engine;
+    internal NativeIsamEngine? _engine;
     internal UserDefinedType? _udt;
     private SchemaBuffer? _schemaBuffer;
 
-    /// <summary>Accesso al motore ISAM per le operazioni avanzate (CopyTo/SortTo/Join/
+    /// <summary>Accesso al motore ISAM (ora il motore C condiviso con VM/C e C99Native;
+    /// vedi <see cref="NativeIsamEngine"/>) per le operazioni avanzate (CopyTo/SortTo/Join/
     /// Repair/Backup/Validate/CreateIndex/DropIndex/SetFilter).</summary>
-    public Engine? Engine => _engine;
+    public NativeIsamEngine? Engine => _engine;
 
     /// <summary>Definizione del tipo UDT associato all'area (per APPENDMANY/Bulk).</summary>
     public UserDefinedType? UdtDef => _udt;
@@ -34,7 +35,7 @@ public class IsamDriver : BaseDriver
     }
 
     public IsamDriver() { }
-    public IsamDriver(Engine engine, UserDefinedType udt, string alias)
+    public IsamDriver(NativeIsamEngine engine, UserDefinedType udt, string alias)
     {
         _engine = engine;
         _udt = udt;
@@ -60,30 +61,9 @@ public class IsamDriver : BaseDriver
             throw new System.IO.FileNotFoundException($"File ISAM non trovato: {info.FileName}");
         var snapshot = Basic.Tools.Isam.IsamOfflineToolkit.ReadSnapshot(info.FileName);
         var udt = Basic.Tools.Isam.IsamOfflineToolkit.BuildMinimalUdt(snapshot.Schema);
-        var engine = Basic.Tools.Isam.IsamOfflineToolkit.OpenEngine(info.FileName, null);
-        // Evaluator chiavi: pipeline Compiler -> P-Code -> PCodeVm (stessa del path
-        // schema-rich in DatabaseService.IsamOpenSchema), con fallback al
-        // lookup diretto per nome campo.
-        engine.Evaluator = (expr, ctx, tt) =>
-        {
-            if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber();
-            // Lookup diretto per nome campo PRIMA della compilazione P-Code: un identificatore
-            // nudo ("Saldo") compilato produce il load di una variabile non risolta = 0 (valore
-            // NON nullo), che intercettava il fallback → le chiavi dell'indice secondario erano
-            // tutte 0 → l'indice restituiva l'ordine di inserimento invece del proprio ordine
-            // (CREATE INDEX su un campo diverso dalla PK). Stesso ordine del PCode.
-            if (ctx != null && ctx.TryGetValue(expr, out var val)) return val;
-            if (Basic.Databases.KeyExpressionPCodeHook.CompileFactory != null)
-            {
-                var compiled = Basic.Databases.KeyExpressionPCodeHook.CompileFactory(expr);
-                if (compiled != null)
-                {
-                    var result = compiled(ctx);
-                    if (result != null) return result;
-                }
-            }
-            return expr;
-        };
+        // Motore C condiviso: lo schema è quello del file, il runtime gestito fa solo I/O
+        // record (CSV) e conversioni. Niente evaluator gestito per le chiavi: le valuta il C.
+        var engine = NativeIsamEngine.OpenExisting(info.FileName, snapshot.Schema, udt);
         _engine = engine;
         _udt = udt;
         _alias = info.Alias;
@@ -113,14 +93,11 @@ public class IsamDriver : BaseDriver
 
     public override void GoTo(long n)
     {
-        // ISAM non ha un indirizzamento per recno: posiziona sul TOP e scorre n-1 record.
-        if (_engine == null || n <= 1) { _engine?.Go(Config.CursorMoveOperation.Top); SyncCursorState(); return; }
-        _engine.Go(Config.CursorMoveOperation.Top);
-        for (long i = 1; i < n; i++)
-        {
-            _engine.Skip(1);
-            if (_engine.IsEof()) break;
-        }
+        // GOTO n è il RECORD NUMBER FISICO (parità gmb_db_isam_go di VM/C/C99): il vecchio
+        // GoTop+Skip usava l'ordine dell'indice attivo — sbagliato dopo SORT TO/COPY TO.
+        if (_engine == null) { SyncCursorState(); return; }
+        if (n <= 0) _engine.GoTop();
+        else _engine.GoToRecord(n);
         SyncCursorState();
     }
 
@@ -225,18 +202,10 @@ public class IsamDriver : BaseDriver
     public override bool Seek(DbSeekInfo info)
     {
         if (_engine == null || info.Key == null) return false;
-        // La chiave va SERIALIZZATA come nell'insert (padding a KeyLength), altrimenti
-        // "T2" (6 byte) non coincide con "T2        " (10 byte) nell'indice → NOT FOUND.
-        // L'indice attivo può essere SECONDARIO (SET ORDER): usa la sua definizione, non la PK.
-        var activeName = _engine.ActiveIndexName();
-        var def = _engine.Schema.PrimaryKey;
-        if (!string.IsNullOrEmpty(activeName))
-        {
-            foreach (var sk in _engine.Schema.SecondaryKeys)
-                if (string.Equals(sk.Name, activeName, StringComparison.OrdinalIgnoreCase)) { def = sk; break; }
-        }
-        var key = Basic.ISAM.SchemaManager.SerializeKeyValue(info.Key, def);
-        _engine.Seek(key);
+        // Il motore C riceve il VALORE e lo ri-encoda con la stessa regola dell'insert
+        // (numeri sortable, testi UTF-8 maiuscolo), sull'indice ATTIVO: niente più
+        // serializzazione locale della chiave (che divergeva dal motore C).
+        _engine.Seek(info.Key);
         SyncCursorState();
         return _found;
     }

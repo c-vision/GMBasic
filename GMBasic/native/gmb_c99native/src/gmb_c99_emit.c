@@ -1754,7 +1754,8 @@ static int cls_inherits_named(ctx_t* c, const char* clsname, const char* target)
 static int fn_ret_is_str(const fn_info_t* fn);
 static int fn_ret_is_tuple(const fn_info_t* fn);
 static int fn_ret_is_func(const fn_info_t* fn);
-static fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
+int fn_ret_is_opaque_val(const fn_info_t* fn);
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
 static const char* fn_ret_ctype(ctx_t* c, const fn_info_t* fn);
 static void lambda_synth(ctx_t* c, gmb_expr_t* e);
 int bi_is(const char* name, const char* base);
@@ -1931,7 +1932,8 @@ static int dim_val_init_kind(ctx_t* c, const gmb_expr_t* e) {
     {
         const char* b = strrchr(e->var, '.');
         b = (b && b[1]) ? b + 1 : e->var;
-        if (find_fn_arity(c, b, e->nargs, NULL)) return 0;
+        fn_info_t* uf = find_fn_arity(c, b, e->nargs, e->ns);
+        if (uf) return fn_ret_is_opaque_val(uf) ? 1 : 0;
     }
     if (e->tk == GMB_TOK_KMeans) return e->nargs >= 2 ? 1 : 0;
     if (e->tk == GMB_TOK_Fetch) return e->nargs >= 1 ? 1 : 0;
@@ -2061,7 +2063,9 @@ static int decl_is_opaque_val(const char* tn) {
         || !strcasecmp(tn, "HTTPHEADERS") || !strcasecmp(tn, "HTTPCONFIG")
         || !strcasecmp(tn, "HTTPPOSTEDDATA") || !strcasecmp(tn, "WEBSOCKET"));
 }
-static const char* cls_field_ctype(ctx_t* c, const char* tn) {
+/* Non-static: dichiarata in gmb_c99_emit_internal.h e usata anche dagli emitter di
+ * dominio (SPEED: scelta del cast numerico corretto per DOUBLE/CURRENCY). */
+const char* cls_field_ctype(ctx_t* c, const char* tn) {
     /* Campo-ARRAY di classe (parser: tipo marcato con suffisso "[]", es. "INTEGER[]"):
      * la struct C lo dichiara come PUNTATORE all'elemento (parity emitter C#
      * MapType(ArrayType) == Elem*). Prima ricadeva a gmb_double_t scalare → 'SELF.arr'
@@ -4086,6 +4090,18 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
         if (s->target && (let_shadow || !use_global(c, scope, s->target))) {
             var_t* tv = vars_add(scope, s->target, suffix_type(s->target));
             if (let_shadow && tv) { tv->late_local = 1; tv->decl_indent = 0; }
+            /* x = UserFn(...) dove UserFn AS JSON/ANY/... (variabile IMPLICITA, senza DIM):
+             * x è gmb_val_t boxed — `fn_ret_ctype` dichiara il ritorno gmb_val_t. Senza,
+             * `d = CONVERT.PARSE(src$)` / `h0 = CONVERT.HEADINGS(d, 0)` restavano double e
+             * l'emissione falliva ("valore dinamico assegnato alla variabile numerica"). */
+            if (tv && !tv->boxed_val && !tv->gkind && !tv->is_array
+                && s->value && s->value->kind == GMB_EXPR_CALL && s->value->var) {
+                const char* ofn = s->value->var;
+                const char* odot = strrchr(ofn, '.');
+                if (odot && odot[1]) ofn = odot + 1;
+                fn_info_t* of = find_fn_arity(c, ofn, s->value->nargs, s->value->ns);
+                if (of && fn_ret_is_opaque_val(of)) { tv->boxed_val = 1; tv->type = TY_NUM; }
+            }
             /* F2: `x = MATRIX.TRANSPOSE/SLICE/RESHAPE/CLONEMATRIX(...)` su variabile
              * implicita → matrice rank-2 nativa (double* + __bK). */
             if (s->value && s->value->kind == GMB_EXPR_CALL && !call_is_user_fn(c, s->value)
@@ -4142,9 +4158,23 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
              * dedicato, gmb_str_split_strings). Classificarli lista qui lasciava la variabile
              * dichiarata `gmb_string_t*` ma letta da UBOUND/JOIN come `gmb_list_t`
              * (cc: incompatible type; StringsExamples.bas). */
-            int split_like = s->value && s->value->kind == GMB_EXPR_CALL
+            /* Una FUNCTION utente/FFI con lo stesso lessema di un builtin (TORCH.SPLIT,
+             * TORCH.ATOKENS...) NON è quel builtin: i rami "ritorna lista"/"array di
+             * stringhe" qui sotto non devono scattare (preferenza al simbolo risolto,
+             * stessa regola di emit_call/ffi_ns_declares). */
+            int ufn_any = s->value && s->value->kind == GMB_EXPR_CALL && call_is_user_fn(c, s->value);
+            int split_like = s->value && s->value->kind == GMB_EXPR_CALL && !ufn_any
                              && (s->value->tk == GMB_TOK_Split || s->value->tk == GMB_TOK_ATokens);
-            if (s->value && s->value->kind == GMB_EXPR_CALL && !split_like
+            /* `AI.Embed(...)`/`VECTORDB.Embed(...)`: il nome è un TokenKind builtin (la
+             * tabella `tk_returns_list` lo classificherebbe LISTA) ma la funzione è un
+             * MODULO FFI (`shared/include/ai.inc`/`vectordb.inc`) che ritorna un array
+             * nativo (ABI void + canale). La funzione utente VINCE sul tokenkind: senza,
+             * `_x = AI.EMBED(...)` dichiarava gmb_list_t e l'assegnazione di double*
+             * non compilava (MiniTest ai_all). La qualifica di namespace (`AI.`) è
+             * ammessa: user_fn_ret_arr risolve sul nome nudo e sull'arità. */
+            int ufn_arr = s->value && s->value->kind == GMB_EXPR_CALL && s->value->var
+                          && user_fn_ret_arr(c, s->value->var, s->value->nargs);
+            if (s->value && s->value->kind == GMB_EXPR_CALL && !split_like && !ufn_arr && !ufn_any
                 && !(s->value->tk == GMB_TOK_ReadLinesFunc && tv->is_array && tv->dyn_len && tv->type == TY_STR)
                 && (!tv->is_array || (tv->dyn_len && !tv->gkind && !tv->matrix))) {
                 int es0 = 0;
@@ -4160,15 +4190,13 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
              * UBOUND deve riflettere i nuovi elementi (semantica PCode/IL — StringsExamples
              * stampa fino a UBOUND(LIST$) = 2, non al bound dichiarato 5). Prima x restava
              * "fisso" e l'assegnazione emetteva `L_len` MAI dichiarato (3 errori cc). */
-            if (s->value && s->value->kind == GMB_EXPR_CALL && s->value->tk == GMB_TOK_Split
+            if (s->value && s->value->kind == GMB_EXPR_CALL && !ufn_any && s->value->tk == GMB_TOK_Split
                 && !tv->coll_handle && !tv->gkind && !tv->boxed_val) {
                 tv->is_array = 1; tv->dyn_len = 1; tv->ndims = 1; tv->type = TY_STR;
             }
             /* a = <FUNCTION utente AS ARRAY OF …>(...): l'assegnazione SOSTITUISCE l'array
              * (parità IL/VM-C) → la var diventa dinamica (`double*` + `_len`). */
-            if (s->value && s->value->kind == GMB_EXPR_CALL
-                && s->value->var && !strchr(s->value->var, '.')
-                && user_fn_ret_arr(c, s->value->var, s->value->nargs)
+            if (s->value && s->value->kind == GMB_EXPR_CALL && ufn_arr
                 && !tv->coll_handle && !tv->gkind && !tv->boxed_val && !tv->vclass[0]
                 && !is_param_of_cur(c, s->target)) {
                 tv->is_array = 1; tv->dyn_len = 1; tv->ndims = 1; tv->matrix = 0; tv->jagged = 0;
@@ -4803,6 +4831,19 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                     if (dvf->stmt->func_ret_tuple_fields && !v->tuple_fields)
                         v->tuple_fields = strdup(dvf->stmt->func_ret_tuple_fields);
                 }
+            }
+            /* DIM x = UserFn(...) dove UserFn AS JSON/ANY/... → x è gmb_val_t boxed.
+             * `fn_ret_ctype` dichiara il ritorno gmb_val_t: senza questo la variabile
+             * restava `gmb_double_t` e l'assegnazione non compilava (cc: incompatible type).
+             * Caso reale: `DIM d = CONVERT.PARSE(md$)` e `DIM h = CONVERT.HEADINGS(d, 0)`
+             * (Markdown AST, funzioni FFI dichiarate negli `.inc`). */
+            if (!v->boxed_val && !v->gkind && s->dim_init && s->dim_init->kind == GMB_EXPR_CALL
+                && s->dim_init->var) {
+                const char* ofn = s->dim_init->var;
+                const char* odot = strrchr(ofn, '.');
+                if (odot && odot[1]) ofn = odot + 1;
+                fn_info_t* of = find_fn_arity(c, ofn, s->dim_init->nargs, s->dim_init->ns);
+                if (of && fn_ret_is_opaque_val(of)) { v->boxed_val = 1; v->type = TY_NUM; }
             }
             /* CONVERT.PARSE → AST markdown boxed; i membri (.text/.url/.rows/...) si leggono
              * con gmb_dict_get (raw val) e le liste derivate (DIM rs = tb.rows) restano boxed. */
@@ -5826,6 +5867,21 @@ static int prop_dim(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
                         v->tuple_fields = strdup(tf->stmt->func_ret_tuple_fields);
                 }
             }
+            /* DIM v = UserFn(...) dove UserFn AS JSON/ANY/... → v è boxed_val (gmb_val_t).
+             * `fn_ret_ctype` dichiara già il ritorno come gmb_val_t; senza questo la var
+             * restava `gmb_double_t` e l'assegnazione non compilava (cc: incompatible type)
+             * — blocco Markdown AST (`DIM d = CONVERT.PARSE(...)`, `DIM h = HEADINGS(...)`).
+             * Risolve anche le chiamate QUALIFICATE (ns nel nodo) e i forward-reference:
+             * gira a punto fisso, dopo la registrazione di tutte le funzioni. */
+            if (v && !v->gkind && !v->boxed_val && s->dim_init->kind == GMB_EXPR_CALL && s->dim_init->var) {
+                const char* ofn = s->dim_init->var;
+                const char* odot = strrchr(ofn, '.');
+                if (odot && odot[1]) ofn = odot + 1;
+                fn_info_t* of = find_fn_arity(c, ofn, s->dim_init->nargs, s->dim_init->ns);
+                if (of && fn_ret_is_opaque_val(of)) {
+                    v->boxed_val = 1; v->type = TY_NUM; changed = 1;
+                }
+            }
             /* DIM v = <var già boxed_val> (copia semplice, es. il temporaneo __tdN generato
              * dal desugar di "DIM (a,b,c) = t" quando t è già una tupla): propaga boxed_val
              * a v — a punto fisso, per gestire anche t dichiarata dopo v nel sorgente. */
@@ -6056,7 +6112,7 @@ static fn_info_t* find_fn(ctx_t* c, const char* name) {
  * es. PrintMessage globale vs MATHUTILS.PrintMessage). Seconda passata senza il
  * vincolo di namespace (fallback: comportamento per-nome). Ritorna NULL se nessun
  * omonimo accetta nargs (il chiamante emette l'errore forte). */
-static fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
 
 /* 1 se esiste una FUNCTION/SUB utente con questo nome (e arità) — anche con ritorno
  * SCALARE: serve a non instradare i nomi migrati a FFI sui rami builtin-per-TokenKind. */
@@ -6067,7 +6123,7 @@ static int user_fn_exists(ctx_t* c, const char* name, int nargs) {
     return find_fn_arity(c, name, nargs, NULL) != NULL;
 }
 
-static fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns) {
+fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns) {
     const char* want = ns ? ns : "";
     fn_info_t* enc = NULL;   /* exact arity + ns match */
     fn_info_t* anc = NULL;   /* arity accepts + ns match */
@@ -6383,6 +6439,15 @@ static int fn_ret_is_func(const fn_info_t* fn) {
      * func_val_arity>0 dalla firma del delegate, vedi pass 1c). */
     if (fn->stmt->func_ret_type && gmb_keyword_tok(fn->stmt->func_ret_type) == GMB_TOK_Function) return 1;
     return fn->stmt->func_val_arity > 0;
+}
+
+/* FUNCTION ... AS JSON/ANY/HTTPRESPONSE/...: il ritorno è un VALORE OPACO (gmb_val_t),
+ * non uno scalare double. Serve a marcare boxed_val le variabili che ricevono il risultato
+ * (`DIM d = CONVERT.PARSE(...)`, `DIM h = CONVERT.HEADINGS(...)`) e a riconoscere
+ * `UBOUND(<call>)` su un valore boxed: senza, il C emesso dichiarava `gmb_double_t` e
+ * assegnava un `gmb_val_t` (cc: incompatible type — blocchi Markdown AST su C99Native). */
+int fn_ret_is_opaque_val(const fn_info_t* fn) {
+    return fn && fn->stmt && decl_is_opaque_val(fn->stmt->func_ret_type);
 }
 
 /* Una funzione USATA COME VALORE (gmb_fn_t) ha bisogno di un adapter ctx-first quando la
@@ -7138,7 +7203,6 @@ int emit_bf_http_client(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
 int emit_bf_bounds(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
 int emit_bf_stats_arr(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
 int emit_bf_stats_dict(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
-int emit_bf_rageval(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
 /* FIX (2026-09-15): la riga di tabella per questo dominio era stata aggiunta senza la
  * forward declaration nel TU di gmb_c99_emit.c → `emit_bf_uncertainty` undeclared e
  * `gmb_bf_composite[]` incompleta (build di gmb_compiler_c rossa, quindi VM/C rotta). */
@@ -7401,6 +7465,21 @@ static int is_byval_arr_param(ctx_t* c, const char* name);
 static int is_byte_expr(ctx_t* c, gmb_expr_t* e);
 static int bf_m_len(ctx_t* c, gmb_expr_t** a, int n){
     if(n!=1)return 0;
+    /* LEN(<call a funzione con ritorno OPACO JSON/DICT: LEDGER.ACCOUNTS/REGISTER/...>):
+     * il valore è gmb_val_t → gmb_val_length (lista = elementi, dict = chiavi).
+     * Prima cadeva nel ramo numerico (gmb_len_number su un gmb_val_t, C invalido). */
+    if (a[0] && a[0]->kind == GMB_EXPR_CALL && a[0]->var) {
+        const char* lfn = a[0]->var;
+        const char* ldot = strrchr(lfn, '.');
+        if (ldot && ldot[1]) lfn = ldot + 1;
+        fn_info_t* lf = find_fn_arity(c, lfn, a[0]->nargs, a[0]->ns);
+        if (lf && fn_ret_is_opaque_val(lf)) {
+            sb_put(&c->out, "((gmb_double_t)gmb_val_length(");
+            emit_expr(c, a[0]);
+            sb_put(&c->out, "))");
+            return 1;
+        }
+    }
     /* LEN di una MATRICE a valore (descrittore) o di un CAMPO matrice di CLASSE/UDT:
      * numero di elementi = rows*cols (parità IL/PCode/VM-C). Prima emetteva
      * `<var>_len`/`.length` su un descrittore o su un double* → errore C. */
@@ -7613,7 +7692,10 @@ static int bf_m_lenb(ctx_t* c, gmb_expr_t** a, int n){
 static int ld_len_val(ctx_t* c, gmb_expr_t** a, int n)
 {
     if (n < 1 || !a[0]) return 0;
-    sb_put(&c->out, "((gmb_double_t)gmb_list_count(");
+    /* LEDGER.* rende JSON (gmb_val_t) dal ponte FFI: gmb_val_length copre lista
+     * (elementi) e dict (chiavi), come LEN nelle altre gambe. gmb_list_count
+     * su un gmb_val_t non compila. */
+    sb_put(&c->out, "((gmb_double_t)gmb_val_length(");
     emit_expr(c, a[0]);
     sb_put(&c->out, "))");
     return 1;
@@ -7870,6 +7952,11 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_FolderSizeFunc, emit_bf_io_files },
     { NULL, GMB_TOK_ResolveFilePathFunc, emit_bf_io_files },
     { NULL, GMB_TOK_Eof, emit_bf_io_files },
+    /* EOF(handle) NUDO = file EOF (IO): il TokenKind è condiviso con DBF/ISAM/RDD
+     * (EofFunc), ma senza qualifica la chiamata è quella dei file. Prima il
+     * dispatcher senza-ns non aveva questa riga e `EOF(1)` cadeva nel guard di
+     * arità "DBF.EOF attesi 0" (regressione emersa migrando LEDGER.EOF). */
+    { NULL, GMB_TOK_EofFunc, emit_bf_io_files },
     /* IO.EOF(handle) — TokenKind CONDIVISO con DBF/ISAM/RDD: riga filtrata su ns="IO"
      * così l'EOF di un'area DBF/ISAM non finisce su gmb_file_eof (trovato da
      * MiniTests/io/io_handles.bas: la gamba C99Native dichiarava IO.EOF "non definita"). */
@@ -8210,28 +8297,11 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_StatsDescribe, emit_bf_stats_dict },
     { NULL, GMB_TOK_StatsChi2Contingency, emit_bf_stats_dict },
     /* RAG eval (2026-09-14): quartetto retrieval (R1) + giudizi generazione (R2), runtime gmb_rag_eval.c */
-    { NULL, GMB_TOK_VectorDbPrecisionAt, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbRecallAt, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbMrr, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbNdcgAt, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbFaithfulness, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbRelevance, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbHallucination, emit_bf_rageval },
-    { NULL, GMB_TOK_VectorDbCompleteness, emit_bf_rageval },
     /* RAG eval avanzato (2026-09-15): Diagnose, DiagnoseReport, Calibrate, EvalGate, EvalDiff,
      * Baseline, Drift, AbTest, Compare — runtime gmb_rageval_advanced.c (FD_TBL in
      * gmb_c99_emit_builtin.c). Il ROUTING mancava: le voci in FD_TBL erano irraggiungibili e
      * l'emitter cadeva su "simbolo non trovato ... non definita (backend C99Native)" —
      * copertura solo "in tabella", non eseguibile (§12.3 pt.10). */
-    { NULL, GMB_TOK_VectorDbDiagnose, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbDiagnoseReport, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbCalibrate, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbEvalGate, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbEvalDiff, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbBaseline, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbDrift, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbAbTest, emit_bf_finance_defaults },
-    { NULL, GMB_TOK_VectorDbCompare, emit_bf_finance_defaults },
     /* Self-Consistency / Semantic Entropy (2026-09-14), runtime gmb_uncertainty.c */
     { NULL, GMB_TOK_AiSelfConsistency, emit_bf_uncertainty },
     { NULL, GMB_TOK_AiLexicalEntropy, emit_bf_uncertainty },
@@ -9365,12 +9435,22 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
         else sb_put(&c->out, "(gmb_double_t)1");
         return 1;
     }
-    /* dispatch composito (ns?, tk): primo match che la handler gestisce */
-    for (size_t i = 0; i < GMB_BF_COMPOSITE_COUNT; i++) {
-        const gmb_bf_row_t* r = &gmb_bf_composite[i];
-        if (r->tk != tk) continue;
-        if (r->ns && (!ns || strcasecmp(ns, r->ns))) continue;
-        if (r->fn(c, name, ns, tk, args, nargs, line)) return 1;
+    /* dispatch composito (ns?, tk): primo match che la handler gestisce. DUE PASSI:
+     * prima le righe con namespace ESATTO, poi le wildcard (ns = NULL). Con un solo
+     * passaggio una chiamata QUALIFICATA cadeva nella riga generica che condivide il
+     * TokenKind: `ISAM.EOF(alias)` finiva in gmb_file_eof(alias) (IO) perché la riga
+     * NULL di EOF precede quella "ISAM" (stesso tk di IO/DBF/RDD). */
+    for (int pass = 0; pass < 2; pass++) {
+        for (size_t i = 0; i < GMB_BF_COMPOSITE_COUNT; i++) {
+            const gmb_bf_row_t* r = &gmb_bf_composite[i];
+            if (r->tk != tk) continue;
+            if (pass == 0) {
+                if (!r->ns || !ns || strcasecmp(ns, r->ns) != 0) continue;
+            } else if (r->ns) {
+                continue; /* le wildcard si provano solo al secondo passaggio */
+            }
+            if (r->fn(c, name, ns, tk, args, nargs, line)) return 1;
+        }
     }
     /* AI.AGENT* (funzioni GET/ASKSYNC, 2026-09-03): tabella lookup per TokenKind */
     if (emit_bf_ai_agent(c, name, ns, tk, args, nargs, line)) return 1;
@@ -12142,7 +12222,13 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
     if ((!ns || !ns[0]) && name && name[0]) {
         const char* ndot = strrchr(name, '.');
         const char* bare = ndot ? ndot + 1 : name;
-        if (find_fn_arity(c, bare, nargs, NULL)) tk = GMB_TOK_Unknown;
+        /* Il simbolo utente/FFI vince sul TokenKind SOLO se il nome non è un builtin
+         * ANCORA REGISTRATO (stessa regola del linker C#: un builtin registrato vince,
+         * altrimenti si risolve l'import). Senza questo controllo `IMPORT TORCH` faceva
+         * vincere TORCH.ABS (handle→handle) sul MATH.ABS globale: `ABS(0)` rendeva -1
+         * (handle d'errore) invece di 0, e solo su C99 (IL/PCode/VM-C: 0). */
+        if (find_fn_arity(c, bare, nargs, NULL) && gmb_fn_tok(bare) == GMB_TOK_Unknown)
+            tk = GMB_TOK_Unknown;
     }
     /* PRECEDENZA della VARIABILE sul builtin omonimo (2026-11-24): `count(2)`/`LIST$(i)` con
      * una variabile `count()`/`LIST$` DICHIARATA sono letture di ELEMENTO, non le funzioni
@@ -15260,6 +15346,13 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
      * (es. MATH.SQR(16) con solo SQR/2 utente → builtin SQR/1); solo se anche il
      * builtin rifiuta, l'errore riporta le arità utente disponibili (vedi sotto). */
     fn_info_t* fn = find_fn_arity(c, name, nargs, ns);
+    /* Chiamata NON qualificata con un nome che è un BUILTIN ANCORA REGISTRATO (MATH.ABS,
+     * STRINGS.SUM, ...): vince il builtin, non un simbolo omonimo importato da un modulo
+     * (`IMPORT TORCH` importa ABS/SUM/MAX/MIN/EXP/LOG/SQRT/...). Stessa regola del linker
+     * C# (un builtin registrato vince; l'import si usa solo se il nome non è più builtin —
+     * caso TSOUTLIERS/TSROLLMINMAX migrati a FFI). Senza: `ABS(0)` dopo IMPORT TORCH
+     * chiamava TORCH.ABS (handle→handle) e rendeva -1 solo su C99. */
+    if (fn && (!ns || !ns[0]) && name && gmb_fn_tok(name) != GMB_TOK_Unknown) fn = NULL;
     /* Con qualifica ns NON VUOTA vale solo un simbolo dello STESSO namespace: find_fn_arity
      * ricade su qualunque ns (preferenza, non filtro) e quindi lasciava vincere le DECLARE
      * di un altro namespace omonime (statsx.inc NORMALCDF C-order su STATS.NORMALCDF
@@ -18524,6 +18617,34 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
               if (svb && svb->sb_builder) { sb_put(&c->out, "gmb_make_val_ptr("); emit_expr(c, value); sb_put(&c->out, ")"); }
               else if (svb && (svb->gkind || svb->is_array)) { sb_put(&c->out, "gmb_make_val_list("); emit_expr(c, value); sb_put(&c->out, ")"); }
               else if (svb && svb->boxed_val && !svb->gkind && !svb->vclass[0] && !svb->is_array) emit_expr(c, value);
+              /* `x = <base>.<membro>` con base JSON/val boxed (`DIM rs = tb.rows`): il membro
+               * è un VALORE raw (lista/dict/scalare) e va estratto con gmb_dict_get — non
+               * `emit_expr`, che per un path JSON emette la STRINGA gmb_json_path_text e
+               * assegna gmb_string_t a un gmb_val_t (cc: incompatible type). Stesso ramo del
+               * gemello più sotto, che qui non si raggiunge perché questo block ritorna. */
+              else if (value && value->kind == GMB_EXPR_VAR && value->var
+                       && strchr(value->var, '.') && !strchr(strchr(value->var, '.') + 1, '.')) {
+                  const char* mdot = strchr(value->var, '.');
+                  char mbase[160]; size_t mbl = (size_t)(mdot - value->var);
+                  var_t* mbv2 = NULL;
+                  if (mbl < sizeof(mbase)) {
+                      memcpy(mbase, value->var, mbl); mbase[mbl] = 0;
+                      mbv2 = lookup_var(c, mbase);
+                  }
+                  if (mbv2 && (mbv2->boxed_val || mbv2->type == TY_VAL)
+                      && !mbv2->gkind && !mbv2->vclass[0]) {
+                      sb_put(&c->out, "gmb_dict_get(gmb_val_as_dict(");
+                      emit_ident(c, mbv2->name);
+                      sb_put(&c->out, "), \"");
+                      for (const char* q = mdot + 1; *q; q++) {
+                          if (*q == '"' || *q == '\\') sb_put(&c->out, "\\");
+                          sb_putn(&c->out, q, 1);
+                      }
+                      sb_put(&c->out, "\")");
+                  } else if (value && etype(c, value) == TY_VAL) emit_expr(c, value);
+                  else if (value && etype(c, value) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, value); sb_put(&c->out, ").data)"); }
+                  else { sb_put(&c->out, "gmb_make_val_double((gmb_double_t)("); emit_expr(c, value); sb_put(&c->out, "))"); }
+              }
               else if (value && etype(c, value) == TY_VAL) emit_expr(c, value);
               /* `obj = NIL` su una variabile ANY: deve essere il NIL BOXATO (kind NIL),
                * non gmb_make_val_double(0). Su IL/PCode/VM-C è un riferimento nullo:
@@ -18700,14 +18821,14 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
       * gestito sopra e ritorna prima. */
      if (target && value && value->kind == GMB_EXPR_VAR && value->var && !strchr(target, '.')) {
          var_t* jbv = lookup_var(c, target);
-         if (jbv && jbv->boxed_val && !jbv->gkind && !jbv->vclass[0] && !jbv->stats_val && !jbv->boxed_md) {
+         if (jbv && (jbv->boxed_val || jbv->type == TY_VAL) && !jbv->gkind && !jbv->vclass[0] && !jbv->stats_val && !jbv->boxed_md) {
              const char* jd = strchr(value->var, '.');
              if (jd && jd != value->var && !strchr(jd + 1, '.')) {
                  char jbase[160]; size_t jbl = (size_t)(jd - value->var);
                  if (jbl < sizeof(jbase)) {
                      memcpy(jbase, value->var, jbl); jbase[jbl] = 0;
                      var_t* jbv2 = lookup_var(c, jbase);
-                     if (jbv2 && jbv2->boxed_val && !jbv2->gkind && !jbv2->vclass[0]) {
+                     if (jbv2 && (jbv2->boxed_val || jbv2->type == TY_VAL) && !jbv2->gkind && !jbv2->vclass[0]) {
                          ind(c); emit_ident(c, jbv->name);
                          sb_put(&c->out, " = gmb_dict_get(gmb_val_as_dict(");
                          emit_ident(c, jbv2->name);
@@ -18743,7 +18864,7 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
      /* SPLIT(s, sep) / ARRAYS.ATOKENS(s, delims) su array nativo gmb_string* + <name>_len
         (dynamic string array, parity VM-C): DIM x() AS STRING → x = <fn>(...). */
       if (target && value && value->kind == GMB_EXPR_CALL && value->var && !strchr(target, '.')
-          && !strchr(value->var, '.')
+          && !strchr(value->var, '.') && !call_is_user_fn(c, value)
           && (value->tk == GMB_TOK_Split || value->tk == GMB_TOK_ATokens)) {
          int is_atk = (value->tk == GMB_TOK_ATokens);
           var_t* spv = lookup_var(c, target);
@@ -22145,7 +22266,11 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
              emit_matrix_create_value(c, dv, s->dim_init);
              return;
          }
-         if (dv && s->dim_init && (s->dim_init->tk == GMB_TOK_Transpose
+         /* Una FUNCTION utente/FFI con lo stesso TokenKind di un builtin MATRIX (es.
+          * TORCH.RESHAPE) NON è quel builtin: senza il guard si emetteva l'assegnazione
+          * matrice (`tA = calloc(...)`, tA__b0/__b1) su una variabile `AS LONG`. */
+         if (dv && s->dim_init && !call_is_user_fn(c, s->dim_init)
+             && (s->dim_init->tk == GMB_TOK_Transpose
              || s->dim_init->tk == GMB_TOK_MatrixSlice
              || s->dim_init->tk == GMB_TOK_MatrixReshape
              || s->dim_init->tk == GMB_TOK_MatrixClone
@@ -31351,7 +31476,7 @@ const char* dom_ident(gmb_expr_t* e) {
 /* defs "NOME:C:20,ALTRO:N:10" per gmb_db_dbf_create / gmb_db_isam_create
  * (parity BuildSchemaDefs dell'emitter C#: C stringa, N numerico, L logico, D data).
  * Non-static: condivisa con gmb_c99_emit_speed.c (split per dominio, §0quater). */
-void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
+static void dom_schema_defs_impl(ctx_t* c, const char* typeName, char* out, int cap, int precise) {
     struct cls_info* ci = typeName ? cls_find(c, typeName) : NULL;
     int i, n = 0;
     out[0] = 0;
@@ -31364,16 +31489,34 @@ void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
             tcode = 'C'; tlen = 64;
             /* `STRING * 20` → lunghezza reale (il parser ora la conserva nel tipo). */
             const char* st = strchr(ft, '*');
-            if (st) { int ln = atoi(st + 1); if (ln > 0 && ln <= 255) tlen = ln; }
+            /* Lunghezza REALE del campo, senza il vecchio tetto a 255 (oltre il quale
+             * restava 64: `STRING * 1000` creava una colonna da 64 e i testi lunghi
+             * venivano troncati già nello schema). */
+            if (st) { int ln = atoi(st + 1); if (ln > 0 && ln <= (1 << 20)) tlen = ln; }
         }
         /* DOUBLE -> 'F' (DoubleType 8 byte IEEE), SINGLE -> 'S' (SingleType 4 byte): prima 'N' = LongType e il
          * motore C troncava il valore a intero (19.99 -> 19). */
         else if (strncasecmp(ft, "DOUBLE", 6) == 0) { tcode = 'F'; tlen = 18; }
         else if (strncasecmp(ft, "SINGLE", 6) == 0) { tcode = 'S'; tlen = 18; }
+        /* Tipi interi: prima INTEGER collassava su 'N' (LongType, 4 byte) e il layout del
+         * record divergeva dal motore C# (IntegerType=2, Byte=1, ...). Codici dedicati,
+         * gli stessi letti/scritti da RecordMarshaller (SchemaManager_GetFieldSize). */
+        else if (precise && strncasecmp(ft, "UQUAD", 5) == 0) { tcode = 'U'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "QUAD", 4) == 0) { tcode = 'Q'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "ULONG", 5) == 0) { tcode = 'G'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "UINTEGER", 8) == 0) { tcode = 'K'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "INTEGER", 7) == 0) { tcode = 'H'; tlen = 18; }
+        else if (precise && strncasecmp(ft, "SBYTE", 5) == 0) { tcode = 'X'; tlen = 1; }
+        else if (precise && strncasecmp(ft, "BYTE", 4) == 0) { tcode = 'Z'; tlen = 1; }
         else if (strncasecmp(ft, "NUMERIC", 7) == 0 || strncasecmp(ft, "INTEGER", 7) == 0
                  || strncasecmp(ft, "LONG", 4) == 0) { tcode = 'N'; tlen = 18; }
         else if (strncasecmp(ft, "BIT", 3) == 0 || strncasecmp(ft, "BOOL", 4) == 0) { tcode = 'L'; tlen = 1; }
+        /* DATETIME ha il prefisso di DATE: va controllato PRIMA. TIME prima di TIMESPAN? no:
+         * TIMESPAN non inizia con TIME ("TIME" vs "TIME"+"SPAN": sì, è un prefisso) → TIMESPAN prima. */
+        else if (precise && strncasecmp(ft, "DATETIME", 8) == 0) { tcode = 'E'; tlen = 8; }
         else if (strncasecmp(ft, "DATE", 4) == 0) { tcode = 'D'; tlen = 8; }
+        else if (precise && strncasecmp(ft, "TIMESPAN", 8) == 0) { tcode = 'W'; tlen = 8; }
+        else if (precise && strncasecmp(ft, "TIME", 4) == 0) { tcode = 'T'; tlen = 8; }
         /* CURRENCY (16 byte, .NET decimal): mancava del tutto -> fallthrough su 'N' (LongType, 4) e
          * RECSIZE/stride dello schema C divergeva dal C# (CurrencyType=sizeof(decimal)=16). */
         else if (strncasecmp(ft, "CURRENCY", 8) == 0 || strncasecmp(ft, "MONEY", 5) == 0) { tcode = 'Y'; tlen = 16; }
@@ -31382,6 +31525,16 @@ void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
         if (w <= 0) break;
         n += w;
     }
+}
+
+void dom_schema_defs(ctx_t* c, const char* typeName, char* out, int cap) {
+    dom_schema_defs_impl(c, typeName, out, cap, 0);
+}
+
+/* ISAM: codici precisi (IntegerType/Quad/Byte/DateTime/Time/TimeSpan) così il layout del
+ * record coincide col motore C# che il runtime IL/PCode usa per lo stesso TYPE. */
+void dom_schema_defs_precise(ctx_t* c, const char* typeName, char* out, int cap) {
+    dom_schema_defs_impl(c, typeName, out, cap, 1);
 }
 
 /* CSV dei valori di un record letterale {Campo: valore, ...} nell'ORDINE dei campi della
@@ -32142,7 +32295,7 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
     switch (s->act_tk) {
     case GMB_TOK_Open:
         if (na < 1) { c99_fail(c, s->line, "ISAM OPEN: atteso il path"); return; }
-        dom_schema_defs(c, tn, defs, (int)sizeof(defs));
+        dom_schema_defs_precise(c, tn, defs, (int)sizeof(defs));
         /* create-on-demand (come il marshaller VM/C e l'emitter C#): se il file non esiste si
          * crea con lo schema del TYPE della clausola OF, poi si apre. */
         {
@@ -32171,7 +32324,9 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
                 }
             }
             ind(c); sb_put(&c->out, "{ gmb_string_t _is_p = "); emit_str_operand(c, a[0]); sb_put(&c->out, ";\n");
-            ind(c); sb_put(&c->out, "if (access(_is_p.data ? _is_p.data : \"\", F_OK) != 0) (void)gmb_db_isam_create(_is_p.data ? _is_p.data : \"\", gmb_string_alloc(\"");
+            /* OPEN con lo schema del TYPE: gmb_db_isam_open_schema crea il file se manca e
+             * gestisce MEM: (schema in memoria); niente più create+open duplicati qui. */
+            ind(c); sb_put(&c->out, "int64_t _is_h = gmb_db_isam_open_schema(_is_p.data ? _is_p.data : \"\", gmb_string_alloc(\"");
             /* Formato schema: "<TypeName>|<IndexedBy>|<fields>" (parità C#). */
             if (tn && tn[0]) sb_put(&c->out, tn);
             sb_put(&c->out, "|");
@@ -32180,7 +32335,7 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
             sb_put(&c->out, defs);
             sb_put(&c->out, "\").data);\n");
         }
-        ind(c); sb_put(&c->out, "int64_t _is_h = gmb_db_isam_open(_is_p.data ? _is_p.data : \"\");\n");
+
         {
             /* Registra l'alias della clausola ALIAS nel runtime C (parità VM/C: ISAM_USE
              * chiama gmb_db_isam_set_alias), così ISAM SELECT <alias> trova l'area. \
@@ -32233,7 +32388,16 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
         var_t* gv = lookup_var(c, vn);
         struct cls_info* gci = (gv && gv->vclass[0]) ? cls_find(c, gv->vclass) : NULL;
         if (!gci) { c99_fail(c, s->line, "ISAM GET: record non risolvibile come UDT"); return; }
-        ind(c); sb_put(&c->out, "{ char _gbuf[4096];\n");
+        {
+            /* Buffer dimensionato sul campo più lungo del tipo: 4 KB fissi troncavano
+             * i campi di testo lunghi (es. STRING * 1000 → 900 byte persi). */
+            int maxl = 4096, z;
+            for (z = 0; z < gci->nfields; z++) {
+                int fl = cls_field_fixed_len(gci, gci->fname[z]);
+                if (fl > 0 && fl + 1 > maxl) maxl = fl + 1;
+            }
+            ind(c); sb_printf(&c->out, "{ char _gbuf[%d];\n", maxl);
+        }
         for (i = 0; i < gci->nfields; i++) {
             ind(c);
             sb_put(&c->out, "(void)gmb_db_isam_read(gmb_db_current_isam(), ");
@@ -32399,20 +32563,51 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
         break;
     }
     case GMB_TOK_Sort: {
-        /* ISAM SORT TO <dest> ON <area> ON <key>[, <key2>...] [/D] [FOR ...] —
-         * parità emitter C#: usa il PRIMO campo chiave, desc=0, forCond=NULL. */
-        gmb_expr_t* sdest = NULL; gmb_expr_t* skey = NULL; gmb_expr_t* scond = NULL; int onn = 0; int k;
+        /* ISAM SORT TO <dest> ON <area> ON <key>[, <key2>...] [/D] [FOR ...]:
+         * il motore C accetta PIÙ chiavi (gmb_db_isam_sort_to_multi): prima si emetteva
+         * solo il primo campo e il flag /D veniva perso. `/D` arriva come espressione
+         * binaria `campo / D` (come nel compilatore PCode): il campo è il lato sinistro. */
+        gmb_expr_t* sdest = NULL; gmb_expr_t* scond = NULL;
+        int onn = 0, listStart = -1, k, nf = 0;
+        char fnames[512] = ""; char fdirs[256] = "";
         for (k = 0; k < na; k++) {
             const char* w = dom_ident(a[k]);
             if (w && strcasecmp(w, "TO") == 0 && k + 1 < na) sdest = a[k + 1];
-            if (w && strcasecmp(w, "ON") == 0) { onn++; if (onn == 2 && k + 1 < na) skey = a[k + 1]; }
+            if (w && strcasecmp(w, "ON") == 0) { onn++; if (onn == 2) listStart = k + 1; }
             if (w && strcasecmp(w, "FOR") == 0 && k + 1 < na) scond = a[k + 1];
         }
-        ind(c); sb_put(&c->out, "(void)gmb_db_isam_sort_to(gmb_db_current_isam(), (");
+        if (listStart >= 0) {
+            for (k = listStart; k < na; k++) {
+                gmb_expr_t* e = a[k];
+                const char* w = dom_ident(e);
+                int desc = 0;
+                const char* nm = NULL;
+                if (w && (strcasecmp(w, "FOR") == 0 || strcasecmp(w, "TO") == 0)) break;
+                if (e && e->kind == GMB_EXPR_BINARY && e->op && strcmp(e->op, "/") == 0
+                    && e->right && e->right->kind == GMB_EXPR_VAR && e->right->var
+                    && strcasecmp(e->right->var, "D") == 0) {
+                    desc = 1;
+                    e = e->left;
+                }
+                if (e && e->kind == GMB_EXPR_VAR && e->var) nm = e->var;
+                if (!nm) nm = dom_ident(e);
+                if (!nm || !nm[0]) continue;   /* espressione composta: il C ordina per nome campo */
+                if (nf) {
+                    strncat(fnames, ",", sizeof(fnames) - strlen(fnames) - 1);
+                    strncat(fdirs, ",", sizeof(fdirs) - strlen(fdirs) - 1);
+                }
+                strncat(fnames, nm, sizeof(fnames) - strlen(fnames) - 1);
+                strncat(fdirs, desc ? "1" : "0", sizeof(fdirs) - strlen(fdirs) - 1);
+                nf++;
+            }
+        }
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_sort_to_multi(gmb_db_current_isam(), (");
         if (sdest) emit_str_operand(c, sdest); else sb_put(&c->out, "gmb_string_alloc(\"\")");
-        sb_put(&c->out, ").data, ");
-        if (skey && dom_ident(skey)) sb_printf(&c->out, "\"%s\"", dom_ident(skey)); else sb_put(&c->out, "\"\"");
-        sb_put(&c->out, ", 0, ");
+        sb_put(&c->out, ").data, \"");
+        sb_put(&c->out, fnames);
+        sb_put(&c->out, "\", \"");
+        sb_put(&c->out, fdirs);
+        sb_put(&c->out, "\", ");
         if (scond) {
             char sc[1024]; sc[0] = 0; char se[2048];
             dom_expr_text(scond, sc, (int)sizeof sc);
@@ -32457,7 +32652,7 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
                            ? a[kk + 1]->str : dom_ident(a[kk + 1]);
                 }
             }
-            dom_schema_defs(c, ctype, defs, (int)sizeof(defs));
+            dom_schema_defs_precise(c, ctype, defs, (int)sizeof(defs));
             ind(c); sb_put(&c->out, "(void)gmb_db_isam_create((");
             emit_str_operand(c, cdst);
             sb_put(&c->out, ").data, gmb_string_alloc(\"");
@@ -32490,7 +32685,9 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
     case GMB_TOK_Repair:
         ind(c); sb_put(&c->out, "(void)gmb_db_isam_repair(gmb_db_current_isam());\n"); return;
     case GMB_TOK_Backup:
-        ind(c); sb_put(&c->out, "(void)gmb_db_isam_backup(gmb_db_current_isam(), (");
+        /* File singolo (snapshot): è la semantica del comando BASIC e del motore gestito;
+         * gmb_db_isam_backup crea una CARTELLA di backup incrementale. */
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_snapshot(gmb_db_current_isam(), (");
         if (na >= 1) emit_str_operand(c, a[na - 1]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
         sb_put(&c->out, ").data);\n"); return;
     case GMB_TOK_Copy: {

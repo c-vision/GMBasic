@@ -1,11 +1,54 @@
 /* FILE: gmb_isam.c — ABI gmb_db_isam_* delega a Engine (port 1:1) */
 #include "gmb_db_internal.h"
 #include "gmb_runtime.h"
+#include <unistd.h>
 
 static int isam_is_text(const IsamFieldSchema* f)
 {
     return f && (strcmp(f->DataTypeCode, "StringType") == 0 ||
                  strcmp(f->DataTypeCode, "JsonType") == 0);
+}
+
+/* Capacità del buffer di testo di un campo (dallo schema): N byte del campo + NUL.
+ * Length 0 = lunghezza non dichiarata: si usa un default ampio (4 KB). */
+static int isam_text_cap(const IsamFieldSchema* f)
+{
+    int len = f && f->Length > 0 ? (int)f->Length : 4096;
+    return len + 1;
+}
+
+/* Divide IN-PLACE, quote-aware, come gmb_db_split_csv ma senza il tetto di 256 byte:
+ * i campi possono essere lunghi quanto l'input (gli emitter quotano i testi con
+ * gmb_csv_value; `""` dentro le virgolette = un doppio apice letterale). */
+static int isam_split_inplace(char* s, char** out, int maxn)
+{
+    int n = 0;
+    char* p = s;
+    if (!s || maxn <= 0) return 0;
+    while (*p && n < maxn) {
+        if (*p == '"') {
+            char* dst = p;
+            char* src = p + 1;
+            out[n++] = dst;
+            while (*src) {
+                if (*src == '"') {
+                    if (src[1] == '"') { *dst++ = '"'; src += 2; continue; }
+                    src++;
+                    break;
+                }
+                *dst++ = *src++;
+            }
+            while (*src && *src != ',') src++;
+            *dst = 0;
+            if (*src == ',') { *src = 0; p = src + 1; }
+            else p = src;
+        } else {
+            out[n++] = p;
+            while (*p && *p != ',') p++;
+            if (*p == ',') { *p = 0; p++; }
+        }
+    }
+    return n;
 }
 
 /* Testo -> payload i64 di un campo NON testuale: DOUBLE/SINGLE portano i bit IEEE (vedi IsamField_*),
@@ -79,6 +122,37 @@ static int isam_parse_schema(const char* defs, gmb_isam_t* s)
             (void)dec;
         } else if (type == 'N' || type == 'I' || type == 'B') {
             snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "LongType");
+            (void)dec;
+        } else if (type == 'Q') {
+            /* QUAD (Int64): prima non rappresentabile, collassava su 'N' (LongType, 4 byte). */
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "QuadType");
+            (void)dec;
+        } else if (type == 'U') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "UQuadType");
+            (void)dec;
+        } else if (type == 'G') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "ULongType");
+            (void)dec;
+        } else if (type == 'H') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "IntegerType");
+            (void)dec;
+        } else if (type == 'K') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "UIntegerType");
+            (void)dec;
+        } else if (type == 'Z') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "ByteType");
+            (void)dec;
+        } else if (type == 'X') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "SByteType");
+            (void)dec;
+        } else if (type == 'E') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "DateTimeType");
+            (void)dec;
+        } else if (type == 'T') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "TimeType");
+            (void)dec;
+        } else if (type == 'W') {
+            snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "TimeSpanType");
             (void)dec;
         } else if (type == 'L') {
             snprintf(s->fields[i].DataTypeCode, sizeof(s->fields[i].DataTypeCode), "%s", "BitType");
@@ -211,6 +285,47 @@ int gmb_db_isam_create(const char* path, const char* schema)
 
 void gmb_db_install_isam_rdd_hook(void);
 
+/* OPEN con lo schema del TYPE (semantica xBase): su file normale crea se manca e apre;
+ * su MEM: la tabella in memoria non ha schema su disco, quindi si usa quello del TYPE.
+ * Prima MEM: falliva sempre (isam_load_schema faceva fopen su un path inesistente). */
+int64_t gmb_db_isam_open_schema(const char* path, const char* schemaDef)
+{
+    gmb_isam_t tmp;
+    int64_t h;
+    gmb_handle_t* hh;
+    if (!path || !path[0]) return -1;
+    if (!IsamMemPath_IsMemPath(path)) {
+        if (access(path, F_OK) != 0 && schemaDef && schemaDef[0]) {
+            if (gmb_db_isam_create(path, schemaDef) != GMB_DB_OK) return -1;
+        }
+        return gmb_db_isam_open(path);
+    }
+    if (!schemaDef || isam_parse_schema(schemaDef, &tmp) != GMB_DB_OK) {
+        gmb_db_set_err("invalid isam schema (MEM:)");
+        return -1;
+    }
+    gmb_db_install_isam_rdd_hook();
+    h = gmb_db_alloc(GMB_H_ISAM);
+    if (h < 0) return -1;
+    hh = &g_handles[h];
+    hh->u.isam.schema = tmp.schema;
+    memcpy(hh->u.isam.fields, tmp.fields, sizeof(tmp.fields));
+    memcpy(hh->u.isam.secs, tmp.secs, sizeof(tmp.secs));
+    snprintf(hh->u.isam.idx_field, sizeof(hh->u.isam.idx_field), "%s", tmp.idx_field);
+    hh->u.isam.schema.Fields = hh->u.isam.fields;
+    hh->u.isam.schema.SecondaryKeys = hh->u.isam.secs;
+    strncpy(hh->u.isam.path, path, sizeof(hh->u.isam.path) - 1);
+    hh->u.isam.engine = Engine_Open(path, &hh->u.isam.schema);
+    if (!hh->u.isam.engine) {
+        hh->kind = GMB_H_FREE;
+        gmb_db_set_err("cannot open isam (MEM:)");
+        return -1;
+    }
+    Engine_Go(hh->u.isam.engine, CursorMoveOperation_Top);
+    gmb_db_set_current_isam(h);
+    return h;
+}
+
 int64_t gmb_db_isam_open(const char* path)
 {
     int64_t h;
@@ -244,10 +359,49 @@ int64_t gmb_db_isam_open(const char* path)
     return h;
 }
 
+/* "Full" = fsync a ogni scrittura (durabile anche su blackout); "Buffered" = fflush
+ * (default: commit/chiusura/FLUSHDURABILITY fanno fsync). */
+int gmb_db_isam_set_durability(int64_t h, const char* mode)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    int m;
+    if (!hh || !hh->u.isam.engine || !mode) return GMB_DB_ERR;
+    if (strcasecmp(mode, "Full") == 0) m = 0;
+    else if (strcasecmp(mode, "Buffered") == 0) m = 1;
+    else return GMB_DB_ARG;
+    return Engine_SetDurabilityMode(hh->u.isam.engine, m);
+}
+
+int gmb_db_isam_field_length(int64_t h, int index)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    if (!hh || !hh->u.isam.engine || index < 0 || index >= hh->u.isam.schema.FieldCount) return -1;
+    return hh->u.isam.fields[index].Length > 0 ? (int)hh->u.isam.fields[index].Length : 4096;
+}
+
+int gmb_db_isam_flushdurability(int64_t h)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
+    return Engine_FlushDurability(hh->u.isam.engine);
+}
+
 int gmb_db_isam_close(int64_t h)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     if (!hh) return GMB_DB_ERR;
+    free(hh->u.isam.rd_vals);
+    free(hh->u.isam.rd_buf);
+    free(hh->u.isam.rd_textoff);
+    free(hh->u.isam.rd_textcap);
+    free(hh->u.isam.val_scratch);
+    hh->u.isam.rd_vals = NULL;
+    hh->u.isam.rd_buf = NULL;
+    hh->u.isam.rd_textoff = NULL;
+    hh->u.isam.rd_textcap = NULL;
+    hh->u.isam.rd_ncap = 0;
+    hh->u.isam.val_scratch = NULL;
+    hh->u.isam.val_scratch_cap = 0;
     if (hh->u.isam.engine) {
         Engine_Dispose(hh->u.isam.engine);
         hh->u.isam.engine = NULL;
@@ -304,24 +458,15 @@ int64_t gmb_db_isam_selected(const char* alias)
     return 0;
 }
 
+static int isam_parse_values(gmb_handle_t* hh, const char* csv, IsamFieldValue* vals);
 int gmb_db_isam_insert(int64_t h, const char* values_csv)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     IsamFieldValue vals[GMB_DB_MAX_FIELDS];
-    char parts[GMB_DB_MAX_FIELDS][256];
-    int n, i;
     if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
-    n = values_csv ? gmb_db_split_csv(values_csv, parts, GMB_DB_MAX_FIELDS) : 0;
-    memset(vals, 0, sizeof(vals));
-    for (i = 0; i < hh->u.isam.schema.FieldCount; i++) {
-        const char* v = i < n ? parts[i] : "";
-        if (isam_is_text(&hh->u.isam.fields[i]))
-            vals[i].text = v;
-        else if (strcmp(hh->u.isam.fields[i].DataTypeCode, "CurrencyType") == 0)
-            vals[i].i64 = (int64_t)llround(atof(v) * 10000.0);   /* CURRENCY: i64 scalato ×10^4 */
-        else
-            vals[i].i64 = isam_num_from_text(&hh->u.isam.fields[i], v);
-    }
+    /* Parser UNICO (isam_parse_values): i campi di testo possono superare i 255 byte;
+     * prima qui c'era una copia con parts[256] che troncava in scrittura. */
+    if (isam_parse_values(hh, values_csv, vals) != GMB_DB_OK) return GMB_DB_ERR;
     if (Engine_Append(hh->u.isam.engine, vals, hh->u.isam.schema.FieldCount) != GMB_DB_OK) {
         gmb_db_set_err("isam insert failed");
         return GMB_DB_ERR;
@@ -527,42 +672,168 @@ int gmb_db_isam_sync_relations(int64_t parent)
     return rc;
 }
 
-int gmb_db_isam_read(int64_t h, int field_idx, char* buf, int cap)
+/* Formatta il campo `idx` di un record già letto in `vals`. Unico punto di
+ * formattazione: lo usano gmb_db_isam_read (campo singolo) e gmb_db_isam_get_block
+ * (record interi in blocco), così il testo è identico. */
+static void isam_format_field(gmb_handle_t* hh, IsamFieldValue* vals, int idx, char* buf, int cap)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
-    IsamFieldValue vals[GMB_DB_MAX_FIELDS];
-    char text[GMB_DB_MAX_FIELDS][256];
-    RecordMetadata meta;
-    int i, n;
-    if (!hh || !hh->u.isam.engine || !buf || cap <= 0) return GMB_DB_ERR;
-    n = hh->u.isam.schema.FieldCount;
-    if (field_idx < 0 || field_idx >= n) return GMB_DB_ERR;
-    memset(vals, 0, sizeof(vals));
-    for (i = 0; i < n; i++) {
-        if (!isam_is_text(&hh->u.isam.fields[i])) continue;
-        vals[i].textOut = text[i];
-        vals[i].textOutCap = (int)sizeof(text[i]);
-        text[i][0] = 0;
-    }
-    if (Engine_GetCurrent(hh->u.isam.engine, vals, n, &meta) != GMB_DB_OK) return GMB_DB_ERR;
-    if (isam_is_text(&hh->u.isam.fields[field_idx])) {
-        const char* src = vals[field_idx].textOut ? vals[field_idx].textOut : "";
+    if (!buf || cap <= 0) return;
+    buf[0] = 0;
+    if (isam_is_text(&hh->u.isam.fields[idx])) {
+        const char* src = vals[idx].textOut ? vals[idx].textOut : "";
         strncpy(buf, src, (size_t)cap - 1);
         buf[cap - 1] = 0;
         gmb_db_trim_field(buf);
-    } else if (strcmp(hh->u.isam.fields[field_idx].DataTypeCode, "CurrencyType") == 0) {
+    } else if (strcmp(hh->u.isam.fields[idx].DataTypeCode, "CurrencyType") == 0) {
         /* CURRENCY: i64 scalato ×10^4 → testo decimale (trim zeri finali, parità IL/C#). */
         int len;
-        snprintf(buf, (size_t)cap, "%.4f", (double)vals[field_idx].i64 / 10000.0);
+        snprintf(buf, (size_t)cap, "%.4f", (double)vals[idx].i64 / 10000.0);
         len = (int)strlen(buf);
         while (len > 0 && buf[len - 1] == '0') buf[--len] = 0;
         if (len > 0 && buf[len - 1] == '.') buf[--len] = 0;
-    } else if (IsamField_IsFloat(&hh->u.isam.fields[field_idx])) {
-        IsamField_FormatFloat(&hh->u.isam.fields[field_idx], vals[field_idx].i64, buf, cap);
+    } else if (IsamField_IsFloat(&hh->u.isam.fields[idx])) {
+        IsamField_FormatFloat(&hh->u.isam.fields[idx], vals[idx].i64, buf, cap);
     } else {
-        snprintf(buf, (size_t)cap, "%lld", (long long)vals[field_idx].i64);
+        snprintf(buf, (size_t)cap, "%lld", (long long)vals[idx].i64);
     }
+}
+
+/* Rilegge e riparsa il record corrente nella cache dell'handle (se serve). Ritorna
+ * 1 se la cache contiene il record corrente. */
+static int isam_refresh_read_cache(gmb_handle_t* hh)
+{
+    gmb_isam_t* is = &hh->u.isam;
+    RecordMetadata meta;
+    IsamFileHandle* fh = Engine_GetHandle(is->engine);
+    int i, n = is->schema.FieldCount;
+    int64_t off = Engine_GetCurrentOffset(is->engine);
+    unsigned long long gen = fh ? fh->writeGen : 0;
+    if (!is->engine || off < 0) return 0;
+    /* (offset, writeGen): la seconda lettura dello stesso record non rilegge né i
+     * metadati né il record; una scrittura qualsiasi (anche in-place) cambia gen. */
+    if (is->rd_vals && is->rd_off == off && is->rd_ver == (int64_t)gen) return 1;
+    if (!is->rd_vals) {
+        int total = 0, j;
+        is->rd_vals = (IsamFieldValue*)calloc((size_t)GMB_DB_MAX_FIELDS, sizeof(IsamFieldValue));
+        is->rd_textoff = (int*)calloc((size_t)GMB_DB_MAX_FIELDS, sizeof(int));
+        is->rd_textcap = (int*)calloc((size_t)GMB_DB_MAX_FIELDS, sizeof(int));
+        if (!is->rd_vals || !is->rd_textoff || !is->rd_textcap) {
+            free(is->rd_vals); free(is->rd_textoff); free(is->rd_textcap);
+            is->rd_vals = NULL; is->rd_textoff = NULL; is->rd_textcap = NULL;
+            return 0;
+        }
+        for (j = 0; j < n; j++) {
+            if (!isam_is_text(&is->fields[j])) continue;
+            is->rd_textcap[j] = isam_text_cap(&is->fields[j]);
+            is->rd_textoff[j] = total;
+            total += is->rd_textcap[j];
+        }
+        is->rd_buf = (char*)calloc((size_t)(total > 0 ? total : 1), 1);
+        if (!is->rd_buf) return 0;
+        is->rd_ncap = n;
+    }
+    memset(is->rd_vals, 0, (size_t)GMB_DB_MAX_FIELDS * sizeof(IsamFieldValue));
+    for (i = 0; i < n; i++) {
+        if (!isam_is_text(&is->fields[i])) continue;
+        is->rd_vals[i].textOut = is->rd_buf + is->rd_textoff[i];
+        is->rd_vals[i].textOutCap = is->rd_textcap[i];
+        is->rd_buf[is->rd_textoff[i]] = 0;
+    }
+    if (Engine_GetCurrent(is->engine, is->rd_vals, n, &meta) != GMB_DB_OK) return 0;
+    is->rd_off = off;
+    is->rd_ver = (int64_t)gen;
+    is->rd_n = n;
+    return 1;
+}
+
+int gmb_db_isam_read(int64_t h, int field_idx, char* buf, int cap)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    int n;
+    if (!hh || !hh->u.isam.engine || !buf || cap <= 0) return GMB_DB_ERR;
+    n = hh->u.isam.schema.FieldCount;
+    if (field_idx < 0 || field_idx >= n) return GMB_DB_ERR;
+    /* Cache su (offset, versione): la seconda lettura dello stesso record (gli altri
+     * campi) non rifà lettura+parsing. Invalidate automaticamente da offset/versione. */
+    if (!isam_refresh_read_cache(hh)) return GMB_DB_ERR;
+    isam_format_field(hh, hh->u.isam.rd_vals, field_idx, buf, cap);
     return GMB_DB_OK;
+}
+
+/* ── Lettura in BLOCCHI ────────────────────────────────────────────────────────
+ * `ISAM GETBLOCK`/scan in blocco (prototipo, API del motore C): legge fino a
+ * `maxRecs` record dal cursore DESCIVENDO UNA SOLA VOLTA il record e formattando
+ * TUTTI i campi per record (la GET per campo rifà Engine_GetCurrent — lettura e
+ * parsing dell'intero record — per OGNI campo).
+ * Formato del blocco: campi separati da 0x1F, record da 0x1E, NUL finale.
+ * Avanza il cursore. Ritorna il numero di record; *bytes = byte scritti (senza NUL).
+ * Se il primo record non entra in `cap` ritorna GMB_DB_ERR; se non entra un record
+ * successivo si ferma PRIMA di consumarlo (il chiamante riprende dal cursore). */
+int gmb_db_isam_get_block(int64_t h, char* out, int cap, int maxRecs, int* bytes)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    IsamFieldValue vals[GMB_DB_MAX_FIELDS];
+    char* text[GMB_DB_MAX_FIELDS];
+    char* rec = NULL;
+    char* field = NULL;
+    int recCap = 0, fieldCap = 0;
+    RecordMetadata meta;
+    int n, i, recs = 0, pos = 0;
+    if (bytes) *bytes = 0;
+    if (!hh || !hh->u.isam.engine || !out || cap <= 1) return GMB_DB_ERR;
+    n = hh->u.isam.schema.FieldCount;
+    if (n <= 0 || n > GMB_DB_MAX_FIELDS) return GMB_DB_ERR;
+    if (maxRecs <= 0) maxRecs = 1;
+    /* dimensioni dallo schema: i campi di testo possono essere lunghi (niente 256/512) */
+    for (i = 0; i < n; i++) {
+        int c = isam_text_cap(&hh->u.isam.fields[i]);
+        if (isam_is_text(&hh->u.isam.fields[i]) && c > fieldCap) fieldCap = c;
+        recCap += isam_is_text(&hh->u.isam.fields[i]) ? c : 32;
+        text[i] = NULL;
+    }
+    recCap += n + 2;
+    fieldCap += 1;
+    rec = (char*)malloc((size_t)recCap);
+    field = (char*)malloc((size_t)fieldCap);
+    if (!rec || !field) { free(rec); free(field); return GMB_DB_ERR; }
+    for (i = 0; i < n; i++) {
+        if (!isam_is_text(&hh->u.isam.fields[i])) continue;
+        text[i] = (char*)malloc((size_t)isam_text_cap(&hh->u.isam.fields[i]));
+        if (!text[i]) { int z; for (z = 0; z < i; z++) free(text[z]); free(rec); free(field); return GMB_DB_ERR; }
+    }
+    while (recs < maxRecs && !gmb_db_isam_eof(h)) {
+        int rp = 0;
+        memset(vals, 0, sizeof(vals));
+        for (i = 0; i < n; i++) {
+            if (!isam_is_text(&hh->u.isam.fields[i])) continue;
+            vals[i].textOut = text[i];
+            vals[i].textOutCap = isam_text_cap(&hh->u.isam.fields[i]);
+            text[i][0] = 0;
+        }
+        if (Engine_GetCurrent(hh->u.isam.engine, vals, n, &meta) != GMB_DB_OK) break;
+        for (i = 0; i < n; i++) {
+            int flen;
+            isam_format_field(hh, vals, i, field, fieldCap);
+            flen = (int)strlen(field);
+            if (rp + flen + 2 > recCap) break; /* non entra: si esce senza consumare il record */
+            if (i) rec[rp++] = '\x1f';
+            memcpy(rec + rp, field, (size_t)flen);
+            rp += flen;
+        }
+        if (recs == 0 && pos + rp + 2 > cap) return GMB_DB_ERR;
+        if (pos + rp + 2 > cap) break; /* non entra: non consumare questo record */
+        if (recs) out[pos++] = '\x1e';
+        memcpy(out + pos, rec, (size_t)rp);
+        pos += rp;
+        recs++;
+        if (Engine_Skip(hh->u.isam.engine, 1) != GMB_DB_OK) break;
+    }
+    out[pos] = 0;
+    if (bytes) *bytes = pos;
+    for (i = 0; i < n; i++) free(text[i]);
+    free(rec);
+    free(field);
+    return recs;
 }
 
 /* Tipo del campo ISAM i-esimo, nella stessa convenzione a singolo carattere di
@@ -663,7 +934,7 @@ int gmb_db_isam_integrity(int64_t h, char* out, int outCap)
     if (ok) {
         /* coerenza: conteggio indice primario vs header (port di Engine.ValidateIntegrityCore) */
         int64_t idxCount = 0;
-        if (IsamIntegrityChecker_CountRecords(pk, &idxCount) == GMB_DB_OK &&
+        if (IsamIntegrityChecker_CountActiveRecords(fh, pk, &idxCount) == GMB_DB_OK &&
             idxCount != fh->Header.ActiveRecordCount) {
             snprintf(err, sizeof(err),
                 "Errore di coerenza: l'header riporta %lld record attivi, ma l'indice primario ne contiene %lld.",
@@ -692,10 +963,19 @@ int gmb_db_isam_integrity(int64_t h, char* out, int outCap)
 /* --- helper: CSV -> IsamFieldValue[] (riusato da insert/put/appendmany) --- */
 static int isam_parse_values(gmb_handle_t* hh, const char* csv, IsamFieldValue* vals)
 {
-    char parts[GMB_DB_MAX_FIELDS][256];
-    int n, i;
+    char* parts[GMB_DB_MAX_FIELDS];
+    int n, i, need;
     if (!hh || !vals) return GMB_DB_ERR;
-    n = csv ? gmb_db_split_csv(csv, parts, GMB_DB_MAX_FIELDS) : 0;
+    need = (csv ? (int)strlen(csv) : 0) + 1;
+    if (hh->u.isam.val_scratch_cap < need) {
+        char* nb = (char*)realloc(hh->u.isam.val_scratch, (size_t)need);
+        if (!nb) return GMB_DB_ERR;
+        hh->u.isam.val_scratch = nb;
+        hh->u.isam.val_scratch_cap = need;
+    }
+    if (csv) memcpy(hh->u.isam.val_scratch, csv, (size_t)need);
+    else hh->u.isam.val_scratch[0] = 0;
+    n = isam_split_inplace(hh->u.isam.val_scratch, parts, GMB_DB_MAX_FIELDS);
     memset(vals, 0, (size_t)GMB_DB_MAX_FIELDS * sizeof(*vals));
     for (i = 0; i < hh->u.isam.schema.FieldCount; i++) {
         const char* v = i < n ? parts[i] : "";
@@ -754,6 +1034,13 @@ int gmb_db_isam_put(int64_t h, const char* values_csv)
     return Engine_Put(hh->u.isam.engine, vals, hh->u.isam.schema.FieldCount);
 }
 
+int gmb_db_isam_deleted(int64_t h)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    if (!hh || !hh->u.isam.engine) return 0;
+    return Engine_IsDeletedCurrent(hh->u.isam.engine);
+}
+
 int gmb_db_isam_delete(int64_t h)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
@@ -774,7 +1061,6 @@ int gmb_db_isam_appendmany(int64_t h, const char* records_csv)
     IsamFieldValue* rows;
     char** texts = NULL;
     int ntexts = 0, textcap = 0;
-    char tmp[GMB_DB_MAX_FIELDS][256];
     int nrec = 0, r, nf, cap, rc;
     const char* start;
     if (!hh || !hh->u.isam.engine || !records_csv) return GMB_DB_ERR;
@@ -788,28 +1074,37 @@ int gmb_db_isam_appendmany(int64_t h, const char* records_csv)
     start = records_csv;
     while (*start && nrec < cap) {
         const char* nl = strchr(start, '\n');
-        char line[2048];
+        char* line;
+        char* parts[GMB_DB_MAX_FIELDS];
         size_t ln;
+        int np = 0;
         if (!nl) nl = start + strlen(start);
         ln = (size_t)(nl - start);
-        if (ln >= sizeof(line)) ln = sizeof(line) - 1;
-        memcpy(line, start, ln); line[ln] = 0;
-        gmb_db_split_csv(line, tmp, GMB_DB_MAX_FIELDS);
+        line = (char*)malloc(ln + 1);
+        if (!line) break;
+        memcpy(line, start, ln);
+        line[ln] = 0;
+        /* split in-place: i campi possono superare i 255 byte (niente buffer fissi) */
+        np = isam_split_inplace(line, parts, GMB_DB_MAX_FIELDS);
         for (r = 0; r < nf && r < GMB_DB_MAX_FIELDS; r++) {
             IsamFieldValue* fv = &rows[(size_t)nrec * (size_t)nf + (size_t)r];
+            const char* v = r < np ? parts[r] : "";
             if (isam_is_text(&hh->u.isam.fields[r])) {
-                char* cp = strdup(tmp[r]);
+                char* cp = strdup(v);
+                if (!cp) { free(line); goto out; }
                 if (ntexts >= textcap) { textcap = textcap ? textcap * 2 : 64; texts = (char**)realloc(texts, sizeof(char*) * (size_t)textcap); }
                 texts[ntexts++] = cp;
                 fv->text = cp;
             } else {
-                fv->i64 = isam_num_from_text(&hh->u.isam.fields[r], tmp[r]);
+                fv->i64 = isam_num_from_text(&hh->u.isam.fields[r], v);
             }
         }
+        free(line);
         nrec++;
         if (!*nl) break;
         start = nl + 1;
     }
+out:
     rc = Engine_AppendMany(hh->u.isam.engine, rows, nrec, nf);
     for (r = 0; r < ntexts; r++) free(texts[r]);
     free(texts);
@@ -937,6 +1232,32 @@ gmb_string_t gmb_db_isam_info_str(int64_t h)
 }
 
 /* --- BACKUP / REPAIR / COPY / SORT --- */
+/* ISAM BACKUP <area> TO <file>: SNAPSHOT del file (flush + copia). Semantica del comando
+ * BASIC e del vecchio motore gestito (SnapshotManager.CreateSnapshot): un file, non la
+ * cartella di backup incrementale di gmb_db_isam_backup (`ISAM BACKUP` su VM/C/C99
+ * creava una CARTELLA con il nome del file e il cleanup del programma falliva). */
+int gmb_db_isam_snapshot(int64_t h, const char* destFile)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    FILE* src;
+    FILE* dst;
+    char buf[65536];
+    size_t n;
+    if (!hh || !hh->u.isam.engine || !destFile || !destFile[0]) return GMB_DB_ERR;
+    if (IsamMemPath_IsMemPath(hh->u.isam.path)) return GMB_DB_ERR;
+    if (gmb_db_isam_flushdurability(h) != GMB_DB_OK) return GMB_DB_ERR;
+    src = fopen(hh->u.isam.path, "rb");
+    if (!src) return GMB_DB_ERR;
+    dst = fopen(destFile, "wb");
+    if (!dst) { fclose(src); return GMB_DB_ERR; }
+    while ((n = fread(buf, 1, sizeof(buf), src)) > 0) {
+        if (fwrite(buf, 1, n, dst) != n) { fclose(src); fclose(dst); return GMB_DB_ERR; }
+    }
+    fclose(src);
+    if (fclose(dst) != 0) return GMB_DB_ERR;
+    return GMB_DB_OK;
+}
+
 int gmb_db_isam_backup(int64_t h, const char* destDir)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
@@ -961,6 +1282,29 @@ int gmb_db_isam_copy_to(int64_t h, const char* destPath, const char* forConditio
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
     if (!hh || !hh->u.isam.engine || !destPath) return GMB_DB_ERR;
     return Engine_CopyTo(hh->u.isam.engine, destPath, forCondition);
+}
+
+/* SORT TO su più campi: fieldsCsv = "f1,f2,...", dirsCsv = "0,1,..." (1 = discendente).
+ * Prima il motore C ordinava su UN solo campo: SORT TO con più chiavi perdeva le
+ * secondarie (e il flag /D) in silenzio. */
+int gmb_db_isam_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv,
+                              const char* dirsCsv, const char* forCondition)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    char fparts[16][256];
+    char dparts[16][256];
+    const char* names[16];
+    int desc[16];
+    int n, nd, i;
+    if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
+    n = gmb_db_split_csv(fieldsCsv, fparts, 16);
+    if (n <= 0) return GMB_DB_ARG;
+    nd = (dirsCsv && dirsCsv[0]) ? gmb_db_split_csv(dirsCsv, dparts, 16) : 0;
+    for (i = 0; i < n; i++) {
+        names[i] = fparts[i];
+        desc[i] = (i < nd && dparts[i][0] == '1') ? 1 : 0;
+    }
+    return Engine_SortToMulti(hh->u.isam.engine, destPath, names, desc, n, forCondition);
 }
 
 int gmb_db_isam_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending, const char* forCondition)
@@ -1062,11 +1406,17 @@ int gmb_db_isam_append_many_boxed(int64_t h, const gmb_val_t* vals, int n)
 int gmb_db_isam_append_many(int64_t h, gmb_list_t list)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
-    if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
     char fieldsBuf[4096];
-    if (gmb_db_isam_fields(h, fieldsBuf, sizeof(fieldsBuf)) != GMB_DB_OK) return GMB_DB_ERR;
     char fnames[GMB_DB_MAX_FIELDS][64];
     int nf = 0;
+    char* csv = NULL;
+    size_t csvCap = 0, csvLen = 0;
+    char* fbuf = NULL;
+    size_t fcap = 64;
+    int ok = 0;
+    size_t i;
+    if (!hh || !hh->u.isam.engine) return GMB_DB_ERR;
+    if (gmb_db_isam_fields(h, fieldsBuf, sizeof(fieldsBuf)) != GMB_DB_OK) return GMB_DB_ERR;
     {
         char* p = fieldsBuf;
         while (*p && nf < GMB_DB_MAX_FIELDS) {
@@ -1079,30 +1429,80 @@ int gmb_db_isam_append_many(int64_t h, gmb_list_t list)
             p = comma + 1;
         }
     }
-    int ok = 0;
-    for (size_t i = 0; i < list.count; i++) {
-        gmb_val_t v = gmb_list_get(list, (gmb_int_t)i);
-        if (v.kind != GMB_TYPE_OBJECT || !v.v_ptr) continue;
-        gmb_obj_t* o = (gmb_obj_t*)v.v_ptr;
-        const char* tn = o->type_name;
-        if (!tn || !*tn) continue;
-        const char* udt = strstr(tn, "gmb_udt_");
-        udt = udt ? udt + strlen("gmb_udt_") : tn;
-        const uint8_t* base = (const uint8_t*)o->data;
-        char csv[4096]; int pos = 0; csv[0] = 0;
-        for (int f = 0; f < nf; f++) {
-            long off = 0; int t = 0;
-            char val[1024];
-            if (gmb_type_udt_lookup(udt, fnames[f], &off, &t))
-                gmb_type_udt_read_field(base, off, t, val, sizeof(val));
-            else val[0] = 0;
-            if (f > 0) { if (pos < (int)sizeof(csv) - 1) csv[pos++] = ','; }
-            int w = snprintf(csv + pos, sizeof(csv) - (size_t)pos, "%s", val);
-            if (w > 0) pos += w;
-            if (pos >= (int)sizeof(csv) - 1) break;
+    /* UN SOLO gmb_db_isam_appendmany per l'intero lotto (Engine_AppendMany: bulk write +
+     * bulk tree insert). Prima questa funzione chiamava gmb_db_isam_insert per OGNI
+     * record: il percorso LIST di ISAM.APPENDMANY restava al ritmo dell'insert singolo.
+     * Misurato (VM/C, 100k record): insert ~48k/s, APPENDMANY ~280k/s. */
+    for (size_t fi = 0; fi < hh->u.isam.schema.FieldCount; fi++) {
+        if (isam_is_text(&hh->u.isam.fields[fi])) {
+            size_t need = (size_t)(hh->u.isam.fields[fi].Length > 0 ? hh->u.isam.fields[fi].Length : 4096) + 2;
+            if (need > fcap) fcap = need;
         }
-        if (gmb_db_isam_insert(h, csv) == GMB_DB_OK) ok++;
     }
+    fbuf = (char*)malloc(fcap);
+    if (!fbuf) return GMB_DB_ERR;
+    for (i = 0; i < (size_t)list.count; i++) {
+        gmb_val_t v = gmb_list_get(list, (gmb_int_t)i);
+        gmb_obj_t* o;
+        const char* tn;
+        const char* udt;
+        const uint8_t* base;
+        int f;
+        if (v.kind != GMB_TYPE_OBJECT || !v.v_ptr) continue;
+        o = (gmb_obj_t*)v.v_ptr;
+        tn = o->type_name;
+        if (!tn || !*tn) continue;
+        udt = strstr(tn, "gmb_udt_");
+        udt = udt ? udt + strlen("gmb_udt_") : tn;
+        base = (const uint8_t*)o->data;
+        for (f = 0; f < nf; f++) {
+            long off = 0; int t = 0;
+            if (!gmb_type_udt_lookup(udt, fnames[f], &off, &t)) {
+                fbuf[0] = 0;
+            } else {
+                gmb_type_udt_read_field(base, off, t, fbuf, fcap);
+            }
+            {
+                /* +4 = virgolette (2), virgola (1) e il '\n' di fine record: dopo la
+                 * scrittura del campo il buffer ha sempre posto per il terminatore. */
+                size_t need = (size_t)strlen(fbuf) * 2 + 4;
+                if (csvLen + need > csvCap) {
+                    size_t ncap = csvCap ? csvCap : 4096;
+                    char* nc;
+                    while (ncap < csvLen + need) ncap *= 2;
+                    nc = (char*)realloc(csv, ncap);
+                    if (!nc) { free(csv); free(fbuf); return GMB_DB_ERR; }
+                    csv = nc; csvCap = ncap;
+                }
+            }
+            if (f > 0) csv[csvLen++] = ',';
+            if (isam_is_text(&hh->u.isam.fields[f])) {
+                const char* q;
+                csv[csvLen++] = '"';
+                for (q = fbuf; *q; q++) {
+                    if (*q == '"') csv[csvLen++] = '"';
+                    csv[csvLen++] = *q;
+                }
+                csv[csvLen++] = '"';
+            } else {
+                size_t vl = strlen(fbuf);
+                memcpy(csv + csvLen, fbuf, vl);
+                csvLen += vl;
+            }
+        }
+        csv[csvLen++] = '\n';
+    }
+    free(fbuf);
+    if (csv) {
+        int nrec = 0;
+        size_t k;
+        /* gmb_db_isam_appendmany ritorna GMB_DB_OK (0), non il conteggio: si contano i
+         * record messi nel CSV e si restituisce quello (contratto del LIST APPENDMANY). */
+        for (k = 0; k < csvLen; k++) if (csv[k] == '\n') nrec++;
+        csv[csvLen] = 0;
+        ok = (gmb_db_isam_appendmany(h, csv) == GMB_DB_OK) ? nrec : 0;
+    }
+    free(csv);
     return ok;
 }
 

@@ -25,10 +25,10 @@ SUB Main()
   rec.ID = 3 : rec.Name = "Gamma" : SPEED PUT T, rec
 
   SPEED GO T, TOP
-  IF SPEED.EOF(T) THEN PRINT "eof-top: si" ELSE PRINT "eof-top: no"
+  IF SPEED.EOF("T") THEN PRINT "eof-top: si" ELSE PRINT "eof-top: no"
 
   SPEED SKIP T
   SPEED SKIP T
   SPEED SKIP T
-  IF SPEED.EOF(T) THEN PRINT "eof-skip: si" ELSE PRINT "eof-skip: no"
+  IF SPEED.EOF("T") THEN PRINT "eof-skip: si" ELSE PRINT "eof-skip: no"
 END SUB

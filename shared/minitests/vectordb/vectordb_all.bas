@@ -329,6 +329,7 @@ VECTORDB.ENSURECOLLECTION(":memory:", "pd_smoke", 4)
 END SUB
 
 SUB TestStorage()
+  MKDIR "work"
   KILL "work/vdb_all.db"
   DIM e = VECTORDB.EMBED("memoria gerarchica", 8)
   PRINT "embed_n="; UBOUND(e) + 1

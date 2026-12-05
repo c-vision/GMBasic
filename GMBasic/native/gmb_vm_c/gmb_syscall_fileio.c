@@ -605,7 +605,21 @@ static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
              * (bug VMC-ISAM-GET-Non-Popola-UDT). */
             int sid_slot = vm_isam_sid_slot(vm, h);
             char names[1024] = "";
-            char val[512];
+            char* val;
+            int valCap = 4096, fi;
+            /* Buffer di lettura del campo dimensionato sullo schema: `char val[512]`
+             * troncava i campi di testo lunghi (STRING * 1000 → 511 byte). */
+            for (fi = 0; fi < 64; fi++) {
+                int fl = gmb_db_isam_field_length(h, fi);
+                if (fl < 0) break;
+                if (fl + 1 > valCap) valCap = fl + 1;
+            }
+            val = (char*)malloc((size_t)valCap);
+            if (!val) {
+                if (area.ref) gmb_obj_release(area.ref);
+                push_nil(task);
+                return 0;
+            }
             gmb_obj_shared_val_t* inst = gmb_shared_dict_new();
             gmb_obj_shared_val_t* cls = gmb_shared_dict_new();
             gmb_obj_shared_val_t* fnames = gmb_shared_dict_new();
@@ -622,7 +636,7 @@ static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                     if (*p == ',') p++;
                     if (!fn[0]) break;
                     val[0] = 0;
-                    gmb_db_isam_read(h, i, val, (int)sizeof(val));
+                    gmb_db_isam_read(h, i, val, valCap);
                     /* Bug (open) VMC-ISAM-GET-UDT-DOUBLE-Senza-Padding: il campo arrivava
                      * SEMPRE come stringa, anche per schema numerico (N/F/I/B → "LongType"),
                      * perché gmb_db_isam_read restituisce testo per costruzione — a valle,
@@ -649,10 +663,12 @@ static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                 }
                 gmb_dict_set(cls->dict, "FieldNames", gmb_make_val_obj((gmb_obj_t*)fnames));
                 gmb_dict_set(inst->dict, "__class__", gmb_make_val_obj((gmb_obj_t*)cls));
+                free(val);
                 if (area.ref) gmb_obj_release(area.ref);
                 push_ref_entry(task, (gmb_obj_t*)inst, GMB_BT_OBJECT);
                 return 0;
             }
+            free(val);
             if (inst) gmb_obj_release((gmb_obj_t*)inst);
             if (cls) gmb_obj_release((gmb_obj_t*)cls);
             if (fnames) gmb_obj_release((gmb_obj_t*)fnames);

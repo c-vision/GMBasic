@@ -1,0 +1,82 @@
+// FILE: Basic.Database.Native.Tests.IsamNativeEngineTests
+using Basic.ISAM;
+using Basic.Tools.Isam;
+
+namespace Basic.Database.Native.Tests;
+
+/// <summary>
+/// Test di accettazione del motore ISAM **C** (quello che serve IL/PCode/VM-C/C99):
+/// campi di testo lunghi oltre il vecchio tetto a 255 byte, tabelle MEM: e ciclo
+/// append/get completo. Sostituisce i test del marshaller gestito (E1.6/E1.7), non più
+/// usato dal runtime: le garanzie sui buffer ora le dà il motore C.
+/// </summary>
+public sealed class IsamNativeEngineTests
+{
+    private static (Config.IsamSchema Schema, UserDefinedType Udt) AreaSchema()
+    {
+        var fields = new List<Config.IsamFieldSchema>
+        {
+            new("ID", new Basic.StringType(), 10),
+            new("V", new Basic.StringType(), 4000),
+        };
+        var schema = new Config.IsamSchema("R", fields,
+            new Config.IndexDefinition("ID", "ID", 10, true, false),
+            new List<Config.IndexDefinition>());
+        return (schema, IsamOfflineToolkit.BuildMinimalUdt(schema));
+    }
+
+    private static UdtInstance Record(UserDefinedType udt, string id, string v) =>
+        new(udt, new Dictionary<int, object?>
+        {
+            [udt.Fields[0].SymbolId] = id,
+            [udt.Fields[1].SymbolId] = v,
+        });
+
+    [Fact]
+    public void LongText_Over255Bytes_RoundTripsThroughEngine()
+    {
+        var path = NativeDb.Tmp("isam_native_longtext.isdb");
+        if (File.Exists(path)) File.Delete(path);
+        var (schema, udt) = AreaSchema();
+        var text = new string('x', 3000) + "-FINE";
+
+        using (var engine = new NativeIsamEngine(path, schema, udt))
+        {
+            engine.Append(Record(udt, "T1", text), null);
+            engine.GoTop();
+            var rec = engine.GetCurrentRecord();
+            Assert.NotNull(rec);
+            Assert.Equal("T1", rec!.Fields[udt.Fields[0].SymbolId]?.ToString()?.Trim());
+            Assert.Equal(text, rec.Fields[udt.Fields[1].SymbolId]?.ToString());
+            Assert.Equal(1, engine.GetTotalRecordCount());
+        }
+
+        // Riapertura: il dato è nel file, letto dallo stesso motore C.
+        using (var engine = NativeIsamEngine.OpenExisting(path, schema, udt))
+        {
+            engine.GoTop();
+            var rec = engine.GetCurrentRecord();
+            Assert.Equal(text, rec!.Fields[udt.Fields[1].SymbolId]?.ToString());
+        }
+
+        if (File.Exists(path)) File.Delete(path);
+    }
+
+    [Fact]
+    public void MemBackedTable_AppendAndRead_RoundTrips()
+    {
+        // IsamFileHandle_Open gestisce IsamMemPath anche nel motore C: stesso percorso
+        // MEM: delle gambe C, nessuna eccezione "not supported".
+        var memPath = "MEM:E17ProbeTableC";
+        var (schema, udt) = AreaSchema();
+
+        using var engine = new NativeIsamEngine(memPath, schema, udt);
+        engine.Append(Record(udt, "M1", "VMEM"), null);
+        engine.GoTop();
+
+        var rec = engine.GetCurrentRecord();
+        Assert.NotNull(rec);
+        Assert.Equal("M1", rec!.Fields[udt.Fields[0].SymbolId]?.ToString()?.Trim());
+        Assert.Equal("VMEM", rec.Fields[udt.Fields[1].SymbolId]?.ToString()?.Trim());
+    }
+}

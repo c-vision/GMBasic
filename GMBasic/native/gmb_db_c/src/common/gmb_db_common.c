@@ -312,7 +312,10 @@ int gmb_db_apply_syscall_known(int code)
         /* SPEED_SELECT ESCLUSO: multi-argomento (campi/WHERE/JOIN/GROUP BY/INTO) — gestito
          * dal case dedicato nel VM/C marshaller (gmb_syscall_db.c gmb_sys_GMB_SYS_SPEED_SELECT
          * → gmb_db_speed_select). */
-        case GMB_SYS_SPEED_OPEN:
+        /* SPEED_OPEN ESCLUSO: il path generico riceve UN solo sarg (il path) e SCARTA
+         * l'ALIAS, quindi il database non veniva registrato per alias e `SPEED USE …
+         * FROM <dbAlias>` non poteva scegliere il database. Gestito dalla tabella del
+         * VM/C (gmb_sys_impl → gmb_sys_GMB_SYS_SPEED_OPEN), che registra alias→handle. */
         /* LEDGER: DELETE/SAVE/CLOSE/PACK/VALIDATE NON passano più dal path generico
          * (sarg/iarg): il modello generico raccoglie UN solo numero, quindi DELETE riceveva
          * l'handle al posto del tx_id e non cancellava nulla (ledger/ledger_all: afterDelete
@@ -382,7 +385,9 @@ int gmb_db_apply_syscall(int code, const char* sarg, int64_t iarg, int64_t* resu
         case GMB_SYS_ISAM_REPAIR:
             return gmb_db_isam_repair(g_last_isam);
         case GMB_SYS_ISAM_BACKUP:
-            return gmb_db_isam_backup(g_last_isam, sarg);
+            /* `ISAM BACKUP <area> TO <file>` = snapshot in UN FILE (semantica del comando e
+             * del vecchio motore gestito); gmb_db_isam_backup crea una CARTELLA. */
+            return gmb_db_isam_snapshot(g_last_isam, sarg);
         case GMB_SYS_ISAM_LOCK:
             return gmb_db_isam_lock(g_last_isam);
         case GMB_SYS_ISAM_UNLOCK:

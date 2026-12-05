@@ -134,7 +134,6 @@ public sealed partial class StdLib : IParserRegistry
         CreateOnKeyNamespace();
         CreateCollectionsNamespace();
         CreateConversionsNamespace();
-        CreateJoyNamespace();
         CreateWindowNamespace();
         CreateStringsNamespace();
         CreateDateTimeNamespace();
@@ -173,12 +172,18 @@ public sealed partial class StdLib : IParserRegistry
         // BRAINS è FFI in shared/include/brains.inc (dylib libgmb_bsp): il namespace builtin
         // è stato ritirato il 2026-11-29. I comandi BRAINS BUILD/UPDATE/FIND PATH/RDD restano
         // builtin (keyword parsata in Parser.Stmt.Graph.cs).
-        CreateVectorDbNamespace();
+        // VECTORDB è IBRIDO dal 2026-11-30: le 11 funzioni di storage/ricerca restano builtin
+        // (dipendono dallo stato globale del provider embedding, che vive nella copia di
+        // runtime del processo e non attraversa il confine della dylib FFI), mentre le 17
+        // funzioni PURE di RAG-eval sono FFI in shared/include/vectordb.inc (libgmb_bsp) e
+        // non hanno più implementazioni C# separate. Stesso schema di STATS/STATSX.
+        // VECTORDB è FFI in shared/include/vectordb.inc (dylib libgmb_bsp, core condivisa):
+        // namespace builtin ritirato il 2026-12-01. I comandi legacy VECTORDB … restano
+        // builtin (Parser.Stmt.VectorDb.cs).
         CreateSqlNamespace();
         // GREP è FFI in shared/include/grep.inc (dylib libgmb_bsp): il namespace builtin è
         // stato ritirato il 2026-11-29. Prima IL/PCode restituivano 0 (solo la gamba C era
         // implementata).
-        CreateAsrNamespace();
         // CreateProviderNamespace();  // FUSO in AI (2026-09-03): il registry provider vive nel
         // namespace AI (funzioni AI.X col ritorno + comandi AI ... a spazio). Vedi StdLib.AI.cs.
         // CreateAiVectorNamespace();  // fusa nel namespace AI (2026-08-19)
@@ -200,7 +205,6 @@ public sealed partial class StdLib : IParserRegistry
         // BITS: namespace migrato a FFI (shared/libs/bits, libgmbbits) l'08-11-2026.
         CreateTrayNamespace();   // TRAY (2026-10-02): icona barra SO
         CreateMessageNamespace(); // MESSAGE (2026-10-05): messaging generico (bus) + ON MESSAGE
-        CreateTorchNamespace();
         // TOOL è FFI in shared/include/tool.inc (dylib libgmb_bsp): il namespace builtin è
         // stato ritirato il 2026-11-29. Il canone è il registry C (tool_registry.c).
         CreateUiNamespace();

@@ -594,34 +594,6 @@ public static partial class IlRuntime
     // TORCH — runtime ML nativo (PyTorch/libtorch via gmb_torch loader, P/Invoke).
     // Handle opachi long (gmb_ml_*); -1 = handle non valido / lib non caricata.
     // ==========================================================================
-    public static string TorchDevice()
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_active_device() switch
-        {
-            1 => "cuda",
-            2 => "rocm",
-            3 => "metal",
-            _ => "cpu",
-        };
-    }
-    public static string TorchLibPath()
-    {
-        TorchEnsureLoaded();
-        var buf = new byte[1024];
-        var h = System.Runtime.InteropServices.Marshal.AllocHGlobal(1024);
-        try
-        {
-            if (MlNativeEngine.gmb_ml_lib_path(h, 1024) != 0)
-                return System.Runtime.InteropServices.Marshal.PtrToStringUTF8(h) ?? "";
-            return "";
-        }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(h); }
-    }
-    public static bool TorchLoaded()
-    {
-        return MlNativeEngine.gmb_ml_loaded() != 0;
-    }
     /// <summary>Comando legacy TORCH SET DEVICE "name" (auto/cpu/cuda/rocm/mlx).</summary>
     public static void TorchSetDevice(string name)
     {
@@ -674,506 +646,6 @@ public static partial class IlRuntime
             System.Runtime.InteropServices.Marshal.FreeHGlobal(lpBuf);
         }
     }
-    public static long TorchCreate(long rows, long cols)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_create((int)rows, (int)cols, MlNativeEngine.gmb_ml_active_device());
-    }
-    public static long TorchFrom(double[] data)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_from(1, data?.Length ?? 0, data ?? Array.Empty<double>(), MlNativeEngine.gmb_ml_active_device());
-    }
-    public static long TorchAdd(long a, long b)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_add(a, b);
-    }
-    public static long TorchSub(long a, long b)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_sub(a, b);
-    }
-    public static long TorchMul(long a, long b)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_mul(a, b);
-    }
-    public static long TorchDiv(long a, long b)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_div(a, b);
-    }
-    public static long TorchMatmul(long a, long b)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_matmul(a, b);
-    }
-    public static long TorchRelu(long a)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_relu(a);
-    }
-    public static double TorchGet(long h, double i, double j)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_get(h, (int)i, (int)j);
-    }
-    public static double TorchSet(long h, double i, double j, double v) { MlNativeEngine.gmb_ml_tensor_set(h, (int)i, (int)j, v); return v; }
-    public static double[] TorchToArray(long h)
-    {
-        TorchEnsureLoaded();
-        var r = MlNativeEngine.gmb_ml_tensor_rows(h);
-        var c = MlNativeEngine.gmb_ml_tensor_cols(h);
-        if (r < 0 || c < 0) return Array.Empty<double>();
-        var n = checked(r * c);
-        var buf = new double[n];
-        var got = MlNativeEngine.gmb_ml_tensor_toarray(h, buf, n);
-        if (got < 0) return Array.Empty<double>();
-        return got == n ? buf : buf[..got];
-    }
-    public static long[] TorchShape(long h)
-    {
-        TorchEnsureLoaded();
-        var r = MlNativeEngine.gmb_ml_tensor_rows(h);
-        var c = MlNativeEngine.gmb_ml_tensor_cols(h);
-        return r < 0 || c < 0 ? Array.Empty<long>() : new long[] { r, c };
-    }
-    public static long TorchFree(long h) { MlNativeEngine.gmb_ml_tensor_free(h); return 0; }
-    public static bool TorchAllclose(long a, long b, double tol)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_allclose(a, b, tol) != 0;
-    }
-    public static double TorchSum(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_sum(h);
-    }
-    public static double TorchMean(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_mean(h);
-    }
-    public static long TorchZeros(long r, long c)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_zeros((int)r, (int)c, MlNativeEngine.gmb_ml_active_device());
-    }
-    public static long TorchOnes(long r, long c)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_ones((int)r, (int)c, MlNativeEngine.gmb_ml_active_device());
-    }
-    public static long TorchEye(long n)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_eye((int)n, MlNativeEngine.gmb_ml_active_device());
-    }
-    public static long TorchRandn(long r, long c)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_randn((int)r, (int)c, MlNativeEngine.gmb_ml_active_device());
-    }
-    public static long TorchTranspose(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_transpose(h);
-    }
-    public static long TorchReshape(long h, double r, double c)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_reshape(h, (int)r, (int)c);
-    }
-    public static long TorchSigmoid(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_sigmoid(h);
-    }
-    public static long TorchTanh(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_tanh(h);
-    }
-    public static long TorchSoftmax(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_softmax(h);
-    }
-    public static long TorchExp(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_exp(h);
-    }
-    public static long TorchLog(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_log(h);
-    }
-    public static long TorchSqrt(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_sqrt(h);
-    }
-    public static long TorchPow(long h, double p)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_pow(h, p);
-    }
-    public static long TorchAbs(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_abs(h);
-    }
-    public static double TorchMax(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_max(h);
-    }
-    public static double TorchMin(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_min(h);
-    }
-    public static long TorchGelu(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_gelu(h);
-    }
-    public static long TorchPermute(long h, double d0, double d1)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_permute(h, (int)d0, (int)d1);
-    }
-    public static long TorchSlice(long h, double dim, double start, double end)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_slice(h, (int)dim, (int)start, (int)end);
-    }
-    public static long TorchConcat(long a, long b)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_concat(a, b);
-    }
-    public static long TorchStack(long a, long b)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_stack(a, b);
-    }
-    public static long TorchSplit(long h, double index, double n)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_split(h, (int)index, (int)n);
-    }
-    private static double[] TorchHandleToArray(long h)
-    {
-        if (h < 0) return Array.Empty<double>();
-        var arr = TorchToArray(h);
-        TorchFree(h);
-        return arr;
-    }
-    public static double[] TorchTopK(long h, double k)
-    {
-        TorchEnsureLoaded();
-        return TorchHandleToArray(MlNativeEngine.gmb_ml_tensor_topk(h, (int)k));
-    }
-    public static long TorchArgmax(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_tensor_argmax(h);
-    }
-    public static double[] TorchArgsort(long h)
-    {
-        TorchEnsureLoaded();
-        return TorchHandleToArray(MlNativeEngine.gmb_ml_tensor_argsort(h));
-    }
-    public static double[] TorchOneHot(double idx, double n)
-    {
-        TorchEnsureLoaded();
-        return TorchHandleToArray(MlNativeEngine.gmb_ml_tensor_onehot((int)idx, (int)n));
-    }
-    public static double[] TorchClip(long h, double lo, double hi)
-    {
-        TorchEnsureLoaded();
-        return TorchHandleToArray(MlNativeEngine.gmb_ml_tensor_clamp(h, lo, hi));
-    }
-    public static double[] TorchNormalize(long h)
-    {
-        TorchEnsureLoaded();
-        return TorchHandleToArray(MlNativeEngine.gmb_ml_tensor_normalize(h));
-    }
-    public static double[] TorchStandardize(long h)
-    {
-        TorchEnsureLoaded();
-        return TorchHandleToArray(MlNativeEngine.gmb_ml_tensor_standardize(h));
-    }
-    public static double TorchSimilarity(long a, long b, string metric)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_similarity(a, b, metric ?? "euclidean");
-    }
-    /* L7 Training: BLEU-4 + ROUGE-L nella variante GMBasic — STESSA formula e STESSA
-     * tokenizzazione del C (gmb_rag_eval.c: token [a-z0-9]+ lowercase, case-insensitive,
-     * singolo riferimento, niente smoothing, beta=1). Parita' di comportamento per
-     * costruzione; gli oracoli sono gli stessi del selfcheck C. */
-    public static double TorchBleu(string reference, string hypothesis)
-    {
-        var r = TorchBleuRougeTokens(reference);
-        var h = TorchBleuRougeTokens(hypothesis);
-        if (r.Count == 0 || h.Count == 0) return 0.0;
-        double logsum = 0.0;
-        for (int n = 1; n <= 4; n++)
-        {
-            int total = (h.Count >= n) ? h.Count - n + 1 : 0;
-            if (total == 0) return 0.0;
-            int clip = TorchNgramClipped(h, r, n);
-            if (clip == 0) return 0.0;
-            logsum += Math.Log((double)clip / total);
-        }
-        double bp = (h.Count >= r.Count) ? 1.0 : Math.Exp(1.0 - (double)r.Count / h.Count);
-        return bp * Math.Exp(logsum / 4.0);
-    }
-    public static double TorchRouge(string reference, string hypothesis)
-    {
-        var r = TorchBleuRougeTokens(reference);
-        var h = TorchBleuRougeTokens(hypothesis);
-        if (r.Count == 0 && h.Count == 0) return 1.0;
-        if (r.Count == 0 || h.Count == 0) return 0.0;
-        int lcs = TorchLcs(r, h);
-        double rl = (double)lcs / r.Count, pl = (double)lcs / h.Count;
-        return (rl + pl) > 0.0 ? 2.0 * rl * pl / (rl + pl) : 0.0;
-    }
-    private static List<string> TorchBleuRougeTokens(string? s)
-    {
-        // Identico a rge_is_word/rge_split_tokens in C: solo ASCII a-zA-Z0-9, lowercase.
-        var toks = new List<string>();
-        if (string.IsNullOrEmpty(s)) return toks;
-        int start = -1;
-        for (int i = 0; i <= s.Length; i++)
-        {
-            bool isWord = i < s.Length && ((s[i] >= 'a' && s[i] <= 'z') ||
-                (s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= '0' && s[i] <= '9'));
-            if (isWord && start < 0) start = i;
-            if (!isWord && start >= 0)
-            {
-                toks.Add(s.Substring(start, i - start).ToLowerInvariant());
-                start = -1;
-            }
-        }
-        return toks;
-    }
-    private static int TorchNgramClipped(List<string> hyp, List<string> rf, int n)
-    {
-        int th = (hyp.Count >= n) ? hyp.Count - n + 1 : 0;
-        int tr = (rf.Count >= n) ? rf.Count - n + 1 : 0;
-        if (th == 0 || tr == 0) return 0;
-        var used = new bool[tr];
-        int match = 0;
-        for (int i = 0; i < th; i++)
-            for (int r = 0; r < tr; r++)
-            {
-                if (used[r]) continue;
-                bool eq = true;
-                for (int k = 0; k < n; k++)
-                    if (!string.Equals(hyp[i + k], rf[r + k], StringComparison.Ordinal)) { eq = false; break; }
-                if (eq) { used[r] = true; match++; break; }
-            }
-        return match;
-    }
-    private static int TorchLcs(List<string> a, List<string> b)
-    {
-        var prev = new int[b.Count + 1];
-        var cur = new int[b.Count + 1];
-        for (int i = 1; i <= a.Count; i++)
-        {
-            for (int j = 1; j <= b.Count; j++)
-                cur[j] = string.Equals(a[i - 1], b[j - 1], StringComparison.Ordinal)
-                    ? prev[j - 1] + 1 : Math.Max(prev[j], cur[j - 1]);
-            var tmp = prev; prev = cur; cur = tmp;
-        }
-        return prev[b.Count];
-    }
-    private static string TorchCString(int rc, System.IntPtr buf)
-        => rc == 0 ? (System.Runtime.InteropServices.Marshal.PtrToStringUTF8(buf) ?? "") : "";
-    public static string TorchDtype(long h)
-    {
-        TorchEnsureLoaded();
-        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
-        try { return TorchCString(MlNativeEngine.gmb_ml_tensor_dtype(h, buf, 16), buf); }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
-    }
-    public static string TorchAvailable()
-    {
-        TorchEnsureLoaded();
-        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(64);
-        try { return TorchCString(MlNativeEngine.gmb_ml_available(buf, 64), buf); }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
-    }
-    public static string TorchDeviceOf(long h)
-    {
-        TorchEnsureLoaded();
-        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(16);
-        try { return TorchCString(MlNativeEngine.gmb_ml_tensor_device(h, buf, 16), buf); }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
-    }
-    public static long TorchModelSave(long h, string path)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_save(h, path ?? "");
-    }
-    /// <summary>Ricarica i pesi di un modello gia' creato con la stessa architettura
-    /// (formato flat di MODELSAVE). 0 ok, &lt;0 errore (handle/path non validi, numel diverso).</summary>
-    public static long TorchModelLoad(long h, string path)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_load(h, path ?? "");
-    }
-    public static long TorchModelReset(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_reset(h);
-    }
-    public static double TorchLossMse(long y, long yh)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_loss(y, yh, "mse");
-    }
-    public static double TorchLossCrossEntropy(long y, long yh)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_loss(y, yh, "crossentropy");
-    }
-    public static double TorchLossBinary(long y, long yh)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_loss(y, yh, "binary");
-    }
-    public static double TorchAccuracy(long y, long yh)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_accuracy(y, yh);
-    }
-    public static long TorchModelInput(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_input(h);
-    }
-    public static long TorchModelOutput(long h)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_output(h);
-    }
-    // model / training
-    public static long TorchModelCreate(string arch, string cfg)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_create(arch ?? "linear", cfg ?? "{}");
-    }
-    public static long TorchModelTrainStep(long m, long x, long y, string opt, string loss, double lr)
-        => MlNativeEngine.gmb_ml_model_train_step(m, x, y, opt ?? "adam", loss ?? "mse", lr);
-    /* L2: variante con opts JSON di training (scheduler|warmup_steps|decay_steps|accum_steps|
-     * clip_norm|resume_ckpt); null/vuoto = default (const, come sopra). */
-    public static long TorchModelTrainStepEx(long m, long x, long y, string opt, string loss, double lr, string? optsJson)
-        => MlNativeEngine.gmb_ml_model_train_step_ex(m, x, y, opt ?? "adam", loss ?? "mse", lr, optsJson ?? "{}");
-    /* L5 DPO/ORPO: un passo preference (mr<=0 = ORPO senza ref). Ritorna loss (>=0) o -1.0. */
-    public static double TorchModelDpoStep(long ms, long mr, long x, long c, long r, string? optsJson)
-        => MlNativeEngine.gmb_ml_model_dpo_step(ms, mr, x, c, r, optsJson ?? "{}");
-    public static double TorchModelDpoStep(long ms, long mr, long x, long c, long r)
-        => TorchModelDpoStep(ms, mr, x, c, r, "{}");
-    /* L6 pipeline dati testuale toy (char-level). */
-    public static long TorchTextEncode(string text)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_text_encode(text ?? "");
-    }
-    public static string TorchTextDecode(long h)
-    {
-        TorchEnsureLoaded();
-        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(65536);
-        try
-        {
-            if (MlNativeEngine.gmb_ml_text_decode(h, buf, 65536) != 0) return "";
-            return System.Runtime.InteropServices.Marshal.PtrToStringUTF8(buf) ?? "";
-        }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
-    }
-    public static long TorchDatasetLoad(string path, string? opts)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_dataset_load_text(path ?? "", opts ?? "{}");
-    }
-    public static long TorchDatasetLoad(string path)
-        => TorchDatasetLoad(path, "{}");
-    /* L9: export esplicito (formato flat = merge+save). */
-    public static long TorchModelExport(long h, string path, string? format)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_export(h, path ?? "", format ?? "flat");
-    }
-    public static long TorchModelExport(long h, string path)
-        => TorchModelExport(h, path, "flat");
-    /* L11: lettore imatrix → tensore [n_layer, 1] di energie medie per-layer. */
-    public static long TorchImatrixLoad(string path)
-    {
-        TorchEnsureLoaded();
-        const int Max = 4096;
-        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(Max * sizeof(double));
-        try
-        {
-            int n = MlNativeEngine.gmb_ml_imatrix_layer_energy(path ?? "", buf, Max);
-            if (n <= 0) return -1;
-            var arr = new double[n];
-            System.Runtime.InteropServices.Marshal.Copy(buf, arr, 0, n);
-            return MlNativeEngine.gmb_ml_tensor_from(n, 1, arr, MlNativeEngine.gmb_ml_active_device());
-        }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
-    }
-    /* L11: mappa energia→rank per-layer → tensore [n_layer, 1] di rank. */
-    public static long TorchImatrixRanks(string path, long minRank, long maxRank)
-    {
-        TorchEnsureLoaded();
-        const int Max = 4096;
-        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(Max * sizeof(int));
-        try
-        {
-            int n = MlNativeEngine.gmb_ml_imatrix_rank_map(path ?? "", (int)minRank, (int)maxRank, buf, Max);
-            if (n <= 0) return -1;
-            var arr = new double[n];
-            var tmp = new int[n];
-            System.Runtime.InteropServices.Marshal.Copy(buf, tmp, 0, n);
-            for (int i = 0; i < n; i++) arr[i] = (double)tmp[i];
-            return MlNativeEngine.gmb_ml_tensor_from(n, 1, arr, MlNativeEngine.gmb_ml_active_device());
-        }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
-    }
-    public static double TorchModelLoss(long m, long x, long y)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_loss(m, x, y);
-    }
-    public static long TorchModelForward(long m, long i)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_forward(m, i);
-    }
-    public static long TorchModelParameters(long m)
-    {
-        TorchEnsureLoaded();
-        return MlNativeEngine.gmb_ml_model_parameters(m);
-    }
-    public static string TorchModelState(long m)
-    {
-        TorchEnsureLoaded();
-        var buf = System.Runtime.InteropServices.Marshal.AllocHGlobal(512);
-        try
-        {
-            if (MlNativeEngine.gmb_ml_model_state(m, buf, 512) == 0)
-                return System.Runtime.InteropServices.Marshal.PtrToStringUTF8(buf) ?? "";
-            return "";
-        }
-        finally { System.Runtime.InteropServices.Marshal.FreeHGlobal(buf); }
-    }
-    public static long TorchModelFree(long m) { MlNativeEngine.gmb_ml_model_free(m); return 0; }
 
 
     /// <summary>Carica la lib ML (lazy) e, se non disponibile, solleva un errore BASIC
@@ -2697,7 +2169,6 @@ public static partial class IlRuntime
     public static string UrlEncode(string value) => CommonLib.WebEncoding.CoreUrlEncode(value ?? string.Empty);
     public static string JsEncode(string value) => CommonLib.WebEncoding.CoreJsEncode(value ?? string.Empty);
     // JWT: superficie RIMOSSA (lib `auth` via FFI, shared/libs/auth).
-    public static string HttpSafeFileName(string name) => CommonLib.Http.FileUpload.SecureFileName(name ?? "");
     public static string HttpDetectContentType(object? data) => CommonLib.Http.FileUpload.DetectContentType(CryptoBytes(data)) ?? "";
     public static string HttpSessionCreate(string user, string role)
     {
@@ -4567,35 +4038,12 @@ public static partial class IlRuntime
                 ? session.CurrentArea
                 : FindAreaByAlias(session, alias);
             var wa = session.GetWorkArea(area);
-            if (wa?.Driver is Basic.Databases.Rdd.IsamDriver idrv && idrv.Engine is { } eng)
+            if (wa?.Driver is Basic.Databases.Rdd.IsamDriver idrv && idrv.Engine is not null)
             {
-                var hdr = eng.Header;
-                var schema = eng.Schema ?? (wa.Meta != null && wa.Meta.TryGetValue("Schema", out var s) ? s as Basic.ISAM.Config.IsamSchema : null);
-                var fields = idrv.Fields ?? [];
-                var sb = new System.Text.StringBuilder();
-                sb.Append('{');
-                sb.Append("\"file\":\"").Append(eng.FilePath).Append('"');
-                sb.Append(",\"size_bytes\":").Append(eng.GetFileLength());
-                sb.Append(",\"format_version\":").Append(hdr.Version);
-                sb.Append(",\"type_name\":\"").Append(schema?.TypeName ?? "").Append('"');
-                sb.Append(",\"record_size\":").Append(hdr.RecordSize);
-                sb.Append(",\"active_records\":").Append(hdr.ActiveRecordCount);
-                sb.Append(",\"last_rec_number\":").Append(hdr.LastRecNumber);
-                sb.Append(",\"primary_key_root\":").Append(hdr.PrimaryKeyRootOffset);
-                sb.Append(",\"lob_heap_start\":").Append(hdr.LobHeapStartOffset);
-                sb.Append(",\"next_available_page\":").Append(hdr.NextAvailablePageOffset);
-                sb.Append(",\"free_list_head\":").Append(hdr.FreeListHeadOffset);
-                sb.Append(",\"page_free_list_head\":").Append(hdr.PageFreeListHeadOffset);
-                sb.Append(",\"schema_offset\":").Append(hdr.SchemaOffset);
-                sb.Append(",\"schema_length\":").Append(hdr.SchemaLength);
-                sb.Append(",\"secondary_indexes\":").Append(schema?.SecondaryKeys?.Count ?? 0);
-                sb.Append(",\"durability_mode\":\"").Append(eng.DurabilityMode).Append('"');
-                sb.Append(",\"locking_strategy\":\"").Append(eng.LockingStrategy).Append('"');
-                sb.Append(",\"field_names\":[");
-                sb.Append(string.Join(",", fields.Select(f => "\"" + f.Name + "\"")));
-                sb.Append(']');
-                sb.Append('}');
-                return sb.ToString();
+                // Il motore C produce lo STESSO JSON d'ispezione (header + schema) usato da
+                // VM/C e C99: niente più ricostruzione lato gestito.
+                var hInfo = IsamHandleFor(alias);
+                if (hInfo >= 0) return Current.Database.IsamInfoJson(hInfo);
             }
             // Fallback: DatabaseService (record count/record size/field names).
             var h = IsamHandleFor(alias);
@@ -4666,7 +4114,7 @@ public static partial class IlRuntime
             }
             Basic.ISAM.IsamExportImport.ImportDbf(
                 source, dest,
-                Basic.ISAM.IsamKeyExpressionEvaluator.Chain(null),
+                null,
                 string.IsNullOrEmpty(pkField) ? null : pkField,
                 (int)keyLength > 0 ? (int)keyLength : 16,
                 string.IsNullOrEmpty(typeName) ? null : typeName,
@@ -6143,10 +5591,10 @@ public static partial class IlRuntime
     /// DataSession condivisa (dedup per istanza: un engine può comparire su più alias/aree
     /// tramite JOIN/relazioni). Stesso pattern di PCodeProcessor.Helpers.GetOpenIsamEngines
     /// (motore di riferimento già corretto per BEGIN/COMMIT/ROLLBACK).</summary>
-    private static System.Collections.Generic.IEnumerable<Basic.ISAM.Engine> GetOpenIsamEngines()
+    private static System.Collections.Generic.IEnumerable<Basic.ISAM.NativeIsamEngine> GetOpenIsamEngines()
     {
         var session = Current.SqlDataSession;
-        var seen = new System.Collections.Generic.HashSet<Basic.ISAM.Engine>();
+        var seen = new System.Collections.Generic.HashSet<Basic.ISAM.NativeIsamEngine>();
         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
         {
             var engine = (session.GetWorkArea(a)?.Driver as Basic.Databases.Rdd.IsamDriver)?.Engine;
@@ -6354,8 +5802,9 @@ public static partial class IlRuntime
     public static void IsamSetFilter(object? condition, string? alias = null)
     {
         var h = IsamHandleFor(alias); if (h < 0) return;
-        var (ast, eval) = RuntimeFilterParser.CreateEvaluator(condition?.ToString());
-        try { Current.Database.IsamSetFilterExpr(h, ast, eval); } catch { }
+        // Motore C: il filtro è TESTO (come per PCode/VM-C/C99); il C lo ri-parsa per record
+        // e usa il proprio pushdown sugli indici. Niente AST/evaluator gestito.
+        try { Current.Database.IsamSetFilterText(h, condition?.ToString()); } catch { }
     }
     public static void IsamCreateIndex(string indexName, string keyExpression, double keyLength, string? alias = null)
     {
@@ -6827,6 +6276,10 @@ public static partial class IlRuntime
     /// copriva il namespace SPEED → "Handle file non valido".</summary>
     public static double SpeedEof(string? alias = null)
     {
+        // Stato del cursore dal MOTORE (libgmb_db): lo specchio gestito `_eof` non è
+        // aggiornato dalle syscall PCode che parlano direttamente con il C.
+        var drv = SpeedDriverForArea(alias);
+        if (drv is not null) { try { return drv.EngineEof() ? -1.0 : 0.0; } catch { return 0.0; } }
         var h = SpeedHandleFor(alias);
         if (h < 0) return 0.0;
         try { return Current.Database.SpeedEof(h) ? -1.0 : 0.0; } catch { return 0.0; }
@@ -6863,10 +6316,37 @@ public static partial class IlRuntime
         var h = SpeedHandleFor(alias); if (h < 0) return;
         Current.Database.SpeedDelete(h, key);
     }
-    public static void SpeedSeek(string key, string? alias = null)
+    /// <summary>`SPEED DELETE alias, recordUDT`: la chiave e' il campo dichiarato in
+    /// `SPEED USE ... INDEXED BY <campo>`, NON il PRIMO campo del TYPE. Il record arriva
+    /// posizionale e il nome della chiave si risolve a runtime dallo schema del driver
+    /// (stessa fonte di SpeedDriver.Append): prima EmitSpeedKeyArg(SpeedDeleteStmt)
+    /// emetteva il primo campo, quindi con TYPE {Nome, ID} INDEXED BY ID la DELETE
+    /// cercava la chiave "alfa" e non cancellava nulla (IL divergeva da PCode/VM-C/C99).</summary>
+    public static void SpeedDeleteRecord(object?[] values, string? alias = null)
+    {
+        var drv = SpeedDriverForArea(alias); if (drv is null) return;
+        var h = SpeedHandleFor(alias); if (h < 0) return;
+        var pkName = drv.PrimaryKeyField;
+        object? pk = null;
+        if (!string.IsNullOrEmpty(pkName) && drv.Fields is { } fs)
+        {
+            for (var i = 0; i < fs.Length; i++)
+                if (string.Equals(fs[i].Name, pkName, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (values is not null && i < values.Length) pk = values[i];
+                    break;
+                }
+        }
+        if (pk is null && values is { Length: > 0 }) pk = values[0];
+        if (pk is null) return;
+        var key = Convert.ToString(pk, System.Globalization.CultureInfo.InvariantCulture);
+        if (string.IsNullOrEmpty(key)) return;
+        Current.Database.SpeedDelete(h, key);
+    }
+    public static void SpeedSeek(string key, string? alias = null, string? indexName = null)
     {
         var h = SpeedHandleFor(alias); if (h < 0) return;
-        Current.Database.SpeedSeek(h, key);
+        Current.Database.SpeedSeek(h, key, indexName);
     }
 
     /// <summary>
@@ -6954,226 +6434,178 @@ public static partial class IlRuntime
     // motore) esisteva ancora lato compilatore/IlRuntime.
     // ================================================================
 
-    /// <summary>Cache dei piani di query compilati (P-Code), per testo espressione GIÀ
-    /// appiattito (Alias__Campo) — una query SPEED valuta la STESSA espressione su
-    /// centinaia/migliaia di righe, non ha senso ricompilare a ogni riga.</summary>
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DbExprPCodeEvaluator?> _speedQueryExprCache = new();
-
-    /// <summary>Definizione (alias FROM sorgente + piano JSON) delle VIEW create in questa
-    /// esecuzione — serve a REFRESH VIEW (ri-esegue la STESSA query) e DROP VIEW (deve
-    /// risalire al Database che la contiene, non c'è un FROM esplicito in quella sintassi).
-    /// Vive solo per la durata del programma, non persiste fra esecuzioni (le viste SPEED
-    /// sono tabelle fisiche nel database, ma la loro DEFINIZIONE di query è un concetto BASIC,
-    /// non salvato dal motore).</summary>
+    /// <summary>Definizione (alias FROM sorgente + piano JSON del compilatore) delle VIEW
+    /// create in questa esecuzione: serve a REFRESH VIEW (ri-esegue la STESSA query) e DROP
+    /// VIEW (deve risalire al Database che la contiene, non c'è un FROM esplicito in quella
+    /// sintassi). La vista è una tabella FISICA nel database; la definizione di query è un
+    /// concetto del programma BASIC.</summary>
     private static readonly System.Collections.Generic.Dictionary<string, (string FromAlias, string PlanJson)> _speedViewDefs = new(System.StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Valuta una singola espressione di query (proiezione SELECT, WHERE, condizione JOIN,
-    /// GROUP BY, HAVING, ORDER BY) contro una riga risultato. Le funzioni di aggregazione
-    /// (COUNT/SUM/AVG/MIN/MAX) vengono spacchettate qui: Database.ExecuteGroupByAndHavingPhase
-    /// richiama l'evaluator con l'espressione INTERA (es. "SUM(Ordini.Importo)") per OGNI riga
-    /// del gruppo e si aspetta il valore GREZZO del singolo campo — è Database.Aggregate (nel
-    /// motore) a sommare/contare i valori raccolti, non l'evaluator. COUNT(*) ritorna una
-    /// sentinella 1 per riga (Aggregate poi fa Count sulla lista, non Sum).
+    /// Converte il piano costruito a compile-time (`IlProgramCompiler.BuildSpeedQueryPlanJson`,
+    /// forma `{Fields,FromAlias,JoinAlias,JoinCondition,Where,GroupBy,Having,OrderBy,DestFields,DestTypes}`)
+    /// nel piano del MOTORE C (`gmb_speed_query.c`), l'unico che esegue le query SPEED su
+    /// tutte e quattro le gambe. I testi delle espressioni sono già quelli definitivi
+    /// (qualificati con l'alias, senza `#SymbolId`), quindi la conversione è solo di forma.
     /// </summary>
-    private static object? EvaluateSpeedQueryExpr(string exprText, System.Collections.Generic.Dictionary<string, object?> row, string[] knownAliases)
+    private static string SpeedPlanToC(System.Text.Json.JsonElement root)
     {
-        var trimmed = exprText.Trim();
-        var parenIdx = trimmed.IndexOf('(');
-        if (parenIdx > 0 && trimmed.EndsWith(')'))
+        var plan = new Basic.Databases.Speed.SpeedQueryPlan.Builder
         {
-            var func = trimmed[..parenIdx].Trim().ToUpperInvariant();
-            if (func is "COUNT" or "SUM" or "AVG" or "MIN" or "MAX")
-            {
-                var inner = trimmed[(parenIdx + 1)..^1].Trim();
-                if (func == "COUNT" && inner == "*") return 1L;
-                return EvaluateSpeedFlatExpr(inner, row, knownAliases);
-            }
+            From = root.TryGetProperty("FromAlias", out var fa) ? fa.GetString() ?? "" : "",
+        };
+        if (root.TryGetProperty("JoinAlias", out var ja) && ja.GetString() is { Length: > 0 } joinAlias)
+        {
+            plan.Join = joinAlias;
+            plan.JoinCondition = root.TryGetProperty("JoinCondition", out var jc) ? jc.GetString() ?? "" : "";
         }
-        return EvaluateSpeedFlatExpr(trimmed, row, knownAliases);
+        if (root.TryGetProperty("Where", out var we)) plan.Where = we.GetString() ?? "";
+        if (root.TryGetProperty("Having", out var he)) plan.Having = he.GetString() ?? "";
+        if (root.TryGetProperty("GroupBy", out var gb) && gb.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var g in gb.EnumerateArray()) plan.Group(g.GetString() ?? "");
+        if (root.TryGetProperty("OrderBy", out var ob) && ob.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var o in ob.EnumerateArray())
+                plan.Order(o.GetProperty("Expr").GetString() ?? "",
+                           o.TryGetProperty("Desc", out var d) && d.ValueKind == System.Text.Json.JsonValueKind.True);
+        if (root.TryGetProperty("Fields", out var fields) && fields.ValueKind == System.Text.Json.JsonValueKind.Array)
+            foreach (var f in fields.EnumerateArray())
+                plan.Select(f.GetProperty("Expr").GetString() ?? "", f.GetProperty("Alias").GetString() ?? "");
+        return plan.ToJson();
     }
 
     /// <summary>
-    /// Il contesto riga di Database.ExecuteQuery usa SEMPRE chiavi qualificate "Alias.Campo"
-    /// (QualifyRow), anche per una singola tabella senza JOIN — ma "Alias.Campo" non è
-    /// un'espressione BASIC valida per il parser P-Code (il punto è l'operatore di chiamata
-    /// namespace-qualificata, "Alias" non è un namespace reale). Si appiattisce sia il testo
-    /// dell'espressione ("Alias.Campo" → "Alias__Campo", solo per gli alias NOTI di questa
-    /// query) sia le chiavi del contesto riga, poi si compila/valuta il tutto in forma piatta.
+    /// `SPEED SELECT ... INTO arr() OF Type FROM ... [JOIN ...] [WHERE ...] [GROUP BY ...]
+    /// [HAVING ...] [ORDER BY ...]`: esegue il piano sul MOTORE C (`gmb_db_speed_select`,
+    /// lo stesso di VM/C e C99Native) e riporta le righe nell'ordine dei campi del TYPE di
+    /// destinazione — il compilatore (`EmitCopyObjectArrayArrayToUdtArrayTarget`) copia
+    /// ciascuna riga posizionalmente nello struct UDT, quindi i valori vanno riportati ai
+    /// tipi CLR del TYPE (`long` per LONG, `decimal` per CURRENCY, `bool` per BIT, …).
     /// </summary>
-    private static object? EvaluateSpeedFlatExpr(string exprText, System.Collections.Generic.Dictionary<string, object?> row, string[] knownAliases)
-    {
-        var flatExpr = exprText;
-        foreach (var alias in knownAliases)
-            flatExpr = flatExpr.Replace(alias + ".", alias + "__", StringComparison.Ordinal);
-        var compiled = _speedQueryExprCache.GetOrAdd(flatExpr, DbExprPCodeEvaluator.TryCompile);
-        if (compiled is null) return null;
-        var flatRow = new System.Collections.Generic.Dictionary<string, object?>(System.StringComparer.OrdinalIgnoreCase);
-        foreach (var kv in row)
-        {
-            // I campi STRING * N (lunghezza fissa) arrivano dal marshaller SPEED riempiti di
-            // spazi a destra fino a N — un confronto `Citta = "Roma"` contro il valore grezzo
-            // "Roma                          " fallisce sempre (0/false). QueryOptimizer.
-            // RowMatchesEqualities (usato dal percorso indice) fa già TrimEnd() per lo stesso
-            // motivo; qui serve lo stesso trattamento per il percorso generico (WHERE/HAVING/
-            // JOIN via evaluator, non tramite indice).
-            var value = kv.Value is string s ? s.TrimEnd() : kv.Value;
-            flatRow[kv.Key] = value;
-            var dot = kv.Key.IndexOf('.');
-            if (dot > 0) flatRow[kv.Key[..dot] + "__" + kv.Key[(dot + 1)..]] = value;
-        }
-        return compiled.Evaluate(flatRow);
-    }
-
-    /// <summary>Isola "Alias.Campo = AltroAlias.Campo" (unica forma di condizione JOIN
-    /// supportata dal motore, vedi QueryOptimizer.ResolveJoinIndex/Database.ExecuteJoinPhase)
-    /// nel lato sinistro (espressione da valutare sulla riga SINISTRA già qualificata) e nel
-    /// nome campo destro (usato per trovare l'indice sulla tabella JOIN). Null se la
-    /// condizione non è un'uguaglianza a due termini con l'alias JOIN da un lato.</summary>
-    private static (string LeftKeyExpr, string RightFieldName)? SplitSpeedJoinCondition(string condition, string joinAlias)
-    {
-        var text = condition.Trim();
-        if (text.StartsWith('(') && text.EndsWith(')')) text = text[1..^1].Trim();
-        var eqIdx = text.IndexOf('=');
-        if (eqIdx < 0) return null;
-        var left = text[..eqIdx].Trim();
-        var right = text[(eqIdx + 1)..].Trim();
-        var prefix = joinAlias + ".";
-        if (right.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) return (left, right[prefix.Length..]);
-        if (left.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase)) return (right, left[prefix.Length..]);
-        return null;
-    }
-
-    /// <summary>Deserializza il piano JSON costruito a compile-time
-    /// (IlProgramCompiler.BuildSpeedQueryPlanJson) in un Basic.Databases.Speed.QueryPlan
-    /// pronto per Database.ExecuteQuery/RefreshView. `tableNameForAlias` risolve un alias SPEED
-    /// (nome runtime, usato per gli handle) al nome REALE della tabella nel manifest (possono
-    /// differire, vedi IDatabaseService.SpeedGetTableNameFor).</summary>
-    private static (Basic.Databases.Speed.QueryPlan? Plan, string[] DestFields, string? JoinAlias) ParseSpeedQueryPlanJson(
-        string planJson, System.Func<string, string?> tableNameForAlias)
-    {
-        var doc = System.Text.Json.JsonDocument.Parse(planJson);
-        var root = doc.RootElement;
-        var fromAlias = root.GetProperty("FromAlias").GetString() ?? "";
-        var fromTable = tableNameForAlias(fromAlias) ?? fromAlias;
-
-        var projections = new System.Collections.Generic.List<Basic.Databases.Speed.QueryProjection>();
-        if (root.TryGetProperty("Fields", out var fieldsEl))
-            foreach (var f in fieldsEl.EnumerateArray())
-                projections.Add(new Basic.Databases.Speed.QueryProjection(
-                    f.GetProperty("Expr").GetString() ?? "", f.GetProperty("Alias").GetString() ?? ""));
-
-        Basic.Databases.Speed.QueryJoin? join = null;
-        string? joinAlias = null;
-        if (root.TryGetProperty("JoinAlias", out var jaEl))
-        {
-            joinAlias = jaEl.GetString();
-            var joinCondition = root.TryGetProperty("JoinCondition", out var jcEl) ? jcEl.GetString() ?? "" : "";
-            if (joinAlias is not null && SplitSpeedJoinCondition(joinCondition, joinAlias) is { } split)
-            {
-                var joinTable = tableNameForAlias(joinAlias) ?? joinAlias;
-                join = new Basic.Databases.Speed.QueryJoin(
-                    new Basic.Databases.Speed.QuerySource(joinTable, joinAlias), split.LeftKeyExpr, split.RightFieldName);
-            }
-        }
-
-        var where = root.TryGetProperty("Where", out var whereEl) ? whereEl.GetString() : null;
-        System.Collections.Immutable.ImmutableArray<string>? groupBy = null;
-        if (root.TryGetProperty("GroupBy", out var gbEl))
-            groupBy = [.. gbEl.EnumerateArray().Select(g => g.GetString() ?? "")];
-        var having = root.TryGetProperty("Having", out var havEl) ? havEl.GetString() : null;
-        System.Collections.Immutable.ImmutableArray<Basic.Databases.Speed.QueryOrderBy>? orderBy = null;
-        if (root.TryGetProperty("OrderBy", out var obEl))
-            orderBy = [.. obEl.EnumerateArray().Select(o =>
-                new Basic.Databases.Speed.QueryOrderBy(o.GetProperty("Expr").GetString() ?? "", o.GetProperty("Desc").GetBoolean()))];
-
-        var destFields = root.TryGetProperty("DestFields", out var dfEl)
-            ? dfEl.EnumerateArray().Select(d => d.GetString() ?? "").ToArray()
-            : [];
-
-        var plan = new Basic.Databases.Speed.QueryPlan(
-            [.. projections], "", "",
-            new Basic.Databases.Speed.QuerySource(fromTable, fromAlias),
-            join, where, groupBy, having, orderBy);
-
-        return (plan, destFields, joinAlias);
-    }
-
-    /// <summary>`SPEED SELECT ... INTO arr() OF Type FROM ... [JOIN ...] [WHERE ...] [GROUP BY
-    /// ...] [HAVING ...] [ORDER BY ...]`: prima un no-op incondizionato. Ritorna le righe
-    /// risultato GIÀ riordinate secondo DestFields (l'ordine dei campi del TYPE di
-    /// destinazione) — il compilatore (EmitCopyObjectArrayArrayToUdtArrayTarget) copia
-    /// ciascuna riga posizionalmente nello struct UDT di destinazione, stesso schema di
-    /// EmitCopyObjectArrayToTarget per un singolo record.</summary>
     public static object?[][] SpeedSelect(string planJson)
     {
-        string? TableNameFor(string alias)
+        System.Text.Json.JsonDocument doc;
+        try { doc = System.Text.Json.JsonDocument.Parse(planJson); } catch { return []; }
+        using (doc)
         {
-            var h = SpeedHandleFor(alias);
-            return h < 0 ? null : Current.Database.SpeedGetTableNameFor(h);
+            var root = doc.RootElement;
+            var fromAlias = root.TryGetProperty("FromAlias", out var fa) ? fa.GetString() ?? "" : "";
+            var destFields = root.TryGetProperty("DestFields", out var df) && df.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? df.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+                : [];
+            var destTypes = root.TryGetProperty("DestTypes", out var dt) && dt.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? dt.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+                : [];
+            var h = SpeedHandleFor(fromAlias);
+            if (h < 0) return [];
+            var db = Current.Database.SpeedGetDatabaseFor(h);
+            if (db is null) return [];
+
+            List<System.Collections.Generic.Dictionary<string, object?>> rows;
+            try { rows = db.SelectJson(SpeedPlanToC(root)); } catch { return []; }
+
+            return SpeedRowsToArrays(rows, destFields, destTypes);
         }
+    }
 
-        var (plan, destFields, joinAlias) = ParseSpeedQueryPlanJson(planJson, TableNameFor);
-        if (plan is null) return [];
-        var fromHandle = SpeedHandleFor(plan.FromSource.Alias);
-        if (fromHandle < 0) return [];
-        var db = Current.Database.SpeedGetDatabaseFor(fromHandle);
-        if (db is null) return [];
+    /// <summary>Codice tipo del compilatore (`IsamTypeCode`) → DataType del linguaggio.</summary>
+    private static Basic.DataType? SpeedTypeFromCode(string code) => code switch
+    {
+        "STRING" => new Basic.StringType(),
+        "LONG" => new Basic.LongType(),
+        "INTEGER" => new Basic.IntegerType(),
+        "DOUBLE" => new Basic.DoubleType(),
+        "SINGLE" => new Basic.SingleType(),
+        "CURRENCY" => new Basic.CurrencyType(),
+        "BIT" => new Basic.BitType(),
+        "BYTE" => new Basic.ByteType(),
+        "SBYTE" => new Basic.SByteType(),
+        "ULONG" => new Basic.ULongType(),
+        "UINTEGER" => new Basic.UIntegerType(),
+        "QUAD" => new Basic.QuadType(),
+        "UQUAD" => new Basic.UQuadType(),
+        "DATE" => new Basic.DateType(),
+        "DATETIME" => new Basic.DateTimeType(),
+        "JSON" => new Basic.JsonType(),
+        _ => null,
+    };
 
-        var knownAliases = joinAlias is null ? [plan.FromSource.Alias] : new[] { plan.FromSource.Alias, joinAlias };
-        Basic.Databases.Speed.ExpressionEvaluator evaluator = (expr, row) => EvaluateSpeedQueryExpr(expr, row, knownAliases);
+    /// <summary>`SPEED CREATE VIEW viewName OF Type AS SELECT ...`: il motore C crea e
+    /// POPOLA la tabella fisica della vista eseguendo il piano di query
+    /// (`gmb_db_speed_create_view`) — stessa implementazione di VM/C e C99Native.</summary>
+    public static object?[][] SpeedCreateView(string fromAlias, string viewName, string schemaJson, string planJson)
+    {
+        var h = SpeedHandleFor(fromAlias); if (h < 0) return [];
+        var db = Current.Database.SpeedGetDatabaseFor(h); if (db is null) return [];
+        _speedViewDefs[viewName] = (fromAlias, planJson);
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(planJson);
+            var cPlan = SpeedPlanToC(doc.RootElement);
+            db.CreateView(viewName, cPlan);
+            // Righe per la clausola INTO della SELECT interna (come PCode e VM/C).
+            var destFields = doc.RootElement.TryGetProperty("DestFields", out var df)
+                && df.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? df.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+                : [];
+            var destTypes = doc.RootElement.TryGetProperty("DestTypes", out var dt)
+                && dt.ValueKind == System.Text.Json.JsonValueKind.Array
+                ? dt.EnumerateArray().Select(e => e.GetString() ?? "").ToArray()
+                : [];
+            return SpeedRowsToArrays(db.SelectJson(cPlan), destFields, destTypes);
+        }
+        catch { return []; }
+    }
 
-        List<System.Collections.Generic.Dictionary<string, object?>> rows;
-        try { rows = db.ExecuteQuery(plan, evaluator); } catch { return []; }
+    /// <summary>Righe (nome→valore) → `object?[][]` nell'ordine/tipo dei campi di destinazione.</summary>
+    /// <summary>Valore di DEFAULT per un campo della destinazione non presente nella riga
+    /// (es. `SELECT ID, Nome INTO arr() OF Tipo` con Tipo che ha anche altri campi). Serve a
+    /// NON passare null alla copia IL: `Unbox_Any` su null lanciava NullReferenceException,
+    /// quindi selezionare un sottoinsieme dei campi del TYPE faceva abortire il programma.</summary>
+    private static object DefaultFor(Basic.DataType type) => type switch
+    {
+        StringType => "",
+        JsonType => "",
+        BitType => false,
+        CurrencyType => 0m,
+        SingleType => 0f,
+        DoubleType => 0.0,
+        DateType => DateOnly.MinValue,
+        DateTimeType => DateTime.MinValue,
+        TimeSpanType => TimeSpan.Zero,
+        _ => 0,
+    };
 
+    private static object?[][] SpeedRowsToArrays(
+        List<System.Collections.Generic.Dictionary<string, object?>> rows,
+        string[] destFields, string[] destTypes)
+    {
         var result = new object?[rows.Count][];
         for (var i = 0; i < rows.Count; i++)
         {
             var arr = new object?[destFields.Length];
             for (var j = 0; j < destFields.Length; j++)
-                arr[j] = rows[i].TryGetValue(destFields[j], out var v) ? v : null;
+            {
+                var type = SpeedTypeFromCode(j < destTypes.Length ? destTypes[j] : "");
+                if (!rows[i].TryGetValue(destFields[j], out var v) || v is null)
+                {
+                    arr[j] = type is null ? null : DefaultFor(type);
+                    continue;
+                }
+                arr[j] = type is null ? v : Basic.Databases.Speed.SpeedRecordJson.Coerce(v, type);
+            }
             result[i] = arr;
         }
         return result;
     }
 
-    /// <summary>`SPEED CREATE VIEW viewName OF Type AS SELECT ...`: prima un no-op
-    /// incondizionato. Crea la tabella fisica della vista (schema derivato dal TYPE di
-    /// destinazione, risolto a compile-time — vedi IlProgramCompiler.BuildSpeedQueryPlanJson/
-    /// BuildIsamSchemaJson) e la popola subito eseguendo la query una prima volta.</summary>
-    public static void SpeedCreateView(string fromAlias, string viewName, string schemaJson, string planJson)
-    {
-        var h = SpeedHandleFor(fromAlias); if (h < 0) return;
-        if (!Current.Database.SpeedCreateViewTable(h, viewName, schemaJson)) return;
-        _speedViewDefs[viewName] = (fromAlias, planJson);
-        RefreshSpeedViewTable(viewName, fromAlias, planJson);
-    }
-
-    /// <summary>`SPEED REFRESH VIEW viewName`: prima un no-op incondizionato. Ri-esegue la
-    /// STESSA query della CREATE VIEW (cache in-process, vedi _speedViewDefs) e ripopola la
-    /// tabella della vista.</summary>
+    /// <summary>`SPEED REFRESH VIEW viewName`: il motore C ricalcola la vista dal piano
+    /// salvato alla CREATE (cache in-process, vedi `_speedViewDefs`).</summary>
     public static void SpeedRefreshView(string viewName)
     {
         if (!_speedViewDefs.TryGetValue(viewName, out var def)) return;
-        RefreshSpeedViewTable(viewName, def.FromAlias, def.PlanJson);
-    }
-
-    private static void RefreshSpeedViewTable(string viewName, string fromAlias, string planJson)
-    {
-        string? TableNameFor(string alias)
-        {
-            var ah = SpeedHandleFor(alias);
-            return ah < 0 ? null : Current.Database.SpeedGetTableNameFor(ah);
-        }
-
-        var (plan, _, joinAlias) = ParseSpeedQueryPlanJson(planJson, TableNameFor);
-        if (plan is null) return;
-        var h = SpeedHandleFor(fromAlias); if (h < 0) return;
+        var h = SpeedHandleFor(def.FromAlias); if (h < 0) return;
         var db = Current.Database.SpeedGetDatabaseFor(h); if (db is null) return;
-
-        var knownAliases = joinAlias is null ? new[] { fromAlias } : new[] { fromAlias, joinAlias };
-        Basic.Databases.Speed.ExpressionEvaluator evaluator = (expr, row) => EvaluateSpeedQueryExpr(expr, row, knownAliases);
-        try { db.RefreshView(viewName, plan, evaluator); } catch { }
+        try { db.RefreshView(viewName); } catch { }
     }
 
     /// <summary>`SPEED DROP VIEW viewName`: prima un no-op incondizionato.</summary>
@@ -7194,6 +6626,14 @@ public static partial class IlRuntime
 
     private static long LedgerHandleFor(string? alias)
     {
+        /* Handle NUMERICO (i comandi lo passano come stringa del valore, es. "1"):
+         * il motore C lo riconosce direttamente, senza il registro _ledgerHandles
+         * popolato da LEDGER.OPEN (che ora è FFI). */
+        if (!string.IsNullOrEmpty(alias)
+            && long.TryParse(alias, System.Globalization.NumberStyles.Integer,
+                             System.Globalization.CultureInfo.InvariantCulture, out var numeric)
+            && numeric > 0)
+            return numeric;
         if (alias != null && _ledgerHandles.TryGetValue(alias, out var h)) return h;
         if (_ledgerCurrentAlias.Length > 0 && _ledgerHandles.TryGetValue(_ledgerCurrentAlias, out var ch)) return ch;
         return _ledgerHandles.Count > 0 ? _ledgerHandles.Values.First() : -1;
@@ -7215,7 +6655,10 @@ public static partial class IlRuntime
     }
     public static double LedgerAdd(string category, object?[] values, string? alias = null)
     {
-        var h = LedgerHandleFor(alias); if (h < 0) return 0.0;
+        /* Il primo argomento è l'ALIAS/HANDLE del comando (`LEDGER ADD h ...`): il
+         * compilatore lo passa qui e lascia `alias` null. Usarlo anche per il
+         * LedgerHandleFor, così un handle numerico è risolto direttamente (OPEN FFI). */
+        var h = LedgerHandleFor(alias ?? category); if (h < 0) return 0.0;
         return Current.Database.LedgerAppend(h, category, (object[])values ?? Array.Empty<object>());
     }
     public static double LedgerCount(string? alias = null)
@@ -10403,20 +9846,6 @@ public static double TextWidth(string s)
         if (k >= 0) return raw[(k + 4)..].TrimEnd('\n', '\r');
         return raw.TrimEnd('\n', '\r');
     }
-    /// <summary>ASR.TRANSCRIBE(model, wav[, outPath]): trascrizione speech-to-text (engine ASR nativo C).</summary>
-    /// <summary>ASR.RECOGNIZE(model, wav[, outPath]): trascrizione; se il motore C FALLISCE
-    /// solleva ERR 5 "ASR.RECOGNIZE: trascrizione fallita", catturabile con ON ERROR/TRY.
-    /// Prima tornava "" in silenzio (il P/Invoke appiattiva il NULL su stringa vuota), quindi
-    /// nessuna gamba gestita poteva accorgersene. Stesso codice d'errore delle gambe C e di
-    /// `IlRuntime.Ffi` per una chiamata nativa fallita.</summary>
-    public static string AsrTranscribe(string model, string wav, string outPath, int line)
-    {
-        var s = Basic.Providers.LlmModelNative.AsrTranscribeOrNull(model ?? "", wav ?? "", outPath ?? "");
-        if (s == null)
-            throw new BasicException(ErrorCode.IllegalFunctionCall, new SourcePosition(-1, line, 0),
-                                     "ASR.RECOGNIZE: trascrizione fallita");
-        return s;
-    }
     public static string LlmCompile(string model, string output)
     {
         // Via la variante _to (stesso percorso di LLM TENSOR COMPILE): l output resta nel canale
@@ -11497,167 +10926,47 @@ public static double TextWidth(string s)
 
     // AI.EMBED è dichiarato ArrayType(SingleType()) → Single[] (float[]): ritornare double[]
     // causava "Unable to cast object of type 'System.Double[]' to type 'System.Single[]'".
+    //
+    // MOTORE: runtime C condiviso (`libgmb_runtime_core`) tramite `NativeVectorRuntime`. È la
+    // stessa istanza vista da `AI.*` via FFI (shared/include/ai.inc → libgmb_bsp) e dal VM/C:
+    // un solo provider/RAG, un solo DB `:memory:`. Prima questi metodi usavano
+    // `AiVectorRuntime` (SQLite managed) e il comando `AI RAG INDEX META` + la funzione
+    // `AI.SEARCH` lavoravano su due database diversi.
     public static float[] AiVectorEmbed(string text, double dims)
-        => Basic.AI.Rag.AiVectorRuntime.Embed(text, (int)dims);
+        => Basic.AI.Rag.NativeVectorRuntime.Embed(text, (int)dims);
     public static double AiVectorEnsureCollection(string db, string coll, double dims)
-    => AiVectorEnsureCollection(db, coll, dims, null);
+        => AiVectorEnsureCollection(db, coll, dims, null);
     public static double AiVectorEnsureCollection(string db, string coll, double dims, string? format)
-    { try { return Basic.AI.Rag.AiVectorRuntime.EnsureCollection(db, coll, (int)dims, format); } catch { return -1.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.EnsureCollection(db, coll, (int)dims, format);
     public static long AiVectorIndexText(string db, string coll, string sourceId, string text)
-    { try { return (long)Basic.AI.Rag.AiVectorRuntime.IndexText(db, coll, sourceId, text); } catch { return -1; } }
+        => Basic.AI.Rag.NativeVectorRuntime.IndexText(db, coll, sourceId, text);
     public static long AiVectorIndexMeta(string db, string coll, string sourceId, string text, string? metadata)
-    { try { return (long)Basic.AI.Rag.AiVectorRuntime.IndexTextWithMetadata(db, coll, sourceId, text, metadata); } catch { return -1; } }
+        => Basic.AI.Rag.NativeVectorRuntime.IndexMeta(db, coll, sourceId, text, metadata);
     public static double AiVectorRemoveSource(string db, string coll, string sourceId)
-    { try { Basic.AI.Rag.AiVectorRuntime.RemoveSource(db, coll, sourceId); return 1.0; } catch { return -1.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.RemoveSource(db, coll, sourceId);
     public static double AiVectorPurgeDeprecated(string db, string coll)
-    { try { return Basic.AI.Rag.AiVectorRuntime.PurgeDeprecated(db, coll); } catch { return 0.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.PurgeDeprecated(db, coll);
     public static long AiVectorCountEmbeddings(string db, string coll)
-    { try { return Basic.AI.Rag.AiVectorRuntime.CountEmbeddings(db, coll); } catch { return 0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.CountEmbeddings(db, coll);
     public static string AiVectorSearch(string db, string coll, string query, double topK, double hybrid, string? filterJson,
         double reranker = 1, double minEvidence = double.NaN, double explain = 0)
-    {
-        // Senza provider embedding attivo (es. sample admin) la ricerca dà lista vuota "[]" come
-        // il PCode (VECTORDB_SEARCH catch -> "[]"); prima l'eccezione propagava e interrompeva
-        // la gamba IL (VectorDbAdmin.bas).
-        try
-        {
-            var rk = Basic.AI.Rag.AiVectorRuntime.RerankerFor(reranker);
-            return Basic.AI.Rag.AiVectorRuntime.SearchJson(db, coll, query, (int)topK, hybrid != 0, filterJson,
-                reranker: rk, rerankEvidenceMin: minEvidence, explain: explain != 0, rerankEnabled: reranker != 0) ?? "[]";
-        }
-        catch { return "[]"; }
-    }
+        => Basic.AI.Rag.NativeVectorRuntime.SearchJson(db, coll, query, (int)topK, hybrid != 0, filterJson,
+            reranker, minEvidence, explain != 0);
     public static string AiVectorRagContext(string db, string coll, string query, double topK,
         double reranker = 1, double minEvidence = double.NaN)
-    {
-        var rk = Basic.AI.Rag.AiVectorRuntime.RerankerFor(reranker);
-        return Basic.AI.Rag.AiVectorRuntime.RagContext(db, coll, query, (int)topK,
-            reranker: rk, rerankEvidenceMin: minEvidence, rerankEnabled: reranker != 0);
-    }
+        => Basic.AI.Rag.NativeVectorRuntime.RagContext(db, coll, query, (int)topK, reranker, minEvidence);
     public static string AiVectorAsk(string db, string coll, string question, double topK,
         double reranker = 1, double minEvidence = double.NaN)
-    {
-        var rk = Basic.AI.Rag.AiVectorRuntime.RerankerFor(reranker);
-        return Basic.AI.Rag.AiVectorRuntime.Ask(db, coll, question, (int)topK,
-            reranker: rk, rerankEvidenceMin: minEvidence, rerankEnabled: reranker != 0);
-    }
-    public static double AiVectorLoadDocuments(string db, string coll, string path, string? glob, string? loader)
-    { try { return Basic.AI.Rag.AiVectorRuntime.LoadDocuments(db, coll, path, glob, loader); } catch { return -1.0; } }
+        => Basic.AI.Rag.NativeVectorRuntime.Ask(db, coll, question, (int)topK, reranker, minEvidence);
+    public static double AiVectorLoadDocuments(string db, string coll, string path, string? glob, string? metadataJson)
+        => Basic.AI.Rag.NativeVectorRuntime.LoadDocuments(db, coll, path, glob, metadataJson);
     public static string AiVectorRerank(string query, string jsonResults, double topK)
-    {
-        var k = (int)topK; if (k <= 0) k = 5;
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(jsonResults);
-            var root = doc.RootElement;
-            var hits = root.TryGetProperty("hits", out var h) ? h : default;
-            if (hits.ValueKind != System.Text.Json.JsonValueKind.Array) return jsonResults;
-            var results = new System.Collections.Generic.List<Basic.SQLite.Vector.VectorSearchResult>();
-            foreach (var hit in hits.EnumerateArray())
-            {
-                results.Add(new Basic.SQLite.Vector.VectorSearchResult(
-                    hit.TryGetProperty("chunkId", out var cid) ? cid.GetInt64() : 0,
-                    hit.TryGetProperty("documentId", out var did) ? did.GetInt64() : 0,
-                    hit.TryGetProperty("sourceId", out var sid) ? sid.GetString() ?? "" : "",
-                    hit.TryGetProperty("text", out var txt) ? txt.GetString() ?? "" : "",
-                    (hit.TryGetProperty("score", out var sc) && sc.TryGetSingle(out var f)) ? f : 0f,
-                    hit.TryGetProperty("modelVersion", out var mv) ? mv.GetString() ?? "" : "",
-                    hit.TryGetProperty("metadataJson", out var mj) ? mj.GetString() : null));
-            }
-            var reranker = Basic.Providers.ProviderServer.Instance.GetActiveReranker();
-            var reranked = Basic.SQLite.Vector.RerankerScoring.Rerank(reranker, query, results, k);
-            var sb = new System.Text.StringBuilder();
-            sb.Append("{\"status\":\"Success\",\"hits\":[");
-            for (var i = 0; i < reranked.Count; i++)
-            {
-                if (i > 0) sb.Append(',');
-                sb.Append(System.Text.Json.JsonSerializer.Serialize(reranked[i]));
-            }
-            sb.Append("]}");
-            return sb.ToString();
-        }
-        catch { return jsonResults; }
-    }
-
+        => Basic.AI.Rag.NativeVectorRuntime.Rerank(query, jsonResults, (int)topK);
     public static string AiVectorListCollections(string db)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.ListCollections(db); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-
+        => Basic.AI.Rag.NativeVectorRuntime.ListCollections(db);
     // ── GenTest (2026-09-15): testset sintetici da collection vettoriale (R3).
     public static string AiVectorGenTest(string collection, string n, string types)
-    {
-        try
-        {
-            var count = int.TryParse(n, out var c) ? c : 5;
-            return Basic.AI.Rag.AiVectorRuntime.GenTest(collection, count, types);
-        }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-
-    // ── RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione tier-1
-    // (R2), namespace VECTORDB. Canone C = gmb_runtime_c/src/gmb_rag_eval.c.
-    public static double VectorDbPrecisionAt(string retrieved, string ideal, double k)
-        => Basic.AI.Rag.AiVectorRuntime.PrecisionAt(retrieved, ideal, (int)k);
-    public static double VectorDbRecallAt(string retrieved, string ideal, double k)
-        => Basic.AI.Rag.AiVectorRuntime.RecallAt(retrieved, ideal, (int)k);
-    public static double VectorDbMrr(string retrieved, string ideal)
-        => Basic.AI.Rag.AiVectorRuntime.Mrr(retrieved, ideal);
-    public static double VectorDbNdcgAt(string retrieved, string ideal, double k)
-        => Basic.AI.Rag.AiVectorRuntime.NdcgAt(retrieved, ideal, (int)k);
-    public static double VectorDbFaithfulness(string context, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Faithfulness(context, answer);
-    public static double VectorDbRelevance(string question, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Relevance(question, answer);
-    public static double VectorDbHallucination(string context, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Hallucination(context, answer);
-    public static double VectorDbCompleteness(string question, string answer)
-        => Basic.AI.Rag.AiVectorRuntime.Completeness(question, answer);
-
-    // ── RAG eval avanzato (2026-09-15): diagnostica, calibrazione, drift, A/B test. See gmb_rageval_advanced.c.
-    public static string VectorDbDiagResultJson(string result)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.DiagResultJson(result); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbDiagReport()
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.DiagReport(); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbCalibrate(string cases)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.Calibrate(cases); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbEvalGate(string baseline, string current)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.EvalGate(baseline, current); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbEvalDiff(string baseline, string current)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.EvalDiff(baseline, current); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbBaseline(string sample)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.Baseline(sample); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static double VectorDbDrift(string baseline, string window)
-        => Basic.AI.Rag.AiVectorRuntime.Drift(baseline, window);
-    public static string VectorDbAbTest(string variantA, string variantB)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.AbTest(variantA, variantB); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
-    public static string VectorDbCompare(string configs)
-    {
-        try { return Basic.AI.Rag.AiVectorRuntime.Compare(configs); }
-        catch (Exception ex) { return $"ERROR: {ex.Message}"; }
-    }
+        => Basic.AI.Rag.NativeVectorRuntime.GenTest(collection, int.TryParse(n, out var c) ? c : 5, types);
 
     // ── Self-Consistency / Semantic Entropy — AI namespace.
     // Il backend gestito implementa lo stesso algoritmo in C# (Basic.AI.Uncertainty.SemanticEntropy);
@@ -13057,6 +12366,13 @@ public static double TextWidth(string s)
                 || string.Equals(role, "reranker", StringComparison.OrdinalIgnoreCase))
             {
                 prov.RegisterSource(name, role, kind, string.IsNullOrEmpty(configJson) ? null : configJson);
+                /* Solo REGISTRAZIONE nel registry C (nessuna attivazione): `AI REGISTER`
+                 * registra ma NON attiva (ProviderServer.Register, parità C — il pin
+                 * esplicito lo fa `AI SET ACTIVE`). Prima si chiamava SyncActive e su IL
+                 * il provider risultava già attivo dopo REGISTER, mentre sulle gambe C no
+                 * (VectorProviderFailover: la ricerca trovava documenti solo su IL). */
+                Basic.Providers.NativeProviderRuntime.Register(NormalizeRole(role), name, kind ?? "",
+                    string.IsNullOrEmpty(configJson) ? "{}" : configJson);
                 return 1.0;
             }
             prov.RegisterFromJson(NormalizeRole(role), name, kind, configJson);
@@ -13330,6 +12646,9 @@ public static double TextWidth(string s)
                 Basic.Providers.ProviderServer.Instance.TryGetActiveEmbedding();
             Basic.SQLite.Vector.EmbeddingProviderResolver.ActiveDimensions =
                 Basic.Providers.ProviderServer.Instance.ActiveDimensions;
+            /* Rifondazione "C unico motore": il registry C è la fonte per l'embedding
+             * (VECTORDB via FFI usa la core condivisa). Nessun mirroring: stessa istanza. */
+            Basic.Providers.NativeProviderRuntime.SyncActive(normalizedRole, name);
         }
         return 1.0;
     }
@@ -14095,31 +13414,6 @@ public static double TextWidth(string s)
     {
         if (typeName == "STRING") return value is string s ? s : value?.ToString() ?? "";
         return value;
-    }
-
-    // --- JOYSTICK (SDL reale via CommonGraphics.JoyManager; 0 se nessun joystick) ---
-    public static long JoyCount()
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.JoystickCount; }
-        catch { return 0; }
-    }
-    /* BIT (AVAILABLE): int32 -1/0 — la firma CLR deve corrispondere al tipo dichiarato BIT,
-     * altrimenti il codegen lo tratta come bool (int32) e la normalizzazione * -1 mescola
-     * int64 e int32 (ILOptim: "Invalid operand types in BinaryInst" su joy_all). */
-    public static int JoyPresent(int port)
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.IsPresent(port) ? -1 : 0; }
-        catch { return 0; }
-    }
-    public static string JoyName(int port)
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.GetName(port) ?? ""; }
-        catch { return ""; }
-    }
-    public static long Joy(int port)
-    {
-        try { return CommonGraphics.Consoles.JoyManager.Instance.GetState(port); }
-        catch { return 0; }
     }
 
     // --- ON SPRITE COLLISION(S) ---
@@ -21150,41 +20444,14 @@ public static double TextWidth(string s)
     /// è nella VM, così ForEachValues/ForEachEntries e l'accesso a campo dinamico
     /// (JsonFieldGet) funzionano identici sia sul risultato di JSON.PARSE sia su LIST/DICT.
     /// </summary>
-    // === Convert & AI helpers (2026-08-07) ===
+    // === Convert helpers: COMANDI legacy CONVERT / CONVBAT / WEB2MD ===
+    // Le FUNZIONI del namespace CONVERT sono FFI (`shared/include/convert.inc` →
+    // `ofx_doc_*` in libgmb_bsp). Qui restano i metodi usati dai COMANDI, che chiamano
+    // lo STESSO motore C (`gmb_doc_c`): nessuna conversione managed nel percorso CONVERT.
+    public static string ConvertToMd(string path) => CommonLib.NativeDoc.ToMd(path);
+    public static string ConvertToHtml(string path) => CommonLib.NativeDoc.ToHtml(path);
+    public static string ConvertToText(string path) => CommonLib.NativeDoc.ToText(path);
 
-    public static string ConvertToMd(string path) => ConvertDocPdfPreferred(path, "md");
-    public static string ConvertToHtml(string path) => ConvertDocPdfPreferred(path, "html");
-    public static string ConvertToText(string path) => ConvertDocPdfPreferred(path, "txt");
-
-    /// <summary>CONVERT.ToMd/ToHtml/ToText con preferenza PDFOxide (Fase 3): per i PDF usa
-    /// la stessa lib della catena C (NativeDocPdf, parità di output con VM/C/C99) quando è
-    /// disponibile; altrimenti fallback a PdfPig/ConversionLib. Semantica identica a
-    /// gmb_doc_pdf_convert: md → to_markdown_all; html/text → per pagina.</summary>
-    private static string ConvertDocPdfPreferred(string path, string fmt)
-    {
-        if (!string.IsNullOrEmpty(path) && path.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
-            && NativeDocPdf.IsAvailable())
-        {
-            var h = NativeDocPdf.Open(path);
-            if (h > 0)
-            {
-                try
-                {
-                    if (fmt == "md") return NativeDocPdf.Markdown(h, -1);
-                    var sb = new System.Text.StringBuilder();
-                    var pages = NativeDocPdf.PageCount(h);
-                    for (var p = 0; p < pages; p++)
-                    {
-                        sb.Append(fmt == "html" ? NativeDocPdf.Html(h, p) : NativeDocPdf.Text(h, p));
-                        sb.Append('\n');
-                    }
-                    return sb.ToString();
-                }
-                finally { NativeDocPdf.Close(h); }
-            }
-        }
-        return ConversionLazy.ConvertFile(path, fmt);
-    }
     /// <summary>CONVERT(source, format): dispatch sul formato (md/html/txt).</summary>
     public static string ConvertDocDispatch(string source, string format)
     {
@@ -21197,124 +20464,20 @@ public static double TextWidth(string s)
         };
     }
     public static string ConvertBatch(string dir, string? fmt = null, bool rec = false) =>
-        ConversionLazy.ConvertBatch(dir, fmt ?? "md", rec);
-    public static string ConvertWeb(string url) => ConversionLazy.ConvertUrl(url);
-    public static string ConvertFormats() => ConversionLazy.ConvertFormats();
+        CommonLib.NativeDoc.Batch(dir, fmt ?? "md", rec);
+    public static string ConvertWeb(string url) => CommonLib.NativeDoc.Web(url);
+    public static string ConvertFormats() => CommonLib.NativeDoc.Formats();
 
-    // ── DOCUMENT/PDF namespace (Fase 4): handle-based via NativeDocPdf (P/Invoke PDFOxide) ──
-    public static double DocOpen(string path) => NativeDocPdf.Open(path);
-    public static double DocClose(double h) { NativeDocPdf.Close((int)h); return 0; }
-    public static double DocPageCount(double h) => NativeDocPdf.PageCount((int)h);
-    public static string DocText(double h, double page) => NativeDocPdf.Text((int)h, (int)page);
-    public static string DocMarkdown(double h, double page) => NativeDocPdf.Markdown((int)h, (int)page);
-    public static string DocHtml(double h, double page) => NativeDocPdf.Html((int)h, (int)page);
-    public static string DocMetadata(double h) => NativeDocPdf.Metadata((int)h);
-    public static string DocSearch(double h, string pattern) => NativeDocPdf.Search((int)h, pattern);
-    public static double DocImages(double h, double page, string dir) => NativeDocPdf.Images((int)h, (int)page, dir);
-    public static double DocRender(double h, double page, double dpi, string outPath) => NativeDocPdf.RenderPng((int)h, (int)page, (int)dpi, outPath);
-    public static string DocExtractEngine(string path)
-    {
-        // Classificazione senza fare OCR: conta le pagine con text-layer vs senza
-        // (placeholder PDFOxide "OCR REQUIRED"). Ritorna PDFOXIDE / OCR / HYBRID.
-        var h = NativeDocPdf.Open(path);
-        if (h == 0) return "";
-        int pages = NativeDocPdf.PageCount(h);
-        if (pages < 1) pages = 1;
-        int text = 0, ocr = 0;
-        for (int p = 0; p < pages; p++)
-        {
-            var md = NativeDocPdf.Markdown(h, p);
-            if (md.Trim().Length >= 20 && !md.Contains("OCR REQUIRED")) text++;
-            else ocr++;
-        }
-        NativeDocPdf.Close(h);
-        return ocr == 0 ? "PDFOXIDE" : text == 0 ? "OCR" : "HYBRID";
-    }
 
-    // ── Fase 5 — Markdown AST (MdSupport) ──
-    public static object MdParse(string text) => MdSupport.MdParse(text);
-    public static object MdHeadings(object doc, double level) => MdSupport.MdHeadings(doc, (int)level);
-    public static object MdLinks(object doc) => MdSupport.MdLinks(doc);
-    public static object MdImages(object doc) => MdSupport.MdImages(doc);
-    public static object MdTables(object doc) => MdSupport.MdTables(doc);
-    public static object MdCodeBlocks(object doc) => MdSupport.MdCodeBlocks(doc);
-    public static string MdTree(object doc) => MdSupport.MdTree(doc);
-    public static string MdToHtml(object doc) => MdSupport.MdToHtml(doc);
-    public static string MdToText(object doc) => MdSupport.MdToText(doc);
-    public static string MdValidate(string text) => MdSupport.MdValidate(text);
-    public static object MdQuery(object doc, string selector) => MdSupport.MdQuery(doc, selector);
-    public static string MdStrip(string text) => MdSupport.MdStrip(text);
-    public static string MdFormat(object doc) => MdSupport.MdFormat(doc);
+    // Markdown AST: interamente in C (`gmb_md.c`) via FFI (`shared/include/convert.inc`).
 
     public static double ConvertExtractTo(string src, string dest)
-    {
-        var text = DocExtract(src);
-        System.IO.File.WriteAllText(dest, text);
-        return 1.0;
-    }
+        => CommonLib.NativeDoc.ExtractTo(src, dest) == 0 ? 1.0 : -1.0;
 
     public static double ConvertRenderTo(string src, string dest)
-    {
-        var h = NativeDocPdf.Open(src);
-        if (h == 0) return -1.0;
-        int rc = NativeDocPdf.RenderPng(h, 0, 150, dest);
-        NativeDocPdf.Close(h);
-        return rc == 0 ? 1.0 : -1.0;
-    }
+        => CommonLib.NativeDoc.RenderTo(src, dest) == 0 ? 1.0 : -1.0;
 
-    public static string DocExtract(string path)
-    {
-        // ROUTING HYBRID per pagina: text-layer via PDFOxide dove presente; sulle pagine
-        // senza text-layer (placeholder PDFOxide "OCR REQUIRED" / vuote) → OCR locale
-        // (immagine embedded dello scan; fallback render 150dpi downscalato a 1280).
-        var h = NativeDocPdf.Open(path);
-        if (h == 0) return "";
-        // FAST PATH (parità col C): documento a solo text-layer → to_markdown_all grezzo,
-        // identico a gmb_doc_pdf_convert (nessun trim del newline finale). Il placeholder
-        // "OCR REQUIRED" segnala pagine scansionate → altrimenti loop hybrid sotto.
-        var all = NativeDocPdf.Markdown(h, -1);
-        if (!all.Contains("OCR REQUIRED") && all.Trim().Length >= 20)
-        {
-            NativeDocPdf.Close(h);
-            return all;
-        }
-        var sb = new System.Text.StringBuilder();
-        int pages = NativeDocPdf.PageCount(h);
-        if (pages < 1) pages = 1;
-        var tmpDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gmb-extract-" + System.Guid.NewGuid().ToString("N"));
-        int ocrPages = 0;
-        for (int p = 0; p < pages; p++)
-        {
-            var md = NativeDocPdf.Markdown(h, p);
-            bool hasText = md.Trim().Length >= 20 && !md.Contains("OCR REQUIRED");
-            if (hasText)
-            {
-                if (sb.Length > 0) sb.Append('\n');
-                sb.Append(md.Trim());
-                continue;
-            }
-            // pagina scanned → OCR
-            var emb = NativeDocPdf.ExtractFirstImage(h, p, tmpDir);
-            string ocr;
-            if (!string.IsNullOrEmpty(emb) && System.IO.File.Exists(emb))
-                ocr = AiOcr(emb);
-            else
-            {
-                var tmpPng = System.IO.Path.Combine(tmpDir, "p" + p + ".png");
-                NativeDocPdf.RenderPngMaxWidth(h, p, 150, tmpPng, 1280);
-                ocr = AiOcr(tmpPng);
-            }
-            if (!string.IsNullOrWhiteSpace(ocr) && !ocr.Contains("OCR REQUIRED"))
-            {
-                if (sb.Length > 0) sb.Append('\n');
-                sb.Append(ocr.Trim());
-            }
-            ocrPages++;
-        }
-        NativeDocPdf.Close(h);
-        try { System.IO.Directory.Delete(tmpDir, true); } catch { }
-        return sb.ToString();
-    }
+    public static string DocExtract(string path) => CommonLib.NativeDoc.Extract(path);
 
     public static string AiOcr(string path) => AiOcrFull(path, "Extract all text from this image.");
     public static string AiOcrFull(string path, string prompt) => AiOcrFull(path, prompt, 0);
@@ -21779,38 +20942,6 @@ public static double TextWidth(string s)
         {
             return new CommonLib.Http.FetchResult();
         }
-    }
-
-    /// <summary>HTTP.GET(url) → body (string). Client via HttpClientHelper (canone condiviso).</summary>
-    public static string HttpGet(string url) => HttpRequest(url, "GET", null, null);
-
-    /// <summary>HTTP.POST(url [, body [, contentType]]) → body (string).</summary>
-    public static string HttpPost(string url, string? body = null, string? contentType = null)
-        => HttpRequest(url, "POST", body, contentType);
-
-    /// <summary>HTTP.PUT(url [, body [, contentType]]) → body (string).</summary>
-    public static string HttpPut(string url, string? body = null, string? contentType = null)
-        => HttpRequest(url, "PUT", body, contentType);
-
-    /// <summary>HTTP.DELETE(url) → body (string).</summary>
-    public static string HttpDelete(string url) => HttpRequest(url, "DELETE", null, null);
-
-    private static string HttpRequest(string url, string method, string? body, string? contentType)
-    {
-        try
-        {
-            var helper = SharedHttpClient;
-            var opts = new CommonLib.Http.HttpOptions
-            {
-                Method = method,
-                Body = body ?? ""
-            };
-            if (!string.IsNullOrEmpty(contentType))
-                opts.Headers.ContentType = contentType;
-            var result = helper.PerformRequestAsync(url, opts).GetAwaiter().GetResult();
-            return result.Body ?? "";
-        }
-        catch { return ""; }
     }
 
     /// <summary>FETCH asincrono con CALLBACK (FETCH url[, opts] INTO Sub): la richiesta parte

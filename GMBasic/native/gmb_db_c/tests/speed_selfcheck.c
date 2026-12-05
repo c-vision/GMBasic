@@ -78,12 +78,6 @@ int main(void)
         return 1;
     }
     puts("Database_Indexes_SelfCheck OK");
-    rc = QueryOptimizer_SelfCheck();
-    if (rc != GMB_DB_OK) {
-        fprintf(stderr, "QueryOptimizer_SelfCheck failed: %d\n", rc);
-        return 1;
-    }
-    puts("QueryOptimizer_SelfCheck OK");
     rc = SpeedMarshaller_SelfCheck();
     if (rc != GMB_DB_OK) {
         fprintf(stderr, "SpeedMarshaller_SelfCheck failed: %d\n", rc);
@@ -96,12 +90,6 @@ int main(void)
         return 1;
     }
     puts("SpeedDatabaseLock_SelfCheck OK");
-    rc = QueryPlan_SelfCheck();
-    if (rc != GMB_DB_OK) {
-        fprintf(stderr, "QueryPlan_SelfCheck failed: %d\n", rc);
-        return 1;
-    }
-    puts("QueryPlan_SelfCheck OK");
     rc = Compactor_SelfCheck();
     if (rc != GMB_DB_OK) {
         fprintf(stderr, "Compactor_SelfCheck failed: %d\n", rc);

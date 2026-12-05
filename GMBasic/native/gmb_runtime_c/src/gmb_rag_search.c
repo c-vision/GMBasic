@@ -148,6 +148,24 @@ static void rag_free_candidates(rag_cand_t* cands, int nc) {
     for (int i = 0; i < nc; i++) { free(cands[i].emb); cands[i].emb = NULL; free(cands[i].qemb); cands[i].qemb = NULL; }
 }
 
+/* Scoring metrica-aware (parità VectorMath.Score: cosine o -L2; piu' alto = meglio).
+ * Prima il C usava rag_cos anche per le collezioni L2 (feature C# assente in C). */
+static float rag_l2_score(const float* a, const float* b, int n)
+{
+    double sum = 0.0;
+    for (int i = 0; i < n; i++) { double d = (double)a[i] - (double)b[i]; sum += d * d; }
+    return (float)(-sqrt(sum));
+}
+static float rag_cand_score(int metric, const float* qv, const int8_t* qqv, float qs,
+                            int use_sq8, const rag_cand_t* c, int d)
+{
+    if (use_sq8 && qqv && c->qemb)
+        return metric == 1 ? -gmb_sq8_l2(qqv, qs, c->qemb, c->qscale, d)
+                           : gmb_sq8_cosine(qqv, qs, c->qemb, c->qscale, d);
+    if (!c->emb) return 0.0f;
+    return metric == 1 ? rag_l2_score(qv, c->emb, d) : rag_cos(qv, c->emb, d);
+}
+
 /* filtri: status/tenant/role/path/tag/date/minScore/modelVersion — parità VectorSearchFilter. */
 typedef struct {
     char status[32];      /* "" = nessun filtro */
@@ -338,11 +356,12 @@ float rag_keyword_score(const char* query, const char* doc)
  * {"status":"Success|InsufficientEvidence","hits":[{chunkId,documentId,sourceId,score,text,modelVersion}]}
  * Parità VectorSearchJson.Serialize. */
 static char* rag_search_json(const char* db, const char* coll, const char* query, int topk,
-                             int hybrid, const char* filter_json, int keyword_rerank)
+                             int hybrid, const char* filter_json, int keyword_rerank, int explain)
 {
     if (topk < 1) topk = 5;
     if (topk > 50) topk = 50;
-    sqlite3* s = rag_db(rag_handle(db));
+    int64_t hnd = rag_handle(db);
+    sqlite3* s = rag_db(hnd);
     char* out = (char*)malloc(65536);
     if (!out) return NULL;
     strcpy(out, "{\"status\":\"InsufficientEvidence\",\"hits\":[]}");
@@ -351,6 +370,7 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
     if (!cid) return out;
     int dims = rag_coll_dims(s, cid);
     int use_sq8 = rag_coll_format(s, cid);
+    int metric = rag_coll_metric(s, cid);
 
     rag_filter_t flt;
     rag_parse_filter(filter_json, &flt);
@@ -386,20 +406,71 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
         if (qqv) gmb_sq8_encode(qv, dims, qqv, &qqscale);
     }
 
-    /* vector rank (chunk id + cosine) → ordinato per score desc */
+    /* vector rank (chunk id + score metrica) → ordinato per score desc.
+     * Sopra 1000 candidati si usa l'HNSW (parità ShouldUseApproximateIndex/SearchApproximate
+     * C#): la navigazione è approssimata, il punteggio finale è ESATTO sulla metrica. */
     typedef struct { int64_t id; float score; } vs_t;
     vs_t vrank[4096];
     int nv = 0;
-    for (int i = 0; i < nc; i++)
+    int approx = (nc >= 1000);
+    if (approx)
     {
-        rag_cand_t* c = &cands[i];
-        if (!c->valid) continue;
-        if (!rag_filter_matches(&flt, c)) continue;
-        int d = c->dims < dims ? c->dims : dims;
-        float sc = (use_sq8 && qqv && c->qemb) ? gmb_sq8_cosine(qqv, qqscale, c->qemb, c->qscale, d)
-                                              : rag_cos(qv, c->emb, d);
-        if (sc < flt.min_score) continue;
-        vrank[nv].id = c->chunk_id; vrank[nv].score = sc; nv++;
+        int nvalid = 0;
+        for (int i = 0; i < nc; i++) if (cands[i].valid) nvalid++;
+        gmb_hnsw_t* idx = (gmb_hnsw_t*)rag_hnsw_cache_get(hnd, cid, nvalid, metric, dims);
+        if (!idx)
+        {
+            idx = gmb_hnsw_new(metric, dims);
+            for (int i = 0; i < nc && idx; i++)
+            {
+                rag_cand_t* c = &cands[i];
+                if (!c->valid) continue;
+                if (c->emb && c->dims >= dims) { gmb_hnsw_add(idx, c->chunk_id, c->emb); continue; }
+                if (c->qemb)
+                {
+                    float* tmp = (float*)malloc(sizeof(float) * (size_t)dims);
+                    if (!tmp) continue;
+                    int dd = c->dims < dims ? c->dims : dims;
+                    gmb_sq8_decode(c->qemb, c->qscale, dd, tmp);
+                    for (int k = dd; k < dims; k++) tmp[k] = 0.0f;
+                    gmb_hnsw_add(idx, c->chunk_id, tmp);
+                    free(tmp);
+                }
+            }
+            rag_hnsw_cache_set(hnd, cid, nvalid, metric, dims, idx);
+        }
+        if (idx)
+        {
+            int oversample = topk * 3 > topk + 10 ? topk * 3 : topk + 10;
+            int ef = 64 > oversample ? 64 : oversample;
+            int64_t hids[4096];
+            int hn = gmb_hnsw_search(idx, qv, oversample, ef, hids, 4096);
+            for (int i = 0; i < hn; i++)
+            {
+                rag_cand_t* c = NULL;
+                for (int j = 0; j < nc; j++) if (cands[j].chunk_id == hids[i]) { c = &cands[j]; break; }
+                if (!c || !c->valid) continue;
+                if (!rag_filter_matches(&flt, c)) continue;
+                int d = c->dims < dims ? c->dims : dims;
+                float sc = rag_cand_score(metric, qv, qqv, qqscale, use_sq8, c, d);
+                if (sc < flt.min_score) continue;
+                vrank[nv].id = c->chunk_id; vrank[nv].score = sc; nv++;
+            }
+        }
+        if (nv == 0) approx = 0;
+    }
+    if (!approx)
+    {
+        for (int i = 0; i < nc; i++)
+        {
+            rag_cand_t* c = &cands[i];
+            if (!c->valid) continue;
+            if (!rag_filter_matches(&flt, c)) continue;
+            int d = c->dims < dims ? c->dims : dims;
+            float sc = rag_cand_score(metric, qv, qqv, qqscale, use_sq8, c, d);
+            if (sc < flt.min_score) continue;
+            vrank[nv].id = c->chunk_id; vrank[nv].score = sc; nv++;
+        }
     }
     /* sort desc per score */
     for (int i = 0; i < nv - 1; i++)
@@ -461,6 +532,19 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
         for (int j = i + 1; j < nr; j++)
             if (rrf[j] > rrf[i]) { double t = rrf[i]; rrf[i] = rrf[j]; rrf[j] = t; int ti = rid[i]; rid[i] = rid[j]; rid[j] = ti; }
 
+    /* explain (parità SqlVectorSearch/VectorSearchJson): il punteggio RRF e i rank dei due
+     * backend vanno catturati PRIMA del rerank keyword, che riscrive e riordina `rrf`/`rid`.
+     * rank 1-based, 0 = chunk assente da quel backend. */
+    int rid_fused[4096];
+    double rrf_fused[4096];
+    int nfused = 0;
+    if (explain && nr > 0)
+    {
+        memcpy(rid_fused, rid, sizeof(int) * (size_t)nr);
+        memcpy(rrf_fused, rrf, sizeof(double) * (size_t)nr);
+        nfused = nr;
+    }
+
     /* Rerank KEYWORD sul percorso hybrid (parità C# DefaultReranker = KeywordReranker:
      * score=matches/terms, stable re-sort desc, sostituisce l'RRF) — SOLO se richiesto:
      * %RERANK_OFF (keyword_rerank=0) lascia l'RRF. Sul solo-vettoriale resta la cosine. */
@@ -509,7 +593,18 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
         }
         used += (size_t)p;
         used += gmb_json_escape(o + used, cap2 - used, hit->text);
-        p = snprintf(o + used, cap2 - used, "\",\"modelVersion\":\"%s\",\"vectorRank\":null,\"ftsRank\":null,\"rrfScore\":null}", hit->model_version);
+        if (explain)
+        {
+            int vr = 0, fr = 0;
+            double rvs = 0.0;
+            for (int j = 0; j < nv; j++) if (vrank[j].id == hit->chunk_id) { vr = j + 1; break; }
+            for (int j = 0; j < nf; j++) if (fts_ids[j] == hit->chunk_id) { fr = j + 1; break; }
+            for (int j = 0; j < nfused; j++) if (rid_fused[j] == (int)hit->chunk_id) { rvs = rrf_fused[j]; break; }
+            p = snprintf(o + used, cap2 - used, "\",\"modelVersion\":\"%s\",\"vectorRank\":%d,\"ftsRank\":%d,\"rrfScore\":%.6g}",
+                         hit->model_version, vr, fr, rvs);
+        }
+        else
+            p = snprintf(o + used, cap2 - used, "\",\"modelVersion\":\"%s\",\"vectorRank\":null,\"ftsRank\":null,\"rrfScore\":null}", hit->model_version);
         used += (size_t)p;
     }
     if (used + 3 < cap2) { o[used++] = ']'; o[used++] = '}'; o[used] = '\0'; }
@@ -525,10 +620,10 @@ static char* rag_search_json(const char* db, const char* coll, const char* query
  * ======================================================================== */
 
 char* gmb_rag_search(const char* db, const char* coll, const char* query, int topk, const char* filter_json)
-    { return rag_search_json(db, coll, query, topk, 1, filter_json, 1); }
+    { return rag_search_json(db, coll, query, topk, 1, filter_json, 1, 0); }
 
 char* gmb_rag_search_vector(const char* db, const char* coll, const char* query, int topk, const char* filter_json)
-    { return rag_search_json(db, coll, query, topk, 0, filter_json, 1); }
+    { return rag_search_json(db, coll, query, topk, 0, filter_json, 1, 0); }
 
 static char* rag_sel_err(const char* msg)
 {
@@ -542,7 +637,7 @@ static char* rag_sel_err(const char* msg)
 /* gmb_rag_search_sel: AIVECTOR.SEARCH con knob P1-2b (reranker/minEvidence/explain) — fonte
  * unica (§0bis) per VM/C e C99. Mapping nativo documentato:
  *  - rerank KEYWORD(1, default): leg ibride come da `hybrid`; OFF(0): leg SOLO vettoriale.
- *  - %RERANK_ONNX(2) o explain!=0 -> errore esplicito (mai no-op).
+ *  - %RERANK_ONNX(2) -> errore esplicito (mai no-op); explain≠0 -> rank per backend nel JSON.
  *  - minEvidence finita (>=0): soglia vettoriale `minScore` SOLO con %RERANK_OFF (il minScore
  *    del motore C gating la sola leg vettoriale); con KEYWORD/hybrid o con filter già presente
  *    -> errore esplicito (mai soglia ignorata).
@@ -587,9 +682,9 @@ char* gmb_rag_search_sel(const char* db, const char* coll, const char* query, in
      * reranker keyword si applica SOLO se rerank==1 (%RERANK_KEYWORD). Con %RERANK_OFF
      * (rerank=0) resta l'RRF (prima si cadeva sul solo-vettoriale). */
     if (hybrid == 0)
-        res = rag_search_json(db, coll, query, topk, 0, eff_filter, 1);
+        res = rag_search_json(db, coll, query, topk, 0, eff_filter, 1, explain);
     else
-        res = rag_search_json(db, coll, query, topk, 1, eff_filter, rerank ? 1 : 0);
+        res = rag_search_json(db, coll, query, topk, 1, eff_filter, rerank ? 1 : 0, explain);
     free(built_filter);
     return res;
 }
@@ -624,7 +719,7 @@ char* gmb_rag_context(const char* db, const char* coll, const char* query, int t
         gmb_raise_error(0, rag_embed_err(-1), 0L);
         return NULL;
     }
-    char* hits = rag_search_json(db, coll, query, topk, 1, filter_json, 1);
+    char* hits = rag_search_json(db, coll, query, topk, 1, filter_json, 1, 0);
     if (!hits) return NULL;
     /* ri-usa i hit per costruire il context (parse JSON dei campi text/sourceId/score) */
     char* out = (char*)malloc(65536);
@@ -729,6 +824,9 @@ static int sc_rag_text(int h, const char* text, float* out, int cap)
 int gmb_rag_selfcheck(void)
 {
     gmb_ai_register_embed_backend((void*)sc_rag_load, (void*)sc_rag_unload, (void*)sc_rag_dim, (void*)sc_rag_text);
+    /* Carica il backend del selfcheck: senza, g_emb_handle resta -1 e la pipeline reale
+     * (P0e: niente fixture implicito) fallisce già in ensure_collection (rc=-2). */
+    if (!gmb_ai_embed_load("selfcheck", 0)) return -1;
     char* path = "/tmp/gmb_rag_sc_persist.sqlite";
     remove(path);
     int64_t h = gmb_rag_open(path);
@@ -761,6 +859,30 @@ int gmb_rag_selfcheck(void)
     char* r = gmb_rag_search(path, "docs", "cat", 5, NULL);
     if (!r || strstr(r, "\"status\":\"Success\"") == NULL || !strstr(r, "a.md")) { free(r); gmb_rag_close(h); return -8; }
     free(r);
+
+    /* explain (parità VectorSearchJson): rank 1-based dei due backend e rrfScore nel JSON */
+    char* re = gmb_rag_search_sel(path, "docs", "cat", 5, 1, NULL, 1, -1.0, 1);
+    if (!re || !strstr(re, "\"vectorRank\":") || strstr(re, "\"vectorRank\":null")
+        || !strstr(re, "\"ftsRank\":") || strstr(re, "\"ftsRank\":null")
+        || !strstr(re, "\"rrfScore\":") || strstr(re, "\"rrfScore\":null"))
+    { free(re); gmb_rag_close(h); remove(path); return -17; }
+    free(re);
+    /* senza explain restano null (parità del default) */
+    char* rn = gmb_rag_search_sel(path, "docs", "cat", 5, 1, NULL, 1, -1.0, 0);
+    if (!rn || !strstr(rn, "\"vectorRank\":null")) { free(rn); gmb_rag_close(h); remove(path); return -18; }
+    free(rn);
+
+    /* metrica L2: il C deve rispettare `metric` della collezione (prima usava cosine anche
+     * sulle collezioni L2). Query == testo del documento indicizzato → L2 minore = primo. */
+    if (gmb_rag_ensure_collection(path, "docs2", 8, "l2", NULL) > 0
+        && gmb_rag_index_source(path, "docs2", "c.md", "exact match text", NULL, 60, 0) > 0)
+    {
+        char* rl = gmb_rag_search(path, "docs2", "exact match text", 5, NULL);
+        if (!rl || !strstr(rl, "\"status\":\"Success\"") || !strstr(rl, "c.md"))
+        { free(rl); gmb_rag_close(h); remove(path); return -19; }
+        free(rl);
+    }
+    else { gmb_rag_close(h); remove(path); return -20; }
 
     /* filtri: tenant=t1 su a.md → solo a.md; tenant=nessuno su b.md esclude a.md? no, usa path */
     char* r2 = gmb_rag_search(path, "docs", "quantum", 5, "{\"tenant\":\"t1\"}");

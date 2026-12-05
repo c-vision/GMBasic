@@ -199,13 +199,32 @@ int IsamIntegrityChecker_ValidateActiveRecordPointers(IsamFileHandle* self, BPlu
 }
 
 
-/* Conteggio record nell'indice primario (port del conteggio di Engine.ValidateIntegrityCore). */
-typedef struct { int64_t count; } IsamCountCtx;
+/* Conteggio record nell'indice primario (port del conteggio di Engine.ValidateIntegrityCore).
+ * DELETE è SOFT (il tombstone resta nell'indice per RECALL): il confronto con
+ * Header.ActiveRecordCount deve contare solo i record con Status Active, altrimenti
+ * INTEGRITY dichiara invalido un DB sano dopo qualunque DELETE senza PACK. */
+typedef struct { IsamFileHandle* handle; int64_t count; int fail; } IsamCountCtx;
 static int isam_count_cb(void* ctx, int64_t offset)
 {
-    (void)offset;
-    ((IsamCountCtx*)ctx)->count++;
+    IsamCountCtx* c = (IsamCountCtx*)ctx;
+    RecordMetadata m;
+    if (!c->handle || IsamFileHandle_ReadRecordMetadata(c->handle, offset, &m) != GMB_DB_OK) {
+        c->fail = 1;
+        return 1;
+    }
+    if (m.Status == Config_RecordStatusActive) c->count++;
     return 0;
+}
+int IsamIntegrityChecker_CountActiveRecords(IsamFileHandle* handle, BPlusTreeManager* primary, int64_t* out)
+{
+    IsamCountCtx c;
+    memset(&c, 0, sizeof(c));
+    if (!handle || !primary || !out) return GMB_DB_ERR;
+    c.handle = handle;
+    if (BPlusTreeManager_VisitRecordOffsets(primary, isam_count_cb, &c) != GMB_DB_OK) return GMB_DB_ERR;
+    if (c.fail) return GMB_DB_ERR;
+    *out = c.count;
+    return GMB_DB_OK;
 }
 int IsamIntegrityChecker_CountRecords(BPlusTreeManager* primary, int64_t* out)
 {

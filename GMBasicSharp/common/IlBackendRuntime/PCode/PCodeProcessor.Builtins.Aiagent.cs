@@ -143,7 +143,6 @@ internal sealed partial class PCodeProcessor
         BuiltInFunction.LLMTOKENCOUNT,
         BuiltInFunction.LLMTOKENS, BuiltInFunction.LLMDETOKENIZE, BuiltInFunction.LLMTENSORVALUE,
         BuiltInFunction.LLMPOLICYOUT, BuiltInFunction.LLMARCHOUT, BuiltInFunction.LLMMODULEOUT, BuiltInFunction.LLMKERNELOUT, BuiltInFunction.LLMKVOUT,
-        BuiltInFunction.ASRTRANSCRIBE,
         // GMB MODULE — registry di moduli esterni (model compiler §4.3).
         BuiltInFunction.GMBMODULE,
     };
@@ -481,12 +480,6 @@ internal sealed partial class PCodeProcessor
         [BuiltInFunction.LLMKVOUT] = (task, args) =>
         {
                     return Basic.IlBackend.IlRuntime.LlmKvOut(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? "", ArgOr(args, 2)?.ToString() ?? "", ArgOr(args, 3)?.ToString() ?? "");
-        },
-        [BuiltInFunction.ASRTRANSCRIBE] = (task, args) =>
-        {
-                    // Riga 0: su PCode la posizione dell'errore viene dall'IP dell'istruzione
-                    // (`RaiseBasicError` usa SourceLineForIp), non dall'eccezione.
-                    return Basic.IlBackend.IlRuntime.AsrTranscribe(ArgOr(args, 0)?.ToString() ?? "", ArgOr(args, 1)?.ToString() ?? "", ArgOr(args, 2)?.ToString() ?? "", 0);
         },
         [BuiltInFunction.LLMKERNEL] = (task, args) =>
         {

@@ -26,7 +26,7 @@ public static class IsamExportImport
 
         var snapshot = IsamOfflineToolkit.ReadSnapshot(sourceIsdb);
         var records = new JsonArray();
-        using (var engine = IsamOfflineToolkit.OpenEngine(sourceIsdb, evaluator))
+        using (var engine = IsamOfflineToolkit.OpenEngine(sourceIsdb))
         {
             engine.Go(Config.CursorMoveOperation.Top);
             while (!engine.IsEof())
@@ -77,11 +77,9 @@ public static class IsamExportImport
                    ?? throw new InvalidDataException("Invalid JSON export.");
 
         var schema = ParseSchema(root);
-        IsamFileHandle.CreateNew(destinationIsdb, schema, Encoding.UTF8);
-
         var udt = IsamOfflineToolkit.BuildMinimalUdt(schema);
-        using var handle = new IsamFileHandle(destinationIsdb, schema, udt, LockingStrategy.IntraProcess);
-        using var engine = new Engine(handle) { Evaluator = evaluator };
+        // Motore C: crea il file dallo schema e appende i record convertiti in UDT.
+        using var engine = new NativeIsamEngine(destinationIsdb, schema, udt);
 
         var records = root["records"]?.AsArray()
                       ?? throw new InvalidDataException("JSON export missing 'records' array.");
@@ -93,10 +91,10 @@ public static class IsamExportImport
                 continue;
             }
 
-            engine.Append(ParseRecord(schema, udt, row), evaluator);
+            engine.Append(ParseRecord(schema, udt, row), null);
         }
 
-        handle.Commit();
+        engine.Commit();
     }
 
     /// <summary>Esporta record attivi in un file DBF Visual FoxPro (Phase G3).</summary>
@@ -117,7 +115,7 @@ public static class IsamExportImport
         DbfFile.CreateNew(outputDbfPath, encoding, dbfFields);
 
         using (var dbfFile = new DbfFile(outputDbfPath, exclusive: true))
-        using (var isamEngine = IsamOfflineToolkit.OpenEngine(sourceIsdb, evaluator))
+        using (var isamEngine = IsamOfflineToolkit.OpenEngine(sourceIsdb))
         {
             var payload = new byte[dbfFile.Header.RecordLength - 1];
             isamEngine.Go(Config.CursorMoveOperation.Top);
@@ -159,7 +157,7 @@ public static class IsamExportImport
     public static void ImportDbf(
         string sourceDbf,
         string destinationIsdb,
-        KeyExpressionEvaluatorCallback evaluator,
+        KeyExpressionEvaluatorCallback? evaluator,
         string? primaryKeyFieldName = null,
         int primaryKeyLength = 16,
         string? typeName = null,
@@ -167,7 +165,7 @@ public static class IsamExportImport
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceDbf);
         ArgumentException.ThrowIfNullOrWhiteSpace(destinationIsdb);
-        ArgumentNullException.ThrowIfNull(evaluator);
+        // evaluator ignorato: le chiavi le valuta il motore C.
 
         if (!File.Exists(sourceDbf))
         {
@@ -188,7 +186,7 @@ public static class IsamExportImport
 
         var pkName = primaryKeyFieldName ?? InferPrimaryKeyField(dbfFields);
         var resolvedTypeName = string.IsNullOrWhiteSpace(typeName) ? Path.GetFileNameWithoutExtension(destinationIsdb) : typeName;
-        var schema = Engine.TranslateDbfSchemaToIsam(dbfFields, pkName, primaryKeyLength, resolvedTypeName);
+        var schema = SchemaManager.TranslateFromDbf(dbfFields, pkName, primaryKeyLength, resolvedTypeName);
         if (fieldOverridesInOrder is { Count: > 0 })
         {
             var overriddenFields = new List<Config.IsamFieldSchema>(schema.Fields.Count);
@@ -208,8 +206,26 @@ public static class IsamExportImport
             }
             schema = schema with { Fields = overriddenFields };
         }
-        var udt = IsamOfflineToolkit.BuildMinimalUdt(schema);
-        Engine.ConvertFromDbf(sourceDbf, destinationIsdb, pkName, primaryKeyLength, udt, evaluator);
+        // Crea il file col motore C e copia i record con gmb_db_isam_import_dbf: la copia
+        // gestita scriveva la CURRENCY con la scala .NET (2) mentre il motore C la legge a
+        // scala 4 (12.34 -> 0.1234) e il layout restava quello del RecordMarshaller C#.
+        var pkDef = new Config.IndexDefinition(pkName, pkName, primaryKeyLength, true, false);
+        var nativeSchema = schema with { PrimaryKey = pkDef };
+        var udt = IsamOfflineToolkit.BuildMinimalUdt(nativeSchema);
+        using var native = new NativeIsamEngine(destinationIsdb, nativeSchema, udt);
+        native.ImportDbf(sourceDbf);
+        // Il DBF letto dal motore C crea `<sorgente>.wal.xlock` (lock di processo del WAL,
+        // lasciato sul disco per scelta del motore, anche da VM/C e C99). La conversione è
+        // un'operazione CHIUSA sul DBF di input: si rimuove l'artefatto, altrimenti il
+        // cleanup del programma (RMDIR della cartella) fallisce su IL/PCode.
+        try
+        {
+            // Il WAL del motore C vive in `<base>.wal` (estensione del DBF sostituita), quindi
+            // il lock è `<base>.wal.xlock` — NON `<db>.dbf.wal.xlock`.
+            var xl = Path.ChangeExtension(sourceDbf, ".wal") + ".xlock";
+            File.Delete(xl);
+        }
+        catch { }
     }
 
     /// <summary>Stesso formato short-code di IlProgramCompiler.IsamTypeCode/

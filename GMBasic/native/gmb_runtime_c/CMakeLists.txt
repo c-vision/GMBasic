@@ -363,6 +363,12 @@ set(GMB_ALL_SRCS
     # RAG paritario col C# (SqlVectorSchema+hybrid RRF+FTS5, condiviso VM/C e C99)
     src/gmb_rag.c
     src/gmb_rag_search.c
+    # HNSW in memoria (parità VectorHnswIndex C#): usato sopra 1000 candidati
+    src/gmb_rag_hnsw.c
+    # Provider embedding HTTP (ollama/openai), parità dei provider managed
+    src/gmb_rag_embed_http.c
+    # Provider embedding ONNX (dlopen di libgmbonnx: ORT + WordPiece LLMToken)
+    src/gmb_rag_onnx.c
     # Quantizzazione SQ8 + scoring int8 (unica implementazione §0bis, parità C#/VM/C/C99)
     src/gmb_vecquant.c
     # Virtual table `csv` (scan diretto CSV; sorgente unico §0bis, registrazione statica qui e
@@ -469,6 +475,13 @@ list(REMOVE_ITEM GMB_CORE_SRCS src/gmb_sql.c src/gmb_csv_vtab.c src/gmb_parquet_
 # core. Nel runtime MINIMO non si compila (un programma testuale non ha controlli).
 list(REMOVE_ITEM GMB_CORE_SRCS src/gmb_widget_model.c)
 list(APPEND GMB_UI_SRCS src/gmb_widget_model.c)
+# File aggiunti al CORE via target_sources (FORM/cell primitives): vanno tolti da
+# GMB_UI_SRCS, altrimenti sono compilati in ENTRAMBI gli object e una dylib che unisce
+# core+UI ha simboli duplicati (l'archivio statico lo mascherava).
+list(REMOVE_ITEM GMB_UI_SRCS
+    src/gmb_tui_datatypes.c src/gmb_tui_controls_core.c src/gmb_tui_surface_model.c
+    src/gmb_tui_control_registry.c src/gmb_tui_numericupdown.c src/gmb_tui_scrollbar.c
+    src/gmb_tui_starrating.c src/gmb_tui_clipper.c src/gmb_tui_style.c src/gmb_tui_mouse.c)
 # SPLIT core/AI — Windows: niente risoluzione dinamica dei simboli del core, quindi le
 # sorgenti AI restano nel core (link statico, come prima dello split) e il gateway (che
 # parla solo dlopen/LoadLibrary) non si compila: i simboli forti sono già qui.
@@ -496,10 +509,12 @@ if(WIN32)
       llmdesc llm_asr gmbllm_core)
 endif()
 add_library(gmb_runtime_sql_obj OBJECT ${GMB_SQL_SRCS})
+set_target_properties(gmb_runtime_sql_obj PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(gmb_runtime_sql_obj PRIVATE gmb_runtime_deps)
 add_library(gmb_runtime_sql STATIC $<TARGET_OBJECTS:gmb_runtime_sql_obj>)
 target_link_libraries(gmb_runtime_sql PUBLIC gmb_runtime_deps)
 add_library(gmb_runtime_core_obj OBJECT ${GMB_CORE_SRCS})
+set_target_properties(gmb_runtime_core_obj PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(gmb_runtime_ui_obj OBJECT ${GMB_UI_SRCS})
 # Header della suite grafica solo dove servono davvero: SOLO gmb_3d_io.c,
 # gmb_3d_sector.c e gmb_3d_move.c li usano (via gmb_3d_internal.h -> gm_gfx_sector.h) e finiscono
@@ -527,6 +542,23 @@ target_link_libraries(gmb_runtime_ui_obj PRIVATE gmb_runtime_deps)
 target_compile_definitions(gmb_runtime_ui_obj PRIVATE GMB_WITH_UI=1)
 add_library(gmb_runtime STATIC $<TARGET_OBJECTS:gmb_runtime_core_obj> $<TARGET_OBJECTS:gmb_runtime_ui_obj> $<TARGET_OBJECTS:gmb_runtime_sql_obj>)
 add_library(gmb_runtime_core STATIC $<TARGET_OBJECTS:gmb_runtime_core_obj>)
+# Variante CONDIVISA del core (stesse fonti): UNA sola istanza degli stati globali
+# (registry provider/embedding, RAG, cache HNSW) per processo, condivisa da eseguibile e
+# dylib FFI. Fase 1 della rifondazione "C unico motore" (nessun mirroring di stato).
+add_library(gmb_runtime_core_shared SHARED
+    $<TARGET_OBJECTS:gmb_runtime_core_obj>
+    $<TARGET_OBJECTS:gmb_runtime_ui_obj>
+    $<TARGET_OBJECTS:gmb_runtime_sql_obj>)
+target_link_libraries(gmb_runtime_core_shared PRIVATE gmb_runtime_deps)
+target_include_directories(gmb_runtime_core_shared PUBLIC include)
+set_target_properties(gmb_runtime_core_shared PROPERTIES
+    OUTPUT_NAME gmb_runtime_core
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
+# UI/compiler (gmb_form/verify) restano nel consumer o non vengono mai chiamati dal
+# percorso storage: la dylib si carica anche senza quei simboli (risolti se presenti).
+if(APPLE)
+    target_link_options(gmb_runtime_core_shared PRIVATE "-Wl,-undefined,dynamic_lookup")
+endif()
 # ── Variante MINIMA (senza UI) ──────────────────────────────────────────────────────────────
 # Stesse fonti del core ma SENZA GMB_WITH_UI: FORM/READ non referenziano listbox/combobox/
 # input/ombra → un eseguibile testuale linka questa e porta con sé ZERO librerie esterne
@@ -638,6 +670,8 @@ list(REMOVE_ITEM GMB_TUI_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_alertbo
 list(REMOVE_ITEM GMB_TUI_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_tbrowse.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_spinner.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_windowmanager.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_theme.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_io.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_control.c)
 list(REMOVE_ITEM GMB_TUI_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_clipper.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_style.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_mouse.c)
 list(REMOVE_ITEM GMB_TUI_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_numericupdown.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_scrollbar.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_starrating.c)
+list(REMOVE_ITEM GMB_TUI_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_surface_model.c ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_control_registry.c)
+list(REMOVE_ITEM GMB_TUI_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_controls_core.c)
 list(REMOVE_ITEM GMB_TUI_MODULES ${CMAKE_CURRENT_SOURCE_DIR}/src/gmb_tui_datatypes.c)
 target_sources(gmb_runtime_core_obj PRIVATE src/gmb_tui_datatypes.c)
 target_sources(gmb_runtime_core_obj PRIVATE src/gmb_tui_controls_core.c)
@@ -1897,6 +1931,32 @@ add_executable(gmb_rag_selfcheck tests/gmb_rag_selfcheck.c)
 target_link_libraries(gmb_rag_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_rag_selfcheck PRIVATE include)
 add_test(NAME gmb_rag_selfcheck COMMAND gmb_rag_selfcheck)
+
+# Provider embedding HTTP (ollama/openai) contro un server LOCALE: URL, body, Bearer,
+# parsing della risposta e FitDimensions (parità dei provider managed).
+add_executable(gmb_rag_http_selfcheck tests/gmb_rag_http_selfcheck.c)
+target_link_libraries(gmb_rag_http_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_rag_http_selfcheck PRIVATE include)
+add_test(NAME gmb_rag_http_selfcheck COMMAND gmb_rag_http_selfcheck)
+
+# Provider ONNX: errore esplicito senza modello; embedding reale se il modello fixture
+# (non versionato) è presente. Richiede DYLD_LIBRARY_PATH con shared/libs/onnx.
+add_executable(gmb_rag_onnx_selfcheck tests/gmb_rag_onnx_selfcheck.c)
+target_link_libraries(gmb_rag_onnx_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_rag_onnx_selfcheck PRIVATE include)
+add_test(NAME gmb_rag_onnx_selfcheck COMMAND gmb_rag_onnx_selfcheck)
+
+# Rifondazione "C unico motore" (fase 1): l'eseguibile e una dylib separata, linkati alla
+# STESSA libgmb_runtime_core, condividono lo stato (provider/RAG). Nessun mirroring.
+add_library(gmb_state_probe SHARED tests/gmb_state_probe.c)
+target_link_libraries(gmb_state_probe PRIVATE gmb_runtime_core_shared)
+target_include_directories(gmb_state_probe PRIVATE include)
+add_executable(gmb_shared_state_selfcheck tests/gmb_shared_state_selfcheck.c)
+target_link_libraries(gmb_shared_state_selfcheck PRIVATE gmb_runtime_core_shared ${CMAKE_DL_LIBS})
+target_include_directories(gmb_shared_state_selfcheck PRIVATE include)
+target_compile_definitions(gmb_shared_state_selfcheck PRIVATE GMB_STATE_PROBE_PATH="$<TARGET_FILE:gmb_state_probe>")
+add_dependencies(gmb_shared_state_selfcheck gmb_state_probe)
+add_test(NAME gmb_shared_state_selfcheck COMMAND gmb_shared_state_selfcheck)
 
 # Self-Consistency / Semantic Entropy (Spanda R_sc) — P1 gate
 add_executable(gmb_uncertainty_selfcheck tests/gmb_uncertainty_selfcheck.c)

@@ -1410,6 +1410,19 @@ public sealed partial class IlProgramCompiler
                     EmitCoerceTypes(argType, paramType);
                     continue;
                 }
+                /* Argomento a tipo DINAMICO (AnyType: `DIM x = <call>` senza AS — il local è
+                 * object boxed) passato a un parametro NUMERICO: senza conversione l'IL
+                 * lascia un `object` sullo stack dove la firma vuole int64/double →
+                 * InvalidProgramException. Caso reale: `DIM c = TORCH.ADD(a,b)` (FFI, handle
+                 * LONG) e poi `TORCH.SHAPE(c)` (parametro LONG). Dispatch sul boxed reale con
+                 * IlRuntime.ToDouble, poi conv al tipo CLR del parametro (parità VM/C). */
+                if (IlConversion.IsNumeric(paramType) && argType is AnyType)
+                {
+                    _il.Emit(OpCodes.Call, _types.IlRuntimeToDoubleMethod);
+                    IlConversion.EmitConvert(_il, _types, new DoubleType(), _types.Double,
+                        DataTypeMapper.Map(paramType, _types, _classTypes));
+                    continue;
+                }
                 if (IlConversion.IsNumeric(paramType) && IlConversion.IsNumeric(argType)
                     // L'argomento è GIÀ stato coercedo dal Linker (avvolto in CINT/CBYTE/
                     // CLNG/CDBL per il tipo del parametro — RewriteSingleArgument): ri-coercere
@@ -2244,11 +2257,15 @@ public sealed partial class IlProgramCompiler
                 // Firma mista (2026-10): nessun array/STRING/BYREF/UDT (per costruzione del
                 // guard sopra) — instrada comunque su FfiCallTypedArr, mai sul fast path
                 // FfiCallTyped (che assumerebbe un kind uniforme), passando scalarKindMask.
-                _il.Emit(OpCodes.Ldc_I4, 0);
-                _il.Emit(OpCodes.Ldc_I4, 0);
-                _il.Emit(OpCodes.Ldc_I4, 0);
-                _il.Emit(OpCodes.Ldc_I4, 0);
-                _il.Emit(OpCodes.Ldc_I4, 0);
+                /* I cinque parametri long di FfiCallTypedArr vogliono IL int64: con
+                 * Ldc_I4 lo stack ha int32 dove la firma chiede int64 e il JIT rifiuta
+                 * il metodo (InvalidProgramException). Latente finché nessuna firma
+                 * "scalari misti" pura veniva usata (TORCH.GET/TOP_K & co.). */
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                _il.Emit(OpCodes.Ldc_I8, 0L);
+                _il.Emit(OpCodes.Ldc_I8, 0L);
                 _il.Emit(OpCodes.Ldc_I8, (long)scalarKindMask);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FfiCallTypedArr), typeof(string), typeof(string), typeof(object[]), typeof(int), typeof(long), typeof(long), typeof(long), typeof(long), typeof(long), typeof(long)));
             }
@@ -2355,11 +2372,12 @@ public sealed partial class IlProgramCompiler
         {
             // Firma mista (2026-10): nessun array/STRING/BYREF/UDT (per costruzione del guard
             // sopra) — instrada comunque su FfiCallTypedArr, mai sul fast path FfiCallTyped.
-            _il.Emit(OpCodes.Ldc_I4, 0);
-            _il.Emit(OpCodes.Ldc_I4, 0);
-            _il.Emit(OpCodes.Ldc_I4, 0);
-            _il.Emit(OpCodes.Ldc_I4, 0);
-            _il.Emit(OpCodes.Ldc_I4, 0);
+            /* int64, non int32: vedi il ramo SUB sopra. */
+            _il.Emit(OpCodes.Ldc_I8, 0L);
+            _il.Emit(OpCodes.Ldc_I8, 0L);
+            _il.Emit(OpCodes.Ldc_I8, 0L);
+            _il.Emit(OpCodes.Ldc_I8, 0L);
+            _il.Emit(OpCodes.Ldc_I8, 0L);
             _il.Emit(OpCodes.Ldc_I8, (long)scalarKindMask);
             _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.FfiCallTypedArr), typeof(string), typeof(string), typeof(object[]), typeof(int), typeof(long), typeof(long), typeof(long), typeof(long), typeof(long), typeof(long)));
             EmitByRefScalarWriteback();

@@ -655,6 +655,22 @@ public sealed partial class IlProgramCompiler
             _il.Emit(OpCodes.Sub);
             return;
         }
+        // UBOUND su un valore JSON/DICT (es. UBOUND(CONVERT.HEADINGS(doc)) o
+        // UBOUND(JSON.KEYS(j))): a runtime è un Dictionary/List boxed → CollectionCount-1.
+        // Senza questo caso la chiamata cadeva in ResolveArrayBoundArgs ("solo un array
+        // locale/globale DIMensionato direttamente") — blocco Markdown AST su IL.
+        if (expr.Args.Length >= 1
+            && (NormalizeInferredType(InferType(expr.Args[0])) is JsonType
+                || NormalizeInferredType(InferType(expr.Args[0])) is DictType))
+        {
+            if (expr.Args.Length > 1)
+                throw new NotSupportedException("Backend IL: UBOUND su valore JSON/DICT supporta solo la dimensione 1.");
+            EmitExpression(expr.Args[0]);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.CollectionCount), typeof(object)));
+            _il.Emit(OpCodes.Ldc_R8, 1.0);
+            _il.Emit(OpCodes.Sub);
+            return;
+        }
         // UBOUND su un'ESPRESSIONE che produce un array/collection (es. UBOUND(AI.AGENTEVENTS())
         // — risultato di una function call, non una VariableExpr in _arrays): valuta
         // l'espressione e usa CollectionCount-1 a runtime.

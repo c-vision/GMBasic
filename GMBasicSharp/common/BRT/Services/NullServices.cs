@@ -96,6 +96,9 @@ public class NullDatabaseService : IDatabaseService
     public void IsamSeek(long handle, object key) { }
     public void IsamSetOrder(long handle, int indexNum) { }
     public void IsamSetFilter(long handle, string? filterExpr) { }
+
+    public void IsamSetFilterText(long handle, string? filterText) { }
+    public string IsamInfoJson(long handle) => "{}";
     public void IsamPack(long handle) { }
     public void IsamReindex(long handle) { }
     public bool IsamFound(long handle) => false;
@@ -183,7 +186,7 @@ public class NullDatabaseService : IDatabaseService
     public object?[] SpeedGet(long handle, string key) => [];
     public object?[] SpeedGetCurrent(long handle) => [];
     public void SpeedDelete(long handle, string key) { }
-    public void SpeedSeek(long handle, string key) { }
+    public void SpeedSeek(long handle, string key, string? indexName = null) { }
     public bool SpeedEof(long handle) => true;
     public void SpeedSkip(long handle, int count) { }
     public void SpeedGo(long handle, long position) { }

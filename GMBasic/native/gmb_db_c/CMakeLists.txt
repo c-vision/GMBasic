@@ -14,6 +14,8 @@ set(GMB_DB_ABI_SOURCES
     src/speed/gmb_speed.c
     src/speed/gmb_speed_query.c
     src/ledger/gmb_ledger.c
+    src/gmb_ledger_ffi.c
+    src/gmb_speed_ffi.c
     src/wal/gmb_dbf_wal.c
     src/wal/gmb_speed_wal.c
     src/lock/gmb_db_lock.c
@@ -80,6 +82,11 @@ target_include_directories(gmb_db_wal_selfcheck PRIVATE include)
 add_executable(gmb_db_ntx_selfcheck tests/ntx_selfcheck.c)
 target_link_libraries(gmb_db_ntx_selfcheck PRIVATE gmb_db)
 target_include_directories(gmb_db_ntx_selfcheck PRIVATE include)
+
+add_executable(gmb_db_isam_undo_selfcheck tests/isam_undo_selfcheck.c)
+# la dylib risolve da sé le dipendenze runtime/AI (la static pull-a gmb_agent senza le AI libs)
+target_link_libraries(gmb_db_isam_undo_selfcheck PRIVATE gmb_db_shared)
+target_include_directories(gmb_db_isam_undo_selfcheck PRIVATE include)
 
 add_executable(gmb_db_isam_hdr_selfcheck tests/isam_hdr_selfcheck.c)
 target_link_libraries(gmb_db_isam_hdr_selfcheck PRIVATE gmb_db)

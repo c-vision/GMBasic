@@ -13,9 +13,4 @@ public static partial class IlRuntime
     public static void ClockScale(double scale) => CommonLib.ClockNative.SetScale(scale);
     public static void ClockFps(double fps) => CommonLib.ClockNative.SetFps(fps);
 
-    // --- letture (funzioni: ritornano un valore) --------------------------------------------
-    public static double ClockDt() => CommonLib.ClockNative.Dt();
-    public static double ClockAlpha() => CommonLib.ClockNative.Alpha();
-    public static double ClockFpsValue() => CommonLib.ClockNative.Fps();
-    public static double ClockScaleValue() => CommonLib.ClockNative.Scale();
 }

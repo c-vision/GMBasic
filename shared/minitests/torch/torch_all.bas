@@ -23,12 +23,15 @@ SUB Main()
   ' Funzioni tensoriali che restituiscono ARRAY (servono un oggetto reale, non un
   ' letterale): compilate/linkate in parità, non eseguite.
   IF 0 THEN
-    DIM _tm2(1, 1)
-    _tm2(0, 0) = 1 : _tm2(0, 1) = 2 : _tm2(1, 0) = 3 : _tm2(1, 1) = 4
+    ' FROM(data() AS DOUBLE): l'FFI passa un array 1-D (come LINALG). Una matrice
+    ' `DIM m(r,c)` non è un `double[]`: passarla qui non è il contratto della funzione
+    ' (prima il builtin la accettava per conversione implicita, il modulo FFI no).
+    DIM _tv(3) AS DOUBLE
+    _tv(0) = 1 : _tv(1) = 2 : _tv(2) = 3 : _tv(3) = 4
     DIM _tt = TORCH.CREATE(2, 2)
     DIM _ta1 = TORCH.ARGSORT(_tt)
     DIM _ta2 = TORCH.CLIP(_tt, 0, 1)
-    DIM _ta3 = TORCH.FROM(_tm2)
+    DIM _ta3 = TORCH.FROM(_tv)
     DIM _ta4 = TORCH.NORMALIZE(_tt)
     DIM _ta5 = TORCH.ONEHOT(0, 4)
     DIM _ta6 = TORCH.SHAPE(_tt)

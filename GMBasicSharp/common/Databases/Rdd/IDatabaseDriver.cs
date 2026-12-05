@@ -53,6 +53,9 @@ public sealed class DbSeekInfo
     public object? Key { get; init; }
     public bool SoftSeek { get; init; }
     public bool Last { get; init; }
+    /// <summary>Indice su cui cercare (`SPEED SEEK alias, chiave USING indice`).
+    /// null = ordine attivo (SET ORDER) o chiave primaria.</summary>
+    public string? IndexName { get; init; }
 }
 
 /// <summary>Interfaccia unificata per tutti i driver database GMBasic.

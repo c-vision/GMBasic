@@ -1962,16 +1962,33 @@ public sealed partial class IlProgramCompiler
              }
              case SpeedDeleteStmt spDel:
              {
-                 EmitSpeedKeyArg(spDel);
-                 EmitSpeedAliasArg(spDel.Alias);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedDelete), typeof(string), typeof(string)));
+                 // Record UDT: la chiave e' il campo INDEXED BY, non il primo campo del
+                 // TYPE (EmitSpeedKeyArg estraeva il primo) -> si passa il record e la
+                 // chiave si risolve a runtime dallo schema (SpeedDeleteRecord).
+                 if (spDel.Source is VariableExpr spDelRec
+                     && NormalizeInferredType(_program.Symbols.GetSymbol(spDelRec.SymbolId).DataType) is UserDefinedType)
+                 {
+                     EmitObjectArrayArg(spDel.Source);
+                     EmitSpeedAliasArg(spDel.Alias);
+                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedDeleteRecord), typeof(object[]), typeof(string)));
+                 }
+                 else
+                 {
+                     EmitSpeedKeyArg(spDel);
+                     EmitSpeedAliasArg(spDel.Alias);
+                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedDelete), typeof(string), typeof(string)));
+                 }
                  break;
              }
              case SpeedSeekStmt spSeek:
              {
                  EmitStringArg(spSeek.KeyValue);
                  EmitSpeedAliasArg(spSeek.Alias);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedSeek), typeof(string), typeof(string)));
+                 // `USING <indice>`: prima l'argomento veniva IGNORATO e il seek usava
+                 // sempre l'ordine attivo (o la primaria) — divergenza da PCode/VM-C/C99.
+                 if (spSeek.IndexName is not null) EmitStringArg(spSeek.IndexName);
+                 else _il.Emit(OpCodes.Ldnull);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedSeek), typeof(string), typeof(string), typeof(string)));
                  break;
              }
              // Prima TUTTI no-op incondizionati (EmitDatabaseNoop) — dopo SPEED PUT il cursore
@@ -2001,7 +2018,30 @@ public sealed partial class IlProgramCompiler
              }
 case SpeedSetFilterStmt spSetFilter:
               {
-                  if (spSetFilter.Condition is not null) _il.Emit(OpCodes.Ldstr, ExprPlain.FilterText(spSetFilter.Condition)); else _il.Emit(OpCodes.Ldnull);
+                  // StringExpr/VariableExpr: VALORE a runtime. Con `SET FILTER TO <variabile>`
+                  // ExprPlain.FilterText emetteva il NOME della variabile ("f"): il filtro
+                  // scartava ogni riga (IL divergeva da C99/VM-C). Le condizioni non-stringa
+                  // (`TO Saldo > 0`, testo sorgente) restano sul testo dell'AST.
+                  // Il tipo di una VARIABILE si legge dal SYMBOL (InferType qui dava
+                  // DoubleType per una `DIM f AS STRING`), come fa EmitSpeedKeyArg per i
+                  // campi UDT.
+                  bool condIsString = spSetFilter.Condition is StringExpr;
+                  if (!condIsString && spSetFilter.Condition is VariableExpr fvar)
+                  {
+                      // Nel contesto del filtro il Linker lascia il SymbolId NON risolto
+                      // (-1): il tipo si legge dal local registrato per NOME (l'assegnazione
+                      // lo crea) oppure, se risolto, dal symbol.
+                      if (fvar.SymbolId > 0 && !_redefinedTypeSymbols.Contains(fvar.SymbolId))
+                          condIsString = NormalizeInferredType(_program.Symbols.GetSymbol(fvar.SymbolId).DataType) is StringType;
+                      else if (_localByName.TryGetValue(fvar.NameCleaned.Lexeme.ToUpperInvariant(), out var fLocal))
+                          condIsString = fLocal.LocalType == _types.String;
+                  }
+                  if (condIsString)
+                  {
+                      EmitExpression(spSetFilter.Condition); /* già stringa: nessuna conversione */
+                  }
+                  else if (spSetFilter.Condition is not null) _il.Emit(OpCodes.Ldstr, ExprPlain.FilterText(spSetFilter.Condition));
+                  else _il.Emit(OpCodes.Ldnull);
                   EmitSpeedAliasArg(spSetFilter.Alias);
                   _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedSetFilter), typeof(string), typeof(string)));
                   break;
@@ -2053,6 +2093,13 @@ case SpeedSetFilterStmt spSetFilter:
                  _il.Emit(OpCodes.Ldstr, viewSchemaJson);
                  _il.Emit(OpCodes.Ldstr, viewPlanJson);
                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SpeedCreateView), typeof(string), typeof(string), typeof(string), typeof(string)));
+                 // La clausola INTO della SELECT interna riceve le righe della vista
+                 // (stesso contratto di PCode e VM/C).
+                 if (spCView.SelectStatement.IntoTarget is { } cvInto)
+                     EmitCopyObjectArrayArrayToUdtArrayTarget(cvInto, FindUdtByName(spCView.OriginalTypeName.Lexeme)
+                         ?? throw new NotSupportedException($"Backend IL: TYPE '{spCView.OriginalTypeName.Lexeme}' non trovato per SPEED CREATE VIEW."));
+                 else
+                     _il.Emit(OpCodes.Pop);
                  break;
              }
              case SpeedRefreshViewStmt spRView:

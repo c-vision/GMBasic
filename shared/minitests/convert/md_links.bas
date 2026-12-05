@@ -13,7 +13,7 @@ SUB Main()
   DIM d = CONVERT.PARSE(md$)
   DIM ls = CONVERT.LINKS(d)
   PRINT UBOUND(ls) + 1
-  FOR EACH l IN ls
-    PRINT l.url
+  FOR EACH lk IN ls
+    PRINT lk.url
   NEXT
 END SUB

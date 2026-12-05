@@ -363,6 +363,16 @@ public sealed partial class IlProgramCompiler
                 .Select(f => _classFields.TryGetValue(f.SymbolId, out var fb) ? fb : null)
                 .Where(f => f is not null).ToArray();
 
+            // Nessun record corrente (es. `SPEED GET` dopo un `SPEED SEEK` che non ha
+            // trovato nulla): l'array è VUOTO e il loop di copia lanciava
+            // IndexOutOfRangeException. Come DBF, il GET non tocca la destinazione.
+            var skipCopy = _il.DefineLabel();
+            _il.Emit(OpCodes.Ldloc, tempArr);
+            _il.Emit(OpCodes.Ldlen);
+            _il.Emit(OpCodes.Conv_I4);
+            _il.Emit(OpCodes.Ldc_I4, fields.Length);
+            _il.Emit(OpCodes.Blt, skipCopy);
+
             for (var i = 0; i < fields.Length; i++)
             {
                 if (_parameters.TryGetValue(dstVar.SymbolId, out var param))
@@ -389,6 +399,7 @@ public sealed partial class IlProgramCompiler
                     _il.Emit(OpCodes.Unbox_Any, fieldClr);
                 _il.Emit(OpCodes.Stfld, fields[i]!);
             }
+            _il.MarkLabel(skipCopy);
             return;
         }
 

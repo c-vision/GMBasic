@@ -274,11 +274,26 @@ GMB_DB_API int      gmb_db_speed_end_group_commit(int64_t h);
 GMB_DB_API gmb_string_t gmb_db_speed_set_durability_str(int64_t h, const char* mode);
 GMB_DB_API gmb_string_t gmb_db_speed_info_str(int64_t h);
 GMB_DB_API int      gmb_db_speed_register_table_alias(const char* alias, int tableId);
+/* Rende `h` il database SPEED CORRENTE del processo (gmb_db_current_speed()).
+ * Serve a IL/PCode, che tengono piu' handle e devono dire al motore quale usano
+ * le funzioni FFI (INFO/EOF/VALIDATE/...). */
+GMB_DB_API void     gmb_db_speed_make_current(int64_t h);
+/* Alias di DATABASE (SPEED OPEN … ALIAS <x>): registra/risolve l'handle, così
+ * `SPEED USE … FROM <dbAlias>` lavora sul database giusto anche con più DB aperti. */
+GMB_DB_API void     gmb_db_speed_register_db_alias(const char* alias, int64_t h);
+GMB_DB_API int64_t  gmb_db_speed_db_by_alias(const char* alias);
 GMB_DB_API int      gmb_db_speed_table_by_alias(const char* alias);
-GMB_DB_API int      gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable);
-GMB_DB_API int      gmb_db_speed_create_view(const char* viewName, int fromTableId);
-GMB_DB_API int      gmb_db_speed_refresh_view(const char* viewName);
-GMB_DB_API int      gmb_db_speed_drop_view(const char* viewName);
+/* Handle del database a cui appartiene l'alias (risolve l'alias e commuta il DB
+ * corrente). Usato negli emitter per non dipendere dall'ordine di valutazione. */
+GMB_DB_API int64_t  gmb_db_speed_alias_handle(const char* alias);
+GMB_DB_API int      gmb_db_speed_set_relation_table(int64_t h, int parentTable, int childTable,
+                                                    const char* keyExpr);
+/* VISTE: la vista è una TABELLA FISICA, creata e popolata eseguendo il piano di
+ * query (`planJson`, formato di gmb_speed_query.c) sul motore. `refresh` la
+ * ricalcola, `drop` rimuove tabella + registrazione. */
+GMB_DB_API int      gmb_db_speed_create_view(int64_t h, const char* viewName, const char* planJson);
+GMB_DB_API int      gmb_db_speed_refresh_view(int64_t h, const char* viewName);
+GMB_DB_API int      gmb_db_speed_drop_view(int64_t h, const char* viewName);
 GMB_DB_API int      gmb_db_speed_view_table(const char* viewName);
 GMB_DB_API int      gmb_db_speed_curtable(int64_t h);
 GMB_DB_API int      gmb_db_dbf_replace_field_name(int64_t h, const char* fieldName, const char* value);
@@ -291,6 +306,8 @@ GMB_DB_API int      gmb_db_dbf_reindex(int64_t h);
 /* ---- SPEED (logical k/v; WAL proprio) ---------------------------------- */
 GMB_DB_API int64_t  gmb_db_speed_open(const char* dir);
 GMB_DB_API int      gmb_db_speed_close(int64_t h);
+/* Chiude tutti i database SPEED aperti (SPEED CLOSE DATABASES). */
+GMB_DB_API int      gmb_db_speed_close_all(void);
 GMB_DB_API int      gmb_db_speed_set_many(int64_t h, gmb_list_t list, const char* alias);
 GMB_DB_API int      gmb_db_speed_set_filter(int64_t h, const char* filterExpr);
 GMB_DB_API int      gmb_db_speed_set(int64_t h, int table_id, const void* key, int klen,
@@ -311,7 +328,23 @@ GMB_DB_API int      gmb_db_speed_skip(int64_t h, int tableId, int recordCount);
 GMB_DB_API int      gmb_db_speed_seek(int64_t h, int tableId, const void* key, int keyLen, const char* indexName);
 GMB_DB_API int      gmb_db_speed_get_current(int64_t h, int tableId, void* val, int* vlen);
 GMB_DB_API int      gmb_db_speed_eof(int64_t h, int tableId);
+GMB_DB_API int      gmb_db_speed_bof(int64_t h, int tableId);
+/* Chiave corrente del cursore: `pk` = chiave primaria, `index` = chiave
+ * dell'indice attivo (o la primaria se nessun ordine secondario).
+ * Ritorna GMB_DB_OK e imposta *klen alla lunghezza REALE (copiando solo se
+ * la capacità in *klen è sufficiente), GMB_DB_NOTFOUND se non c'è posizione. */
+GMB_DB_API int      gmb_db_speed_get_current_key(int64_t h, int tableId, void* key, int* klen);
+GMB_DB_API int      gmb_db_speed_get_current_index_key(int64_t h, int tableId, void* key, int* klen);
+/* Snapshot NON distruttivo di TUTTE le coppie vive della tabella, come JSON
+ * `[{"k":"<base64>","v":"<base64>"},...]` in un buffer per-thread (valido fino
+ * alla chiamata successiva sullo stesso thread). NULL se il database non è aperto. */
+GMB_DB_API const char* gmb_db_speed_scan_json(int64_t h, int tableId);
+/* Cancella TUTTE le coppie della tabella. Ritorna il numero rimosso. */
+GMB_DB_API int      gmb_db_speed_zap(int64_t h, int tableId);
 GMB_DB_API int      gmb_db_speed_validate(int64_t h, char* out, int outCap);
+/* Validazione COMPLETA: scansione di tutte le tabelle/indici senza limite di righe,
+ * con verifica e riallineamento del RowCount del manifest. */
+GMB_DB_API int      gmb_db_speed_validate_full(int64_t h, char* out, int outCap);
 /* Motore di query SPEED (port JSON di SpeedExecuteSelect): piano JSON → array JSON di righe.
  * Vedi native/gmb_db_c/src/speed/gmb_speed_query.c per il formato del piano. */
 GMB_DB_API int      gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson);
@@ -399,7 +432,13 @@ GMB_DB_API int      gmb_db_ledger_register(int64_t h, const char* query, char* o
 /* ---- ISAM (heap + sorted PK; convert da DBF) --------------------------- */
 GMB_DB_API int      gmb_db_isam_create(const char* path, const char* schema);
 GMB_DB_API int64_t  gmb_db_isam_open(const char* path);
+/* OPEN con schema dal TYPE (crea se manca; MEM: usa lo schema in memoria). */
+GMB_DB_API int64_t  gmb_db_isam_open_schema(const char* path, const char* schemaDef);
 GMB_DB_API int      gmb_db_isam_close(int64_t h);
+/* "Full" = fsync a ogni scrittura, "Buffered" = fflush (default). */
+GMB_DB_API int      gmb_db_isam_set_durability(int64_t h, const char* mode);
+/* fflush + fsync: rende durevoli su disco le scritture già effettuate. */
+GMB_DB_API int      gmb_db_isam_flushdurability(int64_t h);
 GMB_DB_API void     gmb_db_isam_set_alias(int64_t h, const char* alias);
 GMB_DB_API int64_t  gmb_db_isam_select(const char* alias);
 GMB_DB_API int64_t  gmb_db_isam_selected(const char* alias);   /* read-only */
@@ -408,6 +447,9 @@ GMB_DB_API int      gmb_db_isam_go(int64_t h, int recno);
 GMB_DB_API int      gmb_db_isam_skip(int64_t h, int n);
 GMB_DB_API int      gmb_db_isam_seek(int64_t h, const char* key);
 GMB_DB_API int      gmb_db_isam_eof(int64_t h);
+/* Lettura in BLOCCHI (prototipo): fino a maxRecs record dal cursore in un buffer,
+ * campi 0x1F / record 0x1E. Ritorna il numero di record, *bytes i byte scritti. */
+GMB_DB_API int      gmb_db_isam_get_block(int64_t h, char* out, int cap, int maxRecs, int* bytes);
 GMB_DB_API int      gmb_db_isam_found(int64_t h);
 GMB_DB_API int      gmb_db_isam_flock(int64_t h);
 GMB_DB_API int      gmb_db_isam_funlock(int64_t h);
@@ -424,11 +466,14 @@ GMB_DB_API int      gmb_db_isam_reindex(int64_t h);
 GMB_DB_API int      gmb_db_isam_import_dbf(int64_t h, const char* dbf_path);
 GMB_DB_API int      gmb_db_isam_integrity(int64_t h, char* out, int outCap);
 GMB_DB_API int      gmb_db_isam_fields(int64_t h, char* out, int outCap);
+/* Lunghezza dichiarata del campo `index` (4096 se non dichiarata), -1 se fuori range. */
+GMB_DB_API int      gmb_db_isam_field_length(int64_t h, int index);
 GMB_DB_API int      gmb_db_isam_go_top(int64_t h);
 GMB_DB_API int      gmb_db_isam_go_bottom(int64_t h);
 GMB_DB_API int      gmb_db_isam_bof(int64_t h);
 GMB_DB_API int64_t  gmb_db_isam_recno(int64_t h);
 GMB_DB_API int      gmb_db_isam_put(int64_t h, const char* values_csv);
+GMB_DB_API int      gmb_db_isam_deleted(int64_t h);   /* 1 = tombstone (DELETE soft) sul record corrente */
 GMB_DB_API int      gmb_db_isam_delete(int64_t h);
 GMB_DB_API int      gmb_db_isam_recall(int64_t h);
 GMB_DB_API int      gmb_db_isam_appendmany(int64_t h, const char* records_csv);
@@ -447,10 +492,12 @@ GMB_DB_API int      gmb_db_isam_validate(int64_t h);
 GMB_DB_API int      gmb_db_isam_info(int64_t h, char* out, int outCap);
 GMB_DB_API gmb_string_t gmb_db_isam_info_str(int64_t h);
 GMB_DB_API int      gmb_db_isam_backup(int64_t h, const char* destDir);
+GMB_DB_API int      gmb_db_isam_snapshot(int64_t h, const char* destFile);   /* flush + copia: un file */
 GMB_DB_API int      gmb_db_isam_restore(const char* backupDir, const char* targetIsdb);
 GMB_DB_API int      gmb_db_isam_repair(int64_t h);
 GMB_DB_API int      gmb_db_isam_copy_to(int64_t h, const char* destPath, const char* forCondition);
 GMB_DB_API int      gmb_db_isam_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending, const char* forCondition);
+GMB_DB_API int      gmb_db_isam_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* dirsCsv, const char* forCondition);
 GMB_DB_API int      gmb_db_isam_begin_transaction(int64_t h);
 GMB_DB_API int      gmb_db_isam_commit(int64_t h);
 GMB_DB_API int      gmb_db_isam_rollback(int64_t h);

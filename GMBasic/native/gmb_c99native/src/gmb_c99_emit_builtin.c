@@ -2736,6 +2736,23 @@ static int bd_lbound(ctx_t* c, gmb_expr_t** a, int n, int line) {
 }
 static int bd_ubound(ctx_t* c, gmb_expr_t** a, int n, int line) {
     if (n != 1 && n != 2) return 0;
+    /* UBOUND(<call a funzione con ritorno OPACO: JSON/ANY/...>) — il valore è un gmb_val_t
+     * boxed (lista o dict): il bound è gmb_val_length(val) - 1 (lista → elementi, dict →
+     * chiavi, stessa semantica di IlRuntime.CollectionCount). Le funzioni del namespace
+     * CONVERT sono ora wrapper FFI dichiarati negli `.inc`: non hanno più un TokenKind
+     * dedicato, quindi il vecchio ramo cv_is_md_list non le vede. */
+    if (n == 1 && a[0] && a[0]->kind == GMB_EXPR_CALL && a[0]->var) {
+        const char* ufn = a[0]->var;
+        const char* udot = strrchr(ufn, '.');
+        if (udot && udot[1]) ufn = udot + 1;
+        fn_info_t* ub_f = find_fn_arity(c, ufn, a[0]->nargs, a[0]->ns);
+        if (ub_f && fn_ret_is_opaque_val(ub_f)) {
+            sb_put(&c->out, "(gmb_double_t)(gmb_val_length(");
+            emit_expr(c, a[0]);
+            sb_put(&c->out, ") - 1)");
+            return 1;
+        }
+    }
     /* UBOUND(<ist>.<campo matrice>[, asse]) — campo rank-2 numerico di CLASSE/UDT: i bound
      * sono STATICI nel tipo del campo (0-based). Prima questa forma con l'asse (n==2) non
      * entrava nei rami sotto (guardati da n==1) e cadeva in "UBOUND è una funzione di
@@ -5139,10 +5156,37 @@ static int is_recv(ctx_t* c, gmb_expr_t** a, int n) {
     sb_put(&c->out, ")))");
     return 1;
 }
-static int is_bof(ctx_t* c, gmb_expr_t** a, int n) { return db_bit(c, a, n, "gmb_db_isam_bof"); }
-static int is_eof(ctx_t* c, gmb_expr_t** a, int n) { return db_bit(c, a, n, "gmb_db_isam_eof"); }
-static int is_found(ctx_t* c, gmb_expr_t** a, int n) { return db_bit(c, a, n, "gmb_db_isam_found"); }
-static int is_recno(ctx_t* c, gmb_expr_t** a, int n) { (void)a; (void)n; sb_put(&c->out, "((gmb_double_t)gmb_db_isam_recno(gmb_db_current_isam() > 0 ? gmb_db_current_isam() : gmb_db_current_dbf()))"); return 1; }
+/* Area ISAM per FOUND/EOF/BOF/RECNO: con `ISAM.EOF(alias)` si risolve QUELL'area
+ * (gmb_db_isam_selected, read-only); senza argomento l'area corrente. Prima l'argomento
+ * era IGNORATO e con due database aperti si leggeva sempre lo stato dell'ultimo. */
+static void is_area(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n == 1 && a[0] && a[0]->kind == GMB_EXPR_VAR && a[0]->var && a[0]->var[0]
+        && (isalpha((unsigned char)a[0]->var[0]) || a[0]->var[0] == '_')
+        && !strchr(a[0]->var, '.') && !lookup_var(c, a[0]->var)) {
+        sb_put(&c->out, "gmb_db_isam_selected(\"");
+        sb_put(&c->out, a[0]->var);
+        sb_put(&c->out, "\")");
+        return;
+    }
+    sb_put(&c->out, "(gmb_db_current_isam() > 0 ? gmb_db_current_isam() : gmb_db_current_dbf())");
+}
+static int is_bit_fn(ctx_t* c, gmb_expr_t** a, int n, const char* fn) {
+    sb_put(&c->out, "((gmb_double_t)(");
+    sb_put(&c->out, fn);
+    sb_put(&c->out, "(");
+    is_area(c, a, n);
+    sb_put(&c->out, ") ? -1.0 : 0.0))");
+    return 1;
+}
+static int is_bof(ctx_t* c, gmb_expr_t** a, int n) { return is_bit_fn(c, a, n, "gmb_db_isam_bof"); }
+static int is_eof(ctx_t* c, gmb_expr_t** a, int n) { return is_bit_fn(c, a, n, "gmb_db_isam_eof"); }
+static int is_found(ctx_t* c, gmb_expr_t** a, int n) { return is_bit_fn(c, a, n, "gmb_db_isam_found"); }
+static int is_recno(ctx_t* c, gmb_expr_t** a, int n) {
+    sb_put(&c->out, "((gmb_double_t)gmb_db_isam_recno(");
+    is_area(c, a, n);
+    sb_put(&c->out, "))");
+    return 1;
+}
 /* Cerca un record LETTERALE {Campo: valore} dentro l'espressione, anche annidato:
  * `{{ID: "R003"}}` arriva come lista/call che CONTIENE il dict (un livello sotto). */
 static gmb_expr_t* find_dict_lit(gmb_expr_t* e, int depth) {

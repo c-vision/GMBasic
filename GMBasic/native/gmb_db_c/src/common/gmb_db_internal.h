@@ -75,7 +75,8 @@ typedef struct {
     struct Database* db;
     int curTable;
     int durability; /* SPEED SET DURABILITY: 0=Full, 1=Buffered */
-    char filter[1024]; /* SPEED SET FILTER: expression for RuntimeExpressionEvaluator */
+    char* filter; /* SPEED SET FILTER: espressione (allocata: nessun limite di lunghezza,
+                   * prima un buffer da 1024 troncava in silenzio la coda del filtro) */
 } gmb_speed_t;
 
 typedef struct {
@@ -92,6 +93,21 @@ typedef struct {
     char idx_field[256];   /* campo della clausola INDEXED BY (parità C#: PK+secondary) */
     char path[1024];
     char alias[64];
+    /* Cache dell'ultimo record letto da gmb_db_isam_read: la GET per CAMPO rifaceva
+     * Engine_GetCurrent (lettura + parsing dell'INTERO record) per ogni campo: con F
+     * campi il record veniva letto/parsato F volte. Cache su (offset, versione). */
+    int64_t rd_off;
+    int64_t rd_ver;
+    int rd_n;
+    IsamFieldValue* rd_vals;
+    char* rd_buf;      /* testi del record in cache: un buffer, capacità per campo */
+    int* rd_textoff;   /* offset di ogni campo in rd_buf */
+    int* rd_textcap;   /* capacità di ogni campo (Length+1 dallo schema) */
+    int rd_ncap;
+    /* CSV di lavoro per isam_parse_values: i campi di testo possono superare i 255
+     * byte (prima erano troncati da un buffer [256] fisso). */
+    char* val_scratch;
+    int val_scratch_cap;
 } gmb_isam_t;
 
 typedef struct {

@@ -535,10 +535,11 @@ public sealed partial class Compiler
                 }
             }
             
-            var keyExprCodeRef = CompileExpressionToCodeBlock(keyExpression);
-            EmitBytes((byte)OpCode.OP_PUSH_CODE_REF);
-            EmitShort(keyExprCodeRef);
-            
+            // Il motore C ordina per NOME CAMPO (come il comparer C#): si emette il TESTO
+            // della chiave, non un code-ref che nessun consumer sa più risolvere. Per le
+            // espressioni composte il nome non esiste e il motore salta la chiave (parità C#).
+            EmitConstant(Basic.ExprPlain.From(keyExpression));
+
             EmitConstant(descending);
             EmitConstant(field.IsUnsafe);
         }
@@ -546,9 +547,8 @@ public sealed partial class Compiler
         EmitConstant(stmt.Scope is not null); // Arg N+1: Flag hasScope
         if (stmt.Scope is { } forClause) 
         {
-            var conditionCodeRef = CompileExpressionToCodeBlock(forClause.Condition);
-            EmitBytes((byte)OpCode.OP_PUSH_CODE_REF); 
-            EmitShort(conditionCodeRef);
+            // Condizione FOR come TESTO: la valuta il motore C (stesso parser di SET FILTER).
+            EmitConstant(Basic.ExprPlain.FilterText(forClause.Condition));
         }
         else if (stmt.Scope is null)
         {

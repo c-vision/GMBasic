@@ -30,19 +30,6 @@ public sealed partial class IlProgramCompiler
         _il.Emit(OpCodes.Call, IlRuntimeFetchFunctionMethod);
     }
 
-    private void EmitHttpBodyCall(BuiltinFunctionCallExpr expr, string methodName)
-    {
-        // HTTP.POST/PUT(url [, body [, contentType]]) → IlRuntime.HttpPost/HttpPut(string, string?, string?).
-        if (expr.Args.Length is < 1 or > 3)
-            throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} richiede 1, 2 o 3 argomenti (url, [body], [contentType]).");
-        EmitStringArg(expr.Args[0]);
-        if (expr.Args.Length >= 2) EmitStringArg(expr.Args[1]);
-        else _il.Emit(OpCodes.Ldnull);
-        if (expr.Args.Length >= 3) EmitStringArg(expr.Args[2]);
-        else _il.Emit(OpCodes.Ldnull);
-        _il.Emit(OpCodes.Call, RuntimeMethod(methodName, typeof(string), typeof(string), typeof(string)));
-    }
-
     private void EmitStringBuilderMethodCall(MethodCallExpr expr)
     {
         var name = expr.MethodName.Lexeme;

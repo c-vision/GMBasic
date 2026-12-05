@@ -829,7 +829,11 @@ public sealed partial class Parser
         var fields = ImmutableArray.CreateBuilder<OrderByField>();
         do
         {
-            var expr = parser.ParseExpressionFragment(TokenKind.Comma, TokenKind.Identifier);
+            // Il fragment termina su virgola, ASC e DESC. Prima c'era `Identifier`:
+            // il PRIMO token di `ORDER BY T.Val` è un identificatore, quindi il
+            // fragment era vuoto e il parser lanciava "Expected an expression" —
+            // `ORDER BY` non era parsabile in NESSuna forma.
+            var expr = parser.ParseExpressionFragment(TokenKind.Comma, TokenKind.Desc, TokenKind.Asc);
             var descending = false;
             if (parser.Match(TokenKind.Desc))
             {
