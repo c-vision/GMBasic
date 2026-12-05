@@ -45,6 +45,79 @@ public static class RuntimeExpressionEvaluator
             return null;
         }
 
-        return PCodeEvaluatorFactory(expression);
+        return PCodeEvaluatorFactory(NormalizeQuotes(expression));
+    }
+
+    /// <summary>
+    /// I filtri sono spesso scritti in forma SQL-style (<c>ID = 'A2'</c>), che era anche
+    /// la sintassi del valutatore storico ("stringa tra apici"). In BASIC l'apice singolo
+    /// apre un <b>commento</b>: passando il testo così com'è al compilatore, il letterale
+    /// veniva mangiato e il filtro risultava sempre falso, in silenzio. Qui, SOLO per le
+    /// espressioni di filtro, <c>'...'</c> diventa <c>"..."</c>: dentro, <c>''</c> è un
+    /// apice e <c>"</c> viene raddoppiato. Un apice non chiuso sulla stessa riga resta un
+    /// commento (semantica BASIC invariata).
+    /// </summary>
+    public static string NormalizeQuotes(string src)
+    {
+        if (src.IndexOf('\'') < 0) return src;
+
+        var sb = new System.Text.StringBuilder(src.Length + 16);
+        int i = 0;
+        while (i < src.Length)
+        {
+            char ch = src[i];
+            if (ch == '"')
+            {
+                sb.Append(ch);
+                i++;
+                while (i < src.Length)
+                {
+                    char c = src[i];
+                    sb.Append(c);
+                    if (c == '"')
+                    {
+                        if (i + 1 < src.Length && src[i + 1] == '"') { sb.Append(src[i + 1]); i += 2; continue; }
+                        i++;
+                        break;
+                    }
+                    i++;
+                }
+                continue;
+            }
+            if (ch == '\'')
+            {
+                int j = FindClosingQuote(src, i + 1);
+                if (j < 0) { sb.Append(src, i, src.Length - i); break; }   // commento: invariato
+                sb.Append('"');
+                i++;
+                while (i < j)
+                {
+                    if (src[i] == '\'') { sb.Append('\''); i += 2; }   // apice letterale, dentro "..." e' letterale
+                    else if (src[i] == '"') { sb.Append("\"\""); i++; }
+                    else sb.Append(src[i++]);
+                }
+                i = j + 1;
+                sb.Append('"');
+                continue;
+            }
+            sb.Append(ch);
+            i++;
+        }
+        return sb.ToString();
+    }
+
+    private static int FindClosingQuote(string s, int from)
+    {
+        int j = from;
+        while (j < s.Length && s[j] != '\n')
+        {
+            if (s[j] == '\'')
+            {
+                if (j + 1 < s.Length && s[j + 1] == '\'') { j += 2; continue; }
+                return j;
+            }
+            j++;
+        }
+        return -1;
     }
 }

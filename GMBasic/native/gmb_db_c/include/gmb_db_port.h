@@ -105,6 +105,12 @@ int WriteAheadLog_SelfCheck(void);
 /* C#: RuntimeExpressionEvaluator — SET FILTER. Body = gmb_expr_eval_filter (`=` = uguaglianza). */
 typedef int (*RtFilterGetField)(void* ctx, const char* fieldName, char* out, int cap);
 int RuntimeExpressionEvaluator_Eval(const char* expression, RtFilterGetField get, void* ctx);
+/* Filtri: converte i letterali con apice singolo ('...') nella forma BASIC ("..."),
+ * perché nel linguaggio l'apice singolo apre un commento (filtro sempre falso in
+ * silenzio). `ID = 'T1'` -> `ID = "T1"`; '' -> ' (apice letterale) e " interno
+ * raddoppiato. Un apice non chiuso sulla stessa riga resta un commento. Ritorna la
+ * lunghezza o -1. */
+int gmb_filter_normalize_quotes(const char* src, char* out, int cap);
 
 /* Parità C# (DbExprPCodeEvaluator → PCodeVM): la lettura del campo restituisce gmb_val_t
  * TIPIZZATO (INT/DOUBLE/BOOL/STRING), non testo — così confronti e aritmetica usano il tipo
