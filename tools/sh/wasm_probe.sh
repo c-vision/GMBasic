@@ -297,7 +297,8 @@ cmd_run() {
         [ "$verbose" = "--verbose" ] && echo "PASS ${f#shared/minitests/}"
         ;;
       *"NON SUPPORTATO"*)
-        # F2/G1: GPM su wasm = errore esplicito atteso (exit 69), non un fallimento.
+        # F7: la GPM gira; restano fail-loud (exit 69) i generatori (task→task) e l'OOM
+        # del buffer Asyncify. Esito dichiarato, non un fallimento.
         unsup=$((unsup+1))
         [ "$verbose" = "--verbose" ] && echo "UNSUP ${f#shared/minitests/}"
         ;;

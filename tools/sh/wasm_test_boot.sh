@@ -137,8 +137,8 @@ cat > "$WD/stubs.c" <<'EOF'
    F4a: il runtime non chiama più `longjmp` su wasm (gmb_raise_error e RESUME NEXT
    escono con il codice dell'errore, vedi gmb_core.c), quindi questo `longjmp` è
    solo una guardia di link: se qualcuno lo reintroducesse, il trap lo direbbe.
-   Un programma GPM non ci arriva: `gmb_gpm_start` esce prima con l'errore esplicito
-   del profilo G1 (exit 69), che `wasm_test_boot.sh` riconosce come esito atteso. */
+   F7: la GPM gira su wasm via Asyncify, quindi un programma GPM arriva qui solo se
+   qualcuno REINTRODUCE `longjmp` sul percorso wasm: il trap è la guardia di link che lo dice. */
 _Noreturn void longjmp(jmp_buf b, int v) { (void)b; (void)v; __builtin_trap(); }
 int setjmp(jmp_buf b) { (void)b; return 0; }
 EOF
@@ -288,11 +288,11 @@ if [ "$ORACLE" = 0 ]; then
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
   exit "$RC"
 fi
-# F2 (profilo G1): un programma con GPM su wasm si FERMA con un errore esplicito e il
-# codice d'uscita dedicato (69). È l'esito ATTESO del profilo, non un fallimento: lo si
-# dichiara come tale invece di confrontarlo con un oracolo che su wasm non può esistere.
+# F7: la GPM gira su wasm (Asyncify). Restano fail-loud con il codice d'uscita dedicato (69)
+# i casi che Asyncify NON sa riavvolgere — la commutazione di contesto task→task (generatori)
+# e l'esaurimento del buffer Asyncify: esito DICHIARATO, non un diff.
 if [ "$RC" = "69" ] && printf '%s\n' "$RAW" | grep -q "^\[GMBASIC\] wasm32-wasi:"; then
-  echo "[5/5] NON SUPPORTATO (atteso): GPM su wasm32-wasi — profilo G1 fail-loud (piano F2)"
+  echo "[5/5] NON SUPPORTATO (atteso): task→task/generatori o memoria Asyncify — fail-loud (F7)"
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
   exit 0
 fi
