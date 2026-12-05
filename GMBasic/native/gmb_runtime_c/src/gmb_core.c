@@ -1258,6 +1258,12 @@ gmb_dict_t* gmb_type_udt_to_dict(const char* udt, const uint8_t* base) {
             char val[1024]; udt_layout_read_field(base, off, t, val, sizeof(val));
             if (t == 2)
                 gmb_dict_set(d, field, gmb_make_val_string(val));
+            else if (t == 1 && elem[0]
+                     && (strcasecmp(elem, "DATE") == 0 || strcasecmp(elem, "DATETIME") == 0
+                         || strcasecmp(elem, "TIME") == 0))
+                gmb_dict_set(d, field, gmb_make_val_datetime(atof(val)));
+            else if (t == 1 && elem[0] && strcasecmp(elem, "BIT") == 0)
+                gmb_dict_set(d, field, gmb_make_val_bool(atof(val) != 0));
             else if (t == 1)
                 gmb_dict_set(d, field, gmb_make_val_double(atof(val)));
             else if (t == 3)

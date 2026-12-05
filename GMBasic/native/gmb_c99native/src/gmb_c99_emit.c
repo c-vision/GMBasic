@@ -39816,17 +39816,40 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                     sb_ident(&proto, ci->fname[fi]);
                     sb_printf(&proto, "), %d, \"%s\");\n", code, elem);
                 } else {
-                    sb_printf(&proto, "    gmb_type_udt_field(\"%s\", \"%s\", (long)offsetof(gmb_obj_%s, ",
-                              ci->name, ci->fname[fi], ci->name);
+                    /* DATE/DATETIME/TIME e BIT hanno lo STESSO tipo C degli altri campi
+                     * (gmb_double_t): senza il tipo BASIC nel REGISTRO del runtime il JSON
+                     * dell'UDT scrive i valori grezzi (`{"D":46361,"L":-1}`) invece di
+                     * ISO-8601 / true-false (parità IL/PCode/VM-C). `_ex` aggiunge la 4ª
+                     * colonna del layout (elem), che `gmb_type_udt_to_dict` interpreta. */
+                    const char* ltag = "";
+                    if (strcasecmp(ft, "DATE") == 0 || strcasecmp(ft, "DATETIME") == 0) ltag = "DATE";
+                    else if (strcasecmp(ft, "TIME") == 0) ltag = "TIME";
+                    else if (strcasecmp(ft, "BIT") == 0) ltag = "BIT";
+                    if (ltag[0]) {
+                        sb_printf(&proto, "    gmb_type_udt_field_ex(\"%s\", \"%s\", (long)offsetof(gmb_obj_%s, ",
+                                  ci->name, ci->fname[fi], ci->name);
+                        sb_ident(&proto, ci->fname[fi]);
+                        sb_printf(&proto, "), %d, \"%s\");\n", code, ltag);
+                    } else {
+                        sb_printf(&proto, "    gmb_type_udt_field(\"%s\", \"%s\", (long)offsetof(gmb_obj_%s, ",
+                                  ci->name, ci->fname[fi], ci->name);
+                        sb_ident(&proto, ci->fname[fi]);
+                        sb_printf(&proto, "), %d);\n", code);
+                    }
+                }
+                {
+                    const char* ltag = "";
+                    if (strcasecmp(ft, "DATE") == 0 || strcasecmp(ft, "DATETIME") == 0) ltag = "DATE";
+                    else if (strcasecmp(ft, "TIME") == 0) ltag = "TIME";
+                    else if (strcasecmp(ft, "BIT") == 0) ltag = "BIT";
+                    sb_printf(&proto, "    _lo += (size_t)snprintf(__gmb_udt_layout_%s + _lo, "
+                                      "sizeof __gmb_udt_layout_%s - _lo, \"%%s%s:%%ld:%%d%s%s\", _lo ? \",\" : \"\", "
+                                      "(long)offsetof(gmb_obj_%s, ",
+                              ci->name, ci->name, ci->fname[fi],
+                              ltag[0] ? ":" : "", ltag, ci->name);
                     sb_ident(&proto, ci->fname[fi]);
                     sb_printf(&proto, "), %d);\n", code);
                 }
-                sb_printf(&proto, "    _lo += (size_t)snprintf(__gmb_udt_layout_%s + _lo, "
-                                  "sizeof __gmb_udt_layout_%s - _lo, \"%%s%s:%%ld:%%d\", _lo ? \",\" : \"\", "
-                                  "(long)offsetof(gmb_obj_%s, ",
-                          ci->name, ci->name, ci->fname[fi], ci->name);
-                sb_ident(&proto, ci->fname[fi]);
-                sb_printf(&proto, "), %d);\n", code);
             }
             sb_put(&proto, "    (void)_lo;\n}\n");
         }
