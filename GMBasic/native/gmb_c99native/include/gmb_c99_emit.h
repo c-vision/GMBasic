@@ -20,6 +20,12 @@ void gmb_c99_set_source_file(const char* f);
  * ripiega su auto se c'è concorrenza). Da chiamare PRIMA di gmb_c99_emit. */
 void gmb_c99_set_gpm_mode(int mode);
 
+/* Profilo d'emissione (F1 del piano wasm). 0 = completo (default, identico al nativo);
+ * 1 = core: emette solo gli header delle classi dentro il perimetro wasm32-wasi (rete/socket,
+ * grafica/SDL, tray, 3D, torch/ML/LLM, compressori, grep, CUA, tool-registry/codegen, DB,
+ * form/read/iconsole/console_extra restano fuori). Da chiamare PRIMA di gmb_c99_emit. */
+void gmb_c99_set_profile(int core);
+
 /* O8 — mappa diagnostica C→BASIC. `line` è la prima riga (1-based) che il file occupa nel
  * testo concatenato passato al parser; dentro il file la riga riparte da 1. Passata al
  * driver (che la ricava da gmb_resolve_includes_mapped), fa emettere `#line <riga>

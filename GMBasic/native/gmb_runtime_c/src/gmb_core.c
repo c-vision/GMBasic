@@ -712,6 +712,37 @@ static __thread int g_err_resume_mode = 0;
 static __thread gmb_val_t g_err_value;
 static __thread int g_err_has_value = 0;
 
+#if defined(__wasm32__)
+/* ── F4b del piano wasm: polling dell'errore al posto di setjmp/longjmp ──────────────
+ * WASI con `-fwasm-exceptions` non ha `longjmp` e il `setjmp` del profilo è inerte. Con
+ * `--profile core` l'emitter emette, dopo OGNI istruzione, un controllo su
+ * `gmb_err_pending()`: se c'è un errore salta all'handler giusto (confrontando il jmp_buf
+ * ATTIVO con quello del proprio TRY/ON ERROR) oppure esce dalla procedura propagandolo al
+ * chiamante. Qui vive solo lo stato del polling; numero/descrizione/riga restano gli stessi
+ * di sempre, quindi ERR.Number/Description/Line funzionano identici alle altre gambe. */
+static __thread int g_err_pending = 0;
+static __thread int g_err_resume_point = 0;   /* id del punto di ripresa di RESUME NEXT */
+
+int gmb_err_pending(void) { return g_err_pending; }
+void gmb_err_clear_pending(void) { g_err_pending = 0; }
+int gmb_err_handler_is(const void* buf) { return (buf != NULL) && ((const void*)g_err_jmp == buf); }
+int gmb_err_resume_active(void) { return g_err_resume_mode; }
+void gmb_err_set_resume_point(int id) { g_err_resume_point = id; }
+int gmb_err_take_resume_point(void) { int p = g_err_resume_point; g_err_resume_point = 0; return p; }
+void gmb_err_resume_mode_on(void) { g_err_resume_mode = 1; g_err_pending = 0; }
+
+/* Errore arrivato senza NESSUN handler: stesso contratto di F4a (messaggio + codice
+ * d'uscita dell'errore). Non è uno stub: dice che il programma è finito per quell'errore,
+ * con il codice canonico delle altre gambe. */
+void gmb_err_wasm_unhandled(void) {
+    fprintf(stderr, "[GMBASIC] ERROR %d: %s (line %ld)\n", g_err_number, g_err_description, g_err_line);
+    if (gmb_err_trace()[0]) fprintf(stderr, "%s", gmb_err_trace());
+    fflush(stderr);
+    g_err_pending = 0;
+    exit((g_err_number > 0 && g_err_number < 256) ? g_err_number : 6);
+}
+#endif
+
 int gmb_err_number(void) { return g_err_number; }
 const char* gmb_err_description(void) { return g_err_description; }
 long gmb_err_line(void) { return g_err_line; }
@@ -765,15 +796,15 @@ void gmb_err_resume_next(void) {
      *    ancora attivo (il longjmp all'handler non lo ha ripulito) → riprende subito dopo
      *    quell'istruzione, come prima. */
 #if defined(__wasm32__)
-    /* F4a: niente longjmp su wasm. `RESUME NEXT` non può riprendere: si fallisce con
-     * l'errore già registrato (gmb_raise_error_impl è l'unico che produce il messaggio,
-     * ma qui non c'è un errore nuovo: si riporta l'ultimo stato e si esce con il suo
-     * codice). Fail-loud, nessuno stub. */
-    fprintf(stderr, "[GMBASIC] RESUME NEXT (line %ld) — wasm32: ON ERROR/TRY-CATCH "
-                    "non disponibile in questo profilo\n", g_err_line);
-    if (gmb_err_trace()[0]) fprintf(stderr, "%s", gmb_err_trace());
-    fflush(stderr);
-    exit((g_err_number > 0 && g_err_number < 256) ? g_err_number : 6);
+    /* F4b: il profilo non ha longjmp. `ON ERROR RESUME NEXT` accende la modalità: i check
+     * emessi dopo ogni istruzione azzerano il pending e proseguono (ripresa dopo
+     * l'istruzione fallita). Un `RESUME NEXT` DENTRO un handler ON ERROR GOTO viene emesso
+     * dall'emitter come dispatch sul punto di ripresa, quindi non passa di qui; se ci
+     * arriva una forma non riproducibile, si prosegue in modalità resume-next — l'esito più
+     * vicino al nativo, mai un finto successo (ERR.Number resta quello dell'errore). */
+    g_err_resume_mode = 1;
+    g_err_pending = 0;
+    return;
 #else
     if (g_err_resume) longjmp(*g_err_resume, 1);
 #endif
@@ -846,11 +877,17 @@ static void gmb_raise_error_impl(int number, const char* description, long line,
      * messaggio fatale qui sotto. */
     gmb_trace_snapshot();
 #if defined(__wasm32__)
-    /* F4a del piano wasm: WASI con `-fwasm-exceptions` NON ha `longjmp` e il `setjmp`
-     * del profilo è inerte, quindi ON ERROR GOTO / RESUME NEXT / TRY-CATCH non possono
-     * riprendere il controllo. FAIL-LOUD: si dice che il profilo non li supporta e si
-     * esce con il CODICE dell'errore — mai fingere di averlo gestito (nessuno stub).
-     * I programmi senza percorsi d'errore non passano di qui: non pagano nulla. */
+    /* F4a/F4b del piano wasm. SENZA handler attivo (né TRY/ON ERROR GOTO né modalità
+     * RESUME NEXT) il profilo non può riprendere: FAIL-LOUD, si dice che il profilo non li
+     * supporta e si esce con il CODICE dell'errore — mai fingere di averlo gestito.
+     * CON un handler attivo l'errore diventa PENDING e si ritorna: il codice emesso dal
+     * profilo `core` lo rileva all'istruzione successiva (`gmb_err_pending`) e salta al
+     * gestore, oppure esce dalla procedura propagandolo. I programmi senza percorsi
+     * d'errore non passano di qui: non pagano nulla. */
+    if (g_err_jmp != NULL || g_err_resume_mode) {
+        g_err_pending = 1;
+        return;
+    }
     fprintf(stderr, "[GMBASIC] ERROR %d: %s (line %ld) — wasm32: ON ERROR/TRY-CATCH "
                     "non disponibile in questo profilo\n", number, g_err_description, line);
 #else

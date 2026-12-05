@@ -142,6 +142,23 @@ typedef struct {
      * longjmp in un frame morto → SIGSEGV (bug reale, misurato con
      * `TRY ... RETURN ... END TRY` e poi un `ERROR` fatale). */
     int try_ids[16]; int n_try_ids;
+    /* F4b (piano wasm, profilo `--profile core`): polling dell'errore al posto dei guard
+     * setjmp. `uses_errhdl` accende i check (programma con ON ERROR o TRY); `oe_poll_*`
+     * descrive l'handler ON ERROR GOTO attivo in QUESTA procedura (0 = nessuno) e la sua
+     * sequenza di installazione, così il check sa quale handler è il più interno;
+     * `resume_points` raccoglie gli id delle label `__resume_<id>` emesse dopo ogni
+     * istruzione (punti di ripresa di RESUME NEXT), azzerati a ogni procedura. */
+    int uses_errhdl;
+    int uses_resume_next;
+    int oe_poll_kind;              /* 0 nessuno, 1 label in scope, 2 label di modulo, 3 SUB handler */
+    int oe_poll_id;
+    int oe_poll_seq;
+    char oe_poll_label[64];
+    char oe_poll_call[96];
+    int handler_seq;
+    int try_seqs[16];
+    int resume_points[128]; int n_resume_points;
+    int resume_uid;
     struct { int try_id; int cont_id; int is_return; char label[64]; } ret_conts[64]; int n_ret_conts;
     int ret_cont_uid;
     /* FASE 2.6(w): AI.BLACKBOARDWAIT/AI.AGENTSWARM async (parity FETCH espressione, FASE 2.6p):

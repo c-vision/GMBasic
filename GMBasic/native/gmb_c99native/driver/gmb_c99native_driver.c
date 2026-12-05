@@ -507,6 +507,7 @@ int main(int argc, char** argv) {
     gmb_embed_set_base_from_path(in);   /* EMBEDFILE: i path relativi sono al programma */
     int no_exe = 0;
     int gpm_mode = 0;   /* 0 auto, 1 always, 2 linear (--gpm) */
+    int emit_profile = 0;   /* 0 completo, 1 core (--profile core: gamba wasm) */
     int want_semgraph = 0;
     const char* semgraph_base = NULL;
     const char* exe_opt = NULL;
@@ -570,6 +571,13 @@ int main(int argc, char** argv) {
             else if (!strcasecmp(m, "always")) gpm_mode = 1;
             else if (!strcasecmp(m, "linear")) gpm_mode = 2;
             else { fprintf(stderr, "opzione --gpm sconosciuta: %s (auto|always|linear)\n", m ? m : ""); return 2; }
+            continue;
+        }
+        if ((v = opt_value(a, "--profile")) != NULL) {
+            const char* m = v[0] ? v : next_value(argc, argv, &i);
+            if (!m || !strcasecmp(m, "full")) emit_profile = 0;
+            else if (!strcasecmp(m, "core")) emit_profile = 1;
+            else { fprintf(stderr, "opzione --profile sconosciuta: %s (full|core)\n", m ? m : ""); return 2; }
             continue;
         }
         fprintf(stderr, "opzione sconosciuta: %s\n", a);
@@ -706,6 +714,7 @@ int main(int argc, char** argv) {
      * fino alla fine dell'emissione). */
     gmb_c99_set_source_text(src);
     gmb_c99_set_gpm_mode(gpm_mode);
+    gmb_c99_set_profile(emit_profile);
     if (gmb_c99_emit(&prog, &csrc, &eerr) != 0) {
         fprintf(stderr, "emissione: %s\n", eerr ? eerr : "errore"); free(eerr);
         gmb_typereg_free(&tr); gmb_symtab_free(&st);

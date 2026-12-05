@@ -96,7 +96,7 @@ cmd_measure() {
     [ -z "$f" ] && continue
     base="$(printf '%s' "$f" | tr '/' '_' | sed 's/\.bas$//')"
     c="$out/$base.c"
-    if ! "$ROOT/bin/gmbnative" "$f" "$c" --no-exe >"$out/$base.emit.log" 2>&1; then
+    if ! "$ROOT/bin/gmbnative" "$f" "$c" --no-exe --profile core >"$out/$base.emit.log" 2>&1; then
       printf '%s\temit\tFAIL\t%s\n' "$f" \
         "$(grep -m1 -i 'error' "$out/$base.emit.log" | tr '\t' ' ' | cut -c1-120)"
       continue

@@ -49,7 +49,9 @@ WASM_CC=(${LS_CFLAGS[@]+"${LS_CFLAGS[@]}"})
 
 # ── 1) C emesso ───────────────────────────────────────────────────────────────────────────────
 BASE="$(printf '%s' "$FILE" | tr '/' '_' | sed 's/\.bas$//')"
-bin/gmbnative "$FILE" "$WD/$BASE.c" --no-exe >/dev/null 2>&1 \
+# `--profile core` (F1): il C emesso per wasm include solo gli header del perimetro. Il profilo
+# completo resta il default nativo, quindi l'emissione della gamba C non cambia.
+bin/gmbnative "$FILE" "$WD/$BASE.c" --no-exe --profile core >/dev/null 2>&1 \
   || { echo "EMISSIONE FALLITA: $FILE" >&2; exit 2; }
 echo "[1/5] C emesso: $(wc -l < "$WD/$BASE.c" | tr -d ' ') righe"
 
@@ -241,13 +243,15 @@ if [ "$RC" = "69" ] && printf '%s\n' "$RAW" | grep -q "^\[GMBASIC\] wasm32-wasi:
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
   exit 0
 fi
-# F4a: un programma che USA i percorsi d'errore (ON ERROR / TRY-CATCH / RESUME NEXT) su wasm si
-# FERMA con l'errore esplicito e il CODICE dell'errore — il profilo non ha `longjmp`. È l'esito
-# dichiarato, non un diff: lo si riconosce dalla riga del runtime, non dal solo exit code.
-if printf '%s\n' "$RAW" | grep -q "wasm32: ON ERROR/TRY-CATCH non disponibile in questo profilo"; then
+# F4b: gli errori GESTITI (ON ERROR / TRY-CATCH / RESUME NEXT) ora vengono presi in carico
+# dal polling dell'errore e l'output si confronta con l'EXPECT come le altre gambe. Questa
+# riga resta solo per un errore NON GESTITO (nessun handler): il profilo si ferma con il
+# CODICE dell'errore. È l'esito dichiarato, non un diff: lo si riconosce dal testo del
+# runtime, non dal solo exit code.
+if printf '%s' "$RAW" | grep -q "wasm32: ON ERROR/TRY-CATCH non disponibile in questo profilo"; then
   _err=$(printf '%s\n' "$RAW" | sed -n 's/.*ERROR \([0-9][0-9]*\):.*/\1/p' | head -1)
   [ -n "$_err" ] || _err=$(printf '%s\n' "$RAW" | sed -n 's/.*RESUME NEXT.*ERROR \([0-9][0-9]*\).*/\1/p' | head -1)
-  echo "[5/5] NON SUPPORTATO (atteso): errore BASIC su wasm32-wasi — F4a fail-loud (codice ${_err:-$RC})"
+  echo "[5/5] NON SUPPORTATO (atteso): errore BASIC NON gestito su wasm32-wasi — F4b fail-loud (codice ${_err:-$RC})"
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
   exit 0
 fi

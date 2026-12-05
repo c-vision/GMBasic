@@ -1572,8 +1572,13 @@ static int onerr_stmt_p(gmb_stmt_t* s) {
 static int g_gpm_mode = 0;
 void gmb_c99_set_gpm_mode(int mode) { g_gpm_mode = mode; }
 
+/* Profilo d'emissione (F1 del piano wasm): 0 = completo (default: identico al nativo),
+ * 1 = core (gamba wasm32-wasi: solo gli header delle classi dentro il perimetro). */
+static int g_emit_profile = 0;
+void gmb_c99_set_profile(int core) { g_emit_profile = core ? 1 : 0; }
+
 static void gpm_scan(ctx_t* c, gmb_stmt_t* s) {
-    if (!s || (c->uses_gpm && c->uses_onerror)) return;
+    if (!s || (c->uses_gpm && c->uses_onerror && c->uses_errhdl && c->uses_resume_next)) return;
     if (g_gpm_mode == 1) c->uses_gpm = 1;   /* --gpm always: rete di sicurezza */
     if (gpm_kind_p((int)s->kind)) c->uses_gpm = 1;
     /* HTTP ROUTE (net_sub 15) / HTTP USE (net_sub 18): il wrapper esegue l'handler come
@@ -1582,13 +1587,30 @@ static void gpm_scan(ctx_t* c, gmb_stmt_t* s) {
      * `gmb_module_entry` (HttpServerCookies: entry non definito → cc fallisce). */
     if (s->kind == GMB_STMT_NET_CMD && (s->net_sub == 15 || s->net_sub == 18)) c->uses_gpm = 1;
     if (onerr_stmt_p(s)) c->uses_onerror = 1;
-    if (c->uses_gpm && c->uses_onerror) return;
+    /* F4b (wasm): il polling dell'errore serve se il programma ha QUALSIASI percorso
+     * d'errore gestito (ON ERROR o TRY/CATCH). `uses_resume_next` distingue il solo
+     * `RESUME NEXT` esplicito (serve il dispatch sul punto di ripresa) da
+     * `ON ERROR RESUME NEXT`, che è la modalità (ERROR_RESUME_HANDLER). */
+    if (onerr_stmt_p(s)) c->uses_errhdl = 1;
+    if (s->kind == GMB_STMT_ON_ERROR && s->on_kind && strcmp(s->on_kind, "ERROR_RESUME") == 0
+        && !(s->flag == 2 && s->target_label))
+        c->uses_resume_next = 1;
+    if (s->kind == GMB_STMT_TRY) {
+        c->uses_errhdl = 1;
+        if (s->n_finally > 0) c->uses_errhdl = 1;
+    }
+    if (c->uses_gpm && c->uses_onerror && c->uses_errhdl && c->uses_resume_next) return;
     for (int i = 0; i < s->n_then; i++) gpm_scan(c, s->then_body[i]);
     for (int i = 0; i < s->n_else; i++) gpm_scan(c, s->else_body[i]);
     for (int i = 0; i < s->n_for; i++) gpm_scan(c, s->for_body[i]);
     for (int i = 0; i < s->n_while; i++) gpm_scan(c, s->while_body[i]);
     for (int i = 0; i < s->n_do; i++) gpm_scan(c, s->do_body[i]);
     for (int i = 0; i < s->n_funcbody; i++) gpm_scan(c, s->func_body[i]);
+    /* Corpi dei TRY: senza questa ricorsione un TRY dentro un IF non accendeva i check. */
+    for (int i = 0; i < s->n_try; i++) gpm_scan(c, s->try_body[i]);
+    for (int i = 0; i < s->n_catch; i++)
+        if (s->catch_body[i]) for (int k = 0; k < s->catch_body[i]->n_catch; k++) gpm_scan(c, s->catch_body[i]->catch_body[k]);
+    for (int i = 0; i < s->n_finally; i++) gpm_scan(c, s->finally_body[i]);
     for (int i = 0; i < s->n_select_cases; i++)
         if (s->select_cases[i])
             for (int k = 0; k < s->select_cases[i]->n_case_body; k++)
@@ -17815,11 +17837,107 @@ static void emit_tracked(ctx_t* c, gmb_stmt_t** list, int i) {
     c->cur_loop_label[0] = 0;
 }
 
+/* F4b (piano wasm, profilo `--profile core`): controllo dell'errore dopo un'istruzione.
+ * Il profilo wasm non ha `longjmp`: `gmb_raise_error` lascia l'errore PENDING e ritorna; qui
+ * si emette il salto all'handler GIUSTO (si confronta il jmp_buf ATTIVO con `&__err<id>` /
+ * `&__trybuf_<id>`, così il nesting è esatto) oppure l'uscita dalla procedura, che propaga
+ * l'errore al chiamante. Senza handler il pending resta e lo consuma il check del chiamante;
+ * alla fine della catena `gmb_err_wasm_unhandled` lo dichiara.
+ * Emesso SOLO per il profilo `core`: il C nativo resta identico byte per byte. */
+/* Uscita dalla procedura lasciando l'errore pending al chiamante (F4b): ripristina gli
+ * handler TRY attivi, distrugge i locali di classe, chiude lo scope dinamico e — se la
+ * procedura ha DEFER — passa dall'epilogo defer invece del return nudo. */
+static void emit_poll_propagate(ctx_t* c) {
+    if (!c->cur_fn) { ind(c); sb_put(&c->out, "return;\n"); return; }
+    if (defer_count(c) > 0) { ind(c); sb_printf(&c->out, "goto %s;\n", defer_exit_label(c)); return; }
+    emit_fn_return(c);
+}
+
+/* Azione dell'handler dopo che il poll ha consumato il pending. kind 1 = etichetta in
+ * scope: si salta lì (registrando il punto di ripresa se il programma usa RESUME NEXT);
+ * kind 2/3 = handler come subroutine (label di modulo / SUB): si chiama e si esce. */
+static void emit_poll_action(ctx_t* c, int resume_id) {
+    if (c->oe_poll_kind == 1) {
+        if (resume_id) { ind(c); sb_printf(&c->out, "gmb_err_set_resume_point(%d);\n", resume_id); }
+        emit_trace_restore(c);
+        ind(c); sb_put(&c->out, "goto lbl_"); emit_ident(c, c->oe_poll_label); sb_put(&c->out, ";\n");
+    } else {
+        ind(c); sb_printf(&c->out, "%s();\n", c->oe_poll_call);
+        emit_poll_propagate(c);
+    }
+}
+
+static void emit_err_poll(ctx_t* c) {
+    if (!g_emit_profile || !c->uses_errhdl || c->error[0]) return;
+    int have_try = (c->n_try_ids > 0);
+    int try_id = have_try ? c->try_ids[c->n_try_ids - 1] : 0;
+    int try_seq = have_try ? c->try_seqs[c->n_try_ids - 1] : -1;
+    int have_oe = (c->oe_poll_kind != 0);
+    int oe_inner = have_oe && (!have_try || c->oe_poll_seq > try_seq);
+    int resume_id = 0;
+    if (c->uses_resume_next && have_oe && c->oe_poll_kind == 1) {
+        resume_id = ++c->resume_uid;
+        if (c->n_resume_points < 128) c->resume_points[c->n_resume_points++] = resume_id;
+    }
+    ind(c);
+    sb_put(&c->out, "if (gmb_err_pending()) {\n");
+    c->indent++;
+    int first = 1;
+    for (int pass = 0; pass < 2; pass++) {
+        if (pass == 0 && have_oe && oe_inner) {
+            ind(c); sb_printf(&c->out, "if (gmb_err_handler_is(&__err%d)) {\n", c->oe_poll_id);
+            c->indent++;
+            ind(c); sb_put(&c->out, "gmb_err_clear_pending();\n");
+            emit_poll_action(c, resume_id);
+            c->indent--;
+            ind(c); sb_put(&c->out, "}\n");
+            first = 0;
+        }
+        if (pass == 1 && have_oe && !oe_inner) {
+            ind(c); sb_printf(&c->out, "%s (gmb_err_handler_is(&__err%d)) {\n", first ? "if" : "else if", c->oe_poll_id);
+            c->indent++;
+            ind(c); sb_put(&c->out, "gmb_err_clear_pending();\n");
+            emit_poll_action(c, resume_id);
+            c->indent--;
+            ind(c); sb_put(&c->out, "}\n");
+            first = 0;
+        }
+    }
+    if (have_try) {
+        ind(c); sb_printf(&c->out, "%s (gmb_err_handler_is(&__trybuf_%d)) {\n", first ? "if" : "else if", try_id);
+        c->indent++;
+        ind(c); sb_put(&c->out, "gmb_err_clear_pending();\n");
+        ind(c); sb_printf(&c->out, "goto ___catch_%d;\n", try_id);
+        c->indent--;
+        ind(c); sb_put(&c->out, "}\n");
+        first = 0;
+    }
+    ind(c); sb_printf(&c->out, "%s (gmb_err_resume_active()) {\n", first ? "if" : "else if");
+    c->indent++;
+    ind(c); sb_put(&c->out, "gmb_err_clear_pending();\n");
+    c->indent--;
+    ind(c); sb_put(&c->out, "}\n");
+    ind(c); sb_put(&c->out, "else {\n");
+    c->indent++;
+    /* Propaga: esce dalla procedura (ripristina gli handler dei TRY attivi, distrugge i
+     * locali di classe, chiude lo scope dinamico) lasciando il pending al chiamante. A
+     * livello di MODULO non c'è un chiamante: l'errore è non gestito → fail-loud con il
+     * codice canonico (mai un'uscita 0 silenziosa). */
+    if (!c->cur_fn) { ind(c); sb_put(&c->out, "gmb_err_wasm_unhandled();\n"); }
+    else emit_poll_propagate(c);
+    c->indent--;
+    ind(c); sb_put(&c->out, "}\n");
+    c->indent--;
+    ind(c); sb_put(&c->out, "}\n");
+    if (resume_id) { ind(c); sb_printf(&c->out, "__resume_%d:;\n", resume_id); }
+}
+
 static void emit_list(ctx_t* c, gmb_stmt_t** list, int n) {
     for (int i = 0; i < n && !c->error[0]; i++) {
         if (list[i] && (i == 0 || !list[i - 1] || list[i - 1]->bas_line != list[i]->bas_line))
             emit_num_label(c, list[i]->bas_line);
         emit_tracked(c, list, i);
+        emit_err_poll(c);
     }
 }
 
@@ -21238,6 +21356,33 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
         } else if (s->target && s->value && implicit_analysis_assign(c, s->target, s->value)) {
             /* `x = NUMERICAL.Splrep(...)` (x implicito) — dichiarato come array dinamico. */
         } else {
+            /* F4b (wasm, profilo core): una LET numerica su un errore a METÀ espressione
+             * (es. `X = A / B` con B=0) vedrebbe committed il valore calcolato dopo il
+             * `gmb_raise_error` (divisione = +Inf), mentre il nativo il longjmp salta
+             * l'assegnazione. Si salva il valore PRECEDENTE e lo si ripristina se il poll
+             * segnala l'errore: il pending resta al check dell'istruzione (emit_err_poll),
+             * che salta all'handler; RESUME NEXT riprende con X invariato come sul nativo. */
+            if (g_emit_profile && c->uses_errhdl && s->target && s->value && !s->array_index
+                && !strchr(s->target, '.')) {
+                var_t* lv = lookup_var(c, s->target);
+                if (lv && !lv->is_array && !lv->gkind && !lv->boxed_val && !lv->vclass[0]
+                    && !lv->byref && !lv->arr_byref && lv->type == TY_NUM) {
+                    static int poll_let_uid = 0;
+                    int pid = ++poll_let_uid;
+                    ind(c); sb_put(&c->out, "{ ");
+                    sb_var_ctype(&c->out, lv);
+                    sb_printf(&c->out, " __gmb_pv%d = ", pid);
+                    emit_var_ref(c, lv);
+                    sb_put(&c->out, ";\n");
+                    emit_assignment(c, s->target, s->value, s->line, 0);
+                    ind(c); sb_put(&c->out, "if (gmb_err_pending()) { ");
+                    emit_var_ref(c, lv);
+                    sb_printf(&c->out, " = __gmb_pv%d; }\n", pid);
+                    ind(c); sb_put(&c->out, "}\n");
+                    res_guard_end(c, res_guard);
+                    return;
+                }
+            }
             emit_assignment(c, s->target, s->value, s->line, 0);
         }
         res_guard_end(c, res_guard);
@@ -23906,6 +24051,7 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
              * scope → goto). */
             if (!s->target_label || strcmp(s->target_label, "0") == 0) {
                 ind(c); sb_put(&c->out, "gmb_err_set_handler(NULL); /* ON ERROR GOTO 0: disabilita */\n");
+                c->oe_poll_kind = 0; c->oe_poll_seq = ++c->handler_seq;
                 return;
             }
             /* scope check: il label deve essere nello stesso body C (niente label
@@ -23938,6 +24084,10 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
                     sb_put(&c->out, "(); ");
                     if (defer_count(c) > 0) sb_printf(&c->out, "goto %s; }\n", defer_exit_label(c));
                     else sb_put(&c->out, "return __ret; }\n");
+                    /* F4b: il polling riproduce la stessa azione dell'handler. */
+                    c->oe_poll_kind = 2; c->oe_poll_id = id; c->oe_poll_seq = ++c->handler_seq;
+                    { sb_t t; memset(&t, 0, sizeof t); sb_put(&t, "lfn_"); sb_ident(&t, c->mod_labels[m]);
+                      snprintf(c->oe_poll_call, sizeof c->oe_poll_call, "%s", t.s ? t.s : "lfn_"); free(t.s); }
                     break;
                 }
                 if (c->error[0]) return;
@@ -23978,6 +24128,10 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
                 sb_put(&c->out, "(); ");
                 if (defer_count(c) > 0) sb_printf(&c->out, "goto %s; }\n", defer_exit_label(c));
                 else sb_put(&c->out, "return __ret; }\n");
+                /* F4b: il polling riproduce la stessa azione (chiama l'handler e esce). */
+                c->oe_poll_kind = 3; c->oe_poll_id = id; c->oe_poll_seq = ++c->handler_seq;
+                { sb_t t; memset(&t, 0, sizeof t); sb_put(&t, "gmb_user_"); sb_ident(&t, hf->stmt->func_name);
+                  snprintf(c->oe_poll_call, sizeof c->oe_poll_call, "%s", t.s ? t.s : "gmb_user_"); free(t.s); }
                 return;
             }
             int id = ++c->err_uid;
@@ -23991,6 +24145,9 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
             sb_put(&c->out, ";\n");
             c->indent--;
             ind(c); sb_put(&c->out, "}\n");
+            /* F4b: il polling salta alla stessa etichetta (in scope in questa procedura). */
+            c->oe_poll_kind = 1; c->oe_poll_id = id; c->oe_poll_seq = ++c->handler_seq;
+            snprintf(c->oe_poll_label, sizeof c->oe_poll_label, "%s", s->target_label);
             return;
         }
         if (strcmp(ok, "ERROR_RESUME_HANDLER") == 0) {
@@ -24005,8 +24162,21 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
                 emit_ident(c, s->target_label);
                 sb_put(&c->out, "; /* RESUME */\n");
             } else {
-                /* ON ERROR RESUME [NEXT] / RESUME NEXT / RESUME (parity oracolo) */
-                ind(c); sb_put(&c->out, "gmb_err_resume_next();\n");
+                /* ON ERROR RESUME [NEXT] / RESUME NEXT / RESUME (parity oracolo).
+                 * F4b (wasm, profilo core): niente longjmp, quindi si riprende dal punto
+                 * registrato dal poll dell'istruzione fallita (le label `__resume_<id>` sono
+                 * emesse nel corpo della STESSA procedura). Se il programma non ha prodotto
+                 * punti (handler PRIMA delle istruzioni che falliscono), si ricade sulla
+                 * modalità resume-next del runtime: documentato, non un finto successo. */
+                if (g_emit_profile && c->uses_resume_next && c->n_resume_points > 0) {
+                    ind(c); sb_put(&c->out, "switch (gmb_err_take_resume_point()) {\n");
+                    for (int i = 0; i < c->n_resume_points; i++)
+                        { ind(c); sb_printf(&c->out, "case %d: goto __resume_%d;\n", c->resume_points[i], c->resume_points[i]); }
+                    ind(c); sb_put(&c->out, "default: gmb_err_resume_mode_on(); break;\n");
+                    ind(c); sb_put(&c->out, "}\n");
+                } else {
+                    ind(c); sb_put(&c->out, "gmb_err_resume_next();\n");
+                }
             }
             return;
         }
@@ -24230,7 +24400,7 @@ static void st_try(ctx_t* c, gmb_stmt_t* s) {
         /* registra il TRY attivo: un RETURN nel corpo deve ripristinare l'handler, altrimenti
          * resta installato un jmp_buf di un frame morto (SIGSEGV al primo errore non gestito
          * successivo — bug misurato, vedi emit_fn_return). */
-        if (c->n_try_ids < 16) c->try_ids[c->n_try_ids++] = id;
+        if (c->n_try_ids < 16) { c->try_seqs[c->n_try_ids] = ++c->handler_seq; c->try_ids[c->n_try_ids++] = id; }
         emit_block(c, s->try_body, s->n_try);
         if (c->n_try_ids > 0) c->n_try_ids--;
         c->try_depth--;
@@ -24247,6 +24417,10 @@ static void st_try(ctx_t* c, gmb_stmt_t* s) {
         ind(c); sb_put(&c->out, "{\n");
         c->indent++;
         ind(c); sb_printf(&c->out, "gmb_err_set_handler(__tryprev_%d);\n", id);
+        /* F4b (wasm, profilo core): l'errore che ha portato qui è stato PRESO IN CARICO.
+         * Il check che ha saltato a questo label lo lascia pending per ERR.Number; qui si
+         * azzera, altrimenti il primo check del corpo CATCH lo riprenderebbe (loop). */
+        if (g_emit_profile) { ind(c); sb_put(&c->out, "gmb_err_clear_pending();\n"); }
         /* Il longjmp al CATCH salta il `gmb_err_set_resume(NULL)` del guard per-istruzione che era attivo nel
          * corpo del TRY: il puntatore resterebbe su un jmp_buf di un frame morto e un successivo
          * `ON ERROR RESUME NEXT` (gmb_err_resume_next) vi farebbe longjmp (stack corrotto). */
@@ -37111,6 +37285,13 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
     if (gmb_c99_list_declares_dynamic(s->func_body, s->n_funcbody)) {
         ind(c); sb_put(&c->out, "gmb_dscope_push();\n");
     }
+    /* F4b: lo stato del polling (handler ON ERROR attivo, punti di ripresa RESUME NEXT) è
+     * per-PROCEDURA: le label `__resume_<id>` vivono nel corpo di QUESTA funzione, quindi non
+     * devono trascinare id emessi in un'altra. `handler_seq` è monotono e resta globale: conta
+     * solo il confronto relativo (TRY vs ON ERROR piu' interno). */
+    c->n_try_ids = 0;
+    c->oe_poll_kind = 0; c->oe_poll_id = 0;
+    c->n_resume_points = 0;
     emit_list(c, s->func_body, s->n_funcbody);
     if (fn->n_defers > 0) emit_defer_epilogue(c);
     else if (fn_ret_is_arr(fn)) { ind(c); sb_put(&c->out, "return;\n"); }
@@ -39029,7 +39210,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     /* 3b. FASE 2.6(b/c): il programma usa GPM? ON ERROR/RESUME? (pre-scan) */
     c->top_stmts = prog->stmts; c->n_top_stmts = prog->n;
     /* (dbf_clipper calcolato prima del lowering lambda: vedi sopra.) */
-    for (int i = 0; i < prog->n && !(c->uses_gpm && c->uses_onerror); i++) gpm_scan(c, prog->stmts[i]);
+    for (int i = 0; i < prog->n && !(c->uses_gpm && c->uses_onerror && c->uses_errhdl && c->uses_resume_next); i++) gpm_scan(c, prog->stmts[i]);
     /* 2.6(s): GOSUB nel top level? → RETURN modulo con dispatch sullo stack condiviso */
     c->top_has_gosub = body_has_gosub(c->top_stmts, c->n_top_stmts);
     /* 2.8: target numerici (GOTO/GOSUB <riga>) → label lbl_N nel loop top-level */
@@ -39921,44 +40102,80 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     /* Parita' bit-exact (K6): niente contrazione FMA (`a*b+c` = mul poi add), indipendentemente dai flag
      * con cui il C generato viene compilato (clang su arm64 contrae di default). */
     sb_put(&fin, "#pragma STDC FP_CONTRACT OFF\n");
-    sb_put(&fin, "#include \"gmb_runtime.h\"\n#include \"gmb_collections.h\"\n#include \"gmb_finance.h\"\n#include \"gmb_commonlib.h\"\n#include \"gmb_eval_scope.h\"\n#include \"gmb_c99gpm.h\"\n#include \"gmb_network.h\"\n#include \"gmb_msg.h\"\n#include \"gmb_signal.h\"\n#include \"gmb_connector.h\"\n#include \"gmb_graphics.h\"\n#include \"gmb_compress.h\"\n#include \"gmb_grep.h\"\n#include \"gmb_moestream.h\"\n#include \"gmb_cua_runtime.h\"\n#include \"tool_registry.h\"\n#include \"gmb_codegen.h\"\n#include \"gmb_graph.h\"\n#include \"gmb_db.h\"\n#include \"gmb_ml.h\"\n#include \"gmb_torch.h\"\n#include \"llmmodelio_model.h\"\n#include \"gmb_print_using.h\"\n#include \"gmb_peek.h\"\n#include \"gmb_dscope.h\"\n"
-                    "#include \"gmb_uncertainty.h\"\n"
-                    /* P1/P2/P3 runtime AI: OBSERVE/CONTEXT/WORKER. Senza questi header il C
-                     * generato non compila ("call to undeclared function gmb_ctx_view"): le
-                     * famiglie erano dichiarate nel FD_TBL ma il prologo non le includeva
-                     * (misurato con tools/gmb_c99native_run.sh, 2026-09-16). */
-                    "#include \"gmb_context.h\"\n#include \"gmb_observation.h\"\n#include \"gmb_worker.h\"\n");
+    /* Blocco include a PROFILO (F1 del piano wasm). `--profile core` (gamba wasm32-wasi)
+     * emette SOLO gli header delle classi dentro il perimetro: rete/WS, socket, grafica/SDL,
+     * tray, 3D, torch/ML/LLM, compressori, grep, CUA, tool-registry/codegen, DB, form/read/
+     * iconsole/console_extra restano fuori — gli stessi moduli che il profilo runtime esclude
+     * (`WASM_EXCLUDE`). Conseguenza voluta: un programma che usa quelle classi NON compila, con
+     * l'errore sul simbolo, invece di compilare e morire al link. Il profilo completo (default,
+     * nativo) emette la stessa sequenza di prima, byte per byte. */
+    int core_profile = (g_emit_profile != 0);
+#define INC_CORE(s) sb_put(&fin, (s))
+#define INC_DOM(s)  do { if (!core_profile) sb_put(&fin, (s)); } while (0)
+    INC_CORE("#include \"gmb_runtime.h\"\n");
+    INC_CORE("#include \"gmb_collections.h\"\n");
+    INC_CORE("#include \"gmb_finance.h\"\n");
+    INC_CORE("#include \"gmb_commonlib.h\"\n");
+    INC_CORE("#include \"gmb_eval_scope.h\"\n");
+    INC_CORE("#include \"gmb_c99gpm.h\"\n");
+    INC_DOM("#include \"gmb_network.h\"\n");
+    INC_DOM("#include \"gmb_msg.h\"\n");
+    INC_DOM("#include \"gmb_signal.h\"\n");
+    INC_DOM("#include \"gmb_connector.h\"\n");
+    INC_DOM("#include \"gmb_graphics.h\"\n");
+    INC_DOM("#include \"gmb_compress.h\"\n");
+    INC_DOM("#include \"gmb_grep.h\"\n");
+    INC_DOM("#include \"gmb_moestream.h\"\n");
+    INC_DOM("#include \"gmb_cua_runtime.h\"\n");
+    INC_DOM("#include \"tool_registry.h\"\n");
+    INC_DOM("#include \"gmb_codegen.h\"\n");
+    INC_CORE("#include \"gmb_graph.h\"\n");
+    INC_DOM("#include \"gmb_db.h\"\n");
+    INC_DOM("#include \"gmb_ml.h\"\n");
+    INC_DOM("#include \"gmb_torch.h\"\n");
+    INC_DOM("#include \"llmmodelio_model.h\"\n");
+    INC_DOM("#include \"gmb_print_using.h\"\n");
+    INC_DOM("#include \"gmb_peek.h\"\n");
+    INC_CORE("#include \"gmb_dscope.h\"\n");
+    /* P1/P2/P3 runtime AI: OBSERVE/CONTEXT/WORKER. Senza questi header il C
+     * generato non compila ("call to undeclared function gmb_ctx_view"): le
+     * famiglie erano dichiarate nel FD_TBL ma il prologo non le includeva
+     * (misurato con tools/gmb_c99native_run.sh, 2026-09-16). */
+    INC_CORE("#include \"gmb_uncertainty.h\"\n");
+    INC_CORE("#include \"gmb_context.h\"\n#include \"gmb_observation.h\"\n#include \"gmb_worker.h\"\n");
     /* TRAY (2026-10-02): header dichiarativo (sempre incluso; il flag non era propagato). */
-    sb_put(&fin, "#include \"gmb_tray.h\"\n");
+    INC_DOM("#include \"gmb_tray.h\"\n");
     /* Motore 3D (P2): dichiarazioni della facciata `gmb_world_*` (gmb_3d_cmd.c). */
-    sb_put(&fin, "#include \"gmb_3d.h\"\n");
+    INC_DOM("#include \"gmb_3d.h\"\n");
     /* Tempo a passo fisso (2026-11-20): facciata gmb_clock_frame_dt/alpha/fps/scale/pause/set_*
      * chiamata dall'emissione del dominio CLOCK (gmb_c99_emit_clock.c). */
-    sb_put(&fin, "#include \"gmb_clock.h\"\n");
-    sb_put(&fin, "#include \"gmb_module.h\"\n");
+    INC_CORE("#include \"gmb_clock.h\"\n");
+    INC_CORE("#include \"gmb_module.h\"\n");
     /* CONVERT/DOCUMENT: header di dominio emessi SOLO se il programma usa il namespace
      * (gmb_doc.h è in gmb_doc_c/include; gmb_md.h in gmb_runtime_c/include). */
     /* Header di dominio emessi SEMPRE (i flag uses_* non erano propagati → "call to
      * undeclared function gmb_bit_* / gmb_md_* / gmb_doc_* / gmb_events_*" a compile-time).
      * Gli header hanno include-guard: includerli sempre è innocuo e robusto. */
-    sb_put(&fin, "#include \"gmb_doc.h\"\n");
-    sb_put(&fin, "#include \"gmb_agent_loop.h\"\n");
-    sb_put(&fin, "#include \"gmb_md.h\"\n");
-    sb_put(&fin, "#include \"gmb_bits.h\"\n");
-    sb_put(&fin, "#include \"gmb_tray.h\"\n");
-    sb_put(&fin, "#include \"gmb_events.h\"\n");
-    sb_put(&fin, "#include \"gmb_form.h\"\n#include \"gmb_form_decl.h\"\n#include \"gmb_input_field.h\"\n");
-    sb_put(&fin, "#include \"gmb_form_read.h\"\n#include \"gmb_read.h\"\n");
-    sb_put(&fin, "#include \"gmb_console_extra.h\"\n");
-    sb_put(&fin, "#include \"gmb_iconsole.h\"\n");
-    sb_put(&fin, "#include \"gmb_keyboard_extra.h\"\n");
+    INC_DOM("#include \"gmb_doc.h\"\n");
+    INC_DOM("#include \"gmb_agent_loop.h\"\n");
+    INC_DOM("#include \"gmb_md.h\"\n");
+    INC_CORE("#include \"gmb_bits.h\"\n");
+    INC_DOM("#include \"gmb_tray.h\"\n");
+    INC_CORE("#include \"gmb_events.h\"\n");
+    INC_DOM("#include \"gmb_form.h\"\n#include \"gmb_form_decl.h\"\n#include \"gmb_input_field.h\"\n");
+    INC_DOM("#include \"gmb_form_read.h\"\n#include \"gmb_read.h\"\n");
+    INC_DOM("#include \"gmb_console_extra.h\"\n");
+    INC_DOM("#include \"gmb_iconsole.h\"\n");
+    INC_DOM("#include \"gmb_keyboard_extra.h\"\n");
+#undef INC_CORE
+#undef INC_DOM
     (void)c->uses_doc; (void)c->uses_agent_loop; (void)c->uses_md; (void)c->uses_bits;
     (void)c->uses_tray; (void)c->uses_events;
-    if (c->uses_tui) sb_put(&fin, "#include \"gmb_tui_widgets.h\"\n#include \"gmb_tui_windowstmt.h\"\n#include \"gmb_tui_mousestmt.h\"\n#include \"gmb_tui_tbrowse.h\"\n#include \"gmb_tui_io.h\"\n#include \"gmb_tui_app.h\"\n");
+    if (!core_profile && c->uses_tui) sb_put(&fin, "#include \"gmb_tui_widgets.h\"\n#include \"gmb_tui_windowstmt.h\"\n#include \"gmb_tui_mousestmt.h\"\n#include \"gmb_tui_tbrowse.h\"\n#include \"gmb_tui_io.h\"\n#include \"gmb_tui_app.h\"\n");
     /* PALETTE COMANDI: le funzioni del runtime (`gmb_palette_*`) devono essere VISIBILI
      * prima del corpo di Main, che le chiama negli statement `PALETTE …` emessi lì
      * (senza l'header: "call to undeclared function gmb_palette_clear"). */
-    if (c->pal_runner_n) sb_put(&fin, "#include \"gmb_ui_palette.h\"\n");
+    if (!core_profile && c->pal_runner_n) sb_put(&fin, "#include \"gmb_ui_palette.h\"\n");
     /* Prototipi dei bridge runner: `PALETTE RUN CALL <sub>` sta nel corpo di Main, il
      * corpo del bridge è emesso DOPO le funzioni → serve la dichiarazione in anticipo. */
     for (int _pr = 0; _pr < c->pal_runner_n; _pr++)

@@ -621,6 +621,23 @@ gmb_int_t gmb_safe_index(gmb_int_t idx, gmb_int_t len, long line);
 void gmb_err_set_resume(jmp_buf* buf);
 jmp_buf* gmb_err_resume_jmp(void);
 void gmb_err_resume_next(void);
+/* ── F4b del piano wasm: polling dell'errore (profilo `--profile core`) ─────────────
+ * Il profilo wasm32-wasi non ha `longjmp`, quindi i guard setjmp dell'emissione nativa non
+ * possono riprendere il controllo. Con `--profile core` l'emitter emette, DOPO OGNI
+ * istruzione, un `if (gmb_err_pending()) …` che salta all'handler corretto (TRY/CATCH,
+ * ON ERROR GOTO) oppure esce dalla procedura propagando l'errore al chiamante.
+ * Lo stato dell'errore (ERR.Number/Description/Line) è quello canonico: queste funzioni
+ * espongono solo il "c'è un errore non ancora consumato" e il punto di ripresa di
+ * RESUME NEXT. Implementate in gmb_core.c nel solo ramo `__wasm32__`; sul nativo i
+ * programmi non le chiamano (il profilo `full` non emette i check). */
+int gmb_err_pending(void);                 /* 1 = errore sollevato e non ancora consumato */
+void gmb_err_clear_pending(void);          /* l'handler lo ha preso in carico */
+int gmb_err_handler_is(const void* buf);   /* 1 se l'handler ATTIVO è proprio `buf` */
+int gmb_err_resume_active(void);           /* 1 = modalità ON ERROR RESUME NEXT attiva */
+void gmb_err_set_resume_point(int id);     /* id del punto di ripresa (label emessa) */
+int gmb_err_take_resume_point(void);       /* preleva e azzera l'id (RESUME NEXT) */
+void gmb_err_resume_mode_on(void);         /* accende la modalità resume-next */
+void gmb_err_wasm_unhandled(void);         /* errore senza handler: messaggio + exit(codice) */
 gmb_double_t gmb_val_to_double(gmb_val_t v);
 gmb_int_t gmb_val_to_int(gmb_val_t v);
 void* gmb_udt_box(const void* src, size_t size, const char* type_name);
