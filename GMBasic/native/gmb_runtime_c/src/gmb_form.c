@@ -1007,6 +1007,48 @@ static void style_apply(gmb_widget_style_t* s, const char* spec)
 static void fill_rect_style(int x,int y,int w,int h,unsigned int rgba) { GMB_GFX_LINE(x,y,x+w-1,y+h-1,GFX_RGB(rgba),"BF"); }
 static void border_rect_style(int x,int y,int w,int h,unsigned int rgba) { GMB_GFX_LINE(x,y,x+w-1,y+h-1,GFX_RGB(rgba),"B"); }
 
+/* Superficie di uno stato HOVER/PRESS. Si usa il colore del tema; se il tema non lo
+ * distingue dalla superficie normale (default turbovision: window_bg == active_bg ==
+ * title_focus, quindi fill_hover == fill_press == fill), si deriva una variazione
+ * della stessa tinta: piu' chiara per hover, piu' scura per press. La stessa
+ * derivazione si applica quando il tema usa lo STESSO colore per hover e press
+ * (qbasic: 008080 per entrambi): due stati diversi non possono avere la stessa
+ * superficie. La derivazione tocca SOLO il colore scelto per lo stato: i colori a
+ * riposo restano quelli del tema e i widget che usano fill_hover come tinta normale
+ * (spinner, tabs, halfblock) non cambiano. */
+static unsigned state_shade(unsigned c, int pct)
+{
+    int a = (int)((c >> 24) & 0xFFu);
+    int r = (int)((c >> 16) & 0xFFu), g = (int)((c >> 8) & 0xFFu), b = (int)(c & 0xFFu);
+    if (pct >= 0)
+    { r += (255 - r) * pct / 100; g += (255 - g) * pct / 100; b += (255 - b) * pct / 100; }
+    else
+    { r += r * pct / 100; g += g * pct / 100; b += b * pct / 100; }
+    if (r < 0) r = 0; if (r > 255) r = 255;
+    if (g < 0) g = 0; if (g > 255) g = 255;
+    if (b < 0) b = 0; if (b > 255) b = 255;
+    return ((unsigned)a << 24) | ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b;
+}
+
+/* QBasic/DOS ha hover e press sullo STESSO colore (008080): due stati diversi non
+ * possono avere la stessa superficie, quindi li si distingue derivando dal colore
+ * dello stato. Il gate e' per NOME del tema: gli altri preset (anche quelli con
+ * hover==press, es. vb6) restano esattamente come sono. */
+static int state_split_states(void)
+{
+    const char* n = gmb_ui_theme_name();
+    return n && (strcasecmp(n, "qbasic") == 0 || strcasecmp(n, "dos") == 0);
+}
+
+/* `other` e' il colore dello stato compagno (hover per press e viceversa). */
+static unsigned state_fill(unsigned base, unsigned themed, unsigned other, int lighter)
+{
+    if (((base ^ themed) & 0xFFFFFFu) == 0) return state_shade(base, lighter ? 26 : -26);
+    if (state_split_states() && ((themed ^ other) & 0xFFFFFFu) == 0)
+        return state_shade(themed, lighter ? 26 : -26);
+    return themed;
+}
+
 /* Disegna UN bottone (tutti gli effetti). sc = render scale (layout logico). */
 static void draw_button_body(gmb_form_btn_t* b, float sc)
 {
@@ -1015,7 +1057,8 @@ static void draw_button_body(gmb_form_btn_t* b, float sc)
         gmb_widget_style_t* s = &b->style;
         int x = b->base.x, y = b->base.y, w = b->base.width, h = b->base.height;
         unsigned int fill = !b->base.enabled ? s->fill_disabled
-                          : (b->pressed ? s->fill_press : (b->hover ? s->fill_hover : s->fill));
+                          : (b->pressed ? state_fill(s->fill, s->fill_press, s->fill_hover, 0)
+                          : (b->hover ? state_fill(s->fill, s->fill_hover, s->fill_press, 1) : s->fill));
         unsigned int tcol = b->base.enabled ? s->text : s->text_disabled;
         int rounded = (s->shape == 1);
         /* SOFT UI: i bottoni sono PILLOLE (radius = h/2). */
@@ -1214,8 +1257,8 @@ static void draw_one_widget(gmb_widget_t* wd, float sc)
         /* HOVER/PRESS: il tema ha già i colori (fill_hover/fill_press, anche dai
          * ruoli); qui si sceglie la superficie per lo stato del puntatore. A
          * riposo i due flag sono 0 e il disegno è identico a prima. */
-        if (wd->base.pressed)      s->fill = s->fill_press;
-        else if (wd->base.hovered) s->fill = s->fill_hover;
+        if (wd->base.pressed)      s->fill = state_fill(s->fill, s->fill_press, s->fill_hover, 0);
+        else if (wd->base.hovered) s->fill = state_fill(s->fill, s->fill_hover, s->fill_press, 1);
         int x = wd->base.x, y = wd->base.y, w = wd->base.width, h = wd->base.height;
         if (wd->kind == W_PANEL) {
             /* Card di sezione: stessa ricetta delle card del tema. */
