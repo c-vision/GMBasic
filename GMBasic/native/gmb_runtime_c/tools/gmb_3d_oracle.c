@@ -2541,29 +2541,146 @@ static int cmp_double(const void* a, const void* b)
     return (x < y) ? -1 : (x > y) ? 1 : 0;
 }
 
-/* Banco della scena (P5, accettazione «N oggetti a >= 30 fps»): N box in griglia
- * davanti alla camera, FRAMES render misurati a orologio monotono. Il numero che
- * conta è la MEDIANA, non una stima: la macchina è condivisa (piano §0septies). */
-static int p5_scene_bench(int n, int w, int h, int frames, int grid)
+/* Mediana di un vettore, in place (qsort): il campione è piccolo e la macchina è
+ * condivisa, quindi il numero da guardare è la mediana, non la media. */
+static double bench_median(double* v, int n)
 {
-    if (n <= 0 || n > 65536 || w <= 0 || h <= 0 || frames < 1 || frames > 100000)
+    qsort(v, (size_t)n, sizeof(double), cmp_double);
+    return v[n / 2];
+}
+
+/* Banco del CAMPIONAMENTO texture (M-TEX): un quad a tutto schermo con una
+ * texture a scacchiera 256x256 e UV che la ripetono 4x4, misurato in due gambe —
+ * nearest e bilineare — perché il lavoro per pixel è diverso (un texel contro
+ * quattro, cioè quattro conversioni 0..255 contro sedici). I giri alternano le
+ * gambe dentro lo stesso processo, quindi il carico della macchina colpisce
+ * entrambe; il confronto A/B fra due build si fa sui numeri della STESSA gamba.
+ * Il quad è in coordinate di clip (mvp = identità) e occupa ogni pixel: `pixels`
+ * è la copertura, non una stima. Nessuna allocazione nel frame. */
+static int p3_tex_bench(int w, int h, int frames, int rounds)
+{
+    if (w <= 0 || h <= 0 || frames < 1 || frames > 100000 || rounds < 1 || rounds > 20)
     {
-        printf("BENCH-SCENE uso: --objects 1..65536 | --tris 1..786432, --size WxH, --frames N\n");
+        printf("BENCH-TEX uso: --size WxH (default 640x360), --frames N, --rounds 1..20\n");
         return 2;
     }
-    if (gmb_scene_reset() != GMB_3D_OK || gmb_scene_view(w, h, 60.0) != GMB_3D_OK)
+    gmb_3d_target_t t;
+    memset(&t, 0, sizeof(t));
+    if (gmb_3d_target_alloc(&t, w, h) != GMB_3D_OK)
     {
-        printf("BENCH-SCENE errore: %s\n", gmb_3d_last_error());
+        printf("BENCH-TEX target: %s\n", gmb_3d_last_error());
         return 2;
     }
 
-    /* Due disposizioni, per misurare due cose diverse:
-     *  - `--objects N` (griglia 25 colonne davanti alla camera): il banco storico
-     *    del primo blocco di P5, 12 triangoli per oggetto, numeri confrontabili;
-     *  - `--tris N` (griglia QUADRATA larga tutta la camera): serve a riempire il
-     *    quadro con ~N triangoli senza finire fuori dal frustum, che è il modo
-     *    onesto di misurare l'accettazione dei 200k (con 25 colonne e 16k oggetti
-     *    si uscirebbe dal campo visivo e si misurerebbe il culling, non il raster). */
+    gm_tex tex;
+    gm_tex_alloc(&tex, 256, 256);
+    for (int y = 0; y < 256; y++)
+        for (int x = 0; x < 256; x++)
+            gm_tex_set(&tex, x, y,
+                       (unsigned char)(((x ^ y) & 8) ? 240 : 20),
+                       (unsigned char)(((x >> 2) & 1) ? 200 : 40),
+                       (unsigned char)(((y >> 2) & 1) ? 180 : 60), 255);
+
+    static const float quad_pos[12] = { -1.0f, -1.0f, 0.0f,  1.0f, -1.0f, 0.0f,
+                                        -1.0f,  1.0f, 0.0f,  1.0f,  1.0f, 0.0f };
+    static const float quad_uv[8] = { 0.0f, 0.0f, 4.0f, 0.0f, 0.0f, 4.0f, 4.0f, 4.0f };
+    static const int quad_idx[6] = { 0, 1, 2, 2, 1, 3 };
+    gmb_3d_mesh_t m;
+    memset(&m, 0, sizeof(m));
+    m.pos = quad_pos; m.uv = quad_uv; m.nv = 4; m.idx = quad_idx; m.nt = 2;
+
+    gmb_3d_material_t mat;
+    memset(&mat, 0, sizeof(mat));
+    mat.rgba = tex.rgba; mat.tw = 256; mat.th = 256;
+    mat.two_sided = 1;
+    mat.tint_r = mat.tint_g = mat.tint_b = 255;
+    mat.light = 255;
+
+    float mvp[16];
+    memset(mvp, 0, sizeof(mvp));
+    mvp[0] = mvp[5] = mvp[10] = mvp[15] = 1.0f;
+
+    double* fa = (double*)malloc((size_t)frames * sizeof(double));
+    double* fb = (double*)malloc((size_t)frames * sizeof(double));
+    double* da = (double*)malloc((size_t)rounds * sizeof(double));
+    double* db = (double*)malloc((size_t)rounds * sizeof(double));
+    if (fa == NULL || fb == NULL || da == NULL || db == NULL)
+    {
+        free(fa); free(fb); free(da); free(db);
+        gmb_3d_target_free(&t); gm_tex_free(&tex);
+        return 2;
+    }
+
+    unsigned long alloc_n = 0, px = 0;
+    for (int r = 0; r < rounds; r++)
+    {
+        for (int leg = 0; leg < 2; leg++)   /* 0 = nearest, 1 = bilineare */
+        {
+            mat.bilinear = leg;
+            for (int i = 0; i < 5; i++)     /* warm-up: cache e target caldi */
+            {
+                gmb_3d_target_clear(&t, 0x000000u, 0.0f);
+                gmb_3d_draw_stats_t s;
+                gmb_3d_mesh_draw_env(&t, mvp, &m, &mat, NULL, &s);
+            }
+            double* f = leg ? fb : fa;
+            unsigned long a0 = gmb_3d_alloc_count();
+            for (int i = 0; i < frames; i++)
+            {
+                struct timespec a, b;
+                clock_gettime(CLOCK_MONOTONIC, &a);
+                gmb_3d_target_clear(&t, 0x000000u, 0.0f);
+                gmb_3d_draw_stats_t s;
+                if (gmb_3d_mesh_draw_env(&t, mvp, &m, &mat, NULL, &s) != GMB_3D_OK)
+                {
+                    printf("BENCH-TEX render: %s\n", gmb_3d_last_error());
+                    free(fa); free(fb); free(da); free(db);
+                    gmb_3d_target_free(&t); gm_tex_free(&tex);
+                    return 2;
+                }
+                clock_gettime(CLOCK_MONOTONIC, &b);
+                f[i] = (double)(b.tv_sec - a.tv_sec) * 1000.0 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+                px = s.pixels;
+            }
+            alloc_n += gmb_3d_alloc_count() - a0;
+        }
+        da[r] = bench_median(fa, frames);
+        db[r] = bench_median(fb, frames);
+    }
+
+    double ma = bench_median(da, rounds);
+    double mb = bench_median(db, rounds);
+    printf("BENCH-TEX w=%d h=%d px=%lu frames=%d rounds=%d allocs=%lu near_med=%.3f near_ns=%.2f "
+           "bi_med=%.3f bi_ns=%.2f\n",
+           w, h, px, frames, rounds, alloc_n, ma,
+           px ? ma * 1.0e6 / (double)px : 0.0, mb, px ? mb * 1.0e6 / (double)px : 0.0);
+
+    int bad = 0;
+    if (alloc_n != 0) { printf("BENCH-TEX allocazioni nel frame: %lu (attese 0)\n", alloc_n); bad = 1; }
+    free(fa); free(fb); free(da); free(db);
+    gmb_3d_target_free(&t);
+    gm_tex_free(&tex);
+    return bad ? 1 : 0;
+}
+
+/* Geometria dei banchi `scena`: N box davanti alla camera, nella disposizione
+ * scelta da `grid`. Una sola costruzione per il banco storico e per quello
+ * appaiato della luce: se le due divergessero, il confronto misurerebbe due scene
+ * diverse. `lamps` != 0 aggiunge una puntiforme e una spot senza toccare nulla
+ * della geometria, così il delta è tutto del blocco luce.
+ *
+ * Due disposizioni, per misurare due cose diverse:
+ *  - `--objects N` (griglia 25 colonne davanti alla camera): il banco storico
+ *    del primo blocco di P5, 12 triangoli per oggetto, numeri confrontabili;
+ *  - `--tris N` (griglia QUADRATA larga tutta la camera): serve a riempire il
+ *    quadro con ~N triangoli senza finire fuori dal frustum, che è il modo
+ *    onesto di misurare l'accettazione dei 200k (con 25 colonne e 16k oggetti
+ *    si uscirebbe dal campo visivo e si misurerebbe il culling, non il raster). */
+static int bench_scene_build(int n, int w, int h, int grid, int lamps)
+{
+    if (gmb_scene_reset() != GMB_3D_OK || gmb_scene_view(w, h, 60.0) != GMB_3D_OK)
+        return -1;
+
     const int cols = grid ? (int)ceil(sqrt((double)n)) : 25;
     const int rows = (n + cols - 1) / cols;
     for (int i = 0; i < n; i++)
@@ -2584,13 +2701,38 @@ static int p5_scene_bench(int n, int w, int h, int frames, int grid)
         if (gmb_scene_object(180, 190, 210) != GMB_3D_OK
             || gmb_scene_box(-0.45, -0.45, -0.45, 0.45, 0.45, 0.45) != GMB_3D_OK
             || gmb_scene_objpos(x, y, z, grid ? 0.0 : 25.0) != GMB_3D_OK)
-        {
-            printf("BENCH-SCENE errore: %s\n", gmb_3d_last_error());
-            return 2;
-        }
+            return -1;
     }
     if (grid ? (gmb_scene_camera(0.0, 0.0, -120.0, 0.0, 0.0) != GMB_3D_OK)
              : (gmb_scene_camera(0.0, 4.0, -24.0, 0.0, -6.0) != GMB_3D_OK))
+        return -1;
+
+    if (lamps)
+    {
+        /* Puntiforme fra camera e griglia, con raggio che copre TUTTO il quadro: il
+         * falloff e la radice si pagano su ogni pixel coperto, non su una macchia.
+         * Spot dall'alto verso il centro, semiapertura 40°: aggiunge il cono (un
+         * prodotto scalare, una divisione, due clamp) su tutti i pixel dentro il
+         * raggio, che è più largo della scena. M-LIGHT: nessuna ombra, nessuna
+         * allocazione; l'ambiente si prepara una volta per draw. */
+        if (gmb_scene_lamp(0, 0.0, 0.0, -40.0, 160.0, 200.0) != GMB_3D_OK) return -1;
+        if (gmb_scene_lamp_spot(1, 0.0, 80.0, -80.0, 220.0, 160.0,
+                                0.0, -80.0, 80.0, 40.0) != GMB_3D_OK) return -1;
+    }
+    return 0;
+}
+
+/* Banco della scena (P5, accettazione «N oggetti a >= 30 fps»): N box in griglia
+ * davanti alla camera, FRAMES render misurati a orologio monotono. Il numero che
+ * conta è la MEDIANA, non una stima: la macchina è condivisa (piano §0septies). */
+static int p5_scene_bench(int n, int w, int h, int frames, int grid)
+{
+    if (n <= 0 || n > 65536 || w <= 0 || h <= 0 || frames < 1 || frames > 100000)
+    {
+        printf("BENCH-SCENE uso: --objects 1..65536 | --tris 1..786432, --size WxH, --frames N\n");
+        return 2;
+    }
+    if (bench_scene_build(n, w, h, grid, 0) != 0)
     {
         printf("BENCH-SCENE errore: %s\n", gmb_3d_last_error());
         return 2;
@@ -2632,6 +2774,109 @@ static int p5_scene_bench(int n, int w, int h, int frames, int grid)
            w, h, frames, alloc_n, ms[0], med, sum / (double)frames);
     free(ms);
     return 0;
+}
+
+/* Banco APPAIATO della luce per pixel (M-LIGHT): la STESSA scena di
+ * `--bench-scene`, resa due volte a giri alterni — A senza lampade, B con una
+ * puntiforme e una spot. Il delta B−A è il costo del blocco luce, che i banchi
+ * senza lampade non possono vedere; l'alternanza dentro lo stesso processo rende
+ * il confronto appaiato, quindi il carico della macchina colpisce entrambe le
+ * gambe (piano §0septies). Geometria, camera e lampade si ricostruiscono FUORI
+ * dal cronometro: si misura solo RENDER.
+ *
+ * Uso: --bench-lit [--objects N | --tris N] [--size WxH] [--frames N] [--rounds R]
+ * Stampa le mediane delle due gambe, il delta mediano per giro e i ns per pixel
+ * coperto: la coppia è valida solo se A e B coprono gli stessi pixel (la luce
+ * non tocca né copertura né profondità), e le allocazioni nel frame devono
+ * essere zero. */
+static int p5_lit_bench(int n, int w, int h, int frames, int rounds, int grid)
+{
+    if (n <= 0 || n > 65536 || w <= 0 || h <= 0 || frames < 1 || frames > 100000
+        || rounds < 1 || rounds > 20)
+    {
+        printf("BENCH-LIT uso: --objects 1..65536 | --tris 1..786432, --size WxH, "
+               "--frames N, --rounds 1..20\n");
+        return 2;
+    }
+    double* fa = (double*)malloc((size_t)frames * sizeof(double));
+    double* fb = (double*)malloc((size_t)frames * sizeof(double));
+    double* da = (double*)malloc((size_t)rounds * sizeof(double));
+    double* db = (double*)malloc((size_t)rounds * sizeof(double));
+    double* dd = (double*)malloc((size_t)rounds * sizeof(double));
+    if (fa == NULL || fb == NULL || da == NULL || db == NULL || dd == NULL)
+    {
+        free(fa); free(fb); free(da); free(db); free(dd);
+        return 2;
+    }
+
+    unsigned long alloc_n = 0;
+    long pxa = -1, pxb = -1, drawn = -1, culled = -1;
+    for (int r = 0; r < rounds; r++)
+    {
+        for (int leg = 0; leg < 2; leg++)   /* 0 = A senza lampade, 1 = B con lampade */
+        {
+            if (bench_scene_build(n, w, h, grid, leg) != 0)
+            {
+                printf("BENCH-LIT errore: %s\n", gmb_3d_last_error());
+                free(fa); free(fb); free(da); free(db); free(dd);
+                return 2;
+            }
+            for (int i = 0; i < 5; i++)                    /* warm-up: cache e target caldi */
+                if (gmb_scene_render() != GMB_3D_OK)
+                {
+                    printf("BENCH-LIT render: %s\n", gmb_3d_last_error());
+                    free(fa); free(fb); free(da); free(db); free(dd);
+                    return 2;
+                }
+
+            double* f = leg ? fb : fa;
+            unsigned long a0 = gmb_3d_alloc_count();
+            for (int i = 0; i < frames; i++)
+            {
+                struct timespec a, b;
+                clock_gettime(CLOCK_MONOTONIC, &a);
+                if (gmb_scene_render() != GMB_3D_OK)
+                {
+                    printf("BENCH-LIT render: %s\n", gmb_3d_last_error());
+                    free(fa); free(fb); free(da); free(db); free(dd);
+                    return 2;
+                }
+                clock_gettime(CLOCK_MONOTONIC, &b);
+                f[i] = (double)(b.tv_sec - a.tv_sec) * 1000.0 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
+            }
+            alloc_n += gmb_3d_alloc_count() - a0;
+            if (leg) { pxb = gmb_scene_pixels(); drawn = gmb_scene_drawn(); culled = gmb_scene_culled(); }
+            else     { pxa = gmb_scene_pixels(); }
+        }
+        da[r] = bench_median(fa, frames);
+        db[r] = bench_median(fb, frames);
+        dd[r] = db[r] - da[r];
+    }
+
+    double med_a = bench_median(da, rounds);
+    double med_b = bench_median(db, rounds);
+    double med_d = bench_median(dd, rounds);
+    double pct = med_a > 0.0 ? 100.0 * med_d / med_a : 0.0;
+    printf("BENCH-LIT objects=%d verts=%ld tris=%ld drawn=%ld culled=%ld w=%d h=%d "
+           "frames=%d rounds=%d allocs=%lu px_a=%ld px_b=%ld\n",
+           n, (long)gmb_scene_verts(), (long)gmb_scene_tris(), drawn, culled, w, h, frames, rounds,
+           alloc_n, pxa, pxb);
+    printf("BENCH-LIT unlit_med=%.3f lit_med=%.3f delta=%.3f rel=%+.1f%% ns_px=%.2f deltas=",
+           med_a, med_b, med_d, pct,
+           pxb > 0 ? med_d * 1.0e6 / (double)pxb : 0.0);
+    for (int r = 0; r < rounds; r++) printf("%s%.3f", r ? " " : "", dd[r]);
+    printf("\n");
+
+    int bad = 0;
+    if (alloc_n != 0) { printf("BENCH-LIT allocazioni nel frame: %lu (attese 0)\n", alloc_n); bad = 1; }
+    if (pxa != pxb)
+    {
+        printf("BENCH-LIT copertura diversa fra A e B: %ld vs %ld pixel (la luce non la tocca)\n",
+               pxa, pxb);
+        bad = 1;
+    }
+    free(fa); free(fb); free(da); free(db); free(dd);
+    return bad ? 1 : 0;
 }
 
 /* Banco della DICHIARAZIONE di chiavi (M-KEY, metodo §0septies): `--objects N`
@@ -2855,6 +3100,8 @@ static void usage(void)
            "     gmb_3d_oracle --keycheck\n"
            "     gmb_3d_oracle --lodcheck\n"
            "     gmb_3d_oracle --bench-scene [--objects N | --tris N] [--size WxH] [--frames N]\n"
+           "     gmb_3d_oracle --bench-lit [--objects N | --tris N] [--size WxH] [--frames N] [--rounds R]\n"
+           "     gmb_3d_oracle --bench-tex [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --bench-key [--objects N] [--keys K] [--rounds R]\n"
            "     gmb_3d_oracle --world FILE\n"
            "  DIR   = cartella delle golden (<scena>.<rid>.png)\n"
@@ -2871,6 +3118,10 @@ static void usage(void)
            "  --audiocheck = SCENE SOUND/SOUNDGAIN/SOUNDPAN: gain, pan, listener (P6, M-SND)\n"
            "  --meshcheck DIR = SCENE LOAD di OBJ, gmbscene kind:\"mesh\" e GLB (P8, M-MESH)\n"
            "  --bench-scene = N oggetti (default 500) a --size (default 640x360)\n"
+           "  --bench-lit = banco appaiato della luce per pixel: la stessa scena senza lampade\n"
+           "                (A) e con una puntiforme + una spot (B), a giri alterni; il delta\n"
+           "                B-A e' quanto pesa il blocco luce (--rounds, default 5)\n"
+           "  --bench-tex = campionamento texture a tutto schermo, nearest e bilineare a giri alterni\n"
            "  --tris N = N triangoli dichiarati (12 per box) in griglia frontale\n"
            "  --bench-key = tempo di dichiarazione di N oggetti x K chiavi (--keys, default 32)\n"
            "  --world FILE = valida un documento .gmbscene con il LOADER VERO (kind sectors, P8)\n"
@@ -3189,6 +3440,7 @@ int main(int argc, char** argv)
     int cullcheck = 0, interactcheck = 0, raycheck = 0, statscheck = 0, keycheck = 0, lodcheck = 0, instcheck = 0, skincheck = 0, bench_scene = 0, objects = 500, bw = 640, bh = 360;
     int scissorcheck = 0, scissorbless = 0;
     int bench_key = 0, keys = 32, rounds = 5;
+    int bench_lit = 0, bench_tex = 0;
     int audiocheck = 0;
     int meshcheck = 0;
     const char* meshdir = NULL;
@@ -3226,6 +3478,8 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--scissorcheck") && i + 1 < argc) { scissorcheck = 1; dir = argv[++i]; }
         else if (!strcmp(argv[i], "--scissorbless") && i + 1 < argc) { scissorbless = 1; dir = argv[++i]; }
         else if (!strcmp(argv[i], "--bench-scene")) bench_scene = 1;
+        else if (!strcmp(argv[i], "--bench-lit")) bench_lit = 1;
+        else if (!strcmp(argv[i], "--bench-tex")) bench_tex = 1;
         else if (!strcmp(argv[i], "--bench-key")) bench_key = 1;
         else if (!strcmp(argv[i], "--keys") && i + 1 < argc) keys = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--rounds") && i + 1 < argc) rounds = atoi(argv[++i]);
@@ -3255,6 +3509,15 @@ int main(int argc, char** argv)
     if (scissorcheck) return run_scissor(dir, rid, tol, 0);
     if (scissorbless) return run_scissor(dir, rid, tol, 1);
     if (bench_key) return p5_key_bench(objects, keys, rounds);
+    if (bench_tex) return p3_tex_bench(bw, bh, frames, rounds);
+    if (bench_lit)
+    {
+        /* Stessa mappatura di --bench-scene: --tris N = 12 triangoli per box in
+         * griglia quadrata, altrimenti la griglia storica a oggetti. */
+        if (tris_target > 0)
+            return p5_lit_bench((tris_target + 11) / 12, bw, bh, frames, rounds, 1);
+        return p5_lit_bench(objects, bw, bh, frames, rounds, 0);
+    }
     if (bench_scene)
     {
         /* --tris N: 12 triangoli per box, griglia quadrata (vedi p5_scene_bench). */

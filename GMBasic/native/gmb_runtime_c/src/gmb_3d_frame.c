@@ -623,8 +623,10 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
     /* Derivati per lampada UNA VOLTA PER DRAW, non per pixel. Copia locale:
      * `env` e' const e un chiamante C puo' aver riempito le lampade a mano. */
     gmb_3d_env_t envp;
-    if (env != NULL && env->nlamps > 0)
+    if (env != NULL)
     {
+        /* Variante: prepare SEMPRE, così anche un ambiente di solo fog (nlamps 0)
+         * riceve inv_fog; prima la copia si faceva solo con lampade. */
         envp = *env;
         gmb_3d_env_prepare(&envp);
         env = &envp;
@@ -798,11 +800,15 @@ void gmb_3d_env_prepare(gmb_3d_env_t* env)
     if (env == NULL) return;
     nl = env->nlamps;
     if (nl > GMB_3D_MAX_LAMPS) nl = GMB_3D_MAX_LAMPS;
+    env->inv_fog = (env->fog > 0.0f) ? 1.0f / env->fog : 0.0f;
     for (int i = 0; i < nl; i++)
     {
         gmb_3d_lamp_t* L = &env->lamps[i];
         L->dir_len = sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
         L->cos_half = cosf(L->half_angle);
+        L->inv_dl = (L->dir_len > 1e-6f) ? 1.0f / L->dir_len : 0.0f;
+        L->inv_radius = (L->radius > 0.0f) ? 1.0f / L->radius : 0.0f;
+        L->inv_1mch = (1.0f - L->cos_half > 1e-6f) ? 1.0f / (1.0f - L->cos_half) : 0.0f;
         L->prep = 1;
     }
 }
@@ -830,6 +836,18 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
         }
     }
 
+    /* Esperimento “senza rami”: un ambiente non preparato si copia e si prepara
+     * UNA volta (non un ramo per lampada): così il ciclo legge inv_* senza
+     * ternari e le divisioni di fallback non restano nel corpo caldo. */
+    gmb_3d_env_t local;
+    if ((env->nlamps > 0 && !env->lamps[0].prep)
+        || (env->fog > 0.0f && !(env->inv_fog > 0.0f)))
+    {
+        local = *env;
+        gmb_3d_env_prepare(&local);
+        env = &local;
+    }
+
     int nl = env->nlamps;
     if (nl > GMB_3D_MAX_LAMPS) nl = GMB_3D_MAX_LAMPS;
     for (int i = 0; i < nl; i++)
@@ -840,12 +858,14 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
         float d2 = dx * dx + dy * dy + dz * dz;
         if (d2 >= L->radius * L->radius) continue;     /* fuori dal raggio */
         float d = sqrtf(d2);
-        float f = 1.0f - d / L->radius;                /* falloff lineare */
+        /* UNA divisione per lampada: il reciproco serve a falloff, N.L e cono. */
+        float inv_d = 1.0f / d;
+        float f = 1.0f - d * L->inv_radius;            /* falloff lineare */
         if (f < 0.0f) f = 0.0f;
         if (have_n)
         {
             /* L (verso la lampada) = -(dx,dy,dz)/d: N.L > 0 solo se la faccia la vede. */
-            float ndl = -(dx * nx + dy * ny + dz * nz) / d;
+            float ndl = -(dx * nx + dy * ny + dz * nz) * inv_d;
             if (ndl <= 0.0f) continue;
             f *= ndl;
         }
@@ -856,10 +876,12 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
                            : sqrtf(L->dir[0] * L->dir[0] + L->dir[1] * L->dir[1] + L->dir[2] * L->dir[2]);
         if (dl > 1e-6f && L->half_angle > 0.0f)         /* cono spot */
         {
-            float cosT = (dx * L->dir[0] + dy * L->dir[1] + dz * L->dir[2]) / (d > 1e-6f ? d * dl : 1e-6f);
-            float ch = L->prep ? L->cos_half : cosf(L->half_angle);
-            float s = (1.0f - ch > 1e-6f) ? (cosT - ch) / (1.0f - ch)
-                                          : (cosT >= 1.0f ? 1.0f : 0.0f);
+            float dot = dx * L->dir[0] + dy * L->dir[1] + dz * L->dir[2];
+            (void)dl;
+            float cosT = dot * inv_d * L->inv_dl;
+            float ch = L->cos_half;
+            float s = L->inv_1mch > 0.0f ? (cosT - ch) * L->inv_1mch
+                                         : (cosT >= 1.0f ? 1.0f : 0.0f);
             if (s < 0.0f) s = 0.0f;
             if (s > 1.0f) s = 1.0f;
             f *= s;
@@ -870,7 +892,7 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
 
     if (env->fog > 0.0f)                              /* buio alla distanza fog */
     {
-        float k = 1.0f - dist / env->fog;
+        float k = 1.0f - dist * env->inv_fog;
         if (k < 0.0f) k = 0.0f;
         if (k > 1.0f) k = 1.0f;
         lv = (int)((float)lv * k + 0.5f);

@@ -213,6 +213,9 @@ typedef struct gmb_3d_lamp {
      * amount chiamare gmb_3d_env_prepare. */
     float dir_len;
     float cos_half;
+    float inv_radius;    /* 1/radius (0 = radius <= 0) */
+    float inv_dl;        /* 1/|dir| (0 = dir nullo o troppo corto) */
+    float inv_1mch;      /* 1/(1-cos_half) (0 = cono degenere) */
     unsigned char prep;
 } gmb_3d_lamp_t;
 
@@ -221,6 +224,7 @@ typedef struct gmb_3d_lamp {
  * spento), `colormap` = luce quantizzata a 32 livelli (C-SAME-COLORMAP). */
 typedef struct gmb_3d_env {
     float fog;
+    float inv_fog;   /* 1/fog (0 = fog spento): il kernel moltiplica invece di dividere */
     float far;
     int   colormap;
     int   nlamps;
