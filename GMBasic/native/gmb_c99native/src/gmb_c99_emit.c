@@ -3324,8 +3324,10 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * Condizione allineata a emit_var (prefix "ERR.", strncasecmp). */
         /* `ERR` NUDO: stringa canonica (gmb_err_canonical_str) → TY_STR. Il check sta FUORI
          * dal blocco sotto (che è guardato da "ERR."): dentro era irraggiungibile e PRINT
-         * continuava a emettere gmb_print_double(<stringa>). */
-        if (e->var && strcasecmp(e->var, "ERR") == 0) return TY_STR;
+         * continuava a emettere gmb_print_double(<stringa>).
+         * Solo se nessuna variabile dichiarata ha quel nome: `DIM err AS INTEGER` vince
+         * (altrimenti PRINT classificava la variabile come stringa e il C non compilava). */
+        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) return TY_STR;
         if (e->var && ((e->ns && e->ns_tk == GMB_TOK_Err) || strncasecmp(e->var, "ERR.", 4) == 0)) {
             /* Description, StackTrace e SourceLineText sono STRINGHE; Number/LineNumber numerici. */
             if (gmb_member_tok(e->var + 4) == GMB_TOK_Description) return TY_STR;
@@ -16450,8 +16452,12 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             if (folded) break;
         }
         /* `ERR` NUDO (PRINT ERR / STR(ERR) / CSTR(ERR)): stringa canonica "ERR <n>: <desc>",
-         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0. */
-        if (e->var && strcasecmp(e->var, "ERR") == 0) {
+         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0.
+         * SOLO se non esiste una variabile dichiarata con quel nome: `DIM err AS INTEGER`
+         * la fa vincere (un MiniTest la usa come numero dell'eccezione e stampava la
+         * descrizione al posto di `5`). La precedenza è quella del linguaggio: un nome
+         * dichiarato ombreggia il pseudo-oggetto. */
+        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) {
             sb_put(&c->out, "gmb_err_canonical_str()");
             break;
         }
@@ -40350,17 +40356,22 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         sb_put(&c->out, "    gmb_set_command_args(argc, argv);\n");
         /* Boot UI/console SOLO se il programma usa grafica/controls/TUI (Eseguibili-C-Minimali):
          * un programma headless (PRINT/DBF/…) non deve inizializzare SDL/iconsole. */
-        if (c->uses_ui || c->uses_tui) {
+        /* F12 passo A: nel profilo `core` (wasm32-wasi) NON esistono il thread main SDL
+         * (`gmb_tui_surface.c`), la console IConsole (`gmb_iconsole.c`) né il registro dei
+         * controlli (`gmb_form.c`): sono tutti fuori perimetro. Emettere le loro chiamate
+         * di boot dà "call to undeclared function" e, al link, l'undefined vero. Il boot
+         * del profilo core è il solo framebuffer (`gmb_gfx_init`, chiamato da SCREEN). */
+        if (!g_emit_profile && (c->uses_ui || c->uses_tui)) {
             sb_put(&c->out, "    gmb_gfx_present_init_main_thread();\n");
         }
         /* Startup console (Executor.Startup.cs:280-346): sceglie IConsole all'avvio
          * (GMB_CONSOLE 0=%SDL 1=C64 2=ANSI 3=SYSTEM; GMBASIC_HEADLESS=>Headless). */
-        if (c->uses_ui || c->uses_tui) sb_put(&c->out, "    gmb_iconsole_boot();\n");
+        if (!g_emit_profile && (c->uses_ui || c->uses_tui)) sb_put(&c->out, "    gmb_iconsole_boot();\n");
         /* REGISTRO dei controlli: le gambe managed lo scelgono dal MODO SCHERMO
          * (SCREEN acceso → PIXEL/ombra, TEXT → registry TUI). Un eseguibile C senza
          * UI avrebbe `GMB_GFX_SCREEN_ON()` sempre 0: si forza lo stesso criterio
          * così `CONTROL SET/GET` seguono il percorso della gamba di riferimento. */
-        if (c->uses_tui || c->uses_ui) {
+        if (!g_emit_profile && (c->uses_tui || c->uses_ui)) {
             sb_put(&c->out, "    { extern int gmb_gfx_screen_on(void); extern void gmb_form_set_registry_forced(int);\n"
                             "      gmb_form_set_registry_forced(gmb_gfx_screen_on() ? 1 : 0); }\n");
         }
@@ -40374,7 +40385,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         }
         /* Canary tasti TUI (parità col backend C#): GMB_TUI_SCRIPT inietta una sequenza
          * (es. ESC×256 dal gate/CI) che chiude i modali widget headless. */
-        if (c->uses_tui)
+        if (!g_emit_profile && c->uses_tui)
             sb_put(&c->out, "    { const char* _gmb_tui_script = gmb_opt_env(\"GMB_TUI_SCRIPT\");"
                             " if (_gmb_tui_script && *_gmb_tui_script) gmb_tui_inject_keys(_gmb_tui_script); }\n");
         int err_sv = c->n_err_decl;
@@ -40533,7 +40544,14 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_DOM("#include \"gmb_msg.h\"\n");
     INC_DOM("#include \"gmb_signal.h\"\n");
     INC_DOM("#include \"gmb_connector.h\"\n");
-    INC_DOM("#include \"gmb_graphics.h\"\n");
+    /* GRAFICA: header di CLASSE CORE (F12 del piano wasm, passo A). Prima era DOM
+     * (solo profilo nativo) e il C emesso per `--profile core` chiamava
+     * gmb_gfx_screen/pset_f/line_f/canvas_op senza prototipo ("call to undeclared
+     * function"). Il sottosistema gmb_graphics.h e' puro software (framebuffer in
+     * memoria, nessuna API SDL: la presentazione e' un modulo separato), quindi sta
+     * nel perimetro come gmb_db.h/gmb_graph.h. Il profilo runtime sceglie quali
+     * moduli gmb_graphics*.c archiviare (WASM_EXTRA in tools/sh/wasm_probe.sh). */
+    INC_CORE("#include \"gmb_graphics.h\"\n");
     INC_DOM("#include \"gmb_compress.h\"\n");
     INC_DOM("#include \"gmb_grep.h\"\n");
     INC_DOM("#include \"gmb_moestream.h\"\n");

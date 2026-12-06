@@ -125,7 +125,12 @@ cmd_measure() {
 
 # --- runtime-lib ----------------------------------------------------------
 # Esclusioni misurate (piano §1.4): classi fuori perimetro verso wasm.
-WASM_EXCLUDE='gmb_sql|gmb_rdd|gmb_csv_vtab|gmb_parquet_vtab|gmb_secondbrain|gmb_ai|gmb_agent|gmb_rag|gmb_brain|gmb_grep|gmb_regex_extra|gmb_compress|gmb_bzip2|gmb_zip|gmb_network|gmb_ws_|gmb_http|gmb_net|gmb_sdl|gmb_gfx|gmb_tui|gmb_graphics|gmb_iconsole|gmb_console_extra|gmb_joy|gmb_keyboard_extra|gmb_tray|gmb_audio|gmb_form|gmb_ui_|gmb_fetch|gmb_connector|gmb_mqtt|gmb_messag|gmb_signal|gmb_shell|gmb_proc|gmb_subprocess|gmb_module|gmb_doc|gmb_md|gmb_ffi|gmb_ws_client|gmb_ml|gmb_torch|gmb_peek|gmb_print_using|gmb_screen|gmb_screens|gmb_input|gmb_widget|gmb_bsp|gmb_3d|gmb_read|gmb_mouse|gmb_cua'
+# GRAFICA (F12 passo A): `gmb_graphics`/`gmb_gfx` NON sono piu' esclusi in blocco. Il
+# sottosistema gmb_graphics (framebuffer software, palette, primitive, sprite, texture,
+# canvas) e `gmb_gfx_input`/`gmb_gfx_cellfont` sono CORE: compilano per wasm32-wasi e sono
+# la base della presentazione (canvas 2D nel browser). Le UNICHE eccezioni per file sono
+# elencate piu' sotto (dipendenza esterna: SDL_ttf, Vulkan) con la causa scritta.
+WASM_EXCLUDE='gmb_sql|gmb_rdd|gmb_csv_vtab|gmb_parquet_vtab|gmb_secondbrain|gmb_ai|gmb_agent|gmb_rag|gmb_brain|gmb_grep|gmb_regex_extra|gmb_compress|gmb_bzip2|gmb_zip|gmb_network|gmb_ws_|gmb_http|gmb_net|gmb_sdl|gmb_tui|gmb_iconsole|gmb_console_extra|gmb_joy|gmb_keyboard_extra|gmb_tray|gmb_audio|gmb_form|gmb_ui_|gmb_fetch|gmb_connector|gmb_mqtt|gmb_messag|gmb_signal|gmb_shell|gmb_proc|gmb_subprocess|gmb_module|gmb_doc|gmb_md|gmb_ffi|gmb_ws_client|gmb_ml|gmb_torch|gmb_peek|gmb_print_using|gmb_screen|gmb_screens|gmb_input|gmb_widget|gmb_bsp|gmb_3d|gmb_read|gmb_mouse|gmb_cua'
 # ATTENZIONE ai prefissi: `gmb_form` combacia anche con `gmb_format.c` (NON e' UI form).
 WASM_EXCLUDE="$(printf '%s' "$WASM_EXCLUDE" | sed 's/|gmb_form|/|gmb_form_|/')"
 WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
@@ -149,6 +154,19 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
 #   gmb_pkg_ed25519    OpenSSL
 # Le singole voci sono nomi di FILE esatti (`\.c`): nessun prefisso condiviso con moduli core.
 WASM_EXCLUDE="$WASM_EXCLUDE|gmb_ipc_client\\.c|gmb_memory\\.c|gmb_orchestration\\.c|gmb_vectordb\\.c|gmb_moestream\\.c|gmb_msg\\.c|gmb_observe_sources\\.c|gmb_pkg_ecdsa\\.c|gmb_pkg_ed25519\\.c"
+# GRAFICA — eccezioni per SINGOLO FILE (F12 passo A), ognuna con la causa vera:
+#   gmb_graphics_text   testo con font TrueType: include <SDL2/SDL_ttf.h>. Nessun cross di
+#                       SDL_ttf per wasm; il testo su wasm passa dal font a celle
+#                       (`gmb_gfx_cellfont.c`, nel profilo) e dal present del browser.
+#   gmb_gfx_vulkan      present Vulkan (MoltenVK): include <vulkan/vulkan.h>.
+#   gmb_graphics_controls_px  renderer PIXEL dei controlli: si registra sopra i widget TUI
+#                       (`gmb_tui_widgets.h`), che nel profilo non ci sono. Il registry resta
+#                       VUOTO — che e' lo stato documentato del file (`gmb_px_renderer.h`:
+#                       "in headless il registry è vuoto, nessun renderer pixel").
+# `gmb_gfx_present_sdl.c` NON si esclude: senza `GMB_GFX_SDL_PRESENT` compila il ramo
+# headless che definisce `gmb_gfx_present_video_is_real` (=0) e
+# `gmb_gfx_present_push_sprite` (no-op), gli stessi simboli che il nativo headless usa.
+WASM_EXCLUDE="$WASM_EXCLUDE|gmb_graphics_text\\.c|gmb_gfx_vulkan\\.c|gmb_graphics_controls_px\\.c"
 # moduli core che il filtro per nome classificherebbe UI (piano §1.4)
 # `gmb_ui_gfx.c` è la TABELLA dell'interfaccia grafica (una variabile core, vuota
 # finché il modulo UI non la installa): il filtro la scarta per il prefisso `gmb_ui_`,
@@ -161,6 +179,12 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_ipc_client\\.c|gmb_memory\\.c|gmb_orchestration\
 # la scarta perché `gmb_brain` è un PREFISSO e combacia con `gmb_brains`; il file però non
 # tocca SQLite ed è ciò che il motore grafo usa per trovare il JSON di un cervello (F8b).
 WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c gmb_input_feeder.c'
+# Testo sulla pagina grafica nel profilo (F12 passo A): `PRINT`/`LOCATE`/`TEXTHEIGHT`,
+# le griglie `render_cells*` e il modello IDENTICO dello schermo di testo 80x25
+# (`#include` di gmb_graphics_textscreen.c, che CMake non compila per wasm) coi glifi a
+# celle. Il file è `__wasm32__` soltanto: sul nativo la TU è vuota e le definizioni vere
+# restano gmb_graphics_text.c / gmb_graphics_textscreen.c.
+WASM_EXTRA="$WASM_EXTRA gmb_ui_wasm_text.c"
 
 # --- closure LLM (MODEL COMPILER) per wasm ---------------------------------
 # PERCHÉ SERVE. `LLM MODEL CONVERT` è un builtin INLINE: il C emesso chiama

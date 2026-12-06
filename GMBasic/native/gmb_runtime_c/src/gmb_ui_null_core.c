@@ -20,6 +20,7 @@
 #include <stdio.h>
 #include <stddef.h>
 #include "gmb_tui.h"          /* gmb_screen_buffer_t, gmb_screen_new, gmb_render_screen */
+#include "gmb_tui_widgets.h"  /* gmb_window_kind_t (gmb_base_window_set_kind) */
 #include "gmb_tui_clipper.h"  /* gmb_clipper_state_t, gmb_clipper_global_state */
 
 /* ── ClipperGlobal ────────────────────────────────────────────────────────────
@@ -53,6 +54,31 @@ size_t gmb_render_screen(const gmb_screen_buffer_t* b, char* out, size_t out_cap
     }
     return 0;
 }
+
+/* ── Facce UI/GRAFICA che `gmb_graphics.c` referenzia nella tabella iface ──────
+ * F12 passo A: il sottosistema gmb_graphics e' nel profilo, quindi il suo blocco
+ * `.surface_autoattach/.winstmt_render_all/.browse_draw_px/.init` referenzia i moduli
+ * TUI/UI, che restano fuori. Qui stanno i simboli con la semantica vera del profilo:
+ * nessuna superficie a celle da agganciare, nessuna finestra TUI da ridisegnare,
+ * registry dei renderer PIXEL vuoto (stato documentato in gmb_px_renderer.h:
+ * "in headless il registry è vuoto → nessun renderer pixel"). Non sono stub di
+ * funzioni mancanti: sono le facce che in questo profilo NON hanno lavoro da fare,
+ * e il present le chiama solo dai percorsi TUI, che qui non esistono. */
+int gmb_gfx_present_should_quit(void) { return 0; }   /* nessuna finestra: mai quit */
+void gmb_tui_refresh_window(void) { }
+void gmb_winstmt_render_all(void) { }
+void gmb_px_renderers_install(void) { }               /* registry vuoto: nessun widget TUI */
+void gmb_px_browse_draw(void* browse, void* buffer) { (void)browse; (void)buffer; }
+void gmb_surface_autoattach(gmb_screen_buffer_t* buffer) { (void)buffer; }
+/* Finestra base della TUI (`gmb_tui_control.c`) e invalidazione del form (`gmb_form.c`):
+ * li chiamano `gmb_graphics.c` (sync_base_window) e `gmb_color_filter.c` (cambio filtro
+ * colore). In questo profilo non c'è né albero di finestre TUI né registro di form, quindi
+ * non c'è niente da aggiornare; il prossimo present ricompone comunque il framebuffer. */
+void gmb_base_window_set_kind(gmb_window_kind_t kind) { (void)kind; }
+void gmb_form_invalidate_all(void) { }
+/* Form: in questo profilo non c'è registro di controlli né disegno di form. */
+int  gmb_form_active(void) { return 0; }
+int  gmb_form_in_form_draw(void) { return 0; }
 
 #else
 /* Fuori da wasm: nessun simbolo (le definizioni vere sono in gmb_tui.c,
