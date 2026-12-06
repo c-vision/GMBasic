@@ -2392,6 +2392,30 @@ static int cdx_max_keys_interior(int keyLength)
     return n > 1 ? n : 1;
 }
 
+/* Bit necessari per rappresentare 0..keyLength nei campi dup/trail del leaf CDX.
+ * Le chiavi allineate a destra (numerici) hanno fino a keyLength byte di prefisso comune
+ * (es. 17 spazi): con i 4 bit fissi del vecchio encoder dup=17 finiva nel campo trail e la
+ * chiave veniva decodificata corrotta (SEEK su un indice numerico/TAG sempre fallito dopo
+ * la riapertura). La larghezza va scritta nell'header del leaf e il decoder la rilegge. */
+static int cdx_width_bits(int keyLength)
+{
+    int b = 1;
+    while (b < 30 && ((1 << b) - 1) < keyLength) b++;
+    return b;
+}
+
+static void cdx_set_leaf_widths(uint8_t* page, int keyLength)
+{
+    int dupBits = cdx_width_bits(keyLength);
+    int trlBits = dupBits;
+    int recBits = 32 - dupBits - trlBits;
+    if (recBits < 8) recBits = 8;   /* non deve accadere: keyLength <= 256 -> 9+9 */
+    page[20] = (uint8_t)recBits;
+    page[21] = (uint8_t)dupBits;
+    page[22] = (uint8_t)trlBits;
+    page[23] = 4;
+}
+
 static void cdx_build_empty_leaf(uint8_t* page, int keyLength)
 {
     memset(page, 0, CdxFormat_PageSize);
@@ -2399,26 +2423,22 @@ static void cdx_build_empty_leaf(uint8_t* page, int keyLength)
     mdx_le16(page + 2, 0);
     mdx_le32(page + 4, CDX_U32MAX);
     mdx_le32(page + 8, CDX_U32MAX);
-    page[20] = 20;
-    page[21] = 4;
-    page[22] = 4;
-    page[23] = 4;
-    (void)keyLength;
+    cdx_set_leaf_widths(page, keyLength);
 }
 
 static int cdx_build_leaf(uint8_t* page, const CdxSortItem* entries, int n, int keyLength)
 {
     uint8_t prev[GMB_CDX_MAX_KEY];
     int i, keyPos, poolOffset;
+    int dupBits, trlBits;
     memset(page, 0, CdxFormat_PageSize);
     mdx_le16(page, 3);
     mdx_le16(page + 2, (uint16_t)n);
     mdx_le32(page + 4, CDX_U32MAX);
     mdx_le32(page + 8, CDX_U32MAX);
-    page[20] = 20;
-    page[21] = 4;
-    page[22] = 4;
-    page[23] = 4;
+    cdx_set_leaf_widths(page, keyLength);
+    dupBits = page[21];
+    trlBits = page[22];
     memset(prev, 0, (size_t)keyLength);
     keyPos = CdxFormat_PageSize;
     poolOffset = CdxFormat_ExtNodeHeaderSize;
@@ -2431,7 +2451,8 @@ static int cdx_build_leaf(uint8_t* page, const CdxSortItem* entries, int n, int 
         keyPos -= varLen;
         if (keyPos < poolOffset + (n * 4)) return GMB_DB_ERR;
         if (varLen > 0) memcpy(page + keyPos, entries[i].Key + dup, (size_t)varLen);
-        packed = ((uint32_t)entries[i].Recno << 8) | ((uint32_t)trail << 4) | (uint32_t)dup;
+        packed = ((uint32_t)entries[i].Recno << (dupBits + trlBits))
+               | ((uint32_t)trail << dupBits) | (uint32_t)dup;
         mdx_le32(page + poolOffset + (i * 4), packed);
         memcpy(prev, entries[i].Key, (size_t)keyLength);
     }
