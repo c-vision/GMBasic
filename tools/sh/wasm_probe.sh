@@ -130,7 +130,7 @@ cmd_measure() {
 # canvas) e `gmb_gfx_input`/`gmb_gfx_cellfont` sono CORE: compilano per wasm32-wasi e sono
 # la base della presentazione (canvas 2D nel browser). Le UNICHE eccezioni per file sono
 # elencate piu' sotto (dipendenza esterna: SDL_ttf, Vulkan) con la causa scritta.
-WASM_EXCLUDE='gmb_sql|gmb_rdd|gmb_csv_vtab|gmb_parquet_vtab|gmb_secondbrain|gmb_ai|gmb_agent|gmb_rag|gmb_brain|gmb_grep|gmb_regex_extra|gmb_compress|gmb_bzip2|gmb_zip|gmb_network|gmb_ws_|gmb_http|gmb_net|gmb_sdl|gmb_tui|gmb_iconsole|gmb_console_extra|gmb_joy|gmb_keyboard_extra|gmb_tray|gmb_audio|gmb_form|gmb_ui_|gmb_fetch|gmb_connector|gmb_mqtt|gmb_messag|gmb_signal|gmb_shell|gmb_proc|gmb_subprocess|gmb_module|gmb_doc|gmb_md|gmb_ffi|gmb_ws_client|gmb_ml|gmb_torch|gmb_peek|gmb_print_using|gmb_screen|gmb_screens|gmb_input|gmb_widget|gmb_bsp|gmb_3d|gmb_read|gmb_mouse|gmb_cua'
+WASM_EXCLUDE='gmb_sql|gmb_rdd|gmb_csv_vtab|gmb_parquet_vtab|gmb_secondbrain|gmb_ai|gmb_agent|gmb_rag|gmb_brain|gmb_grep|gmb_regex_extra|gmb_compress|gmb_bzip2|gmb_zip|gmb_network|gmb_ws_|gmb_http|gmb_net|gmb_sdl|gmb_tui|gmb_iconsole|gmb_console_extra|gmb_joy|gmb_keyboard_extra|gmb_tray|gmb_form|gmb_ui_|gmb_fetch|gmb_connector|gmb_mqtt|gmb_messag|gmb_signal|gmb_shell|gmb_proc|gmb_subprocess|gmb_module|gmb_doc|gmb_md|gmb_ffi|gmb_ws_client|gmb_ml|gmb_torch|gmb_peek|gmb_print_using|gmb_screen|gmb_screens|gmb_input|gmb_widget|gmb_bsp|gmb_read|gmb_mouse|gmb_cua'
 # ATTENZIONE ai prefissi: `gmb_form` combacia anche con `gmb_format.c` (NON e' UI form).
 WASM_EXCLUDE="$(printf '%s' "$WASM_EXCLUDE" | sed 's/|gmb_form|/|gmb_form_|/')"
 WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
@@ -167,6 +167,16 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_ipc_client\\.c|gmb_memory\\.c|gmb_orchestration\
 # headless che definisce `gmb_gfx_present_video_is_real` (=0) e
 # `gmb_gfx_present_push_sprite` (no-op), gli stessi simboli che il nativo headless usa.
 WASM_EXCLUDE="$WASM_EXCLUDE|gmb_graphics_text\\.c|gmb_gfx_vulkan\\.c|gmb_graphics_controls_px\\.c"
+# 3D + AUDIO nel profilo (F12 passo C, 2026-12-06). `gmb_3d*` e la catena audio NON sono piu'
+# fuori perimetro: il motore 3D e' C portabile (`math`/`string` + la suite `gm_gfx_*`) e
+# `SCENE PRESENT` copia gia' il target nella pagina 2D (`gmb_gfx_present_argb_at`), quindi
+# sul canvas del browser il 3D arriva senza GPU. Il linker li tira dentro solo se il
+# programma usa `SCENE`: nessun import nuovo, il `.wasm` testuale resta WASI.
+# L'audio e' richiesto dal LINK, non dalla grafica: `gmb_3d_cmd.c` chiama
+# `gmb_3d_sound_reset/update` a ogni RESET/RENDER (M-SND), quindi servono `gmb_3d_audio.c`,
+# `gmb_audio.c` e `gmb_audio_dev.c` (dlopen: in wasi-libc esiste e restituisce NULL → nessun
+# device, gain/pan calcolati, silenzio). `gmb_synth.c` era gia' nel profilo. Il silenzio
+# vero e proprio (WebAudio/AudioWorklet) resta il passo D del piano.
 # moduli core che il filtro per nome classificherebbe UI (piano §1.4)
 # `gmb_ui_gfx.c` è la TABELLA dell'interfaccia grafica (una variabile core, vuota
 # finché il modulo UI non la installa): il filtro la scarta per il prefisso `gmb_ui_`,
@@ -192,6 +202,15 @@ WASM_EXTRA="$WASM_EXTRA gmb_ui_wasm_text.c"
 # vede: senza i suoi oggetti il link di `CHART DRAW` fallisce con l'undefined vero. Sono
 # due sole sorgenti, pura libc/math + function table, nessuna dipendenza di piattaforma.
 WASM_EXTRA_SRC=("$G/native/gmb_chart/src/gmb_chart_core.c" "$G/native/gmb_chart/src/gmb_chart_draw.c")
+
+# SUITE 3D (F12 passo C): `gmb_3d_frame.c`/`gmb_3d_raster.c` chiamano `gm_gfx_raster` e
+# `gmb_3d_sector.c` chiama `gm_gfx_sector`; il motore sta in `shared/libs/graphics/`, fuori
+# da $R/src, quindi entra con lo stesso giro di `WASM_EXTRA_SRC`. Sono C puro (`<math.h>`,
+# `<string.h>`, `<stdlib.h>` e gli header `gm_*`), nessuna dipendenza di piattaforma. Le
+# `ofx_*` NON si aggiungono: sono un altro dominio e il 3D non le chiama. Un archivio
+# statico tira solo i membri che il link risolve, quindi i file in piu' non pesano.
+for _gm_src in "$ROOT/shared/libs/graphics/src/gm_"*.c; do WASM_EXTRA_SRC+=("$_gm_src"); done
+unset _gm_src
 
 # --- closure LLM (MODEL COMPILER) per wasm ---------------------------------
 # PERCHÉ SERVE. `LLM MODEL CONVERT` è un builtin INLINE: il C emesso chiama
