@@ -15,8 +15,9 @@
 // (`--preopen /samples=/path/shared/samples`, `--preopen /tmp=/tmp`): la mappa è del
 // chiamante, non cablata qui, così l'ambiente del programma è sempre dichiarato.
 //
-// CANVAS (F12 passo B). Un modulo costruito con `--ui canvas` importa due funzioni del modulo
-// `gmbui` (`present`, `should_quit`) che nel browser dipingono un <canvas>. Fuori dal browser
+// CANVAS (F12 passo B). Un modulo costruito con `--ui canvas` importa le funzioni del modulo
+// `gmbui` (`present`, `should_quit`, e `poll_key`/`poll_mouse` per l'input) che nel browser
+// dipingono un <canvas> e leggono l'anello condiviso. Fuori dal browser
 // non esiste alcun canvas: qui si fornisce una superficie FINTA che non disegna, ma che rende
 // il modulo eseguibile e VERIFICABILE — conta i frame e ne calcola il checksum FNV-1a del
 // framebuffer (lo stesso che calcola il glue del browser, quindi le due misure si confrontano).
@@ -101,6 +102,16 @@ const uiImports = {
   },
   should_quit() {
     return 0; // fuori dal browser nessuno ha chiesto la chiusura
+  },
+  // INPUT (F12 passo B2). Fuori dal browser non esiste alcuna sorgente di tasti o
+  // mouse: le due funzioni dichiarano "coda vuota" invece di inventare eventi. È
+  // così che `CanvasKeys.bas` misura una BASELINE deterministica (key=0) da
+  // confrontare con il browser, dove il DOM scrive nell'anello condiviso.
+  poll_key() {
+    return 0;
+  },
+  poll_mouse() {
+    return 0;
   },
 };
 

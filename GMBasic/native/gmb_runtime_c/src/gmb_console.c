@@ -1179,6 +1179,23 @@ void gmb_sleep_ms(int ms) {
     extern void gmb_msg_pump_all(void);
 #endif
     int remaining = ms;
+#if defined(__wasm32__)
+    /* WASM: NESSUNO SPAZZETTAMENTO. Lo spezzare in passi da 8 ms esiste per
+     * pompare UI/messaggi fra un passo e l'altro, e quei pump qui sono sotto
+     * `#if !defined(__wasm32__)`: spezzare aggiunge solo una chiamata
+     * `poll_oneoff` per passo (misurato: 375 chiamate per 3 s di SLEEP, e con
+     * `Atomics.wait` ~1 ms di arrotondamento cadauna = +15% sul tempo chiesto).
+     * Un solo `nanosleep`: l'host puo' svegliarlo prima con un
+     * `Atomics.notify` sul sleeper, quindi la reattivita' non dipende dal passo. */
+    if (remaining > 0) {
+        struct timespec ts;
+        ts.tv_sec = remaining / 1000;
+        ts.tv_nsec = (remaining % 1000) * 1000000;
+        nanosleep(&ts, NULL);
+        if (GMB_GFX_SHOULD_QUIT()) exit(0);
+    }
+    return;
+#endif
     while (remaining > 0) {
         int step = remaining > 8 ? 8 : remaining;
 #if !defined(__wasm32__)

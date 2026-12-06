@@ -10,6 +10,7 @@
 // PROTOCOLLO. Il thread UI manda UN messaggio:
 //   { type: "run", bytes: ArrayBuffer, args: string[], stdin: string,
 //     files: Array<{ path: string, data: ArrayBuffer }>,
+//     hostSab: SharedArrayBuffer|null,  // anello input (F12 passo B2)
 //     preopens: string[] }        // guest da montare vuoti, es. ["/tmp"]
 // Il worker risponde con:
 //   { type: "out"|"err", chunk: Uint8Array }        (streaming)
@@ -18,17 +19,23 @@
 //   { type: "fail", message: string }               (errore dello shim/modulo)
 //
 // CANVAS (F12 passo B). Se il modulo importa `gmbui` (build `--ui canvas`), qui si
-// forniscono `present`/`should_quit`: ogni present diventa un messaggio `frame` col
-// framebuffer copiato (il buffer del wasm cambia al frame dopo) e il checksum FNV-1a
-// del frame. Il thread UI dipinge l'ULTIMO frame ricevuto (latest-wins). Un worker
-// dentro una chiamata wasm sincrona non processa messaggi: input e ritmo restano la
-// pompa asincrona dichiarata nel piano, non un finto supporto.
+// forniscono `present`/`should_quit` e (`hostSab` presente) `poll_key`/`poll_mouse`:
+// ogni present diventa un messaggio `frame` col framebuffer copiato (il buffer del
+// wasm cambia al frame dopo) e il checksum FNV-1a del frame. Il thread UI dipinge
+// l'ULTIMO frame ricevuto (latest-wins).
+//
+// INPUT E RITMO (B2). Il wasm gira in modo sincrono, quindi gli eventi DOM non
+// possono arrivare per `postMessage` finché la chiamata wasm non ritorna: passano da
+// una `SharedArrayBuffer` (anello scritto dal thread UI, drenato da `poll_key`/
+// `poll_mouse`) e la stessa SAB serve l'attesa di `poll_oneoff` (`Atomics.wait`), così
+// `SLEEP`/`DOEVENTS` non bruciano un core. Senza SAB (pagina non isolata) restano
+// il busy-wait dichiarato e nessun input. Vedi `canvas.mjs`.
 //
 // NIENTE variabili d'ambiente: argv, stdin e i file sono argomenti espliciti.
 
 import { Vfs } from "./vfs.mjs";
 import { createWasi, WasiExit } from "./wasi_min.mjs";
-import { makeUiImports } from "./canvas.mjs";
+import { makeUiImports, HOST } from "./canvas.mjs";
 
 /** Elenca i file regolari del VFS (per il download a fine esecuzione). */
 function collectFiles(vfs, dir = vfs.root, prefix = "") {
@@ -58,11 +65,25 @@ self.onmessage = async (ev) => {
       r.node.size = data.length;
     }
 
+    // Pacing senza busy-wait (F12 passo B2): con SharedArrayBuffer disponibile
+    // (pagina cross-origin isolated) l'attesa di `poll_oneoff` diventa un
+    // `Atomics.wait` con timeout, quindi un `SLEEP`-`DOEVENTS` non brucia un core.
+    // Senza SAB resta il busy-wait dichiarato dello shim. La STESSA SAB è l'anello
+    // dell'input: sveglia e dati stanno in un solo blocco condiviso.
+    let host = null;
+    if (msg.hostSab instanceof SharedArrayBuffer) {
+      const ctl = new Int32Array(msg.hostSab, 0, HOST.CTL_I32);
+      const key = new Uint8Array(msg.hostSab, 64, HOST.KEY_BYTES);
+      const mouse = new Int32Array(msg.hostSab, 64 + HOST.KEY_BYTES, HOST.MOUSE_EVENTS * 5);
+      host = { ctl, key, mouse };
+    }
+
     const wasi = createWasi({
       args: msg.args ?? [],
       stdin: msg.stdin ?? "",
       vfs,
       preopens: (msg.preopens ?? []).map((guest) => ({ guest })),
+      sleeper: host ? host.ctl : null,
       onStdout: (chunk) => {
         const c = chunk.slice();
         self.postMessage({ type: "out", chunk: c }, [c.buffer]);
@@ -83,6 +104,7 @@ self.onmessage = async (ev) => {
           const px = frame.bytes.slice();
           self.postMessage({ type: "frame", w: frame.w, h: frame.h, sum: frame.sum, px }, [px.buffer]);
         },
+        host,
       ),
     });
     wasi.attach(instance);

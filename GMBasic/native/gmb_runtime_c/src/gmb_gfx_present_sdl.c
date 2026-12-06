@@ -753,7 +753,9 @@ int gmb_gfx_present_video_is_real(void)
 }
 
 #else
+#if !defined(GMB_UI_WASM_CANVAS)
 int gmb_gfx_present_video_is_real(void) { return 0; }
+#endif
 /* Stub richiesto dai consumer che NON definiscono GMB_GFX_SDL_PRESENT (gate  * runtime c99n headless): gmb_graphics_texture.c chiama gmb_gfx_present_push_sprite
  * (guardata solo a runtime da gmb_gfx_present_video_is_real, non dal preprocessore) →
  * senza questo stub il link fallisce con "Undefined _gmb_gfx_present_push_sprite". */
