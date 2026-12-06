@@ -1196,17 +1196,24 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   `o`; un file rotto (o inesistente) è un **errore BASIC catturabile da `TRY`** che lascia la scena
   intatta (rollback). Wiring: TokenKind `GMB_TOK_SceneLoad`, syscall **531**/**532**
   (`SCENE_LOAD`/`SCENE_LOAD_OBJ`), stesse quattro gambe.
-* **`gltfdump`** (`tools/c/gltfdump.c`, target CMake accanto all'oracolo) — ispettore glTF 2.0/GLB:
-  stampa versioni, chunk, conteggi e per primitive `mode`, vertici `POSITION`, `NORMAL`, UV,
-  triangoli; dichiara **FAIL** su ciò che il runtime non carica (`mode` fuori 4/5/6, accessor fuori
-  dal bufferView o dal buffer). `--selftest DIR` scrive un GLB minimo e lo ispeziona: il gate prova il tool
-  anche quando il repository non ha `.glb` da controllare.
-* **`tools/sh/check_3d_assets.sh`** —   PASS: `4 documenti · 54 ok · 0 warn · 36 riferimenti ·
-  7 mutazioni` + selftest di `gltfdump`. I `kind:"sectors"` passano dal **loader vero**
+* **`gltfdump`** (`GMBasic/native/gmb_runtime_c/tools/gltfdump.c`, target CMake accanto
+  all'oracolo) — ispettore glTF 2.0/GLB: stampa versioni, chunk, conteggi e per primitive `mode`,
+  vertici `POSITION`, `NORMAL`, UV, triangoli; per i materiali stampa materiali/immagini e la riga
+  **`SLOTS n palette=p totale=n su 8`** — quanti slot del banco texture serve il modello (immagini
+  baseColor distinte, deduplicate per `source`, più la palette) — e dichiara **FAIL** su ciò che il
+  runtime non carica (`mode` fuori 4/5/6, accessor fuori dal bufferView o dal buffer, una
+  `baseColorTexture` con il PNG assente, più di 8 slot). Un'immagine non-baseColor mancante è solo
+  un `WARN`: il loader non la legge. `--selftest DIR` scrive un GLB minimo e lo ispeziona: il gate
+  prova il tool anche quando il repository non ha `.glb` da controllare.
+* **`tools/sh/check_3d_assets.sh`** —   PASS: `4 documenti · 7 gltf · 60 ok · 0 warn · 39
+  riferimenti · 9 mutazioni` + selftest di `gltfdump`. I `kind:"sectors"` passano dal **loader vero**
   (`gmb_3d_oracle --world`, modalità aggiunta per questo gate: la superficie BASIC non basta perché
   `WORLD LOAD` è silenzioso sugli errori), i `kind:"mesh"` da `--mesh` (la stessa `gmb_scene_load`
   di `SCENE LOAD`): niente più seconda copia delle regole nel convertitore, che resta solo lo
-  **strumento che produce** i documenti. I `.glb`/`.gltf` del repository passano da `gltfdump`.
+  **strumento che produce** i documenti. I `.glb`/`.gltf` del repository passano da `gltfdump`,
+  che ne stampa anche gli slot texture: un modello che non entra nel banco da 8 si vede dal gate,
+  non solo da un `SCENE LOAD` fallito. Come le mutazioni dei documenti, 2 glTF rotti
+  (`baseColorTexture` con file assente, modello a 9 slot) devono essere **rifiutati** dall'ispettore.
   7 documenti rotti a mano (version 2, `kind:mesh` con `objects` vuoto, `format` diverso, soffitto
   sotto il pavimento, porta verso un settore inesistente, indice di triangolo fuori range, mesh
   vuota) devono essere **rifiutati** con un messaggio che nomina l'elemento; i riferimenti

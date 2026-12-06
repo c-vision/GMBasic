@@ -9,9 +9,12 @@
  *
  * COSA STAMPA: versione e dimensione dei chunk, numero di scene/nodi/mesh/primitive/accessor,
  * e per ogni primitive: `mode`, vertici POSITION, presenza di NORMAL e TEXCOORD_0, numero di
- * indici e triangoli risultanti. COSA VERIFICA (`--check`): glTF 2.0; accessor dentro il
- * bufferView e bufferView dentro il buffer; primitive `mode` 4/5/6 con `POSITION` VEC3.
- * I materiali (`baseColorFactor`, `baseColorTexture` PNG) sono del loader, non del dump.
+ * indici e triangoli risultanti; materiali, immagini e — riga `SLOTS` — quanti slot del banco
+ * texture serve il modello. COSA VERIFICA (`--check`): glTF 2.0; accessor dentro il
+ * bufferView e bufferView dentro il buffer; primitive `mode` 4/5/6 con `POSITION` VEC3;
+ * immagini esterne citate dalle `baseColorTexture` esistenti accanto al file (quelle che il
+ * loader PNG decodifica); modello che entra nel banco texture della scena. Un'immagine
+ * non-baseColor mancante è solo un `WARN`: il runtime non la legge.
  *
  * Il JSON è quello del runtime (`gmb_json_parse`, §0bis: un solo parser), non una seconda copia.
  *
@@ -21,6 +24,7 @@
  *       2 = uso o I/O (file illeggibile).
  */
 #include "gmb_runtime.h"
+#include "gmb_3d.h"   /* GMB_3D_SCENE_TEXTURE_SLOTS: il banco texture della scena */
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -49,6 +53,17 @@ static void problem(const char* fmt, ...)
     va_end(ap);
     g_problems++;
     printf("FAIL %s\n", msg);
+}
+
+/* Avviso non bloccante: il runtime caricherebbe comunque il file. */
+static void warnmsg(const char* fmt, ...)
+{
+    char msg[256];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    printf("WARN %s\n", msg);
 }
 
 static unsigned rd_u32(const unsigned char* p)
@@ -80,8 +95,91 @@ static double num_member(gmb_val_t obj, const char* key, double dflt)
     return gmb_val_to_double(v);
 }
 
-/* Ispeziona un documento già parsato; `bin_len` è il BIN del GLB (0 per un .gltf). */
-static void inspect(gmb_val_t root, size_t bin_len)
+/* Materiali e slot texture (P8/GLTF-MULTI). `SCENE LOAD` assegna uno slot del banco a
+ * ogni IMMAGINE distinta citata da una `baseColorTexture` (deduplica per `images[].source`:
+ * due materiali sullo stesso PNG condividono lo slot) e uno in più alla palette quando il
+ * modello mescola materiali con e senza texture. Un modello che ne chiede più di
+ * GMB_3D_SCENE_TEXTURE_SLOTS non entra MAI: questa riga lo dice senza eseguirlo, così il
+ * gate degli asset lo vede prima del runtime. Le immagini ESTERNE citate da una
+ * baseColorTexture devono esistere accanto al modello (il loader le decodifica); le altre
+ * (normal/occlusion) il runtime non le legge, quindi al massimo un WARN. */
+static void inspect_materials(gmb_val_t root, const char* dir)
+{
+    gmb_val_t materials = gmb_val_dict_get(root, "materials");
+    gmb_val_t images = gmb_val_dict_get(root, "images");
+    gmb_val_t texs = gmb_val_dict_get(root, "textures");
+    const int nmat = (int)gmb_val_length(materials);
+    const int nimg = (int)gmb_val_length(images);
+    const int ntex = (int)gmb_val_length(texs);
+    say("materials=%d textures=%d images=%d\n", nmat, ntex, nimg);
+    /* Senza materiali il modello non consuma slot, ma la riga `SLOTS` si stampa lo stesso:
+     * il gate la legge come «questo modello ne chiede zero» invece di un valore ignoto. */
+
+    unsigned char* seen = nimg > 0 ? (unsigned char*)calloc((size_t)nimg, 1u) : NULL;
+    unsigned char* colored = nimg > 0 ? (unsigned char*)calloc((size_t)nimg, 1u) : NULL;
+    if (nimg > 0 && (seen == NULL || colored == NULL))
+    {
+        free(seen); free(colored);
+        problem("memoria esaurita per %d immagini", nimg);
+        return;
+    }
+
+    int slots = 0, untextured = 0;
+    for (int i = 0; i < nmat; i++)
+    {
+        gmb_val_t mat = gmb_val_index(materials, gmb_make_val_int(i));
+        gmb_val_t pbr = gmb_val_dict_get(mat, "pbrMetallicRoughness");
+        gmb_val_t bt = gmb_val_dict_get(pbr, "baseColorTexture");
+        int ti = (int)num_member(bt, "index", -1);
+        if (ti < 0 || ti >= ntex) { untextured++; continue; }
+        gmb_val_t tx = gmb_val_index(texs, gmb_make_val_int(ti));
+        int src = (int)num_member(tx, "source", -1);
+        if (src < 0 || src >= nimg)
+        {
+            problem("materials[%d] -> textures[%d] senza immagine valida (source=%d)", i, ti, src);
+            untextured++;
+            continue;
+        }
+        if (seen[src]) continue;
+        seen[src] = 1;
+        if (colored) colored[src] = 1;
+        slots++;
+    }
+    const int palette = (untextured > 0 && nmat > 1) ? 1 : 0;
+    const int need = slots + palette;
+    say("SLOTS %d palette=%d totale=%d su %d (immagini baseColor distinte + palette)\n",
+        slots, palette, need, GMB_3D_SCENE_TEXTURE_SLOTS);
+    if (need > GMB_3D_SCENE_TEXTURE_SLOTS)
+        problem("servono %d slot texture su %d: SCENE LOAD rifiuterebbe il modello",
+                need, GMB_3D_SCENE_TEXTURE_SLOTS);
+
+    /* Immagini esterne: `uri` relativa alla cartella del modello. Quelle incorporate
+     * (BIN del GLB in un bufferView, oppure `data:`) non hanno un file da controllare. */
+    for (int i = 0; i < nimg; i++)
+    {
+        gmb_val_t im = gmb_val_index(images, gmb_make_val_int(i));
+        gmb_val_t uri = gmb_val_dict_get(im, "uri");
+        if (uri.kind != GMB_TYPE_STRING) continue;
+        if (strncmp(uri.v_string.data, "data:", 5) == 0) continue;
+        char path[1024];
+        if (strcmp(dir, ".") == 0) snprintf(path, sizeof(path), "%s", uri.v_string.data);
+        else snprintf(path, sizeof(path), "%s/%s", dir, uri.v_string.data);
+        FILE* f = fopen(path, "rb");
+        if (f != NULL) { fclose(f); continue; }
+        if (colored != NULL && colored[i])
+            problem("images[%d] %.80s: file assente (è la baseColorTexture che il loader decodifica)",
+                    i, uri.v_string.data);
+        else
+            warnmsg("images[%d] %.80s: file assente (immagine non baseColor: il runtime non la legge)",
+                    i, uri.v_string.data);
+    }
+    free(seen);
+    free(colored);
+}
+
+/* Ispeziona un documento già parsato; `bin_len` è il BIN del GLB (0 per un .gltf) e `path`
+ * serve a cercare le immagini esterne accanto al modello, come fa `SCENE LOAD`. */
+static void inspect(gmb_val_t root, size_t bin_len, const char* path)
 {
     gmb_val_t asset = gmb_val_dict_get(root, "asset");
     gmb_val_t av = gmb_val_dict_get(asset, "version");
@@ -177,6 +275,18 @@ static void inspect(gmb_val_t root, size_t bin_len)
         }
     }
     if (gmb_val_length(meshes) == 0) problem("nessuna mesh");
+
+    char dir[1024];
+    const char* slash = strrchr(path, '/');
+    if (slash != NULL)
+    {
+        size_t n = (size_t)(slash - path);
+        if (n >= sizeof(dir)) n = sizeof(dir) - 1;
+        memcpy(dir, path, n);
+        dir[n] = '\0';
+    }
+    else snprintf(dir, sizeof(dir), ".");
+    inspect_materials(root, dir);
 }
 
 /* GLB minimo di prova: un quad, un nodo, mode 4. Scritto in `dir` (mai nel repo). */
@@ -275,7 +385,7 @@ static int dump_file(const char* path, int check)
         printf("FAIL %s: JSON non valido (oggetto atteso)\n", path);
         return 1;
     }
-    inspect(root, bin_len);
+    inspect(root, bin_len, path);
     gmb_val_release(root);
     return g_problems == 0 ? 0 : 1;
 }
@@ -295,6 +405,7 @@ int main(int argc, char** argv)
             printf("uso: gltfdump FILE [--check] [--quiet]\n"
                    "     gltfdump --selftest DIR\n"
                    "  --check    fallisce (exit 1) se il documento non è caricabile dal runtime\n"
+                   "             (accessor, mode, immagini baseColor esistenti, slot texture ≤ 8)\n"
                    "  --selftest scrive un GLB minimo in DIR e lo ispeziona: prova del parser\n");
             return 0;
         }

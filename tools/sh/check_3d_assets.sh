@@ -15,10 +15,18 @@
 #              chiama `gmb_scene_load`, la funzione di `SCENE LOAD` (P8/M-MESH). Deve uscirne
 #              geometria non vuota; i conteggi dichiarati sono stampati (`MESH-OK … verts= tris=`).
 #              I `.glb`/`.gltf` del repository passano da `gltfdump --check` (mode 4/5/6,
-#              POSITION, accessor dentro i bufferView/buffer: ciò che il runtime sa caricare).
-#   3. MUTAZIONE   5 documenti volutamente rotti (versione, kind, soffitto<=pavimento, `to`
-#              fuori range, indice texture fuori range) DEVONO essere rifiutati. Se il loader ne
-#              accettasse uno, il gate è vuoto e il gate FALLISCE: è la prova che non è finto.
+#              POSITION, accessor dentro i bufferView/buffer: ciò che il runtime sa caricare)
+#              e, per i materiali, due cose che si scoprivano solo eseguendo:
+#              - le immagini ESTERNE citate dalle baseColorTexture devono esistere accanto
+#                al modello (un PNG mancante è il difetto che il loader scopre a runtime);
+#              - quanti slot del banco texture serve il modello: una riga `SLOTS n` lo dice,
+#                e un modello che ne chiede più di GMB_3D_SCENE_TEXTURE_SLOTS (8) non entra
+#                MAI nella scena, quindi il gate lo segnala prima del `SCENE LOAD`.
+#   3. MUTAZIONE   7 documenti volutamente rotti (versione, kind, soffitto<=pavimento, `to`
+#              fuori range, indice texture fuori range) più 2 glTF rotti (baseColorTexture con
+#              file assente, modello che chiede 9 slot) DEVONO essere rifiutati. Se il loader
+#              o l'ispettore ne accettassero uno, il gate è vuoto e il gate FALLISCE: è la
+#              prova che non è finto.
 #   4. RIFERIMENTI  ogni `WORLD LOAD "x"`, `TEXTURE "x.png"` e la forma a slot
 #              `SCENE TEXTURE n, "x.png"` nei programmi 3D (shared/samples/3d,
 #              shared/minitests/3d, Samples3D) deve puntare a un file che esiste davvero
@@ -50,7 +58,7 @@ while [ $# -gt 0 ]; do
     --quiet) QUIET=1; shift ;;
     --dir) EXTRA_DIRS+=("${2:-}"); shift 2 ;;
     --keep-work) KEEP=1; shift ;;
-    -h|--help) sed -n '2,40p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
     *) echo "check_3d_assets: argomento non riconosciuto: $1" >&2; exit 2 ;;
   esac
 done
@@ -139,14 +147,63 @@ while IFS= read -r f; do [ -n "$f" ] && GLBS+=("$f"); done < <(
   find "${roots[@]}" -type f \( -name '*.glb' -o -name '*.gltf' \) \
        -not -path '*/bin/*' -not -path '*/build/*' -not -path '*/.git/*' 2>/dev/null | sort)
 for f in ${GLBS[@]+"${GLBS[@]}"}; do
-  out="$("$GLTFDUMP" "$f" 2>&1)"; rc=$?
+  out="$("$GLTFDUMP" "$f" --check 2>&1)"; rc=$?
+  rel="${f#$REPO/}"
+  # `SLOTS … totale=N su M`: gli slot texture che il modello chiede (immagini baseColor
+  # distinte + palette) contro quelli del banco. Il numero arriva dall'ispettore, non da
+  # una costante riscritta qui.
+  slotinfo="$(printf '%s' "$out" | sed -n 's/^SLOTS [0-9]* palette=[0-9]* totale=\([0-9]*\) su \([0-9]*\) .*/\1\/\2/p' | head -1)"
+  # Immagini non-baseColor mancanti: il runtime non le legge, quindi WARN (non bloccano).
+  while IFS= read -r w; do [ -n "$w" ] && warn "gltf $rel: ${w#WARN }"; done \
+    < <(printf '%s' "$out" | grep '^WARN' || true)
   if [ $rc -eq 0 ]; then
-    pass "gltf ${f#$REPO/} ($(printf '%s' "$out" | grep -c 'primitives\[') primitive)"
+    pass "gltf $rel ($(printf '%s' "$out" | grep -c 'primitives\[') primitive, slot ${slotinfo:-?} texture)"
   else
-    fail "gltf ${f#$REPO/}: $(printf '%s' "$out" | grep '^FAIL' | head -2 | tr '\n' ' ')"
+    fail "gltf $rel: $(printf '%s' "$out" | grep '^FAIL' | head -2 | tr '\n' ' ')"
   fi
 done
 [ ${#GLBS[@]} -eq 0 ] && say "  (nessun .glb/.gltf nel repository: il runtime li carica, la selftest prova l'ispettore)"
+
+# ── 2ter. MUTAZIONE glTF: l'ispettore deve RIFIUTARE i modelli rotti ───────────────────────
+# Le due cose nuove (immagine baseColor assente, modello più grande del banco) si provano
+# come le mutazioni dei documenti: se l'ispettore le ACCETTASSE, il controllo sarebbe finto.
+# I file si scrivono in $WORK (mai nel repo).
+mkdir -p "$WORK/mutgltf"
+GLTF_BASE='"asset": { "version": "2.0" },
+ "scene": 0, "scenes": [ { "nodes": [0] } ], "nodes": [ { "mesh": 0 } ],
+ "bufferViews": [ { "buffer": 0, "byteOffset": 0, "byteLength": 36 } ],
+ "buffers": [ { "uri": "qualunque.bin", "byteLength": 36 } ],
+ "accessors": [ { "bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3" },
+                { "bufferView": 0, "componentType": 5123, "count": 3, "type": "SCALAR" } ],
+ "samplers": [ {} ]'
+PRIM='"meshes": [ { "primitives": [ { "attributes": { "POSITION": 0 }, "indices": 1, "mode": 4, "material": 0 } ] } ]'
+# (a) baseColorTexture che punta a un PNG che non c'è: il loader fallirebbe al LOAD.
+{ printf '{ %s,\n %s,\n "images": [ { "uri": "manca.png" } ],\n "textures": [ { "source": 0, "sampler": 0 } ],\n "materials": [ { "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } } ]\n}\n' \
+    "$GLTF_BASE" "$PRIM"; } > "$WORK/mutgltf/immagine_assente.gltf"
+# (b) 9 immagini distinte con 9 materiali: 9 slot su 8, il modello non entra MAI.
+IMGS=""; TXS=""; MTS=""
+for i in $(seq 1 9); do
+  [ -n "$IMGS" ] && IMGS="$IMGS, "
+  IMGS="$IMGS""{ \"uri\": \"data:image/png;base64,AAAA$i\" }"
+  [ -n "$TXS" ] && TXS="$TXS, "
+  TXS="$TXS""{ \"source\": $((i - 1)), \"sampler\": 0 }"
+  [ -n "$MTS" ] && MTS="$MTS, "
+  MTS="$MTS""{ \"pbrMetallicRoughness\": { \"baseColorTexture\": { \"index\": $((i - 1)) } } }"
+done
+{ printf '{ %s,\n %s,\n "images": [ %s ],\n "textures": [ %s ],\n "materials": [ %s ]\n}\n' \
+    "$GLTF_BASE" "$PRIM" "$IMGS" "$TXS" "$MTS"; } > "$WORK/mutgltf/nove_slot.gltf"
+for g in "$WORK"/mutgltf/*.gltf; do
+  MUT=$((MUT + 1))
+  name="$(basename "$g" .gltf)"
+  out="$("$GLTFDUMP" "$g" --check 2>&1)"; rc=$?
+  if [ $rc -eq 0 ]; then
+    fail "mutazione gltf $name: gltfdump ACCETTA un modello rotto (gate vuoto)"
+  elif ! printf '%s' "$out" | grep -qE '^FAIL .*(file assente|slot texture|immagine valida)'; then
+    fail "mutazione gltf $name: rifiutato senza un messaggio utile: $(printf '%s' "$out" | head -2 | tr '\n' ' ')"
+  else
+    pass "mutazione gltf $name → $(printf '%s' "$out" | grep '^FAIL' | head -1 | sed 's/^FAIL //')"
+  fi
+done
 
 # ── 3. MUTAZIONE: il loader deve RIFIUTARE i documenti rotti ───────────────────────────────
 # Base VALIDA minima: 1 texture, 1 settore chiuso da 3 pareti (il loader esige ≥3 pareti prima
@@ -263,7 +320,7 @@ done
 
 # ── Riepilogo ─────────────────────────────────────────────────────────────────────────────
 say ""
-say "asset: ${#ASSETS[@]} documenti · $OK ok · $WARN warn · $REFS riferimenti · $MUT mutazioni"
+say "asset: ${#ASSETS[@]} documenti · ${#GLBS[@]} gltf · $OK ok · $WARN warn · $REFS riferimenti · $MUT mutazioni"
 if [ "$FAIL" -gt 0 ]; then
   echo "check_3d_assets: $FAIL FAIL" >&2
   printf '%s' "$FAILS" | sed 's/^/  /' >&2

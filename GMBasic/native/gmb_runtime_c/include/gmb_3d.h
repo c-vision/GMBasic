@@ -205,6 +205,13 @@ int gmb_3d_mesh_draw(gmb_3d_target_t* t, const float* mvp,
 
 #define GMB_3D_MAX_LAMPS 8           /* M-LIMITS: otto lampade per scena */
 
+/* Banco texture della SCENA (`SCENE TEXTURE n, …`, `SCENE THING TEX n`, texture per
+ * oggetto e immagini dei modelli glTF): otto slot condivisi da tutta la scena.
+ * `SCENE LOAD` conta gli slot che gli servono PRIMA di accodare, quindi un modello che
+ * ne chiede più di così non entra mai. Il numero è uno solo: lo usano il runtime,
+ * `gltfdump` e il gate `tools/sh/check_3d_assets.sh` (§0bis: nessuna seconda copia). */
+#define GMB_3D_SCENE_TEXTURE_SLOTS 8
+
 /* Lampada (M-LIGHT). Puntiforme quando `dir` e' nulla; con direzione e
  * `half_angle` > 0 e' un cono: pieno sull'asse, zero al bordo. Solo schiarisce,
  * mai colorata. `radius` <= 0 o `amount` = 0 = spenta. */
