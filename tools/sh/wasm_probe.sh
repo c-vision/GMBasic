@@ -47,6 +47,15 @@ eval "$(bash "$ROOT/tools/sh/gmb_link_set.sh" --rid wasm32-wasi)" || {
   echo "wasm_probe: gmb_link_set.sh non ha emesso il set del RID wasm32-wasi" >&2; exit 1; }
 WASM_CC=(${LS_CFLAGS[@]+"${LS_CFLAGS[@]}"})
 
+# --- F8: terze parti per wasm (zlib/zstd/brotli/lz4/bzip2/xz/pcre2/sqlite3) -----------------
+# L'unica fonte e' `tools/sh/libs_wasm_thirdparty.sh`: con `build` materializza gli archivi
+# nella cache del RID (`~/.gmbasic/libs/wasm32-wasi`, stesso schema del nativo) e `print`
+# dice cosa c'e'. Se manca qualcosa il gruppo corrispondente resta FUORI dal profilo con la
+# causa scritta (nessuno stub): i moduli che ne dipendono non entrano nell'archivio.
+TP_INC=(); TP_LIB=(); TP_CFLAGS=()
+TP_HAS_COMPRESSION=0; TP_HAS_PCRE2=0; TP_HAS_SQLITE=0; TP_STATUS=missing
+eval "$(bash "$ROOT/tools/sh/libs_wasm_thirdparty.sh" print 2>/dev/null)"
+
 # --- set di include (lo stesso della gamba nativa, + LLMEnv) --------------
 # Riempe INC (array globale): bash 3.2 di macOS non ha `mapfile`.
 INC=()
@@ -58,6 +67,7 @@ inc_flags() {
     -I "$G/gmbllm/include"
     -I "$ROOT/shared/libs/graphics/include" -I "$ROOT/shared/libs/math/include"
     -I "$ROOT/shared/libs/compute/include")
+  INC+=(${TP_INC[@]+"${TP_INC[@]}"})
   if [ -d "$LLM" ]; then
     INC+=(-I "$LLM/LLMCodec/include" -I "$LLM/LLMJinja" -I "$LLM/LLMEngine/moe/include"
       -I "$LLM/LLMEngine/asr/include" -I "$LLM/LLMEngine/mlx" -I "$LLM/LLMEngine/include"
@@ -242,13 +252,45 @@ cmd_runtime_lib() {
   local out="${1:-}" ; [ -n "$out" ] || usage
   inc_flags
   mkdir -p "$out/obj"
+
+  # F8: i moduli che dipendono da terze parti entrano nel profilo SOLO se gli archivi wasm
+  # esistono (`libs_wasm_thirdparty.sh build`). Se mancano restano esclusi: e' l'esito onesto
+  # (il link fallirebbe con l'undefined vero), non uno stub.
+  local EXCL="$WASM_EXCLUDE" TP_EXTRA=()
+  if [ "$TP_HAS_COMPRESSION" = 1 ]; then
+    EXCL="$(printf '%s' "$EXCL" | sed -E 's/\|?gmb_compress//g; s/\|?gmb_bzip2//g')"
+    TP_EXTRA+=(${TP_CFLAGS[@]+"${TP_CFLAGS[@]}"})
+  fi
+  if [ "$TP_HAS_PCRE2" = 1 ]; then
+    EXCL="$(printf '%s' "$EXCL" | sed -E 's/\|?gmb_regex_extra//g')"
+  fi
+  if [ "$TP_HAS_SQLITE" = 1 ]; then
+    EXCL="$(printf '%s' "$EXCL" | sed -E 's/\|?gmb_sql//g; s/\|gmb_memory\\.c//g; s/\|gmb_orchestration\\.c//g; s/\|gmb_vectordb\\.c//g')"
+  fi
+  # Le rimozioni lasciano un `|` di testa: `^(|a|b)` e' un'alternativa VUOTA e il grep la
+  # rifiuta ("empty (sub)expression"), quindi il filtro non escluderebbe piu' nulla.
+  EXCL="${EXCL#|}"; EXCL="${EXCL%|}"
+  printf '%s\n' "$EXCL" > "$out/exclude.txt"
+  echo "F8 terze parti wasm: compressione=$TP_HAS_COMPRESSION pcre2=$TP_HAS_PCRE2 sqlite3=$TP_HAS_SQLITE"
+
+  # Se lo stato delle terze parti cambia (archivi comparsi/spariti) gli oggetti dei moduli
+  # interessati sono STANTII: gli archivi si riusano (`[ -f "$o" ] && continue`), quindi un
+  # semplice rerun nasconderebbe il cambio. Si eliminano qui, prima del giro.
+  local tp_now="c=$TP_HAS_COMPRESSION p=$TP_HAS_PCRE2 s=$TP_HAS_SQLITE"
+  if [ -f "$out/obj/.tp.status" ] && [ "$(cat "$out/obj/.tp.status")" != "$tp_now" ]; then
+    rm -f "$out/obj/gmb_compress.o" "$out/obj/gmb_bzip2.o" "$out/obj/gmb_regex_extra.o" \
+          "$out/obj/gmb_sql.o" "$out/obj/gmb_sql_iface.o" "$out/obj/gmb_memory.o" \
+          "$out/obj/gmb_orchestration.o" "$out/obj/gmb_vectordb.o"
+  fi
+  printf '%s\n' "$tp_now" > "$out/obj/.tp.status"
+
   local n=0 fail=0 f bn o err
   for f in "$R"/src/*.c; do
     bn="$(basename "$f")"
-    printf '%s' "$bn" | grep -qE "^($WASM_EXCLUDE)" && continue
+    [ -n "$EXCL" ] && printf '%s' "$bn" | grep -qE "^($EXCL)" && continue
     o="$out/obj/${bn%.c}.o"
     [ -f "$o" ] && continue
-    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} -c "${INC[@]}" "$f" -o "$o" 2>&1 |
+    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} -c "${INC[@]}" "$f" -o "$o" 2>&1 |
           grep -m1 'error:')"
     if [ -n "$err" ]; then
       fail=$((fail+1)); echo "SKIP $bn: $(printf '%s' "$err" | sed 's/.*error: //' | cut -c1-90)"
@@ -256,7 +298,7 @@ cmd_runtime_lib() {
   done
   for bn in $WASM_EXTRA; do
     o="$out/obj/${bn%.c}.o"; [ -f "$o" ] && continue
-    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} -c "${INC[@]}" "$R/src/$bn" -o "$o" \
+    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} -c "${INC[@]}" "$R/src/$bn" -o "$o" \
       2>&1 | grep -m1 'error:' && fail=$((fail+1)) || n=$((n+1))
   done
   echo "compilati: $n   falliti: $fail"

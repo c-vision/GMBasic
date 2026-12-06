@@ -10,10 +10,13 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       89 campioni fissi (`wasm_gate_samples.txt`: 88 MiniTest + 1 sample GPM)
-#              su link + node:wasi + EXPECT
+#   wasm       105 campioni fissi (`wasm_gate_samples.txt`: 104 MiniTest + 1 sample GPM)
+#              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
+#              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
+#              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
+#              runtime che le usano (gmb_compress/gmb_bzip2/gmb_memory) restano agganciati.
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 89 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 105 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO
@@ -184,6 +187,18 @@ if want wasm; then
   elif ! bash "$TOOLS/zigcc.sh" ${ZIG_ARG[@]+"${ZIG_ARG[@]}"} --print-zig >/dev/null 2>&1; then
     row wasm FAIL "zig non risolto (tools/sh/zigcc.sh) — gmbadmin first-use"
   else
+    # F8: i campioni di COMPRESSION/MEMORY richiedono le terze parti cross-compilate per
+    # `wasm32-wasi` (archivi + header in `~/.gmbasic/libs/wasm32-wasi`). Senza, il
+    # `runtime-lib` non include i moduli che le usano e quei campioni non linkano.
+    # `print` non compila: dice solo lo stato. Si costruisce UNA volta (cache), come il
+    # `binaryen.sh fetch` di F7; l'esito vero resta quello dei campioni.
+    TP_ST="$(bash "$TOOLS/libs_wasm_thirdparty.sh" print 2>/dev/null | sed -n 's/^TP_STATUS=//p')"
+    if [ "$TP_ST" != ok ]; then
+      echo "[gate] F8: costruisco le terze parti wasm (zlib/zstd/brotli/lz4/bzip2/xz/pcre2/sqlite3)"
+      bash "$TOOLS/libs_wasm_thirdparty.sh" build >"$TMPD/tp.log" 2>&1 || true
+      TP_ST="$(bash "$TOOLS/libs_wasm_thirdparty.sh" print 2>/dev/null | sed -n 's/^TP_STATUS=//p')"
+      [ "$TP_ST" = ok ] || { echo "  terze parti wasm NON costruite:"; tail -5 "$TMPD/tp.log"; }
+    fi
     NSAMP=$(grep -cve '^[[:space:]]*$' "$SAMPLES")
     # Workdir NUOVO a ogni esecuzione: `runtime-lib` salta gli oggetti già presenti, quindi
     # riusare una cartella vecchia nasconderebbe una modifica al runtime (gate falso-verde).
@@ -206,7 +221,7 @@ if want wasm; then
     if [ "$REQUIRE_LLM" -eq 1 ] && [ "$LLM" != "ok" ]; then
       row wasm FAIL "closure LLM non archiviato: llm=$LLM (LLMEnv non configurato?)"
     elif [ "$LLM" != "ok" ]; then
-      echo "  nota: closure LLM = $LLM (gli 89 campioni non usano LLM; --require-llm lo rende un FAIL)"
+      echo "  nota: closure LLM = $LLM (i campioni fissi non usano LLM; --require-llm lo rende un FAIL)"
     fi
   fi
 fi

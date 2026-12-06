@@ -46,12 +46,13 @@ find_proto() {   # $1 = glob; imposta PROTO (prototipo) e PROTOF (file in cui lo
   done
   return 1
 }
-# Prima gli HEADER di tutte le lib, poi le DEFINIZIONI: dentro `find_proto` un fallimento di
-# match non deve fermare la glob (con `||` il secondo ramo non veniva mai provato).
+# Prima gli HEADER di tutte le lib (e dei pacchetti FFI), poi le DEFINIZIONI: dentro `find_proto`
+# un fallimento di match non deve fermare la glob (con `||` il secondo ramo non veniva mai provato).
 PROTOF=""
 PROTO=""
-find_proto "shared/libs/*/include/*.h" || PROTO=""
+find_proto "shared/libs/*/include/*.h" || find_proto "packages/*/*/include/*.h" || PROTO=""
 [ -z "$PROTO" ] && find_proto "shared/libs/*/src/*.c"
+[ -z "$PROTO" ] && find_proto "packages/*/*/src/*.c"
 proto="$PROTO"
 [ -z "$proto" ] && exit 1
 
@@ -62,7 +63,7 @@ TYPEDEFS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 !~ /\(/ && $0 ~ /;[ \t]*$/ 
     gsub(/[ \t]+/, " ", line); n = split(line, w, " ")
     if (n >= 2 && w[n] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && w[n-1] ~ /^[A-Za-z_][A-Za-z0-9_]*$/ && line !~ /\*/)
       print w[n] "\t" w[n-1]
-  }' shared/libs/*/include/*.h 2>/dev/null | sort -u)
+  }' shared/libs/*/include/*.h packages/*/*/include/*.h 2>/dev/null | sort -u)
 
 # NOMI dei typedef PUNTATORE A FUNZIONE (`typedef double (*gor_optb_fx)(double);`): NON sono
 # scalari da risolvere — sono un tipo a se e vanno CONSERVATI col loro nome. Senza questa
@@ -74,7 +75,7 @@ FPTYPEDEFS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
     p = index(line, "(*"); if (p == 0) next
     nm = substr(line, p + 2); sub(/^[ \t]*/, "", nm); sub(/[ \t]*\).*$/, "", nm); sub(/.*\*/, "", nm)
     if (nm ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print nm
-  }' shared/libs/*/include/*.h 2>/dev/null | sort -u)
+  }' shared/libs/*/include/*.h packages/*/*/include/*.h 2>/dev/null | sort -u)
 
 # ALTRI SIMBOLI CON LO STESSO NOME IN ALTRE LIB.
 # Un nome come `ofx_kmeans` NON e' unico: la definizione di `stats` (ofx_mv2.c, 5 parametri)
@@ -87,7 +88,7 @@ OTHERS=$(LC_ALL=C awk -v s="$S" '
   FNR == 1 { fn = FILENAME; sub(/^.*\//, "", fn); sub(/\.c$/, "", fn) }
   $0 ~ "^[A-Za-z_][A-Za-z0-9_ ]*[ *]" s "[[:space:]]*\\(" {
     if (fn != s) print FILENAME ":" FNR
-  }' shared/libs/*/src/*.c 2>/dev/null | sort -u)
+  }' shared/libs/*/src/*.c packages/*/*/src/*.c 2>/dev/null | sort -u)
 
 # l'arità (numero di parametri di primo livello) del cast emesso e del prototipo proposto
 cast_arity() {

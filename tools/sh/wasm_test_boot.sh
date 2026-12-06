@@ -69,6 +69,15 @@ eval "$(bash "$ROOT/tools/sh/gmb_link_set.sh" --rid wasm32-wasi)" || {
   echo "wasm_test_boot: gmb_link_set.sh non ha emesso il set del RID wasm32-wasi" >&2; exit 3; }
 WASM_CC=(${LS_CFLAGS[@]+"${LS_CFLAGS[@]}"})
 
+# ── F8: terze parti per wasm (archivi + header) ──────────────────────────────────────────────
+# Fonte unica: `tools/sh/libs_wasm_thirdparty.sh print` (vedi `build`). Se la cache del RID
+# wasm non c'e', i moduli che ne dipendono restano fuori dal profilo e il link di un programma
+# che li usa fallisce con l'undefined vero: nessuno stub.
+TP_INC=(); TP_LIB=(); TP_CFLAGS=()
+TP_HAS_COMPRESSION=0; TP_HAS_PCRE2=0; TP_HAS_SQLITE=0; TP_STATUS=missing
+eval "$(bash "$ROOT/tools/sh/libs_wasm_thirdparty.sh" print 2>/dev/null)"
+TP_NOW="c=$TP_HAS_COMPRESSION p=$TP_HAS_PCRE2 s=$TP_HAS_SQLITE"
+
 # ── 1) C emesso ───────────────────────────────────────────────────────────────────────────────
 BASE="$(printf '%s' "$FILE" | tr '/' '_' | sed 's/\.bas$//')"
 # `--profile core` (F1): il C emesso per wasm include solo gli header del perimetro. Il profilo
@@ -117,6 +126,11 @@ for lib in $(LC_ALL=C awk '
   }' "$WD/$BASE.c" | sort -u); do
   for cand in "$lib" "${lib#gmb}" "${lib#gmb_}"; do
     if [ -d "$ROOT/shared/libs/$cand/include" ]; then FAM="$FAM $cand"; break; fi
+    # F8: i domini FFI distribuiti come PACCHETTO (`packages/<nome>/<ver>/`) — es.
+    # `gmbcompression` — hanno lo stesso contratto di build (src/ + include/) ma un altro
+    # percorso. Prima restavano fuori dal profilo wasm e i MiniTest COMPRESSION non linkavano
+    # (`undefined symbol: ofx_cp_*`), pur avendo il runtime i codec.
+    if [ -d "$ROOT/packages/$cand" ]; then FAM="$FAM $cand"; break; fi
   done
 done
 bash "$ROOT/tools/sh/wasm_ffi_thunk_gen.sh" "$WD/$BASE.c" "$FAM" "$ROOT" > "$WD/ffimap.c"
@@ -147,7 +161,8 @@ EOF
 # `llm.status` è il marcatore del closure LLM (MODEL COMPILER): senza, un runtime già
 # archiviato da un'esecuzione precedente nasconderebbe l'aggiunta (o l'assenza) degli oggetti
 # LLM e il link userebbe uno stato vecchio.
-if [ ! -f "$WD/rt/libgmb_runtime_wasm.a" ] || [ ! -f "$WD/rt/llm.status" ]; then
+if [ ! -f "$WD/rt/libgmb_runtime_wasm.a" ] || [ ! -f "$WD/rt/llm.status" ] \
+   || [ "$(cat "$WD/rt/obj/.tp.status" 2>/dev/null)" != "$TP_NOW" ]; then
   bash tools/sh/wasm_probe.sh runtime-lib "$WD/rt" > "$WD/rt.log" 2>&1
 fi
 [ -f "$WD/rt/libgmb_runtime_wasm.a" ] || { echo "runtime wasm non compilato (vedi $WD/rt.log)" >&2; exit 3; }
@@ -167,7 +182,13 @@ done
 # `gmb_cua_ffi.c` (che trascina CUA/compress/grep, fuori perimetro wasm). Compilarlo qui dà
 # al profilo wasm gli `ofx_brains_*` dallo STESSO sorgente del target `gmb_bsp`: nessuna
 # seconda implementazione, nessuna lista di simboli a mano.
+# `gmb_archive_ffi.c` è lo stesso per ARCHIVE (ZIP/UNZIP): dipende solo da `gmb_compress.c`.
 WASM_ADAPTERS=(GMBasic/native/gmb_vm_c/gmb_brains_ffi.c)
+# ARCHIVE però chiama `gmb_zip_files_semicolon`/`gmb_unzip_files` di `gmb_compress.c`, che
+# entra nel profilo solo insieme alle terze parti wasm (`TP_HAS_COMPRESSION`). Senza la cache,
+# compilare l'adattatore sarebbe un `undefined symbol` su OGNI campione: si compila quando il
+# modulo c'è davvero.
+[ "$TP_HAS_COMPRESSION" = 1 ] && WASM_ADAPTERS+=(GMBasic/native/gmb_vm_c/gmb_archive_ffi.c)
 # Closure LLM (MODEL COMPILER): `LLM MODEL CONVERT` è un builtin inline, quindi i suoi
 # oggetti fanno parte del profilo. Entrano nell'archivio unico del link (un solo `ar`:
 # gli oggetti LLM chiamano la runtime e viceversa, e due archivi in cascata non si
@@ -175,12 +196,23 @@ WASM_ADAPTERS=(GMBasic/native/gmb_vm_c/gmb_brains_ffi.c)
 # o togliere un oggetto LLM invalida l'archivio costruito prima.
 LLMOBJS=()
 for _lo in "$WD/rt/llm"/*.o; do [ -f "$_lo" ] && LLMOBJS+=("$_lo"); done
-MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
+MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
 if [ ! -f "$MERGE" ]; then
   LIBSDIR="$ROOT/shared/libs"; objs=()
   for lib in $ALL_LIBS; do
-    d="$LIBSDIR/$lib"; mkdir -p "$WD/ffi/$lib"
-    inc=(-I "$d/include" -I "$d/src"); srcs=()
+    d="$LIBSDIR/$lib"
+    # F8: se non e' una delle nostre lib in `shared/libs`, prova il PACCHETTO
+    # (`packages/<nome>/<versione>/`, la versione piu' alta): stesso contratto src/+include/.
+    if [ ! -d "$d" ] && [ -d "$ROOT/packages/$lib" ]; then
+      d="$(ls -d "$ROOT/packages/$lib"/*/ 2>/dev/null | sort -V | tail -1)"; d="${d%/}"
+    fi
+    [ -d "$d" ] || continue
+    mkdir -p "$WD/ffi/$lib"
+    # F8: le nostre lib e i pacchetti FFI si compilano con gli header delle terze parti
+    # wasm (`TP_INC`) e i loro `-D`, come sul nativo (dove `gmb_lib.sh` aggiunge la cache
+    # del RID). Senza, un `__has_include(<brotli/encode.h>)` dentro `packages/compression`
+    # era FALSO e `BROTLI`/`BZIP2` restituivano NULL: il MiniTest stampava una riga vuota.
+    inc=(-I "$d/include" -I "$d/src" ${TP_INC[@]+"${TP_INC[@]}"}); srcs=()
     # `src/**/*.c` (ricorsivo), come il build nativo: `src/*.c` da solo perde le sottocartelle
     while IFS= read -r cf; do srcs+=("$cf"); done < <(find "$d/src" -name '*.c' 2>/dev/null | sort)
     if [ -f "$d/shared-src.txt" ]; then
@@ -226,6 +258,7 @@ INC=(-I "$ROOT/shared/include" -I "$ROOT/GMBasic/native/gmb_runtime_c/include"
      -I "$ROOT/GMBasic/native/gmb_agent_runtime" -I "$ROOT/GMBasic/native/gmb_db_c/include"
      -I "$ROOT/GMBasic/native/gmb_torch/include" -I "$ROOT/GMBasic/native/gmb_doc_c/include"
      -I "$ROOT/GMBasic/gmbllm/include")
+INC+=(${TP_INC[@]+"${TP_INC[@]}"})
 # F2 nel repo: nessuna maschera `ucontext.h`. La gamba wasm prende il ramo
 # `__wasm32__` di `gmb_c99gpm.h` (gmb_ctx_wasm.h), quindi se un `<ucontext.h>`
 # ricomparisse sul percorso wasm la compilazione DEVE fallire, non essere nascosta.
@@ -234,6 +267,7 @@ LL="${LLMENV:-$ROOT/../LLMEnv}"
 [ -d "$LL" ] && INC+=(-I "$LL/LLMCodec/include" -I "$LL/LLMEngine/include" -I "$LL/LLMEngine/plugin")
 
 "$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" "$MERGE" \
+  ${TP_LIB[@]+"${TP_LIB[@]}"} \
   -o "$WD/prog.wasm" 2> "$WD/link.err" || { echo "LINK FALLITO:" >&2; grep -m5 -E "error" "$WD/link.err" >&2; exit 4; }
 # `wasm-ld` NON fallisce sui mismatch di firma: crea uno stub che trap a runtime. Qui il link
 # diventa fail-loud SOLO per i mismatch che riguardano la nostra tabella (`ffimap.c`): quelli

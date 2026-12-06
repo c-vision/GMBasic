@@ -89,7 +89,10 @@ LC_ALL=C awk -v NEEDLE="$NEEDLE" -v NP="$NP" '
 # solo gli header NECESSARI (quelli che dichiarano un simbolo usato), col percorso ASSOLUTO
 # (basenames omonimi fra lib, es. `gc_core.h` in compute e neural, non sono intercambiabili).
 cut -f1 "$STSV" > "$SYMS"
-INCS=$(grep -lwF -f "$SYMS" "$ROOT"/shared/libs/*/include/*.h 2>/dev/null | sort -u)
+# F8: i domini FFI possono essere PACCHETTI (`packages/<nome>/<ver>/include/`), non solo
+# `shared/libs/`: senza i loro header il thunk non conosce la firma vera (`ofx_cp_algorithms`
+# finiva con la firma del cast, e wasm-opt rifiutava il modulo per mismatch di tipo).
+INCS=$(grep -lwF -f "$SYMS" "$ROOT"/shared/libs/*/include/*.h "$ROOT"/packages/*/*/include/*.h 2>/dev/null | sort -u)
 # Testo degli header inclusi: un typedef che vi compare non si ri-emette.
 FAMHDR=""
 for h in $INCS; do
@@ -184,7 +187,7 @@ lib_fp_typedef() {
         rtype = substr(line, 1, p - 1); gsub(/[ \t]+$/, "", rtype); sub(/^const /, "", rtype)
         sig = rtype " (*)(" ff ")"
         if (sig == ct && nm != "") { print nm; exit }
-      }' "$ROOT/shared/libs/$lib/include/"*.h 2>/dev/null)
+      }' "$ROOT/shared/libs/$lib/include/"*.h "$ROOT/packages/$lib/"*/include/*.h 2>/dev/null)
     # SOLO header: un typedef dichiarato in un `.c` (es. `ffx_mask_cb` in
     # gametheory/src/game_ffi.c) non e' visibile nel TU generato; usarlo produceva
     # «unknown type name». Se il typedef non e' in un header, si tiene la forma INLINE del cast
@@ -204,7 +207,7 @@ FP_NAMES=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
     p = index(line, "(*"); if (p == 0) next
     x = substr(line, p + 2); sub(/^[ \t]*/, "", x); sub(/[ \t]*\).*$/, "", x); sub(/.*\*/, "", x)
     if (x ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print x
-  }' "$ROOT/shared/libs/"*/include/*.h 2>/dev/null | sort -u)
+  }' "$ROOT/shared/libs/"*/include/*.h "$ROOT/packages/"*/*/include/*.h 2>/dev/null | sort -u)
 
 # Nome di un typedef PUNTATORE A FUNZIONE dichiarato dalle lib, o fallimento. Serve a usare il
 # NOME della firma VERA (`gor_optb_fx`) anche quando il tipo del cast e' la forma INLINE
@@ -259,6 +262,9 @@ split_params() {
 # arita' di una lista di parametri (normalizzata, separata da virgole)
 arity() {
   [ -z "$1" ] && { echo 0; return; }
+  # `(void)` = nessun parametro (un prototipo C senza argomenti): contarlo come 1 faceva
+  # credere che la firma vera avesse un argomento e il thunk passava `a1` a una `(void)`.
+  case "$1" in void) echo 0; return ;; esac
   split_params "$1" | grep -c .
 }
 
@@ -306,7 +312,8 @@ emit_typedef() {
         if (line !~ /;[ \t]*$/) line = line ";"
         print line; exit
       } }
-    }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c 2>/dev/null | head -1)
+    }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c \
+            $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c 2>/dev/null | head -1)
   [ -n "$td" ] && echo "$td"
 }
 
@@ -351,8 +358,20 @@ while IFS=$TAB read -r s ret ctypes; do
   # firma vera corretta (e quindi il typedef del puntatore a funzione) in modo intermittente
   # — caso reale `opt/mt41_brent`.
   CASTN=$(split_params "$ctypes" | grep -c .)
+  # CASO `(dummy AS LONG)` con una funzione C VERA `(void)` (le .inc che aggiungono un
+  # parametro fittizio per la vecchia convenzione: `MEMORY.LIST()` -> `MEMLIST(0)`, dove il C
+  # e' `char* ofx_mem_list(void)`). Sul nativo l'argomento in piu' e' innocuo; il thunk wasm
+  # invece CHIAMA la funzione vera, e con l'header incluso un `ofx_mem_list(a1)` e' un errore
+  # di compilazione ("too many arguments"). Qui si tiene la firma vera e si SCARTANO gli
+  # argomenti del cast nel corpo: il thunk conserva la firma del punto di chiamata (wasm la
+  # confronta) ma invoca la funzione con i suoi parametri veri (nessuno).
+  DROPARGS=0
   if [ -n "$RRET" ] && [ "$(arity "$RPARAMS")" -ne "$CASTN" ]; then
-    RRET=""; RPARAMS=""
+    if [ "$(arity "$RPARAMS")" -eq 0 ]; then
+      DROPARGS=1
+    else
+      RRET=""; RPARAMS=""
+    fi
   fi
   if [ -z "$RRET" ]; then
     RRET="$TRET"
@@ -407,7 +426,14 @@ EOF
   # c'e', serve un prototipo locale. In OGNI caso ogni tipo non base usato va DEFINITO nel
   # file generato (il typedef puo' vivere in un'altra lib o in un `.c`).
   DECLARED=0
-  case "$(printf '\n%s\n' "$DECL_SYMS")" in *$'\n'"$s"$'\n'*) DECLARED=1 ;; esac
+  # ATTENZIONE: niente `$(printf '\n%s\n' "$DECL_SYMS")`. La command substitution TOGLIE le
+  # newline finali: l'ultimo simbolo (in ordine alfabetico) restava senza il `\n` di chiusura
+  # e non trovava mai il match -> il generatore emetteva un `extern` SUO, in conflitto con
+  # l'header incluso ("conflicting types for 'ofx_cp_decompress_b64'", visto con il pacchetto
+  # `compression`: `char*` nell'header, `void*` nel fallback). L'assegnazione diretta conserva
+  # la newline finale.
+  DECL_HAY=$'\n'"$DECL_SYMS"$'\n'
+  case "$DECL_HAY" in *$'\n'"$s"$'\n'*) DECLARED=1 ;; esac
   emit_typedef "$RRET"
   while IFS= read -r tname; do
     [ -z "$tname" ] && continue
@@ -432,7 +458,10 @@ EOF
       gmb_int_t) RRET_C=int64_t ;;
       *)         RRET_C=$(cast_ctype "$RRET") ;;
     esac
-    printf 'extern %s %s(%s);\n' "$RRET_C" "$s" "${RPC#, }"
+    # lista vuota = funzione senza parametri: `(void)` esplicito, non una dichiarazione
+    # vecchio stile `()` (che in C non e' un prototipo).
+    _fd="${RPC#, }"; [ -z "$_fd" ] && _fd=void
+    printf 'extern %s %s(%s);\n' "$RRET_C" "$s" "$_fd"
   fi
 
   # ---------- 4) corpo: converte e chiama la funzione vera ----------
@@ -441,6 +470,8 @@ EOF
   while IFS= read -r t; do
     [ -z "$t" ] && continue
     k=$((k + 1))
+    # firma vera senza parametri (vedi DROPARGS): gli argomenti del cast non esistono
+    [ "$DROPARGS" -eq 1 ] && continue
     CT=$(cast_ctype "$t")
     RP=$(nth "$RPARAMS" "$k")
     # Se manca il tipo della firma vera (non dovrebbe: c'e' per ogni simbolo) si usa il cast
