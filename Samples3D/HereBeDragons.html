@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<title>Here Be Dragons — SCENE + poster ibrido</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center;
+         background: radial-gradient(circle at 50% 20%, #16233b, #0a1018 70%);
+         color: #dfe7f3; font: 15px/1.5 -apple-system, system-ui, sans-serif; }
+  .wrap { width: min(920px, 94vw); display: grid; gap: 14px; }
+  h1 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: .2px; }
+  h1 span { color: #7fa7d8; font-weight: 400; }
+  .stage { position: relative; border-radius: 12px; overflow: hidden;
+           box-shadow: 0 20px 60px #0009, 0 0 0 1px #ffffff14; background: #0b1020; }
+  .stage img, .stage video { width: 100%; display: block; }
+  .stage .poster { display: none; }
+  .stage.show-poster .anim { display: none; }
+  .stage.show-poster .poster { display: block; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  button { background: #1d2b45; color: #dfe7f3; border: 1px solid #ffffff22;
+           border-radius: 8px; padding: 6px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #26395c; }
+  button.active { background: #2f4a7a; border-color: #7fa7d8; }
+  p { margin: 0; color: #9fb0c8; font-size: 13.5px; }
+  code { color: #cfe0f7; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Here Be Dragons <span>— SCENE (animazione) + poster AI (ibrido)</span></h1>
+  <div class="stage" id="stage">
+    <video class="anim" src="HereBeDragons.mp4" poster="HereBeDragons.png" autoplay muted loop playsinline controls></video>
+    <img class="poster" src="HereBeDragons-poster.jpg" alt="Poster Here Be Dragons">
+  </div>
+  <div class="row">
+    <button id="anim" class="active">Animazione SCENE (24 frame)</button>
+    <button id="poster">Poster AI (immagine statica)</button>
+    <p id="info">animazione in loop</p>
+  </div>
+  <p>Animazione generata dal motore SCENE (<code>Samples3D/HereBeDragons.bas</code>), frame salvati in
+     <code>/tmp/scene_frames/</code>. Poster generato con rendering AI ad alta qualità come
+     complemento statico dell'approccio ibrido.</p>
+</div>
+<script>
+  const stage = document.getElementById('stage');
+  const info = document.getElementById('info');
+  const btnAnim = document.getElementById('anim');
+  const btnPoster = document.getElementById('poster');
+  btnAnim.onclick = () => {
+    stage.classList.remove('show-poster');
+    btnAnim.classList.add('active'); btnPoster.classList.remove('active');
+    info.textContent = 'animazione in loop';
+  };
+  btnPoster.onclick = () => {
+    stage.classList.add('show-poster');
+    btnPoster.classList.add('active'); btnAnim.classList.remove('active');
+    info.textContent = 'poster statico ad alta qualità';
+  };
+</script>
+</body>
+</html

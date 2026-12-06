@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# HereBeDragons.sh — rigenera hero PNG e video dal sample con un solo comando:
+#
+#   bash Samples3D/HereBeDragons.sh
+#
+# 1. compila ed esegue HereBeDragons.bas sul leg C99Native: scrive i 24 frame in
+#    Samples3D/work/frames/ e il frame hero (HERO nel .bas) in Samples3D/HereBeDragons.png;
+# 2. ffmpeg monta i frame in Samples3D/HereBeDragons.mp4.
+#
+# I frame intermedi restano in Samples3D/work/ (già ignorata da `.gitignore` via `**/work/`),
+# non in /tmp. Il runner esegue il programma con CWD = cartella del sample, quindi i
+# percorsi relativi del .bas (work/frames, HereBeDragons.png) cadono accanto al sample.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # Samples3D
+ROOT="$(cd "$HERE/.." && pwd)"                          # radice del monorepo
+FRAMES="$HERE/work/frames"
+HERO="$HERE/HereBeDragons.png"
+MP4="$HERE/HereBeDragons.mp4"
+FPS=24
+
+command -v ffmpeg >/dev/null 2>&1 || {
+  echo "HereBeDragons.sh: ffmpeg non trovato nel PATH" >&2
+  exit 2
+}
+
+mkdir -p "$FRAMES"
+rm -f "$FRAMES"/f*.png
+
+# 1. compila + esegue: 24 frame + hero
+bash "$ROOT/tools/sh/gmb_c99native_run.sh" "$HERE/HereBeDragons.bas"
+
+# 2. montaggio dei frame nel video
+ffmpeg -y -framerate "$FPS" -i "$FRAMES/f%d.png" -c:v libx264 -pix_fmt yuv420p "$MP4"
+
+echo "hero:  $HERO"
+echo "video: $MP4"
