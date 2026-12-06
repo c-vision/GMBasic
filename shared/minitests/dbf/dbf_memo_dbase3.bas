@@ -1,6 +1,6 @@
 ' MiniTest DBF — dBASE III con MEMO (version byte 0x83 + .dbt): lettura, scrittura, persistenza.
 ' Il file memo va passato al parser: senza, ogni campo M risultava vuoto su tutte le gambe.
-' EXPECT: read_ok=-1|written=GM-BASIC memo marker|appended=GM-BASIC append memo|persisted=GM-BASIC memo marker|append_persisted=GM-BASIC append memo|copy_len= 20|struct_lastrec= 0|struct_memo=struct memo
+' EXPECT: read_ok=-1|written=GM-BASIC memo marker|appended=GM-BASIC append memo|persisted=GM-BASIC memo marker|append_persisted=GM-BASIC append memo|copy_len= 20|struct_lastrec= 0|struct_memo=struct memo|af_last= 69|af_memo=GM-BASIC append memo
 IMPORT DBF
 IMPORT IO
 
@@ -34,6 +34,10 @@ SUB Main()
     PRINT "struct_lastrec="; DBF.LASTREC()
     DBF APPEND RECORD {ID: 1, DESC: "struct memo"}
     PRINT "struct_memo="; DBF.LOOKUP("DESC", "1", "ID", "S")
+    ' APPEND FROM con memo: il contenuto si ricopia nel .dbt di destinazione (non i puntatori).
+    DBF APPEND FROM "/tmp/gmb_mt_memo83.dbf"
+    PRINT "af_last="; DBF.LASTREC()
+    PRINT "af_memo="; DBF.LOOKUP("DESC", "999", "ID", "S")
     DBF CLOSE
     KILL "/tmp/gmb_mt_memo83.dbf"
     KILL "/tmp/gmb_mt_memo83.dbt"

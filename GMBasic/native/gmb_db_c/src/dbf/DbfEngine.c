@@ -7,6 +7,14 @@
 /* Helper VFP (definiti piu' sotto): dichiarati qui perche' AppendRecord li usa. */
 static int eng_is_system_field(const DbfField* f);
 static int eng_field_offset(const DbfField* fields, int n, int idx);
+/* Campi con contenuto in un file memo (.dbt/.fpt): Memo/General/Blob/Picture. */
+static int eng_has_memo_fields(const DbfField* f, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (f[i].Type == 'M' || f[i].Type == 'G' || f[i].Type == 'W' || f[i].Type == 'P') return 1;
+    return 0;
+}
 static int eng_payload_is_null(const DbfField* fields, int n, const uint8_t* payload,
                                int payloadLen, int fieldIndex);
 static void eng_payload_set_null(const DbfField* fields, int n, uint8_t* payload,
@@ -3760,7 +3768,15 @@ DbfEngine* DbfEngine_New(const char* filePath, const char* const* indexPaths, in
         return NULL;
     }
     hdr = DbfFile_get_Header(self->dbfFile);
-    self->memoFile = DbfMemoFactory_Create(filePath, (DbfVersion)hdr->VersionByte, exclusive);
+    {
+        int nf = 0;
+        const DbfField* ff = DbfFile_get_Fields(self->dbfFile, &nf);
+        /* Un file memo si crea/apre SOLO se lo schema ha campi memo: prima ogni apertura
+         * esclusiva di una tabella VFP senza memo (o DBF CREATE) lasciava un .fpt vuoto. */
+        self->memoFile = (ff && eng_has_memo_fields(ff, nf))
+            ? DbfMemoFactory_Create(filePath, (DbfVersion)hdr->VersionByte, exclusive)
+            : DbfMemoFactory_Create(filePath, DbfVersion_Unknown, 0);
+    }
     if (!self->memoFile) {
         DbfTxHandle_Dispose(self->tx);
         free(self);
@@ -5630,6 +5646,16 @@ int DbfEngine_ImportFromCsv(DbfEngine* self, const char* filePath)
     return DbfEngine_Commit(self);
 }
 
+static int eng_schema_matches(const DbfField* a, int na, const DbfField* b, int nb)
+{
+    int i;
+    if (na != nb) return 0;
+    for (i = 0; i < na; i++)
+        if (a[i].Type != b[i].Type || a[i].Length != b[i].Length
+            || a[i].DecimalCount != b[i].DecimalCount) return 0;
+    return 1;
+}
+
 int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition)
 {
     DbfEngine* src;
@@ -5637,16 +5663,22 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
     uint8_t* raw = NULL;
     const DbfField* dstF;
     const DbfField* srcF;
+    int withMemo, payloadLen = 0;
+    uint8_t* payload = NULL;
     if (!self || !sourceFilePath) return GMB_DB_ARG;
     src = DbfEngine_New(sourceFilePath, NULL, 0, 0, LockingStrategy_IntraProcess);
     if (!src) return GMB_DB_ERR;
     dstF = DbfFile_get_Fields(self->dbfFile, &nfDst);
     srcF = DbfFile_get_Fields(src->dbfFile, &nfSrc);
-    (void)dstF;
-    (void)srcF;
-    if (nfDst != nfSrc) {
+    if (!eng_schema_matches(dstF, nfDst, srcF, nfSrc)) {
         DbfEngine_Dispose(src);
         return GMB_DB_ERR;
+    }
+    withMemo = eng_has_memo_fields(dstF, nfDst) || eng_has_memo_fields(srcF, nfSrc);
+    if (withMemo) {
+        payloadLen = (int)DbfFile_get_Header(self->dbfFile)->RecordLength - 1;
+        payload = (uint8_t*)malloc((size_t)payloadLen);
+        if (!payload) { DbfEngine_Dispose(src); return GMB_DB_ERR; }
     }
     /* APPEND FROM ... FOR <cond>: il filtro va applicato al file SORGENTE
      * (l'engine apre una propria istanza di `src`), non alla destinazione. */
@@ -5655,20 +5687,91 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
     DbfEngine_GoTopInternal(src);
     while (!src->eof) {
         if (DbfFile_ReadRawRecord(src->dbfFile, src->currentRecordNumber, &isDeleted, &raw, &rawLen) != GMB_DB_OK) {
+            free(payload);
             DbfEngine_EndBulkLoad(self);
             DbfEngine_Dispose(src);
             return GMB_DB_ERR;
         }
-        if (DbfEngine_EvaluateFilter(src) && !isDeleted && DbfEngine_AppendRecord(self, raw, rawLen) != GMB_DB_OK) {
-            free(raw);
-            DbfEngine_EndBulkLoad(self);
-            DbfEngine_Dispose(src);
-            return GMB_DB_ERR;
+        if (DbfEngine_EvaluateFilter(src) && !isDeleted) {
+            int rc;
+            if (!withMemo) {
+                /* Nessun memo: copia RAW identica (conserva anche l'ID autoincrement). */
+                rc = eng_append_record_internal(self, raw, rawLen, 0);
+            } else {
+                int i;
+                memset(payload, 0, (size_t)payloadLen);
+                for (i = 0; i < nfDst; i++) {
+                    int srcOff = eng_field_offset(srcF, nfSrc, i);
+                    int dstOff = eng_field_offset(dstF, nfDst, i);
+                    int isNull;
+                    /* Il campo di sistema _NullFlags NON si copia come dato: il bitmap
+                     * della destinazione e' gestito dai bit NULL/varlength qui sotto.
+                     * Copiarlo lo sovrascriverebbe (azzerando i NULL appena impostati). */
+                    if (eng_is_system_field(&dstF[i])) continue;
+                    isNull = eng_payload_is_null(srcF, nfSrc, raw, rawLen, i);
+                    if (isNull) {
+                        DbfFieldWriter_WriteBlank(payload + dstOff, dstF[i].Length, &dstF[i], self->memoFile);
+                        eng_payload_set_null(dstF, nfDst, payload, payloadLen, i, 1);
+                        if ((dstF[i].Type == 'V' || dstF[i].Type == 'Q') && dstF[i].Length > 0) {
+                            payload[dstOff + dstF[i].Length - 1] = 0;
+                            eng_payload_set_bit(dstF, nfDst, payload, payloadLen,
+                                                eng_varlen_bit_for(dstF, nfDst, i), 1);
+                        }
+                    } else if (srcF[i].Type == 'M' || srcF[i].Type == 'G'
+                               || srcF[i].Type == 'W' || srcF[i].Type == 'P') {
+                        /* I puntatori memo NON sono validi nel file di destinazione: si
+                         * ricopia il CONTENUTO nel memo della destinazione e si scrive il
+                         * NUOVO indice di blocco. */
+                        int idx = DbfFieldParser_ParseMemoIndex(raw + srcOff, srcF[i].Length);
+                        if (idx > 0 && src->memoFile) {
+                            MemoData md;
+                            memset(&md, 0, sizeof(md));
+                            if (MemoFile_GetMemo(src->memoFile, idx, &md) == GMB_DB_OK) {
+                                int block = MemoFile_WriteMemo(self->memoFile, md.Data, md.Length,
+                                                               srcF[i].Type == 'M' ? 1 : 0);
+                                if (block > 0)
+                                    DbfFieldWriter_WriteMemoIndex(payload + dstOff, dstF[i].Length, block);
+                                MemoData_Dispose(&md);
+                            }
+                        }
+                    } else if (srcF[i].Type == 'V' || srcF[i].Type == 'Q') {
+                        int eff = srcF[i].Length;
+                        int vb = eng_varlen_bit_for(srcF, nfSrc, i);
+                        if (vb >= 0 && eng_payload_get_bit(srcF, nfSrc, raw, rawLen, vb)) {
+                            eff = raw[srcOff + srcF[i].Length - 1];
+                            if (eff > srcF[i].Length - 1) eff = srcF[i].Length - 1;
+                        }
+                        {
+                            char vbuf[512];
+                            int k = 0;
+                            while (k < eff && k < (int)sizeof(vbuf) - 1) { vbuf[k] = (char)raw[srcOff + k]; k++; }
+                            while (k > 0 && vbuf[k - 1] == 0) k--;
+                            vbuf[k] = 0;
+                            eng_write_varlen(dstF, nfDst, payload, payloadLen, i, vbuf);
+                        }
+                    } else {
+                        char vbuf[512];
+                        vbuf[0] = 0;
+                        DbfFieldParser_Parse(&srcF[i], raw + srcOff, srcF[i].Length,
+                                             src->memoFile, vbuf, (int)sizeof(vbuf));
+                        DbfFieldWriter_Write(payload + dstOff, dstF[i].Length, &dstF[i], vbuf, self->memoFile);
+                    }
+                }
+                rc = eng_append_record_internal(self, payload, payloadLen, 0);
+            }
+            if (rc != GMB_DB_OK) {
+                free(raw);
+                free(payload);
+                DbfEngine_EndBulkLoad(self);
+                DbfEngine_Dispose(src);
+                return GMB_DB_ERR;
+            }
         }
         free(raw);
         raw = NULL;
         DbfEngine_SkipInternal(src, 1);
     }
+    free(payload);
     DbfEngine_EndBulkLoad(self);
     DbfEngine_Dispose(src);
     return GMB_DB_OK;
