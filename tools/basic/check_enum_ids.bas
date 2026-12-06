@@ -302,6 +302,55 @@ FUNCTION HexVal(h AS STRING) AS LONG
   HexVal = v
 END FUNCTION
 
+' Un blocco `/* ... */` può stare su più righe e contenere `//`: va tolto PRIMA dei `//`,
+' altrimenti il commento di riga tronca la riga e può nascondere il `*/` o mangiare il codice
+' che segue un blocco chiuso. `inBlock` porta lo stato da una riga alla successiva.
+FUNCTION StripBlockComments(ln AS STRING, BYREF inBlock AS INTEGER) AS STRING
+  DIM s AS STRING
+  DIM out AS STRING
+  DIM p AS INTEGER
+  DIM q AS INTEGER
+  s = ln
+  out = ""
+  DO WHILE LEN(s) > 0
+    IF inBlock THEN
+      q = INSTR(s, "*/")
+      IF q = 0 THEN
+        s = ""
+      ELSE
+        s = MID$(s, q + 2)
+        inBlock = 0
+      END IF
+    ELSE
+      p = INSTR(s, "/*")
+      IF p = 0 THEN
+        out = out + s
+        s = ""
+      ELSE
+        out = out + LEFT$(s, p - 1)
+        s = MID$(s, p + 2)
+        inBlock = 1
+      END IF
+    END IF
+  LOOP
+  StripBlockComments = out
+END FUNCTION
+
+' Un membro di enum è un identificatore C#: [A-Za-z_][A-Za-z0-9_]*. Qualunque altro testo
+' (avanzi di commenti, direttive) non è un membro e non deve finire nell'header generato.
+FUNCTION IsIdent(s AS STRING) AS INTEGER
+  DIM i AS INTEGER
+  DIM c AS INTEGER
+  IF LEN(s) = 0 THEN RETURN 0
+  c = ASC(LEFT$(s, 1))
+  IF NOT ((c >= 65 AND c <= 90) OR (c >= 97 AND c <= 122) OR c = 95) THEN RETURN 0
+  FOR i = 2 TO LEN(s)
+    c = ASC(MID$(s, i, 1))
+    IF NOT ((c >= 65 AND c <= 90) OR (c >= 97 AND c <= 122) OR (c >= 48 AND c <= 57) OR c = 95) THEN RETURN 0
+  NEXT i
+  IsIdent = 1
+END FUNCTION
+
 ' ---- SysCalls.cs: membri e valori (per drift e header) ----
 FUNCTION LoadSysCalls(pref AS STRING, BYREF names() AS STRING, BYREF vals() AS LONG, BYREF hasv() AS INTEGER) AS INTEGER
   DIM path AS STRING
@@ -320,11 +369,13 @@ FUNCTION LoadSysCalls(pref AS STRING, BYREF names() AS STRING, BYREF vals() AS L
   DIM v AS LONG
   DIM inEnum AS INTEGER
   DIM pend AS INTEGER
+  DIM inBlock AS INTEGER
   path = pref + "common/Compiler/SysCalls.cs"
   n = 0
   prev = -1
   inEnum = 0
   pend = 0
+  inBlock = 0
   IF NOT FILEEXISTS(path) THEN
     PRINT "ERRORE SysCalls.cs: file assente ("; path; ")"
     RETURN 1
@@ -332,6 +383,7 @@ FUNCTION LoadSysCalls(pref AS STRING, BYREF names() AS STRING, BYREF vals() AS L
   OPEN path FOR INPUT AS #7
   DO UNTIL EOF(7)
     LINE INPUT #7, ln
+    ln = StripBlockComments(ln, inBlock)
     p = INSTR(ln, "//")
     IF p > 0 THEN ln = LEFT$(ln, p - 1)
     u = UPPER(ln)
@@ -370,7 +422,7 @@ FUNCTION LoadSysCalls(pref AS STRING, BYREF names() AS STRING, BYREF vals() AS L
             name = part
             ex = ""
           END IF
-          IF LEN(name) > 0 THEN
+          IF IsIdent(name) THEN
             IF LEN(ex) = 0 THEN
               v = prev + 1
             ELSEIF ISNUMERIC(ex) THEN
