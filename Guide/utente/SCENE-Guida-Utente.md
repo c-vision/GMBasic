@@ -830,6 +830,12 @@ coerente qualunque sia lo stato di partenza. Il caricamento è **atomico**: se i
 rotto non entra **niente** nella scena e l'errore è una normale eccezione BASIC, catturabile con
 `TRY`/`CATCH` (o `ON ERROR`).
 
+**Caricare su un oggetto già usato.** La geometria si somma a quella presente e gli indici del
+file vengono ribasati sui vertici già dell'oggetto (senza lo spostamento le facce del modello
+finirebbero sulla geometria precedente). Le immagini dei materiali si applicano **sempre**,
+perché sono per triangolo; tinta e palette del modello invece solo se l'oggetto era vuoto:
+l'oggetto ha una sola texture propria e un `LOAD` che si accoda non la cambia.
+
 **Banco texture.** Gli slot sono 8 in tutta la scena e si dividono fra `SCENE TEXTURE`,
 `SCENE THING` e i modelli caricati. Un modello con più materiali testurizzati consuma uno slot
 per **immagine distinta** (due materiali sullo stesso PNG ne usano uno solo), più uno per la

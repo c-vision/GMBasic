@@ -235,10 +235,10 @@ static int g_scene_aa = 0;            /* 1 = SSAA 2x per draw (spento: come P4) 
 /* Banco delle texture (SCENE v2): il BASIC può nominare fino a OTTO slot, ma la
  * scena ne disegna UNA alla volta. Lo slot selezionato è «la texture corrente», e
  * `g_scene_tex` punta sempre al suo buffer: RENDER, SKY e THING leggono quella
- * sola sede, quindi non esiste una seconda copia della texture corrente. */
-#define GMB_SCENE_TEX_SLOTS 8
+ * sola sede, quindi non esiste una seconda copia della texture corrente.
+ * Il numero di slot è GMB_3D_SCENE_TEXTURE_SLOTS (gmb_3d.h): lo legge anche il gate. */
 typedef struct { unsigned char* px; int w, h; } scene_tex_slot_t;
-static scene_tex_slot_t g_tex_bank[GMB_SCENE_TEX_SLOTS];
+static scene_tex_slot_t g_tex_bank[GMB_3D_SCENE_TEXTURE_SLOTS];
 static int     g_tex_cur = 0;                 /* 0-based: slot 1 del BASIC */
 static unsigned char* g_scene_tex = NULL;
 static int     g_scene_tex_w = 0, g_scene_tex_h = 0;
@@ -557,7 +557,7 @@ int64_t gmb_scene_texture_file(const char* path)
  * un argomento). 0 non significa «corrente»: uno slot inesistente è E_ARG. */
 static int64_t scene_tex_slot_check(int64_t n)
 {
-    if (n < 1 || n > GMB_SCENE_TEX_SLOTS)
+    if (n < 1 || n > GMB_3D_SCENE_TEXTURE_SLOTS)
         return g_scene_err("SCENE TEXTURE: lo slot deve essere tra 1 e 8");
     return GMB_3D_OK;
 }
@@ -598,7 +598,7 @@ int64_t gmb_scene_texture_slot_file(int64_t n, const char* path)
  * texture di uno slot, o NULL se è vuoto. Nessuna copia, nessun lock. */
 const unsigned char* gmb_3d_scene_tex_slot_px(int slot, int* w, int* h)
 {
-    if (slot < 1 || slot > GMB_SCENE_TEX_SLOTS) return NULL;
+    if (slot < 1 || slot > GMB_3D_SCENE_TEXTURE_SLOTS) return NULL;
     const scene_tex_slot_t* s = &g_tex_bank[slot - 1];
     if (s->px == NULL || s->w <= 0 || s->h <= 0) return NULL;
     if (w) *w = s->w;
@@ -610,7 +610,7 @@ const unsigned char* gmb_3d_scene_tex_slot_px(int slot, int* w, int* h)
  * ci mette la texture del file senza rubare lo slot corrente della scena. */
 int gmb_3d_scene_alloc_texture_slot(void)
 {
-    for (int i = 0; i < GMB_SCENE_TEX_SLOTS; i++)
+    for (int i = 0; i < GMB_3D_SCENE_TEXTURE_SLOTS; i++)
         if (g_tex_bank[i].px == NULL) return i + 1;
     return 0;
 }
@@ -621,7 +621,7 @@ int gmb_3d_scene_alloc_texture_slot(void)
 int gmb_3d_scene_texture_slots_free(void)
 {
     int free_slots = 0;
-    for (int i = 0; i < GMB_SCENE_TEX_SLOTS; i++)
+    for (int i = 0; i < GMB_3D_SCENE_TEXTURE_SLOTS; i++)
         if (g_tex_bank[i].px == NULL) free_slots++;
     return free_slots;
 }
@@ -630,7 +630,7 @@ int gmb_3d_scene_texture_slots_free(void)
  * non il materiale di tutta la scena. Prende possesso di `buf`. */
 int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h)
 {
-    if (slot < 1 || slot > GMB_SCENE_TEX_SLOTS || buf == NULL || w <= 0 || h <= 0)
+    if (slot < 1 || slot > GMB_3D_SCENE_TEXTURE_SLOTS || buf == NULL || w <= 0 || h <= 0)
         return GMB_3D_E_ARG;
     free(g_tex_bank[slot - 1].px);
     g_tex_bank[slot - 1].px = buf;
@@ -643,7 +643,7 @@ int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h)
 int gmb_3d_scene_obj_texture(int oi, int slot)
 {
     if (oi < 0 || oi >= g_scene.nobj) return GMB_3D_E_ARG;
-    if (slot < 0 || slot > GMB_SCENE_TEX_SLOTS) return GMB_3D_E_ARG;
+    if (slot < 0 || slot > GMB_3D_SCENE_TEXTURE_SLOTS) return GMB_3D_E_ARG;
     g_scene.obj[oi].tex = (unsigned char)slot;
     return GMB_3D_OK;
 }
@@ -987,7 +987,7 @@ int gmb_3d_scene_push_triangle(int a, int b, int c)
  * triangolo e il disegno raggruppa i run per (slot, luce). */
 int gmb_3d_scene_push_triangle_tex(int a, int b, int c, int slot)
 {
-    if (slot < 0 || slot > GMB_SCENE_TEX_SLOTS)
+    if (slot < 0 || slot > GMB_3D_SCENE_TEXTURE_SLOTS)
         return g_scene_err("SCENE LOAD: slot texture fuori range (1..8)");
     return g_scene_push_tri_tex(a, b, c, 255u, (unsigned char)slot);
 }
@@ -1186,12 +1186,9 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
         const unsigned char* sp = gmb_3d_scene_tex_slot_px(o->tex, &sw, &sh);
         if (sp != NULL) { obj_tex = sp; obj_tex_w = sw; obj_tex_h = sh; }
     }
-    if (obj_tex != NULL)
-    {
-        mat.rgba = obj_tex;
-        mat.tw = obj_tex_w;
-        mat.th = obj_tex_h;
-    }
+    /* La texture si assegna DENTRO il ciclo dei run (sotto): ognuno parte da quella
+     * dell'oggetto e, se il triangolo ha uno slot, la sostituisce. Assegnarla anche
+     * qui sarebbe una seconda copia della stessa scelta. */
     /* Flag del materiale: il kernel li consuma, qui si passano soltanto. */
     const unsigned char mflags = mo->flags;
     const unsigned char mlight = mo->light;
@@ -1345,7 +1342,7 @@ int64_t gmb_scene_render(void)
             /* SCENE THING TEX n, tex: 1..8 = slot del banco, 0 = texture corrente. */
             const unsigned char* tpx = g_scene_tex;
             int tw = g_scene_tex_w, thh = g_scene_tex_h;
-            if (th->tex >= 1 && th->tex <= GMB_SCENE_TEX_SLOTS)
+            if (th->tex >= 1 && th->tex <= GMB_3D_SCENE_TEXTURE_SLOTS)
             {
                 tpx = gmb_3d_scene_tex_slot_px(th->tex, &tw, &thh);
             }

@@ -852,6 +852,12 @@ static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m
         while (k < m->ntex && m->texs[k].image != src) k++;
         if (k == m->ntex)
         {
+            /* Il tetto si controlla PRIMA di leggere e decodificare il PNG: un modello
+             * con più immagini del banco è un errore, non serve decodificarle tutte. */
+            if (m->ntex >= MESH_MAX_TEX)
+                return mfail(GMB_3D_E_SCHEMA,
+                             "SCENE LOAD: il modello usa più di %d immagini (la scena ha %d slot texture)",
+                             MESH_MAX_TEX, MESH_MAX_TEX);
             const unsigned char* raw = NULL;
             size_t raw_len = 0;
             unsigned char* owned = NULL;
@@ -867,13 +873,6 @@ static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m
             if (rgba == NULL)
                 return mfail(GMB_3D_E_SCHEMA,
                              "SCENE LOAD: texture del materiale %d non decodificabile (serve PNG)", i);
-            if (m->ntex >= MESH_MAX_TEX)
-            {
-                free(rgba);
-                return mfail(GMB_3D_E_SCHEMA,
-                             "SCENE LOAD: il modello usa più di %d immagini (la scena ha %d slot texture)",
-                             MESH_MAX_TEX, MESH_MAX_TEX);
-            }
             m->texs[m->ntex].px = rgba;
             m->texs[m->ntex].w = w;
             m->texs[m->ntex].h = h;
@@ -903,20 +902,15 @@ static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m
     }
     else if (m->ntex == 0)
     {
-        /* Nessuna texture: un materiale = tinta dell'oggetto; più materiali =
-         * palette, così le parti (occhi, corna, dettagli) restano distinguibili. */
-        if (m->nmat == 1)
-        {
-            double c[3];
-            gltf_factor(gmb_val_index(mats, gmb_make_val_int(0)), c);
-            for (int i = 0; i < 3; i++) m->tint[i] = gltf_srgb(c[i]);
-            m->has_tint = 1;
-        }
-        else
-        {
-            int rc = gltf_build_palette(mats, m);
-            if (rc != 0) return rc;
-        }
+        /* Nessuna immagine: resta solo il modello a UN materiale senza texture, che
+         * diventa la tinta dell'oggetto. Più materiali senza texture hanno
+         * `need_palette` vero e sono usciti sopra con la palette (che quindi non si
+         * costruisce due volte); un modello multi-texture non entra qui e non riceve
+         * una tinta che moltiplicherebbe le sue immagini. */
+        double c[3];
+        gltf_factor(gmb_val_index(mats, gmb_make_val_int(0)), c);
+        for (int i = 0; i < 3; i++) m->tint[i] = gltf_srgb(c[i]);
+        m->has_tint = 1;
     }
 
     /* Con le immagini tutte taggate per triangolo `mat_tex` è l'indice che serve;
@@ -1050,8 +1044,8 @@ static int glb_mesh_primitive(gmb_val_t root, int mesh_idx, int prim_idx,
      * Con la palette i vertici di un materiale SENZA texture puntano al texel del
      * suo colore; un materiale testurizzato in un modello misto tiene invece le UV
      * del file (prima anche quelle venivano sostituite: materiali sbagliati). */
-    const int mi = gltf_prim_material(prim, m->nmat);
-    const int mtex = (m->mat_tex != NULL && mi >= 0 && mi < m->nmat) ? (int)m->mat_tex[mi] : 0;
+    const int mi = gltf_prim_material(prim, m->nmat);   /* sempre 0..nmat-1 */
+    const int mtex = (m->mat_tex != NULL) ? (int)m->mat_tex[mi] : 0;
     const int use_palette = (m->palette && mtex == 0);
     m->cur_tex = mtex;   /* i triangoli di questa primitive portano lo slot */
     if (use_palette) uv_acc = -1;
@@ -1342,9 +1336,15 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
             rc = gmb_3d_scene_push_vertex(m->pos[i * 3 + 0], m->pos[i * 3 + 1], m->pos[i * 3 + 2],
                                           m->uv[i * 2 + 0], m->uv[i * 2 + 1]);
     }
+    /* Gli indici del FILE sono relativi ai vertici del modello, quelli della scena
+     * ai vertici dell'OGGETTO: su un oggetto non vuoto vanno spostati di `snap_nvert`.
+     * Senza lo spostamento un LOAD che si accoda disegna le facce del modello sui
+     * primi vertici già presenti (triangoli sbagliati o invisibili), mentre su un
+     * oggetto vuoto `snap_nvert` è 0 e i byte restano quelli di sempre. */
     for (int i = 0; i < m->nt && rc == 0; i++)
-        rc = gmb_3d_scene_push_triangle_tex((int)m->idx[i * 3 + 0], (int)m->idx[i * 3 + 1],
-                                            (int)m->idx[i * 3 + 2], m->tri_tex[i]);
+        rc = gmb_3d_scene_push_triangle_tex(snap_nvert + (int)m->idx[i * 3 + 0],
+                                            snap_nvert + (int)m->idx[i * 3 + 1],
+                                            snap_nvert + (int)m->idx[i * 3 + 2], m->tri_tex[i]);
     g->cur = prev_cur;
 
     if (rc != 0)
