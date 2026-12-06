@@ -38,17 +38,25 @@ void gmb_control_apply_style(gmb_control_t* c, const char* spec) { gmb_ui_null_w
  * _active_page, _gmb_control_apply_style_handle, _gmb_control_coord_transform,
  * _gmb_control_handle_mouse, _gmb_gfx_clear_rect, _gmb_gfx_dim_page, _gmb_gfx_drop_shadow"
  * (2026-11-14: `gmb run` era rotto per OGNI programma, anche un solo PRINT). */
+/* F12 passo A: sul profilo wasm le definizioni VERE di queste facce grafiche sono in
+ * `gmb_graphics*.c`, che ora e' nel profilo; tenerle qui darebbe "duplicate symbol".
+ * Fuori da wasm il file resta identico. */
+#if !defined(__wasm32__)
 gmb_gfx_page_t* active_page(void) { gmb_ui_null_warn("active_page"); return NULL; }
+#endif
 void gmb_control_apply_style_handle(int handle, const char* spec) { (void)handle; (void)spec; gmb_ui_null_warn("gmb_control_apply_style_handle"); }
 int  gmb_control_coord_transform(const gmb_control_t* c) { (void)c; return 0; }
 bool gmb_control_handle_mouse(gmb_control_t* c, const gmb_mouse_action_t* a) { (void)c; (void)a; return false; }
+#if !defined(__wasm32__)
 void gmb_gfx_clear_rect(int x1, int y1, int x2, int y2, int color) { (void)x1; (void)y1; (void)x2; (void)y2; (void)color; gmb_ui_null_warn("gmb_gfx_clear_rect"); }
 void gmb_gfx_dim_page(float factor) { (void)factor; gmb_ui_null_warn("gmb_gfx_dim_page"); }
 /* WINDOW RESIZE (gmb_window_resize in gmb_form.c, CORE) chiama questi due. Nella
  * variante minima non c'è né pagina grafica né griglia a celle: il resize è no-op,
  * come tutto il resto del layer UI. */
 void gmb_gfx_resize_screen(int w, int h) { (void)w; (void)h; gmb_ui_null_warn("gmb_gfx_resize_screen"); }
+#endif
 void gmb_tui_resize_screen(int w, int h) { (void)w; (void)h; gmb_ui_null_warn("gmb_tui_resize_screen"); }
+#if !defined(__wasm32__)
 void gmb_gfx_drop_shadow(int x, int y, int w, int h, int offset, unsigned int shadow_rgba, int radius) { (void)x; (void)y; (void)w; (void)h; (void)offset; (void)shadow_rgba; (void)radius; gmb_ui_null_warn("gmb_gfx_drop_shadow"); }
 
 /* Secondo giro (stessa causa: gmb_form.c/gmb_tui_controls_add.c sono nel core, il layer
@@ -56,6 +64,13 @@ void gmb_gfx_drop_shadow(int x, int y, int w, int h, int offset, unsigned int sh
 void gmb_gfx_fill_rounded_gradient(int x, int y, int w, int h, int radius, unsigned int c1, unsigned int c2) { (void)x; (void)y; (void)w; (void)h; (void)radius; (void)c1; (void)c2; gmb_ui_null_warn("gmb_gfx_fill_rounded_gradient"); }
 int  gmb_gfx_page_bg_color(void) { return 0; }
 int  gmb_gfx_text_height_logical(void) { return 1; }
+#endif
+/* Sul profilo wasm `TEXTHEIGHT` è l'altezza della cella del font a celle del profilo
+ * (definita da `gmb_ui_wasm_text.c`): un solo valore per metriche native e logiche, perché
+ * qui non esiste il render-scale del display. Fuori da wasm resta la definizione sopra (2). */
+#if defined(__wasm32__)
+int  gmb_gfx_text_height_logical(void) { return gmb_gfx_text_height(); }
+#endif
 /* RIMOSSO (2026-11-26): `gmb_gfx_input_poll_key`, `gmb_gfx_input_poll_mouse` e
  * `gmb_gfx_input_push_key` non sono più stub UI. Vivono tutti e tre in gmb_gfx_input.c, che è
  * CORE (CORE_SRCS) ed è quindi già nella variante minima. Tenendoli qui si avevano DUE
@@ -75,18 +90,28 @@ void gmb_ui_set_theme_name(const char* name) { (void)name; }
 void gmb_theme_paint_desktop(gmb_screen_buffer_t* buf) { (void)buf; }
 
 
+/* ── GRAFICA: sul profilo wasm le definizioni VERE sono nel runtime ──────────────
+ * F12 passo A: `gmb_graphics*.c` e `gmb_gfx_input/cellfont` non sono più fuori dal
+ * profilo (tools/sh/wasm_probe.sh), quindi questi simboli esistono FORTI là. Tenerli
+ * anche qui darebbe "duplicate symbol" a ogni link. Anche `gmb_gfx_draw_text` ha la
+ * definizione vera nel profilo (`gmb_ui_wasm_text.c`, glifi a celle).
+ * Fuori da wasm il file è identico a prima, byte per byte. */
+#if !defined(__wasm32__)
 void gmb_gfx_cls(int color) { gmb_ui_null_warn("gmb_gfx_cls"); }
 void gmb_gfx_draw_text(const char* text, int x, int y, int align, int color) { gmb_ui_null_warn("gmb_gfx_draw_text"); }
 void gmb_gfx_fill_rounded_rect(int x, int y, int w, int h, int radius, unsigned int rgba) { gmb_ui_null_warn("gmb_gfx_fill_rounded_rect"); }
+#endif
 int gmb_gfx_present_on_main_thread(void) { return 0; }
 void gmb_gfx_present_start(void) { gmb_ui_null_warn("gmb_gfx_present_start"); }
 void gmb_gfx_present_stop(void) { gmb_ui_null_warn("gmb_gfx_present_stop"); }
 void gmb_gfx_present_tick(void) { gmb_ui_null_warn("gmb_gfx_present_tick"); }
+#if !defined(__wasm32__)
 float gmb_gfx_render_scale(void) { return 1.0f; }
 int gmb_gfx_screen_height(void) { return 25; }
 int gmb_gfx_screen_on(void) { return 0; }
 int gmb_gfx_screen_width(void) { return 80; }
 void gmb_gfx_stroke_rounded_rect(int x, int y, int w, int h, int radius, unsigned int rgba) { gmb_ui_null_warn("gmb_gfx_stroke_rounded_rect"); }
+#endif
 int gmb_iconsole_present_if_active(void) { return 0; }
 int gmb_iconsole_sdl_active(void) { return 0; }
 int gmb_iconsole_try_write(const char* text) { return 0; }

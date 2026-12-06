@@ -3326,8 +3326,10 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * Condizione allineata a emit_var (prefix "ERR.", strncasecmp). */
         /* `ERR` NUDO: stringa canonica (gmb_err_canonical_str) → TY_STR. Il check sta FUORI
          * dal blocco sotto (che è guardato da "ERR."): dentro era irraggiungibile e PRINT
-         * continuava a emettere gmb_print_double(<stringa>). */
-        if (e->var && strcasecmp(e->var, "ERR") == 0) return TY_STR;
+         * continuava a emettere gmb_print_double(<stringa>).
+         * Solo se nessuna variabile dichiarata ha quel nome: `DIM err AS INTEGER` vince
+         * (altrimenti PRINT classificava la variabile come stringa e il C non compilava). */
+        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) return TY_STR;
         if (e->var && ((e->ns && e->ns_tk == GMB_TOK_Err) || strncasecmp(e->var, "ERR.", 4) == 0)) {
             /* Description, StackTrace e SourceLineText sono STRINGHE; Number/LineNumber numerici. */
             if (gmb_member_tok(e->var + 4) == GMB_TOK_Description) return TY_STR;
@@ -16464,8 +16466,12 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             if (folded) break;
         }
         /* `ERR` NUDO (PRINT ERR / STR(ERR) / CSTR(ERR)): stringa canonica "ERR <n>: <desc>",
-         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0. */
-        if (e->var && strcasecmp(e->var, "ERR") == 0) {
+         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0.
+         * SOLO se non esiste una variabile dichiarata con quel nome: `DIM err AS INTEGER`
+         * la fa vincere (un MiniTest la usa come numero dell'eccezione e stampava la
+         * descrizione al posto di `5`). La precedenza è quella del linguaggio: un nome
+         * dichiarato ombreggia il pseudo-oggetto. */
+        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) {
             sb_put(&c->out, "gmb_err_canonical_str()");
             break;
         }
