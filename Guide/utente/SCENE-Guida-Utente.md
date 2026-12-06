@@ -70,6 +70,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE SOUND n, freq, dur, x, y, z, dist, vol` | sorgente audio posizionale nello slot `n` (`1..16`): il listener è la camera |
 | Funzione | `SCENE.VERTS()` | vertici dichiarati |
 | Funzione | `SCENE.TRIS()` | triangoli dichiarati |
+| Funzione | `SCENE.TEXSLOTS()` | slot del banco texture ancora liberi (`0…8`) |
 | Funzione | `SCENE.DRAWN()` | triangoli effettivamente rasterizzati nell'ultimo `RENDER` |
 | Funzione | `SCENE.CULLED()` | triangoli scartati (fuori frustum o back-face) |
 | Funzione | `SCENE.PIXELS()` | pixel passati dal depth test nell'ultimo `RENDER` |
@@ -229,7 +230,18 @@ slot continuano a usare quello corrente (`g_scene_tex` è l'alias dello slot cor
 BASIC catturabile e lascia intatti banco e slot corrente (atomico, come la forma a un
 argomento). `SCENE RESET` non svuota il banco: le texture sono materiale, non geometria.
 
-MiniTest: `shared/minitests/3d/scene_thing_opts.bas`.
+**Gli slot si condividono (P8/TEX-SHARE).** Un'immagine occupa **uno** slot anche se la citano
+più cose: due `SCENE LOAD` dello stesso modello, due modelli che puntano allo stesso PNG, oppure
+un `SCENE TEXTURE n, "x.png"` seguito da un modello che usa `x.png` finiscono sullo stesso slot
+(la chiave è il **file canonico**). Il secondo caricamento non decodifica niente e non consuma
+slot; le immagini *dentro* il GLB si riconoscono dai pixel, quindi la seconda copia viene
+decodificata ma lo slot resta uno. `SCENE.TEXSLOTS()` dice quanti slot restano liberi, così un
+programma sa se un altro modello ci sta prima di provarlo. Attenzione: sovrascrivere uno slot
+condiviso (`SCENE TEXTURE n, …`) cambia l'immagine anche agli altri che lo usano. La palette di
+un modello misto resta **per caricamento**: è la sua tabella di colori, non un'immagine.
+
+MiniTest: `shared/minitests/3d/scene_texture_shared.bas` (condivisione fra LOAD e
+`SCENE.TEXSLOTS()`), `shared/minitests/3d/scene_thing_opts.bas`.
 
 ### `SCENE OBJECT r, g, b [, flags [, luce]]`
 

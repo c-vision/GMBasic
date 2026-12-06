@@ -237,7 +237,11 @@ static int g_scene_aa = 0;            /* 1 = SSAA 2x per draw (spento: come P4) 
  * `g_scene_tex` punta sempre al suo buffer: RENDER, SKY e THING leggono quella
  * sola sede, quindi non esiste una seconda copia della texture corrente.
  * Il numero di slot è GMB_3D_SCENE_TEXTURE_SLOTS (gmb_3d.h): lo legge anche il gate. */
-typedef struct { unsigned char* px; int w, h; } scene_tex_slot_t;
+/* P8/TEX-SHARE: `key` è la chiave di CONDIVISIONE dell'immagine (percorso canonico
+ * del file, o hash dei pixel per le immagini dentro il GLB). Due caricamenti che
+ * producono la stessa chiave usano lo STESSO slot: l'immagine si decodifica e si
+ * occupa una volta sola. NULL = slot nato da una scacchiera procedurale. */
+typedef struct { unsigned char* px; int w, h; char* key; } scene_tex_slot_t;
 static scene_tex_slot_t g_tex_bank[GMB_3D_SCENE_TEXTURE_SLOTS];
 static int     g_tex_cur = 0;                 /* 0-based: slot 1 del BASIC */
 static unsigned char* g_scene_tex = NULL;
@@ -476,16 +480,53 @@ int64_t gmb_scene_debug(int64_t mode)
     return GMB_3D_OK;
 }
 
+/* Chiave di condivisione a partire da un percorso: il file canonico, così due
+ * modelli che citano lo stesso PNG con percorsi relativi diversi (o `SCENE TEXTURE
+ * "x.png"` dalla cwd) trovano lo stesso slot. Se il percorso non si canonicalizza
+ * (file assente) vale la stringa com'è: identica = stessa immagine. */
+void gmb_3d_tex_key_path(const char* path, char* out, size_t cap)
+{
+    if (out == NULL || cap == 0) return;
+    out[0] = '\0';
+    if (path == NULL || *path == '\0') return;
+    char real[1024];
+    if (realpath(path, real) != NULL) snprintf(out, cap, "%s", real);
+    else snprintf(out, cap, "%s", path);
+}
+
+static char* scene_dup(const char* s)
+{
+    size_t n = strlen(s) + 1u;
+    char* p = (char*)malloc(n);
+    if (p != NULL) memcpy(p, s, n);
+    return p;
+}
+
+static void scene_tex_slot_clear(int i)
+{
+    free(g_tex_bank[i].px);
+    free(g_tex_bank[i].key);
+    g_tex_bank[i].px = NULL;
+    g_tex_bank[i].key = NULL;
+    g_tex_bank[i].w = g_tex_bank[i].h = 0;
+}
+
 /* Sostituzione ATOMICA della texture corrente, unica sede: la usano la
  * scacchiera procedurale (gmb_3d_scene_tex.c) e il PNG, e la leggono RENDER,
- * SKY e THING. */
-void gmb_3d_scene_set_texture(unsigned char* buf, int w, int h)
+ * SKY e THING. Con una chiave lo slot entra nel giro della condivisione. */
+static void scene_set_texture_key(unsigned char* buf, int w, int h, const char* key)
 {
-    free(g_tex_bank[g_tex_cur].px);
+    scene_tex_slot_clear(g_tex_cur);
     g_tex_bank[g_tex_cur].px = buf;
     g_tex_bank[g_tex_cur].w = w;
     g_tex_bank[g_tex_cur].h = h;
+    if (key != NULL && *key != '\0') g_tex_bank[g_tex_cur].key = scene_dup(key);
     scene_tex_sync();
+}
+
+void gmb_3d_scene_set_texture(unsigned char* buf, int w, int h)
+{
+    scene_set_texture_key(buf, w, h, NULL);
 }
 
 /* SCENE TEXTURE "file.png": il PNG diventa il materiale di tutti i draw successivi.
@@ -543,8 +584,11 @@ int64_t gmb_scene_texture_file(const char* path)
     free(px);
 
     /* Sostituzione nello SLOT corrente (set_texture è l'unica sede): le due forme
-     * di SCENE TEXTURE restano atomiche, slot compreso. */
-    gmb_3d_scene_set_texture(buf, w, h);
+     * di SCENE TEXTURE restano atomiche, slot compreso. La chiave è il file, così
+     * un modello che cita lo stesso PNG riusa questo slot invece di decodificarlo. */
+    char key[1024];
+    gmb_3d_tex_key_path(path, key, sizeof(key));
+    scene_set_texture_key(buf, w, h, key);
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -626,17 +670,47 @@ int gmb_3d_scene_texture_slots_free(void)
     return free_slots;
 }
 
+/* P8/TEX-SHARE: lo slot che contiene GIÀ una texture con questa chiave (0 =
+ * nessuno). È il cuore della condivisione: il caricatore lo interroga PRIMA di
+ * decodificare, quindi la seconda copia di un'immagine non costa né memoria né
+ * slot. Una scacchiera procedurale non ha chiave e non entra mai qui. */
+int gmb_3d_scene_tex_find(const char* key)
+{
+    if (key == NULL || *key == '\0') return 0;
+    for (int i = 0; i < GMB_3D_SCENE_TEXTURE_SLOTS; i++)
+        if (g_tex_bank[i].px != NULL && g_tex_bank[i].key != NULL
+            && strcmp(g_tex_bank[i].key, key) == 0)
+            return i + 1;
+    return 0;
+}
+
 /* P8/GLTF: riempie uno slot SENZA renderlo corrente: è la texture di un oggetto,
- * non il materiale di tutta la scena. Prende possesso di `buf`. */
-int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h)
+ * non il materiale di tutta la scena. Prende possesso di `buf`. La chiave (se c'è)
+ * registra l'immagine per la condivisione fra caricamenti. */
+int gmb_3d_scene_set_slot_texture_key(int slot, unsigned char* buf, int w, int h, const char* key)
 {
     if (slot < 1 || slot > GMB_3D_SCENE_TEXTURE_SLOTS || buf == NULL || w <= 0 || h <= 0)
         return GMB_3D_E_ARG;
-    free(g_tex_bank[slot - 1].px);
+    scene_tex_slot_clear(slot - 1);
     g_tex_bank[slot - 1].px = buf;
     g_tex_bank[slot - 1].w = w;
     g_tex_bank[slot - 1].h = h;
+    if (key != NULL && *key != '\0') g_tex_bank[slot - 1].key = scene_dup(key);
     return GMB_3D_OK;
+}
+
+int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h)
+{
+    return gmb_3d_scene_set_slot_texture_key(slot, buf, w, h, NULL);
+}
+
+/* P8/TEX-SHARE: libera uno slot. Lo usa il caricatore per annullare gli slot
+ * installati da un LOAD che poi fallisce (rollback), così un errore non lascia
+ * il banco più pieno di prima. */
+void gmb_3d_scene_release_texture_slot(int slot)
+{
+    if (slot < 1 || slot > GMB_3D_SCENE_TEXTURE_SLOTS) return;
+    scene_tex_slot_clear(slot - 1);
 }
 
 /* P8/GLTF: assegna una texture (0 = corrente) a un oggetto 0-based. */
@@ -1434,6 +1508,9 @@ int64_t gmb_scene_save(const char* path)
 /* --- letture -------------------------------------------------------------- */
 
 int64_t gmb_scene_verts(void)  { return (int64_t)g_scene.nv; }
+/* SCENE.TEXSLOTS(): quanti slot del banco sono ancora liberi (P8/TEX-SHARE).
+ * Lettura, non comando: la scena non cambia. */
+int64_t gmb_scene_texslots(void) { return (int64_t)gmb_3d_scene_texture_slots_free(); }
 int64_t gmb_scene_tris(void)   { return (int64_t)g_scene.nt; }
 int64_t gmb_scene_drawn(void)  { return (int64_t)g_scene_stats.tris_drawn; }
 int64_t gmb_scene_culled(void) { return (int64_t)g_scene_stats.tris_culled; }

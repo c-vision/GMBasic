@@ -31,6 +31,14 @@
 #              `SCENE TEXTURE n, "x.png"` nei programmi 3D (shared/samples/3d,
 #              shared/minitests/3d, Samples3D) deve puntare a un file che esiste davvero
 #              (relativo alla cartella del programma, come a runtime).
+#   4bis. SLOT   ogni programma 3D dichiara quanti slot del banco consuma: le immagini
+#              DISTINTE dei suoi `SCENE LOAD` (il runtime le condivide: due LOAD dello stesso
+#              modello o di modelli sullo stesso PNG occupano uno slot solo), le immagini
+#              incorporate nel documento (una per caricamento) e gli slot nominati da
+#              `SCENE TEXTURE n, …`. Il banco è UNO per la scena e `SCENE RESET` non lo
+#              libera (azzera la geometria, non le immagini), quindi il conto di un programma
+#              è la sua richiesta vera: oltre GMB_3D_SCENE_TEXTURE_SLOTS il modello non
+#              entrerà MAI, e il gate lo dice ora.
 #   5. ORFANI  un `.gmbscene` sectors che nessun programma carica è un WARN (un asset può servire
 #              a un sample futuro, ma si vede).
 #
@@ -58,7 +66,7 @@ while [ $# -gt 0 ]; do
     --quiet) QUIET=1; shift ;;
     --dir) EXTRA_DIRS+=("${2:-}"); shift 2 ;;
     --keep-work) KEEP=1; shift ;;
-    -h|--help) sed -n '2,46p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,54p' "$0"; exit 0 ;;
     *) echo "check_3d_assets: argomento non riconosciuto: $1" >&2; exit 2 ;;
   esac
 done
@@ -69,7 +77,7 @@ mkdir -p "$WORK" || exit 2
 cleanup() { [ "$KEEP" = "1" ] || rm -rf "$WORK"; }
 trap cleanup EXIT
 
-OK=0; FAIL=0; WARN=0; REFS=0; MUT=0
+OK=0; FAIL=0; WARN=0; REFS=0; MUT=0; SCENES=0
 FAILS=""
 
 pass() { OK=$((OK + 1)); say "  OK   $*"; }
@@ -103,6 +111,16 @@ fi
 # ── 1. Raccolta degli asset ────────────────────────────────────────────────────────────────
 roots=("$REPO/shared" "$REPO/Samples3D")
 for d in ${EXTRA_DIRS[@]+"${EXTRA_DIRS[@]}"}; do [ -n "$d" ] && roots+=("$d"); done
+# Il banco texture della scena: il numero UNICO sta nell'header (gmb_3d.h), non si riscrive qui.
+BANK="$(sed -n 's/^#define GMB_3D_SCENE_TEXTURE_SLOTS \([0-9][0-9]*\).*/\1/p' "$SRC/include/gmb_3d.h" | head -1)"
+[ -n "$BANK" ] || { err "GMB_3D_SCENE_TEXTURE_SLOTS non trovata in $SRC/include/gmb_3d.h"; exit 2; }
+# Modello ispezionato (path assoluto) → slot che chiede, dalla riga `SLOTS … totale=N su M` di
+# gltfdump. La riempie 2bis, la legge 4bis: i numeri vengono dall'ispettore, non da una stima.
+SLOTMAP="$WORK/model-slots.tsv"; : > "$SLOTMAP"
+# Palette per modello e immagini baseColor (chiavi di condivisione): il conto per
+# scena deduplica le immagini, come fa il runtime da P8/TEX-SHARE.
+PALMAP="$WORK/model-palette.tsv"; : > "$PALMAP"
+IMGMAP="$WORK/model-images.tsv"; : > "$IMGMAP"
 ASSETS=()
 while IFS= read -r f; do [ -n "$f" ] && ASSETS+=("$f"); done < <(
   find "${roots[@]}" -type f -name '*.gmbscene' \
@@ -153,6 +171,12 @@ for f in ${GLBS[@]+"${GLBS[@]}"}; do
   # distinte + palette) contro quelli del banco. Il numero arriva dall'ispettore, non da
   # una costante riscritta qui.
   slotinfo="$(printf '%s' "$out" | sed -n 's/^SLOTS [0-9]* palette=[0-9]* totale=\([0-9]*\) su \([0-9]*\) .*/\1\/\2/p' | head -1)"
+  [ -n "$slotinfo" ] && printf '%s\t%s\n' "$f" "${slotinfo%%/*}" >> "$SLOTMAP"
+  pal="$(printf '%s' "$out" | sed -n 's/^SLOTS [0-9]* palette=\([0-9]*\) totale=.*/\1/p' | head -1)"
+  [ -n "$pal" ] && printf '%s\t%s\n' "$f" "$pal" >> "$PALMAP"
+  while IFS= read -r uri; do
+    [ -n "$uri" ] && printf '%s\t%s\n' "$f" "$uri" >> "$IMGMAP"
+  done < <(printf '%s\n' "$out" | sed -n 's/^IMG //p')
   # Immagini non-baseColor mancanti: il runtime non le legge, quindi WARN (non bloccano).
   while IFS= read -r w; do [ -n "$w" ] && warn "gltf $rel: ${w#WARN }"; done \
     < <(printf '%s' "$out" | grep '^WARN' || true)
@@ -248,6 +272,7 @@ done
 PROGRAMS=()
 while IFS= read -r f; do [ -n "$f" ] && PROGRAMS+=("$f"); done < <(
   find "$REPO/shared/samples/3d" "$REPO/shared/minitests/3d" "$REPO/Samples3D" \
+       ${EXTRA_DIRS[@]+"${EXTRA_DIRS[@]}"} \
        -type f -name '*.bas' -not -path '*/bin/*' 2>/dev/null | sort)
 mkdir -p "$WORK/strip"
 for p in "${PROGRAMS[@]}"; do
@@ -304,6 +329,51 @@ for p in "${PROGRAMS[@]}"; do
       fail "mesh $relp → $ref: modello assente (atteso in $pdir)"
     fi
   done < <(sed -n 's/.*SCENE[[:space:]][[:space:]]*LOAD[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code" | sort -u)
+  # ── 4bis. SLOT del banco: la richiesta di QUESTA scena ─────────────────────────────
+  # Il banco è uno e non si libera (`SCENE RESET` azzera la geometria, non le immagini),
+  # quindi la richiesta è la SOMMA: ogni `SCENE LOAD` costa i suoi slot a ogni occorrenza,
+  # ogni `SCENE TEXTURE n, …` occupa lo slot n (la forma senza numero scrive nello slot
+  # CORRENTE e non ne aggiunge uno, quindi conta solo se nessuno slot è nominato).
+  named="$(sed -nE 's/.*SCENE[[:space:]]+TEXTURE[[:space:]]+([0-9]+)[[:space:]]*,.*/\1/p' "$code" | sort -un)"
+  n_named=0
+  [ -n "$named" ] && n_named="$(printf '%s\n' "$named" | wc -l | tr -d ' ')"
+  if [ "$n_named" -eq 0 ] && grep -qE 'SCENE[[:space:]]+TEXTURE[[:space:]]+[^0-9[:space:]]' "$code"; then
+    n_named=1   # forma a un argomento: slot corrente, che nasce sullo slot 1
+  fi
+  # Il runtime CONDIVIDE le immagini: due LOAD dello stesso modello (o di modelli che
+  # puntano allo stesso PNG) occupano lo slot una volta sola. Quindi si contano le
+  # immagini DISTINTE del programma (chiave = file canonico, relativo alla cartella del
+  # MODELLO) più le immagini incorporate nel documento (una per caricamento: non hanno
+  # un file da condividere) e la palette di ogni caricamento.
+  kset="$WORK/kset-$(printf '%s' "$relp" | tr '/' '_')"; : > "$kset"
+  n_embedded=0; n_pal=0; model_list=""
+  while IFS= read -r ref; do
+    [ -n "$ref" ] || continue
+    model="$pdir/$ref"
+    mdir="$(dirname "$ref")"
+    while IFS= read -r uri; do
+      case "$uri" in
+        embedded:*) n_embedded=$((n_embedded + 1)) ;;   # dentro il modello: mai condivisa
+        *) printf '%s\n' "$(realpath "$pdir/$mdir/$uri" 2>/dev/null || printf '%s' "$pdir/$mdir/$uri")" >> "$kset" ;;
+      esac
+    done < <(awk -F'\t' -v p="$model" '$1==p{print $2}' "$IMGMAP" 2>/dev/null)
+    pal="$(awk -F'\t' -v p="$model" '$1==p{print $2; exit}' "$PALMAP" 2>/dev/null)"
+    case "$pal" in ''|*[!0-9]*) pal=0 ;; esac
+    n_pal=$((n_pal + pal))
+    [ "$pal" -gt 0 ] && model_list="$model_list $ref(+palette)"
+  done < <(sed -n 's/.*SCENE[[:space:]][[:space:]]*LOAD[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code")
+  n_shared="$(sort -u "$kset" | sed '/^$/d' | wc -l | tr -d ' ')"
+  n_models=$((n_shared + n_embedded + n_pal))
+  if [ "$n_named" -gt 0 ] || [ "$n_models" -gt 0 ]; then
+    SCENES=$((SCENES + 1))
+    need=$((n_named + n_models))
+    detail="$n_named da SCENE TEXTURE + $n_shared immagini + $n_embedded incorporate + $n_pal palette"
+    if [ "$need" -gt "$BANK" ]; then
+      fail "scena $relp: $need slot texture su $BANK ($detail): un modello non entra nel banco"
+    else
+      pass "scena $relp: $need/$BANK slot texture ($detail)"
+    fi
+  fi
 done
 
 # ── 5. ORFANI (WARN): un .gmbscene sectors che nessun programma carica ────────────────────
@@ -320,7 +390,7 @@ done
 
 # ── Riepilogo ─────────────────────────────────────────────────────────────────────────────
 say ""
-say "asset: ${#ASSETS[@]} documenti · ${#GLBS[@]} gltf · $OK ok · $WARN warn · $REFS riferimenti · $MUT mutazioni"
+say "asset: ${#ASSETS[@]} documenti · ${#GLBS[@]} gltf · $SCENES scene · $OK ok · $WARN warn · $REFS riferimenti · $MUT mutazioni"
 if [ "$FAIL" -gt 0 ]; then
   echo "check_3d_assets: $FAIL FAIL" >&2
   printf '%s' "$FAILS" | sed 's/^/  /' >&2

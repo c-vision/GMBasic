@@ -291,6 +291,14 @@ int gmb_3d_scene_alloc_texture_slot(void);
  * un errore esplicito e la scena resta com'era (niente load a metà). */
 int gmb_3d_scene_texture_slots_free(void);
 int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h);
+/* P8/TEX-SHARE: la chiave di un'immagine (percorso canonico del file) e lo slot che
+ * la contiene già (0 = nessuno). Il caricatore dei modelli chiede lo slot PRIMA di
+ * decodificare, così due LOAD sulla stessa immagine ne occupano una sola; `release`
+ * annulla gli slot installati da un LOAD che poi fallisce. */
+void gmb_3d_tex_key_path(const char* path, char* out, size_t cap);
+int  gmb_3d_scene_tex_find(const char* key);
+int  gmb_3d_scene_set_slot_texture_key(int slot, unsigned char* buf, int w, int h, const char* key);
+void gmb_3d_scene_release_texture_slot(int slot);
 int gmb_3d_scene_obj_texture(int oi, int slot);
 
 /* --- SCENE v2, seconda parte (gmb_3d_scene_obj.c) ---------------------------

@@ -9,7 +9,7 @@
 ' AS STRING per ZONETAG. Uso: IMPORT SCENE (obbligatorio).
 '
 ' Nomi e arità storici:
-'   VERTS TRIS DRAWN CULLED PIXELS HASH
+'   VERTS TRIS DRAWN CULLED PIXELS HASH TEXSLOTS
 '   PIXEL(x,y) PICK(x,y)
 '   X Y Z EYE YAW PITCH HIT
 '   FLOORAT(x,y,z) CEILAT(x,y,z) ZONE(x,y,z) ZONETAG(id)
@@ -26,6 +26,9 @@ PUBLIC DECLARE FUNCTION DRAWN LIB "gmb_3d" ALIAS "gmb_scene_drawn" () AS LONG
 PUBLIC DECLARE FUNCTION CULLED LIB "gmb_3d" ALIAS "gmb_scene_culled" () AS LONG
 PUBLIC DECLARE FUNCTION PIXELS LIB "gmb_3d" ALIAS "gmb_scene_pixels" () AS LONG
 PUBLIC DECLARE FUNCTION HASH LIB "gmb_3d" ALIAS "gmb_scene_hash" () AS LONG
+' Slot del banco texture ancora liberi (0..8): due LOAD della stessa immagine ne
+' occupano una sola, quindi il programma vede il banco pieno molto più tardi.
+PUBLIC DECLARE FUNCTION TEXSLOTS LIB "gmb_3d" ALIAS "gmb_scene_texslots" () AS LONG
 
 ' ── target e picking ─────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG

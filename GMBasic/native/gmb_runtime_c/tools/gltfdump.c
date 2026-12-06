@@ -153,6 +153,22 @@ static void inspect_materials(gmb_val_t root, const char* dir)
         problem("servono %d slot texture su %d: SCENE LOAD rifiuterebbe il modello",
                 need, GMB_3D_SCENE_TEXTURE_SLOTS);
 
+    /* P8/TEX-SHARE: identità di condivisione delle immagini baseColor, una riga per
+     * immagine usata. Il gate la usa per capire che due LOAD dello stesso modello (o di
+     * modelli che puntano allo stesso PNG) non costano slot nuovi: senza questa riga
+     * il conto per scena sarebbe la somma dei modelli, non quello vero del runtime.
+     * Le immagini DENTRO il documento non hanno un file da condividere. */
+    for (int i = 0; i < nimg; i++)
+    {
+        if (colored == NULL || !colored[i]) continue;
+        gmb_val_t im = gmb_val_index(images, gmb_make_val_int(i));
+        gmb_val_t uri = gmb_val_dict_get(im, "uri");
+        if (uri.kind == GMB_TYPE_STRING && strncmp(uri.v_string.data, "data:", 5) != 0)
+            say("IMG %s\n", uri.v_string.data);
+        else
+            say("IMG embedded:%d\n", i);
+    }
+
     /* Immagini esterne: `uri` relativa alla cartella del modello. Quelle incorporate
      * (BIN del GLB in un bufferView, oppure `data:`) non hanno un file da controllare. */
     for (int i = 0; i < nimg; i++)

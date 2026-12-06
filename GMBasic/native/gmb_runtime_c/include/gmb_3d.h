@@ -742,6 +742,9 @@ const uint32_t* gmb_scene_frame(int* w, int* h);
 int64_t gmb_scene_render(void);                      /* rasterizza nel target */
 int64_t gmb_scene_save(const char* path);            /* PNG del frame corrente */
 int64_t gmb_scene_verts(void);                       /* geometria dichiarata */
+/* SCENE.TEXSLOTS(): quanti slot del banco texture restano liberi (0..8). Lettura,
+ * nessun effetto: dice se un altro modello ci sta prima di provare a caricarlo. */
+int64_t gmb_scene_texslots(void);
 int64_t gmb_scene_tris(void);
 int64_t gmb_scene_drawn(void);                       /* triangoli rasterizzati */
 int64_t gmb_scene_culled(void);

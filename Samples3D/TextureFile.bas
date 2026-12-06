@@ -97,5 +97,7 @@ SUB Main()
     END IF
   NEXT fr
 
+  ' TEXSLOTS: il banco ha otto slot e questa scena ne usa uno solo (il mosaico).
   PRINT "frame="; NF; "  ultimo hash="; SCENE.HASH(); "  pixel="; SCENE.PIXELS()
+  PRINT "slot texture liberi="; SCENE.TEXSLOTS()
 END SUB

@@ -1196,6 +1196,25 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   `o`; un file rotto (o inesistente) è un **errore BASIC catturabile da `TRY`** che lascia la scena
   intatta (rollback). Wiring: TokenKind `GMB_TOK_SceneLoad`, syscall **531**/**532**
   (`SCENE_LOAD`/`SCENE_LOAD_OBJ`), stesse quattro gambe.
+* **P8/TEX-SHARE — il banco si condivide fra caricamenti (2026-12-06).** Un'immagine occupa
+  **uno** slot anche se la citano più cose: due `SCENE LOAD` dello stesso modello, due modelli
+  che puntano allo stesso PNG e un `SCENE TEXTURE n, "x.png"` seguito da un modello sulla stessa
+  immagine finiscono sullo stesso slot, perché ogni slot del banco ricorda la propria **chiave**
+  (il percorso canonico del file; per le immagini dentro il GLB, l'hash FNV-1a dei pixel). Il
+  caricatore interroga il banco **prima di decodificare**: la seconda copia di un PNG non costa
+  né memoria né slot (dentro il GLB la decodifica resta, ma lo slot è uno). Il conto degli slot
+  necessari guarda solo le immagini nuove, quindi un `SCENE LOAD` riesce quando le immagini sono
+  già in scena; l'installazione avviene prima della geometria e un errore libera gli slot presi
+  (rollback). Lettura nuova **`SCENE.TEXSLOTS()`** (`gmb_scene_texslots`, FFI in
+  `shared/include/scene.inc`, nessun TokenKind: è una lettura) dice quanti slot restano liberi
+  (0..8). La palette di un modello misto resta per caricamento: è una tabella di colori, non
+  un'immagine. MiniTest `shared/minitests/3d/scene_texture_shared.bas` (invariante: il secondo
+  LOAD costa **0** slot; il banco non si svuota con `SCENE RESET`, quindi sull'IL il primo può
+  trovare l'immagine già dentro), sample `Samples3D/TextureFile.bas` stampa gli slot liberi;
+  parità IL/PCode e native verdi. La demo **mostra** il supporto: `Samples3D/HereBeDragons.bas`
+  carica `models/antique-camera/` (UX3D, CC0: due materiali con due PNG distinti in un solo
+  oggetto, 2 slot) accanto a drago, scimmia, prato e cielo — la scena della demo sta a **6/8**
+  slot e il gate lo conta (`scena Samples3D/HereBeDragons.bas: 6/8`).
 * **`gltfdump`** (`GMBasic/native/gmb_runtime_c/tools/gltfdump.c`, target CMake accanto
   all'oracolo) — ispettore glTF 2.0/GLB: stampa versioni, chunk, conteggi e per primitive `mode`,
   vertici `POSITION`, `NORMAL`, UV, triangoli; per i materiali stampa materiali/immagini e la riga
@@ -1205,8 +1224,14 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   `baseColorTexture` con il PNG assente, più di 8 slot). Un'immagine non-baseColor mancante è solo
   un `WARN`: il loader non la legge. `--selftest DIR` scrive un GLB minimo e lo ispeziona: il gate
   prova il tool anche quando il repository non ha `.glb` da controllare.
-* **`tools/sh/check_3d_assets.sh`** —   PASS: `4 documenti · 7 gltf · 60 ok · 0 warn · 39
-  riferimenti · 9 mutazioni` + selftest di `gltfdump`. I `kind:"sectors"` passano dal **loader vero**
+* **`tools/sh/check_3d_assets.sh`** —   PASS: `4 documenti · 9 gltf · 11 scene · 76 ok · 0
+  warn · 42 riferimenti · 9 mutazioni` + selftest di `gltfdump`. Per ogni programma 3D il gate
+  **misura la richiesta di slot della scena** — le immagini **distinte** dei suoi `SCENE LOAD`
+  (il runtime le condivide: due LOAD dello stesso modello, o due modelli sullo stesso PNG,
+  occupano uno slot solo; le immagini incorporate nel documento contano una per caricamento)
+  più gli slot nominati da `SCENE TEXTURE n, …`; il banco è uno e `SCENE RESET` non lo libera —
+  e dichiara **FAIL** se supera `GMB_3D_SCENE_TEXTURE_SLOTS` (letto dall'header, mai riscritto
+  nello script), così il modello che non entra si vede dal gate e non dal `SCENE LOAD` a runtime. I `kind:"sectors"` passano dal **loader vero**
   (`gmb_3d_oracle --world`, modalità aggiunta per questo gate: la superficie BASIC non basta perché
   `WORLD LOAD` è silenzioso sugli errori), i `kind:"mesh"` da `--mesh` (la stessa `gmb_scene_load`
   di `SCENE LOAD`): niente più seconda copia delle regole nel convertitore, che resta solo lo

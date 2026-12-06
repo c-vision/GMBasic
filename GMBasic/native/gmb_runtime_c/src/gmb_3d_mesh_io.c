@@ -60,9 +60,11 @@
  */
 #define MESH_MAX_TEX  8
 typedef struct {
-    unsigned char* px;   /* RGBA8, riga 0 in alto */
+    unsigned char* px;   /* RGBA8, riga 0 in alto (NULL se lo slot è già nel banco) */
     int w, h;
     int image;           /* indice in `images` del documento: la chiave di deduplica */
+    int slot;            /* P8/TEX-SHARE: slot del banco che contiene già l'immagine, o 0 */
+    char key[1024];      /* chiave di condivisione: percorso canonico, o "px:<hash>" */
 } mesh_tex;
 
 /* --- errori --------------------------------------------------------------- */
@@ -92,6 +94,8 @@ typedef struct {
      * immagine del modello); senza texture la tinta copre il modello. */
     unsigned char* tex;
     int tex_w, tex_h;
+    int tex_slot;        /* P8/TEX-SHARE: la texture dell'oggetto è già nel banco (slot) */
+    char tex_key[1024];  /* e la sua chiave, per registrarla quando si installa */
     double tint[3];
     int has_tint;
     int nmat;       /* materiali dichiarati dal documento (0 = nessuno) */
@@ -758,6 +762,38 @@ static int gltf_image_bytes(gmb_val_t root, int img, const char* dir,
     return 0;
 }
 
+/* P8/TEX-SHARE: chiave di condivisione dell'immagine `src`. 1 = l'immagine è un
+ * FILE (la chiave si conosce senza decodificare, quindi il secondo caricamento non
+ * decodifica nulla), 0 = vive dentro il documento (data: o bufferView del GLB: la
+ * chiave si potrà fare solo sui pixel). */
+static int gltf_image_file_key(gmb_val_t root, int src, const char* dir, char* out, size_t cap)
+{
+    out[0] = '\0';
+    gmb_val_t images = gmb_val_dict_get(root, "images");
+    if (src < 0 || src >= (int)gmb_val_length(images)) return 0;
+    gmb_val_t im = gmb_val_index(images, gmb_make_val_int(src));
+    gmb_val_t uri = gmb_val_dict_get(im, "uri");
+    if (uri.kind != GMB_TYPE_STRING) return 0;
+    unsigned char* probe = NULL;
+    size_t n = 0;
+    if (gltf_data_uri(uri.v_string.data, &probe, &n) == 0) { free(probe); return 0; }
+    char* p = gltf_path_join(dir, uri.v_string.data);
+    if (p == NULL) return 0;
+    gmb_3d_tex_key_path(p, out, cap);
+    free(p);
+    return out[0] != '\0';
+}
+
+/* Chiave per un'immagine che vive DENTRO il documento: due caricamenti dello stesso
+ * GLB hanno gli stessi pixel, quindi l'hash (FNV-1a a 64 bit) è l'identità. */
+static void gltf_px_key(const unsigned char* px, int w, int h, char* out, size_t cap)
+{
+    unsigned long long x = 1469598103934665603ULL;
+    const size_t n = (size_t)w * (size_t)h * 4u;
+    for (size_t i = 0; i < n; i++) { x ^= px[i]; x *= 1099511628211ULL; }
+    snprintf(out, cap, "px:%016llx", x);
+}
+
 /* PNG -> RGBA8 (riga 0 in alto). NULL = non decodificabile (p.es. JPEG). */
 static unsigned char* gltf_decode_rgba(const unsigned char* data, size_t len,
                                        int* out_w, int* out_h)
@@ -858,25 +894,39 @@ static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m
                 return mfail(GMB_3D_E_SCHEMA,
                              "SCENE LOAD: il modello usa più di %d immagini (la scena ha %d slot texture)",
                              MESH_MAX_TEX, MESH_MAX_TEX);
-            const unsigned char* raw = NULL;
-            size_t raw_len = 0;
-            unsigned char* owned = NULL;
-            if (gltf_image_bytes(root, src, dir, &raw, &raw_len, &owned) != 0)
-            {   /* immagine non leggibile: il materiale resta senza texture, come
-                 * prima (il modello si carica lo stesso). */
-                untextured++;
-                continue;
+            mesh_tex* t = &m->texs[m->ntex];
+            memset(t, 0, sizeof(*t));
+            t->image = src;
+            /* P8/TEX-SHARE: se la chiave viene da un FILE, il banco dice subito se
+             * l'immagine c'è già: allora NON si decodifica e si usa quello slot. */
+            const int by_file = gltf_image_file_key(root, src, dir, t->key, sizeof(t->key));
+            if (by_file) t->slot = gmb_3d_scene_tex_find(t->key);
+            if (t->slot == 0)
+            {
+                const unsigned char* raw = NULL;
+                size_t raw_len = 0;
+                unsigned char* owned = NULL;
+                if (gltf_image_bytes(root, src, dir, &raw, &raw_len, &owned) != 0)
+                {   /* immagine non leggibile: il materiale resta senza texture, come
+                     * prima (il modello si carica lo stesso). */
+                    untextured++;
+                    continue;
+                }
+                int w = 0, h = 0;
+                unsigned char* rgba = gltf_decode_rgba(raw, raw_len, &w, &h);
+                free(owned);
+                if (rgba == NULL)
+                    return mfail(GMB_3D_E_SCHEMA,
+                                 "SCENE LOAD: texture del materiale %d non decodificabile (serve PNG)", i);
+                if (!by_file)
+                {
+                    /* Dentro il GLB: l'identità sono i pixel, decodificati per forza. */
+                    gltf_px_key(rgba, w, h, t->key, sizeof(t->key));
+                    t->slot = gmb_3d_scene_tex_find(t->key);
+                }
+                if (t->slot == 0) { t->px = rgba; t->w = w; t->h = h; }
+                else free(rgba);   /* già nel banco: la copia decodificata non serve */
             }
-            int w = 0, h = 0;
-            unsigned char* rgba = gltf_decode_rgba(raw, raw_len, &w, &h);
-            free(owned);
-            if (rgba == NULL)
-                return mfail(GMB_3D_E_SCHEMA,
-                             "SCENE LOAD: texture del materiale %d non decodificabile (serve PNG)", i);
-            m->texs[m->ntex].px = rgba;
-            m->texs[m->ntex].w = w;
-            m->texs[m->ntex].h = h;
-            m->texs[m->ntex].image = src;
             k = m->ntex++;
         }
         m->mat_tex[i] = (unsigned char)(k + 1);
@@ -897,6 +947,8 @@ static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m
         m->tex = m->texs[0].px;
         m->tex_w = m->texs[0].w;
         m->tex_h = m->texs[0].h;
+        m->tex_slot = m->texs[0].slot;
+        memcpy(m->tex_key, m->texs[0].key, sizeof(m->tex_key));
         m->texs[0].px = NULL;
         m->ntex = 0;
     }
@@ -1302,27 +1354,72 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
     memcpy(snap_min, o->bmin, sizeof(snap_min));
     memcpy(snap_max, o->bmax, sizeof(snap_max));
 
-    /* P8/GLTF-MULTI: ogni IMMAGINE del modello prende uno slot del banco, più uno
-     * alla palette se il modello mescola materiali con e senza texture. Il conto
-     * si fa PRIMA di accodare: o entrano tutte o la scena non cambia (lo stesso
-     * principio di tinta/texture di prima: niente modelli a metà). */
-    const int pal_slot = (snap_nvert == 0 && m->tex != NULL) ? 1 : 0;
-    const int need_slots = m->ntex + pal_slot;
+    /* P8/TEX-SHARE: il modello costa solo le immagini che il banco NON ha già
+     * (`slot` > 0 = condivisa con un altro LOAD o con SCENE TEXTURE) più uno slot
+     * per la palette. Il conto si fa PRIMA di toccare banco e scena: o entra tutto
+     * o non cambia niente. */
+    int new_tex = 0;
+    for (int i = 0; i < m->ntex; i++) if (m->texs[i].slot == 0) new_tex++;
+    const int pal_slot = (snap_nvert == 0 && m->tex != NULL && m->tex_slot == 0) ? 1 : 0;
+    const int need_slots = new_tex + pal_slot;
     if (need_slots > 0)
     {
         const int free_slots = gmb_3d_scene_texture_slots_free();
         if (free_slots < need_slots)
             return mfail(GMB_3D_E_ARG,
                          "SCENE LOAD: servono %d slot texture, %d liberi su 8 "
-                         "(SCENE TEXTURE e gli altri modelli li usano)",
+                         "(le immagini già in banco si condividono; SCENE TEXTURE e gli "
+                         "altri modelli occupano il resto)",
                          need_slots, free_slots);
+    }
+
+    /* Installazione PRIMA della geometria: se un'immagine non entra (memoria) si
+     * liberano gli slot appena presi e la scena resta com'era. */
+    int slot_of[MESH_MAX_TEX];
+    int installed[MESH_MAX_TEX];
+    int n_installed = 0;
+    int rc = 0;
+    for (int i = 0; i < m->ntex && rc == 0; i++)
+    {
+        slot_of[i] = m->texs[i].slot;
+        if (slot_of[i] > 0) continue;   /* già nel banco: decodifica e slot una volta sola */
+        const int slot = gmb_3d_scene_alloc_texture_slot();
+        if (slot <= 0
+            || gmb_3d_scene_set_slot_texture_key(slot, m->texs[i].px, m->texs[i].w,
+                                                 m->texs[i].h, m->texs[i].key) != GMB_3D_OK)
+        {
+            rc = GMB_3D_E_NOMEM;
+            break;
+        }
+        m->texs[i].px = NULL;   /* lo possiede il banco adesso */
+        slot_of[i] = slot;
+        installed[n_installed++] = slot;
+    }
+    int obj_slot = m->tex_slot;   /* texture dell'oggetto già condivisa, o 0 */
+    if (rc == 0 && snap_nvert == 0 && m->tex != NULL && m->tex_w > 0 && m->tex_h > 0)
+    {
+        const int slot = gmb_3d_scene_alloc_texture_slot();
+        if (slot <= 0
+            || gmb_3d_scene_set_slot_texture_key(slot, m->tex, m->tex_w, m->tex_h,
+                                                 m->tex_key) != GMB_3D_OK)
+            rc = GMB_3D_E_NOMEM;
+        else
+        {
+            m->tex = NULL;   /* lo possiede il banco adesso */
+            obj_slot = slot;
+            installed[n_installed++] = slot;
+        }
+    }
+    if (rc != 0)
+    {
+        for (int i = 0; i < n_installed; i++) gmb_3d_scene_release_texture_slot(installed[i]);
+        return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita per le texture (nessuna modifica)");
     }
 
     /* Si accoda nel CONTESTO dell'oggetto scelto: `g_scene.cur` non si tocca,
      * quindi un LOAD con `o` esplicito non sposta l'oggetto corrente del programma. */
     int prev_cur = g->cur;
     g->cur = oi;
-    int rc = 0;
     /* Normali solo se l'oggetto è vuoto o le ha già: un LOAD che si accoda a
      * geometria senza normali non deve fallire per "normali miste". */
     const int use_nrm = m->has_nrm && (snap_nvert == 0 || o->has_nrm);
@@ -1349,7 +1446,10 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
 
     if (rc != 0)
     {
-        /* Rollback: contatori e AABB esattamente come prima del LOAD. */
+        /* Rollback: contatori e AABB esattamente come prima del LOAD, e le texture
+         * installate da questo caricamento tornano libere (quelle condivise restano:
+         * non le ha messe lui). */
+        for (int i = 0; i < n_installed; i++) gmb_3d_scene_release_texture_slot(installed[i]);
         g->nv = snap_nv;
         g->nt = snap_nt;
         o->nvert = snap_nvert;
@@ -1361,43 +1461,21 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
     obj_aabb_rebuild(oi);
 
     /* P8/GLTF-MULTI: i triangoli portano ancora l'indice provvisorio 1..ntex del
-     * materiale; qui diventa il numero vero di slot del banco. Se la scena non
-     * avesse più posto (impossibile dopo il conto di sopra) lo slot resta 0 e
-     * vince la texture dell'oggetto. */
+     * materiale; qui diventa il numero vero di slot: installato sopra, oppure lo
+     * stesso slot condiviso con chi aveva già quell'immagine. */
     if (m->ntex > 0)
-    {
-        int slot_of[MESH_MAX_TEX];
-        for (int i = 0; i < m->ntex; i++)
-        {
-            slot_of[i] = 0;
-            const int slot = gmb_3d_scene_alloc_texture_slot();
-            if (slot > 0
-                && gmb_3d_scene_set_slot_texture(slot, m->texs[i].px, m->texs[i].w, m->texs[i].h) == GMB_3D_OK)
-            {
-                m->texs[i].px = NULL;   /* lo possiede il banco adesso */
-                slot_of[i] = slot;
-            }
-        }
         for (int t = 0; t < m->nt; t++)
         {
             const int k = g->tri_tex[snap_nt + t];
             g->tri_tex[snap_nt + t] = (k >= 1 && k <= m->ntex) ? (unsigned char)slot_of[k - 1] : 0u;
         }
-    }
 
     /* Materiale del modello: solo su un oggetto VUOTO, così un LOAD che si
      * accoda non cambia la tinta/texture della geometria già presente. */
     if (snap_nvert == 0)
     {
-        if (m->tex != NULL && m->tex_w > 0 && m->tex_h > 0)
-        {
-            int slot = gmb_3d_scene_alloc_texture_slot();
-            if (slot > 0 && gmb_3d_scene_set_slot_texture(slot, m->tex, m->tex_w, m->tex_h) == GMB_3D_OK)
-            {
-                m->tex = NULL;   /* lo possiede il banco adesso */
-                (void)gmb_3d_scene_obj_texture(oi, slot);
-            }
-        }
+        if (obj_slot > 0)
+            (void)gmb_3d_scene_obj_texture(oi, obj_slot);
         if (m->has_tint)
         {
             o->r = (unsigned char)(m->tint[0] * 255.0 + 0.5);
