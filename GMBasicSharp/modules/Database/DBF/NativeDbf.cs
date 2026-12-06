@@ -286,6 +286,7 @@ internal static class NativeDbf
     }
 
     internal static char FieldType(long h, int idx) => (char)CFieldType(h, idx);
+    internal static int FieldCount(long h) => CFieldCount(h);
 
     internal static string FieldsCsv(long h)
     {
