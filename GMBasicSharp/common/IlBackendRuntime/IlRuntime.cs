@@ -5895,7 +5895,14 @@ public static partial class IlRuntime
             var alias = args.Length >= 4 ? args[3]?.ToString() : null;
             var drv = DbDriverFor(alias);
             if (drv == null || retField.Length == 0 || searchField.Length == 0) return null;
-            /* Scan del driver: primo record in cui searchField == searchExpr. */
+            /* DBF: si usa il LOOKUP del MOTORE C, che restituisce il TESTO del campo (date
+             * "20260712", numerici invarianti, MEMO completo). La scansione tipizzata del
+             * driver rendeva i valori con la formattazione .NET (GbDate, cultura) e per i
+             * memo lunghi poteva superare il buffer del chiamante (ArgumentException
+             * "Destination is too short" su un campo M): divergenza con VM/C e C99. */
+            if (drv is Basic.Databases.Rdd.DbfDriver dbfLu && dbfLu.Engine is { } engLu)
+                return engLu.Lookup(retField, searchVal?.ToString() ?? "", searchField);
+            /* Altri driver: scan del driver, primo record con searchField == searchExpr. */
             try
             {
                 drv.GoTop();

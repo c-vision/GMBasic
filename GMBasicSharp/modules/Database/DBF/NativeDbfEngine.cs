@@ -193,6 +193,15 @@ public sealed class NativeDbfEngine : IDisposable
         Check(NativeDbf.IndexOn(_h, expression, indexPath, unique ? 1 : 0), "INDEX ON");
     }
 
+    /// <summary>LOOKUP: testo del campo `retField` nel primo record dove `searchField` è
+    /// uguale a `searchVal` (scan del motore C: date/numerici come li stampa il C, MEMO
+    /// completo). Stessa semantica di VM/C e C99.</summary>
+    public string Lookup(string retField, string searchVal, string searchField)
+    {
+        EnsureOpen();
+        return NativeDbf.Lookup(_h, retField, searchVal, searchField);
+    }
+
     /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>`: crea/sostituisce il TAG nel
     /// file compound (senza il nome del tag il motore rifiuta il file).</summary>
     public void IndexOnTag(string expression, string indexPath, bool unique, string tag)
