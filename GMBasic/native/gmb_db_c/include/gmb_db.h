@@ -267,6 +267,11 @@ GMB_DB_API int      gmb_db_isam_replication_recv(int64_t h, int port);
 GMB_DB_API int      gmb_db_dbf_follow_replication(int64_t h, const char* replLogPath, const char* checkpointPath);
 GMB_DB_API int      gmb_db_dbf_rlock(int64_t h);
 GMB_DB_API int      gmb_db_dbf_flock(int64_t h);
+/* Rilascio: UNLOCK (record) e UNLOCK ALL (record+file). Prima il motore sapeva solo acquisire. */
+GMB_DB_API int      gmb_db_dbf_unlock(int64_t h);
+GMB_DB_API int      gmb_db_dbf_unlock_all(int64_t h);
+/* Lunghezza fisica del file in byte (-1 su errore). */
+GMB_DB_API int64_t  gmb_db_dbf_file_length(int64_t h);
 GMB_DB_API int      gmb_db_dbf_begin_group_commit(int64_t h);
 GMB_DB_API int      gmb_db_dbf_end_group_commit(int64_t h);
 GMB_DB_API int      gmb_db_dbf_begin_transaction(int64_t h);

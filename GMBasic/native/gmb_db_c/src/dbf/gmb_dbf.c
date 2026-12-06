@@ -1209,6 +1209,32 @@ static int dbf_lock_slot(int64_t h)
 }
 int gmb_db_dbf_rlock(int64_t h) { int sl = dbf_lock_slot(h); if (sl < 0) return GMB_DB_ERR; g_dbf_locks[sl].rlock = 1; return GMB_DB_OK; }
 int gmb_db_dbf_flock(int64_t h) { int sl = dbf_lock_slot(h); if (sl < 0) return GMB_DB_ERR; g_dbf_locks[sl].flock = 1; return GMB_DB_OK; }
+/* Rilascio (UNLOCK / UNLOCK ALL): il motore sapeva SOLO acquisire (rlock/flock), quindi un
+ * programma che bloccava e rilasciava restava bloccato. Stessa tabella per-handle (§0bis). */
+int gmb_db_dbf_unlock(int64_t h)
+{
+    int sl = dbf_lock_slot(h);
+    if (sl < 0) return GMB_DB_ERR;
+    g_dbf_locks[sl].rlock = 0;
+    return GMB_DB_OK;
+}
+int gmb_db_dbf_unlock_all(int64_t h)
+{
+    int sl = dbf_lock_slot(h);
+    if (sl < 0) return GMB_DB_ERR;
+    g_dbf_locks[sl].rlock = 0;
+    g_dbf_locks[sl].flock = 0;
+    return GMB_DB_OK;
+}
+
+/* Lunghezza fisica del file (BYTES): il motore la conosce (DbfFile_GetFileLength), l'API DBF
+ * non la esponeva (il managed usava GetFileLength del proprio motore). */
+int64_t gmb_db_dbf_file_length(int64_t h)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine) return -1;
+    return DbfEngine_GetFileLength(hh->u.dbf.engine);
+}
 
 int gmb_db_dbf_begin_group_commit(int64_t h)
 {

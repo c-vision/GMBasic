@@ -4132,6 +4132,11 @@ int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* key
 
 /* Espressione chiave dell'ordine ATTIVO ("" se nessun ordine). Serve al driver C# per
  * INDEXKEY()/CurrentKey: l'espressione e' nell'header dell'indice, il motore la legge gia'. */
+int64_t DbfEngine_GetFileLength(DbfEngine* self)
+{
+    return (self && self->dbfFile) ? DbfFile_GetFileLength(self->dbfFile) : -1;
+}
+
 const char* DbfEngine_GetActiveKeyExpression(DbfEngine* self)
 {
     if (!self || self->activeOrder < 0 || self->activeOrder >= self->indexCount) return "";

@@ -1064,6 +1064,8 @@ int DbfEngine_AddIndexPath(DbfEngine* self, const char* indexPath); /* SET INDEX
 int DbfEngine_SetActiveOrderName(DbfEngine* self, const char* indexName); /* NULL/"" = ordine fisico */
 /* Espressione chiave dell'ordine attivo ("" se nessun ordine attivo). */
 const char* DbfEngine_GetActiveKeyExpression(DbfEngine* self);
+/* Lunghezza fisica del file (byte), -1 su errore. */
+int64_t DbfEngine_GetFileLength(DbfEngine* self);
 int DbfEngine_SetActiveOrderNumber(DbfEngine* self, int indexNumber); /* 1-based; 0 = fisico */
 int DbfEngine_GetActiveKeyLength(const DbfEngine* self);
 int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
