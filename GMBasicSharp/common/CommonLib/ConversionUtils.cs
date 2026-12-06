@@ -77,6 +77,9 @@ public static class ConversionUtils
         if (value is System.Collections.IDictionary errDict && errDict.Contains("__err__"))
             return "ERR "
                  + Convert.ToString(errDict["Number"], CultureInfo.InvariantCulture)
+                 + (errDict["LineNumber"] is { } _el
+                      && Convert.ToDouble(_el, CultureInfo.InvariantCulture) > 0
+                      ? " (riga " + Convert.ToString(_el, CultureInfo.InvariantCulture) + ")" : "")
                  + ": " + (errDict["Description"]?.ToString() ?? "");
 
         switch (value)

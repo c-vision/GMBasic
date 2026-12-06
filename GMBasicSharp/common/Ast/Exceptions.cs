@@ -135,7 +135,9 @@ public sealed record ErrInstance(int Number, string Description, int LineNumber,
     /// ("ErrInstance { Number = 200, … }") mentre PCode/VM-C stampavano le coppie del dict e
     /// C99Native `0`: tre rese diverse dello stesso oggetto. Per i log una riga sola è la forma
     /// utile (e confrontabile).</summary>
-    public override string ToString() => "ERR " + Number + ": " + Description;
+    public override string ToString() =>
+        LineNumber > 0 ? "ERR " + Number + " (riga " + LineNumber + "): " + Description
+                       : "ERR " + Number + ": " + Description;
 }
 
     /// <summary>

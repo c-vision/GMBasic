@@ -3314,8 +3314,13 @@ static int vm_format_err_object(char* buf, size_t cap, gmb_stack_entry_t e)
     d = *((gmb_obj_shared_val_t*)e.ref)->dict;
     if (!gmb_dict_contains_key_ci(d, "__err__")) return 0;
     desc = gmb_dict_get_str(d, "Description");
-    snprintf(buf, cap, "ERR %lld: %s", (long long)gmb_dict_get_or_nan(d, "Number"),
-             desc.data ? desc.data : "");
+    {
+        gmb_double_t ln = gmb_dict_get_or_nan(d, "LineNumber");
+        if (ln > 0) snprintf(buf, cap, "ERR %lld (riga %lld): %s", (long long)gmb_dict_get_or_nan(d, "Number"),
+                             (long long)ln, desc.data ? desc.data : "");
+        else snprintf(buf, cap, "ERR %lld: %s", (long long)gmb_dict_get_or_nan(d, "Number"),
+                      desc.data ? desc.data : "");
+    }
     return 1;
 }
 

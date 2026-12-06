@@ -801,9 +801,10 @@ const char* gmb_err_source_line_text(void) { return gmb_src_line_text(g_err_line
  * Unica forma su IL/PCode/VM-C/C99 (vedi ErrInstance.ToString lato managed). */
 gmb_string_t gmb_err_canonical_str(void)
 {
-    char buf[512];
-    snprintf(buf, sizeof buf, "ERR %d: %s", g_err_number,
-             (g_err_description && *g_err_description) ? g_err_description : "");
+    char buf[640];
+    const char* desc = (g_err_description && *g_err_description) ? g_err_description : "";
+    if (g_err_line > 0) snprintf(buf, sizeof buf, "ERR %d (riga %ld): %s", g_err_number, g_err_line, desc);
+    else                snprintf(buf, sizeof buf, "ERR %d: %s", g_err_number, desc);
     return gmb_string_alloc(buf);
 }
 
@@ -923,6 +924,10 @@ static void gmb_raise_error_impl(int number, const char* description, long line,
      * deve riportare il testo dell'errore, non una stringa vuota (parità IL/PCode, dove
      * BasicException.GetDefaultMessage fa la stessa cosa). */
     if (description == NULL || *description == 0) description = gmb_err_default_message(number);
+    /* Riga NON passata (es. raise da un helper del runtime come gmb_json_parse_or_fail):
+     * si usa la riga CORRENTE del trace, che l'emitter aggiorna a ogni statement. Prima
+     * restava 0 e `ERR.LineNumber`/il messaggio fatale dicevano "line 0". */
+    if (line <= 0 && gmb_trace_n > 0) line = gmb_trace_stack[gmb_trace_n - 1].line;
     g_err_number = number;
     snprintf(g_err_desc_buf, sizeof g_err_desc_buf, "%s", description ? description : "");
     g_err_description = g_err_desc_buf;

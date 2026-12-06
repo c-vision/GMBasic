@@ -540,7 +540,11 @@ internal sealed partial class PCodeProcessor
             /* OGGETTO ERR: resa canonica "ERR <n>: <desc>" (identica a IL/VM-C/C99Native).
              * Il marcatore "__err__" lo mette SetErrGlobal. */
             System.Collections.IDictionary errDict when errDict.Contains("__err__") =>
-                "ERR " + FormatPrintValueCompact(errDict["Number"])?.Trim() + ": " + (errDict["Description"]?.ToString() ?? ""),
+                "ERR " + FormatPrintValueCompact(errDict["Number"])?.Trim()
+                + (errDict["LineNumber"] is { } _el
+                     && Convert.ToDouble(_el, System.Globalization.CultureInfo.InvariantCulture) > 0
+                     ? " (riga " + Convert.ToString(_el, System.Globalization.CultureInfo.InvariantCulture) + ")" : "")
+                + ": " + (errDict["Description"]?.ToString() ?? ""),
             System.Collections.IDictionary dictVal => "[" + string.Join(", ", dictVal.Cast<object>().Select(x => {
                 if (x is System.Collections.DictionaryEntry de4) return "[" + (de4.Key?.ToString() ?? "") + ", " + FormatPrintValueCompact(de4.Value) + "]";
                 if (x is System.Collections.Generic.KeyValuePair<object, object?> kvp) return "[" + (kvp.Key?.ToString() ?? "") + ", " + FormatPrintValueCompact(kvp.Value) + "]";
