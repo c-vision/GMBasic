@@ -40541,7 +40541,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_DOM("#include \"tool_registry.h\"\n");
     INC_DOM("#include \"gmb_codegen.h\"\n");
     INC_CORE("#include \"gmb_graph.h\"\n");
-    INC_DOM("#include \"gmb_db.h\"\n");
+    INC_CORE("#include \"gmb_db.h\"\n");
     INC_DOM("#include \"gmb_ml.h\"\n");
     INC_DOM("#include \"gmb_torch.h\"\n");
     /* MODEL COMPILER LLM: `LLM MODEL CONVERT` è un builtin INLINE (llmmodelio_model_convert),
