@@ -894,6 +894,11 @@ int MdxTagIndex_Delete(MdxTagIndex* self, const uint8_t* keyBytes, int keyLen, i
 const char* MdxTagIndex_get_Name(const MdxTagIndex* self);
 const char* MdxTagIndex_GetKeyExpressionString(const MdxTagIndex* self);
 int MdxTagIndex_get_KeyLength(const MdxTagIndex* self);
+/* Navigazione ordinata (GO TOP/BOTTOM/SKIP) sul tag. */
+int MdxTagIndex_get_EntryCount(MdxTagIndex* self);
+int MdxTagIndex_get_RecnoAt(MdxTagIndex* self, int index);
+int MdxTagIndex_GetFirstRecordNumber(MdxTagIndex* self);
+int MdxTagIndex_GetLastRecordNumber(MdxTagIndex* self);
 int MdxCompound_SelfCheck(void);
 
 /* C#: Basic.DBF.CdxFormat / CdxCompound / CdxTagIndex */
@@ -943,6 +948,10 @@ int CdxTagIndex_Delete(CdxTagIndex* self, const uint8_t* keyBytes, int keyLen, i
 const char* CdxTagIndex_get_Name(const CdxTagIndex* self);
 const char* CdxTagIndex_GetKeyExpressionString(const CdxTagIndex* self);
 int CdxTagIndex_get_KeyLength(const CdxTagIndex* self);
+int CdxTagIndex_get_EntryCount(CdxTagIndex* self);
+int CdxTagIndex_get_RecnoAt(CdxTagIndex* self, int index);
+int CdxTagIndex_GetFirstRecordNumber(CdxTagIndex* self);
+int CdxTagIndex_GetLastRecordNumber(CdxTagIndex* self);
 int CdxCompound_SelfCheck(void);
 
 int CdxCompact_MaxKeysPerLeaf(int keyLength);

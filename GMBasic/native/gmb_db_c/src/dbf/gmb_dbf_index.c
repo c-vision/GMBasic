@@ -11,7 +11,8 @@ static int field_index(gmb_dbf_t* d, const char* name)
     return -1;
 }
 
-int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, int unique)
+static int dbf_index_on_impl(int64_t h, const char* field, const char* index_path, int unique,
+                             const char* tag)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     int fi, keyLen;
@@ -81,7 +82,8 @@ int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, in
             return GMB_DB_ERR;
         }
     }
-    if (DbfEngine_IndexOn(e, index_path, expr, keyLen, unique, NULL, NULL, NULL) != GMB_DB_OK)
+    if (DbfEngine_IndexOn(e, index_path, expr, keyLen, unique,
+                          (tag && *tag) ? tag : NULL, NULL, NULL) != GMB_DB_OK)
         return GMB_DB_ERR;
     hh->u.dbf.index_count = DbfEngine_GetIndexCount(e);
     hh->u.dbf.active_order = hh->u.dbf.index_count;
@@ -92,6 +94,21 @@ int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, in
     }
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
+}
+
+int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, int unique)
+{
+    return dbf_index_on_impl(h, field, index_path, unique, NULL);
+}
+
+/* `INDEX ON <key> TAG <nome> OF <file.mdx|file.cdx>`: stessa creazione, con il TAG. Il
+ * motore C lo supportava (DbfEngine_IndexOn con tagName) ma l'ABI non lo passava: senza,
+ * i file compound non si creavano (MdxTagIndex_CreateOrReplace richiede il tag). */
+int gmb_db_dbf_index_on_tag(int64_t h, const char* field, const char* index_path, int unique,
+                            const char* tag)
+{
+    if (!tag || !*tag) return GMB_DB_ERR;
+    return dbf_index_on_impl(h, field, index_path, unique, tag);
 }
 
 /* Apre un file indice ESISTENTE (.ntx/.cdx/...) e lo aggiunge all'area — `SET INDEX TO`
@@ -181,12 +198,18 @@ int gmb_db_dbf_set_order_by_name(int64_t h, const char* name)
                 stem[sl] = 0;
             }
         }
+        {
+            /* I TAG di un compound (.mdx/.cdx) si cercano per NOME TAG, non per file:
+             * `SET ORDER TO "BY_SHAPE"` / `CLOSE INDEX "BY_SHAPE"`. */
+            const IndexHandle* ih = DbfEngine_GetIndex(hh->u.dbf.engine, i);
+            const char* hname = ih ? IndexHandle_get_Name(ih) : NULL;
         if ((p && strcasecmp(name, p) == 0) || strcasecmp(name, base) == 0
-            || strcasecmp(name, stem) == 0) {
+            || strcasecmp(name, stem) == 0 || (hname && strcasecmp(name, hname) == 0)) {
             if (DbfEngine_SetActiveOrderNumber(hh->u.dbf.engine, i + 1) != GMB_DB_OK) return GMB_DB_ERR;
             hh->u.dbf.active_order = i + 1;
             gmb_dbf_sync(hh);
             return GMB_DB_OK;
+        }
         }
     }
     gmb_db_set_err("index not found");
@@ -274,8 +297,14 @@ int gmb_db_dbf_close_index(int64_t h, const char* name)
                 stem[sl] = 0;
             }
         }
+        {
+            /* I TAG di un compound (.mdx/.cdx) si cercano per NOME TAG, non per file:
+             * `SET ORDER TO "BY_SHAPE"` / `CLOSE INDEX "BY_SHAPE"`. */
+            const IndexHandle* ih = DbfEngine_GetIndex(hh->u.dbf.engine, i);
+            const char* hname = ih ? IndexHandle_get_Name(ih) : NULL;
         if ((p && strcasecmp(name, p) == 0) || strcasecmp(name, base) == 0
-            || strcasecmp(name, stem) == 0) { slot = i; break; }
+            || strcasecmp(name, stem) == 0 || (hname && strcasecmp(name, hname) == 0)) { slot = i; break; }
+        }
     }
     if (slot < 0) return GMB_DB_NOTFOUND;
     {

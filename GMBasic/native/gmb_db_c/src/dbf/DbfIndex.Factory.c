@@ -176,6 +176,8 @@ int IndexHandle_GetFirstRecordNumber(IndexHandle* self)
     if (!self) return 0;
     switch (self->Kind) {
     case IndexHandleKind_Ndx: return NdxFile_GetFirstRecordNumber(self->Ndx);
+    case IndexHandleKind_MdxTag: return MdxTagIndex_GetFirstRecordNumber(self->Mdx);
+    case IndexHandleKind_CdxTag: return CdxTagIndex_GetFirstRecordNumber(self->Cdx);
     case IndexHandleKind_ClipperNtx: return ClipperNtxFile_GetFirstRecordNumber(self->Clipper);
     case IndexHandleKind_ClipperNtxWritable: return ClipperNtxWritable_GetFirstRecordNumber(self->ClipperW);
     default: return 0;
@@ -229,6 +231,8 @@ int IndexHandle_GetLastRecordNumber(IndexHandle* self)
     if (!self) return 0;
     switch (self->Kind) {
     case IndexHandleKind_Ndx: return NdxFile_GetLastRecordNumber(self->Ndx);
+    case IndexHandleKind_MdxTag: return MdxTagIndex_GetLastRecordNumber(self->Mdx);
+    case IndexHandleKind_CdxTag: return CdxTagIndex_GetLastRecordNumber(self->Cdx);
     case IndexHandleKind_ClipperNtx: return ClipperNtxFile_GetLastRecordNumber(self->Clipper);
     case IndexHandleKind_ClipperNtxWritable: return ClipperNtxWritable_GetLastRecordNumber(self->ClipperW);
     default: return 0;
@@ -240,6 +244,8 @@ int IndexHandle_GetEntryCount(IndexHandle* self)
     if (!self) return 0;
     switch (self->Kind) {
     case IndexHandleKind_Ndx: return NdxFile_get_EntryCount(self->Ndx);
+    case IndexHandleKind_MdxTag: return MdxTagIndex_get_EntryCount(self->Mdx);
+    case IndexHandleKind_CdxTag: return CdxTagIndex_get_EntryCount(self->Cdx);
     case IndexHandleKind_ClipperNtxWritable: return ClipperNtxWritable_get_EntryCount(self->ClipperW);
     default: return 0;
     }
@@ -250,6 +256,8 @@ int IndexHandle_GetRecnoAt(IndexHandle* self, int index)
     if (!self) return 0;
     switch (self->Kind) {
     case IndexHandleKind_Ndx: return NdxFile_get_RecnoAt(self->Ndx, index);
+    case IndexHandleKind_MdxTag: return MdxTagIndex_get_RecnoAt(self->Mdx, index);
+    case IndexHandleKind_CdxTag: return CdxTagIndex_get_RecnoAt(self->Cdx, index);
     case IndexHandleKind_ClipperNtxWritable: return ClipperNtxWritable_get_RecnoAt(self->ClipperW, index);
     default: return 0;
     }

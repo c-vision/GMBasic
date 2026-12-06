@@ -1707,11 +1707,19 @@ static int mdx_build_ndx_pages(
     int maxPages,
     int* nOut)
 {
-    char tmp[] = "native/gmb_db_c/build/mdxpg_XXXXXX";
+    /* Il file temporaneo va nella TEMP del sistema: prima era un percorso RELATIVO
+     * ("native/gmb_db_c/build/mdxpg_XXXXXX"), quindi creare un TAG MDX funzionava solo se
+     * la CWD conteneva quella cartella — dalla cartella di un programma utente falliva
+     * sempre (e nessuna gamba lo segnalava: INDEX ... TAG restava senza indice). */
+    char tmp[1024];
+    char* tdir = gmb_path_temp_dir();
     FILE* fs;
     int fd, got = 0;
     uint8_t buf[NdxFormat_BlockSize];
     *nOut = 0;
+    if (!tdir) return GMB_DB_ERR;
+    snprintf(tmp, sizeof(tmp), "%smdxpg_XXXXXX", tdir);
+    free(tdir);
     fd = mkstemp(tmp);
     if (fd < 0) return GMB_DB_ERR;
     close(fd);
@@ -2059,6 +2067,38 @@ int MdxTagIndex_Seek(MdxTagIndex* self, const uint8_t* keyBytes, int keyLen, int
         rec = (soft && idx < self->nEntries) ? self->Entries[idx].Recno : -1;
     if (self->LockInited) pthread_mutex_unlock(&self->Lock);
     return rec;
+}
+
+/* Navigazione per ORDINE (GO TOP/BOTTOM/SKIP) sui TAG: il motore teneva le entry ordinate
+ * in memoria ma l'IndexHandle non sapeva leggerle (solo SEEK era cablato), quindi con un
+ * tag attivo GO TOP restava sul record fisico 1. */
+int MdxTagIndex_get_EntryCount(MdxTagIndex* self)
+{
+    int n;
+    if (!self) return 0;
+    if (self->LockInited) pthread_mutex_lock(&self->Lock);
+    if (self->nEntries == 0) mdx_load_entries(self);
+    n = self->nEntries;
+    if (self->LockInited) pthread_mutex_unlock(&self->Lock);
+    return n;
+}
+
+int MdxTagIndex_get_RecnoAt(MdxTagIndex* self, int index)
+{
+    int rec = 0;
+    if (!self || index < 0) return 0;
+    if (self->LockInited) pthread_mutex_lock(&self->Lock);
+    if (self->nEntries == 0) mdx_load_entries(self);
+    if (index < self->nEntries) rec = self->Entries[index].Recno;
+    if (self->LockInited) pthread_mutex_unlock(&self->Lock);
+    return rec;
+}
+
+int MdxTagIndex_GetFirstRecordNumber(MdxTagIndex* self) { return MdxTagIndex_get_RecnoAt(self, 0); }
+
+int MdxTagIndex_GetLastRecordNumber(MdxTagIndex* self)
+{
+    return MdxTagIndex_get_RecnoAt(self, MdxTagIndex_get_EntryCount(self) - 1);
 }
 
 int MdxTagIndex_Insert(MdxTagIndex* self, const uint8_t* keyBytes, int keyLen, int recno)
@@ -3177,6 +3217,35 @@ int CdxTagIndex_Seek(CdxTagIndex* self, const uint8_t* keyBytes, int keyLen, int
         rec = (soft && idx < self->nEntries) ? self->Entries[idx].Recno : -1;
     if (self->LockInited) pthread_mutex_unlock(&self->Lock);
     return rec;
+}
+
+int CdxTagIndex_get_EntryCount(CdxTagIndex* self)
+{
+    int n;
+    if (!self) return 0;
+    if (self->LockInited) pthread_mutex_lock(&self->Lock);
+    if (self->nEntries == 0) cdx_load_entries(self);
+    n = self->nEntries;
+    if (self->LockInited) pthread_mutex_unlock(&self->Lock);
+    return n;
+}
+
+int CdxTagIndex_get_RecnoAt(CdxTagIndex* self, int index)
+{
+    int rec = 0;
+    if (!self || index < 0) return 0;
+    if (self->LockInited) pthread_mutex_lock(&self->Lock);
+    if (self->nEntries == 0) cdx_load_entries(self);
+    if (index < self->nEntries) rec = self->Entries[index].Recno;
+    if (self->LockInited) pthread_mutex_unlock(&self->Lock);
+    return rec;
+}
+
+int CdxTagIndex_GetFirstRecordNumber(CdxTagIndex* self) { return CdxTagIndex_get_RecnoAt(self, 0); }
+
+int CdxTagIndex_GetLastRecordNumber(CdxTagIndex* self)
+{
+    return CdxTagIndex_get_RecnoAt(self, CdxTagIndex_get_EntryCount(self) - 1);
 }
 
 void CdxTagIndex_EnablePageCache(CdxTagIndex* self)
