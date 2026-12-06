@@ -9007,7 +9007,10 @@ void gmb_bf_446(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, 
                 const char* retField = (argc >= 1 && args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)args[0].ref)->data : "";
                 const char* searchVal = (argc >= 2 && args[1].type == 2 && args[1].ref && args[1].ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)args[1].ref)->data : "";
                 const char* searchField = (argc >= 3 && args[2].type == 2 && args[2].ref && args[2].ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)args[2].ref)->data : "";
-                char luOut[256];
+                /* 256 troncava i campi MEMO (un memo dBASE III di 524 byte arrivava a 255):
+                 * il valore c'e' ma il LOOKUP VM/C lo tagliava. Buffer ampio come il runtime
+                 * (i memo oltre 4096 restano troncati: limite dichiarato). */
+                char luOut[4096];
                 luOut[0] = 0;
                 rdd_select_area(args, argc);
                 /* gmb_rdd_locate ritorna 1 = TROVATO (non 0): è così che si posiziona sul

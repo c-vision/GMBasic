@@ -26,7 +26,7 @@ IF NOT IO.DIREXISTS(g_work) THEN MKDIR g_work
 140 DBF SET DEFAULT TO cWork
 
 150 COPY cGolden83 TO g_work + "/dbase_83.dbf"
-160 COPY "../Fixtures/Dbf/readonly/dbase3-memo/dbase_83.dbt" TO "dbase_83.dbt"
+160 COPY "../Fixtures/Dbf/readonly/dbase3-memo/dbase_83.dbt" TO g_work + "/dbase_83.dbt"
 
 170 DBF USE g_work + "/dbase_83.dbf" EXCLUSIVE ALIAS D83
 180 nBefore = DBF.LASTREC()
@@ -42,7 +42,7 @@ IF NOT IO.DIREXISTS(g_work) THEN MKDIR g_work
 270 DBF CLOSE
 
 280 COPY cGolden8b TO g_work + "/dbase_8b.dbf"
-290 COPY "../Fixtures/Dbf/readonly/dbase4-memo/dbase_8b.dbt" TO "dbase_8b.dbt"
+290 COPY "../Fixtures/Dbf/readonly/dbase4-memo/dbase_8b.dbt" TO g_work + "/dbase_8b.dbt"
 
 300 DBF USE g_work + "/dbase_8b.dbf" EXCLUSIVE ALIAS D84
 310 DBF GO TOP

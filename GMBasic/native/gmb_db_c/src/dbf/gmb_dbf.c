@@ -389,13 +389,17 @@ int gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap)
         df.Type = (uint8_t)f->type;
         df.Length = f->length;
         df.DecimalCount = f->decimals;
-        if (DbfFieldParser_Parse(&df, rec + 1 + f->offset, (int)f->length, NULL, buf, cap) != GMB_DB_OK)
+        /* Il file MEMO (.dbt/.fpt) va passato al parser: con NULL un campo M si legge
+         * sempre vuoto, su TUTTE le gambe (dBase III/IV/FoxPro). */
+        if (DbfFieldParser_Parse(&df, rec + 1 + f->offset, (int)f->length,
+                                 DbfEngine_get_MemoFile(hh->u.dbf.engine), buf, cap) != GMB_DB_OK)
             return GMB_DB_ERR;
     }
     return GMB_DB_OK;
 }
 
-static void dbf_write_field_bytes(unsigned char* dest, const gmb_dbf_field_t* f, const char* value)
+static void dbf_write_field_bytes(unsigned char* dest, const gmb_dbf_field_t* f, const char* value,
+                                 MemoFile* memo)
 {
     /* §0bis — CODIFICA tramite il WRITER CANONICO (DbfFieldWriter_Write): unica fonte di
      * verità testo→byte. NON copiare il testo grezzo: i tipi BINARI (CURRENCY 'Y', INTEGER,
@@ -406,7 +410,7 @@ static void dbf_write_field_bytes(unsigned char* dest, const gmb_dbf_field_t* f,
     df.Type = (uint8_t)f->type;
     df.Length = f->length;
     df.DecimalCount = f->decimals;
-    DbfFieldWriter_Write(dest, (int)f->length, &df, value ? value : "", NULL);
+    DbfFieldWriter_Write(dest, (int)f->length, &df, value ? value : "", memo);
 }
 
 /* Riempe `rec` (payload del record) dai valori CSV nell'ORDINE dello schema. Usato da
@@ -419,7 +423,7 @@ static int dbf_build_record(gmb_handle_t* hh, const char* values_csv, unsigned c
     memset(rec, ' ', (size_t)payload);
     for (i = 0; i < hh->u.dbf.field_count; i++)
         dbf_write_field_bytes(rec + hh->u.dbf.fields[i].offset, &hh->u.dbf.fields[i],
-                              i < nv ? vals[i] : "");
+                              i < nv ? vals[i] : "", DbfEngine_get_MemoFile(hh->u.dbf.engine));
     return payload;
 }
 
