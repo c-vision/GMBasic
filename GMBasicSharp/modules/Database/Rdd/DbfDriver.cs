@@ -109,6 +109,11 @@ public class DbfDriver : BaseDriver
     public override void Open(DbOpenInfo info)
     {
         _engine = new NativeDbfEngine(info.FileName, info.Alias);
+        // `USE ... INDEX a, b`: gli indici esistenti si aprono con l'area (era il ctor del
+        // motore gestito a farlo; ora lo fa il C, che rende controllante l'ultimo aperto).
+        if (info.IndexPaths is { Length: > 0 })
+            foreach (var ip in info.IndexPaths)
+                try { _engine.OpenIndexFile(ip); } catch { }
         _alias = info.Alias;
         _fileName = info.FileName;
         _isOpen = true;

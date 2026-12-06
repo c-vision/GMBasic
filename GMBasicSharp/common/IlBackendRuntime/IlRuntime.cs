@@ -3848,6 +3848,11 @@ public static partial class IlRuntime
     {
         alias = UnquoteAlias(alias);
         path = ResolveDbPath(path);
+        // Anche gli indici di `USE ... INDEX` passano dalla stessa risoluzione (SET DEFAULT,
+        // cartella programma, SET PATH): relativi alla CWD resterebbero invisibili.
+        if (indexPaths is { Length: > 0 })
+            for (var i = 0; i < indexPaths.Length; i++)
+                if (indexPaths[i] is string ip && ip.Length > 0) indexPaths[i] = ResolveDbPath(ip);
         var handle = Current.Database.DbfUse(path, indexPaths, locking, unsafeFlag, alias, typeId, typeName);
         var key = alias ?? "dbf";
         _dbfHandles[key] = handle;

@@ -49,6 +49,38 @@ public sealed class DbfNativeEngineTests
     }
 
     [Fact]
+    public void DriverOpen_ConIndexPaths_ApreOrdineControllante()
+    {
+        var path = NativeDb.Tmp("useidx.dbf");
+        var ntx = NativeDb.Tmp("useidx.ntx");
+        NativeDbfEngine.CreateFile(path, "NAME:C:10,AGE:N:4:0");
+        using (var e = new NativeDbfEngine(path))
+        {
+            e.AppendRecord(new Dictionary<string, object?> { ["NAME"] = "CAROL", ["AGE"] = 40 });
+            e.AppendRecord(new Dictionary<string, object?> { ["NAME"] = "ALICE", ["AGE"] = 30 });
+            e.AppendRecord(new Dictionary<string, object?> { ["NAME"] = "BOB", ["AGE"] = 20 });
+            e.IndexOn("NAME", ntx, false);
+        }
+
+        // `USE ... INDEX <file>`: DbOpenInfo porta gli indici e DbfDriver.Open li apre sul
+        // motore C. Senza, SET ORDER/SEEK sull'indice non trovavano l'ordine.
+        var drv = new Basic.Databases.Rdd.DbfDriver();
+        drv.Open(new Basic.Databases.Rdd.DbOpenInfo
+        {
+            FileName = path,
+            Alias = "IDX",
+            IndexPaths = new[] { ntx },
+        });
+        try
+        {
+            Assert.Equal(1, drv.CurrentKeyNo());
+            Assert.True(drv.Seek(new Basic.Databases.Rdd.DbSeekInfo { Key = "BOB" }));
+            Assert.Equal(3, drv.RecNo);
+        }
+        finally { drv.Close(); }
+    }
+
+    [Fact]
     public void ExportDbf_DaIsam_ProduceUnDbfLeggibileDalMotoreC()
     {
         var isdb = NativeDb.Tmp("export_src.isdb");

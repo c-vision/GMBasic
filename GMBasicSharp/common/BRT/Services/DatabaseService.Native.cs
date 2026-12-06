@@ -88,12 +88,18 @@ public sealed partial class DatabaseService
         return area;
     }
 
-    private IDatabaseDriver OpenDriver(string path, string alias, string driverKind)
+    private IDatabaseDriver OpenDriver(string path, string alias, string driverKind,
+        string[]? indexPaths = null)
     {
         var driver = DriverRegistry.Create(driverKind);
         if (driver is null)
             throw new NotSupportedException($"Driver '{driverKind}' non disponibile (registrati: DBF, ISAM, SPEED).");
-        driver.Open(new DbOpenInfo { FileName = path, Alias = alias });
+        driver.Open(new DbOpenInfo
+        {
+            FileName = path,
+            Alias = alias,
+            IndexPaths = indexPaths ?? System.Array.Empty<string>(),
+        });
         return driver;
     }
 
@@ -491,7 +497,12 @@ public sealed partial class DatabaseService
                            DriverRegistry.AvailableDrivers.Contains(typeName, StringComparer.OrdinalIgnoreCase))
             ? typeName
             : DriverRegistry.FindForExtension(path) ?? _session.DefaultDriver;
-        var drv = OpenDriver(path, alias ?? driverKind, driverKind);
+        // `USE ... INDEX a, b`: il driver DBF apre gli indici esistenti (gli altri li ignorano).
+        var idx = indexPaths?
+            .Select(p => p?.ToString() ?? "")
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .ToArray() ?? System.Array.Empty<string>();
+        var drv = OpenDriver(path, alias ?? driverKind, driverKind, idx);
         var handle = NextHandle;
         AllocateAreaFor(handle, drv, alias ?? driverKind);
         return handle;
