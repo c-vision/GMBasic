@@ -3980,6 +3980,27 @@ uint32_t DbfEngine_GetTotalRecordCount(const DbfEngine* self)
     return DbfFile_get_Header(self->dbfFile)->NumberOfRecords;
 }
 
+/* Chiave da RECNO(): `INDEX ON RECNO()` / `STR(RECNO())`, anche qualificate (`DBF.RECNO()`).
+ * Il motore gestito la supportava su PCode tramite un key provider dedicato; il produttore
+ * canonico C la rifiutava ("unknown index field") e l'indice by_recno del sample
+ * DbfIndexNtxNdx non veniva creato. Il confronto ignora spazi e maiuscole. */
+int DbfEngine_IsRecnoKeyExpression(const char* expr)
+{
+    char buf[128];
+    int i, n = 0;
+    if (!expr) return 0;
+    for (i = 0; expr[i] && n < (int)sizeof(buf) - 1; i++) {
+        unsigned char c = (unsigned char)expr[i];
+        if (c == ' ' || c == '\t') continue;
+        buf[n++] = (char)toupper(c);
+    }
+    buf[n] = 0;
+    /* Basta che l'espressione CONTENGA una chiamata RECNO(): il linker puo' riscriverla
+     * qualificata (`STRINGS.Str(DBF.RECNO())`), ed e' la stessa regola che usava il PCode
+     * (`keyExprStr.Contains("RECNO()")`) per instradare l'indice sul numero di record. */
+    return strstr(buf, "RECNO()") != NULL;
+}
+
 static int eng_extract_field_key(DbfEngine* self, int recno, const char* fieldName,
                                  uint8_t* keyOut, int keyCap, int* keyLen)
 {
@@ -3995,6 +4016,18 @@ static int eng_extract_field_key(DbfEngine* self, int recno, const char* fieldNa
 
     if (keyLen) *keyLen = 0;
     if (!self || !fieldName || !keyOut || keyCap <= 0) return GMB_DB_ARG;
+    /* RECNO() come chiave: numero del record in testo, allineato a sinistra e paddato a
+     * spazi (stessa forma di NormalizeSingleKeyBytes(int) del motore gestito). */
+    if (DbfEngine_IsRecnoKeyExpression(fieldName)) {
+        char num[32];
+        int n = snprintf(num, sizeof(num), "%d", recno);
+        if (n < 0) return GMB_DB_ERR;
+        if (n > keyCap) n = keyCap;
+        memset(keyOut, ' ', (size_t)keyCap);
+        memcpy(keyOut, num, (size_t)n);
+        if (keyLen) *keyLen = keyCap;
+        return GMB_DB_OK;
+    }
     hdr = DbfFile_get_Header(self->dbfFile);
     recLen = hdr->RecordLength;
     fields = DbfFile_get_Fields(self->dbfFile, &nFields);

@@ -57,7 +57,11 @@ int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, in
          * non veniva creato (SET ORDER su quel nome falliva → TOTAL/SEEK sbagliati). */
         const char* p = expr;
         keyLen = 0;
-        while (*p) {
+        /* RECNO()/STR(RECNO()): chiave = numero del record (50 byte, come il vecchio
+         * key provider del PCode); non c'e' un campo da misurare. */
+        if (DbfEngine_IsRecnoKeyExpression(expr))
+            keyLen = 50;
+        else while (*p) {
             const char* q = strchr(p, '+');
             size_t tl = q ? (size_t)(q - p) : strlen(p);
             char tok[64];
@@ -165,8 +169,20 @@ int gmb_db_dbf_set_order_by_name(int64_t h, const char* name)
         if (!base || !*base) continue;
         snprintf(stem, sizeof(stem), "%s", base);
         sl = strlen(stem);
-        if (sl > 4 && strcasecmp(stem + sl - 4, ".ntx") == 0) stem[sl - 4] = 0;
-        if (strcasecmp(name, base) == 0 || strcasecmp(name, stem) == 0) {
+        /* Il nome puo' arrivare come path completo, basename, basename con estensione o
+         * SOLO stem. Prima si toglieva solo ".ntx": `SET ORDER TO "<stem>"` su un .ndx/.cdx
+         * non trovava l'indice (il P-Code non prova le varianti, il servizio IL si') e
+         * l'ordine restava quello precedente in silenzio (§ sample DbfIndexNtxNdx). */
+        {
+            const char* dot = strrchr(stem, '.');
+            if (dot && (strcasecmp(dot, ".ntx") == 0 || strcasecmp(dot, ".ndx") == 0
+                        || strcasecmp(dot, ".cdx") == 0 || strcasecmp(dot, ".mdx") == 0)) {
+                sl = (size_t)(dot - stem);
+                stem[sl] = 0;
+            }
+        }
+        if ((p && strcasecmp(name, p) == 0) || strcasecmp(name, base) == 0
+            || strcasecmp(name, stem) == 0) {
             if (DbfEngine_SetActiveOrderNumber(hh->u.dbf.engine, i + 1) != GMB_DB_OK) return GMB_DB_ERR;
             hh->u.dbf.active_order = i + 1;
             gmb_dbf_sync(hh);
@@ -246,8 +262,20 @@ int gmb_db_dbf_close_index(int64_t h, const char* name)
         if (!base || !*base) continue;
         snprintf(stem, sizeof(stem), "%s", base);
         sl = strlen(stem);
-        if (sl > 4 && strcasecmp(stem + sl - 4, ".ntx") == 0) stem[sl - 4] = 0;
-        if (strcasecmp(name, base) == 0 || strcasecmp(name, stem) == 0) { slot = i; break; }
+        /* Il nome puo' arrivare come path completo, basename, basename con estensione o
+         * SOLO stem. Prima si toglieva solo ".ntx": `SET ORDER TO "<stem>"` su un .ndx/.cdx
+         * non trovava l'indice (il P-Code non prova le varianti, il servizio IL si') e
+         * l'ordine restava quello precedente in silenzio (§ sample DbfIndexNtxNdx). */
+        {
+            const char* dot = strrchr(stem, '.');
+            if (dot && (strcasecmp(dot, ".ntx") == 0 || strcasecmp(dot, ".ndx") == 0
+                        || strcasecmp(dot, ".cdx") == 0 || strcasecmp(dot, ".mdx") == 0)) {
+                sl = (size_t)(dot - stem);
+                stem[sl] = 0;
+            }
+        }
+        if ((p && strcasecmp(name, p) == 0) || strcasecmp(name, base) == 0
+            || strcasecmp(name, stem) == 0) { slot = i; break; }
     }
     if (slot < 0) return GMB_DB_NOTFOUND;
     {

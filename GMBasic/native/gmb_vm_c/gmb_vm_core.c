@@ -7709,6 +7709,16 @@ static void vm_sys_db(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
                     else snprintf(isamSeekKey, sizeof isamSeekKey, "%g", dv);
                     sarg = isamSeekKey;
                 }
+                else if (code == GMB_SYS_DBF_SEEK) {
+                    /* Chiave SEEK NUMERICA per il DBF (`DBF SEEK 3`): gmb_db_dbf_seek vuole la
+                     * stringa della chiave; con un numero sarg restava "" → soft-seek della
+                     * chiave VUOTA → primo record (recno 1, FOUND true). Stessa normalizzazione
+                     * dell'ISAM: interi senza decimali, altrimenti %g. */
+                    double dv = e.num;
+                    if (dv == (double)(long long)dv) snprintf(isamSeekKey, sizeof isamSeekKey, "%lld", (long long)dv);
+                    else snprintf(isamSeekKey, sizeof isamSeekKey, "%g", dv);
+                    sarg = isamSeekKey;
+                }
                 else iarg = (int64_t)e.num;
             }
         }

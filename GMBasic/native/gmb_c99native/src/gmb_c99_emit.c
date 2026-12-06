@@ -32375,6 +32375,36 @@ static void dom_expr_text_ex(const gmb_expr_t* e, char* out, int cap, int keep_q
         default: break;
     }
 }
+/* Testo dell'espressione chiave di INDEX ON: come dom_expr_text, ma per le CHIAMATE emette
+ * anche gli argomenti (`STR(RECNO())`, non solo "STR"). Il produttore di chiavi del motore C
+ * riconosce RECNO() solo se la chiamata e' nel testo: senza, `INDEX ON STR(DBF.RECNO())`
+ * passava "STR" e l'indice non veniva creato (C99/VM-C). */
+static void dom_keyexpr_text(const gmb_expr_t* e, char* out, int cap) {
+    int i;
+    if (!e || cap <= 0) return;
+    if (e->kind == GMB_EXPR_CALL) {
+        const char* v = e->var ? e->var : "";
+        const char* dot = strrchr(v, '.');
+        dom_txt_cat(out, cap, dot ? dot + 1 : v);
+        dom_txt_cat(out, cap, "(");
+        for (i = 0; i < e->nargs; i++) {
+            if (i > 0) dom_txt_cat(out, cap, ",");
+            dom_keyexpr_text(e->args ? e->args[i] : NULL, out, cap);
+        }
+        dom_txt_cat(out, cap, ")");
+        return;
+    }
+    if (e->kind == GMB_EXPR_BINARY && e->op && e->op[0]) {
+        dom_keyexpr_text(e->left, out, cap);
+        dom_txt_cat(out, cap, " ");
+        dom_txt_cat(out, cap, e->op);
+        dom_txt_cat(out, cap, " ");
+        dom_keyexpr_text(e->right, out, cap);
+        return;
+    }
+    dom_expr_text(e, out, cap);
+}
+
 static void dom_strlit_escaped(char* out, int cap, const char* s) {
     int o = 0;
     for (; s && *s && o < cap - 2; s++) { if (*s == '"' || *s == '\\') out[o++] = '\\'; out[o++] = *s; }
@@ -33701,15 +33731,19 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         /* DBF INDEX ON <key> TO <file> | TAG <name> OF <file> — parità emitter C# DbfIndexOnStmt
          * (gmb_db_dbf_index_on(h, "key", file, 0)). Prima si cercava solo "OF": per la forma
          * single-file `TO "x.ntx"` il file restava NULL → path vuoto → indice mai creato. */
-        const char* key = (na >= 2) ? dom_ident(a[1]) : NULL;
+        const char* key = NULL;
         char kbuf[512];
+        if (na >= 2 && a[1] && a[1]->kind == GMB_EXPR_VAR) {
+            const char* id = dom_ident(a[1]);
+            if (id && id[0]) key = id;
+        }
         if (!key && na >= 2 && a[1]) {
-            /* Chiave COMPOSTA (`INDEX ON Citta + Nome`): il nodo è un'espressione, non un
-             * identificatore. Si passa il TESTO dell'espressione (il produttore di chiavi
-             * canonico splitta su '+'). Prima `dom_ident` dava NULL → key "" → indice non
-             * creato → SET ORDER/SEEK/TOTAL sbagliati. */
+            /* Chiave COMPOSTA (`INDEX ON Citta + Nome`) o CHIAMATA (`INDEX ON STR(RECNO())`):
+             * si passa il TESTO dell'espressione con gli argomenti delle call (dom_keyexpr_text).
+             * Prima `dom_ident` su una CALL restituiva il solo nome ("STR") → indice mai
+             * creato; e la variante dom_expr_text troncava comunque le chiamate. */
             char raw[512]; raw[0] = 0;
-            dom_expr_text(a[1], raw, (int)sizeof(raw));
+            dom_keyexpr_text(a[1], raw, (int)sizeof(raw));
             dom_strlit_escaped(kbuf, (int)sizeof(kbuf), raw);
             key = kbuf;
         }

@@ -1081,6 +1081,8 @@ int DbfEngine_SetActiveOrderNumber(DbfEngine* self, int indexNumber); /* 1-based
  * attivo si torna al primo rimasto (o al fisico). RDD CLOSE INDEX / CloseIndexFile. */
 int DbfEngine_CloseIndexName(DbfEngine* self, const char* name);
 int DbfEngine_GetActiveKeyLength(const DbfEngine* self);
+/* True se l'espressione chiave e' RECNO()/STR(RECNO()) (anche qualificata DBF.). */
+int DbfEngine_IsRecnoKeyExpression(const char* expr);
 int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
                       int keyLength, int isUnique, const char* tagName,
                       DbfEngineKeyProducer keyProducer, void* keyProducerCtx);
