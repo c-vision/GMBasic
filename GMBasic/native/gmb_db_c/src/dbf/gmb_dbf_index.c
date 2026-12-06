@@ -102,6 +102,19 @@ int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
     return GMB_DB_OK;
 }
 
+/* Espressione chiave dell'ordine attivo ("" se nessuno): INDEXKEY()/CurrentKey del driver. */
+int gmb_db_dbf_index_key_expression(int64_t h, char* buf, int cap)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    const char* e;
+    if (!buf || cap <= 0) return GMB_DB_ERR;
+    buf[0] = 0;
+    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
+    e = DbfEngine_GetActiveKeyExpression(hh->u.dbf.engine);
+    if (e && *e) snprintf(buf, (size_t)cap, "%s", e);
+    return GMB_DB_OK;
+}
+
 /* Ordine attivo (0 = nessuno, 1 = primario, 2+i = secondaria i). */
 int gmb_db_dbf_get_order(int64_t h)
 {

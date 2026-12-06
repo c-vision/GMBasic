@@ -1062,6 +1062,8 @@ int DbfEngine_GetIndexCount(const DbfEngine* self);
 const IndexHandle* DbfEngine_GetIndex(const DbfEngine* self, int i); /* 0-based; NULL se fuori */
 int DbfEngine_AddIndexPath(DbfEngine* self, const char* indexPath); /* SET INDEX: CreateHandles append */
 int DbfEngine_SetActiveOrderName(DbfEngine* self, const char* indexName); /* NULL/"" = ordine fisico */
+/* Espressione chiave dell'ordine attivo ("" se nessun ordine attivo). */
+const char* DbfEngine_GetActiveKeyExpression(DbfEngine* self);
 int DbfEngine_SetActiveOrderNumber(DbfEngine* self, int indexNumber); /* 1-based; 0 = fisico */
 int DbfEngine_GetActiveKeyLength(const DbfEngine* self);
 int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
