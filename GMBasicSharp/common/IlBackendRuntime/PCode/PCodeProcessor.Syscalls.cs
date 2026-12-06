@@ -3264,6 +3264,12 @@ internal sealed partial class PCodeProcessor
                 var indexPaths = new List<string>();
                 for (int ii = 0; ii < idxCount; ii++)
                     indexPaths.Add(task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "");
+                // Lo stack li restituisce al CONTRARIO dell'ordine sorgente (vedi
+                // VisitDbfUseStatement: push nell'ordine, count in cima): senza Reverse
+                // l'ultimo della lista aperta era il PRIMO della USE, quindi il controllante
+                // era sbagliato e SET ORDER TO "<primo>" risolveva l'altro indice
+                // (§ sample DbfIndexNtxNdx: by_name dava il recno dell'indice by_recno).
+                indexPaths.Reverse();
                 var isUnsafe = PopNum(task) != 0;
                 var locking = (int)PopNum(task);
                 var fileName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
