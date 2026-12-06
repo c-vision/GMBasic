@@ -105,6 +105,12 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_field_type", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CFieldType(long h, int idx);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_field_length", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CFieldLength(long h, int idx);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_field_decimals", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CFieldDecimals(long h, int idx);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_fields", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CFieldsCsv(long h, byte[] buf, int cap);
 
@@ -287,6 +293,8 @@ internal static class NativeDbf
 
     internal static char FieldType(long h, int idx) => (char)CFieldType(h, idx);
     internal static int FieldCount(long h) => CFieldCount(h);
+    internal static int FieldLength(long h, int idx) => CFieldLength(h, idx);
+    internal static int FieldDecimals(long h, int idx) => CFieldDecimals(h, idx);
 
     internal static string FieldsCsv(long h)
     {

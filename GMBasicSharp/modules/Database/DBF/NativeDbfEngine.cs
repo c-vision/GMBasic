@@ -60,6 +60,20 @@ public sealed class NativeDbfEngine : IDisposable
     }
 
     public int FieldCount() { EnsureOpen(); return NativeDbf.FieldCount(_h); }
+
+    /// <summary>Schema letto dal FILE (nome, tipo, lunghezza, decimali). Serve al driver per
+    /// JOIN (file destinazione con la stessa struttura) e per il sidecar dello schema: i dati
+    /// li possiede il motore C, qui non si ri-parsa l'header.</summary>
+    public IReadOnlyList<(string Name, char Type, int Length, int Decimals)> GetFields()
+    {
+        EnsureOpen();
+        var n = NativeDbf.FieldCount(_h);
+        var list = new List<(string, char, int, int)>(n);
+        for (var i = 0; i < n; i++)
+            list.Add((NativeDbf.FieldName(_h, i), NativeDbf.FieldType(_h, i),
+                      NativeDbf.FieldLength(_h, i), NativeDbf.FieldDecimals(_h, i)));
+        return list;
+    }
     public int RecordSize() { EnsureOpen(); return NativeDbf.RecordSize(_h); }
 
     // ── Navigazione e stato ──────────────────────────────────────────────────
