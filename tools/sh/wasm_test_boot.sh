@@ -23,12 +23,29 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 
 ORACLE=1
 PREOPENS=()
+# UI del profilo (F12 passo B): `headless` (default, il `.wasm` importa SOLO
+# wasi_snapshot_preview1) oppure `canvas` (aggiunge gli import `gmbui.*`, presenti solo se il
+# glue JS del browser li fornisce). La modalita' NON cambia l'output del programma: cambia il
+# canale di presentazione, che e' fuori dall'oracolo stdout.
+UI_MODE=headless
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-oracle) ORACLE=0; shift ;;
     --preopen)
       [ "$#" -ge 2 ] || { echo "wasm_test_boot: --preopen vuole <guest>=<host>" >&2; exit 2; }
       PREOPENS+=("$2"); shift 2 ;;
+    --ui|--ui=*)
+      if [ "$1" = --ui ]; then
+        [ "$#" -ge 2 ] || { echo "wasm_test_boot: --ui vuole 'headless' o 'canvas'" >&2; exit 2; }
+        UI_MODE="$2"; shift 2
+      else
+        UI_MODE="${1#--ui=}"; shift
+      fi
+      case "$UI_MODE" in
+        headless|canvas) ;;
+        *) echo "wasm_test_boot: --ui vuole 'headless' o 'canvas', ricevuto '$UI_MODE'" >&2; exit 2 ;;
+      esac
+      ;;
     *) break ;;
   esac
 done
@@ -162,11 +179,12 @@ EOF
 # archiviato da un'esecuzione precedente nasconderebbe l'aggiunta (o l'assenza) degli oggetti
 # LLM e il link userebbe uno stato vecchio.
 if [ ! -f "$WD/rt/libgmb_runtime_wasm.a" ] || [ ! -f "$WD/rt/llm.status" ] \
-   || [ "$(cat "$WD/rt/obj/.tp.status" 2>/dev/null)" != "$TP_NOW" ]; then
-  bash tools/sh/wasm_probe.sh runtime-lib "$WD/rt" > "$WD/rt.log" 2>&1
+   || [ "$(cat "$WD/rt/obj/.tp.status" 2>/dev/null)" != "$TP_NOW" ] \
+   || [ "$(cat "$WD/rt/obj/.ui.status" 2>/dev/null)" != "$UI_MODE" ]; then
+  bash tools/sh/wasm_probe.sh runtime-lib "$WD/rt" --ui "$UI_MODE" > "$WD/rt.log" 2>&1
 fi
 [ -f "$WD/rt/libgmb_runtime_wasm.a" ] || { echo "runtime wasm non compilato (vedi $WD/rt.log)" >&2; exit 3; }
-echo "[3/5] runtime wasm ok$( [ -f "$WD/rt/libgmb_llm_wasm.a" ] && echo " + LLM (model compiler)" )"
+echo "[3/5] runtime wasm ok (ui=$UI_MODE)$( [ -f "$WD/rt/libgmb_llm_wasm.a" ] && echo " + LLM (model compiler)" )"
 
 # ── 3b) motore DB (DBF/ISAM/LEDGER/SPEED) per wasm ──────────────────────────────────────────
 # `gmb_db_c` NON e' nel runtime (`gmb_runtime_c` non lo include: il confine e' del target
@@ -364,7 +382,13 @@ for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do PRE_ARGS+=(--preopen "$_p"); done
 # e' un avviso legittimo del profilo headless e non deve trasformare un test corretto in
 # DIVERSO. `RAW` resta la somma dei due flussi: serve ai riconoscimenti fail-loud sotto,
 # che cercano il testo d'errore del runtime (stderr).
-node "$ROOT/tools/sh/wasm_run.mjs" ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} > "$WD/prog.stdout" 2> "$WD/prog.stderr"
+# F12 passo B: in modalita' `canvas` il present del browser non esiste fuori dal browser, e
+# `wasm_run.mjs` fornisce un `gmbui` FINTO che conta i frame e (con `--canvas-log`) stampa una
+# riga su STDERR (`[canvas] present WxH sum=…`). Su stdout non cambia nulla: l'oracolo resta
+# l'output del programma.
+UI_ARGS=()
+[ "$UI_MODE" = canvas ] && UI_ARGS=(--canvas-log)
+node "$ROOT/tools/sh/wasm_run.mjs" ${UI_ARGS[@]+"${UI_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} > "$WD/prog.stdout" 2> "$WD/prog.stderr"
 RC=$?
 RAW="$(cat "$WD/prog.stdout" "$WD/prog.stderr")"
 GOT=$(grep -v "Warning\|trace-warn" "$WD/prog.stdout" \
