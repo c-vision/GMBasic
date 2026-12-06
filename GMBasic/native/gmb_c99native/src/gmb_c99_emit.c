@@ -33003,9 +33003,36 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 emit_str_operand(c, a[0]);
                 sb_printf(&c->out, ".data, \"%s\"); (void)gmb_db_set_current_dbf(_dh); }\n", defs);
             } else {
-                sb_put(&c->out, "(void)gmb_db_dbf_open(");
-                emit_str_operand(c, a[0]);
-                sb_put(&c->out, ".data);\n");
+                /* Clausola `INDEX a, b`: gli indici esistenti vanno APERTI dopo l'open (il motore
+                 * C non li riceve dal path). Prima venivano scartati: `USE ... INDEX` su C99
+                 * lasciava l'area senza ordini e SET ORDER/SEEK fallivano in silenzio
+                 * (§ sample DbfIndexNtxNdx). L'ultimo aperto diventa controllante (parità IL). */
+                int idx_pos = -1;
+                for (i = 0; i + 1 < na; i++) {
+                    const char* w = dom_ident(a[i]);
+                    if (w && strcasecmp(w, "INDEX") == 0) { idx_pos = i + 1; break; }
+                }
+                if (idx_pos > 0) {
+                    sb_put(&c->out, "{ int64_t _uh = gmb_db_dbf_open(");
+                    emit_str_operand(c, a[0]);
+                    sb_put(&c->out, ".data); ");
+                    for (i = idx_pos; i < na; i++) {
+                        const char* w = dom_ident(a[i]);
+                        if (w && (strcasecmp(w, "ALIAS") == 0 || strcasecmp(w, "AS") == 0
+                                  || strcasecmp(w, "EXCLUSIVE") == 0 || strcasecmp(w, "SHARED") == 0
+                                  || strcasecmp(w, "UNSAFE") == 0 || strcasecmp(w, "NEW") == 0))
+                            break;
+                        if (w && strcmp(w, ",") == 0) continue;
+                        sb_put(&c->out, "if (_uh > 0) (void)gmb_db_dbf_open_index(_uh, (");
+                        emit_str_operand(c, a[i]);
+                        sb_put(&c->out, ").data); ");
+                    }
+                    sb_put(&c->out, "(void)gmb_db_set_current_dbf(_uh); }\n");
+                } else {
+                    sb_put(&c->out, "(void)gmb_db_dbf_open(");
+                    emit_str_operand(c, a[0]);
+                    sb_put(&c->out, ".data);\n");
+                }
             }
         }
         /* clausola ALIAS <nome> (o AS <T>): l'alias va registrato sull'area appena aperta,

@@ -2934,6 +2934,29 @@ static int gmb_sys_GMB_SYS_DBF_USE(gmb_vm_t* vm, gmb_task_t* task, int code, int
     }
     gmb_db_set_current_dbf(h > 0 ? h : 0);
 
+    /* `USE ... INDEX a, b`: apre gli indici esistenti sull'area (l'ultimo aperto è
+     * controllante, come su IL). Layout dello stack: raw[0]=path, 1=locking, 2=unsafe,
+     * 3..3+idxCount-1 = path degli indici nell'ORDINE SORGENTE, poi count/alias/typeName/
+     * fieldCount. Prima venivano scartati: SET ORDER/SEEK su quegli indici fallivano in
+     * silenzio e la navigazione restava in ordine fisico (§ sample DbfIndexNtxNdx). */
+    {
+        int idxCount = 0, j;
+        if (n - 5 - 5 * fc >= 0 && raw[n - 5 - 5 * fc].type == 1)
+            idxCount = (int)raw[n - 5 - 5 * fc].num;
+        if (idxCount < 0) idxCount = 0;
+        if (idxCount > 64) idxCount = 64;
+        for (j = 0; j < idxCount && h > 0; j++) {
+            char ip[1024] = "";
+            if (3 + j >= n || raw[3 + j].type != 2) continue;
+            vm_entry_str(raw[3 + j], ip, (int)sizeof(ip));
+            if (!ip[0]) continue;
+            {
+                char* rpi = gmb_path_resolve_db(ip);
+                (void)gmb_db_dbf_open_index(h, rpi);
+                free(rpi);
+            }
+        }
+    }
     if (h > 0 && aliasb[0]) {
         int found = 0, j;
         (void)gmb_db_dbf_set_alias(h, aliasb);
