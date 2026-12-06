@@ -1,3 +1,6 @@
+// DBF gestito in dismissione (vedi [Obsolete] su DbfEngine): questo file lo usa ancora
+// finche' non e' cablato NativeDbfEngine; il pragma tiene pulito il build.
+#pragma warning disable CS0618
 // FILE: IlBackendRuntime/PCode/PCodeProcessor.Helpers.Handler.cs
 // PARTIAL — dominio HELPERS/HANDLER: spawn task HTTP handler, dispatch eventi/audio/clip.
 // Migrato da PCodeProcessor.Helpers.Ws.cs (2026-08-30 — split, file <= 1200 righe).

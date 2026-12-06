@@ -1,3 +1,6 @@
+// DBF gestito in dismissione (vedi [Obsolete] su DbfEngine): questo file lo usa ancora
+// finche' non e' cablato NativeDbfEngine; il pragma tiene pulito il build.
+#pragma warning disable CS0618
 // FILE: Basic.Runtime.Services.DatabaseService.Native.cs
 // Partial NATIVA di DatabaseService: driver su file DBF / ISAM / SPEED / Ledger, sopra i
 // motori C# di modules/Database (Basic.Databases.Rdd.*) e, per il LEDGER, sopra il MOTORE C
