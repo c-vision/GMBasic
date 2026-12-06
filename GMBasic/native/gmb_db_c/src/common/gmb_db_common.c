@@ -45,6 +45,21 @@ int64_t gmb_db_alloc(int kind)
             return i;
         }
     }
+    /* WRAP: la numerazione resta monotona finché ci sono slot liberi SOPRA il cursore, ma
+     * quando il cursore arriva in fondo agli slot CHIUSI si riparte dall'inizio. Senza questo,
+     * un processo lungo (REPL, suite di test, IL/PCode che ora usano gli handle C) esauriva la
+     * tabella dopo 63 allocazioni TOTALI e ogni apertura successiva falliva con "handle table
+     * full" anche se tutte le aree erano state chiuse. */
+    for (i = 1; i < g_next && i < GMB_DB_MAX_HANDLES; i++)
+    {
+        if (g_handles[i].kind == GMB_H_FREE)
+        {
+            memset(&g_handles[i], 0, sizeof(g_handles[i]));
+            g_handles[i].kind = kind;
+            g_next = i + 1;
+            return i;
+        }
+    }
     gmb_db_set_err("handle table full");
     return -1;
 }
