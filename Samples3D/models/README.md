@@ -20,6 +20,9 @@ Il drago è CC0: il credito è gradito ma non obbligatorio.
 ## Note
 
 - I file sono quelli scaricati dalle pagine sorgente, senza modifiche.
+- Sono asset **richiesti**: il sample non ha più personaggi di riserva. Se un GLB manca o non
+  si carica, `SCENE LOAD` ferma il programma con l'errore del motore (e il gate degli asset
+  segnala il riferimento mancante prima ancora di eseguire).
 - Le texture-foto `Samples3D/sky-sunset.png` e `Samples3D/terrain-grass.png` **non** sono
   versionate (provenienza non dichiarata): se mancano, il sample usa i due fallback versionati
   `Samples3D/sky-fallback.png` e `Samples3D/grass-fallback.png` (gradiente tramonto 64x160 e

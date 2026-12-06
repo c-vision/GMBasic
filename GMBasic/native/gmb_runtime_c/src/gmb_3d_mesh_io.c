@@ -335,15 +335,10 @@ static double jnum_at(gmb_val_t arr, int i)
     return gmb_val_to_double(gmb_val_index(arr, gmb_make_val_int((gmb_int_t)i)));
 }
 
-static int parse_gmbscene(const char* text, mesh_data* m)
+/* Documento `gmb-3d` già parsato dal chiamante: `format`, `version`, `kind` e gli
+ * array `vertices`/`tris`. La radice resta del chiamante. */
+static int parse_gmbscene(gmb_val_t root, mesh_data* m)
 {
-    gmb_val_t root = gmb_json_parse(text);
-    if (root.kind != GMB_TYPE_OBJECT)
-    {
-        gmb_val_release(root);
-        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: documento JSON non valido (oggetto atteso)");
-    }
-
     gmb_val_t fv = gmb_val_dict_get(root, "format");
     const char* format = fv.kind == GMB_TYPE_STRING ? fv.v_string.data : "";
     gmb_val_t kv = gmb_val_dict_get(root, "kind");
@@ -403,7 +398,6 @@ static int parse_gmbscene(const char* text, mesh_data* m)
         }
     }
 
-    gmb_val_release(root);
     return rc;
 }
 
@@ -1112,6 +1106,26 @@ static int parse_gltf_doc(gmb_val_t root, const char* path,
     return rc;
 }
 
+/* Radice GIÀ parsata: UN solo parse per file, che sia `.gltf`, GLB o `gmbscene`.
+ * Il tipo si riconosce dal contenuto: `asset`/`accessors` = glTF 2.0, altrimenti
+ * documento `gmb-3d` (così un gmbscene malformato riceve il messaggio di
+ * parse_gmbscene). La radice resta del chiamante, che la rilascia. */
+static int parse_json_root(gmb_val_t root, const char* path,
+                           const unsigned char* bin, size_t bin_len, mesh_data* m)
+{
+    if (root.kind != GMB_TYPE_OBJECT)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: documento JSON non valido (oggetto atteso)");
+
+    gmb_val_t asset = gmb_val_dict_get(root, "asset");
+    gmb_val_t acc = gmb_val_dict_get(root, "accessors");
+    if (asset.kind != GMB_TYPE_OBJECT && gmb_val_length(acc) == 0)
+        return parse_gmbscene(root, m);
+
+    int rc = parse_gltf_doc(root, path, bin, bin_len, m);
+    gltf_bufs_free();
+    return rc;
+}
+
 static int parse_glb(const unsigned char* buf, size_t len, const char* path, mesh_data* m)
 {
     if (len < 12) return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: GLB troncato (header)");
@@ -1144,30 +1158,8 @@ static int parse_glb(const unsigned char* buf, size_t len, const char* path, mes
 
     gmb_val_t root = gmb_json_parse(text);
     free(text);
-    if (root.kind != GMB_TYPE_OBJECT)
-    {
-        gmb_val_release(root);
-        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: GLB con JSON non valido");
-    }
-
-    int rc = parse_gltf_doc(root, path, bin, bin_len, m);
+    int rc = parse_json_root(root, path, bin, bin_len, m);
     gmb_val_release(root);
-    gltf_bufs_free();
-    return rc;
-}
-
-/* .gltf: JSON con buffer in `data:` base64 o file affiancati (come cgltf). */
-static int parse_gltf_json(const char* text, const char* path, mesh_data* m)
-{
-    gmb_val_t root = gmb_json_parse(text);
-    if (root.kind != GMB_TYPE_OBJECT)
-    {
-        gmb_val_release(root);
-        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: glTF JSON non valido (oggetto atteso)");
-    }
-    int rc = parse_gltf_doc(root, path, NULL, 0, m);
-    gmb_val_release(root);
-    gltf_bufs_free();
     return rc;
 }
 
@@ -1306,20 +1298,12 @@ int64_t gmb_scene_load_obj(const char* path, int64_t obj)
             }
             memcpy(text, buf, len);
             text[len] = '\0';
-            /* Due JSON diversi: documento gmb-3d (format/kind) o glTF 2.0.
-             * GlTF si riconosce da asset/accessors, così un gmbscene malformato
-             * riceve ancora il messaggio di parse_gmbscene. */
-            gmb_val_t probe = gmb_json_parse(text);
-            int is_gltf = 0;
-            if (probe.kind == GMB_TYPE_OBJECT)
-            {
-                gmb_val_t asset = gmb_val_dict_get(probe, "asset");
-                gmb_val_t acc = gmb_val_dict_get(probe, "accessors");
-                is_gltf = (asset.kind == GMB_TYPE_OBJECT) || (gmb_val_length(acc) > 0);
-            }
-            gmb_val_release(probe);
-            rc = is_gltf ? parse_gltf_json(text, path, &m) : parse_gmbscene(text, &m);
+            /* Un solo parse: parse_json_root sceglie fra gmb-3d e glTF dallo
+             * `asset`/`accessors` del documento, non dall'estensione. */
+            gmb_val_t root = gmb_json_parse(text);
             free(text);
+            rc = parse_json_root(root, path, NULL, 0, &m);
+            gmb_val_release(root);
         }
         else
         {
