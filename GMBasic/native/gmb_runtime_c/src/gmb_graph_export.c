@@ -374,7 +374,11 @@ char* gmb_graph_brain_query(const char* brain, const char* op, const char* arg1,
     }
     char path[2048];
     sb_graph_path(brain, path, sizeof(path));
-    if (access(path, F_OK) != 0) {
+    /* `path[0]` NON è ridondante: su wasm32-wasi `access("")` ritorna 0 (li' la syscall non
+     * rifiuta il percorso vuoto come fa POSIX), quindi la sola `access` lascerebbe passare il
+     * caso "cervello non risolto" e `fopen("")` produrrebbe "graph JSON non valido" al posto
+     * di "brain '...' non disponibile come graph" (divergenza wasm vs IL/PCode/VM-C/C99). */
+    if (path[0] == '\0' || access(path, F_OK) != 0) {
         if (strcasecmp(op, "ISVALID") == 0 || strcasecmp(op, "HASCYCLE") == 0) return strdup("0");
         /* Parità IL/PCode (GraphMultiQuery.cs): messaggio identico, con le virgolette
          * singole escapate come \u0027 (stile System.Text.Json) → EXPECT dei gen_GRAPH_*.

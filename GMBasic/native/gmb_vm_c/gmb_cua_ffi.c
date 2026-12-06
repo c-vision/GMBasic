@@ -16,7 +16,6 @@
  * alla chiamata successiva. Lunghezza illimitata (realloc), non un tetto fisso.
  */
 #include "gmb_cua_runtime.h"
-#include "gmb_compress.h"   /* ARCHIVE: ZIP/UNZIP store-format (gmb_compress.c) */
 #include "gmb_grep.h"       /* GREP: motore di ricerca (gmb_grep.c) */
 #include "gmb_ffi_tls.h"    /* buffer per-thread degli adattatori (definizione unica) */
 
@@ -191,18 +190,10 @@ const char* ofx_grep_files_i(const char* pattern, const char* path, int64_t idx)
     return cua_ret_cstr(a[idx].data ? a[idx].data : "");
 }
 
-/* ---- ARCHIVE (ZIP/UNZIP): motore C gmb_compress.c, gia' in libgmb_bsp ----
- * `gmb_zip_files_semicolon` accetta la lista di sorgenti separata da ';' (stessa forma
- * della superficie storica). Convenzione C: 0 = OK, -1 = errore; la superficie BASIC
- * ritorna BIT (-1 = TRUE), come il builtin e come la versione managed. */
-double ofx_archive_zip(const char* sources, const char* dest)
-{
-    return gmb_zip_files_semicolon(sources ? sources : "", dest ? dest : "") == 0 ? -1.0 : 0.0;
-}
-double ofx_archive_unzip(const char* archive, const char* dir)
-{
-    return gmb_unzip_files(archive ? archive : "", dir ? dir : "") == 0 ? -1.0 : 0.0;
-}
+/* ---- ARCHIVE: trasferito in gmb_archive_ffi.c ------------------------------
+ * Gli adattatori `ofx_archive_*` stanno in un file proprio: dipendono solo da
+ * gmb_compress.c, e isolarli permette al profilo wasm (che non compila questo file,
+ * perché trascina CUA/grep) di avere comunque ZIP/UNZIP. Stesso target `gmb_bsp`. */
 
 /* ---- TOOL / AGENT (motore canonico = C: gmb_cua_runtime.c) ---- */
 const char* ofx_tool_search(const char* query)

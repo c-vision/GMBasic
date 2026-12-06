@@ -606,6 +606,8 @@ void gmb_raise_error(int number, const char* description, long line);
 void gmb_raise_user_error(gmb_val_t value, int number, const char* description, long line);
 gmb_val_t gmb_err_take_value(void);
 int gmb_err_has_value(void);
+/* ERR come stringa canonica "ERR <n>: <desc>" (PRINT ERR / STR(ERR) / CSTR(ERR)). */
+gmb_string_t gmb_err_canonical_str(void);
 /* 1 se `v` è un oggetto il cui type_name coincide con `name` (case-insensitive). Usato da
  * `CATCH e AS <Classe>`: il dispatch per ereditarietà è espanso a compile-time dall'emitter
  * (una chiamata per ogni classe che eredita il tipo della clausola). */

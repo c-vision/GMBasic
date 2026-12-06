@@ -622,7 +622,9 @@ char* gmb_graph_query_multi(const char* query, const char* brains_csv)
     int any = 0;
     for (int i = 0; i < nbrains; i++) {
         char path[2048]; sb_graph_path(names[i], path, sizeof(path));
-        if (access(path, F_OK) != 0) continue;
+        /* Stessa guardia del punto unico (`gmb_graph_brain_query`): percorso vuoto = cervello
+         * non risolto; su wasm `access("")` ritorna 0 e senza `path[0]` si aprirebbe "". */
+        if (path[0] == '\0' || access(path, F_OK) != 0) continue;
         FILE* f = fopen(path, "rb"); if (!f) continue;
         char* js = (char*)malloc(1 << 20); if (!js) { fclose(f); continue; }
         size_t n = fread(js, 1, (1 << 20) - 1, f); js[n] = '\0'; fclose(f);
