@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GMBASIC · wasm32-wasi nel browser</title>
+    <!--
+      index.html — esegue nel browser un modulo wasm32-wasi prodotto da
+      `gmb_c99native_run.sh --rid wasm32-wasi` (o da `wasm_test_boot.sh`).
+
+      PERCHÉ ESISTE. Il profilo wasm di GMBASIC importa SOLO wasi_snapshot_preview1:
+      non serve Emscripten, non serve un runtime JS di terze parti, non servono
+      thread né SharedArrayBuffer. Bastano lo shim `wasi_min.mjs` e un VFS in
+      memoria (`vfs.mjs`), che sono gli stessi validati da `selftest.mjs`.
+
+      COME SI USA. Aprire questa pagina da un server statico (`serve.mjs`):
+      i moduli ES non si caricano da `file://`.
+    -->
+    <style>
+      :root {
+        --bg: #0d0f11;
+        --panel: #15181c;
+        --panel-2: #1b1f24;
+        --line: #262c33;
+        --ink: #e8e6e1;
+        --ink-dim: #8b949e;
+        --accent: #d9a441;
+        --ok: #5ec77a;
+        --bad: #e06c5a;
+        --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: var(--sans);
+        font-size: 14px;
+        line-height: 1.5;
+        display: flex;
+        flex-direction: column;
+      }
+      header {
+        padding: 18px 22px 14px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+      header h1 {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      header .sub { color: var(--ink-dim); font-size: 12.5px; }
+      header .sub code { font-family: var(--mono); color: var(--accent); }
+
+      main {
+        flex: 1;
+        display: grid;
+        grid-template-columns: minmax(300px, 360px) 1fr;
+        gap: 0;
+        min-height: 0;
+      }
+      @media (max-width: 900px) {
+        main { grid-template-columns: 1fr; }
+      }
+      section { padding: 18px 22px; min-width: 0; }
+      #setup { border-right: 1px solid var(--line); overflow-y: auto; }
+      #console { display: flex; flex-direction: column; min-height: 0; }
+
+      .field { margin-bottom: 16px; }
+      .field > label {
+        display: block;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--ink-dim);
+        margin-bottom: 6px;
+      }
+      input[type="text"], textarea {
+        width: 100%;
+        background: var(--panel);
+        color: var(--ink);
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        padding: 8px 10px;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        outline: none;
+      }
+      input[type="text"]:focus, textarea:focus { border-color: var(--accent); }
+      textarea { resize: vertical; min-height: 64px; }
+
+      #drop {
+        border: 1px dashed var(--line);
+        border-radius: 8px;
+        padding: 20px 14px;
+        text-align: center;
+        color: var(--ink-dim);
+        cursor: pointer;
+        transition: border-color 0.15s, background 0.15s;
+        font-size: 12.5px;
+      }
+      #drop:hover, #drop.over { border-color: var(--accent); background: var(--panel); color: var(--ink); }
+      #drop strong { color: var(--ink); display: block; margin-bottom: 4px; font-size: 13px; }
+
+      .modinfo {
+        margin-top: 10px;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        color: var(--ink-dim);
+        word-break: break-all;
+      }
+      .modinfo b { color: var(--ink); font-weight: 500; }
+
+      .row { display: flex; gap: 8px; align-items: center; }
+      button {
+        font-family: var(--sans);
+        font-size: 13px;
+        font-weight: 500;
+        padding: 8px 16px;
+        border-radius: 6px;
+        border: 1px solid var(--line);
+        background: var(--panel-2);
+        color: var(--ink);
+        cursor: pointer;
+      }
+      button:hover:not(:disabled) { border-color: var(--accent); }
+      button:disabled { opacity: 0.4; cursor: not-allowed; }
+      button.primary { background: var(--accent); color: #1a1408; border-color: var(--accent); }
+      button.primary:hover:not(:disabled) { filter: brightness(1.1); }
+
+      label.check {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        color: var(--ink-dim);
+        font-size: 12.5px;
+        cursor: pointer;
+      }
+
+      #bar {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+      #status {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--ink-dim);
+      }
+      #status.run { color: var(--accent); }
+      #status.ok { color: var(--ok); }
+      #status.bad { color: var(--bad); }
+
+      #out {
+        flex: 1;
+        margin: 0;
+        padding: 14px 16px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: auto;
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        white-space: pre-wrap;
+        word-break: break-word;
+        min-height: 200px;
+      }
+      #out .err { color: var(--bad); }
+      #out .sys { color: var(--ink-dim); font-style: italic; }
+
+      #produced { margin-top: 12px; }
+      #produced h2 {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--ink-dim);
+        margin: 0 0 8px;
+        font-weight: 500;
+      }
+      #files { display: flex; flex-wrap: wrap; gap: 8px; }
+      #files a {
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--accent);
+        text-decoration: none;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        padding: 4px 9px;
+        background: var(--panel);
+      }
+      #files a:hover { border-color: var(--accent); }
+      .hint { color: var(--ink-dim); font-size: 11.5px; margin-top: 6px; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>GMBASIC · wasm32-wasi</h1>
+      <span class="sub">
+        esecuzione nel browser con shim WASI in JS — import: <code id="impHint">—</code>
+      </span>
+    </header>
+
+    <main>
+      <section id="setup">
+        <div class="field">
+          <label for="file">Modulo</label>
+          <div id="drop" tabindex="0" role="button">
+            <strong>Scegli un .wasm</strong>
+            oppure trascinalo qui
+          </div>
+          <input id="file" type="file" accept=".wasm,application/wasm" hidden />
+          <div class="modinfo" id="modinfo"></div>
+        </div>
+
+        <div class="field">
+          <label for="argv">Argomenti (uno per riga)</label>
+          <textarea id="argv" placeholder="(nessuno)"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="stdin">stdin</label>
+          <textarea id="stdin" placeholder="(vuoto)"></textarea>
+        </div>
+
+        <div class="field">
+          <label class="check">
+            <input id="mountTmp" type="checkbox" checked />
+            monta <code>/tmp</code> (in memoria, scrivibile)
+          </label>
+          <label class="check" style="margin-top: 6px">
+            <input id="mountData" type="checkbox" checked />
+            monta i file allegati in <code>/data</code>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="extra">File di input (in <code>/data</code>)</label>
+          <input id="extra" type="file" multiple />
+          <div class="hint">
+            Restano in memoria: le scritture del programma non toccano il disco.
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="run" class="primary" disabled>Esegui</button>
+          <button id="stop" disabled>Stop</button>
+        </div>
+      </section>
+
+      <section id="console">
+        <div id="bar">
+          <span id="status">nessun modulo caricato</span>
+        </div>
+        <pre id="out"></pre>
+        <div id="produced" hidden>
+          <h2>File prodotti</h2>
+          <div id="files"></div>
+        </div>
+      </section>
+    </main>
+
+    <script type="module">
+      // ---- stato ------------------------------------------------------------
+      let wasmBytes = null; // ArrayBuffer del modulo selezionato
+      let moduleName = "(senza nome)";
+      let worker = null;
+      const extraFiles = []; // {name, path, data:Uint8Array}
+
+      const $ = (id) => document.getElementById(id);
+      const out = $("out");
+      const status = $("status");
+      const runBtn = $("run");
+      const stopBtn = $("stop");
+
+      function setStatus(text, cls) {
+        status.textContent = text;
+        status.className = cls ?? "";
+      }
+
+      function append(text, cls) {
+        const span = document.createElement("span");
+        if (cls) span.className = cls;
+        span.textContent = text;
+        out.appendChild(span);
+        out.scrollTop = out.scrollHeight;
+      }
+
+      // Decoder SEPARATI: un carattere UTF-8 può essere spezzato fra due chunk, e
+      // condividere un decoder fra stdout e stderr mescolerebbe le due sequenze.
+      const decOut = new TextDecoder("utf-8");
+      const decErr = new TextDecoder("utf-8");
+      function appendChunk(bytes, cls) {
+        append(cls === "err" ? decErr.decode(bytes, { stream: true }) : decOut.decode(bytes, { stream: true }), cls);
+      }
+
+      // ---- caricamento del modulo -------------------------------------------
+      async function loadModule(file) {
+        const buf = await file.arrayBuffer();
+        wasmBytes = buf;
+        moduleName = file.name;
+        out.textContent = "";
+        $("produced").hidden = true;
+        $("files").textContent = "";
+
+        let info = `<b>${file.name}</b> · ${(buf.byteLength / 1024).toFixed(0)} KB`;
+        try {
+          const m = new WebAssembly.Module(buf);
+          const imports = WebAssembly.Module.imports(m);
+          const exports = WebAssembly.Module.exports(m);
+          const mods = [...new Set(imports.map((i) => i.module))];
+          info += `<br>import: ${imports.length} (${mods.join(", ") || "nessuno"})`;
+          info += `<br>export: ${exports.map((e) => e.name).join(", ")}`;
+          $("impHint").textContent = mods.length ? mods.join(" + ") : "nessuno";
+          const onlyWasi = mods.every((m2) => m2 === "wasi_snapshot_preview1");
+          if (!onlyWasi) {
+            append(
+              `[shim] il modulo importa anche ${mods.filter((m2) => m2 !== "wasi_snapshot_preview1").join(", ")}: ` +
+                `questo shim copre solo wasi_snapshot_preview1.\n`,
+              "sys",
+            );
+          }
+        } catch (ex) {
+          info += `<br><span style="color:var(--bad)">modulo non valido: ${ex.message}</span>`;
+        }
+        $("modinfo").innerHTML = info;
+        runBtn.disabled = false;
+        setStatus(`pronto · ${moduleName}`);
+      }
+
+      $("drop").addEventListener("click", () => $("file").click());
+      $("drop").addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") $("file").click();
+      });
+      $("file").addEventListener("change", (e) => {
+        if (e.target.files[0]) loadModule(e.target.files[0]);
+      });
+      for (const ev of ["dragenter", "dragover"]) {
+        $("drop").addEventListener(ev, (e) => {
+          e.preventDefault();
+          $("drop").classList.add("over");
+        });
+      }
+      for (const ev of ["dragleave", "drop"]) {
+        $("drop").addEventListener(ev, (e) => {
+          e.preventDefault();
+          $("drop").classList.remove("over");
+        });
+      }
+      $("drop").addEventListener("drop", (e) => {
+        const f = e.dataTransfer?.files?.[0];
+        if (f) loadModule(f);
+      });
+
+      $("extra").addEventListener("change", async (e) => {
+        extraFiles.length = 0;
+        for (const f of e.target.files) {
+          extraFiles.push({ name: f.name, path: `/data/${f.name}`, data: new Uint8Array(await f.arrayBuffer()) });
+        }
+        setStatus(extraFiles.length ? `${extraFiles.length} file allegati` : "pronto");
+      });
+
+      // ---- esecuzione --------------------------------------------------------
+      runBtn.addEventListener("click", () => {
+        if (!wasmBytes) return;
+        out.textContent = "";
+        $("produced").hidden = true;
+        $("files").textContent = "";
+
+        const args = $("argv").value
+          .split("\n")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const preopens = [];
+        if ($("mountTmp").checked) preopens.push("/tmp");
+        if ($("mountData").checked && extraFiles.length) preopens.push("/data");
+
+        const files = $("mountData").checked ? extraFiles : [];
+
+        worker = new Worker("./worker.mjs", { type: "module" });
+        runBtn.disabled = true;
+        stopBtn.disabled = false;
+        setStatus("in esecuzione…", "run");
+        const t0 = performance.now();
+
+        worker.onmessage = (ev) => {
+          const m = ev.data;
+          if (m.type === "out") appendChunk(m.chunk);
+          else if (m.type === "err") appendChunk(m.chunk, "err");
+          else if (m.type === "fail") {
+            append(`\n[shim] errore interno: ${m.message}\n`, "err");
+            finish(-1, t0);
+          } else if (m.type === "exit") {
+            const produced = m.files.filter((f) => f.path.startsWith("/tmp") || f.path.startsWith("/work"));
+            append(`\n[exit ${m.code}]\n`, "sys");
+            if (produced.length) {
+              $("produced").hidden = false;
+              for (const f of produced) {
+                const url = URL.createObjectURL(new Blob([f.data]));
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = f.path.split("/").pop();
+                a.textContent = `${f.path} (${f.data.length} B)`;
+                $("files").appendChild(a);
+              }
+            }
+            finish(m.code, t0);
+          }
+        };
+        worker.onerror = (e) => {
+          append(`\n[worker] ${e.message}\n`, "err");
+          finish(-1, t0);
+        };
+
+        // il buffer NON è trasferito: serve per una seconda esecuzione
+        worker.postMessage({
+          type: "run",
+          bytes: wasmBytes.slice(0),
+          args,
+          stdin: $("stdin").value,
+          files: files.map((f) => ({ path: f.path, data: f.data.buffer.slice(0) })),
+          preopens,
+        });
+      });
+
+      stopBtn.addEventListener("click", () => {
+        if (worker) {
+          worker.terminate();
+          append("\n[interrotto dall'utente]\n", "sys");
+          setStatus("interrotto", "bad");
+          worker = null;
+        }
+        runBtn.disabled = !wasmBytes;
+        stopBtn.disabled = true;
+      });
+
+      function finish(code, t0) {
+        const ms = Math.round(performance.now() - t0);
+        const text = code === 0 ? `uscita 0 · ${ms} ms` : `uscita ${code} · ${ms} ms`;
+        setStatus(text, code === 0 ? "ok" : "bad");
+        runBtn.disabled = !wasmBytes;
+        stopBtn.disabled = true;
+        if (worker) {
+          worker.terminate();
+          worker = null;
+        }
+      }
+
+      // ---- deep link: index.html?wasm=/path/prog.wasm[&arg=x][&autorun=0] ----
+      // Serve a condividere "apri questo link ed esegui questo modulo", e rende la
+      // pagina verificabile da un browser headless senza selezionare file a mano.
+      // I parametri arrivano dall'URL, non da variabili d'ambiente.
+      const qp = new URLSearchParams(location.search);
+      const deepLink = qp.get("wasm");
+      if (deepLink) {
+        try {
+          const res = await fetch(deepLink);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const blob = await res.blob();
+          const name = deepLink.split("/").pop() || "prog.wasm";
+          const file = new File([blob], name, { type: "application/wasm" });
+          await loadModule(file);
+          const dlArgs = qp.getAll("arg");
+          if (dlArgs.length) $("argv").value = dlArgs.join("\n");
+          if (qp.get("autorun") !== "0") runBtn.click();
+        } catch (ex) {
+          append(`[deep link] impossibile caricare ${deepLink}: ${ex.message}\n`, "err");
+          setStatus("caricamento fallito", "bad");
+        }
+      }
+    </script>
+  </body>
+</html>

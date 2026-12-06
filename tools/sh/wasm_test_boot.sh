@@ -266,7 +266,10 @@ if [ ! -f "$MERGE" ]; then
         esac
       done < "$d/shared-src.txt"
     fi
-    for f in "${srcs[@]}"; do
+    # `${srcs[@]+...}`: con bash 3.2 (quello di macOS) e `set -u`, un array VUOTO
+    # fa esplodere l'espansione. Succede per le lib che non hanno `src/*.c` (es.
+    # header-only) e bloccava il link di interi programmi con un errore inutile.
+    for f in ${srcs[@]+"${srcs[@]}"}; do
       [ -f "$f" ] || continue
       # RICORSIVO come il build nativo (tools/sh/gmb_lib.sh: `find src -name *.c`): le
       # sottocartelle (es. math/src/amos, le Bessel speciali zbesy/zbesk) sono PARTE della lib
