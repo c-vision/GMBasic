@@ -3932,16 +3932,40 @@ int DbfEngine_Seek(DbfEngine* self, const uint8_t* keyBytes, int keyLen)
                 if (DbfEngine_GetFieldTextByName(self, kexpr, cur, (int)sizeof(cur)) == GMB_DB_OK) {
                     char* t;
                     int kl = keyLen < (int)sizeof(skey) - 1 ? keyLen : (int)sizeof(skey) - 1;
+                    int nFields = 0, fidx = -1, fi;
+                    const DbfField* fields = DbfFile_get_Fields(self->dbfFile, &nFields);
+                    for (fi = 0; fields && fi < nFields; fi++)
+                        if (gmb_strcasecmp(fields[fi].Name, kexpr) == 0) { fidx = fi; break; }
+                    int numeric = fidx >= 0 && fields[fidx].Type != 'C' && fields[fidx].Type != 'M';
+                    int integer = fidx >= 0 && (fields[fidx].Type == 'I' || fields[fidx].Type == '+');
+                    char* cp = cur;
+                    char* sp = skey;
                     memcpy(skey, keyBytes, (size_t)kl);
                     skey[kl] = 0;
                     t = skey + strlen(skey);
                     while (t > skey && t[-1] == ' ') *--t = 0;
                     t = cur + strlen(cur);
                     while (t > cur && t[-1] == ' ') *--t = 0;
-                    if (self->exact) {
-                        if (strcasecmp(cur, skey) != 0) self->found = 0;
-                    } else if (strncasecmp(cur, skey, strlen(skey)) != 0) {
-                        self->found = 0;
+                    /* NUMERICI: il campo è allineato a DESTRA e il parser del testo toglie
+                     * gli spazi iniziali ("   2" -> "2"), mentre la chiave dell'indice è
+                     * paddata a sinistra. Senza togliere gli spazi iniziali da entrambi,
+                     * SEEK su un indice numerico posizionava il record giusto ma FOUND()
+                     * restava falso (misurato sul TAG BY_ID di un CDX). */
+                    if (integer && kl >= 4) {
+                        int32_t kv, cv;
+                        memcpy(&kv, keyBytes, 4);   /* chiave BINARIA del campo 'I' */
+                        cv = (int32_t)strtol(cur, NULL, 10);
+                        if (cv != kv) self->found = 0;
+                    } else {
+                        if (numeric) {
+                            while (*cp == ' ') cp++;
+                            while (*sp == ' ') sp++;
+                        }
+                        if (self->exact) {
+                            if (strcasecmp(cp, sp) != 0) self->found = 0;
+                        } else if (strncasecmp(cp, sp, strlen(sp)) != 0) {
+                            self->found = 0;
+                        }
                     }
                 }
             }
