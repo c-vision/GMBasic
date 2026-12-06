@@ -108,3 +108,4 @@ shared/minitests/compression/zlib.bas
 shared/minitests/compression/zstd.bas
 shared/minitests/compression/zstd_lz4_xz.bas
 shared/minitests/memory/memory_all.bas
+shared/minitests/graphics/draw_text_screen.bas

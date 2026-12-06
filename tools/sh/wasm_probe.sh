@@ -308,10 +308,19 @@ cmd_runtime_lib() {
   fi
   # Cambiare modalita' nella stessa cartella lascerebbe oggetti STANTII (l'archivio riusa
   # ogni `.o` gia' presente): si cancellano quelli che dipendono dalla modalita'.
+  # Non sono solo i tre `gmb_ui_*`: anche `gmb_gfx_input.c` e `gmb_gfx_present_sdl.c`
+  # compilano sotto `GMB_UI_WASM_CANVAS` (la pompa dell'input e la guardia su
+  # `video_is_real`), e un oggetto headless dentro l'archivio canvas da' al link
+  # `duplicate symbol: gmb_gfx_present_video_is_real` (misurato il 2026-12-06).
   if [ -f "$out/obj/.ui.status" ] && [ "$(cat "$out/obj/.ui.status")" != "$ui" ]; then
-    for _u in gmb_ui_null gmb_ui_null_core gmb_ui_wasm_canvas; do rm -f "$out/obj/$_u.o"; done
+    for _u in gmb_ui_null gmb_ui_null_core gmb_ui_wasm_canvas gmb_gfx_input gmb_gfx_present_sdl; do
+      rm -f "$out/obj/$_u.o"
+    done
   fi
-  printf '%s\n' "$ui" > "$out/obj/.ui.status"
+  # `.ui.status` si scrive SOLO dopo l'archivio costruito (vedi sotto): scritto qui,
+  # un giro FALLITO lascerebbe lo stato "canvas" con l'archivio headless, e il
+  # chiamante (`wasm_test_boot.sh`) non richiamerebbe piu' `runtime-lib` (stato
+  # uguale) tenendo per sempre l'archivio sbagliato.
 
   # F8: i moduli che dipendono da terze parti entrano nel profilo SOLO se gli archivi wasm
   # esistono (`libs_wasm_thirdparty.sh build`). Se mancano restano esclusi: e' l'esito onesto
@@ -371,6 +380,7 @@ cmd_runtime_lib() {
   done
   echo "compilati: $n   falliti: $fail"
   "$ZIG" ar rcs "$out/libgmb_runtime_wasm.a" "$out"/obj/*.o && ls -l "$out/libgmb_runtime_wasm.a"
+  [ "$fail" -eq 0 ] && printf '%s\n' "$ui" > "$out/obj/.ui.status"
   # Closure LLM in un archivio SUO: il suo stato non deve essere nascosto da un
   # `libgmb_runtime_wasm.a` già presente (riuso) né viceversa.
   if llm_closure "$out/llm"; then
