@@ -220,6 +220,13 @@ typedef struct gmb_3d_scene_geom {
     int* idx;
     unsigned char* light;
     unsigned char* lit_tri;
+    /* P8/GLTF-MULTI: slot della texture di OGNI triangolo (0 = la texture
+     * dell'oggetto). Un modello glTF con più materiali testurizzati è UN oggetto
+     * che disegna run di triangoli con texture diverse: trasformazione, tinta e
+     * flag restano dell'oggetto, quindi una sola OBJPOS vale per tutto il modello.
+     * Allocato con i triangoli (un byte l'uno) e azzerato dai push normali, così
+     * le scene senza modelli multi-texture restano identiche. */
+    unsigned char* tri_tex;
     gmb_scene_obj_t* obj;
     int* order;
     float* dist;
@@ -271,10 +278,18 @@ int gmb_3d_scene_push_vertex(float x, float y, float z, float u, float v);
 int gmb_3d_scene_push_vertex_n(float x, float y, float z, float u, float v,
                                float nx, float ny, float nz);
 int gmb_3d_scene_push_triangle(int a, int b, int c);
+/* Come sopra, con lo slot della texture del triangolo (0 = texture dell'oggetto).
+ * `SCENE LOAD` lo usa per i modelli con più immagini: il disegno raggruppa i run
+ * per (slot, luce) e riaggancia la texture, senza cambiare gli 8 slot del banco. */
+int gmb_3d_scene_push_triangle_tex(int a, int b, int c, int slot);
 /* P8/GLTF: una texture per OGGETTO (0 = quella corrente). Il caricatore dei modelli
  * mette la texture del file in uno slot libero del banco e la assegna all'oggetto,
  * così il prato e i personaggi possono avere texture diverse nello stesso frame. */
 int gmb_3d_scene_alloc_texture_slot(void);
+/* Slot ancora liberi nel banco (0..8): il caricatore chiede TUTTI gli slot che
+ * gli servono prima di accodare la geometria, così un modello che non ci sta è
+ * un errore esplicito e la scena resta com'era (niente load a metà). */
+int gmb_3d_scene_texture_slots_free(void);
 int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h);
 int gmb_3d_scene_obj_texture(int oi, int slot);
 

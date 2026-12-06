@@ -360,7 +360,7 @@ static int g_scene_push_vert(float x, float y, float z, float u, float v)
     return g_scene_push_vert_ex(x, y, z, u, v, NULL);
 }
 
-static int g_scene_push_tri(int a, int b, int c, unsigned char light)
+static int g_scene_push_tri_tex(int a, int b, int c, unsigned char light, unsigned char tex)
 {
     if (g_scene.cur < 0)
         return g_scene_err("SCENE QUAD: nessun oggetto corrente (SCENE OBJECT prima)");
@@ -373,9 +373,16 @@ static int g_scene_push_tri(int a, int b, int c, unsigned char light)
     g_scene.idx[g_scene.nt * 3 + 1] = b;
     g_scene.idx[g_scene.nt * 3 + 2] = c;
     g_scene.light[g_scene.nt] = light;
+    /* P8/GLTF-MULTI: 0 = texture dell'oggetto (TRI/QUAD/BOX restano byte identici). */
+    if (g_scene.tri_tex != NULL) g_scene.tri_tex[g_scene.nt] = tex;
     g_scene.nt++;
     g_scene.obj[g_scene.cur].ntri++;
     return GMB_3D_OK;
+}
+
+static int g_scene_push_tri(int a, int b, int c, unsigned char light)
+{
+    return g_scene_push_tri_tex(a, b, c, light, 0u);
 }
 
 static int g_scene_clampi(int64_t v)
@@ -606,6 +613,17 @@ int gmb_3d_scene_alloc_texture_slot(void)
     for (int i = 0; i < GMB_SCENE_TEX_SLOTS; i++)
         if (g_tex_bank[i].px == NULL) return i + 1;
     return 0;
+}
+
+/* P8/GLTF-MULTI: quanti slot sono liberi. Il caricatore confronta questo numero
+ * con le immagini del modello PRIMA di accodare: o entrano tutte o non entra
+ * niente (un modello a metà, con materiali sbagliati, era il difetto da togliere). */
+int gmb_3d_scene_texture_slots_free(void)
+{
+    int free_slots = 0;
+    for (int i = 0; i < GMB_SCENE_TEX_SLOTS; i++)
+        if (g_tex_bank[i].px == NULL) free_slots++;
+    return free_slots;
 }
 
 /* P8/GLTF: riempie uno slot SENZA renderlo corrente: è la texture di un oggetto,
@@ -965,6 +983,15 @@ int gmb_3d_scene_push_triangle(int a, int b, int c)
     return g_scene_push_tri(a, b, c, 255u);
 }
 
+/* P8/GLTF-MULTI: triangolo di un modello che ha più immagini — lo slot entra nel
+ * triangolo e il disegno raggruppa i run per (slot, luce). */
+int gmb_3d_scene_push_triangle_tex(int a, int b, int c, int slot)
+{
+    if (slot < 0 || slot > GMB_SCENE_TEX_SLOTS)
+        return g_scene_err("SCENE LOAD: slot texture fuori range (1..8)");
+    return g_scene_push_tri_tex(a, b, c, 255u, (unsigned char)slot);
+}
+
 int64_t gmb_scene_box(double x0, double y0, double z0,
                       double x1, double y1, double z1)
 {
@@ -1185,14 +1212,31 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
      * (default 255, così le scene P3 che non usano OBJECT a 5 argomenti non
      * cambiano byte). */
     const unsigned char* lights = g_scene_lit ? g_scene.lit_tri : NULL;
+    /* P8/GLTF-MULTI: la texture può cambiare DENTRO l'oggetto. `tri_tex[t]` è lo
+     * slot del triangolo (0 = texture dell'oggetto), quindi il run si spezza
+     * anche quando cambia la texture: un modello con più materiali testurizzati
+     * resta UN oggetto — OBJPOS, tinta e flag valgono per tutto. */
+    const unsigned char* ttex = g_scene.tri_tex;
     int start = 0;
     while (start < g->ntri)
     {
         unsigned char light = lights ? lights[start] : mlight;
+        int tex = ttex ? ttex[g->first_tri + start] : 0;
         int n = 1;
-        while (start + n < g->ntri && (lights ? lights[start + n] : mlight) == light) n++;
+        while (start + n < g->ntri
+               && (lights ? lights[start + n] : mlight) == light
+               && (ttex ? ttex[g->first_tri + start + n] : 0) == tex) n++;
 
         mat.light = light;
+        mat.rgba = obj_tex;
+        mat.tw = obj_tex_w;
+        mat.th = obj_tex_h;
+        if (tex != 0)
+        {
+            int sw = 0, sh = 0;
+            const unsigned char* sp = gmb_3d_scene_tex_slot_px(tex, &sw, &sh);
+            if (sp != NULL) { mat.rgba = sp; mat.tw = sw; mat.th = sh; }
+        }
         m.idx = g_scene.idx + (size_t)(g->first_tri + start) * 3;
         m.nt = n;
 

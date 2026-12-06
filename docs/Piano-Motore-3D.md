@@ -1183,7 +1183,16 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   scrive `obj2gmbscene.bas`), **GLB** e **`.gltf`** (buffer dal BIN, da `data:` base64 o da file
   affiancati; nodi con matrice/TRS; accessor `POSITION`/`NORMAL`/`TEXCOORD_0`/`indices`
   anche `normalized`, primitive `mode` 4/5/6; materiali `baseColorFactor` e
-  `baseColorTexture` PNG con una texture per oggetto, palette 16x1 senza texture). La geometria si aggiunge all'oggetto corrente o a
+  `baseColorTexture` PNG). **Scelta: una texture per MATERIALE, dentro un solo oggetto.** Ogni
+  immagine distinta del documento prende uno slot del banco (8, condivisi con `SCENE TEXTURE`) e
+  ogni triangolo ne ricorda lo slot (`tri_tex`, un byte per triangolo nella geometria); il disegno
+  raggruppa i run per (slot, luce) e riaggancia la texture senza spezzare l'oggetto. Così
+  trasformazione, tinta, flag, LOD, istanze e culling restano uno per modello, come li vede il
+  programma con `SCENE OBJECT`/`OBJPOS`: la strada alternativa (un oggetto per materiale) avrebbe
+  moltiplicato gli oggetti esposti a BASIC, tutti da posizionare a mano, e si è scartata. Con una
+  sola immagine si resta nella texture dell'oggetto (byte identici a prima); i materiali senza
+  texture usano la palette 16x1, che nei modelli misti convive con le immagini; se gli slot liberi
+  non bastano il caricatore si ferma PRIMA di accodare (errore esplicito, scena intatta). La geometria si aggiunge all'oggetto corrente o a
   `o`; un file rotto (o inesistente) è un **errore BASIC catturabile da `TRY`** che lascia la scena
   intatta (rollback). Wiring: TokenKind `GMB_TOK_SceneLoad`, syscall **531**/**532**
   (`SCENE_LOAD`/`SCENE_LOAD_OBJ`), stesse quattro gambe.

@@ -821,7 +821,7 @@ SCENE LOAD "models/cube.gmbscene", 2  ' nell'oggetto 2, senza spostare il corren
 |---|---|
 | testo OBJ | vertici e facce; facce `v`, `v/vt`, `v//vn`, `v/vt/vn`, indici **negativi** relativi, poligoni scomposti a ventaglio. `vn` e i materiali sono ignorati (le normali le calcola il renderer) |
 | documento `gmb-3d` con `kind:"mesh"` | i tre array piatti `vertices` (5 numeri per vertice: `x,y,z,u,v`) e `tris` (3 indici per triangolo); è il formato che scrive `obj2gmbscene.bas` |
-| GLB o `.gltf` (glTF 2.0) | buffer dal BIN del GLB, da `data:` base64 o da file affiancati; nodi con matrice/`TRS`, accessor `POSITION`/`NORMAL`/`TEXCOORD_0`/`indices` (8/16/32 bit, anche `normalized`), primitive in `mode` 4/5/6. Materiali: `baseColorFactor` diventa la tinta e `baseColorTexture` (PNG) la texture **dell'oggetto** (uno slot del banco, così il prato tiene la sua); più materiali senza texture diventano una palette 16×1. Skin, animazioni e morph target non sono interpretati (bind pose); le texture JPEG sono rifiutate |
+| GLB o `.gltf` (glTF 2.0) | buffer dal BIN del GLB, da `data:` base64 o da file affiancati; nodi con matrice/`TRS`, accessor `POSITION`/`NORMAL`/`TEXCOORD_0`/`indices` (8/16/32 bit, anche `normalized`), primitive in `mode` 4/5/6. Materiali: `baseColorFactor` diventa la tinta e **ogni** `baseColorTexture` (PNG) prende uno slot del banco (8 per la scena, condivisi con `SCENE TEXTURE`). Il modello resta **un solo oggetto**: ogni triangolo ricorda la sua immagine e il disegno cambia texture a ogni materiale, quindi `OBJPOS`, tinta e flag valgono per tutto il modello. Una sola immagine è la texture dell'oggetto (come prima); più materiali senza texture diventano una palette 16×1; in un modello misto i materiali senza texture usano la palette e gli altri la loro immagine. Skin, animazioni e morph target non sono interpretati (bind pose); le texture JPEG sono rifiutate |
 
 **Semantica.** La geometria si **accoda** a quella già presente: `SCENE LOAD` non azzera
 l'oggetto, quindi due `LOAD` di fila sommano i vertici (e un `SCENE BOX` prima di un `LOAD` resta).
@@ -829,6 +829,13 @@ I triangoli portano l'indice dei vertici del file già traslato, quindi la geome
 coerente qualunque sia lo stato di partenza. Il caricamento è **atomico**: se il file manca o è
 rotto non entra **niente** nella scena e l'errore è una normale eccezione BASIC, catturabile con
 `TRY`/`CATCH` (o `ON ERROR`).
+
+**Banco texture.** Gli slot sono 8 in tutta la scena e si dividono fra `SCENE TEXTURE`,
+`SCENE THING` e i modelli caricati. Un modello con più materiali testurizzati consuma uno slot
+per **immagine distinta** (due materiali sullo stesso PNG ne usano uno solo), più uno per la
+palette se mescola materiali con e senza texture. `SCENE LOAD` conta gli slot che gli servono
+**prima** di accodare: se non bastano l'errore è esplicito — `servono N slot texture, M liberi
+su 8` — e la scena resta com'era, senza un modello caricato a metà con i colori sbagliati.
 
 ```basic
 TRY

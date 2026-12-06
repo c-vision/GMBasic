@@ -152,9 +152,11 @@ int gmb_3d_scene_reserve_tris(int need)
     int* idx = (int*)malloc(c * 3 * sizeof(int));
     unsigned char* light = (unsigned char*)malloc(c * sizeof(unsigned char));
     unsigned char* lit = (unsigned char*)malloc(c * sizeof(unsigned char));
-    if (idx == NULL || light == NULL || lit == NULL)
+    /* P8/GLTF-MULTI: slot della texture per triangolo (0 = quella dell'oggetto). */
+    unsigned char* ttex = (unsigned char*)malloc(c * sizeof(unsigned char));
+    if (idx == NULL || light == NULL || lit == NULL || ttex == NULL)
     {
-        free(idx); free(light); free(lit);
+        free(idx); free(light); free(lit); free(ttex);
         return buf_fail();
     }
     if (used > 0)
@@ -162,11 +164,12 @@ int gmb_3d_scene_reserve_tris(int need)
         memcpy(idx,   g_geom.idx,    used * 3 * sizeof(int));
         memcpy(light, g_geom.light,  used * sizeof(unsigned char));
         memcpy(lit,   g_geom.lit_tri, used * sizeof(unsigned char));
+        memcpy(ttex,  g_geom.tri_tex, used * sizeof(unsigned char));
     }
-    free(g_geom.idx); free(g_geom.light); free(g_geom.lit_tri);
-    g_geom.idx = idx; g_geom.light = light; g_geom.lit_tri = lit;
+    free(g_geom.idx); free(g_geom.light); free(g_geom.lit_tri); free(g_geom.tri_tex);
+    g_geom.idx = idx; g_geom.light = light; g_geom.lit_tri = lit; g_geom.tri_tex = ttex;
     g_geom.cap_t = cap;
-    gmb_3d_note_alloc(3);   /* indici, luce dichiarata, luce calcolata */
+    gmb_3d_note_alloc(4);   /* indici, luce dichiarata, luce calcolata, texture per triangolo */
     return GMB_3D_OK;
 }
 
@@ -242,7 +245,8 @@ static void obj_aabb_world(const gmb_scene_obj_t* o, gmb_3d_aabb_t* b)
 }
 
 /* Memoria riservata dalla geometria, in byte: 11 float per vertice (posizione,
- * UV, normale, normale mondo), 3 interi + 2 byte per triangolo, un oggetto e i
+ * UV, normale, normale mondo), 3 interi + 3 byte per triangolo (luce dichiarata,
+ * luce calcolata, slot della texture), un oggetto e i
  * tre scratch dimensionati sugli oggetti (ordine, distanza, AABB mondo). La
  * formula sta qui perché qui stanno i passi: chi aggiunge un buffer lo vede qui.
  * `SCENE.STATS("bytes")` la legge e basta. */
@@ -252,7 +256,7 @@ double gmb_3d_scene_bytes(void)
     /* M-SKIN: solo se la scena ha pesi (due buffer, 4 + 12 byte per vertice). */
     if (g_geom.skin != NULL)
         v += (size_t)g_geom.cap_v * (sizeof(gmb_3d_skin_t) + 3u * sizeof(float));
-    size_t t = (size_t)g_geom.cap_t * (3u * sizeof(int) + 2u);
+    size_t t = (size_t)g_geom.cap_t * (3u * sizeof(int) + 3u);
     size_t o = (size_t)g_geom.cap_o * (sizeof(gmb_scene_obj_t) + sizeof(int) + sizeof(float)
                                        + sizeof(gmb_3d_aabb_t));
     return (double)(v + t + o);

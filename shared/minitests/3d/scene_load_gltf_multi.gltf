@@ -1,0 +1,56 @@
+{
+  "asset": { "version": "2.0" },
+  "buffers": [
+    { "uri": "scene_load_gltf_bin.bin", "byteLength": 136 }
+  ],
+  "bufferViews": [
+    { "buffer": 0, "byteOffset": 0,   "byteLength": 48, "target": 34962 },
+    { "buffer": 0, "byteOffset": 48,  "byteLength": 48, "target": 34962 },
+    { "buffer": 0, "byteOffset": 96,  "byteLength": 32, "target": 34962 },
+    { "buffer": 0, "byteOffset": 128, "byteLength": 8,  "target": 34963 }
+  ],
+  "accessors": [
+    { "bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [-2, -2, 0], "max": [2, 2, 0] },
+    { "bufferView": 1, "componentType": 5126, "count": 4, "type": "VEC3" },
+    { "bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2" },
+    { "bufferView": 3, "componentType": 5123, "count": 4, "type": "SCALAR" }
+  ],
+  "images": [ { "uri": "scene_red.png" }, { "uri": "scene_blue.png" } ],
+  "samplers": [ {} ],
+  "textures": [
+    { "source": 0, "sampler": 0 },
+    { "source": 1, "sampler": 0 }
+  ],
+  "materials": [
+    { "pbrMetallicRoughness": { "baseColorFactor": [1, 1, 1, 1], "baseColorTexture": { "index": 0 } } },
+    { "pbrMetallicRoughness": { "baseColorFactor": [1, 1, 1, 1], "baseColorTexture": { "index": 1 } } }
+  ],
+  "meshes": [
+    {
+      "primitives": [
+        {
+          "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+          "indices": 3,
+          "mode": 5,
+          "material": 0
+        }
+      ]
+    },
+    {
+      "primitives": [
+        {
+          "attributes": { "POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2 },
+          "indices": 3,
+          "mode": 5,
+          "material": 1
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    { "mesh": 0, "translation": [2.5, 0, 0] },
+    { "mesh": 1, "translation": [-2.5, 0, 0] }
+  ],
+  "scenes": [ { "nodes": [0, 1] } ],
+  "scene": 0
+}

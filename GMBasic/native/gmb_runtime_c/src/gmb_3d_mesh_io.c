@@ -16,10 +16,17 @@
  *     da file affiancati (come cgltf); nodi con matrice/TRS in catena; accessor
  *     `POSITION`, `NORMAL`, `TEXCOORD_0` e `indices` (8/16/32 bit), con `normalized`
  *     per i modelli quantizzati; primitive in `mode` 4/5/6 (liste, strip, fan).
- *     Materiali: `baseColorFactor` (tinta) e `baseColorTexture` PNG, con la texture
- *     in uno slot PER OGGETTO; più materiali senza texture diventano una palette
- *     16x1 a cui puntano le UV. Skin, animazioni, morph target e JPEG non sono
- *     interpretati: il modello si carica nella bind pose.
+ *     Materiali: `baseColorFactor` (tinta) e `baseColorTexture` PNG. OGNI immagine
+ *     distinta del modello prende uno slot del banco (8 nella scena) e ogni
+ *     triangolo porta lo slot del suo materiale (`tri_tex`): un modello con più
+ *     materiali testurizzati resta UN oggetto, quindi una sola `OBJPOS` vale per
+ *     tutto e il disegno riaggancia la texture a ogni run (prima si prendeva solo
+ *     la prima `baseColorTexture` e gli altri materiali uscivano sbagliati). Una
+ *     sola immagine = texture dell'oggetto, percorso di prima con gli stessi byte;
+ *     i materiali senza texture usano la palette 16x1, che nei modelli misti
+ *     convive con le immagini. Slot liberi insufficienti = errore esplicito PRIMA
+ *     di accodare. Skin, animazioni, morph target e JPEG non sono interpretati: il
+ *     modello si carica nella bind pose.
  *
  * Semantica del comando: `SCENE LOAD "file" [, o]` AGGIUNGE la geometria all'oggetto `o`
  * (1..nobj, ordine di dichiarazione) o all'oggetto corrente (quello di `SCENE OBJECT`).
@@ -46,6 +53,18 @@
 #define MESH_MAX_CORNERS 64         /* angoli di una faccia OBJ (fan) */
 #define GLB_MAX_DEPTH   32          /* profondità dell'albero dei nodi */
 
+/* P8/GLTF-MULTI: immagini distinte di un modello = slot del banco texture. Il
+ * limite non è arbitrario: gli slot sono 8 in tutta la scena (SCENE TEXTURE,
+ * altri modelli, palette), quindi un modello con più immagini di così non ci
+ * starebbe comunque.
+ */
+#define MESH_MAX_TEX  8
+typedef struct {
+    unsigned char* px;   /* RGBA8, riga 0 in alto */
+    int w, h;
+    int image;           /* indice in `images` del documento: la chiave di deduplica */
+} mesh_tex;
+
 /* --- errori --------------------------------------------------------------- */
 
 static int mfail(int rc, const char* fmt, ...)
@@ -68,19 +87,33 @@ typedef struct {
     unsigned* idx;  /* 3 per triangolo */
     int nv, nt, cap_v, cap_t;
     int has_nrm;    /* 1 = il file dichiara le normali (decise dal primo vertice) */
-    /* P8/GLTF: materiale del modello. `tex` è RGBA8 (riga 0 in alto) e diventa
-     * una texture PER OGGETTO; senza texture la tinta copre il modello. */
+    /* P8/GLTF: materiale del modello. `tex` è RGBA8 (riga 0 in alto) e diventa la
+     * texture PER OGGETTO (la palette dei materiali senza texture, o l'unica
+     * immagine del modello); senza texture la tinta copre il modello. */
     unsigned char* tex;
     int tex_w, tex_h;
     double tint[3];
     int has_tint;
     int nmat;       /* materiali dichiarati dal documento (0 = nessuno) */
-    int palette;    /* 1 = le UV puntano alla palette 16x1 dei materiali */
+    int palette;    /* 1 = le UV dei materiali SENZA texture puntano alla palette 16x1 */
+    /* P8/GLTF-MULTI: più materiali testurizzati in UN oggetto. Ogni immagine del
+     * documento prende un elemento di `texs` (deduplicata per `source`), e ogni
+     * materiale ricorda la sua in `mat_tex` (1..ntex, 0 = nessuna): i triangoli
+     * ne portano lo slot in `tri_tex`, che il disegno usa per raggruppare i run.
+     * Con una sola immagine il percorso resta quello di prima (texture
+     * dell'oggetto): nessun triangolo taggato, stessi byte a schermo. */
+    mesh_tex texs[MESH_MAX_TEX];
+    int ntex;
+    unsigned char* mat_tex;   /* un byte per materiale: 1..ntex, 0 = nessuna texture */
+    unsigned char* tri_tex;   /* un byte per triangolo: slot provvisorio 1..ntex, 0 = oggetto */
+    int cur_tex;              /* slot scritto da mesh_add_tri (materiale della primitive) */
 } mesh_data;
 
 static void mesh_free(mesh_data* m)
 {
     free(m->pos); free(m->uv); free(m->nrm); free(m->idx); free(m->tex);
+    free(m->mat_tex); free(m->tri_tex);
+    for (int i = 0; i < m->ntex; i++) free(m->texs[i].px);
     memset(m, 0, sizeof(*m));
 }
 
@@ -114,6 +147,10 @@ static int mesh_reserve_t(mesh_data* m, int need)
     unsigned* p = (unsigned*)realloc(m->idx, (size_t)cap * 3u * sizeof(unsigned));
     if (!p) return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita");
     m->idx = p;
+    /* P8/GLTF-MULTI: lo slot della texture cresce insieme agli indici. */
+    unsigned char* t = (unsigned char*)realloc(m->tri_tex, (size_t)cap);
+    if (!t) return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita");
+    m->tri_tex = t;
     m->cap_t = cap;
     return 0;
 }
@@ -158,6 +195,7 @@ static int mesh_add_tri(mesh_data* m, unsigned a, unsigned b, unsigned c)
     m->idx[m->nt * 3 + 0] = a;
     m->idx[m->nt * 3 + 1] = b;
     m->idx[m->nt * 3 + 2] = c;
+    m->tri_tex[m->nt] = (unsigned char)m->cur_tex;
     m->nt++;
     return 0;
 }
@@ -756,54 +794,12 @@ static unsigned char* gltf_decode_rgba(const unsigned char* data, size_t len,
     return buf;
 }
 
-static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m)
+/* Palette 16x1 dei `baseColorFactor`: una riga per materiale, le UV della
+ * primitive senza texture puntano al suo texel. Resta la texture dell'OGGETTO,
+ * quindi convive con le immagini dei materiali testurizzati (che passano da
+ * `tri_tex`). */
+static int gltf_build_palette(gmb_val_t mats, mesh_data* m)
 {
-    m->palette = 0;
-    gmb_val_t mats = gmb_val_dict_get(root, "materials");
-    m->nmat = (int)gmb_val_length(mats);
-    if (m->nmat <= 0) return 0;
-
-    char dir[512];
-    gltf_path_dir(path, dir, sizeof(dir));
-    gmb_val_t textures = gmb_val_dict_get(root, "textures");
-
-    /* La PRIMA baseColorTexture del documento: la scena ha una texture per oggetto. */
-    for (int i = 0; i < m->nmat; i++)
-    {
-        gmb_val_t mat = gmb_val_index(mats, gmb_make_val_int(i));
-        gmb_val_t pbr = gmb_val_dict_get(mat, "pbrMetallicRoughness");
-        gmb_val_t bt = gmb_val_dict_get(pbr, "baseColorTexture");
-        int ti = (int)jnum_member(bt, "index", -1);
-        if (ti < 0 || ti >= (int)gmb_val_length(textures)) continue;
-        gmb_val_t tx = gmb_val_index(textures, gmb_make_val_int(ti));
-        int src = (int)jnum_member(tx, "source", -1);
-        const unsigned char* raw = NULL;
-        size_t raw_len = 0;
-        unsigned char* owned = NULL;
-        if (gltf_image_bytes(root, src, dir, &raw, &raw_len, &owned) != 0) continue;
-        int w = 0, h = 0;
-        unsigned char* rgba = gltf_decode_rgba(raw, raw_len, &w, &h);
-        free(owned);
-        if (rgba == NULL)
-            return mfail(GMB_3D_E_SCHEMA,
-                         "SCENE LOAD: texture del materiale %d non decodificabile (serve PNG)", i);
-        m->tex = rgba;
-        m->tex_w = w;
-        m->tex_h = h;
-        return 0;
-    }
-
-    /* Nessuna texture: un solo materiale = tinta dell'oggetto; più materiali =
-     * palette, così le parti (occhi, corna, dettagli) restano distinguibili. */
-    if (m->nmat == 1)
-    {
-        double c[3];
-        gltf_factor(gmb_val_index(mats, gmb_make_val_int(0)), c);
-        for (int i = 0; i < 3; i++) m->tint[i] = gltf_srgb(c[i]);
-        m->has_tint = 1;
-        return 0;
-    }
-
     unsigned char* pal = (unsigned char*)malloc((size_t)GLTF_PALETTE_W * 4u);
     if (!pal) return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita");
     for (int i = 0; i < GLTF_PALETTE_W; i++)
@@ -820,6 +816,116 @@ static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m
     m->tex_w = GLTF_PALETTE_W;
     m->tex_h = 1;
     m->palette = 1;
+    return 0;
+}
+
+static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m)
+{
+    m->palette = 0;
+    gmb_val_t mats = gmb_val_dict_get(root, "materials");
+    m->nmat = (int)gmb_val_length(mats);
+    if (m->nmat <= 0) return 0;
+
+    m->mat_tex = (unsigned char*)calloc((size_t)m->nmat, 1u);
+    if (m->mat_tex == NULL) return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita");
+
+    char dir[512];
+    gltf_path_dir(path, dir, sizeof(dir));
+    gmb_val_t textures = gmb_val_dict_get(root, "textures");
+
+    /* TUTTE le baseColorTexture, non solo la prima: ogni IMMAGINE distinta prende
+     * un elemento di `texs` (due materiali sullo stesso PNG condividono lo slot,
+     * come nei low-poly), e il materiale ricorda la sua in `mat_tex`. */
+    int untextured = 0;
+    for (int i = 0; i < m->nmat; i++)
+    {
+        gmb_val_t mat = gmb_val_index(mats, gmb_make_val_int(i));
+        gmb_val_t pbr = gmb_val_dict_get(mat, "pbrMetallicRoughness");
+        gmb_val_t bt = gmb_val_dict_get(pbr, "baseColorTexture");
+        int ti = (int)jnum_member(bt, "index", -1);
+        if (ti < 0 || ti >= (int)gmb_val_length(textures)) { untextured++; continue; }
+        gmb_val_t tx = gmb_val_index(textures, gmb_make_val_int(ti));
+        int src = (int)jnum_member(tx, "source", -1);
+        if (src < 0) { untextured++; continue; }
+
+        int k = 0;
+        while (k < m->ntex && m->texs[k].image != src) k++;
+        if (k == m->ntex)
+        {
+            const unsigned char* raw = NULL;
+            size_t raw_len = 0;
+            unsigned char* owned = NULL;
+            if (gltf_image_bytes(root, src, dir, &raw, &raw_len, &owned) != 0)
+            {   /* immagine non leggibile: il materiale resta senza texture, come
+                 * prima (il modello si carica lo stesso). */
+                untextured++;
+                continue;
+            }
+            int w = 0, h = 0;
+            unsigned char* rgba = gltf_decode_rgba(raw, raw_len, &w, &h);
+            free(owned);
+            if (rgba == NULL)
+                return mfail(GMB_3D_E_SCHEMA,
+                             "SCENE LOAD: texture del materiale %d non decodificabile (serve PNG)", i);
+            if (m->ntex >= MESH_MAX_TEX)
+            {
+                free(rgba);
+                return mfail(GMB_3D_E_SCHEMA,
+                             "SCENE LOAD: il modello usa più di %d immagini (la scena ha %d slot texture)",
+                             MESH_MAX_TEX, MESH_MAX_TEX);
+            }
+            m->texs[m->ntex].px = rgba;
+            m->texs[m->ntex].w = w;
+            m->texs[m->ntex].h = h;
+            m->texs[m->ntex].image = src;
+            k = m->ntex++;
+        }
+        m->mat_tex[i] = (unsigned char)(k + 1);
+    }
+
+    /* Materiali senza texture in un modello misto: palette per loro, che diventa
+     * la texture dell'oggetto. Le immagini restano per i materiali testurizzati. */
+    const int need_palette = (untextured > 0 && m->nmat > 1);
+    if (need_palette)
+    {
+        int rc = gltf_build_palette(mats, m);
+        if (rc != 0) return rc;
+    }
+    else if (m->ntex == 1)
+    {
+        /* UNA sola immagine: texture dell'oggetto, percorso identico a prima
+         * (nessun triangolo taggato, un solo slot). */
+        m->tex = m->texs[0].px;
+        m->tex_w = m->texs[0].w;
+        m->tex_h = m->texs[0].h;
+        m->texs[0].px = NULL;
+        m->ntex = 0;
+    }
+    else if (m->ntex == 0)
+    {
+        /* Nessuna texture: un materiale = tinta dell'oggetto; più materiali =
+         * palette, così le parti (occhi, corna, dettagli) restano distinguibili. */
+        if (m->nmat == 1)
+        {
+            double c[3];
+            gltf_factor(gmb_val_index(mats, gmb_make_val_int(0)), c);
+            for (int i = 0; i < 3; i++) m->tint[i] = gltf_srgb(c[i]);
+            m->has_tint = 1;
+        }
+        else
+        {
+            int rc = gltf_build_palette(mats, m);
+            if (rc != 0) return rc;
+        }
+    }
+
+    /* Con le immagini tutte taggate per triangolo `mat_tex` è l'indice che serve;
+     * se invece nessuna immagine è rimasta (modello solo-tinte) non serve più. */
+    if (m->ntex == 0)
+    {
+        free(m->mat_tex);
+        m->mat_tex = NULL;
+    }
     return 0;
 }
 
@@ -940,9 +1046,15 @@ static int glb_mesh_primitive(gmb_val_t root, int mesh_idx, int prim_idx,
         if (nrm.count != pos.count)
             return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: NORMAL con %d elementi su %d vertici", nrm.count, pos.count);
     }
-    /* Con la palette i vertici puntano al texel del materiale: le UV del file non
-     * servono. Senza palette (texture o nessun materiale) si leggono quelle vere. */
-    if (m->palette) uv_acc = -1;
+    /* Materiale della primitive: `mat_tex` dice se ha una texture propria (1..ntex).
+     * Con la palette i vertici di un materiale SENZA texture puntano al texel del
+     * suo colore; un materiale testurizzato in un modello misto tiene invece le UV
+     * del file (prima anche quelle venivano sostituite: materiali sbagliati). */
+    const int mi = gltf_prim_material(prim, m->nmat);
+    const int mtex = (m->mat_tex != NULL && mi >= 0 && mi < m->nmat) ? (int)m->mat_tex[mi] : 0;
+    const int use_palette = (m->palette && mtex == 0);
+    m->cur_tex = mtex;   /* i triangoli di questa primitive portano lo slot */
+    if (use_palette) uv_acc = -1;
     if (uv_acc >= 0)
     {
         rc = glb_acc_open(root, uv_acc, &uv);
@@ -964,9 +1076,8 @@ static int glb_mesh_primitive(gmb_val_t root, int mesh_idx, int prim_idx,
 
     int base = m->nv;
     float pu = 0.0f, pv = 0.0f;
-    if (m->palette)
+    if (use_palette)
     {
-        int mi = gltf_prim_material(prim, m->nmat);
         pu = ((float)(mi % GLTF_PALETTE_W) + 0.5f) / (float)GLTF_PALETTE_W;
         pv = 0.5f;
     }
@@ -1019,6 +1130,7 @@ static int glb_mesh_primitive(gmb_val_t root, int mesh_idx, int prim_idx,
         rc = mesh_add_tri(m, (unsigned)(base + (int)a), (unsigned)(base + (int)b), (unsigned)(base + (int)c));
         if (rc != 0) return rc;
     }
+    m->cur_tex = 0;
     return 0;
 }
 
@@ -1196,6 +1308,22 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
     memcpy(snap_min, o->bmin, sizeof(snap_min));
     memcpy(snap_max, o->bmax, sizeof(snap_max));
 
+    /* P8/GLTF-MULTI: ogni IMMAGINE del modello prende uno slot del banco, più uno
+     * alla palette se il modello mescola materiali con e senza texture. Il conto
+     * si fa PRIMA di accodare: o entrano tutte o la scena non cambia (lo stesso
+     * principio di tinta/texture di prima: niente modelli a metà). */
+    const int pal_slot = (snap_nvert == 0 && m->tex != NULL) ? 1 : 0;
+    const int need_slots = m->ntex + pal_slot;
+    if (need_slots > 0)
+    {
+        const int free_slots = gmb_3d_scene_texture_slots_free();
+        if (free_slots < need_slots)
+            return mfail(GMB_3D_E_ARG,
+                         "SCENE LOAD: servono %d slot texture, %d liberi su 8 "
+                         "(SCENE TEXTURE e gli altri modelli li usano)",
+                         need_slots, free_slots);
+    }
+
     /* Si accoda nel CONTESTO dell'oggetto scelto: `g_scene.cur` non si tocca,
      * quindi un LOAD con `o` esplicito non sposta l'oggetto corrente del programma. */
     int prev_cur = g->cur;
@@ -1215,8 +1343,8 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
                                           m->uv[i * 2 + 0], m->uv[i * 2 + 1]);
     }
     for (int i = 0; i < m->nt && rc == 0; i++)
-        rc = gmb_3d_scene_push_triangle((int)m->idx[i * 3 + 0], (int)m->idx[i * 3 + 1],
-                                        (int)m->idx[i * 3 + 2]);
+        rc = gmb_3d_scene_push_triangle_tex((int)m->idx[i * 3 + 0], (int)m->idx[i * 3 + 1],
+                                            (int)m->idx[i * 3 + 2], m->tri_tex[i]);
     g->cur = prev_cur;
 
     if (rc != 0)
@@ -1231,6 +1359,31 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
         return mfail(GMB_3D_E_ARG, "SCENE LOAD: geometria oltre il limite della scena (nessuna modifica)");
     }
     obj_aabb_rebuild(oi);
+
+    /* P8/GLTF-MULTI: i triangoli portano ancora l'indice provvisorio 1..ntex del
+     * materiale; qui diventa il numero vero di slot del banco. Se la scena non
+     * avesse più posto (impossibile dopo il conto di sopra) lo slot resta 0 e
+     * vince la texture dell'oggetto. */
+    if (m->ntex > 0)
+    {
+        int slot_of[MESH_MAX_TEX];
+        for (int i = 0; i < m->ntex; i++)
+        {
+            slot_of[i] = 0;
+            const int slot = gmb_3d_scene_alloc_texture_slot();
+            if (slot > 0
+                && gmb_3d_scene_set_slot_texture(slot, m->texs[i].px, m->texs[i].w, m->texs[i].h) == GMB_3D_OK)
+            {
+                m->texs[i].px = NULL;   /* lo possiede il banco adesso */
+                slot_of[i] = slot;
+            }
+        }
+        for (int t = 0; t < m->nt; t++)
+        {
+            const int k = g->tri_tex[snap_nt + t];
+            g->tri_tex[snap_nt + t] = (k >= 1 && k <= m->ntex) ? (unsigned char)slot_of[k - 1] : 0u;
+        }
+    }
 
     /* Materiale del modello: solo su un oggetto VUOTO, così un LOAD che si
      * accoda non cambia la tinta/texture della geometria già presente. */

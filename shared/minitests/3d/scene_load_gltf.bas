@@ -1,5 +1,5 @@
-' EXPECT: binv= 4|bint= 2|binc= 15856113|datav= 4|datat= 2|datac= 15856113|flat= 15987699|tex= 16711680|texd= 2
-' ASSET-REFS: scene_load_gltf_bin.gltf, scene_load_gltf_data.gltf, scene_load_gltf_tex.gltf, scene_load_gltf_flat.gltf, scene_load_gltf_bin.bin, scene_alpha.png
+' EXPECT: binv= 4|bint= 2|binc= 15856113|datav= 4|datat= 2|datac= 15856113|flat= 15987699|tex= 16711680|texd= 2|multil= 16515072|multir= 253|multid= 4
+' ASSET-REFS: scene_load_gltf_bin.gltf, scene_load_gltf_data.gltf, scene_load_gltf_tex.gltf, scene_load_gltf_flat.gltf, scene_load_gltf_multi.gltf, scene_load_gltf_bin.bin, scene_alpha.png, scene_red.png, scene_blue.png
 ' scene_load_gltf — SCENE LOAD con glTF 2.0: buffer .bin affiancato e data:,
 ' NORMAL, primitive mode 5/6 e baseColorTexture PNG.
 '
@@ -18,6 +18,11 @@
 '      differenza con binc dimostra che la NORMAL del glTF è usata davvero.
 '   4. scene_load_gltf_tex.gltf: materiale con baseColorTexture su
 '      scene_alpha.png (8x8, centro rosso opaco): tex = 16711680 e drawn = 2.
+'   5. scene_load_gltf_multi.gltf: DUE materiali con due PNG diversi (rosso e
+'      blu) su due quad affiancati. Un solo SCENE LOAD, un solo oggetto: il
+'      quad a sinistra esce rosso e quello a destra blu, cioè i due slot del
+'      banco sono agganciati per materiale e non solo il primo (difetto di
+'      prima: tutta la mesh prendeva la prima baseColorTexture).
 IMPORT SCENE
 
 SUB Main()
@@ -64,4 +69,15 @@ SUB Main()
   SCENE RENDER
   PRINT "tex="; SCENE.PIXEL(8, 8)
   PRINT "texd="; SCENE.DRAWN()
+
+  ' 5) due materiali testurizzati: un oggetto, due slot, due colori a schermo.
+  SCENE RESET
+  SCENE VIEW 64, 64, 60
+  SCENE OBJECT 255, 255, 255
+  SCENE LOAD "scene_load_gltf_multi.gltf"
+  SCENE CAMERA 0, 0, -12, 0, 0
+  SCENE RENDER
+  PRINT "multil="; SCENE.PIXEL(20, 32)
+  PRINT "multir="; SCENE.PIXEL(44, 32)
+  PRINT "multid="; SCENE.DRAWN()
 END SUB

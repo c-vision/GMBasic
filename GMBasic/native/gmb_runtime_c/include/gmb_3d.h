@@ -610,9 +610,13 @@ int64_t gmb_scene_anim_trs(int64_t b, double t, double x, double y, double z,
  * e glTF 2.0, GLB o `.gltf` (scene/nodi con matrice o TRS, accessor
  * POSITION/NORMAL/TEXCOORD_0/indices 8/16/32 bit anche `normalized`, primitive
  * `mode` 4/5/6; buffer dal BIN, da `data:` base64 o da file affiancati;
- * materiali baseColorFactor/baseColorTexture PNG con una texture PER OGGETTO,
- * palette 16x1 per più materiali senza texture; skin/animazioni/morph target
- * non interpretati, JPEG rifiutato). OBJ: un vertice per ANGOLO
+ * materiali baseColorFactor/baseColorTexture PNG: OGNI immagine del modello prende
+ * uno slot del banco (8 per la scena, condivisi con SCENE TEXTURE) e ogni triangolo
+ * porta il suo, quindi un modello con più materiali resta UN oggetto e una OBJPOS
+ * vale per tutto; una sola immagine = texture dell'oggetto come prima, palette 16x1
+ * per i materiali senza texture, slot insufficienti = errore esplicito senza
+ * caricare niente; skin/animazioni/morph target non interpretati, JPEG
+ * rifiutato). OBJ: un vertice per ANGOLO
  * di faccia (come il convertitore), `vn` e materiali ignorati, facce a 3+ angoli
  * triangolate a ventaglio, UV 0 dove non ci sono. ATOMICO come WORLD LOAD: il
  * file si parsa e si valida prima, poi si accoda; se l'accodamento non riesce
