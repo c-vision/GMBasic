@@ -5,7 +5,7 @@
 // `gmb_c99native_run.sh --rid wasm32-wasi`) avrebbe ricopiato lo stesso boilerplate.
 // Qui è UNA implementazione, chiamata da entrambi.
 //
-// Uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... [--canvas-log] <prog.wasm> [argomenti del programma...]
+// Uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... [--canvas-log] [--audio-log] <prog.wasm> [argomenti del programma...]
 // Esce con il codice di `proc_exit` del programma (0 se termina normalmente).
 //
 // PREOPEN. WASI non vede il file system dell'host se non attraverso un "preopen": una coppia
@@ -25,6 +25,13 @@
 // (stdout) resta l'oracolo, intatto. Gli import `gmbui` si forniscono SOLO se il modulo li
 // dichiara: un `.wasm` headless continua a girare col solo `wasi_snapshot_preview1`.
 //
+// AUDIO (F12 passo D). Un modulo `--ui canvas` importa anche `gmbau.push`: il runtime
+// gli consegna il PCM S16 stereo reso ai confini di frame (più il flush finale, che
+// il `main` emesso registra con `atexit`). Fuori dal browser non c'è device: qui si
+// contano i blocchi, i frame e il picco, e con `--audio-log` si stampa su STDERR la
+// riga `[audio] tot blocks=… frames=… peak=…`. È la prova che il percorso produce
+// campioni; il contenuto è lo stesso motore C che il nativo usa col suo device.
+//
 // NIENTE variabili d'ambiente (AGENTS, regola primaria): l'ambiente WASI è vuoto per
 // scelta — un programma non deve poter cambiare comportamento da `env`.
 import { readFileSync } from "node:fs";
@@ -36,6 +43,7 @@ const [, , ...rest] = process.argv;
 // `.wasm`, e tutto ciò che segue sono argomenti del programma.
 const preopens = {};
 let canvasLog = false;
+let audioLog = false;
 let i = 0;
 while (i < rest.length && rest[i].startsWith("--")) {
   const a = rest[i];
@@ -51,6 +59,9 @@ while (i < rest.length && rest[i].startsWith("--")) {
   } else if (a === "--canvas-log") {
     canvasLog = true;
     i += 1;
+  } else if (a === "--audio-log") {
+    audioLog = true;
+    i += 1;
   } else {
     break;
   }
@@ -58,7 +69,7 @@ while (i < rest.length && rest[i].startsWith("--")) {
 const wasmPath = rest[i];
 const args = rest.slice(i + 1);
 if (!wasmPath) {
-  console.error("uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... [--canvas-log] <prog.wasm> [argomenti...]");
+  console.error("uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... [--canvas-log] [--audio-log] <prog.wasm> [argomenti...]");
   process.exit(2);
 }
 
@@ -115,9 +126,30 @@ const uiImports = {
   },
 };
 
+// AUDIO (F12 passo D): il runtime consegna PCM S16 stereo (frames × 2 campioni).
+// Fuori dal browser non si suona: si contano i blocchi, i frame e il picco.
+let audioBlocks = 0;
+let audioFrames = 0;
+let audioPeak = 0;
+const audioImports = {
+  push(ptr, frames) {
+    if (!instance || !instance.exports.memory || frames <= 0) return;
+    // S16 stereo interleaved: frames × 2 campioni = frames × 4 byte.
+    const view = new Int16Array(instance.exports.memory.buffer, ptr >>> 0, frames * 2);
+    for (let k = 0; k < view.length; k++) {
+      const a = view[k] < 0 ? -view[k] : view[k];
+      if (a > audioPeak) audioPeak = a;
+    }
+    audioBlocks += 1;
+    audioFrames += frames;
+  },
+};
+
 const imports = wasi.getImportObject();
 if (wanted.has("gmbui")) imports.gmbui = uiImports;
+if (wanted.has("gmbau")) imports.gmbau = audioImports;
 instance = await WebAssembly.instantiate(module, imports);
 const rc = wasi.start(instance);
 if (canvasLog) console.error(`[canvas] frames=${frameCount}`);
+if (audioLog) console.error(`[audio] tot blocks=${audioBlocks} frames=${audioFrames} peak=${audioPeak}`);
 process.exit(rc);

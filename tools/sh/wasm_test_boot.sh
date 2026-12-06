@@ -396,8 +396,10 @@ for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do PRE_ARGS+=(--preopen "$_p"); done
 # `wasm_run.mjs` fornisce un `gmbui` FINTO che conta i frame e (con `--canvas-log`) stampa una
 # riga su STDERR (`[canvas] present WxH sum=…`). Su stdout non cambia nulla: l'oracolo resta
 # l'output del programma.
+# F12 passo D: lo stesso per l'audio — `--audio-log` stampa `[audio] tot blocks=… frames=…
+# peak=…` su STDERR (fuori dal browser non c'è device, ma i campioni ci sono e si contano).
 UI_ARGS=()
-[ "$UI_MODE" = canvas ] && UI_ARGS=(--canvas-log)
+[ "$UI_MODE" = canvas ] && UI_ARGS=(--canvas-log --audio-log)
 node "$ROOT/tools/sh/wasm_run.mjs" ${UI_ARGS[@]+"${UI_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} > "$WD/prog.stdout" 2> "$WD/prog.stderr"
 RC=$?
 RAW="$(cat "$WD/prog.stdout" "$WD/prog.stderr")"

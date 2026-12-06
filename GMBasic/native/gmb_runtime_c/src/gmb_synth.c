@@ -386,6 +386,18 @@ int gmb_synth_any_busy(void)
     return 0;
 }
 
+/* Lavoro residuo del motore: una voce attiva OPPURE un evento MML non ancora
+ * partito. `any_busy` da solo non basta: una melodia accodata ma non ancora
+ * dispatchata (il primo evento parte al primo render) ha zero voci attive e
+ * resta comunque da suonare. */
+int gmb_synth_pending(void)
+{
+    if (g_ev_next < g_ev_n) return 1;
+    for (int i = 0; i < GMB_SYNTH_VOICES; i++)
+        if (g_v[i].active) return 1;
+    return 0;
+}
+
 int64_t gmb_synth_clock(void) { return g_clock; }
 
 int64_t gmb_synth_voice_remaining(int voice)

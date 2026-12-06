@@ -15,8 +15,16 @@
 // Il worker risponde con:
 //   { type: "out"|"err", chunk: Uint8Array }        (streaming)
 //   { type: "frame", w, h, sum, px }                (un frame grafico; px trasferito)
+//   { type: "audio", frames, pcm }                  (un blocco PCM; pcm trasferito)
 //   { type: "exit", code: number, files: [...] }    (fine)
 //   { type: "fail", message: string }               (errore dello shim/modulo)
+//
+// AUDIO (F12 passo D). Se il modulo importa `gmbau` (build `--ui canvas`), qui si
+// fornisce `push`: il runtime consegna il PCM ai confini di frame e ogni blocco
+// diventa un messaggio `audio` col buffer copiato (la memoria wasm cambia al
+// blocco dopo). La pagina lo accoda sull'`AudioContext` (`audio.mjs`). L'ultimo
+// flush lo fa il programma stesso (`atexit` nel `main` emesso) PRIMA di uscire:
+// quindi i blocchi finali arrivano prima del messaggio `exit`.
 //
 // CANVAS (F12 passo B). Se il modulo importa `gmbui` (build `--ui canvas`), qui si
 // forniscono `present`/`should_quit` e (`hostSab` presente) `poll_key`/`poll_mouse`:
@@ -36,6 +44,7 @@
 import { Vfs } from "./vfs.mjs";
 import { createWasi, WasiExit } from "./wasi_min.mjs";
 import { makeUiImports, HOST } from "./canvas.mjs";
+import { makeAudioImports } from "./audio.mjs";
 
 /** Elenca i file regolari del VFS (per il download a fine esecuzione). */
 function collectFiles(vfs, dir = vfs.root, prefix = "") {
@@ -105,6 +114,13 @@ self.onmessage = async (ev) => {
           self.postMessage({ type: "frame", w: frame.w, h: frame.h, sum: frame.sum, px }, [px.buffer]);
         },
         host,
+      ),
+      gmbau: makeAudioImports(
+        () => instance?.exports?.memory ?? null,
+        (frames, pcm) => {
+          // Stessa regola dei frame: `pcm` è una copia già indipendente, si trasferisce.
+          self.postMessage({ type: "audio", frames, pcm }, [pcm.buffer]);
+        },
       ),
     });
     wasi.attach(instance);

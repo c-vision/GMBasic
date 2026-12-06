@@ -301,10 +301,12 @@
 
     <script type="module">
       import { paintFrame, HOST } from "./canvas.mjs";
+      import { createAudioSink } from "./audio.mjs";
 
       // ---- stato ------------------------------------------------------------
       let wasmBytes = null; // ArrayBuffer del modulo selezionato
       let moduleName = "(senza nome)";
+      let moduleHasAudio = false; // il modulo importa `gmbau` (build `--ui canvas`)
       let worker = null;
       const extraFiles = []; // {name, path, data:Uint8Array}
 
@@ -337,6 +339,14 @@
       function appendChunk(bytes, cls) {
         append(cls === "err" ? decErr.decode(bytes, { stream: true }) : decOut.decode(bytes, { stream: true }), cls);
       }
+
+      // ---- audio (F12 passo D) ------------------------------------------------
+      // Il runtime rende il PCM ai confini di frame (stesso `gmb_synth_render` del
+      // nativo) e lo consegna con `gmbau.push`; qui lo si accoda sull'AudioContext.
+      // `arm()` va chiamato NEL click su Run: è un gesto vero, e solo lì il
+      // browser concede di far partire l'audio. Gli import `gmbau` esistono solo
+      // nella build `--ui canvas`, quindi si arma solo se il modulo li dichiara.
+      const audioSink = createAudioSink((text) => append(text, "sys"));
 
       // ---- presentazione grafica (F12 passo B) -------------------------------
       // Il worker manda ogni frame presentato dal programma. Qui si tiene SOLO
@@ -508,9 +518,13 @@
           info += `<br>import: ${imports.length} (${mods.join(", ") || "nessuno"})`;
           info += `<br>export: ${exports.map((e) => e.name).join(", ")}`;
           $("impHint").textContent = mods.length ? mods.join(" + ") : "nessuno";
-          // `gmbui` è il present del profilo canvas (F12 passo B): lo shim lo fornisce.
-          // Qualunque ALTRO modulo è fuori copertura e si dice, senza fingere di girare.
-          const unsupported = mods.filter((m2) => m2 !== "wasi_snapshot_preview1" && m2 !== "gmbui");
+          // `gmbui` è il present del profilo canvas (F12 passo B), `gmbau` l'audio
+          // (passo D): lo shim li fornisce entrambi. Qualunque ALTRO modulo è fuori
+          // copertura e si dice, senza fingere di girare.
+          moduleHasAudio = mods.includes("gmbau");
+          const unsupported = mods.filter(
+            (m2) => m2 !== "wasi_snapshot_preview1" && m2 !== "gmbui" && m2 !== "gmbau",
+          );
           if (unsupported.length) {
             append(
               `[shim] il modulo importa anche ${unsupported.join(", ")}: ` +
@@ -569,6 +583,11 @@
         screenInfo.textContent = "—";
         pendingFrame = null;
         frames = 0;
+        // Audio: il run precedente (se ancora in coda) si chiude; il contesto del
+        // nuovo run si crea QUI, dentro il click, perché è l'unico gesto che il
+        // browser accetta per far partire l'audio.
+        audioSink.reset();
+        if (moduleHasAudio) audioSink.arm();
 
         const args = $("argv").value
           .split("\n")
@@ -597,6 +616,7 @@
           if (m.type === "out") appendChunk(m.chunk);
           else if (m.type === "err") appendChunk(m.chunk, "err");
           else if (m.type === "frame") onFrame(m);
+          else if (m.type === "audio") audioSink.push(m.frames, m.pcm);
           else if (m.type === "fail") {
             append(`\n[shim] errore interno: ${m.message}\n`, "err");
             finish(-1, t0);
@@ -641,6 +661,10 @@
           setStatus("interrotto", "bad");
           worker = null;
         }
+        // Stop ferma anche l'audio già accodato: è l'unico caso in cui il contesto
+        // si chiude durante un'esecuzione (all'uscita normale lo si lascia finire).
+        audioSink.finish();
+        audioSink.close();
         // I listener sono UNO per pagina: senza questo resterebbero a scrivere in
         // un anello che nessuno drena più (input perso in silenzio).
         hostView = null;
@@ -655,6 +679,10 @@
         setStatus(text, code === 0 ? "ok" : "bad");
         runBtn.disabled = !wasmBytes;
         stopBtn.disabled = true;
+        // Il riepilogo audio (se c'è stato audio) va nel log prima di terminare il
+        // worker. Il contesto NON si chiude: i buffer già accodati finiscono di
+        // suonare anche se il programma è uscito (il flush finale li ha già resi).
+        audioSink.finish();
         if (worker) {
           worker.terminate();
           worker = null;

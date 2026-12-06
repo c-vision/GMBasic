@@ -22,7 +22,10 @@
  *
  * COSA C'E' E COSA NO. Il present e' qui; l'INPUT (F12 passo B2) sta in
  * `gmb_gfx_input.c` (`gmb_gfx_host_input_pump`), perche' li' vivono le FIFO che
- * il drenaggio deve poter riempire senza perderne il conto. Il RITMO non e' una
+ * il drenaggio deve poter riempire senza perderne il conto. L'AUDIO (F12 passo D)
+ * e' una pompa chiamata qui a ogni confine di frame e vive in
+ * `gmb_audio_wasm.c`: rende il tempo trascorso con `gmb_synth_render` e lo
+ * consegna alla pagina con l'import `gmbau.push`. Il RITMO non e' una
  * pompa asincrona: `DOEVENTS` chiude il frame e `SLEEP` dorme davvero (lo shim
  * WASI usa `Atomics.wait` quando la pagina e' cross-origin isolated), quindi il
  * programma decide il proprio passo senza congelare la UI.
@@ -47,6 +50,12 @@ void gmb_wasm_canvas_present(const void* px, int w, int h);
 /* La pagina ha chiesto la chiusura (bottone Stop della UI). */
 __attribute__((import_module("gmbui"), import_name("should_quit")))
 int gmb_wasm_canvas_should_quit(void);
+
+/* AUDIO (F12 passo D): la pompa vive in `gmb_audio_wasm.c` (stessa condizione di
+ * compilazione) e va chiamata a OGNI confine di frame, prima di ogni uscita
+ * anticipata del present: un programma che suona senza grafica (`SCREEN 0`) ha
+ * comunque bisogno che il tempo trascorso diventi PCM. */
+extern void gmb_audio_wasm_pump(void);
 
 /* Ritmo del present da `present_tick` (PRINT/console): 60 fps. `gmb_ui_frame`
  * (DOEVENTS) invece presenta SEMPRE — e' il confine di frame dichiarato dal
@@ -84,7 +93,7 @@ static void wasm_canvas_present(int force)
  * Sono le stesse tre che `gmb_ui_null.c` / `gmb_ui_null_core.c` forniscono in
  * headless: li' sono protette da `#if !defined(GMB_UI_WASM_CANVAS)`, quindi non
  * esistono due definizioni forti nello stesso archivio. */
-void gmb_gfx_present_tick(void) { wasm_canvas_present(0); }
+void gmb_gfx_present_tick(void) { gmb_audio_wasm_pump(); wasm_canvas_present(0); }
 
 /* DOEVENTS / WINDOW PUMP: chiude il frame. Nel browser non c'e' nulla da
  * pompare nel senso di un message loop (il wasm gira sincrono nel Worker), ma
@@ -92,7 +101,7 @@ void gmb_gfx_present_tick(void) { wasm_canvas_present(0); }
  * FIFO: cosi' anche lo STATO (MOUSE.X/Y, tasti premuti) e' fresco a ogni frame,
  * come fa la pump SDL che gira di continuo. Il ritmo lo da' il clock a passo
  * fisso (`gmb_form_frame`), che con VIDEO_REAL=1 parcheggia fino al confine. */
-void gmb_ui_frame(int ms) { (void)ms; gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
+void gmb_ui_frame(int ms) { (void)ms; gmb_audio_wasm_pump(); gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
 
 /* Nel profilo canvas il video E' REALE: c'e' una pagina visibile e una tastiera
  * (il DOM). E' lo stesso criterio con cui il nativo distingue una finestra da
@@ -112,7 +121,7 @@ int gmb_gfx_present_video_is_real(void) { return 1; }
  * dell'host (stato fresco per INKEY del prossimo tick) e presenta la pagina
  * visibile a ogni confine di frame. Il ritmo lo danno i chiamanti (`gmb_tick_pace`
  * per TICK, `gmb_form_frame` per DOEVENTS), non un timer qui. */
-void gmb_tui_present_gfx(void) { gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
+void gmb_tui_present_gfx(void) { gmb_audio_wasm_pump(); gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
 
 int gmb_gfx_present_should_quit(void) { return gmb_wasm_canvas_should_quit(); }
 

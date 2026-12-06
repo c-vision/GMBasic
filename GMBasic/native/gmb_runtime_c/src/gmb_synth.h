@@ -48,6 +48,10 @@ void    gmb_synth_render(int16_t* out, int frames);
 
 int     gmb_synth_busy(int voice);        /* 1 = campioni rimanenti > 0 */
 int     gmb_synth_any_busy(void);
+/* 1 = c'è lavoro residuo: una voce attiva O un evento MML non ancora partito.
+ * È il predicato della pompa wasm (`gmb_audio_wasm.c`): `any_busy` da solo
+ * direbbe "finito" su una melodia accodata prima del primo render. */
+int     gmb_synth_pending(void);
 int64_t gmb_synth_clock(void);
 int64_t gmb_synth_voice_remaining(int voice);
 
