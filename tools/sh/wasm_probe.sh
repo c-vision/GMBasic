@@ -344,6 +344,22 @@ cmd_runtime_lib() {
   printf '%s\n' "$EXCL" > "$out/exclude.txt"
   echo "F8 terze parti wasm: compressione=$TP_HAS_COMPRESSION pcre2=$TP_HAS_PCRE2 sqlite3=$TP_HAS_SQLITE"
 
+  # STANTIEZZA PER mtime (2026-12-06). Gli oggetti si riusavano per sola ESISTENZA
+  # (`[ -f "$o" ] && continue`): correggere un `.c` del runtime e rilanciare lasciava
+  # l'oggetto VECCHIO, e `ar` non rimpiazza una voce gia' inserita → il fix sembra non
+  # avere effetto (misurato: `gmb_tui_present_gfx` corretto ma `[ui] build testuale ...
+  # no-op` ancora stampato). Ora un oggetto si riusa solo se e' piu' NUOVO della sorgente.
+  local changed=0 _f _o
+  for _f in "$R"/src/*.c ${WASM_EXTRA_SRC[@]+"${WASM_EXTRA_SRC[@]}"}; do
+    _o="$out/obj/$(basename "${_f%.c}").o"
+    if [ -f "$_o" ] && [ ! "$_o" -nt "$_f" ]; then rm -f "$_o"; changed=$((changed+1)); fi
+  done
+  for _f in $EXTRA; do
+    _o="$out/obj/${_f%.c}.o"
+    if [ -f "$_o" ] && [ ! "$_o" -nt "$R/src/$_f" ]; then rm -f "$_o"; changed=$((changed+1)); fi
+  done
+  [ "$changed" -gt 0 ] && echo "sorgenti cambiate: $changed oggetti eliminati"
+
   # Se lo stato delle terze parti cambia (archivi comparsi/spariti) gli oggetti dei moduli
   # interessati sono STANTII: gli archivi si riusano (`[ -f "$o" ] && continue`), quindi un
   # semplice rerun nasconderebbe il cambio. Si eliminano qui, prima del giro.

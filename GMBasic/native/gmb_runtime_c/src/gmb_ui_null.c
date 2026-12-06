@@ -163,7 +163,12 @@ double gmb_tui_lostfocused(int handle) { gmb_ui_null_warn("gmb_tui_lostfocused")
 long long gmb_tui_menu_poll(void) { return 0; }
 void gmb_tui_menu_set(int idx, const char* spec) { gmb_ui_null_warn("gmb_tui_menu_set"); }
 gmb_screen_buffer_t* gmb_tui_modal_buffer(void) { gmb_ui_null_warn("gmb_tui_modal_buffer"); return NULL; }
+/* Nel profilo canvas (`-DGMB_UI_WASM_CANVAS`) il present vero sta in `gmb_ui_wasm_canvas.c`:
+ * due definizioni forti nello stesso archivio non linkerebbero. Qui resta il no-op headless
+ * (in questa variante non esiste superficie da mostrare). */
+#if !defined(GMB_UI_WASM_CANVAS)
 void gmb_tui_present_gfx(void) { gmb_ui_null_warn("gmb_tui_present_gfx"); }
+#endif
 void gmb_tui_push_gfx_key(int k) { gmb_ui_null_warn("gmb_tui_push_gfx_key"); }
 int gmb_tui_run_control_modal(gmb_control_t* ctrl) { gmb_ui_null_warn("gmb_tui_run_control_modal"); return 0; }
 int gmb_tui_sdl_active(void) { return 0; }

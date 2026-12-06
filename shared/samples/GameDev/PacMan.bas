@@ -25,13 +25,20 @@ WCell = 16
 MCols = 21
 MRows = 15
 
+' Lo schermo grafico va APERTO: senza `SCREEN` non esiste pagina da disegnare e
+' LINE/PSET/DRAW TEXT non hanno una superficie (il gioco restava "cieco" e il
+' PRINT finale finiva sul terminale).
+SCREEN 12
 InitMaze()
 CLS 0
 frames = 0
 
 TICK 60
     frames = frames + 1
-    INKEY Kn    IF K$ = CHR$(27) THEN over = TRUE
+    ' `INKEY K$` (e non `INKEY Kn`): solo la variabile STRINGA riceve il tasto;
+    ' con `Kn` il compilatore emetteva `Kn = 0` e K$ restava vuota (frecce mute).
+    INKEY K$
+    IF K$ = CHR$(27) THEN over = TRUE
     IF K$ = CHR$(28) THEN want = 0
     IF K$ = CHR$(29) THEN want = 2
     IF K$ = CHR$(30) THEN want = 3

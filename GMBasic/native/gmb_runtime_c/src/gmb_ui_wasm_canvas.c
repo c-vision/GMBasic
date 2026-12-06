@@ -102,6 +102,18 @@ void gmb_ui_frame(int ms) { (void)ms; gmb_gfx_host_input_pump(); wasm_canvas_pre
  * raggiungibile, perche' il programma non si fermerebbe ad aspettarlo. */
 int gmb_gfx_present_video_is_real(void) { return 1; }
 
+/* `gmb_tui_present_gfx` e' l'unico present che la semantica CONDIVISA conosce:
+ * `gmb_gfx_present_frame` (chiude ogni corpo TICK) e `gmb_tui_screen_flush`
+ * (flush periodico della TUI) la chiamano tutti e due, e sul nativo e' lei che
+ * fa `present_start` + compone i layer. Nel profilo wasm il present e' gia'
+ * qui: se la lasciassimo al no-op di `gmb_ui_null.c`, un gioco TICK non
+ * mostrerebbe MAI un frame (misurato: PacMan `frames=0` pur stampando lo
+ * score). Quindi la faccia e' la stessa di `gmb_ui_frame`: drena l'input
+ * dell'host (stato fresco per INKEY del prossimo tick) e presenta la pagina
+ * visibile a ogni confine di frame. Il ritmo lo danno i chiamanti (`gmb_tick_pace`
+ * per TICK, `gmb_form_frame` per DOEVENTS), non un timer qui. */
+void gmb_tui_present_gfx(void) { gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
+
 int gmb_gfx_present_should_quit(void) { return gmb_wasm_canvas_should_quit(); }
 
 #else
