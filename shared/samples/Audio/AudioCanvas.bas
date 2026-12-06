@@ -38,19 +38,22 @@
 IMPORT GRAPHICS
 
 SUB Main()
-  DIM i AS LONG, x AS LONG
+  DIM i AS LONG, x AS LONG, n AS LONG
   SCREEN 12
   CLS
   TICK 60
     i = i + 1
-    ' Una nota ogni 10 frame: la scala sale e riscende.
+    ' Una nota ogni 10 frame: la scala sale e riscende. `n` conta i SOUND davvero
+    ' emessi (l'oracolo non è un numero scritto a mano) e l'incremento sta SUBITO
+    ' dopo il SOUND: è il pattern che copre il bug VM/C risolto sull'assegnazione
+    ' che segue un SOUND (MiniTest audio/sound_then_assign).
     IF (i MOD 10) = 0 THEN
-      IF i = 10 THEN SOUND 262, 0.15, 35
-      IF i = 20 THEN SOUND 330, 0.15, 35
-      IF i = 30 THEN SOUND 392, 0.15, 35
-      IF i = 40 THEN SOUND 523, 0.15, 35
-      IF i = 50 THEN SOUND 392, 0.15, 35
-      IF i = 60 THEN SOUND 330, 0.15, 35
+      IF i = 10 THEN SOUND 262, 0.15, 35 : n = n + 1
+      IF i = 20 THEN SOUND 330, 0.15, 35 : n = n + 1
+      IF i = 30 THEN SOUND 392, 0.15, 35 : n = n + 1
+      IF i = 40 THEN SOUND 523, 0.15, 35 : n = n + 1
+      IF i = 50 THEN SOUND 392, 0.15, 35 : n = n + 1
+      IF i = 60 THEN SOUND 330, 0.15, 35 : n = n + 1
     END IF
     ' La barra cresce con il frame: se il present si fermasse, si vedrebbe.
     x = i * 8
@@ -61,5 +64,5 @@ SUB Main()
   END TICK
   SCREEN 0
   PRINT "frames= "; i
-  PRINT "note= "; 6
+  PRINT "note= "; n
 END SUB
