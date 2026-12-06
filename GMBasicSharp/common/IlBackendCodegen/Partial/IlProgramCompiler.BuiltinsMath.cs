@@ -116,11 +116,11 @@ public sealed partial class IlProgramCompiler
                 // (Double per i letterali/variabili double, Int16/Int32 per gli interi, ...).
                 var clrFrom = DataTypeMapper.Map(argType, _types, _classTypes);
                 // CLNG/CINT sono conversioni ESPLICITE: arrotondano half-to-even (canone
-                // Executor, MiniTest `clng_cint_half_even.bas`). La coercizione IMPLICITA
-                // a Int64 degli argomenti (EmitInt64Argument, es. SCENE OBJECT r,g,b)
-                // invece TRONCA come le gambe C, e non passa da qui. Prima entrambe
-                // usavano EmitConvert: cambiare quel ramo avrebbe fatto troncare anche
-                // CLNG, quindi l'arrotondamento si chiama qui, esplicitamente.
+                // Executor, MiniTest `clng_cint_half_even.bas`). Le coercizioni IMPLICITE
+                // a Int64/Int32/Int16 degli argomenti (es. SCENE OBJECT r,g,b, AFILL start,
+                // DATESERIAL mese) invece TRONCANO come le gambe C, e non passano da qui.
+                // Prima entrambe usavano EmitConvert: cambiare quei rami avrebbe fatto
+                // troncare anche CLNG/CINT, quindi l'arrotondamento si chiama qui.
                 if (clrFrom == targetClr) return; // già del tipo target: nessuna conversione
                 if (clrFrom == typeof(decimal))
                 {

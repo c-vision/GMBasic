@@ -79,7 +79,7 @@ public sealed class IlTypeContext
     /// <summary>MethodInfo di System.Convert.ToString(double), risolto dallo stesso "mondo".</summary>
     public required MethodInfo ConvertToStringDouble { get; init; }
 
-    /// <summary>MethodInfo di System.Convert.ToInt32(double) (arrotonda, non tronca — stessa semantica usata dall'Executor esistente per gli argomenti interi delle funzioni builtin), risolto dallo stesso "mondo".</summary>
+    /// <summary>MethodInfo di System.Convert.ToInt32(double) (arrotonda half-to-even). Serve alle conversioni ESPLICITE (C*); le coercizioni implicite da floating troncano con gli opcode conv (vedi <see cref="IlConversion"/>).</summary>
     public required MethodInfo ConvertToInt32Double { get; init; }
 
     /// <summary>MethodInfo di System.Convert.ToString(long) (es. per PRINT di LEN, che restituisce Long), risolto dallo stesso "mondo".</summary>

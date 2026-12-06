@@ -881,10 +881,14 @@ public sealed partial class IlProgramCompiler
 
     /// <summary>Store del valore letto da un campo @GET/READ nella variabile. Il runtime
     /// restituisce una STRINGA: per i numerici va convertita con ToDouble e poi COERCITA al
-    /// tipo CLR della variabile — un `INTEGER` è un `long`, e senza `Convert.ToInt64` il
+    /// tipo CLR della variabile — un `INTEGER` è un `long`, e senza la conversione il
     /// double finiva in uno slot long con `stloc` (IL type-invalid): il valore veniva
     /// reinterpretato come bit pattern (`5.0` → `4.617e18`). ILOptim riscriveva la sequenza e
-    /// mascherava il difetto (si vedeva solo senza ottimizzazione).</summary>
+    /// mascherava il difetto (si vedeva solo senza ottimizzazione).
+    /// La conversione TRONCA (conv.i8, regola implicita): Convert.ToInt64 arrotondava
+    /// half-to-even, quindi un campo READ "5.9" in un INTEGER diventava 6 su IL. Le gambe
+    /// C/PCode non convertono affatto il valore READ (restano 5.9): qui si allinea solo
+    /// l'arrotondamento alla regola, non la resa del campo.</summary>
     private void EmitStoreReadValue(int symbolId, bool isStr)
     {
         if (isStr) { EmitStoreVariable(symbolId, () => { }); return; }
@@ -892,7 +896,7 @@ public sealed partial class IlProgramCompiler
         var dt = NormalizeInferredType(_program.Symbols.GetSymbol(symbolId).DataType);
         if (dt is LongType or IntegerType or QuadType or ULongType or UIntegerType
             or UQuadType or ByteType or SByteType)
-            _il.Emit(OpCodes.Call, _types.ConvertToInt64Double);
+            _il.Emit(OpCodes.Conv_I8);
         else if (dt is SingleType)
             _il.Emit(OpCodes.Conv_R4);
         EmitStoreVariable(symbolId, () => { });

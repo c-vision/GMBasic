@@ -42,10 +42,12 @@ public enum IlConversionKind
 /// <c>IlProgramCompiler.EmitInt32Arg</c>, <c>EmitNumericConversionCall</c>,
 /// <c>EmitConvertToString</c>).
 ///
-/// Regole di progettazione (ereditate dal MacroCompiler X):
-/// - le conversioni numeriche **narrowing** verso Int32/Int16/Byte/SByte usano
-///   <c>System.Convert.ToXxx</c> (arrotondano, semantica Executor/PCodeVm); verso
-///   **Int64** da floating usano <c>conv.i8</c>, che tronca come le gambe C e PCode;
+/// Regole di progettazione:
+/// - le conversioni numeriche **implicite** da floating verso Int32/Int16/Int64 troncano
+///   verso zero con l'opcode <c>conv.*</c>, come i cast C di C99/VM-C e il P-Code; Byte e
+///   SByte saturano e poi troncano (<c>Math.Clamp</c> + <c>conv.u1/i1</c>). Le conversioni
+///   **esplicite** CLNG/CINT restano half-to-even: chiamano direttamente
+///   <c>Convert.ToXxx</c> in <c>EmitNumericConversionCall</c>, non questi rami conv;
 /// - le **widening** usano solo opcode <c>Conv.X</c> (nessuna perdita);
 /// - le stringhe passano da <see cref="StringHelpers"/> per la locale invariante;
 /// - ogni caso non coperto lancia esplicito, mai fallback a <c>object</c>.
@@ -167,9 +169,11 @@ public static class IlConversion
 
     /// <summary>
     /// Emette la conversione tra due tipi numerici. **Widening** → opcode <c>Conv.X</c>;
-    /// **narrowing** verso Int32/Int16/Byte/SByte → <c>System.Convert.ToXxx</c> (arrotonda,
-    /// semantica Executor); **floating → Int64** → <c>conv.i8</c>, che TRONCA verso zero
-    /// come le gambe C e PCode.
+    /// **floating → Int32/Int16/Int64** → <c>conv.i4/i2/i8</c>, che TRONCA verso zero come i
+    /// cast C delle gambe native e come il P-Code; Byte/SByte saturano e poi troncano
+    /// (<c>Math.Clamp</c> + <c>conv.u1/i1</c>). CLNG/CINT espliciti arrotondano half-to-even
+    /// con una chiamata diretta a <c>Convert.ToXxx</c> (vedi <c>EmitNumericConversionCall</c>),
+    /// non con questi rami.
     /// </summary>
     private static void EmitNumeric(ILGenerator il, IlTypeContext types, Type fromClr, Type toClr)
     {
@@ -211,12 +215,12 @@ public static class IlConversion
 
         if (toClr == types.Int32)
         {
-            // Da integrale già di larghezza <= Int32, la conversione è un semplice
-            // conv.i4 (nessuna perdita, nessun arrotondamento) — comportamento
-            // pregresso di EmitInt32Arg. Da floating usa Convert.ToInt32(double),
-            // arrotondando (semantica Executor); un Single viene prima allargato a
-            // double (conv.r8), mai chiamato Convert.ToInt32(single) che non è un
-            // membro risolto nel "mondo" dei tipi di IlTypeContext.
+            // Da integrale: conv.i4 unchecked (nessuna perdita se <= Int32, altrimenti
+            // tronca i bit come il cast (int), semantica P-Code/Executor) — comportamento
+            // pregresso di EmitInt32Arg. Da floating TRONCA con conv.i4, come il cast
+            // (int)d di C99/VM-C e il P-Code: Convert.ToInt32(double) arrotondava
+            // half-to-even (AFILL con start 1.9 partiva da 2 su IL contro 1 sulle gambe
+            // C/PCode). Un Single viene prima allargato a double (conv.r8).
             if (IsIntegral(fromClr)) il.Emit(OpCodes.Conv_I4);
             else if (fromClr == typeof(decimal))
             {
@@ -225,7 +229,7 @@ public static class IlConversion
             else
             {
                 if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
-                il.Emit(OpCodes.Call, ToInt32Method(types, fromClr));
+                il.Emit(OpCodes.Conv_I4);
             }
             return;
         }
@@ -234,21 +238,14 @@ public static class IlConversion
             if (fromClr == typeof(decimal))
             {
                 il.Emit(OpCodes.Call, types.ConvertToInt64Decimal);
+                return;
             }
-            else if (fromClr == typeof(double) || fromClr == typeof(float))
-            {
-                // Floating → Int64: TRONCAMENTO verso zero, come C99/VM-C ((int64_t)d) e
-                // PCode ((long)d). Convert.ToInt64(double) arrotonda half-to-even: un
-                // argomento Int64 come SCENE OBJECT r,g,b con 200.9 diventava 201 (IL) contro
-                // 200 (le altre gambe) — divergenza trovata dai sample e chiusa qui.
-                // conv.i8 su un F8 tronca esattamente come il cast C.
-                if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
-                il.Emit(OpCodes.Conv_I8);
-            }
-            else
-            {
-                il.Emit(OpCodes.Call, ToInt64Method(types, fromClr));
-            }
+            // Floating → Int64: TRONCAMENTO verso zero, come C99/VM-C ((int64_t)d) e
+            // PCode ((long)d). Convert.ToInt64(double) arrotondava half-to-even: un
+            // argomento Int64 come SCENE OBJECT r,g,b con 200.9 diventava 201 (IL) contro
+            // 200 (le altre gambe). Gli integrali arrivano già da Widens→conv.i8.
+            if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
+            il.Emit(OpCodes.Conv_I8);
             return;
         }
         // Interi SENZA SEGNO (2026-11-06): il dialetto non li usava nelle conversioni, ma i
@@ -280,7 +277,10 @@ public static class IlConversion
             // Da integrale: conv.i2 UNCHECKED (wraparound, semantica P-Code/Executor che
             // tronca) — Convert.ToInt16(long) checked lancia OverflowException per valori
             // fuori range (es. `ExTimer(slot) = TI()` con TI() int64 grande su un
-            // int16[]). Da decimal/float: Convert.ToInt16 (arrotonda, come prima).
+            // int16[]). Da floating: conv.i2 TRONCA come il cast (short)d di PCode e il
+            // cast C delle gambe native; Convert.ToInt16 arrotondava half-to-even
+            // (DATESERIAL(2024, m, 1) con m=3.9 dava aprile su IL e marzo altrove).
+            // Da decimal resta Convert (semantica decimale, non cast floating).
             if (IsIntegral(fromClr)) il.Emit(OpCodes.Conv_I2);
             else if (fromClr == typeof(decimal))
             {
@@ -288,10 +288,14 @@ public static class IlConversion
             }
             else
             {
-                il.Emit(OpCodes.Call, ToInt16Method(types, fromClr));
+                if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
+                il.Emit(OpCodes.Conv_I2);
             }
             return;
         }
+        // Byte/SByte NON passano da Convert (che lancerebbe fuori range): clamp + conv
+        // unsigned/signed troncano la frazione verso zero, come gmb_cbyte e PCode. Restano
+        // qui per documentare che l'allineamento "implicito tronca" vale già anche per loro.
         if (toClr == types.Byte)
         {
             // Clamp a [0,255] poi Conv_U1 — parità PCodeVM (Math.Clamp) e C99 (gmb_cbyte).
@@ -393,42 +397,6 @@ public static class IlConversion
             }
             return;
         }
-        if (toClr == types.Double)
-        {
-            if (fromClr == typeof(decimal))
-            {
-                il.Emit(OpCodes.Call, types.ConvertToDoubleDecimal);
-            }
-            else if (fromClr == typeof(DateTime))
-            {
-                il.Emit(OpCodes.Call, types.IlRuntimeToOADateMethod);
-            }
-            else if (fromClr == typeof(ulong))
-            {
-                // UInt64 → double NON SEGNATO (C: (double)u): Conv_R8 reinterpreta i valori
-                // sopra 2^63 come negativi (parità con VM/C e C99).
-                il.Emit(OpCodes.Conv_R_Un);
-            }
-            else
-            {
-                il.Emit(ConvertOpcode(typeof(double)));
-            }
-            return;
-        }
-        if (toClr == types.Single)
-        {
-            if (fromClr == typeof(decimal))
-            {
-                // decimal → double → float
-                il.Emit(OpCodes.Call, types.ConvertToDoubleDecimal);
-                il.Emit(OpCodes.Conv_R4);
-            }
-            else
-            {
-                il.Emit(ConvertOpcode(typeof(float)));
-            }
-            return;
-        }
         if (toClr == typeof(object))
         {
             // Numerico → object: box (es. lst.Add(10) con lst AS LIST → List<object>).
@@ -482,43 +450,6 @@ public static class IlConversion
         if (t == typeof(byte)) return OpCodes.Conv_U1;
         if (t == typeof(sbyte)) return OpCodes.Conv_I1;
         throw new NotSupportedException($"Backend IL: nessun opcode di conversione per '{t.Name}'.");
-    }
-
-    /// <summary>Metodo <c>Convert.ToInt32</c> corretto per il tipo sorgente (double → il più comune).</summary>
-    private static MethodInfo ToInt32Method(IlTypeContext types, Type fromClr) =>
-        fromClr == typeof(double) ? types.ConvertToInt32Double : typeof(Convert).GetMethod(nameof(Convert.ToInt32), [typeof(double)])!;
-
-    private static MethodInfo ToInt64Method(IlTypeContext types, Type fromClr)
-    {
-        // Integrali: Convert.ToInt64 dall'overload corretto per il tipo sullo stack.
-        // (L'>Int64 da Int32/Int16/Byte ecc. è già coperto da Widens→Conv_I8 prima di
-        // arrivare qui; i floating NON passano da qui: Conv_I8, troncamento come C/PCode.)
-        if (fromClr == typeof(short)) return typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(short)])!;
-        if (fromClr == typeof(byte)) return typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(byte)])!;
-        if (fromClr == typeof(int)) return typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(int)])!;
-        return types.ConvertToInt64Double;
-    }
-
-    private static MethodInfo ToInt16Method(IlTypeContext types, Type fromClr)
-    {
-        // Integralo: Convert.ToInt16 dall'overload corretto. Double: converte (arrotonda).
-        // Single non è un membro risolto in IlTypeContext — deve già essere double
-        // (Conv_R8 emessa dal chiamante) se passa da qui.
-        // NB: gli integrali MINORI di int (short/ushort/sbyte/byte...) hanno un overload
-        // Convert.ToInt16 dedicato — senza, un valore short già sullo stack (coerce
-        // ridondante, es. un literal coerce due volte in un MATCH con FUNCTION AS INTEGER)
-        // cadeva sul default Convert.ToInt16(double) con un Int16 nativo = stack type
-        // mismatch -> InvalidProgramException (ConstStructuralCanary).
-        if (fromClr == typeof(long)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(long)])!;
-        if (fromClr == typeof(int)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(int)])!;
-        if (fromClr == typeof(short)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(short)])!;
-        if (fromClr == typeof(ushort)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(ushort)])!;
-        if (fromClr == typeof(sbyte)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(sbyte)])!;
-        if (fromClr == typeof(byte)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(byte)])!;
-        if (fromClr == typeof(uint)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(uint)])!;
-        if (fromClr == typeof(ulong)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(ulong)])!;
-        if (fromClr == typeof(char)) return typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(char)])!;
-        return types.ConvertToInt16Double;
     }
 
     /// <summary>Emette la conversione a <see cref="string"/> di un valore sullo stack — locale-invariant.</summary>

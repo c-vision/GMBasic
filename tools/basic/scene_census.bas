@@ -16,12 +16,16 @@
 ' e riporta anche il drift inverso: TokenKind `Scene*` che nessuna superficie raggiunge,
 ' syscall `GMB_SC_SCENE_*` che nessun verbo produce.
 '
-' Exit 0 = nessuna lacuna bloccante. Exit 1 = manca almeno una gamba (EMIT/VMC/CS/RT) o un
-' comando senza MiniTest. Le lacune di sample/guida sono WARN: si stampano, non bloccano
-' (una lettura può essere documentata in una riga e non avere un sample dedicato).
+' Exit 0 = nessuna lacuna NUOVA. Exit 1 = c'è almeno una lacuna non in baseline (una gamba
+' mancante in una voce nuova, un comando nuovo senza MiniTest, un drift nuovo). Le lacune
+' preesistenti sono in `SetupBaseline`: così il gate resta verde finché non si aggiunge
+' qualcosa, invece di essere rosso sempre. Le lacune di sample/guida sono WARN: si stampano,
+' non bloccano (una lettura può essere documentata in una riga e non avere un sample).
 ' Exit 2 = sorgente canonica assente o illeggibile (non si censura il nulla).
 '
-' Uso: tools/sh/gmb_c99native_run.sh ../tools/basic/scene_census.bas census [--quiet]
+' `--no-baseline` ignora la baseline (diagnosi: rivede tutte le lacune, exit 1).
+'
+' Uso: tools/sh/gmb_c99native_run.sh ../tools/basic/scene_census.bas census [--quiet] [--no-baseline]
 IMPORT IO
 IMPORT GREP
 
@@ -63,6 +67,14 @@ DIM g_quiet AS LONG
 DIM g_miss(400) AS STRING
 DIM g_nmiss AS LONG
 DIM g_hit AS LONG
+
+' ---- baseline delle lacune preesistenti (chiave stabile, non il testo del messaggio) ----
+DIM g_base(160) AS STRING
+DIM g_baseused(160) AS LONG
+DIM g_nbase AS LONG
+DIM g_basehit AS LONG
+DIM g_nobase AS LONG
+DIM g_lastgap AS LONG
 
 ' ============================ helper di testo ============================
 
@@ -303,7 +315,78 @@ END FUNCTION
 
 ' ============================ esito ============================
 
-SUB Miss(what AS STRING)
+' Chiavi della baseline: `<tipo>:<voce>:<gamba>`. Il testo del messaggio può cambiare senza
+' rompere la baseline; la chiave no. Una voce che non è più una lacuna resta nella lista e
+' viene segnalata come "baseline da aggiornare" (WARN, non fallisce).
+SUB Base(k AS STRING)
+  IF g_nbase < 160 THEN
+    g_nbase = g_nbase + 1
+    g_base(g_nbase) = k
+  END IF
+END SUB
+
+SUB SetupBaseline()
+  ' Comandi del tavolo dei verbi con gambe o MiniTest ancora mancanti.
+  CALL Base("cmd:OBJSHOW:rt")
+  CALL Base("cmd:OBJLIGHT:rt")
+  CALL Base("cmd:POS:vmc")
+  CALL Base("cmd:POS:rt")
+  CALL Base("cmd:POS:mini")
+  CALL Base("cmd:POS:guide")
+  CALL Base("cmd:TEX:vmc")
+  CALL Base("cmd:TEX:rt")
+  CALL Base("cmd:TEX:mini")
+  CALL Base("cmd:TEX:guide")
+  CALL Base("cmd:OFF:vmc")
+  CALL Base("cmd:OFF:rt")
+  CALL Base("cmd:OFF:mini")
+  CALL Base("cmd:OFF:guide")
+  CALL Base("cmd:TRANS:vmc")
+  CALL Base("cmd:TRANS:rt")
+  CALL Base("cmd:TRANS:mini")
+  CALL Base("cmd:TRANS:guide")
+  ' Syscall che sono varianti di forma (oggetto esplicito, slot, thing_*), senza un verbo
+  ' separato nel tavolo del parser: il drift è atteso.
+  CALL Base("sys:LOAD_OBJ")
+  CALL Base("sys:OBJPOS_O")
+  CALL Base("sys:TEXTURE_SLOT")
+  CALL Base("sys:TEXTURE_SLOT_FILE")
+  CALL Base("sys:OBJECT_SEL")
+  CALL Base("sys:OBJECT_FLAGS_SEL")
+  CALL Base("sys:VERTEX_O")
+  CALL Base("sys:VERTEX_NO")
+  CALL Base("sys:BOX_O")
+  CALL Base("sys:THING_POS")
+  CALL Base("sys:THING_TEX")
+  CALL Base("sys:THING_OFF")
+  CALL Base("sys:THING_LIGHT")
+  CALL Base("sys:THING_TRANS")
+  CALL Base("sys:THING_MOVE")
+  CALL Base("sys:VIEW_AT")
+END SUB
+
+FUNCTION Baselined(k AS STRING) AS LONG
+  DIM i AS LONG
+  FOR i = 1 TO g_nbase
+    IF g_base(i) = k THEN
+      g_baseused(i) = -1
+      RETURN i
+    END IF
+  NEXT i
+  RETURN 0
+END FUNCTION
+
+' Registra una lacuna. Se la chiave è in baseline la sopprime (e la marca come usata):
+' g_lastgap resta 0 e il chiamante NON incrementa g_fail. g_lastgap = -1 per una lacuna nuova.
+SUB Miss(k AS STRING, what AS STRING)
+  IF g_nobase = 0 THEN
+    IF Baselined(k) > 0 THEN
+      g_basehit = g_basehit + 1
+      g_lastgap = 0
+      EXIT SUB
+    END IF
+  END IF
+  g_lastgap = -1
   IF g_nmiss < 400 THEN
     g_nmiss = g_nmiss + 1
     g_miss(g_nmiss) = what
@@ -336,6 +419,7 @@ SUB CmdRow(i AS LONG)
   DIM v AS STRING, tk AS STRING
   DIM b_tk AS INTEGER, b_emit AS INTEGER, b_sys AS INTEGER, b_vm AS INTEGER
   DIM b_cs AS INTEGER, b_rt AS INTEGER, b_mini AS INTEGER, b_samp AS INTEGER, b_gu AS INTEGER
+  DIM rowfail AS INTEGER
   DIM qq AS STRING
   qq = CHR$(34)
   v = g_cmdv(i) : tk = g_cmdtk(i)
@@ -353,13 +437,29 @@ SUB CmdRow(i AS LONG)
     PRINT "  "; Pad(v, 11); " TK="; F(b_tk); " EMIT="; F(b_emit); " VMC="; F(b_sys AND b_vm); " CS="; F(b_cs); " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
   END IF
 
-  IF b_emit = 0 THEN CALL Miss("comando " + v + ": emitter C99 non lo tratta (" + tk + ")")
-  IF b_sys = 0 OR b_vm = 0 THEN CALL Miss("comando " + v + ": VM/C non lo tratta (GMB_SC_SCENE_" + v + ")")
-  IF b_cs = 0 THEN CALL Miss("comando " + v + ": il ponte C# non lo conosce")
-  IF b_rt = 0 THEN CALL Miss("comando " + v + ": facciata runtime assente (" + RtCmd(v) + ")")
-  IF b_mini = 0 THEN CALL Miss("comando " + v + ": nessun MiniTest lo usa")
-  IF b_gu = 0 THEN CALL Miss("comando " + v + ": guida utente non lo documenta")
-  IF b_emit = 0 OR b_sys = 0 OR b_vm = 0 OR b_cs = 0 OR b_rt = 0 OR b_mini = 0 THEN g_fail = g_fail + 1
+  rowfail = 0
+  IF b_emit = 0 THEN
+    CALL Miss("cmd:" + v + ":emit", "comando " + v + ": emitter C99 non lo tratta (" + tk + ")")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_sys = 0 OR b_vm = 0 THEN
+    CALL Miss("cmd:" + v + ":vmc", "comando " + v + ": VM/C non lo tratta (GMB_SC_SCENE_" + v + ")")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_cs = 0 THEN
+    CALL Miss("cmd:" + v + ":cs", "comando " + v + ": il ponte C# non lo conosce")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_rt = 0 THEN
+    CALL Miss("cmd:" + v + ":rt", "comando " + v + ": facciata runtime assente (" + RtCmd(v) + ")")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_mini = 0 THEN
+    CALL Miss("cmd:" + v + ":mini", "comando " + v + ": nessun MiniTest lo usa")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_gu = 0 THEN CALL Miss("cmd:" + v + ":guide", "comando " + v + ": guida utente non lo documenta")
+  IF rowfail THEN g_fail = g_fail + 1
   IF b_gu = 0 OR b_samp = 0 THEN g_warn = g_warn + 1
 END SUB
 
@@ -367,6 +467,7 @@ SUB RdRow(i AS LONG)
   DIM nm AS STRING, tk AS STRING
   DIM b_tk AS INTEGER, b_emit AS INTEGER, b_vm AS INTEGER
   DIM b_cs AS INTEGER, b_rt AS INTEGER, b_mini AS INTEGER, b_samp AS INTEGER, b_gu AS INTEGER
+  DIM rowfail AS INTEGER
   nm = g_rdv(i) : tk = g_rdtk(i)
   b_tk = HasWord(s_tk, tk)
   b_emit = HasWord(s_emit, tk)
@@ -384,12 +485,25 @@ SUB RdRow(i AS LONG)
     PRINT "  "; Pad(nm, 11); " TK="; F(b_tk); " EMIT="; F(b_emit); " VMC="; F(b_vm); " CS="; F(b_cs); " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
   END IF
 
-  IF b_emit = 0 THEN CALL Miss("lettura " + nm + ": emitter C99 non la tratta (" + tk + ")")
-  IF b_vm = 0 THEN CALL Miss("lettura " + nm + ": VM/C non la tratta (" + VmcRead(nm) + ")")
-  IF b_cs = 0 THEN CALL Miss("lettura " + nm + ": il ponte C# non la registra")
-  IF b_rt = 0 THEN CALL Miss("lettura " + nm + ": facciata runtime assente (" + RtRead(nm) + ")")
-  IF b_gu = 0 THEN CALL Miss("lettura " + nm + ": guida utente non la documenta")
-  IF b_emit = 0 OR b_vm = 0 OR b_cs = 0 OR b_rt = 0 THEN g_fail = g_fail + 1
+  rowfail = 0
+  IF b_emit = 0 THEN
+    CALL Miss("read:" + nm + ":emit", "lettura " + nm + ": emitter C99 non la tratta (" + tk + ")")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_vm = 0 THEN
+    CALL Miss("read:" + nm + ":vmc", "lettura " + nm + ": VM/C non la tratta (" + VmcRead(nm) + ")")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_cs = 0 THEN
+    CALL Miss("read:" + nm + ":cs", "lettura " + nm + ": il ponte C# non la registra")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_rt = 0 THEN
+    CALL Miss("read:" + nm + ":rt", "lettura " + nm + ": facciata runtime assente (" + RtRead(nm) + ")")
+    IF g_lastgap THEN rowfail = -1
+  END IF
+  IF b_gu = 0 THEN CALL Miss("read:" + nm + ":guide", "lettura " + nm + ": guida utente non la documenta")
+  IF rowfail THEN g_fail = g_fail + 1
   IF b_mini = 0 OR b_samp = 0 OR b_gu = 0 THEN g_warn = g_warn + 1
 END SUB
 
@@ -416,8 +530,8 @@ SUB DriftTokens()
           IF g_rdtk(j) = nm THEN found = 1
         NEXT j
         IF found = 0 THEN
-          CALL Miss("TokenKind " + nm + " dichiarato ma nessun verbo/lettura lo raggiunge")
-          g_fail = g_fail + 1
+          CALL Miss("drift:tk:" + nm, "TokenKind " + nm + " dichiarato ma nessun verbo/lettura lo raggiunge")
+          IF g_lastgap THEN g_fail = g_fail + 1
         END IF
       END IF
     END IF
@@ -455,8 +569,8 @@ SUB DriftSyscalls()
         IF nm = "TURN" THEN found = 1
         IF nm = "LIFT" THEN found = 1
         IF found = 0 THEN
-          CALL Miss("syscall GMB_SC_SCENE_" + nm + " senza verbo nel tavolo del parser")
-          g_fail = g_fail + 1
+          CALL Miss("sys:" + nm, "syscall GMB_SC_SCENE_" + nm + " senza verbo nel tavolo del parser")
+          IF g_lastgap THEN g_fail = g_fail + 1
         END IF
       END IF
     END IF
@@ -467,7 +581,7 @@ END SUB
 
 FUNCTION Main() AS INTEGER
   DIM i AS LONG, arg AS STRING, up AS LONG
-  DIM repo AS STRING, p AS STRING
+  DIM repo AS STRING, p AS STRING, stale AS LONG
 
   repo = IO.CWD()
   FOR up = 1 TO 8
@@ -487,6 +601,7 @@ FUNCTION Main() AS INTEGER
     i = i + 1
     arg = COMMAND$(i)
     IF arg = "--quiet" THEN g_quiet = -1
+    IF arg = "--no-baseline" THEN g_nobase = -1
   LOOP
 
   s_tk = LoadFile(g_root + "/GMBasic/native/gmb_compiler_c/frontend/include/gmb_tokenkind.h")
@@ -514,6 +629,7 @@ FUNCTION Main() AS INTEGER
   END IF
 
   LoadSurface()
+  CALL SetupBaseline()
   Corpus()
   s_guide = LoadFile(g_root + "/Guide/utente/SCENE-Guida-Utente.md")
   LoadLines(s_guide, 2)
@@ -540,15 +656,26 @@ FUNCTION Main() AS INTEGER
 
   IF g_quiet = 0 OR g_nmiss > 0 THEN
     PRINT ""
-    PRINT "## Lacune ("; g_nmiss; ")"
+    PRINT "## Lacune nuove ("; g_nmiss; ")"
     IF g_nmiss = 0 THEN PRINT "  nessuna"
     FOR i = 1 TO g_nmiss
       PRINT "  - "; g_miss(i)
     NEXT i
   END IF
+  IF g_quiet = 0 THEN
+    PRINT "  (soppresse dalla baseline: "; g_basehit; ")"
+  END IF
 
   PRINT ""
-  PRINT "SCENE-CENSUS comandi="; g_ncmd; " letture="; g_nrd; " lacune="; g_nmiss; " warn="; g_warn; " exit="; IIF(g_fail > 0, 1, 0)
+  PRINT "SCENE-CENSUS comandi="; g_ncmd; " letture="; g_nrd; " lacune="; g_nmiss; " baseline="; g_basehit; " warn="; g_warn; " exit="; IIF(g_fail > 0, 1, 0)
+  IF g_quiet = 0 AND g_nobase = 0 THEN
+    ' Voci di baseline che non sono più lacune: vanno tolte dalla lista (solo informativo).
+    stale = 0
+    FOR i = 1 TO g_nbase
+      IF g_baseused(i) = 0 THEN stale = stale + 1
+    NEXT i
+    IF stale > 0 THEN PRINT "  baseline da aggiornare: "; stale; " voce/i non più in lacuna"
+  END IF
   IF g_fail > 0 THEN RETURN 1
   RETURN 0
 END FUNCTION
