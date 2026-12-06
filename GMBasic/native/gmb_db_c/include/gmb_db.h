@@ -272,6 +272,10 @@ GMB_DB_API int      gmb_db_dbf_unlock(int64_t h);
 GMB_DB_API int      gmb_db_dbf_unlock_all(int64_t h);
 /* Lunghezza fisica del file in byte (-1 su errore). */
 GMB_DB_API int64_t  gmb_db_dbf_file_length(int64_t h);
+/* Sidecar di schema (.gms, GMS1) del TYPE: `defs` = "Nome:tag:len,..." (tag = DataType
+ * BASIC, lo stesso di MapDataTypeTag). Senza questo, dopo un CREATE FROM TYPE il file
+ * riaperso SENZA il TYPE perderebbe nomi lunghi e tipi originali. */
+GMB_DB_API int      gmb_db_dbf_write_schema_sidecar(int64_t h, const char* type_name, const char* defs);
 GMB_DB_API int      gmb_db_dbf_begin_group_commit(int64_t h);
 GMB_DB_API int      gmb_db_dbf_end_group_commit(int64_t h);
 GMB_DB_API int      gmb_db_dbf_begin_transaction(int64_t h);

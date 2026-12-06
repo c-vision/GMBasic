@@ -1227,6 +1227,74 @@ int gmb_db_dbf_unlock_all(int64_t h)
     return GMB_DB_OK;
 }
 
+/* Scrittura del SIDECAR di schema (.gms) in formato GMS1 — lo stesso che il managed scrive
+ * e che `DbfSchemaManager_ReadSchemaBytes` legge (magic "GMS1", stringhe con lunghezza
+ * 7-bit come BinaryWriter, int32 little-endian). `defs` = "Nome:tag:len,...", dove tag è il
+ * byte del DataType BASIC (MapDataTypeTag): il motore C non conosce i tipi BASIC, li passa
+ * il chiamante (driver), così la funzionalità non si perde con lo switch al motore C. */
+static char* gms_put_str(char* p, const char* s)
+{
+    size_t n = strlen(s), v = n;
+    while (v >= 0x80) { *p++ = (char)((v & 0x7F) | 0x80); v >>= 7; }
+    *p++ = (char)v;
+    memcpy(p, s, n);
+    return p + n;
+}
+static char* gms_put_i32(char* p, int v)
+{
+    memcpy(p, &v, 4);   /* little-endian (BinaryReader del managed) */
+    return p + 4;
+}
+
+int gmb_db_dbf_write_schema_sidecar(int64_t h, const char* type_name, const char* defs)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char* buf;
+    char* p;
+    int nf = 0, i;
+    const char* q;
+    if (!hh || !defs || !type_name) return GMB_DB_ERR;
+    /* conta i campi */
+    for (q = defs; *q; ) {
+        nf++;
+        q = strchr(q, ',');
+        if (!q) break;
+        q++;
+    }
+    buf = (char*)calloc(1, (size_t)256 + strlen(defs) * 2 + strlen(type_name) + (size_t)nf * 16);
+    if (!buf) return GMB_DB_ERR;
+    p = buf;
+    memcpy(p, "GMS1", 4); p += 4;
+    p = gms_put_str(p, type_name);
+    p = gms_put_i32(p, nf);
+    for (q = defs, i = 0; *q; i++) {
+        const char* comma = strchr(q, ',');
+        size_t seg = comma ? (size_t)(comma - q) : strlen(q);
+        char name[64];
+        int tag = 0, len = 0;
+        const char* c1 = memchr(q, ':', seg);
+        size_t nl = c1 ? (size_t)(c1 - q) : seg;
+        if (nl > 63) nl = 63;
+        memcpy(name, q, nl); name[nl] = 0;
+        if (c1 && c1 + 1 < q + seg) {
+            const char* c2 = memchr(c1 + 1, ':', (size_t)((q + seg) - (c1 + 1)));
+            tag = atoi(c1 + 1);
+            if (c2) len = atoi(c2 + 1);
+        }
+        p = gms_put_str(p, name);
+        p = gms_put_i32(p, len);
+        *p++ = (char)tag;
+        p = gms_put_i32(p, len);
+        if (!comma) break;
+        q = comma + 1;
+    }
+    {
+        int rc = DbfSchemaManager_WriteSchemaBytes(hh->u.dbf.path, (const uint8_t*)buf, (int)(p - buf));
+        free(buf);
+        return rc == GMB_DB_OK ? GMB_DB_OK : GMB_DB_ERR;
+    }
+}
+
 /* Lunghezza fisica del file (BYTES): il motore la conosce (DbfFile_GetFileLength), l'API DBF
  * non la esponeva (il managed usava GetFileLength del proprio motore). */
 int64_t gmb_db_dbf_file_length(int64_t h)
