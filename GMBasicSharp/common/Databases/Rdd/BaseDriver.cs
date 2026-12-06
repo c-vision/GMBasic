@@ -107,7 +107,7 @@ public abstract class BaseDriver : IDatabaseDriver
                 return i;
         // DBF tronca i nomi campo a 10 caratteri su disco: un nome BASIC più lungo (dichiarato
         // nel TYPE, es. "Descrizione") non trova mai il match esatto contro "Descrizion" —
-        // stessa regola già applicata da IsamExportImport.LookupFieldValue per lo stesso motivo.
+        // stessa regola con cui il motore DBF risolve i nomi campo (troncamento a 10).
         if (name.Length > 10)
         {
             var truncated = name[..10];

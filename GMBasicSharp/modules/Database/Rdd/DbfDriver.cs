@@ -46,7 +46,7 @@ public class DbfDriver : BaseDriver
         catch { /* il sidecar è metadato: non deve far fallire la copia */ }
     }
 
-    /// <summary>Tag GMS1 del tipo fisico DBF (stessa tabella di DbfSchemaManager.MapDataTypeTag).</summary>
+    /// <summary>Tag GMS1 del tipo fisico DBF (tabella del sidecar di schema).</summary>
     private static int SchemaTag(char type) => char.ToUpperInvariant(type) switch
     {
         'C' or 'M' => 1,   // StringType
