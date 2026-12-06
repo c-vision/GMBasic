@@ -478,6 +478,19 @@ snprintf(ebuf, sizeof(ebuf), "%.15g", d);
                 if (ob) { console_or_gfx_text(ob); free(ob); }
                 break;
             }
+            /* OGGETTO ERR: resa canonica "ERR <n>: <desc>" (identica a IL/PCode/C99Native).
+             * Il marcatore "__err__" lo aggiunge il costruttore dell'errore della VM/C. */
+            {
+                gmb_dict_t _ed = gmb_val_as_dict(v);
+                if (gmb_dict_contains_key_ci(_ed, "__err__")) {
+                    char _buf[512];
+                    gmb_string_t _desc = gmb_dict_get_str(_ed, "Description");
+                    snprintf(_buf, sizeof _buf, "ERR %lld: %s",
+                             (long long)gmb_dict_get_or_nan(_ed, "Number"), _desc.data ? _desc.data : "");
+                    console_or_gfx_text(_buf);
+                    break;
+                }
+            }
             if (tn && strcmp(tn, "gmb_dict") == 0) {
                 /* TUPLE (dict "tuple-shaped" con chiavi "0".."n-1"): resa compatta
                  * "[e0, e1, ...]" (gmb_val_to_string). Dict GENUINO (chiavi nome, es.

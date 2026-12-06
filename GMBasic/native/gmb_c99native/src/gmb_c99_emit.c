@@ -3322,6 +3322,10 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * GOTO + PRINT ERR.Description): il requisito ns==Err lasciava etype=TY_NUM e
          * PRINT emetteva gmb_print_double(gmb_string_alloc(...)) → errore C in compilazione.
          * Condizione allineata a emit_var (prefix "ERR.", strncasecmp). */
+        /* `ERR` NUDO: stringa canonica (gmb_err_canonical_str) → TY_STR. Il check sta FUORI
+         * dal blocco sotto (che è guardato da "ERR."): dentro era irraggiungibile e PRINT
+         * continuava a emettere gmb_print_double(<stringa>). */
+        if (e->var && strcasecmp(e->var, "ERR") == 0) return TY_STR;
         if (e->var && ((e->ns && e->ns_tk == GMB_TOK_Err) || strncasecmp(e->var, "ERR.", 4) == 0)) {
             /* Description, StackTrace e SourceLineText sono STRINGHE; Number/LineNumber numerici. */
             if (gmb_member_tok(e->var + 4) == GMB_TOK_Description) return TY_STR;
@@ -16444,6 +16448,12 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                     }
             }
             if (folded) break;
+        }
+        /* `ERR` NUDO (PRINT ERR / STR(ERR) / CSTR(ERR)): stringa canonica "ERR <n>: <desc>",
+         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0. */
+        if (e->var && strcasecmp(e->var, "ERR") == 0) {
+            sb_put(&c->out, "gmb_err_canonical_str()");
+            break;
         }
         /* pseudo-oggetto ERR (FASE 2.6c, parity oracolo C#): stato errore del runtime */
         if (e->var && strncasecmp(e->var, "ERR.", 4) == 0) {

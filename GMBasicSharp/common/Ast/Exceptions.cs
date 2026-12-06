@@ -128,7 +128,15 @@ public enum ErrorCode
 /// Rappresenta un'istanza a runtime dell'oggetto di errore, contenente
 /// i dettagli di una specifica eccezione, incluso lo stack trace.
 /// </summary>
-public sealed record ErrInstance(int Number, string Description, int LineNumber, string SourceLineText, string StackTrace = "");
+public sealed record ErrInstance(int Number, string Description, int LineNumber, string SourceLineText, string StackTrace = "")
+{
+    /// <summary>Resa canonica di ERR (PRINT ERR / STR(ERR) / CSTR(ERR)), IDENTICA sulle quattro
+    /// gambe: "ERR &lt;Number&gt;: &lt;Description&gt;". Il record generava il dump C#
+    /// ("ErrInstance { Number = 200, … }") mentre PCode/VM-C stampavano le coppie del dict e
+    /// C99Native `0`: tre rese diverse dello stesso oggetto. Per i log una riga sola è la forma
+    /// utile (e confrontabile).</summary>
+    public override string ToString() => "ERR " + Number + ": " + Description;
+}
 
     /// <summary>
     ///     Thrown for BASIC runtime or syntax errors.

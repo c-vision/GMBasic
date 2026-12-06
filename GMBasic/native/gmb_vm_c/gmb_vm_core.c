@@ -3305,8 +3305,23 @@ void gmb_format_value_compact(char* buf, size_t cap, gmb_stack_entry_t e)
     gmb_format_value(buf, cap, e);
 }
 
+/* Oggetto ERR (dict con marcatore "__err__"): "ERR <n>: <desc>", identico a IL/PCode/C99. */
+static int vm_format_err_object(char* buf, size_t cap, gmb_stack_entry_t e)
+{
+    gmb_dict_t d;
+    gmb_string_t desc;
+    if (e.type != 2 || !e.ref || e.ref->kind != GMB_OBJ_DICT) return 0;
+    d = *((gmb_obj_shared_val_t*)e.ref)->dict;
+    if (!gmb_dict_contains_key_ci(d, "__err__")) return 0;
+    desc = gmb_dict_get_str(d, "Description");
+    snprintf(buf, cap, "ERR %lld: %s", (long long)gmb_dict_get_or_nan(d, "Number"),
+             desc.data ? desc.data : "");
+    return 1;
+}
+
 void gmb_format_value(char* buf, size_t cap, gmb_stack_entry_t e)
 {
+    if (vm_format_err_object(buf, cap, e)) return;
     if (e.type == 1)
     {
         if (e.basic_type == GMB_BT_BOOL)
@@ -10640,6 +10655,7 @@ static void set_err_global_from_throw(gmb_task_t* task, gmb_stack_entry_t val)
     gmb_dict_set(err->dict, "LineNumber", gmb_make_val_double((double)current_source_line(task)));
     gmb_dict_set(err->dict, "SourceLineText", gmb_make_val_string_counted(gmb_src_line_text(current_source_line(task))));
     gmb_dict_set(err->dict, "StackTrace", gmb_make_val_string_counted(""));
+    gmb_dict_set(err->dict, "__err__", gmb_make_val_double(1));
     set_err_global(task, err);
 }
 
@@ -10743,6 +10759,7 @@ static int raise_basic_error(gmb_task_t* task, double err_code, const char* msg)
         /* Pseudo-variabile ERR del linguaggio (StdLib: ERR.Number/Description/LineNumber/…):
          * va popolata PRIMA del dispatch così ON ERROR e TRY/CATCH la vedono. Prima non
          * veniva mai scritta → `ERR.Number` restava vuoto (divergenza con IL/C99Native). */
+        gmb_dict_set(err->dict, "__err__", gmb_make_val_double(1));
         set_err_global(task, err);
     }
     if (try_enter_exception_handler(task, ev, err != NULL))
@@ -18577,6 +18594,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                          * e.Number restava vuoto e il filtro WHEN e.Number = 144 non
                          * corrispondeva → StopIteration risaliva come errore fatale sul
                          * chunk compilato dal C# (FunctionsYield: exit 6). */
+                        gmb_dict_set(err->dict, "__err__", gmb_make_val_double(1));
                         set_err_global(task, err);
                     }
                     if (try_enter_exception_handler(task, ev, err != NULL))

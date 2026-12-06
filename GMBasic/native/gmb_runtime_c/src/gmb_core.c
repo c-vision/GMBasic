@@ -584,7 +584,14 @@ gmb_string_t gmb_cstr_val(gmb_val_t v) {
         case GMB_TYPE_DOUBLE: return gmb_str_basic(v.v_double);
         case GMB_TYPE_CURRENCY: return gmb_currency_string(v.v_double, v.scale, 1);
         case GMB_TYPE_BOOL: return gmb_string_alloc(v.v_bool ? "True" : "False");
-        default: return gmb_val_to_string(v);
+        default: {
+            /* OGGETTO ERR (marcatore "__err__"): forma canonica anche in CSTR/STR, come PRINT. */
+            if (v.kind == GMB_TYPE_OBJECT && v.v_ptr) {
+                gmb_dict_t d = gmb_val_as_dict(v);
+                if (gmb_dict_contains_key_ci(d, "__err__")) return gmb_err_canonical_str();
+            }
+            return gmb_val_to_string(v);
+        }
     }
 }
 
@@ -789,6 +796,16 @@ long gmb_err_line(void) { return g_err_line; }
  * dal blob del sorgente registrato dal codice generato (gmb_src_text_register). "" quando il
  * sorgente non è stato incorporato (es. eseguibile compilato senza il blob). */
 const char* gmb_err_source_line_text(void) { return gmb_src_line_text(g_err_line); }
+
+/* Resa canonica di ERR su una riga (PRINT ERR / STR(ERR) / CSTR(ERR)): "ERR <n>: <desc>".
+ * Unica forma su IL/PCode/VM-C/C99 (vedi ErrInstance.ToString lato managed). */
+gmb_string_t gmb_err_canonical_str(void)
+{
+    char buf[512];
+    snprintf(buf, sizeof buf, "ERR %d: %s", g_err_number,
+             (g_err_description && *g_err_description) ? g_err_description : "");
+    return gmb_string_alloc(buf);
+}
 
 int gmb_err_has_value(void) { return g_err_has_value; }
 /* TRASFERISCE il valore dell'eccezione utente al chiamante: dopo la chiamata lo slot è vuoto

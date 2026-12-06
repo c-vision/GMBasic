@@ -71,6 +71,14 @@ public static class ConversionUtils
     {
         string result;
 
+        /* OGGETTO ERR (marcatore "__err__" messo da SetErrGlobal): forma canonica
+         * "ERR <n>: <desc>" anche in CSTR/STR, identica a PRINT e alle altre gambe.
+         * Senza, PCode stampava "System.Collections.Generic.Dictionary…". */
+        if (value is System.Collections.IDictionary errDict && errDict.Contains("__err__"))
+            return "ERR "
+                 + Convert.ToString(errDict["Number"], CultureInfo.InvariantCulture)
+                 + ": " + (errDict["Description"]?.ToString() ?? "");
+
         switch (value)
         {
             case float f: result = f.ToString(CultureInfo.InvariantCulture); break;

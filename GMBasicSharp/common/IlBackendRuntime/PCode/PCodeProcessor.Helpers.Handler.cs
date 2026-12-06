@@ -537,6 +537,10 @@ internal sealed partial class PCodeProcessor
             // Stage C: matrice a descrittore — stampa flat row-major come un array rank-2.
             CommonLib.MatrixValue mvVal => "[" + string.Join(", ", mvVal.Cast<object?>().Select(FormatPrintValueCompact)) + "]",
             System.Collections.IList listVal => FormatIListValue(listVal),
+            /* OGGETTO ERR: resa canonica "ERR <n>: <desc>" (identica a IL/VM-C/C99Native).
+             * Il marcatore "__err__" lo mette SetErrGlobal. */
+            System.Collections.IDictionary errDict when errDict.Contains("__err__") =>
+                "ERR " + FormatPrintValueCompact(errDict["Number"])?.Trim() + ": " + (errDict["Description"]?.ToString() ?? ""),
             System.Collections.IDictionary dictVal => "[" + string.Join(", ", dictVal.Cast<object>().Select(x => {
                 if (x is System.Collections.DictionaryEntry de4) return "[" + (de4.Key?.ToString() ?? "") + ", " + FormatPrintValueCompact(de4.Value) + "]";
                 if (x is System.Collections.Generic.KeyValuePair<object, object?> kvp) return "[" + (kvp.Key?.ToString() ?? "") + ", " + FormatPrintValueCompact(kvp.Value) + "]";

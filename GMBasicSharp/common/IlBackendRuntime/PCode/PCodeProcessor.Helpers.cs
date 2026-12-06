@@ -787,6 +787,9 @@ internal sealed partial class PCodeProcessor
     /// </summary>
     private void SetErrGlobal(PCodeTask task, System.Collections.Generic.Dictionary<string, object?> err)
     {
+        /* Marcatore: distingue l'oggetto ERR da un dict utente, così la resa di PRINT ERR è
+         * canonica ("ERR <n>: <desc>") e identica a IL/VM-C/C99Native. Un solo punto. */
+        if (err is not null) err["__err__"] = 1.0;
         var idx = _hostGlobalNames.Length == 0 ? -1 : Array.IndexOf(_hostGlobalNames, "ERR");
         if (idx < 0) return;
         task.EnsureGlobals(idx + 1);

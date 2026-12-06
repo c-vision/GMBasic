@@ -13110,6 +13110,11 @@ public static double TextWidth(string s)
         uint ui => PrintFormatDouble(ui),
         ulong ul => PrintFormatDouble(ul),
         decimal dec => (dec >= 0.0m ? " " : "") + dec.ToString("G", System.Globalization.CultureInfo.InvariantCulture) + " ",
+        // OGGETTO ERR: resa canonica "ERR <n>: <desc>" (identica a IL/VM-C/C99Native).
+        // PCode tiene ERR in un Dictionary: lo si riconosce dal marcatore "__err__" che
+        // SetErrGlobal aggiunge (le chiavi "__…" sono già escluse dal JSON utente).
+        System.Collections.IDictionary errDict when errDict.Contains("__err__") =>
+            "ERR " + JsonValueToString(errDict["Number"]) + ": " + (errDict["Description"]?.ToString() ?? ""),
         // DICT (JSON/oggetti): `[[chiave, valore], ...]` con i VALORI formattati dal canone
         // (JsonValueToString: bool → -1/0, numeri G15). Prima cadeva nel ramo IEnumerable,
         // che enumera le KeyValuePair e le stampa con KeyValuePair.ToString(): i bool
