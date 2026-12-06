@@ -10,13 +10,17 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       105 campioni fissi (`wasm_gate_samples.txt`: 104 MiniTest + 1 sample GPM)
+#   wasm       107 campioni fissi (`wasm_gate_samples.txt`: 106 MiniTest + 1 sample GPM)
 #              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
 #              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
 #              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
 #              runtime che le usano (gmb_compress/gmb_bzip2/gmb_memory) restano agganciati.
+#              Dal 2026-12-06 include `graph/graph_all` e `graph/brains_ffi_abi`: il primo
+#              copre le 8 funzioni BRAINS + i comandi legacy, il secondo il contratto ABI
+#              degli adattatori `ofx_brains_*` (e ha scoperto che su wasm `access("")`
+#              ritorna 0, corretto nella guardia condivisa del motore grafo).
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 105 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 107 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO

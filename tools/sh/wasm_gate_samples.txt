@@ -41,6 +41,8 @@ shared/minitests/exceptions/finally_semantics.bas
 shared/minitests/exceptions/resume_next_statement.bas
 shared/minitests/exceptions/source_line_text.bas
 shared/minitests/exceptions/stack_trace_park.bas
+shared/minitests/graph/brains_ffi_abi.bas
+shared/minitests/graph/graph_all.bas
 shared/minitests/json/bool_assign.bas
 shared/minitests/json/bool_parse.bas
 shared/minitests/json/complex_nested_array.bas
