@@ -194,7 +194,12 @@ const float* gmb_3d_skin_pos(int oi);    /* posizioni da disegnare, NULL = dichi
  * flag di materiale e AABB nello spazio oggetto. */
 typedef struct gmb_scene_obj {
     int first_vert, nvert, first_tri, ntri;
-    int first_line, nline;   /* P8/M-LINE: run di segmenti dell'oggetto (SCENE LINE) */
+    /* P8/M-LINE: i segmenti dell'oggetto sono una CATENA nel buffer globale —
+     * indice del primo, numero e indice dell'ultimo (vedi `line_next` in
+     * gmb_3d_scene_geom_t). Un `SCENE LINE o, ...` può arrivare a un oggetto che
+     * NON è l'ultimo scrittore, quindi il run non è un intervallo contiguo:
+     * `first_line` è la testa della catena, `last_line` la coda per l'append O(1). */
+    int first_line, nline, last_line;
     float x, y, z, yaw;
     float pitch, roll;     /* M-KEY: 0 = solo yaw (percorso di sempre, bit-identico) */
     int   lod_mesh;        /* M-LOD: 0 = nessun LOD, altrimenti 1..nobj (geometria sostitutiva) */
@@ -219,6 +224,7 @@ typedef struct gmb_3d_scene_geom {
     int cap_v, cap_t, cap_l, cap_o;
     float *pos, *uv, *nrm, *nrm_w;
     float* line;            /* P8/M-LINE: 6 float per segmento (x1,y1,z1,x2,y2,z2) */
+    int* line_next;         /* P8/M-LINE: catena dei segmenti PER OGGETTO (-1 = fine) */
     float* sk_pos;          /* M-SKIN: posizioni skinnate (scratch), NULL se nessun peso */
     gmb_3d_skin_t* skin;    /* M-SKIN: due influenze per vertice, NULL se nessun peso */
     int* idx;

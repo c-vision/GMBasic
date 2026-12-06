@@ -1,15 +1,18 @@
 ' MiniTest 3D: SCENE LINE — segmento 3D con profondità (P8/M-LINE).
 '
 ' L'invariante è che un segmento sia GEOMETRIA della scena, non un overlay: i suoi
-' pixel passano dal depth test, portano l'id dell'oggetto (SCENE PICK) e cadono
-' nella tinta dell'oggetto. Si controllano anche le cose che distinguono LINE
-' da SCENE DEBUG:
-'   * la forma a 7 argomenti scrive nell'oggetto indicato senza cambiare il
-'     corrente (la riga verticale, dichiarata dopo, resta dell'oggetto 2);
+' pixel portano l'id dell'oggetto (SCENE PICK) e cadono nella tinta dell'oggetto.
+' L'occlusione da parte di un solido non è provata qui (in scena non c'è occlusore).
+' Si controllano anche le cose che distinguono LINE da SCENE DEBUG:
+'   * la forma a 7 argomenti non cambia l'oggetto corrente: la verticale
+'     dichiarata dopo, senza `o`, resta dell'oggetto 2 (id_v= 2);
 '   * la forma esplicita colpisce l'oggetto NOMINATO anche quando il corrente è
-'     un altro (seconda fase: corrente verde, segmento all'oggetto 1 rosso);
+'     un altro e anche se quell'oggetto ha già ricevuto un segmento seguito da
+'     segmenti di altri oggetti; le geometrie sono DIVERSE, così un run sbagliato
+'     si vede (fase 2: riga 22 rossa con id 1, verticale verde con id 2);
 '   * un segmento DIETRO la camera è scartato dal clip, senza errori e senza pixel.
-' EXPECT: id_h= 1|id_v= 2|col_h= 16711680|pixels= 152|tris= 0  verts= 0|o_id= 1|o_col= 16711680
+' EXPECT: id_h= 1|id_v= 2|col_h= 16711680|pixels= 114|tris= 0  verts= 0|ord_id= 1|ord_col= 16711680|ord_vert= 2|ord_px= 76
+' pixels = 38 per segmento × 3 segmenti visibili (il quarto è dietro la camera).
 IMPORT SCENE
 
 SUB Main()
@@ -21,12 +24,13 @@ SUB Main()
   SCENE OBJECT 255, 0, 0
   SCENE LINE -1, 0, 0, 1, 0, 0
 
-  ' Oggetto 2 verde: la prossima linea esplicita va all'OGGETTO 1, non a questo.
+  ' Oggetto 2 verde: la prossima linea esplicita va all'OGGETTO 1, non a questo
+  ' (x=0.5, così non coincide con la verticale dell'oggetto 2 dichiarata dopo).
   SCENE OBJECT 0, 255, 0
-  SCENE LINE 1, 0, -1, 0, 0, 1, 0
+  SCENE LINE 1, 0.5, -1, 0, 0.5, 1, 0
 
   ' Verticale sull'oggetto CORRENTE (2): se la forma esplicita avesse cambiato il
-  ' corrente, questa sarebbe finita sull'oggetto 1.
+  ' corrente, questa sarebbe finita sull'oggetto 1 (id 1 al posto di 2).
   SCENE LINE 0, -1, 0, 0, 1, 0
 
   ' Dietro la camera: il clip la scarta, nessun errore e nessun pixel.
@@ -41,23 +45,27 @@ SUB Main()
   PRINT "tris="; SCENE.TRIS(); " verts="; SCENE.VERTS()
 
   ' Forma esplicita `SCENE LINE o, ...`: colpisce l'oggetto NOMINATO anche quando
-  ' il corrente è un altro. Scena minima e separata, così l'invariante è isolata:
-  ' oggetto 1 rosso, oggetto 2 verde e CORRENTE; il segmento va all'oggetto 1.
-  ' Se `o` fosse ignorato (o sbagliato) il pixel sarebbe verde con id 2.
+  ' il corrente è un altro. Qui il segmento dell'oggetto 1 arriva DOPO uno già
+  ' accodato all'oggetto 2, con geometria DIVERSA (verticale in x=0 per l'oggetto
+  ' 2, orizzontale a y=+0.5 per l'oggetto 1): se il run dell'oggetto 1 puntasse al
+  ' segmento dell'oggetto 2 la riga 22 resterebbe sfondo e la verticale sarebbe
+  ' rossa con id 1. PICK resta acceso: sopravvive a RESET.
   SCENE RESET
   SCENE VIEW 64, 64, 60
   SCENE CAMERA 0, 0, -3, 0, 0
-  SCENE PICK on
   SCENE OBJECT 255, 0, 0
   SCENE OBJECT 0, 255, 0
+  SCENE LINE 0, -1, 0, 0, 1, 0
   SCENE LINE 1, -1, 0.5, 0, 1, 0.5, 0
   SCENE RENDER
 
-  PRINT "o_id="; SCENE.PICK(20, 22)
-  PRINT "o_col="; SCENE.PIXEL(20, 22)
+  PRINT "ord_id="; SCENE.PICK(20, 22)
+  PRINT "ord_col="; SCENE.PIXEL(20, 22)
+  PRINT "ord_vert="; SCENE.PICK(32, 20)
+  PRINT "ord_px="; SCENE.PIXELS()
 
   ' Errore catturabile, non un no-op silenzioso: senza oggetto corrente il verbo
-  ' rifiuta con il messaggio canonico del runtime (TRY/ON ERROR su tutte le gambe).
+  ' rifiuta, quindi BAD-line non compare (TRY su tutte le gambe).
   SCENE RESET
   TRY
     SCENE LINE 0, 0, 0, 1, 1, 1

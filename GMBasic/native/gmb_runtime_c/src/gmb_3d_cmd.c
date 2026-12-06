@@ -912,7 +912,8 @@ int64_t gmb_scene_object(int64_t r, int64_t g, int64_t b)
     o->nvert = 0;
     o->first_tri = g_scene.nt;
     o->ntri = 0;
-    o->first_line = g_scene.nl;   /* P8/M-LINE: i segmenti sono dell'oggetto */
+    o->first_line = -1;   /* P8/M-LINE: catena di segmenti, vuota (testa/coda) */
+    o->last_line = -1;
     o->nline = 0;
     o->x = o->y = o->z = 0.0f;
     o->yaw = 0.0f;
@@ -1053,11 +1054,21 @@ static int g_scene_push_line(int oi, double x1, double y1, double z1,
     if (fc == GMB_3D_OK) fc = g_scene_finite("SCENE LINE: coordinate non finite", z2);
     if (fc != GMB_3D_OK) return fc;
     if (gmb_3d_scene_reserve_lines(g_scene.nl + 1) != GMB_3D_OK) return GMB_3D_E_ARG;
-    float* s = g_scene.line + (size_t)g_scene.nl * 6u;
+    const int idx = g_scene.nl;
+    float* s = g_scene.line + (size_t)idx * 6u;
     s[0] = (float)x1; s[1] = (float)y1; s[2] = (float)z1;
     s[3] = (float)x2; s[4] = (float)y2; s[5] = (float)z2;
-    g_scene.nl++;
+    /* Il segmento appartiene all'oggetto `oi` anche quando l'ultimo scrittore è un
+     * altro: il buffer è unico e append-only, quindi il run non è un intervallo
+     * contiguo. Si aggancia alla CATENA dell'oggetto (testa first_line, coda
+     * last_line): nessun segmento finisce nel run di un altro oggetto e nessuno
+     * resta fuori dal proprio. */
+    g_scene.line_next[idx] = -1;
+    if (g_scene.obj[oi].nline == 0) g_scene.obj[oi].first_line = idx;
+    else g_scene.line_next[g_scene.obj[oi].last_line] = idx;
+    g_scene.obj[oi].last_line = idx;
     g_scene.obj[oi].nline++;
+    g_scene.nl++;
     return GMB_3D_OK;
 }
 
@@ -1371,9 +1382,9 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     /* P8/M-LINE: i segmenti dell'oggetto, con la sua stessa MVP. Dopo i triangoli,
      * così il depth test decide chi sta davanti (il bias della linea evita lo
      * z-fight su un bordo coplanare a una faccia). Tinta e luce dell'oggetto. */
-    for (int i = 0; i < o->nline; i++)
+    for (int i = o->first_line; i >= 0 && i < g_scene.nl; i = g_scene.line_next[i])
     {
-        const float* sg = g_scene.line + (size_t)(o->first_line + i) * 6u;
+        const float* sg = g_scene.line + (size_t)i * 6u;
         gmb_3d_draw_stats_t ls;
         int lrc = gmb_3d_line_draw(&g_scene_target, mvp, sg, sg + 3,
                                    o->r, o->g, o->b, o->light, (unsigned)(oi + 1), &ls);

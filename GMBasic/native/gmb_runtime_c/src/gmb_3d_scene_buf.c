@@ -174,7 +174,9 @@ int gmb_3d_scene_reserve_tris(int need)
 }
 
 /* P8/M-LINE: i segmenti di SCENE LINE. Sei float per segmento, crescita per
- * raddoppio come gli altri buffer e nessuna allocazione nel frame. */
+ * raddoppio come gli altri buffer e nessuna allocazione nel frame. Accanto agli
+ * estremi cresce `line_next`: la catena che lega ogni segmento al SUO oggetto
+ * (un segmento può essere aggiunto a un oggetto che non è l'ultimo scrittore). */
 int gmb_3d_scene_reserve_lines(int need)
 {
     if (need <= g_geom.cap_l) return GMB_3D_OK;
@@ -186,12 +188,22 @@ int gmb_3d_scene_reserve_lines(int need)
     int cap = buf_next_cap(g_geom.cap_l, GMB_SCENE_LINES_INIT, need, GMB_SCENE_LINES_MAX);
     size_t used = (size_t)g_geom.nl, c = (size_t)cap;
     float* line = (float*)malloc(c * 6u * sizeof(float));
-    if (line == NULL) return buf_fail();
-    if (used > 0) memcpy(line, g_geom.line, used * 6u * sizeof(float));
-    free(g_geom.line);
+    int* next = (int*)malloc(c * sizeof(int));
+    if (line == NULL || next == NULL)
+    {
+        free(line); free(next);
+        return buf_fail();
+    }
+    if (used > 0)
+    {
+        memcpy(line, g_geom.line, used * 6u * sizeof(float));
+        memcpy(next, g_geom.line_next, used * sizeof(int));
+    }
+    free(g_geom.line); free(g_geom.line_next);
     g_geom.line = line;
+    g_geom.line_next = next;
     g_geom.cap_l = cap;
-    gmb_3d_note_alloc(1);   /* un buffer solo: gli estremi dei segmenti */
+    gmb_3d_note_alloc(2);   /* estremi dei segmenti + catena per oggetto */
     return GMB_3D_OK;
 }
 
@@ -279,8 +291,8 @@ double gmb_3d_scene_bytes(void)
     if (g_geom.skin != NULL)
         v += (size_t)g_geom.cap_v * (sizeof(gmb_3d_skin_t) + 3u * sizeof(float));
     size_t t = (size_t)g_geom.cap_t * (3u * sizeof(int) + 3u);
-    /* P8/M-LINE: sei float per segmento riservato. */
-    size_t l = (size_t)g_geom.cap_l * 6u * sizeof(float);
+    /* P8/M-LINE: sei float per segmento riservato, più l'indice della catena. */
+    size_t l = (size_t)g_geom.cap_l * (6u * sizeof(float) + sizeof(int));
     size_t o = (size_t)g_geom.cap_o * (sizeof(gmb_scene_obj_t) + sizeof(int) + sizeof(float)
                                        + sizeof(gmb_3d_aabb_t));
     return (double)(v + t + l + o);

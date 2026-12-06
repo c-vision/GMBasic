@@ -1222,7 +1222,9 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   divisione prospettica, DDA e **z-buffer** con lo stesso bias relativo dell'overlay — quindi
   un filo dietro un solido resta nascosto e uno davanti lo copre, cosa che `SCENE DEBUG 1` non
   fa (non scrive la profondità). Buffer dedicato a capacità dinamica
-  (`gmb_3d_scene_reserve_lines`, 6 float per segmento), run per oggetto (`first_line`/`nline`),
+  (`gmb_3d_scene_reserve_lines`, 6 float per segmento), ownership per segmento con catena per
+  oggetto (`line_next`, testa `first_line`, coda `last_line`, conteggio `nline`) — così un
+  `SCENE LINE o, …` che arriva a un oggetto non ultimo scrittore resta nel SUO run,
   contatori VERTS/TRIS intatti; i pixel passano dal depth test e, con `SCENE PICK on`, portano
   l'id dell'oggetto. Wiring: TokenKind `GMB_TOK_SceneLine`/`SceneLine` in coda a `SceneLoad`,
   syscall **577**/**578** (`SCENE_LINE`/`SCENE_LINE_O`) in coda a `DBF_FILL_UDT`, catturabili da
