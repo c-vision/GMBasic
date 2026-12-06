@@ -636,6 +636,13 @@ internal sealed partial class PCodeProcessor
             return true;   // il chiamante lascia un risultato (0) al posto dell'espressione fallita
         }
         UnwindProcedureFramesToErrorHandler(task);
+        /* Il CHIAMANTE può avere RESUME NEXT: ErrorMode è stato ripristinato dall'unwind e
+         * ErrorResumeNextIp è già il suo punto di ripresa (END dell'istruzione della CALL). */
+        if (task.ErrorMode == PCodeErrorMode.ResumeNext)
+        {
+            task.Ip = task.ErrorResumeNextIp;
+            return true;
+        }
         if (task.ErrorHandlerIp > 0)
         {
             /* NB: NON si pusha il messaggio (vedi PropagateFutureFailure sopra): l'handler
@@ -874,7 +881,12 @@ internal sealed partial class PCodeProcessor
 
     private void UnwindProcedureFramesToErrorHandler(PCodeTask task)
     {
-        while (task.ErrorHandlerIp is null && task.Frame is { IsErrorScopeBoundary: true } frame)
+        /* Si ferma anche quando il CHIAMANTE ha ON ERROR RESUME NEXT (ErrorMode ripristinato
+         * da RestoreCallerErrorScope): prima si guardava solo ErrorHandlerIp (GOTO/GOSUB) e
+         * il resume-next del chiamante veniva ignorato → un errore dentro una procedura
+         * chiamata terminava il programma (exit 6) mentre IL/C99 riprendono. */
+        while (task.ErrorHandlerIp is null && task.ErrorMode != PCodeErrorMode.ResumeNext
+               && task.Frame is { IsErrorScopeBoundary: true } frame)
         {
             task.Frame = frame.Previous;
             task.Sp = Math.Clamp(frame.SavedStackPointer, 0, task.Stack.Length);

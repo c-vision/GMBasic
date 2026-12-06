@@ -10167,6 +10167,11 @@ static void deliver_exception_after_finally(gmb_task_t* task, gmb_stack_entry_t*
     else
     {
         unwind_procedure_frames_to_error_handler(task);
+        if (task->error_mode == 1)
+        {
+            task->ip = task->error_resume_next_ip;
+            return;
+        }
         if (task->error_handler_ip > 0)
         {
             if (task->error_handler_is_gosub && task->ip_stack_count < 64)
@@ -10578,7 +10583,7 @@ static int statement_resume_ip(gmb_task_t* task, int opcode_ip, int fallback_ip)
 
 static void unwind_procedure_frames_to_error_handler(gmb_task_t* task)
 {
-    while (task->error_handler_ip == 0 &&
+    while (task->error_handler_ip == 0 && task->error_mode != 1 &&
            task->frame && task->frame->is_error_scope_boundary)
     {
         gmb_frame_t* f = task->frame;
@@ -10779,6 +10784,16 @@ static int raise_basic_error(gmb_task_t* task, double err_code, const char* msg)
     }
 
     unwind_procedure_frames_to_error_handler(task);
+    /* Il CHIAMANTE può avere `ON ERROR RESUME NEXT` (error_mode ripristinato dall'unwind):
+     * prima si guardava solo `error_handler_ip > 0` (GOTO/GOSUB) e il resume-next del
+     * chiamante veniva ignorato → errore in una procedura chiamata = programma TERMINATO
+     * (exit 6), mentre IL/C99Native riprendono. `error_resume_next_ip` è già quello del
+     * chiamante (calcolato dall'unwind sull'END dell'istruzione della CALL). */
+    if (task->error_mode == 1)
+    {
+        task->ip = task->error_resume_next_ip;
+        return 1;
+    }
     if (task->error_handler_ip > 0)
     {
         /* NB: NON si pusha il messaggio. L'handler ON ERROR non riceve un valore in cima allo

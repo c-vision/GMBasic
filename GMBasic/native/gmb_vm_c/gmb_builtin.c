@@ -263,6 +263,21 @@ static void gmb_bf_5(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_c
 static void gmb_bf_7(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
+            /* OGGETTO ERR (marcatore "__err__"): CSTR/STR danno la forma canonica
+             * "ERR <n> (riga <L>): <desc>" — prima usciva " 0". */
+            if (args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_DICT)
+            {
+                gmb_dict_t ed = *((gmb_obj_shared_val_t*)args[0].ref)->dict;
+                if (gmb_dict_contains_key_ci(ed, "__err__"))
+                {
+                    char eb[640];
+                    gmb_stack_entry_t tmp = args[0];
+                    gmb_format_value(eb, sizeof eb, tmp);
+                    gmb_obj_string_t* s = gmb_str_cstr(eb);
+                    bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING;
+                    return;
+                }
+            }
             if (args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_STRING)
             {
                 /* CSTR(stringa) = la stringa stessa (parità ConversionUtils.CStr: nessuno

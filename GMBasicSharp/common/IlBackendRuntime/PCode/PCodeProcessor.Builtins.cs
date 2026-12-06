@@ -588,6 +588,10 @@ if (args.Length > 0) { try { var sizes = new List<int>(); foreach (var a in args
                 if (args.Length > 0 && args[0] != null)
                 {
                     string cs;
+                    /* OGGETTO ERR: forma canonica "ERR <n> (riga <L>): <desc>" anche in CSTR
+                     * (prima usciva "System.Collections.Generic.Dictionary…"). */
+                    if (args[0] is System.Collections.IDictionary errD && errD.Contains("__err__"))
+                        return CommonLib.ConversionUtils.CStr(args[0]);
                     if (args[0] is double d) cs = d.ToString("G15", System.Globalization.CultureInfo.InvariantCulture);
                     else if (args[0] is float f) cs = f.ToString(System.Globalization.CultureInfo.InvariantCulture);
                     /* decimal (CURRENCY) senza ramo dedicato cadeva su ToString() cultura-corrente →
