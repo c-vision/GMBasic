@@ -193,6 +193,15 @@ public sealed class NativeDbfEngine : IDisposable
         Check(NativeDbf.IndexOn(_h, expression, indexPath, unique ? 1 : 0), "INDEX ON");
     }
 
+    /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>`: crea/sostituisce il TAG nel
+    /// file compound (senza il nome del tag il motore rifiuta il file).</summary>
+    public void IndexOnTag(string expression, string indexPath, bool unique, string tag)
+    {
+        EnsureOpen();
+        if (string.IsNullOrEmpty(tag)) { IndexOn(expression, indexPath, unique); return; }
+        Check(NativeDbf.IndexOnTag(_h, expression, indexPath, unique ? 1 : 0, tag), "INDEX ON TAG");
+    }
+
     /// <summary>SET ORDER TO &lt;nome file/tag&gt; (null/"" = ordine fisico).</summary>
     public void SetActiveOrder(string? indexName)
     {

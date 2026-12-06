@@ -164,6 +164,11 @@ internal static class NativeDbf
     private static extern int CIndexOn(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string expression,
                                        [MarshalAs(UnmanagedType.LPUTF8Str)] string indexPath, int unique);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_index_on_tag", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CIndexOnTag(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string expression,
+                                          [MarshalAs(UnmanagedType.LPUTF8Str)] string indexPath, int unique,
+                                          [MarshalAs(UnmanagedType.LPUTF8Str)] string tag);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_order", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetOrder(long h, int order);
 
@@ -410,6 +415,8 @@ internal static class NativeDbf
     internal static int Zap(long h) => CZap(h);
     internal static int Reindex(long h) => CReindex(h);
     internal static int IndexOn(long h, string expr, string indexPath, int unique) => CIndexOn(h, expr, indexPath, unique);
+    internal static int IndexOnTag(long h, string expr, string indexPath, int unique, string tag)
+        => CIndexOnTag(h, expr, indexPath, unique, tag);
     internal static int SetOrder(long h, int order) => CSetOrder(h, order);
     internal static int GetOrder(long h) => CGetOrder(h);
     internal static int OpenIndex(long h, string indexPath) => COpenIndex(h, indexPath);

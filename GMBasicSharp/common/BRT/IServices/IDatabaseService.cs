@@ -102,6 +102,8 @@ public interface IDatabaseService
     void DbfCloseAll();
     void DbfReindex(long handle, long unused);
     void DbfIndexOn(long handle, string keyExpr, string file, int unique);
+    /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>` (indice compound).</summary>
+    void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag);
     bool DbfValidate(long handle);
     void DbfList(long handle, string fieldsCsv, string destination, bool toPrint);
     /// <summary>LIST con condizione FOR (evaluator per-record; null = nessun filtro).</summary>

@@ -1398,7 +1398,10 @@ public sealed partial class IlProgramCompiler
                  EmitStringArg(dind.FileName);
                  _il.Emit(OpCodes.Ldc_I4, 0);
                  _il.Emit(OpCodes.Ldnull);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfIndexOn), typeof(string), typeof(string), typeof(int), typeof(string)));
+                 // `INDEX ... TAG "nome" OF "<file>"`: quinto argomento (null se assente).
+                 if (dind.TagName is not null) EmitStringArg(dind.TagName);
+                 else _il.Emit(OpCodes.Ldnull);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfIndexOn), typeof(string), typeof(string), typeof(int), typeof(string), typeof(string)));
                  break;
              }
               case DbfCopyStructureStmt dcs:
