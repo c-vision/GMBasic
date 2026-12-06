@@ -4714,7 +4714,7 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                  * double* e `a(0) = CTOD(...)` perdeva il tag data (`a(0) IS DATE` = 0,
                  * `IS INTEGER` = -1 — probe d9). Parità IL/PCode/VM-C: l'elemento conserva il
                  * KIND del valore che vi è stato scritto. */
-                if (strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0) v->elem_val = 1;
+                if (s->dim_type && (strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0)) v->elem_val = 1;
                 /* DIM con TO (anche su una sola dimensione): servono le compagne __bloK
                  * emesse nella dichiarazione e usate da indicizzazione/LBOUND/FOR EACH. */
                 if (s->dim_to_hi) v->has_blo = 1;
@@ -40354,6 +40354,21 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         c->n_resume_points = 0; c->resume_dispatch_uid = 0;
         if (c->src_text && c->src_text[0]) sb_put(&c->out, "    gmb_src_text_register(__gmb_src_text);\n");
         sb_put(&c->out, "    gmb_set_command_args(argc, argv);\n");
+        /* F12 residui: PROJECTFOLDER()/APPPATH() nel profilo wasm. Il runner nativo
+         * entra nella cartella del `.bas` prima di eseguire (test_minitests_c99native,
+         * Executor), quindi lì l'ancora è la CWD; in WASI non c'è un runner che lo fa e
+         * la CWD è il preopen. L'ancora onesta è il file che l'emissione conosce già
+         * (`#line` / g_c99_src_file): lo si registra come entry-point, lo stesso ruolo di
+         * SetEntrySourcePath nella gamba managed. Solo nel profilo core: sul nativo non
+         * cambia nulla (e la CWD resta la fonte, come prima). */
+        if (g_emit_profile && g_c99_src_file[0]) {
+            sb_put(&c->out, "    gmb_path_set_entry(\"");
+            for (const char* p = g_c99_src_file; *p; p++) {
+                if (*p == '"' || *p == '\\') sb_put(&c->out, "\\");
+                sb_putn(&c->out, p, 1);
+            }
+            sb_put(&c->out, "\");\n");
+        }
         /* Boot UI/console SOLO se il programma usa grafica/controls/TUI (Eseguibili-C-Minimali):
          * un programma headless (PRINT/DBF/…) non deve inizializzare SDL/iconsole. */
         /* F12 passo A: nel profilo `core` (wasm32-wasi) NON esistono il thread main SDL

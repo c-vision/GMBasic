@@ -729,6 +729,12 @@ void gmb_set_color(int fg, int bg);
  * (usata quando il colore è una STRINGA invece di un indice). */
 void gmb_set_color_spec(const char* spec);
 void gmb_color_reset(void);
+/* DOEVENTS / WINDOW PUMP: pompaggio eventi UI. Definizione vera in gmb_tui_controls_add.c
+ * (frame PIXEL con form SDL, altrimenti frame TUI); nel profilo wasm core è la faccia
+ * headless di gmb_ui_null_core.c (nessuna finestra/registro: nessun frame da pompare).
+ * Il C emesso la chiama in OGNI profilo, quindi il prototipo sta qui (core) e non solo
+ * in gmb_tui_app.h, che il profilo core non include. */
+void gmb_ui_frame(int ms);
 void gmb_sleep_ms(int ms);
 /* Versione COOPERATIVA: l'UNICA attesa ammessa dentro un task (SLEEP, TICK, SOUND/MML,
  * polling del fabric). Se il backend ha registrato un park (gmb_gpm_set_park_hook) parcheggia
