@@ -3336,7 +3336,7 @@ int IsamFileHandle_RollbackTransaction(IsamFileHandle* self)
     return GMB_DB_OK;
 }
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__wasm32__)
 static int fh_fcntl_lock(IsamFileHandle* self, short type, int64_t start, int64_t len, int wait)
 {
     struct flock fl;
@@ -3353,7 +3353,10 @@ static int fh_fcntl_lock(IsamFileHandle* self, short type, int64_t start, int64_
 
 int IsamFileHandle_TryLockRecord(IsamFileHandle* self, int64_t offset)
 {
-#ifdef _WIN32
+/* WASI preview1 (__wasm32__) NON ha lock advisory cross-process: `fcntl` non conosce
+ * F_SETLK/F_SETLKW e l'istanza wasm e' unica, quindi si usa lo STESSO ramo "niente lock"
+ * gia' scelto per Windows. Limite dichiarato nella guida wasm (F10), non silenzioso. */
+#if defined(_WIN32) || defined(__wasm32__)
     (void)self;
     (void)offset;
     return GMB_DB_OK;
@@ -3366,7 +3369,7 @@ int IsamFileHandle_TryLockRecord(IsamFileHandle* self, int64_t offset)
 
 void IsamFileHandle_UnlockRecord(IsamFileHandle* self, int64_t offset)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasm32__)
     (void)self;
     (void)offset;
 #else
@@ -3378,7 +3381,7 @@ void IsamFileHandle_UnlockRecord(IsamFileHandle* self, int64_t offset)
 
 int IsamFileHandle_LockFile(IsamFileHandle* self)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasm32__)
     (void)self;
     return GMB_DB_OK;
 #else
@@ -3389,7 +3392,7 @@ int IsamFileHandle_LockFile(IsamFileHandle* self)
 
 int IsamFileHandle_TryLockFile(IsamFileHandle* self)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasm32__)
     (void)self;
     return GMB_DB_OK;
 #else
@@ -3400,7 +3403,7 @@ int IsamFileHandle_TryLockFile(IsamFileHandle* self)
 
 void IsamFileHandle_UnlockFile(IsamFileHandle* self)
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__wasm32__)
     (void)self;
 #else
     if (!self) return;

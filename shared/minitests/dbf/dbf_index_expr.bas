@@ -1,6 +1,7 @@
 ' MiniTest DBF — INDEX ON con ESPRESSIONE (Citta + STR(Saldo)) e SET ORDER TO 1.
 ' Path ASSOLUTI (/tmp): la CWD differisce fra i backend. Il MiniTest è il proprio oracolo.
 ' EXPECT: first=Milano id= 101
+' WASM PREOPEN: /tmp=/tmp
 IMPORT DBF
 IMPORT IO
 

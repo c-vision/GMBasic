@@ -4,22 +4,24 @@
 # PERCHÉ ESISTE. Il wasm è nato con sonde manuali (`wasm_probe.sh`, `wasm_test_boot.sh`):
 # senza un gate in CI la prima regressione (runtime, emitter, tabella FFI, profilo core) non
 # si sarebbe vista. Questo workflow costruisce il driver C nativo, la cache delle terze parti
-# per wasm (F8) e fa girare `tools/sh/wasm_gate.sh --only dim,wasm`: 108 campioni fissi
-# (107 MiniTest + 1 sample GPM) emessi, compilati per wasm, linkati ed ESEGUITI con
+# per wasm (F8) e fa girare `tools/sh/wasm_gate.sh --only dim,wasm`: 110 campioni fissi
+# (109 MiniTest + 1 sample GPM) emessi, compilati per wasm, linkati ed ESEGUITI con
 # `node:wasi`, con confronto dell'`EXPECT`.
 #
 # COSA VERIFICA
 #   1. `gmbnative` si costruisce da zero dal checkout (build del compilatore C).
 #   2. Il runtime `gmb_runtime_c` + le nostre lib FFI compilano per wasm32-wasi e si
 #      archiviano (il gate usa un workdir NUOVO: nessun oggetto stantio).
-#   3. 108/108 campioni del set fisso (`tools/sh/wasm_gate_samples.txt`) danno l'output
+#   3. 110/110 campioni del set fisso (`tools/sh/wasm_gate_samples.txt`) danno l'output
 #      identico all'oracolo. Il set è deliberatamente testuale: copre math/bits/collections/
 #      concurrency/constructs/conversions/datetime/exceptions/graph/json/loops/misc/strings/
 #      types/trig/arrays, la COMPRESSIONE con le terze parti cross-compilate (zlib/zstd/
 #      brotli/lz4/bzip2/xz, ZIP/UNZIP via FFI ARCHIVE), `memory/memory_all` (sqlite3), i due
-#      MiniTest BRAINS, `dbf/dbf_append_blank` (motore DB in un archivio suo, con il compat
-#      WASI mkstemp/mkdtemp e flock no-op) più il sample GPM `GpmV2GoExit.bas` (GO EXIT
-#      attraverso FINALLY: l'unico posto dove si verifica in automatico).
+#      MiniTest BRAINS, i tre DBF `dbf_append_blank`/`dbf_index_expr`/`dbf_lock_filter`
+#      (motore DB in un archivio suo, con il compat WASI mkstemp/mkdtemp, flock no-op e il
+#      ramo `__wasm32__` «niente lock» che fa entrare anche ISAM) più il sample GPM
+#      `GpmV2GoExit.bas` (GO EXIT attraverso FINALLY: l'unico posto dove si verifica in
+#      automatico).
 #   4. Igiene: `check_file_size.sh --quiet` (dimensione + escape BASIC).
 #   5. I moduli che importano `asyncify.*` (GPM) passano `wasm-opt --asyncify` (binaryen).
 #
@@ -124,7 +126,7 @@ jobs:
       - name: node:wasi disponibile
         run: node --version
 
-      - name: gate wasm (dim + 108 campioni su node:wasi)
+      - name: gate wasm (dim + 110 campioni su node:wasi)
         run: bash tools/sh/wasm_gate.sh --only dim,wasm
 
       - name: report del gate

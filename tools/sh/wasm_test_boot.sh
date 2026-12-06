@@ -178,8 +178,11 @@ echo "[3/5] runtime wasm ok$( [ -f "$WD/rt/libgmb_llm_wasm.a" ] && echo " + LLM 
 #     ISAM lo usa; senza, il link fallirebbe con l'undefined vero (non c'e' uno stub);
 #   - il compat WASI in `src/common/gmb_db_port_wasm.c`: mkstemp/mkdtemp (O_EXCL/mkdir+retry)
 #     e flock no-op. quei simboli NON esistono in wasi-libc preview1.
-# I 5 sorgenti fuori perimetro (`siginfo_t`, `F_SETLKW`, `socket` TCP di Replication) restano
-# esclusi e dichiarati: un programma che ne ha bisogno non e' un programma testuale portabile.
+# I sorgenti fuori perimetro restano esclusi e dichiarati: `siginfo_t` in
+# `Locks/CrossProcessLockManager.c` e `socket` nelle 3 `Replication/ReplicationTcp*`.
+# `isam/FileHandle.c` NON e' piu' escluso: il suo unico blocco era `fcntl(F_SETLKW)` e dal
+# 2026-12-06 usa lo STESSO ramo «niente lock» gia' scelto per Windows (`__wasm32__`), quindi
+# anche ISAM entra nel profilo. Un programma che tocca cio' che resta fuori e' fuori perimetro.
 DBLIB=""
 if grep -q 'gmb_db_' "$WD/$BASE.c" 2>/dev/null; then
   if [ "$TP_HAS_SQLITE" != 1 ]; then
@@ -188,7 +191,7 @@ if grep -q 'gmb_db_' "$WD/$BASE.c" 2>/dev/null; then
     exit 3
   fi
   DBSRC="$ROOT/GMBasic/native/gmb_db_c"
-  DB_EXCL='/Locks/CrossProcessLockManager\.c$|/isam/FileHandle\.c$|/Replication/ReplicationTcp(Receiver|Shipper|Protocol)\.c$'
+  DB_EXCL='/Locks/CrossProcessLockManager\.c$|/Replication/ReplicationTcp(Receiver|Shipper|Protocol)\.c$'
   DBOBJ="$WD/db/obj"; mkdir -p "$DBOBJ"
   dbinc=(-I "$DBSRC/include" -I "$DBSRC/src/common" -I "$ROOT/GMBasic/native/gmb_runtime_c/include"
          -I "$ROOT/GMBasic/native/gmb_runtime_c/src" -I "$ROOT/shared/include"

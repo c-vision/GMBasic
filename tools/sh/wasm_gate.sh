@@ -10,7 +10,7 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       108 campioni fissi (`wasm_gate_samples.txt`: 107 MiniTest + 1 sample GPM)
+#   wasm       110 campioni fissi (`wasm_gate_samples.txt`: 109 MiniTest + 1 sample GPM)
 #              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
 #              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
 #              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
@@ -22,8 +22,12 @@
 #              Nello stesso giorno entra `dbf/dbf_append_blank`: il motore DB (gmb_db_c)
 #              si compila per wasm e si linka come archivio SUO (`[3b/5]` di
 #              wasm_test_boot.sh), quindi DBF non e' piu' «linkabile, non verificato».
+#              Con lui `dbf/dbf_index_expr` (INDEX ON con espressione -> path mkstemp del
+#              compat WASI) e `dbf/lock_filter` (RLOCK/FLOCK, durabilita', filtro, LOOKUP:
+#              il ramo `__wasm32__` «niente lock» di isam/FileHandle.c, che ha fatto entrare
+#              anche il motore ISAM): 110 campioni.
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 108 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 110 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO

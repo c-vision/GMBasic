@@ -2,6 +2,7 @@
 ' Ciclo CREATE -> USE diretto (il reopen è coperto da dbf_state.bas).
 ' ORACOLO: la riga attesa qui sotto è dichiarata solo quando i backend concordano.
 ' EXPECT: rlock: si|flock: si|neterr: no|setdur: [-1 ]|flushdur: [-1 ]|groupbegin: -1|groupend: -1|filter0: []|filter1: [ID = 'A2']|lookup: [BOB]
+' WASM PREOPEN: /tmp=/tmp
 IMPORT DBF
 IMPORT IO
 
