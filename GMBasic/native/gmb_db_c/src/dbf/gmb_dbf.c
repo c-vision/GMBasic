@@ -5,7 +5,7 @@
 
 /* Default path per i file DBF aperti con percorso relativo (parita' C# DbfSetDefaultPath). */
 static char g_dbf_default_path[1024] = "";
-static void dbf_resolve_path(const char* path, char* out, int cap);
+void gmb_dbf_resolve_path(const char* path, char* out, int cap);
 
 static int dbf_parse_fields(const char* defs, DbfField* fields, int* nfields)
 {
@@ -95,7 +95,7 @@ int64_t gmb_db_dbf_create(const char* path, const char* field_defs)
         gmb_db_set_err("invalid field defs");
         return -1;
     }
-    dbf_resolve_path(path, resolved, (int)sizeof(resolved));
+    gmb_dbf_resolve_path(path, resolved, (int)sizeof(resolved));
     if (DbfFile_CreateNew(resolved, "windows-1252", fields, nfields) != GMB_DB_OK) {
         gmb_db_set_err("cannot create dbf");
         return -1;
@@ -111,7 +111,7 @@ int gmb_db_dbf_set_default_path(const char* path)
 }
 
 /* Risolve un percorso: se relativo e c'e' un default path, lo antepone. */
-static void dbf_resolve_path(const char* path, char* out, int cap)
+void gmb_dbf_resolve_path(const char* path, char* out, int cap)
 {
     if (path && *path && g_dbf_default_path[0]
         && !strchr(path, '/') && !strchr(path, '\\'))
@@ -148,7 +148,7 @@ int64_t gmb_db_dbf_open(const char* path)
         return -1;
     }
     char resolved[1024];
-    dbf_resolve_path(path, resolved, (int)sizeof(resolved));
+    gmb_dbf_resolve_path(path, resolved, (int)sizeof(resolved));
     h = gmb_db_alloc(GMB_H_DBF);
     if (h < 0) return -1;
     hh = &g_handles[h];
@@ -292,32 +292,55 @@ int gmb_db_dbf_field_count(int64_t h)
  * in cui searchField == searchExpr, poi lettura di returnField (stringa vuota se non trovato).
  * Serve alla VM/C: il layer RDD ha gmb_rdd_locate, ma un'area aperta con DBF USE vive QUI
  * (§ MiniTests/dbf/dbf_lock_filter.bas). */
-int gmb_db_dbf_lookup(int64_t h, const char* retField, const char* searchVal, const char* searchField, char* out, int cap)
+/* LOOKUP con risultato su HEAP (malloc, liberare con free): il campo restituito puo' essere
+ * un MEMO o una stringa lunga, quindi niente buffer fisso. Ritorna NULL se i campi non
+ * esistono; stringa vuota se nessun record corrisponde. */
+static char* dbf_lookup_alloc(int64_t h, const char* retField, const char* searchVal, const char* searchField)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     int i, sf = -1, rf = -1, found = 0;
-    if (!out || cap <= 0) return GMB_DB_ERR;
-    out[0] = 0;
-    if (!hh || !hh->u.dbf.engine || !retField || !searchField) return GMB_DB_ERR;
+    if (!hh || !hh->u.dbf.engine || !retField || !searchField) return NULL;
     for (i = 0; i < hh->u.dbf.field_count; i++) {
         if (strcasecmp(hh->u.dbf.fields[i].name, searchField) == 0) sf = i;
         if (strcasecmp(hh->u.dbf.fields[i].name, retField) == 0) rf = i;
     }
-    if (sf < 0 || rf < 0) return GMB_DB_ERR;
+    if (sf < 0 || rf < 0) return NULL;
     gmb_db_dbf_gotop(h);
     for (i = 0; i < hh->u.dbf.rec_count; i++) {
-        char buf[256];
-        if (gmb_db_dbf_get_field(h, sf, buf, (int)sizeof(buf)) == GMB_DB_OK) {
+        char* buf = gmb_db_dbf_get_field_alloc(h, sf);
+        if (buf) {
             /* I campi DBF sono padded a destra: si confrontano TRIMMATI (parity engine C#). */
             size_t bl = strlen(buf);
             const char* sv = searchVal ? searchVal : "";
             while (bl > 0 && buf[bl - 1] == ' ') buf[--bl] = 0;
-            if (strcasecmp(buf, sv) == 0) { found = 1; break; }
+            if (strcasecmp(buf, sv) == 0) { free(buf); found = 1; break; }
+            free(buf);
         }
         gmb_db_dbf_skip(h, 1);
     }
-    if (found) gmb_db_dbf_get_field(h, rf, out, cap);
+    if (found) return gmb_db_dbf_get_field_alloc(h, rf);
+    {
+        char* empty = (char*)malloc(1);
+        if (empty) empty[0] = 0;
+        return empty;
+    }
+}
+
+int gmb_db_dbf_lookup(int64_t h, const char* retField, const char* searchVal, const char* searchField, char* out, int cap)
+{
+    char* text;
+    if (!out || cap <= 0) return GMB_DB_ERR;
+    out[0] = 0;
+    text = dbf_lookup_alloc(h, retField, searchVal, searchField);
+    if (!text) return GMB_DB_ERR;
+    snprintf(out, (size_t)cap, "%s", text);
+    free(text);
     return GMB_DB_OK;
+}
+
+char* gmb_db_dbf_lookup_alloc(int64_t h, const char* retField, const char* searchVal, const char* searchField)
+{
+    return dbf_lookup_alloc(h, retField, searchVal, searchField);
 }
 
 int gmb_db_dbf_record_size(int64_t h)
@@ -364,38 +387,88 @@ int gmb_db_dbf_field_type(int64_t h, int idx)
     return (int)hh->u.dbf.fields[idx].type;
 }
 
-int gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap)
+/* Testo COMPLETO del campo i-esimo su HEAP (niente tetto 4096 sul record ne' 255 sul
+ * valore). La capacita' si ricava dal MEMO quando il campo e' M/G (il contenuto vive nel
+ * .dbt/.fpt), altrimenti dalla lunghezza dichiarata del campo (i formattatori di
+ * date/valute ci stanno abbondantemente). Ritorna NULL in errore; liberare con free. */
+static char* dbf_field_text_alloc(gmb_handle_t* hh, int idx)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    uint8_t rec[4096];
+    uint8_t* rec;
     gmb_dbf_field_t* f;
-    int isDeleted = 0;
+    DbfField df;
+    MemoFile* memo;
     DbfFile* dbf;
-    if (!hh || !hh->u.dbf.engine || idx < 0 || idx >= hh->u.dbf.field_count || !buf || cap <= 0)
-        return GMB_DB_ERR;
-    if (hh->u.dbf.rec_len > (unsigned short)sizeof(rec)) return GMB_DB_ERR;
+    char* out;
+    int isDeleted = 0;
+    int cap = 256;
+    if (!hh || !hh->u.dbf.engine || idx < 0 || idx >= hh->u.dbf.field_count) return NULL;
+    if (hh->u.dbf.rec_len == 0) return NULL;
     dbf = DbfEngine_get_DbfFile(hh->u.dbf.engine);
-    if (DbfFile_ReadRawRecordInto(dbf, hh->u.dbf.recno, rec, (int)hh->u.dbf.rec_len, &isDeleted) != GMB_DB_OK)
-        return GMB_DB_ERR;
+    if (!dbf) return NULL;
+    rec = (uint8_t*)malloc(hh->u.dbf.rec_len);
+    if (!rec) return NULL;
+    if (DbfFile_ReadRawRecordInto(dbf, hh->u.dbf.recno, rec, (int)hh->u.dbf.rec_len, &isDeleted) != GMB_DB_OK) {
+        free(rec);
+        return NULL;
+    }
     f = &hh->u.dbf.fields[idx];
+    memo = DbfEngine_get_MemoFile(hh->u.dbf.engine);
+    if ((f->type == 'M' || f->type == 'G') && memo && !MemoFile_IsNull(memo)) {
+        int mi = DbfFieldParser_ParseMemoIndex(rec + 1 + f->offset, (int)f->length);
+        if (mi > 0) {
+            MemoData md;
+            memset(&md, 0, sizeof(md));
+            if (MemoFile_GetMemo(memo, mi, &md) == GMB_DB_OK) {
+                int n = md.Length;
+                while (n > 0 && md.Data && md.Data[n - 1] == 0) n--;
+                if (n + 2 > cap) cap = n + 2;
+                MemoData_Dispose(&md);
+            }
+        }
+    }
+    if (f->length + 2 > cap) cap = f->length + 2;
+    out = (char*)malloc((size_t)cap);
+    if (!out) { free(rec); return NULL; }
+    out[0] = 0;
+    memset(&df, 0, sizeof(df));
+    snprintf(df.Name, sizeof(df.Name), "%s", f->name);
+    df.Type = (uint8_t)f->type;
+    df.Length = f->length;
+    df.DecimalCount = f->decimals;
     /* §0bis — DECODIFICA tramite il PARSER CANONICO (DbfFieldParser_Parse): unica fonte di
      * verità type→testo. NON copiare i byte grezzi: i tipi BINARI (CURRENCY 'Y', INTEGER,
      * DateTime, Double) diventavano garbage (bug ricorrente: il memcpy grezzo è stato
-     * reintrodotto più volte). */
-    {
-        DbfField df;
-        memset(&df, 0, sizeof(df));
-        snprintf(df.Name, sizeof(df.Name), "%s", f->name);
-        df.Type = (uint8_t)f->type;
-        df.Length = f->length;
-        df.DecimalCount = f->decimals;
-        /* Il file MEMO (.dbt/.fpt) va passato al parser: con NULL un campo M si legge
-         * sempre vuoto, su TUTTE le gambe (dBase III/IV/FoxPro). */
-        if (DbfFieldParser_Parse(&df, rec + 1 + f->offset, (int)f->length,
-                                 DbfEngine_get_MemoFile(hh->u.dbf.engine), buf, cap) != GMB_DB_OK)
-            return GMB_DB_ERR;
-    }
+     * reintrodotto più volte). Il file MEMO va passato sempre: con NULL un campo M si legge
+     * vuoto su TUTTE le gambe. */
+    if (DbfFieldParser_Parse(&df, rec + 1 + f->offset, (int)f->length, memo, out, cap) != GMB_DB_OK)
+        out[0] = 0;
+    free(rec);
+    return out;
+}
+
+int gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char* text;
+    if (!buf || cap <= 0) return GMB_DB_ERR;
+    buf[0] = 0;
+    text = dbf_field_text_alloc(hh, idx);
+    if (!text) return GMB_DB_ERR;
+    snprintf(buf, (size_t)cap, "%s", text);
+    free(text);
     return GMB_DB_OK;
+}
+
+/* Variante DINAMICA: il chiamante riceve il testo completo (malloc) e lo libera con
+ * gmb_db_free. Usata dal P/Invoke C# e dai backend per non avere tetti nei buffer. */
+char* gmb_db_dbf_get_field_alloc(int64_t h, int idx)
+{
+    return dbf_field_text_alloc(gmb_db_get(h, GMB_H_DBF), idx);
+}
+
+void gmb_db_free(void* p)
+{
+    free(p);
 }
 
 static void dbf_write_field_bytes(unsigned char* dest, const gmb_dbf_field_t* f, const char* value,
@@ -413,29 +486,107 @@ static void dbf_write_field_bytes(unsigned char* dest, const gmb_dbf_field_t* f,
     DbfFieldWriter_Write(dest, (int)f->length, &df, value ? value : "", memo);
 }
 
-/* Riempe `rec` (payload del record) dai valori CSV nell'ORDINE dello schema. Usato da
- * APPEND e da APPEND MANY (stessa regola di scrittura: un solo posto). Ritorna il payload. */
-static int dbf_build_record(gmb_handle_t* hh, const char* values_csv, unsigned char* rec)
+/* Limite del VALORE testuale di un campo (memo incluse): 16 MB, lo stesso tetto del
+ * motore memo. Prima ogni cella CSV era troncata a 255 byte (memo/stringhe lunghe perse). */
+#define GMB_DBF_VALUE_MAX (16 * 1024 * 1024)
+
+/* Split CSV con CELLE DINAMICHE (niente tetto 255): supporta i valori quotati con virgole
+ * e doppi apici. Ritorna il numero di celle; `*out` va liberato con dbf_free_cells. */
+static int dbf_split_csv_dyn(const char* csv, char*** out)
 {
-    char vals[GMB_DB_MAX_FIELDS][256];
-    int nv, i, payload = (int)hh->u.dbf.rec_len - 1;
-    nv = gmb_db_split_csv(values_csv, vals, GMB_DB_MAX_FIELDS);
+    const char* p = csv ? csv : "";
+    int n = 0, cap = 16;
+    char** v;
+    *out = NULL;
+    if (!p) return 0;
+    v = (char**)malloc((size_t)cap * sizeof(char*));
+    if (!v) return 0;
+    while (*p) {
+        size_t len = 0, alc = 64;
+        char* cell = (char*)malloc(alc);
+        if (!cell) break;
+        if (*p == '"') {
+            p++;
+            while (*p) {
+                if (*p == '"') {
+                    if (p[1] == '"') { p++; }
+                    else { p++; break; }
+                }
+                if (len + 2 > alc) {
+                    char* nc = (char*)realloc(cell, alc * 2);
+                    if (!nc) { free(cell); cell = NULL; break; }
+                    cell = nc; alc *= 2;
+                }
+                cell[len++] = *p++;
+            }
+            if (*p == ',') p++;
+        } else {
+            while (*p && *p != ',') {
+                if (len + 2 > alc) {
+                    char* nc = (char*)realloc(cell, alc * 2);
+                    if (!nc) { free(cell); cell = NULL; break; }
+                    cell = nc; alc *= 2;
+                }
+                cell[len++] = *p++;
+            }
+            if (*p == ',') p++;
+        }
+        if (!cell) break;
+        cell[len] = 0;
+        if (n == cap) {
+            char** nv = (char**)realloc(v, (size_t)(cap * 2) * sizeof(char*));
+            if (!nv) { free(cell); break; }
+            v = nv; cap *= 2;
+        }
+        v[n++] = cell;
+    }
+    *out = v;
+    return n;
+}
+
+static void dbf_free_cells(char** cells, int n)
+{
+    int i;
+    if (!cells) return;
+    for (i = 0; i < n; i++) free(cells[i]);
+    free(cells);
+}
+
+/* Riempe `rec` (payload) dai VALORI TESTUALI nell'ORDINE dello schema. Unico punto di
+ * scrittura per APPEND/APPEND MANY, sia da array che da CSV. */
+static int dbf_build_record_texts(gmb_handle_t* hh, const char* const* vals, int nv,
+                                  unsigned char* rec)
+{
+    int i, payload = (int)hh->u.dbf.rec_len - 1;
     memset(rec, ' ', (size_t)payload);
     for (i = 0; i < hh->u.dbf.field_count; i++)
         dbf_write_field_bytes(rec + hh->u.dbf.fields[i].offset, &hh->u.dbf.fields[i],
-                              i < nv ? vals[i] : "", DbfEngine_get_MemoFile(hh->u.dbf.engine));
+                              (vals && i < nv && vals[i]) ? vals[i] : "",
+                              DbfEngine_get_MemoFile(hh->u.dbf.engine));
+    return payload;
+}
+
+static int dbf_build_record(gmb_handle_t* hh, const char* values_csv, unsigned char* rec)
+{
+    char** cells = NULL;
+    int n = dbf_split_csv_dyn(values_csv, &cells);
+    int payload = dbf_build_record_texts(hh, (const char* const*)cells, n, rec);
+    dbf_free_cells(cells, n);
     return payload;
 }
 
 int gmb_db_dbf_append(int64_t h, const char* values_csv)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    unsigned char rec[4096];
-    int payload;
-    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
-    if (hh->u.dbf.rec_len > sizeof(rec)) return GMB_DB_ERR;
+    unsigned char* rec;
+    int payload, rc;
+    if (!hh || !hh->u.dbf.engine || hh->u.dbf.rec_len == 0) return GMB_DB_ERR;
+    rec = (unsigned char*)malloc(hh->u.dbf.rec_len);
+    if (!rec) return GMB_DB_ERR;
     payload = dbf_build_record(hh, values_csv, rec);
-    if (DbfEngine_AppendRecord(hh->u.dbf.engine, rec, payload) != GMB_DB_OK) return GMB_DB_ERR;
+    rc = DbfEngine_AppendRecord(hh->u.dbf.engine, rec, payload);
+    free(rec);
+    if (rc != GMB_DB_OK) return GMB_DB_ERR;
     dbf_cache_meta(hh);
     /* APPEND lascia il cursore sul record appena scritto (parity IL: dopo un append BOF è
      * falso e RECNO punta all'ultimo). Senza questo, dopo il CREATE/APPEND l'area restava in
@@ -445,18 +596,84 @@ int gmb_db_dbf_append(int64_t h, const char* values_csv)
     return GMB_DB_OK;
 }
 
+/* APPEND di UN record da valori testuali (niente CSV: nessun tetto per cella, i MEMO
+ * lunghi arrivano interi). Usato dal P/Invoke e dalla VM/C. */
+int gmb_db_dbf_append_values(int64_t h, const char* const* values, int n)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    unsigned char* rec;
+    int payload, rc;
+    if (!hh || !hh->u.dbf.engine || hh->u.dbf.rec_len == 0) return GMB_DB_ERR;
+    rec = (unsigned char*)malloc(hh->u.dbf.rec_len);
+    if (!rec) return GMB_DB_ERR;
+    payload = dbf_build_record_texts(hh, values, n, rec);
+    rc = DbfEngine_AppendRecord(hh->u.dbf.engine, rec, payload);
+    free(rec);
+    if (rc != GMB_DB_OK) return GMB_DB_ERR;
+    dbf_cache_meta(hh);
+    if (hh->u.dbf.rec_count > 0) gmb_db_dbf_go(h, (int)hh->u.dbf.rec_count);
+    gmb_dbf_sync(hh);
+    return GMB_DB_OK;
+}
+
+/* APPEND MANY da valori piatti (nrows x nfields) nello ordine dello schema. */
+int gmb_db_dbf_append_many_values(int64_t h, const char* const* values, int nrows, int nfields)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    unsigned char* payloads;
+    int i, payload;
+    if (!hh || !hh->u.dbf.engine || !values || nrows <= 0 || nfields <= 0) return 0;
+    if (hh->u.dbf.rec_len == 0) return 0;
+    payload = (int)hh->u.dbf.rec_len - 1;
+    payloads = (unsigned char*)malloc((size_t)payload * (size_t)nrows);
+    if (!payloads) return 0;
+    for (i = 0; i < nrows; i++)
+        dbf_build_record_texts(hh, values + (i * nfields), nfields,
+                               payloads + (size_t)i * (size_t)payload);
+    if (DbfEngine_AppendManyRecords(hh->u.dbf.engine, payloads, payload, nrows) != GMB_DB_OK) {
+        free(payloads);
+        return 0;
+    }
+    free(payloads);
+    dbf_cache_meta(hh);
+    if (hh->u.dbf.rec_count > 0) gmb_db_dbf_go(h, (int)hh->u.dbf.rec_count);
+    gmb_dbf_sync(hh);
+    return nrows;
+}
+
+/* APPEND da gmb_val_t (emitter C99 / VM/C): converte ogni valore nel testo canonico del
+ * runtime (date/valute come le stampa il C) e appende. Nessun tetto per cella. */
+int gmb_db_dbf_append_boxed(int64_t h, const gmb_val_t* vals, int n)
+{
+    gmb_string_t* strs;
+    const char** texts;
+    int i, rc;
+    if (!vals || n <= 0) return 0;
+    strs = (gmb_string_t*)calloc((size_t)n, sizeof(*strs));
+    texts = (const char**)calloc((size_t)n, sizeof(*texts));
+    if (!strs || !texts) { free(strs); free(texts); return GMB_DB_ERR; }
+    for (i = 0; i < n; i++) {
+        strs[i] = gmb_val_to_string_or_empty(vals[i]);
+        texts[i] = (strs[i].data && strs[i].data[0]) ? strs[i].data : "";
+    }
+    rc = gmb_db_dbf_append_values(h, texts, n);
+    for (i = 0; i < n; i++) gmb_string_free(&strs[i]);
+    free(strs);
+    free(texts);
+    return rc;
+}
+
 /* APPEND MANY dal mondo gestito, senza gmb_list_t/gmb_val_t (che sono oggetti del runtime
- * C e non attraversano il P/Invoke): `records` = un CSV per record (stesse regole di
- * gmb_db_dbf_append), nell'ordine dello schema. Passa da DbfEngine_AppendManyRecords
- * (group commit: un flush solo, l'insert degli indici resta incrementale). Ritorna il
- * NUMERO di record scritti (stessa convenzione di gmb_db_dbf_append_many_boxed). */
+ * C e non attraversano il P/Invoke): `records` = un CSV per record, nell'ordine dello
+ * schema. Passa da DbfEngine_AppendManyRecords (group commit). Ritorna il NUMERO di
+ * record scritti. */
 int gmb_db_dbf_append_many_csv(int64_t h, const char* const* records, int n)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     unsigned char* payloads;
     int i, payload;
     if (!hh || !hh->u.dbf.engine || !records || n <= 0) return 0;
-    if (hh->u.dbf.rec_len > 4096) return 0;
+    if (hh->u.dbf.rec_len == 0) return 0;
     payload = (int)hh->u.dbf.rec_len - 1;
     payloads = (unsigned char*)malloc((size_t)payload * (size_t)n);
     if (!payloads) return 0;
@@ -959,7 +1176,7 @@ int gmb_db_dbf_report(int64_t h, const char* formFile, const char* destination, 
     char destRes[1024];
     if (!hh) return GMB_DB_ERR;
     (void)formFile;
-    if (destination && *destination) { dbf_resolve_path(destination, destRes, (int)sizeof(destRes)); destination = destRes; }
+    if (destination && *destination) { gmb_dbf_resolve_path(destination, destRes, (int)sizeof(destRes)); destination = destRes; }
     out = (toPrint || !destination || !*destination) ? stdout : fopen(destination, "w");
     if (!out) return GMB_DB_ERR;
     n = (int32_t)gmb_db_dbf_lastrec(h);
@@ -991,7 +1208,7 @@ int gmb_db_dbf_join_with(int64_t h1, int64_t h2, const char* destPath, const cha
     if (gmb_db_dbf_get_alias(h2, alB, (int)sizeof(alB)) != GMB_DB_OK) alB[0] = 0;
     {
         char res[1024];
-        dbf_resolve_path(destPath, res, (int)sizeof(res));
+        gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
         return DbfEngine_Join(a->u.dbf.engine, b->u.dbf.engine, res, condition, alA, alB);
     }
 }
@@ -1069,7 +1286,7 @@ int gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFilePath, const cha
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !sourceFilePath) return GMB_DB_ERR;
-    dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
+    gmb_dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
     if (DbfEngine_AppendFromCond(hh->u.dbf.engine, res, condition) != GMB_DB_OK) return GMB_DB_ERR;
     dbf_cache_meta(hh);
     gmb_dbf_sync(hh);
@@ -1083,7 +1300,7 @@ int gmb_db_dbf_append_from(int64_t h, const char* sourceFilePath)
     if (!hh || !hh->u.dbf.engine || !sourceFilePath) return GMB_DB_ERR;
     /* Default path (DBF SET DEFAULT TO): come open/create. Senza, un nome relativo veniva
      * aperto rispetto alla CWD del processo e il file non si trovava. */
-    dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
+    gmb_dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
     if (DbfEngine_AppendFrom(hh->u.dbf.engine, res) != GMB_DB_OK) return GMB_DB_ERR;
     dbf_cache_meta(hh);
     gmb_dbf_sync(hh);
@@ -1095,7 +1312,7 @@ int gmb_db_dbf_copy_to(int64_t h, const char* destPath)
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !destPath) return GMB_DB_ERR;
-    dbf_resolve_path(destPath, res, (int)sizeof(res));
+    gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
     return DbfEngine_CopyTo(hh->u.dbf.engine, res);
 }
 
@@ -1104,7 +1321,7 @@ int gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, i
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !destPath) return GMB_DB_ERR;
-    dbf_resolve_path(destPath, res, (int)sizeof(res));
+    gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
     return DbfEngine_SortTo(hh->u.dbf.engine, res, fieldName, descending);
 }
 
@@ -1117,7 +1334,7 @@ int gmb_db_dbf_sort_to_multi(int64_t h, const char* destPath, const char* fields
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !destPath || !fieldsCsv) return GMB_DB_ERR;
-    dbf_resolve_path(destPath, res, (int)sizeof(res));
+    gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
     return DbfEngine_SortToMulti(hh->u.dbf.engine, res, fieldsCsv, descCsv);
 }
 
@@ -1126,7 +1343,7 @@ int gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath)
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !newFilePath) return GMB_DB_ERR;
-    dbf_resolve_path(newFilePath, res, (int)sizeof(res));
+    gmb_dbf_resolve_path(newFilePath, res, (int)sizeof(res));
     return DbfEngine_CloneStructure(hh->u.dbf.engine, res);
 }
 
@@ -1139,7 +1356,7 @@ int gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyFie
     char res[1024];
     int n, i;
     if (!hh || !hh->u.dbf.engine || !destPath) return GMB_DB_ERR;
-    dbf_resolve_path(destPath, res, (int)sizeof(res));
+    gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
     destPath = res;
     n = sumFieldsCsv ? gmb_db_split_csv(sumFieldsCsv, parts, GMB_DB_MAX_FIELDS) : 0;
     for (i = 0; i < n; i++) sumFields[i] = parts[i];
@@ -1751,11 +1968,21 @@ gmb_string_t gmb_db_dbf_set_replication_str(int64_t h, const char* logPath)
 }
 
 /* LOOKUP come espressione (parity IlRuntime.DbfLookup / gmb_bf_446 codice 445). */
+/* GET come espressione (C99/VM/C): testo completo del campo, allocato dinamicamente. */
+gmb_string_t gmb_db_dbf_get_field_str(int64_t h, int idx)
+{
+    char* t = gmb_db_dbf_get_field_alloc(h, idx);
+    gmb_string_t s = gmb_string_alloc(t ? t : "");
+    if (t) free(t);
+    return s;
+}
+
 gmb_string_t gmb_db_dbf_lookup_str(int64_t h, const char* retField, const char* searchVal, const char* searchField)
 {
-    char out[512]; out[0] = 0;
-    if (gmb_db_dbf_lookup(h, retField, searchVal, searchField, out, (int)sizeof(out)) != GMB_DB_OK) out[0] = 0;
-    return gmb_string_alloc(out);
+    char* t = dbf_lookup_alloc(h, retField, searchVal, searchField);
+    gmb_string_t s = gmb_string_alloc(t ? t : "");
+    if (t) free(t);
+    return s;
 }
 
 /* Versione STRINGA di field_name / relation_key: l'emitter C99Native (e i backend che

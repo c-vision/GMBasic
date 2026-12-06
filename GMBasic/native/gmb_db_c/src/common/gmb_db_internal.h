@@ -141,5 +141,7 @@ int gmb_db_split_csv(const char* csv, char out[][256], int maxn);
 void gmb_db_trim_field(char* s);
 void gmb_db_dbf_after_close(int64_t h);   /* ripristina l'area corrente DBF dopo la chiusura */
 void gmb_dbf_sync(gmb_handle_t* hh);
+/* Risolve un path relativo col DEFAULT dir (stessa regola di DBF USE). */
+void gmb_dbf_resolve_path(const char* path, char* out, int cap);
 
 #endif

@@ -19,7 +19,13 @@ static int dbf_index_on_impl(int64_t h, const char* field, const char* index_pat
     DbfEngine* e;
     char norm[512];
     const char* expr = field;
+    char resolved[1024];
     if (!hh || !hh->u.dbf.engine || !field || !index_path) return GMB_DB_ERR;
+    /* Path indice RELATIVO: si risolve col DEFAULT dir, la stessa regola di DBF USE/CREATE.
+     * Prima il file indice finiva nella CWD del processo invece che nella dir di default
+     * (e `DBF SET DEFAULT` non aveva effetto sui TO <file>). */
+    gmb_dbf_resolve_path(index_path, resolved, (int)sizeof(resolved));
+    index_path = resolved;
     /* Normalizza l'espressione: spazi esterni e PARENTESI ESTERNE BILANCIATE.
      * L'AST del compilatore A1 (consumato dalla VM/C) serializza il campo come
      * "(Citta + Nome)"; il lookup dei campi qui sotto (token "(Citta") e il produttore
@@ -120,7 +126,11 @@ int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     int before, after, j;
+    char resolved[1024];
     if (!hh || !hh->u.dbf.engine || !indexPath) return GMB_DB_ERR;
+    /* Stessa risoluzione col DEFAULT dir di index_on (path relativi). */
+    gmb_dbf_resolve_path(indexPath, resolved, (int)sizeof(resolved));
+    indexPath = resolved;
     /* Un file COMPOUND (.mdx/.cdx) apre un handle PER TAG: i cache dell'area vanno riempiti
      * per OGNI handle aggiunto, non solo per l'ultimo. Prima restava registrato solo il
      * path dell'ultimo slot: `SET ORDER TO "<primo tag>"` non trovava l'indice (slot con

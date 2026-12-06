@@ -206,6 +206,13 @@ GMB_DB_API int      gmb_db_dbf_field_type(int64_t h, int idx);
 GMB_DB_API int      gmb_db_dbf_field_length(int64_t h, int idx);
 GMB_DB_API int      gmb_db_dbf_field_decimals(int64_t h, int idx);
 GMB_DB_API int      gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap);
+/* Varianti DINAMICHE (malloc, liberare con gmb_db_free): restituiscono il testo COMPLETO
+ * del campo, senza il tetto dei buffer dei chiamanti. Servono per i MEMO e per le stringhe
+ * lunghe (record larghi): con i buffer fissi il valore veniva troncato. */
+GMB_DB_API char*    gmb_db_dbf_get_field_alloc(int64_t h, int idx);
+GMB_DB_API char*    gmb_db_dbf_lookup_alloc(int64_t h, const char* retField, const char* searchVal, const char* searchField);
+GMB_DB_API gmb_string_t gmb_db_dbf_get_field_str(int64_t h, int idx);
+GMB_DB_API void     gmb_db_free(void* p);
 GMB_DB_API int      gmb_db_dbf_get_field_name(int64_t h, const char* name, char* buf, int cap);
 GMB_DB_API gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name);
 /* DBF GET <variabile UDT tipizzata>: riempie l'istanza `o` (campi in `o->data`) con i valori
@@ -219,6 +226,12 @@ GMB_DB_API int      gmb_db_dbf_append(int64_t h, const char* values_csv);
 /* APPEND MANY dal gestito (P/Invoke): un CSV per record, group commit. Ritorna i record
  * scritti. Stessa semantica di append_many_boxed, senza oggetti runtime da attraversare. */
 GMB_DB_API int      gmb_db_dbf_append_many_csv(int64_t h, const char* const* records, int n);
+/* APPEND da VALORI TESTUALI nell'ordine dello schema (nessun CSV, quindi nessun tetto per
+ * cella: i MEMO/stringhe lunghe arrivano interi). append_many_values = nrows*nfields piatti. */
+GMB_DB_API int      gmb_db_dbf_append_values(int64_t h, const char* const* values, int n);
+GMB_DB_API int      gmb_db_dbf_append_many_values(int64_t h, const char* const* values, int nrows, int nfields);
+/* APPEND da gmb_val_t (emitter C99 / VM/C): converte col runtime e appende. */
+GMB_DB_API int      gmb_db_dbf_append_boxed(int64_t h, const gmb_val_t* vals, int n);
 GMB_DB_API int      gmb_db_dbf_append_many(int64_t h, gmb_list_t list);
 GMB_DB_API int      gmb_db_dbf_append_many_boxed(int64_t h, const gmb_val_t* vals, int n);
 /* Varianti con LAYOUT del TYPE esplicito — stessa ragione di gmb_db_isam_append_many_layout:
