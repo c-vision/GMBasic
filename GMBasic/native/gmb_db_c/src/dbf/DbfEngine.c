@@ -4991,7 +4991,8 @@ void DbfEngine_FlushDurability(DbfEngine* self)
 int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath)
 {
     if (!self || !newFilePath) return GMB_DB_ARG;
-    return DbfFile_CloneStructure(self->dbfFile, newFilePath);
+    /* COPY STRUCTURE: sola struttura, senza contenuto memo. */
+    return DbfFile_CloneStructureEx(self->dbfFile, newFilePath, 0);
 }
 
 static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int* order, int orderCount)

@@ -1,6 +1,6 @@
 ' MiniTest DBF — dBASE III con MEMO (version byte 0x83 + .dbt): lettura, scrittura, persistenza.
 ' Il file memo va passato al parser: senza, ogni campo M risultava vuoto su tutte le gambe.
-' EXPECT: read_ok=-1|written=GM-BASIC memo marker|appended=GM-BASIC append memo|persisted=GM-BASIC memo marker|append_persisted=GM-BASIC append memo|copy_len= 20
+' EXPECT: read_ok=-1|written=GM-BASIC memo marker|appended=GM-BASIC append memo|persisted=GM-BASIC memo marker|append_persisted=GM-BASIC append memo|copy_len= 20|struct_lastrec= 0|struct_memo=struct memo
 IMPORT DBF
 IMPORT IO
 
@@ -24,9 +24,21 @@ SUB Main()
     DBF CLOSE
     DBF USE "/tmp/gmb_mt_memo83_copy.dbf" ALIAS M
     PRINT "copy_len="; LEN(DBF.LOOKUP("DESC", "999", "ID", "M"))
+    ' COPY STRUCTURE: sola struttura, NON deve copiare il contenuto del .dbt.
+    KILL "/tmp/gmb_mt_memo83_struct.dbf"
+    KILL "/tmp/gmb_mt_memo83_struct.dbt"
+    DBF COPY STRUCTURE TO "/tmp/gmb_mt_memo83_struct.dbf"
+    DBF CLOSE
+    ' La struttura e' vuota (nessun record copiato) e il memo scrive su un sidecar NUOVO.
+    DBF USE "/tmp/gmb_mt_memo83_struct.dbf" ALIAS S EXCLUSIVE NEW
+    PRINT "struct_lastrec="; DBF.LASTREC()
+    DBF APPEND RECORD {ID: 1, DESC: "struct memo"}
+    PRINT "struct_memo="; DBF.LOOKUP("DESC", "1", "ID", "S")
     DBF CLOSE
     KILL "/tmp/gmb_mt_memo83.dbf"
     KILL "/tmp/gmb_mt_memo83.dbt"
     KILL "/tmp/gmb_mt_memo83_copy.dbf"
     KILL "/tmp/gmb_mt_memo83_copy.dbt"
+    KILL "/tmp/gmb_mt_memo83_struct.dbf"
+    KILL "/tmp/gmb_mt_memo83_struct.dbt"
 END SUB

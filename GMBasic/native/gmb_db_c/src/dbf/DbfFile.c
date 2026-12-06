@@ -699,7 +699,7 @@ static int DbfFile_clone_memo_sidecar(const char* srcDbf, const char* dstDbf)
     return GMB_DB_OK;
 }
 
-int DbfFile_CloneStructure(DbfFile* self, const char* newFilePath)
+int DbfFile_CloneStructureEx(DbfFile* self, const char* newFilePath, int copyMemo)
 {
     FILE* newStream;
     int headerSize = self->Header.HeaderLength;
@@ -725,7 +725,14 @@ int DbfFile_CloneStructure(DbfFile* self, const char* newFilePath)
     fwrite(headerBuffer, 1, (size_t)headerSize, newStream);
     free(headerBuffer);
     fclose(newStream);
-    return DbfFile_clone_memo_sidecar(self->FilePath, newFilePath);
+    /* COPY STRUCTURE (copyMemo=0) NON deve portarsi dietro il contenuto memo:
+     * i puntatori resterebbero vuoti/stantii. COPY TO/SORT TO/pack usano copyMemo=1. */
+    return copyMemo ? DbfFile_clone_memo_sidecar(self->FilePath, newFilePath) : GMB_DB_OK;
+}
+
+int DbfFile_CloneStructure(DbfFile* self, const char* newFilePath)
+{
+    return DbfFile_CloneStructureEx(self, newFilePath, 1);
 }
 
 int DbfFile_Zap(DbfFile* self)
