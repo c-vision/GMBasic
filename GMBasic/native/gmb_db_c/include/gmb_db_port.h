@@ -282,6 +282,9 @@ typedef enum DbfVersion {
     DbfVersion_DBase3PlusWithMemo = 0x83,
     DbfVersion_DBase4WithMemo = 0x8B,
     DbfVersion_VisualFoxPro = 0x30,
+    DbfVersion_VisualFoxProAutoIncrement = 0x31,
+    DbfVersion_VisualFoxProVarcharAlt = 0x32,  /* usato da alcuni produttori per V/Q/W */
+    DbfVersion_VisualFoxProVarchar = 0x42,     /* MS: Varchar/Varbinary/Blob-enabled */
     DbfVersion_VisualFoxProWithMemo = 0xF5
 } DbfVersion;
 

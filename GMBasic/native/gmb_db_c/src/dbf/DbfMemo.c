@@ -659,8 +659,9 @@ static int memo_create_empty(const char* memoPath, DbfVersion dbfVersion)
         f = fopen(memoPath, "wb");
         if (!f) return -1;
         memset(header, 0, sizeof(header));
-        header[6] = 0x40;
-        header[7] = 0x00;
+        /* Block size 64 (BE a offset 6), come i .fpt creati da Visual FoxPro. */
+        header[6] = 0x00;
+        header[7] = 0x40;
         if (fwrite(header, 1, sizeof(header), f) != sizeof(header)) {
             fclose(f);
             return -1;
@@ -778,7 +779,10 @@ MemoFile* DbfMemoFactory_Create(const char* dbfFilePath, DbfVersion dbfVersion, 
     }
 
     if (!have && createIfMissing) {
-        if (dbfVersion == DbfVersion_VisualFoxPro || dbfVersion == DbfVersion_VisualFoxProWithMemo)
+        if (dbfVersion == DbfVersion_VisualFoxPro || dbfVersion == DbfVersion_VisualFoxProAutoIncrement
+            || dbfVersion == DbfVersion_VisualFoxProWithMemo
+            || dbfVersion == DbfVersion_VisualFoxProVarchar
+            || dbfVersion == DbfVersion_VisualFoxProVarcharAlt)
             snprintf(chosen, sizeof(chosen), "%s", fpt);
         else
             snprintf(chosen, sizeof(chosen), "%s", dbt);
@@ -843,22 +847,28 @@ static int fpt_allocate(MemoFile* self)
 {
     long len;
     long rem;
+    long first;
     long header = GMB_MEMO_FPT_HEADER;
     if (self->FreeCount > 0)
         return (int)self->FreeBlocks[--self->FreeCount];
 
+    /* L'header FPT occupa i primi 512 byte: con block size 64 il primo blocco dati e'
+     * l'indice 8 (offset 512), non 1 (offset 64, dentro l'header). I file reali VFP
+     * usano proprio indici >= 8. */
+    first = (header + (long)self->BlockSize - 1) / (long)self->BlockSize;
+    if (first < 1) first = 1;
     len = memo_len(self->Stream);
     if (len <= header) {
-        if (memo_set_len(self->Stream, header + (long)self->BlockSize) != 0) return 0;
-        return 1;
+        if (memo_set_len(self->Stream, (first + 1) * (long)self->BlockSize) != 0) return 0;
+        return (int)first;
     }
-    rem = (len - header) % (long)self->BlockSize;
+    rem = len % (long)self->BlockSize;
     if (rem != 0) {
         if (memo_set_len(self->Stream, len + ((long)self->BlockSize - rem)) != 0) return 0;
         len = memo_len(self->Stream);
     }
-    /* C#: (Length - HeaderSize) / blockSize — aligned files reuse the last index (not last+1). */
-    return (int)((len - header) / (long)self->BlockSize);
+    /* Prossimo indice dopo i blocchi esistenti. */
+    return (int)(len / (long)self->BlockSize);
 }
 
 static int db3_get(MemoFile* self, int index, MemoData* out)

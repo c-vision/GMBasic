@@ -5133,6 +5133,60 @@ int vm_dict_to_values(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char*** 
     return 0;
 }
 
+/* CSV a dimensione DINAMICA dallo stesso dict/ordine di vm_dict_to_csv: nessun tetto di
+ * 1024 byte per cella ne' 16 KB per record (ISAM APPEND/PUT/APPENDMANY). `*out` va liberato
+ * con free. Quoting/valori identici a gmb_csv_value (stringhe quotate, numeri invarianti). */
+static int vm_csv_grow(char** buf, int* cap)
+{
+    int ncap = *cap ? *cap * 2 : 4096;
+    char* nb = (char*)realloc(*buf, (size_t)ncap);
+    if (!nb) return -1;
+    *buf = nb;
+    *cap = ncap;
+    return 0;
+}
+
+int vm_dict_to_csv_dyn(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char** out)
+{
+    gmb_dict_t* d;
+    int fidx = 0, cap = 4096, pos = 0;
+    char* buf;
+    if (out) *out = NULL;
+    if (!ref || ref->kind != GMB_OBJ_DICT || !fields || !out) return -1;
+    d = ((gmb_obj_shared_val_t*)ref)->dict;
+    if (!d) return -1;
+    buf = (char*)malloc((size_t)cap);
+    if (!buf) return -1;
+    buf[0] = 0;
+    while (*fields) {
+        char fname[64]; int fi = 0;
+        char mkey[32];
+        int slot, sid;
+        gmb_val_t v;
+        while (*fields && *fields != ',' && fi < 63) fname[fi++] = *fields++;
+        fname[fi] = 0;
+        if (*fields == ',') fields++;
+        slot = vm_isam_sid_slot(vm, gmb_db_current_isam());
+        sid = (slot >= 0 && fidx < vm->vm_isam_sid_count[slot]) ? vm->vm_isam_sids[slot][fidx] : -1;
+        if (sid >= 0) snprintf(mkey, sizeof(mkey), "__m%d", sid);
+        else snprintf(mkey, sizeof(mkey), "__m%d", fidx);
+        v = vm_dict_get_ci(d, mkey);
+        if (v.kind == GMB_TYPE_NIL) v = vm_dict_get_ci(d, fname);
+        if (fidx > 0) {
+            if (pos + 2 > cap && vm_csv_grow(&buf, &cap) != 0) { free(buf); return -1; }
+            buf[pos++] = ',';
+            buf[pos] = 0;
+        }
+        for (;;) {
+            if (gmb_csv_value(buf, cap, &pos, v) == 0) break;
+            if (vm_csv_grow(&buf, &cap) != 0) { free(buf); return -1; }
+        }
+        fidx++;
+    }
+    *out = buf;
+    return 0;
+}
+
 /* Nome campo -> indice (DBF): risolve il nome (troncato/maiuscole, come il C#). */
 int vm_dbf_field_index(const char* fieldsCsv, const char* name)
 {

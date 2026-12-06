@@ -227,6 +227,20 @@ static int fp_parse_character(const uint8_t* data, int len, char* out, int cap)
     return GMB_DB_OK;
 }
 
+/* Varbinary (Q): byte inline (nessun file memo). Proiezione testuale: copia fino al primo
+ * NUL o alla capacita' (il linguaggio non ha un tipo binario dedicato per i campi DBF). */
+static int fp_parse_binary(const uint8_t* data, int len, char* out, int cap)
+{
+    int n = 0;
+    if (!out || cap <= 0) return GMB_DB_ARG;
+    while (n < len && n < cap - 1 && data[n] != 0) {
+        out[n] = (char)data[n];
+        n++;
+    }
+    out[n] = 0;
+    return GMB_DB_OK;
+}
+
 static int fp_parse_numeric(const uint8_t* data, int len, char* out, int cap)
 {
     int n = fp_trim_end(data, len);
@@ -419,9 +433,10 @@ int DbfFieldParser_Parse(const DbfField* field, const uint8_t* data, int len, Me
         return fp_parse_logical(data, len, out, cap);
     case DbfFieldType_Memo:
     case DbfFieldType_General:
-    case DbfFieldType_Varbinary:
     case DbfFieldType_Blob:
         return fp_parse_memo(data, len, memo, out, cap);
+    case DbfFieldType_Varbinary:
+        return fp_parse_binary(data, len, out, cap);
     case DbfFieldType_Double:
         return fp_parse_double(data, len, out, cap);
     case DbfFieldType_DateTime:
