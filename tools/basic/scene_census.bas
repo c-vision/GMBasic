@@ -25,7 +25,8 @@
 ' dispatch, la superficie è l'FFI e la si verifica su RT/MINI/SAMP/GUIDE.
 '   CS     Parser.Stmt.Scene.cs   il ponte C# del COMANDO lo conosce. Le letture sono FFI
 '                                 (namespace vuoto: la superficie è l'IMPORT di scene.inc),
-'                                 quindi non c'è un check CS per lettura: restano EMIT/RT/MINI.
+'                                 quindi per le letture non c'è un check CS: restano RT,
+'                                 MINI, SAMP, GUIDE.
 '   RT     gmb_3d*.c               la facciata runtime ha la funzione gmb_scene_* (ALIAS di scene.inc)
 '   MINI   shared/minitests/3d     un MiniTest lo usa davvero
 '   SAMP   Samples3D               un sample lo usa davvero
@@ -69,7 +70,6 @@ DIM g_ncmd AS LONG
 DIM g_rdv(128) AS STRING
 DIM g_rdtk(128) AS STRING
 DIM g_rdrt(128) AS STRING
-DIM g_rdlive(128) AS INTEGER
 DIM g_nrd AS LONG
 DIM g_ninert AS LONG
 
@@ -280,17 +280,18 @@ SUB ParseMapLine(ln AS STRING)
   g_hit = g_ncmd
 END SUB
 
-' TokenKind `GMB_TOK_Scene<Xxx>` il cui suffisso, in maiuscolo, è il nome della lettura:
+' TokenKind `GMB_TOK_Scene<Xxx>` il cui suffisso è il nome della lettura:
 ' CEILAT→SceneCeilAt, ZONETAG→SceneZoneTag, OBJYAW→SceneObjYaw.
+' `LoadFile` consegna il sorgente in MAIUSCOLO e `nm` arriva dalla stessa strada: il
+' confronto è fra due stringhe già normalizzate, senza UPPER a ogni riga.
 FUNCTION SceneTok(nm AS STRING) AS STRING
   DIM l$() AS STRING, i AS LONG, ln AS STRING, tk AS STRING
   l$ = SPLIT(s_tk, CHR$(10))
   FOR i = 0 TO UBOUND(l$)
     ln = LTRIM$(l$(i))
-    ' Le sorgenti sono caricate in MAIUSCOLO: il prefisso va confrontato così.
-    IF UPPER(LEFT$(ln, 13)) = "GMB_TOK_SCENE" THEN
+    IF LEFT$(ln, 13) = "GMB_TOK_SCENE" THEN
       tk = FirstWord(ln)
-      IF LEN(tk) > 13 AND UPPER(MID$(tk, 14)) = nm THEN RETURN tk
+      IF MID$(tk, 14) = nm THEN RETURN tk
     END IF
   NEXT i
   RETURN ""
@@ -503,37 +504,31 @@ END SUB
 
 SUB RdRow(i AS LONG)
   DIM nm AS STRING, tk AS STRING
-  DIM b_tkdecl AS INTEGER, b_lk AS INTEGER, b_emit AS INTEGER, b_bfc AS INTEGER, b_vm AS INTEGER
+  DIM b_live AS INTEGER, b_emit AS INTEGER, b_vm AS INTEGER
   DIM b_rt AS INTEGER, b_mini AS INTEGER, b_samp AS INTEGER, b_gu AS INTEGER
+  DIM tkl AS STRING, eml AS STRING, vml AS STRING
   DIM rowfail AS INTEGER
-  DIM qq AS STRING
-  qq = CHR$(34)
   nm = g_rdv(i) : tk = g_rdtk(i)
 
-  ' Raggiungibilità della catena builtin: il TokenKind deve essere PRODOTTO da un lookup
-  ' generato (ns per `SCENE.<nome>`, fn per la grafia nuda). Un enum che nessun lookup
-  ' produce non è un dispatch: la lettura resta una lettura FFI, come quelle senza TK.
-  b_tkdecl = 0 : b_lk = 0
+  ' Catena builtin viva = il TokenKind esiste (SceneTok lo prende dall'header) E un lookup
+  ' generato lo produce: ns-lookup per `SCENE.<nome>`, fn-lookup per la grafia nuda. Un
+  ' enum che nessun lookup produce non è un dispatch, è un residuo: la lettura resta FFI.
+  b_live = 0
   IF LEN(tk) > 0 THEN
-    b_tkdecl = HasWord(s_tk, tk)
-    IF HasWord(s_nslk, tk) THEN b_lk = -1
-    IF b_lk = 0 AND HasWord(s_fnlk, tk) THEN b_lk = -1
+    IF HasWord(s_nslk, tk) THEN b_live = -1
+    IF b_live = 0 AND HasWord(s_fnlk, tk) THEN b_live = -1
   END IF
-  g_rdlive(i) = 0
-  IF b_tkdecl AND b_lk THEN g_rdlive(i) = -1
 
-  IF g_rdlive(i) THEN
-    ' catena builtin viva: EMIT/VMC si misurano sul serio, non sulla presenza del caso.
+  b_emit = 0 : b_vm = 0
+  IF b_live THEN
     b_emit = HasWord(s_emit, tk)
-    ' nome→codice per `cc_builtin_code_gen` (chiave qualificata `SCENE.<nome>`, o nuda).
-    b_bfc = HasWord(s_bfc, qq + "SCENE." + nm + qq)
-    IF b_bfc = 0 THEN b_bfc = HasWord(s_bfc, qq + nm + qq)
-    b_vm = 0
-    IF b_bfc AND HasWord(s_vmbf, VmcRead(nm)) THEN b_vm = -1
-  ELSE
-    ' sola-FFI: TK/EMIT/VMC non si applicano, la superficie è la DECLARE+ALIAS.
-    b_emit = 0 : b_vm = 0
-    IF b_tkdecl THEN g_ninert = g_ninert + 1
+    ' nome→codice letta da `cc_builtin_code_gen`: chiave qualificata `SCENE.<nome>`. La
+    ' forma nuda sarebbe un builtin omonimo di un altro namespace, non questa lettura.
+    IF HasWord(s_bfc, CHR$(34) + "SCENE." + nm + CHR$(34)) THEN
+      IF HasWord(s_vmbf, VmcRead(nm)) THEN b_vm = -1
+    END IF
+  ELSEIF LEN(tk) > 0 THEN
+    g_ninert = g_ninert + 1
   END IF
 
   b_rt = HasWord(s_rt, g_rdrt(i))
@@ -545,19 +540,19 @@ SUB RdRow(i AS LONG)
   IF b_gu = 0 THEN b_gu = InCorpus(2, "", "", "`" + nm + "(")
 
   IF g_quiet = 0 THEN
-    IF g_rdlive(i) = 0 THEN
-      IF b_tkdecl THEN
-        PRINT "  "; Pad(nm, 11); " TK=inerte EMIT=-- VMC=-- RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
-      ELSE
-        PRINT "  "; Pad(nm, 11); " TK=ffi EMIT=ffi VMC=ffi RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
-      END IF
+    IF b_live THEN
+      tkl = "ok" : eml = F(b_emit) : vml = F(b_vm)
+    ELSEIF LEN(tk) > 0 THEN
+      ' enum dichiarato, nessun lookup che lo produce: superficie FFI, non builtin.
+      tkl = "inerte" : eml = "--" : vml = "--"
     ELSE
-      PRINT "  "; Pad(nm, 11); " TK="; F(b_tkdecl); " EMIT="; F(b_emit); " VMC="; F(b_vm); " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
+      tkl = "ffi" : eml = "ffi" : vml = "ffi"
     END IF
+    PRINT "  "; Pad(nm, 11); " TK="; tkl; " EMIT="; eml; " VMC="; vml; " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
   END IF
 
   rowfail = 0
-  IF g_rdlive(i) THEN
+  IF b_live THEN
     IF b_emit = 0 THEN
       CALL Miss("read:" + nm + ":emit", "lettura " + nm + ": il lookup generato produce " + tk + " ma l'emitter C99 non ha il caso")
       IF g_lastgap THEN rowfail = -1
@@ -586,14 +581,14 @@ SUB DriftTokens()
   l$ = SPLIT(s_tk, CHR$(10))
   FOR i = 0 TO UBOUND(l$)
     ln = LTRIM$(l$(i))
-    IF LEFT$(ln, 12) = "GMB_TOK_Scen" THEN
+    IF LEFT$(ln, 12) = "GMB_TOK_SCEN" THEN
       nm = ""
       DO WHILE LEN(nm) < LEN(ln)
         s = MID$(ln, LEN(nm) + 1, 1)
         IF IsWord(s) = 0 THEN EXIT DO
         nm = nm + s
       LOOP
-      IF nm <> "GMB_TOK_Scene" THEN
+      IF nm <> "GMB_TOK_SCENE" THEN
         found = 0
         FOR j = 1 TO g_ncmd
           IF g_cmdtk(j) = nm THEN found = 1
