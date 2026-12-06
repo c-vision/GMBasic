@@ -2,7 +2,7 @@
 ' Fixture generata (readonly/vfp-varchar/vfp_42.dbf/.fpt): ID autoincrement next 52,
 ' VC V 20, VN V 20 nullable, QV Q 12 (binario inline), BL W (blob nel .fpt),
 ' _NullFlags con i bit varlength di VC/VN/QV e il bit NULL di VN.
-' EXPECT: lastrec= 2|f5=BL|vc_len= 5|vn_nil=-1|qv=abc|bl=BLB1|vc2_len= 20|vn2=world|qv2=ABCDEFGHIJKL|app_id_ok=-1|app_vc_len= 15|app_vn_nil=-1|app_qv=xyz|app_bl=NEWBLOB|vc_len2= 2|vn_nil2= 0|vn=noworld|p_vc_len= 2|p_vn=noworld|p_bl=NEWBLOB
+' EXPECT: lastrec= 2|f5=BL|vc_len= 5|vn_nil=-1|qv=abc|bl=BLB1|vc2_len= 20|vn2=world|qv2=ABCDEFGHIJKL|app_id_ok=-1|app_vc_len= 15|app_vn_nil=-1|app_qv=xyz|app_bl=NEWBLOB|vc_len2= 2|vn_nil2= 0|vn=noworld|p_vc_len= 2|p_vn=noworld|p_bl=NEWBLOB|copy_vc=hello|copy_vn_nil=-1|copy_bl=BLB1|copy_f5=BL
 IMPORT DBF
 IMPORT IO
 
@@ -40,7 +40,18 @@ SUB Main()
     PRINT "p_vc_len="; LEN(VC)
     PRINT "p_vn="; VN
     PRINT "p_bl="; BL
+    ' COPY TO: copia struttura + .fpt + bitmap NULL + campi V/Q/W (ID autoincrement incluso).
+    DBF COPY TO "/tmp/gmb_mt_vfp42_copy.dbf"
+    DBF CLOSE
+    DBF USE "/tmp/gmb_mt_vfp42_copy.dbf" ALIAS C
+    DBF GO TOP
+    PRINT "copy_vc="; VC
+    PRINT "copy_vn_nil="; (VN = NIL)
+    PRINT "copy_bl="; BL
+    PRINT "copy_f5="; DBF.FIELDNAME(5)
     DBF CLOSE
     KILL "/tmp/gmb_mt_vfp42.dbf"
     KILL "/tmp/gmb_mt_vfp42.fpt"
+    KILL "/tmp/gmb_mt_vfp42_copy.dbf"
+    KILL "/tmp/gmb_mt_vfp42_copy.fpt"
 END SUB

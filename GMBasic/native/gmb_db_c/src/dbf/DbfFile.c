@@ -656,6 +656,49 @@ int DbfFile_SetDeletedFlag(DbfFile* self, int recNo, int isDeleted)
     return GMB_DB_OK;
 }
 
+/* Copia il sidecar memo (.fpt/.dbt) accanto alla struttura clonata: i puntatori memo
+ * nei record copiati restano validi solo se il file memo e' una copia esatta. */
+static int DbfFile_clone_memo_sidecar(const char* srcDbf, const char* dstDbf)
+{
+    static const char* exts[4] = { ".fpt", ".FPT", ".dbt", ".DBT" };
+    char srcStem[PATH_MAX], dstStem[PATH_MAX];
+    const char* slash;
+    const char* dot;
+    size_t n;
+    int e;
+    if (!srcDbf || !dstDbf) return GMB_DB_OK;
+    slash = strrchr(srcDbf, '/');
+    dot = strrchr(srcDbf, '.');
+    n = (size_t)((dot && (!slash || dot > slash)) ? (size_t)(dot - srcDbf) : strlen(srcDbf));
+    if (n >= sizeof(srcStem)) n = sizeof(srcStem) - 1;
+    memcpy(srcStem, srcDbf, n); srcStem[n] = 0;
+    slash = strrchr(dstDbf, '/');
+    dot = strrchr(dstDbf, '.');
+    n = (size_t)((dot && (!slash || dot > slash)) ? (size_t)(dot - dstDbf) : strlen(dstDbf));
+    if (n >= sizeof(dstStem)) n = sizeof(dstStem) - 1;
+    memcpy(dstStem, dstDbf, n); dstStem[n] = 0;
+    for (e = 0; e < 4; e++) {
+        char sp[PATH_MAX], dp[PATH_MAX];
+        FILE* in;
+        FILE* out;
+        char buf[8192];
+        size_t r;
+        snprintf(sp, sizeof(sp), "%s%s", srcStem, exts[e]);
+        in = fopen(sp, "rb");
+        if (!in) continue;
+        snprintf(dp, sizeof(dp), "%s%s", dstStem, exts[e]);
+        out = fopen(dp, "wb");
+        if (!out) { fclose(in); return GMB_DB_ERR; }
+        while ((r = fread(buf, 1, sizeof(buf), in)) > 0) {
+            if (fwrite(buf, 1, r, out) != r) { fclose(in); fclose(out); return GMB_DB_ERR; }
+        }
+        fclose(in);
+        fclose(out);
+        return GMB_DB_OK;
+    }
+    return GMB_DB_OK;
+}
+
 int DbfFile_CloneStructure(DbfFile* self, const char* newFilePath)
 {
     FILE* newStream;
@@ -682,7 +725,7 @@ int DbfFile_CloneStructure(DbfFile* self, const char* newFilePath)
     fwrite(headerBuffer, 1, (size_t)headerSize, newStream);
     free(headerBuffer);
     fclose(newStream);
-    return GMB_DB_OK;
+    return DbfFile_clone_memo_sidecar(self->FilePath, newFilePath);
 }
 
 int DbfFile_Zap(DbfFile* self)
