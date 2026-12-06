@@ -4322,7 +4322,10 @@ static void eng_repl(DbfEngine* self, ReplicationOp op, int recNo, int withValue
     DbfReplicationLog_WriteLine(self->repl, line);
 }
 
-int DbfEngine_AppendRecord(DbfEngine* self, const uint8_t* payload, int payloadLen)
+/* `genAutoInc` = 1 per APPEND/APPEND BLANK (nuovo valore), 0 per COPY TO/SORT TO e
+ * cloni (i record copiati devono conservare l'ID originale). */
+static int eng_append_record_internal(DbfEngine* self, const uint8_t* payload, int payloadLen,
+                                      int genAutoInc)
 {
     int recNo, i;
     uint8_t key[GMB_DBF_ENGINE_KEY_MAX];
@@ -4335,7 +4338,7 @@ int DbfEngine_AppendRecord(DbfEngine* self, const uint8_t* payload, int payloadL
     /* VFP AUTOINCREMENT: il valore e' generato dal MOTORE (il valore fornito dal chiamante
      * viene ignorato, come in VFP). Serve una copia mutabile del payload. */
     fields = DbfFile_get_Fields(self->dbfFile, &nFields);
-    if (fields && nFields > 0) {
+    if (genAutoInc && fields && nFields > 0) {
         int hasAuto = 0;
         for (i = 0; i < nFields; i++)
             if (!eng_is_system_field(&fields[i]) && (fields[i].Flags & DBF_FIELD_FLAG_AUTOINC)
@@ -4396,6 +4399,11 @@ int DbfEngine_AppendRecord(DbfEngine* self, const uint8_t* payload, int payloadL
     eng_repl(self, ReplicationOp_Append, recNo, 1);
     if (self->txNest == 0) DbfTxHandle_FinalizeAutoCommit(self->tx);
     return GMB_DB_OK;
+}
+
+int DbfEngine_AppendRecord(DbfEngine* self, const uint8_t* payload, int payloadLen)
+{
+    return eng_append_record_internal(self, payload, payloadLen, 1);
 }
 
 int DbfEngine_DeleteCurrent(DbfEngine* self)
@@ -5010,7 +5018,7 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
                 unlink(destPath);
                 return GMB_DB_ERR;
             }
-            if ((!isDeleted || self->deletedVisible) && DbfEngine_AppendRecord(dest, raw, rawLen) != GMB_DB_OK) {
+            if ((!isDeleted || self->deletedVisible) && eng_append_record_internal(dest, raw, rawLen, 0) != GMB_DB_OK) {
                 free(raw);
                 DbfEngine_Dispose(dest);
                 unlink(destPath);
@@ -5029,7 +5037,7 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
                 unlink(destPath);
                 return GMB_DB_ERR;
             }
-            if (DbfEngine_EvaluateFilter(self) && !isDeleted && DbfEngine_AppendRecord(dest, raw, rawLen) != GMB_DB_OK) {
+            if (DbfEngine_EvaluateFilter(self) && !isDeleted && eng_append_record_internal(dest, raw, rawLen, 0) != GMB_DB_OK) {
                 free(raw);
                 DbfEngine_Dispose(dest);
                 unlink(destPath);
