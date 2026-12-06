@@ -294,7 +294,9 @@ SUB ParseReadIncLine(ln AS STRING)
   al = MID$(ln, p, q - p)
   IF LEN(al) = 0 THEN EXIT SUB
   tk = SceneTok(nm)
-  ' Sentinella: il TokenKind manca davvero (HasWord non può combaciare).
+  ' Sentinella: senza TokenKind resta un nome che `gmb_tokenkind.h` non contiene, così
+  ' `TK=--` e la lacuna `read:<NOME>:tk` restano visibili e le altre gambe nominano il
+  ' token che servirebbe.
   IF LEN(tk) = 0 THEN tk = "GMB_TOK_Scene" + nm
   IF g_nrd >= 128 THEN EXIT SUB
   g_nrd = g_nrd + 1
@@ -361,18 +363,24 @@ SUB SetupBaseline()
   CALL Base("cmd:TRANS:rt")
   CALL Base("cmd:TRANS:mini")
   CALL Base("cmd:TRANS:guide")
-  ' Le sei letture nate solo in FFI (nessun TokenKind) non hanno ancora emitter C99 né
-  ' builtin VM/C; le altre sono coperte. Niente check CS per le letture: sono FFI.
+  ' Le sei letture nate solo in FFI non hanno TokenKind né emitter C99 né builtin VM/C;
+  ' le altre sono coperte. Niente check CS per le letture: sono FFI.
+  CALL Base("read:TEXSLOTS:tk")
   CALL Base("read:TEXSLOTS:emit")
   CALL Base("read:TEXSLOTS:vmc")
+  CALL Base("read:OBJON:tk")
   CALL Base("read:OBJON:emit")
   CALL Base("read:OBJON:vmc")
+  CALL Base("read:OBJX:tk")
   CALL Base("read:OBJX:emit")
   CALL Base("read:OBJX:vmc")
+  CALL Base("read:OBJY:tk")
   CALL Base("read:OBJY:emit")
   CALL Base("read:OBJY:vmc")
+  CALL Base("read:OBJZ:tk")
   CALL Base("read:OBJZ:emit")
   CALL Base("read:OBJZ:vmc")
+  CALL Base("read:OBJYAW:tk")
   CALL Base("read:OBJYAW:emit")
   CALL Base("read:OBJYAW:vmc")
   ' Syscall che sono varianti di forma (oggetto esplicito, slot, thing_*), senza un verbo
@@ -515,6 +523,10 @@ SUB RdRow(i AS LONG)
   END IF
 
   rowfail = 0
+  IF b_tk = 0 THEN
+    CALL Miss("read:" + nm + ":tk", "lettura " + nm + ": TokenKind assente (" + tk + ")")
+    IF g_lastgap THEN rowfail = -1
+  END IF
   IF b_emit = 0 THEN
     CALL Miss("read:" + nm + ":emit", "lettura " + nm + ": emitter C99 non la tratta (" + tk + ")")
     IF g_lastgap THEN rowfail = -1
