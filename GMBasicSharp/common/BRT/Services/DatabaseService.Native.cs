@@ -667,7 +667,7 @@ public sealed partial class DatabaseService
     {
         var engine = DbfDriverFor(handle)?.Engine;
         if (engine is null) return;
-        try { engine.SetActiveOrder(indexOrder); DbfDriverFor(handle)?.SyncCursorState(); } catch { }
+        try { engine.SetActiveOrderNumber(indexOrder); DbfDriverFor(handle)?.SyncCursorState(); } catch { }
     }
     public void DbfSetOrderByName(long handle, string name)
     {
@@ -801,14 +801,6 @@ public sealed partial class DatabaseService
     {
         var drv = DbfDriverFor(handle); return drv is null || drv.Validate();
     }
-    private static readonly System.Collections.Generic.IReadOnlyDictionary<Basic.DBF.IIndexHandle, byte[]> _dbfEmptyKeys = new System.Collections.Generic.Dictionary<Basic.DBF.IIndexHandle, byte[]>();
-    private static Basic.DBF.DbfFieldType DbfFieldTypeOf(Basic.DataType dt) => dt switch
-    {
-        Basic.StringType => Basic.DBF.DbfFieldType.Character,
-        Basic.BitType => Basic.DBF.DbfFieldType.Logical,
-        Basic.DateType or Basic.DateTimeType => Basic.DBF.DbfFieldType.Date,
-        _ => Basic.DBF.DbfFieldType.Numeric,
-    };
     public void DbfList(long handle, string fieldsCsv, string destination, bool toPrint)
         => DbfListCond(handle, fieldsCsv, destination, toPrint, null);
 
@@ -882,13 +874,11 @@ public sealed partial class DatabaseService
             var keyIdx = drv.GetFieldIndex(keyField);
             if (keyIdx < 0) return;
             var kf = drv.Fields[keyIdx];
-            var enc = drv is Basic.Databases.Rdd.DbfDriver d0 && d0.Engine is not null
-                ? d0.Engine.GetEncoding() : System.Text.Encoding.ASCII;
-            var fields = new System.Collections.Generic.List<Basic.DBF.DbfField> {
-                new(kf.Name.Trim(), DbfFieldTypeOf(kf.DataType), (byte)System.Math.Clamp(kf.Length, 1, 254), 0, 0) };
-            foreach (var d in defs) fields.Add(new Basic.DBF.DbfField(d.Alias, Basic.DBF.DbfFieldType.Numeric, 18, 2, 0));
-            Basic.DBF.DbfFile.CreateNew(destPath, enc, fields);
-            using var dest = new Basic.DBF.DbfEngine(destPath, null, false, Basic.Databases.LockingStrategy.IntraProcess);
+            // Destinazione scritta dal motore C (un solo writer di header DBF).
+            var df = new System.Collections.Generic.List<string> { $"{kf.Name.Trim()}:C:{System.Math.Clamp(kf.Length, 1, 254)}:0" };
+            foreach (var d in defs) df.Add($"{d.Alias}:N:18:2");
+            Basic.DBF.NativeDbfEngine.CreateFile(destPath, string.Join(",", df));
+            using var dest = new Basic.DBF.NativeDbfEngine(destPath);
             double[] sums = new double[defs.Count]; long[] counts = new long[defs.Count];
             double[] mins = new double[defs.Count]; double[] maxs = new double[defs.Count];
             string lastKey = ""; bool have = false;
@@ -902,7 +892,7 @@ public sealed partial class DatabaseService
                         "COUNT" => counts[i], "MIN" => mins[i], "MAX" => maxs[i], _ => 0 };
                     row[defs[i].Alias] = v;
                 }
-                dest.AppendRecord(row, _dbfEmptyKeys);
+                dest.AppendRecord(row);
                 System.Array.Clear(sums); System.Array.Clear(counts); System.Array.Clear(mins); System.Array.Clear(maxs);
             }
             drv.GoTop();
@@ -936,36 +926,25 @@ public sealed partial class DatabaseService
     {
         if (!string.IsNullOrEmpty(viewName)) _dbfViews.TryRemove(viewName, out _);
     }
-    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending)
+    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.SortTo(destPath, fields, descending); } catch { }
+        try { drv.SortTo(destPath, fields, descending, condition); } catch { }
     }
-    public void DbfTotalOn(long handle, string destPath, Basic.Expr keyExpr, Basic.Expr[] sumFieldExprs,
-        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator)
+    public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition)
     {
         var engine = DbfDriverFor(handle)?.Engine; if (engine is null) return;
-        try
-        {
-            var aggregates = new List<Basic.DBF.DbfTotalAggregate>();
-            foreach (var fe in sumFieldExprs)
-                if (Basic.DBF.DbfTotalExpressions.TryCreate(fe, out var agg)) aggregates.Add(agg);
-            System.Func<Dictionary<string, object?>, bool>? cond = evaluator is null ? null : d => evaluator(d);
-            engine.TotalOn(destPath, keyExpr, aggregates, null, cond);
-        }
-        catch { }
+        try { engine.TotalOn(destPath, keyField, string.Join(",", sumFields), condition); } catch { }
     }
-    public void DbfCopyTo(long handle, string destPath,
-        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator)
+    public void DbfCopyTo(long handle, string destPath, string? condition)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.CopyTo(destPath, evaluator is null ? null : d => evaluator(d)); } catch { }
+        try { drv.CopyTo(destPath, condition); } catch { }
     }
-    public void DbfAppendFrom(long handle, string sourcePath,
-        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator)
+    public void DbfAppendFrom(long handle, string sourcePath, string? condition)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.AppendFrom(sourcePath, evaluator is null ? null : d => evaluator(d)); } catch { }
+        try { drv.AppendFrom(sourcePath, condition); } catch { }
     }
     public void DbfCopyStructure(long handle, string destPath)
     {
@@ -992,13 +971,12 @@ public sealed partial class DatabaseService
         }
         catch { }
     }
-    public void DbfJoin(long handle, long secondaryHandle, string destPath,
-        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator)
+    public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition)
     {
         var src = DbfDriverFor(handle);
         var sec = DbfDriverFor(secondaryHandle);
         if (src is null || sec is null) return;
-        try { Basic.Databases.Rdd.DbfDriver.NestedLoopJoin(src, sec, destPath, evaluator); } catch { }
+        try { Basic.Databases.Rdd.DbfDriver.NestedLoopJoin(src, sec, destPath, condition); } catch { }
     }
     public void DbfUpdate(long handle, string keyField, string[] fieldNames,
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, object?>[] valueEvaluators)
@@ -1419,7 +1397,7 @@ public sealed partial class DatabaseService
     public void DbfSetDurability(long handle, string mode)
     {
         var engine = DbfDriverFor(handle)?.Engine; if (engine is null) return;
-        try { engine.DurabilityMode = Enum.TryParse<Basic.DBF.DbfDurabilityMode>(mode, true, out var m) ? m : Basic.DBF.DbfDurabilityMode.Full; } catch { }
+        try { engine.SetDurability(mode); } catch { }
     }
     public void DbfFlushDurability(long handle)
     {

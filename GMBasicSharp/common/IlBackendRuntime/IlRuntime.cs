@@ -3978,7 +3978,7 @@ public static partial class IlRuntime
             // RDD USE (PCode) su .dbf → DbfDriver: CurrentKeyNo() e' l'index order (0), il recno
             // e' GetCurrentRecordNumber() dell'engine (DbfDriver.cs:298/344).
             if (wa?.Driver is Basic.Databases.Rdd.DbfDriver dbfDrv)
-                return (double)(dbfDrv._engine?.GetCurrentRecordNumber() ?? 0);
+                return (double)(dbfDrv._engine?.RecNo ?? 0);
             // RDD USE (PCode) registra l'area solo in _dataSession (RegisterDirect), non in
             // _dbfHandles: senza questo fallback RECNO() su area RDD tornava 0 (IL 1).
             if (wa?.Driver is Basic.Databases.Rdd.IDatabaseDriver rddDrv) return rddDrv.CurrentKeyNo();
@@ -4245,23 +4245,9 @@ public static partial class IlRuntime
                 : session.GetWorkArea(FindAreaByAlias(session, alias));
             if (wa?.Driver is Basic.Databases.Rdd.DbfDriver dbfDrv)
             {
+                // Il driver scrive il TESTO sul motore (che lo valuta in Skip/EOF) e lo espone
+                // a DBFILTER(): un solo posto, nessun evaluator C#.
                 dbfDrv.SetFilter(filterExpr);
-                // Il filtro va anche NEL MOTORE: SetFilter(string) salvava solo il testo, quindi
-                // EvaluateFilter restava senza evaluator e DBF SKIP/EOF scorrevano i record
-                // filtrati (divergenza con VM/C dopo il fix filter-aware di DbfEngine_Skip).
-                try
-                {
-                    // Stesso evaluator delle operazioni scoped (RuntimeExpressionEvaluator →
-                    // pipeline P-Code): RuntimeFilterParser ha semantica diversa sui confronti
-                    // stringa (campo padded `"Torino   "` ≠ "Torino") → filtro a 0 record su IL.
-                    var cond = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(filterExpr);
-                    dbfDrv.Engine?.SetFilter(
-                        cond is null ? null
-                            : new System.Func<System.Collections.Generic.Dictionary<string, object?>, bool>(
-                                d => cond(null, d)),
-                        null);
-                }
-                catch { }
                 return;
             }
         }
@@ -4308,60 +4294,25 @@ public static partial class IlRuntime
     public static void DbfSortTo(string destPath, string[] fields, bool[] descending, string? alias = null, string? condition = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        Basic.Databases.Rdd.DbfDriver? drv = null;
-        try
-        {
-            var session = Current.SqlDataSession;
-            var area = string.IsNullOrWhiteSpace(alias) ? session.CurrentArea : FindAreaByAlias(session, alias);
-            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.DbfDriver d) drv = d;
-        }
-        catch { }
-        try
-        {
-            // FOR di SORT TO: il motore filtra in SkipInternal; si applica l'evaluator
-            // (stessa pipeline P-Code di ScopeInfo) e si azzera al termine.
-            if (condition is not null && drv?.Engine is { } eng)
-            {
-                var cand = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(condition);
-                eng.SetFilter(cand is null ? null
-                    : new System.Func<System.Collections.Generic.Dictionary<string, object?>, bool>(d => cand(null, d)), null);
-            }
-            Current.Database.DbfSortTo(h, ResolveDbPath(destPath), fields, descending);
-        }
-        catch { }
-        finally { try { drv?.Engine?.SetFilter(null, null); } catch { } }
-    }
-    /// <summary>Evaluator per le condizioni testuali di TOTAL/COPY/APPEND FROM: usa la
-    /// stessa pipeline P-Code di SET FILTER/scope (RuntimeExpressionEvaluator). Con
-    /// RuntimeFilterParser i confronti numerici (CURRENCY vs double) non trovavano record.</summary>
-    private static System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>?
-        MakeDbfConditionEvaluator(object? condition)
-    {
-        var text = condition?.ToString();
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        var ce = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(text);
-        return ce is null ? null
-            : new System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>(d => ce(null, d));
+        // FOR di SORT TO: il driver applica la condizione come filtro temporaneo attorno al
+        // motore (stesso meccanismo di VM/C e C99), quindi il testo viaggia così com'è.
+        try { Current.Database.DbfSortTo(h, ResolveDbPath(destPath), fields, descending, condition); } catch { }
     }
     public static void DbfTotalOn(string destPath, string keyField, string[] sumFields, object? condition, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        var keyExpr = RuntimeFilterParser.Parse(keyField) ?? new BooleanExpr(true, default!);
-        var sumExprs = sumFields.Select(RuntimeFilterParser.Parse).Where(e => e is not null).Cast<Expr>().ToArray();
-        var eval = MakeDbfConditionEvaluator(condition);
-        try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyExpr, sumExprs, eval); } catch { }
+        // Chiave e campi somma sono TESTI (nomi di campo): il motore C li risolve da sé.
+        try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyField, sumFields, condition?.ToString()); } catch { }
     }
     public static void DbfCopyTo(string destPath, object? condition, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        var eval = MakeDbfConditionEvaluator(condition);
-        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), eval); } catch { }
+        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString()); } catch { }
     }
     public static void DbfAppendFrom(string sourceFilePath, object? condition, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        var eval = MakeDbfConditionEvaluator(condition);
-        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), eval); } catch { }
+        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString()); } catch { }
     }
     public static void DbfCopyStructure(string destPath, string? alias = null)
     {
@@ -4387,8 +4338,8 @@ public static partial class IlRuntime
     {
         var h = DbfHandleFor(alias); var hs = DbfHandleFor(secondaryAlias);
         if (h < 0 || hs < 0) return;
-        var (_, eval) = RuntimeFilterParser.CreateEvaluator(condition?.ToString());
-        try { Current.Database.DbfJoin(h, hs, ResolveDbPath(destPath), eval); } catch { }
+        // Condizione TESTUALE (con alias qualificati): la valuta il motore C, come su VM/C/C99.
+        try { Current.Database.DbfJoin(h, hs, ResolveDbPath(destPath), condition?.ToString()); } catch { }
     }
     public static void DbfUpdate(string keyField, string[] fieldNames, string[] valueExprs, string? srcAlias = null)
     {

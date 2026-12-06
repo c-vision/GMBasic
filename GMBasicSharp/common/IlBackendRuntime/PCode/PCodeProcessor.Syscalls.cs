@@ -55,13 +55,7 @@ internal sealed partial class PCodeProcessor
     private static readonly SemaphoreSlim BlockingNativeSlots = new(
         ResolveBlockingNativeParallelism(), ResolveBlockingNativeParallelism());
 
-    private static Basic.DBF.DbfFieldType DbfFieldTypeOf(Basic.DataType dt) => dt switch
-    {
-        Basic.StringType => Basic.DBF.DbfFieldType.Character,
-        Basic.BitType => Basic.DBF.DbfFieldType.Logical,
-        Basic.DateType or Basic.DateTimeType => Basic.DBF.DbfFieldType.Date,
-        _ => Basic.DBF.DbfFieldType.Numeric,
-    };
+
 
     private static int ResolveBlockingNativeParallelism()
     {
@@ -3235,7 +3229,7 @@ internal sealed partial class PCodeProcessor
                             if (wa?.Driver is Basic.Databases.Rdd.DbfDriver d && string.Equals(d._engine?.FilePath ?? "", fileName, StringComparison.OrdinalIgnoreCase))
                             { try { d._engine?.Dispose(); } catch { } _dataSession.Unregister(a); }
                         }
-                        var engine = new Basic.DBF.DbfEngine(fileName, Array.Empty<string>(), exclusive, Basic.Databases.LockingStrategy.IntraProcess); engine.Evaluator = (expr, ctx, tt) => { if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber(); if (ctx != null && ctx.TryGetValue(expr, out var val)) return val; return expr; };
+                        var engine = new Basic.DBF.NativeDbfEngine(fileName, alias);
                         var areaNum = _dataSession.AllocateArea();
                         _dataSession.RegisterDirect(areaNum, new Basic.Databases.Rdd.DbfDriver(engine, alias), alias);
                         task.CurrentDbfArea = areaNum;
@@ -3281,32 +3275,32 @@ internal sealed partial class PCodeProcessor
                      * vuoti (gamba PCode di ClipperDbfLateBinding). */
                     if (!File.Exists(fileName) && dbfFieldDefs.Count > 0)
                     {
-                        var newFields = new List<Basic.DBF.DbfField>();
+                        var defs = new List<string>();
                         foreach (var fd in dbfFieldDefs)
                         {
-                            var ftype = fd.TypeCode switch
+                            char tc = fd.TypeCode switch
                             {
-                                "CURRENCY" => Basic.DBF.DbfFieldType.Currency,
-                                "DOUBLE" => Basic.DBF.DbfFieldType.Double,
-                                "DATE" => Basic.DBF.DbfFieldType.Date,
-                                "BIT" => Basic.DBF.DbfFieldType.Logical,
-                                "STRING" => Basic.DBF.DbfFieldType.Character,
-                                _ => Basic.DBF.DbfFieldType.Numeric,
+                                "CURRENCY" => 'Y',
+                                "DOUBLE" => 'B',
+                                "DATE" => 'D',
+                                "BIT" => 'L',
+                                "STRING" => 'C',
+                                _ => 'N',
                             };
-                            byte dec = fd.TypeCode is "DOUBLE" or "SINGLE" ? (byte)6 : (byte)0;
-                            var flen2 = (byte)(fd.TypeCode switch
+                            int dec = fd.TypeCode is "DOUBLE" or "SINGLE" ? 6 : 0;
+                            int len = fd.TypeCode switch
                             {
                                 "CURRENCY" or "DOUBLE" or "DATE" => 8,
                                 "BIT" => 1,
                                 _ => fd.Len > 0 ? fd.Len : (dec > 0 ? 15 : 10),
-                            });
-                            newFields.Add(new Basic.DBF.DbfField(fd.Name, ftype, flen2, dec, 0u));
+                            };
+                            defs.Add($"{fd.Name}:{tc}:{len}:{dec}");
                         }
-                        if (newFields.Count > 0)
+                        if (defs.Count > 0)
                         {
                             var ndir = Path.GetDirectoryName(Path.GetFullPath(fileName));
                             if (!string.IsNullOrEmpty(ndir) && !Directory.Exists(ndir)) Directory.CreateDirectory(ndir);
-                            Basic.DBF.DbfFile.CreateNew(fileName, System.Text.Encoding.UTF8, newFields);
+                            Basic.DBF.NativeDbfEngine.CreateFile(fileName, string.Join(",", defs));
                         }
                     }
                     var exclusive = locking == 1;
@@ -3322,7 +3316,8 @@ internal sealed partial class PCodeProcessor
                             if (File.Exists(fp)) validIndexPaths.Add(fp);
                         }
                     }
-                    var engine = new Basic.DBF.DbfEngine(fileName, validIndexPaths, exclusive, Basic.Databases.LockingStrategy.IntraProcess); engine.Evaluator = (expr, ctx, tt) => { if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber(); if (ctx != null && ctx.TryGetValue(expr, out var val)) return val; return expr; };
+                    var engine = new Basic.DBF.NativeDbfEngine(fileName, alias);
+                    foreach (var ip in validIndexPaths) { try { engine.OpenIndexFile(ip); } catch { } }
                     var areaNum = _dataSession.AllocateArea();
                     _dataSession.RegisterDirect(areaNum, new Basic.Databases.Rdd.DbfDriver(engine, alias), alias);
                     if (dbfFieldSymbols.Count > 0)
@@ -3353,7 +3348,7 @@ internal sealed partial class PCodeProcessor
                 var engine = ResolveDbfEngine(task, null);
                 if (engine != null)
                 {
-                    try { engine.AppendBlankRecord(null!); task.PushRef(12345.0); }
+                    try { engine.AppendBlank(); task.PushRef(12345.0); }
                     catch { task.PushRef(0.0); }
                 }
                 else task.PushRef(0.0);
@@ -4133,7 +4128,7 @@ internal sealed partial class PCodeProcessor
                     if (ov is string os && os.Length > 0 && !double.TryParse(os, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out _))
                     { try { oeng.SetActiveOrder(os); } catch { } }
                     else
-                    { try { oeng.SetActiveOrder((int)System.Convert.ToDouble(ov, System.Globalization.CultureInfo.InvariantCulture)); } catch { } }
+                    { try { oeng.SetActiveOrderNumber((int)System.Convert.ToDouble(ov, System.Globalization.CultureInfo.InvariantCulture)); } catch { } }
                 }
                 break;
             }
@@ -4172,47 +4167,25 @@ internal sealed partial class PCodeProcessor
                 // dal record corrente → valutazione sempre falsa/null.
                 var conditionArg = task.Sp > 0 ? task.PopRef() : null;
                 var hasCondition = PopNum(task) != 0;
-                var engine = ResolveDbfEngine(task, null);
-                if (engine != null)
-                {
-                    /* ExprPlain.From serializza il letterale CON le virgolette: `SET FILTER TO ""`
-                     * arriva come `"\"\""` → con il testo grezzo si creava un evaluator VUOTO che
-                     * escludeva OGNI record (cursore a EOF → LOOKUP vuoto). Qui si tolgono le
-                     * virgolette esterne e il testo vuoto vale "nessun filtro". */
-                    var rawCond = conditionArg as string ?? "";
-                    var filterExpr = (rawCond.Length >= 2 && rawCond.StartsWith("\"") && rawCond.EndsWith("\""))
-                                     ? rawCond.Substring(1, rawCond.Length - 2) : rawCond;
-                    if (hasCondition && !string.IsNullOrWhiteSpace(filterExpr))
-                    {
-                        var evaluator = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(filterExpr);
-                        engine.SetFilter(ctx => evaluator?.Invoke(null, ctx) ?? false, null);
-                        /* Il TESTO del filtro va memorizzato anche sul DRIVER: DBFILTER() legge
-                         * FilterExpression (stringa) dal driver, mentre l'engine conserva solo
-                         * l'oggetto espressione → senza questo DBFILTER() restava vuoto
-                         * (§ MiniTests/dbf/dbf_lock_filter.bas). */
-                        /* ExprPlain.From(StringExpr) serializza il letterale CON le virgolette:
-                         * DBFILTER() deve restituire il testo, non il letterale (parità IL). */
-                        (_dataSession.GetWorkArea(_dataSession.CurrentArea)?.Driver as Basic.Databases.Rdd.DbfDriver)?.SetFilter(filterExpr);
-                    }
-                    else
-                    {
-                        engine.SetFilter(null, null); // NIL / vuoto → nessun filtro
-                        (_dataSession.GetWorkArea(_dataSession.CurrentArea)?.Driver as Basic.Databases.Rdd.DbfDriver)?.SetFilter("");
-                    }
-                }
+                /* ExprPlain.From serializza il letterale CON le virgolette: `SET FILTER TO ""`
+                 * arriva come `"\"\""` → il testo vuoto vale "nessun filtro". Il filtro va al
+                 * DRIVER, che lo scrive nel motore C (che lo valuta) e lo espone a DBFILTER(). */
+                var rawCond = conditionArg as string ?? "";
+                var filterExpr = (rawCond.Length >= 2 && rawCond.StartsWith("\"") && rawCond.EndsWith("\""))
+                                 ? rawCond.Substring(1, rawCond.Length - 2) : rawCond;
+                var fdrv = _dataSession.GetWorkArea(_dataSession.CurrentArea)?.Driver as Basic.Databases.Rdd.DbfDriver;
+                fdrv?.SetFilter(hasCondition && !string.IsNullOrWhiteSpace(filterExpr) ? filterExpr : "");
                 break;
             }
             case SysCall.DBF_COPY_TO: {
                 var sc = task.Sp > 0 ? task.PopRef() : null;
                 PopNum(task);
                 var d = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var e = ResolveDbfEngine(task, null);
-                Basic.Databases.Rdd.RuntimeExpressionEvaluator.ExpressionEvaluator? cce = null;
-                var cct = sc?.ToString();
-                if (!string.IsNullOrWhiteSpace(cct)) cce = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(cct);
-                try { var cdrv = ResolveDbfDriver(task, null); if (cdrv is Basic.Databases.Rdd.DbfDriver cdd) cdd.CopyTo(d, cce is null ? null : dd => cce(null, dd)); else if (e != null) e.CopyTo(d, cce is null ? null : dd => cce(null, dd), null!); } catch { }
+                // Il FOR viaggia come TESTO: il driver lo applica come filtro temporaneo
+                // attorno al COPY (stessa semantica di VM/C e C99).
+                try { var cdrv = ResolveDbfDriver(task, null); if (cdrv is Basic.Databases.Rdd.DbfDriver cdd) cdd.CopyTo(d, sc?.ToString()); } catch { }
                 break; }
-            case SysCall.DBF_APPEND_RECORD: { var src = task.Sp > 0 ? task.PopRef() : null; var e = ResolveDbfEngine(task, null); if (e != null && src is System.Collections.IDictionary sd) try { var d = new Dictionary<string, object?>(); foreach (System.Collections.DictionaryEntry kv in sd) { var k = kv.Key?.ToString() ?? ""; if (!k.StartsWith("__")) d[k] = kv.Value; } e.AppendRecord(d, null!); } catch (Exception ex) { System.Console.Error.WriteLine("APPEND_RECORD ERR: " + ex.Message); } break; }
+            case SysCall.DBF_APPEND_RECORD: { var src = task.Sp > 0 ? task.PopRef() : null; var e = ResolveDbfEngine(task, null); if (e != null && src is System.Collections.IDictionary sd) try { var d = new Dictionary<string, object?>(); foreach (System.Collections.DictionaryEntry kv in sd) { var k = kv.Key?.ToString() ?? ""; if (!k.StartsWith("__")) d[k] = kv.Value; } e.AppendRecord(d); } catch (Exception ex) { System.Console.Error.WriteLine("APPEND_RECORD ERR: " + ex.Message); } break; }
             case SysCall.DBF_APPEND_FROM: {
                 // Expression path: 1 arg (fileName)
                 // Statement path: 3 args (fileName, hasScope, cond-text) — leggiamo il testo
@@ -4221,22 +4194,15 @@ internal sealed partial class PCodeProcessor
                 if (argCount >= 3) { afSc = task.Sp > 0 ? task.PopRef() : null; PopNum(task); }
                 var sf = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var e = ResolveDbfEngine(task, null);
-                Basic.Databases.Rdd.RuntimeExpressionEvaluator.ExpressionEvaluator? afe = null;
-                var aft = afSc?.ToString();
-                if (!string.IsNullOrWhiteSpace(aft)) afe = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(aft);
-                if (e != null) try { e.AppendFrom(sf, afe is null ? null : dd => afe(null, dd)); } catch { }
+                if (e != null) try { e.AppendFrom(sf, afSc?.ToString()); } catch { }
                 break;
             }
             case SysCall.DBF_COPY_STRUCTURE: {
                 var d = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var e = ResolveDbfEngine(task, null);
-                if (e != null && !string.IsNullOrEmpty(d))
+                var cdrv3 = ResolveDbfDriver(task, null) as Basic.Databases.Rdd.DbfDriver;
+                if (cdrv3 != null && !string.IsNullOrEmpty(d))
                 {
-                    try
-                    {
-                        // Use engine's CloneStructure to copy header only (0 records)
-                        e.CloneStructure(d, new Basic.DBF.DbfSchemaInfo("", new List<Basic.DBF.DbfFieldSchema>()));
-                    }
+                    try { cdrv3.CloneStructure(d); }
                     catch (Exception ex) { System.Console.Error.WriteLine("COPY_STRUCTURE ERR: " + ex.Message); }
                 }
                 break;
@@ -4249,58 +4215,21 @@ internal sealed partial class PCodeProcessor
                 if (e != null && !string.IsNullOrEmpty(fn)) try {
                     if (!string.IsNullOrEmpty(_dbfDefaultPath) && !fn.Contains('/') && !fn.Contains('\\'))
                         fn = Path.Combine(_dbfDefaultPath, fn);
-                    // Ensure fn has a directory part for ClipperNtxBuilder.Write
+                    // La directory esplicita evita che l'indice finisca nel CWD sbagliato.
                     if (!fn.Contains('/') && !fn.Contains('\\'))
                         fn = "./" + fn;
-                    // keyExprStr è la forma DEBUG dell'AST (`(Citta#-1 + Nome#-1)`): per il
-                    // hook VM (KeyExpressionPCodeHook → P-Code nel PCodeVm) serve il TESTO
-                    // BASIC. Si tolgono i marcatori `#<symId>` e le parentesi esterne →
-                    // "Citta + Nome": prima il testo troncato a `#` dava "(Citta" → chiave
-                    // solo-Nome / primo campo (§5 Citta+Nome non ordinato).
+                    // L'AST porta i marcatori di simbolo (`(Citta#-1 + Nome#-1)`): il motore C
+                    // vuole il TESTO BASIC ("Citta + Nome") e calcola lui le chiavi
+                    // (eng_extract_field_key), come su VM/C e C99. Niente più key-provider.
                     var keyText = System.Text.RegularExpressions.Regex.Replace(keyExprStr, "#-?[0-9]+", "").Trim();
                     if (keyText.StartsWith("(", StringComparison.Ordinal) && keyText.EndsWith(")", StringComparison.Ordinal) && keyText.Length > 2)
                         keyText = keyText.Substring(1, keyText.Length - 2).Trim();
-                    var plainName = keyText;
-                    var hashIdx = plainName.IndexOf('#'); if (hashIdx > 0) plainName = plainName.Substring(0, hashIdx);
-                    bool useRecno = keyExprStr.Contains("RECNO()") || keyExprStr.Contains("Recno");
-                    var enc = e.GetEncoding();
-                    // For RECNO-based indexes, store '__recno__' as expression so Evaluator can find it
-                    var exprName = useRecno ? "__recno__" : plainName;
-                    var dummyKey = new VariableExpr(-1,
-                        new Token(TokenKind.Identifier, exprName, null, SourcePosition.Unknown),
-                        new Token(TokenKind.Identifier, exprName, null, SourcePosition.Unknown));
-                    int recNo = 1;
-                    // Chiave COMPOSTA (`Citta + Nome`, `STR(RECNO())`, …): la si valuta con la
-                    // STESSA pipeline usata da ISAM/filtri — KeyExpressionPCodeHook compila
-                    // l'espressione in P-Code e la esegue nella VM (DbExprPCodeEvaluator riusa
-                    // il PCodeVm), NON un evaluator ad hoc né il lookup per nome. Il vecchio
-                    // fallback su `record.Values.FirstOrDefault()` indicizzava il PRIMO campo
-                    // (ID) → ordine naturale invece di Nome (§5 ClipperDbfLateBinding).
-                    var keyFn = Basic.Databases.KeyExpressionPCodeHook.CompileFactory?.Invoke(plainName);
-                    e.IndexOn(fn, dummyKey, 50, false, record => {
-                        if (useRecno) {
-                            int r = recNo++;
-                            record["__recno__"] = (double)r;
-                            return e.NormalizeSingleKeyBytes(r, 50, enc) ?? Array.Empty<byte>();
-                        }
-                        if (keyFn != null)
-                        {
-                            object? kv = null;
-                            try { kv = keyFn(record); } catch { kv = null; }
-                            if (kv != null)
-                                return e.NormalizeSingleKeyBytes(kv, 50, enc) ?? Array.Empty<byte>();
-                        }
-                        if (!string.IsNullOrEmpty(plainName) && record.TryGetValue(plainName, out var fv))
-                            return e.NormalizeSingleKeyBytes(fv?.ToString() ?? "", 50, enc) ?? Array.Empty<byte>();
-                        return e.NormalizeSingleKeyBytes("", 50, enc) ?? Array.Empty<byte>();
-                    });
+                    if (keyText.Length > 0) e.IndexOn(keyText, fn, false);
                 } catch (Exception ex) { System.Console.Error.WriteLine("INDEX_ON ERR: " + ex.Message); } break; }
             case SysCall.DBF_SORT:
             {
                 /* Stack (dal basso, VisitDbfSortStatement): file, nFields,
-                 * [field, desc]×n, hasScope, scopeCond( o NIL ).
-                 * Prima si popava con il layout VECCHIO (count in cima, dest in fondo):
-                 * SORT scriveva nel file/campi sbagliati e il FOR era ignorato (§6). */
+                 * [field, desc]×n, hasScope, scopeCond( o NIL ). */
                 var sScope = task.Sp > 0 ? task.PopRef() : null;
                 var sHas = task.Sp > 0 ? PopNum(task) != 0 : false;
                 int sn = Math.Max(0, (argCount - 4) / 2);
@@ -4314,29 +4243,16 @@ internal sealed partial class PCodeProcessor
                 tmpF.Reverse();
                 var snDecl = (int)PopNum(task);
                 var sdf = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var se = ResolveDbfEngine(task, null);
-                if (se != null && !string.IsNullOrEmpty(sdf))
+                var sdrv2 = ResolveDbfDriver(task, null) as Basic.Databases.Rdd.DbfDriver;
+                if (sdrv2 != null && !string.IsNullOrEmpty(sdf))
                 {
-                    // Il FOR di SORT resta senza filtro testuale: il SORT con FOR del
-                    // driver darebbe 0 record (l'evaluator testuale non confronta il campo
-                    // bool con TRUE). La lista è comunque ordinata; il filtro per-record
-                    // andrà fatto col predicato VM (pre-pass), come per TOTAL.
+                    // FOR di SORT: il driver imposta la condizione come filtro temporaneo
+                    // attorno al SORT (il motore C ordina i record visibili), stessa
+                    // semantica di VM/C e C99.
                     try
                     {
-                        // FOR di SORT: filtro sul motore (Skip filter-aware) durante l'ordinamento.
-                        var sst = sScope?.ToString();
-                        Basic.Databases.Rdd.RuntimeExpressionEvaluator.ExpressionEvaluator? sce = null;
-                        if (!string.IsNullOrWhiteSpace(sst))
-                            sce = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(sst);
-                        System.Func<Dictionary<string, object?>, bool>? sev =
-                            sce is null ? null : dd => sce(null, dd);
-                        var sdrv2 = ResolveDbfDriver(task, null);
-                        if (sev != null) se.SetFilter(sev, null);
-                        if (sdrv2 is Basic.Databases.Rdd.DbfDriver sdd)
-                            sdd.SortTo(sdf, tmpF.Select(x => x.Item1).ToArray(), tmpF.Select(x => x.Item2).ToArray());
-                        else
-                            se.SortTo(sdf, tmpF, null!);
-                        if (sev != null) se.SetFilter(null, null);
+                        sdrv2.SortTo(sdf, tmpF.Select(x => x.Item1).ToArray(),
+                                     tmpF.Select(x => x.Item2).ToArray(), sScope?.ToString());
                     }
                     catch { }
                 }
@@ -4395,49 +4311,29 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.DBF_TOTAL_ON:
             {
-                /* TOTAL ON <key> TO <file> FIELDS <sums> [FOR <cond>] — prima era un
-                 * NO-OP (pop degli argomenti): il file di totali non veniva creato e
-                 * §6 stampava righe per-record da un file stantio. Args (LIFO):
-                 * [key, file, fieldsCsv, hasScope, scopeCond]. */
+                /* TOTAL ON <key> TO <file> FIELDS <sums> [FOR <cond>]. Args (LIFO):
+                 * [key, file, fieldsCsv, hasScope, scopeCond]. Chiave, campi e condizione
+                 * sono TESTO: il motore C li risolve e valuta (come VM/C e C99). */
                 var tScope = task.Sp > 0 ? task.PopRef() : null;
                 var tHasScope = task.Sp > 0 ? PopNum(task) != 0 : false;
                 var tFields = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var tDest = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var tKey = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var twa = _dataSession.GetWorkArea(task.CurrentDbfArea);
-                var tdrv = twa?.Driver;
-                if (tdrv != null && tdrv.IsOpen && !string.IsNullOrWhiteSpace(tDest))
+                var teng = ResolveDbfEngine(task, null);
+                if (teng != null && !string.IsNullOrWhiteSpace(tDest))
                 {
-                    var savedFilter = (tdrv as Basic.Databases.Rdd.BaseDriver)?.FilterExpression ?? "";
                     try
                     {
-                        if (tHasScope && tScope is string tsc && !string.IsNullOrWhiteSpace(tsc))
-                            tdrv.SetFilter(tsc);
-                        var sums = tFields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                        // Aggregazione DBF nativa (DbfEngine.TotalOn): CoreDb.TotalOn scrive una
-                        // riga per RECORD coi valori DBF (byte[] diversi per record → nessun
-                        // raggruppamento). Chiave e campi somma sono espressioni; il FOR usa il
-                        // hook P-Code (VM) come predicato.
-                        var tprog = new BasicProgram(new CommonLib.EffectiveSettings
-                        {
-                            DefaultNamespaces = ["SYSTEM", "CONSOLE", "GRAPHICS", "MATH", "STRINGS", "DATETIME", "CONVERSIONS", "IO", "CONCURRENCY", "ARRAYS"]
-                        }, null, "");
-                        Basic.Expr ParseT(string tx) => Parser.ParseSingleExpression(tx, tprog, new SourceLine(-1, "", 0, tx), 1, StdLib.Instance);
-                        var keyExpr = ParseT(tKey);
-                        var aggs = new List<Basic.DBF.DbfTotalAggregate>();
-                        foreach (var sf in sums)
-                            if (Basic.DBF.DbfTotalExpressions.TryCreate(ParseT(sf), out var ag)) aggs.Add(ag);
-                        System.Func<Dictionary<string, object?>, bool>? tcond = null;
-                        if (tHasScope && tScope is string tsc2 && !string.IsNullOrWhiteSpace(tsc2))
-                        {
-                            var tfn = Basic.Databases.KeyExpressionPCodeHook.CompileFactory?.Invoke(tsc2);
-                            if (tfn != null) tcond = d => { var r = tfn(d); return r != null && Convert.ToDouble(r, CultureInfo.InvariantCulture) != 0; };
-                        }
-                        var teng = ResolveDbfEngine(task, null);
-                        teng?.TotalOn(tDest, keyExpr, aggs, null, tcond);
+                        // L'AST può portare i marcatori di simbolo (`Citta#-1`): si tolgono.
+                        static string CleanKey(string tx) => System.Text.RegularExpressions
+                            .Regex.Replace(tx ?? "", "#-?[0-9]+", "").Trim();
+                        var keyName = CleanKey(tKey);
+                        var sums = tFields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                                           .Select(CleanKey).ToArray();
+                        var cond = tHasScope ? tScope?.ToString() : null;
+                        if (keyName.Length > 0) teng.TotalOn(tDest, keyName, string.Join(",", sums), cond);
                     }
                     catch (Exception tex) { System.Console.Error.WriteLine("TOTAL_ON ERR: " + tex.Message); }
-                    finally { try { tdrv.SetFilter(savedFilter); } catch { } }
                 }
                 break;
             }
@@ -4453,8 +4349,9 @@ internal sealed partial class PCodeProcessor
                 var joinSec = _dataSession.FindAlias(joinAlias) as Basic.Databases.Rdd.DbfDriver;
                 if (joinSrc != null && joinSec != null && !string.IsNullOrEmpty(joinDest))
                 {
-                    var (_, joinEval) = Basic.IlBackend.RuntimeFilterParser.CreateEvaluator(string.IsNullOrWhiteSpace(joinCond) ? null : joinCond);
-                    try { Basic.Databases.Rdd.DbfDriver.NestedLoopJoin(joinSrc, joinSec, joinDest, joinEval); } catch { }
+                    // Condizione TESTUALE (con alias qualificati): la valuta il motore C.
+                    try { Basic.Databases.Rdd.DbfDriver.NestedLoopJoin(joinSrc, joinSec, joinDest,
+                        string.IsNullOrWhiteSpace(joinCond) ? null : joinCond); } catch { }
                 }
                 break;
             }
@@ -4470,11 +4367,9 @@ internal sealed partial class PCodeProcessor
                 {
                     // FOR/WHILE di LIST: filtro sul motore (Skip è filter-aware), ripristinato
                     // al termine. Il bytecode ora spinge la condizione come 4° argomento.
-                    Basic.Databases.Rdd.RuntimeExpressionEvaluator.ExpressionEvaluator? ce = null;
-                    if (!string.IsNullOrWhiteSpace(cond))
-                        ce = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(cond);
-                    if (ce != null && drv is Basic.Databases.Rdd.DbfDriver _dd && _dd.Engine is { } eng)
-                        eng.SetFilter(d => ce(null, d), null);
+                    var _dd = drv as Basic.Databases.Rdd.DbfDriver;
+                    var savedListFilter = _dd?.FilterExpression ?? "";
+                    if (!string.IsNullOrWhiteSpace(cond) && _dd != null) _dd.SetFilter(cond);
                     using var w = (toPrint || string.IsNullOrEmpty(dest)) ? null : new System.IO.StreamWriter(dest);
                     var flds = fields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     if (flds.Length == 0) flds = drv.Fields.Select(f => f.Name.Trim()).ToArray(); // DBF LIST nudo = tutti i campi
@@ -4487,7 +4382,7 @@ internal sealed partial class PCodeProcessor
                         drv.Skip(1);
                     }
                     w?.Flush();
-                    if (ce != null && drv is Basic.Databases.Rdd.DbfDriver _dd2 && _dd2.Engine is { } eng2) eng2.SetFilter(null, null);
+                    if (_dd != null) _dd.SetFilter(savedListFilter);
                 } catch { }
                 break;
             }
@@ -4535,12 +4430,11 @@ internal sealed partial class PCodeProcessor
                     var keyIdx = drv.GetFieldIndex(keyField);
                     if (keyIdx < 0) break;
                     var kf = drv.Fields[keyIdx];
-                    var enc = drv is Basic.Databases.Rdd.DbfDriver d0 && d0.Engine is not null ? d0.Engine.GetEncoding() : System.Text.Encoding.ASCII;
-                    var fields = new System.Collections.Generic.List<Basic.DBF.DbfField> {
-                        new(kf.Name.Trim(), DbfFieldTypeOf(kf.DataType), (byte)System.Math.Clamp(kf.Length, 1, 254), 0, 0) };
-                    foreach (var d in defs) fields.Add(new Basic.DBF.DbfField(d.Alias, Basic.DBF.DbfFieldType.Numeric, 18, 2, 0));
-                    Basic.DBF.DbfFile.CreateNew(destPath, enc, fields);
-                    using var dest = new Basic.DBF.DbfEngine(destPath, null, false, Basic.Databases.LockingStrategy.IntraProcess);
+                    // Destinazione scritta dal motore C (un solo writer di header DBF).
+                    var df = new System.Collections.Generic.List<string> { $"{kf.Name.Trim()}:C:{System.Math.Clamp(kf.Length, 1, 254)}:0" };
+                    foreach (var d in defs) df.Add($"{d.Alias}:N:18:2");
+                    Basic.DBF.NativeDbfEngine.CreateFile(destPath, string.Join(",", df));
+                    using var dest = new Basic.DBF.NativeDbfEngine(destPath);
                     double[] sums = new double[defs.Count]; long[] counts = new long[defs.Count];
                     double[] mins = new double[defs.Count]; double[] maxs = new double[defs.Count];
                     string lastKey = ""; bool have = false;
@@ -4552,7 +4446,7 @@ internal sealed partial class PCodeProcessor
                             double v = defs[i].Fn switch { "SUM" => sums[i], "AVG" => counts[i] > 0 ? sums[i] / counts[i] : 0, "COUNT" => counts[i], "MIN" => mins[i], "MAX" => maxs[i], _ => 0 };
                             row[defs[i].Alias] = v;
                         }
-                        dest.AppendRecord(row, new System.Collections.Generic.Dictionary<Basic.DBF.IIndexHandle, byte[]>());
+                        dest.AppendRecord(row);
                         System.Array.Clear(sums); System.Array.Clear(counts); System.Array.Clear(mins); System.Array.Clear(maxs);
                     }
                     drv.GoTop();
@@ -4785,13 +4679,13 @@ internal sealed partial class PCodeProcessor
             case SysCall.DBF_RECNO:
             {
                 var e = ResolveDbfEngine(task, null);
-                task.PushRef(e != null ? (double)e.GetCurrentRecordNumber() : 0.0);
+                task.PushRef(e != null ? (double)e.RecNo : 0.0);
                 break;
             }
             case SysCall.DBF_LASTREC:
             {
                 var e = ResolveDbfEngine(task, null);
-                if (e != null) { task.PushRef((double)e.GetTotalRecordCount()); break; }
+                if (e != null) { task.PushRef((double)e.LastRec); break; }
                 // ISAM.LASTREC: il driver tiene _recCount aggiornato solo da SyncCursorState
                 // (dopo GO/SKIP/SEEK). Dopo gli APPEND va sincronizzato dall'engine.
                 var drv = ResolveIsamDriver(task, null);
@@ -4803,11 +4697,8 @@ internal sealed partial class PCodeProcessor
             {
                 // DBF.LUPDATE(): data di ultimo aggiornamento dall'header DBF (YY MM DD).
                 var e = ResolveDbfEngine(task, null);
-                if (e != null)
-                {
-                    var h = e.GetHeader();
-                    task.PushRef(new Basic.Databases.Rdd.GbDate(2000 + h.Year, h.Month, h.Day));
-                }
+                if (e != null && e.GetLastUpdate() is { } lu)
+                    task.PushRef(new Basic.Databases.Rdd.GbDate(lu.Year, lu.Month, lu.Day));
                 else task.PushRef(new Basic.Databases.Rdd.GbDate(DateTime.MinValue));
                 break;
             }
@@ -4875,8 +4766,9 @@ internal sealed partial class PCodeProcessor
                     var dbfDir = Path.GetDirectoryName(Path.GetFullPath(path));
                     if (!string.IsNullOrEmpty(dbfDir) && !Directory.Exists(dbfDir))
                         Directory.CreateDirectory(dbfDir);
-                    Basic.DBF.DbfFile.CreateNew(path, System.Text.Encoding.UTF8, fields);
-                    var engine = new Basic.DBF.DbfEngine(path, Array.Empty<string>(), false, Basic.Databases.LockingStrategy.IntraProcess); engine.Evaluator = (expr, ctx, tt) => { if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber(); if (ctx != null && ctx.TryGetValue(expr, out var val)) return val; return expr; };
+                    Basic.DBF.NativeDbfEngine.CreateFile(path, string.Join(",", fields.Select(f =>
+                        $"{f.Name}:{(f.Type == Basic.DBF.DbfFieldType.Character ? 'C' : f.Type == Basic.DBF.DbfFieldType.Logical ? 'L' : f.Type == Basic.DBF.DbfFieldType.Date ? 'D' : f.Type == Basic.DBF.DbfFieldType.Currency ? 'Y' : f.Type == Basic.DBF.DbfFieldType.Double ? 'B' : 'N')}:{f.Length}:{f.DecimalCount}")));
+                    var engine = new Basic.DBF.NativeDbfEngine(path);
                     var areaNum = _dataSession.AllocateArea();
                     _dataSession.RegisterDirect(areaNum, new Basic.Databases.Rdd.DbfDriver(engine, ""), "");
                     task.CurrentDbfArea = areaNum;
@@ -4912,7 +4804,7 @@ internal sealed partial class PCodeProcessor
                             if (d.Count > 0) dicts.Add(d);
                         }
                         if (dicts.Count > 0)
-                            e.AppendManyRecords(dicts, null);
+                            e.AppendManyRecords(dicts);
                         task.PushRef((double)dicts.Count);
                     }
                     catch (Exception ex) { System.Console.Error.WriteLine("APPENDMANY ERR: " + ex.Message); task.PushRef(0.0); }
