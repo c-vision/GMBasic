@@ -119,20 +119,28 @@ int gmb_db_dbf_index_on_tag(int64_t h, const char* field, const char* index_path
 int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    int n, kf = -1;
-    const char* expr;
+    int before, after, j;
     if (!hh || !hh->u.dbf.engine || !indexPath) return GMB_DB_ERR;
+    /* Un file COMPOUND (.mdx/.cdx) apre un handle PER TAG: i cache dell'area vanno riempiti
+     * per OGNI handle aggiunto, non solo per l'ultimo. Prima restava registrato solo il
+     * path dell'ultimo slot: `SET ORDER TO "<primo tag>"` non trovava l'indice (slot con
+     * path vuoto) e la ricerca restava sull'ordine precedente. */
+    before = DbfEngine_GetIndexCount(hh->u.dbf.engine);
     if (DbfEngine_AddIndexPath(hh->u.dbf.engine, indexPath) != GMB_DB_OK) return GMB_DB_ERR;
-    n = DbfEngine_GetIndexCount(hh->u.dbf.engine);
-    if (n > 0 && n <= GMB_DB_MAX_INDEXES) {
-        if (DbfEngine_SetActiveOrderNumber(hh->u.dbf.engine, n) != GMB_DB_OK) return GMB_DB_ERR;
-        snprintf(hh->u.dbf.index_path[n - 1], sizeof(hh->u.dbf.index_path[0]), "%s", indexPath);
-        hh->u.dbf.index_count = n;
-        hh->u.dbf.active_order = n;
-        expr = DbfEngine_GetActiveKeyExpression(hh->u.dbf.engine);
-        if (expr && *expr) kf = field_index(&hh->u.dbf, expr);
-        hh->u.dbf.index_key_field[n - 1] = kf;
-        hh->u.dbf.index_key_len[n - 1] = DbfEngine_GetActiveKeyLength(hh->u.dbf.engine);
+    after = DbfEngine_GetIndexCount(hh->u.dbf.engine);
+    if (after > before && after <= GMB_DB_MAX_INDEXES) {
+        for (j = before; j < after; j++) {
+            const IndexHandle* ih = DbfEngine_GetIndex(hh->u.dbf.engine, j);
+            const char* expr = ih ? IndexHandle_GetKeyExpressionString(ih) : NULL;
+            int kf = -1;
+            if (expr && *expr) kf = field_index(&hh->u.dbf, expr);
+            snprintf(hh->u.dbf.index_path[j], sizeof(hh->u.dbf.index_path[0]), "%s", indexPath);
+            hh->u.dbf.index_key_field[j] = kf;
+            hh->u.dbf.index_key_len[j] = ih ? IndexHandle_get_KeyLength(ih) : 0;
+        }
+        hh->u.dbf.index_count = after;
+        if (DbfEngine_SetActiveOrderNumber(hh->u.dbf.engine, after) != GMB_DB_OK) return GMB_DB_ERR;
+        hh->u.dbf.active_order = after;
     }
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
@@ -237,10 +245,22 @@ int gmb_db_dbf_seek(int64_t h, const char* key)
          * SEEK/INDEX usa lo stesso allineamento, altrimenti "2" non trova "         2". */
         {
             int kf = hh->u.dbf.index_key_field[hh->u.dbf.active_order - 1];
-            int numeric = kf >= 0 && kf < hh->u.dbf.field_count
-                && hh->u.dbf.fields[kf].type != 'C' && hh->u.dbf.fields[kf].type != 'M';
-            if (numeric) memcpy(padded + (klen - ncopy), key, (size_t)ncopy);
-            else memcpy(padded, key, (size_t)ncopy);
+            char ftype = (kf >= 0 && kf < hh->u.dbf.field_count) ? hh->u.dbf.fields[kf].type : 0;
+            if (ftype == 'I' || ftype == '+') {
+                /* INTEGER: la chiave dell'indice sono i 4 byte BINARI del campo
+                 * (eng_extract_field_key copia il record), quindi il testo di SEEK va
+                 * convertito in int32 little-endian. Prima il seek su un campo INTEGER
+                 * non trovava mai nulla (chiave testuale vs binaria): FOUND() falso e
+                 * cursore a EOF. */
+                int32_t iv;
+                if (klen != 4) return GMB_DB_ERR;
+                iv = (int32_t)strtol(key, NULL, 10);
+                memcpy(padded, &iv, 4);
+            } else {
+                int numeric = ftype != 0 && ftype != 'C' && ftype != 'M';
+                if (numeric) memcpy(padded + (klen - ncopy), key, (size_t)ncopy);
+                else memcpy(padded, key, (size_t)ncopy);
+            }
         }
         if (DbfEngine_Seek(e, padded, klen) != GMB_DB_OK) {
             gmb_dbf_sync(hh);
