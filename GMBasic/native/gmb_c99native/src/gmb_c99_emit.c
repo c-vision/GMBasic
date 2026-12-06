@@ -1982,9 +1982,9 @@ static int dim_val_init_kind(ctx_t* c, const gmb_expr_t* e) {
     /* JSON.Parse/Load/ReadSection → oggetto JSON boxed gmb_val_t (parity emitter C#). */
     if (e->tk == GMB_TOK_Parse || e->tk == GMB_TOK_Load || e->tk == GMB_TOK_ReadSection) return 1;
     /* JSON.TOOBJECT(Tipo, json) con TARGET boxed (`DIM x AS JSON`): js_to_object emette
-     * `gmb_json_parse(...)` RAW (gmb_val_t) quando cur_assign_target è boxed — stesso
+     * `gmb_json_parse_or_fail(...)` RAW (gmb_val_t) quando cur_assign_target è boxed — stesso
      * contratto di JSON.Parse. Senza, l'assegnamento lo avvolgeva in
-     * `gmb_make_val_double((gmb_double_t)(gmb_json_parse(...)))` = val→double (cc error,
+     * `gmb_make_val_double((gmb_double_t)(gmb_json_parse_or_fail(...)))` = val→double (cc error,
      * json/toobject_boxed.bas). */
     if (e->tk == GMB_TOK_JsonToObject) return 1;
     /* CONVERT.PARSE(md$) → AST markdown boxed gmb_val_t (gmb_md_parse). */
@@ -9179,7 +9179,7 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
         if (base->kind == GMB_EXPR_CALL && base->nargs == 1 && base->args[0]
             && base->var && strcasecmp(base->var, "Parse") == 0
             && (!base->ns || strcasecmp(base->ns, "JSON") == 0)) {
-            sb_put(&c->out, "gmb_val_to_string(gmb_dict_get(gmb_val_as_dict(gmb_json_parse((");
+            sb_put(&c->out, "gmb_val_to_string(gmb_dict_get(gmb_val_as_dict(gmb_json_parse_or_fail((");
             emit_expr(c, base->args[0]);
             sb_printf(&c->out, ").data)), \"%s\"))", prop);
             return 1;
@@ -12804,10 +12804,10 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         }
     }
     /* JSON.Parse(<str>) → oggetto JSON boxed gmb_val_t (parity emitter C#:
-     * `gmb_json_parse(<str>.data)`). L'accesso `.campo`/EXTRACT usa emit_str_operand
+     * `gmb_json_parse_or_fail(<str>.data)`). L'accesso `.campo`/EXTRACT usa emit_str_operand
      * che stringifica il val boxed. */
     if (tk == GMB_TOK_Parse && nargs == 1 && args[0]) {
-        sb_put(&c->out, "gmb_json_parse((");
+        sb_put(&c->out, "gmb_json_parse_or_fail((");
         emit_expr(c, args[0]);
         sb_put(&c->out, ").data)");
         return;
@@ -12829,7 +12829,7 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         const char* jm = strrchr(name, '.');
         if (jm && jm != name && !strchr(jm + 1, '.')) {
             if (pf == GMB_TOK_Parse) {
-                sb_put(&c->out, "gmb_val_to_string(gmb_dict_get(gmb_val_as_dict(gmb_json_parse((");
+                sb_put(&c->out, "gmb_val_to_string(gmb_dict_get(gmb_val_as_dict(gmb_json_parse_or_fail((");
                 emit_expr(c, args[0]);
                 sb_printf(&c->out, ").data)), \"%s\"))", jm + 1);
                 return;
@@ -19560,7 +19560,7 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
          sb_ident(&c->out, v->name);
          sb_put(&c->out, " = ");
          if (value->tk == GMB_TOK_Parse)
-            sb_put(&c->out, "gmb_json_parse((");
+            sb_put(&c->out, "gmb_json_parse_or_fail((");
         else
             sb_put(&c->out, "gmb_json_load_file((");
         emit_expr(c, value->args[0]);
@@ -31927,9 +31927,9 @@ static void emit_ledger_domain(ctx_t* c, gmb_stmt_t* s) {
                 /* DIM x() AS JSON: il target è un gmb_val_t → assegna il JSON parsato (parità
                  * emitter C#: la var è un valore JSON, non un array di stringhe). NON serve
                  * __lglist/__lgn (e gmb_val_foreach_list su un non-lista crasha). */
-                ind(c); emit_ident(c, av); sb_put(&c->out, " = gmb_json_parse(__lgreg);\n");
+                ind(c); emit_ident(c, av); sb_put(&c->out, " = gmb_json_parse_or_fail(__lgreg);\n");
             } else {
-                ind(c); sb_put(&c->out, "gmb_list_t __lglist = gmb_val_foreach_list(gmb_json_parse(__lgreg));\n");
+                ind(c); sb_put(&c->out, "gmb_list_t __lglist = gmb_val_foreach_list(gmb_json_parse_or_fail(__lgreg));\n");
                 ind(c); sb_put(&c->out, "gmb_int_t __lgn = gmb_list_count(__lglist);\n");
                 if (vv && vv->is_array && vv->dyn_len) {
                     ind(c); sb_put(&c->out, "gmb_array_resize((void**)&"); emit_ident(c, av);
@@ -31964,9 +31964,9 @@ static void emit_ledger_domain(ctx_t* c, gmb_stmt_t* s) {
             if (idarg >= 0) emit_expr(c, a[idarg]); else sb_put(&c->out, "0");
             sb_put(&c->out, "), __lgg, (int)sizeof(__lgg));\n");
             if (vv && vv->boxed_val && !vv->vclass[0]) {
-                ind(c); emit_ident(c, av); sb_put(&c->out, " = gmb_json_parse(__lgg);\n");
+                ind(c); emit_ident(c, av); sb_put(&c->out, " = gmb_json_parse_or_fail(__lgg);\n");
             } else {
-                ind(c); sb_put(&c->out, "gmb_list_t __lglist = gmb_val_foreach_list(gmb_json_parse(__lgg));\n");
+                ind(c); sb_put(&c->out, "gmb_list_t __lglist = gmb_val_foreach_list(gmb_json_parse_or_fail(__lgg));\n");
                 ind(c); sb_put(&c->out, "gmb_int_t __lgn = gmb_list_count(__lglist);\n");
                 if (vv && vv->is_array && vv->dyn_len) {
                     ind(c); sb_put(&c->out, "gmb_array_resize((void**)&"); emit_ident(c, av);
@@ -35249,7 +35249,7 @@ static void st_json_writevalue(ctx_t* c, gmb_stmt_t* s) {
 static void st_json_writesection(ctx_t* c, gmb_stmt_t* s) {
     if (!s->channel) return;
     ind(c);
-    sb_put(&c->out, "{ gmb_val_t _ws = gmb_json_parse((");
+    sb_put(&c->out, "{ gmb_val_t _ws = gmb_json_parse_or_fail((");
     { gmb_expr_t* one[1]; one[0] = s->channel; js_stringify(c, one, 1); }
     sb_put(&c->out, ").data); if (_ws.kind == GMB_TYPE_OBJECT) { gmb_dict_t _wsd = gmb_val_as_dict(_ws); gmb_ini_write_section(\"app.settings.json\", ");
     if (s->send_value) { emit_str_operand(c, s->send_value); } else { sb_put(&c->out, "gmb_string_alloc(\"\")"); }

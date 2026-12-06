@@ -2319,16 +2319,20 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                         var loadText = File.ReadAllText(loadPath);
                         return JsonElementToObject(System.Text.Json.JsonDocument.Parse(loadText).RootElement);
                     }
-                    catch { return new Dictionary<string, object?>(); }
+                    catch (Exception ex) { RaiseBasicError(task, 200.0, ex.Message); return null; }
                 }
                 return new Dictionary<string, object?>();
         },
         [BuiltInFunction.PARSE] = (task, args) =>
         {
+                /* JSON.PARSE: JSON invalido → errore BASIC 200 (parità IL/VM-C/C99, dove
+                 * System.Text.Json lancia). Prima l'eccezione era INGHIOTTITA e si restituiva
+                 * un dict vuoto: il programma proseguiva con un valore finto e nessun test se
+                 * ne accorgeva. Era la causa delle ricomparse cicliche del bug su PCode. */
                 if (args.Length > 0 && args[0] is string parseJson)
                 {
                     try { return JsonElementToObject(System.Text.Json.JsonDocument.Parse(parseJson).RootElement); }
-                    catch { return new Dictionary<string, object?>(); }
+                    catch (Exception ex) { RaiseBasicError(task, 200.0, ex.Message); return null; }
                 }
                 return new Dictionary<string, object?>();
         },

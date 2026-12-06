@@ -10580,17 +10580,25 @@ static void unwind_procedure_frames_to_error_handler(gmb_task_t* task)
  * Lo slot è risolto per NOME in chunk->global_names ("ERR"); no-op se il programma non ha lo
  * slot (build ridotte/senza StdLib). Prima `ERR.Number` in un handler ON ERROR restava vuoto:
  * la VM non scriveva mai il globale (divergenza con IL/C99Native). */
-static void set_err_global(gmb_task_t* task, gmb_obj_shared_val_t* err)
+static int err_global_slot(gmb_task_t* task)
 {
-    if (!task || !err) return;
-    gmb_vm_t* vm = (gmb_vm_t*)task->vm_ctx;
-    if (!vm || !vm->chunk || !vm->chunk->global_names) return;
-    int slot = -1;
+    gmb_vm_t* vm;
+    if (!task) return -1;
+    vm = (gmb_vm_t*)task->vm_ctx;
+    if (!vm || !vm->chunk || !vm->chunk->global_names) return -1;
     for (uint32_t i = 0; i < vm->chunk->global_name_count; i++)
     {
         const char* gname = vm->chunk->global_names[i];
-        if (gname && strcmp(gname, "ERR") == 0) { slot = (int)i; break; }
+        if (gname && strcmp(gname, "ERR") == 0) return (int)i;
     }
+    return -1;
+}
+
+static void set_err_global(gmb_task_t* task, gmb_obj_shared_val_t* err)
+{
+    int slot;
+    if (!task || !err) return;
+    slot = err_global_slot(task);
     if (slot < 0) return;
     gmb_stack_entry_t e = { 0 };
     e.type = 2;
@@ -18686,6 +18694,10 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 task->error_handler_ip = addr;
                 task->error_handler_is_gosub = 0;
                 if (addr == 0) task->error_mode = 0;   /* ON ERROR GOTO 0: disabilita anche resume-next */
+                /* NB: ERR NON si azzera qui. Misurato: IL tiene ERR APPICCICOSO (l'errore
+                 * resta visibile nelle istruzioni successive), PCode lo lascia sempre vuoto.
+                 * L'azzeramento qui creava una TERZA semantica: allineato a IL (il
+                 * riferimento), la divergenza residua è di PCode. */
                 break;
             }
             case OP_SET_ERR_HANDLER_RESUME:

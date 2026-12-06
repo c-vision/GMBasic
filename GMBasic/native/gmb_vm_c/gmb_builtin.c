@@ -6216,43 +6216,36 @@ static void gmb_bf_3408(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int fun
 
 static void gmb_bf_758(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
-        {
-            const char* js = (argc >= 1 && args[0].type == 2 && args[0].ref) ? ((gmb_obj_string_t*)args[0].ref)->data : "";
-            gmb_val_t rv = gmb_json_parse(js ? js : "null");
-            if (rv.kind == GMB_TYPE_STRING) { gmb_obj_string_t* st = gmb_str_cstr(rv.v_string.data ? rv.v_string.data : ""); bout->is_num = 0; bout->result_ref = (gmb_obj_t*)st; bout->result_ref_bt = GMB_BT_STRING; return; }
-            if (rv.kind == GMB_TYPE_DOUBLE) { bout->is_num = 1; bout->result = rv.v_double; return; }
-            if (rv.kind == GMB_TYPE_INT) { bout->is_num = 1; bout->result = (double)rv.v_int; return; }
-            if (rv.kind == GMB_TYPE_BOOL) { bout->is_num = 1; bout->result = rv.v_bool ? -1.0 : 0.0; return; }
-            if (rv.kind == GMB_TYPE_NIL) { bout->is_num = 0; bout->result_ref = NULL; return; }
-            gmb_val_t full;
-            if (js && vm_json_full_parse_checked(task, js, &full) && full.kind == GMB_TYPE_OBJECT)
-            {
-                bout->is_num = 0; bout->result_ref = (gmb_obj_t*)full.v_ptr; bout->result_ref_bt = GMB_BT_OBJECT;
-            }
-            else if (js && vm_json_full_parse_checked(task, js, &full) && full.kind == GMB_TYPE_STRING)
-            {
-                gmb_obj_string_t* st = gmb_str_cstr(full.v_string.data ? full.v_string.data : "");
-                bout->is_num = 0; bout->result_ref = (gmb_obj_t*)st; bout->result_ref_bt = GMB_BT_STRING;
-            }
-            else if (js && vm_json_full_parse_checked(task, js, &full) && (full.kind == GMB_TYPE_DOUBLE || full.kind == GMB_TYPE_INT))
-            {
-                bout->is_num = 1; bout->result = full.kind == GMB_TYPE_INT ? (double)full.v_int : full.v_double;
-            }
-            else if (js && vm_json_full_parse_checked(task, js, &full) && full.kind == GMB_TYPE_NIL)
-            {
-                bout->is_num = 0; bout->result_ref = NULL;
-            }
-            else
-            {
-                gmb_obj_shared_val_t* out = gmb_shared_dict_new();
-                if (out)
-                {
-                    gmb_json_parse_to_dict(js, out->dict);
-                    bout->is_num = 0; bout->result_ref = (gmb_obj_t*)out; bout->result_ref_bt = GMB_BT_OBJECT;
-                }
-                else { bout->is_num = 0; bout->result_ref = NULL; }
-            }
+    /* JSON.PARSE: UNA sola strada — valida (STRICT, parità System.Text.Json) e poi parsa.
+     * Prima si faceva un parse LENIENTE per gli scalari e solo per gli oggetti si passava dal
+     * percorso checked: `JSON.PARSE("x")` (o `{"a":}`) tornava un valore senza errore, mentre
+     * IL/PCode lanciavano. Era LA causa delle ricomparse cicliche di questo bug: ogni fix
+     * toccava uno dei due rami e l'altro restava indietro. */
+    const char* js = (argc >= 1 && args[0].type == 2 && args[0].ref) ? ((gmb_obj_string_t*)args[0].ref)->data : "";
+    char err[256];
+    gmb_val_t rv;
+    (void)vm; (void)func_code;
+    bout->is_num = 0; bout->result_ref = NULL;
+    if (!js) js = "";
+    if (gmb_json_validate(js, err, (int)sizeof err) != 0) {
+        gmb_raise_basic_error(task, 200, err[0] ? err : "Invalid JSON.");
+        return;
+    }
+    rv = gmb_json_parse(js);
+    if (rv.kind == GMB_TYPE_STRING) {
+        gmb_obj_string_t* st = gmb_str_cstr(rv.v_string.data ? rv.v_string.data : "");
+        bout->result_ref = (gmb_obj_t*)st; bout->result_ref_bt = GMB_BT_STRING; return;
+    }
+    if (rv.kind == GMB_TYPE_DOUBLE) { bout->is_num = 1; bout->result = rv.v_double; return; }
+    if (rv.kind == GMB_TYPE_INT) { bout->is_num = 1; bout->result = (double)rv.v_int; return; }
+    if (rv.kind == GMB_TYPE_BOOL) { bout->is_num = 1; bout->result = rv.v_bool ? -1.0 : 0.0; return; }
+    if (rv.kind == GMB_TYPE_NIL) { bout->result_ref = NULL; return; }
+    {   /* OBJECT: la VM vuole i wrapper condivisi (dict/lista), non i box del transpiler. */
+        gmb_val_t full;
+        if (vm_json_full_parse(js, &full) && full.kind == GMB_TYPE_OBJECT) {
+            bout->result_ref = (gmb_obj_t*)full.v_ptr; bout->result_ref_bt = GMB_BT_OBJECT;
         }
+    }
 }
 static void gmb_bf_761(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
@@ -6267,6 +6260,12 @@ static void gmb_bf_761(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             gmb_obj_shared_val_t* out = gmb_shared_dict_new();
             if (out)
             {
+                char _e[256];
+                if (gmb_json_validate(js, _e, (int)sizeof _e) != 0) {
+                    gmb_obj_release((gmb_obj_t*)out);
+                    gmb_raise_basic_error(task, 200, _e[0] ? _e : "Invalid JSON.");
+                    return;
+                }
                 gmb_json_parse_to_dict(js, out->dict);
                 bout->is_num = 0; bout->result_ref = (gmb_obj_t*)out; bout->result_ref_bt = GMB_BT_OBJECT;
             }
