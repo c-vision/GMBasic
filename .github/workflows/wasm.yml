@@ -100,7 +100,7 @@ jobs:
       - name: binaryen (wasm-opt --asyncify per i moduli GPM)
         run: bash tools/sh/binaryen.sh fetch
 
-      - name: terze parti per wasm32-wasi (F8: zlib/zstd/brotli/lz4/bzip2/xz/sqlite3/pcre2)
+      - name: "terze parti per wasm32-wasi (F8: zlib/zstd/brotli/lz4/bzip2/xz/sqlite3/pcre2)"
         run: |
           bash tools/sh/libs_wasm_thirdparty.sh build
           bash tools/sh/libs_wasm_thirdparty.sh status
