@@ -167,6 +167,8 @@ void gmb_val_release(gmb_val_t v);
 gmb_bool_t gmb_val_equals(gmb_val_t a, gmb_val_t b);
 /* Confronto ORDINATO (-1/0/1): stringa se uno dei due è STRINGA, altrimenti numerico. */
 gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b);
+/* 1 se il valore e' NIL (kind), indipendentemente dal tipo statico dell'operando. */
+int gmb_val_is_nil(gmb_val_t v);
 gmb_val_t gmb_make_val_int(gmb_int_t i);
 gmb_val_t gmb_make_val_double(gmb_double_t d);
 /* Numerico con SCALA (cifre decimali): reso con `scale` decimali (PRINT "100.00",

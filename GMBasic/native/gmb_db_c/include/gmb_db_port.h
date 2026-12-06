@@ -346,12 +346,22 @@ typedef struct DbfHeader {
 
 #define DbfHeader_Size 32
 
+/* Flag del campo (byte 18 del descrittore). Visual FoxPro: bit0 = colonna di sistema,
+ * bit1 = ammette NULL, bit2 = binario, bit3 = AUTOINCREMENT (0x0C = binario+autoinc). */
+#define DBF_FIELD_FLAG_SYSTEM      0x01
+#define DBF_FIELD_FLAG_NULLABLE    0x02
+#define DBF_FIELD_FLAG_BINARY      0x04
+#define DBF_FIELD_FLAG_AUTOINC     0x08
+
 typedef struct DbfField {
     char Name[12];
     uint8_t Type;
     uint8_t Length;
     uint8_t DecimalCount;
-    uint32_t Address;
+    uint32_t Address;          /* 1-based, include il byte di delete */
+    uint8_t Flags;             /* VFP: flag del descrittore (0 per i formati classici) */
+    uint32_t AutoIncrementNext;/* VFP: valore successivo (descriptor 19..22) */
+    uint8_t AutoIncrementStep; /* VFP: passo (descriptor 23) */
 } DbfField;
 
 #define DbfField_StructSize 32
@@ -376,6 +386,9 @@ int DbfFile_AppendRawRecordsBatch(DbfFile* self, const uint8_t* rawPayload, int 
 int DbfFile_ReloadHeaderFromDisk(DbfFile* self);
 int DbfFile_FlushPendingHeader(DbfFile* self);
 int DbfFile_RestoreHeader(DbfFile* self, const DbfHeader* header);
+/* VFP AUTOINCREMENT: scrive il prossimo valore (4 byte LE) nel descrittore del campo
+ * (offset 19) e aggiorna la cache in memoria. */
+int DbfFile_WriteFieldAutoIncrement(DbfFile* self, int fieldIndex, uint32_t next, uint8_t step);
 int DbfFile_FlushStream(DbfFile* self, int durable, int flushHeaderFirst);
 int DbfFile_SetDeletedFlag(DbfFile* self, int recNo, int isDeleted);
 int DbfFile_CloneStructure(DbfFile* self, const char* newFilePath);
@@ -1110,6 +1123,9 @@ int DbfEngine_AppendManyRecords(DbfEngine* self, const uint8_t* payloads, int pa
 int DbfEngine_PutCurrentRecord(DbfEngine* self, const uint8_t* payload, int payloadLen);
 int DbfEngine_ReplaceField(DbfEngine* self, int fieldIndex, const char* value);
 int DbfEngine_ReplaceFieldName(DbfEngine* self, const char* fieldName, const char* value);
+/* Visual FoxPro: NULL del campo corrente e getter del bit (1 = NULL). */
+int DbfEngine_SetFieldNull(DbfEngine* self, int fieldIndex, int isNull);
+int DbfEngine_FieldIsNull(DbfEngine* self, int fieldIndex, int* isNull);
 int DbfEngine_GetFieldText(DbfEngine* self, int fieldIndex, char* out, int cap);
 int DbfEngine_GetFieldTextByName(DbfEngine* self, const char* fieldName, char* out, int cap);
 int DbfEngine_BeginTransaction(DbfEngine* self);

@@ -510,12 +510,16 @@ gmb_obj_t* src;
         e = gmb_task_pop(task); src = e.ref;
         if (gmb_db_dbf_fields(gmb_db_current_dbf(), fields, (int)sizeof(fields)) == 0) {
             char** vals = NULL;
+            int* nulls = NULL;
             int nv = 0, i;
-            /* VALORI (non CSV): un memo/stringa lunga non viene troncato ne' spezzato. */
-            if (vm_dict_to_values(vm, src, fields, &vals, &nv) == 0)
-                gmb_db_dbf_append_values(gmb_db_current_dbf(), (const char* const*)vals, nv);
+            /* VALORI (non CSV): un memo/stringa lunga non viene troncato ne' spezzato.
+             * NIL -> NULL VFP (maschera). */
+            if (vm_dict_to_values(vm, src, fields, &vals, &nulls, &nv) == 0)
+                gmb_db_dbf_append_values_null(gmb_db_current_dbf(),
+                                              (const char* const*)vals, nulls, nv);
             for (i = 0; i < nv; i++) free(vals[i]);
             free(vals);
+            free(nulls);
         }
         gmb_obj_release(e.ref);
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
@@ -545,7 +549,16 @@ int i;
             if (v.type == 1) snprintf(valstr, sizeof(valstr), "%g", v.num);
             else vm_entry_str(v, valstr, (int)sizeof(valstr));
             int idx = vm_dbf_field_index(fields, fname);
-            if (idx >= 0) gmb_db_dbf_replace_field(gmb_db_current_dbf(), idx, valstr);
+            {
+                /* NIL = NULL VFP (bit nel bitmap): un valore esplicito lo azzera (motore). */
+                int isNil = (v.type == 0 || (v.type == 2 && !v.ref) || v.basic_type == GMB_BT_NULL);
+                if (idx >= 0) {
+                    if (isNil) {
+                        if (gmb_db_dbf_set_null(gmb_db_current_dbf(), idx, 1) != GMB_DB_OK)
+                            gmb_db_dbf_replace_field(gmb_db_current_dbf(), idx, "");
+                    } else gmb_db_dbf_replace_field(gmb_db_current_dbf(), idx, valstr);
+                }
+            }
             gmb_obj_release(v.ref); gmb_obj_release(fn.ref);
         }
         gmb_obj_release(cnt.ref);
@@ -1995,12 +2008,15 @@ char fields[1024];
                     gmb_val_t item = sv->list->items[k];
                     if (item.kind == GMB_TYPE_OBJECT && item.v_ptr) {
                         char** vals = NULL;
+                        int* nulls = NULL;
                         int nv = 0, i;
-                        if (vm_dict_to_values(vm, (gmb_obj_t*)item.v_ptr, fields, &vals, &nv) == 0
-                            && gmb_db_dbf_append_values(gmb_db_current_dbf(), (const char* const*)vals, nv) == 0)
+                        if (vm_dict_to_values(vm, (gmb_obj_t*)item.v_ptr, fields, &vals, &nulls, &nv) == 0
+                            && gmb_db_dbf_append_values_null(gmb_db_current_dbf(),
+                                                             (const char* const*)vals, nulls, nv) == 0)
                             ins++;
                         for (i = 0; i < nv; i++) free(vals[i]);
                         free(vals);
+                        free(nulls);
                     }
                 }
             }

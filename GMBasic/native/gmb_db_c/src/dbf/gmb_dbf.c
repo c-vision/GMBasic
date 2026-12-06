@@ -42,12 +42,23 @@ static int dbf_parse_fields(const char* defs, DbfField* fields, int* nfields)
     return GMB_DB_OK;
 }
 
+/* Un campo e' NASCOSTO se e' la colonna di sistema VFP _NullFlags (tipo '0', flag 0x01):
+ * non fa parte dello schema visibile ma occupa byte nel record (bitmap dei NULL). */
+static int dbf_field_is_system(const DbfField* f)
+{
+    if (!f) return 0;
+    if (f->Type == '0') return 1;
+    if ((f->Flags & DBF_FIELD_FLAG_SYSTEM)
+        && strcasecmp(f->Name, "_NullFlags") == 0) return 1;
+    return 0;
+}
+
 static void dbf_cache_meta(gmb_handle_t* hh)
 {
     DbfEngine* e = hh->u.dbf.engine;
     const DbfHeader* hdr;
     const DbfField* fields;
-    int n = 0, i;
+    int n = 0, i, visible = 0, nullable = 0;
     unsigned int off = 0;
     if (!e) return;
     hdr = DbfEngine_GetHeader(e);
@@ -56,16 +67,43 @@ static void dbf_cache_meta(gmb_handle_t* hh)
     hh->u.dbf.rec_count = hdr ? hdr->NumberOfRecords : 0;
     hh->u.dbf.header_len = hdr ? hdr->HeaderLength : 0;
     hh->u.dbf.rec_len = hdr ? hdr->RecordLength : 0;
-    hh->u.dbf.field_count = n > GMB_DB_MAX_FIELDS ? GMB_DB_MAX_FIELDS : n;
-    for (i = 0; i < hh->u.dbf.field_count; i++) {
-        memset(&hh->u.dbf.fields[i], 0, sizeof(hh->u.dbf.fields[i]));
-        memcpy(hh->u.dbf.fields[i].name, fields[i].Name, 11);
-        hh->u.dbf.fields[i].type = (char)fields[i].Type;
-        hh->u.dbf.fields[i].length = fields[i].Length;
-        hh->u.dbf.fields[i].decimals = fields[i].DecimalCount;
-        hh->u.dbf.fields[i].offset = off;
+    hh->u.dbf.null_flags_present = 0;
+    hh->u.dbf.null_flags_offset = 0;
+    hh->u.dbf.null_flags_len = 0;
+    hh->u.dbf.nullable_count = 0;
+    for (i = 0; i < n; i++) {
+        unsigned int fieldOff = off;
         off += fields[i].Length;
+        if (dbf_field_is_system(&fields[i])) {
+            /* _NullFlags: bitmap alla fine del record (payload-relative). */
+            hh->u.dbf.null_flags_present = 1;
+            hh->u.dbf.null_flags_offset = (int)fieldOff;
+            hh->u.dbf.null_flags_len = fields[i].Length;
+            continue;
+        }
+        if (visible >= GMB_DB_MAX_FIELDS) continue;
+        {
+            gmb_dbf_field_t* f = &hh->u.dbf.fields[visible];
+            memset(f, 0, sizeof(*f));
+            memcpy(f->name, fields[i].Name, 11);
+            f->type = (char)fields[i].Type;
+            f->length = fields[i].Length;
+            f->decimals = fields[i].DecimalCount;
+            f->offset = fieldOff;
+            f->flags = fields[i].Flags;
+            f->nullable = (fields[i].Flags & DBF_FIELD_FLAG_NULLABLE) ? 1 : 0;
+            f->null_bit = -1;
+            if (f->nullable) {
+                f->null_bit = nullable++;
+                hh->u.dbf.nullable_count++;
+            }
+            f->autoinc_next = fields[i].AutoIncrementNext;
+            f->autoinc_step = fields[i].AutoIncrementStep ? fields[i].AutoIncrementStep : 1;
+            f->engine_index = i;
+            visible++;
+        }
     }
+    hh->u.dbf.field_count = visible;
 }
 
 void gmb_dbf_sync(gmb_handle_t* hh)
@@ -387,6 +425,47 @@ int gmb_db_dbf_field_type(int64_t h, int idx)
     return (int)hh->u.dbf.fields[idx].type;
 }
 
+/* Bit del campo nel bitmap VFP _NullFlags (record grezzo: [0] = delete flag). */
+static int dbf_field_null_bit(gmb_handle_t* hh, int idx)
+{
+    if (!hh || idx < 0 || idx >= hh->u.dbf.field_count) return -1;
+    return hh->u.dbf.fields[idx].nullable ? hh->u.dbf.fields[idx].null_bit : -1;
+}
+
+static int dbf_record_field_is_null(gmb_handle_t* hh, const uint8_t* rec, int idx)
+{
+    int bit = dbf_field_null_bit(hh, idx);
+    int off;
+    if (bit < 0 || !hh->u.dbf.null_flags_present) return 0;
+    off = 1 + hh->u.dbf.null_flags_offset + bit / 8;
+    if (off < 0 || off >= (int)hh->u.dbf.rec_len) return 0;
+    return (rec[off] >> (bit % 8)) & 1;
+}
+
+/* `rec` include il byte di delete (record grezzo letto da DbfFile). */
+static void dbf_record_set_null(gmb_handle_t* hh, uint8_t* rec, int idx, int isNull)
+{
+    int bit = dbf_field_null_bit(hh, idx);
+    int off;
+    if (bit < 0 || !hh->u.dbf.null_flags_present) return;
+    off = 1 + hh->u.dbf.null_flags_offset + bit / 8;
+    if (off < 0 || off >= (int)hh->u.dbf.rec_len) return;
+    if (isNull) rec[off] |= (uint8_t)(1u << (bit % 8));
+    else rec[off] &= (uint8_t)~(1u << (bit % 8));
+}
+
+/* `payload` NON include il byte di delete (buffer di APPEND): offset diretto. */
+static void dbf_payload_set_null(gmb_handle_t* hh, uint8_t* payload, int idx, int isNull)
+{
+    int bit = dbf_field_null_bit(hh, idx);
+    int off;
+    if (bit < 0 || !hh->u.dbf.null_flags_present) return;
+    off = hh->u.dbf.null_flags_offset + bit / 8;
+    if (off < 0 || off >= (int)hh->u.dbf.rec_len - 1) return;
+    if (isNull) payload[off] |= (uint8_t)(1u << (bit % 8));
+    else payload[off] &= (uint8_t)~(1u << (bit % 8));
+}
+
 /* Testo COMPLETO del campo i-esimo su HEAP (niente tetto 4096 sul record ne' 255 sul
  * valore). La capacita' si ricava dal MEMO quando il campo e' M/G (il contenuto vive nel
  * .dbt/.fpt), altrimenti dalla lunghezza dichiarata del campo (i formattatori di
@@ -412,6 +491,15 @@ static char* dbf_field_text_alloc(gmb_handle_t* hh, int idx)
         return NULL;
     }
     f = &hh->u.dbf.fields[idx];
+    /* VFP NULL: il valore e' assente; la proiezione testuale e' vuota (la lettura
+     * tipizzata restituisce NIL, vedi gmb_db_dbf_field_val_name). */
+    if (dbf_record_field_is_null(hh, rec, idx)) {
+        out = (char*)malloc(1);
+        if (!out) { free(rec); return NULL; }
+        out[0] = 0;
+        free(rec);
+        return out;
+    }
     memo = DbfEngine_get_MemoFile(hh->u.dbf.engine);
     if ((f->type == 'M' || f->type == 'G') && memo && !MemoFile_IsNull(memo)) {
         int mi = DbfFieldParser_ParseMemoIndex(rec + 1 + f->offset, (int)f->length);
@@ -464,6 +552,61 @@ int gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap)
 char* gmb_db_dbf_get_field_alloc(int64_t h, int idx)
 {
     return dbf_field_text_alloc(gmb_db_get(h, GMB_H_DBF), idx);
+}
+
+/* VFP: 1 = campo NULL nel record corrente, 0 = non nullo / non nullable. */
+int gmb_db_dbf_field_is_null(int64_t h, int idx)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    int isNull = 0;
+    if (!hh || !hh->u.dbf.engine || idx < 0 || idx >= hh->u.dbf.field_count) return 0;
+    if (DbfEngine_FieldIsNull(hh->u.dbf.engine, hh->u.dbf.fields[idx].engine_index, &isNull) != GMB_DB_OK)
+        return 0;
+    return isNull ? 1 : 0;
+}
+
+/* VFP: imposta/azzera il NULL del campo corrente (1 = NULL). */
+int gmb_db_dbf_set_null(int64_t h, int idx, int isNull)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine || idx < 0 || idx >= hh->u.dbf.field_count) return GMB_DB_ERR;
+    if (DbfEngine_SetFieldNull(hh->u.dbf.engine, hh->u.dbf.fields[idx].engine_index, isNull ? 1 : 0) != GMB_DB_OK)
+        return GMB_DB_ERR;
+    gmb_dbf_sync(hh);
+    return GMB_DB_OK;
+}
+
+/* Come gmb_db_dbf_set_null ma per NOME (anche nomi >10: il nome su disco e' troncato). */
+int gmb_db_dbf_set_null_by_name(int64_t h, const char* name, int isNull)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char tr[12];
+    int i;
+    size_t nl;
+    if (!hh || !hh->u.dbf.engine || !name) return GMB_DB_ERR;
+    nl = strlen(name);
+    if (nl > 10) nl = 10;
+    memcpy(tr, name, nl);
+    tr[nl] = 0;
+    for (i = 0; i < hh->u.dbf.field_count; i++) {
+        if (strcasecmp(hh->u.dbf.fields[i].name, tr) == 0) {
+            if (DbfEngine_SetFieldNull(hh->u.dbf.engine, hh->u.dbf.fields[i].engine_index,
+                                       isNull ? 1 : 0) != GMB_DB_OK)
+                return GMB_DB_ERR;
+            gmb_dbf_sync(hh);
+            return GMB_DB_OK;
+        }
+    }
+    return GMB_DB_ERR;
+}
+
+/* REPLACE <campo> WITH NIL su una tabella SENZA bitmap VFP: si mantiene il comportamento
+ * storico (campo vuoto) invece di lasciare il valore invariato. */
+int gmb_db_dbf_set_null_or_empty(int64_t h, const char* name, int isNull)
+{
+    if (gmb_db_dbf_set_null_by_name(h, name, isNull) == GMB_DB_OK) return GMB_DB_OK;
+    if (!isNull) return GMB_DB_ERR;
+    return gmb_db_dbf_replace_field_name(h, name, "");
 }
 
 void gmb_db_free(void* p)
@@ -553,16 +696,33 @@ static void dbf_free_cells(char** cells, int n)
 }
 
 /* Riempe `rec` (payload) dai VALORI TESTUALI nell'ORDINE dello schema. Unico punto di
- * scrittura per APPEND/APPEND MANY, sia da array che da CSV. */
-static int dbf_build_record_texts(gmb_handle_t* hh, const char* const* vals, int nv,
-                                  unsigned char* rec)
+ * scrittura per APPEND/APPEND MANY, sia da array che da CSV. `nulls[i] != 0` scrive il
+ * campo come NULL VFP (bit nel bitmap _NullFlags); con nulls == NULL nessun NULL. */
+static int dbf_build_record_texts(gmb_handle_t* hh, const char* const* vals, const int* nulls,
+                                  int nv, unsigned char* rec)
 {
     int i, payload = (int)hh->u.dbf.rec_len - 1;
-    memset(rec, ' ', (size_t)payload);
-    for (i = 0; i < hh->u.dbf.field_count; i++)
-        dbf_write_field_bytes(rec + hh->u.dbf.fields[i].offset, &hh->u.dbf.fields[i],
-                              (vals && i < nv && vals[i]) ? vals[i] : "",
-                              DbfEngine_get_MemoFile(hh->u.dbf.engine));
+    /* Zero (non spazi): il campo di sistema _NullFlags deve partire a 0 (nessun NULL). */
+    memset(rec, 0, (size_t)payload);
+    for (i = 0; i < hh->u.dbf.field_count; i++) {
+        int isNull = nulls && i < nv && nulls[i] && hh->u.dbf.fields[i].nullable;
+        if (isNull) {
+            DbfField df;
+            memset(&df, 0, sizeof(df));
+            snprintf(df.Name, sizeof(df.Name), "%s", hh->u.dbf.fields[i].name);
+            df.Type = (uint8_t)hh->u.dbf.fields[i].type;
+            df.Length = hh->u.dbf.fields[i].length;
+            df.DecimalCount = hh->u.dbf.fields[i].decimals;
+            DbfFieldWriter_WriteBlank(rec + hh->u.dbf.fields[i].offset,
+                                      (int)hh->u.dbf.fields[i].length, &df,
+                                      DbfEngine_get_MemoFile(hh->u.dbf.engine));
+            dbf_payload_set_null(hh, rec, i, 1);
+        } else {
+            dbf_write_field_bytes(rec + hh->u.dbf.fields[i].offset, &hh->u.dbf.fields[i],
+                                  (vals && i < nv && vals[i]) ? vals[i] : "",
+                                  DbfEngine_get_MemoFile(hh->u.dbf.engine));
+        }
+    }
     return payload;
 }
 
@@ -570,7 +730,7 @@ static int dbf_build_record(gmb_handle_t* hh, const char* values_csv, unsigned c
 {
     char** cells = NULL;
     int n = dbf_split_csv_dyn(values_csv, &cells);
-    int payload = dbf_build_record_texts(hh, (const char* const*)cells, n, rec);
+    int payload = dbf_build_record_texts(hh, (const char* const*)cells, NULL, n, rec);
     dbf_free_cells(cells, n);
     return payload;
 }
@@ -606,7 +766,7 @@ int gmb_db_dbf_append_values(int64_t h, const char* const* values, int n)
     if (!hh || !hh->u.dbf.engine || hh->u.dbf.rec_len == 0) return GMB_DB_ERR;
     rec = (unsigned char*)malloc(hh->u.dbf.rec_len);
     if (!rec) return GMB_DB_ERR;
-    payload = dbf_build_record_texts(hh, values, n, rec);
+    payload = dbf_build_record_texts(hh, values, NULL, n, rec);
     rc = DbfEngine_AppendRecord(hh->u.dbf.engine, rec, payload);
     free(rec);
     if (rc != GMB_DB_OK) return GMB_DB_ERR;
@@ -614,6 +774,52 @@ int gmb_db_dbf_append_values(int64_t h, const char* const* values, int n)
     if (hh->u.dbf.rec_count > 0) gmb_db_dbf_go(h, (int)hh->u.dbf.rec_count);
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
+}
+
+/* Come gmb_db_dbf_append_values, con maschera NULL (VFP): nulls[i] != 0 = campo NULL. */
+int gmb_db_dbf_append_values_null(int64_t h, const char* const* values, const int* nulls, int n)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    unsigned char* rec;
+    int payload, rc;
+    if (!hh || !hh->u.dbf.engine || hh->u.dbf.rec_len == 0) return GMB_DB_ERR;
+    rec = (unsigned char*)malloc(hh->u.dbf.rec_len);
+    if (!rec) return GMB_DB_ERR;
+    payload = dbf_build_record_texts(hh, values, nulls, n, rec);
+    rc = DbfEngine_AppendRecord(hh->u.dbf.engine, rec, payload);
+    free(rec);
+    if (rc != GMB_DB_OK) return GMB_DB_ERR;
+    dbf_cache_meta(hh);
+    if (hh->u.dbf.rec_count > 0) gmb_db_dbf_go(h, (int)hh->u.dbf.rec_count);
+    gmb_dbf_sync(hh);
+    return GMB_DB_OK;
+}
+
+/* APPEND MANY con maschera NULL piatta (nrows x nfields). */
+int gmb_db_dbf_append_many_values_null(int64_t h, const char* const* values, const int* nulls,
+                                       int nrows, int nfields)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    unsigned char* payloads;
+    int i, payload;
+    if (!hh || !hh->u.dbf.engine || !values || nrows <= 0 || nfields <= 0) return 0;
+    if (hh->u.dbf.rec_len == 0) return 0;
+    payload = (int)hh->u.dbf.rec_len - 1;
+    payloads = (unsigned char*)malloc((size_t)payload * (size_t)nrows);
+    if (!payloads) return 0;
+    for (i = 0; i < nrows; i++)
+        dbf_build_record_texts(hh, values + (i * nfields),
+                               nulls ? nulls + (i * nfields) : NULL, nfields,
+                               payloads + (size_t)i * (size_t)payload);
+    if (DbfEngine_AppendManyRecords(hh->u.dbf.engine, payloads, payload, nrows) != GMB_DB_OK) {
+        free(payloads);
+        return 0;
+    }
+    free(payloads);
+    dbf_cache_meta(hh);
+    if (hh->u.dbf.rec_count > 0) gmb_db_dbf_go(h, (int)hh->u.dbf.rec_count);
+    gmb_dbf_sync(hh);
+    return nrows;
 }
 
 /* APPEND MANY da valori piatti (nrows x nfields) nello ordine dello schema. */
@@ -628,7 +834,7 @@ int gmb_db_dbf_append_many_values(int64_t h, const char* const* values, int nrow
     payloads = (unsigned char*)malloc((size_t)payload * (size_t)nrows);
     if (!payloads) return 0;
     for (i = 0; i < nrows; i++)
-        dbf_build_record_texts(hh, values + (i * nfields), nfields,
+        dbf_build_record_texts(hh, values + (i * nfields), NULL, nfields,
                                payloads + (size_t)i * (size_t)payload);
     if (DbfEngine_AppendManyRecords(hh->u.dbf.engine, payloads, payload, nrows) != GMB_DB_OK) {
         free(payloads);
@@ -647,19 +853,28 @@ int gmb_db_dbf_append_boxed(int64_t h, const gmb_val_t* vals, int n)
 {
     gmb_string_t* strs;
     const char** texts;
+    int* nulls;
     int i, rc;
     if (!vals || n <= 0) return 0;
     strs = (gmb_string_t*)calloc((size_t)n, sizeof(*strs));
     texts = (const char**)calloc((size_t)n, sizeof(*texts));
-    if (!strs || !texts) { free(strs); free(texts); return GMB_DB_ERR; }
+    nulls = (int*)calloc((size_t)n, sizeof(int));
+    if (!strs || !texts || !nulls) { free(strs); free(texts); free(nulls); return GMB_DB_ERR; }
     for (i = 0; i < n; i++) {
-        strs[i] = gmb_val_to_string_or_empty(vals[i]);
-        texts[i] = (strs[i].data && strs[i].data[0]) ? strs[i].data : "";
+        if (vals[i].kind == GMB_TYPE_NIL) {
+            nulls[i] = 1;
+            texts[i] = "";
+            strs[i] = gmb_string_alloc("");
+        } else {
+            strs[i] = gmb_val_to_string_or_empty(vals[i]);
+            texts[i] = (strs[i].data && strs[i].data[0]) ? strs[i].data : "";
+        }
     }
-    rc = gmb_db_dbf_append_values(h, texts, n);
+    rc = gmb_db_dbf_append_values_null(h, texts, nulls, n);
     for (i = 0; i < n; i++) gmb_string_free(&strs[i]);
     free(strs);
     free(texts);
+    free(nulls);
     return rc;
 }
 
@@ -904,6 +1119,18 @@ gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name)
     idx = dbf_field_index_public(hh, name);
     if (idx < 0) return gmb_make_val_double(0);
     ty = (int)hh->u.dbf.fields[idx].type;
+    /* VFP NULL: la lettura TIPIZZATA restituisce NIL (PRINT vuoto, TYPENAME "NIL"),
+     * come una variabile NIL del linguaggio; la proiezione testuale resta vuota. */
+    if (dbf_field_null_bit(hh, idx) >= 0) {
+        int isNull = 0;
+        if (DbfEngine_FieldIsNull(hh->u.dbf.engine, hh->u.dbf.fields[idx].engine_index, &isNull) == GMB_DB_OK
+            && isNull) {
+            gmb_val_t nilv;
+            memset(&nilv, 0, sizeof(nilv));
+            nilv.kind = GMB_TYPE_NIL;
+            return nilv;
+        }
+    }
     /* Dinamico: un MEMO/stringa lunga non deve essere troncato a 4095. */
     buf = dbf_field_text_alloc(hh, idx);
     if (!buf) return gmb_make_val_string("");

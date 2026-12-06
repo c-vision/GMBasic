@@ -600,6 +600,12 @@ int DbfField_ReadAll(FILE* reader, DbfField** outFields, int* outCount)
         f.Address = (uint32_t)buffer[12] | ((uint32_t)buffer[13] << 8) | ((uint32_t)buffer[14] << 16) | ((uint32_t)buffer[15] << 24);
         f.Length = buffer[16];
         f.DecimalCount = buffer[17];
+        /* Visual FoxPro: flag del campo, next/step dell'autoincrement. Per i formati
+         * classici questi byte sono riservati e valgono 0 (nessun effetto). */
+        f.Flags = buffer[18];
+        f.AutoIncrementNext = (uint32_t)buffer[19] | ((uint32_t)buffer[20] << 8)
+                            | ((uint32_t)buffer[21] << 16) | ((uint32_t)buffer[22] << 24);
+        f.AutoIncrementStep = buffer[23];
         if (n >= cap) {
             cap = cap ? cap * 2 : 8;
             fields = (DbfField*)realloc(fields, (size_t)cap * sizeof(DbfField));
