@@ -1772,15 +1772,29 @@ static int vm_expr_dbf_record_get(const char* name, gmb_val_t* out)
         *out = gmb_make_val_string(buf);
         return 0;
     }
-    if (gmb_db_dbf_get_field(gmb_db_current_dbf(), idx, buf, (int)sizeof(buf)) != 0) return -1;
-    /* N/F/Y: CURRENCY (numerico + scala del campo) → PRINT "100.00", CSTR " 100.00", aritmetica
-     * numerica. Prima una DOUBLE: perdeva i decimali nella resa ("100"). Il campo Y (Currency,
-     * 8 byte) cadeva sul ramo STRINGA → VALTYPE/TYPENAME "C"/"STRING", STR$ 0, confronti
-     * non numerici (mentre IL/PCode lo leggevano come currency). */
-    if (t == 'N' || t == 'F' || t == 'Y') { *out = gmb_make_val_currency(strtod(buf, NULL), vm_dbf_scale(buf)); return 0; }
-    if (t == 'L') { *out = gmb_make_val_bool(buf[0] == 'T' || buf[0] == 't' || buf[0] == 'Y' || buf[0] == 'y' || buf[0] == '1'); return 0; }
-    *out = gmb_make_val_string(buf[0] ? buf : "");
-    return 0;
+    {
+        /* Dinamico: un MEMO/stringa lunga non deve essere troncato dal buffer locale. */
+        char* dyn = gmb_db_dbf_get_field_alloc(gmb_db_current_dbf(), idx);
+        if (!dyn) return -1;
+        /* N/F/Y: CURRENCY (numerico + scala del campo) → PRINT "100.00", CSTR " 100.00", aritmetica
+         * numerica. Prima una DOUBLE: perdeva i decimali nella resa ("100"). Il campo Y (Currency,
+         * 8 byte) cadeva sul ramo STRINGA → VALTYPE/TYPENAME "C"/"STRING", STR$ 0, confronti
+         * non numerici (mentre IL/PCode lo leggevano come currency). */
+        if (t == 'N' || t == 'F' || t == 'Y') {
+            *out = gmb_make_val_currency(strtod(dyn, NULL), vm_dbf_scale(dyn));
+            free(dyn);
+            return 0;
+        }
+        if (t == 'L') {
+            int bv = dyn[0] == 'T' || dyn[0] == 't' || dyn[0] == 'Y' || dyn[0] == 'y' || dyn[0] == '1';
+            free(dyn);
+            *out = gmb_make_val_bool(bv);
+            return 0;
+        }
+        *out = gmb_make_val_string(dyn[0] ? dyn : "");
+        free(dyn);
+        return 0;
+    }
 
 #endif
 }
@@ -5042,6 +5056,63 @@ int vm_dict_to_csv(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char* out, 
     return 0;
 }
 
+/* Come vm_dict_to_csv ma restituisce i VALORI gia' scomposti (array di stringhe malloc'd)
+ * nell'ordine dello schema: nessun limite di 1024 byte per cella e nessun quoting CSV.
+ * Usato da DBF APPEND RECORD / APPENDMANY -> gmb_db_dbf_append_values: i MEMO lunghi e le
+ * stringhe con virgole/apici arrivano interi. Liberare le celle e l'array con free. */
+int vm_dict_to_values(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char*** out, int* outn)
+{
+    gmb_dict_t* d;
+    int fidx = 0, n = 0, cap = 16;
+    char** vals;
+    if (out) *out = NULL;
+    if (outn) *outn = 0;
+    if (!ref || ref->kind != GMB_OBJ_DICT || !fields || !out || !outn) return -1;
+    d = ((gmb_obj_shared_val_t*)ref)->dict;
+    if (!d) return -1;
+    vals = (char**)malloc((size_t)cap * sizeof(char*));
+    if (!vals) return -1;
+    while (*fields) {
+        char fname[64]; int fi = 0;
+        char* cell;
+        while (*fields && *fields != ',' && fi < 63) fname[fi++] = *fields++;
+        fname[fi] = 0;
+        if (*fields == ',') fields++;
+        {
+            char mkey[32];
+            int slot = vm_isam_sid_slot(vm, gmb_db_current_isam());
+            int sid = (slot >= 0 && fidx < vm->vm_isam_sid_count[slot]) ? vm->vm_isam_sids[slot][fidx] : -1;
+            gmb_val_t v;
+            if (sid >= 0) snprintf(mkey, sizeof(mkey), "__m%d", sid);
+            else snprintf(mkey, sizeof(mkey), "__m%d", fidx);
+            v = vm_dict_get_ci(d, mkey);
+            if (v.kind == GMB_TYPE_NIL) v = vm_dict_get_ci(d, fname);
+            if (v.kind == GMB_TYPE_STRING) {
+                const char* sp = v.v_string.data ? v.v_string.data : "";
+                size_t sl = v.v_string.length;
+                cell = (char*)malloc(sl + 1);
+                if (cell) { if (sl) memcpy(cell, sp, sl); cell[sl] = 0; }
+            } else {
+                char tmp[256];
+                vm_val_csv(v, tmp, (int)sizeof(tmp));
+                cell = (char*)malloc(strlen(tmp) + 1);
+                if (cell) memcpy(cell, tmp, strlen(tmp) + 1);
+            }
+        }
+        if (!cell) break;
+        if (n == cap) {
+            char** nv = (char**)realloc(vals, (size_t)(cap * 2) * sizeof(char*));
+            if (!nv) { free(cell); break; }
+            vals = nv; cap *= 2;
+        }
+        vals[n++] = cell;
+        fidx++;
+    }
+    *out = vals;
+    *outn = n;
+    return 0;
+}
+
 /* Nome campo -> indice (DBF): risolve il nome (troncato/maiuscole, come il C#). */
 int vm_dbf_field_index(const char* fieldsCsv, const char* name)
 {
@@ -5491,7 +5562,14 @@ static void vm_sys_path_default(gmb_vm_t* vm, gmb_task_t* task, int code, int ar
     if (pe.type == 2 && pe.ref) gmb_obj_release(pe.ref);
     /* SET DEFAULT = 143, SET PATH = 144 (enum SysCall C#); il vecchio 133 (oggi
      * DBF_COPY_TO) faceva settare il PATH come DEFAULT. */
-    if (code == 144 || code == 133) gmb_path_set_default(pb);
+    if (code == 144 || code == 133)
+    {
+        gmb_path_set_default(pb);
+        /* Anche il MOTORE DBF deve conoscere la DEFAULT dir: risolve i path RELATIVI degli
+         * INDICI (INDEX ON ... TO nome.ntx / USE ... INDEX nome.ntx). Prima restavano nella
+         * CWD del processo, ignorando DBF SET DEFAULT (la gamba VM/C divergenza da C99). */
+        gmb_db_dbf_set_default_path(pb);
+    }
     else gmb_path_set_search(pb);
     push_num_entry(task, 0.0, GMB_BT_NUMBER);
 }

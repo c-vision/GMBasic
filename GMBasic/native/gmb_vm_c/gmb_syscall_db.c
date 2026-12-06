@@ -505,13 +505,17 @@ double d;
 static int gmb_sys_GMB_SYS_DBF_APPEND_RECORD(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 char fields[1024];
-char csv[16384];
 gmb_stack_entry_t e;
 gmb_obj_t* src;
         e = gmb_task_pop(task); src = e.ref;
-        if (gmb_db_dbf_fields(gmb_db_current_dbf(), fields, (int)sizeof(fields)) == 0
-            && vm_dict_to_csv(vm, src, fields, csv, (int)sizeof(csv)) == 0) {
-            gmb_db_dbf_append(gmb_db_current_dbf(), csv);
+        if (gmb_db_dbf_fields(gmb_db_current_dbf(), fields, (int)sizeof(fields)) == 0) {
+            char** vals = NULL;
+            int nv = 0, i;
+            /* VALORI (non CSV): un memo/stringa lunga non viene troncato ne' spezzato. */
+            if (vm_dict_to_values(vm, src, fields, &vals, &nv) == 0)
+                gmb_db_dbf_append_values(gmb_db_current_dbf(), (const char* const*)vals, nv);
+            for (i = 0; i < nv; i++) free(vals[i]);
+            free(vals);
         }
         gmb_obj_release(e.ref);
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
@@ -1980,7 +1984,6 @@ int rc;
 static int gmb_sys_GMB_SYS_DBF_APPENDMANY(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 char fields[1024];
-char csv[16384];
 {
         gmb_stack_entry_t be = gmb_task_pop(task); /* batch */
         gmb_stack_entry_t ae = gmb_task_pop(task); /* alias */
@@ -1990,10 +1993,15 @@ char csv[16384];
             if (sv->list && gmb_db_dbf_fields(gmb_db_current_dbf(), fields, (int)sizeof(fields)) == 0) {
                 for (size_t k = 0; k < sv->list->count; k++) {
                     gmb_val_t item = sv->list->items[k];
-                    if (item.kind == GMB_TYPE_OBJECT && item.v_ptr
-                        && vm_dict_to_csv(vm, (gmb_obj_t*)item.v_ptr, fields, csv, (int)sizeof(csv)) == 0
-                        && gmb_db_dbf_append(gmb_db_current_dbf(), csv) == 0)
-                        ins++;
+                    if (item.kind == GMB_TYPE_OBJECT && item.v_ptr) {
+                        char** vals = NULL;
+                        int nv = 0, i;
+                        if (vm_dict_to_values(vm, (gmb_obj_t*)item.v_ptr, fields, &vals, &nv) == 0
+                            && gmb_db_dbf_append_values(gmb_db_current_dbf(), (const char* const*)vals, nv) == 0)
+                            ins++;
+                        for (i = 0; i < nv; i++) free(vals[i]);
+                        free(vals);
+                    }
                 }
             }
         }

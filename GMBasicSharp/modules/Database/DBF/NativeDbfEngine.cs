@@ -149,11 +149,13 @@ public sealed class NativeDbfEngine : IDisposable
 
     // ── Scrittura ────────────────────────────────────────────────────────────
 
-    /// <summary>Append di un record (valori nome→oggetto, serializzati nello ORDINE del file).</summary>
+    /// <summary>Append di un record (valori nome→oggetto, nell'ORDINE del file). Passa i
+    /// VALORI (non un CSV): un MEMO con virgole/apici o una stringa lunga non viene spezzato
+    /// ne' troncato.</summary>
     public void AppendRecord(IReadOnlyDictionary<string, object?> values)
     {
         EnsureOpen();
-        Check(NativeDbf.Append(_h, BuildCsv(values)), "APPEND");
+        Check(NativeDbf.AppendValues(_h, BuildValues(values)), "APPEND");
         _foundOverride = false;
     }
 
@@ -163,9 +165,10 @@ public sealed class NativeDbfEngine : IDisposable
     {
         EnsureOpen();
         if (records.Count == 0) return 0;
-        var csv = new string[records.Count];
-        for (var i = 0; i < records.Count; i++) csv[i] = BuildCsv(records[i]);
-        var n = NativeDbf.AppendManyCsv(_h, csv);
+        var names = FieldNames();
+        var rows = new string[records.Count][];
+        for (var i = 0; i < records.Count; i++) rows[i] = BuildValues(records[i], names);
+        var n = NativeDbf.AppendManyValues(_h, rows, names.Length);
         _foundOverride = false;
         return n;
     }
@@ -375,9 +378,11 @@ public sealed class NativeDbfEngine : IDisposable
 
     // ── Marshalling valori ↔ testo (canone del motore C) ─────────────────────
 
-    private string BuildCsv(IReadOnlyDictionary<string, object?> values)
+    private string[] BuildValues(IReadOnlyDictionary<string, object?> values)
+        => BuildValues(values, FieldNames());
+
+    private static string[] BuildValues(IReadOnlyDictionary<string, object?> values, string[] names)
     {
-        var names = FieldNames();
         var parts = new string[names.Length];
         for (var i = 0; i < names.Length; i++)
         {
@@ -387,7 +392,7 @@ public sealed class NativeDbfEngine : IDisposable
                 if (string.Equals(kv.Key, names[i], StringComparison.OrdinalIgnoreCase)) { v = kv.Value; break; }
             parts[i] = ToText(v);
         }
-        return string.Join(",", parts);
+        return parts;
     }
 
     /// <summary>Valore → testo come lo scrive `vm_dict_to_csv` sul VM/C: data ISO

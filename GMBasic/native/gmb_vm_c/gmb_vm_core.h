@@ -189,6 +189,8 @@ void push_nil(gmb_task_t* t);
 void gmb_task_defer_release(gmb_task_t* t, gmb_obj_t* o);
 void push_val_entry(gmb_task_t* t, gmb_val_t v);
 int vm_dict_to_csv(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char* out, int cap);
+/* Valori scomposti (malloc) nell'ordine dello schema: niente tetti di cella ne' quoting. */
+int vm_dict_to_values(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char*** out, int* outn);
 int vm_dbf_field_index(const char* fieldsCsv, const char* name);
 gmb_val_t vm_dict_get_ci(const gmb_dict_t* d, const char* key);
 void vm_val_csv(gmb_val_t v, char* out, int cap);

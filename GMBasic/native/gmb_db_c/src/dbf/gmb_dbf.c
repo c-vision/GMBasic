@@ -894,7 +894,8 @@ gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     int idx, ty;
-    char buf[4096];
+    char* buf;
+    gmb_val_t result;
     if (!hh || !name) return gmb_make_val_double(0);
     /* Nessun record corrente (BOF/EOF): il campo non ha valore → stringa vuota.
      * Prima restituiva 0 e `PRINT … ; Importo` stampava " 0" su c99/c99n mentre
@@ -903,11 +904,15 @@ gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name)
     idx = dbf_field_index_public(hh, name);
     if (idx < 0) return gmb_make_val_double(0);
     ty = (int)hh->u.dbf.fields[idx].type;
-    buf[0] = 0;
-    (void)gmb_db_dbf_get_field(h, idx, buf, (int)sizeof(buf));
-    if (ty == 'L')
-        return gmb_make_val_bool((buf[0] == 'T' || buf[0] == 't' || buf[0] == 'Y'
-                                  || buf[0] == 'y' || buf[0] == '1') ? -1 : 0);
+    /* Dinamico: un MEMO/stringa lunga non deve essere troncato a 4095. */
+    buf = dbf_field_text_alloc(hh, idx);
+    if (!buf) return gmb_make_val_string("");
+    if (ty == 'L') {
+        result = gmb_make_val_bool((buf[0] == 'T' || buf[0] == 't' || buf[0] == 'Y'
+                                    || buf[0] == 'y' || buf[0] == '1') ? -1 : 0);
+        free(buf);
+        return result;
+    }
     /* DATE ('D') = "YYYYMMDD" su disco → OADate in un kind DATETIME, come il motore gestito
      * (`DbfFieldParser.ParseDate` → DateTime). Prima tornava la STRINGA "20261205": su VM/C
      * `DBF GET` su un campo DATE dava testo (PRINT vuoto, STR 0) contro "05/12/2026 00:00:00"
@@ -916,17 +921,24 @@ gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name)
         int y = (buf[0] - '0') * 1000 + (buf[1] - '0') * 100 + (buf[2] - '0') * 10 + (buf[3] - '0');
         int m = (buf[4] - '0') * 10 + (buf[5] - '0');
         int d = (buf[6] - '0') * 10 + (buf[7] - '0');
-        if (m >= 1 && m <= 12 && d >= 1 && d <= 31)
-            return gmb_make_val_datetime(gmb_dt_dateserial(y, m, d));
+        if (m >= 1 && m <= 12 && d >= 1 && d <= 31) {
+            result = gmb_make_val_datetime(gmb_dt_dateserial(y, m, d));
+            free(buf);
+            return result;
+        }
     }
     if (ty == 'N' || ty == 'F' || ty == 'Y')
     {
         const char* p = strchr(buf, '.');
         int sc = 0;
         if (p) for (p++; *p >= '0' && *p <= '9'; p++) sc++;
-        return gmb_make_val_currency(atof(buf), sc);
+        result = gmb_make_val_currency(atof(buf), sc);
+        free(buf);
+        return result;
     }
-    return gmb_make_val_string(buf);
+    result = gmb_make_val_string(buf);
+    free(buf);
+    return result;
 }
 
 /* DBF GET <variabile UDT>: campi del record corrente dentro l'istanza (vedi gmb_db.h).

@@ -3273,6 +3273,10 @@ internal sealed partial class PCodeProcessor
                 var isUnsafe = PopNum(task) != 0;
                 var locking = (int)PopNum(task);
                 var fileName = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                /* Path RELATIVO -> DEFAULT dir (SET DEFAULT) o cartella programma: il ramo
+                 * statement non lo risolveva (solo quello espressione), quindi `DBF USE
+                 * "rel.dbf"` falliva quando la CWD non era la DEFAULT dir. */
+                fileName = Basic.IlBackend.IlRuntime.ResolveDbPath(fileName);
                 try
                 {
                     /* `USE ... AS Tipo` con file assente: CREA il file dalla struttura del TYPE

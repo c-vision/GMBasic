@@ -4599,6 +4599,10 @@ public static partial class IlRuntime
     public static void DbfSetDefaultPath(string path)
     {
         _dbfDefaultPath = ResolveProgramRelative(path);
+        /* Anche il MOTORE C deve conoscere la DEFAULT dir: risolve i path RELATIVI degli
+         * INDICI (INDEX ON ... TO nome.ntx, USE ... INDEX nome.ntx). Prima li creava/apriva
+         * nella CWD del processo, ignorando DBF SET DEFAULT. */
+        Basic.DBF.NativeDbf.SetDefaultPath(_dbfDefaultPath ?? "");
     }
     /// <summary>SET PATH TO: lista aggiuntiva di ricerca (dopo la DEFAULT), separatori ';' o ','.</summary>
     public static void DbfSetSearchPath(string path) { SetSearchPaths(path); }

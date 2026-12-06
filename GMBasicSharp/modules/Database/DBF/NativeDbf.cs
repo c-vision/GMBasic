@@ -117,6 +117,14 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_get_field", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CGetField(long h, int idx, byte[] buf, int cap);
 
+    // Varianti DINAMICHE: restituiscono un buffer malloc'd (va liberato con gmb_db_free).
+    // Servono per i MEMO/stringhe lunghe: un buffer fisso tronca il valore.
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_get_field_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr CGetFieldAlloc(long h, int idx);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void CFree(IntPtr p);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_get_field_name", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CGetFieldName(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
                                             byte[] buf, int cap);
@@ -133,6 +141,14 @@ internal static class NativeDbf
 
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_many_csv", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CAppendManyCsv(long h, IntPtr[] records, int n);
+
+    // APPEND da VALORI (non CSV): nessun tetto per cella e nessun problema di virgole/apici
+    // nei MEMO. values = valori nell'ORDINE dello schema.
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_values", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendValues(long h, IntPtr[] values, int n);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_many_values", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendManyValues(long h, IntPtr[] values, int nrows, int nfields);
 
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_blank", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CAppendBlank(long h);
@@ -221,6 +237,11 @@ internal static class NativeDbf
                                       [MarshalAs(UnmanagedType.LPUTF8Str)] string searchVal,
                                       [MarshalAs(UnmanagedType.LPUTF8Str)] string searchField,
                                       byte[] buf, int cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_lookup_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr CLookupAlloc(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string retField,
+                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string searchVal,
+                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string searchField);
 
     // ========================================================================
     // Operazioni su file (COPY/SORT/TOTAL/APPEND FROM)
@@ -342,16 +363,29 @@ internal static class NativeDbf
         return CFieldsCsv(h, buf, buf.Length) == 0 ? ReadUtf8(buf) : "";
     }
 
-    internal static string Field(long h, int idx)
-    {
-        var buf = new byte[8192];
-        return CGetField(h, idx, buf, buf.Length) == 0 ? ReadUtf8(buf) : "";
-    }
+    internal static string Field(long h, int idx) => TakeAlloc(CGetFieldAlloc(h, idx));
 
     internal static string FieldByName(long h, string name)
     {
-        var buf = new byte[8192];
-        return CGetFieldName(h, name, buf, buf.Length) == 0 ? ReadUtf8(buf) : "";
+        // La variante alloc non ha un "by name": si risolve l'indice dallo schema e si legge
+        // il campo dinamicamente (stessa semantica case-insensitive del motore C).
+        var count = CFieldCount(h);
+        var buf = new byte[128];
+        for (var i = 0; i < count; i++)
+        {
+            if (CFieldName(h, i, buf, buf.Length) == 0 &&
+                string.Equals(ReadUtf8(buf), name, StringComparison.OrdinalIgnoreCase))
+                return Field(h, i);
+        }
+        return "";
+    }
+
+    /// <summary>Copia una stringa UTF-8 restituita su heap dal motore C e libera il buffer.</summary>
+    private static string TakeAlloc(IntPtr p)
+    {
+        if (p == IntPtr.Zero) return "";
+        try { return Marshal.PtrToStringUTF8(p) ?? ""; }
+        finally { CFree(p); }
     }
 
     internal static string? FilterText(long h)
@@ -361,10 +395,7 @@ internal static class NativeDbf
     }
 
     internal static string Lookup(long h, string retField, string searchVal, string searchField)
-    {
-        var buf = new byte[8192];
-        return CLookup(h, retField, searchVal, searchField, buf, buf.Length) == 0 ? ReadUtf8(buf) : "";
-    }
+        => TakeAlloc(CLookupAlloc(h, retField, searchVal, searchField));
 
     internal static string ValidateMessage(long h)
     {
@@ -387,6 +418,42 @@ internal static class NativeDbf
     internal static int SetDeleted(long h, int on) => CSetDeleted(h, on);
     internal static int SetExact(long h, int on) => CSetExact(h, on);
     internal static int Append(long h, string csv) => CAppend(h, csv);
+
+    /// <summary>APPEND di un record da valori testuali nell'ORDINE dello schema (nessun CSV:
+    /// i MEMO con virgole/apici e le stringhe lunghe arrivano interi).</summary>
+    internal static int AppendValues(long h, string[] values)
+    {
+        var ptrs = ToUtf8Array(values);
+        try { return CAppendValues(h, ptrs, values.Length); }
+        finally { FreeUtf8Array(ptrs); }
+    }
+
+    internal static int AppendManyValues(long h, string[][] rows, int nfields)
+    {
+        if (rows.Length == 0) return 0;
+        var flat = new string[rows.Length * nfields];
+        for (var r = 0; r < rows.Length; r++)
+        {
+            var row = rows[r];
+            for (var f = 0; f < nfields; f++) flat[r * nfields + f] = f < row.Length ? row[f] : "";
+        }
+        var ptrs = ToUtf8Array(flat);
+        try { return CAppendManyValues(h, ptrs, rows.Length, nfields); }
+        finally { FreeUtf8Array(ptrs); }
+    }
+
+    private static IntPtr[] ToUtf8Array(string[] values)
+    {
+        var ptrs = new IntPtr[values.Length];
+        for (var i = 0; i < values.Length; i++) ptrs[i] = Marshal.StringToCoTaskMemUTF8(values[i] ?? "");
+        return ptrs;
+    }
+
+    private static void FreeUtf8Array(IntPtr[] ptrs)
+    {
+        for (var i = 0; i < ptrs.Length; i++)
+            if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+    }
 
     /// <summary>APPEND MANY in blocco (un CSV per record, group commit lato C). Il C non può
     /// ricevere gmb_list_t/gmb_val_t dal P/Invoke: la variante CSV passa dallo stesso

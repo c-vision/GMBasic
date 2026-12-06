@@ -31659,8 +31659,50 @@ void dom_schema_defs_precise(ctx_t* c, const char* typeName, char* out, int cap)
  * valore si sceglie con una catena di confronti nota a compile-time. */
 int emit_append_dict_abi(ctx_t* c, gmb_expr_t* dict, const char* fieldsAbi,
                          const char* writeAbi, const char* handleAbi);   /* definita sotto */
+/* DBF: i valori del record letterale si passano come gmb_val_t a gmb_db_dbf_append_boxed
+ * (nessun CSV, nessun tetto di 16 KB e nessun problema con virgole/apici nei MEMO). I nomi
+ * arrivano dallo schema, il valore si sceglie con la stessa catena di confronti. */
 static int emit_dbf_append_dict(ctx_t* c, gmb_expr_t* dict) {
-    return emit_append_dict_abi(c, dict, "gmb_db_dbf_fields", "gmb_db_dbf_append", "gmb_db_current_dbf");
+    if (!dict || dict->kind != GMB_EXPR_CALL || !dict->var || strcmp(dict->var, "_dict_") != 0
+        || dict->nargs < 2) return 0;
+    sb_put(&c->out, "({ ");
+    sb_printf(&c->out, "int _ap_rc = 0; {\n");
+    ind(c); sb_put(&c->out, "gmb_val_t _db_vals[1024]; int _db_n = 0; char _db_flds[1024]; char _db_fn[64];\n");
+    ind(c); sb_printf(&c->out, "if (gmb_db_dbf_fields(gmb_db_current_dbf(), _db_flds, (int)sizeof(_db_flds)) == 0) {\n");
+    ind(c); sb_put(&c->out, "const char* _db_fp = _db_flds;\n");
+    ind(c); sb_put(&c->out, "while (*_db_fp) {\n");
+    ind(c); sb_put(&c->out, "int _db_fi = 0; gmb_val_t _db_v = gmb_make_val_string(\"\");\n");
+    ind(c); sb_put(&c->out, "while (*_db_fp && *_db_fp != ',' && _db_fi < 63) _db_fn[_db_fi++] = *_db_fp++;\n");
+    ind(c); sb_put(&c->out, "_db_fn[_db_fi] = 0; if (*_db_fp == ',') _db_fp++;\n");
+    for (int k = 0; k + 1 < dict->nargs; k += 2) {
+        gmb_expr_t* key = dict->args[k];
+        gmb_expr_t* val = dict->args[k + 1];
+        const char* keyName = (key && key->kind == GMB_EXPR_STR) ? key->str
+                            : (key && key->kind == GMB_EXPR_VAR) ? key->var : NULL;
+        if (!keyName) continue;
+        ind(c);
+        sb_put(&c->out, "if (strcasecmp(_db_fn, \"");
+        sb_put(&c->out, keyName);
+        sb_put(&c->out, "\") == 0) _db_v = ");
+        if (etype(c, val) == TY_STR) {
+            sb_put(&c->out, "gmb_make_val_string(");
+            emit_str_operand(c, val);
+            sb_put(&c->out, ".data ? ");
+            emit_str_operand(c, val);
+            sb_put(&c->out, ".data : \"\")");
+        } else {
+            sb_put(&c->out, "gmb_make_val_double((gmb_double_t)(");
+            emit_expr(c, val);
+            sb_put(&c->out, "))");
+        }
+        sb_put(&c->out, ";\n");
+    }
+    ind(c); sb_put(&c->out, "if (_db_n < 1024) _db_vals[_db_n++] = _db_v;\n");
+    ind(c); sb_put(&c->out, "}\n");
+    ind(c); sb_put(&c->out, "_ap_rc = (int)gmb_db_dbf_append_boxed(gmb_db_current_dbf(), _db_vals, _db_n);\n");
+    ind(c); sb_put(&c->out, "}\n}\n");
+    ind(c); sb_put(&c->out, "(gmb_double_t)(_ap_rc >= 0 ? 1 : 0); })");
+    return 1;
 }
 /* Stesso blocco, parametrizzato: usato da DBF APPEND RECORD, DBF/ISAM APPENDMANY con record
  * LETTERALE e ISAM APPEND. Ritorna un'espressione `({…})` con il NUMERO di record scritti
