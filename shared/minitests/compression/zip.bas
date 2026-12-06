@@ -1,6 +1,7 @@
 ' MiniTest: COMPRESSION.ZIP/UNZIP (comandi) — archivio store-format, round-trip.
 ' Path assoluti (la CWD differisce tra i backend).
 ' EXPECT: lines:  1|content: hello zip
+' WASM PREOPEN: /tmp=/tmp
 IMPORT IO
 REQUIRE "compression"
 IMPORT COMPRESSION AS C

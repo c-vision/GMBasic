@@ -3,6 +3,7 @@
 ' più ZIP/UNZIP su file temporanei. Nessun alias di namespace: chiamate qualificate
 ' per esteso (PCodeVM non risolve `IMPORT ... AS`).
 ' EXPECT: algorithms_gzip=-1|gzip=ok|zlib=ok|deflate=ok|brotli=ok|lz4=ok|xz=ok|zstd=ok|bzip2=ok|generic=ok|zipfn=ok|zip_lines= 1|zip_content=hello compression
+' WASM PREOPEN: /tmp=/tmp
 REQUIRE "compression"
 IMPORT COMPRESSION
 IMPORT IO

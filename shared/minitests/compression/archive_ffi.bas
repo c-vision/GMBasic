@@ -3,6 +3,7 @@
 ' forma FUNZIONE qualificata, che dal 2026-11-29 è FFI e richiede IMPORT ARCHIVE.
 ' Path assoluti (la CWD differisce tra i backend).
 ' EXPECT: zip=-1|unzip=-1|content: hello archive
+' WASM PREOPEN: /tmp=/tmp
 IMPORT IO
 IMPORT ARCHIVE
 

@@ -53,7 +53,8 @@ char* ofx_cp_decompress_b64(const char* b64, const char* algo)
     return r;
 }
 
-const char* ofx_cp_algorithms(void)
+const char* ofx_cp_algorithms(int64_t dummy)
 {
+    (void)dummy;
     return "GZIP,DEFLATE,BROTLI,ZLIB,BZIP2,ZSTD,LZ4,XZ";
 }

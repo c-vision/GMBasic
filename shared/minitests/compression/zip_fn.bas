@@ -4,6 +4,7 @@
 ' runtime. zip.bas copre la sorgente singola; qui si verifica l'archivio multi-file.
 ' Path assoluti (la CWD differisce tra i backend).
 ' EXPECT: zipfn-ok|a: hello A|b: hello B
+' WASM PREOPEN: /tmp=/tmp
 IMPORT IO
 
 SUB Main()
