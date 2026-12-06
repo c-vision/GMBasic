@@ -409,20 +409,28 @@ static void dbf_write_field_bytes(unsigned char* dest, const gmb_dbf_field_t* f,
     DbfFieldWriter_Write(dest, (int)f->length, &df, value ? value : "", NULL);
 }
 
-int gmb_db_dbf_append(int64_t h, const char* values_csv)
+/* Riempe `rec` (payload del record) dai valori CSV nell'ORDINE dello schema. Usato da
+ * APPEND e da APPEND MANY (stessa regola di scrittura: un solo posto). Ritorna il payload. */
+static int dbf_build_record(gmb_handle_t* hh, const char* values_csv, unsigned char* rec)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char vals[GMB_DB_MAX_FIELDS][256];
-    unsigned char rec[4096];
-    int nv, i, payload;
-    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
-    if (hh->u.dbf.rec_len > sizeof(rec)) return GMB_DB_ERR;
-    payload = (int)hh->u.dbf.rec_len - 1;
+    int nv, i, payload = (int)hh->u.dbf.rec_len - 1;
     nv = gmb_db_split_csv(values_csv, vals, GMB_DB_MAX_FIELDS);
     memset(rec, ' ', (size_t)payload);
     for (i = 0; i < hh->u.dbf.field_count; i++)
         dbf_write_field_bytes(rec + hh->u.dbf.fields[i].offset, &hh->u.dbf.fields[i],
                               i < nv ? vals[i] : "");
+    return payload;
+}
+
+int gmb_db_dbf_append(int64_t h, const char* values_csv)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    unsigned char rec[4096];
+    int payload;
+    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
+    if (hh->u.dbf.rec_len > sizeof(rec)) return GMB_DB_ERR;
+    payload = dbf_build_record(hh, values_csv, rec);
     if (DbfEngine_AppendRecord(hh->u.dbf.engine, rec, payload) != GMB_DB_OK) return GMB_DB_ERR;
     dbf_cache_meta(hh);
     /* APPEND lascia il cursore sul record appena scritto (parity IL: dopo un append BOF è
@@ -431,6 +439,34 @@ int gmb_db_dbf_append(int64_t h, const char* values_csv)
     if (hh->u.dbf.rec_count > 0) gmb_db_dbf_go(h, (int)hh->u.dbf.rec_count);
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
+}
+
+/* APPEND MANY dal mondo gestito, senza gmb_list_t/gmb_val_t (che sono oggetti del runtime
+ * C e non attraversano il P/Invoke): `records` = un CSV per record (stesse regole di
+ * gmb_db_dbf_append), nell'ordine dello schema. Passa da DbfEngine_AppendManyRecords
+ * (group commit: un flush solo, l'insert degli indici resta incrementale). Ritorna il
+ * NUMERO di record scritti (stessa convenzione di gmb_db_dbf_append_many_boxed). */
+int gmb_db_dbf_append_many_csv(int64_t h, const char* const* records, int n)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    unsigned char* payloads;
+    int i, payload;
+    if (!hh || !hh->u.dbf.engine || !records || n <= 0) return 0;
+    if (hh->u.dbf.rec_len > 4096) return 0;
+    payload = (int)hh->u.dbf.rec_len - 1;
+    payloads = (unsigned char*)malloc((size_t)payload * (size_t)n);
+    if (!payloads) return 0;
+    for (i = 0; i < n; i++)
+        dbf_build_record(hh, records[i], payloads + (size_t)i * (size_t)payload);
+    if (DbfEngine_AppendManyRecords(hh->u.dbf.engine, payloads, payload, n) != GMB_DB_OK) {
+        free(payloads);
+        return 0;
+    }
+    free(payloads);
+    dbf_cache_meta(hh);
+    if (hh->u.dbf.rec_count > 0) gmb_db_dbf_go(h, (int)hh->u.dbf.rec_count);
+    gmb_dbf_sync(hh);
+    return n;
 }
 
 int gmb_db_dbf_replace_field(int64_t h, int idx, const char* value)

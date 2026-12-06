@@ -1077,6 +1077,9 @@ const char* DbfEngine_GetActiveKeyExpression(DbfEngine* self);
 /* Lunghezza fisica del file (byte), -1 su errore. */
 int64_t DbfEngine_GetFileLength(DbfEngine* self);
 int DbfEngine_SetActiveOrderNumber(DbfEngine* self, int indexNumber); /* 1-based; 0 = fisico */
+/* Chiude l'indice con quel nome (file o tag) e lo toglie dall'area; se era l'ordine
+ * attivo si torna al primo rimasto (o al fisico). RDD CLOSE INDEX / CloseIndexFile. */
+int DbfEngine_CloseIndexName(DbfEngine* self, const char* name);
 int DbfEngine_GetActiveKeyLength(const DbfEngine* self);
 int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
                       int keyLength, int isUnique, const char* tagName,

@@ -3866,6 +3866,27 @@ int DbfEngine_SetActiveOrderNumber(DbfEngine* self, int indexNumber)
     return GMB_DB_OK;
 }
 
+int DbfEngine_CloseIndexName(DbfEngine* self, const char* name)
+{
+    int i;
+    if (!self || !name || !*name) return GMB_DB_ARG;
+    for (i = 0; i < self->indexCount; i++) {
+        const char* n = IndexHandle_get_Name(&self->indexes[i]);
+        if (n && gmb_strcasecmp(n, name) == 0) {
+            IndexHandle_Dispose(&self->indexes[i]);
+            if (i + 1 < self->indexCount)
+                memmove(&self->indexes[i], &self->indexes[i + 1],
+                        (size_t)(self->indexCount - i - 1) * sizeof(IndexHandle));
+            self->indexCount--;
+            if (self->activeOrder == i) self->activeOrder = self->indexCount > 0 ? 0 : -1;
+            else if (self->activeOrder > i) self->activeOrder--;
+            DbfEngine_GoTop(self);
+            return GMB_DB_OK;
+        }
+    }
+    return GMB_DB_ERR;
+}
+
 void DbfEngine_SetDeleted(DbfEngine* self, int on)
 {
     if (!self) return;

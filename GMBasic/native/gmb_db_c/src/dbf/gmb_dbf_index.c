@@ -92,12 +92,27 @@ int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, in
 
 /* Apre un file indice ESISTENTE (.ntx/.cdx/...) e lo aggiunge all'area — `SET INDEX TO`
  * a runtime. Prima il mondo gestito lo faceva da sé (`OpenIndexFile`); il motore C sapeva
- * solo CREARE un indice (`index_on`). */
+ * solo CREARE un indice (`index_on`). L'indice appena aperto diventa CONTROLLANTE (Clipper)
+ * e i cache dell'handle (path/key field/key len) vanno tenuti allineati, altrimenti
+ * SET ORDER BY NAME e SEEK (che leggono hh->u.dbf.active_order/index_path) non lo vedono. */
 int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    int n, kf = -1;
+    const char* expr;
     if (!hh || !hh->u.dbf.engine || !indexPath) return GMB_DB_ERR;
     if (DbfEngine_AddIndexPath(hh->u.dbf.engine, indexPath) != GMB_DB_OK) return GMB_DB_ERR;
+    n = DbfEngine_GetIndexCount(hh->u.dbf.engine);
+    if (n > 0 && n <= GMB_DB_MAX_INDEXES) {
+        if (DbfEngine_SetActiveOrderNumber(hh->u.dbf.engine, n) != GMB_DB_OK) return GMB_DB_ERR;
+        snprintf(hh->u.dbf.index_path[n - 1], sizeof(hh->u.dbf.index_path[0]), "%s", indexPath);
+        hh->u.dbf.index_count = n;
+        hh->u.dbf.active_order = n;
+        expr = DbfEngine_GetActiveKeyExpression(hh->u.dbf.engine);
+        if (expr && *expr) kf = field_index(&hh->u.dbf, expr);
+        hh->u.dbf.index_key_field[n - 1] = kf;
+        hh->u.dbf.index_key_len[n - 1] = DbfEngine_GetActiveKeyLength(hh->u.dbf.engine);
+    }
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
 }
@@ -209,6 +224,52 @@ int gmb_db_dbf_reindex(int64_t h)
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
     if (DbfEngine_Reindex(hh->u.dbf.engine) != GMB_DB_OK) return GMB_DB_ERR;
+    gmb_dbf_sync(hh);
+    return GMB_DB_OK;
+}
+
+/* RDD CLOSE INDEX <name> / DbfEngine.CloseIndexFile: chiude l'indice e lo toglie dall'area.
+ * Il motore C non l'aveva (solo creazione/apertura) mentre il gestito lo faceva: senza,
+ * un indice chiuso restava controllante su VM/C e C99. */
+int gmb_db_dbf_close_index(int64_t h, const char* name)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    int i, slot = -1;
+    if (!hh || !hh->u.dbf.engine || !name || !*name) return GMB_DB_ERR;
+    /* Trova lo slot: nome del file (con/senza estensione) o nome del tag. */
+    for (i = 0; i < hh->u.dbf.index_count; i++) {
+        const char* p = hh->u.dbf.index_path[i];
+        const char* b = p ? strrchr(p, '/') : NULL;
+        const char* base = b ? b + 1 : p;
+        char stem[1024];
+        size_t sl;
+        if (!base || !*base) continue;
+        snprintf(stem, sizeof(stem), "%s", base);
+        sl = strlen(stem);
+        if (sl > 4 && strcasecmp(stem + sl - 4, ".ntx") == 0) stem[sl - 4] = 0;
+        if (strcasecmp(name, base) == 0 || strcasecmp(name, stem) == 0) { slot = i; break; }
+    }
+    if (slot < 0) return GMB_DB_NOTFOUND;
+    {
+        const IndexHandle* ih = DbfEngine_GetIndex(hh->u.dbf.engine, slot);
+        const char* nm = ih ? IndexHandle_get_Name(ih) : NULL;
+        if (!nm || DbfEngine_CloseIndexName(hh->u.dbf.engine, nm) != GMB_DB_OK)
+            return GMB_DB_ERR;
+    }
+    if (slot + 1 < hh->u.dbf.index_count) {
+        int move = hh->u.dbf.index_count - slot - 1;
+        memmove(&hh->u.dbf.index_path[slot], &hh->u.dbf.index_path[slot + 1],
+                (size_t)move * sizeof(hh->u.dbf.index_path[0]));
+        memmove(&hh->u.dbf.index_key_field[slot], &hh->u.dbf.index_key_field[slot + 1],
+                (size_t)move * sizeof(hh->u.dbf.index_key_field[0]));
+        memmove(&hh->u.dbf.index_key_len[slot], &hh->u.dbf.index_key_len[slot + 1],
+                (size_t)move * sizeof(hh->u.dbf.index_key_len[0]));
+    }
+    hh->u.dbf.index_count--;
+    if (hh->u.dbf.active_order - 1 == slot)
+        hh->u.dbf.active_order = hh->u.dbf.index_count > 0 ? 1 : 0;
+    else if (hh->u.dbf.active_order - 1 > slot)
+        hh->u.dbf.active_order--;
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
 }

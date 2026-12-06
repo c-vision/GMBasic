@@ -216,6 +216,9 @@ GMB_DB_API gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name);
  * più lunghi di quelli su disco. */
 GMB_DB_API int      gmb_db_dbf_get_udt(int64_t h, gmb_obj_t* o, const char* layout);
 GMB_DB_API int      gmb_db_dbf_append(int64_t h, const char* values_csv);
+/* APPEND MANY dal gestito (P/Invoke): un CSV per record, group commit. Ritorna i record
+ * scritti. Stessa semantica di append_many_boxed, senza oggetti runtime da attraversare. */
+GMB_DB_API int      gmb_db_dbf_append_many_csv(int64_t h, const char* const* records, int n);
 GMB_DB_API int      gmb_db_dbf_append_many(int64_t h, gmb_list_t list);
 GMB_DB_API int      gmb_db_dbf_append_many_boxed(int64_t h, const gmb_val_t* vals, int n);
 /* Varianti con LAYOUT del TYPE esplicito — stessa ragione di gmb_db_isam_append_many_layout:
@@ -348,6 +351,8 @@ GMB_DB_API int      gmb_db_dbf_seek(int64_t h, const char* key);
 GMB_DB_API int      gmb_db_dbf_reindex(int64_t h);
 /* Apre un file indice ESISTENTE e lo aggiunge all'area (`SET INDEX TO` a runtime). */
 GMB_DB_API int      gmb_db_dbf_open_index(int64_t h, const char* indexPath);
+/* RDD CLOSE INDEX / DbfEngine.CloseIndexFile: chiude l'indice e lo toglie dall'area. */
+GMB_DB_API int      gmb_db_dbf_close_index(int64_t h, const char* name);
 /* Espressione chiave dell'ordine attivo ("" se nessuno): INDEXKEY()/CurrentKey. */
 GMB_DB_API int      gmb_db_dbf_index_key_expression(int64_t h, char* buf, int cap);
 
