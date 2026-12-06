@@ -5825,6 +5825,7 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
     int nFields = 0, i, keyIdx, haveGroup = 0;
     const DbfField* fields;
     uint8_t* payload;
+    uint8_t* firstPayload;
     int payloadLen, off;
     if (!self || !destinationFilePath || !keyField) return GMB_DB_ARG;
     if (self->activeOrder < 0) return GMB_DB_ERR;
@@ -5840,7 +5841,9 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
     }
     payloadLen = (int)DbfFile_get_Header(self->dbfFile)->RecordLength - 1;
     payload = (uint8_t*)malloc((size_t)payloadLen);
-    if (!payload) {
+    firstPayload = (uint8_t*)malloc((size_t)payloadLen);
+    if (!payload || !firstPayload) {
+        free(payload); free(firstPayload);
         DbfEngine_Dispose(dest);
         unlink(destinationFilePath);
         return GMB_DB_ERR;
@@ -5858,28 +5861,38 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
         }
         if (haveGroup && strcmp(curKey, lastKey) != 0) {
             int fi;
-            memset(payload, ' ', (size_t)payloadLen);
-            off = 0;
-            for (fi = 0; fi < nFields; fi++) {
-                DbfFieldWriter_WriteBlank(payload + off, fields[fi].Length, &fields[fi], dest->memoFile);
-                off += fields[fi].Length;
-            }
+            /* Il gruppo di output parte dal PRIMO record del gruppo (Clipper/VFP TOTAL
+             * copia i campi non chiave/non somma), non da un record tutto vuoto. */
+            memcpy(payload, firstPayload, (size_t)payloadLen);
             off = eng_field_offset(fields, nFields, keyIdx);
             DbfFieldWriter_Write(payload + off, fields[keyIdx].Length, &fields[keyIdx], lastKey, dest->memoFile);
+            eng_payload_set_null(fields, nFields, payload, payloadLen, keyIdx, 0);
             for (i = 0; i < sumFieldCount; i++) {
                 int si = eng_find_field(fields, nFields, sumFields[i]);
                 if (si < 0) continue;
                 snprintf(num, sizeof(num), "%.4f", sums[i]);
                 off = eng_field_offset(fields, nFields, si);
                 DbfFieldWriter_Write(payload + off, fields[si].Length, &fields[si], num, dest->memoFile);
+                eng_payload_set_null(fields, nFields, payload, payloadLen, si, 0);
             }
             if (DbfEngine_AppendRecord(dest, payload, payloadLen) != GMB_DB_OK) {
-                free(payload);
+                free(payload); free(firstPayload);
                 DbfEngine_Dispose(dest);
                 unlink(destinationFilePath);
                 return GMB_DB_ERR;
             }
             memset(sums, 0, sizeof(sums));
+            haveGroup = 0; /* il record corrente apre il NUOVO gruppo */
+        }
+        if (!haveGroup) {
+            uint8_t* raw = NULL;
+            int rawLen = 0, isDeleted = 0;
+            if (DbfFile_ReadRawRecord(self->dbfFile, self->currentRecordNumber, &isDeleted,
+                                      &raw, &rawLen) == GMB_DB_OK && raw) {
+                if (rawLen > payloadLen) rawLen = payloadLen;
+                memcpy(firstPayload, raw, (size_t)rawLen);
+                free(raw);
+            }
         }
         snprintf(lastKey, sizeof(lastKey), "%s", curKey);
         haveGroup = 1;
@@ -5892,31 +5905,28 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
         DbfEngine_SkipInternal(self, 1);
     }
     if (haveGroup) {
-        int fi;
         char num[64];
-        memset(payload, ' ', (size_t)payloadLen);
-        off = 0;
-        for (fi = 0; fi < nFields; fi++) {
-            DbfFieldWriter_WriteBlank(payload + off, fields[fi].Length, &fields[fi], dest->memoFile);
-            off += fields[fi].Length;
-        }
+        memcpy(payload, firstPayload, (size_t)payloadLen);
         off = eng_field_offset(fields, nFields, keyIdx);
         DbfFieldWriter_Write(payload + off, fields[keyIdx].Length, &fields[keyIdx], lastKey, dest->memoFile);
+        eng_payload_set_null(fields, nFields, payload, payloadLen, keyIdx, 0);
         for (i = 0; i < sumFieldCount; i++) {
             int si = eng_find_field(fields, nFields, sumFields[i]);
             if (si < 0) continue;
             snprintf(num, sizeof(num), "%.4f", sums[i]);
             off = eng_field_offset(fields, nFields, si);
             DbfFieldWriter_Write(payload + off, fields[si].Length, &fields[si], num, dest->memoFile);
+            eng_payload_set_null(fields, nFields, payload, payloadLen, si, 0);
         }
         if (DbfEngine_AppendRecord(dest, payload, payloadLen) != GMB_DB_OK) {
-            free(payload);
+            free(payload); free(firstPayload);
             DbfEngine_Dispose(dest);
             unlink(destinationFilePath);
             return GMB_DB_ERR;
         }
     }
     free(payload);
+    free(firstPayload);
     DbfEngine_Dispose(dest);
     return GMB_DB_OK;
 }
