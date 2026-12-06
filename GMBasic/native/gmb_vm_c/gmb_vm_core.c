@@ -6627,6 +6627,27 @@ static void vm_sys_scene_load(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
     }
     gmb_obj_release(a[0].ref);
 }
+/* SCENE LINE [o,] x1, y1, z1, x2, y2, z2 (P8/M-LINE): un segmento 3D con
+ * profondita' nell'oggetto corrente o in quello indicato. Clip, DDA e z-buffer
+ * stanno nel kernel del runtime C (gmb_3d_line.c): qui si inoltra soltanto. */
+static void vm_sys_scene_line(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm;
+    gmb_stack_entry_t a[7];
+    int n = argc > 7 ? 7 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (code == GMB_SC_SCENE_LINE_O)
+    {
+        if (n >= 7)
+            (void)gmb_scene_line_o((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                   vm_world_num(&a[2]), vm_world_num(&a[3]),
+                                   vm_world_num(&a[4]), vm_world_num(&a[5]),
+                                   vm_world_num(&a[6]));
+        return;
+    }
+    if (n >= 6)
+        (void)gmb_scene_line(vm_world_num(&a[0]), vm_world_num(&a[1]), vm_world_num(&a[2]),
+                             vm_world_num(&a[3]), vm_world_num(&a[4]), vm_world_num(&a[5]));
+}
 
 /* ── TEMPO A PASSO FISSO / CLOCK (2026-11-20) ────────────────────────────────────────────
  * Comandi del dominio CLOCK. Come per WORLD, la VM/C non ha stato proprio: l'orologio vive nel
@@ -8302,6 +8323,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     /* P8/M-MESH: modello da file nell'oggetto corrente o in quello indicato. */
     { GMB_SC_SCENE_LOAD, vm_sys_scene_load },
     { GMB_SC_SCENE_LOAD_OBJ, vm_sys_scene_load },
+    /* P8/M-LINE: segmento 3D nell'oggetto corrente o in quello indicato. */
+    { GMB_SC_SCENE_LINE, vm_sys_scene_line },
+    { GMB_SC_SCENE_LINE_O, vm_sys_scene_line },
     { GMB_SC_CLOCK_PAUSE, vm_sys_clock_pause },
     { GMB_SC_CLOCK_RESUME, vm_sys_clock_resume },
     { GMB_SC_CLOCK_SCALE, vm_sys_clock_scale },
@@ -8707,7 +8731,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* SCENE v2 (556..560): stesso trattamento dei verbi 483..532. */
                                 || (code >= GMB_SC_SCENE_CLEAR && code <= GMB_SC_SCENE_OBJLIGHT)
                                 /* SCENE v2 residuo (561..573): stessa finestra a coda. */
-                                || (code >= GMB_SC_SCENE_TEXTURE_SLOT && code <= GMB_SC_SCENE_THING_MOVE);
+                                || (code >= GMB_SC_SCENE_TEXTURE_SLOT && code <= GMB_SC_SCENE_THING_MOVE)
+                                /* P8/M-LINE (577/578): in coda, oltre la finestra residua. */
+                                || code == GMB_SC_SCENE_LINE || code == GMB_SC_SCENE_LINE_O;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)
