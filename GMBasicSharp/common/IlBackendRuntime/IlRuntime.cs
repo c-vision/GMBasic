@@ -4167,7 +4167,7 @@ public static partial class IlRuntime
                 {
                     var head = new byte[4];
                     using (var fs = System.IO.File.OpenRead(path)) { if (fs.Read(head, 0, 4) != 4) return ""; }
-                    // L'anno nell'header è Year % 100 (DbfFile.cs:275/348): 2000 + YY, NON 1900 + YY
+                    // L'anno nell'header è Year % 100 (writer): 2000 + YY, NON 1900 + YY
                     // (un file del 2026 dava 1926). Ritorna lo stesso testo di PCode (GbDate) e
                     // della VM/C (runtime condiviso): "YYYY-MM-DD".
                     // Il byte è "Year - 1900" (writer C) oppure "Year % 100" (writer C#):

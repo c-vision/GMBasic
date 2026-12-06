@@ -26,8 +26,8 @@ internal static class ConversionLazy
     static ConversionLazy()
     {
         // RtfPipe (conversione RTF) richiede le codepage Windows (cp1252 ecc.):
-        // senza provider, "Windows-1252 is not a supported encoding name". Stesso fix
-        // già applicato a DbfEngine (cp1251). Registrato qui: primo accesso a CONVERT.
+        // senza provider, "Windows-1252 is not a supported encoding name". Registrato qui:
+        // primo accesso a CONVERT.
         try { Encoding.RegisterProvider(CodePagesEncodingProvider.Instance); }
         catch { /* best effort */ }
     }

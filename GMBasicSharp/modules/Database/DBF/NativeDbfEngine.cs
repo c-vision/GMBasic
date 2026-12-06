@@ -157,8 +157,8 @@ public sealed class NativeDbfEngine : IDisposable
         _foundOverride = false;
     }
 
-    /// <summary>APPEND MANY: un solo giro nel motore (group commit + insert indici), stessa
-    /// capacità di `DbfEngine.AppendManyRecords`. Ritorna i record scritti.</summary>
+    /// <summary>APPEND MANY: un solo giro nel motore C (group commit + insert indici).
+    /// Ritorna i record scritti.</summary>
     public int AppendManyRecords(IReadOnlyList<Dictionary<string, object?>> records)
     {
         EnsureOpen();

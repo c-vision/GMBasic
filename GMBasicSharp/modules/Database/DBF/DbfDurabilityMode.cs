@@ -13,7 +13,7 @@ public enum DbfDurabilityMode
     Full,
 
     /// <summary>
-    /// Scrive su disco senza fsync ad ogni commit; usare <see cref="DbfEngine.FlushDurability"/> o dispose.
+    /// Scrive su disco senza fsync ad ogni commit; usare <see cref="NativeDbfEngine.FlushDurability"/> o dispose.
     /// </summary>
     Buffered,
 }

@@ -52,12 +52,11 @@ public sealed partial class IlProgramCompiler
         LongType => 10,
         BitType => 1,
         DateType => 8,
-        // DbfCreateFile mappa "CURRENCY" a DbfFieldType.Currency, il formato binario nativo
-        // dBASE7 a lunghezza FISSA di 8 byte (DbfFieldWriter.WriteCurrency/DbfFieldParser.
-        // ParseCurrency azzerano il campo se destination.Length != 8) — 10 produceva sempre
-        // zero indipendentemente dal valore scritto (scoperto isolando DBF REPLACE ... Valore
-        // WITH 12.34 su un campo CURRENCY: il valore arrivava corretto a runtime ma il file
-        // restava a "0000000000").
+        // "CURRENCY" diventa il tipo DBF 'Y', che il motore C scrive in formato binario nativo
+        // dBASE7 a lunghezza FISSA di 8 byte (un campo più corto resta a zero) — 10 produceva
+        // sempre zero indipendentemente dal valore scritto (scoperto isolando DBF REPLACE ...
+        // Valore WITH 12.34 su un campo CURRENCY: il valore arrivava corretto a runtime ma il
+        // file restava a "0000000000").
         CurrencyType => 8,
         _ => 10
     };

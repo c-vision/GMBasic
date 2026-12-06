@@ -660,7 +660,7 @@ public sealed partial class DatabaseService
     }
     public bool DbfIsDeleted(long handle)
     {
-        // DBF.DELETED() era SEMPRE false: l'engine DbfEngine espone IsCurrentRecordDeleted()
+        // DBF.DELETED() era SEMPRE false: il motore espone IsCurrentRecordDeleted()
         // pubblicamente (già usato da ConvertFromDbf per saltare i record cancellati), ma
         // questo metodo lo ignorava e restituiva un valore fisso — scoperto verificando
         // DBF DELETE (ALL) seguito da DBF.DELETED(), sempre 0 nonostante il record fosse
@@ -805,7 +805,7 @@ public sealed partial class DatabaseService
         DisposeHandle(handle);
     }
 
-    // ── DBF avanzate (motore Basic.DBF.DbfEngine via driver) ──
+    // ── DBF avanzate (motore C `NativeDbfEngine` via driver) ──
 
     private Basic.Databases.Rdd.DbfDriver? DbfDriverFor(long handle) =>
         DriverFor(handle) as Basic.Databases.Rdd.DbfDriver;

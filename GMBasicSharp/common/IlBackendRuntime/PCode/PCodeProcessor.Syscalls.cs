@@ -3304,7 +3304,8 @@ internal sealed partial class PCodeProcessor
                         }
                     }
                     var exclusive = locking == 1;
-                    // Filter out non-existent index files to avoid DbfEngine constructor crash
+                    // Indici inesistenti: non si aprono (l'apertura fallirebbe e lascerebbe
+                    // l'area a metà); il file resta comunque apribile senza quell'ordine.
                     var validIndexPaths = new List<string>();
                     foreach (var p in indexPaths)
                     {
@@ -3537,10 +3538,9 @@ internal sealed partial class PCodeProcessor
                         if (raw != null && fieldSymbols != null && fieldSymbols.Count > 0)
                         {
                             // raw è chiavizzato sui nomi campo TRUNCATI su disco (max 10 caratteri,
-                            // vedi DbfLazyRecord/WriteValuesToBuffer): stesso confronto
-                            // tronca-e-ignora-maiuscole usato da DbfSchemaManager.IsHeaderCompatibleWithSchema
-                            // e da LookupFieldValue in DbfEngine, altrimenti un nome campo BASIC oltre i
-                            // 10 caratteri non troverebbe mai il proprio valore.
+                            // come li scrive/legge il motore C): stesso confronto
+                            // tronca-e-ignora-maiuscole usato dal motore, altrimenti un nome campo
+                            // BASIC oltre i 10 caratteri non troverebbe mai il proprio valore.
                             var fieldNames = new Dictionary<int, string>();
                             var dict = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
                             dict["__class__"] = new Dictionary<string, object?> { ["FieldNames"] = fieldNames };
