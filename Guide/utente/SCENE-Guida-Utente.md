@@ -821,7 +821,7 @@ SCENE LOAD "models/cube.gmbscene", 2  ' nell'oggetto 2, senza spostare il corren
 |---|---|
 | testo OBJ | vertici e facce; facce `v`, `v/vt`, `v//vn`, `v/vt/vn`, indici **negativi** relativi, poligoni scomposti a ventaglio. `vn` e i materiali sono ignorati (le normali le calcola il renderer) |
 | documento `gmb-3d` con `kind:"mesh"` | i tre array piatti `vertices` (5 numeri per vertice: `x,y,z,u,v`) e `tris` (3 indici per triangolo); è il formato che scrive `obj2gmbscene.bas` |
-| GLB (glTF 2.0 binario) | il BIN interno: nodi con `TRS` in catena, accessor `POSITION`/`TEXCOORD_0`/`indices`, primitive in `mode` 4. Niente `uri` esterni: il runtime non segue file affiancati |
+| GLB o `.gltf` (glTF 2.0) | buffer dal BIN del GLB, da `data:` base64 o da file affiancati; nodi con matrice/`TRS`, accessor `POSITION`/`NORMAL`/`TEXCOORD_0`/`indices` (8/16/32 bit, anche `normalized`), primitive in `mode` 4/5/6. Materiali: `baseColorFactor` diventa la tinta e `baseColorTexture` (PNG) la texture **dell'oggetto** (uno slot del banco, così il prato tiene la sua); più materiali senza texture diventano una palette 16×1. Skin, animazioni e morph target non sono interpretati (bind pose); le texture JPEG sono rifiutate |
 
 **Semantica.** La geometria si **accoda** a quella già presente: `SCENE LOAD` non azzera
 l'oggetto, quindi due `LOAD` di fila sommano i vertici (e un `SCENE BOX` prima di un `LOAD` resta).

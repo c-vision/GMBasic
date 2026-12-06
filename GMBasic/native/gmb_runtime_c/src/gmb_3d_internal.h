@@ -202,6 +202,7 @@ typedef struct gmb_scene_obj {
     unsigned char light;   /* luce base dell'oggetto 0..255 */
     unsigned char has_nrm; /* 1 = i vertici dichiarano la normale (M-LIGHT-N) */
     unsigned char hidden;  /* SCENE OBJSHOW 0: oggetto non disegnato (geometria e collisione invariate) */
+    unsigned char tex;     /* P8/GLTF: 0 = texture corrente, 1..8 = slot del banco (modello testurizzato) */
     int   has_skin;        /* M-SKIN: almeno un vertice ha un peso */
     float bmin[3], bmax[3];
 } gmb_scene_obj_t;
@@ -267,7 +268,15 @@ int gmb_scene_pick_attach(gmb_3d_target_t* t);
  * sola sede. `push_triangle` non prende la luce: i triangoli di un modello
  * hanno la luce piena, come quelli di `SCENE TRI`/`QUAD`. */
 int gmb_3d_scene_push_vertex(float x, float y, float z, float u, float v);
+int gmb_3d_scene_push_vertex_n(float x, float y, float z, float u, float v,
+                               float nx, float ny, float nz);
 int gmb_3d_scene_push_triangle(int a, int b, int c);
+/* P8/GLTF: una texture per OGGETTO (0 = quella corrente). Il caricatore dei modelli
+ * mette la texture del file in uno slot libero del banco e la assegna all'oggetto,
+ * così il prato e i personaggi possono avere texture diverse nello stesso frame. */
+int gmb_3d_scene_alloc_texture_slot(void);
+int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h);
+int gmb_3d_scene_obj_texture(int oi, int slot);
 
 /* --- SCENE v2, seconda parte (gmb_3d_scene_obj.c) ---------------------------
  * I verbi per-thing, le forme a oggetto esplicito della geometria e le letture

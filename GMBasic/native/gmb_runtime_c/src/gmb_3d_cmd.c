@@ -599,6 +599,37 @@ const unsigned char* gmb_3d_scene_tex_slot_px(int slot, int* w, int* h)
     return s->px;
 }
 
+/* P8/GLTF: primo slot libero del banco (0 = nessuno). Il caricatore dei modelli
+ * ci mette la texture del file senza rubare lo slot corrente della scena. */
+int gmb_3d_scene_alloc_texture_slot(void)
+{
+    for (int i = 0; i < GMB_SCENE_TEX_SLOTS; i++)
+        if (g_tex_bank[i].px == NULL) return i + 1;
+    return 0;
+}
+
+/* P8/GLTF: riempie uno slot SENZA renderlo corrente: è la texture di un oggetto,
+ * non il materiale di tutta la scena. Prende possesso di `buf`. */
+int gmb_3d_scene_set_slot_texture(int slot, unsigned char* buf, int w, int h)
+{
+    if (slot < 1 || slot > GMB_SCENE_TEX_SLOTS || buf == NULL || w <= 0 || h <= 0)
+        return GMB_3D_E_ARG;
+    free(g_tex_bank[slot - 1].px);
+    g_tex_bank[slot - 1].px = buf;
+    g_tex_bank[slot - 1].w = w;
+    g_tex_bank[slot - 1].h = h;
+    return GMB_3D_OK;
+}
+
+/* P8/GLTF: assegna una texture (0 = corrente) a un oggetto 0-based. */
+int gmb_3d_scene_obj_texture(int oi, int slot)
+{
+    if (oi < 0 || oi >= g_scene.nobj) return GMB_3D_E_ARG;
+    if (slot < 0 || slot > GMB_SCENE_TEX_SLOTS) return GMB_3D_E_ARG;
+    g_scene.obj[oi].tex = (unsigned char)slot;
+    return GMB_3D_OK;
+}
+
 /* SCENE LIGHT dx, dy, dz, livello: direzione unitaria verso la luce + livello 0..255.
  * La direzione viene normalizzata qui; una direzione nulla è un errore esplicito (non
  * un "luce da nessuna parte" che spegnerebbe la scena in silenzio). */
@@ -800,6 +831,7 @@ int64_t gmb_scene_object(int64_t r, int64_t g, int64_t b)
     o->flags = 0;
     o->light = 255u;
     o->hidden = 0;
+    o->tex = 0;                    /* P8/GLTF: nessuna texture per oggetto (usa la corrente) */
     o->has_nrm = 0; o->has_skin = 0;   /* M-SKIN: nessun peso finché non arriva WEIGHT */
     g_scene.cur = g_scene.nobj++;
     return GMB_3D_OK;
@@ -917,6 +949,15 @@ int64_t gmb_scene_quad(int64_t a, int64_t b, int64_t c, int64_t d)
 int gmb_3d_scene_push_vertex(float x, float y, float z, float u, float v)
 {
     return g_scene_push_vert(x, y, z, u, v);
+}
+
+/* P8/GLTF: vertice con la normale del file (glTF). La normalizzazione la fa il
+ * nucleo della luce; qui si accoda per la stessa strada di VERTEX. */
+int gmb_3d_scene_push_vertex_n(float x, float y, float z, float u, float v,
+                               float nx, float ny, float nz)
+{
+    float n[3] = { nx, ny, nz };
+    return g_scene_push_vert_ex(x, y, z, u, v, n);
 }
 
 int gmb_3d_scene_push_triangle(int a, int b, int c)
@@ -1108,11 +1149,21 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
 
     gmb_3d_material_t mat;
     memset(&mat, 0, sizeof(mat));
-    if (g_scene_tex != NULL)
+    /* P8/GLTF: un oggetto può portare la PROPRIA texture (slot 1..8); 0 = quella
+     * corrente della scena, quindi le scene di prima non cambiano byte. */
+    const unsigned char* obj_tex = g_scene_tex;
+    int obj_tex_w = g_scene_tex_w, obj_tex_h = g_scene_tex_h;
+    if (o->tex != 0)
     {
-        mat.rgba = g_scene_tex;
-        mat.tw = g_scene_tex_w;
-        mat.th = g_scene_tex_h;
+        int sw = 0, sh = 0;
+        const unsigned char* sp = gmb_3d_scene_tex_slot_px(o->tex, &sw, &sh);
+        if (sp != NULL) { obj_tex = sp; obj_tex_w = sw; obj_tex_h = sh; }
+    }
+    if (obj_tex != NULL)
+    {
+        mat.rgba = obj_tex;
+        mat.tw = obj_tex_w;
+        mat.th = obj_tex_h;
     }
     /* Flag del materiale: il kernel li consuma, qui si passano soltanto. */
     const unsigned char mflags = mo->flags;

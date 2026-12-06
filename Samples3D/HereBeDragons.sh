@@ -3,13 +3,19 @@
 #
 #   bash Samples3D/HereBeDragons.sh
 #
-# 1. compila ed esegue HereBeDragons.bas sul leg C99Native: scrive i 24 frame in
-#    Samples3D/work/frames/ e il frame hero (HERO nel .bas) in Samples3D/HereBeDragons.png;
+# 1. compila ed esegue HereBeDragons.bas sul leg C99Native: scrive NF frame (360,
+#    15 s a 24 fps) in Samples3D/work/frames/ e il frame hero (HERO nel .bas) in
+#    Samples3D/HereBeDragons.png;
 # 2. ffmpeg monta i frame in Samples3D/HereBeDragons.mp4.
 #
 # I frame intermedi restano in Samples3D/work/ (già ignorata da `.gitignore` via `**/work/`),
 # non in /tmp. Il runner esegue il programma con CWD = cartella del sample, quindi i
 # percorsi relativi del .bas (work/frames, HereBeDragons.png) cadono accanto al sample.
+#
+# I due GLB sono versionati in models/ (licenze in models/README.md); le texture-foto
+# sky-sunset.png/terrain-grass.png non lo sono: se mancano, il sample usa i fallback
+# versionati sky-fallback.png/grass-fallback.png (gradiente e rumore generati qui),
+# quindi lo stesso comando funziona su un clone pulito senza asset esterni.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # Samples3D
@@ -27,7 +33,7 @@ command -v ffmpeg >/dev/null 2>&1 || {
 mkdir -p "$FRAMES"
 rm -f "$FRAMES"/f*.png
 
-# 1. compila + esegue: 24 frame + hero
+# 1. compila + esegue: 360 frame (NF nel .bas) + hero
 bash "$ROOT/tools/sh/gmb_c99native_run.sh" "$HERE/HereBeDragons.bas"
 
 # 2. montaggio dei frame nel video

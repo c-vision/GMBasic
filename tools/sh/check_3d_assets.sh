@@ -14,8 +14,8 @@
 #   2. MESH    ogni `.gmbscene` con `kind:"mesh"` passa dal LOADER VERO: `gmb_3d_oracle --mesh`
 #              chiama `gmb_scene_load`, la funzione di `SCENE LOAD` (P8/M-MESH). Deve uscirne
 #              geometria non vuota; i conteggi dichiarati sono stampati (`MESH-OK … verts= tris=`).
-#              I `.glb`/`.gltf` del repository passano da `gltfdump --check` (mode 4, POSITION,
-#              accessor dentro i bufferView, nessun uri esterno: ciò che il runtime sa caricare).
+#              I `.glb`/`.gltf` del repository passano da `gltfdump --check` (mode 4/5/6,
+#              POSITION, accessor dentro i bufferView/buffer: ciò che il runtime sa caricare).
 #   3. MUTAZIONE   5 documenti volutamente rotti (versione, kind, soffitto<=pavimento, `to`
 #              fuori range, indice texture fuori range) DEVONO essere rifiutati. Se il loader ne
 #              accettasse uno, il gate è vuoto e il gate FALLISCE: è la prova che non è finto.
@@ -131,8 +131,8 @@ for f in "${ASSETS[@]}"; do
 done
 
 # ── 2bis. GLB/glTF: ispezione con gltfdump ───────────────────────────────────────────────
-# Il runtime carica i GLB con `SCENE LOAD`, quindi un GLB che viola le sue regole (uri esterno,
-# mode != 4, accessor fuori dal buffer) è un asset rotto che il gate deve vedere adesso.
+# Il runtime carica GLB e `.gltf` con `SCENE LOAD`, quindi un file che viola le sue regole
+# (mode fuori 4/5/6, accessor fuori dal buffer) è un asset rotto che il gate deve vedere adesso.
 GLBS=()
 while IFS= read -r f; do [ -n "$f" ] && GLBS+=("$f"); done < <(
   find "${roots[@]}" -type f \( -name '*.glb' -o -name '*.gltf' \) \

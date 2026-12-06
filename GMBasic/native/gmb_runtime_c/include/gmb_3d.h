@@ -607,9 +607,12 @@ int64_t gmb_scene_anim_trs(int64_t b, double t, double x, double y, double z,
  * corrente (quello di `SCENE OBJECT`) oppure a `o` (1..nobj, ordine di
  * dichiarazione, come LOD/INSTANCE). Formati scelti dal CONTENUTO: OBJ di testo,
  * documento `gmb-3d` v1 `kind:"mesh"` (quello di `tools/basic/obj2gmbscene.bas`)
- * e GLB (glTF 2.0 binario: scene/nodi con matrice o TRS, primitive `mode` 4,
- * POSITION + TEXCOORD_0 facoltativa, indici 8/16/32 bit, solo il BIN interno;
- * un `uri` esterno o base64 e' un errore esplicito). OBJ: un vertice per ANGOLO
+ * e glTF 2.0, GLB o `.gltf` (scene/nodi con matrice o TRS, accessor
+ * POSITION/NORMAL/TEXCOORD_0/indices 8/16/32 bit anche `normalized`, primitive
+ * `mode` 4/5/6; buffer dal BIN, da `data:` base64 o da file affiancati;
+ * materiali baseColorFactor/baseColorTexture PNG con una texture PER OGGETTO,
+ * palette 16x1 per più materiali senza texture; skin/animazioni/morph target
+ * non interpretati, JPEG rifiutato). OBJ: un vertice per ANGOLO
  * di faccia (come il convertitore), `vn` e materiali ignorati, facce a 3+ angoli
  * triangolate a ventaglio, UV 0 dove non ci sono. ATOMICO come WORLD LOAD: il
  * file si parsa e si valida prima, poi si accoda; se l'accodamento non riesce

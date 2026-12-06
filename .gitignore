@@ -292,8 +292,11 @@ tools/reports/
 # Backup dell editor
 *~
 
-# Asset binari della demo 3D HereBeDragons (render/video/modelli/texture): rigenerabili con
-# Samples3D/HereBeDragons.sh, non versionati. Sorgente (.bas/.html/.sh) sì.
+# Asset binari della demo 3D HereBeDragons: render/video e texture locali (provenienza
+# non dichiarata) non sono versionati. I due GLB invece sì, con licenza e SHA-256 in
+# Samples3D/models/README.md: un clone pulito deve avere i personaggi della demo.
+# Anche i fallback sky-fallback.png/grass-fallback.png sono versionati (generati per la
+# demo): senza le due texture-foto un clone pulito ha comunque cielo e prato.
 Samples3D/HereBeDragons.mp4
 Samples3D/HereBeDragons.png
 Samples3D/HereBeDragons-poster.jpg
@@ -301,4 +304,7 @@ Samples3D/sky.png
 Samples3D/sky-sunset.png
 Samples3D/terrain.png
 Samples3D/terrain-grass.png
-Samples3D/models/
+Samples3D/models/*
+!Samples3D/models/README.md
+!Samples3D/models/dragon-evolved.glb
+!Samples3D/models/capuchin.glb

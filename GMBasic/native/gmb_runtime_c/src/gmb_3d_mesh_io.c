@@ -12,10 +12,14 @@
  *   - documento `gmb-3d` v1 `kind:"mesh"` (lo stesso che scrive `obj2gmbscene.bas`):
  *     `vertices` = 5 numeri per vertice (x,y,z,u,v), `tris` = 3 indici per triangolo,
  *     `counts` facoltativo ma se c'è deve coincidere con gli array.
- *   - GLB (glTF 2.0 binario): contenitore `glTF`, chunk JSON + BIN, `scenes[0]` con i nodi
- *     (matrice oppure TRS, ricorsione con tetto di profondità), `meshes[*].primitives[*]`
- *     in `mode` 4 (triangoli), `POSITION` + `TEXCOORD_0` facoltativa, indici 8/16/32 bit.
- *     Un `uri` esterno o in base64 è un errore esplicito: qui si legge solo il BIN del GLB.
+ *   - GLB (glTF 2.0 binario) e .gltf (JSON): buffer dal chunk BIN, da `data:` base64 o
+ *     da file affiancati (come cgltf); nodi con matrice/TRS in catena; accessor
+ *     `POSITION`, `NORMAL`, `TEXCOORD_0` e `indices` (8/16/32 bit), con `normalized`
+ *     per i modelli quantizzati; primitive in `mode` 4/5/6 (liste, strip, fan).
+ *     Materiali: `baseColorFactor` (tinta) e `baseColorTexture` PNG, con la texture
+ *     in uno slot PER OGGETTO; più materiali senza texture diventano una palette
+ *     16x1 a cui puntano le UV. Skin, animazioni, morph target e JPEG non sono
+ *     interpretati: il modello si carica nella bind pose.
  *
  * Semantica del comando: `SCENE LOAD "file" [, o]` AGGIUNGE la geometria all'oggetto `o`
  * (1..nobj, ordine di dichiarazione) o all'oggetto corrente (quello di `SCENE OBJECT`).
@@ -60,13 +64,21 @@ static int mfail(int rc, const char* fmt, ...)
 typedef struct {
     float* pos;     /* 3 per vertice */
     float* uv;      /* 2 per vertice */
+    float* nrm;     /* 3 per vertice (glTF NORMAL), facoltative: has_nrm */
     unsigned* idx;  /* 3 per triangolo */
     int nv, nt, cap_v, cap_t;
+    int has_nrm;    /* 1 = il file dichiara le normali (decise dal primo vertice) */
+    /* P8/GLTF: materiale del modello. `tex` è RGBA8 (riga 0 in alto) e diventa
+     * una texture PER OGGETTO; senza texture la tinta copre il modello. */
+    unsigned char* tex;
+    int tex_w, tex_h;
+    double tint[3];
+    int has_tint;
 } mesh_data;
 
 static void mesh_free(mesh_data* m)
 {
-    free(m->pos); free(m->uv); free(m->idx);
+    free(m->pos); free(m->uv); free(m->nrm); free(m->idx); free(m->tex);
     memset(m, 0, sizeof(*m));
 }
 
@@ -83,6 +95,9 @@ static int mesh_reserve_v(mesh_data* m, int need)
     float* q = (float*)realloc(m->uv, (size_t)cap * 2u * sizeof(float));
     if (!q) return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita");
     m->uv = q;
+    float* r = (float*)realloc(m->nrm, (size_t)cap * 3u * sizeof(float));
+    if (!r) return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita");
+    m->nrm = r;
     m->cap_v = cap;
     return 0;
 }
@@ -101,16 +116,34 @@ static int mesh_reserve_t(mesh_data* m, int need)
     return 0;
 }
 
-static int mesh_add_vert(mesh_data* m, double x, double y, double z, double u, double v)
+/* `n` NULL = vertice senza normale (OBJ/gmbscene). Il primo vertice decide
+ * `has_nrm`: un file che dichiara le normali le ha su tutti i suoi vertici. */
+static int mesh_add_vert(mesh_data* m, double x, double y, double z, double u, double v,
+                         const float* n)
 {
     if (!isfinite(x) || !isfinite(y) || !isfinite(z) || !isfinite(u) || !isfinite(v))
         return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: vertice con coordinate non finite");
+    if (n != NULL && (!isfinite(n[0]) || !isfinite(n[1]) || !isfinite(n[2])))
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: normale non finita");
     if (mesh_reserve_v(m, m->nv + 1) != 0) return GMB_3D_E_NOMEM;
+    if (m->nv == 0) m->has_nrm = (n != NULL);
     m->pos[m->nv * 3 + 0] = (float)x;
     m->pos[m->nv * 3 + 1] = (float)y;
     m->pos[m->nv * 3 + 2] = (float)z;
     m->uv[m->nv * 2 + 0] = (float)u;
     m->uv[m->nv * 2 + 1] = (float)v;
+    if (m->has_nrm && n != NULL)
+    {
+        m->nrm[m->nv * 3 + 0] = n[0];
+        m->nrm[m->nv * 3 + 1] = n[1];
+        m->nrm[m->nv * 3 + 2] = n[2];
+    }
+    else
+    {
+        m->nrm[m->nv * 3 + 0] = 0.0f;
+        m->nrm[m->nv * 3 + 1] = 0.0f;
+        m->nrm[m->nv * 3 + 2] = 0.0f;
+    }
     m->nv++;
     return 0;
 }
@@ -271,7 +304,7 @@ static int parse_obj(const char* text, size_t len, mesh_data* m)
                 double u = 0, v = 0;
                 if (corner_t[i] >= 0) { u = vt[corner_t[i] * 2 + 0]; v = vt[corner_t[i] * 2 + 1]; }
                 rc = mesh_add_vert(m, vp[corner_v[i] * 3 + 0], vp[corner_v[i] * 3 + 1],
-                                   vp[corner_v[i] * 3 + 2], u, v);
+                                   vp[corner_v[i] * 3 + 2], u, v, NULL);
             }
             for (int i = 1; i + 1 < ncorner && rc == 0; i++)
                 rc = mesh_add_tri(m, (unsigned)base, (unsigned)(base + i), (unsigned)(base + i + 1));
@@ -342,7 +375,7 @@ static int parse_gmbscene(const char* text, mesh_data* m)
         for (int i = 0; i < nv && rc == 0; i++)
             rc = mesh_add_vert(m, jnum_at(verts, i * 5 + 0), jnum_at(verts, i * 5 + 1),
                                jnum_at(verts, i * 5 + 2), jnum_at(verts, i * 5 + 3),
-                               jnum_at(verts, i * 5 + 4));
+                               jnum_at(verts, i * 5 + 4), NULL);
         int nt = (int)(gmb_val_length(tris) / 3);
         for (int i = 0; i < nt && rc == 0; i++)
         {
@@ -372,7 +405,161 @@ static int parse_gmbscene(const char* text, mesh_data* m)
     return rc;
 }
 
-/* --- GLB (glTF 2.0 binario) ---------------------------------------------- */
+/* --- GLB / glTF 2.0 -------------------------------------------------------
+ * Il documento è lo stesso per `.glb` (chunk BIN) e `.gltf` (JSON con buffer in
+ * `data:` base64 o file affiancati). cgltf fa lo stesso: prima si caricano i
+ * buffer, poi gli accessor puntano dentro il loro buffer. Qui i buffer stanno in
+ * una tabella di file-scope perché la ricorsione dei nodi non li porta con sé.
+ */
+
+#define GLTF_MAX_BUFS 8
+#define GLTF_PALETTE_W 16
+
+typedef struct { unsigned char* data; size_t len; int owned; } gltf_buffer;
+static gltf_buffer g_gltf_bufs[GLTF_MAX_BUFS];
+static int g_gltf_nbuf = 0;
+static int g_gltf_palette = 0;   /* 1 = le UV puntano alla palette dei materiali */
+static int g_gltf_nmat = 0;
+
+static void gltf_bufs_free(void)
+{
+    for (int i = 0; i < g_gltf_nbuf; i++)
+        if (g_gltf_bufs[i].owned) free(g_gltf_bufs[i].data);
+    memset(g_gltf_bufs, 0, sizeof(g_gltf_bufs));
+    g_gltf_nbuf = 0;
+}
+
+static int gltf_buf_add(unsigned char* data, size_t len, int owned)
+{
+    if (g_gltf_nbuf >= GLTF_MAX_BUFS)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: oltre %d buffer glTF", GLTF_MAX_BUFS);
+    g_gltf_bufs[g_gltf_nbuf].data = data;
+    g_gltf_bufs[g_gltf_nbuf].len = len;
+    g_gltf_bufs[g_gltf_nbuf].owned = owned;
+    g_gltf_nbuf++;
+    return 0;
+}
+
+static int b64_val(int c)
+{
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+
+static int b64_decode(const char* s, size_t n, unsigned char** out, size_t* out_len)
+{
+    unsigned char* buf = (unsigned char*)malloc(n / 4u * 3u + 4u);
+    if (!buf) return -1;
+    unsigned acc = 0;
+    int bits = 0;
+    size_t o = 0;
+    for (size_t i = 0; i < n; i++)
+    {
+        int c = (unsigned char)s[i];
+        if (c == '=') break;
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n') continue;
+        int v = b64_val(c);
+        if (v < 0) { free(buf); return -1; }
+        acc = (acc << 6) | (unsigned)v;
+        bits += 6;
+        if (bits >= 8) { bits -= 8; buf[o++] = (unsigned char)((acc >> bits) & 0xFFu); }
+    }
+    *out = buf;
+    *out_len = o;
+    return 0;
+}
+
+/* `data:...;base64,....` -> byte. -1 = non è un data URI in base64. */
+static int gltf_data_uri(const char* uri, unsigned char** out, size_t* out_len)
+{
+    if (strncmp(uri, "data:", 5) != 0) return -1;
+    const char* comma = strchr(uri + 5, ',');
+    if (!comma) return -1;
+    int is64 = 0;
+    for (const char* p = uri + 5; p + 6 <= comma; p++)
+        if (p[0] == ';' && strncmp(p, ";base64", 7) == 0) { is64 = 1; break; }
+    if (!is64) return -1;
+    return b64_decode(comma + 1, strlen(comma + 1), out, out_len);
+}
+
+static void gltf_path_dir(const char* path, char* out, size_t cap)
+{
+    const char* s = strrchr(path, '/');
+    if (!s) { snprintf(out, cap, "."); return; }
+    size_t n = (size_t)(s - path);
+    if (n >= cap) n = cap - 1;
+    memcpy(out, path, n);
+    out[n] = '\0';
+}
+
+static char* gltf_path_join(const char* dir, const char* uri)
+{
+    size_t n = strlen(dir) + strlen(uri) + 2u;
+    char* p = (char*)malloc(n);
+    if (!p) return NULL;
+    if (strcmp(dir, ".") == 0) snprintf(p, n, "%s", uri);
+    else snprintf(p, n, "%s/%s", dir, uri);
+    return p;
+}
+
+static int gltf_read_uri(const char* uri, const char* dir,
+                         unsigned char** out, size_t* out_len, int* out_owned)
+{
+    if (gltf_data_uri(uri, out, out_len) == 0) { *out_owned = 1; return 0; }
+    char* p = gltf_path_join(dir, uri);
+    if (!p) return -1;
+    size_t n = 0;
+    unsigned char* raw = mesh_read(p, &n);
+    free(p);
+    if (!raw) return -1;
+    *out = raw;
+    *out_len = n;
+    *out_owned = 1;
+    return 0;
+}
+
+/* Buffer del documento: `uri` (data: o file) oppure, per il GLB, il chunk BIN. */
+static int gltf_load_buffers(gmb_val_t root, const char* path,
+                             const unsigned char* bin, size_t bin_len)
+{
+    gltf_bufs_free();
+    char dir[512];
+    gltf_path_dir(path, dir, sizeof(dir));
+
+    gmb_val_t buffers = gmb_val_dict_get(root, "buffers");
+    int nb = (int)gmb_val_length(buffers);
+    if (nb == 0)
+    {
+        if (bin != NULL && bin_len > 0) return gltf_buf_add((unsigned char*)bin, bin_len, 0);
+        return 0;
+    }
+    for (int i = 0; i < nb; i++)
+    {
+        gmb_val_t b = gmb_val_index(buffers, gmb_make_val_int(i));
+        gmb_val_t uri = gmb_val_dict_get(b, "uri");
+        if (uri.kind == GMB_TYPE_STRING)
+        {
+            unsigned char* data = NULL;
+            size_t len = 0;
+            int owned = 0;
+            if (gltf_read_uri(uri.v_string.data, dir, &data, &len, &owned) != 0)
+                return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: buffer %d non leggibile (%s)",
+                             i, uri.v_string.data);
+            if (gltf_buf_add(data, len, owned) != 0) { free(data); return GMB_3D_E_NOMEM; }
+        }
+        else if (i == 0 && bin != NULL)
+        {
+            if (gltf_buf_add((unsigned char*)bin, bin_len, 0) != 0) return GMB_3D_E_NOMEM;
+        }
+        else
+            return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: buffer %d senza uri e senza BIN", i);
+    }
+    return 0;
+}
 
 static unsigned glb_u32(const unsigned char* p)
 {
@@ -396,7 +583,7 @@ static size_t glb_comp_size(int type)
     }
 }
 
-static int glb_acc_open(gmb_val_t root, const unsigned char* bin, size_t binlen, int index, glb_acc* out)
+static int glb_acc_open(gmb_val_t root, int index, glb_acc* out)
 {
     gmb_val_t accessors = gmb_val_dict_get(root, "accessors");
     gmb_int_t na = gmb_val_length(accessors);
@@ -416,24 +603,30 @@ static int glb_acc_open(gmb_val_t root, const unsigned char* bin, size_t binlen,
     if (bvi < 0) return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: accessor %d senza bufferView (dati sparsi non supportati)", index);
     if (comps == 0 || cs == 0 || count <= 0)
         return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: accessor %d non valido", index);
+    if (gmb_val_dict_get(acc, "sparse").kind != GMB_TYPE_NIL)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: accessor %d con dati sparsi (non supportati)", index);
 
     gmb_val_t views = gmb_val_dict_get(root, "bufferViews");
     if (bvi >= (int)gmb_val_length(views))
         return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: bufferView %d inesistente", bvi);
     gmb_val_t bv = gmb_val_index(views, gmb_make_val_int(bvi));
     int buf = (int)jnum_member(bv, "buffer", 0);
-    if (buf != 0)
-        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: bufferView %d usa il buffer %d (solo il BIN del GLB)", bvi, buf);
+    if (buf < 0 || buf >= g_gltf_nbuf)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: bufferView %d usa il buffer %d (mancante)", bvi, buf);
     double bo = jnum_member(bv, "byteOffset", 0.0);
+    double bl = jnum_member(bv, "byteLength", 0.0);
     double stride_d = jnum_member(bv, "byteStride", 0.0);
     double ao = jnum_member(acc, "byteOffset", 0.0);
     int stride = stride_d > 0.0 ? (int)stride_d : comps * (int)cs;
     double off = bo + ao;
     double need = off + (double)(count - 1) * stride + (double)(comps * (int)cs);
-    if (off < 0.0 || need > (double)binlen)
-        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: accessor %d oltre il BIN del GLB", index);
+    if (off < 0.0 || need > (double)g_gltf_bufs[buf].len)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: accessor %d oltre il buffer %d (%zu byte)",
+                     index, buf, g_gltf_bufs[buf].len);
+    if (bl > 0.0 && ao + (double)(count - 1) * stride + (double)(comps * (int)cs) > bl + 1e-9)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: accessor %d esce dal bufferView %d", index, bvi);
 
-    out->base = bin + (size_t)off;
+    out->base = g_gltf_bufs[buf].data + (size_t)off;
     out->count = count;
     out->comps = comps;
     out->comp_size = (int)cs;
@@ -443,6 +636,8 @@ static int glb_acc_open(gmb_val_t root, const unsigned char* bin, size_t binlen,
     return 0;
 }
 
+/* `normalized` (KHR_mesh_quantization compreso) riporta gli interi a 0..1 o
+ * -1..1: senza, un POSITION in short quantizzato sarebbe 0..65535. */
 static double glb_acc_num(const glb_acc* a, int i, int c)
 {
     const unsigned char* p = a->base + (size_t)i * (size_t)a->stride + (size_t)c * (size_t)a->comp_size;
@@ -450,12 +645,191 @@ static double glb_acc_num(const glb_acc* a, int i, int c)
     {
         case 5126: { float f; memcpy(&f, p, sizeof(f)); return (double)f; }
         case 5125: { unsigned v = glb_u32(p); return (double)v; }
-        case 5123: { unsigned v = (unsigned)p[0] | ((unsigned)p[1] << 8); return (double)v; }
-        case 5121: return (double)p[0];
-        case 5122: { short v; memcpy(&v, p, sizeof(v)); return (double)v; }
-        case 5120: { signed char v; memcpy(&v, p, sizeof(v)); return (double)v; }
+        case 5123: { unsigned v = (unsigned)p[0] | ((unsigned)p[1] << 8);
+                     return a->normalized ? (double)v / 65535.0 : (double)v; }
+        case 5121: return a->normalized ? (double)p[0] / 255.0 : (double)p[0];
+        case 5122: { short v; memcpy(&v, p, sizeof(v));
+                     double d = (double)v;
+                     if (a->normalized) { d /= 32767.0; if (d < -1.0) d = -1.0; }
+                     return d; }
+        case 5120: { signed char v; memcpy(&v, p, sizeof(v));
+                     double d = (double)v;
+                     if (a->normalized) { d /= 127.0; if (d < -1.0) d = -1.0; }
+                     return d; }
         default: return 0.0;
     }
+}
+
+/* --- materiali glTF -------------------------------------------------------
+ * `baseColorTexture` diventa la texture dell'oggetto (una per oggetto); se il
+ * modello non ha texture ma ha PIÙ materiali (i low-poly Quaternius ne hanno 5:
+ * corpo, dettagli, corna, occhi) i colori finiscono in una palette 16x1 e le UV
+ * di ogni vertice puntano al texel del suo materiale. Senza questo, un oggetto
+ * con una sola tinta perderebbe occhi e corna.
+ */
+
+static double gltf_srgb(double c)
+{
+    if (c <= 0.0) return 0.0;
+    if (c >= 1.0) return 1.0;
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
+}
+
+/* baseColorFactor (lineare, default bianco) di un materiale. */
+static void gltf_factor(gmb_val_t mat, double rgb[3])
+{
+    rgb[0] = rgb[1] = rgb[2] = 1.0;
+    gmb_val_t pbr = gmb_val_dict_get(mat, "pbrMetallicRoughness");
+    gmb_val_t f = gmb_val_dict_get(pbr, "baseColorFactor");
+    if (gmb_val_length(f) == 4)
+        for (int i = 0; i < 3; i++) rgb[i] = jnum_at(f, i);
+}
+
+static int gltf_prim_material(gmb_val_t prim)
+{
+    int mi = (int)jnum_member(prim, "material", 0);
+    if (mi < 0 || mi >= g_gltf_nmat) mi = 0;
+    return mi;
+}
+
+/* Byte dell'immagine `img`: `uri` (data: o file) oppure bufferView del GLB.
+ * `owned` riceve il puntatore da liberare (NULL se punta dentro un buffer). */
+static int gltf_image_bytes(gmb_val_t root, int img, const char* dir,
+                            const unsigned char** out, size_t* out_len,
+                            unsigned char** owned)
+{
+    *owned = NULL;
+    gmb_val_t images = gmb_val_dict_get(root, "images");
+    if (img < 0 || img >= (int)gmb_val_length(images)) return -1;
+    gmb_val_t im = gmb_val_index(images, gmb_make_val_int(img));
+    gmb_val_t uri = gmb_val_dict_get(im, "uri");
+    if (uri.kind == GMB_TYPE_STRING)
+    {
+        unsigned char* data = NULL;
+        size_t len = 0;
+        int own = 0;
+        if (gltf_read_uri(uri.v_string.data, dir, &data, &len, &own) != 0) return -1;
+        *out = data;
+        *out_len = len;
+        *owned = own ? data : NULL;
+        return 0;
+    }
+    int bvi = (int)jnum_member(im, "bufferView", -1);
+    if (bvi < 0) return -1;
+    gmb_val_t views = gmb_val_dict_get(root, "bufferViews");
+    if (bvi >= (int)gmb_val_length(views)) return -1;
+    gmb_val_t bv = gmb_val_index(views, gmb_make_val_int(bvi));
+    int buf = (int)jnum_member(bv, "buffer", 0);
+    if (buf < 0 || buf >= g_gltf_nbuf) return -1;
+    double off = jnum_member(bv, "byteOffset", 0.0);
+    double len = jnum_member(bv, "byteLength", 0.0);
+    if (off < 0.0 || len <= 0.0 || off + len > (double)g_gltf_bufs[buf].len) return -1;
+    *out = g_gltf_bufs[buf].data + (size_t)off;
+    *out_len = (size_t)len;
+    return 0;
+}
+
+/* PNG -> RGBA8 (riga 0 in alto). NULL = non decodificabile (p.es. JPEG). */
+static unsigned char* gltf_decode_rgba(const unsigned char* data, size_t len,
+                                       int* out_w, int* out_h)
+{
+    uint32_t* px = NULL;
+    int w = 0, h = 0;
+    if (png_decode(data, len, &px, &w, &h) != 0 || px == NULL)
+    {
+        free(px);
+        return NULL;
+    }
+    if (w <= 0 || h <= 0 || w > 4096 || h > 4096)
+    {
+        free(px);
+        return NULL;
+    }
+    unsigned char* buf = (unsigned char*)malloc((size_t)w * (size_t)h * 4u);
+    if (!buf)
+    {
+        free(px);
+        return NULL;
+    }
+    for (size_t i = 0, n = (size_t)w * (size_t)h; i < n; i++)
+    {
+        uint32_t v = px[i];
+        buf[i * 4 + 0] = (unsigned char)((v >> 16) & 0xFFu);
+        buf[i * 4 + 1] = (unsigned char)((v >> 8) & 0xFFu);
+        buf[i * 4 + 2] = (unsigned char)(v & 0xFFu);
+        buf[i * 4 + 3] = (unsigned char)((v >> 24) & 0xFFu);
+    }
+    free(px);
+    *out_w = w;
+    *out_h = h;
+    return buf;
+}
+
+static int gltf_prepare_materials(gmb_val_t root, const char* path, mesh_data* m)
+{
+    g_gltf_palette = 0;
+    gmb_val_t mats = gmb_val_dict_get(root, "materials");
+    g_gltf_nmat = (int)gmb_val_length(mats);
+    if (g_gltf_nmat <= 0) return 0;
+
+    char dir[512];
+    gltf_path_dir(path, dir, sizeof(dir));
+    gmb_val_t textures = gmb_val_dict_get(root, "textures");
+
+    /* La PRIMA baseColorTexture del documento: la scena ha una texture per oggetto. */
+    for (int i = 0; i < g_gltf_nmat; i++)
+    {
+        gmb_val_t mat = gmb_val_index(mats, gmb_make_val_int(i));
+        gmb_val_t pbr = gmb_val_dict_get(mat, "pbrMetallicRoughness");
+        gmb_val_t bt = gmb_val_dict_get(pbr, "baseColorTexture");
+        int ti = (int)jnum_member(bt, "index", -1);
+        if (ti < 0 || ti >= (int)gmb_val_length(textures)) continue;
+        gmb_val_t tx = gmb_val_index(textures, gmb_make_val_int(ti));
+        int src = (int)jnum_member(tx, "source", -1);
+        const unsigned char* raw = NULL;
+        size_t raw_len = 0;
+        unsigned char* owned = NULL;
+        if (gltf_image_bytes(root, src, dir, &raw, &raw_len, &owned) != 0) continue;
+        int w = 0, h = 0;
+        unsigned char* rgba = gltf_decode_rgba(raw, raw_len, &w, &h);
+        free(owned);
+        if (rgba == NULL)
+            return mfail(GMB_3D_E_SCHEMA,
+                         "SCENE LOAD: texture del materiale %d non decodificabile (serve PNG)", i);
+        m->tex = rgba;
+        m->tex_w = w;
+        m->tex_h = h;
+        return 0;
+    }
+
+    /* Nessuna texture: un solo materiale = tinta dell'oggetto; più materiali =
+     * palette, così le parti (occhi, corna, dettagli) restano distinguibili. */
+    if (g_gltf_nmat == 1)
+    {
+        double c[3];
+        gltf_factor(gmb_val_index(mats, gmb_make_val_int(0)), c);
+        for (int i = 0; i < 3; i++) m->tint[i] = gltf_srgb(c[i]);
+        m->has_tint = 1;
+        return 0;
+    }
+
+    unsigned char* pal = (unsigned char*)malloc((size_t)GLTF_PALETTE_W * 4u);
+    if (!pal) return mfail(GMB_3D_E_NOMEM, "SCENE LOAD: memoria esaurita");
+    for (int i = 0; i < GLTF_PALETTE_W; i++)
+    {
+        double c[3] = { 1.0, 1.0, 1.0 };
+        if (i < g_gltf_nmat)
+            gltf_factor(gmb_val_index(mats, gmb_make_val_int(i)), c);
+        pal[i * 4 + 0] = (unsigned char)(gltf_srgb(c[0]) * 255.0 + 0.5);
+        pal[i * 4 + 1] = (unsigned char)(gltf_srgb(c[1]) * 255.0 + 0.5);
+        pal[i * 4 + 2] = (unsigned char)(gltf_srgb(c[2]) * 255.0 + 0.5);
+        pal[i * 4 + 3] = 255u;
+    }
+    m->tex = pal;
+    m->tex_w = GLTF_PALETTE_W;
+    m->tex_h = 1;
+    g_gltf_palette = 1;
+    return 0;
 }
 
 typedef struct { double m[16]; } glb_mat;
@@ -485,6 +859,17 @@ static void mat_point(const glb_mat* m, double x, double y, double z, float out[
     for (int row = 0; row < 3; row++)
         o[row] = m->m[0 * 4 + row] * x + m->m[1 * 4 + row] * y + m->m[2 * 4 + row] * z + m->m[3 * 4 + row];
     out[0] = (float)o[0]; out[1] = (float)o[1]; out[2] = (float)o[2];
+}
+
+/* Normale: la 3x3 del nodo, poi unitaria (una scala uniforme non la cambia). */
+static void mat_dir(const glb_mat* m, double x, double y, double z, float out[3])
+{
+    double a = m->m[0] * x + m->m[4] * y + m->m[8] * z;
+    double b = m->m[1] * x + m->m[5] * y + m->m[9] * z;
+    double c = m->m[2] * x + m->m[6] * y + m->m[10] * z;
+    double n = sqrt(a * a + b * b + c * c);
+    if (n > 1e-12) { a /= n; b /= n; c /= n; }
+    out[0] = (float)a; out[1] = (float)b; out[2] = (float)c;
 }
 
 /* Matrice del nodo: `matrix` (colonna-major) oppure TRS con il quaternione. */
@@ -526,8 +911,8 @@ static int node_matrix(gmb_val_t node, glb_mat* out)
     return 0;
 }
 
-static int glb_mesh_primitive(gmb_val_t root, const unsigned char* bin, size_t binlen,
-                              int mesh_idx, int prim_idx, const glb_mat* world, mesh_data* m)
+static int glb_mesh_primitive(gmb_val_t root, int mesh_idx, int prim_idx,
+                              const glb_mat* world, mesh_data* m)
 {
     gmb_val_t meshes = gmb_val_dict_get(root, "meshes");
     if (mesh_idx < 0 || mesh_idx >= (int)gmb_val_length(meshes))
@@ -539,24 +924,37 @@ static int glb_mesh_primitive(gmb_val_t root, const unsigned char* bin, size_t b
     gmb_val_t prim = gmb_val_index(prims, gmb_make_val_int(prim_idx));
 
     int mode = (int)jnum_member(prim, "mode", 4.0);
-    if (mode != 4)
-        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: primitive in mode %d (solo 4, triangoli)", mode);
+    if (mode != 4 && mode != 5 && mode != 6)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: primitive in mode %d (4 triangoli, 5 strip, 6 fan)", mode);
 
     gmb_val_t attrs = gmb_val_dict_get(prim, "attributes");
     int pos_acc = (int)jnum_member(attrs, "POSITION", -1);
     if (pos_acc < 0)
         return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: primitive senza POSITION");
+    int nrm_acc = (int)jnum_member(attrs, "NORMAL", -1);
     int uv_acc = (int)jnum_member(attrs, "TEXCOORD_0", -1);
     int idx_acc = (int)jnum_member(prim, "indices", -1);
 
-    glb_acc pos, uv, ind;
-    int rc = glb_acc_open(root, bin, binlen, pos_acc, &pos);
+    glb_acc pos, uv, ind, nrm;
+    int rc = glb_acc_open(root, pos_acc, &pos);
     if (rc != 0) return rc;
     if (pos.comps != 3)
         return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: POSITION non VEC3");
+    if (nrm_acc >= 0)
+    {
+        rc = glb_acc_open(root, nrm_acc, &nrm);
+        if (rc != 0) return rc;
+        if (nrm.comps != 3)
+            return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: NORMAL non VEC3");
+        if (nrm.count != pos.count)
+            return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: NORMAL con %d elementi su %d vertici", nrm.count, pos.count);
+    }
+    /* Con la palette i vertici puntano al texel del materiale: le UV del file non
+     * servono. Senza palette (texture o nessun materiale) si leggono quelle vere. */
+    if (g_gltf_palette) uv_acc = -1;
     if (uv_acc >= 0)
     {
-        rc = glb_acc_open(root, bin, binlen, uv_acc, &uv);
+        rc = glb_acc_open(root, uv_acc, &uv);
         if (rc != 0) return rc;
         if (uv.comps != 2)
             return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: TEXCOORD_0 non VEC2");
@@ -565,54 +963,75 @@ static int glb_mesh_primitive(gmb_val_t root, const unsigned char* bin, size_t b
     }
     if (idx_acc >= 0)
     {
-        rc = glb_acc_open(root, bin, binlen, idx_acc, &ind);
+        rc = glb_acc_open(root, idx_acc, &ind);
         if (rc != 0) return rc;
         if (ind.comps != 1)
             return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: indices non SCALAR");
-        if (ind.count % 3 != 0)
+        if (mode == 4 && ind.count % 3 != 0)
             return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: indices con %d elementi (non multiplo di 3)", ind.count);
     }
 
     int base = m->nv;
+    float pu = 0.0f, pv = 0.0f;
+    if (g_gltf_palette)
+    {
+        int mi = gltf_prim_material(prim);
+        pu = ((float)(mi % GLTF_PALETTE_W) + 0.5f) / (float)GLTF_PALETTE_W;
+        pv = 0.5f;
+    }
     for (int i = 0; i < pos.count; i++)
     {
         float p[3];
         mat_point(world, glb_acc_num(&pos, i, 0), glb_acc_num(&pos, i, 1), glb_acc_num(&pos, i, 2), p);
-        double u = 0, v = 0;
+        double u = pu, v = pv;
         if (uv_acc >= 0) { u = glb_acc_num(&uv, i, 0); v = glb_acc_num(&uv, i, 1); }
-        rc = mesh_add_vert(m, p[0], p[1], p[2], u, v);
+        float n[3];
+        const float* np = NULL;
+        if (nrm_acc >= 0)
+        {
+            mat_dir(world, glb_acc_num(&nrm, i, 0), glb_acc_num(&nrm, i, 1), glb_acc_num(&nrm, i, 2), n);
+            np = n;
+        }
+        rc = mesh_add_vert(m, p[0], p[1], p[2], u, v, np);
         if (rc != 0) return rc;
     }
 
-    if (idx_acc >= 0)
+    /* Triangoli: mode 4 = liste, 5 = strip (winding alternato), 6 = fan. */
+    int n = idx_acc >= 0 ? ind.count : pos.count;
+    for (int i = 0; i + 2 < n; i++)
     {
-        for (int i = 0; i < ind.count; i += 3)
+        unsigned a, b, c;
+        if (mode == 4)
         {
-            unsigned a = (unsigned)glb_acc_num(&ind, i + 0, 0);
-            unsigned b = (unsigned)glb_acc_num(&ind, i + 1, 0);
-            unsigned c = (unsigned)glb_acc_num(&ind, i + 2, 0);
-            if ((int)a >= pos.count || (int)b >= pos.count || (int)c >= pos.count)
-                return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: indice %u fuori dai %d vertici della primitive",
-                             a >= b && a >= c ? a : b >= c ? b : c, pos.count);
-            rc = mesh_add_tri(m, (unsigned)(base + (int)a), (unsigned)(base + (int)b), (unsigned)(base + (int)c));
-            if (rc != 0) return rc;
+            a = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 0, 0) : i + 0);
+            b = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 1, 0) : i + 1);
+            c = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 2, 0) : i + 2);
+            i += 2;
         }
-    }
-    else
-    {
-        if (pos.count % 3 != 0)
-            return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: primitive senza indici con %d vertici (non multiplo di 3)", pos.count);
-        for (int i = 0; i + 2 < pos.count; i += 3)
+        else if (mode == 5)
         {
-            rc = mesh_add_tri(m, (unsigned)(base + i), (unsigned)(base + i + 1), (unsigned)(base + i + 2));
-            if (rc != 0) return rc;
+            a = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 0, 0) : i + 0);
+            b = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 1, 0) : i + 1);
+            c = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 2, 0) : i + 2);
+            if (i & 1) { unsigned t = b; b = c; c = t; }
         }
+        else
+        {
+            a = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, 0, 0) : 0);
+            b = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 1, 0) : i + 1);
+            c = (unsigned)(idx_acc >= 0 ? glb_acc_num(&ind, i + 2, 0) : i + 2);
+        }
+        if (a == b || b == c || a == c) continue;   /* degeneri degli strip */
+        if ((int)a >= pos.count || (int)b >= pos.count || (int)c >= pos.count)
+            return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: indice %u fuori dai %d vertici della primitive",
+                         a >= b && a >= c ? a : b >= c ? b : c, pos.count);
+        rc = mesh_add_tri(m, (unsigned)(base + (int)a), (unsigned)(base + (int)b), (unsigned)(base + (int)c));
+        if (rc != 0) return rc;
     }
     return 0;
 }
 
-static int glb_node(gmb_val_t root, const unsigned char* bin, size_t binlen,
-                    int node_idx, const glb_mat* parent, int depth, mesh_data* m)
+static int glb_node(gmb_val_t root, int node_idx, const glb_mat* parent, int depth, mesh_data* m)
 {
     if (depth > GLB_MAX_DEPTH)
         return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: nodi oltre %d livelli di profondità", GLB_MAX_DEPTH);
@@ -636,15 +1055,67 @@ static int glb_node(gmb_val_t root, const unsigned char* bin, size_t binlen,
         gmb_val_t mesh = gmb_val_index(meshes, gmb_make_val_int(mesh_idx));
         int np = (int)gmb_val_length(gmb_val_dict_get(mesh, "primitives"));
         for (int p = 0; p < np && rc == 0; p++)
-            rc = glb_mesh_primitive(root, bin, binlen, mesh_idx, p, &world, m);
+            rc = glb_mesh_primitive(root, mesh_idx, p, &world, m);
     }
     gmb_val_t ch = gmb_val_dict_get(node, "children");
     for (int i = 0; rc == 0 && i < (int)gmb_val_length(ch); i++)
-        rc = glb_node(root, bin, binlen, (int)jnum_at(ch, i), &world, depth + 1, m);
+        rc = glb_node(root, (int)jnum_at(ch, i), &world, depth + 1, m);
     return rc;
 }
 
-static int parse_glb(const unsigned char* buf, size_t len, mesh_data* m)
+static int gltf_check_asset(gmb_val_t root)
+{
+    gmb_val_t asset = gmb_val_dict_get(root, "asset");
+    gmb_val_t v = gmb_val_dict_get(asset, "version");
+    if (v.kind != GMB_TYPE_STRING || strcmp(v.v_string.data, "2.0") != 0)
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: glTF asset.version non è \"2.0\"");
+    return 0;
+}
+
+static int gltf_walk(gmb_val_t root, mesh_data* m)
+{
+    int rc = 0;
+    gmb_val_t scenes = gmb_val_dict_get(root, "scenes");
+    int scene_idx = (int)jnum_member(root, "scene", 0.0);
+    gmb_val_t nodes_list = gmb_val_dict_get(root, "nodes");
+    gmb_val_t roots;
+    if (gmb_val_length(scenes) > 0 && scene_idx >= 0 && scene_idx < (int)gmb_val_length(scenes))
+        roots = gmb_val_dict_get(gmb_val_index(scenes, gmb_make_val_int(scene_idx)), "nodes");
+    else
+        roots = gmb_val_dict_get(root, "nodes");
+    int nroots = (int)gmb_val_length(roots);
+
+    glb_mat id;
+    mat_identity(&id);
+    if (nroots > 0)
+    {
+        for (int i = 0; i < nroots && rc == 0; i++)
+            rc = glb_node(root, (int)jnum_at(roots, i), &id, 0, m);
+    }
+    else if (gmb_val_length(nodes_list) > 0)
+    {
+        for (int i = 0; i < (int)gmb_val_length(nodes_list) && rc == 0; i++)
+            rc = glb_node(root, i, &id, 0, m);
+    }
+    else
+        rc = mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: glTF senza scene né nodi");
+    return rc;
+}
+
+/* Strada unica per GLB e .gltf: asset, buffer, materiali, poi i nodi. */
+static int parse_gltf_doc(gmb_val_t root, const char* path,
+                          const unsigned char* bin, size_t bin_len, mesh_data* m)
+{
+    int rc = gltf_check_asset(root);
+    if (rc == 0) rc = gltf_load_buffers(root, path, bin, bin_len);
+    if (rc == 0) rc = gltf_prepare_materials(root, path, m);
+    if (rc == 0) rc = gltf_walk(root, m);
+    if (rc == 0 && (m->nv == 0 || m->nt == 0))
+        rc = mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: glTF senza geometria triangolare");
+    return rc;
+}
+
+static int parse_glb(const unsigned char* buf, size_t len, const char* path, mesh_data* m)
 {
     if (len < 12) return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: GLB troncato (header)");
     if (memcmp(buf, "glTF", 4) != 0) return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: GLB senza magic \"glTF\"");
@@ -682,52 +1153,25 @@ static int parse_glb(const unsigned char* buf, size_t len, mesh_data* m)
         return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: GLB con JSON non valido");
     }
 
-    int rc = 0;
-    /* Il BIN è obbligatorio solo se un accessor lo usa: qui si accetta anche vuoto. */
     if (bin == NULL) bin_len = 0;
-
-    gmb_val_t buffers = gmb_val_dict_get(root, "buffers");
-    if (gmb_val_length(buffers) > 0)
-    {
-        gmb_val_t b0 = gmb_val_index(buffers, gmb_make_val_int(0));
-        gmb_val_t uri = gmb_val_dict_get(b0, "uri");
-        if (uri.kind == GMB_TYPE_STRING)
-            rc = mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: buffer con uri esterno (%s): solo il BIN del GLB",
-                       uri.v_string.data);
-    }
-
-    int nroots = 0;
-    if (rc == 0)
-    {
-        gmb_val_t scenes = gmb_val_dict_get(root, "scenes");
-        int scene_idx = (int)jnum_member(root, "scene", 0.0);
-        gmb_val_t nodes_list = gmb_val_dict_get(root, "nodes");
-        gmb_val_t roots;
-        if (gmb_val_length(scenes) > 0 && scene_idx >= 0 && scene_idx < (int)gmb_val_length(scenes))
-            roots = gmb_val_dict_get(gmb_val_index(scenes, gmb_make_val_int(scene_idx)), "nodes");
-        else
-            roots = gmb_val_dict_get(root, "nodes");
-        nroots = (int)gmb_val_length(roots);
-
-        glb_mat id;
-        mat_identity(&id);
-        if (nroots > 0)
-        {
-            for (int i = 0; i < nroots && rc == 0; i++)
-                rc = glb_node(root, bin, bin_len, (int)jnum_at(roots, i), &id, 0, m);
-        }
-        else if (gmb_val_length(nodes_list) > 0)
-        {
-            for (int i = 0; i < (int)gmb_val_length(nodes_list) && rc == 0; i++)
-                rc = glb_node(root, bin, bin_len, i, &id, 0, m);
-        }
-        else
-            rc = mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: GLB senza scene né nodi");
-    }
-
+    int rc = parse_gltf_doc(root, path, bin, bin_len, m);
     gmb_val_release(root);
-    if (rc == 0 && (m->nv == 0 || m->nt == 0))
-        rc = mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: GLB senza geometria triangolare");
+    gltf_bufs_free();
+    return rc;
+}
+
+/* .gltf: JSON con buffer in `data:` base64 o file affiancati (come cgltf). */
+static int parse_gltf_json(const char* text, const char* path, mesh_data* m)
+{
+    gmb_val_t root = gmb_json_parse(text);
+    if (root.kind != GMB_TYPE_OBJECT)
+    {
+        gmb_val_release(root);
+        return mfail(GMB_3D_E_SCHEMA, "SCENE LOAD: glTF JSON non valido (oggetto atteso)");
+    }
+    int rc = parse_gltf_doc(root, path, NULL, 0, m);
+    gmb_val_release(root);
+    gltf_bufs_free();
     return rc;
 }
 
@@ -769,9 +1213,19 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
     int prev_cur = g->cur;
     g->cur = oi;
     int rc = 0;
+    /* Normali solo se l'oggetto è vuoto o le ha già: un LOAD che si accoda a
+     * geometria senza normali non deve fallire per "normali miste". */
+    const int use_nrm = m->has_nrm && (snap_nvert == 0 || o->has_nrm);
     for (int i = 0; i < m->nv && rc == 0; i++)
-        rc = gmb_3d_scene_push_vertex(m->pos[i * 3 + 0], m->pos[i * 3 + 1], m->pos[i * 3 + 2],
-                                      m->uv[i * 2 + 0], m->uv[i * 2 + 1]);
+    {
+        if (use_nrm)
+            rc = gmb_3d_scene_push_vertex_n(m->pos[i * 3 + 0], m->pos[i * 3 + 1], m->pos[i * 3 + 2],
+                                            m->uv[i * 2 + 0], m->uv[i * 2 + 1],
+                                            m->nrm[i * 3 + 0], m->nrm[i * 3 + 1], m->nrm[i * 3 + 2]);
+        else
+            rc = gmb_3d_scene_push_vertex(m->pos[i * 3 + 0], m->pos[i * 3 + 1], m->pos[i * 3 + 2],
+                                          m->uv[i * 2 + 0], m->uv[i * 2 + 1]);
+    }
     for (int i = 0; i < m->nt && rc == 0; i++)
         rc = gmb_3d_scene_push_triangle((int)m->idx[i * 3 + 0], (int)m->idx[i * 3 + 1],
                                         (int)m->idx[i * 3 + 2]);
@@ -789,6 +1243,28 @@ static int64_t load_into(const char* path, int64_t obj_1based, mesh_data* m)
         return mfail(GMB_3D_E_ARG, "SCENE LOAD: geometria oltre il limite della scena (nessuna modifica)");
     }
     obj_aabb_rebuild(oi);
+
+    /* Materiale del modello: solo su un oggetto VUOTO, così un LOAD che si
+     * accoda non cambia la tinta/texture della geometria già presente. */
+    if (snap_nvert == 0)
+    {
+        if (m->tex != NULL && m->tex_w > 0 && m->tex_h > 0)
+        {
+            int slot = gmb_3d_scene_alloc_texture_slot();
+            if (slot > 0 && gmb_3d_scene_set_slot_texture(slot, m->tex, m->tex_w, m->tex_h) == GMB_3D_OK)
+            {
+                m->tex = NULL;   /* lo possiede il banco adesso */
+                (void)gmb_3d_scene_obj_texture(oi, slot);
+            }
+        }
+        if (m->has_tint)
+        {
+            o->r = (unsigned char)(m->tint[0] * 255.0 + 0.5);
+            o->g = (unsigned char)(m->tint[1] * 255.0 + 0.5);
+            o->b = (unsigned char)(m->tint[2] * 255.0 + 0.5);
+        }
+    }
+
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -818,7 +1294,7 @@ int64_t gmb_scene_load_obj(const char* path, int64_t obj)
     memset(&m, 0, sizeof(m));
     int rc;
     if (len >= 4 && memcmp(buf, "glTF", 4) == 0)
-        rc = parse_glb(buf, len, &m);
+        rc = parse_glb(buf, len, path, &m);
     else
     {
         size_t skip = 0;
@@ -834,7 +1310,19 @@ int64_t gmb_scene_load_obj(const char* path, int64_t obj)
             }
             memcpy(text, buf, len);
             text[len] = '\0';
-            rc = parse_gmbscene(text, &m);
+            /* Due JSON diversi: documento gmb-3d (format/kind) o glTF 2.0.
+             * GlTF si riconosce da asset/accessors, così un gmbscene malformato
+             * riceve ancora il messaggio di parse_gmbscene. */
+            gmb_val_t probe = gmb_json_parse(text);
+            int is_gltf = 0;
+            if (probe.kind == GMB_TYPE_OBJECT)
+            {
+                gmb_val_t asset = gmb_val_dict_get(probe, "asset");
+                gmb_val_t acc = gmb_val_dict_get(probe, "accessors");
+                is_gltf = (asset.kind == GMB_TYPE_OBJECT) || (gmb_val_length(acc) > 0);
+            }
+            gmb_val_release(probe);
+            rc = is_gltf ? parse_gltf_json(text, path, &m) : parse_gmbscene(text, &m);
             free(text);
         }
         else

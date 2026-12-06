@@ -1180,17 +1180,19 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   atomico in un solo punto C (`src/gmb_3d_mesh_io.c`, §0bis), che copre i tre formati scelti dal
   contentuto — **OBJ** (facce `v`, `v/vt`, `v//vn`, `v/vt/vn`, indici negativi relativi, ventaglio
   dei poligoni, `vn`/materiali ignorati), documento **`gmb-3d` `kind:\"mesh"`** (lo stesso che
-  scrive `obj2gmbscene.bas`) e **GLB** (chunk BIN interno, nodi con TRS in catena, accessor
-  `POSITION`/`TEXCOORD_0`/`indices` in `mode` 4). La geometria si aggiunge all'oggetto corrente o a
+  scrive `obj2gmbscene.bas`), **GLB** e **`.gltf`** (buffer dal BIN, da `data:` base64 o da file
+  affiancati; nodi con matrice/TRS; accessor `POSITION`/`NORMAL`/`TEXCOORD_0`/`indices`
+  anche `normalized`, primitive `mode` 4/5/6; materiali `baseColorFactor` e
+  `baseColorTexture` PNG con una texture per oggetto, palette 16x1 senza texture). La geometria si aggiunge all'oggetto corrente o a
   `o`; un file rotto (o inesistente) è un **errore BASIC catturabile da `TRY`** che lascia la scena
   intatta (rollback). Wiring: TokenKind `GMB_TOK_SceneLoad`, syscall **531**/**532**
   (`SCENE_LOAD`/`SCENE_LOAD_OBJ`), stesse quattro gambe.
 * **`gltfdump`** (`tools/c/gltfdump.c`, target CMake accanto all'oracolo) — ispettore glTF 2.0/GLB:
-  stampa versioni, chunk, conteggi e per primitive `mode`, vertici `POSITION`, UV, triangoli;
-  dichiara **FAIL** su ciò che il runtime non carica (uri esterno, `mode` ≠ 4, accessor fuori dal
-  bufferView o dal BIN). `--selftest DIR` scrive un GLB minimo e lo ispeziona: il gate prova il tool
+  stampa versioni, chunk, conteggi e per primitive `mode`, vertici `POSITION`, `NORMAL`, UV,
+  triangoli; dichiara **FAIL** su ciò che il runtime non carica (`mode` fuori 4/5/6, accessor fuori
+  dal bufferView o dal buffer). `--selftest DIR` scrive un GLB minimo e lo ispeziona: il gate prova il tool
   anche quando il repository non ha `.glb` da controllare.
-* **`tools/sh/check_3d_assets.sh`** — PASS: `4 documenti · 40 ok · 0 warn · 29 riferimenti ·
+* **`tools/sh/check_3d_assets.sh`** —   PASS: `4 documenti · 54 ok · 0 warn · 36 riferimenti ·
   7 mutazioni` + selftest di `gltfdump`. I `kind:"sectors"` passano dal **loader vero**
   (`gmb_3d_oracle --world`, modalità aggiunta per questo gate: la superficie BASIC non basta perché
   `WORLD LOAD` è silenzioso sugli errori), i `kind:"mesh"` da `--mesh` (la stessa `gmb_scene_load`

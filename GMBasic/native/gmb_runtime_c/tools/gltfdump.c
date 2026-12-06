@@ -1,16 +1,17 @@
 /* gltfdump.c — ispettore glTF 2.0 / GLB per gli asset 3D (piano §P8 tooling).
  *
- * PERCHÉ ESISTE. `SCENE LOAD "file.glb"` del runtime (`gmb_3d_mesh_io.c`) legge solo il BIN
- * interno del GLB, le primitive in `mode` 4 e gli accessor dentro i bufferView. Un GLB che
+ * PERCHÉ ESISTE. `SCENE LOAD "file.glb|.gltf"` del runtime (`gmb_3d_mesh_io.c`) legge i
+ * buffer dal BIN del GLB, da `data:` base64 o da file affiancati, gli accessor dentro i
+ * bufferView (POSITION, NORMAL, TEXCOORD_0) e le primitive in `mode` 4/5/6. Un file che
  * viola quelle regole si scopre tardi, quando il modello non compare e il load dà un errore
  * che parla di accessor. Questo tool dice PRIMA che cosa c'è dentro il file, con i conteggi
  * veri, e con `--check` fallisce se il documento non è caricabile dal runtime.
  *
  * COSA STAMPA: versione e dimensione dei chunk, numero di scene/nodi/mesh/primitive/accessor,
- * e per ogni primitive: `mode`, vertici POSITION, presenza di TEXCOORD_0, numero di indici e
- * triangoli risultanti. COSA VERIFICA (`--check`): glTF 2.0; BIN presente quando serve;
- * nessun `uri` esterno (il runtime non lo segue); accessor dentro il bufferView e bufferView
- * dentro il buffer; primitive solo `mode` 4 (triangoli) con `POSITION` VEC3.
+ * e per ogni primitive: `mode`, vertici POSITION, presenza di NORMAL e TEXCOORD_0, numero di
+ * indici e triangoli risultanti. COSA VERIFICA (`--check`): glTF 2.0; accessor dentro il
+ * bufferView e bufferView dentro il buffer; primitive `mode` 4/5/6 con `POSITION` VEC3.
+ * I materiali (`baseColorFactor`, `baseColorTexture` PNG) sono del loader, non del dump.
  *
  * Il JSON è quello del runtime (`gmb_json_parse`, §0bis: un solo parser), non una seconda copia.
  *
@@ -99,13 +100,13 @@ static void inspect(gmb_val_t root, size_t bin_len)
         (int)gmb_val_length(accessors), (int)gmb_val_length(views),
         (int)gmb_val_length(buffers), bin_len);
 
-    /* Buffer: il runtime legge solo il BIN del GLB (nessun uri). */
+    /* Buffer: il runtime segue `data:` base64 e i file affiancati (come cgltf). */
     for (int i = 0; i < (int)gmb_val_length(buffers); i++)
     {
         gmb_val_t b = gmb_val_index(buffers, gmb_make_val_int(i));
         gmb_val_t uri = gmb_val_dict_get(b, "uri");
         if (uri.kind == GMB_TYPE_STRING)
-            problem("buffers[%d] ha uri=\"%.60s\": il runtime legge solo il BIN del GLB", i, uri.v_string.data);
+            say("buffers[%d]: uri=%.60s\n", i, uri.v_string.data);
     }
 
     /* Accessor dentro il bufferView, bufferView dentro il buffer. */
@@ -120,7 +121,9 @@ static void inspect(gmb_val_t root, size_t bin_len)
         gmb_val_t tv = gmb_val_dict_get(a, "type");
         const char* t = tv.kind == GMB_TYPE_STRING ? tv.v_string.data : "";
         int comps = strcmp(t, "SCALAR") == 0 ? 1 : strcmp(t, "VEC2") == 0 ? 2
-                  : strcmp(t, "VEC3") == 0 ? 3 : strcmp(t, "VEC4") == 0 ? 4 : 0;
+                  : strcmp(t, "VEC3") == 0 ? 3 : strcmp(t, "VEC4") == 0 ? 4
+                  : strcmp(t, "MAT2") == 0 ? 4 : strcmp(t, "MAT3") == 0 ? 9
+                  : strcmp(t, "MAT4") == 0 ? 16 : 0;
         if (bvi < 0) { problem("accessors[%d] senza bufferView (dati sparsi)", i); continue; }
         if (cs == 0 || comps == 0 || count <= 0) { problem("accessors[%d] non valido", i); continue; }
         if (bvi >= (int)gmb_val_length(views)) { problem("accessors[%d] punta al bufferView %d inesistente", i, bvi); continue; }
@@ -147,12 +150,15 @@ static void inspect(gmb_val_t root, size_t bin_len)
             int mode = (int)num_member(prim, "mode", 4.0);
             gmb_val_t attrs = gmb_val_dict_get(prim, "attributes");
             int pos = (int)num_member(attrs, "POSITION", -1);
+            int nrm = (int)num_member(attrs, "NORMAL", -1);
             int uv = (int)num_member(attrs, "TEXCOORD_0", -1);
             int idx = (int)num_member(prim, "indices", -1);
             const char* uv_s = uv >= 0 ? "sì" : "no";
-            say("meshes[%d].primitives[%d]: mode=%d POSITION=%d uv=%s indices=%d",
-                m, p, mode, pos, uv_s, idx);
-            if (mode != 4) problem("meshes[%d].primitives[%d] mode=%d (il runtime carica solo 4 = triangoli)", m, p, mode);
+            const char* nrm_s = nrm >= 0 ? "sì" : "no";
+            say("meshes[%d].primitives[%d]: mode=%d POSITION=%d normal=%s uv=%s indices=%d",
+                m, p, mode, pos, nrm_s, uv_s, idx);
+            if (mode < 4 || mode > 6)
+                problem("meshes[%d].primitives[%d] mode=%d (il runtime carica 4 triangoli, 5 strip, 6 fan)", m, p, mode);
             if (pos < 0) problem("meshes[%d].primitives[%d] senza POSITION", m, p);
             else
             {
@@ -163,8 +169,8 @@ static void inspect(gmb_val_t root, size_t bin_len)
             {
                 gmb_val_t a = gmb_val_index(accessors, gmb_make_val_int(idx));
                 int ic = (int)num_member(a, "count", 0);
-                say(" triangoli=%d", ic / 3);
-                if (ic % 3 != 0) problem("meshes[%d].primitives[%d] indices con %d elementi (non multiplo di 3)", m, p, ic);
+                say(" triangoli=%d", mode == 4 ? ic / 3 : (ic >= 3 ? ic - 2 : 0));
+                if (mode == 4 && ic % 3 != 0) problem("meshes[%d].primitives[%d] indices con %d elementi (non multiplo di 3)", m, p, ic);
             }
             else say(" (senza indici: vertici in terne)");
             say("\n");
