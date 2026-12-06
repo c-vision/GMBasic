@@ -238,11 +238,8 @@ int gmb_db_dbf_seek(int64_t h, const char* key)
         ih = DbfEngine_GetIndex(e, hh->u.dbf.active_order - 1);
         klen = ih ? IndexHandle_get_KeyLength(ih) : 0;
         if (klen <= 0 || klen > (int)sizeof(padded)) return GMB_DB_ERR;
-        memset(padded, ' ', (size_t)klen);
         ncopy = (int)strlen(key);
         if (ncopy > klen) ncopy = klen;
-        /* I campi numerici DBF sono RIGHT-aligned (spazi a sinistra): il key di
-         * SEEK/INDEX usa lo stesso allineamento, altrimenti "2" non trova "         2". */
         {
             int kf = hh->u.dbf.index_key_field[hh->u.dbf.active_order - 1];
             char ftype = (kf >= 0 && kf < hh->u.dbf.field_count) ? hh->u.dbf.fields[kf].type : 0;
@@ -254,19 +251,48 @@ int gmb_db_dbf_seek(int64_t h, const char* key)
                  * cursore a EOF. */
                 int32_t iv;
                 if (klen != 4) return GMB_DB_ERR;
+                memset(padded, ' ', (size_t)klen);
                 iv = (int32_t)strtol(key, NULL, 10);
                 memcpy(padded, &iv, 4);
-            } else {
-                int numeric = ftype != 0 && ftype != 'C' && ftype != 'M';
+                if (DbfEngine_Seek(e, padded, klen) != GMB_DB_OK) {
+                    gmb_dbf_sync(hh);
+                    return GMB_DB_NOTFOUND;
+                }
+                gmb_dbf_sync(hh);
+                return hh->u.dbf.found ? GMB_DB_OK : GMB_DB_NOTFOUND;
+            }
+            if (ftype != 0) {
+                /* Campo singolo: numerici RIGHT-aligned, testo left-aligned. */
+                int numeric = ftype != 'C' && ftype != 'M';
+                memset(padded, ' ', (size_t)klen);
                 if (numeric) memcpy(padded + (klen - ncopy), key, (size_t)ncopy);
                 else memcpy(padded, key, (size_t)ncopy);
+                if (DbfEngine_Seek(e, padded, klen) != GMB_DB_OK) {
+                    gmb_dbf_sync(hh);
+                    return GMB_DB_NOTFOUND;
+                }
+                gmb_dbf_sync(hh);
+                return hh->u.dbf.found ? GMB_DB_OK : GMB_DB_NOTFOUND;
             }
         }
-        if (DbfEngine_Seek(e, padded, klen) != GMB_DB_OK) {
-            gmb_dbf_sync(hh);
-            return GMB_DB_NOTFOUND;
+        /* ESPRESSIONE (nessun campo singolo, es. `STR(RECNO())`): l'allineamento dipende
+         * dalla funzione che ha prodotto la chiave. Si prova LEFT e poi RIGHT (le chiavi
+         * `STR(n)` scritte dal motore gestito sono allineate a destra, le nostre RECNO()
+         * a sinistra). Prima le chiavi STR(...) di un indice esistente non si trovavano. */
+        {
+            int attempt;
+            for (attempt = 0; attempt < 2; attempt++) {
+                memset(padded, ' ', (size_t)klen);
+                if (attempt == 0) memcpy(padded, key, (size_t)ncopy);
+                else memcpy(padded + (klen - ncopy), key, (size_t)ncopy);
+                if (DbfEngine_Seek(e, padded, klen) != GMB_DB_OK) {
+                    gmb_dbf_sync(hh);
+                    return GMB_DB_NOTFOUND;
+                }
+                gmb_dbf_sync(hh);
+                if (hh->u.dbf.found) return GMB_DB_OK;
+            }
         }
-        gmb_dbf_sync(hh);
         return hh->u.dbf.found ? GMB_DB_OK : GMB_DB_NOTFOUND;
     }
     /* Clipper: senza ordine controllante SEEK fallisce (FOUND()=.F.); il primo indice
