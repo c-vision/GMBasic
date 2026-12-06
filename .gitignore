@@ -306,5 +306,6 @@ Samples3D/terrain.png
 Samples3D/terrain-grass.png
 Samples3D/models/*
 !Samples3D/models/README.md
+!Samples3D/models/antique-camera/
 !Samples3D/models/dragon-evolved.glb
 !Samples3D/models/capuchin.glb

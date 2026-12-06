@@ -12,7 +12,8 @@
 # non in /tmp. Il runner esegue il programma con CWD = cartella del sample, quindi i
 # percorsi relativi del .bas (work/frames, HereBeDragons.png) cadono accanto al sample.
 #
-# I due GLB sono versionati in models/ (licenze in models/README.md); le texture-foto
+# I modelli sono versionati in models/ (licenze in models/README.md) — drago e scimmia in
+# GLB, la macchina fotografica con texture multiple in models/antique-camera/; le texture-foto
 # sky-sunset.png/terrain-grass.png non lo sono: se mancano, il sample usa i fallback
 # versionati sky-fallback.png/grass-fallback.png (gradiente e rumore generati qui),
 # quindi lo stesso comando funziona su un clone pulito senza asset esterni.

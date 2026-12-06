@@ -1,6 +1,6 @@
 # Modelli della demo HereBeDragons
 
-I due GLB sono **versionati** perché la demo `Samples3D/HereBeDragons.bas` deve funzionare da un
+I modelli sono **versionati** perché la demo `Samples3D/HereBeDragons.bas` deve funzionare da un
 clone pulito. Poly Pizza serve i download tramite URL firmati (i path statici rispondono 403),
 quindi uno script di download non sarebbe riproducibile: i file sono qui con licenza e SHA-256.
 
@@ -8,6 +8,7 @@ quindi uno script di download non sarebbe riproducibile: i file sono qui con lic
 |---|---|---|---|---|
 | `dragon-evolved.glb` | Quaternius | CC0 1.0 (pubblico dominio) | <https://poly.pizza/m/LlwD0QNUPj> | `f660d8f48be4ea3f39639f6206a0181127e7fe7503cb4bad8d07d27d80528f3a` |
 | `capuchin.glb` | Poly by Google | CC BY 3.0 | <https://poly.pizza/m/29hG1_J1Uiq> | `0c622a0033ec1e6bb47014867f66798bec7d2e0043ed7c5b7c63852b860b5229` |
+| `antique-camera/` | UX3D | CC0 1.0 | <https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/AntiqueCamera> | vedi sezione sotto |
 
 ## Attribuzione richiesta (capuchin, CC BY 3.0)
 
@@ -17,12 +18,38 @@ quindi uno script di download non sarebbe riproducibile: i file sono qui con lic
 
 Il drago è CC0: il credito è gradito ma non obbligatorio.
 
+## Antique Camera (CC0, texture multiple)
+
+È il modello che nella demo mostra il **supporto alle texture multiple**: due materiali con due
+`baseColorTexture` distinte (corpo e treppiede) dentro **un solo oggetto** — un solo `SCENE LOAD`,
+due slot del banco, cambio di texture a metà mesh. Il file è quello degli Khronos glTF Sample
+Assets (autore UX3D, logo UX3D su una gamba del treppiede), con due modifiche dichiarate:
+
+- tutte le PNG ridotte a **512×512** (le originali sono 2048/4096): il loader usa la sola
+  `baseColorTexture`, ma il file resta completo con normali e roughness;
+- i due nodi hanno `scale` **0.30** invece di 0.570: l'originale è alto ~9,5 unità e nella scena
+della demo (36 unità di prato) sarebbe un gigante.
+
+SHA-256 dei file versionati (`shasum -a 256 Samples3D/models/antique-camera/*`):
+
+| File | SHA-256 |
+|---|---|
+| `antique-camera.gltf` | `7fc23d90057d7288e55dee6a10582d90d30a9f68a34f590613346806c052abb4` |
+| `antique-camera.bin` | `12f20fc50360bff836ca5753e1d8eadf60d461e28dd088a4a37d9daaff2f265d` |
+| `camera_camera_BaseColor.png` | `7faf6853840255a5d295555c2f5f6558dd120c43812334486a864c1ab04bf904` |
+| `camera_tripod_BaseColor.png` | `5f2adf910a5dba66c2e0e3aa94bc2376c69a7b47ee37e7377f50824437242671` |
+| `camera_camera_Normal.png` | `30d7c7892c2dbb79fb107bdfcd4bbe318c8143d09422bca2ebc97add22de1798` |
+| `camera_tripod_Normal.png` | `b5158a3c31069d3539a19f6c4c52f7553715e23078f3c64d5fcf9b303f9b4977` |
+| `camera_camera_Roughness.png` | `8994e4c259e4d980665da3a8a0112e91e5416d947f3e698fe219c87cef660d23` |
+| `camera_tripod_Roughness.png` | `87df252fd7f2607c44e20873d4fd27cd953528a1b2ede2c741c7132753f51dc8` |
+
 ## Note
 
 - I file sono quelli scaricati dalle pagine sorgente, senza modifiche.
-- Sono asset **richiesti**: il sample non ha più personaggi di riserva. Se un GLB manca o non
-  si carica, `SCENE LOAD` ferma il programma con l'errore del motore (e il gate degli asset
-  segnala il riferimento mancante prima ancora di eseguire).
+- Sono asset **richiesti**: il sample non ha più personaggi di riserva. Se un modello manca o
+  non si carica, `SCENE LOAD` ferma il programma con l'errore del motore (e il gate degli asset
+  segnala il riferimento mancante prima ancora di eseguire). La macchina fotografica usa **2**
+  degli 8 slot del banco: con prato, cielo, drago e scimmia la demo ne occupa **6**.
 - Le texture-foto `Samples3D/sky-sunset.png` e `Samples3D/terrain-grass.png` **non** sono
   versionate (provenienza non dichiarata): se mancano, il sample usa i due fallback versionati
   `Samples3D/sky-fallback.png` e `Samples3D/grass-fallback.png` (gradiente tramonto 64x160 e

@@ -1,12 +1,17 @@
 ' HereBeDragons.bas — scena ispirata a kosua20/herebedragons nel motore SCENE.
-' Prato texturizzato (terrain-grass.png), cielo al tramonto (sky-sunset.png), drago e
-' scimmia caricati da glTF (SCENE LOAD: materiali, normali, texture per oggetto).
-' I due GLB sono asset RICHIESTI e versionati (models/README.md, gate degli asset): se
-' mancano o non si caricano, il sample si ferma con l'errore del motore, senza personaggi
-' di riserva.
+' Prato texturizzato (terrain-grass.png), cielo al tramonto (sky-sunset.png), drago,
+' scimmia e macchina fotografica su treppiede caricati da glTF (SCENE LOAD: materiali,
+' normali, texture per oggetto).
+' La macchina fotografica (`models/antique-camera/`) è il modello che mostra le TEXTURE
+' MULTIPLE: due materiali con due PNG diversi (corpo e treppiede) nello STESSO oggetto,
+' quindi due slot del banco e un cambio di texture a metà mesh. Drago, scimmia e mount
+' sono asset RICHIESTI e versionati (models/README.md, gate degli asset): se mancano o
+' non si caricano, il sample si ferma con l'errore del motore, senza personaggi di
+' riserva.
 ' ASSET-REFS: allow-missing sky-sunset.png, terrain-grass.png
-' I due modelli: dragon-evolved.glb — Quaternius (CC0); capuchin.glb — Poly by Google
-' (CC BY 3.0).
+' I modelli: dragon-evolved.glb — Quaternius (CC0); capuchin.glb — Poly by Google
+' (CC BY 3.0); antique-camera — UX3D via Khronos glTF Sample Assets (CC0 1.0, texture
+' ridotte a 512 e nodi a scala 0.30: la demo è a scala 36 unità).
 ' Le texture-foto sono locali e opzionali: se mancano, il sample usa i fallback versionati
 ' sky-fallback.png/grass-fallback.png, quindi un clone pulito ha comunque cielo e prato.
 ' Loop in work/frames/, frame hero in HereBeDragons.png.
@@ -65,6 +70,14 @@ SUB Main ()
   SCENE OBJECT 255, 255, 255
   SCENE LOAD "models/capuchin.glb"
   SCENE OBJPOS 5.5, 0, 1.5, -25
+
+  ' Macchina fotografica su treppiede: DUE materiali testurizzati (corpo e treppiede su
+  ' PNG distinti) in UN oggetto — è il caso che il supporto multi-texture serve a
+  ' mostrare, non solo a testare. Un solo SCENE LOAD: i due materiali restano nello
+  ' stesso oggetto e cambiano texture per triangolo.
+  SCENE OBJECT 255, 255, 255
+  SCENE LOAD "models/antique-camera/antique-camera.gltf"
+  SCENE OBJPOS 2.0, 0, 6.0, 0
 
   FOR fr = 0 TO NF - 1
     arc = fr * 360.0 / NF * 3.14159265358979 / 180.0
