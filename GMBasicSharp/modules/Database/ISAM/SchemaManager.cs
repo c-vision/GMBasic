@@ -418,24 +418,27 @@ public static class SchemaManager
 
     internal static int GetFieldStorageSize(DataType dataType, int length) => GetFieldSize(dataType, length);
 
-    public static Config.IsamSchema TranslateFromDbf(IReadOnlyList<DbfField> dbfFields, string pkFieldName,
-        int pkLength, string typeName)
+    /// <summary>Traduce lo schema FISICO del DBF (nome, tipo, lunghezza, decimali — letto dal
+    /// motore C con `NativeDbfEngine.GetFields`) nello schema ISAM.</summary>
+    public static Config.IsamSchema TranslateFromDbf(
+        IReadOnlyList<(string Name, char Type, int Length, int Decimals)> dbfFields,
+        string pkFieldName, int pkLength, string typeName)
     {
         var isamFields = new List<Config.IsamFieldSchema>();
         foreach (var dbfField in dbfFields)
         {
             // Mappa i tipi di dato da DBF a ISAM.
-            DataType isamDataType = dbfField.Type switch
+            DataType isamDataType = char.ToUpperInvariant(dbfField.Type) switch
             {
-                DbfFieldType.Character => new StringType(dbfField.Length),
-                DbfFieldType.Numeric => new DoubleType(), // Semplificazione: i numerici DBF diventano Double
-                DbfFieldType.Float => new SingleType(),
-                DbfFieldType.Integer => new LongType(), // DBF Integer (4 byte) mappa a Long (int)
-                DbfFieldType.Logical => new BitType(),
-                DbfFieldType.Date => new DateType(),
-                DbfFieldType.DateTime => new DateTimeType(),
-                DbfFieldType.Double => new DoubleType(),
-                DbfFieldType.Currency => new CurrencyType(),
+                'C' => new StringType(dbfField.Length),
+                'N' => new DoubleType(), // Semplificazione: i numerici DBF diventano Double
+                'F' => new SingleType(),
+                'I' or '+' => new LongType(), // DBF Integer (4 byte) mappa a Long (int)
+                'L' => new BitType(),
+                'D' => new DateType(),
+                'T' or '@' => new DateTimeType(),
+                'B' => new DoubleType(),
+                'Y' => new CurrencyType(),
                 _ => new StringType(dbfField.Length) // Fallback per tipi non gestiti (es. Memo, General)
             };
 

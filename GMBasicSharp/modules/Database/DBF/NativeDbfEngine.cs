@@ -197,8 +197,13 @@ public sealed class NativeDbfEngine : IDisposable
     public void SetActiveOrder(string? indexName)
     {
         EnsureOpen();
-        if (string.IsNullOrEmpty(indexName)) Check(NativeDbf.SetOrder(_h, 0), "SET ORDER");
-        else Check(NativeDbf.SetOrderByName(_h, indexName!), "SET ORDER");
+        if (string.IsNullOrEmpty(indexName)) { Check(NativeDbf.SetOrder(_h, 0), "SET ORDER"); return; }
+        // rc > 0 = indice non trovato: il contratto del driver è FileNotFoundException
+        // (comportamento storico del motore gestito, su cui il P-Code/IL distinguono
+        // "ordine inesistente" da un guasto del motore).
+        var rc = NativeDbf.SetOrderByName(_h, indexName!);
+        if (rc > 0) throw new FileNotFoundException($"Indice non trovato: {indexName}");
+        if (rc < 0) throw new InvalidOperationException($"DBF SET ORDER fallita (rc={rc})");
     }
 
     /// <summary>SET ORDER TO &lt;numero&gt; (0 = fisico, 1 = primario, 2+i = secondaria i).</summary>
@@ -376,6 +381,9 @@ public sealed class NativeDbfEngine : IDisposable
         null => "",
         bool b => b ? "1" : "0",
         DateTime dt => dt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+        DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        TimeOnly t => t.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+        TimeSpan ts => ts.ToString("c", CultureInfo.InvariantCulture),
         decimal m => m.ToString(CultureInfo.InvariantCulture),
         double d => d.ToString("G15", CultureInfo.InvariantCulture),
         float f => f.ToString(CultureInfo.InvariantCulture),

@@ -601,7 +601,17 @@ public sealed partial class DatabaseService
         var drv = DriverFor(handle); if (drv is null) return;
         var byIndex = new Dictionary<int, object?>();
         for (var i = 0; i < drv.Fields.Length; i++)
-            if (fields.TryGetValue(drv.Fields[i].Name, out var v)) byIndex[drv.Fields[i].SymbolId] = v;
+        {
+            // I nomi campo DBF NON sono case-sensitive (il motore C li normalizza in
+            // maiuscolo, come VM/C e C99): la ricerca sul dizionario del literal BASIC
+            // ("Nome") deve trovare la colonna fisica ("NOME").
+            var name = drv.Fields[i].Name;
+            var found = fields.TryGetValue(name, out var v);
+            if (!found)
+                foreach (var kv in fields)
+                    if (string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)) { v = kv.Value; found = true; break; }
+            if (found) byIndex[drv.Fields[i].SymbolId] = v;
+        }
         drv.Append(byIndex);
     }
     /// <summary>Late-binding Clipper (campo nudo, es. `ITEM` dopo `DBF SELECT ORD`): legge
@@ -719,31 +729,34 @@ public sealed partial class DatabaseService
     }
     public void DbfCreateFile(string path, string fieldDefs)
     {
-        // CREATE path FIELD_DEFS: crea il file DBF con i campi (formato "Nome=Tipo=Len,...").
+        // CREATE path FIELD_DEFS: crea il file DBF col motore C ("Nome:TIPO:len:dec").
+        // Formato d'ingresso del compilatore: "Nome=Tipo=Len,...". Un solo writer di header.
         try
         {
-            var fields = new List<Basic.DBF.DbfField>();
+            var defs = new List<string>();
             foreach (var def in fieldDefs.Split(',', StringSplitOptions.RemoveEmptyEntries))
             {
                 var parts = def.Split('=');
                 if (parts.Length < 2 || string.IsNullOrWhiteSpace(parts[0])) continue;
                 var name = parts[0].Trim();
                 var type = parts[1].Trim().ToUpperInvariant();
-                var len = parts.Length > 2 && byte.TryParse(parts[2], out var l) ? l : (byte)10;
-                var ft = type switch
+                var len = parts.Length > 2 && int.TryParse(parts[2], out var l) ? l : 10;
+                char tc = type switch
                 {
-                    "STRING" or "CHARACTER" => Basic.DBF.DbfFieldType.Character,
-                    "INTEGER" => Basic.DBF.DbfFieldType.Integer,
-                    "DOUBLE" => Basic.DBF.DbfFieldType.Double,
-                    "LONG" or "NUMERIC" => Basic.DBF.DbfFieldType.Numeric,
-                    "BIT" or "LOGICAL" => Basic.DBF.DbfFieldType.Logical,
-                    "DATE" => Basic.DBF.DbfFieldType.Date,
-                    "CURRENCY" => Basic.DBF.DbfFieldType.Currency,
-                    _ => Basic.DBF.DbfFieldType.Character
+                    "STRING" or "CHARACTER" => 'C',
+                    "INTEGER" => 'I',
+                    "DOUBLE" => 'B',
+                    "LONG" or "NUMERIC" => 'N',
+                    "BIT" or "LOGICAL" => 'L',
+                    "DATE" => 'D',
+                    "CURRENCY" => 'Y',
+                    _ => 'C'
                 };
-                fields.Add(new Basic.DBF.DbfField(name, ft, len, 0, 0));
+                if (tc == 'I') len = 4;
+                defs.Add($"{name}:{tc}:{len}:0");
             }
-            Basic.DBF.DbfFile.CreateNew(path, System.Text.Encoding.UTF8, fields);
+            if (defs.Count > 0)
+                Basic.DBF.NativeDbfEngine.CreateFile(path, string.Join(",", defs));
         }
         catch { }
     }

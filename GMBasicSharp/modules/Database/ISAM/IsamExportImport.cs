@@ -110,23 +110,20 @@ public static class IsamExportImport
         }
 
         var snapshot = IsamOfflineToolkit.ReadSnapshot(sourceIsdb);
-        var dbfFields = TranslateIsamSchemaToDbf(snapshot.Schema);
-        var encoding = Encoding.UTF8;
-        DbfFile.CreateNew(outputDbfPath, encoding, dbfFields);
+        // Scrittura col motore C (un solo writer di header/record DBF): la destinazione nasce
+        // con NativeDbfEngine.CreateFile e i record si appendono col serializzatore canonico
+        // (lo stesso di IL/PCode/VM-C/C99 per date, valute, bit, double).
+        NativeDbfEngine.CreateFile(outputDbfPath, TranslateIsamSchemaToDbfDefs(snapshot.Schema));
 
-        using (var dbfFile = new DbfFile(outputDbfPath, exclusive: true))
+        using (var dbfEngine = new NativeDbfEngine(outputDbfPath))
         using (var isamEngine = IsamOfflineToolkit.OpenEngine(sourceIsdb))
         {
-            var payload = new byte[dbfFile.Header.RecordLength - 1];
             isamEngine.Go(Config.CursorMoveOperation.Top);
             while (!isamEngine.IsEof())
             {
                 var record = isamEngine.GetCurrentRecord();
                 if (record is not null)
-                {
-                    WriteDbfRecordPayload(dbfFields, RecordToDbfValues(snapshot.Schema, record), payload, encoding);
-                    dbfFile.AppendRawRecord(payload);
-                }
+                    dbfEngine.AppendRecord(RecordToDbfValues(snapshot.Schema, record));
 
                 isamEngine.Skip();
             }
@@ -177,7 +174,7 @@ public static class IsamExportImport
             throw new InvalidOperationException($"Destination already exists: {destinationIsdb}");
         }
 
-        using var dbfEngine = new DbfEngine(sourceDbf, null, false, LockingStrategy.IntraProcess);
+        using var dbfEngine = new NativeDbfEngine(sourceDbf);
         var dbfFields = dbfEngine.GetFields();
         if (dbfFields.Count == 0)
         {
@@ -402,32 +399,33 @@ public static class IsamExportImport
         };
     }
 
-    private static List<DbfField> TranslateIsamSchemaToDbf(Config.IsamSchema schema)
+    /// <summary>Schema DBF (definizioni "Nome:TIPO:len:dec") dallo schema ISAM: la stessa
+    /// tabella di tipi del vecchio ExportDbf, ma in forma testuale per il motore C.</summary>
+    private static string TranslateIsamSchemaToDbfDefs(Config.IsamSchema schema)
     {
-        var fields = new List<DbfField>(schema.Fields.Count);
+        var defs = new List<string>(schema.Fields.Count);
         foreach (var field in schema.Fields)
         {
             var (type, length, decimals) = MapIsamFieldToDbf(field);
-            fields.Add(DbfField.Create(field.Name, type, length, decimals));
+            defs.Add($"{field.Name}:{type}:{length}:{decimals}");
         }
-
-        return fields;
+        return string.Join(",", defs);
     }
 
-    private static (DbfFieldType Type, byte Length, byte Decimals) MapIsamFieldToDbf(Config.IsamFieldSchema field) =>
+    private static (char Type, int Length, int Decimals) MapIsamFieldToDbf(Config.IsamFieldSchema field) =>
         field.DataType switch
         {
-            StringType => (DbfFieldType.Character, (byte)Math.Clamp(field.Length > 0 ? field.Length : 32, 1, 254), 0),
-            LongType or IntegerType => (DbfFieldType.Integer, 4, 0),
-            UIntegerType or ULongType => (DbfFieldType.Numeric, 18, 0),
-            BitType => (DbfFieldType.Logical, 1, 0),
-            DateType => (DbfFieldType.Date, 8, 0),
-            DateTimeType => (DbfFieldType.DateTime, 8, 0),
-            SingleType => (DbfFieldType.Float, 20, 6),
-            DoubleType => (DbfFieldType.Double, 8, 0),
-            CurrencyType => (DbfFieldType.Currency, 8, 0),
-            JsonType => (DbfFieldType.Character, 254, 0), // ponytail: JSON as memo-less C(254) for export
-            _ => (DbfFieldType.Character, (byte)Math.Clamp(field.Length > 0 ? field.Length : 32, 1, 254), 0),
+            StringType => ('C', Math.Clamp(field.Length > 0 ? field.Length : 32, 1, 254), 0),
+            LongType or IntegerType => ('I', 4, 0),
+            UIntegerType or ULongType => ('N', 18, 0),
+            BitType => ('L', 1, 0),
+            DateType => ('D', 8, 0),
+            DateTimeType => ('T', 8, 0),
+            SingleType => ('F', 20, 6),
+            DoubleType => ('B', 8, 0),
+            CurrencyType => ('Y', 8, 0),
+            JsonType => ('C', 254, 0), // ponytail: JSON as memo-less C(254) for export
+            _ => ('C', Math.Clamp(field.Length > 0 ? field.Length : 32, 1, 254), 0),
         };
 
     private static Dictionary<string, object?> RecordToDbfValues(Config.IsamSchema schema, UdtInstance record)
@@ -443,30 +441,12 @@ public static class IsamExportImport
         return values;
     }
 
-    private static void WriteDbfRecordPayload(
-        IReadOnlyList<DbfField> fields,
-        IReadOnlyDictionary<string, object?> values,
-        Span<byte> payload,
-        Encoding encoding)
-    {
-        payload.Clear();
-        var offset = 0;
-        foreach (var field in fields)
-        {
-            values.TryGetValue(field.Name, out var value);
-            DbfFieldWriter.Write(payload.Slice(offset, field.Length), field, value, encoding);
-            offset += field.Length;
-        }
-    }
-
-    private static string InferPrimaryKeyField(IReadOnlyList<DbfField> fields)
+    private static string InferPrimaryKeyField(IReadOnlyList<(string Name, char Type, int Length, int Decimals)> fields)
     {
         foreach (var field in fields)
         {
             if (field.Name.Equals("Id", StringComparison.OrdinalIgnoreCase))
-            {
                 return field.Name;
-            }
         }
 
         return fields[0].Name;

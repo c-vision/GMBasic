@@ -4730,44 +4730,39 @@ internal sealed partial class PCodeProcessor
                 path = Basic.IlBackend.IlRuntime.ResolveDbPath(path);
                 try
                 {
-                    var fields = new List<Basic.DBF.DbfField>();
+                    // Definizioni direttamente nel formato del motore C ("Nome:TIPO:len:dec"):
+                    // un solo writer di header DBF (il gestito non esiste più).
+                    var defs = new List<string>();
                     for (int gi = 0; gi < fieldNames.Count; gi++)
                     {
                         var fn = fieldNames[gi];
                         var fl = gi < fieldLengths.Count ? fieldLengths[gi] : 0;
                         var typeCode = gi < fieldTypeCodes.Count ? fieldTypeCodes[gi] : "STRING";
-                        // Tipo DBF corretto dal TYPE-CODE: prima OGNI campo non-stringa era Numeric
-                        // (cambiavano solo i decimals) → un campo CURRENCY diventava Numeric:2,
-                        // letto come DoubleType con scala 2 ("10.00") invece di CurrencyType ("10"):
-                        // divergenza da IL/C99/C99Native/VM-C sul DBF LIST. Ora il tipo segue il
-                        // typeCode (CURRENCY Y:8, DOUBLE F:8, DATE D:8, BIT L:1, …).
-                        var type = typeCode switch
+                        char tc = typeCode switch
                         {
-                            "CURRENCY" => Basic.DBF.DbfFieldType.Currency,
-                            "DOUBLE" => Basic.DBF.DbfFieldType.Double,
-                            "DATE" => Basic.DBF.DbfFieldType.Date,
-                            "BIT" => Basic.DBF.DbfFieldType.Logical,
-                            "STRING" => Basic.DBF.DbfFieldType.Character,
-                            _ => Basic.DBF.DbfFieldType.Numeric,
+                            "CURRENCY" => 'Y',
+                            "DOUBLE" => 'B',
+                            "DATE" => 'D',
+                            "BIT" => 'L',
+                            "STRING" => 'C',
+                            _ => 'N',
                         };
-                        byte decimals = typeCode switch { "DOUBLE" or "SINGLE" => 6, _ => 0 };
-                        var len = (byte)(typeCode switch
+                        int dec = typeCode is "DOUBLE" or "SINGLE" ? 6 : 0;
+                        int len = typeCode switch
                         {
                             "CURRENCY" or "DOUBLE" or "DATE" => 8,
                             "BIT" => 1,
-                            _ => fl > 0 ? fl : (decimals > 0 ? 15 : 10),
-                        });
-                        fields.Add(new Basic.DBF.DbfField(fn, type, len, decimals, 0u));
+                            _ => fl > 0 ? fl : (dec > 0 ? 15 : 10),
+                        };
+                        defs.Add($"{fn}:{tc}:{len}:{dec}");
                     }
-                    if (fields.Count == 0)
-                        fields.Add(new Basic.DBF.DbfField("ID", Basic.DBF.DbfFieldType.Character, 10, 0, 0u));
-                    // DbfFile.CreateNew non crea le directory: per 'Work/x.dbf' crea la
-                    // cartella se manca (il runner pulisce Work/ ma non la ricrea).
+                    if (defs.Count == 0) defs.Add("ID:C:10:0");
+                    // Il C non crea le directory: per 'Work/x.dbf' crea la cartella se manca
+                    // (il runner pulisce Work/ ma non la ricrea).
                     var dbfDir = Path.GetDirectoryName(Path.GetFullPath(path));
                     if (!string.IsNullOrEmpty(dbfDir) && !Directory.Exists(dbfDir))
                         Directory.CreateDirectory(dbfDir);
-                    Basic.DBF.NativeDbfEngine.CreateFile(path, string.Join(",", fields.Select(f =>
-                        $"{f.Name}:{(f.Type == Basic.DBF.DbfFieldType.Character ? 'C' : f.Type == Basic.DBF.DbfFieldType.Logical ? 'L' : f.Type == Basic.DBF.DbfFieldType.Date ? 'D' : f.Type == Basic.DBF.DbfFieldType.Currency ? 'Y' : f.Type == Basic.DBF.DbfFieldType.Double ? 'B' : 'N')}:{f.Length}:{f.DecimalCount}")));
+                    Basic.DBF.NativeDbfEngine.CreateFile(path, string.Join(",", defs));
                     var engine = new Basic.DBF.NativeDbfEngine(path);
                     var areaNum = _dataSession.AllocateArea();
                     _dataSession.RegisterDirect(areaNum, new Basic.Databases.Rdd.DbfDriver(engine, ""), "");
