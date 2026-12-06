@@ -90,6 +90,14 @@ int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, in
     return GMB_DB_OK;
 }
 
+/* Ordine attivo (0 = nessuno, 1 = primario, 2+i = secondaria i). */
+int gmb_db_dbf_get_order(int64_t h)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine) return 0;
+    return (int)hh->u.dbf.active_order;
+}
+
 int gmb_db_dbf_set_order(int64_t h, int order)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);

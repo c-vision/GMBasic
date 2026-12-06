@@ -331,6 +331,9 @@ GMB_DB_API int      gmb_db_speed_curtable(int64_t h);
 GMB_DB_API int      gmb_db_dbf_replace_field_name(int64_t h, const char* fieldName, const char* value);
 
 GMB_DB_API int      gmb_db_dbf_set_order(int64_t h, int order);
+/* Ordine attivo (0 = nessuno, 1 = primario, 2+i = secondaria i): per INDEXORD() e per la
+ * facciata managed (DbfDriver.DriverFor/CurrentKey). */
+GMB_DB_API int      gmb_db_dbf_get_order(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_order_by_name(int64_t h, const char* name);
 GMB_DB_API int      gmb_db_dbf_seek(int64_t h, const char* key);
 GMB_DB_API int      gmb_db_dbf_reindex(int64_t h);
