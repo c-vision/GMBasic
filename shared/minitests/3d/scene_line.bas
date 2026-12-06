@@ -2,7 +2,6 @@
 '
 ' L'invariante è che un segmento sia GEOMETRIA della scena, non un overlay: i suoi
 ' pixel portano l'id dell'oggetto (SCENE PICK) e cadono nella tinta dell'oggetto.
-' L'occlusione da parte di un solido non è provata qui (in scena non c'è occlusore).
 ' Si controllano anche le cose che distinguono LINE da SCENE DEBUG:
 '   * la forma a 7 argomenti non cambia l'oggetto corrente: la verticale
 '     dichiarata dopo, senza `o`, resta dell'oggetto 2 (id_v= 2);
@@ -10,8 +9,11 @@
 '     un altro e anche se quell'oggetto ha già ricevuto un segmento seguito da
 '     segmenti di altri oggetti; le geometrie sono DIVERSE, così un run sbagliato
 '     si vede (fase 2: riga 22 rossa con id 1, verticale verde con id 2);
+'   * un segmento DIETRO un solido non compare nel framebuffer: passa dal clip
+'     (fuori dal quad resta visibile) e viene dichiarato DOPO l'occlusore, quindi
+'     a nasconderlo è il depth test, non l'ordine né il clip (fase 3);
 '   * un segmento DIETRO la camera è scartato dal clip, senza errori e senza pixel.
-' EXPECT: id_h= 1|id_v= 2|col_h= 16711680|pixels= 114|tris= 0  verts= 0|ord_id= 1|ord_col= 16711680|ord_vert= 2|ord_px= 76
+' EXPECT: id_h= 1|id_v= 2|col_h= 16711680|pixels= 114|tris= 0  verts= 0|ord_id= 1|ord_col= 16711680|ord_vert= 2|ord_px= 76|occ_id= 1|occ_col= 255|occ_vis= 2|occ_vcol= 16711680
 ' pixels = 38 per segmento × 3 segmenti visibili (il quarto è dietro la camera).
 IMPORT SCENE
 
@@ -63,6 +65,30 @@ SUB Main()
   PRINT "ord_col="; SCENE.PIXEL(20, 22)
   PRINT "ord_vert="; SCENE.PICK(32, 20)
   PRINT "ord_px="; SCENE.PIXELS()
+
+  ' Occlusione: il segmento è a z=0, il quad blu a z=-1 (davanti) e copre solo la
+  ' parte centrale. Il segmento è più largo del quad e viene dichiarato DOPO,
+  ' quindi al centro può sparire solo per il depth test (il clip non lo tocca:
+  ' fuori dal quad resta rosso con id 2). Se il depth test fosse ignorato il
+  ' centro sarebbe rosso con id 2; se il segmento non fosse disegnato affatto
+  ' sarebbe sfondo anche ai lati.
+  SCENE RESET
+  SCENE VIEW 64, 64, 60
+  SCENE CAMERA 0, 0, -3, 0, 0
+  SCENE OBJECT 0, 0, 255
+  SCENE VERTEX -0.5, -1, -1, 0, 1
+  SCENE VERTEX  0.5, -1, -1, 1, 1
+  SCENE VERTEX  0.5,  1, -1, 1, 0
+  SCENE VERTEX -0.5,  1, -1, 0, 0
+  SCENE QUAD 0, 3, 2, 1
+  SCENE OBJECT 255, 0, 0
+  SCENE LINE -1.5, 0, 0, 1.5, 0, 0
+  SCENE RENDER
+
+  PRINT "occ_id="; SCENE.PICK(32, 32)
+  PRINT "occ_col="; SCENE.PIXEL(32, 32)
+  PRINT "occ_vis="; SCENE.PICK(8, 32)
+  PRINT "occ_vcol="; SCENE.PIXEL(8, 32)
 
   ' Errore catturabile, non un no-op silenzioso: senza oggetto corrente il verbo
   ' rifiuta, quindi BAD-line non compare (TRY su tutte le gambe).
