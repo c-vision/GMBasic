@@ -33779,6 +33779,22 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             const char* w = dom_ident(a[i]);
             if (w && (strcasecmp(w, "OF") == 0 || strcasecmp(w, "TO") == 0)) { file = a[i + 1]; break; }
         }
+        /* TAG <nome> OF <file.mdx|cdx>: senza il nome del tag il compound non si crea. */
+        gmb_expr_t* tag = NULL;
+        for (i = 0; i + 1 < na; i++) {
+            const char* w = dom_ident(a[i]);
+            if (w && strcasecmp(w, "TAG") == 0 && a[i + 1]) { tag = a[i + 1]; break; }
+        }
+        if (tag) {
+            ind(c); sb_put(&c->out, "(void)gmb_db_dbf_index_on_tag(gmb_db_current_dbf(), \"");
+            if (key) sb_put(&c->out, key);
+            sb_put(&c->out, "\", ");
+            if (file) emit_str_operand(c, file); else sb_put(&c->out, "gmb_string_alloc(\"\")");
+            sb_put(&c->out, ".data, 0, (");
+            emit_str_operand(c, tag);
+            sb_put(&c->out, ").data);\n");
+            return;
+        }
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_index_on(gmb_db_current_dbf(), \"");
         if (key) sb_put(&c->out, key);
         sb_put(&c->out, "\", ");

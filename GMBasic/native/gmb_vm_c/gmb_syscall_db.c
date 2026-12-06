@@ -2065,6 +2065,14 @@ static int gmb_sys_GMB_SYS_DBF_INDEX_ON(gmb_vm_t* vm, gmb_task_t* task, int code
 {
 int rc;
 {
+        char tagb[128] = "";
+        /* `INDEX ON <key> TAG <nome> OF <file>`: il tag è il 4° argomento (in cima allo
+         * stack). Con 3 argomenti resta l'indice semplice (chunk vecchi). */
+        if (argc >= 4) {
+            gmb_stack_entry_t tg = gmb_task_pop(task);
+            if (tg.type == 2 && tg.ref) vm_entry_str(tg, tagb, (int)sizeof(tagb));
+            gmb_obj_release(tg.ref);
+        }
         gmb_stack_entry_t fn2 = gmb_task_pop(task);
         gmb_stack_entry_t ke = gmb_task_pop(task);
         gmb_stack_entry_t cr = gmb_task_pop(task);
@@ -2087,7 +2095,10 @@ int rc;
           }
           *w = 0; }
         gmb_obj_release(fn2.ref); gmb_obj_release(ke.ref); gmb_obj_release(cr.ref);
-        rc = gmb_db_dbf_index_on(gmb_db_current_dbf(), keb, fnb, 0);
+        if (tagb[0])
+            rc = gmb_db_dbf_index_on_tag(gmb_db_current_dbf(), keb, fnb, 0, tagb);
+        else
+            rc = gmb_db_dbf_index_on(gmb_db_current_dbf(), keb, fnb, 0);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }

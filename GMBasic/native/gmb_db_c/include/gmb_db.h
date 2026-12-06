@@ -244,6 +244,9 @@ GMB_DB_API int      gmb_db_dbf_delete(int64_t h);
 GMB_DB_API int      gmb_db_dbf_recall(int64_t h);
 GMB_DB_API int      gmb_db_dbf_pack(int64_t h);
 GMB_DB_API int      gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, int unique);
+/* `INDEX ON <key> TAG <nome> OF <file.mdx|cdx>`: crea/sostituisce il TAG nel file compound. */
+GMB_DB_API int      gmb_db_dbf_index_on_tag(int64_t h, const char* field, const char* index_path,
+                                            int unique, const char* tag);
 GMB_DB_API int      gmb_db_dbf_append_blank(int64_t h);
 GMB_DB_API int      gmb_db_dbf_export(int64_t h, const char* path, int fmt);   /* fmt 0=CSV 1=JSON */
 GMB_DB_API int      gmb_db_dbf_import(int64_t h, const char* path, int fmt);
