@@ -1265,7 +1265,7 @@ static int js_to_object(ctx_t* c, gmb_expr_t** a, int n) {
          * il tipo-argomento NON distingue lista da boxato: decide il TARGET dell'assegnamento
          * (cur_assign_target, popolato da emit_assignment). Target LISTA (default, parità
          * PCodeVM/IL) -> gmb_val_as_list(...); target BOXED (gmb_val_t, es.
-         * `DIM x AS JSON`) -> gmb_json_parse(...) diretto (un gmb_list_t non è assegnabile a
+         * `DIM x AS JSON`) -> gmb_json_parse_or_fail(...) diretto (un gmb_list_t non è assegnabile a
          * un gmb_val_t). */
         int tboxed = 0;
         if (c->cur_assign_target) {
@@ -1273,7 +1273,7 @@ static int js_to_object(ctx_t* c, gmb_expr_t** a, int n) {
             if (tv && tv->boxed_val && !tv->gkind && !tv->vclass[0]) tboxed = 1;
         }
         if (!tboxed) sb_put(&c->out, "gmb_val_as_list(");
-        sb_put(&c->out, "gmb_json_parse(");
+        sb_put(&c->out, "gmb_json_parse_or_fail(");
         if (src_is_str) { sb_put(&c->out, "("); emit_expr(c, a[1]); sb_put(&c->out, ").data"); }
         else { sb_put(&c->out, "gmb_val_json_text("); emit_expr(c, a[1]); sb_put(&c->out, ").data"); }
         sb_put(&c->out, ")");
@@ -1284,7 +1284,7 @@ static int js_to_object(ctx_t* c, gmb_expr_t** a, int n) {
         c99_fail(c, 0, "JSON.TOOBJECT: UDT '%s' senza campi (backend C99Native)", ci->name);
         return 1;
     }
-    sb_put(&c->out, "({ gmb_val_t _jv = gmb_json_parse(");
+    sb_put(&c->out, "({ gmb_val_t _jv = gmb_json_parse_or_fail(");
     if (src_is_str) { sb_put(&c->out, "("); emit_expr(c, a[1]); sb_put(&c->out, ").data"); }
     /* val boxato (JSON.PARSE → dict, TOJSON → stringa col testo JSON): gmb_val_json_text
      * ritorna il TESTO JSON in entrambi i casi (una stringa non va virgolettata). */
@@ -1388,7 +1388,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                 memcpy(hp, arg->var, hpl); hp[hpl] = 0;
                 if (gmb_c99_coll_handle_supports(c, hp, hd + 1, arg->nargs)) {
                     int hmk = (int)gmb_member_tok(hd + 1);
-                    sb_put(&c->out, "gmb_val_to_json(");
+                    sb_put(&c->out, "gmb_json_stringify_or_fail(");
                     /* Peek/Extract rendono il gmb_val_t della radice: val_to_json vuole il VAL,
                      * non il double (il membro "valore" emette gmb_val_to_double → C invalido
                      * in JSON.STRINGIFY(heap.Peek())). */
@@ -1413,7 +1413,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
      * lo materializza come gmb_val_t (gmb_make_val_list) → serializza diretto. Prima cadeva nel
      * fallback (3) numerico → `gmb_double_to_string((gmb_double_t)(<val>))` = errore cc. */
     if (arg && arg->kind == GMB_EXPR_CALL && arg->var && strcmp(arg->var, "_array_") == 0) {
-        sb_put(&c->out, "gmb_val_to_json(");
+        sb_put(&c->out, "gmb_json_stringify_or_fail(");
         emit_expr(c, arg);
         sb_put(&c->out, ")");
         return 1;
@@ -1422,7 +1422,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
      * qualunque altro valore (stringa inclusa, che prima veniva PARSA­ta in list context).
      * Vedi gmb_c99_emit_json_keys_val. */
     if (arg && arg->kind == GMB_EXPR_CALL && arg->tk == GMB_TOK_Keys && arg->nargs >= 1) {
-        sb_put(&c->out, "gmb_val_to_json(");
+        sb_put(&c->out, "gmb_json_stringify_or_fail(");
         gmb_c99_emit_json_keys_val(c, arg->args[0]);
         sb_put(&c->out, ")");
         return 1;
@@ -1441,7 +1441,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                     int ck = gmb_c99_var_coll_kind(c, kp);
                     int mk = (int)gmb_member_tok(kd + 1);
                     if (ck == 2 && (mk == GMB_TOK_Keys || mk == GMB_TOK_Values)) {
-                        sb_put(&c->out, "gmb_val_to_json(gmb_make_val_list(gmb_dict_");
+                        sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_list(gmb_dict_");
                         if (mk == GMB_TOK_Values) {
                             if (gmb_c99_var_coll_sorted(c, kp)) sb_put(&c->out, "values_sorted(");
                             else sb_put(&c->out, "values(");
@@ -1459,11 +1459,11 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                     if (ck == 1 && (mk == GMB_TOK_ToArray || mk == GMB_TOK_ToList
                                     || mk == GMB_TOK_UniqueItems)) {
                         if (mk == GMB_TOK_UniqueItems) {
-                            sb_put(&c->out, "gmb_val_to_json(gmb_make_val_list(gmb_list_unique_copy(");
+                            sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_list(gmb_list_unique_copy(");
                             emit_ident(c, kv->name);
                             sb_put(&c->out, ")))");
                         } else {
-                            sb_put(&c->out, "gmb_val_to_json(gmb_make_val_list(");
+                            sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_list(");
                             emit_ident(c, kv->name);
                             sb_put(&c->out, "))");
                         }
@@ -1475,13 +1475,13 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                      * Prima C99 trattava ToJson come ToDict e stampava l'oggetto nudo
                      * (Collections/CollectionsDictLists: "Original ToJson" senza virgolette). */
                     if (ck == 2 && mk == GMB_TOK_ToDict) {
-                        sb_put(&c->out, "gmb_val_to_json(gmb_make_val_dict(");
+                        sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_dict(");
                         emit_ident(c, kv->name);
                         sb_put(&c->out, "))");
                         return 1;
                     }
                     if (ck == 2 && mk == GMB_TOK_ToArray) {
-                        sb_put(&c->out, "gmb_val_to_json(gmb_make_val_list(gmb_dict_to_kvp(");
+                        sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_list(gmb_dict_to_kvp(");
                         emit_ident(c, kv->name);
                         sb_put(&c->out, ")))");
                         return 1;
@@ -1493,11 +1493,11 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                         /* First/Last su una mappa = PRIMA/ULTIMA coppia {Key,Value} in ordine
                          * di chiave (≡ Min/Max; canone IL/PCode/VM-C). Senza, l'emissione del
                          * membro produceva già il TESTO JSON e questo ramo lo ri-avvolgeva in
-                         * gmb_val_to_json(gmb_string_t) = C non compilabile. */
+                         * gmb_json_stringify_or_fail(gmb_string_t) = C non compilabile. */
                         int ismax = mk == GMB_TOK_Max || mk == GMB_TOK_ExtractMax || mk == GMB_TOK_Last;
                         int rmv = mk == GMB_TOK_ExtractMin || mk == GMB_TOK_ExtractMax;
                         /* Mappa VUOTA → NIL (JSON null, canone IL/PCode/VM-C). */
-                        sb_printf(&c->out, "gmb_val_to_json(gmb_dict_extreme_val(&");
+                        sb_printf(&c->out, "gmb_json_stringify_or_fail(gmb_dict_extreme_val(&");
                         emit_ident(c, kv->name);
                         sb_printf(&c->out, ", %d, %d))", ismax ? 1 : 0, rmv ? 1 : 0);
                         return 1;
@@ -1519,7 +1519,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                 if (gmb_c99_var_coll_kind(c, sp) == 1
                     && (smk == GMB_TOK_Union || smk == GMB_TOK_Intersect
                         || smk == GMB_TOK_Except || smk == GMB_TOK_CollSymmetricExcept)) {
-                    sb_put(&c->out, "gmb_val_to_json(gmb_make_val_list(");
+                    sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_list(");
                     emit_expr(c, arg);
                     sb_put(&c->out, "))");
                     return 1;
@@ -1539,13 +1539,13 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                 if (fv && fv->coll_handle) {
                     /* TRIE a handle: il membro FindAll emette già un gmb_val_t
                      * (gmb_make_val_list(...)) → serializza il valore. */
-                    sb_put(&c->out, "gmb_val_to_json(");
+                    sb_put(&c->out, "gmb_json_stringify_or_fail(");
                     emit_expr(c, arg);
                     sb_put(&c->out, ")");
                     return 1;
                 }
                 if (fv && fv->gkind && gmb_c99_var_coll_kind(c, fp) == 1) {
-                    sb_put(&c->out, "gmb_val_to_json(gmb_make_val_list(gmb_list_find_all(");
+                    sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_list(gmb_list_find_all(");
                     emit_ident(c, fv->name);
                     sb_put(&c->out, ", (");
                     emit_expr(c, arg->args[0]);
@@ -1555,11 +1555,11 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
             }
         }
     }
-    /* (0c) JSON.Stringify(var AS JSON) → gmb_val_to_json(boxed) */
+    /* (0c) JSON.Stringify(var AS JSON) → gmb_json_stringify_or_fail(boxed) */
     if (arg && arg->kind == GMB_EXPR_VAR && arg->var) {
         var_t* bv = lookup_var(c, arg->var);
         if (bv && bv->boxed_val && !bv->gkind && !bv->vclass[0]) {
-            sb_put(&c->out, "gmb_val_to_json(");
+            sb_put(&c->out, "gmb_json_stringify_or_fail(");
             emit_ident(c, bv->name);
             sb_put(&c->out, ")");
             return 1;
@@ -1577,7 +1577,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                 memcpy(pre, arg->var, pl); pre[pl] = 0;
                 var_t* bbv = lookup_var(c, pre);
                 if (bbv && bbv->boxed_val) {
-                    sb_put(&c->out, "gmb_val_to_json(gmb_dict_get(gmb_val_as_dict(");
+                    sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_dict_get(gmb_val_as_dict(");
                     emit_ident(c, bbv->name);
                     sb_put(&c->out, "), \"");
                     sb_put(&c->out, dot + 1);
@@ -1608,7 +1608,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
     }
     /* (2) stringa scalare → JSON string virgolettata */
     if (etype(c, arg) == TY_STR) {
-        sb_put(&c->out, "gmb_val_to_json(gmb_make_val_string(");
+        sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_string(");
         emit_str_operand(c, arg);
         sb_put(&c->out, ".data))");
         return 1;
@@ -1634,7 +1634,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                 /* In C99Native una var UDT è GIÀ un gmb_val_t boxato (gmb_obj_<T> nel val):
                  * basta serializzarla — nessun gmb_udt_box (che copierebbe il val, non la
                  * struct → garbage/segfault). Ritorna una STRINGA JSON come gli altri rami. */
-                sb_put(&c->out, "gmb_val_to_json(");
+                sb_put(&c->out, "gmb_json_stringify_or_fail(");
                 emit_ident(c, uv->name);
                 sb_put(&c->out, ")");
                 return 1;
@@ -1650,7 +1650,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
             gmb_tokenkind_t gmk = gmb_member_tok(gdot + 1);
             if (gmk == GMB_TOK_CollBFS || gmk == GMB_TOK_CollDFS
                 || gmk == GMB_TOK_CollDijkstra || gmk == GMB_TOK_CollGetNeighbors) {
-                sb_put(&c->out, "gmb_val_to_json(");
+                sb_put(&c->out, "gmb_json_stringify_or_fail(");
                 emit_expr(c, arg);
                 sb_put(&c->out, ")");
                 return 1;
@@ -1667,7 +1667,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
                      || strcasecmp(arg->var, "FALSE") == 0 || strcasecmp(arg->var, "_false_") == 0))
                 || (arg->kind == GMB_EXPR_CALL && arg->var && arg->nargs == 0
                     && (strcmp(arg->var, "_true_") == 0 || strcmp(arg->var, "_false_") == 0)))) {
-        sb_put(&c->out, "gmb_val_to_json(gmb_make_val_bool((");
+        sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_bool((");
         emit_expr(c, arg);
         sb_put(&c->out, ")))");
         return 1;
@@ -1681,7 +1681,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
      * gmb_c99_emit.c faceva FALLIRE la compilazione dell'emitter (`use of undeclared identifier`),
      * fermando anche il driver e quindi tutta la gamba C99. */
     if (etype(c, arg) == BF_TY_VAL) {
-        sb_put(&c->out, "gmb_val_to_json(");
+        sb_put(&c->out, "gmb_json_stringify_or_fail(");
         emit_expr(c, arg);
         sb_put(&c->out, ")");
         return 1;
@@ -1690,7 +1690,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
      * "yyyy-MM-ddTHH:mm:ss" (canone NormalizeForJson di IL/PCode). Prima il C99 serializzava
      * il seriale numerico (43832) dove IL dà "2020-01-02T00:00:00". */
     if (gmb_expr_is_datetime(c, arg)) {
-        sb_put(&c->out, "gmb_val_to_json(gmb_make_val_datetime((gmb_double_t)(");
+        sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_make_val_datetime((gmb_double_t)(");
         emit_expr(c, arg);
         sb_put(&c->out, ")))");
         return 1;

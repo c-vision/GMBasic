@@ -404,6 +404,19 @@ void gmb_dict_clear(gmb_dict_t* d);
 
 /* --- PARSE(JSON) / parser JSON condiviso --- */
 gmb_val_t gmb_json_parse(const char* js);
+/* Validatore STRICT (RFC 8259) per la superficie di LINGUAGGIO: 0 = valido, -1 = invalido
+ * con `err` compilato (messaggi in stile System.Text.Json). Il parser `gmb_json_parse`
+ * resta LENIENTE: serve a HTTP/FETCH/AI, dove un payload sporco non deve abortire. */
+int gmb_json_validate(const char* js, char* err, int cap);
+/* JSON.PARSE di linguaggio: valida e, se invalido, solleva un errore BASIC catturabile
+ * (parità IL/PCode, dove System.Text.Json lancia). */
+gmb_val_t gmb_json_parse_or_fail(const char* js);
+/* 1 se il valore (ricorsivamente) contiene infinito/NaN: non serializzabile in JSON. */
+int gmb_val_has_nonfinite(gmb_val_t v);
+/* JSON.STRINGIFY di linguaggio: come gmb_val_to_json ma solleva su infinito/NaN. */
+gmb_string_t gmb_json_stringify_or_fail(gmb_val_t v);
+/* Come sopra ma su un oggetto boxato (VM/C: gmb_obj_t* dict/lista). */
+int gmb_obj_has_nonfinite(gmb_obj_t* o);
 void gmb_json_parse_to_dict(const char* js, gmb_dict_t* out);
 
 /* --- ASR (speech-to-text Qwen3-ASR): entry-point della superficie ASR.TRANSCRIBE.

@@ -874,6 +874,241 @@ gmb_val_t gmb_json_parse(const char* js) {
     return jp_value(&p, 0);
 }
 
+/* ── Validatore STRICT (parità System.Text.Json per JSON.PARSE) ────────────────
+ * Il parser qui sopra è LENIENTE per scelta: serve a HTTP/FETCH/AI, dove un payload
+ * leggermente sporco non deve far fallire il programma (`{"a":}` → a=0 è meglio di un
+ * abort). La superficie di LINGUAGGIO invece deve rifiutare l'invalido, perché IL/PCode
+ * usano System.Text.Json e un programma che si basa su ON ERROR deve vedere lo stesso
+ * errore su tutte le gambe. Il validatore non alloca e segue RFC 8259: struttura,
+ * stringhe (escape e `\uXXXX`, niente caratteri di controllo grezzi), numeri
+ * (niente zeri iniziali, esponente con cifre), NIENTE testo dopo il valore. */
+#define GMB_JSON_ERR_CAP 256
+
+static void jv_err(char* err, int cap, const char* msg)
+{
+    if (err && cap > 0 && !err[0]) snprintf(err, (size_t)cap, "%s", msg);
+}
+
+static const char* jv_ws(const char* p)
+{
+    while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') p++;
+    return p;
+}
+
+static const char* jv_string(const char* p, char* err, int cap)
+{
+    p++;                                             /* dopo '"' */
+    for (;;) {
+        unsigned char c = (unsigned char)*p;
+        if (c == 0) { jv_err(err, cap, "Expected end of string, but instead reached end of data."); return NULL; }
+        if (c == '"') return p + 1;
+        if (c < 0x20) { jv_err(err, cap, "Invalid unescaped control character in string."); return NULL; }
+        if (c == '\\') {
+            char e = p[1];
+            if (e == 0) { jv_err(err, cap, "Expected end of string, but instead reached end of data."); return NULL; }
+            if (e == 'u') {
+                int i;
+                for (i = 2; i < 6; i++) {
+                    char h = p[i];
+                    if (!((h >= '0' && h <= '9') || (h >= 'a' && h <= 'f') || (h >= 'A' && h <= 'F'))) {
+                        jv_err(err, cap, "Invalid escape sequence in string.");
+                        return NULL;
+                    }
+                }
+                p += 6;
+                continue;
+            }
+            if (!strchr("\"\\/bfnrt", e)) { jv_err(err, cap, "Invalid escape sequence in string."); return NULL; }
+            p += 2;
+            continue;
+        }
+        p++;
+    }
+}
+
+static const char* jv_number(const char* p, char* err, int cap)
+{
+    const char* start = p;
+    char buf[64];
+    size_t n = 0;
+    double d;
+    const char* q = p;
+    if (*p == '-') p++;
+    if (!(*p >= '0' && *p <= '9')) { jv_err(err, cap, "Invalid number: expected a digit."); return NULL; }
+    if (*p == '0') {
+        p++;
+        if (*p >= '0' && *p <= '9') { jv_err(err, cap, "Invalid leading zero in number."); return NULL; }
+    } else {
+        while (*p >= '0' && *p <= '9') p++;
+    }
+    if (*p == '.') {
+        p++;
+        if (!(*p >= '0' && *p <= '9')) { jv_err(err, cap, "Invalid number: expected a digit after '.'."); return NULL; }
+        while (*p >= '0' && *p <= '9') p++;
+    }
+    if (*p == 'e' || *p == 'E') {
+        p++;
+        if (*p == '+' || *p == '-') p++;
+        if (!(*p >= '0' && *p <= '9')) { jv_err(err, cap, "Invalid number: expected an exponent digit."); return NULL; }
+        while (*p >= '0' && *p <= '9') p++;
+    }
+    /* Overflow: JSON non ha infinito (System.Text.Json rifiuta di scriverlo; il managed
+     * lancia su JSON.STRINGIFY). Qui si rifiuta già al parse: stesso programma in errore,
+     * e nessun `inf` che poi rende il JSON non rileggibile. */
+    n = (size_t)(p - start);
+    if (n < sizeof buf) {
+        memcpy(buf, start, n); buf[n] = 0;
+        d = strtod(buf, NULL);
+        if (!isfinite(d)) { jv_err(err, cap, "Number out of range for IEEE 754 double."); return NULL; }
+    }
+    return p;
+}
+
+static const char* jv_value(const char* p, int depth, char* err, int cap);
+
+static const char* jv_object(const char* p, int depth, char* err, int cap)
+{
+    p = jv_ws(p + 1);
+    if (*p == '}') return p + 1;
+    for (;;) {
+        if (*p == 0) { jv_err(err, cap, "Expected start of a property name, but instead reached end of data."); return NULL; }
+        if (*p != '"') { jv_err(err, cap, "Expected start of a property name."); return NULL; }
+        p = jv_string(p, err, cap);
+        if (!p) return NULL;
+        p = jv_ws(p);
+        if (*p != ':') { jv_err(err, cap, "Expected ':' after a property name."); return NULL; }
+        p = jv_ws(p + 1);
+        p = jv_value(p, depth + 1, err, cap);
+        if (!p) return NULL;
+        p = jv_ws(p);
+        if (*p == ',') { p = jv_ws(p + 1); continue; }
+        if (*p == '}') return p + 1;
+        if (*p == 0) { jv_err(err, cap, "Expected start of a property name or value, but instead reached end of data."); return NULL; }
+        jv_err(err, cap, "Expected ',' or '}' after a property value.");
+        return NULL;
+    }
+}
+
+static const char* jv_array(const char* p, int depth, char* err, int cap)
+{
+    p = jv_ws(p + 1);
+    if (*p == ']') return p + 1;
+    for (;;) {
+        p = jv_value(p, depth + 1, err, cap);
+        if (!p) return NULL;
+        p = jv_ws(p);
+        if (*p == ',') { p = jv_ws(p + 1); continue; }
+        if (*p == ']') return p + 1;
+        if (*p == 0) { jv_err(err, cap, "Expected start of a value, but instead reached end of data."); return NULL; }
+        jv_err(err, cap, "Expected ',' or ']' after an array element.");
+        return NULL;
+    }
+}
+
+static const char* jv_value(const char* p, int depth, char* err, int cap)
+{
+    p = jv_ws(p);
+    if (depth > GMB_JSON_MAX_DEPTH) { jv_err(err, cap, "Maximum JSON depth exceeded."); return NULL; }
+    switch (*p) {
+        case '{': return jv_object(p, depth, err, cap);
+        case '[': return jv_array(p, depth, err, cap);
+        case '"': return jv_string(p, err, cap);
+        case 't': if (strncmp(p, "true", 4) == 0) return p + 4; break;
+        case 'f': if (strncmp(p, "false", 5) == 0) return p + 5; break;
+        case 'n': if (strncmp(p, "null", 4) == 0) return p + 4; break;
+        default:
+            if (*p == '-' || (*p >= '0' && *p <= '9')) return jv_number(p, err, cap);
+            break;
+    }
+    if (*p == 0) { jv_err(err, cap, "Expected a value, but instead reached end of data."); return NULL; }
+    { char m[96];
+      snprintf(m, sizeof m, "'%c' is an invalid start of a value.", *p);
+      jv_err(err, cap, m); }
+    return NULL;
+}
+
+/* 0 = JSON valido (e interamente consumato), -1 = invalido con `err` compilato. */
+int gmb_json_validate(const char* js, char* err, int cap)
+{
+    const char* p;
+    if (err && cap > 0) err[0] = 0;
+    if (!js) { jv_err(err, cap, "Expected a value, but the input is NULL."); return -1; }
+    p = jv_value(js, 0, err, cap);
+    if (!p) return -1;
+    p = jv_ws(p);
+    if (*p) {
+        char m[96];
+        snprintf(m, sizeof m, "'%c' is invalid after a single JSON value. Expected end of data.", *p);
+        jv_err(err, cap, m);
+        return -1;
+    }
+    return 0;
+}
+
+/* JSON.PARSE di linguaggio: JSON invalido → errore BASIC catturabile (parità IL/PCode,
+ * dove System.Text.Json lancia e `ON ERROR` lo intercetta). */
+gmb_val_t gmb_json_parse_or_fail(const char* js)
+{
+    char err[GMB_JSON_ERR_CAP];
+    if (gmb_json_validate(js, err, (int)sizeof err) != 0) {
+        gmb_raise_error(200, err[0] ? err : "Invalid JSON.", 0);
+        return gmb_val_nil();
+    }
+    return gmb_json_parse(js);
+}
+
+/* Infinito/NaN non sono JSON validi: System.Text.Json lancia in JSON.STRINGIFY.
+ * Controllo ricorsivo (dict/liste comprese) prima di serializzare. */
+int gmb_val_has_nonfinite(gmb_val_t v)
+{
+    if (v.kind == GMB_TYPE_DOUBLE || v.kind == GMB_TYPE_CURRENCY) return !isfinite(v.v_double);
+    if (v.kind == GMB_TYPE_OBJECT && v.v_ptr) {
+        gmb_obj_t* o = (gmb_obj_t*)v.v_ptr;
+        gmb_int_t i, n;
+        if (o->kind == GMB_OBJ_DICT && o->data) {
+            gmb_dict_t* d = (gmb_dict_t*)o->data;
+            for (i = 0; i < (gmb_int_t)d->count; i++)
+                if (gmb_val_has_nonfinite(d->items[i].value)) return 1;
+            return 0;
+        }
+        if (o->kind == GMB_OBJ_LIST && o->data) {
+            gmb_list_t* l = (gmb_list_t*)o->data;
+            for (i = 0, n = gmb_list_count(*l); i < n; i++)
+                if (gmb_val_has_nonfinite(gmb_list_get(*l, i))) return 1;
+            return 0;
+        }
+        /* Convenzione C99: type_name "gmb_dict"/"gmb_list", data = dict/lista grezza. */
+        if (o->type_name && strstr(o->type_name, "dict") && o->data) {
+            gmb_dict_t* d = (gmb_dict_t*)o->data;
+            for (i = 0; i < (gmb_int_t)d->count; i++)
+                if (gmb_val_has_nonfinite(d->items[i].value)) return 1;
+            return 0;
+        }
+        if (o->type_name && strstr(o->type_name, "list") && o->data) {
+            gmb_list_t* l = (gmb_list_t*)o->data;
+            for (i = 0, n = gmb_list_count(*l); i < n; i++)
+                if (gmb_val_has_nonfinite(gmb_list_get(*l, i))) return 1;
+            return 0;
+        }
+    }
+    return 0;
+}
+
+int gmb_obj_has_nonfinite(gmb_obj_t* o)
+{
+    return o ? gmb_val_has_nonfinite(gmb_make_val_obj(o)) : 0;
+}
+
+/* Serializzatore della superficie di linguaggio: rifiuta l'infinito come .NET. */
+gmb_string_t gmb_json_stringify_or_fail(gmb_val_t v)
+{
+    if (gmb_val_has_nonfinite(v)) {
+        gmb_raise_error(200, ".NET number values such as positive and negative infinity cannot be written as valid JSON.", 0);
+        return gmb_string_alloc("null");
+    }
+    return gmb_val_to_json(v);
+}
+
 /* Riversa le coppie di PRIMO livello nel dict `out` (merge: chiavi già presenti sostituite,
  * come gmb_dict_set). Usa lo stesso scanner del parser: stringhe con escape decodificate,
  * numeri con fast path intero. */

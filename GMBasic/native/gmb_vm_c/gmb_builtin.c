@@ -3795,7 +3795,12 @@ static void gmb_bf_760(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             if (argc >= 1 && args[0].type == 2)
             {
                 gmb_obj_t* o = args[0].ref;
-                gmb_obj_string_t* r = gmb_vm_json_stringify(o);
+                gmb_obj_string_t* r;
+                /* Infinito/NaN non sono JSON validi: .NET lancia in JSON.STRINGIFY, qui si
+                 * solleva lo stesso errore invece di scrivere `inf` (JSON non rileggibile). */
+                if (gmb_obj_has_nonfinite(o))
+                    gmb_raise_basic_error(task, 200, ".NET number values such as positive and negative infinity cannot be written as valid JSON.");
+                r = gmb_vm_json_stringify(o);
                 if (r)
                 {
                     bout->is_num = 0;
@@ -3819,6 +3824,8 @@ static void gmb_bf_760(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
                     : (args[0].basic_type == GMB_BT_DATE)
                       ? gmb_make_val_datetime(args[0].num)
                       : gmb_make_val_double(args[0].num);
+                if (gmb_val_has_nonfinite(sv))
+                    gmb_raise_basic_error(task, 200, ".NET number values such as positive and negative infinity cannot be written as valid JSON.");
                 gmb_string_t js = gmb_val_to_json(sv);
                 gmb_obj_string_t* rs = gmb_str_cstr(js.data ? js.data : "null");
                 gmb_string_free(&js);
@@ -6084,7 +6091,7 @@ static void gmb_bf_3405(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int fun
     /* JSON.LOAD: radice OGGETTO **o ARRAY** (parità IL/PCode: una lista JSON caricata si
      * indicizza con [i]/EXTRACT("[i]")). Prima il check richiedeva GMB_TYPE_OBJECT → un file
      * con radice array tornava vuoto (`JSON SAVE lista` + LOAD + EXTRACT("[1]")). */
-    if (vm_json_full_parse(buf, &full) && full.v_ptr)
+    if (vm_json_full_parse_checked(task, buf, &full) && full.v_ptr)
     {
         gmb_obj_t* o = (gmb_obj_t*)full.v_ptr;
         if (o->kind == GMB_OBJ_LIST)
@@ -6218,20 +6225,20 @@ static void gmb_bf_758(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             if (rv.kind == GMB_TYPE_BOOL) { bout->is_num = 1; bout->result = rv.v_bool ? -1.0 : 0.0; return; }
             if (rv.kind == GMB_TYPE_NIL) { bout->is_num = 0; bout->result_ref = NULL; return; }
             gmb_val_t full;
-            if (js && vm_json_full_parse(js, &full) && full.kind == GMB_TYPE_OBJECT)
+            if (js && vm_json_full_parse_checked(task, js, &full) && full.kind == GMB_TYPE_OBJECT)
             {
                 bout->is_num = 0; bout->result_ref = (gmb_obj_t*)full.v_ptr; bout->result_ref_bt = GMB_BT_OBJECT;
             }
-            else if (js && vm_json_full_parse(js, &full) && full.kind == GMB_TYPE_STRING)
+            else if (js && vm_json_full_parse_checked(task, js, &full) && full.kind == GMB_TYPE_STRING)
             {
                 gmb_obj_string_t* st = gmb_str_cstr(full.v_string.data ? full.v_string.data : "");
                 bout->is_num = 0; bout->result_ref = (gmb_obj_t*)st; bout->result_ref_bt = GMB_BT_STRING;
             }
-            else if (js && vm_json_full_parse(js, &full) && (full.kind == GMB_TYPE_DOUBLE || full.kind == GMB_TYPE_INT))
+            else if (js && vm_json_full_parse_checked(task, js, &full) && (full.kind == GMB_TYPE_DOUBLE || full.kind == GMB_TYPE_INT))
             {
                 bout->is_num = 1; bout->result = full.kind == GMB_TYPE_INT ? (double)full.v_int : full.v_double;
             }
-            else if (js && vm_json_full_parse(js, &full) && full.kind == GMB_TYPE_NIL)
+            else if (js && vm_json_full_parse_checked(task, js, &full) && full.kind == GMB_TYPE_NIL)
             {
                 bout->is_num = 0; bout->result_ref = NULL;
             }
@@ -10416,7 +10423,7 @@ static void gmb_bf_759(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             if (buf)
             {
                 gmb_val_t full;
-                if (vm_json_full_parse(buf, &full) && full.v_ptr)
+                if (vm_json_full_parse_checked(task, buf, &full) && full.v_ptr)
                 {
                     gmb_obj_t* o = (gmb_obj_t*)full.v_ptr;   /* già shared (dict o lista) */
                     gmb_obj_retain(o);

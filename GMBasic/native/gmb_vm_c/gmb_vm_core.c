@@ -9147,9 +9147,24 @@ static gmb_val_t vm_json_full_val_from_runtime(gmb_val_t rv)
     return gmb_val_nil();   /* nidi non-list/dict nel parse JSON non esistono */
 }
 
+/* JSON.PARSE/TOOBJECT/LOAD di linguaggio: STRICT come System.Text.Json (IL/PCode).
+ * Valida prima; se invalido solleva con lo schema a 3 livelli (TRY/CATCH → ON ERROR →
+ * fatale) invece di far uscire il processo come farebbe gmb_raise_error dal C. */
+int vm_json_full_parse_checked(gmb_task_t* task, const char* js, gmb_val_t* out)
+{
+    char err[256];
+    if (gmb_json_validate(js, err, (int)sizeof err) != 0) {
+        gmb_raise_basic_error(task, 200, err[0] ? err : "Invalid JSON.");
+        return 0;
+    }
+    return vm_json_full_parse(js, out);
+}
+
 int vm_json_full_parse(const char* js, gmb_val_t* out)
 {
-    gmb_val_t rv = gmb_json_parse(js);   /* unica implementazione parse (runtime condiviso) */
+    /* JSON.PARSE/JSON.LOAD di linguaggio: STRICT (parità System.Text.Json di IL/PCode).
+     * Un JSON invalido solleva un errore BASIC catturabile da ON ERROR. */
+    gmb_val_t rv = gmb_json_parse(js);
     /* box runtime (transpiler style-1) → val VM: SOLO dict/list diventano wrapper
      * gmb_obj_shared_val_t; gli scalari restano gmb_val_t raw (parità JSON.EXTRACT:
      * il walk del builtin si aspetta stringhe/doppia NON boxati — md_to_vm li boxa). */
@@ -19365,7 +19380,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         size_t got = fread(buf, 1, (size_t)sz, jf2);
                         buf[got] = 0;
                         gmb_val_t full;
-                        if (vm_json_full_parse(buf, &full) && full.kind == GMB_TYPE_OBJECT)
+                        if (vm_json_full_parse_checked(task, buf, &full) && full.kind == GMB_TYPE_OBJECT)
                         {
                             gmb_obj_t* o = (gmb_obj_t*)full.v_ptr;
                             if (o) push_ref_entry(task, o, GMB_BT_OBJECT);

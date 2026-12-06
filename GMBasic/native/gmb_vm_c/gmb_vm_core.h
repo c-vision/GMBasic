@@ -199,6 +199,9 @@ int gmb_vm_exec_db_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc);
 int gmb_syscall_fileio(gmb_vm_t* vm, gmb_task_t* task, int code, int argc);
 int gmb_syscall_rdd(gmb_vm_t* vm, gmb_task_t* task, int code, int argc);
 void vm_error(gmb_task_t* task, const char* msg);
+/* JSON.PARSE/TOOBJECT/LOAD di linguaggio (STRICT): valida e solleva errore BASIC
+ * catturabile (200) se il testo non è JSON valido. */
+int vm_json_full_parse_checked(gmb_task_t* task, const char* js, gmb_val_t* out);
 /* Schema a 3 livelli per un errore BASIC di un builtin: TRY/CATCH -> ON ERROR GOTO/GOSUB
  * -> fatale. Da usare al posto di vm_error quando l'errore è semantico (un builtin fallito). */
 void gmb_raise_basic_error(gmb_task_t* task, double err_code, const char* msg);

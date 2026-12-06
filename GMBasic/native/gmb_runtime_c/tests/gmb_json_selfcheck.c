@@ -49,6 +49,34 @@ int main(void)
 
     CHECK(strcmp(s(gmb_val_dict_get(v, "esc")), "a\tb\n") == 0); /* escape \t \n */
 
+    /* ── Validatore STRICT (superficie di linguaggio: JSON.PARSE) ───────────────
+     * Il parser resta LENIENTE (HTTP/FETCH/AI); JSON.PARSE invece deve rifiutare
+     * l'invalido come System.Text.Json — vedi gmb_json_validate. */
+    {
+        char err[256];
+        const char* validi[] = {
+            "{}", "[]", "\"x\"", "0", "-1.5e3", "true", "null",
+            "{\"a\":[1,{\"b\":null}],\"c\":\"\\u00e9\"}",
+            " [ 1 , 2 ] ",
+        };
+        const char* invalidi[] = {
+            "{\"a\":}", "[1,2,", "{\"a\":1}xyz", "{\"a\":01}", "{\"a\":\"x}",
+            "1e400", "nul", "{\"a\" 1}", "[,]", "", " ", "{\"a\":1,}", "tru",
+        };
+        for (size_t i = 0; i < sizeof validi / sizeof validi[0]; i++) {
+            err[0] = 0;
+            CHECK(gmb_json_validate(validi[i], err, (int)sizeof err) == 0);
+        }
+        for (size_t i = 0; i < sizeof invalidi / sizeof invalidi[0]; i++) {
+            err[0] = 0;
+            CHECK(gmb_json_validate(invalidi[i], err, (int)sizeof err) == -1);
+            CHECK(err[0] != 0);          /* messaggio sempre compilato */
+        }
+        /* non-finite: non serializzabile (System.Text.Json lancia in JSON.STRINGIFY) */
+        CHECK(gmb_val_has_nonfinite(gmb_make_val_double(1.0 / 0.0)) == 1);
+        CHECK(gmb_val_has_nonfinite(gmb_make_val_double(2.5)) == 0);
+    }
+
     printf("gmb_json_selfcheck: %d check, %d fail\n", checks, fails);
     return fails ? 1 : 0;
 }
