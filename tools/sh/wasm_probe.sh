@@ -186,6 +186,13 @@ WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gm
 # restano gmb_graphics_text.c / gmb_graphics_textscreen.c.
 WASM_EXTRA="$WASM_EXTRA gmb_ui_wasm_text.c"
 
+# MOTORE CHART (F12 residui): `gmb_graphics_chart.c` e' solo l'ADAPTER sopra il motore
+# portabile `native/gmb_chart/` (`gmb_chart_free`/`gmb_chart_draw_cmd`). Quel motore non
+# sta in `gmb_runtime_c/src`, quindi il giro di `WASM_EXTRA` (che pesca da $R/src) non lo
+# vede: senza i suoi oggetti il link di `CHART DRAW` fallisce con l'undefined vero. Sono
+# due sole sorgenti, pura libc/math + function table, nessuna dipendenza di piattaforma.
+WASM_EXTRA_SRC=("$G/native/gmb_chart/src/gmb_chart_core.c" "$G/native/gmb_chart/src/gmb_chart_draw.c")
+
 # --- closure LLM (MODEL COMPILER) per wasm ---------------------------------
 # PERCHÉ SERVE. `LLM MODEL CONVERT` è un builtin INLINE: il C emesso chiama
 # `llmmodelio_model_convert` direttamente, quindi il profilo `core` deve contenerne il
@@ -325,6 +332,12 @@ cmd_runtime_lib() {
   for bn in $WASM_EXTRA; do
     o="$out/obj/${bn%.c}.o"; [ -f "$o" ] && continue
     "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} -c "${INC[@]}" "$R/src/$bn" -o "$o" \
+      2>&1 | grep -m1 'error:' && fail=$((fail+1)) || n=$((n+1))
+  done
+  for f in ${WASM_EXTRA_SRC[@]+"${WASM_EXTRA_SRC[@]}"}; do
+    bn="$(basename "$f")"
+    o="$out/obj/${bn%.c}.o"; [ -f "$o" ] && continue
+    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} -c "${INC[@]}" "$f" -o "$o" \
       2>&1 | grep -m1 'error:' && fail=$((fail+1)) || n=$((n+1))
   done
   echo "compilati: $n   falliti: $fail"

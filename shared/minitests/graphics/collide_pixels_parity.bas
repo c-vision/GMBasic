@@ -4,6 +4,7 @@
 ' DISGIUNTI (COLLIDEPIXELS = 0) — e' la differenza che la variante per pixel esiste per fare.
 ' Spostando la meta' destra di -1 px un pixel opaco si sovrappone (-1); SPRITE OFF la toglie (0).
 ' EXPECT: aabb=-1|pixel= 0|vicini=-1|spento= 0
+' WASM PREOPEN: /=.
 IMPORT GRAPHICS
 
 SUB Main()

@@ -358,13 +358,20 @@ if grep -aq 'start_unwind' "$WD/prog.wasm" 2>/dev/null; then
 fi
 PRE_ARGS=()
 for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do PRE_ARGS+=(--preopen "$_p"); done
-RAW=$(node "$ROOT/tools/sh/wasm_run.mjs" ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} 2>&1)
+# STDOUT e STDERR separati: l'`EXPECT` e' l'OUTPUT DEL PROGRAMMA (stdout), non i
+# DIAGNOSTICI del runtime. Sul nativo la gamba scrive i suoi avvisi sul terminale senza
+# entrare nel confronto; qui `[ui] build testuale: API UI no-op` (present senza finestra)
+# e' un avviso legittimo del profilo headless e non deve trasformare un test corretto in
+# DIVERSO. `RAW` resta la somma dei due flussi: serve ai riconoscimenti fail-loud sotto,
+# che cercano il testo d'errore del runtime (stderr).
+node "$ROOT/tools/sh/wasm_run.mjs" ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} > "$WD/prog.stdout" 2> "$WD/prog.stderr"
 RC=$?
-GOT=$(printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn" \
+RAW="$(cat "$WD/prog.stdout" "$WD/prog.stderr")"
+GOT=$(grep -v "Warning\|trace-warn" "$WD/prog.stdout" \
       | awk '{ gsub(/^[ \t]+|[ \t]+$/, "", $0); if (length($0)) { if (n++) printf "|"; printf "%s", $0 } }')
 if [ "$ORACLE" = 0 ]; then
-  # RUN: l'output del programma così com'è (senza le righe di warning di Node), e il suo codice.
-  printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
+  # RUN: l'output del programma così com'è (stdout + diagnostici, senza i warning di Node).
+  { cat "$WD/prog.stdout" "$WD/prog.stderr"; } | grep -v "Warning\|trace-warn"
   exit "$RC"
 fi
 # F7: la GPM gira su wasm (Asyncify). Restano fail-loud con il codice d'uscita dedicato (69)

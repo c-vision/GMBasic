@@ -79,6 +79,12 @@ void gmb_form_invalidate_all(void) { }
 /* Form: in questo profilo non c'è registro di controlli né disegno di form. */
 int  gmb_form_active(void) { return 0; }
 int  gmb_form_in_form_draw(void) { return 0; }
+/* Pompaggio eventi UI (`DOEVENTS`/`WINDOW PUMP`, emessi come gmb_ui_frame): la definizione
+ * vera è in `gmb_tui_controls_add.c` e alterna form PIXEL (SDL) e frame TUI. In questo
+ * profilo non esiste né finestra né registro controlli né coda tasti: non c'è alcun frame
+ * da pompare. È la semantica HEADLESS dichiarata, non uno stub di un lavoro mancante: il
+ * GPM e lo scheduler restano attivi per conto loro e `ms` non ha nulla da far scadere. */
+void gmb_ui_frame(int ms) { (void)ms; }
 
 #else
 /* Fuori da wasm: nessun simbolo (le definizioni vere sono in gmb_tui.c,

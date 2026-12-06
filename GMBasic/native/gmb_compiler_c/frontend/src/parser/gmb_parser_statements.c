@@ -673,9 +673,18 @@ static gmb_stmt_t* gmb_p_parse_stmt_impl(gmb_parser_t* p, bool* multiline)
     /* CONTROL <SUB> ... : metodi a runtime per nome (CONTROL SET/GET/GETS/MOVE/FOCUS/ZORDER). */
     if (gmb_p_tok_is_soft_keyword(t, "CONTROL"))
         return gmb_p_parse_control_method(p, line);
-    /* PALETTE <SUB> … : overlay comandi (Ctrl+K) — stessa forma di CONTROL <SUB>. */
-    if (gmb_p_tok_is_soft_keyword(t, "PALETTE"))
-        return gmb_p_parse_palette(p, line);
+    /* PALETTE <SUB> … : overlay comandi (Ctrl+K) — stessa forma di CONTROL <SUB>.
+     * SOLO per i sottoverbi dell'overlay: `PALETTE USE/DEFINE/REPLACE/SAVE/LOAD` e
+     * `PALETTE idx, r, g, b` sono i comandi GRAFICI (ramo gfx) e NON vanno instradati
+     * qui, altrimenti l'emitter risponde "PALETTE DEFINE: argomenti non validi". */
+    if (gmb_p_tok_is_soft_keyword(t, "PALETTE")) {
+        const gmb_token_t* ps = gmb_p_peek(p, 1);
+        bool overlay = ps && (gmb_p_tok_is_soft_keyword(ps, "ADD") || gmb_p_tok_is_soft_keyword(ps, "CLEAR") ||
+                              gmb_p_tok_is_soft_keyword(ps, "OPEN") || gmb_p_tok_is_soft_keyword(ps, "CLOSE") ||
+                              gmb_p_tok_is_soft_keyword(ps, "RUN") || gmb_p_tok_is_soft_keyword(ps, "KEY") ||
+                              gmb_p_tok_is_soft_keyword(ps, "TYPE"));
+        if (overlay) return gmb_p_parse_palette(p, line);
+    }
     /* FIRE EVENT <handle>, "<EVENTO>" — comando a due token (iniezione evento controllo). */
     if (gmb_p_tok_is_soft_keyword(t, "FIRE"))
         return gmb_p_parse_fire(p, line);
