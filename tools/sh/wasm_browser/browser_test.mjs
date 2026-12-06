@@ -9,7 +9,7 @@
 //
 // Uso:
 //   node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>]
-//        [--expect "riga1|riga2"] [--canvas] [--timeout <ms>]
+//        [--expect "riga1|riga2"] [--canvas] [--key <tasto>] [--mouse] [--timeout <ms>]
 //
 // `--url` di default è la pagina locale servita da `serve.mjs`, con deep link:
 //   http://127.0.0.1:8787/?wasm=/samples/<nome>.wasm
@@ -18,6 +18,13 @@
 // <canvas> deve avere dimensioni > 0 e almeno un pixel non nero. Il checksum del
 // frame (riga `[canvas] present WxH sum=…` nell'output) dimostra che i byte sono
 // quelli del programma; questo dimostra che sono finiti sullo schermo.
+//
+// `--key` / `--mouse` (F12 passo B2) iniettano eventi VERI (CDP
+// `Input.dispatchKeyEvent` / `Input.dispatchMouseEvent`) appena il programma gira:
+// non si scrive nell'anello dal test, così il percorso verificato è quello reale
+// DOM → index.html → SharedArrayBuffer → `poll_key`/`poll_mouse` → INKEY/MOUSE.
+// Se l'evento non può essere iniettato (programma già uscito, canvas assente) il
+// test FALLISCE: non si può passare per aver iniettato qualcosa che non c'è.
 //
 // Uscita: 0 = output uguale all'atteso (o nessun `--expect`), 1 = diverso/timeout,
 //         2 = errore d'uso o browser non avviabile.
@@ -33,7 +40,9 @@ let chromePath = null;
 let url = "http://127.0.0.1:8787/?wasm=/samples/dbf.wasm";
 let expect = null;
 let wantCanvas = false;
+let wantMouse = false;
 let timeoutMs = 30000;
+let keyToSend = null;
 
 const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
@@ -42,10 +51,12 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--url") url = argv[++i];
   else if (a === "--expect") expect = argv[++i];
   else if (a === "--canvas") wantCanvas = true;
+  else if (a === "--mouse") wantMouse = true;
+  else if (a === "--key") keyToSend = argv[++i] ?? "";
   else if (a === "--timeout") timeoutMs = Number(argv[++i]);
   else if (a === "-h" || a === "--help") {
     console.log(
-      "uso: node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>] [--expect \"a|b\"] [--canvas] [--timeout <ms>]",
+      "uso: node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>] [--expect \"a|b\"] [--canvas] [--key <tasto>] [--mouse] [--timeout <ms>]",
     );
     process.exit(0);
   } else {
@@ -189,19 +200,25 @@ const PROBE = `(() => {
         if (rgb) nonblank++;
         sum = (Math.imul(sum, 31) + rgb) >>> 0;
       }
-      // Campioni di controllo del sample di gate, fuori dalla PSET centrale di 3x3:
-      // (100,10) dentro la riga orizzontale, (10,470) solo barra verticale, (611,470) sul
-      // bordo destro della barra. Devono valere rgb(0,0,170) = #0000aa: se R e B fossero
-      // scambiati (0x00RRGGBB letto come ABGR) il blu uscirebbe ROSSO e si vedrebbe qui.
+      // Campioni di controllo, fuori dalla PSET centrale di 3x3. I primi tre sono i
+      // punti del MiniTest canvas_present (pagina CLS 4, linee bianche): lì devono
+      // valere #0000aa (blu). (13,303) cade sulla linea VERTICALE blu di
+      // CanvasPresent.bas (x = 13, y non multiplo di 10 quindi non coperto dalla
+      // riga verde): se R e B fossero scambiati (0x00RRGGBB letto come ABGR) il blu
+      // uscirebbe ROSSO e si vedrebbe qui.
       const sample = (x, y) => {
         const o = (y * cv.width + x) * 4;
         return "#" + [d[o], d[o + 1], d[o + 2]].map((v) => v.toString(16).padStart(2, "0")).join("");
       };
-      const pts = [[100, 10], [10, 470], [611, 470]].filter(([x, y]) => x < cv.width && y < cv.height);
+      const pts = [[100, 10], [10, 470], [611, 470], [13, 303]].filter(([x, y]) => x < cv.width && y < cv.height);
       canvasInfo = { w: cv.width, h: cv.height, nonblank, sum, samples: pts.map(([x, y]) => x + "," + y + "=" + sample(x, y)) };
     }
   }
   return JSON.stringify({
+    // Cross-origin isolation: serve.mjs manda COOP/COEP, ed è il REQUISITO di
+    // SharedArrayBuffer, cioè del ritmo dei frame e dell'input (F12 passo B2).
+    coi: !!self.crossOriginIsolated,
+    sab: typeof SharedArrayBuffer !== "undefined",
     status: st ? st.textContent : null,
     output: out ? out.textContent : null,
     modinfo: mo ? mo.textContent : null,
@@ -217,11 +234,91 @@ try {
   await c.ready;
   await c.send("Runtime.enable");
 
+  // --key: inietta un VERO evento di tastiera (CDP) appena il programma è in
+  // esecuzione. Non si scrive nell'anello dal test: il percorso verificato è
+  // quello reale DOM → index.html → SharedArrayBuffer → poll_key → INKEY. Nomi
+  // speciali (escape/enter/tab/space/frecce/backspace, gli stessi di KEYMAP)
+  // mappati come SDL; un carattere singolo porta anche `text`.
+  const SPECIAL = {
+    escape: { key: "Escape", code: "Escape", vk: 27 },
+    enter: { key: "Enter", code: "Enter", vk: 13 },
+    tab: { key: "Tab", code: "Tab", vk: 9 },
+    space: { key: " ", code: "Space", vk: 32 },
+    backspace: { key: "Backspace", code: "Backspace", vk: 8 },
+    arrowleft: { key: "ArrowLeft", code: "ArrowLeft", vk: 37 },
+    arrowright: { key: "ArrowRight", code: "ArrowRight", vk: 39 },
+    arrowup: { key: "ArrowUp", code: "ArrowUp", vk: 38 },
+    arrowdown: { key: "ArrowDown", code: "ArrowDown", vk: 40 },
+  };
+  let keySent = false;
+  let mouseSent = false;
+  async function injectKey(name) {
+    const spec =
+      SPECIAL[name.toLowerCase()] ??
+      {
+        key: name,
+        code: name.length === 1 && /[a-z]/i.test(name) ? `Key${name.toUpperCase()}` : "",
+        vk: name.length === 1 ? name.toUpperCase().charCodeAt(0) : 0,
+      };
+    const base = {
+      key: spec.key,
+      code: spec.code,
+      windowsVirtualKeyCode: spec.vk,
+      nativeVirtualKeyCode: spec.vk,
+    };
+    const down = { type: "keyDown", ...base };
+    if (spec.key.length === 1) {
+      down.text = spec.key;
+      down.unmodifiedText = spec.key;
+    }
+    await c.send("Input.dispatchKeyEvent", down);
+    await c.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+  }
+
+  // --mouse: un movimento + click al centro del <canvas>, con eventi VERI del
+  // browser. La pagina li accoda nell'anello; il runtime li drena al confine di
+  // frame (MOUSE.X/Y) e nella coda mouse (form/READ). Se il canvas non è ancora
+  // visibile si ritenta al giro successivo: non si inventa una coordinata.
+  async function injectMouse() {
+    const r = await c.send("Runtime.evaluate", {
+      returnByValue: true,
+      expression: `(() => {
+        const cv = document.getElementById('canvas');
+        if (!cv) return null;
+        // Il canvas può stare SOTTO la piega (altezza fissa 480 px scalata): un
+        // evento a coordinate fuori dal viewport non viene consegnato. Lo si
+        // porta in vista, poi si prende un punto sicuramente dentro la finestra.
+        cv.scrollIntoView({ block: 'center', inline: 'center' });
+        const b = cv.getBoundingClientRect();
+        if (!(b.width > 0 && b.height > 0)) return null;
+        const x = Math.min(Math.max(b.left + b.width / 2, 1), innerWidth - 2);
+        const y = Math.min(Math.max(b.top + b.height / 2, 1), innerHeight - 2);
+        return JSON.stringify({ x: Math.round(x), y: Math.round(y) });
+      })()`,
+    });
+    if (!r.result.value) return false;
+    const { x, y } = JSON.parse(r.result.value);
+    const base = { x, y, button: "left", clickCount: 1 };
+    await c.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y, button: "none", buttons: 0 });
+    await c.send("Input.dispatchMouseEvent", { type: "mousePressed", ...base, buttons: 1 });
+    await c.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...base, buttons: 0 });
+    console.log(`mouse iniettato: ${x},${y}`);
+    return true;
+  }
+
   const deadline = Date.now() + timeoutMs;
   let state = null;
   while (Date.now() < deadline) {
     const r = await c.send("Runtime.evaluate", { expression: PROBE, returnByValue: true });
     state = JSON.parse(r.result.value);
+    if (keyToSend && !keySent && /^in esecuzione/.test(state.status ?? "")) {
+      await injectKey(keyToSend);
+      keySent = true;
+      console.log(`tasto iniettato: ${JSON.stringify(keyToSend)}`);
+    }
+    if (wantMouse && !mouseSent && /^in esecuzione/.test(state.status ?? "")) {
+      mouseSent = await injectMouse();
+    }
     if (state.status && /^(uscita|interrotto|caricamento fallito)/.test(state.status)) break;
     await sleep(150);
   }
@@ -255,6 +352,7 @@ try {
 
   console.log(`modulo: ${state.modinfo?.split("·")[0]?.trim() ?? "?"}`);
   console.log(`stato:  ${state.status}`);
+  console.log(`isolato: crossOriginIsolated=${state.coi} SharedArrayBuffer=${state.sab}`);
   console.log(`output: ${JSON.stringify(state.output ?? "")}`);
   if (state.files?.length) console.log(`file prodotti: ${state.files.join(", ")}`);
 
@@ -275,10 +373,20 @@ try {
       console.log(`  atteso:   ${JSON.stringify(norm(expect))}`);
       console.log(`  ottenuto: ${JSON.stringify(norm(state.output))}`);
     }
-    exitCode = ok && canvasOk ? 0 : 1;
+    exitCode = ok && canvasOk && (!keyToSend || keySent) && (!wantMouse || mouseSent) ? 0 : 1;
   } else {
-    exitCode = /^uscita 0/.test(state.status ?? "") && canvasOk ? 0 : 1;
+    exitCode = /^uscita 0/.test(state.status ?? "") && canvasOk && (!keyToSend || keySent) && (!wantMouse || mouseSent) ? 0 : 1;
     console.log(`\nbrowser_test: ${exitCode === 0 ? "OK" : "FALLITO"}`);
+  }
+  if (keyToSend && !keySent) {
+    console.error(
+      `browser_test: il tasto '${keyToSend}' NON è stato iniettato: il programma è uscito prima di entrare in esecuzione`,
+    );
+    exitCode = 1;
+  }
+  if (wantMouse && !mouseSent) {
+    console.error("browser_test: il mouse NON è stato iniettato: canvas assente o programma già uscito");
+    exitCode = 1;
   }
 } catch (ex) {
   console.error(`browser_test: ${ex.message}`);

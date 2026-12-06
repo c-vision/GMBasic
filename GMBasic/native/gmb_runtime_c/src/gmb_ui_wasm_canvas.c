@@ -20,17 +20,18 @@
  * un `.wasm` testo continua a girare con il solo WASI, che e' il contratto di
  * `tools/sh/wasm_run.mjs` e dei gate.
  *
- * COSA NON C'E' (dichiarato, non simulato). Input e ritmo dei frame: un Worker
- * dentro una chiamata wasm sincrona non processa il proprio message loop, quindi
- * i tasti del DOM non possono entrare e `gmb_ui_frame` non puo' dormire senza
- * congelare la pagina. Serve la pompa GPM asincrona (sospensione Asyncify al
- * confine del modulo), che e' il passo successivo dichiarato nel piano. Qui
- * `gmb_ui_frame` PRESENTA e ritorna: il frame c'e', il ritmo no.
+ * COSA C'E' E COSA NO. Il present e' qui; l'INPUT (F12 passo B2) sta in
+ * `gmb_gfx_input.c` (`gmb_gfx_host_input_pump`), perche' li' vivono le FIFO che
+ * il drenaggio deve poter riempire senza perderne il conto. Il RITMO non e' una
+ * pompa asincrona: `DOEVENTS` chiude il frame e `SLEEP` dorme davvero (lo shim
+ * WASI usa `Atomics.wait` quando la pagina e' cross-origin isolated), quindi il
+ * programma decide il proprio passo senza congelare la UI.
  * ========================================================================== */
 #if defined(__wasm32__) && defined(GMB_UI_WASM_CANVAS)
 
 #include "gmb_graphics.h"
 #include "gmb_graphics_internal.h"
+#include "gmb_gfx_input.h"
 #include "gmb_clock.h"
 
 #include <stdint.h>
@@ -86,8 +87,20 @@ static void wasm_canvas_present(int force)
 void gmb_gfx_present_tick(void) { wasm_canvas_present(0); }
 
 /* DOEVENTS / WINDOW PUMP: chiude il frame. Nel browser non c'e' nulla da
- * pompare (e nessun modo di dormire senza congelare la pagina): si presenta. */
-void gmb_ui_frame(int ms) { (void)ms; wasm_canvas_present(1); }
+ * pompare nel senso di un message loop (il wasm gira sincrono nel Worker), ma
+ * il confine di frame e' il punto in cui gli eventi dell'host entrano nelle
+ * FIFO: cosi' anche lo STATO (MOUSE.X/Y, tasti premuti) e' fresco a ogni frame,
+ * come fa la pump SDL che gira di continuo. Il ritmo lo da' il clock a passo
+ * fisso (`gmb_form_frame`), che con VIDEO_REAL=1 parcheggia fino al confine. */
+void gmb_ui_frame(int ms) { (void)ms; gmb_gfx_host_input_pump(); wasm_canvas_present(1); }
+
+/* Nel profilo canvas il video E' REALE: c'e' una pagina visibile e una tastiera
+ * (il DOM). E' lo stesso criterio con cui il nativo distingue una finestra da
+ * "dummy": con 1, `INKEY`/`WAITKEY` leggono la coda e ATTENDONO il timeout invece
+ * di restituire subito ESC (comportamento headless), e `DOEVENTS` puo' cadenzare
+ * il frame col clock a passo fisso. Con 0 l'input del browser non sarebbe mai
+ * raggiungibile, perche' il programma non si fermerebbe ad aspettarlo. */
+int gmb_gfx_present_video_is_real(void) { return 1; }
 
 int gmb_gfx_present_should_quit(void) { return gmb_wasm_canvas_should_quit(); }
 

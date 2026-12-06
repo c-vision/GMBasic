@@ -12,11 +12,12 @@
 //   * niente file system dell'utente: i preopen montano alberi in memoria (o
 //     file caricati a mano dalla pagina);
 //   * niente socket, niente fork/exec: il profilo non li importa;
-//   * `poll_oneoff` su clock dorme in BUSY-WAIT. Un browser non ha un
-//     `nanosleep` sincrono sul thread principale e `Atomics.wait` richiede
-//     SharedArrayBuffer + cross-origin isolation. Il busy-wait è accettabile
-//     perché l'esecuzione avviene in un Web Worker (`worker.mjs`), non nel
-//     thread della UI: la pagina resta viva e il pulsante Stop termina il worker.
+//   * `poll_oneoff` su clock dorme in `Atomics.wait` quando il chiamante fornisce
+//     un `sleeper` (Int32Array su SharedArrayBuffer, cioè pagina cross-origin
+//     isolated: `serve.mjs` manda COOP/COEP). Senza, resta il BUSY-WAIT
+//     dichiarato: accettabile perché l'esecuzione avviene in un Web Worker
+//     (`worker.mjs`), non nel thread della UI — la pagina resta viva e il
+//     pulsante Stop termina il worker — ma occupa un core per tutta l'attesa.
 //   * niente `random_get`: il modulo non lo importa (misurato). Se un domani lo
 //     chiedesse, va aggiunto qui con `crypto.getRandomValues`, non lasciato
 //     cadere in silenzio.
@@ -69,6 +70,11 @@ export function createWasi(o = {}) {
   const preopens = o.preopens ?? [];
   const onStdout = o.onStdout ?? (() => {});
   const onStderr = o.onStderr ?? (() => {});
+  // Attesa su SharedArrayBuffer. Senza, `poll_oneoff` resta il busy-wait
+  // dichiarato (pagina non cross-origin isolated). Con, la attesa è un
+  // `Atomics.wait` con timeout: il worker si ferma davvero (0% CPU) e il
+  // thread UI continua a dipingere. Vedi §B2 della guida.
+  const sleeper = o.sleeper ?? null;
 
   const vfs = o.vfs ?? new Vfs();
   let memory = null;
@@ -469,10 +475,19 @@ export function createWasi(o = {}) {
           else targetNs = BigInt(Math.round(nowMs() * 1e6));
           const waitNs = abs ? timeout - targetNs : timeout;
           if (waitNs > 0n) {
-            // BUSY-WAIT dichiarato: nel worker non congela la pagina.
-            const deadline = nowMs() + Number(waitNs) / 1e6;
-            while (nowMs() < deadline) {
-              /* attesa attiva */
+            const ms = Number(waitNs) / 1e6;
+            if (sleeper) {
+              // Atomics.wait con timeout: nessun consumo di CPU. Il valore atteso
+              // è quello CORRENTE (nessuno lo cambia), quindi si esce sempre per
+              // timeout: è un `sleep`, non una condizione da aspettare.
+              Atomics.wait(sleeper, 0, Atomics.load(sleeper, 0), Math.max(1, Math.ceil(ms)));
+            } else {
+              // BUSY-WAIT dichiarato (nessun SharedArrayBuffer): nel worker non
+              // congela la pagina, ma occupa un core per tutta l'attesa.
+              const deadline = nowMs() + ms;
+              while (nowMs() < deadline) {
+                /* attesa attiva */
+              }
             }
           }
         } else if (tag === 1 || tag === 2) {

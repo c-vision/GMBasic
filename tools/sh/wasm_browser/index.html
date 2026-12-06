@@ -300,7 +300,7 @@
     </main>
 
     <script type="module">
-      import { paintFrame } from "./canvas.mjs";
+      import { paintFrame, HOST } from "./canvas.mjs";
 
       // ---- stato ------------------------------------------------------------
       let wasmBytes = null; // ArrayBuffer del modulo selezionato
@@ -347,6 +347,118 @@
       let pendingFrame = null;
       let rafScheduled = false;
       let frames = 0; // frame presentati: l'ultimo è quello che si vede
+
+      // ---- input dell'host (F12 passo B2) -----------------------------------
+      // Il worker esegue il wasm in modo sincrono: un `postMessage` non arriverebbe
+      // finché la chiamata wasm non ritorna. Tasti e mouse passano quindi da una
+      // SharedArrayBuffer condivisa con il worker (anello scritto qui, drenato dal
+      // runtime con `poll_key`/`poll_mouse`). Senza SAB (pagina non isolated) non
+      // c'è input: si dice nel log, non si finge.
+      let hostSab = null;
+      let hostView = null; // { ctl, key, mouse }
+      const enc = new TextEncoder();
+
+      function makeHost() {
+        if (typeof SharedArrayBuffer === "undefined" || !self.crossOriginIsolated) return null;
+        const size = 64 + HOST.KEY_BYTES + HOST.MOUSE_EVENTS * 5 * 4;
+        hostSab = new SharedArrayBuffer(size);
+        hostView = {
+          ctl: new Int32Array(hostSab, 0, HOST.CTL_I32),
+          key: new Uint8Array(hostSab, 64, HOST.KEY_BYTES),
+          mouse: new Int32Array(hostSab, 64 + HOST.KEY_BYTES, HOST.MOUSE_EVENTS * 5),
+        };
+        return hostSab;
+      }
+
+      function pushKey(text) {
+        if (!hostView || !text) return;
+        const bytes = enc.encode(text);
+        const len = Math.min(bytes.length, 8);
+        const { ctl, key } = hostView;
+        const size = key.length;
+        let head = Atomics.load(ctl, 1);
+        const tail = Atomics.load(ctl, 2);
+        // Anello pieno: si scartano i tasti PIÙ VECCHI, non l'ultimo arrivato.
+        if (tail - head + 1 + len > size) {
+          head = tail + 1 + len - size;
+          Atomics.store(ctl, 1, head);
+        }
+        key[tail % size] = len;
+        for (let i = 0; i < len; i++) key[(tail + 1 + i) % size] = bytes[i];
+        Atomics.store(ctl, 2, tail + 1 + len);
+      }
+
+      function pushMouse(type, x, y, button, wheel) {
+        if (!hostView) return;
+        const { ctl, mouse } = hostView;
+        const slots = Math.floor(mouse.length / 5);
+        let head = Atomics.load(ctl, 3);
+        const tail = Atomics.load(ctl, 4);
+        if (tail - head >= slots) {
+          head = tail - slots + 1;
+          Atomics.store(ctl, 3, head);
+        }
+        const base = (tail % slots) * 5;
+        mouse[base] = type;
+        mouse[base + 1] = x;
+        mouse[base + 2] = y;
+        mouse[base + 3] = button;
+        mouse[base + 4] = wheel;
+        Atomics.store(ctl, 4, tail + 1);
+      }
+
+      // Mappa `event.key` → stringa della coda, con le STESSE convenzioni del pump
+      // SDL (push_sdl_key: ESC/CR/BS/TAB e le frecce come 0x1c..0x1f). Un tasto che
+      // non produce testo (Shift, F1, …) non entra nella coda dei caratteri.
+      const KEYMAP = {
+        Escape: "\x1b", Enter: "\r", Backspace: "\b", Tab: "\t",
+        ArrowLeft: "\x1c", ArrowRight: "\x1d", ArrowUp: "\x1e", ArrowDown: "\x1f",
+        " ": " ",
+      };
+      function keyToText(ev) {
+        if (Object.prototype.hasOwnProperty.call(KEYMAP, ev.key)) return KEYMAP[ev.key];
+        return ev.key.length === 1 ? ev.key : null;
+      }
+
+      function canvasPoint(ev) {
+        const r = canvasEl.getBoundingClientRect();
+        const sx = canvasEl.width / (r.width || 1);
+        const sy = canvasEl.height / (r.height || 1);
+        return [Math.round((ev.clientX - r.left) * sx), Math.round((ev.clientY - r.top) * sy)];
+      }
+
+      // I listener sono UNO per pagina (non per esecuzione): agiscono solo mentre
+      // un programma gira (`hostView` non nullo) e mai sui campi di testo della UI.
+      window.addEventListener("keydown", (ev) => {
+        if (!hostView) return;
+        const t = ev.target;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+        const text = keyToText(ev);
+        if (text === null) return;
+        ev.preventDefault();
+        pushKey(text);
+      });
+      canvasEl.addEventListener("mousedown", (ev) => {
+        if (!hostView) return;
+        const [x, y] = canvasPoint(ev);
+        pushMouse(2, x, y, ev.button + 1, 0); // 2 = MOUSE_DOWN
+      });
+      canvasEl.addEventListener("mouseup", (ev) => {
+        if (!hostView) return;
+        const [x, y] = canvasPoint(ev);
+        pushMouse(3, x, y, ev.button + 1, 0); // 3 = MOUSE_UP
+      });
+      canvasEl.addEventListener("mousemove", (ev) => {
+        if (!hostView) return;
+        const [x, y] = canvasPoint(ev);
+        pushMouse(1, x, y, 0, 0); // 1 = MOUSE_MOVE
+      });
+      canvasEl.addEventListener("wheel", (ev) => {
+        if (!hostView) return;
+        ev.preventDefault();
+        const [x, y] = canvasPoint(ev);
+        pushMouse(4, x, y, 0, ev.deltaY < 0 ? 1 : -1); // 4 = WHEEL, come SDL (su = +1)
+      }, { passive: false });
       function paintPending() {
         rafScheduled = false;
         const f = pendingFrame;
@@ -468,6 +580,12 @@
 
         const files = $("mountData").checked ? extraFiles : [];
 
+        // Anello input della nuova esecuzione (SAB appena creata: nessun residuo).
+        const sab = makeHost();
+        if (!sab) {
+          append("[host] nessun SharedArrayBuffer (pagina non cross-origin isolated): niente input\n", "sys");
+        }
+
         worker = new Worker("./worker.mjs", { type: "module" });
         runBtn.disabled = true;
         stopBtn.disabled = false;
@@ -512,6 +630,7 @@
           stdin: $("stdin").value,
           files: files.map((f) => ({ path: f.path, data: f.data.buffer.slice(0) })),
           preopens,
+          hostSab: sab,
         });
       });
 
@@ -522,6 +641,10 @@
           setStatus("interrotto", "bad");
           worker = null;
         }
+        // I listener sono UNO per pagina: senza questo resterebbero a scrivere in
+        // un anello che nessuno drena più (input perso in silenzio).
+        hostView = null;
+        hostSab = null;
         runBtn.disabled = !wasmBytes;
         stopBtn.disabled = true;
       });
@@ -536,6 +659,8 @@
           worker.terminate();
           worker = null;
         }
+        hostView = null;
+        hostSab = null;
       }
 
       // ---- deep link: index.html?wasm=/path/prog.wasm[&arg=x][&autorun=0] ----

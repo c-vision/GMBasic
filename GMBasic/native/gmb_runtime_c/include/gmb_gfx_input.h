@@ -88,6 +88,17 @@ int  gmb_gfx_input_touch_to_mouse(int type);
  * lo ignorano: l'app (BASIC/host) puo' usarlo per un'azione secondaria. */
 int  gmb_gfx_input_take_longpress(void);
 
+#if defined(__wasm32__) && defined(GMB_UI_WASM_CANVAS)
+/* Profilo wasm + canvas (F12 passo B2). Nel browser il wasm gira in modo
+ * SINCRONO in un Worker: un `postMessage` non arriva finche' la chiamata wasm
+ * non ritorna, quindi tasti e mouse arrivano da un anello su
+ * `SharedArrayBuffer` scritto dal thread UI. Questa funzione lo drena nelle FIFO
+ * qui sotto ed e' chiamata DAI POLL, prima del controllo "coda vuota": WAITKEY
+ * polla ogni ~1 ms, quindi l'input entra anche mentre il programma aspetta (non
+ * solo al confine di frame). Fuori da wasm+canvas non esiste. */
+void gmb_gfx_host_input_pump(void);
+#endif
+
 /* Poll tasti (main thread): 1 = letto in out (NUL-terminato), 0 = coda vuota. */
 int gmb_gfx_input_poll_key(char* out, int maxlen);
 /* Poll eventi mouse (main thread): 1 = letto. wheel vale solo per WHEEL. */

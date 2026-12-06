@@ -64,8 +64,48 @@ void gmb_gfx_input_push_key(const char* key)
     g_key_count++;
 }
 
+#if defined(__wasm32__) && defined(GMB_UI_WASM_CANVAS)
+/* --- Input del browser (F12 passo B2) -------------------------------------
+ * Anello su SharedArrayBuffer scritto dal thread UI (`index.html`), drenato qui.
+ * Record dei tasti: 1 byte di lunghezza + byte UTF-8; mouse: 5 int32
+ * (type, x, y, button, wheel). Stesse convenzioni del pump SDL: gli eventi
+ * entrano nelle FIFO di questo modulo e il dispatch (ON KEY, getmousemode...)
+ * resta quello del runtime.
+ *
+ * PERCHE' QUI E NON IN `gmb_ui_wasm_canvas.c` (dove vivono gli altri import
+ * `gmbui.*`): il drenaggio deve fermarsi quando la FIFO e' piena (`push_*`
+ * scarta il nuovo) e le capacita' sono statiche di QUESTO file. Drenare alla
+ * cieca perderebbe eventi gia' tolti dall'anello. Gli import sono dichiarati
+ * per-TU: non serve esportarli. */
+__attribute__((import_module("gmbui"), import_name("poll_key")))
+int gmb_wasm_canvas_poll_key(char* out, int cap);
+__attribute__((import_module("gmbui"), import_name("poll_mouse")))
+int gmb_wasm_canvas_poll_mouse(int* ev);
+
+void gmb_gfx_host_input_pump(void)
+{
+    char key[GMB_INPUT_KEY_MAXLEN];
+    while (g_key_count < GMB_INPUT_KEY_CAP) {
+        int n = gmb_wasm_canvas_poll_key(key, (int)sizeof(key));
+        if (n <= 0) break;
+        key[sizeof(key) - 1] = '\0';
+        gmb_gfx_input_push_key(key);
+    }
+    while (g_mouse_count < GMB_INPUT_MOUSE_CAP) {
+        int ev[5];
+        if (!gmb_wasm_canvas_poll_mouse(ev)) break;
+        gmb_gfx_input_push_mouse(ev[0], ev[1], ev[2], ev[3], ev[4]);
+    }
+}
+#endif
+
 int gmb_gfx_input_poll_key(char* out, int maxlen)
 {
+#if defined(__wasm32__) && defined(GMB_UI_WASM_CANVAS)
+    /* PRIMA del controllo "coda vuota": e' il punto in cui WAITKEY/INKEY
+     * guardano, quindi il drenaggio deve avvenire qui e non solo al frame. */
+    gmb_gfx_host_input_pump();
+#endif
     if (!out || maxlen <= 0 || g_key_count <= 0) return 0;
     strncpy(out, g_keys[g_key_head], (size_t)maxlen - 1);
     out[maxlen - 1] = '\0';
@@ -94,6 +134,9 @@ void gmb_gfx_input_push_mouse(int type, int x, int y, int button, int wheel)
 
 int gmb_gfx_input_poll_mouse(int* type, int* x, int* y, int* button, int* wheel)
 {
+#if defined(__wasm32__) && defined(GMB_UI_WASM_CANVAS)
+    gmb_gfx_host_input_pump();
+#endif
     if (g_mouse_count <= 0) return 0;
     gmb_input_mouse_ev_t* ev = &g_mouse[g_mouse_head];
     if (type) *type = ev->type;
