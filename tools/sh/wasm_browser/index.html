@@ -178,6 +178,32 @@
       #out .err { color: var(--bad); }
       #out .sys { color: var(--ink-dim); font-style: italic; }
 
+      /* Pagina grafica (F12 passo B): il <canvas> su cui il profilo wasm presenta.
+         Nascosto finché non arriva il primo frame: un modulo testuale non mostra un
+         riquadro nero vuoto. */
+      #screen {
+        display: none;
+        margin-bottom: 12px;
+        padding: 10px;
+        background: #000;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+      }
+      #screen.on { display: block; }
+      #screen .cap {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-dim);
+        margin-bottom: 8px;
+      }
+      #screen canvas {
+        display: block;
+        max-width: 100%;
+        height: auto;
+        image-rendering: pixelated;
+        background: #000;
+      }
+
       #produced { margin-top: 12px; }
       #produced h2 {
         font-size: 11px;
@@ -261,6 +287,10 @@
         <div id="bar">
           <span id="status">nessun modulo caricato</span>
         </div>
+        <div id="screen">
+          <div class="cap">canvas · <span id="screeninfo">—</span></div>
+          <canvas id="canvas" width="640" height="480"></canvas>
+        </div>
         <pre id="out"></pre>
         <div id="produced" hidden>
           <h2>File prodotti</h2>
@@ -270,6 +300,8 @@
     </main>
 
     <script type="module">
+      import { paintFrame } from "./canvas.mjs";
+
       // ---- stato ------------------------------------------------------------
       let wasmBytes = null; // ArrayBuffer del modulo selezionato
       let moduleName = "(senza nome)";
@@ -281,6 +313,9 @@
       const status = $("status");
       const runBtn = $("run");
       const stopBtn = $("stop");
+      const canvasEl = $("canvas");
+      const screenWrap = $("screen");
+      const screenInfo = $("screeninfo");
 
       function setStatus(text, cls) {
         status.textContent = text;
@@ -303,6 +338,46 @@
         append(cls === "err" ? decErr.decode(bytes, { stream: true }) : decOut.decode(bytes, { stream: true }), cls);
       }
 
+      // ---- presentazione grafica (F12 passo B) -------------------------------
+      // Il worker manda ogni frame presentato dal programma. Qui si tiene SOLO
+      // l'ultimo (latest-wins): il disegno è un rAF, così una raffica di frame non
+      // accoda lavoro di pittura e non rallenta il frame successivo. La riga di log
+      // col checksum si scrive SUBITO al messaggio, non nel rAF: l'ordine nel log
+      // deve essere deterministico rispetto allo stdout (è ciò che il gate confronta).
+      let pendingFrame = null;
+      let rafScheduled = false;
+      let frames = 0; // frame presentati: l'ultimo è quello che si vede
+      function paintPending() {
+        rafScheduled = false;
+        const f = pendingFrame;
+        pendingFrame = null;
+        if (!f) return;
+        paintFrame(canvasEl, f);
+        // Se dopo il paint sono arrivati altri frame, se ne dipinge ancora uno: la riga
+        // `displayed` si scrive solo quando la coda è vuota (cioè sull'immagine finale).
+        paintPendingDone(pendingFrame ? null : f);
+      }
+      function onFrame(msg) {
+        frames += 1;
+        screenWrap.classList.add("on");
+        screenInfo.textContent = `${msg.w}×${msg.h} · sum=${msg.sum} · frame ${frames}`;
+        // Il log tiene UNA riga per frame solo per i primi 8: un'animazione di 10 s
+        // farebbe migliaia di righe e nasconderebbe l'output. L'ultimo frame è quindi
+        // SEMPRE stampato (dopo la sua riga), così il checksum del frame visibile c'è.
+        if (frames <= 8) append(`[canvas] present ${msg.w}x${msg.h} sum=${msg.sum}\n`, "sys");
+        else if (frames === 9) append("[canvas] present … (frame successivi non elencati)\n", "sys");
+        // Il messaggio porta `px` (i byte trasferiti); `paintFrame` vuole `bytes`.
+        pendingFrame = { w: msg.w, h: msg.h, sum: msg.sum, bytes: msg.px };
+        if (!rafScheduled) {
+          rafScheduled = true;
+          requestAnimationFrame(paintPending);
+        }
+      }
+      // Dopo il paint dell'ultimo frame, una riga dichiara quale checksum si vede.
+      function paintPendingDone(shown) {
+        if (shown) append(`[canvas] displayed ${shown.w}x${shown.h} sum=${shown.sum} frames=${frames}\n`, "sys");
+      }
+
       // ---- caricamento del modulo -------------------------------------------
       async function loadModule(file) {
         const buf = await file.arrayBuffer();
@@ -321,11 +396,13 @@
           info += `<br>import: ${imports.length} (${mods.join(", ") || "nessuno"})`;
           info += `<br>export: ${exports.map((e) => e.name).join(", ")}`;
           $("impHint").textContent = mods.length ? mods.join(" + ") : "nessuno";
-          const onlyWasi = mods.every((m2) => m2 === "wasi_snapshot_preview1");
-          if (!onlyWasi) {
+          // `gmbui` è il present del profilo canvas (F12 passo B): lo shim lo fornisce.
+          // Qualunque ALTRO modulo è fuori copertura e si dice, senza fingere di girare.
+          const unsupported = mods.filter((m2) => m2 !== "wasi_snapshot_preview1" && m2 !== "gmbui");
+          if (unsupported.length) {
             append(
-              `[shim] il modulo importa anche ${mods.filter((m2) => m2 !== "wasi_snapshot_preview1").join(", ")}: ` +
-                `questo shim copre solo wasi_snapshot_preview1.\n`,
+              `[shim] il modulo importa anche ${unsupported.join(", ")}: ` +
+                `questo shim copre wasi_snapshot_preview1 e gmbui.\n`,
               "sys",
             );
           }
@@ -375,6 +452,11 @@
         out.textContent = "";
         $("produced").hidden = true;
         $("files").textContent = "";
+        // Nuova esecuzione: la pagina grafica dello scatto precedente non vale più.
+        screenWrap.classList.remove("on");
+        screenInfo.textContent = "—";
+        pendingFrame = null;
+        frames = 0;
 
         const args = $("argv").value
           .split("\n")
@@ -396,6 +478,7 @@
           const m = ev.data;
           if (m.type === "out") appendChunk(m.chunk);
           else if (m.type === "err") appendChunk(m.chunk, "err");
+          else if (m.type === "frame") onFrame(m);
           else if (m.type === "fail") {
             append(`\n[shim] errore interno: ${m.message}\n`, "err");
             finish(-1, t0);

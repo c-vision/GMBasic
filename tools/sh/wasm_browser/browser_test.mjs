@@ -9,10 +9,15 @@
 //
 // Uso:
 //   node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>]
-//        [--expect "riga1|riga2"] [--timeout <ms>]
+//        [--expect "riga1|riga2"] [--canvas] [--timeout <ms>]
 //
 // `--url` di default è la pagina locale servita da `serve.mjs`, con deep link:
 //   http://127.0.0.1:8787/?wasm=/samples/<nome>.wasm
+//
+// `--canvas` (F12 passo B) richiede che il modulo abbia PRESENTATO davvero: il
+// <canvas> deve avere dimensioni > 0 e almeno un pixel non nero. Il checksum del
+// frame (riga `[canvas] present WxH sum=…` nell'output) dimostra che i byte sono
+// quelli del programma; questo dimostra che sono finiti sullo schermo.
 //
 // Uscita: 0 = output uguale all'atteso (o nessun `--expect`), 1 = diverso/timeout,
 //         2 = errore d'uso o browser non avviabile.
@@ -27,6 +32,7 @@ import { join } from "node:path";
 let chromePath = null;
 let url = "http://127.0.0.1:8787/?wasm=/samples/dbf.wasm";
 let expect = null;
+let wantCanvas = false;
 let timeoutMs = 30000;
 
 const argv = process.argv.slice(2);
@@ -35,10 +41,11 @@ for (let i = 0; i < argv.length; i++) {
   if (a === "--chrome") chromePath = argv[++i];
   else if (a === "--url") url = argv[++i];
   else if (a === "--expect") expect = argv[++i];
+  else if (a === "--canvas") wantCanvas = true;
   else if (a === "--timeout") timeoutMs = Number(argv[++i]);
   else if (a === "-h" || a === "--help") {
     console.log(
-      "uso: node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>] [--expect \"a|b\"] [--timeout <ms>]",
+      "uso: node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>] [--expect \"a|b\"] [--canvas] [--timeout <ms>]",
     );
     process.exit(0);
   } else {
@@ -170,11 +177,36 @@ const PROBE = `(() => {
   const st = document.getElementById('status');
   const mo = document.getElementById('modinfo');
   const files = [...document.querySelectorAll('#files a')].map(a => a.textContent);
+  let canvasInfo = null;
+  const cv = document.getElementById('canvas');
+  if (cv && cv.width > 0 && cv.height > 0) {
+    const ctx = cv.getContext('2d');
+    const d = ctx ? ctx.getImageData(0, 0, cv.width, cv.height).data : null;
+    if (d) {
+      let nonblank = 0, sum = 0;
+      for (let k = 0; k < d.length; k += 4) {
+        const rgb = (d[k] << 16) | (d[k + 1] << 8) | d[k + 2];
+        if (rgb) nonblank++;
+        sum = (Math.imul(sum, 31) + rgb) >>> 0;
+      }
+      // Campioni di controllo del sample di gate, fuori dalla PSET centrale di 3x3:
+      // (100,10) dentro la riga orizzontale, (10,470) solo barra verticale, (611,470) sul
+      // bordo destro della barra. Devono valere rgb(0,0,170) = #0000aa: se R e B fossero
+      // scambiati (0x00RRGGBB letto come ABGR) il blu uscirebbe ROSSO e si vedrebbe qui.
+      const sample = (x, y) => {
+        const o = (y * cv.width + x) * 4;
+        return "#" + [d[o], d[o + 1], d[o + 2]].map((v) => v.toString(16).padStart(2, "0")).join("");
+      };
+      const pts = [[100, 10], [10, 470], [611, 470]].filter(([x, y]) => x < cv.width && y < cv.height);
+      canvasInfo = { w: cv.width, h: cv.height, nonblank, sum, samples: pts.map(([x, y]) => x + "," + y + "=" + sample(x, y)) };
+    }
+  }
   return JSON.stringify({
     status: st ? st.textContent : null,
     output: out ? out.textContent : null,
     modinfo: mo ? mo.textContent : null,
     files,
+    canvas: canvasInfo,
   });
 })()`;
 
@@ -193,6 +225,13 @@ try {
     if (state.status && /^(uscita|interrotto|caricamento fallito)/.test(state.status)) break;
     await sleep(150);
   }
+  // Il frame si dipinge in `requestAnimationFrame`: dopo l'uscita si dà un attimo al
+  // compositore prima di leggere i pixel (altrimenti si misurerebbe prima del paint).
+  if (wantCanvas) {
+    await sleep(150);
+    const r = await c.send("Runtime.evaluate", { expression: PROBE, returnByValue: true });
+    state = JSON.parse(r.result.value);
+  }
   c.close();
 
   if (!state) throw new Error("nessuno stato raccolto");
@@ -208,12 +247,26 @@ try {
       .split("\n")
       .map((l) => l.trim())
       .filter((l) => l.length && !/^\[(exit|interrotto|shim|worker|deep link)/.test(l))
+      // I frame presentati (`[canvas] …`) sono il CANALE separato, non l'output del
+      // programma: l'oracolo resta lo stdout. `--canvas` li verifica separatamente
+      // (dimensioni, pixel non neri, colori campione).
+      .filter((l) => !/^\[canvas\]/.test(l))
       .join("|");
 
   console.log(`modulo: ${state.modinfo?.split("·")[0]?.trim() ?? "?"}`);
   console.log(`stato:  ${state.status}`);
   console.log(`output: ${JSON.stringify(state.output ?? "")}`);
   if (state.files?.length) console.log(`file prodotti: ${state.files.join(", ")}`);
+
+  // --canvas: il frame è arrivato DAVVERO sullo schermo (non solo nel log).
+  let canvasOk = true;
+  if (wantCanvas) {
+    const cv = state.canvas;
+    if (cv) console.log(`canvas: ${cv.w}×${cv.h} · ${cv.nonblank} pixel non neri · sum=${cv.sum} · ${cv.samples.join(" ")}`);
+    else console.log("canvas: nessun canvas nella pagina");
+    canvasOk = !!cv && cv.w > 0 && cv.h > 0 && cv.nonblank > 0;
+    if (!canvasOk) console.log("canvas: VUOTO (il present non ha dipinto)");
+  }
 
   if (expect !== null) {
     const ok = norm(state.output) === norm(expect);
@@ -222,9 +275,9 @@ try {
       console.log(`  atteso:   ${JSON.stringify(norm(expect))}`);
       console.log(`  ottenuto: ${JSON.stringify(norm(state.output))}`);
     }
-    exitCode = ok ? 0 : 1;
+    exitCode = ok && canvasOk ? 0 : 1;
   } else {
-    exitCode = /^uscita 0/.test(state.status ?? "") ? 0 : 1;
+    exitCode = /^uscita 0/.test(state.status ?? "") && canvasOk ? 0 : 1;
     console.log(`\nbrowser_test: ${exitCode === 0 ? "OK" : "FALLITO"}`);
   }
 } catch (ex) {

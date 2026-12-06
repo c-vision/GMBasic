@@ -95,6 +95,7 @@ CC_ARG=""
 TARGET_TRIPLE=""
 RID_ARG=""
 STATIC_ARG=0
+UI_MODE=""
 _POS=()
 _i=0
 while [ "$_i" -lt "${#_ARGS[@]}" ]; do
@@ -113,6 +114,11 @@ while [ "$_i" -lt "${#_ARGS[@]}" ]; do
     # della cache del RID (`~/.gmbasic/libs/<rid>/lib/*.a`). Solo Linux: su Darwin/Windows
     # `-static` non esiste in questa forma (si dice e si esce).
     --static)   STATIC_ARG=1; _i=$((_i+1)); continue ;;
+    # --ui: SOLO per `--rid wasm32-wasi` (F12 passo B). `canvas` aggiunge gli import
+    # `gmbui.*` (present/quit) che il browser fornisce; il default `headless` resta un
+    # `.wasm` che gira con il solo WASI. Inoltrato alla pipeline come `--ui <modo>`.
+    --ui)       UI_MODE="${_ARGS[$((_i+1))]:-}"; _i=$((_i+2)); continue ;;
+    --ui=*)     UI_MODE="${_a#--ui=}"; _i=$((_i+1)); continue ;;
   esac
   _POS+=("$_a"); _i=$((_i+1))
 done
@@ -226,7 +232,9 @@ if [ "${RID_ARG:-}" = "wasm32-wasi" ]; then
   _wabs="$(cd "$(dirname "$B")" && pwd)/$(basename "$B")"
   _wdir="$(dirname "$_wabs")/bin/wasm"
   echo "wasm32-wasi: pipeline tools/sh/wasm_test_boot.sh (F1)" >&2
-  exec bash "$TOOLS_DIR/wasm_test_boot.sh" --no-oracle "$_wdir" "$_wabs" \
+  _UI_ARGS=()
+  [ -n "$UI_MODE" ] && _UI_ARGS=(--ui "$UI_MODE")
+  exec bash "$TOOLS_DIR/wasm_test_boot.sh" --no-oracle ${_UI_ARGS[@]+"${_UI_ARGS[@]}"} "$_wdir" "$_wabs" \
     ${PROG_ARGS[@]+"${PROG_ARGS[@]}"}
 fi
 # Driver: si preferisce quello del BUILD del compilatore, se più recente di quello in tools/.

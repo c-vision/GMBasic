@@ -5,7 +5,7 @@
 // `gmb_c99native_run.sh --rid wasm32-wasi`) avrebbe ricopiato lo stesso boilerplate.
 // Qui è UNA implementazione, chiamata da entrambi.
 //
-// Uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... <prog.wasm> [argomenti del programma...]
+// Uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... [--canvas-log] <prog.wasm> [argomenti del programma...]
 // Esce con il codice di `proc_exit` del programma (0 se termina normalmente).
 //
 // PREOPEN. WASI non vede il file system dell'host se non attraverso un "preopen": una coppia
@@ -15,6 +15,15 @@
 // (`--preopen /samples=/path/shared/samples`, `--preopen /tmp=/tmp`): la mappa è del
 // chiamante, non cablata qui, così l'ambiente del programma è sempre dichiarato.
 //
+// CANVAS (F12 passo B). Un modulo costruito con `--ui canvas` importa due funzioni del modulo
+// `gmbui` (`present`, `should_quit`) che nel browser dipingono un <canvas>. Fuori dal browser
+// non esiste alcun canvas: qui si fornisce una superficie FINTA che non disegna, ma che rende
+// il modulo eseguibile e VERIFICABILE — conta i frame e ne calcola il checksum FNV-1a del
+// framebuffer (lo stesso che calcola il glue del browser, quindi le due misure si confrontano).
+// Con `--canvas-log` la riga `[canvas] present WxH sum=…` va su STDERR: l'output del programma
+// (stdout) resta l'oracolo, intatto. Gli import `gmbui` si forniscono SOLO se il modulo li
+// dichiara: un `.wasm` headless continua a girare col solo `wasi_snapshot_preview1`.
+//
 // NIENTE variabili d'ambiente (AGENTS, regola primaria): l'ambiente WASI è vuoto per
 // scelta — un programma non deve poter cambiare comportamento da `env`.
 import { readFileSync } from "node:fs";
@@ -22,24 +31,33 @@ import { WASI } from "node:wasi";
 
 const [, , ...rest] = process.argv;
 
-// I `--preopen` stanno PRIMA del percorso del modulo; il primo argomento che non è un
-// `--preopen` è il `.wasm`, e tutto ciò che segue sono argomenti del programma.
+// I flag stanno PRIMA del percorso del modulo; il primo argomento che non è un flag è il
+// `.wasm`, e tutto ciò che segue sono argomenti del programma.
 const preopens = {};
+let canvasLog = false;
 let i = 0;
-while (i < rest.length && rest[i] === "--preopen") {
-  const spec = rest[i + 1] || "";
-  const eq = spec.indexOf("=");
-  if (eq <= 0 || eq === spec.length - 1) {
-    console.error(`wasm_run: --preopen vuole <guest>=<host>, ricevuto: '${spec}'`);
-    process.exit(2);
+while (i < rest.length && rest[i].startsWith("--")) {
+  const a = rest[i];
+  if (a === "--preopen") {
+    const spec = rest[i + 1] || "";
+    const eq = spec.indexOf("=");
+    if (eq <= 0 || eq === spec.length - 1) {
+      console.error(`wasm_run: --preopen vuole <guest>=<host>, ricevuto: '${spec}'`);
+      process.exit(2);
+    }
+    preopens[spec.slice(0, eq)] = spec.slice(eq + 1);
+    i += 2;
+  } else if (a === "--canvas-log") {
+    canvasLog = true;
+    i += 1;
+  } else {
+    break;
   }
-  preopens[spec.slice(0, eq)] = spec.slice(eq + 1);
-  i += 2;
 }
 const wasmPath = rest[i];
 const args = rest.slice(i + 1);
 if (!wasmPath) {
-  console.error("uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... <prog.wasm> [argomenti...]");
+  console.error("uso: node tools/sh/wasm_run.mjs [--preopen <guest>=<host>]... [--canvas-log] <prog.wasm> [argomenti...]");
   process.exit(2);
 }
 
@@ -52,5 +70,43 @@ const wasi = new WASI({
 });
 
 const module = await WebAssembly.compile(readFileSync(wasmPath));
-const instance = await WebAssembly.instantiate(module, wasi.getImportObject());
-process.exit(wasi.start(instance));
+const wanted = new Set(WebAssembly.Module.imports(module).map((im) => im.module));
+
+// Superficie FINTA del canvas: nessun pixel dipinto, ma il frame esiste (dimensioni + somma).
+// `sum` = FNV-1a a 32 bit su w*h*4 byte di framebuffer (0xAARRGGBB), identico al glue del
+// browser (`tools/sh/wasm_browser/canvas.mjs`): è il confronto fra Node e browser.
+let instance = null;
+let frameCount = 0;
+const FNV_OFFSET = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+function fnv1a(bytes) {
+  let h = FNV_OFFSET;
+  for (let k = 0; k < bytes.length; k++) {
+    h ^= bytes[k];
+    h = Math.imul(h, FNV_PRIME) >>> 0;
+  }
+  return h >>> 0;
+}
+const uiImports = {
+  present(ptr, w, h) {
+    if (!instance || !instance.exports.memory) return;
+    const n = w * h * 4;
+    if (n <= 0) return;
+    const mem = new Uint8Array(instance.exports.memory.buffer, ptr >>> 0, n);
+    frameCount += 1;
+    if (canvasLog) {
+      const sum = fnv1a(mem).toString(16).padStart(8, "0");
+      console.error(`[canvas] present ${w}x${h} sum=${sum}`);
+    }
+  },
+  should_quit() {
+    return 0; // fuori dal browser nessuno ha chiesto la chiusura
+  },
+};
+
+const imports = wasi.getImportObject();
+if (wanted.has("gmbui")) imports.gmbui = uiImports;
+instance = await WebAssembly.instantiate(module, imports);
+const rc = wasi.start(instance);
+if (canvasLog) console.error(`[canvas] frames=${frameCount}`);
+process.exit(rc);

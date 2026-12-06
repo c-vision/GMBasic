@@ -64,7 +64,12 @@ size_t gmb_render_screen(const gmb_screen_buffer_t* b, char* out, size_t out_cap
  * "in headless il registry è vuoto → nessun renderer pixel"). Non sono stub di
  * funzioni mancanti: sono le facce che in questo profilo NON hanno lavoro da fare,
  * e il present le chiama solo dai percorsi TUI, che qui non esistono. */
+/* Nel profilo canvas (`-DGMB_UI_WASM_CANVAS`) le tre facce sotto hanno la
+ * definizione vera in `gmb_ui_wasm_canvas.c` (present + quit); qui restano le
+ * facce headless: due definizioni forti nello stesso archivio non linkerebbero. */
+#if !defined(GMB_UI_WASM_CANVAS)
 int gmb_gfx_present_should_quit(void) { return 0; }   /* nessuna finestra: mai quit */
+#endif
 void gmb_tui_refresh_window(void) { }
 void gmb_winstmt_render_all(void) { }
 void gmb_px_renderers_install(void) { }               /* registry vuoto: nessun widget TUI */
@@ -83,8 +88,12 @@ int  gmb_form_in_form_draw(void) { return 0; }
  * vera è in `gmb_tui_controls_add.c` e alterna form PIXEL (SDL) e frame TUI. In questo
  * profilo non esiste né finestra né registro controlli né coda tasti: non c'è alcun frame
  * da pompare. È la semantica HEADLESS dichiarata, non uno stub di un lavoro mancante: il
- * GPM e lo scheduler restano attivi per conto loro e `ms` non ha nulla da far scadere. */
+ * GPM e lo scheduler restano attivi per conto loro e `ms` non ha nulla da far scadere.
+ * Nel profilo canvas (`GMB_UI_WASM_CANVAS`) la definizione vera è in
+ * `gmb_ui_wasm_canvas.c`: chiude il frame presentando la pagina. */
+#if !defined(GMB_UI_WASM_CANVAS)
 void gmb_ui_frame(int ms) { (void)ms; }
+#endif
 
 #else
 /* Fuori da wasm: nessun simbolo (le definizioni vere sono in gmb_tui.c,

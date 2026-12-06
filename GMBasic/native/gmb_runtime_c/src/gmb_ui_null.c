@@ -104,7 +104,12 @@ void gmb_gfx_fill_rounded_rect(int x, int y, int w, int h, int radius, unsigned 
 int gmb_gfx_present_on_main_thread(void) { return 0; }
 void gmb_gfx_present_start(void) { gmb_ui_null_warn("gmb_gfx_present_start"); }
 void gmb_gfx_present_stop(void) { gmb_ui_null_warn("gmb_gfx_present_stop"); }
+/* Con la presentazione canvas del profilo wasm (`-DGMB_UI_WASM_CANVAS`, passo B di
+ * F12) il present ha la definizione VERA in `gmb_ui_wasm_canvas.c`: due definizioni
+ * forti nello stesso archivio non linkerebbero. Qui resta il no-op headless. */
+#if !defined(GMB_UI_WASM_CANVAS)
 void gmb_gfx_present_tick(void) { gmb_ui_null_warn("gmb_gfx_present_tick"); }
+#endif
 #if !defined(__wasm32__)
 float gmb_gfx_render_scale(void) { return 1.0f; }
 int gmb_gfx_screen_height(void) { return 25; }

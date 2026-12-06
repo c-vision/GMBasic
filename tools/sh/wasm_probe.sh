@@ -281,8 +281,37 @@ llm_closure() {
 
 cmd_runtime_lib() {
   local out="${1:-}" ; [ -n "$out" ] || usage
+  shift
+  # --- UI del profilo (F12 passo B): headless (default) o canvas ---------------------------
+  # `--ui canvas` aggiunge `gmb_ui_wasm_canvas.c` e definisce `GMB_UI_WASM_CANVAS`: le tre
+  # facce del present (`present_tick`, `ui_frame`, `present_should_quit`) passano da
+  # `gmb_ui_null*` (no-op headless) a quella vera, che chiama gli import `gmbui.*` risolti dal
+  # glue JS. Il profilo headless resta senza import: un `.wasm` testo gira col solo WASI.
+  local ui="headless"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --ui)    ui="${2:-}"; shift 2 ;;
+      --ui=*)  ui="${1#--ui=}"; shift ;;
+      *) echo "wasm_probe: runtime-lib: argomento sconosciuto: $1" >&2; exit 2 ;;
+    esac
+  done
+  case "$ui" in
+    headless|canvas) ;;
+    *) echo "wasm_probe: --ui vuole 'headless' o 'canvas', ricevuto '$ui'" >&2; exit 2 ;;
+  esac
   inc_flags
   mkdir -p "$out/obj"
+  local EXTRA="$WASM_EXTRA" UI_FLAGS=() UI_FILES=""
+  if [ "$ui" = canvas ]; then
+    EXTRA="$EXTRA gmb_ui_wasm_canvas.c"; UI_FLAGS=(-DGMB_UI_WASM_CANVAS)
+    UI_FILES="gmb_ui_null gmb_ui_null_core gmb_ui_wasm_canvas"
+  fi
+  # Cambiare modalita' nella stessa cartella lascerebbe oggetti STANTII (l'archivio riusa
+  # ogni `.o` gia' presente): si cancellano quelli che dipendono dalla modalita'.
+  if [ -f "$out/obj/.ui.status" ] && [ "$(cat "$out/obj/.ui.status")" != "$ui" ]; then
+    for _u in gmb_ui_null gmb_ui_null_core gmb_ui_wasm_canvas; do rm -f "$out/obj/$_u.o"; done
+  fi
+  printf '%s\n' "$ui" > "$out/obj/.ui.status"
 
   # F8: i moduli che dipendono da terze parti entrano nel profilo SOLO se gli archivi wasm
   # esistono (`libs_wasm_thirdparty.sh build`). Se mancano restano esclusi: e' l'esito onesto
@@ -323,21 +352,21 @@ cmd_runtime_lib() {
     [ -n "$EXCL" ] && printf '%s' "$bn" | grep -qE "^($EXCL)" && continue
     o="$out/obj/${bn%.c}.o"
     [ -f "$o" ] && continue
-    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} -c "${INC[@]}" "$f" -o "$o" 2>&1 |
+    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} ${UI_FLAGS[@]+"${UI_FLAGS[@]}"} -c "${INC[@]}" "$f" -o "$o" 2>&1 |
           grep -m1 'error:')"
     if [ -n "$err" ]; then
       fail=$((fail+1)); echo "SKIP $bn: $(printf '%s' "$err" | sed 's/.*error: //' | cut -c1-90)"
     else n=$((n+1)); fi
   done
-  for bn in $WASM_EXTRA; do
+  for bn in $EXTRA; do
     o="$out/obj/${bn%.c}.o"; [ -f "$o" ] && continue
-    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} -c "${INC[@]}" "$R/src/$bn" -o "$o" \
+    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} ${UI_FLAGS[@]+"${UI_FLAGS[@]}"} -c "${INC[@]}" "$R/src/$bn" -o "$o" \
       2>&1 | grep -m1 'error:' && fail=$((fail+1)) || n=$((n+1))
   done
   for f in ${WASM_EXTRA_SRC[@]+"${WASM_EXTRA_SRC[@]}"}; do
     bn="$(basename "$f")"
     o="$out/obj/${bn%.c}.o"; [ -f "$o" ] && continue
-    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} -c "${INC[@]}" "$f" -o "$o" \
+    "$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${TP_EXTRA[@]+"${TP_EXTRA[@]}"} ${UI_FLAGS[@]+"${UI_FLAGS[@]}"} -c "${INC[@]}" "$f" -o "$o" \
       2>&1 | grep -m1 'error:' && fail=$((fail+1)) || n=$((n+1))
   done
   echo "compilati: $n   falliti: $fail"

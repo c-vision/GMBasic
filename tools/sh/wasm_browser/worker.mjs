@@ -13,13 +13,22 @@
 //     preopens: string[] }        // guest da montare vuoti, es. ["/tmp"]
 // Il worker risponde con:
 //   { type: "out"|"err", chunk: Uint8Array }        (streaming)
+//   { type: "frame", w, h, sum, px }                (un frame grafico; px trasferito)
 //   { type: "exit", code: number, files: [...] }    (fine)
 //   { type: "fail", message: string }               (errore dello shim/modulo)
+//
+// CANVAS (F12 passo B). Se il modulo importa `gmbui` (build `--ui canvas`), qui si
+// forniscono `present`/`should_quit`: ogni present diventa un messaggio `frame` col
+// framebuffer copiato (il buffer del wasm cambia al frame dopo) e il checksum FNV-1a
+// del frame. Il thread UI dipinge l'ULTIMO frame ricevuto (latest-wins). Un worker
+// dentro una chiamata wasm sincrona non processa messaggi: input e ritmo restano la
+// pompa asincrona dichiarata nel piano, non un finto supporto.
 //
 // NIENTE variabili d'ambiente: argv, stdin e i file sono argomenti espliciti.
 
 import { Vfs } from "./vfs.mjs";
 import { createWasi, WasiExit } from "./wasi_min.mjs";
+import { makeUiImports } from "./canvas.mjs";
 
 /** Elenca i file regolari del VFS (per il download a fine esecuzione). */
 function collectFiles(vfs, dir = vfs.root, prefix = "") {
@@ -66,6 +75,15 @@ self.onmessage = async (ev) => {
 
     const { instance } = await WebAssembly.instantiate(msg.bytes, {
       wasi_snapshot_preview1: wasi.imports,
+      gmbui: makeUiImports(
+        () => instance?.exports?.memory ?? null,
+        (frame) => {
+          // COPIA: `frame.bytes` è una vista sulla memoria wasm, che il frame dopo
+          // riscrive. Il trasferimento evita una seconda copia sul posto.
+          const px = frame.bytes.slice();
+          self.postMessage({ type: "frame", w: frame.w, h: frame.h, sum: frame.sum, px }, [px.buffer]);
+        },
+      ),
     });
     wasi.attach(instance);
 
