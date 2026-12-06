@@ -16844,6 +16844,12 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 /* Park DOPO il rilascio degli argomenti: il task è fermo al confine della
                  * syscall e al risveglio riprende dall'istruzione successiva. */
                 vm_park_task_ms(vm, task, wait_ms);
+                /* §0ter, come OP_SYSCALL (poco sopra) e OP_CALL_BUILTIN: se l'handler ha
+                 * parcheggiato il task il tick DEVE fermarsi qui. Senza questo return il
+                 * task restava BLOCKED ma continuava a eseguire istruzioni sul worker, e
+                 * l'assegnazione subito dopo un SOUND con durata > 0 restava a metà
+                 * (bug (solved) - VMC-SOUND-Corrompe-Assegnazione-Successiva). */
+                if (task->state == GMB_TS_BLOCKED) return 0;
                 break;
             }
             case OP_CLIP_CMD:
