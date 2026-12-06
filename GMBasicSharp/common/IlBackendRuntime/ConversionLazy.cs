@@ -1,6 +1,3 @@
-// DBF gestito in dismissione (vedi [Obsolete] su DbfEngine): questo file lo usa ancora
-// finche' non e' cablato NativeDbfEngine; il pragma tiene pulito il build.
-#pragma warning disable CS0618
 // FILE: Basic.IlBackend.ConversionLazy.cs
 // Caricamento LAZY del modulo ConversionLib (conversione documenti: DOCX/XLSX/PDF/EPUB/RTF → MD/HTML/TXT).
 //

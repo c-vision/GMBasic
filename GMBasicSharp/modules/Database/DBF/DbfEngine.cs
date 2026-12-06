@@ -113,7 +113,6 @@ namespace Basic.DBF;
 /// Motore di alto livello per la gestione di un file DBF, che implementa la
 /// logica a "Work Area" (cursore, stato, etc.).
 /// </summary>
-[Obsolete("Motore DBF GESTITO: in dismissione - sostituito dal motore C NativeDbfEngine (lo stesso che serve VM/C e C99Native). Non usarlo in codice nuovo: schema, indici, memo, transazioni, lock, replica e sidecar GMS1 sono gia' nel runtime C.")]
 public class DbfEngine : IDisposable
 {
     static DbfEngine()

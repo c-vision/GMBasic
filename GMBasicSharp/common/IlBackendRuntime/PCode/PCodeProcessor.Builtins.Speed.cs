@@ -1,6 +1,3 @@
-// DBF gestito in dismissione (vedi [Obsolete] su DbfEngine): questo file lo usa ancora
-// finche' non e' cablato NativeDbfEngine; il pragma tiene pulito il build.
-#pragma warning disable CS0618
 // FILE: Basic.IlBackend.PCode.PCodeProcessor.Builtins.cs
 // P-CODE VM: ExecuteBuiltIn — refactored from PCodeProcessor.cs (2026-08-03)
 
