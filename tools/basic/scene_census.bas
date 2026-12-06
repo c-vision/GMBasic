@@ -6,7 +6,7 @@
 '   2. le letture dal contratto FFI `shared/include/scene.inc` (namespace SCENE): dal
 '      2026-11-29 le letture 3D non sono più in `stdlib_tokens.csv` (sono dichiarazioni
 '      `DECLARE FUNCTION ... ALIAS`), quindi il CSV non è più la loro sede canonica.
-' Per ogni voce verifica che il TokenKind arrivi fino in fondo:
+' Per ogni voce riporta come arriva fino in fondo (colonne TK/EMIT/VMC/RT/MINI/SAMP/GUIDE):
 '   TK     gmb_tokenkind.h         il TokenKind esiste
 '   EMIT   gmb_c99_emit_3d.c       l'emitter C99 lo tratta (gamba C99Native)
 '   VMC    gmb_syscall_codes.h + gmb_vm_core.c / gmb_builtin.c  la gamba VM/C lo tratta
@@ -271,9 +271,7 @@ FUNCTION SceneTok(nm AS STRING) AS STRING
     ln = LTRIM$(l$(i))
     IF LEFT$(ln, 13) = "GMB_TOK_Scene" THEN
       tk = FirstWord(ln)
-      IF LEN(tk) > 13 THEN
-        IF UPPER(MID$(tk, 14)) = nm THEN RETURN tk
-      END IF
+      IF LEN(tk) > 13 AND UPPER(MID$(tk, 14)) = nm THEN RETURN tk
     END IF
   NEXT i
   RETURN ""
@@ -281,25 +279,18 @@ END FUNCTION
 
 ' riga di scene.inc:
 ' PUBLIC DECLARE FUNCTION CEILAT LIB "gmb_3d" ALIAS "gmb_scene_ceil_at" (x AS DOUBLE, ...) AS DOUBLE
-SUB ParseReadLine(ln AS STRING)
+SUB ParseReadIncLine(ln AS STRING)
   DIM p AS LONG, q AS LONG, nm AS STRING, al AS STRING, tk AS STRING
-  IF INSTR(ln, "PUBLIC DECLARE FUNCTION ") = 0 THEN EXIT SUB
-  p = INSTR(ln, "PUBLIC DECLARE FUNCTION ") + 24
-  nm = FirstWord(MID$(ln, p))
-  IF nm = "" THEN EXIT SUB
-  p = INSTR(ln, "ALIAS ")
+  p = INSTR(ln, "PUBLIC DECLARE FUNCTION ")
   IF p = 0 THEN EXIT SUB
-  p = p + 6
-  DO WHILE p <= LEN(ln)
-    IF MID$(ln, p, 1) = CHR$(34) THEN EXIT DO
-    p = p + 1
-  LOOP
-  p = p + 1
-  q = p
-  DO WHILE q <= LEN(ln)
-    IF MID$(ln, q, 1) = CHR$(34) THEN EXIT DO
-    q = q + 1
-  LOOP
+  nm = FirstWord(MID$(ln, p + 24))
+  IF nm = "" THEN EXIT SUB
+  ' ALIAS "gmb_scene_ceil_at": il nome C fra le due virgolette.
+  p = INSTR(ln, "ALIAS " + CHR$(34))
+  IF p = 0 THEN EXIT SUB
+  p = p + 7
+  q = INSTR(p, ln, CHR$(34))
+  IF q = 0 THEN EXIT SUB
   al = MID$(ln, p, q - p)
   IF LEN(al) = 0 THEN EXIT SUB
   tk = SceneTok(nm)
@@ -320,7 +311,7 @@ SUB LoadSurface()
   NEXT i
   l$ = SPLIT(s_inc, CHR$(10))
   FOR i = 0 TO UBOUND(l$)
-    ParseReadLine(l$(i))
+    ParseReadIncLine(l$(i))
   NEXT i
 END SUB
 
