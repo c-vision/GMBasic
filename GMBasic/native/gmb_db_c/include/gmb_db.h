@@ -210,6 +210,11 @@ GMB_DB_API int      gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap)
  * del campo, senza il tetto dei buffer dei chiamanti. Servono per i MEMO e per le stringhe
  * lunghe (record larghi): con i buffer fissi il valore veniva troncato. */
 GMB_DB_API char*    gmb_db_dbf_get_field_alloc(int64_t h, int idx);
+/* Visual FoxPro: NULL del campo i-esimo nel record corrente. */
+GMB_DB_API int      gmb_db_dbf_field_is_null(int64_t h, int idx);
+GMB_DB_API int      gmb_db_dbf_set_null(int64_t h, int idx, int isNull);
+GMB_DB_API int      gmb_db_dbf_set_null_by_name(int64_t h, const char* name, int isNull);
+GMB_DB_API int      gmb_db_dbf_set_null_or_empty(int64_t h, const char* name, int isNull);
 GMB_DB_API char*    gmb_db_dbf_lookup_alloc(int64_t h, const char* retField, const char* searchVal, const char* searchField);
 GMB_DB_API gmb_string_t gmb_db_dbf_get_field_str(int64_t h, int idx);
 GMB_DB_API void     gmb_db_free(void* p);
@@ -229,7 +234,10 @@ GMB_DB_API int      gmb_db_dbf_append_many_csv(int64_t h, const char* const* rec
 /* APPEND da VALORI TESTUALI nell'ordine dello schema (nessun CSV, quindi nessun tetto per
  * cella: i MEMO/stringhe lunghe arrivano interi). append_many_values = nrows*nfields piatti. */
 GMB_DB_API int      gmb_db_dbf_append_values(int64_t h, const char* const* values, int n);
+/* Varianti con maschera NULL (Visual FoxPro): nulls[i] != 0 = campo NULL. */
+GMB_DB_API int      gmb_db_dbf_append_values_null(int64_t h, const char* const* values, const int* nulls, int n);
 GMB_DB_API int      gmb_db_dbf_append_many_values(int64_t h, const char* const* values, int nrows, int nfields);
+GMB_DB_API int      gmb_db_dbf_append_many_values_null(int64_t h, const char* const* values, const int* nulls, int nrows, int nfields);
 /* APPEND da gmb_val_t (emitter C99 / VM/C): converte col runtime e appende. */
 GMB_DB_API int      gmb_db_dbf_append_boxed(int64_t h, const gmb_val_t* vals, int n);
 GMB_DB_API int      gmb_db_dbf_append_many(int64_t h, gmb_list_t list);

@@ -122,6 +122,9 @@ public sealed class NativeDbfEngine : IDisposable
 
     private object? ReadField(int idx)
     {
+        /* Visual FoxPro: il campo NULL e' NIL nel linguaggio (PRINT vuoto, TYPENAME "NIL"),
+         * non una stringa vuota o uno zero. */
+        if (NativeDbf.FieldIsNull(_h, idx)) return null;
         var raw = NativeDbf.Field(_h, idx);
         var type = NativeDbf.FieldType(_h, idx);
         switch (char.ToUpperInvariant(type))
@@ -155,7 +158,8 @@ public sealed class NativeDbfEngine : IDisposable
     public void AppendRecord(IReadOnlyDictionary<string, object?> values)
     {
         EnsureOpen();
-        Check(NativeDbf.AppendValues(_h, BuildValues(values)), "APPEND");
+        var (vals, nulls) = BuildValues(values);
+        Check(NativeDbf.AppendValues(_h, vals, nulls), "APPEND");
         _foundOverride = false;
     }
 
@@ -167,8 +171,14 @@ public sealed class NativeDbfEngine : IDisposable
         if (records.Count == 0) return 0;
         var names = FieldNames();
         var rows = new string[records.Count][];
-        for (var i = 0; i < records.Count; i++) rows[i] = BuildValues(records[i], names);
-        var n = NativeDbf.AppendManyValues(_h, rows, names.Length);
+        var nulls = new int[records.Count * names.Length];
+        for (var i = 0; i < records.Count; i++)
+        {
+            var (vals, rowNulls) = BuildValues(records[i], names);
+            rows[i] = vals;
+            Array.Copy(rowNulls, 0, nulls, i * names.Length, names.Length);
+        }
+        var n = NativeDbf.AppendManyValues(_h, rows, names.Length, nulls);
         _foundOverride = false;
         return n;
     }
@@ -179,7 +189,18 @@ public sealed class NativeDbfEngine : IDisposable
     {
         EnsureOpen();
         foreach (var kv in values)
-            Check(NativeDbf.ReplaceFieldName(_h, kv.Key, ToText(kv.Value)), "REPLACE");
+        {
+            /* NIL -> NULL VFP (bit nel bitmap); su tabelle SENZA bitmap (non VFP) si
+             * mantiene il comportamento storico: campo vuoto. Un valore esplicito azzera
+             * il bit (motore C). */
+            if (kv.Value is null or DBNull)
+            {
+                if (NativeDbf.SetNullByName(_h, kv.Key, true) != 0)
+                    Check(NativeDbf.ReplaceFieldName(_h, kv.Key, ""), "REPLACE");
+            }
+            else
+                Check(NativeDbf.ReplaceFieldName(_h, kv.Key, ToText(kv.Value)), "REPLACE");
+        }
     }
 
     public void AppendBlank() { EnsureOpen(); Check(NativeDbf.AppendBlank(_h), "APPEND BLANK"); _foundOverride = false; }
@@ -378,21 +399,24 @@ public sealed class NativeDbfEngine : IDisposable
 
     // ── Marshalling valori ↔ testo (canone del motore C) ─────────────────────
 
-    private string[] BuildValues(IReadOnlyDictionary<string, object?> values)
+    private (string[] Values, int[] Nulls) BuildValues(IReadOnlyDictionary<string, object?> values)
         => BuildValues(values, FieldNames());
 
-    private static string[] BuildValues(IReadOnlyDictionary<string, object?> values, string[] names)
+    private static (string[] Values, int[] Nulls) BuildValues(
+        IReadOnlyDictionary<string, object?> values, string[] names)
     {
         var parts = new string[names.Length];
+        var nulls = new int[names.Length];
         for (var i = 0; i < names.Length; i++)
         {
             object? v = null;
             if (values.TryGetValue(names[i], out var direct)) v = direct;
             else foreach (var kv in values)
                 if (string.Equals(kv.Key, names[i], StringComparison.OrdinalIgnoreCase)) { v = kv.Value; break; }
-            parts[i] = ToText(v);
+            if (v is null or DBNull) { nulls[i] = 1; parts[i] = ""; }
+            else parts[i] = ToText(v);
         }
-        return parts;
+        return (parts, nulls);
     }
 
     /// <summary>Valore → testo come lo scrive `vm_dict_to_csv` sul VM/C: data ISO

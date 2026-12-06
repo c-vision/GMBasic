@@ -595,6 +595,34 @@ int DbfFile_FlushPendingHeader(DbfFile* self)
     return GMB_DB_OK;
 }
 
+/* VFP AUTOINCREMENT: il prossimo valore vive nel descrittore del campo (byte 19..22 LE),
+ * il passo nel byte 23. Si aggiorna SOLO il campo indicato: scrivere l'header intero
+ * sovrascriverebbe i descrittori (che DbfFile_WriteHeaderToDisk non include). */
+int DbfFile_WriteFieldAutoIncrement(DbfFile* self, int fieldIndex, uint32_t next, uint8_t step)
+{
+    uint8_t buf[5];
+    long pos;
+    int i;
+    if (!self || !self->stream || !self->Fields) return GMB_DB_ARG;
+    if (fieldIndex < 0 || fieldIndex >= self->FieldCount) return GMB_DB_ARG;
+    buf[0] = (uint8_t)(next & 0xFF);
+    buf[1] = (uint8_t)((next >> 8) & 0xFF);
+    buf[2] = (uint8_t)((next >> 16) & 0xFF);
+    buf[3] = (uint8_t)((next >> 24) & 0xFF);
+    buf[4] = step;
+    /* I descrittori iniziano subito dopo i 32 byte di header, 32 byte ciascuno. */
+    pos = (long)DbfHeader_Size + (long)fieldIndex * DbfField_StructSize + 19;
+    if (fseek(self->stream, pos, SEEK_SET) != 0) return GMB_DB_ERR;
+    i = (int)fwrite(buf, 1, sizeof(buf), self->stream);
+    if (i != (int)sizeof(buf)) return GMB_DB_ERR;
+    /* Il contatore deve sopravvivere a un crash subito dopo l'append: un flush qui costa
+     * poco (una volta per record) e evita ID duplicati su riapertura. */
+    fflush(self->stream);
+    self->Fields[fieldIndex].AutoIncrementNext = next;
+    self->Fields[fieldIndex].AutoIncrementStep = step;
+    return GMB_DB_OK;
+}
+
 int DbfFile_RestoreHeader(DbfFile* self, const DbfHeader* header)
 {
     int64_t expectedLength;

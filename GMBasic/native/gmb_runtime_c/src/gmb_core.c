@@ -477,6 +477,8 @@ gmb_bool_t gmb_val_equals(gmb_val_t a, gmb_val_t b) {
  * numericamente (gmb_val_to_double). Serve ai relazionali < <= > >= quando un operando è un
  * gmb_val_t (campo nudo DBF, val dinamico): senza, il C confrontava la STRUCT raw (bug
  * `BALANCE > 50` → sempre falso). */
+int gmb_val_is_nil(gmb_val_t v) { return v.kind == GMB_TYPE_NIL; }
+
 gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b) {
     if (a.kind == GMB_TYPE_STRING || b.kind == GMB_TYPE_STRING) {
         gmb_string_t sa = gmb_val_to_string(a);

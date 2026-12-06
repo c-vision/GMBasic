@@ -125,6 +125,16 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void CFree(IntPtr p);
 
+    // Visual FoxPro: NULL del campo (bitmap _NullFlags).
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_field_is_null", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CFieldIsNull(long h, int idx);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_null", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSetNull(long h, int idx, int isNull);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_null_by_name", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSetNullByName(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int isNull);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_get_field_name", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CGetFieldName(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
                                             byte[] buf, int cap);
@@ -149,6 +159,12 @@ internal static class NativeDbf
 
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_many_values", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CAppendManyValues(long h, IntPtr[] values, int nrows, int nfields);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_values_null", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendValuesNull(long h, IntPtr[] values, int[] nulls, int n);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_many_values_null", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendManyValuesNull(long h, IntPtr[] values, int[] nulls, int nrows, int nfields);
 
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_blank", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CAppendBlank(long h);
@@ -421,14 +437,24 @@ internal static class NativeDbf
 
     /// <summary>APPEND di un record da valori testuali nell'ORDINE dello schema (nessun CSV:
     /// i MEMO con virgole/apici e le stringhe lunghe arrivano interi).</summary>
-    internal static int AppendValues(long h, string[] values)
+    internal static int AppendValues(long h, string[] values) => AppendValues(h, values, null);
+
+    internal static int AppendValues(long h, string[] values, int[]? nulls)
     {
         var ptrs = ToUtf8Array(values);
-        try { return CAppendValues(h, ptrs, values.Length); }
+        try
+        {
+            return nulls is null
+                ? CAppendValues(h, ptrs, values.Length)
+                : CAppendValuesNull(h, ptrs, nulls, values.Length);
+        }
         finally { FreeUtf8Array(ptrs); }
     }
 
-    internal static int AppendManyValues(long h, string[][] rows, int nfields)
+    internal static int AppendManyValues(long h, string[][] rows, int nfields) =>
+        AppendManyValues(h, rows, nfields, null);
+
+    internal static int AppendManyValues(long h, string[][] rows, int nfields, int[]? nulls)
     {
         if (rows.Length == 0) return 0;
         var flat = new string[rows.Length * nfields];
@@ -438,9 +464,18 @@ internal static class NativeDbf
             for (var f = 0; f < nfields; f++) flat[r * nfields + f] = f < row.Length ? row[f] : "";
         }
         var ptrs = ToUtf8Array(flat);
-        try { return CAppendManyValues(h, ptrs, rows.Length, nfields); }
+        try
+        {
+            return nulls is null
+                ? CAppendManyValues(h, ptrs, rows.Length, nfields)
+                : CAppendManyValuesNull(h, ptrs, nulls, rows.Length, nfields);
+        }
         finally { FreeUtf8Array(ptrs); }
     }
+
+    internal static bool FieldIsNull(long h, int idx) => CFieldIsNull(h, idx) != 0;
+    internal static int SetNull(long h, int idx, bool isNull) => CSetNull(h, idx, isNull ? 1 : 0);
+    internal static int SetNullByName(long h, string name, bool isNull) => CSetNullByName(h, name, isNull ? 1 : 0);
 
     private static IntPtr[] ToUtf8Array(string[] values)
     {

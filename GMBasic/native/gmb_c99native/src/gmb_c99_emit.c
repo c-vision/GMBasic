@@ -3290,6 +3290,8 @@ int etype(ctx_t* c, gmb_expr_t* e) {
         * numerica in questo emitter (nessun sample bersaglio usa elementi stringa —
         * bug C99Native-Comprehension-DictParam-ChiaviNumeriche,). */
     case GMB_EXPR_VAR: {
+        /* NIL/NOTHING sono valori DINAMICI (kind NIL): non un campo DBF ne' un numero. */
+        if (e->tk == GMB_TOK_Nil || e->tk == GMB_TOK_Nothing) return TY_VAL;
         /* `x.VALUE` su nullable: il tipo è quello della variabile base (STRING? → TY_STR). */
         if (e->var) {
             const char* vd = strrchr(e->var, '.');
@@ -16128,6 +16130,12 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
         else emit_str_literal(c, e->str);
         break;
     case GMB_EXPR_VAR: {
+        /* NIL/NOTHING: valore NIL. Prima un'area DBF aperta lo riscriveva come CAMPO "NIL"
+         * (gmb_db_dbf_field_val_name(db,"NIL")): `(NOTE = NIL)` confrontava due zeri su C99. */
+        if (e->tk == GMB_TOK_Nil || e->tk == GMB_TOK_Nothing) {
+            sb_put(&c->out, "gmb_val_nil()");
+            break;
+        }
         /* `.Length` su stringa/lista/array/dict: errore esplicito, identico alle gambe managed
          * (prima finiva in una variabile implicita `x_2ELength` = 0). Vedi reject_pseudo_length. */
         if (reject_pseudo_length(c, e)) break;
@@ -17109,6 +17117,18 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 emit_expr(c, e->right);
                 sb_put(&c->out, is_str_temp_expr(c, e->right) ? ", 1)" : ", 0)");
             }
+        } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
+                   && ((e->left && (e->left->tk == GMB_TOK_Nil || e->left->tk == GMB_TOK_Nothing))
+                       || (e->right && (e->right->tk == GMB_TOK_Nil || e->right->tk == GMB_TOK_Nothing)))) {
+            /* `x = NIL` / `x <> NIL`: test del KIND, non del testo. Vale per i campi DBF VFP
+             * (NULL -> NIL) e per ogni valore dinamico; prima il NIL letterale veniva
+             * risolto come campo "NIL" e il confronto diventava numerico (0 = 0). */
+            gmb_expr_t* other = (e->left && (e->left->tk == GMB_TOK_Nil || e->left->tk == GMB_TOK_Nothing))
+                                ? e->right : e->left;
+            sb_put(&c->out, "(gmb_val_is_nil(");
+            if (other) emit_val_operand(c, other);
+            else sb_put(&c->out, "gmb_val_nil()");
+            sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0)" : ") ? -1.0 : 0.0)");
         } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
                    && (ls == TY_STR || rs == TY_STR) && ls != TY_NUM && rs != TY_NUM) {
             /* confronto stringhe (TY_VAL incluso: getter RDD dinamico) → -1.0 (vero) / 0.0,
@@ -31684,7 +31704,10 @@ static int emit_dbf_append_dict(ctx_t* c, gmb_expr_t* dict) {
         sb_put(&c->out, "if (strcasecmp(_db_fn, \"");
         sb_put(&c->out, keyName);
         sb_put(&c->out, "\") == 0) _db_v = ");
-        if (etype(c, val) == TY_STR) {
+        if (val && (val->tk == GMB_TOK_Nil || val->tk == GMB_TOK_Nothing)) {
+            /* NIL -> valore NIL: DBF lo scrive come NULL VFP; il CSV lo rende vuoto. */
+            sb_put(&c->out, "gmb_val_nil()");
+        } else if (etype(c, val) == TY_STR) {
             sb_put(&c->out, "gmb_make_val_string(");
             emit_str_operand(c, val);
             sb_put(&c->out, ".data ? ");
@@ -31734,7 +31757,10 @@ int emit_append_dict_abi(ctx_t* c, gmb_expr_t* dict, const char* fieldsAbi,
         sb_put(&c->out, "if (strcasecmp(_db_fn, \"");
         sb_put(&c->out, keyName);
         sb_put(&c->out, "\") == 0) _db_v = ");
-        if (etype(c, val) == TY_STR) {
+        if (val && (val->tk == GMB_TOK_Nil || val->tk == GMB_TOK_Nothing)) {
+            /* NIL -> valore NIL: DBF lo scrive come NULL VFP; il CSV lo rende vuoto. */
+            sb_put(&c->out, "gmb_val_nil()");
+        } else if (etype(c, val) == TY_STR) {
             sb_put(&c->out, "gmb_make_val_string(");
             emit_str_operand(c, val);
             sb_put(&c->out, ".data ? ");
@@ -33352,9 +33378,14 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             const char* fn = a[i2] ? dom_ident(a[i2]) : NULL;
             const char* w = (i2 + 1 < na && a[i2 + 1]) ? a[i2 + 1]->var : NULL;
             if (!fn || !w || strcasecmp(w, "WITH") != 0) break;
-            ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_replace_field_name(gmb_db_current_dbf(), \"%s\", (", fn);
-            emit_str_operand(c, a[i2 + 2]);
-            sb_put(&c->out, ").data);\n");
+            if (a[i2 + 2] && (a[i2 + 2]->tk == GMB_TOK_Nil || a[i2 + 2]->tk == GMB_TOK_Nothing)) {
+                /* NIL -> NULL VFP (bit nel bitmap _NullFlags). */
+                ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_null_or_empty(gmb_db_current_dbf(), \"%s\", 1);\n", fn);
+            } else {
+                ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_replace_field_name(gmb_db_current_dbf(), \"%s\", (", fn);
+                emit_str_operand(c, a[i2 + 2]);
+                sb_put(&c->out, ").data);\n");
+            }
             pairs++; i2 += 3;
         }
         if (pairs == 0) { c99_fail(c, s->line, "DBF REPLACE: forma non supportata (attesa: campo WITH valore [, …])"); return; }
@@ -40468,32 +40499,42 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         if (c->src_text && c->src_text[0]) sb_put(&c->out, "    gmb_src_text_register(__gmb_src_text);\n");
         sb_put(&c->out, "    gmb_set_command_args(argc, argv);\n");
         /* Boot UI/console SOLO se il programma usa grafica/controls/TUI (Eseguibili-C-Minimali):
-         * un programma headless (PRINT/DBF/…) non deve inizializzare SDL/iconsole. */
-        if (c->uses_ui || c->uses_tui) {
+         * un programma headless (PRINT/DBF/…) non deve inizializzare SDL/iconsole.
+         * NO nel profilo core/wasm (F12 passo C): `gmb_gfx_present_init_main_thread`
+         * (gmb_tui_surface.c) e `gmb_iconsole_boot` (gmb_iconsole.c) stanno nei moduli che
+         * il perimetro wasm esclude, e il canvas del browser non ha né SDL main-thread né
+         * IConsole: il present passa dagli import `gmbui.*`, inizializzati all'istanza del
+         * modulo. Emetterli qui dava "call to undeclared function" (misurato con
+         * `3d/present_tear`, che usa GRAPHICS → uses_ui). */
+        if ((c->uses_ui || c->uses_tui) && !g_emit_profile) {
             sb_put(&c->out, "    gmb_gfx_present_init_main_thread();\n");
         }
         /* Startup console (Executor.Startup.cs:280-346): sceglie IConsole all'avvio
          * (GMB_CONSOLE 0=%SDL 1=C64 2=ANSI 3=SYSTEM; GMBASIC_HEADLESS=>Headless). */
-        if (c->uses_ui || c->uses_tui) sb_put(&c->out, "    gmb_iconsole_boot();\n");
+        if ((c->uses_ui || c->uses_tui) && !g_emit_profile) sb_put(&c->out, "    gmb_iconsole_boot();\n");
         /* REGISTRO dei controlli: le gambe managed lo scelgono dal MODO SCHERMO
          * (SCREEN acceso → PIXEL/ombra, TEXT → registry TUI). Un eseguibile C senza
          * UI avrebbe `GMB_GFX_SCREEN_ON()` sempre 0: si forza lo stesso criterio
-         * così `CONTROL SET/GET` seguono il percorso della gamba di riferimento. */
-        if (c->uses_tui || c->uses_ui) {
+         * così `CONTROL SET/GET` seguono il percorso della gamba di riferimento.
+         * NO nel profilo core/wasm: `gmb_form_set_registry_forced` vive in gmb_form,
+         * fuori perimetro (undefined symbol, misurato con `3d/present_tear`). */
+        if ((c->uses_tui || c->uses_ui) && !g_emit_profile) {
             sb_put(&c->out, "    { extern int gmb_gfx_screen_on(void); extern void gmb_form_set_registry_forced(int);\n"
                             "      gmb_form_set_registry_forced(gmb_gfx_screen_on() ? 1 : 0); }\n");
         }
         /* PALETTE COMANDI: se il programma la usa, il frame live la disegna e ne pompa
          * le azioni. In un eseguibile senza finestra (SDL assente/headless) NON si
-         * accende: nessun overlay disegnato a vuoto, e i test restano deterministici. */
-        if (c->pal_runner_n) {
+         * accende: nessun overlay disegnato a vuoto, e i test restano deterministici.
+         * Fuori anche dal profilo core/wasm (`gmb_ui_palette_wire` è UI). */
+        if (c->pal_runner_n && !g_emit_profile) {
             sb_put(&c->out, "    { extern int gmb_gfx_video_is_real(void);\n"
                             "      extern void gmb_ui_palette_wire(int);\n"
                             "      if (gmb_gfx_video_is_real()) gmb_ui_palette_wire(1); }\n");
         }
         /* Canary tasti TUI (parità col backend C#): GMB_TUI_SCRIPT inietta una sequenza
-         * (es. ESC×256 dal gate/CI) che chiude i modali widget headless. */
-        if (c->uses_tui)
+         * (es. ESC×256 dal gate/CI) che chiude i modali widget headless.
+         * Fuori dal profilo core/wasm: la TUI non è nel perimetro. */
+        if (c->uses_tui && !g_emit_profile)
             sb_put(&c->out, "    { const char* _gmb_tui_script = gmb_opt_env(\"GMB_TUI_SCRIPT\");"
                             " if (_gmb_tui_script && *_gmb_tui_script) gmb_tui_inject_keys(_gmb_tui_script); }\n");
         int err_sv = c->n_err_decl;
@@ -40633,12 +40674,13 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
      * con cui il C generato viene compilato (clang su arm64 contrae di default). */
     sb_put(&fin, "#pragma STDC FP_CONTRACT OFF\n");
     /* Blocco include a PROFILO (F1 del piano wasm). `--profile core` (gamba wasm32-wasi)
-     * emette SOLO gli header delle classi dentro il perimetro: rete/WS, socket, grafica/SDL,
-     * tray, 3D, torch/ML/LLM, compressori, grep, CUA, tool-registry/codegen, DB, form/read/
+     * emette SOLO gli header delle classi dentro il perimetro: rete/WS, socket, finestre/
+     * tray, torch/ML/LLM, compressori, grep, CUA, tool-registry/codegen, DB, form/read/
      * iconsole/console_extra restano fuori — gli stessi moduli che il profilo runtime esclude
-     * (`WASM_EXCLUDE`). Conseguenza voluta: un programma che usa quelle classi NON compila, con
-     * l'errore sul simbolo, invece di compilare e morire al link. Il profilo completo (default,
-     * nativo) emette la stessa sequenza di prima, byte per byte. */
+     * (`WASM_EXCLUDE`). GRAFICA e 3D sono DENTRO dal F12 (passi A/C): `gmb_graphics.h` e
+     * `gmb_3d.h` sono INC_CORE. Conseguenza voluta: un programma che usa le classi fuori
+     * perimetro NON compila, con l'errore sul simbolo, invece di compilare e morire al link.
+     * Il profilo completo (default, nativo) emette la stessa sequenza di prima, byte per byte. */
     int core_profile = (g_emit_profile != 0);
 #define INC_CORE(s) sb_put(&fin, (s))
 #define INC_DOM(s)  do { if (!core_profile) sb_put(&fin, (s)); } while (0)
@@ -40652,7 +40694,13 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_DOM("#include \"gmb_msg.h\"\n");
     INC_DOM("#include \"gmb_signal.h\"\n");
     INC_DOM("#include \"gmb_connector.h\"\n");
-    INC_DOM("#include \"gmb_graphics.h\"\n");
+    /* GRAFICA (F12 passo A/C): `gmb_graphics` e' nel profilo wasm (canvas 2D + pagina),
+     * quindi l'header serve anche in core: `GRAPHICS.*` e `SCENE PRESENT` emettono
+     * `gmb_gfx_canvas_op`/`gmb_gfx_present_argb_at`, dichiarati qui. Era DOM (solo
+     * nativo) → sul ramo wasm "call to undeclared function gmb_gfx_canvas_op"
+     * (misurato con `3d/present_tear`). Solo <stdint.h>/<stddef.h> + include-guard:
+     * emetterlo sempre e' innocuo. */
+    INC_CORE("#include \"gmb_graphics.h\"\n");
     INC_DOM("#include \"gmb_compress.h\"\n");
     INC_DOM("#include \"gmb_grep.h\"\n");
     INC_DOM("#include \"gmb_moestream.h\"\n");
@@ -40679,8 +40727,13 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_CORE("#include \"gmb_context.h\"\n#include \"gmb_observation.h\"\n#include \"gmb_worker.h\"\n");
     /* TRAY (2026-10-02): header dichiarativo (sempre incluso; il flag non era propagato). */
     INC_DOM("#include \"gmb_tray.h\"\n");
-    /* Motore 3D (P2): dichiarazioni della facciata `gmb_world_*` (gmb_3d_cmd.c). */
-    INC_DOM("#include \"gmb_3d.h\"\n");
+    /* Motore 3D (P2): dichiarazioni della facciata `gmb_world_*` (gmb_3d_cmd.c).
+     * CORE, non DOM (F12 passo C, 2026-12-06): il profilo wasm/corpus chiama la stessa
+     * facciata (`SCENE VIEW/OBJECT/QUAD/RENDER`, `gmb_scene_checked`), ma l'header era
+     * emesso solo sul ramo nativo → "call to undeclared function gmb_scene_view"
+     * (stessa classe del fix di `llmmodelio_model.h` qui sopra). Ha include-guard e
+     * include solo <stdint.h>: emetterlo sempre e' innocuo. */
+    INC_CORE("#include \"gmb_3d.h\"\n");
     /* Tempo a passo fisso (2026-11-20): facciata gmb_clock_frame_dt/alpha/fps/scale/pause/set_*
      * chiamata dall'emissione del dominio CLOCK (gmb_c99_emit_clock.c). */
     INC_CORE("#include \"gmb_clock.h\"\n");

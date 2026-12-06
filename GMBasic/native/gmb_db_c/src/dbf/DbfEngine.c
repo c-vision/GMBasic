@@ -4,6 +4,14 @@
 #include "../../include/gmb_db_port.h"
 #include "../../../gmb_runtime_c/include/gmb_eval_scope.h"
 
+/* Helper VFP (definiti piu' sotto): dichiarati qui perche' AppendRecord li usa. */
+static int eng_is_system_field(const DbfField* f);
+static int eng_field_offset(const DbfField* fields, int n, int idx);
+static int eng_payload_is_null(const DbfField* fields, int n, const uint8_t* payload,
+                               int payloadLen, int fieldIndex);
+static void eng_payload_set_null(const DbfField* fields, int n, uint8_t* payload,
+                                 int payloadLen, int fieldIndex, int isNull);
+
 /* --- C# originale --- */
 //// FILE: Basic.DBF.DbfEngine.cs
 ///*
@@ -4319,9 +4327,58 @@ int DbfEngine_AppendRecord(DbfEngine* self, const uint8_t* payload, int payloadL
     int recNo, i;
     uint8_t key[GMB_DBF_ENGINE_KEY_MAX];
     int keyLen = 0;
+    const uint8_t* usePayload = payload;
+    uint8_t* work = NULL;
+    int nFields = 0;
+    const DbfField* fields;
     if (!self || !payload) return GMB_DB_ARG;
-    recNo = DbfTxHandle_AppendRawRecord(self->tx, payload, payloadLen);
-    if (recNo < 0) return GMB_DB_ERR;
+    /* VFP AUTOINCREMENT: il valore e' generato dal MOTORE (il valore fornito dal chiamante
+     * viene ignorato, come in VFP). Serve una copia mutabile del payload. */
+    fields = DbfFile_get_Fields(self->dbfFile, &nFields);
+    if (fields && nFields > 0) {
+        int hasAuto = 0;
+        for (i = 0; i < nFields; i++)
+            if (!eng_is_system_field(&fields[i]) && (fields[i].Flags & DBF_FIELD_FLAG_AUTOINC)
+                && fields[i].Length == 4) { hasAuto = 1; break; }
+        if (hasAuto) {
+            work = (uint8_t*)malloc((size_t)payloadLen);
+            if (!work) return GMB_DB_ERR;
+            memcpy(work, payload, (size_t)payloadLen);
+            usePayload = work;
+            for (i = 0; i < nFields; i++) {
+                int off;
+                uint32_t next;
+                uint8_t step;
+                if (eng_is_system_field(&fields[i]) || !(fields[i].Flags & DBF_FIELD_FLAG_AUTOINC)
+                    || fields[i].Length != 4) continue;
+                if (eng_payload_is_null(fields, nFields, work, payloadLen, i)) continue;
+                off = eng_field_offset(fields, nFields, i);
+                if (off + 4 > payloadLen) continue;
+                next = fields[i].AutoIncrementNext;
+                step = fields[i].AutoIncrementStep ? fields[i].AutoIncrementStep : 1;
+                work[off + 0] = (uint8_t)(next & 0xFF);
+                work[off + 1] = (uint8_t)((next >> 8) & 0xFF);
+                work[off + 2] = (uint8_t)((next >> 16) & 0xFF);
+                work[off + 3] = (uint8_t)((next >> 24) & 0xFF);
+            }
+        }
+    }
+    recNo = DbfTxHandle_AppendRawRecord(self->tx, usePayload, payloadLen);
+    if (recNo < 0) { free(work); return GMB_DB_ERR; }
+    /* Consuma i contatori SOLO dopo un append riuscito e persiste il next nel descrittore. */
+    if (work) {
+        for (i = 0; i < nFields; i++) {
+            uint32_t next;
+            uint8_t step;
+            if (eng_is_system_field(&fields[i]) || !(fields[i].Flags & DBF_FIELD_FLAG_AUTOINC)
+                || fields[i].Length != 4) continue;
+            if (eng_payload_is_null(fields, nFields, work, payloadLen, i)) continue;
+            next = fields[i].AutoIncrementNext;
+            step = fields[i].AutoIncrementStep ? fields[i].AutoIncrementStep : 1;
+            DbfFile_WriteFieldAutoIncrement(self->dbfFile, i, next + step, step);
+        }
+    }
+    free(work);
     self->currentRecordNumber = recNo;
     self->currentIndexInLeaf = 0;
     DbfEngine_UpdateBofEofStatus(self);
@@ -4495,6 +4552,103 @@ static int eng_field_offset(const DbfField* fields, int n, int idx)
     return off;
 }
 
+/* ---- Visual FoxPro: NULL bitmap e AUTOINCREMENT ---------------------------- */
+
+/* Campo di sistema che non fa parte dello schema visibile (_NullFlags, tipo '0'). */
+static int eng_is_system_field(const DbfField* f)
+{
+    if (!f) return 0;
+    if (f->Type == '0') return 1;
+    if ((f->Flags & DBF_FIELD_FLAG_SYSTEM) && strcasecmp(f->Name, "_NullFlags") == 0) return 1;
+    return 0;
+}
+
+static int eng_null_flags_index(const DbfField* fields, int n)
+{
+    int i;
+    for (i = 0; i < n; i++)
+        if (fields[i].Type == '0') return i;
+    return -1;
+}
+
+/* Bit del campo nel bitmap _NullFlags. Ordine fisico dei campi nullable; i campi
+ * Varchar/Varbinary consumano prima il bit "varlength" (documentato VFP). -1 = non nullo. */
+static int eng_null_bit_for(const DbfField* fields, int n, int fieldIndex)
+{
+    int i, bit = 0;
+    for (i = 0; i < n && i <= fieldIndex; i++) {
+        if (eng_is_system_field(&fields[i])) continue;
+        if (i == fieldIndex) {
+            if (!(fields[i].Flags & DBF_FIELD_FLAG_NULLABLE)) return -1;
+            return bit;
+        }
+        if (fields[i].Type == 'V' || fields[i].Type == 'Q') bit++;
+        if (fields[i].Flags & DBF_FIELD_FLAG_NULLABLE) bit++;
+    }
+    return -1;
+}
+
+static int eng_payload_is_null(const DbfField* fields, int n, const uint8_t* payload,
+                               int payloadLen, int fieldIndex)
+{
+    int nf = eng_null_flags_index(fields, n);
+    int bit = eng_null_bit_for(fields, n, fieldIndex);
+    int off;
+    if (nf < 0 || bit < 0) return 0;
+    off = eng_field_offset(fields, n, nf) + bit / 8;
+    if (off < 0 || off >= payloadLen) return 0;
+    return (payload[off] >> (bit % 8)) & 1;
+}
+
+static void eng_payload_set_null(const DbfField* fields, int n, uint8_t* payload,
+                                 int payloadLen, int fieldIndex, int isNull)
+{
+    int nf = eng_null_flags_index(fields, n);
+    int bit = eng_null_bit_for(fields, n, fieldIndex);
+    int off;
+    if (nf < 0 || bit < 0) return;
+    off = eng_field_offset(fields, n, nf) + bit / 8;
+    if (off < 0 || off >= payloadLen) return;
+    if (isNull) payload[off] |= (uint8_t)(1u << (bit % 8));
+    else payload[off] &= (uint8_t)~(1u << (bit % 8));
+}
+
+int DbfEngine_FieldIsNull(DbfEngine* self, int fieldIndex, int* isNull)
+{
+    int nFields = 0, isDeleted = 0, rawLen = 0;
+    const DbfField* fields;
+    uint8_t* payload = NULL;
+    if (!self || !isNull) return GMB_DB_ARG;
+    *isNull = 0;
+    fields = DbfFile_get_Fields(self->dbfFile, &nFields);
+    if (!fields || fieldIndex < 0 || fieldIndex >= nFields) return GMB_DB_ARG;
+    if (DbfFile_ReadRawRecord(self->dbfFile, self->currentRecordNumber, &isDeleted, &payload, &rawLen) != GMB_DB_OK)
+        return GMB_DB_ERR;
+    *isNull = eng_payload_is_null(fields, nFields, payload, rawLen, fieldIndex);
+    free(payload);
+    return GMB_DB_OK;
+}
+
+int DbfEngine_SetFieldNull(DbfEngine* self, int fieldIndex, int isNull)
+{
+    int nFields = 0, isDeleted = 0, rawLen = 0, off, rc;
+    const DbfField* fields;
+    uint8_t* payload = NULL;
+    if (!self) return GMB_DB_ARG;
+    fields = DbfFile_get_Fields(self->dbfFile, &nFields);
+    if (!fields || fieldIndex < 0 || fieldIndex >= nFields) return GMB_DB_ARG;
+    if (eng_null_flags_index(fields, nFields) < 0) return GMB_DB_ERR; /* tabella senza NULL VFP */
+    if (DbfFile_ReadRawRecord(self->dbfFile, self->currentRecordNumber, &isDeleted, &payload, &rawLen) != GMB_DB_OK)
+        return GMB_DB_ERR;
+    off = eng_field_offset(fields, nFields, fieldIndex);
+    if (isNull && off + fields[fieldIndex].Length <= rawLen)
+        DbfFieldWriter_WriteBlank(payload + off, fields[fieldIndex].Length, &fields[fieldIndex], self->memoFile);
+    eng_payload_set_null(fields, nFields, payload, rawLen, fieldIndex, isNull ? 1 : 0);
+    rc = DbfEngine_PutCurrentRecord(self, payload, rawLen);
+    free(payload);
+    return rc;
+}
+
 static int eng_find_field(const DbfField* fields, int n, const char* name)
 {
     char truncated[11];
@@ -4572,6 +4726,8 @@ int DbfEngine_ReplaceField(DbfEngine* self, int fieldIndex, const char* value)
         return GMB_DB_ERR;
     }
     DbfFieldWriter_Write(payload + off, fields[fieldIndex].Length, &fields[fieldIndex], value, self->memoFile);
+    /* Un valore esplicito rende il campo NON nullo (VFP: la scrittura azzera il bit). */
+    eng_payload_set_null(fields, nFields, payload, payloadLen, fieldIndex, 0);
     rc = DbfEngine_PutCurrentRecord(self, payload, payloadLen);
     free(payload);
     return rc;
@@ -4606,6 +4762,11 @@ int DbfEngine_GetFieldText(DbfEngine* self, int fieldIndex, char* out, int cap)
     if (off + fields[fieldIndex].Length > rawLen) {
         free(payload);
         return GMB_DB_ERR;
+    }
+    if (eng_payload_is_null(fields, nFields, payload, rawLen, fieldIndex)) {
+        if (cap > 0) out[0] = 0;
+        free(payload);
+        return GMB_DB_OK;
     }
     rc = DbfFieldParser_Parse(&fields[fieldIndex], payload + off, fields[fieldIndex].Length, self->memoFile, out, cap);
     free(payload);

@@ -36,6 +36,12 @@ typedef struct {
     unsigned char length;
     unsigned char decimals;
     unsigned int  offset; /* within record payload (after delete flag) */
+    unsigned char flags;  /* VFP field flags (byte 18 del descrittore) */
+    unsigned char nullable;
+    int null_bit;         /* posizione nel bitmap _NullFlags (-1 = non nullable) */
+    unsigned int autoinc_next;
+    unsigned char autoinc_step;
+    int engine_index;     /* indice del descrittore nel DbfFile (per autoinc) */
 } gmb_dbf_field_t;
 
 typedef struct {
@@ -69,6 +75,13 @@ typedef struct {
     gmb_idx_entry_t* idx;
     int idx_n;
     int idx_pos;
+    /* Visual FoxPro NULL: il campo di sistema _NullFlags (tipo '0') e' fisicamente
+     * nell'ultima parte del record; qui se ne tengono offset/lunghezza (payload-relative)
+     * e il numero di campi nullable (ordine fisico). */
+    int null_flags_present;
+    int null_flags_offset;
+    int null_flags_len;
+    int nullable_count;
 } gmb_dbf_t;
 
 typedef struct {
