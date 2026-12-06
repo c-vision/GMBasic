@@ -23,7 +23,9 @@ Il drago è CC0: il credito è gradito ma non obbligatorio.
 - Le texture-foto `Samples3D/sky-sunset.png` e `Samples3D/terrain-grass.png` **non** sono
   versionate (provenienza non dichiarata): se mancano, il sample usa i due fallback versionati
   `Samples3D/sky-fallback.png` e `Samples3D/grass-fallback.png` (gradiente tramonto 64x160 e
-  rumore verde 128x128, generati per la demo) al posto di fondo neutro e scacchiera interna.
+  rumore verde 128x128, generati per la demo). I fallback sono asset richiesti (il gate
+  `tools/sh/check_3d_assets.sh` ne verifica l'esistenza): senza di loro il sample si ferma con
+  l'errore del motore, non disegna un fondo nero in silenzio.
 - Verifica dell'integrità: `shasum -a 256 Samples3D/models/*.glb`.
 
 ## Texture di fallback (`Samples3D/sky-fallback.png`, `Samples3D/grass-fallback.png`)

@@ -211,14 +211,11 @@ for p in "${PROGRAMS[@]}"; do
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
     REFS=$((REFS + 1))
-    case "$ref" in
-      # le MiniTest caricano la mappa della loro cartella `worlds/`
-      *) if [ -f "$pdir/$ref" ]; then
-           pass "ref $relp → $ref"
-         else
-           fail "ref $relp → $ref: file assente (atteso in $pdir)"
-         fi ;;
-    esac
+    if [ -f "$pdir/$ref" ]; then
+      pass "ref $relp → $ref"
+    else
+      fail "ref $relp → $ref: file assente (atteso in $pdir)"
+    fi
   done < <(sed -n 's/.*WORLD[[:space:]][[:space:]]*LOAD[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code" | sort -u)
   # TEXTURE "<file>" e SCENE TEXTURE n, "<file>" (solo immagini: la forma a slot con un
   # numero al posto della stringa, `SCENE TEXTURE 1, 4`, è una texture procedurale).
@@ -234,8 +231,7 @@ for p in "${PROGRAMS[@]}"; do
     else
       fail "tex $relp → $ref: immagine assente (attesa in $pdir)"
     fi
-  done < <({ sed -n 's/.*TEXTURE[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code"
-            sed -n 's/.*TEXTURE[[:space:]][[:space:]]*[0-9][0-9]*[[:space:]]*,[[:space:]]*"\([^"]*\)".*/\1/p' "$code"; } \
+  done < <(sed -nE 's/.*TEXTURE[[:space:]]+([0-9]+[[:space:]]*,[[:space:]]*)?"([^"]*)".*/\2/p' "$code" \
            | grep -E '\.(png|PNG|jpg|JPG|bmp|BMP)$' | sort -u)
   # SCENE LOAD "<file>" [, o] (P8/M-MESH: OBJ, gmbscene mesh, GLB)
   while IFS= read -r ref; do

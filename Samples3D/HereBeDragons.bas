@@ -3,7 +3,7 @@
 ' scimmia caricati da glTF (SCENE LOAD: materiali, normali, texture per oggetto).
 ' Fallback: personaggi blocky (SCENE VERTEX/QUAD) se i modelli non ci sono; cielo e
 ' prato da sky-fallback.png / grass-fallback.png (gradiente e rumore generati per la
-' demo, versionati) e, solo se mancano anche quelli, fondo neutro e scacchiera interna.
+' demo, versionati: se mancano anche loro il sample si ferma con l'errore del motore).
 ' ASSET-REFS: allow-missing sky-sunset.png, terrain-grass.png
 ' Modelli versionati in models/ (licenze e SHA-256 in models/README.md):
 ' dragon-evolved.glb — Quaternius (CC0); capuchin.glb — Poly by Google (CC BY 3.0).
@@ -177,41 +177,23 @@ SUB Main ()
   ' Le due texture-foto (sky-sunset/terrain-grass) sono locali e non versionate
   ' (provenienza non dichiarata): se mancano si usano i fallback versionati
   ' sky-fallback.png/grass-fallback.png, così un clone pulito mostra lo stesso
-  ' tramonto e lo stesso prato invece di un fondo nero e di una scacchiera.
-  SKYOK = 0
+  ' tramonto e lo stesso prato. I due fallback sono asset RICHIESTI: il gate degli
+  ' asset li controlla, e se mancassero il sample si ferma con l'errore del motore
+  ' invece di disegnare in silenzio un fondo nero e una scacchiera.
   TRY
     SCENE TEXTURE 2, "sky-sunset.png"
-    SKYOK = 1
   CATCH e AS ERR
-    PRINT "sky-sunset.png assente: provo il gradiente di fallback"
+    PRINT "sky-sunset.png assente: uso il gradiente di fallback"
+    SCENE TEXTURE 2, "sky-fallback.png"
   END TRY
-  IF SKYOK = 0 THEN
-    TRY
-      SCENE TEXTURE 2, "sky-fallback.png"
-      SKYOK = 1
-    CATCH e AS ERR
-      PRINT "sky-fallback.png assente: fondo neutro"
-    END TRY
-  END IF
-  IF SKYOK = 1 THEN
-    SCENE SKY 2, 0
-  END IF
+  SCENE SKY 2, 0
 
-  GRASSOK = 0
   TRY
     SCENE TEXTURE 1, "terrain-grass.png"
-    GRASSOK = 1
   CATCH e AS ERR
-    PRINT "terrain-grass.png assente: provo il prato di fallback"
+    PRINT "terrain-grass.png assente: uso il prato di fallback"
+    SCENE TEXTURE 1, "grass-fallback.png"
   END TRY
-  IF GRASSOK = 0 THEN
-    TRY
-      SCENE TEXTURE 1, "grass-fallback.png"
-    CATCH e AS ERR
-      SCENE TEXTURE 4
-      PRINT "grass-fallback.png assente: prato con texture interna"
-    END TRY
-  END IF
   SCENE LAMP 0, 0, 9, 0, 26, 24
 
   ' prato: un quad grande, la texture si ripete 12 volte (UV 0..12)
