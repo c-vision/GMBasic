@@ -9,7 +9,7 @@
 //
 // Uso:
 //   node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>]
-//        [--expect "riga1|riga2"] [--canvas] [--key <tasto>] [--mouse] [--timeout <ms>]
+//        [--expect "riga1|riga2"] [--canvas] [--audio] [--key <tasto>] [--mouse] [--timeout <ms>]
 //
 // `--url` di default è la pagina locale servita da `serve.mjs`, con deep link:
 //   http://127.0.0.1:8787/?wasm=/samples/<nome>.wasm
@@ -18,6 +18,12 @@
 // <canvas> deve avere dimensioni > 0 e almeno un pixel non nero. Il checksum del
 // frame (riga `[canvas] present WxH sum=…` nell'output) dimostra che i byte sono
 // quelli del programma; questo dimostra che sono finiti sullo schermo.
+//
+// `--audio` (F12 passo D) richiede che la pagina abbia ricevuto PCM: la riga
+// `[audio] tot blocks=… frames=… peak=…` deve esistere con blocks ≥ 1, frames > 0
+// e peak > 0 (un blocco di soli zeri non è audio). Il browser parte con
+// `--autoplay-policy=no-user-gesture-required`: nell'automazione il click su Run
+// è programmatico (deep link) e non è un gesto utente.
 //
 // `--key` / `--mouse` (F12 passo B2) iniettano eventi VERI (CDP
 // `Input.dispatchKeyEvent` / `Input.dispatchMouseEvent`) appena il programma gira:
@@ -40,6 +46,7 @@ let chromePath = null;
 let url = "http://127.0.0.1:8787/?wasm=/samples/dbf.wasm";
 let expect = null;
 let wantCanvas = false;
+let wantAudio = false;
 let wantMouse = false;
 let timeoutMs = 30000;
 let keyToSend = null;
@@ -51,12 +58,13 @@ for (let i = 0; i < argv.length; i++) {
   else if (a === "--url") url = argv[++i];
   else if (a === "--expect") expect = argv[++i];
   else if (a === "--canvas") wantCanvas = true;
+  else if (a === "--audio") wantAudio = true;
   else if (a === "--mouse") wantMouse = true;
   else if (a === "--key") keyToSend = argv[++i] ?? "";
   else if (a === "--timeout") timeoutMs = Number(argv[++i]);
   else if (a === "-h" || a === "--help") {
     console.log(
-      "uso: node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>] [--expect \"a|b\"] [--canvas] [--key <tasto>] [--mouse] [--timeout <ms>]",
+      "uso: node tools/sh/wasm_browser/browser_test.mjs [--chrome <path>] [--url <url>] [--expect \"a|b\"] [--canvas] [--audio] [--key <tasto>] [--mouse] [--timeout <ms>]",
     );
     process.exit(0);
   } else {
@@ -118,6 +126,9 @@ const proc = spawn(
     "--no-first-run",
     "--no-default-browser-check",
     "--allow-file-access-from-files",
+    // L'audio deve poter partire senza gesto utente: qui il click su Run è
+    // programmatico (deep link), non un gesto. Solo nel test, non nella pagina.
+    "--autoplay-policy=no-user-gesture-required",
     `--remote-debugging-port=${port}`,
     url,
   ],
@@ -324,7 +335,7 @@ try {
   }
   // Il frame si dipinge in `requestAnimationFrame`: dopo l'uscita si dà un attimo al
   // compositore prima di leggere i pixel (altrimenti si misurerebbe prima del paint).
-  if (wantCanvas) {
+  if (wantCanvas || wantAudio) {
     await sleep(150);
     const r = await c.send("Runtime.evaluate", { expression: PROBE, returnByValue: true });
     state = JSON.parse(r.result.value);
@@ -347,7 +358,7 @@ try {
       // I frame presentati (`[canvas] …`) sono il CANALE separato, non l'output del
       // programma: l'oracolo resta lo stdout. `--canvas` li verifica separatamente
       // (dimensioni, pixel non neri, colori campione).
-      .filter((l) => !/^\[canvas\]/.test(l))
+      .filter((l) => !/^\[canvas\]/.test(l) && !/^\[audio\]/.test(l))
       .join("|");
 
   console.log(`modulo: ${state.modinfo?.split("·")[0]?.trim() ?? "?"}`);
@@ -366,6 +377,21 @@ try {
     if (!canvasOk) console.log("canvas: VUOTO (il present non ha dipinto)");
   }
 
+  // --audio: la pagina ha ricevuto PCM VERO (blocchi ≥ 1, frame > 0, picco > 0).
+  let audioOk = true;
+  if (wantAudio) {
+    const m = /\[audio\] tot blocks=(\d+) frames=(\d+) peak=(\d+)(?: under=(\d+))?/.exec(state.output ?? "");
+    if (m) {
+      const [, blocks, frames, peak, under] = m;
+      console.log(`audio: ${blocks} blocchi · ${frames} frame · peak=${peak}${under === undefined ? "" : ` · under=${under}`}`);
+      audioOk = Number(blocks) >= 1 && Number(frames) > 0 && Number(peak) > 0;
+    } else {
+      console.log("audio: nessuna riga [audio] tot nel log (PCM mai arrivato)");
+      audioOk = false;
+    }
+    if (!audioOk) console.log("audio: VUOTO (nessun campione non nullo)");
+  }
+
   if (expect !== null) {
     const ok = norm(state.output) === norm(expect);
     console.log(`\nbrowser_test: ${ok ? "PARI" : "DIVERSO"}`);
@@ -373,9 +399,12 @@ try {
       console.log(`  atteso:   ${JSON.stringify(norm(expect))}`);
       console.log(`  ottenuto: ${JSON.stringify(norm(state.output))}`);
     }
-    exitCode = ok && canvasOk && (!keyToSend || keySent) && (!wantMouse || mouseSent) ? 0 : 1;
+    exitCode = ok && canvasOk && audioOk && (!keyToSend || keySent) && (!wantMouse || mouseSent) ? 0 : 1;
   } else {
-    exitCode = /^uscita 0/.test(state.status ?? "") && canvasOk && (!keyToSend || keySent) && (!wantMouse || mouseSent) ? 0 : 1;
+    exitCode =
+      /^uscita 0/.test(state.status ?? "") && canvasOk && audioOk && (!keyToSend || keySent) && (!wantMouse || mouseSent)
+        ? 0
+        : 1;
     console.log(`\nbrowser_test: ${exitCode === 0 ? "OK" : "FALLITO"}`);
   }
   if (keyToSend && !keySent) {

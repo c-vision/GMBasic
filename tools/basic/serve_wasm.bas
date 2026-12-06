@@ -7,8 +7,8 @@
 '   bash tools/sh/gmb_c99native_run.sh ../tools/basic/serve_wasm.bas   ' compila -> bin/serve_wasm
 '   tools/basic/bin/serve_wasm <dir> [porta] [file.wasm]
 '
-'   <dir>       cartella che contiene index.html, worker.mjs, canvas.mjs, vfs.mjs, wasi_min.mjs
-'               e il modulo prodotto da `wasm_test_boot.sh` (default del modulo: prog.wasm)
+'   <dir>       cartella che contiene index.html, worker.mjs, canvas.mjs, vfs.mjs, wasi_min.mjs,
+'               audio.mjs e il modulo prodotto da `wasm_test_boot.sh` (default del modulo: prog.wasm)
 '   [porta]     default 8811
 '   [file.wasm] default prog.wasm (il nome che `wasm_test_boot.sh` scrive nella workdir)
 '
@@ -55,6 +55,7 @@ SUB Main
     HTTP ROUTE "GET", "/canvas.mjs", PageRoute()
     HTTP ROUTE "GET", "/vfs.mjs", PageRoute()
     HTTP ROUTE "GET", "/wasi_min.mjs", PageRoute()
+    HTTP ROUTE "GET", "/audio.mjs", PageRoute()       ' F12 passo D: audio sul canvas
     HTTP ROUTE "GET", "/" + g_wasm, PageRoute()
     HTTP ROUTE "GET", "/__quit", QuitRoute()
 

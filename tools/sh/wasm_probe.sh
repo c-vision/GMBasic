@@ -331,8 +331,11 @@ cmd_runtime_lib() {
   # compilano sotto `GMB_UI_WASM_CANVAS` (la pompa dell'input e la guardia su
   # `video_is_real`), e un oggetto headless dentro l'archivio canvas da' al link
   # `duplicate symbol: gmb_gfx_present_video_is_real` (misurato il 2026-12-06).
+  # `gmb_audio_wasm.c` (F12 passo D) e' l'altro caso: in canvas DEFINISCE l'import
+  # `gmbau.push`, in headless e' un no-op — un oggetto della modalita' sbagliata
+  # aggiungerebbe (o toglierebbe) l'import al `.wasm`.
   if [ -f "$out/obj/.ui.status" ] && [ "$(cat "$out/obj/.ui.status")" != "$ui" ]; then
-    for _u in gmb_ui_null gmb_ui_null_core gmb_ui_wasm_canvas gmb_gfx_input gmb_gfx_present_sdl; do
+    for _u in gmb_ui_null gmb_ui_null_core gmb_ui_wasm_canvas gmb_gfx_input gmb_gfx_present_sdl gmb_audio_wasm; do
       rm -f "$out/obj/$_u.o"
     done
   fi
