@@ -1772,15 +1772,29 @@ static int vm_expr_dbf_record_get(const char* name, gmb_val_t* out)
         *out = gmb_make_val_string(buf);
         return 0;
     }
-    if (gmb_db_dbf_get_field(gmb_db_current_dbf(), idx, buf, (int)sizeof(buf)) != 0) return -1;
-    /* N/F/Y: CURRENCY (numerico + scala del campo) → PRINT "100.00", CSTR " 100.00", aritmetica
-     * numerica. Prima una DOUBLE: perdeva i decimali nella resa ("100"). Il campo Y (Currency,
-     * 8 byte) cadeva sul ramo STRINGA → VALTYPE/TYPENAME "C"/"STRING", STR$ 0, confronti
-     * non numerici (mentre IL/PCode lo leggevano come currency). */
-    if (t == 'N' || t == 'F' || t == 'Y') { *out = gmb_make_val_currency(strtod(buf, NULL), vm_dbf_scale(buf)); return 0; }
-    if (t == 'L') { *out = gmb_make_val_bool(buf[0] == 'T' || buf[0] == 't' || buf[0] == 'Y' || buf[0] == 'y' || buf[0] == '1'); return 0; }
-    *out = gmb_make_val_string(buf[0] ? buf : "");
-    return 0;
+    {
+        /* Dinamico: un MEMO/stringa lunga non deve essere troncato dal buffer locale. */
+        char* dyn = gmb_db_dbf_get_field_alloc(gmb_db_current_dbf(), idx);
+        if (!dyn) return -1;
+        /* N/F/Y: CURRENCY (numerico + scala del campo) → PRINT "100.00", CSTR " 100.00", aritmetica
+         * numerica. Prima una DOUBLE: perdeva i decimali nella resa ("100"). Il campo Y (Currency,
+         * 8 byte) cadeva sul ramo STRINGA → VALTYPE/TYPENAME "C"/"STRING", STR$ 0, confronti
+         * non numerici (mentre IL/PCode lo leggevano come currency). */
+        if (t == 'N' || t == 'F' || t == 'Y') {
+            *out = gmb_make_val_currency(strtod(dyn, NULL), vm_dbf_scale(dyn));
+            free(dyn);
+            return 0;
+        }
+        if (t == 'L') {
+            int bv = dyn[0] == 'T' || dyn[0] == 't' || dyn[0] == 'Y' || dyn[0] == 'y' || dyn[0] == '1';
+            free(dyn);
+            *out = gmb_make_val_bool(bv);
+            return 0;
+        }
+        *out = gmb_make_val_string(dyn[0] ? dyn : "");
+        free(dyn);
+        return 0;
+    }
 
 #endif
 }
@@ -5042,6 +5056,63 @@ int vm_dict_to_csv(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char* out, 
     return 0;
 }
 
+/* Come vm_dict_to_csv ma restituisce i VALORI gia' scomposti (array di stringhe malloc'd)
+ * nell'ordine dello schema: nessun limite di 1024 byte per cella e nessun quoting CSV.
+ * Usato da DBF APPEND RECORD / APPENDMANY -> gmb_db_dbf_append_values: i MEMO lunghi e le
+ * stringhe con virgole/apici arrivano interi. Liberare le celle e l'array con free. */
+int vm_dict_to_values(gmb_vm_t* vm, gmb_obj_t* ref, const char* fields, char*** out, int* outn)
+{
+    gmb_dict_t* d;
+    int fidx = 0, n = 0, cap = 16;
+    char** vals;
+    if (out) *out = NULL;
+    if (outn) *outn = 0;
+    if (!ref || ref->kind != GMB_OBJ_DICT || !fields || !out || !outn) return -1;
+    d = ((gmb_obj_shared_val_t*)ref)->dict;
+    if (!d) return -1;
+    vals = (char**)malloc((size_t)cap * sizeof(char*));
+    if (!vals) return -1;
+    while (*fields) {
+        char fname[64]; int fi = 0;
+        char* cell;
+        while (*fields && *fields != ',' && fi < 63) fname[fi++] = *fields++;
+        fname[fi] = 0;
+        if (*fields == ',') fields++;
+        {
+            char mkey[32];
+            int slot = vm_isam_sid_slot(vm, gmb_db_current_isam());
+            int sid = (slot >= 0 && fidx < vm->vm_isam_sid_count[slot]) ? vm->vm_isam_sids[slot][fidx] : -1;
+            gmb_val_t v;
+            if (sid >= 0) snprintf(mkey, sizeof(mkey), "__m%d", sid);
+            else snprintf(mkey, sizeof(mkey), "__m%d", fidx);
+            v = vm_dict_get_ci(d, mkey);
+            if (v.kind == GMB_TYPE_NIL) v = vm_dict_get_ci(d, fname);
+            if (v.kind == GMB_TYPE_STRING) {
+                const char* sp = v.v_string.data ? v.v_string.data : "";
+                size_t sl = v.v_string.length;
+                cell = (char*)malloc(sl + 1);
+                if (cell) { if (sl) memcpy(cell, sp, sl); cell[sl] = 0; }
+            } else {
+                char tmp[256];
+                vm_val_csv(v, tmp, (int)sizeof(tmp));
+                cell = (char*)malloc(strlen(tmp) + 1);
+                if (cell) memcpy(cell, tmp, strlen(tmp) + 1);
+            }
+        }
+        if (!cell) break;
+        if (n == cap) {
+            char** nv = (char**)realloc(vals, (size_t)(cap * 2) * sizeof(char*));
+            if (!nv) { free(cell); break; }
+            vals = nv; cap *= 2;
+        }
+        vals[n++] = cell;
+        fidx++;
+    }
+    *out = vals;
+    *outn = n;
+    return 0;
+}
+
 /* Nome campo -> indice (DBF): risolve il nome (troncato/maiuscole, come il C#). */
 int vm_dbf_field_index(const char* fieldsCsv, const char* name)
 {
@@ -5491,7 +5562,14 @@ static void vm_sys_path_default(gmb_vm_t* vm, gmb_task_t* task, int code, int ar
     if (pe.type == 2 && pe.ref) gmb_obj_release(pe.ref);
     /* SET DEFAULT = 143, SET PATH = 144 (enum SysCall C#); il vecchio 133 (oggi
      * DBF_COPY_TO) faceva settare il PATH come DEFAULT. */
-    if (code == 144 || code == 133) gmb_path_set_default(pb);
+    if (code == 144 || code == 133)
+    {
+        gmb_path_set_default(pb);
+        /* Anche il MOTORE DBF deve conoscere la DEFAULT dir: risolve i path RELATIVI degli
+         * INDICI (INDEX ON ... TO nome.ntx / USE ... INDEX nome.ntx). Prima restavano nella
+         * CWD del processo, ignorando DBF SET DEFAULT (la gamba VM/C divergenza da C99). */
+        gmb_db_dbf_set_default_path(pb);
+    }
     else gmb_path_set_search(pb);
     push_num_entry(task, 0.0, GMB_BT_NUMBER);
 }
@@ -6548,27 +6626,6 @@ static void vm_sys_scene_load(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
             (void)gmb_scene_load(path);
     }
     gmb_obj_release(a[0].ref);
-}
-/* SCENE LINE [o,] x1, y1, z1, x2, y2, z2 (P8/M-LINE): un segmento 3D con
- * profondita' nell'oggetto corrente o in quello indicato. Clip, DDA e z-buffer
- * stanno nel kernel del runtime C (gmb_3d_line.c): qui si inoltra soltanto. */
-static void vm_sys_scene_line(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
-    (void)vm;
-    gmb_stack_entry_t a[7];
-    int n = argc > 7 ? 7 : argc;
-    vm_pop_args_ordered(task, a, n);
-    if (code == GMB_SC_SCENE_LINE_O)
-    {
-        if (n >= 7)
-            (void)gmb_scene_line_o((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
-                                   vm_world_num(&a[2]), vm_world_num(&a[3]),
-                                   vm_world_num(&a[4]), vm_world_num(&a[5]),
-                                   vm_world_num(&a[6]));
-        return;
-    }
-    if (n >= 6)
-        (void)gmb_scene_line(vm_world_num(&a[0]), vm_world_num(&a[1]), vm_world_num(&a[2]),
-                             vm_world_num(&a[3]), vm_world_num(&a[4]), vm_world_num(&a[5]));
 }
 
 /* ── TEMPO A PASSO FISSO / CLOCK (2026-11-20) ────────────────────────────────────────────
@@ -8245,9 +8302,6 @@ static const vm_sys_row VM_SYS_TBL[] = {
     /* P8/M-MESH: modello da file nell'oggetto corrente o in quello indicato. */
     { GMB_SC_SCENE_LOAD, vm_sys_scene_load },
     { GMB_SC_SCENE_LOAD_OBJ, vm_sys_scene_load },
-    /* P8/M-LINE: segmento 3D nell'oggetto corrente o in quello indicato. */
-    { GMB_SC_SCENE_LINE, vm_sys_scene_line },
-    { GMB_SC_SCENE_LINE_O, vm_sys_scene_line },
     { GMB_SC_CLOCK_PAUSE, vm_sys_clock_pause },
     { GMB_SC_CLOCK_RESUME, vm_sys_clock_resume },
     { GMB_SC_CLOCK_SCALE, vm_sys_clock_scale },
@@ -8653,9 +8707,7 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* SCENE v2 (556..560): stesso trattamento dei verbi 483..532. */
                                 || (code >= GMB_SC_SCENE_CLEAR && code <= GMB_SC_SCENE_OBJLIGHT)
                                 /* SCENE v2 residuo (561..573): stessa finestra a coda. */
-                                || (code >= GMB_SC_SCENE_TEXTURE_SLOT && code <= GMB_SC_SCENE_THING_MOVE)
-                                /* P8/M-LINE (577/578): in coda, oltre la finestra residua. */
-                                || code == GMB_SC_SCENE_LINE || code == GMB_SC_SCENE_LINE_O;
+                                || (code >= GMB_SC_SCENE_TEXTURE_SLOT && code <= GMB_SC_SCENE_THING_MOVE);
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

@@ -9007,28 +9007,34 @@ void gmb_bf_446(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, 
                 const char* retField = (argc >= 1 && args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)args[0].ref)->data : "";
                 const char* searchVal = (argc >= 2 && args[1].type == 2 && args[1].ref && args[1].ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)args[1].ref)->data : "";
                 const char* searchField = (argc >= 3 && args[2].type == 2 && args[2].ref && args[2].ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)args[2].ref)->data : "";
-                /* 256 troncava i campi MEMO (un memo dBASE III di 524 byte arrivava a 255):
-                 * il valore c'e' ma il LOOKUP VM/C lo tagliava. Buffer ampio come il runtime
-                 * (i memo oltre 4096 restano troncati: limite dichiarato). */
-                char luOut[4096];
-                luOut[0] = 0;
+                /* Risultato DINAMICO: un campo MEMO o una stringa lunga non ha tetto. Prima
+                 * 256/4096 troncavano il valore restituito. */
+                char* luOut = NULL;
                 rdd_select_area(args, argc);
                 /* gmb_rdd_locate ritorna 1 = TROVATO (non 0): è così che si posiziona sul
                  * record giusto, poi si legge il campo richiesto. */
                 {
                     /* Il layer DBF (aree aperte con DBF USE) non è visibile a gmb_rdd_locate:
                      * si prova prima il runtime DBF condiviso, poi il layer RDD. */
-                    int _ok = 0;
                     int64_t _lh = gmb_db_current_dbf();
-                    if (_lh > 0 && retField[0] && searchField[0]
-                        && gmb_db_dbf_lookup(_lh, retField, searchVal, searchField, luOut, (int)sizeof(luOut)) == GMB_DB_OK)
-                        _ok = 1;
-                    else if (retField[0] && searchField[0] && gmb_rdd_locate(searchField, searchVal) > 0
-                             && gmb_rdd_get_field_by_name(retField, luOut, (int)sizeof(luOut)) == 0)
-                        _ok = 1;
-                    if (!_ok) luOut[0] = 0;
+                    if (_lh > 0 && retField[0] && searchField[0]) {
+                        luOut = gmb_db_dbf_lookup_alloc(_lh, retField, searchVal, searchField);
+                    } else if (retField[0] && searchField[0] && gmb_rdd_locate(searchField, searchVal) > 0) {
+                        char rddBuf[4096];
+                        rddBuf[0] = 0;
+                        if (gmb_rdd_get_field_by_name(retField, rddBuf, (int)sizeof(rddBuf)) == 0) {
+                            size_t rl = strlen(rddBuf);
+                            luOut = (char*)malloc(rl + 1);
+                            if (luOut) memcpy(luOut, rddBuf, rl + 1);
+                        }
+                    }
+                    if (!luOut) {
+                        luOut = (char*)malloc(1);
+                        if (luOut) luOut[0] = 0;
+                    }
                 }
-                gmb_obj_string_t* lur = gmb_str_cstr(luOut);
+                gmb_obj_string_t* lur = gmb_str_cstr(luOut ? luOut : "");
+                free(luOut);
                 bout->is_num = 0; bout->result_ref = (gmb_obj_t*)lur; bout->result_ref_bt = GMB_BT_STRING;
             }
             else if (func_code == 446)

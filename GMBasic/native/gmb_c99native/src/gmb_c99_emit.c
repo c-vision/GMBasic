@@ -3324,10 +3324,8 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * Condizione allineata a emit_var (prefix "ERR.", strncasecmp). */
         /* `ERR` NUDO: stringa canonica (gmb_err_canonical_str) → TY_STR. Il check sta FUORI
          * dal blocco sotto (che è guardato da "ERR."): dentro era irraggiungibile e PRINT
-         * continuava a emettere gmb_print_double(<stringa>).
-         * Solo se nessuna variabile dichiarata ha quel nome: `DIM err AS INTEGER` vince
-         * (altrimenti PRINT classificava la variabile come stringa e il C non compilava). */
-        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) return TY_STR;
+         * continuava a emettere gmb_print_double(<stringa>). */
+        if (e->var && strcasecmp(e->var, "ERR") == 0) return TY_STR;
         if (e->var && ((e->ns && e->ns_tk == GMB_TOK_Err) || strncasecmp(e->var, "ERR.", 4) == 0)) {
             /* Description, StackTrace e SourceLineText sono STRINGHE; Number/LineNumber numerici. */
             if (gmb_member_tok(e->var + 4) == GMB_TOK_Description) return TY_STR;
@@ -4714,7 +4712,7 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                  * double* e `a(0) = CTOD(...)` perdeva il tag data (`a(0) IS DATE` = 0,
                  * `IS INTEGER` = -1 — probe d9). Parità IL/PCode/VM-C: l'elemento conserva il
                  * KIND del valore che vi è stato scritto. */
-                if (s->dim_type && (strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0)) v->elem_val = 1;
+                if (strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0) v->elem_val = 1;
                 /* DIM con TO (anche su una sola dimensione): servono le compagne __bloK
                  * emesse nella dichiarazione e usate da indicizzazione/LBOUND/FOR EACH. */
                 if (s->dim_to_hi) v->has_blo = 1;
@@ -16452,12 +16450,8 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             if (folded) break;
         }
         /* `ERR` NUDO (PRINT ERR / STR(ERR) / CSTR(ERR)): stringa canonica "ERR <n>: <desc>",
-         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0.
-         * SOLO se non esiste una variabile dichiarata con quel nome: `DIM err AS INTEGER`
-         * la fa vincere (un MiniTest la usa come numero dell'eccezione e stampava la
-         * descrizione al posto di `5`). La precedenza è quella del linguaggio: un nome
-         * dichiarato ombreggia il pseudo-oggetto. */
-        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) {
+         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0. */
+        if (e->var && strcasecmp(e->var, "ERR") == 0) {
             sb_put(&c->out, "gmb_err_canonical_str()");
             break;
         }
@@ -31665,8 +31659,50 @@ void dom_schema_defs_precise(ctx_t* c, const char* typeName, char* out, int cap)
  * valore si sceglie con una catena di confronti nota a compile-time. */
 int emit_append_dict_abi(ctx_t* c, gmb_expr_t* dict, const char* fieldsAbi,
                          const char* writeAbi, const char* handleAbi);   /* definita sotto */
+/* DBF: i valori del record letterale si passano come gmb_val_t a gmb_db_dbf_append_boxed
+ * (nessun CSV, nessun tetto di 16 KB e nessun problema con virgole/apici nei MEMO). I nomi
+ * arrivano dallo schema, il valore si sceglie con la stessa catena di confronti. */
 static int emit_dbf_append_dict(ctx_t* c, gmb_expr_t* dict) {
-    return emit_append_dict_abi(c, dict, "gmb_db_dbf_fields", "gmb_db_dbf_append", "gmb_db_current_dbf");
+    if (!dict || dict->kind != GMB_EXPR_CALL || !dict->var || strcmp(dict->var, "_dict_") != 0
+        || dict->nargs < 2) return 0;
+    sb_put(&c->out, "({ ");
+    sb_printf(&c->out, "int _ap_rc = 0; {\n");
+    ind(c); sb_put(&c->out, "gmb_val_t _db_vals[1024]; int _db_n = 0; char _db_flds[1024]; char _db_fn[64];\n");
+    ind(c); sb_printf(&c->out, "if (gmb_db_dbf_fields(gmb_db_current_dbf(), _db_flds, (int)sizeof(_db_flds)) == 0) {\n");
+    ind(c); sb_put(&c->out, "const char* _db_fp = _db_flds;\n");
+    ind(c); sb_put(&c->out, "while (*_db_fp) {\n");
+    ind(c); sb_put(&c->out, "int _db_fi = 0; gmb_val_t _db_v = gmb_make_val_string(\"\");\n");
+    ind(c); sb_put(&c->out, "while (*_db_fp && *_db_fp != ',' && _db_fi < 63) _db_fn[_db_fi++] = *_db_fp++;\n");
+    ind(c); sb_put(&c->out, "_db_fn[_db_fi] = 0; if (*_db_fp == ',') _db_fp++;\n");
+    for (int k = 0; k + 1 < dict->nargs; k += 2) {
+        gmb_expr_t* key = dict->args[k];
+        gmb_expr_t* val = dict->args[k + 1];
+        const char* keyName = (key && key->kind == GMB_EXPR_STR) ? key->str
+                            : (key && key->kind == GMB_EXPR_VAR) ? key->var : NULL;
+        if (!keyName) continue;
+        ind(c);
+        sb_put(&c->out, "if (strcasecmp(_db_fn, \"");
+        sb_put(&c->out, keyName);
+        sb_put(&c->out, "\") == 0) _db_v = ");
+        if (etype(c, val) == TY_STR) {
+            sb_put(&c->out, "gmb_make_val_string(");
+            emit_str_operand(c, val);
+            sb_put(&c->out, ".data ? ");
+            emit_str_operand(c, val);
+            sb_put(&c->out, ".data : \"\")");
+        } else {
+            sb_put(&c->out, "gmb_make_val_double((gmb_double_t)(");
+            emit_expr(c, val);
+            sb_put(&c->out, "))");
+        }
+        sb_put(&c->out, ";\n");
+    }
+    ind(c); sb_put(&c->out, "if (_db_n < 1024) _db_vals[_db_n++] = _db_v;\n");
+    ind(c); sb_put(&c->out, "}\n");
+    ind(c); sb_put(&c->out, "_ap_rc = (int)gmb_db_dbf_append_boxed(gmb_db_current_dbf(), _db_vals, _db_n);\n");
+    ind(c); sb_put(&c->out, "}\n}\n");
+    ind(c); sb_put(&c->out, "(gmb_double_t)(_ap_rc >= 0 ? 1 : 0); })");
+    return 1;
 }
 /* Stesso blocco, parametrizzato: usato da DBF APPEND RECORD, DBF/ISAM APPENDMANY con record
  * LETTERALE e ISAM APPEND. Ritorna un'espressione `({…})` con il NUMERO di record scritti
@@ -40431,39 +40467,19 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         c->n_resume_points = 0; c->resume_dispatch_uid = 0;
         if (c->src_text && c->src_text[0]) sb_put(&c->out, "    gmb_src_text_register(__gmb_src_text);\n");
         sb_put(&c->out, "    gmb_set_command_args(argc, argv);\n");
-        /* F12 residui: PROJECTFOLDER()/APPPATH() nel profilo wasm. Il runner nativo
-         * entra nella cartella del `.bas` prima di eseguire (test_minitests_c99native,
-         * Executor), quindi lì l'ancora è la CWD; in WASI non c'è un runner che lo fa e
-         * la CWD è il preopen. L'ancora onesta è il file che l'emissione conosce già
-         * (`#line` / g_c99_src_file): lo si registra come entry-point, lo stesso ruolo di
-         * SetEntrySourcePath nella gamba managed. Solo nel profilo core: sul nativo non
-         * cambia nulla (e la CWD resta la fonte, come prima). */
-        if (g_emit_profile && g_c99_src_file[0]) {
-            sb_put(&c->out, "    gmb_path_set_entry(\"");
-            for (const char* p = g_c99_src_file; *p; p++) {
-                if (*p == '"' || *p == '\\') sb_put(&c->out, "\\");
-                sb_putn(&c->out, p, 1);
-            }
-            sb_put(&c->out, "\");\n");
-        }
         /* Boot UI/console SOLO se il programma usa grafica/controls/TUI (Eseguibili-C-Minimali):
          * un programma headless (PRINT/DBF/…) non deve inizializzare SDL/iconsole. */
-        /* F12 passo A: nel profilo `core` (wasm32-wasi) NON esistono il thread main SDL
-         * (`gmb_tui_surface.c`), la console IConsole (`gmb_iconsole.c`) né il registro dei
-         * controlli (`gmb_form.c`): sono tutti fuori perimetro. Emettere le loro chiamate
-         * di boot dà "call to undeclared function" e, al link, l'undefined vero. Il boot
-         * del profilo core è il solo framebuffer (`gmb_gfx_init`, chiamato da SCREEN). */
-        if (!g_emit_profile && (c->uses_ui || c->uses_tui)) {
+        if (c->uses_ui || c->uses_tui) {
             sb_put(&c->out, "    gmb_gfx_present_init_main_thread();\n");
         }
         /* Startup console (Executor.Startup.cs:280-346): sceglie IConsole all'avvio
          * (GMB_CONSOLE 0=%SDL 1=C64 2=ANSI 3=SYSTEM; GMBASIC_HEADLESS=>Headless). */
-        if (!g_emit_profile && (c->uses_ui || c->uses_tui)) sb_put(&c->out, "    gmb_iconsole_boot();\n");
+        if (c->uses_ui || c->uses_tui) sb_put(&c->out, "    gmb_iconsole_boot();\n");
         /* REGISTRO dei controlli: le gambe managed lo scelgono dal MODO SCHERMO
          * (SCREEN acceso → PIXEL/ombra, TEXT → registry TUI). Un eseguibile C senza
          * UI avrebbe `GMB_GFX_SCREEN_ON()` sempre 0: si forza lo stesso criterio
          * così `CONTROL SET/GET` seguono il percorso della gamba di riferimento. */
-        if (!g_emit_profile && (c->uses_tui || c->uses_ui)) {
+        if (c->uses_tui || c->uses_ui) {
             sb_put(&c->out, "    { extern int gmb_gfx_screen_on(void); extern void gmb_form_set_registry_forced(int);\n"
                             "      gmb_form_set_registry_forced(gmb_gfx_screen_on() ? 1 : 0); }\n");
         }
@@ -40477,7 +40493,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         }
         /* Canary tasti TUI (parità col backend C#): GMB_TUI_SCRIPT inietta una sequenza
          * (es. ESC×256 dal gate/CI) che chiude i modali widget headless. */
-        if (!g_emit_profile && c->uses_tui)
+        if (c->uses_tui)
             sb_put(&c->out, "    { const char* _gmb_tui_script = gmb_opt_env(\"GMB_TUI_SCRIPT\");"
                             " if (_gmb_tui_script && *_gmb_tui_script) gmb_tui_inject_keys(_gmb_tui_script); }\n");
         int err_sv = c->n_err_decl;
@@ -40636,14 +40652,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_DOM("#include \"gmb_msg.h\"\n");
     INC_DOM("#include \"gmb_signal.h\"\n");
     INC_DOM("#include \"gmb_connector.h\"\n");
-    /* GRAFICA: header di CLASSE CORE (F12 del piano wasm, passo A). Prima era DOM
-     * (solo profilo nativo) e il C emesso per `--profile core` chiamava
-     * gmb_gfx_screen/pset_f/line_f/canvas_op senza prototipo ("call to undeclared
-     * function"). Il sottosistema gmb_graphics.h e' puro software (framebuffer in
-     * memoria, nessuna API SDL: la presentazione e' un modulo separato), quindi sta
-     * nel perimetro come gmb_db.h/gmb_graph.h. Il profilo runtime sceglie quali
-     * moduli gmb_graphics*.c archiviare (WASM_EXTRA in tools/sh/wasm_probe.sh). */
-    INC_CORE("#include \"gmb_graphics.h\"\n");
+    INC_DOM("#include \"gmb_graphics.h\"\n");
     INC_DOM("#include \"gmb_compress.h\"\n");
     INC_DOM("#include \"gmb_grep.h\"\n");
     INC_DOM("#include \"gmb_moestream.h\"\n");
@@ -40670,8 +40679,13 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
     INC_CORE("#include \"gmb_context.h\"\n#include \"gmb_observation.h\"\n#include \"gmb_worker.h\"\n");
     /* TRAY (2026-10-02): header dichiarativo (sempre incluso; il flag non era propagato). */
     INC_DOM("#include \"gmb_tray.h\"\n");
-    /* Motore 3D (P2): dichiarazioni della facciata `gmb_world_*` (gmb_3d_cmd.c). */
-    INC_DOM("#include \"gmb_3d.h\"\n");
+    /* Motore 3D (P2): dichiarazioni della facciata `gmb_world_*` (gmb_3d_cmd.c).
+     * CORE, non DOM (F12 passo C, 2026-12-06): il profilo wasm/corpus chiama la stessa
+     * facciata (`SCENE VIEW/OBJECT/QUAD/RENDER`, `gmb_scene_checked`), ma l'header era
+     * emesso solo sul ramo nativo → "call to undeclared function gmb_scene_view"
+     * (stessa classe del fix di `llmmodelio_model.h` qui sopra). Ha include-guard e
+     * include solo <stdint.h>: emetterlo sempre e' innocuo. */
+    INC_CORE("#include \"gmb_3d.h\"\n");
     /* Tempo a passo fisso (2026-11-20): facciata gmb_clock_frame_dt/alpha/fps/scale/pause/set_*
      * chiamata dall'emissione del dominio CLOCK (gmb_c99_emit_clock.c). */
     INC_CORE("#include \"gmb_clock.h\"\n");
