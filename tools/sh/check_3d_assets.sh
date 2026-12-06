@@ -19,7 +19,8 @@
 #   3. MUTAZIONE   5 documenti volutamente rotti (versione, kind, soffitto<=pavimento, `to`
 #              fuori range, indice texture fuori range) DEVONO essere rifiutati. Se il loader ne
 #              accettasse uno, il gate è vuoto e il gate FALLISCE: è la prova che non è finto.
-#   4. RIFERIMENTI  ogni `WORLD LOAD "x"` e `TEXTURE "x.png"` nei programmi 3D (shared/samples/3d,
+#   4. RIFERIMENTI  ogni `WORLD LOAD "x"`, `TEXTURE "x.png"` e la forma a slot
+#              `SCENE TEXTURE n, "x.png"` nei programmi 3D (shared/samples/3d,
 #              shared/minitests/3d, Samples3D) deve puntare a un file che esiste davvero
 #              (relativo alla cartella del programma, come a runtime).
 #   5. ORFANI  un `.gmbscene` sectors che nessun programma carica è un WARN (un asset può servire
@@ -183,8 +184,10 @@ for m in "$WORK"/mut/*.gmbscene; do
 done
 
 # ── 4. RIFERIMENTI degli asset citati dai programmi ────────────────────────────────────────
-# Due forme sole, entrambe relative alla cartella del programma (come a runtime):
-#   WORLD LOAD "worlds/demo.gmbscene"     TEXTURE "FoliageAlpha.png" / SCENE TEXTURE "…"
+# Tre forme, tutte relative alla cartella del programma (come a runtime):
+#   WORLD LOAD "worlds/demo.gmbscene"     TEXTURE "FoliageAlpha.png"
+#   SCENE TEXTURE 2, "sky.png"            slot 1..8; la variante numerica `SCENE TEXTURE 1, 4`
+#                                         è una scacchiera procedurale e non cita file
 PROGRAMS=()
 while IFS= read -r f; do [ -n "$f" ] && PROGRAMS+=("$f"); done < <(
   find "$REPO/shared/samples/3d" "$REPO/shared/minitests/3d" "$REPO/Samples3D" \
@@ -199,7 +202,10 @@ for p in "${PROGRAMS[@]}"; do
   sed "s/'.*$//" "$p" > "$code"
   # Un caso NEGATIVO può citare di proposito un file che non esiste: la riga
   # `' ASSET-REFS: allow-missing <nome>…` lo dichiara e il gate lo salta (non lo indovina).
-  ALLOW="$(sed -n 's/.*ASSET-REFS:[[:space:]]*allow-missing[[:space:]]*//p' "$p" | tr ' ' '\n' | sed '/^$/d')"
+  # L'elenco accetta sia gli spazi sia le virgole (`sky-sunset.png, terrain-grass.png`) e i
+  # nomi si confrontano interi con `grep -qxF`: senza togliere la virgola il nome che la
+  # precede (`sky-sunset.png,`) non combacerebbe e diventerebbe un ref obbligatorio.
+  ALLOW="$(sed -n 's/.*ASSET-REFS:[[:space:]]*allow-missing[[:space:]]*//p' "$p" | tr ' ,' '\n' | sed '/^$/d')"
   allowed() { printf '%s\n' "$ALLOW" | grep -qxF "$1"; }
   # WORLD LOAD "<file>"
   while IFS= read -r ref; do
@@ -214,7 +220,8 @@ for p in "${PROGRAMS[@]}"; do
          fi ;;
     esac
   done < <(sed -n 's/.*WORLD[[:space:]][[:space:]]*LOAD[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code" | sort -u)
-  # TEXTURE "<file>" (solo immagini: le texture procedurali sono numeri)
+  # TEXTURE "<file>" e SCENE TEXTURE n, "<file>" (solo immagini: la forma a slot con un
+  # numero al posto della stringa, `SCENE TEXTURE 1, 4`, è una texture procedurale).
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
     if allowed "$(basename "$ref")"; then
@@ -227,7 +234,9 @@ for p in "${PROGRAMS[@]}"; do
     else
       fail "tex $relp → $ref: immagine assente (attesa in $pdir)"
     fi
-  done < <(sed -n 's/.*TEXTURE[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code" | grep -E '\.(png|PNG|jpg|JPG|bmp|BMP)$' | sort -u)
+  done < <({ sed -n 's/.*TEXTURE[[:space:]][[:space:]]*"\([^"]*\)".*/\1/p' "$code"
+            sed -n 's/.*TEXTURE[[:space:]][[:space:]]*[0-9][0-9]*[[:space:]]*,[[:space:]]*"\([^"]*\)".*/\1/p' "$code"; } \
+           | grep -E '\.(png|PNG|jpg|JPG|bmp|BMP)$' | sort -u)
   # SCENE LOAD "<file>" [, o] (P8/M-MESH: OBJ, gmbscene mesh, GLB)
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
