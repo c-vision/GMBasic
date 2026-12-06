@@ -21,6 +21,16 @@
 extern "C" {
 #endif
 
+/* WASI preview1 (wasi-libc) non fornisce mkstemp/mkdtemp/flock.
+ * - mkstemp/mkdtemp: implementati in src/common/gmb_db_port_wasm.c (O_EXCL/mkdir + retry).
+ * - flock: WASI non ha lock advisory cross-process e l'istanza wasm e' unica: no-op
+ *   DICHIARATO (documentato nella guida wasm), non uno stub silenzioso. */
+#if defined(__wasm32__)
+char  *mkdtemp(char *tmpl);
+int    mkstemp(char *tmpl);
+int    flock(int fd, int op);
+#endif
+
 /* C# LockTimeoutException / DeadlockException / ArgumentException → codici. */
 #define GMB_DB_OK            0
 #define GMB_DB_ERR          -1

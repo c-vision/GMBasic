@@ -36,6 +36,7 @@ shared/minitests/datetime/bare_values.bas
 shared/minitests/datetime/cdow_cmonth.bas
 shared/minitests/datetime/components_zero_arg.bas
 shared/minitests/datetime/ctod.bas
+shared/minitests/dbf/dbf_append_blank.bas
 shared/minitests/exceptions/custom_typed_catch.bas
 shared/minitests/exceptions/finally_semantics.bas
 shared/minitests/exceptions/resume_next_statement.bas

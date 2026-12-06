@@ -265,7 +265,9 @@ cmd_runtime_lib() {
     EXCL="$(printf '%s' "$EXCL" | sed -E 's/\|?gmb_regex_extra//g')"
   fi
   if [ "$TP_HAS_SQLITE" = 1 ]; then
-    EXCL="$(printf '%s' "$EXCL" | sed -E 's/\|?gmb_sql//g; s/\|gmb_memory\\.c//g; s/\|gmb_orchestration\\.c//g; s/\|gmb_vectordb\\.c//g')"
+    # `gmb_rdd` entra con sqlite3: e' il cell-store che il C emesso usa come fallback di
+    # RECNO/LASTREC (DBF su wasm). Il suo unico bisogno esterno e' `sqlite3.h`.
+    EXCL="$(printf '%s' "$EXCL" | sed -E 's/\|?gmb_sql//g; s/\|?gmb_rdd//g; s/\|gmb_memory\\.c//g; s/\|gmb_orchestration\\.c//g; s/\|gmb_vectordb\\.c//g')"
   fi
   # Le rimozioni lasciano un `|` di testa: `^(|a|b)` e' un'alternativa VUOTA e il grep la
   # rifiuta ("empty (sub)expression"), quindi il filtro non escluderebbe piu' nulla.

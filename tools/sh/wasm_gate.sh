@@ -10,7 +10,7 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       107 campioni fissi (`wasm_gate_samples.txt`: 106 MiniTest + 1 sample GPM)
+#   wasm       108 campioni fissi (`wasm_gate_samples.txt`: 107 MiniTest + 1 sample GPM)
 #              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
 #              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
 #              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
@@ -19,8 +19,11 @@
 #              copre le 8 funzioni BRAINS + i comandi legacy, il secondo il contratto ABI
 #              degli adattatori `ofx_brains_*` (e ha scoperto che su wasm `access("")`
 #              ritorna 0, corretto nella guardia condivisa del motore grafo).
+#              Nello stesso giorno entra `dbf/dbf_append_blank`: il motore DB (gmb_db_c)
+#              si compila per wasm e si linka come archivio SUO (`[3b/5]` di
+#              wasm_test_boot.sh), quindi DBF non e' piu' «linkabile, non verificato».
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 107 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 108 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO

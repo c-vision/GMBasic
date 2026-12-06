@@ -168,6 +168,45 @@ fi
 [ -f "$WD/rt/libgmb_runtime_wasm.a" ] || { echo "runtime wasm non compilato (vedi $WD/rt.log)" >&2; exit 3; }
 echo "[3/5] runtime wasm ok$( [ -f "$WD/rt/libgmb_llm_wasm.a" ] && echo " + LLM (model compiler)" )"
 
+# ── 3b) motore DB (DBF/ISAM/LEDGER/SPEED) per wasm ──────────────────────────────────────────
+# `gmb_db_c` NON e' nel runtime (`gmb_runtime_c` non lo include: il confine e' del target
+# CMake `gmb_db`), quindi il suo archivio si costruisce qui, SOLO per i programmi che
+# chiamano davvero `gmb_db_*`: la stragrande maggioranza dei campioni non lo usa e pagherebbe
+# ~130 oggetti per nulla.
+# Dipendenze dichiarate:
+#   - sqlite3 wasm (cache F8): `gmb_rdd` e' il ponte cell-store di RECNO/LASTREC e il motore
+#     ISAM lo usa; senza, il link fallirebbe con l'undefined vero (non c'e' uno stub);
+#   - il compat WASI in `src/common/gmb_db_port_wasm.c`: mkstemp/mkdtemp (O_EXCL/mkdir+retry)
+#     e flock no-op. quei simboli NON esistono in wasi-libc preview1.
+# I 5 sorgenti fuori perimetro (`siginfo_t`, `F_SETLKW`, `socket` TCP di Replication) restano
+# esclusi e dichiarati: un programma che ne ha bisogno non e' un programma testuale portabile.
+DBLIB=""
+if grep -q 'gmb_db_' "$WD/$BASE.c" 2>/dev/null; then
+  if [ "$TP_HAS_SQLITE" != 1 ]; then
+    echo "[3b/5] DB: il programma usa gmb_db_* ma sqlite3 wasm non e' nella cache" >&2
+    echo "        rimedio: tools/sh/libs_wasm_thirdparty.sh build" >&2
+    exit 3
+  fi
+  DBSRC="$ROOT/GMBasic/native/gmb_db_c"
+  DB_EXCL='/Locks/CrossProcessLockManager\.c$|/isam/FileHandle\.c$|/Replication/ReplicationTcp(Receiver|Shipper|Protocol)\.c$'
+  DBOBJ="$WD/db/obj"; mkdir -p "$DBOBJ"
+  dbinc=(-I "$DBSRC/include" -I "$DBSRC/src/common" -I "$ROOT/GMBasic/native/gmb_runtime_c/include"
+         -I "$ROOT/GMBasic/native/gmb_runtime_c/src" -I "$ROOT/shared/include"
+         ${TP_INC[@]+"${TP_INC[@]}"})
+  nskip=0
+  while IFS= read -r _f; do
+    printf '%s' "$_f" | grep -qE "$DB_EXCL" && { nskip=$((nskip+1)); continue; }
+    _bn="$(printf '%s' "${_f#"$DBSRC/src/"}" | tr '/' '_')"; _o="$DBOBJ/${_bn%.c}.o"
+    [ -f "$_o" ] && continue
+    "$ZIG" cc "${WASM_CC[@]}" ${TP_CFLAGS[@]+"${TP_CFLAGS[@]}"} "${dbinc[@]}" -c "$_f" -o "$_o" 2> "$WD/db/err.txt" \
+      || { echo "[3b/5] DB COMPILE FALLITO: ${_f#"$ROOT/"}" >&2; grep -m3 'error:' "$WD/db/err.txt" >&2; exit 3; }
+  done < <(find "$DBSRC/src" -name '*.c' | sort)
+  DBLIB="$WD/db/libgmb_db_wasm.a"
+  rm -f "$DBLIB"
+  "$ZIG" ar rcs "$DBLIB" "$DBOBJ"/*.o
+  echo "[3b/5] motore DB wasm: $(find "$DBOBJ" -name '*.o' | wc -l | tr -d ' ') oggetti ($nskip sorgenti fuori perimetro), $(basename "$DBLIB")"
+fi
+
 # Famiglie da archiviare = base storica UNIONE famiglie realmente aperte dal C emesso (`FAM`).
 # La base resta perché alcuni simboli si risolvono fra lib imparentate; `FAM` è indispensabile
 # perché il programma può aprire famiglie fuori dalla lista (es. `opt/mt41_brent`: gmbopt, gmbor,
@@ -266,7 +305,7 @@ for d in "$ROOT"/shared/libs/*/include "$ROOT"/shared/libs/*/src; do [ -d "$d" ]
 LL="${LLMENV:-$ROOT/../LLMEnv}"
 [ -d "$LL" ] && INC+=(-I "$LL/LLMCodec/include" -I "$LL/LLMEngine/include" -I "$LL/LLMEngine/plugin")
 
-"$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" "$MERGE" \
+"$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" $DBLIB "$MERGE" \
   ${TP_LIB[@]+"${TP_LIB[@]}"} \
   -o "$WD/prog.wasm" 2> "$WD/link.err" || { echo "LINK FALLITO:" >&2; grep -m5 -E "error" "$WD/link.err" >&2; exit 4; }
 # `wasm-ld` NON fallisce sui mismatch di firma: crea uno stub che trap a runtime. Qui il link

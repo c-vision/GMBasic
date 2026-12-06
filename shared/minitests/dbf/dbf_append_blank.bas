@@ -1,5 +1,6 @@
 ' MiniTest DBF: posizione e LASTREC dopo APPEND BLANK / DELETE / RECALL.
 ' EXPECT: r0= 2 / 2|r1= 3 / 3|r2= 4 / 4 /del= 0|r3= 1 /del=-1|r4= 0|r5= 4 / 4
+' WASM PREOPEN: /tmp=/tmp
 IMPORT DBF
 IMPORT IO
 
