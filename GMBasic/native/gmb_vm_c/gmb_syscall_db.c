@@ -141,8 +141,7 @@ double d;
 
 static int gmb_sys_GMB_SYS_ISAM_APPEND(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-char fields[1024];
-char csv[16384];
+char fields[4096];
 gmb_stack_entry_t e;
 gmb_stack_entry_t a;
 gmb_obj_t* src;
@@ -150,14 +149,16 @@ int rc;
         e = gmb_task_pop(task); src = e.ref;
         a = gmb_task_pop(task);
         {
+            char* csv = NULL;
             int fok = gmb_db_isam_fields(gmb_db_current_isam(), fields, (int)sizeof(fields));
-            int dok = vm_dict_to_csv(vm, src, fields, csv, (int)sizeof(csv));
-            if (fok == 0 && dok == 0) {
+            int dok = vm_dict_to_csv_dyn(vm, src, fields, &csv);
+            if (fok == 0 && dok == 0 && csv) {
                 rc = gmb_db_isam_insert(gmb_db_current_isam(), csv);
                 push_num_entry(task, rc == 0 ? 12345.0 : 0.0, GMB_BT_NUMBER);
             } else {
                 push_num_entry(task, 0.0, GMB_BT_NUMBER);
             }
+            free(csv);
         }
         gmb_obj_release(e.ref); gmb_obj_release(a.ref);
         return 0;
@@ -167,8 +168,7 @@ int rc;
 }
 static int gmb_sys_GMB_SYS_ISAM_PUT(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-char fields[1024];
-char csv[16384];
+char fields[4096];
 gmb_stack_entry_t e;
 gmb_stack_entry_t a;
 gmb_obj_t* src;
@@ -176,14 +176,16 @@ int rc;
         e = gmb_task_pop(task); src = e.ref;
         a = gmb_task_pop(task);
         {
+            char* csv = NULL;
             int fok = gmb_db_isam_fields(gmb_db_current_isam(), fields, (int)sizeof(fields));
-            int dok = vm_dict_to_csv(vm, src, fields, csv, (int)sizeof(csv));
-            if (fok == 0 && dok == 0) {
+            int dok = vm_dict_to_csv_dyn(vm, src, fields, &csv);
+            if (fok == 0 && dok == 0 && csv) {
                 rc = gmb_db_isam_put(gmb_db_current_isam(), csv);
                 push_num_entry(task, rc == 0 ? 12345.0 : 0.0, GMB_BT_NUMBER);
             } else {
                 push_num_entry(task, 0.0, GMB_BT_NUMBER);
             }
+            free(csv);
         }
         gmb_obj_release(e.ref); gmb_obj_release(a.ref);
         return 0;
@@ -249,25 +251,26 @@ static int gmb_sys_GMB_SYS_ISAM_APPENDMANY(gmb_vm_t* vm, gmb_task_t* task, int c
             char* big = NULL;
             size_t cap = 0, len = 0;
             size_t nrec = 0;
-            char csv[16384];
             for (size_t k = 0; k < sv->list->count; k++) {
                 gmb_val_t item = sv->list->items[k];
+                char* csv = NULL;
                 size_t cl;
                 if (!(item.kind == GMB_TYPE_OBJECT && item.v_ptr)) continue;
-                if (vm_dict_to_csv(vm, (gmb_obj_t*)item.v_ptr, fields, csv, (int)sizeof(csv)) != 0) continue;
+                if (vm_dict_to_csv_dyn(vm, (gmb_obj_t*)item.v_ptr, fields, &csv) != 0 || !csv) continue;
                 cl = strlen(csv);
                 if (len + cl + 2 > cap) {
                     size_t ncap = cap ? cap : 16384;
                     char* nb;
                     while (ncap < len + cl + 2) ncap *= 2;
                     nb = (char*)realloc(big, ncap);
-                    if (!nb) { free(big); big = NULL; len = 0; break; }
+                    if (!nb) { free(big); big = NULL; len = 0; free(csv); break; }
                     big = nb; cap = ncap;
                 }
                 memcpy(big + len, csv, cl);
                 len += cl;
                 big[len++] = '\n';
                 nrec++;
+                free(csv);
             }
             if (big) {
                 big[len] = 0;

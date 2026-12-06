@@ -39,6 +39,7 @@ typedef struct {
     unsigned char flags;  /* VFP field flags (byte 18 del descrittore) */
     unsigned char nullable;
     int null_bit;         /* posizione nel bitmap _NullFlags (-1 = non nullable) */
+    int varlen_bit;       /* V/Q: bit "varlength" nel bitmap (-1 = non V/Q) */
     unsigned int autoinc_next;
     unsigned char autoinc_step;
     int engine_index;     /* indice del descrittore nel DbfFile (per autoinc) */

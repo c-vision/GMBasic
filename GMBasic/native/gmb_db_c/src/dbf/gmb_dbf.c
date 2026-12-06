@@ -58,7 +58,7 @@ static void dbf_cache_meta(gmb_handle_t* hh)
     DbfEngine* e = hh->u.dbf.engine;
     const DbfHeader* hdr;
     const DbfField* fields;
-    int n = 0, i, visible = 0, nullable = 0;
+    int n = 0, i, visible = 0, nullable = 0, vbit = 0;
     unsigned int off = 0;
     if (!e) return;
     hdr = DbfEngine_GetHeader(e);
@@ -93,8 +93,13 @@ static void dbf_cache_meta(gmb_handle_t* hh)
             f->flags = fields[i].Flags;
             f->nullable = (fields[i].Flags & DBF_FIELD_FLAG_NULLABLE) ? 1 : 0;
             f->null_bit = -1;
+            f->varlen_bit = -1;
+            /* VFP: i bit "varlength" di V/Q precedono i bit NULL, nell'ordine fisico.
+             * Per un V/Q nullable il bit NULL segue il suo bit varlength. */
+            if (f->type == 'V' || f->type == 'Q') f->varlen_bit = vbit++;
             if (f->nullable) {
-                f->null_bit = nullable++;
+                f->null_bit = vbit++;
+                nullable++;
                 hh->u.dbf.nullable_count++;
             }
             f->autoinc_next = fields[i].AutoIncrementNext;
@@ -432,14 +437,19 @@ static int dbf_field_null_bit(gmb_handle_t* hh, int idx)
     return hh->u.dbf.fields[idx].nullable ? hh->u.dbf.fields[idx].null_bit : -1;
 }
 
-static int dbf_record_field_is_null(gmb_handle_t* hh, const uint8_t* rec, int idx)
+/* Bit `bit` del bitmap _NullFlags nel record GREZZO (include il delete flag a [0]). */
+static int dbf_record_bit(gmb_handle_t* hh, const uint8_t* rec, int bit)
 {
-    int bit = dbf_field_null_bit(hh, idx);
     int off;
     if (bit < 0 || !hh->u.dbf.null_flags_present) return 0;
     off = 1 + hh->u.dbf.null_flags_offset + bit / 8;
     if (off < 0 || off >= (int)hh->u.dbf.rec_len) return 0;
     return (rec[off] >> (bit % 8)) & 1;
+}
+
+static int dbf_record_field_is_null(gmb_handle_t* hh, const uint8_t* rec, int idx)
+{
+    return dbf_record_bit(hh, rec, dbf_field_null_bit(hh, idx));
 }
 
 /* `rec` include il byte di delete (record grezzo letto da DbfFile). */
@@ -455,15 +465,20 @@ static void dbf_record_set_null(gmb_handle_t* hh, uint8_t* rec, int idx, int isN
 }
 
 /* `payload` NON include il byte di delete (buffer di APPEND): offset diretto. */
-static void dbf_payload_set_null(gmb_handle_t* hh, uint8_t* payload, int idx, int isNull)
+/* Bit nel PAYLOAD (senza delete flag). */
+static void dbf_payload_set_bit(gmb_handle_t* hh, uint8_t* payload, int bit, int on)
 {
-    int bit = dbf_field_null_bit(hh, idx);
     int off;
     if (bit < 0 || !hh->u.dbf.null_flags_present) return;
     off = hh->u.dbf.null_flags_offset + bit / 8;
     if (off < 0 || off >= (int)hh->u.dbf.rec_len - 1) return;
-    if (isNull) payload[off] |= (uint8_t)(1u << (bit % 8));
+    if (on) payload[off] |= (uint8_t)(1u << (bit % 8));
     else payload[off] &= (uint8_t)~(1u << (bit % 8));
+}
+
+static void dbf_payload_set_null(gmb_handle_t* hh, uint8_t* payload, int idx, int isNull)
+{
+    dbf_payload_set_bit(hh, payload, dbf_field_null_bit(hh, idx), isNull);
 }
 
 /* Testo COMPLETO del campo i-esimo su HEAP (niente tetto 4096 sul record ne' 255 sul
@@ -499,6 +514,25 @@ static char* dbf_field_text_alloc(gmb_handle_t* hh, int idx)
         out[0] = 0;
         free(rec);
         return out;
+    }
+    /* VFP Varchar/Varbinary (0x32/0x42): se il bit "varlength" e' 1, l'ultimo byte del
+     * campo e' la lunghezza effettiva; se e' 0 l'intero campo e' dato (nessun byte di
+     * lunghezza). Si legge ESATTAMENTE la lunghezza effettiva. */
+    if ((f->type == 'V' || f->type == 'Q') && f->varlen_bit >= 0) {
+        int eff = (int)f->length;
+        if (dbf_record_bit(hh, rec, f->varlen_bit)) {
+            int last = rec[1 + f->offset + f->length - 1];
+            if (last < 0) last = 0;
+            if (last > (int)f->length - 1) last = (int)f->length - 1;
+            eff = last;
+            out = (char*)malloc((size_t)eff + 1);
+            if (!out) { free(rec); return NULL; }
+            if (eff > 0) memcpy(out, rec + 1 + f->offset, (size_t)eff);
+            out[eff] = 0;
+            while (eff > 0 && out[eff - 1] == 0) out[--eff] = 0;
+            free(rec);
+            return out;
+        }
     }
     memo = DbfEngine_get_MemoFile(hh->u.dbf.engine);
     if ((f->type == 'M' || f->type == 'G') && memo && !MemoFile_IsNull(memo)) {
@@ -695,6 +729,28 @@ static void dbf_free_cells(char** cells, int n)
     free(cells);
 }
 
+/* V/Q (VFP 0x32/0x42): valore + byte di lunghezza nell'ultimo byte quando c'e' spazio.
+ * Con valore >= lunghezza del campo il bit varlength resta 0 e il campo e' pieno. */
+static void dbf_write_varlen(gmb_handle_t* hh, unsigned char* payload, int idx, const char* value)
+{
+    gmb_dbf_field_t* f = &hh->u.dbf.fields[idx];
+    int len = (int)f->length;
+    int vlen = value ? (int)strlen(value) : 0;
+    unsigned char* dest = payload + f->offset;
+    int pad = (f->type == 'V') ? ' ' : 0;
+    if (len <= 0) return;
+    if (vlen >= len) {
+        memset(dest, pad, (size_t)len);
+        if (value) memcpy(dest, value, (size_t)len);
+        dbf_payload_set_bit(hh, payload, f->varlen_bit, 0);
+        return;
+    }
+    memset(dest, pad, (size_t)(len - 1));
+    if (vlen > 0) memcpy(dest, value, (size_t)vlen);
+    dest[len - 1] = (unsigned char)vlen;
+    dbf_payload_set_bit(hh, payload, f->varlen_bit, 1);
+}
+
 /* Riempe `rec` (payload) dai VALORI TESTUALI nell'ORDINE dello schema. Unico punto di
  * scrittura per APPEND/APPEND MANY, sia da array che da CSV. `nulls[i] != 0` scrive il
  * campo come NULL VFP (bit nel bitmap _NullFlags); con nulls == NULL nessun NULL. */
@@ -717,6 +773,14 @@ static int dbf_build_record_texts(gmb_handle_t* hh, const char* const* vals, con
                                       (int)hh->u.dbf.fields[i].length, &df,
                                       DbfEngine_get_MemoFile(hh->u.dbf.engine));
             dbf_payload_set_null(hh, rec, i, 1);
+            if ((hh->u.dbf.fields[i].type == 'V' || hh->u.dbf.fields[i].type == 'Q')
+                && hh->u.dbf.fields[i].varlen_bit >= 0 && hh->u.dbf.fields[i].length > 0) {
+                rec[hh->u.dbf.fields[i].offset + hh->u.dbf.fields[i].length - 1] = 0;
+                dbf_payload_set_bit(hh, rec, hh->u.dbf.fields[i].varlen_bit, 1);
+            }
+        } else if ((hh->u.dbf.fields[i].type == 'V' || hh->u.dbf.fields[i].type == 'Q')
+                   && hh->u.dbf.fields[i].varlen_bit >= 0) {
+            dbf_write_varlen(hh, rec, i, (vals && i < nv) ? vals[i] : NULL);
         } else {
             dbf_write_field_bytes(rec + hh->u.dbf.fields[i].offset, &hh->u.dbf.fields[i],
                                   (vals && i < nv && vals[i]) ? vals[i] : "",

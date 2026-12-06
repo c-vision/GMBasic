@@ -538,9 +538,11 @@
 
 int DbfVersionExtensions_SupportsMemoFields(DbfVersion version)
 {
-    /* ponytail: VFP 0x30 tables use .fpt sidecars like 0xF5 — both need memo I/O */
+    /* VFP 0x30/0x31/0x32/0x42/0xF5 usano il sidecar .fpt (anche Blob/General). */
     return version == DbfVersion_DBase3PlusWithMemo || version == DbfVersion_DBase4WithMemo
-        || version == DbfVersion_VisualFoxPro || version == DbfVersion_VisualFoxProWithMemo;
+        || version == DbfVersion_VisualFoxPro || version == DbfVersion_VisualFoxProAutoIncrement
+        || version == DbfVersion_VisualFoxProWithMemo
+        || version == DbfVersion_VisualFoxProVarchar || version == DbfVersion_VisualFoxProVarcharAlt;
 }
 
 int DbfHeader_Read(FILE* reader, DbfHeader* out)

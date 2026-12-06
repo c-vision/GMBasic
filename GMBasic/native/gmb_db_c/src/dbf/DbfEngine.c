@@ -4571,21 +4571,90 @@ static int eng_null_flags_index(const DbfField* fields, int n)
     return -1;
 }
 
-/* Bit del campo nel bitmap _NullFlags. Ordine fisico dei campi nullable; i campi
- * Varchar/Varbinary consumano prima il bit "varlength" (documentato VFP). -1 = non nullo. */
-static int eng_null_bit_for(const DbfField* fields, int n, int fieldIndex)
+/* Bit del campo nel bitmap _NullFlags. Ordine fisico: per ogni campo V/Q il bit
+ * "varlength" viene PRIMA dell'eventuale bit NULL; gli altri nullable consumano un bit.
+ * `vbit` = bit varlength (-1 se non V/Q), `nbit` = bit NULL (-1 se non nullable). */
+static void eng_field_bits(const DbfField* fields, int n, int fieldIndex, int* vbit, int* nbit)
 {
     int i, bit = 0;
-    for (i = 0; i < n && i <= fieldIndex; i++) {
+    if (vbit) *vbit = -1;
+    if (nbit) *nbit = -1;
+    for (i = 0; i < n; i++) {
+        int isVQ, isNull;
         if (eng_is_system_field(&fields[i])) continue;
-        if (i == fieldIndex) {
-            if (!(fields[i].Flags & DBF_FIELD_FLAG_NULLABLE)) return -1;
-            return bit;
+        isVQ = (fields[i].Type == 'V' || fields[i].Type == 'Q');
+        isNull = (fields[i].Flags & DBF_FIELD_FLAG_NULLABLE) ? 1 : 0;
+        if (isVQ) {
+            if (i == fieldIndex && vbit) *vbit = bit;
+            bit++;
         }
-        if (fields[i].Type == 'V' || fields[i].Type == 'Q') bit++;
-        if (fields[i].Flags & DBF_FIELD_FLAG_NULLABLE) bit++;
+        if (isNull) {
+            if (i == fieldIndex && nbit) *nbit = bit;
+            bit++;
+        }
+        if (i == fieldIndex) break;
     }
-    return -1;
+}
+
+static int eng_null_bit_for(const DbfField* fields, int n, int fieldIndex)
+{
+    int nbit = -1;
+    eng_field_bits(fields, n, fieldIndex, NULL, &nbit);
+    return nbit;
+}
+
+static int eng_varlen_bit_for(const DbfField* fields, int n, int fieldIndex)
+{
+    int vbit = -1;
+    eng_field_bits(fields, n, fieldIndex, &vbit, NULL);
+    return vbit;
+}
+
+/* Bit nel PAYLOAD (senza delete flag). */
+static int eng_payload_get_bit(const DbfField* fields, int n, const uint8_t* payload,
+                               int payloadLen, int bit)
+{
+    int nf = eng_null_flags_index(fields, n);
+    int off;
+    if (nf < 0 || bit < 0) return 0;
+    off = eng_field_offset(fields, n, nf) + bit / 8;
+    if (off < 0 || off >= payloadLen) return 0;
+    return (payload[off] >> (bit % 8)) & 1;
+}
+
+static void eng_payload_set_bit(const DbfField* fields, int n, uint8_t* payload,
+                                int payloadLen, int bit, int on)
+{
+    int nf = eng_null_flags_index(fields, n);
+    int off;
+    if (nf < 0 || bit < 0) return;
+    off = eng_field_offset(fields, n, nf) + bit / 8;
+    if (off < 0 || off >= payloadLen) return;
+    if (on) payload[off] |= (uint8_t)(1u << (bit % 8));
+    else payload[off] &= (uint8_t)~(1u << (bit % 8));
+}
+
+/* V/Q: scrittura con byte di lunghezza (se c'e' spazio) e bit varlength. */
+static void eng_write_varlen(const DbfField* fields, int n, uint8_t* payload, int payloadLen,
+                             int fieldIndex, const char* value)
+{
+    const DbfField* f = &fields[fieldIndex];
+    int len = (int)f->Length;
+    int vlen = value ? (int)strlen(value) : 0;
+    uint8_t* dest = payload + eng_field_offset(fields, n, fieldIndex);
+    int pad = (f->Type == 'V') ? ' ' : 0;
+    int vb = eng_varlen_bit_for(fields, n, fieldIndex);
+    if (len <= 0) return;
+    if (vlen >= len) {
+        memset(dest, pad, (size_t)len);
+        if (value) memcpy(dest, value, (size_t)len);
+        eng_payload_set_bit(fields, n, payload, payloadLen, vb, 0);
+        return;
+    }
+    memset(dest, pad, (size_t)(len - 1));
+    if (vlen > 0) memcpy(dest, value, (size_t)vlen);
+    dest[len - 1] = (uint8_t)vlen;
+    eng_payload_set_bit(fields, n, payload, payloadLen, vb, 1);
 }
 
 static int eng_payload_is_null(const DbfField* fields, int n, const uint8_t* payload,
@@ -4725,7 +4794,10 @@ int DbfEngine_ReplaceField(DbfEngine* self, int fieldIndex, const char* value)
         free(payload);
         return GMB_DB_ERR;
     }
-    DbfFieldWriter_Write(payload + off, fields[fieldIndex].Length, &fields[fieldIndex], value, self->memoFile);
+    if (fields[fieldIndex].Type == 'V' || fields[fieldIndex].Type == 'Q')
+        eng_write_varlen(fields, nFields, payload, payloadLen, fieldIndex, value);
+    else
+        DbfFieldWriter_Write(payload + off, fields[fieldIndex].Length, &fields[fieldIndex], value, self->memoFile);
     /* Un valore esplicito rende il campo NON nullo (VFP: la scrittura azzera il bit). */
     eng_payload_set_null(fields, nFields, payload, payloadLen, fieldIndex, 0);
     rc = DbfEngine_PutCurrentRecord(self, payload, payloadLen);
@@ -4768,6 +4840,19 @@ int DbfEngine_GetFieldText(DbfEngine* self, int fieldIndex, char* out, int cap)
         free(payload);
         return GMB_DB_OK;
     }
+    if (fields[fieldIndex].Type == 'V' || fields[fieldIndex].Type == 'Q') {
+        int vb = eng_varlen_bit_for(fields, nFields, fieldIndex);
+        if (vb >= 0 && eng_payload_get_bit(fields, nFields, payload, rawLen, vb)) {
+            int eff = payload[off + fields[fieldIndex].Length - 1];
+            int k = 0;
+            if (eff > fields[fieldIndex].Length - 1) eff = fields[fieldIndex].Length - 1;
+            while (k < eff && k < cap - 1) { out[k] = (char)payload[off + k]; k++; }
+            while (k > 0 && out[k - 1] == 0) k--;
+            if (cap > 0) out[k] = 0;
+            free(payload);
+            return GMB_DB_OK;
+        }
+    }
     rc = DbfFieldParser_Parse(&fields[fieldIndex], payload + off, fields[fieldIndex].Length, self->memoFile, out, cap);
     free(payload);
     return rc;
@@ -4798,6 +4883,11 @@ int DbfEngine_AppendBlankRecord(DbfEngine* self)
     memset(payload, ' ', (size_t)payloadLen);
     for (i = 0; i < nFields; i++) {
         DbfFieldWriter_WriteBlank(payload + off, fields[i].Length, &fields[i], self->memoFile);
+        if ((fields[i].Type == 'V' || fields[i].Type == 'Q') && fields[i].Length > 0) {
+            int vb = eng_varlen_bit_for(fields, nFields, i);
+            payload[off + fields[i].Length - 1] = 0;
+            eng_payload_set_bit(fields, nFields, payload, payloadLen, vb, 1);
+        }
         off += fields[i].Length;
     }
     rc = DbfEngine_AppendRecord(self, payload, payloadLen);

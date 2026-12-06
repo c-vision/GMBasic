@@ -454,8 +454,9 @@ void DbfFieldWriter_WriteMemo(uint8_t* dest, int destLen, const DbfField* field,
     int block;
     fw_fill_space(dest, destLen);
     if (!value || !*value || !memoFile || MemoFile_IsNull(memoFile)) return;
+    /* FPT: type 1 = TESTO solo per Memo; General/Blob sono binari (type 0). */
     block = MemoFile_WriteMemo(memoFile, (const uint8_t*)value, (int)strlen(value),
-                               field && field->Type != (uint8_t)DbfFieldType_General);
+                               field && field->Type == (uint8_t)DbfFieldType_Memo);
     if (block <= 0) return;
     DbfFieldWriter_WriteMemoIndex(dest, destLen, block);
 }
@@ -497,9 +498,17 @@ void DbfFieldWriter_Write(uint8_t* dest, int destLen, const DbfField* field, con
         break;
     case DbfFieldType_Memo:
     case DbfFieldType_General:
-    case DbfFieldType_Varbinary:
     case DbfFieldType_Blob:
         DbfFieldWriter_WriteMemo(dest, destLen, field, value, memoFile);
+        break;
+    case DbfFieldType_Varbinary:
+        /* Varbinary (Q): binario INLINE (non e' un memo). */
+        fw_fill_zero(dest, destLen);
+        if (value) {
+            int n = (int)strlen(value);
+            if (n > destLen) n = destLen;
+            memcpy(dest, value, (size_t)n);
+        }
         break;
     default:
         fw_fill_zero(dest, destLen);
@@ -517,6 +526,9 @@ void DbfFieldWriter_WriteBlank(uint8_t* dest, int destLen, const DbfField* field
     case DbfFieldType_Varchar:
     case DbfFieldType_Memo:
         DbfFieldWriter_WriteCharacter(dest, destLen, "");
+        break;
+    case DbfFieldType_Varbinary:
+        fw_fill_zero(dest, destLen);
         break;
     case DbfFieldType_Numeric:
         DbfFieldWriter_WriteNumeric(dest, destLen, "0", field->DecimalCount);

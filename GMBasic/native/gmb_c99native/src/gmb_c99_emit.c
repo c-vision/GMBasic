@@ -31687,7 +31687,7 @@ static int emit_dbf_append_dict(ctx_t* c, gmb_expr_t* dict) {
         || dict->nargs < 2) return 0;
     sb_put(&c->out, "({ ");
     sb_printf(&c->out, "int _ap_rc = 0; {\n");
-    ind(c); sb_put(&c->out, "gmb_val_t _db_vals[1024]; int _db_n = 0; char _db_flds[1024]; char _db_fn[64];\n");
+    ind(c); sb_put(&c->out, "gmb_val_t _db_vals[1024]; int _db_n = 0; char _db_flds[4096]; char _db_fn[64];\n");
     ind(c); sb_printf(&c->out, "if (gmb_db_dbf_fields(gmb_db_current_dbf(), _db_flds, (int)sizeof(_db_flds)) == 0) {\n");
     ind(c); sb_put(&c->out, "const char* _db_fp = _db_flds;\n");
     ind(c); sb_put(&c->out, "while (*_db_fp) {\n");
@@ -31736,8 +31736,8 @@ int emit_append_dict_abi(ctx_t* c, gmb_expr_t* dict, const char* fieldsAbi,
         || dict->nargs < 2) return 0;
     sb_put(&c->out, "({ ");
     sb_printf(&c->out, "int _ap_rc = 0; {\n");
-    ind(c); sb_put(&c->out, "char _db_csv[16384]; int _db_p = 0, _db_first = 1; char _db_flds[1024]; char _db_fn[64];\n");
-    ind(c); sb_put(&c->out, "_db_csv[0] = 0;\n");
+    ind(c); sb_put(&c->out, "char* _db_csv = NULL; int _db_p = 0, _db_first = 1, _db_cap = 4096; char _db_flds[4096]; char _db_fn[64];\n");
+    ind(c); sb_put(&c->out, "_db_csv = (char*)malloc((size_t)_db_cap); if (_db_csv) _db_csv[0] = 0;\n");
     ind(c); sb_printf(&c->out, "if (%s(%s(), _db_flds, (int)sizeof(_db_flds)) == 0) {\n", fieldsAbi, handleAbi);
     ind(c); sb_put(&c->out, "const char* _db_fp = _db_flds;\n");
     ind(c); sb_put(&c->out, "while (*_db_fp) {\n");
@@ -31773,12 +31773,14 @@ int emit_append_dict_abi(ctx_t* c, gmb_expr_t* dict, const char* fieldsAbi,
         }
         sb_put(&c->out, ";\n");
     }
-    ind(c); sb_put(&c->out, "if (!_db_first) _db_csv[_db_p++] = ','; _db_first = 0;\n");
-    ind(c); sb_put(&c->out, "gmb_csv_value(_db_csv, (int)sizeof(_db_csv), &_db_p, _db_v);\n");
+    ind(c); sb_put(&c->out, "if (!_db_first && _db_csv) { if (_db_p + 2 > _db_cap) { int _nc = _db_cap * 2; char* _nb = (char*)realloc(_db_csv, (size_t)_nc); if (_nb) { _db_csv = _nb; _db_cap = _nc; } } if (_db_p + 2 <= _db_cap) { _db_csv[_db_p++] = ','; _db_csv[_db_p] = 0; } } _db_first = 0;\n");
+    ind(c); sb_put(&c->out, "while (_db_csv && gmb_csv_value(_db_csv, _db_cap, &_db_p, _db_v) != 0) { int _nc = _db_cap * 2; char* _nb = (char*)realloc(_db_csv, (size_t)_nc); if (!_nb) { free(_db_csv); _db_csv = NULL; break; } _db_csv = _nb; _db_cap = _nc; }\n");
     ind(c); sb_put(&c->out, "}\n");
     ind(c); sb_put(&c->out, "_db_csv[_db_p] = 0;\n");
-    ind(c); sb_printf(&c->out, "_ap_rc = (int)%s(%s(), _db_csv);\n", writeAbi, handleAbi);
-    ind(c); sb_put(&c->out, "}\n}\n");
+    ind(c); sb_printf(&c->out, "_ap_rc = (int)%s(%s(), _db_csv ? _db_csv : \"\");\n", writeAbi, handleAbi);
+    ind(c); sb_put(&c->out, "}\n");
+    ind(c); sb_put(&c->out, "free(_db_csv);\n");
+    ind(c); sb_put(&c->out, "}\n");
     ind(c); sb_put(&c->out, "(gmb_double_t)(_ap_rc >= 0 ? 1 : 0); })");
     return 1;
 }
@@ -32326,7 +32328,8 @@ int emit_udt_array_csv(ctx_t* c, const char* handleExpr, const char* varName, co
     int i;
     if (!ci) return 0;
     ind(c); sb_put(&c->out, "(void)({ ");
-    sb_put(&c->out, "int _i; char _csv[16384]; char _flds[1024]; char _fn[64];\n");
+    sb_put(&c->out, "int _i; char* _csv = NULL; int _cap = 4096; char _flds[4096]; char _fn[64];\n");
+    ind(c); sb_put(&c->out, "_csv = (char*)malloc((size_t)_cap); if (_csv) _csv[0] = 0;\n");
     if (scalar) {
         /* Record SINGOLO (ISAM APPEND alias, <var>): nessun indice, un solo inserimento. */
         ind(c); sb_put(&c->out, "int _n = 1; _i = 0;\n");
@@ -32336,7 +32339,7 @@ int emit_udt_array_csv(ctx_t* c, const char* handleExpr, const char* varName, co
         sb_put(&c->out, varName); sb_put(&c->out, ")/sizeof("); sb_put(&c->out, varName); sb_put(&c->out, "[0]));\n");
         ind(c); sb_put(&c->out, "for (_i = 0; _i < _n; _i++) {\n");
     }
-    ind(c); sb_put(&c->out, "int _p = 0, _first = 1; _csv[0] = 0;\n");
+    ind(c); sb_put(&c->out, "int _p = 0, _first = 1; if (_csv) _csv[0] = 0;\n");
     ind(c); sb_put(&c->out, "if (");
     sb_put(&c->out, strstr(handleExpr, "isam") ? "gmb_db_isam_fields(" : "gmb_db_dbf_fields(");
     sb_put(&c->out, handleExpr);
@@ -32370,13 +32373,15 @@ int emit_udt_array_csv(ctx_t* c, const char* handleExpr, const char* varName, co
         }
         sb_put(&c->out, ";\n");
     }
-    ind(c); sb_put(&c->out, "if (!_first) _csv[_p++] = ','; _first = 0;\n");
-    ind(c); sb_put(&c->out, "gmb_csv_value(_csv, (int)sizeof(_csv), &_p, _v);\n");
+    ind(c); sb_put(&c->out, "if (!_first && _csv) { if (_p + 2 > _cap) { int _nc = _cap * 2; char* _nb = (char*)realloc(_csv, (size_t)_nc); if (_nb) { _csv = _nb; _cap = _nc; } } if (_p + 2 <= _cap) { _csv[_p++] = ','; _csv[_p] = 0; } } _first = 0;\n");
+    ind(c); sb_put(&c->out, "while (_csv && gmb_csv_value(_csv, _cap, &_p, _v) != 0) { int _nc = _cap * 2; char* _nb = (char*)realloc(_csv, (size_t)_nc); if (!_nb) { free(_csv); _csv = NULL; break; } _csv = _nb; _cap = _nc; }\n");
     ind(c); sb_put(&c->out, "}\n");
-    ind(c); sb_put(&c->out, "_csv[_p] = 0;\n");
+    ind(c); sb_put(&c->out, "if (_csv) _csv[_p] = 0;\n");
     ind(c); sb_put(&c->out, "(void)"); sb_put(&c->out, fnAbi);
-    sb_put(&c->out, "("); sb_put(&c->out, handleExpr); sb_put(&c->out, ", _csv);\n");
-    ind(c); sb_put(&c->out, "}\n}\n(gmb_double_t)_n; })");
+    sb_put(&c->out, "("); sb_put(&c->out, handleExpr); sb_put(&c->out, ", _csv ? _csv : \"\");\n");
+    ind(c); sb_put(&c->out, "}\n}\n");
+    ind(c); sb_put(&c->out, "free(_csv);\n");
+    ind(c); sb_put(&c->out, "(gmb_double_t)_n; })");
     return 1;
 }
 
@@ -40498,6 +40503,17 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         c->n_resume_points = 0; c->resume_dispatch_uid = 0;
         if (c->src_text && c->src_text[0]) sb_put(&c->out, "    gmb_src_text_register(__gmb_src_text);\n");
         sb_put(&c->out, "    gmb_set_command_args(argc, argv);\n");
+        /* AUDIO ALL'USCITA (F12 passo D del piano wasm). Nel profilo wasm canvas
+         * l'audio si materializza ai confini di frame (TICK/DOEVENTS); un
+         * `SOUND`/`PLAY` seguito dall'uscita del programma resterebbe nella coda
+         * della sintesi, mentre sul nativo il comando bloccante lo fa suonare
+         * tutto. Il flush finale si registra qui, UNA volta: `atexit` lo invoca
+         * anche sui ritorni anticipati (FUNCTION Main numerica, GPM), e in
+         * headless la faccia è un no-op dichiarato (`gmb_audio_wasm.c`).
+         * Fuori dal profilo core non si emette nulla: il nativo ha già il suo
+         * device e l'emissione nativa resta byte per byte quella di prima. */
+        if (g_emit_profile)
+            sb_put(&c->out, "    { extern void gmb_audio_wasm_finish(void); atexit(gmb_audio_wasm_finish); }\n");
         /* Boot UI/console SOLO se il programma usa grafica/controls/TUI (Eseguibili-C-Minimali):
          * un programma headless (PRINT/DBF/…) non deve inizializzare SDL/iconsole.
          * NO nel profilo core/wasm (F12 passo C): `gmb_gfx_present_init_main_thread`
