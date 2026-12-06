@@ -395,6 +395,8 @@ int DbfFile_WriteFieldAutoIncrement(DbfFile* self, int fieldIndex, uint32_t next
 int DbfFile_FlushStream(DbfFile* self, int durable, int flushHeaderFirst);
 int DbfFile_SetDeletedFlag(DbfFile* self, int recNo, int isDeleted);
 int DbfFile_CloneStructure(DbfFile* self, const char* newFilePath);
+/* copyMemo=0 = sola struttura (COPY STRUCTURE): non copia .dbt/.fpt. */
+int DbfFile_CloneStructureEx(DbfFile* self, const char* newFilePath, int copyMemo);
 int DbfFile_Zap(DbfFile* self);
 int DbfFile_CreateNew(const char* filePath, const char* encodingWebName,
                       const DbfField* fields, int fieldCount);

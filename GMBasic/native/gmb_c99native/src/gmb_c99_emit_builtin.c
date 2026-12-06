@@ -5062,7 +5062,8 @@ static const char* appendmany_type_layout(ctx_t* c, const char* vn) {
     const char* cls;
     int i;
     if (!v) v = vars_find(&c->globals, vn);
-    if (!v || v->gkind != GK_LIST) return NULL;
+    /* Collezioni (gkind LIST) e ARRAY nativi di UDT (`DIM a(1) AS Tipo`). */
+    if (!v || (v->gkind != GK_LIST && !(v->is_array && v->elem_class[0]))) return NULL;
     cls = v->elem_class[0] ? v->elem_class : v->vclass;   /* `DIM x AS LIST OF Cls` → elem_class */
     if (!cls[0]) return NULL;
     for (i = 0; i < c->n_classes; i++)

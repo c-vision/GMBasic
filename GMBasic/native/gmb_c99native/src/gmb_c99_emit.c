@@ -4370,6 +4370,12 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                     if (etype(c, s->dim_init->args[i]) == TY_STR) ty = TY_STR;
             var_t* v = vars_add(dscope, s->dim_var, ty);
             v->is_dim_local = 1;
+            /* DIM <arr>(...) AS <UDT>: il tipo ELEMENTO va ricordato anche per gli ARRAY
+             * nativi (prima solo le collezioni lo mettevano in elem_class). APPENDMANY deve
+             * passare il layout UDT come DATO: il registro del runtime e' per immagine e
+             * libgmb_db non vede quello del programma (con cc i campi uscivano vuoti). */
+            if (s->array_size && s->dim_type && s->dim_type[0] && cls_find(c, s->dim_type))
+                snprintf(v->elem_class, sizeof(v->elem_class), "%s", s->dim_type);
             /* `DIM u = NOW()` (senza AS): la variabile INFERISCE il tipo dall'inizializzatore.
              * Se l'inizializzatore rende un DATETIME, PRINT/LEN/JSON devono usare il formato
              * data/ora (IL/PCode/VM-C lo fanno; il C99 stampava il seriale e LEN=17). */
