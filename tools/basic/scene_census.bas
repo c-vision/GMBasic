@@ -3,13 +3,17 @@
 ' Non ha una lista scritta a mano: la superficie attesa si legge dalle DUE sedi canoniche
 '   1. i verbi (comandi) da `gmb_p_scene_verb_tk` in gmb_parser_stmt_domain.c — l'unico punto
 '      in cui il lessema diventa TokenKind (regola §12: a valle si dispatcha per TokenKind);
-'   2. le letture da `shared/spec/registry/stdlib_tokens.csv` (righe ns = SCENE).
+'   2. le letture dal contratto FFI `shared/include/scene.inc` (namespace SCENE): dal
+'      2026-11-29 le letture 3D non sono più in `stdlib_tokens.csv` (sono dichiarazioni
+'      `DECLARE FUNCTION ... ALIAS`), quindi il CSV non è più la loro sede canonica.
 ' Per ogni voce verifica che il TokenKind arrivi fino in fondo:
 '   TK     gmb_tokenkind.h         il TokenKind esiste
 '   EMIT   gmb_c99_emit_3d.c       l'emitter C99 lo tratta (gamba C99Native)
 '   VMC    gmb_syscall_codes.h + gmb_vm_core.c / gmb_builtin.c  la gamba VM/C lo tratta
-'   CS     Parser.Stmt.Scene.cs / StdLib.Scene.cs               il ponte C# lo conosce
-'   RT     gmb_3d*.c               la facciata runtime ha la funzione gmb_scene_*
+'   CS     Parser.Stmt.Scene.cs   il ponte C# del COMANDO lo conosce. Le letture sono FFI
+'                                 (namespace vuoto: la superficie è l'IMPORT di scene.inc),
+'                                 quindi non c'è un check CS per lettura: restano EMIT/RT/MINI.
+'   RT     gmb_3d*.c               la facciata runtime ha la funzione gmb_scene_* (ALIAS di scene.inc)
 '   MINI   shared/minitests/3d     un MiniTest lo usa davvero
 '   SAMP   Samples3D               un sample lo usa davvero
 '   GUIDE  Guide/utente/SCENE-Guida-Utente.md   la guida lo documenta
@@ -38,10 +42,9 @@ DIM s_emit AS STRING
 DIM s_sys AS STRING
 DIM s_vmcore AS STRING
 DIM s_vmbf AS STRING
-DIM s_cslib AS STRING
 DIM s_csparse AS STRING
 DIM s_rt AS STRING
-DIM s_rdcsv AS STRING
+DIM s_inc AS STRING
 
 ' ---- superficie attesa ----
 DIM g_cmdv(128) AS STRING
@@ -49,7 +52,7 @@ DIM g_cmdtk(128) AS STRING
 DIM g_ncmd AS LONG
 DIM g_rdv(128) AS STRING
 DIM g_rdtk(128) AS STRING
-DIM g_rdcs(128) AS STRING
+DIM g_rdrt(128) AS STRING
 DIM g_nrd AS LONG
 
 ' ---- corpus per MINI / SAMP / GUIDE (righe, una volta sola) ----
@@ -259,21 +262,54 @@ SUB ParseMapLine(ln AS STRING)
   g_hit = g_ncmd
 END SUB
 
-' riga CSV: 893,SCENE,CEILAT,SceneCeilAt,TokenKind.SceneCeilAt
+' TokenKind `GMB_TOK_Scene<Xxx>` il cui suffisso, in maiuscolo, è il nome della lettura:
+' CEILAT→SceneCeilAt, ZONETAG→SceneZoneTag, OBJYAW→SceneObjYaw.
+FUNCTION SceneTok(nm AS STRING) AS STRING
+  DIM l$() AS STRING, i AS LONG, ln AS STRING, tk AS STRING
+  l$ = SPLIT(s_tk, CHR$(10))
+  FOR i = 0 TO UBOUND(l$)
+    ln = LTRIM$(l$(i))
+    IF LEFT$(ln, 13) = "GMB_TOK_Scene" THEN
+      tk = FirstWord(ln)
+      IF LEN(tk) > 13 THEN
+        IF UPPER(MID$(tk, 14)) = nm THEN RETURN tk
+      END IF
+    END IF
+  NEXT i
+  RETURN ""
+END FUNCTION
+
+' riga di scene.inc:
+' PUBLIC DECLARE FUNCTION CEILAT LIB "gmb_3d" ALIAS "gmb_scene_ceil_at" (x AS DOUBLE, ...) AS DOUBLE
 SUB ParseReadLine(ln AS STRING)
-  DIM f$() AS STRING, nm AS STRING, tk AS STRING
-  IF INSTR(ln, ",SCENE,") = 0 THEN EXIT SUB
-  f$ = SPLIT(ln, ",")
-  IF UBOUND(f$) < 4 THEN EXIT SUB
-  nm = FirstWord(f$(2))
-  tk = f$(4)
-  IF INSTR(tk, "TokenKind.") = 0 THEN EXIT SUB
+  DIM p AS LONG, q AS LONG, nm AS STRING, al AS STRING, tk AS STRING
+  IF INSTR(ln, "PUBLIC DECLARE FUNCTION ") = 0 THEN EXIT SUB
+  p = INSTR(ln, "PUBLIC DECLARE FUNCTION ") + 24
+  nm = FirstWord(MID$(ln, p))
+  IF nm = "" THEN EXIT SUB
+  p = INSTR(ln, "ALIAS ")
+  IF p = 0 THEN EXIT SUB
+  p = p + 6
+  DO WHILE p <= LEN(ln)
+    IF MID$(ln, p, 1) = CHR$(34) THEN EXIT DO
+    p = p + 1
+  LOOP
+  p = p + 1
+  q = p
+  DO WHILE q <= LEN(ln)
+    IF MID$(ln, q, 1) = CHR$(34) THEN EXIT DO
+    q = q + 1
+  LOOP
+  al = MID$(ln, p, q - p)
+  IF LEN(al) = 0 THEN EXIT SUB
+  tk = SceneTok(nm)
+  ' Sentinella: il TokenKind manca davvero (HasWord non può combaciare).
+  IF LEN(tk) = 0 THEN tk = "GMB_TOK_Scene" + nm
   IF g_nrd >= 128 THEN EXIT SUB
   g_nrd = g_nrd + 1
   g_rdv(g_nrd) = nm
-  ' TokenKind.SceneXxx serve al ponte C# così come è scritto; GMB_TOK_SceneXxx alle gambe C.
-  g_rdcs(g_nrd) = FirstWord(tk)
-  g_rdtk(g_nrd) = "GMB_TOK_" + FirstWord(MID$(tk, INSTR(tk, "TokenKind.") + 10))
+  g_rdtk(g_nrd) = tk
+  g_rdrt(g_nrd) = al
 END SUB
 
 SUB LoadSurface()
@@ -282,7 +318,7 @@ SUB LoadSurface()
   FOR i = 0 TO UBOUND(l$)
     ParseMapLine(l$(i))
   NEXT i
-  l$ = SPLIT(s_rdcsv, CHR$(10))
+  l$ = SPLIT(s_inc, CHR$(10))
   FOR i = 0 TO UBOUND(l$)
     ParseReadLine(l$(i))
   NEXT i
@@ -294,17 +330,6 @@ END SUB
 FUNCTION RtCmd(v AS STRING) AS STRING
   IF v = "TEXTURE" THEN RETURN "gmb_scene_texture_file"
   RETURN "gmb_scene_" + Low(v)
-END FUNCTION
-
-' facciata runtime di una LETTURA (le P5 sono spezzate: floor_at, zone_at, …)
-FUNCTION RtRead(nm AS STRING) AS STRING
-  IF nm = "FLOORAT" THEN RETURN "gmb_scene_floor_at"
-  IF nm = "CEILAT" THEN RETURN "gmb_scene_ceil_at"
-  IF nm = "ZONE" THEN RETURN "gmb_scene_zone_at"
-  IF nm = "ZONETAG" THEN RETURN "gmb_scene_zonetag_text"
-  IF nm = "SOUNDGAIN" THEN RETURN "gmb_scene_sound_gain"
-  IF nm = "SOUNDPAN" THEN RETURN "gmb_scene_sound_pan"
-  RETURN "gmb_scene_" + Low(nm)
 END FUNCTION
 
 ' builtin VM/C di una LETTURA (CEILAT si chiama `ceiling` da prima di SCENE)
@@ -345,6 +370,20 @@ SUB SetupBaseline()
   CALL Base("cmd:TRANS:rt")
   CALL Base("cmd:TRANS:mini")
   CALL Base("cmd:TRANS:guide")
+  ' Le sei letture nate solo in FFI (nessun TokenKind) non hanno ancora emitter C99 né
+  ' builtin VM/C; le altre sono coperte. Niente check CS per le letture: sono FFI.
+  CALL Base("read:TEXSLOTS:emit")
+  CALL Base("read:TEXSLOTS:vmc")
+  CALL Base("read:OBJON:emit")
+  CALL Base("read:OBJON:vmc")
+  CALL Base("read:OBJX:emit")
+  CALL Base("read:OBJX:vmc")
+  CALL Base("read:OBJY:emit")
+  CALL Base("read:OBJY:vmc")
+  CALL Base("read:OBJZ:emit")
+  CALL Base("read:OBJZ:vmc")
+  CALL Base("read:OBJYAW:emit")
+  CALL Base("read:OBJYAW:vmc")
   ' Syscall che sono varianti di forma (oggetto esplicito, slot, thing_*), senza un verbo
   ' separato nel tavolo del parser: il drift è atteso.
   CALL Base("sys:LOAD_OBJ")
@@ -466,14 +505,13 @@ END SUB
 SUB RdRow(i AS LONG)
   DIM nm AS STRING, tk AS STRING
   DIM b_tk AS INTEGER, b_emit AS INTEGER, b_vm AS INTEGER
-  DIM b_cs AS INTEGER, b_rt AS INTEGER, b_mini AS INTEGER, b_samp AS INTEGER, b_gu AS INTEGER
+  DIM b_rt AS INTEGER, b_mini AS INTEGER, b_samp AS INTEGER, b_gu AS INTEGER
   DIM rowfail AS INTEGER
   nm = g_rdv(i) : tk = g_rdtk(i)
   b_tk = HasWord(s_tk, tk)
   b_emit = HasWord(s_emit, tk)
   b_vm = HasWord(s_vmbf, VmcRead(nm))
-  b_cs = HasWord(s_cslib, g_rdcs(i))
-  b_rt = HasWord(s_rt, RtRead(nm))
+  b_rt = HasWord(s_rt, g_rdrt(i))
   b_mini = InCorpus(0, "", "", "SCENE." + nm + "(")
   b_samp = InCorpus(1, "", "", "SCENE." + nm + "(")
   b_gu = InCorpus(2, "", "", "SCENE." + nm)
@@ -482,7 +520,7 @@ SUB RdRow(i AS LONG)
   IF b_gu = 0 THEN b_gu = InCorpus(2, "", "", "`" + nm + "(")
 
   IF g_quiet = 0 THEN
-    PRINT "  "; Pad(nm, 11); " TK="; F(b_tk); " EMIT="; F(b_emit); " VMC="; F(b_vm); " CS="; F(b_cs); " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
+    PRINT "  "; Pad(nm, 11); " TK="; F(b_tk); " EMIT="; F(b_emit); " VMC="; F(b_vm); " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
   END IF
 
   rowfail = 0
@@ -494,12 +532,8 @@ SUB RdRow(i AS LONG)
     CALL Miss("read:" + nm + ":vmc", "lettura " + nm + ": VM/C non la tratta (" + VmcRead(nm) + ")")
     IF g_lastgap THEN rowfail = -1
   END IF
-  IF b_cs = 0 THEN
-    CALL Miss("read:" + nm + ":cs", "lettura " + nm + ": il ponte C# non la registra")
-    IF g_lastgap THEN rowfail = -1
-  END IF
   IF b_rt = 0 THEN
-    CALL Miss("read:" + nm + ":rt", "lettura " + nm + ": facciata runtime assente (" + RtRead(nm) + ")")
+    CALL Miss("read:" + nm + ":rt", "lettura " + nm + ": facciata runtime assente (" + g_rdrt(i) + ")")
     IF g_lastgap THEN rowfail = -1
   END IF
   IF b_gu = 0 THEN CALL Miss("read:" + nm + ":guide", "lettura " + nm + ": guida utente non la documenta")
@@ -610,17 +644,16 @@ FUNCTION Main() AS INTEGER
   s_sys = LoadFile(g_root + "/GMBasic/native/gmb_vm_c/gmb_syscall_codes.h")
   s_vmcore = LoadFile(g_root + "/GMBasic/native/gmb_vm_c/gmb_vm_core.c")
   s_vmbf = LoadFile(g_root + "/GMBasic/native/gmb_vm_c/gmb_builtin.c")
-  s_cslib = LoadFile(g_root + "/GMBasicSharp/common/StdLib/StdLib.Scene.cs")
   s_csparse = LoadFile(g_root + "/GMBasicSharp/common/Parser/Parser.Stmt.Scene.cs")
-  s_rdcsv = LoadFile(g_root + "/shared/spec/registry/stdlib_tokens.csv")
+  s_inc = LoadFile(g_root + "/shared/include/scene.inc")
   s_rt = LoadDir("GMBasic/native/gmb_runtime_c/src", "gmb_scene_")
 
   IF LEN(s_parser) = 0 THEN
     PRINT "ERRORE: tavolo dei verbi SCENE non trovato (gmb_parser_stmt_domain.c)"
     RETURN 2
   END IF
-  IF LEN(s_rdcsv) = 0 THEN
-    PRINT "ERRORE: registro delle letture non trovato (stdlib_tokens.csv)"
+  IF LEN(s_inc) = 0 THEN
+    PRINT "ERRORE: contratto FFI delle letture non trovato (shared/include/scene.inc)"
     RETURN 2
   END IF
   IF LEN(s_tk) = 0 OR LEN(s_emit) = 0 OR LEN(s_sys) = 0 OR LEN(s_vmcore) = 0 THEN
@@ -636,7 +669,7 @@ FUNCTION Main() AS INTEGER
 
   IF g_quiet = 0 THEN
     PRINT "# Censimento superficie SCENE  (root="; g_root; ")"
-    PRINT "Comandi attesi (tavolo verbi): "; g_ncmd; " | letture attese (registro): "; g_nrd
+    PRINT "Comandi attesi (tavolo verbi): "; g_ncmd; " | letture attese (FFI scene.inc): "; g_nrd
     PRINT ""
     PRINT "## Comandi"
   END IF
