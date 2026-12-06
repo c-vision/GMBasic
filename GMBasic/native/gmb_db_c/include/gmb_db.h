@@ -337,6 +337,8 @@ GMB_DB_API int      gmb_db_dbf_get_order(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_order_by_name(int64_t h, const char* name);
 GMB_DB_API int      gmb_db_dbf_seek(int64_t h, const char* key);
 GMB_DB_API int      gmb_db_dbf_reindex(int64_t h);
+/* Apre un file indice ESISTENTE e lo aggiunge all'area (`SET INDEX TO` a runtime). */
+GMB_DB_API int      gmb_db_dbf_open_index(int64_t h, const char* indexPath);
 
 /* ---- SPEED (logical k/v; WAL proprio) ---------------------------------- */
 GMB_DB_API int64_t  gmb_db_speed_open(const char* dir);

@@ -90,6 +90,18 @@ int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, in
     return GMB_DB_OK;
 }
 
+/* Apre un file indice ESISTENTE (.ntx/.cdx/...) e lo aggiunge all'area — `SET INDEX TO`
+ * a runtime. Prima il mondo gestito lo faceva da sé (`OpenIndexFile`); il motore C sapeva
+ * solo CREARE un indice (`index_on`). */
+int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine || !indexPath) return GMB_DB_ERR;
+    if (DbfEngine_AddIndexPath(hh->u.dbf.engine, indexPath) != GMB_DB_OK) return GMB_DB_ERR;
+    gmb_dbf_sync(hh);
+    return GMB_DB_OK;
+}
+
 /* Ordine attivo (0 = nessuno, 1 = primario, 2+i = secondaria i). */
 int gmb_db_dbf_get_order(int64_t h)
 {
