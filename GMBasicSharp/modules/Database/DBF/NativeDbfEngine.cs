@@ -186,6 +186,12 @@ public sealed class NativeDbfEngine : IDisposable
 
     /// <summary>Ordine attivo (0 = nessuno, 1 = primario, 2+i = secondaria i) — INDEXORD().</summary>
     public int ActiveIndexOrder => _h > 0 ? NativeDbf.GetOrder(_h) : 0;
+
+    /// <summary>Espressione chiave dell'ordine attivo ("" se nessuno) — INDEXKEY()/CurrentKey.</summary>
+    public string ActiveIndexKeyExpression => _h > 0 ? NativeDbf.IndexKeyExpression(_h) : "";
+
+    /// <summary>Encoding del file: il motore C scrive UTF-8 (stesso canone di VM/C e C99).</summary>
+    public System.Text.Encoding GetEncoding() => System.Text.Encoding.UTF8;
     public void Reindex() { EnsureOpen(); Check(NativeDbf.Reindex(_h), "REINDEX"); }
 
     public void Seek(object? key)
