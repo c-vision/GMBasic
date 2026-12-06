@@ -91,6 +91,8 @@ public sealed partial class Compiler
         TokenKind.SceneSound => SysCall.SCENE_SOUND,
         // P8/M-MESH: modello nell'oggetto corrente, o in quello indicato (due codici).
         TokenKind.SceneLoad => argc == 2 ? SysCall.SCENE_LOAD_OBJ : SysCall.SCENE_LOAD,
+        // P8/M-LINE: segmento nell'oggetto corrente, o in quello indicato (due codici).
+        TokenKind.SceneLine => argc == 7 ? SysCall.SCENE_LINE_O : SysCall.SCENE_LINE,
         _ => throw new NotImplementedException($"SCENE: verbo '{kind}' non supportato dalla PCodeVM.")
     };
 

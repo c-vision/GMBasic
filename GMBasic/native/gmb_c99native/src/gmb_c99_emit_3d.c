@@ -260,6 +260,19 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_quad", a, 4, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneLine)
+    {
+        /* P8/M-LINE: 6 argomenti = oggetto corrente; 7 = oggetto esplicito (primo
+         * argomento), come BOX. La forma si sceglie per ARITÀ, non per lessema (§12). */
+        if (n == 7) { wscene(c, "gmb_scene_line_o", a, 7, s->line); return; }
+        if (n != 6)
+        {
+            c99_fail(c, s->line, "SCENE LINE x1, y1, z1, x2, y2, z2 | o, x1, y1, z1, x2, y2, z2");
+            return;
+        }
+        wscene(c, "gmb_scene_line", a, 6, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneBox)
     {
         /* SCENE v2: 7 argomenti = il primo è l'oggetto `o` (1..nobj). */

@@ -564,6 +564,8 @@
 #define GMB_SC_SCENE_VIEW_AT 574
 #define GMB_SC_SCENE_DEBUG 575
 #define GMB_SC_DBF_FILL_UDT 576
+#define GMB_SC_SCENE_LINE 577
+#define GMB_SC_SCENE_LINE_O 578
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

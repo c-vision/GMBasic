@@ -475,6 +475,21 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneSave)));
                 return;
 
+            // P8/M-LINE: sei decimali, preceduti dall'oggetto 1..nobj nella forma
+            // esplicita (7 argomenti) — la stessa regola di BOX.
+            case TokenKind.SceneLine:
+                if (a.Length == 7)
+                {
+                    EmitInt64Argument(a[0]);
+                    for (int i = 1; i < 7; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneLineO)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 6, "SCENE LINE x1, y1, z1, x2, y2, z2");
+                for (int i = 0; i < 6; i++) EmitDoubleArgument(a[i]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneLine)));
+                return;
+
             // P8/M-MESH: percorso (stringa) e, facoltativo, l'oggetto 1..nobj.
             // Due metodi del runtime come KEY/ANIM/LAMP: la forma con l'oggetto ha
             // il suo, non un `o = 0` che significherebbe "oggetto corrente".

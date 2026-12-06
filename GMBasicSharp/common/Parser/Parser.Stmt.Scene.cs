@@ -168,6 +168,9 @@ public sealed partial class Parser
             // P8/M-MESH: percorso del modello e, facoltativo, l'oggetto (1..nobj).
             TokenKind.SceneLoad => SceneCmd(command, SceneArgs(parser, 1, 2,
                 "SCENE LOAD \"file\" [, o]")),
+            // P8/M-LINE: 6 argomenti = oggetto corrente; 7 = oggetto esplicito (come BOX).
+            TokenKind.SceneLine => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE LINE x1, y1, z1, x2, y2, z2 | o, x1, y1, z1, x2, y2, z2", 6, 7)),
             TokenKind.ScenePresent => SceneCmd(command, SceneNoArgs(parser, "SCENE PRESENT non accetta argomenti")),
             TokenKind.SceneRender => SceneCmd(command, SceneNoArgs(parser, "SCENE RENDER non accetta argomenti")),
             TokenKind.SceneSave => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE SAVE: manca il percorso del PNG")),
@@ -223,6 +226,7 @@ public sealed partial class Parser
         "ANIM" => TokenKind.SceneAnim,
         "SOUND" => TokenKind.SceneSound,
         "LOAD" => TokenKind.SceneLoad,
+        "LINE" => TokenKind.SceneLine,
         "RENDER" => TokenKind.SceneRender,
         "SAVE" => TokenKind.SceneSave,
         _ => TokenKind.Unknown

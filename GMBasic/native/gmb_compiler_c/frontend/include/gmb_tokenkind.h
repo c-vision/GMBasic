@@ -2814,6 +2814,10 @@ typedef enum gmb_tokenkind {
     /* P8/M-MESH — `SCENE LOAD "file" [, o]`: geometria da OBJ, documento gmb-3d
      * kind:"mesh" o GLB, accodata all'oggetto corrente o a `o`. */
     GMB_TOK_SceneLoad,
+    /* P8/M-LINE — `SCENE LINE x1, y1, z1, x2, y2, z2 [, o]`: un segmento 3D con
+     * profondità (geometria dell'oggetto, non l'overlay di DEBUG). In coda, come
+     * SceneLoad; stesso ordine in GMBasicSharp/common/Ast/TokenKind.cs. */
+    GMB_TOK_SceneLine,
     /* P7 blocco 8 — `LAYER CREATE/FREE/PRIORITY/CLEAR/SET/GET/BLIT/PALETTE`:
      * i cinque layer indicizzati del riferimento (motore gmb_layers_*). In coda,
      * come SceneLoad: la chiave di dispatch è il TokenKind, non la grafia.

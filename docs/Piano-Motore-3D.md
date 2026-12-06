@@ -1215,6 +1215,19 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   carica `models/antique-camera/` (UX3D, CC0: due materiali con due PNG distinti in un solo
   oggetto, 2 slot) accanto a drago, scimmia, prato e cielo — la scena della demo sta a **6/8**
   slot e il gate lo conta (`scena Samples3D/HereBeDragons.bas: 6/8`).
+* **P8/M-LINE — `SCENE LINE x1, y1, z1, x2, y2, z2 [, o]` (2026-12-06).** Il wireframe
+  diventa **geometria**: un segmento nello spazio dell'oggetto (corrente, o `o` senza cambiare
+  il corrente), con la tinta e la luce base dell'oggetto. Kernel unico `gmb_3d_line.c`
+  (`gmb_3d_line_draw`): clip dei sei piani in clip space con il parametro di Liang-Barsky,
+  divisione prospettica, DDA e **z-buffer** con lo stesso bias relativo dell'overlay — quindi
+  un filo dietro un solido resta nascosto e uno davanti lo copre, cosa che `SCENE DEBUG 1` non
+  fa (non scrive la profondità). Buffer dedicato a capacità dinamica
+  (`gmb_3d_scene_reserve_lines`, 6 float per segmento), run per oggetto (`first_line`/`nline`),
+  contatori VERTS/TRIS intatti; i pixel passano dal depth test e, con `SCENE PICK on`, portano
+  l'id dell'oggetto. Wiring: TokenKind `GMB_TOK_SceneLine`/`SceneLine` in coda a `SceneLoad`,
+  syscall **577**/**578** (`SCENE_LINE`/`SCENE_LINE_O`) in coda a `DBF_FILL_UDT`, catturabili da
+  `TRY` sulle quattro gambe. Prove: MiniTest `shared/minitests/3d/scene_line.bas`, sample
+  `Samples3D/Wireframe.bas`, guida `SCENE`.
 * **`gltfdump`** (`GMBasic/native/gmb_runtime_c/tools/gltfdump.c`, target CMake accanto
   all'oracolo) — ispettore glTF 2.0/GLB: stampa versioni, chunk, conteggi e per primitive `mode`,
   vertici `POSITION`, `NORMAL`, UV, triangoli; per i materiali stampa materiali/immagini e la riga

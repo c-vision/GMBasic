@@ -447,6 +447,8 @@ SUB DriftSyscalls()
         NEXT j
         ' varianti di forma: stesso verbo, argomenti diversi (trecce esplicite)
         IF nm = "LAMP_SPOT" OR nm = "OBJECT_FLAGS" OR nm = "VERTEX_N" OR nm = "POSEBONE_TRS" OR nm = "ANIM_TRS" THEN found = 1
+        ' P8/M-LINE: LINE_O è la forma con l'oggetto esplicito dello stesso verbo LINE.
+        IF nm = "LINE_O" THEN found = 1
         IF nm = "ZONE" THEN found = 1
         IF nm = "PLAYER" THEN found = 1
         IF nm = "MOVE" THEN found = 1

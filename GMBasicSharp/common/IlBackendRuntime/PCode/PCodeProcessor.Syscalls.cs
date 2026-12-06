@@ -266,7 +266,10 @@ internal sealed partial class PCodeProcessor
             || (code >= (ushort)SysCall.SCENE_CLEAR && code <= (ushort)SysCall.SCENE_OBJLIGHT)
             // SCENE v2 residuo (561..573): texture con handle, forme a oggetto esplicito e
             // verbi per-thing — un rifiuto deve restare catturabile da TRY/ON ERROR.
-            || (code >= (ushort)SysCall.SCENE_TEXTURE_SLOT && code <= (ushort)SysCall.SCENE_THING_MOVE))
+            || (code >= (ushort)SysCall.SCENE_TEXTURE_SLOT && code <= (ushort)SysCall.SCENE_THING_MOVE)
+            // P8/M-LINE (577/578): in coda, oltre la finestra residua — stessa
+            // catturabilità da TRY/ON ERROR degli altri verbi del dominio.
+            || code == (ushort)SysCall.SCENE_LINE || code == (ushort)SysCall.SCENE_LINE_O)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1454,6 +1457,22 @@ internal sealed partial class PCodeProcessor
                 var o = (long)PopNum(task);
                 var path = PopF(task) as string ?? "";
                 CommonLib.Scene3DNative.LoadModelObj(path, o);
+                break;
+            }
+            // P8/M-LINE: segmento 3D con profondità (stack al contrario, come BOX).
+            case SysCall.SCENE_LINE:
+            {
+                var z2 = PopNum(task); var y2 = PopNum(task); var x2 = PopNum(task);
+                var z1 = PopNum(task); var y1 = PopNum(task); var x1 = PopNum(task);
+                CommonLib.Scene3DNative.Line(x1, y1, z1, x2, y2, z2);
+                break;
+            }
+            case SysCall.SCENE_LINE_O:
+            {
+                var z2 = PopNum(task); var y2 = PopNum(task); var x2 = PopNum(task);
+                var z1 = PopNum(task); var y1 = PopNum(task); var x1 = PopNum(task);
+                var o = (long)PopNum(task);
+                CommonLib.Scene3DNative.LineO(o, x1, y1, z1, x2, y2, z2);
                 break;
             }
             case SysCall.SCENE_FOG:

@@ -939,6 +939,57 @@ VM/C.
 
 ---
 
+### `SCENE LINE x1, y1, z1, x2, y2, z2 [, o]`
+
+Disegna un **segmento 3D** come geometria della scena. È il verbo del wireframe vero: non è
+l'overlay diagnostico di `SCENE DEBUG`, che serve a guardare i difetti del rasterizzatore e non
+scrive la profondità.
+
+| Forma | Significato |
+|---|---|
+| `SCENE LINE x1, y1, z1, x2, y2, z2` | segmento dell'**oggetto corrente** (serve uno `SCENE OBJECT` prima) |
+| `SCENE LINE o, x1, y1, z1, x2, y2, z2` | segmento dell'oggetto `o` (`1..nobj`), **senza** cambiare l'oggetto corrente |
+
+Parametri: gli estremi nello **spazio dell'oggetto** (le stesse coordinate di `SCENE VERTEX`),
+in unità mondo. L'oggetto li trasforma con il suo `SCENE OBJPOS` (posizione, yaw, pitch, roll),
+quindi un cubo ruotato porta con sé i suoi spigoli.
+
+Semantica:
+
+* **tinta e luce** sono quelle dell'oggetto (`SCENE OBJECT r, g, b` e la luce base di
+  `OBJLIGHT`, 0..255): il colore del pixel è `tinta * luce / 255`. Le lampade per pixel non si
+  applicano ai segmenti, perché un filo non ha una normale con cui calcolare `N·L`;
+* **profondità**: il segmento passa dal clip dei sei piani (`|x|,|y|,|z| ≤ w` in clip space),
+  dalla divisione prospettica e dal **depth test**, e scrive la profondità. Quindi i fili dietro
+  un solido restano nascosti e quelli davanti lo coprono: è ciò che `SCENE DEBUG 1` non fa. Il
+  confronto usa un bias relativo (`d·1.02 + 0.02`), così un bordo coplanare a una faccia resta
+  visibile invece di z-fightare;
+* **identità**: con `SCENE PICK on` i pixel del segmento portano l'id dell'oggetto, come quelli
+  dei triangoli; `SCENE.PICK(x, y)` li vede;
+* **contatori**: i segmenti **non** entrano in `SCENE.VERTS()`/`SCENE.TRIS()` (non sono mesh) e
+  i loro pixel passano dal depth test come gli altri, quindi si sommano a `SCENE.PIXELS()`;
+* un segmento **interamente fuori** dal frustum (o dietro la camera) è scartato dal clip senza
+  errori e senza pixel; coordinate NaN/Inf sono un errore BASIC catturabile da `TRY`/`ON ERROR`,
+  con il testo canonico del runtime.
+
+```
+SCENE OBJECT 40, 90, 200
+SCENE OBJPOS 0, 0, 0, 45
+SCENE BOX -1, -1, -1, 1, 1, 1        ' il solido
+SCENE OBJECT 255, 230, 90            ' i fili: tinta gialla
+SCENE LINE -1, -1, -1, 1, -1, -1     ' uno spigolo dell'oggetto corrente
+SCENE LINE 1, 0, 0, 0, 0, 0, 2       ' un asse dell'oggetto 1, senza cambiare il corrente
+SCENE RENDER
+```
+
+Disponibile su **tutte e quattro le gambe** (C99Native, IL, PCodeVM, VM/C): il segmento è
+accodato al suo oggetto nel runtime C (`gmb_3d_cmd.c`) e rasterizzato da UN kernel condiviso
+(`gmb_3d_line.c`), quindi i byte sono gli stessi ovunque.
+
+MiniTest: `shared/minitests/3d/scene_line.bas` (id dell'oggetto nei due versi, colore della
+tinta, pixel contati, segmento dietro la camera scartato).
+Sample: `Samples3D/Wireframe.bas` — cubo pieno con i 12 spigoli in rotazione.
+
 ### `SCENE DEBUG 0..3`
 
 Accende un **overlay diagnostico** sul frame: serve a vedere i difetti del rasterizzatore in

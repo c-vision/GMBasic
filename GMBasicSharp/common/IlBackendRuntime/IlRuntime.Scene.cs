@@ -37,6 +37,13 @@ public static partial class IlRuntime
 
     public static void SceneQuad(long a, long b, long c, long d) => CommonLib.Scene3DNative.Quad(a, b, c, d);
 
+    // P8/M-LINE: segmento 3D con profondità (geometria dell'oggetto, non l'overlay
+    // di SCENE DEBUG). Forma con l'oggetto esplicito come BOX.
+    public static void SceneLine(double x1, double y1, double z1, double x2, double y2, double z2)
+        => CommonLib.Scene3DNative.Line(x1, y1, z1, x2, y2, z2);
+    public static void SceneLineO(long o, double x1, double y1, double z1, double x2, double y2, double z2)
+        => CommonLib.Scene3DNative.LineO(o, x1, y1, z1, x2, y2, z2);
+
     public static void SceneBox(double x0, double y0, double z0, double x1, double y1, double z1)
         => CommonLib.Scene3DNative.Box(x0, y0, z0, x1, y1, z1);
 

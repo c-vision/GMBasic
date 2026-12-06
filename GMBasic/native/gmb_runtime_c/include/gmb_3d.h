@@ -197,6 +197,15 @@ typedef struct gmb_3d_draw_stats {
  * In null mode non disegna e azzera i contatori (R8, T-NULL). Errori espliciti,
  * mai un risultato silenzioso: target non allocato, indici fuori range, texture
  * senza UV. */
+/* Segmento 3D: clip dei sei piani in clip space, divisione prospettica, DDA e
+ * z-buffer (stessa convenzione del rasterizzatore). Lo usa RENDER per i segmenti
+ * di SCENE LINE; il colore è tinta * luce base / 255. `stats` riceve i pixel
+ * passati dal depth test. */
+int gmb_3d_line_draw(gmb_3d_target_t* t, const float* mvp,
+                     const float p0[3], const float p1[3],
+                     unsigned char r, unsigned char g, unsigned char b,
+                     unsigned char light, unsigned id,
+                     gmb_3d_draw_stats_t* stats);
 int gmb_3d_mesh_draw(gmb_3d_target_t* t, const float* mvp,
                      const gmb_3d_mesh_t* m, const gmb_3d_material_t* mat,
                      gmb_3d_draw_stats_t* stats);
@@ -537,6 +546,13 @@ int64_t gmb_scene_vertex_n(double x, double y, double z, double u, double v,
                            double nx, double ny, double nz);
 int64_t gmb_scene_tri(int64_t a, int64_t b, int64_t c);
 int64_t gmb_scene_quad(int64_t a, int64_t b, int64_t c, int64_t d);
+/* SCENE LINE x1, y1, z1, x2, y2, z2 [, o]: il segmento è geometria dell'oggetto
+ * (corrente, oppure quello indicato nella forma a 7 argomenti): tinta e luce
+ * dell'oggetto, trasformato dal suo OBJPOS come i triangoli. Non è l'overlay di
+ * SCENE DEBUG: scrive la profondità, quindi è occluso e occlude. */
+int64_t gmb_scene_line(double x1, double y1, double z1, double x2, double y2, double z2);
+int64_t gmb_scene_line_o(int64_t o, double x1, double y1, double z1,
+                         double x2, double y2, double z2);
 int64_t gmb_scene_box(double x0, double y0, double z0,
                       double x1, double y1, double z1);         /* 24 vertici, 12 triangoli */
 int64_t gmb_scene_objpos(double x, double y, double z, double yaw_deg);

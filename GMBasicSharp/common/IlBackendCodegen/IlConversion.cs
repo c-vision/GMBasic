@@ -43,9 +43,9 @@ public enum IlConversionKind
 /// <c>EmitConvertToString</c>).
 ///
 /// Regole di progettazione (ereditate dal MacroCompiler X):
-/// - le conversioni numeriche **narrowing** usano SEMPRE <c>System.Convert.ToXxx</c>
-///   (arrotondano), mai l'opcode <c>Conv.X</c> (che tronca) — coerenti con
-///   l'Executor/PCodeVm esistenti;
+/// - le conversioni numeriche **narrowing** verso Int32/Int16/Byte/SByte usano
+///   <c>System.Convert.ToXxx</c> (arrotondano, semantica Executor/PCodeVm); verso
+///   **Int64** da floating usano <c>conv.i8</c>, che tronca come le gambe C e PCode;
 /// - le **widening** usano solo opcode <c>Conv.X</c> (nessuna perdita);
 /// - le stringhe passano da <see cref="StringHelpers"/> per la locale invariante;
 /// - ogni caso non coperto lancia esplicito, mai fallback a <c>object</c>.
@@ -167,8 +167,9 @@ public static class IlConversion
 
     /// <summary>
     /// Emette la conversione tra due tipi numerici. **Widening** → opcode <c>Conv.X</c>;
-    /// **narrowing/arrotondamento** (double→int, double→long, ecc.) →
-    /// <c>System.Convert.ToXxx</c> (mai troncare).
+    /// **narrowing** verso Int32/Int16/Byte/SByte → <c>System.Convert.ToXxx</c> (arrotonda,
+    /// semantica Executor); **floating → Int64** → <c>conv.i8</c>, che TRONCA verso zero
+    /// come le gambe C e PCode.
     /// </summary>
     private static void EmitNumeric(ILGenerator il, IlTypeContext types, Type fromClr, Type toClr)
     {
@@ -233,6 +234,16 @@ public static class IlConversion
             if (fromClr == typeof(decimal))
             {
                 il.Emit(OpCodes.Call, types.ConvertToInt64Decimal);
+            }
+            else if (fromClr == typeof(double) || fromClr == typeof(float))
+            {
+                // Floating → Int64: TRONCAMENTO verso zero, come C99/VM-C ((int64_t)d) e
+                // PCode ((long)d). Convert.ToInt64(double) arrotonda half-to-even: un
+                // argomento Int64 come SCENE OBJECT r,g,b con 200.9 diventava 201 (IL) contro
+                // 200 (le altre gambe) — divergenza trovata dai sample e chiusa qui.
+                // conv.i8 su un F8 tronca esattamente come il cast C.
+                if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
+                il.Emit(OpCodes.Conv_I8);
             }
             else
             {
@@ -480,9 +491,8 @@ public static class IlConversion
     private static MethodInfo ToInt64Method(IlTypeContext types, Type fromClr)
     {
         // Integrali: Convert.ToInt64 dall'overload corretto per il tipo sullo stack.
-        // Floating: Convert.ToInt64(double). (L'>Int64 da Int32/Int16/Byte ecc. è già
-        // coperto da Widens→Conv_I8 prima di arrivare qui; questo ramo serve i casi
-        // narrowing/ugual-larghezza e i floating.)
+        // (L'>Int64 da Int32/Int16/Byte ecc. è già coperto da Widens→Conv_I8 prima di
+        // arrivare qui; i floating NON passano da qui: Conv_I8, troncamento come C/PCode.)
         if (fromClr == typeof(short)) return typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(short)])!;
         if (fromClr == typeof(byte)) return typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(byte)])!;
         if (fromClr == typeof(int)) return typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(int)])!;

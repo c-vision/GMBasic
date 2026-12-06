@@ -696,6 +696,12 @@ public enum SysCall : ushort
      * li legge OP_LOAD_MEMBER per symbolId, e il dict del record è chiavizzato per nome.
      * Emesso SOLO dal compilatore PCode; IL/VM-C/C99Native non lo usano. */
     DBF_FILL_UDT = 576,
+
+    // P8/M-LINE — SCENE LINE: un segmento 3D con profondità (geometria dell'oggetto,
+    // non l'overlay di SCENE DEBUG). Due codici come LOAD: oggetto corrente o esplicito.
+    // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_LINE = 577,       // (x1, y1, z1, x2, y2, z2)                → gmb_scene_line
+    SCENE_LINE_O = 578,     // (o, x1, y1, z1, x2, y2, z2)             → gmb_scene_line_o
 }
 
 /// <summary>

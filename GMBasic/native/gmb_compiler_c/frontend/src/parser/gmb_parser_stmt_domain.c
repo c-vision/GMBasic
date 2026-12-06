@@ -248,6 +248,8 @@ static int gmb_p_scene_verb_tk(const char* v)
         { "SOUND", GMB_TOK_SceneSound },
         /* P8/M-MESH: modello da file (OBJ / gmb-3d kind:"mesh" / GLB). */
         { "LOAD", GMB_TOK_SceneLoad },
+        /* P8/M-LINE: segmento 3D (wireframe vero, non l'overlay di SCENE DEBUG). */
+        { "LINE", GMB_TOK_SceneLine },
         /* SCENE v2 — indirizzamento per oggetto (piano §4.2). `OBJPOS` resta il verbo
          * di sempre: la forma con l'oggetto si distingue per ARITÀ nell'emitter. */
         { "CLEAR", GMB_TOK_SceneClear }, { "FACE", GMB_TOK_SceneFace },

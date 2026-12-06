@@ -73,8 +73,9 @@ public sealed partial class IlProgramCompiler
     /// "LET N%(0) = 10" arriva come CINT(10), dato che N% è Integer/Int16 e il
     /// letterale 10 è Double per costruzione in questo backend). Copertura
     /// attuale: solo argomento Double in ingresso (l'unico caso finora
-    /// osservato) — arrotonda via il metodo Convert.ToXxx(double) passato,
-    /// stessa semantica dell'Executor esistente (mai troncamento).
+    /// osservato) — arrotonda chiamando DIRETTAMENTE Convert.ToXxx(double):
+    /// è la conversione esplicita, distinta dalla coercizione implicita a Int64
+    /// (che tronca, come C99/VM-C/PCode).
     /// </summary>
     private void EmitNumericConversionCall(BuiltinFunctionCallExpr expr, MethodInfo convertMethod)
     {
@@ -114,7 +115,20 @@ public sealed partial class IlProgramCompiler
                 // InvalidProgramException a runtime. MapType(argType) risolve il tipo vero
                 // (Double per i letterali/variabili double, Int16/Int32 per gli interi, ...).
                 var clrFrom = DataTypeMapper.Map(argType, _types, _classTypes);
-                IlConversion.EmitConvert(_il, _types, argType, clrFrom, targetClr);
+                // CLNG/CINT sono conversioni ESPLICITE: arrotondano half-to-even (canone
+                // Executor, MiniTest `clng_cint_half_even.bas`). La coercizione IMPLICITA
+                // a Int64 degli argomenti (EmitInt64Argument, es. SCENE OBJECT r,g,b)
+                // invece TRONCA come le gambe C, e non passa da qui. Prima entrambe
+                // usavano EmitConvert: cambiare quel ramo avrebbe fatto troncare anche
+                // CLNG, quindi l'arrotondamento si chiama qui, esplicitamente.
+                if (clrFrom == targetClr) return; // già del tipo target: nessuna conversione
+                if (clrFrom == typeof(decimal))
+                {
+                    IlConversion.EmitConvert(_il, _types, argType, clrFrom, targetClr);
+                    return;
+                }
+                IlConversion.EmitConvert(_il, _types, argType, clrFrom, typeof(double));
+                _il.Emit(OpCodes.Call, convertMethod);
             }
         }
     }

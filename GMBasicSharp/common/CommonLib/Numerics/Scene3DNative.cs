@@ -147,6 +147,20 @@ public static class Scene3DNative
     private static extern long QuadRaw(long a, long b, long c, long d);
     public static long Quad(long a, long b, long c, long d) { var rc = QuadRaw(a, b, c, d); Check(rc); return rc; }
 
+    // P8/M-LINE — SCENE LINE: segmento 3D con profondità, geometria dell'oggetto
+    // (tinta e luce sue, trasformato dal suo OBJPOS). La forma con l'oggetto
+    // esplicito non tocca l'oggetto corrente, come BOX a 7 argomenti.
+    [DllImport(Lib, EntryPoint = "gmb_scene_line", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long LineRaw(double x1, double y1, double z1, double x2, double y2, double z2);
+    public static long Line(double x1, double y1, double z1, double x2, double y2, double z2)
+    { var rc = LineRaw(x1, y1, z1, x2, y2, z2); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_line_o", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long LineORaw(long o, double x1, double y1, double z1,
+                                        double x2, double y2, double z2);
+    public static long LineO(long o, double x1, double y1, double z1, double x2, double y2, double z2)
+    { var rc = LineORaw(o, x1, y1, z1, x2, y2, z2); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_box", CallingConvention = CallingConvention.Cdecl)]
     private static extern long BoxRaw(double x0, double y0, double z0, double x1, double y1, double z1);
     public static long Box(double x0, double y0, double z0, double x1, double y1, double z1)

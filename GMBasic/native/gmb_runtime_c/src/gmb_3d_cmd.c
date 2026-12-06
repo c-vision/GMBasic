@@ -912,6 +912,8 @@ int64_t gmb_scene_object(int64_t r, int64_t g, int64_t b)
     o->nvert = 0;
     o->first_tri = g_scene.nt;
     o->ntri = 0;
+    o->first_line = g_scene.nl;   /* P8/M-LINE: i segmenti sono dell'oggetto */
+    o->nline = 0;
     o->x = o->y = o->z = 0.0f;
     o->yaw = 0.0f;
     o->pitch = o->roll = 0.0f;
@@ -1033,6 +1035,45 @@ int64_t gmb_scene_quad(int64_t a, int64_t b, int64_t c, int64_t d)
     int rc = g_scene_push_tri((int)a, (int)b, (int)c, 255u);
     if (rc != GMB_3D_OK) return rc;
     return g_scene_push_tri((int)a, (int)c, (int)d, 255u);
+}
+
+/* P8/M-LINE — `SCENE LINE`: accoda un segmento all'oggetto `oi` (0-based).
+ * Nessun vertice e nessun triangolo: i segmenti hanno il loro run, così un
+ * wireframe non sporca i contatori di VERTEX/TRIS né la geometria della mesh.
+ * Coordinate finite e riserva PRIMA di scrivere: o entra il segmento o la scena
+ * non cambia. */
+static int g_scene_push_line(int oi, double x1, double y1, double z1,
+                             double x2, double y2, double z2)
+{
+    int fc = g_scene_finite("SCENE LINE: coordinate non finite", x1);
+    if (fc == GMB_3D_OK) fc = g_scene_finite("SCENE LINE: coordinate non finite", y1);
+    if (fc == GMB_3D_OK) fc = g_scene_finite("SCENE LINE: coordinate non finite", z1);
+    if (fc == GMB_3D_OK) fc = g_scene_finite("SCENE LINE: coordinate non finite", x2);
+    if (fc == GMB_3D_OK) fc = g_scene_finite("SCENE LINE: coordinate non finite", y2);
+    if (fc == GMB_3D_OK) fc = g_scene_finite("SCENE LINE: coordinate non finite", z2);
+    if (fc != GMB_3D_OK) return fc;
+    if (gmb_3d_scene_reserve_lines(g_scene.nl + 1) != GMB_3D_OK) return GMB_3D_E_ARG;
+    float* s = g_scene.line + (size_t)g_scene.nl * 6u;
+    s[0] = (float)x1; s[1] = (float)y1; s[2] = (float)z1;
+    s[3] = (float)x2; s[4] = (float)y2; s[5] = (float)z2;
+    g_scene.nl++;
+    g_scene.obj[oi].nline++;
+    return GMB_3D_OK;
+}
+
+int64_t gmb_scene_line(double x1, double y1, double z1, double x2, double y2, double z2)
+{
+    if (g_scene.cur < 0)
+        return g_scene_err("SCENE LINE: serve un oggetto corrente (SCENE OBJECT prima)");
+    return g_scene_push_line(g_scene.cur, x1, y1, z1, x2, y2, z2);
+}
+
+int64_t gmb_scene_line_o(int64_t o, double x1, double y1, double z1,
+                         double x2, double y2, double z2)
+{
+    gmb_scene_obj_t* ob = gmb_3d_scene_obj_at(o);
+    if (!ob) return g_scene_err("SCENE LINE: oggetto inesistente (1..nobj)");
+    return g_scene_push_line((int)(o - 1), x1, y1, z1, x2, y2, z2);
 }
 
 /* P8 (`SCENE LOAD`, gmb_3d_mesh_io.c): il caricatore accoda per gli STESSI passi
@@ -1161,7 +1202,11 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     const int gidx = gmb_3d_inst_geom(oi, g_scene_eye);
     const gmb_scene_obj_t* g = &g_scene.obj[gidx];
     const gmb_scene_obj_t* mo = &g_scene.obj[gmb_3d_inst_mat(oi)];
-    if (g->ntri <= 0 || g->nvert <= 0) return GMB_3D_OK;
+    /* P8/M-LINE: un oggetto può essere fatto di SOLI segmenti (wireframe puro): la
+     * mesh resta vuota e i suoi contatori non si muovono. */
+    const int have_tris = (g->ntri > 0 && g->nvert > 0);
+    const int have_lines = (o->nline > 0);
+    if (!have_tris && !have_lines) return GMB_3D_OK;
     const float* pos = gmb_3d_skin_pos(gidx);   /* M-SKIN: dichiarate o skinnate */
 
     float model[16], mvp[16];
@@ -1171,7 +1216,10 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
      * rasterizzatore. I suoi triangoli finiscono in CULLED esattamente come li avrebbe
      * contati il clip per triangolo, quindi DRAWN, PIXELS e l'hash del frame non
      * cambiano: si risparmia solo il lavoro di preparazione. */
-    if (gmb_3d_object_outside(planes, model, g->bmin, g->bmax))
+    /* Il culling per AABB vale per la mesh; un oggetto con segmenti non entra
+     * nell'AABB (i segmenti non sono vertici), quindi si salta e si lascia al clip
+     * per segmento la decisione. */
+    if (have_tris && !have_lines && gmb_3d_object_outside(planes, model, g->bmin, g->bmax))
     {
         g_scene_stats.tris_culled += (unsigned long)g->ntri;
         return GMB_3D_OK;
@@ -1319,6 +1367,19 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
         g_scene_stats.pixels += s.pixels;
         start += n;
     }
+
+    /* P8/M-LINE: i segmenti dell'oggetto, con la sua stessa MVP. Dopo i triangoli,
+     * così il depth test decide chi sta davanti (il bias della linea evita lo
+     * z-fight su un bordo coplanare a una faccia). Tinta e luce dell'oggetto. */
+    for (int i = 0; i < o->nline; i++)
+    {
+        const float* sg = g_scene.line + (size_t)(o->first_line + i) * 6u;
+        gmb_3d_draw_stats_t ls;
+        int lrc = gmb_3d_line_draw(&g_scene_target, mvp, sg, sg + 3,
+                                   o->r, o->g, o->b, o->light, (unsigned)(oi + 1), &ls);
+        if (lrc != GMB_3D_OK) return lrc;
+        g_scene_stats.pixels += ls.pixels;
+    }
     return GMB_3D_OK;
 }
 
@@ -1332,7 +1393,7 @@ int64_t gmb_scene_render(void)
     gmb_3d_key_sample(); gmb_3d_skin_pose_all(); gmb_3d_sound_update();   /* M-SKIN/M-SND: 1/frame */
     /* Una scena può essere fatta di solo cielo o di soli thing: il render non
      * deve pretendere una mesh (M-ORDER/M-SKY/M-THINGS). */
-    if (g_scene.nobj <= 0 && g_scene.nt <= 0 && g_scene_sky == NULL)
+    if (g_scene.nobj <= 0 && g_scene.nt <= 0 && g_scene.nl <= 0 && g_scene_sky == NULL)
     {
         int have_thing = 0;
         for (int i = 0; i < GMB_SCENE_MAX_THINGS; i++)

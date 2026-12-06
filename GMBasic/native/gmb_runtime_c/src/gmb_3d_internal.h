@@ -183,15 +183,18 @@ const float* gmb_3d_skin_pos(int oi);    /* posizioni da disegnare, NULL = dichi
 #define GMB_SCENE_VERTS_INIT 32768
 #define GMB_SCENE_TRIS_INIT  16384
 #define GMB_SCENE_OBJS_INIT  512
+#define GMB_SCENE_LINES_INIT 4096
 #define GMB_SCENE_VERTS_MAX  (1 << 22)   /* 4.194.304 vertici */
 #define GMB_SCENE_TRIS_MAX   (1 << 21)   /* 2.097.152 triangoli */
 #define GMB_SCENE_OBJS_MAX   (1 << 16)   /* 65.536 oggetti */
+#define GMB_SCENE_LINES_MAX  (1 << 21)   /* 2.097.152 segmenti (SCENE LINE) */
 
 /* Un oggetto della scena: run di vertici/triangoli, trasformazione TRS
  * (traslazione + yaw, più pitch/roll che solo le piste KEY muovono), tinta,
  * flag di materiale e AABB nello spazio oggetto. */
 typedef struct gmb_scene_obj {
     int first_vert, nvert, first_tri, ntri;
+    int first_line, nline;   /* P8/M-LINE: run di segmenti dell'oggetto (SCENE LINE) */
     float x, y, z, yaw;
     float pitch, roll;     /* M-KEY: 0 = solo yaw (percorso di sempre, bit-identico) */
     int   lod_mesh;        /* M-LOD: 0 = nessun LOD, altrimenti 1..nobj (geometria sostitutiva) */
@@ -212,9 +215,10 @@ typedef struct gmb_scene_obj {
  * mondo) sono dimensionati sulla capacità degli oggetti, quindi il RENDER e le
  * quote non allocano. */
 typedef struct gmb_3d_scene_geom {
-    int nv, nt, nobj, cur;
-    int cap_v, cap_t, cap_o;
+    int nv, nt, nl, nobj, cur;
+    int cap_v, cap_t, cap_l, cap_o;
     float *pos, *uv, *nrm, *nrm_w;
+    float* line;            /* P8/M-LINE: 6 float per segmento (x1,y1,z1,x2,y2,z2) */
     float* sk_pos;          /* M-SKIN: posizioni skinnate (scratch), NULL se nessun peso */
     gmb_3d_skin_t* skin;    /* M-SKIN: due influenze per vertice, NULL se nessun peso */
     int* idx;
@@ -242,6 +246,7 @@ int  gmb_3d_scene_reserve_verts(int need);
 int  gmb_3d_scene_skin_touch(void);
 void gmb_3d_scene_skin_clear(int nvert);
 int  gmb_3d_scene_reserve_tris(int need);
+int  gmb_3d_scene_reserve_lines(int need);
 int  gmb_3d_scene_reserve_objs(int need);
 /* Oggetto per id 1..nobj (NULL = inesistente). Unica sede della validazione,
  * condivisa dai verbi per oggetto e dalle letture SCENE.OBJ*. */
