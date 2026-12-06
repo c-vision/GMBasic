@@ -733,6 +733,10 @@ static gmb_int_t g_matrix_handle_counter = 0;
  * gmb_raise_error fa longjmp all'handler registrato (se attivo), altrimenti termina.
  * ---------------------------------------------------------------------------- */
 static __thread int g_err_number = 0;
+/* La descrizione si COPIA: `gmb_raise_error` riceve spesso un buffer sullo stack del
+ * chiamante (es. gmb_json_parse_or_fail) e dopo il longjmp quel puntatore è MORTO —
+ * `ERR.Description` risultava vuoto (misurato su C99: desc=[] con Number=200). */
+static __thread char g_err_desc_buf[512];
 static __thread const char* g_err_description = "";
 static __thread long g_err_line = 0;
 static __thread jmp_buf* g_err_jmp = NULL;
@@ -903,7 +907,8 @@ static void gmb_raise_error_impl(int number, const char* description, long line,
      * BasicException.GetDefaultMessage fa la stessa cosa). */
     if (description == NULL || *description == 0) description = gmb_err_default_message(number);
     g_err_number = number;
-    g_err_description = description ? description : "";
+    snprintf(g_err_desc_buf, sizeof g_err_desc_buf, "%s", description ? description : "");
+    g_err_description = g_err_desc_buf;
     g_err_line = line;
     if (!keep_value) gmb_err_clear_value();
     /* STACK TRACE: fotografia della catena PRIMA di qualunque longjmp (dopo il salto i frame
