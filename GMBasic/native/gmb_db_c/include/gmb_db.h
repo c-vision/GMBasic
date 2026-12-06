@@ -201,6 +201,10 @@ GMB_DB_API int      gmb_db_dbf_lookup(int64_t h, const char* retField, const cha
 GMB_DB_API int      gmb_db_dbf_record_size(int64_t h);
 GMB_DB_API int      gmb_db_dbf_relation_key(int64_t h, char* buf, int cap);
 GMB_DB_API int      gmb_db_dbf_field_type(int64_t h, int idx);
+/* Lunghezza in byte e decimali dichiarati del campo i-esimo: servono al driver C# per
+ * ricostruire lo schema (JOIN/sidecar) dal file, senza duplicare il parser dell'header. */
+GMB_DB_API int      gmb_db_dbf_field_length(int64_t h, int idx);
+GMB_DB_API int      gmb_db_dbf_field_decimals(int64_t h, int idx);
 GMB_DB_API int      gmb_db_dbf_get_field(int64_t h, int idx, char* buf, int cap);
 GMB_DB_API int      gmb_db_dbf_get_field_name(int64_t h, const char* name, char* buf, int cap);
 GMB_DB_API gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name);

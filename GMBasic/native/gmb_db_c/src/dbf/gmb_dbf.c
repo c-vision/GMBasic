@@ -341,6 +341,22 @@ int gmb_db_dbf_field_name(int64_t h, int idx, char* buf, int cap)
 
 /* Tipo del campo DBF i-esimo ('C'/'N'/'F'/'L'/'D'/'M'... o 0/err). Per il record-scope
  * EVAL: permette di costruire un gmb_val_t con il tipo giusto (numerico vs stringa). */
+/* Lunghezza in byte del campo i-esimo (0 = errore). */
+int gmb_db_dbf_field_length(int64_t h, int idx)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || idx < 0 || idx >= hh->u.dbf.field_count) return 0;
+    return (int)hh->u.dbf.fields[idx].length;
+}
+
+/* Decimali dichiarati del campo i-esimo (0 = nessuno / errore). */
+int gmb_db_dbf_field_decimals(int64_t h, int idx)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || idx < 0 || idx >= hh->u.dbf.field_count) return 0;
+    return (int)hh->u.dbf.fields[idx].decimals;
+}
+
 int gmb_db_dbf_field_type(int64_t h, int idx)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
