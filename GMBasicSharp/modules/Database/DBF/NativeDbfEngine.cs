@@ -238,6 +238,16 @@ public sealed class NativeDbfEngine : IDisposable
 
     public bool TryLockCurrentRecord() { EnsureOpen(); return NativeDbf.RLock(_h) == 0; }
     public bool TryLockFile() { EnsureOpen(); return NativeDbf.FLock(_h) == 0; }
+    public void UnlockCurrentRecord() { EnsureOpen(); NativeDbf.Unlock(_h); }
+    public void UnlockFile() { EnsureOpen(); NativeDbf.UnlockAll(_h); }
+
+    /// <summary>Lunghezza fisica del file in byte (-1 su errore).</summary>
+    public long GetFileLength() => _h > 0 ? NativeDbf.FileLength(_h) : -1;
+
+    /// <summary>Scrive il sidecar di schema (.gms, GMS1) del TYPE: `defs` = "Nome:tag:len,..."
+    /// (tag = DataType BASIC, lo stesso di MapDataTypeTag).</summary>
+    public void WriteSchemaSidecar(string typeName, string defs)
+        { EnsureOpen(); Check(NativeDbf.WriteSchemaSidecar(_h, typeName, defs), "SCHEMA SIDECAR"); }
 
     public string? SetReplication(string? logPath) { EnsureOpen(); return NativeDbf.SetReplication(_h, logPath) == 0 ? logPath : null; }
     public int ApplyReplication(string replLogPath) { EnsureOpen(); return NativeDbf.ApplyReplication(_h, replLogPath); }

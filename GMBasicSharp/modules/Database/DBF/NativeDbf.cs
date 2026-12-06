@@ -176,6 +176,19 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_index_key_expression", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CIndexKeyExpression(long h, byte[] buf, int cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_unlock", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CUnlock(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_unlock_all", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CUnlockAll(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_file_length", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long CFileLength(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_write_schema_sidecar", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CWriteSchemaSidecar(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string typeName,
+                                                  [MarshalAs(UnmanagedType.LPUTF8Str)] string defs);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_seek", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSeek(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string key);
 
@@ -367,6 +380,10 @@ internal static class NativeDbf
     internal static int SetOrder(long h, string? name) => CSetOrder(h, name);
     internal static int GetOrder(long h) => CGetOrder(h);
     internal static int OpenIndex(long h, string indexPath) => COpenIndex(h, indexPath);
+    internal static int Unlock(long h) => CUnlock(h);
+    internal static int UnlockAll(long h) => CUnlockAll(h);
+    internal static long FileLength(long h) => CFileLength(h);
+    internal static int WriteSchemaSidecar(long h, string typeName, string defs) => CWriteSchemaSidecar(h, typeName, defs);
 
     internal static string IndexKeyExpression(long h)
     {
