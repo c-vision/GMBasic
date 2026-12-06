@@ -7,9 +7,22 @@
 '      2026-11-29 le letture 3D non sono più in `stdlib_tokens.csv` (sono dichiarazioni
 '      `DECLARE FUNCTION ... ALIAS`), quindi il CSV non è più la loro sede canonica.
 ' Per ogni voce riporta come arriva fino in fondo (colonne TK/EMIT/VMC/RT/MINI/SAMP/GUIDE):
-'   TK     gmb_tokenkind.h         il TokenKind esiste
-'   EMIT   gmb_c99_emit_3d.c       l'emitter C99 lo tratta (gamba C99Native)
-'   VMC    gmb_syscall_codes.h + gmb_vm_core.c / gmb_builtin.c  la gamba VM/C lo tratta
+'   TK     gmb_tokenkind.h + gmb_ns_lookup.h / gmb_fn_lookup.h
+'                                il TokenKind esiste ED è prodotto da un lookup generato
+'   EMIT   gmb_c99_emit_3d.c       l'emitter C99 tratta quel TokenKind (gamba C99Native)
+'   VMC    gmb_builtin_codes.h + gmb_builtin.c  nome→codice + implementazione della VM/C
+' EMIT/VMC contano solo se la catena è RAGGIUNGIBILE, non se il caso esiste nel sorgente:
+' serve un lookup generato che produca il TokenKind (`{ "SCENE", "PIXELS", GMB_TOK_ScenePixels }`
+' in gmb_ns_lookup.h, oppure la grafia nuda in gmb_fn_lookup.h) e, per VMC, anche la riga
+' nome→codice in gmb_builtin_codes.h che `cc_builtin_code_gen` consulta: un `case`
+' nell'emitter o un `gmb_bf_scene_*` nel sorgente senza lookup restano irraggiungibili.
+' Esempio: PIXELS ha l'enum e il `case`, ma i lookup SCENE non hanno righe — la gamba
+' reale è l'import FFI, non il dispatch per TokenKind.
+' Le letture senza TokenKind sono solo-FFI: mostrano TK/EMIT/VMC=ffi e si verificano su
+' RT (ALIAS presente nella facciata), MINI, SAMP, GUIDE; le gambe builtin non si
+' pretendono, perché per loro non esistono. Una lettura con TokenKind dichiarato ma
+' nessun lookup che lo produce è `TK=inerte` (stesso trattamento): l'enum non prova un
+' dispatch, la superficie è l'FFI e la si verifica su RT/MINI/SAMP/GUIDE.
 '   CS     Parser.Stmt.Scene.cs   il ponte C# del COMANDO lo conosce. Le letture sono FFI
 '                                 (namespace vuoto: la superficie è l'IMPORT di scene.inc),
 '                                 quindi non c'è un check CS per lettura: restano EMIT/RT/MINI.
@@ -45,6 +58,9 @@ DIM s_vmbf AS STRING
 DIM s_csparse AS STRING
 DIM s_rt AS STRING
 DIM s_inc AS STRING
+DIM s_nslk AS STRING
+DIM s_fnlk AS STRING
+DIM s_bfc AS STRING
 
 ' ---- superficie attesa ----
 DIM g_cmdv(128) AS STRING
@@ -53,7 +69,9 @@ DIM g_ncmd AS LONG
 DIM g_rdv(128) AS STRING
 DIM g_rdtk(128) AS STRING
 DIM g_rdrt(128) AS STRING
+DIM g_rdlive(128) AS INTEGER
 DIM g_nrd AS LONG
+DIM g_ninert AS LONG
 
 ' ---- corpus per MINI / SAMP / GUIDE (righe, una volta sola) ----
 DIM g_mini(30000) AS STRING
@@ -269,7 +287,8 @@ FUNCTION SceneTok(nm AS STRING) AS STRING
   l$ = SPLIT(s_tk, CHR$(10))
   FOR i = 0 TO UBOUND(l$)
     ln = LTRIM$(l$(i))
-    IF LEFT$(ln, 13) = "GMB_TOK_Scene" THEN
+    ' Le sorgenti sono caricate in MAIUSCOLO: il prefisso va confrontato così.
+    IF UPPER(LEFT$(ln, 13)) = "GMB_TOK_SCENE" THEN
       tk = FirstWord(ln)
       IF LEN(tk) > 13 AND UPPER(MID$(tk, 14)) = nm THEN RETURN tk
     END IF
@@ -294,13 +313,11 @@ SUB ParseReadIncLine(ln AS STRING)
   al = MID$(ln, p, q - p)
   IF LEN(al) = 0 THEN EXIT SUB
   tk = SceneTok(nm)
-  ' Sentinella: senza TokenKind resta un nome che `gmb_tokenkind.h` non contiene, così
-  ' `TK=--` e la lacuna `read:<NOME>:tk` restano visibili e le altre gambe nominano il
-  ' token che servirebbe.
-  IF LEN(tk) = 0 THEN tk = "GMB_TOK_Scene" + nm
   IF g_nrd >= 128 THEN EXIT SUB
   g_nrd = g_nrd + 1
   g_rdv(g_nrd) = nm
+  ' La superficie è la DECLARE con il suo ALIAS; se e quando la catena builtin è
+  ' raggiungibile lo decide RdRow incrociando i lookup generati, non la presenza del TK.
   g_rdtk(g_nrd) = tk
   g_rdrt(g_nrd) = al
 END SUB
@@ -363,26 +380,9 @@ SUB SetupBaseline()
   CALL Base("cmd:TRANS:rt")
   CALL Base("cmd:TRANS:mini")
   CALL Base("cmd:TRANS:guide")
-  ' Le sei letture nate solo in FFI non hanno TokenKind né emitter C99 né builtin VM/C;
-  ' le altre sono coperte. Niente check CS per le letture: sono FFI.
-  CALL Base("read:TEXSLOTS:tk")
-  CALL Base("read:TEXSLOTS:emit")
-  CALL Base("read:TEXSLOTS:vmc")
-  CALL Base("read:OBJON:tk")
-  CALL Base("read:OBJON:emit")
-  CALL Base("read:OBJON:vmc")
-  CALL Base("read:OBJX:tk")
-  CALL Base("read:OBJX:emit")
-  CALL Base("read:OBJX:vmc")
-  CALL Base("read:OBJY:tk")
-  CALL Base("read:OBJY:emit")
-  CALL Base("read:OBJY:vmc")
-  CALL Base("read:OBJZ:tk")
-  CALL Base("read:OBJZ:emit")
-  CALL Base("read:OBJZ:vmc")
-  CALL Base("read:OBJYAW:tk")
-  CALL Base("read:OBJYAW:emit")
-  CALL Base("read:OBJYAW:vmc")
+  ' Le letture non hanno voci: quelle senza TokenKind (o con un TokenKind che nessun
+  ' lookup generato produce) sono solo-FFI e si verificano su RT/MINI/SAMP/GUIDE, non
+  ' sulle gambe builtin (che per loro non sono raggiungibili).
   ' Syscall che sono varianti di forma (oggetto esplicito, slot, thing_*), senza un verbo
   ' separato nel tavolo del parser: il drift è atteso.
   CALL Base("sys:LOAD_OBJ")
@@ -503,13 +503,39 @@ END SUB
 
 SUB RdRow(i AS LONG)
   DIM nm AS STRING, tk AS STRING
-  DIM b_tk AS INTEGER, b_emit AS INTEGER, b_vm AS INTEGER
+  DIM b_tkdecl AS INTEGER, b_lk AS INTEGER, b_emit AS INTEGER, b_bfc AS INTEGER, b_vm AS INTEGER
   DIM b_rt AS INTEGER, b_mini AS INTEGER, b_samp AS INTEGER, b_gu AS INTEGER
   DIM rowfail AS INTEGER
+  DIM qq AS STRING
+  qq = CHR$(34)
   nm = g_rdv(i) : tk = g_rdtk(i)
-  b_tk = HasWord(s_tk, tk)
-  b_emit = HasWord(s_emit, tk)
-  b_vm = HasWord(s_vmbf, VmcRead(nm))
+
+  ' Raggiungibilità della catena builtin: il TokenKind deve essere PRODOTTO da un lookup
+  ' generato (ns per `SCENE.<nome>`, fn per la grafia nuda). Un enum che nessun lookup
+  ' produce non è un dispatch: la lettura resta una lettura FFI, come quelle senza TK.
+  b_tkdecl = 0 : b_lk = 0
+  IF LEN(tk) > 0 THEN
+    b_tkdecl = HasWord(s_tk, tk)
+    IF HasWord(s_nslk, tk) THEN b_lk = -1
+    IF b_lk = 0 AND HasWord(s_fnlk, tk) THEN b_lk = -1
+  END IF
+  g_rdlive(i) = 0
+  IF b_tkdecl AND b_lk THEN g_rdlive(i) = -1
+
+  IF g_rdlive(i) THEN
+    ' catena builtin viva: EMIT/VMC si misurano sul serio, non sulla presenza del caso.
+    b_emit = HasWord(s_emit, tk)
+    ' nome→codice per `cc_builtin_code_gen` (chiave qualificata `SCENE.<nome>`, o nuda).
+    b_bfc = HasWord(s_bfc, qq + "SCENE." + nm + qq)
+    IF b_bfc = 0 THEN b_bfc = HasWord(s_bfc, qq + nm + qq)
+    b_vm = 0
+    IF b_bfc AND HasWord(s_vmbf, VmcRead(nm)) THEN b_vm = -1
+  ELSE
+    ' sola-FFI: TK/EMIT/VMC non si applicano, la superficie è la DECLARE+ALIAS.
+    b_emit = 0 : b_vm = 0
+    IF b_tkdecl THEN g_ninert = g_ninert + 1
+  END IF
+
   b_rt = HasWord(s_rt, g_rdrt(i))
   b_mini = InCorpus(0, "", "", "SCENE." + nm + "(")
   b_samp = InCorpus(1, "", "", "SCENE." + nm + "(")
@@ -519,21 +545,27 @@ SUB RdRow(i AS LONG)
   IF b_gu = 0 THEN b_gu = InCorpus(2, "", "", "`" + nm + "(")
 
   IF g_quiet = 0 THEN
-    PRINT "  "; Pad(nm, 11); " TK="; F(b_tk); " EMIT="; F(b_emit); " VMC="; F(b_vm); " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
+    IF g_rdlive(i) = 0 THEN
+      IF b_tkdecl THEN
+        PRINT "  "; Pad(nm, 11); " TK=inerte EMIT=-- VMC=-- RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
+      ELSE
+        PRINT "  "; Pad(nm, 11); " TK=ffi EMIT=ffi VMC=ffi RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
+      END IF
+    ELSE
+      PRINT "  "; Pad(nm, 11); " TK="; F(b_tkdecl); " EMIT="; F(b_emit); " VMC="; F(b_vm); " RT="; F(b_rt); " MINI="; F(b_mini); " SAMP="; F(b_samp); " GUIDE="; F(b_gu)
+    END IF
   END IF
 
   rowfail = 0
-  IF b_tk = 0 THEN
-    CALL Miss("read:" + nm + ":tk", "lettura " + nm + ": TokenKind assente (" + tk + ")")
-    IF g_lastgap THEN rowfail = -1
-  END IF
-  IF b_emit = 0 THEN
-    CALL Miss("read:" + nm + ":emit", "lettura " + nm + ": emitter C99 non la tratta (" + tk + ")")
-    IF g_lastgap THEN rowfail = -1
-  END IF
-  IF b_vm = 0 THEN
-    CALL Miss("read:" + nm + ":vmc", "lettura " + nm + ": VM/C non la tratta (" + VmcRead(nm) + ")")
-    IF g_lastgap THEN rowfail = -1
+  IF g_rdlive(i) THEN
+    IF b_emit = 0 THEN
+      CALL Miss("read:" + nm + ":emit", "lettura " + nm + ": il lookup generato produce " + tk + " ma l'emitter C99 non ha il caso")
+      IF g_lastgap THEN rowfail = -1
+    END IF
+    IF b_vm = 0 THEN
+      CALL Miss("read:" + nm + ":vmc", "lettura " + nm + ": la VM/C non la raggiunge (" + VmcRead(nm) + " senza nome→codice in gmb_builtin_codes.h o senza implementazione)")
+      IF g_lastgap THEN rowfail = -1
+    END IF
   END IF
   IF b_rt = 0 THEN
     CALL Miss("read:" + nm + ":rt", "lettura " + nm + ": facciata runtime assente (" + g_rdrt(i) + ")")
@@ -546,6 +578,9 @@ END SUB
 
 ' TokenKind `Scene*` che nessuna delle due superfici raggiunge: o è un residuo, o è
 ' una superficie nuova dimenticata nel tavolo dei verbi (che è il caso che P8 deve vedere).
+' Qui «raggiunge» = un verbo del tavolo lo produce, o una lettura di scene.inc lo dichiara:
+' è un censimento delle DICHIARAZIONI. Se la catena builtin è davvero viva lo misura
+' RdRow con i lookup generati; un TokenKind inerte resta coperto qui.
 SUB DriftTokens()
   DIM l$() AS STRING, i AS LONG, j AS LONG, ln AS STRING, nm AS STRING, s AS STRING, found AS LONG
   l$ = SPLIT(s_tk, CHR$(10))
@@ -649,6 +684,9 @@ FUNCTION Main() AS INTEGER
   s_vmbf = LoadFile(g_root + "/GMBasic/native/gmb_vm_c/gmb_builtin.c")
   s_csparse = LoadFile(g_root + "/GMBasicSharp/common/Parser/Parser.Stmt.Scene.cs")
   s_inc = LoadFile(g_root + "/shared/include/scene.inc")
+  s_nslk = LoadFile(g_root + "/GMBasic/native/gmb_compiler_c/frontend/include/gmb_ns_lookup.h")
+  s_fnlk = LoadFile(g_root + "/GMBasic/native/gmb_compiler_c/frontend/include/gmb_fn_lookup.h")
+  s_bfc = LoadFile(g_root + "/GMBasic/native/gmb_bytecode/include/gmb_builtin_codes.h")
   s_rt = LoadDir("GMBasic/native/gmb_runtime_c/src", "gmb_scene_")
 
   IF LEN(s_parser) = 0 THEN
@@ -661,6 +699,13 @@ FUNCTION Main() AS INTEGER
   END IF
   IF LEN(s_tk) = 0 OR LEN(s_emit) = 0 OR LEN(s_sys) = 0 OR LEN(s_vmcore) = 0 THEN
     PRINT "ERRORE: manca una sorgente canonica (tokenkind/emitter/syscall/VM-C)"
+    RETURN 2
+  END IF
+  ' Senza i lookup generati non si può dire se la catena builtin è raggiungibile: un
+  ' `case` nell'emitter non prova che un programma ci arrivi. Meglio exit 2 che un check
+  ' simbolico. Rigenerarli: tools/registry-export --all.
+  IF LEN(s_nslk) = 0 OR LEN(s_fnlk) = 0 OR LEN(s_bfc) = 0 THEN
+    PRINT "ERRORE: manca un lookup generato (gmb_ns_lookup.h / gmb_fn_lookup.h / gmb_builtin_codes.h)"
     RETURN 2
   END IF
 
@@ -686,6 +731,9 @@ FUNCTION Main() AS INTEGER
   FOR i = 1 TO g_nrd
     RdRow(i)
   NEXT i
+  IF g_quiet = 0 AND g_ninert > 0 THEN
+    PRINT "  (TK=inerte: "; g_ninert; " letture con l'enum dichiarato ma nessun lookup generato che lo produca — la gamba reale è l'FFI)"
+  END IF
 
   DriftTokens()
   DriftSyscalls()
@@ -703,7 +751,7 @@ FUNCTION Main() AS INTEGER
   END IF
 
   PRINT ""
-  PRINT "SCENE-CENSUS comandi="; g_ncmd; " letture="; g_nrd; " lacune="; g_nmiss; " baseline="; g_basehit; " warn="; g_warn; " exit="; IIF(g_fail > 0, 1, 0)
+  PRINT "SCENE-CENSUS comandi="; g_ncmd; " letture="; g_nrd; " inerte="; g_ninert; " lacune="; g_nmiss; " baseline="; g_basehit; " warn="; g_warn; " exit="; IIF(g_fail > 0, 1, 0)
   IF g_quiet = 0 AND g_nobase = 0 THEN
     ' Voci di baseline che non sono più lacune: vanno tolte dalla lista (solo informativo).
     stale = 0
