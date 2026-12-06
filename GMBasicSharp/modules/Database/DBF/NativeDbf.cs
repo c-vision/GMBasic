@@ -170,6 +170,9 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_get_order", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CGetOrder(long h);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_open_index", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int COpenIndex(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string indexPath);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_seek", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSeek(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string key);
 
@@ -360,6 +363,7 @@ internal static class NativeDbf
     internal static int IndexOn(long h, string expr, string indexPath, int unique) => CIndexOn(h, expr, indexPath, unique);
     internal static int SetOrder(long h, string? name) => CSetOrder(h, name);
     internal static int GetOrder(long h) => CGetOrder(h);
+    internal static int OpenIndex(long h, string indexPath) => COpenIndex(h, indexPath);
     internal static int SetOrderByName(long h, string name) => CSetOrderByName(h, name);
     internal static int Seek(long h, string key) => CSeek(h, key);
     internal static int SetFilter(long h, string? expr) => CSetFilter(h, expr);

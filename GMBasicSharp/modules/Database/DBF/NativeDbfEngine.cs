@@ -181,6 +181,9 @@ public sealed class NativeDbfEngine : IDisposable
 
     public void SetActiveOrder(string? indexName) { EnsureOpen(); Check(NativeDbf.SetOrder(_h, indexName), "SET ORDER"); }
 
+    /// <summary>`SET INDEX TO <file>`: apre un indice esistente e lo aggiunge all'area.</summary>
+    public void OpenIndexFile(string indexPath) { EnsureOpen(); Check(NativeDbf.OpenIndex(_h, indexPath), "SET INDEX TO"); }
+
     /// <summary>Ordine attivo (0 = nessuno, 1 = primario, 2+i = secondaria i) — INDEXORD().</summary>
     public int ActiveIndexOrder => _h > 0 ? NativeDbf.GetOrder(_h) : 0;
     public void Reindex() { EnsureOpen(); Check(NativeDbf.Reindex(_h), "REINDEX"); }
