@@ -256,7 +256,17 @@ WASM_ADAPTERS=(GMBasic/native/gmb_vm_c/gmb_brains_ffi.c)
 # o togliere un oggetto LLM invalida l'archivio costruito prima.
 LLMOBJS=()
 for _lo in "$WD/rt/llm"/*.o; do [ -f "$_lo" ] && LLMOBJS+=("$_lo"); done
-MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
+# `$UI_MODE` entra nell'impronta: `wasm_probe.sh` ricompila SOLO i cinque oggetti UI fra i due
+# profili, quindi senza la modalita' nella chiave un cambio `headless`→`canvas` nello stesso
+# WD riuserebbe l'archivio costruito per l'altro profilo (`[canvas] frames=0`, nessun
+# import `gmbui`): un verde/rosso vacuo. Misurato il 2026-12-06.
+# La chiave porta anche il `cksum` dell'ARCHIVIO runtime: gli oggetti si riusano per
+# esistenza (`[ -f "$o" ] && continue`), quindi fra due giri lo stesso insieme di file puo'
+# avere contenuto diverso (cambio modalita', sorgente modificata) e un archivio `merge` con
+# la stessa chiave ma oggetti vecchi e' invisibile (`duplicate symbol`, o peggio un esito
+# vacuo). Il `cksum` di un archivio e' ~50 ms: si paga volentieri.
+RTSIG="$(cksum "$WD/rt/libgmb_runtime_wasm.a" 2>/dev/null)"
+MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; printf '%s\n' "$UI_MODE" "$RTSIG"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
 if [ ! -f "$MERGE" ]; then
   LIBSDIR="$ROOT/shared/libs"; objs=()
   for lib in $ALL_LIBS; do

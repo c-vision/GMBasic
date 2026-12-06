@@ -148,13 +148,40 @@ void gmb_gfx_render_cells_ex(const int* chars, const unsigned int* fg, const uns
                              int w, int h, int cw, int ch)
 { gmb_gfx_render_cells_at(chars, fg, bg, w, h, cw, ch, 0, 0); }
 
+/* Glifo SENZA sfondo, dal bitmap a CELLE (il profilo non ha un font TrueType:
+ * il "glifo naturale del font" qui È il bitmap Terminus, come nel text screen).
+ *
+ * PERCHÉ NON `gmb_gfx_draw_cell`: `gmb_gfx_cell_glyph` (gmb_gfx_cellfont.c)
+ * chiama PROPRIO `gmb_gfx_draw_glyph` per i caratteri non-cornice, e
+ * `gmb_gfx_draw_cell` richiama `gmb_gfx_cell_glyph`: chiudendo il cerchio
+ * (draw_cell → cell_glyph → draw_glyph → draw_cell) il wasm ricorre fino a
+ * sfondare lo stack al PRIMO `PRINT` con lo schermo acceso — misurato:
+ * `RangeError: Maximum call stack size exceeded` su tre funzioni in ciclo,
+ * con 3 caratteri già scritti. Il nativo non ha il problema perché lì
+ * `gmb_gfx_draw_glyph` è SDL_ttf (gmb_graphics_text.c).
+ *
+ * Campionamento identico a `ts_render` (16 righe di font → `ch`, 8 colonne →
+ * `cw`): una sola sorgente di glifi per il profilo, nessun font duplicato. */
+static void wasm_blit_glyph(uint32_t cp, int x, int y, int cw, int ch, uint32_t color)
+{
+    if (cp < 32 || cp > 126 || cw <= 0 || ch <= 0) return;
+    const unsigned char* rows = gmb_cellfont_ascii[cp - 32];
+    uint32_t px = 0xFF000000u | (color & 0xFFFFFFu);
+    for (int gy = 0; gy < ch; gy++) {
+        unsigned char bits = rows[gy * 16 / ch];
+        if (!bits) continue;
+        for (int gx = 0; gx < cw; gx++)
+            if (bits & (0x80u >> (gx * 8 / cw))) gmb_gfx_cell_bg(x + gx, y + gy, 1, 1, px);
+    }
+}
+
 /* Glifi "naturali" del font (nativo: SDL_ttf) e font di default: qui il font è a celle. */
 void gmb_gfx_draw_glyph(uint32_t cp, int x, int y, uint32_t color)
-{ gmb_gfx_draw_cell(x, y, WASM_TEXT_CW, WASM_TEXT_CH, cp, color, gmb_gfx_page_bg_color()); }
+{ wasm_blit_glyph(cp, x, y, WASM_TEXT_CW, WASM_TEXT_CH, color); }
 void gmb_gfx_draw_glyph_cell(uint32_t cp, int x, int y, int cw, int ch, uint32_t color)
-{ gmb_gfx_draw_cell(x, y, cw, ch, cp, color, gmb_gfx_page_bg_color()); }
+{ wasm_blit_glyph(cp, x, y, cw, ch, color); }
 void gmb_gfx_draw_glyph_vfill(int cp, int x, int y, int cw, int ch, uint32_t color)
-{ gmb_gfx_draw_cell(x, y, cw, ch, (uint32_t)cp, color, gmb_gfx_page_bg_color()); }
+{ wasm_blit_glyph((uint32_t)cp, x, y, cw, ch, color); }
 int  gmb_gfx_font_default(int size) { (void)size; return 1; }
 
 /* Nessun File TrueType caricato in questo profilo: la vista è vuota (vero stato). */
