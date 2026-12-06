@@ -1686,6 +1686,17 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
         sb_put(&c->out, ")");
         return 1;
     }
+    /* JSON.STRINGIFY(JSON.PARSE(<stringa>)): l'argomento è un VALORE JSON, non un numero.
+     * Senza questo ramo si cadeva nel fallback numerico e usciva
+     * `gmb_double_to_string((gmb_double_t)(gmb_json_parse(...)))` → C invalido (cast gmb_val_t
+     * → double), quindi il programma NON COMPILAVA sulla gamba C99. */
+    if (arg && arg->kind == GMB_EXPR_CALL && (arg->tk == GMB_TOK_Parse || arg->tk == GMB_TOK_Load)
+        && arg->nargs >= 1 && arg->args[0]) {
+        sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_json_parse_or_fail((");
+        emit_str_operand(c, arg->args[0]);
+        sb_put(&c->out, ").data))");
+        return 1;
+    }
     /* DATETIME (NOW/DATEVALUE/DATESERIAL/DATEADD/...): in JSON è una STRINGA ISO-8601
      * "yyyy-MM-ddTHH:mm:ss" (canone NormalizeForJson di IL/PCode). Prima il C99 serializzava
      * il seriale numerico (43832) dove IL dà "2020-01-02T00:00:00". */
