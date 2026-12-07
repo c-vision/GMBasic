@@ -14,9 +14,11 @@
  */
 #include "gmb_runtime.h"
 #include "gmb_audio_dev.h"
+#include "gmb_audio_mix.h"   /* WAV in PCM + mixer software del playback offline */
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 
@@ -25,8 +27,6 @@
 #else
 #include <dlfcn.h>
 #endif
-
-typedef struct gmb_mix_chunk gmb_mix_chunk;   /* opaco (era Mix_Chunk) */
 
 typedef struct {
     int  (*OpenAudio)(int freq, uint16_t format, int channels, int chunksize);
@@ -37,10 +37,10 @@ typedef struct {
     void (*HookMusic)(void (*mix_func)(void* udata, uint8_t* stream, int len), void* arg);
     int  (*AllocateChannels)(int num);
     gmb_mix_chunk* (*QuickLoadRAW)(unsigned char* mem, unsigned int len);
-    int  (*PlayChannel)(int channel, gmb_mix_chunk* chunk, int loops);
+    int  (*PlayChannel)(int channel, void* chunk, int loops);
     int  (*Playing)(int channel);
-    void (*FreeChunk)(gmb_mix_chunk* chunk);
-    gmb_mix_chunk* (*LoadWAV)(const char* file);
+    void (*FreeChunk)(void* chunk);
+    void* (*LoadWAV)(const char* file);
     int  (*HaltChannel)(int channel);
     int  (*Pause)(int channel);
     int  (*Resume)(int channel);
@@ -89,6 +89,7 @@ static void dev_hook(void* udata, uint8_t* stream, int len)
     (void)udata;
     dev_drain();
     gmb_synth_render((int16_t*)stream, len / 4);   /* S16 stereo: 4 byte per frame */
+    gmb_mix_render((int16_t*)stream, len / 4);     /* solo i chunk senza `native` (decodificati offline) */
 }
 
 /* Carica il mixer e apre il device. 1 = device pronto, 0 = offline. */
@@ -156,10 +157,10 @@ static int dev_open(void)
     g_mix.HookMusic       = (void (*)(void (*)(void*, uint8_t*, int), void*))gmb_mix_sym("Mix_HookMusic");
     g_mix.AllocateChannels = (int (*)(int))gmb_mix_sym("Mix_AllocateChannels");
     g_mix.QuickLoadRAW    = (gmb_mix_chunk* (*)(unsigned char*, unsigned int))gmb_mix_sym("Mix_QuickLoad_RAW");
-    g_mix.PlayChannel     = (int (*)(int, gmb_mix_chunk*, int))gmb_mix_sym("Mix_PlayChannel");
+    g_mix.PlayChannel     = (int (*)(int, void*, int))gmb_mix_sym("Mix_PlayChannel");
     g_mix.Playing         = (int (*)(int))gmb_mix_sym("Mix_Playing");
-    g_mix.FreeChunk       = (void (*)(gmb_mix_chunk*))gmb_mix_sym("Mix_FreeChunk");
-    g_mix.LoadWAV         = (gmb_mix_chunk* (*)(const char*))gmb_mix_sym("Mix_LoadWAV");
+    g_mix.FreeChunk       = (void (*)(void*))gmb_mix_sym("Mix_FreeChunk");
+    g_mix.LoadWAV         = (void* (*)(const char*))gmb_mix_sym("Mix_LoadWAV");
     g_mix.HaltChannel     = (int (*)(int))gmb_mix_sym("Mix_HaltChannel");
     g_mix.Pause           = (int (*)(int))gmb_mix_sym("Mix_Pause");
     g_mix.Resume          = (int (*)(int))gmb_mix_sym("Mix_Resume");
@@ -264,41 +265,59 @@ int gmb_audio_dev_render(int16_t* out, int frames)
 {
     if (gmb_audio_dev_is_open()) return 0;   /* col device rende il hook */
     gmb_synth_render(out, frames);
+    gmb_mix_render(out, frames);             /* i WAV suonano anche senza device */
     return frames;
 }
 
 void gmb_audio_dev_flush(void) { dev_drain(); }
 
-/* ── WAV: chunk del mixer (fase 1, D-2) ── */
+/* ── WAV: chunk del mixer, con il decoder PCM quando il mixer non c'è (fase 2) ──
+ * Col device il playback resta quello di SDL2_mixer (`native`); senza device (wasm,
+ * harness headless) il WAV si decodifica in PCM e lo suona il mixer software. Una
+ * sola struttura per i due casi: chi la libera sa che `native` è del mixer. */
 gmb_mix_chunk* gmb_audio_dev_load_wav(const char* path)
 {
-    if (gmb_audio_dev_mode() != 1 || !g_mix.LoadWAV || !path || !*path) return NULL;
-    return g_mix.LoadWAV(path);
+    if (!path || !*path) return NULL;
+    void* native = NULL;
+    if (gmb_audio_dev_mode() == 1 && g_mix.LoadWAV) native = g_mix.LoadWAV(path);
+    if (native)
+    {
+        gmb_mix_chunk* chunk = (gmb_mix_chunk*)calloc(1, sizeof *chunk);
+        if (chunk) { chunk->native = native; return chunk; }
+        if (g_mix.FreeChunk) g_mix.FreeChunk(native);   /* niente struttura: si libera subito */
+        return NULL;
+    }
+    return gmb_mix_wav_load_pcm(path);
 }
 
 void gmb_audio_dev_free_chunk(gmb_mix_chunk* chunk)
 {
-    if (chunk && g_mix.FreeChunk) g_mix.FreeChunk(chunk);
+    if (!chunk) return;
+    if (chunk->native && g_mix.FreeChunk) g_mix.FreeChunk(chunk->native);
+    gmb_mix_free(chunk);
 }
 
 int gmb_audio_dev_play_chunk(gmb_mix_chunk* chunk, int channel, int loops)
 {
-    if (!chunk || gmb_audio_dev_mode() != 1 || !g_mix.PlayChannel) return -1;
+    if (!chunk) return -1;
     if (loops < 0) loops = -1;
-    return g_mix.PlayChannel(channel < 0 ? -1 : channel, chunk, loops);
+    if (chunk->native && gmb_audio_dev_is_open() && g_mix.PlayChannel)
+        return g_mix.PlayChannel(channel < 0 ? -1 : channel, chunk->native, loops);
+    return gmb_mix_play(chunk, channel, loops);
 }
 
 int gmb_audio_dev_mix_playing(void)
 {
-    if (!gmb_audio_dev_is_open() || !g_mix.Playing) return 0;
-    return g_mix.Playing(-1) > 0 ? 1 : 0;
+    int dev = (gmb_audio_dev_is_open() && g_mix.Playing && g_mix.Playing(-1) > 0) ? 1 : 0;
+    return (dev || gmb_mix_playing()) ? 1 : 0;
 }
 
 void gmb_audio_dev_set_channels_volume(int channel, int sdl_volume)
 {
-    if (!gmb_audio_dev_is_open() || !g_mix.Volume) return;
     if (sdl_volume < 0) sdl_volume = 0;
     if (sdl_volume > GMB_MIX_MAX_VOLUME) sdl_volume = GMB_MIX_MAX_VOLUME;
+    gmb_mix_set_volume(channel, sdl_volume);
+    if (!gmb_audio_dev_is_open() || !g_mix.Volume) return;
     if (channel >= 0) { g_mix.Volume(channel, sdl_volume); return; }
     int nch = g_mix.AllocateChannels ? g_mix.AllocateChannels(-1) : 16;
     for (int ch = 0; ch < nch; ch++) g_mix.Volume(ch, sdl_volume);
@@ -306,6 +325,7 @@ void gmb_audio_dev_set_channels_volume(int channel, int sdl_volume)
 
 void gmb_audio_dev_control(int action, int channel)
 {
+    gmb_mix_control(action, channel);
     if (!gmb_audio_dev_is_open()) return;
     int ch = channel < 0 ? -1 : channel;
     switch (action)
@@ -319,6 +339,6 @@ void gmb_audio_dev_control(int action, int channel)
 
 int gmb_audio_dev_channel_limit(void)
 {
-    if (gmb_audio_dev_mode() != 1 || !g_mix.AllocateChannels) return 0;
+    if (gmb_audio_dev_mode() != 1 || !g_mix.AllocateChannels) return GMB_MIX_CHANNELS;
     return g_mix.AllocateChannels(-1);
 }

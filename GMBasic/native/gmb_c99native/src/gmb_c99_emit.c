@@ -5636,6 +5636,12 @@ static void reg_gfx(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
         return;
 }
 
+static void reg_audio(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
+/* fase 2: SOUND LOAD "file" AS #handle — l'handle è una variabile come nelle managed */
+        if (s->net_assign && !use_global(c, scope, s->net_assign)) vars_add(scope, s->net_assign, suffix_type(s->net_assign));
+        return;
+}
+
 static void reg_input(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
 /* FASE 2.3: target console INPUT (prompt; var, var, ...) */
         for (int i = 0; i < s->n_read; i++)
@@ -5714,6 +5720,7 @@ static const REG_STMT_TBL_row REG_STMT_TBL[] = {
     { GMB_STMT_FUNCTION, reg_function },
     { GMB_STMT_NET_CMD, reg_net_cmd },
     { GMB_STMT_GFX, reg_gfx },
+    { GMB_STMT_AUDIO, reg_audio },
     { GMB_STMT_INPUT, reg_input },
     { GMB_STMT_RECEIVE, reg_receive },
     { GMB_STMT_GO, reg_go },
@@ -19813,7 +19820,7 @@ void emit_net_lhs(ctx_t* c, var_t* v) {
 void emit_expr_dflt(ctx_t* c, gmb_expr_t* e, const char* dflt) {
     if (e) emit_expr(c, e); else sb_put(&c->out, dflt);
 }
-static void emit_net_str(ctx_t* c, gmb_expr_t* e) {
+void emit_net_str(ctx_t* c, gmb_expr_t* e) {
     if (e) emit_str_operand(c, e); else sb_put(&c->out, "gmb_string_alloc(\"\")");
 }
 /* byte letti (buf/len) → gmb_string_t target: il runtime non ha un costruttore

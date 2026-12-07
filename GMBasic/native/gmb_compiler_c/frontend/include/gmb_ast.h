@@ -236,8 +236,11 @@ typedef enum {
     GMB_STMT_ERRDEFER,
     /* AUDIO (2026-11-28): SOUND / PLAY / FILTER del parser nativo (prima ridotti a
      * GMB_STMT_REM, quindi muti su C99Native). Sottocomando in net_sub (0=SOUND,
-     * 1=PLAY, 2=FILTER, 3=PLAY PAUSE/RESUME/STOP con l'azione in `flag`), argomenti in
-     * net_args; per PLAY LOOP … TIMES n le ripetizioni stanno in `go_wait`. Append-only. */
+     * 1=PLAY, 2=FILTER, 3=PLAY/SOUND PAUSE|RESUME|STOP con l'azione in `flag`,
+     * 4=SOUND LOAD "file" AS #h con path in net_args[0] e handle in net_assign,
+     * 5=SOUND PLAY #h [, canale [, loops]] in net_args[0..2], 6=SOUND VOLUME v
+     * [, canale] in net_args[0..1]), argomenti in net_args; per PLAY LOOP … TIMES n
+     * le ripetizioni stanno in `go_wait`. Append-only. */
     GMB_STMT_AUDIO,
     /* POKE (2026-11-28): `POKE indirizzo, valore` sulla memoria VIRTUALE del programma
      * (src/gmb_peek.c): indirizzo in file_num, valore in print_args[0] con nprint=1.

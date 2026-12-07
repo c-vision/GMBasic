@@ -245,17 +245,64 @@ int main(void)
         printf("%s\n", g_fails > before ? "KO" : "OK");
     }
 
-    /* ── 11. WAV = chunk del mixer: testabile solo col device (fase 1) ──────────────── */
-    printf("audio fase1: WAV (chunk del mixer)... ");
-    if (gmb_audio_mode() == 1)
+    /* ── 11. WAV = chunk del mixer: decoder PCM offline (fase 2, D-2/D-3) ────────────
+     * Il file è generato qui (header RIFF + 100 frame a 8000 Hz mono S16 di valore
+     * costante 1000): il test non dipende da una fixture del repo e verifica il giro
+     * completo LOAD → PLAY → render nel mixer software — lo stesso percorso che usa
+     * il profilo wasm senza device. Con il device il WAV resta un Mix_Chunk di SDL. */
+    printf("audio fase2: WAV PCM nel mixer software... ");
     {
-        int h = gmb_audio_load_sound("non-esiste.wav");
-        CHECK(h == 0, "un file inesistente non carica");
-        printf("OK (device: caricamento rifiutato correttamente)\n");
-    }
-    else
-    {
-        printf("PARCHEGGIATO (offline: nessun chunk, fase 2 porta il decoder)\n");
+        int before = g_fails;
+        const char* path = "gmb_selfcheck_wav.wav";
+        const int frames = 100, rate = 8000, ch = 1, bits = 16;
+        const int data_bytes = frames * ch * (bits / 8);
+        unsigned char hdr[44];
+        memset(hdr, 0, sizeof hdr);
+        memcpy(hdr + 0, "RIFF", 4);
+        hdr[4] = (unsigned char)(36 + data_bytes); hdr[5] = 0; hdr[6] = 0; hdr[7] = 0;
+        memcpy(hdr + 8, "WAVE", 4);
+        memcpy(hdr + 12, "fmt ", 4);
+        hdr[16] = 16;                       /* fmt size */
+        hdr[20] = 1;                        /* PCM */
+        hdr[22] = 1;                        /* mono */
+        hdr[24] = (unsigned char)(rate & 0xFF); hdr[25] = (unsigned char)((rate >> 8) & 0xFF);
+        hdr[28] = (unsigned char)((rate * ch * bits / 8) & 0xFF);
+        hdr[29] = (unsigned char)(((rate * ch * bits / 8) >> 8) & 0xFF);
+        hdr[32] = (unsigned char)(ch * bits / 8);   /* block align */
+        hdr[34] = (unsigned char)bits;
+        memcpy(hdr + 36, "data", 4);
+        hdr[40] = (unsigned char)(data_bytes & 0xFF);
+        hdr[41] = (unsigned char)((data_bytes >> 8) & 0xFF);
+
+        FILE* f = fopen(path, "wb");
+        CHECK(f != NULL, "WAV temporaneo creato");
+        if (f)
+        {
+            int16_t pcm[100];
+            for (int i = 0; i < frames; i++) pcm[i] = 1000;
+            CHECK(fwrite(hdr, 1, sizeof hdr, f) == sizeof hdr, "header WAV scritto");
+            CHECK(fwrite(pcm, sizeof(int16_t), (size_t)frames, f) == (size_t)frames, "PCM WAV scritto");
+            fclose(f);
+        }
+
+        silence();
+        int h = gmb_audio_load_sound(path);
+        CHECK(h >= 1, "il WAV PCM si carica (handle >= 1)");
+        gmb_audio_play_sound(h, -1, 0);
+        int16_t out[64 * 2];
+        memset(out, 0, sizeof out);
+        gmb_audio_render(out, 64);
+        int peak = 0;
+        for (int i = 0; i < 64 * 2; i++)
+        {
+            int v = out[i] < 0 ? -out[i] : out[i];
+            if (v > peak) peak = v;
+        }
+        CHECK(peak > 0, "il mixer software rende il WAV (picco > 0)");
+        gmb_audio_control(0, -1);
+        CHECK(gmb_audio_load_sound("non-esiste.wav") == 0, "un file inesistente non carica");
+        remove(path);
+        printf("%s\n", g_fails > before ? "KO" : "OK");
     }
 
     if (g_fails) { printf("FALLITI: %d\n", g_fails); return 1; }

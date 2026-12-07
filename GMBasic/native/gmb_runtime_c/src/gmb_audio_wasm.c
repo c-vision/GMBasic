@@ -30,8 +30,9 @@
  *
  * LIMITI DICHIARATI. Il present cade al confine di frame, quindi una nota parte
  * al confine successivo (≤ 1 frame di latenza); l'audio dei programmi senza
- * ciclo di frame arriva tutto all'uscita; niente WAV (`gmb_audio_dev_load_wav`
- * richiede il mixer e resta NULL: `PLAY SOUND`/file è muto, come in headless).
+ * ciclo di frame arriva tutto all'uscita. I WAV (`SOUND LOAD`/`SOUND PLAY #h`)
+ * suonano come i toni: il mixer software (gmb_audio_mix.c) rende i chunk nello
+ * stesso buffer, quindi il profilo wasm non è più muto sui file.
  *
  * CHI LO COMPILA. Sempre nel profilo wasm: in headless le due facce esistono e
  * non fanno nulla (nessun import, nessun device), così il programma emesso può
@@ -75,8 +76,10 @@ void gmb_audio_wasm_pump(void)
     int64_t now = gmb_clock_now_ns();
 
     /* Niente da suonare e linea chiusa: non si consuma memoria né traffico. Il
-     * programma muto non paga nemmeno un byte di PCM. */
-    if (!gmb_synth_pending())
+     * programma muto non paga nemmeno un byte di PCM. `gmb_audio_is_playing`
+     * copre ENTRAMBE le sorgenti: le voci della sintesi e i WAV del mixer
+     * software (senza, un programma che fa solo `SOUND PLAY #h` restava muto). */
+    if (!gmb_audio_is_playing())
     {
         g_active = 0;
         g_wall_base_ns = now;
@@ -122,7 +125,7 @@ void gmb_audio_wasm_finish(void)
 {
     int64_t cap = (int64_t)GMB_SYNTH_RATE * GMB_AUDIO_WASM_TAIL;
     int64_t total = 0;
-    while (total < cap && gmb_synth_pending())
+    while (total < cap && gmb_audio_is_playing())
     {
         int got = gmb_audio_render(g_pcm, GMB_AUDIO_WASM_CHUNK);
         if (got <= 0) break;

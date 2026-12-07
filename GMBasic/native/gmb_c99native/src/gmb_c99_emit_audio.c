@@ -95,6 +95,51 @@ static void emit_audio_control(ctx_t* c, gmb_stmt_t* s)
     sb_put(&c->out, ");\n");
 }
 
+/* SOUND LOAD "file" AS #handle → gmb_audio_load_sound(path) nella variabile handle.
+ * L'handle è `double` come nelle managed (0 = file non caricato, mai un errore fatale). */
+static void emit_audio_load(ctx_t* c, gmb_stmt_t* s)
+{
+    if (!s->net_assign)
+    {
+        c99_fail(c, s->line, "SOUND LOAD: manca AS #<handle>");
+        return;
+    }
+    var_t* tv = emit_net_target(c, s->net_assign);
+    ind(c); emit_net_lhs(c, tv);
+    sb_put(&c->out, " = (gmb_double_t)gmb_audio_load_sound((");
+    emit_net_str(c, (s->n_netargs > 0) ? s->net_args[0] : NULL);
+    sb_put(&c->out, ").data);\n");
+}
+
+/* SOUND PLAY #handle [, canale [, loops]]: canale −1 = libero, loops 0 = una volta. */
+static void emit_audio_play_file(ctx_t* c, gmb_stmt_t* s)
+{
+    ind(c);
+    sb_put(&c->out, "gmb_audio_play_sound((int)(");
+    if (s->n_netargs > 0 && s->net_args[0]) emit_expr(c, s->net_args[0]);
+    else sb_put(&c->out, "0");
+    sb_put(&c->out, "), ");
+    if (s->n_netargs > 1 && s->net_args[1]) emit_expr(c, s->net_args[1]);
+    else sb_put(&c->out, "-1");
+    sb_put(&c->out, ", ");
+    if (s->n_netargs > 2 && s->net_args[2]) emit_expr(c, s->net_args[2]);
+    else sb_put(&c->out, "0");
+    sb_put(&c->out, ");\n");
+}
+
+/* SOUND VOLUME vol [, canale]: vol 0..100, canale −1 = tutti (gmb_audio_set_volume). */
+static void emit_audio_volume(ctx_t* c, gmb_stmt_t* s)
+{
+    ind(c);
+    sb_put(&c->out, "gmb_audio_set_volume((int)(");
+    if (s->n_netargs > 0 && s->net_args[0]) emit_expr(c, s->net_args[0]);
+    else sb_put(&c->out, "100");
+    sb_put(&c->out, "), ");
+    if (s->n_netargs > 1 && s->net_args[1]) emit_expr(c, s->net_args[1]);
+    else sb_put(&c->out, "-1");
+    sb_put(&c->out, ");\n");
+}
+
 void emit_audio_domain(ctx_t* c, gmb_stmt_t* s)
 {
     switch (s->net_sub)
@@ -103,6 +148,9 @@ void emit_audio_domain(ctx_t* c, gmb_stmt_t* s)
         case 1: emit_audio_play(c, s); break;
         case 2: emit_audio_filter(c, s); break;
         case 3: emit_audio_control(c, s); break;
+        case 4: emit_audio_load(c, s); break;
+        case 5: emit_audio_play_file(c, s); break;
+        case 6: emit_audio_volume(c, s); break;
         default: c99_fail(c, s->line, "sottocomando audio sconosciuto (%d)", s->net_sub); break;
     }
 }

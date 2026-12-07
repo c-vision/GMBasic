@@ -11,8 +11,7 @@
 #include <stdint.h>
 
 #include "gmb_synth.h"
-
-typedef struct gmb_mix_chunk gmb_mix_chunk;
+#include "gmb_audio_mix.h"   /* gmb_mix_chunk: la struttura vera (PCM + native) */
 
 int     gmb_audio_dev_mode(void);        /* 0 offline · 1 device (apre al primo uso) */
 void    gmb_audio_dev_set_mode(int mode); /* 0 forza offline · 1 prova ad aprire */
@@ -25,7 +24,9 @@ int     gmb_audio_dev_render(int16_t* out, int frames);
 /* Svuota la coda sul thread chiamante (offline: non serve, è già applicata). */
 void    gmb_audio_dev_flush(void);
 
-/* WAV = chunk del mixer (fase 1, D-2): con il device assente restano non disponibili. */
+/* WAV = chunk del mixer (fase 2, D-2/D-3): col device sono `Mix_Chunk`, senza device
+ * il decoder PCM (gmb_audio_mix.c) li rende riproducibili dal mixer software, così
+ * wasm e gli harness headless suonano lo stesso WAV del nativo. */
 gmb_mix_chunk* gmb_audio_dev_load_wav(const char* path);
 void    gmb_audio_dev_free_chunk(gmb_mix_chunk* chunk);
 int     gmb_audio_dev_play_chunk(gmb_mix_chunk* chunk, int channel, int loops);

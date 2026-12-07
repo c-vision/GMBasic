@@ -257,6 +257,9 @@ set(GMB_ALL_SRCS
     # Fase 1 ADR audio: motore a 8 voci (puro) + device (mixer via Mix_HookMusic).
     src/gmb_synth.c
     src/gmb_audio_dev.c
+    # Fase 2 D-2/D-3: decoder WAV PCM + mixer software dei chunk (device-less: wasm,
+    # harness headless). gmb_audio_dev.c lo referenzia in entrambi i percorsi.
+    src/gmb_audio_mix.c
     # ASR: entry-point P/Invoke `gmb_asr_cmd` (engine in LLMEnv/LLMEngine/asr, target llm_asr).
     src/gmb_workflow.c
     src/gmb_strings.c
@@ -1299,6 +1302,7 @@ add_library(gmb_gfx SHARED
     src/gmb_audio.c
     src/gmb_synth.c
     src/gmb_audio_dev.c
+    src/gmb_audio_mix.c
     src/gmb_joy.c)
 # Moduli TUI aggiunti al dylib gmb_gfx: il managed (CGfx) li chiama (pixel E tui, stessa pipeline).
 target_sources(gmb_gfx PRIVATE ${GMB_TUI_MODULES} src/gmb_tui.c src/gmb_tui_flex.c src/gmb_tui_repl.c src/gmb_ide.c)

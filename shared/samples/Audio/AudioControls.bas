@@ -37,7 +37,7 @@ SLEEP 1000
 SOUND STOP ALL
 
 PRINT "8. Caricamento WAV"
-SOUND LOAD "effect.wav" AS #sfx
+SOUND LOAD "../include/media/sample16.wav" AS #sfx
 SOUND PLAY #sfx
 
 PRINT "Completato."

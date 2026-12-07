@@ -6789,6 +6789,43 @@ static void vm_sys_run(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     if (cmd[0]) (void)gmb_shell_run(cmd);
 }
 
+/* SOUND LOAD/PLAY/VOLUME (SysCall 326/327/328, parity PCode/Parser AudioManager): la
+ * sorgente unica è il runtime condiviso C (gmb_audio.c + gmb_audio_mix.c: decoder WAV
+ * PCM e mixer software quando il device non c'è), mai una copia inline (§0bis). Prima
+ * queste tre voci erano su vm_sys_headless_big: il WAV non si caricava e il PLAY era
+ * un no-op silenzioso. LOAD pusha l'handle (0 = file non caricato); PLAY non blocca
+ * il task: il suono vive sul thread audio del device o nel mixer offline, come le
+ * managed (PCode fa `Task.Run` e ritorna). */
+static void vm_sys_sound_load(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code; (void)argc;
+    char path[4096];
+    vm_pop_str(task, path, sizeof(path));
+    push_num_entry(task, (double)gmb_audio_load_sound(path), GMB_BT_NUMBER);
+}
+
+static void vm_sys_sound_play_file(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[3];
+    int n = argc > 3 ? 3 : argc;
+    vm_pop_args_ordered(task, a, n);
+    int handle  = n > 0 ? (int)a[0].num : 0;
+    int channel = (n > 1 && a[1].type != 0) ? (int)a[1].num : -1;   /* NIL = canale libero */
+    int loops   = (n > 2 && a[2].type != 0) ? (int)a[2].num : 0;
+    for (int i = 0; i < n; i++) gmb_obj_release(a[i].ref);
+    gmb_audio_play_sound(handle, channel, loops);
+}
+
+static void vm_sys_sound_volume(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    int volume  = n > 0 ? (int)a[0].num : 100;
+    int channel = (n > 1 && a[1].type != 0) ? (int)a[1].num : -1;   /* NIL = tutti */
+    for (int i = 0; i < n; i++) gmb_obj_release(a[i].ref);
+    gmb_audio_set_volume(volume, channel);
+}
+
 /* SWAP a, b (SysCall 247): argomenti pushati (leftIsLocal, leftIdx, rightIsLocal, rightIdx).
  * Parity IL/PCode: scambia due slot (locali o globali). */
 static void vm_sys_swap(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8302,9 +8339,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_CONSOLE_CAPTION, vm_sys_delegate_console },
     { GMB_SC_CONSOLE_SENDKEY, vm_sys_delegate_console },
     { GMB_SC_CONSOLE_SCROLLMODE, vm_sys_delegate_console },
-    { 326, vm_sys_headless_big },
-    { 327, vm_sys_headless_big },
-    { 328, vm_sys_headless_big },
+    { GMB_SC_SOUND_LOAD, vm_sys_sound_load },
+    { GMB_SC_SOUND_PLAY_FILE, vm_sys_sound_play_file },
+    { GMB_SC_SOUND_VOLUME, vm_sys_sound_volume },
     { 329, vm_sys_headless_big },
     { 330, vm_sys_headless_big },
     { 331, vm_sys_headless_big },
