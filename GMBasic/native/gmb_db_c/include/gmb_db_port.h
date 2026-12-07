@@ -1158,6 +1158,8 @@ void DbfListFormatter_FormatValue(const char* valueUtf8, int isNull, int isBool,
                                   char* out, int cap);
 void DbfListFormatter_FormatLine(int64_t recordNumber, const char* const* values, int nValues,
                                  char* out, int cap);
+/* Stesso formato, riga intera in malloc (free): niente tetto di lunghezza. */
+char* DbfListFormatter_FormatLineAlloc(int64_t recordNumber, const char* const* values, int nValues);
 int DbfEngine_SetFilter(DbfEngine* self, const char* expression); /* NULL/"" rimuove; poi GoTopInternal */
 const char* DbfEngine_GetFilterExpression(const DbfEngine* self);
 int DbfEngine_EvaluateFilter(DbfEngine* self);

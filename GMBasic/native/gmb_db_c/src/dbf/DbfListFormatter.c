@@ -66,3 +66,27 @@ void DbfListFormatter_FormatLine(int64_t recordNumber, const char* const* values
         n += snprintf(out + n, (size_t)(cap - n), " %s", values[i] ? values[i] : "");
 }
 
+/* Variante DINAMICA (malloc, da liberare): stesso formato di FormatLine ma senza tetti di
+ * riga. Usata da DbfEngine_WriteList: 2048 byte troncavano tabelle larghe e memo lunghi. */
+char* DbfListFormatter_FormatLineAlloc(int64_t recordNumber, const char* const* values, int nValues)
+{
+    size_t cap = 64, len;
+    int i;
+    char* out = (char*)malloc(cap);
+    if (!out) return NULL;
+    len = (size_t)snprintf(out, cap, "%8lld", (long long)recordNumber);
+    for (i = 0; i < nValues; i++) {
+        const char* v = values[i] ? values[i] : "";
+        size_t need = len + 1 + strlen(v) + 1;
+        if (need > cap) {
+            char* nb;
+            while (cap < need) cap *= 2;
+            nb = (char*)realloc(out, cap);
+            if (!nb) { free(out); return NULL; }
+            out = nb;
+        }
+        len += (size_t)snprintf(out + len, cap - len, " %s", v);
+    }
+    return out;
+}
+

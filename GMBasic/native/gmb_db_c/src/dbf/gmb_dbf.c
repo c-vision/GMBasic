@@ -1285,47 +1285,102 @@ int gmb_db_dbf_get_udt(int64_t h, gmb_obj_t* o, const char* layout)
     return GMB_DB_OK;
 }
 
+/* Buffer di riga DINAMICO per LIST/REPORT: niente tetti fissi (prima 256 byte per cella
+ * e 2048 per riga: un memo lungo o una tabella larga venivano troncati). */
+static int dbf_line_grow(char** buf, size_t* cap, size_t need)
+{
+    size_t nc = *cap ? *cap : 256;
+    char* nb;
+    while (nc < need) nc *= 2;
+    if (nc == *cap) return 0;
+    nb = (char*)realloc(*buf, nc);
+    if (!nb) return -1;
+    *buf = nb;
+    *cap = nc;
+    return 0;
+}
+
+static int dbf_line_append(char** buf, size_t* cap, size_t* len, const char* s, int sep)
+{
+    size_t sl = s ? strlen(s) : 0;
+    size_t need = *len + (sep ? 1 : 0) + sl + 1;
+    if (dbf_line_grow(buf, cap, need) != 0) return -1;
+    if (sep) (*buf)[(*len)++] = ' ';
+    if (sl) memcpy(*buf + *len, s, sl);
+    *len += sl;
+    (*buf)[*len] = 0;
+    return 0;
+}
+
+/* Testo di un campo senza gli spazi finali (semantica storica di LIST/REPORT). */
+static void dbf_trim_end_inplace(char* s)
+{
+    char* t;
+    if (!s) return;
+    t = s + strlen(s);
+    while (t > s && (t[-1] == ' ' || t[-1] == '\t')) *--t = 0;
+}
+
 int gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, int toPrint)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     FILE* out;
-    char destRes[1024];
-    static char allf[4096];
+    char* allf = NULL;
     if (!hh) return GMB_DB_ERR;
     /* DBF LIST nudo (senza FIELDS) = TUTTI i campi (semantica Clipper), non righe vuote.
      * Prima fieldsCsv="" → nessun campo → una riga vuota per record. */
     if (!fieldsCsv || !*fieldsCsv) {
-        if (gmb_db_dbf_fields(h, allf, (int)sizeof(allf)) == GMB_DB_OK && allf[0]) fieldsCsv = allf;
+        int cap = 256;
+        for (;;) {
+            allf = (char*)malloc((size_t)cap);
+            if (!allf) return GMB_DB_ERR;
+            allf[0] = 0;
+            if (gmb_db_dbf_fields(h, allf, cap) == GMB_DB_OK && (int)strlen(allf) < cap - 1) break;
+            free(allf);
+            allf = NULL;
+            if (cap >= 64 * 1024) break;
+            cap *= 2;
+        }
+        if (allf && allf[0]) fieldsCsv = allf;
     }
     /* Il destinatario di LIST TO <file> è un FILE DI TESTO, non un DBF: si apre
      * rispetto alla CWD come fa `IO.FileExists("x")` (parità IL: §8B stampava
      * "File creato" su il/vmc ma non su c99/c99n perché il file finiva nel
      * default path dei DBF). */
-    (void)destRes;
     out = (toPrint || !destination || !*destination) ? stdout : fopen(destination, "w");
-    if (!out) return GMB_DB_ERR;
+    if (!out) { free(allf); return GMB_DB_ERR; }
     /* Itera nell'ORDINE ATTIVO (indice/fisico): GO TOP + SKIP, NON go(r) fisico. Prima la
      * LIST ignorava l'indice attivo (SET ORDER) e usciva in ordine fisico. */
     gmb_db_dbf_gotop(h);
     while (!gmb_db_dbf_eof(h)) {
-        char line[2048]; int lp = 0, fi = 0;
+        size_t cap = 256, lp = 0;
+        char* line = (char*)malloc(cap);
         const char* p = fieldsCsv ? fieldsCsv : "";
+        int fi = 0;
+        if (!line) { free(allf); if (out != stdout) fclose(out); return GMB_DB_ERR; }
+        line[0] = 0;
         while (*p) {
-            char fn[64]; int k = 0; char txt[256];
-            while (*p && *p != ',' && k < 63) fn[k++] = *p++; fn[k] = 0; if (*p == ',') p++;
-            if (fi++ > 0 && lp < (int)sizeof(line) - 2) line[lp++] = ' ';
+            char fn[64];
+            int k = 0;
+            char* txt = NULL;
+            while (*p && *p != ',' && k < 63) fn[k++] = *p++;
+            fn[k] = 0;
+            if (*p == ',') p++;
             {
                 int idx = dbf_field_index_public(hh, fn);
-                if (idx >= 0 && gmb_db_dbf_get_field(h, idx, txt, (int)sizeof(txt)) == 0) {
-                    char* t1 = txt + strlen(txt); while (t1 > txt && (t1[-1]==' '||t1[-1]=='\t')) *--t1 = 0;
-                    int w = snprintf(line + lp, (int)sizeof(line) - lp, "%s", txt); if (w > 0) lp += w;
-                }
+                if (idx >= 0) txt = dbf_field_text_alloc(hh, idx);
             }
+            if (txt) dbf_trim_end_inplace(txt);
+            if (dbf_line_append(&line, &cap, &lp, txt ? txt : "", fi > 0) != 0) { free(txt); break; }
+            free(txt);
+            fi++;
         }
         fprintf(out, "%s\n", line);
+        free(line);
         gmb_db_dbf_skip(h, 1);
     }
     if (out != stdout) fclose(out);
+    free(allf);
     return GMB_DB_OK;
 }
 
@@ -1494,17 +1549,19 @@ int gmb_db_dbf_report(int64_t h, const char* formFile, const char* destination, 
     if (!out) return GMB_DB_ERR;
     n = (int32_t)gmb_db_dbf_lastrec(h);
     for (r = 1; r <= n; r++) {
-        char line[2048]; int lp = 0;
+        size_t cap = 256, lp = 0;
+        char* line = (char*)malloc(cap);
+        if (!line) { if (out != stdout) fclose(out); return GMB_DB_ERR; }
+        line[0] = 0;
         gmb_db_dbf_go(h, r);
-        for (fi = 0; fi < hh->u.dbf.field_count && lp < (int)sizeof(line) - 2; fi++) {
-            char txt[256];
-            if (fi > 0 && lp < (int)sizeof(line) - 2) line[lp++] = ' ';
-            if (gmb_db_dbf_get_field(h, fi, txt, (int)sizeof(txt)) == 0) {
-                char* t1 = txt + strlen(txt); while (t1 > txt && (t1[-1]==' '||t1[-1]=='\t')) *--t1 = 0;
-                int w = snprintf(line + lp, (int)sizeof(line) - lp, "%s", txt); if (w > 0) lp += w;
-            }
+        for (fi = 0; fi < hh->u.dbf.field_count; fi++) {
+            char* txt = dbf_field_text_alloc(hh, fi);
+            if (txt) dbf_trim_end_inplace(txt);
+            if (dbf_line_append(&line, &cap, &lp, txt ? txt : "", fi > 0) != 0) { free(txt); break; }
+            free(txt);
         }
         fprintf(out, "%s\n", line);
+        free(line);
     }
     if (out != stdout) fclose(out);
     return GMB_DB_OK;
@@ -2387,10 +2444,14 @@ int gmb_db_dbf_export(int64_t h, const char* path, int fmt)
         if (fmt == 1) { fputs(first ? "  {\n" : ",\n  {\n", f); }
         first = 0;
         for (i = 0; i < nf; i++) {
-            char nm[64], txt[512]; int ty;
-            nm[0] = 0; txt[0] = 0;
+            char nm[64]; int ty;
+            char* txt;
+            nm[0] = 0;
             gmb_db_dbf_field_name(h, i, nm, (int)sizeof(nm));
-            if (gmb_db_dbf_get_field(h, i, txt, (int)sizeof(txt)) != 0) txt[0] = 0;
+            /* Cella DINAMICA: prima txt[512] troncava i MEMO oltre 511 byte (export CSV/JSON
+             * perdeva la coda del valore). */
+            txt = gmb_db_dbf_get_field_alloc(h, i);
+            if (!txt) { txt = (char*)calloc(1, 1); if (!txt) { fclose(f); return GMB_DB_ERR; } }
             dbfx_trim(txt);
             ty = gmb_db_dbf_field_type(h, i);
             if (fmt == 0) {
@@ -2403,6 +2464,7 @@ int gmb_db_dbf_export(int64_t h, const char* path, int fmt)
                 else dbfx_json_str(f, txt);
                 fputs(i + 1 < nf ? ",\n" : "\n", f);
             }
+            free(txt);
         }
         if (fmt == 0) fputc('\n', f); else fputs("  }", f);
         gmb_db_dbf_skip(h, 1);
@@ -2428,8 +2490,83 @@ static char* dbfx_slurp(const char* path)
     return b;
 }
 
+/* ── Import dinamico: celle e liste senza tetti ─────────────────────────────
+ * Prima ogni valore era copiato in `char[512]` (troncamento a 511 byte) e i campi
+ * erano limitati a 64 (DBFX_MAXF). Ora le celle e le liste crescono con realloc:
+ * EXPORT/IMPORT round-trip di MEMO lunghi e tabelle larghe. */
+
+typedef struct { char* s; size_t cap, len; } DbfxBuf;
+typedef struct { char** items; int n, cap; } DbfxList;
+
+static char* dbfx_strdup(const char* s)
+{
+    size_t n = s ? strlen(s) : 0;
+    char* d = (char*)malloc(n + 1);
+    if (!d) return NULL;
+    if (n) memcpy(d, s, n);
+    d[n] = 0;
+    return d;
+}
+
+static int dbfx_buf_reserve(DbfxBuf* b, size_t need)
+{
+    size_t nc = b->cap ? b->cap : 64;
+    char* nb;
+    if (need <= b->cap) return 0;
+    while (nc < need) nc *= 2;
+    nb = (char*)realloc(b->s, nc);
+    if (!nb) return -1;
+    b->s = nb;
+    b->cap = nc;
+    return 0;
+}
+
+static int dbfx_buf_putc(DbfxBuf* b, char c)
+{
+    if (dbfx_buf_reserve(b, b->len + 2) != 0) return -1;
+    b->s[b->len++] = c;
+    b->s[b->len] = 0;
+    return 0;
+}
+
+static void dbfx_buf_reset(DbfxBuf* b)
+{
+    b->len = 0;
+    if (b->s) b->s[0] = 0;
+}
+
+static int dbfx_list_push(DbfxList* l, const char* s)
+{
+    if (l->n == l->cap) {
+        int nc = l->cap ? l->cap * 2 : 16;
+        char** ni = (char**)realloc(l->items, (size_t)nc * sizeof(char*));
+        if (!ni) return -1;
+        l->items = ni;
+        l->cap = nc;
+    }
+    l->items[l->n] = dbfx_strdup(s ? s : "");
+    if (!l->items[l->n]) return -1;
+    l->n++;
+    return 0;
+}
+
+static void dbfx_list_clear(DbfxList* l)
+{
+    int i;
+    for (i = 0; i < l->n; i++) free(l->items[i]);
+    l->n = 0;
+}
+
+static void dbfx_list_free(DbfxList* l)
+{
+    dbfx_list_clear(l);
+    free(l->items);
+    l->items = NULL;
+    l->cap = 0;
+}
+
 /* Un record importato: nome campo → valore testuale. */
-static int dbfx_put_record(int64_t h, gmb_handle_t* hh, char names[][64], char (*vals)[512], int n)
+static int dbfx_put_record(int64_t h, gmb_handle_t* hh, char* const* names, char* const* vals, int n)
 {
     int i;
     if (gmb_db_dbf_append_blank(h) != GMB_DB_OK) return GMB_DB_ERR;
@@ -2440,57 +2577,72 @@ static int dbfx_put_record(int64_t h, gmb_handle_t* hh, char names[][64], char (
     return GMB_DB_OK;
 }
 
-#define DBFX_MAXF 64
 static int dbfx_import_csv(int64_t h, gmb_handle_t* hh, char* s)
 {
-    static char names[DBFX_MAXF][64]; static char vals[DBFX_MAXF][512];
-    int nn = 0, nv = 0, header = 1, inq = 0, k = 0, rows = 0;
-    char cell[512];
+    DbfxList names = {0}, vals = {0};
+    DbfxBuf cell = {0};
+    int header = 1, inq = 0, rows = 0, bad = 0;
     for (;; s++) {
         char ch = *s;
         int end = (ch == 0);
         if (inq) {
-            if (ch == '"') { if (s[1] == '"') { if (k < 511) cell[k++] = '"'; s++; } else inq = 0; }
-            else if (!end) { if (k < 511) cell[k++] = ch; }
+            if (ch == '"') {
+                if (s[1] == '"') { if (dbfx_buf_putc(&cell, '"') != 0) { bad = 1; break; } s++; }
+                else inq = 0;
+            } else if (!end) {
+                if (dbfx_buf_putc(&cell, ch) != 0) { bad = 1; break; }
+            }
         } else if (ch == '"') inq = 1;
         else if (ch == ',' || ch == '\n' || end) {
-            if (!(end && k == 0 && nv == 0)) {
-                cell[k] = 0;
-                if (header) { if (nn < DBFX_MAXF) { snprintf(names[nn], 64, "%s", cell); dbfx_trim(names[nn]); nn++; } }
-                else if (nv < DBFX_MAXF) { snprintf(vals[nv], 512, "%s", cell); nv++; }
+            if (!(end && cell.len == 0 && vals.n == 0)) {
+                if (!cell.s && dbfx_buf_putc(&cell, 0) != 0) { bad = 1; break; }
+                cell.len = cell.s ? strlen(cell.s) : 0;
+                if (header) {
+                    dbfx_trim(cell.s);
+                    if (dbfx_list_push(&names, cell.s) != 0) { bad = 1; break; }
+                } else if (dbfx_list_push(&vals, cell.s) != 0) { bad = 1; break; }
             }
-            k = 0;
+            dbfx_buf_reset(&cell);
             if (ch == '\n' || end) {
                 if (header) header = 0;
-                else if (nv > 0) { if (dbfx_put_record(h, hh, names, vals, nv < nn ? nv : nn) == GMB_DB_OK) rows++; }
-                nv = 0;
+                else if (vals.n > 0) {
+                    int n = vals.n < names.n ? vals.n : names.n;
+                    if (dbfx_put_record(h, hh, names.items, vals.items, n) == GMB_DB_OK) rows++;
+                    dbfx_list_clear(&vals);
+                }
             }
-        } else if (ch != '\r') { if (k < 511) cell[k++] = ch; }
+        } else if (ch != '\r') {
+            if (dbfx_buf_putc(&cell, ch) != 0) { bad = 1; break; }
+        }
         if (end) break;
     }
-    return rows;
+    free(cell.s);
+    dbfx_list_free(&names);
+    dbfx_list_free(&vals);
+    return bad ? -1 : rows;
 }
 
 static int dbfx_import_json(int64_t h, gmb_handle_t* hh, char* s)
 {
-    static char names[DBFX_MAXF][64]; static char vals[DBFX_MAXF][512];
-    int rows = 0;
+    DbfxList names = {0}, vals = {0};
+    DbfxBuf v = {0};
+    int rows = 0, bad = 0;
     while (*s && *s != '{') s++;
     while (*s == '{') {
-        int n = 0;
         s++;
         for (;;) {
-            char key[64]; int kl = 0; char* v = NULL; int vl = 0;
+            char key[256];
+            int kl = 0;
             while (*s && *s != '"' && *s != '}') s++;
             if (*s != '"') break;
             s++;
-            while (*s && *s != '"') { if (kl < 63) key[kl++] = *s; s++; }
-            key[kl] = 0; if (*s == '"') s++;
+            while (*s && *s != '"') { if (kl < (int)sizeof(key) - 1) key[kl++] = *s; s++; }
+            key[kl] = 0;
+            if (*s == '"') s++;
             while (*s && *s != ':') s++;
             if (*s == ':') s++;
             while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r') s++;
-            if (n >= DBFX_MAXF) break;
-            v = vals[n];
+            dbfx_buf_reset(&v);
             if (*s == '"') {
                 s++;
                 while (*s && *s != '"') {
@@ -2503,26 +2655,41 @@ static int dbfx_import_json(int64_t h, gmb_handle_t* hh, char* s)
                             c = (char)strtol(hx, NULL, 16); s += 4;
                         }
                     }
-                    if (vl < 511) v[vl++] = c;
+                    if (dbfx_buf_putc(&v, c) != 0) { bad = 1; break; }
                     s++;
                 }
+                if (bad) break;
                 if (*s == '"') s++;
             } else {
-                while (*s && *s != ',' && *s != '}' && *s != '\n' && *s != '\r') { if (vl < 511) v[vl++] = *s; s++; }
-                v[vl] = 0; dbfx_trim(v); vl = (int)strlen(v);
-                if (strcmp(v, "true") == 0) { snprintf(v, 512, "T"); vl = 1; }
-                else if (strcmp(v, "false") == 0) { snprintf(v, 512, "F"); vl = 1; }
-                else if (strcmp(v, "null") == 0) { v[0] = 0; vl = 0; }
+                while (*s && *s != ',' && *s != '}' && *s != '\n' && *s != '\r') {
+                    if (dbfx_buf_putc(&v, *s) != 0) { bad = 1; break; }
+                    s++;
+                }
+                if (bad) break;
+                if (!v.s && dbfx_buf_putc(&v, 0) != 0) { bad = 1; break; }
+                dbfx_trim(v.s);
+                v.len = strlen(v.s);
+                if (strcmp(v.s, "true") == 0) { dbfx_buf_reset(&v); dbfx_buf_putc(&v, 'T'); }
+                else if (strcmp(v.s, "false") == 0) { dbfx_buf_reset(&v); dbfx_buf_putc(&v, 'F'); }
+                else if (strcmp(v.s, "null") == 0) dbfx_buf_reset(&v);
             }
-            v[vl] = 0;
-            snprintf(names[n], 64, "%s", key); n++;
+            if (dbfx_list_push(&names, key) != 0 || dbfx_list_push(&vals, v.s ? v.s : "") != 0) {
+                bad = 1;
+                break;
+            }
         }
+        if (bad) break;
         while (*s && *s != '}') s++;
         if (*s == '}') s++;
-        if (n > 0 && dbfx_put_record(h, hh, names, vals, n) == GMB_DB_OK) rows++;
+        if (names.n > 0 && dbfx_put_record(h, hh, names.items, vals.items, names.n) == GMB_DB_OK) rows++;
+        dbfx_list_clear(&names);
+        dbfx_list_clear(&vals);
         while (*s && *s != '{' && *s != ']') s++;
     }
-    return rows;
+    free(v.s);
+    dbfx_list_free(&names);
+    dbfx_list_free(&vals);
+    return bad ? -1 : rows;
 }
 
 int gmb_db_dbf_import(int64_t h, const char* path, int fmt)
