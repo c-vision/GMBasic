@@ -10,6 +10,8 @@ public static partial class IlRuntime
     // --- comandi ---------------------------------------------------------------------------
     public static void SceneReset() => CommonLib.Scene3DNative.Reset();
     public static void SceneView(long w, long h, double fovDeg) => CommonLib.Scene3DNative.View(w, h, fovDeg);
+    public static void SceneViewFar(long w, long h, double fovDeg, double farPlane)
+        => CommonLib.Scene3DNative.ViewFar(w, h, fovDeg, farPlane);
     // SCENE DEBUG 0..3: overlay diagnostico (wireframe, frustum, normali).
     public static void SceneDebug(long mode) => CommonLib.Scene3DNative.Debug(mode);
 

@@ -1178,6 +1178,14 @@ internal sealed partial class PCodeProcessor
                 CommonLib.Scene3DNative.TerrainTile(lod, x, y);
                 break;
             }
+            // VIEW a 4 argomenti: target e fov, con il far del tronco dichiarato.
+            case SysCall.SCENE_VIEW_FAR:
+            {
+                var far = PopNum(task); var fov = PopNum(task);
+                var h = PopInt(task); var w = PopInt(task);
+                CommonLib.Scene3DNative.ViewFar(w, h, fov, far);
+                break;
+            }
             // VIEW a 5 argomenti: origine (x, y) nella pagina, poi target e fov.
             case SysCall.SCENE_VIEW_AT:
             {

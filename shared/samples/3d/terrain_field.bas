@@ -29,7 +29,9 @@ SUB Main()
   DIM r AS LONG
 
   SCENE RESET
-  SCENE VIEW 160, 120, 60
+  ' Il far del tronco si dichiara sulla VIEW (quarto argomento): il tile è largo ~1,9 km,
+  ' quindi 8000 unità coprono il terreno dalla camera. La forma a tre resta 300.
+  SCENE VIEW 160, 120, 60, 8000
 
   ' DEM 17×17: base a 50 m, collina a 300 m al centro del primo tile.
   SCENE TERRAIN GRID 17, LON_OVEST, LAT_NORD - EXT_LAT, LON_OVEST + EXT_LON, LAT_NORD
@@ -60,9 +62,9 @@ SUB Main()
   PRINT "v="; SCENE.VERTS()
   PRINT "t="; SCENE.TRIS()
 
-  ' Camera dentro il tronco di vista della scena (`SCENE VIEW` proietta con far 300),
-  ' sopra l'ancora e inclinata sul terreno: il frame si disegna davvero.
-  SCENE CAMERA 0, 200, -100, 0, -60
+  ' Camera a 900 m sul livello del mare e 1200 m a sud dell'ancora, inclinata sul
+  ' terreno: con il far a 8000 della VIEW il tile entra per intero nel frame.
+  SCENE CAMERA 0, 900, -1200, 0, -30
   SCENE RENDER
   r = 0
   IF SCENE.DRAWN() > 0 THEN r = 1

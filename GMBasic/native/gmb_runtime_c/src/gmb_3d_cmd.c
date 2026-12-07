@@ -196,6 +196,11 @@ typedef gmb_3d_scene_thing_rt gmb_scene_thing_t;
 
 static gmb_3d_target_t g_scene_target;   /* argb != NULL = target allocato */
 static double  g_scene_fov = 60.0;
+/* Far del tronco di vista del RENDER (P10): 300 unità è il default storico — con il
+ * terreno (tile da ~1,9 km) servono migliaia di unità, quindi la forma a quattro
+ * argomenti di `SCENE VIEW` lo dichiara. Senza, tutto resta come prima: un valore di
+ * scena, non un parametro di ogni comando. */
+static double  g_scene_proj_far = 300.0;
 /* Destinazione nella pagina 2D attiva (SCENE VIEW a 5 argomenti). 0,0 = forma a tre
  * argomenti: la copia di PRESENT parte dall'angolo in alto a sinistra, come sempre. */
 static int     g_scene_view_dx = 0;
@@ -418,6 +423,7 @@ int64_t gmb_scene_reset(void)
     g_scene_pitch = 0.0f;
     gmb_3d_actor_reset();   /* corpo ai default M-PLAYER, zone azzerate */
     g_scene_fov = 60.0;
+    g_scene_proj_far = 300.0;
     g_scene_view_dx = 0;   /* la destinazione appartiene alla vista, non al target */
     g_scene_view_dy = 0;
     gmb_3d_set_error("");
@@ -433,10 +439,14 @@ int64_t gmb_scene_target_close(void)
     return GMB_3D_OK;
 }
 
-/* Unica sede della vista: la forma a tre argomenti è quella a cinque con origine 0,0.
+/* Unica sede della vista: la forma a tre argomenti è quella a cinque con origine 0,0
+ * e far 300; la forma a quattro (w, h, fov, far) dichiara il far del tronco.
  * `x, y` non toccano il target né la rasterizzazione: dicono solo DOVE la copia di
  * PRESENT atterra nella pagina 2D (sotto-rettangolo, scissor ai bordi della pagina). */
-int64_t gmb_scene_view_at(int64_t x, int64_t y, int64_t w, int64_t h, double fov_deg)
+#define GMB_SCENE_FAR_DEFAULT 300.0
+#define GMB_SCENE_FAR_MAX 10000000.0   /* un milione di km: oltre non è più scena terrestre */
+static int64_t scene_view_core(int64_t x, int64_t y, int64_t w, int64_t h,
+                               double fov_deg, double far_plane)
 {
     if (w <= 0 || h <= 0 || w > 8192 || h > 8192)
         return g_scene_err("SCENE VIEW: w e h devono essere tra 1 e 8192");
@@ -446,9 +456,15 @@ int64_t gmb_scene_view_at(int64_t x, int64_t y, int64_t w, int64_t h, double fov
         return g_scene_err("SCENE VIEW: fov deve essere un numero finito");
     if (fov_deg <= 1.0 || fov_deg >= 179.0)
         return g_scene_err("SCENE VIEW: fov deve essere tra 1 e 179 gradi");
+    if (!isfinite(far_plane))
+        return g_scene_err("SCENE VIEW: far deve essere un numero finito");
+    /* Il near resta 0,1: il far deve stare sopra, altrimenti il tronco è degenere. */
+    if (far_plane <= 0.1 || far_plane > GMB_SCENE_FAR_MAX)
+        return g_scene_err("SCENE VIEW: far deve essere tra 0.1 e 1e7");
     int rc = gmb_3d_target_alloc(&g_scene_target, (int)w, (int)h);
     if (rc != GMB_3D_OK) return rc;
     g_scene_fov = fov_deg;
+    g_scene_proj_far = far_plane;
     g_scene_view_dx = (int)x;
     g_scene_view_dy = (int)y;
     rc = gmb_3d_target_clear(&g_scene_target, GMB_SCENE_BG, 0.0f);
@@ -456,9 +472,19 @@ int64_t gmb_scene_view_at(int64_t x, int64_t y, int64_t w, int64_t h, double fov
     return gmb_scene_pick_attach(&g_scene_target);   /* SCENE PICK acceso: id della nuova dimensione */
 }
 
+int64_t gmb_scene_view_at(int64_t x, int64_t y, int64_t w, int64_t h, double fov_deg)
+{
+    return scene_view_core(x, y, w, h, fov_deg, GMB_SCENE_FAR_DEFAULT);
+}
+
 int64_t gmb_scene_view(int64_t w, int64_t h, double fov_deg)
 {
-    return gmb_scene_view_at(0, 0, w, h, fov_deg);
+    return scene_view_core(0, 0, w, h, fov_deg, GMB_SCENE_FAR_DEFAULT);
+}
+
+int64_t gmb_scene_view_far(int64_t w, int64_t h, double fov_deg, double far_plane)
+{
+    return scene_view_core(0, 0, w, h, fov_deg, far_plane);
 }
 
 void gmb_scene_view_origin(int* x, int* y)
@@ -1429,7 +1455,8 @@ int64_t gmb_scene_render(void)
     float view[16], proj[16], vp[16];
     gmb_3d_m4_look_at(view, g_scene_eye, at, up);
     gmb_3d_m4_perspective(proj, (float)(g_scene_fov * (GMB_SCENE_PI / 180.0)),
-                          (float)g_scene_target.w / (float)g_scene_target.h, 0.1f, 300.0f);
+                          (float)g_scene_target.w / (float)g_scene_target.h, 0.1f,
+                          (float)g_scene_proj_far);
     gmb_3d_m4_mul(vp, proj, view);
 
     /* P5: i sei piani una volta per frame, condivisi da tutti gli oggetti. */

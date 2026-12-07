@@ -709,6 +709,9 @@ public enum SysCall : ushort
     SCENE_TERRAIN_NODE = 581,    // (i, j, z)                          → gmb_scene_terrain_node
     SCENE_TERRAIN_ORIGIN = 582,  // (lon, lat, h)                      → gmb_scene_terrain_origin
     SCENE_TERRAIN_TILE = 583,    // (lod, x, y)                        → gmb_scene_terrain_tile
+    // Far del tronco di vista sulla VIEW (P10): forma a 4 argomenti di SCENE VIEW.
+    // In coda: nessun codice esistente si rinumera.
+    SCENE_VIEW_FAR = 584,        // (w, h, fov, far)                   → gmb_scene_view_far
 }
 
 /// <summary>

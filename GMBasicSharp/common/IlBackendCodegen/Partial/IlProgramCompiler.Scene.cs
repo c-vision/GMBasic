@@ -42,7 +42,16 @@ public sealed partial class IlProgramCompiler
                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneViewAt)));
                     return;
                 }
-                RequireSceneArgs(stmt, 3, "SCENE VIEW w, h, fov | x, y, w, h, fov");
+                if (a.Length == 4)
+                {
+                    EmitInt64Argument(a[0]);
+                    EmitInt64Argument(a[1]);
+                    EmitDoubleArgument(a[2]);
+                    EmitDoubleArgument(a[3]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneViewFar)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 3, "SCENE VIEW w, h, fov | x, y, w, h, fov | w, h, fov, far");
                 EmitInt64Argument(a[0]);
                 EmitInt64Argument(a[1]);
                 EmitDoubleArgument(a[2]);

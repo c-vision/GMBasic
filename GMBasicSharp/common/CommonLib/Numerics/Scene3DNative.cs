@@ -95,6 +95,10 @@ public static class Scene3DNative
     private static extern long DebugRaw(long mode);
     public static long Debug(long mode) { var rc = DebugRaw(mode); Check(rc); return rc; }
 
+    /// <summary>SCENE VIEW w, h, fov, far — far del tronco dichiarato (default 300).</summary>
+    [DllImport(Lib, EntryPoint = "gmb_scene_view_far", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long ViewFar(long w, long h, double fovDeg, double farPlane);
+
     [DllImport(Lib, EntryPoint = "gmb_scene_view_at", CallingConvention = CallingConvention.Cdecl)]
     private static extern long ViewAtRaw(long x, long y, long w, long h, double fovDeg);
     public static long ViewAt(long x, long y, long w, long h, double fovDeg)

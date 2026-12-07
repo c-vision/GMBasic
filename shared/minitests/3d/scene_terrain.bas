@@ -54,9 +54,9 @@ SUB Main()
   PRINT "t2="; SCENE.TERRAINTILES()
   PRINT "verts2="; SCENE.VERTS()
 
-  ' Camera dentro il tronco di vista della scena (`SCENE VIEW` proietta con far 300):
-  ' 400 m sopra il livello del mare (sopra la cima a 300), 200 m a sud dell'ancora,
-  ' inclinata sul terreno.
+  ' Camera dentro il tronco di vista della scena (`SCENE VIEW` a tre argomenti proietta
+  ' con il far di default 300): 400 m sopra il livello del mare (sopra la cima a 300),
+  ' 200 m a sud dell'ancora, inclinata sul terreno.
   SCENE CAMERA 0, 400, -200, 0, -60
   SCENE RENDER
   r = 0

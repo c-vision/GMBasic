@@ -566,12 +566,12 @@
 #define GMB_SC_DBF_FILL_UDT 576
 #define GMB_SC_SCENE_LINE 577
 #define GMB_SC_SCENE_LINE_O 578
-/* P10 — terreno georeferenziato (piano §P10.2). In coda, stessi valori di SysCalls.cs. */
 #define GMB_SC_SCENE_TERRAIN_RESET 579
 #define GMB_SC_SCENE_TERRAIN_GRID 580
 #define GMB_SC_SCENE_TERRAIN_NODE 581
 #define GMB_SC_SCENE_TERRAIN_ORIGIN 582
 #define GMB_SC_SCENE_TERRAIN_TILE 583
+#define GMB_SC_SCENE_VIEW_FAR 584
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

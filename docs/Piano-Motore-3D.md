@@ -1491,6 +1491,15 @@ secondo rasterizzatore.
 > ricostruire un tile senza accumulare geometria), TokenKind/`SysCall` in coda
 > (`SCENE_TERRAIN_* = 579..583`), `scene.inc` per le letture. Prove: MiniTest
 > `shared/minitests/3d/scene_terrain.bas` e sample `shared/samples/3d/terrain_field.bas`.
+> **Far del tronco governabile (2026-12-07)**: il `RENDER` proiettava con il far fissato a
+> 300, quindi un tile da ~1,9 km si vedeva solo da vicino. Ora la forma a **quattro**
+> argomenti `SCENE VIEW w, h, fov, far` dichiara il far (1..1e7, errore esplicito fuori
+> scala); la tre resta il default 300 e la cinque (scissor) resta 300, così nessun sample
+> cambia. Motore: `scene_view_core` unica sede (`gmb_scene_view` / `gmb_scene_view_at` /
+> `gmb_scene_view_far`), `g_scene_proj_far` azzerato da `SCENE RESET`, syscall in coda
+> `SCENE_VIEW_FAR = 584`; prove: MiniTest `3d/scene_view_far.bas` (quad a 1500: 0 con il
+> default, 1 con far 5000, di nuovo 0 tornando alla forma a tre) e sample
+> `terrain_field.bas` con `SCENE VIEW 160, 120, 60, 8000` e camera a 1200 m.
 > **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE |
 > OFFLINE | SSE | RESIDENT | MORPH | MORPHFACTOR | SKIRT | UPDATE`, le letture
 > `TERRAINLOD`/`TERRAINZENU`/`TERRAINTRIS` e gli alias in `SCENE.STATS`; selezione

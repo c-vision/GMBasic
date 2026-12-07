@@ -6179,6 +6179,17 @@ static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int arg
     vm_pop_args_ordered(task, a, n);
     if (n >= 1) (void)gmb_scene_debug((int64_t)vm_world_num(&a[0]));
 }
+/* SCENE VIEW w, h, fov, far (P10): stessa vista, con il far del tronco dichiarato
+ * (default 300). Il far decide solo il clip di profondità e i piani del frustum. */
+static void vm_sys_scene_view_far(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[4];
+    int n = argc > 4 ? 4 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 4)
+        (void)gmb_scene_view_far((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]),
+                                 vm_world_num(&a[2]), vm_world_num(&a[3]));
+}
 /* SCENE VIEW x, y, w, h, fov (P3, scissor): stessa vista, la copia di PRESENT atterra
  * nel sotto-rettangolo che parte da (x, y) della pagina 2D, ritagliata ai suoi bordi. */
 static void vm_sys_scene_view_at(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8416,6 +8427,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_RESET, vm_sys_scene_reset },
     { GMB_SC_SCENE_VIEW, vm_sys_scene_view },
     { GMB_SC_SCENE_VIEW_AT, vm_sys_scene_view_at },
+    { GMB_SC_SCENE_VIEW_FAR, vm_sys_scene_view_far },
     { GMB_SC_SCENE_DEBUG, vm_sys_scene_debug },
     /* P10 — terreno georeferenziato (gmb_3d_terrain.c). */
     { GMB_SC_SCENE_TERRAIN_RESET, vm_sys_scene_terrain_reset },

@@ -97,9 +97,10 @@ public sealed partial class Parser
         {
             TokenKind.SceneReset => SceneCmd(command, SceneNoArgs(parser, "SCENE RESET non accetta argomenti")),
             TokenKind.SceneClear => SceneCmd(command, SceneNoArgs(parser, "SCENE CLEAR non accetta argomenti")),
-            // VIEW: 3 = target e fov; 5 = in più l'origine (x, y) nella pagina 2D (scissor).
+            // VIEW: 3 = target e fov; 4 = in più il far del tronco; 5 = in più l'origine
+            // (x, y) nella pagina 2D (scissor).
             TokenKind.SceneView => SceneCmd(command, SceneArgsOneOf(parser,
-                "SCENE VIEW w, h, fov | x, y, w, h, fov", 3, 5)),
+                "SCENE VIEW w, h, fov [, far] | x, y, w, h, fov", 3, 4, 5)),
             // TEXTURE: 1 argomento = texture corrente; 2 = slot (1..8) e sorgente.
             TokenKind.SceneTexture => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE TEXTURE celle | \"file.png\" | n, <sorgente>", 1, 2)),

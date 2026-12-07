@@ -179,11 +179,12 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     }
     if (tk == GMB_TOK_SceneView)
     {
-        /* Due forme, un verbo (§4.2): 3 = target e fov; 5 = in più l'origine (x, y)
-         * della copia nella pagina 2D (scissor ai bordi della pagina). */
+        /* Tre forme, un verbo (§4.2): 3 = target e fov; 4 = in più il far del tronco;
+         * 5 = in più l'origine (x, y) della copia nella pagina 2D (scissor ai bordi). */
         if (n == 3) { wscene(c, "gmb_scene_view", a, 3, s->line); return; }
+        if (n == 4) { wscene(c, "gmb_scene_view_far", a, 4, s->line); return; }
         if (n == 5) { wscene(c, "gmb_scene_view_at", a, 5, s->line); return; }
-        c99_fail(c, s->line, "SCENE VIEW w, h, fov | x, y, w, h, fov");
+        c99_fail(c, s->line, "SCENE VIEW w, h, fov [, far] | x, y, w, h, fov");
         return;
     }
     if (tk == GMB_TOK_SceneTexture)
