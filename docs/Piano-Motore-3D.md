@@ -1396,6 +1396,7 @@ secondo rasterizzatore.
 |---|---|---|
 | profilo, chiavi `lod/x/y`, extent, `mapResolution` | `shared/libs/geo` (`gmbgeo_tile.h`, `GEO.TILE*`) | **consegnato 2026-12-07** |
 | geodetiche ↔ ECEF, frame ENU, ellissoide | `shared/libs/geo` (`gmbgeo_ellipsoid.h`, `GEO.GEODETICTOECEF`, `GEO.ENUFRAME`) | **consegnato 2026-12-07** |
+| campo di altezza in memoria, quota bilineare, ENU per nodo | `shared/libs/geo` (`gmbgeo_terrain.h`, `GEO.TERRAINNEW`/`LOAD`/`Z`/`VALID`/`ORIGIN`/`ENU`/`POINTENU`) | **consegnato 2026-12-07** (P10.1, solo il lato geo) |
 | topologia di griglia (2 triangoli/cella) | `gm_mesh_surface` (`gm_gfx_surface.h`: `nx, ny, sx, sy, zscale`) | presente (suite) |
 | normali lisce + blocco UV separato | `gm_mesh_normals`, `gm_mesh_attrs` | P0 |
 | target ARGB+depth, clip, UV prospettici | `gmb_3d_mesh_draw` | P3 |
@@ -1404,6 +1405,19 @@ secondo rasterizzatore.
 | decodifica immagini | `shared/libs/media`: `mm_png_read` (8/16-bit grigio), `mm_jpeg_read_scaled` (shrink-on-load 1/2/4/8) | presente |
 | HTTP per XYZ remoto | `gmb_fetch_curl.c` (I/O che parca il task) | presente |
 | opzioni | registro opzioni, sezione `engine` (nessuna env) | presente |
+
+> **Perché il campo di altezza sta in `shared/libs/geo` e non in `gm_gfx_terrain`.** La domanda
+> «quanto è alto il suolo a questa lon/lat» è **geografica**: la griglia è indicizzata per gradi e
+> ogni nodo si alza con l'ellissoide WGS84 (`geo_enu_frame` + `geo_geodetic_to_ecef` +
+> `geo_ecef_to_enu`), cioè con le stesse funzioni che servono alla scena. `libgmbgraphics` **non
+> linka `gmbgeo`** (in `shared/libs/graphics/shared-src.txt` ci sono solo `gc_core` e il nucleo di
+> `gm_math`) e non deve: è la libreria mesh/2D che usano anche raster e codec, e legarla a `gmbgeo`
+> vorrebbe dire una riga in più in `shared-src.txt`, cioè una modifica all'infrastruttura di build,
+> per una funzione che interessa solo il terreno. Il campo quindi **vive dove vive l'ellissoide**, si
+> prova da solo (`geo/geo_terrain.bas`) e il 3D lo consuma. A `gm_gfx_terrain.c` resta ciò che è
+> **spazio-mesh e non datum**: `dz` di morph, applicazione del fattore ai vertici, skirts sul bordo,
+> ricostruzione sul `gm_mesh`; quel file nascerà con il morphing (P10.3), e nessun `gmbgeo.h`
+> entrerà in `shared/libs/graphics`.
 
 #### P10.1 — Decisioni
 
@@ -1512,16 +1526,25 @@ P5 restano invariate.
 
 #### P10.4 — Costruzione del tile (riuso di `gm_mesh_surface`)
 
+La costruzione si divide in due metà nette: **la quota è geografia** (sta in `gmbgeo`), **il
+vertice è mesh** (sta in `gm_gfx_terrain`). Il confine è una firma: `gm_gfx_terrain.c` riceve
+`z33[]` e `dz[]` già calcolati e **non include `gmbgeo.h`**.
+
 1. 33×33 coordinate **globali** del tile (lon/lat esatte, `GEO.TILEEXTENT`) → tabella ENU in
-   `double` via `GEO.GEODETICTOECEF` + `GEO.ECEFTOENU`.
+   `double` via `GEO.GEODETICTOECEF` + `GEO.ECEFTOENU`; la quota di ogni nodo è il **bilineare sul
+   campo** (`geo_terrain_sample`, cioè `GEO.TERRAINZ`), non il pixel della sorgente: il
+   ricampionamento da 256² a 33² lo fa la stessa funzione che risponde a «quanto è alto qui».
 2. `gm_mesh_surface(z33, 33, 33, sx, sy, 1, &m)`: topologia e vertici su griglia regolare (il
    riuso: una sola implementazione della griglia, 2 triangoli per cella).
 3. **Post-passo** (motivo: `gm_mesh_surface` è piana e non conosce i datum): `m.pos[i] =
    ENU[i]` per la curvatura e la georeferenziazione esatte; `gm_mesh_normals(&m, nrm)`;
    `uv[i] = (i/(n−1), j/(n−1))` per le immagini future.
-4. `dz[]` = quota del genitore (bilineare sul genitore, stesse coordinate) − quota propria.
+4. `dz[]` = quota del genitore − quota propria **alle stesse lon/lat**: entrambe le quote vengono
+   dal bilineare di `gmbgeo` (il genitore è un campo con passo doppio, o un `geo_terrain_field`
+   più grande). `gm_gfx_terrain` non campiona: sottrae, applica il fattore e scrive nei vertici.
 5. **Skirts**: anello a `z_min_bordo − skirt`, quattro strisce, `2·(nx+ny) − 4` vertici in più,
-   normali dal bordo; si ricostruisce insieme al tile quando cambia il fattore di morph.
+   normali dal bordo; si ricostruisce insieme al tile quando cambia il fattore di morph. Sta in
+   `gm_gfx_terrain` perché è topologia di mesh, non geografia.
 6. Upload nella scena con le chiamate di P3: nessun formato nuovo, nessun percorso speciale.
 
 #### P10.5 — Lettori (MBTiles / TMS / XYZ)
@@ -1570,7 +1593,9 @@ primo passo, misurata su un tile.
 
 | File | Righe (stima) | Contenuto | Base della stima |
 |---|---|---|---|
-| `shared/libs/graphics/src/gm_gfx_terrain.c` + h | ~260 (≈9 funzioni) | bilineare su griglia, `dz` di morph, applicazione del fattore, skirts su `gm_mesh` | 20–30 righe/funzione, come §7.1 |
+| `shared/libs/geo/include/gmbgeo_terrain.h` | **91 misurate** | handle del campo n×n, extent in gradi, `geo_terrain_new/free/nodes/get_node/set_node/load/sample/node_enu/point_enu` — **fatto in P10.1** | `wc -l`, 2026-12-07 |
+| `shared/libs/geo/src/gmbgeo_terrain.c` | **160 misurate** | bilineare in lon/lat con snap al nodo (≤1e-12), nessuna quota fuori extent, ENU per nodo e per punto con l'ellissoide — **fatto in P10.1** | `wc -l`, 2026-12-07 |
+| `shared/libs/graphics/src/gm_gfx_terrain.c` + h | ~150 (≈6 funzioni) | **solo spazio mesh**: `dz` di morph, applicazione del fattore ai vertici, skirts sul bordo, ricostruzione sul `gm_mesh`. Nessun datum, nessun `gmbgeo.h` | 20–30 righe/funzione come §7.1, meno le due funzioni geografiche ora in `gmbgeo` |
 | `native/gmb_runtime_c/include/gmb_3d_terrain.h` | ~120 | stato, sorgenti, selezione | ~15 funzioni × 8 |
 | `native/gmb_runtime_c/src/gmb_3d_terrain.c` | ~900 | profilo, origine ENU, residenti, selezione/SSE, morph, upload | pattern `gmb_3d_io.c` (~700) |
 | `native/gmb_runtime_c/src/gmb_3d_terrain_src.c` | ~700 | `terrain_source`, MBTiles/TMS/XYZ, cache, negativa, LRU | un lettore per formato + cache |
@@ -1580,6 +1605,8 @@ primo passo, misurata su un tile.
 | `GMBasicSharp/common/StdLib/StdLib.Scene.Terrain.cs` (nuovo, accanto a `StdLib.Scene.cs`, 48 righe) | ~180 | `RegisterCommand`/`RegisterFunction` + P/Invoke | 8,0 righe/comando misurate |
 | `shared/minitests/3d/scene_terrain*.bas` | ~4 file | bilineare, confini, selezione, morph, cache, lettori | 1 file per meccanismo |
 | `shared/samples/3D/TerrainWalk.bas` | ~120 | sample completo (camera su un campo sintetico) | sample P5 |
+| `shared/minitests/geo/geo_terrain.bas` | **102 misurate** | nodi esatti, centro cella = media dei 4 angoli, bordo, fuori extent, ENU contro `GEODETICTOECEF`+`ECEFTOENU` — **fatto in P10.1** | `wc -l`, 2026-12-07 |
+| `shared/samples/Geo/GeoTerrainCamera.bas` | **109 misurate** | sample del lato geo: DEM 5×5 caricato con `TERRAINLOAD`, camera a 300 m sul nodo centrale, culling dei vertici in ENU — **fatto in P10.1** | `wc -l`, 2026-12-07 |
 
 > I file entrano in §7.2 **quando consegnati**, con le righe misurate con `wc -l`, non con
 > queste stime.
@@ -1588,7 +1615,7 @@ primo passo, misurata su un tile.
 
 | Passo | Contenuto | Accettazione (misurata) |
 |---|---|---|
-| P10.1 | heightfield in memoria, bilineare, ENU, `gm_mesh_surface` + post-passo, `TERRAINZ`/`ZENU` | nodi esatti (≤1e-9), centro cella = media dei 4 angoli; un vertice noto coincide con `GEO.ENUFRAME` + `GEO.GEODETICTOECEF`; 1 tile disegnato su 4 gambe |
+| P10.1 | **lato geo consegnato 2026-12-07**: heightfield in memoria, bilineare, ENU, `TERRAINZ`/`VALID`/`ORIGIN`/`ENU`/`POINTENU` + MiniTest e sample. **Resta**: `gm_mesh_surface` + post-passo e il tile nella scena | nodi esatti (≤1e-9), centro cella = media dei 4 angoli, fuori extent senza quota; un vertice noto coincide con `GEO.ENUFRAME` + `GEO.GEODETICTOECEF` — **tutti verdi** in `geo/geo_terrain.bas` su `cc`/`zcc` e in parità. Il «1 tile disegnato su 4 gambe» si misura quando il tile esiste nella scena |
 | P10.2 | selezione SSE, residenza, merge con isteresi, `STATS` | per camera fissa l'insieme residente (lod,x,y ordinati) ha lo stesso hash su 4 gambe; 64 tile = 131.072 triangoli, dentro il tetto P5; `SCENE.STATS` coerente |
 | P10.3 | morphing quantizzato + skirts | `t=0` → quota del genitore, `t=1` → quota propria, `t=0,5` → media (≤1e-9); due LOD adiacenti con skirts: golden `diff=0`; con `SKIRT 0` la differenza si vede (test negativo) |
 | P10.4 | cache su disco (atomicità, CRC, LRU, negativa) | seconda passata `terrain_hit > 0` e zero letture di sorgente; `OFFLINE on` con sorgente rinominata rende lo stesso golden; file troncato → ricostruito, non usato |
