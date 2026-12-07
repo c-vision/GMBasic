@@ -93,7 +93,7 @@ static int dbf_index_on_impl(int64_t h, const char* field, const char* index_pat
         return GMB_DB_ERR;
     hh->u.dbf.index_count = DbfEngine_GetIndexCount(e);
     hh->u.dbf.active_order = hh->u.dbf.index_count;
-    if (hh->u.dbf.index_count > 0 && hh->u.dbf.index_count <= GMB_DB_MAX_INDEXES) {
+    if (hh->u.dbf.index_count > 0 && hh->u.dbf.index_count <= GMB_DBF_AREA_MAX_INDEXES) {
         strncpy(hh->u.dbf.index_path[hh->u.dbf.index_count - 1], index_path, 1023);
         hh->u.dbf.index_key_field[hh->u.dbf.index_count - 1] = fi;
         hh->u.dbf.index_key_len[hh->u.dbf.index_count - 1] = keyLen;
@@ -138,7 +138,7 @@ int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
     before = DbfEngine_GetIndexCount(hh->u.dbf.engine);
     if (DbfEngine_AddIndexPath(hh->u.dbf.engine, indexPath) != GMB_DB_OK) return GMB_DB_ERR;
     after = DbfEngine_GetIndexCount(hh->u.dbf.engine);
-    if (after > before && after <= GMB_DB_MAX_INDEXES) {
+    if (after > before && after <= GMB_DBF_AREA_MAX_INDEXES) {
         for (j = before; j < after; j++) {
             const IndexHandle* ih = DbfEngine_GetIndex(hh->u.dbf.engine, j);
             const char* expr = ih ? IndexHandle_GetKeyExpressionString(ih) : NULL;

@@ -19,7 +19,12 @@
 /* Massimo numero di campi VISIBILI di una tabella DBF (formato: 255). Prima 64: un JOIN
  * di due tabelle da 40 campi (80 campi) veniva rifiutato dall'ABI anche col motore capace. */
 #define GMB_DB_MAX_FIELDS  256
+/* ISAM: indice secondario da INDEXED BY (limite storico del motore ISAM). */
 #define GMB_DB_MAX_INDEXES 4
+/* DBF: indici APERTI nello stesso momento sull'area. Il motore C ne gestisce 32
+ * (GMB_DBF_ENGINE_MAX_INDEXES) ma la cache dell'area ne registrava solo 4: oltre il
+ * quarto indice SET ORDER TO "<nome>" non lo trovava e INDEXORD() restava indietro. */
+#define GMB_DBF_AREA_MAX_INDEXES 32
 #define GMB_DB_ERRCAP      256
 
 enum {
@@ -67,9 +72,9 @@ typedef struct {
     int bof;
     int found;
     int index_count;
-    char index_path[GMB_DB_MAX_INDEXES][1024];
-    int  index_key_field[GMB_DB_MAX_INDEXES];
-    int  index_key_len[GMB_DB_MAX_INDEXES];
+    char index_path[GMB_DBF_AREA_MAX_INDEXES][1024];
+    int  index_key_field[GMB_DBF_AREA_MAX_INDEXES];
+    int  index_key_len[GMB_DBF_AREA_MAX_INDEXES];
     int  active_order; /* 0 = physical */
     char alias[64];    /* DBF USE ... ALIAS <n>: ALIAS()/SELECTED() */
     int area;          /* numero d'area 1-based (ordine di apertura), 0 = chiusa */
