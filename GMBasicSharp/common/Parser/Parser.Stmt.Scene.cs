@@ -160,6 +160,12 @@ public sealed partial class Parser
             TokenKind.SceneTerrainSse => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE TERRAIN SSE pixels")),
             TokenKind.SceneTerrainResident => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE TERRAIN RESIDENT n")),
             TokenKind.SceneTerrainUpdate => SceneCmd(command, SceneNoArgs(parser, "SCENE TERRAIN UPDATE non accetta argomenti")),
+            // P10.4 — morphing quantizzato e skirts: un flag, due misure.
+            TokenKind.SceneTerrainMorph => SceneCmd(command, SceneFlagArg(parser, "SCENE TERRAIN MORPH on|off")),
+            TokenKind.SceneTerrainMorphFactor => SceneCmd(command, SceneArgs(parser, 1, 1,
+                "SCENE TERRAIN MORPHFACTOR t")),
+            TokenKind.SceneTerrainSkirt => SceneCmd(command, SceneArgs(parser, 1, 1,
+                "SCENE TERRAIN SKIRT metri")),
             // P5 — superficie interattiva (specifica §3.3).
             TokenKind.SceneZone => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag]", 7, 8)),
@@ -277,6 +283,9 @@ public sealed partial class Parser
         "SSE" => TokenKind.SceneTerrainSse,
         "RESIDENT" => TokenKind.SceneTerrainResident,
         "UPDATE" => TokenKind.SceneTerrainUpdate,
+        "MORPH" => TokenKind.SceneTerrainMorph,
+        "MORPHFACTOR" => TokenKind.SceneTerrainMorphFactor,
+        "SKIRT" => TokenKind.SceneTerrainSkirt,
         _ => TokenKind.Unknown
     };
 

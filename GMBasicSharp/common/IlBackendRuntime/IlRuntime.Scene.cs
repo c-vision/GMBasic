@@ -29,6 +29,10 @@ public static partial class IlRuntime
     public static void SceneTerrainSse(double pixels) => CommonLib.Scene3DNative.TerrainSse(pixels);
     public static void SceneTerrainResident(long n) => CommonLib.Scene3DNative.TerrainResident(n);
     public static void SceneTerrainUpdate() => CommonLib.Scene3DNative.TerrainUpdate();
+    // P10.4 — morphing quantizzato e skirts.
+    public static void SceneTerrainMorph(long on) => CommonLib.Scene3DNative.TerrainMorph(on);
+    public static void SceneTerrainMorphFactor(double t) => CommonLib.Scene3DNative.TerrainMorphFactor(t);
+    public static void SceneTerrainSkirt(double meters) => CommonLib.Scene3DNative.TerrainSkirt(meters);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

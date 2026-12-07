@@ -509,6 +509,27 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_terrain_update", a, 0, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrainMorph)
+    {
+        /* P10.4: flag ON/OFF (il parser C lo ha già ridotto a 1/0). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN MORPH on|off"); return; }
+        wscene(c, "gmb_scene_terrain_morph", a, 1, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainMorphFactor)
+    {
+        /* Fattore di morph 0..1 forzato per i test (−1 = automatico). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN MORPHFACTOR t"); return; }
+        wscene(c, "gmb_scene_terrain_morphfactor", a, 1, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainSkirt)
+    {
+        /* Fascia di bordo in metri (0 = spenta). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN SKIRT metri"); return; }
+        wscene(c, "gmb_scene_terrain_skirt", a, 1, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneLight)
     {
         if (n != 4) { c99_fail(c, s->line, "SCENE LIGHT dx, dy, dz, livello"); return; }

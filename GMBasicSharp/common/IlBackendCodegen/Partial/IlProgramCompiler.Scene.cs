@@ -122,6 +122,25 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainUpdate)));
                 return;
 
+            // P10.4 — morphing quantizzato e skirts.
+            case TokenKind.SceneTerrainMorph:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN MORPH on|off");
+                EmitInt64Argument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainMorph)));
+                return;
+
+            case TokenKind.SceneTerrainMorphFactor:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN MORPHFACTOR t");
+                EmitDoubleArgument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainMorphFactor)));
+                return;
+
+            case TokenKind.SceneTerrainSkirt:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN SKIRT metri");
+                EmitDoubleArgument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainSkirt)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

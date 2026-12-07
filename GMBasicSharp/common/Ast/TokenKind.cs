@@ -2693,4 +2693,8 @@ public enum TokenKind
     SceneTerrainSse,      // SCENE TERRAIN SSE pixels — errore a schermo (default 8)
     SceneTerrainResident, // SCENE TERRAIN RESIDENT n — tetto dei tile (default 64)
     SceneTerrainUpdate,   // SCENE TERRAIN UPDATE — selezione sulla camera corrente
+    // P10.4 — morphing quantizzato e skirts.
+    SceneTerrainMorph,       // SCENE TERRAIN MORPH on|off — morphing attivo
+    SceneTerrainMorphFactor, // SCENE TERRAIN MORPHFACTOR t — fattore forzato (−1 = automatico)
+    SceneTerrainSkirt,       // SCENE TERRAIN SKIRT metri — fascia di bordo (0 = spenta)
 }

@@ -53,13 +53,34 @@
  * residente anche quando la selezione non lo chiede, ed è ricostruito insieme
  * agli altri (le due liste si uniscono, senza duplicati).
  *
- * Fuori perimetro di questo passo (dichiarato nel piano): morphing e skirts
- * (P10.4), lettori MBTiles/TMS/XYZ e cache su disco (P10.5/P10.6).
+ * P10.4 — MORPHING e SKIRTS (questo passo). Il passaggio di LOD non si vede:
+ *  - ogni tile ha un fattore di morph `t` (0 = forma del genitore, 1 = quota
+ *    propria) derivato dalla sua SSE nella banda del target e QUANTIZZATO a 8
+ *    passi: dentro la banda il tile nasce con la forma del genitore e prende la
+ *    propria solo quando l'SSE arriva al target; il passo 0..8 è un campo della
+ *    chiave, quindi due camere nello stesso passo danno gli stessi vertici;
+ *  - la quota del genitore non è un secondo campo: i nodi del genitore cadono
+ *    sugli indici PARI della griglia del figlio (32 celle, passo doppio) e il
+ *    delta `dz` è il bilineare su quei nodi meno la quota propria (spazio MESH,
+ *    `gmb_3d_terrain_mesh.c`: nessuna formula geodetica in più);
+ *  - una SKIRT di 2 m chiude il bordo: un anello di vertici abbassati e una
+ *    striscia per lato (128 vertici e 256 triangoli in più per tile), con la
+ *    faccia rivolta FUORI (l'anello è antiorario visto dall'alto);
+ *  - il cambio di passo si scrive IN PLACE (`terrain_update_verts`): la coda
+ *    della scena non si taglia e gli altri tile non si toccano. E quando
+ *    l'INSIEME cambia, i tile che restano non si ricampionano: il loro blocco
+ *    (posizioni e UV) si ricopia dallo snapshot della coda precedente, si
+ *    costruiscono solo i tile nuovi.
+ *
+ * Fuori perimetro di questo passo (dichiarato nel piano): lettori
+ * MBTiles/TMS/XYZ e cache su disco (P10.5/P10.6).
  */
 #include "gmb_3d_internal.h"
+#include "gmb_3d_terrain_mesh.h"
 #include "gmbgeo_terrain.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 /* Nodi per lato del campo di lavoro di un tile (33×33 = 32×32 celle = 2048
@@ -85,13 +106,21 @@
 #define TERRAIN_RESIDENT_MAX     256
 /* Isteresi del merge: si torna foglia solo sotto metà del target (banda 2×). */
 #define TERRAIN_HYSTERESIS       0.5
+/* P10.4 — morphing quantizzato (8 passi, §P10.4.6) e fascia di bordo. La skirt
+ * di default 2 m chiude la fessura fra LOD adiacenti (il tile grosso non ha i
+ * nodi dispari del bordo): 0 la spegne, ed è una scelta dichiarata. */
+#define TERRAIN_MORPH_STEPS      8
+#define TERRAIN_SKIRT_DEFAULT    2.0
+#define TERRAIN_SKIRT_MAX        1000.0
 
-/* Chiave di un tile: (lod, x, y) e il flag di pin. Il confronto — e quindi
- * l'ordine, l'unicità e il test «stesso insieme» — guarda SOLO la terna: il pin
- * è un attributo, non parte dell'identità. */
+/* Chiave di un tile: (lod, x, y), il flag di pin e il PASSO di morph (P10.4).
+ * Il confronto — e quindi l'ordine, l'unicità e il test «stesso insieme» — guarda
+ * SOLO la terna: pin e morph sono attributi, non parte dell'identità (l'insieme
+ * resta lo stesso quando cambia il solo morph, e allora si riscrive in place). */
 typedef struct terrain_key {
     int lod, x, y;
     int pinned;
+    int morph;            /* 0 = forma del genitore, 8 = quota propria */
 } terrain_key_t;
 
 typedef struct terrain_tile {
@@ -99,6 +128,11 @@ typedef struct terrain_tile {
     int pinned;           /* SCENE TERRAIN TILE: resta residente a prescindere */
     int lod, x, y;
     int obj;              /* indice BASE 0 dell'oggetto della scena */
+    /* P10.4: la forma del tile, per riscriverlo in place senza ricostruirlo. */
+    int morph;            /* passo di morph con cui è costruito */
+    int first_vert, nv;   /* run dei vertici nella scena */
+    int first_tri, nt;    /* run dei triangoli */
+    float cx, cy, cz;     /* OBJPOS (scene x,y,z), per ricopiare il blocco */
 } terrain_tile_t;
 
 static struct {
@@ -126,7 +160,37 @@ static struct {
     int      have_prev;
     terrain_key_t resident[GMB_3D_TERRAIN_TILE_SLOTS];
     int      nresident;
-} g_terrain;
+    /* P10.4 — morphing e skirts. */
+    int      morph_on;             /* 1 = morphing attivo (default) */
+    double   morph_forced;         /* < 0 = automatico dall'SSE, 0..1 = forzato */
+    double   skirt;                /* metri sotto il bordo (default 2, 0 = spenta) */
+    int      built_verts;          /* vertici per tile dell'ultima coda costruita */
+    int      built_tris;           /* triangoli per tile dell'ultima coda */
+} g_terrain = {
+    /* I default del piano valgono dal PRIMO uso, non solo dopo un TERRAIN RESET:
+     * senza questo inizializzatore un `GRID` come primo comando (nessun RESET
+     * prima) conservava lo zero di BSS e nasceva con morph spento e skirt 0. */
+    .morph_on = 1,
+    .morph_forced = -1.0,
+    .skirt = TERRAIN_SKIRT_DEFAULT
+};
+
+/* Snapshot della coda precedente (P10.4): quando l'insieme cambia, i tile che
+ * restano si ricopiano da qui invece di ricampionare il campo. Si alloca solo
+ * quando un tile c'è stato davvero (`realloc` alla prima ricostruzione) e vive
+ * finché la scena non si azzera: nessuna allocazione per frame. */
+static struct {
+    float*       verts;   /* x, y, z, u, v per vertice, dalla base in poi */
+    int          cap;     /* vertici riservati */
+    int          n;       /* vertici validi (0 = niente da riusare) */
+    int          chunk;   /* vertici per tile della coda salvata */
+    int          ntiles;
+    terrain_key_t keys[GMB_3D_TERRAIN_TILE_SLOTS];
+    int          morph[GMB_3D_TERRAIN_TILE_SLOTS];
+    float        cx[GMB_3D_TERRAIN_TILE_SLOTS];
+    float        cy[GMB_3D_TERRAIN_TILE_SLOTS];
+    float        cz[GMB_3D_TERRAIN_TILE_SLOTS];
+} g_snap;
 
 /* ── chiavi dei tile ─────────────────────────────────────────────────────── */
 
@@ -141,10 +205,10 @@ static int terrain_key_cmp(const terrain_key_t* a, const terrain_key_t* b)
 
 /* Inserisce in ordine senza duplicati. 1 = inserito, 0 = già presente o pieno. */
 static int terrain_key_add(terrain_key_t* arr, int* n, int cap,
-                           int lod, int x, int y, int pinned)
+                           int lod, int x, int y, int pinned, int morph)
 {
     terrain_key_t k;
-    k.lod = lod; k.x = x; k.y = y; k.pinned = pinned;
+    k.lod = lod; k.x = x; k.y = y; k.pinned = pinned; k.morph = morph;
     int lo = 0, hi = *n;
     while (lo < hi)                       /* ricerca binaria del punto d'ordine */
     {
@@ -177,6 +241,14 @@ void gmb_3d_terrain_scene_cleared(void)
     g_terrain.have_prev = 0;
     g_terrain.nresident = 0;
     g_terrain.dirty = 1;
+    /* `SCENE RESET` riporta la scena allo stato iniziale: anche le OPZIONI del
+     * terreno tornano ai default (morphing attivo, fattore automatico, skirt di
+     * 2 m). Senza, un programma che finisce con `MORPH off` lasciava il morph
+     * spento al programma successivo nello stesso processo (le gambe gestite
+     * girano una dopo l'altra): divergenza IL/PCode/VM-C al primo UPDATE. */
+    g_terrain.morph_on = 1;
+    g_terrain.morph_forced = -1.0;
+    g_terrain.skirt = TERRAIN_SKIRT_DEFAULT;
 }
 
 /* `SCENE TERRAIN RESET`: campo, ancora e tile a zero. La geometria dei tile già
@@ -192,6 +264,13 @@ int64_t gmb_scene_terrain_reset(void)
     }
     geo_terrain_free(g_terrain.field);
     memset(&g_terrain, 0, sizeof(g_terrain));
+    /* P10.4: morphing attivo e skirt di 2 m sono i default del piano; il fattore
+     * -1 significa «automatico dall'SSE». Lo snapshot della coda non serve più. */
+    g_terrain.morph_on = 1;
+    g_terrain.morph_forced = -1.0;
+    g_terrain.skirt = TERRAIN_SKIRT_DEFAULT;
+    free(g_snap.verts);
+    memset(&g_snap, 0, sizeof(g_snap));
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -228,10 +307,16 @@ int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
      * come la VIEW: RESET li azzera, e GRID li riporta ai default. */
     const double sse_keep = g_terrain.sse_target;
     const int cap_keep = g_terrain.resident_cap;
+    const int morph_keep = g_terrain.morph_on;
+    const double forced_keep = g_terrain.morph_forced;
+    const double skirt_keep = g_terrain.skirt;
     (void)gmb_scene_terrain_reset();
     g_terrain.field = f;
     g_terrain.sse_target = sse_keep > 0.0 ? sse_keep : TERRAIN_SSE_DEFAULT;
     g_terrain.resident_cap = cap_keep > 0 ? cap_keep : TERRAIN_RESIDENT_DEFAULT;
+    g_terrain.morph_on = morph_keep;
+    g_terrain.morph_forced = forced_keep;
+    g_terrain.skirt = skirt_keep;
     g_terrain.zmin = g_terrain.zmax = 0.0;
     /* Origine di default: il centro dell'extent a quota 0. `SCENE TERRAIN ORIGIN`
      * la sposta su un punto dichiarato; senza ancora nessuna lettura ENU ha senso. */
@@ -381,15 +466,107 @@ double gmb_scene_terrain_lod(double lon, double lat)
     return (double)best;
 }
 
-/* Triangoli del terreno nella scena: un tile porta sempre 2048 triangoli (32×32
- * celle, due per cella), quindi la lettura è la somma dei tile residenti e non
- * un secondo conteggio da tenere allineato a quello del rasterizzatore. */
+/* Triangoli del terreno nella scena: la somma dei triangoli dei tile residenti
+ * (2048 per tile, più 256 per l'anello delle skirts quando è accesa), quindi la
+ * lettura non è un secondo conteggio da tenere allineato a quello del
+ * rasterizzatore: legge il run che i tile hanno davvero. */
 int64_t gmb_scene_terrain_tris(void)
 {
-    return (int64_t)g_terrain.ntiles * (int64_t)TERRAIN_TILE_TRIS;
+    int64_t n = 0;
+    for (int t = 0; t < GMB_3D_TERRAIN_TILE_SLOTS; t++)
+        if (g_terrain.tile[t].used) n += (int64_t)g_terrain.tile[t].nt;
+    return n;
 }
 
 /* ── costruzione del tile ────────────────────────────────────────────────── */
+
+/* P10.4 — forma di un tile: 33×33 nodi più l'anello delle skirts (128 vertici e
+ * 256 triangoli, uno per lato di ogni cella di bordo). */
+static int terrain_skirt_on(void) { return g_terrain.skirt > 0.0; }
+static int terrain_ring_count(void) { return 4 * TERRAIN_GRID_CELLS; }
+static int terrain_tile_verts(void)
+{
+    return TERRAIN_GRID * TERRAIN_GRID + (terrain_skirt_on() ? terrain_ring_count() : 0);
+}
+static int terrain_tile_tris(void)
+{
+    return TERRAIN_TILE_TRIS + (terrain_skirt_on() ? 2 * terrain_ring_count() : 0);
+}
+
+/* Passo di morph da un fattore 0..1 (8 passi, §P10.4.6). */
+static int terrain_morph_steps_from(double t)
+{
+    int q = (int)(t * (double)TERRAIN_MORPH_STEPS + 0.5);
+    if (q < 0) q = 0;
+    if (q > TERRAIN_MORPH_STEPS) q = TERRAIN_MORPH_STEPS;
+    return q;
+}
+
+/* Passo di un tile PINNATO: la sua forma è quella propria (o il fattore forzato
+ * dai test), perché non nasce da una soglia di SSE. */
+static int terrain_pinned_morph(void)
+{
+    if (!g_terrain.morph_on) return TERRAIN_MORPH_STEPS;
+    if (g_terrain.morph_forced >= 0.0)
+        return terrain_morph_steps_from(g_terrain.morph_forced);
+    return TERRAIN_MORPH_STEPS;
+}
+
+/* (lon, lat, quota) → ENU assoluto nel frame dell'ancora. 0 = errore. */
+static int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo_vec3* out);
+
+/* Quote MORFATE dei nodi del tile (griglia 33×33, riga j verso nord): la quota
+ * propria è il bilineare sul campo (la stessa `GEO.TERRAINZ`), il delta del
+ * genitore lo dà il kernel di mesh. 0 = extent non valido. */
+static int terrain_morph_grid(int lod, int x, int y, int q, double* zm)
+{
+    double lon_w, lon_e, lat_n, lat_s;
+    if (terrain_tile_extent(lod, x, y, &lon_w, &lon_e, &lat_n, &lat_s) != 0) return -1;
+    double own[TERRAIN_GRID * TERRAIN_GRID];
+    double dz[TERRAIN_GRID * TERRAIN_GRID];
+    for (int j = 0; j < TERRAIN_GRID; j++)
+    {
+        const double lat = lat_s + (lat_n - lat_s)
+                         * (double)j / (double)TERRAIN_GRID_CELLS;
+        for (int i = 0; i < TERRAIN_GRID; i++)
+        {
+            const double lon = lon_w + (lon_e - lon_w)
+                             * (double)i / (double)TERRAIN_GRID_CELLS;
+            own[j * TERRAIN_GRID + i] = gmb_scene_terrain_z(lon, lat);
+        }
+    }
+    gmb_terrain_morph_dz(own, TERRAIN_GRID, dz);
+    const double t = (double)q / (double)TERRAIN_MORPH_STEPS;
+    for (int k = 0; k < TERRAIN_GRID * TERRAIN_GRID; k++)
+        zm[k] = gmb_terrain_morph_z(own[k], dz[k], t);
+    return 0;
+}
+
+/* ENU assoluto dei nodi alla quota della griglia morfata; `c` = nodo centrale
+ * (indice pari, quindi quota del genitore: il passo del morph non lo sposta). */
+static int terrain_grid_enu(int lod, int x, int y, const double* zm,
+                            geo_vec3* enu, geo_vec3* c)
+{
+    double lon_w, lon_e, lat_n, lat_s;
+    if (terrain_tile_extent(lod, x, y, &lon_w, &lon_e, &lat_n, &lat_s) != 0) return -1;
+    for (int j = 0; j < TERRAIN_GRID; j++)
+    {
+        /* `j` cresce verso NORD (da lat_s a lat_n): così la seconda riga di vertici
+         * va verso +z come il verso frontale delle facce. */
+        const double lat = lat_s + (lat_n - lat_s)
+                         * (double)j / (double)TERRAIN_GRID_CELLS;
+        for (int i = 0; i < TERRAIN_GRID; i++)
+        {
+            const double lon = lon_w + (lon_e - lon_w)
+                             * (double)i / (double)TERRAIN_GRID_CELLS;
+            if (terrain_enu(&g_terrain.frame, lon, lat, zm[j * TERRAIN_GRID + i],
+                            &enu[j * TERRAIN_GRID + i]) != 0)
+                return -1;
+        }
+    }
+    *c = enu[(TERRAIN_GRID / 2) * TERRAIN_GRID + (TERRAIN_GRID / 2)];
+    return 0;
+}
 
 /* (lon, lat, quota) → ENU assoluto nel frame dell'ancora. 0 = errore. */
 static int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo_vec3* out)
@@ -397,6 +574,62 @@ static int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo
     geo_vec3 ecef;
     if (geo_geodetic_to_ecef(geo_ellipsoid_wgs84(), lon, lat, z, &ecef) != 0) return -1;
     return geo_ecef_to_enu(f, &ecef, out) == 0 ? 0 : -1;
+}
+
+/* Triangoli della mesh di un tile: due per cella in alto e, se l'anello c'è, due
+ * per ogni segmento di bordo. Gli indici sono RELATIVI all'oggetto, quindi la
+ * stessa funzione serve alla costruzione e alla ricopiatura di un tile.
+ *
+ * Verso FRONTALE: la faccia rivolta in ALTO (+y) si dichiara (i,j) → (i,j+1) →
+ * (i+1,j+1) → (i+1,j), cioè con la `y` di scena (l'alto) come normale uscente.
+ * L'ordine opposto finisce tutto in CULLED — misurato sul banco (una griglia
+ * piana vista dall'alto: 0 disegnati con un verso, 5 con l'altro). Le strisce
+ * portano (alto_a, alto_b, basso_b, basso_a): l'anello è antiorario visto
+ * dall'alto, quindi la faccia guarda FUORI su tutti e quattro i lati. */
+static int terrain_emit_tris(int ntop, const int* ring, int nring)
+{
+    for (int j = 0; j < TERRAIN_GRID_CELLS; j++)
+    {
+        for (int i = 0; i < TERRAIN_GRID_CELLS; i++)
+        {
+            const int a = j * TERRAIN_GRID + i;
+            const int b = (j + 1) * TERRAIN_GRID + i;
+            const int cc = (j + 1) * TERRAIN_GRID + i + 1;
+            const int d = j * TERRAIN_GRID + i + 1;
+            if (gmb_scene_quad(a, b, cc, d) != GMB_3D_OK) return GMB_3D_E_NOMEM;
+        }
+    }
+    for (int r = 0; r < nring; r++)
+    {
+        const int r2 = (r + 1 == nring) ? 0 : r + 1;
+        if (gmb_scene_quad(ring[r], ring[r2], ntop + r2, ntop + r) != GMB_3D_OK)
+            return GMB_3D_E_NOMEM;
+    }
+    return GMB_3D_OK;
+}
+
+/* Registra la forma del tile nello stato: run di vertici/triangoli nella scena,
+ * passo di morph e centro (OBJPOS). Una sola sede, usata dalla costruzione e
+ * dalla ricopiatura. */
+static void terrain_record_tile(int slot, const terrain_key_t* k, int obj,
+                                double cx, double cy, double cz)
+{
+    terrain_tile_t* tl = &g_terrain.tile[slot];
+    const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+    tl->used = 1;
+    tl->pinned = k->pinned;
+    tl->lod = k->lod;
+    tl->x = k->x;
+    tl->y = k->y;
+    tl->obj = obj;
+    tl->morph = k->morph;
+    tl->nv = g->obj[obj].nvert;
+    tl->nt = g->obj[obj].ntri;
+    tl->first_vert = g->obj[obj].first_vert;
+    tl->first_tri = g->obj[obj].first_tri;
+    tl->cx = (float)cx;
+    tl->cy = (float)cy;
+    tl->cz = (float)cz;
 }
 
 /* Costruisce il tile nello slot dato: 33×33 vertici campionati dal CAMPO, quote
@@ -424,38 +657,26 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
         return GMB_3D_E_ARG;
     }
 
-    /* ENU di ogni nodo e centro del tile (per portare i vertici vicini
-     * all'oggetto). Fuori dall'extent del campo la quota è 0: il campo non
+    /* Quote MORFATE dei nodi e ENU con l'ellissoide: il passo 0..8 viene dalla
+     * chiave (0 = forma del genitore, 8 = quota propria), il delta `dz` dal
+     * kernel di mesh. Fuori dall'extent del campo la quota è 0: il campo non
      * inventa un'altezza, come `GEO.TERRAINZ`. */
+    double zm[TERRAIN_GRID * TERRAIN_GRID];
     geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
-    for (int j = 0; j < TERRAIN_GRID; j++)
+    geo_vec3 c;
+    if (terrain_morph_grid(k->lod, k->x, k->y, k->morph, zm) != 0
+        || terrain_grid_enu(k->lod, k->x, k->y, zm, enu, &c) != 0)
     {
-        /* `j` cresce verso NORD (da lat_s a lat_n): così la seconda riga di vertici
-         * va verso +z come il verso frontale delle facce. Con `j` verso sud la mesh
-         * veniva specchiata in z e TUTTI i triangoli finivano in CULLED (misurato:
-         * 0 disegnati, 120 con `TWOSIDED on`). */
-        const double lat = lat_s + (lat_n - lat_s)
-                         * (double)j / (double)TERRAIN_GRID_CELLS;
-        for (int i = 0; i < TERRAIN_GRID; i++)
-        {
-            const double lon = lon_w + (lon_e - lon_w)
-                             * (double)i / (double)TERRAIN_GRID_CELLS;
-            const double z = gmb_scene_terrain_z(lon, lat);
-            if (terrain_enu(&g_terrain.frame, lon, lat, z, &enu[j * TERRAIN_GRID + i]) != 0)
-            {
-                gmb_3d_set_error("SCENE TERRAIN TILE: conversione ENU fallita");
-                return GMB_3D_E_ARG;
-            }
-        }
+        gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
+        return GMB_3D_E_ARG;
     }
-    const int mid = (TERRAIN_GRID / 2) * TERRAIN_GRID + (TERRAIN_GRID / 2);
-    const geo_vec3 c = enu[mid];
 
     /* Un oggetto per tile: tinta del terreno, luce piena, nessun flag di
      * materiale. `gmb_scene_object_flags` lo rende l'oggetto CORRENTE. */
     if (gmb_scene_object_flags(150, 165, 120, 0, 255) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
     const int obj = gmb_3d_scene_geom()->nobj - 1;
+    const int ntop = TERRAIN_GRID * TERRAIN_GRID;
 
     for (int j = 0; j < TERRAIN_GRID; j++)
     {
@@ -469,31 +690,32 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
                 return GMB_3D_E_NOMEM;
         }
     }
-    /* Due triangoli per cella, col verso FRONTALE del rasterizzatore: la faccia
-     * rivolta in ALTO (+y) si dichiara (i,j) → (i,j+1) → (i+1,j+1) → (i+1,j), cioè con
-     * la `y` di scena (l'alto) come normale uscente. L'ordine opposto finisce tutto in
-     * CULLED — misurato sul banco (una griglia piana vista dall'alto: 0 disegnati con
-     * un verso, 5 con l'altro) — e il MiniTest lo fissa con DRAWN > 0. */
-    for (int j = 0; j < TERRAIN_GRID_CELLS; j++)
+    /* Skirts: un anello di vertici BASSI sotto il bordo (top − metri), chiuso perché
+     * l'anello i−1 si chiude sull'ultimo. Vale solo per il tile di bordo: senza,
+     * il gradino di LOD mostra una fessura di lato. */
+    int ring[4 * TERRAIN_GRID_CELLS];
+    int nring = 0;
+    if (terrain_skirt_on())
     {
-        for (int i = 0; i < TERRAIN_GRID_CELLS; i++)
+        nring = gmb_terrain_skirt_ring(TERRAIN_GRID, ring,
+                                       (int)(sizeof ring / sizeof ring[0]));
+        for (int r = 0; r < nring; r++)
         {
-            const int a = j * TERRAIN_GRID + i;
-            const int b = (j + 1) * TERRAIN_GRID + i;
-            const int cc = (j + 1) * TERRAIN_GRID + i + 1;
-            const int d = j * TERRAIN_GRID + i + 1;
-            if (gmb_scene_quad(a, b, cc, d) != GMB_3D_OK) return GMB_3D_E_NOMEM;
+            const int idx = ring[r];
+            const geo_vec3* v = &enu[idx];
+            if (gmb_scene_vertex(v->x - c.x, v->z - c.z - g_terrain.skirt, v->y - c.y,
+                                 (double)(idx % TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS,
+                                 (double)(idx / TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS)
+                != GMB_3D_OK)
+                return GMB_3D_E_NOMEM;
         }
     }
+    if (terrain_emit_tris(ntop, ring, nring) != GMB_3D_OK) return GMB_3D_E_NOMEM;
+
     /* Posizione dell'oggetto = centro del tile in ENU (i vertici sono relativi). */
     if (gmb_scene_objpos(c.x, c.z, c.y, 0.0) != GMB_3D_OK) return GMB_3D_E_ARG;
 
-    g_terrain.tile[slot].used = 1;
-    g_terrain.tile[slot].pinned = k->pinned;
-    g_terrain.tile[slot].lod = k->lod;
-    g_terrain.tile[slot].x = k->x;
-    g_terrain.tile[slot].y = k->y;
-    g_terrain.tile[slot].obj = obj;
+    terrain_record_tile(slot, k, obj, c.x, c.z, c.y);
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -504,16 +726,18 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
 static int terrain_union(terrain_key_t* out, int cap)
 {
     int n = 0;
+    const int pmorph = terrain_pinned_morph();
     for (int i = 0; i < g_terrain.npinned; i++)
         terrain_key_add(out, &n, cap, g_terrain.pinned[i].lod, g_terrain.pinned[i].x,
-                        g_terrain.pinned[i].y, 1);
+                        g_terrain.pinned[i].y, 1, pmorph);
     for (int i = 0; i < g_terrain.nauto; i++)
         terrain_key_add(out, &n, cap, g_terrain.auto_set[i].lod, g_terrain.auto_set[i].x,
-                        g_terrain.auto_set[i].y, 0);
+                        g_terrain.auto_set[i].y, 0, g_terrain.auto_set[i].morph);
     return n;
 }
 
-/* 1 = l'insieme dato è già quello disegnato nella scena. */
+/* 1 = l'insieme dato è già quello disegnato nella scena. Il PASSO di morph non
+ * fa parte dell'insieme: cambiare morph non ricostruisce la coda. */
 static int terrain_same_resident(const terrain_key_t* keys, int n)
 {
     if (n != g_terrain.nresident) return 0;
@@ -522,8 +746,165 @@ static int terrain_same_resident(const terrain_key_t* keys, int n)
     return 1;
 }
 
+/* Ricopia un tile dallo snapshot della coda precedente: stessi vertici
+ * (posizioni e UV), stessa topologia, stesso OBJPOS. È il tile che RESTA quando
+ * l'insieme cambia: il campo non si ricampiona e la geometria non si rifà. */
+static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
+{
+    const float* verts = g_snap.verts + (size_t)from * (size_t)g_snap.chunk * 5u;
+    if (gmb_scene_object_flags(150, 165, 120, 0, 255) != GMB_3D_OK)
+        return GMB_3D_E_NOMEM;
+    const int obj = gmb_3d_scene_geom()->nobj - 1;
+    const int ntop = TERRAIN_GRID * TERRAIN_GRID;
+    const int nv = terrain_tile_verts();
+    for (int q = 0; q < nv; q++)
+    {
+        const float* v = verts + (size_t)q * 5u;
+        if (gmb_scene_vertex(v[0], v[1], v[2], v[3], v[4]) != GMB_3D_OK)
+            return GMB_3D_E_NOMEM;
+    }
+    int ring[4 * TERRAIN_GRID_CELLS];
+    int nring = 0;
+    if (terrain_skirt_on())
+        nring = gmb_terrain_skirt_ring(TERRAIN_GRID, ring,
+                                       (int)(sizeof ring / sizeof ring[0]));
+    if (terrain_emit_tris(ntop, ring, nring) != GMB_3D_OK) return GMB_3D_E_NOMEM;
+    if (gmb_scene_objpos(g_snap.cx[from], g_snap.cy[from], g_snap.cz[from], 0.0)
+        != GMB_3D_OK)
+        return GMB_3D_E_ARG;
+    terrain_record_tile(slot, k, obj, g_snap.cx[from], g_snap.cy[from], g_snap.cz[from]);
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* Riscrive IN PLACE i vertici di un tile al nuovo passo di morph: la coda della
+ * scena non si taglia, gli altri tile non si toccano, UV/indici/OBJPOS restano
+ * (il nodo centrale è del genitore, quindi il centro non si sposta). Un tile con
+ * una forma diversa (skirt accesa/spenta) va ricostruito: qui si rifiuta. */
+static int64_t terrain_update_verts(int slot, int morph)
+{
+    terrain_tile_t* tl = &g_terrain.tile[slot];
+    gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+    if (!tl->used || tl->obj < 0 || tl->obj >= g->nobj) return GMB_3D_E_ARG;
+    if (tl->nv != terrain_tile_verts() || tl->nv <= 0) return GMB_3D_E_ARG;
+    double zm[TERRAIN_GRID * TERRAIN_GRID];
+    geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
+    geo_vec3 c;
+    if (terrain_morph_grid(tl->lod, tl->x, tl->y, morph, zm) != 0
+        || terrain_grid_enu(tl->lod, tl->x, tl->y, zm, enu, &c) != 0)
+        return GMB_3D_E_ARG;
+    const int ntop = TERRAIN_GRID * TERRAIN_GRID;
+    float* p = g->pos + (size_t)tl->first_vert * 3u;
+    for (int k = 0; k < ntop; k++)
+    {
+        const geo_vec3* v = &enu[k];
+        p[(size_t)k * 3u + 0] = (float)(v->x - c.x);
+        p[(size_t)k * 3u + 1] = (float)(v->z - c.z);
+        p[(size_t)k * 3u + 2] = (float)(v->y - c.y);
+    }
+    int ring[4 * TERRAIN_GRID_CELLS];
+    int nring = 0;
+    if (terrain_skirt_on())
+    {
+        nring = gmb_terrain_skirt_ring(TERRAIN_GRID, ring,
+                                       (int)(sizeof ring / sizeof ring[0]));
+        for (int r = 0; r < nring; r++)
+        {
+            const geo_vec3* v = &enu[ring[r]];
+            float* q = p + (size_t)(ntop + r) * 3u;
+            q[0] = (float)(v->x - c.x);
+            q[1] = (float)(v->z - c.z - g_terrain.skirt);
+            q[2] = (float)(v->y - c.y);
+        }
+    }
+    /* AABB nello spazio oggetto: riscritto sui vertici del tile (le posizioni
+     * sono quelle che il culling interroga). */
+    float bmin[3], bmax[3];
+    for (int k = 0; k < tl->nv; k++)
+    {
+        const float* v = p + (size_t)k * 3u;
+        if (k == 0)
+        {
+            bmin[0] = bmax[0] = v[0];
+            bmin[1] = bmax[1] = v[1];
+            bmin[2] = bmax[2] = v[2];
+        }
+        else
+        {
+            if (v[0] < bmin[0]) bmin[0] = v[0]; else if (v[0] > bmax[0]) bmax[0] = v[0];
+            if (v[1] < bmin[1]) bmin[1] = v[1]; else if (v[1] > bmax[1]) bmax[1] = v[1];
+            if (v[2] < bmin[2]) bmin[2] = v[2]; else if (v[2] > bmax[2]) bmax[2] = v[2];
+        }
+    }
+    gmb_scene_obj_t* ob = &g->obj[tl->obj];
+    memcpy(ob->bmin, bmin, sizeof bmin);
+    memcpy(ob->bmax, bmax, sizeof bmax);
+    tl->morph = morph;
+    return GMB_3D_OK;
+}
+
+/* Fotografa la coda costruita PRIMA di tagliarla. Se la memoria non basta non
+ * si ricopia niente e la ricostruzione ricampiona: è un'ottimizzazione, non una
+ * condizione di correttezza. */
+static void terrain_snapshot_take(void)
+{
+    g_snap.n = 0;
+    g_snap.ntiles = 0;
+    g_snap.chunk = 0;
+    const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+    if (!g_terrain.have_base || g_terrain.nresident <= 0 || g_terrain.built_verts <= 0)
+        return;
+    const int tail = g->nv - g_terrain.base_nv;
+    if (tail <= 0) return;
+    if (g_snap.cap < tail)
+    {
+        float* p = (float*)realloc(g_snap.verts, (size_t)tail * 5u * sizeof(float));
+        if (p == NULL)
+        {
+            g_snap.cap = 0;
+            return;
+        }
+        g_snap.verts = p;
+        g_snap.cap = tail;
+    }
+    for (int k = 0; k < tail; k++)
+    {
+        const int v = g_terrain.base_nv + k;
+        float* d = g_snap.verts + (size_t)k * 5u;
+        d[0] = g->pos[(size_t)v * 3u + 0];
+        d[1] = g->pos[(size_t)v * 3u + 1];
+        d[2] = g->pos[(size_t)v * 3u + 2];
+        d[3] = g->uv[(size_t)v * 2u + 0];
+        d[4] = g->uv[(size_t)v * 2u + 1];
+    }
+    g_snap.n = tail;
+    g_snap.chunk = g_terrain.built_verts;
+    g_snap.ntiles = g_terrain.nresident;
+    for (int i = 0; i < g_terrain.nresident; i++)
+    {
+        g_snap.keys[i] = g_terrain.resident[i];
+        g_snap.morph[i] = g_terrain.tile[i].morph;
+        g_snap.cx[i] = g_terrain.tile[i].cx;
+        g_snap.cy[i] = g_terrain.tile[i].cy;
+        g_snap.cz[i] = g_terrain.tile[i].cz;
+    }
+}
+
+/* Indice del tile uguale nello snapshot (stessa terna, stesso passo e stessa
+ * forma), −1 = va costruito. */
+static int terrain_snapshot_find(const terrain_key_t* k)
+{
+    if (g_snap.n <= 0 || g_snap.chunk != terrain_tile_verts()) return -1;
+    for (int i = 0; i < g_snap.ntiles; i++)
+        if (g_snap.morph[i] == k->morph && terrain_key_cmp(&g_snap.keys[i], k) == 0)
+            return i;
+    return -1;
+}
+
 /* Ricostruisce la coda geometrica della scena: taglia alla base e accoda i tile
- * nell'ordine dato. Su errore la scena torna alla base (nessun tile a metà). */
+ * nell'ordine dato. Su errore la scena torna alla base (nessun tile a metà).
+ * P10.4: i tile che restano si RICOPIANO dallo snapshot (nessun ricampionamento,
+ * nessuna ricostruzione di una geometria che è già giusta). */
 static int64_t terrain_rebuild(const terrain_key_t* keys, int n)
 {
     if (n > GMB_3D_TERRAIN_TILE_SLOTS)
@@ -539,6 +920,7 @@ static int64_t terrain_rebuild(const terrain_key_t* keys, int n)
         g_terrain.base_nobj = g->nobj;
         g_terrain.have_base = 1;
     }
+    terrain_snapshot_take();
     gmb_3d_scene_truncate(g_terrain.base_nv, g_terrain.base_nt, g_terrain.base_nobj);
     const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
     if (g->nv != g_terrain.base_nv || g->nt != g_terrain.base_nt
@@ -547,6 +929,7 @@ static int64_t terrain_rebuild(const terrain_key_t* keys, int n)
         /* `gmb_3d_scene_truncate` non taglia una scena con segmenti: ricostruire
          * accoderebbe una seconda copia dei tile. Errore esplicito, scena com'era. */
         gmb_3d_set_error("SCENE TERRAIN: la coda della scena non si puo' tagliare (SCENE LINE)");
+        g_snap.n = 0;
         return GMB_3D_E_ARG;
     }
     memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
@@ -554,19 +937,26 @@ static int64_t terrain_rebuild(const terrain_key_t* keys, int n)
     g_terrain.nresident = 0;
     for (int i = 0; i < n; i++)
     {
-        const int64_t rc = terrain_build_tile(i, &keys[i]);
+        const int from = terrain_snapshot_find(&keys[i]);
+        const int64_t rc = from >= 0 ? terrain_copy_tile(i, &keys[i], from)
+                                     : terrain_build_tile(i, &keys[i]);
         if (rc != GMB_3D_OK)
         {
             gmb_3d_scene_truncate(g_terrain.base_nv, g_terrain.base_nt, g_terrain.base_nobj);
             memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
             g_terrain.ntiles = 0;
+            g_snap.n = 0;
             return rc;
         }
         g_terrain.resident[i] = keys[i];
     }
     g_terrain.nresident = n;
     g_terrain.ntiles = n;
+    g_terrain.built_verts = terrain_tile_verts();
+    g_terrain.built_tris = terrain_tile_tris();
     g_terrain.dirty = 0;
+    g_snap.n = 0;
+    g_snap.ntiles = 0;
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -619,7 +1009,7 @@ int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y)
     }
     if (!added)
         terrain_key_add(g_terrain.pinned, &g_terrain.npinned, GMB_3D_TERRAIN_TILE_SLOTS,
-                        (int)lod, (int)x, (int)y, 1);
+                        (int)lod, (int)x, (int)y, 1, terrain_pinned_morph());
 
     terrain_key_t keys[GMB_3D_TERRAIN_TILE_SLOTS];
     const int n = terrain_union(keys, GMB_3D_TERRAIN_TILE_SLOTS);
@@ -635,6 +1025,11 @@ int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y)
 
 /* ── P10.3: selezione SSE e residenza automatica ─────────────────────────── */
 
+/* P10.4: la griglia delle quote MORFATE la costruisce il blocco di costruzione
+ * (sotto), ma la lettura `SCENE.TERRAINMORPHZ` la interroga da qui. Una sola
+ * implementazione, una dichiarazione: nessuna copia della formula. */
+static int terrain_morph_grid(int lod, int x, int y, int q, double* zm);
+
 /* `SCENE TERRAIN SSE pixels`: errore a schermo (default 8). Più piccolo = più
  * tile = più dettaglio. */
 int64_t gmb_scene_terrain_sse(double pixels)
@@ -648,6 +1043,94 @@ int64_t gmb_scene_terrain_sse(double pixels)
     g_terrain.dirty = 1;
     gmb_3d_set_error("");
     return GMB_3D_OK;
+}
+
+/* `SCENE TERRAIN MORPH on|off`: morphing attivo o spento (default attivo). Spento,
+ * ogni tile disegna la propria quota: nessun passo intermedio. */
+int64_t gmb_scene_terrain_morph(int64_t on)
+{
+    g_terrain.morph_on = (on != 0);
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* `SCENE TERRAIN MORPHFACTOR t`: forza il fattore (0 = forma del genitore,
+ * 1 = quota propria) per i test deterministici; −1 torna all'automatico. */
+int64_t gmb_scene_terrain_morphfactor(double t)
+{
+    if (!isfinite(t) || t < -1.0 || t > 1.0)
+    {
+        gmb_3d_set_error("SCENE TERRAIN MORPHFACTOR: t tra 0 e 1 (-1 = automatico)");
+        return GMB_3D_E_ARG;
+    }
+    g_terrain.morph_forced = t;
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* `SCENE TERRAIN SKIRT metri`: fascia di bordo sotto ogni tile (default 2, 0 la
+ * spegne). Cambia la forma del tile (128 vertici e 256 triangoli), quindi la
+ * coda si ricostruisce: non è una riscrittura in place. */
+int64_t gmb_scene_terrain_skirt(double meters)
+{
+    if (!isfinite(meters) || meters < 0.0 || meters > TERRAIN_SKIRT_MAX)
+    {
+        gmb_3d_set_error("SCENE TERRAIN SKIRT: metri tra 0 e 1000");
+        return GMB_3D_E_ARG;
+    }
+    if (meters != g_terrain.skirt)
+    {
+        g_terrain.skirt = meters;
+        g_terrain.dirty = 1;
+    }
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* `SCENE.TERRAINMORPHZ(lon, lat)`: quota della superficie che la scena disegna nel
+ * punto — il bilineare sui nodi MORFATI del tile residente più fine che lo copre
+ * (t=0 → quota del genitore, t=1 → quota propria). 0 se nessun tile copre il
+ * punto, come `TERRAINZ` fuori dall'extent. */
+double gmb_scene_terrain_morphz(double lon, double lat)
+{
+    int best = -1;
+    for (int t = 0; t < GMB_3D_TERRAIN_TILE_SLOTS; t++)
+    {
+        if (!g_terrain.tile[t].used) continue;
+        double w, e, n_, s;
+        if (terrain_tile_extent(g_terrain.tile[t].lod, g_terrain.tile[t].x,
+                                g_terrain.tile[t].y, &w, &e, &n_, &s) != 0) continue;
+        if (lon >= w && lon <= e && lat <= n_ && lat >= s
+            && (best < 0 || g_terrain.tile[t].lod > g_terrain.tile[best].lod))
+            best = t;
+    }
+    if (best < 0) return 0.0;
+    double w, e, n_, s;
+    if (terrain_tile_extent(g_terrain.tile[best].lod, g_terrain.tile[best].x,
+                            g_terrain.tile[best].y, &w, &e, &n_, &s) != 0) return 0.0;
+    double zm[TERRAIN_GRID * TERRAIN_GRID];
+    if (terrain_morph_grid(g_terrain.tile[best].lod, g_terrain.tile[best].x,
+                           g_terrain.tile[best].y, g_terrain.tile[best].morph, zm) != 0)
+        return 0.0;
+    /* Bilineare sulla griglia del tile: la stessa superficie che i suoi triangoli
+     * approssimano su ogni cella. */
+    double fx = (lon - w) / (e - w) * (double)TERRAIN_GRID_CELLS;
+    double fy = (lat - s) / (n_ - s) * (double)TERRAIN_GRID_CELLS;
+    if (fx < 0.0) fx = 0.0;
+    if (fy < 0.0) fy = 0.0;
+    if (fx > (double)TERRAIN_GRID_CELLS) fx = (double)TERRAIN_GRID_CELLS;
+    if (fy > (double)TERRAIN_GRID_CELLS) fy = (double)TERRAIN_GRID_CELLS;
+    int i0 = (int)fx, j0 = (int)fy;
+    if (i0 > TERRAIN_GRID_CELLS - 1) i0 = TERRAIN_GRID_CELLS - 1;
+    if (j0 > TERRAIN_GRID_CELLS - 1) j0 = TERRAIN_GRID_CELLS - 1;
+    const double u = fx - (double)i0, v = fy - (double)j0;
+    const int i1 = i0 + 1, j1 = j0 + 1;
+    const double z00 = zm[j0 * TERRAIN_GRID + i0];
+    const double z10 = zm[j0 * TERRAIN_GRID + i1];
+    const double z01 = zm[j1 * TERRAIN_GRID + i0];
+    const double z11 = zm[j1 * TERRAIN_GRID + i1];
+    return (z00 * (1.0 - u) + z10 * u) * (1.0 - v)
+         + (z01 * (1.0 - u) + z11 * u) * v;
 }
 
 /* `SCENE TERRAIN RESIDENT n`: tetto dei tile della selezione (default 64). */
@@ -799,6 +1282,16 @@ static void terrain_select_node(terrain_sel_t* s, int lod, int x, int y)
 
     const double dd = d > 0.5 ? d : 0.5;      /* dentro il tile: dettaglio massimo */
     const double sse = cell * s->screen_h / (2.0 * s->tan_half * dd);
+    /* P10.4: passo di morph. Nella banda (target/2, target] il tile è appena
+     * comparso e porta la forma del genitore, quantizzata a 8 passi; sopra il
+     * target è la quota propria. Il fattore forzato dai test vince su tutto. */
+    if (!g_terrain.morph_on)
+        k.morph = TERRAIN_MORPH_STEPS;      /* spento: sempre la quota propria */
+    else if (g_terrain.morph_forced >= 0.0)
+        k.morph = terrain_morph_steps_from(g_terrain.morph_forced);
+    else
+        k.morph = terrain_morph_steps_from(
+            gmb_terrain_morph_frac(sse, s->sse, TERRAIN_MORPH_STEPS));
     int split = (sse > s->sse) && lod < TERRAIN_SELECT_MAXLOD;
     if (!split && lod < TERRAIN_SELECT_MAXLOD
         && sse > s->sse * TERRAIN_HYSTERESIS && terrain_node_was_split(lod, x, y))
@@ -812,7 +1305,7 @@ static void terrain_select_node(terrain_sel_t* s, int lod, int x, int y)
     }
     /* Foglia. Se il budget è esaurito il tile non entra: l'ordine della discesa è
      * fisso, quindi quali tile si perdono è deterministico. */
-    terrain_key_add(s->keys, &s->n, s->cap, lod, x, y, 0);
+    terrain_key_add(s->keys, &s->n, s->cap, lod, x, y, 0, k.morph);
 }
 
 /* Radici: i tile al lod base che toccano il campo. `eps` sulla coordinata
@@ -904,7 +1397,27 @@ int64_t gmb_scene_terrain_update(void)
     /* Il set precedente resta la memoria dell'isteresi anche quando la
      * ricostruzione non serve (stessa camera = stesso insieme). */
     const int changed = !terrain_same_resident(keys, n);
-    if (changed || g_terrain.dirty || g_terrain.nresident != n) rc = terrain_rebuild(keys, n);
+    if (changed || g_terrain.dirty || g_terrain.nresident != n)
+        rc = terrain_rebuild(keys, n);
+    else
+    {
+        /* Stesso insieme: può essere cambiato il solo PASSO di morph (la camera
+         * si avvicina o si allontana dentro la banda). Si riscrivono IN PLACE i
+         * vertici dei tile il cui passo è diverso: la coda non si taglia e gli
+         * altri tile non si toccano. */
+        for (int i = 0; i < n; i++)
+        {
+            if (!g_terrain.tile[i].used
+                || g_terrain.tile[i].morph == keys[i].morph) continue;
+            rc = terrain_update_verts(i, keys[i].morph);
+            if (rc != GMB_3D_OK)
+            {
+                /* Forma diversa (skirt accesa/spenta): la coda si rifà. */
+                rc = terrain_rebuild(keys, n);
+                break;
+            }
+        }
+    }
     if (rc == GMB_3D_OK)
     {
         g_terrain.nprev = sel.n;

@@ -6189,6 +6189,28 @@ static void vm_sys_scene_terrain_update(gmb_vm_t* vm, gmb_task_t* task, int code
     (void)vm; (void)task; (void)code; (void)argc;
     (void)gmb_scene_terrain_update();
 }
+/* P10.4 — morphing quantizzato e skirts di bordo. */
+static void vm_sys_scene_terrain_morph(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_terrain_morph((int64_t)vm_world_num(&a[0]));
+}
+static void vm_sys_scene_terrain_morphfactor(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_terrain_morphfactor(vm_world_num(&a[0]));
+}
+static void vm_sys_scene_terrain_skirt(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_terrain_skirt(vm_world_num(&a[0]));
+}
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
  * normali). Lo stato e il disegno vivono nel modulo 3D. */
 static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8457,6 +8479,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_SSE, vm_sys_scene_terrain_sse },
     { GMB_SC_SCENE_TERRAIN_RESIDENT, vm_sys_scene_terrain_resident },
     { GMB_SC_SCENE_TERRAIN_UPDATE, vm_sys_scene_terrain_update },
+    { GMB_SC_SCENE_TERRAIN_MORPH, vm_sys_scene_terrain_morph },
+    { GMB_SC_SCENE_TERRAIN_MORPHFACTOR, vm_sys_scene_terrain_morphfactor },
+    { GMB_SC_SCENE_TERRAIN_SKIRT, vm_sys_scene_terrain_skirt },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -8938,7 +8963,7 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P10 (579..583) e P10.3 (585..587): terreno georeferenziato
                                  * e selezione dei tile, in coda. */
                                 || (code >= GMB_SC_SCENE_TERRAIN_RESET && code <= GMB_SC_SCENE_TERRAIN_TILE)
-                                || (code >= GMB_SC_SCENE_TERRAIN_SSE && code <= GMB_SC_SCENE_TERRAIN_UPDATE);
+                                || (code >= GMB_SC_SCENE_TERRAIN_SSE && code <= GMB_SC_SCENE_TERRAIN_SKIRT);
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

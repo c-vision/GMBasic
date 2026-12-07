@@ -984,6 +984,9 @@ add_library(gmb_3d SHARED
     # le compila dentro invece di linkare libgmbgeo — le funzioni sono pure, senza
     # stato, quindi non nasce una seconda istanza di niente.
     src/gmb_3d_terrain.c
+    # P10.4: lo spazio MESH del terreno (morph `dz`/passo, anello delle skirts):
+    # formule pure, nessuna geografia, nessuno stato — una copia sola.
+    src/gmb_3d_terrain_mesh.c
     "${GMB_GEO_SUITE}/src/gmbgeo_ellipsoid.c"
     "${GMB_GEO_SUITE}/src/gmbgeo_terrain.c"
     # gmb_3d_io.o (dentro gmb_runtime) usa gm_tex_* e il raster della suite: le stesse

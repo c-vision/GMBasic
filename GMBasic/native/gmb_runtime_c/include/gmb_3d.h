@@ -568,8 +568,14 @@ int64_t gmb_scene_obj_light(int64_t o, int64_t level);
  * fuori dal frustum / oltre il far / fuori dal campo, e si torna foglia solo
  * sotto metà del target (isteresi 2×). `TILE` resta la forma esplicita e
  * PINNA il tile: resta residente anche quando la selezione non lo chiede.
- * Fuori perimetro di questo passo: morphing e skirts (P10.4), lettori
- * MBTiles/TMS/XYZ e cache (P10.5/P10.6). */
+ * P10.4 — morphing e skirts: ogni tile porta un fattore 0..1 (0 = forma del
+ * genitore, 1 = quota propria) quantizzato a 8 passi e derivato dalla sua SSE
+ * nella banda del target; `MORPHFACTOR` lo forza per i test e `MORPH off` lo
+ * spegne. Una skirt di 2 m chiude il bordo (128 vertici e 256 triangoli in più
+ * per tile). Il cambio di passo si scrive IN PLACE sui vertici, e quando cambia
+ * l'insieme i tile che restano si ricopiano invece di essere ricampionati.
+ * Fuori perimetro di questo passo: lettori MBTiles/TMS/XYZ e cache
+ * (P10.5/P10.6). */
 #define GMB_3D_TERRAIN_TILE_SLOTS 256   /* tetto dei tile residenti (RESIDENT max) */
 int64_t gmb_scene_terrain_reset(void);                       /* campo, ancora, tile */
 int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
@@ -582,14 +588,22 @@ int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y);
 int64_t gmb_scene_terrain_sse(double pixels);
 int64_t gmb_scene_terrain_resident(int64_t n);
 int64_t gmb_scene_terrain_update(void);
+/* P10.4 — morphing quantizzato e skirts: `MORPH on|off` (default attivo),
+ * `MORPHFACTOR t` (0 = forma del genitore, 1 = quota propria, −1 = automatico
+ * dall'SSE; per i test) e `SKIRT metri` (default 2, 0 = spenta). */
+int64_t gmb_scene_terrain_morph(int64_t on);
+int64_t gmb_scene_terrain_morphfactor(double t);
+int64_t gmb_scene_terrain_skirt(double meters);
 /* Letture: quota bilineare (0 fuori dall'extent, come GEO.TERRAINZ), se un punto
  * cade dentro un tile residente, quanti tile sono residenti, il lod più fine che
- * lo copre (−1 se nessuno) e i triangoli del terreno nella scena. */
+ * lo copre (−1 se nessuno), i triangoli del terreno nella scena e la quota della
+ * superficie MORFATA che la scena disegna in un punto (0 senza tile). */
 double  gmb_scene_terrain_z(double lon, double lat);
 int     gmb_scene_terrain_valid(double lon, double lat);
 int64_t gmb_scene_terrain_tiles(void);
 double  gmb_scene_terrain_lod(double lon, double lat);
 int64_t gmb_scene_terrain_tris(void);
+double  gmb_scene_terrain_morphz(double lon, double lat);
 
 int64_t gmb_scene_vertex(double x, double y, double z, double u, double v);
 /* VERTEX a 8 argomenti: come sopra, con la normale MONDO del vertice (M-LIGHT-N).

@@ -1418,6 +1418,14 @@ secondo rasterizzatore.
 > **spazio-mesh e non datum**: `dz` di morph, applicazione del fattore ai vertici, skirts sul bordo,
 > ricostruzione sul `gm_mesh`; quel file nascerà con il morphing (P10.3), e nessun `gmbgeo.h`
 > entrerà in `shared/libs/graphics`.
+>
+> **Deviazione (2026-12-07)**: quella parte mesh è nata in
+> `native/gmb_runtime_c/src/gmb_3d_terrain_mesh.c` (+ header), non in `gm_gfx_terrain.c`:
+> `shared/libs/graphics` è **vendored** e aggiungerci un sorgente è una modifica
+> all'infrastruttura di build, da chiedere. Il confine però è rispettato alla lettera —
+> il file **non include `gmbgeo.h`**, riceve `z33` e la quota del genitore e fa solo
+> sottrazione, quantizzazione e anello della skirt; quando la suite verrà aggiornata a
+> monte, il file si sposta là senza cambiare una riga di chiamata.
 
 #### P10.1 — Decisioni
 
@@ -1503,7 +1511,8 @@ secondo rasterizzatore.
 > **Selezione e residenza (P10.3, consegnato 2026-12-07)**: `SCENE TERRAIN SSE pixels`
 > (default 8, 0.1..1024), `SCENE TERRAIN RESIDENT n` (default 64, 1..256) e
 > `SCENE TERRAIN UPDATE`; letture `SCENE.TERRAINLOD(lon, lat)` (lod più fine che copre il
-> punto, −1 se nessuno), `SCENE.TERRAINTRIS()` (2048 per tile) e gli alias
+> punto, −1 se nessuno), `SCENE.TERRAINTRIS()` (2048 per tile, 2304 con la skirt di
+> default) e gli alias
 > `terrain_tiles`/`terrain_tris` di `SCENE.STATS`. `RENDER` ricalcola la selezione da sé,
 > prima del controllo «scena vuota». La discesa parte dai tile che coprono l'**extent del
 > campo** (non da lod 0: il dominio è il campo, non il globo), spezza finché
@@ -1516,21 +1525,61 @@ secondo rasterizzatore.
 > è la **coda** della scena: si taglia alla base e si ricostruisce solo quando l'insieme
 > cambia (stessa camera = nessuna scrittura); una scena con `SCENE LINE` non si taglia e
 > l'errore è esplicito. Misurato (campo = un tile lod 14, camera 400 m sulla cima, vista
-> 96×64 fov 60, far 8000): **16 tile** a lod 16/17, **32.768 triangoli**, `TERRAINLOD` del
+> 96×64 fov 60, far 8000): **16 tile** a lod 16/17, **36.864 triangoli** (16 × 2304,
+> skirt inclusa), `TERRAINLOD` del
 > centro **17**; `RESIDENT 4` → **4**; `SSE 64` → **1** tile a lod 14; `TILE 14,8704,4608` →
 > **17**; tornando ai parametri di partenza lo stesso insieme e gli stessi vertici. Prove:
 > MiniTest `shared/minitests/3d/scene_terrain_select.bas` (`il == pcode == vmc == c99n`,
 > `cc == zcc`) e sample `shared/samples/3d/terrain_field.bas` con la sezione automatica
-> (`sel= 20`, `lod= 16`, `terrtris= 40960`, `draw2= 1`, parità 4 gambe). L'isteresi è
+> (`sel= 20`, `lod= 16`, `terrtris= 46080`, `draw2= 1`, parità 4 gambe). L'isteresi è
 > verificata direttamente: la camera sale a piccoli passi attraverso le due soglie e torna
 > (`400→700→720→760→1100→1140→720→700→400` m) e dà **16 / 12 / 4 / 4 / 4 / 1 / 1 / 4 / 16**
 > tile, cioè la stessa camera a 720 m dà **4** salendo (era spezzato) e **1** scendendo, e
 > l'insieme si richiude solo a 1140 m (sse < 4), con le stesse cifre su 4 gambe. Difetto trovato e
 > corretto: l'AABB del tile scambiava nord e alto di `geo_vec3` (che è est, nord, alto)
 > contro la scena (x est, y alto, z nord) → il culling buttava via ogni tile (0 residenti).
-> **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE |
-> OFFLINE | MORPH | MORPHFACTOR | SKIRT`, la lettura `TERRAINZENU` e i contatori della cache
-> in `SCENE.STATS`; morphing e skirts (P10.4), lettori e cache (P10.5/P10.6).
+> **Morphing quantizzato e skirts (P10.4, consegnato 2026-12-07).**
+> `SCENE TERRAIN MORPH on|off` (default attivo), `SCENE TERRAIN MORPHFACTOR t`
+> (−1 = automatico, altrimenti 0..1 fuori range = errore catturabile) e
+> `SCENE TERRAIN SKIRT metri` (default 2, `0` spegne): letture con
+> `SCENE.TERRAINMORPHZ(lon, lat)` (quota dopo il morph) accanto a `TERRAINZ`.
+> Il passo è **per tile** e **quantizzato a 8 livelli**: `t = clamp((sse − target/2) /
+> (target/2), 0, 1)` arrotondato a `k/8`, così il primo quarto di banda mostra il
+> genitore e l'ultimo la forma propria; i tile **pinnati** usano la forma propria (o il
+> fattore forzato), e `MORPH off` **vince** su `MORPHFACTOR` (precedenza: off → forzato →
+> automatico). La quota morphata è `Z = Z_propria + (1−t)·dz`, con `dz` = bilineare sui
+> nodi a **indice pari** della griglia 33×33 del figlio (il genitore) meno la quota propria:
+> `dz` dipende solo dal tile, quindi si calcola una volta per passo, non per frame.
+> La **skirt** è un anello di bordo basso `top − metri`: `4·(n−1) = 128` vertici e `256`
+> triangoli per tile in più (2304 in tutto), facce rivolte **fuori** (ordine sud→est→nord→ovest
+> visto dall'alto), e chiude la fessura fra tile a lod diversi.
+> **Aggiornamento in place**: quando cambia il solo passo di morph, `terrain_update_verts`
+> riscrive i vertici del tile (posizioni + AABB) **senza toccare la coda della scena**
+> (`VERTS`/`TRIS` restano 1217/2304); il morph è escluso dal confronto dell'insieme, quindi
+> un cambio di passo non ricostruisce nulla. Quando invece l'insieme cambia, i tile che
+> restano si **ricopiano** dallo snapshot della coda precedente (`terrain_copy_tile`, niente
+> ricampionamento) e solo i nuovi si costruiscono. Cambiare `SKIRT` cambia la topologia:
+> lì la coda si ricostruisce (2048 triangoli con `SKIRT 0`).
+> Misurato (MiniTest `3d/scene_terrain_morph.bas`, campo 33×33 con quota alternata
+> 100/140, nodo (9,8): propria 220, genitore 180): `m1= 220`, `mh= 200`, `m0= 180`,
+> `morph off= 220`, `v/t= 1217/2304` a ogni passo (in place) → `1089/2048` con `SKIRT 0` →
+> `1217/2304` riaccendendola; argomenti fuori range = errori catturabili. Identico su
+> **quattro gambe** e `cc == zcc`. Sample `terrain_field.bas` con la sezione dedicata:
+> `m1= 451.5625`, `mh= 452.34375`, `m0= 453.125`, `sk2= 1217 / 2304`, `sk0= 1089 / 2048`,
+> `skb= 1217 / 2304`, parità 4 gambe.
+> **Difetto trovato e corretto**: `SCENE RESET` azzerava i tile ma **non** le opzioni del
+> terreno, quindi un programma che finiva con `MORPH off` lasciava il morph spento al
+> programma successivo nello stesso processo (le gambe gestite ne girano tre di fila): la
+> prima `UPDATE` dava 220 invece di 200 solo su IL. Ora `gmb_3d_terrain_scene_cleared`
+> riporta `morph_on=1`, `morph_forced=−1`, `skirt=2` (il RESET riporta la scena allo stato
+> iniziale, opzioni comprese).
+> Motore: `gmb_3d_terrain.c` (stato, griglia di morph, skirts, in place, snapshot,
+> ricopiatura, comandi), `gmb_3d_terrain_mesh.c/.h` (`gmb_terrain_morph_dz`,
+> `gmb_terrain_morph_z`, `gmb_terrain_morph_frac`, `gmb_terrain_skirt_ring`), TokenKind/
+> `SysCall` in coda (`SCENE_TERRAIN_MORPH|MORPHFACTOR|SKIRT = 588..590`), `scene.inc`.
+> **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE | OFFLINE`,
+> la lettura `TERRAINZENU` e i contatori della cache in `SCENE.STATS` (lettori e cache,
+> P10.5/P10.6).
 
 
 | Comando | Argomenti | Semantica |
@@ -1599,8 +1648,10 @@ vertice è mesh** (sta in `gm_gfx_terrain`). Il confine è una firma: `gm_gfx_te
    dal bilineare di `gmbgeo` (il genitore è un campo con passo doppio, o un `geo_terrain_field`
    più grande). `gm_gfx_terrain` non campiona: sottrae, applica il fattore e scrive nei vertici.
 5. **Skirts**: anello a `z_min_bordo − skirt`, quattro strisce, `2·(nx+ny) − 4` vertici in più,
-   normali dal bordo; si ricostruisce insieme al tile quando cambia il fattore di morph. Sta in
-   `gm_gfx_terrain` perché è topologia di mesh, non geografia.
+   normali dal bordo; si ricostruisce insieme al tile quando cambia il fattore di morph. È
+   topologia di mesh, non geografia: sta nel lato mesh (`gmb_terrain_skirt_ring`, oggi in
+   `gmb_runtime_c/src/gmb_3d_terrain_mesh.c` per la deviazione dichiarata in §P10.0).
+   Consegnata: **128 vertici** e **256 triangoli** in più per tile, 2 m di default.
 6. Upload nella scena con le chiamate di P3: nessun formato nuovo, nessun percorso speciale.
 
 #### P10.5 — Lettori (MBTiles / TMS / XYZ)

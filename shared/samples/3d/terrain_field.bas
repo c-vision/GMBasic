@@ -93,6 +93,47 @@ SUB Main()
   IF SCENE.DRAWN() > 0 THEN r = 1
   PRINT "draw2="; r
 
+  ' ── morphing quantizzato e skirts (P10.4) ───────────────────────────────
+  ' Un campo 33×33 sul SOLO tile 8704/4608: i nodi del campo cadono sui nodi del
+  ' tile, quindi la superficie del genitore (indici pari) è più grossa della
+  ' propria e il morph si vede. La camera guarda in su: resta solo il tile
+  ' PINNATO e i conteggi sono quelli di un tile.
+  SCENE TERRAIN GRID 33, LON_OVEST, LAT_NORD - EXT_LAT, LON_OVEST + EXT_LON / 2, LAT_NORD
+  FOR j = 0 TO 32
+    FOR i = 0 TO 32
+      d = ABS(i - 16) / 16.0
+      IF ABS(j - 16) / 16.0 > d THEN d = ABS(j - 16) / 16.0
+      IF d > 1.0 THEN d = 1.0
+      SCENE TERRAIN NODE i, j, 100.0 + 400.0 * (1.0 - d) * (1.0 - d)
+    NEXT i
+  NEXT j
+  SCENE TERRAIN ORIGIN LON_OVEST + EXT_LON / 4.0, LAT_NORD - EXT_LAT / 2.0, 0
+  SCENE CAMERA 0, 5000, 0, 0, 85
+  SCENE TERRAIN TILE 14, 8704, 4608
+  ' Il punto è il nodo (17,16) del tile: una quota dispari, dove il genitore è la
+  ' media dei vicini. t=1 → quota propria, t=0 → genitore, t=0,5 → media.
+  h = LON_OVEST + EXT_LON / 64.0 * 17.0
+  d = LAT_NORD - EXT_LAT + EXT_LAT / 32.0 * 16.0
+  SCENE TERRAIN MORPHFACTOR 1
+  SCENE TERRAIN UPDATE
+  PRINT "m1="; SCENE.TERRAINMORPHZ(h, d)
+  SCENE TERRAIN MORPHFACTOR 0.5
+  SCENE TERRAIN UPDATE
+  PRINT "mh="; SCENE.TERRAINMORPHZ(h, d)
+  SCENE TERRAIN MORPHFACTOR 0
+  SCENE TERRAIN UPDATE
+  PRINT "m0="; SCENE.TERRAINMORPHZ(h, d)
+  SCENE TERRAIN MORPHFACTOR -1
+
+  ' Skirts: 2 m di fascia (128 vertici e 256 triangoli in più), 0 la spegne.
+  PRINT "sk2="; SCENE.VERTS(); "/"; SCENE.TRIS()
+  SCENE TERRAIN SKIRT 0
+  SCENE TERRAIN UPDATE
+  PRINT "sk0="; SCENE.VERTS(); "/"; SCENE.TRIS()
+  SCENE TERRAIN SKIRT 2
+  SCENE TERRAIN UPDATE
+  PRINT "skb="; SCENE.VERTS(); "/"; SCENE.TRIS()
+
   ' Un tile inesistente (x oltre 2^lod-1) è un errore catturabile: la scena resta.
   TRY
     SCENE TERRAIN TILE 14, 20000, 4608

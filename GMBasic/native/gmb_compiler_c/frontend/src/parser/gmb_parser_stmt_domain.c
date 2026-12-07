@@ -282,6 +282,10 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "SSE",      GMB_TOK_SceneTerrainSse      },
         { "RESIDENT", GMB_TOK_SceneTerrainResident },
         { "UPDATE",   GMB_TOK_SceneTerrainUpdate   },
+        /* P10.4: morphing quantizzato e skirts di bordo. */
+        { "MORPH",       GMB_TOK_SceneTerrainMorph       },
+        { "MORPHFACTOR", GMB_TOK_SceneTerrainMorphFactor },
+        { "SKIRT",       GMB_TOK_SceneTerrainSkirt       },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;
@@ -474,7 +478,8 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
         if (s->act_tk == (int)GMB_TOK_SceneSmooth || s->act_tk == (int)GMB_TOK_SceneAlpha
             || s->act_tk == (int)GMB_TOK_SceneTwoSided || s->act_tk == (int)GMB_TOK_SceneAa
             || s->act_tk == (int)GMB_TOK_ScenePick || s->act_tk == (int)GMB_TOK_SceneObjShow
-            || s->act_tk == (int)GMB_TOK_SceneThingTrans) {
+            || s->act_tk == (int)GMB_TOK_SceneThingTrans
+            || s->act_tk == (int)GMB_TOK_SceneTerrainMorph) {
             const gmb_token_t* ft = gmb_p_cur(p);
             if (ft && (ft->kind == GMB_TOK_On || ft->kind == GMB_TOK_Off)) {
                 gmb_expr_t* fe = gmb_expr_num(ft->kind == GMB_TOK_On ? 1.0 : 0.0, line);

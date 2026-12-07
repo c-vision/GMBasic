@@ -2885,9 +2885,12 @@ typedef enum gmb_tokenkind {
     GMB_TOK_SceneTerrainSse,
     GMB_TOK_SceneTerrainResident,
     GMB_TOK_SceneTerrainUpdate,
+    GMB_TOK_SceneTerrainMorph,
+    GMB_TOK_SceneTerrainMorphFactor,
+    GMB_TOK_SceneTerrainSkirt,
 } gmb_tokenkind_t;
   
-  #define GMB_TOK_COUNT 2821
+  #define GMB_TOK_COUNT 2824
 
 /* 2026-09-09 (direttiva 2026-09-08): gmb_tokenkind_name()/gmb_tokenkind_from_name() e la
  * tabella gmb_token_names[] sono state RIMOSSE — dispatch solo per TokenKind; la risoluzione

@@ -1,4 +1,4 @@
-' EXPECT: t0= 16|l0= 17|lo=-1|tr= 32768|st= 1|same= 1|cap= 4|g= 1|lg= 14|back= 1|hyst=  16 / 12 / 4 / 4 / 4 / 1 / 1 / 4 / 16|band= 1|pin= 17|lp= 17|draw= 1|bad= 2|bad= 4|zero= 0 / 0
+' EXPECT: t0= 16|l0= 17|lo=-1|tr= 36864|st= 1|same= 1|cap= 4|g= 1|lg= 14|back= 1|hyst=  16 / 12 / 4 / 4 / 4 / 1 / 1 / 4 / 16|band= 1|pin= 17|lp= 17|draw= 1|bad= 2|bad= 4|zero= 0 / 0
 ' P10.3 — selezione LOD e residenza automatica dei tile (piano §P10.3):
 ' `SCENE TERRAIN SSE | RESIDENT | UPDATE` e le letture SCENE.TERRAINLOD / TERRAINTRIS.
 '
@@ -16,7 +16,8 @@
 '     720 m dà 4 tile salendo e 1 scendendo;
 '   * `TILE 14, 8704, 4608` PINNA il padre: un tile in più, il lod del centro resta il
 '     più fine della selezione;
-'   * TERRAINTRIS = 2048 per tile, e STATS("terrain_tiles"/"terrain_tris") sono alias;
+'   * TERRAINTRIS = 2304 per tile (2048 della griglia + 256 dell'anello di skirt), e
+'     STATS("terrain_tiles"/"terrain_tris") sono alias;
 '   * RENDER ricalcola la selezione da sé (non serve UPDATE) e disegna il terreno.
 ' Gli stessi valori su C99Native, IL, PCode e VM/C.
 IMPORT SCENE
@@ -68,7 +69,7 @@ SUB Main()
   PRINT "lo="; SCENE.TERRAINLOD(0, 0)
   PRINT "tr="; SCENE.TERRAINTRIS()
   r = 0
-  IF SCENE.TERRAINTRIS() = SCENE.TERRAINTILES() * 2048 THEN r = 1
+  IF SCENE.TERRAINTRIS() = SCENE.TERRAINTILES() * 2304 THEN r = 1
   PRINT "st="; r
   t = SCENE.TERRAINTILES()
   v = SCENE.VERTS()

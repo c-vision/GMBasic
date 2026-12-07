@@ -633,6 +633,23 @@ public static class Scene3DNative
     private static extern long TerrainUpdateRaw();
     public static long TerrainUpdate() { var rc = TerrainUpdateRaw(); Check(rc); return rc; }
 
+    // P10.4 — morphing quantizzato e skirts di bordo.
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morph", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainMorphRaw(long on);
+    public static long TerrainMorph(long on) { var rc = TerrainMorphRaw(on); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphfactor", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainMorphFactorRaw(double t);
+    public static long TerrainMorphFactor(double t)
+    { var rc = TerrainMorphFactorRaw(t); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_skirt", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainSkirtRaw(double meters);
+    public static long TerrainSkirt(double meters) { var rc = TerrainSkirtRaw(meters); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double TerrainMorphZ(double lon, double lat);
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_z", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainZ(double lon, double lat);
 

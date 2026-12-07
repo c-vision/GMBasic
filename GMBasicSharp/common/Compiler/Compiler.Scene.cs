@@ -79,6 +79,10 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainSse => SysCall.SCENE_TERRAIN_SSE,
         TokenKind.SceneTerrainResident => SysCall.SCENE_TERRAIN_RESIDENT,
         TokenKind.SceneTerrainUpdate => SysCall.SCENE_TERRAIN_UPDATE,
+        // P10.4 — morphing quantizzato e skirts.
+        TokenKind.SceneTerrainMorph => SysCall.SCENE_TERRAIN_MORPH,
+        TokenKind.SceneTerrainMorphFactor => SysCall.SCENE_TERRAIN_MORPHFACTOR,
+        TokenKind.SceneTerrainSkirt => SysCall.SCENE_TERRAIN_SKIRT,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

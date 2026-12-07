@@ -39,8 +39,12 @@ PUBLIC DECLARE FUNCTION TERRAINTILES LIB "gmb_3d" ALIAS "gmb_scene_terrain_tiles
 ' Lod del tile residente più FINE che copre il punto (−1 se nessuno): la stessa
 ' domanda di TERRAINVALID con la risposta in più, la usa chi verifica la selezione.
 PUBLIC DECLARE FUNCTION TERRAINLOD LIB "gmb_3d" ALIAS "gmb_scene_terrain_lod" (lon AS DOUBLE, lat AS DOUBLE) AS DOUBLE
-' Triangoli del terreno nella scena (2048 per tile: 32×32 celle, due triangoli l'una).
+' Triangoli del terreno nella scena (2048 per tile: 32×32 celle, due triangoli
+' l'una, più l'anello delle skirts quando è accesa).
 PUBLIC DECLARE FUNCTION TERRAINTRIS LIB "gmb_3d" ALIAS "gmb_scene_terrain_tris" () AS LONG
+' Quota della superficie MORFATA che la scena disegna nel punto (P10.4): t=0 dà la
+' quota del genitore, t=1 la propria. 0 se nessun tile copre il punto.
+PUBLIC DECLARE FUNCTION TERRAINMORPHZ LIB "gmb_3d" ALIAS "gmb_scene_terrain_morphz" (lon AS DOUBLE, lat AS DOUBLE) AS DOUBLE
 
 ' ── target e picking ─────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG

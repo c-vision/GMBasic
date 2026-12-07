@@ -1,4 +1,4 @@
-' EXPECT: t0= 0|v0= 0|tz0= 300|tz1= 200|tz2= 0|t1= 1|v1= 1|v2= 0|tris= 2048|verts= 1089|t2= 1|verts2= 1089|draw= 1|bad= 2
+' EXPECT: t0= 0|v0= 0|tz0= 300|tz1= 200|tz2= 0|t1= 1|v1= 1|v2= 0|tris= 2304|verts= 1217|t2= 1|verts2= 1217|draw= 1|bad= 2
 ' P10 — terreno georeferenziato (piano §P10.2): `SCENE TERRAIN RESET|GRID|NODE|ORIGIN|TILE`
 ' e le letture SCENE.TERRAINZ / TERRAINVALID / TERRAINTILES.
 '
@@ -11,7 +11,8 @@
 '   * TERRAINZ fuori dall'extent     → 0 (il campo non inventa una quota);
 '   * TERRAINVALID prima del tile    → 0, dopo → 1;
 '   * un secondo TILE dello stesso tile NON duplica i vertici (ricostruzione in coda);
-'   * RENDER disegna i 2048 triangoli del tile: il terreno è una scena mesh come le altre.
+'   * RENDER disegna i 2304 triangoli del tile (2048 della griglia + 256 dell'anello
+'     di skirt di P10.4): il terreno è una scena mesh come le altre.
 ' Gli stessi valori su C99Native, IL, PCode e VM/C.
 IMPORT SCENE
 

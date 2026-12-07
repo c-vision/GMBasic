@@ -267,7 +267,7 @@ internal sealed partial class PCodeProcessor
             // P10 (579..583, 585..587): terreno georeferenziato e selezione dei tile —
             // un rifiuto resta catturabile.
             || (code >= (ushort)SysCall.SCENE_TERRAIN_RESET && code <= (ushort)SysCall.SCENE_TERRAIN_TILE)
-            || (code >= (ushort)SysCall.SCENE_TERRAIN_SSE && code <= (ushort)SysCall.SCENE_TERRAIN_UPDATE))
+            || (code >= (ushort)SysCall.SCENE_TERRAIN_SSE && code <= (ushort)SysCall.SCENE_TERRAIN_SKIRT))
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1196,6 +1196,25 @@ internal sealed partial class PCodeProcessor
             case SysCall.SCENE_TERRAIN_UPDATE:
                 CommonLib.Scene3DNative.TerrainUpdate();
                 break;
+            // P10.4 — morphing quantizzato e skirts.
+            case SysCall.SCENE_TERRAIN_MORPH:
+            {
+                var on = PopInt(task);
+                CommonLib.Scene3DNative.TerrainMorph(on);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_MORPHFACTOR:
+            {
+                var t = PopNum(task);
+                CommonLib.Scene3DNative.TerrainMorphFactor(t);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_SKIRT:
+            {
+                var m = PopNum(task);
+                CommonLib.Scene3DNative.TerrainSkirt(m);
+                break;
+            }
             // VIEW a 4 argomenti: target e fov, con il far del tronco dichiarato.
             case SysCall.SCENE_VIEW_FAR:
             {
