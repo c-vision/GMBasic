@@ -5716,20 +5716,34 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
     const DbfField* srcF;
     int withMemo, payloadLen = 0;
     uint8_t* payload = NULL;
+    /* Schemi NON identici: i campi si accoppiano per NOME (come APPEND FROM xBase), i
+     * campi comuni si copiano, quelli assenti restano vuoti. Con schemi identici resta la
+     * copia RAW (piu' veloce e preserva l'ID autoincrement, semantica storica). */
+    int byName = 0;
+    int map[256];
     if (!self || !sourceFilePath) return GMB_DB_ARG;
     src = DbfEngine_New(sourceFilePath, NULL, 0, 0, LockingStrategy_IntraProcess);
     if (!src) return GMB_DB_ERR;
     dstF = DbfFile_get_Fields(self->dbfFile, &nfDst);
     srcF = DbfFile_get_Fields(src->dbfFile, &nfSrc);
-    if (!eng_schema_matches(dstF, nfDst, srcF, nfSrc)) {
-        DbfEngine_Dispose(src);
-        return GMB_DB_ERR;
-    }
+    byName = !eng_schema_matches(dstF, nfDst, srcF, nfSrc);
     withMemo = eng_has_memo_fields(dstF, nfDst) || eng_has_memo_fields(srcF, nfSrc);
-    if (withMemo) {
+    if (withMemo || byName) {
         payloadLen = (int)DbfFile_get_Header(self->dbfFile)->RecordLength - 1;
         payload = (uint8_t*)malloc((size_t)payloadLen);
         if (!payload) { DbfEngine_Dispose(src); return GMB_DB_ERR; }
+    }
+    if (byName) {
+        int i, j;
+        if (nfDst > 255) { free(payload); DbfEngine_Dispose(src); return GMB_DB_ARG; }
+        for (i = 0; i < nfDst; i++) {
+            map[i] = -1;
+            if (eng_is_system_field(&dstF[i])) continue;
+            for (j = 0; j < nfSrc; j++) {
+                if (eng_is_system_field(&srcF[j])) continue;
+                if (gmb_strcasecmp(dstF[i].Name, srcF[j].Name) == 0) { map[i] = j; break; }
+            }
+        }
     }
     /* APPEND FROM ... FOR <cond>: il filtro va applicato al file SORGENTE
      * (l'engine apre una propria istanza di `src`), non alla destinazione. */
@@ -5745,7 +5759,27 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
         }
         if (DbfEngine_EvaluateFilter(src) && !isDeleted) {
             int rc;
-            if (!withMemo) {
+            if (byName) {
+                /* Campo di DESTINAZIONE per campo: si legge il testo della sorgente per
+                 * NOME (memo compresi, V/Q con la lunghezza effettiva, NULL sul bit) e lo
+                 * si scrive col tipo della destinazione; autoincrement generato dal motore. */
+                int i;
+                memset(payload, 0, (size_t)payloadLen);
+                for (i = 0; i < nfDst; i++) {
+                    int si = map[i], isNull = 0;
+                    char* txt;
+                    if (eng_is_system_field(&dstF[i])) continue;
+                    if (si < 0) {
+                        DbfEngine_WriteFieldValue(self, payload, payloadLen, i, "", 0);
+                        continue;
+                    }
+                    if (DbfEngine_FieldIsNull(src, si, &isNull) != GMB_DB_OK) isNull = 0;
+                    txt = DbfEngine_GetFieldTextAlloc(src, si);
+                    DbfEngine_WriteFieldValue(self, payload, payloadLen, i, txt ? txt : "", isNull);
+                    free(txt);
+                }
+                rc = eng_append_record_internal(self, payload, payloadLen, 1);
+            } else if (!withMemo) {
                 /* Nessun memo: copia RAW identica (conserva anche l'ID autoincrement). */
                 rc = eng_append_record_internal(self, raw, rawLen, 0);
             } else {
@@ -6395,10 +6429,13 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
     int nA = 0, nB = 0, nM = 0, i, j, payloadLen;
     const DbfField* fa = self ? DbfFile_get_Fields(self->dbfFile, &nA) : NULL;
     const DbfField* fb = other ? DbfFile_get_Fields(other->dbfFile, &nB) : NULL;
-    DbfField merged[64];
-    int aIdx[64], bIdx[64];
+    /* Limite DBF: 255 campi per tabella. Un JOIN unisce i campi VISIBILI di due tabelle
+     * (piu' l'eventuale _NullFlags): il tetto precedente di 64 rifiutava join legittimi
+     * (due tabelle da 40 campi). Oltre 255 la tabella di output non sarebbe valida. */
+    DbfField merged[256];
+    int aIdx[256], bIdx[256];
     int naV = 0, nbV = 0;
-    char usedNames[64][12];
+    char usedNames[256][12];
     int usedCount = 0;
     DbfEngine* dest;
     DbfJoinCtx ctx;
@@ -6416,7 +6453,7 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
         char nm[12];
         DbfField mf;
         if (eng_is_system_field(&fa[i])) continue;
-        if (naV >= 63) return GMB_DB_ARG;
+        if (naV >= 255) return GMB_DB_ARG;
         aIdx[naV++] = i;
         dbf_join_unique_name(fa[i].Name, nm, 12, usedNames, &usedCount);
         mf = fa[i];
@@ -6430,7 +6467,7 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
         char nm[12];
         DbfField mf;
         if (eng_is_system_field(&fb[j])) continue;
-        if (nbV >= 63) return GMB_DB_ARG;
+        if (nbV >= 255) return GMB_DB_ARG;
         bIdx[nbV++] = j;
         dbf_join_unique_name(fb[j].Name, nm, 12, usedNames, &usedCount);
         mf = fb[j];
@@ -6449,7 +6486,7 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
         }
         if (bits > 0) {
             DbfField nf;
-            if (nM >= 64) return GMB_DB_ARG;
+            if (nM >= 255) return GMB_DB_ARG;
             memset(&nf, 0, sizeof(nf));
             snprintf(nf.Name, sizeof(nf.Name), "%s", "_NullFlags");
             nf.Type = '0';
@@ -6457,6 +6494,12 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
             nf.Flags = DBF_FIELD_FLAG_SYSTEM;
             merged[nM++] = nf;
         }
+    }
+    /* La lunghezza record DBF e' uint16: oltre 65535 il file non e' rappresentabile. */
+    {
+        int recLen = 1;
+        for (i = 0; i < nM; i++) recLen += merged[i].Length;
+        if (recLen > 65535) return GMB_DB_ARG;
     }
     ha = DbfFile_get_Header(self->dbfFile);
     hb = DbfFile_get_Header(other->dbfFile);
