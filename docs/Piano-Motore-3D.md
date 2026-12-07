@@ -1219,17 +1219,24 @@ Consegnato e verificato subito sugli asset e sui sample 3D esistenti:
   diventa **geometria**: un segmento nello spazio dell'oggetto (corrente, o `o` senza cambiare
   il corrente), con la tinta e la luce base dell'oggetto. Kernel unico `gmb_3d_line.c`
   (`gmb_3d_line_draw`): clip dei sei piani in clip space con il parametro di Liang-Barsky,
-  divisione prospettica, DDA e **z-buffer** con lo stesso bias relativo dell'overlay — quindi
-  un filo dietro un solido resta nascosto e uno davanti lo copre, cosa che `SCENE DEBUG 1` non
-  fa (non scrive la profondità). Buffer dedicato a capacità dinamica
+  divisione prospettica, DDA e **z-buffer**. Il kernel scrive `1/iw` come distanza e accetta un
+  pixel se lo z-buffer è vuoto (`depth == 0`) o se quella distanza non supera
+  **`depth*1.02 + 0.02`** — 2% relativo più `0.02` assoluto, la stessa formula dell'overlay in
+  `gmb_3d_frame.c`, mentre i triangoli in `gmb_3d_raster.c` restano stretti (`d >= depth`
+  scarta): una linea a profondità quasi uguale perde quindi contro la faccia già disegnata.
+  Così un filo dietro un solido resta nascosto e uno davanti lo copre, cosa che `SCENE DEBUG 1`
+  non fa (non scrive la profondità). Buffer dedicato a capacità dinamica
   (`gmb_3d_scene_reserve_lines`, 6 float per segmento), ownership per segmento con catena per
   oggetto (`line_next`, testa `first_line`, coda `last_line`, conteggio `nline`) — così un
   `SCENE LINE o, …` che arriva a un oggetto non ultimo scrittore resta nel SUO run,
   contatori VERTS/TRIS intatti; i pixel passano dal depth test e, con `SCENE PICK on`, portano
   l'id dell'oggetto. Wiring: TokenKind `GMB_TOK_SceneLine`/`SceneLine` in coda a `SceneLoad`,
   syscall **577**/**578** (`SCENE_LINE`/`SCENE_LINE_O`) in coda a `DBF_FILL_UDT`, catturabili da
-  `TRY` sulle quattro gambe. Prove: MiniTest `shared/minitests/3d/scene_line.bas`, sample
-  `Samples3D/Wireframe.bas`, guida `SCENE`.
+  `TRY` sulle quattro gambe. La fase 4 del MiniTest misura il bias sui numeri: quad a distanza
+  4.0 e segmento a 4.15, dichiarato dopo e più largo del quad; al centro resta il quad (id 1,
+  blu) perché `4.15 > 4.0*1.02+0.02 = 4.10`, fuori dal quad il segmento c'è (colonna 16, id 2,
+  rosso). Prove: MiniTest `shared/minitests/3d/scene_line.bas`, sample `Samples3D/Wireframe.bas`,
+  guida `SCENE`.
 * **`gltfdump`** (`GMBasic/native/gmb_runtime_c/tools/gltfdump.c`, target CMake accanto
   all'oracolo) — ispettore glTF 2.0/GLB: stampa versioni, chunk, conteggi e per primitive `mode`,
   vertici `POSITION`, `NORMAL`, UV, triangoli; per i materiali stampa materiali/immagini e la riga
