@@ -508,7 +508,11 @@ public sealed partial class Compiler
         {
             var keyName = ExprPlain.RelationKeyName(stmt.KeyExpression);
             if (keyName != null) EmitConstant(keyName);
-            else VisitExpression(stmt.KeyExpression);
+            // Espressione composta: si passa il TESTO (ri-parsabile, senza i marcatori di
+            // simbolo `#-N` che il valutatore P-Code/C non riconosce), non il VALORE: il
+            // runtime la rivaluta a ogni navigazione del padre (KeyExpressionPCodeHook).
+            else EmitConstant(System.Text.RegularExpressions.Regex.Replace(
+                ExprPlain.From(stmt.KeyExpression), @"#-?\d+", ""));
         }
         else EmitByte((byte)OpCode.OP_PUSH_NIL);
         

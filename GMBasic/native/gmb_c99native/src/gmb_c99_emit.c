@@ -33568,17 +33568,38 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 return;
             }
             if (sub && strcasecmp(sub, "RELATION") == 0) {
-                /* DBF SET RELATION TO <key> INTO <child>  (TO -1 = rimuove). emitter C# DbfSetRelationStmt. */
-                const char* rkey = ""; const char* rchild = NULL;
+                /* DBF SET RELATION TO <key> INTO <child>  (TO -1 = rimuove). emitter C# DbfSetRelationStmt.
+                 * La chiave puo' essere un'ESPRESSIONE (`UPPER(Nome)+"-"+UPPER(Cognome)`): il
+                 * motore C la rivaluta a ogni navigazione del padre. Prima si prendeva solo
+                 * l'identificatore dopo TO: con un'espressione la chiave restava VUOTA e la
+                 * relazione non faceva nulla in silenzio (misurato: found=0, figlio fermo). */
+                const char* rchild = NULL;
+                int keyi = -1;
                 for (i = 0; i + 1 < na; i++) {
                     const char* w = dom_ident(a[i]);
-                    if (w && strcasecmp(w, "TO") == 0) { const char* v = dom_ident(a[i + 1]); if (v) rkey = v; }
+                    if (w && strcasecmp(w, "TO") == 0) keyi = i + 1;
                     else if (w && strcasecmp(w, "INTO") == 0) rchild = dom_ident(a[i + 1]);
                 }
-                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_set_relation(");
-                if (rchild) { sb_put(&c->out, "gmb_db_dbf_find_handle_by_alias(\""); sb_put(&c->out, rchild); sb_put(&c->out, "\")"); }
-                else sb_put(&c->out, "-1");
-                sb_put(&c->out, ", gmb_db_current_dbf(), \""); sb_put(&c->out, rkey); sb_put(&c->out, "\");\n");
+                {
+                    char kt[1024], kesc[2048];
+                    kt[0] = 0;
+                    if (keyi >= 0 && keyi < na) {
+                        const char* id = dom_ident(a[keyi]);
+                        if (id) snprintf(kt, sizeof kt, "%s", id);
+                        else dom_keyexpr_text(a[keyi], kt, (int)sizeof kt);
+                    }
+                    if (keyi >= 0 && !kt[0]) {
+                        c99_fail(c, s->line, "DBF SET RELATION: chiave non riconosciuta");
+                        return;
+                    }
+                    dom_strlit_escaped(kesc, (int)sizeof kesc, kt);
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_set_relation(");
+                    if (rchild) { sb_put(&c->out, "gmb_db_dbf_find_handle_by_alias(\""); sb_put(&c->out, rchild); sb_put(&c->out, "\")"); }
+                    else sb_put(&c->out, "-1");
+                    sb_put(&c->out, ", gmb_db_current_dbf(), \"");
+                    sb_put(&c->out, kesc);
+                    sb_put(&c->out, "\");\n");
+                }
                 return;
             }
             if (sub && strcasecmp(sub, "EXACT") == 0) {

@@ -1050,8 +1050,20 @@ int gmb_db_dbf_set_schema_strict(int64_t h, int on)
  * viene riposizionato con SEEK sul valore corrente della chiave del padre — parita'
  * Clipper/CoreDb (la C# lo fa in DataSession, driver-level). */
 #define GMB_DBF_MAX_RELATIONS 16
-static struct { int64_t child; int64_t parent; char key[128]; } g_dbf_relations[GMB_DBF_MAX_RELATIONS];
+/* `key` e' l'ESPRESSIONE chiave (nome campo o espressione composta): dinamica, una
+ * espressione lunga non va troncata a 127 byte. */
+static struct { int64_t child; int64_t parent; char* key; } g_dbf_relations[GMB_DBF_MAX_RELATIONS];
 static int g_dbf_relations_n = 0;
+
+static char* dbf_rel_strdup(const char* s)
+{
+    size_t n = s ? strlen(s) : 0;
+    char* d = (char*)malloc(n + 1);
+    if (!d) return NULL;
+    if (n) memcpy(d, s, n);
+    d[n] = 0;
+    return d;
+}
 
 int gmb_db_dbf_set_relation(int64_t child, int64_t parent, const char* keyExpr)
 {
@@ -1061,6 +1073,7 @@ int gmb_db_dbf_set_relation(int64_t child, int64_t parent, const char* keyExpr)
     if (child <= 0 && parent > 0 && (!keyExpr || !keyExpr[0])) {
         for (i = 0; i < g_dbf_relations_n; ) {
             if (g_dbf_relations[i].parent == parent) {
+                free(g_dbf_relations[i].key);
                 g_dbf_relations[i] = g_dbf_relations[g_dbf_relations_n - 1];
                 g_dbf_relations_n--;
             } else i++;
@@ -1070,15 +1083,22 @@ int gmb_db_dbf_set_relation(int64_t child, int64_t parent, const char* keyExpr)
     if (child <= 0 || parent <= 0) return GMB_DB_ERR;
     for (i = 0; i < g_dbf_relations_n; i++) {
         if (g_dbf_relations[i].child == child) {
+            char* nk = dbf_rel_strdup(keyExpr ? keyExpr : "");
+            if (!nk) return GMB_DB_ERR;
+            free(g_dbf_relations[i].key);
             g_dbf_relations[i].parent = parent;
-            snprintf(g_dbf_relations[i].key, sizeof(g_dbf_relations[i].key), "%s", keyExpr ? keyExpr : "");
+            g_dbf_relations[i].key = nk;
             return GMB_DB_OK;
         }
     }
     if (g_dbf_relations_n >= GMB_DBF_MAX_RELATIONS) return GMB_DB_ERR;
-    g_dbf_relations[g_dbf_relations_n].child = child;
-    g_dbf_relations[g_dbf_relations_n].parent = parent;
-    snprintf(g_dbf_relations[g_dbf_relations_n].key, sizeof(g_dbf_relations[g_dbf_relations_n].key), "%s", keyExpr ? keyExpr : "");
+    {
+        char* nk = dbf_rel_strdup(keyExpr ? keyExpr : "");
+        if (!nk) return GMB_DB_ERR;
+        g_dbf_relations[g_dbf_relations_n].child = child;
+        g_dbf_relations[g_dbf_relations_n].parent = parent;
+        g_dbf_relations[g_dbf_relations_n].key = nk;
+    }
     g_dbf_relations_n++;
     return GMB_DB_OK;
 }
@@ -1092,8 +1112,7 @@ int gmb_db_dbf_relation_key(int64_t h, char* buf, int cap)
     buf[0] = 0;
     for (i = 0; i < g_dbf_relations_n; i++)
         if (g_dbf_relations[i].parent == h) {   /* DBRELATION si legge dall'area PADRE */
-            strncpy(buf, g_dbf_relations[i].key, (size_t)cap - 1);
-            buf[cap - 1] = 0;
+            snprintf(buf, (size_t)cap, "%s", g_dbf_relations[i].key ? g_dbf_relations[i].key : "");
             return GMB_DB_OK;
         }
     return GMB_DB_OK;   /* nessuna relazione attiva → stringa vuota (non un errore) */
@@ -1104,6 +1123,7 @@ int gmb_db_dbf_clear_relation(int64_t child)
     int i;
     for (i = 0; i < g_dbf_relations_n; i++) {
         if (g_dbf_relations[i].child == child) {
+            free(g_dbf_relations[i].key);
             if (i < g_dbf_relations_n - 1)
                 g_dbf_relations[i] = g_dbf_relations[g_dbf_relations_n - 1];
             g_dbf_relations_n--;
@@ -1113,6 +1133,20 @@ int gmb_db_dbf_clear_relation(int64_t child)
     return GMB_DB_OK;
 }
 
+typedef struct { int64_t parent; } DbfRelEvalCtx;
+
+/* Getter del valutatore per la chiave di relazione: i nomi dell'espressione sono campi
+ * del record CORRENTE del padre (stessa semantica dei filtri DBF). */
+static int dbf_rel_eval_get(void* ctx, const char* fieldName, gmb_val_t* out)
+{
+    DbfRelEvalCtx* c = (DbfRelEvalCtx*)ctx;
+    if (!out) return -1;
+    *out = gmb_val_nil();
+    if (!c || !fieldName || !*fieldName) return 0;
+    *out = gmb_db_dbf_field_val_name(c->parent, fieldName);
+    return 0;
+}
+
 int gmb_db_dbf_sync_relations(int64_t parent)
 {
     int i, rc = GMB_DB_OK;
@@ -1120,18 +1154,43 @@ int gmb_db_dbf_sync_relations(int64_t parent)
         if (g_dbf_relations[i].parent == parent) {
             gmb_handle_t* ph = gmb_db_get(parent, GMB_H_DBF);
             gmb_handle_t* ch = gmb_db_get(g_dbf_relations[i].child, GMB_H_DBF);
-            char keytext[256];
+            char* keytext = NULL;
             int fidx;
             if (!ph || !ch || !ph->u.dbf.engine || !ch->u.dbf.engine) continue;
             fidx = -1;
             for (int q = 0; q < ph->u.dbf.field_count && fidx < 0; q++)
                 if (strcasecmp(ph->u.dbf.fields[q].name, g_dbf_relations[i].key) == 0) fidx = q;
-            if (fidx < 0) { rc = GMB_DB_ERR; continue; }
-            keytext[0] = 0;
-            DbfEngine_GetFieldText(ph->u.dbf.engine, fidx, keytext, (int)sizeof(keytext));
+            if (fidx >= 0) {
+                /* Nome di campo: testo dinamico (i MEMO non vanno troncati a 255). */
+                keytext = DbfEngine_GetFieldTextAlloc(ph->u.dbf.engine, fidx);
+            } else {
+                /* ESPRESSIONE composta (`UPPER(Nome)+"-"+UPPER(Cognome)`): si rivaluta a
+                 * ogni navigazione del padre col motore delle espressioni; prima si cercava
+                 * un campo con quel nome e la relazione falliva in silenzio. */
+                DbfRelEvalCtx ec;
+                gmb_val_t v = gmb_val_nil();
+                ec.parent = parent;
+                if (gmb_eval_filter_env(g_dbf_relations[i].key, dbf_rel_eval_get, NULL, &ec,
+                                        NULL, NULL, NULL, NULL, NULL, &v) != 0) {
+                    rc = GMB_DB_ERR;
+                    continue;
+                }
+                {
+                    gmb_string_t sv = gmb_val_to_string(v);
+                    keytext = dbf_rel_strdup(sv.data ? sv.data : "");
+                    /* Solo i kind che gmb_val_to_string ALLOCA: per STRING e' un alias del
+                     * valore (liberarlo sarebbe un double free). */
+                    if (v.kind == GMB_TYPE_INT || v.kind == GMB_TYPE_DOUBLE
+                        || v.kind == GMB_TYPE_CURRENCY || v.kind == GMB_TYPE_DATETIME
+                        || v.kind == GMB_TYPE_BOOL || v.kind == GMB_TYPE_NIL)
+                        gmb_string_free(&sv);
+                }
+            }
+            if (!keytext) { rc = GMB_DB_ERR; continue; }
             { char* t1 = keytext + strlen(keytext); while (t1 > keytext && (t1[-1] == ' ' || t1[-1] == '\t')) *--t1 = 0; }
             if (gmb_db_dbf_seek(g_dbf_relations[i].child, keytext) != GMB_DB_OK)
                 rc = GMB_DB_ERR;
+            free(keytext);
         }
     }
     return rc;

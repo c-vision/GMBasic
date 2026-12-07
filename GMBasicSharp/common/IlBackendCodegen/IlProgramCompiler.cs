@@ -1577,7 +1577,7 @@ public sealed partial class IlProgramCompiler
                   // navigazione del padre tramite Basic.Databases.KeyExpressionPCodeHook (vedi
                   // DbfDriver.SyncRelation). Il caso semplice (nome di campo) funzionava già;
                   // questo fix riguarda le espressioni composte (es. `TO STR(ID)+X`).
-                  if (dsrel.KeyExpression is not null) _il.Emit(OpCodes.Ldstr, ExprPlain.From(dsrel.KeyExpression));
+                  if (dsrel.KeyExpression is not null) _il.Emit(OpCodes.Ldstr, System.Text.RegularExpressions.Regex.Replace(ExprPlain.From(dsrel.KeyExpression), @"#-?\d+", ""));
                   else _il.Emit(OpCodes.Ldnull);
                   if (dsrel.ChildAlias is not null) _il.Emit(OpCodes.Ldstr, dsrel.ChildAlias.Lexeme);
                   else _il.Emit(OpCodes.Ldnull);

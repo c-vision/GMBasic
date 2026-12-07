@@ -1654,14 +1654,16 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                 var foundFileRef = args.Length > 0 ? args[0] : null;
                 if (foundFileRef == null)
                 {
-                    // Nessun alias esplicito (es. "DBF.FOUND()" senza argomenti): ResolveIsamDriver
-                    // risolve SOLO aree ISAM (via task.CurrentIsamArea), quindi per un programma
-                    // puramente DBF restituiva sempre null → FOUND sempre falso, indipendentemente
-                    // dall'esito reale dell'ultima SEEK (verificato: DBF SEEK su una chiave
-                    // esistente posizionava correttamente il cursore ma DBF.FOUND() restituiva
-                    // comunque 0). task.LastIsamFound è il flag condiviso già impostato da
-                    // DBF_SEEK/ISAM_SEEK/SPEED_SEEK — usarlo qui copre tutti e tre i motori quando
-                    // non è specificato un alias esplicito.
+                    // Nessun alias esplicito (es. "DBF.FOUND()" senza argomenti): prima si
+                    // leggeva solo task.LastIsamFound (impostato dalle SEEK esplicite) e per
+                    // un DBF si otteneva null → FOUND sempre falso. Ora si preferisce lo stato
+                    // del driver dell'AREA CORRENTE: copre anche il seek IMPLICITO della
+                    // relazione (SET RELATION con espressione), che il SyncRelation fa dentro
+                    // il driver e non via syscall (quindi LastIsamFound non veniva aggiornato).
+                    var curDbf = ResolveDbfDriver(task, null);
+                    if (curDbf != null) return curDbf.Found ? -1.0 : 0.0;
+                    var curIsam = ResolveIsamDriver(task, null);
+                    if (curIsam != null) return curIsam.Found ? -1.0 : 0.0;
                     return task.LastIsamFound ? -1.0 : 0.0;
                 }
                 var foundDriver = ResolveIsamDriver(task, foundFileRef);
