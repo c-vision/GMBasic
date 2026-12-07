@@ -12,10 +12,9 @@
 '   * un segmento DIETRO un solido non compare dove il solido lo copre e resta
 '     visibile fuori: è dichiarato DOPO l'occlusore, quindi al centro decide il
 '     depth test, non l'ordine (fase 3);
-'   * un segmento APPENA dietro un solido, a profondità quasi uguale, resta nascosto:
-'     è il bias relativo del kernel (d*1.02+0.02, tolleranza anti z-fight per un
-'     filo su una faccia coplanare) che decide, non l'assenza del depth test
-'     (fase 4: al centro vince il solido, fuori dal solido il segmento c'è);
+'   * un segmento APPENA dietro un solido, a profondità quasi uguale, resta nascosto
+'     al centro: il bias del kernel (d*1.02+0.02) scarta la linea che non sta entro
+'     la tolleranza, mentre fuori dal solido il segmento c'è (fase 4);
 '   * un segmento DIETRO la camera è scartato dal clip, senza errori e senza pixel.
 ' EXPECT: id_h= 1|id_v= 2|col_h= 16711680|pixels= 114|tris= 0  verts= 0|ord_id= 1|ord_col= 16711680|ord_vert= 2|ord_px= 76|occ_id= 1|occ_col= 255|occ_vis= 2|occ_vcol= 16711680|near_id= 1|near_col= 255|near_vis= 2|near_vcol= 16711680
 ' pixels = 38 per segmento × 3 segmenti visibili (il quarto è dietro la camera).
@@ -92,13 +91,10 @@ SUB Main()
   PRINT "occ_vis="; SCENE.PICK(8, 32)
   PRINT "occ_vcol="; SCENE.PIXEL(8, 32)
 
-  ' Profondità quasi uguale: il quad è a z=1 (distanza 4.0) e il segmento a
-  ' z=1.15 (distanza 4.15), quindi il filo sta APPENA dietro il solido. Il kernel
-  ' accetta un pixel della linea solo se non è più lontano di 4.0*1.02+0.02 =
-  ' 4.10: 4.15 è fuori, al centro vince il quad. Se il bias fosse largo quanto lo
-  ' scarto il centro sarebbe rosso con id 2; il segmento è dichiarato DOPO
-  ' l'occlusore ed esce dai lati del quad (colonna 16: rosso con id 2), quindi a
-  ' nasconderlo al centro è il confronto di profondità, non il clip né l'ordine.
+  ' Profondità quasi uguale: quad a z=1 (distanza 4.0), segmento a z=1.15
+  ' (distanza 4.15) dichiarato DOPO e più largo del quad. Al centro vince il
+  ' quad (id 1, blu): 4.15 supera il bias del kernel, 4.0*1.02+0.02 = 4.10.
+  ' Fuori dal quad il segmento c'è (colonna 16: id 2, rosso).
   SCENE RESET
   SCENE VIEW 64, 64, 60
   SCENE CAMERA 0, 0, -3, 0, 0
