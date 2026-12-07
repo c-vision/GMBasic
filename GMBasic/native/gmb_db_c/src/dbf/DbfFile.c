@@ -752,7 +752,10 @@ int DbfFile_Zap(DbfFile* self)
     return GMB_DB_OK;
 }
 
-int DbfFile_CreateNew(const char* filePath, const char* encodingWebName, const DbfField* fields, int fieldCount)
+/* Crea un DBF con VERSIONE e FLAG dei campi espliciti (JOIN con memo/V-Q/autoinc).
+ * `DbfFile_CreateNew` resta il wrapper storico su 0x30. */
+int DbfFile_CreateNewEx(const char* filePath, const char* encodingWebName, uint8_t version,
+                        const DbfField* fields, int fieldCount)
 {
     FILE* fs;
     uint16_t headerLength, recordLength;
@@ -760,33 +763,45 @@ int DbfFile_CreateNew(const char* filePath, const char* encodingWebName, const D
     uint32_t fieldOffset = 1;
     time_t t = time(NULL);
     struct tm tm;
-    uint8_t zeros17[17] = {0}, zeros2[2] = {0}, zeros14[14] = {0};
-    uint8_t term0d = 0x0D, eof1a = 0x1A, ver = (uint8_t)DbfVersion_VisualFoxPro;
+    uint8_t zeros16[16] = {0}, zeros2[2] = {0};
+    uint8_t term0d = 0x0D, eof1a = 0x1A;
+    uint8_t headerFlags = 0;
     uint8_t y, mo, d;
     uint32_t recCount = 0;
+    int hasMemo = 0;
     localtime_r(&t, &tm);
     y = (uint8_t)tm.tm_year;
     mo = (uint8_t)(tm.tm_mon + 1);
     d = (uint8_t)tm.tm_mday;
     headerLength = (uint16_t)(32 + fieldCount * 32 + 1);
     recordLength = 1;
-    for (i = 0; i < fieldCount; i++) recordLength = (uint16_t)(recordLength + fields[i].Length);
+    for (i = 0; i < fieldCount; i++) {
+        recordLength = (uint16_t)(recordLength + fields[i].Length);
+        if (fields[i].Type == 'M' || fields[i].Type == 'G'
+            || fields[i].Type == 'W' || fields[i].Type == 'P') hasMemo = 1;
+    }
+    /* VFP: bit 1 dell'header = file memo associato (.fpt). DBT: la versione lo implica. */
+    if (hasMemo && (version == 0x30 || version == 0x31 || version == 0x32
+                    || version == 0x42 || version == 0xF5))
+        headerFlags |= 0x02;
     languageDriver = DbfCodePage_GetLanguageDriver(encodingWebName);
     if (languageDriver < 0) languageDriver = 0x03;
     fs = fopen(filePath, "wb");
     if (!fs) return GMB_DB_ERR;
-    fwrite(&ver, 1, 1, fs);
+    fwrite(&version, 1, 1, fs);
     fwrite(&y, 1, 1, fs);
     fwrite(&mo, 1, 1, fs);
     fwrite(&d, 1, 1, fs);
     fwrite(&recCount, 4, 1, fs);
     fwrite(&headerLength, 2, 1, fs);
     fwrite(&recordLength, 2, 1, fs);
-    fwrite(zeros17, 1, 17, fs);
-    { uint8_t ld = (uint8_t)languageDriver; fwrite(&ld, 1, 1, fs); }
-    fwrite(zeros2, 1, 2, fs);
+    fwrite(zeros16, 1, 16, fs);       /* 12..27 */
+    fwrite(&headerFlags, 1, 1, fs);   /* 28 */
+    { uint8_t ld = (uint8_t)languageDriver; fwrite(&ld, 1, 1, fs); } /* 29 */
+    fwrite(zeros2, 1, 2, fs);         /* 30..31 */
     for (i = 0; i < fieldCount; i++) {
         uint8_t nameBytes[11] = {0};
+        uint8_t rest[14] = {0};
         size_t nl = strlen(fields[i].Name);
         if (nl > 10) nl = 10;
         memcpy(nameBytes, fields[i].Name, nl);
@@ -795,13 +810,26 @@ int DbfFile_CreateNew(const char* filePath, const char* encodingWebName, const D
         fwrite(&fieldOffset, 4, 1, fs);
         fwrite(&fields[i].Length, 1, 1, fs);
         fwrite(&fields[i].DecimalCount, 1, 1, fs);
-        fwrite(zeros14, 1, 14, fs);
+        /* flags (18), autoincrement next (19..22 LE), step (23), riservati (24..31). */
+        rest[0] = fields[i].Flags;
+        rest[1] = (uint8_t)(fields[i].AutoIncrementNext & 0xFF);
+        rest[2] = (uint8_t)((fields[i].AutoIncrementNext >> 8) & 0xFF);
+        rest[3] = (uint8_t)((fields[i].AutoIncrementNext >> 16) & 0xFF);
+        rest[4] = (uint8_t)((fields[i].AutoIncrementNext >> 24) & 0xFF);
+        rest[5] = fields[i].AutoIncrementStep;
+        fwrite(rest, 1, sizeof(rest), fs);
         fieldOffset += fields[i].Length;
     }
     fwrite(&term0d, 1, 1, fs);
     fwrite(&eof1a, 1, 1, fs);
     fclose(fs);
     return GMB_DB_OK;
+}
+
+int DbfFile_CreateNew(const char* filePath, const char* encodingWebName, const DbfField* fields, int fieldCount)
+{
+    return DbfFile_CreateNewEx(filePath, encodingWebName,
+                               (uint8_t)DbfVersion_VisualFoxPro, fields, fieldCount);
 }
 
 const DbfHeader* DbfFile_get_Header(const DbfFile* self) { return &self->Header; }
