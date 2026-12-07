@@ -67,6 +67,12 @@ public sealed partial class Compiler
         TokenKind.SceneThingMove => SysCall.SCENE_THING_MOVE,
         TokenKind.SceneAa => SysCall.SCENE_AA,
         TokenKind.SceneDebug => SysCall.SCENE_DEBUG,
+        // P10 — terreno georeferenziato (piano §P10.2).
+        TokenKind.SceneTerrainReset => SysCall.SCENE_TERRAIN_RESET,
+        TokenKind.SceneTerrainGrid => SysCall.SCENE_TERRAIN_GRID,
+        TokenKind.SceneTerrainNode => SysCall.SCENE_TERRAIN_NODE,
+        TokenKind.SceneTerrainOrigin => SysCall.SCENE_TERRAIN_ORIGIN,
+        TokenKind.SceneTerrainTile => SysCall.SCENE_TERRAIN_TILE,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

@@ -253,6 +253,8 @@ static int gmb_p_scene_verb_tk(const char* v)
         /* SCENE v2 — indirizzamento per oggetto (piano §4.2). `OBJPOS` resta il verbo
          * di sempre: la forma con l'oggetto si distingue per ARITÀ nell'emitter. */
         { "CLEAR", GMB_TOK_SceneClear }, { "FACE", GMB_TOK_SceneFace },
+        /* P10 — terreno georeferenziato: base della coppia `SCENE TERRAIN <verbo>`. */
+        { "TERRAIN", GMB_TOK_SceneTerrain },
         { "OBJSHOW", GMB_TOK_SceneObjShow }, { "OBJLIGHT", GMB_TOK_SceneObjLight },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
@@ -265,6 +267,23 @@ static int gmb_p_scene_verb_tk(const char* v)
  * se NON è seguita da una virgola: `SCENE THING pos, 1, 2, 3, 4, 5` resta il thing numero
  * `pos` (una variabile può chiamarsi così), mentre `SCENE THING POS 1, …` è il verbo. La
  * regola è sull'ARITÀ della frase, mai sul solo lessema (§12). */
+/* SCENE TERRAIN RESET|GRID|NODE|ORIGIN|TILE (P10): stessa normalizzazione del thing,
+ * in una mappa a parte perché il terreno non ha la forma senza verbo: una seconda
+ * parola sconosciuta resta `SCENE TERRAIN` e l'emitter la rifiuta con la sua forma. */
+static int gmb_p_scene_terrain_subtk(const char* v)
+{
+    static const struct { const char* word; gmb_tokenkind_t tk; } map[] = {
+        { "RESET",  GMB_TOK_SceneTerrainReset  },
+        { "GRID",   GMB_TOK_SceneTerrainGrid   },
+        { "NODE",   GMB_TOK_SceneTerrainNode   },
+        { "ORIGIN", GMB_TOK_SceneTerrainOrigin },
+        { "TILE",   GMB_TOK_SceneTerrainTile   },
+    };
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;
+    return 0;
+}
+
 static int gmb_p_scene_thing_subtk(const char* v)
 {
     static const struct { const char* word; gmb_tokenkind_t tk; } map[] = {
@@ -337,6 +356,20 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
                 if (stk) s->act_tk = stk;
             }
             gmb_p_adv(p);
+            /* SCENE TERRAIN <verbo>: la seconda parola è SEMPRE il verbo (il terreno non
+             * ha una forma senza), quindi niente guardia sull'arita' — se la parola non è
+             * un verbo resta GMB_TOK_SceneTerrain e l'emitter rifiuta la forma. */
+            if (s->win_tk == GMB_TOK_Scene && s->act_tk == (int)GMB_TOK_SceneTerrain)
+            {
+                const gmb_token_t* sw = gmb_p_cur(p);
+                if (sw && sw->length > 0 && sw->kind != GMB_TOK_StringLiteral)
+                {
+                    char wb[16]; int wl = sw->length < 15 ? sw->length : 15;
+                    memcpy(wb, sw->lexeme, (size_t)wl); wb[wl] = 0;
+                    int sub = gmb_p_scene_terrain_subtk(wb);
+                    if (sub) { s->act_tk = sub; gmb_p_adv(p); }
+                }
+            }
             /* SCENE THING <verbo>: seconda parola del verbo (vedi gmb_p_scene_thing_subtk).
              * Solo con un'ALTRA parola dopo: con una virgola è l'indice del thing. */
             if (s->win_tk == GMB_TOK_Scene && s->act_tk == (int)GMB_TOK_SceneThing)

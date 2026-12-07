@@ -443,6 +443,49 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_debug", a, 1, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrain)
+    {
+        /* `SCENE TERRAIN` senza un verbo riconosciuto: la forma non esiste (§P10.2). */
+        c99_fail(c, s->line, "SCENE TERRAIN RESET|GRID|NODE|ORIGIN|TILE …");
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainReset)
+    {
+        if (n != 0) { c99_fail(c, s->line, "SCENE TERRAIN RESET"); return; }
+        wscene(c, "gmb_scene_terrain_reset", a, 0, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainGrid)
+    {
+        /* Campo n×n sull'extent geografico (gradi): le quote arrivano da NODE. */
+        if (n != 5)
+        {
+            c99_fail(c, s->line, "SCENE TERRAIN GRID n, minlon, minlat, maxlon, maxlat");
+            return;
+        }
+        wscene(c, "gmb_scene_terrain_grid", a, 5, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainNode)
+    {
+        if (n != 3) { c99_fail(c, s->line, "SCENE TERRAIN NODE i, j, z"); return; }
+        wscene(c, "gmb_scene_terrain_node", a, 3, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainOrigin)
+    {
+        /* Ancora ENU della scena: (lon, lat, h) → ECEF → ENU con l'ellissoide WGS84. */
+        if (n != 3) { c99_fail(c, s->line, "SCENE TERRAIN ORIGIN lon, lat, h"); return; }
+        wscene(c, "gmb_scene_terrain_origin", a, 3, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainTile)
+    {
+        /* Tile residente: campiona il campo 33×33 e accoda un oggetto mesh. */
+        if (n != 3) { c99_fail(c, s->line, "SCENE TERRAIN TILE lod, x, y"); return; }
+        wscene(c, "gmb_scene_terrain_tile", a, 3, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneLight)
     {
         if (n != 4) { c99_fail(c, s->line, "SCENE LIGHT dx, dy, dz, livello"); return; }

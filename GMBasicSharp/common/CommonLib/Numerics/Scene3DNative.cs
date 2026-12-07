@@ -587,4 +587,40 @@ public static class Scene3DNative
     public static extern double ShotY();
     [DllImport(Lib, EntryPoint = "gmb_scene_shotz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double ShotZ();
+
+    // ── P10: terreno georeferenziato (gmb_3d_terrain.c) ─────────────────────────────────
+    // Il campo di altezza, l'ancora ENU e i tile: stessa facciata delle gambe C, quindi one
+    // sola fonte di stato (§0bis). Le letture non hanno errori di superficie.
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_reset", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainResetRaw();
+    public static long TerrainReset() { var rc = TerrainResetRaw(); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_grid", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainGridRaw(long n, double minLon, double minLat, double maxLon, double maxLat);
+    public static long TerrainGrid(long n, double minLon, double minLat, double maxLon, double maxLat)
+    { var rc = TerrainGridRaw(n, minLon, minLat, maxLon, maxLat); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_node", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainNodeRaw(long i, long j, double z);
+    public static long TerrainNode(long i, long j, double z)
+    { var rc = TerrainNodeRaw(i, j, z); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_origin", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainOriginRaw(double lon, double lat, double h);
+    public static long TerrainOrigin(double lon, double lat, double h)
+    { var rc = TerrainOriginRaw(lon, lat, h); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_tile", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainTileRaw(long lod, long x, long y);
+    public static long TerrainTile(long lod, long x, long y)
+    { var rc = TerrainTileRaw(lod, x, y); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_z", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double TerrainZ(double lon, double lat);
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_valid", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long TerrainValid(double lon, double lat);
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_tiles", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long TerrainTiles();
 }

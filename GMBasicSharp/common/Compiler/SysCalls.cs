@@ -702,6 +702,13 @@ public enum SysCall : ushort
     // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_LINE = 577,       // (x1, y1, z1, x2, y2, z2)                → gmb_scene_line
     SCENE_LINE_O = 578,     // (o, x1, y1, z1, x2, y2, z2)             → gmb_scene_line_o
+    // P10 (piano §P10.2) — terreno georeferenziato: campo in memoria, ancora ENU, tile.
+    // In coda: nessun codice esistente si rinumera. Stessi valori in gmb_syscall_codes.h.
+    SCENE_TERRAIN_RESET = 579,   // ()                                 → gmb_scene_terrain_reset
+    SCENE_TERRAIN_GRID = 580,    // (n, minlon, minlat, maxlon, maxlat) → gmb_scene_terrain_grid
+    SCENE_TERRAIN_NODE = 581,    // (i, j, z)                          → gmb_scene_terrain_node
+    SCENE_TERRAIN_ORIGIN = 582,  // (lon, lat, h)                      → gmb_scene_terrain_origin
+    SCENE_TERRAIN_TILE = 583,    // (lod, x, y)                        → gmb_scene_terrain_tile
 }
 
 /// <summary>

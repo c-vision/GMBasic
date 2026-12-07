@@ -245,6 +245,13 @@ typedef struct gmb_3d_scene_geom {
 
 gmb_3d_scene_geom_t* gmb_3d_scene_geom(void);
 void gmb_3d_scene_geom_clear(void);          /* contatori a zero, capacità conservata */
+/* Riporta la geometria ai conteggi dati (vertici, triangoli, oggetti), cioè taglia
+ * la CODA della scena: serve al terreno (`gmb_3d_terrain.c`) per ricostruire un
+ * tile senza accumulare i suoi vertici. Rifiuta un taglio che non sia la coda
+ * (conteggi maggiori degli attuali) o che lascerebbe segmenti orfani: con
+ * `nl > 0` non fa nulla, perché la catena dei segmenti per oggetto non si
+ * accorcia da qui. `cur` torna all'ultimo oggetto rimasto. */
+void gmb_3d_scene_truncate(int nv, int nt, int nobj);
 int  gmb_3d_scene_reserve_verts(int need);
 /* M-SKIN: i buffer dei pesi nascono al PRIMO WEIGHT (le scene senza skinning non
  * li pagano) e crescono con i vertici; azzerare le prime `nvert` voci le riporta a

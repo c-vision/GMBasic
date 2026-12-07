@@ -263,7 +263,9 @@ internal sealed partial class PCodeProcessor
             || (code >= (ushort)SysCall.SCENE_TEXTURE_SLOT && code <= (ushort)SysCall.SCENE_THING_MOVE)
             // P8/M-LINE (577/578): in coda, oltre la finestra residua — stessa
             // catturabilità da TRY/ON ERROR degli altri verbi del dominio.
-            || code == (ushort)SysCall.SCENE_LINE || code == (ushort)SysCall.SCENE_LINE_O)
+            || code == (ushort)SysCall.SCENE_LINE || code == (ushort)SysCall.SCENE_LINE_O
+            // P10 (579..583): terreno georeferenziato — un rifiuto resta catturabile.
+            || (code >= (ushort)SysCall.SCENE_TERRAIN_RESET && code <= (ushort)SysCall.SCENE_TERRAIN_TILE))
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1146,6 +1148,36 @@ internal sealed partial class PCodeProcessor
             case SysCall.SCENE_DEBUG:
                 CommonLib.Scene3DNative.Debug(PopInt(task));
                 break;
+            // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile.
+            case SysCall.SCENE_TERRAIN_RESET:
+                CommonLib.Scene3DNative.TerrainReset();
+                break;
+            case SysCall.SCENE_TERRAIN_GRID:
+            {
+                var maxLat = PopNum(task); var maxLon = PopNum(task);
+                var minLat = PopNum(task); var minLon = PopNum(task);
+                var n = PopInt(task);
+                CommonLib.Scene3DNative.TerrainGrid(n, minLon, minLat, maxLon, maxLat);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_NODE:
+            {
+                var z = PopNum(task); var j = PopInt(task); var i = PopInt(task);
+                CommonLib.Scene3DNative.TerrainNode(i, j, z);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_ORIGIN:
+            {
+                var h = PopNum(task); var lat = PopNum(task); var lon = PopNum(task);
+                CommonLib.Scene3DNative.TerrainOrigin(lon, lat, h);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_TILE:
+            {
+                var y = PopInt(task); var x = PopInt(task); var lod = PopInt(task);
+                CommonLib.Scene3DNative.TerrainTile(lod, x, y);
+                break;
+            }
             // VIEW a 5 argomenti: origine (x, y) nella pagina, poi target e fov.
             case SysCall.SCENE_VIEW_AT:
             {

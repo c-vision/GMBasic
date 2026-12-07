@@ -538,6 +538,39 @@ int64_t gmb_scene_obj_show(int64_t o, int64_t on);
 /* SCENE OBJLIGHT o, livello: luce BASE dell'oggetto `o` (0..255, clampata),
  * quella a cui le lampade si sommano; il valore per triangolo non cambia. */
 int64_t gmb_scene_obj_light(int64_t o, int64_t level);
+
+/* --- P10: terreno georeferenziato (gmb_3d_terrain.c, piano §P10.2) -------
+ * La superficie è sotto-verbi di `SCENE` e non un namespace nuovo: il terreno È
+ * una scena mesh (un namespace proprio duplicherebbe camera, VIEW, FOG, FAR,
+ * RENDER, STATS).
+ *
+ * Spazio di scena = ENU in METRI (x = est, y = alto, z = nord) con l'ancora
+ * dichiarata da `SCENE TERRAIN ORIGIN lon, lat, h` (default: centro dell'extent
+ * del campo a quota 0). Ogni vertice nasce da (lon, lat, quota) → ECEF → ENU con
+ * l'ellissoide WGS84 di `gmbgeo`, quindi la curvatura terrestre è NELLA
+ * geometria e non un'approssimazione piana.
+ *
+ * Il CAMPO di altezza è quello di `gmbgeo_terrain.h` (la stessa struttura che
+ * `GEO.TERRAIN*` espone al BASIC): `GRID` lo dichiara n×n con quote a 0, `NODE`
+ * scrive una quota, `TILE` campiona il campo su una griglia 33×33 e accoda UN
+ * oggetto mesh della scena (2048 triangoli), posizionato al centro del tile per
+ * non perdere precisione a decine di chilometri dall'ancora. Il tile è un oggetto
+ * normale: culling, clip, z-buffer, luce e STATS sono quelli di P3–P5.
+ * Fuori perimetro di questo passo: selezione SSE e residenza automatica (P10.3),
+ * morphing e skirts (P10.3/P10.4), lettori MBTiles/TMS/XYZ e cache (P10.5/P10.6). */
+#define GMB_3D_TERRAIN_TILE_SLOTS 64   /* tetto dei tile residenti, §P10.1.4 */
+int64_t gmb_scene_terrain_reset(void);                       /* campo, ancora, tile */
+int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
+                               double max_lon, double max_lat);
+int64_t gmb_scene_terrain_node(int64_t i, int64_t j, double z);
+int64_t gmb_scene_terrain_origin(double lon, double lat, double h);
+int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y);
+/* Letture: quota bilineare (0 fuori dall'extent, come GEO.TERRAINZ), se un punto
+ * cade dentro un tile residente, quanti tile sono residenti. */
+double  gmb_scene_terrain_z(double lon, double lat);
+int     gmb_scene_terrain_valid(double lon, double lat);
+int64_t gmb_scene_terrain_tiles(void);
+
 int64_t gmb_scene_vertex(double x, double y, double z, double u, double v);
 /* VERTEX a 8 argomenti: come sopra, con la normale MONDO del vertice (M-LIGHT-N).
  * In un oggetto le normali ci sono per TUTTI i vertici o per nessuno; mescolarle

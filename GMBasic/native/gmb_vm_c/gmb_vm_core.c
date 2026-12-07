@@ -6126,6 +6126,50 @@ static void vm_sys_scene_view(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
         (void)gmb_scene_view((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]),
                              vm_world_num(&a[2]));
 }
+/* P10 — SCENE TERRAIN …: campo in memoria, ancora ENU, tile. La semantica (e ogni
+ * errore esplicito) sta in gmb_3d_terrain.c; qui si estraggono gli argomenti
+ * nell'ordine della sorgente, come per gli altri verbi SCENE. */
+static void vm_sys_scene_terrain_reset(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)task; (void)code; (void)argc;
+    (void)gmb_scene_terrain_reset();
+}
+static void vm_sys_scene_terrain_grid(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[5];
+    int n = argc > 5 ? 5 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 5)
+        (void)gmb_scene_terrain_grid((int64_t)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                     vm_world_num(&a[2]), vm_world_num(&a[3]),
+                                     vm_world_num(&a[4]));
+}
+static void vm_sys_scene_terrain_node(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[3];
+    int n = argc > 3 ? 3 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 3)
+        (void)gmb_scene_terrain_node((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]),
+                                     vm_world_num(&a[2]));
+}
+static void vm_sys_scene_terrain_origin(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[3];
+    int n = argc > 3 ? 3 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 3)
+        (void)gmb_scene_terrain_origin(vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                       vm_world_num(&a[2]));
+}
+static void vm_sys_scene_terrain_tile(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[3];
+    int n = argc > 3 ? 3 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 3)
+        (void)gmb_scene_terrain_tile((int64_t)vm_world_num(&a[0]), (int64_t)vm_world_num(&a[1]),
+                                     (int64_t)vm_world_num(&a[2]));
+}
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
  * normali). Lo stato e il disegno vivono nel modulo 3D. */
 static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8373,6 +8417,12 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_VIEW, vm_sys_scene_view },
     { GMB_SC_SCENE_VIEW_AT, vm_sys_scene_view_at },
     { GMB_SC_SCENE_DEBUG, vm_sys_scene_debug },
+    /* P10 — terreno georeferenziato (gmb_3d_terrain.c). */
+    { GMB_SC_SCENE_TERRAIN_RESET, vm_sys_scene_terrain_reset },
+    { GMB_SC_SCENE_TERRAIN_GRID, vm_sys_scene_terrain_grid },
+    { GMB_SC_SCENE_TERRAIN_NODE, vm_sys_scene_terrain_node },
+    { GMB_SC_SCENE_TERRAIN_ORIGIN, vm_sys_scene_terrain_origin },
+    { GMB_SC_SCENE_TERRAIN_TILE, vm_sys_scene_terrain_tile },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -8850,7 +8900,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* SCENE v2 residuo (561..573): stessa finestra a coda. */
                                 || (code >= GMB_SC_SCENE_TEXTURE_SLOT && code <= GMB_SC_SCENE_THING_MOVE)
                                 /* P8/M-LINE (577/578): in coda, oltre la finestra residua. */
-                                || code == GMB_SC_SCENE_LINE || code == GMB_SC_SCENE_LINE_O;
+                                || code == GMB_SC_SCENE_LINE || code == GMB_SC_SCENE_LINE_O
+                                /* P10 (579..583): terreno georeferenziato, in coda. */
+                                || (code >= GMB_SC_SCENE_TERRAIN_RESET && code <= GMB_SC_SCENE_TERRAIN_TILE);
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

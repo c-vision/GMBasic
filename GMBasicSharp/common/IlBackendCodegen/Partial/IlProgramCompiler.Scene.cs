@@ -55,6 +55,46 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneDebug)));
                 return;
 
+            // P10 — terreno georeferenziato (piano §P10.2).
+            case TokenKind.SceneTerrainReset:
+                RequireSceneArgs(stmt, 0, "SCENE TERRAIN RESET");
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainReset)));
+                return;
+
+            case TokenKind.SceneTerrainGrid:
+                RequireSceneArgs(stmt, 5, "SCENE TERRAIN GRID n, minlon, minlat, maxlon, maxlat");
+                EmitInt64Argument(a[0]);
+                EmitDoubleArgument(a[1]);
+                EmitDoubleArgument(a[2]);
+                EmitDoubleArgument(a[3]);
+                EmitDoubleArgument(a[4]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainGrid)));
+                return;
+
+            case TokenKind.SceneTerrainNode:
+                RequireSceneArgs(stmt, 3, "SCENE TERRAIN NODE i, j, z");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                EmitDoubleArgument(a[2]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainNode)));
+                return;
+
+            case TokenKind.SceneTerrainOrigin:
+                RequireSceneArgs(stmt, 3, "SCENE TERRAIN ORIGIN lon, lat, h");
+                EmitDoubleArgument(a[0]);
+                EmitDoubleArgument(a[1]);
+                EmitDoubleArgument(a[2]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainOrigin)));
+                return;
+
+            case TokenKind.SceneTerrainTile:
+                RequireSceneArgs(stmt, 3, "SCENE TERRAIN TILE lod, x, y");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                EmitInt64Argument(a[2]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainTile)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

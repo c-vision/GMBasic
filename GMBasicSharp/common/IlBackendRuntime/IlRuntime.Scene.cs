@@ -13,6 +13,17 @@ public static partial class IlRuntime
     // SCENE DEBUG 0..3: overlay diagnostico (wireframe, frustum, normali).
     public static void SceneDebug(long mode) => CommonLib.Scene3DNative.Debug(mode);
 
+    // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile (sotto-verbi di SCENE).
+    public static void SceneTerrainReset() => CommonLib.Scene3DNative.TerrainReset();
+    public static void SceneTerrainGrid(long n, double minLon, double minLat, double maxLon, double maxLat)
+        => CommonLib.Scene3DNative.TerrainGrid(n, minLon, minLat, maxLon, maxLat);
+    public static void SceneTerrainNode(long i, long j, double z)
+        => CommonLib.Scene3DNative.TerrainNode(i, j, z);
+    public static void SceneTerrainOrigin(double lon, double lat, double h)
+        => CommonLib.Scene3DNative.TerrainOrigin(lon, lat, h);
+    public static void SceneTerrainTile(long lod, long x, long y)
+        => CommonLib.Scene3DNative.TerrainTile(lod, x, y);
+
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)
         => CommonLib.Scene3DNative.ViewAt(x, y, w, h, fovDeg);

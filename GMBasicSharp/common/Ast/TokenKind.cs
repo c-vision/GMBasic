@@ -2680,4 +2680,13 @@ public enum TokenKind
     SceneThingTrans,    // SCENE THING TRANS n, on|off
     SceneThingMove,     // SCENE THING MOVE n, dx, dy, dz
     SceneDebug,         // SCENE DEBUG 0..3 — overlay: wireframe, frustum, normali
+    // P10 — terreno georeferenziato (piano §P10.2): sotto-verbi su DUE parole
+    // (`SCENE TERRAIN GRID …`), normalizzati dal parser una volta sola come per THING.
+    // Il terreno È una scena mesh, quindi resta sotto `SCENE` e non apre un namespace.
+    SceneTerrain,       // SCENE TERRAIN <verbo> — base della coppia (il verbo è il TokenKind sotto)
+    SceneTerrainReset,  // SCENE TERRAIN RESET — campo, ancora e tile a zero
+    SceneTerrainGrid,   // SCENE TERRAIN GRID n, minlon, minlat, maxlon, maxlat
+    SceneTerrainNode,   // SCENE TERRAIN NODE i, j, z
+    SceneTerrainOrigin, // SCENE TERRAIN ORIGIN lon, lat, h
+    SceneTerrainTile,   // SCENE TERRAIN TILE lod, x, y
 }

@@ -1677,3 +1677,19 @@ int64_t gmb_scene_pixel(int64_t x, int64_t y)
         || x >= g_scene_target.w || y >= g_scene_target.h) return -1;
     return (int64_t)(g_scene_target.argb[(size_t)y * (size_t)g_scene_target.w + (size_t)x] & 0xFFFFFFu);
 }
+
+/* Taglio della CODA della scena: la usano i moduli che possiedono un blocco di
+ * geometria in fondo (il terreno di P10, che ricostruisce un tile). Non è una
+ * cancellazione arbitraria: si accettano solo conteggi minori degli attuali e
+ * nessun segmento, perché la catena `line_next` dei segmenti lega oggetti che
+ * non sono contigui e accorciarla da qui lascerebbe riferimenti pendenti. */
+void gmb_3d_scene_truncate(int nv, int nt, int nobj)
+{
+    if (nv < 0 || nt < 0 || nobj < 0) return;
+    if (nv > g_scene.nv || nt > g_scene.nt || nobj > g_scene.nobj) return;
+    if (g_scene.nl > 0) return;
+    g_scene.nv = nv;
+    g_scene.nt = nt;
+    g_scene.nobj = nobj;
+    if (g_scene.cur >= nobj) g_scene.cur = nobj > 0 ? nobj - 1 : -1;
+}

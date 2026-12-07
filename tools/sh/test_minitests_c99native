@@ -84,10 +84,13 @@ INC_RT="-I$ROOT/native/gmb_runtime_c/include"
 # flag propri e senza queste due -I ricostruiva un archivio FALLITO (poi ogni leg VMC/nativa
 # moriva con "rebuild FALLITO"). Stessa lista di `gmb_link_set.sh`.
 INC_RT="$INC_RT -I$ROOT/../shared/libs/compute/include -I$ROOT/../shared/libs/graphics/include -I$ROOT/../shared/libs/math/include"
+# P10 (terreno georeferenziato): `gmb_3d_terrain.c` include `gmbgeo_terrain.h` e le funzioni
+# del campo vivono nelle SORGENTI di gmbgeo (stessa implementazione di GEO.TERRAIN*, §0bis).
+INC_RT="$INC_RT -I$ROOT/../shared/libs/geo/include"
 INC_CHART="$ROOT/native/gmb_chart/include"
 DRV="$HOST_BUILD/gmbnative"
 # gmb_chart = motore chart autonomo (native/gmb_chart): compilato insieme al runtime.
-RT_SRCS="$(echo "$ROOT"/native/gmb_runtime_c/src/*.c) $(echo "$ROOT"/native/gmb_runtime_c/src/amos/*.c) $(echo "$ROOT"/native/gmb_chart/src/*.c)"
+RT_SRCS="$(echo "$ROOT"/native/gmb_runtime_c/src/*.c) $(echo "$ROOT"/native/gmb_runtime_c/src/amos/*.c) $(echo "$ROOT"/native/gmb_chart/src/*.c) $(echo "$ROOT"/../shared/libs/geo/src/gmbgeo_ellipsoid.c) $(echo "$ROOT"/../shared/libs/geo/src/gmbgeo_terrain.c)"
 # SPLIT core/AI (2026-11-02): l'implementazione del provider locale DECIDE dipende da LLMEnv
 # (llmtoken/llmjinja/engine) e vive nella dylib `gmb_runtime_ai`, NON nel core. Il glob sopra la
 # includerebbe → due definizioni di `gmb_ai_decide_local_run` e riferimenti LLMEnv non linkati.

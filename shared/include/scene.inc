@@ -30,6 +30,13 @@ PUBLIC DECLARE FUNCTION HASH LIB "gmb_3d" ALIAS "gmb_scene_hash" () AS LONG
 ' occupano una sola, quindi il programma vede il banco pieno molto più tardi.
 PUBLIC DECLARE FUNCTION TEXSLOTS LIB "gmb_3d" ALIAS "gmb_scene_texslots" () AS LONG
 
+' ── terreno georeferenziato (P10) ───────────────────────────────────────────
+' Quota bilineare sul campo in memoria (0 fuori dall'extent, come GEO.TERRAINZ),
+' se un punto cade dentro un tile RESIDENTE (1/0) e quanti tile sono residenti.
+PUBLIC DECLARE FUNCTION TERRAINZ LIB "gmb_3d" ALIAS "gmb_scene_terrain_z" (lon AS DOUBLE, lat AS DOUBLE) AS DOUBLE
+PUBLIC DECLARE FUNCTION TERRAINVALID LIB "gmb_3d" ALIAS "gmb_scene_terrain_valid" (lon AS DOUBLE, lat AS DOUBLE) AS LONG
+PUBLIC DECLARE FUNCTION TERRAINTILES LIB "gmb_3d" ALIAS "gmb_scene_terrain_tiles" () AS LONG
+
 ' ── target e picking ─────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG
 PUBLIC DECLARE FUNCTION PICK LIB "gmb_3d" ALIAS "gmb_scene_pick" (x AS LONG, y AS LONG) AS LONG

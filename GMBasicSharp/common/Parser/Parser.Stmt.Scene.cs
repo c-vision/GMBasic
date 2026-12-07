@@ -63,6 +63,20 @@ public sealed partial class Parser
          * `SCENE THING pos, 1, 2, 3, 4, 5` resta il thing numero `pos` (una variabile può
          * chiamarsi così). La regola è sull'arità della frase, mai sul solo lessema (§12).
          * Il parser C fa la stessa cosa in gmb_parser_stmt_domain.c. */
+        /* SCENE TERRAIN <verbo> (P10): stessa regola del thing — la seconda parola si
+         * normalizza qui nel TokenKind dedicato. Il terreno non ha una forma senza verbo,
+         * quindi una seconda parola sconosciuta è un errore esplicito sotto. */
+        if (kind == TokenKind.SceneTerrain)
+        {
+            var sub = parser.Peek();
+            var subKind = SceneTerrainKind(sub);
+            if (subKind == TokenKind.Unknown)
+                throw CreateError(sub, $"Sottocomando 'SCENE TERRAIN {sub.Lexeme}' non riconosciuto.");
+            kind = subKind;
+            command = sub with { Kind = subKind };
+            parser.Advance();
+        }
+
         if (kind == TokenKind.SceneThing)
         {
             var sub = parser.Peek();
@@ -134,6 +148,13 @@ public sealed partial class Parser
             TokenKind.SceneThingLight => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE THING LIGHT n, livello")),
             TokenKind.SceneThingTrans => SceneCmd(command, SceneObjectFlagArgs(parser, "SCENE THING TRANS n, on|off")),
             TokenKind.SceneThingMove => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE THING MOVE n, dx, dy, dz")),
+            // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile.
+            TokenKind.SceneTerrainReset => SceneCmd(command, SceneNoArgs(parser, "SCENE TERRAIN RESET non accetta argomenti")),
+            TokenKind.SceneTerrainGrid => SceneCmd(command, SceneArgs(parser, 5, 5,
+                "SCENE TERRAIN GRID n, minlon, minlat, maxlon, maxlat")),
+            TokenKind.SceneTerrainNode => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE TERRAIN NODE i, j, z")),
+            TokenKind.SceneTerrainOrigin => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE TERRAIN ORIGIN lon, lat, h")),
+            TokenKind.SceneTerrainTile => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE TERRAIN TILE lod, x, y")),
             // P5 — superficie interattiva (specifica §3.3).
             TokenKind.SceneZone => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag]", 7, 8)),
@@ -208,6 +229,7 @@ public sealed partial class Parser
         "SKY" => TokenKind.SceneSky,
         "COLORMAP" => TokenKind.SceneColormap,
         "THING" => TokenKind.SceneThing,
+        "TERRAIN" => TokenKind.SceneTerrain,
         "AA" => TokenKind.SceneAa,
         "DEBUG" => TokenKind.SceneDebug,
         "PICK" => TokenKind.ScenePick,
@@ -236,6 +258,20 @@ public sealed partial class Parser
     /// Seconda parola di <c>SCENE THING POS|TEX|OFF|LIGHT|TRANS|MOVE</c> → TokenKind dedicato
     /// (stessa mappa del parser C, <c>gmb_p_scene_thing_subtk</c>).
     /// </summary>
+    /// <summary>
+    /// Seconda parola di <c>SCENE TERRAIN RESET|GRID|NODE|ORIGIN|TILE</c> → TokenKind dedicato
+    /// (stessa mappa del parser C, <c>gmb_p_scene_terrain_subtk</c>).
+    /// </summary>
+    private static TokenKind SceneTerrainKind(Token word) => word.Lexeme.ToUpperInvariant() switch
+    {
+        "RESET" => TokenKind.SceneTerrainReset,
+        "GRID" => TokenKind.SceneTerrainGrid,
+        "NODE" => TokenKind.SceneTerrainNode,
+        "ORIGIN" => TokenKind.SceneTerrainOrigin,
+        "TILE" => TokenKind.SceneTerrainTile,
+        _ => TokenKind.Unknown
+    };
+
     private static TokenKind SceneThingKind(Token word) => word.Lexeme.ToUpperInvariant() switch
     {
         "POS" => TokenKind.SceneThingPos,

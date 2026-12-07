@@ -99,6 +99,10 @@ set(GMB_GFX_SUITE_INCLUDES
     "${GMB_GFX_SUITE}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/math/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/compute/include")
+# Suite geospaziale (P10): quota bilineare ed ellissoide WGS84 del terreno. Le
+# sorgenti sono quelle di `shared/libs/geo` (nessuna copia), compilate nella dylib
+# `gmb_3d` dal target più sotto.
+set(GMB_GEO_SUITE "${CMAKE_CURRENT_SOURCE_DIR}/../../../shared/libs/geo")
 
 # AMOS: sorgenti Bessel (f2c) in src/amos/ — vedi gmb_bessely/gmb_besselk in gmb_math.c.
 file(GLOB AMOS_SRCS CONFIGURE_DEPENDS src/amos/*.c)
@@ -975,6 +979,13 @@ add_library(gmb_3d SHARED
     src/gmb_3d_move.c
     src/gmb_3d_time.c
     src/gmb_3d_pick.c
+    # P10: terreno georeferenziato. La QUOTA e le conversioni geodetiche sono le
+    # sorgenti di gmbgeo (stessa implementazione di GEO.TERRAIN*, §0bis): la dylib
+    # le compila dentro invece di linkare libgmbgeo — le funzioni sono pure, senza
+    # stato, quindi non nasce una seconda istanza di niente.
+    src/gmb_3d_terrain.c
+    "${GMB_GEO_SUITE}/src/gmbgeo_ellipsoid.c"
+    "${GMB_GEO_SUITE}/src/gmbgeo_terrain.c"
     # gmb_3d_io.o (dentro gmb_runtime) usa gm_tex_* e il raster della suite: le stesse
     # sorgenti che compila l'oracolo, così la dylib non resta con simboli irrisolti e
     # un dlopen dal C# non muore al primo WORLD LOAD.
@@ -982,7 +993,8 @@ add_library(gmb_3d SHARED
     "${GMB_GFX_SUITE}/src/gm_gfx_sector.c"
 )
 target_include_directories(gmb_3d PUBLIC include
-    PRIVATE "${GMB_GFX_SUITE}/include" "${GMB_GFX_SUITE}/../math/include" "${GMB_GFX_SUITE}/../compute/include")
+    PRIVATE "${GMB_GFX_SUITE}/include" "${GMB_GFX_SUITE}/../math/include" "${GMB_GFX_SUITE}/../compute/include"
+            "${GMB_GEO_SUITE}/include")
 # NIENTE archivio statico qui: `gmb_3d` compila già tutte le sorgenti 3D, quindi linkare
 # `gmb_runtime` trascinava dentro la dylib una SECONDA copia di gmb_c99gpm.c (e di gmb_io,
 # rendering, ecc.). Lo stato GPM (`gmb_cur`, `g_parks`) viveva due volte: l'host vedeva

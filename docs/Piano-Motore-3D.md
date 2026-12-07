@@ -1478,6 +1478,26 @@ secondo rasterizzatore.
 
 #### P10.2 — Superficie prevista
 
+> **Consegnato 2026-12-07 (primo blocco del terreno nella scena).** Sotto-verbi
+> `SCENE TERRAIN RESET | GRID n, minlon, minlat, maxlon, maxlat | NODE i, j, z |
+> ORIGIN lon, lat, h | TILE lod, x, y` e letture `SCENE.TERRAINZ(lon, lat)`,
+> `SCENE.TERRAINVALID(lon, lat)`, `SCENE.TERRAINTILES()`, su **quattro gambe**
+> (`il == pcode == vmc == c99n`) e `cc == zcc` sul C99Native. Il campo è quello di
+> `gmbgeo_terrain.h` (la stessa struttura di `GEO.TERRAIN*`), la quota si legge col
+> bilineare di `gmbgeo`, i vertici nascono da (lon, lat, quota) → ECEF → ENU con
+> l'ellissoide WGS84 e ogni tile è **un oggetto mesh normale** (33×33 nodi, 2048
+> triangoli, posizionato al centro del tile) della scena di P3. Motore:
+> `native/gmb_runtime_c/src/gmb_3d_terrain.c` (+ `gmb_3d_scene_truncate` per
+> ricostruire un tile senza accumulare geometria), TokenKind/`SysCall` in coda
+> (`SCENE_TERRAIN_* = 579..583`), `scene.inc` per le letture. Prove: MiniTest
+> `shared/minitests/3d/scene_terrain.bas` e sample `shared/samples/3d/terrain_field.bas`.
+> **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE |
+> OFFLINE | SSE | RESIDENT | MORPH | MORPHFACTOR | SKIRT | UPDATE`, le letture
+> `TERRAINLOD`/`TERRAINZENU`/`TERRAINTRIS` e gli alias in `SCENE.STATS`; selezione
+> SSE e residenza automatica (P10.3), morphing e skirts (P10.4), lettori e cache
+> (P10.5/P10.6).
+
+
 | Comando | Argomenti | Semantica |
 |---|---|---|
 | `SCENE TERRAIN RESET` | — | residenti, cache in RAM e stato a zero |
@@ -1615,7 +1635,7 @@ primo passo, misurata su un tile.
 
 | Passo | Contenuto | Accettazione (misurata) |
 |---|---|---|
-| P10.1 | **lato geo consegnato 2026-12-07**: heightfield in memoria, bilineare, ENU, `TERRAINZ`/`VALID`/`ORIGIN`/`ENU`/`POINTENU` + MiniTest e sample. **Resta**: `gm_mesh_surface` + post-passo e il tile nella scena | nodi esatti (≤1e-9), centro cella = media dei 4 angoli, fuori extent senza quota; un vertice noto coincide con `GEO.ENUFRAME` + `GEO.GEODETICTOECEF` — **tutti verdi** in `geo/geo_terrain.bas` su `cc`/`zcc` e in parità. Il «1 tile disegnato su 4 gambe» si misura quando il tile esiste nella scena |
+| P10.1 | **lato geo consegnato 2026-12-07**: heightfield in memoria, bilineare, ENU, `TERRAINZ`/`VALID`/`ORIGIN`/`ENU`/`POINTENU` + MiniTest e sample. **Il tile nella scena è consegnato con il primo blocco di P10.2**; resta la selezione automatica (P10.3) | nodi esatti (≤1e-9), centro cella = media dei 4 angoli, fuori extent senza quota; un vertice noto coincide con `GEO.ENUFRAME` + `GEO.GEODETICTOECEF` — **tutti verdi** in `geo/geo_terrain.bas` su `cc`/`zcc` e in parità. Il «1 tile disegnato su 4 gambe» è misurato da `3d/scene_terrain.bas` (2048 triangoli, `DRAWN > 0`): `il == pcode == vmc == c99n`, `cc == zcc` |
 | P10.2 | selezione SSE, residenza, merge con isteresi, `STATS` | per camera fissa l'insieme residente (lod,x,y ordinati) ha lo stesso hash su 4 gambe; 64 tile = 131.072 triangoli, dentro il tetto P5; `SCENE.STATS` coerente |
 | P10.3 | morphing quantizzato + skirts | `t=0` → quota del genitore, `t=1` → quota propria, `t=0,5` → media (≤1e-9); due LOD adiacenti con skirts: golden `diff=0`; con `SKIRT 0` la differenza si vede (test negativo) |
 | P10.4 | cache su disco (atomicità, CRC, LRU, negativa) | seconda passata `terrain_hit > 0` e zero letture di sorgente; `OFFLINE on` con sorgente rinominata rende lo stesso golden; file troncato → ricostruito, non usato |
