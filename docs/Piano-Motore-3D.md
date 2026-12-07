@@ -1692,6 +1692,14 @@ secondo rasterizzatore.
 > `net= 2` (stessa porta, `OFFLINE off`: errore catturato), `off= 0`. **Quattro gambe** e
 > `cc == zcc`. Sample `terrain_field.bas` (sezione P10.7): `http= 135`, `httpcache= 135`
 > (server spento), parità 4 gambe.
+> **Esempio visivo**: `samples/3d/terrain_http_view.bas` serve un DEM 512×512 (un tile lod 12,
+> `samples/3d/terrain_http/12/2176/1152.png`) da un server `HTTP STATIC` locale, lo legge via
+> HTTP (`ENCODING 0, 10` → 600…2400 m), lo renderizza con la camera sul bordo sud e salva il
+> frame con `SCENE SAVE` (`bin/terrain_http_view.png`, wireframe `SCENE DEBUG 1` per vedere la
+> griglia 33×33 dei nodi): `z= 1032.5`, `tris= 2304`, `drawn= 1368`, `hash= 203618986`,
+> `parity4` OK su `il`/`pcode`/`vmc`/`c99n`. Il sample pinna il tile e **non** dichiara `GRID`
+> (le quote vengono tutte dalla sorgente: la selezione automatica non ha un dominio su cui
+> scendere), così il frame è identico sulle quattro gambe invece di dipendere dai lod scelti.
 > Il server del test è locale e statico — non un handler BASIC — perché la lettura HTTP blocca
 > il thread che esegue il BASIC: un file statico lo manda il thread del server, senza passare
 > dal GPM (la stessa ragione per cui i MiniTest HTTP usano `FETCH` invece di un `TCP RECV`).
