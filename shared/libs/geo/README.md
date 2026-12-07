@@ -3,8 +3,8 @@
 **Prefisso C:** `geo_` · **Dipendenze:** C99 + libm (self-contained)
 
 Port FFI di **gmbgeo** (ispirato a shapely/geopandas): misure, predicati, distanze,
-forme (hull/simplify/trasformazioni), ritaglio, overlay booleano, geodesia,
-I/O GeoJSON/WKT e indice spaziale a griglia.
+forme (hull/simplify/trasformazioni), ritaglio, overlay booleano, geodesia (sferica e
+ellissoidica), I/O GeoJSON/WKT e indice spaziale a griglia.
 
 ## Rappresentazione
 
@@ -25,6 +25,9 @@ assumono il verso (antiorario = area positiva).
 | intersezione | `SEGINTERSECT`, `SEGINTERSECTION` (punto in `out(0)`, array di 1 `GeoPoint`) |
 | forma | `BBOX` (`out(0..3)=minx,miny,maxx,maxy`), `CONVEXHULL`, `SIMPLIFY` (Douglas-Peucker), `TRANSLATE`, `SCALE`, `ROTATE`, `CLIP` (Sutherland-Hodgman, clip convesso antiorario) |
 | geodesia | `PROJECT`/`UNPROJECT` (ritornano `GeoPoint`: est/nord in metri, lon/lat in gradi), `HAVERSINE` (metri, sfera R=6378137) |
+| ellissoide / frame | `WGS84A/B/F/E2`, `GEODETICTOECEF`, `ECEFTOGEODETIC` (lon/lat/quota → `GeoPoint3`), `ENUFRAME` (array di 4 `GeoPoint3`), `ECEFTOENU`, `ENUTTOECEF` |
+| quadtree tile | `TILEVALID`, `TILENUMTILES`, `TILEEXTENT`, `TILECHILD`, `TILEPARENT`, `TILENEIGHBOR`, `TILEMAPRES` (modello `TileKey`/`Profile`: griglia 2^lod, y verso sud, extent in gradi, risoluzione in gradi/pixel o metri/pixel) |
+| campo di altezza | `TERRAINNEW`, `TERRAINFREE`, `TERRAINNODES`, `TERRAINLOAD`, `TERRAINSETNODE`, `TERRAINNODE`, `TERRAINVALID`, `TERRAINZ` (quota **bilineare**), `TERRAINORIGIN`, `TERRAINENU`, `TERRAINPOINTENU` (handle 7501+; griglia n×n, `i` verso est e `j` verso nord, indice `j*n+i`, quote WGS84 in metri, ENU ancorato per handle) |
 | overlay | `OVERLAY` (0=intersezione, 1=unione, 2=differenza A−B; Greiner-Hormann) |
 | spatial join | `SPATIALJOIN` (offset `aoff`/`boff` sull array di `GeoPoint`, coppie in `pairs()`) |
 | I/O | `GEOJSONPARSE`, `GEOJSONWRITE`, `WKTPARSE`, `WKTPOINT`, `WKTWRITE` |
@@ -48,7 +51,10 @@ assumono il verso (antiorario = area positiva).
 | file | origine |
 |---|---|
 | `src/gmbgeo.c`, `src/gmbgeo_ops.c`, `include/gmbgeo.h` | `gmbsuite/gmbgeo` (copia identica) |
-| `src/geo_ffi.c` | shim ABI di questo pacchetto (array paralleli, handle griglia) |
+| `src/gmbgeo_ellipsoid.c`, `include/gmbgeo_ellipsoid.h` | estensione di questo pacchetto: ellissoide WGS84, ECEF, frame ENU (l'header upstream resta intatto) |
+| `src/gmbgeo_tile.c`, `include/gmbgeo_tile.h` | estensione di questo pacchetto: quadtree dei tile (`TileKey`/`Profile`), extent e map resolution |
+| `src/gmbgeo_terrain.c`, `include/gmbgeo_terrain.h` | estensione di questo pacchetto: campo di altezza in memoria, quota bilineare, ancoraggio ENU dei nodi (fase P10.1 del piano 3D) |
+| `src/geo_ffi.c` | shim ABI di questo pacchetto (array paralleli, handle griglia, ellissoide) |
 
 ## Guida, sample e prove
 
@@ -63,7 +69,22 @@ assumono il verso (antiorario = area positiva).
 shared/libs/geo/build.sh
 GMB_MINI_ONLY="geo/geo_planar.bas" tools/sh/test_minitests_c99native
 zsh tools/sh/test_minitests_parity.sh "geo/geo_io.bas"
+zsh tools/sh/test_minitests_parity.sh "geo/geo_ellipsoid.bas"
+zsh tools/sh/test_minitests_parity.sh "geo/geo_tile.bas"
+zsh tools/sh/test_minitests_parity.sh "geo/geo_terrain.bas"
 ```
 
-MiniTest: `geo/geo_planar.bas` (misure, predicati, forma, clip, overlay) e
-`geo/geo_io.bas` (proiezioni, I/O GeoJSON/WKT, spatial join, griglia).
+MiniTest: `geo/geo_planar.bas` (misure, predicati, forma, clip, overlay),
+`geo/geo_io.bas` (proiezioni, I/O GeoJSON/WKT, spatial join, griglia),
+`geo/geo_ellipsoid.bas` (WGS84, geodetiche↔ECEF, frame ENU), `geo/geo_tile.bas`
+(quadtree: bordi della griglia, figli/genitori/vicini, extent, map resolution) e
+`geo/geo_terrain.bas` (campo di altezza: nodi esatti, bilineare, centro e bordi,
+fuori extent, ENU dei nodi contro la catena `GEODETICTOECEF`+`ECEFTOENU`).
+
+## Note sui tipi UDT
+
+La superficie usa **una sola forma UDT** (`GeoPoint3`, tre double) oltre ai `GeoPoint`
+storici: il runtime gestito costruisce un tipo-ombra per ogni forma e due forme distinte
+nello stesso programma non sono supportate (`FfiService` definisce un assembly dinamico
+omonimo per ciascuna: «Could not load type ... from assembly 'FfiUdtShapes'»). Per questo
+il frame ENU è un array di quattro `GeoPoint3` e non un TYPE annidato.

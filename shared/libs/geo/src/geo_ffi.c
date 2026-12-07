@@ -10,6 +10,9 @@
  * Solo l'indice a griglia ha uno stato (tabella fissa, uso sequenziale).
  */
 #include "gmbgeo.h"
+#include "gmbgeo_ellipsoid.h"
+#include "gmbgeo_tile.h"
+#include "gmbgeo_terrain.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -333,6 +336,319 @@ i64 ofx_geo_grid_free(i64 h)
     geo_grid_free(e->g);
     e->g = NULL;
     e->used = 0;
+    return 0;
+}
+
+/* ── ellissoide WGS84, ECEF e frame locale ENU ─────────────────────────────
+ * Layout dei tipi: `geo_vec3_ffi` (3 double) = TYPE BASIC `GeoPoint3`. Punti e
+ * versori tornano per valore, come GeoPoint; il frame ENU e' un ARRAY di 4
+ * GeoPoint3 (origine, est, nord, alto) scritto in `fr()` dal chiamante.
+ * Una sola forma UDT nella superficie BASIC: il runtime gestito costruisce un
+ * tipo-ombra per forma, e due forme distinte nello stesso programma non sono
+ * supportate (FfiService definisce un assembly dinamico omonimo per ciascuna).
+ * L'ellissoide e' sempre WGS84: la superficie BASIC non espone altri datum. */
+typedef struct { double x, y, z; } geo_vec3_ffi;
+
+static geo_vec3_ffi vec3_ffi(double x, double y, double z)
+{
+    geo_vec3_ffi r;
+    r.x = x; r.y = y; r.z = z;
+    return r;
+}
+
+double ofx_geo_wgs84_a(void) { return geo_ellipsoid_wgs84()->a; }
+double ofx_geo_wgs84_b(void) { return geo_ellipsoid_wgs84()->b; }
+double ofx_geo_wgs84_f(void) { return geo_ellipsoid_wgs84()->f; }
+double ofx_geo_wgs84_e2(void) { return geo_ellipsoid_wgs84()->e2; }
+
+geo_vec3_ffi ofx_geo_geodetic_to_ecef(double lon, double lat, double alt)
+{
+    geo_vec3_ffi r;
+    geo_vec3 v;
+    r.x = r.y = r.z = 0.0;
+    if (geo_geodetic_to_ecef(geo_ellipsoid_wgs84(), lon, lat, alt, &v) == 0) {
+        r.x = v.x; r.y = v.y; r.z = v.z;
+    }
+    return r;
+}
+
+/* Il punto torna in (X = lon, Y = lat, Z = quota): come UNPROJECT, nessuno stato. */
+geo_vec3_ffi ofx_geo_ecef_to_geodetic(double x, double y, double z)
+{
+    geo_vec3_ffi r;
+    geo_vec3 v;
+    double lon = 0.0, lat = 0.0, alt = 0.0;
+    v.x = x; v.y = y; v.z = z;
+    (void)geo_ecef_to_geodetic(geo_ellipsoid_wgs84(), &v, &lon, &lat, &alt);
+    r.x = lon; r.y = lat; r.z = alt;
+    return r;
+}
+
+/* fr(0) = origine ECEF, fr(1) = est, fr(2) = nord, fr(3) = alto (versori).
+ * Array di 4 GeoPoint3 fornito dal chiamante: 0 = ok, -1 = array nullo. */
+i64 ofx_geo_enu_frame(double lon, double lat, double alt, geo_vec3_ffi *fr)
+{
+    geo_frame f;
+    if (!fr) return -1;
+    if (geo_enu_frame(geo_ellipsoid_wgs84(), lon, lat, alt, &f) != 0) return -1;
+    fr[0] = vec3_ffi(f.origin.x, f.origin.y, f.origin.z);
+    fr[1] = vec3_ffi(f.east.x, f.east.y, f.east.z);
+    fr[2] = vec3_ffi(f.north.x, f.north.y, f.north.z);
+    fr[3] = vec3_ffi(f.up.x, f.up.y, f.up.z);
+    return 0;
+}
+
+geo_vec3_ffi ofx_geo_ecef_to_enu(double lon, double lat, double alt, geo_vec3_ffi p)
+{
+    geo_frame f;
+    geo_vec3 v, o;
+    if (geo_enu_frame(geo_ellipsoid_wgs84(), lon, lat, alt, &f) != 0) return vec3_ffi(0.0, 0.0, 0.0);
+    v.x = p.x; v.y = p.y; v.z = p.z;
+    if (geo_ecef_to_enu(&f, &v, &o) != 0) return vec3_ffi(0.0, 0.0, 0.0);
+    return vec3_ffi(o.x, o.y, o.z);
+}
+
+geo_vec3_ffi ofx_geo_enu_to_ecef(double lon, double lat, double alt, geo_vec3_ffi p)
+{
+    geo_frame f;
+    geo_vec3 v, o;
+    if (geo_enu_frame(geo_ellipsoid_wgs84(), lon, lat, alt, &f) != 0) return vec3_ffi(0.0, 0.0, 0.0);
+    v.x = p.x; v.y = p.y; v.z = p.z;
+    if (geo_enu_to_ecef(&f, &v, &o) != 0) return vec3_ffi(0.0, 0.0, 0.0);
+    return vec3_ffi(o.x, o.y, o.z);
+}
+
+/* ── quadtree dei tile (TileKey/Profile) ───────────────────────────────────
+ * `mode` sceglie il profilo: 0 = geodetico globale WGS84, 1 = Web Mercator.
+ * Superficie tutta scalare, nessun TYPE BASIC: la chiave viaggia come lod/x/y,
+ * l'extent in un array di 4 double (min_x, min_y, max_x, max_y) e
+ * child/parent/neighbor in un array di 3 LONG (lod, x, y). La dylib resta
+ * stateless: i due profili sono costanti di sola lettura costruite al primo uso. */
+static const geo_profile* ffi_tile_profile(i64 mode)
+{
+    static geo_profile geodetic, mercator;
+    static int ready = 0;
+    if (!ready) {
+        geo_profile_wgs84_geodetic(&geodetic);
+        geo_profile_web_mercator(&mercator);
+        ready = 1;
+    }
+    if (mode == 0) return &geodetic;
+    if (mode == 1) return &mercator;
+    return NULL;
+}
+
+i64 ofx_geo_tile_valid(i64 mode, i64 lod, i64 x, i64 y)
+{
+    const geo_profile *p = ffi_tile_profile(mode);
+    geo_tile_key k;
+    if (!p) return 0;
+    k.lod = (int)lod; k.x = (int)x; k.y = (int)y;
+    return (i64)geo_tile_key_valid(p, &k);
+}
+
+i64 ofx_geo_tile_num_tiles(i64 mode, i64 lod)
+{
+    const geo_profile *p = ffi_tile_profile(mode);
+    if (!p || lod < 0 || lod > 30) return 0;
+    return (i64)geo_tile_num_tiles(p, (int)lod);
+}
+
+/* e(0..3) = min_x, min_y, max_x, max_y (gradi). 1 = scritto, 0 = chiave non valida. */
+i64 ofx_geo_tile_extent(i64 mode, i64 lod, i64 x, i64 y, double *e)
+{
+    const geo_profile *p = ffi_tile_profile(mode);
+    geo_tile_key k;
+    geo_tile_extent t;
+    if (!p || !e) return 0;
+    k.lod = (int)lod; k.x = (int)x; k.y = (int)y;
+    if (!geo_tile_get_extent(p, &k, &t)) return 0;
+    e[0] = t.min_x; e[1] = t.min_y; e[2] = t.max_x; e[3] = t.max_y;
+    return 1;
+}
+
+/* out(0..2) = lod, x, y del figlio `quadrant` (bit 0 = x/est, bit 1 = y/sud). */
+i64 ofx_geo_tile_child(i64 mode, i64 lod, i64 x, i64 y, i64 quadrant, i64 *out)
+{
+    const geo_profile *p = ffi_tile_profile(mode);
+    geo_tile_key k, c;
+    if (!p || !out) return 0;
+    k.lod = (int)lod; k.x = (int)x; k.y = (int)y;
+    if (!geo_tile_key_valid(p, &k)) return 0;
+    if (!geo_tile_child(&k, (int)quadrant, &c)) return 0;
+    /* Il figlio deve stare nel profilo: al livello massimo non c'e' figlio. */
+    if (!geo_tile_key_valid(p, &c)) return 0;
+    out[0] = (i64)c.lod; out[1] = (i64)c.x; out[2] = (i64)c.y;
+    return 1;
+}
+
+/* out(0..2) = lod, x, y del genitore; 0 se il tile e' gia' al livello 0. */
+i64 ofx_geo_tile_parent(i64 mode, i64 lod, i64 x, i64 y, i64 *out)
+{
+    const geo_profile *p = ffi_tile_profile(mode);
+    geo_tile_key k, q;
+    if (!p || !out) return 0;
+    k.lod = (int)lod; k.x = (int)x; k.y = (int)y;
+    if (!geo_tile_key_valid(p, &k)) return 0;
+    if (!geo_tile_parent(&k, &q)) return 0;
+    out[0] = (i64)q.lod; out[1] = (i64)q.x; out[2] = (i64)q.y;
+    return 1;
+}
+
+/* out(0..2) = lod, x, y del vicino (dx, dy); 0 se uscirebbe dalla griglia. */
+i64 ofx_geo_tile_neighbor(i64 mode, i64 lod, i64 x, i64 y, i64 dx, i64 dy, i64 *out)
+{
+    const geo_profile *p = ffi_tile_profile(mode);
+    geo_tile_key k, n;
+    if (!p || !out) return 0;
+    k.lod = (int)lod; k.x = (int)x; k.y = (int)y;
+    if (!geo_tile_neighbor(p, &k, (int)dx, (int)dy, &n)) return 0;
+    out[0] = (i64)n.lod; out[1] = (i64)n.x; out[2] = (i64)n.y;
+    return 1;
+}
+
+double ofx_geo_tile_map_res(i64 mode, i64 lod, i64 x, i64 y)
+{
+    const geo_profile *p = ffi_tile_profile(mode);
+    geo_tile_key k;
+    if (!p) return 0.0;
+    k.lod = (int)lod; k.x = (int)x; k.y = (int)y;
+    return geo_tile_get_map_resolution(p, &k);
+}
+
+/* ── campo di altezza (heightfield) e ancoraggio ENU ───────────────────────
+ * Handle 7501+: la tabella e' fissa e sequenziale, come quella dell'indice a
+ * griglia. L'origine del frame ENU sta PER HANDLE (non e' un parametro di ogni
+ * chiamata): e' la stessa scelta della scena, dove `SCENE TERRAIN ORIGIN` si
+ * dichiara una volta e `SCENE.TERRAINZ`/`TERRAINZENU` la usano. Tenere
+ * l'origine fuori dalle firme evita di superare gli 8 slot nativi dell'FFI
+ * (una funzione con sette scalari piu' un array arriva esattamente a otto). */
+#define NN_GEO_TERRAIN_MAX 8
+#define NN_GEO_TERRAIN_BASE 7500
+
+typedef struct {
+    int used;
+    geo_terrain_field *f;
+    double lon0, lat0, alt0;
+} geo_terrain_e;
+
+static geo_terrain_e g_geo_terrain[NN_GEO_TERRAIN_MAX];
+
+static geo_terrain_e *terrain_get(i64 h)
+{
+    if (h <= NN_GEO_TERRAIN_BASE || h > NN_GEO_TERRAIN_BASE + NN_GEO_TERRAIN_MAX) return NULL;
+    if (!g_geo_terrain[h - NN_GEO_TERRAIN_BASE - 1].used) return NULL;
+    return &g_geo_terrain[h - NN_GEO_TERRAIN_BASE - 1];
+}
+
+i64 ofx_geo_terrain_new(i64 n, double min_lon, double min_lat, double max_lon, double max_lat)
+{
+    int i;
+    for (i = 0; i < NN_GEO_TERRAIN_MAX; i++) {
+        geo_terrain_field *f;
+        if (g_geo_terrain[i].used) continue;
+        f = geo_terrain_new((int)n, min_lon, min_lat, max_lon, max_lat);
+        if (!f) return 0;
+        g_geo_terrain[i].f = f;
+        g_geo_terrain[i].used = 1;
+        g_geo_terrain[i].lon0 = 0.0;
+        g_geo_terrain[i].lat0 = 0.0;
+        g_geo_terrain[i].alt0 = 0.0;
+        return (i64)(NN_GEO_TERRAIN_BASE + i + 1);
+    }
+    return 0;
+}
+
+i64 ofx_geo_terrain_free(i64 h)
+{
+    geo_terrain_e *e = terrain_get(h);
+    if (!e) return -1;
+    geo_terrain_free(e->f);
+    e->f = NULL;
+    e->used = 0;
+    return 0;
+}
+
+i64 ofx_geo_terrain_nodes(i64 h)
+{
+    geo_terrain_e *e = terrain_get(h);
+    return e ? (i64)geo_terrain_nodes(e->f) : 0;
+}
+
+i64 ofx_geo_terrain_load(i64 h, const double *z)
+{
+    geo_terrain_e *e = terrain_get(h);
+    if (!e || !z) return -1;
+    return (i64)geo_terrain_load(e->f, z);
+}
+
+i64 ofx_geo_terrain_set_node(i64 h, i64 i, i64 j, double z)
+{
+    geo_terrain_e *e = terrain_get(h);
+    if (!e) return -1;
+    return (i64)geo_terrain_set_node(e->f, (int)i, (int)j, z);
+}
+
+/* Quota del nodo (i, j); 0 se l'handle o il nodo non sono validi (e' una
+ * LETTURA: nessun errore di superficie, nessun valore inventato). */
+double ofx_geo_terrain_node(i64 h, i64 i, i64 j)
+{
+    geo_terrain_e *e = terrain_get(h);
+    double z = 0.0;
+    if (!e) return 0.0;
+    (void)geo_terrain_get_node(e->f, (int)i, (int)j, &z);
+    return z;
+}
+
+/* 1 se il punto geodetico cade nell'extent del campo, 0 altrimenti. */
+i64 ofx_geo_terrain_valid(i64 h, double lon, double lat)
+{
+    geo_terrain_e *e = terrain_get(h);
+    double z = 0.0;
+    if (!e) return 0;
+    return (i64)geo_terrain_sample(e->f, lon, lat, &z);
+}
+
+/* Quota bilineare in metri; 0 fuori dall'extent (vedi TERRAINVALID). */
+double ofx_geo_terrain_z(i64 h, double lon, double lat)
+{
+    geo_terrain_e *e = terrain_get(h);
+    double z = 0.0;
+    if (!e) return 0.0;
+    (void)geo_terrain_sample(e->f, lon, lat, &z);
+    return z;
+}
+
+/* Ancora del frame ENU per questo campo (lon, lat, quota in metri). */
+i64 ofx_geo_terrain_origin(i64 h, double lon0, double lat0, double alt0)
+{
+    geo_terrain_e *e = terrain_get(h);
+    if (!e) return -1;
+    e->lon0 = lon0;
+    e->lat0 = lat0;
+    e->alt0 = alt0;
+    return 0;
+}
+
+/* out(0..2) = est, nord, alto (metri) del nodo (i, j) nel frame ancorato. */
+i64 ofx_geo_terrain_enu(i64 h, i64 i, i64 j, double *out)
+{
+    geo_terrain_e *e = terrain_get(h);
+    geo_vec3 v;
+    if (!e || !out) return -1;
+    if (geo_terrain_node_enu(e->f, e->lon0, e->lat0, e->alt0, (int)i, (int)j, &v) != 0) return -1;
+    out[0] = v.x; out[1] = v.y; out[2] = v.z;
+    return 0;
+}
+
+/* out(0..2) = est, nord, alto del punto geodetico (quota bilineare). */
+i64 ofx_geo_terrain_point_enu(i64 h, double lon, double lat, double *out)
+{
+    geo_terrain_e *e = terrain_get(h);
+    geo_vec3 v;
+    if (!e || !out) return -1;
+    if (geo_terrain_point_enu(e->f, e->lon0, e->lat0, e->alt0, lon, lat, &v) != 0) return -1;
+    out[0] = v.x; out[1] = v.y; out[2] = v.z;
     return 0;
 }
 
