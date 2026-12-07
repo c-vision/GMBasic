@@ -1577,6 +1577,9 @@ secondo rasterizzatore.
 > ricopiatura, comandi), `gmb_3d_terrain_mesh.c/.h` (`gmb_terrain_morph_dz`,
 > `gmb_terrain_morph_z`, `gmb_terrain_morph_frac`, `gmb_terrain_skirt_ring`), TokenKind/
 > `SysCall` in coda (`SCENE_TERRAIN_MORPH|MORPHFACTOR|SKIRT = 588..590`), `scene.inc`.
+> Guida utente: `Guide/utente/SCENE-TERRAIN-MORPH-Guida-Utente.md` (sintassi, fattore e
+> quantizzazione, precedenza `off`/forzato/automatico, skirt e conteggi, aggiornamento in place,
+> `SCENE.TERRAINMORPHZ`, MiniTest e sample con i numeri misurati).
 > **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE | OFFLINE`,
 > la lettura `TERRAINZENU` e i contatori della cache in `SCENE.STATS` (lettori e cache,
 > P10.5/P10.6).
