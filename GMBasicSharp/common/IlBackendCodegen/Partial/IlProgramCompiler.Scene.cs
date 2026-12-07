@@ -141,6 +141,39 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainSkirt)));
                 return;
 
+            // P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline.
+            case TokenKind.SceneTerrainSource:
+                RequireSceneArgs(stmt, 2, "SCENE TERRAIN SOURCE kind$, path$");
+                EmitStringArgument(a[0]);
+                EmitStringArgument(a[1]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainSource)));
+                return;
+
+            case TokenKind.SceneTerrainEncoding:
+                if (a.Length < 1 || a.Length > 2)
+                    throw new NotSupportedException(
+                        $"Backend IL: SCENE TERRAIN ENCODING k [, scale] — ricevuti {a.Length} argomenti.");
+                EmitInt64Argument(a[0]);
+                if (a.Length == 2) EmitDoubleArgument(a[1]); else _il.Emit(OpCodes.Ldc_R8, 1.0);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainEncoding)));
+                return;
+
+            case TokenKind.SceneTerrainCache:
+                if (a.Length < 1 || a.Length > 2)
+                    throw new NotSupportedException(
+                        $"Backend IL: SCENE TERRAIN CACHE dir$ [, MB] — ricevuti {a.Length} argomenti.");
+                EmitStringArgument(a[0]);
+                /* −1 = «lascia il budget com'è» (o 256 MB al primo uso). */
+                if (a.Length == 2) EmitDoubleArgument(a[1]); else _il.Emit(OpCodes.Ldc_R8, -1.0);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainCache)));
+                return;
+
+            case TokenKind.SceneTerrainOffline:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN OFFLINE on|off");
+                EmitInt64Argument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainOffline)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

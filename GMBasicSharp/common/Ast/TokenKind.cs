@@ -2697,4 +2697,9 @@ public enum TokenKind
     SceneTerrainMorph,       // SCENE TERRAIN MORPH on|off — morphing attivo
     SceneTerrainMorphFactor, // SCENE TERRAIN MORPHFACTOR t — fattore forzato (−1 = automatico)
     SceneTerrainSkirt,       // SCENE TERRAIN SKIRT metri — fascia di bordo (0 = spenta)
+    // P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco (§12: un TokenKind per verbo).
+    SceneTerrainSource,      // SCENE TERRAIN SOURCE kind$, path$ — mbtiles | tms | xyz
+    SceneTerrainEncoding,    // SCENE TERRAIN ENCODING k [, scale] — grigio/terrarium/terrain-rgb
+    SceneTerrainCache,       // SCENE TERRAIN CACHE dir$ [, MB] — cache su disco e budget LRU
+    SceneTerrainOffline,     // SCENE TERRAIN OFFLINE on|off — la sorgente non si interroga
 }

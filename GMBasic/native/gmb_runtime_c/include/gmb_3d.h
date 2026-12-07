@@ -594,6 +594,15 @@ int64_t gmb_scene_terrain_update(void);
 int64_t gmb_scene_terrain_morph(int64_t on);
 int64_t gmb_scene_terrain_morphfactor(double t);
 int64_t gmb_scene_terrain_skirt(double meters);
+/* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
+ * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
+ * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e
+ * `OFFLINE on|off` (la sorgente non si interroga). Le quote dei tile vengono
+ * dalla sorgente quando ce n'è una, altrimenti dal campo di GRID/NODE. */
+int64_t gmb_scene_terrain_source(const char* kind, const char* path);
+int64_t gmb_scene_terrain_encoding(int64_t k, double scale);
+int64_t gmb_scene_terrain_cache(const char* dir, double megabytes);
+int64_t gmb_scene_terrain_offline(int64_t on);
 /* Letture: quota bilineare (0 fuori dall'extent, come GEO.TERRAINZ), se un punto
  * cade dentro un tile residente, quanti tile sono residenti, il lod più fine che
  * lo copre (−1 se nessuno), i triangoli del terreno nella scena e la quota della

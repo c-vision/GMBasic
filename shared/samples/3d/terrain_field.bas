@@ -134,6 +134,53 @@ SUB Main()
   SCENE TERRAIN UPDATE
   PRINT "skb="; SCENE.VERTS(); "/"; SCENE.TRIS()
 
+  ' ── P10.5/P10.6: lettori MBTiles/TMS/XYZ e cache su disco ──────────────────
+  ' Le quote possono venire da un DEM su disco invece che dal campo dichiarato con
+  ' NODE: SOURCE dice dove, ENCODING come si legge il pixel, CACHE dove si
+  ' conserva ciò che è stato letto (CRC32 + sidecar, scrittura atomica).
+  ' Le fixture sono quelle del MiniTest `3d/scene_terrain_source.bas`: lo STESSO
+  ' PNG 8×8 grigio (quota 100 + 10·colonna) raggiungibile da tre percorsi —
+  ' cartella XYZ, cartella TMS (riga dal basso) e file MBTiles — e nel punto
+  ' centrale del tile i tre devono dare la stessa quota (135 m).
+  ' (le cartelle sono relative alla cartella del sample, dove girano le 4 gambe;
+  ' `bin/` è l'uscita del runner, quindi la cache non sporca il repo)
+  ' `MB 0` prima di accenderla: la cache si SVUOTA, quindi i contatori hit/miss di
+  ' questo sample non dipendono da cosa ha lasciato l'esecuzione precedente.
+  SCENE TERRAIN CACHE "bin/terrain_cache", 0
+  SCENE TERRAIN CACHE "bin/terrain_cache", 8
+  SCENE TERRAIN ENCODING 0
+  h = LON_OVEST + EXT_LON / 4.0
+  d = LAT_NORD - EXT_LAT / 2.0
+  SCENE TERRAIN SOURCE "xyz", "../../minitests/3d/terrain_fixtures/xyz"
+  SCENE TERRAIN UPDATE
+  PRINT "src1="; SCENE.TERRAINMORPHZ(h, d)
+  SCENE TERRAIN SOURCE "tms", "../../minitests/3d/terrain_fixtures/tms"
+  SCENE TERRAIN UPDATE
+  PRINT "src2="; SCENE.TERRAINMORPHZ(h, d)
+  SCENE TERRAIN SOURCE "mbtiles", "../../minitests/3d/terrain_fixtures/dem.mbtiles"
+  SCENE TERRAIN UPDATE
+  PRINT "src3="; SCENE.TERRAINMORPHZ(h, d)
+  ' Cache: la seconda lettura della stessa sorgente non ritorna al disco della
+  ' sorgente (hit), e la quota letta è la stessa.
+  SCENE TERRAIN SOURCE "xyz", "../../minitests/3d/terrain_fixtures/xyz"
+  SCENE TERRAIN UPDATE
+  PRINT "src4="; SCENE.TERRAINMORPHZ(h, d)
+  PRINT "cache="; SCENE.STATS("terrain_hit"); "/"; SCENE.STATS("terrain_miss")
+  ' OFFLINE: la cache resta, la sorgente non si interroga. Senza un blob in
+  ' cache il tile è vuoto (quota 0) e non c'è nessun errore.
+  SCENE TERRAIN OFFLINE on
+  SCENE TERRAIN SOURCE "xyz", "../../minitests/3d/terrain_fixtures/nonesiste"
+  SCENE TERRAIN UPDATE
+  PRINT "off="; SCENE.TERRAINMORPHZ(h, d)
+  SCENE TERRAIN OFFLINE off
+  ' Un `kind$` che non è una sorgente è un errore catturabile: la scena resta.
+  TRY
+    SCENE TERRAIN SOURCE "wms", "http://example.invalid"
+    PRINT "badsrc= 1"
+  CATCH
+    PRINT "badsrc= 2"
+  END TRY
+
   ' Un tile inesistente (x oltre 2^lod-1) è un errore catturabile: la scena resta.
   TRY
     SCENE TERRAIN TILE 14, 20000, 4608

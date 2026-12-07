@@ -77,11 +77,13 @@
  */
 #include "gmb_3d_internal.h"
 #include "gmb_3d_terrain_mesh.h"
+#include "gmb_3d_terrain_src.h"
 #include "gmbgeo_terrain.h"
 
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>   /* strcasecmp: `kind$` di SOURCE non distingue maiuscole */
 
 /* Nodi per lato del campo di lavoro di un tile (33×33 = 32×32 celle = 2048
  * triangoli, §P10.1.4 del piano). Il campo globale può essere più fine: il tile
@@ -133,6 +135,10 @@ typedef struct terrain_tile {
     int first_vert, nv;   /* run dei vertici nella scena */
     int first_tri, nt;    /* run dei triangoli */
     float cx, cy, cz;     /* OBJPOS (scene x,y,z), per ricopiare il blocco */
+    /* P10.5: le quote PROPRIE del tile (33×33, riga `j` verso nord). Dal campo
+     * o dalla sorgente (decodifica): da qui in poi mesh, morph e
+     * `SCENE.TERRAINMORPHZ` leggono UNA sola copia, non tre campionamenti. */
+    double h[TERRAIN_GRID * TERRAIN_GRID];
 } terrain_tile_t;
 
 static struct {
@@ -166,6 +172,10 @@ static struct {
     double   skirt;                /* metri sotto il bordo (default 2, 0 = spenta) */
     int      built_verts;          /* vertici per tile dell'ultima coda costruita */
     int      built_tris;           /* triangoli per tile dell'ultima coda */
+    /* P10.5/P10.6: lo snapshot NON è più ricopiabile (sorgente/codifica/cache/
+     * offline cambiati). Ricostruire copiando dallo snapshot rimetterebbe la
+     * quota VECCHIA anche quando il tile è lo stesso. */
+    int      snap_stale;
 } g_terrain = {
     /* I default del piano valgono dal PRIMO uso, non solo dopo un TERRAIN RESET:
      * senza questo inizializzatore un `GRID` come primo comando (nessun RESET
@@ -190,6 +200,9 @@ static struct {
     float        cx[GMB_3D_TERRAIN_TILE_SLOTS];
     float        cy[GMB_3D_TERRAIN_TILE_SLOTS];
     float        cz[GMB_3D_TERRAIN_TILE_SLOTS];
+    /* La forma propria viaggia con il blocco: ricopiare un tile senza le quote
+     * obbligherebbe a ricampionare (o a rileggere la sorgente) per niente. */
+    double       h[GMB_3D_TERRAIN_TILE_SLOTS][TERRAIN_GRID * TERRAIN_GRID];
 } g_snap;
 
 /* ── chiavi dei tile ─────────────────────────────────────────────────────── */
@@ -269,6 +282,9 @@ int64_t gmb_scene_terrain_reset(void)
     g_terrain.morph_on = 1;
     g_terrain.morph_forced = -1.0;
     g_terrain.skirt = TERRAIN_SKIRT_DEFAULT;
+    /* P10.5/P10.6: sorgente, cache, contatori e handle SQLite tornano a zero
+     * (RESET riporta la scena allo stato iniziale, opzioni comprese). */
+    gmb_terrain_src_cleared();
     free(g_snap.verts);
     memset(&g_snap, 0, sizeof(g_snap));
     gmb_3d_set_error("");
@@ -518,12 +534,20 @@ static int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo
 /* Quote MORFATE dei nodi del tile (griglia 33×33, riga j verso nord): la quota
  * propria è il bilineare sul campo (la stessa `GEO.TERRAINZ`), il delta del
  * genitore lo dà il kernel di mesh. 0 = extent non valido. */
-static int terrain_morph_grid(int lod, int x, int y, int q, double* zm)
+static int terrain_tile_own(int lod, int x, int y, double* own)
 {
     double lon_w, lon_e, lat_n, lat_s;
     if (terrain_tile_extent(lod, x, y, &lon_w, &lon_e, &lat_n, &lat_s) != 0) return -1;
-    double own[TERRAIN_GRID * TERRAIN_GRID];
-    double dz[TERRAIN_GRID * TERRAIN_GRID];
+    /* P10.5: con una SORGENTE le quote arrivano dal tile della sorgente
+     * (decodifica → 33×33); senza, dal campo dichiarato con GRID/NODE. 1 = tile
+     * senza dati: la griglia è già a 0 e il terreno «buca», come da piano. */
+    if (gmb_terrain_src_active())
+    {
+        const int rc = gmb_terrain_src_heights(lod, x, y, own, TERRAIN_GRID,
+                                              lon_w, lon_e, lat_n, lat_s);
+        return rc < 0 ? -1 : 0;
+    }
+    if (g_terrain.field == NULL) return -1;
     for (int j = 0; j < TERRAIN_GRID; j++)
     {
         const double lat = lat_s + (lat_n - lat_s)
@@ -535,11 +559,18 @@ static int terrain_morph_grid(int lod, int x, int y, int q, double* zm)
             own[j * TERRAIN_GRID + i] = gmb_scene_terrain_z(lon, lat);
         }
     }
+    return 0;
+}
+
+/* Quota MORFATA dei nodi, da quella propria del tile (che sia campo o
+ * sorgente): `dz` è il delta verso la forma del genitore, quantizzata a 1/8. */
+static void terrain_morph_grid(const double* own, int q, double* zm)
+{
+    double dz[TERRAIN_GRID * TERRAIN_GRID];
     gmb_terrain_morph_dz(own, TERRAIN_GRID, dz);
     const double t = (double)q / (double)TERRAIN_MORPH_STEPS;
     for (int k = 0; k < TERRAIN_GRID * TERRAIN_GRID; k++)
         zm[k] = gmb_terrain_morph_z(own[k], dz[k], t);
-    return 0;
 }
 
 /* ENU assoluto dei nodi alla quota della griglia morfata; `c` = nodo centrale
@@ -640,7 +671,7 @@ static void terrain_record_tile(int slot, const terrain_key_t* k, int obj,
  * quindi qui non si taglia niente. */
 static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
 {
-    if (g_terrain.field == NULL)
+    if (g_terrain.field == NULL && !gmb_terrain_src_active())
     {
         gmb_3d_set_error("SCENE TERRAIN TILE: serve un campo (SCENE TERRAIN GRID prima)");
         return GMB_3D_E_ARG;
@@ -661,11 +692,17 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
      * chiave (0 = forma del genitore, 8 = quota propria), il delta `dz` dal
      * kernel di mesh. Fuori dall'extent del campo la quota è 0: il campo non
      * inventa un'altezza, come `GEO.TERRAINZ`. */
+    double own[TERRAIN_GRID * TERRAIN_GRID];
     double zm[TERRAIN_GRID * TERRAIN_GRID];
     geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
     geo_vec3 c;
-    if (terrain_morph_grid(k->lod, k->x, k->y, k->morph, zm) != 0
-        || terrain_grid_enu(k->lod, k->x, k->y, zm, enu, &c) != 0)
+    if (terrain_tile_own(k->lod, k->x, k->y, own) != 0)
+    {
+        gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
+        return GMB_3D_E_ARG;
+    }
+    terrain_morph_grid(own, k->morph, zm);
+    if (terrain_grid_enu(k->lod, k->x, k->y, zm, enu, &c) != 0)
     {
         gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
         return GMB_3D_E_ARG;
@@ -716,6 +753,7 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
     if (gmb_scene_objpos(c.x, c.z, c.y, 0.0) != GMB_3D_OK) return GMB_3D_E_ARG;
 
     terrain_record_tile(slot, k, obj, c.x, c.z, c.y);
+    memcpy(g_terrain.tile[slot].h, own, sizeof own);
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -773,6 +811,7 @@ static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
         != GMB_3D_OK)
         return GMB_3D_E_ARG;
     terrain_record_tile(slot, k, obj, g_snap.cx[from], g_snap.cy[from], g_snap.cz[from]);
+    memcpy(g_terrain.tile[slot].h, g_snap.h[from], sizeof g_terrain.tile[slot].h);
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -790,8 +829,8 @@ static int64_t terrain_update_verts(int slot, int morph)
     double zm[TERRAIN_GRID * TERRAIN_GRID];
     geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
     geo_vec3 c;
-    if (terrain_morph_grid(tl->lod, tl->x, tl->y, morph, zm) != 0
-        || terrain_grid_enu(tl->lod, tl->x, tl->y, zm, enu, &c) != 0)
+    terrain_morph_grid(tl->h, morph, zm);
+    if (terrain_grid_enu(tl->lod, tl->x, tl->y, zm, enu, &c) != 0)
         return GMB_3D_E_ARG;
     const int ntop = TERRAIN_GRID * TERRAIN_GRID;
     float* p = g->pos + (size_t)tl->first_vert * 3u;
@@ -887,6 +926,7 @@ static void terrain_snapshot_take(void)
         g_snap.cx[i] = g_terrain.tile[i].cx;
         g_snap.cy[i] = g_terrain.tile[i].cy;
         g_snap.cz[i] = g_terrain.tile[i].cz;
+        memcpy(g_snap.h[i], g_terrain.tile[i].h, sizeof g_snap.h[i]);
     }
 }
 
@@ -920,7 +960,7 @@ static int64_t terrain_rebuild(const terrain_key_t* keys, int n)
         g_terrain.base_nobj = g->nobj;
         g_terrain.have_base = 1;
     }
-    terrain_snapshot_take();
+    if (!g_terrain.snap_stale) terrain_snapshot_take();
     gmb_3d_scene_truncate(g_terrain.base_nv, g_terrain.base_nt, g_terrain.base_nobj);
     const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
     if (g->nv != g_terrain.base_nv || g->nt != g_terrain.base_nt
@@ -955,6 +995,7 @@ static int64_t terrain_rebuild(const terrain_key_t* keys, int n)
     g_terrain.built_verts = terrain_tile_verts();
     g_terrain.built_tris = terrain_tile_tris();
     g_terrain.dirty = 0;
+    g_terrain.snap_stale = 0;
     g_snap.n = 0;
     g_snap.ntiles = 0;
     gmb_3d_set_error("");
@@ -981,7 +1022,7 @@ int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y)
         gmb_3d_set_error("SCENE TERRAIN TILE: lod 0..22 e x, y in 0..2^lod-1");
         return GMB_3D_E_ARG;
     }
-    if (g_terrain.field == NULL)
+    if (g_terrain.field == NULL && !gmb_terrain_src_active())
     {
         gmb_3d_set_error("SCENE TERRAIN TILE: serve un campo (SCENE TERRAIN GRID prima)");
         return GMB_3D_E_ARG;
@@ -1028,7 +1069,8 @@ int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y)
 /* P10.4: la griglia delle quote MORFATE la costruisce il blocco di costruzione
  * (sotto), ma la lettura `SCENE.TERRAINMORPHZ` la interroga da qui. Una sola
  * implementazione, una dichiarazione: nessuna copia della formula. */
-static int terrain_morph_grid(int lod, int x, int y, int q, double* zm);
+static int terrain_tile_own(int lod, int x, int y, double* own);
+static void terrain_morph_grid(const double* own, int q, double* zm);
 
 /* `SCENE TERRAIN SSE pixels`: errore a schermo (default 8). Più piccolo = più
  * tile = più dettaglio. */
@@ -1109,9 +1151,7 @@ double gmb_scene_terrain_morphz(double lon, double lat)
     if (terrain_tile_extent(g_terrain.tile[best].lod, g_terrain.tile[best].x,
                             g_terrain.tile[best].y, &w, &e, &n_, &s) != 0) return 0.0;
     double zm[TERRAIN_GRID * TERRAIN_GRID];
-    if (terrain_morph_grid(g_terrain.tile[best].lod, g_terrain.tile[best].x,
-                           g_terrain.tile[best].y, g_terrain.tile[best].morph, zm) != 0)
-        return 0.0;
+    terrain_morph_grid(g_terrain.tile[best].h, g_terrain.tile[best].morph, zm);
     /* Bilineare sulla griglia del tile: la stessa superficie che i suoi triangoli
      * approssimano su ogni cella. */
     double fx = (lon - w) / (e - w) * (double)TERRAIN_GRID_CELLS;
@@ -1202,8 +1242,21 @@ static int terrain_node_cull(const terrain_key_t* k,
         if (px < mn[0]) mn[0] = px; else if (px > mx[0]) mx[0] = px;
         if (pz < mn[2]) mn[2] = pz; else if (pz > mx[2]) mx[2] = pz;
     }
-    mn[1] = (float)(g_terrain.zmin - 1.0);
-    mx[1] = (float)(g_terrain.zmax + 1.0);
+    /* La forchetta verticale è quella del campo dichiarato (`GRID`/`NODE`): è
+     * l'unica stima disponibile PRIMA di decodificare, quindi vale anche con una
+     * sorgente (le quote lette stanno nell'inviluppo che il programma ha
+     * dichiarato). Solo senza campo la forchetta è larga: non c'è niente da cui
+     * stimare, e un tile cullato per sbaglio sarebbe un buco. */
+    if (g_terrain.field == NULL)
+    {
+        mn[1] = -1000.0f;
+        mx[1] = 9000.0f;
+    }
+    else
+    {
+        mn[1] = (float)(g_terrain.zmin - 1.0);
+        mx[1] = (float)(g_terrain.zmax + 1.0);
+    }
 
     const float cx = (mn[0] + mx[0]) * 0.5f;
     const float cy = (mn[1] + mx[1]) * 0.5f;
@@ -1339,7 +1392,7 @@ static void terrain_select_roots(terrain_sel_t* s)
  * riceve l'insieme. Senza campo/ancora è un no-op: non c'è niente da scegliere. */
 int64_t gmb_scene_terrain_update(void)
 {
-    if (g_terrain.field == NULL || !g_terrain.have_origin) return GMB_3D_OK;
+    if (!g_terrain.have_origin) return GMB_3D_OK;
 
     float eye[3], yaw = 0.0f, pitch = 0.0f;
     double fov_deg = 60.0, far_plane = 300.0;
@@ -1387,7 +1440,9 @@ int64_t gmb_scene_terrain_update(void)
     sel.planes = planes;
 
     if (g_terrain.dirty) { g_terrain.nauto = 0; g_terrain.have_prev = 0; }
-    terrain_select_roots(&sel);
+    /* Senza campo (solo SORGENTE + tile pinnati) non c'è dominio su cui
+     * discendere: la selezione automatica resta vuota, i pinnati restano. */
+    if (g_terrain.field != NULL) terrain_select_roots(&sel);
     g_terrain.nauto = sel.n;
     if (sel.n > 0) memcpy(g_terrain.auto_set, sel.keys, sizeof(terrain_key_t) * (size_t)sel.n);
 
@@ -1425,5 +1480,65 @@ int64_t gmb_scene_terrain_update(void)
         g_terrain.have_prev = sel.n > 0;
         g_terrain.dirty = 0;
     }
+    return rc;
+}
+
+/* ── P10.5/P10.6: sorgente, codifica, cache e offline ────────────────────── */
+
+/* Un cambio di sorgente/codifica/cache invalida la coda ricopiabile: i vertici
+ * nello snapshot sono quelli di PRIMA e ricopiarli mostrerebbe il terreno
+ * vecchio. `dirty` obbliga il prossimo UPDATE/RENDER a ricostruire. */
+static void terrain_invalidate_snapshot(void)
+{
+    g_snap.n = 0;
+    g_snap.ntiles = 0;
+    g_terrain.dirty = 1;
+    g_terrain.snap_stale = 1;
+}
+
+/* `SCENE TERRAIN SOURCE kind$, path$`: `mbtiles` (file), `tms`/`xyz` (cartella o
+ * template con `{z}`, `{x}`, `{y}`, `{flipY}`, `{ext}`). */
+int64_t gmb_scene_terrain_source(const char* kind, const char* path)
+{
+    int k = GMB_TERRAIN_SRC_NONE;
+    if (kind != NULL)
+    {
+        if (strcasecmp(kind, "mbtiles") == 0) k = GMB_TERRAIN_SRC_MBTILES;
+        else if (strcasecmp(kind, "tms") == 0) k = GMB_TERRAIN_SRC_TMS;
+        else if (strcasecmp(kind, "xyz") == 0) k = GMB_TERRAIN_SRC_XYZ;
+    }
+    if (k == GMB_TERRAIN_SRC_NONE)
+    {
+        gmb_3d_set_error("SCENE TERRAIN SOURCE: kind mbtiles|tms|xyz");
+        return GMB_3D_E_ARG;
+    }
+    const int64_t rc = gmb_terrain_src_set(k, path);
+    if (rc == GMB_3D_OK) terrain_invalidate_snapshot();
+    return rc;
+}
+
+/* `SCENE TERRAIN ENCODING k [, scale]`: 0 grigio×scale, 1 terrarium,
+ * 2 terrain-rgb (default). La scala vale per il solo grigio. */
+int64_t gmb_scene_terrain_encoding(int64_t k, double scale)
+{
+    const int64_t rc = gmb_terrain_src_encoding(k, scale);
+    if (rc == GMB_3D_OK) terrain_invalidate_snapshot();
+    return rc;
+}
+
+/* `SCENE TERRAIN CACHE dir$ [, MB]`: cartella e budget LRU (0 = spenta, e
+ * svuota: è il modo deterministico con cui un test riparte da zero). */
+int64_t gmb_scene_terrain_cache(const char* dir, double megabytes)
+{
+    const int64_t rc = gmb_terrain_src_cache(dir, megabytes);
+    if (rc == GMB_3D_OK) terrain_invalidate_snapshot();
+    return rc;
+}
+
+/* `SCENE TERRAIN OFFLINE on|off`: la sorgente non si interroga (solo cache). */
+int64_t gmb_scene_terrain_offline(int64_t on)
+{
+    const int64_t rc = gmb_terrain_src_offline(on);
+    if (rc == GMB_3D_OK) terrain_invalidate_snapshot();
     return rc;
 }

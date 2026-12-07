@@ -286,6 +286,11 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "MORPH",       GMB_TOK_SceneTerrainMorph       },
         { "MORPHFACTOR", GMB_TOK_SceneTerrainMorphFactor },
         { "SKIRT",       GMB_TOK_SceneTerrainSkirt       },
+        /* P10.5/P10.6: sorgente (MBTiles/TMS/XYZ), codifica, cache e offline. */
+        { "SOURCE",   GMB_TOK_SceneTerrainSource   },
+        { "ENCODING", GMB_TOK_SceneTerrainEncoding },
+        { "CACHE",    GMB_TOK_SceneTerrainCache    },
+        { "OFFLINE",  GMB_TOK_SceneTerrainOffline  },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

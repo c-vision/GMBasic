@@ -267,7 +267,10 @@ internal sealed partial class PCodeProcessor
             // P10 (579..583, 585..587): terreno georeferenziato e selezione dei tile —
             // un rifiuto resta catturabile.
             || (code >= (ushort)SysCall.SCENE_TERRAIN_RESET && code <= (ushort)SysCall.SCENE_TERRAIN_TILE)
-            || (code >= (ushort)SysCall.SCENE_TERRAIN_SSE && code <= (ushort)SysCall.SCENE_TERRAIN_SKIRT))
+            || (code >= (ushort)SysCall.SCENE_TERRAIN_SSE && code <= (ushort)SysCall.SCENE_TERRAIN_SKIRT)
+            // P10.5/P10.6 (591..594): sorgente, codifica, cache, offline — un rifiuto
+            // (kind sconosciuto, t tra 0 e 1, MB fuori scala) resta catturabile da TRY.
+            || (code >= (ushort)SysCall.SCENE_TERRAIN_SOURCE && code <= (ushort)SysCall.SCENE_TERRAIN_OFFLINE))
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1213,6 +1216,38 @@ internal sealed partial class PCodeProcessor
             {
                 var m = PopNum(task);
                 CommonLib.Scene3DNative.TerrainSkirt(m);
+                break;
+            }
+            // P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline.
+            case SysCall.SCENE_TERRAIN_SOURCE:
+            {
+                var path = PopF(task) as string ?? "";
+                var kind = PopF(task) as string ?? "";
+                CommonLib.Scene3DNative.TerrainSource(kind, path);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_ENCODING:
+            {
+                /* Il secondo argomento è facoltativo: `argCount` dice se c'è. */
+                double scale = 1.0;
+                if (argCount >= 2) scale = PopNum(task);
+                var k = (long)PopNum(task);
+                CommonLib.Scene3DNative.TerrainEncoding(k, scale);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_CACHE:
+            {
+                /* −1 = lascia il budget com'è (o 256 MB al primo uso). */
+                double mb = -1.0;
+                if (argCount >= 2) mb = PopNum(task);
+                var dir = PopF(task) as string ?? "";
+                CommonLib.Scene3DNative.TerrainCache(dir, mb);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_OFFLINE:
+            {
+                var on = PopInt(task);
+                CommonLib.Scene3DNative.TerrainOffline(on);
                 break;
             }
             // VIEW a 4 argomenti: target e fov, con il far del tronco dichiarato.

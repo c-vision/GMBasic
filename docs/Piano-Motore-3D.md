@@ -1580,9 +1580,49 @@ secondo rasterizzatore.
 > Guida utente: `Guide/utente/SCENE-TERRAIN-MORPH-Guida-Utente.md` (sintassi, fattore e
 > quantizzazione, precedenza `off`/forzato/automatico, skirt e conteggi, aggiornamento in place,
 > `SCENE.TERRAINMORPHZ`, MiniTest e sample con i numeri misurati).
-> **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE | OFFLINE`,
-> la lettura `TERRAINZENU` e i contatori della cache in `SCENE.STATS` (lettori e cache,
-> P10.5/P10.6).
+> **Lettori e cache su disco (P10.5/P10.6, consegnato 2026-12-07).**
+> `SCENE TERRAIN SOURCE kind$, path$` con `kind$` = `xyz` (default, `{z}/{x}/{y}.{ext}`,
+> `y` dall'alto), `tms` (`y` dal basso) o `mbtiles` (file SQLite, `tile_row = 2^z − 1 − y`);
+> `path$` è una cartella oppure un template con `{z}`, `{x}`, `{y}`, `{flipY}`, `{ext}`.
+> `SCENE TERRAIN ENCODING k [, scale]` (0 grigio×scale, 1 terrarium, 2 terrain-rgb =
+> default), `SCENE TERRAIN CACHE dir$ [, MB]` (default 256 MB, `MB 0` = **spenta e
+> svuotata**: è il modo deterministico con cui un test riparte da zero) e
+> `SCENE TERRAIN OFFLINE on|off`. Contatori in `SCENE.STATS`: `terrain_hit|miss|bytes`
+> (i `.none` e i miss offline si contano a parte, `notfound`, non esposto).
+> Le quote arrivano ora **per tile**: ognuno porta la propria griglia 33×33 (`h[]` nel tile
+> e nello snapshot), quindi mesh, morph, `TERRAINMORPHZ` e la ricopiatura leggono **una sola
+> copia** — non tre campionamenti. In modalità sorgente si decodifica **in memoria**
+> (`png_decode`, nessun file temporaneo); il formato lo decide `metadata('format')` per
+> MBTiles e l'estensione del percorso per TMS/XYZ.
+> **Cache**: `<dir>/<hash sorgente 8 hex>/g0/<lod>/<x>/<y>.<ext>` + `.k` sidecar
+> (`len crc32 ext encoding istante`) + `.none` (TTL 86400 s); scrittura `tmp.<pid>` +
+> `rename`, CRC32 ricalcolato in lettura (corruzione → si ricade sulla sorgente), potatura
+> LRU ogni 64 scritture e tetto 4096 `.none`. **Regola di scena**: cambiare
+> `SOURCE|ENCODING|CACHE|OFFLINE` invalida la coda ricopiabile (`snap_stale`): ricostruire
+> copiando dallo snapshot rimetterebbe la quota **vecchia** — è il difetto trovato
+> scrivendo il MiniTest (la `miss` restava 0 e la quota ferma al campo).
+> Con una sorgente il **campo non serve**: `TERRAIN TILE` accetta `field == NULL` e la
+> selezione automatica resta vuota (contano i tile pinnati); l'AABB di culling usa la
+> forchetta del campo dichiarato e solo **senza** campo si allarga (−1000…9000). Allargarla
+> sempre era un secondo errore trovato: con `pitch` verso l'alto entrava tutto in frustum
+> (41 tile invece di 1, e i 40 senza fixture coprivano il punto pinnato con quota 0).
+> Un tile assente è **1** (griglia a 0, il terreno buca, nessun errore); un `kind$`
+> sconosciuto, un file MBTiles che non si apre e un `ENCODING` fuori 0..2 sono errori
+> catturabili. `SOURCE` HTTP/`gmb_fetch_curl` **resta fuori** da questo passo (dichiarato:
+> niente rete nei test), `PROFILE`/`HEIGHTFIELD`/`TERRAINZENU` ereditano il rimando.
+> Misurato (MiniTest `3d/scene_terrain_source.bas`, fixture 8×8 grigia 100+10·colonna,
+> nodo 8/16 → bilineare 117,5): `xyz= 117.5`, `tms= 117.5`, `mbt= 117.5` (stesso heightfield
+> dai tre percorsi), `src= 1`, `hit= 1`, `z2= 117.5` (seconda passata dalla cache), tile
+> assente `hole= 0`, `OFFLINE` su sorgente mai vista `off= 0`, `bad= 2|4` (kind ed encoding
+> rifiutati, la scena resta) — **quattro gambe** e `cc == zcc`. Sample `terrain_field.bas`
+> (sezione P10.5/P10.6): `src1= src2= src3= src4= 135`, `cache= 1 / 3`, `off= 0`,
+> `badsrc= 2`, parità 4 gambe.
+> Motore: `gmb_3d_terrain_src.c/.h` (lettori, decodifica, cache CRC/atomica/negativa/LRU,
+> contatori), `gmb_3d_terrain.c` (quote per tile, `snap_stale`, quattro comandi), SQLite di
+> sistema linkato in `gmb_3d`; TokenKind/`SysCall` in coda
+> (`SCENE_TERRAIN_SOURCE|ENCODING|CACHE|OFFLINE = 591..594`) su tutte e quattro le gambe.
+> Guida utente: `Guide/utente/SCENE-TERRAIN-SOURCE-Guida-Utente.md`.
+> **Resta di questo passo**: `PROFILE | HEIGHTFIELD` e la lettura `TERRAINZENU`.
 
 
 | Comando | Argomenti | Semantica |

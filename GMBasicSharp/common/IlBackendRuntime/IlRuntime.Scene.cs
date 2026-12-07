@@ -33,6 +33,14 @@ public static partial class IlRuntime
     public static void SceneTerrainMorph(long on) => CommonLib.Scene3DNative.TerrainMorph(on);
     public static void SceneTerrainMorphFactor(double t) => CommonLib.Scene3DNative.TerrainMorphFactor(t);
     public static void SceneTerrainSkirt(double meters) => CommonLib.Scene3DNative.TerrainSkirt(meters);
+    // P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco (unica implementazione in C).
+    public static void SceneTerrainSource(string kind, string path)
+        => CommonLib.Scene3DNative.TerrainSource(kind, path);
+    public static void SceneTerrainEncoding(long k, double scale)
+        => CommonLib.Scene3DNative.TerrainEncoding(k, scale);
+    public static void SceneTerrainCache(string dir, double megabytes)
+        => CommonLib.Scene3DNative.TerrainCache(dir, megabytes);
+    public static void SceneTerrainOffline(long on) => CommonLib.Scene3DNative.TerrainOffline(on);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

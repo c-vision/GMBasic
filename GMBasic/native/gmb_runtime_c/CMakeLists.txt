@@ -991,6 +991,9 @@ add_library(gmb_3d SHARED
     # P10.4: lo spazio MESH del terreno (morph `dz`/passo, anello delle skirts):
     # formule pure, nessuna geografia, nessuno stato — una copia sola.
     src/gmb_3d_terrain_mesh.c
+    # P10.5/P10.6: lettori MBTiles/TMS/XYZ e cache su disco (blob, CRC, negativa,
+    # LRU): dominio con stato proprio, separato dal dispatcher del terreno.
+    src/gmb_3d_terrain_src.c
     "${GMB_GEO_SUITE}/src/gmbgeo_ellipsoid.c"
     "${GMB_GEO_SUITE}/src/gmbgeo_terrain.c"
     # gmb_3d_io.o (dentro gmb_runtime) usa gm_tex_* e il raster della suite: le stesse
@@ -1198,10 +1201,14 @@ endif()
 find_package(SQLite3)
 if(SQLite3_FOUND)
     target_link_libraries(gmb_runtime_deps INTERFACE SQLite::SQLite3)
+    # P10.5: MBTiles è SQLite in sola lettura. La dylib 3D linka la libreria di
+    # sistema (la stessa del runtime: nessun dlopen, nessuna copia del motore SQL).
+    target_link_libraries(gmb_3d PRIVATE SQLite::SQLite3)
 else()
     find_library(GMB_SQLITE3_LIB sqlite3)
     if(GMB_SQLITE3_LIB)
         target_link_libraries(gmb_runtime_deps INTERFACE ${GMB_SQLITE3_LIB})
+        target_link_libraries(gmb_3d PRIVATE ${GMB_SQLITE3_LIB})
     endif()
 endif()
 

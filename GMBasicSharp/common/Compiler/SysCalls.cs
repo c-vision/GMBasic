@@ -722,6 +722,12 @@ public enum SysCall : ushort
     SCENE_TERRAIN_MORPH = 588,       // (on)                            → gmb_scene_terrain_morph
     SCENE_TERRAIN_MORPHFACTOR = 589, // (t)                             → gmb_scene_terrain_morphfactor
     SCENE_TERRAIN_SKIRT = 590,       // (metri)                         → gmb_scene_terrain_skirt
+    // P10.5/P10.6 (piano §P10.5/P10.6) — lettori MBTiles/TMS/XYZ e cache su disco.
+    // In coda: nessun codice esistente si rinumera. Stessi valori in gmb_syscall_codes.h.
+    SCENE_TERRAIN_SOURCE = 591,   // (kind$, path$)                  → gmb_scene_terrain_source
+    SCENE_TERRAIN_ENCODING = 592, // (k, scale)                      → gmb_scene_terrain_encoding
+    SCENE_TERRAIN_CACHE = 593,    // (dir$, MB)                      → gmb_scene_terrain_cache
+    SCENE_TERRAIN_OFFLINE = 594,  // (on)                            → gmb_scene_terrain_offline
 }
 
 /// <summary>

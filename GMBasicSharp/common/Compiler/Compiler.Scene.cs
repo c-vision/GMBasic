@@ -83,6 +83,11 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainMorph => SysCall.SCENE_TERRAIN_MORPH,
         TokenKind.SceneTerrainMorphFactor => SysCall.SCENE_TERRAIN_MORPHFACTOR,
         TokenKind.SceneTerrainSkirt => SysCall.SCENE_TERRAIN_SKIRT,
+        // P10.5/P10.6 — lettori e cache su disco.
+        TokenKind.SceneTerrainSource => SysCall.SCENE_TERRAIN_SOURCE,
+        TokenKind.SceneTerrainEncoding => SysCall.SCENE_TERRAIN_ENCODING,
+        TokenKind.SceneTerrainCache => SysCall.SCENE_TERRAIN_CACHE,
+        TokenKind.SceneTerrainOffline => SysCall.SCENE_TERRAIN_OFFLINE,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

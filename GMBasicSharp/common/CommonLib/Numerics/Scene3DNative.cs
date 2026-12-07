@@ -647,6 +647,30 @@ public static class Scene3DNative
     private static extern long TerrainSkirtRaw(double meters);
     public static long TerrainSkirt(double meters) { var rc = TerrainSkirtRaw(meters); Check(rc); return rc; }
 
+    // P10.5/P10.6 — sorgenti MBTiles/TMS/XYZ e cache su disco. Il lettore, la decodifica
+    // e la cache stanno nel runtime C (una sola implementazione per le quattro gambe):
+    // qui c'è solo l'ABI della facciata `gmb_scene_terrain_*`.
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_source", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainSourceRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string kind,
+                                               [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+    public static long TerrainSource(string kind, string path)
+    { var rc = TerrainSourceRaw(kind, path); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_encoding", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainEncodingRaw(long k, double scale);
+    public static long TerrainEncoding(long k, double scale)
+    { var rc = TerrainEncodingRaw(k, scale); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_cache", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainCacheRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string dir,
+                                               double megabytes);
+    public static long TerrainCache(string dir, double megabytes)
+    { var rc = TerrainCacheRaw(dir, megabytes); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_offline", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainOfflineRaw(long on);
+    public static long TerrainOffline(long on) { var rc = TerrainOfflineRaw(on); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

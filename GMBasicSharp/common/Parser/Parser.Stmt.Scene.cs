@@ -166,6 +166,17 @@ public sealed partial class Parser
                 "SCENE TERRAIN MORPHFACTOR t")),
             TokenKind.SceneTerrainSkirt => SceneCmd(command, SceneArgs(parser, 1, 1,
                 "SCENE TERRAIN SKIRT metri")),
+            // P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: due stringhe per
+            // SOURCE (kind e percorso), una misura con secondo argomento facoltativo per
+            // ENCODING (scala) e CACHE (megabyte), un flag per OFFLINE.
+            TokenKind.SceneTerrainSource => SceneCmd(command, SceneArgs(parser, 2, 2,
+                "SCENE TERRAIN SOURCE kind$, path$")),
+            TokenKind.SceneTerrainEncoding => SceneCmd(command, SceneArgs(parser, 1, 2,
+                "SCENE TERRAIN ENCODING k [, scale]")),
+            TokenKind.SceneTerrainCache => SceneCmd(command, SceneArgs(parser, 1, 2,
+                "SCENE TERRAIN CACHE dir$ [, MB]")),
+            TokenKind.SceneTerrainOffline => SceneCmd(command, SceneFlagArg(parser,
+                "SCENE TERRAIN OFFLINE on|off")),
             // P5 — superficie interattiva (specifica §3.3).
             TokenKind.SceneZone => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag]", 7, 8)),
@@ -286,6 +297,10 @@ public sealed partial class Parser
         "MORPH" => TokenKind.SceneTerrainMorph,
         "MORPHFACTOR" => TokenKind.SceneTerrainMorphFactor,
         "SKIRT" => TokenKind.SceneTerrainSkirt,
+        "SOURCE" => TokenKind.SceneTerrainSource,
+        "ENCODING" => TokenKind.SceneTerrainEncoding,
+        "CACHE" => TokenKind.SceneTerrainCache,
+        "OFFLINE" => TokenKind.SceneTerrainOffline,
         _ => TokenKind.Unknown
     };
 

@@ -6211,6 +6211,51 @@ static void vm_sys_scene_terrain_skirt(gmb_vm_t* vm, gmb_task_t* task, int code,
     vm_pop_args_ordered(task, a, n);
     if (n >= 1) (void)gmb_scene_terrain_skirt(vm_world_num(&a[0]));
 }
+/* P10.5/P10.6 — sorgente MBTiles/TMS/XYZ, codifica, cache e offline. Le stringhe
+ * arrivano come gmb_obj_string_t (stessa estrazione di SCENE LOAD). */
+static const char* vm_scene_str(const gmb_stack_entry_t* e) {
+    return (e->type == 2 && e->ref && e->ref->kind == GMB_OBJ_STRING)
+        ? ((gmb_obj_string_t*)e->ref)->data : NULL;
+}
+static void vm_sys_scene_terrain_source(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    if (n < 2) return;
+    vm_pop_args_ordered(task, a, n);
+    const char* kind = vm_scene_str(&a[0]);
+    const char* path = vm_scene_str(&a[1]);
+    if (kind != NULL && path != NULL) (void)gmb_scene_terrain_source(kind, path);
+    gmb_obj_release(a[0].ref);
+    gmb_obj_release(a[1].ref);
+}
+static void vm_sys_scene_terrain_encoding(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1)
+        (void)gmb_scene_terrain_encoding((int64_t)vm_world_num(&a[0]),
+                                          n >= 2 ? vm_world_num(&a[1]) : 1.0);
+}
+static void vm_sys_scene_terrain_cache(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    if (n < 1) return;
+    vm_pop_args_ordered(task, a, n);
+    const char* dir = vm_scene_str(&a[0]);
+    if (dir != NULL)
+        (void)gmb_scene_terrain_cache(dir, n >= 2 ? vm_world_num(&a[1]) : -1.0);
+    gmb_obj_release(a[0].ref);
+}
+static void vm_sys_scene_terrain_offline(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_terrain_offline((int64_t)vm_world_num(&a[0]));
+}
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
  * normali). Lo stato e il disegno vivono nel modulo 3D. */
 static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8482,6 +8527,11 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_MORPH, vm_sys_scene_terrain_morph },
     { GMB_SC_SCENE_TERRAIN_MORPHFACTOR, vm_sys_scene_terrain_morphfactor },
     { GMB_SC_SCENE_TERRAIN_SKIRT, vm_sys_scene_terrain_skirt },
+    /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline. */
+    { GMB_SC_SCENE_TERRAIN_SOURCE, vm_sys_scene_terrain_source },
+    { GMB_SC_SCENE_TERRAIN_ENCODING, vm_sys_scene_terrain_encoding },
+    { GMB_SC_SCENE_TERRAIN_CACHE, vm_sys_scene_terrain_cache },
+    { GMB_SC_SCENE_TERRAIN_OFFLINE, vm_sys_scene_terrain_offline },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -8963,7 +9013,10 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P10 (579..583) e P10.3 (585..587): terreno georeferenziato
                                  * e selezione dei tile, in coda. */
                                 || (code >= GMB_SC_SCENE_TERRAIN_RESET && code <= GMB_SC_SCENE_TERRAIN_TILE)
-                                || (code >= GMB_SC_SCENE_TERRAIN_SSE && code <= GMB_SC_SCENE_TERRAIN_SKIRT);
+                                || (code >= GMB_SC_SCENE_TERRAIN_SSE && code <= GMB_SC_SCENE_TERRAIN_SKIRT)
+                                /* P10.5/P10.6 (591..594): sorgente, codifica, cache, offline —
+                                 * anche qui il rifiuto deve diventare un errore BASIC. */
+                                || (code >= GMB_SC_SCENE_TERRAIN_SOURCE && code <= GMB_SC_SCENE_TERRAIN_OFFLINE);
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

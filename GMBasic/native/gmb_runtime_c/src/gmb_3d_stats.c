@@ -29,6 +29,7 @@
  * presenti (il tempo di un frame si misura fuori, piano §0septies).
  */
 #include "gmb_3d_internal.h"
+#include "gmb_3d_terrain_src.h"
 
 #include <ctype.h>
 
@@ -78,8 +79,12 @@ double gmb_scene_stats(const char* name)
     if (stats_key_is(name, "renders"))     return (double)g_renders_frame;
     if (stats_key_is(name, "renders_max")) return (double)g_renders_max;
     /* P10.3 — terreno: alias delle letture che esistono già (nessun secondo
-     * conteggio). I contatori della cache arrivano con P10.5/P10.6. */
+     * conteggio). P10.6 — i contatori della cache: hit di disco, letture della
+     * sorgente e byte in cache (i `.none` costano zero byte, dal piano). */
     if (stats_key_is(name, "terrain_tiles")) return (double)gmb_scene_terrain_tiles();
     if (stats_key_is(name, "terrain_tris"))  return (double)gmb_scene_terrain_tris();
+    if (stats_key_is(name, "terrain_hit"))   return gmb_terrain_src_stat("hit");
+    if (stats_key_is(name, "terrain_miss"))  return gmb_terrain_src_stat("miss");
+    if (stats_key_is(name, "terrain_bytes")) return gmb_terrain_src_stat("bytes");
     return -1.0;
 }

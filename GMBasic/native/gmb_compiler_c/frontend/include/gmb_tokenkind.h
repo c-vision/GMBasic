@@ -2888,6 +2888,11 @@ typedef enum gmb_tokenkind {
     GMB_TOK_SceneTerrainMorph,
     GMB_TOK_SceneTerrainMorphFactor,
     GMB_TOK_SceneTerrainSkirt,
+    /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline. */
+    GMB_TOK_SceneTerrainSource,
+    GMB_TOK_SceneTerrainEncoding,
+    GMB_TOK_SceneTerrainCache,
+    GMB_TOK_SceneTerrainOffline,
 } gmb_tokenkind_t;
   
   #define GMB_TOK_COUNT 2824

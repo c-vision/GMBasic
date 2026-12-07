@@ -530,6 +530,61 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_terrain_skirt", a, 1, s->line);
         return;
     }
+    /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline. Le due
+     * stringhe di SOURCE e la cartella di CACHE passano da `emit_str_operand`
+     * (gmb_string_t → `.data`), come SCENE LOAD. */
+    if (tk == GMB_TOK_SceneTerrainSource)
+    {
+        if (n != 2) { c99_fail(c, s->line, "SCENE TERRAIN SOURCE kind$, path$"); return; }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_source((");
+        emit_str_operand(c, a[0]);
+        sb_put(&c->out, ").data, (");
+        emit_str_operand(c, a[1]);
+        sb_printf(&c->out, ").data), %d);\n", s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainEncoding)
+    {
+        /* 0 grigio×scale, 1 terrarium, 2 terrain-rgb; la scala (default 1) vale
+         * per il solo grigio. */
+        if (n != 1 && n != 2)
+        {
+            c99_fail(c, s->line, "SCENE TERRAIN ENCODING k [, scale]");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_encoding(");
+        emit_expr(c, a[0]);
+        if (n == 2) { sb_put(&c->out, ", "); emit_expr(c, a[1]); }
+        else sb_put(&c->out, ", 1.0");
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainCache)
+    {
+        /* Cartella e budget in MB (default: −1 = budget invariato, 256 al primo
+         * uso). `MB 0` spegne la cache e la svuota. */
+        if (n != 1 && n != 2)
+        {
+            c99_fail(c, s->line, "SCENE TERRAIN CACHE dir$ [, MB]");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_cache((");
+        emit_str_operand(c, a[0]);
+        if (n == 2) { sb_put(&c->out, ").data, "); emit_expr(c, a[1]); }
+        else sb_put(&c->out, ").data, -1.0");
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainOffline)
+    {
+        /* Flag ON/OFF (il parser C lo ha già ridotto a 1/0). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN OFFLINE on|off"); return; }
+        wscene(c, "gmb_scene_terrain_offline", a, 1, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneLight)
     {
         if (n != 4) { c99_fail(c, s->line, "SCENE LIGHT dx, dy, dz, livello"); return; }
