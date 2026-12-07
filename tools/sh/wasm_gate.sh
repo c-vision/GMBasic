@@ -10,7 +10,7 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       111 campioni fissi (`wasm_gate_samples.txt`: 110 MiniTest + 1 sample GPM)
+#   wasm       112 campioni fissi (`wasm_gate_samples.txt`: 111 MiniTest + 1 sample GPM)
 #              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
 #              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
 #              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
@@ -32,8 +32,13 @@
 #              richiamava `gmb_gfx_draw_cell` il cerchio si chiudeva e OGNI scritta a schermo
 #              acceso moriva di stack overflow (misurato: rc=1 pre-fix, rc=0 post-fix, con
 #              `DRAW TEXT` come trigger pulito su tutte e quattro le gambe). 111 campioni.
+#              Dal 2026-12-07 entra `audio/sound_wav_selfmade`: la fase 2 del WAV (decoder
+#              PCM + mixer software) aveva un MiniTest che legge una fixture con percorso
+#              relativo al repo, irraggiungibile su wasm. Questo se lo scrive da solo in
+#              `/tmp` (marcatore `WASM PREOPEN: /tmp=/tmp`), quindi copre la stessa
+#              superficie audio su tutte le gambe, wasm compreso. 112 campioni.
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 111 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 112 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO

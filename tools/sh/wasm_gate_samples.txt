@@ -3,6 +3,7 @@ shared/minitests/arrays/aadd.bas
 shared/minitests/arrays/aeval.bas
 shared/minitests/arrays/ains.bas
 shared/minitests/arrays/amap_typed.bas
+shared/minitests/audio/sound_wav_selfmade.bas
 shared/minitests/bits/bitclear.bas
 shared/minitests/bits/bitcount.bas
 shared/minitests/bits/bitdeinterleave.bas
