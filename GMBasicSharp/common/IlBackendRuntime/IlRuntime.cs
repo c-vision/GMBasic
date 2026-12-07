@@ -5738,9 +5738,9 @@ public static partial class IlRuntime
     /// (GO/SKIP/SEEK) — stessa logica di PCodeProcessor.SyncChildRelations. Prima l'IL non
     /// sincronizzava mai il figlio: dopo SET RELATION, ISAM.FOUND(figlio) restava false
     /// ("Nessun ordine trovato", divergenza IL vs PCode/VM-C).</summary>
-    private static void SyncChildRelationsFor(Basic.Databases.Rdd.IDatabaseDriver? moved)
+    private static void SyncChildRelationsFor(Basic.Databases.Rdd.IDatabaseDriver? moved, int depth = 0)
     {
-        if (moved == null) return;
+        if (moved == null || depth >= 8) return;
         var session = Current.SqlDataSession;
         if (session == null) return;
         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
@@ -5749,6 +5749,8 @@ public static partial class IlRuntime
             if (child != null && child.HasActiveRelation && ReferenceEquals(child.ParentRelationDriver, moved))
             {
                 try { child.SyncRelation(); } catch { }
+                /* CATENA: il figlio riposizionato puo' avere a sua volta dei figli. */
+                SyncChildRelationsFor(child, depth + 1);
             }
         }
     }

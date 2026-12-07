@@ -1,6 +1,7 @@
 /* FILE: gmb_dbf_index.c — ABI index_on/set_order/seek/reindex → DbfEngine */
 #include "gmb_db_internal.h"
 #include "gmb_db_port.h"
+#include "gmb_db.h"
 
 static int field_index(gmb_dbf_t* d, const char* name)
 {
@@ -234,7 +235,18 @@ int gmb_db_dbf_set_order_by_name(int64_t h, const char* name)
     return GMB_DB_NOTFOUND;
 }
 
+static int dbf_seek_raw(int64_t h, const char* key);
+
+/* SEEK pubblico: dopo il posizionamento propaga le RELAZIONI (padre -> figli -> nipoti),
+ * come GO/SKIP. Prima un SEEK sul padre non riposizionava i figli. */
 int gmb_db_dbf_seek(int64_t h, const char* key)
+{
+    int rc = dbf_seek_raw(h, key);
+    if (rc == GMB_DB_OK) (void)gmb_db_dbf_sync_relations(h);
+    return rc;
+}
+
+static int dbf_seek_raw(int64_t h, const char* key)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     DbfEngine* e;

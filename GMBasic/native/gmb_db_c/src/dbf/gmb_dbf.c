@@ -1147,9 +1147,15 @@ static int dbf_rel_eval_get(void* ctx, const char* fieldName, gmb_val_t* out)
     return 0;
 }
 
+/* Profondita' della sincronizzazione a CATENA (padre -> figlio -> nipote). Un ciclo nelle
+ * relazioni (A->B->A) non deve ricorrere all'infinito. */
+static int s_rel_sync_depth = 0;
+
 int gmb_db_dbf_sync_relations(int64_t parent)
 {
     int i, rc = GMB_DB_OK;
+    if (s_rel_sync_depth >= 8) return GMB_DB_OK;
+    s_rel_sync_depth++;
     for (i = 0; i < g_dbf_relations_n; i++) {
         if (g_dbf_relations[i].parent == parent) {
             gmb_handle_t* ph = gmb_db_get(parent, GMB_H_DBF);
@@ -1193,6 +1199,7 @@ int gmb_db_dbf_sync_relations(int64_t parent)
             free(keytext);
         }
     }
+    s_rel_sync_depth--;
     return rc;
 }
 

@@ -44,15 +44,17 @@ public sealed partial class DatabaseService
         return null;
     }
 
-    private void SyncChildRelations(IDatabaseDriver? moved)
+    private void SyncChildRelations(IDatabaseDriver? moved, int depth = 0)
     {
-        if (moved == null) return;
+        if (moved == null || depth >= 8) return;
         for (var a = 1; a <= DataSession.MaxWorkareas; a++)
         {
             var child = _session.GetWorkArea(a)?.Driver;
             if (child != null && child.HasActiveRelation && ReferenceEquals(child.ParentRelationDriver, moved))
             {
                 try { child.SyncRelation(); } catch { }
+                /* CATENA: il figlio riposizionato puo' avere a sua volta dei figli. */
+                SyncChildRelations(child, depth + 1);
             }
         }
     }

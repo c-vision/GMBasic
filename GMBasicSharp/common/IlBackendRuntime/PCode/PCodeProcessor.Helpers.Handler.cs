@@ -886,9 +886,9 @@ internal sealed partial class PCodeProcessor
     /// work area (max 255, economica): non esiste un indice "figli di X" già pronto, e SET
     /// RELATION è un'operazione rara rispetto a GO/SKIP.
     /// </summary>
-    private void SyncChildRelations(Basic.Databases.Rdd.IDatabaseDriver? movedDriver)
+    private void SyncChildRelations(Basic.Databases.Rdd.IDatabaseDriver? movedDriver, int depth = 0)
     {
-        if (movedDriver == null) return;
+        if (movedDriver == null || depth >= 8) return;
         if (movedDriver is Basic.Databases.Rdd.IsamDriver movedIsam) movedIsam.SyncCursorState();
         if (movedDriver is Basic.Databases.Rdd.DbfDriver movedDbf) movedDbf.SyncCursorState();
         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
@@ -897,6 +897,8 @@ internal sealed partial class PCodeProcessor
             if (childDriver != null && childDriver.HasActiveRelation && ReferenceEquals(childDriver.ParentRelationDriver, movedDriver))
             {
                 try { childDriver.SyncRelation(); } catch { }
+                /* CATENA: il figlio appena riposizionato puo' avere a sua volta dei figli. */
+                SyncChildRelations(childDriver, depth + 1);
             }
         }
     }
