@@ -581,8 +581,13 @@ public sealed partial class Compiler
         
         // FileName (indice)
         VisitExpression(stmt.FileName);
-        
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_INDEX_ON); EmitByte((byte)3); // 3 argomenti
+
+        // TAG (indice compound): 4° argomento, NIL se assente. Il handler P-Code (e quello
+        // VM/C) lo legge come ultimo push; i chunk a 3 argomenti restano validi.
+        if (stmt.TagName is not null) VisitExpression(stmt.TagName);
+        else EmitByte((byte)OpCode.OP_PUSH_NIL);
+
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_INDEX_ON); EmitByte((byte)4); // 4 argomenti
     }
 
     /// <summary>

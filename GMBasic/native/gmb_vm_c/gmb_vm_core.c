@@ -1786,8 +1786,14 @@ static int vm_expr_dbf_record_get(const char* name, gmb_val_t* out)
          * numerica. Prima una DOUBLE: perdeva i decimali nella resa ("100"). Il campo Y (Currency,
          * 8 byte) cadeva sul ramo STRINGA → VALTYPE/TYPENAME "C"/"STRING", STR$ 0, confronti
          * non numerici (mentre IL/PCode lo leggevano come currency). */
-        if (t == 'N' || t == 'F' || t == 'Y') {
+        if (t == 'N' || t == 'F' || t == 'Y' || t == 'B') {
             *out = gmb_make_val_currency(strtod(dyn, NULL), vm_dbf_scale(dyn));
+            free(dyn);
+            return 0;
+        }
+        /* VFP Integer (I) e AutoIncrement (+): long, come IL/PCode e il ramo C99. */
+        if (t == 'I' || t == '+') {
+            *out = gmb_make_val_int((gmb_int_t)strtoll(dyn, NULL, 10));
             free(dyn);
             return 0;
         }

@@ -400,6 +400,9 @@ int DbfFile_CloneStructureEx(DbfFile* self, const char* newFilePath, int copyMem
 int DbfFile_Zap(DbfFile* self);
 int DbfFile_CreateNew(const char* filePath, const char* encodingWebName,
                       const DbfField* fields, int fieldCount);
+/* Versione + flag dei campi espliciti (JOIN con memo/V-Q/autoinc). */
+int DbfFile_CreateNewEx(const char* filePath, const char* encodingWebName, uint8_t version,
+                        const DbfField* fields, int fieldCount);
 const DbfHeader* DbfFile_get_Header(const DbfFile* self);
 const DbfField* DbfFile_get_Fields(const DbfFile* self, int* count);
 const char* DbfFile_get_FilePath(const DbfFile* self);
@@ -1133,6 +1136,12 @@ int DbfEngine_SetFieldNull(DbfEngine* self, int fieldIndex, int isNull);
 int DbfEngine_FieldIsNull(DbfEngine* self, int fieldIndex, int* isNull);
 int DbfEngine_GetFieldText(DbfEngine* self, int fieldIndex, char* out, int cap);
 int DbfEngine_GetFieldTextByName(DbfEngine* self, const char* fieldName, char* out, int cap);
+/* Testo COMPLETO del campo (malloc, free): i memo non vengono troncati (JOIN). */
+char* DbfEngine_GetFieldTextAlloc(DbfEngine* self, int fieldIndex);
+/* Scrive un valore in un payload di DESTINAZIONE gestendo V/Q (varlength), NULL e memo
+ * (nuovo blocco memo). Usato dal JOIN per comporre la riga di output. */
+int DbfEngine_WriteFieldValue(DbfEngine* self, uint8_t* payload, int payloadLen,
+                              int fieldIndex, const char* value, int isNull);
 int DbfEngine_BeginTransaction(DbfEngine* self);
 int DbfEngine_Commit(DbfEngine* self);
 int DbfEngine_Rollback(DbfEngine* self);

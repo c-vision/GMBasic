@@ -157,6 +157,7 @@ public class NullDatabaseService : IDatabaseService
     public void DbfCloseAll() { }
     public void DbfReindex(long handle, long unused) { }
     public void DbfIndexOn(long handle, string keyExpr, string file, int unique) { }
+    public void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag) { }
     public bool DbfValidate(long handle) => true;
     public void DbfList(long handle, string fieldsCsv, string destination, bool toPrint) { }
     public void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition) { }
@@ -164,13 +165,13 @@ public class NullDatabaseService : IDatabaseService
     public void DbfAggregate(long handle, string keyField, string destPath, string aggregations) { }
     public void DbfCreateView(string viewName) { }
     public void DbfDropView(string viewName) { }
-    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending) { }
-    public void DbfTotalOn(long handle, string destPath, Basic.Expr keyExpr, Basic.Expr[] sumFieldExprs, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator) { }
-    public void DbfCopyTo(long handle, string destPath, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator) { }
-    public void DbfAppendFrom(long handle, string sourcePath, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator) { }
+    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition) { }
+    public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition) { }
+    public void DbfCopyTo(long handle, string destPath, string? condition) { }
+    public void DbfAppendFrom(long handle, string sourcePath, string? condition) { }
     public void DbfCopyStructure(long handle, string destPath) { }
     public void DbfSetRelation(long handle, long parentHandle, string keyExpression) { }
-    public void DbfJoin(long handle, long secondaryHandle, string destPath, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator) { }
+    public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition) { }
     public void DbfUpdate(long handle, string keyField, string[] fieldNames, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, object?>[] valueEvaluators) { }
     public void DbfUpdateOn(long destHandle, long srcHandle, string srcAlias, string keyField, string[] fieldNames,
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>,

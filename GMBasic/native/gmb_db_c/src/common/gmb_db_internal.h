@@ -16,7 +16,9 @@
 #endif
 
 #define GMB_DB_MAX_HANDLES 64
-#define GMB_DB_MAX_FIELDS  64
+/* Massimo numero di campi VISIBILI di una tabella DBF (formato: 255). Prima 64: un JOIN
+ * di due tabelle da 40 campi (80 campi) veniva rifiutato dall'ABI anche col motore capace. */
+#define GMB_DB_MAX_FIELDS  256
 #define GMB_DB_MAX_INDEXES 4
 #define GMB_DB_ERRCAP      256
 

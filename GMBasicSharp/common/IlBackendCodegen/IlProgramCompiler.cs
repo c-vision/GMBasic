@@ -1381,9 +1381,9 @@ public sealed partial class IlProgramCompiler
              }
              case DbfIndexOnStmt dind:
              {
-                 // INDEX ON <key> TO <file>: crea un indice NTX/NDX. Il motore (DbfEngine)
-                 // re-imposta il testo della chiave sul proprio Evaluator per RI-valutarla a
-                 // ogni Seek contro il record trovato (stesso motivo di SET RELATION/SET
+                 // INDEX ON <key> TO <file>: crea un indice NTX/NDX. Al motore C serve il TESTO
+                 // dell'espressione BASIC (es. "CID" o "Citta + Nome"), non il suo VALORE:
+                 // ricalcola le chiavi a ogni insert/seek (stesso motivo di SET RELATION/SET
                  // FILTER/JOIN FOR, vedi ExprPlain.cs) — serve il NOME campo ("CID"), non il
                  // suo VALORE. `EmitStringArg` valutava l'espressione a runtime: con un campo
                  // nudo late-bound (Clipper) questo significava eseguire una lettura DBF nel
@@ -1398,7 +1398,10 @@ public sealed partial class IlProgramCompiler
                  EmitStringArg(dind.FileName);
                  _il.Emit(OpCodes.Ldc_I4, 0);
                  _il.Emit(OpCodes.Ldnull);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfIndexOn), typeof(string), typeof(string), typeof(int), typeof(string)));
+                 // `INDEX ... TAG "nome" OF "<file>"`: quinto argomento (null se assente).
+                 if (dind.TagName is not null) EmitStringArg(dind.TagName);
+                 else _il.Emit(OpCodes.Ldnull);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfIndexOn), typeof(string), typeof(string), typeof(int), typeof(string), typeof(string)));
                  break;
              }
               case DbfCopyStructureStmt dcs:

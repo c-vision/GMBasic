@@ -4893,6 +4893,57 @@ int DbfEngine_GetFieldTextByName(DbfEngine* self, const char* fieldName, char* o
     return DbfEngine_GetFieldText(self, idx, out, cap);
 }
 
+/* Testo COMPLETO del campo (malloc): per i memo cresce finche' il valore non entra.
+ * Il chiamante libera con free. */
+char* DbfEngine_GetFieldTextAlloc(DbfEngine* self, int fieldIndex)
+{
+    int cap = 4096;
+    if (!self) return NULL;
+    for (;;) {
+        char* b = (char*)malloc((size_t)cap);
+        if (!b) return NULL;
+        b[0] = 0;
+        if (DbfEngine_GetFieldText(self, fieldIndex, b, cap) != GMB_DB_OK) {
+            free(b);
+            return NULL;
+        }
+        if ((int)strlen(b) < cap - 1) return b;
+        free(b);
+        if (cap >= 64 * 1024 * 1024) return NULL;
+        cap *= 2;
+    }
+}
+
+/* Scrittura di un campo in un payload di DESTINAZIONE: V/Q con byte di lunghezza,
+ * NULL con bit, memo con un NUOVO blocco nel memo della destinazione. */
+int DbfEngine_WriteFieldValue(DbfEngine* self, uint8_t* payload, int payloadLen,
+                              int fieldIndex, const char* value, int isNull)
+{
+    int n = 0, off;
+    const DbfField* f;
+    if (!self || !payload || fieldIndex < 0) return GMB_DB_ARG;
+    f = DbfFile_get_Fields(self->dbfFile, &n);
+    if (!f || fieldIndex >= n) return GMB_DB_ARG;
+    off = eng_field_offset(f, n, fieldIndex);
+    if (off + (int)f[fieldIndex].Length > payloadLen) return GMB_DB_ARG;
+    if (isNull && (f[fieldIndex].Flags & DBF_FIELD_FLAG_NULLABLE)) {
+        DbfFieldWriter_WriteBlank(payload + off, f[fieldIndex].Length, &f[fieldIndex], self->memoFile);
+        eng_payload_set_null(f, n, payload, payloadLen, fieldIndex, 1);
+        if ((f[fieldIndex].Type == 'V' || f[fieldIndex].Type == 'Q') && f[fieldIndex].Length > 0) {
+            payload[off + f[fieldIndex].Length - 1] = 0;
+            eng_payload_set_bit(f, n, payload, payloadLen,
+                                eng_varlen_bit_for(f, n, fieldIndex), 1);
+        }
+    } else if (f[fieldIndex].Type == 'V' || f[fieldIndex].Type == 'Q') {
+        eng_write_varlen(f, n, payload, payloadLen, fieldIndex, value);
+        eng_payload_set_null(f, n, payload, payloadLen, fieldIndex, 0);
+    } else {
+        DbfFieldWriter_Write(payload + off, f[fieldIndex].Length, &f[fieldIndex], value, self->memoFile);
+        eng_payload_set_null(f, n, payload, payloadLen, fieldIndex, 0);
+    }
+    return GMB_DB_OK;
+}
+
 int DbfEngine_AppendBlankRecord(DbfEngine* self)
 {
     int nFields = 0, payloadLen, off = 0, i;
@@ -5665,20 +5716,34 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
     const DbfField* srcF;
     int withMemo, payloadLen = 0;
     uint8_t* payload = NULL;
+    /* Schemi NON identici: i campi si accoppiano per NOME (come APPEND FROM xBase), i
+     * campi comuni si copiano, quelli assenti restano vuoti. Con schemi identici resta la
+     * copia RAW (piu' veloce e preserva l'ID autoincrement, semantica storica). */
+    int byName = 0;
+    int map[256];
     if (!self || !sourceFilePath) return GMB_DB_ARG;
     src = DbfEngine_New(sourceFilePath, NULL, 0, 0, LockingStrategy_IntraProcess);
     if (!src) return GMB_DB_ERR;
     dstF = DbfFile_get_Fields(self->dbfFile, &nfDst);
     srcF = DbfFile_get_Fields(src->dbfFile, &nfSrc);
-    if (!eng_schema_matches(dstF, nfDst, srcF, nfSrc)) {
-        DbfEngine_Dispose(src);
-        return GMB_DB_ERR;
-    }
+    byName = !eng_schema_matches(dstF, nfDst, srcF, nfSrc);
     withMemo = eng_has_memo_fields(dstF, nfDst) || eng_has_memo_fields(srcF, nfSrc);
-    if (withMemo) {
+    if (withMemo || byName) {
         payloadLen = (int)DbfFile_get_Header(self->dbfFile)->RecordLength - 1;
         payload = (uint8_t*)malloc((size_t)payloadLen);
         if (!payload) { DbfEngine_Dispose(src); return GMB_DB_ERR; }
+    }
+    if (byName) {
+        int i, j;
+        if (nfDst > 255) { free(payload); DbfEngine_Dispose(src); return GMB_DB_ARG; }
+        for (i = 0; i < nfDst; i++) {
+            map[i] = -1;
+            if (eng_is_system_field(&dstF[i])) continue;
+            for (j = 0; j < nfSrc; j++) {
+                if (eng_is_system_field(&srcF[j])) continue;
+                if (gmb_strcasecmp(dstF[i].Name, srcF[j].Name) == 0) { map[i] = j; break; }
+            }
+        }
     }
     /* APPEND FROM ... FOR <cond>: il filtro va applicato al file SORGENTE
      * (l'engine apre una propria istanza di `src`), non alla destinazione. */
@@ -5694,7 +5759,27 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
         }
         if (DbfEngine_EvaluateFilter(src) && !isDeleted) {
             int rc;
-            if (!withMemo) {
+            if (byName) {
+                /* Campo di DESTINAZIONE per campo: si legge il testo della sorgente per
+                 * NOME (memo compresi, V/Q con la lunghezza effettiva, NULL sul bit) e lo
+                 * si scrive col tipo della destinazione; autoincrement generato dal motore. */
+                int i;
+                memset(payload, 0, (size_t)payloadLen);
+                for (i = 0; i < nfDst; i++) {
+                    int si = map[i], isNull = 0;
+                    char* txt;
+                    if (eng_is_system_field(&dstF[i])) continue;
+                    if (si < 0) {
+                        DbfEngine_WriteFieldValue(self, payload, payloadLen, i, "", 0);
+                        continue;
+                    }
+                    if (DbfEngine_FieldIsNull(src, si, &isNull) != GMB_DB_OK) isNull = 0;
+                    txt = DbfEngine_GetFieldTextAlloc(src, si);
+                    DbfEngine_WriteFieldValue(self, payload, payloadLen, i, txt ? txt : "", isNull);
+                    free(txt);
+                }
+                rc = eng_append_record_internal(self, payload, payloadLen, 1);
+            } else if (!withMemo) {
                 /* Nessun memo: copia RAW identica (conserva anche l'ID autoincrement). */
                 rc = eng_append_record_internal(self, raw, rawLen, 0);
             } else {
@@ -6244,7 +6329,6 @@ static int dbf_join_get(void* ctx, const char* fieldName, gmb_val_t* out)
     DbfEngine* e;
     int nFields = 0, idx;
     const DbfField* fields;
-    char text[256];
     /* Riferimento qualificato Alias.Campo (es. O.IDCLI = C.ID con ID in entrambe):
      * l'alias seleziona il lato, il resto è il campo bare. Senza punto, o con alias
      * sconosciuto: legacy A-poi-B (src-wins, parità C# MergeFieldContext bare). */
@@ -6273,12 +6357,24 @@ static int dbf_join_get(void* ctx, const char* fieldName, gmb_val_t* out)
         idx = fields ? eng_find_field(fields, nFields, bare) : -1;
     }
     if (!e || idx < 0) return 0;
-    if (DbfEngine_GetFieldText(e, idx, text, (int)sizeof(text)) != GMB_DB_OK) return 0;
-    { char* t1 = text + strlen(text); while (t1 > text && (t1[-1] == ' ' || t1[-1] == '\t')) *--t1 = 0; }
-    if (fields[idx].Type == DbfFieldType_Character || fields[idx].Type == DbfFieldType_Memo)
-        *out = gmb_make_val_string(text);
-    else
-        *out = gmb_make_val_double(atof(text));
+    {
+        int isNull = 0;
+        char* text;
+        if (DbfEngine_FieldIsNull(e, idx, &isNull) == GMB_DB_OK && isNull) {
+            *out = gmb_val_nil();
+            return 0;
+        }
+        text = DbfEngine_GetFieldTextAlloc(e, idx);
+        if (!text) return 0;
+        { char* t1 = text + strlen(text); while (t1 > text && (t1[-1] == ' ' || t1[-1] == '\t')) *--t1 = 0; }
+        if (fields[idx].Type == DbfFieldType_Character || fields[idx].Type == DbfFieldType_Memo
+            || fields[idx].Type == DbfFieldType_Varchar || fields[idx].Type == DbfFieldType_Varbinary
+            || fields[idx].Type == DbfFieldType_Blob)
+            *out = gmb_make_val_string(text);
+        else
+            *out = gmb_make_val_double(atof(text));
+        free(text);
+    }
     return 0;
 }
 
@@ -6297,46 +6393,128 @@ static void dbf_join_unique_name(const char* base, char* out, int cap,
     }
 }
 
+static int eng_is_fpt_version(uint8_t v)
+{
+    return v == 0x30 || v == 0x31 || v == 0x32 || v == 0x42 || v == 0xF5;
+}
+
+/* Versione della tabella di OUTPUT del JOIN: FPT se serve un memo binario o una sorgente
+ * e' FPT (V/Q inclusi: 0x42); altrimenti la versione DBT della sorgente memo. */
+static uint8_t eng_join_version(const DbfField* merged, int nMerged,
+                                uint8_t va, uint8_t vb, int ma, int mb)
+{
+    int i, hasBinary = 0, hasVQ = 0, hasFpt = 0;
+    for (i = 0; i < nMerged; i++) {
+        if (merged[i].Type == 'V' || merged[i].Type == 'Q') hasVQ = 1;
+        if (merged[i].Type == 'G' || merged[i].Type == 'W' || merged[i].Type == 'P') hasBinary = 1;
+    }
+    if (ma && eng_is_fpt_version(va)) hasFpt = 1;
+    if (mb && eng_is_fpt_version(vb)) hasFpt = 1;
+    if (hasVQ) return 0x42;
+    if (hasBinary || hasFpt) {
+        if (ma && va == 0x42) return 0x42;
+        if (mb && vb == 0x42) return 0x42;
+        if (ma && eng_is_fpt_version(va)) return va;
+        if (mb && eng_is_fpt_version(vb)) return vb;
+        return 0x30;
+    }
+    if (ma) return va;
+    if (mb) return vb;
+    return 0x30;
+}
+
 int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, const char* condition,
                    const char* aliasA, const char* aliasB)
 {
     int nA = 0, nB = 0, nM = 0, i, j, payloadLen;
     const DbfField* fa = self ? DbfFile_get_Fields(self->dbfFile, &nA) : NULL;
     const DbfField* fb = other ? DbfFile_get_Fields(other->dbfFile, &nB) : NULL;
-    DbfField merged[64];
-    char usedNames[64][12];
+    /* Limite DBF: 255 campi per tabella. Un JOIN unisce i campi VISIBILI di due tabelle
+     * (piu' l'eventuale _NullFlags): il tetto precedente di 64 rifiutava join legittimi
+     * (due tabelle da 40 campi). Oltre 255 la tabella di output non sarebbe valida. */
+    DbfField merged[256];
+    int aIdx[256], bIdx[256];
+    int naV = 0, nbV = 0;
+    char usedNames[256][12];
     int usedCount = 0;
     DbfEngine* dest;
     DbfJoinCtx ctx;
     uint8_t* payload;
-    const DbfHeader* hdr;
-    if (!self || !other || !destPath || nA + nB > 64) return GMB_DB_ARG;
+    const DbfHeader* ha;
+    const DbfHeader* hb;
+    uint8_t dver;
+    int ma, mb;
+    if (!self || !other || !destPath || !fa || !fb) return GMB_DB_ARG;
     ctx.a = self; ctx.b = other;
     snprintf(ctx.aliasA, sizeof(ctx.aliasA), "%s", aliasA ? aliasA : "");
     snprintf(ctx.aliasB, sizeof(ctx.aliasB), "%s", aliasB ? aliasB : "");
+    /* Schema di output: campi VISIBILI (senza _NullFlags); autoincrement rimosso. */
     for (i = 0; i < nA; i++) {
         char nm[12];
+        DbfField mf;
+        if (eng_is_system_field(&fa[i])) continue;
+        if (naV >= 255) return GMB_DB_ARG;
+        aIdx[naV++] = i;
         dbf_join_unique_name(fa[i].Name, nm, 12, usedNames, &usedCount);
-        merged[nM] = fa[i];
-        snprintf(merged[nM].Name, 12, "%s", nm);
-        nM++;
+        mf = fa[i];
+        snprintf(mf.Name, sizeof(mf.Name), "%s", nm);
+        mf.Flags = (uint8_t)(mf.Flags & ~DBF_FIELD_FLAG_AUTOINC);
+        mf.AutoIncrementNext = 0;
+        mf.AutoIncrementStep = 0;
+        merged[nM++] = mf;
     }
     for (j = 0; j < nB; j++) {
         char nm[12];
+        DbfField mf;
+        if (eng_is_system_field(&fb[j])) continue;
+        if (nbV >= 255) return GMB_DB_ARG;
+        bIdx[nbV++] = j;
         dbf_join_unique_name(fb[j].Name, nm, 12, usedNames, &usedCount);
-        merged[nM] = fb[j];
-        snprintf(merged[nM].Name, 12, "%s", nm);
-        nM++;
+        mf = fb[j];
+        snprintf(mf.Name, sizeof(mf.Name), "%s", nm);
+        mf.Flags = (uint8_t)(mf.Flags & ~DBF_FIELD_FLAG_AUTOINC);
+        mf.AutoIncrementNext = 0;
+        mf.AutoIncrementStep = 0;
+        merged[nM++] = mf;
     }
+    /* _NullFlags di destinazione se ci sono bit varlength (V/Q) o NULL. */
+    {
+        int bits = 0;
+        for (i = 0; i < nM; i++) {
+            if (merged[i].Type == 'V' || merged[i].Type == 'Q') bits++;
+            if (merged[i].Flags & DBF_FIELD_FLAG_NULLABLE) bits++;
+        }
+        if (bits > 0) {
+            DbfField nf;
+            if (nM >= 255) return GMB_DB_ARG;
+            memset(&nf, 0, sizeof(nf));
+            snprintf(nf.Name, sizeof(nf.Name), "%s", "_NullFlags");
+            nf.Type = '0';
+            nf.Length = (uint8_t)((bits + 7) / 8);
+            nf.Flags = DBF_FIELD_FLAG_SYSTEM;
+            merged[nM++] = nf;
+        }
+    }
+    /* La lunghezza record DBF e' uint16: oltre 65535 il file non e' rappresentabile. */
+    {
+        int recLen = 1;
+        for (i = 0; i < nM; i++) recLen += merged[i].Length;
+        if (recLen > 65535) return GMB_DB_ARG;
+    }
+    ha = DbfFile_get_Header(self->dbfFile);
+    hb = DbfFile_get_Header(other->dbfFile);
+    ma = eng_has_memo_fields(fa, nA);
+    mb = eng_has_memo_fields(fb, nB);
+    dver = eng_join_version(merged, nM, ha ? ha->VersionByte : 0x30,
+                            hb ? hb->VersionByte : 0x30, ma, mb);
     unlink(destPath);
-    if (DbfFile_CreateNew(destPath, "windows-1252", merged, nM) != GMB_DB_OK) return GMB_DB_ERR;
+    if (DbfFile_CreateNewEx(destPath, "windows-1252", dver, merged, nM) != GMB_DB_OK)
+        return GMB_DB_ERR;
     dest = DbfEngine_New(destPath, NULL, 0, 1, LockingStrategy_IntraProcess);
     if (!dest) { unlink(destPath); return GMB_DB_ERR; }
-    hdr = DbfFile_get_Header(self->dbfFile);
-    payloadLen = (int)hdr->RecordLength - 1 + (nB > 0 ? (int)DbfFile_get_Header(other->dbfFile)->RecordLength - 1 : 0);
+    payloadLen = (int)DbfFile_get_Header(dest->dbfFile)->RecordLength - 1;
     payload = (uint8_t*)malloc((size_t)(payloadLen > 0 ? payloadLen : 1));
     if (!payload) { DbfEngine_Dispose(dest); unlink(destPath); return GMB_DB_ERR; }
-    ctx.a = self; ctx.b = other;
     DbfEngine_GoTopInternal(self);
     while (!self->eof) {
         DbfEngine_GoTopInternal(other);
@@ -6345,33 +6523,36 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
                 gmb_val_t v = gmb_val_nil();
                 int erc = gmb_eval_filter_env(condition, dbf_join_get, NULL, &ctx, NULL,
                                                NULL, NULL, NULL, NULL, &v);
-                if (erc != 0) {
-                    DbfEngine_SkipInternal(other, 1);
-                    continue;
-                }
-                if (!(v.kind == GMB_TYPE_BOOL ? v.v_bool : (v.kind == GMB_TYPE_INT ? v.v_int != 0 : v.v_double != 0.0))) {
+                if (erc != 0
+                    || !(v.kind == GMB_TYPE_BOOL ? v.v_bool
+                         : (v.kind == GMB_TYPE_INT ? v.v_int != 0 : v.v_double != 0.0))) {
                     DbfEngine_SkipInternal(other, 1);
                     continue;
                 }
             }
-            /* build payload: campi src poi sec */
-            memset(payload, ' ', (size_t)payloadLen);
-            {
-                int off = 0;
-                for (i = 0; i < nA; i++) {
-                    char txt[256];
-                    DbfEngine_GetFieldText(self, i, txt, (int)sizeof(txt));
-                    DbfFieldWriter_Write(payload + off, merged[i].Length, &merged[i], txt, dest->memoFile);
-                    off += merged[i].Length;
-                }
-                for (j = 0; j < nB; j++) {
-                    char txt[256];
-                    DbfEngine_GetFieldText(other, j, txt, (int)sizeof(txt));
-                    DbfFieldWriter_Write(payload + off, merged[nA + j].Length, &merged[nA + j], txt, dest->memoFile);
-                    off += merged[nA + j].Length;
-                }
+            memset(payload, 0, (size_t)payloadLen);
+            for (i = 0; i < naV; i++) {
+                char* txt;
+                int isNull = 0;
+                DbfEngine_FieldIsNull(self, aIdx[i], &isNull);
+                txt = DbfEngine_GetFieldTextAlloc(self, aIdx[i]);
+                DbfEngine_WriteFieldValue(dest, payload, payloadLen, i, txt ? txt : "", isNull);
+                free(txt);
             }
-            DbfEngine_AppendRecord(dest, payload, payloadLen);
+            for (j = 0; j < nbV; j++) {
+                char* txt;
+                int isNull = 0;
+                DbfEngine_FieldIsNull(other, bIdx[j], &isNull);
+                txt = DbfEngine_GetFieldTextAlloc(other, bIdx[j]);
+                DbfEngine_WriteFieldValue(dest, payload, payloadLen, naV + j, txt ? txt : "", isNull);
+                free(txt);
+            }
+            if (DbfEngine_AppendRecord(dest, payload, payloadLen) != GMB_DB_OK) {
+                free(payload);
+                DbfEngine_Dispose(dest);
+                unlink(destPath);
+                return GMB_DB_ERR;
+            }
             DbfEngine_SkipInternal(other, 1);
         }
         DbfEngine_SkipInternal(self, 1);

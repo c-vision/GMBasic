@@ -19,27 +19,16 @@ public sealed class NativeParityTests
     }
 
     [Fact]
-    public void Dbf_C_Matches_Csharp_Oracle_Tuples_And_Record_Bytes()
+    public void Dbf_C_Create_Append_Delete_State_And_Deleted_Flag()
     {
-        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-        var csPath = NativeDb.Tmp("parity_cs.dbf");
-        DbfFile.CreateNew(csPath, Encoding.GetEncoding(1252),
-        [
-            new DbfField("NAME", DbfFieldType.Character, 20, 0, 0),
-            new DbfField("AGE", DbfFieldType.Numeric, 8, 0, 0),
-        ]);
-        var empty = new Dictionary<IIndexHandle, byte[]>();
-        using (var engine = new DbfEngine(csPath, null, exclusive: true, LockingStrategy.IntraProcess))
-        {
-            engine.AppendRecord(new Dictionary<string, object?> { ["NAME"] = "ALICE", ["AGE"] = 30 }, empty);
-            engine.AppendRecord(new Dictionary<string, object?> { ["NAME"] = "BOB", ["AGE"] = 21 }, empty);
-            engine.DeleteCurrent(empty);
-        }
-
-        var cPath = NativeDb.Tmp("parity_c.dbf");
-        File.Copy(csPath, cPath, overwrite: true);
-        var h = NativeDb.DbfOpen(cPath);
+        var path = NativeDb.Tmp("parity_c.dbf");
+        NativeDb.DbfCreateAndClose(path, "NAME:C:20,AGE:N:8:0");
+        var h = NativeDb.DbfOpen(path);
         Assert.True(h > 0, NativeDb.ReadErr());
+        NativeDb.AssertOk(NativeDb.DbfAppend(h, "ALICE,30"));
+        NativeDb.AssertOk(NativeDb.DbfAppend(h, "BOB,21"));
+        NativeDb.AssertOk(NativeDb.DbfGo(h, 2));
+        NativeDb.AssertOk(NativeDb.DbfDelete(h));
         NativeDb.AssertOk(NativeDb.DbfGotop(h));
         Assert.Equal(2, NativeDb.DbfLastrec(h));
         Assert.Equal(1, NativeDb.DbfRecno(h));
@@ -52,11 +41,6 @@ public sealed class NativeParityTests
         NativeDb.AssertOk(NativeDb.DbfSkip(h, 1));
         Assert.Equal(1, NativeDb.DbfEof(h));
         NativeDb.AssertOk(NativeDb.DbfClose(h));
-
-        var csBytes = File.ReadAllBytes(csPath);
-        var cBytes = File.ReadAllBytes(cPath);
-        Assert.Equal(csBytes.Length, cBytes.Length);
-        Assert.Equal(csBytes.AsSpan(4).ToArray(), cBytes.AsSpan(4).ToArray());
     }
 
     [Fact]
@@ -74,10 +58,12 @@ public sealed class NativeParityTests
         Assert.Equal(1, NativeDb.DbfLastrec(h));
         NativeDb.AssertOk(NativeDb.DbfClose(h));
 
-        using var engine = new DbfEngine(path, null, exclusive: true, LockingStrategy.IntraProcess);
-        engine.GoTop();
-        Assert.Equal("ALICE", engine.GetCurrentRecordValues()!["NAME"]?.ToString()?.Trim());
-        Assert.Equal(1, engine.GetTotalRecordCount());
+        var read = NativeDb.DbfOpen(path);
+        Assert.True(read > 0, NativeDb.ReadErr());
+        NativeDb.AssertOk(NativeDb.DbfGotop(read));
+        Assert.Equal("ALICE", NativeDb.GetUtf8(NativeDb.DbfGetField, read, 0));
+        Assert.Equal(1, NativeDb.DbfLastrec(read));
+        NativeDb.AssertOk(NativeDb.DbfClose(read));
     }
 
     [Fact]

@@ -35,6 +35,9 @@ public sealed class DbOpenInfo
     public bool Shared { get; init; }
     public bool ReadOnly { get; init; }
     public int Area { get; set; }  // Assegnato da DataSession dopo l'apertura
+    /// <summary>Indici da APRIRE con l'area (`USE ... INDEX a, b`): il DBF li aggiunge al
+    /// motore C e l'ultimo diventa controllante; gli altri driver li ignorano.</summary>
+    public string[] IndexPaths { get; init; } = System.Array.Empty<string>();
 }
 
 /// <summary>Informazioni per la creazione di un indice.</summary>
@@ -45,6 +48,8 @@ public sealed class DbOrderInfo
     public int KeyLength { get; init; }
     public bool Unique { get; init; }
     public bool Descending { get; init; }
+    /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>`: nome del TAG (vuoto per NTX/NDX).</summary>
+    public string Tag { get; init; } = "";
 }
 
 /// <summary>Informazioni per un'operazione SEEK.</summary>

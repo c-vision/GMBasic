@@ -3326,8 +3326,10 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * Condizione allineata a emit_var (prefix "ERR.", strncasecmp). */
         /* `ERR` NUDO: stringa canonica (gmb_err_canonical_str) → TY_STR. Il check sta FUORI
          * dal blocco sotto (che è guardato da "ERR."): dentro era irraggiungibile e PRINT
-         * continuava a emettere gmb_print_double(<stringa>). */
-        if (e->var && strcasecmp(e->var, "ERR") == 0) return TY_STR;
+         * continuava a emettere gmb_print_double(<stringa>).
+         * Solo se nessuna variabile dichiarata ha quel nome: `DIM err AS INTEGER` vince
+         * (altrimenti PRINT classificava la variabile come stringa e il C non compilava). */
+        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) return TY_STR;
         if (e->var && ((e->ns && e->ns_tk == GMB_TOK_Err) || strncasecmp(e->var, "ERR.", 4) == 0)) {
             /* Description, StackTrace e SourceLineText sono STRINGHE; Number/LineNumber numerici. */
             if (gmb_member_tok(e->var + 4) == GMB_TOK_Description) return TY_STR;
@@ -4720,7 +4722,7 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                  * double* e `a(0) = CTOD(...)` perdeva il tag data (`a(0) IS DATE` = 0,
                  * `IS INTEGER` = -1 — probe d9). Parità IL/PCode/VM-C: l'elemento conserva il
                  * KIND del valore che vi è stato scritto. */
-                if (strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0) v->elem_val = 1;
+                if (s->dim_type && (strcasecmp(s->dim_type, "ANY") == 0 || strcasecmp(s->dim_type, "VARIANT") == 0)) v->elem_val = 1;
                 /* DIM con TO (anche su una sola dimensione): servono le compagne __bloK
                  * emesse nella dichiarazione e usate da indicizzazione/LBOUND/FOR EACH. */
                 if (s->dim_to_hi) v->has_blo = 1;
@@ -16464,8 +16466,12 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             if (folded) break;
         }
         /* `ERR` NUDO (PRINT ERR / STR(ERR) / CSTR(ERR)): stringa canonica "ERR <n>: <desc>",
-         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0. */
-        if (e->var && strcasecmp(e->var, "ERR") == 0) {
+         * identica a IL/PCode/VM-C. Prima cadeva nel fallback numerico e stampava 0.
+         * SOLO se non esiste una variabile dichiarata con quel nome: `DIM err AS INTEGER`
+         * la fa vincere (un MiniTest la usa come numero dell'eccezione e stampava la
+         * descrizione al posto di `5`). La precedenza è quella del linguaggio: un nome
+         * dichiarato ombreggia il pseudo-oggetto. */
+        if (e->var && strcasecmp(e->var, "ERR") == 0 && !lookup_var(c, e->var)) {
             sb_put(&c->out, "gmb_err_canonical_str()");
             break;
         }
@@ -40509,6 +40515,21 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
         c->n_resume_points = 0; c->resume_dispatch_uid = 0;
         if (c->src_text && c->src_text[0]) sb_put(&c->out, "    gmb_src_text_register(__gmb_src_text);\n");
         sb_put(&c->out, "    gmb_set_command_args(argc, argv);\n");
+        /* F12 residui: PROJECTFOLDER()/APPPATH() nel profilo wasm. Il runner nativo
+         * entra nella cartella del `.bas` prima di eseguire (test_minitests_c99native,
+         * Executor), quindi lì l'ancora è la CWD; in WASI non c'è un runner che lo fa e
+         * la CWD è il preopen. L'ancora onesta è il file che l'emissione conosce già
+         * (`#line` / g_c99_src_file): lo si registra come entry-point, lo stesso ruolo di
+         * SetEntrySourcePath nella gamba managed. Solo nel profilo core: sul nativo non
+         * cambia nulla (e la CWD resta la fonte, come prima). */
+        if (g_emit_profile && g_c99_src_file[0]) {
+            sb_put(&c->out, "    gmb_path_set_entry(\"");
+            for (const char* p = g_c99_src_file; *p; p++) {
+                if (*p == '"' || *p == '\\') sb_put(&c->out, "\\");
+                sb_putn(&c->out, p, 1);
+            }
+            sb_put(&c->out, "\");\n");
+        }
         /* AUDIO ALL'USCITA (F12 passo D del piano wasm). Nel profilo wasm canvas
          * l'audio si materializza ai confini di frame (TICK/DOEVENTS); un
          * `SOUND`/`PLAY` seguito dall'uscita del programma resterebbe nella coda

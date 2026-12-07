@@ -7,68 +7,116 @@ using Basic.DBF;
 
 namespace Basic.Databases.Rdd;
 
+/// <summary>
+/// Driver RDD del DBF. Non contiene logica di storage: delega tutto a
+/// <see cref="NativeDbfEngine"/>, cioè al motore C (`gmb_db_dbf_*`) che serve anche VM/C e
+/// C99Native. Qui restano la mappatura symbolId↔campo, la sincronizzazione dello stato del
+/// cursore sul driver e le operazioni che lavorano sull'interfaccia RDD (UPDATE).
+///
+/// Condizioni (FOR/WHILE) → TESTO di espressione; indici → per NOME. Il motore C valuta le
+/// condizioni e calcola le chiavi, quindi non esistono più né evaluator né key-provider.
+/// </summary>
 [DatabaseDriver("DBF", Extensions = new[] { ".dbf" }, Description = "dBASE / FoxPro DBF database")]
 public class DbfDriver : BaseDriver
 {
-    internal DbfEngine? _engine;
-    private static readonly IReadOnlyDictionary<IIndexHandle, byte[]> _noKeys =
-        new Dictionary<IIndexHandle, byte[]>();
+    internal NativeDbfEngine? _engine;
 
     /// <summary>Accesso al motore DBF per le operazioni avanzate (SortTo/TotalOn/CopyTo/
     /// CloneStructure/ValidateIntegrity).</summary>
-    public DbfEngine? Engine => _engine;
+    public NativeDbfEngine? Engine => _engine;
 
-    private Basic.DBF.DbfSchemaInfo BuildSchema() =>
-        new("R", [.. _fields.Select(f => new Basic.DBF.DbfFieldSchema(f.Name, f.DataType, f.Length))]);
+    // Le operazioni su file (COPY/CLONE) lasciano il sidecar .gms del TYPE: senza, un file
+    // riaperso senza TYPE perderebbe nomi lunghi e tipi originali (stessa regola del gestito).
+    private void WriteSidecar(string destination)
+    {
+        if (_engine == null || string.IsNullOrEmpty(destination)) return;
+        var defs = new List<string>();
+        foreach (var f in _engine.GetFields())
+        {
+            var tag = SchemaTag(f.Type);
+            if (tag == 0) return; // tipo non rappresentabile in GMS1: nessun sidecar (come il writer gestito)
+            defs.Add($"{f.Name.Trim()}:{tag}:{f.Length}");
+        }
+        if (defs.Count == 0) return;
+        try
+        {
+            using var dest = new NativeDbfEngine(destination);
+            dest.WriteSchemaSidecar("R", string.Join(",", defs));
+        }
+        catch { /* il sidecar è metadato: non deve far fallire la copia */ }
+    }
 
-    public void SortTo(string destination, string[] fields, bool[] descending)
+    /// <summary>Tag GMS1 del tipo fisico DBF (tabella del sidecar di schema).</summary>
+    private static int SchemaTag(char type) => char.ToUpperInvariant(type) switch
+    {
+        'C' or 'M' => 1,   // StringType
+        'I' or '+' => 3,   // LongType
+        'N' or 'B' => 4,   // DoubleType
+        'D' => 5,          // DateType
+        'T' or '@' => 6,   // DateTimeType
+        'L' => 7,          // BitType
+        'Y' => 8,          // CurrencyType
+        _ => 0             // 'F' SingleType: GMS1 non lo sa codificare
+    };
+
+    public void SortTo(string destination, string[] fields, bool[] descending, string? condition = null)
     {
         if (_engine == null) return;
-        var sortFields = fields.Select((f, i) => (f, i < descending.Length && descending[i])).ToList();
-        _engine.SortTo(destination, sortFields, BuildSchema());
+        var fieldsCsv = string.Join(",", fields.Select(f => f.Trim()));
+        var descCsv = string.Join(",", fields.Select((_, i) => i < descending.Length && descending[i] ? "1" : "0"));
+        _engine.SortToMulti(destination, fieldsCsv, descCsv, condition);
     }
-    public void CopyTo(string destination, System.Func<System.Collections.Generic.Dictionary<string, object?>, bool>? evaluator)
+
+    public void CopyTo(string destination, string? condition = null)
     {
         if (_engine == null) return;
-        _engine.CopyTo(destination, evaluator, BuildSchema());
+        _engine.CopyTo(destination, condition);
+        WriteSidecar(destination);
     }
-    public void AppendFrom(string sourcePath, System.Func<System.Collections.Generic.Dictionary<string, object?>, bool>? evaluator)
+
+    public void AppendFrom(string sourcePath, string? condition = null)
     {
         if (_engine == null) return;
-        _engine.AppendFrom(sourcePath, evaluator);
+        _engine.AppendFrom(sourcePath, condition);
         SyncCursorState();   // aggiorna _recCount (LASTREC) dopo l'append
     }
+
     public void CloneStructure(string destination)
     {
         if (_engine == null) return;
-        _engine.CloneStructure(destination, BuildSchema());
+        _engine.CopyStructure(destination);
+        WriteSidecar(destination);
     }
+
     public bool Validate()
     {
         if (_engine == null) return true;
-        try { return _engine.ValidateIntegrity().IsValid; } catch { return false; }
+        try { return _engine.ValidateIntegrity(); } catch { return false; }
     }
 
     public override string DriverName => "DBF";
 
     public DbfDriver() { }
-    public DbfDriver(DbfEngine engine, string alias)
+    public DbfDriver(NativeDbfEngine engine, string alias)
     {
         _engine = engine;
         _alias = alias;
         _fileName = engine.FilePath;
         _isOpen = true;
-        EnsureEvaluator();
         SyncCursorState();
     }
 
     public override void Open(DbOpenInfo info)
     {
-        _engine = new DbfEngine(info.FileName, null, false, LockingStrategy.IntraProcess);
+        _engine = new NativeDbfEngine(info.FileName, info.Alias);
+        // `USE ... INDEX a, b`: gli indici esistenti si aprono con l'area (era il ctor del
+        // motore gestito a farlo; ora lo fa il C, che rende controllante l'ultimo aperto).
+        if (info.IndexPaths is { Length: > 0 })
+            foreach (var ip in info.IndexPaths)
+                try { _engine.OpenIndexFile(ip); } catch { }
         _alias = info.Alias;
         _fileName = info.FileName;
         _isOpen = true;
-        EnsureEvaluator();
         SyncCursorState();
     }
 
@@ -91,10 +139,8 @@ public class DbfDriver : BaseDriver
     public override void GoTo(long n)
     {
         if (_engine == null) return;
-        // GO n = posizionamento sul record n (NON una ricerca per chiave: Seek(object) cercava n
-        // nell'ordine attivo e, senza indice, finiva a EOF). Stessa semantica del P-Code.
-        _engine.GoTop();
-        if (n > 1) _engine.Skip((int)(n - 1));
+        // GO n = posizionamento sul record FISICO n (non una ricerca per chiave).
+        _engine.Go((int)n);
         SyncCursorState();
     }
 
@@ -115,20 +161,20 @@ public class DbfDriver : BaseDriver
     public override long Append(Dictionary<int, object?> fields)
     {
         if (_engine == null) return 0;
-        _engine.AppendRecord(ToNamedFields(fields), _noKeys);
+        _engine.AppendRecord(ToNamedFields(fields));
         SyncCursorState();
         return _recNo;
     }
 
     public override void Delete()
     {
-        _engine?.DeleteCurrent(_noKeys);
+        _engine?.DeleteCurrent();
         SyncCursorState();
     }
 
     public override void Recall()
     {
-        _engine?.RecallCurrent(_noKeys);
+        _engine?.RecallCurrent();
         SyncCursorState();
     }
 
@@ -152,15 +198,14 @@ public class DbfDriver : BaseDriver
     public override void PutCurrentRecord(Dictionary<int, object?> fields)
     {
         if (_engine == null) return;
-        _engine.PutCurrentRecord(ToNamedFields(fields), _noKeys, _noKeys);
+        _engine.PutCurrentRecord(ToNamedFields(fields));
         SyncCursorState();
     }
 
     /// <summary>DBF UPDATE ON &lt;key&gt; FROM &lt;alias&gt; REPLACE …: per ogni record della
     /// DESTINAZIONE cerca nel SORGENTE il record con lo stesso valore del campo &lt;key&gt; e
     /// applica le sostituzioni. I callback ricevono (contestoDestinazione, contestoSorgente):
-    /// i nomi NUDI sono campi della destinazione, `&lt;alias&gt;.&lt;campo&gt;` del sorgente (la
-    /// risoluzione dei riferimenti qualificati avviene nel chiamante, che ha l'evaluator).</summary>
+    /// i nomi NUDI sono campi della destinazione, `&lt;alias&gt;.&lt;campo&gt;` del sorgente.</summary>
     public static void UpdateOn(IDatabaseDriver dest, IDatabaseDriver src, string srcAlias,
         string keyField, string[] fieldNames,
         Func<IReadOnlyDictionary<string, object?>, IReadOnlyDictionary<string, object?>, object?>[] evaluators)
@@ -289,9 +334,7 @@ public class DbfDriver : BaseDriver
         else if (Basic.Databases.KeyExpressionPCodeHook.CompileFactory?.Invoke(_relationKeyExpression) is { } compiled)
         {
             // _relationKeyExpression non è un semplice nome di campo (es. `TO STR(ID)+Suffisso`)
-            // — valutata tramite la pipeline P-Code unificata (stesso hook già usato per le
-            // chiavi SEEK/INDEX ON) contro il record CORRENTE del padre, invece di fallire
-            // silenziosamente come prima.
+            // — valutata tramite la pipeline P-Code unificata contro il record CORRENTE del padre.
             parentValue = compiled(BuildFieldContext(_parentRelation));
         }
         else
@@ -310,67 +353,22 @@ public class DbfDriver : BaseDriver
     }
 
     /// <summary>
-    /// JOIN WITH Clipper: crea <paramref name="destPath"/> con l'unione dei campi
-    /// (collisione → suffisso "2") e appende le coppie che passano FOR.
+    /// JOIN WITH: il motore C crea il file con l'unione dei campi (collisione → suffisso "2")
+    /// e appende le coppie che passano la condizione (testo, con alias qualificati).
     /// </summary>
-    public static void NestedLoopJoin(
-        DbfDriver src,
-        DbfDriver sec,
-        string destPath,
-        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator)
+    public static void NestedLoopJoin(DbfDriver src, DbfDriver sec, string destPath, string? condition)
     {
         ArgumentNullException.ThrowIfNull(src);
         ArgumentNullException.ThrowIfNull(sec);
         ArgumentNullException.ThrowIfNull(destPath);
         if (src._engine == null || sec._engine == null) return;
 
-        src.PopulateFields();
-        sec.PopulateFields();
-        var srcFields = src._engine.GetFields();
-        var secFields = sec._engine.GetFields();
-        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var merged = new List<DbfField>(srcFields.Count + secFields.Count);
-        foreach (var f in srcFields)
-            merged.Add(new DbfField(UniqueDbfName(f.Name, used), f.Type, f.Length, f.DecimalCount, 0));
-        var srcCount = merged.Count;
-        foreach (var f in secFields)
-            merged.Add(new DbfField(UniqueDbfName(f.Name, used), f.Type, f.Length, f.DecimalCount, 0));
-
         var destDir = Path.GetDirectoryName(Path.GetFullPath(destPath));
         if (!string.IsNullOrEmpty(destDir) && !Directory.Exists(destDir))
             Directory.CreateDirectory(destDir);
         if (File.Exists(destPath)) File.Delete(destPath);
 
-        DbfFile.CreateNew(destPath, src._engine.GetEncoding(), merged);
-        using var dest = new DbfEngine(destPath, null, exclusive: true, LockingStrategy.IntraProcess);
-        src.GoTop();
-        while (!src.Eof)
-        {
-            sec.GoTop();
-            while (!sec.Eof)
-            {
-                var ctx = MergeFieldContext(src, sec);
-                if (evaluator is null || evaluator(ctx))
-                {
-                    var row = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-                    var srcVals = src._engine.GetCurrentRecordValues();
-                    var secVals = sec._engine.GetCurrentRecordValues();
-                    for (var i = 0; i < srcCount; i++)
-                    {
-                        var srcName = srcFields[i].Name.Trim();
-                        row[merged[i].Name] = srcVals != null && srcVals.TryGetValue(srcName, out var sv) ? sv : null;
-                    }
-                    for (var i = 0; i < secFields.Count; i++)
-                    {
-                        var secName = secFields[i].Name.Trim();
-                        row[merged[srcCount + i].Name] = secVals != null && secVals.TryGetValue(secName, out var tv) ? tv : null;
-                    }
-                    dest.AppendRecord(row, _noKeys);
-                }
-                sec.Skip(1);
-            }
-            src.Skip(1);
-        }
+        NativeDbfEngine.Join(src._engine, sec._engine, destPath, condition);
     }
 
     // ═══ Indici ═══
@@ -378,66 +376,29 @@ public class DbfDriver : BaseDriver
     public override void CreateIndex(DbOrderInfo info)
     {
         if (_engine == null || string.IsNullOrEmpty(info.Name)) return;
-        EnsureEvaluator();
-        var keyLen = info.KeyLength > 0 ? info.KeyLength : 50;
-        var keyName = System.Text.RegularExpressions.Regex.Replace(info.KeyExpression ?? "", @"#-?\d+", "");
-        var enc = _engine.GetEncoding();
-        // Espressione chiave: `INDEX ON Nome` (campo singolo) oppure `INDEX ON Citta + Nome`
-        // (concatenazione). Prima si cercava un campo col nome ESATTO dell'espressione: non
-        // trovato → si usava il PRIMO campo, quindi l'indice a espressione ordinava per ID
-        // (il sample ClipperDbfLateBinding §5 risultava in ordine naturale).
-        var keyTerms = keyName.Split('+').Select(t => t.Trim()).Where(t => t.Length > 0).ToArray();
-        // Termine della chiave: campo nudo oppure funzione comune sulla chiave (STR(campo)).
-        static object? CliTerm(System.Collections.Generic.Dictionary<string, object?> row, string term)
-        {
-            if (row.TryGetValue(term, out var v)) return v;
-            var m = System.Text.RegularExpressions.Regex.Match(term,
-                @"^(?:[A-Za-z_][\w.]*\.)?(STR|UPPER|LOWER|TRIM)\s*\(\s*([^()]+?)\s*\)$",
-                System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-            if (m.Success && row.TryGetValue(m.Groups[2].Value.Trim(), out var fv))
-            {
-                var fn = m.Groups[1].Value.ToUpperInvariant();
-                var txt = fn == "STR"
-                    ? ((long)Math.Round(Convert.ToDouble(fv, System.Globalization.CultureInfo.InvariantCulture))).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft(10)
-                    : Convert.ToString(fv, System.Globalization.CultureInfo.InvariantCulture) ?? "";
-                if (fn == "UPPER") return txt.ToUpperInvariant();
-                if (fn == "LOWER") return txt.ToLowerInvariant();
-                if (fn == "TRIM") return txt.Trim();
-                return txt;
-            }
-            return null;
-        }
-        System.Func<System.Collections.Generic.Dictionary<string, object?>, byte[]?> kp = row =>
-        {
-            if (row == null) return null;
-            object? val;
-            if (keyTerms.Length > 1 && keyTerms.All(t => CliTerm(row, t) is not null))
-                val = string.Concat(keyTerms.Select(t =>
-                    Convert.ToString(CliTerm(row, t), System.Globalization.CultureInfo.InvariantCulture) ?? ""));
-            else if (keyTerms.Length == 1 && CliTerm(row, keyTerms[0]) is { } kv)
-                val = kv;
-            else if (!string.IsNullOrEmpty(keyName) && row.TryGetValue(keyName, out var v))
-                val = v;
-            else
-                val = row.Values.FirstOrDefault();
-            return _engine.NormalizeSingleKeyBytes(val, keyLen, enc);
-        };
-        var token = new Token(TokenKind.Identifier, keyName, null, new SourcePosition(0, 0, 0));
-        var expr = new VariableExpr(-1, token, token);
-        _engine.IndexOn(info.Name, expr, keyLen, info.Unique, kp);
+        // L'espressione arriva dall'AST con i marcatori di simbolo (`Citta#-1 + Nome#-1`) e
+        // a volte fra parentesi esterne: il C vuole il TESTO BASIC ("Citta + Nome") e calcola
+        // lui le chiavi (eng_extract_field_key), come su VM/C e C99.
+        var keyName = System.Text.RegularExpressions.Regex.Replace(info.KeyExpression ?? "", @"#-?\d+", "").Trim();
+        if (keyName.Length > 2 && keyName.StartsWith("(", StringComparison.Ordinal) && keyName.EndsWith(")", StringComparison.Ordinal))
+            keyName = keyName[1..^1].Trim();
+        if (keyName.Length == 0) return;
+        if (!string.IsNullOrEmpty(info.Tag))
+            _engine.IndexOnTag(keyName, info.Name, info.Unique, info.Tag);
+        else
+            _engine.IndexOn(keyName, info.Name, info.Unique);
     }
+
     public override void OpenIndex(string name, string filePath)
     {
-        var handle = _engine?.OpenIndexFile(filePath);
-        if (handle != null && !string.IsNullOrEmpty(name))
-            _engine?.SetActiveOrder(name);
+        if (_engine == null) return;
+        _engine.OpenIndexFile(filePath);
+        if (!string.IsNullOrEmpty(name)) _engine.SetActiveOrder(name);
     }
+
     public override void CloseIndex(string name) { _engine?.CloseIndexFile(name); }
-    public override void SetOrder(string name)
-    {
-        if (_engine != null && !string.IsNullOrEmpty(name))
-            _engine.SetActiveOrder(name);
-    }
+
+    public override void SetOrder(string name) => _engine?.SetActiveOrder(name);
 
     public override bool Seek(DbSeekInfo info)
     {
@@ -453,19 +414,20 @@ public class DbfDriver : BaseDriver
     // ═══ Lock ═══
 
     public override bool Lock(long rec) => _engine?.TryLockCurrentRecord() ?? false;
-    public override void Unlock(long rec) { _engine?.UnlockRecord(rec); }
+    public override void Unlock(long rec) { _engine?.UnlockCurrentRecord(); }
     public override bool FileLock() => _engine?.TryLockFile() ?? false;
     public override void FileUnlock() { _engine?.UnlockFile(); }
 
-    // ═══ Filtri (delegati al P-CODE VM via engine.SetFilter) ═══
+    // ═══ Filtri ═══
 
-    /// <summary>Testo del filtro attivo (vuoto se nessuno): è il valore che DBF.DBFILTER()
-    /// deve restituire — l'engine espone solo l'oggetto espressione, non il sorgente.</summary>
+    /// <summary>Testo del filtro attivo (vuoto se nessuno): è il valore che DBF.DBFILTER() deve
+    /// restituire. Il filtro va ANCHE nel motore (che lo valuta in Skip/EOF).</summary>
     public string FilterText => _filterExpression;
 
     public override void SetFilter(string? expression)
     {
         _filterExpression = expression ?? "";
+        try { _engine?.SetFilterText(expression); } catch { }
         base.SetFilter(expression);
     }
 
@@ -487,28 +449,16 @@ public class DbfDriver : BaseDriver
     // ═══ Helpers ═══
 
     /// <summary>Aggiorna Eof/Bof/Found/RecNo/RecCount dal motore. Pubblico perché il P-Code
-    /// naviga <see cref="DbfEngine"/> direttamente (DBF_SKIP/GO/SEEK), bypassando Skip/GoTop.</summary>
+    /// naviga il motore direttamente (DBF_SKIP/GO/SEEK), bypassando Skip/GoTop.</summary>
     public void SyncCursorState()
     {
         if (_engine == null) return;
         _eof = _engine.Eof;
         _bof = _engine.Bof;
         _found = _engine.Found;
-        _recNo = _engine.GetCurrentRecordNumber();
-        _recCount = _engine.GetTotalRecordCount();
+        _recNo = _engine.RecNo;
+        _recCount = _engine.LastRec;
         if (_fields.Length == 0) PopulateFields();
-    }
-
-    private void EnsureEvaluator()
-    {
-        if (_engine == null || _engine.Evaluator != null) return;
-        var engine = _engine;
-        engine.Evaluator = (expr, ctx, _) =>
-        {
-            if (expr == "__recno__") return (double)engine.GetCurrentRecordNumber();
-            if (ctx != null && ctx.TryGetValue(expr, out var val)) return val;
-            return expr;
-        };
     }
 
     private void PopulateFields()
@@ -520,7 +470,7 @@ public class DbfDriver : BaseDriver
         for (var i = 0; i < src.Count; i++)
         {
             var f = src[i];
-            list[i] = new RddFieldInfo(f.Name.Trim(), MapDbfType(f), f.Length, offset, i);
+            list[i] = new RddFieldInfo(f.Name.Trim(), MapDbfType(f.Type, f.Length), f.Length, offset, i);
             offset += f.Length;
         }
         _fields = list;
@@ -545,69 +495,20 @@ public class DbfDriver : BaseDriver
         return symbolId >= 0 && symbolId < _fields.Length ? _fields[symbolId].Name : null;
     }
 
-    private static DataType MapDbfType(DbfField f) => f.Type switch
+    /// <summary>Tipo logico BASIC del campo fisico DBF (stessa tabella di MapDbfType del
+    /// motore gestito: C→stringa, N→double, F→single, I→long, L→bit, D→data, T→datetime,
+    /// B→double, Y→valuta).</summary>
+    private static DataType MapDbfType(char type, int length) => char.ToUpperInvariant(type) switch
     {
-        DbfFieldType.Character => new StringType(f.Length),
-        DbfFieldType.Numeric => new DoubleType(),
-        DbfFieldType.Float => new SingleType(),
-        DbfFieldType.Integer => new LongType(),
-        DbfFieldType.Logical => new BitType(),
-        DbfFieldType.Date => new DateType(),
-        DbfFieldType.DateTime => new DateTimeType(),
-        DbfFieldType.Double => new DoubleType(),
-        DbfFieldType.Currency => new CurrencyType(),
-        _ => new StringType(f.Length)
+        'C' => new StringType(length),
+        'N' => new DoubleType(),
+        'F' => new SingleType(),
+        'I' or '+' => new LongType(),
+        'L' => new BitType(),
+        'D' => new DateType(),
+        'T' or '@' => new DateTimeType(),
+        'B' => new DoubleType(),
+        'Y' => new CurrencyType(),
+        _ => new StringType(length)
     };
-
-    private static Dictionary<string, object?> MergeFieldContext(DbfDriver src, DbfDriver sec)
-    {
-        var ctx = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        var srcVals = src._engine?.GetCurrentRecordValues();
-        var secVals = sec._engine?.GetCurrentRecordValues();
-        if (srcVals != null)
-            foreach (var kv in srcVals) ctx[kv.Key] = kv.Value;
-        if (secVals != null)
-            foreach (var kv in secVals)
-                if (!ctx.ContainsKey(kv.Key)) ctx[kv.Key] = kv.Value;
-        // Chiavi alias-qualificate per le condizioni di JOIN con campi omonimi
-        // (es. O.IDCLI = C.ID con ID in entrambe le tabelle): il bare resta src-wins
-        // per retrocompatibilità, il qualificato disambigua sempre.
-        AddQualifiedKeys(ctx, src._alias, srcVals);
-        AddQualifiedKeys(ctx, sec._alias, secVals);
-        // Sotto-dict per alias: la condizione JIT-compilata accede ad Alias.Campo come
-        // FieldAccess su globale Alias + OP_LOAD_FIELD (che legge IDictionary) — senza
-        // queste voci il globale Alias vale null e ogni confronto qualificato è falso.
-        AddAliasDict(ctx, src._alias, srcVals);
-        AddAliasDict(ctx, sec._alias, secVals);
-        return ctx;
-    }
-
-    private static void AddQualifiedKeys(Dictionary<string, object?> ctx, string? alias,
-        Dictionary<string, object?>? vals)
-    {
-        if (string.IsNullOrWhiteSpace(alias) || vals is null) return;
-        foreach (var kv in vals) ctx[$"{alias}.{kv.Key}"] = kv.Value;
-    }
-
-    private static void AddAliasDict(Dictionary<string, object?> ctx, string? alias,
-        Dictionary<string, object?>? vals)
-    {
-        if (string.IsNullOrWhiteSpace(alias) || vals is null) return;
-        ctx[alias] = new Dictionary<string, object?>(vals, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private static string UniqueDbfName(string raw, HashSet<string> used)
-    {
-        var name = raw.Trim();
-        if (name.Length > 10) name = name[..10];
-        if (used.Add(name)) return name;
-        var stem = name.Length > 9 ? name[..9] : name;
-        for (var n = 2; n < 100; n++)
-        {
-            var candidate = stem + n;
-            if (candidate.Length > 10) candidate = candidate[..10];
-            if (used.Add(candidate)) return candidate;
-        }
-        return name;
-    }
 }

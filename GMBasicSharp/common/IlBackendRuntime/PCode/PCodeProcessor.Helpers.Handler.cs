@@ -859,7 +859,7 @@ internal sealed partial class PCodeProcessor
     /// non dipende dal tracking dell'area corrente, che può divergere.
     /// § MiniTests/dbf/dbf_lock_filter.bas: DBFILTER() restituiva "" perché il testo non era
     /// letto dal driver.</summary>
-    private Basic.Databases.Rdd.DbfDriver? DbfDriverForEngine(Basic.DBF.DbfEngine? eng)
+    private Basic.Databases.Rdd.DbfDriver? DbfDriverForEngine(Basic.DBF.NativeDbfEngine? eng)
     {
         if (eng is null) return null;
         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
@@ -960,7 +960,7 @@ internal sealed partial class PCodeProcessor
         task.CurrentIsamArea = ResolveAreaNum(task, area, task.CurrentIsamArea);
     }
 
-    private Basic.DBF.DbfEngine? ResolveDbfEngine(PCodeTask task, object? fileRef)
+    private Basic.DBF.NativeDbfEngine? ResolveDbfEngine(PCodeTask task, object? fileRef)
     {
         var area = ResolveAreaNum(task, fileRef, task.CurrentDbfArea);
         var wa = area > 0 ? _dataSession.GetWorkArea(area) : null;
@@ -978,7 +978,7 @@ internal sealed partial class PCodeProcessor
     /// wrapper "__class__"/FieldNames che OP_LOAD_MEMBER richiede per leggere i campi via
     /// accesso a membro (rec.Campo). Senza questa metadata il dizionario restituito da
     /// GetCurrentRecordValues() è illeggibile da OP_LOAD_MEMBER (cade sempre su null).</summary>
-    private (Basic.DBF.DbfEngine? Engine, List<(string Name, int SymbolId)>? FieldSymbols) ResolveDbfArea(PCodeTask task, object? fileRef)
+    private (Basic.DBF.NativeDbfEngine? Engine, List<(string Name, int SymbolId)>? FieldSymbols) ResolveDbfArea(PCodeTask task, object? fileRef)
     {
         var area = ResolveAreaNum(task, fileRef, task.CurrentDbfArea);
         var wa = area > 0 ? _dataSession.GetWorkArea(area) : null;

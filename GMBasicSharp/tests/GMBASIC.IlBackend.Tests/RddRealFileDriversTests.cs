@@ -63,17 +63,10 @@ public class RddRealFileDriversTests
 
             if (!File.Exists(Fixture("cust.dbf")))
             {
-                Basic.DBF.DbfFile.CreateNew(Fixture("cust.dbf"), enc,
-                [
-                    new Basic.DBF.DbfField("ID", Basic.DBF.DbfFieldType.Character, 10, 0, 0),
-                    new Basic.DBF.DbfField("NAME", Basic.DBF.DbfFieldType.Character, 20, 0, 0),
-                    new Basic.DBF.DbfField("BALANCE", Basic.DBF.DbfFieldType.Numeric, 12, 2, 0),
-                ]);
-                using var eng = new Basic.DBF.DbfEngine(Fixture("cust.dbf"), null, exclusive: true,
-                    Basic.Databases.LockingStrategy.IntraProcess);
-                var noIdx = new Dictionary<Basic.DBF.IIndexHandle, byte[]>();
-                eng.AppendRecord(new Dictionary<string, object?> { ["ID"] = "A", ["NAME"] = "ALICE", ["BALANCE"] = 100m }, noIdx);
-                eng.AppendRecord(new Dictionary<string, object?> { ["ID"] = "B", ["NAME"] = "BOB", ["BALANCE"] = 250m }, noIdx);
+                Basic.DBF.NativeDbfEngine.CreateFile(Fixture("cust.dbf"), "ID:C:10,NAME:C:20,BALANCE:N:12:2");
+                using var eng = new Basic.DBF.NativeDbfEngine(Fixture("cust.dbf"));
+                eng.AppendRecord(new Dictionary<string, object?> { ["ID"] = "A", ["NAME"] = "ALICE", ["BALANCE"] = 100m });
+                eng.AppendRecord(new Dictionary<string, object?> { ["ID"] = "B", ["NAME"] = "BOB", ["BALANCE"] = 250m });
             }
 
             if (!File.Exists(Fixture("people.csv")))
@@ -163,14 +156,9 @@ public class RddRealFileDriversTests
 
         var workPath = Work("dbf_work.dbf");
         if (File.Exists(workPath)) File.Delete(workPath);
-        Basic.DBF.DbfFile.CreateNew(workPath, Encoding.GetEncoding(1252),
-        [
-            new Basic.DBF.DbfField("ID", Basic.DBF.DbfFieldType.Character, 10, 0, 0),
-            new Basic.DBF.DbfField("BALANCE", Basic.DBF.DbfFieldType.Numeric, 12, 2, 0),
-        ]);
-        using var eng = new Basic.DBF.DbfEngine(workPath, null, exclusive: true, Basic.Databases.LockingStrategy.IntraProcess);
-        eng.AppendRecord(new Dictionary<string, object?> { ["ID"] = "X", ["BALANCE"] = 999m },
-            new Dictionary<Basic.DBF.IIndexHandle, byte[]>());
+        Basic.DBF.NativeDbfEngine.CreateFile(workPath, "ID:C:10,BALANCE:N:12:2");
+        using (var eng = new Basic.DBF.NativeDbfEngine(workPath))
+            eng.AppendRecord(new Dictionary<string, object?> { ["ID"] = "X", ["BALANCE"] = 999m });
         Assert.True(File.Exists(workPath), "work file prodotto in samples/database/work/");
     }
 

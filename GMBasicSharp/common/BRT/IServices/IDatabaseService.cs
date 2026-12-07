@@ -102,6 +102,8 @@ public interface IDatabaseService
     void DbfCloseAll();
     void DbfReindex(long handle, long unused);
     void DbfIndexOn(long handle, string keyExpr, string file, int unique);
+    /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>` (indice compound).</summary>
+    void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag);
     bool DbfValidate(long handle);
     void DbfList(long handle, string fieldsCsv, string destination, bool toPrint);
     /// <summary>LIST con condizione FOR (evaluator per-record; null = nessun filtro).</summary>
@@ -110,13 +112,15 @@ public interface IDatabaseService
     void DbfAggregate(long handle, string keyField, string destPath, string aggregations);
     void DbfCreateView(string viewName);
     void DbfDropView(string viewName);
-    void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending);
-    void DbfTotalOn(long handle, string destPath, Basic.Expr keyExpr, Basic.Expr[] sumFieldExprs, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator);
-    void DbfCopyTo(long handle, string destPath, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator);
-    void DbfAppendFrom(long handle, string sourcePath, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator);
+    // Le condizioni viaggiano come TESTO (la forma condivisa con ISAM e con il motore C):
+    // il motore le valuta per record, quindi non esistono più delegati.
+    void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition);
+    void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition);
+    void DbfCopyTo(long handle, string destPath, string? condition);
+    void DbfAppendFrom(long handle, string sourcePath, string? condition);
     void DbfCopyStructure(long handle, string destPath);
     void DbfSetRelation(long handle, long parentHandle, string keyExpression);
-    void DbfJoin(long handle, long secondaryHandle, string destPath, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator);
+    void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition);
     void DbfUpdate(long handle, string keyField, string[] fieldNames, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, object?>[] valueEvaluators);
     /// <summary>DBF UPDATE ON &lt;key&gt; FROM &lt;alias&gt; REPLACE …: aggiorna la destinazione
     /// per chiave leggendo dal SORGENTE. I callback ricevono (ctxDestinazione, ctxSorgente).</summary>

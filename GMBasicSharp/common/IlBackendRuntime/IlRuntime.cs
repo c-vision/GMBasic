@@ -3848,6 +3848,11 @@ public static partial class IlRuntime
     {
         alias = UnquoteAlias(alias);
         path = ResolveDbPath(path);
+        // Anche gli indici di `USE ... INDEX` passano dalla stessa risoluzione (SET DEFAULT,
+        // cartella programma, SET PATH): relativi alla CWD resterebbero invisibili.
+        if (indexPaths is { Length: > 0 })
+            for (var i = 0; i < indexPaths.Length; i++)
+                if (indexPaths[i] is string ip && ip.Length > 0) indexPaths[i] = ResolveDbPath(ip);
         var handle = Current.Database.DbfUse(path, indexPaths, locking, unsafeFlag, alias, typeId, typeName);
         var key = alias ?? "dbf";
         _dbfHandles[key] = handle;
@@ -3978,7 +3983,7 @@ public static partial class IlRuntime
             // RDD USE (PCode) su .dbf → DbfDriver: CurrentKeyNo() e' l'index order (0), il recno
             // e' GetCurrentRecordNumber() dell'engine (DbfDriver.cs:298/344).
             if (wa?.Driver is Basic.Databases.Rdd.DbfDriver dbfDrv)
-                return (double)(dbfDrv._engine?.GetCurrentRecordNumber() ?? 0);
+                return (double)(dbfDrv._engine?.RecNo ?? 0);
             // RDD USE (PCode) registra l'area solo in _dataSession (RegisterDirect), non in
             // _dbfHandles: senza questo fallback RECNO() su area RDD tornava 0 (IL 1).
             if (wa?.Driver is Basic.Databases.Rdd.IDatabaseDriver rddDrv) return rddDrv.CurrentKeyNo();
@@ -4167,7 +4172,7 @@ public static partial class IlRuntime
                 {
                     var head = new byte[4];
                     using (var fs = System.IO.File.OpenRead(path)) { if (fs.Read(head, 0, 4) != 4) return ""; }
-                    // L'anno nell'header è Year % 100 (DbfFile.cs:275/348): 2000 + YY, NON 1900 + YY
+                    // L'anno nell'header è Year % 100 (writer): 2000 + YY, NON 1900 + YY
                     // (un file del 2026 dava 1926). Ritorna lo stesso testo di PCode (GbDate) e
                     // della VM/C (runtime condiviso): "YYYY-MM-DD".
                     // Il byte è "Year - 1900" (writer C) oppure "Year % 100" (writer C#):
@@ -4245,23 +4250,9 @@ public static partial class IlRuntime
                 : session.GetWorkArea(FindAreaByAlias(session, alias));
             if (wa?.Driver is Basic.Databases.Rdd.DbfDriver dbfDrv)
             {
+                // Il driver scrive il TESTO sul motore (che lo valuta in Skip/EOF) e lo espone
+                // a DBFILTER(): un solo posto, nessun evaluator C#.
                 dbfDrv.SetFilter(filterExpr);
-                // Il filtro va anche NEL MOTORE: SetFilter(string) salvava solo il testo, quindi
-                // EvaluateFilter restava senza evaluator e DBF SKIP/EOF scorrevano i record
-                // filtrati (divergenza con VM/C dopo il fix filter-aware di DbfEngine_Skip).
-                try
-                {
-                    // Stesso evaluator delle operazioni scoped (RuntimeExpressionEvaluator →
-                    // pipeline P-Code): RuntimeFilterParser ha semantica diversa sui confronti
-                    // stringa (campo padded `"Torino   "` ≠ "Torino") → filtro a 0 record su IL.
-                    var cond = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(filterExpr);
-                    dbfDrv.Engine?.SetFilter(
-                        cond is null ? null
-                            : new System.Func<System.Collections.Generic.Dictionary<string, object?>, bool>(
-                                d => cond(null, d)),
-                        null);
-                }
-                catch { }
                 return;
             }
         }
@@ -4308,60 +4299,25 @@ public static partial class IlRuntime
     public static void DbfSortTo(string destPath, string[] fields, bool[] descending, string? alias = null, string? condition = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        Basic.Databases.Rdd.DbfDriver? drv = null;
-        try
-        {
-            var session = Current.SqlDataSession;
-            var area = string.IsNullOrWhiteSpace(alias) ? session.CurrentArea : FindAreaByAlias(session, alias);
-            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.DbfDriver d) drv = d;
-        }
-        catch { }
-        try
-        {
-            // FOR di SORT TO: il motore filtra in SkipInternal; si applica l'evaluator
-            // (stessa pipeline P-Code di ScopeInfo) e si azzera al termine.
-            if (condition is not null && drv?.Engine is { } eng)
-            {
-                var cand = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(condition);
-                eng.SetFilter(cand is null ? null
-                    : new System.Func<System.Collections.Generic.Dictionary<string, object?>, bool>(d => cand(null, d)), null);
-            }
-            Current.Database.DbfSortTo(h, ResolveDbPath(destPath), fields, descending);
-        }
-        catch { }
-        finally { try { drv?.Engine?.SetFilter(null, null); } catch { } }
-    }
-    /// <summary>Evaluator per le condizioni testuali di TOTAL/COPY/APPEND FROM: usa la
-    /// stessa pipeline P-Code di SET FILTER/scope (RuntimeExpressionEvaluator). Con
-    /// RuntimeFilterParser i confronti numerici (CURRENCY vs double) non trovavano record.</summary>
-    private static System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>?
-        MakeDbfConditionEvaluator(object? condition)
-    {
-        var text = condition?.ToString();
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        var ce = Basic.Databases.Rdd.RuntimeExpressionEvaluator.CreateEvaluator(text);
-        return ce is null ? null
-            : new System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>(d => ce(null, d));
+        // FOR di SORT TO: il driver applica la condizione come filtro temporaneo attorno al
+        // motore (stesso meccanismo di VM/C e C99), quindi il testo viaggia così com'è.
+        try { Current.Database.DbfSortTo(h, ResolveDbPath(destPath), fields, descending, condition); } catch { }
     }
     public static void DbfTotalOn(string destPath, string keyField, string[] sumFields, object? condition, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        var keyExpr = RuntimeFilterParser.Parse(keyField) ?? new BooleanExpr(true, default!);
-        var sumExprs = sumFields.Select(RuntimeFilterParser.Parse).Where(e => e is not null).Cast<Expr>().ToArray();
-        var eval = MakeDbfConditionEvaluator(condition);
-        try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyExpr, sumExprs, eval); } catch { }
+        // Chiave e campi somma sono TESTI (nomi di campo): il motore C li risolve da sé.
+        try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyField, sumFields, condition?.ToString()); } catch { }
     }
     public static void DbfCopyTo(string destPath, object? condition, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        var eval = MakeDbfConditionEvaluator(condition);
-        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), eval); } catch { }
+        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString()); } catch { }
     }
     public static void DbfAppendFrom(string sourceFilePath, object? condition, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        var eval = MakeDbfConditionEvaluator(condition);
-        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), eval); } catch { }
+        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString()); } catch { }
     }
     public static void DbfCopyStructure(string destPath, string? alias = null)
     {
@@ -4387,8 +4343,8 @@ public static partial class IlRuntime
     {
         var h = DbfHandleFor(alias); var hs = DbfHandleFor(secondaryAlias);
         if (h < 0 || hs < 0) return;
-        var (_, eval) = RuntimeFilterParser.CreateEvaluator(condition?.ToString());
-        try { Current.Database.DbfJoin(h, hs, ResolveDbPath(destPath), eval); } catch { }
+        // Condizione TESTUALE (con alias qualificati): la valuta il motore C, come su VM/C/C99.
+        try { Current.Database.DbfJoin(h, hs, ResolveDbPath(destPath), condition?.ToString()); } catch { }
     }
     public static void DbfUpdate(string keyField, string[] fieldNames, string[] valueExprs, string? srcAlias = null)
     {
@@ -4643,6 +4599,10 @@ public static partial class IlRuntime
     public static void DbfSetDefaultPath(string path)
     {
         _dbfDefaultPath = ResolveProgramRelative(path);
+        /* Anche il MOTORE C deve conoscere la DEFAULT dir: risolve i path RELATIVI degli
+         * INDICI (INDEX ON ... TO nome.ntx, USE ... INDEX nome.ntx). Prima li creava/apriva
+         * nella CWD del processo, ignorando DBF SET DEFAULT. */
+        Basic.DBF.NativeDbf.SetDefaultPath(_dbfDefaultPath ?? "");
     }
     /// <summary>SET PATH TO: lista aggiuntiva di ricerca (dopo la DEFAULT), separatori ';' o ','.</summary>
     public static void DbfSetSearchPath(string path) { SetSearchPaths(path); }
@@ -5585,10 +5545,12 @@ public static partial class IlRuntime
         }
         catch { }
     }
-    public static void DbfIndexOn(string keyExpr, string file, int unique, string? alias = null)
+    public static void DbfIndexOn(string keyExpr, string file, int unique, string? alias = null,
+        string? tag = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        Current.Database.DbfIndexOn(h, keyExpr, file, unique);
+        if (!string.IsNullOrEmpty(tag)) Current.Database.DbfIndexOnTag(h, keyExpr, file, unique, tag);
+        else Current.Database.DbfIndexOn(h, keyExpr, file, unique);
     }
 
     // ================================================================
@@ -5937,7 +5899,14 @@ public static partial class IlRuntime
             var alias = args.Length >= 4 ? args[3]?.ToString() : null;
             var drv = DbDriverFor(alias);
             if (drv == null || retField.Length == 0 || searchField.Length == 0) return null;
-            /* Scan del driver: primo record in cui searchField == searchExpr. */
+            /* DBF: si usa il LOOKUP del MOTORE C, che restituisce il TESTO del campo (date
+             * "20260712", numerici invarianti, MEMO completo). La scansione tipizzata del
+             * driver rendeva i valori con la formattazione .NET (GbDate, cultura) e per i
+             * memo lunghi poteva superare il buffer del chiamante (ArgumentException
+             * "Destination is too short" su un campo M): divergenza con VM/C e C99. */
+            if (drv is Basic.Databases.Rdd.DbfDriver dbfLu && dbfLu.Engine is { } engLu)
+                return engLu.Lookup(retField, searchVal?.ToString() ?? "", searchField);
+            /* Altri driver: scan del driver, primo record con searchField == searchExpr. */
             try
             {
                 drv.GoTop();

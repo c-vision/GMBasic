@@ -117,6 +117,10 @@ internal sealed partial class PCodeProcessor
                            ?? ResolveDbfDriver(task, args.Length >= 4 ? args[3] : null)
                            ?? ResolveDbfDriver(task, null);
             if (luDriver == null || luRetField.Length == 0 || luSearchField.Length == 0) return "";
+            /* DBF: LOOKUP del motore C (testo del campo, come VM/C e C99) — evita la
+             * formattazione .NET dei tipi (date/cultura) e il troncamento dei MEMO. */
+            if (luDriver is Basic.Databases.Rdd.DbfDriver dbfLu && dbfLu.Engine is { } engLu)
+                return engLu.Lookup(luRetField, luSearchVal?.ToString() ?? "", luSearchField);
             /* L'ENGINE va posizionato esplicitamente: il cursore del driver può restare a EOF
              * (GetFieldValue vuoto, RecNo = ultimo+1) e la scansione non trovava nulla
              * (§ MiniTests/dbf/dbf_lock_filter.bas: LOOKUP vuoto su PCode). */
