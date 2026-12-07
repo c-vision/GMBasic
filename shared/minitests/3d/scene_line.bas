@@ -9,11 +9,15 @@
 '     un altro e anche se quell'oggetto ha già ricevuto un segmento seguito da
 '     segmenti di altri oggetti; le geometrie sono DIVERSE, così un run sbagliato
 '     si vede (fase 2: riga 22 rossa con id 1, verticale verde con id 2);
-'   * un segmento DIETRO un solido non compare nel framebuffer: passa dal clip
-'     (fuori dal quad resta visibile) e viene dichiarato DOPO l'occlusore, quindi
-'     a nasconderlo è il depth test, non l'ordine né il clip (fase 3);
+'   * un segmento DIETRO un solido non compare dove il solido lo copre e resta
+'     visibile fuori: è dichiarato DOPO l'occlusore, quindi al centro decide il
+'     depth test, non l'ordine (fase 3);
+'   * un segmento APPENA dietro un solido, a profondità quasi uguale, resta nascosto:
+'     è il bias relativo del kernel (d*1.02+0.02, tolleranza anti z-fight per un
+'     filo su una faccia coplanare) che decide, non l'assenza del depth test
+'     (fase 4: al centro vince il solido, fuori dal solido il segmento c'è);
 '   * un segmento DIETRO la camera è scartato dal clip, senza errori e senza pixel.
-' EXPECT: id_h= 1|id_v= 2|col_h= 16711680|pixels= 114|tris= 0  verts= 0|ord_id= 1|ord_col= 16711680|ord_vert= 2|ord_px= 76|occ_id= 1|occ_col= 255|occ_vis= 2|occ_vcol= 16711680
+' EXPECT: id_h= 1|id_v= 2|col_h= 16711680|pixels= 114|tris= 0  verts= 0|ord_id= 1|ord_col= 16711680|ord_vert= 2|ord_px= 76|occ_id= 1|occ_col= 255|occ_vis= 2|occ_vcol= 16711680|near_id= 1|near_col= 255|near_vis= 2|near_vcol= 16711680
 ' pixels = 38 per segmento × 3 segmenti visibili (il quarto è dietro la camera).
 IMPORT SCENE
 
@@ -66,12 +70,10 @@ SUB Main()
   PRINT "ord_vert="; SCENE.PICK(32, 20)
   PRINT "ord_px="; SCENE.PIXELS()
 
-  ' Occlusione: il segmento è a z=0, il quad blu a z=-1 (davanti) e copre solo la
-  ' parte centrale. Il segmento è più largo del quad e viene dichiarato DOPO,
-  ' quindi al centro può sparire solo per il depth test (il clip non lo tocca:
-  ' fuori dal quad resta rosso con id 2). Se il depth test fosse ignorato il
-  ' centro sarebbe rosso con id 2; se il segmento non fosse disegnato affatto
-  ' sarebbe sfondo anche ai lati.
+  ' Occlusione: quad blu a z=-1 (distanza 2), più stretto del segmento rosso a
+  ' z=0 (distanza 3) e dichiarato PRIMA. Al centro vince il quad; fuori dal quad
+  ' il segmento resta rosso con id 2. Il clip lo lascia passare e la linea è
+  ' l'ultima dichiarata: se mancasse il depth test vincerebbe lei, non il quad.
   SCENE RESET
   SCENE VIEW 64, 64, 60
   SCENE CAMERA 0, 0, -3, 0, 0
@@ -89,6 +91,31 @@ SUB Main()
   PRINT "occ_col="; SCENE.PIXEL(32, 32)
   PRINT "occ_vis="; SCENE.PICK(8, 32)
   PRINT "occ_vcol="; SCENE.PIXEL(8, 32)
+
+  ' Profondità quasi uguale: il quad è a z=1 (distanza 4.0) e il segmento a
+  ' z=1.15 (distanza 4.15), quindi il filo sta APPENA dietro il solido. Il kernel
+  ' accetta un pixel della linea solo se non è più lontano di 4.0*1.02+0.02 =
+  ' 4.10: 4.15 è fuori, al centro vince il quad. Se il bias fosse largo quanto lo
+  ' scarto il centro sarebbe rosso con id 2; il segmento è dichiarato DOPO
+  ' l'occlusore ed esce dai lati del quad (colonna 16: rosso con id 2), quindi a
+  ' nasconderlo al centro è il confronto di profondità, non il clip né l'ordine.
+  SCENE RESET
+  SCENE VIEW 64, 64, 60
+  SCENE CAMERA 0, 0, -3, 0, 0
+  SCENE OBJECT 0, 0, 255
+  SCENE VERTEX -0.5, -1, 1, 0, 1
+  SCENE VERTEX  0.5, -1, 1, 1, 1
+  SCENE VERTEX  0.5,  1, 1, 1, 0
+  SCENE VERTEX -0.5,  1, 1, 0, 0
+  SCENE QUAD 0, 3, 2, 1
+  SCENE OBJECT 255, 0, 0
+  SCENE LINE -1.5, 0, 1.15, 1.5, 0, 1.15
+  SCENE RENDER
+
+  PRINT "near_id="; SCENE.PICK(32, 32)
+  PRINT "near_col="; SCENE.PIXEL(32, 32)
+  PRINT "near_vis="; SCENE.PICK(16, 32)
+  PRINT "near_vcol="; SCENE.PIXEL(16, 32)
 
   ' Errore catturabile, non un no-op silenzioso: senza oggetto corrente il verbo
   ' rifiuta, quindi BAD-line non compare (TRY su tutte le gambe).
