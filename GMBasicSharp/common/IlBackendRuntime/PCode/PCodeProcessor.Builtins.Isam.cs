@@ -34,11 +34,13 @@ internal sealed partial class PCodeProcessor
     {
         [BuiltInFunction.ISAMINFO] = (task, args) =>
         {
-                // Runtime comune (IlRuntime.IsamInfo): JSON d'ispezione completo via
-                // IsamDriver/Engine (parità col vecchio PCode che accedeva a ResolveIsamArea)
-                // — unica implementazione. Ritorna stringa JSON (canone IL), non JsonWrapper.
-                    return Basic.IlBackend.IlRuntime.IsamInfo(
-                args.Length > 0 ? args[0]?.ToString() : null);
+                // JSON d'ispezione dal MOTORE risolto sull'AREA del P-Code. Prima si passava
+                // da IlRuntime.IsamInfo, che usa le mappe statiche di IlRuntime
+                // (_isamHandles) MAI popolate dal P-Code → handle -1 → "{}" (isam_info
+                // divergente: IL/VM-C/C99 davano il JSON completo). Stessa fonte del motore
+                // (NativeIsamEngine.InfoJson → gmb_db_isam_info_str).
+                var waInfo = ResolveIsamArea(task, args.Length > 0 ? args[0] : null);
+                return waInfo?.Engine?.InfoJson() ?? "{}";
                 // ISAM.LOG([file | alias]) → riepilogo WAL (stringa).
         },
         [BuiltInFunction.ISAMLOG] = (task, args) =>

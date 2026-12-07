@@ -3297,9 +3297,10 @@ internal sealed partial class PCodeProcessor
             case SysCall.ISAM_INFO:
             {
                 var fileRef = task.Sp > 0 ? task.PopRef() : null;
-                // Runtime comune (IlRuntime.IsamInfo): JSON header+schema completo — prima
-                // ritornava solo {"active_records":N} (divergente da IL/C99/VM-C).
-                task.PushRef(Basic.IlBackend.IlRuntime.IsamInfo(fileRef?.ToString()));
+                // JSON header+schema dal MOTORE dell'area (NativeIsamEngine.InfoJson). Prima
+                // passava da IlRuntime.IsamInfo (mappe statiche P-Code mai popolate → "{}").
+                var waInfo = ResolveIsamArea(task, fileRef);
+                task.PushRef(waInfo?.Engine?.InfoJson() ?? "{}");
                 break;
             }
             
