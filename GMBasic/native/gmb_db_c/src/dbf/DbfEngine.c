@@ -5871,29 +5871,46 @@ int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop)
 {
     int nFields = 0, i, orig, origEof, origBof, written = 0;
     const DbfField* fields;
-    char val[256];
-    const char* cols[64];
-    char store[64][256];
-    char line[2048];
+    char** cols;
     if (!self || !writer) return GMB_DB_ARG;
     fields = DbfFile_get_Fields(self->dbfFile, &nFields);
-    if (nFields > 64) nFields = 64;
+    (void)fields;
+    if (nFields < 0) nFields = 0;
+    /* Valori in malloc (memo interi) e riga dinamica: prima 64 campi, 256 byte per cella
+     * e 2048 per riga troncavano la LIST di tabelle larghe o con memo lunghi. */
+    cols = (char**)calloc((size_t)(nFields > 0 ? nFields : 1), sizeof(char*));
+    if (!cols) return GMB_DB_ERR;
     orig = self->currentRecordNumber;
     origEof = self->eof;
     origBof = self->bof;
     if (startAtTop) DbfEngine_GoTopInternal(self);
     while (!self->eof) {
+        char* line;
         for (i = 0; i < nFields; i++) {
-            if (DbfEngine_GetFieldText(self, i, val, (int)sizeof(val)) != GMB_DB_OK) val[0] = 0;
-            snprintf(store[i], sizeof(store[i]), "%s", val);
-            cols[i] = store[i];
-            (void)fields;
+            cols[i] = DbfEngine_GetFieldTextAlloc(self, i);
+            if (!cols[i]) {
+                cols[i] = (char*)malloc(1);
+                if (cols[i]) cols[i][0] = 0;
+            }
         }
-        DbfListFormatter_FormatLine(self->currentRecordNumber, cols, nFields, line, (int)sizeof(line));
+        line = DbfListFormatter_FormatLineAlloc(self->currentRecordNumber,
+                                                (const char* const*)cols, nFields);
+        if (!line) {
+            for (i = 0; i < nFields; i++) free(cols[i]);
+            free(cols);
+            self->currentRecordNumber = orig;
+            self->eof = origEof;
+            self->bof = origBof;
+            DbfEngine_UpdateBofEofStatus(self);
+            return GMB_DB_ERR;
+        }
         fprintf(writer, "%s\n", line);
+        free(line);
+        for (i = 0; i < nFields; i++) { free(cols[i]); cols[i] = NULL; }
         written++;
         DbfEngine_SkipInternal(self, 1);
     }
+    free(cols);
     self->currentRecordNumber = orig;
     self->eof = origEof;
     self->bof = origBof;

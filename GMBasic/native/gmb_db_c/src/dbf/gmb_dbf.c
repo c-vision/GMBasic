@@ -1285,47 +1285,102 @@ int gmb_db_dbf_get_udt(int64_t h, gmb_obj_t* o, const char* layout)
     return GMB_DB_OK;
 }
 
+/* Buffer di riga DINAMICO per LIST/REPORT: niente tetti fissi (prima 256 byte per cella
+ * e 2048 per riga: un memo lungo o una tabella larga venivano troncati). */
+static int dbf_line_grow(char** buf, size_t* cap, size_t need)
+{
+    size_t nc = *cap ? *cap : 256;
+    char* nb;
+    while (nc < need) nc *= 2;
+    if (nc == *cap) return 0;
+    nb = (char*)realloc(*buf, nc);
+    if (!nb) return -1;
+    *buf = nb;
+    *cap = nc;
+    return 0;
+}
+
+static int dbf_line_append(char** buf, size_t* cap, size_t* len, const char* s, int sep)
+{
+    size_t sl = s ? strlen(s) : 0;
+    size_t need = *len + (sep ? 1 : 0) + sl + 1;
+    if (dbf_line_grow(buf, cap, need) != 0) return -1;
+    if (sep) (*buf)[(*len)++] = ' ';
+    if (sl) memcpy(*buf + *len, s, sl);
+    *len += sl;
+    (*buf)[*len] = 0;
+    return 0;
+}
+
+/* Testo di un campo senza gli spazi finali (semantica storica di LIST/REPORT). */
+static void dbf_trim_end_inplace(char* s)
+{
+    char* t;
+    if (!s) return;
+    t = s + strlen(s);
+    while (t > s && (t[-1] == ' ' || t[-1] == '\t')) *--t = 0;
+}
+
 int gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, int toPrint)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     FILE* out;
-    char destRes[1024];
-    static char allf[4096];
+    char* allf = NULL;
     if (!hh) return GMB_DB_ERR;
     /* DBF LIST nudo (senza FIELDS) = TUTTI i campi (semantica Clipper), non righe vuote.
      * Prima fieldsCsv="" → nessun campo → una riga vuota per record. */
     if (!fieldsCsv || !*fieldsCsv) {
-        if (gmb_db_dbf_fields(h, allf, (int)sizeof(allf)) == GMB_DB_OK && allf[0]) fieldsCsv = allf;
+        int cap = 256;
+        for (;;) {
+            allf = (char*)malloc((size_t)cap);
+            if (!allf) return GMB_DB_ERR;
+            allf[0] = 0;
+            if (gmb_db_dbf_fields(h, allf, cap) == GMB_DB_OK && (int)strlen(allf) < cap - 1) break;
+            free(allf);
+            allf = NULL;
+            if (cap >= 64 * 1024) break;
+            cap *= 2;
+        }
+        if (allf && allf[0]) fieldsCsv = allf;
     }
     /* Il destinatario di LIST TO <file> è un FILE DI TESTO, non un DBF: si apre
      * rispetto alla CWD come fa `IO.FileExists("x")` (parità IL: §8B stampava
      * "File creato" su il/vmc ma non su c99/c99n perché il file finiva nel
      * default path dei DBF). */
-    (void)destRes;
     out = (toPrint || !destination || !*destination) ? stdout : fopen(destination, "w");
-    if (!out) return GMB_DB_ERR;
+    if (!out) { free(allf); return GMB_DB_ERR; }
     /* Itera nell'ORDINE ATTIVO (indice/fisico): GO TOP + SKIP, NON go(r) fisico. Prima la
      * LIST ignorava l'indice attivo (SET ORDER) e usciva in ordine fisico. */
     gmb_db_dbf_gotop(h);
     while (!gmb_db_dbf_eof(h)) {
-        char line[2048]; int lp = 0, fi = 0;
+        size_t cap = 256, lp = 0;
+        char* line = (char*)malloc(cap);
         const char* p = fieldsCsv ? fieldsCsv : "";
+        int fi = 0;
+        if (!line) { free(allf); if (out != stdout) fclose(out); return GMB_DB_ERR; }
+        line[0] = 0;
         while (*p) {
-            char fn[64]; int k = 0; char txt[256];
-            while (*p && *p != ',' && k < 63) fn[k++] = *p++; fn[k] = 0; if (*p == ',') p++;
-            if (fi++ > 0 && lp < (int)sizeof(line) - 2) line[lp++] = ' ';
+            char fn[64];
+            int k = 0;
+            char* txt = NULL;
+            while (*p && *p != ',' && k < 63) fn[k++] = *p++;
+            fn[k] = 0;
+            if (*p == ',') p++;
             {
                 int idx = dbf_field_index_public(hh, fn);
-                if (idx >= 0 && gmb_db_dbf_get_field(h, idx, txt, (int)sizeof(txt)) == 0) {
-                    char* t1 = txt + strlen(txt); while (t1 > txt && (t1[-1]==' '||t1[-1]=='\t')) *--t1 = 0;
-                    int w = snprintf(line + lp, (int)sizeof(line) - lp, "%s", txt); if (w > 0) lp += w;
-                }
+                if (idx >= 0) txt = dbf_field_text_alloc(hh, idx);
             }
+            if (txt) dbf_trim_end_inplace(txt);
+            if (dbf_line_append(&line, &cap, &lp, txt ? txt : "", fi > 0) != 0) { free(txt); break; }
+            free(txt);
+            fi++;
         }
         fprintf(out, "%s\n", line);
+        free(line);
         gmb_db_dbf_skip(h, 1);
     }
     if (out != stdout) fclose(out);
+    free(allf);
     return GMB_DB_OK;
 }
 
@@ -1494,17 +1549,19 @@ int gmb_db_dbf_report(int64_t h, const char* formFile, const char* destination, 
     if (!out) return GMB_DB_ERR;
     n = (int32_t)gmb_db_dbf_lastrec(h);
     for (r = 1; r <= n; r++) {
-        char line[2048]; int lp = 0;
+        size_t cap = 256, lp = 0;
+        char* line = (char*)malloc(cap);
+        if (!line) { if (out != stdout) fclose(out); return GMB_DB_ERR; }
+        line[0] = 0;
         gmb_db_dbf_go(h, r);
-        for (fi = 0; fi < hh->u.dbf.field_count && lp < (int)sizeof(line) - 2; fi++) {
-            char txt[256];
-            if (fi > 0 && lp < (int)sizeof(line) - 2) line[lp++] = ' ';
-            if (gmb_db_dbf_get_field(h, fi, txt, (int)sizeof(txt)) == 0) {
-                char* t1 = txt + strlen(txt); while (t1 > txt && (t1[-1]==' '||t1[-1]=='\t')) *--t1 = 0;
-                int w = snprintf(line + lp, (int)sizeof(line) - lp, "%s", txt); if (w > 0) lp += w;
-            }
+        for (fi = 0; fi < hh->u.dbf.field_count; fi++) {
+            char* txt = dbf_field_text_alloc(hh, fi);
+            if (txt) dbf_trim_end_inplace(txt);
+            if (dbf_line_append(&line, &cap, &lp, txt ? txt : "", fi > 0) != 0) { free(txt); break; }
+            free(txt);
         }
         fprintf(out, "%s\n", line);
+        free(line);
     }
     if (out != stdout) fclose(out);
     return GMB_DB_OK;
