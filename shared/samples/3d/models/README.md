@@ -1,6 +1,6 @@
 # Modelli della demo HereBeDragons
 
-I modelli sono **versionati** perché la demo `Samples3D/HereBeDragons.bas` deve funzionare da un
+I modelli sono **versionati** perché la demo `shared/samples/3d/HereBeDragons.bas` deve funzionare da un
 clone pulito. Poly Pizza serve i download tramite URL firmati (i path statici rispondono 403),
 quindi uno script di download non sarebbe riproducibile: i file sono qui con licenza e SHA-256.
 
@@ -30,7 +30,7 @@ Assets (autore UX3D, logo UX3D su una gamba del treppiede), con due modifiche di
 - i due nodi hanno `scale` **0.30** invece di 0.570: l'originale è alto ~9,5 unità e nella scena
 della demo (36 unità di prato) sarebbe un gigante.
 
-SHA-256 dei file versionati (`shasum -a 256 Samples3D/models/antique-camera/*`):
+SHA-256 dei file versionati (`shasum -a 256 shared/samples/3d/models/antique-camera/*`):
 
 | File | SHA-256 |
 |---|---|
@@ -50,15 +50,15 @@ SHA-256 dei file versionati (`shasum -a 256 Samples3D/models/antique-camera/*`):
   non si carica, `SCENE LOAD` ferma il programma con l'errore del motore (e il gate degli asset
   segnala il riferimento mancante prima ancora di eseguire). La macchina fotografica usa **2**
   degli 8 slot del banco: con prato, cielo, drago e scimmia la demo ne occupa **6**.
-- Le texture-foto `Samples3D/sky-sunset.png` e `Samples3D/terrain-grass.png` **non** sono
+- Le texture-foto `shared/samples/3d/sky-sunset.png` e `shared/samples/3d/terrain-grass.png` **non** sono
   versionate (provenienza non dichiarata): se mancano, il sample usa i due fallback versionati
-  `Samples3D/sky-fallback.png` e `Samples3D/grass-fallback.png` (gradiente tramonto 64x160 e
+  `shared/samples/3d/sky-fallback.png` e `shared/samples/3d/grass-fallback.png` (gradiente tramonto 64x160 e
   rumore verde 128x128, generati per la demo). I fallback sono asset richiesti (il gate
   `tools/sh/check_3d_assets.sh` ne verifica l'esistenza): senza di loro il sample si ferma con
   l'errore del motore, non disegna un fondo nero in silenzio.
-- Verifica dell'integrità: `shasum -a 256 Samples3D/models/*.glb`.
+- Verifica dell'integrità: `shasum -a 256 shared/samples/3d/models/*.glb`.
 
-## Texture di fallback (`Samples3D/sky-fallback.png`, `Samples3D/grass-fallback.png`)
+## Texture di fallback (`shared/samples/3d/sky-fallback.png`, `shared/samples/3d/grass-fallback.png`)
 
 Anche se la cartella si chiama `models/`, qui stanno le note su tutti gli asset versionati della
 demo. Questi due PNG non vengono da terzi: sono generati con `ffmpeg` (filtro `geq` su una
@@ -68,8 +68,8 @@ comandi sotto rigenerano **gli stessi byte**, verificati con gli SHA in tabella.
 
 | File | Dimensioni | SHA-256 |
 |---|---|---|
-| `Samples3D/sky-fallback.png` | 64×160 | `508f934fc6ebf542f4b951499420ae254e7ae13445ae697ea9531d9452e882af` |
-| `Samples3D/grass-fallback.png` | 128×128 | `cd47c65efddcdf220096646257d809a1a95226b43be983688edfba2fc7674b82` |
+| `shared/samples/3d/sky-fallback.png` | 64×160 | `508f934fc6ebf542f4b951499420ae254e7ae13445ae697ea9531d9452e882af` |
+| `shared/samples/3d/grass-fallback.png` | 128×128 | `cd47c65efddcdf220096646257d809a1a95226b43be983688edfba2fc7674b82` |
 
 ### Cielo — perché i colori stanno in quella fascia
 
@@ -96,7 +96,7 @@ SKY_R="if(lt(Y/H,0.34),11+(Y/H)/0.34*(42-11),if(lt(Y/H,0.44),42+((Y/H)-0.34)/0.1
 SKY_G="if(lt(Y/H,0.34),18+(Y/H)/0.34*(35-18),if(lt(Y/H,0.44),35+((Y/H)-0.34)/0.10*(58-35),if(lt(Y/H,0.52),58+((Y/H)-0.44)/0.08*(102-58),if(lt(Y/H,0.58),102+((Y/H)-0.52)/0.06*(161-102),161))))"
 SKY_B="if(lt(Y/H,0.34),38+(Y/H)/0.34*(80-38),if(lt(Y/H,0.44),80+((Y/H)-0.34)/0.10*(106-80),if(lt(Y/H,0.52),106+((Y/H)-0.44)/0.08*(63-106),if(lt(Y/H,0.58),63+((Y/H)-0.52)/0.06*(90-63),90))))"
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "color=c=black:s=64x160:d=1" \
-  -vf "geq=r='$SKY_R':g='$SKY_G':b='$SKY_B'" -frames:v 1 Samples3D/sky-fallback.png
+  -vf "geq=r='$SKY_R':g='$SKY_G':b='$SKY_B'" -frames:v 1 shared/samples/3d/sky-fallback.png
 ```
 
 ### Prato — perché il tiling non ha giunture
@@ -115,9 +115,9 @@ Due dettagli che sono costati un giro di prove:
 ```bash
 GRASS="1+0.09*sin(6.28318*(X*2/128)+0.7)*sin(6.28318*(Y*3/128)+1.9)+0.06*sin(6.28318*(X*5/128)+2.3)*sin(6.28318*(Y*2/128)+0.4)+0.04*sin(6.28318*(X*7/128)+1.1)*sin(6.28318*(Y*6/128)+2.8)+0.03*(random(X)+random(Y)-1)"
 ffmpeg -hide_banner -loglevel error -y -f lavfi -i "color=c=black:s=128x128:d=1" \
-  -vf "geq=r='60*($GRASS)':g='106*($GRASS)':b='46*($GRASS)'" -frames:v 1 Samples3D/grass-fallback.png
+  -vf "geq=r='60*($GRASS)':g='106*($GRASS)':b='46*($GRASS)'" -frames:v 1 shared/samples/3d/grass-fallback.png
 ```
 
 Gli SHA sono quelli di `ffmpeg` 9.1: altre versioni possono comprimere diversamente il PNG (stessa
 immagine, hash diverso). Per vedere il fallback in azione basta spostare le due texture-foto e
-rilanciare `bash Samples3D/HereBeDragons.sh`.
+rilanciare `bash shared/samples/3d/HereBeDragons.sh`.

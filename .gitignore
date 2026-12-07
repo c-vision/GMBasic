@@ -294,18 +294,22 @@ tools/reports/
 
 # Asset binari della demo 3D HereBeDragons: render/video e texture locali (provenienza
 # non dichiarata) non sono versionati. I due GLB invece sì, con licenza e SHA-256 in
-# Samples3D/models/README.md: un clone pulito deve avere i personaggi della demo.
+# shared/samples/3d/models/README.md: un clone pulito deve avere i personaggi della demo.
 # Anche i fallback sky-fallback.png/grass-fallback.png sono versionati (generati per la
 # demo): senza le due texture-foto un clone pulito ha comunque cielo e prato.
-Samples3D/HereBeDragons.mp4
-Samples3D/HereBeDragons.png
-Samples3D/HereBeDragons-poster.jpg
-Samples3D/sky.png
-Samples3D/sky-sunset.png
-Samples3D/terrain.png
-Samples3D/terrain-grass.png
-Samples3D/models/*
-!Samples3D/models/README.md
-!Samples3D/models/antique-camera/
-!Samples3D/models/dragon-evolved.glb
-!Samples3D/models/capuchin.glb
+shared/samples/3d/HereBeDragons.mp4
+shared/samples/3d/HereBeDragons.png
+shared/samples/3d/HereBeDragons-poster.jpg
+shared/samples/3d/sky.png
+shared/samples/3d/sky-sunset.png
+shared/samples/3d/terrain.png
+shared/samples/3d/terrain-grass.png
+shared/samples/3d/models/*
+!shared/samples/3d/models/README.md
+!shared/samples/3d/models/antique-camera/
+!shared/samples/3d/models/dragon-evolved.glb
+!shared/samples/3d/models/capuchin.glb
+# I modelli del motore (mesh_load.bas, world_demo.bas) sono sorgente, non asset della demo:
+# restano visibili anche con la regola `models/*` qui sopra.
+!shared/samples/3d/models/cube.gmbscene
+!shared/samples/3d/models/cube.obj

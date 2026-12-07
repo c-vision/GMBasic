@@ -25,7 +25,7 @@
 ' ciò che rende la superficie verificabile, e questo programma stampa i valori.
 ' Per ascoltarlo: `SCREEN 12, 320, 180, 32`, poi `SCENE PRESENT` dopo `RENDER`.
 '
-' Tutto su quattro gambe: `tools/sh/gmb_c99native_run.sh Samples3D/SoundOrbit.bas`
+' Tutto su quattro gambe: `tools/sh/gmb_c99native_run.sh shared/samples/3d/SoundOrbit.bas`
 ' (nativa), `test_ilrun --engine=il|pcode|vmc` per le altre.
 IMPORT SCENE
 

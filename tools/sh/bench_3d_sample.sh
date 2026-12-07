@@ -4,7 +4,7 @@
 # `bench_3d.sh` misura il KERNEL su una scena che costruisce lui (oggetti in
 # griglia); questo banco misura invece il sample VERO, alla risoluzione che il
 # sample dichiara in `SCENE VIEW`, ciclo BASIC compreso: è il numero che serve
-# all'accettazione di P3 («Samples3D/MeshBasics.bas a 320x150, 60 fps»).
+# all'accettazione di P3 («shared/samples/3d/MeshBasics.bas a 320x150, 60 fps»).
 #
 # Metodo (differenza, §0septies — nessuna stima, nessun cronometro nel BASIC):
 #   * dal sample si generano due probe IDENTICI che differiscono per una sola
@@ -17,8 +17,8 @@
 #     campioni, e gli fps dalla mediana. La macchina è condivisa: senza minimo
 #     non si distingue il costo dal rumore.
 #
-# Uso: tools/sh/bench_3d_sample.sh Samples3D/MeshBasics.bas
-#      tools/sh/bench_3d_sample.sh ../Samples3D/MeshBasics.bas 600 5
+# Uso: tools/sh/bench_3d_sample.sh shared/samples/3d/MeshBasics.bas
+#      tools/sh/bench_3d_sample.sh ../shared/samples/3d/MeshBasics.bas 600 5
 #      tools/sh/bench_3d_sample.sh <sample> <frame-del-ciclo> <ripetizioni> [--cc <compilatore>]
 #
 # Il sample deve contenere una riga `SCENE RENDER` (prima del ciclo di gioco);
@@ -76,7 +76,7 @@ now() { perl -MTime::HiRes=time -e 'printf "%.6f\n", time'; }
 # risolvono con `gmb_ffi_dl_open("gmb_3d")` sulla copia in ~/.gmbasic, mentre i
 # comandi linkano la copia del build: due immagini, due `g_scene`, letture a 0.
 # Dentro il repo le due risolvono allo stesso file (un solo stato). La cartella è
-# `GMBasic/` e non `Samples3D/` per non riscrivere il PNG versionato del sample.
+# `GMBasic/` e non `shared/samples/3d/` per non riscrivere il PNG versionato del sample.
 RUNDIR="$REPO/GMBasic"
 [ -d "$RUNDIR" ] || { echo "bench_3d_sample: manca $RUNDIR" >&2; exit 1; }
 

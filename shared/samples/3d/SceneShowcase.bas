@@ -16,7 +16,7 @@
 ' Cambia OUTDIR$ per scrivere altrove; l'indice non è paddato (l'encoder ordina
 ' numericamente il nome).
 '
-' Tutto su quattro gambe: `tools/sh/gmb_c99native_run.sh Samples3D/SceneShowcase.bas`
+' Tutto su quattro gambe: `tools/sh/gmb_c99native_run.sh shared/samples/3d/SceneShowcase.bas`
 ' (nativa) e `test_ilrun --engine=il|pcode|vmc` per IL/PCode/VM-C.
 
 IMPORT SCENE

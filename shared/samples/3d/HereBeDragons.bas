@@ -15,7 +15,7 @@
 ' Le texture-foto sono locali e opzionali: se mancano, il sample usa i fallback versionati
 ' sky-fallback.png/grass-fallback.png, quindi un clone pulito ha comunque cielo e prato.
 ' Loop in work/frames/, frame hero in HereBeDragons.png.
-' Rigenerazione completa: `bash Samples3D/HereBeDragons.sh`.
+' Rigenerazione completa: `bash shared/samples/3d/HereBeDragons.sh`.
 
 IMPORT SCENE
 

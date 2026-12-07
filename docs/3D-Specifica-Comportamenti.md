@@ -346,7 +346,7 @@ linguaggio (`JOY.MASK`, `MOUSE.X/Y`, `MOUSE.PRESENT`). Qui è dichiarato cosa qu
 Verifica: `shared/minitests/3d/scene_walk.bas` (mask → vettore, mouse-look con clamp, salto con
 gravità e atterraggio su `FLOORAT`, `MOVE` da in aria che riappoggia a terra con `HIT` bit 4,
 accovacciato) identico su C99Native, IL, PCode e VM/C, e il
-sample `Samples3D/Walk.bas` (stesso controllore: `LIVE = 0` copione deterministico, `LIVE = 1`
+sample `shared/samples/3d/Walk.bas` (stesso controllore: `LIVE = 0` copione deterministico, `LIVE = 1`
 pad e mouse veri), pari su quattro gambe.
 
 ### 3.3 Collisione, raggi, zone

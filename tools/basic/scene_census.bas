@@ -29,7 +29,7 @@
 '                                 MINI, SAMP, GUIDE.
 '   RT     gmb_3d*.c               la facciata runtime ha la funzione gmb_scene_* (ALIAS di scene.inc)
 '   MINI   shared/minitests/3d     un MiniTest lo usa davvero
-'   SAMP   Samples3D               un sample lo usa davvero
+'   SAMP   shared/samples/3d               un sample lo usa davvero
 '   GUIDE  Guide/utente/SCENE-Guida-Utente.md   la guida lo documenta
 ' e riporta anche il drift inverso: TokenKind `Scene*` che nessuna superficie raggiunge,
 ' syscall `GMB_SC_SCENE_*` che nessun verbo produce.
@@ -241,9 +241,9 @@ FUNCTION LoadBasDir(rel AS STRING) AS STRING
 END FUNCTION
 
 FUNCTION Corpus()
-  ' I sample del motore stanno in DUE sedi: la canonica condivisa e Samples3D.
+  ' I sample del motore stanno nella sede canonica condivisa.
   LoadLines(LoadBasDir("shared/minitests/3d"), 0)
-  LoadLines(LoadBasDir("shared/samples/3d") + LoadBasDir("Samples3D"), 1)
+  LoadLines(LoadBasDir("shared/samples/3d"), 1)
   RETURN 0
 END FUNCTION
 

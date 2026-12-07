@@ -29,7 +29,7 @@
 #              prova che non è finto.
 #   4. RIFERIMENTI  ogni `WORLD LOAD "x"`, `TEXTURE "x.png"` e la forma a slot
 #              `SCENE TEXTURE n, "x.png"` nei programmi 3D (shared/samples/3d,
-#              shared/minitests/3d, Samples3D) deve puntare a un file che esiste davvero
+#              shared/minitests/3d, shared/samples/3d) deve puntare a un file che esiste davvero
 #              (relativo alla cartella del programma, come a runtime).
 #   4bis. SLOT   ogni programma 3D dichiara quanti slot del banco consuma: le immagini
 #              DISTINTE dei suoi `SCENE LOAD` (il runtime le condivide: due LOAD dello stesso
@@ -47,7 +47,7 @@
 #
 # Uso: tools/sh/check_3d_assets.sh [--quiet] [--dir CARTELLA]... [--keep-work]
 #   --quiet       stampa solo gli esiti FAIL e il riepilogo
-#   --dir D       aggiunge una radice da scandire (default: shared/ e Samples3D/)
+#   --dir D       aggiunge una radice da scandire (default: shared/ e shared/samples/3d/)
 #   --keep-work   non cancella la cartella di lavoro (documenti di mutazione, log)
 #
 # Exit: 0 = tutti gli asset validi e il loader rifiuta i rotti · 1 = almeno un FAIL ·
@@ -109,7 +109,7 @@ else
 fi
 
 # ── 1. Raccolta degli asset ────────────────────────────────────────────────────────────────
-roots=("$REPO/shared" "$REPO/Samples3D")
+roots=("$REPO/shared")
 for d in ${EXTRA_DIRS[@]+"${EXTRA_DIRS[@]}"}; do [ -n "$d" ] && roots+=("$d"); done
 # Il banco texture della scena: il numero UNICO sta nell'header (gmb_3d.h), non si riscrive qui.
 BANK="$(sed -n 's/^#define GMB_3D_SCENE_TEXTURE_SLOTS \([0-9][0-9]*\).*/\1/p' "$SRC/include/gmb_3d.h" | head -1)"
@@ -271,7 +271,7 @@ done
 #                                         è una scacchiera procedurale e non cita file
 PROGRAMS=()
 while IFS= read -r f; do [ -n "$f" ] && PROGRAMS+=("$f"); done < <(
-  find "$REPO/shared/samples/3d" "$REPO/shared/minitests/3d" "$REPO/Samples3D" \
+  find "$REPO/shared/samples/3d" "$REPO/shared/minitests/3d" \
        ${EXTRA_DIRS[@]+"${EXTRA_DIRS[@]}"} \
        -type f -name '*.bas' -not -path '*/bin/*' 2>/dev/null | sort)
 mkdir -p "$WORK/strip"

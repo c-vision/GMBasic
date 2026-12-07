@@ -211,7 +211,7 @@ filtri standard delle righe: si leggono anche i PNG scritti da altri programmi, 
 salvati da `SCENE SAVE`.
 
 MiniTest: `shared/minitests/3d/scene_texture_file.bas` (round-trip RENDER → SAVE → TEXTURE, con
-anche il caso del file inesistente). Sample: `Samples3D/TextureFile.bas`.
+anche il caso del file inesistente). Sample: `shared/samples/3d/TextureFile.bas`.
 
 **Forma con lo slot — `SCENE TEXTURE n, celle` / `SCENE TEXTURE n, "file.png"`**
 
@@ -384,7 +384,7 @@ intervallo è un errore BASIC catturabile (codice `5`), coerente con le altre va
 dominio.
 
 MiniTest: `shared/minitests/3d/scene_obj_addr.bas` (`CLEAR`, `FACE`, `OBJPOS o`, `OBJSHOW`,
-`OBJLIGHT`, id inesistente in `TRY`). Sample: `Samples3D/SceneObjects.bas`.
+`OBJLIGHT`, id inesistente in `TRY`). Sample: `shared/samples/3d/SceneObjects.bas`.
 
 Il sample stampa le misure della sua scena (due casse da 12 triangoli più una faccia singola):
 `tris= 25`, `objs= 3`, `drawn= 25`, `hide2= 13`, `dim1= 25`, `moved= 25`, `cleared= 0`,
@@ -468,7 +468,7 @@ SCENE RENDER
 ```
 
 MiniTest: `shared/minitests/3d/scene_light.bas` (piano in su illuminato, piano laterale
-illuminato e in ombra: `16777215`, `16777215`, `2631720`). Sample: `Samples3D/LightFaces.bas`
+illuminato e in ombra: `16777215`, `16777215`, `2631720`). Sample: `shared/samples/3d/LightFaces.bas`
 (il sole gira attorno a torri e pilastri).
 
 ### `SCENE LAMP n, x, y, z, raggio, quantità`
@@ -622,7 +622,7 @@ SCENE THING TRANS 0, on       ' l'albero diventa traslucido
 SCENE THING MOVE 0, 0, 0.1, 0 ' sale di 0.1 per frame
 ```
 
-MiniTest: `shared/minitests/3d/scene_thing_opts.bas`. Sample: `Samples3D/SceneThings.bas`.
+MiniTest: `shared/minitests/3d/scene_thing_opts.bas`. Sample: `shared/samples/3d/SceneThings.bas`.
 
 ### Ordine di disegno
 
@@ -662,7 +662,7 @@ SCENE RENDER
 
 `ALPHA` ha senso solo con una texture che porti trasparenza: la scacchiera procedurale di
 `SCENE TEXTURE n` è sempre opaca. MiniTest: `shared/minitests/3d/scene_material_flags.bas`
-(alpha-test, cull e hash bilineare/nearest). Sample: `Samples3D/MaterialFlags.bas` (fogliame
+(alpha-test, cull e hash bilineare/nearest). Sample: `shared/samples/3d/MaterialFlags.bas` (fogliame
 con buchi attorno a un anello di lastre, tre fasi con i flag scambiati).
 
 ### `SCENE AA on|off`
@@ -761,7 +761,7 @@ in `(x, y)` con `VIEW x, y, w, h, fov`) e **ritagliata** alle due dimensioni pi�
 piccole: se il target è `8×8` in una pagina `16×16`, riempie solo l'angolo in alto a sinistra e
 il resto della pagina resta quello che c'era prima. Non c'è uno "stiramento" implicito: per
 occupare tutta la pagina il target deve avere le **stesse dimensioni** (`SCENE VIEW` con la
-larghezza e l'altezza della pagina, come fa `Samples3D/PresentLoop.bas` con `320×180`).
+larghezza e l'altezza della pagina, come fa `shared/samples/3d/PresentLoop.bas` con `320×180`).
 
 `PRESENT` **non** azzera la pagina: sovrascrive la zona che il target copre, lascia il resto
 intatto. È per questo che la pagina va preparata prima (sfondo 2D, `CANVAS CLEAR` o `CLS`).
@@ -797,7 +797,7 @@ questo comando: lo fa già il pump della finestra.
 MiniTest: `shared/minitests/3d/scene_present.bas` — un quad rosso in un target `8×8`, una pagina
 `16×16` con sfondo palette 1: dentro il target si legge `1090453504` (`0xFF0000`), fuori resta
 `1073741994` (`0x400000AA`), e una seconda `PRESENT` lascia il valore identico. Sample:
-`Samples3D/PresentLoop.bas` — 24 fotogrammi `320×180` su canvas, con `RENDER` → `PRESENT` → HUD
+`shared/samples/3d/PresentLoop.bas` — 24 fotogrammi `320×180` su canvas, con `RENDER` → `PRESENT` → HUD
 2D sopra e `CANVAS SAVE` per ogni frame; stampa `frame= 24  hash= 464449865  corner= 1074730793  centro= 1086957446  bordo= 1074730793` (identico sulle quattro gambe).
 
 Disponibile su **tutte e quattro le gambe** (C99Native, IL, PCodeVM, VM/C) con gli stessi byte:
@@ -988,7 +988,7 @@ accodato al suo oggetto nel runtime C (`gmb_3d_cmd.c`) e rasterizzato da UN kern
 
 MiniTest: `shared/minitests/3d/scene_line.bas` (id dell'oggetto nei due versi, colore della
 tinta, pixel contati, segmento dietro la camera scartato).
-Sample: `Samples3D/Wireframe.bas` — cubo pieno con i 12 spigoli in rotazione.
+Sample: `shared/samples/3d/Wireframe.bas` — cubo pieno con i 12 spigoli in rotazione.
 
 ### `SCENE DEBUG 0..3`
 
@@ -1038,7 +1038,7 @@ SCENE DEBUG 0                 ' si torna esattamente al frame di prima
 SCENE RENDER
 ```
 
-Sample: `Samples3D/DebugViews.bas`, che salva un PNG per ciascuno dei quattro modi.
+Sample: `shared/samples/3d/DebugViews.bas`, che salva un PNG per ciascuno dei quattro modi.
 MiniTest: `shared/minitests/3d/scene_debug.bas` — quattro hash distinti, ritorno a `0`
 identico all'hash di partenza, contatori invariati, scan della riga centrale che trova il
 verde del wireframe, e `h3 <> h2` (le normali disegnano davvero).
@@ -1603,7 +1603,7 @@ salto, accovacciato) per la superficie interattiva, `scene_obj_addr.bas` (`CLEAR
 `OBJPOS o`, `OBJSHOW`, `OBJLIGHT`), `scene_thing_opts.bas` (`TEXTURE n, …`, i sei verbi per-thing,
 slot e id inesistenti in `TRY`) e `scene_obj_reads.bas` (forme a id esplicito e letture `OBJ*`,
 sentinelle comprese) per SCENE v2 — tutti con gli stessi valori su C99Native, IL, PCode e VM/C.
-Sample: `Samples3D/MeshBasics.bas`, `TextureFile.bas`, `LightFaces.bas`, `MaterialFlags.bas`,
+Sample: `shared/samples/3d/MeshBasics.bas`, `TextureFile.bas`, `LightFaces.bas`, `MaterialFlags.bas`,
 `PresentLoop.bas`, `Walk.bas`, `SceneObjects.bas`, `SceneThings.bas`.
 
 ### Ciclo di gioco: pad, mouse-look, salto, accovacciato
@@ -1669,7 +1669,7 @@ END IF
 ```
 
 Senza device i lettori valgono `0` e non aprono niente, quindi lo stesso codice gira in CI. Il
-sample `Samples3D/Walk.bas` tiene il controllore identico e cambia una sola cosa: `LIVE` a `1`
+sample `shared/samples/3d/Walk.bas` tiene il controllore identico e cambia una sola cosa: `LIVE` a `1`
 legge pad e mouse veri, a `0` segue un copione deterministico. Il MiniTest
 `shared/minitests/3d/scene_walk.bas` blinda la matematica (mask → vettore, clamp del pitch,
 salto e atterraggio, accovacciato) sulle quattro gambe.

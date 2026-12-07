@@ -1,4 +1,4 @@
-' Samples3D/SceneObjects.bas — SCENE v2: indirizzamento per oggetto.
+' shared/samples/3d/SceneObjects.bas — SCENE v2: indirizzamento per oggetto.
 '
 ' Il sample usa TUTTI i verbi del blocco su una scena reale: due casse e una faccia
 ' singola dichiarata con `FACE` (indici relativi al suo oggetto), collocate con

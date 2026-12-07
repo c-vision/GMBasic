@@ -1,4 +1,4 @@
-' Samples3D/SceneThings.bas — SCENE v2: banco texture, verbi per-thing, forme a oggetto
+' shared/samples/3d/SceneThings.bas — SCENE v2: banco texture, verbi per-thing, forme a oggetto
 ' esplicito e letture degli oggetti.
 '
 ' Il sample usa TUTTI i verbi del blocco su una scena reale:

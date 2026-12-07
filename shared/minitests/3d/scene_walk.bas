@@ -5,7 +5,7 @@
 ' di (mask del pad, delta del mouse, tempo): qui la mask e i delta sono un copione, quindi
 ' l'output è deterministico e identico sulle quattro gambe. Le STESSE righe, con
 ' `JOY.MASK(0)` e `MOUSE.X/Y` al posto del copione, sono il controllore di
-' `Samples3D/Walk.bas` — headless quei lettori valgono 0 (verificato: nessun device,
+' `shared/samples/3d/Walk.bas` — headless quei lettori valgono 0 (verificato: nessun device,
 ' nessun errore), quindi il test non dipende dall'hardware.
 '
 ' Cosa fissa (specifica §3.3 e M-INPUT-*):
