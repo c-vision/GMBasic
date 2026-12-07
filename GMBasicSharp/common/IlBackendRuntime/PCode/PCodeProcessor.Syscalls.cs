@@ -270,7 +270,11 @@ internal sealed partial class PCodeProcessor
             || (code >= (ushort)SysCall.SCENE_TERRAIN_SSE && code <= (ushort)SysCall.SCENE_TERRAIN_SKIRT)
             // P10.5/P10.6 (591..594): sorgente, codifica, cache, offline — un rifiuto
             // (kind sconosciuto, t tra 0 e 1, MB fuori scala) resta catturabile da TRY.
-            || (code >= (ushort)SysCall.SCENE_TERRAIN_SOURCE && code <= (ushort)SysCall.SCENE_TERRAIN_OFFLINE))
+            || (code >= (ushort)SysCall.SCENE_TERRAIN_SOURCE && code <= (ushort)SysCall.SCENE_TERRAIN_OFFLINE)
+            // Resti di P10 (595/596): profilo e campo in blocco — anche qui un rifiuto
+            // (mode fuori 0..1, vettore corto) deve restare catturabile da TRY/ON ERROR.
+            || code == (ushort)SysCall.SCENE_TERRAIN_PROFILE
+            || code == (ushort)SysCall.SCENE_TERRAIN_HEIGHTFIELD)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1248,6 +1252,24 @@ internal sealed partial class PCodeProcessor
             {
                 var on = PopInt(task);
                 CommonLib.Scene3DNative.TerrainOffline(on);
+                break;
+            }
+            // Resti di P10 — griglia della piramide e campo n×n in blocco.
+            case SysCall.SCENE_TERRAIN_PROFILE:
+            {
+                /* Il secondo argomento è facoltativo: `argCount` dice se c'è. */
+                long maxLod = 18;
+                if (argCount >= 2) maxLod = PopInt(task);
+                var mode = PopInt(task);
+                CommonLib.Scene3DNative.TerrainProfile(mode, maxLod);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_HEIGHTFIELD:
+            {
+                /* Pila: prima l'array (ultimo argomento), poi n. */
+                var z = ToDoubleArray(task.Sp > 0 ? PopF(task) : null);
+                var n = PopInt(task);
+                CommonLib.Scene3DNative.TerrainHeightfield(n, z);
                 break;
             }
             // VIEW a 4 argomenti: target e fov, con il far del tronco dichiarato.

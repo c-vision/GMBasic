@@ -996,6 +996,9 @@ add_library(gmb_3d SHARED
     src/gmb_3d_terrain_src.c
     "${GMB_GEO_SUITE}/src/gmbgeo_ellipsoid.c"
     "${GMB_GEO_SUITE}/src/gmbgeo_terrain.c"
+    # P10 resti: extent dei tile e profili della piramide (`PROFILE`) sono gli
+    # stessi di GEO.TILE*: la formula dell'extent non si duplica nella dylib.
+    "${GMB_GEO_SUITE}/src/gmbgeo_tile.c"
     # gmb_3d_io.o (dentro gmb_runtime) usa gm_tex_* e il raster della suite: le stesse
     # sorgenti che compila l'oracolo, così la dylib non resta con simboli irrisolti e
     # un dlopen dal C# non muore al primo WORLD LOAD.

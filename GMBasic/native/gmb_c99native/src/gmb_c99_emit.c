@@ -9646,7 +9646,10 @@ void emit_arr_len_of(ctx_t* c, var_t* av) {
 /* Emette `arr, (int)(len)` per un argomento cash-flow: variabile array nativa
  * (parity EmitCashFlowCall oracolo — `gmb_fin_npv(rate, arr, (int)(len))`). */
 void emit_arr_arg_len(ctx_t* c, gmb_expr_t* a) {
-    if (a && a->kind == GMB_EXPR_VAR && a->var) {
+    /* L'array si scrive `v` oppure `v()` (la forma con cui lo passano i comandi che
+     * vogliono il VETTORE, es. `SCENE TERRAIN HEIGHTFIELD n, z()`): il parser fa due
+     * tipi di nodo diversi, ma dietro c'è la stessa variabile array. */
+    if (a && (a->kind == GMB_EXPR_VAR || a->kind == GMB_EXPR_CALL) && a->var) {
         var_t* av = lookup_var(c, a->var);
         if (av && av->is_array) {
             emit_var_ref(c, av);

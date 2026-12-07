@@ -45,6 +45,10 @@ PUBLIC DECLARE FUNCTION TERRAINTRIS LIB "gmb_3d" ALIAS "gmb_scene_terrain_tris" 
 ' Quota della superficie MORFATA che la scena disegna nel punto (P10.4): t=0 dà la
 ' quota del genitore, t=1 la propria. 0 se nessun tile copre il punto.
 PUBLIC DECLARE FUNCTION TERRAINMORPHZ LIB "gmb_3d" ALIAS "gmb_scene_terrain_morphz" (lon AS DOUBLE, lat AS DOUBLE) AS DOUBLE
+' Quota del campo nel punto ENU della scena (est, nord in metri dall'ancora):
+' l'inversa della proiezione che posiziona i vertici. 0 fuori dall'extent, senza
+' ancora o senza campo — la stessa sentinella di TERRAINZ.
+PUBLIC DECLARE FUNCTION TERRAINZENU LIB "gmb_3d" ALIAS "gmb_scene_terrain_zenu" (east AS DOUBLE, north AS DOUBLE) AS DOUBLE
 
 ' ── target e picking ─────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG

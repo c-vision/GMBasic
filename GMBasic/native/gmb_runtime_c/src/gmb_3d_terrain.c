@@ -79,6 +79,7 @@
 #include "gmb_3d_terrain_mesh.h"
 #include "gmb_3d_terrain_src.h"
 #include "gmbgeo_terrain.h"
+#include "gmbgeo_tile.h"   /* profilo della piramide: `SCENE TERRAIN PROFILE` */
 
 #include <math.h>
 #include <stdlib.h>
@@ -176,6 +177,13 @@ static struct {
      * offline cambiati). Ricostruire copiando dallo snapshot rimetterebbe la
      * quota VECCHIA anche quando il tile è lo stesso. */
     int      snap_stale;
+    /* Resti di P10 — la GRIGLIA della piramide (`SCENE TERRAIN PROFILE`): profilo
+     * 0 geodetico / 1 Mercatore e livello massimo della discesa. `have_prof`
+     * perché l'inizializzatore statico non può chiamare `geo_profile_*`: al primo
+     * uso (e dopo un RESET) si parte dal geodetico con maxlod 18. */
+    geo_profile prof;
+    int      have_prof;
+    int      maxlod;
 } g_terrain = {
     /* I default del piano valgono dal PRIMO uso, non solo dopo un TERRAIN RESET:
      * senza questo inizializzatore un `GRID` come primo comando (nessun RESET
@@ -262,6 +270,10 @@ void gmb_3d_terrain_scene_cleared(void)
     g_terrain.morph_on = 1;
     g_terrain.morph_forced = -1.0;
     g_terrain.skirt = TERRAIN_SKIRT_DEFAULT;
+    /* Anche la griglia della piramide torna al default (geodetico, maxlod 18):
+     * `have_prof` a 0 la fa rinascere al primo uso. */
+    g_terrain.have_prof = 0;
+    g_terrain.maxlod = 0;
 }
 
 /* `SCENE TERRAIN RESET`: campo, ancora e tile a zero. La geometria dei tile già
@@ -425,21 +437,45 @@ double gmb_scene_terrain_z(double lon, double lat)
     return z;
 }
 
-/* Estensione geografica di un tile nel profilo geodetico (gradi): griglia 2^lod
- * con `y` verso SUD, la convenzione di `TileKey` (§P10.1.3). */
+/* Profilo della piramide: al primo uso (e dopo un RESET) nasce geodetico con
+ * `maxlod` 18, i default del piano. Una sola sede: extent dei tile, radice della
+ * discesa e tetto del livello leggono tutti da qui. */
+static geo_profile* terrain_profile(void)
+{
+    if (!g_terrain.have_prof)
+    {
+        geo_profile_wgs84_geodetic(&g_terrain.prof);
+        g_terrain.have_prof = 1;
+    }
+    if (g_terrain.maxlod < 0 || g_terrain.maxlod > TERRAIN_MAX_LOD)
+        g_terrain.maxlod = TERRAIN_SELECT_MAXLOD;
+    return &g_terrain.prof;
+}
+
+/* Livello massimo della discesa: il più stretto fra quello chiesto e il tetto del
+ * profilo (una griglia geodetica globale arriva a 22, non oltre). */
+static int terrain_maxlod(void)
+{
+    const geo_profile* p = terrain_profile();
+    const int cap = p->max_level;
+    return g_terrain.maxlod < cap ? g_terrain.maxlod : cap;
+}
+
+/* Estensione geografica di un tile (gradi): griglia 2^lod del PROFILO corrente
+ * con `y` verso SUD, la convenzione di `TileKey` (§P10.1.3). Il calcolo è di
+ * `gmbgeo` (`geo_tile_get_extent`): qui non c'è una seconda formula. */
 static int terrain_tile_extent(int lod, int x, int y,
                                double* lon_w, double* lon_e,
                                double* lat_n, double* lat_s)
 {
-    if (lod < 0 || lod > TERRAIN_MAX_LOD) return -1;
-    const int n = 1 << lod;
-    if (x < 0 || y < 0 || x >= n || y >= n) return -1;
-    const double d = 360.0 / (double)n;
-    *lon_w = -180.0 + d * (double)x;
-    *lon_e = *lon_w + d;
-    const double h = 180.0 / (double)n;
-    *lat_n = 90.0 - h * (double)y;
-    *lat_s = *lat_n - h;
+    geo_tile_key k;
+    geo_tile_extent e;
+    k.lod = lod; k.x = x; k.y = y;
+    if (!geo_tile_get_extent(terrain_profile(), &k, &e)) return -1;
+    *lon_w = e.min_x;
+    *lon_e = e.max_x;
+    *lat_n = e.max_y;
+    *lat_s = e.min_y;
     return 0;
 }
 
@@ -1193,13 +1229,17 @@ int64_t gmb_scene_terrain_resident(int64_t n)
 static int terrain_base_lod(void)
 {
     const geo_terrain_field* f = g_terrain.field;
+    const geo_profile* p = terrain_profile();
     const double lon_span = f->max_lon - f->min_lon;
     const double lat_span = f->max_lat - f->min_lat;
+    const double full_x = p->extent.max_x - p->extent.min_x;
+    const double full_y = p->extent.max_y - p->extent.min_y;
+    const int maxl = terrain_maxlod();
     int lod = 0;
-    while (lod < TERRAIN_SELECT_MAXLOD)
+    while (lod < maxl)
     {
         const double n = (double)(1 << lod);
-        if (360.0 / n <= lon_span && 180.0 / n <= lat_span) break;
+        if (full_x / n <= lon_span && full_y / n <= lat_span) break;
         lod++;
     }
     return lod;
@@ -1324,6 +1364,7 @@ typedef struct terrain_sel {
     double screen_h;
     double sse;
     double tan_half;
+    int    maxlod;           /* tetto della discesa (PROFILE o default 18) */
 } terrain_sel_t;
 
 static void terrain_select_node(terrain_sel_t* s, int lod, int x, int y)
@@ -1345,8 +1386,8 @@ static void terrain_select_node(terrain_sel_t* s, int lod, int x, int y)
     else
         k.morph = terrain_morph_steps_from(
             gmb_terrain_morph_frac(sse, s->sse, TERRAIN_MORPH_STEPS));
-    int split = (sse > s->sse) && lod < TERRAIN_SELECT_MAXLOD;
-    if (!split && lod < TERRAIN_SELECT_MAXLOD
+    int split = (sse > s->sse) && lod < s->maxlod;
+    if (!split && lod < s->maxlod
         && sse > s->sse * TERRAIN_HYSTERESIS && terrain_node_was_split(lod, x, y))
         split = 1;                            /* isteresi: era spezzato, resta spezzato */
     if (split && s->n < s->cap)
@@ -1367,16 +1408,19 @@ static void terrain_select_node(terrain_sel_t* s, int lod, int x, int y)
 static void terrain_select_roots(terrain_sel_t* s)
 {
     const geo_terrain_field* f = g_terrain.field;
+    const geo_profile* p = terrain_profile();
     const int base = terrain_base_lod();
     const int n = 1 << base;
-    const double tw = 360.0 / (double)n;
-    const double th = 180.0 / (double)n;
+    /* Lati del tile dal PROFILO, non da 360/180: col Mercatore l'extent
+     * verticale è ±85,0511… e la griglia è quadrata su quell'intervallo. */
+    const double tw = (p->extent.max_x - p->extent.min_x) / (double)n;
+    const double th = (p->extent.max_y - p->extent.min_y) / (double)n;
     const double eps = 1e-9;
 
-    int x0 = (int)floor((f->min_lon + 180.0) / tw);
-    int x1 = (int)floor((f->max_lon + 180.0 - eps) / tw);
-    int y0 = (int)floor((90.0 - f->max_lat) / th);
-    int y1 = (int)floor((90.0 - f->min_lat - eps) / th);
+    int x0 = (int)floor((f->min_lon - p->extent.min_x) / tw);
+    int x1 = (int)floor((f->max_lon - p->extent.min_x - eps) / tw);
+    int y0 = (int)floor((p->extent.max_y - f->max_lat) / th);
+    int y1 = (int)floor((p->extent.max_y - f->min_lat - eps) / th);
     if (x0 < 0) x0 = 0;
     if (y0 < 0) y0 = 0;
     if (x1 > n - 1) x1 = n - 1;
@@ -1433,6 +1477,7 @@ int64_t gmb_scene_terrain_update(void)
     sel.far_plane = far_plane;
     sel.screen_h = (double)h;
     sel.sse = g_terrain.sse_target > 0.0 ? g_terrain.sse_target : TERRAIN_SSE_DEFAULT;
+    sel.maxlod = terrain_maxlod();
     sel.tan_half = tan(fov_deg * k * 0.5);
     if (!(sel.tan_half > 1e-9)) sel.tan_half = 1e-9;
     float planes[6][4];
@@ -1541,4 +1586,125 @@ int64_t gmb_scene_terrain_offline(int64_t on)
     const int64_t rc = gmb_terrain_src_offline(on);
     if (rc == GMB_3D_OK) terrain_invalidate_snapshot();
     return rc;
+}
+
+/* ── resti di P10: griglia della piramide, campo in blocco, quota da ENU ──── */
+
+/* `SCENE TERRAIN PROFILE mode [, maxlod]`: la GRIGLIA della piramide di tile.
+ * `mode` 0 = geodetico globale WGS84 (Plate Carrée, il default), 1 = Web
+ * Mercator (extent ±85,0511… di latitudine, risoluzione metrica). `maxlod` è il
+ * livello massimo della discesa (0..22, default 18). Cambiare la griglia cambia
+ * gli EXTENT dei tile: i residenti e i pinnati non valgono più e si azzerano,
+ * mentre il campo (la geografia) resta. */
+int64_t gmb_scene_terrain_profile(int64_t mode, int64_t maxlod)
+{
+    if (mode != 0 && mode != 1)
+    {
+        gmb_3d_set_error("SCENE TERRAIN PROFILE: mode 0 geodetico | 1 Mercatore");
+        return GMB_3D_E_ARG;
+    }
+    if (maxlod < 0 || maxlod > TERRAIN_MAX_LOD)
+    {
+        gmb_3d_set_error("SCENE TERRAIN PROFILE: maxlod tra 0 e 22");
+        return GMB_3D_E_ARG;
+    }
+    geo_profile* p = terrain_profile();
+    if (mode == 1) geo_profile_web_mercator(p);
+    else geo_profile_wgs84_geodetic(p);
+    g_terrain.maxlod = (int)maxlod;
+    if (g_terrain.have_base)
+        gmb_3d_scene_truncate(g_terrain.base_nv, g_terrain.base_nt, g_terrain.base_nobj);
+    memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
+    g_terrain.ntiles = 0;
+    g_terrain.have_base = 0;
+    g_terrain.npinned = g_terrain.nauto = g_terrain.nprev = g_terrain.nresident = 0;
+    g_terrain.have_prev = 0;
+    terrain_invalidate_snapshot();
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* `SCENE TERRAIN HEIGHTFIELD n, z()`: il campo n×n in UN colpo, dalle quote di un
+ * vettore (riga `j` dal SUD, colonna `i` da OVEST, indice piatto `j*n+i`),
+ * sull'extent già dichiarato da `GRID`. È la via per i terreni piccoli e per i
+ * test: `NODE` resta la via puntuale. */
+int64_t gmb_scene_terrain_heightfield(int64_t n, const double* z, int64_t zn)
+{
+    if (g_terrain.field == NULL)
+    {
+        gmb_3d_set_error("SCENE TERRAIN HEIGHTFIELD: serve un campo (SCENE TERRAIN GRID "
+                         "dichiara l'extent prima)");
+        return GMB_3D_E_ARG;
+    }
+    if (n < 2 || n > GEO_TERRAIN_MAX_NODES)
+    {
+        gmb_3d_set_error("SCENE TERRAIN HEIGHTFIELD: n tra 2 e 4096 nodi per lato");
+        return GMB_3D_E_ARG;
+    }
+    if (z == NULL || zn < n * n)
+    {
+        gmb_3d_set_error("SCENE TERRAIN HEIGHTFIELD: il vettore deve avere almeno n*n quote");
+        return GMB_3D_E_ARG;
+    }
+    const int64_t cells = n * n;
+    for (int64_t k = 0; k < cells; k++)
+    {
+        if (!isfinite(z[k]))
+        {
+            gmb_3d_set_error("SCENE TERRAIN HEIGHTFIELD: quota non finita");
+            return GMB_3D_E_ARG;
+        }
+    }
+    const geo_terrain_field* old = g_terrain.field;
+    geo_terrain_field* f = geo_terrain_new((int)n, old->min_lon, old->min_lat,
+                                          old->max_lon, old->max_lat);
+    if (f == NULL)
+    {
+        gmb_3d_set_error("SCENE TERRAIN HEIGHTFIELD: campo non costruito (memoria o extent)");
+        return GMB_3D_E_NOMEM;
+    }
+    double zmin = z[0], zmax = z[0];
+    for (int64_t j = 0; j < n; j++)
+    {
+        for (int64_t i = 0; i < n; i++)
+        {
+            const double zz = z[j * n + i];
+            if (geo_terrain_set_node(f, (int)i, (int)j, zz) != 0)
+            {
+                geo_terrain_free(f);
+                gmb_3d_set_error("SCENE TERRAIN HEIGHTFIELD: nodo non scritto");
+                return GMB_3D_E_ARG;
+            }
+            if (zz < zmin) zmin = zz;
+            if (zz > zmax) zmax = zz;
+        }
+    }
+    g_terrain.field = f;
+    g_terrain.zmin = zmin;
+    g_terrain.zmax = zmax;
+    geo_terrain_free((geo_terrain_field*)old);
+    /* Le quote sono altre: la coda ricopiabile non vale (porterebbe la forma
+     * vecchia) e i tile si ricostruiscono al prossimo UPDATE. L'extent, l'ancora
+     * e i pinnati restano: il dominio non è cambiato. */
+    terrain_invalidate_snapshot();
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* `SCENE.TERRAINZENU(est, nord)`: la quota del campo nel punto ENU della scena —
+ * l'INVERSA della proiezione che posiziona i vertici (ENU → ECEF → geodetico →
+ * bilineare sul campo). Poiché il punto è sulla quota 0 del piano tangente, la
+ * latitudine/longitudine sono quelle della proiezione sul terreno; 0 senza
+ * ancora, senza campo o fuori dall'extent (la stessa sentinella di TERRAINZ). */
+double gmb_scene_terrain_zenu(double east, double north)
+{
+    if (!g_terrain.have_origin || g_terrain.field == NULL) return 0.0;
+    if (!isfinite(east) || !isfinite(north)) return 0.0;
+    geo_vec3 enu;
+    enu.x = east; enu.y = north; enu.z = 0.0;
+    geo_vec3 ecef;
+    if (geo_enu_to_ecef(&g_terrain.frame, &enu, &ecef) != 0) return 0.0;
+    double lon = 0.0, lat = 0.0, alt = 0.0;
+    if (geo_ecef_to_geodetic(geo_ellipsoid_wgs84(), &ecef, &lon, &lat, &alt) != 0) return 0.0;
+    return gmb_scene_terrain_z(lon, lat);
 }

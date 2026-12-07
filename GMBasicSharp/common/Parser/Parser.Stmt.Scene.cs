@@ -177,6 +177,12 @@ public sealed partial class Parser
                 "SCENE TERRAIN CACHE dir$ [, MB]")),
             TokenKind.SceneTerrainOffline => SceneCmd(command, SceneFlagArg(parser,
                 "SCENE TERRAIN OFFLINE on|off")),
+            // Resti di P10 — griglia della piramide e campo n×n in un colpo. Il secondo
+            // argomento di HEIGHTFIELD è il VETTORE delle quote (`z()`), non un valore.
+            TokenKind.SceneTerrainProfile => SceneCmd(command, SceneArgs(parser, 1, 2,
+                "SCENE TERRAIN PROFILE mode [, maxlod]")),
+            TokenKind.SceneTerrainHeightfield => SceneCmd(command, SceneArgs(parser, 2, 2,
+                "SCENE TERRAIN HEIGHTFIELD n, z()")),
             // P5 — superficie interattiva (specifica §3.3).
             TokenKind.SceneZone => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag]", 7, 8)),
@@ -301,6 +307,8 @@ public sealed partial class Parser
         "ENCODING" => TokenKind.SceneTerrainEncoding,
         "CACHE" => TokenKind.SceneTerrainCache,
         "OFFLINE" => TokenKind.SceneTerrainOffline,
+        "PROFILE" => TokenKind.SceneTerrainProfile,
+        "HEIGHTFIELD" => TokenKind.SceneTerrainHeightfield,
         _ => TokenKind.Unknown
     };
 

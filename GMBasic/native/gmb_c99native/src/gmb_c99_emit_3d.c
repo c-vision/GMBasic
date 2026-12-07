@@ -585,6 +585,35 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_terrain_offline", a, 1, s->line);
         return;
     }
+    /* Resti di P10 — la griglia della piramide e il campo in blocco. `emit_arr_arg_len`
+     * emette la COPPIA (vettore, lunghezza): è la stessa forma con cui il resto degli
+     * emitter passa un array al runtime, quindi non c'è una copia da inventare qui. */
+    if (tk == GMB_TOK_SceneTerrainProfile)
+    {
+        if (n != 1 && n != 2)
+        {
+            c99_fail(c, s->line, "SCENE TERRAIN PROFILE mode [, maxlod]");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_profile(");
+        emit_expr(c, a[0]);
+        if (n == 2) { sb_put(&c->out, ", "); emit_expr(c, a[1]); }
+        else sb_put(&c->out, ", 18");
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainHeightfield)
+    {
+        if (n != 2) { c99_fail(c, s->line, "SCENE TERRAIN HEIGHTFIELD n, z()"); return; }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_heightfield(");
+        emit_expr(c, a[0]);
+        sb_put(&c->out, ", ");
+        emit_arr_arg_len(c, a[1]);
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneLight)
     {
         if (n != 4) { c99_fail(c, s->line, "SCENE LIGHT dx, dy, dz, livello"); return; }

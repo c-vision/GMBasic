@@ -88,6 +88,9 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainEncoding => SysCall.SCENE_TERRAIN_ENCODING,
         TokenKind.SceneTerrainCache => SysCall.SCENE_TERRAIN_CACHE,
         TokenKind.SceneTerrainOffline => SysCall.SCENE_TERRAIN_OFFLINE,
+        // Resti di P10 — griglia della piramide e campo in blocco.
+        TokenKind.SceneTerrainProfile => SysCall.SCENE_TERRAIN_PROFILE,
+        TokenKind.SceneTerrainHeightfield => SysCall.SCENE_TERRAIN_HEIGHTFIELD,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

@@ -671,8 +671,23 @@ public static class Scene3DNative
     private static extern long TerrainOfflineRaw(long on);
     public static long TerrainOffline(long on) { var rc = TerrainOfflineRaw(on); Check(rc); return rc; }
 
+    // Resti di P10 — griglia della piramide (`PROFILE`) e campo n×n in blocco
+    // (`HEIGHTFIELD`): le quote viaggiano come vettore DOUBLE, il C le copia.
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_profile", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainProfileRaw(long mode, long maxLod);
+    public static long TerrainProfile(long mode, long maxLod)
+    { var rc = TerrainProfileRaw(mode, maxLod); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_heightfield", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainHeightfieldRaw(long n, double[]? z, long zn);
+    public static long TerrainHeightfield(long n, double[] z)
+    { var rc = TerrainHeightfieldRaw(n, z, z.LongLength); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_zenu", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double TerrainZEnu(double east, double north);
 
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_z", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainZ(double lon, double lat);

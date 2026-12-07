@@ -30,6 +30,7 @@ SUB Main()
   DIM d AS DOUBLE
   DIM h AS DOUBLE
   DIM r AS LONG
+  DIM q(4) AS DOUBLE
 
   SCENE RESET
   ' Il far del tronco si dichiara sulla VIEW (quarto argomento): il tile è largo ~1,9 km,
@@ -189,6 +190,43 @@ SUB Main()
     PRINT "bad= 2"
   END TRY
   PRINT "keep="; SCENE.TERRAINTILES(); "/"; SCENE.TRIS()
+
+  ' ── Resti di P10: griglia della piramide, campo in blocco, quota da ENU ─────
+  ' HEIGHTFIELD scrive n×n quote in un colpo (riga j dal SUD, colonna i da OVEST,
+  ' indice piatto j*n+i) su un campo che esiste già: l'extent lo dichiara GRID,
+  ' e il vettore deve avere almeno n*n quote. PROFILE sceglie la GRIGLIA della
+  ' piramide (0 geodetico, 1 Web Mercatore) e il tetto della discesa: cambiarla
+  ' azzera i residenti — gli extent dei tile sono altri — ma NON il campo, che è
+  ' geografia e non dipende dalla proiezione.
+  ' TERRAINZENU legge la quota nel punto ENU della scena: è l'inversa esatta della
+  ' proiezione che posiziona i vertici (ENU → ECEF → geodetico → bilineare).
+  SCENE TERRAIN RESET
+  SCENE TERRAIN GRID 2, LON_OVEST, LAT_NORD - EXT_LAT, LON_OVEST + 0.02, LAT_NORD
+  q(0) = 0
+  q(1) = 10
+  q(2) = 20
+  q(3) = 30
+  SCENE TERRAIN HEIGHTFIELD 2, q()
+  h = LON_OVEST + 0.01
+  d = LAT_NORD - EXT_LAT / 2.0
+  SCENE TERRAIN PROFILE 0, 18
+  SCENE TERRAIN ORIGIN h, d, 0
+  ' Al centro di un campo bilineare su quattro nodi la quota è la media: 15 m.
+  PRINT "hf="; SCENE.TERRAINZ(h, d); "/"; SCENE.TERRAINZENU(0, 0)
+  ' Mercatore: residenti a zero subito, il campo resta, il primo UPDATE li rifà.
+  SCENE TERRAIN PROFILE 1, 18
+  PRINT "prof="; SCENE.TERRAINTILES(); "/"; SCENE.TERRAINZ(h, d)
+  SCENE CAMERA 0, 2000, 0, 0, -80
+  SCENE TERRAIN SSE 8
+  SCENE TERRAIN UPDATE
+  PRINT "merc="; SCENE.TERRAINTILES(); "/"; SCENE.TERRAINLOD(h, d)
+  ' Un vettore corto (4 quote per 3×3 nodi) è un errore catturabile.
+  TRY
+    SCENE TERRAIN HEIGHTFIELD 3, q()
+    PRINT "badhf= 1"
+  CATCH
+    PRINT "badhf= 2"
+  END TRY
 
   ' RESET porta campo e tile a zero: la geometria del terreno esce dalla scena.
   SCENE TERRAIN RESET

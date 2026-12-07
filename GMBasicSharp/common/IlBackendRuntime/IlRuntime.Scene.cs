@@ -41,6 +41,12 @@ public static partial class IlRuntime
     public static void SceneTerrainCache(string dir, double megabytes)
         => CommonLib.Scene3DNative.TerrainCache(dir, megabytes);
     public static void SceneTerrainOffline(long on) => CommonLib.Scene3DNative.TerrainOffline(on);
+    // Resti di P10 — griglia della piramide e campo in blocco (le quote arrivano come
+    // vettore DOUBLE; il C le copia: da lì il campo è uno solo, quello del runtime).
+    public static void SceneTerrainProfile(long mode, long maxLod)
+        => CommonLib.Scene3DNative.TerrainProfile(mode, maxLod);
+    public static void SceneTerrainHeightfield(long n, double[] z)
+        => CommonLib.Scene3DNative.TerrainHeightfield(n, z);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

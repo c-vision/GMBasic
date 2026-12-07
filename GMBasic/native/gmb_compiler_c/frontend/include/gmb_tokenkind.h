@@ -2893,6 +2893,9 @@ typedef enum gmb_tokenkind {
     GMB_TOK_SceneTerrainEncoding,
     GMB_TOK_SceneTerrainCache,
     GMB_TOK_SceneTerrainOffline,
+    /* Resti di P10 — griglia della piramide e campo in blocco. */
+    GMB_TOK_SceneTerrainProfile,
+    GMB_TOK_SceneTerrainHeightfield,
 } gmb_tokenkind_t;
   
   #define GMB_TOK_COUNT 2824

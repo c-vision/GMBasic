@@ -234,6 +234,9 @@ void emit_flat_index(ctx_t* c, var_t* v, gmb_expr_t** idx, int nidx);
 void vi_emit(ctx_t* c, void* ud);
 void emit_arr_len_of(ctx_t* c, var_t* av);
 void emit_arr_len_ref(ctx_t* c, const var_t* v);
+/* Coppia (vettore, lunghezza) di un argomento array: la forma con cui un array si
+ * passa al runtime senza copiarlo (es. `SCENE TERRAIN HEIGHTFIELD n, z()`). */
+void emit_arr_arg_len(ctx_t* c, gmb_expr_t* a);
 int is_byval_arr_param(ctx_t* c, const char* name);
 void emit_dim_arr_init(ctx_t* c, gmb_stmt_t* s);
 void emit_arr_call_arg(ctx_t* c, fn_info_t* fn, int i, gmb_expr_t* arg, int line);

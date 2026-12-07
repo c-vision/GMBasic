@@ -603,6 +603,11 @@ int64_t gmb_scene_terrain_source(const char* kind, const char* path);
 int64_t gmb_scene_terrain_encoding(int64_t k, double scale);
 int64_t gmb_scene_terrain_cache(const char* dir, double megabytes);
 int64_t gmb_scene_terrain_offline(int64_t on);
+/* Resti di P10: la griglia della piramide (0 geodetico, 1 Mercatore + maxlod),
+ * il campo n×n in blocco e la quota nel punto ENU della scena. */
+int64_t gmb_scene_terrain_profile(int64_t mode, int64_t maxlod);
+int64_t gmb_scene_terrain_heightfield(int64_t n, const double* z, int64_t zn);
+double  gmb_scene_terrain_zenu(double east, double north);
 /* Letture: quota bilineare (0 fuori dall'extent, come GEO.TERRAINZ), se un punto
  * cade dentro un tile residente, quanti tile sono residenti, il lod più fine che
  * lo copre (−1 se nessuno), i triangoli del terreno nella scena e la quota della

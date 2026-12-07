@@ -1622,7 +1622,44 @@ secondo rasterizzatore.
 > sistema linkato in `gmb_3d`; TokenKind/`SysCall` in coda
 > (`SCENE_TERRAIN_SOURCE|ENCODING|CACHE|OFFLINE = 591..594`) su tutte e quattro le gambe.
 > Guida utente: `Guide/utente/SCENE-TERRAIN-SOURCE-Guida-Utente.md`.
-> **Resta di questo passo**: `PROFILE | HEIGHTFIELD` e la lettura `TERRAINZENU`.
+> **Resti di P10 consegnati (2026-12-07): `PROFILE`, `HEIGHTFIELD`, `TERRAINZENU`.**
+> `SCENE TERRAIN PROFILE mode [, maxlod]`: `mode` 0 = geodetico globale WGS84 (Plate
+> Carrée, default), 1 = Web Mercatore; `maxlod` 0..22 con default 18. Il profilo è la
+> griglia della **piramide di tile**, non del campo: definisce l'extent di un tile
+> (`geo_tile_get_extent`, la stessa formula di `GEO.TILE*` — nella dylib la formula non
+> è duplicata: `gmb_3d` compila `gmbgeo_tile.c`), i lati della cella radice e il tetto
+> della discesa (`s->maxlod`, dove prima c'era la costante). Cambiarlo cambia gli extent:
+> residenti, pinnati e coda ricopiabile si azzerano (il campo resta), e
+> `terrain_base_lod` non supera il tetto. Per Mercatore la libreria interpola la
+> **latitudine linearmente** sull'extent ±85,05112877980659 (non applica la vera inversa
+> di Mercatore): è il comportamento dichiarato di `GEO.TILEGETEXTENT`, non una seconda
+> strada.
+> `SCENE TERRAIN HEIGHTFIELD n, z()`: campo `n×n` (2..4096) in un colpo dalle quote di un
+> vettore DOUBLE, riga `j` dal **sud**, colonna `i` da **ovest**, indice piatto `j*n+i`;
+> richiede un campo esistente perché l'extent lo dichiara `GRID` (niente dominio
+> inventato), vettore ≥ `n*n` quote e quote finite. Ricrea il campo sulle stesse
+> coordinate, aggiorna `zmin`/`zmax` e invalida lo snapshot (pinnati e ancora restano).
+> `SCENE.TERRAINZENU(e, n)`: ENU → ECEF (`geo_enu_to_ecef`) → geodetico
+> (`geo_ecef_to_geodetic`) → `gmb_scene_terrain_z`, cioè l'inversa esatta della
+> proiezione che posiziona i vertici; 0 senza ancora, senza campo o fuori dall'extent
+> (la sentinella di `TERRAINZ`). La lettura passa dall'FFI come le altre (`scene.inc`).
+> Un dettaglio di scena documentato dal test: il **campo sopravvive a `SCENE RESET`**
+> (è stato geografico): per ripartire da zero serve `SCENE TERRAIN RESET`, altrimenti un
+> programma dipende da chi è girato prima nello stesso processo.
+> Misurato (MiniTest `3d/scene_terrain_profile.bas`, campo 2×2 di quote 0/10/20/30 su
+> 0,02°×0,02° all'equatore, ancora al centro): `bad= 2` (HEIGHTFIELD senza GRID),
+> `z= 15` e `zen= 15` (media dei quattro nodi, stessa quota per la via geografica e per
+> quella ENU), `up= down= north= 1` (la quota cresce in entrambi gli assi),
+> `out= 0` (50 km fuori extent), `t5= 1`/`l5= 5` (tetto `maxlod`), `l18= 15`, `merc= 0`
+> (residenti azzerati dal cambio griglia) `zm= 15` (campo intatto) `tm= 8`/`lm= 15`,
+> `bad= 4|6|8|10` (mode, maxlod, n, vettore corto) — **quattro gambe** e `cc == zcc`.
+> Sample `terrain_field.bas` (sezione resti di P10): `hf= 15 / 15`, `prof= 0 / 15`,
+> `merc= 8 / 15`, `badhf= 2`, parità 4 gambe.
+> Motore: `gmb_3d_terrain.c` (stato `prof/have_prof/maxlod`, extent e radici dal profilo,
+> tre comandi/letture), `gmbgeo_tile.c` compilato nella dylib; TokenKind/`SysCall` in coda
+> (`SCENE_TERRAIN_PROFILE|HEIGHTFIELD = 595..596`) su tutte e quattro le gambe;
+> `emit_arr_arg_len` accetta anche la forma `v()` (l'array passato come vettore).
+> Guida utente: `Guide/utente/SCENE-TERRAIN-PROFILE-Guida-Utente.md`.
 
 
 | Comando | Argomenti | Semantica |

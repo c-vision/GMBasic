@@ -728,6 +728,9 @@ public enum SysCall : ushort
     SCENE_TERRAIN_ENCODING = 592, // (k, scale)                      → gmb_scene_terrain_encoding
     SCENE_TERRAIN_CACHE = 593,    // (dir$, MB)                      → gmb_scene_terrain_cache
     SCENE_TERRAIN_OFFLINE = 594,  // (on)                            → gmb_scene_terrain_offline
+    // Resti di P10 — griglia della piramide e campo n×n in blocco.
+    SCENE_TERRAIN_PROFILE = 595,      // (mode [, maxlod])            → gmb_scene_terrain_profile
+    SCENE_TERRAIN_HEIGHTFIELD = 596,  // (n, z())                     → gmb_scene_terrain_heightfield
 }
 
 /// <summary>

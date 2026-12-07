@@ -2702,4 +2702,7 @@ public enum TokenKind
     SceneTerrainEncoding,    // SCENE TERRAIN ENCODING k [, scale] — grigio/terrarium/terrain-rgb
     SceneTerrainCache,       // SCENE TERRAIN CACHE dir$ [, MB] — cache su disco e budget LRU
     SceneTerrainOffline,     // SCENE TERRAIN OFFLINE on|off — la sorgente non si interroga
+    // Resti di P10 — la griglia della piramide e il campo in blocco.
+    SceneTerrainProfile,     // SCENE TERRAIN PROFILE mode [, maxlod] — geodetico | Mercatore
+    SceneTerrainHeightfield, // SCENE TERRAIN HEIGHTFIELD n, z() — campo n×n in un colpo
 }

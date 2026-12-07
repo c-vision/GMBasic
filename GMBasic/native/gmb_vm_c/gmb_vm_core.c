@@ -6256,6 +6256,48 @@ static void vm_sys_scene_terrain_offline(gmb_vm_t* vm, gmb_task_t* task, int cod
     vm_pop_args_ordered(task, a, n);
     if (n >= 1) (void)gmb_scene_terrain_offline((int64_t)vm_world_num(&a[0]));
 }
+/* Resti di P10 — griglia della piramide e campo n×n in blocco. L'array arriva come
+ * lista del runtime condiviso (`DIM v(...)`): si copia in un vettore double perché
+ * il C vuole memoria continua, poi si libera il riferimento come per le stringhe. */
+static void vm_sys_scene_terrain_profile(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1)
+        (void)gmb_scene_terrain_profile((int64_t)vm_world_num(&a[0]),
+                                        n >= 2 ? (int64_t)vm_world_num(&a[1]) : 18);
+}
+static void vm_sys_scene_terrain_heightfield(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    if (n < 2) return;
+    vm_pop_args_ordered(task, a, n);
+    const int64_t side = (int64_t)vm_world_num(&a[0]);
+    gmb_obj_shared_val_t* sv = (a[1].type == 2 && a[1].ref
+                                && a[1].ref->kind == GMB_OBJ_LIST)
+        ? (gmb_obj_shared_val_t*)a[1].ref : NULL;
+    int done = 0;
+    if (sv != NULL && sv->list != NULL && side >= 2 && side <= 4096
+        && gmb_list_count(*sv->list) >= side * side)
+    {
+        const int64_t cells = side * side;
+        double* buf = (double*)malloc(sizeof(double) * (size_t)cells);
+        if (buf != NULL)
+        {
+            for (int64_t i = 0; i < cells; i++)
+                buf[i] = vm_group_num(sv->list->items[i]);
+            (void)gmb_scene_terrain_heightfield(side, buf, cells);
+            free(buf);
+            done = 1;
+        }
+    }
+    if (!done)
+        /* Il C dice PERCHÉ (serve GRID, vettore corto, quota non finita). */
+        (void)gmb_scene_terrain_heightfield(side, NULL, 0);
+    gmb_obj_release(a[1].ref);
+}
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
  * normali). Lo stato e il disegno vivono nel modulo 3D. */
 static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8537,6 +8579,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_ENCODING, vm_sys_scene_terrain_encoding },
     { GMB_SC_SCENE_TERRAIN_CACHE, vm_sys_scene_terrain_cache },
     { GMB_SC_SCENE_TERRAIN_OFFLINE, vm_sys_scene_terrain_offline },
+    /* Resti di P10 — griglia della piramide e campo n×n in blocco. */
+    { GMB_SC_SCENE_TERRAIN_PROFILE, vm_sys_scene_terrain_profile },
+    { GMB_SC_SCENE_TERRAIN_HEIGHTFIELD, vm_sys_scene_terrain_heightfield },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9021,7 +9066,10 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 || (code >= GMB_SC_SCENE_TERRAIN_SSE && code <= GMB_SC_SCENE_TERRAIN_SKIRT)
                                 /* P10.5/P10.6 (591..594): sorgente, codifica, cache, offline —
                                  * anche qui il rifiuto deve diventare un errore BASIC. */
-                                || (code >= GMB_SC_SCENE_TERRAIN_SOURCE && code <= GMB_SC_SCENE_TERRAIN_OFFLINE);
+                                || (code >= GMB_SC_SCENE_TERRAIN_SOURCE && code <= GMB_SC_SCENE_TERRAIN_OFFLINE)
+                                /* Resti di P10 (595/596): profilo e campo in blocco. */
+                                || code == GMB_SC_SCENE_TERRAIN_PROFILE
+                                || code == GMB_SC_SCENE_TERRAIN_HEIGHTFIELD;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)
