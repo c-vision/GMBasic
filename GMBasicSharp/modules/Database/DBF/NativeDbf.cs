@@ -92,6 +92,9 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_exact", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetExact(long h, int on);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_near", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSetNear(long h, int on);
+
     // ========================================================================
     // Schema e campi
     // ========================================================================
@@ -450,6 +453,7 @@ internal static class NativeDbf
     internal static int Skip(long h, int n) => CSkip(h, n);
     internal static int SetDeleted(long h, int on) => CSetDeleted(h, on);
     internal static int SetExact(long h, int on) => CSetExact(h, on);
+    internal static int SetNear(long h, int on) => CSetNear(h, on);
     internal static int Append(long h, string csv) => CAppend(h, csv);
 
     /// <summary>APPEND di un record da valori testuali nell'ORDINE dello schema (nessun CSV:

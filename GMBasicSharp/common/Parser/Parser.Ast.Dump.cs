@@ -577,7 +577,7 @@ public sealed partial class Parser
             DbfZapStmt or DbfGoStmt or DbfSkipStmt or DbfSeekStmt or DbfCloseStmt or DbfSetDeletedStmt or
             DbfSetFilterStmt or DbfCopyToStmt or DbfReindexStmt or DbfAppendRecordStmt or DbfAppendFromStmt or
             DbfJoinWithStmt or DbfCreateViewStmt or DbfCopyStructureStmt or DbfSetOrderStmt or DbfSetRelationStmt or DbfIndexOnStmt or
-            DbfSetExactStmt or DbfSetDefaultStmt or DbfSetPathStmt or DbfSetExclusiveStmt or DbfSetSchemaStmt or
+            DbfSetExactStmt or DbfSetNearStmt or DbfSetDefaultStmt or DbfSetPathStmt or DbfSetExclusiveStmt or DbfSetSchemaStmt or
             DbfAppendBlankStmt or DbfValidateStmt or SpeedOpenStmt or SpeedUseStmt or SpeedCreateIndexStmt or
             SpeedDropIndexStmt or SpeedGetStmt or SpeedPutStmt or SpeedDeleteStmt or SpeedSeekStmt or SpeedGoStmt or
             SpeedSkipStmt or SpeedSetOrderStmt or SpeedSetFilterStmt or SpeedSetRelationStmt or SpeedSelectStmt or
@@ -689,6 +689,7 @@ public sealed partial class Parser
             DbfIndexOnStmt s =>
                 $"INDEX ON {ExpressionToString(s.KeyExpression, program)} TO {ExpressionToString(s.FileName, program)}",
             DbfSetExactStmt s => $"SET EXACT {s.State.Lexeme}",
+            DbfSetNearStmt s => $"{s.Command.Lexeme.ToUpper()} {s.State.Lexeme.ToUpper()}",
             DbfSetDefaultStmt s => $"SET DEFAULT TO {ExpressionToString(s.Path, program)}",
             DbfSetPathStmt s => $"SET PATH TO {ExpressionToString(s.PathList, program)}",
             DbfSetExclusiveStmt s => $"SET EXCLUSIVE {s.State.Lexeme}",

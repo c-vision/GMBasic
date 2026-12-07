@@ -1866,6 +1866,13 @@ int gmb_db_dbf_set_deleted(int64_t h, int on)
     return GMB_DB_OK;
 }
 
+int gmb_db_dbf_set_near(int64_t h, int on)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
+    return DbfEngine_SetNear(hh->u.dbf.engine, on);
+}
+
 int gmb_db_dbf_set_exact(int64_t h, int on)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);

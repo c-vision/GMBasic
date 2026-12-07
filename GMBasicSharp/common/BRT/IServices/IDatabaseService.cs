@@ -92,6 +92,7 @@ public interface IDatabaseService
     void DbfSetFilter(long handle, string? filterExpr);
     void DbfSetDeleted(long handle, bool on);
     void DbfSetExact(long handle, bool on);
+    void DbfSetNear(long handle, bool on);
     void DbfAppendBlank(long handle);
     bool DbfEof(long handle);
     bool DbfBof(long handle);

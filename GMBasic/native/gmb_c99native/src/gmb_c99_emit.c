@@ -33691,6 +33691,17 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_exact(gmb_db_current_dbf(), %d);\n", onv);
                 return;
             }
+            if (sub && (strcasecmp(sub, "NEAR") == 0 || strcasecmp(sub, "SOFTSEEK") == 0)) {
+                /* SET NEAR/SOFTSEEK ON|OFF: flag del motore per il posizionamento su SEEK
+                 * fallito (OFF = EOF, default Clipper; ON = record piu' vicino). */
+                int onv = 0;
+                for (i = 1; i < na; i++) {
+                    const char* w = dom_ident(a[i]);
+                    if ((w && strcasecmp(w, "ON") == 0) || (a[i] && a[i]->tk == GMB_TOK_On)) { onv = 1; break; }
+                }
+                ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_near(gmb_db_current_dbf(), %d);\n", onv);
+                return;
+            }
             if (sub && (strcasecmp(sub, "DELETED") == 0 || strcasecmp(sub, "EXCLUSIVE") == 0)) {
                 /* DBF SET DELETED/EXCLUSIVE ON|OFF (emitter C# DbfSetDeleted/ExclusiveStmt). */
                 int onv = 0;

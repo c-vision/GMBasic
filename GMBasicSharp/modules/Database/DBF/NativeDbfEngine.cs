@@ -103,6 +103,8 @@ public sealed class NativeDbfEngine : IDisposable
     public void Go(int recno) { EnsureOpen(); NativeDbf.Go(_h, recno); _foundOverride = false; }
     public void Skip(int n = 1) { EnsureOpen(); NativeDbf.Skip(_h, n); _foundOverride = false; }
     public void SetDeleted(bool on) { EnsureOpen(); NativeDbf.SetDeleted(_h, on ? 1 : 0); }
+    public void SetNear(bool on) { EnsureOpen(); Check(NativeDbf.SetNear(_h, on ? 1 : 0), "SET NEAR"); }
+
     public void SetExact(bool on) { EnsureOpen(); NativeDbf.SetExact(_h, on ? 1 : 0); }
 
     // ── Lettura del record corrente ──────────────────────────────────────────

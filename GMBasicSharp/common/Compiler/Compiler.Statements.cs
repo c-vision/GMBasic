@@ -537,6 +537,7 @@ public sealed partial class Compiler
             case DbfSetOrderStmt s: VisitDbfSetOrderStatement(s); break;
             case DbfSetDeletedStmt s: VisitDbfSetDeletedStatement(s); break;
             case DbfSetExactStmt s: VisitDbfSetExactStatement(s); break;
+            case DbfSetNearStmt s: VisitDbfSetNearStatement(s); break;
             case DbfIndexOnStmt s: VisitDbfIndexOnStatement(s); break;
             case DbfSetDefaultStmt s: VisitDbfSetDefaultStatement(s); break;
             case RddSetDefaultStmt s: VisitRddSetDefaultStatement(s); break;

@@ -1194,6 +1194,9 @@ int DbfEngine_Zap(DbfEngine* self);
 int DbfEngine_Reindex(DbfEngine* self);
 void DbfEngine_SetDeleted(DbfEngine* self, int on);
 void DbfEngine_SetExact(DbfEngine* self, int on);
+/* SET NEAR: 0 = SEEK fallito lascia il record pointer a EOF (default Clipper);
+ * 1 = lo lascia sul record piu' vicino (soft-seek). */
+int DbfEngine_SetNear(DbfEngine* self, int on);
 int DbfEngine_Seek(DbfEngine* self, const uint8_t* keyBytes, int keyLen);
 int DbfEngine_get_Found(const DbfEngine* self);
 int DbfEngine_get_Eof(const DbfEngine* self);

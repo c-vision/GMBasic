@@ -177,6 +177,11 @@ public sealed partial class Parser
     {
         parser.Consume(TokenKind.Set, "Internal parser error: Expected 'SET'.");
         var subCommandToken = parser.Peek();
+        /* NEAR/SOFTSEEK non sono keyword del lessico: si riconoscono come soft keyword. */
+        if (subCommandToken.Kind == TokenKind.Identifier
+            && (subCommandToken.Lexeme.Equals("NEAR", StringComparison.OrdinalIgnoreCase)
+                || subCommandToken.Lexeme.Equals("SOFTSEEK", StringComparison.OrdinalIgnoreCase)))
+            return ParseDbfSetNearStatement(parser, expectedNamespace);
         return subCommandToken.Kind switch
         {
             TokenKind.Order => ParseDbfSetOrderStatement(parser, expectedNamespace),
@@ -1638,6 +1643,19 @@ public sealed partial class Parser
         if (stateToken.Kind is not (TokenKind.On or TokenKind.Off))
             throw CreateError(stateToken, "Expected ON or OFF after 'SET DELETED'.");
         return new DbfSetDeletedStmt(stateToken, commandToken);
+    }
+
+    /// <summary>
+    /// Parsa `SET NEAR ON|OFF` / `SET SOFTSEEK ON|OFF` (namespace DBF). Il sottocomando non e'
+    /// una keyword del lessico: il dispatcher lo ha gia' identificato come Identifier.
+    /// </summary>
+    public static Stmt ParseDbfSetNearStatement(Parser parser, string expectedNamespace)
+    {
+        var commandToken = parser.Advance();   /* NEAR / SOFTSEEK */
+        var stateToken = parser.Advance();
+        if (stateToken.Kind is not (TokenKind.On or TokenKind.Off))
+            throw CreateError(stateToken, "Expected ON or OFF after 'SET NEAR'.");
+        return new DbfSetNearStmt(stateToken, commandToken);
     }
 
     /// <summary>

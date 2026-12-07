@@ -4591,6 +4591,11 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return;
         Current.Database.DbfSetExact(h, on);
     }
+    public static void DbfSetNear(bool on, string? alias = null)
+    {
+        var h = DbfHandleFor(alias); if (h < 0) return;
+        Current.Database.DbfSetNear(h, on);
+    }
     /// <summary>Risolve un path relativo contro la cartella del programma entry-point.</summary>
     public static string ResolveProgramRelative(string path)
     {

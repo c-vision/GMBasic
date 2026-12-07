@@ -2002,6 +2002,17 @@ public sealed record DbfIndexOnStmt(Expr KeyExpression, Expr FileName, Token Tok
 }
 
 /// <summary>
+/// Rappresenta l'istruzione `SET NEAR ON|OFF` (alias `SET SOFTSEEK`): posizionamento su
+/// SEEK fallito. OFF (default Clipper) = record pointer a EOF; ON = record piu' vicino.
+/// </summary>
+[JsonDerivedType(typeof(DbfSetNearStmt), nameof(DbfSetNearStmt))]
+public sealed record DbfSetNearStmt(Token State, Token Command) : Stmt(Command.Position)
+{
+    public override string ToString() => $"{Command.Lexeme.ToUpper()} {State.Lexeme.ToUpper()}";
+    public override AstNode DeepClone() => new DbfSetNearStmt((Token)State.DeepClone(), (Token)Command.DeepClone());
+}
+
+/// <summary>
 /// Rappresenta l'istruzione `SET EXACT ON|OFF`.
 /// </summary>
 [JsonDerivedType(typeof(DbfSetExactStmt), nameof(DbfSetExactStmt))]

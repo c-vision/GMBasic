@@ -2300,6 +2300,9 @@ public static partial class Linker
             case DbfSetExactStmt:
                 return stmt;
 
+            case DbfSetNearStmt:
+                return stmt;
+
             case DbfSetDefaultStmt dbfSetDef:
                 return new DbfSetDefaultStmt(ResolveExpression(dbfSetDef.Path, program), dbfSetDef.Token)
                     { ScopeId = dbfSetDef.ScopeId };

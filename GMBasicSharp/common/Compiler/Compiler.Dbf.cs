@@ -538,6 +538,15 @@ public sealed partial class Compiler
     }
 
     /// <summary>
+    /// Compila `DBF SET NEAR|SOFTSEEK ON|OFF`: flag del motore (1 argomento numerico).
+    /// </summary>
+    private void VisitDbfSetNearStatement(DbfSetNearStmt stmt)
+    {
+        EmitConstant(stmt.State.Kind == TokenKind.On);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_NEAR); EmitByte((byte)1);
+    }
+
+    /// <summary>
     /// Compila un'istruzione DBF SET EXACT ON/OFF.
     /// </summary>
     private void VisitDbfSetExactStatement(DbfSetExactStmt stmt)

@@ -3539,6 +3539,7 @@ struct DbfEngine {
     int exclusive;
     int deletedVisible; /* C# default false = SET DELETED ON */
     int exact;
+    int nearSeek;       /* SET NEAR/SOFTSEEK: 0 = EOF su seek fallito (default Clipper) */
     int currentRecordNumber;
     int currentIndexInLeaf;
     int eof;
@@ -3918,6 +3919,13 @@ void DbfEngine_SetDeleted(DbfEngine* self, int on)
     DbfEngine_GoTopInternal(self);
 }
 
+int DbfEngine_SetNear(DbfEngine* self, int on)
+{
+    if (!self) return GMB_DB_ARG;
+    self->nearSeek = on ? 1 : 0;
+    return GMB_DB_OK;
+}
+
 void DbfEngine_SetExact(DbfEngine* self, int on)
 {
     if (self) self->exact = on ? 1 : 0;
@@ -3993,6 +4001,16 @@ int DbfEngine_Seek(DbfEngine* self, const uint8_t* keyBytes, int keyLen)
                     }
                 }
             }
+        }
+        /* SET NEAR OFF (default Clipper): un seek FALLITO lascia il record pointer a EOF,
+         * non sul record PIU' VICINO restituito dal soft-seek di IndexHandle_Seek. */
+        if (!self->found && !self->nearSeek) {
+            uint32_t total = DbfFile_get_Header(self->dbfFile)->NumberOfRecords;
+            self->currentRecordNumber = (int)total + 1;
+            self->currentIndexInLeaf = 0;
+            self->eof = 1;
+            self->bof = 0;
+            return GMB_DB_OK;
         }
         n = IndexHandle_GetEntryCount(&self->indexes[self->activeOrder]);
         self->currentIndexInLeaf = 0;

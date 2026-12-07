@@ -731,6 +731,9 @@ public enum SysCall : ushort
     // Resti di P10 — griglia della piramide e campo n×n in blocco.
     SCENE_TERRAIN_PROFILE = 595,      // (mode [, maxlod])            → gmb_scene_terrain_profile
     SCENE_TERRAIN_HEIGHTFIELD = 596,  // (n, z())                     → gmb_scene_terrain_heightfield
+    // SET NEAR/SOFTSEEK ON|OFF (Clipper): un SEEK fallito lascia il record pointer a EOF
+    // (OFF, default) oppure sul record piu' vicino (ON). Stessi valori in gmb_syscall_codes.h.
+    DBF_SET_NEAR = 597,           // (on)                            → gmb_db_dbf_set_near
 }
 
 /// <summary>
