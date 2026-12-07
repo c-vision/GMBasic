@@ -927,6 +927,11 @@ public sealed partial class Parser
         }
 
         var fileName = parser.ParseExpression();
+        /* APPEND FROM <file> [FIELDS <lista>] [FOR <cond>]: la lista dice quali campi
+         * copiare (per nome); prima la clausola non era proprio parsata. */
+        DbfFieldsClause? af_fields = null;
+        if (parser.Match(TokenKind.Fields))
+            af_fields = new DbfFieldsClause(parser.ParseExpressionList(TokenKind.For));
         DbfForClause? scope = null;
         if (parser.Check(TokenKind.For))
         {
@@ -941,7 +946,7 @@ public sealed partial class Parser
             }
         }
 
-        return new DbfAppendFromStmt(fileName, scope, commandToken);
+        return new DbfAppendFromStmt(fileName, scope, af_fields, commandToken);
     }
 
     /// <summary>

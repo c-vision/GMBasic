@@ -4314,10 +4314,11 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return;
         try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString()); } catch { }
     }
-    public static void DbfAppendFrom(string sourceFilePath, object? condition, string? alias = null)
+    public static void DbfAppendFrom(string sourceFilePath, object? condition, string? alias = null,
+                                     string? fields = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString()); } catch { }
+        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString(), fields); } catch { }
     }
     public static void DbfCopyStructure(string destPath, string? alias = null)
     {

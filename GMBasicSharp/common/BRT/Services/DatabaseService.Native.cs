@@ -970,10 +970,10 @@ public sealed partial class DatabaseService
         var drv = DbfDriverFor(handle); if (drv is null) return;
         try { drv.CopyTo(destPath, condition); } catch { }
     }
-    public void DbfAppendFrom(long handle, string sourcePath, string? condition)
+    public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.AppendFrom(sourcePath, condition); } catch { }
+        try { drv.AppendFrom(sourcePath, condition, fields); } catch { }
     }
     public void DbfCopyStructure(long handle, string destPath)
     {

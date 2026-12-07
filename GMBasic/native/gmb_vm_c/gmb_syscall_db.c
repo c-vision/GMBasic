@@ -2081,6 +2081,12 @@ int rc;
 {
         char sfb[1024] = "";
         char afCond[1024]; afCond[0] = 0;
+        char afFields[1024]; afFields[0] = 0;
+        if (argc >= 4) {
+            gmb_stack_entry_t a0 = gmb_task_pop(task);   /* FIELDS (lista di nomi) */
+            if (a0.type == 2 && a0.ref) vm_entry_str(a0, afFields, (int)sizeof(afFields));
+            gmb_obj_release(a0.ref);
+        }
         if (argc >= 3) {
             gmb_stack_entry_t a1 = gmb_task_pop(task);   /* condition (testo) */
             if (a1.type == 2 && a1.ref) vm_entry_str(a1, afCond, (int)sizeof(afCond));
@@ -2090,7 +2096,9 @@ int rc;
         gmb_stack_entry_t sf2 = gmb_task_pop(task);
         vm_entry_str(sf2, sfb, (int)sizeof(sfb));
         gmb_obj_release(sf2.ref);
-        rc = gmb_db_dbf_append_from_cond(gmb_db_current_dbf(), sfb, afCond[0] ? afCond : NULL);
+        rc = gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), sfb,
+                                           afCond[0] ? afCond : NULL,
+                                           afFields[0] ? afFields : NULL);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }

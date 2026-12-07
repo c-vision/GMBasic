@@ -33284,6 +33284,45 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         }
         if (af) {
             char _ct[1024], _ce[2048];
+            /* FIELDS <lista> (prima del FOR): proiezione, solo i campi elencati vengono copiati. */
+            int fields_at = -1;
+            for (i = 0; i < na; i++) {
+                const char* wf = dom_ident(a[i]);
+                if (wf && strcasecmp(wf, "FIELDS") == 0) { fields_at = i; break; }
+            }
+            if (fields_at >= 0) {
+                char fc[1024], fesc[2048];
+                int fo = 0;
+                fc[0] = 0;
+                for (i = fields_at + 1; i < na; i++) {
+                    char one[128];
+                    const char* wf = dom_ident(a[i]);
+                    if (wf && strcasecmp(wf, "FOR") == 0) break;
+                    one[0] = 0;
+                    if (a[i] && a[i]->kind != GMB_EXPR_VAR) dom_expr_text(a[i], one, (int)sizeof one);
+                    else if (wf) snprintf(one, sizeof one, "%s", wf);
+                    if (!one[0]) continue;
+                    {
+                        int l = (int)strlen(one);
+                        if (fo && fo < (int)sizeof(fc) - 2) fc[fo++] = ',';
+                        if (fo + l < (int)sizeof(fc)) { memcpy(fc + fo, one, (size_t)l); fo += l; fc[fo] = 0; }
+                    }
+                }
+                if (fc[0]) {
+                    dom_strlit_escaped(fesc, (int)sizeof fesc, fc);
+                    if (afsc && dbf_cond_text(c, afsc, _ct, (int)sizeof _ct)) {
+                        dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), ");
+                        emit_str_operand(c, af);
+                        sb_printf(&c->out, ".data, \"%s\", \"%s\");\n", _ce, fesc);
+                    } else {
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), ");
+                        emit_str_operand(c, af);
+                        sb_printf(&c->out, ".data, NULL, \"%s\");\n", fesc);
+                    }
+                    return;
+                }
+            }
             if (afsc && dbf_cond_text(c, afsc, _ct, (int)sizeof _ct)) {
                 dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
                 ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_cond(gmb_db_current_dbf(), ");

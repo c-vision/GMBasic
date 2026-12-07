@@ -1752,12 +1752,13 @@ public sealed record DbfAppendRecordStmt(Expr Source, Token Token) : Stmt(Token.
 /// Rappresenta l'istruzione `APPEND FROM file [FOR condizione]`.
 /// </summary>
 [JsonDerivedType(typeof(DbfAppendFromStmt), nameof(DbfAppendFromStmt))]
-public sealed record DbfAppendFromStmt(Expr FileName, DbfForClause? Scope, Token Token) : Stmt(Token.Position)
+public sealed record DbfAppendFromStmt(Expr FileName, DbfForClause? Scope, DbfFieldsClause? Fields,
+                                       Token Token) : Stmt(Token.Position)
 {
     /// <summary>
     /// Restituisce una rappresentazione testuale compatta del nodo.
     /// </summary>
-    public override string ToString() => $"APPEND FROM {FileName} {Scope}";
+    public override string ToString() => $"APPEND FROM {FileName} {Fields} {Scope}";
 
     /// <summary>
     /// Crea una copia profonda di questo nodo DbfAppendFromStmt.
@@ -1766,7 +1767,7 @@ public sealed record DbfAppendFromStmt(Expr FileName, DbfForClause? Scope, Token
     public override AstNode DeepClone()
     {
         return new DbfAppendFromStmt((Expr)FileName.DeepClone(), (DbfForClause?)Scope?.DeepClone(),
-            (Token)Token.DeepClone());
+            (DbfFieldsClause?)Fields?.DeepClone(), (Token)Token.DeepClone());
     }
 }
 

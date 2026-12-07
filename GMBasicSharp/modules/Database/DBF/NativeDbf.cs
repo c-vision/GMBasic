@@ -280,6 +280,12 @@ internal static class NativeDbf
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string sumFieldsCsv,
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition);
 
+    /* APPEND FROM con PROIEZIONE FIELDS (lista "A,B"): NULL = tutti i campi comuni. */
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_from_fields", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendFromFields(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceFilePath,
+                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition,
+                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string? fields);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_from_cond", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CAppendFromCond(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceFilePath,
                                               [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition);
@@ -551,7 +557,9 @@ internal static class NativeDbf
     internal static int CopyStructure(long h, string dest) => CCopyStructure(h, dest);
     internal static int SortToMulti(long h, string dest, string fieldsCsv, string descCsv) => CSortToMulti(h, dest, fieldsCsv, descCsv);
     internal static int TotalOnCond(long h, string dest, string keyField, string sumFields, string? cond) => CTotalOnCond(h, dest, keyField, sumFields, cond);
-    internal static int AppendFromCond(long h, string source, string? cond) => CAppendFromCond(h, source, cond);
+    internal static int AppendFromCond(long h, string source, string? cond, string? fields = null)
+        => string.IsNullOrEmpty(fields) ? CAppendFromCond(h, source, cond)
+                                        : CAppendFromFields(h, source, cond, fields);
     internal static int JoinWith(long h1, long h2, string dest, string? cond, string? fields = null)
         => string.IsNullOrEmpty(fields) ? CJoinWith(h1, h2, dest, cond) : CJoinWithFields(h1, h2, dest, cond, fields);
     internal static int Export(long h, string path, int fmt) => CExport(h, path, fmt);

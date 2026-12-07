@@ -5707,7 +5707,32 @@ static int eng_schema_matches(const DbfField* a, int na, const DbfField* b, int 
     return 1;
 }
 
-int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition)
+/* 1 se `name` compare nella lista FIELDS (CSV; ammesso il qualificatore `X.NOME`). */
+static int eng_field_listed(const char* fieldsCsv, const char* name)
+{
+    const char* p = fieldsCsv;
+    if (!fieldsCsv || !*fieldsCsv || !name) return 0;
+    while (p && *p) {
+        const char* comma = strchr(p, ',');
+        const char* end = comma ? comma : p + strlen(p);
+        const char* ts = p;
+        const char* te = end;
+        const char* dot = NULL;
+        const char* q;
+        while (ts < te && (*ts == ' ' || *ts == '\t')) ts++;
+        while (te > ts && (te[-1] == ' ' || te[-1] == '\t')) te--;
+        for (q = ts; q < te; q++) if (*q == '.') dot = q;
+        if (dot) ts = dot + 1;
+        if ((size_t)(te - ts) == strlen(name) && strncasecmp(ts, name, (size_t)(te - ts)) == 0)
+            return 1;
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return 0;
+}
+
+int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition,
+                             const char* fieldsCsv)
 {
     DbfEngine* src;
     int nfDst = 0, nfSrc = 0, isDeleted = 0, rawLen = 0;
@@ -5720,13 +5745,14 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
      * campi comuni si copiano, quelli assenti restano vuoti. Con schemi identici resta la
      * copia RAW (piu' veloce e preserva l'ID autoincrement, semantica storica). */
     int byName = 0;
+    int proj = (fieldsCsv && *fieldsCsv) ? 1 : 0;
     int map[256];
     if (!self || !sourceFilePath) return GMB_DB_ARG;
     src = DbfEngine_New(sourceFilePath, NULL, 0, 0, LockingStrategy_IntraProcess);
     if (!src) return GMB_DB_ERR;
     dstF = DbfFile_get_Fields(self->dbfFile, &nfDst);
     srcF = DbfFile_get_Fields(src->dbfFile, &nfSrc);
-    byName = !eng_schema_matches(dstF, nfDst, srcF, nfSrc);
+    byName = proj || !eng_schema_matches(dstF, nfDst, srcF, nfSrc);
     withMemo = eng_has_memo_fields(dstF, nfDst) || eng_has_memo_fields(srcF, nfSrc);
     if (withMemo || byName) {
         payloadLen = (int)DbfFile_get_Header(self->dbfFile)->RecordLength - 1;
@@ -5769,6 +5795,11 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
                     int si = map[i], isNull = 0;
                     char* txt;
                     if (eng_is_system_field(&dstF[i])) continue;
+                    /* FIELDS: i campi NON elencati restano vuoti (la lista proietta). */
+                    if (proj && !eng_field_listed(fieldsCsv, dstF[i].Name)) {
+                        DbfEngine_WriteFieldValue(self, payload, payloadLen, i, "", 0);
+                        continue;
+                    }
                     if (si < 0) {
                         DbfEngine_WriteFieldValue(self, payload, payloadLen, i, "", 0);
                         continue;
@@ -5864,7 +5895,7 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
 
 int DbfEngine_AppendFrom(DbfEngine* self, const char* sourceFilePath)
 {
-    return DbfEngine_AppendFromCond(self, sourceFilePath, NULL);
+    return DbfEngine_AppendFromCond(self, sourceFilePath, NULL, NULL);
 }
 
 int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop)

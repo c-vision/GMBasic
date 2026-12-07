@@ -1174,7 +1174,8 @@ int DbfEngine_ImportFromJson(DbfEngine* self, const char* filePath);
 int DbfEngine_ImportFromCsv(DbfEngine* self, const char* filePath);
 int DbfEngine_AppendFrom(DbfEngine* self, const char* sourceFilePath);
 /* APPEND FROM ... FOR: il filtro (testo BASIC) si applica al file SORGENTE. */
-int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition);
+int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition,
+                             const char* fieldsCsv);
 int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop);
 int DbfEngine_SetReplication(DbfEngine* self, const char* logPath); /* NULL/"" off; "."/"DEFAULT" → {dbf}.repl */
 const char* DbfEngine_GetReplicationLogPath(const DbfEngine* self);

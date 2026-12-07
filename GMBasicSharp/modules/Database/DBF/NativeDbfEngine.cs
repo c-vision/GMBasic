@@ -303,8 +303,8 @@ public sealed class NativeDbfEngine : IDisposable
     public void TotalOn(string destPath, string keyField, string sumFieldsCsv, string? condition)
         { EnsureOpen(); Check(NativeDbf.TotalOnCond(_h, destPath, keyField, sumFieldsCsv, condition), "TOTAL ON"); }
 
-    public void AppendFrom(string sourcePath, string? condition)
-        { EnsureOpen(); Check(NativeDbf.AppendFromCond(_h, sourcePath, condition), "APPEND FROM"); }
+    public void AppendFrom(string sourcePath, string? condition, string? fields = null)
+        { EnsureOpen(); Check(NativeDbf.AppendFromCond(_h, sourcePath, condition, fields), "APPEND FROM"); }
 
     public void Export(string path, int fmt) { EnsureOpen(); Check(NativeDbf.Export(_h, path, fmt), "EXPORT"); }
     public void Import(string path, int fmt) { EnsureOpen(); Check(NativeDbf.Import(_h, path, fmt), "IMPORT"); }

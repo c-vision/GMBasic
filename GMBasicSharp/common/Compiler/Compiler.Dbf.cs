@@ -396,7 +396,12 @@ public sealed partial class Compiler
             throw new NotImplementedException($"Compiler support for DBF APPEND FROM scope type '{stmt.Scope.GetType().Name}' is not yet implemented.");
         }
 
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)3); // file, hasScope, condition_ref
+        /* FIELDS: lista di NOMI da copiare (testo, eval per nome nel motore C). */
+        if (stmt.Fields is { FieldExpressions.Length: > 0 } afFields)
+            EmitConstant(string.Join(",", afFields.FieldExpressions.Select(f => ExprPlain.From(f))));
+        else
+            EmitByte((byte)OpCode.OP_PUSH_NIL);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)4); // file, hasScope, condition_ref, fields_csv
     }
 
     /// <summary>

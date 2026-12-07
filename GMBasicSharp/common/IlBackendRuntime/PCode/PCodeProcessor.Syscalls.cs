@@ -4297,11 +4297,13 @@ internal sealed partial class PCodeProcessor
                 // Expression path: 1 arg (fileName)
                 // Statement path: 3 args (fileName, hasScope, cond-text) — leggiamo il testo
                 // e lo applichiamo al SORGENTE (prima veniva scartato: FOR ignorato).
+                object? afFields = null;
+                if (argCount >= 4) afFields = task.Sp > 0 ? task.PopRef() : null;
                 object? afSc = null;
                 if (argCount >= 3) { afSc = task.Sp > 0 ? task.PopRef() : null; PopNum(task); }
                 var sf = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var e = ResolveDbfEngine(task, null);
-                if (e != null) try { e.AppendFrom(sf, afSc?.ToString()); } catch { }
+                if (e != null) try { e.AppendFrom(sf, afSc?.ToString(), afFields?.ToString()); } catch { }
                 break;
             }
             case SysCall.DBF_COPY_STRUCTURE: {

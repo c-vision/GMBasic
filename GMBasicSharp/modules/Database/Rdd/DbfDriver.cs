@@ -74,10 +74,10 @@ public class DbfDriver : BaseDriver
         WriteSidecar(destination);
     }
 
-    public void AppendFrom(string sourcePath, string? condition = null)
+    public void AppendFrom(string sourcePath, string? condition = null, string? fields = null)
     {
         if (_engine == null) return;
-        _engine.AppendFrom(sourcePath, condition);
+        _engine.AppendFrom(sourcePath, condition, fields);
         SyncCursorState();   // aggiorna _recCount (LASTREC) dopo l'append
     }
 

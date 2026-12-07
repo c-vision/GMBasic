@@ -1259,7 +1259,12 @@ public sealed partial class IlProgramCompiler
                  if (daf.Scope?.Condition is not null) _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(daf.Scope.Condition));
                  else _il.Emit(OpCodes.Ldnull);
                  _il.Emit(OpCodes.Ldnull);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string)));
+                 /* FIELDS: lista di nomi da copiare (null = tutti i campi comuni). */
+                 if (daf.Fields is { FieldExpressions.Length: > 0 } dafFields)
+                     _il.Emit(OpCodes.Ldstr, string.Join(",", dafFields.FieldExpressions.Select(f => ExprPlain.From(f))));
+                 else
+                     _il.Emit(OpCodes.Ldnull);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string), typeof(string)));
                  break;
              }
               case DbfGetRecordStmt dgr:

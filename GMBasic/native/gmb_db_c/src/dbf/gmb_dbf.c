@@ -1717,16 +1717,22 @@ int gmb_db_dbf_append_blank(int64_t h)
     return GMB_DB_OK;
 }
 
-int gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFilePath, const char* condition)
+int gmb_db_dbf_append_from_fields(int64_t h, const char* sourceFilePath, const char* condition,
+                                  const char* fieldsCsv)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !sourceFilePath) return GMB_DB_ERR;
     gmb_dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
-    if (DbfEngine_AppendFromCond(hh->u.dbf.engine, res, condition) != GMB_DB_OK) return GMB_DB_ERR;
+    if (DbfEngine_AppendFromCond(hh->u.dbf.engine, res, condition, fieldsCsv) != GMB_DB_OK) return GMB_DB_ERR;
     dbf_cache_meta(hh);
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
+}
+
+int gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFilePath, const char* condition)
+{
+    return gmb_db_dbf_append_from_fields(h, sourceFilePath, condition, NULL);
 }
 
 int gmb_db_dbf_append_from(int64_t h, const char* sourceFilePath)
