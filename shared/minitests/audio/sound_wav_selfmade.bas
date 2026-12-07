@@ -47,6 +47,8 @@ W(40) = 32 : W(41) = 3 : W(42) = 0 : W(43) = 0         ' 800
 ' I due byte passano da variabili LONG: sulle gambe gestite il letterale 256 dentro
 ' un'espressione assegnata a un BYTE viene tipato BYTE e va in overflow al COMPILE
 ' (W(i) = V MOD 256 -> "il valore 256 non rientra in [0,255]").
+' 2026-12-07: il linker è stato corretto (MiniTest types/byte_mod_literal.bas); i
+' temporanei LONG restano perché sono comunque il modo più chiaro per esprimere i byte.
 FOR I = 0 TO 399
   IF (I MOD 40) < 20 THEN V = 8000 ELSE V = -8000
   IF V < 0 THEN V = V + 65536

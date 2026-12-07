@@ -587,8 +587,61 @@ public static partial class Linker
     /// </summary>
     private static Expr RewriteBinaryExpr(BinaryExpr be, AstRewriteContext context, BasicProgram program)
     {
-        var rewrittenLeft = RewriteExpression(be.Left, context, program);
-        var rewrittenRight = RewriteExpression(be.Right, context, program);
+        /* L'ExpectedType del call-site è il tipo del RISULTATO dell'espressione, non quello degli
+         * operandi: propagarlo alla cieca "timbra" ogni letterale con una conversione al tipo di
+         * destinazione e produce falsi errori (`DIM W() AS BYTE : W(0) = V MOD 256` diventava
+         * CBYTE(256) → "Overflow: il valore 256 ...", benché il risultato 192 stia in BYTE).
+         * Qui il contesto passa agli operandi solo se serve davvero:
+         *  - un letterale che RIENTRA nel tipo atteso (mantiene l'aritmetica intera esatta,
+         *    es. `DIM x AS LONG = a MOD 256` → LONG MOD LONG);
+         *  - un letterale decimale (`x * 0.5`), che deve restare DOUBLE;
+         *  - una divisione `/` nel sottoalbero (`DIM s AS SINGLE = 1 / 2` → 0.5).
+         * Altrimenti gli operandi sono riscritti senza ExpectedType (come già per gli argomenti
+         * dei builtin, RewriteBuiltinFunctionCall) e la conversione avviene sul risultato. */
+        static double? LiteralValue(Expr e) => e switch
+        {
+            NumberExpr ne => ne.Value,
+            UnaryExpr { Op.Kind: TokenKind.Minus, Right: NumberExpr ne } => -ne.Value,
+            UnaryExpr { Op.Kind: TokenKind.Plus, Right: NumberExpr ne } => ne.Value,
+            _ => null
+        };
+
+        static bool LiteralFitsExpected(Expr e, DataType? expected)
+        {
+            if (LiteralValue(e) is not { } v || expected is null) return false;
+            var (minVal, maxVal) = expected switch
+            {
+                ByteType => (0.0, 255.0),
+                SByteType => (-128.0, 127.0),
+                IntegerType => (-2147483648.0, 2147483647.0),
+                UIntegerType => (0.0, 4294967295.0),
+                LongType => (-9.2233720368547758E+18, 9.2233720368547758E+18),
+                ULongType => (0.0, 1.8446744073709552E+19),
+                _ => (double.MinValue, double.MaxValue)
+            };
+            return v >= minVal && v <= maxVal;
+        }
+
+        static bool HasFractionalLiteral(Expr e) => LiteralValue(e) is { } v && v % 1 != 0;
+
+        static bool ContainsFloatDivision(Expr e) => e switch
+        {
+            BinaryExpr bfe => bfe.Op.Kind == TokenKind.Divide
+                              || ContainsFloatDivision(bfe.Left) || ContainsFloatDivision(bfe.Right),
+            UnaryExpr ue => ContainsFloatDivision(ue.Right),
+            GroupingExpr ge => ContainsFloatDivision(ge.Expression),
+            _ => false
+        };
+
+        var operandContext = LiteralFitsExpected(be.Left, context.ExpectedType)
+                             || LiteralFitsExpected(be.Right, context.ExpectedType)
+                             || HasFractionalLiteral(be.Left) || HasFractionalLiteral(be.Right)
+                             || ContainsFloatDivision(be.Left) || ContainsFloatDivision(be.Right)
+            ? context
+            : context with { ExpectedType = null };
+
+        var rewrittenLeft = RewriteExpression(be.Left, operandContext, program);
+        var rewrittenRight = RewriteExpression(be.Right, operandContext, program);
 
         if (be.Op.Kind == TokenKind.In)
         {
