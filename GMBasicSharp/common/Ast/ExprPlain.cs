@@ -25,6 +25,16 @@ public static class ExprPlain
             BooleanExpr b => b.Value ? "TRUE" : "FALSE",
             UnaryExpr u => $"{u.Op.Lexeme} {From(u.Right)}",
             MacroExpr m => From(m.Expression),
+            /* Chiamate: NOME NUDO + argomenti (stesso testo del serializzatore C usato da
+             * C99/VM-C per INDEX/RELATION/FILTER). Prima si cadeva su ToString(), che emette
+             * la forma QUALIFICATA (`STRINGS.Upper(Nome#-1)`): testo diverso fra le gambe e
+             * marcatori di simbolo che il valutatore C non riconosce. */
+            BuiltinFunctionCallExpr bc =>
+                $"{bc.OriginalToken.Lexeme.ToUpperInvariant()}({string.Join(",", bc.Args.Select(From))})",
+            UnresolvedCallExpr uc =>
+                $"{uc.Name.Lexeme.ToUpperInvariant()}({string.Join(",", uc.Arguments.Select(From))})",
+            MethodCallExpr mc =>
+                $"{From(mc.Instance)}.{mc.MethodName.Lexeme}({string.Join(",", mc.Args.Select(From))})",
             _ => expression.ToString() ?? ""
         };
 

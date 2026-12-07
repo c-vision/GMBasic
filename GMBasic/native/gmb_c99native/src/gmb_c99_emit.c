@@ -32471,7 +32471,14 @@ static void dom_keyexpr_text(const gmb_expr_t* e, char* out, int cap) {
     if (e->kind == GMB_EXPR_CALL) {
         const char* v = e->var ? e->var : "";
         const char* dot = strrchr(v, '.');
-        dom_txt_cat(out, cap, dot ? dot + 1 : v);
+        const char* nm = dot ? dot + 1 : v;
+        char up[96]; int k = 0;
+        /* Nome funzione in MAIUSCOLO: forma canonica condivisa col serializzatore C#
+         * (ExprPlain.From) — altrimenti DBRELATION()/INDEXKEY() differivano per il case
+         * (es. "UPPER" su C99/VM-C e "Upper" su IL/PCode). */
+        while (nm[k] && k < (int)sizeof up - 1) { up[k] = (char)toupper((unsigned char)nm[k]); k++; }
+        up[k] = 0;
+        dom_txt_cat(out, cap, up);
         dom_txt_cat(out, cap, "(");
         for (i = 0; i < e->nargs; i++) {
             if (i > 0) dom_txt_cat(out, cap, ",");

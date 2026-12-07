@@ -3,7 +3,7 @@
 ' e' un'ESPRESSIONE: UPPER(Nome) + "-" + UPPER(Cognome). Navigando il padre il figlio
 ' deve riposizionarsi sul record con la chiave calcolata (MARIO-ROSSI, LUIGI-BIANCHI)
 ' e FOUND deve essere falso per il padre senza corrispondenza (ANNA-VERDI).
-' EXPECT: found1=-1|c1=MARIO-ROSSI|found2=-1|c2=LUIGI-BIANCHI|found3= 0
+' EXPECT: relkey=[UPPER(Nome) + "-" + UPPER(Cognome)]|found1=-1|c1=MARIO-ROSSI|found2=-1|c2=LUIGI-BIANCHI|found3= 0
 IMPORT DBF
 IMPORT IO
 
@@ -37,6 +37,7 @@ SUB Main()
     DBF SET ORDER TO 1
     DBF SELECT PAR
     DBF SET RELATION TO UPPER(Nome) + "-" + UPPER(Cognome) INTO CHI
+    PRINT "relkey=["; DBF.DBRELATION(); "]"
     DBF GO TOP
     DBF SELECT CHI
     PRINT "found1="; DBF.FOUND()
