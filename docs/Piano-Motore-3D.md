@@ -1,6 +1,6 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
-> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 è chiuso (2026-11-27, nove blocchi)**: culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli), **raggi** (`SHOOT`/`USE`/`SEES`), **statistiche** (`SCENE.STATS`), keyframe TRS, LOD, instancing, skinning a 64 ossa e **piste di chiavi degli ossi** (`SCENE ANIM`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è chiuso (blocchi 1–9, l'ultimo `INPUT` a campi)**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 è chiuso**: gli otto blocchi hanno il motore C e il blocco 8 (superficie BASIC dei layer) è consegnato il 2026-11-29; il **blocco 2 è chiuso** il 2026-11-30 (`COLLIDEPIXELS`), il **blocco 3 è chiuso** il 2026-11-30 (`SPRITE SIZE/PATH/MOVETO` + le sei letture, con MiniTest/sample/guida a quattro gambe), il **blocco 4 è chiuso** lo stesso giorno (`TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture, con MiniTest/sample/guida a quattro gambe) e il **blocco 5 è chiuso** il 2026-12-01 (`PRINT USING`, `DESIGN` e `PEEK`/`POKE` a parità quattro gambe, con MiniTest, sample e guida); il **blocco 6 (`S`/`A`/`X`) è chiuso** il 2026-11-29 con `X<var$>` su tutte e quattro le gambe.
+> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione e **P10** (terrain georeferenziato), che è un piano autonomo con le proprie accettazioni. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 è chiuso (2026-11-27, nove blocchi)**: culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli), **raggi** (`SHOOT`/`USE`/`SEES`), **statistiche** (`SCENE.STATS`), keyframe TRS, LOD, instancing, skinning a 64 ossa e **piste di chiavi degli ossi** (`SCENE ANIM`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `Samples3D/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è chiuso (blocchi 1–9, l'ultimo `INPUT` a campi)**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 è chiuso**: gli otto blocchi hanno il motore C e il blocco 8 (superficie BASIC dei layer) è consegnato il 2026-11-29; il **blocco 2 è chiuso** il 2026-11-30 (`COLLIDEPIXELS`), il **blocco 3 è chiuso** il 2026-11-30 (`SPRITE SIZE/PATH/MOVETO` + le sei letture, con MiniTest/sample/guida a quattro gambe), il **blocco 4 è chiuso** lo stesso giorno (`TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture, con MiniTest/sample/guida a quattro gambe) e il **blocco 5 è chiuso** il 2026-12-01 (`PRINT USING`, `DESIGN` e `PEEK`/`POKE` a parità quattro gambe, con MiniTest, sample e guida); il **blocco 6 (`S`/`A`/`X`) è chiuso** il 2026-11-29 con `X<var$>` su tutte e quattro le gambe.
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -210,7 +210,7 @@ Funzioni: `SCENE.X/Y/Z/EYE/YAW/PITCH/LIFT/HIT/FLOORZ/FLOORAT/CEILAT/TON/TX/TY/TZ
 | Ombre (shadow map low-res, PCF-lite) | `SCENE SHADOWS 0..2` | assente |
 | Tilt vero | `WORLD CAMERA … roll` | là shear ~30° |
 | Buchi tra piani | `WORLD PORTALHOLE` | là non fatto |
-| Terrain con LOD | `SCENE TERRAIN` (su `gm_mesh_surface`) | riuso `gmbgfx-surface` |
+| Terrain con LOD | `SCENE TERRAIN` (su `gm_mesh_surface`) | riuso `gmbgfx-surface` — **pianificato in P10** (georeferenziato, non solo mesh) |
 | Particelle | `SCENE PARTICLE` | — |
 | Audio 3D | `SCENE SOUND n, freq, dur, x,y,z, dist, vol` | attenuazione lineare e pan sul PCM sintetizzato, listener = camera — **consegnato** 2026-11-28 (M-SND*, `P6-SND ok=32`, `scene_sound.bas` su quattro gambe) |
 | Post-FX | `SCENE FX` (vignette, FXAA-lite) | — |
@@ -221,7 +221,8 @@ Funzioni: `SCENE.X/Y/Z/EYE/YAW/PITCH/LIFT/HIT/FLOORZ/FLOORAT/CEILAT/TON/TX/TY/TZ
 > Le righe di questa tabella senza «consegnato» (luci colorate + tonemap, ombre, tilt vero,
 > `WORLD PORTALHOLE`, terrain, particelle, post-FX) sono **extra oltre Engine1999**
 > elencati per completezza, **non** voci di accettazione di P0–P9: non sono consegnate e non
-> bloccano la chiusura del piano.
+> bloccano la chiusura del piano. Il terrain fa eccezione: ha un piano autonomo in **P10**, con
+> le proprie accettazioni.
 
 ---
 
@@ -1374,6 +1375,261 @@ dell'emitter C che quella sessione ha in corso e non committato. Il rosso di `ch
 Una nota di scopo: la voce «polimorfismo» è soddisfatta **per i domini 3D** dentro le guide di
 `SCENE`/`WORLD`; un documento trasversale a tutto il linguaggio non esiste nel repo e non fa parte
 del piano 3D.
+
+### P10 — `SCENE TERRAIN` georeferenziato (14–18 gg) — **PIANO** (2026-12-07)
+
+> **Stato: piano, non consegnato.** Non è una voce di accettazione di P0–P9 (§4.3): si esegue
+> dopo, con i propri passi e le proprie accettazioni. Dipende da ciò che è già consegnato —
+> mesh/raster/oggetti/statistiche (P3–P5) e il **passo 0 geospaziale** in `shared/libs/geo`
+> (ellissoide WGS84 con ECEF/ENU e quadtree `TileKey`/`Profile`, 2026-12-07) — e non
+> introduce dipendenze nuove.
+
+**Obiettivo.** Un terreno **georeferenziato**: dalla coppia (lon, lat) alla quota sul modello,
+con piramide di tile, LOD con morphing, e tile presi da MBTiles/TMS/XYZ con cache su disco.
+Il rendering non cambia: ogni tile residente è un normale **oggetto mesh** del pipeline P3
+(`gmb_3d_mesh_draw`), quindi clip, z-buffer, UV, luce e `SCENE.STATS` funzionano senza un
+secondo rasterizzatore.
+
+#### P10.0 — Cosa si riusa (nessun doppione)
+
+| Serve | Da dove | Stato |
+|---|---|---|
+| profilo, chiavi `lod/x/y`, extent, `mapResolution` | `shared/libs/geo` (`gmbgeo_tile.h`, `GEO.TILE*`) | **consegnato 2026-12-07** |
+| geodetiche ↔ ECEF, frame ENU, ellissoide | `shared/libs/geo` (`gmbgeo_ellipsoid.h`, `GEO.GEODETICTOECEF`, `GEO.ENUFRAME`) | **consegnato 2026-12-07** |
+| topologia di griglia (2 triangoli/cella) | `gm_mesh_surface` (`gm_gfx_surface.h`: `nx, ny, sx, sy, zscale`) | presente (suite) |
+| normali lisce + blocco UV separato | `gm_mesh_normals`, `gm_mesh_attrs` | P0 |
+| target ARGB+depth, clip, UV prospettici | `gmb_3d_mesh_draw` | P3 |
+| oggetti, culling, tetto 200k triangoli, `STATS` | `gmb_3d_scene.c`, P5 | consegnato |
+| SQLite (MBTiles) | `GMBasic/native/gmb_sql_ext/sqlite346`, apertura **read-only** | presente |
+| decodifica immagini | `shared/libs/media`: `mm_png_read` (8/16-bit grigio), `mm_jpeg_read_scaled` (shrink-on-load 1/2/4/8) | presente |
+| HTTP per XYZ remoto | `gmb_fetch_curl.c` (I/O che parca il task) | presente |
+| opzioni | registro opzioni, sezione `engine` (nessuna env) | presente |
+
+#### P10.1 — Decisioni
+
+1. **Superficie**: sotto-verbi di `SCENE` (`SCENE TERRAIN …`) e letture `SCENE.TERRAIN*`,
+   **nessun namespace nuovo**. Il terreno *è* una scena mesh: un namespace proprio
+   duplicherebbe camera, `VIEW`, `FOG`, `FAR`, `RENDER`, `STATS`.
+2. **Spazio di scena = ENU in metri**, origine fissata da `SCENE TERRAIN ORIGIN lon, lat, h`
+   (default: posizione della prima `CAMERA` all'attivazione, quota 0). Ogni vertice nasce da
+   (lon, lat, quota) → ECEF → ENU con **gmbgeo**, quindi la curvatura terrestre è **nella
+   geometria**, non un'approssimazione. Coordinate ENU in `double` fino all'upload, poi
+   `gm_real`: a 100 km l'ultimo bit vale ~0,01 m (misura in accettazione). Il ri-ancoraggio
+   dell'origine quando la camera si allontana è **fuori perimetro** (§P10.9).
+3. **Terrain = oggetti mesh normali**: un oggetto per tile residente, geometria caricata come
+   per `OBJGLTF`; si disegna con `SCENE RENDER` e si culla col culling di P5. Un renderer
+   dedicato sarebbe una seconda verità su clip e profondità.
+4. **Griglia mesh 33×33 nodi** (32×32 celle, 2048 triangoli per tile). Base: il tetto di P5 è
+   200k triangoli; 64 tile × 2048 = **131.072**, dentro con margine per il resto della scena.
+   Il campo di lavoro è quindi 33×33 (1089 vertici), non 256×256: l'immagine sorgente resta
+   256² e si **campiona**.
+5. **Errore geometrico e SSE**: `e(lod) = mapResolution(lod) · tile_size/(n−1)` metri;
+   `sse = e(lod) · screen_h / (2·tan(fov/2)·d)` pixel. Split se `sse > 8`, merge se `sse < 4`
+   (isteresi 2× contro il thrashing); `lod ≤ max_level`, `d ≤ FAR`, tile nel frustum. Per il
+   profilo **geodetico** `GEO.TILEMAPRES` dà gradi/pixel e va convertito sul posto:
+   `m/px = res_deg · R · rad(1) · cos(lat)` (R = 6378137); per **Mercatore** è già metri/pixel.
+6. **Morphing per vertice** fra la quota propria e quella del genitore:
+   `Z(t) = Z_own + (1−t)·dz`, con `dz = Z_parent(lon,lat) − Z_own(lon,lat)` campionato alle
+   **stesse** coordinate. `t=1` = LOD proprio, `t=0` = forma del genitore. Il fattore è **per
+   tile**, derivato dall'SSE nella banda di transizione e **quantizzato a 8 passi**: si
+   ricostruiscono i vertici solo al cambio di passo (64 tile × 1089 ≈ 70k scritture, stima
+   ~0,1 ms — da misurare, non da citare). `SCENE TERRAIN MORPHFACTOR t` lo forza per i test.
+7. **Cuciture**: le **posizioni** dei vertici di bordo coincidono per costruzione (stessa
+   lon/lat → stesso ENU). Le **quote** no, se la sorgente è per-tile: il bordo di un tile legge
+   il proprio pixel di bordo, il vicino il proprio, che distano un pixel sorgente. Due
+   invarianti distinte, entrambe testate: **`T-SEAM-EXACT`** per i campi globali (heightfield
+   in memoria, campionato per coordinata: bordo identico) e **`T-SEAM-SKIRT`** per le sorgenti
+   a immagine (differenza entro il rilievo di un pixel, chiusa dalle **skirts**). Skirt default
+   2 m (`SCENE TERRAIN SKIRT d`, `0` la spegne: allora la cucitura si vede, è una scelta).
+8. **Readers**: una sola interfaccia interna `terrain_source` (`open/read/close/caps`) con tre
+   backend — `mbtiles` (SQLite read-only con statement preparato), `tms`, `xyz` (template su
+   disco o HTTP) — e **una sola cache** davanti a tutti. Un lettore per formato, una sola
+   politica di miss, errore e cache negativa.
+9. **Cache su disco**: layout gerarchico, scrittura **atomica** (`tmp` + `rename` nella stessa
+   directory), sidecar con lunghezza e CRC32, budget LRU, cache **negativa** per i tile
+   assenti, modo `OFFLINE`. La cache è il punto in cui MBTiles e TMS/XYZ si assomigliano: un
+   blob, un percorso, una decodifica.
+10. **I/O sul GPM**: apertura, lettura, decodifica e scritture di cache **parcano** il task
+    (`gmb_c99gpm_extjob_*`, ripiego sincrono fuori da un task); il render resta sincrono.
+    Vale la nota tecnica: nessun handler su thread SDL, un solo task proprietario dello stato
+    3D (`R3`).
+11. **Formati quota** (`SCENE TERRAIN ENCODING k [, scale]`): `0` grigio 8/16 bit × `scale`
+    (default 1 m), `1` **terrarium** (`R·256 + G + B/256 − 32768`), `2` **terrain-rgb**
+    (`(R·65536 + G·256 + B)·0,1 − 10000`). Default: dedotto da `metadata('encoding')` o
+    `format` della sorgente, altrimenti `2`. Quote **ellissoidiche** (h WGS84): l'ondulazione
+    del geoide è fuori perimetro, con la costante dichiarata se servirà.
+12. **Niente dipendenze nuove, niente env**: SDL2, zlib, cJSON, `gm_gfx_*`, `libmedia`,
+    SQLite embedded; le opzioni stanno nel registro (`engine.terrain.cacheDir`, `.cacheMB`,
+    `.sse`, `.resident`, `.morphSteps`, `.skirt`), sovrascrivibili per sessione dai comandi.
+
+#### P10.2 — Superficie prevista
+
+| Comando | Argomenti | Semantica |
+|---|---|---|
+| `SCENE TERRAIN RESET` | — | residenti, cache in RAM e stato a zero |
+| `SCENE TERRAIN PROFILE` | `mode [, maxlod]` | `0` geodetico, `1` Mercatore (default `0`, 18) |
+| `SCENE TERRAIN ORIGIN` | `lon, lat, h` | ancora del frame ENU della scena |
+| `SCENE TERRAIN HEIGHTFIELD` | `n, z()` | campo n×n in memoria sull'extent corrente (test e terreni piccoli) |
+| `SCENE TERRAIN SOURCE` | `kind$, path$` | `mbtiles` \| `tms` \| `xyz`; file, cartella o template |
+| `SCENE TERRAIN ENCODING` | `k [, scale]` | `0` grigio×scale, `1` terrarium, `2` terrain-rgb |
+| `SCENE TERRAIN CACHE` | `path$ [, megabytes]` | directory e budget (default dal registro) |
+| `SCENE TERRAIN OFFLINE` | `on\|off` | solo cache: sorgente mai interrogata |
+| `SCENE TERRAIN SSE` | `pixels` | errore a schermo (default 8) |
+| `SCENE TERRAIN RESIDENT` | `n` | tetto tile in memoria (default 64, massimo 256) |
+| `SCENE TERRAIN MORPH` | `on\|off` | morphing attivo; il fattore resta automatico |
+| `SCENE TERRAIN MORPHFACTOR` | `t` | forza il fattore 0..1 (test deterministici) |
+| `SCENE TERRAIN SKIRT` | `metri` | fascia di bordo (default 2, `0` spenta) |
+| `SCENE TERRAIN UPDATE` | — | ricalcola la selezione sulla camera corrente (`RENDER` lo fa da sé) |
+
+| Lettura | Ritorno |
+|---|---|
+| `SCENE.TERRAINZ(lon, lat)` | quota bilineare in metri (0 se scoperta) |
+| `SCENE.TERRAINZENU(e, n)` | quota nel punto ENU della scena |
+| `SCENE.TERRAINLOD(lon, lat)` | lod del tile residente che copre il punto, `−1` se nessuno |
+| `SCENE.TERRAINVALID(lon, lat)` | `1` coperto da un residente, `0` no |
+| `SCENE.TERRAINTILES()` | tile residenti |
+| `SCENE.TERRAINTRIS()` | triangoli di terreno disegnati nell'ultimo `RENDER` |
+
+`SCENE.STATS` guadagna cinque chiavi, come **alias** e non come secondo calcolo (contratto
+`M-STATS`: ogni chiave è una lettura che esiste già, chiave sconosciuta = `−1`):
+`terrain_tiles` = `SCENE.TERRAINTILES()`, `terrain_tris` = `SCENE.TERRAINTRIS()`,
+`terrain_hit` / `terrain_miss` / `terrain_bytes` = i contatori della cache. Le nove chiavi di
+P5 restano invariate.
+
+#### P10.3 — Selezione LOD e residenza
+
+1. **Radice**: il tile che contiene la camera al lod che soddisfa l'SSE a quella distanza.
+2. **Split**: `sse > target` e `lod < maxlod` → `GEO.TILECHILD` per i quattro quadranti;
+   altrimenti il tile è foglia.
+3. **Poda**: fuori frustum o `d > FAR` → non richiesto (e non contato).
+4. **Merge con isteresi**: un genitore torna foglia quando i quattro figli hanno
+   `sse < target/2` (§P10.1.5).
+5. **Residenza**: massimo `RESIDENT` tile; espulsione per ultimo uso decrescente, **mai** il
+   genitore di un tile in morph (servirebbe da bersaglio).
+6. **Richiesta**: foglia non residente → `terrain_source.read` (park) → cache → decodifica →
+   heightfield → mesh. Il frame in corso disegna il **genitore** già residente: niente buchi e,
+   soprattutto, **niente attese nel render**.
+
+#### P10.4 — Costruzione del tile (riuso di `gm_mesh_surface`)
+
+1. 33×33 coordinate **globali** del tile (lon/lat esatte, `GEO.TILEEXTENT`) → tabella ENU in
+   `double` via `GEO.GEODETICTOECEF` + `GEO.ECEFTOENU`.
+2. `gm_mesh_surface(z33, 33, 33, sx, sy, 1, &m)`: topologia e vertici su griglia regolare (il
+   riuso: una sola implementazione della griglia, 2 triangoli per cella).
+3. **Post-passo** (motivo: `gm_mesh_surface` è piana e non conosce i datum): `m.pos[i] =
+   ENU[i]` per la curvatura e la georeferenziazione esatte; `gm_mesh_normals(&m, nrm)`;
+   `uv[i] = (i/(n−1), j/(n−1))` per le immagini future.
+4. `dz[]` = quota del genitore (bilineare sul genitore, stesse coordinate) − quota propria.
+5. **Skirts**: anello a `z_min_bordo − skirt`, quattro strisce, `2·(nx+ny) − 4` vertici in più,
+   normali dal bordo; si ricostruisce insieme al tile quando cambia il fattore di morph.
+6. Upload nella scena con le chiamate di P3: nessun formato nuovo, nessun percorso speciale.
+
+#### P10.5 — Lettori (MBTiles / TMS / XYZ)
+
+| Backend | Sorgente | Chiave | Note |
+|---|---|---|---|
+| `mbtiles` | un file SQLite | `zoom_level, tile_column, tile_row` (**TMS**) | `SELECT tile_data FROM tiles WHERE zoom_level=?1 AND tile_column=?2 AND tile_row=?3`; `metadata('format'\|'bounds'\|'minzoom'\|'maxzoom'\|'encoding')`; `tile_row = 2^z − 1 − y` |
+| `tms` | cartella o URL | `{z}/{x}/{y}` con `y` dal basso | `{flipY}` per passare a XYZ |
+| `xyz` | cartella o URL | `{z}/{x}/{y}.{ext}` con `y` dall'alto | default; HTTP via `gmb_fetch_curl.c` |
+
+Template: `{z}`, `{x}`, `{y}`, `{flipY}`, `{ext}`. Tile assente (file mancante o HTTP 404) →
+**cache negativa** (`.none` con istante, TTL dal registro, default 24 h): non si richiede di
+nuovo nella stessa sessione. Errore di rete con cache popolata → si usa la cache e si conta
+`terrain_miss` una volta; senza cache → tile vuoto, nessun errore fatale (il terreno buca e si
+vede: scelta dichiarata).
+
+Decodifica: `mm_png_read` per PNG (8/16-bit grigio: il caso heightmap), `mm_jpeg_read_scaled`
+con `shrink` scelto dal rapporto pixel/vertice (256 px → 33 nodi: `shrink=4` dimezza il tempo
+di decodifica, stima dal percorso già esistente, da misurare). Se i decoder accettano solo un
+**percorso**, il blob passa dalla cache (scritto atomicamente) e si decodifica da lì: è il
+percorso comune a MBTiles e TMS/XYZ. Se invece gli interni leggono già da buffer, si aggiunge
+`mm_image_read_mem` a `shared/libs/media` (additiva) e si salta la scrittura — decisione al
+primo passo, misurata su un tile.
+
+#### P10.6 — Cache su disco
+
+```
+<cache>/<hash-sorgente>/<profile>/<lod>/<x>/<y>.<ext>    blob come arriva (già compresso)
+<cache>/<hash-sorgente>/<profile>/<lod>/<x>/<y>.k        lunghezza, crc32, formato, encoding, istante
+<cache>/<hash-sorgente>/<profile>/<lod>/<x>/<y>.none     cache negativa (TTL)
+```
+
+1. **Hit**: sidecar leggibile, lunghezza e CRC32 coerenti → decodifica, `terrain_hit++`.
+2. **Miss**: lettura dalla sorgente → scrittura `y.<ext>.tmp.<pid>` → `rename` → sidecar →
+   `terrain_miss++`. Un `.tmp` orfano non è mai un hit.
+3. **Corruzione**: CRC diverso → si cancella la coppia e si rilegge dalla sorgente.
+4. **Budget**: LRU per istante d'uso, applicata all'apertura e ogni 64 scritture (mai per
+   frame); default 256 MB, `SCENE TERRAIN CACHE path$, MB` la cambia. Il conteggio esclude i
+   `.none` (costano zero byte, ma si potano per numero: tetto 4096).
+5. **`OFFLINE on`**: nessuna apertura di sorgente; i miss diventano tile vuoti e `terrain_miss`
+   non cresce (sono *not found offline*, contati a parte nelle statistiche di cache).
+6. **Determinismo per i test**: la directory di cache è **sempre** temporanea e per-run; il
+   MiniTest fa due passate (miss poi hit) e verifica i contatori, non il tempo.
+
+#### P10.7 — File previsti
+
+| File | Righe (stima) | Contenuto | Base della stima |
+|---|---|---|---|
+| `shared/libs/graphics/src/gm_gfx_terrain.c` + h | ~260 (≈9 funzioni) | bilineare su griglia, `dz` di morph, applicazione del fattore, skirts su `gm_mesh` | 20–30 righe/funzione, come §7.1 |
+| `native/gmb_runtime_c/include/gmb_3d_terrain.h` | ~120 | stato, sorgenti, selezione | ~15 funzioni × 8 |
+| `native/gmb_runtime_c/src/gmb_3d_terrain.c` | ~900 | profilo, origine ENU, residenti, selezione/SSE, morph, upload | pattern `gmb_3d_io.c` (~700) |
+| `native/gmb_runtime_c/src/gmb_3d_terrain_src.c` | ~700 | `terrain_source`, MBTiles/TMS/XYZ, cache, negativa, LRU | un lettore per formato + cache |
+| `native/gmb_runtime_c/src/gmb_3d_terrain_cache.c` | ~400 | atomicità, CRC, sidecar, budget | separato per il gate 1200 righe |
+| `GMBasic/native/gmb_compiler_c/frontend/src/parser/gmb_parser_stmt_domain.c` (estensione) | +~250 | i verbi di `SCENE TERRAIN` accanto ai verbi `SCENE` già lì (607 righe oggi) | un verbo ≈ 15–20 righe; se il file supera le 1000, si estrae `gmb_parser_stmt_domain_terrain.c` |
+| `native/gmb_c99native/src/gmb_c99_emit_3d_terrain.c` | ~180 | emissione (≈9 righe × 20 chiamate) | `gmb_c99_emit_3d.c` |
+| `GMBasicSharp/common/StdLib/StdLib.Scene.Terrain.cs` (nuovo, accanto a `StdLib.Scene.cs`, 48 righe) | ~180 | `RegisterCommand`/`RegisterFunction` + P/Invoke | 8,0 righe/comando misurate |
+| `shared/minitests/3d/scene_terrain*.bas` | ~4 file | bilineare, confini, selezione, morph, cache, lettori | 1 file per meccanismo |
+| `shared/samples/3D/TerrainWalk.bas` | ~120 | sample completo (camera su un campo sintetico) | sample P5 |
+
+> I file entrano in §7.2 **quando consegnati**, con le righe misurate con `wc -l`, non con
+> queste stime.
+
+#### P10.8 — Passi e accettazione
+
+| Passo | Contenuto | Accettazione (misurata) |
+|---|---|---|
+| P10.1 | heightfield in memoria, bilineare, ENU, `gm_mesh_surface` + post-passo, `TERRAINZ`/`ZENU` | nodi esatti (≤1e-9), centro cella = media dei 4 angoli; un vertice noto coincide con `GEO.ENUFRAME` + `GEO.GEODETICTOECEF`; 1 tile disegnato su 4 gambe |
+| P10.2 | selezione SSE, residenza, merge con isteresi, `STATS` | per camera fissa l'insieme residente (lod,x,y ordinati) ha lo stesso hash su 4 gambe; 64 tile = 131.072 triangoli, dentro il tetto P5; `SCENE.STATS` coerente |
+| P10.3 | morphing quantizzato + skirts | `t=0` → quota del genitore, `t=1` → quota propria, `t=0,5` → media (≤1e-9); due LOD adiacenti con skirts: golden `diff=0`; con `SKIRT 0` la differenza si vede (test negativo) |
+| P10.4 | cache su disco (atomicità, CRC, LRU, negativa) | seconda passata `terrain_hit > 0` e zero letture di sorgente; `OFFLINE on` con sorgente rinominata rende lo stesso golden; file troncato → ricostruito, non usato |
+| P10.5 | TMS/XYZ su disco | lo stesso PNG letto dai tre percorsi dà lo stesso heightfield (hash); `y` TMS/XYZ coerente (`flipY`); tile assente → `.none` e nessuna seconda richiesta |
+| P10.6 | MBTiles (SQLite) | fixture `.mbtiles` generata nel test (PNG scritto con `mm_png_write`, righe inserite dalla superficie SQL) letta in read-only: stessi heightfield di P10.5; `metadata('encoding')` rispettato |
+| P10.7 | XYZ su HTTP (opzionale) | **non** nel gate: niente rete nei test; provato a mano con un server locale, lettura che parca il task |
+| P10.8 | superficie completa, guida, sample, golden, bench | MiniTest + sample + `Guide/utente/SCENE-Guida-Utente.md` (capitolo terrain) + 3 golden (`check_3d_oracle.sh --check` → `diff=0`) + tabella `bench_3d.sh` |
+
+#### P10.9 — Verifica, rischi, provenienza
+
+```sh
+GMB_MINI_ONLY="3d/scene_terrain.bas" bash tools/sh/test_minitests_c99native --cc cc
+zsh tools/sh/test_minitests_parity.sh "3d/scene_terrain.bas"
+bash tools/sh/check_3d_oracle.sh --check        # golden terrain, diff=0
+bash tools/sh/bench_3d.sh                      # tile/s, triangoli, ms di build
+```
+
+| Rischio | Gravità | Mitigazione |
+|---|---|---|
+| Cuciture visibili fra LOD | alta | morphing + skirts; `T-SEAM-EXACT` per i campi globali, `T-SEAM-SKIRT` dichiarato per le immagini; golden dedicata e test negativo con `SKIRT 0` |
+| Thrashing di split/merge | media | isteresi 2× (split 8 px / merge 4 px) e merge solo quando tutti e quattro i figli sono sotto soglia |
+| Memoria dei residenti | media | 64 × (1089 vertici × (pos+nrm+uv) + dz) ≈ pochi MB, **misurata** con `terrain_bytes`; tetto `RESIDENT` |
+| Costo di decodifica per tile | media | `shrink-on-load` JPEG, heightfield 33×33 invece di 256², I/O fuori dal frame (park) |
+| Precisione `float` a FAR grande | bassa | ENU in double fino all'upload; 0,01 m a 100 km misurati; ri-ancoraggio fuori perimetro |
+| Cache corrotta o parziale | media | `tmp` + `rename`, CRC nel sidecar, ricostruzione al primo errore |
+| SQLite e GPM | media | apertura e query solo dentro il task proprietario (§P10.1.10); nessun accesso da T0 |
+| Dipendenza da rete nei test | alta | sorgenti nei test solo in memoria o su disco; HTTP fuori dal gate |
+
+**Provenienza.** La semantica viene da osgEarth (**MIT**, Pelican Mapping): `Profile`/`TileKey`
+(già reimplementati in `shared/libs/geo`, passo 0), `ElevationQuery` bilineare, morphing dei
+vertici con fattore per tile, layer `MBTiles`/`TMS`/`XYZ`, `FileSystemCache` con cache
+negativa. L'espressione è nostra, come impone [`Provenienza-3D.md`](Provenienza-3D.md)
+(«semantica sì, espressione no»): nessun file, tabella o costante copiati.
+
+**Fuori perimetro P10** (candidati a un P11, non voci di accettazione): layer di **immagini**
+sulle stesse tile (stesso lettore, secondo canale + UV già pronti), normal map e dettaglio,
+ombre del terreno, acqua, ondulazione del geoide (EGM96), ri-ancoraggio dell'origine ENU,
+stitching con buffer di indici condivisi (qui solo morph + skirts), scrittura delle quote
+nella sorgente, cache compressa (il blob è già compresso), tile vettoriali.
+
+---
 
 ### PH — Hardware con parità (8–12 gg) — **fuori numerazione: ultimo, o mai**
 
