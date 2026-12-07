@@ -1218,7 +1218,17 @@ gmb_val_t gmb_db_dbf_field_val_name(int64_t h, const char* name)
             return result;
         }
     }
-    if (ty == 'N' || ty == 'F' || ty == 'Y')
+    /* VFP Integer (I) e AutoIncrement (+): INTERO, come IL/PCode (long). Prima cadeva sul
+     * ramo STRINGA: su C99/VM/C `PRINT ...; ID` dava "50" e su IL/PCode " 50" — parita'
+     * rotta sulle letture di campo numeriche binarie. */
+    if (ty == 'I' || ty == '+')
+    {
+        result = gmb_make_val_int((gmb_int_t)strtoll(buf, NULL, 10));
+        free(buf);
+        return result;
+    }
+    /* N/F/Y (Numeric/Float/Currency) e B (Double): NUMERICO con la scala del testo. */
+    if (ty == 'N' || ty == 'F' || ty == 'Y' || ty == 'B')
     {
         const char* p = strchr(buf, '.');
         int sc = 0;
