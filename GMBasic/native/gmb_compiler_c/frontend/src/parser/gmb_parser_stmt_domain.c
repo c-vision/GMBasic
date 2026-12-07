@@ -278,6 +278,10 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "NODE",   GMB_TOK_SceneTerrainNode   },
         { "ORIGIN", GMB_TOK_SceneTerrainOrigin },
         { "TILE",   GMB_TOK_SceneTerrainTile   },
+        /* P10.3: selezione e residenza automatica. */
+        { "SSE",      GMB_TOK_SceneTerrainSse      },
+        { "RESIDENT", GMB_TOK_SceneTerrainResident },
+        { "UPDATE",   GMB_TOK_SceneTerrainUpdate   },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

@@ -36,6 +36,11 @@ PUBLIC DECLARE FUNCTION TEXSLOTS LIB "gmb_3d" ALIAS "gmb_scene_texslots" () AS L
 PUBLIC DECLARE FUNCTION TERRAINZ LIB "gmb_3d" ALIAS "gmb_scene_terrain_z" (lon AS DOUBLE, lat AS DOUBLE) AS DOUBLE
 PUBLIC DECLARE FUNCTION TERRAINVALID LIB "gmb_3d" ALIAS "gmb_scene_terrain_valid" (lon AS DOUBLE, lat AS DOUBLE) AS LONG
 PUBLIC DECLARE FUNCTION TERRAINTILES LIB "gmb_3d" ALIAS "gmb_scene_terrain_tiles" () AS LONG
+' Lod del tile residente più FINE che copre il punto (−1 se nessuno): la stessa
+' domanda di TERRAINVALID con la risposta in più, la usa chi verifica la selezione.
+PUBLIC DECLARE FUNCTION TERRAINLOD LIB "gmb_3d" ALIAS "gmb_scene_terrain_lod" (lon AS DOUBLE, lat AS DOUBLE) AS DOUBLE
+' Triangoli del terreno nella scena (2048 per tile: 32×32 celle, due triangoli l'una).
+PUBLIC DECLARE FUNCTION TERRAINTRIS LIB "gmb_3d" ALIAS "gmb_scene_terrain_tris" () AS LONG
 
 ' ── target e picking ─────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG

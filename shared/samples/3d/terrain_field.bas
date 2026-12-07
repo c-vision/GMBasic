@@ -12,6 +12,9 @@
 '   * TILE campiona il campo su 33×33 nodi e accoda un oggetto mesh per tile: il
 '     disegno è quello di sempre (clip, z-buffer, luce, STATS);
 '   * TERRAINZ / TERRAINVALID / TERRAINTILES leggono lo stato geografico.
+' La seconda parte mostra la SELEZIONE automatica (P10.3): con SSE e RESIDENT
+' dichiarati, UPDATE (e RENDER da sé) sceglie i tile che servono alla camera, e i
+' due TILE di sopra restano pinnati.
 ' Nessuna finestra: RENDER lavora nel target e si leggono conteggi e hash, quindi
 ' il risultato è identico su C99Native, IL, PCode e VM/C.
 IMPORT SCENE
@@ -72,6 +75,23 @@ SUB Main()
   r = 0
   IF SCENE.PIXELS() > 0 THEN r = 1
   PRINT "px="; r
+
+  ' ── selezione automatica (P10.3) ─────────────────────────────────────────
+  ' La scena chiede da sé i tile che servono alla camera: i due TILE qui sopra
+  ' restano PINNATI, la discesa aggiunge quelli vicini al lod che soddisfa l'SSE.
+  ' Con SSE 4 (cella da 4 pixel) e la camera 320 m sopra la cima, le celle vicine
+  ' scendono a ~7 m; RESIDENT 32 tiene il set piccolo.
+  SCENE TERRAIN SSE 4
+  SCENE TERRAIN RESIDENT 32
+  SCENE CAMERA 0, 620, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  PRINT "sel="; SCENE.TERRAINTILES()
+  PRINT "lod="; SCENE.TERRAINLOD(LON_OVEST + EXT_LON / 2.0, LAT_NORD - EXT_LAT / 2.0)
+  PRINT "terrtris="; SCENE.TERRAINTRIS()
+  SCENE RENDER
+  r = 0
+  IF SCENE.DRAWN() > 0 THEN r = 1
+  PRINT "draw2="; r
 
   ' Un tile inesistente (x oltre 2^lod-1) è un errore catturabile: la scena resta.
   TRY

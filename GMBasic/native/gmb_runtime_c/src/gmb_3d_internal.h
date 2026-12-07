@@ -272,6 +272,12 @@ double gmb_3d_scene_bytes(void);
 void gmb_3d_scene_set_texture(unsigned char* buf, int w, int h);
 void gmb_3d_scene_camera_get(float eye[3], float* yaw, float* pitch);
 void gmb_3d_scene_camera_set(float x, float y, float z, float yaw, float pitch);
+/* Camera E vista in una lettura sola, per chi deve ricostruire il tronco fuori da
+ * questa facciata (la selezione del terreno, gmb_3d_terrain.c): eye/yaw/pitch sono
+ * gli stessi di `gmb_3d_scene_camera_get`, fov/w/h/far quelli di SCENE VIEW.
+ * `w`/`h` sono 0 finché VIEW non ha allocato il target. Unica copia (§0bis). */
+void gmb_3d_scene_view_params(float eye[3], float* yaw, float* pitch,
+                              double* fov_deg, int* w, int* h, double* far_plane);
 /* P6/M-SND (gmb_3d_audio.c): sorgenti posizionali. RESET le azzera con il resto
  * della scena; RENDER ricalcola gain e pan dalla camera (listener) una volta per
  * frame. La superficie pubblica e' in gmb_3d.h. */
@@ -332,5 +338,11 @@ const unsigned char* gmb_3d_scene_tex_slot_px(int slot, int* w, int* h);
  * così il protocollo extjob/yield esiste in un posto solo. `len_out` (opzionale) riceve i
  * byte letti: serve ai formati binari (GLB); il buffer è comunque terminato da NUL. */
 char* gmb_3d_read_file_bytes(const char* path, size_t* len_out);
+
+/* --- P10/P10.3: terreno nella scena (gmb_3d_terrain.c) -------------------
+ * `scene_cleared` la chiamano SCENE RESET e SCENE CLEAR: la geometria dei tile è
+ * stata tolta, quindi residenti, pin e base della coda non valgono più (il campo
+ * e l'ancora restano: sono geografia, come la texture è materiale). */
+void gmb_3d_terrain_scene_cleared(void);
 
 #endif /* GMB_3D_INTERNAL_H */

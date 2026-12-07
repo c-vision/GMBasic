@@ -1500,11 +1500,33 @@ secondo rasterizzatore.
 > `SCENE_VIEW_FAR = 584`; prove: MiniTest `3d/scene_view_far.bas` (quad a 1500: 0 con il
 > default, 1 con far 5000, di nuovo 0 tornando alla forma a tre) e sample
 > `terrain_field.bas` con `SCENE VIEW 160, 120, 60, 8000` e camera a 1200 m.
+> **Selezione e residenza (P10.3, consegnato 2026-12-07)**: `SCENE TERRAIN SSE pixels`
+> (default 8, 0.1..1024), `SCENE TERRAIN RESIDENT n` (default 64, 1..256) e
+> `SCENE TERRAIN UPDATE`; letture `SCENE.TERRAINLOD(lon, lat)` (lod più fine che copre il
+> punto, −1 se nessuno), `SCENE.TERRAINTRIS()` (2048 per tile) e gli alias
+> `terrain_tiles`/`terrain_tris` di `SCENE.STATS`. `RENDER` ricalcola la selezione da sé,
+> prima del controllo «scena vuota». La discesa parte dai tile che coprono l'**extent del
+> campo** (non da lod 0: il dominio è il campo, non il globo), spezza finché
+> `cella·schermo_h/(2·tan(fov/2)·d) > SSE` con `d` = distanza dal **punto più vicino** del
+> tile (un tile che contiene la camera ha `d`≈0 e si spezza fino a `maxlod` 18), pota fuori
+> dai sei piani del frame / oltre il far / fuori dal campo, e torna foglia solo sotto metà
+> del target (isteresi 2×, l'unica memoria è il set precedente). `RESIDENT` limita le
+> foglie a budget esaurito in ordine di discesa fisso; i tile pinnati da `TILE` restano
+> residenti e si ricostruiscono insieme (unione senza duplicati). La geometria del terreno
+> è la **coda** della scena: si taglia alla base e si ricostruisce solo quando l'insieme
+> cambia (stessa camera = nessuna scrittura); una scena con `SCENE LINE` non si taglia e
+> l'errore è esplicito. Misurato (campo = un tile lod 14, camera 400 m sulla cima, vista
+> 96×64 fov 60, far 8000): **16 tile** a lod 16/17, **32.768 triangoli**, `TERRAINLOD` del
+> centro **17**; `RESIDENT 4` → **4**; `SSE 64` → **1** tile a lod 14; `TILE 14,8704,4608` →
+> **17**; tornando ai parametri di partenza lo stesso insieme e gli stessi vertici. Prove:
+> MiniTest `shared/minitests/3d/scene_terrain_select.bas` (`il == pcode == vmc == c99n`,
+> `cc == zcc`) e sample `shared/samples/3d/terrain_field.bas` con la sezione automatica
+> (`sel= 20`, `lod= 16`, `terrtris= 40960`, `draw2= 1`, parità 4 gambe). Difetto trovato e
+> corretto: l'AABB del tile scambiava nord e alto di `geo_vec3` (che è est, nord, alto)
+> contro la scena (x est, y alto, z nord) → il culling buttava via ogni tile (0 residenti).
 > **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE |
-> OFFLINE | SSE | RESIDENT | MORPH | MORPHFACTOR | SKIRT | UPDATE`, le letture
-> `TERRAINLOD`/`TERRAINZENU`/`TERRAINTRIS` e gli alias in `SCENE.STATS`; selezione
-> SSE e residenza automatica (P10.3), morphing e skirts (P10.4), lettori e cache
-> (P10.5/P10.6).
+> OFFLINE | MORPH | MORPHFACTOR | SKIRT`, la lettura `TERRAINZENU` e i contatori della cache
+> in `SCENE.STATS`; morphing e skirts (P10.4), lettori e cache (P10.5/P10.6).
 
 
 | Comando | Argomenti | Semantica |
@@ -1626,7 +1648,7 @@ primo passo, misurata su un tile.
 | `shared/libs/geo/src/gmbgeo_terrain.c` | **160 misurate** | bilineare in lon/lat con snap al nodo (≤1e-12), nessuna quota fuori extent, ENU per nodo e per punto con l'ellissoide — **fatto in P10.1** | `wc -l`, 2026-12-07 |
 | `shared/libs/graphics/src/gm_gfx_terrain.c` + h | ~150 (≈6 funzioni) | **solo spazio mesh**: `dz` di morph, applicazione del fattore ai vertici, skirts sul bordo, ricostruzione sul `gm_mesh`. Nessun datum, nessun `gmbgeo.h` | 20–30 righe/funzione come §7.1, meno le due funzioni geografiche ora in `gmbgeo` |
 | `native/gmb_runtime_c/include/gmb_3d_terrain.h` | ~120 | stato, sorgenti, selezione | ~15 funzioni × 8 |
-| `native/gmb_runtime_c/src/gmb_3d_terrain.c` | ~900 | profilo, origine ENU, residenti, selezione/SSE, morph, upload | pattern `gmb_3d_io.c` (~700) |
+| `native/gmb_runtime_c/src/gmb_3d_terrain.c` | **918 misurate** (2026-12-07, P10.2+P10.3) | origine ENU, tile, selezione/SSE, residenza; restano profilo, morph e upload | pattern `gmb_3d_io.c` (~700) |
 | `native/gmb_runtime_c/src/gmb_3d_terrain_src.c` | ~700 | `terrain_source`, MBTiles/TMS/XYZ, cache, negativa, LRU | un lettore per formato + cache |
 | `native/gmb_runtime_c/src/gmb_3d_terrain_cache.c` | ~400 | atomicità, CRC, sidecar, budget | separato per il gate 1200 righe |
 | `GMBasic/native/gmb_compiler_c/frontend/src/parser/gmb_parser_stmt_domain.c` (estensione) | +~250 | i verbi di `SCENE TERRAIN` accanto ai verbi `SCENE` già lì (607 righe oggi) | un verbo ≈ 15–20 righe; se il file supera le 1000, si estrae `gmb_parser_stmt_domain_terrain.c` |
@@ -1645,7 +1667,7 @@ primo passo, misurata su un tile.
 | Passo | Contenuto | Accettazione (misurata) |
 |---|---|---|
 | P10.1 | **lato geo consegnato 2026-12-07**: heightfield in memoria, bilineare, ENU, `TERRAINZ`/`VALID`/`ORIGIN`/`ENU`/`POINTENU` + MiniTest e sample. **Il tile nella scena è consegnato con il primo blocco di P10.2**; resta la selezione automatica (P10.3) | nodi esatti (≤1e-9), centro cella = media dei 4 angoli, fuori extent senza quota; un vertice noto coincide con `GEO.ENUFRAME` + `GEO.GEODETICTOECEF` — **tutti verdi** in `geo/geo_terrain.bas` su `cc`/`zcc` e in parità. Il «1 tile disegnato su 4 gambe» è misurato da `3d/scene_terrain.bas` (2048 triangoli, `DRAWN > 0`): `il == pcode == vmc == c99n`, `cc == zcc` |
-| P10.2 | selezione SSE, residenza, merge con isteresi, `STATS` | per camera fissa l'insieme residente (lod,x,y ordinati) ha lo stesso hash su 4 gambe; 64 tile = 131.072 triangoli, dentro il tetto P5; `SCENE.STATS` coerente |
+| P10.2 | **selezione SSE, residenza, merge con isteresi e `STATS` consegnati 2026-12-07** (`3d/scene_terrain_select.bas`: 16 tile, 32.768 triangoli, stesse cifre su 4 gambe; 64 tile = 131.072 triangoli, dentro il tetto P5) | per camera fissa l'insieme residente (lod,x,y ordinati) è lo stesso su 4 gambe; `SCENE.STATS` coerente (`terrain_tiles`/`terrain_tris`) |
 | P10.3 | morphing quantizzato + skirts | `t=0` → quota del genitore, `t=1` → quota propria, `t=0,5` → media (≤1e-9); due LOD adiacenti con skirts: golden `diff=0`; con `SKIRT 0` la differenza si vede (test negativo) |
 | P10.4 | cache su disco (atomicità, CRC, LRU, negativa) | seconda passata `terrain_hit > 0` e zero letture di sorgente; `OFFLINE on` con sorgente rinominata rende lo stesso golden; file troncato → ricostruito, non usato |
 | P10.5 | TMS/XYZ su disco | lo stesso PNG letto dai tre percorsi dà lo stesso heightfield (hash); `y` TMS/XYZ coerente (`flipY`); tile assente → `.none` e nessuna seconda richiesta |

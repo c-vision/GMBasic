@@ -75,6 +75,10 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainNode => SysCall.SCENE_TERRAIN_NODE,
         TokenKind.SceneTerrainOrigin => SysCall.SCENE_TERRAIN_ORIGIN,
         TokenKind.SceneTerrainTile => SysCall.SCENE_TERRAIN_TILE,
+        // P10.3 — selezione e residenza automatica.
+        TokenKind.SceneTerrainSse => SysCall.SCENE_TERRAIN_SSE,
+        TokenKind.SceneTerrainResident => SysCall.SCENE_TERRAIN_RESIDENT,
+        TokenKind.SceneTerrainUpdate => SysCall.SCENE_TERRAIN_UPDATE,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

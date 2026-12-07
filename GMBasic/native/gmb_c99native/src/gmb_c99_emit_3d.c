@@ -447,7 +447,8 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     if (tk == GMB_TOK_SceneTerrain)
     {
         /* `SCENE TERRAIN` senza un verbo riconosciuto: la forma non esiste (§P10.2). */
-        c99_fail(c, s->line, "SCENE TERRAIN RESET|GRID|NODE|ORIGIN|TILE …");
+        c99_fail(c, s->line,
+                 "SCENE TERRAIN RESET|GRID|NODE|ORIGIN|TILE|SSE|RESIDENT|UPDATE …");
         return;
     }
     if (tk == GMB_TOK_SceneTerrainReset)
@@ -485,6 +486,27 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         /* Tile residente: campiona il campo 33×33 e accoda un oggetto mesh. */
         if (n != 3) { c99_fail(c, s->line, "SCENE TERRAIN TILE lod, x, y"); return; }
         wscene(c, "gmb_scene_terrain_tile", a, 3, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainSse)
+    {
+        /* P10.3: errore a schermo in pixel (default 8). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN SSE pixels"); return; }
+        wscene(c, "gmb_scene_terrain_sse", a, 1, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainResident)
+    {
+        /* Tetto dei tile della selezione (default 64, massimo 256). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN RESIDENT n"); return; }
+        wscene(c, "gmb_scene_terrain_resident", a, 1, s->line);
+        return;
+    }
+    if (tk == GMB_TOK_SceneTerrainUpdate)
+    {
+        /* Ricalcola la selezione sulla camera corrente (RENDER lo fa da sé). */
+        if (n != 0) { c99_fail(c, s->line, "SCENE TERRAIN UPDATE"); return; }
+        wscene(c, "gmb_scene_terrain_update", a, 0, s->line);
         return;
     }
     if (tk == GMB_TOK_SceneLight)

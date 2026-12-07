@@ -413,6 +413,7 @@ int64_t gmb_scene_reset(void)
     gmb_3d_ray_reset();
     gmb_3d_stats_reset();   /* renders/renders_max del frame (M-STATS) */
     gmb_3d_key_reset(); gmb_3d_skin_reset(); gmb_3d_sound_reset();   /* M-KEY/M-SKIN/M-SND */
+    gmb_3d_terrain_scene_cleared();   /* P10: i tile non sono più nella scena */
     free(g_scene_sky);
     g_scene_sky = NULL;
     g_scene_sky_w = g_scene_sky_h = 0;
@@ -990,6 +991,7 @@ int64_t gmb_scene_clear(void)
     gmb_3d_ray_reset();                 /* il colpo non può puntare a geometria sparita */
     gmb_3d_key_reset();                 /* le piste nominano oggetti che non ci sono più */
     gmb_3d_skin_reset();                /* pesi e ossa appartengono alla geometria */
+    gmb_3d_terrain_scene_cleared();     /* P10: i tile erano geometria della scena */
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -1222,6 +1224,21 @@ void gmb_3d_scene_camera_set(float x, float y, float z, float yaw, float pitch)
     gmb_3d_actor_sync_feet((double)y);
 }
 
+/* Camera + vista in una lettura sola: la selezione del terreno ricostruisce il
+ * tronco dalle STESSE grandezze con cui RENDER lo costruisce (fov, dimensioni del
+ * target e far dichiarato da SCENE VIEW), quindi non esistono due tronchi. */
+void gmb_3d_scene_view_params(float eye[3], float* yaw, float* pitch,
+                              double* fov_deg, int* w, int* h, double* far_plane)
+{
+    if (eye) { eye[0] = g_scene_eye[0]; eye[1] = g_scene_eye[1]; eye[2] = g_scene_eye[2]; }
+    if (yaw) *yaw = g_scene_yaw;
+    if (pitch) *pitch = g_scene_pitch;
+    if (fov_deg) *fov_deg = g_scene_fov;
+    if (w) *w = g_scene_target.w;
+    if (h) *h = g_scene_target.h;
+    if (far_plane) *far_plane = g_scene_proj_far;
+}
+
 /* AABB MONDO degli oggetti con geometria, per la superficie interattiva: il
  * modello è traslazione + rotazione su y, si ruotano gli otto angoli dell'AABB
  * locale e si ricava quello che li contiene. Buffer in gmb_3d_scene_buf.c. */
@@ -1424,6 +1441,13 @@ int64_t gmb_scene_render(void)
 {
     if (g_scene_target.argb == NULL)
         return g_scene_err("SCENE RENDER: nessun target (SCENE VIEW prima)");
+    /* P10.3: la selezione del terreno si ricalcola sulla camera di QUESTO frame,
+     * PRIMA del controllo «scena vuota»: un terreno è geometria come le altre, e
+     * un frame che non disegna niente d'altro deve poter disegnare il suo campo. */
+    {
+        const int64_t trc = gmb_scene_terrain_update();
+        if (trc != GMB_3D_OK) return (int)trc;
+    }
     /* M-KEY: le piste si campionano qui, al tempo di scena (SCENE TIME), e
      * scrivono la trasformazione negli oggetti: il resto del frame legge quella,
      * come se fosse stata data con OBJPOS. Nessuna allocazione. */

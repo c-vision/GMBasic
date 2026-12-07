@@ -156,6 +156,10 @@ public sealed partial class Parser
             TokenKind.SceneTerrainNode => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE TERRAIN NODE i, j, z")),
             TokenKind.SceneTerrainOrigin => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE TERRAIN ORIGIN lon, lat, h")),
             TokenKind.SceneTerrainTile => SceneCmd(command, SceneArgs(parser, 3, 3, "SCENE TERRAIN TILE lod, x, y")),
+            // P10.3 — selezione e residenza automatica dei tile.
+            TokenKind.SceneTerrainSse => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE TERRAIN SSE pixels")),
+            TokenKind.SceneTerrainResident => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE TERRAIN RESIDENT n")),
+            TokenKind.SceneTerrainUpdate => SceneCmd(command, SceneNoArgs(parser, "SCENE TERRAIN UPDATE non accetta argomenti")),
             // P5 — superficie interattiva (specifica §3.3).
             TokenKind.SceneZone => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag]", 7, 8)),
@@ -270,6 +274,9 @@ public sealed partial class Parser
         "NODE" => TokenKind.SceneTerrainNode,
         "ORIGIN" => TokenKind.SceneTerrainOrigin,
         "TILE" => TokenKind.SceneTerrainTile,
+        "SSE" => TokenKind.SceneTerrainSse,
+        "RESIDENT" => TokenKind.SceneTerrainResident,
+        "UPDATE" => TokenKind.SceneTerrainUpdate,
         _ => TokenKind.Unknown
     };
 

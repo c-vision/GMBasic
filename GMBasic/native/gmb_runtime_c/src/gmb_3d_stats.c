@@ -77,5 +77,9 @@ double gmb_scene_stats(const char* name)
     if (stats_key_is(name, "allocs"))      return (double)gmb_3d_alloc_count();
     if (stats_key_is(name, "renders"))     return (double)g_renders_frame;
     if (stats_key_is(name, "renders_max")) return (double)g_renders_max;
+    /* P10.3 — terreno: alias delle letture che esistono già (nessun secondo
+     * conteggio). I contatori della cache arrivano con P10.5/P10.6. */
+    if (stats_key_is(name, "terrain_tiles")) return (double)gmb_scene_terrain_tiles();
+    if (stats_key_is(name, "terrain_tris"))  return (double)gmb_scene_terrain_tris();
     return -1.0;
 }

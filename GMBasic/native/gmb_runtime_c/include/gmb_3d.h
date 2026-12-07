@@ -559,20 +559,37 @@ int64_t gmb_scene_obj_light(int64_t o, int64_t level);
  * oggetto mesh della scena (2048 triangoli), posizionato al centro del tile per
  * non perdere precisione a decine di chilometri dall'ancora. Il tile è un oggetto
  * normale: culling, clip, z-buffer, luce e STATS sono quelli di P3–P5.
- * Fuori perimetro di questo passo: selezione SSE e residenza automatica (P10.3),
- * morphing e skirts (P10.3/P10.4), lettori MBTiles/TMS/XYZ e cache (P10.5/P10.6). */
-#define GMB_3D_TERRAIN_TILE_SLOTS 64   /* tetto dei tile residenti, §P10.1.4 */
+ *
+ * P10.3 — selezione e residenza automatica: `SSE` dichiara l'errore a schermo in
+ * pixel (default 8), `RESIDENT` il tetto dei tile della selezione (default 64,
+ * massimo 256) e `UPDATE` ricalcola sulla camera corrente (RENDER lo fa da sé,
+ * prima di disegnare). La radice della discesa sono i tile che coprono l'extent
+ * del CAMPO; si spezza finché `cella·schermo_h/(2·tan(fov/2)·d) > SSE`, si pota
+ * fuori dal frustum / oltre il far / fuori dal campo, e si torna foglia solo
+ * sotto metà del target (isteresi 2×). `TILE` resta la forma esplicita e
+ * PINNA il tile: resta residente anche quando la selezione non lo chiede.
+ * Fuori perimetro di questo passo: morphing e skirts (P10.4), lettori
+ * MBTiles/TMS/XYZ e cache (P10.5/P10.6). */
+#define GMB_3D_TERRAIN_TILE_SLOTS 256   /* tetto dei tile residenti (RESIDENT max) */
 int64_t gmb_scene_terrain_reset(void);                       /* campo, ancora, tile */
 int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
                                double max_lon, double max_lat);
 int64_t gmb_scene_terrain_node(int64_t i, int64_t j, double z);
 int64_t gmb_scene_terrain_origin(double lon, double lat, double h);
 int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y);
+/* P10.3 — selezione e residenza: errore a schermo in pixel (0.1..1024), tetto
+ * dei tile della selezione (1..256) e ricalcolo sulla camera della vista. */
+int64_t gmb_scene_terrain_sse(double pixels);
+int64_t gmb_scene_terrain_resident(int64_t n);
+int64_t gmb_scene_terrain_update(void);
 /* Letture: quota bilineare (0 fuori dall'extent, come GEO.TERRAINZ), se un punto
- * cade dentro un tile residente, quanti tile sono residenti. */
+ * cade dentro un tile residente, quanti tile sono residenti, il lod più fine che
+ * lo copre (−1 se nessuno) e i triangoli del terreno nella scena. */
 double  gmb_scene_terrain_z(double lon, double lat);
 int     gmb_scene_terrain_valid(double lon, double lat);
 int64_t gmb_scene_terrain_tiles(void);
+double  gmb_scene_terrain_lod(double lon, double lat);
+int64_t gmb_scene_terrain_tris(void);
 
 int64_t gmb_scene_vertex(double x, double y, double z, double u, double v);
 /* VERTEX a 8 argomenti: come sopra, con la normale MONDO del vertice (M-LIGHT-N).

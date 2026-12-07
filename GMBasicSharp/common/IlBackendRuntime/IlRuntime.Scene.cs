@@ -25,6 +25,10 @@ public static partial class IlRuntime
         => CommonLib.Scene3DNative.TerrainOrigin(lon, lat, h);
     public static void SceneTerrainTile(long lod, long x, long y)
         => CommonLib.Scene3DNative.TerrainTile(lod, x, y);
+    // P10.3 — selezione e residenza automatica dei tile.
+    public static void SceneTerrainSse(double pixels) => CommonLib.Scene3DNative.TerrainSse(pixels);
+    public static void SceneTerrainResident(long n) => CommonLib.Scene3DNative.TerrainResident(n);
+    public static void SceneTerrainUpdate() => CommonLib.Scene3DNative.TerrainUpdate();
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

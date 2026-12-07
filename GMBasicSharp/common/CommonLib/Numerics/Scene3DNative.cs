@@ -619,6 +619,20 @@ public static class Scene3DNative
     public static long TerrainTile(long lod, long x, long y)
     { var rc = TerrainTileRaw(lod, x, y); Check(rc); return rc; }
 
+    // P10.3 — selezione LOD e residenza automatica: errore a schermo in pixel,
+    // tetto dei tile e ricalcolo sulla camera corrente (RENDER lo fa da sé).
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_sse", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainSseRaw(double pixels);
+    public static long TerrainSse(double pixels) { var rc = TerrainSseRaw(pixels); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_resident", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainResidentRaw(long n);
+    public static long TerrainResident(long n) { var rc = TerrainResidentRaw(n); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_update", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainUpdateRaw();
+    public static long TerrainUpdate() { var rc = TerrainUpdateRaw(); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_z", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainZ(double lon, double lat);
 
@@ -627,4 +641,10 @@ public static class Scene3DNative
 
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_tiles", CallingConvention = CallingConvention.Cdecl)]
     public static extern long TerrainTiles();
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_lod", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double TerrainLod(double lon, double lat);
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_tris", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long TerrainTris();
 }

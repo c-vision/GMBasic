@@ -712,6 +712,11 @@ public enum SysCall : ushort
     // Far del tronco di vista sulla VIEW (P10): forma a 4 argomenti di SCENE VIEW.
     // In coda: nessun codice esistente si rinumera.
     SCENE_VIEW_FAR = 584,        // (w, h, fov, far)                   → gmb_scene_view_far
+    // P10.3 (piano §P10.3) — selezione LOD e residenza automatica dei tile.
+    // In coda: nessun codice esistente si rinumera. Stessi valori in gmb_syscall_codes.h.
+    SCENE_TERRAIN_SSE = 585,      // (pixel)                            → gmb_scene_terrain_sse
+    SCENE_TERRAIN_RESIDENT = 586, // (n)                                → gmb_scene_terrain_resident
+    SCENE_TERRAIN_UPDATE = 587,   // ()                                 → gmb_scene_terrain_update
 }
 
 /// <summary>

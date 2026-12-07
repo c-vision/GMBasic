@@ -264,8 +264,10 @@ internal sealed partial class PCodeProcessor
             // P8/M-LINE (577/578): in coda, oltre la finestra residua — stessa
             // catturabilità da TRY/ON ERROR degli altri verbi del dominio.
             || code == (ushort)SysCall.SCENE_LINE || code == (ushort)SysCall.SCENE_LINE_O
-            // P10 (579..583): terreno georeferenziato — un rifiuto resta catturabile.
-            || (code >= (ushort)SysCall.SCENE_TERRAIN_RESET && code <= (ushort)SysCall.SCENE_TERRAIN_TILE))
+            // P10 (579..583, 585..587): terreno georeferenziato e selezione dei tile —
+            // un rifiuto resta catturabile.
+            || (code >= (ushort)SysCall.SCENE_TERRAIN_RESET && code <= (ushort)SysCall.SCENE_TERRAIN_TILE)
+            || (code >= (ushort)SysCall.SCENE_TERRAIN_SSE && code <= (ushort)SysCall.SCENE_TERRAIN_UPDATE))
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1178,6 +1180,22 @@ internal sealed partial class PCodeProcessor
                 CommonLib.Scene3DNative.TerrainTile(lod, x, y);
                 break;
             }
+            // P10.3 — selezione LOD e residenza automatica dei tile.
+            case SysCall.SCENE_TERRAIN_SSE:
+            {
+                var px = PopNum(task);
+                CommonLib.Scene3DNative.TerrainSse(px);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_RESIDENT:
+            {
+                var n = PopInt(task);
+                CommonLib.Scene3DNative.TerrainResident(n);
+                break;
+            }
+            case SysCall.SCENE_TERRAIN_UPDATE:
+                CommonLib.Scene3DNative.TerrainUpdate();
+                break;
             // VIEW a 4 argomenti: target e fov, con il far del tronco dichiarato.
             case SysCall.SCENE_VIEW_FAR:
             {

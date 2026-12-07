@@ -104,6 +104,24 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainTile)));
                 return;
 
+            // P10.3 — selezione LOD e residenza automatica.
+            case TokenKind.SceneTerrainSse:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN SSE pixels");
+                EmitDoubleArgument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainSse)));
+                return;
+
+            case TokenKind.SceneTerrainResident:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN RESIDENT n");
+                EmitInt64Argument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainResident)));
+                return;
+
+            case TokenKind.SceneTerrainUpdate:
+                RequireSceneArgs(stmt, 0, "SCENE TERRAIN UPDATE");
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainUpdate)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

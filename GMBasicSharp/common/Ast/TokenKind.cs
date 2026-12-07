@@ -2689,4 +2689,8 @@ public enum TokenKind
     SceneTerrainNode,   // SCENE TERRAIN NODE i, j, z
     SceneTerrainOrigin, // SCENE TERRAIN ORIGIN lon, lat, h
     SceneTerrainTile,   // SCENE TERRAIN TILE lod, x, y
+    // P10.3 — selezione e residenza automatica dei tile (piano §P10.3).
+    SceneTerrainSse,      // SCENE TERRAIN SSE pixels — errore a schermo (default 8)
+    SceneTerrainResident, // SCENE TERRAIN RESIDENT n — tetto dei tile (default 64)
+    SceneTerrainUpdate,   // SCENE TERRAIN UPDATE — selezione sulla camera corrente
 }
