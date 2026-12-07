@@ -277,6 +277,8 @@ GMB_DB_API int      gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFil
 GMB_DB_API int      gmb_db_dbf_append_from_fields(int64_t h, const char* sourceFilePath,
                                                   const char* condition, const char* fieldsCsv);
 GMB_DB_API int      gmb_db_dbf_copy_to(int64_t h, const char* destPath);
+/* COPY TO con PROIEZIONE: la tabella di uscita ha solo i campi elencati ("A,B"). */
+GMB_DB_API int      gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv);
 GMB_DB_API int      gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending);
 GMB_DB_API int      gmb_db_dbf_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* descCsv);
 GMB_DB_API int      gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath);

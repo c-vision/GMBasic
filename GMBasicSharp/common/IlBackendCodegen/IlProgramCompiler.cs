@@ -1422,7 +1422,12 @@ public sealed partial class IlProgramCompiler
                   if (dct.Scope?.Condition is not null) _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(dct.Scope.Condition));
                   else _il.Emit(OpCodes.Ldnull);
                   _il.Emit(OpCodes.Ldnull);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string)));
+                  /* FIELDS: proiezione dello schema di uscita (null = tutti i campi). */
+                  if (dct.Fields is { FieldExpressions.Length: > 0 } dctFields)
+                      _il.Emit(OpCodes.Ldstr, string.Join(",", dctFields.FieldExpressions.Select(f => ExprPlain.From(f))));
+                  else
+                      _il.Emit(OpCodes.Ldnull);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string), typeof(string)));
                   break;
               }
               case DbfJoinWithStmt djw:

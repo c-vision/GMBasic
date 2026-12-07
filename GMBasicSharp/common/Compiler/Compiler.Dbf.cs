@@ -622,7 +622,12 @@ public sealed partial class Compiler
             throw new NotImplementedException($"Compiler support for DBF COPY TO scope type '{stmt.Scope.GetType().Name}' is not yet implemented.");
         }
         
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)3); // 3 argomenti
+        /* FIELDS: proiezione dello schema di uscita (lista di nomi, testo). */
+        if (stmt.Fields is { FieldExpressions.Length: > 0 } ctFields)
+            EmitConstant(string.Join(",", ctFields.FieldExpressions.Select(f => ExprPlain.From(f))));
+        else
+            EmitByte((byte)OpCode.OP_PUSH_NIL);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)4); // dest, hasScope, cond, fields
     }
 
     /// <summary>

@@ -8009,6 +8009,11 @@ static void vm_sys_db(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
             }
         }
     }
+    /* DBF COPY TO: handler DEDICATO prima del path generico "known". Il generico porta un
+     * solo sarg e perderebbe la proiezione FIELDS (4 argomenti: dest, cond, fields). */
+    if (code == GMB_SYS_DBF_COPY_TO) {
+        if (gmb_vm_exec_db_syscall(vm, task, code, argc) == 0) return;
+    }
     if (gmb_db_apply_syscall_known(code))
     {
         const char* sarg = "";

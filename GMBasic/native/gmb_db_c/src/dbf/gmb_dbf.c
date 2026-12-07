@@ -1749,13 +1749,18 @@ int gmb_db_dbf_append_from(int64_t h, const char* sourceFilePath)
     return GMB_DB_OK;
 }
 
-int gmb_db_dbf_copy_to(int64_t h, const char* destPath)
+int gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !destPath) return GMB_DB_ERR;
     gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
-    return DbfEngine_CopyTo(hh->u.dbf.engine, res);
+    return DbfEngine_CopyToFields(hh->u.dbf.engine, res, fieldsCsv);
+}
+
+int gmb_db_dbf_copy_to(int64_t h, const char* destPath)
+{
+    return gmb_db_dbf_copy_to_fields(h, destPath, NULL);
 }
 
 int gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending)

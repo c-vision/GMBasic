@@ -4309,10 +4309,11 @@ public static partial class IlRuntime
         // Chiave e campi somma sono TESTI (nomi di campo): il motore C li risolve da sé.
         try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyField, sumFields, condition?.ToString()); } catch { }
     }
-    public static void DbfCopyTo(string destPath, object? condition, string? alias = null)
+    public static void DbfCopyTo(string destPath, object? condition, string? alias = null,
+                                 string? fields = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString()); } catch { }
+        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString(), fields); } catch { }
     }
     public static void DbfAppendFrom(string sourceFilePath, object? condition, string? alias = null,
                                      string? fields = null)
