@@ -18,6 +18,7 @@
 ' Nessuna finestra: RENDER lavora nel target e si leggono conteggi e hash, quindi
 ' il risultato è identico su C99Native, IL, PCode e VM/C.
 IMPORT SCENE
+IMPORT HTTP
 
 CONST EXT_LON = 0.0439453125        ' due tile lod 14 (0,02197265625 ciascuno)
 CONST EXT_LAT = 0.010986328125      ' un tile lod 14 in latitudine
@@ -31,6 +32,7 @@ SUB Main()
   DIM h AS DOUBLE
   DIM r AS LONG
   DIM q(4) AS DOUBLE
+  DIM hcfg AS HTTPCONFIG = NEW HTTPCONFIG
 
   SCENE RESET
   ' Il far del tronco si dichiara sulla VIEW (quarto argomento): il tile è largo ~1,9 km,
@@ -227,6 +229,39 @@ SUB Main()
   CATCH
     PRINT "badhf= 2"
   END TRY
+
+  ' ── P10.7: la stessa lettura XYZ su HTTP ────────────────────────────────────
+  ' Con un URL nel `path$`, `SOURCE` legge il tile dalla rete con il trasporto
+  ' di `gmb_fetch` (`gmb_fetch_curl`) e poi segue la strada di sempre: cache su
+  ' disco, `png_decode`, quote. Il server qui è LOCALE e serve la cartella delle
+  ' fixture con `HTTP STATIC`: nessuna rete esterna, nessun handler BASIC (un
+  ' file statico lo manda il thread del server, non il GPM — che è fermo nella
+  ' lettura HTTP). Cache e `OFFLINE` si comportano come col disco: la cache si
+  ' consulta PRIMA della rete, e `OFFLINE` non apre nessuna connessione.
+  HTTP STATIC "/xyz", "../../minitests/3d/terrain_fixtures/xyz"
+  hcfg.Port = 8792
+  HTTP CONFIG hcfg
+  HTTP SERVER 8792
+  SLEEP 400
+
+  SCENE TERRAIN RESET
+  SCENE TERRAIN GRID 33, LON_OVEST, LAT_NORD - EXT_LAT, LON_OVEST + EXT_LON, LAT_NORD
+  SCENE TERRAIN MORPH off
+  h = LON_OVEST + EXT_LON / 4.0
+  d = LAT_NORD - EXT_LAT / 2.0
+  SCENE TERRAIN CACHE "bin/terrain_cache", 0
+  SCENE TERRAIN ENCODING 0
+  SCENE TERRAIN SOURCE "xyz", "http://127.0.0.1:8792/xyz/{z}/{x}/{y}.png"
+  SCENE TERRAIN ORIGIN h, d, 0
+  SCENE TERRAIN TILE 14, 8704, 4608
+  PRINT "http="; SCENE.TERRAINMORPHZ(h, d)
+  ' Server fermo e cache accesa: la quota viene dal disco, non dalla rete.
+  SCENE TERRAIN CACHE "bin/terrain_cache", 8
+  SCENE TERRAIN UPDATE
+  HTTP SERVER STOP
+  SCENE TERRAIN ENCODING 0
+  SCENE TERRAIN UPDATE
+  PRINT "httpcache="; SCENE.TERRAINMORPHZ(h, d)
 
   ' RESET porta campo e tile a zero: la geometria del terreno esce dalla scena.
   SCENE TERRAIN RESET

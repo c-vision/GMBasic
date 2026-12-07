@@ -10,6 +10,10 @@
  *  - `SOURCE kind$, path$`: `mbtiles` (file SQLite), `tms`, `xyz` (cartella o
  *    template con `{z}`, `{x}`, `{y}`, `{flipY}`, `{ext}`). Il default `xyz` è
  *    anche quello della forma a cartella: `dir/{z}/{x}/{y}.{ext}`.
+ *  - `tms`/`xyz` con `path$` che comincia `http://`/`https://` (P10.7): l'URL è
+ *    il template e il tile si scarica con `gmb_fetch_curl` in memoria; la cache
+ *    su disco e `OFFLINE` valgono esattamente come per il disco (la cache si
+ *    consulta PRIMA della rete e un `OFFLINE` non apre nessuna connessione).
  *  - `ENCODING k [, scale]`: `0` grigio × scale, `1` terrarium, `2` terrain-rgb
  *    (default 2, la convenzione delle heightmap RGB del web).
  *  - `CACHE path$ [, MB]`: blob + sidecar `.k` (lunghezza, crc32, formato,
@@ -53,5 +57,10 @@ int     gmb_terrain_src_heights(int lod, int x, int y, double* h, int n,
 
 /* Contatori per `SCENE.STATS`: hit/miss/bytes (le negative sono `notfound`). */
 double  gmb_terrain_src_stat(const char* key);
+
+/* 1 se dall'ultima chiamata una lettura HTTP è fallita per rete/server (NON un
+ * 404, che è un tile assente). Il messaggio è già in `gmb_3d_set_error`: chi ha
+ * chiesto le quote deve fallire invece di disegnare un buco silenzioso. */
+int     gmb_terrain_src_take_net_error(void);
 
 #endif /* GMB_3D_TERRAIN_SRC_H */

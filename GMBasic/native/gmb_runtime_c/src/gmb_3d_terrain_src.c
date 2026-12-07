@@ -17,6 +17,7 @@
 #include "gmb_3d_terrain_src.h"
 #include "gmb_3d_internal.h"
 #include "gmb_graphics_internal.h"
+#include "gmb_fetch.h"   /* P10.7: trasporto HTTP `gmb_fetch_curl` per le sorgenti remote */
 
 #include <ctype.h>
 #include <dirent.h>
@@ -35,6 +36,10 @@
 #define SRC_NEG_TTL      86400      /* 24 h: dopo, un tile assente si richiede */
 #define SRC_PRUNE_WRITES 64
 #define SRC_PRUNE_MAX    8192       /* file considerati per potatura */
+#define SRC_HTTP_TIMEOUT    10      /* s: connessione di un tile (rete locale/LAN) */
+#define SRC_HTTP_LOW_SPEED  512     /* B/s: sotto questa soglia è uno stallo */
+#define SRC_HTTP_STALL_S    20      /* s di stallo prima di dichiararlo */
+#define SRC_HTTP_MAX_BYTES  (64u * 1024u * 1024u) /* nessun tile è più grande di 64 MB */
 #define SRC_PREFIX_MAGIC 2166136261u
 
 /* ── stato ──────────────────────────────────────────────────────────────── */
@@ -50,6 +55,7 @@ static struct {
     int      offline;
     long     hit, miss, notfound;
     double   bytes;                /* blob + sidecar in cache */
+    int      net_failed;           /* una lettura HTTP è fallita (rete/server) */
     sqlite3* db;                   /* MBTiles, aperto alla prima lettura */
     int      writes;              /* scritture dall'ultima potatura */
 } g_src = {
@@ -171,15 +177,25 @@ static void src_expand(const char* tpl, int lod, int x, int y, char* out, size_t
     out[k] = '\0';
 }
 
-/* Template effettivo: una cartella senza `{` diventa `dir/{z}/{x}/{flipY}.{ext}`
- * per TMS e `dir/{z}/{x}/{y}.{ext}` per XYZ (le due convenzioni del piano). */
+/* Template effettivo: una cartella (o un URL senza `{`) diventa
+ * `dir/{z}/{x}/{flipY}.{ext}` per TMS e `dir/{z}/{x}/{y}.{ext}` per XYZ (le due
+ * convenzioni del piano). Lo `/` finale non si raddoppia: vale anche per gli
+ * URL, dove `https://host/tiles/` è la forma naturale. */
 static void src_template(char* out, size_t cap)
 {
     if (strchr(g_src.path, '{') != NULL) { src_copy(out, cap, g_src.path); return; }
+    const size_t n = strlen(g_src.path);
+    const char* sep = (n > 0 && g_src.path[n - 1] == '/') ? "" : "/";
     if (g_src.kind == GMB_TERRAIN_SRC_TMS)
-        snprintf(out, cap, "%s/{z}/{x}/{flipY}.{ext}", g_src.path);
+        snprintf(out, cap, "%s%s{z}/{x}/{flipY}.{ext}", g_src.path, sep);
     else
-        snprintf(out, cap, "%s/{z}/{x}/{y}.{ext}", g_src.path);
+        snprintf(out, cap, "%s%s{z}/{x}/{y}.{ext}", g_src.path, sep);
+}
+
+/* Sorgente HTTP(S) (P10.7): stesso XYZ/TMS, ma il tile arriva dalla rete. */
+static int src_is_http(const char* p)
+{
+    return p != NULL && (strncmp(p, "http://", 7) == 0 || strncmp(p, "https://", 8) == 0);
 }
 
 static void src_cache_paths(int lod, int x, int y,
@@ -455,6 +471,80 @@ static int src_db_blob(int lod, int x, int y, unsigned char** out, size_t* len)
     return rc;
 }
 
+/* P10.7 — un tile via HTTP, in MEMORIA: il trasporto è quello di `gmb_fetch_curl`
+ * (stessa gestione di redirect, timeout, stallo e messaggi del motore di
+ * download), scritto in un `tmpfile()` così non nasce nessun percorso
+ * temporaneo da indovinare, pulire o mettere in variabile d'ambiente.
+ * 0 = pronto, 1 = assente (404/410: come un file che non c'è), -1 = errore. */
+static int src_http_get(const char* url, unsigned char** out, size_t* len)
+{
+    *out = NULL;
+    *len = 0;
+    const gmb_fetch_transport* tr = gmb_fetch_transport_curl();
+    if (tr == NULL)
+    {
+        g_src.net_failed = 1;
+        gmb_3d_set_error("SCENE TERRAIN SOURCE: runtime senza libcurl — sorgente HTTP non leggibile");
+        return -1;
+    }
+    FILE* f = tmpfile();
+    if (f == NULL)
+    {
+        g_src.net_failed = 1;
+        gmb_3d_set_error("SCENE TERRAIN SOURCE: temporaneo non apribile per lo scaricamento");
+        return -1;
+    }
+    gmb_fetch_transfer t;
+    memset(&t, 0, sizeof t);
+    t.from = 0;
+    t.connect_timeout = SRC_HTTP_TIMEOUT;
+    t.low_speed_limit = SRC_HTTP_LOW_SPEED;
+    t.low_speed_time = SRC_HTTP_STALL_S;
+    char err[512];
+    err[0] = '\0';
+    const int rc = tr->get(tr->ctx, url, NULL, 0, 0, fileno(f), &t, err, sizeof err);
+    if (rc != 0)
+    {
+        fclose(f);
+        /* 404/410 = il tile non esiste: la stessa cosa di un file assente (cache
+         * negativa, nessun errore). Tutto il resto è un errore ESPLICITO. */
+        if (t.http_status == 404 || t.http_status == 410) return 1;
+        g_src.net_failed = 1;
+        gmb_3d_set_error(err[0] ? err
+                                : "SCENE TERRAIN SOURCE: scaricamento del tile fallito");
+        return -1;
+    }
+    if (fseek(f, 0, SEEK_END) != 0)
+    {
+        fclose(f);
+        g_src.net_failed = 1;
+        gmb_3d_set_error("SCENE TERRAIN SOURCE: risposta HTTP illeggibile");
+        return -1;
+    }
+    const long sz = ftell(f);
+    if (sz <= 0 || (unsigned long)sz > SRC_HTTP_MAX_BYTES)
+    {
+        fclose(f);
+        g_src.net_failed = 1;
+        gmb_3d_set_error("SCENE TERRAIN SOURCE: risposta HTTP vuota o troppo grande");
+        return -1;
+    }
+    rewind(f);
+    unsigned char* buf = (unsigned char*)malloc((size_t)sz);
+    if (buf == NULL || fread(buf, 1, (size_t)sz, f) != (size_t)sz)
+    {
+        free(buf);
+        fclose(f);
+        g_src.net_failed = 1;
+        gmb_3d_set_error("SCENE TERRAIN SOURCE: risposta HTTP troncata");
+        return -1;
+    }
+    fclose(f);
+    *out = buf;
+    *len = (size_t)sz;
+    return 0;
+}
+
 /* Legge il blob dalla sorgente configurata. 0 = pronto, 1 = assente, -1 = errore. */
 static int src_read_source(int lod, int x, int y, unsigned char** out, size_t* len)
 {
@@ -462,6 +552,7 @@ static int src_read_source(int lod, int x, int y, unsigned char** out, size_t* l
     char tpl[SRC_PATH_MAX], path[SRC_PATH_MAX];
     src_template(tpl, sizeof(tpl));
     src_expand(tpl, lod, x, y, path, sizeof(path));
+    if (src_is_http(g_src.path)) return src_http_get(path, out, len);
     unsigned char* b = src_read_file(path, len);
     if (b == NULL) return 1;
     *out = b;
@@ -560,6 +651,17 @@ void gmb_terrain_src_cleared(void)
     g_src.hit = g_src.miss = g_src.notfound = 0;
     g_src.bytes = 0.0;
     g_src.writes = 0;
+    g_src.net_failed = 0;
+}
+
+/* P10.7 — l'errore di rete è «colloso»: lo alza la lettura del tile e lo
+ * consuma il comando che l'ha provocata (UPDATE/TILE), che così fallisce invece
+ * di lasciare un buco. Il messaggio resta in `gmb_3d_set_error` (una sede). */
+int gmb_terrain_src_take_net_error(void)
+{
+    const int f = g_src.net_failed;
+    g_src.net_failed = 0;
+    return f;
 }
 
 int gmb_terrain_src_active(void)

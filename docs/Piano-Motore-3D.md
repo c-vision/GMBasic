@@ -1660,6 +1660,52 @@ secondo rasterizzatore.
 > (`SCENE_TERRAIN_PROFILE|HEIGHTFIELD = 595..596`) su tutte e quattro le gambe;
 > `emit_arr_arg_len` accetta anche la forma `v()` (l'array passato come vettore).
 > Guida utente: `Guide/utente/SCENE-TERRAIN-PROFILE-Guida-Utente.md`.
+> **P10.7 — lettura XYZ/TMS su HTTP (consegnato 2026-12-07).** Con `SOURCE "xyz"|"tms"`
+> il `path$` può essere un **URL**: `http://` o `https://` con lo stesso template
+> (`{z}`, `{x}`, `{y}`, `{flipY}`, `{ext}`); senza `{` l'URL è una base e vale la regola della
+> cartella (`…/{z}/{x}/{y}.{ext}`, `…/{z}/{x}/{flipY}.{ext}` per TMS), con lo `/` finale non
+> raddoppiato. Il tile si scarica **in memoria** con il trasporto `gmb_fetch_curl()`
+> (`gmb_fetch_curl.c`, autocontenuto: redirect, timeout, stallo, `Range`, `User-Agent`,
+> messaggi senza token e URL senza query string), scritto in un `tmpfile()` — nessun percorso
+> temporaneo da inventare, nessuna variabile d'ambiente. Da lì la strada è **la stessa del
+> disco**: `png_decode` → quote, e il blob passa per la cache con `.k`/CRC.
+> **Comportamento dichiarato, cache e `OFFLINE`:**
+> - la cache si consulta **prima** della rete (`hit` → nessuna richiesta) e un tile scaricato
+>   scrive blob+sidecar come qualsiasi altro: `MB 0` = niente cache, quindi ogni lettura è una
+>   richiesta;
+> - `OFFLINE on` **non apre nessuna connessione** (`notfound`, nessun errore): la fonte è solo
+>   la cache — il test lo dimostra puntando a una **porta chiusa**, dove una richiesta sarebbe
+>   un errore di rete;
+> - **404/410 = tile assente**, come un file che non c'è (griglia a 0, cache negativa TTL 24 h,
+>   nessun errore);
+> - ogni altro guasto (connessione, TLS, 5xx, risposta vuota/troncata/oltre 64 MB) è un errore
+>   **esplicito**: `GMB_3D_E_NET` (−9, nuovo codice) col messaggio del trasporto, alzato da
+>   `UPDATE`/`TILE` e catturabile con `TRY/ON ERROR` — l'errore di rete è «colloso»
+>   (`gmb_terrain_src_take_net_error`) e lo consuma il comando che ha chiesto le quote: un
+>   guasto non diventa un buco silenzioso;
+> - senza libcurl nel build il trasporto è `NULL` e `SOURCE` HTTP fallisce con un errore
+>   esplicito (nessuno stub).
+> Misurato (MiniTest `3d/scene_terrain_http.bas`, server **locale** `HTTP STATIC` sulla cartella
+> delle fixture P10.5, nessuna rete esterna): `http= 117.5` (cache spenta, `miss= 1`),
+> `nf= 0` (404 = assente), `hit= 1` (secondo giro dal disco), `cache= 117.5` (server fermo: la
+> quota viene dalla cache), `nocache= 0` (`OFFLINE` + porta chiusa: nessuna richiesta),
+> `net= 2` (stessa porta, `OFFLINE off`: errore catturato), `off= 0`. **Quattro gambe** e
+> `cc == zcc`. Sample `terrain_field.bas` (sezione P10.7): `http= 135`, `httpcache= 135`
+> (server spento), parità 4 gambe.
+> Il server del test è locale e statico — non un handler BASIC — perché la lettura HTTP blocca
+> il thread che esegue il BASIC: un file statico lo manda il thread del server, senza passare
+> dal GPM (la stessa ragione per cui i MiniTest HTTP usano `FETCH` invece di un `TCP RECV`).
+> Motore: `gmb_3d_terrain_src.c` (`src_is_http`, `src_http_get`, `net_failed`), `gmb_fetch_curl.c`
+> compilato nella dylib con libcurl; **nessun comando o lettura nuovi** (P10.7 è una capacità di
+> `SOURCE`), quindi `TokenKind`/`SysCall` non cambiano.
+> **Due difetti trovati da questo passo:** (1) `SCENE TERRAIN OFFLINE on` non arrivava al runtime
+> sulle **gambe C**: la lista che converte `ON|OFF` nel letterale 1/0 in
+> `gmb_parser_stmt_domain.c` non includeva `SceneTerrainOffline`, quindi `on` diventava la VAR
+> `on` = 0 e il flag non si accendeva **mai** (il MiniTest P10.5 non poteva accorgersene: un
+> tile assente dà 0 anche senza `OFFLINE`); (2) il default di `maxlod` era **0** invece di 18
+> (`0` è un tetto valido: tutto il mondo in un tile), quindi dopo `SCENE RESET` la radice della
+> selezione era `lod 0` — ora la sentinella è `-1` («mai scelto»).
+> Guida utente: `Guide/utente/SCENE-TERRAIN-HTTP-Guida-Utente.md`.
 
 
 | Comando | Argomenti | Semantica |

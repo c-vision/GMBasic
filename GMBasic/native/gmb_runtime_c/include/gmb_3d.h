@@ -41,7 +41,8 @@ enum {
     GMB_3D_E_BUSY      = -5,  /* il renderer è di un altro task */
     GMB_3D_E_RECURSIVE = -6,  /* RENDER dentro RENDER */
     GMB_3D_E_SCHEMA    = -7,  /* documento fuori schema gmb-3d v1 */
-    GMB_3D_E_INVARIANT = -8   /* invariante W-INV-* violata (load fallito) */
+    GMB_3D_E_INVARIANT = -8,  /* invariante W-INV-* violata (load fallito) */
+    GMB_3D_E_NET       = -9   /* lettura HTTP fallita (rete/server, non un 404) */
 };
 
 /* Present: disegna nel target (software) oppure non disegna (null mode). */

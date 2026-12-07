@@ -190,7 +190,8 @@ static struct {
      * prima) conservava lo zero di BSS e nasceva con morph spento e skirt 0. */
     .morph_on = 1,
     .morph_forced = -1.0,
-    .skirt = TERRAIN_SKIRT_DEFAULT
+    .skirt = TERRAIN_SKIRT_DEFAULT,
+    .maxlod = -1            /* «mai scelto» → 18 al primo uso, mai 0 */
 };
 
 /* Snapshot della coda precedente (P10.4): quando l'insieme cambia, i tile che
@@ -273,7 +274,7 @@ void gmb_3d_terrain_scene_cleared(void)
     /* Anche la griglia della piramide torna al default (geodetico, maxlod 18):
      * `have_prof` a 0 la fa rinascere al primo uso. */
     g_terrain.have_prof = 0;
-    g_terrain.maxlod = 0;
+    g_terrain.maxlod = -1;      /* «mai scelto» → 18 al primo uso (non 0!) */
 }
 
 /* `SCENE TERRAIN RESET`: campo, ancora e tile a zero. La geometria dei tile già
@@ -299,6 +300,9 @@ int64_t gmb_scene_terrain_reset(void)
     gmb_terrain_src_cleared();
     free(g_snap.verts);
     memset(&g_snap, 0, sizeof(g_snap));
+    /* `memset(&g_terrain, 0, …)` azzera anche il tetto: -1 = «mai scelto»,
+     * così il default resta 18 e non 0 (0 = un solo tile per il mondo intero). */
+    g_terrain.maxlod = -1;
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -447,6 +451,9 @@ static geo_profile* terrain_profile(void)
         geo_profile_wgs84_geodetic(&g_terrain.prof);
         g_terrain.have_prof = 1;
     }
+    /* `maxlod` < 0 = «mai scelto»: è il default da cui parte `PROFILE` omesso.
+     * Il valore 0 è un tetto VALIDO (tutto il mondo in un tile), quindi la
+     * sentinella non può essere 0: dopo `SCENE RESET` si riparte da 18. */
     if (g_terrain.maxlod < 0 || g_terrain.maxlod > TERRAIN_MAX_LOD)
         g_terrain.maxlod = TERRAIN_SELECT_MAXLOD;
     return &g_terrain.prof;
@@ -1097,6 +1104,9 @@ int64_t gmb_scene_terrain_tile(int64_t lod, int64_t x, int64_t y)
         if (nsaved > 0) memcpy(g_terrain.pinned, saved, sizeof(terrain_key_t) * (size_t)nsaved);
         return rc;
     }
+    /* P10.7: un tile HTTP fallito per rete/server è un errore ESPLICITO (il 404
+     * no: quello è un tile assente e lascia il buco dichiarato). */
+    if (gmb_terrain_src_take_net_error()) return GMB_3D_E_NET;
     return GMB_3D_OK;
 }
 
@@ -1525,6 +1535,9 @@ int64_t gmb_scene_terrain_update(void)
         g_terrain.have_prev = sel.n > 0;
         g_terrain.dirty = 0;
     }
+    /* P10.7: una lettura HTTP fallita per rete/server fa fallire l'UPDATE con il
+     * messaggio del trasporto (TRY lo cattura); un 404 resta un tile assente. */
+    if (rc == GMB_3D_OK && gmb_terrain_src_take_net_error()) rc = GMB_3D_E_NET;
     return rc;
 }
 

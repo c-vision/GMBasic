@@ -487,7 +487,12 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
             || s->act_tk == (int)GMB_TOK_SceneTwoSided || s->act_tk == (int)GMB_TOK_SceneAa
             || s->act_tk == (int)GMB_TOK_ScenePick || s->act_tk == (int)GMB_TOK_SceneObjShow
             || s->act_tk == (int)GMB_TOK_SceneThingTrans
-            || s->act_tk == (int)GMB_TOK_SceneTerrainMorph) {
+            || s->act_tk == (int)GMB_TOK_SceneTerrainMorph
+            /* P10.7: `SCENE TERRAIN OFFLINE on|off` mancava da questa lista: senza,
+             * la gamba C lo leggeva come VAR "on" (valore 0) e il flag non si
+             * accendeva MAI — un buco trovato dal MiniTest HTTP (nessuna richiesta
+             * attesa, richiesta fatta). */
+            || s->act_tk == (int)GMB_TOK_SceneTerrainOffline) {
             const gmb_token_t* ft = gmb_p_cur(p);
             if (ft && (ft->kind == GMB_TOK_On || ft->kind == GMB_TOK_Off)) {
                 gmb_expr_t* fe = gmb_expr_num(ft->kind == GMB_TOK_On ? 1.0 : 0.0, line);

@@ -994,6 +994,10 @@ add_library(gmb_3d SHARED
     # P10.5/P10.6: lettori MBTiles/TMS/XYZ e cache su disco (blob, CRC, negativa,
     # LRU): dominio con stato proprio, separato dal dispatcher del terreno.
     src/gmb_3d_terrain_src.c
+    # P10.7: lettura dei tile via HTTP. Si compila SOLO il trasporto di
+    # `gmb_fetch` (gmb_fetch_curl.c, autocontenuto): il motore di download
+    # (resume/lock/sha) resta del runtime, la dylib prende il confine di rete.
+    src/gmb_fetch_curl.c
     "${GMB_GEO_SUITE}/src/gmbgeo_ellipsoid.c"
     "${GMB_GEO_SUITE}/src/gmbgeo_terrain.c"
     # P10 resti: extent dei tile e profili della piramide (`PROFILE`) sono gli
@@ -1091,6 +1095,12 @@ endif()
 find_library(GMB_CURL_LIB curl)
 if(GMB_CURL_LIB)
     target_link_libraries(gmb_runtime_deps INTERFACE ${GMB_CURL_LIB})
+    # P10.7: la dylib 3D legge i tile via HTTP con il trasporto di `gmb_fetch`,
+    # quindi porta il trasporto e la sua libcurl (senza curl: `SOURCE` HTTP
+    # risponde con un errore esplicito, non con un tile vuoto).
+    if(TARGET gmb_3d)
+        target_link_libraries(gmb_3d PRIVATE ${GMB_CURL_LIB})
+    endif()
 endif()
 # Crypto/compress (ex gmb_commonlib_c): CommonCrypto (macOS), OpenSSL, zlib, bz2, brotli.
 if(APPLE)
