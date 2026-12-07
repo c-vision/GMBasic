@@ -59,9 +59,14 @@ assumono il verso (antiorario = area positiva).
 ## Guida, sample e prove
 
 - Guida utente (vault): `Guide/utente/GEO-Guida-Utente.md` (riferimento completo).
-- Sample: `shared/samples/Geo/GeoWorkbench.bas` (pratica edilizia che usa tutte le 30 funzioni).
+- Sample: `shared/samples/Geo/GeoWorkbench.bas` (pratica edilizia completa: lotti, zona
+  edificabile, strada, point of interest, export GeoJSON, ricerca per finestra) e
+  `shared/samples/Geo/GeoTerrainCamera.bas` (sorvola un DEM 5 × 5 con una camera a 300 m dal
+  suolo: quota del punto sotto la camera, vertici in ENU, culling sul cono di vista). I MiniTest
+  coprono tutte le cinquantasette funzioni del namespace; i due sample le usano dal lato pratico.
 - Manuale: `docs/manual/capitoli/V.31c-geo.md`.
-- Parit00e0: `zsh tools/sh/parity4 ../shared/samples/Geo/GeoWorkbench.bas`.
+- Parità: `zsh tools/sh/parity4 ../shared/samples/Geo/GeoWorkbench.bas` e
+  `zsh tools/sh/parity4 ../shared/samples/Geo/GeoTerrainCamera.bas`.
 
 ## Build e test
 
