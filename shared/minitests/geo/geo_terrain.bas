@@ -4,7 +4,7 @@
 ' I numeri dell'ENU non sono "belli": a 82,8 km di distanza il piano tangente
 ' scende di ~437 m (d^2/2R). Quella discesa E' la curvatura terrestre nella
 ' geometria, e il test la pretende (alto < -400): una mesh piatta darebbe +90.
-' EXPECT: n=3|err=0.000000000|n00=0.000000|n11=110.000000|n22=220.000000|ctr=55.000000|edge=5.000000|q=32.500000|bl=120.000000|vmax=1|zmax=220.000000|out=0|zout=0.000000|o11=0.000000,0.000000,0.000000|e21=82849.279,483.791,-437.305|d21=0.000000|h21=1|p21=0.000000,0.000000,0.000000|dpt=0.000000|hpt=0|neg=-1|big=0|free=0
+' EXPECT: n=3|err=0.000000000|n00=0.000000|n11=110.000000|n22=220.000000|ctr=55.000000|edge=5.000000|q=32.500000|bl=120.000000|vmax=1|zmax=220.000000|out=0|zout=0.000000|noorg=-1|o11=0.000000,0.000000,0.000000|e21=82849.279,483.791,-437.305|d21=0.000000|h21=1|p21=0.000000,0.000000,0.000000|dpt=0.000000|hpt=0|neg=-1|big=0|snap=9|off=1|free=0
 IMPORT GEO
 
 SUB Main()
@@ -58,9 +58,13 @@ SUB Main()
   PRINT "|out="; FORMAT(GEO.TERRAINVALID(h, 11.999, 41), "#");
   PRINT "|zout="; FORMAT(GEO.TERRAINZ(h, 11.999, 41), "#.000000");
 
+  ' ── senza origine dichiarata il frame ENU non esiste: -1, non un frame
+  '    al (0,0,0) che sembrerebbe valido ──
+  DIM o(2) AS DOUBLE
+  PRINT "|noorg="; FORMAT(GEO.TERRAINENU(h, 1, 1, o), "#");
+
   ' ── frame ENU ancorato al nodo centrale (13, 42, quota 110) ──
   st = GEO.TERRAINORIGIN(h, 13, 42, 110)
-  DIM o(2) AS DOUBLE
   st = GEO.TERRAINENU(h, 1, 1, o)
   PRINT "|o11="; FORMAT(o(0), "#.000000"); ","; FORMAT(o(1), "#.000000"); ","; FORMAT(o(2), "#.000000");
 
@@ -98,5 +102,34 @@ SUB Main()
   ' ── argomenti non validi: errore esplicito, mai un valore inventato ──
   PRINT "|neg="; FORMAT(GEO.TERRAINSETNODE(h, -1, 0, 5), "#");
   PRINT "|big="; FORMAT(GEO.TERRAINNEW(1, 12, 41, 14, 43), "#");
+
+  ' ── arrotondamento a 1e-12: la coordinata di un nodo ricavata a ritroso
+  '    (min + k*passo) vale ESATTAMENTE il nodo (9 confronti esatti su 9),
+  '    e un punto davvero dentro la cella NON viene arrotondato ──
+  DIM h2 AS LONG, hit AS LONG, off AS LONG, lon AS DOUBLE, lat AS DOUBLE
+  h2 = GEO.TERRAINNEW(3, 12, 42, 12.003, 42.003)
+  FOR j = 0 TO 2
+    FOR i = 0 TO 2
+      st = GEO.TERRAINSETNODE(h2, i, j, 100 * i + 10 * j)
+    NEXT i
+  NEXT j
+  hit = 0
+  FOR j = 0 TO 2
+    FOR i = 0 TO 2
+      lon = 12 + (12.003 - 12) * i / 2
+      lat = 42 + (42.003 - 42) * j / 2
+      IF GEO.TERRAINZ(h2, lon, lat) = GEO.TERRAINNODE(h2, i, j) THEN hit = hit + 1
+    NEXT i
+  NEXT j
+  ' 1e-9 di grado su una cella di 0.0015 e' ~7e-7 di cella: oltre la soglia,
+  ' quindi la quota deve stare FRA i due nodi (su un pendio di 100 m/cella la
+  ' differenza attesa e' ~7e-5 m, molto sopra il milionesimo)
+  lon = 12 + (12.003 - 12) * 1 / 2 + 0.000000001
+  lat = 42 + (42.003 - 42) * 1 / 2
+  off = 0
+  IF ABS(GEO.TERRAINZ(h2, lon, lat) - GEO.TERRAINNODE(h2, 1, 1)) > 0.0000001 THEN off = 1
+  PRINT "|snap="; FORMAT(hit, "#"); "|off="; FORMAT(off, "#");
+  st = GEO.TERRAINFREE(h2)
+
   PRINT "|free="; FORMAT(GEO.TERRAINFREE(h), "#")
 END SUB

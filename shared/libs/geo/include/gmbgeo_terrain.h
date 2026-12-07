@@ -18,7 +18,9 @@
  *     colonne = longitudine): l'ordine in cui un'immagine sorgente si legge
  *     riga per riga;
  *   - la quota fra i nodi e' BILINEARE sui quattro nodi della cella, bordo
- *     incluso (la semantica di `ElevationQuery` in osgEarth);
+ *     incluso (la semantica di `ElevationQuery` in osgEarth); un parametro di
+ *     griglia che dista meno di 1e-12 da un nodo E' quel nodo, cosi' un bordo
+ *     condiviso da due campi cade sullo stesso vertice al bit;
  *   - un punto fuori dall'extent non ha quota: la funzione ritorna 0 e non
  *     inventa un valore.
  *

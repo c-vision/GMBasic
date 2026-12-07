@@ -522,12 +522,17 @@ double ofx_geo_tile_map_res(i64 mode, i64 lod, i64 x, i64 y)
  * chiamata): e' la stessa scelta della scena, dove `SCENE TERRAIN ORIGIN` si
  * dichiara una volta e `SCENE.TERRAINZ`/`TERRAINZENU` la usano. Tenere
  * l'origine fuori dalle firme evita di superare gli 8 slot nativi dell'FFI
- * (una funzione con sette scalari piu' un array arriva esattamente a otto). */
+ * (una funzione con sette scalari piu' un array arriva esattamente a otto).
+ *
+ * L'origine va dichiarata PRIMA di `TERRAINENU`/`TERRAINPOINTENU`: senza, quelle
+ * due letture tornano -1. Un frame al (0,0,0) del Golfo di Guinea non e' un
+ * default, e' un numero sbagliato che sembra giusto. */
 #define NN_GEO_TERRAIN_MAX 8
 #define NN_GEO_TERRAIN_BASE 7500
 
 typedef struct {
     int used;
+    int has_origin;
     geo_terrain_field *f;
     double lon0, lat0, alt0;
 } geo_terrain_e;
@@ -551,9 +556,8 @@ i64 ofx_geo_terrain_new(i64 n, double min_lon, double min_lat, double max_lon, d
         if (!f) return 0;
         g_geo_terrain[i].f = f;
         g_geo_terrain[i].used = 1;
-        g_geo_terrain[i].lon0 = 0.0;
-        g_geo_terrain[i].lat0 = 0.0;
-        g_geo_terrain[i].alt0 = 0.0;
+        g_geo_terrain[i].has_origin = 0;
+        g_geo_terrain[i].lon0 = g_geo_terrain[i].lat0 = g_geo_terrain[i].alt0 = 0.0;
         return (i64)(NN_GEO_TERRAIN_BASE + i + 1);
     }
     return 0;
@@ -627,26 +631,29 @@ i64 ofx_geo_terrain_origin(i64 h, double lon0, double lat0, double alt0)
     e->lon0 = lon0;
     e->lat0 = lat0;
     e->alt0 = alt0;
+    e->has_origin = 1;
     return 0;
 }
 
-/* out(0..2) = est, nord, alto (metri) del nodo (i, j) nel frame ancorato. */
+/* out(0..2) = est, nord, alto (metri) del nodo (i, j) nel frame ancorato.
+ * -1 se l'handle non e' valido, `out` e' nullo o l'origine non e' dichiarata. */
 i64 ofx_geo_terrain_enu(i64 h, i64 i, i64 j, double *out)
 {
     geo_terrain_e *e = terrain_get(h);
     geo_vec3 v;
-    if (!e || !out) return -1;
+    if (!e || !e->has_origin || !out) return -1;
     if (geo_terrain_node_enu(e->f, e->lon0, e->lat0, e->alt0, (int)i, (int)j, &v) != 0) return -1;
     out[0] = v.x; out[1] = v.y; out[2] = v.z;
     return 0;
 }
 
-/* out(0..2) = est, nord, alto del punto geodetico (quota bilineare). */
+/* out(0..2) = est, nord, alto del punto geodetico (quota bilineare).
+ * -1 se l'handle non e' valido, `out` e' nullo o l'origine non e' dichiarata. */
 i64 ofx_geo_terrain_point_enu(i64 h, double lon, double lat, double *out)
 {
     geo_terrain_e *e = terrain_get(h);
     geo_vec3 v;
-    if (!e || !out) return -1;
+    if (!e || !e->has_origin || !out) return -1;
     if (geo_terrain_point_enu(e->f, e->lon0, e->lat0, e->alt0, lon, lat, &v) != 0) return -1;
     out[0] = v.x; out[1] = v.y; out[2] = v.z;
     return 0;

@@ -27,7 +27,7 @@ assumono il verso (antiorario = area positiva).
 | geodesia | `PROJECT`/`UNPROJECT` (ritornano `GeoPoint`: est/nord in metri, lon/lat in gradi), `HAVERSINE` (metri, sfera R=6378137) |
 | ellissoide / frame | `WGS84A/B/F/E2`, `GEODETICTOECEF`, `ECEFTOGEODETIC` (lon/lat/quota → `GeoPoint3`), `ENUFRAME` (array di 4 `GeoPoint3`), `ECEFTOENU`, `ENUTTOECEF` |
 | quadtree tile | `TILEVALID`, `TILENUMTILES`, `TILEEXTENT`, `TILECHILD`, `TILEPARENT`, `TILENEIGHBOR`, `TILEMAPRES` (modello `TileKey`/`Profile`: griglia 2^lod, y verso sud, extent in gradi, risoluzione in gradi/pixel o metri/pixel) |
-| campo di altezza | `TERRAINNEW`, `TERRAINFREE`, `TERRAINNODES`, `TERRAINLOAD`, `TERRAINSETNODE`, `TERRAINNODE`, `TERRAINVALID`, `TERRAINZ` (quota **bilineare**), `TERRAINORIGIN`, `TERRAINENU`, `TERRAINPOINTENU` (handle 7501+; griglia n×n, `i` verso est e `j` verso nord, indice `j*n+i`, quote WGS84 in metri, ENU ancorato per handle) |
+| campo di altezza | `TERRAINNEW`, `TERRAINFREE`, `TERRAINNODES`, `TERRAINLOAD`, `TERRAINSETNODE`, `TERRAINNODE`, `TERRAINVALID`, `TERRAINZ` (quota **bilineare**), `TERRAINORIGIN`, `TERRAINENU`, `TERRAINPOINTENU` (handle 7501+; griglia n×n, `i` verso est e `j` verso nord, indice `j*n+i`, quote WGS84 in metri). L'origine ENU è **per handle** e va dichiarata con `TERRAINORIGIN` prima di `TERRAINENU`/`TERRAINPOINTENU`: senza, le due letture tornano `-1` invece di un frame al (0,0,0) che sembrerebbe valido |
 | overlay | `OVERLAY` (0=intersezione, 1=unione, 2=differenza A−B; Greiner-Hormann) |
 | spatial join | `SPATIALJOIN` (offset `aoff`/`boff` sull array di `GeoPoint`, coppie in `pairs()`) |
 | I/O | `GEOJSONPARSE`, `GEOJSONWRITE`, `WKTPARSE`, `WKTPOINT`, `WKTWRITE` |
