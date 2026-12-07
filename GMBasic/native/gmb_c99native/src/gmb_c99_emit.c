@@ -33768,6 +33768,9 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         const char* alias_name = NULL;
         gmb_expr_t* dest_expr = NULL;
         int cond_start = -1;
+        int cond_end = na;
+        char join_fields_buf[2048];
+        join_fields_buf[0] = 0;
         for (i = 0; i + 1 < na; i++) {
             const char* nm = dom_ident(a[i]);
             if (nm && strcasecmp(nm, "WITH") == 0) {
@@ -33784,8 +33787,48 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         }
         if (!alias_name) { c99_fail(c, s->line, "DBF JOIN WITH: alias mancante (WITH <alias>)"); return; }
         if (!dest_expr)  { c99_fail(c, s->line, "DBF JOIN WITH: destinazione mancante (TO <file>)"); return; }
-        ind(c);
-        sb_put(&c->out, "(void)gmb_db_dbf_join_with(gmb_db_current_dbf(), gmb_db_dbf_find_handle_by_alias(\"");
+        /* FIELDS <lista>: proiezione dell'output (ordine compreso). I riferimenti arrivano
+         * qualificati (`A.ID`/`B.NOME`) o nudi; il motore risolve alias e ambiguita'. */
+        {
+            int fields_start = -1, fo = 0;
+            char jfields[2048];
+            jfields[0] = 0;
+            for (i = cond_start >= 0 ? cond_start : 0; i < na; i++) {
+                const char* w = dom_ident(a[i]);
+                if (w && strcasecmp(w, "FIELDS") == 0) { fields_start = i; break; }
+            }
+            cond_end = fields_start >= 0 ? fields_start : na;
+            if (fields_start >= 0) {
+                for (i = fields_start + 1; i < na; i++) {
+                    char raw[128], one[128];
+                    int k2, o2 = 0, l2;
+                    raw[0] = 0;
+                    if (a[i] && a[i]->kind != GMB_EXPR_VAR) dom_expr_text_ex(a[i], raw, (int)sizeof(raw), 1);
+                    else { const char* id = dom_ident(a[i]); if (id) snprintf(raw, sizeof raw, "%s", id); }
+                    if (!raw[0]) continue;
+                    for (k2 = 0; raw[k2] && o2 < (int)sizeof(one) - 1; k2++) {
+                        if (raw[k2] == ' ') {
+                            int pv = o2 ? one[o2 - 1] : 0;
+                            int nx = raw[k2 + 1];
+                            if (pv == '.' || nx == '.') continue;
+                        }
+                        one[o2++] = raw[k2];
+                    }
+                    one[o2] = 0;
+                    if (!o2) continue;
+                    l2 = (int)strlen(one);
+                    if (fo && fo < (int)sizeof(jfields) - 2) jfields[fo++] = ',';
+                    if (fo + l2 < (int)sizeof(jfields)) { memcpy(jfields + fo, one, (size_t)l2); fo += l2; jfields[fo] = 0; }
+                }
+                if (!jfields[0]) { c99_fail(c, s->line, "DBF JOIN WITH FIELDS: lista di campi vuota"); return; }
+            }
+            ind(c);
+            sb_put(&c->out, "(void)");
+            sb_put(&c->out, jfields[0] ? "gmb_db_dbf_join_with_fields(" : "gmb_db_dbf_join_with(");
+            /* salva la lista per l'emissione finale */
+            snprintf(join_fields_buf, sizeof join_fields_buf, "%s", jfields);
+        }
+        sb_put(&c->out, "gmb_db_current_dbf(), gmb_db_dbf_find_handle_by_alias(\"");
         sb_put(&c->out, alias_name);
         sb_put(&c->out, "\"), ");
         emit_str_operand(c, dest_expr);
@@ -33825,7 +33868,7 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                  * il parser vede '=' dopo IDCLI) vanno serializzati ricorsivamente. */
                 sb_put(&c->out, "gmb_string_alloc(\"");
                 int last_was_dot = 0;
-                for (int j = cond_start; j < na; j++) {
+                for (int j = cond_start; j < cond_end; j++) {
                     gmb_expr_t* ax = a[j];
                     if (ax->kind == GMB_EXPR_BINARY) {
                         /* left op right (es. IDCLI = "C1"): serializza ricorsivamente.
@@ -33868,6 +33911,11 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             }
         } else {
             sb_put(&c->out, "gmb_string_alloc(\"\").data");
+        }
+        if (join_fields_buf[0]) {
+            char jfesc[2048];
+            dom_strlit_escaped(jfesc, (int)sizeof jfesc, join_fields_buf);
+            sb_printf(&c->out, ", \"%s\"", jfesc);
         }
         sb_put(&c->out, ");\n");
         return;

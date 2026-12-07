@@ -4375,18 +4375,25 @@ internal sealed partial class PCodeProcessor
             case SysCall.DBF_JOIN_WITH:
             {
                 var nJoinFields = Math.Max(0, argCount - 4);
-                for (int ji = 0; ji < nJoinFields; ji++) if (task.Sp > 0) task.PopRef();
-                if (task.Sp > 0) task.PopRef();
+                /* Nomi dei campi in CIMA allo stack (spinti dopo il contatore, quindi il
+                 * top e' l'ULTIMO campo): si ricompone la lista nell'ordine originale. */
+                var jf = new string[nJoinFields];
+                for (int ji = nJoinFields - 1; ji >= 0; ji--)
+                    jf[ji] = task.Sp > 0 ? (task.PopRef()?.ToString() ?? "") : "";
+                if (task.Sp > 0) task.PopRef();   // contatore nFields
                 var joinCond = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var joinDest = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var joinAlias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var joinSrc = ResolveDbfDriver(task, null) as Basic.Databases.Rdd.DbfDriver;
                 var joinSec = _dataSession.FindAlias(joinAlias) as Basic.Databases.Rdd.DbfDriver;
+                var joinFields = nJoinFields > 0
+                    ? string.Join(",", jf.Where(f => !string.IsNullOrEmpty(f))) : null;
                 if (joinSrc != null && joinSec != null && !string.IsNullOrEmpty(joinDest))
                 {
                     // Condizione TESTUALE (con alias qualificati): la valuta il motore C.
                     try { Basic.Databases.Rdd.DbfDriver.NestedLoopJoin(joinSrc, joinSec, joinDest,
-                        string.IsNullOrWhiteSpace(joinCond) ? null : joinCond); } catch { }
+                        string.IsNullOrWhiteSpace(joinCond) ? null : joinCond,
+                        string.IsNullOrEmpty(joinFields) ? null : joinFields); } catch { }
                 }
                 break;
             }

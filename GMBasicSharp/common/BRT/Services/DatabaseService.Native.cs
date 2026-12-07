@@ -1000,12 +1000,13 @@ public sealed partial class DatabaseService
         }
         catch { }
     }
-    public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition)
+    public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition,
+                        string? fields = null)
     {
         var src = DbfDriverFor(handle);
         var sec = DbfDriverFor(secondaryHandle);
         if (src is null || sec is null) return;
-        try { Basic.Databases.Rdd.DbfDriver.NestedLoopJoin(src, sec, destPath, condition); } catch { }
+        try { Basic.Databases.Rdd.DbfDriver.NestedLoopJoin(src, sec, destPath, condition, fields); } catch { }
     }
     public void DbfUpdate(long handle, string keyField, string[] fieldNames,
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, object?>[] valueEvaluators)

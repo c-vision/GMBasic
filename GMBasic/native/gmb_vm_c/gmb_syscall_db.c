@@ -1893,9 +1893,33 @@ static int gmb_sys_GMB_SYS_DBF_JOIN_WITH(gmb_vm_t* vm, gmb_task_t* task, int cod
          * + condizione), quindi si scartano da cima senza interpretarli. */
         if (argc >= 4)
         {
-            gmb_stack_entry_t nf = gmb_task_pop(task); gmb_obj_release(nf.ref);
+            /* Stack (top→bottom): fN..f1, contatore, cond, dest, alias. I nomi dei campi
+             * sono spinti DOPO il contatore e il POP li restituisce al contrario: si
+             * raccolgono per INDICE e si ricompone il CSV `A.ID,B.NOME` nell'ordine dato. */
             int nfields = argc - 4;
-            for (i = 0; i < nfields; i++) { gmb_stack_entry_t fr = gmb_task_pop(task); gmb_obj_release(fr.ref); }
+            char jfields[8192];
+            char (*fn)[160] = nfields > 0 ? (char (*)[160])calloc((size_t)nfields, 160) : NULL;
+            int jo = 0;
+            jfields[0] = 0;
+            for (i = nfields - 1; i >= 0; i--) {
+                gmb_stack_entry_t fr = gmb_task_pop(task);
+                char one[160];
+                one[0] = 0;
+                vm_entry_str(fr, one, (int)sizeof(one));
+                gmb_obj_release(fr.ref);
+                if (fn) snprintf(fn[i], 160, "%s", one);
+            }
+            if (fn) {
+                for (i = 0; i < nfields; i++) {
+                    int l;
+                    if (!fn[i][0]) continue;
+                    l = (int)strlen(fn[i]);
+                    if (jo && jo < (int)sizeof(jfields) - 2) jfields[jo++] = ',';
+                    if (jo + l < (int)sizeof(jfields)) { memcpy(jfields + jo, fn[i], (size_t)l); jo += l; jfields[jo] = 0; }
+                }
+                free(fn);
+            }
+            { gmb_stack_entry_t nf = gmb_task_pop(task); gmb_obj_release(nf.ref); }
             gmb_stack_entry_t cj = gmb_task_pop(task); char condj[1024]; vm_entry_str(cj, condj, (int)sizeof(condj)); gmb_obj_release(cj.ref);
             gmb_stack_entry_t dj = gmb_task_pop(task); char destj[1024]; vm_entry_str(dj, destj, (int)sizeof(destj)); gmb_obj_release(dj.ref);
             gmb_stack_entry_t aj = gmb_task_pop(task); char alj[128]; vm_entry_str(aj, alj, (int)sizeof(alj)); gmb_obj_release(aj.ref);
@@ -1903,7 +1927,9 @@ static int gmb_sys_GMB_SYS_DBF_JOIN_WITH(gmb_vm_t* vm, gmb_task_t* task, int cod
             int64_t secj = 0;
             for (i = 0; i < vm->vm_dbf_alias_count && secj == 0; i++)
                 if (strcasecmp(vm->vm_dbf_alias[i], alj) == 0) secj = vm->vm_dbf_alias_handle[i];
-            rc = (srcj > 0 && secj > 0) ? gmb_db_dbf_join_with(srcj, secj, destj, condj) : GMB_DB_ERR;
+            rc = (srcj > 0 && secj > 0)
+                 ? gmb_db_dbf_join_with_fields(srcj, secj, destj, condj, jfields[0] ? jfields : NULL)
+                 : GMB_DB_ERR;
         }
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;

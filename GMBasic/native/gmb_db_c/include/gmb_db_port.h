@@ -1201,7 +1201,7 @@ int DbfEngine_ValidateIntegrity(DbfEngine* self);
 int DbfEngine_Update(DbfEngine* self, const char* fieldsCsv, const char* exprsCsv);
 int DbfEngine_UpdateOn(DbfEngine* dest, DbfEngine* src, const char* srcAlias, const char* keyField, const char* fieldsCsv, const char* exprsCsv);
 int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, const char* condition,
-                   const char* aliasA, const char* aliasB);
+                   const char* aliasA, const char* aliasB, const char* fieldsCsv);
 int DbfEngine_SetDurability(DbfEngine* self, DbfDurabilityMode mode);
 
 /* C#: modules/Database/Rdd/DbfDriver — adapter su DbfEngine.

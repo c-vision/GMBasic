@@ -1428,7 +1428,12 @@ public sealed partial class IlProgramCompiler
                       ? jl.ExpressionBody : djw.Condition.Condition;
                   _il.Emit(OpCodes.Ldstr, ExprPlain.FromQualified(jCond));
                   _il.Emit(OpCodes.Ldnull);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfJoin), typeof(string), typeof(string), typeof(object), typeof(string)));
+                  /* FIELDS: proiezione dell'output (lista "A.ID,B.NOME"); null = tutti. */
+                  if (djw.Fields is { } jfields && jfields.FieldExpressions.Length > 0)
+                      _il.Emit(OpCodes.Ldstr, string.Join(",", jfields.FieldExpressions.Select(ExprPlain.FromQualified)));
+                  else
+                      _il.Emit(OpCodes.Ldnull);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfJoin), typeof(string), typeof(string), typeof(object), typeof(string), typeof(string)));
                   break;
               }
               case DbfSortStmt dsrt:

@@ -356,7 +356,8 @@ public class DbfDriver : BaseDriver
     /// JOIN WITH: il motore C crea il file con l'unione dei campi (collisione → suffisso "2")
     /// e appende le coppie che passano la condizione (testo, con alias qualificati).
     /// </summary>
-    public static void NestedLoopJoin(DbfDriver src, DbfDriver sec, string destPath, string? condition)
+    public static void NestedLoopJoin(DbfDriver src, DbfDriver sec, string destPath, string? condition,
+                                      string? fields = null)
     {
         ArgumentNullException.ThrowIfNull(src);
         ArgumentNullException.ThrowIfNull(sec);
@@ -368,7 +369,7 @@ public class DbfDriver : BaseDriver
             Directory.CreateDirectory(destDir);
         if (File.Exists(destPath)) File.Delete(destPath);
 
-        NativeDbfEngine.Join(src._engine, sec._engine, destPath, condition);
+        NativeDbfEngine.Join(src._engine, sec._engine, destPath, condition, fields);
     }
 
     // ═══ Indici ═══

@@ -319,6 +319,9 @@ GMB_DB_API int      gmb_db_dbf_update_on(int64_t dest_h, int64_t src_h, const ch
                                           const char* keyField, const char* fieldsCsv,
                                           const char* exprsCsv);
 GMB_DB_API int      gmb_db_dbf_join_with(int64_t h1, int64_t h2, const char* destPath, const char* condition);
+/* JOIN con PROIEZIONE: `fieldsCsv` = "A.ID,B.NOME" (NULL/vuoto = tutti i campi visibili). */
+GMB_DB_API int      gmb_db_dbf_join_with_fields(int64_t h1, int64_t h2, const char* destPath,
+                                                const char* condition, const char* fieldsCsv);
 GMB_DB_API int      gmb_db_dbf_set_exclusive(int64_t h, int on);
 GMB_DB_API int      gmb_db_dbf_set_schema_strict(int64_t h, int on);
 GMB_DB_API int      gmb_db_dbf_set_relation(int64_t child, int64_t parent, const char* keyExpr);

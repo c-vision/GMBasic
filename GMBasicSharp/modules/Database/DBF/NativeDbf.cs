@@ -288,6 +288,12 @@ internal static class NativeDbf
     private static extern int CJoinWith(long h1, long h2, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                         [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition);
 
+    /* JOIN con PROIEZIONE (`FIELDS`): lista "A.ID,B.NOME" (null = tutti i campi). */
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_join_with_fields", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CJoinWithFields(long h1, long h2, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition,
+                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string? fields);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_export", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CExport(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int fmt);
 
@@ -546,7 +552,8 @@ internal static class NativeDbf
     internal static int SortToMulti(long h, string dest, string fieldsCsv, string descCsv) => CSortToMulti(h, dest, fieldsCsv, descCsv);
     internal static int TotalOnCond(long h, string dest, string keyField, string sumFields, string? cond) => CTotalOnCond(h, dest, keyField, sumFields, cond);
     internal static int AppendFromCond(long h, string source, string? cond) => CAppendFromCond(h, source, cond);
-    internal static int JoinWith(long h1, long h2, string dest, string? cond) => CJoinWith(h1, h2, dest, cond);
+    internal static int JoinWith(long h1, long h2, string dest, string? cond, string? fields = null)
+        => string.IsNullOrEmpty(fields) ? CJoinWith(h1, h2, dest, cond) : CJoinWithFields(h1, h2, dest, cond, fields);
     internal static int Export(long h, string path, int fmt) => CExport(h, path, fmt);
     internal static int Import(long h, string path, int fmt) => CImport(h, path, fmt);
     internal static int BeginTransaction(long h) => CBeginTransaction(h);

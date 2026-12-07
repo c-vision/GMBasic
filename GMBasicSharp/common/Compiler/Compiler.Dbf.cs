@@ -640,11 +640,9 @@ public sealed partial class Compiler
             EmitConstant((double)stmt.Fields.FieldExpressions.Length);
             foreach (var fieldExpr in stmt.Fields.FieldExpressions)
             {
-                // Le espressioni dei campi devono essere compilate come blocchi di codice
-                // per gestire i FieldAccessExpr a runtime.
-                var fieldCodeRef = CompileExpressionToCodeBlock(fieldExpr);
-                EmitBytes((byte)OpCode.OP_PUSH_CODE_REF);
-                EmitShort(fieldCodeRef);
+                /* NOME qualificato del campo (testo), non un code-block: il JOIN C compone
+                 * la proiezione dallo schema e ha bisogno del NOME ("A.ID"/"B.NOME"). */
+                EmitConstant(ExprPlain.FromQualified(fieldExpr));
             }
         }
         else

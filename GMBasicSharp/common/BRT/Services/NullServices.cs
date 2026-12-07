@@ -171,7 +171,7 @@ public class NullDatabaseService : IDatabaseService
     public void DbfAppendFrom(long handle, string sourcePath, string? condition) { }
     public void DbfCopyStructure(long handle, string destPath) { }
     public void DbfSetRelation(long handle, long parentHandle, string keyExpression) { }
-    public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition) { }
+    public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition, string? fields = null) { }
     public void DbfUpdate(long handle, string keyField, string[] fieldNames, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, object?>[] valueEvaluators) { }
     public void DbfUpdateOn(long destHandle, long srcHandle, string srcAlias, string keyField, string[] fieldNames,
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>,

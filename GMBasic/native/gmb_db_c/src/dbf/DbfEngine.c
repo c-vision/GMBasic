@@ -6441,17 +6441,18 @@ static uint8_t eng_join_version(const DbfField* merged, int nMerged,
 }
 
 int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, const char* condition,
-                   const char* aliasA, const char* aliasB)
+                   const char* aliasA, const char* aliasB, const char* fieldsCsv)
 {
-    int nA = 0, nB = 0, nM = 0, i, j, payloadLen;
+    int nA = 0, nB = 0, nM = 0, nVis = 0, i, payloadLen;
     const DbfField* fa = self ? DbfFile_get_Fields(self->dbfFile, &nA) : NULL;
     const DbfField* fb = other ? DbfFile_get_Fields(other->dbfFile, &nB) : NULL;
     /* Limite DBF: 255 campi per tabella. Un JOIN unisce i campi VISIBILI di due tabelle
      * (piu' l'eventuale _NullFlags): il tetto precedente di 64 rifiutava join legittimi
      * (due tabelle da 40 campi). Oltre 255 la tabella di output non sarebbe valida. */
     DbfField merged[256];
-    int aIdx[256], bIdx[256];
-    int naV = 0, nbV = 0;
+    /* Provenienza di ogni campo di OUTPUT: lato (0=A, 1=B) e indice nel file sorgente.
+     * Con JOIN ... FIELDS la proiezione e' quella lista (ordine compreso). */
+    int srcSide[256], srcIdx[256];
     char usedNames[256][12];
     int usedCount = 0;
     DbfEngine* dest;
@@ -6466,38 +6467,103 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
     snprintf(ctx.aliasA, sizeof(ctx.aliasA), "%s", aliasA ? aliasA : "");
     snprintf(ctx.aliasB, sizeof(ctx.aliasB), "%s", aliasB ? aliasB : "");
     /* Schema di output: campi VISIBILI (senza _NullFlags); autoincrement rimosso. */
-    for (i = 0; i < nA; i++) {
-        char nm[12];
-        DbfField mf;
-        if (eng_is_system_field(&fa[i])) continue;
-        if (naV >= 255) return GMB_DB_ARG;
-        aIdx[naV++] = i;
-        dbf_join_unique_name(fa[i].Name, nm, 12, usedNames, &usedCount);
-        mf = fa[i];
-        snprintf(mf.Name, sizeof(mf.Name), "%s", nm);
-        mf.Flags = (uint8_t)(mf.Flags & ~DBF_FIELD_FLAG_AUTOINC);
-        mf.AutoIncrementNext = 0;
-        mf.AutoIncrementStep = 0;
-        merged[nM++] = mf;
-    }
-    for (j = 0; j < nB; j++) {
-        char nm[12];
-        DbfField mf;
-        if (eng_is_system_field(&fb[j])) continue;
-        if (nbV >= 255) return GMB_DB_ARG;
-        bIdx[nbV++] = j;
-        dbf_join_unique_name(fb[j].Name, nm, 12, usedNames, &usedCount);
-        mf = fb[j];
-        snprintf(mf.Name, sizeof(mf.Name), "%s", nm);
-        mf.Flags = (uint8_t)(mf.Flags & ~DBF_FIELD_FLAG_AUTOINC);
-        mf.AutoIncrementNext = 0;
-        mf.AutoIncrementStep = 0;
-        merged[nM++] = mf;
+    if (fieldsCsv && *fieldsCsv) {
+        /* JOIN WITH ... FIELDS <lista>: solo i campi elencati, nell'ordine dato. Ogni voce
+         * puo' essere qualificata (A.ID / B.NAME) o nuda (prima A, poi B — come la
+         * condizione); un campo inesistente e' un errore esplicito, mai un join mutilato. */
+        const char* p = fieldsCsv;
+        while (*p && nM < 255) {
+            char tok[128];
+            int tl = 0, side = -1, idx = -1;
+            const char* fname;
+            char* dot;
+            while (*p == ' ' || *p == '\t') p++;
+            while (*p && *p != ',' && tl < (int)sizeof(tok) - 1) tok[tl++] = *p++;
+            tok[tl] = 0;
+            while (tl > 0 && (tok[tl - 1] == ' ' || tok[tl - 1] == '\t')) tok[--tl] = 0;
+            if (*p == ',') p++;
+            if (!tok[0]) continue;
+            fname = tok;
+            dot = strchr(tok, '.');
+            if (dot && dot != tok) {
+                char q[64];
+                size_t ql = (size_t)(dot - tok);
+                if (ql >= sizeof(q)) return GMB_DB_ARG;
+                memcpy(q, tok, ql);
+                q[ql] = 0;
+                if (aliasA && *aliasA && gmb_strcasecmp(q, aliasA) == 0) side = 0;
+                else if (aliasB && *aliasB && gmb_strcasecmp(q, aliasB) == 0) side = 1;
+                else return GMB_DB_ARG;   /* alias sconosciuto */
+                fname = dot + 1;
+            }
+            if (side == 0) idx = eng_find_field(fa, nA, fname);
+            else if (side == 1) idx = eng_find_field(fb, nB, fname);
+            else {
+                idx = eng_find_field(fa, nA, fname);
+                if (idx >= 0) side = 0;
+                else {
+                    idx = eng_find_field(fb, nB, fname);
+                    if (idx >= 0) side = 1;
+                }
+            }
+            if (idx < 0) return GMB_DB_ARG;
+            if (eng_is_system_field(side == 0 ? &fa[idx] : &fb[idx])) return GMB_DB_ARG;
+            {
+                const DbfField* sf = (side == 0) ? &fa[idx] : &fb[idx];
+                char nm[12];
+                DbfField mf = *sf;
+                dbf_join_unique_name(sf->Name, nm, 12, usedNames, &usedCount);
+                snprintf(mf.Name, sizeof(mf.Name), "%s", nm);
+                mf.Flags = (uint8_t)(mf.Flags & ~DBF_FIELD_FLAG_AUTOINC);
+                mf.AutoIncrementNext = 0;
+                mf.AutoIncrementStep = 0;
+                merged[nM] = mf;
+                srcSide[nM] = side;
+                srcIdx[nM] = idx;
+                nM++;
+            }
+        }
+        if (nM == 0) return GMB_DB_ARG;
+        nVis = nM;
+    } else {
+        for (i = 0; i < nA; i++) {
+            char nm[12];
+            DbfField mf;
+            if (eng_is_system_field(&fa[i])) continue;
+            if (nM >= 255) return GMB_DB_ARG;
+            dbf_join_unique_name(fa[i].Name, nm, 12, usedNames, &usedCount);
+            mf = fa[i];
+            snprintf(mf.Name, sizeof(mf.Name), "%s", nm);
+            mf.Flags = (uint8_t)(mf.Flags & ~DBF_FIELD_FLAG_AUTOINC);
+            mf.AutoIncrementNext = 0;
+            mf.AutoIncrementStep = 0;
+            merged[nM] = mf;
+            srcSide[nM] = 0;
+            srcIdx[nM] = i;
+            nM++;
+        }
+        for (i = 0; i < nB; i++) {
+            char nm[12];
+            DbfField mf;
+            if (eng_is_system_field(&fb[i])) continue;
+            if (nM >= 255) return GMB_DB_ARG;
+            dbf_join_unique_name(fb[i].Name, nm, 12, usedNames, &usedCount);
+            mf = fb[i];
+            snprintf(mf.Name, sizeof(mf.Name), "%s", nm);
+            mf.Flags = (uint8_t)(mf.Flags & ~DBF_FIELD_FLAG_AUTOINC);
+            mf.AutoIncrementNext = 0;
+            mf.AutoIncrementStep = 0;
+            merged[nM] = mf;
+            srcSide[nM] = 1;
+            srcIdx[nM] = i;
+            nM++;
+        }
+        nVis = nM;
     }
     /* _NullFlags di destinazione se ci sono bit varlength (V/Q) o NULL. */
     {
         int bits = 0;
-        for (i = 0; i < nM; i++) {
+        for (i = 0; i < nVis; i++) {
             if (merged[i].Type == 'V' || merged[i].Type == 'Q') bits++;
             if (merged[i].Flags & DBF_FIELD_FLAG_NULLABLE) bits++;
         }
@@ -6548,20 +6614,14 @@ int DbfEngine_Join(DbfEngine* self, DbfEngine* other, const char* destPath, cons
                 }
             }
             memset(payload, 0, (size_t)payloadLen);
-            for (i = 0; i < naV; i++) {
-                char* txt;
+            for (i = 0; i < nVis; i++) {
+                DbfEngine* src = srcSide[i] ? other : self;
+                int fi = srcIdx[i];
                 int isNull = 0;
-                DbfEngine_FieldIsNull(self, aIdx[i], &isNull);
-                txt = DbfEngine_GetFieldTextAlloc(self, aIdx[i]);
+                char* txt;
+                DbfEngine_FieldIsNull(src, fi, &isNull);
+                txt = DbfEngine_GetFieldTextAlloc(src, fi);
                 DbfEngine_WriteFieldValue(dest, payload, payloadLen, i, txt ? txt : "", isNull);
-                free(txt);
-            }
-            for (j = 0; j < nbV; j++) {
-                char* txt;
-                int isNull = 0;
-                DbfEngine_FieldIsNull(other, bIdx[j], &isNull);
-                txt = DbfEngine_GetFieldTextAlloc(other, bIdx[j]);
-                DbfEngine_WriteFieldValue(dest, payload, payloadLen, naV + j, txt ? txt : "", isNull);
                 free(txt);
             }
             if (DbfEngine_AppendRecord(dest, payload, payloadLen) != GMB_DB_OK) {

@@ -310,13 +310,14 @@ public sealed class NativeDbfEngine : IDisposable
     public void Import(string path, int fmt) { EnsureOpen(); Check(NativeDbf.Import(_h, path, fmt), "IMPORT"); }
 
     /// <summary>JOIN WITH: la condizione qualificata (Alias.Campo) è testo, come su VM/C e C99.</summary>
-    public static void Join(NativeDbfEngine src, NativeDbfEngine other, string destPath, string? condition)
+    public static void Join(NativeDbfEngine src, NativeDbfEngine other, string destPath, string? condition,
+                            string? fields = null)
     {
         ArgumentNullException.ThrowIfNull(src);
         ArgumentNullException.ThrowIfNull(other);
         src.EnsureOpen();
         other.EnsureOpen();
-        Check(NativeDbf.JoinWith(src._h, other._h, destPath, condition), "JOIN WITH");
+        Check(NativeDbf.JoinWith(src._h, other._h, destPath, condition, fields), "JOIN WITH");
     }
 
     private void WithTemporaryFilter(string? condition, Action action)

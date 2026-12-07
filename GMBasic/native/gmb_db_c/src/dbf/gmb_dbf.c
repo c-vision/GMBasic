@@ -1626,7 +1626,8 @@ int gmb_db_dbf_report(int64_t h, const char* formFile, const char* destination, 
     return GMB_DB_OK;
 }
 
-int gmb_db_dbf_join_with(int64_t h1, int64_t h2, const char* destPath, const char* condition)
+int gmb_db_dbf_join_with_fields(int64_t h1, int64_t h2, const char* destPath, const char* condition,
+                                const char* fieldsCsv)
 {
     gmb_handle_t* a = gmb_db_get(h1, GMB_H_DBF);
     gmb_handle_t* b = gmb_db_get(h2, GMB_H_DBF);
@@ -1638,8 +1639,14 @@ int gmb_db_dbf_join_with(int64_t h1, int64_t h2, const char* destPath, const cha
     {
         char res[1024];
         gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
-        return DbfEngine_Join(a->u.dbf.engine, b->u.dbf.engine, res, condition, alA, alB);
+        return DbfEngine_Join(a->u.dbf.engine, b->u.dbf.engine, res, condition, alA, alB, fieldsCsv);
     }
+}
+
+/* JOIN senza proiezione (tutti i campi visibili): wrapper storico. */
+int gmb_db_dbf_join_with(int64_t h1, int64_t h2, const char* destPath, const char* condition)
+{
+    return gmb_db_dbf_join_with_fields(h1, h2, destPath, condition, NULL);
 }
 
 int gmb_db_dbf_update(int64_t h, const char* fieldsCsv, const char* exprsCsv)

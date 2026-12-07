@@ -4339,12 +4339,14 @@ public static partial class IlRuntime
         if (hc < 0) return;
         try { Current.Database.DbfSetRelation(hc, h, keyExpression); } catch { }
     }
-    public static void DbfJoin(string secondaryAlias, string destPath, object? condition, string? alias = null)
+    public static void DbfJoin(string secondaryAlias, string destPath, object? condition, string? alias = null,
+                               string? fields = null)
     {
         var h = DbfHandleFor(alias); var hs = DbfHandleFor(secondaryAlias);
         if (h < 0 || hs < 0) return;
         // Condizione TESTUALE (con alias qualificati): la valuta il motore C, come su VM/C/C99.
-        try { Current.Database.DbfJoin(h, hs, ResolveDbPath(destPath), condition?.ToString()); } catch { }
+        // `fields` = proiezione FIELDS ("A.ID,B.NOME"); null/vuoto = tutti i campi visibili.
+        try { Current.Database.DbfJoin(h, hs, ResolveDbPath(destPath), condition?.ToString(), fields); } catch { }
     }
     public static void DbfUpdate(string keyField, string[] fieldNames, string[] valueExprs, string? srcAlias = null)
     {
