@@ -570,7 +570,11 @@ add_library(gmb_runtime_core_shared SHARED
     $<TARGET_OBJECTS:gmb_runtime_core_obj>
     $<TARGET_OBJECTS:gmb_runtime_ui_obj>
     $<TARGET_OBJECTS:gmb_runtime_sql_obj>)
-target_link_libraries(gmb_runtime_core_shared PRIVATE gmb_runtime_deps)
+# PUBLIC: la dylib deve esporre agli consumer le stesse proprieta' dell'archivio
+# statico `gmb_runtime` (include dir di src/, GMB_GFX_SDL_PRESENT, ...). Con PRIVATE i
+# consumer che passano alla dylib perdevano `GMB_GFX_SDL_PRESENT` (gmb_vm_host.c:
+# unistd/tool_registry non inclusi → errori di compilazione).
+target_link_libraries(gmb_runtime_core_shared PUBLIC gmb_runtime_deps)
 target_include_directories(gmb_runtime_core_shared PUBLIC include)
 set_target_properties(gmb_runtime_core_shared PROPERTIES
     OUTPUT_NAME gmb_runtime_core

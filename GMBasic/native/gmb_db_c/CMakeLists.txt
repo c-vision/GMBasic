@@ -69,7 +69,12 @@ if(NOT TARGET gmb_runtime)
 endif()
 set_property(TARGET gmb_runtime PROPERTY POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(gmb_db PUBLIC gmb_runtime)
-target_link_libraries(gmb_db_shared PUBLIC gmb_runtime)
+# La DYLIB deve condividere il runtime con il processo (host VM/C, C# via P/Invoke): linkando
+# l'archivio STATICO il dylib ne incorporava una copia, e la statica `g_hooks` del row-buffer
+# RDD esisteva due volte (hook installato dentro libgmb_db, letto dal runtime dylib →
+# `hooks=0x0`: RDD.BUFFER/OLDVAL/TABLEUPDATE su area ISAM leggevano 0 e non scrivevano).
+# La lib STATICA (C99Native) resta sul runtime statico: un solo processo, una sola copia.
+target_link_libraries(gmb_db_shared PUBLIC gmb_runtime_core_shared)
 if(NOT WIN32)
     target_compile_options(gmb_db PRIVATE -Wall -Wextra)
     target_compile_options(gmb_db_shared PRIVATE -Wall -Wextra)

@@ -75,7 +75,7 @@ target_include_directories(gmb_agent_runtime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 # linkate by-path -> nessuna dipendenza CMake. Se piu' VECCHIE dei loro sorgenti, il consumer userebbe il
 # runtime VECCHIO in silenzio. Qui si FALLISCE con errore esplicito.
 
-target_link_libraries(gmb_agent_runtime PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/build/libgmb_runtime.a)
+# (dedup 2026-12-07) NON linkare l'archivio runtime esterno (vedi gmb_vm_c/CMakeLists.txt).
 
 # Garanzia anti-stale GLOBALE (auto-rebuild + blocco): modulo condiviso.
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/GmbAiNativeLibs.cmake")

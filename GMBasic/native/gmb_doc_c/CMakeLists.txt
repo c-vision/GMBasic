@@ -19,12 +19,16 @@ set(GMB_DOC_SOURCES
 add_library(gmb_doc STATIC ${GMB_DOC_SOURCES})
 target_include_directories(gmb_doc PUBLIC include)
 target_include_directories(gmb_doc PRIVATE ../gmb_runtime_c/include)
-target_link_libraries(gmb_doc PUBLIC gmb_runtime ${CMAKE_DL_LIBS})
+# Runtime come DYLIB (una sola copia per processo): l'archivio statico qui faceva finire
+# nel gmb_vm_host una copia statica del runtime OLTRE a libgmb_runtime_core.dylib, e la
+# statica g_hooks del row-buffer RDD restava divisa (hook installato in una, letto
+# dall'altra → rdd_buffer VM/C). Vedi anche gmb_db_c/CMakeLists.txt.
+target_link_libraries(gmb_doc PUBLIC gmb_runtime_core_shared ${CMAKE_DL_LIBS})
 
 add_library(gmb_doc_shared SHARED ${GMB_DOC_SOURCES})
 target_include_directories(gmb_doc_shared PUBLIC include)
 target_include_directories(gmb_doc_shared PRIVATE ../gmb_runtime_c/include)
-target_link_libraries(gmb_doc_shared PUBLIC gmb_runtime ${CMAKE_DL_LIBS})
+target_link_libraries(gmb_doc_shared PUBLIC gmb_runtime_core_shared ${CMAKE_DL_LIBS})
 # Dopo lo split core/AI (2026-11-02) il runtime statico referenzia i servizi che vivono in
 # `gmb_agent_runtime` (gmb_brain_ask_sync, gmb_agent_ask_with_tools, ...): un dylib deve
 # risolverli a load-time, quindi si usa lo stesso idioma degli altri dylib del repo
@@ -36,7 +40,7 @@ endif()
 # Selfcheck
 add_executable(gmb_doc_selfcheck tests/gmb_doc_selfcheck.c)
 target_include_directories(gmb_doc_selfcheck PRIVATE include ../gmb_runtime_c/include)
-target_link_libraries(gmb_doc_selfcheck PRIVATE gmb_doc gmb_runtime)
+target_link_libraries(gmb_doc_selfcheck PRIVATE gmb_doc)
 
 enable_testing()
 add_test(NAME gmb_doc_selfcheck COMMAND gmb_doc_selfcheck)

@@ -312,7 +312,9 @@ target_include_directories(gmb_vm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_run
 # check solo-al-config, che non intercettava i cambi di sorgente avvenuti dopo la configurazione.
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/GmbAiNativeLibs.cmake")
 
-target_link_libraries(gmb_vm PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/build/libgmb_runtime.a)
+# (dedup 2026-12-07) NON linkare l'archivio runtime esterno: il target in-tree
+# gmb_runtime_c_build fornisce lo stesso archivio; il doppio link duplicava gmb_rdd*.o
+# e la statica g_hooks del row-buffer RDD.
 
 # Garantisce lib/dylib AI aggiornate PRIMA di ogni build di questi target.
 gmb_ai_native_depends(gmb_vm)
