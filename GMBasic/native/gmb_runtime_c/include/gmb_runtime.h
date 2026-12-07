@@ -2625,6 +2625,9 @@ int gmb_type_udt_field(const char* name, const char* field, long offset, int typ
 int gmb_type_udt_field_ex(const char* name, const char* field, long offset, int type, const char* elem);
 int gmb_type_udt_lookup(const char* udt, const char* field, long* out_offset, int* out_type);
 void gmb_type_udt_read_field(const uint8_t* base, long off, int type, char* out, size_t cap);
+/* Come read_field ma il TESTO COMPLETO in malloc (free): per le STRING lancia la lunghezza
+ * reale (read_field usa un buffer del chiamante e tronca). */
+char* gmb_type_udt_read_field_alloc(const uint8_t* base, long off, int type);
 int gmb_type_udt_first_field(const char* udt, const char** out_name, long* out_offset, int* out_type);
 int gmb_type_udt_field_at(const char* udt, int idx, char* out_name, int namecap, long* out_offset, int* out_type, char* out_elem, int elemcap);
 gmb_dict_t* gmb_type_udt_to_dict(const char* udt, const uint8_t* base);

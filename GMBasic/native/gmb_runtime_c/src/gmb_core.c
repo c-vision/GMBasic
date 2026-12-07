@@ -1189,6 +1189,29 @@ int gmb_type_udt_lookup(const char* udt, const char* field, long* out_offset, in
 void gmb_type_udt_read_field(const uint8_t* base, long off, int type, char* out, size_t cap) {
     udt_layout_read_field(base, off, type, out, cap);
 }
+char* gmb_type_udt_read_field_alloc(const uint8_t* base, long off, int type) {
+    char tmp[64];
+    size_t n;
+    char* out;
+    if (!base) { out = (char*)malloc(1); if (out) out[0] = 0; return out; }
+    if (type == 2) { /* stringa: usa la LUNGHEZZA reale, non strlen */
+        gmb_string_t* s = (gmb_string_t*)(base + off);
+        if (!s || !s->data) { out = (char*)malloc(1); if (out) out[0] = 0; return out; }
+        n = s->length;
+        if (n == 0) n = strlen(s->data);
+        out = (char*)malloc(n + 1);
+        if (!out) return NULL;
+        memcpy(out, s->data, n);
+        out[n] = 0;
+        return out;
+    }
+    udt_layout_read_field(base, off, type, tmp, sizeof(tmp));
+    n = strlen(tmp);
+    out = (char*)malloc(n + 1);
+    if (!out) return NULL;
+    memcpy(out, tmp, n + 1);
+    return out;
+}
 
 /* Primo campo del layout UDT (PK implicito): ritorna nome/offset/type. */
 int gmb_type_udt_first_field(const char* udt, const char** out_name, long* out_offset, int* out_type) {

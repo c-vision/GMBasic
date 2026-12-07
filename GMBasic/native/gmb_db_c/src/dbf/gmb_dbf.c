@@ -2125,24 +2125,27 @@ static int dbf_append_many_with_layout(int64_t h, gmb_list_t list, const char* l
         const char* udt = strstr(tn, "gmb_udt_");
         udt = udt ? udt + strlen("gmb_udt_") : tn;
         const uint8_t* base = (const uint8_t*)o->data;
-        char csv[4096]; int pos = 0; csv[0] = 0;
-        int first = 1;
-        for (int f = 0; f < nf; f++) {
+        /* Valori come LISTA (non un CSV in char[4096]): una stringa con virgola non
+         * spostava piu' i campi e una tabella larga (22 campi da 200 = 4.4 KB) non veniva
+         * troncata a 4095 byte. Le celle sono dinamiche (memo/stringhe intere). */
+        char* vals[GMB_DB_MAX_FIELDS];
+        int f;
+        for (f = 0; f < nf; f++) vals[f] = NULL;
+        for (f = 0; f < nf; f++) {
             long off = 0; int t = 0;
-            char val[1024];
             if (layout && layout[0]) {
-                if (dbf_layout_field(layout, fnames[f], &off, &t)) gmb_type_udt_read_field(base, off, t, val, sizeof(val));
-                else val[0] = 0;
+                if (dbf_layout_field(layout, fnames[f], &off, &t))
+                    vals[f] = gmb_type_udt_read_field_alloc(base, off, t);
             } else if (gmb_type_udt_lookup(udt, fnames[f], &off, &t)) {
-                gmb_type_udt_read_field(base, off, t, val, sizeof(val));
-                } else { val[0] = 0; }
-            if (!first) { if (pos < (int)sizeof(csv) - 1) csv[pos++] = ','; }
-            first = 0;
-            int w = snprintf(csv + pos, sizeof(csv) - (size_t)pos, "%s", val);
-            if (w > 0) pos += w;
-            if (pos >= (int)sizeof(csv) - 1) break;
+                vals[f] = gmb_type_udt_read_field_alloc(base, off, t);
+            }
+            if (!vals[f]) {
+                vals[f] = (char*)malloc(1);
+                if (vals[f]) vals[f][0] = 0;
+            }
         }
-        if (gmb_db_dbf_append(h, csv) == GMB_DB_OK) ok++;
+        if (gmb_db_dbf_append_values(h, (const char* const*)vals, nf) == GMB_DB_OK) ok++;
+        for (f = 0; f < nf; f++) free(vals[f]);
     }
     return ok;
 }
@@ -2150,9 +2153,11 @@ static int dbf_append_many_with_layout(int64_t h, gmb_list_t list, const char* l
 /* Variante gmb_string_t di get_filter (C99: niente buffer inline nell'emitter). */
 gmb_string_t gmb_db_dbf_get_filter_str(int64_t h)
 {
-    char buf[4096]; buf[0] = 0;
-    gmb_db_dbf_get_filter(h, buf, sizeof(buf));
-    return gmb_string_alloc(buf);
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    const char* f = NULL;
+    if (hh && hh->u.dbf.engine) f = DbfEngine_GetFilterExpression(hh->u.dbf.engine);
+    /* Nessun buffer fisso: un filtro lungo (>4095) veniva troncato nella stringa resa. */
+    return gmb_string_alloc(f ? f : "");
 }
 
 /* ALIAS()/SELECTED() usati dagli emitter C (C99Native): stanno qui e non nel
