@@ -67,10 +67,10 @@ public class DbfDriver : BaseDriver
         _engine.SortToMulti(destination, fieldsCsv, descCsv, condition);
     }
 
-    public void CopyTo(string destination, string? condition = null)
+    public void CopyTo(string destination, string? condition = null, string? fields = null)
     {
         if (_engine == null) return;
-        _engine.CopyTo(destination, condition);
+        _engine.CopyTo(destination, condition, fields);
         WriteSidecar(destination);
     }
 

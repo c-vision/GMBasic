@@ -33528,6 +33528,32 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 int lamct = lct && lct->kind == GMB_EXPR_VAR && lct->var && strncmp(lct->var, "__lambda_", 9) == 0;
                 if (lct && (lct->kind == GMB_EXPR_STR || (lct->kind == GMB_EXPR_VAR && !lamct))) ci = na - 1;
             }
+            /* FIELDS <lista>: proiezione dello schema di uscita (ordine dato). */
+            char cpf[1024], cpf_esc[2048];
+            cpf[0] = 0;
+            {
+                int fields_at = -1, fo = 0;
+                for (i = 0; i < na; i++) {
+                    const char* wf = dom_ident(a[i]);
+                    if (wf && strcasecmp(wf, "FIELDS") == 0) { fields_at = i; break; }
+                }
+                if (fields_at >= 0) {
+                    for (i = fields_at + 1; i < na; i++) {
+                        char one[128];
+                        const char* wf = dom_ident(a[i]);
+                        int l;
+                        if (wf && strcasecmp(wf, "FOR") == 0) break;
+                        one[0] = 0;
+                        if (a[i] && a[i]->kind != GMB_EXPR_VAR) dom_expr_text(a[i], one, (int)sizeof one);
+                        else if (wf) snprintf(one, sizeof one, "%s", wf);
+                        if (!one[0]) continue;
+                        l = (int)strlen(one);
+                        if (fo && fo < (int)sizeof(cpf) - 2) cpf[fo++] = ',';
+                        if (fo + l < (int)sizeof(cpf)) { memcpy(cpf + fo, one, (size_t)l); fo += l; cpf[fo] = 0; }
+                    }
+                }
+            }
+            dom_strlit_escaped(cpf_esc, (int)sizeof cpf_esc, cpf);
             if (!is_struct) {
                 gmb_expr_t* _sc = dbf_scope_arg(a, na);
                 char _ct[1024], _ce[2048];
@@ -33535,18 +33561,22 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                     dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
                     ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf(); char _pf[1024]; (void)gmb_db_dbf_get_filter(_dh, _pf, (int)sizeof _pf);\n");
                     ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, \"%s\");\n", _ce);
-                    ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_copy_to(_dh, ");
+                    ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_copy_to%s(_dh, ", cpf[0] ? "_fields" : "");
                     if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
-                    sb_put(&c->out, ".data);\n");
+                    if (cpf[0]) sb_printf(&c->out, ".data, \"%s\");\n", cpf_esc);
+                    else sb_put(&c->out, ".data);\n");
                     ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, _pf); }\n");
                     return;
                 }
             }
             ind(c);
-            sb_put(&c->out, is_struct ? "(void)gmb_db_dbf_copy_structure(gmb_db_current_dbf(), "
-                                      : "(void)gmb_db_dbf_copy_to(gmb_db_current_dbf(), ");
+            if (!is_struct && cpf[0]) sb_put(&c->out, "(void)gmb_db_dbf_copy_to_fields(gmb_db_current_dbf(), ");
+            else sb_put(&c->out, is_struct ? "(void)gmb_db_dbf_copy_structure(gmb_db_current_dbf(), "
+                                           : "(void)gmb_db_dbf_copy_to(gmb_db_current_dbf(), ");
             if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
-            sb_put(&c->out, ".data);\n"); return;
+            if (!is_struct && cpf[0]) sb_printf(&c->out, ".data, \"%s\");\n", cpf_esc);
+            else sb_put(&c->out, ".data);\n");
+            return;
         }
     case GMB_TOK_Reindex:
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_reindex(gmb_db_current_dbf());\n"); return;

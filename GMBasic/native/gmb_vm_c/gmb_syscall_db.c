@@ -2075,6 +2075,35 @@ static int gmb_sys_GMB_SYS_DBF_CLOSE_DATABASES(gmb_vm_t* vm, gmb_task_t* task, i
     return -1; /* non gestito */
 }
 
+    /* DBF COPY TO <dest> [FOR cond] [FIELDS lista]: handler dedicato (4 argomenti, due
+ * stringhe oltre al dest): il dispatcher generico trasporta un solo sarg e perderebbe
+ * la proiezione. Il FOR e' un filtro temporaneo sul sorgente (come C99). */
+static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    char destb[1024] = "", condb[1024] = "", fieldsb[1024] = "";
+    int rc;
+    int64_t dh;
+    (void)vm; (void)code;
+    if (argc >= 4) {
+        gmb_stack_entry_t a0 = gmb_task_pop(task);
+        if (a0.type == 2 && a0.ref) vm_entry_str(a0, fieldsb, (int)sizeof(fieldsb));
+        gmb_obj_release(a0.ref);
+    }
+    if (argc >= 3) {
+        gmb_stack_entry_t a1 = gmb_task_pop(task);
+        if (a1.type == 2 && a1.ref) vm_entry_str(a1, condb, (int)sizeof(condb));
+        gmb_obj_release(a1.ref);
+        { gmb_stack_entry_t a2 = gmb_task_pop(task); gmb_obj_release(a2.ref); }
+    }
+    { gmb_stack_entry_t a3 = gmb_task_pop(task); vm_entry_str(a3, destb, (int)sizeof(destb)); gmb_obj_release(a3.ref); }
+    dh = gmb_db_current_dbf();
+    if (condb[0]) gmb_db_dbf_set_filter(dh, condb);
+    rc = gmb_db_dbf_copy_to_fields(dh, destb, fieldsb[0] ? fieldsb : NULL);
+    if (condb[0]) gmb_db_dbf_set_filter(dh, "");
+    push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+    return 0;
+}
+
 static int gmb_sys_GMB_SYS_DBF_APPEND_FROM(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 int rc;
@@ -2102,7 +2131,7 @@ int rc;
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
-    /* ---- DBF: COPY STRUCTURE (dest) ---- */
+/* ---- DBF: COPY STRUCTURE (dest) ---- */
     return -1; /* non gestito */
 }
 
@@ -3116,6 +3145,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_DBF_APPENDMANY, gmb_sys_GMB_SYS_DBF_APPENDMANY },
     { GMB_SYS_DBF_CLOSE_DATABASES, gmb_sys_GMB_SYS_DBF_CLOSE_DATABASES },
     { GMB_SYS_DBF_APPEND_FROM, gmb_sys_GMB_SYS_DBF_APPEND_FROM },
+    { GMB_SYS_DBF_COPY_TO, gmb_sys_GMB_SYS_DBF_COPY_TO },
     { GMB_SYS_DBF_COPY_STRUCTURE, gmb_sys_GMB_SYS_DBF_COPY_STRUCTURE },
     { GMB_SYS_DBF_INDEX_ON, gmb_sys_GMB_SYS_DBF_INDEX_ON },
     { GMB_SYS_ISAM_INTEGRITY, gmb_sys_GMB_SYS_ISAM_INTEGRITY },

@@ -965,10 +965,10 @@ public sealed partial class DatabaseService
         var engine = DbfDriverFor(handle)?.Engine; if (engine is null) return;
         try { engine.TotalOn(destPath, keyField, string.Join(",", sumFields), condition); } catch { }
     }
-    public void DbfCopyTo(long handle, string destPath, string? condition)
+    public void DbfCopyTo(long handle, string destPath, string? condition, string? fields = null)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.CopyTo(destPath, condition); } catch { }
+        try { drv.CopyTo(destPath, condition, fields); } catch { }
     }
     public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null)
     {

@@ -2245,6 +2245,8 @@ public static partial class Linker
                 return new DbfCopyToStmt(
                     ResolveExpression(s.FileName, program, false),
                     (DbfForClause?)ResolveDbfScope(s.Scope, program, true),
+                    s.Fields is null ? null
+                        : new DbfFieldsClause([.. s.Fields.FieldExpressions.Select(f => ResolveExpression(f, program, true))]),
                     s.Token
                 ) { ScopeId = s.ScopeId };
 

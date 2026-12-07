@@ -1151,6 +1151,9 @@ void DbfEngine_BeginGroupCommit(DbfEngine* self);
 void DbfEngine_EndGroupCommit(DbfEngine* self);
 void DbfEngine_FlushDurability(DbfEngine* self);
 int DbfEngine_CopyTo(DbfEngine* self, const char* destinationFilePath);
+/* COPY TO con PROIEZIONE: la tabella di uscita ha solo i campi elencati ("A,B", ordine
+ * dato), copiati per nome; NULL/vuoto = tutti i campi (comportamento storico). */
+int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv);
 int DbfEngine_SortTo(DbfEngine* self, const char* destinationFilePath, const char* fieldName, int descending);
 int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv, const char* descCsv);
 int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath);

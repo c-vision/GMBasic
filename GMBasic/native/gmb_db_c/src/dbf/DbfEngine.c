@@ -5123,6 +5123,101 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
     return GMB_DB_OK;
 }
 
+int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv)
+{
+    DbfEngine* dest;
+    const DbfField* sf;
+    int nsf = 0, i, n = 0, payloadLen;
+    DbfField merged[256];
+    int src[256];
+    uint8_t* payload;
+    int origRec, origEof, origBof;
+    const DbfHeader* hdr;
+    if (!self || !destinationFilePath) return GMB_DB_ARG;
+    if (!fieldsCsv || !*fieldsCsv) return eng_copy_visible_to(self, destinationFilePath, NULL, 0);
+    sf = DbfFile_get_Fields(self->dbfFile, &nsf);
+    if (!sf || nsf <= 0) return GMB_DB_ARG;
+    {
+        const char* p = fieldsCsv;
+        while (*p && n < 255) {
+            char tok[128];
+            int tl = 0, idx;
+            char* dot;
+            while (*p == ' ' || *p == '\t') p++;
+            while (*p && *p != ',' && tl < (int)sizeof(tok) - 1) tok[tl++] = *p++;
+            tok[tl] = 0;
+            while (tl > 0 && (tok[tl - 1] == ' ' || tok[tl - 1] == '\t')) tok[--tl] = 0;
+            if (*p == ',') p++;
+            if (!tok[0]) continue;
+            dot = strrchr(tok, '.');
+            idx = eng_find_field(sf, nsf, dot ? dot + 1 : tok);
+            if (idx < 0 || eng_is_system_field(&sf[idx])) return GMB_DB_ARG;
+            merged[n] = sf[idx];
+            src[n] = idx;
+            n++;
+        }
+    }
+    if (n == 0) return GMB_DB_ARG;
+    hdr = DbfFile_get_Header(self->dbfFile);
+    unlink(destinationFilePath);
+    if (DbfFile_CreateNewEx(destinationFilePath, "windows-1252",
+                            hdr ? hdr->VersionByte : 0x30, merged, n) != GMB_DB_OK)
+        return GMB_DB_ERR;
+    /* Conserva il Language Driver (byte 29) della sorgente: la copia resta leggibile con
+     * la stessa codepage (CreateNewEx lo deriva dall'encoding passato). */
+    {
+        FILE* in = fopen(DbfFile_get_FilePath(self->dbfFile), "rb");
+        if (in) {
+            uint8_t ld = 0;
+            if (fseek(in, 29, SEEK_SET) == 0 && fread(&ld, 1, 1, in) == 1) {
+                FILE* out = fopen(destinationFilePath, "r+b");
+                if (out) { fseek(out, 29, SEEK_SET); fwrite(&ld, 1, 1, out); fclose(out); }
+            }
+            fclose(in);
+        }
+    }
+    dest = DbfEngine_New(destinationFilePath, NULL, 0, 1, LockingStrategy_IntraProcess);
+    if (!dest) { unlink(destinationFilePath); return GMB_DB_ERR; }
+    payloadLen = (int)DbfFile_get_Header(dest->dbfFile)->RecordLength - 1;
+    payload = (uint8_t*)malloc((size_t)(payloadLen > 0 ? payloadLen : 1));
+    if (!payload) { DbfEngine_Dispose(dest); unlink(destinationFilePath); return GMB_DB_ERR; }
+    origRec = self->currentRecordNumber;
+    origEof = self->eof;
+    origBof = self->bof;
+    DbfEngine_GoTopInternal(self);
+    while (DbfEngine_IsCurrentRecordValid(self)) {
+        if (DbfEngine_EvaluateFilter(self) && !DbfEngine_IsCurrentRecordDeleted(self)) {
+            int rc;
+            memset(payload, 0, (size_t)payloadLen);
+            for (i = 0; i < n; i++) {
+                int isNull = 0;
+                char* txt;
+                DbfEngine_FieldIsNull(self, src[i], &isNull);
+                txt = DbfEngine_GetFieldTextAlloc(self, src[i]);
+                DbfEngine_WriteFieldValue(dest, payload, payloadLen, i, txt ? txt : "", isNull);
+                free(txt);
+            }
+            rc = eng_append_record_internal(dest, payload, payloadLen, 0);
+            if (rc != GMB_DB_OK) {
+                free(payload);
+                DbfEngine_Dispose(dest);
+                unlink(destinationFilePath);
+                self->currentRecordNumber = origRec;
+                self->eof = origEof;
+                self->bof = origBof;
+                return GMB_DB_ERR;
+            }
+        }
+        DbfEngine_SkipInternal(self, 1);
+    }
+    free(payload);
+    DbfEngine_Dispose(dest);
+    self->currentRecordNumber = origRec;
+    self->eof = origEof;
+    self->bof = origBof;
+    return GMB_DB_OK;
+}
+
 int DbfEngine_CopyTo(DbfEngine* self, const char* destinationFilePath)
 {
     return eng_copy_visible_to(self, destinationFilePath, NULL, 0);

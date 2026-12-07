@@ -167,7 +167,7 @@ public class NullDatabaseService : IDatabaseService
     public void DbfDropView(string viewName) { }
     public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition) { }
     public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition) { }
-    public void DbfCopyTo(long handle, string destPath, string? condition) { }
+    public void DbfCopyTo(long handle, string destPath, string? condition, string? fields = null) { }
     public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null) { }
     public void DbfCopyStructure(long handle, string destPath) { }
     public void DbfSetRelation(long handle, long parentHandle, string keyExpression) { }

@@ -266,6 +266,11 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_to", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CCopyTo(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath);
 
+    /* COPY TO con PROIEZIONE FIELDS (lista "A,B"): NULL/vuoto = tutti i campi. */
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_to_fields", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CCopyToFields(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string? fields);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_structure", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CCopyStructure(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string newFilePath);
 
@@ -553,7 +558,8 @@ internal static class NativeDbf
     internal static int SetOrderByName(long h, string name) => CSetOrderByName(h, name);
     internal static int Seek(long h, string key) => CSeek(h, key);
     internal static int SetFilter(long h, string? expr) => CSetFilter(h, expr);
-    internal static int CopyTo(long h, string dest) => CCopyTo(h, dest);
+    internal static int CopyTo(long h, string dest, string? fields = null)
+        => string.IsNullOrEmpty(fields) ? CCopyTo(h, dest) : CCopyToFields(h, dest, fields);
     internal static int CopyStructure(long h, string dest) => CCopyStructure(h, dest);
     internal static int SortToMulti(long h, string dest, string fieldsCsv, string descCsv) => CSortToMulti(h, dest, fieldsCsv, descCsv);
     internal static int TotalOnCond(long h, string dest, string keyField, string sumFields, string? cond) => CTotalOnCond(h, dest, keyField, sumFields, cond);

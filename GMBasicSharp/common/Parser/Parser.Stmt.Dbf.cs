@@ -1568,6 +1568,11 @@ public sealed partial class Parser
 
         // Sintassi legacy: COPY TO file [FOR cond]
         fileName = parser.ParseExpression();
+        /* COPY TO <file> [FIELDS <lista>] [FOR cond]: la lista proietta lo schema di uscita
+         * (solo i campi elencati, nell'ordine dato). */
+        DbfFieldsClause? copyFields = null;
+        if (parser.Match(TokenKind.Fields))
+            copyFields = new DbfFieldsClause(parser.ParseExpressionList(TokenKind.For));
         var scopeClause = ParseScopeClause(parser);
         if (scopeClause is DbfForClause forClause)
         {
@@ -1578,7 +1583,7 @@ public sealed partial class Parser
             throw CreateError(parser.Previous(), "Only the FOR clause is valid for the COPY TO command.");
         }
 
-        return new DbfCopyToStmt(fileName, scope, commandToken);
+        return new DbfCopyToStmt(fileName, scope, copyFields, commandToken);
     }
 
     /// <summary>
