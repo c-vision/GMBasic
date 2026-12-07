@@ -178,9 +178,14 @@ EOF
 # `llm.status` è il marcatore del closure LLM (MODEL COMPILER): senza, un runtime già
 # archiviato da un'esecuzione precedente nasconderebbe l'aggiunta (o l'assenza) degli oggetti
 # LLM e il link userebbe uno stato vecchio.
+# `.src.status` è l'impronta del CONTENUTO del kernel (sorgenti+header del runtime e i
+# sorgenti extra): senza, un edit a `gmb_runtime_c/src` non veniva visto (lo stato
+# `.ui.status`/`.tp.status` combaciava e `runtime-lib` non era nemmeno invocato → si
+# riusava l'archivio VECCHIO: misurato con `gmb_audio_mix.c`). Il confronto costa ~0,07 s.
 if [ ! -f "$WD/rt/libgmb_runtime_wasm.a" ] || [ ! -f "$WD/rt/llm.status" ] \
    || [ "$(cat "$WD/rt/obj/.tp.status" 2>/dev/null)" != "$TP_NOW" ] \
-   || [ "$(cat "$WD/rt/obj/.ui.status" 2>/dev/null)" != "$UI_MODE" ]; then
+   || [ "$(cat "$WD/rt/obj/.ui.status" 2>/dev/null)" != "$UI_MODE" ] \
+   || [ "$(cat "$WD/rt/obj/.src.status" 2>/dev/null)" != "$(bash tools/sh/wasm_probe.sh src-stamp 2>/dev/null)" ]; then
   bash tools/sh/wasm_probe.sh runtime-lib "$WD/rt" --ui "$UI_MODE" > "$WD/rt.log" 2>&1
 fi
 [ -f "$WD/rt/libgmb_runtime_wasm.a" ] || { echo "runtime wasm non compilato (vedi $WD/rt.log)" >&2; exit 3; }

@@ -212,6 +212,25 @@ WASM_EXTRA_SRC=("$G/native/gmb_chart/src/gmb_chart_core.c" "$G/native/gmb_chart/
 for _gm_src in "$ROOT/shared/libs/graphics/src/gm_"*.c; do WASM_EXTRA_SRC+=("$_gm_src"); done
 unset _gm_src
 
+# IMPRONTA DEL CONTENUTO del kernel wasm (sorgenti+header del runtime e sorgenti extra).
+# PERCHE' ESISTE. Gli oggetti si riusavano per sola esistenza (la staleness per mtime copriva
+# i `.c`, non gli header) e il chiamante (`wasm_test_boot.sh`) saltava del tutto `runtime-lib`
+# quando `.ui.status`/`.tp.status` combaciavano: correggere `gmb_runtime_c/src` e rilanciare
+# riusava l'archivio VECCHIO (misurato con `gmb_audio_mix.c`, il WAV restava muto). Qui si
+# calcola un'impronta del CONTENUTO (non dell'mtime: un file ripristinato con mtime vecchia non
+# deve ingannare) su TUTTI i `.c`/`.h` del runtime + i sorgenti extra fuori da `src/`. La stampa
+# finisce in `.src.status` accanto all'archivio: il chiamante richiama `runtime-lib` quando e'
+# diversa, e `runtime-lib` scarta gli oggetti (un header toccato rende stantio ogni oggetto).
+# 0,07 s su ~580 file: si paga una volta per esecuzione, non per oggetto.
+wasm_src_stamp() {
+  (
+    cd "$ROOT" || exit 1
+    { find "$R/src" "$R/include" -type f \( -name '*.c' -o -name '*.h' \) -print
+      printf '%s\n' ${WASM_EXTRA_SRC[@]+"${WASM_EXTRA_SRC[@]}"}
+    } | LC_ALL=C sort | xargs shasum -a 1 2>/dev/null | shasum | cut -c1-16
+  )
+}
+
 # --- closure LLM (MODEL COMPILER) per wasm ---------------------------------
 # PERCHÉ SERVE. `LLM MODEL CONVERT` è un builtin INLINE: il C emesso chiama
 # `llmmodelio_model_convert` direttamente, quindi il profilo `core` deve contenerne il
@@ -320,6 +339,18 @@ cmd_runtime_lib() {
   esac
   inc_flags
   mkdir -p "$out/obj"
+
+  # Impronta del CONTENUTO del kernel: se cambia rispetto a quella con cui l'archivio e' stato
+  # costruito, OGNI oggetto e' stantio (un header toccato invalida anche i `.c` non modificati,
+  # che il riuso per sola esistenza/mtime non copre). Si cancella tutto e si ricompila da zero.
+  # Stessa impronta anche alla prima esecuzione dopo l'introduzione (`.src.status` assente):
+  # non ci si fida di oggetti eventualmente rimasti da una versione precedente.
+  local src_stamp; src_stamp="$(wasm_src_stamp)"
+  if [ ! -f "$out/obj/.src.status" ] || [ "$(cat "$out/obj/.src.status")" != "$src_stamp" ]; then
+    rm -f "$out"/obj/*.o
+    echo "kernel wasm: sorgenti/header cambiati (o primo giro), oggetti ricompilati da zero"
+  fi
+
   local EXTRA="$WASM_EXTRA" UI_FLAGS=() UI_FILES=""
   if [ "$ui" = canvas ]; then
     EXTRA="$EXTRA gmb_ui_wasm_canvas.c"; UI_FLAGS=(-DGMB_UI_WASM_CANVAS)
@@ -419,6 +450,9 @@ cmd_runtime_lib() {
   echo "compilati: $n   falliti: $fail"
   "$ZIG" ar rcs "$out/libgmb_runtime_wasm.a" "$out"/obj/*.o && ls -l "$out/libgmb_runtime_wasm.a"
   [ "$fail" -eq 0 ] && printf '%s\n' "$ui" > "$out/obj/.ui.status"
+  # Stessa regola dell'ui.status: si scrive SOLO dopo l'archivio costruito, cosi' un giro
+  # FALLITO non lascia un'impronta "buona" sopra oggetti/archivio incompleti.
+  [ "$fail" -eq 0 ] && printf '%s\n' "$src_stamp" > "$out/obj/.src.status"
   # Closure LLM in un archivio SUO: il suo stato non deve essere nascosto da un
   # `libgmb_runtime_wasm.a` già presente (riuso) né viceversa.
   if llm_closure "$out/llm"; then
@@ -479,6 +513,7 @@ cmd_run() {
 case "${1:-}" in
   measure)     shift; cmd_measure "$@" ;;
   runtime-lib) shift; cmd_runtime_lib "$@" ;;
+  src-stamp)   wasm_src_stamp ;;
   run)         shift; cmd_run "$@" ;;
   -h|--help|"") usage ;;
   *) echo "wasm_probe: sottocomando sconosciuto: $1" >&2; usage ;;
