@@ -759,25 +759,23 @@ static int terrain_node_cull(const terrain_key_t* k,
     return 0;
 }
 
-/* 1 = i quattro figli del nodo erano TUTTI residenti nella selezione prima:
- * l'isteresi tiene spezzato un nodo già spezzato finché l'SSE non scende sotto
- * metà del target (senza, il confine padre/figli tremolerebbe). */
-static int terrain_children_were_split(int lod, int x, int y)
+/* 1 = il nodo era SPEZZATO nella selezione precedente. Basta UN discendente (una
+ * foglia più fine dentro il suo extent), non i quattro figli immediati: un albero
+ * profondo ha per figli altri nodi spezzati, non foglie, e con la regola dei soli
+ * figli la radice collasserebbe appena l'SSE scende sotto il target — cioè
+ * l'isteresi non esisterebbe per il livello che conta. Il quadtree geodetico ha
+ * figli (2x+q, 2y+q), quindi «t sta dentro il nodo» è uno shift di `lod − t.lod`. */
+static int terrain_node_was_split(int lod, int x, int y)
 {
-    if (!g_terrain.have_prev || lod + 1 > TERRAIN_SELECT_MAXLOD) return 0;
-    for (int k = 0; k < 4; k++)
+    if (!g_terrain.have_prev) return 0;
+    for (int i = 0; i < g_terrain.nprev; i++)
     {
-        terrain_key_t q;
-        q.lod = lod + 1;
-        q.x = 2 * x + (k & 1);
-        q.y = 2 * y + (k >> 1);
-        q.pinned = 0;
-        int found = 0;
-        for (int i = 0; i < g_terrain.nprev; i++)
-            if (terrain_key_cmp(&g_terrain.prev[i], &q) == 0) { found = 1; break; }
-        if (!found) return 0;
+        const terrain_key_t* t = &g_terrain.prev[i];
+        if (t->lod <= lod) continue;
+        const int shift = t->lod - lod;
+        if ((t->x >> shift) == x && (t->y >> shift) == y) return 1;
     }
-    return 1;
+    return 0;
 }
 
 typedef struct terrain_sel {
@@ -803,7 +801,7 @@ static void terrain_select_node(terrain_sel_t* s, int lod, int x, int y)
     const double sse = cell * s->screen_h / (2.0 * s->tan_half * dd);
     int split = (sse > s->sse) && lod < TERRAIN_SELECT_MAXLOD;
     if (!split && lod < TERRAIN_SELECT_MAXLOD
-        && sse > s->sse * TERRAIN_HYSTERESIS && terrain_children_were_split(lod, x, y))
+        && sse > s->sse * TERRAIN_HYSTERESIS && terrain_node_was_split(lod, x, y))
         split = 1;                            /* isteresi: era spezzato, resta spezzato */
     if (split && s->n < s->cap)
     {

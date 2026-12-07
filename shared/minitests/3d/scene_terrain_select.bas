@@ -1,4 +1,4 @@
-' EXPECT: t0= 16|l0= 17|lo=-1|tr= 32768|st= 1|same= 1|cap= 4|g= 1|lg= 14|back= 1|pin= 17|lp= 17|draw= 1|bad= 2|bad= 4|zero= 0 / 0
+' EXPECT: t0= 16|l0= 17|lo=-1|tr= 32768|st= 1|same= 1|cap= 4|g= 1|lg= 14|back= 1|hyst=  16 / 12 / 4 / 4 / 4 / 1 / 1 / 4 / 16|band= 1|pin= 17|lp= 17|draw= 1|bad= 2|bad= 4|zero= 0 / 0
 ' P10.3 — selezione LOD e residenza automatica dei tile (piano §P10.3):
 ' `SCENE TERRAIN SSE | RESIDENT | UPDATE` e le letture SCENE.TERRAINLOD / TERRAINTRIS.
 '
@@ -11,6 +11,9 @@
 '     non si accumula);
 '   * `RESIDENT 4` limita le foglie, `SSE 64` (più grossolano) ne chiede meno e a un lod
 '     più basso sul centro;
+'   * la camera che si allontana a passi di 20-40 m attraversa le due soglie: tra
+'     target/2 e target l'insieme NON torna foglia (isteresi), e la stessa camera a
+'     720 m dà 4 tile salendo e 1 scendendo;
 '   * `TILE 14, 8704, 4608` PINNA il padre: un tile in più, il lod del centro resta il
 '     più fine della selezione;
 '   * TERRAINTRIS = 2048 per tile, e STATS("terrain_tiles"/"terrain_tris") sono alias;
@@ -31,6 +34,15 @@ SUB Main()
   DIM t AS LONG
   DIM v AS LONG
   DIM r AS LONG
+  DIM n0 AS LONG
+  DIM n1 AS LONG
+  DIM n2 AS LONG
+  DIM n3 AS LONG
+  DIM n4 AS LONG
+  DIM n5 AS LONG
+  DIM m1 AS LONG
+  DIM m2 AS LONG
+  DIM m3 AS LONG
 
   SCENE RESET
   ' Far 8000: il tronco copre il campo, la selezione non è tagliata dal far.
@@ -85,6 +97,46 @@ SUB Main()
   r = 0
   IF SCENE.TERRAINTILES() = t AND SCENE.VERTS() = v THEN r = 1
   PRINT "back="; r
+
+  ' ── isteresi del merge (§P10.3.4): la camera si allontana a piccoli passi
+  ' attraverso la soglia dello split, poi torna. Con questo campo (un tile lod 14)
+  ' e la vista 96×64 fov 60 l'SSE della radice vale 59,2·64/(1,1547·(h−301)):
+  '   > 8  → h < ~711 (spezza),   < 4 → h > ~1121 (si richiude).
+  ' Tra le due soglie l'insieme resta com'era: la stessa camera (720) dà 4 tile
+  ' salendo e 1 scendendo, perché il 4 è la memoria dell'isteresi, non l'SSE.
+  SCENE CAMERA 0, 400, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  n0 = SCENE.TERRAINTILES()
+  SCENE CAMERA 0, 700, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  n1 = SCENE.TERRAINTILES()
+  SCENE CAMERA 0, 720, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  n2 = SCENE.TERRAINTILES()
+  SCENE CAMERA 0, 760, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  n3 = SCENE.TERRAINTILES()
+  SCENE CAMERA 0, 1100, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  n4 = SCENE.TERRAINTILES()
+  SCENE CAMERA 0, 1140, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  n5 = SCENE.TERRAINTILES()
+  ' Scendendo, la stessa camera di prima dà l'insieme "fresco".
+  SCENE CAMERA 0, 720, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  m1 = SCENE.TERRAINTILES()
+  ' Sotto la soglia dello split l'albero si riapre, e a 400 torna quello di partenza.
+  SCENE CAMERA 0, 700, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  m2 = SCENE.TERRAINTILES()
+  SCENE CAMERA 0, 400, 0, 0, -60
+  SCENE TERRAIN UPDATE
+  m3 = SCENE.TERRAINTILES()
+  PRINT "hyst= "; n0; "/"; n1; "/"; n2; "/"; n3; "/"; n4; "/"; n5; "/"; m1; "/"; m2; "/"; m3
+  r = 0
+  IF n2 > 1 AND n4 > 1 AND n5 = 1 AND m1 = 1 AND m2 > 1 AND m3 = t THEN r = 1
+  PRINT "band="; r
 
   ' TILE PINNA il padre: un tile in più, il lod del centro resta quello fine.
   SCENE TERRAIN TILE 14, 8704, 4608

@@ -1521,7 +1521,11 @@ secondo rasterizzatore.
 > **17**; tornando ai parametri di partenza lo stesso insieme e gli stessi vertici. Prove:
 > MiniTest `shared/minitests/3d/scene_terrain_select.bas` (`il == pcode == vmc == c99n`,
 > `cc == zcc`) e sample `shared/samples/3d/terrain_field.bas` con la sezione automatica
-> (`sel= 20`, `lod= 16`, `terrtris= 40960`, `draw2= 1`, parità 4 gambe). Difetto trovato e
+> (`sel= 20`, `lod= 16`, `terrtris= 40960`, `draw2= 1`, parità 4 gambe). L'isteresi è
+> verificata direttamente: la camera sale a piccoli passi attraverso le due soglie e torna
+> (`400→700→720→760→1100→1140→720→700→400` m) e dà **16 / 12 / 4 / 4 / 4 / 1 / 1 / 4 / 16**
+> tile, cioè la stessa camera a 720 m dà **4** salendo (era spezzato) e **1** scendendo, e
+> l'insieme si richiude solo a 1140 m (sse < 4), con le stesse cifre su 4 gambe. Difetto trovato e
 > corretto: l'AABB del tile scambiava nord e alto di `geo_vec3` (che è est, nord, alto)
 > contro la scena (x est, y alto, z nord) → il culling buttava via ogni tile (0 residenti).
 > **Resta di questo passo**: `PROFILE | HEIGHTFIELD | SOURCE | ENCODING | CACHE |
@@ -1567,8 +1571,9 @@ P5 restano invariate.
 2. **Split**: `sse > target` e `lod < maxlod` → `GEO.TILECHILD` per i quattro quadranti;
    altrimenti il tile è foglia.
 3. **Poda**: fuori frustum o `d > FAR` → non richiesto (e non contato).
-4. **Merge con isteresi**: un genitore torna foglia quando i quattro figli hanno
-   `sse < target/2` (§P10.1.5).
+4. **Merge con isteresi**: un nodo **già spezzato** resta spezzato finché `sse > target/2`
+   (§P10.1.5); la memoria è un discendente nel set precedente, non i quattro figli
+   immediati (un albero profondo ha per figli nodi spezzati, non foglie).
 5. **Residenza**: massimo `RESIDENT` tile; espulsione per ultimo uso decrescente, **mai** il
    genitore di un tile in morph (servirebbe da bersaglio).
 6. **Richiesta**: foglia non residente → `terrain_source.read` (park) → cache → decodifica →
@@ -1687,7 +1692,7 @@ bash tools/sh/bench_3d.sh                      # tile/s, triangoli, ms di build
 | Rischio | Gravità | Mitigazione |
 |---|---|---|
 | Cuciture visibili fra LOD | alta | morphing + skirts; `T-SEAM-EXACT` per i campi globali, `T-SEAM-SKIRT` dichiarato per le immagini; golden dedicata e test negativo con `SKIRT 0` |
-| Thrashing di split/merge | media | isteresi 2× (split 8 px / merge 4 px) e merge solo quando tutti e quattro i figli sono sotto soglia |
+| Thrashing di split/merge | media | isteresi 2× (split 8 px / merge 4 px): si torna foglia solo sotto `target/2`, e «era spezzato» guarda un discendente della selezione precedente |
 | Memoria dei residenti | media | 64 × (1089 vertici × (pos+nrm+uv) + dz) ≈ pochi MB, **misurata** con `terrain_bytes`; tetto `RESIDENT` |
 | Costo di decodifica per tile | media | `shrink-on-load` JPEG, heightfield 33×33 invece di 256², I/O fuori dal frame (park) |
 | Precisione `float` a FAR grande | bassa | ENU in double fino all'upload; 0,01 m a 100 km misurati; ri-ancoraggio fuori perimetro |
