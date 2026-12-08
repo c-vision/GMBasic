@@ -859,6 +859,13 @@ coerente qualunque sia lo stato di partenza. Il caricamento è **atomico**: se i
 rotto non entra **niente** nella scena e l'errore è una normale eccezione BASIC, catturabile con
 `TRY`/`CATCH` (o `ON ERROR`).
 
+**Normali e luce.** Un modello glTF che dichiara l'accessor `NORMAL` entra in scena **con le
+normali di vertice** (già trasformate dalla matrice del nodo e normalizzate): vale quindi il
+percorso di `SCENE LIGHT` **per pixel** descritto sopra, e un modello curvo si ombreggia senza
+gradini di faccia. Un file **senza** `NORMAL` resta sul percorso per faccia, come una mesh
+dichiarata con `SCENE VERTEX` a 5 argomenti. MiniTest: `shared/minitests/3d/scene_load_gltf_light.bas`
+(stesse posizioni con `NORMAL` diverse: decide la normale del file, non quella geometrica).
+
 **Caricare su un oggetto già usato.** La geometria si somma a quella presente e gli indici del
 file vengono ribasati sui vertici già dell'oggetto (senza lo spostamento le facce del modello
 finirebbero sulla geometria precedente). Le immagini dei materiali si applicano **sempre**,
