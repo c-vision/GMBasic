@@ -34303,31 +34303,36 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
     case GMB_TOK_List: {
         /* DBF LIST [FIELDS f1, f2] [TO <file> | TO PRINT] — parità emitter C# DbfListStmt
          * (gmb_db_dbf_list). go_args: [FIELDS] <campi...> [TO (<dest> | PRINT)]. */
-        char fcsv[512]; int fp = 0, seen_fields = 0;
+        char fcsv[512]; int fp = 0, fields_idx = -1, to_idx = -1;
         gmb_expr_t* ldest = NULL; int lprint = 0;
         fcsv[0] = 0;
+        /* Due scansioni INDIPENDENTI: la clausola FIELDS puo' stare PRIMA o DOPO TO
+         * (Clipper ammette entrambe). Prima il ciclo si fermava a TO e i campi dopo TO
+         * venivano ignorati → LIST stampava TUTTI i campi. */
         for (i = 0; i < na; i++) {
             const char* w = dom_ident(a[i]);
             if (!w) continue;
-            if (strcasecmp(w, "FIELDS") == 0) { seen_fields = 1; continue; }
-            if (strcasecmp(w, "TO") == 0) {
-                /* `TO PRINT` | `TO <file>` | `TO FILE <file>` (la keyword FILE non è il
-                 * nome: prima ldest puntava a FILE e il nome veniva perso → file non
-                 * scritto e output LIST corrotto, §8B del sample). */
-                int ni = i + 1;
-                if (ni < na) {
-                    const char* nx = dom_ident(a[ni]);
-                    if (nx && strcasecmp(nx, "PRINT") == 0) lprint = 1;
-                    else if (nx && strcasecmp(nx, "FILE") == 0 && ni + 1 < na) ldest = a[ni + 1];
-                    else ldest = a[ni];
-                }
-                break;
-            }
-            if (seen_fields) {
-                /* FOR/WHILE non sono campi: terminano la lista FIELDS. */
-                if (strcasecmp(w, "FOR") == 0 || strcasecmp(w, "WHILE") == 0) break;
-                int w2 = snprintf(fcsv + fp, sizeof(fcsv) - (size_t)fp, "%s%s", fp ? "," : "", w);
+            if (fields_idx < 0 && strcasecmp(w, "FIELDS") == 0) fields_idx = i;
+            else if (to_idx < 0 && strcasecmp(w, "TO") == 0) to_idx = i;
+        }
+        if (fields_idx >= 0) {
+            for (i = fields_idx + 1; i < na; i++) {
+                const char* w = dom_ident(a[i]);
+                int w2;
+                if (!w) continue;
+                if (strcasecmp(w, "TO") == 0 || strcasecmp(w, "FOR") == 0
+                    || strcasecmp(w, "WHILE") == 0) break;
+                w2 = snprintf(fcsv + fp, sizeof(fcsv) - (size_t)fp, "%s%s", fp ? "," : "", w);
                 if (w2 > 0) fp += w2;
+            }
+        }
+        if (to_idx >= 0) {
+            int ni = to_idx + 1;
+            if (ni < na) {
+                const char* nx = dom_ident(a[ni]);
+                if (nx && strcasecmp(nx, "PRINT") == 0) lprint = 1;
+                else if (nx && strcasecmp(nx, "FILE") == 0 && ni + 1 < na) ldest = a[ni + 1];
+                else ldest = a[ni];
             }
         }
         {
