@@ -126,11 +126,45 @@ gmb_double_t gmb_dt_stod(gmb_string_t s) {
     return gmb_dt_parse_oa(p);
 }
 
+/* gmb_date_format — formattazione di una data civile secondo SET DATE FORMAT.
+ * Vive qui (dominio data/ora) e NON in gmb_tui.c: e' logica PURA (solo snprintf) e il
+ * profilo wasm esclude `gmb_tui.c`, quindi la definizione la' rendeva DTOC() NOLINK
+ * su wasm (`undefined symbol: gmb_date_format`). Il prototipo pubblico resta in
+ * `gmb_tui.h` (il simbolo e' lo stesso, cambia solo il file che lo definisce, §0bis). */
+int gmb_date_format(int d, int m, int y, const char* fmt, bool century, char* out, int out_cap)
+{
+    if (!out || out_cap <= 0) return 0;
+    int yy = century ? y : y % 100;
+    const char* f = (fmt && *fmt) ? fmt : "mm-dd-yyyy";
+    char out_fmt[32];
+    size_t i = 0;
+    while (f[i] && i < sizeof(out_fmt) - 1)
+    {
+        char c = f[i];
+        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
+        out_fmt[i++] = c;
+    }
+    out_fmt[i] = '\0';
+
+    int n;
+    if (strcmp(out_fmt, "dd/mm/yyyy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%04d", d, m, y);
+    else if (strcmp(out_fmt, "dd/mm/yy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%02d", d, m, yy);
+    else if (strcmp(out_fmt, "mm/dd/yyyy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%04d", m, d, y);
+    else if (strcmp(out_fmt, "mm/dd/yy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%02d", m, d, yy);
+    else if (strcmp(out_fmt, "yyyy-mm-dd") == 0) n = snprintf(out, out_cap, "%04d-%02d-%02d", y, m, d);
+    else if (strcmp(out_fmt, "yy-mm-dd") == 0) n = snprintf(out, out_cap, "%02d-%02d-%02d", yy, m, d);
+    else if (strcmp(out_fmt, "dd-mm-yyyy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%04d", d, m, y);
+    else if (strcmp(out_fmt, "dd-mm-yy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%02d", d, m, yy);
+    else if (strcmp(out_fmt, "mm-dd-yyyy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%04d", m, d, y);
+    else if (strcmp(out_fmt, "mm-dd-yy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%02d", m, d, yy);
+    else n = snprintf(out, out_cap, "%02d/%02d/%04d", d, m, y);
+    return n < 0 ? 0 : n;
+}
+
 /* DTOC(oadate) → data nel formato di SET DATE FORMAT (default "mm-dd-yyyy", come
  * ClipperState.SetDateFormat C# / ClipperDates.Dtoc). Era ISO "yyyy-MM-dd" per un
  * allineamento presunto errato: IL/PCode producono "MM-DD-YYYY" (oracolo dtoc.bas).
  * Formattazione delegata a gmb_date_format (unica implementazione, §0bis). */
-int gmb_date_format(int d, int m, int y, const char* fmt, bool century, char* out, int out_cap);
 gmb_string_t gmb_dt_dtoc(gmb_double_t oa) {
     int y,m,d;
     gmb_dt_civil_from_days((gmb_int_t)floor(oa) - 25569, &y, &m, &d);

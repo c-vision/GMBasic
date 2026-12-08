@@ -1431,35 +1431,8 @@ bool gmb_date_is_valid(int d, int m, int y, int min_year, int max_year)
         && y >= min_year && y <= max_year;
 }
 
-int gmb_date_format(int d, int m, int y, const char* fmt, bool century, char* out, int out_cap)
-{
-    if (!out || out_cap <= 0) return 0;
-    int yy = century ? y : y % 100;
-    const char* f = (fmt && *fmt) ? fmt : "mm-dd-yyyy";
-    char out_fmt[32];
-    size_t i = 0;
-    while (f[i] && i < sizeof(out_fmt) - 1)
-    {
-        char c = f[i];
-        if (c >= 'A' && c <= 'Z') c = (char)(c + 32);
-        out_fmt[i++] = c;
-    }
-    out_fmt[i] = '\0';
-
-    int n;
-    if (strcmp(out_fmt, "dd/mm/yyyy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%04d", d, m, y);
-    else if (strcmp(out_fmt, "dd/mm/yy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%02d", d, m, yy);
-    else if (strcmp(out_fmt, "mm/dd/yyyy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%04d", m, d, y);
-    else if (strcmp(out_fmt, "mm/dd/yy") == 0) n = snprintf(out, out_cap, "%02d/%02d/%02d", m, d, yy);
-    else if (strcmp(out_fmt, "yyyy-mm-dd") == 0) n = snprintf(out, out_cap, "%04d-%02d-%02d", y, m, d);
-    else if (strcmp(out_fmt, "yy-mm-dd") == 0) n = snprintf(out, out_cap, "%02d-%02d-%02d", yy, m, d);
-    else if (strcmp(out_fmt, "dd-mm-yyyy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%04d", d, m, y);
-    else if (strcmp(out_fmt, "dd-mm-yy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%02d", d, m, yy);
-    else if (strcmp(out_fmt, "mm-dd-yyyy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%04d", m, d, y);
-    else if (strcmp(out_fmt, "mm-dd-yy") == 0) n = snprintf(out, out_cap, "%02d-%02d-%02d", m, d, yy);
-    else n = snprintf(out, out_cap, "%02d/%02d/%04d", d, m, y);
-    return n < 0 ? 0 : n;
-}
+/* gmb_date_format e' definita in gmb_datetime.c (dominio data/ora, incluso nel profilo
+ * wasm): qui restava fuori perimetro perche' questo file e' escluso dal cross wasm. */
 
 /* ============================================================================
  * ClipperStrings (specchio ClipperStrings.cs).
