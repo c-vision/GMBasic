@@ -642,6 +642,50 @@ static int terrain_grid_enu(int lod, int x, int y, const double* zm,
     return 0;
 }
 
+/* Normali di VERTICE della griglia, in coordinate di SCENA (x = est, y = alto,
+ * z = nord), dalle differenze centrali dei vicini ENU: una pendice legge la
+ * pendenza vera e il kernel la interpola per pixel (M-LIGHT-D), quindi il rilievo
+ * si ombreggia senza gradini di faccia — è quello che lo rende leggibile senza
+ * wireframe. Ai bordi la differenza diventa in avanti/indietro; su un gradino
+ * nullo la normale resta (0, 1, 0). */
+static void terrain_grid_normals(const geo_vec3* enu, float* out)
+{
+    for (int j = 0; j < TERRAIN_GRID; j++)
+    {
+        const int j0 = (j > 0) ? j - 1 : j;
+        const int j1 = (j + 1 < TERRAIN_GRID) ? j + 1 : j;
+        for (int i = 0; i < TERRAIN_GRID; i++)
+        {
+            const int i0 = (i > 0) ? i - 1 : i;
+            const int i1 = (i + 1 < TERRAIN_GRID) ? i + 1 : i;
+            const geo_vec3* e0 = &enu[j * TERRAIN_GRID + i0];
+            const geo_vec3* e1 = &enu[j * TERRAIN_GRID + i1];
+            const geo_vec3* n0 = &enu[j0 * TERRAIN_GRID + i];
+            const geo_vec3* n1 = &enu[j1 * TERRAIN_GRID + i];
+            /* Verso EST (i cresce a est) e verso NORD (j cresce a nord); in scena
+             * la `y` è l'alto, quindi un punto ENU (x, y, z) è (x, z, y). */
+            const double ex = e1->x - e0->x, ey = e1->z - e0->z, ez = e1->y - e0->y;
+            const double fx = n1->x - n0->x, fy = n1->z - n0->z, fz = n1->y - n0->y;
+            double nx = fy * ez - fz * ey;
+            double ny = fz * ex - fx * ez;
+            double nz = fx * ey - fy * ex;
+            const double len = sqrt(nx * nx + ny * ny + nz * nz);
+            const size_t k = ((size_t)j * TERRAIN_GRID + (size_t)i) * 3u;
+            if (len > 1e-12)
+            {
+                nx /= len; ny /= len; nz /= len;
+            }
+            else
+            {
+                nx = 0.0; ny = 1.0; nz = 0.0;
+            }
+            out[k + 0] = (float)nx;
+            out[k + 1] = (float)ny;
+            out[k + 2] = (float)nz;
+        }
+    }
+}
+
 /* (lon, lat, quota) → ENU assoluto nel frame dell'ancora. 0 = errore. */
 static int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo_vec3* out)
 {
@@ -758,14 +802,22 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
     const int obj = gmb_3d_scene_geom()->nobj - 1;
     const int ntop = TERRAIN_GRID * TERRAIN_GRID;
 
+    /* Normali di vertice (M-LIGHT-N): la superficie porta l'orientamento di ogni
+     * nodo, così la luce direzionale si legge per pixel sul rilievo. */
+    float nrm[TERRAIN_GRID * TERRAIN_GRID * 3];
+    terrain_grid_normals(enu, nrm);
     for (int j = 0; j < TERRAIN_GRID; j++)
     {
         for (int i = 0; i < TERRAIN_GRID; i++)
         {
-            const geo_vec3* v = &enu[j * TERRAIN_GRID + i];
-            if (gmb_scene_vertex(v->x - c.x, v->z - c.z, v->y - c.y,
-                                 (double)i / (double)TERRAIN_GRID_CELLS,
-                                 (double)j / (double)TERRAIN_GRID_CELLS)
+            const int k = j * TERRAIN_GRID + i;
+            const geo_vec3* v = &enu[k];
+            if (gmb_scene_vertex_n(v->x - c.x, v->z - c.z, v->y - c.y,
+                                   (double)i / (double)TERRAIN_GRID_CELLS,
+                                   (double)j / (double)TERRAIN_GRID_CELLS,
+                                   (double)nrm[(size_t)k * 3u + 0],
+                                   (double)nrm[(size_t)k * 3u + 1],
+                                   (double)nrm[(size_t)k * 3u + 2])
                 != GMB_3D_OK)
                 return GMB_3D_E_NOMEM;
         }
@@ -783,9 +835,13 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
         {
             const int idx = ring[r];
             const geo_vec3* v = &enu[idx];
-            if (gmb_scene_vertex(v->x - c.x, v->z - c.z - g_terrain.skirt, v->y - c.y,
-                                 (double)(idx % TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS,
-                                 (double)(idx / TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS)
+            /* La skirt scende dal bordo: porta la normale del nodo in alto. */
+            if (gmb_scene_vertex_n(v->x - c.x, v->z - c.z - g_terrain.skirt, v->y - c.y,
+                                   (double)(idx % TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS,
+                                   (double)(idx / TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS,
+                                   (double)nrm[(size_t)idx * 3u + 0],
+                                   (double)nrm[(size_t)idx * 3u + 1],
+                                   (double)nrm[(size_t)idx * 3u + 2])
                 != GMB_3D_OK)
                 return GMB_3D_E_NOMEM;
         }
@@ -832,7 +888,7 @@ static int terrain_same_resident(const terrain_key_t* keys, int n)
  * l'insieme cambia: il campo non si ricampiona e la geometria non si rifà. */
 static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
 {
-    const float* verts = g_snap.verts + (size_t)from * (size_t)g_snap.chunk * 5u;
+    const float* verts = g_snap.verts + (size_t)from * (size_t)g_snap.chunk * 8u;
     if (gmb_scene_object_flags(150, 165, 120, 0, 255) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
     const int obj = gmb_3d_scene_geom()->nobj - 1;
@@ -840,8 +896,11 @@ static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
     const int nv = terrain_tile_verts();
     for (int q = 0; q < nv; q++)
     {
-        const float* v = verts + (size_t)q * 5u;
-        if (gmb_scene_vertex(v[0], v[1], v[2], v[3], v[4]) != GMB_3D_OK)
+        const float* v = verts + (size_t)q * 8u;
+        /* 8 float per vertice: posizione, UV e NORMALE (M-LIGHT-N) — una tile che
+         * resta non deve perdere l'ombreggiatura del rilievo. */
+        if (gmb_scene_vertex_n(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
+            != GMB_3D_OK)
             return GMB_3D_E_NOMEM;
     }
     int ring[4 * TERRAIN_GRID_CELLS];
@@ -884,6 +943,20 @@ static int64_t terrain_update_verts(int slot, int morph)
         p[(size_t)k * 3u + 1] = (float)(v->z - c.z);
         p[(size_t)k * 3u + 2] = (float)(v->y - c.y);
     }
+    /* Le normali seguono le quote: il morph sposta i vertici, quindi la pendenza
+     * cambia e va riscritta nello stesso giro (M-LIGHT-D la legge per pixel). */
+    float nrm[TERRAIN_GRID * TERRAIN_GRID * 3];
+    terrain_grid_normals(enu, nrm);
+    if (g->nrm != NULL)
+    {
+        float* q = g->nrm + (size_t)tl->first_vert * 3u;
+        for (int k = 0; k < ntop; k++)
+        {
+            q[(size_t)k * 3u + 0] = nrm[(size_t)k * 3u + 0];
+            q[(size_t)k * 3u + 1] = nrm[(size_t)k * 3u + 1];
+            q[(size_t)k * 3u + 2] = nrm[(size_t)k * 3u + 2];
+        }
+    }
     int ring[4 * TERRAIN_GRID_CELLS];
     int nring = 0;
     if (terrain_skirt_on())
@@ -897,6 +970,14 @@ static int64_t terrain_update_verts(int slot, int morph)
             q[0] = (float)(v->x - c.x);
             q[1] = (float)(v->z - c.z - g_terrain.skirt);
             q[2] = (float)(v->y - c.y);
+            if (g->nrm != NULL)
+            {
+                float* qn = g->nrm + (size_t)(tl->first_vert + ntop + r) * 3u;
+                const size_t kk = (size_t)ring[r] * 3u;
+                qn[0] = nrm[kk + 0];
+                qn[1] = nrm[kk + 1];
+                qn[2] = nrm[kk + 2];
+            }
         }
     }
     /* AABB nello spazio oggetto: riscritto sui vertici del tile (le posizioni
@@ -940,7 +1021,7 @@ static void terrain_snapshot_take(void)
     if (tail <= 0) return;
     if (g_snap.cap < tail)
     {
-        float* p = (float*)realloc(g_snap.verts, (size_t)tail * 5u * sizeof(float));
+        float* p = (float*)realloc(g_snap.verts, (size_t)tail * 8u * sizeof(float));
         if (p == NULL)
         {
             g_snap.cap = 0;
@@ -952,12 +1033,15 @@ static void terrain_snapshot_take(void)
     for (int k = 0; k < tail; k++)
     {
         const int v = g_terrain.base_nv + k;
-        float* d = g_snap.verts + (size_t)k * 5u;
+        float* d = g_snap.verts + (size_t)k * 8u;
         d[0] = g->pos[(size_t)v * 3u + 0];
         d[1] = g->pos[(size_t)v * 3u + 1];
         d[2] = g->pos[(size_t)v * 3u + 2];
         d[3] = g->uv[(size_t)v * 2u + 0];
         d[4] = g->uv[(size_t)v * 2u + 1];
+        d[5] = g->nrm ? g->nrm[(size_t)v * 3u + 0] : 0.0f;
+        d[6] = g->nrm ? g->nrm[(size_t)v * 3u + 1] : 1.0f;
+        d[7] = g->nrm ? g->nrm[(size_t)v * 3u + 2] : 0.0f;
     }
     g_snap.n = tail;
     g_snap.chunk = g_terrain.built_verts;

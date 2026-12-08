@@ -10,6 +10,9 @@
 ' due rilievi e una cresta, un tile lod 12 (7,5 km × 4,9 km a cavallo del 39°N).
 ' `ENCODING 0, 10` lo legge come grigio × 10 m: da ~600 a ~2400 m.
 '
+' `SCENE LIGHT` accende il sole direzionale: la superficie ha le normali di
+' vertice, quindi il rilievo si legge per pixel (niente wireframe).
+'
 ' `SCENE SAVE` scrive il frame in `bin/terrain_http_view.png` (bin/ è l'uscita del
 ' runner, gitignored): il sample è la dimostrazione visiva del passo P10.7.
 IMPORT SCENE
@@ -45,9 +48,11 @@ SUB Main()
   SCENE TERRAIN CACHE "bin/http_cache", 0
   SCENE TERRAIN SOURCE "xyz", "http://127.0.0.1:8803/t/{z}/{x}/{y}.png"
   SCENE TERRAIN TILE 12, 2176, 1152
-  ' Wireframe sopra il terreno: si vede la griglia 33×33 dei nodi del tile,
-  ' cioè che la superficie viene proprio dal DEM scaricato via HTTP.
-  SCENE DEBUG 1
+  ' Sole BASSO da sud-est (0,28 di verticale): le pendici verso la camera si
+  ' accendono e i versanti opposti restano in ombra. I tile del terreno portano
+  ' le normali di VERTICE (M-LIGHT-D), quindi la direzionale si legge per pixel:
+  ' il rilievo si ombreggia senza bisogno del wireframe.
+  SCENE LIGHT 0.62, 0.28, -0.73, 255
   SCENE SMOOTH on
 
   ' Camera a sud-ovest, sopra la cresta, che guarda il rilievo di traverso.

@@ -1695,9 +1695,18 @@ secondo rasterizzatore.
 > **Esempio visivo**: `samples/3d/terrain_http_view.bas` serve un DEM 512×512 (un tile lod 12,
 > `samples/3d/terrain_http/12/2176/1152.png`) da un server `HTTP STATIC` locale, lo legge via
 > HTTP (`ENCODING 0, 10` → 600…2400 m), lo renderizza con la camera sul bordo sud e salva il
-> frame con `SCENE SAVE` (`bin/terrain_http_view.png`, wireframe `SCENE DEBUG 1` per vedere la
-> griglia 33×33 dei nodi): `z= 1032.5`, `tris= 2304`, `drawn= 1368`, `hash= 203618986`,
-> `parity4` OK su `il`/`pcode`/`vmc`/`c99n`. Il sample pinna il tile e **non** dichiara `GRID`
+> frame con `SCENE SAVE` (`bin/terrain_http_view.png`): `z= 1032.5`, `tris= 2304`,
+> `drawn= 1368`, `hash= 1506418934`, `parity4` OK su `il`/`pcode`/`vmc`/`c99n`.
+> **Ombreggiatura del rilievo.** Il primo render era piatto — e quasi nero, perché `SCENE LIGHT`
+> vuole il livello `0…255` e il primo sample passava `1.0` — perché il terreno non dichiarava
+> normali: la sola direzionale era quella **per faccia**, che mostra i triangoli invece del
+> rilievo. Ora ogni tile porta le normali di **vertice** (`terrain_grid_normals`: differenze
+> centrali dei nodi vicini, croce fra la tangente est e quella nord, in scena `x`=est/`y`=alto/
+> `z`=nord) e `SCENE LIGHT` si applica **per pixel** sulla normale interpolata, anche dopo un
+> `MORPH` (che riscrive le normali insieme alle quote; lo snapshot passa a 8 float per vertice).
+> Le mesh **senza** normali restano sul percorso per faccia, quindi `scene_light.bas`,
+> `scene_normals.bas` e `scene_colormap.bas` non cambiano. Nuovo MiniTest:
+> `scene_light_pixel.bas`. Il sample pinna il tile e **non** dichiara `GRID`
 > (le quote vengono tutte dalla sorgente: la selezione automatica non ha un dominio su cui
 > scendere), così il frame è identico sulle quattro gambe invece di dipendere dai lod scelti.
 > Il server del test è locale e statico — non un handler BASIC — perché la lettura HTTP blocca

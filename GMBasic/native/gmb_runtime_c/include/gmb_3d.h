@@ -251,6 +251,15 @@ typedef struct gmb_3d_env {
     int   colormap;
     int   nlamps;
     gmb_3d_lamp_t lamps[GMB_3D_MAX_LAMPS];
+    /* M-LIGHT-D — luce DIREZIONALE per PIXEL. Vale per le mesh che dichiarano le
+     * normali di vertice (VERTEX a 8 argomenti, terreno): la normale si interpola
+     * per pixel e il rilievo si ombreggia senza gradini di faccia. `dir` e' il
+     * vettore VERSO la luce (gmb_3d_env_prepare lo normalizza); `dir_level` e' la
+     * forza 0..255 di `SCENE LIGHT` — 0 = spenta, e il percorso resta quello di
+     * P4 (per faccia, byte identici). Sulle mesh SENZA normali la direzionale
+     * non si applica qui: la calcola `SCENE LIGHT` per triangolo in gmb_3d_cmd.c. */
+    float dir[3];
+    int   dir_level;
     /* 1 = i derivati sono validi per QUESTO ambiente: `inv_fog` e quelli di tutte
      * le lampade. Lo mette gmb_3d_env_prepare. A 0 il nucleo ne prepara una copia
      * locale, quindi un ambiente riempito a mano resta corretto; chi lo modifica

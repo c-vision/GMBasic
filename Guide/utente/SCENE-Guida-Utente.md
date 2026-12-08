@@ -42,7 +42,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE TURN dyaw [, dpitch]` | ruota lo sguardo, in gradi |
 | Comando | `SCENE LIFT dy` | alza o abbassa il corpo di `dy` |
 | Comando | `SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag$]` | dichiara un volume nominato sul piano |
-| Comando | `SCENE LIGHT dx, dy, dz, livello` | luce direzionale: illumina per normale di faccia |
+| Comando | `SCENE LIGHT dx, dy, dz, livello` | luce direzionale: normale di faccia, o per pixel se la mesh ha normali di vertice |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità` | lampada puntiforme (point), attenuazione lineare nel raggio |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità, dx, dy, dz, angolo` | lampada a cono (spot), semiangolo in gradi |
 | Comando | `SCENE FOG d` | buio lineare alla distanza `d` |
@@ -451,6 +451,20 @@ intero `0…255`, e la luce della faccia è una miscela **intera** fra un ambien
 `livello`: `luce = 40 + (livello - 40) * cos / 255`. Niente virgola nell'ultimo passo, quindi le
 quattro gambe danno **gli stessi byte** (la sede del calcolo è una sola, il runtime C).
 
+**Con le normali di vertice la luce si legge per pixel.** Se la mesh dichiara una normale per
+vertice (`SCENE VERTEX` a 8 argomenti), la normale del triangolo non entra in gioco: il runtime
+interpola le normali dei tre vertici su ogni pixel e applica lì la direzionale, con la stessa
+direzione ma un fondo più basso:
+
+`luce = base * (1 - k + k * (0.18 + 0.82 * max(0, N · L)))`, con `k = livello / 255`
+
+dove `base` è la luce che il pixel avrebbe senza sole (tinta dell'oggetto e lampade) e `N` è la
+normale interpolata. A `livello = 255` il versante rivolto alla luce resta pieno e quello
+opposto scende al 18%: si legge ancora, non diventa nero. L'ombra è **continua** (niente gradini
+di faccia), che è quello che serve a una superficie curva o a una griglia di quote — i tile del
+`TERRAIN` dichiarano le normali di vertice, quindi un rilievo si legge senza wireframe. Senza
+normali di vertice resta esattamente il percorso per faccia qui sopra: i due non si sommano mai.
+
 Effetti sul resto della scena:
 
 * la luce della faccia si moltiplica con la **tinta** dell'oggetto e con la **texture**, come prima:
@@ -468,8 +482,11 @@ SCENE RENDER
 ```
 
 MiniTest: `shared/minitests/3d/scene_light.bas` (piano in su illuminato, piano laterale
-illuminato e in ombra: `16777215`, `16777215`, `2631720`). Sample: `shared/samples/3d/LightFaces.bas`
-(il sole gira attorno a torri e pilastri).
+illuminato e in ombra: `16777215`, `16777215`, `2631720`) e
+`shared/minitests/3d/scene_light_pixel.bas` (normali di vertice: faccia rivolta piena
+`6316128`, di taglio in ombra `1118481`, stessa mesh senza normali che torna per faccia
+`6316128`, e la normale interpolata fra i due estremi). Sample:
+`shared/samples/3d/LightFaces.bas` (il sole gira attorno a torri e pilastri).
 
 ### `SCENE LAMP n, x, y, z, raggio, quantità`
 

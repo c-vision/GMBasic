@@ -835,6 +835,20 @@ void gmb_3d_env_prepare(gmb_3d_env_t* env)
     nl = env->nlamps;
     if (nl > GMB_3D_MAX_LAMPS) nl = GMB_3D_MAX_LAMPS;
     env->inv_fog = (env->fog > 0.0f) ? 1.0f / env->fog : 0.0f;
+    /* M-LIGHT-D: la direzione si normalizza UNA volta per draw (il nucleo la
+     * legge per pixel). Una direzione nulla spegne la direzionale invece di
+     * dividere per zero: `SCENE LIGHT` la rifiuta gia' al comando. */
+    if (env->dir_level > 0)
+    {
+        float dl = sqrtf(env->dir[0] * env->dir[0] + env->dir[1] * env->dir[1]
+                         + env->dir[2] * env->dir[2]);
+        if (dl > 1e-6f)
+        {
+            env->dir[0] /= dl; env->dir[1] /= dl; env->dir[2] /= dl;
+        }
+        else
+            env->dir_level = 0;
+    }
     for (int i = 0; i < nl; i++)
     {
         gmb_3d_lamp_t* L = &env->lamps[i];
@@ -917,6 +931,20 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
         }
         lv += (int)((float)L->amount * f + 0.5f);
     }
+    /* M-LIGHT-D: direzionale per PIXEL sulle mesh con normali di vertice. Il
+     * livello di `SCENE LIGHT` e' la FORZA: a 255 il contrasto e' pieno e il
+     * versante girato resta al 18% (ambiente), cosi' una pendice in ombra si legge
+     * ancora invece di diventare nera. N = normale interpolata, L = verso la luce. */
+    if (env->dir_level > 0 && have_n)
+    {
+        const float amb = 0.18f;
+        float ndl = nx * env->dir[0] + ny * env->dir[1] + nz * env->dir[2];
+        if (ndl < 0.0f) ndl = 0.0f;
+        const float k = (float)env->dir_level * (1.0f / 255.0f);
+        const float f = amb + (1.0f - amb) * ndl;
+        lv = (int)((float)lv * (1.0f - k + k * f) + 0.5f);
+    }
+
     if (lv > 255) lv = 255;
 
     if (env->fog > 0.0f)                              /* buio alla distanza fog */

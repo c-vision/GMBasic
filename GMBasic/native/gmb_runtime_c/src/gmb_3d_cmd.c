@@ -1283,8 +1283,11 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
 
     /* Luce per faccia: una luce per triangolo, dalle posizioni MONDO. Un piano
      * orizzontale illuminato dall'alto dà tutti i triangoli uguali (un run solo),
-     * un cubo dà 6 run: il batching sotto resta quello di prima. */
-    if (g_scene_lit)
+     * un cubo dà 6 run: il batching sotto resta quello di prima.
+     * M-LIGHT-D: se l'oggetto ha le NORMALI DI VERTICE la direzionale la applica
+     * il kernel per pixel (normale interpolata: nessun gradino di faccia), quindi
+     * qui non si calcola — una seconda ombreggiatura per faccia la sommerebbe. */
+    if (g_scene_lit && !g->has_nrm)
     {
         for (int t = 0; t < g->ntri; t++)
         {
@@ -1384,7 +1387,10 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
      * calcolata per faccia (g_scene.lit_tri); senza, vale la luce dell'oggetto
      * (default 255, così le scene P3 che non usano OBJECT a 5 argomenti non
      * cambiano byte). */
-    const unsigned char* lights = g_scene_lit ? g_scene.lit_tri : NULL;
+    /* M-LIGHT-D: con le normali di vertice la tabella per faccia NON si usa (non
+     * è nemmeno calcolata): la direzionale la applica il kernel per pixel. Se la
+     * si desse comunque al batching, i run leggerebbero valori vecchi. */
+    const unsigned char* lights = (g_scene_lit && !g->has_nrm) ? g_scene.lit_tri : NULL;
     /* P8/GLTF-MULTI: la texture può cambiare DENTRO l'oggetto. `tri_tex[t]` è lo
      * slot del triangolo (0 = texture dell'oggetto), quindi il run si spezza
      * anche quando cambia la texture: un modello con più materiali testurizzati
@@ -1489,6 +1495,12 @@ int64_t gmb_scene_render(void)
 
     memset(&g_scene_stats, 0, sizeof(g_scene_stats));
     g_scene_env.colormap = g_scene_colormap;
+    /* M-LIGHT-D: la direzionale viaggia nell'ambiente (come le lampade) e il
+     * kernel la applica per pixel dove la mesh porta le normali di vertice. */
+    g_scene_env.dir_level = g_scene_lit ? g_scene_light_level : 0;
+    g_scene_env.dir[0] = (float)g_scene_light_dir[0];
+    g_scene_env.dir[1] = (float)g_scene_light_dir[1];
+    g_scene_env.dir[2] = (float)g_scene_light_dir[2];
 
     /* M-ORDER: cielo -> opachi/masked -> thing da lontano a vicino ->
      * traslucidi da lontano a vicino. */
