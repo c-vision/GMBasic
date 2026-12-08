@@ -304,6 +304,14 @@ internal static class NativeDbf
     private static extern int CCopyToFields(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string? fields);
 
+    /* COPY TO unificato (DBF/SDF/DELIMITED) con scope FOR/WHILE espliciti. */
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_to_scope", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CCopyToScope(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string? fieldsCsv,
+                                           int format, int delim, int quoted,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string? forText,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_structure", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CCopyStructure(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string newFilePath);
 
@@ -312,11 +320,31 @@ internal static class NativeDbf
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string fieldsCsv,
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string descCsv);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_sort_to_multi_scope", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSortToMultiScope(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string fieldsCsv,
+                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string descCsv,
+                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string? forText,
+                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_total_on_cond", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CTotalOnCond(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string keyField,
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string sumFieldsCsv,
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_total_on_scope", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CTotalOnScope(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string keyField,
+                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string sumFieldsCsv,
+                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string? forText,
+                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_from_fields_while", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendFromFieldsWhile(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceFilePath,
+                                                     [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition,
+                                                     [MarshalAs(UnmanagedType.LPUTF8Str)] string? fields,
+                                                     [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileCondition);
 
     /* APPEND FROM con PROIEZIONE FIELDS (lista "A,B"): NULL = tutti i campi comuni. */
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_from_fields", CallingConvention = CallingConvention.Cdecl)]
@@ -622,9 +650,28 @@ internal static class NativeDbf
     internal static int CopyStructure(long h, string dest) => CCopyStructure(h, dest);
     internal static int SortToMulti(long h, string dest, string fieldsCsv, string descCsv) => CSortToMulti(h, dest, fieldsCsv, descCsv);
     internal static int TotalOnCond(long h, string dest, string keyField, string sumFields, string? cond) => CTotalOnCond(h, dest, keyField, sumFields, cond);
-    internal static int AppendFromCond(long h, string source, string? cond, string? fields = null)
-        => string.IsNullOrEmpty(fields) ? CAppendFromCond(h, source, cond)
-                                        : CAppendFromFields(h, source, cond, fields);
+    internal static int AppendFromCond(long h, string source, string? cond, string? fields = null,
+                                       string? whileCond = null)
+        => (string.IsNullOrEmpty(fields) && string.IsNullOrEmpty(whileCond))
+               ? CAppendFromCond(h, source, cond)
+               : CAppendFromFieldsWhile(h, source, cond,
+                                        string.IsNullOrEmpty(fields) ? null : fields,
+                                        string.IsNullOrEmpty(whileCond) ? null : whileCond);
+    internal static int CopyToScope(long h, string dest, string? fields, int format, int delim, bool quoted,
+                                    string? forText, string? whileText)
+        => CCopyToScope(h, dest, string.IsNullOrEmpty(fields) ? null : fields, format, delim, quoted ? 1 : 0,
+                        string.IsNullOrEmpty(forText) ? null : forText,
+                        string.IsNullOrEmpty(whileText) ? null : whileText);
+    internal static int SortToMultiScope(long h, string dest, string fieldsCsv, string descCsv,
+                                         string? forText, string? whileText)
+        => CSortToMultiScope(h, dest, fieldsCsv, descCsv,
+                             string.IsNullOrEmpty(forText) ? null : forText,
+                             string.IsNullOrEmpty(whileText) ? null : whileText);
+    internal static int TotalOnScope(long h, string dest, string keyField, string sumFields,
+                                     string? forText, string? whileText)
+        => CTotalOnScope(h, dest, keyField, sumFields,
+                         string.IsNullOrEmpty(forText) ? null : forText,
+                         string.IsNullOrEmpty(whileText) ? null : whileText);
     internal static int AppendFromSdf(long h, string source) => CAppendFromSdf(h, source);
     internal static int AppendFromDelimited(long h, string source, int delim, bool quoted)
         => CAppendFromDelimited(h, source, delim, quoted ? 1 : 0);

@@ -318,28 +318,41 @@ public sealed class NativeDbfEngine : IDisposable
     public void Locate(string condition) { EnsureOpen(); NativeDbf.Locate(_h, condition); }
     public void ContinueLocate() { EnsureOpen(); NativeDbf.Continue(_h); }
 
+    /* FOR salta / WHILE termina: entrambi i testi arrivano al motore C, che li valuta
+     * per record (niente più filtro temporaneo, che non può esprimere WHILE). */
     public void CopyTo(string destPath, string? condition, string? fields = null,
-                       int format = 0, int delimiter = 0, bool quoted = false)
-        => WithTemporaryFilter(condition, () => Check(
-               format == 0 ? NativeDbf.CopyTo(_h, destPath, fields)
-                           : NativeDbf.CopyToText(_h, destPath, fields, format == 2, delimiter, quoted),
-               format == 0 ? "COPY TO" : "COPY TO text"));
+                       int format = 0, int delimiter = 0, bool quoted = false,
+                       string? whileCondition = null)
+    {
+        EnsureOpen();
+        Check(NativeDbf.CopyToScope(_h, destPath, fields, format, delimiter, quoted, condition, whileCondition),
+              "COPY TO");
+    }
 
     public void CopyStructure(string destPath) { EnsureOpen(); Check(NativeDbf.CopyStructure(_h, destPath), "COPY STRUCTURE"); }
 
-    public void SortToMulti(string destPath, string fieldsCsv, string descCsv, string? condition = null)
-        => WithTemporaryFilter(condition, () => Check(NativeDbf.SortToMulti(_h, destPath, fieldsCsv, descCsv), "SORT TO"));
+    public void SortToMulti(string destPath, string fieldsCsv, string descCsv, string? condition = null,
+                            string? whileCondition = null)
+    {
+        EnsureOpen();
+        Check(NativeDbf.SortToMultiScope(_h, destPath, fieldsCsv, descCsv, condition, whileCondition), "SORT TO");
+    }
 
-    public void TotalOn(string destPath, string keyField, string sumFieldsCsv, string? condition)
-        { EnsureOpen(); Check(NativeDbf.TotalOnCond(_h, destPath, keyField, sumFieldsCsv, condition), "TOTAL ON"); }
+    public void TotalOn(string destPath, string keyField, string sumFieldsCsv, string? condition,
+                        string? whileCondition = null)
+    {
+        EnsureOpen();
+        Check(NativeDbf.TotalOnScope(_h, destPath, keyField, sumFieldsCsv, condition, whileCondition), "TOTAL ON");
+    }
 
     public void AppendFrom(string sourcePath, string? condition, string? fields = null,
-                           int format = 0, int delimiter = 0, bool quoted = false)
+                           int format = 0, int delimiter = 0, bool quoted = false,
+                           string? whileCondition = null)
     {
         EnsureOpen();
         if (format == 1) { Check(NativeDbf.AppendFromSdf(_h, sourcePath), "APPEND FROM SDF"); return; }
         if (format == 2) { Check(NativeDbf.AppendFromDelimited(_h, sourcePath, delimiter, quoted), "APPEND FROM DELIMITED"); return; }
-        Check(NativeDbf.AppendFromCond(_h, sourcePath, condition, fields), "APPEND FROM");
+        Check(NativeDbf.AppendFromCond(_h, sourcePath, condition, fields, whileCondition), "APPEND FROM");
     }
 
     public void Export(string path, int fmt) { EnsureOpen(); Check(NativeDbf.Export(_h, path, fmt), "EXPORT"); }

@@ -425,21 +425,20 @@ public sealed partial class Compiler
     {
         VisitExpression(stmt.FileName); // Nome del file sorgente
         EmitConstant(stmt.Scope is not null); // Flag hasScope
-        
-        if (stmt.Scope is { } forClauseApp)
+
+        /* FOR/WHILE (anche `FN(rec) => ...`): testo della condizione + TIPO
+         * (1=For, salta; 2=While, si ferma al primo record che non soddisfa). */
+        Expr? appCond = stmt.Scope switch
         {
-            // Text (ExprPlain.From): il motore C valuta il FOR per-record dentro
-            // AppendFrom (un code-ref non è eseguibile dal motore).
-            EmitConstant(ExprPlain.From(forClauseApp.Condition));
-        }
-        else if (stmt.Scope is null)
-        {
-            EmitByte((byte)OpCode.OP_PUSH_NIL);
-        }
-        else
-        {
-            throw new NotImplementedException($"Compiler support for DBF APPEND FROM scope type '{stmt.Scope.GetType().Name}' is not yet implemented.");
-        }
+            DbfForClause af => af.Condition,
+            DbfWhileClause aw => aw.Condition,
+            _ => null
+        };
+        int appKind = stmt.Scope is DbfWhileClause ? 2 : (stmt.Scope is DbfForClause ? 1 : 0);
+        if (appCond is LambdaExpr appLx && appLx.ExpressionBody is not null) appCond = appLx.ExpressionBody;
+        if (appCond is not null) EmitConstant(ExprPlain.From(appCond));
+        else EmitByte((byte)OpCode.OP_PUSH_NIL);
+        EmitConstant((double)appKind);
 
         /* FIELDS: lista di NOMI da copiare (testo, eval per nome nel motore C). */
         if (stmt.Fields is { FieldExpressions.Length: > 0 } afFields)
@@ -450,7 +449,7 @@ public sealed partial class Compiler
         EmitConstant((double)(int)stmt.Format);
         EmitConstant((double)stmt.Delimiter);
         EmitConstant(stmt.Quoted);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)7); // file, hasScope, cond, fields, format, delim, quoted
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)8); // file, hasScope, cond, kind, fields, format, delim, quoted
     }
 
     /// <summary>
@@ -710,21 +709,19 @@ public sealed partial class Compiler
     {
         VisitExpression(stmt.FileName); // File di destinazione
         EmitConstant(stmt.Scope is not null); // Flag hasScope
-        
-        if (stmt.Scope is { } forClause) 
+
+        /* FOR/WHILE: testo + TIPO (1=For salta, 2=While si ferma). */
+        Expr? ctCond = stmt.Scope switch
         {
-            // Text (ExprPlain.From): il dispatcher VM/C lo applica come filtro temporaneo
-            // attorno al COPY (un code-ref non è eseguibile dal motore).
-            EmitConstant(ExprPlain.From(forClause.Condition));
-        }
-        else if (stmt.Scope is null)
-        {
-            EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessun scope
-        }
-        else
-        {
-            throw new NotImplementedException($"Compiler support for DBF COPY TO scope type '{stmt.Scope.GetType().Name}' is not yet implemented.");
-        }
+            DbfForClause cf => cf.Condition,
+            DbfWhileClause cw => cw.Condition,
+            _ => null
+        };
+        int ctKind = stmt.Scope is DbfWhileClause ? 2 : (stmt.Scope is DbfForClause ? 1 : 0);
+        if (ctCond is LambdaExpr ctLx && ctLx.ExpressionBody is not null) ctCond = ctLx.ExpressionBody;
+        if (ctCond is not null) EmitConstant(ExprPlain.From(ctCond));
+        else EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessuno scope
+        EmitConstant((double)ctKind);
         
         /* FIELDS: proiezione dello schema di uscita (lista di nomi, testo). */
         if (stmt.Fields is { FieldExpressions.Length: > 0 } ctFields)
@@ -735,7 +732,7 @@ public sealed partial class Compiler
         EmitConstant((double)(int)stmt.Format);
         EmitConstant((double)stmt.Delimiter);
         EmitConstant(stmt.Quoted);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)7); // dest, hasScope, cond, fields, format, delim, quoted
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)8); // dest, hasScope, cond, kind, fields, format, delim, quoted
     }
 
     /// <summary>
@@ -789,27 +786,24 @@ public sealed partial class Compiler
         }
 
         EmitConstant(stmt.Scope is not null); // Flag hasScope
-        if (stmt.Scope is { } forClauseSort) 
+        Expr? sCond = stmt.Scope switch
         {
-            // Text (ExprPlain.From): il motore C applica il FOR come filtro temporaneo
-            // durante SORT (un code-ref non è eseguibile dal motore).
-            EmitConstant(ExprPlain.From(forClauseSort.Condition));
-        }
-        else if (stmt.Scope is null)
-        {
-            EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessun scope
-        }
-        else
-        {
-            throw new NotImplementedException($"Compiler support for DBF SORT TO scope type '{stmt.Scope.GetType().Name}' is not yet implemented.");
-        }
-        
-        // ArgCount: fileName, num_fields, [field, desc]..., has_scope, scope_cond_ref
-        // = 1 + 1 + 2*fields + 1 + 1 = 4 + 2*fields. Prima era 3 + 2*fields: la VM popava
+            DbfForClause sf => sf.Condition,
+            DbfWhileClause sw => sw.Condition,
+            _ => null
+        };
+        int sKind = stmt.Scope is DbfWhileClause ? 2 : (stmt.Scope is DbfForClause ? 1 : 0);
+        if (sCond is LambdaExpr sLx && sLx.ExpressionBody is not null) sCond = sLx.ExpressionBody;
+        if (sCond is not null) EmitConstant(ExprPlain.From(sCond));
+        else EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessun scope
+        EmitConstant((double)sKind);
+
+        // ArgCount: fileName, num_fields, [field, desc]..., has_scope, scope_cond_ref, scope_kind
+        // = 1 + 1 + 2*fields + 1 + 1 + 1 = 5 + 2*fields. Prima era 3 + 2*fields: la VM popava
         // UN ARGOMENTO IN MENO, lasciava `fileName` sullo stack e leggeva i pop SHIFTATI
         // (count = desc dell'ultimo campo, dest = primo campo) → SORT su un file/dest
         // sbagliato e stack imbalance per le istruzioni successive.
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SORT); EmitByte((byte)((4 + stmt.SortFields.Length * 2))); 
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SORT); EmitByte((byte)((5 + stmt.SortFields.Length * 2))); 
     }
 
     /// <summary>
@@ -859,19 +853,22 @@ public sealed partial class Compiler
             EmitConstant(""); // Nessun campo specifico (il motore scrive solo la chiave)
         }
 
-        // Scope (se presente) — il motore C valuta il FOR per-record dentro TOTAL ON.
+        // Scope (se presente) — FOR filtra, WHILE termina al primo record che non soddisfa.
         EmitConstant(stmt.Scope is not null); // Flag hasScope
-        if (stmt.Scope is { } forClause)
+        Expr? tCond = stmt.Scope switch
         {
-            EmitConstant(ExprPlain.From(forClause.Condition));
-        }
-        else
-        {
-            EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessuno scope
-        }
+            DbfForClause tf => tf.Condition,
+            DbfWhileClause tw => tw.Condition,
+            _ => null
+        };
+        int tKind = stmt.Scope is DbfWhileClause ? 2 : (stmt.Scope is DbfForClause ? 1 : 0);
+        if (tCond is LambdaExpr tLx && tLx.ExpressionBody is not null) tCond = tLx.ExpressionBody;
+        if (tCond is not null) EmitConstant(ExprPlain.From(tCond));
+        else EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessuno scope
+        EmitConstant((double)tKind);
 
-        // ArgCount: keyField_str(1), fileName(1), sumFields_csv(1), has_scope(1), scope_cond_ref(1)
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_TOTAL_ON); EmitByte((byte)5);
+        // ArgCount: keyField_str(1), fileName(1), sumFields_csv(1), has_scope(1), scope_cond_ref(1), scope_kind(1)
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_TOTAL_ON); EmitByte((byte)6);
     }
 
     /// <summary>Stringa PIANA da un'espressione (letterale stringa senza virgolette).</summary>

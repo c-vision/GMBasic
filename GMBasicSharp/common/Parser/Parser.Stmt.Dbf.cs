@@ -989,17 +989,20 @@ public sealed partial class Parser
         DbfFieldsClause? af_fields = null;
         if (parser.Match(TokenKind.Fields))
             af_fields = new DbfFieldsClause(parser.ParseExpressionList(TokenKind.For));
-        DbfForClause? scope = null;
-        if (parser.Check(TokenKind.For))
+        /* Clipper: APPEND FROM ammette FOR (filtra la sorgente) e WHILE (si ferma al primo
+         * record che non soddisfa). Prima WHILE non era riconosciuto e restava nel flusso
+         * dei token (errore di parsing). */
+        DbfScopeClause? scope = null;
+        if (parser.Check(TokenKind.For) || parser.Check(TokenKind.While))
         {
             var scopeClause = ParseScopeClause(parser);
-            if (scopeClause is DbfForClause forClause)
+            if (scopeClause is DbfForClause or DbfWhileClause)
             {
-                scope = forClause;
+                scope = scopeClause;
             }
             else if (scopeClause is not null)
             {
-                throw CreateError(parser.Previous(), "Only a FOR clause is valid for APPEND FROM.");
+                throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are valid for APPEND FROM.");
             }
         }
 
@@ -1380,9 +1383,9 @@ public sealed partial class Parser
         Expr keyExpression;
         Expr fileName;
         DbfFieldsClause? fields = null;
-        DbfForClause? scope = null;
+        DbfScopeClause? scope = null;
 
-        // Sintassi unificata (legacy e qualificata fusa): TOTAL ON key TO file [FIELDS ...] [FOR cond]
+        // Sintassi unificata (legacy e qualificata fusa): TOTAL ON key TO file [FIELDS ...] [FOR|WHILE cond]
         parser.Consume(TokenKind.On, "Expected 'ON' after TOTAL.");
         keyExpression = parser.ParseExpression();
         parser.Consume(TokenKind.To, "Expected 'TO' after key expression.");
@@ -1396,16 +1399,16 @@ public sealed partial class Parser
             fields = new DbfFieldsClause(fieldExpressions);
         }
 
-        if (!parser.Check(TokenKind.For))
+        if (!parser.Check(TokenKind.For) && !parser.Check(TokenKind.While))
             return new DbfTotalOnStmt(keyExpression, fileName, fields, scope, commandToken);
         var scopeClause = ParseScopeClause(parser);
-        if (scopeClause is DbfForClause forClause)
+        if (scopeClause is DbfForClause or DbfWhileClause)
         {
-            scope = forClause;
+            scope = scopeClause;
         }
         else if (scopeClause is not null)
         {
-            throw CreateError(parser.Previous(), "Only FOR clause is allowed in TOTAL.");
+            throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are allowed in TOTAL.");
         }
 
         return new DbfTotalOnStmt(keyExpression, fileName, fields, scope, commandToken);
@@ -1438,7 +1441,7 @@ public sealed partial class Parser
         Token sortToken;
         Expr fileName;
         var sortFields = ImmutableArray.CreateBuilder<DbfSortField>();
-        DbfForClause? scope = null;
+        DbfScopeClause? scope = null;
 
         void ParseSortFieldsLegacy()
         {
@@ -1514,9 +1517,9 @@ public sealed partial class Parser
         }
 
         var scopeClause = ParseScopeClause(parser);
-        if (scopeClause is DbfForClause forClause) scope = forClause;
+        if (scopeClause is DbfForClause or DbfWhileClause) scope = scopeClause;
         else if (scopeClause is not null)
-            throw CreateError(parser.Previous(), "Only FOR clause is allowed in SORT.");
+            throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are allowed in SORT.");
 
         return new DbfSortStmt(fileName, sortFields.ToImmutable(), scope, sortToken);
     }
@@ -1686,7 +1689,7 @@ public sealed partial class Parser
     public static DbfCopyToStmt ParseDbfCopyToStatement(Parser parser, string expectedNamespace)
     {
         Expr fileName;
-        DbfForClause? scope = null;
+        DbfScopeClause? scope = null;
         var commandToken = parser.Previous(); // Il token 'COPY'/'TO'
 
         // Sintassi legacy: COPY TO file [FOR cond]
@@ -1697,13 +1700,13 @@ public sealed partial class Parser
         if (parser.Match(TokenKind.Fields))
             copyFields = new DbfFieldsClause(parser.ParseExpressionList(TokenKind.For));
         var scopeClause = ParseScopeClause(parser);
-        if (scopeClause is DbfForClause forClause)
+        if (scopeClause is DbfForClause or DbfWhileClause)
         {
-            scope = forClause;
+            scope = scopeClause;
         }
         else if (scopeClause is not null)
         {
-            throw CreateError(parser.Previous(), "Only the FOR clause is valid for the COPY TO command.");
+            throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are valid for the COPY TO command.");
         }
 
         /* Destinazione di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK] (parole non keyword). */

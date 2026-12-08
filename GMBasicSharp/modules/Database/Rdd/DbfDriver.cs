@@ -59,12 +59,13 @@ public class DbfDriver : BaseDriver
         _ => 0             // 'F' SingleType: GMS1 non lo sa codificare
     };
 
-    public void SortTo(string destination, string[] fields, bool[] descending, string? condition = null)
+    public void SortTo(string destination, string[] fields, bool[] descending, string? condition = null,
+                       string? whileCondition = null)
     {
         if (_engine == null) return;
         var fieldsCsv = string.Join(",", fields.Select(f => f.Trim()));
         var descCsv = string.Join(",", fields.Select((_, i) => i < descending.Length && descending[i] ? "1" : "0"));
-        _engine.SortToMulti(destination, fieldsCsv, descCsv, condition);
+        _engine.SortToMulti(destination, fieldsCsv, descCsv, condition, whileCondition);
     }
 
     /// <summary>`DBF LOCATE FOR <cond>`: scansione fisica, FOUND()/EOF() aggiornati.</summary>
@@ -85,18 +86,20 @@ public class DbfDriver : BaseDriver
     public void ContinueLocate() { _engine.ContinueLocate(); SyncCursorState(); }
 
     public void CopyTo(string destination, string? condition = null, string? fields = null,
-                       int format = 0, int delimiter = 0, bool quoted = false)
+                       int format = 0, int delimiter = 0, bool quoted = false,
+                       string? whileCondition = null)
     {
         if (_engine == null) return;
-        _engine.CopyTo(destination, condition, fields, format, delimiter, quoted);
+        _engine.CopyTo(destination, condition, fields, format, delimiter, quoted, whileCondition);
         WriteSidecar(destination);
     }
 
     public void AppendFrom(string sourcePath, string? condition = null, string? fields = null,
-                           int format = 0, int delimiter = 0, bool quoted = false)
+                           int format = 0, int delimiter = 0, bool quoted = false,
+                           string? whileCondition = null)
     {
         if (_engine == null) return;
-        _engine.AppendFrom(sourcePath, condition, fields, format, delimiter, quoted);
+        _engine.AppendFrom(sourcePath, condition, fields, format, delimiter, quoted, whileCondition);
         SyncCursorState();   // aggiorna _recCount (LASTREC) dopo l'append
     }
 

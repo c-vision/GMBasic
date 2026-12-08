@@ -1289,8 +1289,10 @@ public sealed partial class IlProgramCompiler
                  // a IlRuntime.DbfAppendFrom (stesso pattern di DbfCopyTo). Parità PCodeVM
                  // (SysCall.DBF_APPEND_FROM → engine.AppendFrom).
                  EmitStringArg(daf.FileName);
-                 if (daf.Scope?.Condition is not null) _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(daf.Scope.Condition));
-                 else _il.Emit(OpCodes.Ldnull);
+                 var afFor = daf.Scope is DbfForClause afc ? SerializeFilterCondition(afc.Condition) : null;
+                 var afWhile = daf.Scope is DbfWhileClause awc ? SerializeFilterCondition(awc.Condition) : null;
+                 if (afFor is not null) _il.Emit(OpCodes.Ldstr, afFor); else _il.Emit(OpCodes.Ldnull);
+                 if (afWhile is not null) _il.Emit(OpCodes.Ldstr, afWhile); else _il.Emit(OpCodes.Ldnull);
                  _il.Emit(OpCodes.Ldnull);
                  /* FIELDS: lista di nomi da copiare (null = tutti i campi comuni). */
                  if (daf.Fields is { FieldExpressions.Length: > 0 } dafFields)
@@ -1301,7 +1303,7 @@ public sealed partial class IlProgramCompiler
                  _il.Emit(OpCodes.Ldc_I4, (int)daf.Format);
                  _il.Emit(OpCodes.Ldc_I4, daf.Delimiter);
                  _il.Emit(daf.Quoted ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
                  break;
              }
               case DbfGetRecordStmt dgr:
@@ -1464,8 +1466,10 @@ public sealed partial class IlProgramCompiler
               case DbfCopyToStmt dct:
               {
                   EmitStringArg(dct.FileName);
-                  if (dct.Scope?.Condition is not null) _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(dct.Scope.Condition));
-                  else _il.Emit(OpCodes.Ldnull);
+                  var ctFor = dct.Scope is DbfForClause cfc ? SerializeFilterCondition(cfc.Condition) : null;
+                  var ctWhile = dct.Scope is DbfWhileClause cwc ? SerializeFilterCondition(cwc.Condition) : null;
+                  if (ctFor is not null) _il.Emit(OpCodes.Ldstr, ctFor); else _il.Emit(OpCodes.Ldnull);
+                  if (ctWhile is not null) _il.Emit(OpCodes.Ldstr, ctWhile); else _il.Emit(OpCodes.Ldnull);
                   _il.Emit(OpCodes.Ldnull);
                   /* FIELDS: proiezione dello schema di uscita (null = tutti i campi). */
                   if (dct.Fields is { FieldExpressions.Length: > 0 } dctFields)
@@ -1476,7 +1480,7 @@ public sealed partial class IlProgramCompiler
                   _il.Emit(OpCodes.Ldc_I4, (int)dct.Format);
                   _il.Emit(OpCodes.Ldc_I4, dct.Delimiter);
                   _il.Emit(dct.Quoted ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
                   break;
               }
               case DbfJoinWithStmt djw:
@@ -1515,9 +1519,11 @@ public sealed partial class IlProgramCompiler
                       _il.Emit(sDesc[i] ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Stelem_I1);
                   }
                   var sCond = dsrt.Scope is DbfForClause sf ? SerializeFilterCondition(sf.Condition) : null;
+                  var sWhile = dsrt.Scope is DbfWhileClause sw ? SerializeFilterCondition(sw.Condition) : null;
                   _il.Emit(OpCodes.Ldnull); // alias
                   if (sCond is null) _il.Emit(OpCodes.Ldnull); else _il.Emit(OpCodes.Ldstr, sCond);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSortTo), typeof(string), typeof(string[]), typeof(bool[]), typeof(string), typeof(string)));
+                  if (sWhile is null) _il.Emit(OpCodes.Ldnull); else _il.Emit(OpCodes.Ldstr, sWhile);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSortTo), typeof(string), typeof(string[]), typeof(bool[]), typeof(string), typeof(string), typeof(string)));
                   break;
               }
               case DbfUpdateStmt dud:
@@ -1562,10 +1568,12 @@ public sealed partial class IlProgramCompiler
                       _il.Emit(OpCodes.Dup); _il.Emit(OpCodes.Ldc_I4, i);
                       _il.Emit(OpCodes.Ldstr, tFields[i]); _il.Emit(OpCodes.Stelem_Ref);
                   }
-                  if (dtot.Scope?.Condition is not null) _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(dtot.Scope.Condition));
-                  else _il.Emit(OpCodes.Ldnull);
+                  var tFor = dtot.Scope is DbfForClause tfc ? SerializeFilterCondition(tfc.Condition) : null;
+                  var tWhile = dtot.Scope is DbfWhileClause twc ? SerializeFilterCondition(twc.Condition) : null;
+                  if (tFor is not null) _il.Emit(OpCodes.Ldstr, tFor); else _il.Emit(OpCodes.Ldnull);
+                  if (tWhile is not null) _il.Emit(OpCodes.Ldstr, tWhile); else _il.Emit(OpCodes.Ldnull);
                   _il.Emit(OpCodes.Ldnull);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfTotalOn), typeof(string), typeof(string), typeof(string[]), typeof(object), typeof(string)));
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfTotalOn), typeof(string), typeof(string), typeof(string[]), typeof(object), typeof(string), typeof(string)));
                   break;
               }
               case DbfValidateStmt dval:

@@ -286,6 +286,11 @@ GMB_DB_API int      gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFil
 /* APPEND FROM con PROIEZIONE (FIELDS): `fieldsCsv` = "A,B" (NULL/vuoto = tutti i campi comuni). */
 GMB_DB_API int      gmb_db_dbf_append_from_fields(int64_t h, const char* sourceFilePath,
                                                   const char* condition, const char* fieldsCsv);
+/* APPEND FROM con WHILE: la clausola si valuta sul file SORGENTE (si ferma al primo
+ * record che non soddisfa); `condition` resta il FOR. */
+GMB_DB_API int      gmb_db_dbf_append_from_fields_while(int64_t h, const char* sourceFilePath,
+                                                        const char* condition, const char* fieldsCsv,
+                                                        const char* whileCondition);
 /* APPEND FROM <file> SDF | DELIMITED [WITH ...]: file di TESTO (una riga per record). */
 GMB_DB_API int      gmb_db_dbf_append_from_sdf(int64_t h, const char* sourceFilePath);
 GMB_DB_API int      gmb_db_dbf_append_from_delimited(int64_t h, const char* sourceFilePath,
@@ -296,11 +301,21 @@ GMB_DB_API int      gmb_db_dbf_copy_to_text(int64_t h, const char* destPath, con
 GMB_DB_API int      gmb_db_dbf_copy_to(int64_t h, const char* destPath);
 /* COPY TO con PROIEZIONE: la tabella di uscita ha solo i campi elencati ("A,B"). */
 GMB_DB_API int      gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv);
+/* COPY TO unificato DBF/SDF/DELIMITED con scope: format 0=DBF 1=SDF 2=DELIMITED;
+ * forText salta, whileText TERMINA la scansione (semantica Clipper). */
+GMB_DB_API int      gmb_db_dbf_copy_to_scope(int64_t h, const char* destPath, const char* fieldsCsv,
+                                             int format, int delim, int quoted,
+                                             const char* forText, const char* whileText);
 GMB_DB_API int      gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending);
 GMB_DB_API int      gmb_db_dbf_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* descCsv);
+GMB_DB_API int      gmb_db_dbf_sort_to_multi_scope(int64_t h, const char* destPath, const char* fieldsCsv,
+                                                   const char* descCsv, const char* forText, const char* whileText);
 GMB_DB_API int      gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath);
 GMB_DB_API int      gmb_db_dbf_total_on(int64_t h, const char* destPath, const char* keyField, const char* sumFieldsCsv);
 GMB_DB_API int      gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField, const char* sumFieldsCsv, const char* condition);
+GMB_DB_API int      gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyField,
+                                              const char* sumFieldsCsv, const char* condition,
+                                              const char* whileCondition);
 GMB_DB_API int      gmb_db_dbf_zap(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_filter(int64_t h, const char* expression);
 /* LOCATE FOR <cond> / CONTINUE (Clipper): scansione fisica dall'inizio (LOCATE) o dal

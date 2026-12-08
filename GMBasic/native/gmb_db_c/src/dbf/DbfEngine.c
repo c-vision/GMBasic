@@ -5184,7 +5184,12 @@ int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath)
     return DbfFile_CloneStructureEx(self->dbfFile, newFilePath, 0);
 }
 
-static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int* order, int orderCount)
+/* Scope ESPLICITO del comando corrente (COPY/SORT/TOTAL/APPEND FROM):
+ * FOR salta i record che non soddisfano e continua, WHILE TERMINA la scansione al primo
+ * che non soddisfa (semantica Clipper). I due testi arrivano dall'AST (non dal filtro
+ * utente, che resta separato) e si valutano con DbfEngine_EvaluateCondition. */
+static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int* order, int orderCount,
+                               const char* forText, const char* whileText)
 {
     DbfEngine* dest;
     uint32_t count, i;
@@ -5234,6 +5239,11 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
         DbfEngine_GoTopInternal(self);
         for (i = 1; i <= count; i++) {
             if (!DbfEngine_IsCurrentRecordValid(self)) break;
+            if (!DbfEngine_EvaluateCondition(self, whileText)) break;              /* WHILE: stop */
+            if (!DbfEngine_EvaluateCondition(self, forText)) {                     /* FOR: salta */
+                DbfEngine_SkipInternal(self, 1);
+                continue;
+            }
             if (DbfFile_ReadRawRecord(self->dbfFile, self->currentRecordNumber, &isDeleted, &raw, &rawLen) != GMB_DB_OK) {
                 DbfEngine_Dispose(dest);
                 unlink(destPath);
@@ -5258,7 +5268,8 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
     return GMB_DB_OK;
 }
 
-int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv)
+static int eng_copy_to_fields_scope(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                                    const char* forText, const char* whileText)
 {
     DbfEngine* dest;
     const DbfField* sf;
@@ -5269,7 +5280,8 @@ int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, con
     int origRec, origEof, origBof;
     const DbfHeader* hdr;
     if (!self || !destinationFilePath) return GMB_DB_ARG;
-    if (!fieldsCsv || !*fieldsCsv) return eng_copy_visible_to(self, destinationFilePath, NULL, 0);
+    if (!fieldsCsv || !*fieldsCsv)
+        return eng_copy_visible_to(self, destinationFilePath, NULL, 0, forText, whileText);
     sf = DbfFile_get_Fields(self->dbfFile, &nsf);
     if (!sf || nsf <= 0) return GMB_DB_ARG;
     {
@@ -5321,6 +5333,11 @@ int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, con
     origBof = self->bof;
     DbfEngine_GoTopInternal(self);
     while (DbfEngine_IsCurrentRecordValid(self)) {
+        if (!DbfEngine_EvaluateCondition(self, whileText)) break;                  /* WHILE: stop */
+        if (!DbfEngine_EvaluateCondition(self, forText)) {                         /* FOR: salta */
+            DbfEngine_SkipInternal(self, 1);
+            continue;
+        }
         /* SET DELETED OFF (default) -> i cancellati restano visibili e vanno copiati;
          * con ON (deletedVisible=0) si escludono. Prima il check era sempre true. */
         if (DbfEngine_EvaluateFilter(self)
@@ -5356,17 +5373,29 @@ int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, con
     return GMB_DB_OK;
 }
 
+int DbfEngine_CopyToFieldsCond(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                               const char* forText, const char* whileText)
+{
+    return eng_copy_to_fields_scope(self, destinationFilePath, fieldsCsv, forText, whileText);
+}
+
+int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv)
+{
+    return eng_copy_to_fields_scope(self, destinationFilePath, fieldsCsv, NULL, NULL);
+}
+
 int DbfEngine_CopyTo(DbfEngine* self, const char* destinationFilePath)
 {
-    return eng_copy_visible_to(self, destinationFilePath, NULL, 0);
+    return eng_copy_visible_to(self, destinationFilePath, NULL, 0, NULL, NULL);
 }
 
 /* COPY TO <file> SDF | DELIMITED [WITH <char>|TAB|BLANK]: esporta in TESTO (una riga per
  * record visibile, il filtro attivo e' rispettato). SDF = campi a larghezza fissa dello
  * schema (default: tutti i non-system; FIELDS proietta per nome), i numerici allineati a
  * destra; DELIMITED = separatore (default ','), valori quotati se `quoted` ("" interno). */
-int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
-                         int delimited, char delim, int quoted)
+static int eng_copy_to_text_scope(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                                  int delimited, char delim, int quoted,
+                                  const char* forText, const char* whileText)
 {
     FILE* out;
     const DbfField* sf;
@@ -5405,6 +5434,11 @@ int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const
     origBof = self->bof;
     DbfEngine_GoTopInternal(self);
     while (DbfEngine_IsCurrentRecordValid(self)) {
+        if (!DbfEngine_EvaluateCondition(self, whileText)) break;                  /* WHILE: stop */
+        if (!DbfEngine_EvaluateCondition(self, forText)) {                         /* FOR: salta */
+            DbfEngine_SkipInternal(self, 1);
+            continue;
+        }
         /* SET DELETED OFF (default) -> i cancellati restano visibili e vanno copiati;
          * con ON (deletedVisible=0) si escludono. Prima il check era sempre true. */
         if (DbfEngine_EvaluateFilter(self)
@@ -5450,6 +5484,20 @@ int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const
     if (ferror(out)) rc = GMB_DB_ERR;
     fclose(out);
     return rc;
+}
+
+int DbfEngine_CopyToTextCond(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                             int delimited, char delim, int quoted,
+                             const char* forText, const char* whileText)
+{
+    return eng_copy_to_text_scope(self, destinationFilePath, fieldsCsv, delimited, delim, quoted,
+                                  forText, whileText);
+}
+
+int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                         int delimited, char delim, int quoted)
+{
+    return eng_copy_to_text_scope(self, destinationFilePath, fieldsCsv, delimited, delim, quoted, NULL, NULL);
 }
 
 typedef struct EngSortRow {
@@ -5502,7 +5550,7 @@ int DbfEngine_SortTo(DbfEngine* self, const char* destinationFilePath, const cha
     }
     for (i = 0; i < (uint32_t)nOut; i++) order[i] = rows[i].recNo;
     free(rows);
-    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut);
+    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut, NULL, NULL);
     free(order);
     self->currentRecordNumber = savedRec;
     self->eof = savedEof;
@@ -5559,8 +5607,9 @@ static int eng_parse_csv_ints(const char* csv, int* out, int max)
     return n;
 }
 
-int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath,
-                          const char* fieldsCsv, const char* descCsv)
+static int eng_sort_to_multi_scope(DbfEngine* self, const char* destinationFilePath,
+                                   const char* fieldsCsv, const char* descCsv,
+                                   const char* forText, const char* whileText)
 {
     uint32_t count, i;
     int nFields = 0, nOut = 0, nkeys, k;
@@ -5604,6 +5653,11 @@ int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath,
     savedBof = self->bof;
     DbfEngine_GoTopInternal(self);
     while (DbfEngine_IsCurrentRecordValid(self) && nOut < (int)count) {
+        if (!DbfEngine_EvaluateCondition(self, whileText)) break;                  /* WHILE: stop */
+        if (!DbfEngine_EvaluateCondition(self, forText)) {                         /* FOR: salta */
+            DbfEngine_SkipInternal(self, 1);
+            continue;
+        }
         rows[nOut].recNo = self->currentRecordNumber;
         for (k = 0; k < nkeys; k++)
             if (DbfEngine_GetFieldText(self, idx[k], rows[nOut].key[k], (int)sizeof(rows[nOut].key[k])) != GMB_DB_OK)
@@ -5625,12 +5679,25 @@ int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath,
     order = (int*)malloc((size_t)nOut * sizeof(int));
     if (!order) { free(rows); return GMB_DB_ERR; }
     for (i = 0; i < (uint32_t)nOut; i++) order[i] = rows[i].recNo;    free(rows);
-    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut);
+    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut, NULL, NULL);
     free(order);
     self->currentRecordNumber = savedRec;
     self->eof = savedEof;
     self->bof = savedBof;
     return rc;
+}
+
+int DbfEngine_SortToMultiCond(DbfEngine* self, const char* destinationFilePath,
+                              const char* fieldsCsv, const char* descCsv,
+                              const char* forText, const char* whileText)
+{
+    return eng_sort_to_multi_scope(self, destinationFilePath, fieldsCsv, descCsv, forText, whileText);
+}
+
+int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath,
+                          const char* fieldsCsv, const char* descCsv)
+{
+    return eng_sort_to_multi_scope(self, destinationFilePath, fieldsCsv, descCsv, NULL, NULL);
 }
 
 
@@ -6180,7 +6247,7 @@ int DbfEngine_AppendFromText(DbfEngine* self, const char* sourceFilePath, int de
 }
 
 int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition,
-                             const char* fieldsCsv)
+                             const char* fieldsCsv, const char* whileCondition)
 {
     DbfEngine* src;
     int nfDst = 0, nfSrc = 0, isDeleted = 0, rawLen = 0;
@@ -6225,6 +6292,9 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
     DbfEngine_BeginBulkLoad(self);
     DbfEngine_GoTopInternal(src);
     while (!src->eof) {
+        /* WHILE sul file SORGENTE: si ferma al primo record che non soddisfa (FOR resta
+         * il filtro della sorgente impostato sopra). */
+        if (!DbfEngine_EvaluateCondition(src, whileCondition)) break;
         if (DbfFile_ReadRawRecord(src->dbfFile, src->currentRecordNumber, &isDeleted, &raw, &rawLen) != GMB_DB_OK) {
             free(payload);
             DbfEngine_EndBulkLoad(self);
@@ -6346,7 +6416,7 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
 
 int DbfEngine_AppendFrom(DbfEngine* self, const char* sourceFilePath)
 {
-    return DbfEngine_AppendFromCond(self, sourceFilePath, NULL, NULL);
+    return DbfEngine_AppendFromCond(self, sourceFilePath, NULL, NULL, NULL);
 }
 
 int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop)
@@ -6401,7 +6471,8 @@ int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop)
 }
 
 int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, const char* keyField,
-                          const char* const* sumFields, int sumFieldCount, const char* condition)
+                          const char* const* sumFields, int sumFieldCount, const char* condition,
+                          const char* whileCondition)
 {
     DbfEngine* dest;
     char lastKey[256], curKey[256];
@@ -6437,6 +6508,7 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
     DbfEngine_GoTopInternal(self);
     while (!self->eof) {
         char num[64];
+        if (!DbfEngine_EvaluateCondition(self, whileCondition)) break;             /* WHILE: stop */
         if (DbfEngine_GetFieldText(self, keyIdx, curKey, (int)sizeof(curKey)) != GMB_DB_OK) curKey[0] = 0;
         if (condition && *condition
             && !RuntimeExpressionEvaluator_Eval(condition, eng_filter_get, self)) {
@@ -6518,7 +6590,7 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
 int DbfEngine_TotalOn(DbfEngine* self, const char* destinationFilePath, const char* keyField,
                       const char* const* sumFields, int sumFieldCount)
 {
-    return DbfEngine_TotalOnCond(self, destinationFilePath, keyField, sumFields, sumFieldCount, NULL);
+    return DbfEngine_TotalOnCond(self, destinationFilePath, keyField, sumFields, sumFieldCount, NULL, NULL);
 }
 
 int DbfEngine_SetReplication(DbfEngine* self, const char* logPath)

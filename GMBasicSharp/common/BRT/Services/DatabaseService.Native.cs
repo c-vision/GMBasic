@@ -994,27 +994,29 @@ public sealed partial class DatabaseService
     {
         if (!string.IsNullOrEmpty(viewName)) _dbfViews.TryRemove(viewName, out _);
     }
-    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition)
+    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition,
+                          string? whileCondition = null)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.SortTo(destPath, fields, descending, condition); } catch { }
+        try { drv.SortTo(destPath, fields, descending, condition, whileCondition); } catch { }
     }
-    public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition)
+    public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition,
+                           string? whileCondition = null)
     {
         var engine = DbfDriverFor(handle)?.Engine; if (engine is null) return;
-        try { engine.TotalOn(destPath, keyField, string.Join(",", sumFields), condition); } catch { }
+        try { engine.TotalOn(destPath, keyField, string.Join(",", sumFields), condition, whileCondition); } catch { }
     }
-    public void DbfCopyTo(long handle, string destPath, string? condition, string? fields = null,
-                          int format = 0, int delimiter = 0, bool quoted = false)
+    public void DbfCopyTo(long handle, string destPath, string? condition, string? whileCondition = null,
+                          string? fields = null, int format = 0, int delimiter = 0, bool quoted = false)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.CopyTo(destPath, condition, fields, format, delimiter, quoted); } catch { }
+        try { drv.CopyTo(destPath, condition, fields, format, delimiter, quoted, whileCondition); } catch { }
     }
-    public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null,
-                              int format = 0, int delimiter = 0, bool quoted = false)
+    public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? whileCondition = null,
+                              string? fields = null, int format = 0, int delimiter = 0, bool quoted = false)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.AppendFrom(sourcePath, condition, fields, format, delimiter, quoted); } catch { }
+        try { drv.AppendFrom(sourcePath, condition, fields, format, delimiter, quoted, whileCondition); } catch { }
     }
     public void DbfCopyStructure(long handle, string destPath)
     {

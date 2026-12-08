@@ -4307,32 +4307,33 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return;
         try { Current.Database.DbfValidate(h); } catch { }
     }
-    public static void DbfSortTo(string destPath, string[] fields, bool[] descending, string? alias = null, string? condition = null)
+    public static void DbfSortTo(string destPath, string[] fields, bool[] descending, string? alias = null,
+                                 string? condition = null, string? whileCondition = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        // FOR di SORT TO: il driver applica la condizione come filtro temporaneo attorno al
-        // motore (stesso meccanismo di VM/C e C99), quindi il testo viaggia così com'è.
-        try { Current.Database.DbfSortTo(h, ResolveDbPath(destPath), fields, descending, condition); } catch { }
+        // FOR salta / WHILE termina: i due testi arrivano separati al motore C.
+        try { Current.Database.DbfSortTo(h, ResolveDbPath(destPath), fields, descending, condition, whileCondition); } catch { }
     }
-    public static void DbfTotalOn(string destPath, string keyField, string[] sumFields, object? condition, string? alias = null)
+    public static void DbfTotalOn(string destPath, string keyField, string[] sumFields, object? condition,
+                                  string? whileCondition = null, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
         // Chiave e campi somma sono TESTI (nomi di campo): il motore C li risolve da sé.
-        try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyField, sumFields, condition?.ToString()); } catch { }
+        try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyField, sumFields, condition?.ToString(), whileCondition); } catch { }
     }
-    public static void DbfCopyTo(string destPath, object? condition, string? alias = null,
-                                 string? fields = null, int format = 0, int delimiter = 0,
-                                 bool quoted = false)
+    public static void DbfCopyTo(string destPath, object? condition, string? whileCondition = null,
+                                 string? alias = null, string? fields = null, int format = 0,
+                                 int delimiter = 0, bool quoted = false)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString(), fields, format, delimiter, quoted); } catch { }
+        try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString(), whileCondition, fields, format, delimiter, quoted); } catch { }
     }
-    public static void DbfAppendFrom(string sourceFilePath, object? condition, string? alias = null,
-                                     string? fields = null, int format = 0, int delimiter = 0,
-                                     bool quoted = false)
+    public static void DbfAppendFrom(string sourceFilePath, object? condition, string? whileCondition = null,
+                                     string? alias = null, string? fields = null, int format = 0,
+                                     int delimiter = 0, bool quoted = false)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString(), fields, format, delimiter, quoted); } catch { }
+        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString(), whileCondition, fields, format, delimiter, quoted); } catch { }
     }
     public static void DbfCopyStructure(string destPath, string? alias = null)
     {

@@ -601,7 +601,7 @@ public static partial class Linker
         // La clausola di scope viene riscritta utilizzando l'helper specializzato,
         // che creerà il sotto-contesto corretto (statico o late-binding) per la condizione,
         // basandosi sulla work area attualmente attiva.
-        var rewrittenScope = (DbfForClause?)RewriteDbfScope(stmt.Scope, context, program);
+        var rewrittenScope = RewriteDbfScope(stmt.Scope, context, program);
 
         var rewrittenStmt = stmt with
         {
@@ -624,7 +624,7 @@ public static partial class Linker
 
         // La clausola di scope viene riscritta utilizzando l'helper specializzato,
         // che creerà il sotto-contesto corretto (statico o late-binding) per la condizione.
-        var rewrittenScope = (DbfForClause?)RewriteDbfScope(stmt.Scope, context, program);
+        var rewrittenScope = RewriteDbfScope(stmt.Scope, context, program);
 
         var rewrittenStmt = stmt with
         {
@@ -713,7 +713,7 @@ public static partial class Linker
             return f;
         }).ToImmutableArray();
 
-        var rewrittenScope = (DbfForClause?)RewriteDbfScope(stmt.Scope, dbContext, program);
+        var rewrittenScope = RewriteDbfScope(stmt.Scope, dbContext, program);
 
         var rewrittenStmt = new DbfSortStmt(rewrittenFileName, rewrittenSortFields, rewrittenScope, stmt.Token);
         return (rewrittenStmt, context);
@@ -928,7 +928,7 @@ public static partial class Linker
             rewrittenFields = new DbfFieldsClause(FieldExpressions: rewrittenFieldExpressions);
         }
 
-        var rewrittenScope = (DbfForClause?)RewriteDbfScope(stmt.Scope, dbContext, program);
+        var rewrittenScope = RewriteDbfScope(stmt.Scope, dbContext, program);
 
         var rewrittenStmt = new DbfTotalOnStmt(rewrittenKeyExpression, rewrittenFileName, rewrittenFields,
             rewrittenScope,

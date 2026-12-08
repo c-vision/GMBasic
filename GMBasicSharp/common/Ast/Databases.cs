@@ -1364,7 +1364,7 @@ public sealed record DbfRecallStmt(DbfScopeClause? Scope, Token Token) : Stmt(To
 public sealed record DbfSortStmt(
     Expr FileName,
     ImmutableArray<DbfSortField> SortFields,
-    DbfForClause? Scope,
+    DbfScopeClause? Scope,
     Token Token)
     : Stmt(Token.Position)
 {
@@ -1444,7 +1444,7 @@ public sealed record DbfTotalOnStmt(
     Expr KeyExpression,
     Expr FileName,
     DbfFieldsClause? Fields,
-    DbfForClause? Scope,
+    DbfScopeClause? Scope,
     Token Token)
     : Stmt(Token.Position)
 {
@@ -1720,7 +1720,7 @@ public sealed record DbfSetFilterStmt(Expr? Condition, Token Token) : Stmt(Token
 /// Rappresenta l'istruzione `COPY TO file [FOR condizione]`.
 /// </summary>
 [JsonDerivedType(typeof(DbfCopyToStmt), nameof(DbfCopyToStmt))]
-public sealed record DbfCopyToStmt(Expr FileName, DbfForClause? Scope, DbfFieldsClause? Fields,
+public sealed record DbfCopyToStmt(Expr FileName, DbfScopeClause? Scope, DbfFieldsClause? Fields,
                                    DbfAppendFormat Format, int Delimiter, bool Quoted,
                                    Token Token) : Stmt(Token.Position)
 {
@@ -1789,7 +1789,7 @@ public enum DbfAppendFormat { Dbf = 0, Sdf = 1, Delimited = 2 }
 /// Rappresenta l'istruzione `APPEND FROM file [FOR condizione]`.
 /// </summary>
 [JsonDerivedType(typeof(DbfAppendFromStmt), nameof(DbfAppendFromStmt))]
-public sealed record DbfAppendFromStmt(Expr FileName, DbfForClause? Scope, DbfFieldsClause? Fields,
+public sealed record DbfAppendFromStmt(Expr FileName, DbfScopeClause? Scope, DbfFieldsClause? Fields,
                                        DbfAppendFormat Format, int Delimiter, bool Quoted,
                                        Token Token) : Stmt(Token.Position)
 {

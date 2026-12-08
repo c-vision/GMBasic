@@ -2174,7 +2174,7 @@ public static partial class Linker
                 return new DbfSortStmt(
                     ResolveExpression(s.FileName, program, false),
                     s.SortFields,
-                    (DbfForClause?)ResolveDbfScope(s.Scope, program, true),
+                    ResolveDbfScope(s.Scope, program, true),
                     s.Token
                 ) { ScopeId = s.ScopeId };
 
@@ -2256,7 +2256,7 @@ public static partial class Linker
             case DbfCopyToStmt s:
                 return new DbfCopyToStmt(
                     ResolveExpression(s.FileName, program, false),
-                    (DbfForClause?)ResolveDbfScope(s.Scope, program, true),
+                    ResolveDbfScope(s.Scope, program, true),
                     s.Fields is null ? null
                         : new DbfFieldsClause([.. s.Fields.FieldExpressions.Select(f => ResolveExpression(f, program, true))]),
                     s.Format, s.Delimiter, s.Quoted,
@@ -2273,7 +2273,7 @@ public static partial class Linker
             case DbfAppendFromStmt s:
                 return new DbfAppendFromStmt(
                     ResolveExpression(s.FileName, program, false),
-                    (DbfForClause?)ResolveDbfScope(s.Scope, program, true),
+                    ResolveDbfScope(s.Scope, program, true),
                     s.Fields is null ? null
                         : new DbfFieldsClause([.. s.Fields.FieldExpressions.Select(f => ResolveExpression(f, program, true))]),
                     s.Format, s.Delimiter, s.Quoted,

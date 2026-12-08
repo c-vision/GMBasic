@@ -1834,17 +1834,24 @@ int gmb_db_dbf_append_blank(int64_t h)
     return GMB_DB_OK;
 }
 
-int gmb_db_dbf_append_from_fields(int64_t h, const char* sourceFilePath, const char* condition,
-                                  const char* fieldsCsv)
+int gmb_db_dbf_append_from_fields_while(int64_t h, const char* sourceFilePath, const char* condition,
+                                        const char* fieldsCsv, const char* whileCondition)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !sourceFilePath) return GMB_DB_ERR;
     gmb_dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
-    if (DbfEngine_AppendFromCond(hh->u.dbf.engine, res, condition, fieldsCsv) != GMB_DB_OK) return GMB_DB_ERR;
+    if (DbfEngine_AppendFromCond(hh->u.dbf.engine, res, condition, fieldsCsv, whileCondition) != GMB_DB_OK)
+        return GMB_DB_ERR;
     dbf_cache_meta(hh);
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
+}
+
+int gmb_db_dbf_append_from_fields(int64_t h, const char* sourceFilePath, const char* condition,
+                                  const char* fieldsCsv)
+{
+    return gmb_db_dbf_append_from_fields_while(h, sourceFilePath, condition, fieldsCsv, NULL);
 }
 
 int gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFilePath, const char* condition)
@@ -1891,13 +1898,23 @@ int gmb_db_dbf_append_from(int64_t h, const char* sourceFilePath)
     return GMB_DB_OK;
 }
 
-int gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv)
+int gmb_db_dbf_copy_to_scope(int64_t h, const char* destPath, const char* fieldsCsv,
+                             int format, int delim, int quoted,
+                             const char* forText, const char* whileText)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !destPath) return GMB_DB_ERR;
     gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
-    return DbfEngine_CopyToFields(hh->u.dbf.engine, res, fieldsCsv);
+    if (format == 1 || format == 2)
+        return DbfEngine_CopyToTextCond(hh->u.dbf.engine, res, fieldsCsv, format == 2,
+                                        (char)(delim ? delim : ','), quoted, forText, whileText);
+    return DbfEngine_CopyToFieldsCond(hh->u.dbf.engine, res, fieldsCsv, forText, whileText);
+}
+
+int gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv)
+{
+    return gmb_db_dbf_copy_to_scope(h, destPath, fieldsCsv, 0, 0, 0, NULL, NULL);
 }
 
 int gmb_db_dbf_copy_to(int64_t h, const char* destPath)
@@ -1908,12 +1925,7 @@ int gmb_db_dbf_copy_to(int64_t h, const char* destPath)
 int gmb_db_dbf_copy_to_text(int64_t h, const char* destPath, const char* fieldsCsv,
                             int delimited, int delim, int quoted)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    char res[1024];
-    if (!hh || !hh->u.dbf.engine || !destPath) return GMB_DB_ERR;
-    gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
-    return DbfEngine_CopyToText(hh->u.dbf.engine, res, fieldsCsv,
-                                delimited, (char)(delim ? delim : ','), quoted);
+    return gmb_db_dbf_copy_to_scope(h, destPath, fieldsCsv, delimited ? 2 : 1, delim, quoted, NULL, NULL);
 }
 
 int gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending)
@@ -1929,13 +1941,19 @@ int gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, i
  * Parità IL (`DbfSortStmt`→fields[]+descending[]): prima l'API accettava UN solo campo
  * e i backend C passavano solo il primo → ordine diverso da IL su SORT a più chiavi
  * (ClipperDbfLateBinding §6: "poi Saldo Decrescente"). */
-int gmb_db_dbf_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* descCsv)
+int gmb_db_dbf_sort_to_multi_scope(int64_t h, const char* destPath, const char* fieldsCsv,
+                                   const char* descCsv, const char* forText, const char* whileText)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !destPath || !fieldsCsv) return GMB_DB_ERR;
     gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
-    return DbfEngine_SortToMulti(hh->u.dbf.engine, res, fieldsCsv, descCsv);
+    return DbfEngine_SortToMultiCond(hh->u.dbf.engine, res, fieldsCsv, descCsv, forText, whileText);
+}
+
+int gmb_db_dbf_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* descCsv)
+{
+    return gmb_db_dbf_sort_to_multi_scope(h, destPath, fieldsCsv, descCsv, NULL, NULL);
 }
 
 int gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath)
@@ -1947,8 +1965,8 @@ int gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath)
     return DbfEngine_CloneStructure(hh->u.dbf.engine, res);
 }
 
-int gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField,
-                             const char* sumFieldsCsv, const char* condition)
+int gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyField,
+                              const char* sumFieldsCsv, const char* condition, const char* whileCondition)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char parts[GMB_DB_MAX_FIELDS][256];
@@ -1960,7 +1978,14 @@ int gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyFie
     destPath = res;
     n = sumFieldsCsv ? gmb_db_split_csv(sumFieldsCsv, parts, GMB_DB_MAX_FIELDS) : 0;
     for (i = 0; i < n; i++) sumFields[i] = parts[i];
-    return DbfEngine_TotalOnCond(hh->u.dbf.engine, destPath, keyField, sumFields, n, condition);
+    return DbfEngine_TotalOnCond(hh->u.dbf.engine, destPath, keyField, sumFields, n, condition,
+                                 whileCondition);
+}
+
+int gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField,
+                             const char* sumFieldsCsv, const char* condition)
+{
+    return gmb_db_dbf_total_on_scope(h, destPath, keyField, sumFieldsCsv, condition, NULL);
 }
 
 int gmb_db_dbf_total_on(int64_t h, const char* destPath, const char* keyField,

@@ -4482,12 +4482,23 @@ internal sealed partial class PCodeProcessor
                 }
                 object? ctFields = null;
                 if (argCount >= 4 && task.Sp > 0) ctFields = task.PopRef();
+                /* Arity 8: tipo scope (1=FOR salta, 2=WHILE termina) fra FIELDS e cond. */
+                var ctKind = 0;
+                if (argCount >= 8) ctKind = (int)PopNum(task);
+                else if (argCount >= 3) ctKind = 1;
                 var sc = task.Sp > 0 ? task.PopRef() : null;
                 PopNum(task);
                 var d = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                // Il FOR viaggia come TESTO: il driver lo applica come filtro temporaneo
-                // attorno al COPY (stessa semantica di VM/C e C99); FIELDS proietta lo schema.
-                try { var cdrv = ResolveDbfDriver(task, null); if (cdrv is Basic.Databases.Rdd.DbfDriver cdd) cdd.CopyTo(d, sc?.ToString(), ctFields?.ToString(), ctFormat, ctDelim, ctQuoted); } catch { }
+                // FOR/WHILE viaggiano come TESTI separati: il motore C li valuta per record
+                // (un filtro temporaneo non può esprimere WHILE); FIELDS proietta lo schema.
+                try
+                {
+                    var cdrv = ResolveDbfDriver(task, null);
+                    if (cdrv is Basic.Databases.Rdd.DbfDriver cdd)
+                        cdd.CopyTo(d, ctKind == 1 ? sc?.ToString() : null, ctFields?.ToString(),
+                                   ctFormat, ctDelim, ctQuoted, ctKind == 2 ? sc?.ToString() : null);
+                }
+                catch { }
                 break; }
             case SysCall.DBF_APPEND_RECORD: { var src = task.Sp > 0 ? task.PopRef() : null; var e = ResolveDbfEngine(task, null); if (e != null && src is System.Collections.IDictionary sd) try { var d = new Dictionary<string, object?>(); foreach (System.Collections.DictionaryEntry kv in sd) { var k = kv.Key?.ToString() ?? ""; if (!k.StartsWith("__")) d[k] = kv.Value; } e.AppendRecord(d); } catch (Exception ex) { System.Console.Error.WriteLine("APPEND_RECORD ERR: " + ex.Message); } break; }
             case SysCall.DBF_APPEND_FROM: {
@@ -4506,11 +4517,20 @@ internal sealed partial class PCodeProcessor
                 }
                 object? afFields = null;
                 if (argCount >= 4) afFields = task.Sp > 0 ? task.PopRef() : null;
+                /* Arity 8: tipo scope (1=FOR, 2=WHILE) fra FIELDS e cond. */
+                var afKind = 0;
+                if (argCount >= 8) afKind = (int)PopNum(task);
+                else if (argCount >= 3) afKind = 1;
                 object? afSc = null;
                 if (argCount >= 3) { afSc = task.Sp > 0 ? task.PopRef() : null; PopNum(task); }
                 var sf = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var e = ResolveDbfEngine(task, null);
-                if (e != null) try { e.AppendFrom(sf, afSc?.ToString(), afFields?.ToString(), afFormat, afDelim, afQuoted); } catch { }
+                if (e != null) try
+                {
+                    e.AppendFrom(sf, afKind == 1 ? afSc?.ToString() : null, afFields?.ToString(),
+                                 afFormat, afDelim, afQuoted, afKind == 2 ? afSc?.ToString() : null);
+                }
+                catch { }
                 break;
             }
             case SysCall.DBF_COPY_STRUCTURE: {
@@ -4554,9 +4574,13 @@ internal sealed partial class PCodeProcessor
             {
                 /* Stack (dal basso, VisitDbfSortStatement): file, nFields,
                  * [field, desc]×n, hasScope, scopeCond( o NIL ). */
+                /* Arity 5+2f (dispari): il TIPO scope è in cima, sopra la condizione. */
+                var sKind = 0;
+                if ((argCount % 2) == 1) sKind = (int)PopNum(task);
                 var sScope = task.Sp > 0 ? task.PopRef() : null;
+                if (sKind == 0 && !string.IsNullOrWhiteSpace(sScope?.ToString())) sKind = 1;
                 var sHas = task.Sp > 0 ? PopNum(task) != 0 : false;
-                int sn = Math.Max(0, (argCount - 4) / 2);
+                int sn = Math.Max(0, (argCount - ((argCount % 2) == 1 ? 5 : 4)) / 2);
                 var tmpF = new List<(string, bool)>(sn);
                 for (int si = 0; si < sn; si++)
                 {
@@ -4576,7 +4600,9 @@ internal sealed partial class PCodeProcessor
                     try
                     {
                         sdrv2.SortTo(sdf, tmpF.Select(x => x.Item1).ToArray(),
-                                     tmpF.Select(x => x.Item2).ToArray(), sScope?.ToString());
+                                     tmpF.Select(x => x.Item2).ToArray(),
+                                     sKind == 1 ? sScope?.ToString() : null,
+                                     sKind == 2 ? sScope?.ToString() : null);
                     }
                     catch { }
                 }
@@ -4638,7 +4664,11 @@ internal sealed partial class PCodeProcessor
                 /* TOTAL ON <key> TO <file> FIELDS <sums> [FOR <cond>]. Args (LIFO):
                  * [key, file, fieldsCsv, hasScope, scopeCond]. Chiave, campi e condizione
                  * sono TESTO: il motore C li risolve e valuta (come VM/C e C99). */
+                /* Arity 6: il TIPO scope (1=FOR, 2=WHILE) è in cima, sopra la condizione. */
+                var tKind = 0;
+                if (argCount >= 6) tKind = (int)PopNum(task);
                 var tScope = task.Sp > 0 ? task.PopRef() : null;
+                if (tKind == 0 && !string.IsNullOrWhiteSpace(tScope?.ToString())) tKind = 1;
                 var tHasScope = task.Sp > 0 ? PopNum(task) != 0 : false;
                 var tFields = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var tDest = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
@@ -4654,8 +4684,9 @@ internal sealed partial class PCodeProcessor
                         var keyName = CleanKey(tKey);
                         var sums = tFields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                                            .Select(CleanKey).ToArray();
-                        var cond = tHasScope ? tScope?.ToString() : null;
-                        if (keyName.Length > 0) teng.TotalOn(tDest, keyName, string.Join(",", sums), cond);
+                        var cond = tHasScope && tKind == 1 ? tScope?.ToString() : null;
+                        var wcond = tHasScope && tKind == 2 ? tScope?.ToString() : null;
+                        if (keyName.Length > 0) teng.TotalOn(tDest, keyName, string.Join(",", sums), cond, wcond);
                     }
                     catch (Exception tex) { System.Console.Error.WriteLine("TOTAL_ON ERR: " + tex.Message); }
                 }

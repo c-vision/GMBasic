@@ -1692,6 +1692,8 @@ static int stmt_redim_name(gmb_stmt_t* s, const char* name) {
 
 /* epilogo DEFER: label + body LIFO + return (parity __defer_exit dell'oracolo) */
 static gmb_expr_t* dbf_scope_arg(gmb_expr_t** a, int na);
+/* 1 = FOR, 2 = WHILE, 0 = nessuno scope (prima keyword vince). */
+static int dbf_scope_kind(gmb_expr_t** a, int na);
 static int dbf_cond_text(ctx_t* c, gmb_expr_t* e, char* out, int cap);
 static int dbf_cond_text_q(ctx_t* c, gmb_expr_t* e, char* out, int cap, int keep_qual);
 static int dbf_cond_text_keepq(ctx_t* c, gmb_expr_t* e, char* out, int cap);
@@ -33373,10 +33375,14 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 if (fc[0]) {
                     dom_strlit_escaped(fesc, (int)sizeof fesc, fc);
                     if (afsc && dbf_cond_text(c, afsc, _ct, (int)sizeof _ct)) {
+                        int afk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                         dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), ");
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields_while(gmb_db_current_dbf(), ");
                         emit_str_operand(c, af);
-                        sb_printf(&c->out, ".data, \"%s\", \"%s\");\n", _ce, fesc);
+                        if (afk == 2)
+                            sb_printf(&c->out, ".data, NULL, \"%s\", \"%s\");\n", fesc, _ce);
+                        else
+                            sb_printf(&c->out, ".data, \"%s\", \"%s\", NULL);\n", _ce, fesc);
                     } else {
                         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), ");
                         emit_str_operand(c, af);
@@ -33386,10 +33392,14 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 }
             }
             if (afsc && dbf_cond_text(c, afsc, _ct, (int)sizeof _ct)) {
+                int afk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                 dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_cond(gmb_db_current_dbf(), ");
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields_while(gmb_db_current_dbf(), ");
                 emit_str_operand(c, af);
-                sb_printf(&c->out, ".data, \"%s\");\n", _ce);
+                if (afk == 2)
+                    sb_printf(&c->out, ".data, NULL, NULL, \"%s\");\n", _ce);
+                else
+                    sb_printf(&c->out, ".data, \"%s\", NULL, NULL);\n", _ce);
             } else {
                 ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from(gmb_db_current_dbf(), ");
                 emit_str_operand(c, af);
@@ -33678,15 +33688,15 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                     gmb_expr_t* _tc = dbf_scope_arg(a, na);
                     char _tct[1024], _tce[2048];
                     if (_tc && dbf_cond_text(c, _tc, _tct, (int)sizeof _tct)) {
+                        int ctk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                         dom_strlit_escaped(_tce, (int)sizeof _tce, _tct);
-                        ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf(); char _pf[1024]; (void)gmb_db_dbf_get_filter(_dh, _pf, (int)sizeof _pf);\n");
-                        ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, \"%s\");\n", _tce);
-                        ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_copy_to_text(_dh, ");
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_scope(gmb_db_current_dbf(), ");
                         if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]);
-                        sb_printf(&c->out, ".data, %s%s%s, %d, %d, %d);\n",
+                        sb_printf(&c->out, ".data, %s%s%s, %d, %d, %d, ",
                                   cpf[0] ? "\"" : "", cpf[0] ? cpf_esc : "NULL", cpf[0] ? "\"" : "",
-                                  ct_fmt == 2 ? 1 : 0, ct_delim, ct_quoted);
-                        ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, _pf); }\n");
+                                  ct_fmt == 2 ? 2 : 1, ct_delim, ct_quoted);
+                        if (ctk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _tce);
+                        else sb_printf(&c->out, "\"%s\", NULL);\n", _tce);
                         return;
                     }
                     ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_text(gmb_db_current_dbf(), ");
@@ -33701,14 +33711,14 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 gmb_expr_t* _sc = dbf_scope_arg(a, na);
                 char _ct[1024], _ce[2048];
                 if (_sc && dbf_cond_text(c, _sc, _ct, (int)sizeof _ct)) {
+                    int ctk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                     dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                    ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf(); char _pf[1024]; (void)gmb_db_dbf_get_filter(_dh, _pf, (int)sizeof _pf);\n");
-                    ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, \"%s\");\n", _ce);
-                    ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_copy_to%s(_dh, ", cpf[0] ? "_fields" : "");
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_scope(gmb_db_current_dbf(), ");
                     if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
-                    if (cpf[0]) sb_printf(&c->out, ".data, \"%s\");\n", cpf_esc);
-                    else sb_put(&c->out, ".data);\n");
-                    ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, _pf); }\n");
+                    if (cpf[0]) sb_printf(&c->out, ".data, \"%s\", 0, 0, 0, ", cpf_esc);
+                    else sb_put(&c->out, ".data, NULL, 0, 0, 0, ");
+                    if (ctk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _ce);
+                    else sb_printf(&c->out, "\"%s\", NULL);\n", _ce);
                     return;
                 }
             }
@@ -33931,6 +33941,7 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         const char* sfirst = NULL;
         char fieldsCsv[512] = "", descCsv[128] = "";
         char scondText[1024] = "";
+        int skind = 0;
         char snames[8][64];
         int sdesc[8];
         int nf = 0, fd = 0, dd = 0, j2;
@@ -33968,6 +33979,7 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 tok[tl] = 0;
                 /* FOR/WHILE non è un campo: il resto del testo è la condizione. */
                 if (strcasecmp(tok, "FOR") == 0 || strcasecmp(tok, "WHILE") == 0) {
+                    skind = strcasecmp(tok, "WHILE") == 0 ? 2 : 1;
                     while (*tk == ' ' || *tk == '\t') tk++;
                     snprintf(scondText, sizeof(scondText), "%s", tk);
                     break;
@@ -34007,17 +34019,19 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         {
             gmb_expr_t* _sc = dbf_scope_arg(a, na);
             char _ct[1024], _ce[2048];
+            int sk = dbf_scope_kind(a, na);
             _ct[0] = 0;
             if (_sc && dbf_cond_text(c, _sc, _ct, (int)sizeof _ct)) { }
             else if (scondText[0]) snprintf(_ct, sizeof _ct, "%s", scondText);
+            if (sk == 0) sk = skind;
+            if (sk != 2) sk = 1;
             if (_ct[0]) {
                 dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf(); char _pf[1024]; (void)gmb_db_dbf_get_filter(_dh, _pf, (int)sizeof _pf);\n");
-                ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, \"%s\");\n", _ce);
-                ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_sort_to_multi(_dh, ");
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_sort_to_multi_scope(gmb_db_current_dbf(), ");
                 if (sdest) { emit_str_operand(c, sdest); sb_put(&c->out, ".data"); } else sb_put(&c->out, "gmb_string_alloc(\"\").data");
-                sb_printf(&c->out, ", \"%s\", \"%s\");\n", fieldsCsv, descCsv);
-                ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, _pf); }\n");
+                sb_printf(&c->out, ", \"%s\", \"%s\", ", fieldsCsv, descCsv);
+                if (sk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _ce);
+                else sb_printf(&c->out, "\"%s\", NULL);\n", _ce);
                 return;
             }
         }
@@ -34305,11 +34319,14 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         {
             gmb_expr_t* _sc = dbf_scope_arg(a, na);
             char _ct[1024], _ce[2048];
+            int tk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
             if (_sc && dbf_cond_text(c, _sc, _ct, (int)sizeof _ct)) {
                 dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_total_on_cond(gmb_db_current_dbf(), ");
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_total_on_scope(gmb_db_current_dbf(), ");
                 if (tdest) emit_str_operand(c, tdest); else sb_put(&c->out, "gmb_string_alloc(\"\")");
-                sb_printf(&c->out, ".data, \"%s\", \"%s\", \"%s\");\n", tkey ? tkey : "", tfields ? tfields : "", _ce);
+                sb_printf(&c->out, ".data, \"%s\", \"%s\", ", tkey ? tkey : "", tfields ? tfields : "");
+                if (tk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _ce);
+                else sb_printf(&c->out, "\"%s\", NULL);\n", _ce);
                 return;
             }
         }
@@ -35864,6 +35881,17 @@ static void st_json_save(ctx_t* c, gmb_stmt_t* s) {
  * e COPY/SORT iterano con SkipInternal → rispettano il filtro. Per le lambda
  * `FN(rec) => cond` si usa il corpo (RETURN) come testo; il parametro è un
  * marker (i campi nudi sono del record corrente). */
+static int dbf_scope_kind(gmb_expr_t** a, int na)
+{
+    int i;
+    for (i = 0; i + 1 < na; i++) {
+        const char* w = dom_ident(a[i]);
+        if (!w) continue;
+        if (strcasecmp(w, "WHILE") == 0) return 2;
+        if (strcasecmp(w, "FOR") == 0) return 1;
+    }
+    return 0;
+}
 static gmb_expr_t* dbf_scope_arg(gmb_expr_t** a, int na)
 {
     int i;

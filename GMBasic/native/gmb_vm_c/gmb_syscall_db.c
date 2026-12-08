@@ -1732,10 +1732,22 @@ int i;
                 if (a2 > 0) dd += a2;
             }
         }
-        { char _sc[1024]; _sc[0] = 0;          if (n >= 2 && raw[n - 1].type == 2 && raw[n - 1].ref)
+        { char _sc[1024]; _sc[0] = 0; int skind = 0;
+          /* Arity 5+2f: [dest,count,(campo,desc)...,hasScope,cond,kind]; legacy 4+2f. */
+          if (n >= 5 + 2 * fcnt) {
+              skind = raw[n - 1].type == 1 ? (int)raw[n - 1].num : 0;
+              if (raw[n - 2].type == 2 && raw[n - 2].ref)
+                  vm_entry_str(raw[n - 2], _sc, (int)sizeof(_sc));
+          } else if (n >= 2 && raw[n - 1].type == 2 && raw[n - 1].ref) {
               vm_entry_str(raw[n - 1], _sc, (int)sizeof(_sc));
+              skind = _sc[0] ? 1 : 0;
+          }
           for (i = 0; i < n; i++) gmb_obj_release(raw[i].ref);
-          {
+          if (n >= 5 + 2 * fcnt) {
+            rc = gmb_db_dbf_sort_to_multi_scope(gmb_db_current_dbf(), sdest, fieldsCsv, descCsv,
+                                                skind == 1 && _sc[0] ? _sc : NULL,
+                                                skind == 2 && _sc[0] ? _sc : NULL);
+          } else {
             char prevf[1024]; prevf[0] = 0; int hadf = 0;
             if (gmb_db_dbf_get_filter(gmb_db_current_dbf(), prevf, (int)sizeof(prevf)) == GMB_DB_OK && prevf[0]) hadf = 1;
             if (_sc[0]) gmb_db_dbf_set_filter(gmb_db_current_dbf(), _sc);
@@ -1756,10 +1768,18 @@ char csv[16384];
 gmb_stack_entry_t e;
 int rc;
 {
+        /* Arity 6: il TIPO scope (1=FOR, 2=WHILE) è in cima, sopra la condizione. */
+        int scopeKind = 0;
+        if (argc >= 6) {
+            gmb_stack_entry_t sk = gmb_task_pop(task);
+            scopeKind = sk.type == 1 ? (int)sk.num : 0;
+            gmb_obj_release(sk.ref);
+        }
         gmb_stack_entry_t sr = gmb_task_pop(task);                            /* scope cond */
         char scopeCond[1024]; scopeCond[0] = 0;
         if (sr.type == 2 && sr.ref) vm_entry_str(sr, scopeCond, (int)sizeof(scopeCond));
         gmb_obj_release(sr.ref);
+        if (scopeKind == 0 && scopeCond[0]) scopeKind = 1;                    /* chunk legacy: FOR */
         gmb_stack_entry_t hs = gmb_task_pop(task); gmb_obj_release(hs.ref);   /* has_scope */
         gmb_stack_entry_t sf = gmb_task_pop(task);                            /* sumFields csv */
         char sumCsv[1024];
@@ -1773,8 +1793,13 @@ int rc;
         char kfld[256];
         vm_entry_str(kf, kfld, (int)sizeof(kfld));
         gmb_obj_release(kf.ref);
-        rc = gmb_db_dbf_total_on_cond(gmb_db_current_dbf(), dpath, kfld, sumCsv,
-                                       scopeCond[0] ? scopeCond : NULL);
+        if (argc >= 6)
+            rc = gmb_db_dbf_total_on_scope(gmb_db_current_dbf(), dpath, kfld, sumCsv,
+                                           scopeKind == 1 && scopeCond[0] ? scopeCond : NULL,
+                                           scopeKind == 2 && scopeCond[0] ? scopeCond : NULL);
+        else
+            rc = gmb_db_dbf_total_on_cond(gmb_db_current_dbf(), dpath, kfld, sumCsv,
+                                          scopeCond[0] ? scopeCond : NULL);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }
@@ -2198,7 +2223,7 @@ static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code,
     char destb[1024] = "", condb[1024] = "", fieldsb[1024] = "";
     int rc;
     int64_t dh;
-    int ctFormat = 0, ctDelim = 0, ctQuoted = 0;
+    int ctFormat = 0, ctDelim = 0, ctQuoted = 0, ctKind = 0;
     (void)vm; (void)code;
     if (argc >= 7) {
         gmb_stack_entry_t q3 = gmb_task_pop(task);   /* quoted */
@@ -2216,6 +2241,11 @@ static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code,
         if (a0.type == 2 && a0.ref) vm_entry_str(a0, fieldsb, (int)sizeof(fieldsb));
         gmb_obj_release(a0.ref);
     }
+    if (argc >= 8) {
+        gmb_stack_entry_t kk = gmb_task_pop(task);    /* tipo scope: 1=FOR 2=WHILE */
+        ctKind = kk.type == 1 ? (int)kk.num : 0;
+        gmb_obj_release(kk.ref);
+    }
     if (argc >= 3) {
         gmb_stack_entry_t a1 = gmb_task_pop(task);
         if (a1.type == 2 && a1.ref) vm_entry_str(a1, condb, (int)sizeof(condb));
@@ -2224,13 +2254,21 @@ static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code,
     }
     { gmb_stack_entry_t a3 = gmb_task_pop(task); vm_entry_str(a3, destb, (int)sizeof(destb)); gmb_obj_release(a3.ref); }
     dh = gmb_db_current_dbf();
-    if (condb[0]) gmb_db_dbf_set_filter(dh, condb);
-    if (ctFormat == 1 || ctFormat == 2)
-        rc = gmb_db_dbf_copy_to_text(dh, destb, fieldsb[0] ? fieldsb : NULL,
-                                     ctFormat == 2, ctDelim, ctQuoted);
-    else
-        rc = gmb_db_dbf_copy_to_fields(dh, destb, fieldsb[0] ? fieldsb : NULL);
-    if (condb[0]) gmb_db_dbf_set_filter(dh, "");
+    if (argc >= 8) {
+        /* FOR salta / WHILE termina: il motore valuta i due testi per record. */
+        rc = gmb_db_dbf_copy_to_scope(dh, destb, fieldsb[0] ? fieldsb : NULL, ctFormat, ctDelim, ctQuoted,
+                                      ctKind == 1 ? (condb[0] ? condb : NULL) : NULL,
+                                      ctKind == 2 ? (condb[0] ? condb : NULL) : NULL);
+    } else {
+        /* Chunk legacy (7 argomenti): FOR come filtro temporaneo. */
+        if (condb[0]) gmb_db_dbf_set_filter(dh, condb);
+        if (ctFormat == 1 || ctFormat == 2)
+            rc = gmb_db_dbf_copy_to_text(dh, destb, fieldsb[0] ? fieldsb : NULL,
+                                         ctFormat == 2, ctDelim, ctQuoted);
+        else
+            rc = gmb_db_dbf_copy_to_fields(dh, destb, fieldsb[0] ? fieldsb : NULL);
+        if (condb[0]) gmb_db_dbf_set_filter(dh, "");
+    }
     push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
     return 0;
 }
@@ -2242,7 +2280,7 @@ int rc;
         char sfb[1024] = "";
         char afCond[1024]; afCond[0] = 0;
         char afFields[1024]; afFields[0] = 0;
-        int afFormat = 0, afDelim = 0, afQuoted = 0;
+        int afFormat = 0, afDelim = 0, afQuoted = 0, afKind = 0;
         if (argc >= 7) {
             gmb_stack_entry_t q3 = gmb_task_pop(task);   /* quoted */
             afQuoted = q3.type == 1 ? (int)q3.num : 0;
@@ -2259,6 +2297,13 @@ int rc;
             if (a0.type == 2 && a0.ref) vm_entry_str(a0, afFields, (int)sizeof(afFields));
             gmb_obj_release(a0.ref);
         }
+        if (argc >= 8) {
+            gmb_stack_entry_t kk = gmb_task_pop(task);   /* tipo scope: 1=FOR 2=WHILE */
+            afKind = kk.type == 1 ? (int)kk.num : 0;
+            gmb_obj_release(kk.ref);
+        } else if (afFormat == 0) {
+            afKind = 1;   /* chunk legacy: la condizione era il FOR */
+        }
         if (argc >= 3) {
             gmb_stack_entry_t a1 = gmb_task_pop(task);   /* condition (testo) */
             if (a1.type == 2 && a1.ref) vm_entry_str(a1, afCond, (int)sizeof(afCond));
@@ -2272,6 +2317,11 @@ int rc;
             rc = gmb_db_dbf_append_from_sdf(gmb_db_current_dbf(), sfb);
         else if (afFormat == 2)
             rc = gmb_db_dbf_append_from_delimited(gmb_db_current_dbf(), sfb, afDelim, afQuoted);
+        else if (argc >= 8)
+            rc = gmb_db_dbf_append_from_fields_while(gmb_db_current_dbf(), sfb,
+                                                     afKind == 1 && afCond[0] ? afCond : NULL,
+                                                     afFields[0] ? afFields : NULL,
+                                                     afKind == 2 && afCond[0] ? afCond : NULL);
         else
             rc = gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), sfb,
                                                afCond[0] ? afCond : NULL,

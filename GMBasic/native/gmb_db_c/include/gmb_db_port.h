@@ -1164,8 +1164,14 @@ int DbfEngine_CopyTo(DbfEngine* self, const char* destinationFilePath);
 /* COPY TO con PROIEZIONE: la tabella di uscita ha solo i campi elencati ("A,B", ordine
  * dato), copiati per nome; NULL/vuoto = tutti i campi (comportamento storico). */
 int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv);
+/* Scope esplicito Clipper: forText salta i record che non soddisfano, whileText TERMINA
+ * la scansione al primo che non soddisfa. NULL/vuoto = clausola assente. */
+int DbfEngine_CopyToFieldsCond(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                               const char* forText, const char* whileText);
 int DbfEngine_SortTo(DbfEngine* self, const char* destinationFilePath, const char* fieldName, int descending);
 int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv, const char* descCsv);
+int DbfEngine_SortToMultiCond(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                              const char* descCsv, const char* forText, const char* whileText);
 int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath);
 void DbfListFormatter_FormatValue(const char* valueUtf8, int isNull, int isBool, int boolVal,
                                   char* out, int cap);
@@ -1185,7 +1191,8 @@ int DbfEngine_EnableVersioning(DbfEngine* self); /* C# default off; .gmv sidecar
 int DbfEngine_TotalOn(DbfEngine* self, const char* destinationFilePath, const char* keyField,
                       const char* const* sumFields, int sumFieldCount);
 int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, const char* keyField,
-                          const char* const* sumFields, int sumFieldCount, const char* condition);
+                          const char* const* sumFields, int sumFieldCount, const char* condition,
+                          const char* whileCondition);
 int DbfEngine_ExportToCsv(DbfEngine* self, const char* filePath);
 int DbfEngine_ExportToJson(DbfEngine* self, const char* filePath);
 int DbfEngine_ImportFromJson(DbfEngine* self, const char* filePath);
@@ -1193,7 +1200,7 @@ int DbfEngine_ImportFromCsv(DbfEngine* self, const char* filePath);
 int DbfEngine_AppendFrom(DbfEngine* self, const char* sourceFilePath);
 /* APPEND FROM ... FOR: il filtro (testo BASIC) si applica al file SORGENTE. */
 int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition,
-                             const char* fieldsCsv);
+                             const char* fieldsCsv, const char* whileCondition);
 /* APPEND FROM <file> SDF (delimited=0) o DELIMITED (delimited=1, `delim`, `quoted`): file
  * di TESTO, una riga per record. */
 int DbfEngine_AppendFromText(DbfEngine* self, const char* sourceFilePath, int delimited,
@@ -1202,6 +1209,9 @@ int DbfEngine_AppendFromText(DbfEngine* self, const char* sourceFilePath, int de
  * una riga di testo per record visibile (filtro attivo rispettato). */
 int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
                          int delimited, char delim, int quoted);
+int DbfEngine_CopyToTextCond(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                             int delimited, char delim, int quoted,
+                             const char* forText, const char* whileText);
 int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop);
 int DbfEngine_SetReplication(DbfEngine* self, const char* logPath); /* NULL/"" off; "."/"DEFAULT" → {dbf}.repl */
 const char* DbfEngine_GetReplicationLogPath(const DbfEngine* self);
