@@ -1713,6 +1713,20 @@ secondo rasterizzatore.
 > tile assente dà 0 anche senza `OFFLINE`); (2) il default di `maxlod` era **0** invece di 18
 > (`0` è un tetto valido: tutto il mondo in un tile), quindi dopo `SCENE RESET` la radice della
 > selezione era `lod 0` — ora la sentinella è `-1` («mai scelto»).
+> **Verifica di tutta la lista `ON|OFF`** (dopo P10.7): i verbi `SCENE` con un flag sono
+> **nove** — `SMOOTH`, `ALPHA`, `TWOSIDED`, `AA`, `PICK`, `OBJSHOW o, on|off`,
+> `THING TRANS n, on|off`, `TERRAIN MORPH`, `TERRAIN OFFLINE` — e sono tutti nella conversione
+> del parser C: nessuno mancava. `LAMP` (6 o 10 argomenti numerici), `FOG d`, `FAR d` e
+> `PRESENT` (nessun argomento) **non** hanno un flag, quindi non c'era nulla da convertire.
+> Il lock è il MiniTest `shared/minitests/3d/scene_flags_onoff.bas`: ogni verbo viene acceso con
+> `on` e mostra un numero che con `off` è diverso (`aa_on`/`aa_off`, `pick_on`/`pick_off`,
+> `show_on`/`show_off`, `smooth`, `alpha_on`/`alpha_off`, `two_on`/`two_off`,
+> `trans_on`/`trans_back`, `morph_on`/`morph_off`, `offline_on`/`offline_off`). Prova che il test
+> morde: togliendo `GMB_TOK_SceneTerrainMorph` dalla lista, il nuovo test cade (`morph_on= 220`
+> invece di 180) mentre `scene_terrain_morph.bas` resta verde — quel test accende solo `off`,
+> e `off` vale 0 anche senza conversione. Le sezioni senza texture dichiarano `SCENE TEXTURE 1, 1`
+> e la coda fa `SCENE TERRAIN RESET`: le gambe gestite girano nello stesso processo, quindi texture
+> e sorgente sopravvivono al file e sporcherebbero la gamba successiva.
 > Guida utente: `Guide/utente/SCENE-TERRAIN-HTTP-Guida-Utente.md`.
 
 

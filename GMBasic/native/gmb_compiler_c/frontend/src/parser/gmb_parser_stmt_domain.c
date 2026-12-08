@@ -488,10 +488,15 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
             || s->act_tk == (int)GMB_TOK_ScenePick || s->act_tk == (int)GMB_TOK_SceneObjShow
             || s->act_tk == (int)GMB_TOK_SceneThingTrans
             || s->act_tk == (int)GMB_TOK_SceneTerrainMorph
-            /* P10.7: `SCENE TERRAIN OFFLINE on|off` mancava da questa lista: senza,
-             * la gamba C lo leggeva come VAR "on" (valore 0) e il flag non si
-             * accendeva MAI — un buco trovato dal MiniTest HTTP (nessuna richiesta
-             * attesa, richiesta fatta). */
+            /* SCENE ON|OFF — la lista COMPLETA dei nove verbi del dominio (la stessa
+             * del parser C#, dove `SceneFlagArg`/`SceneObjectFlagArgs` fanno lo stesso
+             * lavoro): SMOOTH, ALPHA, TWOSIDED, AA, PICK, OBJSHOW o, THING TRANS n,
+             * TERRAIN MORPH, TERRAIN OFFLINE. `LAMP`, `FOG d`, `FAR d` e `PRESENT` non
+             * hanno un flag (argomenti numerici o nessun argomento): niente da convertire.
+             * Chi manca da qui non da' errore: `on` diventa la VAR "on" (0) e il flag
+             * non si accende MAI — successe con SceneTerrainOffline in P10.7, e `OFF`
+             * non lo rivelerebbe (0 e' anche il valore corretto). Il lock e' il MiniTest
+             * shared/minitests/3d/scene_flags_onoff.bas, che accende OGNI verbo con `on`. */
             || s->act_tk == (int)GMB_TOK_SceneTerrainOffline) {
             const gmb_token_t* ft = gmb_p_cur(p);
             if (ft && (ft->kind == GMB_TOK_On || ft->kind == GMB_TOK_Off)) {
