@@ -2153,6 +2153,29 @@ gmb_expr_t* gmb_p_parse_primary(gmb_parser_t* p)
                 while (bare[bl] && bl < 127) { barebuf[bl] = bare[bl]; bl++; }
                 barebuf[bl] = 0;
                 strcpy(name, barebuf);
+                /* LETTURA di un GETTER qualificato SENZA parentesi (`MOUSE.X`): è una
+                 * CHIAMATA a 0 argomenti, come la leggono IL/PCode/VM-C, non un
+                 * riferimento a valore. Il nome nudo collide con la FUNCTION omonima
+                 * del programma (IMPORT SCENE porta `PUBLIC DECLARE FUNCTION X` di
+                 * scene.inc) e l'emitter C produceva il valore-funzione
+                 * `((gmb_fn_t){ .fn = gmb_user_X })`: `dx = MOUSE.X - lastmx` non
+                 * compilava (invalid operands gmb_fn_t / gmb_double_t) sulle righe di
+                 * shared/samples/3d/Walk.bas. Solo per i membri che SONO funzioni del
+                 * namespace: costanti e GLOBAL PUBLIC restano riferimenti a valore
+                 * (es. `Calcoli.PIGRECO`), e i membri non-funzione del registry
+                 * (TokenKind Identifier) non entrano nella regola. */
+                gmb_tokenkind_t gtk = gmb_p_ns_lookup(nsbuf, name);
+                if (gtk != GMB_TOK_Unknown && gtk != GMB_TOK_Identifier) {
+                    /* stessa regola (e stesso messaggio) del ramo con parentesi: WORLD,
+                     * CLOCK, SCENE e TORCH non sono impliciti. */
+                    if ((strcasecmp(nsbuf, "WORLD") == 0 || strcasecmp(nsbuf, "CLOCK") == 0
+                         || strcasecmp(nsbuf, "SCENE") == 0 || strcasecmp(nsbuf, "TORCH") == 0)
+                        && !gmb_p_require_import(p, nsbuf, line))
+                        return gmb_expr_num(0, line);
+                    gmb_expr_t* gcall = gmb_expr_call_ns(name, nsbuf, NULL, 0, line);
+                    gcall->tk = gtk;
+                    return gcall;
+                }
             }
         }
         /* TIME$/TI$/DATE$ NUDI (senza parentesi): chiamata a 0 argomenti dell'alias a stringa. */

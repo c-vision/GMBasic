@@ -719,7 +719,7 @@ restano valide). Lo stato **sopravvive a `SCENE RESET`**, come gli altri flag.
 ```basic
 SCENE PICK ON
 SCENE RENDER
-PRINT "oggetto sotto il mouse: "; SCENE.PICK(MOUSE.X(), MOUSE.Y())
+PRINT "oggetto sotto il mouse: "; SCENE.PICK(MOUSE.X, MOUSE.Y)
 ```
 
 Le sentinelle sono **due** e dicono cose diverse: `−2` = hai acceso la lettura senza
@@ -1635,7 +1635,7 @@ Sample: `shared/samples/3d/MeshBasics.bas`, `TextureFile.bas`, `LightFaces.bas`,
 
 Il motore non ha un "controller": ha i verbi del corpo (`PLAYER`, `MOVE`, `TURN`, `LIFT`), le
 quote (`FLOORAT`) e i lettori di input del linguaggio — `JOY.MASK(0)` (**1** su, **2** giù,
-**4** sinistra, **8** destra, **16** fuoco, **32** secondo tasto) e `MOUSE.X()/MOUSE.Y()` con
+**4** sinistra, **8** destra, **16** fuoco, **32** secondo tasto) e `MOUSE.X/Y` con
 `MOUSE.PRESENT()`. Il primo passo di un gioco sta in poche righe, dentro il task GPM che
 disegna il frame:
 
@@ -1644,10 +1644,10 @@ SCENE PLAYER 14, 56, 46, 24           ' raggio, altezza, occhio, step
 m = JOY.MASK(0)
 fwd = (m MOD 2) - ((m \ 2) MOD 2)     ' su − giù: le opposte si annullano
 side = ((m \ 8) MOD 2) - ((m \ 4) MOD 2)
-dx = MOUSE.X() - lastx                ' mouse-look: il DELTA, non la posizione
-dy = MOUSE.Y() - lasty
-lastx = MOUSE.X()
-lasty = MOUSE.Y()
+dx = MOUSE.X - lastx                  ' mouse-look: il DELTA, non la posizione
+dy = MOUSE.Y - lasty
+lastx = MOUSE.X
+lasty = MOUSE.Y
 pitch = SCENE.PITCH() - dy * 2        ' 2 gradi per pixel
 IF pitch > 88 THEN pitch = 88         ' TURN rifiuta ±89: il clamp è qui
 IF pitch < -88 THEN pitch = -88

@@ -3,7 +3,7 @@
 ' Il ciclo di gioco che il piano (§6, P6) chiede come accettazione: un corpo che cammina
 ' con i comandi che esistono già — `SCENE PLAYER/MOVE/TURN/LIFT`, `SCENE.FLOORAT` — e i
 ' lettori di input del linguaggio: `JOY.MASK(0)` (bitmask 1 su, 2 giù, 4 sinistra,
-' 8 destra, 16 fuoco, 32 secondo tasto) e `MOUSE.X()/MOUSE.Y()` (posizione, da cui si ricava il
+' 8 destra, 16 fuoco, 32 secondo tasto) e `MOUSE.X/Y` (posizione, da cui si ricava il
 ' delta). Headless quei lettori valgono 0 e non aprono niente: lo stesso programma gira
 ' in CI senza device.
 '
@@ -77,8 +77,8 @@ SUB Main()
     ' ── 1. Input: copione o dispositivi, stessa forma ────────────────────────────
     IF LIVE = 1 THEN
       m = JOY.MASK(0)
-      dx = MOUSE.X() - lastmx     ' una lettura sola: la posizione si aggiorna col delta
-      dy = MOUSE.Y() - lastmy
+      dx = MOUSE.X - lastmx       ' una lettura sola: la posizione si aggiorna col delta
+      dy = MOUSE.Y - lastmy
       lastmx = lastmx + dx
       lastmy = lastmy + dy
     ELSE
