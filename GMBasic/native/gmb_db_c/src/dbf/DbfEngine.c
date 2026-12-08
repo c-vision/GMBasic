@@ -6224,7 +6224,10 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
             DbfEngine_Dispose(src);
             return GMB_DB_ERR;
         }
-        if (DbfEngine_EvaluateFilter(src) && !isDeleted) {
+        /* SET DELETED e' GLOBALE di sessione: con OFF (default Clipper) i cancellati della
+         * SORGENTE vanno copiati; con ON si escludono. Prima `!isDeleted` li scartava sempre
+         * (APPEND FROM ignorava SET DELETED OFF). */
+        if (DbfEngine_EvaluateFilter(src) && (!isDeleted || self->deletedVisible)) {
             int rc;
             if (byName) {
                 /* Campo di DESTINAZIONE per campo: si legge il testo della sorgente per
