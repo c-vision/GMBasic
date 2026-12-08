@@ -169,12 +169,7 @@ public static class GmbBoot
     public static bool Open(string name)
     {
         if (!EnsureLoaded() || _libOpen is null) return false;
-        try
-        {
-            Ensure3DRuntime(name);   // `libgmb_3d` → prima `libgmb_runtime_core`
-            return _libOpen(name) == 1;
-        }
-        catch { return false; }
+        try { return _libOpen(name) == 1; } catch { return false; }
     }
 
     private static readonly Dictionary<string, IntPtr> _resolved = new(StringComparer.Ordinal);
@@ -234,35 +229,24 @@ public static class GmbBoot
         }
     }
 
-    /// <summary>True se <paramref name="name"/> è la dylib del motore 3D: `gmb_3d`,
-    /// `libgmb_3d`, oppure un path assoluto (`…/libgmb_3d.dylib`).</summary>
-    public static bool Is3D(string? name)
+    /// <summary>True per la dylib del motore 3D: `gmb_3d`, `libgmb_3d` o un path che finisce lì.</summary>
+    private static bool Is3D(string? name)
     {
         if (string.IsNullOrEmpty(name)) return false;
-        var file = name!;
-        var sep = file.LastIndexOfAny(new[] { '/', '\\' });
-        if (sep >= 0) file = file[(sep + 1)..];
-        if (file.StartsWith("lib", StringComparison.Ordinal)) file = file[3..];
-        var dot = file.IndexOf('.');
-        if (dot >= 0) file = file[..dot];
-        return string.Equals(file, "gmb_3d", StringComparison.OrdinalIgnoreCase);
+        var file = Path.GetFileNameWithoutExtension(name);
+        return file.Equals("gmb_3d", StringComparison.OrdinalIgnoreCase)
+            || file.Equals("libgmb_3d", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>DIPENDENZA DICHIARATA di `libgmb_3d`, su OGNI percorso che la carica (DllImport,
-    /// <see cref="Open"/>, <c>FfiService</c>): se il nome è il motore 3D, `libgmb_runtime_core`
-    /// si carica PRIMA. La dylib 3D compila il motore ma importa dal processo i simboli del
-    /// runtime (`gmb_cur`, `gmb_c99gpm_*`, `gmb_gfx_present_argb_at`, `gmb_audio_*`): nel C li
-    /// trova nell'immagine dell'eseguibile (export dynamic); in un processo .NET l'unica
-    /// immagine che li definisce è la core, che di norma arriva al primo P/Invoke che la usa
-    /// (CLOCK, vettori, RAG). Se il primo comando 3D la precede, il binding lazy non trova
-    /// nulla e la call va in SIGSEGV (misurato: SoundOrbit su IL, rc=139; PCode passava perché
-    /// toccava CLOCK prima). Con la core già in memoria l'ordine dei P/Invoke non decide più
-    /// niente. NON si linka la core dentro `gmb_3d` (target CMake): nei processi C che hanno
-    /// già il runtime statico (oracolo, C99Native) darebbe una SECONDA immagine dello stato
-    /// GPM — self-test dello schedulatore 5 FAIL, E_BUSY, park mai risolto.</summary>
-    /// <remarks>Idempotente: `ResolveDllImport` ha la sua cache per nome e il loader del SO
-    /// restituisce la stessa immagine già caricata, quindi chiamarla a ogni ingresso è gratis
-    /// e l'ordine dei percorsi non conta.</remarks>
+    /// <summary>DIPENDENZA DICHIARATA di `libgmb_3d`, prima di caricarla da qualunque ingresso
+    /// (`DllImport`, <c>FfiService</c>): la dylib 3D importa dal processo i simboli del runtime
+    /// (`gmb_cur`, `gmb_c99gpm_*`, `gmb_gfx_present_argb_at`, …) e senza `libgmb_runtime_core`
+    /// in memoria il binding lazy va in SIGSEGV alla prima call (SoundOrbit su IL: rc=139).
+    /// Si carica QUI e non linkandola dentro `gmb_3d`: nei processi C con runtime statico
+    /// (oracolo, C99Native) quel link darebbe una SECONDA immagine dello stato GPM. Il gemello
+    /// C della regola è in `gmb_ffi_dl.c` (`ffi_dl_is_3d`/`ffi_dl_process_has_runtime`).
+    /// Idempotente: la cache di `ResolveDllImport` e il loader del SO restituiscono la stessa
+    /// immagine, quindi chiamarla a ogni ingresso non costa nulla.</summary>
     public static void Ensure3DRuntime(string? name)
     {
         if (!Is3D(name)) return;

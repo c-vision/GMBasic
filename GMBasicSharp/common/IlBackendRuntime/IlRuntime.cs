@@ -9691,10 +9691,7 @@ public static double TextWidth(string s)
                 || (_gmbMods[i].pri == _gmbMods[best].pri && _gmbMods[i].seq > _gmbMods[best].seq)))
                 best = i;
         if (best < 0) throw new InvalidOperationException($"GMB MODULE CALL: slot '{slot}' non risolto");
-        // DIPENDENZA DICHIARATA di `libgmb_3d` (vedi `GmbBoot.Ensure3DRuntime`): anche un modulo
-        // registrato con `GMB MODULE REGISTER` carica la core PRIMA della dylib 3D.
-        CommonLib.GmbBoot.Ensure3DRuntime(_gmbMods[best].dylib);
-        var h = System.Runtime.InteropServices.NativeLibrary.Load(_gmbMods[best].dylib);
+        var h = LoadModuleDylib(best);
         var fp = System.Runtime.InteropServices.NativeLibrary.GetExport(h, sym);
         if (fp == IntPtr.Zero) throw new InvalidOperationException($"GMB MODULE CALL: simbolo '{sym}' non risolto");
         var tk = csv.Length == 0 ? System.Array.Empty<string>() : csv.Split(',');
@@ -9714,6 +9711,15 @@ public static double TextWidth(string s)
         Current.Console.Print(res); Current.Console.PrintNewLine();
         return "{\"ok\":true}";
     }
+    /// <summary>Carica la dylib vincente di uno slot del registry (`GMB MODULE`). La dipendenza
+    /// dichiarata di `libgmb_3d` vale anche qui: se lo slot è il motore 3D, la core va in memoria
+    /// PRIMA (vedi <see cref="CommonLib.GmbBoot.Ensure3DRuntime"/>).</summary>
+    private static IntPtr LoadModuleDylib(int best)
+    {
+        CommonLib.GmbBoot.Ensure3DRuntime(_gmbMods[best].dylib);
+        return System.Runtime.InteropServices.NativeLibrary.Load(_gmbMods[best].dylib);
+    }
+
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)] private delegate double D_D(double a);
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)] private delegate double D_DD(double a, double b);
     [System.Runtime.InteropServices.UnmanagedFunctionPointer(System.Runtime.InteropServices.CallingConvention.Cdecl)] private delegate double D_DDD(double a, double b, double c);
@@ -9731,8 +9737,7 @@ public static double TextWidth(string s)
         if (best < 0) throw new InvalidOperationException($"GMB MODULE SYM: slot '{slot}' non risolto");
         try
         {
-            CommonLib.GmbBoot.Ensure3DRuntime(_gmbMods[best].dylib);
-            var h = System.Runtime.InteropServices.NativeLibrary.Load(_gmbMods[best].dylib);
+            var h = LoadModuleDylib(best);
             var s = System.Runtime.InteropServices.NativeLibrary.GetExport(h, symbol);
             return s != IntPtr.Zero ? $"{{\"slot\":\"{slot}\",\"symbol\":\"{symbol}\"}}" : "{}";
         }
