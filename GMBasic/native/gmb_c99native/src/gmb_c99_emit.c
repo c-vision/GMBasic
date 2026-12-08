@@ -161,7 +161,21 @@ void sb_printf(sb_t* b, const char* fmt, ...) {
     va_start(ap, fmt);
     int n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
     va_end(ap);
-    if (n > 0) sb_putn(b, tmp, (size_t)n);
+    if (n < 0) return;
+    /* `vsnprintf` ritorna quanto SAREBBE servito. Con un formato piu' lungo del buffer
+     * fisso il vecchio `sb_putn(b, tmp, n)` leggeva fuori da `tmp` e fondeva il testo
+     * con quello adiacente: il trampolino FFI a 17 argomenti
+     * (ffi/ffi_callback_arity17) usciva come `...(*static int __gmb_mcp_exec(...`,
+     * cioe' C non compilabile. Le due copie di sb_printf (qui e nell'header interno per
+     * i file di dominio) devono restare identiche. */
+    if ((size_t)n < sizeof tmp) { sb_putn(b, tmp, (size_t)n); return; }
+    char* big = (char*)malloc((size_t)n + 1);
+    if (!big) { sb_putn(b, tmp, sizeof tmp - 1); return; }
+    va_start(ap, fmt);
+    vsnprintf(big, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    sb_putn(b, big, (size_t)n);
+    free(big);
 }
 /* Inserisce testo in una posizione già emessa (memmove). Serve alle dichiarazioni
  * `jmp_buf __errN` degli handler ON ERROR: devono vivere nello scope della FUNZIONE
@@ -33520,6 +33534,23 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_seek(gmb_db_current_dbf(), ");
         if (na >= 1) emit_str_operand(c, a[na - 1]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
         sb_put(&c->out, ".data);\n"); return;
+    case GMB_TOK_Locate:
+    {
+        /* DBF LOCATE FOR <cond>: condizione per-record come testo (stessa meccanica del
+         * FOR di DELETE/REPLACE/COPY). FOUND()/EOF() aggiornati dal motore. */
+        gmb_expr_t* lc = dbf_scope_arg(a, na);
+        char lct[1024], lce[2048];
+        if (lc && dbf_cond_text(c, lc, lct, (int)sizeof lct)) {
+            dom_strlit_escaped(lce, (int)sizeof lce, lct);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_locate(gmb_db_current_dbf(), \"%s\");\n", lce);
+            return;
+        }
+        c99_fail(c, s->line, "DBF LOCATE: attesa la clausola FOR <condizione>");
+        return;
+    }
+    case GMB_TOK_Continue:
+        /* DBF CONTINUE: riprende la scansione dell'ultimo LOCATE dal record successivo. */
+        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_continue(gmb_db_current_dbf());\n"); return;
     case GMB_TOK_Get:
         /* DBF GET [INTO] <var>: record var = vista del RECORD CORRENTE. Non serve codice:
          * `<var>.<campo>` viene risolto da ensure_dbf_field_var come campo late-bound
@@ -36434,7 +36465,10 @@ static void emit_ffi_cb_tramp(ctx_t* c, int id, int n, const unsigned char* kind
     c->ffi_cb_uniq_emitted[id] = 1;
     sb_t* o = &c->ffi_cb_tramps;
     const char* retC = retkind == 1 ? "gmb_int_t" : "gmb_double_t";
-    char params[1024] = ""; char ptypes[1024] = ""; char dtypes[1024] = ""; char dargs[1024] = "";
+    /* 4096: l'arità massima è 64 e le liste crescono di ~18-20 byte per argomento
+     * (`gmb_double_t a63, `, `(gmb_double_t)a63, `): 1024 troncherebbe ai valori alti,
+     * producendo C invalido (stesso difetto di sb_printf, latente fino a ~50 argomenti). */
+    char params[4096] = ""; char ptypes[4096] = ""; char dtypes[4096] = ""; char dargs[4096] = "";
     for (int i = 0; i < n && i < 64; i++) {
         const char* ct = kinds[i] ? "gmb_int_t" : "gmb_double_t";
         if (i) {

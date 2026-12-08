@@ -24,13 +24,26 @@ static void sb_putn(sb_t* b, const char* s, size_t n) {
     b->s[b->len] = 0;
 }
 static void sb_put(sb_t* b, const char* s) { sb_putn(b, s, strlen(s)); }
+/* ATTENZIONE: stessa implementazione in `gmb_c99_emit.c` (che ha i suoi sb_t/sb_*):
+ * le due copie devono restare identiche (vedi il commento la'). */
 static void sb_printf(sb_t* b, const char* fmt, ...) {
     char tmp[1024];
     va_list ap;
     va_start(ap, fmt);
     int n = vsnprintf(tmp, sizeof(tmp), fmt, ap);
     va_end(ap);
-    if (n > 0) sb_putn(b, tmp, (size_t)n);
+    if (n < 0) return;
+    /* `vsnprintf` ritorna quanto SAREBBE servito: se supera il buffer fisso, copiare
+     * `n` byte da `tmp` legge fuori dall'array e fonde il testo con quello adiacente
+     * (difetto misurato sul trampolino FFI a 17 argomenti). Si rialloca alla misura. */
+    if ((size_t)n < sizeof tmp) { sb_putn(b, tmp, (size_t)n); return; }
+    char* big = (char*)malloc((size_t)n + 1);
+    if (!big) { sb_putn(b, tmp, sizeof tmp - 1); return; }
+    va_start(ap, fmt);
+    vsnprintf(big, (size_t)n + 1, fmt, ap);
+    va_end(ap);
+    sb_putn(b, big, (size_t)n);
+    free(big);
 }
 
 /* ────────────────────────────── tipi ───────────────────────────────── */
