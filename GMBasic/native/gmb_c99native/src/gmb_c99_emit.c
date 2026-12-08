@@ -34031,14 +34031,33 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
     {
         /* DBF REPORT FORM <form> TO <dest>|PRINT → gmb_db_dbf_report (emitter C# DbfReportStmt). */
         gmb_expr_t* rform = NULL; gmb_expr_t* rdest = NULL; int rprint = 0;
+        gmb_expr_t* rcond = NULL; int rkind = 0;
         for (i = 0; i + 1 < na; i++) {
             const char* w = dom_ident(a[i]);
             if (w && strcasecmp(w, "FORM") == 0) rform = a[i + 1];
+            else if (w && (strcasecmp(w, "FOR") == 0 || strcasecmp(w, "WHILE") == 0)) {
+                rkind = (strcasecmp(w, "WHILE") == 0) ? 2 : 1;
+                rcond = a[i + 1];
+            }
             else if (w && strcasecmp(w, "TO") == 0) {
                 const char* nx = dom_ident(a[i + 1]);
                 if (nx && strcasecmp(nx, "PRINT") == 0) rprint = 1;
                 else if (nx && strcasecmp(nx, "FILE") == 0 && i + 2 < na) rdest = a[i + 2];   /* TO FILE "x" */
                 else rdest = a[i + 1];
+            }
+        }
+        /* REPORT con FOR/WHILE: output = LIST senza FIELDS (tutti i campi per record). */
+        if (rcond) {
+            char rct[1024], rce[2048];
+            if (dbf_cond_text(c, rcond, rct, (int)sizeof rct)) {
+                dom_strlit_escaped(rce, (int)sizeof rce, rct);
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_list_cond(gmb_db_current_dbf(), \"\", ");
+                if (rdest) { emit_str_operand(c, rdest); sb_put(&c->out, ".data"); }
+                else sb_put(&c->out, "gmb_string_alloc(\"\").data");
+                sb_printf(&c->out, ", %d, ", rprint);
+                if (rkind == 2) sb_printf(&c->out, "NULL, \"%s\");\n", rce);
+                else sb_printf(&c->out, "\"%s\", NULL);\n", rce);
+                return;
             }
         }
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_report(gmb_db_current_dbf(), ");

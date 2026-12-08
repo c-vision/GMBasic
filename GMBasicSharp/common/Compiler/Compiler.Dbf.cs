@@ -71,6 +71,27 @@ public sealed partial class Compiler
 
     private void VisitDbfReportStatement(DbfReportStmt stmt)
     {
+        /* Con FOR/WHILE il REPORT deve filtrare i record: il suo output (tutti i campi per
+         * record) coincide con LIST senza FIELDS, quindi si riusa quel comando con lo
+         * scope (kind+testo). Senza scope resta gmb_db_dbf_report. */
+        Expr? rcond = stmt.Scope switch
+        {
+            DbfForClause rf => rf.Condition,
+            DbfWhileClause rw => rw.Condition,
+            _ => null
+        };
+        if (rcond is not null)
+        {
+            int rkind = stmt.Scope is DbfWhileClause ? 2 : 1;
+            if (rcond is LambdaExpr rlx && rlx.ExpressionBody is not null) rcond = rlx.ExpressionBody;
+            EmitConstant("");
+            EmitDbfPath(stmt.Destination);
+            EmitConstant(stmt.ToPrint);
+            EmitConstant((double)rkind);
+            EmitConstant(ExprPlain.From(rcond));
+            EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_LIST); EmitByte((byte)5);
+            return;
+        }
         // Form file, destinazione (file o ""), flag stampa (espressioni a runtime).
         EmitDbfPath(stmt.FormFile);
         EmitDbfPath(stmt.Destination);

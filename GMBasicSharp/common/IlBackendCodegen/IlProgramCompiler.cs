@@ -1609,6 +1609,29 @@ public sealed partial class IlProgramCompiler
               }
               case DbfReportStmt dr2:
               {
+                  /* REPORT con FOR/WHILE: si riusa LIST senza FIELDS (stesso output = tutti
+                   * i campi per record) con lo scope; senza scope resta DbfReport. */
+                  Expr? rcond = dr2.Scope switch
+                  {
+                      DbfForClause rf => rf.Condition,
+                      DbfWhileClause rw => rw.Condition,
+                      _ => null
+                  };
+                  if (rcond is not null)
+                  {
+                      var rkind = dr2.Scope is DbfWhileClause ? 2 : 1;
+                      if (rcond is LambdaExpr rlx && rlx.ExpressionBody is not null) rcond = rlx.ExpressionBody;
+                      _il.Emit(OpCodes.Ldstr, "");
+                      if (dr2.Destination is StringExpr drse2) _il.Emit(OpCodes.Ldstr, drse2.Value);
+                      else if (dr2.Destination is not null) EmitStringArg(dr2.Destination);
+                      else _il.Emit(OpCodes.Ldnull);
+                      _il.Emit(dr2.ToPrint ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                      _il.Emit(OpCodes.Ldc_I4, rkind);
+                      _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(rcond));
+                      _il.Emit(OpCodes.Ldnull);
+                      _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfListCond), typeof(string), typeof(string), typeof(bool), typeof(int), typeof(string), typeof(string)));
+                      break;
+                  }
                   _il.Emit(OpCodes.Ldstr, ExprPlain.From(dr2.FormFile));
                   if (dr2.Destination is StringExpr drse) _il.Emit(OpCodes.Ldstr, drse.Value);
                   else if (dr2.Destination is not null) EmitStringArg(dr2.Destination);
