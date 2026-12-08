@@ -58,8 +58,8 @@ the cast emitted by the C generator (any width difference makes `wasm-ld` build 
 | tool | one-line use | what it does |
 |---|---|---|
 | `sh/wasm_test_boot.sh` | `bash tools/sh/wasm_test_boot.sh [--no-oracle] [--preopen <guest>=<host>]… <workdir> <file.bas> [args…]` | the canonical 5 steps (emit, table, runtime, link, run). With an `EXPECT` it compares and prints `=> PARI`; a program that uses the GPM prints `NON SUPPORTATO (atteso)` (see below); `--no-oracle` runs and propagates the program's exit code. A signature mismatch that involves the FFI table exits **5** instead of trapping later. A program declares its own WASI mounts with `' WASM PREOPEN: <guest>=<host>` in the header (host relative to the repo root); the CLI `--preopen` wins on the same guest, so no requirement lives only in the tool |
-| `sh/wasm_ffi_thunk_gen.sh` | `bash tools/sh/wasm_ffi_thunk_gen.sh <emitted.c> <lib families> <root>` | generates `ffimap.c` **from the emitted C** (never a hand-written list): for every `gmb_ffi_dl_sym` call it emits a thunk with the cast signature and converts each argument to the real type |
-| `sh/wasm_ffi_signature.sh` | `bash tools/sh/wasm_ffi_signature.sh <symbol> [<cast params>]` | the **true** prototype of a symbol, normalized for wasm (i32 is `int/long`, i64 is `int64_t`), looked up in the lib headers then in the definitions; the optional 2nd argument disambiguates same-name symbols across libs by arity |
+| `sh/wasm_ffi_thunk_gen.sh` | `bash tools/sh/wasm_ffi_thunk_gen.sh <emitted.c> <lib families> <root> [<extra test-lib sources>]` | generates `ffimap.c` **from the emitted C** (never a hand-written list): for every `gmb_ffi_dl_sym` call it emits a thunk with the cast signature and converts each argument to the real type. It also writes, next to the emitted C, `<base>.ffi_sigmap.txt` — the `symbol → file<TAB>line` index built in **one** pass over the same candidates in the same priority order, plus `<base>.ffi_syms.txt` / `<base>.ffi_sigtsv.txt`; the 4th argument adds the test libs that live next to a MiniTest (`shared/minitests/ffi/*.c`) |
+| `sh/wasm_ffi_signature.sh` | `bash tools/sh/wasm_ffi_signature.sh <symbol> [<cast params>] [<extra sources>] [<index>]` | the **true** prototype of a symbol, normalized for wasm (i32 is `int/long`, i64 is `int64_t`), looked up in the lib headers then in the definitions; the optional 2nd argument disambiguates same-name symbols across libs by arity, the 3rd adds source files outside `shared/libs`/`packages`, the 4th is the index written by the thunk generator: when the symbol is there the ~650-file scan is skipped (a symbol missing from the index falls back to the full search, so the answer does not change) |
 | `sh/wasm_ffi_battery.sh` | `bash tools/sh/wasm_ffi_battery.sh <workdir> [files…]` | PASS / KO / SKIP driver over the MiniTests that have an `EXPECT` (default families: `stats finance bits`) |
 | `sh/wasm_probe.sh` | `bash tools/sh/wasm_probe.sh measure\|runtime-lib\|run …` | reproducible measurement of the leg: what compiles for wasm, which runtime modules are archived, and which programs run. It is the **only** source of the exclusion list |
 
@@ -135,6 +135,17 @@ header set is limited to the headers that actually declare a used symbol, includ
 path** — pulling every family header put three different definitions of `gm_status` in one TU;
 and `FP_NAMES` is computed once (0.9 s instead of ~7 min on `mt41_brent`, 221 symbols).
 `wasm_ffi_signature.sh` keeps the function-pointer typedefs and the scalar typedef table.
+
+**Cost of the lookup, measured.** The prototype search is *one* `awk` over all candidates
+(`FILENAME`/`FNR`), not one process per file, and the thunk generator builds the
+`symbol → file:line` index once for the whole program; `is_udt` short-circuits base and pointer
+types and memoizes the answer. Before, a symbol whose prototype is in no header (`gs_basic_*`
+lives only in `shared/libs/stats/src/gs_basic_abi.c`) cost ~10 s of forks, so the `stats`
+family looked hung (~25 min); `stats/anova` now does the whole boot in 1:20
+(`wasm_ffi_thunk_gen.sh` alone 2:15 → 1:00, `ffimap.c` byte-identical). The remaining time is
+the per-symbol call itself (~0.35 s × 144): batching it into one process is possible, not needed.
+See `Bugs/(solved) - Wasm-FFI-Thunk-Gen-Lento-Simboli-Senza-Header`.
+
 Baseline unchanged: `math_abs`, `bits/bitfield`, `geom/dist3d`, `special/gammainc`,
 `analysis/anova` are all `PARI`.
 

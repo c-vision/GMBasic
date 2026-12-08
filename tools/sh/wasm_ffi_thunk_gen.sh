@@ -23,6 +23,7 @@ TAB=$(printf '\t')
 BS="$(basename "$C" .c)"
 STSV="$SDIR/$BS.ffi_sigtsv.txt"
 SYMS="$SDIR/$BS.ffi_syms.txt"
+SIGMAP="$SDIR/$BS.ffi_sigmap.txt"
 
 echo '/* tabella FFI statica: generata da wasm_ffi_thunk_gen.sh — NON modificare a mano */'
 echo '#include <stdint.h>'
@@ -108,6 +109,38 @@ LC_ALL=C awk -v NEEDLE="$NEEDLE" -v NP="$NP" '
 # solo gli header NECESSARI (quelli che dichiarano un simbolo usato), col percorso ASSOLUTO
 # (basenames omonimi fra lib, es. `gc_core.h` in compute e neural, non sono intercambiabili).
 cut -f1 "$STSV" > "$SYMS"
+
+# ── indice simbolo -> "file:riga", costruito UNA volta (non una scansione per simbolo) ─────
+# `wasm_ffi_signature.sh` veniva chiamato una volta per simbolo e, quando il prototipo non e'
+# in nessun header (es. `gs_basic_*`: vive solo in `stats/src/gs_basic_abi.c`), scandiva ~650
+# file con un `awk` per file: ~0.5 s PER SIMBOLO, cioe' minuti su una famiglia (`stats/anova`,
+# 288 simboli: vedi `Bugs/(solved) - Wasm-FFI-Thunk-Gen-Lento-Simboli-Senza-Header`). Qui si fa UNA
+# passata su tutti i candidati NELLO STESSO ORDINE di priorita' della ricerca (prima gli header,
+# poi i sorgenti) e si tiene la PRIMA occorrenza per simbolo: la firma scelta e' identica.
+# Prerequisito del match, identico alla regex di `find_proto`: riga che inizia col tipo (colonna
+# 0), nome per ultimo prima della `(`, spazio o `*` prima del nome.
+if [ -s "$SYMS" ]; then
+  LC_ALL=C awk -v syms="$SYMS" '
+    BEGIN { while ((getline nm < syms) > 0) if (nm != "") NEED[nm] = 1 }
+    {
+      if ($0 !~ /^[A-Za-z_]/) next
+      p = index($0, "("); if (p == 0) next
+      head = substr($0, 1, p - 1)
+      n = split(head, w, /[^A-Za-z0-9_]+/)
+      while (n > 0 && w[n] == "") n--
+      if (n == 0) next
+      nm = w[n]
+      if (!(nm in NEED) || (nm in HIT)) next
+      # STESSA regex di `find_proto` (il nome preceduto da spazio o `*`, tipo a inizio riga)
+      if ($0 ~ ("^[A-Za-z_][A-Za-z0-9_ *]*[ *]" nm "[[:space:]]*\\(")) HIT[nm] = FILENAME "\t" FNR
+    }
+    END { for (nm in HIT) print nm "\t" HIT[nm] }' \
+    "$ROOT"/shared/libs/*/include/*.h "$ROOT"/packages/*/*/include/*.h \
+    "$ROOT"/shared/libs/*/src/*.c "$ROOT"/packages/*/*/src/*.c \
+    ${SIGEXTRA:-} 2>/dev/null > "$SIGMAP" || true
+else
+  :> "$SIGMAP"
+fi
 # F8: i domini FFI possono essere PACCHETTI (`packages/<nome>/<ver>/include/`), non solo
 # `shared/libs/`: senza i loro header il thunk non conosce la firma vera (`ofx_cp_algorithms`
 # finiva con la firma del cast, e wasm-opt rifiutava il modulo per mismatch di tipo).
@@ -187,8 +220,21 @@ EOP
 # Un tipo e' un typedef STRUCT/UNION (UDT passato PER VALORE)? Le due definizioni (quella del
 # C emesso `gmb_ffi_udt_X_t` e quella della lib `X`) sono tipi C DIVERSI anche con lo stesso
 # layout: in C non c'e' conversione implicita. Il thunk ne crea una copia con memcpy.
+UDT_NO=""; UDT_YES=""   # memoizzazione di `is_udt` (inizializzata qui: `set -u`)
 is_udt() {
-  LC_ALL=C awk -v nm="$1" '
+  local nm="$1"
+  # SCORCIATOIA: un tipo base o un PUNTATORE non e' mai un typedef struct/union (un parametro
+  # `double` non puo' essere un UDT). Senza, questa funzione scandiva ~650 file per OGNI
+  # parametro di OGNI simbolo (~0.15 s l'una: 720 chiamate su `stats/anova` = ~2 minuti).
+  case "$nm" in
+    ''|void|int|long|double|float|char|int64_t|uint32_t|uint64_t|int32_t|size_t|intptr_t|\
+    gmb_double_t|gmb_int_t|gmb_string_t) return 1 ;;
+    *'*'*|*'('*|*'['*) return 1 ;;
+  esac
+  # MEMOIZZAZIONE per nome: i parametri UDT si ripetono fra i simboli.
+  case " $UDT_NO " in *" $nm "*) return 1 ;; esac
+  case " $UDT_YES " in *" $nm "*) return 0 ;; esac
+  if LC_ALL=C awk -v nm="$nm" '
     /^[ \t]*typedef[ \t]+(struct|union)[ \t]/ {
       line=$0
       if (line !~ /}[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) next
@@ -196,7 +242,10 @@ is_udt() {
       if (x == nm) { f=1; exit }
     }
     END { exit (f?0:1) }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c \
-        $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c $SIGEXTRA 2>/dev/null
+        $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c $SIGEXTRA 2>/dev/null; then
+    UDT_YES="$UDT_YES $nm"; return 0
+  fi
+  UDT_NO="$UDT_NO $nm"; return 1
 }
 
 # Il NOME del typedef con cui la lib dichiara un certo puntatore a funzione IN LINEA.
@@ -360,7 +409,7 @@ emit_typedef() {
 }
 
 UDTS_DONE=""
-UDTS_DONE=""
+UDT_NO=""; UDT_YES=""
 while IFS=$TAB read -r s ret ctypes; do
   [ -z "$s" ] && continue
 
@@ -373,7 +422,7 @@ while IFS=$TAB read -r s ret ctypes; do
   emit_typedef "$ret"
   # il secondo argomento (i parametri del CAST) disambigua i nomi definiti da PIU' lib
   # (`ofx_kmeans` esiste in stats con 5 parametri e in or con 10): vince l'ariata' del cast.
-  RSIG=$(bash "$ROOT/tools/sh/wasm_ffi_signature.sh" "$s" "$ctypes" "$SIGEXTRA" 2>/dev/null | tail -1)
+  RSIG=$(bash "$ROOT/tools/sh/wasm_ffi_signature.sh" "$s" "$ctypes" "$SIGEXTRA" "$SIGMAP" 2>/dev/null | tail -1)
   RRET=""; RPARAMS=""
   if [ -n "$RSIG" ]; then
     # Ritorno e parametri della firma vera, tagliati PAREN-AWARE: il testo fra la PRIMA `(`

@@ -6,13 +6,16 @@
 # parametro intero dichiarato `int` o `long` e' i32 su wasm32, NON i64);
 # typedef interni della lib emessi prima del prototipo (il file generato non include header).
 # Esce 0 con la dichiarazione, 1 se non trovato.
-# Uso: wasm_ffi_signature.sh <simbolo> [<arit-metà-del-cast>] [<file-extra da scandire>]
+# Uso: wasm_ffi_signature.sh <simbolo> [<arit-metà-del-cast>] [<file-extra da scandire>] [<mappa>]
 #   il secondo argomento (i parametri del cast emesso) serve a DISAMBIGUARE quando piu' lib
 #   definiscono lo stesso nome: vince la definizione con la stessa arita'.
 #   il terzo elenca file SORGENTE aggiuntivi (separati da spazi): sono le lib di test che
 #   vivono accanto al MiniTest (`shared/minitests/ffi/layout_ext.c`, ...) e che sul nativo si
 #   caricano come `.dylib`: i loro prototipi non stanno in `shared/libs`/`packages`, quindi
 #   senza questo argomento il thunk cadrebbe sulla sola firma del cast.
+#   il quarto e' l'INDICE `simbolo -> file<tab>riga` costruito da `wasm_ffi_thunk_gen.sh` in una
+#   sola passata: se il simbolo c'e' si salta la scansione dei ~650 candidati (0.5 s per
+#   simbolo); se manca si ricade sulla ricerca completa, quindi il risultato non cambia.
 set -u
 # LC_ALL=C su OGNI awk che legge file: l'awk di macOS (BWK) decodifica in UTF-8 e su una
 # riga lunga con multibyte si ferma con «multibyte conversion failure», troncando la
@@ -21,6 +24,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 S="${1:?symbol}"
 CASTP="${2:-}"
 EXTRA_SRC="${3:-}"
+SIGMAP="${4:-}"
 
 # Le firme possono essere SPEZZATE su piu' righe: si raccoglie la prima riga che contiene il
 # simbolo e, se la parentesi non si chiude, si aggiungono le righe successive fino a `)`.
@@ -39,28 +43,45 @@ join_lines() {   # $1 = file, $2 = numero riga della prima riga
   done
   printf '%s' "$acc"
 }
-find_proto() {   # $1 = glob; imposta PROTO (prototipo) e PROTOF (file in cui lo ha trovato)
-  local f ln glob="$1"
-  for f in $glob; do
-    [ -f "$f" ] || continue
-    # porta come INIZIO DI RIGA (^) e come parola intera: `${S}` puo' contenere caratteri di
-    # regex, e il `grep` ERE di sistema riparte da ogni posizione cercando il pattern in tutto il
-    # file (anche dentro i commenti: `t[0..n]` in una lib produce "repetition-operator invalid").
-    ln=$(LC_ALL=C awk -v s="$S" '$0 ~ "^[A-Za-z_][A-Za-z0-9_ *]*[ *]" s "[[:space:]]*\\(" { print NR; exit }' "$f" 2>/dev/null)
-    [ -n "$ln" ] && { PROTO=$(join_lines "$f" "$ln"); PROTOF="$f"; return 0; }
-  done
-  return 1
+find_proto() {   # $@ = glob, in ORDINE di priorita'; imposta PROTO e PROTOF (file trovato)
+  local glob="$*" hit f
+  # UN SOLO `awk` su TUTTI i file (FILENAME/FNR), non un processo per file: quando il prototipo
+  # non e' in nessun header (es. `gs_basic_*` vive solo in `stats/src/gs_basic_abi.c`) la
+  # scansione tocca ~650 candidati, e fork+exec di `awk` per ognuno costava ~10 s PER SIMBOLO
+  # (~25 min per la famiglia `stats`: vedi `Bugs/(solved) - Wasm-FFI-Thunk-Gen-Lento-Simboli-Senza-Header`).
+  # Il match e' ancorato a INIZIO DI RIGA (^) e a parola intera: il nome del simbolo puo
+  # contenere caratteri di regex, e il grep ERE di sistema riparte da ogni posizione cercando il
+  # pattern in tutto il file (anche nei commenti: `t[0..n]` produce "repetition-operator invalid").
+  # NOTA: niente apostrofi nei commenti DENTRO la stringa awk (spezzerebbero gli apici singoli).
+  hit=$(LC_ALL=C awk -v s="$S" '
+    $0 ~ "^[A-Za-z_][A-Za-z0-9_ *]*[ *]" s "[[:space:]]*\\(" { print FILENAME "\t" FNR; exit }' \
+    $glob 2>/dev/null)
+  [ -n "$hit" ] || return 1
+  f=${hit%%$'\t'*}; PROTOF="$f"
+  PROTO=$(join_lines "$f" "${hit##*$'\t'}")
+  return 0
 }
-# Prima gli HEADER di tutte le lib (e dei pacchetti FFI), poi le DEFINIZIONI: dentro `find_proto`
-# un fallimento di match non deve fermare la glob (con `||` il secondo ramo non veniva mai provato).
+# Prima gli HEADER di tutte le lib (e dei pacchetti FFI), poi le DEFINIZIONI, poi le lib di test
+# accanto al MiniTest (cross-compilate da wasm_test_boot.sh): il loro sorgente e' l'unica fonte
+# del prototipo vero, non essendo una lib di `shared/libs`.
 PROTOF=""
 PROTO=""
-find_proto "shared/libs/*/include/*.h" || find_proto "packages/*/*/include/*.h" || PROTO=""
-[ -z "$PROTO" ] && find_proto "shared/libs/*/src/*.c"
-[ -z "$PROTO" ] && find_proto "packages/*/*/src/*.c"
-# Lib di test accanto al MiniTest (cross-compilate da wasm_test_boot.sh): il loro sorgente e'
-# l'unica fonte del prototipo vero, non essendo una lib di `shared/libs`.
-[ -z "$PROTO" ] && [ -n "$EXTRA_SRC" ] && find_proto "$EXTRA_SRC"
+# 1) INDICE: una sola passata fatta da `wasm_ffi_thunk_gen.sh` (simbolo -> file<tab>riga).
+#    Evita ~650 `fopen` per simbolo quando il prototipo non e' in nessun header.
+if [ -n "$SIGMAP" ] && [ -r "$SIGMAP" ]; then
+  _hit=$(LC_ALL=C awk -v s="$S" '$1 == s { print $2 "\t" $3; exit }' "$SIGMAP" 2>/dev/null)
+  if [ -n "$_hit" ]; then
+    PROTOF=${_hit%%$'\t'*}
+    PROTO=$(join_lines "$PROTOF" "${_hit##*$'\t'}")
+  fi
+fi
+# 2) FALLBACK (simbolo non nell'indice, o riga non piu' valida): ricerca completa, stesso
+#    ordine di priorita' di sempre.
+if [ -z "$PROTO" ]; then
+  PROTOF=""
+  find_proto "shared/libs/*/include/*.h" "packages/*/*/include/*.h" \
+            "shared/libs/*/src/*.c" "packages/*/*/src/*.c" ${EXTRA_SRC:+$EXTRA_SRC} || PROTO=""
+fi
 proto="$PROTO"
 [ -z "$proto" ] && exit 1
 
