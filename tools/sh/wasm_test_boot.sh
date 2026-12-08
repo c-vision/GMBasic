@@ -128,7 +128,7 @@ echo "[2/5] simboli FFI richiesti: $NSYM"
 # Estrazione col `index()` di awk e NON con `grep -oE`: il grep ERE di sistema va in
 # "repetition-operator operand invalid" sulle righe lunghe del C emesso (i cast a puntatore
 # di funzione), e una lista vuota qui produrrebbe una tabella senza thunk (mismatch a runtime).
-FAM=""
+FAM=""; LIBS_RAW=""
 for lib in $(LC_ALL=C awk '
   {
     i = 1
@@ -141,6 +141,7 @@ for lib in $(LC_ALL=C awk '
       i = i + p + 16
     }
   }' "$WD/$BASE.c" | sort -u); do
+  LIBS_RAW="$LIBS_RAW $lib"
   for cand in "$lib" "${lib#gmb}" "${lib#gmb_}"; do
     if [ -d "$ROOT/shared/libs/$cand/include" ]; then FAM="$FAM $cand"; break; fi
     # F8: i domini FFI distribuiti come PACCHETTO (`packages/<nome>/<ver>/`) — es.
@@ -150,7 +151,34 @@ for lib in $(LC_ALL=C awk '
     if [ -d "$ROOT/packages/$cand" ]; then FAM="$FAM $cand"; break; fi
   done
 done
-bash "$ROOT/tools/sh/wasm_ffi_thunk_gen.sh" "$WD/$BASE.c" "$FAM" "$ROOT" > "$WD/ffimap.c"
+
+# ── 2b) sorgenti FFI "di test" accanto al MiniTest ───────────────────────────────────────────
+# I MiniTest FFI portano accanto una lib nativa precompilata (`lib<name>.dylib`) e il suo
+# SORGENTE `<name>.c` (`shared/minitests/ffi/build_testlibs.sh`). Sul nativo la dylib si
+# carica a runtime (dlopen); su wasm `dlopen` non esiste e il simbolo deve venire dallo STESSO
+# sorgente: si cross-compila qui e si aggiunge all'archivio unico del link (niente seconda
+# implementazione, come per gli adattatori). Se il sorgente non c'e', il link resta fail-loud
+# con l'undefined vero: nessuno stub.
+# `libvec_module` e' il caso storico: il suo sorgente canonico (lo stesso che compila la
+# `Makefile` del sample) vive in `shared/samples/FFI/NativeVec/vec_module.c`, non accanto al test.
+CASE_DIR="$(cd "$(dirname "$FILE")" 2>/dev/null && pwd)"
+CASE_FFI_SRCS=()
+for lib in $LIBS_RAW; do
+  for base in "$lib" "${lib#lib}"; do
+    for cand in "$CASE_DIR/$base.c" "$CASE_DIR/lib$base.c"; do
+      [ -f "$cand" ] || continue
+      _dup=0
+      for _e in ${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"}; do [ "$_e" = "$cand" ] && _dup=1; done
+      [ "$_dup" = 0 ] && CASE_FFI_SRCS+=("$cand")
+    done
+  done
+  if [ "${lib#lib}" = "vec_module" ] && [ -f "$ROOT/shared/samples/FFI/NativeVec/vec_module.c" ]; then
+    CASE_FFI_SRCS+=("$ROOT/shared/samples/FFI/NativeVec/vec_module.c")
+  fi
+done
+[ ${#CASE_FFI_SRCS[@]} -gt 0 ] && echo "      FFI di test: $(printf '%s ' "${CASE_FFI_SRCS[@]##*/}")"
+
+bash "$ROOT/tools/sh/wasm_ffi_thunk_gen.sh" "$WD/$BASE.c" "$FAM" "$ROOT" "${CASE_FFI_SRCS[*]:-}" > "$WD/ffimap.c"
 echo "      tabella: $(grep -c '^  {' "$WD/ffimap.c") simboli"
 # stub comuni: UI nulla + FFI statica (il nome non conta, il processo contiene tutto)
 cat > "$WD/stubs.c" <<'EOF'
@@ -271,7 +299,7 @@ for _lo in "$WD/rt/llm"/*.o; do [ -f "$_lo" ] && LLMOBJS+=("$_lo"); done
 # la stessa chiave ma oggetti vecchi e' invisibile (`duplicate symbol`, o peggio un esito
 # vacuo). Il `cksum` di un archivio e' ~50 ms: si paga volentieri.
 RTSIG="$(cksum "$WD/rt/libgmb_runtime_wasm.a" 2>/dev/null)"
-MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; printf '%s\n' "$UI_MODE" "$RTSIG"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
+MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; printf '%s\n' "$UI_MODE" "$RTSIG"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; for _s in ${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"}; do [ -f "$_s" ] && cat "$_s"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
 if [ ! -f "$MERGE" ]; then
   LIBSDIR="$ROOT/shared/libs"; objs=()
   for lib in $ALL_LIBS; do
@@ -322,6 +350,17 @@ if [ ! -f "$MERGE" ]; then
       -c "$ROOT/$_a" -o "$_o" 2>/dev/null
     [ -f "$_o" ] && objs+=("$_o")
   done
+  # Sorgenti FFI di test (sibling del MiniTest / sample `vec_module`): stessi flag del profilo,
+  # include la loro cartella (header locali) e quella del sample canonico.
+  for _s in ${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"}; do
+    [ -f "$_s" ] || continue
+    mkdir -p "$WD/ffi/case"
+    _o="$WD/ffi/case/$(basename "$_s" .c).o"
+    "$ZIG" cc "${WASM_CC[@]}" -I "$(dirname "$_s")" -I "$ROOT/shared/samples/FFI/NativeVec" \
+      -I "$ROOT/GMBasic/native/gmb_runtime_c/include" -I "$ROOT/GMBasic/native/gmb_runtime_c/src" \
+      ${TP_INC[@]+"${TP_INC[@]}"} -c "$_s" -o "$_o" 2>/dev/null
+    [ -f "$_o" ] && objs+=("$_o")
+  done
   "$ZIG" ar rcs "$MERGE" "$WD/rt/obj/"*.o ${LLMOBJS[@]+"${LLMOBJS[@]}"} "${objs[@]}"
   echo "[4/5] archivio runtime+FFI: ${#objs[@]} oggetti nostre lib (+ runtime), $(basename "$MERGE")"
 else
@@ -344,7 +383,7 @@ for d in "$ROOT"/shared/libs/*/include "$ROOT"/shared/libs/*/src; do [ -d "$d" ]
 LL="${LLMENV:-$ROOT/../LLMEnv}"
 [ -d "$LL" ] && INC+=(-I "$LL/LLMCodec/include" -I "$LL/LLMEngine/include" -I "$LL/LLMEngine/plugin")
 
-"$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" $DBLIB "$MERGE" \
+"$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" -Wl,--strip-debug "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" $DBLIB "$MERGE" \
   ${TP_LIB[@]+"${TP_LIB[@]}"} \
   -o "$WD/prog.wasm" 2> "$WD/link.err" || { echo "LINK FALLITO:" >&2; grep -m5 -E "error" "$WD/link.err" >&2; exit 4; }
 # `wasm-ld` NON fallisce sui mismatch di firma: crea uno stub che trap a runtime. Qui il link

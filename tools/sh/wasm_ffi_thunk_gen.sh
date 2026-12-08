@@ -14,7 +14,7 @@
 set -u
 # NOTA: niente `set -f` (servono le glob degli header); i tipi (`double*`) si leggono
 # SEMPRE riga per riga da un heredoc, mai con `for x in $(...)`, cosi' non si espandono.
-C="${1:?c-emesso}"; FAM="${2:-}"; ROOT="${3:?root}"
+C="${1:?c-emesso}"; FAM="${2:-}"; ROOT="${3:?root}"; SIGEXTRA="${4:-}"
 cd "$ROOT"
 SDIR="$(dirname "$C")"
 TAB=$(printf '\t')
@@ -80,7 +80,26 @@ LC_ALL=C awk -v NEEDLE="$NEEDLE" -v NP="$NP" '
       }
       I0 = I0 + P0 + 40
     }
-  }' "$C" | sort -u | awk -F'\t' '!seen[$1]++' > "$STSV"
+  }' "$C" | sort -u | awk -F'\t' '
+    # Lo STESSO simbolo puo comparire con ARITA DIVERSE nello stesso C emesso: la DECLARE
+    # usa il rango minimo (es. `a()` -> buffer + d0) mentre la CHIAMATA reale appende una
+    # estensione per ogni dimensione (`a(1,1)` -> buffer + d0 + d1). La tabella ha un solo
+    # thunk per nome, quindi deve avere l arita MASSIMA: e quella del punto di chiamata che
+    # viene davvero eseguito (il puntatore della DECLARE, se di arita minore, non viene
+    # chiamato in un programma che usa il rango maggiore). Reale: `ffi_matrix_2d`/`sum2`.
+    function arity(s,   d,k,c,n) {
+      if (s == "" || s == "void") return 0
+      d = 0; k = 1
+      for (n = 1; n <= length(s); n++) {
+        c = substr(s, n, 1)
+        if (c == "(") d++
+        else if (c == ")") d--
+        else if (c == "," && d == 0) k++
+      }
+      return k
+    }
+    { a = arity($3); if (!($1 in BEST) || a > BEST[$1]) { BEST[$1] = a; LINE[$1] = $0 } }
+    END { for (s in LINE) print LINE[s] }' | sort > "$STSV"
 
 # ── header da includere: SOLO quelli che dichiarano un simbolo della tabella ─────────────────
 # Includere tutti gli header di tutte le famiglie metteva nello stesso TU definizioni omonime e
@@ -165,6 +184,21 @@ EOP
   esac
 }
 
+# Un tipo e' un typedef STRUCT/UNION (UDT passato PER VALORE)? Le due definizioni (quella del
+# C emesso `gmb_ffi_udt_X_t` e quella della lib `X`) sono tipi C DIVERSI anche con lo stesso
+# layout: in C non c'e' conversione implicita. Il thunk ne crea una copia con memcpy.
+is_udt() {
+  LC_ALL=C awk -v nm="$1" '
+    /^[ \t]*typedef[ \t]+(struct|union)[ \t]/ {
+      line=$0
+      if (line !~ /}[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) next
+      x=line; sub(/^.*}[ \t]*/, "", x); sub(/[ \t]*;.*$/, "", x)
+      if (x == nm) { f=1; exit }
+    }
+    END { exit (f?0:1) }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c \
+        $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c $SIGEXTRA 2>/dev/null
+}
+
 # Il NOME del typedef con cui la lib dichiara un certo puntatore a funzione IN LINEA.
 # Serve perche' il C emesso scrive il tipo inline (`double (*)(double*, int64_t)`) mentre la
 # lib usa `ofx_sim_fv`: in C i due NON sono lo stesso tipo. Se la lib non ne ha uno, o se
@@ -243,14 +277,14 @@ split_params() {
     # NOTA: niente significati di espansione shell nei commenti di un awk tra apici singoli.
     p = index(t, " (*)(")
     if (p > 0) { head = substr(t, 1, p - 1); tail = substr(t, p)
-      gsub(/ \\*/, "*", head); sub(/^const /, "", head); t = head tail }
+      gsub(/[ \t]\*/, "*", head); sub(/^const /, "", head); t = head tail }
     # il gsub dell asterisco NON si applica a un RITORNO a puntatore a funzione: li il " *"
     # appartiene a " (*)", non e un asterisco di puntatore.
     if (p == 0) { sub(/ [A-Za-z_][A-Za-z0-9_]*$/, "", t); sub(/^const /, "", t)
       q = index(t, "(*)")
-      if (q > 0) { head = substr(t, 1, q - 1); gsub(/ \\*/, "*", head)
+      if (q > 0) { head = substr(t, 1, q - 1); gsub(/[ \t]\*/, "*", head)
         t = head "(*)" substr(t, q + 3) }
-      else gsub(/ \\*/, "*", t) }
+      else gsub(/[ \t]\*/, "*", t) }
     if (t != "") print t
   }
   {
@@ -320,7 +354,8 @@ emit_typedef() {
         print line; exit
       } }
     }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c \
-            $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c 2>/dev/null | head -1)
+            $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c \
+            $SIGEXTRA 2>/dev/null | head -1)
   [ -n "$td" ] && echo "$td"
 }
 
@@ -338,7 +373,7 @@ while IFS=$TAB read -r s ret ctypes; do
   emit_typedef "$ret"
   # il secondo argomento (i parametri del CAST) disambigua i nomi definiti da PIU' lib
   # (`ofx_kmeans` esiste in stats con 5 parametri e in or con 10): vince l'ariata' del cast.
-  RSIG=$(bash "$ROOT/tools/sh/wasm_ffi_signature.sh" "$s" "$ctypes" 2>/dev/null | tail -1)
+  RSIG=$(bash "$ROOT/tools/sh/wasm_ffi_signature.sh" "$s" "$ctypes" "$SIGEXTRA" 2>/dev/null | tail -1)
   RRET=""; RPARAMS=""
   if [ -n "$RSIG" ]; then
     # Ritorno e parametri della firma vera, tagliati PAREN-AWARE: il testo fra la PRIMA `(`
@@ -372,10 +407,17 @@ while IFS=$TAB read -r s ret ctypes; do
   # di compilazione ("too many arguments"). Qui si tiene la firma vera e si SCARTANO gli
   # argomenti del cast nel corpo: il thunk conserva la firma del punto di chiamata (wasm la
   # confronta) ma invoca la funzione con i suoi parametri veri (nessuno).
-  DROPARGS=0
+  DROPARGS=0; KEEPN=""
   if [ -n "$RRET" ] && [ "$(arity "$RPARAMS")" -ne "$CASTN" ]; then
-    if [ "$(arity "$RPARAMS")" -eq 0 ]; then
+    _rn=$(arity "$RPARAMS")
+    if [ "$_rn" -eq 0 ]; then
       DROPARGS=1
+    elif [ "$_rn" -lt "$CASTN" ]; then
+      # Il cast APPENDE le ESTENSIONI degli array restituiti/out (una `gmb_int_t` in coda,
+      # vedi §FFI-N-D): la funzione C vera non le dichiara e sul nativo le ignora. Si tiene
+      # la firma VERA e si scartano SOLO gli argomenti in coda oltre quelli veri (reale:
+      # `cbf_scale148` — 6 nel cast, 5 nella lib).
+      KEEPN="$_rn"
     else
       RRET=""; RPARAMS=""
     fi
@@ -396,8 +438,17 @@ while IFS=$TAB read -r s ret ctypes; do
     [ -z "$t" ] && continue
     i=$((i + 1))
     # il tipo del parametro nel CAST puo' essere un UDT (`gmb_ffi_udt_X_t`) non definito
-    # da nessun header: va emesso, altrimenti il thunk non compila.
-    emit_typedef "${t%\*}"
+    # da nessun header: va emesso, altrimenti il thunk non compila. Si tolgono TUTTI gli
+    # asterischi finali: per `T**` (BYREF/out di un UDT) il typedef da emettere e' `T`, non
+    # `T*` (che non esiste e lasciava `unknown type name 'gmb_ffi_udt_X_t'`). Un tipo
+    # puntatore-a-funzione finisce con `)`, non con `*`, quindi non viene toccato.
+    _tb="$t"
+    while :; do case "$_tb" in
+      *' ') _tb="${_tb% }" ;;
+      *'*') _tb="${_tb%\*}" ;;
+      *) break ;;
+    esac; done
+    emit_typedef "$_tb"
     # il tipo del PARAMETRO segue il typedef della lib, quando c'e' (vedi lib_fp_typedef).
     # PUNTATORE A FUNZIONE scritto IN LINEA (`double (*)(double*, int64_t)`): il NOME va
     # DENTRO le parentesi (`double (*a1)(double*, int64_t)`). Appeso fuori
@@ -472,13 +523,15 @@ EOF
   fi
 
   # ---------- 4) corpo: converte e chiama la funzione vera ----------
-  ARGS=""; k=0
+  ARGS=""; k=0; PRE=""
   CASTLIST=$(printf '%s' "$ctypes" | sed 's/[[:space:]]*,[[:space:]]*/\n/g')
   while IFS= read -r t; do
     [ -z "$t" ] && continue
     k=$((k + 1))
     # firma vera senza parametri (vedi DROPARGS): gli argomenti del cast non esistono
     [ "$DROPARGS" -eq 1 ] && continue
+    # estensioni array in coda al cast: oltre i parametri veri non si passano
+    [ -n "$KEEPN" ] && [ "$k" -gt "$KEEPN" ] && continue
     CT=$(cast_ctype "$t")
     RP=$(nth "$RPARAMS" "$k")
     # Se manca il tipo della firma vera (non dovrebbe: c'e' per ogni simbolo) si usa il cast
@@ -487,6 +540,12 @@ EOF
     # Il tipo della FIRMA VERA e un typedef PUNTATORE A FUNZIONE: si passa NUDO (e un i32, non
     # un `(int)`), altrimenti il C generato non compila (reale: `gor_optb_bisection`).
     if _fpn=$(fp_typedef_name "$RP"); then ARGS="$ARGS, a$k"
+    elif is_udt "$RP"; then
+      # UDT PER VALORE: il cast passa `gmb_ffi_udt_X_t`, la lib vuole `X`. Copia byte a byte
+      # (stesso layout, tipi C distinti) e si passa la copia.
+      PRE="$PRE
+  $RP __a$k; memset(&__a$k, 0, sizeof __a$k); memcpy(&__a$k, &a$k, sizeof __a$k < sizeof a$k ? sizeof __a$k : sizeof a$k);"
+      ARGS="$ARGS, __a$k"
     else
     # ogni argomento si porta al tipo della funzione vera. ATTENZIONE: in `case` il pattern
     # `double*` combacia ANCHE con "double" -> i tipi SCALARI si provano PRIMA dei puntatori.
@@ -517,22 +576,22 @@ EOF
   if [ "$RRET" = "void" ] || [ -z "$RRET" ]; then
     # la funzione vera non rende nulla: il thunk deve comunque rendere TRET
     if [ "$TRET" = "void" ]; then
-      printf 'static void __th_%s(%s)\n  { %s(%s); }\n' \
-        "$s" "${TDECL#, }" "$s" "${ARGS#, }"
+      printf 'static void __th_%s(%s)\n  {%s %s(%s); }\n' \
+        "$s" "${TDECL#, }" "$PRE" "$s" "${ARGS#, }"
     else
-      printf 'static %s __th_%s(%s)\n  { %s(%s); return (%s){0}; }\n' \
-        "$TRET" "$s" "${TDECL#, }" "$s" "${ARGS#, }" "$TRET"
+      printf 'static %s __th_%s(%s)\n  {%s %s(%s); return (%s){0}; }\n' \
+        "$TRET" "$s" "${TDECL#, }" "$PRE" "$s" "${ARGS#, }" "$TRET"
     fi
   elif [ "$STRUCT" -eq 1 ]; then
     # ritorno AGGREGATO (UDT): in C non si puo' fare il cast di uno struct. Le due
     # definizioni (quella del C emesso e quella della lib) hanno lo stesso layout:
     # si copia il valore. `min` fra le due dimensioni + azzeramento: se un giorno i due
     # typedef divergessero, si legge/scrive solo dentro i limiti (nessun overread).
-    printf 'static %s __th_%s(%s)\n  { %s __r = %s(%s); %s __o; memset(&__o, 0, sizeof __o); memcpy(&__o, &__r, sizeof __o < sizeof __r ? sizeof __o : sizeof __r); return __o; }\n' \
-      "$TRET" "$s" "${TDECL#, }" "$RRET" "$s" "${ARGS#, }" "$TRET"
+    printf 'static %s __th_%s(%s)\n  {%s %s __r = %s(%s); %s __o; memset(&__o, 0, sizeof __o); memcpy(&__o, &__r, sizeof __o < sizeof __r ? sizeof __o : sizeof __r); return __o; }\n' \
+      "$TRET" "$s" "${TDECL#, }" "$PRE" "$RRET" "$s" "${ARGS#, }" "$TRET"
   else
-    printf 'static %s __th_%s(%s)\n  { return (%s)%s(%s); }\n' \
-      "$TRET" "$s" "${TDECL#, }" "$TRET" "$s" "${ARGS#, }"
+    printf 'static %s __th_%s(%s)\n  {%s return (%s)%s(%s); }\n' \
+      "$TRET" "$s" "${TDECL#, }" "$PRE" "$TRET" "$s" "${ARGS#, }"
   fi
 done < "$STSV"
 

@@ -6,9 +6,13 @@
 # parametro intero dichiarato `int` o `long` e' i32 su wasm32, NON i64);
 # typedef interni della lib emessi prima del prototipo (il file generato non include header).
 # Esce 0 con la dichiarazione, 1 se non trovato.
-# Uso: wasm_ffi_signature.sh <simbolo> [<arit-metà-del-cast>]
+# Uso: wasm_ffi_signature.sh <simbolo> [<arit-metà-del-cast>] [<file-extra da scandire>]
 #   il secondo argomento (i parametri del cast emesso) serve a DISAMBIGUARE quando piu' lib
 #   definiscono lo stesso nome: vince la definizione con la stessa arita'.
+#   il terzo elenca file SORGENTE aggiuntivi (separati da spazi): sono le lib di test che
+#   vivono accanto al MiniTest (`shared/minitests/ffi/layout_ext.c`, ...) e che sul nativo si
+#   caricano come `.dylib`: i loro prototipi non stanno in `shared/libs`/`packages`, quindi
+#   senza questo argomento il thunk cadrebbe sulla sola firma del cast.
 set -u
 # LC_ALL=C su OGNI awk che legge file: l'awk di macOS (BWK) decodifica in UTF-8 e su una
 # riga lunga con multibyte si ferma con «multibyte conversion failure», troncando la
@@ -16,6 +20,7 @@ set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"; cd "$ROOT"
 S="${1:?symbol}"
 CASTP="${2:-}"
+EXTRA_SRC="${3:-}"
 
 # Le firme possono essere SPEZZATE su piu' righe: si raccoglie la prima riga che contiene il
 # simbolo e, se la parentesi non si chiude, si aggiungono le righe successive fino a `)`.
@@ -53,6 +58,9 @@ PROTO=""
 find_proto "shared/libs/*/include/*.h" || find_proto "packages/*/*/include/*.h" || PROTO=""
 [ -z "$PROTO" ] && find_proto "shared/libs/*/src/*.c"
 [ -z "$PROTO" ] && find_proto "packages/*/*/src/*.c"
+# Lib di test accanto al MiniTest (cross-compilate da wasm_test_boot.sh): il loro sorgente e'
+# l'unica fonte del prototipo vero, non essendo una lib di `shared/libs`.
+[ -z "$PROTO" ] && [ -n "$EXTRA_SRC" ] && find_proto "$EXTRA_SRC"
 proto="$PROTO"
 [ -z "$proto" ] && exit 1
 
@@ -76,6 +84,18 @@ FPTYPEDEFS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
     nm = substr(line, p + 2); sub(/^[ \t]*/, "", nm); sub(/[ \t]*\).*$/, "", nm); sub(/.*\*/, "", nm)
     if (nm ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print nm
   }' shared/libs/*/include/*.h packages/*/*/include/*.h 2>/dev/null | sort -u)
+
+# NOMI dei typedef STRUCT/UNION (UDT passati PER VALORE). Non sono scalari: vanno CONSERVATI
+# col loro nome, o un parametro `Int3 v` cadrebbe nel ramo finale e diventerebbe `int` (i32),
+# mentre il punto di chiamata passa una struct (wasm: un puntatore) => link/trap. Gli UDT
+# delle lib di test vivono nel loro `.c` accanto al MiniTest (EXTRA_SRC), non in shared/libs.
+UDTS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]+(struct|union)[ \t]/ {
+    line = $0
+    if (line !~ /}[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) next
+    nm = line; sub(/^.*}[ \t]*/, "", nm); sub(/[ \t]*;.*$/, "", nm)
+    if (nm ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print nm
+  }' shared/libs/*/include/*.h packages/*/*/include/*.h \
+     shared/libs/*/src/*.c packages/*/*/src/*.c $EXTRA_SRC 2>/dev/null | sort -u)
 
 # ALTRI SIMBOLI CON LO STESSO NOME IN ALTRE LIB.
 # Un nome come `ofx_kmeans` NON e' unico: la definizione di `stats` (ofx_mv2.c, 5 parametri)
@@ -121,12 +141,14 @@ EOF
   fi
 fi
 
-PROTO="$proto" S="$S" TYPEDEFS="$TYPEDEFS" FPTYPEDEFS="$FPTYPEDEFS" PROTOF="$PROTOF" awk 'BEGIN {
+PROTO="$proto" S="$S" TYPEDEFS="$TYPEDEFS" FPTYPEDEFS="$FPTYPEDEFS" UDTNAMES="$UDTS" PROTOF="$PROTOF" awk 'BEGIN {
   s = ENVIRON["S"]; line = ENVIRON["PROTO"]
   nt = split(ENVIRON["TYPEDEFS"], tl, "\n")
   for (t = 1; t <= nt; t++) { split(tl[t], kv, "\t"); if (kv[1] != "") TYPEDEF[kv[1]] = kv[2] }
   nf = split(ENVIRON["FPTYPEDEFS"], fl, "\n")
   for (t = 1; t <= nf; t++) if (fl[t] != "") FPT[fl[t]] = 1
+  nu = split(ENVIRON["UDTNAMES"], ul, "\n")
+  for (t = 1; t <= nu; t++) if (ul[t] != "") UDT[ul[t]] = 1
   sub(/^extern[ \t]+/, "", line)
   if (match(line, /typedef[^;]*;/)) { print substr(line, RSTART, RLENGTH); exit }
 
@@ -202,6 +224,10 @@ PROTO="$proto" S="$S" TYPEDEFS="$TYPEDEFS" FPTYPEDEFS="$FPTYPEDEFS" PROTOF="$PRO
       }
     }
     # il POINTEE conta: una stringa (char *) non e un buffer di double
+    if (match(p, /^[A-Za-z_][A-Za-z0-9_]*([ \t]|$)/)) {
+      tn = substr(p, 1, RLENGTH); gsub(/[ \t]+$/, "", tn)
+      if (tn in UDT) { sub(/[ \t]+[A-Za-z_][A-Za-z0-9_]*$/, "", p); out = out p; if (j < m) out = out ","; continue }
+    }
     if ((p ~ /\*/ || p ~ /\[\]/) && p ~ /(^|[^A-Za-z0-9_])(char|gmb_string_t)([^A-Za-z0-9_]|$)/) out = out "char*"
     else if (p ~ /\*/ || p ~ /\[\]/) out = out "double*"
     else if (p ~ /float|double/) out = out "double"
