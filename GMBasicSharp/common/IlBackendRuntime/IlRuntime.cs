@@ -4345,14 +4345,16 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias);
         if (h < 0) return;
         // DbfSetRelation(child, parent, key): l'area corrente è il padre Clipper.
-        if (string.IsNullOrEmpty(keyExpression))
+        // Chiave omessa e NESSUN figlio = azzera le relazioni uscenti; con un figlio la
+        // chiave si risolve dall'indice controllante del figlio (servizio).
+        if (string.IsNullOrEmpty(keyExpression) && string.IsNullOrEmpty(childAlias))
         {
             try { Current.Database.DbfSetRelation(h, h, ""); } catch { }
             return;
         }
         var hc = childAlias != null ? DbfHandleFor(childAlias) : -1;
         if (hc < 0) return;
-        try { Current.Database.DbfSetRelation(hc, h, keyExpression, additive); } catch { }
+        try { Current.Database.DbfSetRelation(hc, h, keyExpression ?? "", additive); } catch { }
     }
     public static void DbfJoin(string secondaryAlias, string destPath, object? condition, string? alias = null,
                                string? fields = null)

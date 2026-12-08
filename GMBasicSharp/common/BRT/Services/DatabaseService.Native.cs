@@ -1019,10 +1019,13 @@ public sealed partial class DatabaseService
         // handle = figlio (chi riceve SetRelation), parentHandle = padre — Clipper / CoreDb.
         if (string.IsNullOrEmpty(keyExpression))
         {
+            /* Chiave omessa: se handle == parent si azzerano le relazioni uscenti; con un
+             * figlio diverso si usa l'espressione dell'indice controllante del figlio. */
             var parent = DriverFor(handle);
             if (parent is null) return;
-            ClearOutgoingRelations(parent);
-            return;
+            if (handle == parentHandle) { ClearOutgoingRelations(parent); return; }
+            keyExpression = parent.CurrentKey();
+            if (string.IsNullOrEmpty(keyExpression)) return;
         }
         var child = DriverFor(handle);
         var parentDrv = DriverFor(parentHandle);

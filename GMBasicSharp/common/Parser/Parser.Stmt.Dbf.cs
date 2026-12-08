@@ -2026,8 +2026,17 @@ public sealed partial class Parser
         Expr? keyExpression = null;
         Token? childAlias = null;
         if (parser.IsAtEndOfStatement()) return new DbfSetRelationStmt(keyExpression, childAlias, commandToken);
-        keyExpression = parser.ParseExpression();
-        parser.Consume(TokenKind.Into, "Expected 'INTO' after relation key expression.");
+        if (parser.Check(TokenKind.Into))
+        {
+            /* `SET RELATION TO INTO <figlio>` (Clipper): la chiave e' l'espressione
+             * dell'indice CONTROLLANTE del figlio (valutata sui campi del padre). */
+            parser.Advance();
+        }
+        else
+        {
+            keyExpression = parser.ParseExpression();
+            parser.Consume(TokenKind.Into, "Expected 'INTO' after relation key expression.");
+        }
         childAlias = parser.Consume(TokenKind.Identifier, "Expected work area alias after 'INTO'.");
         /* ADDITIVE non e' keyword del lessico: soft keyword (default Clipper = sostituisce). */
         var additive = false;

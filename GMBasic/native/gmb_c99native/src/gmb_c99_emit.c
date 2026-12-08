@@ -33780,7 +33780,11 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 int keyi = -1, radd = 0;
                 for (i = 0; i + 1 < na; i++) {
                     const char* w = dom_ident(a[i]);
-                    if (w && strcasecmp(w, "TO") == 0) keyi = i + 1;
+                    if (w && strcasecmp(w, "TO") == 0) {
+                        /* `SET RELATION TO INTO <figlio>`: chiave omessa (indice del figlio). */
+                        const char* nw = dom_ident(a[i + 1]);
+                        keyi = (nw && strcasecmp(nw, "INTO") == 0) ? -1 : i + 1;
+                    }
                     else if (w && strcasecmp(w, "INTO") == 0) rchild = dom_ident(a[i + 1]);
                 }
                 for (i = 0; i < na; i++) {
@@ -33795,6 +33799,7 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                         if (id) snprintf(kt, sizeof kt, "%s", id);
                         else dom_keyexpr_text(a[keyi], kt, (int)sizeof kt);
                     }
+                    /* keyi<0 = chiave OMESSA: il motore usa l'indice controllante del figlio. */
                     if (keyi >= 0 && !kt[0]) {
                         c99_fail(c, s->line, "DBF SET RELATION: chiave non riconosciuta");
                         return;

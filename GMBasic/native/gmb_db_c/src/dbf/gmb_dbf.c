@@ -1089,6 +1089,16 @@ int gmb_db_dbf_set_relation_ex(int64_t child, int64_t parent, const char* keyExp
         return GMB_DB_OK;
     }
     if (child <= 0 || parent <= 0) return GMB_DB_ERR;
+    /* `SET RELATION TO INTO <figlio>` (chiave omessa): si usa l'espressione dell'indice
+     * CONTROLLANTE del figlio, valutata sui campi del padre (semantica Clipper). */
+    if (!keyExpr || !keyExpr[0]) {
+        gmb_handle_t* ch = gmb_db_get(child, GMB_H_DBF);
+        if (ch && ch->u.dbf.engine) {
+            const char* ae = DbfEngine_GetActiveKeyExpression(ch->u.dbf.engine);
+            if (ae && *ae) keyExpr = ae;
+        }
+        if (!keyExpr || !keyExpr[0]) return GMB_DB_ERR;   /* figlio senza indice: nessuna relazione */
+    }
     /* Senza ADDITIVE la nuova relazione SOSTITUISCE quelle gia' uscenti dal padre
      * (default Clipper); il figlio stesso viene aggiornato in place piu' sotto. */
     if (!additive) {

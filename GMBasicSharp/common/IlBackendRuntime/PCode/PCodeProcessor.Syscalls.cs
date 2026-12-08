@@ -4331,7 +4331,7 @@ internal sealed partial class PCodeProcessor
                 var parent = ResolveDbfDriver(task, null);
                 if (parent != null)
                 {
-                    if (string.IsNullOrWhiteSpace(key))
+                    if (string.IsNullOrWhiteSpace(key) && string.IsNullOrWhiteSpace(childAlias))
                     {
                         for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
                         {
@@ -4354,7 +4354,12 @@ internal sealed partial class PCodeProcessor
                         }
                         var child = _dataSession.FindAlias(childAlias);
                         if (child != null)
-                            try { child.SetRelation(parent, key); child.SyncRelation(); } catch { }
+                        {
+                            /* Chiave omessa: usa l'indice controllante del FIGLIO. */
+                            if (string.IsNullOrWhiteSpace(key)) key = child.CurrentKey() ?? "";
+                            if (!string.IsNullOrWhiteSpace(key))
+                                try { child.SetRelation(parent, key); child.SyncRelation(); } catch { }
+                        }
                     }
                 }
                 break;
