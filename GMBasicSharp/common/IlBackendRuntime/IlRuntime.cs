@@ -8404,10 +8404,19 @@ public static double TextWidth(string s)
         return new() { ["Forecast"] = hw.fitted, ["Mse"] = hw.mse };
     }
 
-    // SCREEN() — modalità grafica corrente (12 = VGA, 0 = nessuna). Delega a
-    // GraphicsManager.CurrentScreenMode (0 se lo schermo non è attivo/headless).
+    // SCREEN() — modalità grafica corrente (12 = VGA, 0 = nessuna). Col motore C
+    // (default dal 2026-10) lo stato vive in gmb_graphics, NON nel GraphicsManager C#:
+    // leggere il Manager dava sempre 0 anche a schermo acceso (divergenza con PCode, che
+    // legge gmb_gfx_current_mode → 12). Fallback al Manager solo col motore C# (GMB_GFX_C=0)
+    // o host headless (NullGraphics), dove lo screen resta comunque spento → 0.
     public static double Screen()
     {
+        try
+        {
+            if (Current.Graphics is Basic.Runtime.CGfxGraphicsService)
+                return Basic.Runtime.CGfxGraphicsService.CurrentModeDirect();
+        }
+        catch { }
         try { return CommonGraphics.Graphics.GraphicsManager.Instance.CurrentScreenMode; }
         catch { return 0.0; }
     }

@@ -8061,9 +8061,11 @@ static void gmb_bf_589(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
 }
 static void gmb_bf_590(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
-        {
-            bout->result = 0;
-        }
+        (void)vm; (void)args; (void)argc; (void)func_code; (void)task;
+        /* SCREEN(): modalità grafica corrente. Era uno stub `0` fisso: dopo `SCREEN 12`
+         * la VM/C rispondeva 0 mentre PCode dava 12. Fonte unica: il runtime condiviso
+         * (gmb_gfx_current_mode = 0 se lo schermo è spento/headless). */
+        bout->result = (double)gmb_gfx_current_mode();
 }
 static void gmb_bf_393(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {

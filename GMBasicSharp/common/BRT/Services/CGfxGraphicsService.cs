@@ -918,6 +918,19 @@ public sealed class CGfxGraphicsService : IGraphicsService
     /// <summary>Modalità SCREEN corrente del motore C (0 se off).</summary>
     public static int CurrentModeC { get { try { return gmb_gfx_current_mode(); } catch { return 0; } } }
 
+    /// <summary>Come <see cref="CurrentModeC"/> ma SINCRONA: prima drena gli op grafici
+    /// accodati (SCREEN è accodato quando non gira sul main thread). Senza il drain
+    /// `SCREEN()` leggeva lo stato PRIMA del `SCREEN n` appena eseguito → 0. Stessa
+    /// disciplina di <see cref="PointDirect"/>, che ha risolto lo stesso ritardo per POINT.</summary>
+    public static int CurrentModeDirect()
+    {
+        lock (_opsDrainLock)
+        {
+            while (_ops.TryDequeue(out var op)) { try { op(); } catch { } }
+        }
+        try { return gmb_gfx_current_mode(); } catch { return 0; }
+    }
+
     /// <summary>Resolver delle matrici 2x3 (impostato dal runtime IL: gli id arrivano dal
     /// builtin MATRIX, il cui registry vive in IlBackendRuntime). Se null → identita'.</summary>
     public static Func<long, double[]?>? MatrixResolver;

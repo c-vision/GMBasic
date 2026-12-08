@@ -2369,7 +2369,14 @@ static int gf_cell(ctx_t* c, gmb_expr_t** a, int n) {
     return 1;
 }
 static int gf_cellstr(ctx_t* c, gmb_expr_t** a, int n) { (void)a; (void)n; sb_put(&c->out, "gmb_string_alloc(\"\")"); return 1; }
-static int gf_screen(ctx_t* c, gmb_expr_t** a, int n) { (void)a; (void)n; sb_put(&c->out, "((gmb_double_t)0)"); return 1; }
+/* SCREEN(): modalità grafica corrente (0 = testo). Legge lo stato del runtime condiviso:
+ * prima era un `0` fisso, quindi la gamba C99 divergeva da PCode (`SCREEN 12` → 12) e
+ * dagli altri consumer di gmb_gfx_current_mode. Stub tolto (§0bis). */
+static int gf_screen(ctx_t* c, gmb_expr_t** a, int n) {
+    (void)a; (void)n;
+    sb_put(&c->out, "((gmb_double_t)gmb_gfx_current_mode())");
+    return 1;
+}
 static int gf_collide(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 2) return 0;
     sb_put(&c->out, "((gmb_double_t)gmb_gfx_collide((int)("); emit_expr(c, a[0]);
