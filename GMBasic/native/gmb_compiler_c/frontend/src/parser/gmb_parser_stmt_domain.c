@@ -40,6 +40,33 @@ static gmb_expr_t* gmb_p_term_from_token(const gmb_token_t* t, int line)
     return e;
 }
 
+/* Vero se il token che segue un termine lo trasforma in ESPRESSIONE: operatore binario,
+ * chiamata/indice `(` `[` o accesso `.`. Unica copia della regola per il lettore di
+ * argomenti di dominio (`… , a + b`, `… , m(0)`, `… , o.campo`): prima era duplicata nel
+ * termine con segno e nella coda del termine generico, e le due liste divergevano (alla
+ * copia mancava `&`, quindi `-5 & s$` si spezzava in due argomenti). I confronti servono
+ * davvero: `DBF LOCATE FOR N >= 30`, `DBF SET FILTER TO K <> "B"` (dbf_locate_continue).
+ * `(`/`[`: il termine è `m` e l'indice va incluso (`AI SET ACTIVE %CHAT, m(0)`), altrimenti
+ * l'argomento resta `m` → `m.data` su una lista (cc-error). */
+static bool gmb_p_arg_continues(const gmb_token_t* t)
+{
+    if (!t) return false;
+    switch (t->kind) {
+        case GMB_TOK_Plus: case GMB_TOK_Minus:
+        case GMB_TOK_Multiply: case GMB_TOK_Divide:
+        case GMB_TOK_IntegerDivide: case GMB_TOK_Power: case GMB_TOK_Mod:
+        case GMB_TOK_Ampersand:
+        case GMB_TOK_Equal: case GMB_TOK_NotEqual:
+        case GMB_TOK_LessThan: case GMB_TOK_LessEqual:
+        case GMB_TOK_GreaterThan: case GMB_TOK_GreaterEqual:
+        case GMB_TOK_Dot:
+        case GMB_TOK_LeftParen: case GMB_TOK_LeftBracket:
+            return true;
+        default:
+            return false;
+    }
+}
+
 /* consente di registrare i namespace di dominio da dispatchare qui */
 static const gmb_tokenkind_t g_domain_ns[] = {
     GMB_TOK_Dbf, GMB_TOK_Isam, GMB_TOK_Sql, GMB_TOK_Ledger, GMB_TOK_Rdd, GMB_TOK_Speed,
@@ -548,9 +575,6 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
                 }
             }
         }
-        /* Un termine è il PRIMO pezzo di un'ESPRESSIONE se subito dopo c'è un operatore
-         * binario, una chiamata/indice `(` `[` o un accesso `.`. Serve a decidere, in una
-         * lista di argomenti separati da virgola, se l'argomento è finito lì. */
         /* TERMINE CON SEGNO (`-2`, `+5`, `-var`, `-f(x)`) come argomento: il lettore generico
          * vedeva il '-' come variabile (sanitizzata "_2D") → `VECTOR FILL RANDOM DX, -2, 2`
          * generava velocità tutte positive, e `SCENE BOX -dw, …` diventava
@@ -561,44 +585,21 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
             const gmb_token_t* st = gmb_p_cur(p);
             if (st && (st->kind == GMB_TOK_Minus || st->kind == GMB_TOK_Plus)) {
                 const gmb_token_t* nt = gmb_p_peek(p, 1);
-                if (nt && nt->kind != GMB_TOK_Number && nt->kind != GMB_TOK_Newline
-                    && nt->kind != GMB_TOK_Comma && nt->kind != GMB_TOK_Eof
-                    && nt->kind != GMB_TOK_Colon) {
-                    p->pos = term_pos;
+                /* Dopo il segno ci deve essere un operando: `-` da solo resta un termine. */
+                const bool operand = nt && nt->kind != GMB_TOK_Newline && nt->kind != GMB_TOK_Comma
+                                  && nt->kind != GMB_TOK_Eof && nt->kind != GMB_TOK_Colon;
+                /* `-12 + 3` NON sono due argomenti: con un numero dopo il segno il letterale
+                 * si piegava subito e l'operatore restava al giro dopo, diventando un
+                 * argomento in più (`SCENE CAMERA …, -12 + SIN(x)*3` dava 6 argomenti su 5:
+                 * SceneShowcase.bas). Quindi segno + operando non numerico, oppure segno +
+                 * numero seguito da qualcosa che continua l'espressione → si parsa
+                 * l'ESPRESSIONE intera, segno compreso; `-12` da solo resta il letterale. */
+                if (operand && (nt->kind != GMB_TOK_Number || gmb_p_arg_continues(gmb_p_peek(p, 2)))) {
                     gmb_expr_t* se = gmb_p_parse_expr(p);
                     if (!se) { gmb_p_adv(p); continue; }
                     if (s->n_go_args >= cap) { cap = cap ? cap * 2 : 8; s->go_args = (gmb_expr_t**)realloc(s->go_args, (size_t)cap * sizeof(gmb_expr_t*)); }
                     s->go_args[s->n_go_args++] = se;
                     continue;
-                }
-                                /* `-12 + 3` NON sono due argomenti. Con un numero dopo il segno il
-                 * letterale si piegava subito e l'operatore restava al giro dopo,
-                 * diventando un argomento in più: `SCENE CAMERA … , -12 + SIN(x)*3`
-                 * dava 6 argomenti su 5 e la gamba C si fermava con
-                 * "SCENE CAMERA x, y, z, yaw, pitch" (SceneShowcase.bas, riga 89),
-                 * mentre le altre tre gambe (parser C#) la accettavano: divergenza di
-                 * parità. Come per il termine senza segno, se dopo il numero c'è un
-                 * operatore si riavvolge e si parsa l'ESPRESSIONE intera. */
-                {
-                    const gmb_token_t* af = nt ? gmb_p_peek(p, 2) : NULL;
-                    bool more = af && (af->kind == GMB_TOK_Plus || af->kind == GMB_TOK_Minus
-                                    || af->kind == GMB_TOK_Multiply || af->kind == GMB_TOK_Divide
-                                    || af->kind == GMB_TOK_IntegerDivide || af->kind == GMB_TOK_Power
-                                    || af->kind == GMB_TOK_Mod
-                                    || af->kind == GMB_TOK_Equal || af->kind == GMB_TOK_NotEqual
-                                    || af->kind == GMB_TOK_LessThan || af->kind == GMB_TOK_LessEqual
-                                    || af->kind == GMB_TOK_GreaterThan || af->kind == GMB_TOK_GreaterEqual
-                                    || af->kind == GMB_TOK_Dot
-                                    || af->kind == GMB_TOK_LeftParen || af->kind == GMB_TOK_LeftBracket);
-                    if (more)
-                    {
-                        p->pos = term_pos;
-                        gmb_expr_t* se = gmb_p_parse_expr(p);
-                        if (!se) { gmb_p_adv(p); continue; }
-                        if (s->n_go_args >= cap) { cap = cap ? cap * 2 : 8; s->go_args = (gmb_expr_t**)realloc(s->go_args, (size_t)cap * sizeof(gmb_expr_t*)); }
-                        s->go_args[s->n_go_args++] = se;
-                        continue;
-                    }
                 }
                 if (nt && nt->kind == GMB_TOK_Number)
                 {
@@ -625,18 +626,7 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
         gmb_p_adv(p);
         {
             const gmb_token_t* nx = gmb_p_cur(p);
-            bool is_op = nx && (nx->kind == GMB_TOK_Plus || nx->kind == GMB_TOK_Minus
-                             || nx->kind == GMB_TOK_Multiply || nx->kind == GMB_TOK_Divide
-                             || nx->kind == GMB_TOK_IntegerDivide || nx->kind == GMB_TOK_Power
-                             || nx->kind == GMB_TOK_Mod || nx->kind == GMB_TOK_Ampersand
-                             || nx->kind == GMB_TOK_Equal || nx->kind == GMB_TOK_NotEqual
-                             || nx->kind == GMB_TOK_LessThan || nx->kind == GMB_TOK_LessEqual
-                             || nx->kind == GMB_TOK_GreaterThan || nx->kind == GMB_TOK_GreaterEqual
-                             || nx->kind == GMB_TOK_Dot
-                             /* SUBSCRIPT/INDEX: `AI SET ACTIVE %CHAT, m(0)` — il termine è `m`
-                              * e il `(0)` seguente va incluso (altrimenti l'argomento resta il
-                              * solo `m` → `m.data` su una lista: cc-error, ProviderDiscoverRouting). */
-                             || nx->kind == GMB_TOK_LeftParen || nx->kind == GMB_TOK_LeftBracket);
+            bool is_op = gmb_p_arg_continues(nx);
             /* La clausola `TO` seguita da `&` e' la macro `TO &(f)`, NON la concatenazione `TO & (f)`: il termine
              * `TO` resta isolato e la macro viene parsata al giro successivo (vedi sopra). */
             if (is_op && nx->kind == GMB_TOK_Ampersand && e->kind == GMB_EXPR_VAR && e->var && strcasecmp(e->var, "TO") == 0)
