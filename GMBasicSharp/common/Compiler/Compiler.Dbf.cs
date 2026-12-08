@@ -33,7 +33,7 @@ public sealed partial class Compiler
         // Campi (CSV di nomi nudi), destinazione (file o ""), flag stampa.
         var fields = stmt.Fields is null ? "" : string.Join(",", stmt.Fields.FieldExpressions.Select(DbfBareFieldName));
         EmitConstant(fields);
-        EmitConstant(stmt.Destination is null ? "" : DbfExprString(stmt.Destination));
+        EmitDbfPath(stmt.Destination);
         EmitConstant(stmt.ToPrint);
         // FOR/WHILE (anche nella forma `FN(rec) => ...`): testo della condizione. Prima non
         // veniva emesso e LIST stampava TUTTI i record.
@@ -60,7 +60,7 @@ public sealed partial class Compiler
         // Chiave (nome campo nudo), file destinazione (senza virgolette), aggregazioni
         // "SUM(Amt) AS Totale,..." estratte dall'ArrayLiteralExpr di StringExpr.
         EmitConstant(DbfBareFieldName(stmt.KeyExpression));
-        EmitConstant(DbfExprString(stmt.FileName));
+        EmitDbfPath(stmt.FileName);
         var aggs = stmt.AggregationsExpr is ArrayLiteralExpr ar
             ? string.Join(",", ar.Elements.OfType<StringExpr>().Select(s => s.Value))
             : (stmt.AggregationsExpr is null ? "" : ExprPlain.From(stmt.AggregationsExpr));
@@ -70,9 +70,9 @@ public sealed partial class Compiler
 
     private void VisitDbfReportStatement(DbfReportStmt stmt)
     {
-        // Form file, destinazione (file o ""), flag stampa.
-        EmitConstant(DbfExprString(stmt.FormFile));
-        EmitConstant(stmt.Destination is null ? "" : DbfExprString(stmt.Destination));
+        // Form file, destinazione (file o ""), flag stampa (espressioni a runtime).
+        EmitDbfPath(stmt.FormFile);
+        EmitDbfPath(stmt.Destination);
         EmitConstant(stmt.ToPrint);
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_REPORT); EmitByte((byte)3);
     }
@@ -852,6 +852,16 @@ public sealed partial class Compiler
     }
 
     /// <summary>Stringa PIANA da un'espressione (letterale stringa senza virgolette).</summary>
+    /// <summary>Path di un comando DBF (LIST/REPORT/AGGREGATE): letterale → costante;
+    /// espressione/variabile/macro → VALORE a runtime (prima si passava il NOME della
+    /// variabile: `REPORT ... TO fileVar` scriveva su un file chiamato "fileVar").</summary>
+    private void EmitDbfPath(Expr? e)
+    {
+        if (e is null) EmitConstant("");
+        else if (e is StringExpr se) EmitConstant(se.Value ?? "");
+        else VisitExpression(e);
+    }
+
     private static string DbfExprString(Expr e) => e switch
     {
         StringExpr se => se.Value,

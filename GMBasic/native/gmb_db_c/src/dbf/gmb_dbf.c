@@ -1690,13 +1690,16 @@ int gmb_db_dbf_report(int64_t h, const char* formFile, const char* destination, 
     if (destination && *destination) { gmb_dbf_resolve_path(destination, destRes, (int)sizeof(destRes)); destination = destRes; }
     out = (toPrint || !destination || !*destination) ? stdout : fopen(destination, "w");
     if (!out) return GMB_DB_ERR;
-    n = (int32_t)gmb_db_dbf_lastrec(h);
-    for (r = 1; r <= n; r++) {
+    (void)n;
+    /* REPORT elenca i record VISIBILI nell'ordine attivo (GO TOP + SKIP), non i record
+     * FISICI: SET FILTER e SET DELETED devono valere come per LIST (prima il ciclo
+     * `go(r)` per numero stampava anche i record filtrati/cancellati). */
+    gmb_db_dbf_gotop(h);
+    for (r = 0; !gmb_db_dbf_eof(h); r++) {
         size_t cap = 256, lp = 0;
         char* line = (char*)malloc(cap);
         if (!line) { if (out != stdout) fclose(out); return GMB_DB_ERR; }
         line[0] = 0;
-        gmb_db_dbf_go(h, r);
         for (fi = 0; fi < hh->u.dbf.field_count; fi++) {
             char* txt = dbf_field_text_alloc(hh, fi);
             if (txt) dbf_trim_end_inplace(txt);
@@ -1705,6 +1708,7 @@ int gmb_db_dbf_report(int64_t h, const char* formFile, const char* destination, 
         }
         fprintf(out, "%s\n", line);
         free(line);
+        gmb_db_dbf_skip(h, 1);
     }
     if (out != stdout) fclose(out);
     return GMB_DB_OK;
