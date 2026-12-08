@@ -155,6 +155,51 @@ internal sealed partial class PCodeProcessor
         }
     }
 
+    /// <summary>
+    /// Tasto disponibile SUBITO, senza parcheggiare: consuma la stessa coda di INKEY (tastiera
+    /// dell'host: SENDKEY, GMB_INJECT_KEY, o eventi già consegnati dal servizio grafico SDL).
+    /// Non inventa nulla: se la coda è vuota restituisce false.
+    ///
+    /// VA LETTO PRIMA DI NoKeySource(): le gambe C consumano la typeahead PRIMA di dichiarare
+    /// EOF (`gmb_console_readkey`: typeahead → `isatty(0)==0 → ""`). Invertendo l'ordine un
+    /// tasto già iniettato resterebbe in coda dopo il WAITKEY, mentre su IL/VM-C/C99Native è
+    /// consumato (misurato: `SENDKEY "Q" : WAITKEY : GET k$` → `k=[]` su tutte e 4 le gambe).
+    /// </summary>
+    private bool TryTakePendingKey(out ConsoleKeyInfo key)
+    {
+        key = default;
+        try
+        {
+            if (_runtime.Keyboard.TryReadKey(false) is { } pending) { key = pending; return true; }
+        }
+        catch { }
+        return false;
+    }
+
+    /// <summary>
+    /// True quando nessun tasto potrà MAI arrivare: EOF. WAITKEY/GET_KEY devono tornare subito,
+    /// come fanno le altre tre gambe (IL `ReadKey`: `Console.KeyAvailable` lancia su stdin
+    /// rediretto → ""; VM/C `gmb_console_readkey_nb` → r&lt;0 → ""; C99 `gmb_console_readkey` →
+    /// `isatty(0)==0` → ""). Il park su PCodeWaitKind.Input NON ha scadenza e il watchdog
+    /// ESCLUDE quel kind (attesa legittima dell'utente): senza questo controllo il processo
+    /// resta appeso per sempre.
+    ///
+    /// Due condizioni, entrambe necessarie:
+    /// • `HeadlessKeyboardService`: costruito solo da HeadlessRuntimeHost (runner/CI) e senza
+    ///   lettore di console (`Start()` è no-op, la coda si riempie solo per iniezione). Una
+    ///   tastiera di host interattivo (`KeyboardServiceConsole`) può invece ricevere tasti
+    ///   anche con stdin rediretto (SENDKEY/QueueKey): lì si parcheggia come prima.
+    /// • `Console.IsInputRedirected`: è l'analogo esatto di `isatty(0)==0` delle gambe C, che
+    ///   è il riferimento di parità. NON si usa `Graphics.IsAvailable`: la tastiera dell'host
+    ///   PCode è la headless anche con la grafica SDL, quindi non dice nulla sulla sorgente.
+    /// </summary>
+    private bool NoKeySource()
+    {
+        if (_runtime.Keyboard is not CommonLib.Keyboard.HeadlessKeyboardService) return false;
+        try { return System.Console.IsInputRedirected; } catch { }
+        return false;
+    }
+
     private void ExecuteFileCmd(PCodeTask task, byte subCode, int argCount)
     {
         // Raccogli gli argomenti dallo stack
@@ -475,6 +520,10 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.WAITKEY:
             {
+                // Tasto già in coda → consumalo senza park (ordine: vedi TryTakePendingKey);
+                // nessuna sorgente (EOF) → torna subito come IL/VM-C/C99Native; altrimenti
+                // attendi la tastiera dell'host.
+                if (TryTakePendingKey(out _) || NoKeySource()) return;
                 ParkAsync(task, PCodeWaitKind.Input,
                     ct => _runtime.Keyboard.ReadKeyAsync(ct),
                     _ => { });
@@ -482,17 +531,22 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.GET_KEY:
             {
+                void ApplyKey(ConsoleKeyInfo key)
+                {
+                    DispatchKeyEvent(new CommonLib.Consoles.TerminalKeyInfo(
+                        key.KeyChar, (int)key.Key,
+                        key.Modifiers.HasFlag(ConsoleModifiers.Shift),
+                        key.Modifiers.HasFlag(ConsoleModifiers.Alt),
+                        key.Modifiers.HasFlag(ConsoleModifiers.Control)));
+                    task.PushRef(key.KeyChar.ToString());
+                }
+
+                if (TryTakePendingKey(out var readyKey)) { ApplyKey(readyKey); return; }
+                // EOF: nessun tasto potrà arrivare — stringa vuota, parità con IL.
+                if (NoKeySource()) { task.PushRef(""); return; }
                 ParkAsync(task, PCodeWaitKind.Input,
                     ct => _runtime.Keyboard.ReadKeyAsync(ct),
-                    key =>
-                    {
-                        DispatchKeyEvent(new CommonLib.Consoles.TerminalKeyInfo(
-                            key.KeyChar, (int)key.Key,
-                            key.Modifiers.HasFlag(ConsoleModifiers.Shift),
-                            key.Modifiers.HasFlag(ConsoleModifiers.Alt),
-                            key.Modifiers.HasFlag(ConsoleModifiers.Control)));
-                        task.PushRef(key.KeyChar.ToString());
-                    });
+                    ApplyKey);
                 return;
             }
             case SysCall.RANDOMIZE:
