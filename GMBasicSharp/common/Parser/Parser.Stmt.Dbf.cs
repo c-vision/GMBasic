@@ -977,8 +977,8 @@ public sealed partial class Parser
                     if (w.Kind == TokenKind.StringLiteral)
                     {
                         parser.Advance();
-                        /* Lexeme = contenuto gia' senza virgolette (Lexer.ScanString). */
-                        var sval = w.Lexeme ?? "";
+                        /* Literal = contenuto del letterale (Lexeme include le virgolette). */
+                        var sval = w.Literal as string ?? "";
                         afDelim = sval.Length > 0 ? sval[0] : ',';
                         afQuoted = true;
                     }
@@ -1635,7 +1635,52 @@ public sealed partial class Parser
             throw CreateError(parser.Previous(), "Only the FOR clause is valid for the COPY TO command.");
         }
 
-        return new DbfCopyToStmt(fileName, scope, copyFields, commandToken);
+        /* Destinazione di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK] (parole non keyword). */
+        var ctFormat = DbfAppendFormat.Dbf;
+        var ctDelim = ',';
+        var ctQuoted = false;
+        if (parser.Peek().Kind == TokenKind.Identifier)
+        {
+            var cw = parser.Peek().Lexeme.ToUpperInvariant();
+            if (cw == "SDF")
+            {
+                parser.Advance();
+                ctFormat = DbfAppendFormat.Sdf;
+            }
+            else if (cw == "DELIMITED")
+            {
+                parser.Advance();
+                ctFormat = DbfAppendFormat.Delimited;
+                if (parser.Peek().Kind == TokenKind.With
+                    || (parser.Peek().Kind == TokenKind.Identifier
+                        && parser.Peek().Lexeme.Equals("WITH", StringComparison.OrdinalIgnoreCase)))
+                {
+                    parser.Advance();
+                    var cwt = parser.Peek();
+                    if (cwt.Kind == TokenKind.StringLiteral)
+                    {
+                        parser.Advance();
+                        /* Literal = contenuto del letterale (Lexeme include le virgolette). */
+                        var cvs = cwt.Literal as string ?? "";
+                        ctDelim = cvs.Length > 0 ? cvs[0] : ',';
+                        ctQuoted = true;
+                    }
+                    else if (cwt.Kind == TokenKind.Identifier
+                             && cwt.Lexeme.Equals("TAB", StringComparison.OrdinalIgnoreCase))
+                    {
+                        parser.Advance();
+                        ctDelim = '\t';
+                    }
+                    else
+                    {
+                        if (cwt.Kind == TokenKind.Identifier) parser.Advance();
+                        ctDelim = ' ';
+                    }
+                }
+            }
+        }
+
+        return new DbfCopyToStmt(fileName, scope, copyFields, ctFormat, ctDelim, ctQuoted, commandToken);
     }
 
     /// <summary>

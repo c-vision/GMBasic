@@ -33292,6 +33292,9 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             for (i = 0; i < na; i++) {
                 const char* wt = dom_ident(a[i]);
                 if (!wt) continue;
+                /* La clausola di formato chiude lo statement: non confondere un CAMPO
+                 * chiamato SDF/DELIMITED nella lista FIELDS con la clausola. */
+                if (i < na - 3) continue;
                 if (strcasecmp(wt, "SDF") == 0) { af_fmt = 1; break; }
                 if (strcasecmp(wt, "DELIMITED") == 0) {
                     af_fmt = 2;
@@ -33595,6 +33598,58 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 }
             }
             dom_strlit_escaped(cpf_esc, (int)sizeof cpf_esc, cpf);
+            /* Destinazione di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK] (una riga
+             * per record). Con FOR il filtro si applica come per il COPY TO DBF. */
+            {
+                int ct_fmt = 0, ct_delim = ',', ct_quoted = 0;
+                for (i = 0; i < na; i++) {
+                    const char* wt = dom_ident(a[i]);
+                    if (!wt) continue;
+                    /* La clausola di formato chiude lo statement (vedi APPEND FROM). */
+                    if (i < na - 3) continue;
+                    if (strcasecmp(wt, "SDF") == 0) { ct_fmt = 1; break; }
+                    if (strcasecmp(wt, "DELIMITED") == 0) {
+                        ct_fmt = 2;
+                        if (i + 1 < na) {
+                            const char* ww = dom_ident(a[i + 1]);
+                            if (ww && strcasecmp(ww, "WITH") == 0 && i + 2 < na) {
+                                gmb_expr_t* dv = a[i + 2];
+                                if (dv && dv->kind == GMB_EXPR_STR) {
+                                    ct_delim = (dv->str && dv->str[0]) ? (unsigned char)dv->str[0] : ',';
+                                    ct_quoted = 1;
+                                } else {
+                                    const char* dw = dom_ident(dv);
+                                    if (dw && strcasecmp(dw, "TAB") == 0) ct_delim = '\t';
+                                    else if (dw && strcasecmp(dw, "BLANK") == 0) ct_delim = ' ';
+                                }
+                            }
+                        }
+                        break;
+                    }
+                }
+                if (ct_fmt && !is_struct) {
+                    gmb_expr_t* _tc = dbf_scope_arg(a, na);
+                    char _tct[1024], _tce[2048];
+                    if (_tc && dbf_cond_text(c, _tc, _tct, (int)sizeof _tct)) {
+                        dom_strlit_escaped(_tce, (int)sizeof _tce, _tct);
+                        ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf(); char _pf[1024]; (void)gmb_db_dbf_get_filter(_dh, _pf, (int)sizeof _pf);\n");
+                        ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, \"%s\");\n", _tce);
+                        ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_copy_to_text(_dh, ");
+                        if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]);
+                        sb_printf(&c->out, ".data, %s%s%s, %d, %d, %d);\n",
+                                  cpf[0] ? "\"" : "", cpf[0] ? cpf_esc : "NULL", cpf[0] ? "\"" : "",
+                                  ct_fmt == 2 ? 1 : 0, ct_delim, ct_quoted);
+                        ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, _pf); }\n");
+                        return;
+                    }
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_text(gmb_db_current_dbf(), ");
+                    if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]);
+                    sb_printf(&c->out, ".data, %s%s%s, %d, %d, %d);\n",
+                              cpf[0] ? "\"" : "", cpf[0] ? cpf_esc : "NULL", cpf[0] ? "\"" : "",
+                              ct_fmt == 2 ? 1 : 0, ct_delim, ct_quoted);
+                    return;
+                }
+            }
             if (!is_struct) {
                 gmb_expr_t* _sc = dbf_scope_arg(a, na);
                 char _ct[1024], _ce[2048];

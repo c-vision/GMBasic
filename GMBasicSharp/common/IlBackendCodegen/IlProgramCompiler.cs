@@ -1432,7 +1432,11 @@ public sealed partial class IlProgramCompiler
                       _il.Emit(OpCodes.Ldstr, string.Join(",", dctFields.FieldExpressions.Select(f => ExprPlain.From(f))));
                   else
                       _il.Emit(OpCodes.Ldnull);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string), typeof(string)));
+                  /* Formato: 0=DBF, 1=SDF, 2=DELIMITED (+ delimitatore e quoting). */
+                  _il.Emit(OpCodes.Ldc_I4, (int)dct.Format);
+                  _il.Emit(OpCodes.Ldc_I4, dct.Delimiter);
+                  _il.Emit(dct.Quoted ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
                   break;
               }
               case DbfJoinWithStmt djw:

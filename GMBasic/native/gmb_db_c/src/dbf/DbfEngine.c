@@ -5241,6 +5241,94 @@ int DbfEngine_CopyTo(DbfEngine* self, const char* destinationFilePath)
     return eng_copy_visible_to(self, destinationFilePath, NULL, 0);
 }
 
+/* COPY TO <file> SDF | DELIMITED [WITH <char>|TAB|BLANK]: esporta in TESTO (una riga per
+ * record visibile, il filtro attivo e' rispettato). SDF = campi a larghezza fissa dello
+ * schema (default: tutti i non-system; FIELDS proietta per nome), i numerici allineati a
+ * destra; DELIMITED = separatore (default ','), valori quotati se `quoted` ("" interno). */
+int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                         int delimited, char delim, int quoted)
+{
+    FILE* out;
+    const DbfField* sf;
+    int nsf = 0, n = 0, i;
+    int src[256];
+    int origRec, origEof, origBof, rc = GMB_DB_OK;
+    if (!self || !destinationFilePath) return GMB_DB_ARG;
+    sf = DbfFile_get_Fields(self->dbfFile, &nsf);
+    if (!sf || nsf <= 0) return GMB_DB_ARG;
+    if (fieldsCsv && *fieldsCsv) {
+        const char* p = fieldsCsv;
+        while (*p && n < 255) {
+            char tok[128];
+            int tl = 0, idx;
+            char* dot;
+            while (*p == ' ' || *p == '\t') p++;
+            while (*p && *p != ',' && tl < (int)sizeof(tok) - 1) tok[tl++] = *p++;
+            tok[tl] = 0;
+            while (tl > 0 && (tok[tl - 1] == ' ' || tok[tl - 1] == '\t')) tok[--tl] = 0;
+            if (*p == ',') p++;
+            if (!tok[0]) continue;
+            dot = strrchr(tok, '.');
+            idx = eng_find_field(sf, nsf, dot ? dot + 1 : tok);
+            if (idx < 0 || eng_is_system_field(&sf[idx])) return GMB_DB_ARG;
+            src[n++] = idx;
+        }
+    } else {
+        for (i = 0; i < nsf; i++)
+            if (!eng_is_system_field(&sf[i])) src[n++] = i;
+    }
+    if (n == 0) return GMB_DB_ARG;
+    out = fopen(destinationFilePath, "wb");
+    if (!out) return GMB_DB_ERR;
+    origRec = self->currentRecordNumber;
+    origEof = self->eof;
+    origBof = self->bof;
+    DbfEngine_GoTopInternal(self);
+    while (DbfEngine_IsCurrentRecordValid(self)) {
+        if (DbfEngine_EvaluateFilter(self) && !DbfEngine_IsCurrentRecordDeleted(self)) {
+            for (i = 0; i < n; i++) {
+                char* txt = DbfEngine_GetFieldTextAlloc(self, src[i]);
+                const char* v = txt ? txt : "";
+                if (!delimited) {
+                    int fl = sf[src[i]].Length;
+                    int vlen = (int)strlen(v);
+                    int take = vlen < fl ? vlen : fl;
+                    int j;
+                    char t = sf[src[i]].Type;
+                    int right = (t == 'N' || t == 'F' || t == 'I' || t == 'Y' || t == 'B');
+                    if (right)
+                        for (j = 0; j < fl - take; j++) fputc(' ', out);
+                    if (take > 0) fwrite(v, 1, (size_t)take, out);
+                    if (!right)
+                        for (j = 0; j < fl - take; j++) fputc(' ', out);
+                } else {
+                    if (i > 0) fputc(delim, out);
+                    if (quoted) {
+                        const char* q;
+                        fputc('"', out);
+                        for (q = v; *q; q++) {
+                            if (*q == '"') fputc('"', out);
+                            fputc(*q, out);
+                        }
+                        fputc('"', out);
+                    } else {
+                        fwrite(v, 1, strlen(v), out);
+                    }
+                }
+                free(txt);
+            }
+            fputc('\n', out);
+        }
+        DbfEngine_SkipInternal(self, 1);
+    }
+    self->currentRecordNumber = origRec;
+    self->eof = origEof;
+    self->bof = origBof;
+    if (ferror(out)) rc = GMB_DB_ERR;
+    fclose(out);
+    return rc;
+}
+
 typedef struct EngSortRow {
     int recNo;
     char key[256];

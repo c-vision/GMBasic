@@ -281,6 +281,9 @@ GMB_DB_API int      gmb_db_dbf_append_from_fields(int64_t h, const char* sourceF
 GMB_DB_API int      gmb_db_dbf_append_from_sdf(int64_t h, const char* sourceFilePath);
 GMB_DB_API int      gmb_db_dbf_append_from_delimited(int64_t h, const char* sourceFilePath,
                                                      int delim, int quoted);
+/* COPY TO <file> SDF | DELIMITED [WITH ...]: esporta in TESTO (una riga per record). */
+GMB_DB_API int      gmb_db_dbf_copy_to_text(int64_t h, const char* destPath, const char* fieldsCsv,
+                                            int delimited, int delim, int quoted);
 GMB_DB_API int      gmb_db_dbf_copy_to(int64_t h, const char* destPath);
 /* COPY TO con PROIEZIONE: la tabella di uscita ha solo i campi elencati ("A,B"). */
 GMB_DB_API int      gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv);

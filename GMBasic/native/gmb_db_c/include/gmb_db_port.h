@@ -1183,6 +1183,10 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
  * di TESTO, una riga per record. */
 int DbfEngine_AppendFromText(DbfEngine* self, const char* sourceFilePath, int delimited,
                              char delim, int quoted);
+/* COPY TO <file> SDF (delimited=0) o DELIMITED (delimited=1, `delim`, `quoted`): esporta
+ * una riga di testo per record visibile (filtro attivo rispettato). */
+int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
+                         int delimited, char delim, int quoted);
 int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop);
 int DbfEngine_SetReplication(DbfEngine* self, const char* logPath); /* NULL/"" off; "."/"DEFAULT" → {dbf}.repl */
 const char* DbfEngine_GetReplicationLogPath(const DbfEngine* self);

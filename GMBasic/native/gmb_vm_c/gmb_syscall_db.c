@@ -2083,7 +2083,19 @@ static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code,
     char destb[1024] = "", condb[1024] = "", fieldsb[1024] = "";
     int rc;
     int64_t dh;
+    int ctFormat = 0, ctDelim = 0, ctQuoted = 0;
     (void)vm; (void)code;
+    if (argc >= 7) {
+        gmb_stack_entry_t q3 = gmb_task_pop(task);   /* quoted */
+        ctQuoted = q3.type == 1 ? (int)q3.num : 0;
+        gmb_obj_release(q3.ref);
+        gmb_stack_entry_t q2 = gmb_task_pop(task);   /* delimitatore */
+        ctDelim = q2.type == 1 ? (int)q2.num : 0;
+        gmb_obj_release(q2.ref);
+        gmb_stack_entry_t q1 = gmb_task_pop(task);   /* formato: 0=DBF 1=SDF 2=DELIMITED */
+        ctFormat = q1.type == 1 ? (int)q1.num : 0;
+        gmb_obj_release(q1.ref);
+    }
     if (argc >= 4) {
         gmb_stack_entry_t a0 = gmb_task_pop(task);
         if (a0.type == 2 && a0.ref) vm_entry_str(a0, fieldsb, (int)sizeof(fieldsb));
@@ -2098,7 +2110,11 @@ static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code,
     { gmb_stack_entry_t a3 = gmb_task_pop(task); vm_entry_str(a3, destb, (int)sizeof(destb)); gmb_obj_release(a3.ref); }
     dh = gmb_db_current_dbf();
     if (condb[0]) gmb_db_dbf_set_filter(dh, condb);
-    rc = gmb_db_dbf_copy_to_fields(dh, destb, fieldsb[0] ? fieldsb : NULL);
+    if (ctFormat == 1 || ctFormat == 2)
+        rc = gmb_db_dbf_copy_to_text(dh, destb, fieldsb[0] ? fieldsb : NULL,
+                                     ctFormat == 2, ctDelim, ctQuoted);
+    else
+        rc = gmb_db_dbf_copy_to_fields(dh, destb, fieldsb[0] ? fieldsb : NULL);
     if (condb[0]) gmb_db_dbf_set_filter(dh, "");
     push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
     return 0;

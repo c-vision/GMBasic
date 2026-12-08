@@ -4343,6 +4343,16 @@ internal sealed partial class PCodeProcessor
                 break;
             }
             case SysCall.DBF_COPY_TO: {
+                // Con 7 args la coda e' SDF/DELIMITED: quoted, delimitatore, formato.
+                var ctQuoted = false;
+                var ctDelim = 0;
+                var ctFormat = 0;
+                if (argCount >= 7)
+                {
+                    ctQuoted = PopNum(task) != 0;
+                    ctDelim = (int)PopNum(task);
+                    ctFormat = (int)PopNum(task);
+                }
                 object? ctFields = null;
                 if (argCount >= 4 && task.Sp > 0) ctFields = task.PopRef();
                 var sc = task.Sp > 0 ? task.PopRef() : null;
@@ -4350,7 +4360,7 @@ internal sealed partial class PCodeProcessor
                 var d = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 // Il FOR viaggia come TESTO: il driver lo applica come filtro temporaneo
                 // attorno al COPY (stessa semantica di VM/C e C99); FIELDS proietta lo schema.
-                try { var cdrv = ResolveDbfDriver(task, null); if (cdrv is Basic.Databases.Rdd.DbfDriver cdd) cdd.CopyTo(d, sc?.ToString(), ctFields?.ToString()); } catch { }
+                try { var cdrv = ResolveDbfDriver(task, null); if (cdrv is Basic.Databases.Rdd.DbfDriver cdd) cdd.CopyTo(d, sc?.ToString(), ctFields?.ToString(), ctFormat, ctDelim, ctQuoted); } catch { }
                 break; }
             case SysCall.DBF_APPEND_RECORD: { var src = task.Sp > 0 ? task.PopRef() : null; var e = ResolveDbfEngine(task, null); if (e != null && src is System.Collections.IDictionary sd) try { var d = new Dictionary<string, object?>(); foreach (System.Collections.DictionaryEntry kv in sd) { var k = kv.Key?.ToString() ?? ""; if (!k.StartsWith("__")) d[k] = kv.Value; } e.AppendRecord(d); } catch (Exception ex) { System.Console.Error.WriteLine("APPEND_RECORD ERR: " + ex.Message); } break; }
             case SysCall.DBF_APPEND_FROM: {

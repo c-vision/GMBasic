@@ -117,7 +117,8 @@ public interface IDatabaseService
     // il motore le valuta per record, quindi non esistono più delegati.
     void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition);
     void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition);
-    void DbfCopyTo(long handle, string destPath, string? condition, string? fields = null);
+    void DbfCopyTo(long handle, string destPath, string? condition, string? fields = null,
+                   int format = 0, int delimiter = 0, bool quoted = false);
     void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null,
                        int format = 0, int delimiter = 0, bool quoted = false);
     void DbfCopyStructure(long handle, string destPath);

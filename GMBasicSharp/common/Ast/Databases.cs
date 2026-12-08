@@ -1689,12 +1689,13 @@ public sealed record DbfSetFilterStmt(Expr? Condition, Token Token) : Stmt(Token
 /// </summary>
 [JsonDerivedType(typeof(DbfCopyToStmt), nameof(DbfCopyToStmt))]
 public sealed record DbfCopyToStmt(Expr FileName, DbfForClause? Scope, DbfFieldsClause? Fields,
+                                   DbfAppendFormat Format, int Delimiter, bool Quoted,
                                    Token Token) : Stmt(Token.Position)
 {
     /// <summary>
     /// Restituisce una rappresentazione testuale compatta del nodo.
     /// </summary>
-    public override string ToString() => $"COPY TO {FileName} {Fields} {Scope}";
+    public override string ToString() => $"COPY TO {FileName} {Fields} {Scope} {Format}";
 
     /// <summary>
     /// Crea una copia profonda di questo nodo DbfCopyToStmt.
@@ -1703,7 +1704,7 @@ public sealed record DbfCopyToStmt(Expr FileName, DbfForClause? Scope, DbfFields
     public override AstNode DeepClone()
     {
         return new DbfCopyToStmt((Expr)FileName.DeepClone(), (DbfForClause?)Scope?.DeepClone(),
-            (DbfFieldsClause?)Fields?.DeepClone(), (Token)Token.DeepClone());
+            (DbfFieldsClause?)Fields?.DeepClone(), Format, Delimiter, Quoted, (Token)Token.DeepClone());
     }
 }
 

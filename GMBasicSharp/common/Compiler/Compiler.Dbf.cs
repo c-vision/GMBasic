@@ -640,7 +640,11 @@ public sealed partial class Compiler
             EmitConstant(string.Join(",", ctFields.FieldExpressions.Select(f => ExprPlain.From(f))));
         else
             EmitByte((byte)OpCode.OP_PUSH_NIL);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)4); // dest, hasScope, cond, fields
+        /* Formato della destinazione: 0=DBF, 1=SDF, 2=DELIMITED (delimitatore + quoting). */
+        EmitConstant((double)(int)stmt.Format);
+        EmitConstant((double)stmt.Delimiter);
+        EmitConstant(stmt.Quoted);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)7); // dest, hasScope, cond, fields, format, delim, quoted
     }
 
     /// <summary>

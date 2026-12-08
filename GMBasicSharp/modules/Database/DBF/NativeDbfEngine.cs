@@ -294,8 +294,12 @@ public sealed class NativeDbfEngine : IDisposable
     // impostano attorno alla chiamata) — qui lo si fa in un posto solo, ripristinando il
     // filtro precedente anche in caso di eccezione.
 
-    public void CopyTo(string destPath, string? condition, string? fields = null)
-        => WithTemporaryFilter(condition, () => Check(NativeDbf.CopyTo(_h, destPath, fields), "COPY TO"));
+    public void CopyTo(string destPath, string? condition, string? fields = null,
+                       int format = 0, int delimiter = 0, bool quoted = false)
+        => WithTemporaryFilter(condition, () => Check(
+               format == 0 ? NativeDbf.CopyTo(_h, destPath, fields)
+                           : NativeDbf.CopyToText(_h, destPath, fields, format == 2, delimiter, quoted),
+               format == 0 ? "COPY TO" : "COPY TO text"));
 
     public void CopyStructure(string destPath) { EnsureOpen(); Check(NativeDbf.CopyStructure(_h, destPath), "COPY STRUCTURE"); }
 

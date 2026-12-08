@@ -570,6 +570,14 @@ internal static class NativeDbf
     internal static int SetOrderByName(long h, string name) => CSetOrderByName(h, name);
     internal static int Seek(long h, string key) => CSeek(h, key);
     internal static int SetFilter(long h, string? expr) => CSetFilter(h, expr);
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_to_text", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CCopyToText(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
+                                          [MarshalAs(UnmanagedType.LPUTF8Str)] string? fieldsCsv,
+                                          int delimited, int delim, int quoted);
+
+    internal static int CopyToText(long h, string dest, string? fields, bool delimited, int delim, bool quoted)
+        => CCopyToText(h, dest, string.IsNullOrEmpty(fields) ? null : fields, delimited ? 1 : 0, delim, quoted ? 1 : 0);
+
     internal static int CopyTo(long h, string dest, string? fields = null)
         => string.IsNullOrEmpty(fields) ? CCopyTo(h, dest) : CCopyToFields(h, dest, fields);
     internal static int CopyStructure(long h, string dest) => CCopyStructure(h, dest);
