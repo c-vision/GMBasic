@@ -1553,6 +1553,16 @@ public sealed record DbfSkipStmt(Expr? RecordCount, Token Token) : Stmt(Token.Po
 /// Rappresenta l'istruzione `SEEK valore` per i file DBF.
 /// </summary>
 [JsonDerivedType(typeof(DbfSeekStmt), nameof(DbfSeekStmt))]
+/// <summary>`FIND <key>` (Clipper): alias di SEEK sul valore dato. A differenza di SEEK la
+/// chiave puo' essere un letterale non quotato nel sorgente Clipper; qui si accetta una
+/// qualsiasi espressione (es. `FIND "A"` oppure `FIND &chiave`).</summary>
+[JsonDerivedType(typeof(DbfFindStmt), nameof(DbfFindStmt))]
+public sealed record DbfFindStmt(Expr Value, Token Token) : Stmt(Token.Position)
+{
+    public override string ToString() => $"FIND {Value}";
+    public override AstNode DeepClone() => new DbfFindStmt((Expr)Value.DeepClone(), (Token)Token.DeepClone());
+}
+
 public sealed record DbfSeekStmt(Expr Value, Token Token) : Stmt(Token.Position)
 {
     /// <summary>

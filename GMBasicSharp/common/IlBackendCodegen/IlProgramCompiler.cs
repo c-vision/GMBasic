@@ -1194,6 +1194,7 @@ public sealed partial class IlProgramCompiler
                 break;
             case DbfGoStmt dgo: EmitExpression(dgo.Destination); var goClr = DataTypeMapper.Map(NormalizeInferredType(InferType(dgo.Destination)), _types, _classTypes); if (goClr.IsValueType) _il.Emit(OpCodes.Box, goClr); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfGo), typeof(object), typeof(string))); break;
             case DbfSkipStmt dsk: if (dsk.RecordCount is null) _il.Emit(OpCodes.Ldc_R8, 1.0); else EmitExpression(dsk.RecordCount); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSkip), typeof(double), typeof(string))); break;
+            case DbfFindStmt dfnd: EmitExpression(dfnd.Value); var fnClr = DataTypeMapper.Map(NormalizeInferredType(InferType(dfnd.Value)), _types, _classTypes); if (fnClr.IsValueType) _il.Emit(OpCodes.Box, fnClr); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSeek), typeof(object), typeof(string))); _il.Emit(OpCodes.Pop); break;
             case DbfSeekStmt dse2: EmitExpression(dse2.Value); var skClr = DataTypeMapper.Map(NormalizeInferredType(InferType(dse2.Value)), _types, _classTypes); if (skClr.IsValueType) _il.Emit(OpCodes.Box, skClr); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSeek), typeof(object), typeof(string))); _il.Emit(OpCodes.Pop); break;
             case DbfLocateStmt dloc:
                 {

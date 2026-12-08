@@ -259,6 +259,14 @@ public sealed partial class Parser
             {
                 isNew = true;
             }
+            /* `AGAIN` (Clipper): riapre lo stesso file in un'altra area. Nel nostro modello
+             * USE apre sempre una nuova area, quindi AGAIN = NEW (soft keyword). */
+            else if (parser.Peek().Kind == TokenKind.Identifier
+                     && parser.Peek().Lexeme.Equals("AGAIN", StringComparison.OrdinalIgnoreCase))
+            {
+                parser.Advance();
+                isNew = true;
+            }
             else if (parser.Match(TokenKind.Index))
             {
                 var builder = ImmutableArray.CreateBuilder<Expr>();
@@ -346,6 +354,7 @@ public sealed partial class Parser
             TokenKind.Go or TokenKind.Goto => ParseDbfGoStatement(parser, expectedNamespace),
             TokenKind.Skip => ParseDbfSkipStatement(parser, expectedNamespace),
             TokenKind.Seek => ParseDbfSeekStatement(parser, expectedNamespace),
+            TokenKind.Find => ParseDbfFindStatement(parser, expectedNamespace),
             TokenKind.Locate => ParseDbfLocateStatement(parser, expectedNamespace),
             TokenKind.Continue => ParseDbfContinueStatement(parser, expectedNamespace),
             TokenKind.Get => ParseDbfGetStatement(parser, expectedNamespace),
@@ -482,6 +491,14 @@ public sealed partial class Parser
                 }
                 else if (parser.Match(TokenKind.New))
                 {
+                    isNew = true;
+                }
+                else if (parser.Peek().Kind == TokenKind.Identifier
+                         && parser.Peek().Lexeme.Equals("AGAIN", StringComparison.OrdinalIgnoreCase))
+                {
+                    /* AGAIN = riapre in un'altra area (nel nostro modello USE apre sempre
+                     * una nuova area): soft keyword. */
+                    parser.Advance();
                     isNew = true;
                 }
                 else if (parser.Match(TokenKind.Index))
@@ -656,6 +673,14 @@ public sealed partial class Parser
     {
         var continueToken = parser.Consume(TokenKind.Continue, "Internal parser error: Expected 'CONTINUE'.");
         return new DbfContinueStmt(continueToken);
+    }
+
+    /// <summary>`DBF FIND <espressione>`: alias di SEEK (Clipper).</summary>
+    public static Stmt ParseDbfFindStatement(Parser parser, string expectedNamespace)
+    {
+        var findToken = parser.Consume(TokenKind.Find, "Internal parser error: Expected 'FIND'.");
+        var value = parser.ParseExpression();
+        return new DbfFindStmt(value, findToken);
     }
 
     public static DbfSeekStmt ParseDbfSeekStatement(Parser parser, string expectedNamespace)

@@ -267,6 +267,13 @@ public sealed partial class Compiler
     /// <summary>
     /// Compila un'istruzione DBF SEEK.
     /// </summary>
+    /// <summary>`FIND <key>`: alias di SEEK (stessa syscall/parametri).</summary>
+    private void VisitDbfFindStatement(DbfFindStmt stmt)
+    {
+        VisitExpression(stmt.Value);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SEEK); EmitByte((byte)1);
+    }
+
     private void VisitDbfSeekStatement(DbfSeekStmt stmt)
     {
         VisitExpression(stmt.Value);

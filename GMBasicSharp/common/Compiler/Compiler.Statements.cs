@@ -524,6 +524,7 @@ public sealed partial class Compiler
             case DbfGoStmt s: VisitDbfGoStatement(s); break;
             case DbfSkipStmt s: VisitDbfSkipStatement(s); break;
             case DbfSeekStmt s: VisitDbfSeekStatement(s); break;
+            case DbfFindStmt s: VisitDbfFindStatement(s); break;
             case DbfLocateStmt s: VisitDbfLocateStatement(s); break;
             case DbfContinueStmt s: VisitDbfContinueStatement(s); break;
             case DbfGetRecordStmt s: VisitDbfGetRecordStatement(s); break;

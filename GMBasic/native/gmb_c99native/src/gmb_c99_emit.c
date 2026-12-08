@@ -33530,7 +33530,8 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
     case GMB_TOK_Zap:
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_zap(gmb_db_current_dbf());\n"); return;
     case GMB_TOK_Seek:
-        /* DBF SEEK <key>: la chiave va passata come STRINGA (parità emitter C# DbfSeekStmt). */
+    case GMB_TOK_Find:
+        /* DBF SEEK/FIND <key>: la chiave va passata come STRINGA (parità emitter C#). */
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_seek(gmb_db_current_dbf(), ");
         if (na >= 1) emit_str_operand(c, a[na - 1]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
         sb_put(&c->out, ".data);\n"); return;

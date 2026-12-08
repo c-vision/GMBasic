@@ -2231,6 +2231,9 @@ public static partial class Linker
                     s.Token
                 ) { ScopeId = s.ScopeId };
 
+            case DbfFindStmt s:
+                return new DbfFindStmt(ResolveExpression(s.Value, program), s.Token) { ScopeId = s.ScopeId };
+
             case DbfSeekStmt s:
                 return new DbfSeekStmt(ResolveExpression(s.Value, program), s.Token) { ScopeId = s.ScopeId };
 
