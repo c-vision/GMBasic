@@ -19,6 +19,7 @@
 '
 ' Uso:
 '   tools/sh/gmb_c99native_run.sh ../shared/samples/3d/camera_walk.bas
+'   tools/sh/parity4 shared/samples/3d/camera_walk.bas --gfx   # 4 gambe, stessi numeri
 '   bash tools/sh/wasm_test_boot.sh --no-oracle "${TMPDIR:-/tmp}/wasm" \
 '        shared/samples/3d/camera_walk.bas                  # headless, stdout identico
 '   bash tools/sh/wasm_test_boot.sh --ui canvas --no-oracle "${TMPDIR:-/tmp}/wasm3d" \
@@ -30,15 +31,16 @@
 ' frame, 60 fps); l'audio della scena è fuori perimetro (passo D del piano wasm),
 ' e il testo HUD resta il present a celle di testo.
 '
-' Gambe managed in headless (limiti PRE-ESISTENTI, misurati il 2026-12-06, non di
-' questo sample): il runner IL/PCode non ha un motore grafico (NullGraphicsService),
-' quindi `SCREEN 12` non crea la pagina 2D e PRESENT solleva «nessuna pagina 2D
-' attiva» — è la stessa ragione per cui `shared/samples/graphics/CanvasPresent.bas`
-' dichiara la parità su pcode/vmc/c99n; su IL il 3D con `CANVAS USE` funziona
-' (MiniTest `3d/scene_present`). Su PCode `INKEY` dentro TICK si blocca in headless
-' (nessun device video): lo stesso fa `shared/samples/GameDev/PacMan.bas` già in HEAD.
-' Verifiche fatte qui: nativo (finestra SDL) == wasm headless == VM/C ==
-' `gmb_c99native_run.sh`, e nel browser il canvas con `--key ArrowRight`.
+' Gambe managed in headless. `SCENE PRESENT` è una funzione C sola per le quattro
+' gambe (`gmb_scene_present` → `gmb_gfx_present_argb_at`): la parità dipende
+' dall'esistenza della pagina 2D, non dalla gamba. Il runner IL/PCode la crea col
+' motore grafico nativo con `--gfx`; senza, NullGraphicsService non ha pagina 2D e
+' PRESENT solleva «nessuna pagina 2D attiva» — l'errore corretto di un host senza
+' motore grafico. `INKEY K$` senza timeout è un POLL su tutte le gambe (semantica
+' Clipper), quindi nemmeno in headless il TICK si blocca.
+' Verifiche: nativo (finestra SDL) == wasm headless == VM/C == C99Native == IL/PCode
+' con `--gfx` (frames/orbita/hash/pixels identici); nel browser il canvas con
+' `--key ArrowRight`.
 IMPORT SCENE
 IMPORT GRAPHICS
 

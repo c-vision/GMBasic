@@ -1964,8 +1964,14 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.INKEY:
             {
-                // Timeout in millisecondi (INKEY k$, 4000 = 4s; 0/NIL = bloccante).
+                // Timeout in millisecondi (INKEY k$, 4000 = 4s; 0/NIL = poll NON bloccante).
                 var timeoutMs = task.Sp > 0 ? (int)SafeDouble(PopNum(task)) : 0;
+                // Semantica Clipper (INKEY$=""): senza timeout si LEGGE e basta, mai si
+                // attende. DELEGA a IlRuntime.Inkey(): stessa implementazione del builtin
+                // INKEY e delle altre gambe (coda tasti + keyboard dell'host + ON KEY). Prima
+                // qui si parcheggiava sempre su ReadKeyAsync: in headless la coda non si
+                // riempiva mai, il TICK non finiva e camera_walk andava in timeout.
+                if (timeoutMs <= 0) { task.PushRef(Basic.IlBackend.IlRuntime.Inkey()); return; }
                 ParkAsync(task, PCodeWaitKind.Input,
                     ct => _runtime.Keyboard.ReadKeyAsync(ct),
                     key =>
