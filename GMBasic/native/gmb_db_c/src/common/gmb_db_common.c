@@ -289,7 +289,9 @@ int gmb_db_apply_syscall_known(int code)
 {
     switch (code) {
         case GMB_SYS_DBF_SKIP: case GMB_SYS_DBF_GO: case GMB_SYS_DBF_SEEK:
-        case GMB_SYS_DBF_DELETE: case GMB_SYS_DBF_RECALL: case GMB_SYS_DBF_PACK: case GMB_SYS_DBF_ZAP:
+        /* DELETE/RECALL: handler DEDICATI nel table DB (scope ALL/NEXT/REST/RECORD/FOR/
+         * WHILE). Qui il path generico ne cancellava/richiamava UNO solo. */
+        case GMB_SYS_DBF_PACK: case GMB_SYS_DBF_ZAP:
         case GMB_SYS_DBF_REINDEX: case GMB_SYS_DBF_SET_DELETED: case GMB_SYS_DBF_SET_EXACT:
         case GMB_SYS_DBF_SET_UNIQUE:
         case GMB_SYS_DBF_SET_INDEX:

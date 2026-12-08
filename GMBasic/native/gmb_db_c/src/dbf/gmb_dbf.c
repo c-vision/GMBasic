@@ -1181,6 +1181,13 @@ int gmb_db_dbf_relation_key(int64_t h, char* buf, int cap)
     return GMB_DB_OK;   /* nessuna relazione attiva → stringa vuota (non un errore) */
 }
 
+int gmb_db_dbf_eval_condition(int64_t h, const char* expression)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine) return 0;
+    return DbfEngine_EvaluateCondition(hh->u.dbf.engine, expression);
+}
+
 int gmb_db_dbf_clear_relation_from(int64_t child, int64_t parent)
 {
     int i;

@@ -1696,6 +1696,10 @@ static int dbf_cond_text(ctx_t* c, gmb_expr_t* e, char* out, int cap);
 static int dbf_cond_text_q(ctx_t* c, gmb_expr_t* e, char* out, int cap, int keep_qual);
 static int dbf_cond_text_keepq(ctx_t* c, gmb_expr_t* e, char* out, int cap);
 static void emit_dbf_scope_single(ctx_t* c, gmb_expr_t** a, int na, int is_recall);
+typedef struct { int kind; } DbfScopeGen;
+static int dbf_scope_parse(gmb_expr_t** a, int na, int start, gmb_expr_t** cond);
+static void emit_dbf_scope_begin(ctx_t* c, DbfScopeGen* g, int kind, gmb_expr_t* cond);
+static void emit_dbf_scope_end(ctx_t* c, DbfScopeGen* g);
 static void emit_stmt(ctx_t* c, gmb_stmt_t* s);
 static void emit_src_line(ctx_t* c, int line);   /* O8: `#line` verso il `.bas` */
 static void emit_arr_wb(ctx_t* c);
@@ -33499,24 +33503,35 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         return;
     }
     case GMB_TOK_Replace: {
-        /* DBF REPLACE campo WITH valore [, campo2 WITH valore2 …] — sul record corrente
-         * (parità emitter C# DbfReplaceStmt). La forma nativa è il triplete [campo, WITH, valore]. */
+        /* REPLACE campo WITH valore [, …] [scope] — il default Clipper e' il record
+         * corrente; ALL/FOR/WHILE/NEXT/REST/RECORD richiedono un loop sugli scope. */
         int i2 = 0, pairs = 0;
-        while (i2 + 2 < na + 1 && i2 + 2 <= na) {
+        while (i2 + 2 <= na) {
             const char* fn = a[i2] ? dom_ident(a[i2]) : NULL;
             const char* w = (i2 + 1 < na && a[i2 + 1]) ? a[i2 + 1]->var : NULL;
             if (!fn || !w || strcasecmp(w, "WITH") != 0) break;
-            if (a[i2 + 2] && (a[i2 + 2]->tk == GMB_TOK_Nil || a[i2 + 2]->tk == GMB_TOK_Nothing)) {
-                /* NIL -> NULL VFP (bit nel bitmap _NullFlags). */
-                ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_null_or_empty(gmb_db_current_dbf(), \"%s\", 1);\n", fn);
-            } else {
-                ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_replace_field_name(gmb_db_current_dbf(), \"%s\", (", fn);
-                emit_str_operand(c, a[i2 + 2]);
-                sb_put(&c->out, ").data);\n");
-            }
             pairs++; i2 += 3;
         }
         if (pairs == 0) { c99_fail(c, s->line, "DBF REPLACE: forma non supportata (attesa: campo WITH valore [, …])"); return; }
+        {
+            DbfScopeGen rg;
+            gmb_expr_t* rcond = NULL;
+            int rkind = dbf_scope_parse(a, na, i2, &rcond);
+            int k2;
+            emit_dbf_scope_begin(c, &rg, rkind, rcond);
+            for (k2 = 0; k2 + 2 <= na && k2 < i2; k2 += 3) {
+                const char* fn = a[k2] ? dom_ident(a[k2]) : NULL;
+                if (!fn) continue;
+                if (a[k2 + 2] && (a[k2 + 2]->tk == GMB_TOK_Nil || a[k2 + 2]->tk == GMB_TOK_Nothing)) {
+                    ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_null_or_empty(gmb_db_current_dbf(), \"%s\", 1);\n", fn);
+                } else {
+                    ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_replace_field_name(gmb_db_current_dbf(), \"%s\", (", fn);
+                    emit_str_operand(c, a[k2 + 2]);
+                    sb_put(&c->out, ").data);\n");
+                }
+            }
+            emit_dbf_scope_end(c, &rg);
+        }
         return;
     }
     case GMB_TOK_Delete:
@@ -35890,20 +35905,75 @@ static int dbf_cond_text_keepq(ctx_t* c, gmb_expr_t* e, char* out, int cap);
 /* DBF DELETE/RECALL [FOR|WHILE <cond>]: la clausola diventa un FILTRO TEMPORANEO
  * dell'area (meccanismo testuale di SET FILTER, valutato dal runtime) e il ciclo
  * per-record itera i soli record che la soddisfano. Senza clausola: singola op. */
+/* Scope di DELETE/RECALL/REPLACE: 0=corrente, 1=ALL, 2=NEXT n, 3=REST, 4=FOR, 5=WHILE,
+ * 6=RECORD n. `cond` = espressione della clausola (condizione o conteggio/recno). */
+static int dbf_scope_parse(gmb_expr_t** a, int na, int start, gmb_expr_t** cond)
+{
+    int i;
+    *cond = NULL;
+    for (i = start; i < na; i++) {
+        const char* w = dom_ident(a[i]);
+        if (!w) continue;
+        if (strcasecmp(w, "ALL") == 0) return 1;
+        if (strcasecmp(w, "REST") == 0) return 3;
+        if (strcasecmp(w, "NEXT") == 0) { if (i + 1 < na) *cond = a[i + 1]; return 2; }
+        if (strcasecmp(w, "FOR") == 0) { if (i + 1 < na) *cond = a[i + 1]; return 4; }
+        if (strcasecmp(w, "WHILE") == 0) { if (i + 1 < na) *cond = a[i + 1]; return 5; }
+        if (strcasecmp(w, "RECORD") == 0) { if (i + 1 < na) *cond = a[i + 1]; return 6; }
+    }
+    return 0;
+}
+
+static void emit_dbf_scope_begin(ctx_t* c, DbfScopeGen* g, int kind, gmb_expr_t* cond)
+{
+    g->kind = kind;
+    if (kind == 0) return;
+    ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf();");
+    if (kind == 2 || kind == 6) {
+        sb_put(&c->out, " int _sn = (int)(");
+        emit_expr(c, cond);
+        sb_put(&c->out, ");");
+    }
+    sb_put(&c->out, "\n");
+    if (kind == 2) { ind(c); sb_put(&c->out, "  if (_sn < 0) _sn = 0;\n"); }
+    if (kind == 1 || kind == 4 || kind == 5) { ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_gotop(_dh);\n"); }
+    if (kind == 6) { ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_go(_dh, _sn);\n"); }
+    if (kind == 4 || kind == 5) {
+        char ct[1024], ce[2048];
+        if (!dbf_cond_text(c, cond, ct, (int)sizeof ct)) ct[0] = 0;
+        dom_strlit_escaped(ce, (int)sizeof ce, ct);
+        if (kind == 5) {
+            ind(c); sb_printf(&c->out, "  while (!gmb_db_dbf_eof(_dh) && gmb_db_dbf_eval_condition(_dh, \"%s\")) {\n", ce);
+        } else {
+            ind(c); sb_put(&c->out, "  while (!gmb_db_dbf_eof(_dh)) {\n");
+            ind(c); sb_printf(&c->out, "    if (gmb_db_dbf_eval_condition(_dh, \"%s\")) {\n", ce);
+        }
+    } else if (kind == 2) {
+        ind(c); sb_put(&c->out, "  while (!gmb_db_dbf_eof(_dh) && _sn-- > 0) {\n");
+    } else if (kind == 1 || kind == 3) {
+        ind(c); sb_put(&c->out, "  while (!gmb_db_dbf_eof(_dh)) {\n");
+    }
+}
+
+static void emit_dbf_scope_end(ctx_t* c, DbfScopeGen* g)
+{
+    if (g->kind == 0) return;
+    if (g->kind == 4) { ind(c); sb_put(&c->out, "    }\n"); }
+    if (g->kind != 6) {
+        ind(c); sb_put(&c->out, "    (void)gmb_db_dbf_skip(_dh, 1);\n");
+        ind(c); sb_put(&c->out, "  }\n");
+    }
+    ind(c); sb_put(&c->out, "}\n");
+}
+
 static void emit_dbf_scope_single(ctx_t* c, gmb_expr_t** a, int na, int is_recall)
 {
-    gmb_expr_t* sc = dbf_scope_arg(a, na);
-    char ct[1024], ce[2048];
-    if (sc && dbf_cond_text(c, sc, ct, (int)sizeof ct)) {
-        dom_strlit_escaped(ce, (int)sizeof ce, ct);
-        ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf(); char _pf[1024]; (void)gmb_db_dbf_get_filter(_dh, _pf, (int)sizeof _pf);\n");
-        ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, \"%s\");\n", ce);
-        ind(c); sb_put(&c->out, "  gmb_db_dbf_gotop(_dh);\n");
-        ind(c); sb_printf(&c->out, "  while (!gmb_db_dbf_eof(_dh)) { (void)gmb_db_dbf_%s(_dh); gmb_db_dbf_skip(_dh, 1); }\n", is_recall ? "recall" : "delete");
-        ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, _pf); }\n");
-        return;
-    }
+    DbfScopeGen g;
+    gmb_expr_t* cond = NULL;
+    int kind = dbf_scope_parse(a, na, 0, &cond);
+    emit_dbf_scope_begin(c, &g, kind, cond);
     ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_%s(gmb_db_current_dbf());\n", is_recall ? "recall" : "delete");
+    emit_dbf_scope_end(c, &g);
 }
 
 /* Una dichiarazione (NAMESPACE, SUB, IMPORT) produce un `#line` ma nessun C: la direttiva

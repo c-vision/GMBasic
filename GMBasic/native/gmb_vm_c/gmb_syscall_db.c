@@ -532,46 +532,127 @@ gmb_obj_t* src;
     return -1; /* non gestito */
 }
 
-static int gmb_sys_GMB_SYS_DBF_REPLACE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+typedef struct VmDbfScopeInfo { int has, type, count; char cond[1024]; } VmDbfScopeInfo;
+
+/* Pop dei 4 argomenti di scope (push: hasScope, type, arg1, arg2 → cima arg2). */
+static void vm_dbf_scope_pop(gmb_task_t* task, VmDbfScopeInfo* sc)
 {
-char fields[1024];
-int i;
+    gmb_stack_entry_t a2 = gmb_task_pop(task);
+    gmb_stack_entry_t a1 = gmb_task_pop(task);
+    gmb_stack_entry_t st = gmb_task_pop(task);
+    gmb_stack_entry_t hs = gmb_task_pop(task);
+    sc->has = hs.type == 1 ? ((int)hs.num != 0) : 0;
+    sc->type = sc->has ? (st.type == 1 ? (int)st.num : 4) : 4;
+    sc->count = a1.type == 1 ? (int)a1.num : 0;
+    sc->cond[0] = 0;
+    if (a2.type == 2 && a2.ref) vm_entry_str(a2, sc->cond, (int)sizeof(sc->cond));
+    gmb_obj_release(a2.ref); gmb_obj_release(a1.ref);
+    gmb_obj_release(st.ref); gmb_obj_release(hs.ref);
+}
+
+/* Esecuzione con scope di una azione per-record. ScopeType (bytecode): 0=For,1=While,
+ * 2=Next,3=All,4=Record/Current,5=Rest. */
+static void vm_dbf_scope_run(int64_t h, VmDbfScopeInfo* sc, int is_recall,
+                             char names[][128], char vals[][512], int nils[64], int nrep,
+                             int do_replace)
 {
-        /* Scope in CIMA (CompileScopeClause pusha SEMPRE 4 arg: hasScope, scopeType, arg1,
-         * arg2), sotto il count, sotto le coppie (fname,value). Il handler popa il count per
-         * primo → leggeva arg2 (NIL) → nrep=0 → DBF REPLACE no-op (§11 valori 0). */
-        for (i = 0; i < 4; i++) { gmb_stack_entry_t sc = gmb_task_pop(task); gmb_obj_release(sc.ref); }
-        gmb_stack_entry_t cnt = gmb_task_pop(task);
-        int nrep = cnt.type == 1 ? (int)cnt.num : 0;
-        if (gmb_db_dbf_fields(gmb_db_current_dbf(), fields, (int)sizeof(fields)) != 0) nrep = 0;
-        for (i = 0; i < nrep; i++) {
-            gmb_stack_entry_t v = gmb_task_pop(task);
-            gmb_stack_entry_t fn = gmb_task_pop(task);
-            char valstr[512], fname[128];
-            vm_entry_str(fn, fname, (int)sizeof(fname));
-            if (v.type == 1) snprintf(valstr, sizeof(valstr), "%g", v.num);
-            else vm_entry_str(v, valstr, (int)sizeof(valstr));
-            int idx = vm_dbf_field_index(fields, fname);
-            {
-                /* NIL = NULL VFP (bit nel bitmap): un valore esplicito lo azzera (motore). */
-                int isNil = (v.type == 0 || (v.type == 2 && !v.ref) || v.basic_type == GMB_BT_NULL);
-                if (idx >= 0) {
-                    if (isNil) {
-                        if (gmb_db_dbf_set_null(gmb_db_current_dbf(), idx, 1) != GMB_DB_OK)
-                            gmb_db_dbf_replace_field(gmb_db_current_dbf(), idx, "");
-                    } else gmb_db_dbf_replace_field(gmb_db_current_dbf(), idx, valstr);
+    char fields[1024];
+    int remaining, type = sc->type, loop = 0, i;
+    (void)vm_dbf_field_index;
+    if (gmb_db_dbf_fields(h, fields, (int)sizeof(fields)) != 0 && do_replace) return;
+    remaining = sc->count > 0 ? sc->count : 1;
+    if (type == 3) { (void)gmb_db_dbf_gotop(h); loop = 1; remaining = -1; }
+    else if (type == 5) { loop = 1; remaining = -1; }
+    else if (type == 2) { loop = 1; }
+    else if (type == 0 || type == 1) { (void)gmb_db_dbf_gotop(h); loop = 1; remaining = -1; }
+    else if (type == 4 && sc->has) { (void)gmb_db_dbf_go(h, sc->count); }
+    while (1) {
+        int include = 1;
+        if (type == 1 && sc->cond[0] && !gmb_db_dbf_eval_condition(h, sc->cond)) break;
+        if (type == 0 && sc->cond[0]) include = gmb_db_dbf_eval_condition(h, sc->cond);
+        if (include) {
+            if (do_replace) {
+                for (i = 0; i < nrep; i++) {
+                    int idx = vm_dbf_field_index(fields, names[i]);
+                    if (idx < 0) continue;
+                    if (nils[i]) {
+                        if (gmb_db_dbf_set_null(h, idx, 1) != GMB_DB_OK)
+                            gmb_db_dbf_replace_field(h, idx, "");
+                    } else gmb_db_dbf_replace_field(h, idx, vals[i]);
                 }
-            }
-            gmb_obj_release(v.ref); gmb_obj_release(fn.ref);
+            } else if (is_recall) (void)gmb_db_dbf_recall(h);
+            else (void)gmb_db_dbf_delete(h);
         }
-        gmb_obj_release(cnt.ref);
+        if (!loop) break;
+        if (remaining > 0) {
+            remaining--;
+            if (remaining == 0) break;   /* NEXT n: esattamente n record */
+        }
+        (void)gmb_db_dbf_skip(h, 1);
+        if (gmb_db_dbf_eof(h)) break;
+    }
+}
+
+static int gmb_sys_GMB_SYS_DBF_DELETE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    VmDbfScopeInfo sc;
+    (void)vm; (void)code; (void)argc;
+    if (argc < 4) {   /* loop esplicito FOR/WHILE: nessun argomento di scope */
+        (void)gmb_db_dbf_delete(gmb_db_current_dbf());
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
         return 0;
     }
-
-    /* ---- DBF: GET RECORD (legge il record corrente -> dict) ---- */
-    return -1; /* non gestito */
+    vm_dbf_scope_pop(task, &sc);
+    vm_dbf_scope_run(gmb_db_current_dbf(), &sc, 0, NULL, NULL, NULL, 0, 0);
+    push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    return 0;
 }
+
+static int gmb_sys_GMB_SYS_DBF_RECALL(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    VmDbfScopeInfo sc;
+    (void)vm; (void)code; (void)argc;
+    if (argc < 4) {
+        (void)gmb_db_dbf_recall(gmb_db_current_dbf());
+        push_num_entry(task, 0.0, GMB_BT_NUMBER);
+        return 0;
+    }
+    vm_dbf_scope_pop(task, &sc);
+    vm_dbf_scope_run(gmb_db_current_dbf(), &sc, 1, NULL, NULL, NULL, 0, 0);
+    push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    return 0;
+}
+
+static int gmb_sys_GMB_SYS_DBF_REPLACE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    VmDbfScopeInfo sc;
+    char names[64][128], vals[64][512];
+    int nils[64];
+    int i, nrep;
+    (void)vm; (void)code; (void)argc;
+    /* Pop: scope (4 arg) → count → coppie (value, fname). */
+    vm_dbf_scope_pop(task, &sc);
+    {
+        gmb_stack_entry_t cnt = gmb_task_pop(task);
+        nrep = cnt.type == 1 ? (int)cnt.num : 0;
+        if (nrep > 64) nrep = 64;
+        gmb_obj_release(cnt.ref);
+    }
+    for (i = 0; i < nrep; i++) {
+        gmb_stack_entry_t v = gmb_task_pop(task);
+        gmb_stack_entry_t fn = gmb_task_pop(task);
+        names[i][0] = 0; vals[i][0] = 0; nils[i] = 0;
+        vm_entry_str(fn, names[i], (int)sizeof(names[i]));
+        if (v.type == 1) snprintf(vals[i], sizeof(vals[i]), "%g", v.num);
+        else vm_entry_str(v, vals[i], (int)sizeof(vals[i]));
+        nils[i] = (v.type == 0 || (v.type == 2 && !v.ref) || v.basic_type == GMB_BT_NULL);
+        gmb_obj_release(v.ref); gmb_obj_release(fn.ref);
+    }
+    vm_dbf_scope_run(gmb_db_current_dbf(), &sc, 0, names, vals, nils, nrep, 1);
+    push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    return 0;
+}
+
 
 /* DBF GET su una variabile UDT TIPIZZATA (`DIM g AS Row : DBF GET g`).
  * Pila: dest (istanza UDT: dict con `__class__` = descriptor materializzato, FieldNames
@@ -3187,6 +3268,8 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_DBF_CREATE_TABLE, gmb_sys_GMB_SYS_DBF_CREATE_TABLE },
     { GMB_SYS_DBF_APPEND_RECORD, gmb_sys_GMB_SYS_DBF_APPEND_RECORD },
     { GMB_SYS_DBF_REPLACE, gmb_sys_GMB_SYS_DBF_REPLACE },
+    { GMB_SYS_DBF_DELETE, gmb_sys_GMB_SYS_DBF_DELETE },
+    { GMB_SYS_DBF_RECALL, gmb_sys_GMB_SYS_DBF_RECALL },
     { GMB_SYS_DBF_GET_RECORD, gmb_sys_GMB_SYS_DBF_GET_RECORD },
     { GMB_SYS_DBF_FILL_UDT, gmb_sys_GMB_SYS_DBF_FILL_UDT },
     { GMB_SYS_SPEED_USE, gmb_sys_GMB_SYS_SPEED_USE },

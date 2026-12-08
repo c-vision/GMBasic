@@ -436,7 +436,9 @@ public sealed partial class Compiler
     /// </summary>
     private void VisitDbfDeleteStatement(DbfDeleteStmt stmt)
     {
-        if (EmitDbfScopedLoop(stmt.Scope, SysCall.DBF_DELETE)) return;
+        /* Scope SEMPRE come argomenti (non loop esplicito nel bytecode): il loop esplicito
+         * valutava la condizione con il lettore-campi del bytecode (PCode/VM-C) e perdeva
+         * WHILE/NEXT/REST; ora ogni gamba gestisce lo scope nel proprio handler. */
         var scopeArgCount = CompileScopeClause(stmt.Scope);
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_DELETE); EmitByte((byte)(scopeArgCount));
     }
@@ -492,7 +494,6 @@ public sealed partial class Compiler
     /// </summary>
     private void VisitDbfRecallStatement(DbfRecallStmt stmt)
     {
-        if (EmitDbfScopedLoop(stmt.Scope, SysCall.DBF_RECALL)) return;
         var scopeArgCount = CompileScopeClause(stmt.Scope);
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_RECALL); EmitByte((byte)(scopeArgCount));
     }

@@ -5667,6 +5667,13 @@ int DbfEngine_EvaluateFilter(DbfEngine* self)
     return RuntimeExpressionEvaluator_Eval(self->filterExpr, eng_filter_get, self);
 }
 
+int DbfEngine_EvaluateCondition(DbfEngine* self, const char* expression)
+{
+    if (!self || !expression || !*expression) return 1;
+    if (self->bof || self->eof) return 1;
+    return RuntimeExpressionEvaluator_Eval(expression, eng_filter_get, self);
+}
+
 int DbfEngine_EnableVersioning(DbfEngine* self)
 {
     const char* path;

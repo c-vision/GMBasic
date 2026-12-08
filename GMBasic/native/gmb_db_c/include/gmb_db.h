@@ -319,6 +319,8 @@ GMB_DB_API int      gmb_db_dbf_set_relation_ex(int64_t child, int64_t parent,
                                                const char* keyExpr, int additive);
 /* `SET RELATION OFF INTO <child>`: rimuove SOLO la relazione padre->figlio indicata. */
 GMB_DB_API int      gmb_db_dbf_clear_relation_from(int64_t child, int64_t parent);
+/* Valuta una condizione (testo) sul record corrente: scope WHILE di DELETE/RECALL/REPLACE. */
+GMB_DB_API int      gmb_db_dbf_eval_condition(int64_t h, const char* expression);
 GMB_DB_API int      gmb_db_dbf_get_filter(int64_t h, char* out, int outCap);
 GMB_DB_API gmb_string_t gmb_db_dbf_get_filter_str(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_deleted(int64_t h, int on);

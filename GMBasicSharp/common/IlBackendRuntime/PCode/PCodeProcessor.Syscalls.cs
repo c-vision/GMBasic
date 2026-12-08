@@ -3719,6 +3719,14 @@ internal sealed partial class PCodeProcessor
                 // Era solo DeleteCurrent: lo SCOPE (ALL/REST/NEXT/FOR/...) era ignorato →
                 // DBF DELETE ALL cancellava un solo record. Ora applica lo scope via CoreDb.
                 var area = ResolveAreaNum(task, null, task.CurrentDbfArea);
+                if (argCount < 4)
+                {
+                    /* Loop esplicito FOR/WHILE del compilatore: un solo record corrente. */
+                    var drv = ResolveDbfDriver(task, null);
+                    if (drv != null) try { drv.Delete(); } catch { }
+                    task.PushRef(1.0);
+                    break;
+                }
                 var (scope, condIp) = PopScopeClause(task);
                 if (scope != null)
                 {
@@ -3732,6 +3740,13 @@ internal sealed partial class PCodeProcessor
             case SysCall.DBF_RECALL:
             {
                 var area = ResolveAreaNum(task, null, task.CurrentDbfArea);
+                if (argCount < 4)
+                {
+                    var drv = ResolveDbfDriver(task, null);
+                    if (drv != null) try { drv.Recall(); } catch { }
+                    task.PushRef(1.0);
+                    break;
+                }
                 var (scope, condIp) = PopScopeClause(task);
                 if (scope != null)
                 {

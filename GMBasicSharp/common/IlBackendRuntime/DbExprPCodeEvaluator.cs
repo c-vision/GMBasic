@@ -26,7 +26,12 @@ public sealed class DbExprPCodeEvaluator
     // SourcePipeline.CompileFromStringWithCompiler/IlRuntime.MinimalMacroProgram, stesso fix).
     private static BasicProgram Program => _program ??= new BasicProgram(new CommonLib.EffectiveSettings
     {
-        DefaultNamespaces = ["SYSTEM", "CONSOLE", "GRAPHICS", "MATH", "STRINGS", "DATETIME", "CONVERSIONS", "IO", "CONCURRENCY", "ARRAYS"]
+        /* NIENTE "CONSOLE": registra le COSTANTI TASTO A..Z (AddKeyConstant), quindi un
+         * campo chiamato `X`/`N`/`Y` in una condizione veniva risolto come la costante
+         * (es. X=88) invece che come campo del record: `DELETE FOR X > 40` diventava
+         * 88>40 = sempre vero (PCode cancellava tutti / niente, a seconda del priming).
+         * Le funzioni CONSOLE non servono nelle condizioni di filtro. */
+        DefaultNamespaces = ["SYSTEM", "GRAPHICS", "MATH", "STRINGS", "DATETIME", "CONVERSIONS", "IO", "CONCURRENCY", "ARRAYS"]
     }, null, "");
 
     private readonly global::Compiler.CompiledChunk _chunk;
