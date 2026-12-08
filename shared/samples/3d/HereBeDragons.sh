@@ -4,13 +4,15 @@
 #   bash shared/samples/3d/HereBeDragons.sh
 #
 # 1. compila ed esegue HereBeDragons.bas sul leg C99Native: scrive NF frame (360,
-#    15 s a 24 fps) in shared/samples/3d/work/frames/ e il frame hero (HERO nel .bas) in
-#    shared/samples/3d/HereBeDragons.png;
+#    15 s a 24 fps) in shared/samples/3d/bin/here_be_dragons_f<nn>.png e il frame hero
+#    (HERO nel .bas) in shared/samples/3d/bin/here_be_dragons_hero.png;
 # 2. ffmpeg monta i frame in shared/samples/3d/HereBeDragons.mp4.
 #
-# I frame intermedi restano in shared/samples/3d/work/ (già ignorata da `.gitignore` via `**/work/`),
-# non in /tmp. Il runner esegue il programma con CWD = cartella del sample, quindi i
-# percorsi relativi del .bas (work/frames, HereBeDragons.png) cadono accanto al sample.
+# I frame finiscono in `bin/`, l'uscita del runner già ignorata da `.gitignore` (`**/bin/`),
+# non in /tmp e non in work/. Il runner esegue il programma con CWD = cartella del sample,
+# quindi il percorso relativo `bin/...` del .bas cade accanto al sample. La copertina
+# `HereBeDragons.png` (gitignored, usata come poster dall'HTML) NON viene riscritta:
+# il frame hero del sample è un file separato dentro `bin/`.
 #
 # I modelli sono versionati in models/ (licenze in models/README.md) — drago e scimmia in
 # GLB, la macchina fotografica con texture multiple in models/antique-camera/; le texture-foto
@@ -21,8 +23,8 @@ set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # shared/samples/3d
 ROOT="$(cd "$HERE/.." && pwd)"                          # radice del monorepo
-FRAMES="$HERE/work/frames"
-HERO="$HERE/HereBeDragons.png"
+FRAMES="$HERE/bin"
+HERO="$FRAMES/here_be_dragons_hero.png"
 MP4="$HERE/HereBeDragons.mp4"
 FPS=24
 
@@ -32,13 +34,13 @@ command -v ffmpeg >/dev/null 2>&1 || {
 }
 
 mkdir -p "$FRAMES"
-rm -f "$FRAMES"/f*.png
+rm -f "$FRAMES"/here_be_dragons_f*.png
 
 # 1. compila + esegue: 360 frame (NF nel .bas) + hero
 bash "$ROOT/tools/sh/gmb_c99native_run.sh" "$HERE/HereBeDragons.bas"
 
 # 2. montaggio dei frame nel video
-ffmpeg -y -framerate "$FPS" -i "$FRAMES/f%d.png" -c:v libx264 -pix_fmt yuv420p "$MP4"
+ffmpeg -y -framerate "$FPS" -i "$FRAMES/here_be_dragons_f%d.png" -c:v libx264 -pix_fmt yuv420p "$MP4"
 
 echo "hero:  $HERO"
 echo "video: $MP4"

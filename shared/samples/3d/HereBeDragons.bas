@@ -15,7 +15,8 @@
 ' Le texture-foto sono locali e opzionali: se mancano, il sample usa i fallback versionati
 ' sky-fallback.png/grass-fallback.png, quindi un clone pulito ha comunque cielo e prato.
 ' Loop e frame hero in `bin/` (l'uscita del runner, gitignored): `SCENE SAVE` non crea
-' cartelle, e il PNG committato `HereBeDragons.png` resta la copertina del sample.
+' cartelle, e la copertina `HereBeDragons.png` (gitignored) non viene riscritta: l'hero
+' esce separato in `bin/here_be_dragons_hero.png`.
 ' Rigenerazione completa: `bash shared/samples/3d/HereBeDragons.sh`.
 
 IMPORT SCENE
