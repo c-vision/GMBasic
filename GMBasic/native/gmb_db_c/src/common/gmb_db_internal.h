@@ -71,6 +71,10 @@ typedef struct {
     int eof;
     int bof;
     int found;
+    /* LOCATE FOR … / CONTINUE: condizione dell'ultimo LOCATE (testo, allocato) e stato
+     * SET DELETED (0 = OFF, default Clipper: i cancellati sono visibili). */
+    char* locate_cond;
+    int deleted_on;
     int index_count;
     char index_path[GMB_DBF_AREA_MAX_INDEXES][1024];
     int  index_key_field[GMB_DBF_AREA_MAX_INDEXES];

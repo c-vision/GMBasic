@@ -577,6 +577,18 @@ public sealed partial class DatabaseService
         SyncChildRelations(drv);
         return found;
     }
+    public void DbfLocate(long handle, string condition)
+    {
+        var drv = DbfDriverFor(handle); if (drv is null) return;
+        try { drv.Locate(condition); } catch { }
+        SyncChildRelations(drv);
+    }
+    public void DbfContinue(long handle)
+    {
+        var drv = DbfDriverFor(handle); if (drv is null) return;
+        try { drv.ContinueLocate(); } catch { }
+        SyncChildRelations(drv);
+    }
     public void DbfDelete(long handle, long recno)
     {
         var drv = DriverFor(handle); if (drv is null) return;

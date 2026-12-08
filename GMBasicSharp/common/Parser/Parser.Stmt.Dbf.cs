@@ -341,6 +341,8 @@ public sealed partial class Parser
             TokenKind.Go or TokenKind.Goto => ParseDbfGoStatement(parser, expectedNamespace),
             TokenKind.Skip => ParseDbfSkipStatement(parser, expectedNamespace),
             TokenKind.Seek => ParseDbfSeekStatement(parser, expectedNamespace),
+            TokenKind.Locate => ParseDbfLocateStatement(parser, expectedNamespace),
+            TokenKind.Continue => ParseDbfContinueStatement(parser, expectedNamespace),
             TokenKind.Get => ParseDbfGetStatement(parser, expectedNamespace),
             TokenKind.Pack => ParseDbfPackStatement(parser, expectedNamespace),
             TokenKind.Zap => ParseDbfZapStatement(parser, expectedNamespace),
@@ -631,6 +633,26 @@ public sealed partial class Parser
     /// DBF.SEEK("Rossi")
     /// </code>
     /// </example>
+    /// <summary>
+    /// `DBF LOCATE FOR <condizione>` (Clipper): la condizione e' per-record, come il FOR
+    /// di DELETE/REPLACE/COPY; la scansione parte dal primo record e CONTINUE riprende.
+    /// </summary>
+    public static Stmt ParseDbfLocateStatement(Parser parser, string expectedNamespace)
+    {
+        var locateToken = parser.Consume(TokenKind.Locate, "Internal parser error: Expected 'LOCATE'.");
+        var scopeClause = ParseScopeClause(parser);
+        if (scopeClause is DbfForClause forClause)
+            return new DbfLocateStmt(forClause, locateToken);
+        throw CreateError(parser.Peek(), "LOCATE requires a FOR <condition> clause.");
+    }
+
+    /// <summary>`DBF CONTINUE`: riprende la scansione dell'ultimo LOCATE dal record successivo.</summary>
+    public static Stmt ParseDbfContinueStatement(Parser parser, string expectedNamespace)
+    {
+        var continueToken = parser.Consume(TokenKind.Continue, "Internal parser error: Expected 'CONTINUE'.");
+        return new DbfContinueStmt(continueToken);
+    }
+
     public static DbfSeekStmt ParseDbfSeekStatement(Parser parser, string expectedNamespace)
     {
         var seekToken = parser.Consume(TokenKind.Seek, "Internal parser error: Expected 'SEEK'.");

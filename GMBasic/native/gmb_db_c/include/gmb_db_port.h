@@ -1166,6 +1166,8 @@ char* DbfListFormatter_FormatLineAlloc(int64_t recordNumber, const char* const* 
 int DbfEngine_SetFilter(DbfEngine* self, const char* expression); /* NULL/"" rimuove; poi GoTopInternal */
 const char* DbfEngine_GetFilterExpression(const DbfEngine* self);
 int DbfEngine_EvaluateFilter(DbfEngine* self);
+/* Solo testo del filtro, NESSUN riposizionamento (LOCATE/CONTINUE e ripristino filtro). */
+int DbfEngine_SetFilterText(DbfEngine* self, const char* expression);
 int DbfEngine_EnableVersioning(DbfEngine* self); /* C# default off; .gmv sidecar */
 int DbfEngine_TotalOn(DbfEngine* self, const char* destinationFilePath, const char* keyField,
                       const char* const* sumFields, int sumFieldCount);

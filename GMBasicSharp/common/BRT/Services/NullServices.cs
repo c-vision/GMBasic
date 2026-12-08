@@ -142,6 +142,8 @@ public class NullDatabaseService : IDatabaseService
     public void DbfGoBottom(long handle) { }
     public void DbfSkip(long handle, int count) { }
     public bool DbfSeek(long handle, object key) => false;
+    public void DbfLocate(long handle, string condition) { }
+    public void DbfContinue(long handle) { }
     public void DbfSetOrder(long handle, int indexOrder) { }
     public void DbfSetOrderByName(long handle, string name) { }
     public void DbfSetFilter(long handle, string? filterExpr) { }

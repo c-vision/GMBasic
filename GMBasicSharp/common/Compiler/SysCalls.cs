@@ -734,6 +734,9 @@ public enum SysCall : ushort
     // SET NEAR/SOFTSEEK ON|OFF (Clipper): un SEEK fallito lascia il record pointer a EOF
     // (OFF, default) oppure sul record piu' vicino (ON). Stessi valori in gmb_syscall_codes.h.
     DBF_SET_NEAR = 597,           // (on)                            → gmb_db_dbf_set_near
+    // LOCATE FOR <cond> / CONTINUE (Clipper): scansione fisica, FOUND()/EOF() aggiornati.
+    DBF_LOCATE = 598,             // (cond-text)                     → gmb_db_dbf_locate
+    DBF_CONTINUE = 599,           // ()                              → gmb_db_dbf_continue
 }
 
 /// <summary>

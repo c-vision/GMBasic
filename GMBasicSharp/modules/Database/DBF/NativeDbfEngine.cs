@@ -294,6 +294,11 @@ public sealed class NativeDbfEngine : IDisposable
     // impostano attorno alla chiamata) — qui lo si fa in un posto solo, ripristinando il
     // filtro precedente anche in caso di eccezione.
 
+    /* LOCATE/CONTINUE ritornano NOTFOUND quando non c'e' match: non e' un errore (lo stato
+     * FOUND()/EOF() e' l'esito) → nessuna eccezione. */
+    public void Locate(string condition) { EnsureOpen(); NativeDbf.Locate(_h, condition); }
+    public void ContinueLocate() { EnsureOpen(); NativeDbf.Continue(_h); }
+
     public void CopyTo(string destPath, string? condition, string? fields = null,
                        int format = 0, int delimiter = 0, bool quoted = false)
         => WithTemporaryFilter(condition, () => Check(

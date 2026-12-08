@@ -273,6 +273,22 @@ public sealed partial class Compiler
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SEEK); EmitByte((byte)1);
     }
 
+    /// <summary>`DBF LOCATE FOR <cond>`: la condizione viaggia come TESTO ed e' valutata
+    /// per-record dal motore (stessa meccanica del FOR di DELETE/REPLACE/COPY).</summary>
+    private void VisitDbfLocateStatement(DbfLocateStmt stmt)
+    {
+        var cond = stmt.Scope.Condition;
+        if (cond is LambdaExpr lx && lx.ExpressionBody is not null) cond = lx.ExpressionBody;
+        EmitConstant(ExprPlain.From(cond));
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_LOCATE); EmitByte((byte)1);
+    }
+
+    /// <summary>`DBF CONTINUE`: riprende la scansione dell'ultimo LOCATE.</summary>
+    private void VisitDbfContinueStatement(DbfContinueStmt stmt)
+    {
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_CONTINUE); EmitByte((byte)0);
+    }
+
     // --- Comandi di Ricerca e Modifica ---
 
     /// <summary>

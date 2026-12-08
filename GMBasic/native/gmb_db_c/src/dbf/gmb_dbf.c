@@ -234,6 +234,8 @@ int gmb_db_dbf_close(int64_t h)
     }
     free(hh->u.dbf.idx);
     hh->u.dbf.idx = NULL;
+    free(hh->u.dbf.locate_cond);
+    hh->u.dbf.locate_cond = NULL;
     hh->u.dbf.area = 0;
     hh->kind = GMB_H_FREE;
     /* Se questa ERA l'area corrente, torna a un'altra area DBF aperta: senza, i comandi
@@ -1891,6 +1893,71 @@ int gmb_db_dbf_set_filter(int64_t h, const char* expression)
     return GMB_DB_OK;
 }
 
+/* Scansione condivisa da LOCATE/CONTINUE: il filtro e' la condizione (gia' normalizzata
+ * da set_filter), si escludono i cancellati se SET DELETED ON. Si ferma sul primo record
+ * che soddisfa; senza match lascia il cursore a EOF. */
+static int dbf_locate_scan(gmb_handle_t* hh)
+{
+    DbfEngine* e = hh->u.dbf.engine;
+    int found = 0;
+    while (DbfEngine_IsCurrentRecordValid(e)) {
+        /* SET DELETED ON (deleted_on=1) nasconde i cancellati; OFF (default) li rende
+         * visibili, quindi il predicato e' "!ON || non cancellato". */
+        if (DbfEngine_EvaluateFilter(e)
+            && (!hh->u.dbf.deleted_on || !DbfEngine_IsCurrentRecordDeleted(e))) {
+            found = 1;
+            break;
+        }
+        DbfEngine_SkipInternal(e, 1);
+    }
+    return found;
+}
+
+int gmb_db_dbf_locate(int64_t h, const char* condition)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char prev[1024], eff[1024];
+    int found;
+    if (!hh || !hh->u.dbf.engine || !condition || !*condition) return GMB_DB_ERR;
+    if (gmb_db_dbf_get_filter(h, prev, (int)sizeof(prev)) != GMB_DB_OK) prev[0] = 0;
+    if (gmb_db_dbf_set_filter(h, condition) != GMB_DB_OK) return GMB_DB_ERR;
+    /* Il testo EFFETTIVO (set_filter toglie le virgolette esterne della serializzazione
+     * ExprPlain) e' quello che CONTINUE deve rivalutare. */
+    if (gmb_db_dbf_get_filter(h, eff, (int)sizeof(eff)) == GMB_DB_OK) {
+        free(hh->u.dbf.locate_cond);
+        hh->u.dbf.locate_cond = strdup(eff);
+    }
+    DbfEngine_GoTopInternal(hh->u.dbf.engine);
+    found = dbf_locate_scan(hh);
+    /* Ripristina il filtro utente SENZA GoTop: il cursore resta sul record trovato. */
+    DbfEngine_SetFilterText(hh->u.dbf.engine, prev);
+    gmb_dbf_sync(hh);                     /* recno/eof/bof (azzera anche found) */
+    hh->u.dbf.found = found;              /* FOUND() = esito del LOCATE */
+    gmb_db_dbf_sync_relations(h);
+    return found ? GMB_DB_OK : GMB_DB_NOTFOUND;
+}
+
+int gmb_db_dbf_continue(int64_t h)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char prev[1024];
+    int found = 0;
+    if (!hh || !hh->u.dbf.engine || !hh->u.dbf.locate_cond) return GMB_DB_ERR;
+    if (gmb_db_dbf_get_filter(h, prev, (int)sizeof(prev)) != GMB_DB_OK) prev[0] = 0;
+    /* La condizione si applica SENZA GoTop: CONTINUE deve ripartire dal record corrente. */
+    if (DbfEngine_SetFilterText(hh->u.dbf.engine, hh->u.dbf.locate_cond) != GMB_DB_OK)
+        return GMB_DB_ERR;
+    /* Si riparte dal record SUCCESSIVO all'ultimo trovato (se il cursore e' valido). */
+    if (DbfEngine_IsCurrentRecordValid(hh->u.dbf.engine))
+        DbfEngine_SkipInternal(hh->u.dbf.engine, 1);
+    found = dbf_locate_scan(hh);
+    DbfEngine_SetFilterText(hh->u.dbf.engine, prev);
+    gmb_dbf_sync(hh);
+    hh->u.dbf.found = found;
+    gmb_db_dbf_sync_relations(h);
+    return found ? GMB_DB_OK : GMB_DB_NOTFOUND;
+}
+
 int gmb_db_dbf_get_filter(int64_t h, char* out, int outCap)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
@@ -1905,6 +1972,7 @@ int gmb_db_dbf_set_deleted(int64_t h, int on)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
+    hh->u.dbf.deleted_on = on;
     DbfEngine_SetDeleted(hh->u.dbf.engine, on);
     return GMB_DB_OK;
 }

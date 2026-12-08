@@ -1195,6 +1195,19 @@ public sealed partial class IlProgramCompiler
             case DbfGoStmt dgo: EmitExpression(dgo.Destination); var goClr = DataTypeMapper.Map(NormalizeInferredType(InferType(dgo.Destination)), _types, _classTypes); if (goClr.IsValueType) _il.Emit(OpCodes.Box, goClr); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfGo), typeof(object), typeof(string))); break;
             case DbfSkipStmt dsk: if (dsk.RecordCount is null) _il.Emit(OpCodes.Ldc_R8, 1.0); else EmitExpression(dsk.RecordCount); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSkip), typeof(double), typeof(string))); break;
             case DbfSeekStmt dse2: EmitExpression(dse2.Value); var skClr = DataTypeMapper.Map(NormalizeInferredType(InferType(dse2.Value)), _types, _classTypes); if (skClr.IsValueType) _il.Emit(OpCodes.Box, skClr); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSeek), typeof(object), typeof(string))); _il.Emit(OpCodes.Pop); break;
+            case DbfLocateStmt dloc:
+                {
+                    Expr lc = dloc.Scope.Condition;
+                    if (lc is LambdaExpr lloc && lloc.ExpressionBody is not null) lc = lloc.ExpressionBody;
+                    _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(lc));
+                    _il.Emit(OpCodes.Ldnull);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfLocate), typeof(string), typeof(string)));
+                    break;
+                }
+            case DbfContinueStmt dcont:
+                _il.Emit(OpCodes.Ldnull);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfContinue), typeof(string)));
+                break;
             case DbfSetOrderStmt dso: EmitExpression(dso.Value); var ordClr = DataTypeMapper.Map(NormalizeInferredType(InferType(dso.Value)), _types, _classTypes); if (ordClr.IsValueType) _il.Emit(OpCodes.Box, ordClr); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetOrder), typeof(object), typeof(string))); break;
             case DbfSetFilterStmt dsf: if (dsf.Condition is null) _il.Emit(OpCodes.Ldnull); else if (dsf.Condition is LambdaExpr sfl && sfl.ExpressionBody is not null) _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(sfl.ExpressionBody)); else if (dsf.Condition is StringExpr or VariableExpr) EmitStringArg(dsf.Condition); else _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(dsf.Condition)); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetFilter), typeof(string), typeof(string))); break;
             case DbfSetDeletedStmt dsd: _il.Emit(dsd.State.Lexeme.Equals("ON", StringComparison.OrdinalIgnoreCase) ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetDeleted), typeof(bool), typeof(string))); break;

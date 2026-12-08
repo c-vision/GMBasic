@@ -67,6 +67,11 @@ public class DbfDriver : BaseDriver
         _engine.SortToMulti(destination, fieldsCsv, descCsv, condition);
     }
 
+    /// <summary>`DBF LOCATE FOR <cond>`: scansione fisica, FOUND()/EOF() aggiornati.</summary>
+    public void Locate(string condition) { _engine.Locate(condition); SyncCursorState(); }
+    /// <summary>`DBF CONTINUE`: riprende l'ultimo LOCATE dal record successivo.</summary>
+    public void ContinueLocate() { _engine.ContinueLocate(); SyncCursorState(); }
+
     public void CopyTo(string destination, string? condition = null, string? fields = null,
                        int format = 0, int delimiter = 0, bool quoted = false)
     {

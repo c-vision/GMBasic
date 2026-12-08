@@ -5511,13 +5511,22 @@ int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath,
 }
 
 
-int DbfEngine_SetFilter(DbfEngine* self, const char* expression)
+/* Imposta SOLO il testo del filtro, senza muovere il cursore: serve a LOCATE/CONTINUE
+ * (che gestiscono da soli il posizionamento) e al RIPRISTINO del filtro utente dopo la
+ * scansione — con SetFilter il GoTop riportava sempre il record pointer in cima. */
+int DbfEngine_SetFilterText(DbfEngine* self, const char* expression)
 {
     if (!self) return GMB_DB_ARG;
     if (!expression || !*expression) self->filterExpr[0] = 0;
     else snprintf(self->filterExpr, sizeof(self->filterExpr), "%s", expression);
-    DbfEngine_GoTopInternal(self);
     return GMB_DB_OK;
+}
+
+int DbfEngine_SetFilter(DbfEngine* self, const char* expression)
+{
+    int rc = DbfEngine_SetFilterText(self, expression);
+    if (rc == GMB_DB_OK) DbfEngine_GoTopInternal(self);
+    return rc;
 }
 
 const char* DbfEngine_GetFilterExpression(const DbfEngine* self)

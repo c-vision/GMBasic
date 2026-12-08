@@ -86,6 +86,10 @@ public interface IDatabaseService
     void DbfGoBottom(long handle);
     void DbfSkip(long handle, int count);
     bool DbfSeek(long handle, object key);
+    /// <summary>`DBF LOCATE FOR <cond>`: posiziona sul primo record che soddisfa (FOUND/EOF).</summary>
+    void DbfLocate(long handle, string condition);
+    /// <summary>`DBF CONTINUE`: riprende la scansione dell'ultimo LOCATE.</summary>
+    void DbfContinue(long handle);
     void DbfSetOrder(long handle, int indexOrder);
     /// <summary>SET ORDER TO "nome indice": seleziona l'ordine per NOME (il driver risolve).</summary>
     void DbfSetOrderByName(long handle, string name);

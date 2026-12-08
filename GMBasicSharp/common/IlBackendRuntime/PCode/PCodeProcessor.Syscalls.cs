@@ -3580,6 +3580,30 @@ internal sealed partial class PCodeProcessor
                 task.PushRef(null);
                 break;
             }
+            case SysCall.DBF_LOCATE:
+            {
+                var condArg = task.Sp > 0 ? task.PopRef() : null;
+                var condText = condArg?.ToString() ?? "";
+                var drv = ResolveDbfDriver(task, null);
+                if (drv is Basic.Databases.Rdd.DbfDriver locDrv && condText.Length > 0)
+                {
+                    try { locDrv.Locate(condText); } catch { }
+                    SyncChildRelations(drv);
+                }
+                task.PushRef(null);
+                break;
+            }
+            case SysCall.DBF_CONTINUE:
+            {
+                var drv = ResolveDbfDriver(task, null);
+                if (drv is Basic.Databases.Rdd.DbfDriver contDrv)
+                {
+                    try { contDrv.ContinueLocate(); } catch { }
+                    SyncChildRelations(drv);
+                }
+                task.PushRef(null);
+                break;
+            }
             
             case SysCall.DBF_REPLACE:
             {

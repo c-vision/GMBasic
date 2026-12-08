@@ -1571,6 +1571,28 @@ public sealed record DbfSeekStmt(Expr Value, Token Token) : Stmt(Token.Position)
 }
 
 /// <summary>
+/// Rappresenta l'istruzione `LOCATE FOR <condizione>` (Clipper): posiziona sul primo
+/// record che soddisfa la condizione (FOUND()/EOF() aggiornati). `CONTINUE` riprende
+/// dal record successivo. La condizione e' un'espressione per-record, come il FOR di
+/// DELETE/REPLACE/COPY (testo serializzato dal compilatore).
+/// </summary>
+[JsonDerivedType(typeof(DbfLocateStmt), nameof(DbfLocateStmt))]
+public sealed record DbfLocateStmt(DbfForClause Scope, Token Token) : Stmt(Token.Position)
+{
+    public override string ToString() => $"LOCATE FOR {Scope.Condition}";
+    public override AstNode DeepClone()
+        => new DbfLocateStmt((DbfForClause)Scope.DeepClone(), (Token)Token.DeepClone());
+}
+
+/// <summary>Rappresenta l'istruzione `CONTINUE` di un LOCATE (riprende la scansione).</summary>
+[JsonDerivedType(typeof(DbfContinueStmt), nameof(DbfContinueStmt))]
+public sealed record DbfContinueStmt(Token Token) : Stmt(Token.Position)
+{
+    public override string ToString() => "CONTINUE";
+    public override AstNode DeepClone() => new DbfContinueStmt((Token)Token.DeepClone());
+}
+
+/// <summary>
 /// Rappresenta l'istruzione `LIST` per visualizzare i record di un database DBF.
 /// </summary>
 [JsonDerivedType(typeof(DbfListStmt), nameof(DbfListStmt))]

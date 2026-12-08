@@ -2168,6 +2168,30 @@ int rc;
     return -1; /* non gestito */
 }
 
+static int gmb_sys_GMB_SYS_DBF_LOCATE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    int rc;
+    char cond[1024] = "";
+    (void)vm; (void)code;
+    if (argc >= 1) {
+        gmb_stack_entry_t a0 = gmb_task_pop(task);
+        if (a0.type == 2 && a0.ref) vm_entry_str(a0, cond, (int)sizeof(cond));
+        gmb_obj_release(a0.ref);
+    }
+    rc = gmb_db_dbf_locate(gmb_db_current_dbf(), cond);
+    push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+    return 0;
+}
+
+static int gmb_sys_GMB_SYS_DBF_CONTINUE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    int rc;
+    (void)vm; (void)code; (void)argc;
+    rc = gmb_db_dbf_continue(gmb_db_current_dbf());
+    push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+    return 0;
+}
+
 static int gmb_sys_GMB_SYS_DBF_COPY_STRUCTURE(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 int rc;
@@ -3178,6 +3202,8 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_DBF_APPENDMANY, gmb_sys_GMB_SYS_DBF_APPENDMANY },
     { GMB_SYS_DBF_CLOSE_DATABASES, gmb_sys_GMB_SYS_DBF_CLOSE_DATABASES },
     { GMB_SYS_DBF_APPEND_FROM, gmb_sys_GMB_SYS_DBF_APPEND_FROM },
+    { GMB_SYS_DBF_LOCATE, gmb_sys_GMB_SYS_DBF_LOCATE },
+    { GMB_SYS_DBF_CONTINUE, gmb_sys_GMB_SYS_DBF_CONTINUE },
     { GMB_SYS_DBF_COPY_TO, gmb_sys_GMB_SYS_DBF_COPY_TO },
     { GMB_SYS_DBF_COPY_STRUCTURE, gmb_sys_GMB_SYS_DBF_COPY_STRUCTURE },
     { GMB_SYS_DBF_INDEX_ON, gmb_sys_GMB_SYS_DBF_INDEX_ON },

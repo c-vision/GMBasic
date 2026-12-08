@@ -2155,6 +2155,15 @@ public static partial class Linker
                     s.Token
                 ) { ScopeId = s.ScopeId };
 
+            case DbfLocateStmt s:
+                return new DbfLocateStmt(
+                    (DbfForClause)ResolveDbfScope(s.Scope, program, true)!,
+                    s.Token
+                ) { ScopeId = s.ScopeId };
+
+            case DbfContinueStmt s:
+                return s;
+
             case DbfDeleteStmt s:
                 return s;
 
