@@ -2293,6 +2293,9 @@ public static partial class Linker
             case DbfSetOrderStmt s:
                 return new DbfSetOrderStmt(ResolveExpression(s.Value, program), s.Token) { ScopeId = s.ScopeId };
 
+            case DbfClearRelationStmt s:
+                return s;
+
             case DbfSetRelationStmt s:
                 return new DbfSetRelationStmt(
                     s.KeyExpression != null ? ResolveExpression(s.KeyExpression, program) : null,

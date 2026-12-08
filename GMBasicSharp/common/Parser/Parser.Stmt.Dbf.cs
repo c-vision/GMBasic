@@ -2040,6 +2040,13 @@ public sealed partial class Parser
         // Sintassi legacy: (DBF) SET RELATION TO [key] INTO alias — il dispatcher ha consumato 'SET'.
         var commandToken = parser.Previous();
         parser.Consume(TokenKind.Relation, "Internal error: Expected 'RELATION'.");
+        /* `SET RELATION OFF INTO <figlio>`: rimuove una sola relazione. */
+        if (parser.Match(TokenKind.Off))
+        {
+            parser.Consume(TokenKind.Into, "Expected 'INTO' after 'RELATION OFF'.");
+            var childOff = parser.Consume(TokenKind.Identifier, "Expected work area alias after 'INTO'.");
+            return new DbfClearRelationStmt(childOff, commandToken);
+        }
         parser.Consume(TokenKind.To, "Expected 'TO' after 'RELATION'.");
 
         Expr? keyExpression = null;

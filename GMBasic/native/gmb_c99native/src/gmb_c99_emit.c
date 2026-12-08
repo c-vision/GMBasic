@@ -33793,6 +33793,19 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 }
                 {
                     char kt[1024], kesc[2048];
+                    int rel_off = 0;
+                    for (i = 0; i < na; i++) {
+                        const char* wo = dom_ident(a[i]);
+                        if (wo && strcasecmp(wo, "OFF") == 0) { rel_off = 1; break; }
+                    }
+                    if (rel_off) {
+                        /* `SET RELATION OFF INTO <figlio>`: rimuove la sola relazione. */
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_clear_relation_from(");
+                        if (rchild) { sb_put(&c->out, "gmb_db_dbf_find_handle_by_alias(\""); sb_put(&c->out, rchild); sb_put(&c->out, "\")"); }
+                        else sb_put(&c->out, "-1");
+                        sb_put(&c->out, ", gmb_db_current_dbf());\n");
+                        return;
+                    }
                     kt[0] = 0;
                     if (keyi >= 0 && keyi < na) {
                         const char* id = dom_ident(a[keyi]);

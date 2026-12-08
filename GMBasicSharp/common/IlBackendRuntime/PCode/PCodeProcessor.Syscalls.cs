@@ -4370,6 +4370,16 @@ internal sealed partial class PCodeProcessor
                 }
                 break;
             }
+            case SysCall.DBF_CLEAR_RELATION:
+            {
+                var aliasToClear = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var parent = ResolveDbfDriver(task, null);
+                var child = _dataSession.GetWorkArea(_dataSession.FindAreaByAlias(aliasToClear))?.Driver;
+                if (parent != null && child != null && child.HasActiveRelation
+                    && ReferenceEquals(child.ParentRelationDriver, parent))
+                    child.ClearRelation();
+                break;
+            }
             case SysCall.DBF_SET_FILTER:
             {
                 // La condizione è serializzata a STRINGA (ExprPlain.From) dal compilatore e

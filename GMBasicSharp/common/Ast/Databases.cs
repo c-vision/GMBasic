@@ -2057,6 +2057,18 @@ public sealed record DbfSetIndexStmt(ImmutableArray<Expr> IndexPaths, Token Comm
 }
 
 /// <summary>
+/// Rappresenta `SET RELATION OFF INTO <figlio>` (Clipper): rimuove SOLO la relazione
+/// dal padre corrente al figlio indicato (le altre restano).
+/// </summary>
+[JsonDerivedType(typeof(DbfClearRelationStmt), nameof(DbfClearRelationStmt))]
+public sealed record DbfClearRelationStmt(Token ChildAlias, Token Command) : Stmt(Command.Position)
+{
+    public override string ToString() => $"SET RELATION OFF INTO {ChildAlias.Lexeme}";
+    public override AstNode DeepClone()
+        => new DbfClearRelationStmt((Token)ChildAlias.DeepClone(), (Token)Command.DeepClone());
+}
+
+/// <summary>
 /// Rappresenta l'istruzione `SET UNIQUE ON|OFF` (Clipper): quando e' ON, il prossimo
 /// `INDEX ON` dell'area crea un indice UNIQUE (una sola voce per chiave).
 /// </summary>

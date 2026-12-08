@@ -132,6 +132,8 @@ public interface IDatabaseService
                        int format = 0, int delimiter = 0, bool quoted = false);
     void DbfCopyStructure(long handle, string destPath);
     void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false);
+    /// <summary>SET RELATION OFF INTO <child>: rimuove la sola relazione padre->figlio.</summary>
+    void DbfClearRelation(long parentHandle, string childAlias);
     void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition, string? fields = null);
     void DbfUpdate(long handle, string keyField, string[] fieldNames, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, object?>[] valueEvaluators);
     /// <summary>DBF UPDATE ON &lt;key&gt; FROM &lt;alias&gt; REPLACE …: aggiorna la destinazione

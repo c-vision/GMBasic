@@ -1969,8 +1969,29 @@ int i;
         push_num_entry(task, 0.0, GMB_BT_NUMBER);
         return 0;
     }
-    /* ---- DBF: LIST / CREATE VIEW / AGGREGATE / REPORT (Cat3) ---- */
+
+/* ---- DBF: LIST / CREATE VIEW / AGGREGATE / REPORT (Cat3) ---- */
     return -1; /* non gestito */
+}
+
+static int gmb_sys_GMB_SYS_DBF_CLEAR_RELATION(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+int i;
+(void)code; (void)argc;
+{
+    gmb_stack_entry_t ca = gmb_task_pop(task);
+    char calb[128] = "";
+    vm_entry_str(ca, calb, (int)sizeof(calb));
+    gmb_obj_release(ca.ref);
+    {
+        int64_t parent = gmb_db_current_dbf(), child = 0;
+        for (i = 0; i < vm->vm_dbf_alias_count && child == 0; i++)
+            if (strcasecmp(vm->vm_dbf_alias[i], calb) == 0) child = vm->vm_dbf_alias_handle[i];
+        if (child > 0 && parent > 0) gmb_db_dbf_clear_relation_from(child, parent);
+    }
+    push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    return 0;
+}
 }
 
 static int gmb_sys_GMB_SYS_DBF_LIST(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
@@ -3211,6 +3232,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
      * (esiste la primitiva gmb_db_dbf_join_with). */
     { GMB_SYS_DBF_JOIN_WITH, gmb_sys_GMB_SYS_DBF_JOIN_WITH },
     { GMB_SYS_DBF_SET_RELATION, gmb_sys_GMB_SYS_DBF_SET_RELATION },
+    { GMB_SYS_DBF_CLEAR_RELATION, gmb_sys_GMB_SYS_DBF_CLEAR_RELATION },
     { GMB_SYS_DBF_LIST, gmb_sys_GMB_SYS_DBF_LIST },
     { GMB_SYS_DBF_CREATE_VIEW, gmb_sys_GMB_SYS_DBF_CREATE_VIEW },
     { GMB_SYS_DBF_AGGREGATE, gmb_sys_GMB_SYS_DBF_AGGREGATE },

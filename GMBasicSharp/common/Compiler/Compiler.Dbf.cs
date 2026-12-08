@@ -527,6 +527,13 @@ public sealed partial class Compiler
     /// <summary>
     /// Compila un'istruzione DBF SET RELATION.
     /// </summary>
+    /// <summary>`SET RELATION OFF INTO <figlio>`: rimuove la sola relazione indicata.</summary>
+    private void VisitDbfClearRelationStatement(DbfClearRelationStmt stmt)
+    {
+        EmitConstant(stmt.ChildAlias.Lexeme);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_CLEAR_RELATION); EmitByte((byte)1);
+    }
+
     private void VisitDbfSetRelationStatement(DbfSetRelationStmt stmt)
     {
         if (stmt.KeyExpression is not null)

@@ -1631,6 +1631,13 @@ public sealed partial class IlProgramCompiler
                   _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCreateView), typeof(string)));
                   break;
               }
+              case DbfClearRelationStmt dcrel:
+              {
+                  _il.Emit(OpCodes.Ldstr, dcrel.ChildAlias.Lexeme);
+                  _il.Emit(OpCodes.Ldnull);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfClearRelation), typeof(string), typeof(string)));
+                  break;
+              }
               case DbfSetRelationStmt dsrel:
               {
                   // ExprPlain.From ricostruisce testo BASIC pulito e RI-PARSABILE (niente

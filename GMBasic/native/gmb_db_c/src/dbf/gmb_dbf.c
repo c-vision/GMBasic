@@ -1153,6 +1153,20 @@ int gmb_db_dbf_relation_key(int64_t h, char* buf, int cap)
     return GMB_DB_OK;   /* nessuna relazione attiva → stringa vuota (non un errore) */
 }
 
+int gmb_db_dbf_clear_relation_from(int64_t child, int64_t parent)
+{
+    int i;
+    for (i = 0; i < g_dbf_relations_n; i++) {
+        if (g_dbf_relations[i].child == child && g_dbf_relations[i].parent == parent) {
+            free(g_dbf_relations[i].key);
+            g_dbf_relations[i] = g_dbf_relations[g_dbf_relations_n - 1];
+            g_dbf_relations_n--;
+            return GMB_DB_OK;
+        }
+    }
+    return GMB_DB_OK;   /* nessuna relazione fra le due aree: no-op (Clipper) */
+}
+
 int gmb_db_dbf_clear_relation(int64_t child)
 {
     int i;

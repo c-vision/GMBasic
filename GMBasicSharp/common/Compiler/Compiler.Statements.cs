@@ -568,6 +568,7 @@ public sealed partial class Compiler
             case DbfCopyToStmt s: VisitDbfCopyToStatement(s); break;
             case DbfJoinWithStmt s: VisitDbfJoinWithStatement(s); break;
             case DbfSetRelationStmt s: VisitDbfSetRelationStatement(s); break;
+            case DbfClearRelationStmt s: VisitDbfClearRelationStatement(s); break;
             case DbfSetPathStmt s: VisitDbfSetPathStatement(s); break;
             case DbfSetExclusiveStmt s: VisitDbfSetExclusiveStatement(s); break;
             case DbfSetSchemaStmt s: VisitDbfSetSchemaStatement(s); break;

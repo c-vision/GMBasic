@@ -1052,6 +1052,13 @@ public sealed partial class DatabaseService
         }
         catch { }
     }
+    public void DbfClearRelation(long parentHandle, string childAlias)
+    {
+        var parent = DriverFor(parentHandle); if (parent is null) return;
+        var child = _session.GetWorkArea(_session.FindAreaByAlias(childAlias))?.Driver;
+        if (child != null && child.HasActiveRelation && ReferenceEquals(child.ParentRelationDriver, parent))
+            child.ClearRelation();
+    }
     public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition,
                         string? fields = null)
     {

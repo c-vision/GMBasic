@@ -741,6 +741,8 @@ public enum SysCall : ushort
     DBF_SET_UNIQUE = 600,         // (on)                            → gmb_db_dbf_set_unique
     // SET INDEX TO <lista>: (path, closeFirst) per ogni indice; closeFirst=1 il primo.
     DBF_SET_INDEX = 601,          // (path, closeFirst)              → gmb_db_dbf_set_index
+    // SET RELATION OFF INTO <figlio>: rimuove UNA relazione uscente dal padre corrente.
+    DBF_CLEAR_RELATION = 602,     // (childAlias)                    → gmb_db_dbf_clear_relation_from
 }
 
 /// <summary>

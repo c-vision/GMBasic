@@ -8786,6 +8786,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SYS_DBF_COPY_STRUCTURE, vm_sys_db },
     { GMB_SYS_DBF_SET_ORDER, vm_sys_db },
     { GMB_SYS_DBF_SET_RELATION, vm_sys_db },
+    { GMB_SYS_DBF_CLEAR_RELATION, vm_sys_db },
     { GMB_SYS_DBF_INDEX_ON, vm_sys_db },
     { GMB_SYS_DBF_SET_EXACT, vm_sys_db },
     { GMB_SYS_DBF_SET_NEAR, vm_sys_db },

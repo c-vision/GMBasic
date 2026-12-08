@@ -131,6 +131,7 @@ extern "C" {
 #define GMB_SYS_DBF_CONTINUE    599
 #define GMB_SYS_DBF_SET_UNIQUE  600
 #define GMB_SYS_DBF_SET_INDEX   601
+#define GMB_SYS_DBF_CLEAR_RELATION 602
 #define GMB_SYS_DBF_APPEND_BLANK 148
 #define GMB_SYS_DBF_VALIDATE    149
 #define GMB_SYS_DBF_RECNO       151
@@ -316,6 +317,8 @@ GMB_DB_API int      gmb_db_dbf_set_index(int64_t h, const char* path, int closeF
  * uscenti dal padre; additive=1 le conserva. */
 GMB_DB_API int      gmb_db_dbf_set_relation_ex(int64_t child, int64_t parent,
                                                const char* keyExpr, int additive);
+/* `SET RELATION OFF INTO <child>`: rimuove SOLO la relazione padre->figlio indicata. */
+GMB_DB_API int      gmb_db_dbf_clear_relation_from(int64_t child, int64_t parent);
 GMB_DB_API int      gmb_db_dbf_get_filter(int64_t h, char* out, int outCap);
 GMB_DB_API gmb_string_t gmb_db_dbf_get_filter_str(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_deleted(int64_t h, int on);
