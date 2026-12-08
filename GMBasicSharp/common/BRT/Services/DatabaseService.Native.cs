@@ -807,6 +807,12 @@ public sealed partial class DatabaseService
         if (engine is null) return;
         try { engine.SetNear(on); } catch { }
     }
+    public void DbfSetUnique(long handle, bool on)
+    {
+        var engine = DbfDriverFor(handle)?.Engine;
+        if (engine is null) return;
+        try { engine.SetUnique(on); } catch { }
+    }
     public void DbfAppendBlank(long handle)
     {
         var drv = DriverFor(handle); if (drv is null) return;

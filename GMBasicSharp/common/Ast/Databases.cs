@@ -2040,6 +2040,17 @@ public sealed record DbfSetNearStmt(Token State, Token Command) : Stmt(Command.P
 }
 
 /// <summary>
+/// Rappresenta l'istruzione `SET UNIQUE ON|OFF` (Clipper): quando e' ON, il prossimo
+/// `INDEX ON` dell'area crea un indice UNIQUE (una sola voce per chiave).
+/// </summary>
+[JsonDerivedType(typeof(DbfSetUniqueStmt), nameof(DbfSetUniqueStmt))]
+public sealed record DbfSetUniqueStmt(Token State, Token Command) : Stmt(Command.Position)
+{
+    public override string ToString() => $"SET UNIQUE {State.Lexeme.ToUpper()}";
+    public override AstNode DeepClone() => new DbfSetUniqueStmt((Token)State.DeepClone(), (Token)Command.DeepClone());
+}
+
+/// <summary>
 /// Rappresenta l'istruzione `SET EXACT ON|OFF`.
 /// </summary>
 [JsonDerivedType(typeof(DbfSetExactStmt), nameof(DbfSetExactStmt))]

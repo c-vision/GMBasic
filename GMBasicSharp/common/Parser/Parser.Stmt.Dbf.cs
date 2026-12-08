@@ -182,6 +182,10 @@ public sealed partial class Parser
             && (subCommandToken.Lexeme.Equals("NEAR", StringComparison.OrdinalIgnoreCase)
                 || subCommandToken.Lexeme.Equals("SOFTSEEK", StringComparison.OrdinalIgnoreCase)))
             return ParseDbfSetNearStatement(parser, expectedNamespace);
+        /* UNIQUE non e' keyword del lessico: soft keyword (come NEAR/SOFTSEEK). */
+        if (subCommandToken.Kind == TokenKind.Identifier
+            && subCommandToken.Lexeme.Equals("UNIQUE", StringComparison.OrdinalIgnoreCase))
+            return ParseDbfSetUniqueStatement(parser, expectedNamespace);
         return subCommandToken.Kind switch
         {
             TokenKind.Order => ParseDbfSetOrderStatement(parser, expectedNamespace),
@@ -1763,6 +1767,16 @@ public sealed partial class Parser
     /// Parsa `SET NEAR ON|OFF` / `SET SOFTSEEK ON|OFF` (namespace DBF). Il sottocomando non e'
     /// una keyword del lessico: il dispatcher lo ha gia' identificato come Identifier.
     /// </summary>
+    /// <summary>`DBF SET UNIQUE ON|OFF` (Clipper): flag dell'area per il prossimo INDEX ON.</summary>
+    public static Stmt ParseDbfSetUniqueStatement(Parser parser, string expectedNamespace)
+    {
+        var commandToken = parser.Advance();   /* UNIQUE */
+        var stateToken = parser.Advance();
+        if (stateToken.Kind is not (TokenKind.On or TokenKind.Off))
+            throw CreateError(stateToken, "Expected ON or OFF after 'SET UNIQUE'.");
+        return new DbfSetUniqueStmt(stateToken, commandToken);
+    }
+
     public static Stmt ParseDbfSetNearStatement(Parser parser, string expectedNamespace)
     {
         var commandToken = parser.Advance();   /* NEAR / SOFTSEEK */

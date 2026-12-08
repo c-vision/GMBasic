@@ -97,6 +97,8 @@ public interface IDatabaseService
     void DbfSetDeleted(long handle, bool on);
     void DbfSetExact(long handle, bool on);
     void DbfSetNear(long handle, bool on);
+    /// <summary>SET UNIQUE ON|OFF: il prossimo INDEX ON dell'area crea un indice UNIQUE.</summary>
+    void DbfSetUnique(long handle, bool on);
     void DbfAppendBlank(long handle);
     bool DbfEof(long handle);
     bool DbfBof(long handle);

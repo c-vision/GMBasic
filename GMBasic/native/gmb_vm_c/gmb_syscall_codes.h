@@ -587,6 +587,7 @@
 #define GMB_SC_DBF_SET_NEAR 597
 #define GMB_SC_DBF_LOCATE 598
 #define GMB_SC_DBF_CONTINUE 599
+#define GMB_SC_DBF_SET_UNIQUE 600
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 
