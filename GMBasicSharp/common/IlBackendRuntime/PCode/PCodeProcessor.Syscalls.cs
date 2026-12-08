@@ -4439,7 +4439,8 @@ internal sealed partial class PCodeProcessor
                 break;
             }
             case SysCall.DBF_INDEX_ON: {
-                // 4° argomento (in cima): TAG del compound. Assente nei chunk vecchi (3).
+                // 5° argomento (in cima): FOR <cond> dell'indice parziale; 4°: TAG.
+                var condText = argCount >= 5 && task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var tagName = argCount >= 4 && task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var fn = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var keyExprStr = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
@@ -4459,8 +4460,9 @@ internal sealed partial class PCodeProcessor
                         keyText = keyText.Substring(1, keyText.Length - 2).Trim();
                     if (keyText.Length > 0)
                     {
-                        if (!string.IsNullOrEmpty(tagName)) e.IndexOnTag(keyText, fn, false, tagName);
-                        else e.IndexOn(keyText, fn, false);
+                        var cnd = System.Text.RegularExpressions.Regex.Replace(condText ?? "", "#-?[0-9]+", "").Trim();
+                        if (!string.IsNullOrEmpty(tagName)) e.IndexOnTag(keyText, fn, false, tagName, cnd);
+                        else e.IndexOn(keyText, fn, false, cnd);
                     }
                 } catch (Exception ex) { System.Console.Error.WriteLine("INDEX_ON ERR: " + ex.Message); } break; }
             case SysCall.DBF_SORT:

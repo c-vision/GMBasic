@@ -50,6 +50,8 @@ public sealed class DbOrderInfo
     public bool Descending { get; init; }
     /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>`: nome del TAG (vuoto per NTX/NDX).</summary>
     public string Tag { get; init; } = "";
+    /// <summary>`INDEX ON ... FOR <cond>`: condizione per-record dell'indice parziale.</summary>
+    public string Condition { get; init; } = "";
 }
 
 /// <summary>Informazioni per un'operazione SEEK.</summary>

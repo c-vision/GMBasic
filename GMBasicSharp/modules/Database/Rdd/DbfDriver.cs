@@ -396,10 +396,11 @@ public class DbfDriver : BaseDriver
         if (keyName.Length > 2 && keyName.StartsWith("(", StringComparison.Ordinal) && keyName.EndsWith(")", StringComparison.Ordinal))
             keyName = keyName[1..^1].Trim();
         if (keyName.Length == 0) return;
+        var cond = System.Text.RegularExpressions.Regex.Replace(info.Condition ?? "", @"#-?\d+", "").Trim();
         if (!string.IsNullOrEmpty(info.Tag))
-            _engine.IndexOnTag(keyName, info.Name, info.Unique, info.Tag);
+            _engine.IndexOnTag(keyName, info.Name, info.Unique, info.Tag, cond);
         else
-            _engine.IndexOn(keyName, info.Name, info.Unique);
+            _engine.IndexOn(keyName, info.Name, info.Unique, cond);
     }
 
     public override void OpenIndex(string name, string filePath)

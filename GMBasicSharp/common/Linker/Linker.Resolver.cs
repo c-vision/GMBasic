@@ -2306,7 +2306,8 @@ public static partial class Linker
                     ResolveExpression(s.KeyExpression, program, true),
                     ResolveExpression(s.FileName, program, false),
                     s.Token,
-                    s.TagName != null ? ResolveExpression(s.TagName, program, false) : null
+                    s.TagName != null ? ResolveExpression(s.TagName, program, false) : null,
+                    s.Condition != null ? ResolveExpression(s.Condition, program, true) : null
                 ) { ScopeId = s.ScopeId };
 
             case DbfSetExactStmt:

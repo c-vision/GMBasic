@@ -203,6 +203,11 @@ const char* IndexHandle_GetKeyExpressionString(const IndexHandle* self)
     }
 }
 
+const char* IndexHandle_get_Condition(const IndexHandle* self)
+{
+    return self ? self->Condition : "";
+}
+
 int IndexHandle_get_Unique(const IndexHandle* self)
 {
     if (!self) return 0;

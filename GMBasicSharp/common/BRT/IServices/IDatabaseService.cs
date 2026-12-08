@@ -110,9 +110,10 @@ public interface IDatabaseService
     bool DbfIsDeleted(long handle);
     void DbfCloseAll();
     void DbfReindex(long handle, long unused);
-    void DbfIndexOn(long handle, string keyExpr, string file, int unique);
+    void DbfIndexOn(long handle, string keyExpr, string file, int unique, string? condition = null);
     /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>` (indice compound).</summary>
-    void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag);
+    void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag,
+                       string? condition = null);
     bool DbfValidate(long handle);
     void DbfList(long handle, string fieldsCsv, string destination, bool toPrint);
     /// <summary>LIST con condizione FOR (evaluator per-record; null = nessun filtro).</summary>

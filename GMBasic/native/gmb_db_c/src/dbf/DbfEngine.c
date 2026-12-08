@@ -4188,8 +4188,29 @@ static int eng_uniq_cmp(const void* a, const void* b)
     return x->Recno - y->Recno;
 }
 
+static int eng_filter_get(void* ctx, const char* name, char* out, int cap);
+
+/* Valuta la condizione di un indice parziale sul record `recno` (la lettura dei campi passa
+ * dal record CORRENTE dell'engine): salva/ripristina lo stato del cursore. */
+static int eng_cond_matches_at(DbfEngine* self, const char* cond, int recno)
+{
+    int saved, seof, sbof, rc;
+    if (!cond || !*cond) return 1;
+    saved = self->currentRecordNumber; seof = self->eof; sbof = self->bof;
+    self->currentRecordNumber = recno; self->eof = 0; self->bof = 0;
+    rc = RuntimeExpressionEvaluator_Eval(cond, eng_filter_get, self);
+    self->currentRecordNumber = saved; self->eof = seof; self->bof = sbof;
+    return rc;
+}
+
+static int eng_index_matches(DbfEngine* self, const IndexHandle* h, int recno)
+{
+    return eng_cond_matches_at(self, IndexHandle_get_Condition(h), recno);
+}
+
 static int eng_rebuild_into(DbfEngine* self, IndexHandle* h, int keyLength,
-                            DbfEngineKeyProducer producer, void* ctx, int isUnique)
+                            DbfEngineKeyProducer producer, void* ctx, int isUnique,
+                            const char* condition)
 {
     uint32_t count, i;
     uint8_t key[GMB_DBF_ENGINE_KEY_MAX];
@@ -4210,6 +4231,7 @@ static int eng_rebuild_into(DbfEngine* self, IndexHandle* h, int keyLength,
             free(raw);
             raw = NULL;
             if (isDeleted && !self->deletedVisible) continue;
+            if (!eng_cond_matches_at(self, condition, (int)i)) continue;
             memset(key, ' ', (size_t)keyLength);
             keyLen = keyLength;
             if (producer(self, (int)i, key, keyLength, &keyLen, ctx) != GMB_DB_OK) continue;
@@ -4236,6 +4258,7 @@ static int eng_rebuild_into(DbfEngine* self, IndexHandle* h, int keyLength,
         free(raw);
         raw = NULL;
         if (isDeleted && !self->deletedVisible) continue;
+        if (!eng_cond_matches_at(self, condition, (int)i)) continue;
         memset(key, ' ', (size_t)keyLength);
         keyLen = keyLength;
         if (producer(self, (int)i, key, keyLength, &keyLen, ctx) != GMB_DB_OK) continue;
@@ -4245,9 +4268,10 @@ static int eng_rebuild_into(DbfEngine* self, IndexHandle* h, int keyLength,
     return GMB_DB_OK;
 }
 
-int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
-                      int keyLength, int isUnique, const char* tagName,
-                      DbfEngineKeyProducer keyProducer, void* keyProducerCtx)
+int DbfEngine_IndexOnCond(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
+                          int keyLength, int isUnique, const char* tagName,
+                          DbfEngineKeyProducer keyProducer, void* keyProducerCtx,
+                          const char* condition)
 {
     IndexHandle h;
     char dbfBase[256];
@@ -4289,12 +4313,22 @@ int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* key
         h.ClipperW = w;
     }
     snprintf(h.Path, sizeof(h.Path), "%s", newIndexPath);
+    if (condition && *condition)
+        snprintf(h.Condition, sizeof(h.Condition), "%s", condition);
 
-    if (eng_rebuild_into(self, &h, keyLength, prod, ctx, isUnique) != GMB_DB_OK) {
+    if (eng_rebuild_into(self, &h, keyLength, prod, ctx, isUnique, condition) != GMB_DB_OK) {
         IndexHandle_Dispose(&h);
         return GMB_DB_ERR;
     }
     return eng_replace_index_by_name(self, IndexHandle_get_Name(&h), h);
+}
+
+int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
+                      int keyLength, int isUnique, const char* tagName,
+                      DbfEngineKeyProducer keyProducer, void* keyProducerCtx)
+{
+    return DbfEngine_IndexOnCond(self, newIndexPath, keyExpression, keyLength, isUnique,
+                                 tagName, keyProducer, keyProducerCtx, NULL);
 }
 
 /* Espressione chiave dell'ordine ATTIVO ("" se nessun ordine). Serve al driver C# per
@@ -4467,6 +4501,7 @@ static int eng_append_record_internal(DbfEngine* self, const uint8_t* payload, i
     self->currentIndexInLeaf = 0;
     DbfEngine_UpdateBofEofStatus(self);
     for (i = 0; i < self->indexCount; i++) {
+        if (!eng_index_matches(self, &self->indexes[i], recNo)) continue;
         if (eng_key_for_index(self, recNo, &self->indexes[i], key, &keyLen) != GMB_DB_OK) continue;
         IndexHandle_Insert(&self->indexes[i], key, keyLen, recNo);
     }
@@ -4519,6 +4554,7 @@ int DbfEngine_RecallCurrent(DbfEngine* self)
     if (recNo <= 0 || (uint32_t)recNo > n) return GMB_DB_OK;
     if (DbfTxHandle_SetDeletedFlag(self->tx, recNo, 0) != GMB_DB_OK) return GMB_DB_ERR;
     for (i = 0; i < self->indexCount; i++) {
+        if (!eng_index_matches(self, &self->indexes[i], recNo)) continue;
         if (eng_key_for_index(self, recNo, &self->indexes[i], key, &keyLen) != GMB_DB_OK) continue;
         IndexHandle_Insert(&self->indexes[i], key, keyLen, recNo);
     }
@@ -4533,6 +4569,7 @@ int DbfEngine_Reindex(DbfEngine* self)
     char paths[GMB_DBF_ENGINE_MAX_INDEXES][1024];
     char exprs[GMB_DBF_ENGINE_MAX_INDEXES][128];
     char tags[GMB_DBF_ENGINE_MAX_INDEXES][16];
+    char conds[GMB_DBF_ENGINE_MAX_INDEXES][256];
     int keyLens[GMB_DBF_ENGINE_MAX_INDEXES];
     int uniques[GMB_DBF_ENGINE_MAX_INDEXES];
     if (!self) return GMB_DB_ARG;
@@ -4544,6 +4581,7 @@ int DbfEngine_Reindex(DbfEngine* self)
         snprintf(paths[i], sizeof(paths[i]), "%s", p ? p : "");
         snprintf(exprs[i], sizeof(exprs[i]), "%s", e ? e : "");
         snprintf(tags[i], sizeof(tags[i]), "%s", t ? t : "");
+        snprintf(conds[i], sizeof(conds[i]), "%s", IndexHandle_get_Condition(&self->indexes[i]));
         keyLens[i] = IndexHandle_get_KeyLength(&self->indexes[i]);
         uniques[i] = IndexHandle_get_Unique(&self->indexes[i]);
     }
@@ -4551,7 +4589,8 @@ int DbfEngine_Reindex(DbfEngine* self)
         const char* tag = NULL;
         if (eng_ext_is(paths[i], ".mdx") || eng_ext_is(paths[i], ".cdx"))
             tag = tags[i];
-        if (DbfEngine_IndexOn(self, paths[i], exprs[i], keyLens[i], uniques[i], tag, NULL, NULL) != GMB_DB_OK)
+        if (DbfEngine_IndexOnCond(self, paths[i], exprs[i], keyLens[i], uniques[i], tag, NULL, NULL,
+                                  conds[i][0] ? conds[i] : NULL) != GMB_DB_OK)
             return GMB_DB_ERR;
     }
     return GMB_DB_OK;
@@ -4838,15 +4877,33 @@ int DbfEngine_PutCurrentRecord(DbfEngine* self, const uint8_t* payload, int payl
     recNo = self->currentRecordNumber;
     if (recNo <= 0 || (uint32_t)recNo > n) return GMB_DB_ERR;
     memset(oldLens, 0, sizeof(oldLens));
-    for (i = 0; i < self->indexCount; i++) {
-        if (eng_key_for_index(self, recNo, &self->indexes[i], oldKeys[i], &oldLens[i]) != GMB_DB_OK)
-            oldLens[i] = 0;
-    }
-    if (DbfTxHandle_WriteRawRecord(self->tx, recNo, payload, payloadLen) != GMB_DB_OK) return GMB_DB_ERR;
-    for (i = 0; i < self->indexCount; i++) {
-        if (eng_key_for_index(self, recNo, &self->indexes[i], newKey, &newLen) != GMB_DB_OK) continue;
-        if (oldLens[i] != newLen || memcmp(oldKeys[i], newKey, (size_t)newLen) != 0) {
-            if (oldLens[i] > 0) IndexHandle_Delete(&self->indexes[i], oldKeys[i], oldLens[i], recNo);
+    {
+        int oldMatch[GMB_DBF_ENGINE_MAX_INDEXES];
+        int newMatch;
+        for (i = 0; i < self->indexCount; i++) {
+            oldMatch[i] = eng_index_matches(self, &self->indexes[i], recNo);
+            if (!oldMatch[i]) { oldLens[i] = 0; continue; }
+            if (eng_key_for_index(self, recNo, &self->indexes[i], oldKeys[i], &oldLens[i]) != GMB_DB_OK)
+                oldLens[i] = 0;
+        }
+        if (DbfTxHandle_WriteRawRecord(self->tx, recNo, payload, payloadLen) != GMB_DB_OK) return GMB_DB_ERR;
+        for (i = 0; i < self->indexCount; i++) {
+            int haveNew = eng_key_for_index(self, recNo, &self->indexes[i], newKey, &newLen) == GMB_DB_OK;
+            newMatch = eng_index_matches(self, &self->indexes[i], recNo);
+            if (oldMatch[i] && !newMatch) {
+                if (oldLens[i] > 0) IndexHandle_Delete(&self->indexes[i], oldKeys[i], oldLens[i], recNo);
+                continue;
+            }
+            if (!oldMatch[i] && !newMatch) continue;
+            if (!haveNew) continue;
+            if (oldMatch[i] && newMatch) {
+                if (oldLens[i] != newLen || memcmp(oldKeys[i], newKey, (size_t)newLen) != 0) {
+                    if (oldLens[i] > 0) IndexHandle_Delete(&self->indexes[i], oldKeys[i], oldLens[i], recNo);
+                    IndexHandle_Insert(&self->indexes[i], newKey, newLen, recNo);
+                }
+                continue;
+            }
+            /* transizione non indicizzato -> indicizzato */
             IndexHandle_Insert(&self->indexes[i], newKey, newLen, recNo);
         }
     }

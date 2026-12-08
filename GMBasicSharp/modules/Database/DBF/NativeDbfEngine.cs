@@ -213,10 +213,13 @@ public sealed class NativeDbfEngine : IDisposable
 
     // ── Indici / ordine / filtro ─────────────────────────────────────────────
 
-    public void IndexOn(string expression, string indexPath, bool unique)
+    public void IndexOn(string expression, string indexPath, bool unique, string? condition = null)
     {
         EnsureOpen();
-        Check(NativeDbf.IndexOn(_h, expression, indexPath, unique ? 1 : 0), "INDEX ON");
+        if (!string.IsNullOrEmpty(condition))
+            Check(NativeDbf.IndexOnCond(_h, expression, indexPath, unique ? 1 : 0, null, condition), "INDEX ON FOR");
+        else
+            Check(NativeDbf.IndexOn(_h, expression, indexPath, unique ? 1 : 0), "INDEX ON");
     }
 
     /// <summary>LOOKUP: testo del campo `retField` nel primo record dove `searchField` è
@@ -230,11 +233,15 @@ public sealed class NativeDbfEngine : IDisposable
 
     /// <summary>`INDEX ON <key> TAG <nome> OF <file.mdx|cdx>`: crea/sostituisce il TAG nel
     /// file compound (senza il nome del tag il motore rifiuta il file).</summary>
-    public void IndexOnTag(string expression, string indexPath, bool unique, string tag)
+    public void IndexOnTag(string expression, string indexPath, bool unique, string tag,
+                           string? condition = null)
     {
         EnsureOpen();
-        if (string.IsNullOrEmpty(tag)) { IndexOn(expression, indexPath, unique); return; }
-        Check(NativeDbf.IndexOnTag(_h, expression, indexPath, unique ? 1 : 0, tag), "INDEX ON TAG");
+        if (string.IsNullOrEmpty(tag)) { IndexOn(expression, indexPath, unique, condition); return; }
+        if (!string.IsNullOrEmpty(condition))
+            Check(NativeDbf.IndexOnCond(_h, expression, indexPath, unique ? 1 : 0, tag, condition), "INDEX ON TAG FOR");
+        else
+            Check(NativeDbf.IndexOnTag(_h, expression, indexPath, unique ? 1 : 0, tag), "INDEX ON TAG");
     }
 
     /// <summary>SET ORDER TO &lt;nome file/tag&gt; (null/"" = ordine fisico).</summary>

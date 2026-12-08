@@ -737,11 +737,13 @@ public sealed partial class DatabaseService
         var engine = DbfDriverFor(handle)?.Engine; if (engine is null) return;
         try { engine.Reindex(); } catch { }
     }
-    public void DbfIndexOn(long handle, string keyExpr, string file, int unique)
-        => DbfIndexOnCore(handle, keyExpr, file, unique, "");
-    public void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag)
-        => DbfIndexOnCore(handle, keyExpr, file, unique, tag ?? "");
-    private void DbfIndexOnCore(long handle, string keyExpr, string file, int unique, string tag)
+    public void DbfIndexOn(long handle, string keyExpr, string file, int unique, string? condition = null)
+        => DbfIndexOnCore(handle, keyExpr, file, unique, "", condition);
+    public void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag,
+                              string? condition = null)
+        => DbfIndexOnCore(handle, keyExpr, file, unique, tag ?? "", condition);
+    private void DbfIndexOnCore(long handle, string keyExpr, string file, int unique, string tag,
+                                string? condition = null)
     {
         var drv = DriverFor(handle); if (drv is null) return;
         try
@@ -752,7 +754,8 @@ public sealed partial class DatabaseService
                 KeyExpression = keyExpr,
                 KeyLength = 50,
                 Unique = unique != 0,
-                Tag = tag
+                Tag = tag,
+                Condition = condition ?? ""
             });
         }
         catch { }

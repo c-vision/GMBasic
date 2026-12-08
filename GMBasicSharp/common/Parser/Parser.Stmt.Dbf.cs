@@ -2100,7 +2100,11 @@ public sealed partial class Parser
             }
         }
 
-        return new DbfIndexOnStmt(keyExpression, fileName, indexToken, tagName);
+        /* INDEX ON ... FOR <cond> (Clipper): indice PARZIALE (solo i record che soddisfano). */
+        Expr? condition = null;
+        if (parser.Match(TokenKind.For)) condition = parser.ParseExpression();
+
+        return new DbfIndexOnStmt(keyExpression, fileName, indexToken, tagName, condition);
     }
 
     /// <summary>

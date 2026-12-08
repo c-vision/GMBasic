@@ -1442,7 +1442,15 @@ public sealed partial class IlProgramCompiler
                  // `INDEX ... TAG "nome" OF "<file>"`: quinto argomento (null se assente).
                  if (dind.TagName is not null) EmitStringArg(dind.TagName);
                  else _il.Emit(OpCodes.Ldnull);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfIndexOn), typeof(string), typeof(string), typeof(int), typeof(string), typeof(string)));
+                 /* FOR <cond>: indice parziale (null se assente). */
+                 if (dind.Condition is not null)
+                 {
+                     Expr ic = dind.Condition;
+                     if (ic is LambdaExpr ilx && ilx.ExpressionBody is not null) ic = ilx.ExpressionBody;
+                     _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(ic));
+                 }
+                 else _il.Emit(OpCodes.Ldnull);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfIndexOn), typeof(string), typeof(string), typeof(int), typeof(string), typeof(string), typeof(string)));
                  break;
              }
               case DbfCopyStructureStmt dcs:

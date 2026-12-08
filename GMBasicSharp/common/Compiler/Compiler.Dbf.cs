@@ -653,7 +653,17 @@ public sealed partial class Compiler
         if (stmt.TagName is not null) VisitExpression(stmt.TagName);
         else EmitByte((byte)OpCode.OP_PUSH_NIL);
 
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_INDEX_ON); EmitByte((byte)4); // 4 argomenti
+        /* FOR <cond>: 5° argomento (indice parziale). NIL se assente: i chunk a 4
+         * argomenti restano validi. */
+        if (stmt.Condition is not null)
+        {
+            var cond = stmt.Condition;
+            if (cond is LambdaExpr lx && lx.ExpressionBody is not null) cond = lx.ExpressionBody;
+            EmitConstant(ExprPlain.From(cond));
+        }
+        else EmitByte((byte)OpCode.OP_PUSH_NIL);
+
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_INDEX_ON); EmitByte((byte)5); // 5 argomenti
     }
 
     /// <summary>

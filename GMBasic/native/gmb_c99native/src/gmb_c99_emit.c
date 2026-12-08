@@ -34200,6 +34200,23 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             const char* w = dom_ident(a[i]);
             if (w && strcasecmp(w, "TAG") == 0 && a[i + 1]) { tag = a[i + 1]; break; }
         }
+        /* FOR <cond>: indice PARZIALE (solo i record che soddisfano la condizione). */
+        {
+            gmb_expr_t* icond = dbf_scope_arg(a, na);
+            char ict[1024], ice[2048];
+            if (icond && dbf_cond_text(c, icond, ict, (int)sizeof ict)) {
+                dom_strlit_escaped(ice, (int)sizeof ice, ict);
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_index_on_cond(gmb_db_current_dbf(), \"");
+                if (key) sb_put(&c->out, key);
+                sb_put(&c->out, "\", ");
+                if (file) emit_str_operand(c, file); else sb_put(&c->out, "gmb_string_alloc(\"\")");
+                sb_put(&c->out, ".data, 0, ");
+                if (tag) { sb_put(&c->out, "("); emit_str_operand(c, tag); sb_put(&c->out, ").data"); }
+                else sb_put(&c->out, "NULL");
+                sb_printf(&c->out, ", \"%s\");\n", ice);
+                return;
+            }
+        }
         if (tag) {
             ind(c); sb_put(&c->out, "(void)gmb_db_dbf_index_on_tag(gmb_db_current_dbf(), \"");
             if (key) sb_put(&c->out, key);

@@ -564,6 +564,15 @@ internal static class NativeDbf
     internal static int Pack(long h) => CPack(h);
     internal static int Zap(long h) => CZap(h);
     internal static int Reindex(long h) => CReindex(h);
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_index_on_cond", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CIndexOnCond(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string expression,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string indexPath,
+                                           int unique,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string? tag,
+                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string condition);
+
+    internal static int IndexOnCond(long h, string expr, string indexPath, int unique, string? tag, string condition)
+        => CIndexOnCond(h, expr, indexPath, unique, string.IsNullOrEmpty(tag) ? null : tag, condition);
     internal static int IndexOn(long h, string expr, string indexPath, int unique) => CIndexOn(h, expr, indexPath, unique);
     internal static int IndexOnTag(long h, string expr, string indexPath, int unique, string tag)
         => CIndexOnTag(h, expr, indexPath, unique, tag);

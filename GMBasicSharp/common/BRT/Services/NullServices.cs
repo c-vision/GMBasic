@@ -161,8 +161,9 @@ public class NullDatabaseService : IDatabaseService
     public bool DbfIsDeleted(long handle) => false;
     public void DbfCloseAll() { }
     public void DbfReindex(long handle, long unused) { }
-    public void DbfIndexOn(long handle, string keyExpr, string file, int unique) { }
-    public void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag) { }
+    public void DbfIndexOn(long handle, string keyExpr, string file, int unique, string? condition = null) { }
+    public void DbfIndexOnTag(long handle, string keyExpr, string file, int unique, string tag,
+                              string? condition = null) { }
     public bool DbfValidate(long handle) => true;
     public void DbfList(long handle, string fieldsCsv, string destination, bool toPrint) { }
     public void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition) { }

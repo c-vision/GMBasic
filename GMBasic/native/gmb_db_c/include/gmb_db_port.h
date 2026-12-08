@@ -1063,6 +1063,9 @@ typedef enum IndexHandleKind {
 typedef struct IndexHandle {
     IndexHandleKind Kind;
     char Path[1024];
+    /* `INDEX ON ... FOR <cond>`: condizione per-record di un indice PARZIALE (vuota per
+     * gli indici normali). Sopravvive a REINDEX/PACK, che ricostruiscono con la stessa. */
+    char Condition[256];
     NtxFile* Ntx;
     NdxFile* Ndx;
     MdxTagIndex* Mdx;
@@ -1077,6 +1080,7 @@ const char* IndexHandle_get_Path(const IndexHandle* self);
 const char* IndexHandle_GetKeyExpressionString(const IndexHandle* self);
 int IndexHandle_get_KeyLength(const IndexHandle* self);
 int IndexHandle_get_Unique(const IndexHandle* self);
+const char* IndexHandle_get_Condition(const IndexHandle* self);
 int IndexHandle_Seek(IndexHandle* self, const uint8_t* keyBytes, int keyLen, int soft);
 int IndexHandle_Insert(IndexHandle* self, const uint8_t* keyBytes, int keyLen, int recno);
 int IndexHandle_Delete(IndexHandle* self, const uint8_t* keyBytes, int keyLen, int recno);
@@ -1116,6 +1120,12 @@ int DbfEngine_IsRecnoKeyExpression(const char* expr);
 int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
                       int keyLength, int isUnique, const char* tagName,
                       DbfEngineKeyProducer keyProducer, void* keyProducerCtx);
+/* Variante con condizione per-record (`INDEX ON ... FOR <cond>`): indicizza solo i record
+ * che soddisfano la condizione; la condizione e' conservata nell'IndexHandle per REINDEX. */
+int DbfEngine_IndexOnCond(DbfEngine* self, const char* newIndexPath, const char* keyExpression,
+                          int keyLength, int isUnique, const char* tagName,
+                          DbfEngineKeyProducer keyProducer, void* keyProducerCtx,
+                          const char* condition);
 void DbfEngine_GoTop(DbfEngine* self);
 void DbfEngine_GoBottom(DbfEngine* self);
 void DbfEngine_GoTopInternal(DbfEngine* self);

@@ -273,6 +273,10 @@ GMB_DB_API int      gmb_db_dbf_index_on(int64_t h, const char* field, const char
 /* `INDEX ON <key> TAG <nome> OF <file.mdx|cdx>`: crea/sostituisce il TAG nel file compound. */
 GMB_DB_API int      gmb_db_dbf_index_on_tag(int64_t h, const char* field, const char* index_path,
                                             int unique, const char* tag);
+/* INDEX ON ... [FOR <cond>]: indice PARZIALE (solo i record che soddisfano la condizione);
+ * la condizione resta nell'indice e viene riapplicata da REINDEX/PACK. */
+GMB_DB_API int      gmb_db_dbf_index_on_cond(int64_t h, const char* field, const char* index_path,
+                                             int unique, const char* tag, const char* condition);
 GMB_DB_API int      gmb_db_dbf_append_blank(int64_t h);
 GMB_DB_API int      gmb_db_dbf_export(int64_t h, const char* path, int fmt);   /* fmt 0=CSV 1=JSON */
 GMB_DB_API int      gmb_db_dbf_import(int64_t h, const char* path, int fmt);

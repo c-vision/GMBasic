@@ -2219,6 +2219,13 @@ static int gmb_sys_GMB_SYS_DBF_INDEX_ON(gmb_vm_t* vm, gmb_task_t* task, int code
 int rc;
 {
         char tagb[128] = "";
+        char condb[1024] = "";
+        /* 5° argomento (in cima): FOR <cond> dell'indice parziale. */
+        if (argc >= 5) {
+            gmb_stack_entry_t cd = gmb_task_pop(task);
+            if (cd.type == 2 && cd.ref) vm_entry_str(cd, condb, (int)sizeof(condb));
+            gmb_obj_release(cd.ref);
+        }
         /* `INDEX ON <key> TAG <nome> OF <file>`: il tag è il 4° argomento (in cima allo
          * stack). Con 3 argomenti resta l'indice semplice (chunk vecchi). */
         if (argc >= 4) {
@@ -2248,7 +2255,10 @@ int rc;
           }
           *w = 0; }
         gmb_obj_release(fn2.ref); gmb_obj_release(ke.ref); gmb_obj_release(cr.ref);
-        if (tagb[0])
+        if (condb[0])
+            rc = gmb_db_dbf_index_on_cond(gmb_db_current_dbf(), keb, fnb, 0,
+                                          tagb[0] ? tagb : NULL, condb);
+        else if (tagb[0])
             rc = gmb_db_dbf_index_on_tag(gmb_db_current_dbf(), keb, fnb, 0, tagb);
         else
             rc = gmb_db_dbf_index_on(gmb_db_current_dbf(), keb, fnb, 0);

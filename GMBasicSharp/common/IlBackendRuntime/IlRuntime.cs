@@ -5580,11 +5580,11 @@ public static partial class IlRuntime
         catch { }
     }
     public static void DbfIndexOn(string keyExpr, string file, int unique, string? alias = null,
-        string? tag = null)
+        string? tag = null, string? condition = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        if (!string.IsNullOrEmpty(tag)) Current.Database.DbfIndexOnTag(h, keyExpr, file, unique, tag);
-        else Current.Database.DbfIndexOn(h, keyExpr, file, unique);
+        if (!string.IsNullOrEmpty(tag)) Current.Database.DbfIndexOnTag(h, keyExpr, file, unique, tag, condition);
+        else Current.Database.DbfIndexOn(h, keyExpr, file, unique, condition);
     }
 
     // ================================================================

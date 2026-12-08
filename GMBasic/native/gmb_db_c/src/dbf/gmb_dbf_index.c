@@ -13,7 +13,7 @@ static int field_index(gmb_dbf_t* d, const char* name)
 }
 
 static int dbf_index_on_impl(int64_t h, const char* field, const char* index_path, int unique,
-                             const char* tag)
+                             const char* tag, const char* condition)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     int fi, keyLen;
@@ -91,8 +91,9 @@ static int dbf_index_on_impl(int64_t h, const char* field, const char* index_pat
     }
     /* SET UNIQUE ON: l'indice nasce UNIQUE anche se il chiamante passa unique=0. */
     if (hh->u.dbf.unique_index) unique = 1;
-    if (DbfEngine_IndexOn(e, index_path, expr, keyLen, unique,
-                          (tag && *tag) ? tag : NULL, NULL, NULL) != GMB_DB_OK)
+    if (DbfEngine_IndexOnCond(e, index_path, expr, keyLen, unique,
+                              (tag && *tag) ? tag : NULL, NULL, NULL,
+                              (condition && *condition) ? condition : NULL) != GMB_DB_OK)
         return GMB_DB_ERR;
     hh->u.dbf.index_count = DbfEngine_GetIndexCount(e);
     hh->u.dbf.active_order = hh->u.dbf.index_count;
@@ -107,7 +108,7 @@ static int dbf_index_on_impl(int64_t h, const char* field, const char* index_pat
 
 int gmb_db_dbf_index_on(int64_t h, const char* field, const char* index_path, int unique)
 {
-    return dbf_index_on_impl(h, field, index_path, unique, NULL);
+    return dbf_index_on_impl(h, field, index_path, unique, NULL, NULL);
 }
 
 /* `INDEX ON <key> TAG <nome> OF <file.mdx|file.cdx>`: stessa creazione, con il TAG. Il
@@ -117,7 +118,7 @@ int gmb_db_dbf_index_on_tag(int64_t h, const char* field, const char* index_path
                             const char* tag)
 {
     if (!tag || !*tag) return GMB_DB_ERR;
-    return dbf_index_on_impl(h, field, index_path, unique, tag);
+    return dbf_index_on_impl(h, field, index_path, unique, tag, NULL);
 }
 
 /* Apre un file indice ESISTENTE (.ntx/.cdx/...) e lo aggiunge all'area — `SET INDEX TO`
@@ -125,6 +126,13 @@ int gmb_db_dbf_index_on_tag(int64_t h, const char* field, const char* index_path
  * solo CREARE un indice (`index_on`). L'indice appena aperto diventa CONTROLLANTE (Clipper)
  * e i cache dell'handle (path/key field/key len) vanno tenuti allineati, altrimenti
  * SET ORDER BY NAME e SEEK (che leggono hh->u.dbf.active_order/index_path) non lo vedono. */
+/* INDEX ON ... FOR <cond> (indice parziale). `tag` NULL per NTX/NDX. */
+int gmb_db_dbf_index_on_cond(int64_t h, const char* field, const char* index_path, int unique,
+                             const char* tag, const char* condition)
+{
+    return dbf_index_on_impl(h, field, index_path, unique, tag, condition);
+}
+
 int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);

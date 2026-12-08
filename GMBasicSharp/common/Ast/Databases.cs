@@ -2006,14 +2006,16 @@ public sealed record DbfSetRelationStmt(Expr? KeyExpression, Token? ChildAlias, 
 /// Rappresenta l'istruzione `INDEX ON espressione TO nomeFile`.
 /// </summary>
 [JsonDerivedType(typeof(DbfIndexOnStmt), nameof(DbfIndexOnStmt))]
-public sealed record DbfIndexOnStmt(Expr KeyExpression, Expr FileName, Token Token, Expr? TagName = null) : Stmt(Token.Position)
+public sealed record DbfIndexOnStmt(Expr KeyExpression, Expr FileName, Token Token, Expr? TagName = null,
+                                    Expr? Condition = null) : Stmt(Token.Position)
 {
     /// <summary>
     /// Restituisce una rappresentazione testuale compatta del nodo.
     /// </summary>
-    public override string ToString() => TagName is null
+    public override string ToString() => (TagName is null
         ? $"INDEX ON {KeyExpression} TO {FileName}"
-        : $"INDEX ON {KeyExpression} TAG {TagName} OF {FileName}";
+        : $"INDEX ON {KeyExpression} TAG {TagName} OF {FileName}")
+        + (Condition is null ? "" : $" FOR {Condition}");
 
     /// <summary>
     /// Crea una copia profonda di questo nodo DbfIndexOnStmt.
@@ -2025,7 +2027,8 @@ public sealed record DbfIndexOnStmt(Expr KeyExpression, Expr FileName, Token Tok
             (Expr)KeyExpression.DeepClone(),
             (Expr)FileName.DeepClone(),
             (Token)Token.DeepClone(),
-            (Expr?)TagName?.DeepClone());
+            (Expr?)TagName?.DeepClone(),
+            (Expr?)Condition?.DeepClone());
     }
 }
 
