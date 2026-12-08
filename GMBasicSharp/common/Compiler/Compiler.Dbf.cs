@@ -566,6 +566,25 @@ public sealed partial class Compiler
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_NEAR); EmitByte((byte)1);
     }
 
+    /// <summary>`SET INDEX TO <lista>`: ogni path e' un argomento; il primo chiude gli indici
+    /// esistenti (closeFirst), gli altri si aggiungono. Senza lista chiude tutto.</summary>
+    private void VisitDbfSetIndexStatement(DbfSetIndexStmt stmt)
+    {
+        if (stmt.IndexPaths.Length == 0)
+        {
+            EmitConstant("");
+            EmitConstant(true);
+            EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_INDEX); EmitByte((byte)2);
+            return;
+        }
+        for (var i = 0; i < stmt.IndexPaths.Length; i++)
+        {
+            VisitExpression(stmt.IndexPaths[i]);
+            EmitConstant(i == 0);
+            EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_INDEX); EmitByte((byte)2);
+        }
+    }
+
     /// <summary>SET UNIQUE ON|OFF: flag dell'area consumato dal prossimo INDEX ON (indice UNIQUE).</summary>
     private void VisitDbfSetUniqueStatement(DbfSetUniqueStmt stmt)
     {

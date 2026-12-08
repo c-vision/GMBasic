@@ -1214,6 +1214,23 @@ public sealed partial class IlProgramCompiler
             case DbfSetExactStmt dsx: _il.Emit(dsx.State.Lexeme.Equals("ON", StringComparison.OrdinalIgnoreCase) ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetExact), typeof(bool), typeof(string))); break;
             case DbfSetNearStmt dsnear: _il.Emit(dsnear.State.Lexeme.Equals("ON", StringComparison.OrdinalIgnoreCase) ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetNear), typeof(bool), typeof(string))); break;
             case DbfSetUniqueStmt dsuniq: _il.Emit(dsuniq.State.Lexeme.Equals("ON", StringComparison.OrdinalIgnoreCase) ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetUnique), typeof(bool), typeof(string))); break;
+            case DbfSetIndexStmt dsidx:
+                if (dsidx.IndexPaths.Length == 0)
+                {
+                    _il.Emit(OpCodes.Ldstr, "");
+                    _il.Emit(OpCodes.Ldc_I4_1);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetIndex), typeof(string), typeof(bool)));
+                }
+                else
+                {
+                    for (var ii = 0; ii < dsidx.IndexPaths.Length; ii++)
+                    {
+                        EmitStringArg(dsidx.IndexPaths[ii]);
+                        _il.Emit(ii == 0 ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetIndex), typeof(string), typeof(bool)));
+                    }
+                }
+                break;
             case DbfSetDefaultStmt dsd2: EmitStringArg(dsd2.Path); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetDefaultPath), typeof(string))); break;
             case DbfSetPathStmt dsp: EmitStringArg(dsp.PathList); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetSearchPath), typeof(string))); break;
             case DbfAppendBlankStmt dab: _il.Emit(OpCodes.Ldnull); _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendBlank), typeof(string))); break;

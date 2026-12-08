@@ -130,6 +130,7 @@ extern "C" {
 #define GMB_SYS_DBF_LOCATE      598
 #define GMB_SYS_DBF_CONTINUE    599
 #define GMB_SYS_DBF_SET_UNIQUE  600
+#define GMB_SYS_DBF_SET_INDEX   601
 #define GMB_SYS_DBF_APPEND_BLANK 148
 #define GMB_SYS_DBF_VALIDATE    149
 #define GMB_SYS_DBF_RECNO       151
@@ -304,6 +305,9 @@ GMB_DB_API int      gmb_db_dbf_locate(int64_t h, const char* condition);
 GMB_DB_API int      gmb_db_dbf_continue(int64_t h);
 /* SET UNIQUE ON|OFF: il prossimo INDEX ON dell'area crea un indice UNIQUE. */
 GMB_DB_API int      gmb_db_dbf_set_unique(int64_t h, int on);
+/* SET INDEX TO <lista>: closeFirst=1 chiude gli indici dell'area e apre `path` (primo
+ * della lista); closeFirst=0 apre un indice successivo. path vuoto/NULL = chiude tutto. */
+GMB_DB_API int      gmb_db_dbf_set_index(int64_t h, const char* path, int closeFirst);
 GMB_DB_API int      gmb_db_dbf_get_filter(int64_t h, char* out, int outCap);
 GMB_DB_API gmb_string_t gmb_db_dbf_get_filter_str(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_deleted(int64_t h, int on);

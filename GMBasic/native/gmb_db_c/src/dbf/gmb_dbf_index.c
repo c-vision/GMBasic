@@ -159,6 +159,31 @@ int gmb_db_dbf_open_index(int64_t h, const char* indexPath)
     return GMB_DB_OK;
 }
 
+/* `SET INDEX TO <lista>` (Clipper): chiude gli indici dell'area e apre quelli indicati.
+ * Il PRIMO della lista e' l'ordine controllante (active_order=1); le chiamate successive
+ * della stessa istruzione (closeFirst=0) non cambiano l'ordine. Senza path: chiude tutto
+ * e torna all'ordine fisico. */
+int gmb_db_dbf_set_index(int64_t h, const char* path, int closeFirst)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
+    if (closeFirst || !path || !*path) {
+        while (hh->u.dbf.index_count > 0) {
+            if (gmb_db_dbf_close_index(h, hh->u.dbf.index_path[0]) != GMB_DB_OK) break;
+        }
+    }
+    if (!path || !*path) return GMB_DB_OK;
+    if (gmb_db_dbf_open_index(h, path) != GMB_DB_OK) return GMB_DB_ERR;
+    /* Primo indice della lista = controllante (open_index rende attivo l'ULTIMO). */
+    if (!closeFirst && hh->u.dbf.index_count > 0) {
+        if (DbfEngine_SetActiveOrderNumber(hh->u.dbf.engine, 1) == GMB_DB_OK) {
+            hh->u.dbf.active_order = 1;
+            gmb_dbf_sync(hh);
+        }
+    }
+    return GMB_DB_OK;
+}
+
 /* Espressione chiave dell'ordine attivo ("" se nessuno): INDEXKEY()/CurrentKey del driver. */
 int gmb_db_dbf_index_key_expression(int64_t h, char* buf, int cap)
 {

@@ -2040,6 +2040,19 @@ public sealed record DbfSetNearStmt(Token State, Token Command) : Stmt(Command.P
 }
 
 /// <summary>
+/// Rappresenta l'istruzione `SET INDEX TO <lista>` (Clipper): chiude gli indici dell'area
+/// e apre quelli indicati; il PRIMO e' l'ordine controllante. Senza lista chiude tutto.
+/// </summary>
+[JsonDerivedType(typeof(DbfSetIndexStmt), nameof(DbfSetIndexStmt))]
+public sealed record DbfSetIndexStmt(ImmutableArray<Expr> IndexPaths, Token Command) : Stmt(Command.Position)
+{
+    public override string ToString()
+        => IndexPaths.Length == 0 ? "SET INDEX TO" : $"SET INDEX TO {string.Join(", ", IndexPaths)}";
+    public override AstNode DeepClone()
+        => new DbfSetIndexStmt([.. IndexPaths.Select(p => (Expr)p.DeepClone())], (Token)Command.DeepClone());
+}
+
+/// <summary>
 /// Rappresenta l'istruzione `SET UNIQUE ON|OFF` (Clipper): quando e' ON, il prossimo
 /// `INDEX ON` dell'area crea un indice UNIQUE (una sola voce per chiave).
 /// </summary>

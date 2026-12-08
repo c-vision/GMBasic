@@ -245,6 +245,11 @@ internal static class NativeDbf
     // Filtri, relazioni, aggregazioni
     // ========================================================================
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_index", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSetIndex(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int closeFirst);
+
+    internal static int SetIndex(long h, string path, int closeFirst) => CSetIndex(h, path, closeFirst);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_unique", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetUnique(long h, int on);
 

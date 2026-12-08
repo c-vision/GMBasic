@@ -33826,6 +33826,28 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_near(gmb_db_current_dbf(), %d);\n", onv);
                 return;
             }
+            if (sub && strcasecmp(sub, "INDEX") == 0) {
+                /* SET INDEX TO <lista> (Clipper): chiude gli indici e apre quelli indicati;
+                 * il PRIMO e' il controllante. Senza lista chiude tutto (ordine fisico). */
+                int si_start = 1, si_first = 1;
+                for (i = 0; i < na; i++) {
+                    const char* w = dom_ident(a[i]);
+                    if (w && strcasecmp(w, "TO") == 0) { si_start = i + 1; break; }
+                }
+                ind(c); sb_put(&c->out, "{");
+                for (i = si_start; i < na; i++) {
+                    const char* w = dom_ident(a[i]);
+                    if (w && strcasecmp(w, "TO") == 0) continue;
+                    sb_put(&c->out, " (void)gmb_db_dbf_set_index(gmb_db_current_dbf(), ");
+                    emit_str_operand(c, a[i]);
+                    sb_printf(&c->out, ".data, %d);", si_first ? 1 : 0);
+                    si_first = 0;
+                }
+                if (si_first)
+                    sb_put(&c->out, " (void)gmb_db_dbf_set_index(gmb_db_current_dbf(), gmb_string_alloc(\"\").data, 1);");
+                sb_put(&c->out, " }\n");
+                return;
+            }
             if (sub && strcasecmp(sub, "UNIQUE") == 0) {
                 /* SET UNIQUE ON|OFF (Clipper): il prossimo INDEX ON crea un indice UNIQUE. */
                 int onv = 0;

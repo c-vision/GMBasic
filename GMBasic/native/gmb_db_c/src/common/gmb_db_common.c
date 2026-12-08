@@ -292,6 +292,7 @@ int gmb_db_apply_syscall_known(int code)
         case GMB_SYS_DBF_DELETE: case GMB_SYS_DBF_RECALL: case GMB_SYS_DBF_PACK: case GMB_SYS_DBF_ZAP:
         case GMB_SYS_DBF_REINDEX: case GMB_SYS_DBF_SET_DELETED: case GMB_SYS_DBF_SET_EXACT:
         case GMB_SYS_DBF_SET_UNIQUE:
+        case GMB_SYS_DBF_SET_INDEX:
         case GMB_SYS_DBF_SET_NEAR:
         case GMB_SYS_DBF_SET_FILTER: case GMB_SYS_DBF_COPY_TO: case GMB_SYS_DBF_SET_ORDER:
         case GMB_SYS_DBF_APPEND_BLANK: case GMB_SYS_DBF_VALIDATE: case GMB_SYS_DBF_RECNO:
@@ -464,6 +465,8 @@ int gmb_db_apply_syscall(int code, const char* sarg, int64_t iarg, int64_t* resu
             return gmb_db_dbf_set_deleted(g_last_dbf, (int)iarg);
         case GMB_SYS_DBF_SET_UNIQUE:
             return gmb_db_dbf_set_unique(g_last_dbf, (int)iarg);
+        case GMB_SYS_DBF_SET_INDEX:
+            return gmb_db_dbf_set_index(g_last_dbf, sarg, (int)iarg);
         case GMB_SYS_DBF_SET_NEAR:
             *result = gmb_db_dbf_set_near(gmb_db_current_dbf(), (int)iarg);
             break;

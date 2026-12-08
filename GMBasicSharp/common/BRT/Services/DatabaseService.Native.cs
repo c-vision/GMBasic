@@ -813,6 +813,12 @@ public sealed partial class DatabaseService
         if (engine is null) return;
         try { engine.SetUnique(on); } catch { }
     }
+    public void DbfSetIndex(long handle, string path, bool closeFirst)
+    {
+        var engine = DbfDriverFor(handle)?.Engine;
+        if (engine is null) return;
+        try { engine.SetIndex(path, closeFirst); } catch { }
+    }
     public void DbfAppendBlank(long handle)
     {
         var drv = DriverFor(handle); if (drv is null) return;

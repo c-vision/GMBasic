@@ -190,6 +190,7 @@ public sealed partial class Parser
         {
             TokenKind.Order => ParseDbfSetOrderStatement(parser, expectedNamespace),
             TokenKind.Relation => ParseDbfSetRelationStatement(parser, expectedNamespace),
+            TokenKind.Index => ParseDbfSetIndexStatement(parser, expectedNamespace),
             TokenKind.Filter => ParseDbfSetFilterStatement(parser, expectedNamespace),
             TokenKind.Deleted => ParseDbfSetDeletedStatement(parser, expectedNamespace),
             TokenKind.Exact => ParseDbfSetExactStatement(parser, expectedNamespace),
@@ -1767,6 +1768,21 @@ public sealed partial class Parser
     /// Parsa `SET NEAR ON|OFF` / `SET SOFTSEEK ON|OFF` (namespace DBF). Il sottocomando non e'
     /// una keyword del lessico: il dispatcher lo ha gia' identificato come Identifier.
     /// </summary>
+    /// <summary>`DBF SET INDEX TO <lista>` (Clipper): chiude gli indici dell'area e apre
+    /// quelli indicati; senza lista chiude tutto (ordine fisico).</summary>
+    public static Stmt ParseDbfSetIndexStatement(Parser parser, string expectedNamespace)
+    {
+        var commandToken = parser.Previous();   /* SET */
+        parser.Consume(TokenKind.Index, "Internal error: Expected 'INDEX'.");
+        parser.Match(TokenKind.To);
+        var paths = ImmutableArray.CreateBuilder<Expr>();
+        if (!parser.IsAtEndOfStatement())
+        {
+            do { paths.Add(parser.ParseExpression()); } while (parser.Match(TokenKind.Comma));
+        }
+        return new DbfSetIndexStmt(paths.ToImmutable(), commandToken);
+    }
+
     /// <summary>`DBF SET UNIQUE ON|OFF` (Clipper): flag dell'area per il prossimo INDEX ON.</summary>
     public static Stmt ParseDbfSetUniqueStatement(Parser parser, string expectedNamespace)
     {

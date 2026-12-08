@@ -4608,6 +4608,11 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return;
         Current.Database.DbfSetNear(h, on);
     }
+    public static void DbfSetIndex(string path, bool closeFirst)
+    {
+        var h = DbfHandleFor(null); if (h < 0) return;
+        try { Current.Database.DbfSetIndex(h, path, closeFirst); } catch { }
+    }
     public static void DbfSetUnique(bool on, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;

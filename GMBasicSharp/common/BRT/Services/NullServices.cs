@@ -151,6 +151,7 @@ public class NullDatabaseService : IDatabaseService
     public void DbfSetExact(long handle, bool on) { }
     public void DbfSetNear(long handle, bool on) { }
     public void DbfSetUnique(long handle, bool on) { }
+    public void DbfSetIndex(long handle, string path, bool closeFirst) { }
     public void DbfAppendBlank(long handle) { }
     public bool DbfEof(long handle) => true;
     public bool DbfBof(long handle) => true;

@@ -99,6 +99,8 @@ public interface IDatabaseService
     void DbfSetNear(long handle, bool on);
     /// <summary>SET UNIQUE ON|OFF: il prossimo INDEX ON dell'area crea un indice UNIQUE.</summary>
     void DbfSetUnique(long handle, bool on);
+    /// <summary>SET INDEX TO: closeFirst chiude gli indici e apre `path` (primo della lista).</summary>
+    void DbfSetIndex(long handle, string path, bool closeFirst);
     void DbfAppendBlank(long handle);
     bool DbfEof(long handle);
     bool DbfBof(long handle);

@@ -3764,6 +3764,7 @@ internal sealed partial class PCodeProcessor
             case SysCall.DBF_SET_EXACT: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetExact(on); break; }
             case SysCall.DBF_SET_NEAR: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetNear(on); break; }
             case SysCall.DBF_SET_UNIQUE: { var on = PopNum(task) != 0; var drv = ResolveDbfDriver(task, null); if (drv is Basic.Databases.Rdd.DbfDriver ud) ud.SetUnique(on); break; }
+            case SysCall.DBF_SET_INDEX: { var closeFirst = PopNum(task) != 0; var path = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : ""; var drv = ResolveDbfDriver(task, null); if (drv is Basic.Databases.Rdd.DbfDriver si) si.SetIndex(path, closeFirst); break; }
             case SysCall.RDD_SET_DEFAULT: { _dataSession.DefaultDriver = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : ""; break; }
             case SysCall.RDD_USE:
             {

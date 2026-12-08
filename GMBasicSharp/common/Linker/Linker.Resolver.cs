@@ -2317,6 +2317,11 @@ public static partial class Linker
             case DbfSetUniqueStmt:
                 return stmt;
 
+            case DbfSetIndexStmt dbfSetIdx:
+                return new DbfSetIndexStmt(
+                    [.. dbfSetIdx.IndexPaths.Select(p => ResolveExpression(p, program, false))],
+                    dbfSetIdx.Command) { ScopeId = dbfSetIdx.ScopeId };
+
             case DbfSetDefaultStmt dbfSetDef:
                 return new DbfSetDefaultStmt(ResolveExpression(dbfSetDef.Path, program), dbfSetDef.Token)
                     { ScopeId = dbfSetDef.ScopeId };
