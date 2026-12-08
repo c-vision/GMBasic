@@ -33914,6 +33914,7 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             gmb_expr_t* tail = NULL;
             char tb[512];
             char* tk;
+            int fields_done = 0;
             for (j2 = 0; j2 + 1 < na; j2++) {
                 const char* w = dom_ident(a[j2]);
                 if (w && strcasecmp(w, "ON") == 0) {
@@ -33942,6 +33943,15 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                     snprintf(scondText, sizeof(scondText), "%s", tk);
                     break;
                 }
+                /* TO/OF/TAG chiudono la lista dei campi: il resto (file/tag/condizione)
+                 * non sono nomi di campo. Prima finivano in fieldsCsv ("ID,TO") e il
+                 * motore falliva con "unknown field" (SORT con FOR produceva 0/false). */
+                if (strcasecmp(tok, "TO") == 0 || strcasecmp(tok, "OF") == 0
+                    || strcasecmp(tok, "TAG") == 0) {
+                    fields_done = 1;
+                    continue;
+                }
+                if (fields_done) continue;
                 if (tok[0] == '/') {
                     char dt[16] = "";
                     if (tok[1]) snprintf(dt, sizeof(dt), "%s", tok + 1);

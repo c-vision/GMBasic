@@ -1434,8 +1434,27 @@ public sealed partial class Parser
                 }
                 else
                 {
-                    // Caso standard: Identificatore
-                    fieldNameToken = parser.Consume(TokenKind.Identifier, "Expected field name for sorting.");
+                    /* Caso standard: identificatore. I NOMI di campo possono collidere con
+                     * keyword del lessico (`SORT ON ID`, `ON DATE`, ...): ID e' TokenKind.Id,
+                     * non Identifier, e il parser rifiutava "Expected field name". Si accetta
+                     * qualunque parola-identificatore finche' non e' una clausola (TO/FOR/
+                     * WHILE/virgola/fine statement). */
+                    var ft = parser.Peek();
+                    if (ft.Kind == TokenKind.Identifier)
+                    {
+                        parser.Advance();
+                        fieldNameToken = ft;
+                    }
+                    else if (ft.Kind is not (TokenKind.To or TokenKind.For or TokenKind.While
+                                             or TokenKind.Comma or TokenKind.Of or TokenKind.Newline)
+                             && ft.Lexeme.Length > 0
+                             && (char.IsLetter(ft.Lexeme[0]) || ft.Lexeme[0] == '_'))
+                    {
+                        parser.Advance();
+                        fieldNameToken = ft;
+                    }
+                    else
+                        throw CreateError(ft, "Expected field name for sorting.");
                 }
 
                 // Controlla il modificatore /D o /A

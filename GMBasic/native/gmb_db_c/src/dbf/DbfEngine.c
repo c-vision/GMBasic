@@ -5208,11 +5208,23 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
                 unlink(destPath);
                 return GMB_DB_ERR;
             }
-            if ((!isDeleted || self->deletedVisible) && eng_append_record_internal(dest, raw, rawLen, 0) != GMB_DB_OK) {
-                free(raw);
-                DbfEngine_Dispose(dest);
-                unlink(destPath);
-                return GMB_DB_ERR;
+            {
+                /* Il ramo ORDINATO (SORT/COPY con ordine) legge i record per numero e non
+                 * passa dalla navigazione: filtro utente e SET DELETED vanno valutati qui
+                 * (prima SORT ... FOR copiava anche i record fuori filtro). */
+                int vis = 1;
+                int sr = self->currentRecordNumber, se = self->eof, sb = self->bof;
+                self->currentRecordNumber = order[i];
+                self->eof = 0; self->bof = 0;
+                if (!DbfEngine_EvaluateFilter(self)) vis = 0;
+                self->currentRecordNumber = sr; self->eof = se; self->bof = sb;
+                if (vis && (!isDeleted || self->deletedVisible)
+                    && eng_append_record_internal(dest, raw, rawLen, 0) != GMB_DB_OK) {
+                    free(raw);
+                    DbfEngine_Dispose(dest);
+                    unlink(destPath);
+                    return GMB_DB_ERR;
+                }
             }
             free(raw);
             raw = NULL;
@@ -5227,7 +5239,8 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
                 unlink(destPath);
                 return GMB_DB_ERR;
             }
-            if (DbfEngine_EvaluateFilter(self) && !isDeleted && eng_append_record_internal(dest, raw, rawLen, 0) != GMB_DB_OK) {
+            if (DbfEngine_EvaluateFilter(self) && (!isDeleted || self->deletedVisible)
+                && eng_append_record_internal(dest, raw, rawLen, 0) != GMB_DB_OK) {
                 free(raw);
                 DbfEngine_Dispose(dest);
                 unlink(destPath);
@@ -5308,7 +5321,10 @@ int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, con
     origBof = self->bof;
     DbfEngine_GoTopInternal(self);
     while (DbfEngine_IsCurrentRecordValid(self)) {
-        if (DbfEngine_EvaluateFilter(self) && !DbfEngine_IsCurrentRecordDeleted(self)) {
+        /* SET DELETED OFF (default) -> i cancellati restano visibili e vanno copiati;
+         * con ON (deletedVisible=0) si escludono. Prima il check era sempre true. */
+        if (DbfEngine_EvaluateFilter(self)
+            && (!DbfEngine_IsCurrentRecordDeleted(self) || self->deletedVisible)) {
             int rc;
             memset(payload, 0, (size_t)payloadLen);
             for (i = 0; i < n; i++) {
@@ -5389,7 +5405,10 @@ int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const
     origBof = self->bof;
     DbfEngine_GoTopInternal(self);
     while (DbfEngine_IsCurrentRecordValid(self)) {
-        if (DbfEngine_EvaluateFilter(self) && !DbfEngine_IsCurrentRecordDeleted(self)) {
+        /* SET DELETED OFF (default) -> i cancellati restano visibili e vanno copiati;
+         * con ON (deletedVisible=0) si escludono. Prima il check era sempre true. */
+        if (DbfEngine_EvaluateFilter(self)
+            && (!DbfEngine_IsCurrentRecordDeleted(self) || self->deletedVisible)) {
             for (i = 0; i < n; i++) {
                 char* txt = DbfEngine_GetFieldTextAlloc(self, src[i]);
                 const char* v = txt ? txt : "";
