@@ -10,7 +10,7 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       112 campioni fissi (`wasm_gate_samples.txt`: 111 MiniTest + 1 sample GPM)
+#   wasm       113 campioni fissi (`wasm_gate_samples.txt`: 112 MiniTest + 1 sample GPM)
 #              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
 #              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
 #              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
@@ -37,8 +37,13 @@
 #              relativo al repo, irraggiungibile su wasm. Questo se lo scrive da solo in
 #              `/tmp` (marcatore `WASM PREOPEN: /tmp=/tmp`), quindi copre la stessa
 #              superficie audio su tutte le gambe, wasm compreso. 112 campioni.
+#              Dal 2026-12-08 entra `graphicsffi/gfx3d_core`: e' la prova che il muro delle
+#              "librerie esterne" non e' il cross — `shared/libs/graphics` (15 sorgenti +
+#              shared-src) compila per wasm32-wasi SENZA modifiche e il campione e' PARI;
+#              `hdf5` resta fuori perche' e' un pacchetto esterno (dylib), non per il cross.
+#              113 campioni.
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 112 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 113 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO
