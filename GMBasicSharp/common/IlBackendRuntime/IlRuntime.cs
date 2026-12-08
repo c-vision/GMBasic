@@ -4316,10 +4316,11 @@ public static partial class IlRuntime
         try { Current.Database.DbfCopyTo(h, ResolveDbPath(destPath), condition?.ToString(), fields); } catch { }
     }
     public static void DbfAppendFrom(string sourceFilePath, object? condition, string? alias = null,
-                                     string? fields = null)
+                                     string? fields = null, int format = 0, int delimiter = 0,
+                                     bool quoted = false)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString(), fields); } catch { }
+        try { Current.Database.DbfAppendFrom(h, ResolveDbPath(sourceFilePath), condition?.ToString(), fields, format, delimiter, quoted); } catch { }
     }
     public static void DbfCopyStructure(string destPath, string? alias = null)
     {

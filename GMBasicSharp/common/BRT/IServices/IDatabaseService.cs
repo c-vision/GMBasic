@@ -118,7 +118,8 @@ public interface IDatabaseService
     void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition);
     void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition);
     void DbfCopyTo(long handle, string destPath, string? condition, string? fields = null);
-    void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null);
+    void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null,
+                       int format = 0, int delimiter = 0, bool quoted = false);
     void DbfCopyStructure(long handle, string destPath);
     void DbfSetRelation(long handle, long parentHandle, string keyExpression);
     void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition, string? fields = null);

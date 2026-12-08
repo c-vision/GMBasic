@@ -1742,6 +1742,31 @@ int gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFilePath, const cha
     return gmb_db_dbf_append_from_fields(h, sourceFilePath, condition, NULL);
 }
 
+int gmb_db_dbf_append_from_sdf(int64_t h, const char* sourceFilePath)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char res[1024];
+    if (!hh || !hh->u.dbf.engine || !sourceFilePath) return GMB_DB_ERR;
+    gmb_dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
+    if (DbfEngine_AppendFromText(hh->u.dbf.engine, res, 0, 0, 0) != GMB_DB_OK) return GMB_DB_ERR;
+    dbf_cache_meta(hh);
+    gmb_dbf_sync(hh);
+    return GMB_DB_OK;
+}
+
+int gmb_db_dbf_append_from_delimited(int64_t h, const char* sourceFilePath, int delim, int quoted)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char res[1024];
+    if (!hh || !hh->u.dbf.engine || !sourceFilePath) return GMB_DB_ERR;
+    gmb_dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
+    if (DbfEngine_AppendFromText(hh->u.dbf.engine, res, 1, (char)(delim ? delim : ','), quoted) != GMB_DB_OK)
+        return GMB_DB_ERR;
+    dbf_cache_meta(hh);
+    gmb_dbf_sync(hh);
+    return GMB_DB_OK;
+}
+
 int gmb_db_dbf_append_from(int64_t h, const char* sourceFilePath)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);

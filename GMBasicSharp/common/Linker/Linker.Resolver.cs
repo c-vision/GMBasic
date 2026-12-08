@@ -2263,6 +2263,7 @@ public static partial class Linker
                     (DbfForClause?)ResolveDbfScope(s.Scope, program, true),
                     s.Fields is null ? null
                         : new DbfFieldsClause([.. s.Fields.FieldExpressions.Select(f => ResolveExpression(f, program, true))]),
+                    s.Format, s.Delimiter, s.Quoted,
                     s.Token
                 ) { ScopeId = s.ScopeId };
 

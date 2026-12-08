@@ -1265,7 +1265,11 @@ public sealed partial class IlProgramCompiler
                      _il.Emit(OpCodes.Ldstr, string.Join(",", dafFields.FieldExpressions.Select(f => ExprPlain.From(f))));
                  else
                      _il.Emit(OpCodes.Ldnull);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string), typeof(string)));
+                 /* Formato: 0=DBF, 1=SDF, 2=DELIMITED (+ delimitatore e quoting). */
+                 _il.Emit(OpCodes.Ldc_I4, (int)daf.Format);
+                 _il.Emit(OpCodes.Ldc_I4, daf.Delimiter);
+                 _il.Emit(daf.Quoted ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
                  break;
              }
               case DbfGetRecordStmt dgr:

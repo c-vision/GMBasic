@@ -33287,6 +33287,44 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         }
         if (af) {
             char _ct[1024], _ce[2048];
+            /* Sorgente di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK] (una riga per record). */
+            int af_fmt = 0, af_delim = ',', af_quoted = 0;
+            for (i = 0; i < na; i++) {
+                const char* wt = dom_ident(a[i]);
+                if (!wt) continue;
+                if (strcasecmp(wt, "SDF") == 0) { af_fmt = 1; break; }
+                if (strcasecmp(wt, "DELIMITED") == 0) {
+                    af_fmt = 2;
+                    if (i + 1 < na) {
+                        const char* ww = dom_ident(a[i + 1]);
+                        if (ww && strcasecmp(ww, "WITH") == 0 && i + 2 < na) {
+                            gmb_expr_t* dv = a[i + 2];
+                            if (dv && dv->kind == GMB_EXPR_STR) {
+                                af_delim = (dv->str && dv->str[0]) ? (unsigned char)dv->str[0] : ',';
+                                af_quoted = 1;
+                            } else {
+                                const char* dw = dom_ident(dv);
+                                if (dw && strcasecmp(dw, "TAB") == 0) af_delim = '\t';
+                                else if (dw && strcasecmp(dw, "BLANK") == 0) af_delim = ' ';
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+            if (af_fmt == 1 || af_fmt == 2) {
+                ind(c);
+                if (af_fmt == 1) {
+                    sb_put(&c->out, "(void)gmb_db_dbf_append_from_sdf(gmb_db_current_dbf(), ");
+                    emit_str_operand(c, af);
+                    sb_put(&c->out, ".data);\n");
+                } else {
+                    sb_put(&c->out, "(void)gmb_db_dbf_append_from_delimited(gmb_db_current_dbf(), ");
+                    emit_str_operand(c, af);
+                    sb_printf(&c->out, ".data, %d, %d);\n", af_delim, af_quoted);
+                }
+                return;
+            }
             /* FIELDS <lista> (prima del FOR): proiezione, solo i campi elencati vengono copiati. */
             int fields_at = -1;
             for (i = 0; i < na; i++) {

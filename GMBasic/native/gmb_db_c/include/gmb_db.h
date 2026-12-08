@@ -277,6 +277,10 @@ GMB_DB_API int      gmb_db_dbf_append_from_cond(int64_t h, const char* sourceFil
 /* APPEND FROM con PROIEZIONE (FIELDS): `fieldsCsv` = "A,B" (NULL/vuoto = tutti i campi comuni). */
 GMB_DB_API int      gmb_db_dbf_append_from_fields(int64_t h, const char* sourceFilePath,
                                                   const char* condition, const char* fieldsCsv);
+/* APPEND FROM <file> SDF | DELIMITED [WITH ...]: file di TESTO (una riga per record). */
+GMB_DB_API int      gmb_db_dbf_append_from_sdf(int64_t h, const char* sourceFilePath);
+GMB_DB_API int      gmb_db_dbf_append_from_delimited(int64_t h, const char* sourceFilePath,
+                                                     int delim, int quoted);
 GMB_DB_API int      gmb_db_dbf_copy_to(int64_t h, const char* destPath);
 /* COPY TO con PROIEZIONE: la tabella di uscita ha solo i campi elencati ("A,B"). */
 GMB_DB_API int      gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv);

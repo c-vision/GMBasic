@@ -951,7 +951,54 @@ public sealed partial class Parser
             }
         }
 
-        return new DbfAppendFromStmt(fileName, scope, af_fields, commandToken);
+        /* Sorgente di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK]. Le parole non sono
+         * keyword del lessico: si riconoscono dal lexeme. */
+        var afFormat = DbfAppendFormat.Dbf;
+        var afDelim = ',';
+        var afQuoted = false;
+        if (parser.Peek().Kind == TokenKind.Identifier)
+        {
+            var fw = parser.Peek().Lexeme.ToUpperInvariant();
+            if (fw == "SDF")
+            {
+                parser.Advance();
+                afFormat = DbfAppendFormat.Sdf;
+            }
+            else if (fw == "DELIMITED")
+            {
+                parser.Advance();
+                afFormat = DbfAppendFormat.Delimited;
+                if (parser.Peek().Kind == TokenKind.With
+                    || (parser.Peek().Kind == TokenKind.Identifier
+                        && parser.Peek().Lexeme.Equals("WITH", StringComparison.OrdinalIgnoreCase)))
+                {
+                    parser.Advance();
+                    var w = parser.Peek();
+                    if (w.Kind == TokenKind.StringLiteral)
+                    {
+                        parser.Advance();
+                        /* Lexeme = contenuto gia' senza virgolette (Lexer.ScanString). */
+                        var sval = w.Lexeme ?? "";
+                        afDelim = sval.Length > 0 ? sval[0] : ',';
+                        afQuoted = true;
+                    }
+                    else if (w.Kind == TokenKind.Identifier
+                             && w.Lexeme.Equals("TAB", StringComparison.OrdinalIgnoreCase))
+                    {
+                        parser.Advance();
+                        afDelim = '\t';
+                    }
+                    else
+                    {
+                        /* WITH BLANK (o WITH senza argomento): spazio. */
+                        if (w.Kind == TokenKind.Identifier) parser.Advance();
+                        afDelim = ' ';
+                    }
+                }
+            }
+        }
+
+        return new DbfAppendFromStmt(fileName, scope, af_fields, afFormat, afDelim, afQuoted, commandToken);
     }
 
     /// <summary>

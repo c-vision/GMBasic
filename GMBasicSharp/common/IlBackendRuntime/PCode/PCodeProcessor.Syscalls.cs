@@ -4357,13 +4357,23 @@ internal sealed partial class PCodeProcessor
                 // Expression path: 1 arg (fileName)
                 // Statement path: 3 args (fileName, hasScope, cond-text) — leggiamo il testo
                 // e lo applichiamo al SORGENTE (prima veniva scartato: FOR ignorato).
+                // Con 7 args la coda e' SDF/DELIMITED: quoted, delimitatore, formato.
+                var afQuoted = false;
+                var afDelim = 0;
+                var afFormat = 0;
+                if (argCount >= 7)
+                {
+                    afQuoted = PopNum(task) != 0;
+                    afDelim = (int)PopNum(task);
+                    afFormat = (int)PopNum(task);
+                }
                 object? afFields = null;
                 if (argCount >= 4) afFields = task.Sp > 0 ? task.PopRef() : null;
                 object? afSc = null;
                 if (argCount >= 3) { afSc = task.Sp > 0 ? task.PopRef() : null; PopNum(task); }
                 var sf = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var e = ResolveDbfEngine(task, null);
-                if (e != null) try { e.AppendFrom(sf, afSc?.ToString(), afFields?.ToString()); } catch { }
+                if (e != null) try { e.AppendFrom(sf, afSc?.ToString(), afFields?.ToString(), afFormat, afDelim, afQuoted); } catch { }
                 break;
             }
             case SysCall.DBF_COPY_STRUCTURE: {

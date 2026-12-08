@@ -1749,17 +1749,21 @@ public sealed record DbfAppendRecordStmt(Expr Source, Token Token) : Stmt(Token.
     }
 }
 
+/// <summary>Formato della sorgente di `APPEND FROM`: DBF (default), SDF o DELIMITED.</summary>
+public enum DbfAppendFormat { Dbf = 0, Sdf = 1, Delimited = 2 }
+
 /// <summary>
 /// Rappresenta l'istruzione `APPEND FROM file [FOR condizione]`.
 /// </summary>
 [JsonDerivedType(typeof(DbfAppendFromStmt), nameof(DbfAppendFromStmt))]
 public sealed record DbfAppendFromStmt(Expr FileName, DbfForClause? Scope, DbfFieldsClause? Fields,
+                                       DbfAppendFormat Format, int Delimiter, bool Quoted,
                                        Token Token) : Stmt(Token.Position)
 {
     /// <summary>
     /// Restituisce una rappresentazione testuale compatta del nodo.
     /// </summary>
-    public override string ToString() => $"APPEND FROM {FileName} {Fields} {Scope}";
+    public override string ToString() => $"APPEND FROM {FileName} {Fields} {Scope} {Format}";
 
     /// <summary>
     /// Crea una copia profonda di questo nodo DbfAppendFromStmt.
@@ -1768,7 +1772,7 @@ public sealed record DbfAppendFromStmt(Expr FileName, DbfForClause? Scope, DbfFi
     public override AstNode DeepClone()
     {
         return new DbfAppendFromStmt((Expr)FileName.DeepClone(), (DbfForClause?)Scope?.DeepClone(),
-            (DbfFieldsClause?)Fields?.DeepClone(), (Token)Token.DeepClone());
+            (DbfFieldsClause?)Fields?.DeepClone(), Format, Delimiter, Quoted, (Token)Token.DeepClone());
     }
 }
 

@@ -5844,6 +5844,114 @@ static int eng_field_listed(const char* fieldsCsv, const char* name)
     return 0;
 }
 
+/* APPEND FROM <file> SDF | DELIMITED [WITH <char>|TAB|BLANK]: importa un file di TESTO.
+ * SDF = campi a larghezza fissa (le lunghezze dello schema di destinazione, in ordine,
+ * senza separatori); DELIMITED = campi separati da `delim` (default ','), con valori
+ * quotati '"' ("" = quote interno). Ogni riga non vuota = un record; i valori si scrivono
+ * col tipo della destinazione (numerici convertiti, memo nel sidecar). */
+int DbfEngine_AppendFromText(DbfEngine* self, const char* sourceFilePath, int delimited,
+                             char delim, int quoted)
+{
+    FILE* f;
+    long sz;
+    char* buf = NULL;
+    char* tok = NULL;
+    const DbfField* fields;
+    int nFields = 0, payloadLen, rc = GMB_DB_OK;
+    uint8_t* payload;
+    if (!self || !sourceFilePath) return GMB_DB_ARG;
+    f = fopen(sourceFilePath, "rb");
+    if (!f) return GMB_DB_ERR;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return GMB_DB_ERR; }
+    sz = ftell(f);
+    if (sz < 0) { fclose(f); return GMB_DB_ERR; }
+    rewind(f);
+    buf = (char*)malloc((size_t)sz + 1);
+    if (!buf) { fclose(f); return GMB_DB_ERR; }
+    if (sz > 0 && fread(buf, 1, (size_t)sz, f) != (size_t)sz) { free(buf); fclose(f); return GMB_DB_ERR; }
+    fclose(f);
+    buf[sz] = 0;
+    fields = DbfFile_get_Fields(self->dbfFile, &nFields);
+    payloadLen = (int)DbfFile_get_Header(self->dbfFile)->RecordLength - 1;
+    payload = (uint8_t*)malloc((size_t)(payloadLen > 0 ? payloadLen : 1));
+    /* `tok` deve contenere sia una riga intera (DELIMITED) sia un campo SDF: la sua
+     * lunghezza non puo' essere minore della larghezza MASSIMA di campo (file vuoto o
+     * riga corta con schema a campi larghi → overflow dello heap nel memset/copia). */
+    {
+        size_t tokCap = (size_t)sz + 2;
+        int fi;
+        for (fi = 0; fi < nFields; fi++) {
+            size_t need = (size_t)fields[fi].Length + 1;
+            if (need > tokCap) tokCap = need;
+        }
+        tok = (char*)malloc(tokCap);
+    }
+    if (!payload || !tok || !fields) { free(buf); free(payload); free(tok); return GMB_DB_ERR; }
+    DbfEngine_BeginBulkLoad(self);
+    {
+        long pos = 0;
+        while (pos <= sz && rc == GMB_DB_OK) {
+            long end = pos;
+            long len;
+            while (end < sz && buf[end] != '\n') end++;
+            len = end - pos;
+            if (len > 0 && buf[pos + len - 1] == '\r') len--;
+            if (len > 0) {
+                int i;
+                memset(payload, 0, (size_t)payloadLen);
+                if (!delimited) {
+                    long off = 0;
+                    for (i = 0; i < nFields; i++) {
+                        int fl, take;
+                        if (eng_is_system_field(&fields[i])) continue;
+                        fl = fields[i].Length;
+                        take = (off < len) ? (int)((len - off < fl) ? (len - off) : fl) : 0;
+                        memset(tok, 0, (size_t)fl + 1);
+                        if (take > 0) memcpy(tok, buf + pos + off, (size_t)take);
+                        tok[fl] = 0;
+                        DbfEngine_WriteFieldValue(self, payload, payloadLen, i, tok, 0);
+                        off += fl;
+                    }
+                } else {
+                    long p = 0;
+                    int fi = 0;
+                    for (i = 0; i < nFields; i++) {
+                        size_t o = 0;
+                        if (eng_is_system_field(&fields[i])) continue;
+                        if (fi++ > 0 && p < len && buf[pos + p] == delim) p++;
+                        if (p < len && quoted && buf[pos + p] == '"') {
+                            p++;
+                            while (p < len) {
+                                char ch = buf[pos + p];
+                                if (ch == '"') {
+                                    if (p + 1 < len && buf[pos + p + 1] == '"') { tok[o++] = '"'; p += 2; continue; }
+                                    p++;
+                                    break;
+                                }
+                                tok[o++] = ch;
+                                p++;
+                            }
+                            while (p < len && buf[pos + p] != delim) p++;
+                        } else {
+                            while (p < len && buf[pos + p] != delim) tok[o++] = buf[pos + p++];
+                        }
+                        tok[o] = 0;
+                        DbfEngine_WriteFieldValue(self, payload, payloadLen, i, tok, 0);
+                    }
+                }
+                if (eng_append_record_internal(self, payload, payloadLen, 1) != GMB_DB_OK) rc = GMB_DB_ERR;
+            }
+            if (end >= sz) break;
+            pos = end + 1;
+        }
+    }
+    DbfEngine_EndBulkLoad(self);
+    free(buf);
+    free(payload);
+    free(tok);
+    return rc;
+}
+
 int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition,
                              const char* fieldsCsv)
 {

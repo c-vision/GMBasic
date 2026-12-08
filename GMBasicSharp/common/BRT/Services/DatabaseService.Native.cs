@@ -978,10 +978,11 @@ public sealed partial class DatabaseService
         var drv = DbfDriverFor(handle); if (drv is null) return;
         try { drv.CopyTo(destPath, condition, fields); } catch { }
     }
-    public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null)
+    public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null,
+                              int format = 0, int delimiter = 0, bool quoted = false)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.AppendFrom(sourcePath, condition, fields); } catch { }
+        try { drv.AppendFrom(sourcePath, condition, fields, format, delimiter, quoted); } catch { }
     }
     public void DbfCopyStructure(long handle, string destPath)
     {

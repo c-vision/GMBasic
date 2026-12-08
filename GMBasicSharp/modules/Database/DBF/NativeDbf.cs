@@ -294,6 +294,14 @@ internal static class NativeDbf
                                                 [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition,
                                                 [MarshalAs(UnmanagedType.LPUTF8Str)] string? fields);
 
+    /* APPEND FROM <file> SDF | DELIMITED: sorgente di TESTO (una riga per record). */
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_from_sdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendFromSdf(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceFilePath);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_from_delimited", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAppendFromDelimited(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceFilePath,
+                                                   int delim, int quoted);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_from_cond", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CAppendFromCond(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceFilePath,
                                               [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition);
@@ -570,6 +578,9 @@ internal static class NativeDbf
     internal static int AppendFromCond(long h, string source, string? cond, string? fields = null)
         => string.IsNullOrEmpty(fields) ? CAppendFromCond(h, source, cond)
                                         : CAppendFromFields(h, source, cond, fields);
+    internal static int AppendFromSdf(long h, string source) => CAppendFromSdf(h, source);
+    internal static int AppendFromDelimited(long h, string source, int delim, bool quoted)
+        => CAppendFromDelimited(h, source, delim, quoted ? 1 : 0);
     internal static int JoinWith(long h1, long h2, string dest, string? cond, string? fields = null)
         => string.IsNullOrEmpty(fields) ? CJoinWith(h1, h2, dest, cond) : CJoinWithFields(h1, h2, dest, cond, fields);
     internal static int Export(long h, string path, int fmt) => CExport(h, path, fmt);

@@ -2111,6 +2111,18 @@ int rc;
         char sfb[1024] = "";
         char afCond[1024]; afCond[0] = 0;
         char afFields[1024]; afFields[0] = 0;
+        int afFormat = 0, afDelim = 0, afQuoted = 0;
+        if (argc >= 7) {
+            gmb_stack_entry_t q3 = gmb_task_pop(task);   /* quoted */
+            afQuoted = q3.type == 1 ? (int)q3.num : 0;
+            gmb_obj_release(q3.ref);
+            gmb_stack_entry_t q2 = gmb_task_pop(task);   /* delimitatore */
+            afDelim = q2.type == 1 ? (int)q2.num : 0;
+            gmb_obj_release(q2.ref);
+            gmb_stack_entry_t q1 = gmb_task_pop(task);   /* formato: 0=DBF 1=SDF 2=DELIMITED */
+            afFormat = q1.type == 1 ? (int)q1.num : 0;
+            gmb_obj_release(q1.ref);
+        }
         if (argc >= 4) {
             gmb_stack_entry_t a0 = gmb_task_pop(task);   /* FIELDS (lista di nomi) */
             if (a0.type == 2 && a0.ref) vm_entry_str(a0, afFields, (int)sizeof(afFields));
@@ -2125,9 +2137,14 @@ int rc;
         gmb_stack_entry_t sf2 = gmb_task_pop(task);
         vm_entry_str(sf2, sfb, (int)sizeof(sfb));
         gmb_obj_release(sf2.ref);
-        rc = gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), sfb,
-                                           afCond[0] ? afCond : NULL,
-                                           afFields[0] ? afFields : NULL);
+        if (afFormat == 1)
+            rc = gmb_db_dbf_append_from_sdf(gmb_db_current_dbf(), sfb);
+        else if (afFormat == 2)
+            rc = gmb_db_dbf_append_from_delimited(gmb_db_current_dbf(), sfb, afDelim, afQuoted);
+        else
+            rc = gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), sfb,
+                                               afCond[0] ? afCond : NULL,
+                                               afFields[0] ? afFields : NULL);
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }

@@ -401,7 +401,11 @@ public sealed partial class Compiler
             EmitConstant(string.Join(",", afFields.FieldExpressions.Select(f => ExprPlain.From(f))));
         else
             EmitByte((byte)OpCode.OP_PUSH_NIL);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)4); // file, hasScope, condition_ref, fields_csv
+        /* Formato della sorgente: 0=DBF, 1=SDF, 2=DELIMITED (delimitatore + quoting). */
+        EmitConstant((double)(int)stmt.Format);
+        EmitConstant((double)stmt.Delimiter);
+        EmitConstant(stmt.Quoted);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)7); // file, hasScope, cond, fields, format, delim, quoted
     }
 
     /// <summary>
