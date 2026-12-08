@@ -1004,12 +1004,39 @@ static void mat_point(const glb_mat* m, double x, double y, double z, float out[
     out[0] = (float)o[0]; out[1] = (float)o[1]; out[2] = (float)o[2];
 }
 
-/* Normale: la 3x3 del nodo, poi unitaria (una scala uniforme non la cambia). */
+/* Normale: TRASPOSTA INVERSA della 3x3 del nodo, poi unitaria. Una normale non si
+ * trasforma come un punto: con una scala NON uniforme la 3x3 la piega verso l'asse
+ * allungato (una sfera schiacciata darebbe normali non più perpendicolari), mentre
+ * la trasposta inversa la tiene perpendicolare alla superficie trasformata. Con
+ * rotazione e scala uniforme le due coincidono a meno di un fattore positivo, quindi
+ * i modelli di sempre restano identici. Matrice singolare (scala 0 su un asse): la
+ * geometria è degenerata e si tiene la normale com'è. */
 static void mat_dir(const glb_mat* m, double x, double y, double z, float out[3])
 {
-    double a = m->m[0] * x + m->m[4] * y + m->m[8] * z;
-    double b = m->m[1] * x + m->m[5] * y + m->m[9] * z;
-    double c = m->m[2] * x + m->m[6] * y + m->m[10] * z;
+    /* 3x3 del nodo riga per riga (la matrice è colonna-major: m[col*4+row]). */
+    const double r00 = m->m[0], r01 = m->m[4], r02 = m->m[8];
+    const double r10 = m->m[1], r11 = m->m[5], r12 = m->m[9];
+    const double r20 = m->m[2], r21 = m->m[6], r22 = m->m[10];
+    const double det = r00 * (r11 * r22 - r12 * r21)
+                     - r01 * (r10 * r22 - r12 * r20)
+                     + r02 * (r10 * r21 - r11 * r20);
+    double a, b, c;
+    if (fabs(det) > 1e-12)
+    {
+        /* A^-T = cofattori / det: la divisione per det cambia solo il segno, quindi
+         * entra come fattore e la normalizzazione chiude il conto. */
+        const double sg = (det < 0.0) ? -1.0 : 1.0;
+        a = sg * ((r11 * r22 - r12 * r21) * x + (r12 * r20 - r10 * r22) * y
+                  + (r10 * r21 - r11 * r20) * z);
+        b = sg * ((r02 * r21 - r01 * r22) * x + (r00 * r22 - r02 * r20) * y
+                  + (r01 * r20 - r00 * r21) * z);
+        c = sg * ((r01 * r12 - r02 * r11) * x + (r02 * r10 - r00 * r12) * y
+                  + (r00 * r11 - r01 * r10) * z);
+    }
+    else
+    {
+        a = x; b = y; c = z;
+    }
     double n = sqrt(a * a + b * b + c * c);
     if (n > 1e-12) { a /= n; b /= n; c /= n; }
     out[0] = (float)a; out[1] = (float)b; out[2] = (float)c;

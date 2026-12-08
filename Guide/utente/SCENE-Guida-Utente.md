@@ -860,7 +860,8 @@ rotto non entra **niente** nella scena e l'errore è una normale eccezione BASIC
 `TRY`/`CATCH` (o `ON ERROR`).
 
 **Normali e luce.** Un modello glTF che dichiara l'accessor `NORMAL` entra in scena **con le
-normali di vertice** (già trasformate dalla matrice del nodo e normalizzate): vale quindi il
+normali di vertice** (portate in scena con la **trasposta inversa** della matrice del nodo e
+normalizzate, così una scala non uniforme non le piega): vale quindi il
 percorso di `SCENE LIGHT` **per pixel** descritto sopra, e un modello curvo si ombreggia senza
 gradini di faccia. Un file **senza** `NORMAL` resta sul percorso per faccia, come una mesh
 dichiarata con `SCENE VERTEX` a 5 argomenti. MiniTest: `shared/minitests/3d/scene_load_gltf_light.bas`
