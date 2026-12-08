@@ -5,6 +5,12 @@
 
 /* Default path per i file DBF aperti con percorso relativo (parita' C# DbfSetDefaultPath). */
 static char g_dbf_default_path[1024] = "";
+/* SET DELETED / SET EXACT / SET NEAR / SET UNIQUE sono impostazioni GLOBALI di sessione
+ * (Clipper): valgono per TUTTE le aree, comprese quelle aperte dopo il SET. */
+static int g_dbf_set_deleted_on = 0;
+static int g_dbf_set_exact_on = 0;
+static int g_dbf_set_near_on = 0;
+static int g_dbf_set_unique_on = 0;
 void gmb_dbf_resolve_path(const char* path, char* out, int cap);
 
 static int dbf_parse_fields(const char* defs, DbfField* fields, int* nfields)
@@ -191,6 +197,21 @@ int64_t gmb_db_dbf_open(const char* path)
         return -1;
     }
     char resolved[1024];
+    {
+        /* Prima apertura della sessione (nessuna area DBF aperta): le impostazioni
+         * GLOBALI ripartono dai default Clipper. Servono a non "ereditare" SET DELETED/
+         * EXACT/NEAR/UNIQUE da un'esecuzione precedente nello stesso processo (harness
+         * IL/PCode/VM che esegue piu' programmi di fila). */
+        int i, any = 0;
+        for (i = 1; i < GMB_DB_MAX_HANDLES; i++)
+            if (g_handles[i].kind == GMB_H_DBF) { any = 1; break; }
+        if (!any) {
+            g_dbf_set_deleted_on = 0;
+            g_dbf_set_exact_on = 0;
+            g_dbf_set_near_on = 0;
+            g_dbf_set_unique_on = 0;
+        }
+    }
     gmb_dbf_resolve_path(path, resolved, (int)sizeof(resolved));
     h = gmb_db_alloc(GMB_H_DBF);
     if (h < 0) return -1;
@@ -205,6 +226,13 @@ int64_t gmb_db_dbf_open(const char* path)
         
         return -1;
     }
+    /* Nuova area: eredita le impostazioni GLOBALI di sessione (SET DELETED/EXACT/NEAR/
+     * UNIQUE valgono anche per le aree aperte DOPO il comando). */
+    DbfEngine_SetDeleted(hh->u.dbf.engine, g_dbf_set_deleted_on);
+    DbfEngine_SetExact(hh->u.dbf.engine, g_dbf_set_exact_on);
+    (void)DbfEngine_SetNear(hh->u.dbf.engine, g_dbf_set_near_on);
+    hh->u.dbf.deleted_on = g_dbf_set_deleted_on;
+    hh->u.dbf.unique_index = g_dbf_set_unique_on;
     dbf_cache_meta(hh);
     hh->u.dbf.area = dbf_area_alloc();
     /* Apertura: il cursore va sul PRIMO record (parity IL/PCode/VM: dopo un USE BOF è
@@ -2017,33 +2045,49 @@ int gmb_db_dbf_get_filter(int64_t h, char* out, int outCap)
 
 int gmb_db_dbf_set_unique(int64_t h, int on)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
-    hh->u.dbf.unique_index = on ? 1 : 0;
+    int i;
+    (void)h;
+    g_dbf_set_unique_on = on ? 1 : 0;
+    for (i = 1; i < GMB_DB_MAX_HANDLES; i++) {
+        if (g_handles[i].kind == GMB_H_DBF && g_handles[i].u.dbf.engine)
+            g_handles[i].u.dbf.unique_index = g_dbf_set_unique_on;
+    }
     return GMB_DB_OK;
 }
 
 int gmb_db_dbf_set_deleted(int64_t h, int on)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
-    hh->u.dbf.deleted_on = on;
-    DbfEngine_SetDeleted(hh->u.dbf.engine, on);
+    int i;
+    (void)h;
+    g_dbf_set_deleted_on = on ? 1 : 0;
+    for (i = 1; i < GMB_DB_MAX_HANDLES; i++) {
+        if (g_handles[i].kind == GMB_H_DBF && g_handles[i].u.dbf.engine) {
+            g_handles[i].u.dbf.deleted_on = g_dbf_set_deleted_on;
+            DbfEngine_SetDeleted(g_handles[i].u.dbf.engine, on);
+        }
+    }
     return GMB_DB_OK;
 }
 
 int gmb_db_dbf_set_near(int64_t h, int on)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
-    return DbfEngine_SetNear(hh->u.dbf.engine, on);
+    int i;
+    (void)h;
+    g_dbf_set_near_on = on ? 1 : 0;
+    for (i = 1; i < GMB_DB_MAX_HANDLES; i++)
+        if (g_handles[i].kind == GMB_H_DBF && g_handles[i].u.dbf.engine)
+            (void)DbfEngine_SetNear(g_handles[i].u.dbf.engine, on);
+    return GMB_DB_OK;
 }
 
 int gmb_db_dbf_set_exact(int64_t h, int on)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
-    DbfEngine_SetExact(hh->u.dbf.engine, on);
+    int i;
+    (void)h;
+    g_dbf_set_exact_on = on ? 1 : 0;
+    for (i = 1; i < GMB_DB_MAX_HANDLES; i++)
+        if (g_handles[i].kind == GMB_H_DBF && g_handles[i].u.dbf.engine)
+            DbfEngine_SetExact(g_handles[i].u.dbf.engine, on);
     return GMB_DB_OK;
 }
 
