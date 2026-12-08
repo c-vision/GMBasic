@@ -2337,13 +2337,31 @@ static int gmb_sys_GMB_SYS_DBF_LOCATE(gmb_vm_t* vm, gmb_task_t* task, int code, 
 {
     int rc;
     char cond[1024] = "";
+    char locWhile[1024] = "";
+    int locKind = 0, locCount = 0;
     (void)vm; (void)code;
+    if (argc >= 4) {
+        /* Stack: cond, kind, count, while (top). */
+        gmb_stack_entry_t w = gmb_task_pop(task);
+        if (w.type == 2 && w.ref) vm_entry_str(w, locWhile, (int)sizeof(locWhile));
+        gmb_obj_release(w.ref);
+        gmb_stack_entry_t c = gmb_task_pop(task);
+        locCount = c.type == 1 ? (int)c.num : 0;
+        gmb_obj_release(c.ref);
+        gmb_stack_entry_t k = gmb_task_pop(task);
+        locKind = k.type == 1 ? (int)k.num : 0;
+        gmb_obj_release(k.ref);
+    }
     if (argc >= 1) {
         gmb_stack_entry_t a0 = gmb_task_pop(task);
         if (a0.type == 2 && a0.ref) vm_entry_str(a0, cond, (int)sizeof(cond));
         gmb_obj_release(a0.ref);
     }
-    rc = gmb_db_dbf_locate(gmb_db_current_dbf(), cond);
+    if (argc >= 4)
+        rc = gmb_db_dbf_locate_scoped(gmb_db_current_dbf(), cond, locKind, locCount,
+                                      locWhile[0] ? locWhile : NULL);
+    else
+        rc = gmb_db_dbf_locate(gmb_db_current_dbf(), cond);
     push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
     return 0;
 }

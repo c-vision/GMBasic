@@ -577,10 +577,11 @@ public sealed partial class DatabaseService
         SyncChildRelations(drv);
         return found;
     }
-    public void DbfLocate(long handle, string condition)
+    public void DbfLocate(long handle, string condition, int scopeKind = 0, int scopeCount = 0,
+                          string? whileCondition = null)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
-        try { drv.Locate(condition); } catch { }
+        try { drv.Locate(condition, scopeKind, scopeCount, whileCondition); } catch { }
         SyncChildRelations(drv);
     }
     public void DbfContinue(long handle)

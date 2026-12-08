@@ -3590,7 +3590,9 @@ internal sealed partial class PCodeProcessor
                     var ds = dest.ToString()!.ToUpperInvariant();
                     if (ds == "TOP" || ds == "TOP ") engine.GoTop();
                     else if (ds == "BOTTOM" || ds == "BOTTOM ") engine.GoBottom();
-                    else { var n = (int)SafeDouble(dest); if (n > 0) { engine.GoTop(); engine.Skip(n - 1); } }
+                    /* GO n = record FISICO n (Clipper): non l'ennesimo in ordine di indice
+                     * (prima faceva GoTop+Skip(n-1) → con indice puntava al record sbagliato). */
+                    else { var n = (int)SafeDouble(dest); if (n > 0) engine.Go(n); }
                     SyncChildRelations(drv);
                 }
                 else if (drv != null && dest != null)
@@ -3600,7 +3602,7 @@ internal sealed partial class PCodeProcessor
                     var ds = dest.ToString()!.ToUpperInvariant();
                     if (ds == "TOP" || ds == "TOP ") { try { drv.GoTop(); } catch { } task.CurrentDbfArea = _dataSession.CurrentArea; }
                     else if (ds == "BOTTOM" || ds == "BOTTOM ") { try { drv.GoBottom(); } catch { } task.CurrentDbfArea = _dataSession.CurrentArea; }
-                    else { var n = (int)SafeDouble(dest); if (n > 0) { try { drv.GoTop(); if (n > 1) drv.Skip(n - 1); } catch { } task.CurrentDbfArea = _dataSession.CurrentArea; } }
+                    else { var n = (int)SafeDouble(dest); if (n > 0) { try { drv.GoTo(n); } catch { } task.CurrentDbfArea = _dataSession.CurrentArea; } }
                 }
                 task.PushRef(null);
                 break;
@@ -3642,12 +3644,25 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.DBF_LOCATE:
             {
-                var condArg = task.Sp > 0 ? task.PopRef() : null;
+                /* Stack (arity 4): cond, kind, count, while (top). Legacy arity 1: solo
+                 * la condizione (scope ALL). */
+                object? locWhile = null;
+                var locKind = 0;
+                var locCount = 0;
+                object? condArg;
+                if (argCount >= 4)
+                {
+                    locWhile = task.Sp > 0 ? task.PopRef() : null;
+                    locCount = task.Sp > 0 ? (int)PopNum(task) : 0;
+                    locKind = task.Sp > 0 ? (int)PopNum(task) : 0;
+                    condArg = task.Sp > 0 ? task.PopRef() : null;
+                }
+                else condArg = task.Sp > 0 ? task.PopRef() : null;
                 var condText = condArg?.ToString() ?? "";
                 var drv = ResolveDbfDriver(task, null);
                 if (drv is Basic.Databases.Rdd.DbfDriver locDrv && condText.Length > 0)
                 {
-                    try { locDrv.Locate(condText); } catch { }
+                    try { locDrv.Locate(condText, locKind, locCount, locWhile?.ToString()); } catch { }
                     SyncChildRelations(drv);
                 }
                 task.PushRef(null);

@@ -3676,6 +3676,15 @@ static void DbfEngine_Step(DbfEngine* self, int direction)
     DbfEngine_UpdateBofEofStatus(self);
 }
 
+/* Un passo NELL'ORDINE CORRENTE (indice o fisico) SENZA filtri: serve alle scansioni
+ * con SCOPE (LOCATE NEXT/REST) che devono contare i record ESAMINATI, non i visibili
+ * (SkipInternal salta i record fuori filtro e falserebbe il conteggio). */
+void DbfEngine_StepOne(DbfEngine* self)
+{
+    if (!self) return;
+    DbfEngine_Step(self, 1);
+}
+
 void DbfEngine_Skip(DbfEngine* self, int recordsToSkip)
 {
     /* Navigazione LOGICA come il motore C# (DbfEngine.Skip → SkipInternal): salta i record
@@ -4374,6 +4383,16 @@ int DbfEngine_PositionAtRecord(DbfEngine* self, int recNo)
     if (recNo <= 0 || (uint32_t)recNo > n) return GMB_DB_ARG;
     self->currentRecordNumber = recNo;
     self->currentIndexInLeaf = 0;
+    /* Con un ordine ATTIVO il cursore logico e' un indice nella foglia: GOTO n e' FISICO
+     * (recno), quindi va riallineato alla posizione che quel record occupa nell'indice.
+     * Senza, il SKIP successivo ripartiva dalla testa dell'indice (bug reale: GOTO 2 con
+     * ordine A(3),B(1),C(2) e SKIP dava un record sbagliato su tutte le gambe). */
+    if (self->activeOrder >= 0 && self->activeOrder < self->indexCount) {
+        IndexHandle* h = &self->indexes[self->activeOrder];
+        int n = IndexHandle_GetEntryCount(h), i;
+        for (i = 0; i < n; i++)
+            if (IndexHandle_GetRecnoAt(h, i) == recNo) { self->currentIndexInLeaf = i; break; }
+    }
     DbfEngine_UpdateBofEofStatus(self);
     return GMB_DB_OK;
 }

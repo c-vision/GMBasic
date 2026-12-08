@@ -2046,12 +2046,19 @@ static int dbf_locate_scan(gmb_handle_t* hh)
     return found;
 }
 
-int gmb_db_dbf_locate(int64_t h, const char* condition)
+/* LOCATE con SCOPE (Clipper): kind 0=ALL (default, dal primo record dello scope),
+ * 1=NEXT n (n record a partire dal CORRENTE), 2=REST (dal corrente a EOF),
+ * 3=RECORD n (solo il record fisico n). whileText ferma la scansione al primo record
+ * che non soddisfa (evaluato prima del FOR, come per LIST). CONTINUE ignora scope e
+ * WHILE (solo il FOR resta attivo), come documentato da CA-Clipper. */
+int gmb_db_dbf_locate_scoped(int64_t h, const char* condition, int scopeKind, int scopeCount,
+                             const char* whileText)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    DbfEngine* e;
     char prev[1024], eff[1024];
-    int found;
-    if (!hh || !hh->u.dbf.engine || !condition || !*condition) return GMB_DB_ERR;
+    int found = 0;
+    if (!hh || !(e = hh->u.dbf.engine) || !condition || !*condition) return GMB_DB_ERR;
     if (gmb_db_dbf_get_filter(h, prev, (int)sizeof(prev)) != GMB_DB_OK) prev[0] = 0;
     /* LOCATE rispetta il FILTRO UTENTE: la condizione di ricerca si combina con quello
      * attivo (prima il filtro veniva SOSTITUITO, quindi LOCATE trovava anche record che
@@ -2061,22 +2068,59 @@ int gmb_db_dbf_locate(int64_t h, const char* condition)
         snprintf(eff, sizeof(eff), "(%s) AND (%s)", condition, prev);
     else
         snprintf(eff, sizeof(eff), "%s", condition);
-    if (gmb_db_dbf_set_filter(h, eff) != GMB_DB_OK) return GMB_DB_ERR;
-    {
-        char eff2[1024];
-        if (gmb_db_dbf_get_filter(h, eff2, (int)sizeof(eff2)) == GMB_DB_OK) {
-            free(hh->u.dbf.locate_cond);
-            hh->u.dbf.locate_cond = strdup(eff2);
+    /* Il FOR e' valutato DIRETTAMENTE record per record (EvaluateCondition): impostarlo
+     * come filtro farebbe saltare i record non corrispondenti a SkipInternal, e NEXT
+     * conterebbe i MATCH invece dei record esaminati. Il filtro utente resta attivo. */
+    free(hh->u.dbf.locate_cond);
+    hh->u.dbf.locate_cond = strdup(eff);
+    if (scopeKind == 0) DbfEngine_GoTopInternal(e);
+    else if (scopeKind == 3 && scopeCount > 0) {
+        (void)DbfEngine_PositionAtRecord(e, scopeCount);
+    }
+    /* NEXT/REST partono dal record in cui si trova il cursore. */
+    if (scopeKind == 3) {
+        if (DbfEngine_IsCurrentRecordValid(e)
+            && (!whileText || !*whileText || DbfEngine_EvaluateCondition(e, whileText))
+            && DbfEngine_EvaluateCondition(e, condition)
+            && DbfEngine_EvaluateFilter(e)
+            && (!hh->u.dbf.deleted_on || !DbfEngine_IsCurrentRecordDeleted(e)))
+            found = 1;
+    } else {
+        int examined = 0;
+        int limit = scopeKind == 1 ? (scopeCount > 0 ? scopeCount : 0) : -1;
+        while (!DbfEngine_get_Eof(e) && (limit < 0 || examined < limit)) {
+            if (!DbfEngine_IsCurrentRecordValid(e)) {   /* cancellato nascosto */
+                DbfEngine_StepOne(e);
+                continue;
+            }
+            if (whileText && *whileText && !DbfEngine_EvaluateCondition(e, whileText)) break;
+            examined++;
+            if (DbfEngine_EvaluateCondition(e, condition)
+                && DbfEngine_EvaluateFilter(e)
+                && (!hh->u.dbf.deleted_on || !DbfEngine_IsCurrentRecordDeleted(e))) {
+                found = 1;
+                break;
+            }
+            DbfEngine_StepOne(e);
+        }
+        /* Scope esaurito senza match: cursore a EOF (come il LOCATE ALL storico). Per
+         * RECORD n il record pointer resta sul record indicato. */
+        if (!found && scopeKind != 3) {
+            DbfEngine_GoBottomInternal(e);
+            while (!DbfEngine_get_Eof(e)) DbfEngine_StepOne(e);
         }
     }
-    DbfEngine_GoTopInternal(hh->u.dbf.engine);
-    found = dbf_locate_scan(hh);
     /* Ripristina il filtro utente SENZA GoTop: il cursore resta sul record trovato. */
-    DbfEngine_SetFilterText(hh->u.dbf.engine, prev);
+    DbfEngine_SetFilterText(e, prev);
     gmb_dbf_sync(hh);                     /* recno/eof/bof (azzera anche found) */
     hh->u.dbf.found = found;              /* FOUND() = esito del LOCATE */
     gmb_db_dbf_sync_relations(h);
     return found ? GMB_DB_OK : GMB_DB_NOTFOUND;
+}
+
+int gmb_db_dbf_locate(int64_t h, const char* condition)
+{
+    return gmb_db_dbf_locate_scoped(h, condition, 0, 0, NULL);
 }
 
 int gmb_db_dbf_continue(int64_t h)

@@ -269,10 +269,18 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_locate", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CLocate(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string condition);
 
+    /* LOCATE con scope Clipper (0=ALL 1=NEXT 2=REST 3=RECORD) e WHILE. */
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_locate_scoped", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CLocateScoped(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string condition,
+                                            int scopeKind, int scopeCount,
+                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_continue", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CContinue(long h);
 
     internal static int Locate(long h, string condition) => CLocate(h, condition);
+    internal static int LocateScoped(long h, string condition, int scopeKind, int scopeCount, string? whileText)
+        => CLocateScoped(h, condition, scopeKind, scopeCount, string.IsNullOrEmpty(whileText) ? null : whileText);
     internal static int Continue(long h) => CContinue(h);
 
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_filter", CallingConvention = CallingConvention.Cdecl)]

@@ -4214,10 +4214,11 @@ public static partial class IlRuntime
         }
         Current.Database.DbfGo(h, (long)System.Convert.ToDouble(destination, System.Globalization.CultureInfo.InvariantCulture));
     }
-    public static void DbfLocate(string condition, string? alias = null)
+    public static void DbfLocate(string condition, int scopeKind = 0, double scopeCount = 0,
+                                 string? whileCondition = null, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
-        try { Current.Database.DbfLocate(h, condition); } catch { }
+        try { Current.Database.DbfLocate(h, condition, scopeKind, (int)scopeCount, whileCondition); } catch { }
     }
     public static void DbfContinue(string? alias = null)
     {

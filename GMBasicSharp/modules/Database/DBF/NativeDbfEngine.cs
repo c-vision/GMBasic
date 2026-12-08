@@ -315,7 +315,9 @@ public sealed class NativeDbfEngine : IDisposable
 
     public void SetUnique(bool on) { EnsureOpen(); NativeDbf.SetUnique(_h, on ? 1 : 0); }
     public void SetIndex(string path, bool closeFirst) { EnsureOpen(); NativeDbf.SetIndex(_h, path, closeFirst ? 1 : 0); }
-    public void Locate(string condition) { EnsureOpen(); NativeDbf.Locate(_h, condition); }
+    public void Locate(string condition, int scopeKind = 0, int scopeCount = 0,
+                       string? whileCondition = null)
+    { EnsureOpen(); NativeDbf.LocateScoped(_h, condition, scopeKind, scopeCount, whileCondition); }
     public void ContinueLocate() { EnsureOpen(); NativeDbf.Continue(_h); }
 
     /* FOR salta / WHILE termina: entrambi i testi arrivano al motore C, che li valuta

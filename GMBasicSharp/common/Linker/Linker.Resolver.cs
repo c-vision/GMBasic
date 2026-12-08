@@ -2158,6 +2158,10 @@ public static partial class Linker
             case DbfLocateStmt s:
                 return new DbfLocateStmt(
                     (DbfForClause)ResolveDbfScope(s.Scope, program, true)!,
+                    s.Range is null ? null : ResolveDbfScope(s.Range, program, true),
+                    s.WhileCondition is null
+                        ? null
+                        : (DbfWhileClause)ResolveDbfScope(s.WhileCondition, program, true)!,
                     s.Token
                 ) { ScopeId = s.ScopeId };
 

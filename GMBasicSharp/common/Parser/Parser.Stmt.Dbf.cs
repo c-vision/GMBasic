@@ -662,10 +662,37 @@ public sealed partial class Parser
     public static Stmt ParseDbfLocateStatement(Parser parser, string expectedNamespace)
     {
         var locateToken = parser.Consume(TokenKind.Locate, "Internal parser error: Expected 'LOCATE'.");
-        var scopeClause = ParseScopeClause(parser);
-        if (scopeClause is DbfForClause forClause)
-            return new DbfLocateStmt(forClause, locateToken);
-        throw CreateError(parser.Peek(), "LOCATE requires a FOR <condition> clause.");
+        /* Clipper: LOCATE [<scope>] FOR <cond> [WHILE <cond>]. Lo scope (ALL/NEXT/REST/
+         * RECORD) e il WHILE stoppano la scansione; CONTINUE poi usa solo il FOR. */
+        DbfForClause? forClause = null;
+        DbfWhileClause? whileClause = null;
+        DbfScopeClause? range = null;
+        for (;;)
+        {
+            if (parser.Check(TokenKind.For))
+            {
+                if (forClause is not null)
+                    throw CreateError(parser.Peek(), "La clausola FOR è già stata specificata in LOCATE.");
+                forClause = (DbfForClause)ParseScopeClause(parser)!;
+            }
+            else if (parser.Check(TokenKind.While))
+            {
+                if (whileClause is not null)
+                    throw CreateError(parser.Peek(), "La clausola WHILE è già stata specificata in LOCATE.");
+                whileClause = (DbfWhileClause)ParseScopeClause(parser)!;
+            }
+            else if (parser.Check(TokenKind.All) || parser.Check(TokenKind.Next)
+                     || parser.Check(TokenKind.Rest) || parser.Check(TokenKind.Record))
+            {
+                if (range is not null)
+                    throw CreateError(parser.Peek(), "Lo scope di LOCATE è già stato specificato.");
+                range = ParseScopeClause(parser);
+            }
+            else break;
+        }
+        if (forClause is null)
+            throw CreateError(parser.Peek(), "LOCATE requires a FOR <condition> clause.");
+        return new DbfLocateStmt(forClause, range, whileClause, locateToken);
     }
 
     /// <summary>`DBF CONTINUE`: riprende la scansione dell'ultimo LOCATE dal record successivo.</summary>

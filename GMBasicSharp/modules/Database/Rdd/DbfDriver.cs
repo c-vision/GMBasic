@@ -81,7 +81,9 @@ public class DbfDriver : BaseDriver
     /// <summary>SET INDEX TO: closeFirst chiude gli indici e apre `path`, poi SyncCursorState.</summary>
     public void SetIndex(string path, bool closeFirst) { _engine?.SetIndex(path, closeFirst); SyncCursorState(); }
 
-    public void Locate(string condition) { _engine.Locate(condition); SyncCursorState(); }
+    public void Locate(string condition, int scopeKind = 0, int scopeCount = 0,
+                       string? whileCondition = null)
+    { _engine.Locate(condition, scopeKind, scopeCount, whileCondition); SyncCursorState(); }
     /// <summary>`DBF CONTINUE`: riprende l'ultimo LOCATE dal record successivo.</summary>
     public void ContinueLocate() { _engine.ContinueLocate(); SyncCursorState(); }
 

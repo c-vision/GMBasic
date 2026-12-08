@@ -322,6 +322,10 @@ GMB_DB_API int      gmb_db_dbf_set_filter(int64_t h, const char* expression);
  * record successivo (CONTINUE) della condizione dell'ultimo LOCATE; FOUND()/EOF()
  * riflettono l'esito. Il filtro utente e' ripristinato dopo la scansione. */
 GMB_DB_API int      gmb_db_dbf_locate(int64_t h, const char* condition);
+/* LOCATE con SCOPE Clipper: kind 0=ALL 1=NEXT 2=REST 3=RECORD; whileText ferma la
+ * scansione al primo record che non soddisfa (CONTINUE poi ignora scope e WHILE). */
+GMB_DB_API int      gmb_db_dbf_locate_scoped(int64_t h, const char* condition, int scopeKind,
+                                             int scopeCount, const char* whileText);
 GMB_DB_API int      gmb_db_dbf_continue(int64_t h);
 /* SET UNIQUE ON|OFF: il prossimo INDEX ON dell'area crea un indice UNIQUE. */
 GMB_DB_API int      gmb_db_dbf_set_unique(int64_t h, int on);

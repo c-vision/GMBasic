@@ -306,10 +306,31 @@ public sealed partial class Compiler
     /// per-record dal motore (stessa meccanica del FOR di DELETE/REPLACE/COPY).</summary>
     private void VisitDbfLocateStatement(DbfLocateStmt stmt)
     {
+        /* LOCATE [<scope>] FOR <cond> [WHILE <cond>]: cond, tipo scope (0=ALL 1=NEXT
+         * 2=REST 3=RECORD), conteggio (NEXT/RECORD), testo WHILE. CONTINUE poi ignora
+         * scope e WHILE (solo il FOR resta attivo), come in CA-Clipper. */
         var cond = stmt.Scope.Condition;
         if (cond is LambdaExpr lx && lx.ExpressionBody is not null) cond = lx.ExpressionBody;
         EmitConstant(ExprPlain.From(cond));
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_LOCATE); EmitByte((byte)1);
+        int kind = stmt.Range switch
+        {
+            DbfNextClause => 1,
+            DbfRestClause => 2,
+            DbfRecordClause => 3,
+            _ => 0
+        };
+        EmitConstant((double)kind);
+        if (stmt.Range is DbfNextClause nc) VisitExpression(nc.Count);
+        else if (stmt.Range is DbfRecordClause rc) VisitExpression(rc.RecordNumber);
+        else EmitConstant(0.0);
+        if (stmt.WhileCondition is { } w)
+        {
+            var wc = w.Condition;
+            if (wc is LambdaExpr wlx && wlx.ExpressionBody is not null) wc = wlx.ExpressionBody;
+            EmitConstant(ExprPlain.From(wc));
+        }
+        else EmitConstant("");
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_LOCATE); EmitByte((byte)4);
     }
 
     /// <summary>`DBF CONTINUE`: riprende la scansione dell'ultimo LOCATE.</summary>

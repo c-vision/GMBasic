@@ -1131,6 +1131,8 @@ void DbfEngine_GoBottom(DbfEngine* self);
 void DbfEngine_GoTopInternal(DbfEngine* self);
 void DbfEngine_GoBottomInternal(DbfEngine* self);
 void DbfEngine_Skip(DbfEngine* self, int recordsToSkip);
+/* Passo di UNA posizione nell'ordine corrente, senza filtri (scope NEXT/REST legacy). */
+void DbfEngine_StepOne(DbfEngine* self);
 void DbfEngine_SkipInternal(DbfEngine* self, int recordsToSkip);
 int DbfEngine_IsCurrentRecordValid(const DbfEngine* self);
 int DbfEngine_IsCurrentRecordDeleted(DbfEngine* self);

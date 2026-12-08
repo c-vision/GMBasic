@@ -1201,8 +1201,26 @@ public sealed partial class IlProgramCompiler
                     Expr lc = dloc.Scope.Condition;
                     if (lc is LambdaExpr lloc && lloc.ExpressionBody is not null) lc = lloc.ExpressionBody;
                     _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(lc));
+                    var lkind = dloc.Range switch
+                    {
+                        DbfNextClause => 1,
+                        DbfRestClause => 2,
+                        DbfRecordClause => 3,
+                        _ => 0
+                    };
+                    _il.Emit(OpCodes.Ldc_I4, lkind);
+                    if (dloc.Range is DbfNextClause lnc) EmitExpression(lnc.Count);
+                    else if (dloc.Range is DbfRecordClause lrc) EmitExpression(lrc.RecordNumber);
+                    else _il.Emit(OpCodes.Ldc_R8, 0.0);
+                    if (dloc.WhileCondition is { } lw)
+                    {
+                        var lwc = lw.Condition;
+                        if (lwc is LambdaExpr lwl && lwl.ExpressionBody is not null) lwc = lwl.ExpressionBody;
+                        _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(lwc));
+                    }
+                    else _il.Emit(OpCodes.Ldnull);
                     _il.Emit(OpCodes.Ldnull);
-                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfLocate), typeof(string), typeof(string)));
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfLocate), typeof(string), typeof(int), typeof(double), typeof(string), typeof(string)));
                     break;
                 }
             case DbfContinueStmt dcont:

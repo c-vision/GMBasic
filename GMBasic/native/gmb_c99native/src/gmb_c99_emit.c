@@ -33562,13 +33562,35 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         sb_put(&c->out, ".data);\n"); return;
     case GMB_TOK_Locate:
     {
-        /* DBF LOCATE FOR <cond>: condizione per-record come testo (stessa meccanica del
-         * FOR di DELETE/REPLACE/COPY). FOUND()/EOF() aggiornati dal motore. */
+        /* DBF LOCATE [<scope>] FOR <cond> [WHILE <cond>]: condizione e WHILE come TESTO
+         * (valutati per record dal motore), scope come tipo+conteggio. FOUND()/EOF()
+         * aggiornati dal motore; CONTINUE ignora scope e WHILE (solo il FOR resta). */
         gmb_expr_t* lc = dbf_scope_arg(a, na);
         char lct[1024], lce[2048];
         if (lc && dbf_cond_text(c, lc, lct, (int)sizeof lct)) {
+            int lkind = 0, j;
+            gmb_expr_t* lcnt = NULL;
+            gmb_expr_t* lwh = NULL;
+            char lwt[1024] = "", lwe[2048];
+            for (j = 0; j < na; j++) {
+                const char* w = dom_ident(a[j]);
+                if (!w) continue;
+                if (strcasecmp(w, "ALL") == 0) lkind = 0;
+                else if (strcasecmp(w, "NEXT") == 0) { lkind = 1; if (j + 1 < na) lcnt = a[j + 1]; }
+                else if (strcasecmp(w, "REST") == 0) lkind = 2;
+                else if (strcasecmp(w, "RECORD") == 0) { lkind = 3; if (j + 1 < na) lcnt = a[j + 1]; }
+                else if (strcasecmp(w, "WHILE") == 0 && j + 1 < na && a[j + 1] != lc) lwh = a[j + 1];
+            }
+            if (lwh && dbf_cond_text(c, lwh, lwt, (int)sizeof lwt)) { }
+            else lwt[0] = 0;
             dom_strlit_escaped(lce, (int)sizeof lce, lct);
-            ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_locate(gmb_db_current_dbf(), \"%s\");\n", lce);
+            ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_locate_scoped(gmb_db_current_dbf(), \"%s\", %d, ",
+                              lce, lkind);
+            if (lcnt && lkind != 0) emit_num_operand(c, lcnt); else sb_put(&c->out, "0");
+            if (lwt[0]) {
+                dom_strlit_escaped(lwe, (int)sizeof lwe, lwt);
+                sb_printf(&c->out, ", \"%s\");\n", lwe);
+            } else sb_put(&c->out, ", NULL);\n");
             return;
         }
         c99_fail(c, s->line, "DBF LOCATE: attesa la clausola FOR <condizione>");

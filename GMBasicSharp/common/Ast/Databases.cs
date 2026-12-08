@@ -1587,11 +1587,18 @@ public sealed record DbfSeekStmt(Expr Value, Token Token) : Stmt(Token.Position)
 /// DELETE/REPLACE/COPY (testo serializzato dal compilatore).
 /// </summary>
 [JsonDerivedType(typeof(DbfLocateStmt), nameof(DbfLocateStmt))]
-public sealed record DbfLocateStmt(DbfForClause Scope, Token Token) : Stmt(Token.Position)
+public sealed record DbfLocateStmt(
+    DbfForClause Scope,
+    DbfScopeClause? Range,
+    DbfWhileClause? WhileCondition,
+    Token Token) : Stmt(Token.Position)
 {
     public override string ToString() => $"LOCATE FOR {Scope.Condition}";
     public override AstNode DeepClone()
-        => new DbfLocateStmt((DbfForClause)Scope.DeepClone(), (Token)Token.DeepClone());
+        => new DbfLocateStmt((DbfForClause)Scope.DeepClone(),
+                             (DbfScopeClause?)Range?.DeepClone(),
+                             (DbfWhileClause?)WhileCondition?.DeepClone(),
+                             (Token)Token.DeepClone());
 }
 
 /// <summary>Rappresenta l'istruzione `CONTINUE` di un LOCATE (riprende la scansione).</summary>

@@ -87,7 +87,8 @@ public interface IDatabaseService
     void DbfSkip(long handle, int count);
     bool DbfSeek(long handle, object key);
     /// <summary>`DBF LOCATE FOR <cond>`: posiziona sul primo record che soddisfa (FOUND/EOF).</summary>
-    void DbfLocate(long handle, string condition);
+    void DbfLocate(long handle, string condition, int scopeKind = 0, int scopeCount = 0,
+                   string? whileCondition = null);
     /// <summary>`DBF CONTINUE`: riprende la scansione dell'ultimo LOCATE.</summary>
     void DbfContinue(long handle);
     void DbfSetOrder(long handle, int indexOrder);
