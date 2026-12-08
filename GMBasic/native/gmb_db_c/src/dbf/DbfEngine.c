@@ -4171,8 +4171,25 @@ static int eng_replace_index_by_name(DbfEngine* self, const char* name, IndexHan
     return GMB_DB_OK;
 }
 
+/* Voce per l'indice UNIQUE: chiave + record di provenienza. La deduplica avviene DOPO
+ * l'ordinamento, cosi' vale per TUTTI i formati (NTX/NDX/MDX/CDX) in un solo punto: una
+ * sola voce per chiave, quella del PRIMO record (ordine fisico) che la produce. */
+typedef struct EngUniqEnt {
+    int Recno;
+    uint8_t Key[GMB_DBF_ENGINE_KEY_MAX];
+} EngUniqEnt;
+
+static int eng_uniq_cmp(const void* a, const void* b)
+{
+    const EngUniqEnt* x = (const EngUniqEnt*)a;
+    const EngUniqEnt* y = (const EngUniqEnt*)b;
+    int c = memcmp(x->Key, y->Key, GMB_DBF_ENGINE_KEY_MAX);
+    if (c != 0) return c;
+    return x->Recno - y->Recno;
+}
+
 static int eng_rebuild_into(DbfEngine* self, IndexHandle* h, int keyLength,
-                            DbfEngineKeyProducer producer, void* ctx)
+                            DbfEngineKeyProducer producer, void* ctx, int isUnique)
 {
     uint32_t count, i;
     uint8_t key[GMB_DBF_ENGINE_KEY_MAX];
@@ -4183,6 +4200,36 @@ static int eng_rebuild_into(DbfEngine* self, IndexHandle* h, int keyLength,
 
     if (keyLength <= 0 || keyLength > GMB_DBF_ENGINE_KEY_MAX) return GMB_DB_ARG;
     count = DbfEngine_GetTotalRecordCount(self);
+    if (isUnique) {
+        EngUniqEnt* arr = (EngUniqEnt*)malloc((size_t)(count > 0 ? count : 1) * sizeof(EngUniqEnt));
+        int n = 0, j, prev = -1;
+        if (!arr) return GMB_DB_ERR;
+        for (i = 1; i <= count; i++) {
+            if (DbfFile_ReadRawRecord(self->dbfFile, (int)i, &isDeleted, &raw, &rawLen) != GMB_DB_OK)
+                { free(arr); return GMB_DB_ERR; }
+            free(raw);
+            raw = NULL;
+            if (isDeleted && !self->deletedVisible) continue;
+            memset(key, ' ', (size_t)keyLength);
+            keyLen = keyLength;
+            if (producer(self, (int)i, key, keyLength, &keyLen, ctx) != GMB_DB_OK) continue;
+            if (keyLen <= 0) continue;
+            if (keyLen > keyLength) keyLen = keyLength;
+            memset(&arr[n], 0, sizeof(arr[n]));
+            arr[n].Recno = (int)i;
+            memcpy(arr[n].Key, key, (size_t)keyLen);
+            n++;
+        }
+        if (n > 1) qsort(arr, (size_t)n, sizeof(arr[0]), eng_uniq_cmp);
+        for (j = 0; j < n; j++) {
+            if (prev >= 0 && memcmp(arr[j].Key, arr[prev].Key, (size_t)keyLength) == 0) continue;
+            if (IndexHandle_Insert(h, arr[j].Key, keyLength, arr[j].Recno) != GMB_DB_OK)
+                { free(arr); return GMB_DB_ERR; }
+            prev = j;
+        }
+        free(arr);
+        return GMB_DB_OK;
+    }
     for (i = 1; i <= count; i++) {
         if (DbfFile_ReadRawRecord(self->dbfFile, (int)i, &isDeleted, &raw, &rawLen) != GMB_DB_OK)
             return GMB_DB_ERR;
@@ -4243,7 +4290,7 @@ int DbfEngine_IndexOn(DbfEngine* self, const char* newIndexPath, const char* key
     }
     snprintf(h.Path, sizeof(h.Path), "%s", newIndexPath);
 
-    if (eng_rebuild_into(self, &h, keyLength, prod, ctx) != GMB_DB_OK) {
+    if (eng_rebuild_into(self, &h, keyLength, prod, ctx, isUnique) != GMB_DB_OK) {
         IndexHandle_Dispose(&h);
         return GMB_DB_ERR;
     }

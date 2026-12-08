@@ -1968,6 +1968,14 @@ int gmb_db_dbf_get_filter(int64_t h, char* out, int outCap)
     return GMB_DB_OK;
 }
 
+int gmb_db_dbf_set_unique(int64_t h, int on)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
+    hh->u.dbf.unique_index = on ? 1 : 0;
+    return GMB_DB_OK;
+}
+
 int gmb_db_dbf_set_deleted(int64_t h, int on)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);

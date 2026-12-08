@@ -1,5 +1,5 @@
 ' MiniTest §4.1 — TOTAL ON ... FIELDS ... FOR (condizione nuda)
-' EXPECT: rows= 2 first=Milano/ 200/Milano-1/ 1|second=Roma/ 150/Roma-2
+' EXPECT: rows= 2 first=Milano/ 200/Milano-1/ 1|second=Roma/ 150/Roma-1
 IMPORT DBF
 TYPE TT
     Citta AS STRING * 20

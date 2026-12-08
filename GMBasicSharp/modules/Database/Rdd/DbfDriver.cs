@@ -68,6 +68,9 @@ public class DbfDriver : BaseDriver
     }
 
     /// <summary>`DBF LOCATE FOR <cond>`: scansione fisica, FOUND()/EOF() aggiornati.</summary>
+    /// <summary>SET UNIQUE ON|OFF: il prossimo INDEX ON crea un indice UNIQUE.</summary>
+    public void SetUnique(bool on) => _engine?.SetUnique(on);
+
     public void Locate(string condition) { _engine.Locate(condition); SyncCursorState(); }
     /// <summary>`DBF CONTINUE`: riprende l'ultimo LOCATE dal record successivo.</summary>
     public void ContinueLocate() { _engine.ContinueLocate(); SyncCursorState(); }

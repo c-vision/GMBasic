@@ -8789,6 +8789,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SYS_DBF_INDEX_ON, vm_sys_db },
     { GMB_SYS_DBF_SET_EXACT, vm_sys_db },
     { GMB_SYS_DBF_SET_NEAR, vm_sys_db },
+    { GMB_SYS_DBF_SET_UNIQUE, vm_sys_db },
     { GMB_SYS_DBF_LOCATE, vm_sys_db },
     { GMB_SYS_DBF_CONTINUE, vm_sys_db },
     { GMB_SYS_DBF_SET_EXCLUSIVE, vm_sys_db },

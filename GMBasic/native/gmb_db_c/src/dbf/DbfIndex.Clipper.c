@@ -1199,6 +1199,15 @@ int ClipperNtxWritable_Insert(ClipperNtxWritable* self, const uint8_t* keyBytes,
         pthread_mutex_unlock(&self->Lock);
         return GMB_DB_ERR;
     }
+    /* Chiavi UGUALI in ordine di RECORD (come Clipper): clipw_find puo' restituire una
+     * posizione in mezzo ai duplicati, e inserire li' inverte le voci con la stessa
+     * chiave. Si scorre fino alla prima voce uguale con Recno maggiore. */
+    if (exact) {
+        while (idx < self->N
+               && clip_seq_cmp(keyBytes, keyLen, self->Entries[idx].Key, self->Entries[idx].KeyLen) == 0
+               && self->Entries[idx].Recno < recno)
+            idx++;
+    }
     if (idx < self->N) {
         memmove(&self->Entries[idx + 1], &self->Entries[idx], (size_t)(self->N - idx) * sizeof(ClipEnt));
     }

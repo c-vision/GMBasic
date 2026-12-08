@@ -566,6 +566,13 @@ public sealed partial class Compiler
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_NEAR); EmitByte((byte)1);
     }
 
+    /// <summary>SET UNIQUE ON|OFF: flag dell'area consumato dal prossimo INDEX ON (indice UNIQUE).</summary>
+    private void VisitDbfSetUniqueStatement(DbfSetUniqueStmt stmt)
+    {
+        EmitConstant(stmt.State.Kind == TokenKind.On);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_UNIQUE); EmitByte((byte)1);
+    }
+
     /// <summary>
     /// Compila un'istruzione DBF SET EXACT ON/OFF.
     /// </summary>

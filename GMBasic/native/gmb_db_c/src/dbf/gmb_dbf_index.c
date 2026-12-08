@@ -89,6 +89,8 @@ static int dbf_index_on_impl(int64_t h, const char* field, const char* index_pat
             return GMB_DB_ERR;
         }
     }
+    /* SET UNIQUE ON: l'indice nasce UNIQUE anche se il chiamante passa unique=0. */
+    if (hh->u.dbf.unique_index) unique = 1;
     if (DbfEngine_IndexOn(e, index_path, expr, keyLen, unique,
                           (tag && *tag) ? tag : NULL, NULL, NULL) != GMB_DB_OK)
         return GMB_DB_ERR;

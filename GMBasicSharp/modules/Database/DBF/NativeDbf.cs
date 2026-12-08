@@ -245,6 +245,11 @@ internal static class NativeDbf
     // Filtri, relazioni, aggregazioni
     // ========================================================================
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_unique", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSetUnique(long h, int on);
+
+    internal static int SetUnique(long h, int on) => CSetUnique(h, on);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_locate", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CLocate(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string condition);
 

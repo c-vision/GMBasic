@@ -75,6 +75,9 @@ typedef struct {
      * SET DELETED (0 = OFF, default Clipper: i cancellati sono visibili). */
     char* locate_cond;
     int deleted_on;
+    /* SET UNIQUE ON|OFF (Clipper): il prossimo INDEX ON crea un indice UNIQUE (una sola
+     * voce per chiave). Vale per l'area corrente, come il resto dei SET del dominio. */
+    int unique_index;
     int index_count;
     char index_path[GMB_DBF_AREA_MAX_INDEXES][1024];
     int  index_key_field[GMB_DBF_AREA_MAX_INDEXES];
