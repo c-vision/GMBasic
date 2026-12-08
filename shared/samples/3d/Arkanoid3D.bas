@@ -31,6 +31,7 @@
 IMPORT SCENE
 IMPORT GRAPHICS
 IMPORT CONVERSIONS
+IMPORT JOY
 
 SUB Main()
   LIVE = 0                  ' 1 = pad vero (finestra), 0 = autopilota
@@ -161,8 +162,10 @@ SUB Main()
   bricks_left = NB
   over = 0
   won = 0
+  played = 0
 
   FOR fr = 0 TO 2999              ' tetto: la partita finisce prima, con EXIT
+    played = played + 1           ' contato a mano: dopo NEXT il valore di fr non è portabile
     ' ── 1. input ────────────────────────────────────────────────────────────
     IF LIVE = 1 THEN
       m = JOY.MASK(0)
@@ -342,7 +345,7 @@ SUB Main()
     END IF
   NEXT fr
 
-  PRINT "frame giocati: "; fr
+  PRINT "frame giocati: "; played
   PRINT "punti: "; score; "  mattoni rimasti: "; bricks_left; "  vite: "; lives
   PRINT "vinto: "; won; "  palla: x="; bx; " y="; by; " vx="; vx; " vy="; vy
   PRINT "disegnati: "; SCENE.DRAWN(); "  scartati: "; SCENE.CULLED(); "  pixel: "; SCENE.PIXELS()
