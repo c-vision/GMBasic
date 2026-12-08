@@ -10,6 +10,7 @@
 #define GMMATH_GM_SIGNAL_H
 
 #include "gm_core.h"
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -32,10 +33,12 @@ long gm_signal_butter(int order, const gm_real *wn, int nwn, const char *btype);
 long gm_signal_cheby1(int order, gm_real rp, const gm_real *wn, int nwn, const char *btype);
 long gm_signal_cheby2(int order, gm_real rs, const gm_real *wn, int nwn, const char *btype);
 long gm_signal_ellip(int order, gm_real rp, gm_real rs, const gm_real *wn, int nwn, const char *btype);
-/* Applica il filtro (handle): output allocato. */
-gm_real *gm_signal_lfilter(long h, const gm_real *x, int nx, int *out_len);
-gm_real *gm_signal_filtfilt(long h, const gm_real *x, int nx, int *out_len);
-gm_real *gm_signal_freqz(long h, int npts, int *out_len);
+/* Applica il filtro (handle). L'handle è `int64_t` come in gmi_filters.c: su wasm32 `long`
+   è 32 bit e il chiamante passerebbe un i32 a una funzione che legge un i64 (trap a
+   runtime, nessun errore di link). */
+gm_real *gm_signal_lfilter(int64_t h, const gm_real *x, int nx, int *out_len);
+gm_real *gm_signal_filtfilt(int64_t h, const gm_real *x, int nx, int *out_len);
+gm_real *gm_signal_freqz(int64_t h, int npts, int *out_len);
 
 /* scipy.spatial / signal. */
 gm_real *gm_signal_cdist(const gm_real *x, int nx, int dx, const gm_real *y, int ny, int dy,

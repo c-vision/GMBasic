@@ -63,7 +63,6 @@ END SUB
 ' Famiglia rolling/trasformazioni. Le funzioni che restituiscono serie hanno
 ' la STESSA forma del builtin (array di n-w+1 valori per le finestre mobili).
 ' ═══════════════════════════════════════════════════════════════════════════
-DECLARE NATIVE SUB RXF_MA LIB "gmbstats" ALIAS "ofx_ts_macoeff" (x() AS DOUBLE, n AS LONG, w AS LONG, out() AS DOUBLE)
 DECLARE NATIVE SUB RXF_EMA LIB "gmbstats" ALIAS "ofx_ts_ema" (x() AS DOUBLE, n AS LONG, period AS LONG, out() AS DOUBLE)
 DECLARE NATIVE SUB RXF_MINMAX LIB "gmbstats" ALIAS "ofx_ts_minmax" (x() AS DOUBLE, n AS LONG, out() AS DOUBLE)
 DECLARE NATIVE FUNCTION RXF_AUTOCORR LIB "gmbstats" ALIAS "ofx_ts_autocorr" (x() AS DOUBLE, n AS LONG, lag AS LONG) AS DOUBLE
@@ -177,7 +176,8 @@ END FUNCTION
 PUBLIC FUNCTION TSMA(series() AS DOUBLE, period AS LONG) AS ARRAY OF DOUBLE
     DIM n AS LONG = UBOUND(series) + 1
     DIM o(n - period) AS DOUBLE
-    ' MEDIA MOBILE (n-period+1 valori). Prima chiamava RXF_MA -> ofx_ts_macoeff, che
+    ' MEDIA MOBILE (n-period+1 valori). Prima chiamava ofx_ts_macoeff (dichiarato due
+    ' volte, SUB e FUNCTION: alias duplicato che rompeva la tabella FFI su C99Native), che
     ' restituisce i COEFFICIENTI di autocorrelazione del modello MA (q valori), non la
     ' media mobile: i test stampavano 0 sull'ultimo elemento su tutte le gambe.
     CALL RXF_ROLL_MEAN(series, n, period, o)

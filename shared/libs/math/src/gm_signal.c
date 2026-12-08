@@ -5,39 +5,41 @@
 #include <math.h>
 #include <stdlib.h>
 
-extern double *gmi_signal_convolve(const double *, long, const double *, long, long *);
-extern double *gmi_signal_correlate(const double *, long, const double *, long, long *);
-extern double *gmi_signal_window(long, int, long *);
+/* Firme allineate a gmi_math.c: `gmb_int_t` = int64_t. Con `long` su wasm32 si passano
+   i32 dove il callee legge i64 (mismatch di firma silenzioso, trap a runtime). */
+extern double *gmi_signal_convolve(const double *, int64_t, const double *, int64_t, int64_t *);
+extern double *gmi_signal_correlate(const double *, int64_t, const double *, int64_t, int64_t *);
+extern double *gmi_signal_window(int64_t, int, int64_t *);
 extern double *gmi_firwin(int, const double *, int, const char *, const char *);
 extern double *gmi_find_peaks(const double *, int, double, int *);
 extern long gm_signal_butter(int, const double *, int, const char *);
 extern long gm_signal_cheby1(int, double, const double *, int, const char *);
 extern long gm_signal_cheby2(int, double, const double *, int, const char *);
 extern long gm_signal_ellip(int, double, double, const double *, int, const char *);
-extern double *gmi_filter_lfilter(long, const double *, int, long *);
-extern double *gmi_filter_filtfilt(long, const double *, int, long *);
-extern double *gmi_filter_freqz(long, int, long *);
-extern double *gmi_cdist_flat(const double *, int, int, const double *, int, int, const char *, long *);
-extern double *gmi_pdist_flat(const double *, int, int, const char *, long *);
-extern double *gmi_convex_hull_flat(const double *, int, int, long *);
-extern double *gmi_savgol_filter(const double *, int, int, int, long *);
-extern double *gmi_resample(const double *, int, int, long *);
-extern double *gmi_decimate(const double *, int, int, long *);
+extern double *gmi_filter_lfilter(int64_t, const double *, int, int64_t *);
+extern double *gmi_filter_filtfilt(int64_t, const double *, int, int64_t *);
+extern double *gmi_filter_freqz(int64_t, int, int64_t *);
+extern double *gmi_cdist_flat(const double *, int, int, const double *, int, int, const char *, int *, int *);
+extern double *gmi_pdist_flat(const double *, int, int, const char *, int64_t *);
+extern double *gmi_convex_hull_flat(const double *, int, int, int64_t *);
+extern double *gmi_savgol_filter(const double *, int, int, int, int64_t *);
+extern double *gmi_resample(const double *, int, int, int64_t *);
+extern double *gmi_decimate(const double *, int, int, int64_t *);
 extern double *gmi_welch(const double *, int, int, double, int *);
 
 gm_real *gm_signal_convolve(const gm_real *x, int nx, const gm_real *k, int nk, int *out_len)
 {
-    long on = 0; double *r = gmi_signal_convolve(x, nx, k, nk, &on);
+    int64_t on = 0; double *r = gmi_signal_convolve(x, nx, k, nk, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_correlate(const gm_real *x, int nx, const gm_real *k, int nk, int *out_len)
 {
-    long on = 0; double *r = gmi_signal_correlate(x, nx, k, nk, &on);
+    int64_t on = 0; double *r = gmi_signal_correlate(x, nx, k, nk, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_window(int n, int kind, int *out_len)
 {
-    long on = 0; double *r = gmi_signal_window(n, kind, &on);
+    int64_t on = 0; double *r = gmi_signal_window(n, kind, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_firwin(int numtaps, const gm_real *cutoff, int ncut,
@@ -57,50 +59,51 @@ int *gm_signal_find_peaks(const gm_real *x, int n, gm_real distance, int *out_le
     free(r);
     return idx;
 }
-gm_real *gm_signal_lfilter(long h, const gm_real *x, int nx, int *out_len)
+gm_real *gm_signal_lfilter(int64_t h, const gm_real *x, int nx, int *out_len)
 {
-    long on = 0; double *r = gmi_filter_lfilter(h, x, nx, &on);
+    int64_t on = 0; double *r = gmi_filter_lfilter(h, x, nx, &on);
     if (out_len) *out_len = (int)on; return r;
 }
-gm_real *gm_signal_filtfilt(long h, const gm_real *x, int nx, int *out_len)
+gm_real *gm_signal_filtfilt(int64_t h, const gm_real *x, int nx, int *out_len)
 {
-    long on = 0; double *r = gmi_filter_filtfilt(h, x, nx, &on);
+    int64_t on = 0; double *r = gmi_filter_filtfilt(h, x, nx, &on);
     if (out_len) *out_len = (int)on; return r;
 }
-gm_real *gm_signal_freqz(long h, int npts, int *out_len)
+gm_real *gm_signal_freqz(int64_t h, int npts, int *out_len)
 {
-    long on = 0; double *r = gmi_filter_freqz(h, npts, &on);
+    int64_t on = 0; double *r = gmi_filter_freqz(h, npts, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_cdist(const gm_real *x, int nx, int dx, const gm_real *y, int ny, int dy,
                          const char *metric, int *out_len)
 {
-    long on = 0; double *r = gmi_cdist_flat(x, nx, dx, y, ny, dy, metric, &on);
-    if (out_len) *out_len = (int)on; return r;
+    int rows = 0, cols = 0;
+    double *r = gmi_cdist_flat(x, nx, dx, y, ny, dy, metric, &rows, &cols);
+    if (out_len) *out_len = rows * cols; return r;
 }
 gm_real *gm_signal_pdist(const gm_real *x, int n, int d, const char *metric, int *out_len)
 {
-    long on = 0; double *r = gmi_pdist_flat(x, n, d, metric, &on);
+    int64_t on = 0; double *r = gmi_pdist_flat(x, n, d, metric, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_convex_hull(const gm_real *pts, int n, int stride, int *out_len)
 {
-    long on = 0; double *r = gmi_convex_hull_flat(pts, n, stride, &on);
+    int64_t on = 0; double *r = gmi_convex_hull_flat(pts, n, stride, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_savgol(const gm_real *x, int n, int window, int polyorder, int *out_len)
 {
-    long on = 0; double *r = gmi_savgol_filter(x, n, window, polyorder, &on);
+    int64_t on = 0; double *r = gmi_savgol_filter(x, n, window, polyorder, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_resample(const gm_real *x, int n, int num, int *out_len)
 {
-    long on = 0; double *r = gmi_resample(x, n, num, &on);
+    int64_t on = 0; double *r = gmi_resample(x, n, num, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_decimate(const gm_real *x, int n, int q, int *out_len)
 {
-    long on = 0; double *r = gmi_decimate(x, n, q, &on);
+    int64_t on = 0; double *r = gmi_decimate(x, n, q, &on);
     if (out_len) *out_len = (int)on; return r;
 }
 gm_real *gm_signal_welch(const gm_real *x, int n, int nperseg, gm_real fs, int *out_len)

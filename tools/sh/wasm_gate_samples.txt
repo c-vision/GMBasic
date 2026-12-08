@@ -72,6 +72,7 @@ shared/minitests/misc2/chr.bas
 shared/minitests/misc2/fix.bas
 shared/minitests/misc2/int.bas
 shared/minitests/misc2/ltrim.bas
+shared/minitests/signal/signal_all.bas
 shared/minitests/strings/amp_concat.bas
 shared/minitests/strings/assetfilename.bas
 shared/minitests/strings/case_alias_parity.bas
@@ -82,6 +83,7 @@ shared/minitests/strings_extra/camel.bas
 shared/minitests/strings_extra/case.bas
 shared/minitests/strings_extra/contains.bas
 shared/minitests/strings_extra/dup.bas
+shared/minitests/timeseries/bandstop.bas
 shared/minitests/trig/atan.bas
 shared/minitests/trig/cos.bas
 shared/minitests/trig/log10.bas
