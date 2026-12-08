@@ -149,10 +149,14 @@ See `Bugs/(solved) - Wasm-FFI-Thunk-Gen-Lento-Simboli-Senza-Header`.
 Baseline unchanged: `math_abs`, `bits/bitfield`, `geom/dist3d`, `special/gammainc`,
 `analysis/anova` are all `PARI`.
 
-**Still open on the FFI path.** `opt/mt41_brent` now emits, compiles and links (221 symbols,
-10 families) and stops at **runtime** with `function signature mismatch` in the BASIC callback
-trampoline (`gmb_cbtramp_3_0` ← `optb_t_fx` ← `gmi_opt_brent`). That trampoline signature is
-produced by the C emitter (`gmb_c99_emit*.c`), not by the FFI tool, so it is fixed there.
+**Was open on the FFI path, now measured closed.** `opt/mt41_brent` used to stop at **runtime**
+with `function signature mismatch` in the BASIC callback trampoline (`gmb_cbtramp_3_0` ←
+`optb_t_fx` ← `gmi_opt_brent`): the per-slot trampoline called `f.fn` with the lambda ABI
+`(void*, args…)` while a named FUNCTION travels with `.ctx = NULL` and ABI `(args…)` — harmless
+UB on arm64/x86-64, fatal type mismatch on wasm. It was an **emitter** issue
+(`emit_ffi_cb_tramp` now picks the signature from `f.ctx`, commit `164cfe6a`, 2026-12-05), not an
+FFI-tool one. Re-measured 2026-12-08 with the current tooling: **PARI** (`v= 1.414214`,
+221 symbols, 10 families, 427 objects, 2:08 here).
 
 ## Documentation
 
