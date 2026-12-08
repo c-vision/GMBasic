@@ -2029,8 +2029,16 @@ public sealed partial class Parser
         keyExpression = parser.ParseExpression();
         parser.Consume(TokenKind.Into, "Expected 'INTO' after relation key expression.");
         childAlias = parser.Consume(TokenKind.Identifier, "Expected work area alias after 'INTO'.");
+        /* ADDITIVE non e' keyword del lessico: soft keyword (default Clipper = sostituisce). */
+        var additive = false;
+        if (parser.Peek().Kind == TokenKind.Identifier
+            && parser.Peek().Lexeme.Equals("ADDITIVE", StringComparison.OrdinalIgnoreCase))
+        {
+            parser.Advance();
+            additive = true;
+        }
 
-        return new DbfSetRelationStmt(keyExpression, childAlias, commandToken);
+        return new DbfSetRelationStmt(keyExpression, childAlias, commandToken, additive);
     }
 
     /// <summary>

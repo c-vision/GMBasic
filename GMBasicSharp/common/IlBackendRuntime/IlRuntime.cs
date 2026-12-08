@@ -4339,7 +4339,8 @@ public static partial class IlRuntime
         // Risolve il path relativo con DBF SET DEFAULT / cartella programma (come DbfCreate).
         try { Current.Database.DbfCopyStructure(h, ResolveDbPath(destPath)); } catch { }
     }
-    public static void DbfSetRelation(string keyExpression, string? childAlias, string? alias = null)
+    public static void DbfSetRelation(string keyExpression, string? childAlias, bool additive = false,
+                                      string? alias = null)
     {
         var h = DbfHandleFor(alias);
         if (h < 0) return;
@@ -4351,7 +4352,7 @@ public static partial class IlRuntime
         }
         var hc = childAlias != null ? DbfHandleFor(childAlias) : -1;
         if (hc < 0) return;
-        try { Current.Database.DbfSetRelation(hc, h, keyExpression); } catch { }
+        try { Current.Database.DbfSetRelation(hc, h, keyExpression, additive); } catch { }
     }
     public static void DbfJoin(string secondaryAlias, string destPath, object? condition, string? alias = null,
                                string? fields = null)

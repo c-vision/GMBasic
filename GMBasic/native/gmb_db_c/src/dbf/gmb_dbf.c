@@ -1067,22 +1067,39 @@ static char* dbf_rel_strdup(const char* s)
     return d;
 }
 
-int gmb_db_dbf_set_relation(int64_t child, int64_t parent, const char* keyExpr)
+static void dbf_clear_outgoing(int64_t parent)
+{
+    int i;
+    for (i = 0; i < g_dbf_relations_n; ) {
+        if (g_dbf_relations[i].parent == parent) {
+            free(g_dbf_relations[i].key);
+            g_dbf_relations[i] = g_dbf_relations[g_dbf_relations_n - 1];
+            g_dbf_relations_n--;
+        } else i++;
+    }
+}
+
+int gmb_db_dbf_set_relation_ex(int64_t child, int64_t parent, const char* keyExpr, int additive)
 {
     int i;
     /* `SET RELATION TO` senza chiave/figlio (Clipper): rimuove TUTTE le relazioni uscenti
      * dall'area padre corrente — parità con ClearOutgoingRelations del C#. */
     if (child <= 0 && parent > 0 && (!keyExpr || !keyExpr[0])) {
+        dbf_clear_outgoing(parent);
+        return GMB_DB_OK;
+    }
+    if (child <= 0 || parent <= 0) return GMB_DB_ERR;
+    /* Senza ADDITIVE la nuova relazione SOSTITUISCE quelle gia' uscenti dal padre
+     * (default Clipper); il figlio stesso viene aggiornato in place piu' sotto. */
+    if (!additive) {
         for (i = 0; i < g_dbf_relations_n; ) {
-            if (g_dbf_relations[i].parent == parent) {
+            if (g_dbf_relations[i].parent == parent && g_dbf_relations[i].child != child) {
                 free(g_dbf_relations[i].key);
                 g_dbf_relations[i] = g_dbf_relations[g_dbf_relations_n - 1];
                 g_dbf_relations_n--;
             } else i++;
         }
-        return GMB_DB_OK;
     }
-    if (child <= 0 || parent <= 0) return GMB_DB_ERR;
     for (i = 0; i < g_dbf_relations_n; i++) {
         if (g_dbf_relations[i].child == child) {
             char* nk = dbf_rel_strdup(keyExpr ? keyExpr : "");
@@ -1103,6 +1120,12 @@ int gmb_db_dbf_set_relation(int64_t child, int64_t parent, const char* keyExpr)
     }
     g_dbf_relations_n++;
     return GMB_DB_OK;
+}
+
+int gmb_db_dbf_set_relation(int64_t child, int64_t parent, const char* keyExpr)
+{
+    /* Chiamanti storici (ABI a 3 argomenti): comportamento precedente = ADDITIVE. */
+    return gmb_db_dbf_set_relation_ex(child, parent, keyExpr, 1);
 }
 
 /* DBRELATION: espressione chiave della relazione attiva per l'area (stringa vuota se non

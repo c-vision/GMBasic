@@ -308,6 +308,10 @@ GMB_DB_API int      gmb_db_dbf_set_unique(int64_t h, int on);
 /* SET INDEX TO <lista>: closeFirst=1 chiude gli indici dell'area e apre `path` (primo
  * della lista); closeFirst=0 apre un indice successivo. path vuoto/NULL = chiude tutto. */
 GMB_DB_API int      gmb_db_dbf_set_index(int64_t h, const char* path, int closeFirst);
+/* SET RELATION ... [ADDITIVE]: additive=0 (default Clipper) sostituisce le relazioni
+ * uscenti dal padre; additive=1 le conserva. */
+GMB_DB_API int      gmb_db_dbf_set_relation_ex(int64_t child, int64_t parent,
+                                               const char* keyExpr, int additive);
 GMB_DB_API int      gmb_db_dbf_get_filter(int64_t h, char* out, int outCap);
 GMB_DB_API gmb_string_t gmb_db_dbf_get_filter_str(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_deleted(int64_t h, int on);

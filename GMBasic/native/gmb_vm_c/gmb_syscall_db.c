@@ -1950,6 +1950,12 @@ static int gmb_sys_GMB_SYS_DBF_SET_RELATION(gmb_vm_t* vm, gmb_task_t* task, int 
 {
 int i;
 {
+        int radd = 1;   /* chunk storici a 2 argomenti: ADDITIVE (comportamento precedente) */
+        if (argc >= 3) {
+            gmb_stack_entry_t af = gmb_task_pop(task);
+            radd = af.type == 1 ? (int)af.num : 0;
+            gmb_obj_release(af.ref);
+        }
         gmb_stack_entry_t ca = gmb_task_pop(task); char calb[128]; vm_entry_str(ca, calb, (int)sizeof(calb)); gmb_obj_release(ca.ref);
         gmb_stack_entry_t ke = gmb_task_pop(task); char keb[256]; vm_entry_str(ke, keb, (int)sizeof(keb)); gmb_obj_release(ke.ref);
         int64_t parentR = gmb_db_current_dbf();
@@ -1957,7 +1963,7 @@ int i;
         for (i = 0; i < vm->vm_dbf_alias_count && childR == 0; i++)
             if (strcasecmp(vm->vm_dbf_alias[i], calb) == 0) childR = vm->vm_dbf_alias_handle[i];
         if (childR > 0 && parentR > 0)
-            gmb_db_dbf_set_relation(childR, parentR, keb);
+            gmb_db_dbf_set_relation_ex(childR, parentR, keb, radd);
         else if (parentR > 0 && !keb[0])
             gmb_db_dbf_set_relation(0, parentR, "");   /* SET RELATION TO senza chiave: azzera */
         push_num_entry(task, 0.0, GMB_BT_NUMBER);

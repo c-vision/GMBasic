@@ -130,7 +130,7 @@ public interface IDatabaseService
     void DbfAppendFrom(long handle, string sourcePath, string? condition, string? fields = null,
                        int format = 0, int delimiter = 0, bool quoted = false);
     void DbfCopyStructure(long handle, string destPath);
-    void DbfSetRelation(long handle, long parentHandle, string keyExpression);
+    void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false);
     void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition, string? fields = null);
     void DbfUpdate(long handle, string keyField, string[] fieldNames, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, object?>[] valueEvaluators);
     /// <summary>DBF UPDATE ON &lt;key&gt; FROM &lt;alias&gt; REPLACE …: aggiorna la destinazione

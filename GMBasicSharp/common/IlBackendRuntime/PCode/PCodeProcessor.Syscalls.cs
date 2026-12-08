@@ -4325,6 +4325,7 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.DBF_SET_RELATION:
             {
+                var relAdditive = argCount >= 3 ? PopNum(task) != 0 : true;
                 var childAlias = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var key = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
                 var parent = ResolveDbfDriver(task, null);
@@ -4341,6 +4342,16 @@ internal sealed partial class PCodeProcessor
                     }
                     else
                     {
+                        if (!relAdditive)
+                        {
+                            for (var a = 1; a <= Basic.Databases.Rdd.DataSession.MaxWorkareas; a++)
+                            {
+                                var old = _dataSession.GetWorkArea(a)?.Driver;
+                                if (old != null && old.HasActiveRelation && ReferenceEquals(old.ParentRelationDriver, parent)
+                                    && !ReferenceEquals(old, _dataSession.FindAlias(childAlias)))
+                                    old.ClearRelation();
+                            }
+                        }
                         var child = _dataSession.FindAlias(childAlias);
                         if (child != null)
                             try { child.SetRelation(parent, key); child.SyncRelation(); } catch { }

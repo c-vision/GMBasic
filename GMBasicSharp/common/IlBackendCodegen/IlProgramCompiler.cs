@@ -1636,8 +1636,9 @@ public sealed partial class IlProgramCompiler
                   else _il.Emit(OpCodes.Ldnull);
                   if (dsrel.ChildAlias is not null) _il.Emit(OpCodes.Ldstr, dsrel.ChildAlias.Lexeme);
                   else _il.Emit(OpCodes.Ldnull);
+                  _il.Emit(dsrel.Additive ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
                   _il.Emit(OpCodes.Ldnull);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetRelation), typeof(string), typeof(string), typeof(string)));
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSetRelation), typeof(string), typeof(string), typeof(bool), typeof(string)));
                   break;
               }
               case DbfSetExclusiveStmt dsex:

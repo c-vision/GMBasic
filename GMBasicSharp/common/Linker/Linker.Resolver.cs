@@ -2297,7 +2297,8 @@ public static partial class Linker
                 return new DbfSetRelationStmt(
                     s.KeyExpression != null ? ResolveExpression(s.KeyExpression, program) : null,
                     s.ChildAlias,
-                    s.Token
+                    s.Token,
+                    s.Additive
                 ) { ScopeId = s.ScopeId };
 
             case DbfIndexOnStmt s:

@@ -1974,7 +1974,8 @@ public sealed record DbfSetOrderStmt(Expr Value, Token Token) : Stmt(Token.Posit
 /// Rappresenta l'istruzione `SET RELATION TO espressione INTO alias`.
 /// </summary>
 [JsonDerivedType(typeof(DbfSetRelationStmt), nameof(DbfSetRelationStmt))]
-public sealed record DbfSetRelationStmt(Expr? KeyExpression, Token? ChildAlias, Token Token) : Stmt(Token.Position)
+public sealed record DbfSetRelationStmt(Expr? KeyExpression, Token? ChildAlias, Token Token,
+                                        bool Additive = false) : Stmt(Token.Position)
 {
     /// <summary>
     /// Restituisce una rappresentazione testuale compatta del nodo.
@@ -1987,7 +1988,7 @@ public sealed record DbfSetRelationStmt(Expr? KeyExpression, Token? ChildAlias, 
                 : $"{Token.Lexeme}({KeyExpression}, \"{ChildAlias?.Lexeme ?? "n/a"}\")";
         return KeyExpression == null
             ? "SET RELATION TO"
-            : $"SET RELATION TO {KeyExpression} INTO {ChildAlias?.Lexeme ?? "n/a"}";
+            : $"SET RELATION TO {KeyExpression} INTO {ChildAlias?.Lexeme ?? "n/a"}{(Additive ? " ADDITIVE" : "")}";
     }
 
     /// <summary>
@@ -1997,7 +1998,7 @@ public sealed record DbfSetRelationStmt(Expr? KeyExpression, Token? ChildAlias, 
     public override AstNode DeepClone()
     {
         return new DbfSetRelationStmt((Expr?)KeyExpression?.DeepClone(), (Token?)ChildAlias?.DeepClone(),
-            (Token)Token.DeepClone());
+            (Token)Token.DeepClone(), Additive);
     }
 }
 

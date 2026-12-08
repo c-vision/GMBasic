@@ -1014,7 +1014,7 @@ public sealed partial class DatabaseService
         var drv = DbfDriverFor(handle); if (drv is null) return;
         try { drv.CloneStructure(destPath); } catch { }
     }
-    public void DbfSetRelation(long handle, long parentHandle, string keyExpression)
+    public void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false)
     {
         // handle = figlio (chi riceve SetRelation), parentHandle = padre — Clipper / CoreDb.
         if (string.IsNullOrEmpty(keyExpression))
@@ -1029,6 +1029,18 @@ public sealed partial class DatabaseService
         if (child is null || parentDrv is null) return;
         try
         {
+            /* Default Clipper: la nuova relazione SOSTITUISCE quelle uscenti dal padre;
+             * ADDITIVE le conserva (piu' figli in relazione con lo stesso padre). */
+            if (!additive)
+            {
+                for (var a = 1; a <= DataSession.MaxWorkareas; a++)
+                {
+                    var old = _session.GetWorkArea(a)?.Driver;
+                    if (old != null && old.HasActiveRelation && ReferenceEquals(old.ParentRelationDriver, parentDrv)
+                        && !ReferenceEquals(old, child))
+                        old.ClearRelation();
+                }
+            }
             child.SetRelation(parentDrv, keyExpression);
             child.SyncRelation();
         }

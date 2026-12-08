@@ -545,7 +545,9 @@ public sealed partial class Compiler
         if (stmt.ChildAlias is not null) EmitConstant(stmt.ChildAlias.Lexeme);
         else EmitByte((byte)OpCode.OP_PUSH_NIL);
         
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_RELATION); EmitByte((byte)2);
+        /* ADDITIVE: 0 (default Clipper) sostituisce le relazioni uscenti dal padre. */
+        EmitConstant(stmt.Additive);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SET_RELATION); EmitByte((byte)3);
     }
 
     /// <summary>
