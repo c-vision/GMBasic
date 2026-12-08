@@ -2006,12 +2006,21 @@ int gmb_db_dbf_locate(int64_t h, const char* condition)
     int found;
     if (!hh || !hh->u.dbf.engine || !condition || !*condition) return GMB_DB_ERR;
     if (gmb_db_dbf_get_filter(h, prev, (int)sizeof(prev)) != GMB_DB_OK) prev[0] = 0;
-    if (gmb_db_dbf_set_filter(h, condition) != GMB_DB_OK) return GMB_DB_ERR;
-    /* Il testo EFFETTIVO (set_filter toglie le virgolette esterne della serializzazione
-     * ExprPlain) e' quello che CONTINUE deve rivalutare. */
-    if (gmb_db_dbf_get_filter(h, eff, (int)sizeof(eff)) == GMB_DB_OK) {
-        free(hh->u.dbf.locate_cond);
-        hh->u.dbf.locate_cond = strdup(eff);
+    /* LOCATE rispetta il FILTRO UTENTE: la condizione di ricerca si combina con quello
+     * attivo (prima il filtro veniva SOSTITUITO, quindi LOCATE trovava anche record che
+     * SET FILTER aveva reso invisibili). Il testo combinato e' quello che CONTINUE
+     * rivaluta; il filtro utente viene ripristinato dopo la scansione. */
+    if (prev[0])
+        snprintf(eff, sizeof(eff), "(%s) AND (%s)", condition, prev);
+    else
+        snprintf(eff, sizeof(eff), "%s", condition);
+    if (gmb_db_dbf_set_filter(h, eff) != GMB_DB_OK) return GMB_DB_ERR;
+    {
+        char eff2[1024];
+        if (gmb_db_dbf_get_filter(h, eff2, (int)sizeof(eff2)) == GMB_DB_OK) {
+            free(hh->u.dbf.locate_cond);
+            hh->u.dbf.locate_cond = strdup(eff2);
+        }
     }
     DbfEngine_GoTopInternal(hh->u.dbf.engine);
     found = dbf_locate_scan(hh);
