@@ -92,7 +92,14 @@ cut -f1 "$STSV" > "$SYMS"
 # F8: i domini FFI possono essere PACCHETTI (`packages/<nome>/<ver>/include/`), non solo
 # `shared/libs/`: senza i loro header il thunk non conosce la firma vera (`ofx_cp_algorithms`
 # finiva con la firma del cast, e wasm-opt rifiutava il modulo per mismatch di tipo).
-INCS=$(grep -lwF -f "$SYMS" "$ROOT"/shared/libs/*/include/*.h "$ROOT"/packages/*/*/include/*.h 2>/dev/null | sort -u)
+# Dal 2026-12-08 si scansionano anche gli header del runtime (`GMBasic/native/*/include`):
+# simboli come `gmb_world_moving` (gmb_3d.h, parametro `int`) sono chiamati ANCHE dal runtime
+# nativo (i32); senza l'header il thunk prende la firma del cast (`int64_t`, i64) e wasm-ld
+# crea un bitcast_invalid che trappa a runtime (`function signature mismatch`).
+INCS=$(grep -lwF -f "$SYMS" \
+  "$ROOT"/shared/libs/*/include/*.h \
+  "$ROOT"/packages/*/*/include/*.h \
+  "$ROOT"/GMBasic/native/*/include/*.h 2>/dev/null | sort -u)
 # Testo degli header inclusi: un typedef che vi compare non si ri-emette.
 FAMHDR=""
 for h in $INCS; do

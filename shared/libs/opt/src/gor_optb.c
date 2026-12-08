@@ -26,6 +26,27 @@ typedef struct { gor_optb_fvv f; } optb_svv;
 typedef struct { gor_optb_fm f; } optb_sm;
 typedef struct { gor_optb_fvm f; } optb_svm;
 
+/* CALLBACK A RITORNO ARRAY. `gor_optb_fvv`/`fvm` sono dichiarati `void`, ma la
+ * callback che arriva dall'FFI (BASIC `AS FUNCTION(...) AS ARRAY`, emitter C99)
+ * ritorna `double`: il numero di residui/valori scritti. Sulle ABI native il
+ * valore di ritorno e' ignorato e le due firme sono intercambiabili; su wasm32
+ * invece `call_indirect` confronta il TIPO ESATTO e una callback `double` invocata
+ * come `void` fa trap (`function signature mismatch`). Si invoca quindi SEMPRE
+ * con la firma `gor_optb_fvv_len` (stessa disposizione dei parametri) e si
+ * scarta il valore dove non serve: l'ABI nativa non cambia di un bit. */
+typedef double (*optb_fvm_dbl)(const double *, int64_t, const double *, int64_t, double *);
+/* La conversione void↔double del puntatore a funzione passa da una union, non da un
+ * cast: e' la stessa rappresentazione (i due tipi differiscono solo per il ritorno) e
+ * cosi' non si accende `-Wcast-function-type-mismatch`. */
+typedef union { gor_optb_fvv v; gor_optb_fvv_len d; } optb_fvv_abi;
+typedef union { gor_optb_fvm v; optb_fvm_dbl d; } optb_fvm_abi;
+static void optb_call_fvv(gor_optb_fvv f, const double *x, int64_t n, double *out)
+{
+    optb_fvv_abi u;
+    u.v = f;
+    (void)u.d(x, n, out);
+}
+
 static double optb_t_fx(double x, void *ctx) { return ((optb_sx *)ctx)->f(x); }
 static double optb_t_fv(const double *x, int n, void *ctx)
 {
@@ -33,7 +54,7 @@ static double optb_t_fv(const double *x, int n, void *ctx)
 }
 static void optb_t_fvv(const double *x, int n, double *out, void *ctx)
 {
-    ((optb_svv *)ctx)->f(x, (int64_t)n, out);
+    optb_call_fvv(((optb_svv *)ctx)->f, x, (int64_t)n, out);
 }
 static double optb_t_fm(const double *p, int np, double x, void *ctx)
 {
@@ -41,7 +62,9 @@ static double optb_t_fm(const double *p, int np, double x, void *ctx)
 }
 static void optb_t_fvm(const double *p, int np, const double *x, int nx, double *out, void *ctx)
 {
-    ((optb_svm *)ctx)->f(p, (int64_t)np, x, (int64_t)nx, out);
+    optb_fvm_abi u;
+    u.v = ((optb_svm *)ctx)->f;
+    (void)u.d(p, (int64_t)np, x, (int64_t)nx, out);
 }
 
 /* Residui con m != n: il runtime FFI deduce la lunghezza dell'array di uscita
@@ -53,7 +76,7 @@ static void optb_t_lsq(const double *x, int n, double *out, void *ctx)
     optb_lsq *w = (optb_lsq *)ctx;
     int i;
     for (i = 0; i < w->m; i++) w->buf[i] = i < n ? x[i] : 0.0;
-    w->f(w->buf, (int64_t)w->m, out);
+    optb_call_fvv(w->f, w->buf, (int64_t)w->m, out);
     (void)n;
 }
 
@@ -421,7 +444,10 @@ void gor_optb_least_squares_fit_auto(gor_optb_fvv_len f, const double *x0, int n
     m = f(x0, (int64_t)n, probe);
     if (m < 1.0) m = (double)n;              /* callback legacy (void): fallback m = n */
     if (m > (double)GOR_OPTB_MAX_RES) m = (double)GOR_OPTB_MAX_RES;
-    gor_optb_least_squares_fit((gor_optb_fvv)f, x0, n, (int)m, bounds, out);
+    optb_fvv_abi u;
+    u.d = f;                                  /* stessa ABI: il solver la invoca come
+                                              * `double` dentro optb_t_lsq (wasm-safe) */
+    gor_optb_least_squares_fit(u.v, x0, n, (int)m, bounds, out);
 }
 
 /* ------------------------------------------------------------------------- */
