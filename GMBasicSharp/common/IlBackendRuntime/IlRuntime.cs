@@ -9691,6 +9691,9 @@ public static double TextWidth(string s)
                 || (_gmbMods[i].pri == _gmbMods[best].pri && _gmbMods[i].seq > _gmbMods[best].seq)))
                 best = i;
         if (best < 0) throw new InvalidOperationException($"GMB MODULE CALL: slot '{slot}' non risolto");
+        // DIPENDENZA DICHIARATA di `libgmb_3d` (vedi `GmbBoot.Ensure3DRuntime`): anche un modulo
+        // registrato con `GMB MODULE REGISTER` carica la core PRIMA della dylib 3D.
+        CommonLib.GmbBoot.Ensure3DRuntime(_gmbMods[best].dylib);
         var h = System.Runtime.InteropServices.NativeLibrary.Load(_gmbMods[best].dylib);
         var fp = System.Runtime.InteropServices.NativeLibrary.GetExport(h, sym);
         if (fp == IntPtr.Zero) throw new InvalidOperationException($"GMB MODULE CALL: simbolo '{sym}' non risolto");
@@ -9728,6 +9731,7 @@ public static double TextWidth(string s)
         if (best < 0) throw new InvalidOperationException($"GMB MODULE SYM: slot '{slot}' non risolto");
         try
         {
+            CommonLib.GmbBoot.Ensure3DRuntime(_gmbMods[best].dylib);
             var h = System.Runtime.InteropServices.NativeLibrary.Load(_gmbMods[best].dylib);
             var s = System.Runtime.InteropServices.NativeLibrary.GetExport(h, symbol);
             return s != IntPtr.Zero ? $"{{\"slot\":\"{slot}\",\"symbol\":\"{symbol}\"}}" : "{}";

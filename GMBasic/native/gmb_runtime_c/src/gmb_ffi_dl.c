@@ -556,12 +556,51 @@ static void* ffi_dl_open_local(const char* path)
     return NULL;
 }
 
+/* ── DIPENDENZA DICHIARATA di `libgmb_3d` ────────────────────────────────────────────────────
+ * La dylib 3D compila il motore ma IMPORTA dal processo i simboli del runtime (`gmb_cur`,
+ * `gmb_c99gpm_*`, `gmb_gfx_present_argb_at`, `gmb_audio_*`): su macOS/Linux li risolve con la
+ * ricerca a due livelli/`dynamic_lookup` nell'immagine dell'eseguibile. In un host che NON ha
+ * il runtime nel proprio executable (tool o runner che carica solo la dylib) il binding lazy
+ * non trova nulla e la prima call va in crash. Quindi `gmb_runtime_core` va aperta PRIMA.
+ *
+ * La guardia è "se manca davvero": nei processi che hanno già il runtime statico (C99Native,
+ * oracolo, VM/C) `gmb_cur` è nell'eseguibile e non si carica NIENTE. È obbligatorio: una
+ * seconda immagine della core in quei processi duplicherebbe lo stato GPM (misurato: self-test
+ * dello schedulatore 5 FAIL, E_BUSY, park mai risolto). Per la stessa ragione NON si linka la
+ * core dentro `gmb_3d` nel CMake.
+ * Parità con il C#: `GmbBoot.Ensure3DRuntime` (DllImport, `GmbBoot.Open`, `FfiService`). */
+static int ffi_dl_is_3d(const char* path)
+{
+    char base[128];
+    gmb_ffi_dl_basename(path, base, sizeof(base));
+    return strcmp(base, "gmb_3d") == 0;
+}
+
+/* 1 = il processo fornisce GIÀ i simboli del runtime che `gmb_3d` importa. */
+static int ffi_dl_process_has_runtime(void)
+{
+#if defined(_WIN32) || defined(_WIN64)
+    HMODULE exe = GetModuleHandleA(NULL);
+    if (exe != NULL && GetProcAddress(exe, "gmb_cur") != NULL) return 1;
+    /* Su Windows un import non risolto farebbe fallire il LoadLibrary della dylib, quindi qui
+     * basta sapere se la core è già un modulo del processo. */
+    return GetModuleHandleA("libgmb_runtime_core.dll") != NULL;
+#else
+    return dlsym(RTLD_DEFAULT, "gmb_cur") != NULL;
+#endif
+}
+
 void* gmb_ffi_dl_open(const char* path)
 {
     if (path == NULL || *path == '\0') return NULL;
 
     void* cached = gmb_dl_cache_get(path);
     if (cached != NULL) return cached;
+
+    /* Prima di aprire `gmb_3d`: la core, se il processo non ce l'ha già. Se l'apertura fallisce
+     * si prosegue come prima (l'errore vero lo dirà l'apertura della dylib 3D). */
+    if (ffi_dl_is_3d(path) && !ffi_dl_process_has_runtime())
+        (void)gmb_ffi_dl_open("gmb_runtime_core");
 
     /* Un PATH ESPLICITO (con separatori) resta "vince così com'è": il dlopen diretto viene
      * prima della scoperta locale. Un NOME NUDO invece va cercato prima in locale (vedi

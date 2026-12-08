@@ -117,6 +117,10 @@ public class FfiService : IFfiService
     /// per basename. Idempotente.</summary>
     public static IntPtr Preload(string absPath)
     {
+        // DIPENDENZA DICHIARATA di `libgmb_3d` (vedi `GmbBoot.Ensure3DRuntime`): la core va già in
+        // memoria quando la dylib 3D si carica, altrimenti il binding lazy dei suoi import verso
+        // il runtime va in SIGSEGV alla prima call (SoundOrbit su IL, rc=139).
+        CommonLib.GmbBoot.Ensure3DRuntime(absPath);
         if (PreloadHandles.TryGetValue(absPath, out var existing)) return existing;
         if (NativeLibrary.TryLoad(absPath, out var handle))
         {
@@ -148,6 +152,11 @@ public class FfiService : IFfiService
 
     private IntPtr LoadLibraryUncached(string path)
     {
+        // DIPENDENZA DICHIARATA di `libgmb_3d` (vedi `GmbBoot.Ensure3DRuntime`): vale per
+        // QUALUNQUE percorso scelto più sotto (`libs/` locale, `gmb_lib_path_any`, pacchetti,
+        // download on-demand), così il crash non può rientrare da un ingresso diverso dai
+        // DllImport. Su `libgmb_runtime_core` è un no-op.
+        CommonLib.GmbBoot.Ensure3DRuntime(path);
         // NOME NUDO → risolutore UNICO del C (`gmb_lib_path_any`): build quando è più nuovo della
         // cache, altrimenti cache. Deve venire PRIMA del probing .NET, perché un nome nudo lo
         // risolve dyld e la prima immagine in memoria resta quella: `libgmb_3d` arrivava dalla
