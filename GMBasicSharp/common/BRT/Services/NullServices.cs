@@ -166,7 +166,8 @@ public class NullDatabaseService : IDatabaseService
                               string? condition = null) { }
     public bool DbfValidate(long handle) => true;
     public void DbfList(long handle, string fieldsCsv, string destination, bool toPrint) { }
-    public void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition) { }
+    public void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint, int kind,
+                            System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition) { }
     public void DbfReport(long handle, string formFile, string destination, bool toPrint) { }
     public void DbfAggregate(long handle, string keyField, string destPath, string aggregations) { }
     public void DbfCreateView(string viewName) { }

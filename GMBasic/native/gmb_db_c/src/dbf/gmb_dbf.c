@@ -1471,7 +1471,8 @@ static void dbf_trim_end_inplace(char* s)
     while (t > s && (t[-1] == ' ' || t[-1] == '\t')) *--t = 0;
 }
 
-int gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, int toPrint)
+static int gmb_db_dbf_list_impl(int64_t h, const char* fieldsCsv, const char* destination,
+                                int toPrint, const char* forText, const char* whileText)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     FILE* out;
@@ -1504,6 +1505,16 @@ int gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, i
     gmb_db_dbf_gotop(h);
     while (!gmb_db_dbf_eof(h)) {
         size_t cap = 256, lp = 0;
+        /* WHILE: si FERMA al primo record (visibile) che non soddisfa. FOR: salta i
+         * non soddisfacenti e continua. Prima entrambe erano applicate come filtro. */
+        if (whileText && *whileText
+            && !DbfEngine_EvaluateCondition(hh->u.dbf.engine, whileText))
+            break;
+        if (forText && *forText
+            && !DbfEngine_EvaluateCondition(hh->u.dbf.engine, forText)) {
+            gmb_db_dbf_skip(h, 1);
+            continue;
+        }
         char* line = (char*)malloc(cap);
         const char* p = fieldsCsv ? fieldsCsv : "";
         int fi = 0;
@@ -1532,6 +1543,17 @@ int gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, i
     if (out != stdout) fclose(out);
     free(allf);
     return GMB_DB_OK;
+}
+
+int gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, int toPrint)
+{
+    return gmb_db_dbf_list_impl(h, fieldsCsv, destination, toPrint, NULL, NULL);
+}
+
+int gmb_db_dbf_list_cond(int64_t h, const char* fieldsCsv, const char* destination, int toPrint,
+                         const char* forText, const char* whileText)
+{
+    return gmb_db_dbf_list_impl(h, fieldsCsv, destination, toPrint, forText, whileText);
 }
 
 /* ── DBF CREATE VIEW: registry nome -> path del file DBF corrente (snapshot). ---- */

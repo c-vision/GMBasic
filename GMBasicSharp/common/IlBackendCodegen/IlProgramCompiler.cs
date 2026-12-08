@@ -1589,17 +1589,21 @@ public sealed partial class IlProgramCompiler
                       DbfWhileClause lwc => lwc.Condition,
                       _ => null
                   };
+                  /* Tipo scope: 0=nessuno, 1=FOR (salta), 2=WHILE (si ferma). */
+                  var listKind = dl.Scope is DbfWhileClause ? 2 : (dl.Scope is DbfForClause ? 1 : 0);
                   if (listCond is not null)
                   {
-                      // LIST ... FOR/WHILE: condizione serializzata, valutata per record.
+                      _il.Emit(OpCodes.Ldc_I4, listKind);
                       _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(listCond));
                       _il.Emit(OpCodes.Ldnull);
-                      _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfListCond), typeof(string), typeof(string), typeof(bool), typeof(string), typeof(string)));
+                      _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfListCond), typeof(string), typeof(string), typeof(bool), typeof(int), typeof(string), typeof(string)));
                   }
                   else
                   {
+                      _il.Emit(OpCodes.Ldc_I4_0);
                       _il.Emit(OpCodes.Ldnull);
-                      _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfList), typeof(string), typeof(string), typeof(bool), typeof(string)));
+                      _il.Emit(OpCodes.Ldnull);
+                      _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfListCond), typeof(string), typeof(string), typeof(bool), typeof(int), typeof(string), typeof(string)));
                   }
                   break;
               }

@@ -117,7 +117,8 @@ public interface IDatabaseService
     bool DbfValidate(long handle);
     void DbfList(long handle, string fieldsCsv, string destination, bool toPrint);
     /// <summary>LIST con condizione FOR (evaluator per-record; null = nessun filtro).</summary>
-    void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition);
+    void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint, int kind,
+                     System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition);
     void DbfReport(long handle, string formFile, string destination, bool toPrint);
     void DbfAggregate(long handle, string keyField, string destPath, string aggregations);
     void DbfCreateView(string viewName);

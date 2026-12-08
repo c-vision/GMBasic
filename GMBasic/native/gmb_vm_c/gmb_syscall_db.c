@@ -2081,12 +2081,19 @@ int rc;
 {
         gmb_stack_entry_t cn = gmb_task_pop(task); char condb[1024]; condb[0] = 0;
         vm_entry_str(cn, condb, (int)sizeof(condb)); gmb_obj_release(cn.ref);   /* FOR/WHILE */
-        gmb_stack_entry_t tp = gmb_task_pop(task); int tpv = tp.type == 1 ? (int)tp.num : 0; gmb_obj_release(tp.ref);
-        gmb_stack_entry_t ds = gmb_task_pop(task); char dsb[1024]; vm_entry_str(ds, dsb, (int)sizeof(dsb)); gmb_obj_release(ds.ref);
-        gmb_stack_entry_t fs = gmb_task_pop(task); char fsb[2048]; vm_entry_str(fs, fsb, (int)sizeof(fsb)); gmb_obj_release(fs.ref);
-        if (condb[0]) gmb_db_dbf_set_filter(gmb_db_current_dbf(), condb);
-        rc = gmb_db_dbf_list(gmb_db_current_dbf(), fsb, dsb, tpv);
-        if (condb[0]) gmb_db_dbf_set_filter(gmb_db_current_dbf(), "");
+        {
+            int lkind = 0;
+            if (argc >= 5) { gmb_stack_entry_t kk = gmb_task_pop(task); lkind = kk.type == 1 ? (int)kk.num : 0; gmb_obj_release(kk.ref); }
+            else if (condb[0]) lkind = 1;   /* chunk legacy: FOR */
+            {
+                gmb_stack_entry_t tp = gmb_task_pop(task); int tpv = tp.type == 1 ? (int)tp.num : 0; gmb_obj_release(tp.ref);
+                gmb_stack_entry_t ds = gmb_task_pop(task); char dsb[1024]; vm_entry_str(ds, dsb, (int)sizeof(dsb)); gmb_obj_release(ds.ref);
+                gmb_stack_entry_t fs = gmb_task_pop(task); char fsb[2048]; vm_entry_str(fs, fsb, (int)sizeof(fsb)); gmb_obj_release(fs.ref);
+                rc = gmb_db_dbf_list_cond(gmb_db_current_dbf(), fsb, dsb, tpv,
+                                          lkind == 1 ? condb : NULL,
+                                          lkind == 2 ? condb : NULL);
+            }
+        }
         push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
         return 0;
     }

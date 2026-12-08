@@ -4689,32 +4689,16 @@ internal sealed partial class PCodeProcessor
             case SysCall.DBF_VALIDATE: { var e = ResolveDbfEngine(task, null); if (e != null) try { e.ValidateIntegrity(); } catch { } break; }
             case SysCall.DBF_LIST:
             {
+                /* Stack: fields, dest, toPrint, [kind], cond (top). kind: 1=FOR, 2=WHILE. */
                 var cond = task.Sp > 0 ? (task.PopRef()?.ToString() ?? "") : "";
+                var kind = 0;
+                if (argCount >= 5) kind = task.Sp > 0 ? (int)PopNum(task) : 0;
+                else if (!string.IsNullOrWhiteSpace(cond)) kind = 1;   /* chunk legacy: FOR */
                 var toPrint = task.Sp > 0 ? PopNum(task) != 0 : false;
                 var dest = task.Sp > 0 ? (task.PopRef()?.ToString() ?? "") : "";
                 var fields = task.Sp > 0 ? (task.PopRef()?.ToString() ?? "") : "";
-                var drv = ResolveDbfDriver(task, null);
-                if (drv != null) try
-                {
-                    // FOR/WHILE di LIST: filtro sul motore (Skip è filter-aware), ripristinato
-                    // al termine. Il bytecode ora spinge la condizione come 4° argomento.
-                    var _dd = drv as Basic.Databases.Rdd.DbfDriver;
-                    var savedListFilter = _dd?.FilterExpression ?? "";
-                    if (!string.IsNullOrWhiteSpace(cond) && _dd != null) _dd.SetFilter(cond);
-                    using var w = (toPrint || string.IsNullOrEmpty(dest)) ? null : new System.IO.StreamWriter(dest);
-                    var flds = fields.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-                    if (flds.Length == 0) flds = drv.Fields.Select(f => f.Name.Trim()).ToArray(); // DBF LIST nudo = tutti i campi
-                    drv.GoTop();
-                    while (!drv.Eof)
-                    {
-                        var parts = flds.Select(f => Convert.ToString(drv.GetFieldValue(drv.GetFieldIndex(f)) ?? "", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                        var line = string.Join(" ", parts);
-                        if (w != null) w.WriteLine(line); else if (_runtime?.Console != null) _runtime.Console.PrintLine(line); else System.Console.WriteLine(line);
-                        drv.Skip(1);
-                    }
-                    w?.Flush();
-                    if (_dd != null) _dd.SetFilter(savedListFilter);
-                } catch { }
+                if (ResolveDbfDriver(task, null) is Basic.Databases.Rdd.DbfDriver ldrv)
+                    try { ldrv.ListCond(fields, dest, toPrint, kind, cond); } catch { }
                 break;
             }
             case SysCall.DBF_REPORT:

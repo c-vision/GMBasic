@@ -68,6 +68,13 @@ public class DbfDriver : BaseDriver
     }
 
     /// <summary>`DBF LOCATE FOR <cond>`: scansione fisica, FOUND()/EOF() aggiornati.</summary>
+    /// <summary>DBF LIST con scope: kind 1=FOR (salta), 2=WHILE (si ferma).</summary>
+    public void ListCond(string fieldsCsv, string destination, bool toPrint, int kind, string? condition)
+    {
+        _engine?.ListCond(fieldsCsv, destination, toPrint, kind, condition);
+        SyncCursorState();
+    }
+
     /// <summary>SET UNIQUE ON|OFF: il prossimo INDEX ON crea un indice UNIQUE.</summary>
     public void SetUnique(bool on) => _engine?.SetUnique(on);
     /// <summary>SET INDEX TO: closeFirst chiude gli indici e apre `path`, poi SyncCursorState.</summary>

@@ -4277,11 +4277,12 @@ public static partial class IlRuntime
     }
     /// <summary>DBF LIST con clausola FOR/WHILE: la condizione (testo filtro) viene valutata
     /// per record dal driver durante la scansione.</summary>
-    public static void DbfListCond(string fieldsCsv, string destination, bool toPrint, string? condition, string? alias = null)
+    public static void DbfListCond(string fieldsCsv, string destination, bool toPrint, int kind,
+                                   string? condition, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
         var (_, eval) = RuntimeFilterParser.CreateEvaluator(condition);
-        try { Current.Database.DbfListCond(h, fieldsCsv, destination, toPrint, eval); } catch { }
+        try { Current.Database.DbfListCond(h, fieldsCsv, destination, toPrint, kind, eval); } catch { }
     }
     public static void DbfReport(string formFile, string destination, bool toPrint, string? alias = null)
     {

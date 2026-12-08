@@ -303,6 +303,16 @@ public sealed class NativeDbfEngine : IDisposable
 
     /* LOCATE/CONTINUE ritornano NOTFOUND quando non c'e' match: non e' un errore (lo stato
      * FOUND()/EOF() e' l'esito) → nessuna eccezione. */
+    /* LIST con FOR (kind=1, salta) / WHILE (kind=2, si ferma): la distinzione la fa il
+     * motore C con due testi separati (prima WHILE era un filtro). */
+    public void ListCond(string fieldsCsv, string destination, bool toPrint, int kind, string? condition)
+    {
+        EnsureOpen();
+        var forText = kind == 1 ? condition : null;
+        var whileText = kind == 2 ? condition : null;
+        Check(NativeDbf.ListCond(_h, fieldsCsv ?? "", destination ?? "", toPrint ? 1 : 0, forText, whileText), "LIST");
+    }
+
     public void SetUnique(bool on) { EnsureOpen(); NativeDbf.SetUnique(_h, on ? 1 : 0); }
     public void SetIndex(string path, bool closeFirst) { EnsureOpen(); NativeDbf.SetIndex(_h, path, closeFirst ? 1 : 0); }
     public void Locate(string condition) { EnsureOpen(); NativeDbf.Locate(_h, condition); }

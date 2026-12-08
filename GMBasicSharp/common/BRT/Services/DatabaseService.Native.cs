@@ -866,9 +866,9 @@ public sealed partial class DatabaseService
         var drv = DbfDriverFor(handle); return drv is null || drv.Validate();
     }
     public void DbfList(long handle, string fieldsCsv, string destination, bool toPrint)
-        => DbfListCond(handle, fieldsCsv, destination, toPrint, null);
+        => DbfListCond(handle, fieldsCsv, destination, toPrint, 0, null);
 
-    public void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint,
+    public void DbfListCond(long handle, string fieldsCsv, string destination, bool toPrint, int kind,
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition)
     {
         var drv = DbfDriverFor(handle); if (drv is null) return;
@@ -886,7 +886,11 @@ public sealed partial class DatabaseService
                 {
                     var vals = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
                     foreach (var fn in allNames) vals[fn] = drv.GetFieldValue(drv.GetFieldIndex(fn));
-                    if (!condition(vals)) { drv.Skip(1); continue; }
+                    if (!condition(vals))
+                    {
+                        if (kind == 2) break;   /* WHILE: si ferma al primo falso */
+                        drv.Skip(1); continue;  /* FOR: salta e continua */
+                    }
                 }
                 var parts = fields.Select(f => Convert.ToString(drv.GetFieldValue(drv.GetFieldIndex(f)) ?? "", System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                 var line = string.Join(" ", parts);

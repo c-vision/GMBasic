@@ -35,17 +35,18 @@ public sealed partial class Compiler
         EmitConstant(fields);
         EmitDbfPath(stmt.Destination);
         EmitConstant(stmt.ToPrint);
-        // FOR/WHILE (anche nella forma `FN(rec) => ...`): testo della condizione. Prima non
-        // veniva emesso e LIST stampava TUTTI i record.
+        // FOR/WHILE (anche `FN(rec) => ...`): testo + TIPO (1=For, salta; 2=While, si ferma).
         Expr? listCond = stmt.Scope switch
         {
             DbfForClause lf => lf.Condition,
             DbfWhileClause lw => lw.Condition,
             _ => null
         };
+        int listKind = stmt.Scope is DbfWhileClause ? 2 : (stmt.Scope is DbfForClause ? 1 : 0);
         if (listCond is LambdaExpr lx && lx.ExpressionBody is not null) listCond = lx.ExpressionBody;
+        EmitConstant((double)listKind);
         EmitConstant(listCond is null ? "" : ExprPlain.From(listCond));
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_LIST); EmitByte((byte)4);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_LIST); EmitByte((byte)5);
     }
 
     private void VisitDbfCreateViewStatement(DbfCreateViewStmt stmt)

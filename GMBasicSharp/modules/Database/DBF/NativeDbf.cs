@@ -255,6 +255,17 @@ internal static class NativeDbf
 
     internal static int SetUnique(long h, int on) => CSetUnique(h, on);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_list_cond", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CListCond(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string fieldsCsv,
+                                        [MarshalAs(UnmanagedType.LPUTF8Str)] string destination,
+                                        int toPrint,
+                                        [MarshalAs(UnmanagedType.LPUTF8Str)] string? forText,
+                                        [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText);
+
+    internal static int ListCond(long h, string fieldsCsv, string destination, int toPrint,
+                                 string? forText, string? whileText)
+        => CListCond(h, fieldsCsv, destination, toPrint, forText, whileText);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_locate", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CLocate(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string condition);
 

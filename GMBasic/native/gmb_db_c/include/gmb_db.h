@@ -370,6 +370,9 @@ GMB_DB_API int      gmb_db_dbf_set_relation(int64_t child, int64_t parent, const
 GMB_DB_API int      gmb_db_dbf_clear_relation(int64_t child);
 GMB_DB_API int      gmb_db_dbf_sync_relations(int64_t parent);
 GMB_DB_API int      gmb_db_dbf_list(int64_t h, const char* fieldsCsv, const char* destination, int toPrint);
+/* LIST con FOR (salta) e WHILE (si FERMA al primo record che non soddisfa). */
+GMB_DB_API int      gmb_db_dbf_list_cond(int64_t h, const char* fieldsCsv, const char* destination,
+                                         int toPrint, const char* forText, const char* whileText);
 GMB_DB_API int      gmb_db_dbf_create_view(const char* viewName);
 GMB_DB_API int      gmb_db_dbf_drop_view(const char* viewName);
 GMB_DB_API int      gmb_db_dbf_aggregate(int64_t h, const char* keyField, const char* destPath, const char* aggregations);

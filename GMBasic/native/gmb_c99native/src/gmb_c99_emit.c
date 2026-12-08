@@ -34336,31 +34336,31 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             }
         }
         {
-            /* FOR/WHILE di LIST: filtro TEMPORANEO sul motore durante la stampa. Prima la
-             * condizione era ignorata e LIST stampava TUTTI i record (sample §8B). */
-            gmb_expr_t* lsc = dbf_scope_arg(a, na);
+            /* FOR (salta) vs WHILE (si FERMA al primo falso): due testi separati al motore,
+             * che li valuta per record. Prima entrambi erano filtro temporaneo. */
+            gmb_expr_t* lsc = NULL;
             char lct[1024], lce[2048];
-            if (lsc && dbf_cond_text(c, lsc, lct, (int)sizeof lct)) {
-                dom_strlit_escaped(lce, (int)sizeof lce, lct);
-                ind(c); sb_put(&c->out, "{ int64_t _dh = gmb_db_current_dbf(); char _pf[1024]; (void)gmb_db_dbf_get_filter(_dh, _pf, (int)sizeof _pf);\n");
-                ind(c); sb_printf(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, \"%s\");\n", lce);
-                ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_list(_dh, \"");
-                sb_put(&c->out, fcsv);
-                sb_put(&c->out, "\", ");
-                if (ldest) { emit_str_operand(c, ldest); sb_put(&c->out, ".data"); }
-                else sb_put(&c->out, "gmb_string_alloc(\"\").data");
-                sb_printf(&c->out, ", %d);\n", lprint);
-                ind(c); sb_put(&c->out, "  (void)gmb_db_dbf_set_filter(_dh, _pf); }\n");
-                return;
+            int lkind = 0;
+            for (i = 0; i < na; i++) {
+                const char* wl = dom_ident(a[i]);
+                if (!wl) continue;
+                if (strcasecmp(wl, "FOR") == 0) { lkind = 1; lsc = (i + 1 < na) ? a[i + 1] : NULL; break; }
+                if (strcasecmp(wl, "WHILE") == 0) { lkind = 2; lsc = (i + 1 < na) ? a[i + 1] : NULL; break; }
             }
+            lct[0] = 0;
+            if (lsc) dbf_cond_text(c, lsc, lct, (int)sizeof lct);
+            dom_strlit_escaped(lce, (int)sizeof lce, lct);
+            ind(c); sb_put(&c->out, "(void)gmb_db_dbf_list_cond(gmb_db_current_dbf(), \"");
+            sb_put(&c->out, fcsv);
+            sb_put(&c->out, "\", ");
+            if (ldest) { emit_str_operand(c, ldest); sb_put(&c->out, ".data"); }
+            else sb_put(&c->out, "gmb_string_alloc(\"\").data");
+            sb_printf(&c->out, ", %d, ", lprint);
+            if (lkind == 1) sb_printf(&c->out, "\"%s\", NULL);\n", lce);
+            else if (lkind == 2) sb_printf(&c->out, "NULL, \"%s\");\n", lce);
+            else sb_put(&c->out, "NULL, NULL);\n");
+            return;
         }
-        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_list(gmb_db_current_dbf(), \"");
-        sb_put(&c->out, fcsv);
-        sb_put(&c->out, "\", ");
-        if (ldest) { emit_str_operand(c, ldest); sb_put(&c->out, ".data"); }
-        else sb_put(&c->out, "gmb_string_alloc(\"\").data");
-        sb_printf(&c->out, ", %d);\n", lprint);
-        return;
     }
     case GMB_TOK_Aggregate: {
         /* DBF AGGREGATE ON <key> TO <file> [FOR ...] COMPUTE <agg> [AS alias], ... — parità
