@@ -10,7 +10,8 @@
 ' Con LIGHT attiva la luce per faccia SOSTITUISCE la tabella fissa delle 6 facce del cubo.
 '
 ' Scene: pavimento 40x40 con texture a scacchi (UV 0..8), tre torri di blocchi, otto
-' pilastri; 24 frame in /tmp/light_frames/.
+' pilastri; 24 frame in `bin/light_faces_f<nn>.png` (bin/ è l'uscita del runner,
+' gitignored: `SCENE SAVE` non crea cartelle, quindi si scrive dove esiste già).
 IMPORT SCENE
 IMPORT CONVERSIONS
 
@@ -63,7 +64,7 @@ SUB Main()
 
     SCENE CAMERA COS(sunr) * 18, 9, SIN(sunr) * 18, 270 - sun, -12
     SCENE RENDER
-    SCENE SAVE "/tmp/light_frames/f" + CSTR(fr) + ".png"
+    SCENE SAVE "bin/light_faces_f" + TRIM(CSTR(fr)) + ".png"
 
     IF fr = 0 THEN
       PRINT "vertici="; SCENE.VERTS(); "  triangoli="; SCENE.TRIS(); "  disegnati="; SCENE.DRAWN()
