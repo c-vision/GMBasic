@@ -548,6 +548,9 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
                 }
             }
         }
+        /* Un termine è il PRIMO pezzo di un'ESPRESSIONE se subito dopo c'è un operatore
+         * binario, una chiamata/indice `(` `[` o un accesso `.`. Serve a decidere, in una
+         * lista di argomenti separati da virgola, se l'argomento è finito lì. */
         /* TERMINE CON SEGNO (`-2`, `+5`, `-var`, `-f(x)`) come argomento: il lettore generico
          * vedeva il '-' come variabile (sanitizzata "_2D") → `VECTOR FILL RANDOM DX, -2, 2`
          * generava velocità tutte positive, e `SCENE BOX -dw, …` diventava
@@ -568,7 +571,37 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
                     s->go_args[s->n_go_args++] = se;
                     continue;
                 }
-                if (nt && nt->kind == GMB_TOK_Number) {
+                                /* `-12 + 3` NON sono due argomenti. Con un numero dopo il segno il
+                 * letterale si piegava subito e l'operatore restava al giro dopo,
+                 * diventando un argomento in più: `SCENE CAMERA … , -12 + SIN(x)*3`
+                 * dava 6 argomenti su 5 e la gamba C si fermava con
+                 * "SCENE CAMERA x, y, z, yaw, pitch" (SceneShowcase.bas, riga 89),
+                 * mentre le altre tre gambe (parser C#) la accettavano: divergenza di
+                 * parità. Come per il termine senza segno, se dopo il numero c'è un
+                 * operatore si riavvolge e si parsa l'ESPRESSIONE intera. */
+                {
+                    const gmb_token_t* af = nt ? gmb_p_peek(p, 2) : NULL;
+                    bool more = af && (af->kind == GMB_TOK_Plus || af->kind == GMB_TOK_Minus
+                                    || af->kind == GMB_TOK_Multiply || af->kind == GMB_TOK_Divide
+                                    || af->kind == GMB_TOK_IntegerDivide || af->kind == GMB_TOK_Power
+                                    || af->kind == GMB_TOK_Mod
+                                    || af->kind == GMB_TOK_Equal || af->kind == GMB_TOK_NotEqual
+                                    || af->kind == GMB_TOK_LessThan || af->kind == GMB_TOK_LessEqual
+                                    || af->kind == GMB_TOK_GreaterThan || af->kind == GMB_TOK_GreaterEqual
+                                    || af->kind == GMB_TOK_Dot
+                                    || af->kind == GMB_TOK_LeftParen || af->kind == GMB_TOK_LeftBracket);
+                    if (more)
+                    {
+                        p->pos = term_pos;
+                        gmb_expr_t* se = gmb_p_parse_expr(p);
+                        if (!se) { gmb_p_adv(p); continue; }
+                        if (s->n_go_args >= cap) { cap = cap ? cap * 2 : 8; s->go_args = (gmb_expr_t**)realloc(s->go_args, (size_t)cap * sizeof(gmb_expr_t*)); }
+                        s->go_args[s->n_go_args++] = se;
+                        continue;
+                    }
+                }
+                if (nt && nt->kind == GMB_TOK_Number)
+                {
                     char nb[64]; int l = nt->length < 63 ? nt->length : 63;
                     memcpy(nb, nt->lexeme, (size_t)l); nb[l] = 0;
                     gmb_expr_t* ne = gmb_expr_num((st->kind == GMB_TOK_Minus ? -1.0 : 1.0) * gmb_p_num_literal(nb), line);

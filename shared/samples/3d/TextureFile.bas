@@ -14,13 +14,15 @@
 '   * pavimento 40x40 con UV 0..10: la texture si ripete 10 volte per lato;
 '   * torre di 4 blocchi: ogni faccia ha UV 0..1, quindi un "piastrellone" per lato;
 '   * pilastri tinti: la tint MOLTIPLICA la texture (blu e ambra), non la sostituisce;
-'   * camera in orbita di 24 frame, salvati in /tmp/tex_frames/.
+'   * camera in orbita di 24 frame, salvati in `bin/tex_frames_f<nn>.png`; anche il
+'     PNG generato va in `bin/` (l'uscita del runner, gitignored: `SCENE SAVE` non
+'     crea cartelle).
 IMPORT SCENE
 IMPORT CONVERSIONS
 
 SUB Main()
   NF = 24
-  TEXPATH$ = "scene_mosaic.png"
+  TEXPATH$ = "bin/scene_mosaic.png"
 
   ' ── 1) il mosaico: 16 quad colorati, un frame 64x64 salvato su disco ───────
   SCENE VIEW 64, 64, 60
@@ -90,7 +92,7 @@ SUB Main()
 
     SCENE CAMERA COS(arc) * 16, 7.5 + SIN(arc * 2.0) * 1.5, SIN(arc) * 16, 270 - ang, -11
     SCENE RENDER
-    SCENE SAVE "/tmp/tex_frames/f" + CSTR(fr) + ".png"
+    SCENE SAVE "bin/tex_frames_f" + TRIM(CSTR(fr)) + ".png"
 
     IF fr = 0 THEN
       PRINT "vertici="; SCENE.VERTS(); "  triangoli="; SCENE.TRIS(); "  disegnati="; SCENE.DRAWN()

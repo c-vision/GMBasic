@@ -12,9 +12,10 @@
 ' agisce sull'oggetto corrente: è il modo in cui il dominio anima le trasformazioni
 ' senza che il BASIC maneggi matrici.
 '
-' Uscita: un PNG per frame in <dir>f<indice>.png, più un riepilogo a video.
-' Cambia OUTDIR$ per scrivere altrove; l'indice non è paddato (l'encoder ordina
-' numericamente il nome).
+' Uscita: un PNG per frame in `<dir><indice>.png` più il frame hero, e un riepilogo a
+' video. OUTDIR$ punta a `bin/` (l'uscita del runner, gitignored): `SCENE SAVE` non crea
+' cartelle. Cambia OUTDIR$ per scrivere altrove; l'indice non è paddato (l'encoder
+' ordina numericamente il nome).
 '
 ' Tutto su quattro gambe: `tools/sh/gmb_c99native_run.sh shared/samples/3d/SceneShowcase.bas`
 ' (nativa) e `test_ilrun --engine=il|pcode|vmc` per IL/PCode/VM-C.
@@ -24,7 +25,7 @@ IMPORT CONVERSIONS
 
 SUB Main()
   NF = 120                     ' frame: 5 secondi a 24 fps
-  OUTDIR$ = "/tmp/scene_frames/f"
+  OUTDIR$ = "bin/scene_showcase_f"
 
   SCENE VIEW 640, 360, 55      ' 16:9; il fov viene poi animato con CAMERA? no: fov fisso
   SCENE TEXTURE 4              ' texture a scacchi 32x32 (4 celle per lato: leggibile sui box)
@@ -88,7 +89,7 @@ SUB Main()
     SCENE CAMERA COS(arc) * 29, 9.5 + SIN(arc * 2.0) * 2.5, SIN(arc) * 29, 270 - ang, -12 + SIN(arc * 3.0) * 3
 
     SCENE RENDER
-    SCENE SAVE OUTDIR$ + CSTR(fr) + ".png"
+    SCENE SAVE OUTDIR$ + TRIM(CSTR(fr)) + ".png"
 
     IF (fr MOD 24) = 0 THEN
       PRINT "frame "; fr; "  vertici="; SCENE.VERTS(); "  triangoli="; SCENE.TRIS(); "  disegnati="; SCENE.DRAWN(); "  scartati="; SCENE.CULLED()
@@ -97,9 +98,9 @@ SUB Main()
 
   SCENE CAMERA 26, 9, 0, 270, -11
   SCENE RENDER
-  SCENE SAVE "/tmp/scene_frames/hero.png"
+  SCENE SAVE "bin/scene_showcase_hero.png"
 
   PRINT ""
   PRINT "frame totali: "; NF; "  ultimo hash="; SCENE.HASH(); "  pixel="; SCENE.PIXELS()
-  PRINT "frame scritti in /tmp/scene_frames/"
+  PRINT "frame scritti in bin/"
 END SUB

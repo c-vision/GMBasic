@@ -11,7 +11,9 @@
 '     TWOSIDED OFF → metà dell'anello sparisce (finisce in SCENE.CULLED()).
 '   * SMOOTH: bilineare sui pannelli, senza toccare la geometria.
 '
-' Le tre fasi (8 frame ciascuna) mostrano i tre stati; 24 frame in /tmp/material_frames/.
+' Le tre fasi (8 frame ciascuna) mostrano i tre stati; 24 frame in
+' `bin/material_frames_f<nn>.png` (bin/ è l'uscita del runner, gitignored: `SCENE
+' SAVE` non crea cartelle).
 IMPORT SCENE
 IMPORT CONVERSIONS
 
@@ -74,7 +76,7 @@ SUB Main()
 
     SCENE CAMERA COS(angr) * 14, 6, SIN(angr) * 14, 270 - ang, -10
     SCENE RENDER
-    SCENE SAVE "/tmp/material_frames/f" + CSTR(fr) + ".png"
+    SCENE SAVE "bin/material_frames_f" + TRIM(CSTR(fr)) + ".png"
 
     IF fr = 0 OR fr = 8 OR fr = 16 THEN
       PRINT "frame "; fr; "  alphatest="; (1 - phase); "  drawn="; SCENE.DRAWN(); "  culled="; SCENE.CULLED()

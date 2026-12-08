@@ -14,7 +14,8 @@
 ' ridotte a 512 e nodi a scala 0.30: la demo è a scala 36 unità).
 ' Le texture-foto sono locali e opzionali: se mancano, il sample usa i fallback versionati
 ' sky-fallback.png/grass-fallback.png, quindi un clone pulito ha comunque cielo e prato.
-' Loop in work/frames/, frame hero in HereBeDragons.png.
+' Loop e frame hero in `bin/` (l'uscita del runner, gitignored): `SCENE SAVE` non crea
+' cartelle, e il PNG committato `HereBeDragons.png` resta la copertina del sample.
 ' Rigenerazione completa: `bash shared/samples/3d/HereBeDragons.sh`.
 
 IMPORT SCENE
@@ -87,13 +88,13 @@ SUB Main ()
     SCENE LIGHT COS(arc + 0.55) * 0.62, 0.78, SIN(arc + 0.55) * 0.62, 245
     SCENE CAMERA COS(arc) * 19, 6.0, SIN(arc) * 19, 270 - ang, -6
     SCENE RENDER
-    SCENE SAVE "work/frames/f" + TRIM(CSTR(fr)) + ".png"
+    SCENE SAVE "bin/here_be_dragons_f" + TRIM(CSTR(fr)) + ".png"
 
     ' L'hero si ricalcola con SSAA 2x: il video resta veloce, la copertina pulita.
     IF fr = HERO THEN
       SCENE AA ON
       SCENE RENDER
-      SCENE SAVE "HereBeDragons.png"
+      SCENE SAVE "bin/here_be_dragons_hero.png"
       SCENE AA OFF
     END IF
   NEXT fr
