@@ -489,7 +489,15 @@ EOF
       *'(*)'*|ofx_sim_fv) ARGS="$ARGS, a$k" ;;
       double)  case "$CT" in double) ARGS="$ARGS, a$k" ;; *) ARGS="$ARGS, (double)a$k" ;; esac ;;
       int)     case "$CT" in *\*) ARGS="$ARGS, (int)(intptr_t)a$k" ;; *) ARGS="$ARGS, (int)a$k" ;; esac ;;
-      *\*)     case "$CT" in "$RP") ARGS="$ARGS, a$k" ;; *\*) ARGS="$ARGS, ($RP)a$k" ;; *) ARGS="$ARGS, ($RP)(intptr_t)a$k" ;; esac ;;
+      # PUNTATORE A OGGETTO: si passa per `void*`. Su wasm32 ogni puntatore a oggetto e' un i32
+      # e `void*` si converte implicitamente in QUALUNQUE puntatore a oggetto: cosi' il cast non
+      # dipende dal POINTEE normalizzato da `wasm_ffi_signature.sh` (`double*`, ma anche
+      # `int64_t*`/`int*`/`uint8_t*`/`size_t*`...). Con il cast al tipo normalizzato, quando il
+      # header della lib e' incluso (ffimap.c lo include sempre) si otteneva
+      # `incompatible pointer types`: reale su `ofx_crypto_keys_generate_pair`
+      # (`int64_t*` vero, `double*` normalizzato) => LINK FALLITO di encoding/hash3 e
+      # cryptography/encryptasym. I PUNTATORI A FUNZIONE non passano di qui (ramo `(*)'*` sopra).
+      *\*)     case "$CT" in "$RP") ARGS="$ARGS, a$k" ;; *\*) ARGS="$ARGS, (void*)a$k" ;; *) ARGS="$ARGS, (void*)(intptr_t)a$k" ;; esac ;;
       *)       ARGS="$ARGS, a$k" ;;
     esac
     fi
