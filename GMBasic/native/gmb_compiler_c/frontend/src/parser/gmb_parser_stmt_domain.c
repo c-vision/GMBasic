@@ -56,7 +56,7 @@ static bool gmb_p_arg_continues(const gmb_token_t* t)
         case GMB_TOK_Multiply: case GMB_TOK_Divide:
         case GMB_TOK_IntegerDivide: case GMB_TOK_Power: case GMB_TOK_Mod:
         case GMB_TOK_Ampersand:
-        case GMB_TOK_Equal: case GMB_TOK_NotEqual:
+        case GMB_TOK_Equal: case GMB_TOK_ExactlyEqual: case GMB_TOK_NotEqual:
         case GMB_TOK_LessThan: case GMB_TOK_LessEqual:
         case GMB_TOK_GreaterThan: case GMB_TOK_GreaterEqual:
         case GMB_TOK_Dot:

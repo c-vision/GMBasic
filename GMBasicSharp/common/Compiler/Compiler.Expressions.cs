@@ -419,7 +419,7 @@ public sealed partial class Compiler
             TokenKind.GreaterThan => OpCode.OP_CMP_GT,
             TokenKind.LessEqual => OpCode.OP_CMP_LTE,
             TokenKind.GreaterEqual => OpCode.OP_CMP_GTE,
-            TokenKind.ExactlyEqual => OpCode.OP_CMP_EQ,
+            TokenKind.ExactlyEqual => OpCode.OP_CMP_EXACT,
             TokenKind.NotEqual => OpCode.OP_CMP_NE,
             TokenKind.LessThan => OpCode.OP_CMP_LT,
             _ => throw new NotImplementedException(

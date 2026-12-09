@@ -4656,8 +4656,34 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return;
         Current.Database.DbfSetDeleted(h, on);
     }
+    /// <summary>SET EXACT: con OFF (default) l'operatore `=` ignora gli spazi finali;
+    /// con ON è esatto come `==`. Il flag è di processo e vale anche senza area DBF aperta
+    /// (i confronti `=` non richiedono un cursore).</summary>
+    public static bool ExactStringCompare { get; set; }
+
+    /// <summary>Uguaglianza "lasca" dell'operatore `=` (parità gmb_string_equals_lax).</summary>
+    public static bool StringLooseEquals(string? a, string? b)
+    {
+        if (ExactStringCompare)
+            return string.Equals(a ?? "", b ?? "", System.StringComparison.Ordinal);
+        return string.Equals((a ?? "").TrimEnd(' '), (b ?? "").TrimEnd(' '),
+                             System.StringComparison.Ordinal);
+    }
+
+    /// <summary>`=` tra operandi dinamici (ANY/JSON/val boxed): stessa regola di
+    /// <see cref="StringLooseEquals"/> quando almeno un lato è testo, altrimenti
+    /// <see cref="DynamicEquals"/> (NIL, numeri, identità).</summary>
+    public static double DynamicLooseEquals(object? left, object? right)
+    {
+        if (left is null || right is null) return DynamicEquals(left, right);
+        if (left is string || right is string)
+            return StringLooseEquals(left.ToString(), right.ToString()) ? -1.0 : 0.0;
+        return DynamicEquals(left, right);
+    }
+
     public static void DbfSetExact(bool on, string? alias = null)
     {
+        ExactStringCompare = on;
         var h = DbfHandleFor(alias); if (h < 0) return;
         Current.Database.DbfSetExact(h, on);
     }
@@ -5750,6 +5776,10 @@ public static partial class IlRuntime
     /// del proprio (DbfLastRec/Bof/Eof provano _dbfHandles prima di _isamHandles).</summary>
     public static void ResetDatabaseState()
     {
+        /* SET EXACT è un'impostazione di SESSIONE: in un processo condiviso (harness) il
+         * flag managed resterebbe acceso dal programma precedente e i confronti `=` del
+         * successivo partirebbero esatti. Si riparte sempre da OFF (default Clipper). */
+        ExactStringCompare = false;
         foreach (var h in _isamHandles.Values.ToArray()) { try { Current.Database.IsamClose(h); } catch { } }
         _isamHandles.Clear();
         _isamCurrentAlias = "";

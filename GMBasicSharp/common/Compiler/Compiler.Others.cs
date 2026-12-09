@@ -479,6 +479,7 @@ public sealed partial class Compiler
                 var cmpOp = mc.ComparisonTest.Operator.Kind switch
                 {
                     TokenKind.Equal => OpCode.OP_CMP_EQ,
+                    TokenKind.ExactlyEqual => OpCode.OP_CMP_EXACT,
                     TokenKind.NotEqual => OpCode.OP_CMP_NE,
                     TokenKind.GreaterThan => OpCode.OP_CMP_GT,
                     TokenKind.GreaterEqual => OpCode.OP_CMP_GTE,

@@ -2241,6 +2241,9 @@ int gmb_db_dbf_set_exact(int64_t h, int on)
     int i;
     (void)h;
     g_dbf_set_exact_on = on ? 1 : 0;
+    /* SET EXACT governa ANCHE i confronti `=` (non solo i SEEK): il flag vive nel
+     * runtime condiviso, così l'operatore `=` (OP_CMP_EQ) e i filtri DBF lo vedono. */
+    gmb_set_exact(on);
     for (i = 1; i < GMB_DB_MAX_HANDLES; i++)
         if (g_handles[i].kind == GMB_H_DBF && g_handles[i].u.dbf.engine)
             DbfEngine_SetExact(g_handles[i].u.dbf.engine, on);

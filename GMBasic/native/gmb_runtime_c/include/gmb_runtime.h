@@ -165,6 +165,9 @@ gmb_val_t gmb_val_nil(void);
 void gmb_val_retain(gmb_val_t v);
 void gmb_val_release(gmb_val_t v);
 gmb_bool_t gmb_val_equals(gmb_val_t a, gmb_val_t b);
+/* Uguaglianza dinamica dell'operatore `=` (SET EXACT OFF): stringhe lasche (spazi
+ * finali ignorati), numeri come gmb_val_equals. `==` usa gmb_val_equals. */
+gmb_bool_t gmb_val_loose_equals(gmb_val_t a, gmb_val_t b);
 /* Confronto ORDINATO (-1/0/1): stringa se uno dei due è STRINGA, altrimenti numerico. */
 gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b);
 /* 1 se il valore e' NIL (kind), indipendentemente dal tipo statico dell'operando. */
@@ -495,6 +498,15 @@ gmb_double_t gmb_string_to_double(gmb_string_t s);
  * numerici generici (prefisso numerico, resto ignorato). */
 gmb_double_t gmb_string_to_double_strict(gmb_string_t s);
 gmb_bool_t gmb_string_equals(gmb_string_t a, gmb_string_t b);
+/* Uguaglianza "lasca" dell'operatore `=`: con SET EXACT OFF (default) ignora gli spazi
+ * finali di ENTRAMBI gli operandi; con SET EXACT ON è identica a gmb_string_equals.
+ * `==` usa sempre gmb_string_equals (confronto esatto). Unica sorgente per VM/C e
+ * C99Native (§0bis); il flag di sessione è globale di processo (SET EXACT). */
+gmb_bool_t gmb_string_equals_lax(gmb_string_t a, gmb_string_t b);
+/* Variante su C-string (operandi già estratti dalla pila della VM/C). */
+gmb_bool_t gmb_cstr_equals_lax(const char* a, const char* b);
+void gmb_set_exact(int on);
+int gmb_get_exact(void);
 int gmb_string_compare(gmb_string_t a, gmb_string_t b);   /* ordinale: <0 / 0 / >0 (strcmp) */
 /* Ordinale tra due valori stringa del runtime (operandi CASE gia' valutati, es.
  * CASE IS <op>/CASE <lo> TO <hi> su stringa in C99Native). Stessa semantica di

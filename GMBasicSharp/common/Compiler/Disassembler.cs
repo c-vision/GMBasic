@@ -68,6 +68,7 @@ public static class Disassembler
             case OpCode.OP_NOT:
             case OpCode.OP_MOD:
             case OpCode.OP_CMP_EQ:
+            case OpCode.OP_CMP_EXACT:
             case OpCode.OP_CMP_NE:
             case OpCode.OP_CMP_GT:
             case OpCode.OP_CMP_GTE:

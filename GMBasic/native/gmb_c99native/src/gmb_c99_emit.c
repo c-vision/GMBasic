@@ -668,6 +668,7 @@ static int expr_value_is_str(ctx_t* c, gmb_expr_t* e) {
 
 /* Emette un operando numerico sballando un eventuale nullable (gmb_val_t). */
 void emit_expr(ctx_t* c, gmb_expr_t* e);
+static int expr_is_boxed_val(ctx_t* c, gmb_expr_t* e);
 void emit_ident(ctx_t* c, const char* name);
 static void sb_ident(sb_t* b, const char* name);   /* definita sotto */
 
@@ -7274,7 +7275,9 @@ void emit_str_operand(ctx_t* c, gmb_expr_t* a) {
  * corrispondente — così il confronto è type-aware a runtime (string ordinale se uno è
  * stringa, altrimenti numerico), parità IL DynamicCompare/PCodeVM/Clipper. */
 static void emit_val_operand(ctx_t* c, gmb_expr_t* a) {
-    if (a && etype(c, a) == TY_VAL) { emit_expr(c, a); }
+    /* boxed_val (ANY/JSON) ha tipo STATICO TY_NUM per i contesti numerici, ma qui serve
+     * il gmb_val_t nudo: `gmb_make_val_double((double)(a))` su una struct = C invalido. */
+    if (a && (etype(c, a) == TY_VAL || expr_is_boxed_val(c, a))) { emit_expr(c, a); }
     else if (a && etype(c, a) == TY_STR) {
         sb_put(&c->out, "gmb_make_val_string(("); emit_str_operand(c, a); sb_put(&c->out, ").data)");
     } else {
@@ -16167,6 +16170,18 @@ static void emit_interp_segment(ctx_t* c, gmb_expr_t* seg) {
             sb_put(&c->out, ")");
 }
 
+/* VAR con storage gmb_val_t (ANY/JSON): il tipo statico è TY_NUM per la scelta dei
+ * contesti numerici (boxed_val), ma a runtime può contenere TESTO. I confronti
+ * `=`/`==`/`<>` devono quindi passare da gmb_val_* (come IL/PCode), non da confronto
+ * numerico: `DIM a AS ANY : a = "AB" : IF a = "AB"` prima valeva 0=0 (sempre vero). */
+static int expr_is_boxed_val(ctx_t* c, gmb_expr_t* e) {
+    var_t* v;
+    if (!e || e->kind != GMB_EXPR_VAR || !e->var || strchr(e->var, '.')) return 0;
+    v = lookup_var(c, e->var);
+    return v && v->boxed_val && !v->gkind && !v->vclass[0] && !v->is_array
+        && !v->stats_val && !v->boxed_md;
+}
+
 void emit_expr(ctx_t* c, gmb_expr_t* e) {
     CHK();
     if (!e) { sb_put(&c->out, "0"); return; }
@@ -17093,18 +17108,21 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
         /* 2026-09-03: confronto UDT (TYPE) — `p1 = p2` / `p1 <> p2`: confronta i campi
          * elemento-per-elemento (parity emitter C# EmitUdtCompare / PCodeVM). Gli operandi
          * sono gmb_val_t boxed con gmb_obj_<Nome>. */
-        if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0 || strcmp(op, "!=") == 0)) {
+        if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0
+             || strcmp(op, "<>") == 0 || strcmp(op, "!=") == 0)) {
             const char* ucl = expr_class(c, e->left);
             const char* ucr = expr_class(c, e->right);
             if (ucl && ucr && strcasecmp(ucl, ucr) == 0) {
                 struct cls_info* uci = cls_find(c, ucl);
                 if (uci && uci->is_udt && uci->nfields > 0) {
                     int neq = (strcmp(op, "<>") == 0 || strcmp(op, "!=") == 0);
+                    int exact = (strcmp(op, "==") == 0);
                     sb_put(&c->out, neq ? "((!(" : "((");
                     for (int k = 0; k < uci->nfields; k++) {
                         if (k) sb_put(&c->out, " && ");
                         if (cls_field_is_str(uci, uci->fname[k])) {
-                            sb_printf(&c->out, "gmb_string_equals(((gmb_obj_%s*)(((gmb_obj_t*)", ucl);
+                            sb_printf(&c->out, "%s(((gmb_obj_%s*)(((gmb_obj_t*)",
+                                       exact ? "gmb_string_equals" : "gmb_string_equals_lax", ucl);
                             emit_expr(c, e->left);
                             sb_printf(&c->out, ".v_ptr)->data))->");
                             sb_ident(&c->out, uci->fname[k]);
@@ -17186,7 +17204,7 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 emit_expr(c, e->right);
                 sb_put(&c->out, is_str_temp_expr(c, e->right) ? ", 1)" : ", 0)");
             }
-        } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
+        } else if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0 || strcmp(op, "<>") == 0)
                    && ((e->left && (e->left->tk == GMB_TOK_Nil || e->left->tk == GMB_TOK_Nothing))
                        || (e->right && (e->right->tk == GMB_TOK_Nil || e->right->tk == GMB_TOK_Nothing)))) {
             /* `x = NIL` / `x <> NIL`: test del KIND, non del testo. Vale per i campi DBF VFP
@@ -17198,11 +17216,23 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             if (other) emit_val_operand(c, other);
             else sb_put(&c->out, "gmb_val_nil()");
             sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0)" : ") ? -1.0 : 0.0)");
-        } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
+        } else if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0 || strcmp(op, "<>") == 0)
+                   && (ls == TY_VAL || rs == TY_VAL
+                       || expr_is_boxed_val(c, e->left) || expr_is_boxed_val(c, e->right))) {
+            /* Almeno un operando è un VALORE DINAMICO (ANY/JSON/val boxed): uguaglianza
+             * type-aware a runtime. `=`/`<>` laschi (SET EXACT), `==` esatto. */
+            const char* vfn = (strcmp(op, "==") == 0) ? "gmb_val_equals" : "gmb_val_loose_equals";
+            sb_printf(&c->out, "%s(", vfn);
+            emit_val_operand(c, e->left); sb_put(&c->out, ", ");
+            emit_val_operand(c, e->right);
+            sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0" : ") ? -1.0 : 0.0");
+        } else if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0 || strcmp(op, "<>") == 0)
                    && (ls == TY_STR || rs == TY_STR) && ls != TY_NUM && rs != TY_NUM) {
             /* confronto stringhe (TY_VAL incluso: getter RDD dinamico) → -1.0 (vero) / 0.0,
-             * SENZA parentesi extra (IF/assegnamenti aggiungono già le proprie). */
-            sb_put(&c->out, "gmb_string_equals(");
+             * SENZA parentesi extra (IF/assegnamenti aggiungono già le proprie).
+             * `=`/`<>` sono LASCHI (SET EXACT OFF ignora gli spazi finali); `==` è esatto. */
+            const char* eqfn = (strcmp(op, "==") == 0) ? "gmb_string_equals" : "gmb_string_equals_lax";
+            sb_printf(&c->out, "%s(", eqfn);
             emit_str_operand(c, e->left); sb_put(&c->out, ", "); emit_str_operand(c, e->right);
             sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0" : ") ? -1.0 : 0.0");
         } else if ((strcmp(op, "<") == 0 || strcmp(op, ">") == 0 || strcmp(op, "<=") == 0 || strcmp(op, ">=") == 0) && ls == TY_STR && rs == TY_STR) {
@@ -17533,6 +17563,7 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             else if (strcmp(op, "-") == 0) cop = "-";
             else if (strcmp(op, "*") == 0) cop = "*";
             else if (strcmp(op, "=") == 0) cop = "==";
+            else if (strcmp(op, "==") == 0) cop = "==";   /* `==` numerico: stesso Ceq */
             else if (strcmp(op, "<>") == 0 || strcmp(op, "><") == 0 || strcmp(op, "!=") == 0) cop = "!=";
             else if (strcmp(op, "<") == 0) cop = "<";
             else if (strcmp(op, ">") == 0) cop = ">";
@@ -17827,7 +17858,7 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                      gmb_expr_t* ke = e->args[i];
                      int is_default = ke && ke->kind == GMB_EXPR_STR && ke->str && strcmp(ke->str, "#DEFAULT#") == 0;
                      if (!is_default) {
-                         if (sel_str) sb_put(&c->out, "if (gmb_string_equals(__sws, (");
+                         if (sel_str) sb_put(&c->out, "if (gmb_string_equals_lax(__sws, (");
                          else sb_put(&c->out, "if (__swd == (");
                          emit_expr(c, ke);
                          sb_put(&c->out, ")) ");
@@ -25248,7 +25279,7 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                 } else if (st == TY_STR) {
                     /* gmb_string_equals restituisce un bool 0/1: lo si converte nel VALORE
                      * BASIC del test (vero = -1), la forma che lo switch legge. */
-                    sb_put(&c->out, "((gmb_string_equals(__sel");
+                    sb_put(&c->out, "((gmb_string_equals_lax(__sel");
                     sb_printf(&c->out, "%d, ", id);
                     emit_expr(c, cs->case_tests[t]);
                     sb_put(&c->out, ")) ? -1 : 0)");
@@ -25413,7 +25444,7 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs, int s
             sb_put(&c->out, "))");
         }
     } else if (st == TY_STR) {
-        sb_put(&c->out, "gmb_string_equals(__sel");
+        sb_put(&c->out, "gmb_string_equals_lax(__sel");
         sb_printf(&c->out, "%d, ", id);
         emit_expr(c, lo);
         sb_put(&c->out, ")");

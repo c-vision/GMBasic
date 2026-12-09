@@ -507,7 +507,11 @@ public sealed partial class IlProgramCompiler
                 // NIL==0 true). Operandi boxed → DynamicEquals ritorna -1/0.
                 EmitObjectBoxedArgument(expr.Left);
                 EmitObjectBoxedArgument(expr.Right);
-                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DynamicEquals), typeof(object), typeof(object)));
+                /* `=`/`<>` laschi (SET EXACT); `==` esatto. */
+                if (expr.Op.Kind is TokenKind.Equal or TokenKind.NotEqual)
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DynamicLooseEquals), typeof(object), typeof(object)));
+                else
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DynamicEquals), typeof(object), typeof(object)));
                 // DynamicEquals ritorna -1.0/0.0 (double), ma il chiamante si aspetta l'int32 0/1 di un `ceq` (poi lo moltiplica per -1
                 // per ottenere il booleano BASIC): riportare entrambi i rami a 0/1. Prima `=` lasciava il double: `okc = (j.x = 1)`
                 // valeva +1 invece di -1 e il metodo conteneva IL non valido (mul double*int32; ILOptim: "Invalid operand types in
@@ -522,6 +526,25 @@ public sealed partial class IlProgramCompiler
                     _il.Emit(OpCodes.Ldc_R8, -1.0);
                     _il.Emit(OpCodes.Ceq);
                 }
+                return;
+            }
+            else if (expr.Op.Kind is TokenKind.Equal or TokenKind.NotEqual or TokenKind.ExactlyEqual
+                     && (NormalizeInferredType(leftType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType
+                         || NormalizeInferredType(rightType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType))
+            {
+                /* UGUAGLIANZA con un operando DINAMICO (ANY/JSON/campo nudo): il testo va
+                 * confrontato come stringa (`DIM a AS ANY : a = "AB  "`), non con
+                 * DynamicCompare numerico (che trattava il val come seriale). `=`/`<>`
+                 * laschi (SET EXACT), `==` esatto: stessa semantica di PCode/VM-C/C99. */
+                EmitObjectBoxedArgument(expr.Left);
+                EmitObjectBoxedArgument(expr.Right);
+                if (expr.Op.Kind is TokenKind.Equal or TokenKind.NotEqual)
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DynamicLooseEquals), typeof(object), typeof(object)));
+                else
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DynamicEquals), typeof(object), typeof(object)));
+                // DynamicEquals/Loose ritornano double -1/0; riporta a int32 0/1 (ceq).
+                _il.Emit(OpCodes.Ldc_R8, expr.Op.Kind == TokenKind.NotEqual ? 0.0 : -1.0);
+                _il.Emit(OpCodes.Ceq);
                 return;
             }
             else if (NormalizeInferredType(leftType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType
@@ -1015,7 +1038,10 @@ public sealed partial class IlProgramCompiler
 
         if (op is TokenKind.Equal or TokenKind.NotEqual)
         {
-            _il.Emit(OpCodes.Call, _types.StringEquals);
+            /* `=`/`<>` seguono SET EXACT (default OFF: spazi finali ignorati); `==`
+             * resta esatto e passa dal ramo CompareOrdinal qui sotto. */
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.StringLooseEquals),
+                typeof(string), typeof(string)));
             if (op == TokenKind.NotEqual)
             {
                 _il.Emit(OpCodes.Ldc_I4_0);

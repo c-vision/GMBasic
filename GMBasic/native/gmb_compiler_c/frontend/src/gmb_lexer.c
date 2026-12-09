@@ -1277,7 +1277,7 @@ static const gmb_op_t gmb_ops[] = {
     { "+", GMB_TOK_Plus }, { "-", GMB_TOK_Minus },
     { "*", GMB_TOK_Multiply }, { "/", GMB_TOK_Divide },
     { "\\", GMB_TOK_IntegerDivide },
-    { "=", GMB_TOK_Equal }, { "==", GMB_TOK_Equal },
+    { "=", GMB_TOK_Equal }, { "==", GMB_TOK_ExactlyEqual },
     { "<>", GMB_TOK_NotEqual }, { "!=", GMB_TOK_NotEqual },
     { "<", GMB_TOK_LessThan }, { "<=", GMB_TOK_LessEqual },
     { ">", GMB_TOK_GreaterThan }, { ">=", GMB_TOK_GreaterEqual },

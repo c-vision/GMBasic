@@ -28,6 +28,7 @@ enum {
     GMB_OP_INT_DIVIDE = 10, GMB_OP_POWER = 11, GMB_OP_NEGATE = 12, GMB_OP_NOT = 13, GMB_OP_MOD = 14,
     GMB_OP_CMP_EQ = 18, GMB_OP_CMP_NE = 19, GMB_OP_CMP_GT = 20, GMB_OP_CMP_GTE = 21,
     GMB_OP_CMP_LT = 22, GMB_OP_CMP_LTE = 23,
+    GMB_OP_CMP_EXACT = 222,   /* `==`: uguaglianza esatta (OP_CMP_EQ è lasca da SET EXACT) */
     GMB_OP_XOR = 212, GMB_OP_BITAND = 220, GMB_OP_BITOR = 221,
     GMB_OP_MK_ARRAY = 45,
     GMB_OP_INIT_ARRAY = 46,   /* riempie un array GIÀ creato (sotto gli elementi sullo stack):

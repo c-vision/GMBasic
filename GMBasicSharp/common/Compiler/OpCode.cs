@@ -116,6 +116,14 @@ public enum OpCode : byte
     OP_CMP_EQ = 18,
 
     /// <summary>
+    /// Uguaglianza ESATTA (`==`): come OP_CMP_EQ, ma le stringhe si confrontano con
+    /// <c>gmb_string_equals</c>/<c>string.Equals</c> (spazi finali significativi), mentre
+    /// OP_CMP_EQ è "lasca" secondo SET EXACT (default: ignora gli spazi finali).
+    /// <para>Formato: [OP_CMP_EXACT] - 1 byte</para>
+    /// </summary>
+    OP_CMP_EXACT = 222,
+
+    /// <summary>
     /// Preleva due valori dalla stack, li confronta per disuguaglianza e spinge il risultato booleano.
     /// <para>Formato: [OP_CMP_NE] - 1 byte</para>
     /// </summary>

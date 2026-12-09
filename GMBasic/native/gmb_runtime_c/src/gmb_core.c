@@ -176,6 +176,31 @@ gmb_bool_t gmb_string_equals(gmb_string_t a, gmb_string_t b) {
     return strcmp(a.data, b.data) == 0;
 }
 
+/* SET EXACT: la semantica dei CONFRONTI dell'operatore `=`.
+ * OFF (default Clipper) = "lasca": gli spazi finali sono padding, non dati, quindi si
+ * confronta il testo senza spazi in coda. ON = confronto esatto (come `==`).
+ * Espressione `=` -> OP_CMP_EQ (lax); `==` -> OP_CMP_EXACT (esatto).
+ * Il flag è di PROCESSO (una sola impostazione di sessione, come SET DELETED/NEAR). */
+static int g_exact_compare_on = 0;
+void gmb_set_exact(int on) { g_exact_compare_on = on ? 1 : 0; }
+int gmb_get_exact(void) { return g_exact_compare_on; }
+
+gmb_bool_t gmb_cstr_equals_lax(const char* a, const char* b) {
+    const char* sa = a ? a : "";
+    const char* sb = b ? b : "";
+    size_t la, lb;
+    if (g_exact_compare_on) return strcmp(sa, sb) == 0;
+    la = strlen(sa);
+    lb = strlen(sb);
+    while (la > 0 && sa[la - 1] == ' ') la--;
+    while (lb > 0 && sb[lb - 1] == ' ') lb--;
+    return la == lb && (la == 0 || memcmp(sa, sb, la) == 0);
+}
+
+gmb_bool_t gmb_string_equals_lax(gmb_string_t a, gmb_string_t b) {
+    return gmb_cstr_equals_lax(a.data, b.data);
+}
+
 /* Confronto relazionale ORDINALE tra stringhe (parity IL/PCodeVM
  * string.CompareOrdinal): -1/0/+1 come strcmp. NULL si tratta come "".
  * Unica sorgente per VM/C, C99Native (§0bis); gli emettitori
@@ -470,6 +495,13 @@ gmb_bool_t gmb_val_equals(gmb_val_t a, gmb_val_t b) {
         case GMB_TYPE_OBJECT: return a.v_ptr == b.v_ptr;
         default: return a.v_ptr == b.v_ptr;
     }
+}
+
+gmb_bool_t gmb_val_loose_equals(gmb_val_t a, gmb_val_t b) {
+    /* Stessa semantica di gmb_val_equals tranne STRINGA/STRINGA: `=` lasco (SET EXACT). */
+    if (a.kind == GMB_TYPE_STRING && b.kind == GMB_TYPE_STRING)
+        return gmb_string_equals_lax(a.v_string, b.v_string);
+    return gmb_val_equals(a, b);
 }
 
 /* Confronto ORDINATO tra due gmb_val_t: -1/0/1. Se uno dei due è STRINGA confronta come

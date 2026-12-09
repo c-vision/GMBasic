@@ -280,7 +280,7 @@ public static class ChunkMerger
                 case OpCode.OP_POP: case OpCode.OP_PUSH_NIL: case OpCode.OP_PUSH_TRUE: case OpCode.OP_PUSH_FALSE:
                 case OpCode.OP_ADD: case OpCode.OP_SUBTRACT: case OpCode.OP_MULTIPLY: case OpCode.OP_DIVIDE:
                 case OpCode.OP_INT_DIVIDE: case OpCode.OP_POWER: case OpCode.OP_NEGATE: case OpCode.OP_NOT:
-                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
+                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_EXACT: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
                 case OpCode.OP_CMP_GTE: case OpCode.OP_CMP_LT: case OpCode.OP_CMP_LTE: case OpCode.OP_DUP:
                 case OpCode.OP_RETURN: case OpCode.OP_HALT: case OpCode.OP_GO_EXIT: case OpCode.OP_SEND: case OpCode.OP_RECV:
                 case OpCode.OP_WG_WAIT: case OpCode.OP_WG_DONE: case OpCode.OP_SLEEP: case OpCode.OP_ON_KEY:
@@ -368,7 +368,7 @@ public static class ChunkMerger
                 case OpCode.OP_POP: case OpCode.OP_PUSH_NIL: case OpCode.OP_PUSH_TRUE: case OpCode.OP_PUSH_FALSE:
                 case OpCode.OP_ADD: case OpCode.OP_SUBTRACT: case OpCode.OP_MULTIPLY: case OpCode.OP_DIVIDE:
                 case OpCode.OP_INT_DIVIDE: case OpCode.OP_POWER: case OpCode.OP_NEGATE: case OpCode.OP_NOT:
-                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
+                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_EXACT: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
                 case OpCode.OP_CMP_GTE: case OpCode.OP_CMP_LT: case OpCode.OP_CMP_LTE: case OpCode.OP_DUP:
                 case OpCode.OP_RETURN: case OpCode.OP_HALT: case OpCode.OP_GO_EXIT: case OpCode.OP_SEND: case OpCode.OP_RECV:
                 case OpCode.OP_WG_WAIT: case OpCode.OP_WG_DONE: case OpCode.OP_SLEEP: case OpCode.OP_ON_KEY:

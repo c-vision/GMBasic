@@ -100,6 +100,7 @@ enum {
     OP_NOT = 13,
     OP_MOD = 14,
     OP_CMP_EQ = 18,
+    OP_CMP_EXACT = 222,   /* `==`: uguaglianza esatta (OP_CMP_EQ è lasca da SET EXACT) */
     OP_CMP_NE = 19,
     OP_CMP_GT = 20,
     OP_CMP_GTE = 21,
@@ -11953,12 +11954,12 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 push_num_entry(task, (double)(~(int64_t)a), GMB_BT_NUMBER);
                 break;
             }
-            case OP_CMP_EQ: case OP_CMP_NE: case OP_CMP_LT: case OP_CMP_LTE: case OP_CMP_GT: case OP_CMP_GTE:
+            case OP_CMP_EQ: case OP_CMP_EXACT: case OP_CMP_NE: case OP_CMP_LT: case OP_CMP_LTE: case OP_CMP_GT: case OP_CMP_GTE:
             {
                 gmb_stack_entry_t b = gmb_task_pop(task);
                 gmb_stack_entry_t a = gmb_task_pop(task);
                 bool r = false;
-                if (op == OP_CMP_EQ || op == OP_CMP_NE)
+                if (op == OP_CMP_EQ || op == OP_CMP_EXACT || op == OP_CMP_NE)
                 {
                     /* Parità PCodeVM managed (OP_CMP_EQ/NE): confronto per TIPO, non solo
                      * numerico. Prima qui tutto cadeva nel ramo numerico (stringa→0, null→0):
@@ -11971,7 +11972,11 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     int an = (a.type == 0 || (a.type == 2 && !a.ref) || a.basic_type == GMB_BT_NULL);
                     int bn = (b.type == 0 || (b.type == 2 && !b.ref) || b.basic_type == GMB_BT_NULL);
                     int eq;
-                    if (sa && sb) eq = (strcmp(sa, sb) == 0);
+                    /* `==` (OP_CMP_EXACT) è sempre esatto; `=`/`<>` seguono SET EXACT
+                     * (default OFF: gli spazi finali sono padding, non dati). */
+                    if (sa && sb) eq = (op == OP_CMP_EXACT)
+                        ? (strcmp(sa, sb) == 0)
+                        : (gmb_cstr_equals_lax(sa, sb) ? 1 : 0);
                     else if (an || bn)
                         /* NullEqualsForCompare: null==null vero; null=="" vero (campo
                          * SESSION/JSON mai scritto letto come null e testato contro "");
@@ -12005,7 +12010,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         { char* end = NULL; db = strtod(((gmb_obj_string_t*)b.ref)->data, &end); if (end == ((gmb_obj_string_t*)b.ref)->data) db = 0.0; }
                         eq = (da == db);
                     }
-                    r = (op == OP_CMP_EQ) ? eq : !eq;
+                    r = (op == OP_CMP_NE) ? !eq : eq;
                 }
                 else
                 {

@@ -3851,7 +3851,15 @@ internal sealed partial class PCodeProcessor
             case SysCall.DBF_ZAP: { var e = ResolveDbfEngine(task, null); if (e != null) try { e.Zap(); } catch { } break; }
             case SysCall.DBF_REINDEX: { var e = ResolveDbfEngine(task, null); if (e != null) try { e.Reindex(); } catch { } break; }
             case SysCall.DBF_SET_DELETED: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetDeleted(on); break; }
-            case SysCall.DBF_SET_EXACT: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetExact(on); break; }
+            case SysCall.DBF_SET_EXACT:
+                {
+                    var on = PopNum(task) != 0;
+                    /* Il flag governa `=` anche senza area DBF: va impostato SEMPRE. */
+                    Basic.IlBackend.IlRuntime.ExactStringCompare = on;
+                    var e = ResolveDbfEngine(task, null);
+                    if (e != null) e.SetExact(on);
+                    break;
+                }
             case SysCall.DBF_SET_NEAR: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetNear(on); break; }
             case SysCall.DBF_SET_UNIQUE: { var on = PopNum(task) != 0; var drv = ResolveDbfDriver(task, null); if (drv is Basic.Databases.Rdd.DbfDriver ud) ud.SetUnique(on); break; }
             case SysCall.DBF_SET_INDEX: { var closeFirst = PopNum(task) != 0; var path = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : ""; var drv = ResolveDbfDriver(task, null); if (drv is Basic.Databases.Rdd.DbfDriver si) si.SetIndex(path, closeFirst); break; }

@@ -196,11 +196,15 @@ internal sealed partial class PCodeProcessor
 
             // === Comparisons ===
             case OpCode.OP_CMP_EQ:
+            case OpCode.OP_CMP_EXACT:
             {
+                var exactCmp = opcode == OpCode.OP_CMP_EXACT;
                 var b = task.Sp > 0 ? task.PopRef() : null;
                 var a = task.Sp > 0 ? task.PopRef() : null;
                 if (a is string sa && b is string sb)
-                    task.PushNum(sa == sb ? -1.0 : 0.0);
+                    task.PushNum((exactCmp ? sa == sb
+                                           : Basic.IlBackend.IlRuntime.StringLooseEquals(sa, sb))
+                                 ? -1.0 : 0.0);
                 else if (a is System.Collections.IDictionary || b is System.Collections.IDictionary)
                     task.PushNum(UdtValueEquals(a, b) ? -1.0 : 0.0);
                 // Handle GPM vs 0/NIL: riferimento non null → NON uguale a 0.
@@ -247,7 +251,7 @@ internal sealed partial class PCodeProcessor
                 var b = task.Sp > 0 ? task.PopRef() : null;
                 var a = task.Sp > 0 ? task.PopRef() : null;
                 if (a is string sa && b is string sb)
-                    task.PushNum(sa != sb ? -1.0 : 0.0);
+                    task.PushNum(!Basic.IlBackend.IlRuntime.StringLooseEquals(sa, sb) ? -1.0 : 0.0);
                 else if (a is System.Collections.IDictionary || b is System.Collections.IDictionary)
                     task.PushNum(!UdtValueEquals(a, b) ? -1.0 : 0.0);
                 // Handle GPM vs 0/NIL: riferimento non null → diverso da 0.

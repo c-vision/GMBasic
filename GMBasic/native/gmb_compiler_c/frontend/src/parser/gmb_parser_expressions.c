@@ -140,7 +140,7 @@ static bool gmb_p_is_num_op_follower(gmb_parser_t* p)
         case GMB_TOK_RightBrace:
         case GMB_TOK_Plus: case GMB_TOK_Minus: case GMB_TOK_Multiply: case GMB_TOK_Divide:
         case GMB_TOK_IntegerDivide: case GMB_TOK_Power: case GMB_TOK_Mod:
-        case GMB_TOK_Equal: case GMB_TOK_NotEqual: case GMB_TOK_LessThan:
+        case GMB_TOK_Equal: case GMB_TOK_ExactlyEqual: case GMB_TOK_NotEqual: case GMB_TOK_LessThan:
         case GMB_TOK_LessEqual: case GMB_TOK_GreaterThan: case GMB_TOK_GreaterEqual:
         case GMB_TOK_Dot: case GMB_TOK_Eof:
             return true;
@@ -466,6 +466,7 @@ gmb_expr_t* gmb_p_parse_match_value(gmb_parser_t* p)
         const char* op = NULL;
         if (k == GMB_TOK_Equal && gmb_p_peek(p, 1) && gmb_p_peek(p, 1)->kind == GMB_TOK_LessThan) { gmb_p_adv(p); op = "<="; }
         else if (k == GMB_TOK_Equal) op = "=";
+        else if (k == GMB_TOK_ExactlyEqual) op = "==";
         else if (k == GMB_TOK_NotEqual) op = "<>";
         else if (k == GMB_TOK_GreaterThan && gmb_p_peek(p, 1) && gmb_p_peek(p, 1)->kind == GMB_TOK_LessThan) { gmb_p_adv(p); op = "<>"; }
         else if (k == GMB_TOK_LessThan) op = "<";
@@ -510,6 +511,7 @@ gmb_expr_t* gmb_p_parse_cmp(gmb_parser_t* p)
         if (k == GMB_TOK_Equal && gmb_p_peek(p, 1) && gmb_p_peek(p, 1)->kind == GMB_TOK_LessThan) { gmb_p_adv(p); op = "<="; }
         else if (k == GMB_TOK_FatArrow && gmb_p_peek(p, 1) && gmb_p_peek(p, 1)->kind != GMB_TOK_LeftBrace) { op = ">="; }
         else if (k == GMB_TOK_Equal) op = "=";
+        else if (k == GMB_TOK_ExactlyEqual) op = "==";
         else if (k == GMB_TOK_NotEqual) op = "<>";
         else if (k == GMB_TOK_GreaterThan && gmb_p_peek(p, 1) && gmb_p_peek(p, 1)->kind == GMB_TOK_LessThan) { gmb_p_adv(p); op = "<>"; }
         else if (k == GMB_TOK_LessThan) op = "<";
