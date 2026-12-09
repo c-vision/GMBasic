@@ -2896,8 +2896,16 @@ int gmb_db_dbf_export(int64_t h, const char* path, int fmt)
              * perdeva la coda del valore). */
             txt = gmb_db_dbf_get_field_alloc(h, i);
             if (!txt) { txt = (char*)calloc(1, 1); if (!txt) { fclose(f); return GMB_DB_ERR; } }
-            dbfx_trim(txt);
             ty = gmb_db_dbf_field_type(h, i);
+            if (ty == 'N' || ty == 'F' || ty == 'I' || ty == 'B' || ty == 'Y') {
+                dbfx_trim(txt);   /* numerici: spazi ai due lati = padding */
+            } else {
+                /* Caratteri/Memo: lo spazio INIZIALE e' DATO, si toglie solo il padding
+                 * finale (prima dbfx_trim toglieva anche il leading: `" abc"` esportato
+                 * diventava `abc`, perdita di dato nel round-trip CSV/JSON). */
+                char* e = txt + strlen(txt);
+                while (e > txt && (e[-1] == ' ' || e[-1] == '\t' || e[-1] == '\r' || e[-1] == '\n')) *--e = 0;
+            }
             if (fmt == 0) {
                 if (i) fputc(',', f);
                 dbfx_csv_put(f, txt);
@@ -3145,6 +3153,10 @@ int gmb_db_dbf_import(int64_t h, const char* path, int fmt)
     if (!buf) return GMB_DB_ERR;
     rows = fmt == 1 ? dbfx_import_json(h, hh, buf) : dbfx_import_csv(h, hh, buf);
     free(buf);
+    /* IMPORT APPENDE record al file: la cache meta dell'handle (rec_count per LASTREC,
+     * campi) va riletta, altrimenti LASTREC resta quella di PRIMA dell'import (misurato:
+     * 2 import su un'area da 2 record davano 2 invece di 4/6). */
+    if (rows >= 0) dbf_cache_meta(hh);
     gmb_db_dbf_gotop(h);
     return rows >= 0 ? GMB_DB_OK : GMB_DB_ERR;
 }

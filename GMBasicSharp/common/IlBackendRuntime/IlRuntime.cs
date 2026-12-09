@@ -4880,6 +4880,17 @@ public static partial class IlRuntime
             var session = Current.SqlDataSession;
             var area = ResolveExportImportArea(session, areaToken);
             if (area <= 0) return;
+            /* Area DBF: l'EXPORT lo fa il MOTORE C (gmb_db_dbf_export), UNA sola fonte con
+             * VM/C e C99. Prima IL/PCode usavano CoreDb/JsonSerializer gestiti: CSV diversi
+             * (es. spazi iniziali del campo, quoting) e parita' rotta. I driver non-DBF
+             * (CSV/DELIM/SQL/...) restano sul percorso gestito. */
+            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.DbfDriver dbfExp
+                && dbfExp.Engine is { } expEngine)
+            {
+                expEngine.Export(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                dbfExp.SyncCursorState();   /* l'export fa GO TOP nel motore: allinea lo specchio */
+                return;
+            }
             if (format.Equals("JSON", StringComparison.OrdinalIgnoreCase))
                 ExportAreaToJson(session, area, filePath);
             else
@@ -4898,6 +4909,15 @@ public static partial class IlRuntime
             var session = Current.SqlDataSession;
             var area = ResolveExportImportArea(session, areaToken);
             if (area <= 0) return;
+            /* Area DBF: IMPORT dal motore C (stessa fonte di VM/C e C99). L'import APPENDE:
+             * lo specchio del driver (LASTREC) va risincronizzato dopo la chiamata al motore. */
+            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.DbfDriver dbfImp
+                && dbfImp.Engine is { } impEngine)
+            {
+                impEngine.Import(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                dbfImp.SyncCursorState();
+                return;
+            }
             if (format.Equals("JSON", StringComparison.OrdinalIgnoreCase))
                 ImportAreaFromJson(session, area, filePath);
             else
