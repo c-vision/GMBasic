@@ -246,7 +246,9 @@ fi
 # (rc=0) ed "errore" (rc!=0):
 #  - tutte successo  → confronto normale (comportamento storico);
 #  - tutte errore    → confronto del PAYLOAD con i prefissi per-gamba normalizzati (errpayload);
-#    l'exit code resta divergente (6/1/2, decisione canonica ancora aperta) e viene solo riportato;
+#    l'exit code d'errore non gestito e' DECISO: 6 su tutte e quattro le gambe (deadlock 2,
+#    valore di FUNCTION Main = quello scelto dal programma). Se i codici d'errore non sono
+#    uniformi il verdetto e' FAIL (sotto): un errore non puo' piu' passare come "ambiguo".
 #  - mix successo/errore → divergenza semantica reale (FAIL).
 errpayload() {  # stdin: output normalizzato di una gamba in errore -> solo payload
   sed -E 's/^\[RUN\] [A-Za-z.]+: //; s/^\[P-CODE ERROR\] IP=[0-9]+ op=[A-Za-z_]+: //; s/^\[VM ERROR\] //; s/^BASIC Runtime Error: //; s/^\[GMBASIC\] ERROR [0-9]+: //; s/ \(line [0-9]+\)$//; s/\[RUN\] exit code [0-9]+//' \
@@ -265,6 +267,15 @@ for l in c99n il pcode vmc; do
   # misurato il 2026-09-30: le gambe C producevano output VUOTO e il tool stampava PASS).
   if [ ! -s "$OUT/$BASE.$l.txt" ]; then
     if [ "$LIB_MODE" = "1" ]; then nok=$((nok+1)); [ -z "$REF" ] && REF="$l"; continue; fi
+    # GAMBA IN ERRORE senza payload su stdout (es. THROW prima di qualunque PRINT): e' un
+    # esito legittimo e confrontabile, non un "nessun output". Prima era FAIL e un test in
+    # errore dava un DIFF ambiguo proprio sul caso d'errore. Il payload (vuoto) si confronta
+    # come gli altri; l'exit code lo controlla il ramo "tutte errore" qui sotto.
+    if [ "$rc" != "0" ]; then
+      : > "$OUT/$BASE.$l.err.txt"
+      nerr=$((nerr+1))
+      continue
+    fi
     nempty=$((nempty+1))
     echo "  FAIL $l: nessun output — la gamba è stata eseguita ma non ha prodotto nulla"
     echo "        (compilazione fallita, esecuzione morta prima del primo PRINT, o gate assente)"

@@ -123,6 +123,14 @@ namespace Basic.IlBackend.Gpm;
         private static void HandleFinishedV2(PCodeTask task)
         {
             task.State = PCodeTaskState.Finished;
+            // Errore non gestito di una GOROUTINE (GO SUB): il task non ha un future a cui
+            // consegnare l'errore e nessun CATCH l'ha preso → è fatale per il programma
+            // (exit canonico 6, parity4). Esclusi il task Main (che consegna l'errore al
+            // chiamante) e i task di callback del RUNTIME (handler HTTP/WS): il loro errore lo
+            // consuma il chiamante (risposta 500 / SUB OnError) e non deve uccidere il server.
+            if (task.PendingException is { } unhandledEx && task.FutureToResolve is null
+                && task.Id != IlRuntime.RootTaskId && !task.IsRuntimeCallback)
+                IlRuntime.NoteUnhandledTaskError(unhandledEx);
             if (task.FutureToResolve is { } future)
             {
                 if (task.PendingException is { } ex)
@@ -506,6 +514,10 @@ namespace Basic.IlBackend.Gpm;
                 postCancel?.Cancel();
                 scheduler.SignalShutdown();
                 foreach (var w in workers) w.Join();
+                // Raccolta DETERMINISTICA (i worker sono fermi): un task finito con un errore
+                // non gestito che il tick non ha registrato viene registrato ORA, prima che il
+                // run ritorni — così l'exit code canonico 6 non dipende dall'ordine dei thread.
+                IlRuntime.HarvestUnhandledTaskErrors(scheduler.GetTrackedTasks());
                 UnregisterFromPolling(scheduler);
                 IlGpmRuntime.CurrentScheduler = null;
                 scheduler.Dispose();

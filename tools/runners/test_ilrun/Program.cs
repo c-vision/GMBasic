@@ -138,7 +138,14 @@ if (engine == "pcode")
         Console.Error.WriteLine($"[RUN] deadlock (exit code {result.ExitCode})");
         return result.ExitCode;
     }
-    if (!result.RuntimeError) { Console.WriteLine("[OK] terminato senza eccezioni"); return result.ExitCode; }
+            if (!result.RuntimeError)
+        {
+            // Errore non gestito di una goroutine (GO SUB): il task Main è finito bene ma il
+            // programma è fallito → exit canonico 6, come le altre gambe (parity4).
+            if (Basic.IlBackend.IlRuntime.UnhandledTaskError != null) return 6;
+            Console.WriteLine("[OK] terminato senza eccezioni");
+            return result.ExitCode;
+        }
     Console.Error.WriteLine($"[RUN] exit code {result.ExitCode}");
     return 6;
 }
@@ -261,6 +268,9 @@ try
             Console.Error.WriteLine("[SCREEN] dumped " + __dumpPath);
         }
     }
+    // Errore non gestito di una goroutine (GO SUB) senza future né CATCH: fatale, exit 6
+    // (canone parity4). Senza questo controllo il processo usciva con l'exit code di Main (0).
+    if (Basic.IlBackend.IlRuntime.UnhandledTaskError != null) return 6;
     Console.WriteLine("[OK] terminato senza eccezioni");
     return Basic.IlBackend.IlRuntime.ProgramExitCode;
 }

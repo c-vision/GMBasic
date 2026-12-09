@@ -22,6 +22,10 @@ internal sealed partial class PCodeProcessor
         var task = _scheduler!.CreateTask(handlerIp);
         task.Scheduler = _scheduler;
         task.Globals = globalsTemplate;
+        // Handler HTTP/WS spawnato dal RUNTIME: l'errore del suo SUB è consumato dal dispatch
+        // (500) o dalla SUB OnError, quindi non è "non gestito" e non deve dare exit 6
+        // (vedi PCodeTask.IsRuntimeCallback e i filtri in PCodeVm/IlGpmV2.Driver).
+        task.IsRuntimeCallback = true;
         // ATTENZIONE: qui "args" e' gia' in ordine di dichiarazione (args[0]=primo parametro,
         // come per OP_NET_CMD — vedi ExecuteHttpRoute/ExecuteHttpServer), NON nell'ordine
         // "inverso" che LaunchGoTask usa per il proprio array locale (li' args[0] e' l'ULTIMO

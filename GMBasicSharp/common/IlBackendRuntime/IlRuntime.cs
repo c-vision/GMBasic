@@ -3387,7 +3387,9 @@ public static partial class IlRuntime
         var activeScheduler = scheduler ?? IlGpmRuntime.CurrentScheduler;
         if (activeScheduler != null)
         {
-            var task = IlGpmRuntime.SpawnGoSub(activeScheduler, symbolId, args, null);
+            // runtimeCallback: l'errore dell'handler è consumato qui sotto (500) — non è un
+            // errore non gestito e non deve terminare il processo con exit 6.
+            var task = IlGpmRuntime.SpawnGoSub(activeScheduler, null, symbolId, args, null, runtimeCallback: true);
             var deadline = Environment.TickCount64 + Math.Max(1000, requestTimeoutMs);
             while (task.State != PCodeTaskState.Finished && task.PendingException == null
                    && Environment.TickCount64 < deadline)
@@ -12857,6 +12859,54 @@ public static double TextWidth(string s)
     /// (VB6/script tool). Il runner lo usa come codice di uscita del processo.</summary>
     public static int ProgramExitCode { get; private set; }
     public static void SetProgramExitCode(double v) { ProgramExitCode = (int)v; }
+
+    /// <summary>Errore BASIC non gestito di un TASK GPM (GO SUB) che non ha un future né un
+    /// TRY: la goroutine muore, ma il task Main può essere già terminato bene → senza questo
+    /// il processo usciva 0 (exit code SILENZIOSO) mentre C99Native usciva 6. DECISIONE
+    /// CANONICA: errore non gestito = exit code 6 su tutte e quattro le gambe (parity4);
+    /// deadlock = 2 (già così su tutte); valore di FUNCTION Main = quello. Il runner legge
+    /// questa proprietà e ritorna 6 (test_ilrun, sia --engine=il sia --engine=pcode).</summary>
+    public static Exception? UnhandledTaskError { get; private set; }
+
+    /// <summary>Raccolta DETERMINISTICA degli errori non gestiti dei task GPM: la esegue il
+    /// driver PRIMA di ritornare, quando i worker sono già fermi. Chiude la finestra in cui un
+    /// task finisce con un'eccezione senza passare dal punto per-tick che chiama
+    /// <see cref="NoteUnhandledTaskError"/>: l'errore veniva registrato a run già concluso
+    /// (exit 0, con "[RUN]" stampato dopo "[OK]"). Stesse esclusioni del filtro per-tick:
+    /// task Main/root, futuri (GO FUNCTION, errore consumato da chi legge il valore) e
+    /// callback del RUNTIME (handler HTTP/WS, risposta 500 / OnError).</summary>
+    public static void HarvestUnhandledTaskErrors(System.Collections.Generic.IEnumerable<PCodeTask> tasks, PCodeTask? mainTask = null)
+    {
+        if (tasks == null) return;
+        foreach (var task in tasks)
+        {
+            if (task.PendingException is not { } ex) continue;
+            if (task.FutureToResolve != null) continue;
+            if (ReferenceEquals(task, mainTask) || task.Id == RootTaskId) continue;
+            if (task.IsRuntimeCallback) continue;
+            NoteUnhandledTaskError(ex);
+        }
+    }
+
+    /// <summary>Id del task ROOT del run GPM v2 corrente: il suo errore lo consegna il driver
+    /// al chiamante, quello di ogni ALTRO task è "non gestito" (vedi NoteUnhandledTaskError).
+    /// Non si usa PCodeTask.Parent: i GO SUB generati possono nascere senza parent.</summary>
+    public static int RootTaskId { get; set; }
+
+    /// <summary>Registra l'errore non gestito di un task GPM e ferma il run (parità Go: un
+    /// panic in una goroutine termina il programma). Idempotente: il primo errore vince,
+    /// così stderr resta una riga sola anche con più goroutine che falliscono.</summary>
+    public static void NoteUnhandledTaskError(Exception ex)
+    {
+        // Operazione annullata = unwind cooperativo del cancel/deadlock, non un errore BASIC.
+        if (ex is OperationCanceledException) return;
+        if (UnhandledTaskError != null) return;
+        UnhandledTaskError = ex;
+        Console.Error.WriteLine($"[RUN] {ex.GetType().Name}: {ex.Message}");
+        // Ferma gli altri task: senza, il Main continua dopo il fallimento della goroutine e
+        // l'output del programma divergerebbe da C99Native (che si ferma al primo errore).
+        try { IlGpmRuntime.CurrentScheduler?.RequestCancellation(); } catch { /* best effort */ }
+    }
     public static void PrintStageBegin()
     {
         if (_printStage is { Length: > 0 })
@@ -13485,6 +13535,8 @@ public static double TextWidth(string s)
     public static void ResetProgramState()
     {
         ProgramExitCode = 0;
+        UnhandledTaskError = null;
+        RootTaskId = 0;
         ProgramGlobals.Clear();
         DynamicScopeGlobals.Clear();
         DynamicVarReset();

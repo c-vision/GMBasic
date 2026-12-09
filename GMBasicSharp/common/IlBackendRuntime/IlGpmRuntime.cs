@@ -919,11 +919,24 @@ public static class IlGpmRuntime
 
     /// <summary>Come sopra ma con il task genitore: senza gruppo esplicito il figlio si
     /// registra sul gruppo implicito del genitore (WAIT nuda; bug 2026-10-01).</summary>
-    public static PCodeTask SpawnGoSub(PCodeScheduler? scheduler, PCodeTask? parent, int ownerSymbolId, object?[] args, PCodeWaitGroup? wg)    {
+    /// <param name="runtimeCallback">true per le callback spawnate dal RUNTIME (handler HTTP,
+    /// OnMessage/OnClose/OnError WebSocket): il loro errore lo consuma il chiamante e NON è
+    /// "non gestito" (niente exit 6). Vedi <see cref="PCodeTask.IsRuntimeCallback"/>.</param>
+    /// <remarks>La firma a 5 parametri è CERCATA PER TIPO dall'emitter GPM v2
+    /// (<c>IlCoroutineEmitter.MethodEmitter.SpawnGoSubMethod</c>): non si aggiungono parametri
+    /// opzionali qui — cambiare la firma rendeva la ricerca <c>null</c> e il CIL emesso
+    /// (<c>call</c> verso un metodo nullo) non era più importabile (StepV2_* "Inconsistent
+    /// evaluation stack", output vuoto). Il flag <paramref name="runtimeCallback"/> vive
+    /// sull'overload a 6 parametri.</remarks>
+    public static PCodeTask SpawnGoSub(PCodeScheduler? scheduler, PCodeTask? parent, int ownerSymbolId, object?[] args, PCodeWaitGroup? wg)
+        => SpawnGoSub(scheduler, parent, ownerSymbolId, args, wg, runtimeCallback: false);
+
+    public static PCodeTask SpawnGoSub(PCodeScheduler? scheduler, PCodeTask? parent, int ownerSymbolId, object?[] args, PCodeWaitGroup? wg, bool runtimeCallback)    {
         if (scheduler == null)
             throw new InvalidOperationException("IlGpmRuntime.SpawnGoSub: nessuno scheduler attivo (GO SUB fuori dalla GPM IL).");
         var task = scheduler.CreateTask(0);
         task.Scheduler = scheduler;
+        task.IsRuntimeCallback = runtimeCallback;
         task.Frame = new PCodeCallFrame
         {
             OwnerProcedure = ownerSymbolId,
@@ -1578,6 +1591,9 @@ public static class IlGpmRuntime
         }
         var task = scheduler.CreateTask(0);
         task.Scheduler = scheduler;
+        // Task ROOT del run: il suo errore è gestito dal driver, quello degli altri è
+        // "non gestito" (exit 6, parity4). Vedi IlRuntime.NoteUnhandledTaskError.
+        IlRuntime.RootTaskId = task.Id;
         task.Frame = new PCodeCallFrame
         {
             OwnerProcedure = ownerSymbolId,
@@ -1610,6 +1626,9 @@ public static class IlGpmRuntime
         var scheduler = new PCodeScheduler();
         var task = scheduler.CreateTask(0);
         task.Scheduler = scheduler;
+        // Task ROOT del run: il suo errore è gestito dal driver, quello degli altri è
+        // "non gestito" (exit 6, parity4). Vedi IlRuntime.NoteUnhandledTaskError.
+        IlRuntime.RootTaskId = task.Id;
         task.Frame = new PCodeCallFrame
         {
             OwnerProcedure = mainSymbolId,

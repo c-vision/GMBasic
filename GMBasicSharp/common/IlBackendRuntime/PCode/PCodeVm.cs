@@ -187,6 +187,10 @@ internal sealed class PCodeVm : IDisposable
         lock (_workersLock) workers = _workers;
         foreach (var w in workers) w.Join();
         sleepWatcher.Join();
+        // Raccolta DETERMINISTICA degli errori non gestiti, con i worker già fermi: un task
+        // finito con un'eccezione che il tick non ha registrato viene registrato ORA, prima che
+        // Run ritorni al runner — l'exit code canonico 6 non dipende più dall'ordine dei thread.
+        IlRuntime.HarvestUnhandledTaskErrors(_scheduler.GetTrackedTasks(), _mainTask);
     }
 
     /// <summary>Parità Go `runtime.GOMAXPROCS(n)`: riconfigura a runtime il numero di P logici.
@@ -320,7 +324,16 @@ internal sealed class PCodeVm : IDisposable
             task.PendingSelect?.Cancel();
             task.PendingSelect = null;
             if (task.PendingException != null)
+            {
                 _allTaskExceptions.Add((task, task.PendingException));
+                // Errore non gestito di una GOROUTINE (GO SUB) senza future né CATCH: fatale,
+                // exit canonico 6 su tutte le gambe (parity4). Restano esclusi il task Main (il
+                // suo errore lo consegna già PCodeVmRunner con ExecutionException) e i task di
+                // callback del RUNTIME (handler HTTP/WS: risposta 500 / OnError, non exit 6).
+                if (task.FutureToResolve is null && !ReferenceEquals(task, _mainTask)
+                    && !task.IsRuntimeCallback)
+                    IlRuntime.NoteUnhandledTaskError(task.PendingException);
+            }
             if (task.FutureToResolve is { } future)
             {
                 if (task.CancellationUnwindStarted && task.PendingException is OperationCanceledException)

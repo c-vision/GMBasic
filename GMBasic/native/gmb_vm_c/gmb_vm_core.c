@@ -281,6 +281,20 @@ void vm_error(gmb_task_t* task, const char* msg)
     task->state = GMB_TS_FINISHED;
     free(task->pending_exception);
     task->pending_exception = strdup(msg);
+    /* DECISIONE CANONICA (parity4): un errore BASIC non gestito è fatale per il PROCESSO
+     * con exit code 6, anche se il task Main è già terminato bene. Qui il task non ha un
+     * future a cui consegnare l'errore e non è il Main (quello lo legge gmb_vm_run_mt):
+     * si ricorda il PRIMO errore. Prima la goroutine moriva in silenzio e la gamba
+     * usciva 0 mentre C99Native usciva 6 (DIFF ambiguo su ogni test in errore).
+     * Restano ESCLUSI il task Main (http_main_task, lo legge gmb_vm_run_mt) e i task di
+     * callback del RUNTIME (runtime_callback: handler HTTP/WS — il loro errore lo consuma il
+     * chiamante con una risposta 500 / la SUB OnError, e non deve uccidere il processo server). */
+    if (task->vm_ctx && task->future_to_resolve == NULL && !task->runtime_callback)
+    {
+        gmb_vm_t* vmu = (gmb_vm_t*)task->vm_ctx;
+        if (task != vmu->http_main_task && vmu->unhandled_error == NULL)
+            vmu->unhandled_error = strdup(task->pending_exception ? task->pending_exception : "runtime error");
+    }
 }
 
 /* V2: quantum di istruzioni per tick (parità con PCodeVm.ResolveInstructionQuantum:
@@ -4935,6 +4949,7 @@ void gmb_vm_set_dict_result_owned(gmb_val_t r, int* is_num, gmb_obj_t** result_r
     for (int i = 0; i < vm->desc_n; i++) gmb_obj_release(vm->desc_obj[i]);
     free(vm->desc_key); free(vm->desc_obj); vm->desc_key = NULL; vm->desc_obj = NULL; vm->desc_n = vm->desc_cap = 0;
     pthread_mutex_destroy(&vm->desc_lock);
+    free(vm->unhandled_error); vm->unhandled_error = NULL;
 }
 
 
@@ -10168,6 +10183,7 @@ static void* ws_receive_loop(void* arg)
                 if (t)
                 {
                     t->vm_ctx = vm;
+                    t->runtime_callback = 1;   /* SUB OnMessage del runtime: errore non fatale */
                     ws_task_share_main_globals(t, vm);
                     gmb_task_push_ref(t, (gmb_obj_t*)a->wsd, GMB_BT_OBJECT);
                     gmb_task_push_ref(t, (gmb_obj_t*)msg, GMB_BT_STRING);
@@ -10190,6 +10206,7 @@ static void* ws_receive_loop(void* arg)
                 if (t)
                 {
                     t->vm_ctx = vm;
+                    t->runtime_callback = 1;   /* SUB OnClose del runtime: errore non fatale */
                     ws_task_share_main_globals(t, vm);
                     gmb_task_push_ref(t, (gmb_obj_t*)a->wsd, GMB_BT_OBJECT);
                     gmb_sched_enqueue(sched, t);
@@ -10410,6 +10427,7 @@ static int gmb_vm_http_handler_ex(void* ctx, const gmb_http_request_t* req_c,
     gmb_task_t* task = gmb_task_create(vm->scheduler, callbackAddr);
     if (!task) { *out_body = strdup("{\"error\":\"no task\"}"); return 500; }
     task->vm_ctx = vm;
+    task->runtime_callback = 1;   /* handler HTTP/WS del runtime: il suo errore NON e' exit 6 */
     /* Condivide le GLOBALI del task main (per riferimento, come gli altri callback del
        scheduler): senza, il SUB handler vedrebbe l'array globali vuoto e i global del
        modulo (es. pkgs) sarebbero NIL → res.SendJSON(pkgs) = {}. */
@@ -10539,8 +10557,44 @@ static int gmb_vm_http_handler_ex(void* ctx, const gmb_http_request_t* req_c,
                 *out_headers = hb;
             }
         }
-        else if (vh.kind == GMB_TYPE_STRING && vh.v_string.data && *vh.v_string.data)
+                else if (vh.kind == GMB_TYPE_STRING && vh.v_string.data && *vh.v_string.data)
             *out_headers = strdup(vh.v_string.data);
+    }
+
+    /* Handler fallito (errore BASIC non gestito nella SUB handler): fin qui la risposta era
+     * quella di DEFAULT del dict res — 200 con corpo vuoto — mentre PCode risponde 500
+     * (PCodeProcessor.Helpers.Net: "500 Internal Server Error: <prima riga dell'eccezione>").
+     * Si risponde 500 anche qui, ma SOLO se l'handler non ha già inviato una risposta: un
+     * res.Send fatto prima del raise resta valido (stessa regola del flag Sent managed). */
+    if (task->pending_exception != NULL)
+    {
+        gmb_val_t eb = gmb_dict_get(*res->dict, "Body");
+        const char* ebody = (eb.kind == GMB_TYPE_STRING && eb.v_string.data) ? eb.v_string.data : "";
+        gmb_val_t ebl = gmb_dict_get(*res->dict, "__body_len");
+        gmb_val_t es = gmb_dict_get(*res->dict, "Status");
+        gmb_val_t esc = gmb_dict_get(*res->dict, "StatusCode");
+        int responded = (*ebody != '\0')
+            || (ebl.kind == GMB_TYPE_DOUBLE && ebl.v_double > 0)
+            || (es.kind == GMB_TYPE_DOUBLE && (int)es.v_double != 200)
+            || (esc.kind == GMB_TYPE_DOUBLE && esc.v_double > 0);
+        if (!responded)
+        {
+            const char* msg = task->pending_exception ? task->pending_exception : "runtime error";
+            size_t mlen = strcspn(msg, "\r\n");   /* sola PRIMA riga, come PCode */
+            const char* prefix = "500 Internal Server Error: ";
+            size_t need = strlen(prefix) + mlen + 1;
+            char* errbody = (char*)malloc(need);
+            if (errbody)
+            {
+                snprintf(errbody, need, "%s%.*s", prefix, (int)mlen, msg);
+                free(*out_body);
+                *out_body = errbody;
+                if (out_body_len) *out_body_len = strlen(errbody);
+                *out_status = 500;
+                free(*out_headers);
+                *out_headers = strdup("Content-Type: text/plain; charset=utf-8");
+            }
+        }
     }
 
     gmb_obj_release((gmb_obj_t*)res);
@@ -21476,6 +21530,13 @@ int gmb_vm_run_mt(gmb_vm_t* vm)
 
     int ok = main->pending_exception == NULL;
     if (main->pending_exception) fprintf(stderr, "[VM ERROR] %s\n", main->pending_exception);
+    else if (vm->unhandled_error)
+    {
+        /* Errore non gestito di una goroutine: il Main è finito bene, il programma NO.
+         * Exit canonico 6 (gmb_vm_host traduce -1 in GMB_VM_HOST_EXIT_RUNTIME_ERROR). */
+        fprintf(stderr, "[VM ERROR] %s\n", vm->unhandled_error);
+        ok = 0;
+    }
     return ok ? 0 : -1;
 }
 

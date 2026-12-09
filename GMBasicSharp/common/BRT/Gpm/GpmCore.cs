@@ -406,6 +406,12 @@ public sealed class PCodeTask
     /// esterni e task deliberatamente detached. La relazione e' ownership di cancellazione,
     /// non una call frame e non modifica globals/stack.</summary>
     public PCodeTask? Parent { get; internal set; }
+    /// <summary>True per i task che il RUNTIME spawna per una callback esterna (handler HTTP,
+    /// SUB OnMessage/OnClose/OnError di un WebSocket). Il loro errore lo consuma il chiamante
+    /// (risposta 500, SUB OnError), quindi NON è un errore non gestito: non deve terminare il
+    /// processo con exit 6 (un handler che fallisce non deve uccidere il server). Fatale resta
+    /// solo l'errore di una goroutine GO — canone parity4, vedi IlRuntime.NoteUnhandledTaskError.</summary>
+    public bool IsRuntimeCallback { get; set; }
     public bool InQueue { get; set; }
     /// <summary>Richiesta di yield cooperativo (TaskYield = Gosched): letta e azzerata DENTRO la
     /// stessa ExecuteTaskTick (mai letta da un'altra tick — vedi HandlePostTick/LastTickWasYield
@@ -1408,6 +1414,16 @@ public sealed class PCodeScheduler : IDisposable
     {
         lock (_allTasks)
             return _allTasks.Where(t => !t.IsFinished).ToList();
+    }
+
+    /// <summary>Snapshot di TUTTI i PCB ancora tracciati, inclusi quelli già Finished e non
+    /// ancora reclamati. Serve alla raccolta deterministica degli errori non gestiti a fine
+    /// run (IlRuntime.HarvestUnhandledTaskErrors): <see cref="GetTasks"/> esclude i Finished,
+    /// quindi un task finito con un'eccezione non ancora registrata restava invisibile.</summary>
+    public List<PCodeTask> GetTrackedTasks()
+    {
+        lock (_allTasks)
+            return _allTasks.ToList();
     }
 
     private long _lastDeadlockCheckMs = -1;

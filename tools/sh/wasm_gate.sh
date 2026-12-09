@@ -10,7 +10,7 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       115 campioni fissi (`wasm_gate_samples.txt`: 114 MiniTest + 1 sample GPM)
+#   wasm       117 campioni fissi (`wasm_gate_samples.txt`: 116 MiniTest + 1 sample GPM)
 #              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
 #              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
 #              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
@@ -45,8 +45,14 @@
 #              le firme `long`/`int64_t` di `gm_signal.c` erano la classe del trap) e
 #              `timeseries/bandstop` (l'IIR con handle: il caso che trappava su wasm).
 #              115 campioni.
+#              Ancora il 2026-12-08 entrano `stats/anova` e `stats/ztest`: la famiglia `stats`
+#              mancava del tutto, e i suoi simboli `gs_basic_*` vivono SOLO in
+#              `shared/libs/stats/src/gs_basic_abi.c` (in nessun header). Era il caso che
+#              faceva sembrare bloccato il generatore dei thunk (un `awk` per file su ~650
+#              candidati per simbolo, ~25 min per famiglia): la correzione e' verificata ma
+#              senza questi due campioni nessuna CI la difende. 117 campioni.
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 115 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 117 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO

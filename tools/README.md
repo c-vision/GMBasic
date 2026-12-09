@@ -136,8 +136,7 @@ path** — pulling every family header put three different definitions of `gm_st
 and `FP_NAMES` is computed once (0.9 s instead of ~7 min on `mt41_brent`, 221 symbols).
 `wasm_ffi_signature.sh` keeps the function-pointer typedefs and the scalar typedef table.
 
-**Cost of the lookup, measured.** The prototype search is *one* `awk` over all candidates
-(`FILENAME`/`FNR`), not one process per file, and the thunk generator builds the
+**Cost of the lookup, measured.** The prototype search is *one* `awk` over all candidates(`FILENAME`/`FNR`), not one process per file, and the thunk generator builds the
 `symbol → file:line` index once for the whole program; `is_udt` short-circuits base and pointer
 types and memoizes the answer. Before, a symbol whose prototype is in no header (`gs_basic_*`
 lives only in `shared/libs/stats/src/gs_basic_abi.c`) cost ~10 s of forks, so the `stats`
@@ -157,6 +156,14 @@ UB on arm64/x86-64, fatal type mismatch on wasm. It was an **emitter** issue
 (`emit_ffi_cb_tramp` now picks the signature from `f.ctx`, commit `164cfe6a`, 2026-12-05), not an
 FFI-tool one. Re-measured 2026-12-08 with the current tooling: **PARI** (`v= 1.414214`,
 221 symbols, 10 families, 427 objects, 2:08 here).
+
+**Asyncify needs the module features (GPM programs).** `wasm-opt --strip-dwarf --asyncify` used to
+be called with no feature flags; every program that pulls the GPM protocol was then rejected with
+`memory.copy/memory.fill … require bulk memory` (10 gate samples). The message says
+`STRIP-DWARF FALLITO` but DWARF was never the cause, and the linked module carries **no**
+`target_features` section to read them from, so `wasm_test_boot.sh` enables them explicitly:
+`--enable-bulk-memory` always, `--enable-nontrapping-float-to-int` for `i64.trunc_sat_*`. Measured
+2026-12-09: those 10 samples PASS, gate **117/117 PASS, llm=ok**, rc=0.
 
 ## Documentation
 

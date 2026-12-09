@@ -399,6 +399,12 @@ struct gmb_task {
      * qui, perche' il TLS g_http_current_step del server thread NON e' visibile al worker
      * GPM che esegue il middleware. */
     int64_t http_chain_step;
+    /* Callback spawnata dal RUNTIME (handler HTTP, OnMessage/OnClose WebSocket), non da un GO
+     * del programma: l'errore del suo SUB lo consuma il chiamante (risposta 500 / SUB OnError),
+     * quindi NON è un errore non gestito e non deve dare exit 6 — un handler che fallisce non
+     * deve uccidere il processo server. Fatale resta solo l'errore di una goroutine GO.
+     * Vedi vm_error in gmb_vm_core.c. */
+    int runtime_callback;
     /* V4: TRY/CATCH/FINALLY sospendibile (specchio TryStack/CleanupStack/PendingUnwind
      * di PCodeTask). Le voci sono refcounted e condivise fra i due stack. */
     gmb_try_entry_t* try_stack[GMB_TRY_STACK_CAP];

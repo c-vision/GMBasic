@@ -160,6 +160,10 @@ typedef struct {
     int vm_speed_field_count[8];
     char vm_speed_field_pk[8][64];
     int exit_code;   /* EXIT CODE del programma (PROGRAM_EXIT syscall / FUNCTION Main) */
+    /* Errore BASIC non gestito di una GOROUTINE (GO SUB) senza future: fatale per il
+     * processo anche se il task Main termina bene. Canone parity4: exit code 6 su tutte le
+     * gambe. NULL = nessun errore. Liberato in gmb_vm_free. */
+    char* unhandled_error;
 } gmb_vm_t;
 
 /* Helper condivise per i dispatcher syscall (non-static: usate dai file handler

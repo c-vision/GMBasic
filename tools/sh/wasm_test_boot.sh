@@ -383,7 +383,7 @@ for d in "$ROOT"/shared/libs/*/include "$ROOT"/shared/libs/*/src; do [ -d "$d" ]
 LL="${LLMENV:-$ROOT/../LLMEnv}"
 [ -d "$LL" ] && INC+=(-I "$LL/LLMCodec/include" -I "$LL/LLMEngine/include" -I "$LL/LLMEngine/plugin")
 
-"$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" -Wl,--strip-debug "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" $DBLIB "$MERGE" \
+"$ZIG" cc "${WASM_CC[@]}" "${INC[@]}" "$WD/$BASE.c" "$WD/ffimap.c" "$WD/stubs.c" $DBLIB "$MERGE" \
   ${TP_LIB[@]+"${TP_LIB[@]}"} \
   -o "$WD/prog.wasm" 2> "$WD/link.err" || { echo "LINK FALLITO:" >&2; grep -m5 -E "error" "$WD/link.err" >&2; exit 4; }
 # `wasm-ld` NON fallisce sui mismatch di firma: crea uno stub che trap a runtime. Qui il link
@@ -414,13 +414,31 @@ fi
 if grep -aq 'start_unwind' "$WD/prog.wasm" 2>/dev/null; then
   WASMOPT="$(bash "$ROOT/tools/sh/binaryen.sh" --print-wasm-opt)" || {
     echo "wasm-opt (binaryen) non trovato: tools/sh/binaryen.sh fetch" >&2; exit 6; }
+  # FEATURE di wasm-opt: i moduli con GPM usano `memory.copy`/`memory.fill` (bulk-memory),
+  # emessi dalla libc/runtime compilati per `wasm32-wasi`, e il modulo linkato NON porta una
+  # sezione `target_features` da cui dedurli (misurato: `wasm-dis … --all-features` non mostra
+  # alcun `(feature …)`). Senza `--enable-…` wasm-opt rifiuta il modulo con «STRIP-DWARF
+  # FALLITO»: la diagnosi del 2026-12-08 di quei 10 DIFF era sbagliata (non era DWARF).
+  # Ricetta misurata: `--strip-dwarf` + `--enable-bulk-memory` = rc 0. Gli altri feature
+  # (SIMD, reference-types, …) restano OFF: il default di wasm-opt non li accetta, e se un
+  # giorno servissero il messaggio d'errore vero va letto, non silenziato con --all-features.
+  FEAT_ARGS=(--enable-bulk-memory)
+  # `i64.trunc_sat_*` / `i32.trunc_sat_*` (nontrapping-float-to-int): emissione di default di
+  # clang per `wasm32` quando una conversione `double` -> intero satura (misurato su
+  # `sleep_async_park_single_worker`: il modulo usa `i64.trunc_sat_f64_s`). Se il feature e'
+  # usato e wasm-opt non lo sa, il pass si ferma; se il feature NON e' usato, l'opzione in piu'
+  # e' innocua (wasm-opt 123 la accetta sempre).
+  FEAT_ARGS+=(--enable-nontrapping-float-to-int)
   SZ_PRIMA=$(wc -c < "$WD/prog.wasm" | tr -d ' ')
-  # Il linker di zig emette DWARF che wasm-opt 123 non sa leggere (subopcode 5):
-  # si toglie PRIMA del pass, non si maschera l'errore.
-  if ! "$WASMOPT" "$WD/prog.wasm" -o "$WD/prog.nodebug.wasm" --strip-dwarf 2> "$WD/stripdwarf.err"; then
+  # `--strip-dwarf`: il pass Asyncify non ha bisogno del debug e il modulo da strumentare e'
+  # piu' piccolo. (NON e' la causa di un errore di validazione: quella del 2026-12-08 era
+  # mancanza di feature, vedi sopra.)
+  if ! "$WASMOPT" "$WD/prog.wasm" -o "$WD/prog.nodebug.wasm" --strip-dwarf \
+       ${FEAT_ARGS[@]+"${FEAT_ARGS[@]}"} 2> "$WD/stripdwarf.err"; then
     echo "STRIP-DWARF FALLITO:" >&2; head -20 "$WD/stripdwarf.err" >&2; exit 6
   fi
-  if ! "$WASMOPT" "$WD/prog.nodebug.wasm" -o "$WD/prog.asyncify.wasm" --asyncify 2> "$WD/asyncify.err"; then
+  if ! "$WASMOPT" "$WD/prog.nodebug.wasm" -o "$WD/prog.asyncify.wasm" --asyncify \
+       ${FEAT_ARGS[@]+"${FEAT_ARGS[@]}"} 2> "$WD/asyncify.err"; then
     echo "ASYNCIFY FALLITO:" >&2; head -20 "$WD/asyncify.err" >&2; exit 6
   fi
   mv "$WD/prog.asyncify.wasm" "$WD/prog.wasm"
