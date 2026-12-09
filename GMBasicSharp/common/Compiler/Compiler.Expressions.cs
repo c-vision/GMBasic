@@ -2784,6 +2784,19 @@ public sealed partial class Compiler
              * successiva saltava a un indirizzo-spazzatura/loop (FunctionsAdvanced su
              * PCode e VM/C, exit 142). Il valore/la closure la costruisce il blocco più
              * sotto (OP_CLOSURE con l'upvalue __context). */
+            /* Nome NUDO che coincide con un BUILTIN (es. campo DBF `VAL`/`LEN`): non è un
+             * riferimento di prima classe né una chiamata (i builtin si chiamano con le
+             * parentesi). Si legge come CAMPO late-binding dell'area DBF attiva, come fa
+             * C99 e ora anche IL; prima si emetteva una closure → `PRINT VAL` stampava
+             * "ClosureData" su PCode/VM-C. */
+            if (bareDef is NativeProcedureDefinition)
+            {
+                EmitByte((byte)OpCode.OP_PUSH_NIL);
+                var bfIdx = AddConstant(expr.OriginalToken.Lexeme);
+                EmitByte((byte)OpCode.OP_LOAD_FIELD);
+                EmitShort((ushort)bfIdx);
+                return;
+            }
             bool isClosureCtxMethod = false;
             if (bareDef != null && (bareDef.Flags & SymbolFlags.IsMethod) == SymbolFlags.IsMethod)
             {
