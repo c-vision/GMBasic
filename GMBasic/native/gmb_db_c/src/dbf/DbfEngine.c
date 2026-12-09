@@ -6557,6 +6557,7 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
     const DbfField* fields;
     uint8_t* payload;
     uint8_t* firstPayload;
+    const char* autoFields[32];   /* TOTAL senza FIELDS: nomi dei campi numerici */
     int payloadLen, off;
     if (!self || !destinationFilePath || !keyField) return GMB_DB_ARG;
     if (self->activeOrder < 0) return GMB_DB_ERR;
@@ -6564,6 +6565,26 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
     fields = DbfFile_get_Fields(self->dbfFile, &nFields);
     keyIdx = eng_find_field(fields, nFields, keyField);
     if (keyIdx < 0) return GMB_DB_ARG;
+    /* TOTAL senza FIELDS: Clipper somma TUTTI i campi NUMERICI (tranne la chiave).
+     * Prima non veniva sommato nulla e il gruppo copiava i valori del primo record. */
+    {
+        if (sumFieldCount == 0) {
+            int q;
+            for (q = 0; q < nFields && sumFieldCount < 32; q++) {
+                if (q == keyIdx) continue;
+                if (eng_is_system_field(&fields[q])) continue;
+                switch ((int)fields[q].Type) {
+                    case DbfFieldType_Numeric: case DbfFieldType_Float:
+                    case DbfFieldType_Integer: case DbfFieldType_Currency:
+                    case DbfFieldType_Double:
+                        autoFields[sumFieldCount++] = fields[q].Name;
+                        break;
+                    default: break;
+                }
+            }
+            if (sumFieldCount > 0) sumFields = autoFields;
+        }
+    }
     if (DbfFile_CloneStructure(self->dbfFile, destinationFilePath) != GMB_DB_OK) return GMB_DB_ERR;
     dest = DbfEngine_New(destinationFilePath, NULL, 0, 1, LockingStrategy_IntraProcess);
     if (!dest) {
