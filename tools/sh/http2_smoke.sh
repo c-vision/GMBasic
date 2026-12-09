@@ -4,8 +4,9 @@
 # Perché serve: HTTP/2 non si può provare da BASIC (il client BASIC parla HTTP/1.1) e i
 # MiniTest coprono solo HTTP/1.1. Qui si avvia un vero server nativo e si interroga con curl:
 #   h2c (prior knowledge), fallback HTTP/1.1, Range 206, 304, compressione br, HEAD,
-#   middleware HTTP USE (401/200) e middleware che FALLISCE (500 con corpo canonico e server
-#   vivo) su h2c E su HTTP/1.1: i due percorsi di invio della risposta.
+#   middleware HTTP USE (401/200), middleware che FALLISCE (500 con corpo canonico e server
+#   vivo) e middleware che RISPONDE 400 con un corpo controllato, sempre su h2c E su
+#   HTTP/1.1: i due percorsi di invio della risposta, anche per le risposte non-500.
 #
 # Uso:  tools/sh/http2_smoke.sh [porta]
 # Exit: 0 = tutti i check PASS, 1 = almeno un FAIL.
@@ -59,6 +60,10 @@ END SUB
 SUB BoomMw(req AS HTTPREQUEST, res AS HTTPRESPONSE)
   ERROR 7, "middleware boom"
 END SUB
+SUB GuardMw(req AS HTTPREQUEST, res AS HTTPRESPONSE)
+  res.SetStatus(400)
+  res.Send("denied-by-mw-400")
+END SUB
 SUB Main()
   DIM cfg AS HTTPCONFIG = NEW HTTPCONFIG
   cfg.Port = $PORT
@@ -66,7 +71,9 @@ SUB Main()
   HTTP CONFIG cfg
   HTTP USE "/api/", AuthMw()
   HTTP USE "/boom/", BoomMw()
+  HTTP USE "/guard/", GuardMw()
   HTTP ROUTE "GET", "/boom/x", Hello()
+  HTTP ROUTE "GET", "/guard/x", Hello()
   HTTP ROUTE "GET", "/hello", Hello()
   HTTP ROUTE "GET", "/api/hello", Hello()
   HTTP ROUTE "GET", "/sse", Sse()
@@ -133,30 +140,39 @@ code="$(curl -s --http2-prior-knowledge -o /dev/null -w '%{http_code}' --max-tim
 OUT="$(curl -s --http2-prior-knowledge --max-time 8 -H 'X-Token: ok' "http://127.0.0.1:$PORT/api/hello" 2>/dev/null)"
 [ "$OUT" = "hello-h2" ] && ok "h2 middleware: passa con X-Token" || bad "h2 middleware pass" "$OUT"
 
-# 9-10) middleware che FALLISCE (ERROR 7), sulle DUE vie di invio della risposta: h2c
-#    (prior knowledge) e HTTP/1.1. Un solo blocco riusabile: per ogni via la risposta è
-#    500 con il corpo canonico, la route NON gira (catena ferma) e il processo resta vivo
-#    per la richiesta dopo. Corpo confrontato ESATTO: prova insieme il prefisso canonico,
-#    la sola prima riga della descrizione e l'assenza del corpo della route.
+# 9-11) middleware che RISPONDE da sé, sulle DUE vie di invio della risposta: h2c (prior
+#    knowledge) e HTTP/1.1. Due casi: ERROR 7 non gestito (500 col corpo canonico) e
+#    SetStatus/Send espliciti (400 col corpo controllato). Un solo blocco riusabile: per
+#    ogni via e ogni caso codice e corpo sono confrontati ESATTI, quindi si prova insieme il
+#    corpo atteso e l'assenza del corpo della route ("hello-h2"), cioè la catena ferma.
+#    Dopo il 500 il processo deve restare vivo per la richiesta dopo.
 CANON_500="500 Internal Server Error: BASIC Runtime Error: middleware boom"
-mw_error() {                    # $1 = flag curl della via, $2 = etichetta
-  local flag="$1" label="$2" out code body
-  out="$(curl -s "$flag" --max-time 8 -w '|%{http_code}' "http://127.0.0.1:$PORT/boom/x" 2>/dev/null)"
+BODY_400="denied-by-mw-400"
+mw_reply() {                    # $1 = flag curl, $2 = etichetta, $3 = path, $4 = codice, $5 = corpo
+  local flag="$1" label="$2" path="$3" want="$4" want_body="$5" out code body
+  out="$(curl -s "$flag" --max-time 8 -w '|%{http_code}' "http://127.0.0.1:$PORT$path" 2>/dev/null)"
   code="${out##*|}"; body="${out%|*}"
-  if [ "$code" != "500" ]; then
-    bad "$label middleware in errore: atteso 500" "code=$code body=$(printf '%s' "$body" | head -1)"
-  elif [ "$body" = "$CANON_500" ]; then
-    ok "$label middleware in errore: 500 con corpo canonico, route non eseguita"
+  if [ "$code" != "$want" ]; then
+    bad "$label middleware su $path: atteso $want" "code=$code body=$(printf '%s' "$body" | head -1)"
+  elif [ "$body" = "$want_body" ]; then
+    ok "$label middleware su $path: $want con corpo atteso, route non eseguita"
   else
-    bad "$label middleware in errore: corpo canonico" "code=$code body=$(printf '%s' "$body" | head -1)"
+    bad "$label middleware su $path: corpo atteso" "code=$code body=$(printf '%s' "$body" | head -1)"
   fi
-  code="$(curl -s "$flag" -o /dev/null -w '%{http_code}' --max-time 8 "http://127.0.0.1:$PORT/hello" 2>/dev/null)"
-  [ "$code" = "200" ] && ok "$label server vivo dopo l'errore del middleware (200)" || bad "$label server vivo dopo l'errore" "code=$code"
 }
-mw_error --http2-prior-knowledge h2c
-mw_error --http1.1 http/1.1
+mw_alive() {                    # $1 = flag curl, $2 = etichetta
+  local code
+  code="$(curl -s "$1" -o /dev/null -w '%{http_code}' --max-time 8 "http://127.0.0.1:$PORT/hello" 2>/dev/null)"
+  [ "$code" = "200" ] && ok "$2 server vivo dopo l'errore del middleware (200)" || bad "$2 server vivo dopo l'errore" "code=$code"
+}
+mw_reply --http2-prior-knowledge h2c /boom/x 500 "$CANON_500"
+mw_alive --http2-prior-knowledge h2c
+mw_reply --http1.1 http/1.1 /boom/x 500 "$CANON_500"
+mw_alive --http1.1 http/1.1
+mw_reply --http2-prior-knowledge h2c /guard/x 400 "$BODY_400"
+mw_reply --http1.1 http/1.1 /guard/x 400 "$BODY_400"
 
-# 11) STREAMING (SSE) su h2: i due eventi arrivano in momenti diversi, senza framing chunked
+# 12) STREAMING (SSE) su h2: i due eventi arrivano in momenti diversi, senza framing chunked
 T0=$(date +%s%N)
 BODY="$(curl -s --http2-prior-knowledge -N --max-time 10 "http://127.0.0.1:$PORT/sse" 2>/dev/null)"
 T1=$(date +%s%N)
@@ -168,7 +184,7 @@ else
   bad "h2 SSE" "${MS}ms body=$(printf '%s' "$BODY" | head -2 | tr '\n' '|')"
 fi
 
-# 12) 413: corpo oltre MaxRequestBodySize (sia h2 sia h1)
+# 13) 413: corpo oltre MaxRequestBodySize (sia h2 sia h1)
 BODY2000="$(head -c 2000 /dev/zero | tr '\0' 'x')"
 code="$(curl -s --http2-prior-knowledge -o /dev/null -w '%{http_code}' --max-time 8 -X POST --data-binary "$BODY2000" "http://127.0.0.1:$PORT/echo" 2>/dev/null)"
 [ "$code" = "413" ] && ok "h2 413 oltre MaxRequestBodySize" || bad "h2 413" "code=$code"
