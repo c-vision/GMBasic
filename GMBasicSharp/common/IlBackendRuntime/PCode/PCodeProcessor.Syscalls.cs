@@ -5137,20 +5137,25 @@ internal sealed partial class PCodeProcessor
                         var fn = fieldNames[gi];
                         var fl = gi < fieldLengths.Count ? fieldLengths[gi] : 0;
                         var typeCode = gi < fieldTypeCodes.Count ? fieldTypeCodes[gi] : "STRING";
+                        /* Mappatura CANONICA tipo BASIC -> campo DBF, identica a IL/VM/C99 */
                         char tc = typeCode switch
                         {
-                            "CURRENCY" => 'Y',
+                            "STRING" or "CHARACTER" => 'C',
+                            "INTEGER" => 'I',
+                            "LONG" or "NUMERIC" => 'N',
                             "DOUBLE" => 'B',
+                            "BIT" or "LOGICAL" => 'L',
                             "DATE" => 'D',
-                            "BIT" => 'L',
-                            "STRING" => 'C',
-                            _ => 'N',
+                            "CURRENCY" or "MONEY" => 'Y',
+                            _ => 'C',
                         };
                         int dec = typeCode is "DOUBLE" or "SINGLE" ? 6 : 0;
                         int len = typeCode switch
                         {
-                            "CURRENCY" or "DOUBLE" or "DATE" => 8,
-                            "BIT" => 1,
+                            "INTEGER" => 4,
+                            "DOUBLE" or "CURRENCY" or "MONEY" or "DATE" => 8,
+                            "BIT" or "LOGICAL" => 1,
+                            "STRING" or "CHARACTER" => fl > 0 ? fl : 20,
                             _ => fl > 0 ? fl : (dec > 0 ? 15 : 10),
                         };
                         defs.Add($"{fn}:{tc}:{len}:{dec}");

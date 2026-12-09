@@ -31698,7 +31698,9 @@ static void dom_schema_defs_impl(ctx_t* c, const char* typeName, char* out, int 
         char tcode = 'N';
         int tlen = 10;
         if (strncasecmp(ft, "STRING", 6) == 0) {
-            tcode = 'C'; tlen = 64;
+            /* DBF: default 20 come IL/PCode (prima 64: schema fisico diverso). ISAM (precise)
+             * conserva il default storico 64. */
+            tcode = 'C'; tlen = precise ? 64 : 20;
             /* `STRING * 20` → lunghezza reale (il parser ora la conserva nel tipo). */
             const char* st = strchr(ft, '*');
             /* Lunghezza REALE del campo, senza il vecchio tetto a 255 (oltre il quale
@@ -31708,8 +31710,11 @@ static void dom_schema_defs_impl(ctx_t* c, const char* typeName, char* out, int 
         }
         /* DOUBLE -> 'F' (DoubleType 8 byte IEEE), SINGLE -> 'S' (SingleType 4 byte): prima 'N' = LongType e il
          * motore C troncava il valore a intero (19.99 -> 19). */
-        else if (strncasecmp(ft, "DOUBLE", 6) == 0) { tcode = 'F'; tlen = 18; }
-        else if (strncasecmp(ft, "SINGLE", 6) == 0) { tcode = 'S'; tlen = 18; }
+        else if (strncasecmp(ft, "DOUBLE", 6) == 0) {
+            /* DBF: 'B' 8 = double BINARIO IEEE (canonico IL); ISAM (precise) resta 'F'. */
+            if (precise) { tcode = 'F'; tlen = 18; } else { tcode = 'B'; tlen = 8; }
+        }
+        else if (strncasecmp(ft, "SINGLE", 6) == 0) { tcode = 'S'; tlen = precise ? 18 : 4; }
         /* Tipi interi: prima INTEGER collassava su 'N' (LongType, 4 byte) e il layout del
          * record divergeva dal motore C# (IntegerType=2, Byte=1, ...). Codici dedicati,
          * gli stessi letti/scritti da RecordMarshaller (SchemaManager_GetFieldSize). */
@@ -31720,8 +31725,9 @@ static void dom_schema_defs_impl(ctx_t* c, const char* typeName, char* out, int 
         else if (precise && strncasecmp(ft, "INTEGER", 7) == 0) { tcode = 'H'; tlen = 18; }
         else if (precise && strncasecmp(ft, "SBYTE", 5) == 0) { tcode = 'X'; tlen = 1; }
         else if (precise && strncasecmp(ft, "BYTE", 4) == 0) { tcode = 'Z'; tlen = 1; }
+        else if (strncasecmp(ft, "INTEGER", 7) == 0 && !precise) { tcode = 'I'; tlen = 4; }
         else if (strncasecmp(ft, "NUMERIC", 7) == 0 || strncasecmp(ft, "INTEGER", 7) == 0
-                 || strncasecmp(ft, "LONG", 4) == 0) { tcode = 'N'; tlen = 18; }
+                 || strncasecmp(ft, "LONG", 4) == 0) { tcode = 'N'; tlen = precise ? 18 : 10; }
         else if (strncasecmp(ft, "BIT", 3) == 0 || strncasecmp(ft, "BOOL", 4) == 0) { tcode = 'L'; tlen = 1; }
         /* DATETIME ha il prefisso di DATE: va controllato PRIMA. TIME prima di TIMESPAN? no:
          * TIMESPAN non inizia con TIME ("TIME" vs "TIME"+"SPAN": sì, è un prefisso) → TIMESPAN prima. */
@@ -31731,7 +31737,9 @@ static void dom_schema_defs_impl(ctx_t* c, const char* typeName, char* out, int 
         else if (precise && strncasecmp(ft, "TIME", 4) == 0) { tcode = 'T'; tlen = 8; }
         /* CURRENCY (16 byte, .NET decimal): mancava del tutto -> fallthrough su 'N' (LongType, 4) e
          * RECSIZE/stride dello schema C divergeva dal C# (CurrencyType=sizeof(decimal)=16). */
-        else if (strncasecmp(ft, "CURRENCY", 8) == 0 || strncasecmp(ft, "MONEY", 5) == 0) { tcode = 'Y'; tlen = 16; }
+        else if (strncasecmp(ft, "CURRENCY", 8) == 0 || strncasecmp(ft, "MONEY", 5) == 0) {
+            tcode = 'Y'; tlen = precise ? 16 : 8;   /* il motore DBF forza comunque 8 */
+        }
         int w = snprintf(out + n, (size_t)(cap - n), "%s%s:%c:%d",
                          i ? "," : "", ci->fname[i] ? ci->fname[i] : "F", tcode, tlen);
         if (w <= 0) break;

@@ -442,13 +442,14 @@ double d;
             vm_entry_str(t4, nb, 64);
             char code = 'N';
             int isStr = t2.type == 1 ? (int)t2.num : 0;
+            /* Mappatura CANONICA (identica a IL/PCode/C99): INTEGER = 'I' 4 byte. */
             if      (strncasecmp(tc, "STRING", 6) == 0)  code = 'C';
-            else if (strncasecmp(tc, "DOUBLE", 6) == 0)  code = 'F';
+            else if (strncasecmp(tc, "INTEGER", 7) == 0) code = 'I';
+            else if (strncasecmp(tc, "LONG", 4) == 0 || strncasecmp(tc, "NUMERIC", 7) == 0) code = 'N';
+            else if (strncasecmp(tc, "DOUBLE", 6) == 0)  code = 'B';
             else if (strncasecmp(tc, "SINGLE", 6) == 0)  code = 'S';
             else if (strncasecmp(tc, "BIT", 3) == 0)     code = 'L';
             else if (strncasecmp(tc, "DATE", 4) == 0)    code = 'D';
-            /* CURRENCY/MONEY: 'Y' (16 byte, .NET decimal) come BuildSchemaDefs C99;
-             * senza, cadeva su 'N' (10) e il valore perdeva i decimali (§11 Val 12 vs 12.34). */
             else if (strncasecmp(tc, "CURRENCY", 8) == 0 || strncasecmp(tc, "MONEY", 5) == 0) code = 'Y';
             snprintf(dt[dfc], 8, "%c", code);
             snprintf(dn[dfc], 64, "%s", nb);
@@ -456,13 +457,13 @@ double d;
              * non la pusha (0) e `?: 1` creava campi da 1 byte incapaci di contenere il
              * valore. Default per tipo come il C99 (BuildSchemaDefs). */
             int dlv = t3.type == 1 ? (int)t3.num : 0;
-            if (dlv <= 0) {
-                if      (code == 'C') dlv = 20;
-                else if (code == 'D') dlv = 8;
-                else if (code == 'L') dlv = 1;
-                else if (code == 'Y') dlv = 16;
-                else                  dlv = 10;
-            }
+            if (code == 'C' && dlv <= 0) dlv = 20;
+            if (code == 'I') dlv = 4;
+            if (code == 'D') dlv = 8;
+            if (code == 'L') dlv = 1;
+            if (code == 'Y') dlv = 8;
+            if (code == 'B') dlv = 8;
+            if (dlv <= 0) dlv = 10;
             dl[dfc] = dlv;
             dfc++;
             gmb_obj_release(t1.ref); gmb_obj_release(t2.ref); gmb_obj_release(t3.ref); gmb_obj_release(t4.ref);
@@ -3312,20 +3313,21 @@ static int gmb_sys_GMB_SYS_DBF_USE(gmb_vm_t* vm, gmb_task_t* task, int code, int
                 isStr = raw[b + 3].type == 1 ? (int)raw[b + 3].num : 0;
                 dlv = raw[b + 2].type == 1 ? (int)raw[b + 2].num : 0;
                 (void)isStr;
-                /* stessa mappatura di gmb_sys_GMB_SYS_DBF_CREATE_TABLE */
+                /* stessa mappatura CANONICA di gmb_sys_GMB_SYS_DBF_CREATE_TABLE */
                 if      (strncasecmp(tc, "STRING", 6) == 0)  tcode = 'C';
-                else if (strncasecmp(tc, "DOUBLE", 6) == 0)  tcode = 'F';
+                else if (strncasecmp(tc, "INTEGER", 7) == 0) tcode = 'I';
+                else if (strncasecmp(tc, "LONG", 4) == 0 || strncasecmp(tc, "NUMERIC", 7) == 0) tcode = 'N';
+                else if (strncasecmp(tc, "DOUBLE", 6) == 0)  tcode = 'B';
                 else if (strncasecmp(tc, "SINGLE", 6) == 0)  tcode = 'S';
                 else if (strncasecmp(tc, "BIT", 3) == 0)     tcode = 'L';
                 else if (strncasecmp(tc, "DATE", 4) == 0)    tcode = 'D';
                 else if (strncasecmp(tc, "CURRENCY", 8) == 0 || strncasecmp(tc, "MONEY", 5) == 0) tcode = 'Y';
-                if (dlv <= 0) {
-                    if      (tcode == 'C') dlv = 20;
-                    else if (tcode == 'D') dlv = 8;
-                    else if (tcode == 'L') dlv = 1;
-                    else if (tcode == 'Y') dlv = 16;
-                    else                   dlv = 10;
-                }
+                if (tcode == 'C' && dlv <= 0) dlv = 20;
+                if (tcode == 'I') dlv = 4;
+                if (tcode == 'D') dlv = 8;
+                if (tcode == 'L') dlv = 1;
+                if (tcode == 'Y' || tcode == 'B') dlv = 8;
+                if (dlv <= 0) dlv = 10;
                 if (nb[0]) {
                     int add = snprintf(defs + pd, (int)sizeof(defs) - pd, "%s%s:%c:%d",
                                        pd ? "," : "", nb, tcode, dlv);
