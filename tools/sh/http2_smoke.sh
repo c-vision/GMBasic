@@ -4,7 +4,8 @@
 # Perché serve: HTTP/2 non si può provare da BASIC (il client BASIC parla HTTP/1.1) e i
 # MiniTest coprono solo HTTP/1.1. Qui si avvia un vero server nativo e si interroga con curl:
 #   h2c (prior knowledge), fallback HTTP/1.1, Range 206, 304, compressione br, HEAD,
-#   middleware HTTP USE (401/200) e middleware che FALLISCE (500 su h2c, server vivo).
+#   middleware HTTP USE (401/200) e middleware che FALLISCE (500 con corpo canonico e server
+#   vivo) su h2c E su HTTP/1.1: i due percorsi di invio della risposta.
 #
 # Uso:  tools/sh/http2_smoke.sh [porta]
 # Exit: 0 = tutti i check PASS, 1 = almeno un FAIL.
@@ -27,10 +28,8 @@ cleanup() {
 trap cleanup EXIT
 
 mkdir -p "$BIN_DIR/static"
-python3 - "$BIN_DIR/static/big.txt" <<'PY'
-import sys
-open(sys.argv[1], "w").write("A" * 70000)
-PY
+# big.txt = 70000 byte 'A' (> finestra iniziale h2 di 65535), generato con sola shell
+head -c 70000 /dev/zero | tr '\0' 'A' > "$BIN_DIR/static/big.txt"
 
 cat > "$PROG" <<EOF
 IMPORT HTTP
@@ -150,7 +149,21 @@ fi
 code="$(curl -s --http2-prior-knowledge -o /dev/null -w '%{http_code}' --max-time 8 "http://127.0.0.1:$PORT/hello" 2>/dev/null)"
 [ "$code" = "200" ] && ok "h2c server vivo dopo l'errore del middleware (200)" || bad "h2c server vivo dopo l'errore" "code=$code"
 
-# 10) STREAMING (SSE) su h2: i due eventi arrivano in momenti diversi, senza framing chunked
+# 10) lo STESSO middleware che fallisce, ma su HTTP/1.1: i due percorsi che inviano la
+#     risposta (h2 e h1) devono dare lo stesso 500 canonico e lasciare il server vivo.
+OUT="$(curl -s --http1.1 --max-time 8 -w '|%{http_code}' "http://127.0.0.1:$PORT/boom/x" 2>/dev/null)"
+code="${OUT##*|}"; body="${OUT%|*}"
+if [ "$code" != "500" ]; then
+  bad "http/1.1 middleware in errore: atteso 500" "code=$code body=$(printf '%s' "$body" | head -1)"
+elif [ "$body" = "500 Internal Server Error: BASIC Runtime Error: middleware boom" ]; then
+  ok "http/1.1 middleware in errore: 500 con corpo canonico, route non eseguita"
+else
+  bad "http/1.1 middleware in errore: corpo canonico" "code=$code body=$(printf '%s' "$body" | head -1)"
+fi
+code="$(curl -s --http1.1 -o /dev/null -w '%{http_code}' --max-time 8 "http://127.0.0.1:$PORT/hello" 2>/dev/null)"
+[ "$code" = "200" ] && ok "http/1.1 server vivo dopo l'errore del middleware (200)" || bad "http/1.1 server vivo dopo l'errore" "code=$code"
+
+# 11) STREAMING (SSE) su h2: i due eventi arrivano in momenti diversi, senza framing chunked
 T0=$(date +%s%N)
 BODY="$(curl -s --http2-prior-knowledge -N --max-time 10 "http://127.0.0.1:$PORT/sse" 2>/dev/null)"
 T1=$(date +%s%N)
@@ -162,8 +175,8 @@ else
   bad "h2 SSE" "${MS}ms body=$(printf '%s' "$BODY" | head -2 | tr '\n' '|')"
 fi
 
-# 11) 413: corpo oltre MaxRequestBodySize (sia h2 sia h1)
-BODY2000="$(python3 -c 'print("x"*2000, end="")')"
+# 12) 413: corpo oltre MaxRequestBodySize (sia h2 sia h1)
+BODY2000="$(head -c 2000 /dev/zero | tr '\0' 'x')"
 code="$(curl -s --http2-prior-knowledge -o /dev/null -w '%{http_code}' --max-time 8 -X POST --data-binary "$BODY2000" "http://127.0.0.1:$PORT/echo" 2>/dev/null)"
 [ "$code" = "413" ] && ok "h2 413 oltre MaxRequestBodySize" || bad "h2 413" "code=$code"
 code="$(curl -s --http1.1 -o /dev/null -w '%{http_code}' --max-time 8 -X POST --data-binary "$BODY2000" "http://127.0.0.1:$PORT/echo" 2>/dev/null)"
