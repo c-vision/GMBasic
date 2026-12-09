@@ -4389,6 +4389,21 @@ public static partial class IlRuntime
         // Risolve il path relativo con DBF SET DEFAULT / cartella programma (come DbfCreate).
         try { Current.Database.DbfCopyStructure(h, ResolveDbPath(destPath)); } catch { }
     }
+    /// <summary>`COPY STRUCTURE EXTENDED TO`: DBF di descrittori (FIELD_NAME/TYPE/LEN/DEC).</summary>
+    public static void DbfCopyStructureExtended(string destPath, string? alias = null)
+    {
+        var h = DbfHandleFor(alias); if (h < 0) return;
+        try { Current.Database.DbfCopyStructureExtended(h, ResolveDbPath(destPath)); } catch { }
+    }
+    /// <summary>`CREATE &lt;file&gt; FROM &lt;struttura estesa&gt;`: crea lo schema dai record
+    /// descrittori e apre il nuovo file (come `CREATE ... FROM TYPE`).</summary>
+    public static void DbfCreateFrom(string path, string structurePath)
+    {
+        path = ResolveDbPath(path);
+        structurePath = ResolveDbPath(structurePath);
+        Current.Database.DbfCreateFromFile(path, structurePath);
+        DbfUse(path, System.Array.Empty<object?>(), 0, false, null, null, null);
+    }
     public static void DbfClearRelation(string childAlias, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;

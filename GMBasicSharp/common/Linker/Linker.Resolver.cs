@@ -2165,6 +2165,13 @@ public static partial class Linker
                     s.Token
                 ) { ScopeId = s.ScopeId };
 
+            case DbfCreateFromStmt s:
+                return new DbfCreateFromStmt(
+                    ResolveExpression(s.FileName, program, false),
+                    ResolveExpression(s.StructureFile, program, false),
+                    s.Token
+                ) { ScopeId = s.ScopeId };
+
             case DbfLocateStmt s:
                 return new DbfLocateStmt(
                     (DbfForClause)ResolveDbfScope(s.Scope, program, true)!,
@@ -2308,7 +2315,7 @@ public static partial class Linker
                 ) { ScopeId = s.ScopeId };
 
             case DbfCopyStructureStmt s:
-                return new DbfCopyStructureStmt(ResolveExpression(s.FileName, program), s.Token)
+                return new DbfCopyStructureStmt(ResolveExpression(s.FileName, program), s.Token, s.Extended)
                     { ScopeId = s.ScopeId };
 
             case DbfSetOrderStmt s:

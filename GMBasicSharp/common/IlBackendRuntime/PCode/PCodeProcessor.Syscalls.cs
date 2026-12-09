@@ -4584,6 +4584,41 @@ internal sealed partial class PCodeProcessor
                 }
                 break;
             }
+            case SysCall.DBF_COPY_STRUCTURE_EXTENDED: {
+                var esd = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var ese = ResolveDbfEngine(task, null);
+                if (ese != null && !string.IsNullOrEmpty(esd))
+                {
+                    try { ese.CopyStructureExtended(Basic.IlBackend.IlRuntime.ResolveDbPath(esd)); }
+                    catch (Exception ex) { System.Console.Error.WriteLine("COPY_STRUCTURE_EXTENDED ERR: " + ex.Message); }
+                }
+                break;
+            }
+            case SysCall.DBF_CREATE_FROM: {
+                /* CREATE <file> FROM <struttura>: crea E APRE (come CREATE TABLE).
+                 * La registrazione dell'area deve passare dalla DataSession del PCode (e
+                 * aggiornare task.CurrentDbfArea), esattamente come DBF_USE/CREATE_TABLE:
+                 * il solo IlRuntime.DbfCreateFrom non basta al PCode. */
+                var cfsrc = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var cfdst = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                try
+                {
+                    var cfdst2 = Basic.IlBackend.IlRuntime.ResolveDbPath(cfdst);
+                    var cfsrc2 = Basic.IlBackend.IlRuntime.ResolveDbPath(cfsrc);
+                    Basic.DBF.NativeDbfEngine.CreateFromFile(cfdst2, cfsrc2);
+                    var cfeng = new Basic.DBF.NativeDbfEngine(cfdst2);
+                    var cfArea = _dataSession.AllocateArea();
+                    _dataSession.RegisterDirect(cfArea, new Basic.Databases.Rdd.DbfDriver(cfeng, ""), "");
+                    task.CurrentDbfArea = cfArea;
+                    task.PushRef(12345.0);
+                }
+                catch (Exception ex)
+                {
+                    System.Console.Error.WriteLine("DBF_CREATE_FROM ERROR: " + ex.Message);
+                    task.PushRef(0.0);
+                }
+                break;
+            }
             case SysCall.DBF_INDEX_ON: {
                 // 5° argomento (in cima): FOR <cond> dell'indice parziale; 4°: TAG.
                 var condText = argCount >= 5 && task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
@@ -5184,7 +5219,10 @@ internal sealed partial class PCodeProcessor
                             "CURRENCY" or "MONEY" => 'Y',
                             _ => 'C',
                         };
-                        int dec = typeCode is "DOUBLE" or "SINGLE" ? 6 : 0;
+                        /* B/S sono binari: i decimali NON sono significativi. Prima qui
+                         * erano 6 → lo schema fisico (e COPY STRUCTURE EXTENDED) divergeva
+                         * da IL/VM-C/C99 che usano 0. Canone unico: dec=0. */
+                        int dec = 0;
                         int len = typeCode switch
                         {
                             "INTEGER" => 4,

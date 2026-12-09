@@ -1177,6 +1177,12 @@ int DbfEngine_SortToMultiCond(DbfEngine* self, const char* destinationFilePath, 
                               const char* descCsv, const char* forText, const char* whileText,
                               int scopeKind, int scopeCount);
 int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath);
+/* COPY STRUCTURE EXTENDED TO <file>: crea un DBF "struttura estesa" (FIELD_NAME C:10,
+ * FIELD_TYPE C:1, FIELD_LEN N:4, FIELD_DEC N:3) con un record per campo della sorgente.
+ * CREATE <file> FROM <struttura>: ricrea uno schema dai record di un file esteso
+ * (tipi/lunghezze/decimali dal record; la sola creazione, l'apertura la fa il chiamante). */
+int DbfEngine_CopyStructureExtended(DbfEngine* self, const char* newFilePath);
+int DbfEngine_CreateFromStructure(const char* newFilePath, const char* structureFilePath);
 void DbfListFormatter_FormatValue(const char* valueUtf8, int isNull, int isBool, int boolVal,
                                   char* out, int cap);
 void DbfListFormatter_FormatLine(int64_t recordNumber, const char* const* values, int nValues,

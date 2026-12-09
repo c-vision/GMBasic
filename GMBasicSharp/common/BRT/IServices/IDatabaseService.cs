@@ -143,6 +143,10 @@ public interface IDatabaseService
                        string? fields = null, int format = 0, int delimiter = 0, bool quoted = false,
                        int rangeKind = 0, int rangeCount = 0);
     void DbfCopyStructure(long handle, string destPath);
+    /// <summary>COPY STRUCTURE EXTENDED TO: DBF di descrittori (FIELD_NAME/TYPE/LEN/DEC).</summary>
+    void DbfCopyStructureExtended(long handle, string destPath);
+    /// <summary>CREATE &lt;file&gt; FROM &lt;struttura estesa&gt;: crea lo schema e apre il file.</summary>
+    void DbfCreateFromFile(string path, string structurePath);
     void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false);
     /// <summary>SET RELATION OFF INTO <child>: rimuove la sola relazione padre->figlio.</summary>
     void DbfClearRelation(long parentHandle, string childAlias);

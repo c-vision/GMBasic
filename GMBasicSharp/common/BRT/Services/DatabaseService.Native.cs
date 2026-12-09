@@ -1058,6 +1058,15 @@ public sealed partial class DatabaseService
         var drv = DbfDriverFor(handle); if (drv is null) return;
         try { drv.CloneStructure(destPath); } catch { }
     }
+    public void DbfCopyStructureExtended(long handle, string destPath)
+    {
+        var engine = DbfDriverFor(handle)?.Engine; if (engine is null) return;
+        try { engine.CopyStructureExtended(destPath); } catch { }
+    }
+    public void DbfCreateFromFile(string path, string structurePath)
+    {
+        Basic.DBF.NativeDbfEngine.CreateFromFile(path, structurePath);
+    }
     public void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false)
     {
         // handle = figlio (chi riceve SetRelation), parentHandle = padre — Clipper / CoreDb.

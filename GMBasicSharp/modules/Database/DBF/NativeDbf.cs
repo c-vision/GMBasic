@@ -332,6 +332,13 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_structure", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CCopyStructure(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string newFilePath);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_structure_extended", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CCopyStructureExtended(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string newFilePath);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_create_from", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long CCreateFrom([MarshalAs(UnmanagedType.LPUTF8Str)] string newFilePath,
+                                          [MarshalAs(UnmanagedType.LPUTF8Str)] string structureFilePath);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_sort_to_multi", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSortToMulti(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                            [MarshalAs(UnmanagedType.LPUTF8Str)] string fieldsCsv,
@@ -696,6 +703,8 @@ internal static class NativeDbf
     internal static int CopyTo(long h, string dest, string? fields = null)
         => string.IsNullOrEmpty(fields) ? CCopyTo(h, dest) : CCopyToFields(h, dest, fields);
     internal static int CopyStructure(long h, string dest) => CCopyStructure(h, dest);
+    internal static int CopyStructureExtended(long h, string dest) => CCopyStructureExtended(h, dest);
+    internal static long CreateFrom(string dest, string structurePath) => CCreateFrom(dest, structurePath);
     internal static int SortToMulti(long h, string dest, string fieldsCsv, string descCsv) => CSortToMulti(h, dest, fieldsCsv, descCsv);
     internal static int TotalOnCond(long h, string dest, string keyField, string sumFields, string? cond) => CTotalOnCond(h, dest, keyField, sumFields, cond);
     internal static int AppendFromCond(long h, string source, string? cond, string? fields = null,

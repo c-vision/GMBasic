@@ -133,6 +133,8 @@ extern "C" {
 #define GMB_SYS_DBF_SET_INDEX   601
 #define GMB_SYS_DBF_CLEAR_RELATION 602
 #define GMB_SYS_DBF_AGGREGATE_EXPR 603
+#define GMB_SYS_DBF_COPY_STRUCTURE_EXTENDED 604
+#define GMB_SYS_DBF_CREATE_FROM 605
 #define GMB_SYS_DBF_APPEND_BLANK 148
 #define GMB_SYS_DBF_VALIDATE    149
 #define GMB_SYS_DBF_RECNO       151
@@ -324,6 +326,10 @@ GMB_DB_API int      gmb_db_dbf_sort_to_multi_ranged(int64_t h, const char* destP
                                                     const char* descCsv, const char* forText, const char* whileText,
                                                     int scopeKind, int scopeCount);
 GMB_DB_API int      gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath);
+/* COPY STRUCTURE EXTENDED: DBF di descrittori (FIELD_NAME/TYPE/LEN/DEC). */
+GMB_DB_API int      gmb_db_dbf_copy_structure_extended(int64_t h, const char* newFilePath);
+/* CREATE <file> FROM <struttura>: crea E APRE il file; ritorna l'handle (>=0) o -1. */
+GMB_DB_API int64_t  gmb_db_dbf_create_from(const char* newFilePath, const char* structureFilePath);
 GMB_DB_API int      gmb_db_dbf_total_on(int64_t h, const char* destPath, const char* keyField, const char* sumFieldsCsv);
 GMB_DB_API int      gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField, const char* sumFieldsCsv, const char* condition);
 GMB_DB_API int      gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyField,

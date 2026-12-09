@@ -1058,7 +1058,18 @@ public sealed partial class Compiler
     private void VisitDbfCopyStructureStatement(DbfCopyStructureStmt stmt)
     {
         VisitExpression(stmt.FileName); // File di destinazione
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_STRUCTURE); EmitByte((byte)1);
+        EmitByte((byte)OpCode.OP_SYSCALL);
+        EmitSysCall(stmt.Extended ? SysCall.DBF_COPY_STRUCTURE_EXTENDED : SysCall.DBF_COPY_STRUCTURE);
+        EmitByte((byte)1);
+    }
+
+    /// <summary>`CREATE &lt;file&gt; FROM &lt;struttura estesa&gt;`: crea dallo schema
+    /// descritto dai record (FIELD_NAME/TYPE/LEN/DEC) e apre il file, come CREATE FROM TYPE.</summary>
+    private void VisitDbfCreateFromStatement(DbfCreateFromStmt stmt)
+    {
+        VisitExpression(stmt.FileName);
+        VisitExpression(stmt.StructureFile);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_CREATE_FROM); EmitByte((byte)2);
     }
 
     /// <summary>

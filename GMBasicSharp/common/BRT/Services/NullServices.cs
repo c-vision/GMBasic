@@ -188,6 +188,8 @@ public class NullDatabaseService : IDatabaseService
                               string? fields = null, int format = 0, int delimiter = 0, bool quoted = false,
                               int rangeKind = 0, int rangeCount = 0) { }
     public void DbfCopyStructure(long handle, string destPath) { }
+    public void DbfCopyStructureExtended(long handle, string destPath) { }
+    public void DbfCreateFromFile(string path, string structurePath) { }
     public void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false) { }
     public void DbfClearRelation(long parentHandle, string childAlias) { }
     public void DbfJoin(long handle, long secondaryHandle, string destPath, string? condition, string? fields = null) { }

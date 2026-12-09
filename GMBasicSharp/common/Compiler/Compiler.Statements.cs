@@ -575,6 +575,7 @@ public sealed partial class Compiler
             case DbfSetSchemaStmt s: VisitDbfSetSchemaStatement(s); break;
             case DbfValidateStmt s: VisitDbfValidateStatement(s); break;
             case DbfCreateStmt s: VisitDbfCreateStatement(s); break;
+            case DbfCreateFromStmt s: VisitDbfCreateFromStatement(s); break;
             case DbfTotalOnStmt s: VisitDbfTotalOnStatement(s); break;
             case DbfAccumulateStmt s: VisitDbfAccumulateStatement(s); break;
             case DbfSortStmt s: VisitDbfSortStatement(s); break;

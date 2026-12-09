@@ -2005,12 +2005,12 @@ public sealed record DbfCreateViewStmt(
 /// Rappresenta il comando `COPY STRUCTURE TO file`.
 /// </summary>
 [JsonDerivedType(typeof(DbfCopyStructureStmt), nameof(DbfCopyStructureStmt))]
-public sealed record DbfCopyStructureStmt(Expr FileName, Token Token) : Stmt(Token.Position)
+public sealed record DbfCopyStructureStmt(Expr FileName, Token Token, bool Extended = false) : Stmt(Token.Position)
 {
     /// <summary>
     /// Restituisce una rappresentazione testuale compatta del nodo.
     /// </summary>
-    public override string ToString() => $"COPY STRUCTURE TO {FileName}";
+    public override string ToString() => $"COPY STRUCTURE{(Extended ? " EXTENDED" : "")} TO {FileName}";
 
     /// <summary>
     /// Crea una copia profonda di questo nodo DbfCopyStructureStmt.
@@ -2018,7 +2018,7 @@ public sealed record DbfCopyStructureStmt(Expr FileName, Token Token) : Stmt(Tok
     /// <returns>Una nuova istanza di DbfCopyStructureStmt con copie di tutti i suoi figli.</returns>
     public override AstNode DeepClone()
     {
-        return new DbfCopyStructureStmt((Expr)FileName.DeepClone(), (Token)Token.DeepClone());
+        return new DbfCopyStructureStmt((Expr)FileName.DeepClone(), (Token)Token.DeepClone(), Extended);
     }
 }
 
@@ -2562,6 +2562,27 @@ public sealed record DbfCreateStmt(Expr FileName, Token TypeNameToken, Token Tok
         return new DbfCreateStmt(
             (Expr)FileName.DeepClone(),
             (Token)TypeNameToken.DeepClone(),
+            (Token)Token.DeepClone()
+        );
+    }
+}
+
+/// <summary>
+/// `CREATE &lt;file&gt; FROM &lt;struttura estesa&gt;` (Clipper): ricrea lo schema del file
+/// destinazione dai record di un DBF prodotto da <c>COPY STRUCTURE EXTENDED</c>
+/// (FIELD_NAME/TYPE/LEN/DEC). Il file viene creato e aperto come <c>CREATE ... FROM TYPE</c>.
+/// </summary>
+[JsonDerivedType(typeof(DbfCreateFromStmt), nameof(DbfCreateFromStmt))]
+public sealed record DbfCreateFromStmt(Expr FileName, Expr StructureFile, Token Token)
+    : Stmt(Token.Position)
+{
+    public override string ToString() => $"CREATE {FileName} FROM {StructureFile}";
+
+    public override AstNode DeepClone()
+    {
+        return new DbfCreateFromStmt(
+            (Expr)FileName.DeepClone(),
+            (Expr)StructureFile.DeepClone(),
             (Token)Token.DeepClone()
         );
     }

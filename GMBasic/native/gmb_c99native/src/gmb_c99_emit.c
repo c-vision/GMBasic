@@ -33200,6 +33200,26 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
     switch (s->act_tk) {
     case GMB_TOK_Create:
         if (na < 1) { c99_fail(c, s->line, "DBF CREATE: atteso il path"); return; }
+        /* `CREATE <file> FROM <struttura estesa>`: il token dopo FROM non è TYPE.
+         * `CREATE <file> FROM TYPE <Tipo>` resta sullo schema del TYPE. */
+        {
+            int fromi = -1;
+            for (i = 0; i + 1 < na; i++) {
+                const char* w = dom_ident(a[i]);
+                if (w && strcasecmp(w, "FROM") == 0) { fromi = i; break; }
+            }
+            if (fromi >= 0) {
+                const char* nw = dom_ident(a[fromi + 1]);
+                if (!(nw && strcasecmp(nw, "TYPE") == 0)) {
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_create_from(");
+                    emit_str_operand(c, a[0]);
+                    sb_put(&c->out, ".data, ");
+                    emit_str_operand(c, a[fromi + 1]);
+                    sb_put(&c->out, ".data);\n");
+                    return;
+                }
+            }
+        }
         dom_schema_defs(c, tn, defs, (int)sizeof(defs));
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_create(");
         emit_str_operand(c, a[0]);
@@ -33765,12 +33785,13 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
          * produceva un file col solo schema sorgente… ma la sorgente era appena creata vuota e
          * `copy_to` non ricreava la struttura → clienti.dbf non nasceva (suite DBF a 0 record). */
         {
-            int ci = -1, is_struct = 0;
+            int ci = -1, is_struct = 0, is_struct_ext = 0;
             gmb_expr_t* cpfile = NULL;
             for (i = 0; i + 1 < na; i++) { const char* _w = dom_ident(a[i]); if (_w && strcasecmp(_w, "TO") == 0) { cpfile = a[i + 1]; break; } }
             for (i = 0; i < na; i++) {
                 const char* w = dom_ident(a[i]);
                 if (w && strcasecmp(w, "STRUCTURE") == 0) is_struct = 1;
+                if (w && strcasecmp(w, "EXTENDED") == 0) is_struct_ext = 1;
                 if (ci < 0 && a[i] && a[i]->kind == GMB_EXPR_STR && a[i]->str) ci = i;
             }
             if (ci < 0) {
@@ -33898,6 +33919,7 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             }
             ind(c);
             if (!is_struct && cpf[0]) sb_put(&c->out, "(void)gmb_db_dbf_copy_to_fields(gmb_db_current_dbf(), ");
+            else if (is_struct && is_struct_ext) sb_put(&c->out, "(void)gmb_db_dbf_copy_structure_extended(gmb_db_current_dbf(), ");
             else sb_put(&c->out, is_struct ? "(void)gmb_db_dbf_copy_structure(gmb_db_current_dbf(), "
                                            : "(void)gmb_db_dbf_copy_to(gmb_db_current_dbf(), ");
             if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");

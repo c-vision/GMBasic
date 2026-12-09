@@ -8800,6 +8800,8 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SYS_DBF_APPEND_FROM, vm_sys_db },
     { GMB_SYS_DBF_JOIN_WITH, vm_sys_db },
     { GMB_SYS_DBF_COPY_STRUCTURE, vm_sys_db },
+    { GMB_SYS_DBF_COPY_STRUCTURE_EXTENDED, vm_sys_db },
+    { GMB_SYS_DBF_CREATE_FROM, vm_sys_db },
     { GMB_SYS_DBF_SET_ORDER, vm_sys_db },
     { GMB_SYS_DBF_SET_RELATION, vm_sys_db },
     { GMB_SYS_DBF_CLEAR_RELATION, vm_sys_db },

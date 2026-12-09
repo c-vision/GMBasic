@@ -1832,6 +1832,17 @@ public sealed partial class Parser
         Token? copyToken)
     {
         Expr fileName;
+        var extended = false;
+
+        // `EXTENDED` è un identificatore (nessun TokenKind dedicato): clausola sulla
+        // struttura, non un comando. Vale sia in `COPY STRUCTURE EXTENDED TO` sia nella
+        // forma fusa `COPYSTRUCTURE EXTENDED`.
+        if (parser.Check(TokenKind.Identifier)
+            && parser.Peek().Lexeme.Equals("EXTENDED", StringComparison.OrdinalIgnoreCase))
+        {
+            parser.Advance();
+            extended = true;
+        }
 
         if (copyToken?.Kind == TokenKind.Dbf)
         {
@@ -1847,7 +1858,7 @@ public sealed partial class Parser
             fileName = parser.ParseExpression();
         }
 
-        return new DbfCopyStructureStmt(fileName, copyToken ?? parser.Previous());
+        return new DbfCopyStructureStmt(fileName, copyToken ?? parser.Previous(), extended);
     }
 
     /// <summary>
@@ -2481,9 +2492,16 @@ public sealed partial class Parser
         Expr fileName;
         Token typeNameToken;
 
-        // Sintassi unificata (legacy e qualificata fusa): CREATE "file" FROM TYPE TypeName
+        // Sintassi unificata (legacy e qualificata fusa):
+        //   CREATE "file" FROM TYPE TypeName        (schema da un TYPE)
+        //   CREATE "file" FROM "struttura.dbf"      (schema da COPY STRUCTURE EXTENDED)
         fileName = parser.ParseExpression();
         parser.Consume(TokenKind.From, "Expected 'FROM' after file name in CREATE statement.");
+        if (!parser.Check(TokenKind.Type))
+        {
+            var structureFile = parser.ParseExpression();
+            return new DbfCreateFromStmt(fileName, structureFile, createToken);
+        }
         parser.Consume(TokenKind.Type, "Expected 'TYPE' after 'FROM'.");
         typeNameToken = parser.Consume(TokenKind.Identifier, "Expected a user-defined type name after 'TYPE'.");
 

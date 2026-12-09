@@ -1499,7 +1499,16 @@ public sealed partial class IlProgramCompiler
               {
                   EmitStringArg(dcs.FileName);
                   _il.Emit(OpCodes.Ldnull);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyStructure), typeof(string), typeof(string)));
+                  _il.Emit(OpCodes.Call, RuntimeMethod(
+                      dcs.Extended ? nameof(IlRuntime.DbfCopyStructureExtended) : nameof(IlRuntime.DbfCopyStructure),
+                      typeof(string), typeof(string)));
+                  break;
+              }
+              case DbfCreateFromStmt dcf:
+              {
+                  EmitStringArg(dcf.FileName);
+                  EmitStringArg(dcf.StructureFile);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCreateFrom), typeof(string), typeof(string)));
                   break;
               }
               case DbfCopyToStmt dct:

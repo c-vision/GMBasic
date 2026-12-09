@@ -746,6 +746,9 @@ public enum SysCall : ushort
     // SUM / AVERAGE / COUNT scalari (Clipper):
     // (expr, kind, forCond, whileCond, rangeKind, rangeCount) → double
     DBF_AGGREGATE_EXPR = 603,
+    // COPY STRUCTURE EXTENDED (destPath) e CREATE <file> FROM <struttura> (destPath, structPath).
+    DBF_COPY_STRUCTURE_EXTENDED = 604,
+    DBF_CREATE_FROM = 605,
 }
 
 /// <summary>

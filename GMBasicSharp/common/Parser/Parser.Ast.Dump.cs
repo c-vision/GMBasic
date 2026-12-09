@@ -576,7 +576,7 @@ public sealed partial class Parser
             or DbfReportStmt or DbfAggregateStmt or DbfAccumulateStmt or DbfSortStmt or DbfUpdateStmt or DbfTotalOnStmt or DbfPackStmt or
             DbfZapStmt or DbfGoStmt or DbfSkipStmt or DbfSeekStmt or DbfCloseStmt or DbfSetDeletedStmt or
             DbfSetFilterStmt or DbfCopyToStmt or DbfReindexStmt or DbfAppendRecordStmt or DbfAppendFromStmt or
-            DbfJoinWithStmt or DbfCreateViewStmt or DbfCopyStructureStmt or DbfSetOrderStmt or DbfSetRelationStmt or DbfIndexOnStmt or
+            DbfJoinWithStmt or DbfCreateViewStmt or DbfCreateFromStmt or DbfCopyStructureStmt or DbfSetOrderStmt or DbfSetRelationStmt or DbfIndexOnStmt or
             DbfSetExactStmt or DbfSetNearStmt or DbfSetDefaultStmt or DbfSetPathStmt or DbfSetExclusiveStmt or DbfSetSchemaStmt or
             DbfAppendBlankStmt or DbfValidateStmt or SpeedOpenStmt or SpeedUseStmt or SpeedCreateIndexStmt or
             SpeedDropIndexStmt or SpeedGetStmt or SpeedPutStmt or SpeedDeleteStmt or SpeedSeekStmt or SpeedGoStmt or
@@ -684,7 +684,8 @@ public sealed partial class Parser
                 $"JOIN WITH {s.OriginalAliasToken.Lexeme} TO {ExpressionToString(s.FileName, program)} FOR {ExpressionToString(s.Condition.Condition, program)}{(s.Fields != null ? $" {s.Fields}" : "")}",
             DbfCreateViewStmt s =>
                 $"CREATE VIEW {s.ViewNameToken.Lexeme} AS {s.SelectQuery?.ToString() ?? ExpressionToString(s.QueryExpression!, program)}",
-            DbfCopyStructureStmt s => $"COPY STRUCTURE TO {ExpressionToString(s.FileName, program)}",
+            DbfCopyStructureStmt s => $"COPY STRUCTURE{(s.Extended ? " EXTENDED" : "")} TO {ExpressionToString(s.FileName, program)}",
+            DbfCreateFromStmt s => $"CREATE {ExpressionToString(s.FileName, program)} FROM {ExpressionToString(s.StructureFile, program)}",
             DbfSetOrderStmt s => $"SET ORDER TO {ExpressionToString(s.Value, program)}",
             DbfSetRelationStmt s =>
                 $"SET RELATION{(s.KeyExpression != null ? $" TO {ExpressionToString(s.KeyExpression, program)} INTO {s.ChildAlias?.Lexeme}" : " TO")}",

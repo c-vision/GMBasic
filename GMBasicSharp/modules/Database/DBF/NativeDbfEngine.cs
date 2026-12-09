@@ -335,6 +335,16 @@ public sealed class NativeDbfEngine : IDisposable
     }
 
     public void CopyStructure(string destPath) { EnsureOpen(); Check(NativeDbf.CopyStructure(_h, destPath), "COPY STRUCTURE"); }
+    public void CopyStructureExtended(string destPath) { EnsureOpen(); Check(NativeDbf.CopyStructureExtended(_h, destPath), "COPY STRUCTURE EXTENDED"); }
+
+    /// <summary>CREATE &lt;file&gt; FROM &lt;struttura estesa&gt;: crea e chiude (l'apertura la fa
+    /// il chiamante, come CreateFile per CREATE FROM TYPE).</summary>
+    public static void CreateFromFile(string path, string structurePath)
+    {
+        var h = NativeDbf.CreateFrom(path, structurePath);
+        if (h <= 0) throw new IOException($"DBF CREATE FROM fallita: {path}");
+        NativeDbf.Close(h);
+    }
 
     public void SortToMulti(string destPath, string fieldsCsv, string descCsv, string? condition = null,
                             string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)

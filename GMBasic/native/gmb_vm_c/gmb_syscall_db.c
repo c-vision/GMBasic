@@ -2479,6 +2479,42 @@ int rc;
     return -1; /* non gestito */
 }
 
+/* COPY STRUCTURE EXTENDED TO <file>: DBF di descrittori (parità C#/PCode/C99). */
+static int gmb_sys_GMB_SYS_DBF_COPY_STRUCTURE_EXTENDED(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    gmb_stack_entry_t de;
+    char db2[1024];
+    int rc;
+    (void)vm; (void)code; (void)argc;
+    de = gmb_task_pop(task);
+    vm_entry_str(de, db2, (int)sizeof(db2));
+    gmb_obj_release(de.ref);
+    rc = gmb_db_dbf_copy_structure_extended(gmb_db_current_dbf(), db2);
+    push_num_entry(task, rc == 0 ? 0.0 : -1.0, GMB_BT_NUMBER);
+    return 0;
+}
+
+/* CREATE <file> FROM <struttura estesa>: crea E APRE il file (come CREATE TABLE). */
+static int gmb_sys_GMB_SYS_DBF_CREATE_FROM(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    gmb_stack_entry_t se, de;
+    char srcb[1024], dstb[1024], *rs, *rd;
+    int64_t h;
+    (void)vm; (void)code; (void)argc;
+    se = gmb_task_pop(task);   /* struttura (in cima) */
+    de = gmb_task_pop(task);   /* destinazione */
+    vm_entry_str(se, srcb, (int)sizeof(srcb));
+    vm_entry_str(de, dstb, (int)sizeof(dstb));
+    gmb_obj_release(se.ref); gmb_obj_release(de.ref);
+    rs = gmb_path_resolve_db(srcb);
+    rd = gmb_path_resolve_db(dstb);
+    h = gmb_db_dbf_create_from(rd, rs);
+    free(rs); free(rd);
+    if (h >= 0) gmb_db_set_current_dbf((int)h);
+    push_num_entry(task, (double)h, GMB_BT_NUMBER);
+    return 0;
+}
+
 static int gmb_sys_GMB_SYS_DBF_INDEX_ON(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 int rc;
@@ -3492,6 +3528,8 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_DBF_CONTINUE, gmb_sys_GMB_SYS_DBF_CONTINUE },
     { GMB_SYS_DBF_COPY_TO, gmb_sys_GMB_SYS_DBF_COPY_TO },
     { GMB_SYS_DBF_COPY_STRUCTURE, gmb_sys_GMB_SYS_DBF_COPY_STRUCTURE },
+    { GMB_SYS_DBF_COPY_STRUCTURE_EXTENDED, gmb_sys_GMB_SYS_DBF_COPY_STRUCTURE_EXTENDED },
+    { GMB_SYS_DBF_CREATE_FROM, gmb_sys_GMB_SYS_DBF_CREATE_FROM },
     { GMB_SYS_DBF_INDEX_ON, gmb_sys_GMB_SYS_DBF_INDEX_ON },
     { GMB_SYS_ISAM_INTEGRITY, gmb_sys_GMB_SYS_ISAM_INTEGRITY },
     { GMB_SYS_ISAM_SET_REPLICATION, gmb_sys_GMB_SYS_ISAM_SET_REPLICATION },
