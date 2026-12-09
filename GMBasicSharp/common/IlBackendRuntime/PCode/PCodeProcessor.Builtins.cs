@@ -1444,6 +1444,17 @@ if (args.Length >= 2) { var file = args[0]?.ToString() ?? ""; var section = args
                     var wa = ResolveIsamArea(task, args[0]);
                     return wa?.Engine != null && wa.Engine.IsBof() ? -1.0 : 0.0;
                 }
+                /* BOF() SENZA argomenti: area DBF/ISAM corrente (come EOF). Prima tornava
+                 * sempre 0: dopo SKIP -n oltre il primo record il cursore e' a 0 con BOF
+                 * vero su C99/IL/VM-C, ma su PCode BOF() restava falso. */
+                {
+                    var curEngine = ResolveDbfEngine(task, null);
+                    if (curEngine != null) return curEngine.Bof ? -1.0 : 0.0;
+                    var curDrv = ResolveDbfDriver(task, null);
+                    if (curDrv != null) return curDrv.Bof ? -1.0 : 0.0;
+                    var curWa = ResolveIsamArea(task, null);
+                    if (curWa?.Engine != null) return curWa.Engine.IsBof() ? -1.0 : 0.0;
+                }
                 return 0.0;
             // --- TEAM: delegato a ExecuteBuiltInTeam (PCodeProcessor.Builtins.Team.cs) ---
         },
