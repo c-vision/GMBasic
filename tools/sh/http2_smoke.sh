@@ -207,6 +207,10 @@ reply --http1.1 http/1.1 /no-such-route 404 "Not Found"
 reply --http2-prior-knowledge h2c /hello 405 "Method Not Allowed" "x"
 reply --http1.1 http/1.1 /hello 405 "Method Not Allowed" "x"
 
+# 16) il 405 non scatta se il path non è una route: POST su path inesistente resta 404
+reply --http2-prior-knowledge h2c /no-such-route 404 "Not Found" "x"
+reply --http1.1 http/1.1 /no-such-route 404 "Not Found" "x"
+
 echo ""
 echo "──────────────────────────────────"
 echo "  PASS: $PASS   FAIL: $FAIL"

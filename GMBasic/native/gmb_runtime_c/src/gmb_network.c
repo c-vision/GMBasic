@@ -4829,22 +4829,19 @@ static int http_method_matches(const char* route_method, const char* req_method)
     return 0;
 }
 
-/* Il path esiste come route, ma non con il metodo della richiesta? Serve al 405: senza
- * questo un POST su una route GET usciva come 404 ("path inesistente"). Si chiama solo
- * quando metodo+path non hanno matchato, e le route con il metodo della richiesta sono
- * saltate: una route già tentata (rc != 0 → 404 storico) non diventa un 405. */
+/* Il path è una route, ma di un ALTRO metodo? Serve al 405: senza questo un POST su una
+ * route GET usciva come 404. Le route con il metodo della richiesta sono saltate, quindi
+ * una route già tentata (rc != 0 → 404 storico) non diventa un 405. I parametri non
+ * servono: il corpo della risposta è fisso. */
 static int http_path_matches_other_method(gmb_http_server_t* s, const char* path,
-                                          const char* req_method, gmb_http_request_t* req)
+                                          const char* req_method)
 {
     for (int i = 0; i < GMB_HTTP_MAX_ROUTES; i++)
     {
         const gmb_http_route_t* r = &s->routes[i];
-        int pc = 0;
-        if (!r->in_use) continue;
-        if (!r->handler && !r->handler_bin) continue;
+        if (!r->in_use || (!r->handler && !r->handler_bin)) continue;
         if (http_method_matches(r->method, req_method)) continue;
-        if (route_match_path(r, path, req->params, 16, &pc, req->param_names, &req->param_names_count))
-            return 1;
+        if (route_match_path(r, path, NULL, 0, NULL, NULL, NULL)) return 1;
     }
     return 0;
 }
@@ -4996,7 +4993,7 @@ static void http_h2_dispatch(void* user, gmb_h2_conn_t* c, int32_t stream,
             }
         }
         /* 405: il path è una route, il metodo non è permesso (prima usciva 404). */
-        if (http_path_matches_other_method(x->s, path, method, &req))
+        if (http_path_matches_other_method(x->s, path, method))
         {
             gmb_h2_respond(c, x->io, x->io_ctx, stream, 405, "Content-Type: text/plain\n",
                            "Method Not Allowed", 18);
@@ -5756,26 +5753,18 @@ request_start:
         }
     }
 
-    /* 405: il path è una route, il metodo non è permesso (prima usciva 404). */
-    if (http_path_matches_other_method(s, path_noq, method, &req))
+    /* Nessuna via: 405 se il path è una route di un altro metodo, altrimenti 404. Un solo
+     * blocco, così status, reason e corpo non possono divergere. */
     {
-        char r405[256];
-        snprintf(r405, sizeof r405,
-                 "HTTP/1.1 405 Method Not Allowed\r\nContent-Type: text/plain; charset=utf-8\r\n"
-                 "Content-Length: 18\r\nConnection: %s\r\n\r\nMethod Not Allowed",
-                 client_keep ? "keep-alive" : "close");
-        http_io_send(client, ssl, r405, strlen(r405));
-        conn_keep = client_keep;
-        goto conn_done;
-    }
-
-    {
-        char r404[256];
-        snprintf(r404, sizeof r404,
-                 "HTTP/1.1 404 Not Found\r\nContent-Type: text/plain; charset=utf-8\r\n"
-                 "Content-Length: 9\r\nConnection: %s\r\n\r\nNot Found",
-                 client_keep ? "keep-alive" : "close");
-        http_io_send(client, ssl, r404, strlen(r404));
+        int other = http_path_matches_other_method(s, path_noq, method);
+        const char* body = other ? "Method Not Allowed" : "Not Found";
+        char rmsg[256];
+        snprintf(rmsg, sizeof rmsg,
+                 "HTTP/1.1 %d %s\r\nContent-Type: text/plain; charset=utf-8\r\n"
+                 "Content-Length: %zu\r\nConnection: %s\r\n\r\n%s",
+                 other ? 405 : 404, body, strlen(body),
+                 client_keep ? "keep-alive" : "close", body);
+        http_io_send(client, ssl, rmsg, strlen(rmsg));
         conn_keep = client_keep;
     }
 
