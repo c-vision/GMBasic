@@ -104,6 +104,9 @@ public interface IDatabaseService
     void DbfSetIndex(long handle, string path, bool closeFirst);
     void DbfAppendBlank(long handle);
     bool DbfEof(long handle);
+    /* Valuta una condizione testuale sul RECORD CORRENTE (per-record REPLACE/loop). */
+    bool DbfCurrentMatches(long handle,
+        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition);
     bool DbfBof(long handle);
     long DbfRecno(long handle);
     long DbfActiveOrder(long handle);

@@ -32488,11 +32488,23 @@ static void dom_expr_text_ex(const gmb_expr_t* e, char* out, int cap, int keep_q
             dom_expr_text_ex(e->right, out, cap, keep_qual);
             break;
     case GMB_EXPR_CALL: {
-            /* costante/keyword (TRUE/FALSE) o call: nome nudo (l'engine filtra per testo). */
+            /* costante/keyword (TRUE/FALSE) o CHIAMATA: nome + ARGOMENTI. Prima si emetteva
+             * solo il nome: `FOR UPPER(K) = "A"` diventava il testo `UPPER = "A"` (campo
+             * inesistente → condizione sempre falsa) su DELETE/REPLACE/LIST/LOCATE/COPY/... */
             const char* v = e->var;
-            if (v && (strcasecmp(v, "TRUE") == 0 || strcasecmp(v, "_true_") == 0)) dom_txt_cat(out, cap, "-1");
-            else if (v && (strcasecmp(v, "FALSE") == 0 || strcasecmp(v, "_false_") == 0)) dom_txt_cat(out, cap, "0");
-            else if (v) { const char* dot = keep_qual ? NULL : strrchr(v, '.'); dom_txt_cat(out, cap, dot ? dot + 1 : v); }
+            if (v && (strcasecmp(v, "TRUE") == 0 || strcasecmp(v, "_true_") == 0)) { dom_txt_cat(out, cap, "-1"); break; }
+            if (v && (strcasecmp(v, "FALSE") == 0 || strcasecmp(v, "_false_") == 0)) { dom_txt_cat(out, cap, "0"); break; }
+            if (v) {
+                const char* dot = keep_qual ? NULL : strrchr(v, '.');
+                int i;
+                dom_txt_cat(out, cap, dot ? dot + 1 : v);
+                dom_txt_cat(out, cap, "(");
+                for (i = 0; i < e->nargs; i++) {
+                    if (i > 0) dom_txt_cat(out, cap, ",");
+                    dom_expr_text_ex(e->args ? e->args[i] : NULL, out, cap, keep_qual);
+                }
+                dom_txt_cat(out, cap, ")");
+            }
             break;
         }
         case GMB_EXPR_UNARY:

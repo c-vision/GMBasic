@@ -1381,65 +1381,85 @@ public sealed partial class IlProgramCompiler
                  // caso (scoperto verificando 3 record: solo l'ultimo APPESO veniva
                  // modificato). Ora usa lo stesso motore scope-aware di RDD REPLACE
                  // (CoreDb.ScopedReplace via DbfReplaceScoped), dizionario per nome campo.
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.RddNewReplaceDict)));
-                 // Valori valutati PRIMA di costruire il dict (e di qualunque effetto): la
-                 // lettura late-binding del valore (`REPLACE Saldo WITH Saldo + 50`) deve
-                 // riflettere lo stato PRE-REPLACE. Valutata dentro il loop con Dup/Ldstr sullo
-                 // stack, il bind restituiva un valore già alterato/0 (verificato: 50 invece di
-                 // 150 su IL e VM/C; c99n la valutano prima → 150).
-                 var replValueLocs = new LocalBuilder[drp.Replacements.Length];
-                 for (var rvi = 0; rvi < drp.Replacements.Length; rvi++)
+                 if (drp.Scope is null)
                  {
-                     var rvv = drp.Replacements[rvi];
-                     if (rvv.Target is MacroTarget) continue;
-                     EmitExpression(rvv.Value);
-                     var rvClrHoist = DataTypeMapper.Map(NormalizeInferredType(InferType(rvv.Value)), _types, _classTypes);
-                     if (rvClrHoist.IsValueType) _il.Emit(OpCodes.Box, rvClrHoist);
-                     var rvLoc = _il.DeclareLocal(typeof(object));
-                     _il.Emit(OpCodes.Stloc, rvLoc);
-                     replValueLocs[rvi] = rvLoc;
+                     EmitDbfReplaceApply(drp, currentOnly: false);
+                     break;
                  }
-                 var replIdx = -1;
-                 foreach (var repl in drp.Replacements)
+                 Expr? repCond = drp.Scope switch
                  {
-                     replIdx++;
-                     string fieldName;
-                     if (repl.Target is FieldTarget replFt) fieldName = replFt.OriginalToken.Lexeme;
-                     else if (repl.Target is VariableTarget replVt) fieldName = replVt.NameCleaned.Lexeme;
-                     else if (repl.Target is MacroTarget replMt && replMt.Expression is MacroExpr replMm)
-                     {
-                         // `REPLACE &cf WITH v` (parità PCode): il NOME campo è il VALORE runtime
-                         // dell'espressione INTERNA della macro (cf="BALANCE" → campo BALANCE).
-                         // MAI MacroEvalExpr (eseguirebbe il testo come codice) — EmitExpression
-                         // sull'interno valuta la variabile che produce la stringa.
-                         _il.Emit(OpCodes.Dup); // dict
-                         EmitExpression(replMm.Expression);
-                         EmitConvertToString(InferType(replMm.Expression));
-                         EmitExpression(repl.Value);
-                         var rvClrMacro = DataTypeMapper.Map(NormalizeInferredType(InferType(repl.Value)), _types, _classTypes);
-                         if (rvClrMacro.IsValueType) _il.Emit(OpCodes.Box, rvClrMacro);
-                         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.RddReplaceDictSet),
-                             typeof(System.Collections.Generic.Dictionary<string, object?>), typeof(string), typeof(object)));
-                         continue;
-                     }
-                     else continue;
-                     _il.Emit(OpCodes.Dup); // dict
-                     _il.Emit(OpCodes.Ldstr, fieldName);
-                     if (replValueLocs[replIdx] is not null)
-                         _il.Emit(OpCodes.Ldloc, replValueLocs[replIdx]);
-                     else
-                     {
-                         EmitExpression(repl.Value);
-                         var rvClr = DataTypeMapper.Map(NormalizeInferredType(InferType(repl.Value)), _types, _classTypes);
-                         if (rvClr.IsValueType) _il.Emit(OpCodes.Box, rvClr);
-                     }
-                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.RddReplaceDictSet),
-                         typeof(System.Collections.Generic.Dictionary<string, object?>), typeof(string), typeof(object)));
+                     DbfForClause rf => rf.Condition,
+                     DbfWhileClause rw => rw.Condition,
+                     _ => null
+                 };
+                 if (repCond is LambdaExpr rlx && rlx.ExpressionBody is not null) repCond = rlx.ExpressionBody;
+                 var repWhile = drp.Scope is DbfWhileClause;
+                 LocalBuilder? repCounter = null;
+                 switch (drp.Scope)
+                 {
+                     case DbfAllClause:
+                     case DbfForClause:
+                     case DbfWhileClause:
+                         _il.Emit(OpCodes.Ldstr, "TOP");
+                         _il.Emit(OpCodes.Ldnull);
+                         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfGo), typeof(object), typeof(string)));
+                         break;
+                     case DbfRestClause:
+                         break;
+                     case DbfRecordClause rr:
+                         EmitExpression(rr.RecordNumber);
+                         _il.Emit(OpCodes.Box, _types.Double);
+                         _il.Emit(OpCodes.Ldnull);
+                         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfGo), typeof(object), typeof(string)));
+                         break;
+                     case DbfNextClause rn:
+                         EmitExpression(rn.Count);
+                         _il.Emit(OpCodes.Conv_I4);
+                         repCounter = _il.DeclareLocal(typeof(int));
+                         _il.Emit(OpCodes.Stloc, repCounter);
+                         break;
                  }
-                 EmitScopeClauseArgs(drp.Scope);
-                 _il.Emit(OpCodes.Ldnull); // alias (usa l'alias DBF corrente)
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfReplaceScoped),
-                     typeof(object), typeof(int), typeof(object), typeof(object), typeof(string)));
+                 var repLoop = _il.DefineLabel();
+                 var repEnd = _il.DefineLabel();
+                 var repStep = _il.DefineLabel();
+                 _il.MarkLabel(repLoop);
+                 _il.Emit(OpCodes.Ldnull);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfIsEof), typeof(string)));
+                 _il.Emit(OpCodes.Brtrue, repEnd);
+                 if (repCounter is not null)
+                 {
+                     _il.Emit(OpCodes.Ldloc, repCounter);
+                     _il.Emit(OpCodes.Ldc_I4_0);
+                     _il.Emit(OpCodes.Ble, repEnd);
+                 }
+                 if (repCond is not null)
+                 {
+                     _il.Emit(OpCodes.Ldstr, SerializeFilterCondition(repCond));
+                     _il.Emit(OpCodes.Ldnull);
+                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCondition), typeof(string), typeof(string)));
+                     _il.Emit(repWhile ? OpCodes.Brfalse : OpCodes.Brfalse, repWhile ? repEnd : repStep);
+                 }
+                 EmitDbfReplaceApply(drp, currentOnly: true);
+                 _il.MarkLabel(repStep);
+                 if (repCounter is not null)
+                 {
+                     _il.Emit(OpCodes.Ldloc, repCounter);
+                     _il.Emit(OpCodes.Ldc_I4_1);
+                     _il.Emit(OpCodes.Sub);
+                     _il.Emit(OpCodes.Stloc, repCounter);
+                 }
+                 if (drp.Scope is DbfRecordClause)
+                 {
+                     _il.Emit(OpCodes.Br, repEnd);
+                 }
+                 else
+                 {
+                     _il.Emit(OpCodes.Ldc_R8, 1.0);
+                     _il.Emit(OpCodes.Ldnull);
+                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSkip), typeof(double), typeof(string)));
+                     _il.Emit(OpCodes.Br, repLoop);
+                 }
+                 _il.MarkLabel(repEnd);
                  break;
              }
              case DbfIndexOnStmt dind:

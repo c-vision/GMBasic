@@ -532,4 +532,76 @@ public sealed partial class IlProgramCompiler
     private void EmitDouble(double value)
         => _il.Emit(OpCodes.Ldc_R8, value);
 
+
+    /// <summary>REPLACE su UN record: costruisce il dict per NOME campo (valori valutati qui,
+    /// quindi per-record se chiamata dentro un loop) e applica via DbfReplaceScoped.
+    /// currentOnly=true forza lo scope Current (loop emesso per gli scope del comando).</summary>
+    private void EmitDbfReplaceApply(DbfReplaceStmt drp, bool currentOnly)
+    {
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.RddNewReplaceDict)));
+                 // Valori valutati PRIMA di costruire il dict (e di qualunque effetto): la
+                 // lettura late-binding del valore (`REPLACE Saldo WITH Saldo + 50`) deve
+                 // riflettere lo stato PRE-REPLACE. Valutata dentro il loop con Dup/Ldstr sullo
+                 // stack, il bind restituiva un valore già alterato/0 (verificato: 50 invece di
+                 // 150 su IL e VM/C; c99n la valutano prima → 150).
+                 var replValueLocs = new LocalBuilder[drp.Replacements.Length];
+                 for (var rvi = 0; rvi < drp.Replacements.Length; rvi++)
+                 {
+                     var rvv = drp.Replacements[rvi];
+                     if (rvv.Target is MacroTarget) continue;
+                     EmitExpression(rvv.Value);
+                     var rvClrHoist = DataTypeMapper.Map(NormalizeInferredType(InferType(rvv.Value)), _types, _classTypes);
+                     if (rvClrHoist.IsValueType) _il.Emit(OpCodes.Box, rvClrHoist);
+                     var rvLoc = _il.DeclareLocal(typeof(object));
+                     _il.Emit(OpCodes.Stloc, rvLoc);
+                     replValueLocs[rvi] = rvLoc;
+                 }
+                 var replIdx = -1;
+                 foreach (var repl in drp.Replacements)
+                 {
+                     replIdx++;
+                     string fieldName;
+                     if (repl.Target is FieldTarget replFt) fieldName = replFt.OriginalToken.Lexeme;
+                     else if (repl.Target is VariableTarget replVt) fieldName = replVt.NameCleaned.Lexeme;
+                     else if (repl.Target is MacroTarget replMt && replMt.Expression is MacroExpr replMm)
+                     {
+                         // `REPLACE &cf WITH v` (parità PCode): il NOME campo è il VALORE runtime
+                         // dell'espressione INTERNA della macro (cf="BALANCE" → campo BALANCE).
+                         // MAI MacroEvalExpr (eseguirebbe il testo come codice) — EmitExpression
+                         // sull'interno valuta la variabile che produce la stringa.
+                         _il.Emit(OpCodes.Dup); // dict
+                         EmitExpression(replMm.Expression);
+                         EmitConvertToString(InferType(replMm.Expression));
+                         EmitExpression(repl.Value);
+                         var rvClrMacro = DataTypeMapper.Map(NormalizeInferredType(InferType(repl.Value)), _types, _classTypes);
+                         if (rvClrMacro.IsValueType) _il.Emit(OpCodes.Box, rvClrMacro);
+                         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.RddReplaceDictSet),
+                             typeof(System.Collections.Generic.Dictionary<string, object?>), typeof(string), typeof(object)));
+                         continue;
+                     }
+                     else continue;
+                     _il.Emit(OpCodes.Dup); // dict
+                     _il.Emit(OpCodes.Ldstr, fieldName);
+                     if (replValueLocs[replIdx] is not null)
+                         _il.Emit(OpCodes.Ldloc, replValueLocs[replIdx]);
+                     else
+                     {
+                         EmitExpression(repl.Value);
+                         var rvClr = DataTypeMapper.Map(NormalizeInferredType(InferType(repl.Value)), _types, _classTypes);
+                         if (rvClr.IsValueType) _il.Emit(OpCodes.Box, rvClr);
+                     }
+                     _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.RddReplaceDictSet),
+                         typeof(System.Collections.Generic.Dictionary<string, object?>), typeof(string), typeof(object)));
+                 }
+                 if (currentOnly)
+                 {
+                     _il.Emit(OpCodes.Ldc_I4_4);
+                     _il.Emit(OpCodes.Ldnull);
+                     _il.Emit(OpCodes.Ldnull);
+                 }
+                 else EmitScopeClauseArgs(drp.Scope);
+                 _il.Emit(OpCodes.Ldnull); // alias (usa l'alias DBF corrente)
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfReplaceScoped),
+                     typeof(object), typeof(int), typeof(object), typeof(object), typeof(string)));
+    }
 }

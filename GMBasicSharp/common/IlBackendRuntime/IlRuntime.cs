@@ -3954,6 +3954,8 @@ public static partial class IlRuntime
         var ih = IsamHandleFor(alias);
         return ih >= 0 && Current.Database.IsamBof(ih) ? -1.0 : 0.0;
     }
+    /// <summary>EOF come BOOL (per i loop per-record emessi dal backend: evita ceq su double).</summary>
+    public static bool DbfIsEof(string? alias = null) => DbfEof(alias) != 0.0;
     public static double DbfEof(string? alias = null)
     {
         var h = DbfHandleFor(alias);
@@ -4231,6 +4233,14 @@ public static partial class IlRuntime
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
         Current.Database.DbfSkip(h, (int)System.Convert.ToDouble(count, System.Globalization.CultureInfo.InvariantCulture));
+    }
+    /// <summary>Condizione testuale valutata sul RECORD CORRENTE (loop REPLACE con scope).</summary>
+    public static bool DbfCondition(string condition, string? alias = null)
+    {
+        var h = DbfHandleFor(alias); if (h < 0) return false;
+        var (_, eval) = RuntimeFilterParser.CreateEvaluator(condition);
+        if (eval is null) return true;
+        try { return Current.Database.DbfCurrentMatches(h, eval); } catch { return false; }
     }
     public static bool DbfSeek(object? key, string? alias = null)
     {

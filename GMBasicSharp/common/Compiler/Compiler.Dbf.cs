@@ -384,13 +384,9 @@ public sealed partial class Compiler
     /// Ora che `REPLACE` usa `Assignment`, il Target viene compilato in modo da generare
     /// un riferimento (es. a un campo late-bound) che la VM userà per l'assegnazione.
     /// </summary>
-    private void VisitDbfReplaceStatement(DbfReplaceStmt stmt)
+    /// <summary>Una singola REPLACE sul record CORRENTE (coppie + count + scope Current).</summary>
+    private void EmitDbfReplaceOne(DbfReplaceStmt stmt)
     {
-        // La VM (case SysCall.DBF_REPLACE) popa: scope (per primo, cima — pattern DBF_DELETE/
-        // PopScopeClause), poi count, poi le coppie (value, fieldName). Lo scope è pushato
-        // PER ULTIMO così resta in cima (le syscall consumano solo dalla cima dello stack).
-        // Ordine stack (dal basso): [fname1, val1, ..., count, scope...] con scope in cima.
-
         foreach (var assignment in stmt.Replacements)
         {
             // FieldTarget (campo risolto via CurrentUdtScopeId, es. `DBF USE ... AS Type`):
@@ -415,11 +411,112 @@ public sealed partial class Compiler
         }
         EmitConstant((double)stmt.Replacements.Length);
 
-        var scopeArgCount = CompileScopeClause(stmt.Scope);
+        /* Sempre scope CURRENT: questa e' la REPLACE di UN record. Lo scope del comando
+         * (ALL/NEXT/REST/RECORD/FOR/WHILE) e' il loop emesso dal chiamante; ripassarlo qui
+         * rifarebbe lo scope completo con il valore gia' calcolato (bug: REPLACE ALL con
+         * `N + 1` scriveva lo stesso N su tutti). */
+        var scopeArgCount = CompileScopeClause(null);
 
         // Argomenti totali per la syscall: scope + count + N coppie (nome, valore)
         var totalArgs = (byte)(scopeArgCount + 1 + (stmt.Replacements.Length * 2));
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_REPLACE); EmitByte((byte)(totalArgs));
+    }
+
+    /// <summary>
+    /// `DBF REPLACE ... [scope]`: con uno scope il VALORE va rivalutato PER OGNI RECORD
+    /// (`REPLACE ALL Saldo WITH Saldo + 1`), come in Clipper. Prima le espressioni erano
+    /// valutate UNA volta (sul record corrente) e il valore scritto su tutti: con il cursore
+    /// a fine file ogni record diventava 0. Con uno scope si emette quindi un loop esplicito
+    /// che richiama la REPLACE a scope Current; NEXT usa un contatore in un globale sintetico.
+    /// </summary>
+    private void VisitDbfReplaceStatement(DbfReplaceStmt stmt)
+    {
+        if (stmt.Scope is null)
+        {
+            EmitDbfReplaceOne(stmt);
+            return;
+        }
+        Expr? cond = stmt.Scope switch
+        {
+            DbfForClause f => f.Condition,
+            DbfWhileClause w => w.Condition,
+            _ => null
+        };
+        if (cond is LambdaExpr lx && lx.ExpressionBody is not null) cond = lx.ExpressionBody;
+        var isWhile = stmt.Scope is DbfWhileClause;
+
+        int counterGlobal = -1;
+        switch (stmt.Scope)
+        {
+            case DbfAllClause:
+            case DbfForClause:
+            case DbfWhileClause:
+                EmitConstant("TOP");
+                EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_GO); EmitByte((byte)1);
+                EmitByte((byte)OpCode.OP_POP);
+                break;
+            case DbfRestClause:
+                break;   /* dal record corrente */
+            case DbfRecordClause rc:
+                VisitExpression(rc.RecordNumber);
+                EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_GO); EmitByte((byte)1);
+                EmitByte((byte)OpCode.OP_POP);
+                break;
+            case DbfNextClause nc:
+            {
+                VisitExpression(nc.Count);
+                var nm = "__dbf_replace_n_" + stmt.Token.Position.Line + "_" + _chunk.Code.Count;
+                /* Globale SINTETICO (contatore del NEXT): DefineGlobal lo registra in
+                 * _globals/_globalInfos; TryResolveOrRegisterGlobal qui NON basta (risolve
+                 * solo nomi già noti e lasciava indice -1 = Gbl[65535], loop senza limite). */
+                counterGlobal = DefineGlobal(nm, new DoubleType());
+                EmitByte((byte)OpCode.OP_STORE_GLOBAL); EmitShort((ushort)counterGlobal);
+                break;
+            }
+        }
+
+        var loopStart = _chunk.Code.Count;
+        EmitByte((byte)OpCode.OP_CALL_BUILTIN); EmitShort((ushort)BuiltInFunction.EOFFUNC); EmitByte((byte)0);
+        var jExit = EmitJump((byte)OpCode.OP_JUMP_IF_TRUE);
+        var jExitCounter = -1;
+        if (counterGlobal >= 0)
+        {
+            EmitByte((byte)OpCode.OP_LOAD_GLOBAL); EmitShort((ushort)counterGlobal);
+            EmitConstant(0.0);
+            EmitByte((byte)OpCode.OP_CMP_LTE);
+            jExitCounter = EmitJump((byte)OpCode.OP_JUMP_IF_TRUE);
+        }
+        var jCondFalse = -1;
+        if (cond is not null)
+        {
+            var prevScope = _dbfScopeCondMode;
+            _dbfScopeCondMode = true;
+            try { VisitExpression(cond); }
+            finally { _dbfScopeCondMode = prevScope; }
+            jCondFalse = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+        }
+
+        EmitDbfReplaceOne(stmt);
+
+        if (stmt.Scope is not DbfRecordClause)
+        {
+            var stepLabel = _chunk.Code.Count;
+            if (counterGlobal >= 0)
+            {
+                EmitByte((byte)OpCode.OP_LOAD_GLOBAL); EmitShort((ushort)counterGlobal);
+                EmitConstant(1.0);
+                EmitByte((byte)OpCode.OP_SUBTRACT);
+                EmitByte((byte)OpCode.OP_STORE_GLOBAL); EmitShort((ushort)counterGlobal);
+            }
+            EmitConstant(1.0);
+            EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SKIP); EmitByte((byte)1);
+            EmitByte((byte)OpCode.OP_POP);
+            if (jCondFalse >= 0 && !isWhile) PatchJump(jCondFalse, stepLabel);
+            EmitLoop(loopStart);
+        }
+        PatchJump(jExit);
+        if (jExitCounter >= 0) PatchJump(jExitCounter);
+        if (jCondFalse >= 0 && isWhile) PatchJump(jCondFalse);
     }
 
     /// <summary>

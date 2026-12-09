@@ -667,6 +667,26 @@ public sealed partial class DatabaseService
     {
         var drv = DriverFor(handle); return drv is null ? 0 : drv.RecCount;
     }
+    /// <summary>Condizione testuale sul RECORD CORRENTE (stessa costruzione di valori di
+    /// DbfListCond): serve ai loop per-record emessi dal backend (REPLACE con scope).</summary>
+    public bool DbfCurrentMatches(long handle,
+        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition)
+    {
+        if (condition is null) return true;
+        var drv = DbfDriverFor(handle); if (drv is null) return false;
+        try
+        {
+            var vals = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var f in drv.Fields)
+            {
+                var fn = f.Name.Trim();
+                vals[fn] = drv.GetFieldValue(drv.GetFieldIndex(fn));
+            }
+            return condition(vals);
+        }
+        catch { return false; }
+    }
+
     public bool DbfEof(long handle)
     {
         var drv = DriverFor(handle);

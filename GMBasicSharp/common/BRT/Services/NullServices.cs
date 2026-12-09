@@ -155,6 +155,8 @@ public class NullDatabaseService : IDatabaseService
     public void DbfSetIndex(long handle, string path, bool closeFirst) { }
     public void DbfAppendBlank(long handle) { }
     public bool DbfEof(long handle) => true;
+    public bool DbfCurrentMatches(long handle,
+        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition) => false;
     public bool DbfBof(long handle) => true;
     public long DbfRecno(long handle) => 0;
     public long DbfActiveOrder(long handle) => -1;

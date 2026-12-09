@@ -82,6 +82,13 @@ public sealed partial class IlProgramCompiler
         // compilatore (il parametro non è usato, i campi sono late-binding) → serializza
         // il CORPO come filtro testuale ri-parsato dal motore DBF per record.
         LambdaExpr l when l.ExpressionBody is not null => SerializeFilterCondition(l.ExpressionBody),
+        /* Chiamata a funzione builtin (`FOR UPPER(K) = "A"`, `LEN(K) > 2`, `RECNO() > 1`):
+         * prima il serializer lanciava "condizione scope ... non serializzabile" e il
+         * programma non partiva su IL. Il testo nome(argomenti) e' quello che i motori
+         * (C engine e valutatore gestito) sanno valutare per record. */
+        BuiltinFunctionCallExpr bf => $"{bf.Name.Lexeme}({string.Join(",", bf.Args.Select(SerializeFilterCondition))})",
+        GroupingExpr g => $"({SerializeFilterCondition(g.Expression)})",
+        UnaryExpr u => $"{FilterOpText(u.Op.Kind)}{SerializeFilterCondition(u.Right)}",
         _ => throw new NotSupportedException(
             $"Backend IL: condizione scope '{expr.GetType().Name}' non serializzabile come filtro.")
     };
