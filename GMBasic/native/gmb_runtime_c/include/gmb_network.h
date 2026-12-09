@@ -390,6 +390,13 @@ gmb_val_t gmb_http_query_dict(const char* qs);
  * per i wrapper VM/C, C99Native (AGENTS §0bis). */
 gmb_val_t gmb_http_body_json(const char* content_type, const char* body);
 
+/* Corpo canonico della 500 quando un handler BASIC (route o middleware HTTP) fallisce con
+ * un errore non gestito: "500 Internal Server Error: BASIC Runtime Error: <prima riga>".
+ * Scrive StatusCode/Body/ContentType nel dict res, MA solo se la SUB non ha già scritto un
+ * Body (una risposta già inviata prima dell'errore resta valida). Unica sorgente C
+ * (AGENTS §0bis) per i wrapper di C99Native, stessa forma di PCode/VM-C/IL. */
+void gmb_http_res_error_500(gmb_val_t res);
+
 /* COOKIEJAR/sessione — UNICA sorgente C (AGENTS §0bis) per VM/C, C99Native.
  * Il jar è il dict { nome-cookie → valore } dell'oggetto NEW COOKIEJAR.
  * gmb_http_parse_session_id: valore di GM_BASIC_SESSION dall'header Cookie (ritorna

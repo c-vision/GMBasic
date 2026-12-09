@@ -3375,6 +3375,26 @@ gmb_val_t gmb_http_body_json(const char* content_type, const char* body)
     return gmb_json_parse(body);
 }
 
+/* gmb_http_res_error_500 — corpo canonico della 500 di un handler BASIC fallito (route o
+ * middleware HTTP): UNICA sorgente (AGENTS §0bis) per i wrapper emessi da C99Native.
+ * Forma identica a PCode/VM-C/IL: "500 Internal Server Error: BASIC Runtime Error: <riga>",
+ * con la SOLA PRIMA riga della descrizione (VM-C taglia con strcspn, IL con Split('\n')).
+ * Una risposta già scritta dalla SUB prima dell'errore resta valida (stessa regola del flag
+ * Sent delle gambe managed): in quel caso non si tocca il dict. */
+void gmb_http_res_error_500(gmb_val_t res)
+{
+    gmb_val_t rb = gmb_dict_get(gmb_val_as_dict(res), "Body");
+    if (rb.kind == GMB_TYPE_STRING && rb.v_string.data && *rb.v_string.data) return;
+    const char* desc = gmb_err_description();
+    if (!desc) desc = "";
+    size_t n = strcspn(desc, "\r\n");
+    char eb[1024];
+    snprintf(eb, sizeof eb, "500 Internal Server Error: BASIC Runtime Error: %.*s", (int)n, desc);
+    gmb_val_dict_set(res, "StatusCode", gmb_make_val_int(500));
+    gmb_val_dict_set(res, "Body", gmb_make_val_string(eb));
+    gmb_val_dict_set(res, "ContentType", gmb_make_val_string("text/plain; charset=utf-8"));
+}
+
 /* gmb_httpconfig_seed/new — default di NEW HTTPCONFIG: UNICA sorgente C (AGENTS §0bis) per
  * VM/C (OP_NEW typeCode 23) ed emettitori C99Native. Chiavi/valori rispecchiano
  * CommonLib.Http.HttpConfig e il helper managed PCodeProcessor.NewHttpConfigDefaults (stessa
