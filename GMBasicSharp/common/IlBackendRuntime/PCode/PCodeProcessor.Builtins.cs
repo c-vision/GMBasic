@@ -3882,6 +3882,9 @@ if (args.Length >= 3) { var file = args[0]?.ToString() ?? ""; var section = args
                  * Length=0) -> RECSIZE 6 invece di 87 (gamba PCode di DbIsamFullTests.bas). */
                 if (rsDriver is Basic.Databases.Rdd.IsamDriver idrv && idrv.Engine != null)
                     return (long)idrv.Engine.RecordLength;
+                /* DBF: lunghezza record dal motore C (fonte unica, come IL/C99/VM-C). */
+                if (rsDriver is Basic.Databases.Rdd.DbfDriver rdBf && rdBf.Engine is { } rdBfEng)
+                    return (long)rdBfEng.RecSize();
                 return (long)rsDriver.Fields.Sum(f => Math.Max(1, f.Length));
             }
             // DBF.DELETED([area]) → -1 se il record corrente è marcato cancellato.

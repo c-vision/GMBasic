@@ -278,6 +278,7 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_continue", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CContinue(long h);
 
+    internal static int RecSize(long h) => CRecordSize(h);
     internal static int Locate(long h, string condition) => CLocate(h, condition);
     internal static int LocateScoped(long h, string condition, int scopeKind, int scopeCount, string? whileText)
         => CLocateScoped(h, condition, scopeKind, scopeCount, string.IsNullOrEmpty(whileText) ? null : whileText);

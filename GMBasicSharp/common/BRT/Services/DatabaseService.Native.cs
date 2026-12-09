@@ -283,6 +283,11 @@ public sealed partial class DatabaseService
         var drv = DriverFor(handle);
         if (drv is Basic.Databases.Rdd.IsamDriver idrv && idrv.Engine != null)
             return idrv.Engine.RecordLength;
+        /* DBF: RECSIZE e' la lunghezza record del MOTORE C (comprende i campi di sistema,
+         * es. _NullFlags VFP): prima si sommavano le lunghezze dello schema UDT del driver
+         * e IL dava 9, PCode 15, C99/VM-C 23 sullo stesso file. */
+        if (drv is Basic.Databases.Rdd.DbfDriver dbfR && dbfR.Engine is { } dbfREng)
+            return dbfREng.RecSize();
         return drv is null ? 0 : drv.Fields.Sum(f => Math.Max(1, f.Length));
     }
     public void IsamUse(long handle, string alias, object? type)

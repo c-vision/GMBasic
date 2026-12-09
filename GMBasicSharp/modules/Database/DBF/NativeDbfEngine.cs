@@ -101,6 +101,8 @@ public sealed class NativeDbfEngine : IDisposable
     public void GoTop() { EnsureOpen(); NativeDbf.GoTop(_h); _foundOverride = false; }
     public void GoBottom() { EnsureOpen(); NativeDbf.GoBottom(_h); _foundOverride = false; }
     public void Go(int recno) { EnsureOpen(); NativeDbf.Go(_h, recno); _foundOverride = false; }
+    /// <summary>RECSIZE: lunghezza record del file (campi sommati dal motore C).</summary>
+    public int RecSize() { EnsureOpen(); return NativeDbf.RecSize(_h); }
     public void Skip(int n = 1) { EnsureOpen(); NativeDbf.Skip(_h, n); _foundOverride = false; }
     public void SetDeleted(bool on) { EnsureOpen(); NativeDbf.SetDeleted(_h, on ? 1 : 0); }
     public void SetNear(bool on) { EnsureOpen(); Check(NativeDbf.SetNear(_h, on ? 1 : 0), "SET NEAR"); }
