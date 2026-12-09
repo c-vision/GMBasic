@@ -3957,7 +3957,11 @@ int DbfEngine_Seek(DbfEngine* self, const uint8_t* keyBytes, int keyLen)
         self->eof = 1;
         return GMB_DB_OK;
     }
-    rec = IndexHandle_Seek(&self->indexes[self->activeOrder], keyBytes, keyLen, self->exact ? 0 : 1);
+    /* SET NEAR/SOFTSEEK: anche con SET EXACT ON un seek senza match esatto deve poter
+     * posizionare sul record PIU' VICINO (chiave successiva), non andare a EOF. Prima il
+     * soft-seek era disattivato da EXACT ON e NEAR non aveva alcun effetto su SEEK. */
+    rec = IndexHandle_Seek(&self->indexes[self->activeOrder], keyBytes, keyLen,
+                           (self->exact && !self->nearSeek) ? 0 : 1);
     if (rec > 0) {
         int n, i;
         self->currentRecordNumber = rec;
