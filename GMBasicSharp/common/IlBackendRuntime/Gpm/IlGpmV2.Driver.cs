@@ -123,14 +123,10 @@ namespace Basic.IlBackend.Gpm;
         private static void HandleFinishedV2(PCodeTask task)
         {
             task.State = PCodeTaskState.Finished;
-            // Errore non gestito di una GOROUTINE (GO SUB): il task non ha un future a cui
-            // consegnare l'errore e nessun CATCH l'ha preso → è fatale per il programma
-            // (exit canonico 6, parity4). Esclusi il task Main (che consegna l'errore al
-            // chiamante) e i task di callback del RUNTIME (handler HTTP/WS): il loro errore lo
-            // consuma il chiamante (risposta 500 / SUB OnError) e non deve uccidere il server.
-            if (task.PendingException is { } unhandledEx && task.FutureToResolve is null
-                && task.Id != IlRuntime.RootTaskId && !task.IsRuntimeCallback)
-                IlRuntime.NoteUnhandledTaskError(unhandledEx);
+            // Errore non gestito di una GOROUTINE (GO SUB) → fatale per il programma (exit 6,
+            // parity4). Il filtro (Main/root, futuri, callback del RUNTIME) sta in
+            // IlRuntime.NoteUnhandledTaskError.
+            IlRuntime.NoteUnhandledTaskError(task);
             if (task.FutureToResolve is { } future)
             {
                 if (task.PendingException is { } ex)

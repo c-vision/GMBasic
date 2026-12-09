@@ -10561,39 +10561,25 @@ static int gmb_vm_http_handler_ex(void* ctx, const gmb_http_request_t* req_c,
             *out_headers = strdup(vh.v_string.data);
     }
 
-    /* Handler fallito (errore BASIC non gestito nella SUB handler): fin qui la risposta era
-     * quella di DEFAULT del dict res — 200 con corpo vuoto — mentre PCode risponde 500
-     * (PCodeProcessor.Helpers.Net: "500 Internal Server Error: <prima riga dell'eccezione>").
-     * Si risponde 500 anche qui, ma SOLO se l'handler non ha già inviato una risposta: un
-     * res.Send fatto prima del raise resta valido (stessa regola del flag Sent managed). */
-    if (task->pending_exception != NULL)
+    /* Handler fallito (errore BASIC non gestito nella SUB handler): se l'handler non ha già
+     * inviato una risposta (status 200 di default e corpo vuoto) si risponde 500, come PCode e
+     * C99Native — un handler che fallisce non deve uccidere il processo server. Un res.Send
+     * fatto prima del raise resta valido (stessa regola del flag Sent managed). */
+    size_t sent_len = out_body_len ? *out_body_len : (*out_body ? strlen(*out_body) : 0);
+    if (task->pending_exception != NULL && *out_status == 200 && sent_len == 0)
     {
-        gmb_val_t eb = gmb_dict_get(*res->dict, "Body");
-        const char* ebody = (eb.kind == GMB_TYPE_STRING && eb.v_string.data) ? eb.v_string.data : "";
-        gmb_val_t ebl = gmb_dict_get(*res->dict, "__body_len");
-        gmb_val_t es = gmb_dict_get(*res->dict, "Status");
-        gmb_val_t esc = gmb_dict_get(*res->dict, "StatusCode");
-        int responded = (*ebody != '\0')
-            || (ebl.kind == GMB_TYPE_DOUBLE && ebl.v_double > 0)
-            || (es.kind == GMB_TYPE_DOUBLE && (int)es.v_double != 200)
-            || (esc.kind == GMB_TYPE_DOUBLE && esc.v_double > 0);
-        if (!responded)
+        size_t mlen = strcspn(task->pending_exception, "\r\n");   /* sola PRIMA riga, come PCode */
+        const char* prefix = "500 Internal Server Error: ";
+        char* errbody = (char*)malloc(strlen(prefix) + mlen + 1);
+        if (errbody)
         {
-            const char* msg = task->pending_exception ? task->pending_exception : "runtime error";
-            size_t mlen = strcspn(msg, "\r\n");   /* sola PRIMA riga, come PCode */
-            const char* prefix = "500 Internal Server Error: ";
-            size_t need = strlen(prefix) + mlen + 1;
-            char* errbody = (char*)malloc(need);
-            if (errbody)
-            {
-                snprintf(errbody, need, "%s%.*s", prefix, (int)mlen, msg);
-                free(*out_body);
-                *out_body = errbody;
-                if (out_body_len) *out_body_len = strlen(errbody);
-                *out_status = 500;
-                free(*out_headers);
-                *out_headers = strdup("Content-Type: text/plain; charset=utf-8");
-            }
+            sprintf(errbody, "%s%.*s", prefix, (int)mlen, task->pending_exception);
+            free(*out_body);
+            *out_body = errbody;
+            if (out_body_len) *out_body_len = strlen(errbody);
+            *out_status = 500;
+            free(*out_headers);
+            *out_headers = strdup("Content-Type: text/plain; charset=utf-8");
         }
     }
 

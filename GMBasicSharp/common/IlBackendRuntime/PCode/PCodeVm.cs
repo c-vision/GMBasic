@@ -326,13 +326,9 @@ internal sealed class PCodeVm : IDisposable
             if (task.PendingException != null)
             {
                 _allTaskExceptions.Add((task, task.PendingException));
-                // Errore non gestito di una GOROUTINE (GO SUB) senza future né CATCH: fatale,
-                // exit canonico 6 su tutte le gambe (parity4). Restano esclusi il task Main (il
-                // suo errore lo consegna già PCodeVmRunner con ExecutionException) e i task di
-                // callback del RUNTIME (handler HTTP/WS: risposta 500 / OnError, non exit 6).
-                if (task.FutureToResolve is null && !ReferenceEquals(task, _mainTask)
-                    && !task.IsRuntimeCallback)
-                    IlRuntime.NoteUnhandledTaskError(task.PendingException);
+                // Errore non gestito di una GOROUTINE (GO SUB) → exit 6 (parity4). Il filtro
+                // (Main, futuri, callback del RUNTIME) sta in IlRuntime.NoteUnhandledTaskError.
+                IlRuntime.NoteUnhandledTaskError(task, _mainTask);
             }
             if (task.FutureToResolve is { } future)
             {

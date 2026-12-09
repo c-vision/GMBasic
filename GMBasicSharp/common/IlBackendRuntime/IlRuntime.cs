@@ -3371,8 +3371,18 @@ public static partial class IlRuntime
         res.AttachRequestInfo(req.Headers.TryGetValue("Range", out var reqRange) ? reqRange : null);
         var task = DispatchGpmHandler(handlerSymbolId, [reqDict, res], requestTimeoutMs: 30000, _httpScheduler, res);
         if (task?.PendingException is { } ex)
-            return new HttpResponse { StatusCode = 500, ContentType = "text/plain", Body = $"500 Handler Error: {ex.Message}" };
+            return new HttpResponse { StatusCode = 500, ContentType = "text/plain; charset=utf-8", Body = HandlerErrorBody(ex) };
         return PCodeResponseToHttpResponse(res);
+    }
+
+    /// <summary>Corpo canonico della 500 di un handler fallito: stessa forma di PCode e VM-C
+    /// ("500 Internal Server Error: BASIC Runtime Error: &lt;prima riga&gt;").</summary>
+    private static string HandlerErrorBody(Exception ex)
+    {
+        var msg = ex.Message.Split('\n')[0].TrimEnd('\r');
+        if (!msg.StartsWith("BASIC Runtime Error", StringComparison.Ordinal))
+            msg = "BASIC Runtime Error: " + msg;
+        return "500 Internal Server Error: " + msg;
     }
 
     /// <summary>Dispatch di un handler BASIC (HTTP/WS/middleware) come TASK GPM: SpawnGoSub su
@@ -3387,9 +3397,9 @@ public static partial class IlRuntime
         var activeScheduler = scheduler ?? IlGpmRuntime.CurrentScheduler;
         if (activeScheduler != null)
         {
-            // runtimeCallback: l'errore dell'handler è consumato qui sotto (500) — non è un
-            // errore non gestito e non deve terminare il processo con exit 6.
-            var task = IlGpmRuntime.SpawnGoSub(activeScheduler, null, symbolId, args, null, runtimeCallback: true);
+            // Callback del RUNTIME: l'errore dell'handler è consumato qui sotto (500) — non è
+            // un errore non gestito e non deve terminare il processo con exit 6.
+            var task = IlGpmRuntime.SpawnGoSubRuntimeCallback(activeScheduler, null, symbolId, args, null);
             var deadline = Environment.TickCount64 + Math.Max(1000, requestTimeoutMs);
             while (task.State != PCodeTaskState.Finished && task.PendingException == null
                    && Environment.TickCount64 < deadline)
@@ -3406,7 +3416,14 @@ public static partial class IlRuntime
         var scope = IlRuntime.ProgramGlobalScope;
         if (scope != null) IlRuntime.BeginGlobalScope(scope);
         try { method?.Invoke(null, args); }
-        catch (System.Reflection.TargetInvocationException tie) { var ex = tie.InnerException ?? tie; System.Console.Error.WriteLine($"[HTTP handler] {ex.Message}"); }
+        catch (System.Reflection.TargetInvocationException tie)
+        {
+            var ex = tie.InnerException ?? tie;
+            System.Console.Error.WriteLine($"[HTTP handler] {ex.Message}");
+            // Senza GPM attivo l'handler gira qui: l'errore deve comunque dare la 500, come le
+            // altre gambe, invece della 204 vuota della risposta mai inviata.
+            if (streamingWatch is { Sent: false }) streamingWatch.CompleteAsServerError(HandlerErrorBody(ex));
+        }
         finally { if (scope != null) IlRuntime.EndGlobalScope(); }
         return null;
     }
@@ -3579,10 +3596,10 @@ public static partial class IlRuntime
         var reqDict = HttpRequestToDict(req);
         var res = new Basic.IlBackend.PCode.Http.PCodeHttpResponse();
         _httpUseNextCalled = false;
-        var task = DispatchGpmHandler(handlerSymbolId, takesNext ? [reqDict, res, new object()] : [reqDict, res], requestTimeoutMs: 30000, _httpScheduler);
+        var task = DispatchGpmHandler(handlerSymbolId, takesNext ? [reqDict, res, new object()] : [reqDict, res], requestTimeoutMs: 30000, _httpScheduler, res);
         if (task?.PendingException is { } ex)
         {
-            res.CompleteAsServerError($"500 Middleware Error: {ex.Message}");
+            res.CompleteAsServerError(HandlerErrorBody(ex));
             return (false, PCodeResponseToHttpResponse(res));
         }
         return _httpUseNextCalled ? (true, null) : (false, PCodeResponseToHttpResponse(res));
@@ -12879,29 +12896,32 @@ public static double TextWidth(string s)
     public static Exception? UnhandledTaskError { get; private set; }
 
     /// <summary>Raccolta DETERMINISTICA degli errori non gestiti dei task GPM: la esegue il
-    /// driver PRIMA di ritornare, quando i worker sono già fermi. Chiude la finestra in cui un
-    /// task finisce con un'eccezione senza passare dal punto per-tick che chiama
-    /// <see cref="NoteUnhandledTaskError"/>: l'errore veniva registrato a run già concluso
-    /// (exit 0, con "[RUN]" stampato dopo "[OK]"). Stesse esclusioni del filtro per-tick:
-    /// task Main/root, futuri (GO FUNCTION, errore consumato da chi legge il valore) e
-    /// callback del RUNTIME (handler HTTP/WS, risposta 500 / OnError).</summary>
+    /// driver PRIMA di ritornare, con i worker già fermi, perché un task può finire con
+    /// un'eccezione senza passare dal punto per-tick (l'errore era registrato a run concluso:
+    /// exit 0, "[RUN]" dopo "[OK]").</summary>
     public static void HarvestUnhandledTaskErrors(System.Collections.Generic.IEnumerable<PCodeTask> tasks, PCodeTask? mainTask = null)
     {
         if (tasks == null) return;
-        foreach (var task in tasks)
-        {
-            if (task.PendingException is not { } ex) continue;
-            if (task.FutureToResolve != null) continue;
-            if (ReferenceEquals(task, mainTask) || task.Id == RootTaskId) continue;
-            if (task.IsRuntimeCallback) continue;
-            NoteUnhandledTaskError(ex);
-        }
+        foreach (var task in tasks) NoteUnhandledTaskError(task, mainTask);
     }
 
     /// <summary>Id del task ROOT del run GPM v2 corrente: il suo errore lo consegna il driver
     /// al chiamante, quello di ogni ALTRO task è "non gestito" (vedi NoteUnhandledTaskError).
     /// Non si usa PCodeTask.Parent: i GO SUB generati possono nascere senza parent.</summary>
     public static int RootTaskId { get; set; }
+
+    /// <summary>Filtro UNICO di "errore non gestito": lo usano il tick del driver GPM v2, il
+    /// tick di PCodeVm e la raccolta di fine run. Esclude il task Main/root (il suo errore lo
+    /// consegna il driver al chiamante), i futuri (GO FUNCTION: l'errore lo legge chi attende il
+    /// valore) e le callback del RUNTIME (handler HTTP/WS: risposta 500 / SUB OnError).</summary>
+    public static void NoteUnhandledTaskError(PCodeTask task, PCodeTask? mainTask = null)
+    {
+        if (task.PendingException is not { } ex) return;
+        if (task.FutureToResolve != null) return;
+        if (ReferenceEquals(task, mainTask) || task.Id == RootTaskId) return;
+        if (task.IsRuntimeCallback) return;
+        NoteUnhandledTaskError(ex);
+    }
 
     /// <summary>Registra l'errore non gestito di un task GPM e ferma il run (parità Go: un
     /// panic in una goroutine termina il programma). Idempotente: il primo errore vince,

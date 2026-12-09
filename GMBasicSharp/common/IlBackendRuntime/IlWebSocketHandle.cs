@@ -169,12 +169,12 @@ public sealed class IlWebSocketHandle
             if (type == System.Net.WebSockets.WebSocketMessageType.Close)
             {
                 if (OnCloseSymbolId >= 0)
-                    IlGpmRuntime.SpawnGoSub(scheduler, null, OnCloseSymbolId, [this], null, runtimeCallback: true);
+                    IlGpmRuntime.SpawnGoSubRuntimeCallback(scheduler, null, OnCloseSymbolId, [this], null);
             }
             else if (type == System.Net.WebSockets.WebSocketMessageType.Text && text is string t)
             {
                 if (OnMessageSymbolId >= 0)
-                    IlGpmRuntime.SpawnGoSub(scheduler, null, OnMessageSymbolId, [this, t], null, runtimeCallback: true);
+                    IlGpmRuntime.SpawnGoSubRuntimeCallback(scheduler, null, OnMessageSymbolId, [this, t], null);
             }
             return;
         }
@@ -188,7 +188,7 @@ public sealed class IlWebSocketHandle
         if (scheduler != null)
         {
             if (OnErrorSymbolId >= 0)
-                IlGpmRuntime.SpawnGoSub(scheduler, null, OnErrorSymbolId, [this, ex.Message], null, runtimeCallback: true);
+                IlGpmRuntime.SpawnGoSubRuntimeCallback(scheduler, null, OnErrorSymbolId, [this, ex.Message], null);
             return;
         }
         IlRuntime.DispatchWsError(this, ex);

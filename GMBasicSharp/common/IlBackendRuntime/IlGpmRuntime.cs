@@ -955,6 +955,18 @@ public static class IlGpmRuntime
         return task;
     }
 
+    /// <summary>Come <see cref="SpawnGoSub"/> ma per una callback spawnata dal RUNTIME
+    /// (handler HTTP, OnMessage/OnClose/OnError WebSocket): il suo errore lo consuma il
+    /// chiamante (risposta 500 / SUB OnError), quindi non è "non gestito" (niente exit 6).
+    /// Metodo separato, così la firma a 5 parametri cercata dall'emitter resta identica.</summary>
+    public static PCodeTask SpawnGoSubRuntimeCallback(PCodeScheduler? scheduler, PCodeTask? parent,
+        int ownerSymbolId, object?[] args, PCodeWaitGroup? wg)
+    {
+        var task = SpawnGoSub(scheduler, parent, ownerSymbolId, args, wg);
+        task.IsRuntimeCallback = true;
+        return task;
+    }
+
     /// <summary>GO FUNCTION ... INTO x (§11.5): come <see cref="SpawnGoSub"/> ma il task
     /// nasce con <c>FutureToResolve</c> collegato — quando il task finisce (RETURN), il
     /// driver risolve il future con il valore in cima allo stack del task, svegliando chi
