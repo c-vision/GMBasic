@@ -873,6 +873,17 @@ public sealed class HttpService : IHttpService, IDisposable
             }
         }
 
+        // 405: il path e' una route, ma di un ALTRO metodo (il runtime C condiviso fa lo
+        // stesso). Il controllo sta QUI, dopo route e file statici, perche' le route con il
+        // metodo della richiesta sono gia' state tentate sopra: quelle che hanno risposto
+        // non arrivano a questo punto.
+        if (_routes.TryGetValue(handle, out var otherMethodRoutes))
+        {
+            foreach (var route in otherMethodRoutes)
+                if (route.TryMatch(req.Path, out _))
+                    return new HttpResponse { StatusCode = 405, Body = "Method Not Allowed" };
+        }
+
         return new HttpResponse { StatusCode = 404, Body = "Not Found" };
     }
 

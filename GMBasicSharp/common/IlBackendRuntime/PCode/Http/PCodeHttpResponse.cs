@@ -336,6 +336,13 @@ internal sealed class PCodeHttpResponse
         Complete(Encoding.UTF8.GetBytes(message), "text/plain; charset=utf-8", 500);
     }
 
+    /// <summary>405: il path esiste come route, ma non con il metodo della richiesta.
+    /// Corpo canonico = runtime C condiviso (C99Native, HTTP/1.1 e h2c).</summary>
+    internal void CompleteAsMethodNotAllowed()
+    {
+        Complete(Encoding.UTF8.GetBytes("Method Not Allowed"), "text/plain; charset=utf-8", 405);
+    }
+
     internal void CompleteAsNotFound()
     {
         /* Corpo canonico = C# HttpService (404 => "Not Found"): prima "404 Not Found",

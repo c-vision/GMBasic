@@ -200,4 +200,15 @@ internal sealed class PCodeHttpRouter
         }
         return null;
     }
+
+    /// <summary>Il path combacia con una route registrata, ma di un ALTRO metodo (405).
+    /// Da usare SOLO quando <see cref="Match"/> ha gia' restituito null: le route con il metodo
+    /// della richiesta sono quindi gia' escluse per costruzione.</summary>
+    public bool PathMatchesOtherMethod(string path)
+    {
+        lock (_lock)
+            foreach (var route in _routes)
+                if (route.MatchesPath(path)) return true;
+        return false;
+    }
 }

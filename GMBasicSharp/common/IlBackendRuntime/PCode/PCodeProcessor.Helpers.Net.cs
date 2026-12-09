@@ -957,7 +957,13 @@ internal sealed partial class PCodeProcessor
             // Stessa priorita' dell'AST: i file statici sono controllati SOLO quando nessuna
             // route/fallback ha risposto, mai prima. La RICHIESTA arriva intera: da lì il file
             // può essere servito in fette (Range → 206) o confermato in cache (If-None-Match → 304).
-            if (!TryServeStaticFile(router, request, response)) response.CompleteAsNotFound();
+            if (!TryServeStaticFile(router, request, response))
+            {
+                // 405: il path e' una route, ma di un altro metodo (stesso contratto del runtime
+                // C condiviso). Match ha gia' escluso le route con il metodo della richiesta.
+                if (router.PathMatchesOtherMethod(request.Path)) response.CompleteAsMethodNotAllowed();
+                else response.CompleteAsNotFound();
+            }
             return false;
         }
 
