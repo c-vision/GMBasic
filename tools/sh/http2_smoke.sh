@@ -133,35 +133,28 @@ code="$(curl -s --http2-prior-knowledge -o /dev/null -w '%{http_code}' --max-tim
 OUT="$(curl -s --http2-prior-knowledge --max-time 8 -H 'X-Token: ok' "http://127.0.0.1:$PORT/api/hello" 2>/dev/null)"
 [ "$OUT" = "hello-h2" ] && ok "h2 middleware: passa con X-Token" || bad "h2 middleware pass" "$OUT"
 
-# 9) middleware che FALLISCE (ERROR 7): su h2c la risposta è 500 con il corpo canonico,
-#    la route NON gira (catena ferma) e il processo resta vivo per la richiesta dopo.
-#    Corpo confrontato ESATTO: prova insieme il prefisso canonico, la sola prima riga della
-#    descrizione e l'assenza del corpo della route.
-OUT="$(curl -s --http2-prior-knowledge --max-time 8 -w '|%{http_code}' "http://127.0.0.1:$PORT/boom/x" 2>/dev/null)"
-code="${OUT##*|}"; body="${OUT%|*}"
-if [ "$code" != "500" ]; then
-  bad "h2c middleware in errore: atteso 500" "code=$code body=$(printf '%s' "$body" | head -1)"
-elif [ "$body" = "500 Internal Server Error: BASIC Runtime Error: middleware boom" ]; then
-  ok "h2c middleware in errore: 500 con corpo canonico, route non eseguita"
-else
-  bad "h2c middleware in errore: corpo canonico" "code=$code body=$(printf '%s' "$body" | head -1)"
-fi
-code="$(curl -s --http2-prior-knowledge -o /dev/null -w '%{http_code}' --max-time 8 "http://127.0.0.1:$PORT/hello" 2>/dev/null)"
-[ "$code" = "200" ] && ok "h2c server vivo dopo l'errore del middleware (200)" || bad "h2c server vivo dopo l'errore" "code=$code"
-
-# 10) lo STESSO middleware che fallisce, ma su HTTP/1.1: i due percorsi che inviano la
-#     risposta (h2 e h1) devono dare lo stesso 500 canonico e lasciare il server vivo.
-OUT="$(curl -s --http1.1 --max-time 8 -w '|%{http_code}' "http://127.0.0.1:$PORT/boom/x" 2>/dev/null)"
-code="${OUT##*|}"; body="${OUT%|*}"
-if [ "$code" != "500" ]; then
-  bad "http/1.1 middleware in errore: atteso 500" "code=$code body=$(printf '%s' "$body" | head -1)"
-elif [ "$body" = "500 Internal Server Error: BASIC Runtime Error: middleware boom" ]; then
-  ok "http/1.1 middleware in errore: 500 con corpo canonico, route non eseguita"
-else
-  bad "http/1.1 middleware in errore: corpo canonico" "code=$code body=$(printf '%s' "$body" | head -1)"
-fi
-code="$(curl -s --http1.1 -o /dev/null -w '%{http_code}' --max-time 8 "http://127.0.0.1:$PORT/hello" 2>/dev/null)"
-[ "$code" = "200" ] && ok "http/1.1 server vivo dopo l'errore del middleware (200)" || bad "http/1.1 server vivo dopo l'errore" "code=$code"
+# 9-10) middleware che FALLISCE (ERROR 7), sulle DUE vie di invio della risposta: h2c
+#    (prior knowledge) e HTTP/1.1. Un solo blocco riusabile: per ogni via la risposta è
+#    500 con il corpo canonico, la route NON gira (catena ferma) e il processo resta vivo
+#    per la richiesta dopo. Corpo confrontato ESATTO: prova insieme il prefisso canonico,
+#    la sola prima riga della descrizione e l'assenza del corpo della route.
+CANON_500="500 Internal Server Error: BASIC Runtime Error: middleware boom"
+mw_error() {                    # $1 = flag curl della via, $2 = etichetta
+  local flag="$1" label="$2" out code body
+  out="$(curl -s "$flag" --max-time 8 -w '|%{http_code}' "http://127.0.0.1:$PORT/boom/x" 2>/dev/null)"
+  code="${out##*|}"; body="${out%|*}"
+  if [ "$code" != "500" ]; then
+    bad "$label middleware in errore: atteso 500" "code=$code body=$(printf '%s' "$body" | head -1)"
+  elif [ "$body" = "$CANON_500" ]; then
+    ok "$label middleware in errore: 500 con corpo canonico, route non eseguita"
+  else
+    bad "$label middleware in errore: corpo canonico" "code=$code body=$(printf '%s' "$body" | head -1)"
+  fi
+  code="$(curl -s "$flag" -o /dev/null -w '%{http_code}' --max-time 8 "http://127.0.0.1:$PORT/hello" 2>/dev/null)"
+  [ "$code" = "200" ] && ok "$label server vivo dopo l'errore del middleware (200)" || bad "$label server vivo dopo l'errore" "code=$code"
+}
+mw_error --http2-prior-knowledge h2c
+mw_error --http1.1 http/1.1
 
 # 11) STREAMING (SSE) su h2: i due eventi arrivano in momenti diversi, senza framing chunked
 T0=$(date +%s%N)
