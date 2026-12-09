@@ -5,8 +5,9 @@
 # MiniTest coprono solo HTTP/1.1. Qui si avvia un vero server nativo e si interroga con curl:
 #   h2c (prior knowledge), fallback HTTP/1.1, Range 206, 304, compressione br, HEAD,
 #   middleware HTTP USE (401/200), middleware che FALLISCE (500 con corpo canonico e server
-#   vivo), middleware che RISPONDE 400 con un corpo controllato, streaming SSE e 413:
-#   ogni via di risposta si prova su h2c E su HTTP/1.1, con lo stesso blocco riusabile.
+#   vivo), middleware che RISPONDE 400 con un corpo controllato, streaming SSE, 413,
+#   404 (path inesistente) e 405 (metodo non permesso): ogni via di risposta si prova
+#   su h2c E su HTTP/1.1, con lo stesso blocco riusabile.
 #
 # Uso:  tools/sh/http2_smoke.sh [porta]
 # Exit: 0 = tutti i check PASS, 1 = almeno un FAIL.
@@ -159,12 +160,10 @@ reply() {          # $1 = flag curl, $2 = etichetta, $3 = path, $4 = codice, $5 
     out="$(curl -s "$flag" --max-time 8 -w '|%{http_code}' "http://127.0.0.1:$PORT$path" 2>/dev/null)"
   fi
   code="${out##*|}"; body="${out%|*}"
-  if [ "$code" != "$want" ]; then
-    bad "$label $path: atteso $want" "code=$code body=$(printf '%s' "$body" | head -1)"
-  elif [ "$body" = "$want_body" ]; then
+  if [ "$code" = "$want" ] && [ "$body" = "$want_body" ]; then
     ok "$label $path: $want con corpo atteso"
   else
-    bad "$label $path: corpo atteso" "code=$code body=$(printf '%s' "$body" | head -1)"
+    bad "$label $path: atteso $want con corpo '$want_body'" "code=$code body=${body%%$'\n'*}"
   fi
 }
 mw_alive() {                    # $1 = flag curl, $2 = etichetta
@@ -181,8 +180,7 @@ reply --http1.1 http/1.1 /guard/x 400 "$BODY_400"
 
 # 12) STREAMING (SSE): i due eventi arrivano in momenti diversi, senza framing visibile
 sse_check() {                   # $1 = flag curl, $2 = etichetta
-  local flag="$1" label="$2" body t0 t1 ms expected
-  expected=$'data: uno\n\ndata: due'
+  local flag="$1" label="$2" body t0 t1 ms expected=$'data: uno\n\ndata: due'
   t0=$(date +%s%N)
   body="$(curl -s "$flag" -N --max-time 10 "http://127.0.0.1:$PORT/sse" 2>/dev/null)"
   t1=$(date +%s%N)
@@ -200,6 +198,14 @@ sse_check --http1.1 http/1.1
 BODY2000="$(head -c 2000 /dev/zero | tr '\0' 'x')"
 reply --http2-prior-knowledge h2c /echo 413 "$BODY_413_H2" "$BODY2000"
 reply --http1.1 http/1.1 /echo 413 "" "$BODY2000"
+
+# 14) 404: path senza route, né pagina BSP né file statico, sulle due vie
+reply --http2-prior-knowledge h2c /no-such-route 404 "Not Found"
+reply --http1.1 http/1.1 /no-such-route 404 "Not Found"
+
+# 15) 405: metodo non permesso — POST su una route GET, sulle due vie
+reply --http2-prior-knowledge h2c /hello 405 "Method Not Allowed" "x"
+reply --http1.1 http/1.1 /hello 405 "Method Not Allowed" "x"
 
 echo ""
 echo "──────────────────────────────────"
