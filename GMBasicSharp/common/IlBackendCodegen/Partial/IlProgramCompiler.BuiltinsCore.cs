@@ -1427,7 +1427,20 @@ private void EmitBrowserHumanScrollCall(BuiltinFunctionCallExpr expr)
             return;
         }
         if (!_procedureMethods.TryGetValue(expr.SymbolId, out var fnMethod))
+        {
+            /* NOME NUDO che risolve a un BUILTIN (non a un metodo CIL): caso tipico di un
+             * CAMPO DBF con nome di keyword-funzione (`VAL`, `LEN`, ...). C99/VM-C lo
+             * leggono come campo late-binding; qui si fa lo stesso invece di lanciare
+             * "callback 'VAL' non compilato". Se il nome non è un campo dell'area attiva,
+             * DbfLateBindField restituisce null (PRINT vuoto) come un campo assente. */
+            if (_program.Symbols.GetSymbol(expr.SymbolId).DeclarationNode is NativeProcedureDefinition)
+            {
+                _il.Emit(OpCodes.Ldstr, expr.OriginalToken.Lexeme);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfLateBindField), typeof(string)));
+                return;
+            }
             throw new NotSupportedException($"Backend IL: callback '{expr.OriginalToken.Lexeme}' non compilato (bug interno).");
+        }
         var symbol = _program.Symbols.GetSymbol(expr.SymbolId);
         if (symbol.DeclarationNode is not FunctionDefinition fd)
             throw new NotSupportedException($"Backend IL: riferimento a funzione '{expr.OriginalToken.Lexeme}' non è una FUNCTION.");
