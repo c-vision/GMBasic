@@ -20228,6 +20228,13 @@ static const char* http_mw_wrapper_for(ctx_t* c, fn_info_t* fn) {
     sb_printf(w, "static void %s_task(void* _p) {\n", wrap);
     sb_printf(w, "    %s_t* a = (%s_t*)_p;\n", wrap, wrap);
     sb_put(w, "    gmb_http_set_current_step(a->step);\n");
+    /* GUARDIA dell'errore nel middleware HTTP (parità PCode/VM-C): un errore BASIC non
+     * gestito nella SUB middleware NON deve uscire 6 — ucciderebbe il processo server.
+     * Qui l'errore torna al wrapper con longjmp e diventa risposta 500, come nelle altre
+     * gambe; un res.Send già fatto prima dell'errore resta valido. Il dispatch della
+     * catena vede status != 200 e si ferma (mai il passo successivo). */
+    sb_put(w, "    jmp_buf __gmerr; jmp_buf* __gmerr_prev = gmb_err_set_handler(&__gmerr);\n");
+    sb_put(w, "    if (setjmp(__gmerr) == 0) {\n");
     sb_put(w, "    gmb_user_");
     sb_ident(w, fn->stmt->func_name);
     /* Il 3° arg in C99Native è mappato a gmb_double_t (NEXTHANDLER → C99TypeMapper default
@@ -20236,6 +20243,19 @@ static const char* http_mw_wrapper_for(ctx_t* c, fn_info_t* fn) {
      * gmb_http_use_next(id)). */
     if (fn->n_params >= 3) sb_put(w, "(a->req, a->res, (double)a->step);\n");
     else sb_put(w, "(a->req, a->res);\n");
+    sb_put(w, "        gmb_err_set_handler(__gmerr_prev);\n");
+    sb_put(w, "    } else {\n");
+    sb_put(w, "        gmb_err_set_handler(__gmerr_prev);\n");
+    sb_put(w, "        gmb_val_t _rb = gmb_dict_get(gmb_val_as_dict(a->res), \"Body\");\n");
+    sb_put(w, "        const char* _rbs = (_rb.kind == GMB_TYPE_STRING && _rb.v_string.data) ? _rb.v_string.data : \"\";\n");
+    sb_put(w, "        if (!*_rbs) {\n");
+    sb_put(w, "            char _eb[1024];\n");
+    sb_put(w, "            snprintf(_eb, sizeof _eb, \"500 Internal Server Error: BASIC Runtime Error: %s\", gmb_err_description());\n");
+    sb_put(w, "            gmb_val_dict_set(a->res, \"StatusCode\", gmb_make_val_int(500));\n");
+    sb_put(w, "            gmb_val_dict_set(a->res, \"Body\", gmb_make_val_string(_eb));\n");
+    sb_put(w, "            gmb_val_dict_set(a->res, \"ContentType\", gmb_make_val_string(\"text/plain; charset=utf-8\"));\n");
+    sb_put(w, "        }\n");
+    sb_put(w, "    }\n");
     sb_put(w, "    gmb_http_set_current_step(0);\n");
     sb_put(w, "    GMB_MUTEX_LOCK(&a->m); a->done = 1; GMB_COND_BROADCAST(&a->cv); GMB_MUTEX_UNLOCK(&a->m);\n");
     sb_put(w, "    if (a->free_on_exit) free(a);\n");
