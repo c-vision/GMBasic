@@ -1469,6 +1469,56 @@ public sealed record DbfTotalOnStmt(
     }
 }
 
+/// <summary>Tipo di accumulazione scalare Clipper: SUM, AVERAGE o COUNT.</summary>
+public enum DbfAccumulateKind
+{
+    Sum = 0,
+    Average = 1,
+    Count = 2
+}
+
+/// <summary>
+/// Rappresenta `SUM/AVERAGE &lt;expr,...&gt; TO &lt;var,...&gt;` e `COUNT TO &lt;var&gt;`
+/// (Clipper) sull'area DBF corrente. Le espressioni sono valutate PER RECORD dal motore C
+/// (campo nudo o aritmetica sui campi); <c>Scope</c> è FOR/WHILE, <c>Range</c> è
+/// ALL/NEXT/REST/RECORD. Per COUNT <c>Expressions</c> è vuoto.
+/// </summary>
+[JsonDerivedType(typeof(DbfAccumulateStmt), nameof(DbfAccumulateStmt))]
+public sealed record DbfAccumulateStmt(
+    ImmutableArray<Expr> Expressions,
+    ImmutableArray<Expr> Targets,
+    DbfAccumulateKind Kind,
+    DbfScopeClause? Scope,
+    DbfScopeClause? Range,
+    Token Token)
+    : Stmt(Token.Position)
+{
+    public override string ToString()
+    {
+        var exprs = Kind == DbfAccumulateKind.Count
+            ? ""
+            : string.Join(", ", Expressions);
+        var targets = string.Join(", ", Targets);
+        return Kind switch
+        {
+            DbfAccumulateKind.Sum => $"SUM {exprs} TO {targets}",
+            DbfAccumulateKind.Average => $"AVERAGE {exprs} TO {targets}",
+            _ => $"COUNT TO {targets}"
+        };
+    }
+
+    public override AstNode DeepClone()
+    {
+        return new DbfAccumulateStmt(
+            Expressions.Select(e => (Expr)e.DeepClone()).ToImmutableArray(),
+            Targets.Select(t => (Expr)t.DeepClone()).ToImmutableArray(),
+            Kind,
+            (DbfScopeClause?)Scope?.DeepClone(),
+            (DbfScopeClause?)Range?.DeepClone(),
+            (Token)Token.DeepClone());
+    }
+}
+
 /// <summary>
 /// Rappresenta l'istruzione `PACK` per la work area DBF.
 /// </summary>

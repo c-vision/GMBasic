@@ -4353,6 +4353,20 @@ public static partial class IlRuntime
         // Chiave e campi somma sono TESTI (nomi di campo): il motore C li risolve da sé.
         try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyField, sumFields, condition?.ToString(), whileCondition, rangeKind, (int)rangeCount); } catch { }
     }
+    /// <summary>SUM/AVERAGE/COUNT scalari (Clipper): il motore C valuta l'espressione
+    /// per-record nello scope. kind: 0=SUM, 1=AVERAGE, 2=COUNT. Ritorna double (0 su errore).</summary>
+    public static double DbfAggregateExpr(string? expression, int kind, string? condition,
+                                          string? whileCondition, int rangeKind, double rangeCount,
+                                          string? alias = null)
+    {
+        var h = DbfHandleFor(alias); if (h < 0) return 0;
+        try
+        {
+            return Current.Database.DbfAggregateExpr(h, expression ?? "", kind, condition,
+                                                     whileCondition, rangeKind, (int)rangeCount);
+        }
+        catch { return 0; }
+    }
     public static void DbfCopyTo(string destPath, object? condition, string? whileCondition = null,
                                  string? alias = null, string? fields = null, int format = 0,
                                  int delimiter = 0, bool quoted = false,

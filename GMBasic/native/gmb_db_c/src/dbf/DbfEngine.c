@@ -6884,6 +6884,67 @@ int DbfEngine_Update(DbfEngine* self, const char* fieldsCsv, const char* exprsCs
     return GMB_DB_OK;
 }
 
+/* ── SUM / AVERAGE / COUNT scalari (Clipper) ──────────────────────────────────────────
+ * Un solo motore per le 4 gambe: il chiamante passa l'ESPRESSIONE come testo (campo nudo
+ * o aritmetica sui campi), il motore la valuta per-record col getter dei campi (stesso
+ * RuntimeExpressionEvaluator di SET FILTER/REPLACE FOR) e accumula. Scope:
+ * 0=ALL, 1=NEXT n, 2=REST, 3=RECORD n; FOR salta, WHILE termina. Lo skip del motore
+ * rispetta già SET FILTER e SET DELETED. Il cursore torna dov'era: con più target
+ * (`SUM a, b TO x, y`) ogni chiamata riparte dallo stesso punto. */
+int DbfEngine_AggregateScoped(DbfEngine* self, const char* expression, int kind,
+                              const char* condition, const char* whileCondition,
+                              int scopeKind, int scopeCount,
+                              double* outValue, double* outCount)
+{
+    DbfUpdateCtx ctx;
+    uint32_t origRec;
+    int origEof, origBof, origLeaf;
+    double sum = 0.0;
+    long n = 0;
+    int limit, examined = 0;
+    if (!self || !self->dbfFile) return GMB_DB_ARG;
+    if (kind < 0 || kind > 2) return GMB_DB_ARG;
+    if (kind != 2 && (!expression || !*expression)) return GMB_DB_ARG;
+    if (outValue) *outValue = 0.0;
+    if (outCount) *outCount = 0.0;
+    ctx.eng = self;
+    origRec = self->currentRecordNumber;
+    origEof = self->eof;
+    origBof = self->bof;
+    origLeaf = self->currentIndexInLeaf;
+    limit = eng_scope_begin(self, scopeKind, scopeCount);
+    while (DbfEngine_IsCurrentRecordValid(self) && (limit < 0 || examined < limit)) {
+        if (!DbfEngine_EvaluateCondition(self, whileCondition)) break;   /* WHILE: stop */
+        examined++;
+        if (!DbfEngine_EvaluateCondition(self, condition)) {             /* FOR: salta */
+            DbfEngine_SkipInternal(self, 1);
+            continue;
+        }
+        if (kind == 2) {
+            n++;
+        } else {
+            gmb_val_t v = gmb_val_nil();
+            int erc = gmb_eval_filter_env(expression, dbf_update_get, NULL, &ctx, NULL,
+                                           NULL, NULL, NULL, NULL, &v);
+            if (erc == 0) {
+                sum += gmb_val_to_double(v);
+                n++;
+            }
+            if (v.kind == GMB_TYPE_STRING) gmb_string_free(&v.v_string);
+        }
+        if (limit >= 0 && examined >= limit) break;
+        DbfEngine_SkipInternal(self, 1);
+    }
+    self->currentRecordNumber = origRec;
+    self->eof = origEof;
+    self->bof = origBof;
+    self->currentIndexInLeaf = origLeaf;
+    if (outValue) *outValue = (kind == 1) ? (n > 0 ? sum / (double)n : 0.0)
+                                        : (kind == 2 ? (double)n : sum);
+    if (outCount) *outCount = (double)n;
+    return GMB_DB_OK;
+}
+
 /* ── DBF UPDATE ON <key> FROM <alias> REPLACE … ────────────────────────────────────────
  * Per OGNI record della destinazione (self) cerca nel SORGENTE il record con lo STESSO
  * valore del campo <key> e applica le sostituzioni. Contesto di valutazione:

@@ -1197,6 +1197,15 @@ int DbfEngine_TotalOn(DbfEngine* self, const char* destinationFilePath, const ch
 int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, const char* keyField,
                           const char* const* sumFields, int sumFieldCount, const char* condition,
                           const char* whileCondition, int scopeKind, int scopeCount);
+/* SUM / AVERAGE / COUNT scalari su uno scope (Clipper): valuta `expression` per OGNI
+ * record visibile (0=ALL, 1=NEXT n, 2=REST, 3=RECORD n) e restituisce somma/media/conteggio.
+ * kind: 0=SUM, 1=AVERAGE, 2=COUNT (expression ignorata). Scope FOR salta i record che non
+ * soddisfano, WHILE si ferma al primo falso; filtro e SET DELETED sono rispettati dallo
+ * skip del motore. La posizione del cursore è ripristinata all'uscita. */
+int DbfEngine_AggregateScoped(DbfEngine* self, const char* expression, int kind,
+                              const char* condition, const char* whileCondition,
+                              int scopeKind, int scopeCount,
+                              double* outValue, double* outCount);
 int DbfEngine_ExportToCsv(DbfEngine* self, const char* filePath);
 int DbfEngine_ExportToJson(DbfEngine* self, const char* filePath);
 int DbfEngine_ImportFromJson(DbfEngine* self, const char* filePath);

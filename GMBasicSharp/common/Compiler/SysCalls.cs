@@ -743,6 +743,9 @@ public enum SysCall : ushort
     DBF_SET_INDEX = 601,          // (path, closeFirst)              → gmb_db_dbf_set_index
     // SET RELATION OFF INTO <figlio>: rimuove UNA relazione uscente dal padre corrente.
     DBF_CLEAR_RELATION = 602,     // (childAlias)                    → gmb_db_dbf_clear_relation_from
+    // SUM / AVERAGE / COUNT scalari (Clipper):
+    // (expr, kind, forCond, whileCond, rangeKind, rangeCount) → double
+    DBF_AGGREGATE_EXPR = 603,
 }
 
 /// <summary>

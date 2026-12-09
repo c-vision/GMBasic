@@ -2128,6 +2128,39 @@ int i;
 }
 }
 
+/* SUM/AVERAGE/COUNT scalari (Clipper): argomenti sullo stack, dal fondo:
+ * expr, kind, forCond, whileCond, rangeKind, rangeCount. Un solo double in uscita
+ * (somma/media/conteggio): il compilatore lo assegna al target. */
+static int gmb_sys_GMB_SYS_DBF_AGGREGATE_EXPR(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
+{
+    gmb_stack_entry_t rc, rk, wc, fc, kd, ex;
+    char expr[2048], cond[1024], wcond[1024];
+    int kind = 0, rangeKind = 0, rangeCount = 0;
+    double value = 0.0, count = 0.0;
+    (void)vm; (void)code;
+    if (argc < 6) { push_num_entry(task, 0.0, GMB_BT_NUMBER); return 0; }
+    rc = gmb_task_pop(task);
+    rk = gmb_task_pop(task);
+    wc = gmb_task_pop(task);
+    fc = gmb_task_pop(task);
+    kd = gmb_task_pop(task);
+    ex = gmb_task_pop(task);
+    kind = kd.type == 1 ? (int)kd.num : 0;
+    rangeCount = rc.type == 1 ? (int)rc.num : 0;
+    rangeKind = rk.type == 1 ? (int)rk.num : 0;
+    expr[0] = cond[0] = wcond[0] = 0;
+    if (ex.type == 2 && ex.ref) vm_entry_str(ex, expr, (int)sizeof(expr));
+    if (fc.type == 2 && fc.ref) vm_entry_str(fc, cond, (int)sizeof(cond));
+    if (wc.type == 2 && wc.ref) vm_entry_str(wc, wcond, (int)sizeof(wcond));
+    gmb_obj_release(ex.ref); gmb_obj_release(fc.ref); gmb_obj_release(wc.ref);
+    gmb_obj_release(kd.ref); gmb_obj_release(rk.ref); gmb_obj_release(rc.ref);
+    (void)gmb_db_dbf_aggregate_expr(gmb_db_current_dbf(), expr, kind,
+                                    cond[0] ? cond : NULL, wcond[0] ? wcond : NULL,
+                                    rangeKind, rangeCount, &value, &count);
+    push_num_entry(task, value, GMB_BT_NUMBER);
+    return 0;
+}
+
 static int gmb_sys_GMB_SYS_DBF_LIST(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 int rc;
@@ -3447,6 +3480,7 @@ static const gmb_sys_impl_t gmb_sys_impl[] = {
     { GMB_SYS_DBF_JOIN_WITH, gmb_sys_GMB_SYS_DBF_JOIN_WITH },
     { GMB_SYS_DBF_SET_RELATION, gmb_sys_GMB_SYS_DBF_SET_RELATION },
     { GMB_SYS_DBF_CLEAR_RELATION, gmb_sys_GMB_SYS_DBF_CLEAR_RELATION },
+    { GMB_SYS_DBF_AGGREGATE_EXPR, gmb_sys_GMB_SYS_DBF_AGGREGATE_EXPR },
     { GMB_SYS_DBF_LIST, gmb_sys_GMB_SYS_DBF_LIST },
     { GMB_SYS_DBF_CREATE_VIEW, gmb_sys_GMB_SYS_DBF_CREATE_VIEW },
     { GMB_SYS_DBF_AGGREGATE, gmb_sys_GMB_SYS_DBF_AGGREGATE },

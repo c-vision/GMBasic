@@ -2016,6 +2016,17 @@ int gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyFi
     return gmb_db_dbf_total_on_ranged(h, destPath, keyField, sumFieldsCsv, condition, whileCondition, 0, 0);
 }
 
+int gmb_db_dbf_aggregate_expr(int64_t h, const char* expression, int kind,
+                              const char* condition, const char* whileCondition,
+                              int scopeKind, int scopeCount,
+                              double* outValue, double* outCount)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
+    return DbfEngine_AggregateScoped(hh->u.dbf.engine, expression, kind, condition, whileCondition,
+                                     scopeKind, scopeCount, outValue, outCount);
+}
+
 int gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField,
                              const char* sumFieldsCsv, const char* condition)
 {

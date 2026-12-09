@@ -573,7 +573,7 @@ public sealed partial class Parser
             IsamLockStmt or IsamUnlockStmt or IsamSetOrderStmt or IsamSetRelationStmt or IsamCreateIndexStmt or
             IsamDropIndexStmt or IsamValidateStmt or IsamCopyToStmt or IsamJoinWithStmt or IsamSortToStmt or IsamSetFilterStmt or
             DbfUseStmt or DbfSelectWorkAreaStmt or DbfGetRecordStmt or DbfReplaceStmt or DbfDeleteStmt or DbfRecallStmt
-            or DbfReportStmt or DbfAggregateStmt or DbfSortStmt or DbfUpdateStmt or DbfTotalOnStmt or DbfPackStmt or
+            or DbfReportStmt or DbfAggregateStmt or DbfAccumulateStmt or DbfSortStmt or DbfUpdateStmt or DbfTotalOnStmt or DbfPackStmt or
             DbfZapStmt or DbfGoStmt or DbfSkipStmt or DbfSeekStmt or DbfCloseStmt or DbfSetDeletedStmt or
             DbfSetFilterStmt or DbfCopyToStmt or DbfReindexStmt or DbfAppendRecordStmt or DbfAppendFromStmt or
             DbfJoinWithStmt or DbfCreateViewStmt or DbfCopyStructureStmt or DbfSetOrderStmt or DbfSetRelationStmt or DbfIndexOnStmt or
@@ -665,6 +665,8 @@ public sealed partial class Parser
                 $"AGGREGATE ON {ExpressionToString(s.KeyExpression, program)} TO {ExpressionToString(s.FileName, program)}{FormatScope(s.Scope)} COMPUTE {ExpressionToString(s.AggregationsExpr, program)}",
             DbfReportStmt s =>
                 $"REPORT FORM {ExpressionToString(s.FormFile, program)}{FormatScope(s.Scope)}{(s.ToPrint ? " TO PRINT" : (s.Destination != null ? $" TO FILE {ExpressionToString(s.Destination, program)}" : ""))}",
+            DbfAccumulateStmt s =>
+                $"{s.Kind.ToString().ToUpperInvariant()} {(s.Kind == DbfAccumulateKind.Count ? "" : string.Join(", ", s.Expressions.Select(e => ExpressionToString(e, program))) + " ")}TO {string.Join(", ", s.Targets.Select(t => ExpressionToString(t, program)))}{FormatScope(s.Scope)}",
             DbfPackStmt => "PACK",
             DbfZapStmt => "ZAP",
             DbfGoStmt s => $"GO {s.Destination}",

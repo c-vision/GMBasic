@@ -1618,6 +1618,48 @@ public sealed partial class IlProgramCompiler
                   _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfTotalOn), typeof(string), typeof(string), typeof(string[]), typeof(object), typeof(string), typeof(string), typeof(int), typeof(double)));
                   break;
               }
+              case DbfAccumulateStmt dacc:
+              {
+                  var daccFor = dacc.Scope is DbfForClause dfc2 ? SerializeFilterCondition(dfc2.Condition) : null;
+                  var daccWhile = dacc.Scope is DbfWhileClause dwc2 ? SerializeFilterCondition(dwc2.Condition) : null;
+                  for (var ai = 0; ai < dacc.Targets.Length; ai++)
+                  {
+                      if (dacc.Targets[ai] is not VariableExpr av) continue;
+                      var atext = dacc.Kind == DbfAccumulateKind.Count ? ""
+                          : (ExprPlain.From(dacc.Expressions[ai]) ?? "").Trim();
+                      var targetType = NormalizeInferredType(_program.Symbols.GetSymbol(av.SymbolId).DataType);
+                      var targetClr = DataTypeMapper.Map(targetType, _types, _classTypes);
+                      EmitStoreVariable(av.SymbolId, () =>
+                      {
+                          _il.Emit(OpCodes.Ldstr, atext);
+                          _il.Emit(OpCodes.Ldc_I4, (int)dacc.Kind);
+                          if (daccFor is not null) _il.Emit(OpCodes.Ldstr, daccFor); else _il.Emit(OpCodes.Ldnull);
+                          if (daccWhile is not null) _il.Emit(OpCodes.Ldstr, daccWhile); else _il.Emit(OpCodes.Ldnull);
+                          EmitDbfRangeArgs(dacc.Range);
+                          _il.Emit(OpCodes.Ldnull);
+                          _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAggregateExpr),
+                              typeof(string), typeof(int), typeof(string), typeof(string), typeof(int), typeof(double), typeof(string)));
+                          /* Target STRING: stessa coercizione implicita numero→stringa di
+                           * un'assegnazione (`s = 30` → "30", poi padding se STRING * N).
+                           * IlConversion.EmitConvert non copre Double→String per scelta
+                           * (lancia), quindi si passa dal percorso CSTR canonico. */
+                          if (targetType is StringType tstr)
+                          {
+                              EmitConvertToString(new DoubleType());
+                              if (tstr.FixedLength is > 0 and var tlen)
+                              {
+                                  _il.Emit(OpCodes.Ldc_I4, tlen);
+                                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.AdjustFixedString)));
+                              }
+                          }
+                          else
+                          {
+                              IlConversion.EmitConvert(_il, _types, new DoubleType(), typeof(double), targetClr);
+                          }
+                      });
+                  }
+                  break;
+              }
               case DbfValidateStmt dval:
               {
                   if (dval.Area is VariableExpr dvArea) _il.Emit(OpCodes.Ldstr, dvArea.NameCleaned.Lexeme);

@@ -576,6 +576,7 @@ public sealed partial class Compiler
             case DbfValidateStmt s: VisitDbfValidateStatement(s); break;
             case DbfCreateStmt s: VisitDbfCreateStatement(s); break;
             case DbfTotalOnStmt s: VisitDbfTotalOnStatement(s); break;
+            case DbfAccumulateStmt s: VisitDbfAccumulateStatement(s); break;
             case DbfSortStmt s: VisitDbfSortStatement(s); break;
             case DbfUpdateStmt s: VisitDbfUpdateStatement(s); break;
             case DbfAggregateStmt s: VisitDbfAggregateStatement(s); break;

@@ -1705,6 +1705,7 @@ static int dbf_scope_parse(gmb_expr_t** a, int na, int start, gmb_expr_t** cond)
 static void emit_dbf_scope_begin(ctx_t* c, DbfScopeGen* g, int kind, gmb_expr_t* cond);
 static void emit_dbf_scope_end(ctx_t* c, DbfScopeGen* g);
 static void emit_stmt(ctx_t* c, gmb_stmt_t* s);
+const char* dom_ident(gmb_expr_t* e);   /* nome di un termine di dominio (definita sotto) */
 static void emit_src_line(ctx_t* c, int line);   /* O8: `#line` verso il `.bas` */
 static void emit_arr_wb(ctx_t* c);
 static void emit_class_locals_dtors(ctx_t* c);   /* forward: usata da emit_defer_epilogue */
@@ -5751,6 +5752,30 @@ static const REG_STMT_TBL_row REG_STMT_TBL[] = {
 
 static void register_stmt(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
     if (!s) return;
+    /* SUM/AVERAGE/COUNT ... TO <var,...> (Clipper): le variabili dopo TO sono SCRITTURE
+     * come un target di assegnazione. Il prepass generico non guarda `go_args`, quindi
+     * senza questa registrazione i target impliciti restavano non dichiarati nel C
+     * (`use of undeclared identifier 'tot'`). */
+    if (s->kind == GMB_STMT_DOMAIN
+        && (s->act_tk == GMB_TOK_Sum || s->act_tk == GMB_TOK_Avg || s->act_tk == GMB_TOK_Count)) {
+        int _i, _toi = -1;
+        for (_i = 0; _i < s->n_go_args; _i++) {
+            const char* _w = dom_ident(s->go_args[_i]);
+            if (_w && strcasecmp(_w, "TO") == 0) { _toi = _i; break; }
+        }
+        if (_toi >= 0) {
+            for (_i = _toi + 1; _i < s->n_go_args; _i++) {
+                const char* _w = dom_ident(s->go_args[_i]);
+                if (!_w || !*_w) continue;
+                if (strcasecmp(_w, "ALL") == 0 || strcasecmp(_w, "NEXT") == 0
+                    || strcasecmp(_w, "REST") == 0 || strcasecmp(_w, "RECORD") == 0
+                    || strcasecmp(_w, "FOR") == 0 || strcasecmp(_w, "WHILE") == 0) break;
+                if (!vars_find(scope, _w) && !vars_find(&c->globals, _w))
+                    vars_add(scope, _w, TY_NUM);
+            }
+        }
+        return;
+    }
     for (size_t _t = 0; _t < sizeof(REG_STMT_TBL)/sizeof(REG_STMT_TBL[0]); _t++)
         if (REG_STMT_TBL[_t].kind == s->kind) { REG_STMT_TBL[_t].fn(c, s, scope); return; }
 
@@ -33864,19 +33889,24 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 for (i = 0; i < na; i++)
                     if (a[i] && a[i]->kind == GMB_EXPR_STR && a[i]->str) { fi = i; break; }
                 if (fi < 0 && na >= 1) {
+                    /* `SET FILTER TO` SENZA condizione: l'ultimo argomento è la keyword TO,
+                     * non un'espressione. Prima diventava il testo del filtro "TO" (campo
+                     * inesistente → nessun record) e il filtro non si svuotava mai. */
+                    const char* _lfw = dom_ident(a[na - 1]);
+                    int _lf_is_to = _lfw && strcasecmp(_lfw, "TO") == 0;
                     /* Condizione (lambda `FN(rec)=>cond` o espressione nuda): il runtime
                      * filtra per TESTO → unparsa il corpo della lambda (RETURN) con
                      * dbf_cond_text. Prima emetteva "" (filtro mai applicato: §4 "Clienti
                      * filtrati" stampava tutti i record su c99n, 7 vs 3 di il/vmc). */
                     char fcb[1024], fce[2048];
-                    if (dbf_cond_text(c, a[na - 1], fcb, (int)sizeof fcb)) {
+                    if (!_lf_is_to && dbf_cond_text(c, a[na - 1], fcb, (int)sizeof fcb)) {
                         dom_strlit_escaped(fce, (int)sizeof fce, fcb);
                         ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_filter(gmb_db_current_dbf(), gmb_string_alloc(\"%s\").data);\n", fce);
                         return;
                     }
                     gmb_expr_t* lfx = a[na - 1];
                     int is_lam = lfx && lfx->kind == GMB_EXPR_VAR && lfx->var && strncmp(lfx->var, "__lambda_", 9) == 0;
-                    if (lfx && (lfx->kind == GMB_EXPR_STR || (lfx->kind == GMB_EXPR_VAR && !is_lam))) fi = na - 1;
+                    if (!_lf_is_to && lfx && (lfx->kind == GMB_EXPR_STR || (lfx->kind == GMB_EXPR_VAR && !is_lam))) fi = na - 1;
                 }
                 if (fi >= 0) {
                     ind(c); sb_put(&c->out, "(void)gmb_db_dbf_set_filter(gmb_db_current_dbf(), ");
@@ -34565,6 +34595,83 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         if (adest) { emit_str_operand(c, adest); sb_put(&c->out, ".data"); }
         else sb_put(&c->out, "gmb_string_alloc(\"\").data");
         sb_put(&c->out, ", gmb_string_alloc(\""); sb_put(&c->out, aggs); sb_put(&c->out, "\").data);\n");
+        return;
+    }
+    case GMB_TOK_Sum:
+    case GMB_TOK_Avg:
+    case GMB_TOK_Count: {
+        /* Clipper: DBF SUM/AVERAGE <expr,...> TO <var,...> [scope] | DBF COUNT TO <var> [scope].
+         * L'espressione viaggia come TESTO e il motore C la valuta per-record; il risultato
+         * viene assegnato alla variabile (parità emitter C# DbfAccumulateStmt). */
+        int kind = s->act_tk == GMB_TOK_Sum ? 0 : (s->act_tk == GMB_TOK_Avg ? 1 : 2);
+        int toi = -1, tstart, tend;
+        int skind, rk, nt, j;
+        gmb_expr_t* scond = NULL;
+        gmb_expr_t* rcount = NULL;
+        char ctext[1024], cesc[2048];
+        for (i = 0; i < na; i++) {
+            const char* w = dom_ident(a[i]);
+            if (w && strcasecmp(w, "TO") == 0) { toi = i; break; }
+        }
+        if (toi < 0) { c99_fail(c, s->line, "DBF SUM/AVERAGE/COUNT: manca TO"); return; }
+        tstart = toi + 1;
+        tend = na;
+        for (i = tstart; i < na; i++) {
+            const char* w = dom_ident(a[i]);
+            if (!w) continue;
+            if (strcasecmp(w, "ALL") == 0 || strcasecmp(w, "NEXT") == 0
+                || strcasecmp(w, "REST") == 0 || strcasecmp(w, "RECORD") == 0
+                || strcasecmp(w, "FOR") == 0 || strcasecmp(w, "WHILE") == 0) { tend = i; break; }
+        }
+        if (tstart >= tend) { c99_fail(c, s->line, "DBF SUM/AVERAGE/COUNT: manca la variabile dopo TO"); return; }
+        skind = dbf_scope_kind(a, na);
+        scond = skind ? dbf_scope_arg(a, na) : NULL;
+        ctext[0] = 0;
+        if (scond) dbf_cond_text(c, scond, ctext, (int)sizeof ctext);
+        cesc[0] = 0;
+        if (ctext[0]) dom_strlit_escaped(cesc, (int)sizeof cesc, ctext);
+        rk = dbf_range_kind(a, na, &rcount);
+        nt = tend - tstart;
+        for (j = 0; j < nt; j++) {
+            const char* tname = dom_ident(a[tstart + j]);
+            char etext[1024], eesc[2048];
+            var_t* tv;
+            if (!tname || !*tname) continue;
+            etext[0] = 0;
+            if (kind != 2) {
+                if (j >= toi || !dbf_cond_text(c, a[j], etext, (int)sizeof etext)) {
+                    c99_fail(c, s->line, "DBF SUM/AVERAGE: espressione mancante per il target '%s'", tname);
+                    return;
+                }
+            }
+            eesc[0] = 0;
+            if (etext[0]) dom_strlit_escaped(eesc, (int)sizeof eesc, etext);
+            tv = lookup_var(c, tname);
+            if (!tv) tv = vars_add(cur_scope(c), tname, TY_NUM);
+            ind(c);
+            sb_put(&c->out, "{ double __aggv = 0, __aggc = 0; (void)gmb_db_dbf_aggregate_expr(gmb_db_current_dbf(), \"");
+            sb_put(&c->out, eesc);
+            sb_printf(&c->out, "\", %d, ", kind);
+            if (skind == 1 && cesc[0]) sb_printf(&c->out, "\"%s\", NULL, ", cesc);
+            else if (skind == 2 && cesc[0]) sb_printf(&c->out, "NULL, \"%s\", ", cesc);
+            else sb_put(&c->out, "NULL, NULL, ");
+            sb_printf(&c->out, "%d, ", rk);
+            if (rk != 0 && rcount) emit_num_operand(c, rcount); else sb_put(&c->out, "0");
+            sb_put(&c->out, ", &__aggv, &__aggc); ");
+            if (tv->type == TY_STR && !tv->is_array && !tv->boxed_val && !tv->gkind && !tv->vclass[0]) {
+                /* Stesso vincolo del Linker C#: i target di SUM/AVERAGE/COUNT sono numerici. */
+                c99_fail(c, s->line,
+                         "SUM/AVERAGE/COUNT: la variabile '%s' dopo TO deve essere NUMERICA (non STRING)",
+                         tname);
+                return;
+            } else if ((tv->type == TY_VAL || tv->boxed_val) && !tv->gkind && !tv->vclass[0]) {
+                emit_var_ref(c, tv);
+                sb_put(&c->out, " = gmb_make_val_double(__aggv); }\n");
+            } else {
+                emit_var_ref(c, tv);
+                sb_put(&c->out, " = __aggv; }\n");
+            }
+        }
         return;
     }
     default: break;

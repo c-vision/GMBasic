@@ -590,6 +590,7 @@
 #define GMB_SC_DBF_SET_UNIQUE 600
 #define GMB_SC_DBF_SET_INDEX 601
 #define GMB_SC_DBF_CLEAR_RELATION 602
+#define GMB_SC_DBF_AGGREGATE_EXPR 603
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

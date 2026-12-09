@@ -8813,6 +8813,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SYS_DBF_SET_SCHEMA, vm_sys_db },
     { GMB_SYS_DBF_APPEND_BLANK, vm_sys_db },
     { GMB_SYS_DBF_VALIDATE, vm_sys_db },
+    { GMB_SYS_DBF_AGGREGATE_EXPR, vm_sys_db },
     { GMB_SYS_DBF_CONVERT_TO_ISAM, vm_sys_db },
     { GMB_SYS_DBF_RECNO, vm_sys_db },
     { GMB_SYS_DBF_LASTREC, vm_sys_db },

@@ -384,6 +384,9 @@ public sealed partial class Parser
                 // Per la sintassi legacy, il dispatcher di SET è ancora utile
                 ParseDbfSetSubCommand(parser, expectedNamespace),
             TokenKind.Aggregate => ParseDbfAggregateStatement(parser, expectedNamespace),
+            TokenKind.Sum => ParseDbfAccumulateStatement(parser, DbfAccumulateKind.Sum),
+            TokenKind.Avg => ParseDbfAccumulateStatement(parser, DbfAccumulateKind.Average),
+            TokenKind.Count => ParseDbfAccumulateStatement(parser, DbfAccumulateKind.Count),
             _ => throw CreateError(commandToken,
                 $"Comando '{commandToken.Lexeme}' non riconosciuto per il motore DBF.")
         };
@@ -2260,6 +2263,62 @@ public sealed partial class Parser
         }
 
         return new DbfValidateStmt(area, validateToken);
+    }
+
+    /// <summary>
+    /// Parsa i comandi Clipper `SUM &lt;expr,...&gt; TO &lt;var,...&gt;`, `AVERAGE ...` e
+    /// `COUNT TO &lt;var&gt;` con scope opzionale (ALL/NEXT/REST/RECORD/FOR/WHILE).
+    /// Le espressioni sono nomi campo nudi o aritmetica sui campi: il motore C le valuta
+    /// PER RECORD (come TOTAL/REPLACE con scope).
+    /// </summary>
+    public static Stmt ParseDbfAccumulateStatement(Parser parser, DbfAccumulateKind kind)
+    {
+        var commandToken = kind switch
+        {
+            DbfAccumulateKind.Sum => parser.Consume(TokenKind.Sum, "Internal parser error: Expected 'SUM'."),
+            DbfAccumulateKind.Average => parser.Consume(TokenKind.Avg, "Internal parser error: Expected 'AVG/AVERAGE'."),
+            _ => parser.Consume(TokenKind.Count, "Internal parser error: Expected 'COUNT'.")
+        };
+
+        var expressions = ImmutableArray.CreateBuilder<Expr>();
+        if (kind != DbfAccumulateKind.Count)
+        {
+            expressions.Add(parser.ParseExpression());
+            while (parser.Match(TokenKind.Comma)) expressions.Add(parser.ParseExpression());
+        }
+
+        parser.Consume(TokenKind.To, "Expected 'TO' after the expression list.");
+        var targets = ImmutableArray.CreateBuilder<Expr>();
+        targets.Add(parser.ParseExpression());
+        while (parser.Match(TokenKind.Comma)) targets.Add(parser.ParseExpression());
+        foreach (var t in targets)
+            if (t is not VariableExpr)
+                throw CreateError(commandToken, "SUM/AVERAGE/COUNT: dopo TO sono richieste variabili.");
+
+        DbfScopeClause? scope = null;
+        DbfScopeClause? range = null;
+        for (;;)
+        {
+            if (parser.Check(TokenKind.All) || parser.Check(TokenKind.Next)
+                || parser.Check(TokenKind.Rest) || parser.Check(TokenKind.Record))
+            {
+                range ??= ParseScopeClause(parser);
+                continue;
+            }
+            if (parser.Check(TokenKind.For) || parser.Check(TokenKind.While))
+            {
+                scope ??= ParseScopeClause(parser);
+                continue;
+            }
+            break;
+        }
+
+        if (kind != DbfAccumulateKind.Count && expressions.Count != targets.Count)
+            throw CreateError(commandToken,
+                "SUM/AVERAGE: il numero di espressioni e di variabili TO deve coincidere.");
+
+        return new DbfAccumulateStmt(expressions.ToImmutable(), targets.ToImmutable(),
+                                     kind, scope, range, commandToken);
     }
 
     /// <summary>

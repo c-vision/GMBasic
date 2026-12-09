@@ -352,6 +352,17 @@ public sealed class NativeDbfEngine : IDisposable
                                       rangeKind, rangeCount), "TOTAL ON");
     }
 
+    /// <summary>SUM/AVERAGE/COUNT scalari (Clipper) sullo scope indicato. kind 0=SUM,
+    /// 1=AVERAGE, 2=COUNT. Ritorna il valore accumulato (0 su errore).</summary>
+    public double AggregateExpr(string expression, int kind, string? condition,
+                                string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
+    {
+        EnsureOpen();
+        var rc = NativeDbf.AggregateExpr(_h, expression, kind, condition, whileCondition,
+                                         rangeKind, rangeCount, out var value, out _);
+        return rc == 0 ? value : 0;
+    }
+
     public void AppendFrom(string sourcePath, string? condition, string? fields = null,
                            int format = 0, int delimiter = 0, bool quoted = false,
                            string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)

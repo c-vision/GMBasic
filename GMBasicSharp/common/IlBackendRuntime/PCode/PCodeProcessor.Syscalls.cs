@@ -4745,6 +4745,33 @@ internal sealed partial class PCodeProcessor
                 }
                 break;
             }
+            case SysCall.DBF_AGGREGATE_EXPR:
+            {
+                /* SUM/AVERAGE/COUNT scalari. Stack (LIFO): rangeCount, rangeKind,
+                 * whileCond, forCond, kind, expr. Il motore C valuta l'espressione
+                 * per-record nello scope; qui si spinge solo il valore. */
+                var aggRangeCount = argCount >= 6 ? (int)PopNum(task) : 0;
+                var aggRangeKind = argCount >= 6 ? (int)PopNum(task) : 0;
+                var aggWhile = argCount >= 6 && task.Sp > 0 ? task.PopRef()?.ToString() : null;
+                var aggFor = argCount >= 6 && task.Sp > 0 ? task.PopRef()?.ToString() : null;
+                var aggKind = task.Sp > 0 ? (int)PopNum(task) : 0;
+                var aggExpr = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
+                var aggEng = ResolveDbfEngine(task, null);
+                var aggValue = 0.0;
+                if (aggEng != null)
+                {
+                    try
+                    {
+                        aggValue = aggEng.AggregateExpr(aggExpr, aggKind,
+                            string.IsNullOrWhiteSpace(aggFor) ? null : aggFor,
+                            string.IsNullOrWhiteSpace(aggWhile) ? null : aggWhile,
+                            aggRangeKind, aggRangeCount);
+                    }
+                    catch (Exception aex) { System.Console.Error.WriteLine("AGGREGATE_EXPR ERR: " + aex.Message); }
+                }
+                task.PushRef(aggValue);
+                break;
+            }
             case SysCall.DBF_JOIN_WITH:
             {
                 var nJoinFields = Math.Max(0, argCount - 4);

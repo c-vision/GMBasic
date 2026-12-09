@@ -2148,6 +2148,16 @@ public static partial class Linker
                     s.Token
                 ) { ScopeId = s.ScopeId };
 
+            case DbfAccumulateStmt s:
+                return new DbfAccumulateStmt(
+                    [..s.Expressions.Select(e => ResolveExpression(e, program, true))],
+                    [..s.Targets.Select(t => ResolveExpression(t, program, false))],
+                    s.Kind,
+                    ResolveDbfScope(s.Scope, program, true),
+                    s.Range is null ? null : ResolveDbfScope(s.Range, program, true),
+                    s.Token
+                ) { ScopeId = s.ScopeId };
+
             case DbfCreateStmt s:
                 return new DbfCreateStmt(
                     ResolveExpression(s.FileName, program, false),

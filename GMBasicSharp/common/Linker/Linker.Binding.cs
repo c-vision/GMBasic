@@ -963,6 +963,31 @@ public static partial class Linker
                     : RegisterGlobalConstants(program, constStmt, bindExpressions: true, isStrict);
             }
 
+            case DbfAccumulateStmt accStmt:
+            {
+                /* SUM/AVERAGE/COUNT TO <var>: i target sono SCRITTURE (come un assegnamento),
+                 * quindi le variabili implicite vanno registrate qui (il binder riflessivo
+                 * degli statement non gestiti non crea simboli). Le altre proprietà Expr
+                 * (espressioni, scope) passano dal binder riflessivo standard. */
+                var accTargets = accStmt.Targets
+                    .Select(t => EnsureImplicitVariableExpr(program, BindExpression(t, program, isStrict)))
+                    .ToImmutableArray();
+                /* SUM/AVERAGE/COUNT producono un NUMERO: un target dichiarato STRING
+                 * richiederebbe una conversione numero→stringa per la quale PCode/VM-C non
+                 * hanno un opcode (e che divergerebbe da IL/C99). Si rifiuta con un errore
+                 * esplicito su tutte le gambe invece di lasciare comportamenti diversi. */
+                foreach (var accTarget in accTargets)
+                {
+                    if (accTarget is VariableExpr atv && atv.SymbolId >= 0
+                        && program.Symbols.GetSymbol(atv.SymbolId).DataType is StringType)
+                        throw CreateError(accStmt.Token,
+                            "SUM/AVERAGE/COUNT: la variabile dopo TO deve essere NUMERICA (non STRING).");
+                }
+                var accRebound = accStmt with { Targets = accTargets };
+                var accBound = TryBindExprProperties(accRebound, program, isStrict) ?? accRebound;
+                return accBound with { ScopeId = currentScopeId };
+            }
+
             case LetStmt letStmt:
             {
                 // 1. Gestione variabili implicite.

@@ -990,6 +990,42 @@ public sealed partial class Compiler
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_TOTAL_ON); EmitByte((byte)8);
     }
 
+    /// <summary>
+    /// `SUM/AVERAGE &lt;expr&gt; TO &lt;var&gt;` e `COUNT TO &lt;var&gt;`: per OGNI target emette
+    /// la syscall di accumulazione (espressione come TESTO, valutata per-record dal motore C)
+    /// e assegna il double risultante alla variabile. Scope FOR/WHILE e range Clipper
+    /// viaggiano come argomenti; il motore li applica (stessa semantica di TOTAL/COPY).
+    /// </summary>
+    private void VisitDbfAccumulateStatement(DbfAccumulateStmt stmt)
+    {
+        Expr? forCond = stmt.Scope is DbfForClause fc ? fc.Condition : null;
+        Expr? whileCond = stmt.Scope is DbfWhileClause wc ? wc.Condition : null;
+        if (forCond is LambdaExpr lx && lx.ExpressionBody is not null) forCond = lx.ExpressionBody;
+        if (whileCond is LambdaExpr lw && lw.ExpressionBody is not null) whileCond = lw.ExpressionBody;
+
+        for (var i = 0; i < stmt.Targets.Length; i++)
+        {
+            var exprText = stmt.Kind == DbfAccumulateKind.Count
+                ? ""
+                : (ExprPlain.From(stmt.Expressions[i]) ?? "").Trim();
+
+            EmitConstant(exprText);
+            EmitConstant((double)(int)stmt.Kind);
+            if (forCond is not null) EmitConstant(ExprPlain.From(forCond)); else EmitByte((byte)OpCode.OP_PUSH_NIL);
+            if (whileCond is not null) EmitConstant(ExprPlain.From(whileCond)); else EmitByte((byte)OpCode.OP_PUSH_NIL);
+            EmitDbfRangeArgs(stmt.Range);
+            EmitByte((byte)OpCode.OP_SYSCALL);
+            EmitSysCall(SysCall.DBF_AGGREGATE_EXPR);
+            EmitByte((byte)6);
+
+            /* Il risultato è sullo stack: assegnazione come una `var = expr` (DUP + store). */
+            EmitByte((byte)OpCode.OP_DUP);
+            if (stmt.Targets[i] is VariableExpr tv)
+                AssignVariable(new VariableTarget(tv.SymbolId, tv.NameSuffixed, tv.NameCleaned), false);
+            EmitByte((byte)OpCode.OP_POP);
+        }
+    }
+
     /// <summary>Stringa PIANA da un'espressione (letterale stringa senza virgolette).</summary>
     /// <summary>Path di un comando DBF (LIST/REPORT/AGGREGATE): letterale → costante;
     /// espressione/variabile/macro → VALORE a runtime (prima si passava il NOME della

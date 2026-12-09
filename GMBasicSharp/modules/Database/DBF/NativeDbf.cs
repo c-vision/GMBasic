@@ -366,6 +366,14 @@ internal static class NativeDbf
                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText,
                                              int scopeKind, int scopeCount);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_aggregate_expr", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAggregateExpr(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string expression,
+                                             int kind,
+                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition,
+                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileCondition,
+                                             int scopeKind, int scopeCount,
+                                             out double outValue, out double outCount);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_total_on_scope", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CTotalOnScope(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string keyField,
@@ -720,6 +728,12 @@ internal static class NativeDbf
     internal static int TotalOnScope(long h, string dest, string keyField, string sumFields,
                                      string? forText, string? whileText)
         => TotalOnRanged(h, dest, keyField, sumFields, forText, whileText, 0, 0);
+    internal static int AggregateExpr(long h, string expression, int kind, string? condition,
+                                      string? whileCondition, int scopeKind, int scopeCount,
+                                      out double outValue, out double outCount)
+        => CAggregateExpr(h, expression, kind, condition, whileCondition, scopeKind, scopeCount,
+                          out outValue, out outCount);
+
     internal static int TotalOnRanged(long h, string dest, string keyField, string sumFields,
                                       string? forText, string? whileText, int scopeKind, int scopeCount)
         => CTotalOnRanged(h, dest, keyField, sumFields,

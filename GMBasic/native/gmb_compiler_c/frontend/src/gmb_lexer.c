@@ -1108,6 +1108,7 @@ static const gmb_keyword_t gmb_keywords[] = {
     GMB_KEYWORD_ENTRY("APPENDMANY", IsamAppendMany),
     GMB_KEYWORD_ENTRY("SUM", Sum),
     GMB_KEYWORD_ENTRY("AVG", Avg),
+    GMB_KEYWORD_ENTRY("AVERAGE", Avg),
     GMB_KEYWORD_ENTRY("USED", Used),
     GMB_KEYWORD_ENTRY("DBFILTER", DbFilter),
     GMB_KEYWORD_ENTRY("DBRELATION", DbRelation),

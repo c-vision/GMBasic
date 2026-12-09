@@ -133,6 +133,9 @@ public interface IDatabaseService
                    string? whileCondition = null, int rangeKind = 0, int rangeCount = 0);
     void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition,
                     string? whileCondition = null, int rangeKind = 0, int rangeCount = 0);
+    /// <summary>SUM/AVERAGE/COUNT scalari: kind 0=SUM, 1=AVERAGE, 2=COUNT.</summary>
+    double DbfAggregateExpr(long handle, string expression, int kind, string? condition,
+                            string? whileCondition = null, int rangeKind = 0, int rangeCount = 0);
     void DbfCopyTo(long handle, string destPath, string? condition, string? whileCondition = null,
                    string? fields = null, int format = 0, int delimiter = 0, bool quoted = false,
                    int rangeKind = 0, int rangeCount = 0);

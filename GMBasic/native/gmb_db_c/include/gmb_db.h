@@ -132,6 +132,7 @@ extern "C" {
 #define GMB_SYS_DBF_SET_UNIQUE  600
 #define GMB_SYS_DBF_SET_INDEX   601
 #define GMB_SYS_DBF_CLEAR_RELATION 602
+#define GMB_SYS_DBF_AGGREGATE_EXPR 603
 #define GMB_SYS_DBF_APPEND_BLANK 148
 #define GMB_SYS_DBF_VALIDATE    149
 #define GMB_SYS_DBF_RECNO       151
@@ -332,6 +333,12 @@ GMB_DB_API int      gmb_db_dbf_total_on_ranged(int64_t h, const char* destPath, 
                                                const char* sumFieldsCsv, const char* condition,
                                                const char* whileCondition,
                                                int scopeKind, int scopeCount);
+/* SUM/AVERAGE/COUNT scalari (Clipper: `SUM <expr> TO <var>`): kind 0=SUM, 1=AVERAGE,
+ * 2=COUNT. out_value = somma/media/conteggio; out_count = record considerati. */
+GMB_DB_API int      gmb_db_dbf_aggregate_expr(int64_t h, const char* expression, int kind,
+                                               const char* condition, const char* whileCondition,
+                                               int scopeKind, int scopeCount,
+                                               double* outValue, double* outCount);
 GMB_DB_API int      gmb_db_dbf_zap(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_filter(int64_t h, const char* expression);
 /* LOCATE FOR <cond> / CONTINUE (Clipper): scansione fisica dall'inizio (LOCATE) o dal

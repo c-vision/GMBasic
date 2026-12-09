@@ -179,6 +179,8 @@ public class NullDatabaseService : IDatabaseService
                           string? whileCondition = null, int rangeKind = 0, int rangeCount = 0) { }
     public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition,
                            string? whileCondition = null, int rangeKind = 0, int rangeCount = 0) { }
+    public double DbfAggregateExpr(long handle, string expression, int kind, string? condition,
+                                   string? whileCondition = null, int rangeKind = 0, int rangeCount = 0) => 0;
     public void DbfCopyTo(long handle, string destPath, string? condition, string? whileCondition = null,
                           string? fields = null, int format = 0, int delimiter = 0, bool quoted = false,
                           int rangeKind = 0, int rangeCount = 0) { }
