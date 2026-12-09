@@ -23,4 +23,21 @@ Restano vivi in `GMBasicSharp/modules/Database/SPEED/`: `NativeSpeed` (P/Invoke)
 (façade), `Manifest` (formato del manifest, letto anche dal C), `Config`, `Helpers`,
 `SpeedRecordJson`, `SpeedQueryPlan`, `SpeedDurabilityMode` e i partial di `Database`.
 
+## database/dbf/ — storage gestito di DBF (26 file, 13.170 righe)
+
+Motore DBF interamente gestito (`DbfEngine`, `DbfFile`, parser/scrittore campi, MEMO,
+indici NTX/NDX/CDX/MDX, cursori, schema manager, replication log/applier, versioning,
+aggregati) **eliminato** dal commit `9a5a10e1` ("DBF: elimina il motore gestito (26 file);
+CREATE/EXPORT/IMPORT sul C") dopo la migrazione al motore C di `native/gmb_db_c`
+(`DbfEngine.c`, `gmb_dbf.c`, `gmb_dbf_index.c`, `DbfFile.c`, … dentro `libgmb_db`).
+Qui è conservato come riferimento storico, ricostruito dal commit padre `9a5a10e1^`.
+
+Da allora lo storage DBF vive **solo** nel C: la catena C# è
+`NativeDbf`/`NativeDbfEngine` (P/Invoke) + `DbfDriver` (driver RDD), `DbfDurabilityMode`
+(enum) e i servizi (`DatabaseService.Native`, `IlRuntime`); parser, formati su disco,
+indici, MEMO e transazioni li leggono/scrive il motore C.
+
+Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
+non è referenziato e non entra nella build.
+
 Ripristino: `git log --follow -- <file>` (la storia è conservata dal `git mv`).
