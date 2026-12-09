@@ -86,6 +86,22 @@ public sealed partial class IlProgramCompiler
             $"Backend IL: condizione scope '{expr.GetType().Name}' non serializzabile come filtro.")
     };
 
+    /// <summary>Scope di comando su file (0=ALL 1=NEXT 2=REST 3=RECORD): pushes
+    /// (int kind, double count) per COPY/SORT/TOTAL/APPEND FROM.</summary>
+    private void EmitDbfRangeArgs(DbfScopeClause? range)
+    {
+        _il.Emit(OpCodes.Ldc_I4, range switch
+        {
+            DbfNextClause => 1,
+            DbfRestClause => 2,
+            DbfRecordClause => 3,
+            _ => 0
+        });
+        if (range is DbfNextClause n) EmitExpression(n.Count);
+        else if (range is DbfRecordClause r) EmitExpression(r.RecordNumber);
+        else _il.Emit(OpCodes.Ldc_R8, 0.0);
+    }
+
     private static string FilterOpText(TokenKind kind) => kind switch
     {
         TokenKind.GreaterThan => ">",

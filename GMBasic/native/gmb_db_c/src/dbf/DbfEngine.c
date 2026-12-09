@@ -5207,8 +5207,23 @@ int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath)
  * FOR salta i record che non soddisfano e continua, WHILE TERMINA la scansione al primo
  * che non soddisfa (semantica Clipper). I due testi arrivano dall'AST (non dal filtro
  * utente, che resta separato) e si valutano con DbfEngine_EvaluateCondition. */
+/* Inizio di uno SCOPE di comando su file: 0=ALL 1=NEXT 2=REST 3=RECORD.
+ * Ritorna il massimo numero di record VISIBILI da esaminare (-1 = illimitato) e
+ * posiziona il cursore all'inizio dello scope (ALL dal primo; NEXT/REST dal corrente;
+ * RECORD n sul record fisico n). */
+static int eng_scope_begin(DbfEngine* self, int kind, int count)
+{
+    switch (kind) {
+    case 1: return count > 0 ? count : 0;                     /* NEXT n */
+    case 3: (void)DbfEngine_PositionAtRecord(self, count); return 1;  /* RECORD n */
+    case 2: return -1;                                        /* REST */
+    default: DbfEngine_GoTopInternal(self); return -1;        /* ALL */
+    }
+}
+
 static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int* order, int orderCount,
-                               const char* forText, const char* whileText)
+                               const char* forText, const char* whileText,
+                               int scopeKind, int scopeCount)
 {
     DbfEngine* dest;
     uint32_t count, i;
@@ -5254,11 +5269,13 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
             raw = NULL;
         }
     } else {
+        int limit = eng_scope_begin(self, scopeKind, scopeCount);
+        int examined = 0;
         count = DbfFile_get_Header(self->dbfFile)->NumberOfRecords;
-        DbfEngine_GoTopInternal(self);
-        for (i = 1; i <= count; i++) {
-            if (!DbfEngine_IsCurrentRecordValid(self)) break;
+        (void)count; (void)i;
+        while (DbfEngine_IsCurrentRecordValid(self) && (limit < 0 || examined < limit)) {
             if (!DbfEngine_EvaluateCondition(self, whileText)) break;              /* WHILE: stop */
+            examined++;
             if (!DbfEngine_EvaluateCondition(self, forText)) {                     /* FOR: salta */
                 DbfEngine_SkipInternal(self, 1);
                 continue;
@@ -5277,6 +5294,7 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
             }
             free(raw);
             raw = NULL;
+            if (limit >= 0 && examined >= limit) break;
             DbfEngine_SkipInternal(self, 1);
         }
     }
@@ -5288,7 +5306,8 @@ static int eng_copy_visible_to(DbfEngine* self, const char* destPath, const int*
 }
 
 static int eng_copy_to_fields_scope(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
-                                    const char* forText, const char* whileText)
+                                    const char* forText, const char* whileText,
+                                    int scopeKind, int scopeCount)
 {
     DbfEngine* dest;
     const DbfField* sf;
@@ -5300,7 +5319,8 @@ static int eng_copy_to_fields_scope(DbfEngine* self, const char* destinationFile
     const DbfHeader* hdr;
     if (!self || !destinationFilePath) return GMB_DB_ARG;
     if (!fieldsCsv || !*fieldsCsv)
-        return eng_copy_visible_to(self, destinationFilePath, NULL, 0, forText, whileText);
+        return eng_copy_visible_to(self, destinationFilePath, NULL, 0, forText, whileText,
+                                   scopeKind, scopeCount);
     sf = DbfFile_get_Fields(self->dbfFile, &nsf);
     if (!sf || nsf <= 0) return GMB_DB_ARG;
     {
@@ -5350,9 +5370,12 @@ static int eng_copy_to_fields_scope(DbfEngine* self, const char* destinationFile
     origRec = self->currentRecordNumber;
     origEof = self->eof;
     origBof = self->bof;
-    DbfEngine_GoTopInternal(self);
-    while (DbfEngine_IsCurrentRecordValid(self)) {
+    {
+    int limit = eng_scope_begin(self, scopeKind, scopeCount);
+    int examined = 0;
+    while (DbfEngine_IsCurrentRecordValid(self) && (limit < 0 || examined < limit)) {
         if (!DbfEngine_EvaluateCondition(self, whileText)) break;                  /* WHILE: stop */
+        examined++;
         if (!DbfEngine_EvaluateCondition(self, forText)) {                         /* FOR: salta */
             DbfEngine_SkipInternal(self, 1);
             continue;
@@ -5382,7 +5405,9 @@ static int eng_copy_to_fields_scope(DbfEngine* self, const char* destinationFile
                 return GMB_DB_ERR;
             }
         }
+        if (limit >= 0 && examined >= limit) break;
         DbfEngine_SkipInternal(self, 1);
+    }
     }
     free(payload);
     DbfEngine_Dispose(dest);
@@ -5393,19 +5418,20 @@ static int eng_copy_to_fields_scope(DbfEngine* self, const char* destinationFile
 }
 
 int DbfEngine_CopyToFieldsCond(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
-                               const char* forText, const char* whileText)
+                               const char* forText, const char* whileText, int scopeKind, int scopeCount)
 {
-    return eng_copy_to_fields_scope(self, destinationFilePath, fieldsCsv, forText, whileText);
+    return eng_copy_to_fields_scope(self, destinationFilePath, fieldsCsv, forText, whileText,
+                                    scopeKind, scopeCount);
 }
 
 int DbfEngine_CopyToFields(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv)
 {
-    return eng_copy_to_fields_scope(self, destinationFilePath, fieldsCsv, NULL, NULL);
+    return eng_copy_to_fields_scope(self, destinationFilePath, fieldsCsv, NULL, NULL, 0, 0);
 }
 
 int DbfEngine_CopyTo(DbfEngine* self, const char* destinationFilePath)
 {
-    return eng_copy_visible_to(self, destinationFilePath, NULL, 0, NULL, NULL);
+    return eng_copy_visible_to(self, destinationFilePath, NULL, 0, NULL, NULL, 0, 0);
 }
 
 /* COPY TO <file> SDF | DELIMITED [WITH <char>|TAB|BLANK]: esporta in TESTO (una riga per
@@ -5414,7 +5440,8 @@ int DbfEngine_CopyTo(DbfEngine* self, const char* destinationFilePath)
  * destra; DELIMITED = separatore (default ','), valori quotati se `quoted` ("" interno). */
 static int eng_copy_to_text_scope(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
                                   int delimited, char delim, int quoted,
-                                  const char* forText, const char* whileText)
+                                  const char* forText, const char* whileText,
+                                  int scopeKind, int scopeCount)
 {
     FILE* out;
     const DbfField* sf;
@@ -5451,9 +5478,12 @@ static int eng_copy_to_text_scope(DbfEngine* self, const char* destinationFilePa
     origRec = self->currentRecordNumber;
     origEof = self->eof;
     origBof = self->bof;
-    DbfEngine_GoTopInternal(self);
-    while (DbfEngine_IsCurrentRecordValid(self)) {
+    {
+    int limit = eng_scope_begin(self, scopeKind, scopeCount);
+    int examined = 0;
+    while (DbfEngine_IsCurrentRecordValid(self) && (limit < 0 || examined < limit)) {
         if (!DbfEngine_EvaluateCondition(self, whileText)) break;                  /* WHILE: stop */
+        examined++;
         if (!DbfEngine_EvaluateCondition(self, forText)) {                         /* FOR: salta */
             DbfEngine_SkipInternal(self, 1);
             continue;
@@ -5495,7 +5525,9 @@ static int eng_copy_to_text_scope(DbfEngine* self, const char* destinationFilePa
             }
             fputc('\n', out);
         }
+        if (limit >= 0 && examined >= limit) break;
         DbfEngine_SkipInternal(self, 1);
+    }
     }
     self->currentRecordNumber = origRec;
     self->eof = origEof;
@@ -5507,16 +5539,18 @@ static int eng_copy_to_text_scope(DbfEngine* self, const char* destinationFilePa
 
 int DbfEngine_CopyToTextCond(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
                              int delimited, char delim, int quoted,
-                             const char* forText, const char* whileText)
+                             const char* forText, const char* whileText,
+                             int scopeKind, int scopeCount)
 {
     return eng_copy_to_text_scope(self, destinationFilePath, fieldsCsv, delimited, delim, quoted,
-                                  forText, whileText);
+                                  forText, whileText, scopeKind, scopeCount);
 }
 
 int DbfEngine_CopyToText(DbfEngine* self, const char* destinationFilePath, const char* fieldsCsv,
                          int delimited, char delim, int quoted)
 {
-    return eng_copy_to_text_scope(self, destinationFilePath, fieldsCsv, delimited, delim, quoted, NULL, NULL);
+    return eng_copy_to_text_scope(self, destinationFilePath, fieldsCsv, delimited, delim, quoted,
+                                  NULL, NULL, 0, 0);
 }
 
 typedef struct EngSortRow {
@@ -5569,7 +5603,7 @@ int DbfEngine_SortTo(DbfEngine* self, const char* destinationFilePath, const cha
     }
     for (i = 0; i < (uint32_t)nOut; i++) order[i] = rows[i].recNo;
     free(rows);
-    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut, NULL, NULL);
+    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut, NULL, NULL, 0, 0);
     free(order);
     self->currentRecordNumber = savedRec;
     self->eof = savedEof;
@@ -5628,7 +5662,8 @@ static int eng_parse_csv_ints(const char* csv, int* out, int max)
 
 static int eng_sort_to_multi_scope(DbfEngine* self, const char* destinationFilePath,
                                    const char* fieldsCsv, const char* descCsv,
-                                   const char* forText, const char* whileText)
+                                   const char* forText, const char* whileText,
+                                   int scopeKind, int scopeCount)
 {
     uint32_t count, i;
     int nFields = 0, nOut = 0, nkeys, k;
@@ -5670,9 +5705,13 @@ static int eng_sort_to_multi_scope(DbfEngine* self, const char* destinationFileP
     savedRec = self->currentRecordNumber;
     savedEof = self->eof;
     savedBof = self->bof;
-    DbfEngine_GoTopInternal(self);
-    while (DbfEngine_IsCurrentRecordValid(self) && nOut < (int)count) {
+    {
+    int limit = eng_scope_begin(self, scopeKind, scopeCount);
+    int examined = 0;
+    while (DbfEngine_IsCurrentRecordValid(self) && nOut < (int)count
+           && (limit < 0 || examined < limit)) {
         if (!DbfEngine_EvaluateCondition(self, whileText)) break;                  /* WHILE: stop */
+        examined++;
         if (!DbfEngine_EvaluateCondition(self, forText)) {                         /* FOR: salta */
             DbfEngine_SkipInternal(self, 1);
             continue;
@@ -5682,7 +5721,9 @@ static int eng_sort_to_multi_scope(DbfEngine* self, const char* destinationFileP
             if (DbfEngine_GetFieldText(self, idx[k], rows[nOut].key[k], (int)sizeof(rows[nOut].key[k])) != GMB_DB_OK)
                 rows[nOut].key[k][0] = 0;
         nOut++;
+        if (limit >= 0 && examined >= limit) break;
         DbfEngine_SkipInternal(self, 1);
+    }
     }
     g_eng_sort_nkeys = nkeys;
     for (k = 0; k < nkeys; k++) {
@@ -5698,7 +5739,7 @@ static int eng_sort_to_multi_scope(DbfEngine* self, const char* destinationFileP
     order = (int*)malloc((size_t)nOut * sizeof(int));
     if (!order) { free(rows); return GMB_DB_ERR; }
     for (i = 0; i < (uint32_t)nOut; i++) order[i] = rows[i].recNo;    free(rows);
-    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut, NULL, NULL);
+    rc = eng_copy_visible_to(self, destinationFilePath, order, nOut, NULL, NULL, 0, 0);
     free(order);
     self->currentRecordNumber = savedRec;
     self->eof = savedEof;
@@ -5708,15 +5749,17 @@ static int eng_sort_to_multi_scope(DbfEngine* self, const char* destinationFileP
 
 int DbfEngine_SortToMultiCond(DbfEngine* self, const char* destinationFilePath,
                               const char* fieldsCsv, const char* descCsv,
-                              const char* forText, const char* whileText)
+                              const char* forText, const char* whileText,
+                              int scopeKind, int scopeCount)
 {
-    return eng_sort_to_multi_scope(self, destinationFilePath, fieldsCsv, descCsv, forText, whileText);
+    return eng_sort_to_multi_scope(self, destinationFilePath, fieldsCsv, descCsv, forText, whileText,
+                                   scopeKind, scopeCount);
 }
 
 int DbfEngine_SortToMulti(DbfEngine* self, const char* destinationFilePath,
                           const char* fieldsCsv, const char* descCsv)
 {
-    return eng_sort_to_multi_scope(self, destinationFilePath, fieldsCsv, descCsv, NULL, NULL);
+    return eng_sort_to_multi_scope(self, destinationFilePath, fieldsCsv, descCsv, NULL, NULL, 0, 0);
 }
 
 
@@ -6266,7 +6309,8 @@ int DbfEngine_AppendFromText(DbfEngine* self, const char* sourceFilePath, int de
 }
 
 int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const char* condition,
-                             const char* fieldsCsv, const char* whileCondition)
+                             const char* fieldsCsv, const char* whileCondition,
+                             int scopeKind, int scopeCount)
 {
     DbfEngine* src;
     int nfDst = 0, nfSrc = 0, isDeleted = 0, rawLen = 0;
@@ -6305,15 +6349,22 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
             }
         }
     }
-    /* APPEND FROM ... FOR <cond>: il filtro va applicato al file SORGENTE
-     * (l'engine apre una propria istanza di `src`), non alla destinazione. */
-    if (condition && *condition) DbfEngine_SetFilter(src, condition);
+    /* APPEND FROM ... FOR <cond>: valutato DIRETTAMENTE per record sulla SORGENTE
+     * (impostarlo come filtro farebbe saltare i record non corrispondenti a SkipInternal:
+     * con uno scope NEXT il conteggio sarebbe dei MATCH, non dei record esaminati). */
     DbfEngine_BeginBulkLoad(self);
-    DbfEngine_GoTopInternal(src);
-    while (!src->eof) {
+    {
+    int limit = eng_scope_begin(src, scopeKind, scopeCount);
+    int examined = 0;
+    while (!src->eof && (limit < 0 || examined < limit)) {
         /* WHILE sul file SORGENTE: si ferma al primo record che non soddisfa (FOR resta
          * il filtro della sorgente impostato sopra). */
         if (!DbfEngine_EvaluateCondition(src, whileCondition)) break;
+        examined++;
+        if (condition && *condition && !DbfEngine_EvaluateCondition(src, condition)) {
+            DbfEngine_StepOne(src);
+            continue;
+        }
         if (DbfFile_ReadRawRecord(src->dbfFile, src->currentRecordNumber, &isDeleted, &raw, &rawLen) != GMB_DB_OK) {
             free(payload);
             DbfEngine_EndBulkLoad(self);
@@ -6425,7 +6476,9 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
         }
         free(raw);
         raw = NULL;
-        DbfEngine_SkipInternal(src, 1);
+        if (limit >= 0 && examined >= limit) break;
+        DbfEngine_StepOne(src);   /* passo FISICO: NEXT conta i record esaminati */
+    }
     }
     free(payload);
     DbfEngine_EndBulkLoad(self);
@@ -6435,7 +6488,7 @@ int DbfEngine_AppendFromCond(DbfEngine* self, const char* sourceFilePath, const 
 
 int DbfEngine_AppendFrom(DbfEngine* self, const char* sourceFilePath)
 {
-    return DbfEngine_AppendFromCond(self, sourceFilePath, NULL, NULL, NULL);
+    return DbfEngine_AppendFromCond(self, sourceFilePath, NULL, NULL, NULL, 0, 0);
 }
 
 int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop)
@@ -6491,7 +6544,7 @@ int DbfEngine_WriteList(DbfEngine* self, FILE* writer, int startAtTop)
 
 int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, const char* keyField,
                           const char* const* sumFields, int sumFieldCount, const char* condition,
-                          const char* whileCondition)
+                          const char* whileCondition, int scopeKind, int scopeCount)
 {
     DbfEngine* dest;
     char lastKey[256], curKey[256];
@@ -6524,10 +6577,13 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
     }
     lastKey[0] = 0;
     memset(sums, 0, sizeof(sums));
-    DbfEngine_GoTopInternal(self);
-    while (!self->eof) {
+    {
+    int limit = eng_scope_begin(self, scopeKind, scopeCount);
+    int examined = 0;
+    while (!self->eof && (limit < 0 || examined < limit)) {
         char num[64];
         if (!DbfEngine_EvaluateCondition(self, whileCondition)) break;             /* WHILE: stop */
+        examined++;
         if (DbfEngine_GetFieldText(self, keyIdx, curKey, (int)sizeof(curKey)) != GMB_DB_OK) curKey[0] = 0;
         if (condition && *condition
             && !RuntimeExpressionEvaluator_Eval(condition, eng_filter_get, self)) {
@@ -6577,7 +6633,9 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
             if (DbfEngine_GetFieldText(self, si, num, (int)sizeof(num)) != GMB_DB_OK) num[0] = 0;
             sums[i] += strtod(num, NULL);
         }
+        if (limit >= 0 && examined >= limit) break;
         DbfEngine_SkipInternal(self, 1);
+    }
     }
     if (haveGroup) {
         char num[64];
@@ -6609,7 +6667,8 @@ int DbfEngine_TotalOnCond(DbfEngine* self, const char* destinationFilePath, cons
 int DbfEngine_TotalOn(DbfEngine* self, const char* destinationFilePath, const char* keyField,
                       const char* const* sumFields, int sumFieldCount)
 {
-    return DbfEngine_TotalOnCond(self, destinationFilePath, keyField, sumFields, sumFieldCount, NULL, NULL);
+    return DbfEngine_TotalOnCond(self, destinationFilePath, keyField, sumFields, sumFieldCount,
+                                 NULL, NULL, 0, 0);
 }
 
 int DbfEngine_SetReplication(DbfEngine* self, const char* logPath)

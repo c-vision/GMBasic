@@ -1321,7 +1321,8 @@ public sealed partial class IlProgramCompiler
                  _il.Emit(OpCodes.Ldc_I4, (int)daf.Format);
                  _il.Emit(OpCodes.Ldc_I4, daf.Delimiter);
                  _il.Emit(daf.Quoted ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
-                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
+                 EmitDbfRangeArgs(daf.Range);
+                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfAppendFrom), typeof(string), typeof(object), typeof(string), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool), typeof(int), typeof(double)));
                  break;
              }
               case DbfGetRecordStmt dgr:
@@ -1498,7 +1499,8 @@ public sealed partial class IlProgramCompiler
                   _il.Emit(OpCodes.Ldc_I4, (int)dct.Format);
                   _il.Emit(OpCodes.Ldc_I4, dct.Delimiter);
                   _il.Emit(dct.Quoted ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool)));
+                  EmitDbfRangeArgs(dct.Range);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfCopyTo), typeof(string), typeof(object), typeof(string), typeof(string), typeof(string), typeof(int), typeof(int), typeof(bool), typeof(int), typeof(double)));
                   break;
               }
               case DbfJoinWithStmt djw:
@@ -1541,7 +1543,8 @@ public sealed partial class IlProgramCompiler
                   _il.Emit(OpCodes.Ldnull); // alias
                   if (sCond is null) _il.Emit(OpCodes.Ldnull); else _il.Emit(OpCodes.Ldstr, sCond);
                   if (sWhile is null) _il.Emit(OpCodes.Ldnull); else _il.Emit(OpCodes.Ldstr, sWhile);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSortTo), typeof(string), typeof(string[]), typeof(bool[]), typeof(string), typeof(string), typeof(string)));
+                  EmitDbfRangeArgs(dsrt.Range);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfSortTo), typeof(string), typeof(string[]), typeof(bool[]), typeof(string), typeof(string), typeof(string), typeof(int), typeof(double)));
                   break;
               }
               case DbfUpdateStmt dud:
@@ -1591,7 +1594,8 @@ public sealed partial class IlProgramCompiler
                   if (tFor is not null) _il.Emit(OpCodes.Ldstr, tFor); else _il.Emit(OpCodes.Ldnull);
                   if (tWhile is not null) _il.Emit(OpCodes.Ldstr, tWhile); else _il.Emit(OpCodes.Ldnull);
                   _il.Emit(OpCodes.Ldnull);
-                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfTotalOn), typeof(string), typeof(string), typeof(string[]), typeof(object), typeof(string), typeof(string)));
+                  EmitDbfRangeArgs(dtot.Range);
+                  _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.DbfTotalOn), typeof(string), typeof(string), typeof(string[]), typeof(object), typeof(string), typeof(string), typeof(int), typeof(double)));
                   break;
               }
               case DbfValidateStmt dval:

@@ -470,7 +470,8 @@ public sealed partial class Compiler
         EmitConstant((double)(int)stmt.Format);
         EmitConstant((double)stmt.Delimiter);
         EmitConstant(stmt.Quoted);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)8); // file, hasScope, cond, kind, fields, format, delim, quoted
+        EmitDbfRangeArgs(stmt.Range);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_APPEND_FROM); EmitByte((byte)10); // + rangeKind, rangeCount
     }
 
     /// <summary>
@@ -753,7 +754,8 @@ public sealed partial class Compiler
         EmitConstant((double)(int)stmt.Format);
         EmitConstant((double)stmt.Delimiter);
         EmitConstant(stmt.Quoted);
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)8); // dest, hasScope, cond, kind, fields, format, delim, quoted
+        EmitDbfRangeArgs(stmt.Range);
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_COPY_TO); EmitByte((byte)10); // + rangeKind, rangeCount
     }
 
     /// <summary>
@@ -818,13 +820,11 @@ public sealed partial class Compiler
         if (sCond is not null) EmitConstant(ExprPlain.From(sCond));
         else EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessun scope
         EmitConstant((double)sKind);
+        EmitDbfRangeArgs(stmt.Range);
 
-        // ArgCount: fileName, num_fields, [field, desc]..., has_scope, scope_cond_ref, scope_kind
-        // = 1 + 1 + 2*fields + 1 + 1 + 1 = 5 + 2*fields. Prima era 3 + 2*fields: la VM popava
-        // UN ARGOMENTO IN MENO, lasciava `fileName` sullo stack e leggeva i pop SHIFTATI
-        // (count = desc dell'ultimo campo, dest = primo campo) → SORT su un file/dest
-        // sbagliato e stack imbalance per le istruzioni successive.
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SORT); EmitByte((byte)((5 + stmt.SortFields.Length * 2))); 
+        // ArgCount: fileName, num_fields, [field, desc]..., has_scope, scope_cond_ref,
+        // scope_kind, range_kind, range_count = 7 + 2*fields.
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_SORT); EmitByte((byte)((7 + stmt.SortFields.Length * 2))); 
     }
 
     /// <summary>
@@ -887,9 +887,10 @@ public sealed partial class Compiler
         if (tCond is not null) EmitConstant(ExprPlain.From(tCond));
         else EmitByte((byte)OpCode.OP_PUSH_NIL); // NIL se nessuno scope
         EmitConstant((double)tKind);
+        EmitDbfRangeArgs(stmt.Range);
 
-        // ArgCount: keyField_str(1), fileName(1), sumFields_csv(1), has_scope(1), scope_cond_ref(1), scope_kind(1)
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_TOTAL_ON); EmitByte((byte)6);
+        // ArgCount: key(1), file(1), sums(1), has_scope(1), cond(1), kind(1), range_kind(1), range_count(1)
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_TOTAL_ON); EmitByte((byte)8);
     }
 
     /// <summary>Stringa PIANA da un'espressione (letterale stringa senza virgolette).</summary>
@@ -973,6 +974,24 @@ public sealed partial class Compiler
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.DBF_VALIDATE); EmitByte((byte)1);
     }
     
+        /// <summary>Tipo di SCOPE di comando su file (0=ALL 1=NEXT 2=REST 3=RECORD).</summary>
+    private static int DbfRangeKind(DbfScopeClause? range) => range switch
+    {
+        DbfNextClause => 1,
+        DbfRestClause => 2,
+        DbfRecordClause => 3,
+        _ => 0
+    };
+
+    /// <summary>Emette (tipo, conteggio) dello scope di comando; conteggio 0 se assente.</summary>
+    private void EmitDbfRangeArgs(DbfScopeClause? range)
+    {
+        EmitConstant((double)DbfRangeKind(range));
+        if (range is DbfNextClause n) VisitExpression(n.Count);
+        else if (range is DbfRecordClause r) VisitExpression(r.RecordNumber);
+        else EmitConstant(0.0);
+    }
+
         /// <summary>
     /// Compila una clausola di scope (FOR/WHILE/NEXT/ALL) per i comandi DBF.
     /// Restituisce il numero di argomenti pushati sulla stack.

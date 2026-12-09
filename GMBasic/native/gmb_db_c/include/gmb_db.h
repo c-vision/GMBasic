@@ -291,6 +291,11 @@ GMB_DB_API int      gmb_db_dbf_append_from_fields(int64_t h, const char* sourceF
 GMB_DB_API int      gmb_db_dbf_append_from_fields_while(int64_t h, const char* sourceFilePath,
                                                         const char* condition, const char* fieldsCsv,
                                                         const char* whileCondition);
+/* SCOPE Clipper (0=ALL 1=NEXT 2=REST 3=RECORD) su COPY/SORT/TOTAL/APPEND FROM. */
+GMB_DB_API int      gmb_db_dbf_append_from_ranged(int64_t h, const char* sourceFilePath,
+                                                  const char* condition, const char* fieldsCsv,
+                                                  const char* whileCondition,
+                                                  int scopeKind, int scopeCount);
 /* APPEND FROM <file> SDF | DELIMITED [WITH ...]: file di TESTO (una riga per record). */
 GMB_DB_API int      gmb_db_dbf_append_from_sdf(int64_t h, const char* sourceFilePath);
 GMB_DB_API int      gmb_db_dbf_append_from_delimited(int64_t h, const char* sourceFilePath,
@@ -306,16 +311,27 @@ GMB_DB_API int      gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, c
 GMB_DB_API int      gmb_db_dbf_copy_to_scope(int64_t h, const char* destPath, const char* fieldsCsv,
                                              int format, int delim, int quoted,
                                              const char* forText, const char* whileText);
+GMB_DB_API int      gmb_db_dbf_copy_to_ranged(int64_t h, const char* destPath, const char* fieldsCsv,
+                                              int format, int delim, int quoted,
+                                              const char* forText, const char* whileText,
+                                              int scopeKind, int scopeCount);
 GMB_DB_API int      gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, int descending);
 GMB_DB_API int      gmb_db_dbf_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* descCsv);
 GMB_DB_API int      gmb_db_dbf_sort_to_multi_scope(int64_t h, const char* destPath, const char* fieldsCsv,
                                                    const char* descCsv, const char* forText, const char* whileText);
+GMB_DB_API int      gmb_db_dbf_sort_to_multi_ranged(int64_t h, const char* destPath, const char* fieldsCsv,
+                                                    const char* descCsv, const char* forText, const char* whileText,
+                                                    int scopeKind, int scopeCount);
 GMB_DB_API int      gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath);
 GMB_DB_API int      gmb_db_dbf_total_on(int64_t h, const char* destPath, const char* keyField, const char* sumFieldsCsv);
 GMB_DB_API int      gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField, const char* sumFieldsCsv, const char* condition);
 GMB_DB_API int      gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyField,
                                               const char* sumFieldsCsv, const char* condition,
                                               const char* whileCondition);
+GMB_DB_API int      gmb_db_dbf_total_on_ranged(int64_t h, const char* destPath, const char* keyField,
+                                               const char* sumFieldsCsv, const char* condition,
+                                               const char* whileCondition,
+                                               int scopeKind, int scopeCount);
 GMB_DB_API int      gmb_db_dbf_zap(int64_t h);
 GMB_DB_API int      gmb_db_dbf_set_filter(int64_t h, const char* expression);
 /* LOCATE FOR <cond> / CONTINUE (Clipper): scansione fisica dall'inizio (LOCATE) o dal

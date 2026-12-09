@@ -1510,6 +1510,6 @@ public sealed partial class Parser
         var keyExpr = parser.ParseExpression();
         parser.Consume(TokenKind.To, "Expected 'TO' after key expression.");
         var fileName = parser.ParseExpression();
-        return new DbfTotalOnStmt(keyExpr, fileName, null, null, parser.Previous());
+        return new DbfTotalOnStmt(keyExpr, fileName, null, null, null, parser.Previous());
     }
 }

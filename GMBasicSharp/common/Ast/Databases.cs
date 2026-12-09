@@ -1365,6 +1365,7 @@ public sealed record DbfSortStmt(
     Expr FileName,
     ImmutableArray<DbfSortField> SortFields,
     DbfScopeClause? Scope,
+    DbfScopeClause? Range,
     Token Token)
     : Stmt(Token.Position)
 {
@@ -1380,7 +1381,8 @@ public sealed record DbfSortStmt(
     public override AstNode DeepClone()
     {
         var clonedSortFields = SortFields.Select(f => f.DeepClone()).ToImmutableArray();
-        return new DbfSortStmt((Expr)FileName.DeepClone(), clonedSortFields, (DbfForClause?)Scope?.DeepClone(),
+        return new DbfSortStmt((Expr)FileName.DeepClone(), clonedSortFields,
+            (DbfScopeClause?)Scope?.DeepClone(), (DbfScopeClause?)Range?.DeepClone(),
             (Token)Token.DeepClone());
     }
 }
@@ -1445,6 +1447,7 @@ public sealed record DbfTotalOnStmt(
     Expr FileName,
     DbfFieldsClause? Fields,
     DbfScopeClause? Scope,
+    DbfScopeClause? Range,
     Token Token)
     : Stmt(Token.Position)
 {
@@ -1461,7 +1464,8 @@ public sealed record DbfTotalOnStmt(
     {
         var clonedFields = Fields?.DeepClone();
         return new DbfTotalOnStmt((Expr)KeyExpression.DeepClone(), (Expr)FileName.DeepClone(), clonedFields,
-            (DbfForClause?)Scope?.DeepClone(), (Token)Token.DeepClone());
+            (DbfScopeClause?)Scope?.DeepClone(), (DbfScopeClause?)Range?.DeepClone(),
+            (Token)Token.DeepClone());
     }
 }
 
@@ -1727,7 +1731,8 @@ public sealed record DbfSetFilterStmt(Expr? Condition, Token Token) : Stmt(Token
 /// Rappresenta l'istruzione `COPY TO file [FOR condizione]`.
 /// </summary>
 [JsonDerivedType(typeof(DbfCopyToStmt), nameof(DbfCopyToStmt))]
-public sealed record DbfCopyToStmt(Expr FileName, DbfScopeClause? Scope, DbfFieldsClause? Fields,
+public sealed record DbfCopyToStmt(Expr FileName, DbfScopeClause? Scope, DbfScopeClause? Range,
+                                   DbfFieldsClause? Fields,
                                    DbfAppendFormat Format, int Delimiter, bool Quoted,
                                    Token Token) : Stmt(Token.Position)
 {
@@ -1742,7 +1747,8 @@ public sealed record DbfCopyToStmt(Expr FileName, DbfScopeClause? Scope, DbfFiel
     /// <returns>Una nuova istanza di DbfCopyToStmt con copie di tutti i suoi figli.</returns>
     public override AstNode DeepClone()
     {
-        return new DbfCopyToStmt((Expr)FileName.DeepClone(), (DbfForClause?)Scope?.DeepClone(),
+        return new DbfCopyToStmt((Expr)FileName.DeepClone(), (DbfScopeClause?)Scope?.DeepClone(),
+            (DbfScopeClause?)Range?.DeepClone(),
             (DbfFieldsClause?)Fields?.DeepClone(), Format, Delimiter, Quoted, (Token)Token.DeepClone());
     }
 }
@@ -1796,7 +1802,8 @@ public enum DbfAppendFormat { Dbf = 0, Sdf = 1, Delimited = 2 }
 /// Rappresenta l'istruzione `APPEND FROM file [FOR condizione]`.
 /// </summary>
 [JsonDerivedType(typeof(DbfAppendFromStmt), nameof(DbfAppendFromStmt))]
-public sealed record DbfAppendFromStmt(Expr FileName, DbfScopeClause? Scope, DbfFieldsClause? Fields,
+public sealed record DbfAppendFromStmt(Expr FileName, DbfScopeClause? Scope, DbfScopeClause? Range,
+                                       DbfFieldsClause? Fields,
                                        DbfAppendFormat Format, int Delimiter, bool Quoted,
                                        Token Token) : Stmt(Token.Position)
 {
@@ -1811,7 +1818,8 @@ public sealed record DbfAppendFromStmt(Expr FileName, DbfScopeClause? Scope, Dbf
     /// <returns>Una nuova istanza di DbfAppendFromStmt con copie di tutti i suoi figli.</returns>
     public override AstNode DeepClone()
     {
-        return new DbfAppendFromStmt((Expr)FileName.DeepClone(), (DbfForClause?)Scope?.DeepClone(),
+        return new DbfAppendFromStmt((Expr)FileName.DeepClone(), (DbfScopeClause?)Scope?.DeepClone(),
+            (DbfScopeClause?)Range?.DeepClone(),
             (DbfFieldsClause?)Fields?.DeepClone(), Format, Delimiter, Quoted, (Token)Token.DeepClone());
     }
 }

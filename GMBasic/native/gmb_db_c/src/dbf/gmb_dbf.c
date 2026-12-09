@@ -1834,18 +1834,26 @@ int gmb_db_dbf_append_blank(int64_t h)
     return GMB_DB_OK;
 }
 
-int gmb_db_dbf_append_from_fields_while(int64_t h, const char* sourceFilePath, const char* condition,
-                                        const char* fieldsCsv, const char* whileCondition)
+int gmb_db_dbf_append_from_ranged(int64_t h, const char* sourceFilePath, const char* condition,
+                                  const char* fieldsCsv, const char* whileCondition,
+                                  int scopeKind, int scopeCount)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !sourceFilePath) return GMB_DB_ERR;
     gmb_dbf_resolve_path(sourceFilePath, res, (int)sizeof(res));
-    if (DbfEngine_AppendFromCond(hh->u.dbf.engine, res, condition, fieldsCsv, whileCondition) != GMB_DB_OK)
+    if (DbfEngine_AppendFromCond(hh->u.dbf.engine, res, condition, fieldsCsv, whileCondition,
+                                 scopeKind, scopeCount) != GMB_DB_OK)
         return GMB_DB_ERR;
     dbf_cache_meta(hh);
     gmb_dbf_sync(hh);
     return GMB_DB_OK;
+}
+
+int gmb_db_dbf_append_from_fields_while(int64_t h, const char* sourceFilePath, const char* condition,
+                                        const char* fieldsCsv, const char* whileCondition)
+{
+    return gmb_db_dbf_append_from_ranged(h, sourceFilePath, condition, fieldsCsv, whileCondition, 0, 0);
 }
 
 int gmb_db_dbf_append_from_fields(int64_t h, const char* sourceFilePath, const char* condition,
@@ -1898,9 +1906,10 @@ int gmb_db_dbf_append_from(int64_t h, const char* sourceFilePath)
     return GMB_DB_OK;
 }
 
-int gmb_db_dbf_copy_to_scope(int64_t h, const char* destPath, const char* fieldsCsv,
-                             int format, int delim, int quoted,
-                             const char* forText, const char* whileText)
+int gmb_db_dbf_copy_to_ranged(int64_t h, const char* destPath, const char* fieldsCsv,
+                              int format, int delim, int quoted,
+                              const char* forText, const char* whileText,
+                              int scopeKind, int scopeCount)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
@@ -1908,8 +1917,18 @@ int gmb_db_dbf_copy_to_scope(int64_t h, const char* destPath, const char* fields
     gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
     if (format == 1 || format == 2)
         return DbfEngine_CopyToTextCond(hh->u.dbf.engine, res, fieldsCsv, format == 2,
-                                        (char)(delim ? delim : ','), quoted, forText, whileText);
-    return DbfEngine_CopyToFieldsCond(hh->u.dbf.engine, res, fieldsCsv, forText, whileText);
+                                        (char)(delim ? delim : ','), quoted, forText, whileText,
+                                        scopeKind, scopeCount);
+    return DbfEngine_CopyToFieldsCond(hh->u.dbf.engine, res, fieldsCsv, forText, whileText,
+                                      scopeKind, scopeCount);
+}
+
+int gmb_db_dbf_copy_to_scope(int64_t h, const char* destPath, const char* fieldsCsv,
+                             int format, int delim, int quoted,
+                             const char* forText, const char* whileText)
+{
+    return gmb_db_dbf_copy_to_ranged(h, destPath, fieldsCsv, format, delim, quoted,
+                                     forText, whileText, 0, 0);
 }
 
 int gmb_db_dbf_copy_to_fields(int64_t h, const char* destPath, const char* fieldsCsv)
@@ -1941,14 +1960,22 @@ int gmb_db_dbf_sort_to(int64_t h, const char* destPath, const char* fieldName, i
  * Parità IL (`DbfSortStmt`→fields[]+descending[]): prima l'API accettava UN solo campo
  * e i backend C passavano solo il primo → ordine diverso da IL su SORT a più chiavi
  * (ClipperDbfLateBinding §6: "poi Saldo Decrescente"). */
-int gmb_db_dbf_sort_to_multi_scope(int64_t h, const char* destPath, const char* fieldsCsv,
-                                   const char* descCsv, const char* forText, const char* whileText)
+int gmb_db_dbf_sort_to_multi_ranged(int64_t h, const char* destPath, const char* fieldsCsv,
+                                    const char* descCsv, const char* forText, const char* whileText,
+                                    int scopeKind, int scopeCount)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char res[1024];
     if (!hh || !hh->u.dbf.engine || !destPath || !fieldsCsv) return GMB_DB_ERR;
     gmb_dbf_resolve_path(destPath, res, (int)sizeof(res));
-    return DbfEngine_SortToMultiCond(hh->u.dbf.engine, res, fieldsCsv, descCsv, forText, whileText);
+    return DbfEngine_SortToMultiCond(hh->u.dbf.engine, res, fieldsCsv, descCsv, forText, whileText,
+                                     scopeKind, scopeCount);
+}
+
+int gmb_db_dbf_sort_to_multi_scope(int64_t h, const char* destPath, const char* fieldsCsv,
+                                   const char* descCsv, const char* forText, const char* whileText)
+{
+    return gmb_db_dbf_sort_to_multi_ranged(h, destPath, fieldsCsv, descCsv, forText, whileText, 0, 0);
 }
 
 int gmb_db_dbf_sort_to_multi(int64_t h, const char* destPath, const char* fieldsCsv, const char* descCsv)
@@ -1965,8 +1992,9 @@ int gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath)
     return DbfEngine_CloneStructure(hh->u.dbf.engine, res);
 }
 
-int gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyField,
-                              const char* sumFieldsCsv, const char* condition, const char* whileCondition)
+int gmb_db_dbf_total_on_ranged(int64_t h, const char* destPath, const char* keyField,
+                               const char* sumFieldsCsv, const char* condition, const char* whileCondition,
+                               int scopeKind, int scopeCount)
 {
     gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
     char parts[GMB_DB_MAX_FIELDS][256];
@@ -1979,7 +2007,13 @@ int gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyFi
     n = sumFieldsCsv ? gmb_db_split_csv(sumFieldsCsv, parts, GMB_DB_MAX_FIELDS) : 0;
     for (i = 0; i < n; i++) sumFields[i] = parts[i];
     return DbfEngine_TotalOnCond(hh->u.dbf.engine, destPath, keyField, sumFields, n, condition,
-                                 whileCondition);
+                                 whileCondition, scopeKind, scopeCount);
+}
+
+int gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyField,
+                              const char* sumFieldsCsv, const char* condition, const char* whileCondition)
+{
+    return gmb_db_dbf_total_on_ranged(h, destPath, keyField, sumFieldsCsv, condition, whileCondition, 0, 0);
 }
 
 int gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField,

@@ -324,37 +324,41 @@ public sealed class NativeDbfEngine : IDisposable
      * per record (niente più filtro temporaneo, che non può esprimere WHILE). */
     public void CopyTo(string destPath, string? condition, string? fields = null,
                        int format = 0, int delimiter = 0, bool quoted = false,
-                       string? whileCondition = null)
+                       string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
     {
         EnsureOpen();
-        Check(NativeDbf.CopyToScope(_h, destPath, fields, format, delimiter, quoted, condition, whileCondition),
+        Check(NativeDbf.CopyToRanged(_h, destPath, fields, format, delimiter, quoted,
+                                     condition, whileCondition, rangeKind, rangeCount),
               "COPY TO");
     }
 
     public void CopyStructure(string destPath) { EnsureOpen(); Check(NativeDbf.CopyStructure(_h, destPath), "COPY STRUCTURE"); }
 
     public void SortToMulti(string destPath, string fieldsCsv, string descCsv, string? condition = null,
-                            string? whileCondition = null)
+                            string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
     {
         EnsureOpen();
-        Check(NativeDbf.SortToMultiScope(_h, destPath, fieldsCsv, descCsv, condition, whileCondition), "SORT TO");
+        Check(NativeDbf.SortToMultiRanged(_h, destPath, fieldsCsv, descCsv, condition, whileCondition,
+                                          rangeKind, rangeCount), "SORT TO");
     }
 
     public void TotalOn(string destPath, string keyField, string sumFieldsCsv, string? condition,
-                        string? whileCondition = null)
+                        string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
     {
         EnsureOpen();
-        Check(NativeDbf.TotalOnScope(_h, destPath, keyField, sumFieldsCsv, condition, whileCondition), "TOTAL ON");
+        Check(NativeDbf.TotalOnRanged(_h, destPath, keyField, sumFieldsCsv, condition, whileCondition,
+                                      rangeKind, rangeCount), "TOTAL ON");
     }
 
     public void AppendFrom(string sourcePath, string? condition, string? fields = null,
                            int format = 0, int delimiter = 0, bool quoted = false,
-                           string? whileCondition = null)
+                           string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
     {
         EnsureOpen();
         if (format == 1) { Check(NativeDbf.AppendFromSdf(_h, sourcePath), "APPEND FROM SDF"); return; }
         if (format == 2) { Check(NativeDbf.AppendFromDelimited(_h, sourcePath, delimiter, quoted), "APPEND FROM DELIMITED"); return; }
-        Check(NativeDbf.AppendFromCond(_h, sourcePath, condition, fields, whileCondition), "APPEND FROM");
+        Check(NativeDbf.AppendFromRanged(_h, sourcePath, condition, fields, whileCondition,
+                                         rangeKind, rangeCount), "APPEND FROM");
     }
 
     public void Export(string path, int fmt) { EnsureOpen(); Check(NativeDbf.Export(_h, path, fmt), "EXPORT"); }

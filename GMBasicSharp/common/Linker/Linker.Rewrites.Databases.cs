@@ -714,8 +714,10 @@ public static partial class Linker
         }).ToImmutableArray();
 
         var rewrittenScope = RewriteDbfScope(stmt.Scope, dbContext, program);
+        var rewrittenRange = RewriteDbfScope(stmt.Range, dbContext, program);
 
-        var rewrittenStmt = new DbfSortStmt(rewrittenFileName, rewrittenSortFields, rewrittenScope, stmt.Token);
+        var rewrittenStmt = new DbfSortStmt(rewrittenFileName, rewrittenSortFields, rewrittenScope,
+                                            rewrittenRange, stmt.Token);
         return (rewrittenStmt, context);
     }
 
@@ -929,9 +931,10 @@ public static partial class Linker
         }
 
         var rewrittenScope = RewriteDbfScope(stmt.Scope, dbContext, program);
+        var rewrittenRange = RewriteDbfScope(stmt.Range, dbContext, program);
 
         var rewrittenStmt = new DbfTotalOnStmt(rewrittenKeyExpression, rewrittenFileName, rewrittenFields,
-            rewrittenScope,
+            rewrittenScope, rewrittenRange,
             stmt.Token);
 
         return (rewrittenStmt, context);

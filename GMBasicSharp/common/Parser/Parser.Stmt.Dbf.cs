@@ -1016,21 +1016,23 @@ public sealed partial class Parser
         DbfFieldsClause? af_fields = null;
         if (parser.Match(TokenKind.Fields))
             af_fields = new DbfFieldsClause(parser.ParseExpressionList(TokenKind.For));
-        /* Clipper: APPEND FROM ammette FOR (filtra la sorgente) e WHILE (si ferma al primo
-         * record che non soddisfa). Prima WHILE non era riconosciuto e restava nel flusso
-         * dei token (errore di parsing). */
+        /* Clipper: APPEND FROM ammette <scope> (ALL/NEXT/REST/RECORD), FOR (filtra la
+         * sorgente) e WHILE (si ferma al primo record che non soddisfa). */
         DbfScopeClause? scope = null;
-        if (parser.Check(TokenKind.For) || parser.Check(TokenKind.While))
+        DbfScopeClause? afRange = null;
+        for (;;)
         {
-            var scopeClause = ParseScopeClause(parser);
-            if (scopeClause is DbfForClause or DbfWhileClause)
+            if (parser.Check(TokenKind.All) || parser.Check(TokenKind.Next)
+                || parser.Check(TokenKind.Rest) || parser.Check(TokenKind.Record))
             {
-                scope = scopeClause;
+                afRange = ParseScopeClause(parser);
             }
-            else if (scopeClause is not null)
+            else if (parser.Check(TokenKind.For) || parser.Check(TokenKind.While))
             {
-                throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are valid for APPEND FROM.");
+                var scopeClause = ParseScopeClause(parser);
+                if (scopeClause is DbfForClause or DbfWhileClause) scope = scopeClause;
             }
+            else break;
         }
 
         /* Sorgente di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK]. Le parole non sono
@@ -1080,7 +1082,7 @@ public sealed partial class Parser
             }
         }
 
-        return new DbfAppendFromStmt(fileName, scope, af_fields, afFormat, afDelim, afQuoted, commandToken);
+        return new DbfAppendFromStmt(fileName, scope, afRange, af_fields, afFormat, afDelim, afQuoted, commandToken);
     }
 
     /// <summary>
@@ -1411,8 +1413,9 @@ public sealed partial class Parser
         Expr fileName;
         DbfFieldsClause? fields = null;
         DbfScopeClause? scope = null;
+        DbfScopeClause? tRange = null;
 
-        // Sintassi unificata (legacy e qualificata fusa): TOTAL ON key TO file [FIELDS ...] [FOR|WHILE cond]
+        // TOTAL ON key TO file [FIELDS ...] [<scope>] [FOR|WHILE cond]
         parser.Consume(TokenKind.On, "Expected 'ON' after TOTAL.");
         keyExpression = parser.ParseExpression();
         parser.Consume(TokenKind.To, "Expected 'TO' after key expression.");
@@ -1426,19 +1429,22 @@ public sealed partial class Parser
             fields = new DbfFieldsClause(fieldExpressions);
         }
 
-        if (!parser.Check(TokenKind.For) && !parser.Check(TokenKind.While))
-            return new DbfTotalOnStmt(keyExpression, fileName, fields, scope, commandToken);
-        var scopeClause = ParseScopeClause(parser);
-        if (scopeClause is DbfForClause or DbfWhileClause)
+        for (;;)
         {
-            scope = scopeClause;
-        }
-        else if (scopeClause is not null)
-        {
-            throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are allowed in TOTAL.");
+            if (parser.Check(TokenKind.All) || parser.Check(TokenKind.Next)
+                || parser.Check(TokenKind.Rest) || parser.Check(TokenKind.Record))
+            {
+                tRange = ParseScopeClause(parser);
+            }
+            else if (parser.Check(TokenKind.For) || parser.Check(TokenKind.While))
+            {
+                var scopeClause = ParseScopeClause(parser);
+                if (scopeClause is DbfForClause or DbfWhileClause) scope = scopeClause;
+            }
+            else break;
         }
 
-        return new DbfTotalOnStmt(keyExpression, fileName, fields, scope, commandToken);
+        return new DbfTotalOnStmt(keyExpression, fileName, fields, scope, tRange, commandToken);
     }
 
     /// <summary>
@@ -1469,6 +1475,7 @@ public sealed partial class Parser
         Expr fileName;
         var sortFields = ImmutableArray.CreateBuilder<DbfSortField>();
         DbfScopeClause? scope = null;
+        DbfScopeClause? sRange = null;
 
         void ParseSortFieldsLegacy()
         {
@@ -1543,12 +1550,22 @@ public sealed partial class Parser
             throw CreateError(parser.Peek(), "Expected 'ON' or 'TO' after SORT.");
         }
 
-        var scopeClause = ParseScopeClause(parser);
-        if (scopeClause is DbfForClause or DbfWhileClause) scope = scopeClause;
-        else if (scopeClause is not null)
-            throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are allowed in SORT.");
+        for (;;)
+        {
+            if (parser.Check(TokenKind.All) || parser.Check(TokenKind.Next)
+                || parser.Check(TokenKind.Rest) || parser.Check(TokenKind.Record))
+            {
+                sRange = ParseScopeClause(parser);
+            }
+            else if (parser.Check(TokenKind.For) || parser.Check(TokenKind.While))
+            {
+                var scopeClause = ParseScopeClause(parser);
+                if (scopeClause is DbfForClause or DbfWhileClause) scope = scopeClause;
+            }
+            else break;
+        }
 
-        return new DbfSortStmt(fileName, sortFields.ToImmutable(), scope, sortToken);
+        return new DbfSortStmt(fileName, sortFields.ToImmutable(), scope, sRange, sortToken);
     }
 
     /// <summary>
@@ -1717,6 +1734,7 @@ public sealed partial class Parser
     {
         Expr fileName;
         DbfScopeClause? scope = null;
+        DbfScopeClause? cRange = null;
         var commandToken = parser.Previous(); // Il token 'COPY'/'TO'
 
         // Sintassi legacy: COPY TO file [FOR cond]
@@ -1726,14 +1744,19 @@ public sealed partial class Parser
         DbfFieldsClause? copyFields = null;
         if (parser.Match(TokenKind.Fields))
             copyFields = new DbfFieldsClause(parser.ParseExpressionList(TokenKind.For));
-        var scopeClause = ParseScopeClause(parser);
-        if (scopeClause is DbfForClause or DbfWhileClause)
+        for (;;)
         {
-            scope = scopeClause;
-        }
-        else if (scopeClause is not null)
-        {
-            throw CreateError(parser.Previous(), "Only FOR or WHILE clauses are valid for the COPY TO command.");
+            if (parser.Check(TokenKind.All) || parser.Check(TokenKind.Next)
+                || parser.Check(TokenKind.Rest) || parser.Check(TokenKind.Record))
+            {
+                cRange = ParseScopeClause(parser);
+            }
+            else if (parser.Check(TokenKind.For) || parser.Check(TokenKind.While))
+            {
+                var scopeClause = ParseScopeClause(parser);
+                if (scopeClause is DbfForClause or DbfWhileClause) scope = scopeClause;
+            }
+            else break;
         }
 
         /* Destinazione di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK] (parole non keyword). */
@@ -1781,7 +1804,7 @@ public sealed partial class Parser
             }
         }
 
-        return new DbfCopyToStmt(fileName, scope, copyFields, ctFormat, ctDelim, ctQuoted, commandToken);
+        return new DbfCopyToStmt(fileName, scope, cRange, copyFields, ctFormat, ctDelim, ctQuoted, commandToken);
     }
 
     /// <summary>

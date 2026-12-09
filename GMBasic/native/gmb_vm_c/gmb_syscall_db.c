@@ -1732,9 +1732,16 @@ int i;
                 if (a2 > 0) dd += a2;
             }
         }
-        { char _sc[1024]; _sc[0] = 0; int skind = 0;
-          /* Arity 5+2f: [dest,count,(campo,desc)...,hasScope,cond,kind]; legacy 4+2f. */
-          if (n >= 5 + 2 * fcnt) {
+        { char _sc[1024]; _sc[0] = 0; int skind = 0, rkind = 0, rcount = 0;
+          /* Arity 7+2f: [dest,count,(campo,desc)...,hasScope,cond,kind,rangeKind,rangeCount];
+           * legacy 5+2f (solo kind) e 4+2f (senza scope). */
+          if (n >= 7 + 2 * fcnt) {
+              rcount = raw[n - 1].type == 1 ? (int)raw[n - 1].num : 0;
+              rkind = raw[n - 2].type == 1 ? (int)raw[n - 2].num : 0;
+              skind = raw[n - 3].type == 1 ? (int)raw[n - 3].num : 0;
+              if (raw[n - 4].type == 2 && raw[n - 4].ref)
+                  vm_entry_str(raw[n - 4], _sc, (int)sizeof(_sc));
+          } else if (n >= 5 + 2 * fcnt) {
               skind = raw[n - 1].type == 1 ? (int)raw[n - 1].num : 0;
               if (raw[n - 2].type == 2 && raw[n - 2].ref)
                   vm_entry_str(raw[n - 2], _sc, (int)sizeof(_sc));
@@ -1743,7 +1750,12 @@ int i;
               skind = _sc[0] ? 1 : 0;
           }
           for (i = 0; i < n; i++) gmb_obj_release(raw[i].ref);
-          if (n >= 5 + 2 * fcnt) {
+          if (n >= 7 + 2 * fcnt) {
+            rc = gmb_db_dbf_sort_to_multi_ranged(gmb_db_current_dbf(), sdest, fieldsCsv, descCsv,
+                                                 skind == 1 && _sc[0] ? _sc : NULL,
+                                                 skind == 2 && _sc[0] ? _sc : NULL,
+                                                 rkind, rcount);
+          } else if (n >= 5 + 2 * fcnt) {
             rc = gmb_db_dbf_sort_to_multi_scope(gmb_db_current_dbf(), sdest, fieldsCsv, descCsv,
                                                 skind == 1 && _sc[0] ? _sc : NULL,
                                                 skind == 2 && _sc[0] ? _sc : NULL);
@@ -1768,7 +1780,17 @@ char csv[16384];
 gmb_stack_entry_t e;
 int rc;
 {
-        /* Arity 6: il TIPO scope (1=FOR, 2=WHILE) è in cima, sopra la condizione. */
+        /* Arity 8: in cima (rangeCount, rangeKind) dello SCOPE Clipper, poi il tipo
+         * FOR/WHILE (1/2) e la condizione. */
+        int scopeRangeKind = 0, scopeRangeCount = 0;
+        if (argc >= 8) {
+            gmb_stack_entry_t rc2 = gmb_task_pop(task);
+            scopeRangeCount = rc2.type == 1 ? (int)rc2.num : 0;
+            gmb_obj_release(rc2.ref);
+            gmb_stack_entry_t rk2 = gmb_task_pop(task);
+            scopeRangeKind = rk2.type == 1 ? (int)rk2.num : 0;
+            gmb_obj_release(rk2.ref);
+        }
         int scopeKind = 0;
         if (argc >= 6) {
             gmb_stack_entry_t sk = gmb_task_pop(task);
@@ -1793,7 +1815,12 @@ int rc;
         char kfld[256];
         vm_entry_str(kf, kfld, (int)sizeof(kfld));
         gmb_obj_release(kf.ref);
-        if (argc >= 6)
+        if (argc >= 8)
+            rc = gmb_db_dbf_total_on_ranged(gmb_db_current_dbf(), dpath, kfld, sumCsv,
+                                            scopeKind == 1 && scopeCond[0] ? scopeCond : NULL,
+                                            scopeKind == 2 && scopeCond[0] ? scopeCond : NULL,
+                                            scopeRangeKind, scopeRangeCount);
+        else if (argc >= 6)
             rc = gmb_db_dbf_total_on_scope(gmb_db_current_dbf(), dpath, kfld, sumCsv,
                                            scopeKind == 1 && scopeCond[0] ? scopeCond : NULL,
                                            scopeKind == 2 && scopeCond[0] ? scopeCond : NULL);
@@ -2223,8 +2250,16 @@ static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code,
     char destb[1024] = "", condb[1024] = "", fieldsb[1024] = "";
     int rc;
     int64_t dh;
-    int ctFormat = 0, ctDelim = 0, ctQuoted = 0, ctKind = 0;
+    int ctFormat = 0, ctDelim = 0, ctQuoted = 0, ctKind = 0, ctRangeKind = 0, ctRangeCount = 0;
     (void)vm; (void)code;
+    if (argc >= 10) {
+        gmb_stack_entry_t rc2 = gmb_task_pop(task);   /* rangeCount */
+        ctRangeCount = rc2.type == 1 ? (int)rc2.num : 0;
+        gmb_obj_release(rc2.ref);
+        gmb_stack_entry_t rk2 = gmb_task_pop(task);   /* rangeKind: 0=ALL 1=NEXT 2=REST 3=RECORD */
+        ctRangeKind = rk2.type == 1 ? (int)rk2.num : 0;
+        gmb_obj_release(rk2.ref);
+    }
     if (argc >= 7) {
         gmb_stack_entry_t q3 = gmb_task_pop(task);   /* quoted */
         ctQuoted = q3.type == 1 ? (int)q3.num : 0;
@@ -2254,8 +2289,13 @@ static int gmb_sys_GMB_SYS_DBF_COPY_TO(gmb_vm_t* vm, gmb_task_t* task, int code,
     }
     { gmb_stack_entry_t a3 = gmb_task_pop(task); vm_entry_str(a3, destb, (int)sizeof(destb)); gmb_obj_release(a3.ref); }
     dh = gmb_db_current_dbf();
-    if (argc >= 8) {
-        /* FOR salta / WHILE termina: il motore valuta i due testi per record. */
+    if (argc >= 10) {
+        /* FOR salta / WHILE termina; SCOPE (ALL/NEXT/REST/RECORD) come tipo+conteggio. */
+        rc = gmb_db_dbf_copy_to_ranged(dh, destb, fieldsb[0] ? fieldsb : NULL, ctFormat, ctDelim, ctQuoted,
+                                       ctKind == 1 ? (condb[0] ? condb : NULL) : NULL,
+                                       ctKind == 2 ? (condb[0] ? condb : NULL) : NULL,
+                                       ctRangeKind, ctRangeCount);
+    } else if (argc >= 8) {
         rc = gmb_db_dbf_copy_to_scope(dh, destb, fieldsb[0] ? fieldsb : NULL, ctFormat, ctDelim, ctQuoted,
                                       ctKind == 1 ? (condb[0] ? condb : NULL) : NULL,
                                       ctKind == 2 ? (condb[0] ? condb : NULL) : NULL);
@@ -2280,7 +2320,15 @@ int rc;
         char sfb[1024] = "";
         char afCond[1024]; afCond[0] = 0;
         char afFields[1024]; afFields[0] = 0;
-        int afFormat = 0, afDelim = 0, afQuoted = 0, afKind = 0;
+        int afFormat = 0, afDelim = 0, afQuoted = 0, afKind = 0, afRangeKind = 0, afRangeCount = 0;
+        if (argc >= 10) {
+            gmb_stack_entry_t rc2 = gmb_task_pop(task);   /* rangeCount */
+            afRangeCount = rc2.type == 1 ? (int)rc2.num : 0;
+            gmb_obj_release(rc2.ref);
+            gmb_stack_entry_t rk2 = gmb_task_pop(task);   /* rangeKind */
+            afRangeKind = rk2.type == 1 ? (int)rk2.num : 0;
+            gmb_obj_release(rk2.ref);
+        }
         if (argc >= 7) {
             gmb_stack_entry_t q3 = gmb_task_pop(task);   /* quoted */
             afQuoted = q3.type == 1 ? (int)q3.num : 0;
@@ -2317,6 +2365,12 @@ int rc;
             rc = gmb_db_dbf_append_from_sdf(gmb_db_current_dbf(), sfb);
         else if (afFormat == 2)
             rc = gmb_db_dbf_append_from_delimited(gmb_db_current_dbf(), sfb, afDelim, afQuoted);
+        else if (argc >= 10)
+            rc = gmb_db_dbf_append_from_ranged(gmb_db_current_dbf(), sfb,
+                                               afKind == 1 && afCond[0] ? afCond : NULL,
+                                               afFields[0] ? afFields : NULL,
+                                               afKind == 2 && afCond[0] ? afCond : NULL,
+                                               afRangeKind, afRangeCount);
         else if (argc >= 8)
             rc = gmb_db_dbf_append_from_fields_while(gmb_db_current_dbf(), sfb,
                                                      afKind == 1 && afCond[0] ? afCond : NULL,

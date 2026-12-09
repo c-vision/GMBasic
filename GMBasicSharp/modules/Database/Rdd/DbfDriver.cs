@@ -60,12 +60,12 @@ public class DbfDriver : BaseDriver
     };
 
     public void SortTo(string destination, string[] fields, bool[] descending, string? condition = null,
-                       string? whileCondition = null)
+                       string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
     {
         if (_engine == null) return;
         var fieldsCsv = string.Join(",", fields.Select(f => f.Trim()));
         var descCsv = string.Join(",", fields.Select((_, i) => i < descending.Length && descending[i] ? "1" : "0"));
-        _engine.SortToMulti(destination, fieldsCsv, descCsv, condition, whileCondition);
+        _engine.SortToMulti(destination, fieldsCsv, descCsv, condition, whileCondition, rangeKind, rangeCount);
     }
 
     /// <summary>`DBF LOCATE FOR <cond>`: scansione fisica, FOUND()/EOF() aggiornati.</summary>
@@ -89,19 +89,21 @@ public class DbfDriver : BaseDriver
 
     public void CopyTo(string destination, string? condition = null, string? fields = null,
                        int format = 0, int delimiter = 0, bool quoted = false,
-                       string? whileCondition = null)
+                       string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
     {
         if (_engine == null) return;
-        _engine.CopyTo(destination, condition, fields, format, delimiter, quoted, whileCondition);
+        _engine.CopyTo(destination, condition, fields, format, delimiter, quoted, whileCondition,
+                       rangeKind, rangeCount);
         WriteSidecar(destination);
     }
 
     public void AppendFrom(string sourcePath, string? condition = null, string? fields = null,
                            int format = 0, int delimiter = 0, bool quoted = false,
-                           string? whileCondition = null)
+                           string? whileCondition = null, int rangeKind = 0, int rangeCount = 0)
     {
         if (_engine == null) return;
-        _engine.AppendFrom(sourcePath, condition, fields, format, delimiter, quoted, whileCondition);
+        _engine.AppendFrom(sourcePath, condition, fields, format, delimiter, quoted, whileCondition,
+                           rangeKind, rangeCount);
         SyncCursorState();   // aggiorna _recCount (LASTREC) dopo l'append
     }
 

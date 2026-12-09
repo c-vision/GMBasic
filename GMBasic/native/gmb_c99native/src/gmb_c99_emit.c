@@ -1694,6 +1694,8 @@ static int stmt_redim_name(gmb_stmt_t* s, const char* name) {
 static gmb_expr_t* dbf_scope_arg(gmb_expr_t** a, int na);
 /* 1 = FOR, 2 = WHILE, 0 = nessuno scope (prima keyword vince). */
 static int dbf_scope_kind(gmb_expr_t** a, int na);
+static int dbf_range_kind(gmb_expr_t** a, int na, gmb_expr_t** count);
+static void dbf_emit_range_args(ctx_t* c, int kind, gmb_expr_t* count);
 static int dbf_cond_text(ctx_t* c, gmb_expr_t* e, char* out, int cap);
 static int dbf_cond_text_q(ctx_t* c, gmb_expr_t* e, char* out, int cap, int keep_qual);
 static int dbf_cond_text_keepq(ctx_t* c, gmb_expr_t* e, char* out, int cap);
@@ -33307,6 +33309,8 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         }
         if (af) {
             char _ct[1024], _ce[2048];
+            gmb_expr_t* afrc = NULL;
+            int afrk = dbf_range_kind(a, na, &afrc);
             /* Sorgente di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK] (una riga per record). */
             int af_fmt = 0, af_delim = ',', af_quoted = 0;
             for (i = 0; i < na; i++) {
@@ -33377,12 +33381,20 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                     if (afsc && dbf_cond_text(c, afsc, _ct, (int)sizeof _ct)) {
                         int afk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                         dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields_while(gmb_db_current_dbf(), ");
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_ranged(gmb_db_current_dbf(), ");
                         emit_str_operand(c, af);
                         if (afk == 2)
-                            sb_printf(&c->out, ".data, NULL, \"%s\", \"%s\");\n", fesc, _ce);
+                            sb_printf(&c->out, ".data, NULL, \"%s\", \"%s\"", fesc, _ce);
                         else
-                            sb_printf(&c->out, ".data, \"%s\", \"%s\", NULL);\n", _ce, fesc);
+                            sb_printf(&c->out, ".data, \"%s\", \"%s\", NULL", _ce, fesc);
+                        dbf_emit_range_args(c, afrk, afrc);
+                        sb_put(&c->out, ");\n");
+                    } else if (afrk) {
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_ranged(gmb_db_current_dbf(), ");
+                        emit_str_operand(c, af);
+                        sb_printf(&c->out, ".data, NULL, \"%s\", NULL", fesc);
+                        dbf_emit_range_args(c, afrk, afrc);
+                        sb_put(&c->out, ");\n");
                     } else {
                         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields(gmb_db_current_dbf(), ");
                         emit_str_operand(c, af);
@@ -33394,12 +33406,20 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             if (afsc && dbf_cond_text(c, afsc, _ct, (int)sizeof _ct)) {
                 int afk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                 dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_fields_while(gmb_db_current_dbf(), ");
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_ranged(gmb_db_current_dbf(), ");
                 emit_str_operand(c, af);
                 if (afk == 2)
-                    sb_printf(&c->out, ".data, NULL, NULL, \"%s\");\n", _ce);
+                    sb_printf(&c->out, ".data, NULL, NULL, \"%s\"", _ce);
                 else
-                    sb_printf(&c->out, ".data, \"%s\", NULL, NULL);\n", _ce);
+                    sb_printf(&c->out, ".data, \"%s\", NULL, NULL", _ce);
+                dbf_emit_range_args(c, afrk, afrc);
+                sb_put(&c->out, ");\n");
+            } else if (afrk) {
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from_ranged(gmb_db_current_dbf(), ");
+                emit_str_operand(c, af);
+                sb_put(&c->out, ".data, NULL, NULL, NULL");
+                dbf_emit_range_args(c, afrk, afrc);
+                sb_put(&c->out, ");\n");
             } else {
                 ind(c); sb_put(&c->out, "(void)gmb_db_dbf_append_from(gmb_db_current_dbf(), ");
                 emit_str_operand(c, af);
@@ -33677,6 +33697,8 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 }
             }
             dom_strlit_escaped(cpf_esc, (int)sizeof cpf_esc, cpf);
+            gmb_expr_t* cprc = NULL;
+            int cprk = is_struct ? 0 : dbf_range_kind(a, na, &cprc);
             /* Destinazione di TESTO: SDF | DELIMITED [WITH <char>|TAB|BLANK] (una riga
              * per record). Con FOR il filtro si applica come per il COPY TO DBF. */
             {
@@ -33712,13 +33734,25 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                     if (_tc && dbf_cond_text(c, _tc, _tct, (int)sizeof _tct)) {
                         int ctk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                         dom_strlit_escaped(_tce, (int)sizeof _tce, _tct);
-                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_scope(gmb_db_current_dbf(), ");
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_ranged(gmb_db_current_dbf(), ");
                         if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]);
                         sb_printf(&c->out, ".data, %s%s%s, %d, %d, %d, ",
                                   cpf[0] ? "\"" : "", cpf[0] ? cpf_esc : "NULL", cpf[0] ? "\"" : "",
                                   ct_fmt == 2 ? 2 : 1, ct_delim, ct_quoted);
-                        if (ctk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _tce);
-                        else sb_printf(&c->out, "\"%s\", NULL);\n", _tce);
+                        if (ctk == 2) sb_printf(&c->out, "NULL, \"%s\"", _tce);
+                        else sb_printf(&c->out, "\"%s\", NULL", _tce);
+                        dbf_emit_range_args(c, cprk, cprc);
+                        sb_put(&c->out, ");\n");
+                        return;
+                    }
+                    if (cprk) {
+                        ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_ranged(gmb_db_current_dbf(), ");
+                        if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]);
+                        sb_printf(&c->out, ".data, %s%s%s, %d, %d, %d, NULL, NULL",
+                                  cpf[0] ? "\"" : "", cpf[0] ? cpf_esc : "NULL", cpf[0] ? "\"" : "",
+                                  ct_fmt == 2 ? 2 : 1, ct_delim, ct_quoted);
+                        dbf_emit_range_args(c, cprk, cprc);
+                        sb_put(&c->out, ");\n");
                         return;
                     }
                     ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_text(gmb_db_current_dbf(), ");
@@ -33735,12 +33769,23 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 if (_sc && dbf_cond_text(c, _sc, _ct, (int)sizeof _ct)) {
                     int ctk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
                     dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_scope(gmb_db_current_dbf(), ");
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_ranged(gmb_db_current_dbf(), ");
                     if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
                     if (cpf[0]) sb_printf(&c->out, ".data, \"%s\", 0, 0, 0, ", cpf_esc);
                     else sb_put(&c->out, ".data, NULL, 0, 0, 0, ");
-                    if (ctk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _ce);
-                    else sb_printf(&c->out, "\"%s\", NULL);\n", _ce);
+                    if (ctk == 2) sb_printf(&c->out, "NULL, \"%s\"", _ce);
+                    else sb_printf(&c->out, "\"%s\", NULL", _ce);
+                    dbf_emit_range_args(c, cprk, cprc);
+                    sb_put(&c->out, ");\n");
+                    return;
+                }
+                if (cprk) {
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_ranged(gmb_db_current_dbf(), ");
+                    if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
+                    if (cpf[0]) sb_printf(&c->out, ".data, \"%s\", 0, 0, 0, NULL, NULL", cpf_esc);
+                    else sb_put(&c->out, ".data, NULL, 0, 0, 0, NULL, NULL");
+                    dbf_emit_range_args(c, cprk, cprc);
+                    sb_put(&c->out, ");\n");
                     return;
                 }
             }
@@ -33964,6 +34009,8 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         char fieldsCsv[512] = "", descCsv[128] = "";
         char scondText[1024] = "";
         int skind = 0;
+        int srkind = 0, srcount = 0;
+        gmb_expr_t* srcx = NULL;
         char snames[8][64];
         int sdesc[8];
         int nf = 0, fd = 0, dd = 0, j2;
@@ -34006,6 +34053,14 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                     snprintf(scondText, sizeof(scondText), "%s", tk);
                     break;
                 }
+                if (strcasecmp(tok, "NEXT") == 0 || strcasecmp(tok, "RECORD") == 0) {
+                    srkind = strcasecmp(tok, "NEXT") == 0 ? 1 : 3;
+                    while (*tk == ' ' || *tk == '\t') tk++;
+                    srcount = atoi(tk);
+                    break;
+                }
+                if (strcasecmp(tok, "REST") == 0) { srkind = 2; break; }
+                if (strcasecmp(tok, "ALL") == 0) { srkind = 0; break; }
                 /* TO/OF/TAG chiudono la lista dei campi: il resto (file/tag/condizione)
                  * non sono nomi di campo. Prima finivano in fieldsCsv ("ID,TO") e il
                  * motore falliva con "unknown field" (SORT con FOR produceva 0/false). */
@@ -34042,18 +34097,24 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             gmb_expr_t* _sc = dbf_scope_arg(a, na);
             char _ct[1024], _ce[2048];
             int sk = dbf_scope_kind(a, na);
+            int srk2 = dbf_range_kind(a, na, &srcx);
             _ct[0] = 0;
             if (_sc && dbf_cond_text(c, _sc, _ct, (int)sizeof _ct)) { }
             else if (scondText[0]) snprintf(_ct, sizeof _ct, "%s", scondText);
             if (sk == 0) sk = skind;
             if (sk != 2) sk = 1;
-            if (_ct[0]) {
+            if (_ct[0] || srk2 || srkind) {
+                int rk = srk2 ? srk2 : srkind;
                 dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_sort_to_multi_scope(gmb_db_current_dbf(), ");
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_sort_to_multi_ranged(gmb_db_current_dbf(), ");
                 if (sdest) { emit_str_operand(c, sdest); sb_put(&c->out, ".data"); } else sb_put(&c->out, "gmb_string_alloc(\"\").data");
                 sb_printf(&c->out, ", \"%s\", \"%s\", ", fieldsCsv, descCsv);
-                if (sk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _ce);
-                else sb_printf(&c->out, "\"%s\", NULL);\n", _ce);
+                if (!_ct[0]) sb_put(&c->out, "NULL, NULL");
+                else if (sk == 2) sb_printf(&c->out, "NULL, \"%s\"", _ce);
+                else sb_printf(&c->out, "\"%s\", NULL", _ce);
+                if (srk2) dbf_emit_range_args(c, srk2, srcx);
+                else sb_printf(&c->out, ", %d, %d", rk, srcount);
+                sb_put(&c->out, ");\n");
                 return;
             }
         }
@@ -34332,23 +34393,28 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
     {
         /* DBF TOTAL ON <key> TO <dest> FIELDS <fields> — gmb_db_dbf_total_on (emitter C# DbfTotalStmt). */
         const char* tkey = NULL; gmb_expr_t* tdest = NULL; const char* tfields = NULL;
+        gmb_expr_t* trc = NULL; int trk = 0;
         for (i = 0; i + 1 < na; i++) {
             const char* w = dom_ident(a[i]);
             if (w && strcasecmp(w, "ON") == 0) tkey = dom_ident(a[i + 1]);
             else if (w && strcasecmp(w, "TO") == 0) tdest = a[i + 1];
             else if (w && strcasecmp(w, "FIELDS") == 0) tfields = dom_ident(a[i + 1]);
         }
+        trk = dbf_range_kind(a, na, &trc);
         {
             gmb_expr_t* _sc = dbf_scope_arg(a, na);
             char _ct[1024], _ce[2048];
             int tk = dbf_scope_kind(a, na) == 2 ? 2 : 1;
-            if (_sc && dbf_cond_text(c, _sc, _ct, (int)sizeof _ct)) {
-                dom_strlit_escaped(_ce, (int)sizeof _ce, _ct);
-                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_total_on_scope(gmb_db_current_dbf(), ");
+            if ((_sc && dbf_cond_text(c, _sc, _ct, (int)sizeof _ct)) || trk) {
+                if (_ct[0]) dom_strlit_escaped(_ce, (int)sizeof _ce, _ct); else _ce[0] = 0;
+                ind(c); sb_put(&c->out, "(void)gmb_db_dbf_total_on_ranged(gmb_db_current_dbf(), ");
                 if (tdest) emit_str_operand(c, tdest); else sb_put(&c->out, "gmb_string_alloc(\"\")");
                 sb_printf(&c->out, ".data, \"%s\", \"%s\", ", tkey ? tkey : "", tfields ? tfields : "");
-                if (tk == 2) sb_printf(&c->out, "NULL, \"%s\");\n", _ce);
-                else sb_printf(&c->out, "\"%s\", NULL);\n", _ce);
+                if (!_ce[0]) sb_put(&c->out, "NULL, NULL");
+                else if (tk == 2) sb_printf(&c->out, "NULL, \"%s\"", _ce);
+                else sb_printf(&c->out, "\"%s\", NULL", _ce);
+                dbf_emit_range_args(c, trk, trc);
+                sb_put(&c->out, ");\n");
                 return;
             }
         }
@@ -35913,6 +35979,26 @@ static int dbf_scope_kind(gmb_expr_t** a, int na)
         if (strcasecmp(w, "FOR") == 0) return 1;
     }
     return 0;
+}
+static int dbf_range_kind(gmb_expr_t** a, int na, gmb_expr_t** count)
+{
+    int i;
+    if (count) *count = NULL;
+    /* REST/ALL possono essere l'ULTIMO token (`COPY TO f REST`): il ciclo include na-1. */
+    for (i = 0; i < na; i++) {
+        const char* w = dom_ident(a[i]);
+        if (!w) continue;
+        if (strcasecmp(w, "NEXT") == 0) { if (i + 1 < na && count) *count = a[i + 1]; return 1; }
+        if (strcasecmp(w, "RECORD") == 0) { if (i + 1 < na && count) *count = a[i + 1]; return 3; }
+        if (strcasecmp(w, "REST") == 0) return 2;
+        if (strcasecmp(w, "ALL") == 0) return 0;
+    }
+    return 0;
+}
+static void dbf_emit_range_args(ctx_t* c, int kind, gmb_expr_t* count)
+{
+    sb_printf(&c->out, ", %d, ", kind);
+    if (kind != 0 && count) emit_num_operand(c, count); else sb_put(&c->out, "0");
 }
 static gmb_expr_t* dbf_scope_arg(gmb_expr_t** a, int na)
 {

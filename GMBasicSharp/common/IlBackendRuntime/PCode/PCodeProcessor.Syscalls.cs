@@ -4485,6 +4485,14 @@ internal sealed partial class PCodeProcessor
                 break;
             }
             case SysCall.DBF_COPY_TO: {
+                /* Arity 10: in cima (rangeCount, rangeKind) dello SCOPE Clipper. */
+                var ctRangeKind = 0;
+                var ctRangeCount = 0;
+                if (argCount >= 10)
+                {
+                    ctRangeCount = (int)PopNum(task);
+                    ctRangeKind = (int)PopNum(task);
+                }
                 // Con 7 args la coda e' SDF/DELIMITED: quoted, delimitatore, formato.
                 var ctQuoted = false;
                 var ctDelim = 0;
@@ -4511,12 +4519,21 @@ internal sealed partial class PCodeProcessor
                     var cdrv = ResolveDbfDriver(task, null);
                     if (cdrv is Basic.Databases.Rdd.DbfDriver cdd)
                         cdd.CopyTo(d, ctKind == 1 ? sc?.ToString() : null, ctFields?.ToString(),
-                                   ctFormat, ctDelim, ctQuoted, ctKind == 2 ? sc?.ToString() : null);
+                                   ctFormat, ctDelim, ctQuoted, ctKind == 2 ? sc?.ToString() : null,
+                                   ctRangeKind, ctRangeCount);
                 }
                 catch { }
                 break; }
             case SysCall.DBF_APPEND_RECORD: { var src = task.Sp > 0 ? task.PopRef() : null; var e = ResolveDbfEngine(task, null); if (e != null && src is System.Collections.IDictionary sd) try { var d = new Dictionary<string, object?>(); foreach (System.Collections.DictionaryEntry kv in sd) { var k = kv.Key?.ToString() ?? ""; if (!k.StartsWith("__")) d[k] = kv.Value; } e.AppendRecord(d); } catch (Exception ex) { System.Console.Error.WriteLine("APPEND_RECORD ERR: " + ex.Message); } break; }
             case SysCall.DBF_APPEND_FROM: {
+                /* Arity 10: in cima (rangeCount, rangeKind) dello SCOPE Clipper. */
+                var afRangeKind = 0;
+                var afRangeCount = 0;
+                if (argCount >= 10)
+                {
+                    afRangeCount = (int)PopNum(task);
+                    afRangeKind = (int)PopNum(task);
+                }
                 // Expression path: 1 arg (fileName)
                 // Statement path: 3 args (fileName, hasScope, cond-text) — leggiamo il testo
                 // e lo applichiamo al SORGENTE (prima veniva scartato: FOR ignorato).
@@ -4543,7 +4560,8 @@ internal sealed partial class PCodeProcessor
                 if (e != null) try
                 {
                     e.AppendFrom(sf, afKind == 1 ? afSc?.ToString() : null, afFields?.ToString(),
-                                 afFormat, afDelim, afQuoted, afKind == 2 ? afSc?.ToString() : null);
+                                 afFormat, afDelim, afQuoted, afKind == 2 ? afSc?.ToString() : null,
+                                 afRangeKind, afRangeCount);
                 }
                 catch { }
                 break;
@@ -4587,15 +4605,24 @@ internal sealed partial class PCodeProcessor
                 } catch (Exception ex) { System.Console.Error.WriteLine("INDEX_ON ERR: " + ex.Message); } break; }
             case SysCall.DBF_SORT:
             {
-                /* Stack (dal basso, VisitDbfSortStatement): file, nFields,
-                 * [field, desc]×n, hasScope, scopeCond( o NIL ). */
-                /* Arity 5+2f (dispari): il TIPO scope è in cima, sopra la condizione. */
-                var sKind = 0;
-                if ((argCount % 2) == 1) sKind = (int)PopNum(task);
+                /* Stack (dal basso): file, nFields, [field, desc]×n, hasScope,
+                 * scopeCond, scopeKind, rangeKind, rangeCount (arity 7+2f). */
+                int sKind = 0, sRangeKind = 0, sRangeCount = 0, sn;
+                if (argCount >= 9)
+                {
+                    sRangeCount = (int)PopNum(task);
+                    sRangeKind = (int)PopNum(task);
+                    sKind = (int)PopNum(task);
+                    sn = Math.Max(0, (argCount - 7) / 2);
+                }
+                else
+                {
+                    if ((argCount % 2) == 1) sKind = (int)PopNum(task);
+                    sn = Math.Max(0, (argCount - ((argCount % 2) == 1 ? 5 : 4)) / 2);
+                }
                 var sScope = task.Sp > 0 ? task.PopRef() : null;
                 if (sKind == 0 && !string.IsNullOrWhiteSpace(sScope?.ToString())) sKind = 1;
                 var sHas = task.Sp > 0 ? PopNum(task) != 0 : false;
-                int sn = Math.Max(0, (argCount - ((argCount % 2) == 1 ? 5 : 4)) / 2);
                 var tmpF = new List<(string, bool)>(sn);
                 for (int si = 0; si < sn; si++)
                 {
@@ -4617,7 +4644,8 @@ internal sealed partial class PCodeProcessor
                         sdrv2.SortTo(sdf, tmpF.Select(x => x.Item1).ToArray(),
                                      tmpF.Select(x => x.Item2).ToArray(),
                                      sKind == 1 ? sScope?.ToString() : null,
-                                     sKind == 2 ? sScope?.ToString() : null);
+                                     sKind == 2 ? sScope?.ToString() : null,
+                                     sRangeKind, sRangeCount);
                     }
                     catch { }
                 }
@@ -4679,7 +4707,15 @@ internal sealed partial class PCodeProcessor
                 /* TOTAL ON <key> TO <file> FIELDS <sums> [FOR <cond>]. Args (LIFO):
                  * [key, file, fieldsCsv, hasScope, scopeCond]. Chiave, campi e condizione
                  * sono TESTO: il motore C li risolve e valuta (come VM/C e C99). */
-                /* Arity 6: il TIPO scope (1=FOR, 2=WHILE) è in cima, sopra la condizione. */
+                /* Arity 8: in cima (rangeCount, rangeKind) dello SCOPE Clipper. */
+                var tRangeKind = 0;
+                var tRangeCount = 0;
+                if (argCount >= 8)
+                {
+                    tRangeCount = (int)PopNum(task);
+                    tRangeKind = (int)PopNum(task);
+                }
+                /* Poi il TIPO scope FOR/WHILE (1/2), sopra la condizione. */
                 var tKind = 0;
                 if (argCount >= 6) tKind = (int)PopNum(task);
                 var tScope = task.Sp > 0 ? task.PopRef() : null;
@@ -4701,7 +4737,9 @@ internal sealed partial class PCodeProcessor
                                            .Select(CleanKey).ToArray();
                         var cond = tHasScope && tKind == 1 ? tScope?.ToString() : null;
                         var wcond = tHasScope && tKind == 2 ? tScope?.ToString() : null;
-                        if (keyName.Length > 0) teng.TotalOn(tDest, keyName, string.Join(",", sums), cond, wcond);
+                        if (keyName.Length > 0)
+                            teng.TotalOn(tDest, keyName, string.Join(",", sums), cond, wcond,
+                                         tRangeKind, tRangeCount);
                     }
                     catch (Exception tex) { System.Console.Error.WriteLine("TOTAL_ON ERR: " + tex.Message); }
                 }

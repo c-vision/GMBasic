@@ -173,12 +173,16 @@ public class NullDatabaseService : IDatabaseService
     public void DbfAggregate(long handle, string keyField, string destPath, string aggregations) { }
     public void DbfCreateView(string viewName) { }
     public void DbfDropView(string viewName) { }
-    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition, string? whileCondition = null) { }
-    public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition, string? whileCondition = null) { }
+    public void DbfSortTo(long handle, string destPath, string[] fields, bool[] descending, string? condition,
+                          string? whileCondition = null, int rangeKind = 0, int rangeCount = 0) { }
+    public void DbfTotalOn(long handle, string destPath, string keyField, string[] sumFields, string? condition,
+                           string? whileCondition = null, int rangeKind = 0, int rangeCount = 0) { }
     public void DbfCopyTo(long handle, string destPath, string? condition, string? whileCondition = null,
-                          string? fields = null, int format = 0, int delimiter = 0, bool quoted = false) { }
+                          string? fields = null, int format = 0, int delimiter = 0, bool quoted = false,
+                          int rangeKind = 0, int rangeCount = 0) { }
     public void DbfAppendFrom(long handle, string sourcePath, string? condition, string? whileCondition = null,
-                              string? fields = null, int format = 0, int delimiter = 0, bool quoted = false) { }
+                              string? fields = null, int format = 0, int delimiter = 0, bool quoted = false,
+                              int rangeKind = 0, int rangeCount = 0) { }
     public void DbfCopyStructure(long handle, string destPath) { }
     public void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false) { }
     public void DbfClearRelation(long parentHandle, string childAlias) { }
