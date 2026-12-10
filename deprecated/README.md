@@ -87,12 +87,13 @@ L'unico uso residuo era una riga morta in `PCodeProcessor.Syscalls` (`lockMode` 
 e mai passato a nessuna open), rimossa con questa pulizia (2026-12-10, commit "DB: lock
 manager gestito deprecato"). Nessun file compilato.
 
-## database/vectordb/ — storage gestito di VectorDB (15 file, 2.261 righe)
+## database/vectordb/ — storage gestito di VectorDB (17 file, 2.279 righe)
 
 Motore vettoriale gestito (`SqlVectorSchema`, `SqlVectorIndexer`, `SqlVectorSearch`,
 `SqlVectorFts`, `SqlVectorModelGuard`, `VectorHnswIndex`, `ReciprocalRankFusion`,
 `TextChunker`, `SqlConnectionLocks`, `VectorMetadataJson`, `VectorSearchFilter`,
-`VectorSearchOptions`, `VectorSearchJson`, `BertWordPieceTokenizer`, `VectorMetric`)
+`VectorSearchOptions`, `VectorSearchJson`, `BertWordPieceTokenizer`, `VectorMetric`,
+`DocumentMetadata`, `HybridSearchOptions`)
 **eliminato** dai percorsi compilati dopo la migrazione di `AiVectorRuntime` al motore C
 (2026-12-10, commit "VectorDB: storage vettoriale sul motore C"): schema, chunking,
 embedding, indice HNSW, FTS5, RRF, query audit e purge vivono **solo** in
@@ -124,6 +125,12 @@ lo storage: `IndexTextOutcome`, `VectorSearchResult`, `VectorMetric`, `VectorSet
 implementazioni (`Fixture`, ONNX — ora client P/Invoke del runtime C),
 `IReranker`/`KeywordReranker`/`RerankerScoring` (score Keyword dal C), `VectorMath`
 (solo `Normalize`/`CosineSimilarity`, usati dai provider), `EmbeddingProviderResolver`.
+
+`DocumentMetadata` e `HybridSearchOptions` erano contratti puramente managed dell'API C#
+(schema metadati e knob RRF) senza più consumatori dopo la migrazione: il motore C riceve
+il metadata come **stringa JSON** (`rag_parse_meta`) e i knob di ricerca come parametri
+scalari, quindi non esistono tipi C equivalenti da cui fare P/Invoke. Deprecati il
+2026-12-10 (commit "DB: pulizia contratti morti").
 
 La guardia d'integrità del modello (digest per collection) è rimasta una **policy managed**
 (`AiVectorRuntime.GuardNativeModel`, stesso digest `ModelVersion`+dimensioni di
