@@ -87,9 +87,9 @@ internal static class ProviderFactory
     }
 
     /// <summary>Istanzia LAZY per nome i provider ONNX (NativeAOT §9.7 passo 2): AI NON referenzia
-    /// Databases.Onnx (OnnxRuntime fuori dal grafo di chi non usa embedding/rerank ONNX). Il tipo è
-    /// in "Databases.Onnx" distribuito accanto al binario SOLO da chi lo serve; assente → errore
-    /// esplicito, mai crash silenzioso.</summary>
+    /// Databases.Onnx. Il tipo è in "Databases.Onnx" distribuito accanto al binario SOLO da chi lo
+    /// serve; assente → errore esplicito, mai crash silenzioso. I provider sono client del backend
+    /// C libgmbonnx (nessun ORT managed).</summary>
     private static object CreateOnnx(string typeFullName, object?[] ctorArgs)
     {
         var t = Type.GetType($"{typeFullName}, Databases.Onnx", throwOnError: false);
@@ -105,7 +105,7 @@ internal static class ProviderFactory
         if (t is null)
             throw new InvalidOperationException(
                 $"Provider ONNX '{typeFullName}' non disponibile: l'assembly 'Databases.Onnx' non è accanto al " +
-                $"binario (NativeAOT lazy — distribuisci Databases.Onnx.dll + Microsoft.ML.OnnxRuntime per usare embedding/rerank ONNX).");
+                $"binario (NativeAOT lazy — distribuisci Databases.Onnx.dll; il backend richiede libgmbonnx accanto alla core).");
         // Activator incapsula le eccezioni del ctor in TargetInvocationException: si scarta per
         // propagare l'eccezione REALE (FileNotFoundException del modello, ArgumentNull, ...) come
         // faceva il vecchio `new` diretto — i caller (e i test) matchano sul tipo concreto.

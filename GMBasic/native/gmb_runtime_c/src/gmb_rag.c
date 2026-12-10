@@ -36,7 +36,7 @@
 /* ========================================================================
  * Handle registry (stesso pattern di gmb_vectordb.c: path → handle sqlite)
  * ======================================================================== */
-#define GMB_RAG_MAX 32
+#define GMB_RAG_MAX 64
 
 typedef struct {
     int used;

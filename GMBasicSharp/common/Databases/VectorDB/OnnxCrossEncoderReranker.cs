@@ -1,30 +1,35 @@
 // FILE: Basic.SQLite.Vector.OnnxCrossEncoderReranker
-using Microsoft.ML.OnnxRuntime;
-using Microsoft.ML.OnnxRuntime.Tensors;
+//
+// P/Invoke al cross-encoder ONNX del runtime C (`gmb_onnx_rerank`, libgmbonnx): encoding
+// della coppia (query, document), logit/sigmoid e tokenizer WordPiece vivono in C (LLMToken).
+// Il C# è solo il client del contratto IReranker — nessuna seconda implementazione (§0bis).
+using System.Runtime.InteropServices;
 
 namespace Basic.SQLite.Vector;
 
-/// <summary>Real cross-encoder reranker via ONNX Runtime — encodes <c>(query, document)</c> as a
-/// single BERT sentence-pair sequence and reads a single relevance logit from the model output.</summary>
-/// <remarks>
-/// ponytail: CPU-only inference (plain <see cref="InferenceSession"/> ctor, no GPU execution
-/// provider configured — same as <see cref="OnnxEmbeddingProvider"/>). This is deliberate: it
-/// means the model's memory footprint is system RAM, not VRAM, so it runs identically on a
-/// machine with no dedicated GPU or as little as 2GB of VRAM. Default target model is
-/// cross-encoder/ms-marco-MiniLM-L-6-v2 (~90MB fp32 ONNX export, 6-layer, well-established
-/// accuracy/latency tradeoff for reranking small candidate sets) — any BERT-family cross-encoder
-/// exported to ONNX with a matching vocab.txt works the same way (config-driven, not hardcoded).
-/// </remarks>
+/// <summary>Real cross-encoder reranker — backed by the SHARED C implementation
+/// (<c>gmb_onnx_rerank</c>, libgmbonnx) instead of a managed ORT copy.</summary>
+/// <remarks>Default target model: cross-encoder/ms-marco-MiniLM-L-6-v2 (~90MB fp32 ONNX), but
+/// any BERT-family cross-encoder exported to ONNX with a matching vocab.txt works the same way
+/// (config-driven, not hardcoded).</remarks>
 public sealed class OnnxCrossEncoderReranker : IReranker, IDisposable
 {
+    private const string Lib = "gmbonnx";
     private const int DefaultMaxSequenceLength = 256;
 
     private readonly string _modelPath;
+    private readonly string _vocabPath;
     private readonly int _maxSequenceLength;
-    private readonly BertWordPieceTokenizer _tokenizer;
-    private InferenceSession? _session;
-    private string[]? _inputNames;
-    private string? _outputName;
+
+    static OnnxCrossEncoderReranker()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(OnnxCrossEncoderReranker).Assembly,
+                static (name, _, _) => CommonLib.GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* un altro tipo dell'assembly ha già installato il resolver */ }
+    }
 
     public OnnxCrossEncoderReranker(
         string modelPath,
@@ -42,88 +47,46 @@ public sealed class OnnxCrossEncoderReranker : IReranker, IDisposable
         _modelPath = modelPath;
         ModelName = modelVersion;
         _maxSequenceLength = maxSequenceLength;
-        var resolvedVocabPath = vocabPath ?? Path.Combine(Path.GetDirectoryName(modelPath)!, "vocab.txt");
-        if (!File.Exists(resolvedVocabPath))
-            throw new FileNotFoundException("BERT vocab.txt not found.", resolvedVocabPath);
-
-        _tokenizer = BertWordPieceTokenizer.Load(resolvedVocabPath);
+        _vocabPath = vocabPath ?? Path.Combine(Path.GetDirectoryName(modelPath)!, "vocab.txt");
+        if (!File.Exists(_vocabPath))
+            throw new FileNotFoundException("BERT vocab.txt not found.", _vocabPath);
     }
 
     public string ModelName { get; }
+
+    [DllImport(Lib, EntryPoint = "gmb_onnx_rerank", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int COnnxRerank(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string modelPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string vocabPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string query,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string document,
+        int maxSequenceLength,
+        out float score);
+
+    [DllImport(Lib, EntryPoint = "gmb_onnx_last_error", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr COnnxLastError();
+
+    private static string LastError()
+    {
+        try
+        {
+            var p = COnnxLastError();
+            return p == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(p) ?? "";
+        }
+        catch { return ""; }
+    }
 
     public float Score(string query, string document)
     {
         ArgumentException.ThrowIfNullOrEmpty(query);
         ArgumentNullException.ThrowIfNull(document);
 
-        var session = GetSession();
-        var encoded = _tokenizer.EncodePair(query, document, _maxSequenceLength);
-        var inputs = BuildInputs(session, encoded);
-        using var results = session.Run(inputs);
-
-        var output = results.First(r => r.Name == _outputName).AsEnumerable<float>().ToArray();
-        var logit = output.Length switch
-        {
-            0 => throw new InvalidOperationException("ONNX reranker returned an empty output."),
-            1 => output[0],
-            // Some cross-encoder exports emit a 2-class [not_relevant, relevant] softmax input
-            // instead of a single logit — the second class is the relevance signal.
-            2 => output[1],
-            _ => output[0]
-        };
-
-        return Sigmoid(logit);
+        if (COnnxRerank(_modelPath, _vocabPath, query, document, _maxSequenceLength, out var score) != 0)
+            throw new InvalidOperationException($"ONNX reranker fallito: {LastError()}");
+        return score;
     }
 
-    public void Dispose() => _session?.Dispose();
-
-    private static float Sigmoid(float x) => 1f / (1f + MathF.Exp(-x));
-
-    private InferenceSession GetSession()
-    {
-        if (_session != null)
-            return _session;
-
-        _session = new InferenceSession(_modelPath);
-        _inputNames = _session.InputMetadata.Keys.ToArray();
-        _outputName = _session.OutputMetadata.Keys.FirstOrDefault(k =>
-                          k.Contains("logit", StringComparison.OrdinalIgnoreCase) ||
-                          k.Contains("score", StringComparison.OrdinalIgnoreCase) ||
-                          k.Equals("output", StringComparison.OrdinalIgnoreCase))
-                      ?? _session.OutputMetadata.Keys.First();
-        return _session;
-    }
-
-    private List<NamedOnnxValue> BuildInputs(InferenceSession session, EncodedSequence encoded)
-    {
-        var seqLen = encoded.Length;
-        var inputs = new List<NamedOnnxValue>(_inputNames!.Length);
-
-        foreach (var name in _inputNames!)
-        {
-            if (name.Contains("input_ids", StringComparison.OrdinalIgnoreCase))
-            {
-                var tensor = new DenseTensor<long>([1, seqLen]);
-                for (var i = 0; i < seqLen; i++)
-                    tensor[0, i] = encoded.InputIds[i];
-                inputs.Add(NamedOnnxValue.CreateFromTensor(name, tensor));
-            }
-            else if (name.Contains("attention_mask", StringComparison.OrdinalIgnoreCase))
-            {
-                var tensor = new DenseTensor<long>([1, seqLen]);
-                for (var i = 0; i < seqLen; i++)
-                    tensor[0, i] = encoded.AttentionMask[i];
-                inputs.Add(NamedOnnxValue.CreateFromTensor(name, tensor));
-            }
-            else if (name.Contains("token_type", StringComparison.OrdinalIgnoreCase))
-            {
-                var tensor = new DenseTensor<long>([1, seqLen]);
-                for (var i = 0; i < seqLen; i++)
-                    tensor[0, i] = encoded.TokenTypeIds[i];
-                inputs.Add(NamedOnnxValue.CreateFromTensor(name, tensor));
-            }
-        }
-
-        return inputs;
-    }
+    /// <summary>Nessuna risorsa managed: sessione e tokenizer vivono nel backend C (dlopen,
+    /// una sola istanza per processo). Resta IDisposable per compatibilità del contratto.</summary>
+    public void Dispose() { }
 }

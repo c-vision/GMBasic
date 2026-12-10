@@ -1,13 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <!-- Databases.Onnx — provider ONNX Runtime opzionali (NativeAOT §9.7 passo 2).
-         Contiene i 2 file ONNX (OnnxEmbeddingProvider + OnnxCrossEncoderReranker, LINKATI dalla
-         posizione Databases/VectorDB) + il package OnnxRuntime. Databases (core) NON li compila
-         più e NON referenzia OnnxRuntime → illink/NativeAOT lo esclude da un programma che non
-         usa embedding/rerank ONNX. AI/ProviderFactory li istanzia LAZY per nome (Type.GetType su
-         "..., Databases.Onnx"); referenziato dai SOLI host che devono servire embedding/rerank
-         ONNX a runtime (Executor/REPL + test). Assente a runtime → errore esplicito (mai crash
-         silenzioso né fallback sbagliato). -->
+    <!-- Databases.Onnx — provider ONNX opzionali (embedding + cross-encoder).
+         Dopo la migrazione P/Invoke (2026-12-10) i due file sono SOLO client del backend C
+         (`libgmbonnx`: gmb_onnx_embed / gmb_onnx_rerank, ONNX Runtime C API + tokenizer
+         LLMToken). Nessun package OnnxRuntime: la libreria è dlopen dal runtime C.
+         L'assembly resta separato e istanziato LAZY per nome (AI/ProviderFactory,
+         NativeAOT §9.7): assente a runtime → errore esplicito. -->
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <LangVersion>preview</LangVersion>
@@ -23,11 +21,8 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.28.0" />
-    </ItemGroup>
-
-    <ItemGroup>
         <ProjectReference Include="..\Databases\Databases.csproj" />
+        <ProjectReference Include="..\CommonLib\CommonLib.csproj" />
     </ItemGroup>
 
 </Project>
