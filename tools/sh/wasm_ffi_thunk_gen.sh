@@ -174,15 +174,19 @@ DECL_SYMS=""
 # tipo del CAST -> tipo C con la STESSA rappresentazione wasm
 cast_ctype() {
   case "$1" in
-    # PUNTATORE A FUNZIONE (`R (*)(A, B)`): la testa `R` e i parametri A/B sono tipi del CAST
-    # e vanno mappati uno per uno (la forma in se' resta identica: stesso abi su wasm).
+    # PUNTATORE A FUNZIONE (`R (*)(A, B)` oppure `R (*nome)(A, B)`): la testa `R` e i
+    # parametri A/B sono tipi del CAST e vanno mappati uno per uno (la forma in se' resta
+    # identica: stesso abi su wasm). Il NOME del parametro interno (`(*cb)`) va tolto: in un
+    # cast o in una dichiarazione astratta non e' ammesso, e lasciava il tipo non mappato
+    # (`long (*cb)(long)`) — LINK FALLITO su `ffi/ffi_callback`.
     # Nel PARAMETRO di un thunk serve il puntatore NUDO `R (*)(A,B) a1`, non un tipo funzione.
-    *'(*)'*)
-      _fh=${1%%'(*)'*}                  # "gmb_double_t " (con spazio finale)
+    *'(*'*)
+      _fn=$(printf '%s' "$1" | sed 's/(\*[A-Za-z_][A-Za-z0-9_]*)/(*)/')
+      _fh=${_fn%%'(*)'*}               # "gmb_double_t " (con spazio finale)
       _fh=$(cast_ctype "${_fh% }")
-      _fp=${1#*'(*)'}                   # "): (A, B)" oppure "(): ()"
-      _fp=${_fp#*(}                     # "A, B)"
-      _fp=${_fp%)}                      # "A, B"
+      _fp=${_fn#*'(*)'}                # "): (A, B)" oppure "(): ()"
+      _fp=${_fp#*(}                    # "A, B)"
+      _fp=${_fp%)}                     # "A, B"
       _fa=""
       if [ -n "$_fp" ]; then
         while IFS= read -r _a; do
@@ -360,6 +364,27 @@ arity() {
 
 # n-esimo tipo di una lista separata da virgole (stessa regola di split_params)
 nth() { split_params "$1" | sed -n "${2}p"; }
+
+# Spezza un PUNTATORE A FUNZIONE astratto `R (*)(P1, P2, ...)` in `R<TAB>P1, P2, ...`.
+# Serve al thunk per confrontare la firma del CAST (quella che wasm controlla al punto
+# indiretto) con quella VERA della lib e generare un adattatore quando differiscono.
+cb_split() {
+  printf '%s' "$1" | awk '{
+    p = index($0, "(*)"); if (p == 0) { print "\t"; exit }
+    ret = substr($0, 1, p - 1); sub(/[ \t]+$/, "", ret)
+    rest = substr($0, p + 3)
+    if (substr(rest, 1, 1) != "(") { print "\t"; exit }
+    d = 0; n = length(rest); s = ""
+    for (i = 1; i <= n; i++) {
+      c = substr(rest, i, 1)
+      if (c == "(") { d++; if (d == 1) continue }
+      if (c == ")") { d--; if (d == 0) break }
+      s = s c
+    }
+    gsub(/^[ \t]+|[ \t]+$/, "", s)
+    print ret "\t" s
+  }'
+}
 
 # Un tipo che NON e' base va DEFINITO nel file generato: il typedef puo' stare nel C emesso
 # (UDT: `gmb_ffi_udt_<nome>_t`), in un header della famiglia, o in un `.c` (es. `ofx_test_t`
@@ -572,7 +597,7 @@ EOF
   fi
 
   # ---------- 4) corpo: converte e chiama la funzione vera ----------
-  ARGS=""; k=0; PRE=""
+  ARGS=""; k=0; PRE=""; CBPRE=""
   CASTLIST=$(printf '%s' "$ctypes" | sed 's/[[:space:]]*,[[:space:]]*/\n/g')
   while IFS= read -r t; do
     [ -z "$t" ] && continue
@@ -601,7 +626,81 @@ EOF
     # La FONTE autorevole e' il cast: un buffer nel cast e' un INDICE (i32) nel punto di
     # chiamata e va riconvertito in puntatore; un intero (i64) va troncato a int.
     case "$RP" in
-      *'(*)'*|ofx_sim_fv) ARGS="$ARGS, a$k" ;;
+      # PUNTATORE A FUNZIONE di cui la lib dichiara la firma VERA (`void (*cb)(...)`) mentre il
+      # cast emesso ne ha un'altra compatibile per ABI ma NON per tipo (`double (*)(...)`, il
+      # trampolino BASIC ritorna il numero di elementi scritti). Passare `a$k` nudo e' corretto
+      # per l'ABI — il valore e' lo stesso puntatore — ma il C lo dichiara incompatibile e
+      # clang >= 16 lo rende ERRORE (non piu' warning): LINK FALLITO su
+      # `ffi/ffi_callback_vv_return` (`vec_cb_vv_out`). Si CASTA al tipo dichiarato dalla lib:
+      # nessun cambiamento a runtime, solo la foglia di tipo che il compilatore vede.
+      # Il pattern e' `(*` e non `(*)` perche' `wasm_ffi_signature.sh` conserva il NOME del
+      # parametro (`void (*cb)(...)`): il nome va TOLTO, perche' in un cast il dichiaratore
+      # deve essere astratto (`void (*)(...)` — `void (*cb)(...)` dentro un cast non compila).
+      *'(*'*)
+        _rpcast="$(printf '%s' "$RP" | sed 's/(\*[A-Za-z_][A-Za-z0-9_]*)/(*)/')"
+        _rpc="$(cast_ctype "$_rpcast")"
+        # Tipo con cui il parametro e' DICHIARATO in questa TU: se il prototipo vero viene da un
+        # header incluso (DECLARED=1) i suoi tipi sono gia' C (`long`), e il cast deve usare
+        # quelli, non la mappa wasm (`long` -> int). Se invece l'`extern` lo emettiamo noi,
+        # usiamo la mappa (e' quello che l'`extern` dichiara).
+        _rpdecl="$_rpcast"
+        [ "$DECLARED" -eq 0 ] && _rpdecl="$_rpc"
+        if [ "$_rpc" = "$CT" ]; then
+          # Stessa firma ABI: nessun adattatore. Il cast al tipo dichiarato serve solo a
+          # zittire il C quando i due testi differiscono (`long (*)(long)` vs `int (*)(int)`).
+          ARGS="$ARGS, ($_rpdecl)a$k"
+        else
+          # FIRMA DIVERSA (misurato: `AS ARRAY` ritorna il numero di elementi scritti, quindi il
+          # cast emesso e' `double (*)(...)`, mentre la lib dichiara `void (*cb)(...)`). Il
+          # valore e' lo stesso puntatore, ma wasm CONFRONTA la firma all'indirect call: passarlo
+          # cosi' com'e' trappa (`function signature mismatch`). Serve un ADATTATORE con la
+          # firma della lib che chiama il puntatore BASIC convertendo gli argomenti (i64 GC
+          # `gmb_int_t` <-> i32 `int`/`long`: sul nativo era mascherato dai registri a 64 bit,
+          # su wasm la firma fa parte del tipo della call indiretta). Se il NUMERO di parametri
+          # non coincide non si inventa nulla: si tiene il cast e l'errore vero resta visibile.
+          _ctb="$(cb_split "$CT")"; _rpb="$(cb_split "$_rpc")"
+          _ctr="$(printf '%s' "$_ctb" | cut -f1)"; _ctp="$(printf '%s' "$_ctb" | cut -f2)"
+          _rpr="$(printf '%s' "$_rpb" | cut -f1)"; _rpp="$(printf '%s' "$_rpb" | cut -f2)"
+          _ctn=$(split_params "$_ctp" | grep -c .)
+          _rpn=$(split_params "$_rpp" | grep -c .)
+          if [ "$_ctn" = "$_rpn" ]; then
+            _adn="__cbad_${s}_$k"
+            # Firma dell'ADATTATORE = quella DICHIARATA in questa TU (header o extern nostro).
+            _dpb="$(cb_split "$_rpdecl")"
+            _dpr="$(printf '%s' "$_dpb" | cut -f1)"; _dpp="$(printf '%s' "$_dpb" | cut -f2)"
+            # puntatore al trampolino BASIC (stesso tipo del cast) + adattatore con la firma lib
+            _fpdecl="$(printf '%s' "$CT" | sed "s/(\\*)/(*$_adn)/")"
+            _adpar=""; _adarg=""; _j=0
+            while IFS= read -r _dpt; do
+              [ -z "$_dpt" ] && continue
+              _j=$((_j + 1))
+              _ctpj="$(nth "$_ctp" "$_j")"
+              _adpar="$_adpar${_adpar:+, }$_dpt __v$_j"
+              if [ -n "$_ctpj" ]; then
+                _adarg="$_adarg${_adarg:+, }($_ctpj)__v$_j"
+              else
+                _adarg="$_adarg${_adarg:+, }__v$_j"
+              fi
+            done <<EOF
+$(split_params "$_dpp")
+EOF
+            if [ "$_dpr" = void ]; then
+              _adbody="$_adn($_adarg);"
+            else
+              _adbody="return ($_dpr)$_adn($_adarg);"
+            fi
+            CBPRE="$CBPRE
+static $_fpdecl;
+static $_dpr $_adn""_ad($_adpar) { $_adbody }"
+            PRE="$PRE
+  $_adn = a$k;"
+            ARGS="$ARGS, $_adn""_ad"
+          else
+            ARGS="$ARGS, ($_rpdecl)a$k"
+          fi
+        fi
+        ;;
+      ofx_sim_fv) ARGS="$ARGS, a$k" ;;
       double)  case "$CT" in double) ARGS="$ARGS, a$k" ;; *) ARGS="$ARGS, (double)a$k" ;; esac ;;
       int)     case "$CT" in *\*) ARGS="$ARGS, (int)(intptr_t)a$k" ;; *) ARGS="$ARGS, (int)a$k" ;; esac ;;
       # PUNTATORE A OGGETTO: si passa per `void*`. Su wasm32 ogni puntatore a oggetto e' un i32
@@ -621,6 +720,9 @@ $(split_params "$ctypes")
 EOF
   STRUCT=0
   case "$TRET" in gmb_ffi_udt_*) STRUCT=1 ;; esac
+
+  # adattatori di callback generati nel giro degli argomenti (firma vera != firma del cast).
+  [ -n "$CBPRE" ] && printf '%s\n' "$CBPRE"
 
   if [ "$RRET" = "void" ] || [ -z "$RRET" ]; then
     # la funzione vera non rende nulla: il thunk deve comunque rendere TRET

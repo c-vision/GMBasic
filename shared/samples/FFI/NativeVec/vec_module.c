@@ -267,7 +267,12 @@ long vec_labeled_dn_with_array(long* buf, long n, vec_labeled_dn_t lab) { long s
  * costruito da PCodeProcessor.FfiCallback.cs/gmb_vm_core.c. */
 long vec_cb_apply(long (*cb)(long), long x) { return cb ? cb(x) : 0; }
 long vec_cb_combine2(long (*cb)(long, long), long a, long b) { return cb ? cb(a, b) : 0; }
-long vec_cb_sum_transformed(long* buf, long n, long (*cb)(long)) { long s = 0; if (buf && cb) for (long i = 0; i < n; i++) s += cb(buf[i]); return s; }
+/* `int64_t*` e non `long*`: il buffer e' un array di LONG di GMBASIC, che su TUTTE le gambe e'
+ * 64 bit (gmb_int_t). `long` invece e' 32 bit su wasm32-wasi e su Windows (LLP64): con `long*`
+ * la funzione legge gli elementi a 4 byte da un buffer a 8 byte e la somma e' sbagliata in
+ * silenzio. Su macOS/Linux LP64 i due tipi hanno la stessa larghezza (nessun cambio di
+ * comportamento). Misurato: `ffi/ffi_callback` su wasm dava sum_transformed=5 invece di 30. */
+long vec_cb_sum_transformed(int64_t* buf, long n, long (*cb)(long)) { long s = 0; if (buf && cb) for (long i = 0; i < n; i++) s += cb(buf[i]); return s; }
 /* vec_cb_apply_i2d: callback a kind INTERNO double (cb prende/ritorna DOUBLE), ma la firma
  * ESTERNA (parametri/ritorno di vec_cb_apply_i2d stessa, esclusa la firma del callback) resta
  * tutta LONG — un parametro callback forza Int64 sull'INTERA dichiarazione ESTERNA (stesso
