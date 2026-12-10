@@ -1773,6 +1773,15 @@ int IsamExportImport_ImportJson(const char* destinationIsdb, const char* inputJs
 int IsamExportImport_ExportDbf(const char* sourceIsdb, const char* outputDbfPath, const IsamSchema* schema);
 int IsamExportImport_ImportDbf(const char* sourceDbf, const char* destinationIsdb,
                                const char* primaryKeyFieldName, int primaryKeyLength);
+/* Variante con TYPE name e override nome/tipo per posizione (CONVERT DBF → ISAM TYPE <UDT>):
+ * fieldNames/fieldTypes sono array di short-code ("STRING","LONG",...) o NULL. */
+int IsamExportImport_ImportDbfEx(const char* sourceDbf, const char* destinationIsdb,
+                                 const char* primaryKeyFieldName, int primaryKeyLength,
+                                 const char* typeName,
+                                 const char* const* fieldNames, const char* const* fieldTypes,
+                                 int fieldCount);
+/* Copia canonica record DBF -> engine ISAM aperto (condivisa con gmb_db_isam_import_dbf). */
+int gmb_db_isam_copy_dbf_records(Engine* engine, const IsamFieldSchema* fields, int n, DbfEngine* dbf);
 int IsamExportImport_SelfCheck(void);
 
 #define IsamMemPath_Prefix "MEM:"

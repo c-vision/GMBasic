@@ -873,15 +873,14 @@ int gmb_db_isam_reindex(int64_t h)
     return Engine_Reindex(hh->u.isam.engine);
 }
 
-int gmb_db_isam_import_dbf(int64_t h, const char* dbf_path)
+/* Copia i record attivi di un DBF in un engine ISAM già aperto, con la conversione
+ * canonica per tipo (text, currency scalata *10^4, double/single in bit IEEE, interi).
+ * Condivisa da gmb_db_isam_import_dbf (DBF→ISAM su handle aperto) e da
+ * IsamExportImport_ImportDbfEx (creazione file + copia), così la semantica è UNA. */
+int gmb_db_isam_copy_dbf_records(Engine* engine, const IsamFieldSchema* fields, int n, DbfEngine* dbf)
 {
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
-    DbfEngine* dbf;
-    int n, i;
-    if (!hh || !hh->u.isam.engine || !dbf_path) return GMB_DB_ERR;
-    dbf = DbfEngine_New(dbf_path, NULL, 0, 1, LockingStrategy_IntraProcess);
-    if (!dbf) return GMB_DB_ERR;
-    n = hh->u.isam.schema.FieldCount;
+    int i;
+    if (!engine || !fields || n <= 0 || n > GMB_DB_MAX_FIELDS || !dbf) return GMB_DB_ERR;
     DbfEngine_GoTop(dbf);
     while (!DbfEngine_get_Eof(dbf)) {
         IsamFieldValue vals[GMB_DB_MAX_FIELDS];
@@ -892,22 +891,33 @@ int gmb_db_isam_import_dbf(int64_t h, const char* dbf_path)
                 parts[i][0] = 0;
                 DbfEngine_GetFieldText(dbf, i, parts[i], (int)sizeof(parts[i]));
                 gmb_db_trim_field(parts[i]);
-                if (isam_is_text(&hh->u.isam.fields[i]))
+                if (isam_is_text(&fields[i]))
                     vals[i].text = parts[i];
-                else if (strcmp(hh->u.isam.fields[i].DataTypeCode, "CurrencyType") == 0)
+                else if (strcmp(fields[i].DataTypeCode, "CurrencyType") == 0)
                     vals[i].i64 = (int64_t)llround(atof(parts[i]) * 10000.0);
                 else
-                    vals[i].i64 = isam_num_from_text(&hh->u.isam.fields[i], parts[i]);
+                    vals[i].i64 = isam_num_from_text(&fields[i], parts[i]);
             }
-            if (Engine_Append(hh->u.isam.engine, vals, n) != GMB_DB_OK) {
-                DbfEngine_Dispose(dbf);
+            if (Engine_Append(engine, vals, n) != GMB_DB_OK)
                 return GMB_DB_ERR;
-            }
         }
         DbfEngine_Skip(dbf, 1);
     }
-    DbfEngine_Dispose(dbf);
     return GMB_DB_OK;
+}
+
+int gmb_db_isam_import_dbf(int64_t h, const char* dbf_path)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    DbfEngine* dbf;
+    int rc;
+    if (!hh || !hh->u.isam.engine || !dbf_path) return GMB_DB_ERR;
+    dbf = DbfEngine_New(dbf_path, NULL, 0, 1, LockingStrategy_IntraProcess);
+    if (!dbf) return GMB_DB_ERR;
+    rc = gmb_db_isam_copy_dbf_records(hh->u.isam.engine, hh->u.isam.fields,
+                                      hh->u.isam.schema.FieldCount, dbf);
+    DbfEngine_Dispose(dbf);
+    return rc;
 }
 
 

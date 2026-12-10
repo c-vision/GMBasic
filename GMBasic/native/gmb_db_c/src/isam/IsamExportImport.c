@@ -628,6 +628,35 @@ static void xi_fmt_value(const IsamFieldSchema* fs, const IsamFieldValue* v, cha
         return;
     }
     if (IsamField_IsFloat(fs)) { IsamField_FormatFloat(fs, v->i64, buf, cap); return; }
+    if (strcmp(fs->DataTypeCode, "CurrencyType") == 0) {
+        snprintf(buf, (size_t)cap, "%.4f", (double)v->i64 / 10000.0);
+        return;
+    }
+    if (strcmp(fs->DataTypeCode, "DateType") == 0) {
+        /* i64 = DateTime.Ticks (mezzanotte) → seriale OADate accettato da WriteDate. */
+        double oa = ((double)v->i64 - 599264352000000000.0) / 864000000000.0;
+        snprintf(buf, (size_t)cap, "%04d-%02d-%02d",
+                 (int)gmb_dt_year(oa), (int)gmb_dt_month(oa), (int)gmb_dt_day(oa));
+        return;
+    }
+    if (strcmp(fs->DataTypeCode, "DateTimeType") == 0) {
+        int64_t rem = v->i64 % 864000000000LL;
+        if (rem < 0) rem = -rem;
+        double oa = ((double)v->i64 - 599264352000000000.0) / 864000000000.0;
+        int64_t secs = rem / 10000000LL;
+        snprintf(buf, (size_t)cap, "%04d-%02d-%02d %02d:%02d:%02d",
+                 (int)gmb_dt_year(oa), (int)gmb_dt_month(oa), (int)gmb_dt_day(oa),
+                 (int)(secs / 3600), (int)((secs / 60) % 60), (int)(secs % 60));
+        return;
+    }
+    if (strcmp(fs->DataTypeCode, "TimeType") == 0 || strcmp(fs->DataTypeCode, "TimeSpanType") == 0) {
+        int64_t rem = v->i64 % 864000000000LL;
+        if (rem < 0) rem = -rem;
+        int64_t secs = rem / 10000000LL;
+        snprintf(buf, (size_t)cap, "%02d:%02d:%02d",
+                 (int)(secs / 3600), (int)((secs / 60) % 60), (int)(secs % 60));
+        return;
+    }
     snprintf(buf, (size_t)cap, "%lld", (long long)v->i64);
 }
 
@@ -643,11 +672,23 @@ static void xi_free_text(IsamFieldValue* fields, int n)
 
 int IsamExportImport_ExportJson(const char* sourceIsdb, const char* outputJsonPath, const IsamSchema* schema)
 {
+    IsamFieldSchema localFields[XI_MAX_FIELDS];
+    IsamIndexDefinition localSecs[XI_MAX_SECS];
+    IsamSchema localSchema;
     Engine* e;
     FILE* f;
     IsamFieldValue* fields;
     int i, firstRec = 1, n;
-    if (!sourceIsdb || !outputJsonPath || !schema) return GMB_DB_ARG;
+    if (!sourceIsdb || !outputJsonPath) return GMB_DB_ARG;
+    if (!schema) {
+        memset(&localSchema, 0, sizeof(localSchema));
+        memset(localFields, 0, sizeof(localFields));
+        memset(localSecs, 0, sizeof(localSecs));
+        if (xi_load_schema(sourceIsdb, &localSchema, localFields, XI_MAX_FIELDS,
+                           localSecs, XI_MAX_SECS) != GMB_DB_OK)
+            return GMB_DB_ERR;
+        schema = &localSchema;
+    }
     e = Engine_Open(sourceIsdb, schema);
     if (!e) return GMB_DB_ERR;
     n = schema->FieldCount;
@@ -708,6 +749,8 @@ int IsamExportImport_ExportJson(const char* sourceIsdb, const char* outputJsonPa
                         char fb[40];
                         IsamField_FormatFloat(&schema->Fields[i], fields[i].i64, fb, (int)sizeof(fb));
                         fputs(fb, f);
+                    } else if (strcmp(schema->Fields[i].DataTypeCode, "CurrencyType") == 0) {
+                        fprintf(f, "%.4f", (double)fields[i].i64 / 10000.0);
                     } else {
                         fprintf(f, "%lld", (long long)fields[i].i64);
                     }
@@ -792,6 +835,15 @@ static int xi_i64(const char* s, const char* e, const char* key, int64_t* out)
     const char* p = xi_find_key(s, e, key);
     if (!p || !out) return 0;
     *out = (int64_t)strtoll(xi_ws(p), NULL, 10);
+    return 1;
+}
+
+/* Valore numerico come double (token JSON: interi o decimali). */
+static int xi_num(const char* s, const char* e, const char* key, double* out)
+{
+    const char* p = xi_find_key(s, e, key);
+    if (!p || !out) return 0;
+    *out = strtod(xi_ws(p), NULL);
     return 1;
 }
 
@@ -912,6 +964,14 @@ int IsamExportImport_ImportJson(const char* destinationIsdb, const char* inputJs
                 xi_str(p, o1, fields[i].Name, buf, 256);
                 vals[i].text = buf;
                 vals[i].textOut = buf;
+            } else if (IsamField_IsFloat(&fields[i])) {
+                double num = 0;
+                xi_num(p, o1, fields[i].Name, &num);
+                vals[i].i64 = IsamField_DoubleToBits(&fields[i], num);
+            } else if (strcmp(fields[i].DataTypeCode, "CurrencyType") == 0) {
+                double num = 0;
+                xi_num(p, o1, fields[i].Name, &num);
+                vals[i].i64 = (int64_t)llround(num * 10000.0);
             } else {
                 xi_i64(p, o1, fields[i].Name, &vals[i].i64);
             }
@@ -1110,6 +1170,89 @@ done:
     free(payload);
     if (dbf) DbfFile_Dispose(dbf);
     if (rc != GMB_DB_OK) unlink(outputDbfPath);
+    return rc;
+}
+
+/* Short-code del runtime BASIC ("STRING"/"LONG"/...) → DataTypeCode del motore. */
+static int xi_short_to_datatype(const char* code, char* out, int cap)
+{
+    static const struct { const char* code; const char* type; } map[] = {
+        { "STRING", "StringType" }, { "LONG", "LongType" }, { "INTEGER", "IntegerType" },
+        { "DOUBLE", "DoubleType" }, { "CURRENCY", "CurrencyType" }, { "BIT", "BitType" },
+        { "BYTE", "ByteType" }, { "SBYTE", "SByteType" }, { "SINGLE", "SingleType" },
+        { "ULONG", "ULongType" }, { "UINTEGER", "UIntegerType" }, { "QUAD", "QuadType" },
+        { "UQUAD", "UQuadType" }, { "DATE", "DateType" }, { "TIME", "TimeType" },
+        { "DATETIME", "DateTimeType" }, { "TIMESPAN", "TimeSpanType" }, { "JSON", "JsonType" },
+    };
+    size_t k;
+    if (!code || !code[0] || !out || cap <= 0) return 0;
+    for (k = 0; k < sizeof(map) / sizeof(map[0]); k++) {
+        if (strcasecmp(code, map[k].code) == 0) {
+            snprintf(out, (size_t)cap, "%s", map[k].type);
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int IsamExportImport_ImportDbfEx(const char* sourceDbf, const char* destinationIsdb,
+                                 const char* primaryKeyFieldName, int primaryKeyLength,
+                                 const char* typeName,
+                                 const char* const* fieldNames, const char* const* fieldTypes,
+                                 int fieldCount)
+{
+    DbfEngine* dbf = NULL;
+    Engine* e = NULL;
+    const DbfField* dbfFields;
+    IsamFieldSchema fields[XI_MAX_FIELDS];
+    IsamSchema schema;
+    const DbfField* pk;
+    int pkIdx, n = 0, i, rc = GMB_DB_ERR;
+    if (!sourceDbf || !destinationIsdb) return GMB_DB_ARG;
+    if (access(sourceDbf, F_OK) != 0) return GMB_DB_ERR;
+    if (access(destinationIsdb, F_OK) == 0) return GMB_DB_ERR;
+    if (primaryKeyLength <= 0) primaryKeyLength = 16;
+    dbf = DbfEngine_New(sourceDbf, NULL, 0, 0, LockingStrategy_IntraProcess);
+    if (!dbf) return GMB_DB_ERR;
+    dbfFields = DbfEngine_GetFields(dbf, &n);
+    if (!dbfFields || n <= 0 || n > XI_MAX_FIELDS) goto done;
+    pk = xi_infer_pk(dbfFields, n, primaryKeyFieldName);
+    if (!pk) goto done;
+    pkIdx = (int)(pk - dbfFields);
+    memset(&schema, 0, sizeof(schema));
+    memset(fields, 0, sizeof(fields));
+    if (typeName && typeName[0])
+        snprintf(schema.TypeName, sizeof(schema.TypeName), "%s", typeName);
+    else
+        xi_stem(destinationIsdb, schema.TypeName, (int)sizeof(schema.TypeName));
+    if (!schema.TypeName[0]) snprintf(schema.TypeName, sizeof(schema.TypeName), "%s", "Rec");
+    for (i = 0; i < n; i++) xi_map_dbf_to_isam(&dbfFields[i], &fields[i]);
+    if (fieldNames || fieldTypes) {
+        for (i = 0; i < n && i < fieldCount; i++) {
+            if (fieldNames && fieldNames[i] && fieldNames[i][0])
+                snprintf(fields[i].Name, sizeof(fields[i].Name), "%s", fieldNames[i]);
+            if (fieldTypes && fieldTypes[i] && fieldTypes[i][0])
+                xi_short_to_datatype(fieldTypes[i], fields[i].DataTypeCode,
+                                     (int)sizeof(fields[i].DataTypeCode));
+        }
+    }
+    schema.Fields = fields;
+    schema.FieldCount = n;
+    /* Il nome della PK segue l'override (il DBF tronca a 10 caratteri, il TYPE no). */
+    snprintf(schema.PrimaryKey.Name, sizeof(schema.PrimaryKey.Name), "%s", fields[pkIdx].Name);
+    snprintf(schema.PrimaryKey.KeyExpression, sizeof(schema.PrimaryKey.KeyExpression), "%s", fields[pkIdx].Name);
+    schema.PrimaryKey.KeyLength = primaryKeyLength;
+    schema.PrimaryKey.IsUnique = 1;
+    schema.SecondaryKeys = NULL;
+    schema.SecondaryKeyCount = 0;
+    if (IsamFileHandle_CreateNew(destinationIsdb, &schema) != GMB_DB_OK) goto done;
+    e = Engine_Open(destinationIsdb, &schema);
+    if (!e) goto done;
+    rc = gmb_db_isam_copy_dbf_records(e, fields, n, dbf);
+done:
+    if (e) Engine_Dispose(e);
+    if (dbf) DbfEngine_Dispose(dbf);
+    if (rc != GMB_DB_OK) unlink(destinationIsdb);
     return rc;
 }
 
