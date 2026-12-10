@@ -177,7 +177,20 @@ PROTO="$proto" S="$S" TYPEDEFS="$TYPEDEFS" FPTYPEDEFS="$FPTYPEDEFS" UDTNAMES="$U
   if (i == 0) exit 1
   head = substr(line, 1, i - 1)
   body = substr(line, i + 1)
-  sub(/\).*$/, "", body)
+  # La lista dei parametri finisce alla parentesi che CHIUDE quella aperta dopo il nome, non
+  # alla PRIMA `)`: un parametro PUNTATORE A FUNZIONE ne contiene di sue
+  # (`double (*fit)(double *, long long)`), e tagliando alla prima il prototipo usciva
+  # troncato (`...,double (*fit);`): il C generato non compilava e il MiniTest finiva NOLINK
+  # (reale: `neural/neural_norm_drop`, `ofx_nn_gp_eval__nat`).
+  {
+    depth = 1; cut = 0
+    for (k = 1; k <= length(body); k++) {
+      c = substr(body, k, 1)
+      if (c == "(") depth++
+      else if (c == ")") { depth--; if (depth == 0) { cut = k; break } }
+    }
+    if (cut > 0) body = substr(body, 1, cut - 1)
+  }
 
   # togli il nome (attaccato o no all ultimo carattere di head)
   sub("[ \t]*[*]*" s "[ \t]*$", "", head)
