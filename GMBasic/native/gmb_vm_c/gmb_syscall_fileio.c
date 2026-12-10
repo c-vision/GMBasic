@@ -78,19 +78,21 @@ static int gmb_fo_15(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
         vm_jfile_close_all();
         return 0;
     }
-    int shared_ok = (idx < 64 && g_vm_file_handles[idx] > 0);
-    /* Un handle JSON storico (JSON OPEN → OP_JFILE_OPEN) vive in un registro separato:
-     * CLOSE #n chiude entrambi quando ci sono. */
-    int jfile_ok = vm_jfile_has(idx);
-    if (shared_ok)
+    if (idx < 64 && g_vm_file_handles[idx] > 0)
     {
         gmb_file_close(g_vm_file_handles[idx]);
         g_vm_file_handles[idx] = 0;
         g_vm_file_content_types[idx] = 0;
     }
+    /* Stesso numero: chiude anche un handle JSON storico (JSON OPEN → OP_JFILE_OPEN), che
+     * vive in un registro separato. Se non c'è niente da chiudere, errore ESPLICITO 56
+     * (prima CLOSE # su un file number mai aperto era un no-op silenzioso). */
+    else if (!vm_jfile_has(idx))
+    {
+        fo_bad_handle(task, "CLOSE #", idx);
+        return 0;
+    }
     vm_jfile_close(idx);
-    /* CLOSE # di un file number mai aperto: errore ESPLICITO 56, non un no-op silenzioso. */
-    if (!shared_ok && !jfile_ok) fo_bad_handle(task, "CLOSE #", idx);
     return 0;
 }
 
@@ -145,7 +147,7 @@ gmb_stack_entry_t e;
             int shared_ok = (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0);
             int jfile_ok = (!shared_ok && idx >= 1 && vm_jfile_has(idx));
             if (!shared_ok && !jfile_ok) fo_bad_handle(task, code == 19 ? "WRITE #" : "PRINT #", idx);
-            if (shared_ok || jfile_ok)
+            else
             {
                 gmb_strbuf_t b = gmb_strbuf_new();
                 /* pv[0] = ULTIMO argomento (i pop sono in ordine inverso): si scrive in

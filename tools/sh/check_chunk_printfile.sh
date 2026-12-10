@@ -7,8 +7,9 @@
 # `od`. Controlla anche magic GMBC + versione 4 (PRINT # con i tag di tipo): un chunk vecchio
 # la VM lo rifiuta. Un file rosso non ferma gli altri.
 #
-# Controlla anche l'errore esplicito di `OPEN` su un file inesistente: exit != 0, niente
-# file creato, nessuna riga eseguita dopo l'errore.
+# Controlla anche gli errori ESPLICITI della VM (OPEN su un file inesistente, GET #/CLOSE #
+# su un file number mai aperto): exit != 0, messaggio giusto, niente file creato, nessuna
+# riga eseguita dopo l'errore.
 #
 # Uso: tools/sh/check_chunk_printfile.sh [<file.bas> ...]   (default: i quattro casi di io/)
 # Exit: 0 = tutti i byte attesi, 1 = divergenza o binari mancanti.
@@ -133,64 +134,34 @@ check_lex_error()
 check_lex_error "raw string non chiusa" 's = """"'
 check_lex_error "stringa non chiusa" 's = "abc'
 
-# ── Caso di ERRORE: OPEN di un file inesistente ─────────────────────────────────────
-# Prima l'OPEN fallito pushava NIL e la VM continuava: gmb_vm_host usciva 0 e il file
-# restava assente, quindi il gate non poteva vedere la differenza tra "errore" e
-# "nessun byte". Ora l'errore è esplicito: exit != 0, messaggio con il path, nessun file
-# creato e nessuna riga dopo l'OPEN (il programma si ferma).
-check_open_error()
+# ── Casi di ERRORE della VM ─────────────────────────────────────────────────────────
+# Un errore non deve essere un silenzio: exit != 0, messaggio giusto, nessun file creato
+# e nessuna riga eseguita dopo l'errore. Prima l'OPEN fallito pushava NIL e la VM
+# continuava (usciva 0 senza scrivere niente); PRINT #/GET #/CLOSE # su un file number
+# mai aperto facevano lo stesso.
+# $1 = nome del caso, $2 = testo atteso nel messaggio, $3 = righe BASIC da provare,
+# $4 = file che NON deve esistere (facoltativo).
+check_vm_error()
 {
-  local WORK SRC OUT MISS
+  local NAME="$1" WANT="$2" BODY="$3" NOFILE="${4:-}" WORK SRC OUT
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
-  SRC="$WORK/open_missing.bas"
-  OUT="$WORK/case.chunk"
-  MISS="$WORK/assente.txt"   # la cartella è nuova: il file NON esiste
-  CASES=$((CASES + 1))
-  printf 'DIM P AS STRING\nP = "%s"\nOPEN P FOR INPUT AS #1\nPRINT #1, "x"\nCLOSE #1\nPRINT "dopo-open"\n' "$MISS" > "$SRC"
-  if ! "$CHUNK" "$SRC" "$OUT" >"$WORK/log" 2>&1; then
-    echo "FAIL OPEN file inesistente: gmbchunk: $(tail -1 "$WORK/log")"
-    BAD=$((BAD + 1))
-  elif "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
-    echo "FAIL OPEN file inesistente: gmb_vm_host esce 0"
-    BAD=$((BAD + 1))
-  elif ! grep -q "impossibile aprire" "$WORK/log"; then
-    echo "FAIL OPEN file inesistente: errore senza il motivo giusto: $(tail -1 "$WORK/log")"
-    BAD=$((BAD + 1))
-  elif [ -f "$MISS" ]; then
-    echo "FAIL OPEN file inesistente: file creato lo stesso"
-    BAD=$((BAD + 1))
-  elif grep -q "dopo-open" "$WORK/log"; then
-    echo "FAIL OPEN file inesistente: il programma continua dopo l'errore"
-    BAD=$((BAD + 1))
-  else
-    echo "PASS OPEN file inesistente :: $(grep -m1 'impossibile aprire' "$WORK/log")"
-  fi
-  rm -rf "$WORK"
-}
-
-# ── Casi di ERRORE: GET # e CLOSE # su un file number mai aperto ─────────────────────
-# Un file number che non è mai stato aperto non è un file vuoto: la VM deve dire 56
-# (Bad file number or handle) e fermarsi. Prima GET # pushava NIL e CLOSE # era un
-# no-op, quindi gmb_vm_host usciva 0 senza nessun segnale.
-# $1 = nome del caso, $2 = le righe BASIC da provare, $3 = testo atteso nel messaggio.
-check_bad_handle()
-{
-  local NAME="$1" BODY="$2" WANT="$3" WORK SRC OUT
-  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
-  SRC="$WORK/bad_handle.bas"
+  SRC="$WORK/case.bas"
   OUT="$WORK/case.chunk"
   CASES=$((CASES + 1))
-  printf 'DIM B(4) AS BYTE\n%s\nPRINT "dopo-handle"\n' "$BODY" > "$SRC"
+  printf '%s\nPRINT "dopo-errore"\n' "$BODY" > "$SRC"
   if ! "$CHUNK" "$SRC" "$OUT" >"$WORK/log" 2>&1; then
     echo "FAIL $NAME: gmbchunk: $(tail -1 "$WORK/log")"
     BAD=$((BAD + 1))
   elif "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
     echo "FAIL $NAME: gmb_vm_host esce 0"
     BAD=$((BAD + 1))
-  elif ! grep -q "$WANT" "$WORK/log"; then
+  elif ! grep -qF "$WANT" "$WORK/log"; then
     echo "FAIL $NAME: errore senza il motivo giusto: $(tail -1 "$WORK/log")"
     BAD=$((BAD + 1))
-  elif grep -q "dopo-handle" "$WORK/log"; then
+  elif [ -n "$NOFILE" ] && [ -f "$NOFILE" ]; then
+    echo "FAIL $NAME: file creato lo stesso"
+    BAD=$((BAD + 1))
+  elif grep -q "dopo-errore" "$WORK/log"; then
     echo "FAIL $NAME: il programma continua dopo l'errore"
     BAD=$((BAD + 1))
   else
@@ -199,9 +170,18 @@ check_bad_handle()
   rm -rf "$WORK"
 }
 
-check_open_error
-check_bad_handle "GET # file number mai aperto" 'GET #7, , B' 'GET #: file number 7 non aperto'
-check_bad_handle "CLOSE # file number mai aperto" 'CLOSE #7' 'CLOSE #: file number 7 non aperto'
+MISSING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
+MISSING="$MISSING_DIR/assente.txt"   # la cartella è nuova: il file NON esiste
+check_vm_error "OPEN file inesistente" "impossibile aprire" \
+  "DIM P AS STRING
+P = \"$MISSING\"
+OPEN P FOR INPUT AS #1" "$MISSING"
+rm -rf "$MISSING_DIR"
+check_vm_error "GET # file number mai aperto" "GET #: file number 7 non aperto" \
+  "DIM B(4) AS BYTE
+GET #7, , B"
+check_vm_error "CLOSE # file number mai aperto" "CLOSE #: file number 7 non aperto" \
+  "CLOSE #7"
 # I casi di errore girano sempre: se nessun MiniTest ha prodotto byte da confrontare
 # il gate non ha verificato niente e deve essere rosso lo stesso.
 if [ "$BYTES" -eq 0 ]; then
