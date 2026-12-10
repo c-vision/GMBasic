@@ -168,7 +168,40 @@ check_open_error()
   rm -rf "$WORK"
 }
 
+# ── Casi di ERRORE: GET # e CLOSE # su un file number mai aperto ─────────────────────
+# Un file number che non è mai stato aperto non è un file vuoto: la VM deve dire 56
+# (Bad file number or handle) e fermarsi. Prima GET # pushava NIL e CLOSE # era un
+# no-op, quindi gmb_vm_host usciva 0 senza nessun segnale.
+# $1 = nome del caso, $2 = le righe BASIC da provare, $3 = testo atteso nel messaggio.
+check_bad_handle()
+{
+  local NAME="$1" BODY="$2" WANT="$3" WORK SRC OUT
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
+  SRC="$WORK/bad_handle.bas"
+  OUT="$WORK/case.chunk"
+  CASES=$((CASES + 1))
+  printf 'DIM B(4) AS BYTE\n%s\nPRINT "dopo-handle"\n' "$BODY" > "$SRC"
+  if ! "$CHUNK" "$SRC" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME: gmbchunk: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME: gmb_vm_host esce 0"
+    BAD=$((BAD + 1))
+  elif ! grep -q "$WANT" "$WORK/log"; then
+    echo "FAIL $NAME: errore senza il motivo giusto: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif grep -q "dopo-handle" "$WORK/log"; then
+    echo "FAIL $NAME: il programma continua dopo l'errore"
+    BAD=$((BAD + 1))
+  else
+    echo "PASS $NAME :: $(grep -m1 -F "$WANT" "$WORK/log")"
+  fi
+  rm -rf "$WORK"
+}
+
 check_open_error
+check_bad_handle "GET # file number mai aperto" 'GET #7, , B' 'GET #: file number 7 non aperto'
+check_bad_handle "CLOSE # file number mai aperto" 'CLOSE #7' 'CLOSE #: file number 7 non aperto'
 # I casi di errore girano sempre: se nessun MiniTest ha prodotto byte da confrontare
 # il gate non ha verificato niente e deve essere rosso lo stesso.
 if [ "$BYTES" -eq 0 ]; then

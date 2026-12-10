@@ -57,6 +57,17 @@ static int gmb_fo_30(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     }
 }
 
+/* Un file number che non è in g_vm_file_handles[] non è un file vuoto: è un errore
+ * ESPLICITO (56 = Bad file number or handle). Prima PRINT #/INPUT #/GET #/CLOSE #/PUT #/SEEK
+ * su un handle mai aperto uscivano 0 senza fare niente, quindi un OPEN fallito e un file
+ * vuoto erano indistinguibili. Catturabile: TRY/ON ERROR lo gestisce come PCode/IL. */
+static void fo_bad_handle(gmb_task_t* task, const char* op, int idx)
+{
+    char msg[160];
+    snprintf(msg, sizeof(msg), "%s: file number %d non aperto", op, idx);
+    gmb_raise_basic_error(task, 56, msg);
+}
+
 static int gmb_fo_15(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     (void)vm; (void)code; (void)argc;
@@ -67,27 +78,20 @@ static int gmb_fo_15(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
         vm_jfile_close_all();
         return 0;
     }
-    if (idx < 64 && g_vm_file_handles[idx] > 0)
+    int shared_ok = (idx < 64 && g_vm_file_handles[idx] > 0);
+    /* Un handle JSON storico (JSON OPEN → OP_JFILE_OPEN) vive in un registro separato:
+     * CLOSE #n chiude entrambi quando ci sono. */
+    int jfile_ok = vm_jfile_has(idx);
+    if (shared_ok)
     {
         gmb_file_close(g_vm_file_handles[idx]);
         g_vm_file_handles[idx] = 0;
         g_vm_file_content_types[idx] = 0;
     }
-    /* Stesso numero: chiude anche un handle JSON storico (JSON OPEN → OP_JFILE_OPEN),
-     * che vive in un registro separato da g_vm_file_handles. */
     vm_jfile_close(idx);
+    /* CLOSE # di un file number mai aperto: errore ESPLICITO 56, non un no-op silenzioso. */
+    if (!shared_ok && !jfile_ok) fo_bad_handle(task, "CLOSE #", idx);
     return 0;
-}
-
-/* Un file number che non è in g_vm_file_handles[] non è un file vuoto: è un errore
- * ESPLICITO (56 = Bad file number or handle). Prima PRINT #/INPUT #/PUT #/SEEK su un
- * handle mai aperto uscivano 0 senza fare niente, quindi un OPEN fallito e un file vuoto
- * erano indistinguibili. Catturabile: TRY/ON ERROR lo gestisce come PCode/IL. */
-static void fo_bad_handle(gmb_task_t* task, const char* op, int idx)
-{
-    char msg[160];
-    snprintf(msg, sizeof(msg), "%s: file number %d non aperto", op, idx);
-    gmb_raise_basic_error(task, 56, msg);
 }
 
 /* Scrive il testo sulla destinazione che il file number indica: l'handle del runtime
@@ -594,19 +598,30 @@ static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
         gmb_stack_entry_t fe = task->stack[task->sp - 3];
         int aidx = (fe.type == 1) ? (int)fe.num : -1;
         int ah = (aidx >= 0 && aidx < 64) ? (int)g_vm_file_handles[aidx] : 0;
-        if (ah > 0 && top.type == 2 && top.ref && top.ref->kind == GMB_OBJ_LIST)
+        if (top.type == 2 && top.ref && top.ref->kind == GMB_OBJ_LIST)
         {
             gmb_stack_entry_t pv[3];
             for (int i = 0; i < 3; i++) pv[i] = (task->sp > 0) ? gmb_task_pop(task) : (gmb_stack_entry_t){0};
-            gmb_obj_shared_val_t* dl = (gmb_obj_shared_val_t*)pv[0].ref;
-            int cnt = (int)dl->list->count;
-            gmb_double_t* tmp = (gmb_double_t*)calloc((size_t)(cnt ? cnt : 1), sizeof(gmb_double_t));
-            if (tmp) {
-                gmb_file_get_bytes_d(ah, (pv[1].type == 1) ? (gmb_int_t)pv[1].num : 0, tmp, cnt);
-                for (int i = 0; i < cnt; i++) dl->list->items[i] = gmb_make_val_double(tmp[i]);
-                free(tmp);
+            if (ah <= 0)
+            {
+                /* File number mai aperto: errore ESPLICITO 56 (prima l'array restava com'era
+                 * e la VM usciva 0). La variabile riceve NIL, così ON ERROR RESUME NEXT
+                 * prosegue con un valore definito. */
+                push_nil(task);
+                fo_bad_handle(task, "GET #", aidx);
             }
-            push_ref_entry(task, pv[0].ref, GMB_BT_OBJECT);
+            else
+            {
+                gmb_obj_shared_val_t* dl = (gmb_obj_shared_val_t*)pv[0].ref;
+                int cnt = (int)dl->list->count;
+                gmb_double_t* tmp = (gmb_double_t*)calloc((size_t)(cnt ? cnt : 1), sizeof(gmb_double_t));
+                if (tmp) {
+                    gmb_file_get_bytes_d(ah, (pv[1].type == 1) ? (gmb_int_t)pv[1].num : 0, tmp, cnt);
+                    for (int i = 0; i < cnt; i++) dl->list->items[i] = gmb_make_val_double(tmp[i]);
+                    free(tmp);
+                }
+                push_ref_entry(task, pv[0].ref, GMB_BT_OBJECT);
+            }
             for (int i = 0; i < 3; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
             return 0;
         }
@@ -638,7 +653,13 @@ static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
             for (int i = 0; i < 4; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
             return 0;
         }
-        if (h > 0 && gmb_file_is_random(h))
+        if (h <= 0)
+        {
+            /* GET # su un file number mai aperto: errore ESPLICITO 56, non un NIL silenzioso. */
+            if (pv[0].type == 2 && pv[0].ref) push_ref_entry(task, pv[0].ref, GMB_BT_OBJECT); else push_nil(task);
+            fo_bad_handle(task, "GET #", idx);
+        }
+        else if (gmb_file_is_random(h))
         {
             char names[64][64], tokens[512], desc[2048];
             vm_entry_str(pv[1], desc, (int)sizeof desc);
