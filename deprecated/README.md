@@ -70,6 +70,17 @@ Verifica: `IsamNativeEngineTests` 5/5 (recover/repair/inspect, validazione argom
 + `DbfNativeEngineTests` 3/3 che usano `ReadSnapshot`/`OpenEngine`/`BuildMinimalUdt`
 (restano managed: schema e UDT sono tipi del runtime, non del formato su disco).
 
+## database/locks/ — lock manager gestito (6 file, 922 righe)
+
+`CrossProcessLockManager`, `IntraProcessLockManager`, `LockManagerBase`, `ILockManager`,
+`DeadlockMonitor` e l'enum `LockingStrategy` erano il vecchio lock manager di processo/
+cross-process. Il locking dei formati su disco è nel motore C (`isam`/`dbf`/`speed` usano
+lock/flock e il WAL), e il runtime RDD usa il proprio `Basic.Databases.Rdd.LockManager`
+(ancora vivo): il cluster `modules/Database/Locks/` non aveva più riferimenti di codice.
+L'unico uso residuo era una riga morta in `PCodeProcessor.Syscalls` (`lockMode` calcolato
+e mai passato a nessuna open), rimossa con questa pulizia (2026-12-10, commit "DB: lock
+manager gestito deprecato"). Nessun file compilato.
+
 ## database/vectordb/ — storage gestito di VectorDB (15 file, 2.261 righe)
 
 Motore vettoriale gestito (`SqlVectorSchema`, `SqlVectorIndexer`, `SqlVectorSearch`,

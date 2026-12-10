@@ -2748,7 +2748,6 @@ internal sealed partial class PCodeProcessor
                     var isamDir = Path.GetDirectoryName(Path.GetFullPath(fileName));
                     if (!string.IsNullOrEmpty(isamDir) && !Directory.Exists(isamDir))
                         Directory.CreateDirectory(isamDir);
-                    var lockMode = locking == 1 ? Basic.Databases.LockingStrategy.CrossProcess : Basic.Databases.LockingStrategy.IntraProcess;
                     var fields = new List<Basic.ISAM.Config.IsamFieldSchema>();
                     string pkName = idxCount > 0 ? (pkFieldName.Length > 0 ? pkFieldName : "ID") : "ID";
                     for (int gi = 0; gi < fieldNames.Count; gi++)
