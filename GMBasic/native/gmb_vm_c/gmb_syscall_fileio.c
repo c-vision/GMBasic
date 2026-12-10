@@ -59,25 +59,42 @@ static int gmb_fo_30(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 
 static int gmb_fo_15(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
-int n;
-        {
-            double n = gmb_task_pop_num(task);
-            int idx = (int)n;
-            if (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0)
-            {
-                gmb_file_close(g_vm_file_handles[idx]);
-                g_vm_file_handles[idx] = 0;
-                g_vm_file_content_types[idx] = 0;
-            }
-            return 0;
-        }
+    (void)vm; (void)code; (void)argc;
+    int idx = (int)gmb_task_pop_num(task);
+    /* Senza numero: chiude tutti i JSON aperti (come OP_JFILE_CLOSE). */
+    if (idx < 0)
+    {
+        vm_jfile_close_all();
+        return 0;
+    }
+    if (idx < 64 && g_vm_file_handles[idx] > 0)
+    {
+        gmb_file_close(g_vm_file_handles[idx]);
+        g_vm_file_handles[idx] = 0;
+        g_vm_file_content_types[idx] = 0;
+    }
+    /* Stesso numero: chiude anche un handle JSON storico (JSON OPEN → OP_JFILE_OPEN),
+     * che vive in un registro separato da g_vm_file_handles. */
+    vm_jfile_close(idx);
+    return 0;
+}
+
+/* Scrive il testo sulla destinazione che il file number indica: l'handle del runtime
+ * CONDIVISO (OPEN → OP_FILE_CMD/OPEN, tabella g_vm_file_handles) oppure il registro JSON
+ * storico (JSON OPEN → OP_JFILE_OPEN, handle 1-based). Un solo punto per PRINT #/WRITE #. */
+static void fo_write(int idx, int shared_ok, const char* data, size_t len)
+{
+    if (shared_ok)
+    {
+        gmb_string_t s = { (char*)data, len, 0 };
+        gmb_file_write_string(g_vm_file_handles[idx], s);   /* aggiorna anche la colonna */
+    }
+    else vm_jfile_write_text(idx, data, len);
 }
 
 static int gmb_fo_16(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
 gmb_stack_entry_t e;
-int i;
-int n;
         /* PRINT # (16) su un chunk compilato prima dei tag di tipo: i valori 0/1 dei dati
          * sarebbero letti come tag. Errore ESPLICITO (il chunk va ricompilato). Controllo
          * PRIMA di toccare lo stack: nessun argomento da rilasciare. */
@@ -106,7 +123,13 @@ int n;
             /* push order: FileNumber PRIMA, poi gli argomenti → l'ultimo pop è FileNumber */
             double n = argc >= 1 ? (pv[argc - 1].type == 1 ? pv[argc - 1].num : 0.0) : 0.0;
             int idx = (int)n;
-            if (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0)
+            /* Due destinazioni possibili, stesso testo: l'handle del runtime CONDIVISO
+             * (OPEN → OP_FILE_CMD/OPEN, tabella g_vm_file_handles) e l'handle JSON storico
+             * dei chunk compilati prima (JSON OPEN → OP_JFILE_OPEN, registro separato).
+             * Un handle JSON è JSON per definizione (content type 1). */
+            int shared_ok = (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0);
+            int jfile_ok = (!shared_ok && idx >= 1 && vm_jfile_has(idx));
+            if (shared_ok || jfile_ok)
             {
                 gmb_strbuf_t b = gmb_strbuf_new();
                 /* pv[0] = ULTIMO argomento (i pop sono in ordine inverso): si scrive in
@@ -129,9 +152,11 @@ int n;
                          * dipende dalla colonna che il file ha davvero. Prima il padding
                          * finiva in testa alla riga (14 spazi prima di "AB"). */
                         gmb_string_t pre = gmb_strbuf_to_string(&b);
-                        gmb_file_write_string(g_vm_file_handles[idx], pre);
+                        fo_write(idx, shared_ok, pre.data, pre.length);
                         if (pre.data) free(pre.data);
-                        gmb_file_print_tab_zone(g_vm_file_handles[idx]);
+                        /* La zona dipende dalla colonna VERA del file: solo un file di testo
+                         * condiviso la conosce (un JSON scritto su handle storico no). */
+                        if (shared_ok) gmb_file_print_tab_zone(g_vm_file_handles[idx]);
                         continue;
                     }
                     if (!is_write && e.type == 1 && e.num == 0.0)
@@ -169,7 +194,7 @@ int n;
                          * (parità PCode PRINT_FILE con FileContentTypes == 1). Prima l'argomento
                          * oggetto veniva SALTATO → il file conteneva solo la newline e
                          * JSON.LOAD dava `{}`. */
-                        if (idx >= 0 && idx < 64 && g_vm_file_content_types[idx] == 1)
+                        if (!shared_ok || g_vm_file_content_types[idx] == 1)
                         {
                             gmb_obj_shared_val_t* sv = (gmb_obj_shared_val_t*)e.ref;
                             gmb_string_t js = (e.ref->kind == GMB_OBJ_DICT)
@@ -180,11 +205,11 @@ int n;
                     }
                 }
                 gmb_string_t s = gmb_strbuf_to_string(&b);
-                gmb_file_write_string(g_vm_file_handles[idx], s);
+                fo_write(idx, shared_ok, s.data, s.length);
                 /* PRINT_FILE (16): il newline è un ARGOMENTO esplicito del compiler (assente
                  * se la riga finisce con ';' o ',' → print_hold). Solo WRITE_FILE chiude la
                  * riga da sé. Prima PRINT # aggiungeva sempre '\n' (byte in più nel file). */
-                if (is_write) gmb_file_write_newline(g_vm_file_handles[idx]);
+                if (is_write) fo_write(idx, shared_ok, "\n", 1);   /* WRITE # chiude la riga */
                 if (s.data) free(s.data);
                 gmb_strbuf_free(&b);
             }
@@ -534,6 +559,36 @@ static int gmb_fo_22(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     (void)code;
+    /* GET #n [, record], <array> (3 argomenti, compilatore C/gmbchunk): la destinazione
+     * è la LISTA stessa, senza il descrittore "@y" del C# → si riempie IN PLACE con i
+     * byte grezzi letti (stessa semantica del ramo 4-argomenti). Si guarda la cima
+     * dello stack PRIMA di poppare: se non è una lista si lascia passare il percorso
+     * legacy (ISAM/scalare) senza consumargli gli argomenti.
+     * Prima GET # non aveva codegen: il buffer restava a 0 e la lettura binaria non
+     * poteva girare sulla pipeline 100% C. */
+    if (argc == 3 && task->sp >= 3)
+    {
+        gmb_stack_entry_t top = task->stack[task->sp - 1];
+        gmb_stack_entry_t fe = task->stack[task->sp - 3];
+        int aidx = (fe.type == 1) ? (int)fe.num : -1;
+        int ah = (aidx >= 0 && aidx < 64) ? (int)g_vm_file_handles[aidx] : 0;
+        if (ah > 0 && top.type == 2 && top.ref && top.ref->kind == GMB_OBJ_LIST)
+        {
+            gmb_stack_entry_t pv[3];
+            for (int i = 0; i < 3; i++) pv[i] = (task->sp > 0) ? gmb_task_pop(task) : (gmb_stack_entry_t){0};
+            gmb_obj_shared_val_t* dl = (gmb_obj_shared_val_t*)pv[0].ref;
+            int cnt = (int)dl->list->count;
+            gmb_double_t* tmp = (gmb_double_t*)calloc((size_t)(cnt ? cnt : 1), sizeof(gmb_double_t));
+            if (tmp) {
+                gmb_file_get_bytes_d(ah, (pv[1].type == 1) ? (gmb_int_t)pv[1].num : 0, tmp, cnt);
+                for (int i = 0; i < cnt; i++) dl->list->items[i] = gmb_make_val_double(tmp[i]);
+                free(tmp);
+            }
+            push_ref_entry(task, pv[0].ref, GMB_BT_OBJECT);
+            for (int i = 0; i < 3; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+            return 0;
+        }
+    }
     if (argc >= 4)
     {
         /* GET #n, rec, <UDT>: push FileNumber, Record(o NIL), descrittore, istanza UDT corrente →

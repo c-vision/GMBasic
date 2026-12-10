@@ -4217,9 +4217,65 @@ static void cc_reljump_back(gmb_cc_t* c, int from_pos)
     c->nrel++;
 }
 
-/* JSON/console file I/O per la VM/C: JSON OPEN / PRINT #h / INPUT #h / CLOSE #h
- * (implementazione mondo C pura — OP_JFILE_* in gmb_vm_core.c). I campi AST vengono
- * dai parser dedicati (gmb_parser_stmt_json.c / gmb_parser_stmt_files.c). */
+/* FileOpenMode di Compiler.Files.cs (Ast/Files.cs): l'ordine è il CONTRATTO di
+ * OP_FILE_CMD/OPEN, non un valore C a caso. */
+enum { CC_OPEN_INPUT = 0, CC_OPEN_OUTPUT = 1, CC_OPEN_APPEND = 2, CC_OPEN_RANDOM = 3, CC_OPEN_BINARY = 4 };
+
+/* Modalità di OPEN dal TokenKind del parser (stessa mappa di gmb_c99_emit.c::st_open:
+ * READ = INPUT, WRITE = OUTPUT). Senza FOR resta INPUT, come il vecchio OP_JFILE_OPEN
+ * che apriva in lettura per default. */
+static int cc_open_mode(const gmb_stmt_t* s)
+{
+    switch (s->file_mode_tk)
+    {
+        case GMB_TOK_Input: case GMB_TOK_Read:     return CC_OPEN_INPUT;
+        case GMB_TOK_Output: case GMB_TOK_Write:   return CC_OPEN_OUTPUT;
+        case GMB_TOK_Append:                       return CC_OPEN_APPEND;
+        case GMB_TOK_Random:                       return CC_OPEN_RANDOM;
+        case GMB_TOK_Binary:                       return CC_OPEN_BINARY;
+        default:                                   return CC_OPEN_INPUT;
+    }
+}
+
+static void cc_push_num_const(gmb_cc_t* c, double v)
+{
+    int z = cc_add_const(c, GMB_CCONST_DOUBLE, v, NULL);
+    cc_byte(c, GMB_OP_PUSH_CONST);
+    cc_u16(c, (unsigned)z);
+}
+
+/* OPEN sulla TABELLA HANDLE del runtime condiviso: lo stesso protocollo di
+ * Compiler.Files.cs::VisitOpenStatement (OP_FILE_CMD, sottocomando OPEN, 9 argomenti).
+ * Prima OPEN non aveva codegen (no-op) e PRINT # andava su OP_JFILE_WRITE con un registro
+ * handle SEPARATO: il file non veniva né creato né scritto. La VM/C registra l'handle in
+ * g_vm_file_handles[FileNumber], la stessa tabella di PRINT # (syscall 16) e CLOSE # (15).
+ * Ordine di push (lo stesso del C#): FileName, Mode, LockMode, FileNumber, RecordLength,
+ * ContentTypeCode, KeyCount, IndexCount, Unsafe. */
+static void cc_file_open(gmb_cc_t* c, const gmb_expr_t* path, int mode,
+                         const gmb_expr_t* file_num, const gmb_expr_t* rec_len)
+{
+    if (path) cc_expr(c, (gmb_expr_t*)path); else cc_push_str_const(c, "");
+    if (c->error) return;
+    cc_push_num_const(c, (double)mode);           /* Mode */
+    cc_push_num_const(c, 0.0);                    /* LockMode Default */
+    if (file_num) { cc_expr(c, (gmb_expr_t*)file_num); if (c->error) return; }
+    else cc_push_num_const(c, 0.0);               /* FileNumber */
+    if (rec_len) { cc_expr(c, (gmb_expr_t*)rec_len); if (c->error) return; }
+    else cc_byte(c, GMB_OP_PUSH_NIL);              /* RecordLength (NIL = nessuno) */
+    cc_push_num_const(c, 0.0);                    /* ContentTypeCode Default */
+    cc_push_num_const(c, 0.0);                    /* KeyCount */
+    cc_push_num_const(c, 0.0);                    /* IndexCount */
+    cc_push_num_const(c, 0.0);                    /* Unsafe */
+    cc_byte(c, GMB_OP_FILE_CMD);
+    cc_byte(c, 0);                                 /* FileSubOpCode.OPEN */
+    cc_byte(c, 9);                                 /* argomenti */
+}
+
+/* JSON/console file I/O per la VM/C: OPEN / JSON OPEN / PRINT #h / INPUT #h / CLOSE #h.
+ * OPEN, CLOSE e PRINT # usano gli handle del runtime condiviso (OP_FILE_CMD/OPEN, syscall
+ * 15 e 16); JSON OPEN e INPUT # restano sugli opcode storici OP_JFILE_* di gmb_vm_core.c.
+ * I campi AST vengono dai parser dedicati (gmb_parser_stmt_json.c /
+ * gmb_parser_stmt_files.c). */
 static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
 {
     switch (s->kind)
@@ -4261,18 +4317,67 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             cc_byte(c, GMB_OP_JFILE_OPEN);
             if (s->win_name) cc_store_target(c, s->win_name, s->line);
             break;
+        case GMB_STMT_OPEN:
+            /* OPEN path FOR mode AS #n [LEN = n] → handle condiviso (vedi cc_file_open). */
+            cc_file_open(c, s->file_path_expr, cc_open_mode(s), s->file_num, s->file_pos);
+            break;
+        case GMB_STMT_GET:
+        {
+            /* GET #n [, record], <array> → syscall GET_FILE (20) con l'ARRAY come
+             * destinazione: la VM/C riempie la lista IN PLACE con i byte grezzi (stessa
+             * semantica del descrittore "@y" del C#). Solo per una destinazione ARRAY
+             * (rank > 0, registro cc_arr_rank): una variabile scalare resta il no-op
+             * di prima, così non si azzera con NIL. Prima GET # era no-op del tutto e
+             * la lettura binaria (io/printfile_line_endings.bas) dava tutti 0 su
+             * gmbchunk. */
+            if (!s->target || cc_arr_rank_get(c, s->target) < 1) break;
+            if (s->file_num) { cc_expr(c, s->file_num); if (c->error) return; }
+            else cc_push_num_const(c, 0.0);
+            if (s->file_pos) { cc_expr(c, s->file_pos); if (c->error) return; }
+            else cc_byte(c, GMB_OP_PUSH_NIL);          /* record assente = sequenziale */
+            cc_load_target(c, s->target);
+            if (c->error) return;
+            cc_syscall(c, 20 /* GMB_SC_GET_FILE */, 3);
+            cc_store_target(c, s->target, s->line);
+            break;
+        }
         case GMB_STMT_PRINTFILE:
-            /* PRINT #h, expr... → serializza ogni expr sul file */
-            if (s->file_num) {
-                for (int i = 0; i < s->nprint; i++) {
+        {
+            /* PRINT #h, a, b → syscall PRINT_FILE (16) con i TAG DI TIPO, identico a
+             * Compiler.Files.cs: 0 = dato (il valore segue), 1 = zona di stampa di 14
+             * colonne del separatore ','. Il ';' fra argomenti non scrive niente. Il
+             * newline è un ARGOMENTO esplicito (tag 0) e MANCA se la riga finisce con
+             * ';' o ',' (print_hold). Prima si emetteva OP_JFILE_WRITE, che scriveva il
+             * JSON di ogni argomento con un '\n' dopo OGNI valore e ignorava i
+             * separatori: il file divergeva dalle altre tre gambe. */
+            int argc = 1;                                 /* FileNumber */
+            int n = s->nprint;
+            int hold = s->print_hold ? 1 : 0;
+            if (s->file_num) { cc_expr(c, s->file_num); if (c->error) return; }
+            else cc_push_num_const(c, 0.0);
+            for (int i = 0; i < n; i++) {
+                if (s->print_args && s->print_args[i]) {
+                    cc_push_num_const(c, 0.0);           /* tag 0 = dato */
                     cc_expr(c, s->print_args[i]);
                     if (c->error) return;
-                    cc_expr(c, s->file_num);
-                    if (c->error) return;
-                    cc_byte(c, GMB_OP_JFILE_WRITE);
+                    argc += 2;
+                }
+                /* ',' dopo questo argomento = zona di stampa; il separatore FINALE
+                 * (print_hold) non scrive niente, come il C# (endsWithSeparator). */
+                if (s->print_comma && s->print_comma[i] && !(hold && i == n - 1)) {
+                    cc_push_num_const(c, 1.0);           /* tag 1 = zona ',' */
+                    argc += 1;
                 }
             }
+            if (!hold) {
+                cc_push_num_const(c, 0.0);               /* tag 0 = newline come dato */
+                cc_push_str_const(c, "\n");
+                argc += 2;
+            }
+            if (argc > 255) { cc_err(c, "PRINT #: troppi argomenti (max 126 con i tag di tipo)"); return; }
+            cc_syscall(c, 16 /* GMB_SC_PRINT_FILE */, argc);
             break;
+        }
         case GMB_STMT_INPUTFILE:
             /* INPUT #h, var... → legge il file, lo parsa e lo assegna a ogni var */
             for (int i = 0; i < s->n_read; i++) {
@@ -4284,12 +4389,13 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             }
             break;
         case GMB_STMT_CLOSE:
+            /* CLOSE #n → syscall CLOSE_FILE (15): chiude l'handle della tabella del runtime
+             * condiviso (la stessa di OPEN e PRINT #) e anche un handle JSON storico
+             * (OP_JFILE_OPEN) con lo stesso numero, se esiste. Prima si emetteva
+             * OP_JFILE_CLOSE e i file aperti da OPEN non venivano chiusi. */
             if (s->file_num) { cc_expr(c, s->file_num); if (c->error) return; }
-            else {
-                int zi = cc_add_const(c, GMB_CCONST_DOUBLE, -1.0, NULL);
-                cc_byte(c, GMB_OP_PUSH_CONST); cc_u16(c, zi);
-            }
-            cc_byte(c, GMB_OP_JFILE_CLOSE);
+            else cc_push_num_const(c, -1.0);      /* senza numero: chiude i JSON aperti */
+            cc_syscall(c, 15 /* GMB_SC_CLOSE_FILE */, 1);
             break;
         default:
             break;
@@ -4361,6 +4467,8 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         case GMB_STMT_JSON_WRITEVALUE:
         case GMB_STMT_JSON_WRITESECTION:
         case GMB_STMT_JSON_OPEN:
+        case GMB_STMT_OPEN:
+        case GMB_STMT_GET:
         case GMB_STMT_PRINTFILE:
         case GMB_STMT_INPUTFILE:
         case GMB_STMT_CLOSE:
@@ -6794,9 +6902,7 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
     case GMB_STMT_JSON_WRITESECTION:
     case GMB_STMT_JSON_OPEN:
     /* file/console/array: no-op per compile-parity (runtime file I/O = follow-up) */
-    case GMB_STMT_OPEN:
     case GMB_STMT_CLOSE:
-    case GMB_STMT_GET:
     case GMB_STMT_PUT:
     case GMB_STMT_PRINTFILE:
     case GMB_STMT_KILL:
@@ -7931,7 +8037,9 @@ int gmb_compiled_chunk_serialize(const gmb_compiled_chunk_t* c, uint8_t** out_da
     buf_t b = {0};
     /* MAGIC + VERSION */
     buf_byte(&b, 'G'); buf_byte(&b, 'M'); buf_byte(&b, 'B'); buf_byte(&b, 'C');
-    buf_byte(&b, 1);
+    /* Versione corrente: 4 = PRINT # con tag di tipo (questo compilatore li emette, vedi
+     * cc_json_io_stmt/GMB_STMT_PRINTFILE). Con la 1 la VM/C rifiutava il PRINT # del chunk. */
+    buf_byte(&b, (uint8_t)GMB_CC_CHUNK_VERSION);
     buf_u32(&b, (uint32_t)c->entry_point);
     buf_u32(&b, c->global_count);
     buf_u32(&b, c->data_len);

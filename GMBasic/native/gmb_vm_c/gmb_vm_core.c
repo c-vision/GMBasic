@@ -11587,14 +11587,30 @@ static FILE* vm_jfile_get(int h)
     if (h >= 1 && h <= g_gmb_jfiles_n && g_gmb_jfiles[h - 1].fp) return g_gmb_jfiles[h - 1].fp;
     return NULL;
 }
-static void vm_jfile_close(int h)
+/* Non static: la syscall CLOSE_FILE (15) in gmb_syscall_fileio.c chiude anche un handle
+ * JSON storico (OP_JFILE_OPEN del chunk compiler) con lo stesso numero di file. */
+void vm_jfile_close(int h)
 {
     if (h >= 1 && h <= g_gmb_jfiles_n && g_gmb_jfiles[h - 1].fp) { fclose(g_gmb_jfiles[h - 1].fp); g_gmb_jfiles[h - 1].fp = NULL; }
 }
-static void vm_jfile_close_all(void)
+void vm_jfile_close_all(void)
 {
     for (int i = 0; i < g_gmb_jfiles_n; i++)
         if (g_gmb_jfiles[i].fp) { fclose(g_gmb_jfiles[i].fp); g_gmb_jfiles[i].fp = NULL; }
+}
+
+/* Scrive testo su un handle JSON storico (OP_JFILE_OPEN). Usato dalla syscall PRINT #
+ * (16): un handle JSON non sta in g_vm_file_handles, ma PRINT # deve scrivere lo stesso
+ * testo delle altre gambe (tag di tipo, newline come argomento). */
+int vm_jfile_has(int h)
+{
+    return vm_jfile_get(h) != NULL;
+}
+
+void vm_jfile_write_text(int h, const char* text, size_t len)
+{
+    FILE* fp = vm_jfile_get(h);
+    if (fp && text && len) fwrite(text, 1, len, fp);
 }
 
 /* Offset row-major per array multidim su lista piatta (canone 2026-09-30): stride dalle
@@ -19890,10 +19906,13 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
             {
                 gmb_stack_entry_t me = task->sp > 0 ? gmb_task_pop(task) : (gmb_stack_entry_t){0};
                 const char* mm = (me.type == 2 && me.ref && me.ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)me.ref)->data : "";
-                if (me.ref) gmb_obj_release(me.ref);
                 gmb_stack_entry_t fe = task->sp > 0 ? gmb_task_pop(task) : (gmb_stack_entry_t){0};
                 const char* fp = (fe.type == 2 && fe.ref && fe.ref->kind == GMB_OBJ_STRING) ? ((gmb_obj_string_t*)fe.ref)->data : "";
+                /* I ref si rilasciano DOPO la fopen: prima il modo veniva rilasciato e poi
+                 * letto (use-after-free), quindi `FOR "WRITE"` non creava il file e
+                 * l'handle tornava -1. */
                 int h = vm_jfile_open(fp, mm);
+                if (me.ref) gmb_obj_release(me.ref);
                 if (fe.ref) gmb_obj_release(fe.ref);
                 push_num_entry(task, (double)h, GMB_BT_NUMBER);
                 break;

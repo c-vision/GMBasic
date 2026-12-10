@@ -206,6 +206,14 @@ int vm_csv_split(const char* s, char out[][128], int maxn);
  * tabella GMB_IMPL, ritorna 0 se gestito, -1 altrimenti (refactor 6.5.2). */
 int gmb_vm_exec_db_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc);
 int gmb_syscall_fileio(gmb_vm_t* vm, gmb_task_t* task, int code, int argc);
+/* Registro dei file JSON storici (OP_JFILE_OPEN/WRITE/READ/CLOSE, gmb_vm_core.c). CLOSE #n
+ * (syscall CLOSE_FILE) lo usa per chiudere anche l'handle JSON omonimo, se esiste. */
+void vm_jfile_close(int h);
+void vm_jfile_close_all(void);
+/* PRINT # (syscall 16) su un handle JSON storico: scrive il testo già formato.
+ * vm_jfile_has = 1 se l'handle esiste. */
+int vm_jfile_has(int h);
+void vm_jfile_write_text(int h, const char* text, size_t len);
 int gmb_syscall_rdd(gmb_vm_t* vm, gmb_task_t* task, int code, int argc);
 void vm_error(gmb_task_t* task, const char* msg);
 /* JSON.PARSE/TOOBJECT/LOAD di linguaggio (STRICT): valida e solleva errore BASIC

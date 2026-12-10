@@ -1017,4 +1017,25 @@ if [ ${#ONLY_NEEDLES[@]} -gt 0 ] && [ "$ONLY_MATCHED" -eq 0 ]; then
 fi
 echo "---------------------------------"
 echo "C99Native MiniTests: PASS=$pass FAIL=$fail SKIP=$skip"
+# ── GATE PRINT # DELLA PIPELINE 100% C (gmbchunk → chunk A1/GMBC → gmb_vm_host) ──
+# Quella pipeline non ha un runner proprio: senza questo aggancio la sua divergenza
+# (OPEN no-op, PRINT # su un registro handle diverso o senza tag, chunk a una versione
+# vecchia) tornava silenziosa. Costa ~1 s (un file compilato e un'esecuzione), quindi gira
+# a OGNI run nativa, anche con GMB_MINI_ONLY su un altro file. Senza i due binari il caso
+# e' SKIP DICHIARATO (il runner nativo non li costruisce), mai un verde finto; su un RID
+# cross il gate non si applica (sono binari dell'host).
+if [ "$TARGET_RID" != "$HOST_RID" ]; then
+  echo "SKIP chunk-printfile gate (cross $TARGET_RID: gmbchunk/gmb_vm_host sono binari dell'host)"
+elif [ -x "$MONO/bin/gmbchunk" ] && [ -x "$MONO/bin/gmb_vm_host" ]; then
+  if bash "$MONO/tools/sh/check_chunk_printfile.sh"; then
+    echo "PASS chunk-printfile gate (pipeline C: gmbchunk + gmb_vm_host)"
+  else
+    echo "FAIL chunk-printfile gate (byte PRINT # o versione chunk divergenti: vedi sopra)"
+    fail=$((fail+1))
+  fi
+else
+  echo "SKIP chunk-printfile gate (bin/gmbchunk o bin/gmb_vm_host assenti:"
+  echo "     cmake --build GMBasic/native/gmb_compiler_c/build --target gmbchunk"
+  echo "     cmake --build GMBasic/native/gmb_vm_c/build --target gmb_vm_host)"
+fi
 [ "$fail" -eq 0 ]

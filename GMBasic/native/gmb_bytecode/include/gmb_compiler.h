@@ -97,6 +97,12 @@ enum {
     GMB_OP_LOAD_ELEMENT_REF = 157,
     GMB_OP_NEW_ATOMIC = 148, GMB_OP_NEW_POOL = 149,
     GMB_OP_SYSCALL = 86,
+    /* Prefix opcode per i comandi file complessi: operandi u8 sottocomando, u8 argc.
+     * Sottocomando 0 = OPEN con 9 argomenti (stesso protocollo di Compiler.Files.cs:
+     * FileName, Mode, LockMode, FileNumber, RecordLength, ContentTypeCode, KeyCount,
+     * IndexCount, Unsafe). Sulla VM/C registra l'handle in g_vm_file_handles[FileNumber],
+     * la tabella condivisa con PRINT # (syscall 16) e CLOSE # (syscall 15). */
+    GMB_OP_FILE_CMD = 87,
     GMB_OP_GO_SELECT_SETUP = 72,
     GMB_OP_RESOLVE_FUTURE = 74, GMB_OP_GO_FUNCTION = 125,
     GMB_OP_MAKE_BYREF = 30, GMB_OP_MAKE_BYREF_GLOBAL = 31,
@@ -159,6 +165,11 @@ enum {
     GMB_OP_REC_COPY = 209,
     GMB_OP_ATTACH_UDT_DESC = 210
 };
+
+/* Versione A1/GMBC scritta da gmb_compiled_chunk_serialize: specchio di GMB_CHUNK_VERSION
+ * (gmb_vm_c/gmb_chunk.h). 4 = PRINT # (PRINT_FILE) con un tag di tipo per argomento; un
+ * chunk con versione minore è rifiutato dalla VM al PRINT #, non letto a caso. */
+#define GMB_CC_CHUNK_VERSION 4
 
 /* Tipi di costante (specchio gmb_chunk.h) */
 enum {
