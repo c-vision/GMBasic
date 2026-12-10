@@ -198,6 +198,10 @@ public sealed partial class Compiler
                  * (`EmitMatchTypeTestRaw`) e il `IS_TYPE_NUM` del front-end nativo su un
                  * selettore TY_NUM. Prima era un `EmitConstant(-1)` nudo: ogni `CASE IS
                  * <tipo>` scattava sempre, divergendo da IL/C99Native. */
+                /* Il soggetto è il FLAG vero (-1): va pushato, altrimenti OP_IS_TYPE
+                 * consuma lo stack vuoto e il test è casuale (MATCH TRUE CASE IS INTEGER
+                 * dava falso mentre C99/IL davano vero). */
+                EmitConstant(-1.0);
                 EmitByte((byte)OpCode.OP_IS_TYPE);
                 EmitByte(SelectTypeCode(ctp.TargetType));
                 break;
