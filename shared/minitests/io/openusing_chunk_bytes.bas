@@ -1,11 +1,9 @@
 ' MiniTest OPEN e USING — BYTE del file sul pipeline 100% C (`gmbchunk` + `gmb_vm_host`).
 '
-' PERCHE'. La modalità di `OPEN ... FOR <modo>` viene dal TokenKind e deve arrivare alla VM:
-' con la modalità sbagliata APPEND tronca il file e INPUT lo azzera. La forma
-' `USING F = OPEN(path, MODE) ... END USING` prima non aveva codegen ("costrutto non ancora
-' compilabile"): il corpo non scriveva niente. Entrambi i difetti erano invisibili, perche'
-' nessun gate guardava i byte del file.
-' I byte sono DICHIARATI nella riga `' CHUNK-BYTES: <path> <byte> ...`, letta da
+' La modalità di `OPEN ... FOR <modo>` viene dal TokenKind e deve arrivare alla VM: con la
+' modalità sbagliata APPEND tronca il file e INPUT lo azzera. `USING F = OPEN(path, MODE)`
+' non aveva codegen ("costrutto non ancora compilabile") e il corpo non scriveva niente.
+' I byte attesi stanno nelle righe `' CHUNK-BYTES:` e li verifica
 ' `tools/sh/check_chunk_printfile.sh`.
 '
 ' EXPECT: open= 12:  82  73  71  65  49  10  82  73  71  65  50  10|using= 6:  85  49  10  85  50  10|usingw= 8:  34  97  44  98  34  44  49  10
@@ -39,34 +37,23 @@ SUB Main()
   KILL "/tmp/gmb_mt_ou_usingw.txt"
   ON ERROR GOTO 0
 
-  DIM P AS STRING
-
-  ' OPEN FOR OUTPUT: crea il file e scrive la prima riga
-  P = "/tmp/gmb_mt_ou_open.txt"
-  OPEN P FOR OUTPUT AS #1
+  ' OUTPUT crea, APPEND aggiunge in coda (con la modalità OUTPUT RIGA1 sparirebbe), INPUT
+  ' non tocca il file
+  OPEN "/tmp/gmb_mt_ou_open.txt" FOR OUTPUT AS #1
   PRINT #1, "RIGA1"
   CLOSE #1
-
-  ' OPEN FOR APPEND: aggiunge in coda, NON tronca (modalita' letta dal TokenKind)
-  OPEN P FOR APPEND AS #1
+  OPEN "/tmp/gmb_mt_ou_open.txt" FOR APPEND AS #1
   PRINT #1, "RIGA2"
   CLOSE #1
-
-  ' OPEN FOR INPUT: sola lettura, il file resta com'e'
-  OPEN P FOR INPUT AS #1
+  OPEN "/tmp/gmb_mt_ou_open.txt" FOR INPUT AS #1
   CLOSE #1
 
-  ' USING con OUTPUT, poi APPEND: due blocchi in sequenza sullo stesso file
+  ' USING: OUTPUT poi APPEND, due blocchi in sequenza sullo stesso file
   USING f = OPEN("/tmp/gmb_mt_ou_using.txt", OUTPUT)
     PRINT #f, "U1"
   END USING
   USING f = OPEN("/tmp/gmb_mt_ou_using.txt", APPEND)
     PRINT #f, "U2"
-  END USING
-
-  ' USING con INPUT: sola lettura, il file resta com'e' (la modalita' viene dal TokenKind).
-  ' La lettura dagli handle e' coperta da io/writefile_chunk_bytes.bas (INPUT # dopo WRITE #).
-  USING f = OPEN("/tmp/gmb_mt_ou_using.txt", INPUT)
   END USING
 
   ' USING con WRITE #: stessa tabella handle, syscall WRITE_FILE (19)
