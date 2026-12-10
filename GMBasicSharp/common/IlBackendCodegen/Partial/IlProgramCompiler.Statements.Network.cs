@@ -158,27 +158,36 @@ public sealed partial class IlProgramCompiler
 
     private void EmitPrintFileStatement(PrintFileStmt stmt)
     {
-        foreach (var arg in stmt.Arguments)
+        // PRINT # termina con ';' o ',' come ULTIMO argomento → NESSUN a capo (parità BASIC,
+        // print_hold del frontend C). Il separatore FINALE non scrive nemmeno sé stesso: è un
+        // marker di continuazione, non contenuto (stessa regola di PCode, VM/C e C99Native).
+        var endsWithSeparator = stmt.Arguments.Length > 0
+            && stmt.Arguments[^1] is { Expression: null, Separator: ";" or "," };
+        var count = endsWithSeparator ? stmt.Arguments.Length - 1 : stmt.Arguments.Length;
+        for (var i = 0; i < count; i++)
         {
-            EmitInt64Argument(stmt.FileNumber);
+            var arg = stmt.Arguments[i];
             if (arg.Expression is not null)
             {
+                EmitInt64Argument(stmt.FileNumber);
                 EmitExpression(arg.Expression);
                 // Box a object: il runtime decide (JSON per un handle JSON, ToString altrimenti).
                 var argClr = DataTypeMapper.Map(NormalizeInferredType(InferType(arg.Expression)), _types, _classTypes);
                 if (argClr.IsValueType) _il.Emit(OpCodes.Box, argClr);
+                _il.Emit(OpCodes.Call, FileWriteNumberOrJsonMethod);
+                _il.Emit(OpCodes.Pop);
             }
-            else
+            else if (arg.Separator == ",")
             {
-                // Separatore: "," → tab (parità PRINT), ";" → nulla.
-                _il.Emit(OpCodes.Ldstr, arg.Separator == "," ? "\t" : "");
+                // Separatore "," → zona di stampa di 14 colonne (spazi, la stessa regola
+                // del PRINT a console). Una CHIAMATA, non un valore: nessun byte dei dati
+                // può essere scambiato per un separatore (un CHR$(1) resta il byte 1).
+                EmitInt64Argument(stmt.FileNumber);
+                _il.Emit(OpCodes.Call, FileWriteTabZoneMethod);
+                _il.Emit(OpCodes.Pop);
             }
-            _il.Emit(OpCodes.Call, FileWriteNumberOrJsonMethod);
-            _il.Emit(OpCodes.Pop);
+            // ';' fra argomenti: nessun byte.
         }
-        // PRINT # termina con ';' o ',' come ULTIMO argomento → NESSUN a capo (parità BASIC).
-        var endsWithSeparator = stmt.Arguments.Length > 0
-            && stmt.Arguments[^1] is { Expression: null, Separator: ";" or "," };
         if (endsWithSeparator) return;
         EmitInt64Argument(stmt.FileNumber);
         _il.Emit(OpCodes.Ldstr, "\n");

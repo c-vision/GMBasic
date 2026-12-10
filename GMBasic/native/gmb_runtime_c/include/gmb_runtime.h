@@ -969,6 +969,9 @@ gmb_int_t gmb_file_open_auto(gmb_string_t path, const char* mode, gmb_int_t* han
 gmb_int_t gmb_file_free_file(void);
 gmb_int_t gmb_file_write_string(gmb_int_t handle, gmb_string_t s);
 gmb_int_t gmb_file_write_newline(gmb_int_t handle);
+/* PRINT # con separatore ',': spazi fino alla zona di 14 colonne successiva (come
+ * gmb_print_tab_zone a console). Ritorna gli spazi scritti, -1 su handle invalido. */
+gmb_int_t gmb_file_print_tab_zone(gmb_int_t handle);
 gmb_int_t gmb_file_read_line(gmb_int_t handle, gmb_string_t* out);
 gmb_int_t gmb_file_read_line_val(gmb_int_t handle, gmb_val_t* out);
 gmb_string_t* gmb_file_read_csv_line(gmb_int_t handle, gmb_int_t* count_out);

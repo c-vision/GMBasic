@@ -81,12 +81,43 @@ public sealed partial class Compiler
     private void VisitPrintFileStatement(PrintFileStmt stmt)
     {
         VisitExpression(stmt.FileNumber);
-        foreach (var arg in stmt.Arguments)
+        // `PRINT #n, x;` / `x,` (separatore FINALE) = print_hold: nessun a capo, come
+        // l'emitter IL e il print_hold del frontend C. Il separatore finale non scrive
+        // nemmeno sé stesso: è un marker di continuazione, non contenuto.
+        var endsWithSeparator = stmt.Arguments.Length > 0
+            && stmt.Arguments[^1] is { Expression: null, Separator: ";" or "," };
+        var count = endsWithSeparator ? stmt.Arguments.Length - 1 : stmt.Arguments.Length;
+        // TAG DI TIPO prima di ogni valore: 0 = dato, 1 = zona di stampa del separatore
+        // ','. Il segnale viaggia FUORI dai dati (uno slot numerico per argomento): un
+        // CHR$(1) scritto dall'utente resta il byte 1 nel file e non può diventare una
+        // zona di spazi. Prima il separatore era una stringa di UN byte 0x01, cioè un
+        // valore che i dati possono produrre.
+        var argCount = 1;   // FileNumber
+        for (var i = 0; i < count; i++)
         {
-            if (arg.Expression is not null) VisitExpression(arg.Expression);
-            else EmitConstant(arg.Separator ?? string.Empty);
+            var arg = stmt.Arguments[i];
+            if (arg.Expression is not null)
+            {
+                EmitConstant(0.0);
+                VisitExpression(arg.Expression);
+                argCount += 2;
+            }
+            else if (arg.Separator == ",")
+            {
+                // `,` = zona di stampa di 14 colonne (stessa regola del PRINT a console):
+                // il numero di spazi dipende dalla colonna corrente, nota solo al runtime.
+                EmitConstant(1.0);
+                argCount += 1;
+            }
+            // `;` fra argomenti: nessun byte, nessun argomento.
         }
-        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.PRINT_FILE); EmitByte((byte)((stmt.Arguments.Length + 1)));
+        // Il newline è un ARGOMENTO esplicito (tag 0): il runtime scrive solo quello che
+        // riceve, così la regola del separatore finale è una sola sulle quattro gambe.
+        if (!endsWithSeparator) { EmitConstant(0.0); EmitConstant("\n"); argCount += 2; }
+        if (argCount > 255)
+            throw new Exception("PRINT #: troppi argomenti (max 126 con i tag di tipo).");
+        EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.PRINT_FILE);
+        EmitByte((byte)argCount);
     }
     
     /// <summary>

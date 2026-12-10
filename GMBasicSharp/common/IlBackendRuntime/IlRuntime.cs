@@ -2752,6 +2752,7 @@ public static partial class IlRuntime
         };
         if (mode == "a") GetFile(handle).Seek(0, SeekOrigin.End);
         FileNumberToHandle[fileNum] = handle;
+        FileColumn[fileNum] = 0;   /* nuova riga logica: la zona di PRINT # riparte da 0 */
         return handle;
     }
     /// <summary>CLOSE via file number: rilascia l'handle registrato.</summary>
@@ -2763,15 +2764,21 @@ public static partial class IlRuntime
             foreach (var kv in FileNumberToHandle.ToList())
                 FClose(kv.Value);
             FileNumberToHandle.Clear();
+            FileColumn.Clear();
         }
         catch { }
     }
 
     public static long FileCloseNumber(long fileNum)
     {
+        FileColumn.TryRemove(fileNum, out _);
         if (FileNumberToHandle.TryRemove(fileNum, out var handle)) return FClose(handle);
         return -1;
     }
+
+    /// <summary>Colonna corrente del PRINT # per file number (zona di stampa di 14
+    /// colonne, la stessa regola del PRINT a console). Un LF la azzera.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> FileColumn = new();
     /// <summary>Content type per file number (1 = JSON, come task.FileContentTypes del
     /// PCodeVM): serve al PRINT #h per serializzare un oggetto come JSON invece del
     /// ToString() del CLR (bug reale: `JSON OPEN` + `PRINT #h, obj` scriveva
@@ -2815,6 +2822,8 @@ public static partial class IlRuntime
     /// (parità PCode PRINT_FILE con FileContentTypes == 1), altrimenti Convert.ToString.</summary>
     public static long FileWriteNumberOrJson(long fileNum, object? v)
     {
+        // Il separatore ',' NON passa di qui: il compilatore emette una CHIAMATA a
+        // FileWriteTabZone (niente valori speciali nei dati: un CHR$(1) è il byte 1).
         string text;
         if (FileNumberContentType.TryGetValue(fileNum, out var ct) && ct == 1)
         {
@@ -2828,12 +2837,33 @@ public static partial class IlRuntime
         return FileWriteNumber(fileNum, text);
     }
 
+    /// <summary>PRINT # con separatore ',': zona di stampa di 14 colonne riempita di
+    /// SPAZI, come il PRINT a console (un TAB non allinea il testo). È una chiamata
+    /// dedicata: nessun byte dei dati può essere scambiato per un separatore.</summary>
+    public static long FileWriteTabZone(long fileNum)
+    {
+        var col = FileColumn.TryGetValue(fileNum, out var zc) ? zc : 0;
+        var padding = 14 - (col % 14);
+        if (padding <= 0) padding = 14;
+        return FileWriteNumber(fileNum, new string(' ', padding));
+    }
+
     /// <summary>WRITE via file number.</summary>
     public static long FileWriteNumber(long fileNum, string text)
     {
         if (!FileNumberToHandle.TryGetValue(fileNum, out var handle)) return -1;
-        var bytes = System.Text.Encoding.UTF8.GetBytes(text ?? "");
+        text ??= "";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(text);
         GetFile(handle).Write(bytes, 0, bytes.Length);
+        // Colonna per la zona di PRINT #: conta i code point (una coppia surrogata = 1),
+        // un LF azzera. Stessa regola del runtime C (gmb_file_cols) e della console.
+        var col = FileColumn.TryGetValue(fileNum, out var c0) ? c0 : 0;
+        foreach (var ch in text)
+        {
+            if (ch == '\n') col = 0;
+            else if (!char.IsLowSurrogate(ch)) col++;
+        }
+        FileColumn[fileNum] = col;
         return bytes.Length;
     }
     /// <summary>Formatta UN campo per WRITE # (stile BASIC, parità PCode WRITE_FILE):

@@ -531,6 +531,10 @@ public sealed partial class IlProgramCompiler
     /// <summary>PRINT #h: serializza JSON se l'handle è JSON, altrimenti Convert.ToString.</summary>
     private static readonly MethodInfo FileWriteNumberOrJsonMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileWriteNumberOrJson), [typeof(long), typeof(object)])!;
+    /// <summary>PRINT # con separatore ',': zona di stampa di 14 colonne. Chiamata
+    /// dedicata: il separatore non viaggia come valore (un CHR$(1) è dato).</summary>
+    private static readonly MethodInfo FileWriteTabZoneMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileWriteTabZone), [typeof(long)])!;
     private static readonly MethodInfo FileWriteNumberMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileWriteNumber), [typeof(long), typeof(string)])!;
     private static readonly MethodInfo FileWriteFieldMethod =

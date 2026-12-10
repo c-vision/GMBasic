@@ -114,6 +114,10 @@ gmb_int_t gmb_file_move(gmb_string_t src, gmb_string_t dst) {
 #define GMB_MAX_FILES 64
 static FILE* gmb_file_handles[GMB_MAX_FILES] = {0};
 static int gmb_file_reclen[GMB_MAX_FILES] = {0};   /* LEN dei file aperti FOR RANDOM (0 = non RANDOM) */
+/* Colonna corrente del PRINT #, per handle: serve alla zona di stampa della virgola
+ * (14 colonne, la STESSA regola del PRINT a console — `PRINT #` scrive il testo come
+ * appare a video). Conta i code point; un LF la azzera. */
+static int gmb_file_cols[GMB_MAX_FILES] = {0};
 
 // EOF(handle): -1 (true) se il cursore è alla fine del file, 0 (false) altrimenti.
 gmb_int_t gmb_file_eof(gmb_int_t handle) {
@@ -163,7 +167,7 @@ gmb_int_t gmb_file_open_auto(gmb_string_t path, const char* mode, gmb_int_t* han
     FILE* f = gmb_file_fopen_mode(path.data, mode);
     if (!f) return -1;
     for (int i = 1; i < GMB_MAX_FILES; i++)
-        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; *handle_out = i; g_s_file_error = 0; return 0; }
+        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; gmb_file_cols[i] = 0; *handle_out = i; g_s_file_error = 0; return 0; }
     fclose(f);
     g_s_file_error = 1;
     return -1;
@@ -176,10 +180,10 @@ gmb_int_t gmb_file_open(gmb_string_t path, const char* mode, gmb_int_t* handle_o
      * se valido e libero; altrimenti alloca il primo libero ≥ 1. Così `DIM h` + `OPEN AS #h`
      * lascia h=0 (canone IL) mentre `#N`/FREEFILE usano il numero 1-based. */
     if (*handle_out >= 0 && *handle_out < GMB_MAX_FILES && !gmb_file_handles[*handle_out]) {
-        gmb_file_handles[*handle_out] = f; g_s_file_error = 0; return 0;
+        gmb_file_handles[*handle_out] = f; gmb_file_cols[*handle_out] = 0; g_s_file_error = 0; return 0;
     }
     for (int i = 1; i < GMB_MAX_FILES; i++)
-        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; *handle_out = i; g_s_file_error = 0; return 0; }
+        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; gmb_file_cols[i] = 0; *handle_out = i; g_s_file_error = 0; return 0; }
     fclose(f);
     g_s_file_error = 1;
     return -1;
@@ -276,13 +280,34 @@ gmb_int_t gmb_file_write_string(gmb_int_t handle, gmb_string_t s) {
     if (handle < 0 || handle >= GMB_MAX_FILES || !gmb_file_handles[handle]) return -1;
     const char* d = s.data ? s.data : "";
     fputs(d, gmb_file_handles[handle]);
+    /* Avanza la colonna del PRINT #: i byte di continuazione UTF-8 non contano (parità
+     * g_print_col a console e OP_PRINT_TAB_ZONE della VM, che contano code point). */
+    int col = gmb_file_cols[handle];
+    for (const unsigned char* p = (const unsigned char*)d; *p; p++) {
+        if (*p == '\n') col = 0;
+        else if ((*p & 0xC0) != 0x80) col++;
+    }
+    gmb_file_cols[handle] = col;
     return (gmb_int_t)strlen(d);
 }
 
 gmb_int_t gmb_file_write_newline(gmb_int_t handle) {
     if (handle < 0 || handle >= GMB_MAX_FILES || !gmb_file_handles[handle]) return -1;
     fputc('\n', gmb_file_handles[handle]);
+    gmb_file_cols[handle] = 0;
     return 0;
+}
+
+/* Zona di stampa della virgola di PRINT #: riempie con SPAZI fino alla zona di 14
+ * colonne successiva (NON scrive un byte TAB), come gmb_print_tab_zone a console.
+ * Ritorna il numero di spazi scritti, -1 su handle invalido. */
+gmb_int_t gmb_file_print_tab_zone(gmb_int_t handle) {
+    if (handle < 0 || handle >= GMB_MAX_FILES || !gmb_file_handles[handle]) return -1;
+    int padding = 14 - (gmb_file_cols[handle] % 14);
+    if (padding <= 0) padding = 14;
+    for (int i = 0; i < padding; i++) fputc(' ', gmb_file_handles[handle]);
+    gmb_file_cols[handle] += padding;
+    return (gmb_int_t)padding;
 }
 
 // Legge una riga: restituisce 0 con stringa letta, 1 su EOF.
@@ -417,6 +442,7 @@ gmb_int_t gmb_file_close(gmb_int_t handle) {
     fclose(gmb_file_handles[handle]);
     gmb_file_handles[handle] = NULL;
     gmb_file_reclen[handle] = 0;
+    gmb_file_cols[handle] = 0;
     return 0;
 }
 

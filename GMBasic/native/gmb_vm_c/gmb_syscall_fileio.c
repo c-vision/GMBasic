@@ -79,9 +79,19 @@ gmb_stack_entry_t e;
 int i;
 int n;
         {
-            gmb_stack_entry_t pv[16];
-            for (int i = 0; i < argc && i < 16 && task->sp > 0; i++)
+            gmb_stack_entry_t pvl[32];
+            gmb_stack_entry_t* pv = pvl;
+            /* Ogni dato occupa DUE slot (tag di tipo + valore): con 16 slot fissi un
+             * PRINT # con più di 6 argomenti veniva troncato. Oltre 32 → heap. */
+            if (argc > 32)
+            {
+                pv = (gmb_stack_entry_t*)calloc((size_t)argc, sizeof(gmb_stack_entry_t));
+                if (!pv) return 0;
+            }
+            int npop = 0;
+            for (int i = 0; i < argc && task->sp > 0; i++, npop++)
                 pv[i] = gmb_task_pop(task);
+            argc = npop;
             /* push order: FileNumber PRIMA, poi gli argomenti → l'ultimo pop è FileNumber */
             double n = argc >= 1 ? (pv[argc - 1].type == 1 ? pv[argc - 1].num : 0.0) : 0.0;
             int idx = (int)n;
@@ -97,6 +107,28 @@ int n;
                 {
                     e = pv[i];
                     if (is_write && i != argc - 2) gmb_strbuf_append(&b, ",", 1);
+                    /* TAG DI TIPO emesso da Compiler.Files.cs PRIMA di ogni valore:
+                     * 0 = dato, 1 = zona di stampa del separatore ',' (14 colonne di
+                     * spazi, la stessa regola del PRINT a console; niente byte TAB).
+                     * Il tag è uno slot numerico FUORI dai dati: un CHR$(1) scritto
+                     * dall'utente resta il byte 1 nel file. */
+                    if (!is_write && e.type == 1 && e.num == 1.0)
+                    {
+                        /* Il testo già accumulato va scritto PRIMA degli spazi: la zona
+                         * dipende dalla colonna che il file ha davvero. Prima il padding
+                         * finiva in testa alla riga (14 spazi prima di "AB"). */
+                        gmb_string_t pre = gmb_strbuf_to_string(&b);
+                        gmb_file_write_string(g_vm_file_handles[idx], pre);
+                        if (pre.data) free(pre.data);
+                        gmb_file_print_tab_zone(g_vm_file_handles[idx]);
+                        continue;
+                    }
+                    if (!is_write && e.type == 1 && e.num == 0.0)
+                    {
+                        /* Tag 0: il valore è lo slot successivo (indice minore). Il for
+                         * poi fa i-- e passa al tag dell'argomento precedente. */
+                        if (i > 0) e = pv[--i];
+                    }
                     if (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING)
                     {
                         gmb_obj_string_t* os = (gmb_obj_string_t*)e.ref;
@@ -138,11 +170,15 @@ int n;
                 }
                 gmb_string_t s = gmb_strbuf_to_string(&b);
                 gmb_file_write_string(g_vm_file_handles[idx], s);
-                if (is_write || code == 16) gmb_file_write_newline(g_vm_file_handles[idx]);
+                /* PRINT_FILE (16): il newline è un ARGOMENTO esplicito del compiler (assente
+                 * se la riga finisce con ';' o ',' → print_hold). Solo WRITE_FILE chiude la
+                 * riga da sé. Prima PRINT # aggiungeva sempre '\n' (byte in più nel file). */
+                if (is_write) gmb_file_write_newline(g_vm_file_handles[idx]);
                 if (s.data) free(s.data);
                 gmb_strbuf_free(&b);
             }
-            for (int i = 0; i < argc && i < 16; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+            for (int i = 0; i < argc; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+            if (pv != pvl) free(pv);
             return 0;
         }
 }

@@ -1864,21 +1864,40 @@ internal sealed partial class PCodeProcessor
                 {
                     var fileNum = vals[0] is double fnPf ? fnPf : 0.0;
                     var isJson = task.FileContentTypes.TryGetValue((int)fileNum, out var ct) && ct == 1;
-                    string text;
                     if (isJson && vals.Length >= 2)
                     {
-                        var jsonNode = ObjectToJsonNode(vals[1]);
-                        text = jsonNode?.ToJsonString() ?? "{}";
+                        // Protocollo con tag (Compiler.Files.cs): vals[1] = tipo (0 = dato),
+                        // il valore segue.
+                        var jsonNode = ObjectToJsonNode(vals.Length >= 3 ? vals[2] : null);
+                        var text = jsonNode?.ToJsonString() ?? "{}";
+                        if (task.FileHandles.TryGetValue((int)fileNum, out var jhandle))
+                            _runtime.File.Write(jhandle, text);
+                        break;
                     }
-                    else
-                    {
-                        // Coerente col PRINT normale: FormatPrintValue formatta le liste come
-                        // [a, 10] (PRINT #F usava ToString() → List<object?> diventava
-                        // 'System.Collections.Generic.List`1[...]').
-                        text = string.Join("", vals.Skip(1).Select(v => FormatPrintValue(v))) + "\n";
-                    }
+                    // NIENTE padding numerico di PRINT: il formato a colonne (" 42 ") è della
+                    // CONSOLE, non del file (parità IL FileWriteNumberOrJson e C99Native).
+                    // NIENTE newline qui: il "\n" arriva come ultimo ARGOMENTO dal compiler,
+                    // che lo omette per `PRINT #n, x;` / `x,` (print_hold) — così la regola
+                    // del separatore finale è una sola per IL, PCode, VM/C e C99Native.
+                    // TAG DI TIPO emesso da Compiler.Files.cs PRIMA di ogni valore:
+                    // 0 = dato (il valore segue), 1 = zona di stampa del separatore ','
+                    // (14 colonne di spazi, la STESSA regola del PRINT a console; un TAB
+                    // non allinea il testo). Il tag è uno slot fuori dai dati: un CHR$(1)
+                    // scritto dall'utente resta il byte 1 nel file.
                     if (task.FileHandles.TryGetValue((int)fileNum, out var handle))
-                        _runtime.File.Write(handle, text);
+                    {
+                        for (var vi = 1; vi < vals.Length; vi++)
+                        {
+                            if (vals[vi] is double tagZone && tagZone == 1.0)
+                            {
+                                _runtime.File.WriteTabZone(handle);
+                                continue;
+                            }
+                            if (vals[vi] is double tagData && tagData == 0.0) vi++;
+                            if (vi >= vals.Length) break;
+                            _runtime.File.Write(handle, ConcatFormat(vals[vi]));
+                        }
+                    }
                 }
                 break;
             }

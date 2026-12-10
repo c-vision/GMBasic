@@ -17,6 +17,9 @@ public sealed class FileService : IFileService
     // per handle, creato alla prima lettura e riusato, risolve il problema senza toccare
     // Write/Seek (che operano ancora direttamente su _handles[handle], invariati).
     private readonly Dictionary<long, StreamReader> _lineReaders = new();
+    // Colonna corrente del PRINT # per handle: la virgola di PRINT è una zona di stampa
+    // di 14 colonne (spazi), la stessa regola del PRINT a console. Un LF la azzera.
+    private readonly Dictionary<long, int> _columns = new();
 
     public long Open(string path, string mode)
     {
@@ -42,6 +45,7 @@ public sealed class FileService : IFileService
         var fs = new FileStream(path, fm, fa);
         var handle = _nextHandle++;
         _handles[handle] = fs;
+        _columns[handle] = 0;
         return handle;
     }
 
@@ -56,15 +60,36 @@ public sealed class FileService : IFileService
             fs.Close();
             _handles.Remove(handle);
         }
+        _columns.Remove(handle);
     }
 
     public void Write(long handle, string text)
     {
         if (_handles.TryGetValue(handle, out var fs))
         {
+            text ??= "";
             var bytes = System.Text.Encoding.UTF8.GetBytes(text);
             fs.Write(bytes, 0, bytes.Length);
+            // Colonna per la zona di PRINT #: conta i code point (una coppia surrogata = 1),
+            // un LF azzera. Stessa regola del runtime C (gmb_file_cols) e della console.
+            var col = _columns.TryGetValue(handle, out var c0) ? c0 : 0;
+            foreach (var ch in text)
+            {
+                if (ch == '\n') col = 0;
+                else if (!char.IsLowSurrogate(ch)) col++;
+            }
+            _columns[handle] = col;
         }
+    }
+
+    /// <summary>PRINT # con separatore ',': spazi fino alla zona di 14 colonne successiva
+    /// (stessa regola del PRINT a console). NON scrive un byte TAB.</summary>
+    public void WriteTabZone(long handle)
+    {
+        var col = _columns.TryGetValue(handle, out var c) ? c : 0;
+        var padding = 14 - (col % 14);
+        if (padding <= 0) padding = 14;
+        Write(handle, new string(' ', padding));
     }
 
     public void WriteBytes(long handle, byte[] data)

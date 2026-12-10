@@ -8,6 +8,9 @@ public interface IFileService
     long Open(string path, string mode);
     void Close(long handle);
     void Write(long handle, string text);
+    /// <summary>PRINT # con separatore ',': spazi fino alla zona di 14 colonne successiva
+    /// (stessa regola del PRINT a console). Non scrive un byte TAB.</summary>
+    void WriteTabZone(long handle);
     void WriteBytes(long handle, byte[] data);
     void WriteLine(long handle, string? text);
     string? ReadLine(long handle);

@@ -26740,10 +26740,23 @@ static void st_printfile(ctx_t* c, gmb_stmt_t* s) {
                 emit_str_operand(c, s->print_args[i]);
             }
             sb_put(&c->out, ");\n");
+            /* Separatore ',' DOPO questo argomento (non ultimo) = zona di stampa di 14
+             * colonne riempita di SPAZI, la stessa regola del PRINT a console (`;` non
+             * scrive nulla). Un byte TAB non allinea il testo e non è la regola di PRINT:
+             * `PRINT #` scrive il testo come appare a video. */
+            if (s->flag != 1 && s->print_comma && s->print_comma[i] && i + 1 < s->nprint) {
+                ind(c); sb_put(&c->out, "gmb_file_print_tab_zone(");
+                emit_handle(c, s->file_num, s->line);
+                sb_put(&c->out, ");\n");
+            }
         }
-        ind(c); sb_put(&c->out, "gmb_file_write_newline(");
-        emit_handle(c, s->file_num, s->line);
-        sb_put(&c->out, ");\n");
+        /* print_hold (riga che finisce con ';' o ','): NESSUN a capo, come PRINT a console
+         * e IL/PCode/VM-C. Prima PRINT # chiudeva sempre la riga → un byte in più nel file. */
+        if (s->flag == 1 || !s->print_hold) {
+            ind(c); sb_put(&c->out, "gmb_file_write_newline(");
+            emit_handle(c, s->file_num, s->line);
+            sb_put(&c->out, ");\n");
+        }
         return;
     }
 }
