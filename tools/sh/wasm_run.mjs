@@ -34,6 +34,13 @@
 //
 // NIENTE variabili d'ambiente (AGENTS, regola primaria): l'ambiente WASI è vuoto per
 // scelta — un programma non deve poter cambiare comportamento da `env`.
+//
+// TIME LIMIT (2026-12-09). Un `.wasm` GMBASIC può restare appeso (loop d'attesa, blocking
+// su poll_oneoff senza eventi): senza limite, lo sweep del corpus si fermava sul primo
+// (`ai/gen_AI_AgentSwarm`, misurato). Il limite NON sta qui: `wasi.start()` è SINCRONO e
+// blocca l'event loop, quindi un timer JS non scatterebbe mai. Il timeout è del processo
+// figlio, in `wasm_test_boot.sh` (`timeout`), così uccide davvero il modulo e il chiamante
+// lo classifica `SLOW` invece di bloccarsi.
 import { readFileSync } from "node:fs";
 import { WASI } from "node:wasi";
 

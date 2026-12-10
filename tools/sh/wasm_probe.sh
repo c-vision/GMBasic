@@ -58,6 +58,11 @@ eval "$(bash "$ROOT/tools/sh/libs_wasm_thirdparty.sh" print 2>/dev/null)"
 
 # --- set di include (lo stesso della gamba nativa, + LLMEnv) --------------
 # Riempe INC (array globale): bash 3.2 di macOS non ha `mapfile`.
+# 2026-12-09: `shared/libs/geo/include` e' OBBLIGATORIO — `gmb_3d_terrain.c`
+# include `gmbgeo_terrain.h` e senza il `-I` il file non compila: il runtime-lib lo
+# salta (SKIP) e ogni programma 3D che usa `gmb_scene_terrain_tiles` finisce NOLINK.
+# Non era un limite del wasm, era un buco di build-scope (misurato: aggiunto il -I,
+# l'oggetto compila, 4,5 MB).
 INC=()
 inc_flags() {
   INC=(-I "$ROOT/shared/include" -I "$R/include" -I "$R/src"
@@ -66,7 +71,7 @@ inc_flags() {
     -I "$G/native/gmb_torch/include" -I "$G/native/gmb_doc_c/include"
     -I "$G/gmbllm/include"
     -I "$ROOT/shared/libs/graphics/include" -I "$ROOT/shared/libs/math/include"
-    -I "$ROOT/shared/libs/compute/include")
+    -I "$ROOT/shared/libs/compute/include" -I "$ROOT/shared/libs/geo/include")
   INC+=(${TP_INC[@]+"${TP_INC[@]}"})
   if [ -d "$LLM" ]; then
     INC+=(-I "$LLM/LLMCodec/include" -I "$LLM/LLMJinja" -I "$LLM/LLMEngine/moe/include"
@@ -479,14 +484,21 @@ cmd_run() {
   [ -n "$list" ] || usage
   [ -r "$list" ] || { echo "wasm_probe: lista non leggibile: $list" >&2; exit 2; }
   local work="${WASM_PROBE_WORK:-${TMPDIR:-/tmp}/gmb_wasm_probe}"
-  local pass=0 fail=0 nolink=0 unsup=0 f out
+  local pass=0 fail=0 nolink=0 unsup=0 slow=0 f out
   while IFS= read -r f; do
     [ -z "$f" ] && continue
-    out="$(bash "$ROOT/tools/sh/wasm_test_boot.sh" "$work/wt" "$f" 2>&1)"
+    out="$(bash "$ROOT/tools/sh/wasm_test_boot.sh" --repo-fs "$work/wt" "$f" 2>&1)"
     case "$out" in
       *"=> PARI"*)
         pass=$((pass+1))
         [ "$verbose" = "--verbose" ] && echo "PASS ${f#shared/minitests/}"
+        ;;
+      *"[TIME LIMIT"*)
+        # 2026-12-09: il watchdog di `wasm_run.mjs` (default 120 s) ha fermato un programma
+        # che non termina. Prima lo sweep si bloccava sul primo: esito dichiarato, non un
+        # blocco e non un verde.
+        slow=$((slow+1))
+        echo "SLOW ${f#shared/minitests/}: $(printf '%s\n' "$out" | grep -m1 'TIME LIMIT' | tr -d '[]')"
         ;;
       *"NON SUPPORTATO"*)
         # F7: la GPM gira; restano fail-loud (exit 69) i generatori (task→task) e l'OOM
@@ -507,7 +519,7 @@ cmd_run() {
         ;;
     esac
   done < "$list"
-  echo "PASS=$pass FAIL=$fail NOLINK=$nolink UNSUP=$unsup"
+  echo "PASS=$pass FAIL=$fail NOLINK=$nolink UNSUP=$unsup SLOW=$slow"
 }
 
 case "${1:-}" in

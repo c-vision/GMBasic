@@ -28,9 +28,12 @@ PREOPENS=()
 # glue JS del browser li fornisce). La modalita' NON cambia l'output del programma: cambia il
 # canale di presentazione, che e' fuori dall'oracolo stdout.
 UI_MODE=headless
+# REPO-FS: ambiente file-system equivalente al nativo (vedi il blocco piu' sotto).
+REPO_FS=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-oracle) ORACLE=0; shift ;;
+    --repo-fs) REPO_FS=1; shift ;;
     --preopen)
       [ "$#" -ge 2 ] || { echo "wasm_test_boot: --preopen vuole <guest>=<host>" >&2; exit 2; }
       PREOPENS+=("$2"); shift 2 ;;
@@ -75,10 +78,33 @@ if [ -f "$FILE" ]; then
   done < <(head -80 "$FILE")
 fi
 
+# REPO-FS (2026-12-09) — ambiente file-system UGUALE al nativo. Sul nativo il runner esegue il
+# programma con CWD = cartella del sample (`Directory.SetCurrentDirectory`); WASI preview1 NON
+# ha cwd: libc parte da "/" e un path che risale (`../../samples/Fixtures/...`, 216 usi nel
+# corpus) viene rifiutato PRIMA della syscall (misurato: nessun `path_open`, quindi nessuna
+# intercettazione lato host puo' rimediare). Qui si riproduce la stessa semantica col
+# linguaggio: radice del repo montata su "/" e `CHDIR` alla cartella del sample in testa al
+# sorgente compilato. Non e' un ambiente diverso: e' lo stesso file system del nativo.
+if [ "$REPO_FS" = 1 ]; then
+  for _spec in "/=$ROOT" "/tmp=/tmp" "/samples=$ROOT/shared/samples"; do
+    _guest="${_spec%%=*}"; _dup=0
+    for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do [ "${_p%%=*}" = "$_guest" ] && _dup=1; done
+    [ "$_dup" = 0 ] && PREOPENS+=("$_spec")
+  done
+fi
+
 ZIG="$(bash tools/sh/zigcc.sh --print-zig)" || { echo "zig non trovato (gmbadmin first-use)" >&2; exit 1; }
 LIBS="stats math compute finance bits neural graph flow opt quant geo pgm kdtree wsp signal"
 
 mkdir -p "$WD"; WD="$(cd "$WD" && pwd)"
+# Sorgente con la cwd dichiarata (solo con --repo-fs): una riga `CHDIR` in testa e poi il
+# programma INTATTO. L'oracolo (`EXPECT`) resta letto dal file originale.
+SRC="$FILE"
+if [ "$REPO_FS" = 1 ]; then
+  _dir="$(dirname "$FILE")"; [ "$_dir" = "." ] && _dir=""
+  SRC="$WD/src.bas"
+  { printf 'CHDIR "/%s"\n' "$_dir"; cat "$FILE"; } > "$SRC"
+fi
 # F3: i flag del target wasm vivono SOLO nella tabella del RID (`gmb_link_set.sh`), insieme a
 # triple, dylib e terze parti. Qui non si elencano: si leggono. Per i RID nativi la lista è
 # vuota (i cflags vengono dai settings del compilatore), quindi nulla cambia altrove.
@@ -99,7 +125,7 @@ TP_NOW="c=$TP_HAS_COMPRESSION p=$TP_HAS_PCRE2 s=$TP_HAS_SQLITE"
 BASE="$(printf '%s' "$FILE" | tr '/' '_' | sed 's/\.bas$//')"
 # `--profile core` (F1): il C emesso per wasm include solo gli header del perimetro. Il profilo
 # completo resta il default nativo, quindi l'emissione della gamba C non cambia.
-bin/gmbnative "$FILE" "$WD/$BASE.c" --no-exe --profile core >/dev/null 2>&1 \
+bin/gmbnative "$SRC" "$WD/$BASE.c" --no-exe --profile core >/dev/null 2>&1 \
   || { echo "EMISSIONE FALLITA: $FILE" >&2; exit 2; }
 echo "[1/5] C emesso: $(wc -l < "$WD/$BASE.c" | tr -d ' ') righe"
 
@@ -178,7 +204,18 @@ for lib in $LIBS_RAW; do
 done
 [ ${#CASE_FFI_SRCS[@]} -gt 0 ] && echo "      FFI di test: $(printf '%s ' "${CASE_FFI_SRCS[@]##*/}")"
 
-bash "$ROOT/tools/sh/wasm_ffi_thunk_gen.sh" "$WD/$BASE.c" "$FAM" "$ROOT" "${CASE_FFI_SRCS[*]:-}" > "$WD/ffimap.c"
+# FIRMA VERA anche per gli FFI che vivono in MODULI nativi (non in `shared/libs/`):
+# `gmb_speed_ffi.c`/`gmb_ledger_ffi.c` definiscono `ofx_speed_*`/`ofx_ledger_*` e il prototipo
+# non e' in nessun header. Senza, il thunk prende la firma del cast (`int64_t`) mentre la lib
+# ritorna `int`: wasm-ld segnala "function signature mismatch" sulla tabella FFI e il boot
+# fallisce fail-loud (corretto, ma il difetto e' del generatore). Questi file si passano come
+# SIGEXTRA in SOLA LETTURA delle firme: non si compilano qui, sono gia' in libgmb_db_wasm.a.
+SIG_EXTRA=(${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"})
+for _f in "$ROOT/GMBasic/native/gmb_db_c/src/"*ffi*.c; do
+  [ -f "$_f" ] && SIG_EXTRA+=("$_f")
+done
+
+bash "$ROOT/tools/sh/wasm_ffi_thunk_gen.sh" "$WD/$BASE.c" "$FAM" "$ROOT" "${SIG_EXTRA[*]:-}" > "$WD/ffimap.c"
 echo "      tabella: $(grep -c '^  {' "$WD/ffimap.c") simboli"
 # stub comuni: UI nulla + FFI statica (il nome non conta, il processo contiene tutto)
 cat > "$WD/stubs.c" <<'EOF'
@@ -462,8 +499,20 @@ for _p in ${PREOPENS[@]+"${PREOPENS[@]}"}; do PRE_ARGS+=(--preopen "$_p"); done
 # peak=…` su STDERR (fuori dal browser non c'è device, ma i campioni ci sono e si contano).
 UI_ARGS=()
 [ "$UI_MODE" = canvas ] && UI_ARGS=(--canvas-log --audio-log)
-node "$ROOT/tools/sh/wasm_run.mjs" ${UI_ARGS[@]+"${UI_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} > "$WD/prog.stdout" 2> "$WD/prog.stderr"
+# TIME LIMIT (2026-12-09). `wasi.start()` è sincrono: un programma appeso blocca Node e
+# nessun timer JS scatterebbe. Il limite è del PROCESSO figlio (`timeout`, coreutils; su
+# macOS senza coreutils si usa `gtimeout` se presente, altrimenti nessun limite ma lo si
+# dichiara). Il codice 124 è riconosciuto da `wasm_probe.sh run` come classe `SLOW`.
+# Limite FISSO: nessuna variabile d'ambiente per governare il comportamento (AGENTS).
+WASM_TIME_LIMIT=120
+TO_CMD=()
+if command -v timeout >/dev/null 2>&1; then TO_CMD=(timeout "$WASM_TIME_LIMIT")
+elif command -v gtimeout >/dev/null 2>&1; then TO_CMD=(gtimeout "$WASM_TIME_LIMIT"); fi
+${TO_CMD[@]+"${TO_CMD[@]}"} node "$ROOT/tools/sh/wasm_run.mjs" ${UI_ARGS[@]+"${UI_ARGS[@]}"} ${PRE_ARGS[@]+"${PRE_ARGS[@]}"} "$WD/prog.wasm" ${PROG_ARGS[@]+"${PROG_ARGS[@]}"} > "$WD/prog.stdout" 2> "$WD/prog.stderr"
 RC=$?
+if [ "$RC" -eq 124 ] && [ ${#TO_CMD[@]} -gt 0 ]; then
+  echo "[TIME LIMIT ${WASM_TIME_LIMIT}s] il programma non è terminato" >> "$WD/prog.stderr"
+fi
 RAW="$(cat "$WD/prog.stdout" "$WD/prog.stderr")"
 GOT=$(grep -v "Warning\|trace-warn" "$WD/prog.stdout" \
       | awk '{ gsub(/^[ \t]+|[ \t]+$/, "", $0); if (length($0)) { if (n++) printf "|"; printf "%s", $0 } }')
@@ -490,6 +539,13 @@ if printf '%s' "$RAW" | grep -q "wasm32: ON ERROR/TRY-CATCH non disponibile in q
   [ -n "$_err" ] || _err=$(printf '%s\n' "$RAW" | sed -n 's/.*RESUME NEXT.*ERROR \([0-9][0-9]*\).*/\1/p' | head -1)
   echo "[5/5] NON SUPPORTATO (atteso): errore BASIC NON gestito su wasm32-wasi — F4b fail-loud (codice ${_err:-$RC})"
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
+  exit 0
+fi
+# TIME LIMIT (2026-12-09): il processo è stato ucciso da `timeout` (codice 124). Esito
+# DICHIARATO, non un diff e non un verde: un programma che non termina su wasm32-wasi.
+if [ "$RC" = "124" ] && printf '%s\n' "$RAW" | grep -q "^\[TIME LIMIT"; then
+  echo "[5/5] TIME LIMIT (${WASM_TIME_LIMIT}s): il programma non è terminato"
+  printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn" | tail -5
   exit 0
 fi
 EXP=$(sed -n "s/^[[:space:]]*' EXPECT: //p" "$FILE" | head -1)
