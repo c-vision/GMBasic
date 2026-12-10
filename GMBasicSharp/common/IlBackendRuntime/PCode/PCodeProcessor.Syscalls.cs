@@ -1854,6 +1854,12 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.PRINT_FILE:
             {
+                // Chunk v1-3 (pre-2026-12-10): PRINT # usava UN solo slot per argomento, senza
+                // tag di tipo. Leggerlo col protocollo a tag interpreterebbe un valore 0/1 come
+                // tag (file sbagliato, nessun errore). Rifiuto ESPLICITO come per FFI v1.
+                if (_chunkFormatVersion < 4)
+                    throw new InvalidOperationException(
+                        $"PRINT #: chunk compilato con formato {_chunkFormatVersion} (serve 4, tag di tipo): ricompilare il sorgente.");
                 var vals = new object?[argCount];
                 for (var i = argCount - 1; i >= 0; i--)
                     vals[i] = task.Sp > 0 ? task.PopRef() : null;

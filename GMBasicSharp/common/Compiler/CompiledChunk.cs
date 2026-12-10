@@ -8,12 +8,13 @@ namespace Compiler;
 public sealed class CompiledChunk
 {
     /// <summary>
-    /// Versione del formato A1/GMBC. **3** = firme callback per-slot in coda a OP_CALL_FFI_T
-    /// (2026-11-11); **2** = descrittore FFI per argomento (2026-11-06); **1** = formato storico
-    /// (maschere), valido solo per chunk SENZA chiamate FFI. I chunk compilati in-process sono
-    /// sempre 3; il valore arriva da <c>ChunkA1Serializer.Deserialize</c> per i chunk da file.
+    /// Versione del formato A1/GMBC. **4** = PRINT # (PRINT_FILE) con tag di tipo per argomento
+    /// (2026-12-10); **3** = firme callback per-slot in coda a OP_CALL_FFI_T (2026-11-11);
+    /// **2** = descrittore FFI per argomento (2026-11-06); **1** = formato storico (maschere),
+    /// valido solo per chunk SENZA chiamate FFI. I chunk compilati in-process sono sempre 4;
+    /// il valore arriva da <c>ChunkA1Serializer.Deserialize</c> per i chunk da file.
     /// </summary>
-    public int FormatVersion { get; set; } = 3;
+    public int FormatVersion { get; set; } = 4;
 
     /// <summary>
     /// La sequenza di byte che rappresentano le istruzioni P-Code.

@@ -391,7 +391,7 @@ internal sealed partial class PCodeProcessor
         catch { }
     }
 
-    private readonly int _chunkFormatVersion = 2;
+    private readonly int _chunkFormatVersion = 4;
     private readonly Dictionary<int, string> _addrToProcedureName;
     private Dictionary<int, Basic.Runtime.Gpm.IslandRun> _islandByAddr = new();
     private int _islandCacheVersion = -1;

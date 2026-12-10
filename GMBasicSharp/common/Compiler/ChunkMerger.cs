@@ -33,8 +33,16 @@ public static class ChunkMerger
     public static CompiledChunk Merge(CompiledChunk main, IReadOnlyList<CompiledChunk> libraries,
         IReadOnlySet<string>? externNames = null)
     {
+        // Versione del risultato = la MINIMA dei chunk fusi: un chunk vecchio (PRINT # senza
+        // tag di tipo) dentro la fusione deve restare riconoscibile, altrimenti il suo PRINT #
+        // verrebbe letto col protocollo nuovo. Errore esplicito al PRINT # > file sbagliato.
+        var mergedVersion = main.FormatVersion;
+        foreach (var lib in libraries)
+            if (lib != null && lib.FormatVersion < mergedVersion) mergedVersion = lib.FormatVersion;
+
         var merged = new CompiledChunk
         {
+            FormatVersion = mergedVersion,
             EntryPoint = main.EntryPoint,
             GlobalCount = main.GlobalCount,
             LocalCount = main.LocalCount,

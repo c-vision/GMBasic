@@ -92,6 +92,23 @@ int n;
             for (int i = 0; i < argc && task->sp > 0; i++, npop++)
                 pv[i] = gmb_task_pop(task);
             argc = npop;
+            int is_write = (code == 19);
+            /* VERSIONE DEL CHUNK: il layout con tag 0/1 esiste dal formato 4. Un chunk
+             * compilato prima (1-3) ha UN solo slot per argomento: leggerlo col protocollo
+             * a tag tratterebbe un valore 0/1 come tag. Errore ESPLICITO (il chunk va
+             * ricompilato), mai un file con contenuto sbagliato. */
+            if (!is_write && (!vm || !vm->chunk || vm->chunk->version < GMB_CHUNK_PRINTFILE_TAG_VERSION))
+            {
+                int v = (vm && vm->chunk) ? (int)vm->chunk->version : 0;
+                char msg[192];
+                for (int i = 0; i < argc; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+                if (pv != pvl) free(pv);
+                snprintf(msg, sizeof(msg),
+                         "PRINT #: chunk compilato con formato %d (serve %d, tag di tipo): ricompilare il sorgente",
+                         v, GMB_CHUNK_PRINTFILE_TAG_VERSION);
+                gmb_raise_basic_error(task, 5, msg);
+                return 0;
+            }
             /* push order: FileNumber PRIMA, poi gli argomenti → l'ultimo pop è FileNumber */
             double n = argc >= 1 ? (pv[argc - 1].type == 1 ? pv[argc - 1].num : 0.0) : 0.0;
             int idx = (int)n;
@@ -102,7 +119,6 @@ int n;
                  * ordine SORGENTE da pv[argc-2] a pv[0]. Prima l'ordine era invertito
                  * ("Mario101" invece di "101Mario") e WRITE# non metteva né virgole né
                  * virgolette → il file non era rileggibile da INPUT # (divergenza VM/C). */
-                int is_write = (code == 19);
                 for (int i = argc - 2; i >= 0; i--)
                 {
                     e = pv[i];

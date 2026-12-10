@@ -17,11 +17,17 @@ extern "C" {
 #endif
 
 #define GMB_CHUNK_MAGIC "GMBC"
-/* 3 = tabella delle firme callback in coda a OP_CALL_FFI_T (2026-11-11: firma interna dei
+/* 4 = PRINT # (PRINT_FILE) con un TAG DI TIPO prima di ogni argomento (2026-12-10): slot
+ * numerico 0 = dato (il valore segue), 1 = zona di 14 colonne del separatore ','.
+ * 3 = tabella delle firme callback in coda a OP_CALL_FFI_T (2026-11-11: firma interna dei
  * callback PER-SLOT, arità 0-64). La 2 (descrittore FFI per argomento, 2026-11-06) resta letta;
  * la 1 (formato storico a maschere) è valida solo per chunk SENZA chiamate FFI, altrimenti
  * errore esplicito ("ricompilare"), mai un parse silenzioso. */
-#define GMB_CHUNK_VERSION 3
+#define GMB_CHUNK_VERSION 4
+/* Prima versione con il layout a tag di PRINT #: un chunk < 4 ha UN solo slot per argomento,
+ * quindi la VM/C deve rifiutare PRINT # con un errore esplicito invece di leggere un valore
+ * 0/1 come tag (un chunk salvato prima del 2026-12-10). */
+#define GMB_CHUNK_PRINTFILE_TAG_VERSION 4
 
 /* ---- Tipi di valore nel constant pool ---- */
 enum {
