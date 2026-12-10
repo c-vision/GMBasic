@@ -98,12 +98,41 @@ check_file()
 
 for f in "${FILES[@]}"; do check_file "$f" || BAD=$((BAD + 1)); done
 
+# ── Casi di ERRORE: letterale senza chiusura ─────────────────────────────────────────
+# Un letterale che arriva a EOF senza chiusura (`""""` raw, oppure `"abc`) mangerebbe il
+# resto del programma: il lexer deve rifiutare il file. Prima il chunk si scriveva e la VM
+# usciva 0 senza eseguire niente.
+# $1 = nome del caso, $2 = riga BASIC, $3 = testo atteso nel messaggio del lexer.
+check_lex_error()
+{
+  local NAME="$1" SRC="$2" WANT="$3" WORK LOG CHUNK_OUT
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
+  CHUNK_OUT="$WORK/case.chunk"
+  printf 'DIM s AS STRING\n%s\nPRINT "ciao"\n' "$SRC" > "$WORK/case.bas"
+  CASES=$((CASES + 1))
+  if "$CHUNK" "$WORK/case.bas" "$CHUNK_OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME: gmbchunk accetta il file"
+    BAD=$((BAD + 1))
+  elif ! grep -q "$WANT" "$WORK/log"; then
+    echo "FAIL $NAME: errore senza il motivo giusto: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif [ -f "$CHUNK_OUT" ]; then
+    echo "FAIL $NAME: chunk scritto lo stesso"
+    BAD=$((BAD + 1))
+  else
+    echo "PASS $NAME :: $(tail -1 "$WORK/log")"
+  fi
+  rm -rf "$WORK"
+}
+
 if [ "$CASES" -eq 0 ]; then
   echo "FAIL chunk gate: nessun caso verificato"
   exit 1
 fi
+check_lex_error "raw string non chiusa" 's = """"' "raw string"
+check_lex_error "stringa non chiusa" 's = "abc' "stringa"
 if [ "$BAD" -ne 0 ]; then
-  echo "chunk gate: $BAD file in divergenza su ${#FILES[@]}"
+  echo "chunk gate: $BAD caso/i in divergenza"
   exit 1
 fi
 echo "chunk gate: PASS (${#FILES[@]} file, $CASES casi)"

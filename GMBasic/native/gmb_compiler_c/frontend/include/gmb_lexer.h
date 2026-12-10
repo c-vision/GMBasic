@@ -21,6 +21,7 @@ typedef struct gmb_lex_result {
     int count;
     int cap;
     const char* error;    /* != NULL se errore di tokenizzazione */
+    int error_line;       /* riga dell'errore (0 se non impostata) */
     char* owned_src;      /* sorgente posseduto (quando preprocessato): liberato in free */
 } gmb_lex_result_t;
 

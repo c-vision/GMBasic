@@ -1432,23 +1432,32 @@ gmb_lex_result_t gmb_lexer_scan(const char* src, long len)
         /* stringa: """""" (raw), "..." (con "" escape), `...` (backtick), $"..." (interpolata) */
         if (c == '"') {
             long s = i; i++; col++;
+            int closed = 0;
             /* raw triple-quote: """ ... """ */
             if (i+1 < len && src[i] == '"' && src[i+1] == '"') {
                 i += 2; col += 2;
                 while (i < len) {
-                    if (i+2 < len && src[i]=='"' && src[i+1]=='"' && src[i+2]=='"') { i += 3; col += 3; break; }
+                    if (i+2 < len && src[i]=='"' && src[i+1]=='"' && src[i+2]=='"') { i += 3; col += 3; closed = 1; break; }
                     i++; col++;
                 }
+                /* Raw string senza la chiusura `"""`: senza errore il letterale arriva a
+                 * EOF e il resto del programma finisce dentro la stringa (`""""` = apertura
+                 * piu' un apice di contenuto): il chunk si scriveva e la VM usciva 0 senza
+                 * eseguire niente. */
+                if (!closed) { r.error = "raw string \"\"\" non chiusa"; r.error_line = line; return r; }
                 gmb_lex_push(&r, GMB_TOK_StringLiteral, src+s, (int)(i-s), line, col);
                 continue;
             }
             while (i < len) {
                 if (src[i] == '"') {
                     if (i+1 < len && src[i+1] == '"') { i += 2; col += 2; continue; } /* "" = quote letterale */
-                    i++; col++; break;
+                    i++; col++; closed = 1; break;
                 }
                 i++; col++;
             }
+            /* Stessa regola della raw string: senza la chiusura il letterale arriverebbe
+             * a EOF e mangerebbe il resto del file. */
+            if (!closed) { r.error = "stringa \"...\" non chiusa"; r.error_line = line; return r; }
             gmb_lex_push(&r, GMB_TOK_StringLiteral, src+s, (int)(i-s), line, col);
             continue;
         }

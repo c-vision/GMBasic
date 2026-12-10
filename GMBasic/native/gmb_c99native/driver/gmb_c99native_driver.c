@@ -657,6 +657,12 @@ int main(int argc, char** argv) {
     }
     alen = (long)strlen(src);
     gmb_lex_result_t lx = gmb_lexer_scan(src, alen);
+    /* Errore di tokenizzazione (es. raw string senza chiusura): niente codice. */
+    if (lx.error) {
+        fprintf(stderr, "lex error: %s (riga %d)\n", lx.error, lx.error_line);
+        gmb_lex_result_free(&lx); free(src);
+        return 3;
+    }
     gmb_lex_result_t lx2 = gmb_macro_expand(&lx);
     lx.owned_src = NULL;
     char* perr = NULL;

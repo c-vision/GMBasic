@@ -151,6 +151,13 @@ int main(int argc, char** argv) {
     }
 
     gmb_lex_result_t lx = gmb_lexer_scan(src, (long)strlen(src));
+    /* Errore di tokenizzazione (es. raw string senza chiusura): niente chunk. */
+    if (lx.error) {
+        fprintf(stderr, "lex error: %s (riga %d)\n", lx.error, lx.error_line);
+        gmb_lex_result_free(&lx); free(src);
+        if (bsp_tmp[0]) unlink(bsp_tmp);
+        return 3;
+    }
     gmb_lex_result_t lx2 = gmb_macro_expand(&lx);
     lx.owned_src = NULL;
     char* perr = NULL;
