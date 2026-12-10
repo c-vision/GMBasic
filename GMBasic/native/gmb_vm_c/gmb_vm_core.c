@@ -18175,6 +18175,10 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     double mode = (argCount >= 8 && args[argCount-2].type == 1) ? args[argCount-2].num : 1.0;
                     double fileNum = (argCount >= 6 && args[argCount-4].type == 1) ? args[argCount-4].num : 0.0;
                     const char* cmode = mode == 0 ? "r" : mode == 2 ? "a" : (mode == 3 || mode == 4) ? "w+" : "w";
+                    /* Copia del path: `args[]` viene rilasciato sotto, quindi `fname` non punta
+                     * più a niente quando si costruisce il messaggio d'errore dell'OPEN fallito. */
+                    char fpath[448];
+                    snprintf(fpath, sizeof(fpath), "%s", fname ? fname : "");
                     /* VM/C ha una PROPRIA mappa g_vm_file_handles[fileNum] → il runtime handle
                      * è un token opaco: ALLOCA (≥1, gmb_file_open_auto). Onorare fileNum=0 qui
                      * darebbe handle 0 e, per il file number 1 di `PRINT #1`, slot 0 vs 1
@@ -18203,7 +18207,23 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         }
                         push_num_entry(task, (double)handle, GMB_BT_NUMBER);
                     }
-                    else push_nil(task);
+                    else
+                    {
+                        /* MAI un silenzio: prima l'OPEN fallito pushava NIL e il programma
+                         * continuava senza file → gmb_vm_host usciva 0 e il file restava
+                         * assente o vuoto (invisibile al gate dei byte). Errore BASIC
+                         * catturabile da TRY/ON ERROR: 53 = File not found quando il file
+                         * manca, 76 = Path not found per gli altri casi (permessi, path
+                         * non valido). NIL resta sullo stack: l'AssignVariable successiva e
+                         * un ON ERROR RESUME NEXT trovano un valore, mai un handle finto. */
+                        char fmsg[512];
+                        const char* mname = mode == 0 ? "INPUT" : mode == 2 ? "APPEND"
+                                          : mode == 3 ? "RANDOM" : mode == 4 ? "BINARY" : "OUTPUT";
+                        snprintf(fmsg, sizeof(fmsg), "OPEN \"%s\" FOR %s: impossibile aprire il file",
+                                 fpath, mname);
+                        gmb_raise_basic_error(task, gmb_file_error() == 2 ? 53.0 : 76.0, fmsg);
+                        push_nil(task);
+                    }
                 }
                 else
                 {

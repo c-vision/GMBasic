@@ -7,6 +7,9 @@
 # `od`. Controlla anche magic GMBC + versione 4 (PRINT # con i tag di tipo): un chunk vecchio
 # la VM lo rifiuta. Un file rosso non ferma gli altri.
 #
+# Controlla anche l'errore esplicito di `OPEN` su un file inesistente: exit != 0, niente
+# file creato, nessuna riga eseguita dopo l'errore.
+#
 # Uso: tools/sh/check_chunk_printfile.sh [<file.bas> ...]   (default: i quattro casi di io/)
 # Exit: 0 = tutti i byte attesi, 1 = divergenza o binari mancanti.
 set -u
@@ -129,6 +132,43 @@ check_lex_error()
 
 check_lex_error "raw string non chiusa" 's = """"'
 check_lex_error "stringa non chiusa" 's = "abc'
+
+# ── Caso di ERRORE: OPEN di un file inesistente ─────────────────────────────────────
+# Prima l'OPEN fallito pushava NIL e la VM continuava: gmb_vm_host usciva 0 e il file
+# restava assente, quindi il gate non poteva vedere la differenza tra "errore" e
+# "nessun byte". Ora l'errore è esplicito: exit != 0, messaggio con il path, nessun file
+# creato e nessuna riga dopo l'OPEN (il programma si ferma).
+check_open_error()
+{
+  local WORK SRC OUT MISS
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
+  SRC="$WORK/open_missing.bas"
+  OUT="$WORK/case.chunk"
+  MISS="$WORK/assente.txt"   # la cartella è nuova: il file NON esiste
+  CASES=$((CASES + 1))
+  printf 'DIM P AS STRING\nP = "%s"\nOPEN P FOR INPUT AS #1\nPRINT #1, "x"\nCLOSE #1\nPRINT "dopo-open"\n' "$MISS" > "$SRC"
+  if ! "$CHUNK" "$SRC" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL OPEN file inesistente: gmbchunk: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL OPEN file inesistente: gmb_vm_host esce 0"
+    BAD=$((BAD + 1))
+  elif ! grep -q "impossibile aprire" "$WORK/log"; then
+    echo "FAIL OPEN file inesistente: errore senza il motivo giusto: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif [ -f "$MISS" ]; then
+    echo "FAIL OPEN file inesistente: file creato lo stesso"
+    BAD=$((BAD + 1))
+  elif grep -q "dopo-open" "$WORK/log"; then
+    echo "FAIL OPEN file inesistente: il programma continua dopo l'errore"
+    BAD=$((BAD + 1))
+  else
+    echo "PASS OPEN file inesistente :: $(grep -m1 'impossibile aprire' "$WORK/log")"
+  fi
+  rm -rf "$WORK"
+}
+
+check_open_error
 # I casi di errore girano sempre: se nessun MiniTest ha prodotto byte da confrontare
 # il gate non ha verificato niente e deve essere rosso lo stesso.
 if [ "$BYTES" -eq 0 ]; then

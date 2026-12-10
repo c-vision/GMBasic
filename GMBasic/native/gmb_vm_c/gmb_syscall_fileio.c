@@ -79,6 +79,17 @@ static int gmb_fo_15(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     return 0;
 }
 
+/* Un file number che non è in g_vm_file_handles[] non è un file vuoto: è un errore
+ * ESPLICITO (56 = Bad file number or handle). Prima PRINT #/INPUT #/PUT #/SEEK su un
+ * handle mai aperto uscivano 0 senza fare niente, quindi un OPEN fallito e un file vuoto
+ * erano indistinguibili. Catturabile: TRY/ON ERROR lo gestisce come PCode/IL. */
+static void fo_bad_handle(gmb_task_t* task, const char* op, int idx)
+{
+    char msg[160];
+    snprintf(msg, sizeof(msg), "%s: file number %d non aperto", op, idx);
+    gmb_raise_basic_error(task, 56, msg);
+}
+
 /* Scrive il testo sulla destinazione che il file number indica: l'handle del runtime
  * CONDIVISO (OPEN → OP_FILE_CMD/OPEN, tabella g_vm_file_handles) oppure il registro JSON
  * storico (JSON OPEN → OP_JFILE_OPEN, handle 1-based). Un solo punto per PRINT #/WRITE #. */
@@ -129,6 +140,7 @@ gmb_stack_entry_t e;
              * Un handle JSON è JSON per definizione (content type 1). */
             int shared_ok = (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0);
             int jfile_ok = (!shared_ok && idx >= 1 && vm_jfile_has(idx));
+            if (!shared_ok && !jfile_ok) fo_bad_handle(task, code == 19 ? "WRITE #" : "PRINT #", idx);
             if (shared_ok || jfile_ok)
             {
                 gmb_strbuf_t b = gmb_strbuf_new();
@@ -315,6 +327,7 @@ static int gmb_fo_21(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                 }
             }
         }
+        else fo_bad_handle(task, "PUT #", idx);
     }
     for (int i = 0; i < npop; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
     return 0;
@@ -392,10 +405,14 @@ static int gmb_fo_17(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
             }
         }
     }
-    else for (int i = 0; i < targets; i++)
+    else
     {
-        if (i < 32 && hints[i] == 1) push_num_entry(task, 0.0, GMB_BT_NUMBER);
-        else { gmb_obj_string_t* so = gmb_str_cstr(""); push_ref_new(task, (gmb_obj_t*)so, GMB_BT_STRING); }
+        fo_bad_handle(task, "INPUT #", idx);
+        for (int i = 0; i < targets; i++)
+        {
+            if (i < 32 && hints[i] == 1) push_num_entry(task, 0.0, GMB_BT_NUMBER);
+            else { gmb_obj_string_t* so = gmb_str_cstr(""); push_ref_new(task, (gmb_obj_t*)so, GMB_BT_STRING); }
+        }
     }
     return 0;
 }
@@ -419,7 +436,11 @@ static int gmb_fo_18(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
         }
         else push_num_entry(task, 0.0, GMB_BT_NUMBER);
     }
-    else push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    else
+    {
+        fo_bad_handle(task, "LINE INPUT #", idx);
+        push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    }
     return 0;
 }
 
@@ -542,6 +563,7 @@ static int gmb_fo_22(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     int idx = (int)fileNum;
     if (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0)
         gmb_file_seek(g_vm_file_handles[idx], (long)(pos > 1 ? pos - 1 : 0), 0);
+    else fo_bad_handle(task, "SEEK", idx);
     return 0;
 }
 
