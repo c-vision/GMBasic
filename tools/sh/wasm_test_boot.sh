@@ -110,7 +110,19 @@ SRC="$FILE"
 if [ "$REPO_FS" = 1 ]; then
   _dir="$(dirname "$FILE")"; [ "$_dir" = "." ] && _dir=""
   SRC="$WD/src.bas"
-  { printf 'CHDIR "/%s"\n' "$_dir"; cat "$FILE"; } > "$SRC"
+  # NIENTE riga in PIÙ, quando si può: un `CHDIR` anteposto sposta di 1 ogni numero di riga
+  # e gli errori che citano la riga (`@L52`, `(riga 40)`) diventavano DIFF FALSI sulla sola
+  # gamba wasm (misurato: `constructs/err_number_description`, `exceptions/stack_trace`).
+  # Se la prima riga è un commento o è vuota ci sta il `CHDIR` SOPRA la stessa riga
+  # (`CHDIR "…" : ' commento`, oppure al posto della riga vuota): il conteggio resta quello
+  # del file originale. Solo per i file che iniziano con codice (es. `IMPORT AI`) si antepone
+  # una riga, perché `IMPORT` deve restare la prima istruzione.
+  _first="$(head -1 "$FILE")"
+  case "$_first" in
+    "'"*) { printf 'CHDIR "/%s" : %s\n' "$_dir" "$_first"; tail -n +2 "$FILE"; } > "$SRC" ;;
+    "")   { printf 'CHDIR "/%s"\n' "$_dir"; tail -n +2 "$FILE"; } > "$SRC" ;;
+    *)    { printf 'CHDIR "/%s"\n' "$_dir"; cat "$FILE"; } > "$SRC" ;;
+  esac
 fi
 # F3: i flag del target wasm vivono SOLO nella tabella del RID (`gmb_link_set.sh`), insieme a
 # triple, dylib e terze parti. Qui non si elencano: si leggono. Per i RID nativi la lista è
@@ -637,5 +649,13 @@ fi
 EXP=$(sed -n "s/^[[:space:]]*' EXPECT: //p" "$FILE" | head -1 | sed -e 's/[[:space:]]*$//')
 echo "[5/5] EXPECT:   [$EXP]"
 echo "      OTTENUTO: [$GOT]"
+# SENZA ORACOLO: la gamba nativa ufficiale NON confronta (`if [ -n "$EXPECT" ] && ...` in
+# `tools/sh/test_minitests_c99native`): il MiniTest dichiara solo l'exit code. Qui si fa lo
+# stesso, ma l'uscita deve comunque essere 0 — il vecchio confronto "vuoto vs output"
+# produceva DIFF falsi (misurato: `console/cprint_parity`, che non ha `EXPECT`).
+if [ -z "$EXP" ]; then
+  if [ "$RC" = 0 ]; then echo "=> PARI (MiniTest senza oracolo: vale l'exit code, come la gamba nativa)"; exit 0; fi
+  echo "=> DIVERSO (MiniTest senza oracolo e uscita $RC)"; exit 1
+fi
 if [ "$GOT" = "$EXP" ]; then echo "=> PARI"; exit 0; fi
 echo "=> DIVERSO"; exit 1
