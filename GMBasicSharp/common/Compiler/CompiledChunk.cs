@@ -8,13 +8,21 @@ namespace Compiler;
 public sealed class CompiledChunk
 {
     /// <summary>
-    /// Versione del formato A1/GMBC. **4** = PRINT # (PRINT_FILE) con tag di tipo per argomento
-    /// (2026-12-10); **3** = firme callback per-slot in coda a OP_CALL_FFI_T (2026-11-11);
-    /// **2** = descrittore FFI per argomento (2026-11-06); **1** = formato storico (maschere),
-    /// valido solo per chunk SENZA chiamate FFI. I chunk compilati in-process sono sempre 4;
-    /// il valore arriva da <c>ChunkA1Serializer.Deserialize</c> per i chunk da file.
+    /// Prima versione del formato A1/GMBC con i TAG DI TIPO di PRINT #: prima di ogni argomento
+    /// uno slot numerico 0 = dato (il valore segue), 1 = zona di 14 colonne del separatore ','.
+    /// Un chunk più vecchio non ha i tag: PRINT # su un formato minore è un errore esplicito.
     /// </summary>
-    public int FormatVersion { get; set; } = 4;
+    public const int PrintFileTagFormatVersion = 4;
+
+    /// <summary>
+    /// Versione corrente del formato A1/GMBC: la più alta che <c>ChunkA1Serializer</c> scrive e
+    /// legge. Specchio di <c>GMB_CHUNK_VERSION</c> (la 3 = firme callback per-slot, la 2 =
+    /// descrittore FFI per argomento, la 1 = maschere FFI storiche).
+    /// </summary>
+    public const int CurrentFormatVersion = PrintFileTagFormatVersion;
+
+    /// <summary>Versione del formato di questo chunk (i chunk compilati in-process sono correnti).</summary>
+    public int FormatVersion { get; set; } = CurrentFormatVersion;
 
     /// <summary>
     /// La sequenza di byte che rappresentano le istruzioni P-Code.

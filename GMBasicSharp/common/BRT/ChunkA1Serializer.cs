@@ -18,21 +18,14 @@ public static class ChunkA1Serializer
     public const uint GMB_CONST_INT = 5;
     public const uint GMB_CONST_DATATYPE = 6;
 
-    /// <summary>Versione corrente del formato A1/GMBC scritta da <see cref="Serialize"/>.
-    /// **4** = PRINT # (PRINT_FILE) con tag di tipo per argomento (2026-12-10); **3** = firme
-    /// callback per-slot; **2** = descrittore FFI per argomento; **1** = maschere FFI storiche.
-    /// I chunk 1-3 restano leggibili: PRINT # su un chunk &lt; 4 è un errore esplicito
-    /// (PCodeVm/VM-C non leggono i valori come tag). Specchio di GMB_CHUNK_VERSION.</summary>
-    public const int CurrentVersion = 4;
-
     public static byte[] Serialize(CompiledChunk chunk, bool loadLines = true)
     {
         using var ms = new MemoryStream();
         using var w = new BinaryWriter(ms);
 
-        // MAGIC "GMBC" + VERSION (4 = PRINT # con tag di tipo, vedi CurrentVersion)
+        // MAGIC "GMBC" + VERSION (corrente: vedi CompiledChunk.CurrentFormatVersion)
         w.Write((byte)'G'); w.Write((byte)'M'); w.Write((byte)'B'); w.Write((byte)'C');
-        w.Write((byte)CurrentVersion);
+        w.Write((byte)CompiledChunk.CurrentFormatVersion);
 
         // HEAD: entry_point, global_count, data_count, code_len, consts_len
         WriteU32(w, (uint)chunk.EntryPoint);
@@ -168,13 +161,11 @@ public static class ChunkA1Serializer
             if (r.ReadByte() != (byte)"GMBC"[i])
                 throw new InvalidDataException("Magic A1/GMBC mancante nel chunk.");
         var version = r.ReadByte();
-        // 1 = formato storico (maschere FFI): leggibile SOLO se il chunk non usa FFI
-        //     (PCodeVM rifiuta la chiamata con un errore esplicito); 2 = descrittore per argomento;
-        // 3 = firme callback per-slot; 4 = PRINT # con tag di tipo. Un chunk vecchio resta
-        // leggibile, ma PRINT # su un formato < 4 è un errore esplicito (mai valori come tag).
-        if (version < 1 || version > CurrentVersion)
+        // I formati 1-3 restano leggibili (un chunk v1 con FFI è un errore esplicito in PCodeVM);
+        // un formato più alto del corrente non è di questa build.
+        if (version < 1 || version > CompiledChunk.CurrentFormatVersion)
             throw new InvalidDataException(
-                $"Versione chunk A1/GMBC non supportata: {version} (lette 1-{CurrentVersion}).");
+                $"Versione chunk A1/GMBC non supportata: {version} (lette 1-{CompiledChunk.CurrentFormatVersion}).");
 
         var chunk = new CompiledChunk
         {
