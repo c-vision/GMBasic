@@ -40,4 +40,43 @@ indici, MEMO e transazioni li leggono/scrive il motore C.
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.
 
+## database/vectordb/ — storage gestito di VectorDB (13 file, 1.956 righe)
+
+Motore vettoriale gestito (`SqlVectorSchema`, `SqlVectorIndexer`, `SqlVectorSearch`,
+`SqlVectorFts`, `SqlVectorModelGuard`, `VectorHnswIndex`, `ReciprocalRankFusion`,
+`TextChunker`, `SqlConnectionLocks`, `VectorMetadataJson`, `VectorSearchFilter`,
+`VectorSearchOptions`, `VectorSearchJson`) **eliminato** dai percorsi compilati dopo la
+migrazione di `AiVectorRuntime` al motore C (2026-12-10, commit "VectorDB: storage
+vettoriale sul motore C"): schema, chunking, embedding, indice HNSW, FTS5, RRF, query audit
+e purge vivono **solo** in `native/gmb_runtime_c` (`gmb_rag*.c`, `gmb_vectordb.c`,
+`gmb_vecquant.c`, dentro `libgmb_runtime_core`).
+
+La catena C# viva è: `AiVectorRuntime` (API managed) → `NativeVectorRuntime` (P/Invoke a
+`gmb_rag_*`/`gmb_aiv_*`) per lo storage; `RagContextBundle`/`RagAskPipeline` restano il
+pipeline managed (LLM completer, formattazione del context) ma consumano gli hit del JSON C.
+Restano vivi in `GMBasicSharp/common/Databases/VectorDB/` i **contratti e i provider**, non
+lo storage: `IndexTextOutcome`, `VectorSearchResult`, `VectorMetric`, `VectorSettings`,
+`ChunkingOptions`, `DocumentMetadata`, `HybridSearchOptions`, `IEmbeddingProvider` e le
+implementazioni (`Fixture`, ONNX, tokenizer WordPiece), `IReranker`/`KeywordReranker`/
+`RerankerScoring`, `VectorMath` (normalizzazione usata dai provider), `EmbeddingProviderResolver`.
+
+La guardia d'integrità del modello (digest per collection) è rimasta una **policy managed**
+(`AiVectorRuntime.GuardNativeModel`, stesso digest `ModelVersion`+dimensioni di
+`SqlVectorModelGuard`) ma lo **storage** è nel C (`gmb_rag_model_info` /
+`gmb_rag_set_model_digest`: backfill del digest e della `model_version`, rifiuto su mismatch).
+
+Isolamento `:memory:`: un alias SQL su `Data Source=:memory:` diventa un DB C dedicato
+`mem:<alias>#<driverId>` (`gmb_rag_open_memory`/`gmb_rag_reset_memory`); il letterale
+`":memory:"` resta il DB storico delle gambe C. Questo ha permesso di eliminare le
+connessioni SQLite managed tenute in vita solo per il vettoriale.
+
+Verifica: `AI.Tests` — `AiVectorRuntimeTests` 15/15, `VectorModelDigestTests` 5/5 (guardia
+portata), `RerankerTests`/`RagAskPipelineTests`/`RagContextBundleTests`/`VectorSq8Tests`/
+`FtsDiacriticsTests`, più ingestion/BrainVault/MultiBrain/Enricher (70 test mirati verdi).
+I test che esercitavano il motore gestito sono stati riscritti sulla API pubblica
+(`AiVectorRuntime`) o rimossi quando coprivano solo internals ora in C (SQ8, HNSW, FTS).
+
+Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
+non è referenziato e non entra nella build.
+
 Ripristino: `git log --follow -- <file>` (la storia è conservata dal `git mv`).

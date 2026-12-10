@@ -2161,6 +2161,11 @@ int64_t gmb_rag_open(const char* sqlite_path);              /* handle */
 int64_t gmb_rag_open_memory(const char* tag);
 /* Chiude e libera i soli handle "mem:<tag>" (isolamento tra run/programmi in-process). */
 int     gmb_rag_reset_memory(void);
+/* Guardia d'integrità del MODELLO per-collection (policy del runtime managed, storage qui):
+ * legge {digest,dimensions,modelVersion} o "{}" se la collection non esiste; il backfill
+ * scrive il digest solo se assente (mai sovrascrive). */
+char*   gmb_rag_model_info(const char* db, const char* coll);
+int     gmb_rag_set_model_digest(const char* db, const char* coll, const char* digest, const char* model_version);
 int     gmb_rag_close(int64_t h);
 int64_t gmb_rag_ensure_collection(const char* db, const char* name, int dims, const char* metric, const char* model_version);
 int64_t gmb_rag_ensure_collection_fmt(const char* db, const char* name, int dims, const char* metric, const char* model_version, const char* format);

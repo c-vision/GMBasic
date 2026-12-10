@@ -149,6 +149,49 @@ public static class AiVectorRuntime
         return list;
     }
 
+    /// <summary>Digest dell'identità del provider per la collection (parità
+    /// SqlVectorModelGuard): ModelDigest esplicito se il provider lo dà, altrimenti derivato
+    /// deterministicamente da ModelVersion + dimensioni.</summary>
+    private static string ComputeModelDigest(Basic.SQLite.Vector.IEmbeddingProvider provider, int dimensions) =>
+        provider.ModelDigest.Length > 0
+            ? provider.ModelDigest
+            : Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes($"v:{provider.ModelVersion}|d:{dimensions}")))
+              .ToLowerInvariant();
+
+    /// <summary>Guardia d'integrità del modello per la collection (storage nel motore C):
+    /// digest assente → backfill col provider attivo; digest diverso → errore esplicito con
+    /// i DUE digest e le versioni, mai distanza cosine fra modelli diversi in silenzio.</summary>
+    private static void GuardNativeModel(string path, string collection, int fallbackDims)
+    {
+        var provider = EmbeddingProviderResolver.Default;
+        if (provider is null) return;
+        string stored = "", version = "";
+        int dims = fallbackDims;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(NativeVectorRuntime.ModelInfo(path, collection));
+            var root = doc.RootElement;
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Object) return;
+            if (root.TryGetProperty("dimensions", out var d) && d.TryGetInt32(out var dv) && dv > 0) dims = dv;
+            stored = root.TryGetProperty("digest", out var dg) ? dg.GetString() ?? "" : "";
+            version = root.TryGetProperty("modelVersion", out var mv) ? mv.GetString() ?? "" : "";
+        }
+        catch { return; }
+        if (dims <= 0) dims = EmbeddingProviderResolver.ActiveDimensions;
+        var current = ComputeModelDigest(provider, dims);
+        if (string.IsNullOrEmpty(stored))
+        {
+            if (current.Length > 0) NativeVectorRuntime.SetModelDigest(path, collection, current, provider.ModelVersion);
+            return;
+        }
+        if (!string.Equals(stored, current, StringComparison.Ordinal))
+            throw new InvalidOperationException(
+                $"Collection '{collection}' appartiene al modello '{version}' (digest {stored}); " +
+                $"il provider attivo è '{provider.ModelVersion}' (digest {current}). " +
+                "Rifiuto: mai mescolare modelli nello stesso indice — rigenera la collection col modello corretto.");
+    }
+
     /// <summary>Chiude e libera i DB `:memory:` del motore C (`mem:&lt;alias&gt;`). Isolamento
     /// per-RUN: in un host in-process che esegue PIÙ programmi (harness IL/PCode, REPL), il DB
     /// in-memory non deve trapelare da un run/leg all'altro (altrimenti il 2° run vede i dati
@@ -176,7 +219,10 @@ public static class AiVectorRuntime
         var dims = dimensions > 0 ? dimensions : EmbeddingProviderResolver.ActiveDimensions;
         EnsureNativeEmbedding();
         // Motore C (unica fonte di storage): ritorna l'id o -1.
-        return (long)NativeVectorRuntime.EnsureCollection(VectorDbPath(dbAlias), collection, dims, format);
+        var path = VectorDbPath(dbAlias);
+        var id = (long)NativeVectorRuntime.EnsureCollection(path, collection, dims, format);
+        if (id > 0) GuardNativeModel(path, collection, dims);
+        return id;
     }
 
     /// <summary><c>AIVECTOR.INDEXTEXT</c> — ingest source text into a named collection.</summary>
@@ -198,9 +244,12 @@ public static class AiVectorRuntime
         ArgumentException.ThrowIfNullOrEmpty(text);
 
         EnsureNativeEmbedding();
+        // Guardia modello + esistenza collection (policy managed, storage C).
+        EnsureCollection(dbAlias, collection);
         // Il motore C indicizza (schema/chunking/embedding) e mappa l'esito sui codici
         // IndexTextOutcome (0 Indexed, 1 Updated, 2 Skipped; -1 errore).
-        var code = NativeVectorRuntime.IndexMeta(VectorDbPath(dbAlias), collection, sourceId, text, metadataJson);
+        var code = NativeVectorRuntime.IndexMetaChunked(VectorDbPath(dbAlias), collection, sourceId, text, metadataJson,
+            chunking?.MaxChars ?? 0, chunking?.OverlapChars ?? 0);
         var outcome = code switch
         {
             0 => IndexTextOutcome.Indexed,
@@ -219,16 +268,26 @@ public static class AiVectorRuntime
     public static void RemoveSource(string dbAlias, string collection, string sourceId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
+        EnsureNativeEmbedding();
+        EnsureCollection(dbAlias, collection);
         NativeVectorRuntime.RemoveSource(VectorDbPath(dbAlias), collection, sourceId);
     }
 
     /// <summary><c>AIVECTOR.PURGEDEPRECATED</c> — purge documents with non-current status.</summary>
-    public static int PurgeDeprecated(string dbAlias, string collection) =>
-        (int)NativeVectorRuntime.PurgeDeprecated(VectorDbPath(dbAlias), collection);
+    public static int PurgeDeprecated(string dbAlias, string collection)
+    {
+        EnsureNativeEmbedding();
+        EnsureCollection(dbAlias, collection);
+        return (int)NativeVectorRuntime.PurgeDeprecated(VectorDbPath(dbAlias), collection);
+    }
 
     /// <summary><c>AIVECTOR.COUNT</c> — embedding row count in collection.</summary>
-    public static int CountEmbeddings(string dbAlias, string collection) =>
-        (int)NativeVectorRuntime.CountEmbeddings(VectorDbPath(dbAlias), collection);
+    public static int CountEmbeddings(string dbAlias, string collection)
+    {
+        EnsureNativeEmbedding();
+        EnsureCollection(dbAlias, collection);
+        return (int)NativeVectorRuntime.CountEmbeddings(VectorDbPath(dbAlias), collection);
+    }
 
     /// <summary><c>AIVECTOR.SEARCH</c> — JSON hits; hybrid=1 usa FTS5+RRF.
     /// <paramref name="reranker"/> esplicito; se null usa <see cref="DefaultReranker"/> (null =
@@ -254,6 +313,8 @@ public static class AiVectorRuntime
         // reranker esplicito > default; OFF (rerankEnabled=false) forza null anche se DefaultReranker è impostato
         var rk = reranker ?? (rerankEnabled ? DefaultReranker : null);
         var ev = double.IsNaN(rerankEvidenceMin) ? DefaultRerankEvidenceMin : rerankEvidenceMin;
+        // Guardia modello + esistenza collection (parità del vecchio WithCollection).
+        EnsureCollection(dbAlias, collection);
         // Motore C: stesso JSON (status/hits/rank) del contratto managed.
         return NativeVectorRuntime.SearchJson(VectorDbPath(dbAlias), collection, query, topK, hybrid,
             filterJson, rk is null ? 0 : 1, ev, explain);
@@ -361,6 +422,7 @@ public static class AiVectorRuntime
         var rk = reranker ?? (rerankEnabled ? DefaultReranker : null);
         var ev = double.IsNaN(rerankEvidenceMin) ? DefaultRerankEvidenceMin : rerankEvidenceMin;
         EnsureNativeEmbedding();
+        EnsureCollection(dbAlias, collection);
         // Retrieval sul motore C (unica fonte di storage), poi il pipeline managed
         // (RagContextBundle/RagAskPipeline) consuma gli hit del JSON C.
         var hitsJson = NativeVectorRuntime.SearchJson(VectorDbPath(dbAlias), collection, query, topK,
@@ -378,6 +440,11 @@ public static class AiVectorRuntime
         ArgumentException.ThrowIfNullOrWhiteSpace(dbAlias);
         return NativeVectorRuntime.ListCollections(VectorDbPath(dbAlias));
     }
+
+    /// <summary>Info del modello della collection (digest/dimensions/modelVersion) dal motore
+    /// C: diagnostica e base della guardia d'integrità.</summary>
+    public static string ModelInfo(string dbAlias, string collection) =>
+        NativeVectorRuntime.ModelInfo(VectorDbPath(dbAlias), collection);
 
     /// <summary>GenTest (R3): genera un testset sintetico da una collection vettoriale sul
     /// motore C (`gmb_vectordb_gentest`). Ritorna la stringa di esito del motore

@@ -79,6 +79,28 @@ public static class NativeVectorRuntime
         catch { return 0; }
     }
 
+    [DllImport(Lib, EntryPoint = "gmb_rag_model_info", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr CModelInfo(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string db, [MarshalAs(UnmanagedType.LPUTF8Str)] string coll);
+
+    public static string ModelInfo(string db, string coll)
+    {
+        try { return Take(CModelInfo(db, coll)); }
+        catch { return "{}"; }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_rag_set_model_digest", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSetModelDigest(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string db, [MarshalAs(UnmanagedType.LPUTF8Str)] string coll,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string digest,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string modelVersion);
+
+    public static int SetModelDigest(string db, string coll, string digest, string modelVersion)
+    {
+        try { return CSetModelDigest(db, coll, digest, modelVersion); }
+        catch { return 0; }
+    }
+
     // ── collezioni / indicizzazione ──────────────────────────────────────────
     [DllImport(Lib, EntryPoint = "gmb_aiv_ensure_collection_fmt", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CEnsureCollection(
@@ -115,6 +137,30 @@ public static class NativeVectorRuntime
             return string.IsNullOrEmpty(metadata)
                 ? CIndexSource(db, coll, sourceId, text)
                 : CIndexMeta(db, coll, sourceId, text, metadata);
+        }
+        catch { return -1; }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_rag_index_source", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CIndexChunked(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string db, [MarshalAs(UnmanagedType.LPUTF8Str)] string coll,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string sourceId, [MarshalAs(UnmanagedType.LPUTF8Str)] string text,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? metadata, int maxChars, int overlap);
+
+    /// <summary>Indicizza con chunking esplicito (managed API: RagIndexService/AiVectorRuntime).
+    /// Ritorna i codici IndexTextOutcome (0 Indexed, 1 Updated, 2 Skipped, -1 errore). Non passa
+    /// da `gmb_aiv_index_meta` per non duplicare il trigger agente C: nel percorso managed il
+    /// trigger è quello managed (AgentInsertTrigger).</summary>
+    public static long IndexMetaChunked(string db, string coll, string sourceId, string text,
+        string? metadata, int maxChars, int overlap)
+    {
+        try
+        {
+            var r = CIndexChunked(db, coll, sourceId, text,
+                string.IsNullOrEmpty(metadata) ? null : metadata, maxChars, overlap);
+            if (r > 0) return r == 1 ? 0 : 1;   // Indexed / Updated
+            if (r == 0) return 2;               // Skipped
+            return -1;
         }
         catch { return -1; }
     }
