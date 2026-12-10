@@ -971,8 +971,16 @@ int Manifest_Save(Manifest* self)
         fprintf(f, "      \"Schema\": {\n        \"TypeName\": \"%s\",\n        \"Fields\": [", t->name);
         for (j = 0; j < t->fieldN; j++) {
             const char* tn = t->fields[j].typeName[0] ? t->fields[j].typeName : "StringType";
-            fprintf(f, "%s\n          {\n            \"Name\": \"%s\",\n            \"DataType\": {\n              \"$type\": \"%s\"\n            },\n            \"Length\": %d\n          }",
-                    j ? "," : "", t->fields[j].name, tn, t->fields[j].length);
+            if (strcmp(tn, "StringType") == 0 && t->fields[j].length > 0) {
+                /* StringType porta FixedLength NEL DataType (record polymorphic C#:
+                 * ToString() → "STRING * N"); senza, il manifest riletto dal runtime
+                 * managed perdeva la lunghezza ("STRING" invece di "STRING * 8"). */
+                fprintf(f, "%s\n          {\n            \"Name\": \"%s\",\n            \"DataType\": {\n              \"$type\": \"%s\",\n              \"FixedLength\": %d\n            },\n            \"Length\": %d\n          }",
+                        j ? "," : "", t->fields[j].name, tn, t->fields[j].length, t->fields[j].length);
+            } else {
+                fprintf(f, "%s\n          {\n            \"Name\": \"%s\",\n            \"DataType\": {\n              \"$type\": \"%s\"\n            },\n            \"Length\": %d\n          }",
+                        j ? "," : "", t->fields[j].name, tn, t->fields[j].length);
+            }
         }
         fprintf(f, "%s],\n", t->fieldN ? "\n        " : "");
         fprintf(f, "        \"PrimaryKey\": {\n          \"Name\": \"Id\",\n          \"KeyExpression\": \"Id\",\n");
