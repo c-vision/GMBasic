@@ -40,8 +40,9 @@ fi
 # Byte di un file su una riga: "1 2 3"; vuoto se il file non esiste.
 bytes() { [ -f "$1" ] && od -An -tu1 "$1" | tr -s ' \n' ' ' | sed -e 's/^ //' -e 's/ $//'; }
 
-CASES=0   # casi CHUNK-BYTES verificati
-BAD=0     # file in divergenza
+CASES=0   # casi verificati (byte + errori del lexer)
+BYTES=0   # di cui casi CHUNK-BYTES
+BAD=0     # casi in divergenza
 
 # Un MiniTest: compila, esegue, confronta. Aggiorna CASES.
 check_file()
@@ -83,6 +84,7 @@ check_file()
     want="${line#*: }"; want="${want#"$path"}"; want="${want# }"
     got="$(bytes "$path")"
     CASES=$((CASES + 1))
+    BYTES=$((BYTES + 1))
     if [ "$got" = "$want" ]; then
       echo "PASS $NAME :: $(basename "$path")"
     else
@@ -102,21 +104,21 @@ for f in "${FILES[@]}"; do check_file "$f" || BAD=$((BAD + 1)); done
 # Un letterale che arriva a EOF senza chiusura (`""""` raw, oppure `"abc`) mangerebbe il
 # resto del programma: il lexer deve rifiutare il file. Prima il chunk si scriveva e la VM
 # usciva 0 senza eseguire niente.
-# $1 = nome del caso, $2 = riga BASIC, $3 = testo atteso nel messaggio del lexer.
+# $1 = nome del caso, $2 = la riga BASIC da provare (entrambi i messaggi dicono "non chiusa").
 check_lex_error()
 {
-  local NAME="$1" SRC="$2" WANT="$3" WORK LOG CHUNK_OUT
+  local NAME="$1" SRC="$2" WORK LOG OUT
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
-  CHUNK_OUT="$WORK/case.chunk"
+  OUT="$WORK/case.chunk"
   printf 'DIM s AS STRING\n%s\nPRINT "ciao"\n' "$SRC" > "$WORK/case.bas"
   CASES=$((CASES + 1))
-  if "$CHUNK" "$WORK/case.bas" "$CHUNK_OUT" >"$WORK/log" 2>&1; then
+  if "$CHUNK" "$WORK/case.bas" "$OUT" >"$WORK/log" 2>&1; then
     echo "FAIL $NAME: gmbchunk accetta il file"
     BAD=$((BAD + 1))
-  elif ! grep -q "$WANT" "$WORK/log"; then
+  elif ! grep -q "non chiusa" "$WORK/log"; then
     echo "FAIL $NAME: errore senza il motivo giusto: $(tail -1 "$WORK/log")"
     BAD=$((BAD + 1))
-  elif [ -f "$CHUNK_OUT" ]; then
+  elif [ -f "$OUT" ]; then
     echo "FAIL $NAME: chunk scritto lo stesso"
     BAD=$((BAD + 1))
   else
@@ -125,12 +127,14 @@ check_lex_error()
   rm -rf "$WORK"
 }
 
-if [ "$CASES" -eq 0 ]; then
-  echo "FAIL chunk gate: nessun caso verificato"
+check_lex_error "raw string non chiusa" 's = """"'
+check_lex_error "stringa non chiusa" 's = "abc'
+# I casi di errore girano sempre: se nessun MiniTest ha prodotto byte da confrontare
+# il gate non ha verificato niente e deve essere rosso lo stesso.
+if [ "$BYTES" -eq 0 ]; then
+  echo "FAIL chunk gate: nessun caso CHUNK-BYTES verificato"
   exit 1
 fi
-check_lex_error "raw string non chiusa" 's = """"' "raw string"
-check_lex_error "stringa non chiusa" 's = "abc' "stringa"
 if [ "$BAD" -ne 0 ]; then
   echo "chunk gate: $BAD caso/i in divergenza"
   exit 1
