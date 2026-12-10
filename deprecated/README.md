@@ -40,7 +40,7 @@ indici, MEMO e transazioni li leggono/scrive il motore C.
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.
 
-## database/isam/ — WAL/repair/checksum gestiti di ISAM (4 file, 1.016 righe)
+## database/isam/ — WAL/repair/checksum e replication gestiti di ISAM (13 file, 1.765 righe)
 
 `WriteAheadLog` (720), `WalLogSummary` (86), `IsamRepair` (127) e `IsamPageChecksum` (83)
 erano il recupero WAL, la riparazione offline e il checksum delle pagine B+ scritti in C#.
@@ -56,10 +56,19 @@ client diretto:
 Le P/Invoke vivono in `NativeIsam` (`gmb_db`), l'unico ponte ISAM. Nessun riferimento di
 codice resta ai 4 file, che quindi non entrano più nella build.
 
-Verifica: `IsamNativeEngineTests` 3/3 (nuovo test end-to-end
-`OfflineToolkit_RecoverWal_Repair_InspectPage_UseNativeEngine`) + `DbfNativeEngineTests`
-che usano `ReadSnapshot`/`OpenEngine`/`BuildMinimalUdt` (restano managed: schema e UDT sono
-tipi del runtime, non del formato su disco).
+Con la stessa ondata (`replication/`, 2026-12-10, commit "ISAM: replication → P/Invoke C")
+anche il cluster di replica TCP è deprecato: `ReplicationTcpShipper`, `ReplicationTcpReceiver`,
+`ReplicationTcpProtocol`, `ReplicationLogEncoding`, `ReplicationLogLine`,
+`ReplicationLogFollower`, `ReplicationApplyState`, `ReplicationShipState`,
+`ReplicationSchemaMetadata` (9 file, 749 righe). `ShipReplicationTcp` chiama
+`ReplicationTcpShipper_ShipOnce` (stessi HELLO/ACK/offset/checkpoint del mittente C#);
+la ricezione era già `gmb_db_isam_replication_recv` via `NativeIsamEngine.ReplicationRecvTcp`.
+Il motore C ha i port 1:1 in `native/gmb_db_c/src/Replication/`.
+
+Verifica: `IsamNativeEngineTests` 5/5 (recover/repair/inspect, validazione argomenti e
+`ShipReplicationTcp` end-to-end su un receiver loopback che verifica HELLO/ACK/2 righe/BYE)
++ `DbfNativeEngineTests` 3/3 che usano `ReadSnapshot`/`OpenEngine`/`BuildMinimalUdt`
+(restano managed: schema e UDT sono tipi del runtime, non del formato su disco).
 
 ## database/vectordb/ — storage gestito di VectorDB (15 file, 2.261 righe)
 

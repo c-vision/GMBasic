@@ -4,7 +4,6 @@ using System.Collections.Immutable;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Basic.Databases;
-using Basic.Databases.Replication;
 using Basic.ISAM;
 
 namespace Basic.Tools.Isam;
@@ -121,14 +120,27 @@ public static class IsamOfflineToolkit
     }
 
     /// <summary>
-    /// Ships pending <c>.repl</c> lines to a TCP receiver (primary side).
+    /// Ships pending <c>.repl</c> lines to a TCP receiver (primary side) — C
+    /// <c>ReplicationTcpShipper_ShipOnce</c> (ACK/offset/checkpoint identici al mittente managed).
     /// </summary>
     public static int ShipReplicationTcp(
         string replLogPath,
         string host,
         int port,
-        string? shipCheckpointPath = null) =>
-        ReplicationTcpShipper.ShipOnce(replLogPath, host, port, shipCheckpointPath);
+        string? shipCheckpointPath = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(replLogPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(host);
+        if (port is <= 0 or > 65535)
+            throw new ArgumentOutOfRangeException(nameof(port), port, "Port must be 1-65535.");
+        if (!File.Exists(replLogPath))
+            throw new FileNotFoundException("Replication log not found.", replLogPath);
+
+        var shipped = NativeIsam.ReplicationShipOnce(replLogPath, host, port, shipCheckpointPath);
+        if (shipped < 0)
+            throw new InvalidOperationException($"Replication ship fallito (gmb_db rc={shipped}): {replLogPath}");
+        return shipped;
+    }
 
     /// <summary>
     /// Listens once on <paramref name="port"/> and applies received replication lines to a secondary ISAM file.

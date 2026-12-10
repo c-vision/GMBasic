@@ -1,4 +1,5 @@
 // FILE: Basic.Database.Native.Tests.IsamNativeEngineTests
+using System.Text;
 using Basic.ISAM;
 using Basic.Tools.Isam;
 
@@ -78,6 +79,56 @@ public sealed class IsamNativeEngineTests
         Assert.NotNull(rec);
         Assert.Equal("M1", rec!.Fields[udt.Fields[0].SymbolId]?.ToString()?.Trim());
         Assert.Equal("VMEM", rec.Fields[udt.Fields[1].SymbolId]?.ToString()?.Trim());
+    }
+
+    [Fact]
+    public void ShipReplicationTcp_ValidatesArgumentsBeforeNetwork()
+    {
+        var missing = Path.Combine(Path.GetTempPath(), $"missing_{Guid.NewGuid():N}.repl");
+        Assert.Throws<FileNotFoundException>(
+            () => IsamOfflineToolkit.ShipReplicationTcp(missing, "127.0.0.1", 1234));
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => IsamOfflineToolkit.ShipReplicationTcp("dummy.repl", "127.0.0.1", 0));
+    }
+
+    [Fact]
+    public void ShipReplicationTcp_ShipsLogToLoopbackReceiver()
+    {
+        var log = Path.Combine(Path.GetTempPath(), $"ship_{Guid.NewGuid():N}.repl");
+        File.WriteAllText(log, "APPEND\t1\t{}\nAPPEND\t2\t{}\n");
+
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var received = new List<string>();
+        var receiver = Task.Run(() =>
+        {
+            using var client = listener.AcceptTcpClient();
+            using var stream = client.GetStream();
+            using var reader = new StreamReader(stream, new UTF8Encoding(false));
+            Assert.NotNull(reader.ReadLine());          // HELLO <offset>
+            using var writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true };
+            writer.WriteLine("ACK\t0");
+            string? line;
+            while ((line = reader.ReadLine()) is not null)
+            {
+                if (line == "BYE") break;
+                received.Add(line);
+            }
+        });
+
+        try
+        {
+            var shipped = IsamOfflineToolkit.ShipReplicationTcp(log, "127.0.0.1", port);
+            Assert.Equal(2, shipped);
+            Assert.True(receiver.Wait(TimeSpan.FromSeconds(10)), "receiver non ha completato");
+            Assert.Equal(2, received.Count);
+        }
+        finally
+        {
+            listener.Stop();
+            try { File.Delete(log); } catch { /* best effort */ }
+        }
     }
 
     [Fact]

@@ -262,6 +262,13 @@ internal static class NativeIsam
     [DllImport(Lib, EntryPoint = "IsamPageChecksum_TryValidate", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CPageChecksumTryValidate(byte[] page, int pageLen, out uint storedChecksum);
 
+    [DllImport(Lib, EntryPoint = "ReplicationTcpShipper_ShipOnce", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CReplicationShipOnce(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string replLogPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string host,
+        int port,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? shipCheckpointPath);
+
     private static string TakeString(ref GString s)
     {
         try
@@ -299,6 +306,11 @@ internal static class NativeIsam
     internal static int OfflineRepair(string filePath) => COfflineRepair(filePath);
     internal static int PageChecksumTryValidate(byte[] page, out uint storedChecksum)
         => CPageChecksumTryValidate(page, page.Length, out storedChecksum);
+
+    /// <summary>Spedisce le righe pendenti di un log `.repl` a un receiver TCP (C: stessi
+    /// ACK/offset/checkpoint del mittente originale). Ritorna le righe spedite o un rc &lt;0.</summary>
+    internal static int ReplicationShipOnce(string replLogPath, string host, int port, string? checkpointPath)
+        => CReplicationShipOnce(replLogPath, host, port, checkpointPath);
 
     internal static int Go(long h, int recno) => CGo(h, recno);
     internal static int GoTop(long h) => CGoTop(h);
