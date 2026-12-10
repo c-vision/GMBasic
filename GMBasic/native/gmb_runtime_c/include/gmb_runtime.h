@@ -2198,6 +2198,11 @@ char*   gmb_rag_search_sel(const char* db, const char* coll, const char* query, 
  * motore C; reranker non-default o minEvidence finita -> errore esplicito. Ritorno malloc. */
 char*   gmb_rag_context_sel(const char* db, const char* coll, const char* query, int topk,
                             int rerank, double min_evidence);
+/* Score lessicale del reranker KEYWORD (stesso `rag_keyword_score` usato dalla ricerca
+ * ibrida): frazione dei termini della query (>2 char, lowercase, distinct) presenti nel
+ * documento. Esportato per il client managed `KeywordReranker` (§0bis: una sola
+ * implementazione). */
+double  gmb_rag_keyword_score(const char* query, const char* doc);
 char*   gmb_rag_ask_sel(const char* db, const char* coll, const char* question, int topk,
                         int rerank, double min_evidence);
 char*   gmb_rag_context(const char* db, const char* coll, const char* query, int topk, const char* filter_json);       /* grounded context */
@@ -2796,6 +2801,9 @@ int gmb_ai_embed_dim(void);
 int gmb_ai_embed_text(const char* text, float* out, int cap);
 void gmb_ai_embed_unload(void);
 double* gmb_aiv_embed(const char* text, int dims, gmb_int_t* outn);
+/* Fixture deterministico (FNV-1a UTF-16 + sin + normalize L2), parità esatta col provider
+ * di test managed: esportato per farne un CLIENT (una sola implementazione, §0bis). */
+int gmb_fixture_embed(const char* text, int dims, float* out);
 
 /* gmb_image.c — F3 multimodale (2026-09-11): primitive PNG condivise (1 = ok, 0 = errore
  * via gmb_image_error()). Solo PNG in decode e encode: altri formati = errore esplicito. */

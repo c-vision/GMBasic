@@ -40,16 +40,17 @@ indici, MEMO e transazioni li leggono/scrive il motore C.
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.
 
-## database/vectordb/ — storage gestito di VectorDB (14 file, 2.249 righe)
+## database/vectordb/ — storage gestito di VectorDB (15 file, 2.261 righe)
 
 Motore vettoriale gestito (`SqlVectorSchema`, `SqlVectorIndexer`, `SqlVectorSearch`,
 `SqlVectorFts`, `SqlVectorModelGuard`, `VectorHnswIndex`, `ReciprocalRankFusion`,
 `TextChunker`, `SqlConnectionLocks`, `VectorMetadataJson`, `VectorSearchFilter`,
-`VectorSearchOptions`, `VectorSearchJson`, `BertWordPieceTokenizer`) **eliminato** dai
-percorsi compilati dopo la migrazione di `AiVectorRuntime` al motore C (2026-12-10, commit
-"VectorDB: storage vettoriale sul motore C"): schema, chunking, embedding, indice HNSW,
-FTS5, RRF, query audit e purge vivono **solo** in `native/gmb_runtime_c` (`gmb_rag*.c`,
-`gmb_vectordb.c`, `gmb_vecquant.c`, dentro `libgmb_runtime_core`).
+`VectorSearchOptions`, `VectorSearchJson`, `BertWordPieceTokenizer`, `VectorMetric`)
+**eliminato** dai percorsi compilati dopo la migrazione di `AiVectorRuntime` al motore C
+(2026-12-10, commit "VectorDB: storage vettoriale sul motore C"): schema, chunking,
+embedding, indice HNSW, FTS5, RRF, query audit e purge vivono **solo** in
+`native/gmb_runtime_c` (`gmb_rag*.c`, `gmb_vectordb.c`, `gmb_vecquant.c`, dentro
+`libgmb_runtime_core`).
 
 `BertWordPieceTokenizer` è stato deprecato con la migrazione P/Invoke dei provider ONNX
 (2026-12-10, commit "VectorDB: provider ONNX → P/Invoke libgmbonnx"): `OnnxEmbeddingProvider`
@@ -59,15 +60,23 @@ implementazione (§0bis). La conformità del tokenizer C contro l'oracolo HF
 (`tokenizer_golden.json`) è coperta da `LLMEnv/LLMToken/llmtoken_wordpiece_selfcheck.c`;
 il vecchio golden test C# è stato rimosso insieme all'implementazione managed.
 
+Con la stessa ondata (2026-12-10, commit "VectorDB: reranker/fixture → P/Invoke C,
+VectorMath sfoltito") anche `KeywordReranker.Score` (`gmb_rag_keyword_score`) e
+`FixtureEmbeddingProvider.Embed` (`gmb_fixture_embed`) sono client del runtime C: lo score
+lessicale e l'hash FNV/sin non hanno più una copia managed. `VectorMath` conserva solo
+`Normalize`/`CosineSimilarity` (usati dai provider HTTP); SQ8, blob e metriche di ricerca
+erano già solo nel C, quindi `VectorMetric` è deprecato e `VectorSq8Tests` rimosso (la
+copertura SQ8 resta nei MiniTest `vectordb/sq8quant`/`sq8params`).
+
 La catena C# viva è: `AiVectorRuntime` (API managed) → `NativeVectorRuntime` (P/Invoke a
 `gmb_rag_*`/`gmb_aiv_*`) per lo storage; `RagContextBundle`/`RagAskPipeline` restano il
 pipeline managed (LLM completer, formattazione del context) ma consumano gli hit del JSON C.
 Restano vivi in `GMBasicSharp/common/Databases/VectorDB/` i **contratti e i provider**, non
 lo storage: `IndexTextOutcome`, `VectorSearchResult`, `VectorMetric`, `VectorSettings`,
 `ChunkingOptions`, `DocumentMetadata`, `HybridSearchOptions`, `IEmbeddingProvider` e le
-implementazioni (`Fixture`, ONNX — ora client P/Invoke di `libgmbonnx`),
-`IReranker`/`KeywordReranker`/`RerankerScoring`, `VectorMath` (normalizzazione usata dai
-provider), `EmbeddingProviderResolver`.
+implementazioni (`Fixture`, ONNX — ora client P/Invoke del runtime C),
+`IReranker`/`KeywordReranker`/`RerankerScoring` (score Keyword dal C), `VectorMath`
+(solo `Normalize`/`CosineSimilarity`, usati dai provider), `EmbeddingProviderResolver`.
 
 La guardia d'integrità del modello (digest per collection) è rimasta una **policy managed**
 (`AiVectorRuntime.GuardNativeModel`, stesso digest `ModelVersion`+dimensioni di
@@ -82,8 +91,9 @@ connessioni SQLite managed tenute in vita solo per il vettoriale.
 Verifica: `AI.Tests` — `AiVectorRuntimeTests` 15/15, `VectorModelDigestTests` 5/5 (guardia
 portata), `OnnxEmbeddingProviderTests` 4/4 (i due nuovi test verificano l'errore esplicito
 del backend C con modello invalido), `RerankerTests`/`RagAskPipelineTests`/
-`RagContextBundleTests`/`VectorSq8Tests`/`FtsDiacriticsTests`, più ingestion/BrainVault/
-MultiBrain/Enricher (74 test mirati verdi).
+`RagContextBundleTests`/`FtsDiacriticsTests`, più ingestion/BrainVault/MultiBrain/Enricher
+(70 test mirati verdi) e le classi che usano il fixture (EvalHarness/RagAgentLoop/RagBuild/
+ProviderServer/ProviderPersistence/AgentBrainScope, 58/58).
 I test che esercitavano il motore gestito sono stati riscritti sulla API pubblica
 (`AiVectorRuntime`) o rimossi quando coprivano solo internals ora in C (SQ8, HNSW, FTS).
 
