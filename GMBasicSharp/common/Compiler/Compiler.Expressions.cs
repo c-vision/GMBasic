@@ -3964,7 +3964,12 @@ public sealed partial class Compiler
     {
         VisitExpression(expr.Value);
         EmitByte((byte)OpCode.OP_DUP);
-        AssignVariable(expr.Target, false);
+        /* NIL: la coercizione dipende dal TIPO del target ("" per STRING, 0 per
+         * numerico) e si può emettere solo conoscendo il valore. Prima non si passava
+         * valueExpr e PCode conservava il sentinella NIL in una variabile numerica
+         * (IL/C99 la riducono a 0: `b = NIL : b = 0` era vero solo su IL/C99). Per gli
+         * altri valori resta il percorso storico (valueExpr null). */
+        AssignVariable(expr.Target, false, expr.Value is NilExpr ? expr.Value : null);
     }
 
     private void VisitLinqQueryExpression(LinqQueryExpr expr)

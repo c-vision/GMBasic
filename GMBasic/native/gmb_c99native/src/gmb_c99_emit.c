@@ -18450,6 +18450,24 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
 }
 
  static void emit_assignment(ctx_t* c, const char* target, gmb_expr_t* value, int line, int from_dim) {
+      /* `s = NIL` su una variabile STRING: "" (parità IL/PCode/VM-C). Prima il target
+       * stringa con un RHS NIL (TY_VAL) finiva nel percorso generico e convertiva NIL
+       * col testo "<nil>" (gmb_val_to_string), divergendo dalle altre gambe. */
+      if (target && value && !strchr(target, '.') && !from_dim
+          && (value->tk == GMB_TOK_Nil || value->tk == GMB_TOK_Nothing))
+      {
+          var_t* nsv = lookup_var(c, target);
+          if (nsv && nsv->type == TY_STR && !nsv->is_array && !nsv->boxed_val
+              && !nsv->gkind && !nsv->vclass[0]) {
+              ind(c);
+              sb_put(&c->out, "{ gmb_string_t __gmb_nv = gmb_string_alloc(\"\"); gmb_string_free(&");
+              emit_var_ref(c, nsv);
+              sb_put(&c->out, "); ");
+              emit_var_ref(c, nsv);
+              sb_put(&c->out, " = __gmb_nv; }\n");
+              return;
+          }
+      }
       if (target && !strchr(target, '.') && gmb_c99_try_emit_dyn_write(c, target, value)) return;
       /* LEAK STRINGHE (2026-11-13): assegnazione a una variabile stringa "pura" (nessun uso
        * che possa trattenere il buffer: vedi str_escape_prepass) → il valore PRECEDENTE va

@@ -1349,6 +1349,15 @@ public sealed partial class Compiler
             EmitConstant("");
             return;
         }
+        /* NIL assegnato a un target NUMERICO: il dominio non ha un NIL numerico
+         * (IS NIL su un numero è sempre falso, cfr. system/is_nil). Canone IL/C99:
+         * il sentinella si riduce a 0. Prima PCode lo conservava e `b = NIL : b = 0`
+         * risultava falso solo su PCode/VM-C. ANY resta dinamico (NIL legittimo). */
+        if (valueExpr is NilExpr && targetType is not AnyType && IsNumericTargetType(targetType))
+        {
+            EmitConstant(0.0);
+            return;
+        }
         /* DATETIME dichiarato / ANY: la data resta una data (nessuna coercizione). */
         if (targetType is DateTimeType or DateType or AnyType) return;
         /* Data da ESPRESSIONE (builtin data o variabile/elemento con tipo DATETIME): il target
