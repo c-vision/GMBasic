@@ -1072,6 +1072,24 @@ public sealed partial class IlProgramCompiler
             }
         }
 
+        /* `!x` (BITNOT): l'operando può essere uno storage OBJECT (variabile BIT/booleana
+         * boxata, es. `DIM T : T = .T. : IF !T`): `conv.i8` su un riferimento = InvalidProgram.
+         * EmitDoubleArgument risolve il boxed (ToDouble) prima della conversione intera. */
+        if (expr.Op.Kind == TokenKind.BitNot)
+        {
+            EmitDoubleArgument(expr.Right);
+            _il.Emit(OpCodes.Conv_I8);
+            _il.Emit(OpCodes.Not);
+            _il.Emit(OpCodes.Conv_R8);
+            /* Se il tipo inferito dell'espressione è DINAMICO (ANY: operando BIT/ANY
+             * boxato), il consumatore (EmitConditionBool, PRINT di un ANY) si aspetta un
+             * oggetto sullo stack: un double nudo passato a IsTruthy(object) è IL invalido
+             * (`DIM T : IF !T`). I consumatori tipizzati lo de-boxano via ToDouble. */
+            if (NormalizeInferredType(InferType(expr)) is AnyType)
+                _il.Emit(OpCodes.Box, _types.Double);
+            return;
+        }
+
         EmitExpression(expr.Right);
         switch (expr.Op.Kind)
         {
@@ -1102,9 +1120,6 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Neg);      /* 1 (x==0) -> -1 ; 0 -> 0 */
                 _il.Emit(OpCodes.Conv_R8);
                 break;
-            case TokenKind.BitNot:
-                /* ! bitwise: ~(long)x */
-                _il.Emit(OpCodes.Conv_I8); _il.Emit(OpCodes.Not); _il.Emit(OpCodes.Conv_R8); break;
             default:
                 throw new NotSupportedException($"Backend IL: operatore unario '{expr.Op.Kind}' non ancora supportato.");
         }

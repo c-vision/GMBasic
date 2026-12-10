@@ -17060,9 +17060,11 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             /* NOT (keyword) = negazione LOGICA su qualunque tipo: (x==0) ? -1 : 0. */
             sb_put(&c->out, "((("); emit_expr(c, e->left); sb_put(&c->out, ")==0 ? -1.0 : 0.0))");
         } else if (op_is(e->op, "!")) {
-            /* ! = NOT BITWISE: ~(long long)x */
+            /* ! = NOT BITWISE: ~(long long)x. `emit_num_operand` sballa il lato dinamico
+             * (ANY/gmb_val_t) o stringa: `emit_expr` su un gmb_val_t produceva
+             * `(gmb_int_t)(<struct>)` = C invalido (`DIM a AS ANY : PRINT !a`). */
             sb_put(&c->out, "((gmb_double_t)(~(gmb_int_t)(");
-            emit_expr(c, e->left);
+            emit_num_operand(c, e->left);
             sb_put(&c->out, ")))");
         } else if (op_is(e->op, "+")) {
             emit_expr(c, e->left);

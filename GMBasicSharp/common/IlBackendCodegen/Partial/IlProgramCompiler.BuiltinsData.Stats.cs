@@ -540,6 +540,27 @@ public sealed partial class IlProgramCompiler
         // (GraphicsSpriteBatch, 2026-10-03). Per le variabili locali usa il LocalType.
         if (argument is VariableExpr ve && _locals.TryGetValue(ve.SymbolId, out var lb))
             sourceClr = lb.LocalType;
+        /* Il CLR del local è la verità quando il tipo BASIC è InferredType (variabile
+         * implicita): IlConversion con from=InferredType cade nel ramo "box" e lascia un
+         * RIFERIMENTO sullo stack → conv.i8/conv.r8 successivi = InvalidProgram
+         * (`DIM T : T = .T. : IF !T`). bool BASIC = -1/0: Neg poi conv.r8. */
+        if (sourceClr == typeof(bool))
+        {
+            _il.Emit(OpCodes.Neg);
+            _il.Emit(OpCodes.Conv_R8);
+            return;
+        }
+        if (sourceType is InferredType && sourceClr.IsValueType
+            && sourceClr != typeof(System.DateTime) && sourceClr != typeof(System.TimeSpan))
+        {
+            if (sourceClr == typeof(decimal))
+            {
+                _il.Emit(OpCodes.Call, _types.ConvertToDoubleDecimal);
+                return;
+            }
+            _il.Emit(OpCodes.Conv_R8);
+            return;
+        }
         IlConversion.EmitConvert(_il, _types, sourceType, sourceClr, _types.Double);
     }
 
