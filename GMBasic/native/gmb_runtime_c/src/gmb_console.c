@@ -63,6 +63,16 @@ static __thread size_t s_stage_len = 0, s_stage_cap = 0;
 static __thread int    s_stage_active = 0;
 static __thread int    s_stage_col0 = 0;
 
+/* LATCH di STATEMENT INTERROTTO (2026-12-10). Non si può usare `gmb_err_pending` da solo:
+ * `gmb_raise_error` chiama `gmb_print_stage_abort` e l'emitter PROSEGUE nella stessa
+ * istruzione (nessun `longjmp` su wasm32), quindi gli argomenti di PRINT che restano da
+ * valutare finirebbero su stdout perché lo stage non è più attivo. Misurato:
+ * `PRINT "BAD-read:"; X(3)` con indice fuori range, oltre a `R: 9` del CATCH stampava
+ * ` 30 ` (il valore restituito dall'accesso). Il latch si alza all'abort e si abbassa al
+ * `begin` successivo: è esattamente "la coda dell'istruzione interrotta non stampa".
+ * Non tocca il corpo del CATCH, che comincia con il proprio `gmb_print_stage_begin`. */
+static __thread int    s_stage_poison = 0;
+
 /* Livelli SOSPESI dello staging. Un PRINT ANNIDATO (es. un PRINT dentro un generatore
  * valutato come argomento di un altro PRINT) non deve distruggere il parziale del PRINT
  * esterno: `begin` SOSPENDE il livello corrente e ne apre uno nuovo, `end` lo chiude e
@@ -87,6 +97,7 @@ static void tui_screen_put(const char* text);
 
 void gmb_print_stage_begin(void)
 {
+    s_stage_poison = 0;   /* nuova istruzione: la coda di quella interrotta è finita */
     if (s_stage_active && s_stage_depth < GMB_STAGE_MAX)
     {
         s_stage_saved[s_stage_depth].buf = s_stage_buf;
@@ -102,6 +113,16 @@ void gmb_print_stage_begin(void)
 void gmb_print_stage_end(int commit)
 {
     if (!s_stage_active) return;
+    /* ERRORE PENDENTE = la riga NON si commette. Sul nativo `gmb_raise_error` fa longjmp e
+     * questo `end` non viene nemmeno raggiunto (ci pensa `abort`); sul profilo wasm32
+     * l'errore si LIMITA A SEGNALARLO (`gmb_err_pending`) e ritorna: l'emitter prosegue,
+     * stampa gli argomenti raccolti e arriverebbe qui con `commit=1`.
+     * Non si interroga `gmb_err_pending()` QUI: `gmb_console.c` entra anche nel runtime
+     * MINIMO (`libgmb_runtime_min.a`), che non contiene `gmb_core.c` — la chiamata rendeva
+     * quel runtime non linkabile (misurato: `Undefined symbols: _gmb_err_pending`, che
+     * faceva fallire la costruzione dell'helper `tools/basic/settings_bundle.bas`). Lo fa
+     * il LATCH `s_stage_poison` alzato da `gmb_print_stage_abort`, che è nello stesso file. */
+    if (commit && s_stage_poison) commit = 0;
     if (commit && s_stage_len > 0)
     {
         /* CPRINT (s_force_console): SEMPRE su stdout, anche con TUI/gfx attivi (semantica
@@ -146,12 +167,19 @@ void gmb_print_stage_end(int commit)
 void gmb_print_stage_abort(void)
 {
     if (s_stage_depth > 0) g_print_col = s_stage_saved[0].col0;
+    else if (s_stage_active) g_print_col = s_stage_col0;   /* riga scartata: colonna di inizio */
     for (int i = 0; i < s_stage_depth; i++)
     {
         free(s_stage_saved[i].buf);
         s_stage_saved[i].buf = NULL;
         s_stage_saved[i].len = s_stage_saved[i].cap = 0;
     }
+    /* Il livello CORRENTE non è in `saved[]`: senza free restava appeso a ogni errore
+     * sollevato durante un PRINT (perdita per istruzione fallita). */
+    free(s_stage_buf);
+    s_stage_buf = NULL;
+    s_stage_cap = 0;
+    if (s_stage_active || s_stage_depth > 0) s_stage_poison = 1;
     s_stage_depth = 0;
     s_stage_active = 0;
     s_stage_len = 0;
@@ -304,6 +332,7 @@ static void tui_screen_put(const char* text)
 static void console_or_gfx_text(const char* text)
 {
     if (!text) return;
+    if (s_stage_poison) return;   /* coda dell'istruzione interrotta: non stampa */
     g_print_col += gmb_utf8_codepoints(text);
     if (s_stage_active)
     {
@@ -514,6 +543,7 @@ snprintf(ebuf, sizeof(ebuf), "%.15g", d);
 }
 
 void gmb_print_newline(void) {
+    if (s_stage_poison) return;   /* coda dell'istruzione interrotta: non stampa */
     if (s_stage_active) { console_or_gfx_text("\n"); g_print_col = 0; return; }
     g_print_col = 0;
     if (!s_force_console && s_tui_on) { tui_screen_put("\n"); return; }
