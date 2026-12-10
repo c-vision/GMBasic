@@ -660,6 +660,14 @@ static void xi_fmt_value(const IsamFieldSchema* fs, const IsamFieldValue* v, cha
     snprintf(buf, (size_t)cap, "%lld", (long long)v->i64);
 }
 
+/* Wrapper ABI per il motore ISAM (gmb_db_isam_export): stessa formattazione tipizzata. */
+int IsamExportImport_FormatValue(const IsamFieldSchema* fs, const IsamFieldValue* v, char* out, int cap)
+{
+    if (!fs || !v || !out || cap <= 0) return 0;
+    xi_fmt_value(fs, v, out, cap);
+    return 1;
+}
+
 static void xi_free_text(IsamFieldValue* fields, int n)
 {
     int i;
@@ -1035,6 +1043,71 @@ done:
     if (e) Engine_Dispose(e);
     free(fields);
     free(secs);
+    free(json);
+    return rc;
+}
+
+/* Import JSON NELL'engine aperto (append), con lo schema dell'handle (non quello del file):
+ * usato da gmb_db_isam_import per `ISAM IMPORT area FROM file AS JSON`. */
+int IsamExportImport_ImportJsonInto(Engine* e, const IsamFieldSchema* fields, int n, const char* inputJsonPath)
+{
+    FILE* f;
+    char* json;
+    long sz;
+    const char *end, *recs0, *recs1, *p;
+    int rc = GMB_DB_ERR, i;
+    if (!e || !fields || n <= 0 || !inputJsonPath) return GMB_DB_ARG;
+    f = fopen(inputJsonPath, "rb");
+    if (!f) return GMB_DB_ERR;
+    fseek(f, 0, SEEK_END);
+    sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    json = (char*)malloc((size_t)sz + 1);
+    if (!json) { fclose(f); return GMB_DB_ERR; }
+    if ((long)fread(json, 1, (size_t)sz, f) != sz) { fclose(f); free(json); return GMB_DB_ERR; }
+    fclose(f);
+    json[sz] = 0;
+    end = json + sz;
+    recs0 = xi_ws(xi_find_key(json, end, "records"));
+    if (!recs0 || *recs0 != '[') goto done;
+    recs1 = xi_match(recs0);
+    p = xi_ws(recs0 + 1);
+    while (p < recs1 && *p && *p != ']') {
+        const char* o1;
+        IsamFieldValue* vals;
+        if (*p == ',') { p = xi_ws(p + 1); continue; }
+        if (*p != '{') break;
+        o1 = xi_match(p);
+        vals = (IsamFieldValue*)calloc((size_t)n, sizeof(*vals));
+        if (!vals) goto done;
+        for (i = 0; i < n; i++) {
+            if (xi_is_text(&fields[i])) {
+                char* buf = (char*)malloc(256);
+                if (!buf) { free(vals); goto done; }
+                buf[0] = 0;
+                xi_str(p, o1, fields[i].Name, buf, 256);
+                vals[i].text = buf;
+                vals[i].textOut = buf;
+            } else if (IsamField_IsFloat(&fields[i])) {
+                double num = 0;
+                xi_num(p, o1, fields[i].Name, &num);
+                vals[i].i64 = IsamField_DoubleToBits(&fields[i], num);
+            } else if (strcmp(fields[i].DataTypeCode, "CurrencyType") == 0) {
+                double num = 0;
+                xi_num(p, o1, fields[i].Name, &num);
+                vals[i].i64 = (int64_t)llround(num * 10000.0);
+            } else {
+                xi_i64(p, o1, fields[i].Name, &vals[i].i64);
+            }
+        }
+        rc = Engine_Append(e, vals, n);
+        for (i = 0; i < n; i++) free(vals[i].textOut);
+        free(vals);
+        if (rc != GMB_DB_OK) goto done;
+        p = xi_ws(o1);
+    }
+    rc = GMB_DB_OK;
+done:
     free(json);
     return rc;
 }

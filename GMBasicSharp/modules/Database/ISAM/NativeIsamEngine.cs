@@ -197,6 +197,20 @@ public sealed class NativeIsamEngine : IDisposable
         _foundOverride = null;
     }
 
+    /// <summary>Esporta l'area in CSV (format 0) o JSON (format 1) — motore C.</summary>
+    public void Export(string path, int format)
+    {
+        EnsureOpen();
+        Check(NativeIsam.ExportArea(_h, path, format), "EXPORT");
+    }
+
+    /// <summary>Importa (APPEND) CSV (0) o JSON (1) nell'area aperta — motore C.</summary>
+    public void Import(string path, int format)
+    {
+        EnsureOpen();
+        Check(NativeIsam.ImportArea(_h, path, format), "IMPORT");
+    }
+
     // ═══ navigazione ══════════════════════════════════════════════════════════
 
     public void Go(Config.CursorMoveOperation operation)

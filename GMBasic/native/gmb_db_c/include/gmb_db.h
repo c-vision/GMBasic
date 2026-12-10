@@ -637,6 +637,10 @@ GMB_DB_API int      gmb_db_isam_field_type(int64_t h, int idx);
 GMB_DB_API int      gmb_db_isam_pack(int64_t h);
 GMB_DB_API int      gmb_db_isam_reindex(int64_t h);
 GMB_DB_API int      gmb_db_isam_import_dbf(int64_t h, const char* dbf_path);
+/* ISAM EXPORT/IMPORT area TO/FROM file AS CSV|JSON: sul handle aperto (append sull'import).
+ * format 0 = CSV, 1 = JSON. Una sola implementazione per IL/PCode, VM/C e C99Native. */
+GMB_DB_API int      gmb_db_isam_export(int64_t h, const char* path, int format);
+GMB_DB_API int      gmb_db_isam_import(int64_t h, const char* path, int format);
 GMB_DB_API int      gmb_db_isam_integrity(int64_t h, char* out, int outCap);
 GMB_DB_API int      gmb_db_isam_fields(int64_t h, char* out, int outCap);
 /* Lunghezza dichiarata del campo `index` (4096 se non dichiarata), -1 se fuori range. */

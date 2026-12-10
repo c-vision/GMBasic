@@ -1783,6 +1783,9 @@ int IsamExportImport_ImportDbfEx(const char* sourceDbf, const char* destinationI
                                  int fieldCount);
 /* Copia canonica record DBF -> engine ISAM aperto (condivisa con gmb_db_isam_import_dbf). */
 int gmb_db_isam_copy_dbf_records(Engine* engine, const IsamFieldSchema* fields, int n, DbfEngine* dbf);
+/* Formattazione testuale tipizzata (CSV/DBF) e import JSON nell'engine aperto. */
+int IsamExportImport_FormatValue(const IsamFieldSchema* fs, const IsamFieldValue* v, char* out, int cap);
+int IsamExportImport_ImportJsonInto(Engine* e, const IsamFieldSchema* fields, int n, const char* inputJsonPath);
 int IsamExportImport_SelfCheck(void);
 
 #define IsamMemPath_Prefix "MEM:"

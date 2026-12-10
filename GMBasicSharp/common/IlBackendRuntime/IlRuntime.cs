@@ -4946,6 +4946,16 @@ public static partial class IlRuntime
                 dbfExp.SyncCursorState();   /* l'export fa GO TOP nel motore: allinea lo specchio */
                 return;
             }
+            /* Area ISAM: l'EXPORT lo fa il MOTORE C (gmb_db_isam_export), UNA fonte per
+             * IL/PCode, VM/C e C99Native. Prima restava il percorso RDD gestito (CSV/JSON
+             * diversi e non disponibile sulle gambe C). */
+            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.IsamDriver isamExp
+                && isamExp.Engine is { } isamExpEngine)
+            {
+                isamExpEngine.Export(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                isamExp.SyncCursorState();
+                return;
+            }
             if (format.Equals("JSON", StringComparison.OrdinalIgnoreCase))
                 ExportAreaToJson(session, area, filePath);
             else
@@ -4971,6 +4981,14 @@ public static partial class IlRuntime
             {
                 impEngine.Import(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
                 dbfImp.SyncCursorState();
+                return;
+            }
+            /* Area ISAM: import APPENDE nel motore C (gmb_db_isam_import), una sola fonte. */
+            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.IsamDriver isamImp
+                && isamImp.Engine is { } isamImpEngine)
+            {
+                isamImpEngine.Import(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                isamImp.SyncCursorState();
                 return;
             }
             if (format.Equals("JSON", StringComparison.OrdinalIgnoreCase))

@@ -33015,14 +33015,47 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
         sb_put(&c->out, ");\n");
         return;
     }
-    case GMB_TOK_Export:
-        /* ISAM EXPORT <area> TO <file> AS CSV|JSON: non implementato nel runtime C condiviso;
-         * parity emitter C# (ExportToFileStmt = no-op). */
-        ind(c); sb_put(&c->out, "/* ISAM EXPORT: no-op (export non implementato; parity emitter C#) */\n"); return;
-    case GMB_TOK_Import:
-        /* ISAM IMPORT <area> FROM <file> AS CSV|JSON: non implementato nel runtime C condiviso;
-         * parity emitter C# (ImportFromFileStmt = no-op). */
-        ind(c); sb_put(&c->out, "/* ISAM IMPORT: no-op (import non implementato; parity emitter C#) */\n"); return;
+    case GMB_TOK_Export: {
+        /* ISAM EXPORT <area> TO <file> AS CSV|JSON → gmb_db_isam_export (motore C).
+         * L'area è l'alias prima di TO (assente = area corrente); il formato segue AS. */
+        gmb_expr_t* fpath = NULL; const char* area = NULL; const char* fmtw = "CSV";
+        int k;
+        for (k = 0; k < na; k++) {
+            const char* w = dom_ident(a[k]);
+            if (w && strcasecmp(w, "TO") == 0 && k + 1 < na) { fpath = a[k + 1]; if (k > 0 && !area) area = dom_ident(a[k - 1]); }
+            else if (w && strcasecmp(w, "AS") == 0 && k + 1 < na) { const char* f2 = dom_ident(a[k + 1]); if (f2) fmtw = f2; }
+        }
+        if (!fpath && na > 0) fpath = a[0];
+        if (!fpath) { c99_fail(c, s->line, "ISAM EXPORT: atteso il path del file"); return; }
+        if (area && (strcasecmp(area, "TO") == 0 || strcasecmp(area, "AS") == 0)) area = NULL;
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_export(");
+        if (area) sb_printf(&c->out, "gmb_db_isam_handle_for(\"%s\")", area);
+        else sb_put(&c->out, "gmb_db_current_isam()");
+        sb_put(&c->out, ", ");
+        emit_str_operand(c, fpath);
+        sb_printf(&c->out, ".data, %d);\n", strcasecmp(fmtw, "JSON") == 0 ? 1 : 0);
+        return;
+    }
+    case GMB_TOK_Import: {
+        /* ISAM IMPORT <area> FROM <file> AS CSV|JSON → gmb_db_isam_import (append). */
+        gmb_expr_t* fpath = NULL; const char* area = NULL; const char* fmtw = "CSV";
+        int k;
+        for (k = 0; k < na; k++) {
+            const char* w = dom_ident(a[k]);
+            if (w && strcasecmp(w, "FROM") == 0 && k + 1 < na) { fpath = a[k + 1]; if (k > 0 && !area) area = dom_ident(a[k - 1]); }
+            else if (w && strcasecmp(w, "AS") == 0 && k + 1 < na) { const char* f2 = dom_ident(a[k + 1]); if (f2) fmtw = f2; }
+        }
+        if (!fpath && na > 0) fpath = a[0];
+        if (!fpath) { c99_fail(c, s->line, "ISAM IMPORT: atteso il path del file"); return; }
+        if (area && (strcasecmp(area, "FROM") == 0 || strcasecmp(area, "AS") == 0)) area = NULL;
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_import(");
+        if (area) sb_printf(&c->out, "gmb_db_isam_handle_for(\"%s\")", area);
+        else sb_put(&c->out, "gmb_db_current_isam()");
+        sb_put(&c->out, ", ");
+        emit_str_operand(c, fpath);
+        sb_printf(&c->out, ".data, %d);\n", strcasecmp(fmtw, "JSON") == 0 ? 1 : 0);
+        return;
+    }
     case GMB_TOK_Convert:
     case GMB_TOK_ConvDoc: {
         /* ISAM CONVERT DBF <src> TO ISAM <dst> TYPE <type> KEY "…" …: crea il dst con lo schema

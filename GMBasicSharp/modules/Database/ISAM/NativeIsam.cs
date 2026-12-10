@@ -139,6 +139,12 @@ internal static class NativeIsam
     [DllImport(Lib, EntryPoint = "gmb_db_isam_import_dbf", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CImportDbf(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string dbfPath);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_isam_export", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CExport(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int format);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_isam_import", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CImport(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int format);
+
     [DllImport(Lib, EntryPoint = "gmb_db_isam_set_filter", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetFilter(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string expression);
 
@@ -370,6 +376,8 @@ internal static class NativeIsam
     internal static int Repair(long h) => CRepair(h);
     internal static int Zap(long h) => CZap(h);
     internal static int ImportDbf(long h, string dbfPath) => CImportDbf(h, dbfPath);
+    internal static int ExportArea(long h, string path, int format) => CExport(h, path, format);
+    internal static int ImportArea(long h, string path, int format) => CImport(h, path, format);
 
     internal static int SetFilter(long h, string? expr) => CSetFilter(h, expr ?? "");
     internal static int SetOrder(long h, string? name) => CSetOrder(h, name ?? "");

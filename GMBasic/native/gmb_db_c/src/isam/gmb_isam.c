@@ -919,6 +919,287 @@ int gmb_db_isam_import_dbf(int64_t h, const char* dbf_path)
     DbfEngine_Dispose(dbf);
     return rc;
 }
+/* ── ISAM EXPORT/IMPORT su handle aperto (CSV e JSON) ─────────────────────────
+ * Una sola implementazione per IL/PCode, VM/C e C99Native (`ISAM EXPORT ... AS CSV|JSON`).
+ * CSV: RFC4180 (quoting, doppi apici), header = nomi campo, una riga per record attivo.
+ * JSON: stesso formato dell'export offline (typeName/primaryKey/secondaryKeys/fields/records).
+ * Import: APPENDE al contenuto dell'area aperta; CSV mappa le colonne per nome header,
+ * JSON per nome campo. Conversioni tipizzate come il resto del motore (currency *10^4,
+ * double/single in bit IEEE, date/tempi su i64). */
+
+static void isam_csv_write_field(FILE* f, const char* s)
+{
+    int quote = 0;
+    const char* p;
+    if (s) for (p = s; *p; p++) if (*p == ',' || *p == '"' || *p == '\n' || *p == '\r') { quote = 1; break; }
+    if (!quote) { if (s) fputs(s, f); return; }
+    fputc('"', f);
+    if (s) for (p = s; *p; p++) { if (*p == '"') fputc('"', f); fputc(*p, f); }
+    fputc('"', f);
+}
+
+static void isam_json_esc(FILE* f, const char* s)
+{
+    unsigned char c;
+    fputc('"', f);
+    if (s) while ((c = (unsigned char)*s++) != 0) {
+        if (c == '"' || c == '\\') { fputc('\\', f); fputc((int)c, f); }
+        else if (c == '\n') fputs("\\n", f);
+        else if (c == '\r') fputs("\\r", f);
+        else if (c == '\t') fputs("\\t", f);
+        else fputc((int)c, f);
+    }
+    fputc('"', f);
+}
+
+static void isam_json_index(FILE* f, const IsamIndexDefinition* d)
+{
+    fprintf(f, "{\"name\":");
+    isam_json_esc(f, d->Name);
+    fprintf(f, ",\"keyExpression\":");
+    isam_json_esc(f, d->KeyExpression);
+    fprintf(f, ",\"keyLength\":%d,\"isUnique\":%s,\"isUnsafe\":%s,\"partialPredicate\":",
+            d->KeyLength, d->IsUnique ? "true" : "false", d->IsUnsafe ? "true" : "false");
+    isam_json_esc(f, d->PartialPredicate);
+    fputc('}', f);
+}
+
+int gmb_db_isam_export(int64_t h, const char* path, int format)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    Engine* e;
+    FILE* f;
+    IsamFieldValue* vals;
+    int n, i, rc = GMB_DB_OK;
+    if (!hh || !hh->u.isam.engine || !path || !path[0]) return GMB_DB_ERR;
+    e = hh->u.isam.engine;
+    n = hh->u.isam.schema.FieldCount;
+    if (n <= 0 || n > GMB_DB_MAX_FIELDS) return GMB_DB_ERR;
+    f = fopen(path, "wb");
+    if (!f) return GMB_DB_ERR;
+    vals = (IsamFieldValue*)calloc((size_t)n, sizeof(*vals));
+    if (!vals) { fclose(f); return GMB_DB_ERR; }
+    for (i = 0; i < n; i++) {
+        if (!isam_is_text(&hh->u.isam.fields[i])) continue;
+        vals[i].textOutCap = isam_text_cap(&hh->u.isam.fields[i]);
+        vals[i].textOut = (char*)malloc((size_t)vals[i].textOutCap);
+        if (!vals[i].textOut) { rc = GMB_DB_ERR; goto done; }
+    }
+
+    if (format == 1) {
+        fprintf(f, "{\r\n  \"fileFormatVersion\": 1,\r\n  \"exportFormatVersion\": 1,\r\n  \"typeName\":");
+        isam_json_esc(f, hh->u.isam.schema.TypeName);
+        fprintf(f, ",\r\n  \"primaryKey\":");
+        isam_json_index(f, &hh->u.isam.schema.PrimaryKey);
+        fprintf(f, ",\r\n  \"secondaryKeys\":[");
+        for (i = 0; i < hh->u.isam.schema.SecondaryKeyCount; i++) {
+            if (i) fputc(',', f);
+            isam_json_index(f, &hh->u.isam.schema.SecondaryKeys[i]);
+        }
+        fprintf(f, "],\r\n  \"fields\":[");
+        for (i = 0; i < n; i++) {
+            if (i) fputc(',', f);
+            fprintf(f, "{\"name\":");
+            isam_json_esc(f, hh->u.isam.fields[i].Name);
+            fprintf(f, ",\"type\":");
+            isam_json_esc(f, hh->u.isam.fields[i].DataTypeCode);
+            fprintf(f, ",\"length\":%d}", hh->u.isam.fields[i].Length);
+        }
+        fprintf(f, "],\r\n  \"records\":[");
+    } else {
+        for (i = 0; i < n; i++) {
+            if (i) fputc(',', f);
+            isam_csv_write_field(f, hh->u.isam.fields[i].Name);
+        }
+        fputc('\n', f);
+    }
+
+    {
+        int first = 1;
+        if (Engine_Go(e, CursorMoveOperation_Top) == GMB_DB_OK) {
+            while (!Engine_IsEof(e)) {
+                RecordMetadata meta;
+                char txt[GMB_DB_MAX_FIELDS][1024];
+                memset(&meta, 0, sizeof(meta));
+                if (Engine_GetCurrent(e, vals, n, &meta) == GMB_DB_OK &&
+                    meta.Status != Config_RecordStatusDeleted) {
+                    if (format == 1 && !first) fputc(',', f);
+                    first = 0;
+                    for (i = 0; i < n; i++) {
+                        if (format == 1) {
+                            if (i == 0) fputc('{', f); else fputc(',', f);
+                            isam_json_esc(f, hh->u.isam.fields[i].Name);
+                            fputc(':', f);
+                            if (isam_is_text(&hh->u.isam.fields[i])) {
+                                isam_json_esc(f, vals[i].textOut ? vals[i].textOut : "");
+                            } else if (IsamField_IsFloat(&hh->u.isam.fields[i])) {
+                                char fb[40];
+                                IsamField_FormatFloat(&hh->u.isam.fields[i], vals[i].i64, fb, (int)sizeof(fb));
+                                fputs(fb, f);
+                            } else if (strcmp(hh->u.isam.fields[i].DataTypeCode, "CurrencyType") == 0) {
+                                fprintf(f, "%.4f", (double)vals[i].i64 / 10000.0);
+                            } else {
+                                fprintf(f, "%lld", (long long)vals[i].i64);
+                            }
+                        } else {
+                            txt[i][0] = 0;
+                            IsamExportImport_FormatValue(&hh->u.isam.fields[i], &vals[i], txt[i], (int)sizeof(txt[i]));
+                            if (i) fputc(',', f);
+                            isam_csv_write_field(f, txt[i]);
+                        }
+                    }
+                    if (format == 1) fputc('}', f);
+                    else fputc('\n', f);
+                }
+                if (Engine_Skip(e, 1) != GMB_DB_OK) break;
+            }
+        }
+    }
+
+    if (format == 1) fprintf(f, "]\r\n}\r\n");
+done:
+    for (i = 0; i < n; i++) free(vals[i].textOut);
+    free(vals);
+    fclose(f);
+    return rc;
+}
+
+/* Lettura di una riga CSV di lunghezza arbitraria (portabile, no getline). */
+static int isam_read_line(FILE* f, char** buf, size_t* cap)
+{
+    size_t n = 0;
+    int c;
+    if (!*buf) { *cap = 4096; *buf = (char*)malloc(*cap); if (!*buf) return -1; }
+    while ((c = fgetc(f)) != EOF && c != '\n') {
+        if (n + 2 > *cap) {
+            size_t nc = *cap * 2;
+            char* nb = (char*)realloc(*buf, nc);
+            if (!nb) return -1;
+            *buf = nb; *cap = nc;
+        }
+        (*buf)[n++] = (char)c;
+    }
+    if (c == EOF && n == 0) return 0;
+    if (n > 0 && (*buf)[n - 1] == '\r') n--;
+    (*buf)[n] = 0;
+    return 1;
+}
+
+/* Split CSV quote-aware in-place: ritorna il numero di celle (max maxc). `cells` è un
+ * buffer piatto di maxc stringhe di `cellcap` byte. */
+static int isam_csv_split(char* line, char* cells, int cellcap, int maxc)
+{
+    int nc = 0;
+    char* p = line;
+    while (nc < maxc) {
+        size_t o = 0;
+        int quoted = 0;
+        char* cell = cells + (size_t)nc * (size_t)cellcap;
+        while (*p == ' ' || *p == '\t') p++;
+        if (*p == '"') { quoted = 1; p++; }
+        while (*p) {
+            if (quoted) {
+                if (*p == '"' && p[1] == '"') { if (o + 1 < (size_t)cellcap) cell[o++] = '"'; p += 2; continue; }
+                if (*p == '"') { p++; break; }
+            } else if (*p == ',') break;
+            if (o + 1 < (size_t)cellcap) cell[o++] = *p;
+            p++;
+        }
+        cell[o] = 0;
+        nc++;
+        if (*p == ',') { p++; continue; }
+        break;
+    }
+    return nc;
+}
+
+static int isam_is_bit_type(const IsamFieldSchema* f)
+{
+    return f && strcmp(f->DataTypeCode, "BitType") == 0;
+}
+
+int gmb_db_isam_import(int64_t h, const char* path, int format)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_ISAM);
+    Engine* e;
+    int n, i, rc = GMB_DB_OK;
+    if (!hh || !hh->u.isam.engine || !path || !path[0]) return GMB_DB_ERR;
+    e = hh->u.isam.engine;
+    n = hh->u.isam.schema.FieldCount;
+    if (n <= 0 || n > GMB_DB_MAX_FIELDS) return GMB_DB_ERR;
+    if (format == 1) return IsamExportImport_ImportJsonInto(e, hh->u.isam.fields, n, path);
+
+    {
+        FILE* f = fopen(path, "rb");
+        char* line = NULL;
+        size_t cap = 0;
+        char* cells;
+        int cellcap = 4096;
+        int col2field[GMB_DB_MAX_FIELDS];
+        int ncols = 0, got;
+        if (!f) return GMB_DB_ERR;
+        for (i = 0; i < n; i++)
+            if (isam_is_text(&hh->u.isam.fields[i]) && hh->u.isam.fields[i].Length + 1 > cellcap)
+                cellcap = hh->u.isam.fields[i].Length + 1;
+        cells = (char*)malloc((size_t)GMB_DB_MAX_FIELDS * (size_t)cellcap);
+        if (!cells) { fclose(f); return GMB_DB_ERR; }
+        got = isam_read_line(f, &line, &cap);
+        if (got <= 0) { fclose(f); free(line); free(cells); return GMB_DB_ERR; }
+        ncols = isam_csv_split(line, cells, cellcap, GMB_DB_MAX_FIELDS);
+        for (i = 0; i < GMB_DB_MAX_FIELDS; i++) col2field[i] = -1;
+        for (i = 0; i < n; i++) {
+            int k;
+            for (k = 0; k < ncols; k++)
+                if (strcasecmp(cells + (size_t)k * (size_t)cellcap, hh->u.isam.fields[i].Name) == 0) { col2field[k] = i; break; }
+        }
+        /* Header non riconosciuto: mappa per posizione. */
+        {
+            int mapped = 0;
+            for (i = 0; i < ncols; i++) if (col2field[i] >= 0) mapped++;
+            if (mapped == 0)
+                for (i = 0; i < n && i < ncols; i++) col2field[i] = i;
+        }
+        while ((got = isam_read_line(f, &line, &cap)) > 0) {
+            IsamFieldValue vals[GMB_DB_MAX_FIELDS];
+            char* textbuf[GMB_DB_MAX_FIELDS];
+            int k;
+            memset(vals, 0, sizeof(vals));
+            for (i = 0; i < GMB_DB_MAX_FIELDS; i++) textbuf[i] = NULL;
+            ncols = isam_csv_split(line, cells, cellcap, GMB_DB_MAX_FIELDS);
+            for (k = 0; k < ncols; k++) {
+                int fi = col2field[k];
+                const char* cellv;
+                if (fi < 0 || fi >= n) continue;
+                cellv = cells + (size_t)k * (size_t)cellcap;
+                if (isam_is_text(&hh->u.isam.fields[fi])) {
+                    size_t l = strlen(cellv);
+                    char* b = (char*)malloc(l + 1);
+                    if (!b) { rc = GMB_DB_ERR; break; }
+                    memcpy(b, cellv, l + 1);
+                    textbuf[fi] = b;
+                    vals[fi].text = b;
+                } else if (strcmp(hh->u.isam.fields[fi].DataTypeCode, "CurrencyType") == 0) {
+                    vals[fi].i64 = (int64_t)llround(atof(cellv) * 10000.0);
+                } else if (isam_is_bit_type(&hh->u.isam.fields[fi])) {
+                    vals[fi].i64 = (cellv[0] == 'T' || cellv[0] == 't' || cellv[0] == 'Y' ||
+                                    cellv[0] == 'y' || cellv[0] == '1') ? 1 : atoll(cellv);
+                } else if (IsamField_IsFloat(&hh->u.isam.fields[fi])) {
+                    vals[fi].i64 = IsamField_DoubleToBits(&hh->u.isam.fields[fi], atof(cellv));
+                } else {
+                    vals[fi].i64 = atoll(cellv);
+                }
+            }
+            if (rc == GMB_DB_OK) rc = Engine_Append(e, vals, n);
+            for (i = 0; i < n; i++) free(textbuf[i]);
+            if (rc != GMB_DB_OK) break;
+        }
+        fclose(f);
+        free(line);
+        free(cells);
+    }
+    return rc;
+}
+
 
 
 /* ISAM.INTEGRITY(alias) -> JSON {"valid":...,"message":...}, pattern C# IsamValidateJson.

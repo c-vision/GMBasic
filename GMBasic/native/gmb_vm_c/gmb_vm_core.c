@@ -5735,6 +5735,23 @@ static int vm_dbf_exchange(gmb_stack_entry_t* a, int is_export, int* rc)
     *rc = h > 0 ? (is_export ? gmb_db_dbf_export(h, path, f) : gmb_db_dbf_import(h, path, f)) : -1;
     return 1;
 }
+static int vm_isam_exchange(gmb_stack_entry_t* a, int is_export, int* rc)
+{
+    const char* eng = (a[0].type == 2 && a[0].ref) ? ((gmb_obj_string_t*)a[0].ref)->data : "";
+    char alias[128]; char path[1024]; int64_t h; int f = 0;
+    if (!eng || strcasecmp(eng, "ISAM") != 0) return 0;
+    alias[0] = 0; path[0] = 0;
+    if (a[1].type == 2 && a[1].ref) snprintf(alias, sizeof(alias), "%s", ((gmb_obj_string_t*)a[1].ref)->data);
+    if (a[2].type == 2 && a[2].ref) snprintf(path, sizeof(path), "%s", ((gmb_obj_string_t*)a[2].ref)->data);
+    if (a[3].type == 2 && a[3].ref)
+        f = strcasecmp(((gmb_obj_string_t*)a[3].ref)->data, "JSON") == 0 ? 1 : 0;
+    else if (a[3].type == 1)
+        f = (int)a[3].num == 1 ? 1 : 0;
+    h = alias[0] ? gmb_db_isam_handle_for(alias) : 0;
+    if (h <= 0) h = gmb_db_current_isam();
+    *rc = h > 0 ? (is_export ? gmb_db_isam_export(h, path, f) : gmb_db_isam_import(h, path, f)) : -1;
+    return 1;
+}
 static void vm_sys_export_114(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code; (void)argc;
     gmb_stack_entry_t a[4];
@@ -5743,6 +5760,7 @@ static void vm_sys_export_114(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
     if (a[2].type == 2 && a[2].ref) { gmb_obj_string_t* ms = (gmb_obj_string_t*)a[2].ref; size_t nn = ms->length < 1023 ? ms->length : 1023; memcpy(path, ms->data, nn); path[nn] = 0; } else path[0] = 0;
     double fmt = a[3].type == 1 ? a[3].num : 0;
     int rc; if (vm_dbf_exchange(a, 1, &rc)) { push_num_entry(task, (double)(rc == 0), GMB_BT_NUMBER); return; }
+    if (vm_isam_exchange(a, 1, &rc)) { push_num_entry(task, (double)(rc == 0), GMB_BT_NUMBER); return; }
     rc = gmb_rdd_copy_to(path, fmt == 1 ? "CSV" : "SDF");
     push_num_entry(task, (double)(rc == 0), GMB_BT_NUMBER);
 }
@@ -5754,6 +5772,7 @@ static void vm_sys_export_115(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
     if (a[2].type == 2 && a[2].ref) { gmb_obj_string_t* ms = (gmb_obj_string_t*)a[2].ref; size_t nn = ms->length < 1023 ? ms->length : 1023; memcpy(path, ms->data, nn); path[nn] = 0; } else path[0] = 0;
     double fmt = a[3].type == 1 ? a[3].num : 0;
     int rc; if (vm_dbf_exchange(a, 0, &rc)) { push_num_entry(task, (double)(rc == 0), GMB_BT_NUMBER); return; }
+    if (vm_isam_exchange(a, 0, &rc)) { push_num_entry(task, (double)(rc == 0), GMB_BT_NUMBER); return; }
     rc = gmb_rdd_use(path, "A", fmt == 1 ? "CSV" : "SDF");
     push_num_entry(task, (double)(rc == 0), GMB_BT_NUMBER);
 }
