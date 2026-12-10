@@ -57,6 +57,13 @@ WD="${1:?workdir}"; FILE="${2:-shared/minitests/stats/ztest.bas}"
 shift 1; [ "$#" -gt 0 ] && shift 1
 PROG_ARGS=("$@")
 
+# SORGENTE MANCANTE = errore DICHIARATO, non un PASS. Senza questo controllo un percorso
+# sbagliato (file rinominato upstream, typo in una lista) non apriva nulla: `EXPECT` e
+# `OTTENUTO` uscivano ENTRAMBI vuoti e il confronto stampava `=> PARI`. Misurato il
+# 2026-12-10: `shared/minitests/control/nonesiste.bas` (cartella inesistente) dava PASS.
+# Un'assenza non e' un verde.
+[ -f "$FILE" ] || { echo "SORGENTE MANCANTE: $FILE" >&2; exit 2; }
+
 # PREOPEN DICHIARATI DAL PROGRAMMA. Un test che legge fixture o scrive file li dichiara
 # accanto all'EXPECT (`' WASM PREOPEN: <guest>=<host>`, host relativo alla radice del
 # monorepo): il requisito di capability sta con il programma, non in una lista cablata nel

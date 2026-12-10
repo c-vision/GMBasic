@@ -484,7 +484,7 @@ cmd_run() {
   [ -n "$list" ] || usage
   [ -r "$list" ] || { echo "wasm_probe: lista non leggibile: $list" >&2; exit 2; }
   local work="${WASM_PROBE_WORK:-${TMPDIR:-/tmp}/gmb_wasm_probe}"
-  local pass=0 fail=0 nolink=0 unsup=0 slow=0 f out
+  local pass=0 fail=0 nolink=0 unsup=0 slow=0 missing=0 f out
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     out="$(bash "$ROOT/tools/sh/wasm_test_boot.sh" --repo-fs "$work/wt" "$f" 2>&1)"
@@ -492,6 +492,13 @@ cmd_run() {
       *"=> PARI"*)
         pass=$((pass+1))
         [ "$verbose" = "--verbose" ] && echo "PASS ${f#shared/minitests/}"
+        ;;
+      *"SORGENTE MANCANTE"*)
+        # Percorso inesistente (rinominato upstream, lista stantia): NON e' un verde.
+        # Prima `wasm_test_boot.sh` produceva EXPECT e OTTENUTO entrambi vuoti e usciva
+        # `=> PARI`; ora esce con questo marcatore e il probe lo conta a parte.
+        missing=$((missing+1))
+        echo "MISSING ${f}"
         ;;
       *"[TIME LIMIT"*)
         # 2026-12-09: il watchdog di `wasm_run.mjs` (default 120 s) ha fermato un programma
@@ -508,9 +515,28 @@ cmd_run() {
         ;;
       *"EMISSIONE FALLITA"*|*"LINK FALLITO"*)
         nolink=$((nolink+1))
-        echo "NOLINK ${f#shared/minitests/}: $(printf '%s\n' "$out" | awk '
-          { if (r == "") { p = index($0, "undefined symbol: "); if (p > 0) { r = substr($0, p + 17, 40) } } }
-          END { print r }')"
+        # Il simbolo assente si ricava da DUE forme, non una: il link vero
+        # (`undefined symbol: X`) oppure la compilazione del C emesso
+        # (`call to undeclared function 'X'`), che capita quando l'header del modulo non
+        # e' stato emesso. Prima si leggeva solo la prima: ~300 NOLINK uscivano con
+        # l'etichetta vuota e non erano classificabili.
+        sym="$(printf '%s\n' "$out" | sed -n 's/.*undefined symbol: \([A-Za-z0-9_]*\).*/\1/p' | head -1)"
+        if [ -z "$sym" ]; then
+          sym="$(printf '%s\n' "$out" | sed -n "s/.*call to undeclared function '\([A-Za-z0-9_]*\)'.*/\1/p" | head -1)"
+        fi
+        # Causa DICHIARATA, non un limite: i moduli UI/console/TUI/connector/CUA non sono
+        # emessi dal profilo `core` (gmb_c99_emit.c, blocco INC_CORE/INC_DOM): l'header non
+        # c'e', il C non compila. Non e' un difetto del programma e non e' "insuperabile" —
+        # e' un buco di build-scope dichiarato, con il nome del modulo accanto.
+        case "$sym" in
+          gmb_control_*|gmb_form_*|gmb_input_field_*|gmb_tui_*|gmb_connector_*|gmb_cua_*|\
+          gmb_moestream_*|gmb_iconsole_*|gmb_console_extra_*|gmb_keyboard_extra_*|gmb_tray_*)
+            echo "NOLINK ${f#shared/minitests/}: $sym (modulo non emesso dal profilo core)"
+            ;;
+          *)
+            echo "NOLINK ${f#shared/minitests/}: $sym"
+            ;;
+        esac
         ;;
       *)
         fail=$((fail+1))
@@ -519,7 +545,7 @@ cmd_run() {
         ;;
     esac
   done < "$list"
-  echo "PASS=$pass FAIL=$fail NOLINK=$nolink UNSUP=$unsup SLOW=$slow"
+  echo "PASS=$pass FAIL=$fail NOLINK=$nolink UNSUP=$unsup SLOW=$slow MISSING=$missing"
 }
 
 case "${1:-}" in
