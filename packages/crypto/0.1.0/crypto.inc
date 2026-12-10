@@ -33,7 +33,7 @@ DECLARE NATIVE FUNCTION ADLER32RAW LIB "gmbcrypto" ALIAS "ofx_ffi_adler32" (data
 DECLARE NATIVE FUNCTION FLETCHER32RAW LIB "gmbcrypto" ALIAS "ofx_ffi_fletcher32" (data() AS BYTE, n AS LONG) AS LONG
 DECLARE NATIVE FUNCTION CRC32HEXSTR LIB "gmbcrypto" ALIAS "ofx_crypto_crc32_hex_str" (text AS STRING) AS STRING
 DECLARE NATIVE FUNCTION RANDBYTES LIB "gmbcrypto" ALIAS "ofx_ffi_random_bytes" (out() AS BYTE, cap AS LONG) AS LONG
-DECLARE NATIVE FUNCTION CTEQ LIB "gmbcrypto" ALIAS "ofx_crypto_timing_safe_equal" (a AS STRING, b AS STRING) AS LONG
+DECLARE NATIVE FUNCTION CTEQ LIB "gmbcrypto" ALIAS "ofx_crypto_timing_safe_equal_str" (a AS STRING, b AS STRING) AS LONG
 DECLARE NATIVE FUNCTION RANDINT LIB "gmbcrypto" ALIAS "ofx_crypto_random_int" (lo AS LONG, hi AS LONG) AS LONG
 DECLARE NATIVE FUNCTION RANDDBL LIB "gmbcrypto" ALIAS "ofx_crypto_random_double" (lo AS DOUBLE, hi AS DOUBLE) AS DOUBLE
 DECLARE NATIVE FUNCTION RANDNORM LIB "gmbcrypto" ALIAS "ofx_crypto_random_normal" (mean AS DOUBLE, sd AS DOUBLE) AS DOUBLE

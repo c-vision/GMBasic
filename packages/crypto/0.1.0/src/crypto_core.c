@@ -348,3 +348,19 @@ int ofx_crypto_timing_safe_equal(const uint8_t* a, const uint8_t* b, size_t len)
     if (a == NULL || b == NULL) return 0;
     return CRYPTO_memcmp(a, b, len) == 0 ? 1 : 0;
 }
+
+/* Variante a DUE stringhe (la superficie BASIC `CTEQ(a$, b$)`): la lunghezza e' quella
+ * delle stringhe, e due stringhe di lunghezza diversa non sono mai uguali. Prima la
+ * `crypto.inc` puntava direttamente alla funzione a TRE argomenti: il `len` restava il
+ * valore casuale del registro (UB) sul nativo, mentre su wasm il link falliva per arieta'
+ * (clang >= 16: "too few arguments"). Le due stringhe sono quelle della superficie
+ * pubblica, quindi il wrapper e' il posto giusto per ricavare `len`. */
+int ofx_crypto_timing_safe_equal_str(const char* a, const char* b)
+{
+    size_t la, lb;
+    if (a == NULL || b == NULL) return 0;
+    la = strlen(a);
+    lb = strlen(b);
+    if (la != lb) return 0;
+    return ofx_crypto_timing_safe_equal((const uint8_t*)a, (const uint8_t*)b, la);
+}

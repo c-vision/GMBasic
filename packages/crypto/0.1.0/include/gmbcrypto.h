@@ -89,6 +89,9 @@ int ofx_crypto_base64url_decode(const char* text, uint8_t* out, size_t cap);
 /* ── random / utility ─────────────────────────────────────────────────────── */
 int ofx_crypto_random_bytes(uint8_t* out, size_t len);
 int ofx_crypto_timing_safe_equal(const uint8_t* a, const uint8_t* b, size_t len);
+/* variante a due stringhe (superficie BASIC `CTEQ(a$, b$)`): lunghezza = strlen, e
+ * lunghezze diverse => 0. Vedi crypto_core.c. */
+int ofx_crypto_timing_safe_equal_str(const char* a, const char* b);
 int64_t ofx_crypto_random_int(int64_t lo, int64_t hi);
 double ofx_crypto_random_double(double lo, double hi);
 double ofx_crypto_random_normal(double mean, double sd);

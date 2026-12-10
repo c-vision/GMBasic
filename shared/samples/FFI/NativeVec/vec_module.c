@@ -67,8 +67,12 @@ void vec_split(double in, double* lo, double* hi)
 }
 
 /* BYREF scalare elemento LONG: quoziente come ritorno, resto come OUT — pattern C
- * classico (div/mod). Firma tutta-LONG (asse "BYREF scalare, elemento intero"). */
-long vec_divmod(long a, long b, long* rem)
+ * classico (div/mod). Firma tutta-LONG (asse "BYREF scalare, elemento intero").
+ * `int64_t* rem` e non `long* rem`: lo slot che GMBASIC passa è un LONG della
+ * macchina (64 bit su TUTTE le gambe). `long` è 32 bit su wasm32-wasi e su Windows
+ * (LLP64), quindi la funzione scriveva 4 byte lasciando gli altri 4 al valore
+ * precedente (resto giusto solo perché lo slot nasceva azzerato). */
+long vec_divmod(long a, long b, int64_t* rem)
 {
     if (b == 0) { if (rem != NULL) *rem = 0; return 0; }
     if (rem != NULL) *rem = a % b;
@@ -125,7 +129,7 @@ void vec_fill(double* buf, long n)
  * ritorno — asse complementare a vec_fill (SUB, DOUBLE, output): qui LONG, FUNCTION,
  * input. Copre sia la variante di tipo elemento sia il ramo "array letto ma non
  * riscritto" del marshalling (deve comunque sopravvivere al copy-out innocuo). */
-long vec_isum(long* buf, long n)
+long vec_isum(int64_t* buf, long n)
 {
     long s = 0;
     if (buf == NULL) return 0;
@@ -146,8 +150,9 @@ void vec_combine(double* a, int64_t na, double* b, int64_t nb, double* out, int6
 
 /* Array + STRING nella STESSA firma (entrambi puntatori, entrambi forzano firma
  * INT64): somma il buffer e la lunghezza del prefisso — copre la combinazione
- * che nessuno dei minitest precedenti esercitava (array E stringa insieme). */
-long vec_label_len(const char* prefix, long* buf, long n)
+ * che nessuno dei minitest precedenti esercitava (array E stringa insieme).
+ * `int64_t*` per la stessa ragione di `vec_cb_sum_transformed`/`vec_isum`. */
+long vec_label_len(const char* prefix, int64_t* buf, long n)
 {
     long s = 0;
     if (buf != NULL) for (long i = 0; i < n; i++) s += buf[i];
@@ -259,8 +264,10 @@ double vec_labeled_dn_between(double before, vec_labeled_dn_t a, double after) {
  * che il dispatch generalizzato copra anche gli estremi della finestra 0-6. */
 double vec_labeled_dn_last(double a, double b, double c, vec_labeled_dn_t lab) { return a + b + c + lab.v + (double)lab.n; }
 /* Kind misto come PARAMETRO, combinato con un array BYREF nella STESSA firma (l'array forza
- * INT64 sugli ALTRI slot, il parametro misto ne resta esente — verifica l'interazione). */
-long vec_labeled_dn_with_array(long* buf, long n, vec_labeled_dn_t lab) { long s = 0; if (buf) for (long i = 0; i < n; i++) s += buf[i]; return s + (long)lab.v + lab.n; }
+ * INT64 sugli ALTRI slot, il parametro misto ne resta esente — verifica l'interazione).
+ * `int64_t* buf` (non `long*`): il buffer è un array di LONG di GMBASIC, 64 bit su tutte
+ * le gambe; su wasm32 `long` è 32 bit e la somma veniva letta a metà elemento. */
+long vec_labeled_dn_with_array(int64_t* buf, long n, vec_labeled_dn_t lab) { long s = 0; if (buf) for (long i = 0; i < n; i++) s += buf[i]; return s + (long)lab.v + lab.n; }
 
 /* Callback come PARAMETRO (2026-09-29): il caso classico "il nativo richiama indietro nel
  * chiamante" (comparator-style/apply-style) — il trampolino BASIC->nativo->BASIC e' quello
