@@ -828,6 +828,11 @@ gmb_val_t gmb_rdd_get_field_val_by_name(const char* name)
 {
     char buf[GMB_RDD_CELL]; buf[0] = 0;
     gmb_rdd_get_field_by_name(name, buf, sizeof(buf));
+    /* Driver TESTO (CSV/DELIM/SDF): campo STRINGA anche per nome — stessa regola di
+     * gmb_rdd_get_field_val. Senza, un valore numerico letto per nome diventava DOUBLE
+     * (padding Clipper in PRINT) mentre per indice restava STRINGA: divergenza tra
+     * RDD.GETFIELD(area, "NOME") e RDD.GETFIELD(area, n) sulle gambe C. */
+    { gmb_rdd_area* a = cur(); if (a && (a->kind == GMB_RDD_CSV || a->kind == GMB_RDD_SDF)) return gmb_make_val_string(buf); }
     { char* e = NULL; double d = strtod(buf, &e); if (buf[0] && e && *e == 0) return gmb_make_val_double(d); }
     return gmb_make_val_string(buf);
 }
@@ -1284,6 +1289,9 @@ int gmb_rdd_selfcheck(void)
     if (a2 < 1) return -9;
     if (gmb_rdd_lastrec() != 2) return -10;
     gmb_rdd_gotop();
+    /* Driver TESTO: i getter (indice E nome) devono dare STRINGA anche per valori numerici. */
+    if (gmb_rdd_get_field_val_by_name("ID").kind != GMB_TYPE_STRING) return -50;
+    if (gmb_rdd_get_field_val(0).kind != GMB_TYPE_STRING) return -51;
     if (gmb_rdd_get_field_by_name("NAME", buf, (int)sizeof(buf)) != 0 || strcmp(buf, "CAROL") != 0) return -11;
     if (gmb_rdd_replace_field(1, "CAROLINE") != 0) return -19;
     gmb_rdd_close(0);
