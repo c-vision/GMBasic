@@ -87,6 +87,20 @@ L'unico uso residuo era una riga morta in `PCodeProcessor.Syscalls` (`lockMode` 
 e mai passato a nessuna open), rimossa con questa pulizia (2026-12-10, commit "DB: lock
 manager gestito deprecato"). Nessun file compilato.
 
+## database/support/ — utility DB senza riferimenti (3 file, 172 righe)
+
+`LruCache` (132), `DeadlockException` (21) e `LockTimeoutException` (19) erano utility del
+vecchio layer DB gestito rimaste senza alcun riferimento dopo le migrazioni (il caching e
+la gestione dei lock/deadlock sono nel motore C e nel `Rdd/LockManager` vivo). Deprecati il
+2026-12-10 (`git grep` zero riferimenti in `GMBasicSharp/`, `REPL/`, `tools/`); build
+`Databases`/`AI.Tests`/`Database.Native.Tests` verde.
+
+## database/sqlite/ — TestSql helper senza riferimenti (1 file, 59 righe)
+
+`TestSql` era un helper xUnit per aprire `SqlDriver` (`Basic.SQLite.TestSql`), sostituito
+dai setup diretti dei test e mai referenziato (zero `using`/chiamate nel repo). Deprecato il
+2026-12-10.
+
 ## database/vectordb/ — storage gestito di VectorDB (17 file, 2.279 righe)
 
 Motore vettoriale gestito (`SqlVectorSchema`, `SqlVectorIndexer`, `SqlVectorSearch`,
