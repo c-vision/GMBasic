@@ -27,6 +27,12 @@ int  gmb_rdd_select_alias(const char* alias);
 int  gmb_rdd_used(void);
 int  gmb_rdd_selected_area(void);
 int  gmb_rdd_use(const char* path, const char* alias, const char* driver);
+/* Variante con separatore/header espliciti (DELIM/TSV/CSV senza header); sep NULL = ",",
+ * has_header < 0 = default (CSV sì, SDF no). */
+int  gmb_rdd_use_delim(const char* path, const char* alias, const char* driver,
+                       const char* sep, int has_header);
+/* Cambia separatore/header di un'area CSV/DELIM aperta e ricarica il file. */
+int  gmb_rdd_set_delimiter(const char* sep, int has_header);
 int  gmb_rdd_close(int area);          /* 0 = area corrente */
 int  gmb_rdd_set_fields(const char* names_csv);
 int  gmb_rdd_gotop(void);

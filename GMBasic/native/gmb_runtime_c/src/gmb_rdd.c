@@ -26,6 +26,8 @@ typedef struct {
     int eof, bof, recno, lastrec, nfields, found;
     char fields[GMB_RDD_MAX_FIELDS][32];
     int fld_len[GMB_RDD_MAX_FIELDS];
+    char sep[8];        /* separatore CSV/DELIM (default ",") */
+    int has_header;     /* 1 = prima riga = nomi campo (CSV default) */
     char* cells; /* lastrec * nfields * CELL */
     unsigned char* del; /* 1 = soft-deleted, lunghezza cap_rows */
     int cap_rows;
@@ -84,10 +86,20 @@ static void grow_rows(gmb_rdd_area* a, int need)
     a->cap_rows = cap;
 }
 
+static int split_sep(const char* csv, char out[][GMB_RDD_CELL], int maxn, const char* sep);
+
 static int split_csv(const char* csv, char out[][GMB_RDD_CELL], int maxn)
+{
+    return split_sep(csv, out, maxn, ",");
+}
+
+/* Split quote-aware con separatore configurabile (1..7 byte; "" = virgola). */
+static int split_sep(const char* csv, char out[][GMB_RDD_CELL], int maxn, const char* sep)
 {
     int n = 0;
     const char* p = csv ? csv : "";
+    size_t sl = sep && sep[0] ? strlen(sep) : 1;
+    if (!sep || !sep[0]) sep = ",";
     while (*p && n < maxn) {
         int i = 0, quoted = 0;
         if (*p == '"') { quoted = 1; p++; }
@@ -95,11 +107,11 @@ static int split_csv(const char* csv, char out[][GMB_RDD_CELL], int maxn)
             if (quoted) {
                 if (*p == '"' && p[1] == '"') { out[n][i++] = '"'; p += 2; continue; }
                 if (*p == '"') { p++; break; }
-            } else if (*p == ',') break;
+            } else if (strncmp(p, sep, sl) == 0) break;
             out[n][i++] = *p++;
         }
         out[n][i] = 0;
-        if (*p == ',') p++;
+        if (strncmp(p, sep, sl) == 0) p += sl;
         n++;
     }
     return n;
@@ -252,13 +264,15 @@ int gmb_rdd_used(void)
  * RDD (caso ISAM): è la chiave del row-buffer. */
 int gmb_rdd_current_area(void) { return (g_cur >= 1 && g_cur <= GMB_RDD_MAX_AREA) ? g_cur : 0; }
 
-static void csv_write_field(FILE* f, const char* s)
+static void csv_write_field(FILE* f, const char* s, const char* sep)
 {
     const char* p = s ? s : "";
+    const char* sp = sep && sep[0] ? sep : ",";
     int q = 0;
     const char* t;
     for (t = p; *t; t++)
-        if (*t == ',' || *t == '"' || *t == '\n' || *t == '\r') { q = 1; break; }
+        if (*t == '"' || *t == '\n' || *t == '\r') { q = 1; break; }
+    if (!q && strstr(p, sp)) q = 1;
     if (!q) { fputs(p, f); return; }
     fputc('"', f);
     for (; *p; p++) {
@@ -272,19 +286,22 @@ static int save_csv(gmb_rdd_area* a)
 {
     FILE* f;
     int r, c;
+    const char* sep = a->sep[0] ? a->sep : ",";
     if (!a->path[0]) return -1;
     f = fopen(a->path, "w");
     if (!f) return -1;
-    for (c = 0; c < a->nfields; c++) {
-        if (c) fputc(',', f);
-        csv_write_field(f, a->fields[c]);
+    if (a->has_header) {
+        for (c = 0; c < a->nfields; c++) {
+            if (c) fputs(sep, f);
+            csv_write_field(f, a->fields[c], sep);
+        }
+        fputc('\n', f);
     }
-    fputc('\n', f);
     for (r = 0; r < a->lastrec; r++) {
         for (c = 0; c < a->nfields; c++) {
             char* cellv = a->cells + ((size_t)r * (size_t)a->nfields + (size_t)c) * GMB_RDD_CELL;
-            if (c) fputc(',', f);
-            csv_write_field(f, cellv);
+            if (c) fputs(sep, f);
+            csv_write_field(f, cellv, sep);
         }
         fputc('\n', f);
     }
@@ -458,6 +475,7 @@ static int load_csv(gmb_rdd_area* a, const char* path)
     FILE* f = fopen(path, "r");
     char line[4096];
     int first = 1;
+    const char* sep = a->sep[0] ? a->sep : ",";
     if (!f) {
         a->recno = 0;
         sync_flags(a);
@@ -469,15 +487,24 @@ static int load_csv(gmb_rdd_area* a, const char* path)
         size_t L = strlen(line);
         while (L > 0 && (line[L - 1] == '\n' || line[L - 1] == '\r')) line[--L] = 0;
         if (!line[0]) continue;
-        n = split_csv(line, cols, GMB_RDD_MAX_FIELDS);
+        n = split_sep(line, cols, GMB_RDD_MAX_FIELDS, sep);
         if (first) {
-            a->nfields = n;
-            for (i = 0; i < n; i++) {
-                strncpy(a->fields[i], cols[i], 31);
-                a->fields[i][31] = 0;
-            }
             first = 0;
-            continue;
+            if (a->has_header) {
+                a->nfields = n;
+                for (i = 0; i < n; i++) {
+                    strncpy(a->fields[i], cols[i], 31);
+                    a->fields[i][31] = 0;
+                }
+                continue;
+            }
+            /* Senza header: nomi FLD1..FLDn (se SetFields non li ha già dati). */
+            if (a->nfields <= 0) {
+                a->nfields = n;
+                for (i = 0; i < n; i++) {
+                    snprintf(a->fields[i], sizeof(a->fields[i]), "FLD%d", i + 1);
+                }
+            }
         }
         grow_rows(a, a->lastrec + 1);
         if (a->lastrec >= a->cap_rows) { fclose(f); return -1; }
@@ -528,7 +555,8 @@ static int load_sql_table(gmb_rdd_area* a)
     return 0;
 }
 
-int gmb_rdd_use(const char* path, const char* alias, const char* driver)
+static int rdd_use_impl(const char* path, const char* alias, const char* driver,
+                        const char* sep, int has_header)
 {
     int area = find_empty();
     gmb_rdd_area* a;
@@ -541,6 +569,9 @@ int gmb_rdd_use(const char* path, const char* alias, const char* driver)
     a->used = 1;
     strncpy(a->alias, alias ? alias : "", 31);
     strncpy(a->path, path ? path : "", 1023);
+    /* Default CSV: virgola + header. Override con sep/has_header (DELIM/TSV). */
+    snprintf(a->sep, sizeof(a->sep), "%s", (sep && sep[0]) ? sep : ",");
+    a->has_header = has_header < 0 ? 1 : (has_header ? 1 : 0);
     drv[0] = 0;
     if (driver) {
         for (i = 0; driver[i] && i < 15; i++) drv[i] = (char)toupper((unsigned char)driver[i]);
@@ -578,6 +609,7 @@ int gmb_rdd_use(const char* path, const char* alias, const char* driver)
     }
     if (strcmp(drv, "SDF") == 0) {
         a->kind = GMB_RDD_SDF;
+        a->has_header = 0;
         if (load_sdf(a, path) != 0) { close_area(a); return 0; }
         return area;
     }
@@ -597,6 +629,40 @@ int gmb_rdd_use(const char* path, const char* alias, const char* driver)
     }
     close_area(a);
     return 0;
+}
+
+int gmb_rdd_use(const char* path, const char* alias, const char* driver)
+{
+    return rdd_use_impl(path, alias, driver, NULL, -1);
+}
+
+int gmb_rdd_use_delim(const char* path, const char* alias, const char* driver,
+                      const char* sep, int has_header)
+{
+    return rdd_use_impl(path, alias, driver, sep, has_header);
+}
+
+/* Cambia separatore/header di un'area CSV/DELIM già aperta e RICARICA il file
+ * (le opzioni servono al parser). Per i nuovi open usare gmb_rdd_use_delim. */
+int gmb_rdd_set_delimiter(const char* sep, int has_header)
+{
+    gmb_rdd_area* a = cur();
+    if (!a || !a->used || a->kind != GMB_RDD_CSV) return -1;
+    snprintf(a->sep, sizeof(a->sep), "%s", (sep && sep[0]) ? sep : ",");
+    a->has_header = has_header ? 1 : 0;
+    free(a->cells);
+    a->cells = NULL;
+    free(a->del);
+    a->del = NULL;
+    free(a->ord);
+    a->ord = NULL;
+    a->nord = 0;
+    a->cap_rows = 0;
+    a->lastrec = 0;
+    a->recno = 0;
+    a->nfields = 0;
+    if (a->path[0] && load_csv(a, a->path) != 0) return -1;
+    return 1;
 }
 
 int gmb_rdd_gotop(void)
@@ -788,7 +854,7 @@ int gmb_rdd_append(const char* values_csv)
     char cols[GMB_RDD_MAX_FIELDS][GMB_RDD_CELL];
     int n, i;
     if (!a || !a->used) return -1;
-    n = split_csv(values_csv, cols, GMB_RDD_MAX_FIELDS);
+    n = split_sep(values_csv, cols, GMB_RDD_MAX_FIELDS, a->sep[0] ? a->sep : ",");
     if (a->nfields == 0) {
         a->nfields = n;
         for (i = 0; i < n; i++) snprintf(a->fields[i], 32, "F%d", i + 1);
@@ -1139,7 +1205,7 @@ int gmb_rdd_copy_to(const char* path, const char* driver)
     }
     for (c = 0; c < a->nfields; c++) {
         if (c) fputc(',', f);
-        csv_write_field(f, a->fields[c]);
+        csv_write_field(f, a->fields[c], ",");
     }
     fputc('\n', f);
     for (r = 1; r <= a->lastrec; r++) {
@@ -1147,7 +1213,7 @@ int gmb_rdd_copy_to(const char* path, const char* driver)
         for (c = 0; c < a->nfields; c++) {
             char* cellv = cell(a, r - 1, c);
             if (c) fputc(',', f);
-            csv_write_field(f, cellv ? cellv : "");
+            csv_write_field(f, cellv ? cellv : "", ",");
         }
         fputc('\n', f);
     }
@@ -1257,6 +1323,27 @@ int gmb_rdd_selfcheck(void)
     if (gmb_rdd_get_field_by_name("name", buf, (int)sizeof(buf)) != 0 || strcmp(buf, "EVE") != 0) return -15;
     gmb_rdd_close(0);
     remove(dbpath);
+
+    /* DELIM con separatore "|" e header (gmb_rdd_use_delim): parse + write-back. */
+    {
+        char dpath[256];
+        snprintf(dpath, sizeof(dpath), "/tmp/gmb_rdd_sc.delim");
+        f = fopen(dpath, "w");
+        if (!f) return -44;
+        fputs("A|B\n1|x\n2|y\n", f);
+        fclose(f);
+        a2 = gmb_rdd_use_delim(dpath, "D", "DELIM", "|", 1);
+        if (a2 < 1) return -45;
+        if (gmb_rdd_lastrec() != 2) return -46;
+        gmb_rdd_gotop();
+        if (gmb_rdd_get_field_by_name("B", buf, (int)sizeof(buf)) != 0 || strcmp(buf, "x") != 0) return -47;
+        gmb_rdd_close(0);
+        a2 = gmb_rdd_use_delim(dpath, "D2", "DELIM", "|", 1);
+        if (a2 < 1) return -48;
+        if (gmb_rdd_lastrec() != 2) return -49;
+        gmb_rdd_close(0);
+        remove(dpath);
+    }
     return 0;
 }
 
