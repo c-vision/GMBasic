@@ -493,6 +493,13 @@ cmd_run() {
         pass=$((pass+1))
         [ "$verbose" = "--verbose" ] && echo "PASS ${f#shared/minitests/}"
         ;;
+      *"ERRORE BASIC NON GESTITO"*)
+        # Il programma si è FERMATO con un errore (nessun handler attivo nel profilo).
+        # Non è "feature assente": sul nativo lo stesso errore farebbe fallire il test,
+        # quindi è una divergenza da contare. Il messaggio del runtime si riporta accanto.
+        fail=$((fail+1))
+        echo "DIFF ${f#shared/minitests/}: $(printf '%s\n' "$out" | grep -m1 '\[GMBASIC\] ERROR' | sed 's/^[^[]*//' | cut -c1-120)"
+        ;;
       *"SORGENTE MANCANTE"*)
         # Percorso inesistente (rinominato upstream, lista stantia): NON e' un verde.
         # Prima `wasm_test_boot.sh` produceva EXPECT e OTTENUTO entrambi vuoti e usciva

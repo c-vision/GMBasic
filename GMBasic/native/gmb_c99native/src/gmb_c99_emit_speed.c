@@ -767,10 +767,16 @@ static int sp_make_plan(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na, int req
 /* Popola l'array INTO (<arrName>) con le righe del piano già eseguito: emette il codice
  * che chiama gmb_db_speed_select, converte l'array JSON e riempie le istanze UDT. Usato da
  * SPEED SELECT ... INTO e da SPEED CREATE VIEW ... AS SELECT ... INTO. */
-static void sp_emit_into(ctx_t* c, const char* planEsc, const char* arrName, struct cls_info* ci)
+static void sp_emit_into(ctx_t* c, const char* planEsc, const char* arrName, struct cls_info* ci, int line)
 {
     ind(c); sb_put(&c->out, "{ gmb_string_t _sp_js = gmb_string_alloc(\"\");\n");
-    ind(c); sb_printf(&c->out, "(void)gmb_db_speed_select(gmb_db_current_speed(), \"%s\", &_sp_js);\n", planEsc);
+    /* L'ESITO va controllato: `gmb_db_speed_select` fallisce (GMB_DB_ERR) quando una
+     * clausola non è stata VALUTATA — tipico su wasm, dove il valutatore di espressioni non
+     * esiste. Prima si scartava il risultato con `(void)` e la query diventava un array di
+     * 0 elementi: indistinguibile da "nessuna riga". Ora è un errore BASIC (ON ERROR lo
+     * cattura, altrimenti il programma si ferma col messaggio vero). */
+    ind(c); sb_printf(&c->out, "{ int _sp_rc = gmb_db_speed_select(gmb_db_current_speed(), \"%s\", &_sp_js);\n", planEsc);
+    ind(c); sb_printf(&c->out, "  if (_sp_rc != GMB_DB_OK) { char _sp_eb[320]; gmb_db_last_error(_sp_eb, (int)sizeof _sp_eb); gmb_raise_error(5, _sp_eb[0] ? _sp_eb : \"SPEED SELECT: query fallita\", %d); } }\n", line);
     ind(c); sb_put(&c->out, "gmb_val_t _sp_arr = gmb_json_parse(_sp_js.data ? _sp_js.data : \"[]\");\n");
     ind(c); sb_put(&c->out, "gmb_list_t _sp_l = gmb_val_as_list(_sp_arr);\n");
     ind(c); sb_printf(&c->out, "%s_len = (gmb_int_t)_sp_l.count;\n", arrName);
@@ -828,7 +834,7 @@ static void sp_select(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
     planEsc[pe] = 0;
     free(plan.s);
 
-    sp_emit_into(c, planEsc, arrName, ci);
+    sp_emit_into(c, planEsc, arrName, ci, s->line);
 }
 
 /* SPEED CREATE INDEX <n> ON <a> KEY (<k>) / DROP INDEX <n> ON <a>. */
@@ -860,7 +866,8 @@ static void sp_create(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
         }
         planEsc[pe] = 0;
         free(plan.s);
-        ind(c); sb_printf(&c->out, "(void)gmb_db_speed_create_view(gmb_db_current_speed(), \"%s\", \"%s\");\n", vn, planEsc);
+        ind(c); sb_printf(&c->out, "{ int _cv_rc = gmb_db_speed_create_view(gmb_db_current_speed(), \"%s\", \"%s\");\n", vn, planEsc);
+        ind(c); sb_printf(&c->out, "  if (_cv_rc != GMB_DB_OK) { char _cv_eb[320]; gmb_db_last_error(_cv_eb, (int)sizeof _cv_eb); gmb_raise_error(5, _cv_eb[0] ? _cv_eb : \"SPEED CREATE VIEW: piano fallito\", %d); } }\n", s->line);
         /* Clausola INTO ... OF <tipo> della SELECT interna: popola l'array con le righe. */
         {
             int iIntoV = sp_kw_idx(a, na, "INTO", 0);
@@ -868,7 +875,7 @@ static void sp_create(ctx_t* c, gmb_stmt_t* s, gmb_expr_t** a, int na) {
             const char* arrV = (iIntoV >= 0 && iIntoV + 1 < na) ? dom_ident(a[iIntoV + 1]) : NULL;
             const char* typV = (iOfV >= 0 && iOfV + 1 < na) ? dom_ident(a[iOfV + 1]) : NULL;
             struct cls_info* ciV = typV ? cls_find(c, typV) : NULL;
-            if (arrV && arrV[0] && ciV) sp_emit_into(c, planEsc, arrV, ciV);
+            if (arrV && arrV[0] && ciV) sp_emit_into(c, planEsc, arrV, ciV, s->line);
         }
         return;
     }

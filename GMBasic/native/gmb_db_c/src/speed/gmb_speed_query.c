@@ -86,6 +86,14 @@ static int sq_get(void* env, const char* name, gmb_val_t* out) {
     return GMB_EXPR_OK;
 }
 
+/* Ultimo errore di VALUTAZIONE di un predicato (valutatore assente o frammento non
+ * compilabile). Prima l'espressione fallita diventava semplicemente FALSA e la query
+ * restituiva 0 righe IN SILENZIO: su wasm32-wasi il valutatore non esiste (dlopen non
+ * c'e') e OGNI `SPEED SELECT ... WHERE/HAVING` era vuota senza dirlo. La query ora
+ * fallisce con l'errore vero (`gmb_db_last_error`). Vedi
+ * `Bugs/(open) - Wasm-C99-Senza-Valutatore-Espressioni.md`. */
+static char g_sq_eval_err[384];
+
 static gmb_val_t sq_eval(const char* expr, gmb_dict_t* row) {
     gmb_val_t res = gmb_val_nil();
     if (!expr || !expr[0]) return res;
@@ -96,6 +104,8 @@ static gmb_val_t sq_eval(const char* expr, gmb_dict_t* row) {
         /* Nessun valutatore a runtime (libgmb_eval non caricabile): l'espressione NON è
          * stata valutata. Non si restituisce nil in silenzio — il chiamante (SELECT) deve
          * fallire in modo esplicito invece di produrre righe con valori nulli. */
+        if (!g_sq_eval_err[0])
+            snprintf(g_sq_eval_err, sizeof g_sq_eval_err, "%s", gmb_eval_last_error());
         gmb_db_set_err(gmb_eval_last_error());
         return gmb_val_nil();
     }
@@ -678,6 +688,7 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
     if (outJson) *outJson = gmb_string_alloc("");
     if (!hh || !hh->u.speed.db || !planJson) return GMB_DB_ERR;
     db = hh->u.speed.db;
+    g_sq_eval_err[0] = 0;   /* l'errore di valutazione è PER QUESTA query */
 
     memset(&plan, 0, sizeof(plan));
     gmb_json_parse_to_dict(planJson, &plan);
@@ -906,5 +917,9 @@ int gmb_db_speed_select(int64_t h, const char* planJson, gmb_string_t* outJson)
 
     sq_rows_free(&rows); sq_rows_free(&joined); sq_rows_free(&result);
     gmb_dict_free(&plan);
+    /* Una clausola NON valutata non è "zero righe": è un errore. Si restituisce l'esito
+     * vero, così ogni chiamante (VM/C, C99Native, wasm) lo può dire all'utente invece di
+     * mostrare una query vuota che sembra corretta. */
+    if (g_sq_eval_err[0]) { gmb_db_set_err(g_sq_eval_err); return GMB_DB_ERR; }
     return GMB_DB_OK;
 }

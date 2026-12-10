@@ -291,10 +291,23 @@ if grep -q 'gmb_db_' "$WD/$BASE.c" 2>/dev/null; then
   dbinc=(-I "$DBSRC/include" -I "$DBSRC/src/common" -I "$ROOT/GMBasic/native/gmb_runtime_c/include"
          -I "$ROOT/GMBasic/native/gmb_runtime_c/src" -I "$ROOT/shared/include"
          ${TP_INC[@]+"${TP_INC[@]}"})
+  # STANTIEZZA (2026-12-10). Gli oggetti si riusavano per sola ESISTENZA: correggere un `.c`
+  # del motore e rilanciare lasciava l'oggetto VECCHIO e `ar` non rimpiazza una voce gia'
+  # inserita — il fix sembrava non avere effetto (misurato: `gmb_speed_query.c` corretto, la
+  # query continuava a comportarsi come prima). Il resto del runtime aveva gia' questa
+  # regola dal 2026-12-06; qui mancava. Impronta del CONTENUTO su sorgenti+header: un header
+  # toccato invalida anche i `.c` non modificati.
+  dbstamp="$( { find "$DBSRC/src" "$DBSRC/include" -type f \( -name '*.c' -o -name '*.h' \) -print; } |
+              LC_ALL=C sort | xargs shasum -a 1 2>/dev/null | shasum | cut -c1-16)"
+  if [ ! -f "$DBOBJ/.src.status" ] || [ "$(cat "$DBOBJ/.src.status")" != "$dbstamp" ]; then
+    rm -f "$DBOBJ"/*.o
+    echo "[3b/5] motore DB: sorgenti/header cambiati (o primo giro), oggetti ricompilati da zero"
+  fi
   nskip=0
   while IFS= read -r _f; do
     printf '%s' "$_f" | grep -qE "$DB_EXCL" && { nskip=$((nskip+1)); continue; }
     _bn="$(printf '%s' "${_f#"$DBSRC/src/"}" | tr '/' '_')"; _o="$DBOBJ/${_bn%.c}.o"
+    if [ -f "$_o" ] && [ ! "$_o" -nt "$_f" ]; then rm -f "$_o"; fi
     [ -f "$_o" ] && continue
     "$ZIG" cc "${WASM_CC[@]}" ${TP_CFLAGS[@]+"${TP_CFLAGS[@]}"} "${dbinc[@]}" -c "$_f" -o "$_o" 2> "$WD/db/err.txt" \
       || { echo "[3b/5] DB COMPILE FALLITO: ${_f#"$ROOT/"}" >&2; grep -m3 'error:' "$WD/db/err.txt" >&2; exit 3; }
@@ -302,6 +315,7 @@ if grep -q 'gmb_db_' "$WD/$BASE.c" 2>/dev/null; then
   DBLIB="$WD/db/libgmb_db_wasm.a"
   rm -f "$DBLIB"
   "$ZIG" ar rcs "$DBLIB" "$DBOBJ"/*.o
+  printf '%s\n' "$dbstamp" > "$DBOBJ/.src.status"
   echo "[3b/5] motore DB wasm: $(find "$DBOBJ" -name '*.o' | wc -l | tr -d ' ') oggetti ($nskip sorgenti fuori perimetro), $(basename "$DBLIB")"
 fi
 
@@ -536,17 +550,23 @@ if [ "$RC" = "69" ] && printf '%s\n' "$RAW" | grep -q "^\[GMBASIC\] wasm32-wasi:
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
   exit 0
 fi
-# F4b: gli errori GESTITI (ON ERROR / TRY-CATCH / RESUME NEXT) ora vengono presi in carico
-# dal polling dell'errore e l'output si confronta con l'EXPECT come le altre gambe. Questa
-# riga resta solo per un errore NON GESTITO (nessun handler): il profilo si ferma con il
-# CODICE dell'errore. È l'esito dichiarato, non un diff: lo si riconosce dal testo del
-# runtime, non dal solo exit code.
+# F4b: gli errori GESTITI (ON ERROR / TRY-CATCH / RESUME NEXT) vengono presi in carico dal
+# polling dell'errore e l'output si confronta con l'EXPECT come le altre gambe. Questa riga
+# riguarda invece un errore NON GESTITO (nessun handler attivo): il profilo si ferma col
+# CODICE dell'errore.
+# 2026-12-10: NON è un "NON SUPPORTATO (atteso)". Un errore non gestito significa che il
+# programma NON ha prodotto l'output che l'oracolo si aspetta: sul nativo lo stesso errore
+# farebbe fallire il test, quindi qui è un DIFF (esito DICHIARATO come errore, non come
+# "feature assente"). Prima ogni errore non gestito finiva in UNSUP e spariva dal conto dei
+# difetti: misurato con `speed/select`, che senza valutatore stampava 0 righe in silenzio
+# (DIFF) e dopo il fail-loud sarebbe diventato "atteso" — cioè il difetto sarebbe stato
+# nascosto proprio dal fix che lo rende visibile.
 if printf '%s' "$RAW" | grep -q "wasm32: ON ERROR/TRY-CATCH non disponibile in questo profilo"; then
   _err=$(printf '%s\n' "$RAW" | sed -n 's/.*ERROR \([0-9][0-9]*\):.*/\1/p' | head -1)
   [ -n "$_err" ] || _err=$(printf '%s\n' "$RAW" | sed -n 's/.*RESUME NEXT.*ERROR \([0-9][0-9]*\).*/\1/p' | head -1)
-  echo "[5/5] NON SUPPORTATO (atteso): errore BASIC NON gestito su wasm32-wasi — F4b fail-loud (codice ${_err:-$RC})"
+  echo "[5/5] ERRORE BASIC NON GESTITO: il programma si è fermato (codice ${_err:-$RC})"
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn"
-  exit 0
+  exit 2
 fi
 # TIME LIMIT (2026-12-09): il processo è stato ucciso da `timeout` (codice 124). Esito
 # DICHIARATO, non un diff e non un verde: un programma che non termina su wasm32-wasi.
