@@ -60,6 +60,25 @@ public static class NativeVectorRuntime
         return outp;
     }
 
+    // ── DB :memory: con nome (alias SQL managed su Data Source=:memory:) ─────
+    [DllImport(Lib, EntryPoint = "gmb_rag_open_memory", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long COpenMemory([MarshalAs(UnmanagedType.LPUTF8Str)] string tag);
+
+    public static long OpenMemory(string tag)
+    {
+        try { return COpenMemory(tag); }
+        catch { return 0; }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_rag_reset_memory", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CResetMemory();
+
+    public static int ResetMemory()
+    {
+        try { return CResetMemory(); }
+        catch { return 0; }
+    }
+
     // ── collezioni / indicizzazione ──────────────────────────────────────────
     [DllImport(Lib, EntryPoint = "gmb_aiv_ensure_collection_fmt", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CEnsureCollection(

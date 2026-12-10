@@ -2155,6 +2155,12 @@ char* gmb_vectordb_gentest(const char* db, const char* coll, const char* n_str, 
  * esteso + vec_chunks + vec_embeddings per chunk + fts_chunks + vec_query_audit), così C# e C
  * condividono gli stessi file rag/<name>.db. VM/C e C99 (via emitter) chiamano queste funzioni. */
 int64_t gmb_rag_open(const char* sqlite_path);              /* handle */
+/* DB SQLite IN-MEMORY con NOME (tag): più DB :memory: indipendenti nello stesso processo,
+ * registro path "mem:<tag>" — usato dal runtime managed per gli alias su Data Source=:memory:
+ * (il letterale ":memory:" resta il singolo DB storico delle gambe C). */
+int64_t gmb_rag_open_memory(const char* tag);
+/* Chiude e libera i soli handle "mem:<tag>" (isolamento tra run/programmi in-process). */
+int     gmb_rag_reset_memory(void);
 int     gmb_rag_close(int64_t h);
 int64_t gmb_rag_ensure_collection(const char* db, const char* name, int dims, const char* metric, const char* model_version);
 int64_t gmb_rag_ensure_collection_fmt(const char* db, const char* name, int dims, const char* metric, const char* model_version, const char* format);

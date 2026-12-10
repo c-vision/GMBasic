@@ -17,6 +17,12 @@ namespace Basic.Databases.Rdd;
 [DatabaseDriver("SQL", Extensions = new string[0], Description = "SQL database driver (SQL Server, SQLite)")]
 public class SqlDriver : BaseDriver
 {
+    private static long _instanceSeq;
+    /// <summary>Identità STABILE del driver (mai riusata): distingue due connessioni
+    /// `Data Source=:memory:` anche quando il GC riusa l'indirizzo dell'oggetto. Usata dal
+    /// runtime vettoriale per dare a ogni connessione managed il proprio DB C `mem:<tag>`.</summary>
+    public long InstanceId { get; } = System.Threading.Interlocked.Increment(ref _instanceSeq);
+
     private DbConnection? _connection;
     private DbProviderFactory? _factory;
     // Nome FullName della factory attiva (es. "Npgsql.NpgsqlFactory") — il driver NON
@@ -51,6 +57,10 @@ public class SqlDriver : BaseDriver
     private static readonly object _rsLock = new();
 
     public override string DriverName => "SQL";
+
+    /// <summary>Connection string effettiva (dopo la normalizzazione path→"Data Source=…"):
+    /// usata dal runtime vettoriale per risolvere l'alias SQL al percorso del DB.</summary>
+    public string ConnectionString => _connectionString;
 
     public SqlDriver() { }
 

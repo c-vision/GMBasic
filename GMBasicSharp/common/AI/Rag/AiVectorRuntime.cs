@@ -1,7 +1,6 @@
 // FILE: Basic.AI.Rag.AiVectorRuntime
 using Basic.Databases.Rdd;
 using Basic.SQLite.Vector;
-using Microsoft.Data.Sqlite;
 using System.Text.Json;
 
 namespace Basic.AI.Rag;
@@ -50,57 +49,112 @@ public static class AiVectorRuntime
         throw new InvalidOperationException($"SQL database '{alias}' is not open.");
     }
 
-    private static void WithSqlConnection(string dbAlias, Action<SqliteConnection> action)
+    /// <summary>Percorso/registro del motore C per un alias SQL: ":memory:" letterale resta
+    /// il DB storico delle gambe C; un alias SQL su Data Source=:memory: diventa un DB
+    /// "mem:&lt;alias&gt;" dedicato; un file/directory diventa il path (directory → vec.db).
+    /// Lo storage vettoriale è UNO: il motore C (gmb_rag_*), non più SQLite managed.</summary>
+    private static string VectorDbPath(string dbAlias)
     {
-        // 1) alias di un'area SQL già aperta (VECTORDB OPEN).
+        if (string.Equals(dbAlias, ":memory:", StringComparison.OrdinalIgnoreCase)) return ":memory:";
         try
         {
-            ResolveDriver(dbAlias).WithConnection(conn =>
+            var driver = ResolveDriver(dbAlias);
+            var cs = driver.ConnectionString ?? "";
+            var idx = cs.IndexOf("Data Source=", StringComparison.OrdinalIgnoreCase);
+            var p = idx >= 0 ? cs[(idx + "Data Source=".Length)..] : cs;
+            p = p.Trim().Trim('"', '\'');
+            var semi = p.IndexOf(';');
+            if (semi >= 0) p = p[..semi].Trim();
+            if (p.Equals(":memory:", StringComparison.OrdinalIgnoreCase))
             {
-                if (conn is SqliteConnection sc) action(sc);
-                else throw new InvalidOperationException("VectorDB requires a SQLite connection.");
-            });
-            return;
+                // Un alias su Data Source=:memory: è un DB DISTINTO per connessione managed:
+                // il tag include l'identità STABILE del driver così due test/aree non
+                // condividono lo stesso mem: (isolamento fra istanze, come la connessione SQLite).
+                var tag = dbAlias + "#" + driver.InstanceId;
+                NativeVectorRuntime.OpenMemory(tag);
+                return "mem:" + tag;
+            }
+            if (p.Length > 0) return Directory.Exists(p) ? Path.Combine(p, "vec.db") : p;
         }
-        catch (InvalidOperationException) { /* non è un alias aperto: prova come path */ }
-        // 2a) `:memory:`: SQLite in-memory vive quanto la CONNESSIONE. Il runtime C cachea
-        // l'handle per path (gmb_vecdb g_vdb), quindi `INDEXTEXT` poi `SEARCH` vedono lo stesso
-        // DB. Qui serve la stessa persistenza: UNA connessione per alias, tenuta viva (prima ne
-        // apriva una nuova a ogni chiamata → SEARCH su DB vuoto, divergenza vs VM/C).
-        if (string.Equals(dbAlias, ":memory:", StringComparison.OrdinalIgnoreCase))
-        {
-            var mem = MemoryConns.GetOrAdd(dbAlias, _ =>
-            {
-                var c = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
-                c.Open();
-                SqlVectorSchema.EnsureSchema(c);
-                return c;
-            });
-            action(mem);
-            return;
-        }
-        // 2b) path/file: apri (o crea) il DB SQLite al path indicato — parità col backend C.
-        // Se dbAlias è una directory (es. un vault), usa un file DB al suo interno.
-        var dbPath = System.IO.Directory.Exists(dbAlias) ? System.IO.Path.Combine(dbAlias, "vec.db") : dbAlias;
-        using var conn2 = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={dbPath}");
-        conn2.Open();
-        SqlVectorSchema.EnsureSchema(conn2);
-        action(conn2);
+        catch (InvalidOperationException) { /* alias non aperto: trattalo come path */ }
+        return Directory.Exists(dbAlias) ? Path.Combine(dbAlias, "vec.db") : dbAlias;
     }
 
-    // Connessioni `:memory:` persistenti per alias (parità con la cache g_vdb del runtime C).
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, Microsoft.Data.Sqlite.SqliteConnection> MemoryConns = new();
-
-    /// <summary>Chiude e svuota le connessioni `:memory:` persistenti. Isolamento per-RUN: in un
-    /// host in-process che esegue PIÙ programmi (harness IL/PCode, REPL), il DB in-memory non deve
-    /// trapelare da un run/leg all'altro (altrimenti il 2° run vede i dati del 1° → Updated invece
-    /// di Indexed). Chiamata dal reset di stato del runtime e dall'harness di parità.</summary>
-    public static void ResetMemoryConnections()
+    /// <summary>Il provider embedding managed va reso attivo anche nel registry C, l'unico che
+    /// calcola i vettori durante l'indicizzazione/ricerca. I provider registrati in
+    /// ProviderServer (`AI REGISTER`/`AI SET ACTIVE`, REPL/CLI) sono già noti al C: si sincronizza
+    /// l'attivo quando coincide con il resolver managed. Il fixture ESPLICITO dei test viene
+    /// registrato con un nome dedicato.</summary>
+    private static void EnsureNativeEmbedding()
     {
-        foreach (var kv in MemoryConns)
-        { try { kv.Value.Dispose(); } catch { } }
-        MemoryConns.Clear();
+        var managed = EmbeddingProviderResolver.Default;
+        if (managed is null) return;
+        try
+        {
+            var ps = Basic.Providers.ProviderServer.Instance;
+            var active = ps.GetActiveName(Basic.Providers.ProviderRole.Embedding);
+            if (!string.IsNullOrWhiteSpace(active)
+                && ReferenceEquals(ps.TryGetActiveEmbedding(), managed))
+            {
+                Basic.Providers.NativeProviderRuntime.SyncActive(
+                    Basic.Providers.ProviderRole.Embedding, active);
+                return;
+            }
+        }
+        catch { /* registry non disponibile: resta il caso fixture */ }
+
+        if (managed.GetType().Name != "FixtureEmbeddingProvider") return;
+        try
+        {
+            var dims = EmbeddingProviderResolver.ActiveDimensions;
+            Basic.Providers.NativeProviderRuntime.Register(Basic.Providers.ProviderRole.Embedding,
+                "__managed_fixture__", "fixture", "{\"dimensions\":" + dims + "}");
+            Basic.Providers.NativeProviderRuntime.SetActive(Basic.Providers.ProviderRole.Embedding,
+                "__managed_fixture__");
+        }
+        catch { /* dylib assente: il motore C risponderà con l'errore esplicito */ }
     }
+
+    /// <summary>Deserializza i `hits` del JSON di ricerca del motore C nel contratto
+    /// VectorSearchResult (per RagContextBundle/Ask, che restano sul pipeline managed).</summary>
+    private static IReadOnlyList<VectorSearchResult> ParseNativeHits(string json)
+    {
+        var list = new List<VectorSearchResult>();
+        if (string.IsNullOrWhiteSpace(json)) return list;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            // Il motore C ritorna {"status":"...","hits":[...]} per la ricerca; alcuni
+            // punti di ingresso (retro-compatibilità) ritornano direttamente l'array.
+            if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+            {
+                if (!root.TryGetProperty("hits", out var hitsEl)
+                    || hitsEl.ValueKind != System.Text.Json.JsonValueKind.Array)
+                    return list;
+                root = hitsEl;
+            }
+            if (root.ValueKind != System.Text.Json.JsonValueKind.Array) return list;
+            foreach (var h in root.EnumerateArray())
+            {
+                long GetLong(string k) => h.TryGetProperty(k, out var v) && v.TryGetInt64(out var n) ? n : 0;
+                string GetStr(string k) => h.TryGetProperty(k, out var v) ? v.GetString() ?? "" : "";
+                double GetDbl(string k) => h.TryGetProperty(k, out var v) && v.TryGetDouble(out var d) ? d : 0;
+                list.Add(new VectorSearchResult(
+                    GetLong("chunkId"), GetLong("documentId"), GetStr("sourceId"), GetStr("text"),
+                    (float)GetDbl("score"), GetStr("modelVersion"), null));
+            }
+        }
+        catch { /* JSON parziale: lista vuota, come un risultato senza hit */ }
+        return list;
+    }
+
+    /// <summary>Chiude e libera i DB `:memory:` del motore C (`mem:&lt;alias&gt;`). Isolamento
+    /// per-RUN: in un host in-process che esegue PIÙ programmi (harness IL/PCode, REPL), il DB
+    /// in-memory non deve trapelare da un run/leg all'altro (altrimenti il 2° run vede i dati
+    /// del 1° → Updated invece di Indexed). Chiamata dal reset di stato del runtime e
+    /// dall'harness di parità.</summary>
+    public static void ResetMemoryConnections() => NativeVectorRuntime.ResetMemory();
     /// <summary><c>AIVECTOR.EMBED(text)</c> — returns L2-normalized embedding vector.</summary>
     public static float[] Embed(string text, int dimensions)
     {
@@ -117,8 +171,12 @@ public static class AiVectorRuntime
     /// <summary><c>AIVECTOR.ENSURECOLLECTION</c> — returns internal collection id.</summary>
     public static long EnsureCollection(string dbAlias, string collection, int dimensions = 0, string? format = null)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(dbAlias);
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
         var dims = dimensions > 0 ? dimensions : EmbeddingProviderResolver.ActiveDimensions;
-        return WithCollection(dbAlias, collection, dims, static (_, _, collectionId) => collectionId, format);
+        EnsureNativeEmbedding();
+        // Motore C (unica fonte di storage): ritorna l'id o -1.
+        return (long)NativeVectorRuntime.EnsureCollection(VectorDbPath(dbAlias), collection, dims, format);
     }
 
     /// <summary><c>AIVECTOR.INDEXTEXT</c> — ingest source text into a named collection.</summary>
@@ -139,16 +197,19 @@ public static class AiVectorRuntime
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
         ArgumentException.ThrowIfNullOrEmpty(text);
 
-        var metadata = VectorMetadataJson.ParseDocumentMetadata(metadataJson);
-        IndexTextOutcome outcome = IndexTextOutcome.Skipped;
-        WithCollection(dbAlias, collection, EmbeddingProviderResolver.ActiveDimensions,
-            (_, indexer, collectionId) =>
-            {
-                outcome = indexer.IndexText(collectionId, sourceId, text, metadata, chunking);
-                return true;
-            });
-        // C2 — ON INSERT EXECUTE AGENT: dopo un insert/update riuscito su una collection con
-        // trigger registrato (AgentInsertTrigger), l'agente associato viene eseguito (Ask).
+        EnsureNativeEmbedding();
+        // Il motore C indicizza (schema/chunking/embedding) e mappa l'esito sui codici
+        // IndexTextOutcome (0 Indexed, 1 Updated, 2 Skipped; -1 errore).
+        var code = NativeVectorRuntime.IndexMeta(VectorDbPath(dbAlias), collection, sourceId, text, metadataJson);
+        var outcome = code switch
+        {
+            0 => IndexTextOutcome.Indexed,
+            1 => IndexTextOutcome.Updated,
+            2 => IndexTextOutcome.Skipped,
+            _ => IndexTextOutcome.Skipped
+        };
+        // C2 — ON INSERT EXECUTE AGENT (registro managed): il motore C ha il SUO registro
+        // (vuoto nel percorso managed), quindi il trigger managed va invocato qui.
         if (outcome is IndexTextOutcome.Indexed or IndexTextOutcome.Updated)
             Basic.Agents.AgentInsertTrigger.OnInserted(dbAlias, collection, sourceId, text, outcome);
         return outcome;
@@ -158,23 +219,16 @@ public static class AiVectorRuntime
     public static void RemoveSource(string dbAlias, string collection, string sourceId)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceId);
-        WithCollection(dbAlias, collection, EmbeddingProviderResolver.ActiveDimensions,
-            (_, indexer, collectionId) =>
-            {
-                indexer.DeleteBySourceId(collectionId, sourceId);
-                return true;
-            });
+        NativeVectorRuntime.RemoveSource(VectorDbPath(dbAlias), collection, sourceId);
     }
 
     /// <summary><c>AIVECTOR.PURGEDEPRECATED</c> — purge documents with non-current status.</summary>
     public static int PurgeDeprecated(string dbAlias, string collection) =>
-        WithCollection(dbAlias, collection, EmbeddingProviderResolver.ActiveDimensions,
-            (_, indexer, collectionId) => indexer.PurgeDeprecated(collectionId));
+        (int)NativeVectorRuntime.PurgeDeprecated(VectorDbPath(dbAlias), collection);
 
     /// <summary><c>AIVECTOR.COUNT</c> — embedding row count in collection.</summary>
     public static int CountEmbeddings(string dbAlias, string collection) =>
-        WithCollection(dbAlias, collection, EmbeddingProviderResolver.ActiveDimensions,
-            (_, indexer, collectionId) => indexer.CountEmbeddings(collectionId));
+        (int)NativeVectorRuntime.CountEmbeddings(VectorDbPath(dbAlias), collection);
 
     /// <summary><c>AIVECTOR.SEARCH</c> — JSON hits; hybrid=1 usa FTS5+RRF.
     /// <paramref name="reranker"/> esplicito; se null usa <see cref="DefaultReranker"/> (null =
@@ -196,22 +250,13 @@ public static class AiVectorRuntime
         if (topK <= 0)
             throw new ArgumentOutOfRangeException(nameof(topK));
 
-        var filter = VectorMetadataJson.ParseSearchFilter(filterJson);
-        VectorSearchResponse response = new(VectorSearchStatus.InsufficientEvidence, []);
-        WithCollection(dbAlias, collection, EmbeddingProviderResolver.ActiveDimensions,
-            (connection, _, collectionId) =>
-            {
-                var search = new SqlVectorSearch(connection, EmbeddingProviderResolver.Default);
-                // reranker esplicito > default; OFF (rerankEnabled=false) forza null anche se DefaultReranker è impostato
-                var rk = reranker ?? (rerankEnabled ? DefaultReranker : null);
-                var ev = double.IsNaN(rerankEvidenceMin) ? DefaultRerankEvidenceMin : rerankEvidenceMin;
-                response = hybrid
-                    ? search.HybridSearchByText(collectionId, query, topK, filter,
-                        reranker: rk, rerankEvidenceMin: ev, includeExplain: explain)
-                    : search.SearchByText(collectionId, query, topK, filter);
-                return true;
-            });
-        return VectorSearchJson.Serialize(response);
+        EnsureNativeEmbedding();
+        // reranker esplicito > default; OFF (rerankEnabled=false) forza null anche se DefaultReranker è impostato
+        var rk = reranker ?? (rerankEnabled ? DefaultReranker : null);
+        var ev = double.IsNaN(rerankEvidenceMin) ? DefaultRerankEvidenceMin : rerankEvidenceMin;
+        // Motore C: stesso JSON (status/hits/rank) del contratto managed.
+        return NativeVectorRuntime.SearchJson(VectorDbPath(dbAlias), collection, query, topK, hybrid,
+            filterJson, rk is null ? 0 : 1, ev, explain);
     }
 
     /// <summary><c>AIVECTOR.RAGCONTEXT</c> — hybrid vector+FTS search, formatted grounded context.</summary>
@@ -315,293 +360,32 @@ public static class AiVectorRuntime
 
         var rk = reranker ?? (rerankEnabled ? DefaultReranker : null);
         var ev = double.IsNaN(rerankEvidenceMin) ? DefaultRerankEvidenceMin : rerankEvidenceMin;
-        var bundle = RagContextBundle.FromResults([]);
-        WithCollection(dbAlias, collection, EmbeddingProviderResolver.ActiveDimensions,
-            (connection, _, collectionId) =>
-            {
-                var search = new SqlVectorSearch(connection, EmbeddingProviderResolver.Default);
-                var response = search.HybridSearchByText(collectionId, query, topK,
-                    reranker: rk, rerankEvidenceMin: ev);
-                bundle = RagContextBundle.FromResults(response.Results);
-                return true;
-            });
-        return bundle;
+        EnsureNativeEmbedding();
+        // Retrieval sul motore C (unica fonte di storage), poi il pipeline managed
+        // (RagContextBundle/RagAskPipeline) consuma gli hit del JSON C.
+        var hitsJson = NativeVectorRuntime.SearchJson(VectorDbPath(dbAlias), collection, query, topK,
+            hybrid: true, filterJson: null, reranker: rk is null ? 0 : 1,
+            minEvidence: ev, explain: false);
+        return RagContextBundle.FromResults(ParseNativeHits(hitsJson));
     }
 
-    /// <summary><c>AIVECTOR.LISTCOLLECTIONS</c> — returns JSON array of collection names.</summary>
+    /// <summary><c>AIVECTOR.LISTCOLLECTIONS</c> — JSON array di
+    /// {name,dimensions,metric,modelVersion} (motore C). Sul letterale ":memory:" il motore
+    /// ritorna i NOMI separati da newline (contratto storico delle gambe C): una :memory:
+    /// fresca è vuota → stringa vuota.</summary>
     public static string ListCollections(string dbAlias)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(dbAlias);
-
-        // Parità VM (SysCall.VECTORDB_LIST_COLLECTIONS): ":memory:" apre una NUOVA
-        // connessione SQLite (database vuoto) — NON riusa il driver aperto col fallback
-        // di ResolveDriver (che troverebbe p.e. DocsDb e ne elencherebbe le collezioni).
-        // Golden AivectorLoadDocs: LISTCOLLECTIONS(":memory:") = vuoto anche se
-        // ENSURECOLLECTION("DocsDb") ha creato "docs" su un'altra area.
-        if (dbAlias.Equals(":memory:", StringComparison.OrdinalIgnoreCase))
-        {
-            // Parità VM: ritorna i NOMI separati da newline (string.Join), NON JSON.
-            // Una connessione :memory: fresca è sempre vuota -> stringa vuota (golden
-            // AivectorLoadDocs/VectorDbBasic: "Collezioni: " / "Collections:" + riga vuota).
-            using var fresh = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=:memory:");
-            fresh.Open();
-            SqlVectorSchema.EnsureSchema(fresh);
-            using var cmd = fresh.CreateCommand();
-            cmd.CommandText = "SELECT name FROM vec_collections ORDER BY name";
-            using var reader = cmd.ExecuteReader();
-            var names = new System.Collections.Generic.List<string>();
-            while (reader.Read())
-                names.Add(reader.GetString(0));
-            return string.Join("\n", names);
-        }
-
-        var result = "[]";
-        WithSqlConnection(dbAlias, connection =>
-        {
-            SqlVectorSchema.EnsureSchema(connection);
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText = "SELECT name, dimensions, metric, model_version FROM vec_collections ORDER BY name";
-            using var reader = cmd.ExecuteReader();
-            var collections = new System.Text.StringBuilder("[");
-            var first = true;
-            while (reader.Read())
-            {
-                if (!first) collections.Append(',');
-                first = false;
-                collections.Append("{\"name\":\"");
-                collections.Append(reader.GetString(0));
-                collections.Append("\",\"dimensions\":");
-                collections.Append(reader.GetInt32(1));
-                collections.Append(",\"metric\":\"");
-                collections.Append(reader.GetString(2));
-                collections.Append("\",\"modelVersion\":\"");
-                collections.Append(reader.GetString(3));
-                collections.Append("\"}");
-            }
-            collections.Append(']');
-            result = collections.ToString();
-        });
-        return result;
+        return NativeVectorRuntime.ListCollections(VectorDbPath(dbAlias));
     }
 
-    private static T WithCollection<T>(
-        string dbAlias,
-        string collection,
-        int dimensions,
-        Func<SqliteConnection, SqlVectorIndexer, long, T> action,
-        string? format = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(dbAlias);
-        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
-        // P0a/P0a2 (decisione utente 2026-09-12): senza modello configurato l'operazione vettoriale
-        // FALLISCE con errore che nomina il rimedio — mai fallback silenzioso sul fixture (che
-        // prima era installato dal costruttore di PCodeVm). Stesso messaggio di BrainVaultBuild.
-        if (EmbeddingProviderResolver.Default is null)
-            throw new InvalidOperationException(
-                "Operazione AI RAG richiede un provider embedding attivo (AI SET ACTIVE %EMBEDDING, alias)");
-        T result = default!;
-        WithSqlConnection(dbAlias, connection =>
-        {
-            var indexer = new SqlVectorIndexer(connection, EmbeddingProviderResolver.Default);
-            var collectionId = indexer.EnsureCollection(collection, dimensions, VectorMetric.Cosine, format: format);
-            result = action(connection, indexer, collectionId);
-        });
-        return result;
-    }
-
-    /// <summary>GenTest (R3): genera testset sintetico da una collection vettoriale usando l'LLM attivo.
-    /// Salva golden set JSON in samples/Fixtures/rag-eval/ e ritorna il path del file.</summary>
+    /// <summary>GenTest (R3): genera un testset sintetico da una collection vettoriale sul
+    /// motore C (`gmb_vectordb_gentest`). Ritorna la stringa di esito del motore
+    /// ("Golden set saved: &lt;path&gt; (&lt;n&gt; cases, sha256=…)").</summary>
     public static string GenTest(string collection, int n, string types)
     {
-        if (n <= 0) n = 5;
-        var typeList = (types ?? "simple").Split(',').Select(t => t.Trim().ToLowerInvariant()).ToList();
-        if (typeList.Count == 0) typeList = ["simple"];
-
-        var fixturesDir = System.IO.Path.GetFullPath(
-            System.IO.Path.Combine(
-                System.IO.Directory.GetCurrentDirectory(),
-                "samples", "Fixtures", "rag-eval"));
-        System.IO.Directory.CreateDirectory(fixturesDir);
-
-        var cases = new List<object>();
-
-        WithSqlConnection(collection, connection =>
-        {
-            SqlVectorSchema.EnsureSchema(connection);
-
-            // Get collection id
-            using (var cmd = connection.CreateCommand())
-            {
-                cmd.CommandText = "SELECT id FROM vec_collections WHERE name = @name";
-                cmd.Parameters.AddWithValue("@name", collection);
-                using var reader = cmd.ExecuteReader();
-                if (!reader.Read())
-                    throw new InvalidOperationException($"Collection '{collection}' not found.");
-                var collId = reader.GetInt64(0);
-                reader.Close();
-
-                // Sample random chunks
-                using var cmd2 = connection.CreateCommand();
-                cmd2.CommandText = """
-                    SELECT c.id, c.text
-                    FROM vec_chunks c
-                    JOIN vec_documents d ON c.document_id = d.id
-                    WHERE d.collection_id = @cid AND d.status = 'current'
-                    ORDER BY RANDOM() LIMIT @n
-                    """;
-                cmd2.Parameters.AddWithValue("@cid", collId);
-                cmd2.Parameters.AddWithValue("@n", n * 3);
-                var chunks = new List<(long id, string text)>();
-                using (var reader2 = cmd2.ExecuteReader())
-                {
-                    while (reader2.Read())
-                        chunks.Add((reader2.GetInt64(0), reader2.GetString(1)));
-                }
-
-                cmd2.Dispose();
-                if (chunks.Count == 0)
-                    throw new InvalidOperationException($"No chunks found in collection '{collection}'.");
-
-            // Get the LLM completer (best-effort)
-            ILlmCompleter? completer = null;
-            try { completer = Basic.Providers.ProviderServer.Instance.GetActiveCompletion(); }
-            catch { /* no LLM configured */ }
-
-                var generated = 0;
-                for (var i = 0; generated < n && i < chunks.Count; i++)
-                {
-                    var type = typeList[generated % typeList.Count];
-                    var chunk = chunks[i];
-
-                    if (completer != null)
-                    {
-                        var prompt = type switch
-                        {
-                            "simple" => $"Generate ONE simple question from this text. Text: {chunk.text}\n\nReturn ONLY valid JSON: {{\"question\":\"...\",\"expected_answer\":\"...\"}}",
-                            "multi-hop" => $"Generate ONE question requiring multiple facts from: {chunk.text}\n\nReturn ONLY valid JSON: {{\"question\":\"...\",\"expected_answer\":\"...\"}}",
-                            "adversarial" => $"Generate ONE tricky question with lexical distractor for: {chunk.text}\n\nReturn ONLY valid JSON: {{\"question\":\"...\",\"expected_answer\":\"...\"}}",
-                            _ => $"Generate ONE question from: {chunk.text}\n\nReturn ONLY valid JSON: {{\"question\":\"...\",\"expected_answer\":\"...\"}}"
-                        };
-
-                        try
-                        {
-                            var response = completer.Complete(
-                                "You are a test data generator. Generate concise, factual questions. Return ONLY valid JSON.",
-                                prompt);
-
-                            // Find LAST '{' to skip thinking trace
-                            var jsonStart = response.LastIndexOf('{');
-                            var jsonEnd = response.LastIndexOf('}');
-                            if (jsonStart >= 0 && jsonEnd > jsonStart)
-                            {
-                                var json = response[jsonStart..(jsonEnd + 1)];
-                                // Find the balanced JSON object (skip trailing array brackets/extra chars)
-                                var objStart = json.IndexOf('{');
-                                if (objStart >= 0)
-                                {
-                                    int depth = 0, objEnd = -1;
-                                    for (int j = objStart; j < json.Length; j++)
-                                    {
-                                        if (json[j] == '{') depth++;
-                                        else if (json[j] == '}') { depth--; if (depth == 0) { objEnd = j; break; } }
-                                    }
-                                    if (objEnd > objStart) json = json[objStart..(objEnd + 1)];
-                                }
-                                using var doc = JsonDocument.Parse(json);
-                                var root = doc.RootElement;
-                                string question = "", answer = "";
-
-                                if (root.ValueKind == JsonValueKind.Object)
-                                {
-                                    question = root.TryGetProperty("question", out var q) ? q.GetString() ?? "" : "";
-                                    answer = root.TryGetProperty("expected_answer", out var ea) ? ea.GetString() ?? ""
-                                           : root.TryGetProperty("answer", out var a) ? a.GetString() ?? "" : "";
-                                    // Fallback: extract from "questions" array of {question, answer} objects
-                                    if (string.IsNullOrEmpty(question) && root.TryGetProperty("questions", out var qs) && qs.ValueKind == JsonValueKind.Array && qs.GetArrayLength() > 0)
-                                    {
-                                        var first = qs[0];
-                                        if (first.ValueKind == JsonValueKind.Object)
-                                        {
-                                            question = first.TryGetProperty("question", out var qq) ? qq.GetString() ?? "" : "";
-                                            answer = first.TryGetProperty("answer", out var aa) ? aa.GetString() ?? ""
-                                                   : first.TryGetProperty("expected_answer", out var ee) ? ee.GetString() ?? "" : "";
-                                        }
-                                        else if (first.ValueKind == JsonValueKind.String)
-                                        {
-                                            question = first.GetString() ?? "";
-                                        }
-                                    }
-                                }
-                                else if (root.ValueKind == JsonValueKind.Array && root.GetArrayLength() > 0)
-                                {
-                                    var first = root[0];
-                                    if (first.ValueKind == JsonValueKind.Object)
-                                    {
-                                        question = first.TryGetProperty("question", out var q) ? q.GetString() ?? "" : "";
-                                        answer = first.TryGetProperty("answer", out var a) ? a.GetString() ?? ""
-                                               : first.TryGetProperty("expected_answer", out var ea) ? ea.GetString() ?? "" : "";
-                                    }
-                                }
-
-                                if (!string.IsNullOrWhiteSpace(question) && !string.IsNullOrWhiteSpace(answer))
-                                {
-                                    cases.Add(new
-                                    {
-                                        id = $"{type}_{generated}",
-                                        type,
-                                        question,
-                                        expected_answer = answer,
-                                        ideal_chunks = new[] { chunk.id }
-                                    });
-                                    generated++;
-                                }
-                            }
-                        }
-                        catch (Exception ex) { 
-                            System.Console.Error.WriteLine("[GENTEST-ERR] " + ex.Message.Replace("\n", "\\n"));
-                        }
-                    }
-                    else
-                    {
-                        var snippet = chunk.text.Length > 100 ? chunk.text[..100] + "..." : chunk.text;
-                        cases.Add(new
-                        {
-                            id = $"{type}_{generated}",
-                            type,
-                            question = $"What is the content of this text? (auto: {snippet})",
-                            expected_answer = chunk.text.Length > 200 ? chunk.text[..200] + "..." : chunk.text,
-                            ideal_chunks = new[] { chunk.id }
-                        });
-                        generated++;
-                    }
-                }
-            }
-        });
-
-        // Build golden set JSON
-        var json = JsonSerializer.Serialize(new
-        {
-            schema_version = "1.0",
-            dataset_version = "1.0",
-            created_at = System.DateTime.UtcNow.ToString("O"),
-            source = "ai-vectordb-gentest",
-            collection,
-            cases
-        }, new JsonSerializerOptions { WriteIndented = true });
-
-        var sha256 = System.Security.Cryptography.SHA256.HashData(
-            System.Text.Encoding.UTF8.GetBytes(json));
-        var hash = Convert.ToHexStringLower(sha256);
-
-        // Safe filename from collection name
-        var safeName = new string(collection.Where(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_').ToArray());
-        if (string.IsNullOrEmpty(safeName)) safeName = "collection";
-
-        var fileName = $"gentest_{safeName}_{System.DateTime.UtcNow:yyyyMMddHHmmss}.json";
-        var filePath = System.IO.Path.Combine(fixturesDir, fileName);
-        System.IO.File.WriteAllText(filePath, json);
-
-        return $"Golden set saved: {filePath} ({cases.Count} cases, sha256={hash})";
+        ArgumentException.ThrowIfNullOrWhiteSpace(collection);
+        return NativeVectorRuntime.GenTest(collection, n, types);
     }
 
     // ── RAG eval (2026-09-14): quartetto metriche retrieval (R1) + giudizi generazione tier-1
