@@ -404,7 +404,7 @@ for _l in $ALL_LIBS; do
   [ -d "$_d" ] || continue
   LIBSIG="$LIBSIG$( { printf '%s\n' "$_d"; find "$_d/src" -name '*.c' -exec ls -l {} + 2>/dev/null; } | cksum | cut -d' ' -f1)"
 done
-MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS" "$LIBSIG"; printf '%s\n' "$UI_MODE" "$RTSIG"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; for _s in ${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"}; do [ -f "$_s" ] && cat "$_s"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
+MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS" "$LIBSIG" "objscheme=2"; printf '%s\n' "$UI_MODE" "$RTSIG"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; for _s in ${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"}; do [ -f "$_s" ] && cat "$_s"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
 if [ ! -f "$MERGE" ]; then
   LIBSDIR="$ROOT/shared/libs"; objs=()
   for lib in $ALL_LIBS; do
@@ -415,7 +415,14 @@ if [ ! -f "$MERGE" ]; then
       d="$(pkg_ver_dir "$lib")"
     fi
     [ -d "$d" ] || continue
-    mkdir -p "$WD/ffi/$lib"
+    # Gli oggetti delle nostre lib stanno sotto la LORO IMPRONTA (`$LIBSIG`): il riuso era
+    # per sola ESISTENZA (`[ ! -f "$o" ]`) e un `.c` modificato conviveva col `.o` vecchio —
+    # l'archivio si ricostruiva (la chiave `MERGE` ha `LIBSIG`) ma dai sorgenti di PRIMA.
+    # Misurato il 2026-12-10: fix a `shared/libs/stats/src/ofx_ts3.c` e il MiniTest
+    # `analysis/arima_hw` continuava a stampare il risultato vecchio. Con l'impronta nel
+    # percorso cambia anche un HEADER: tutti gli oggetti di quella impronta si ricompilano.
+    _objdir="$WD/ffi/${LIBSIG:-nolibs}/$lib"
+    mkdir -p "$_objdir"
     _srcn=0; _built=0
     # F8: le nostre lib e i pacchetti FFI si compilano con gli header delle terze parti
     # wasm (`TP_INC`) e i loro `-D`, come sul nativo (dove `gmb_lib.sh` aggiunge la cache
@@ -441,7 +448,7 @@ if [ ! -f "$MERGE" ]; then
       _srcn=$((_srcn + 1))
       # RICORSIVO come il build nativo (tools/sh/gmb_lib.sh: `find src -name *.c`): le
       # sottocartelle (es. math/src/amos, le Bessel speciali zbesy/zbesk) sono PARTE della lib
-      o="$WD/ffi/$lib/$(basename "$f" .c).o"
+      o="$_objdir/$(basename "$f" .c).o"
       if [ ! -f "$o" ]; then
         # Il diagnostico NON si butta (prima era `2>/dev/null`): un pacchetto che non
         # compila perche' manca una terza parte wasm (misurato: `packages/crypto` ->

@@ -1044,10 +1044,14 @@ void gmi_holt_winters(const double* y, int n, double alpha, double beta, double 
     }
     int sp = period;
     if (sp <= 0) sp = 1;
-    double* level = (double*)malloc((size_t)n * sizeof(double));
-    double* trend = (double*)malloc((size_t)n * sizeof(double));
-    double* seasonal = (double*)malloc((size_t)n * sizeof(double));
-    double* fcast = (double*)malloc((size_t)n * sizeof(double));
+    /* calloc e NON malloc: `level[1..sp-1]`/`trend[1..sp-1]` non sono mai assegnati ma sono
+     * letti al primo giro (t=sp). L'oracolo C# li vede a zero (array nuovo); con malloc era
+     * memoria non inizializzata e il risultato dipendeva dal contenuto dell'heap. Stessa
+     * correzione in `shared/libs/stats/src/ofx_ts3.c` (`fx_holt_winters`). */
+    double* level = (double*)calloc((size_t)n, sizeof(double));
+    double* trend = (double*)calloc((size_t)n, sizeof(double));
+    double* seasonal = (double*)calloc((size_t)n, sizeof(double));
+    double* fcast = (double*)calloc((size_t)n, sizeof(double));
     if (!level || !trend || !seasonal || !fcast) { free(level); free(trend); free(seasonal); free(fcast); return; }
     level[0] = y[0];
     trend[0] = y[1] - y[0];

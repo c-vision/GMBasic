@@ -175,10 +175,17 @@ void fx_holt_winters(const double* y, int n, double alpha, double beta, double g
     }
     int sp = period;
     if (sp <= 0) sp = 1;
-    double* level = (double*)malloc((size_t)n * sizeof(double));
-    double* trend = (double*)malloc((size_t)n * sizeof(double));
-    double* seasonal = (double*)malloc((size_t)n * sizeof(double));
-    double* fcast = (double*)malloc((size_t)n * sizeof(double));
+    /* calloc e NON malloc (2026-12-10): `level[1..sp-1]` e `trend[1..sp-1]` non vengono mai
+     * assegnati (il ciclo parte da `sp`) ma sono LETTI al primo giro (`level[t-1]` con
+     * t=sp). L'oracolo C# (`CommonLib.Numerics.HoltWintersFit`) li vede a ZERO perché un
+     * array nuovo lo è; qui erano memoria non inizializzata: sul nativo il malloc di macOS
+     * restituiva pagine azzerate (e il test passava per caso), su wasm la memoria riusata
+     * dava forecast 19.909198 invece di 9.16044 e due chiamate consecutive divergevano tra
+     * loro (`analysis/arima_hw`). */
+    double* level = (double*)calloc((size_t)n, sizeof(double));
+    double* trend = (double*)calloc((size_t)n, sizeof(double));
+    double* seasonal = (double*)calloc((size_t)n, sizeof(double));
+    double* fcast = (double*)calloc((size_t)n, sizeof(double));
     if (!level || !trend || !seasonal || !fcast) { free(level); free(trend); free(seasonal); free(fcast); return; }
     level[0] = y[0];
     trend[0] = y[1] - y[0];
