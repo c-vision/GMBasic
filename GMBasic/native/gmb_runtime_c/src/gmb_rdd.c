@@ -859,7 +859,13 @@ int gmb_rdd_append(const char* values_csv)
     char cols[GMB_RDD_MAX_FIELDS][GMB_RDD_CELL];
     int n, i;
     if (!a || !a->used) return -1;
-    n = split_sep(values_csv, cols, GMB_RDD_MAX_FIELDS, a->sep[0] ? a->sep : ",");
+    if (a->kind == GMB_RDD_SDF) {
+        /* SDF: una riga = un record (campo 0 = riga intera), MAI split sul separatore. */
+        snprintf(cols[0], sizeof(cols[0]), "%s", values_csv ? values_csv : "");
+        n = 1;
+    } else {
+        n = split_sep(values_csv, cols, GMB_RDD_MAX_FIELDS, a->sep[0] ? a->sep : ",");
+    }
     if (a->nfields == 0) {
         a->nfields = n;
         for (i = 0; i < n; i++) snprintf(a->fields[i], 32, "F%d", i + 1);
@@ -1180,6 +1186,68 @@ int gmb_rdd_close_all(void)
     for (i = 1; i <= GMB_RDD_MAX_AREA; i++)
         if (g_areas[i].used) close_area(&g_areas[i]);
     g_cur = 1;
+    return 0;
+}
+
+/* ── Posizione nell'ordine attivo (indice virtuale del driver managed) ──
+ * Con SET ORDER la posizione 1..N è l'indice nell'ordine, non il recno fisico. */
+int gmb_rdd_order_count(void)
+{
+    gmb_rdd_area* a = cur();
+    if (!a || !a->used) return 0;
+    return (a->ord && a->nord > 0) ? a->nord : a->lastrec;
+}
+
+int gmb_rdd_order_pos(void)
+{
+    gmb_rdd_area* a = cur();
+    if (!a || !a->used) return 0;
+    if (a->recno < 1) return 0;
+    if (a->recno > a->lastrec) return gmb_rdd_order_count() + 1;
+    return log_of(a, a->recno);
+}
+
+int gmb_rdd_go_pos(int pos)
+{
+    gmb_rdd_area* a = cur();
+    int rec;
+    if (!a || !a->used || pos < 1) return -1;
+    if (a->ord && a->nord > 0) {
+        if (pos > a->nord) return -1;
+        rec = a->ord[pos - 1] + 1;
+    } else {
+        if (pos > a->lastrec) return -1;
+        rec = pos;
+    }
+    a->recno = rec;
+    sync_flags(a);
+    return 0;
+}
+
+int gmb_rdd_seek_managed(const char* key, int numeric)
+{
+    gmb_rdd_area* a = cur();
+    int cnt, p, fi;
+    if (!a || !a->used || !key) return -1;
+    cnt = gmb_rdd_order_count();
+    if (numeric) {
+        int pos = atoi(key);
+        if (pos >= 1 && pos <= cnt) {
+            if (gmb_rdd_go_pos(pos) == 0) { a->found = 1; return 1; }
+        }
+        a->found = 0;
+        return 0;
+    }
+    if (a->order_field[0])
+        return gmb_rdd_locate(a->order_field, key);
+    for (p = 1; p <= cnt; p++) {
+        if (gmb_rdd_go_pos(p) != 0) break;
+        for (fi = 0; fi < a->nfields; fi++) {
+            char* c = cell(a, a->recno - 1, fi);
+            if (c && strcmp(c, key) == 0) { a->found = 1; return 1; }
+        }
+    }
+    a->found = 0;
     return 0;
 }
 

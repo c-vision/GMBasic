@@ -457,6 +457,27 @@ public class RddRealFileDriversTests
         d2.Close();
     }
 
+    [Fact]
+    public void DelimDriver_CustomSeparator_ReadWrite()
+    {
+        EnsureFixtures();
+        var path = Work("pipe.delim");
+        File.WriteAllText(path, "id|label\n1|foo\n2|bar\n");
+
+        var d = new DelimDriver("|");
+        d.Open(new DbOpenInfo { FileName = path, Alias = "PD" });
+        d.GoTop();
+        Assert.Equal("foo", d.GetFieldValue(d.GetFieldIndex("label"))?.ToString());
+
+        d.GoBottom();
+        d.PutCurrentRecord(new Dictionary<int, object?> { [1] = "baz" });
+        d.Close();
+
+        var text = File.ReadAllText(path);
+        Assert.Contains("2|baz", text);
+        Assert.DoesNotContain("2,bar", text);
+    }
+
     // ====================================================================
     // Ledger
     // ====================================================================

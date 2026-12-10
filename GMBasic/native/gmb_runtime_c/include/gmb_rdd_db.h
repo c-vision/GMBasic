@@ -68,6 +68,14 @@ int  gmb_rdd_driver(char* buf, int cap);
 int  gmb_rdd_locate(const char* field, const char* value); /* 1=found, 0=no, -1=err */
 int  gmb_rdd_set_order(const char* field); /* vuoto = ordine fisico */
 int  gmb_rdd_seek(const char* value);      /* SEEK sul campo di SET ORDER, o 1° campo */
+/* Posizione nell'ORDINE attivo (1-based; = recno fisico senza ordine) e navigazione per
+ * posizione: semantica del driver RDD managed (indice virtuale = numero di riga). */
+int  gmb_rdd_order_count(void);
+int  gmb_rdd_order_pos(void);
+int  gmb_rdd_go_pos(int pos);
+/* SEEK "managed": numeric≠0 → posizione 1..order_count; altrimenti cerca la stringa nel
+ * campo d'ordine o (senza ordine) in TUTTI i campi. 1=found, 0=no, -1=errore. */
+int  gmb_rdd_seek_managed(const char* key, int numeric);
 int  gmb_rdd_close_all(void);
 int  gmb_rdd_copy_to(const char* path, const char* driver); /* CSV|SDF snapshot dell'area corrente */
 
