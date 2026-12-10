@@ -143,6 +143,14 @@ typedef struct { char* name; int type; int is_array; int ndims; int byref; int g
                                    * dichiarata da nessun blocco. Una DIM/LOCAL/LET dentro un blocco
                                    * emette una DICHIARAZIONE C nel blocco (shadowing) e segna
                                    * l'ID; alla chiusura del blocco l'ID torna 0 (emit_block). */
+                 int shadow_blk;  /* >0 = l'ombra di blocco è una LET: la variabile ha VITA DI
+                                   * FUNZIONE (come le locali IL) e vive in una variabile C
+                                   * MANGLATA `<nome>__b<shadow_blk>` dichiarata nel prologo e
+                                   * inizializzata a zero. Non è una dichiarazione dentro il blocco
+                                   * C: quella veniva RI-ESEGUITA a ogni giro del ciclo e
+                                   * l'inizializzatore leggeva la variabile NUOVA (memoria non
+                                   * inizializzata). Misurato: `LET k = k + 10` dentro un FOR dava
+                                   * 11/11 (o NaN su wasm) invece di 10/20. 0 = nessuna ombra LET. */
                  /* LEAK STRINGHE (2026-11-13): 1 = il valore della variabile stringa può essere
                   * CONDIVISO (escape: argomento di una call, RETURN, elemento di contenitore,
                   * campo UDT, cattura di closure, RHS nudo) → non si libera il vecchio valore.

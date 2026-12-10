@@ -119,6 +119,17 @@ typedef struct {
      * chiusura (emit_block) l'id torna 0 e il nome torna a indicare la variabile esterna. */
     int cur_blk;
     int blk_seq;
+    /* OMBRE DI BLOCCO delle LET (spec Variables-Scope §3.1/§6): la variabile ha vita di
+     * FUNZIONE, quindi la sua dichiarazione C (`gmb_double_t <nome>__b<blk> = 0;`) va nel
+     * PROLOGO, non dentro il blocco: una dichiarazione nel blocco viene ri-eseguita a ogni
+     * giro del ciclo (un `LET` non è un'istruzione di inizializzazione) e l'inizializzatore
+     * legge la variabile NUOVA. Vedi var_t.shadow_blk. `shadow_base` = indice del primo
+     * elemento della PROCEDURA corrente (azzerato dal suo err_decl_insert). */
+    #define GMB_SHADOW_CAP 64
+    const char* shadow_name[GMB_SHADOW_CAP];
+    int shadow_blk[GMB_SHADOW_CAP];
+    int shadow_str[GMB_SHADOW_CAP];
+    int n_shadow; int shadow_base;
     char lib_name[96];
     /* FASE 2.6(j): remap identificatori per variabili catturate dalle closure:
      * nome BASIC → espressione C (es. "fattore" → "__clo_Moltiplica.fattore"). */

@@ -372,6 +372,8 @@ int  gmb_c99_try_emit_dyn_write(ctx_t* c, const char* target, gmb_expr_t* value)
 static void err_decl_record(ctx_t* c, int id) {
     if (c->n_err_decl < 64) c->err_decl_ids[c->n_err_decl++] = id;
 }
+static char* sb_ident_to(char* dst, const char* name);   /* definita sotto: per le ombre di blocco */
+
 static void err_decl_insert(ctx_t* c, int sv, size_t pos) {
     for (int k = sv; k < c->n_err_decl; k++) {
         char line[64];
@@ -379,6 +381,23 @@ static void err_decl_insert(ctx_t* c, int sv, size_t pos) {
         if (n > 0) sb_insert(&c->out, pos, line, (size_t)n);
     }
     c->n_err_decl = sv;
+    /* Dichiarazioni delle OMBRE DI BLOCCO delle LET (`var_t.shadow_blk`): vivono nel PROLOGO
+     * perché hanno vita di FUNZIONE (come le locali IL) e non devono essere ri-dichiarate a
+     * ogni ingresso del blocco. Inizializzate a zero: l'oracolo IL crea la variabile prima di
+     * valutarne l'inizializzatore (`LET k = k + 10` in un FOR = 10, 20). */
+    for (int k = c->shadow_base; k < c->n_shadow; k++) {
+        char line[320];
+        char* p = line;
+        const char* pre = c->shadow_str[k] ? "    gmb_string_t " : "    gmb_double_t ";
+        size_t pl = strlen(pre);
+        if (pl >= sizeof line) continue;
+        memcpy(p, pre, pl); p += pl;
+        p = sb_ident_to(p, c->shadow_name[k]);
+        int n = snprintf(p, (size_t)(line + sizeof line - p), "__b%d = %s;\n",
+                         c->shadow_blk[k], c->shadow_str[k] ? "gmb_string_alloc(\"\")" : "0");
+        if (n > 0) sb_insert(&c->out, pos, line, (size_t)(p - line) + (size_t)n);
+    }
+    c->n_shadow = c->shadow_base;   /* le successive appartengono alla procedura dopo */
 }
 
 /* ── O8: anchor file/riga del sorgente concatenato ────────────────────────────────────────
@@ -1008,6 +1027,17 @@ void emit_ident(ctx_t* c, const char* name) {
             char _vb[160]; const char* _vn = norm_var(c->imap_name[i], _vb, sizeof _vb);
             if (strcasecmp(_vn, _nn) == 0) { sb_put(&c->out, c->imap_expr[i]); return; }
         }
+    /* OMBRA DI BLOCCO di una LET: mentre il blocco è attivo il nome indica la variabile C
+     * MANGLATA `<nome>__b<blk>` (dichiarata nel prologo, vita di funzione). Vedi
+     * `var_t.shadow_blk`. Fuori dal blocco `decl_block` è azzerato e si torna al nome normale. */
+    if (c->cur_fn && c->cur_fn->locals.v) {
+        var_t* sv = vars_find(&c->cur_fn->locals, name);
+        if (sv && sv->shadow_blk > 0 && sv->decl_block == sv->shadow_blk) {
+            sb_ident(&c->out, name);
+            sb_printf(&c->out, "__b%d", sv->shadow_blk);
+            return;
+        }
+    }
     sb_ident(&c->out, name);
 }
 static const char* ctype_name(int ty) { return ty == TY_STR ? "gmb_string_t" : (ty == TY_VAL ? "gmb_val_t" : "gmb_double_t"); }
@@ -18279,6 +18309,8 @@ static void emit_block(ctx_t* c, gmb_stmt_t** list, int n) {
                  * livello della funzione torna a quella (-1), altrimenti resta "non dichiarata"
                  * (0) — è ciò che permette a OPTION STRICT di segnalare la lettura fuori blocco. */
                 bv->decl_block = c99_name_has_toplevel_dim(c->cur_fn, bv->name) ? -1 : 0;
+            /* Ombra di blocco di una LET: fuori dal blocco il nome torna quello di funzione. */
+            if (bv->shadow_blk == c->cur_blk) bv->shadow_blk = 0;
         }
     }
     c->cur_blk = prev;
@@ -21021,15 +21053,38 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                         res_guard_end(c, res_guard);
                         return;
                     }
+                    /* OMBRA con VITA DI FUNZIONE (vedi var_t.shadow_blk). NON si dichiara la
+                     * variabile al punto della LET: per la regola di scope del C l'inizializzatore
+                     * vedrebbe la variabile NUOVA, cioè memoria non inizializzata, mentre
+                     * l'oracolo IL crea la variabile (a zero) PRIMA di valutare il valore.
+                     * Misurato: `LET k = k + 10` in un FOR dava 11/11 (o NaN su wasm32) invece di
+                     * 10/20; `LET g = g + 1` su una GLOBAL a livello di procedura dava NaN invece
+                     * di 1. Il nome C dell'ombra è `<nome>__b<id>` (emit_ident), dichiarato nel
+                     * prologo a zero da err_decl_insert: qui si ASSEGNA soltanto. Per il blocco
+                     * l'id è `cur_blk`; a livello di procedura (LOCAL/LET che ombreggia una
+                     * GLOBAL) è un id proprio, così le istruzioni PRIMA della LET continuano a
+                     * vedere la globale (late_local). */
+                    const int __shb = c->cur_blk > 0 ? c->cur_blk : ++c->blk_seq;
+                    shv->late_local = 0;
+                    shv->decl_block = __shb;
+                    if (c->n_shadow < GMB_SHADOW_CAP) {
+                        c->shadow_name[c->n_shadow] = shv->name;
+                        c->shadow_blk[c->n_shadow] = __shb;
+                        c->shadow_str[c->n_shadow] = sh_str;
+                        c->n_shadow++;
+                    } else {
+                        c99_fail(c, s->line, "troppe ombre di variabile (LET) nella procedura: "
+                                 "limite %d, alzare GMB_SHADOW_CAP", GMB_SHADOW_CAP);
+                        res_guard_end(c, res_guard);
+                        return;
+                    }
+                    shv->shadow_blk = __shb;
                     ind(c);
-                    sb_put(&c->out, sh_str ? "gmb_string_t " : "gmb_double_t ");
-                    emit_ident(c, shv->name);
+                    emit_ident(c, shv->name);      /* -> `<nome>__b<id>` */
                     sb_put(&c->out, " = ");
                     if (sh_str) emit_str_operand(c, s->value);
                     else emit_num_operand(c, s->value);
                     sb_put(&c->out, ";\n");
-                    shv->decl_block = c->cur_blk ? c->cur_blk : -1;
-                    shv->late_local = 0;
                     res_guard_end(c, res_guard);
                     return;
                 }
@@ -22404,6 +22459,7 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
                  sb_put(&c->out, ";\n");
                  dv->decl_block = c->cur_blk;
                  dv->late_local = 0;
+                 dv->shadow_blk = 0;   /* DIM di blocco = dichiarazione C NEL blocco, non l'ombra manglata delle LET */
                  return;
              }
          }
@@ -38116,6 +38172,7 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
         }
     }
     int err_sv = c->n_err_decl;      /* jmp_buf ON ERROR di QUESTA funzione (scope funzione) */
+    c->shadow_base = c->n_shadow;    /* ombre di blocco delle LET di QUESTA procedura */
     size_t err_pos = c->out.len;     /* prologo: le dichiarazioni si inseriscono qui a fine corpo */
     /* Metodo di classe: self deve essere un oggetto valido. `DIM c AS Cls` senza NEW è
      * un riferimento nil → errore BASIC catturabile (parità IL), mai SIGSEGV (bug
@@ -41215,6 +41272,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             c->cur_fn = NULL;
             c->n_resume_points = 0; c->resume_dispatch_uid = 0;
             int err_sv = c->n_err_decl;
+            c->shadow_base = c->n_shadow;
             size_t err_pos = c->out.len;
             for (int i = start; i < prog->n && !c->error[0]; i++) {
                 gmb_stmt_t* s = prog->stmts[i];
@@ -41244,6 +41302,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             if (c->classes[i].is_udt && c->classes[i].nfields > 0)
                 sb_printf(&c->out, "    __gmb_udt_reg_%s();\n", c->classes[i].name);
         int err_sv = c->n_err_decl;
+        c->shadow_base = c->n_shadow;
         size_t err_pos = c->out.len;
         c->n_resume_points = 0; c->resume_dispatch_uid = 0;
         for (int i = 0; i < prog->n && !c->error[0]; i++) {
@@ -41388,6 +41447,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             sb_put(&c->out, "    { const char* _gmb_tui_script = gmb_opt_env(\"GMB_TUI_SCRIPT\");"
                             " if (_gmb_tui_script && *_gmb_tui_script) gmb_tui_inject_keys(_gmb_tui_script); }\n");
         int err_sv = c->n_err_decl;
+        c->shadow_base = c->n_shadow;
         size_t err_pos = c->out.len;
         if (c->uses_net) sb_put(&c->out, "    gmb_net_init();\n");
         for (int i = 0; i < c->n_classes; i++)
