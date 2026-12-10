@@ -5,6 +5,9 @@
 ' riceveva il hint "numerico", faceva VAL della riga e la variabile restava 0. C99Native
 ' legge la riga. Ora vince il tipo dichiarato dal DIM; il suffisso `$` resta il fallback
 ' per le variabili mai dichiarate (caso `t$` qui sotto).
+' LINE INPUT # su un target numerico (caso 3): C99/C99Native passava &<double> a
+' gmb_file_read_line e la variabile prendeva i campi della stringa (2.19E-314); ora la riga
+' passa per VAL, come su gmbchunk.
 ' I byte dei file sono DICHIARATI nella riga `' CHUNK-BYTES: <path> <byte> ...`, letta da
 ' `tools/sh/check_chunk_printfile.sh` (compila con `gmbchunk`, esegue con `gmb_vm_host`,
 ' confronta con `od`).
@@ -74,9 +77,9 @@ SUB Main()
   LINE INPUT #1, raw
   PRINT "2["; raw; "]"
   PRINT #3, "2["; raw; "]"
-  ' DIM n AS INTEGER e riga numerica, letta con INPUT #: il target dichiarato
-  ' numerico resta numerico (VAL del campo)
-  INPUT #1, n
+  ' DIM n AS INTEGER e riga numerica, letta con LINE INPUT #: il target dichiarato
+  ' numerico resta numerico (VAL della riga intera)
+  LINE INPUT #1, n
   PRINT "3["; n; "]"
   PRINT #3, "3["; n; "]"
   ' DIM t$ (nessun AS): stringa per il suffisso
