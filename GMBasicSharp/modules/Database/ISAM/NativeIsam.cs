@@ -252,6 +252,16 @@ internal static class NativeIsam
     [DllImport(Lib, EntryPoint = "gmb_db_isam_set_replication_str", CallingConvention = CallingConvention.Cdecl)]
     private static extern GString CSetReplicationStr(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string logPath);
 
+    // ── Offline toolkit (stesso motore C, funzioni esportate da libgmb_db) ──
+    [DllImport(Lib, EntryPoint = "IsamOfflineToolkit_RecoverWal", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int COfflineRecoverWal([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath);
+
+    [DllImport(Lib, EntryPoint = "IsamOfflineToolkit_Repair", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int COfflineRepair([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath);
+
+    [DllImport(Lib, EntryPoint = "IsamPageChecksum_TryValidate", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CPageChecksumTryValidate(byte[] page, int pageLen, out uint storedChecksum);
+
     private static string TakeString(ref GString s)
     {
         try
@@ -283,6 +293,12 @@ internal static class NativeIsam
     internal static int Deleted(long h) => CDeleted(h);
     internal static int ReplicationShip(long h, string host, int port) => CReplicationShip(h, host, port);
     internal static int ReplicationRecv(long h, int port) => CReplicationRecv(h, port);
+
+    // Offline toolkit: WAL recovery, repair completo (prepare+open+reindex) e checksum pagina.
+    internal static int OfflineRecoverWal(string filePath) => COfflineRecoverWal(filePath);
+    internal static int OfflineRepair(string filePath) => COfflineRepair(filePath);
+    internal static int PageChecksumTryValidate(byte[] page, out uint storedChecksum)
+        => CPageChecksumTryValidate(page, page.Length, out storedChecksum);
 
     internal static int Go(long h, int recno) => CGo(h, recno);
     internal static int GoTop(long h) => CGoTop(h);

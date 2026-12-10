@@ -40,6 +40,27 @@ indici, MEMO e transazioni li leggono/scrive il motore C.
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.
 
+## database/isam/ — WAL/repair/checksum gestiti di ISAM (4 file, 1.016 righe)
+
+`WriteAheadLog` (720), `WalLogSummary` (86), `IsamRepair` (127) e `IsamPageChecksum` (83)
+erano il recupero WAL, la riparazione offline e il checksum delle pagine B+ scritti in C#.
+Il motore ISAM è nel C dal 2026-12-05 (`native/gmb_db_c/src/isam/`), e le stesse funzioni
+erano già portate 1:1 (`WriteAheadLog.c`, `IsamRepair.c`, `IsamPageChecksum.c`) ed esportate
+da `libgmb_db`.
+
+Dal 2026-12-10 (commit "ISAM: toolkit offline → P/Invoke C") `IsamOfflineToolkit` è un
+client diretto:
+- `RecoverWal` → `IsamOfflineToolkit_RecoverWal`
+- `Repair` → `IsamOfflineToolkit_Repair` (prepare WAL+header, open, `Engine_Reindex`)
+- `InspectPage` → `IsamPageChecksum_TryValidate`
+Le P/Invoke vivono in `NativeIsam` (`gmb_db`), l'unico ponte ISAM. Nessun riferimento di
+codice resta ai 4 file, che quindi non entrano più nella build.
+
+Verifica: `IsamNativeEngineTests` 3/3 (nuovo test end-to-end
+`OfflineToolkit_RecoverWal_Repair_InspectPage_UseNativeEngine`) + `DbfNativeEngineTests`
+che usano `ReadSnapshot`/`OpenEngine`/`BuildMinimalUdt` (restano managed: schema e UDT sono
+tipi del runtime, non del formato su disco).
+
 ## database/vectordb/ — storage gestito di VectorDB (15 file, 2.261 righe)
 
 Motore vettoriale gestito (`SqlVectorSchema`, `SqlVectorIndexer`, `SqlVectorSearch`,

@@ -79,4 +79,37 @@ public sealed class IsamNativeEngineTests
         Assert.Equal("M1", rec!.Fields[udt.Fields[0].SymbolId]?.ToString()?.Trim());
         Assert.Equal("VMEM", rec.Fields[udt.Fields[1].SymbolId]?.ToString()?.Trim());
     }
+
+    [Fact]
+    public void OfflineToolkit_RecoverWal_Repair_InspectPage_UseNativeEngine()
+    {
+        // Le tre operazioni offline erano managed (WriteAheadLog/IsamRepair/IsamPageChecksum):
+        // ora chiamano le funzioni C esportate da libgmb_db. Verifica end-to-end sul file.
+        var path = NativeDb.Tmp("isam_native_offline.isdb");
+        if (File.Exists(path)) File.Delete(path);
+        var (schema, udt) = AreaSchema();
+
+        using (var engine = new NativeIsamEngine(path, schema, udt))
+        {
+            engine.Append(Record(udt, "O1", "OFFLINE"), null);
+        }
+
+        IsamOfflineToolkit.RecoverWal(path);
+
+        var page = IsamOfflineToolkit.InspectPage(path, 0);
+        Assert.Equal(0, page.PageNumber);
+        Assert.Equal(4096, page.PageBytes.Length);
+
+        IsamOfflineToolkit.Repair(path, (_, _, _) => null);
+
+        using (var engine = NativeIsamEngine.OpenExisting(path, schema, udt))
+        {
+            engine.GoTop();
+            var rec = engine.GetCurrentRecord();
+            Assert.NotNull(rec);
+            Assert.Equal("O1", rec!.Fields[udt.Fields[0].SymbolId]?.ToString()?.Trim());
+        }
+
+        if (File.Exists(path)) File.Delete(path);
+    }
 }

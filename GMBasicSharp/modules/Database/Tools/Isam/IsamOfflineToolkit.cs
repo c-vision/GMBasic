@@ -24,11 +24,14 @@ public static class IsamOfflineToolkit
     public static void RecoverWal(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
-        WriteAheadLog.Recover(filePath);
+        var rc = NativeIsam.OfflineRecoverWal(filePath);
+        if (rc != 0)
+            throw new InvalidOperationException($"ISAM WAL recover fallito (gmb_db rc={rc}): {filePath}");
     }
 
     /// <summary>
     /// Repairs a corrupt ISAM file offline: WAL recover, header prep, manifest refresh, index rebuild.
+    /// Delegato al motore C (`IsamOfflineToolkit_Repair`: prepare + open + reindex).
     /// </summary>
     /// <param name="filePath">Path to the .isdb file.</param>
     /// <param name="evaluator">Key expression evaluator for index operations.</param>
@@ -36,9 +39,11 @@ public static class IsamOfflineToolkit
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
         ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API: le chiavi le valuta il C
-        IsamRepair.PrepareForOpen(filePath);
-        using var engine = OpenEngine(filePath);
-        engine.Repair(null);
+        if (!File.Exists(filePath))
+            throw new FileNotFoundException("ISAM file not found.", filePath);
+        var rc = NativeIsam.OfflineRepair(filePath);
+        if (rc != 0)
+            throw new InvalidOperationException($"ISAM repair fallito (gmb_db rc={rc}): {filePath}");
     }
 
     /// <summary>
@@ -197,7 +202,7 @@ public static class IsamOfflineToolkit
         stream.Seek(offset, SeekOrigin.Begin);
         stream.ReadExactly(page, 0, PageSize);
 
-        var checksumOk = IsamPageChecksum.TryValidate(page, out var storedChecksum);
+        var checksumOk = NativeIsam.PageChecksumTryValidate(page, out var storedChecksum) == 1;
         return new IsamPageInspection(pageNumber, offset, page, storedChecksum, checksumOk);
     }
 
