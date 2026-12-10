@@ -611,6 +611,10 @@ typedef struct {
     const char* current_proc_name;
     char** gen_names;          /* nomi delle GENERATOR PROCEDURE */
     int n_gen_names;
+    /* USING F = OPEN(...) ... END USING: quanti blocchi sono APERTI in questo punto. Lo
+     * slot del file number scende da 63 (lontano dai numeri `AS #n` tipici), così due blocchi
+     * annidati non si sovrappongono e i blocchi in sequenza riusano lo stesso slot. */
+    int using_slots;
 } gmb_cc_t;
 
 /* Colezioni dichiarate (DIM AS LIST/QUEUE/...): ritorna 1=seq (lista), 2=map (dict),
@@ -1748,6 +1752,18 @@ static const char* cc_var_udt_get(gmb_cc_t* c, const char* var)
     for (int i = 0; i < c->nvt; i++)
         if (strcasecmp(c->vt_names[i], var) == 0) return c->vt_types[i];
     return NULL;
+}
+
+/* Il target di INPUT #/LINE INPUT # è una STRINGA? Vince il tipo dichiarato dal DIM
+ * ("DIM raw AS STRING": il nome non ha il suffisso `$`, ma la variabile è testo); il
+ * suffisso `$` resta il fallback per le variabili mai dichiarate. Prima la regola era
+ * solo il suffisso: con "DIM raw AS STRING" la VM riceveva il hint "numerico", faceva
+ * VAL della riga e la variabile restava 0. */
+static int cc_var_decl_str(gmb_cc_t* c, const char* var)
+{
+    const char* tn = cc_var_udt_get(c, var);
+    if (tn && strcasecmp(tn, "STRING") == 0) return 1;
+    return (var && var[0] && var[strlen(var) - 1] == '$');
 }
 
 /* Lascia sullo stack una NUOVA istanza UDT vuota (dict con i campi inizializzati) — per i
@@ -4252,13 +4268,16 @@ static void cc_push_num_const(gmb_cc_t* c, double v)
  * Ordine di push (lo stesso del C#): FileName, Mode, LockMode, FileNumber, RecordLength,
  * ContentTypeCode, KeyCount, IndexCount, Unsafe. */
 static void cc_file_open(gmb_cc_t* c, const gmb_expr_t* path, int mode,
-                         const gmb_expr_t* file_num, const gmb_expr_t* rec_len)
+                         const gmb_expr_t* file_num, int file_num_slot,
+                         const gmb_expr_t* rec_len)
 {
     if (path) cc_expr(c, (gmb_expr_t*)path); else cc_push_str_const(c, "");
     if (c->error) return;
     cc_push_num_const(c, (double)mode);           /* Mode */
     cc_push_num_const(c, 0.0);                    /* LockMode Default */
-    if (file_num) { cc_expr(c, (gmb_expr_t*)file_num); if (c->error) return; }
+    /* FileNumber: uno slot fisso (USING, file_num_slot >= 0) oppure l'espressione di AS #n. */
+    if (file_num_slot >= 0) cc_push_num_const(c, (double)file_num_slot);
+    else if (file_num) { cc_expr(c, (gmb_expr_t*)file_num); if (c->error) return; }
     else cc_push_num_const(c, 0.0);               /* FileNumber */
     if (rec_len) { cc_expr(c, (gmb_expr_t*)rec_len); if (c->error) return; }
     else cc_byte(c, GMB_OP_PUSH_NIL);              /* RecordLength (NIL = nessuno) */
@@ -4318,9 +4337,42 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             if (s->win_name) cc_store_target(c, s->win_name, s->line);
             break;
         case GMB_STMT_OPEN:
-            /* OPEN path FOR mode AS #n [LEN = n] → handle condiviso (vedi cc_file_open). */
-            cc_file_open(c, s->file_path_expr, cc_open_mode(s), s->file_num, s->file_pos);
+            /* OPEN path FOR mode AS #n [LEN = n] → handle condiviso (vedi cc_file_open).
+             * OP_FILE_CMD lascia l'handle opaco sullo stack: qui non serve, perché PRINT #
+             * e CLOSE # leggono g_vm_file_handles[FileNumber]. Senza POP la pila cresceva
+             * a ogni OPEN nella stessa esecuzione. */
+            cc_file_open(c, s->file_path_expr, cc_open_mode(s), s->file_num, -1, s->file_pos);
+            if (c->error) return;
+            cc_byte(c, GMB_OP_POP);
             break;
+        case GMB_STMT_USING:
+        {
+            /* USING F = OPEN(path, MODE) ... END USING — forma FUNZIONE di OPEN. Il parser
+             * salva path e MODE (TokenKind) negli stessi campi dello statement OPEN e il C99
+             * (gmb_c99_emit.c::st_using) apre davvero. Qui si fa lo stesso: OPEN sullo slot
+             * di file number (tabella condivisa con PRINT # e CLOSE #), F = slot, corpo,
+             * poi CLOSE a END USING. Prima il costrutto dava
+             * "costrutto non ancora compilabile (kind=175)". */
+            if (!s->file_path_expr || !s->target)
+            {
+                /* USING su una risorsa che non e' un file, o senza nome: niente da aprire
+                 * né da chiudere, si compila solo il corpo. */
+                cc_block(c, s->try_body, s->n_try);
+                break;
+            }
+            int slot = 63 - c->using_slots++;
+            cc_file_open(c, s->file_path_expr, cc_open_mode(s), NULL, slot, NULL);
+            if (c->error) return;
+            cc_byte(c, GMB_OP_POP);                  /* l'handle opaco: F porta lo SLOT */
+            cc_push_num_const(c, (double)slot);
+            cc_store_target(c, s->target, s->line);
+            cc_block(c, s->try_body, s->n_try);
+            if (c->error) return;
+            cc_load_target(c, s->target);
+            cc_syscall(c, 15 /* CLOSE_FILE */, 1);
+            c->using_slots--;
+            break;
+        }
         case GMB_STMT_GET:
         {
             /* GET #n [, record], <array> → syscall GET_FILE (20) con l'ARRAY come
@@ -4347,47 +4399,70 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
              * Compiler.Files.cs: 0 = dato (il valore segue), 1 = zona di stampa di 14
              * colonne del separatore ','. Il ';' fra argomenti non scrive niente. Il
              * newline è un ARGOMENTO esplicito (tag 0) e MANCA se la riga finisce con
-             * ';' o ',' (print_hold). Prima si emetteva OP_JFILE_WRITE, che scriveva il
-             * JSON di ogni argomento con un '\n' dopo OGNI valore e ignorava i
-             * separatori: il file divergeva dalle altre tre gambe. */
-            int argc = 1;                                 /* FileNumber */
+             * ';' o ',' (print_hold).
+             * WRITE # (parser: flag = 1) → syscall WRITE_FILE (19), condivisa con PRINT # in
+             * gmb_fo_16 ma SENZA tag: i valori sono gli argomenti nudi, la VM mette le
+             * virgole, quota le stringhe e chiude la riga. Le due forme differiscono solo per
+             * i tag e il newline, quindi un solo ciclo con `is_write`. Prima WRITE # usava la
+             * 16: il file conteneva `alfa,beta 1.5` (niente virgolette, niente virgole) e non
+             * era rileggibile da INPUT #. */
+            int is_write = (s->flag == 1);
             int n = s->nprint;
-            int hold = s->print_hold ? 1 : 0;
+            int argc = 1;                                 /* FileNumber */
             if (s->file_num) { cc_expr(c, s->file_num); if (c->error) return; }
             else cc_push_num_const(c, 0.0);
             for (int i = 0; i < n; i++) {
-                if (s->print_args && s->print_args[i]) {
-                    cc_push_num_const(c, 0.0);           /* tag 0 = dato */
-                    cc_expr(c, s->print_args[i]);
-                    if (c->error) return;
-                    argc += 2;
-                }
+                if (!s->print_args || !s->print_args[i]) continue;
+                if (!is_write) { cc_push_num_const(c, 0.0); argc++; }   /* tag 0 = dato */
+                cc_expr(c, s->print_args[i]);
+                if (c->error) return;
+                argc++;
                 /* ',' dopo questo argomento = zona di stampa; il separatore FINALE
                  * (print_hold) non scrive niente, come il C# (endsWithSeparator). */
-                if (s->print_comma && s->print_comma[i] && !(hold && i == n - 1)) {
+                if (!is_write && s->print_comma && s->print_comma[i] && !(s->print_hold && i == n - 1)) {
                     cc_push_num_const(c, 1.0);           /* tag 1 = zona ',' */
                     argc += 1;
                 }
             }
-            if (!hold) {
+            if (!is_write && !s->print_hold) {
                 cc_push_num_const(c, 0.0);               /* tag 0 = newline come dato */
                 cc_push_str_const(c, "\n");
                 argc += 2;
             }
-            if (argc > 255) { cc_err(c, "PRINT #: troppi argomenti (max 126 con i tag di tipo)"); return; }
-            cc_syscall(c, 16 /* GMB_SC_PRINT_FILE */, argc);
+            if (argc > 255) { cc_err(c, "PRINT #/WRITE #: troppi argomenti"); return; }
+            cc_syscall(c, is_write ? 19 /* GMB_SC_WRITE_FILE */ : 16 /* GMB_SC_PRINT_FILE */, argc);
             break;
         }
         case GMB_STMT_INPUTFILE:
-            /* INPUT #h, var... → legge il file, lo parsa e lo assegna a ogni var */
+        {
+            /* INPUT #h, var... → syscall INPUT_FILE (17) sugli handle del runtime CONDIVISO
+             * (la stessa tabella di OPEN, PRINT # e CLOSE #). Protocollo di
+             * Compiler.Files.cs::VisitInputFileStatement: push FileNumber, poi un HINT per
+             * target (1 = numerico, 0 = stringa), syscall con argc = target + 1, poi
+             * l'assegnazione in ordine INVERSO (i valori escono 0..N-1, l'ultimo target è in
+             * cima). Prima emetteva OP_JFILE_READ, che legge dal registro JSON separato:
+             * su un file scritto da WRITE # le variabili restavano vuote. */
+            if (!s->file_num || s->n_read < 1) break;
+            if (s->n_read + 1 > 255) { cc_err(c, "INPUT #: troppi target (max 254)"); return; }
+            cc_expr(c, s->file_num);
+            if (c->error) return;
             for (int i = 0; i < s->n_read; i++) {
-                if (!s->read_vars[i]) continue;
-                if (s->file_num) { cc_expr(c, s->file_num); if (c->error) return; }
-                cc_byte(c, GMB_OP_JFILE_READ);
-                cc_store_target(c, s->read_vars[i], s->line);
+                const char* nm = s->read_vars[i];
+                /* Stringa se lo dice il DIM (AS STRING) o, in mancanza, il suffisso `$`.
+                 * Vedi cc_var_decl_str. */
+                int numeric = !cc_var_decl_str(c, nm);
+                cc_push_num_const(c, numeric ? 1.0 : 0.0);
                 if (c->error) return;
             }
+            cc_syscall(c, 17 /* GMB_SC_INPUT_FILE */, s->n_read + 1);
+            for (int i = s->n_read - 1; i >= 0 && !c->error; i--) {
+                const char* nm = s->read_vars[i];
+                if (nm && *nm) cc_store_target(c, nm, s->line);
+                else cc_byte(c, GMB_OP_POP);
+            }
+            if (c->error) return;
             break;
+        }
         case GMB_STMT_CLOSE:
             /* CLOSE #n → syscall CLOSE_FILE (15): chiude l'handle della tabella del runtime
              * condiviso (la stessa di OPEN e PRINT #) e anche un handle JSON storico
@@ -4468,6 +4543,7 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         case GMB_STMT_JSON_WRITESECTION:
         case GMB_STMT_JSON_OPEN:
         case GMB_STMT_OPEN:
+        case GMB_STMT_USING:
         case GMB_STMT_GET:
         case GMB_STMT_PRINTFILE:
         case GMB_STMT_INPUTFILE:
@@ -4838,6 +4914,12 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             if (s->dim_init) cc_expr(c, s->dim_init); else cc_push_str_const(c, "");
             cc_syscall(c, 472, 2); break;
         }
+        /* DIM v AS STRING: registra il tipo dichiarato della variabile SCALARE, perché
+         * INPUT #/LINE INPUT # lo usano al posto del suffisso `$` (cc_var_decl_str).
+         * Il registro è lo stesso degli UDT (vt_names/vt_types). */
+        if (s->dim_type && !s->array_size && !s->dim_empty_parens
+            && strcasecmp(s->dim_type, "STRING") == 0)
+            cc_var_udt_set(c, s->dim_var, "STRING");
         /* tipo GPM (MUTEX/COND/ONCE/CHANNEL/WAITGROUP/RWMUTEX/SYNCMAP/POOL/ATOMIC) -> NEW + store;
          * altrimenti variabile globale/locale → init 0.0 */
         int gpm_op = 0;
@@ -6142,8 +6224,22 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         /* LINE INPUT console ["prompt";] var$ (sintassi 'LINE INPUT', GMB_STMT_LINEINPUT senza
          * file_num): push prompt|NIL → OP_SYSCALL code=5 argc=1 (vm_console_5: stampa prompt,
          * legge la riga, pusha). La variabile riceve la riga intera (stringa → store diretto;
-         * numerica → VAL). Il LINE INPUT da FILE (LINEINPUT #n, var → file_num) resta no-op. */
-        if (s->file_num) break;
+         * numerica → VAL). */
+        if (s->file_num) {
+            /* LINE INPUT #n, var → syscall LINE_INPUT_FILE (18) sull'handle CONDIVISO: push
+             * FileNumber, la VM pusha la RIGA INTERA senza split CSV (protocollo di
+             * Compiler.Files.cs::VisitLineInputFileStatement), poi store. Prima era un no-op:
+             * la variabile restava 0 su gmbchunk. */
+            if (s->n_read < 1 || !s->read_vars[0] || !s->read_vars[0][0]) break;
+            cc_expr(c, s->file_num);
+            if (c->error) return;
+            cc_syscall(c, 18 /* GMB_SC_LINE_INPUT_FILE */, 1);
+            const char* nm = s->read_vars[0];
+            /* Numerica solo se né il DIM né il suffisso `$` dicono stringa (cc_var_decl_str). */
+            if (!cc_var_decl_str(c, nm)) { cc_byte(c, GMB_OP_CALL_BUILTIN); cc_u16(c, 1); cc_byte(c, 1); /* VAL */ }
+            cc_store_target(c, nm, s->line);
+            break;
+        }
         if (s->input_prompt) cc_expr(c, s->input_prompt);
         else cc_byte(c, GMB_OP_PUSH_NIL);
         cc_byte(c, GMB_OP_SYSCALL);
