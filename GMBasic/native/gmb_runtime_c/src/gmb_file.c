@@ -310,14 +310,26 @@ gmb_int_t gmb_file_print_tab_zone(gmb_int_t handle) {
     return (gmb_int_t)padding;
 }
 
-// Legge una riga: restituisce 0 con stringa letta, 1 su EOF.
+// Legge una riga INTERA: restituisce 0 con stringa letta, 1 su EOF.
+// Il buffer cresce finché non arriva il newline (o l'EOF): prima `char buf[4096]` con fgets
+// TRONCAVA a 4095 byte e i byte restanti passavano alla riga successiva, quindi una riga
+// lunga si perdeva in silenzio sulla pipeline C (IL/C99 leggono la riga intera).
 gmb_int_t gmb_file_read_line(gmb_int_t handle, gmb_string_t* out) {
     if (handle < 0 || handle >= GMB_MAX_FILES || !gmb_file_handles[handle]) return -1;
-    char buf[4096];
-    if (!fgets(buf, sizeof(buf), gmb_file_handles[handle])) return 1;
-    size_t ln = strlen(buf);
-    while (ln > 0 && (buf[ln-1] == '\n' || buf[ln-1] == '\r')) buf[--ln] = 0;
-    *out = gmb_string_alloc(buf);
+    gmb_strbuf_t sb = gmb_strbuf_new();
+    int c, got = 0;
+    while ((c = fgetc(gmb_file_handles[handle])) != EOF) {
+        got = 1;
+        if (c == '\n') break;
+        char ch = (char)c;
+        gmb_strbuf_append(&sb, &ch, 1);
+    }
+    if (!got) { gmb_strbuf_free(&sb); return 1; }
+    /* CRLF: il '\r' davanti al newline non fa parte della riga. */
+    if (sb.length > 0 && sb.data[sb.length - 1] == '\r') { sb.length--; sb.data[sb.length] = 0; }
+    /* Trasferisce il buffer (nessuna copia e nessun taglio a strlen: una riga con un byte 0
+     * resta lunga quanto è stata letta). */
+    *out = gmb_strbuf_to_string(&sb);
     return 0;
 }
 
