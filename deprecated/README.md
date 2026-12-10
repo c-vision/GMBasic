@@ -40,7 +40,7 @@ indici, MEMO e transazioni li leggono/scrive il motore C.
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.
 
-## database/isam/ — WAL/repair/checksum e replication gestiti di ISAM (13 file, 1.765 righe)
+## database/isam/ — WAL/repair/checksum, replication e schema gestiti di ISAM (16 file, 2.313 righe)
 
 `WriteAheadLog` (720), `WalLogSummary` (86), `IsamRepair` (127) e `IsamPageChecksum` (83)
 erano il recupero WAL, la riparazione offline e il checksum delle pagine B+ scritti in C#.
@@ -69,6 +69,12 @@ Verifica: `IsamNativeEngineTests` 5/5 (recover/repair/inspect, validazione argom
 `ShipReplicationTcp` end-to-end su un receiver loopback che verifica HELLO/ACK/2 righe/BYE)
 + `DbfNativeEngineTests` 3/3 che usano `ReadSnapshot`/`OpenEngine`/`BuildMinimalUdt`
 (restano managed: schema e UDT sono tipi del runtime, non del formato su disco).
+
+Con la migrazione dello **schema** (2026-12-10, commit "ISAM: schema ISCH dal motore C")
+`ReadSnapshot` non deserializza più l'ISCH in C#: `IsamOfflineToolkit_SchemaJson` (C) legge
+il blocco e lo rende come JSON, e il runtime lo converte in `Config.IsamSchema`. Deprecati
+`SchemaManager` (460), `RecordMetadata` (19) e `IsamSlowOpLog` (69 — già senza riferimenti).
+Resta `MarshalHelper` per il solo header (`Config.FileHeader`).
 
 ## database/locks/ — lock manager gestito (6 file, 922 righe)
 

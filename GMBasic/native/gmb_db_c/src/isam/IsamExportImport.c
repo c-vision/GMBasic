@@ -670,6 +670,54 @@ static void xi_free_text(IsamFieldValue* fields, int n)
     }
 }
 
+/* Schema dell'ISCH in JSON (per il runtime managed che costruisce Config.IsamSchema):
+ * {"typeName":...,"primaryKey":{...},"secondaryKeys":[...],"fields":[{name,type,length}]}.
+ * Ritorna la lunghezza scritta (senza NUL) o -1 (errore/buffer troppo piccolo). */
+int IsamOfflineToolkit_SchemaJson(const char* filePath, char* out, int cap)
+{
+    IsamFieldSchema fields[XI_MAX_FIELDS];
+    IsamIndexDefinition secs[XI_MAX_SECS];
+    IsamSchema schema;
+    FILE* f;
+    long sz;
+    int i;
+    memset(&schema, 0, sizeof(schema));
+    memset(fields, 0, sizeof(fields));
+    memset(secs, 0, sizeof(secs));
+    if (!filePath || !out || cap <= 1) return -1;
+    if (xi_load_schema(filePath, &schema, fields, XI_MAX_FIELDS, secs, XI_MAX_SECS) != GMB_DB_OK)
+        return -1;
+    f = tmpfile();
+    if (!f) return -1;
+    fprintf(f, "{\"typeName\":");
+    xi_putc_esc(f, schema.TypeName);
+    fprintf(f, ",\"primaryKey\":");
+    xi_index(f, &schema.PrimaryKey);
+    fprintf(f, ",\"secondaryKeys\":[");
+    for (i = 0; i < schema.SecondaryKeyCount; i++) {
+        if (i) fputc(',', f);
+        xi_index(f, &schema.SecondaryKeys[i]);
+    }
+    fprintf(f, "],\"fields\":[");
+    for (i = 0; i < schema.FieldCount; i++) {
+        if (i) fputc(',', f);
+        fprintf(f, "{\"name\":");
+        xi_putc_esc(f, schema.Fields[i].Name);
+        fprintf(f, ",\"type\":");
+        xi_putc_esc(f, schema.Fields[i].DataTypeCode);
+        fprintf(f, ",\"length\":%d}", schema.Fields[i].Length);
+    }
+    fprintf(f, "]}");
+    fflush(f);
+    sz = ftell(f);
+    if (sz < 0 || sz >= (long)cap) { fclose(f); return -1; }
+    rewind(f);
+    if ((long)fread(out, 1, (size_t)sz, f) != sz) { fclose(f); return -1; }
+    fclose(f);
+    out[sz] = 0;
+    return (int)sz;
+}
+
 int IsamExportImport_ExportJson(const char* sourceIsdb, const char* outputJsonPath, const IsamSchema* schema)
 {
     IsamFieldSchema localFields[XI_MAX_FIELDS];

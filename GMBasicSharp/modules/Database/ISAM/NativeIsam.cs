@@ -259,6 +259,10 @@ internal static class NativeIsam
     [DllImport(Lib, EntryPoint = "IsamOfflineToolkit_Repair", CallingConvention = CallingConvention.Cdecl)]
     private static extern int COfflineRepair([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath);
 
+    [DllImport(Lib, EntryPoint = "IsamOfflineToolkit_SchemaJson", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSchemaJson([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath,
+                                          byte[] outBuf, int cap);
+
     [DllImport(Lib, EntryPoint = "IsamPageChecksum_TryValidate", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CPageChecksumTryValidate(byte[] page, int pageLen, out uint storedChecksum);
 
@@ -306,6 +310,16 @@ internal static class NativeIsam
     internal static int OfflineRepair(string filePath) => COfflineRepair(filePath);
     internal static int PageChecksumTryValidate(byte[] page, out uint storedChecksum)
         => CPageChecksumTryValidate(page, page.Length, out storedChecksum);
+
+    /// <summary>Schema ISCH del file in JSON (motore C): base di `Config.IsamSchema` nel runtime.</summary>
+    internal static string SchemaJson(string filePath)
+    {
+        var buf = new byte[65536];
+        var n = CSchemaJson(filePath, buf, buf.Length);
+        if (n < 0)
+            throw new InvalidDataException($"Schema ISAM illeggibile (gmb_db rc={n}): {filePath}");
+        return Encoding.UTF8.GetString(buf, 0, n);
+    }
 
     /// <summary>Spedisce le righe pendenti di un log `.repl` a un receiver TCP (C: stessi
     /// ACK/offset/checkpoint del mittente originale). Ritorna le righe spedite o un rc &lt;0.</summary>

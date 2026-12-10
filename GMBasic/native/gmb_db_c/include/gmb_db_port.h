@@ -1760,6 +1760,7 @@ int IsamOfflineMigrator_MigrateIfNeeded(const char* filePath, const IsamSchema* 
 int IsamOfflineMigrator_SelfCheck(void);
 
 int IsamOfflineToolkit_RecoverWal(const char* filePath);
+int IsamOfflineToolkit_SchemaJson(const char* filePath, char* out, int cap);
 int IsamOfflineToolkit_Repair(const char* filePath);
 int IsamOfflineToolkit_ReadHeader(const char* filePath, IsamFileHeader* out);
 Engine* IsamOfflineToolkit_OpenEngine(const char* filePath);

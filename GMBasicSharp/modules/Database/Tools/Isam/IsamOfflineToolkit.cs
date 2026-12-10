@@ -62,10 +62,8 @@ public static class IsamOfflineToolkit
         var header = ReadHeader(stream);
         ValidateMagic(header);
 
-        stream.Seek(header.SchemaOffset, SeekOrigin.Begin);
-        var schemaBuffer = new byte[header.SchemaLength];
-        stream.ReadExactly(schemaBuffer, 0, schemaBuffer.Length);
-        var schema = SchemaManager.DeserializeSchema(schemaBuffer);
+        // Schema dal motore C (IsamOfflineToolkit_SchemaJson): un solo parser dell'ISCH.
+        var schema = ParseSchemaJson(NativeIsam.SchemaJson(filePath));
 
         return new IsamFileSnapshot(
             filePath,
@@ -271,6 +269,65 @@ public static class IsamOfflineToolkit
             }
         }
     }
+
+    private static Config.IsamSchema ParseSchemaJson(string json)
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        var typeName = root.TryGetProperty("typeName", out var tn) ? tn.GetString() ?? "" : "";
+        var primaryKey = ParseIndex(root.GetProperty("primaryKey"));
+        var secondary = new List<Config.IndexDefinition>();
+        if (root.TryGetProperty("secondaryKeys", out var secs)
+            && secs.ValueKind == System.Text.Json.JsonValueKind.Array)
+        {
+            foreach (var s in secs.EnumerateArray())
+                secondary.Add(ParseIndex(s));
+        }
+
+        var fields = new List<Config.IsamFieldSchema>();
+        foreach (var f in root.GetProperty("fields").EnumerateArray())
+        {
+            var name = f.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            var typeCode = f.TryGetProperty("type", out var t) ? t.GetString() ?? "StringType" : "StringType";
+            var length = f.TryGetProperty("length", out var l) ? l.GetInt32() : 0;
+            fields.Add(new Config.IsamFieldSchema(name, CreateDataType(typeCode, length), length));
+        }
+
+        return new Config.IsamSchema(typeName, fields, primaryKey, secondary);
+    }
+
+    private static Config.IndexDefinition ParseIndex(System.Text.Json.JsonElement e) => new(
+        e.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
+        e.TryGetProperty("keyExpression", out var ke) ? ke.GetString() ?? "" : "",
+        e.TryGetProperty("keyLength", out var kl) ? kl.GetInt32() : 0,
+        e.TryGetProperty("isUnique", out var iu) && iu.GetBoolean(),
+        e.TryGetProperty("isUnsafe", out var iuf) && iuf.GetBoolean(),
+        e.TryGetProperty("partialPredicate", out var pp) && !string.IsNullOrWhiteSpace(pp.GetString())
+            ? pp.GetString()
+            : null);
+
+    private static DataType CreateDataType(string typeCode, int length) => typeCode switch
+    {
+        nameof(StringType) => new StringType(length > 0 ? length : null),
+        nameof(JsonType) => new JsonType(),
+        nameof(BitType) => new BitType(),
+        nameof(ByteType) => new ByteType(),
+        nameof(SByteType) => new SByteType(),
+        nameof(IntegerType) => new IntegerType(),
+        nameof(UIntegerType) => new UIntegerType(),
+        nameof(LongType) => new LongType(),
+        nameof(ULongType) => new ULongType(),
+        nameof(QuadType) => new QuadType(),
+        nameof(UQuadType) => new UQuadType(),
+        nameof(SingleType) => new SingleType(),
+        nameof(DoubleType) => new DoubleType(),
+        nameof(CurrencyType) => new CurrencyType(),
+        nameof(DateType) => new DateType(),
+        nameof(TimeType) => new TimeType(),
+        nameof(TimeSpanType) => new TimeSpanType(),
+        nameof(DateTimeType) => new DateTimeType(),
+        _ => new StringType(length > 0 ? length : null),
+    };
 
     private static Token Token(string lexeme) =>
         new(TokenKind.Identifier, lexeme, null, new SourcePosition(0, 1, 1));
