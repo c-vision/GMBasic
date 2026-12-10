@@ -3336,7 +3336,15 @@ static int an_differentiate(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 2) return 0;
     sb_put(&c->out, "({ gmb_fn_t _df = "); emit_expr(c, a[0]);
     sb_put(&c->out, "; gmb_double_t _dx = "); emit_expr(c, a[1]);
-    sb_put(&c->out, "; gmb_double_t _dh = 1e-6; (((gmb_double_t(*)(void*, gmb_double_t))_df.fn)(_df.ctx, _dx + _dh) - ((gmb_double_t(*)(void*, gmb_double_t))_df.fn)(_df.ctx, _dx - _dh)) / (2 * _dh); })");
+    sb_put(&c->out, "; gmb_double_t _dh = 1e-6; (");
+    /* Le DUE valutazioni passano da emit_fnval_indirect: il target può essere una λ (ABI
+     * ctx-first) o una FUNCTION nominata senza catture (ABI senza ctx). Passare sempre
+     * `_df.ctx` funziona sul nativo per caso, ma su wasm32 la firma fa parte del tipo della
+     * call indirect e un argomento in più TRAPA. */
+    emit_fnval_indirect(c, "gmb_double_t", "_df", ", gmb_double_t", ", _dx + _dh");
+    sb_put(&c->out, " - ");
+    emit_fnval_indirect(c, "gmb_double_t", "_df", ", gmb_double_t", ", _dx - _dh");
+    sb_put(&c->out, ") / (2 * _dh); })");
     return 1;
 }
 /* SOLVEIVP: gmb_solve_ivp_c99(fn, y0, n, t0, t1) → gmb_int_t (n° punti; parity emitter C#). */
