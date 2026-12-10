@@ -663,6 +663,15 @@ EOF
           _rpr="$(printf '%s' "$_rpb" | cut -f1)"; _rpp="$(printf '%s' "$_rpb" | cut -f2)"
           _ctn=$(split_params "$_ctp" | grep -c .)
           _rpn=$(split_params "$_rpp" | grep -c .)
+          # ARIETA' DIVERSA fra il cast emesso e la firma vera: quasi sempre la `DECLARE`
+          # del pacchetto/`.inc` non corrisponde al C (caso reale: `CTEQ` dichiarato con 2
+          # stringhe su una funzione a 3 argomenti — `len` restava un registro casuale sul
+          # nativo). Il C emesso qui fallisce, ma il messaggio di clang non dice QUALE
+          # dichiarazione e' sbagliata: lo si dice qui. Non si adatta nulla: inventare un
+          # argomento mancante produrrebbe risultati sbagliati in silenzio.
+          if [ "$_ctn" != "$_rpn" ] && [ "$_rpn" -gt 0 ]; then
+            echo "wasm_ffi_thunk_gen: '$s': il cast emesso ha $_ctn parametri, la firma vera ne ha $_rpn — la DECLARE non corrisponde al prototipo C" >&2
+          fi
           if [ "$_ctn" = "$_rpn" ]; then
             _adn="__cbad_${s}_$k"
             # Firma dell'ADATTATORE = quella DICHIARATA in questa TU (header o extern nostro).

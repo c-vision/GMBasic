@@ -132,8 +132,22 @@ TP_NOW="c=$TP_HAS_COMPRESSION p=$TP_HAS_PCRE2 s=$TP_HAS_SQLITE"
 BASE="$(printf '%s' "$FILE" | tr '/' '_' | sed 's/\.bas$//')"
 # `--profile core` (F1): il C emesso per wasm include solo gli header del perimetro. Il profilo
 # completo resta il default nativo, quindi l'emissione della gamba C non cambia.
-bin/gmbnative "$SRC" "$WD/$BASE.c" --no-exe --profile core >/dev/null 2>&1 \
-  || { echo "EMISSIONE FALLITA: $FILE" >&2; exit 2; }
+# CWD = cartella del SORGENTE per l'emissione: i percorsi COMPILE-TIME (EMBEDFILE "...", che
+# legge il file DURANTE la compilazione) sono relativi al programma, come su ogni altra gamba
+# (AGENTS §9.1). Con la CWD del repo `../../samples/Fixtures/embed_binary.bin` cadeva FUORI dal
+# repo e il negativo `constructs/embedfile_binary` veniva rifiutato per "file non leggibile"
+# invece che per il byte NUL che doveva dimostrare (falso PASS, non piu' verde).
+_SRC_DIR="$(cd "$(dirname "$FILE")" && pwd)"
+( cd "$_SRC_DIR" && "$ROOT/bin/gmbnative" "$SRC" "$WD/$BASE.c" --no-exe --profile core >/dev/null 2>"$WD/emit.err" ) \
+  || {
+    echo "EMISSIONE FALLITA: $FILE" >&2
+    # Il motivo NON si butta (prima era `2>&1 >/dev/null`): serve a distinguere un rifiuto
+    # VOLUTO (i MiniTest negativi `' EXPECT: COMPILE ERROR:`) da un difetto dell'emitter, che
+    # altrimenti resta indistinguibile — misurato: `matrix/mat_param_in_write` usciva con la
+    # sola riga `EMISSIONE FALLITA` e non si sapeva ne' cosa ne' perche'.
+    sed -n '1,6p' "$WD/emit.err" >&2
+    exit 2
+  }
 echo "[1/5] C emesso: $(wc -l < "$WD/$BASE.c" | tr -d ' ') righe"
 
 # ── 2) tabella FFI statica ────────────────────────────────────────────────────────────────────
@@ -357,7 +371,28 @@ for _lo in "$WD/rt/llm"/*.o; do [ -f "$_lo" ] && LLMOBJS+=("$_lo"); done
 # la stessa chiave ma oggetti vecchi e' invisibile (`duplicate symbol`, o peggio un esito
 # vacuo). Il `cksum` di un archivio e' ~50 ms: si paga volentieri.
 RTSIG="$(cksum "$WD/rt/libgmb_runtime_wasm.a" 2>/dev/null)"
-MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS"; printf '%s\n' "$UI_MODE" "$RTSIG"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; for _s in ${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"}; do [ -f "$_s" ] && cat "$_s"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
+# Impronta dei SORGENTI delle lib/pacchetti chiesti. La chiave dell'archivio portava solo i
+# NOMI delle lib: cambiare un `.c` non la invalidava e si riusava un oggetto VECCHIO.
+# Misurato il 2026-12-10 (modifica a `packages/crypto/src/crypto_core.c` seguita da
+# "[4/5] archivio gia' presente (riuso)"). Nome+dimensione+mtime: `cksum` del listato.
+# Cartella della versione PIU' ALTA di un pacchetto (`packages/<nome>/<versione>/`).
+# Una versione comincia con una CIFRA (`0.1.0`, `1.5.6`): `latest/` NON e' una versione.
+# Misurato il 2026-12-10: `packages/crypto/latest/` (cartella VUOTA, residuo di un giro di
+# packaging) vinceva `sort -V` su `0.1.0`, `find "$d/src"` trovava ZERO sorgenti e la lib
+# spariva in silenzio dal profilo wasm -> `undefined symbol: ofx_crypto_*` sul link.
+pkg_ver_dir() {
+  ls -d "$ROOT/packages/$1"/[0-9]*/ 2>/dev/null | sort -V | tail -1 | sed 's:/$::'
+}
+LIBSIG=""
+for _l in $ALL_LIBS; do
+  _d="$ROOT/shared/libs/$_l"
+  if [ ! -d "$_d" ]; then
+    _d="$(pkg_ver_dir "$_l")"
+  fi
+  [ -d "$_d" ] || continue
+  LIBSIG="$LIBSIG$( { printf '%s\n' "$_d"; find "$_d/src" -name '*.c' -exec ls -l {} + 2>/dev/null; } | cksum | cut -d' ' -f1)"
+done
+MERGE="$WD/merge.$( { printf '%s\n' "$ALL_LIBS" "$LIBSIG"; printf '%s\n' "$UI_MODE" "$RTSIG"; printf '%s\n' "$TP_NOW" ${TP_LIB[@]+"${TP_LIB[@]}"}; for _a in ${WASM_ADAPTERS[@]+"${WASM_ADAPTERS[@]}"}; do [ -f "$ROOT/$_a" ] && cat "$ROOT/$_a"; done; for _s in ${CASE_FFI_SRCS[@]+"${CASE_FFI_SRCS[@]}"}; do [ -f "$_s" ] && cat "$_s"; done; printf '%s\n' ${LLMOBJS[@]+"${LLMOBJS[@]}"}; } | cksum | cut -d' ' -f1).a"
 if [ ! -f "$MERGE" ]; then
   LIBSDIR="$ROOT/shared/libs"; objs=()
   for lib in $ALL_LIBS; do
@@ -365,10 +400,11 @@ if [ ! -f "$MERGE" ]; then
     # F8: se non e' una delle nostre lib in `shared/libs`, prova il PACCHETTO
     # (`packages/<nome>/<versione>/`, la versione piu' alta): stesso contratto src/+include/.
     if [ ! -d "$d" ] && [ -d "$ROOT/packages/$lib" ]; then
-      d="$(ls -d "$ROOT/packages/$lib"/*/ 2>/dev/null | sort -V | tail -1)"; d="${d%/}"
+      d="$(pkg_ver_dir "$lib")"
     fi
     [ -d "$d" ] || continue
     mkdir -p "$WD/ffi/$lib"
+    _srcn=0; _built=0
     # F8: le nostre lib e i pacchetti FFI si compilano con gli header delle terze parti
     # wasm (`TP_INC`) e i loro `-D`, come sul nativo (dove `gmb_lib.sh` aggiunge la cache
     # del RID). Senza, un `__has_include(<brotli/encode.h>)` dentro `packages/compression`
@@ -390,12 +426,31 @@ if [ ! -f "$MERGE" ]; then
     # header-only) e bloccava il link di interi programmi con un errore inutile.
     for f in ${srcs[@]+"${srcs[@]}"}; do
       [ -f "$f" ] || continue
+      _srcn=$((_srcn + 1))
       # RICORSIVO come il build nativo (tools/sh/gmb_lib.sh: `find src -name *.c`): le
       # sottocartelle (es. math/src/amos, le Bessel speciali zbesy/zbesk) sono PARTE della lib
       o="$WD/ffi/$lib/$(basename "$f" .c).o"
-      [ -f "$o" ] || "$ZIG" cc "${WASM_CC[@]}" "${inc[@]}" -c "$f" -o "$o" 2>/dev/null
-      [ -f "$o" ] && objs+=("$o")
+      if [ ! -f "$o" ]; then
+        # Il diagnostico NON si butta (prima era `2>/dev/null`): un pacchetto che non
+        # compila perche' manca una terza parte wasm (misurato: `packages/crypto` ->
+        # OpenSSL non e' fra le terze parti cross-compilate) spariva IN SILENZIO e il
+        # programma moriva dopo con una parete di `undefined symbol`, senza dire il perche'.
+        if ! _err="$("$ZIG" cc "${WASM_CC[@]}" "${inc[@]}" -c "$f" -o "$o" 2>&1)"; then
+          printf '%s\n' "$_err" >&2
+          echo "LIB NON COMPILABILE: $lib — $f: $(printf '%s\n' "$_err" | grep -m1 'error:')"
+          exit 1
+        fi
+      fi
+      if [ -f "$o" ]; then objs+=("$o"); _built=$((_built + 1)); fi
     done
+    # Una lib CHIESTA dal programma (sta in ALL_LIBS, viene dalle `LIB` delle DECLARE) che
+    # non produce NESSUN oggetto non e' "niente da fare": o le sorgenti non ci sono, o non
+    # compilano. In entrambi i casi il link finirebbe in `undefined symbol`: lo si dice qui,
+    # dove la causa e' ancora visibile.
+    if [ "$_srcn" -gt 0 ] && [ "$_built" -eq 0 ]; then
+      echo "LIB NON COMPILABILE: $lib — nessun oggetto prodotto da $_srcn sorgenti"
+      exit 1
+    fi
   done
   # Adattatori (sempre ricompilati: sono pochi file e una modifica deve contare subito,
   # l'oggetto condiviso per nome resterebbe stantio).
@@ -575,7 +630,11 @@ if [ "$RC" = "124" ] && printf '%s\n' "$RAW" | grep -q "^\[TIME LIMIT"; then
   printf '%s\n' "$RAW" | grep -v "Warning\|trace-warn" | tail -5
   exit 0
 fi
-EXP=$(sed -n "s/^[[:space:]]*' EXPECT: //p" "$FILE" | head -1)
+# L'EXPECT si normalizza come l'oracolo ufficiale (`tools/sh/test_minitests_c99native`,
+# riga ~989: `sed -e 's/[[:space:]]*$//'`). Senza, un EXPECT che finisce con uno spazio
+# (`flowffi/flow_core`: `circ= 1 `) non poteva MAI combaciare con l'output, che invece è
+# trimmato riga per riga: due DIFF falsi (flowffi/flow_core, mathprogffi/mathprog_core).
+EXP=$(sed -n "s/^[[:space:]]*' EXPECT: //p" "$FILE" | head -1 | sed -e 's/[[:space:]]*$//')
 echo "[5/5] EXPECT:   [$EXP]"
 echo "      OTTENUTO: [$GOT]"
 if [ "$GOT" = "$EXP" ]; then echo "=> PARI"; exit 0; fi

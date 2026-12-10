@@ -122,6 +122,27 @@ static void* load_eval_lib(void)
     return NULL;
 }
 
+/* Nessun valutatore nel processo (caso misurato: profilo wasm, dove `dlopen` non esiste e la
+ * VM non è linkata). NON è "nessuna riga soddisfa la condizione": è un'espressione BASIC che
+ * non si può valutare. Restituire -1 e lasciar decidere al chiamante produceva risultati
+ * SBAGLIATI IN SILENZIO (misurato: `DBF JOIN … FOR AA.ID = BB.ID` su wasm restituiva
+ * `join= 0` con campi vuoti, senza un errore; il motore tratta `erc != 0` come falso).
+ * Qui l'errore è esplicito e il programma si ferma: un errore è meglio di una risposta falsa
+ * (AGENTS §0sexies; stessa linea della clausola SPEED non valutata, commit `f044ba65`). */
+static int eval_unavailable(const char* what)
+{
+    static int busy = 0;   /* rientranza: il raise non deve richiamare un eval e ricorrere */
+    char msg[512];
+    if (busy) return -1;
+    busy = 1;
+    snprintf(msg, sizeof msg,
+             "%s: espressione BASIC non valutabile — %s; il programma si ferma (nessun "
+             "risultato parziale)", what, gmb_eval_last_error());
+    gmb_raise_error(5, msg, 0L);
+    busy = 0;
+    return -1;
+}
+
 int gmb_eval_env(const char* src, int as_stmt,
                  gmb_eval_env_get_fn get, gmb_eval_env_set_fn set,
                  void* env, gmb_eval_call_fn call,
@@ -130,7 +151,7 @@ int gmb_eval_env(const char* src, int as_stmt,
 {
     if (g_eval_env) return g_eval_env(src, as_stmt, get, set, env, call, pstr, pnum, pnl, pctx, out);
     if (load_eval_lib() && g_run) return g_run(src, as_stmt, get, set, env, call, pstr, pnum, pnl, pctx, out);
-    return -1;
+    return eval_unavailable("EVAL di un frammento BASIC");
 }
 
 int gmb_eval_filter_env(const char* src,
@@ -141,5 +162,5 @@ int gmb_eval_filter_env(const char* src,
 {
     if (g_eval_filter) return g_eval_filter(src, 2, get, set, env, call, pstr, pnum, pnl, pctx, out);
     if (load_eval_lib() && g_run) return g_run(src, 2, get, set, env, call, pstr, pnum, pnl, pctx, out);
-    return -1;
+    return eval_unavailable("clausola FOR/FILTER/relazione da valutare");
 }

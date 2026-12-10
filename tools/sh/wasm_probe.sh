@@ -488,6 +488,24 @@ cmd_run() {
   while IFS= read -r f; do
     [ -z "$f" ] && continue
     out="$(bash "$ROOT/tools/sh/wasm_test_boot.sh" --repo-fs "$work/wt" "$f" 2>&1)"
+    # NEGATIVO DI COMPILAZIONE (`' EXPECT: COMPILE ERROR:`): il sorgente DEVE essere
+    # RIFIUTATO dall'emitter, e il rifiuto E' il PASS. Stessa regola della gamba nativa
+    # (`tools/sh/test_minitests_c99native`): conta che l'errore ci sia, non il testo esatto
+    # (il messaggio dell'emitter C e quello del parser C# possono divergere). Prima questi
+    # file finivano in NOLINK ("EMISSIONE FALLITA") e l'oracolo negativo era invisibile.
+    if grep -m1 -q "^' EXPECT: COMPILE ERROR:" "$f" 2>/dev/null; then
+      case "$out" in
+        *"EMISSIONE FALLITA"*)
+          pass=$((pass+1))
+          [ "$verbose" = "--verbose" ] && echo "PASS ${f#shared/minitests/} :: (errore di compilazione atteso)"
+          ;;
+        *)
+          fail=$((fail+1))
+          echo "DIFF ${f#shared/minitests/}: EXPECT: COMPILE ERROR non rispettato (l'emitter ha ACCETTATO il sorgente)"
+          ;;
+      esac
+      continue
+    fi
     case "$out" in
       *"=> PARI"*)
         pass=$((pass+1))
@@ -519,6 +537,18 @@ cmd_run() {
         # del buffer Asyncify. Esito dichiarato, non un fallimento.
         unsup=$((unsup+1))
         [ "$verbose" = "--verbose" ] && echo "UNSUP ${f#shared/minitests/}"
+        ;;
+      *"LIB NON COMPILABILE"*)
+        # Una LIB chiesta dal programma (dalle `DECLARE ... LIB`) che non compila per wasm:
+        # caso MISURATO `packages/crypto` -> OpenSSL 3 non e' fra le terze parti
+        # cross-compilate per wasm32-wasi. E' un BUCO DI BUILD-SCOPE dichiarato, non un
+        # difetto del programma: prima la lib spariva in silenzio e il programma finiva in
+        # `undefined symbol` (una parete di 5-40 righe) senza dire la causa.
+        nolink=$((nolink+1))
+        _lib="$(printf '%s\n' "$out" | sed -n 's/^LIB NON COMPILABILE: \([A-Za-z0-9_.-]*\).*/\1/p' | head -1)"
+        _miss="$(printf '%s\n' "$out" | sed -n "s/.*fatal error: '\([^']*\)' file not found.*/\1/p" | head -1)"
+        [ -n "$_lib" ] || _lib="?"
+        echo "NOLINK ${f#shared/minitests/}: LIB $_lib non compilabile per wasm32-wasi (build-scope${_miss:+: manca '$_miss'})"
         ;;
       *"EMISSIONE FALLITA"*|*"LINK FALLITO"*)
         nolink=$((nolink+1))
