@@ -282,8 +282,9 @@ public sealed partial class IlProgramCompiler
         if (target is VariableTarget vt)
         {
             // Target NUMERICO (DIM ... AS INTEGER/LONG/...): VAL della riga, come C99Native,
-            // gmbchunk e PCode. Prima la stringa finiva in uno slot numerico e la variabile
-            // prendeva bit del puntatore ("481049403944" invece di 123).
+            // gmbchunk e PCode — con lo STESSO percorso di VAL() su IL (StringHelpers.Val),
+            // non una funzione runtime dedicata. Prima la stringa finiva in uno slot numerico
+            // e la variabile prendeva bit del puntatore ("481049403944" invece di 123).
             var lineType = NormalizeInferredType(_program.Symbols.GetSymbol(vt.SymbolId).DataType);
             var lineClr = DataTypeMapper.Map(lineType, _types, _classTypes);
             var numericLine = lineType is not StringType;
@@ -293,7 +294,7 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, FileReadLineNumberOrThrowMethod);
                 if (numericLine)
                 {
-                    _il.Emit(OpCodes.Call, FileLineToDoubleMethod);
+                    _il.Emit(OpCodes.Call, StringHelpersValMethod);
                     IlConversion.EmitConvert(_il, _types, new DoubleType(), _types.Double, lineClr);
                 }
             });

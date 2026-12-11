@@ -2987,15 +2987,6 @@ public static partial class IlRuntime
         return FileReadLineNumber(fileNum);
     }
 
-    /// <summary>LINE INPUT # su un target NUMERICO: VAL della riga intera (parità C99Native,
-    /// gmbchunk e PCode dopo la conversione VAL). Prima la stringa andava direttamente in
-    /// uno slot numerico e la variabile prendeva il valore dal puntatore ("481049403944").
-    /// Usa il parser VAL CONDIVISO (CommonLib.ConversionUtils.Val, lo stesso di VAL() su
-    /// IL e PCode): prefisso numerico, quindi "12abc" → 12. Con double.TryParse dava 0,
-    /// mentre C99Native/VM/C davano 12 (divergenza io/line_input_val_prefix.bas).</summary>
-    public static double FileLineToDouble(string? line)
-        => CommonLib.ConversionUtils.Val(line);
-
     /// <summary>INPUT #: legge UNA riga e la divide nei campi CSV canonici (parità
     /// `gmb_file_read_csv_line` e WriteField): virgole dentro i doppi apici letterali,
     /// `""` → `"`, gli apici del campo rimossi. Null a EOF.</summary>

@@ -359,9 +359,9 @@ EOF
   rm -rf "$WORK"
 }
 
-check_line_input_num "LINE INPUT # su DIM AS INTEGER" '123' 'n=[ 123 ]'
-# VAL a PREFISSO numerico (stesso parser VAL su tutte le gambe): "12abc" → 12.
-# Prima IL usava double.TryParse e dava 0, C99Native/VM/C davano 12.
+# LINE INPUT # su un target numerico con VAL a PREFISSO ("12abc" → 12): copre sia la
+# conversione numerica sia il parser VAL. Il caso base `123` su 4 gambe lo verifica gia`
+# il MiniTest io/inputfile_dim_type_chunk_bytes.bas (caso `3[ 123 ]`).
 check_line_input_num "LINE INPUT # con VAL a prefisso (12abc)" '12abc' 'n=[ 12 ]'
 
 # ── Caso di RIGA LUNGA ──────────────────────────────────────────────────────────────
