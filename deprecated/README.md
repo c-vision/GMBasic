@@ -40,7 +40,7 @@ indici, MEMO e transazioni li leggono/scrive il motore C.
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.
 
-## database/isam/ — WAL/repair/checksum, replication, schema e header gestiti di ISAM (17 file, 2.384 righe)
+## database/isam/ — WAL/repair/checksum, replication, schema, header e format policy gestiti di ISAM (18 file, 2.417 righe)
 
 `WriteAheadLog` (720), `WalLogSummary` (86), `IsamRepair` (127) e `IsamPageChecksum` (83)
 erano il recupero WAL, la riparazione offline e il checksum delle pagine B+ scritti in C#.
@@ -81,6 +81,13 @@ motore C dentro `IsamOfflineToolkit_SchemaJson` (`IsamFileHeader_Read` /
 `IsamFileHeader_ValidateMagic`), e `IsamFileSnapshot` è diventato
 `(FilePath, Schema, FileSize)` senza `Header`. Deprecato `MarshalHelper` (71), l'ultimo uso
 (`ReadStructure<FileHeader>`).
+
+Con la stessa pulizia (2026-12-10, commit "ISAM: layout fisico solo nel C") `Config` non tiene
+più la copia managed del formato file: rimossi da `ISAM/Constants.cs` la struct
+`Config.FileHeader`, `MagicBytes`/`MagicString`, `HeaderSize`, `FormatVersion`,
+`FileHeaderFieldsPrefixSize`, `RecordStatusActive`/`RecordStatusDeleted` e `MaxKeysInNode`
+(153 righe; gli stessi valori vivono in `native/gmb_db_c/include/gmb_db_port.h`). Deprecata
+`IsamFormatPolicy` (33), l'unico residuo che leggeva `Config.FileHeader.Version`.
 
 ## database/locks/ — lock manager gestito (6 file, 922 righe)
 
