@@ -80,11 +80,15 @@ static gmb_stmt_t* gmb_p_parse_wait(gmb_parser_t* p, int line, int kind)
     gmb_stmt_t* s = gmb_stmt_new(kind, line);
     gmb_p_adv(p);
     /* WAIT nuda (fine riga): nessun operando → channel NULL = attesa figli impliciti
-     * (bug 2026-10-01). Solo per WAIT: SLEEP/DONE nudi mantengono il vecchio phantom. */
-    if (kind == GMB_STMT_WAIT) {
-        const gmb_token_t* tg = gmb_p_cur(p);
-        if (!tg || tg->kind == GMB_TOK_Newline || tg->kind == GMB_TOK_Eof || tg->kind == GMB_TOK_Colon)
-            return s;
+     * (bug 2026-10-01). Solo per WAIT: SLEEP/DONE nudi mantenevano un "phantom" silenzioso,
+     * ma il parser C# richiede sempre l'espressione (`ParseDoneStatement`/`ParseSleepStatement`)
+     * → ora è un errore esplicito anche qui (parità IL: "Expected an expression atom.").
+     * Senza, `done:` (parola riservata come etichetta) emetteva C invalido (`gmb_c99_wg_done`). */
+    const gmb_token_t* tg = gmb_p_cur(p);
+    if (!tg || tg->kind == GMB_TOK_Newline || tg->kind == GMB_TOK_Eof || tg->kind == GMB_TOK_Colon) {
+        if (kind == GMB_STMT_WAIT) return s;
+        gmb_p_set_err(p, "Expected an expression atom", line);
+        return s;
     }
     s->channel = gmb_p_parse_expr(p);
     return s;

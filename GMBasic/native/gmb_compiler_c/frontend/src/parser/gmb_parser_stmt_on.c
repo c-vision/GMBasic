@@ -1,6 +1,7 @@
 /* native/gmb_runtime_c/src/parser/gmb_parser_stmt_on.c — speculare a Parser.Stmt.On.cs:
  * ON ERROR GOTO/RESUME, ON KEY <expr> GOTO/GOSUB, ON MOUSE, ON WINDOW. */
 #include "gmb_parser_internal.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
@@ -17,10 +18,39 @@ static int on_event_valid(const gmb_token_t* t)
     return 0;
 }
 
-static char* read_label(gmb_parser_t* p)
+/* Nome del token per il messaggio "but found X." (parità parser C#: nome del TokenKind). */
+static const char* label_tok_name(const gmb_token_t* t, char* buf, size_t cap)
+{
+    switch (t->kind) {
+        case GMB_TOK_Newline: return "Newline";
+        case GMB_TOK_Eof:     return "Eof";
+        case GMB_TOK_Colon:   return "Colon";
+        default: break;
+    }
+    size_t n = t->lexeme ? (size_t)t->length : 0;
+    if (n >= cap) n = cap - 1;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char ch = (unsigned char)t->lexeme[i];
+        buf[i] = (i == 0) ? (char)toupper(ch) : (char)ch;
+    }
+    buf[n] = 0;
+    return buf;
+}
+
+/* SOLO numero di riga o identificatore (parità parser C#); un token parola riservata
+ * (es. `GOTO done`) è un errore esplicito, non un'etichetta inventata. */
+static char* read_label(gmb_parser_t* p, int line)
 {
     const gmb_token_t* lbl = gmb_p_cur(p);
     if (!lbl) return NULL;
+    if (lbl->kind != GMB_TOK_Identifier && lbl->kind != GMB_TOK_Number) {
+        char m[200], nm[80];
+        snprintf(m, sizeof m, "Expected Number or Identifier but found %s.",
+                 label_tok_name(lbl, nm, sizeof nm));
+        gmb_p_set_err(p, m, line);
+        gmb_p_adv(p);
+        return NULL;
+    }
     char* s = (char*)malloc((size_t)lbl->length + 1);
     memcpy(s, lbl->lexeme, (size_t)lbl->length);
     s[lbl->length] = 0;
@@ -45,12 +75,12 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
             gmb_p_adv(p);   /* evento */
             gmb_p_adv(p);   /* CONTROL */
             sc->on_expr = gmb_p_parse_expr(p);
-            if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); sc->flag = 1; sc->target_label = read_label(p); }
-            else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) { gmb_p_adv(p); sc->flag = 3; sc->target_label = read_label(p); }
+            if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); sc->flag = 1; sc->target_label = read_label(p, line); }
+            else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) { gmb_p_adv(p); sc->flag = 3; sc->target_label = read_label(p, line); }
             else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Stop") || gmb_p_check(p, GMB_TOK_Stop)) { gmb_p_adv(p); sc->flag = 2; }
             else {
                 if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Call") || gmb_p_check(p, GMB_TOK_Call)) gmb_p_adv(p);
-                sc->flag = 0; sc->target_label = read_label(p);
+                sc->flag = 0; sc->target_label = read_label(p, line);
                 if (gmb_p_check(p, GMB_TOK_LeftParen)) { int depth = 0;
                     while (!gmb_p_at_end(p) && !gmb_p_check(p, GMB_TOK_Newline)) { int k = gmb_p_cur(p) ? gmb_p_cur(p)->kind : GMB_TOK_Newline; if (k == GMB_TOK_LeftParen) depth++; else if (k == GMB_TOK_RightParen) depth--; gmb_p_adv(p); if (depth <= 0) break; } }
             }
@@ -65,8 +95,8 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
             !gmb_p_tok_is_keyword(gmb_p_cur(p), "Stop") && !gmb_p_check(p, GMB_TOK_Newline) && !gmb_p_check(p, GMB_TOK_Eof)) {
             s2->net_args = (gmb_expr_t**)calloc(1, sizeof(gmb_expr_t*)); s2->net_args[0] = gmb_p_parse_expr(p); s2->n_netargs = 1;
         }
-        if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Call") || gmb_p_check(p, GMB_TOK_Call)) { gmb_p_adv(p); s2->flag = 0; s2->target_label = read_label(p); }
-        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); s2->flag = 1; s2->target_label = read_label(p); }
+        if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Call") || gmb_p_check(p, GMB_TOK_Call)) { gmb_p_adv(p); s2->flag = 0; s2->target_label = read_label(p, line); }
+        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); s2->flag = 1; s2->target_label = read_label(p, line); }
         else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Stop") || gmb_p_check(p, GMB_TOK_Stop)) { gmb_p_adv(p); s2->flag = 2; }
         return s2;
     }
@@ -80,7 +110,7 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
         if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) {
             gmb_p_adv(p);
             s->on_kind = "ERROR_GOTO";
-            s->target_label = read_label(p);
+            s->target_label = read_label(p, line);
         } else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Resume") || gmb_p_check(p, GMB_TOK_Resume)) {
             gmb_p_adv(p);
             /* ON ERROR RESUME NEXT = IMPOSTA l'handler resume-next (NON salta): on_kind
@@ -91,7 +121,7 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
             /* ON ERROR GOSUB <handler> */
             gmb_p_adv(p);
             s->on_kind = "ERROR_GOSUB";
-            s->target_label = read_label(p);
+            s->target_label = read_label(p, line);
         } else {
             /* ON ERROR <procedureCall> */
             s->on_kind = "ERROR_CALL";
@@ -106,7 +136,7 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
         s->on_expr = gmb_p_parse_expr(p);
         if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) { gmb_p_adv(p); s->on_goto = true; }
         else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); s->on_goto = false; }
-        s->target_label = read_label(p);
+        s->target_label = read_label(p, line);
         return s;
     }
     if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Mouse") || gmb_p_check(p, GMB_TOK_Mouse)) {
@@ -114,9 +144,9 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
         s->kind = GMB_STMT_ON_MOUSE;
         s->on_kind = "MOUSE";
         s->on_expr = gmb_p_parse_expr(p);
-        if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) { gmb_p_adv(p); s->on_goto = true; s->target_label = read_label(p); }
-        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); s->on_goto = false; s->target_label = read_label(p); }
-        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Call") || gmb_p_check(p, GMB_TOK_Call)) { gmb_p_adv(p); s->target_label = read_label(p); s->on_goto = false; }
+        if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) { gmb_p_adv(p); s->on_goto = true; s->target_label = read_label(p, line); }
+        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); s->on_goto = false; s->target_label = read_label(p, line); }
+        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Call") || gmb_p_check(p, GMB_TOK_Call)) { gmb_p_adv(p); s->target_label = read_label(p, line); s->on_goto = false; }
         else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Stop") || gmb_p_check(p, GMB_TOK_Stop)) gmb_p_adv(p);
         return s;
     }
@@ -129,9 +159,9 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
               for (int i = 0; i < n; i++) b[i] = (char)toupper((unsigned char)evt->lexeme[i]); b[n] = 0;
               s->mutex_action = (char*)strdup(b); gmb_p_adv(p); } }
         if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Of") || gmb_p_check(p, GMB_TOK_Of)) { gmb_p_adv(p); s->of_expr = gmb_p_parse_expr(p); }
-        if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) { gmb_p_adv(p); s->on_goto = true; s->target_label = read_label(p); }
-        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); s->on_goto = false; s->target_label = read_label(p); }
-        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Call") || gmb_p_check(p, GMB_TOK_Call)) { gmb_p_adv(p); s->target_label = read_label(p); s->on_goto = false; }
+        if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Goto") || gmb_p_check(p, GMB_TOK_Goto)) { gmb_p_adv(p); s->on_goto = true; s->target_label = read_label(p, line); }
+        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Gosub") || gmb_p_check(p, GMB_TOK_Gosub)) { gmb_p_adv(p); s->on_goto = false; s->target_label = read_label(p, line); }
+        else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Call") || gmb_p_check(p, GMB_TOK_Call)) { gmb_p_adv(p); s->target_label = read_label(p, line); s->on_goto = false; }
         else if (gmb_p_tok_is_keyword(gmb_p_cur(p), "Stop") || gmb_p_check(p, GMB_TOK_Stop)) gmb_p_adv(p);
         return s;
     }
@@ -145,7 +175,7 @@ gmb_stmt_t* gmb_p_parse_on(gmb_parser_t* p, int line, bool* multiline)
         if (ok) {
             gmb_p_adv(p);
             s->on_kind = plural ? "SPRITE_COLLISIONS" : "SPRITE_COLLISION";
-            s->target_label = read_label(p);
+            s->target_label = read_label(p, line);
             return s;
         }
     }

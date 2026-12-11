@@ -1607,6 +1607,31 @@ static int label_in_body(gmb_stmt_t** list, int n, const char* name) {
     return 0;
 }
 
+/* Il body contiene la label (identifier) — inclusi i corpi TRY/CATCH/FINALLY,
+ * esclusi i corpi di funzioni nidificate (una label di un'altra funzione non è
+ * raggiungibile). Usata da GOTO per fallire esplicitamente su una label inesistente
+ * invece di emettere `goto lbl_x` verso una label mai dichiarata (C invalido). */
+static int fn_body_has_label(gmb_stmt_t** list, int n, const char* name) {
+    for (int i = 0; i < n; i++) {
+        gmb_stmt_t* s = list[i];
+        if (!s) continue;
+        if (s->kind == GMB_STMT_FUNCTION) continue;
+        if (s->kind == GMB_STMT_LABEL && s->target_label && strcasecmp(s->target_label, name) == 0) return 1;
+        if (fn_body_has_label(s->then_body, s->n_then, name)) return 1;
+        if (fn_body_has_label(s->else_body, s->n_else, name)) return 1;
+        if (fn_body_has_label(s->for_body, s->n_for, name)) return 1;
+        if (fn_body_has_label(s->while_body, s->n_while, name)) return 1;
+        if (fn_body_has_label(s->do_body, s->n_do, name)) return 1;
+        if (fn_body_has_label(s->try_body, s->n_try, name)) return 1;
+        if (fn_body_has_label(s->finally_body, s->n_finally, name)) return 1;
+        for (int k = 0; k < s->n_catch; k++)
+            if (s->catch_body[k] && fn_body_has_label(s->catch_body[k]->catch_body, s->catch_body[k]->n_catch, name)) return 1;
+        for (int k = 0; k < s->n_select_cases; k++)
+            if (s->select_cases[k] && fn_body_has_label(s->select_cases[k]->case_body, s->select_cases[k]->n_case_body, name)) return 1;
+    }
+    return 0;
+}
+
 /* Il body (esclusi i corpi di funzioni nidificate) contiene una riga numerata tv? */
 static void body_collect_gosub_nums(gmb_stmt_t** list, int n, int* out, int* no) {
     for (int i = 0; i < n && *no < 64; i++) {
@@ -1633,6 +1658,7 @@ static int fn_body_has_line(gmb_stmt_t** list, int n, int tv) {
         if (!s) continue;
         if (s->kind == GMB_STMT_FUNCTION) continue;
         if (s->bas_line == tv) return 1;
+        if (s->for_next_bas == tv) return 1;   /* riga del NEXT: lbl_<tv> emessa a fine loop */
         if (fn_body_has_line(s->then_body, s->n_then, tv)) return 1;
         if (fn_body_has_line(s->else_body, s->n_else, tv)) return 1;
         if (fn_body_has_line(s->for_body, s->n_for, tv)) return 1;
@@ -24468,6 +24494,27 @@ ind(c);
 }
 
 static void st_goto(ctx_t* c, gmb_stmt_t* s) {
+    /* Una label inesistente NON deve diventare C invalido (`goto lbl_x` verso una label
+     * mai dichiarata): identifier → errore (parità IL "etichetta 'x' non trovata."),
+     * numerica → riga numerata assente. GOSUB aveva già lo scope check, GOTO no. */
+    if (!s->target_label || !s->target_label[0]) { c99_fail(c, s->line, "GOTO senza label"); return; }
+    {
+        int allnum = 1;
+        for (const char* q = s->target_label; *q; q++) if (*q < '0' || *q > '9') { allnum = 0; break; }
+        int tv = allnum ? atoi(s->target_label) : 0;
+        int found = allnum
+            ? (c->cur_fn
+                ? fn_body_has_line(c->cur_fn->stmt->func_body, c->cur_fn->stmt->n_funcbody, tv)
+                : fn_body_has_line(c->top_stmts, c->n_top_stmts, tv))
+            : (c->cur_fn
+                ? fn_body_has_label(c->cur_fn->stmt->func_body, c->cur_fn->stmt->n_funcbody, s->target_label)
+                : fn_body_has_label(c->top_stmts, c->n_top_stmts, s->target_label));
+        if (!found) {
+            if (allnum) c99_fail(c, s->line, "GOTO verso riga numerata inesistente %d", tv);
+            else c99_fail(c, s->line, "etichetta '%s' non trovata", s->target_label);
+            return;
+        }
+    }
 if (c->cur_fn && c->n_try_fin > 0 && s->target_label) {
             /* FASE 2.6(k): GOTO che ESCE dal TRY più interno attraversa il FINALLY
              * (parity oracolo). Se la label è dentro il TRY più interno, salto diretto. */
