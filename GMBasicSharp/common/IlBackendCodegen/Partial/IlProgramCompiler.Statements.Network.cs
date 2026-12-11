@@ -86,12 +86,23 @@ public sealed partial class IlProgramCompiler
             FileOpenMode.Random => "r+",
             _ => throw new NotSupportedException($"Backend IL: OPEN FOR {stmt.Mode} non ancora supportato.")
         };
+        var modeName = stmt.Mode switch
+        {
+            FileOpenMode.Input => "INPUT",
+            FileOpenMode.Output => "OUTPUT",
+            FileOpenMode.Append => "APPEND",
+            FileOpenMode.Binary => "BINARY",
+            FileOpenMode.Random => "RANDOM",
+            _ => "INPUT"
+        };
         EmitExpression(stmt.FileName);
         _il.Emit(OpCodes.Ldstr, modeStr);
         EmitInt64Argument(stmt.FileNumber);
         // Content type (1 = JSON, parità PCode OPEN): serve al PRINT #h per serializzare JSON.
         _il.Emit(OpCodes.Ldc_I8, stmt.FileContentType is JsonType ? 1L : 0L);
-        _il.Emit(OpCodes.Call, FileOpenJsonMethod);
+        _il.Emit(OpCodes.Ldstr, modeName);
+        // Apertura fallita → BasicException 53/76 con il testo della VM/C (non un -1 muto).
+        _il.Emit(OpCodes.Call, FileOpenCheckedMethod);
         _il.Emit(OpCodes.Pop); // scarta long di ritorno
         // OPEN … FOR RANDOM [LEN = n]: abilita il record I/O (PUT/GET su UDT, layout canonico SIZEOF).
         if (stmt.Mode == FileOpenMode.Random)

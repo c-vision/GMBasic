@@ -2830,6 +2830,20 @@ public static partial class IlRuntime
         return h;
     }
 
+    /// <summary>OPEN come STATEMENT: apertura fallita → BasicException 53 (file non trovato)
+    /// o 76 (path non valido) con lo STESSO testo della VM/C (gmb_vm_core.c OP_FILE_CMD).
+    /// Prima l'emitter scartava il -1 di FileOpenNumber (FOpen non lancia): il programma
+    /// continuava e usciva 0, divergenza trovata dal gate check_chunk_printfile.sh sul
+    /// caso "OPEN file inesistente" della gamba IL.</summary>
+    public static long FileOpenNumberChecked(string path, string mode, long fileNum, long contentType, string modeName)
+    {
+        var h = FileOpenNumber(path, mode, fileNum, contentType);
+        if (h > 0) return h;
+        var code = CommonLib.FileReadWriteUtils.FileError == 2 ? ErrorCode.FileNotFound : ErrorCode.PathNotFound;
+        throw new BasicException(code, SourcePosition.Unknown,
+            $"OPEN \"{path}\" FOR {modeName}: impossibile aprire il file");
+    }
+
     /// <summary>PRINT #h, v: se l'handle è JSON (content type 1) serializza v come JSON
     /// (parità PCode PRINT_FILE con FileContentTypes == 1), altrimenti Convert.ToString.</summary>
     public static long FileWriteNumberOrJson(long fileNum, object? v)

@@ -9,7 +9,9 @@
 #
 # Controlla anche gli errori ESPLICITI della VM (OPEN su un file inesistente, GET #/CLOSE #
 # su un file number mai aperto): exit != 0, messaggio giusto, niente file creato, nessuna
-# riga eseguita dopo l'errore.
+# riga eseguita dopo l'errore. Gli stessi tre casi passano ANCHE dalla gamba IL (runner
+# tools/runners/test_ilrun): la pipeline C usa solo gmb_vm_host, quindi senza questo una
+# divergenza di CLOSE #/GET # su IL non comparirebbe qui.
 #
 # Uso: tools/sh/check_chunk_printfile.sh [<file.bas> ...]   (default: i quattro casi di io/)
 # Exit: 0 = tutti i byte attesi, 1 = divergenza o binari mancanti.
@@ -174,8 +176,39 @@ check_vm_error()
     SHOWN="${SHOWN//$WORK/<tmp>}"
     echo "PASS $NAME :: $SHOWN"
   fi
+
+  # Stessa verifica sulla gamba IL (backend gestito, non la pipeline C): un CLOSE #/GET #
+  # silenzioso o con un altro codice qui diventa rosso, non resta nascosto dietro la VM/C.
+  if [ "$IL_MISSING" = 1 ]; then
+    :  # SKIP dichiarato una volta sola, prima dei casi (vedi sotto)
+  else
+    CASES=$((CASES + 1))
+    if ( cd "$MONO" && dotnet "$ILRUN" --engine=il "$SRC" ) >"$WORK/il.log" 2>&1; then
+      echo "FAIL $NAME (gamba IL): il runner IL esce 0"
+      BAD=$((BAD + 1))
+    elif ! grep -qF "$WANT" "$WORK/il.log"; then
+      echo "FAIL $NAME (gamba IL): errore senza il motivo giusto: $(tail -1 "$WORK/il.log")"
+      BAD=$((BAD + 1))
+    elif [ -n "$NOFILE" ] && [ -f "$NOFILE" ]; then
+      echo "FAIL $NAME (gamba IL): file creato lo stesso"
+      BAD=$((BAD + 1))
+    elif grep -q "dopo-errore" "$WORK/il.log"; then
+      echo "FAIL $NAME (gamba IL): il programma continua dopo l'errore"
+      BAD=$((BAD + 1))
+    else
+      local SHOWN_IL
+      SHOWN_IL="$(grep -m1 -F "$WANT" "$WORK/il.log")"
+      if [ -n "${MISSING:-}" ]; then SHOWN_IL="${SHOWN_IL//$MISSING/<file inesistente>}"; fi
+      SHOWN_IL="${SHOWN_IL//$WORK/<tmp>}"
+      echo "PASS $NAME (gamba IL) :: $SHOWN_IL"
+    fi
+  fi
   rm -rf "$WORK"
 }
+
+if [ "$IL_MISSING" = 1 ]; then
+  echo "SKIP casi di errore gamba IL (runner assente: $ILRUN — dotnet build tools/runners/test_ilrun)"
+fi
 
 MISSING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
 MISSING="$MISSING_DIR/assente.txt"   # la cartella è nuova: il file NON esiste
