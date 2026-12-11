@@ -252,9 +252,16 @@ internal sealed partial class PCodeProcessor
                         var contentType = args.Length > 5 && args[5] is double ct ? (byte)ct : (byte)0;
                         task.FileContentTypes[(int)fileNum] = contentType;
                     }
-                    catch (Exception)
+                    catch (Exception ex)
                     {
-                        // File non trovato — ignora (come fa l'AST Executor)
+                        // OPEN fallito: errore ESPLICITO 53 (file non trovato) o 76 (path non
+                        // valido) con lo stesso testo della VM/C (gmb_vm_core.c OP_FILE_CMD),
+                        // non un silenzio. Catturabile da TRY/ON ERROR. Prima l'eccezione era
+                        // ingoiata e il programma continuava (divergenza trovata dal gate
+                        // check_chunk_printfile.sh, caso "OPEN file inesistente").
+                        var code = ex is FileNotFoundException or DirectoryNotFoundException ? 53.0 : 76.0;
+                        RaiseBasicError(task, code,
+                            $"OPEN \"{fileName}\" FOR {modeStr}: impossibile aprire il file");
                     }
                 }
                 break;

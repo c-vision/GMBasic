@@ -9,9 +9,9 @@
 #
 # Controlla anche gli errori ESPLICITI della VM (OPEN su un file inesistente, GET #/CLOSE #
 # su un file number mai aperto): exit != 0, messaggio giusto, niente file creato, nessuna
-# riga eseguita dopo l'errore. Gli stessi tre casi passano ANCHE dalla gamba IL (runner
-# tools/runners/test_ilrun): la pipeline C usa solo gmb_vm_host, quindi senza questo una
-# divergenza di CLOSE #/GET # su IL non comparirebbe qui.
+# riga eseguita dopo l'errore. Gli stessi tre casi passano ANCHE dalle gambe gestite IL e
+# PCode (runner tools/runners/test_ilrun): la pipeline C usa solo gmb_vm_host, quindi senza
+# questo una divergenza di OPEN/CLOSE #/GET # su IL o PCode non comparirebbe qui.
 #
 # Uso: tools/sh/check_chunk_printfile.sh [<file.bas> ...]   (default: i quattro casi di io/)
 # Exit: 0 = tutti i byte attesi, 1 = divergenza o binari mancanti.
@@ -25,12 +25,13 @@ VMHOST="$MONO/bin/gmb_vm_host"
 [ -x "$CHUNK" ] || { echo "FAIL chunk gate: gmbchunk non trovato (cmake --build GMBasic/native/gmb_compiler_c/build --target gmbchunk)" >&2; exit 1; }
 [ -x "$VMHOST" ] || { echo "FAIL chunk gate: gmb_vm_host non trovato (cmake --build GMBasic/native/gmb_vm_c/build --target gmb_vm_host)" >&2; exit 1; }
 
-# Gamba IL dei casi di errore: stesso sorgente .bas, runner test_ilrun (--engine=il).
-# Se il runner non è compilato si dichiara SKIP col comando di build, mai un verde finto.
+# Gambe GESTITE dei casi di errore (IL e PCode): stesso sorgente .bas, runner test_ilrun
+# (--engine=il / --engine=pcode). Se il runner non è compilato si dichiara SKIP col comando
+# di build, mai un verde finto.
 ILRUN="$MONO/tools/runners/test_ilrun/bin/Debug/net10.0/test_ilrun.dll"
 [ -f "$ILRUN" ] || ILRUN="$MONO/tools/runners/test_ilrun/bin/Release/net10.0/test_ilrun.dll"
-IL_MISSING=0
-command -v dotnet >/dev/null 2>&1 && [ -f "$ILRUN" ] || IL_MISSING=1
+LEGS_MISSING=0
+command -v dotnet >/dev/null 2>&1 && [ -f "$ILRUN" ] || LEGS_MISSING=1
 
 if [ "$#" -gt 0 ]; then
   FILES=("$@")
@@ -184,37 +185,41 @@ check_vm_error()
     echo "PASS $NAME :: $SHOWN"
   fi
 
-  # Stessa verifica sulla gamba IL (backend gestito, non la pipeline C): un CLOSE #/GET #
-  # silenzioso o con un altro codice qui diventa rosso, non resta nascosto dietro la VM/C.
-  if [ "$IL_MISSING" = 1 ]; then
+  # Stesse verifiche sulle gambe GESTITE (IL e PCode, non la pipeline C): un OPEN/CLOSE #/
+  # GET # silenzioso o con un altro codice qui diventa rosso, non resta nascosto dietro la VM/C.
+  if [ "$LEGS_MISSING" = 1 ]; then
     :  # SKIP dichiarato una volta sola, prima dei casi (vedi sotto)
   else
-    CASES=$((CASES + 1))
-    if ( cd "$MONO" && dotnet "$ILRUN" --engine=il "$SRC" ) >"$WORK/il.log" 2>&1; then
-      echo "FAIL $NAME (gamba IL): il runner IL esce 0"
-      BAD=$((BAD + 1))
-    elif ! grep -qF "$WANT" "$WORK/il.log"; then
-      echo "FAIL $NAME (gamba IL): errore senza il motivo giusto: $(tail -1 "$WORK/il.log")"
-      BAD=$((BAD + 1))
-    elif [ -n "$NOFILE" ] && [ -f "$NOFILE" ]; then
-      echo "FAIL $NAME (gamba IL): file creato lo stesso"
-      BAD=$((BAD + 1))
-    elif grep -q "dopo-errore" "$WORK/il.log"; then
-      echo "FAIL $NAME (gamba IL): il programma continua dopo l'errore"
-      BAD=$((BAD + 1))
-    else
-      local SHOWN_IL
-      SHOWN_IL="$(grep -m1 -F "$WANT" "$WORK/il.log")"
-      if [ -n "${MISSING:-}" ]; then SHOWN_IL="${SHOWN_IL//$MISSING/<file inesistente>}"; fi
-      SHOWN_IL="${SHOWN_IL//$WORK/<tmp>}"
-      echo "PASS $NAME (gamba IL) :: $SHOWN_IL"
-    fi
+    local LEG ENGINE SHOWN_LEG
+    for LEG in IL PCode; do
+      ENGINE=il
+      [ "$LEG" = "PCode" ] && ENGINE=pcode
+      CASES=$((CASES + 1))
+      if ( cd "$MONO" && dotnet "$ILRUN" --engine=$ENGINE "$SRC" ) >"$WORK/$ENGINE.log" 2>&1; then
+        echo "FAIL $NAME (gamba $LEG): il runner esce 0"
+        BAD=$((BAD + 1))
+      elif ! grep -qF "$WANT" "$WORK/$ENGINE.log"; then
+        echo "FAIL $NAME (gamba $LEG): errore senza il motivo giusto: $(tail -1 "$WORK/$ENGINE.log")"
+        BAD=$((BAD + 1))
+      elif [ -n "$NOFILE" ] && [ -f "$NOFILE" ]; then
+        echo "FAIL $NAME (gamba $LEG): file creato lo stesso"
+        BAD=$((BAD + 1))
+      elif grep -q "dopo-errore" "$WORK/$ENGINE.log"; then
+        echo "FAIL $NAME (gamba $LEG): il programma continua dopo l'errore"
+        BAD=$((BAD + 1))
+      else
+        SHOWN_LEG="$(grep -m1 -F "$WANT" "$WORK/$ENGINE.log")"
+        if [ -n "${MISSING:-}" ]; then SHOWN_LEG="${SHOWN_LEG//$MISSING/<file inesistente>}"; fi
+        SHOWN_LEG="${SHOWN_LEG//$WORK/<tmp>}"
+        echo "PASS $NAME (gamba $LEG) :: $SHOWN_LEG"
+      fi
+    done
   fi
   rm -rf "$WORK"
 }
 
-if [ "$IL_MISSING" = 1 ]; then
-  echo "SKIP casi di errore gamba IL (runner assente: $ILRUN — dotnet build tools/runners/test_ilrun)"
+if [ "$LEGS_MISSING" = 1 ]; then
+  echo "SKIP casi di errore gambe IL/PCode (runner assente: $ILRUN — dotnet build tools/runners/test_ilrun)"
 fi
 
 MISSING_DIR="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
