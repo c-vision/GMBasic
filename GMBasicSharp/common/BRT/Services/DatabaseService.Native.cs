@@ -211,18 +211,6 @@ public sealed partial class DatabaseService
         }
         drv.Append(fields);
     }
-    public void IsamUpdate(long handle, long recno, object[] values)
-    {
-        var drv = DriverFor(handle); if (drv is null) return;
-        drv.GoTo(recno);
-        var fields = new Dictionary<int, object?>();
-        for (var i = 0; i < values.Length; i++)
-        {
-            var sid = i < drv.Fields.Length ? drv.Fields[i].SymbolId : i;
-            fields[sid] = values[i];
-        }
-        drv.PutCurrentRecord(fields);
-    }
     public void IsamPut(long handle, object[] values)
     {
         // ISAM PUT alias [, udtVar] — modifica il record CORRENTE (dopo SEEK/GO), non per
@@ -371,14 +359,6 @@ public sealed partial class DatabaseService
         var drv = DriverFor(handle); if (drv is null) return;
         drv.Recall();
     }
-    public void IsamSetFilterExpr(long handle, Basic.Expr? filterExpr,
-        System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator)
-    {
-        var engine = IsamEngineFor(handle); if (engine is null) return;
-        // Il motore C lavora sul TESTO della condizione: stessa unparsatura degli emitter C.
-        engine.SetFilterText(filterExpr is null ? null : Basic.ExprPlain.FilterText(filterExpr));
-    }
-
     /// <summary>SET FILTER con testo già pronto (IL: ExprPlain.FilterText; PCode: costante).
     /// Il motore C lo ri-parsa per record, con pushdown sugli indici.</summary>
     public void IsamSetFilterText(long handle, string? filterText)
@@ -522,15 +502,6 @@ public sealed partial class DatabaseService
         var idx = 0;
         while (drv.GetFieldValue(idx) is { } v) { result.Add(v); idx++; }
         return [.. result];
-    }
-    /// <summary>Lettura CASUALE per numero di record: posiziona il cursore sul record e
-    /// restituisce i campi (semantica GOTO n + READ). Prima era uno stub che lanciava
-    /// era uno stub; nessun backend la implementava.</summary>
-    public object?[] DbfRead(long handle, long recno)
-    {
-        var drv = DriverFor(handle); if (drv is null) return Array.Empty<object?>();
-        try { if (recno <= 0) drv.GoTop(); else drv.GoTo(recno); } catch { return Array.Empty<object?>(); }
-        return DbfGetRecord(handle);
     }
     public System.Collections.Generic.Dictionary<string, object?> DbfGetRecordNamed(long handle)
     {
@@ -853,8 +824,6 @@ public sealed partial class DatabaseService
         var drv = DriverFor(handle); if (drv is null) return;
         drv.Append(new Dictionary<int, object?>());
     }
-    public long DbfActiveOrder(long handle) =>
-        DbfDriverFor(handle)?.Engine?.ActiveIndexOrder ?? 0;
     // `DBF SELECT n` (numero di area diretto, semantica Clipper): prima un no-op — le
     // funzioni RDD generiche RLOCK()/FLOCK() (RddRLock/RddFLock in IlRuntime.cs) leggono
     // session.CurrentArea, mai aggiornato da qui, quindi restavano ancorate all'ultima area
@@ -1371,40 +1340,6 @@ public sealed partial class DatabaseService
     }
     public Basic.Databases.Speed.Database? SpeedGetDatabaseFor(long handle) =>
         (DriverFor(handle) as SpeedDriver)?.Db;
-    public string? SpeedGetTableNameFor(long handle)
-    {
-        if (DriverFor(handle) is not SpeedDriver drv || drv.Db is null) return null;
-        return drv.Db.Manifest.TryGetTable(drv.TableId, out var meta) ? meta?.Name : null;
-    }
-    public bool SpeedCreateViewTable(long dbHandle, string viewName, string schemaJson)
-    {
-        try
-        {
-            var db = SpeedGetDatabaseFor(dbHandle);
-            if (db is null) return false;
-            var schemaDoc = System.Text.Json.JsonDocument.Parse(schemaJson);
-            var root = schemaDoc.RootElement;
-            var fields = new List<Basic.Databases.Speed.Config.SpeedFieldSchema>();
-            if (root.TryGetProperty("Fields", out var fieldsEl))
-                foreach (var f in fieldsEl.EnumerateArray())
-                {
-                    var fname = f.GetProperty("Name").GetString() ?? "F";
-                    var ftype = f.GetProperty("Type").GetString() ?? "STRING";
-                    var flen = f.TryGetProperty("Length", out var lenEl) ? lenEl.GetInt32() : 0;
-                    fields.Add(new Basic.Databases.Speed.Config.SpeedFieldSchema(fname, ParseIsamDataType(ftype), flen));
-                }
-            var pkName = root.TryGetProperty("PrimaryKey", out var pkEl) ? pkEl.GetString() : null;
-            if (string.IsNullOrEmpty(pkName)) pkName = fields.Count > 0 ? fields[0].Name : "ID";
-            var pkField = fields.FirstOrDefault(f => f.Name.Equals(pkName, StringComparison.OrdinalIgnoreCase));
-            var pkLen = pkField != null && pkField.Length > 0 ? pkField.Length : 32;
-            var pk = new Basic.Databases.Speed.Config.SpeedIndexDefinition(
-                "PK", pkName, pkField?.DataType ?? new Basic.StringType(), pkLen, true, false);
-            db.CreateTable(new Basic.Databases.Speed.Config.SpeedSchema(viewName, fields, pk, []));
-            return true;
-        }
-        catch { return false; }
-    }
-
     // ================================================================
     // Ledger — motore C (`gmb_db_ledger_*`, libgmb_db) via NativeLedger
     // ================================================================

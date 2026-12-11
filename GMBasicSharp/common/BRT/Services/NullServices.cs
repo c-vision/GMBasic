@@ -81,7 +81,6 @@ public class NullDatabaseService : IDatabaseService
     public long IsamOpenSchema(string path, string alias, string schemaJson) => -1;
     public void IsamClose(long handle) { }
     public void IsamInsert(long handle, object[] values) { }
-    public void IsamUpdate(long handle, long recno, object[] values) { }
     public void IsamPut(long handle, object[] values) { }
     public void IsamDelete(long handle, long recno) { }
     public object?[] IsamRead(long handle, long recno) => [];
@@ -105,7 +104,6 @@ public class NullDatabaseService : IDatabaseService
     public bool IsamEof(long handle) => true;
     public bool IsamBof(long handle) => true;
     public void IsamRecall(long handle) { }
-    public void IsamSetFilterExpr(long handle, Basic.Expr? filterExpr, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator) { }
     public void IsamCreateIndex(long handle, string indexName, string keyExpression, long keyLength) { }
     public void IsamDropIndex(long handle, string indexName) { }
     public void IsamRepair(long handle) { }
@@ -124,7 +122,6 @@ public class NullDatabaseService : IDatabaseService
     public void DbfAppendByName(long handle, System.Collections.Generic.Dictionary<string, object> fields) { }
     public object? DbfFieldByName(long handle, string fieldName) => null;
     public int DbfFieldIndex(long handle, string fieldName) => -1;
-    public object?[] DbfRead(long handle, long recno) => [];
     public void DbfUpdate(long handle, long recno, object[] values) { }
     public void DbfDelete(long handle, long recno) { }
     public long DbfGetRecordCount(long handle) => 0;
@@ -159,7 +156,6 @@ public class NullDatabaseService : IDatabaseService
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition) => false;
     public bool DbfBof(long handle) => true;
     public long DbfRecno(long handle) => 0;
-    public long DbfActiveOrder(long handle) => -1;
     public bool DbfFound(long handle) => false;
     public bool DbfIsDeleted(long handle) => false;
     public void DbfCloseAll() { }
@@ -218,8 +214,6 @@ public class NullDatabaseService : IDatabaseService
     public void SpeedCreateIndex(long handle, string indexName, string keyExpression) { }
     public void SpeedDropIndex(long handle, string indexName) { }
     public Basic.Databases.Speed.Database? SpeedGetDatabaseFor(long handle) => null;
-    public string? SpeedGetTableNameFor(long handle) => null;
-    public bool SpeedCreateViewTable(long dbHandle, string viewName, string schemaJson) => false;
     public long SqlOpen(string path) => -1;
     public void SqlClose(long handle) { }
     public void SqlExecute(long handle, string sql) { }
