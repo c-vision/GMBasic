@@ -553,6 +553,9 @@ public sealed partial class IlProgramCompiler
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.CsvFieldToDouble), [typeof(string[]), typeof(int)])!;
     private static readonly MethodInfo FileCloseNumberMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileCloseNumber), [typeof(long)])!;
+    /// <summary>CLOSE #n come STATEMENT (non IO.CLOSE/USING): file number mai aperto → 56.</summary>
+    private static readonly MethodInfo FileCloseNumberOrThrowMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileCloseNumberOrThrow), [typeof(long)])!;
     private static readonly MethodInfo FileSeekMethod =
         typeof(Runtime.IFileService).GetMethod(nameof(Runtime.IFileService.Seek), [typeof(long), typeof(long), typeof(int)])!;
     private static readonly MethodInfo FileDeleteMethod =

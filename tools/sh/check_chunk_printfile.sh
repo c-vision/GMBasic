@@ -165,7 +165,14 @@ check_vm_error()
     echo "FAIL $NAME: il programma continua dopo l'errore"
     BAD=$((BAD + 1))
   else
-    echo "PASS $NAME :: $(grep -m1 -F "$WANT" "$WORK/log")"
+    # Il percorso che compare nel messaggio è una cartella mktemp: due run A/B
+    # (cc vs zcc, hook pre-commit) ne hanno una diversa e la riga PASS divergeva
+    # solo per quello, bloccando il commit. Si stampa un segnaposto stabile.
+    local SHOWN
+    SHOWN="$(grep -m1 -F "$WANT" "$WORK/log")"
+    if [ -n "${MISSING:-}" ]; then SHOWN="${SHOWN//$MISSING/<file inesistente>}"; fi
+    SHOWN="${SHOWN//$WORK/<tmp>}"
+    echo "PASS $NAME :: $SHOWN"
   fi
   rm -rf "$WORK"
 }

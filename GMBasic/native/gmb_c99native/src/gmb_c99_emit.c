@@ -26847,6 +26847,10 @@ static void st_open(ctx_t* c, gmb_stmt_t* s) {
 
 static void st_close(ctx_t* c, gmb_stmt_t* s) {
 if (s->file_num) {
+            /* File number mai aperto: errore 56 (parità VM/C/PCode/IL), non un no-op. */
+            ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+            emit_handle(c, s->file_num, s->line);
+            sb_printf(&c->out, ", \"CLOSE #\", %d);\n", s->line);
             ind(c); sb_put(&c->out, "gmb_file_close(");
             emit_handle(c, s->file_num, s->line);
             sb_put(&c->out, ");\n");
@@ -27050,6 +27054,10 @@ static void st_get(ctx_t* c, gmb_stmt_t* s) {
     {
         var_t* gbv = lookup_var(c, s->target);
         if (gbv && gbv->is_array && gbv->elem_byte) {
+            /* File number mai aperto: errore 56 (parità VM/C/PCode/IL). */
+            ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+            emit_handle(c, s->file_num, s->line);
+            sb_printf(&c->out, ", \"GET #\", %d);\n", s->line);
             ind(c); sb_put(&c->out, "gmb_file_get_bytes_d(");
             emit_handle(c, s->file_num, s->line);
             sb_put(&c->out, ", (gmb_int_t)(");
@@ -27065,6 +27073,10 @@ static void st_get(ctx_t* c, gmb_stmt_t* s) {
     char desc[512]; int nf = udt_record_desc(c, gci, desc, sizeof(desc), s->line, 0);
     if (!nf) return;
     char base[200]; udt_record_base(gv, base, sizeof(base));
+    /* File number mai aperto: errore 56 (parità VM/C/PCode/IL), non il generico 5. */
+    ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+    emit_handle(c, s->file_num, s->line);
+    sb_printf(&c->out, ", \"GET #\", %d);\n", s->line);
     ind(c); sb_put(&c->out, "if (gmb_file_is_random("); emit_handle(c, s->file_num, s->line); sb_put(&c->out, ")) {\n");
     c->indent++;
     ind(c); sb_printf(&c->out, "gmb_val_t __rv[%d];\n", nf);

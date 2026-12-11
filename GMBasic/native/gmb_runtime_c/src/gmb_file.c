@@ -458,6 +458,19 @@ gmb_int_t gmb_file_close(gmb_int_t handle) {
     return 0;
 }
 
+/* Un file number che non è in gmb_file_handles[] non è un file vuoto: è un errore
+ * ESPLICITO 56 (Bad file number or handle). Prima CLOSE #/GET # su un handle mai aperto
+ * erano no-op silenziosi (CLOSE # e GET # davano -1 senza dire niente), quindi un OPEN
+ * fallito era indistinguibile da un file vuoto. Stesso testo della VM/C (fo_bad_handle),
+ * di PCode e di IL; catturabile da TRY/ON ERROR. Ritorna 1 se l'handle è valido. */
+gmb_int_t gmb_file_check_handle(gmb_int_t handle, const char* op, long line) {
+    if (handle >= 0 && handle < GMB_MAX_FILES && gmb_file_handles[handle]) return 1;
+    char msg[160];
+    snprintf(msg, sizeof msg, "%s: file number %d non aperto", op, (int)handle);
+    gmb_raise_error(56, msg, line);
+    return 0;
+}
+
 /* --- File binario / accesso casuale (SEEK / PUT # / GET #) ---
  * Formati allineati alla serializzazione .NET (BinaryWriter/BinaryReader):
  *   int16/32/64 little-endian, float/double LE, bool 1 byte, stringa 7-bit

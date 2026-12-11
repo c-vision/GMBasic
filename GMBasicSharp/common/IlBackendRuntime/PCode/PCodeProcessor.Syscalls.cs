@@ -590,16 +590,23 @@ internal sealed partial class PCodeProcessor
                 var fileNum = PopOptInt(task);
                 if (fileNum.HasValue)
                 {
+                    var closed = false;
                     if (task.FileHandles.TryGetValue(fileNum.Value, out var handle))
                     {
                         _runtime.File.Close(handle);
                         task.FileHandles.Remove(fileNum.Value);
                         task.FileContentTypes.Remove(fileNum.Value);
+                        closed = true;
                     }
                     // Un handle Memory Mapped File con lo stesso numero (IO.CLOSE(handleMMap)):
                     // UNICA implementazione condivisa (stesso registry delle funzioni).
+                    var wasMap = Basic.IlBackend.IlRuntime.IsMemoryMap(fileNum.Value);
                     try { Basic.IlBackend.IlRuntime.MemoryMapClose(fileNum.Value); }
                     catch { /* non è una mappa */ }
+                    // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle),
+                    // non un no-op silenzioso. Catturabile da TRY/ON ERROR.
+                    if (!closed && !wasMap)
+                        RaiseBasicError(task, 56, $"CLOSE #: file number {fileNum.Value} non aperto");
                 }
                 else
                 {
@@ -2212,6 +2219,15 @@ internal sealed partial class PCodeProcessor
                     var getRec = task.Sp > 0 ? task.PopRef() : null;
                     var getFile = task.Sp > 0 ? task.PopRef() : null;
                     var getFn = getFile is double gfd ? (int)gfd : getFile is int gfi ? gfi : 0;
+                    if (!task.FileHandles.ContainsKey(getFn))
+                    {
+                        // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle).
+                        // La destinazione riceve NIL con ON ERROR RESUME NEXT, così il programma
+                        // prosegue con un valore definito (come la VM/C).
+                        if (RaiseBasicError(task, 56, $"GET #: file number {getFn} non aperto"))
+                            task.PushRef(curUdt);
+                        return;
+                    }
                     if (getDesc != null && getDesc.StartsWith('@') && getFn > 0
                         && task.FileHandles.TryGetValue(getFn, out var bh) && _runtime.File.GetStream(bh) is { } bStream)
                     {
@@ -2316,6 +2332,13 @@ internal sealed partial class PCodeProcessor
                     var rn = recNum is double rd ? (int)rd : -1;
                     if (fn > 0 && task.FileHandles.TryGetValue(fn, out var h))
                         task.PushRef(_runtime.File.ReadAll(h));
+                    else if (fn > 0)
+                    {
+                        // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle).
+                        if (RaiseBasicError(task, 56, $"GET #: file number {fn} non aperto"))
+                            task.PushRef(null);
+                        return;
+                    }
                     else
                         task.PushRef(null);
                 }

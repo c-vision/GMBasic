@@ -2776,6 +2776,18 @@ public static partial class IlRuntime
         return -1;
     }
 
+    /// <summary>CLOSE #n come STATEMENT: file number mai aperto → errore BASIC 56 con lo
+    /// stesso testo della VM/C (gmb_syscall_fileio.c fo_bad_handle), catturabile da
+    /// TRY/ON ERROR. Prima era un no-op silenzioso (-1 scartato). FileCloseNumber resta
+    /// invariato per IO.CLOSE(handle) e per l'END USING.</summary>
+    public static long FileCloseNumberOrThrow(long fileNum)
+    {
+        if (FileNumberToHandle.ContainsKey(fileNum) || OpenFiles.ContainsKey(fileNum))
+            return FileCloseNumber(fileNum);
+        throw new BasicException(ErrorCode.BadFileNumber, SourcePosition.Unknown,
+            $"CLOSE #: file number {fileNum} non aperto");
+    }
+
     /// <summary>Colonna corrente del PRINT # per file number (zona di stampa di 14
     /// colonne, la stessa regola del PRINT a console). Un LF la azzera.</summary>
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> FileColumn = new();
@@ -7131,7 +7143,11 @@ public static partial class IlRuntime
     // ── File I/O Advanced ─────────────────────────────────────────────
     public static string GetFile(long handle, long recordNumber)
     {
-        var stream = GetFile(handle);
+        // File number mai aperto: errore BASIC 56 (parità VM/C fo_bad_handle), non un
+        // ArgumentException non catturabile da ON ERROR.
+        if (!OpenFiles.TryGetValue(handle, out var stream))
+            throw new BasicException(ErrorCode.BadFileNumber, SourcePosition.Unknown,
+                $"GET #: file number {handle} non aperto");
         if (recordNumber >= 0)
         {
             var recSize = 128L; // default record length
@@ -7164,7 +7180,7 @@ public static partial class IlRuntime
     /// <summary>GET #n, pos, &lt;array di BYTE&gt;: legge dest.Length byte (oltre EOF → 0) nell'array.</summary>
     public static void FileGetBytes(long fileNum, long pos, byte[] dest)
     {
-        var stream = GetFile(ResolveFileNumber(fileNum));
+        var stream = GetFileForGet(fileNum);
         if (pos > 0) stream.Seek(pos - 1, SeekOrigin.Begin);
         var got = 0;
         while (got < dest.Length)
@@ -7181,6 +7197,15 @@ public static partial class IlRuntime
     // gmb_file_put_record/gmb_file_get_record del runtime C). Il record è lungo LEN byte
     // (OPEN … FOR RANDOM LEN = n, default 128).
     private static long ResolveFileNumber(long fileNum) => FileNumberToHandle.TryGetValue(fileNum, out var h) ? h : fileNum;
+
+    /// <summary>Stream di un GET #n: file number mai aperto → errore BASIC 56 con lo stesso
+    /// testo della VM/C (gmb_syscall_fileio.c fo_bad_handle), catturabile da TRY/ON ERROR.</summary>
+    private static FileStream GetFileForGet(long fileNum)
+    {
+        if (OpenFiles.TryGetValue(ResolveFileNumber(fileNum), out var stream)) return stream;
+        throw new BasicException(ErrorCode.BadFileNumber, SourcePosition.Unknown,
+            $"GET #: file number {fileNum} non aperto");
+    }
 
     /// <summary>OPEN … FOR RANDOM [LEN = n]: abilita il record I/O sullo stream del file number.</summary>
     public static void FileMarkRandom(long fileNum, long recordLength)
@@ -7199,7 +7224,7 @@ public static partial class IlRuntime
 
     public static object?[] FileGetRecord(long fileNum, long record, string tokens)
     {
-        var rc = CommonLib.RandomRecordCodec.Get(GetFile(ResolveFileNumber(fileNum)), record, tokens, out var values);
+        var rc = CommonLib.RandomRecordCodec.Get(GetFileForGet(fileNum), record, tokens, out var values);
         if (rc == -2)
             throw new BasicException(ErrorCode.BadRecordLength, SourcePosition.Unknown, CommonLib.RandomRecordCodec.BadRecordLengthMessage);
         return values;
@@ -7221,6 +7246,10 @@ public static partial class IlRuntime
         _memoryMaps.TryAdd(handle, mmf);
         return handle;
     }
+
+    /// <summary>true se l'handle è una Memory Mapped File aperta (IO.MEMORYMAP): CLOSE #n
+    /// deve chiuderla, non sollevare 56. Stesso registry di MemoryMap/MemoryMapClose.</summary>
+    public static bool IsMemoryMap(long handle) => _memoryMaps.ContainsKey(handle);
 
     /// <summary>Chiude la mappa (IO.CLOSE handleMMap): rilascia il MemoryMappedFile.
     /// UNICA implementazione — la PCodeVM la usa dal suo syscall CLOSE (prima aveva

@@ -981,6 +981,10 @@ gmb_val_t gmb_file_read_json(gmb_int_t handle);   /* INPUT # su canale JSON: res
 gmb_string_t gmb_csv_quote(gmb_string_t s);
 gmb_string_t gmb_csv_double(gmb_double_t v);
 gmb_int_t gmb_file_close(gmb_int_t handle);
+/* CLOSE #/GET # su un file number mai aperto: errore BASIC 56 con il testo
+ * "<op>: file number <n> non aperto" (stesso delle altre gambe). Ritorna 1 se
+ * l'handle è valido, altrimenti solleva (catturabile da ON ERROR/TRY) e ritorna 0. */
+gmb_int_t gmb_file_check_handle(gmb_int_t handle, const char* op, long line);
 /* FERROR/READALL*: stato errore + liste (§0bis: la logica vive nel runtime condiviso). */
 int gmb_file_error(void);
 void gmb_file_error_set(int e);

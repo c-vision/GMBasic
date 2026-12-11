@@ -69,7 +69,8 @@ public sealed partial class IlProgramCompiler
                 continue;
             }
             EmitInt64Argument(fileNumber);
-            _il.Emit(OpCodes.Call, FileCloseNumberMethod);
+            // CLOSE #n come statement: file number mai aperto → errore BASIC 56 (parità VM/C).
+            _il.Emit(OpCodes.Call, FileCloseNumberOrThrowMethod);
             _il.Emit(OpCodes.Pop);
         }
     }
