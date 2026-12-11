@@ -27228,7 +27228,10 @@ static void st_lineinput(ctx_t* c, gmb_stmt_t* s) {
             ind(c); sb_put(&c->out, "{ gmb_string_t __li = gmb_console_readline(); ");
             emit_net_lhs(c, v);
             if (v->type == TY_STR) sb_put(&c->out, " = gmb_string_alloc(__li.data ? __li.data : \"\"); gmb_string_free(&__li); }\n");
-            else sb_put(&c->out, " = gmb_string_to_double(__li); gmb_string_free(&__li); }\n");
+            /* VAL a PREFISSO come le altre gambe (VAL di IL/PCode/gmbchunk):
+             * gmb_string_to_double mappava TRUE/FALSE a -1/0, quindi una riga "TRUE"
+             * dava -1 qui e 0 su IL/PCode/VM-C (io/line_input_val_prefix.bas). */
+            else sb_put(&c->out, " = gmb_parse_num(__li.data ? __li.data : \"\", NULL); gmb_string_free(&__li); }\n");
             return;
         }
         if (s->n_read < 1) return;
@@ -27238,6 +27241,20 @@ static void st_lineinput(ctx_t* c, gmb_stmt_t* s) {
         sb_printf(&c->out, ", \"LINE INPUT #\", %d);\n", s->line);
         var_t* v = lookup_var(c, s->read_vars[0]);
         if (!v) v = vars_add(cur_scope(c), s->read_vars[0], TY_STR);
+        if (v->type == TY_NUM) {
+            /* Target numerico: la riga si legge in una stringa temporanea e passa per VAL.
+             * Prima si passava &<double> a gmb_file_read_line: i campi di gmb_string_t
+             * finivano nella variabile (2.19E-314 su una riga "123"). Parita' gmbchunk. */
+            ind(c); sb_put(&c->out, "{ gmb_string_t __li = { 0 }; gmb_file_read_line(");
+            emit_handle(c, s->file_num, s->line);
+            sb_put(&c->out, ", &__li); ");
+            if (v->byref && !v->captured) sb_put(&c->out, "*");
+            emit_ident(c, v->name);
+            /* VAL a PREFISSO (gmb_parse_num), non gmb_string_to_double: quello mappa
+             * TRUE/FALSE a -1/0 e dava -1 dove IL/PCode/VM-C danno 0. */
+            sb_put(&c->out, " = gmb_parse_num(__li.data ? __li.data : \"\", NULL); gmb_string_free(&__li); }\n");
+            return;
+        }
         ind(c); sb_put(&c->out, "gmb_file_read_line(");
         emit_handle(c, s->file_num, s->line);
         sb_put(&c->out, ", ");
