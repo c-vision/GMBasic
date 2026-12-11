@@ -4466,15 +4466,19 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         case GMB_STMT_PUT:
         {
             /* PUT #n [, rec], source → syscall PUT_FILE (21): la VM/C scrive i byte grezzi
-             * (STRINGA → byte, oggetto → testo JSON; il descrittore "@y" degli array BYTE lo
+             * (STRINGA → byte; il descrittore "@y" degli array BYTE e quello del RECORD lo
              * manda solo il frontend C#). Prima lo statement era no-op: un `PUT #` non
              * scriveva niente e il file restava vuoto, senza errore né avviso. */
             if (!s->file_num || !s->send_value) { cc_err(c, "PUT: manca il file number o il valore"); return; }
-            /* Array (BYTE compreso): il C# manda il descrittore "@y" per la scrittura di un byte
-             * per elemento, il compilatore C non ha il tipo dell'elemento → resta il no-op di
-             * prima, mai un file con il testo JSON dell'array al posto dei byte. */
-            if (s->send_value->kind == GMB_EXPR_VAR && s->send_value->var
-                && cc_arr_rank_get(c, s->send_value->var) >= 1) break;
+            /* Array (BYTE compreso) e RECORD UDT: senza descrittore la VM/C scriverebbe il
+             * testo JSON al posto dei byte/del record → resta il no-op di prima, mai un file
+             * con un contenuto sbagliato. */
+            if (s->send_value->kind == GMB_EXPR_VAR && s->send_value->var)
+            {
+                const char* put_tn = cc_var_udt_get(c, s->send_value->var);
+                if (cc_arr_rank_get(c, s->send_value->var) >= 1
+                    || (put_tn && cc_udt_find(c, put_tn) >= 0)) break;
+            }
             cc_expr(c, s->file_num);
             if (c->error) return;
             if (s->file_pos) cc_expr(c, s->file_pos);
