@@ -311,14 +311,15 @@ INPUT #1, S'
 # `DIM n AS INTEGER` + `LINE INPUT #1, n`: la riga intera deve passare per VAL e la
 # variabile restare NUMERICA (PRINT la formatta " 123 "). IL la lasciava coi bit della
 # stringa (481049403944); PCode/VM-C la lasciavano STRINGA ("123", senza gli spazi).
+# $1 = nome del caso, $2 = contenuto della riga (printf %b), $3 = output atteso.
 check_line_input_num()
 {
-  local NAME="LINE INPUT # su DIM AS INTEGER" WORK SRC OUT DATA LEG ENGINE
+  local NAME="$1" RIGA="$2" WANT="$3" WORK SRC OUT DATA LEG ENGINE
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
   SRC="$WORK/case.bas"
   OUT="$WORK/case.chunk"
   DATA="$WORK/num.txt"
-  printf '123\n' > "$DATA"
+  printf '%b\n' "$RIGA" > "$DATA"
   CASES=$((CASES + 1))
   cat > "$SRC" <<EOF
 DIM n AS INTEGER
@@ -333,11 +334,11 @@ EOF
   elif ! "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
     echo "FAIL $NAME (VM/C): $(tail -1 "$WORK/log")"
     BAD=$((BAD + 1))
-  elif ! grep -qF "n=[ 123 ]" "$WORK/log"; then
+  elif ! grep -qF "$WANT" "$WORK/log"; then
     echo "FAIL $NAME (VM/C): $(grep -m1 -F "n=[" "$WORK/log" || tail -1 "$WORK/log")"
     BAD=$((BAD + 1))
   else
-    echo "PASS $NAME (VM/C) :: n=[ 123 ]"
+    echo "PASS $NAME (VM/C) :: $WANT"
   fi
   if [ "$LEGS_MISSING" = 0 ]; then
     for LEG in IL PCode; do
@@ -347,18 +348,21 @@ EOF
       if ! ( cd "$MONO" && dotnet "$ILRUN" --engine=$ENGINE "$SRC" ) >"$WORK/$ENGINE.log" 2>&1; then
         echo "FAIL $NAME (gamba $LEG): il runner esce != 0: $(tail -1 "$WORK/$ENGINE.log")"
         BAD=$((BAD + 1))
-      elif ! grep -qF "n=[ 123 ]" "$WORK/$ENGINE.log"; then
+      elif ! grep -qF "$WANT" "$WORK/$ENGINE.log"; then
         echo "FAIL $NAME (gamba $LEG): $(grep -m1 -F "n=[" "$WORK/$ENGINE.log" || tail -1 "$WORK/$ENGINE.log")"
         BAD=$((BAD + 1))
       else
-        echo "PASS $NAME (gamba $LEG) :: n=[ 123 ]"
+        echo "PASS $NAME (gamba $LEG) :: $WANT"
       fi
     done
   fi
   rm -rf "$WORK"
 }
 
-check_line_input_num
+check_line_input_num "LINE INPUT # su DIM AS INTEGER" '123' 'n=[ 123 ]'
+# VAL a PREFISSO numerico (stesso parser VAL su tutte le gambe): "12abc" → 12.
+# Prima IL usava double.TryParse e dava 0, C99Native/VM/C davano 12.
+check_line_input_num "LINE INPUT # con VAL a prefisso (12abc)" '12abc' 'n=[ 12 ]'
 
 # ── Caso di RIGA LUNGA ──────────────────────────────────────────────────────────────
 # gmb_file_read_line si fermava a 4095 byte e lasciava la coda nel buffer: la riga 1
