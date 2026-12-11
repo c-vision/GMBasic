@@ -25,6 +25,13 @@ VMHOST="$MONO/bin/gmb_vm_host"
 [ -x "$CHUNK" ] || { echo "FAIL chunk gate: gmbchunk non trovato (cmake --build GMBasic/native/gmb_compiler_c/build --target gmbchunk)" >&2; exit 1; }
 [ -x "$VMHOST" ] || { echo "FAIL chunk gate: gmb_vm_host non trovato (cmake --build GMBasic/native/gmb_vm_c/build --target gmb_vm_host)" >&2; exit 1; }
 
+# Gamba IL dei casi di errore: stesso sorgente .bas, runner test_ilrun (--engine=il).
+# Se il runner non è compilato si dichiara SKIP col comando di build, mai un verde finto.
+ILRUN="$MONO/tools/runners/test_ilrun/bin/Debug/net10.0/test_ilrun.dll"
+[ -f "$ILRUN" ] || ILRUN="$MONO/tools/runners/test_ilrun/bin/Release/net10.0/test_ilrun.dll"
+IL_MISSING=0
+command -v dotnet >/dev/null 2>&1 && [ -f "$ILRUN" ] || IL_MISSING=1
+
 if [ "$#" -gt 0 ]; then
   FILES=("$@")
 else
