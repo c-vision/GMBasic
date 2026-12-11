@@ -1,7 +1,6 @@
 // FILE: Basic.ISAM.IsamOfflineToolkit
 
 using System.Collections.Immutable;
-using System.Runtime.InteropServices;
 using System.Text.Json;
 using Basic.Databases;
 using Basic.ISAM;
@@ -46,10 +45,11 @@ public static class IsamOfflineToolkit
     }
 
     /// <summary>
-    /// Reads header, schema, and file size without opening a full engine.
+    /// Reads schema and file size without opening a full engine. Header/magic sono validati
+    /// dal motore C dentro `IsamOfflineToolkit_SchemaJson` (IsamFileHeader_Read).
     /// </summary>
     /// <param name="filePath">Path to the .isdb file.</param>
-    /// <returns>Header + schema snapshot.</returns>
+    /// <returns>Schema + file size snapshot.</returns>
     public static IsamFileSnapshot ReadSnapshot(string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -58,18 +58,10 @@ public static class IsamOfflineToolkit
             throw new FileNotFoundException("ISAM file not found.", filePath);
         }
 
-        using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        var header = ReadHeader(stream);
-        ValidateMagic(header);
-
-        // Schema dal motore C (IsamOfflineToolkit_SchemaJson): un solo parser dell'ISCH.
+        // Schema dal motore C (IsamOfflineToolkit_SchemaJson): un solo parser dell'ISCH e
+        // validazione magic/header nel C. Niente marshalling di Config.FileHeader in C#.
         var schema = ParseSchemaJson(NativeIsam.SchemaJson(filePath));
-
-        return new IsamFileSnapshot(
-            filePath,
-            header,
-            schema,
-            stream.Length);
+        return new IsamFileSnapshot(filePath, schema, new FileInfo(filePath).Length);
     }
 
     /// <summary>
@@ -249,27 +241,6 @@ public static class IsamOfflineToolkit
         index.IsUnsafe,
     };
 
-    private static Config.FileHeader ReadHeader(Stream stream)
-    {
-        stream.Seek(0, SeekOrigin.Begin);
-        var headerSize = Marshal.SizeOf<Config.FileHeader>();
-        var buffer = new byte[headerSize];
-        stream.ReadExactly(buffer, 0, buffer.Length);
-        using var ms = new MemoryStream(buffer);
-        return MarshalHelper.ReadStructure<Config.FileHeader>(ms);
-    }
-
-    private static void ValidateMagic(Config.FileHeader header)
-    {
-        for (var i = 0; i < Config.MagicBytes.Length; i++)
-        {
-            if (header.Magic[i] != Config.MagicBytes[i])
-            {
-                throw new InvalidDataException("Not a valid ISAM file.");
-            }
-        }
-    }
-
     private static Config.IsamSchema ParseSchemaJson(string json)
     {
         using var doc = System.Text.Json.JsonDocument.Parse(json);
@@ -333,10 +304,9 @@ public static class IsamOfflineToolkit
         new(TokenKind.Identifier, lexeme, null, new SourcePosition(0, 1, 1));
 }
 
-/// <summary>Header + schema snapshot for offline tooling.</summary>
+/// <summary>Schema + file size snapshot for offline tooling.</summary>
 public sealed record IsamFileSnapshot(
     string FilePath,
-    Config.FileHeader Header,
     Config.IsamSchema Schema,
     long FileSize);
 

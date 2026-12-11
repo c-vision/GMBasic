@@ -40,7 +40,7 @@ indici, MEMO e transazioni li leggono/scrive il motore C.
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.
 
-## database/isam/ — WAL/repair/checksum, replication e schema gestiti di ISAM (16 file, 2.313 righe)
+## database/isam/ — WAL/repair/checksum, replication, schema e header gestiti di ISAM (17 file, 2.384 righe)
 
 `WriteAheadLog` (720), `WalLogSummary` (86), `IsamRepair` (127) e `IsamPageChecksum` (83)
 erano il recupero WAL, la riparazione offline e il checksum delle pagine B+ scritti in C#.
@@ -74,7 +74,13 @@ Con la migrazione dello **schema** (2026-12-10, commit "ISAM: schema ISCH dal mo
 `ReadSnapshot` non deserializza più l'ISCH in C#: `IsamOfflineToolkit_SchemaJson` (C) legge
 il blocco e lo rende come JSON, e il runtime lo converte in `Config.IsamSchema`. Deprecati
 `SchemaManager` (460), `RecordMetadata` (19) e `IsamSlowOpLog` (69 — già senza riferimenti).
-Resta `MarshalHelper` per il solo header (`Config.FileHeader`).
+
+Con la pulizia dell'**header** (2026-12-10, commit "ISAM: header C, niente marshal gestito")
+`ReadSnapshot` non legge più `Config.FileHeader` in C#: magic e header sono validati dal
+motore C dentro `IsamOfflineToolkit_SchemaJson` (`IsamFileHeader_Read` /
+`IsamFileHeader_ValidateMagic`), e `IsamFileSnapshot` è diventato
+`(FilePath, Schema, FileSize)` senza `Header`. Deprecato `MarshalHelper` (71), l'ultimo uso
+(`ReadStructure<FileHeader>`).
 
 ## database/locks/ — lock manager gestito (6 file, 922 righe)
 
