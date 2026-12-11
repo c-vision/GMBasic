@@ -5,6 +5,15 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
+## ai/knowledge/ — wrapper BrainVault builder morto (1 file, 47 righe)
+
+`BrainVaultBuilder` era il wrapper `BuildBrainVault`/`BuildFromCommandsTxt` attorno a
+`BrainVault` per CodeGenLoop/CLI: zero chiamate nel repo (nemmeno per reflection). La
+funzione BASIC `AI.BRAINVAULTBUILD` è implementata in `IlRuntime.BrainVaultBuild` con la
+stessa sequenza (pagine → WritePages → IndexTo → BrainRegistry.Register), quindi la copia
+managed è stata deprecata l'2026-12-11. Restano vivi `BrainVault`, `BrainRegistry` e
+`IlRuntime.BrainVaultBuild/Query/Write`, coperti da `BrainVaultTests`/`AgentBrainScopeTests`.
+
 ## database/speed/ — storage gestito e utility di SPEED (14 file, 1.574 righe)
 
 Motore KV gestito (`Memtable`, SSTable, Bloom filter, WAL, compattazione, cursori) rimasto
