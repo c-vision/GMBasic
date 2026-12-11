@@ -2877,9 +2877,21 @@ public static partial class IlRuntime
         return FileWriteNumber(fileNum, new string(' ', padding));
     }
 
+    /// <summary>File number mai aperto: errore BASIC 56 con il testo della VM/C
+    /// (gmb_syscall_fileio.c fo_bad_handle), catturabile da TRY/ON ERROR. Prima
+    /// PRINT #/INPUT #/PUT #/SEEK su un file number mai aperto erano no-op silenziosi.
+    /// Accetta anche un handle di FOpen (OpenFiles), che non è un file number legacy.</summary>
+    private static void RequireFileNumber(long fileNum, string op)
+    {
+        if (FileNumberToHandle.ContainsKey(fileNum) || OpenFiles.ContainsKey(fileNum)) return;
+        throw new BasicException(ErrorCode.BadFileNumber, SourcePosition.Unknown,
+            $"{op}: file number {fileNum} non aperto");
+    }
+
     /// <summary>WRITE via file number.</summary>
     public static long FileWriteNumber(long fileNum, string text)
     {
+        RequireFileNumber(fileNum, "PRINT #");
         if (!FileNumberToHandle.TryGetValue(fileNum, out var handle)) return -1;
         text ??= "";
         var bytes = System.Text.Encoding.UTF8.GetBytes(text);
@@ -2925,6 +2937,7 @@ public static partial class IlRuntime
     /// `""` → `"`, gli apici del campo rimossi. Null a EOF.</summary>
     public static string[]? FileReadCsvLineNumber(long fileNum)
     {
+        RequireFileNumber(fileNum, "INPUT #");
         var line = FileReadLineNumber(fileNum);
         if (line == null) return null;
         return ParseCsvFields(line);
@@ -3019,6 +3032,7 @@ public static partial class IlRuntime
     /// `SEEK 1, 3` il PCode leggeva 3, IL e VMC restavano a 0).</summary>
     public static long FileSetPosNumber(long fileNum, long position1Based)
     {
+        RequireFileNumber(fileNum, "SEEK");
         var handle = FileNumberToHandle.TryGetValue(fileNum, out var h) ? h : fileNum;
         var stream = GetFile(handle);
         stream.Position = position1Based > 1 ? position1Based - 1 : 0;
@@ -7176,6 +7190,7 @@ public static partial class IlRuntime
 
     public static void PutFile(long handle, object data)
     {
+        RequireFileNumber(handle, "PUT #");
         var stream = GetFile(handle);
         var bytes = data switch
         {
@@ -7189,6 +7204,7 @@ public static partial class IlRuntime
     /// <summary>PUT #n, pos, &lt;array di BYTE&gt;: scrive i byte grezzi (pos &gt; 0 = offset di byte pos-1).</summary>
     public static void FilePutBytes(long fileNum, long pos, byte[] data)
     {
+        RequireFileNumber(fileNum, "PUT #");
         var stream = GetFile(ResolveFileNumber(fileNum));
         if (pos > 0) stream.Seek(pos - 1, SeekOrigin.Begin);
         stream.Write(data, 0, data.Length);
@@ -7234,6 +7250,7 @@ public static partial class IlRuntime
 
     public static void FilePutRecord(long fileNum, long record, string tokens, object?[] values)
     {
+        RequireFileNumber(fileNum, "PUT #");
         var rc = CommonLib.RandomRecordCodec.Put(GetFile(ResolveFileNumber(fileNum)), record, tokens, values);
         if (rc == -2)
             throw new BasicException(ErrorCode.BadRecordLength, SourcePosition.Unknown, CommonLib.RandomRecordCodec.BadRecordLengthMessage);

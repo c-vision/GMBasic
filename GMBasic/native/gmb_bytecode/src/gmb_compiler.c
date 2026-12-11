@@ -4463,6 +4463,44 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             if (c->error) return;
             break;
         }
+        case GMB_STMT_PUT:
+        {
+            /* PUT #n [, rec], source → syscall PUT_FILE (21): la VM/C scrive i byte grezzi
+             * (STRINGA → byte, oggetto → testo JSON; il descrittore "@y" degli array BYTE lo
+             * manda solo il frontend C#). Prima lo statement era no-op: un `PUT #` non
+             * scriveva niente e il file restava vuoto, senza errore né avviso. */
+            if (!s->file_num || !s->send_value) { cc_err(c, "PUT: manca il file number o il valore"); return; }
+            /* Array (BYTE compreso): il C# manda il descrittore "@y" per la scrittura di un byte
+             * per elemento, il compilatore C non ha il tipo dell'elemento → resta il no-op di
+             * prima, mai un file con il testo JSON dell'array al posto dei byte. */
+            if (s->send_value->kind == GMB_EXPR_VAR && s->send_value->var
+                && cc_arr_rank_get(c, s->send_value->var) >= 1) break;
+            cc_expr(c, s->file_num);
+            if (c->error) return;
+            if (s->file_pos) cc_expr(c, s->file_pos);
+            else cc_byte(c, GMB_OP_PUSH_NIL);
+            if (c->error) return;
+            cc_expr(c, s->send_value);
+            if (c->error) return;
+            cc_syscall(c, 21 /* GMB_SC_PUT_FILE */, 3);
+            break;
+        }
+        case GMB_STMT_SEEK:
+        {
+            /* SEEK n, pos — posizione 1-BASED → syscall SEEK_FILE (22), parità
+             * Compiler.Files.cs::VisitSeekStatement: FileNumber e POI la posizione, che la VM
+             * poppa per prima. Prima il compilatore C non aveva il caso e la compilazione si
+             * fermava con "costrutto non ancora compilabile": SEEK non esisteva nella
+             * pipeline gmbchunk → gmb_vm_host. */
+            if (!s->file_num) break;
+            cc_expr(c, s->file_num);
+            if (c->error) return;
+            if (s->file_pos) cc_expr(c, s->file_pos);
+            else cc_push_num_const(c, 1.0);
+            if (c->error) return;
+            cc_syscall(c, 22 /* GMB_SC_SEEK_FILE */, 2);
+            break;
+        }
         case GMB_STMT_CLOSE:
             /* CLOSE #n → syscall CLOSE_FILE (15): chiude l'handle della tabella del runtime
              * condiviso (la stessa di OPEN e PRINT #) e anche un handle JSON storico
@@ -4545,6 +4583,8 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         case GMB_STMT_OPEN:
         case GMB_STMT_USING:
         case GMB_STMT_GET:
+        case GMB_STMT_PUT:
+        case GMB_STMT_SEEK:
         case GMB_STMT_PRINTFILE:
         case GMB_STMT_INPUTFILE:
         case GMB_STMT_CLOSE:
@@ -6999,7 +7039,6 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
     case GMB_STMT_JSON_OPEN:
     /* file/console/array: no-op per compile-parity (runtime file I/O = follow-up) */
     case GMB_STMT_CLOSE:
-    case GMB_STMT_PUT:
     case GMB_STMT_PRINTFILE:
     case GMB_STMT_KILL:
     case GMB_STMT_MKDIR:

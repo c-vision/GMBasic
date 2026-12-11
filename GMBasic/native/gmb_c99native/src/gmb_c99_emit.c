@@ -26869,6 +26869,11 @@ if (s->file_num) {
 static void st_printfile(ctx_t* c, gmb_stmt_t* s) {
 {
         if (!s->file_num) { c99_fail(c, s->line, "PRINT#/WRITE#: manca #n"); return; }
+        /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode) una
+         * volta per statement, prima di scrivere qualunque byte. */
+        ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+        emit_handle(c, s->file_num, s->line);
+        sb_printf(&c->out, ", \"%s\", %d);\n", s->flag == 1 ? "WRITE #" : "PRINT #", s->line);
         for (int i = 0; i < s->nprint && !c->error[0]; i++) {
             if (s->flag == 1 && i > 0) {
                 /* WRITE#: separatore virgola tra i campi (parity C#) */
@@ -26982,6 +26987,10 @@ static void emit_record_err(ctx_t* c, int line) {
 
 static void st_put(ctx_t* c, gmb_stmt_t* s) {
     if (!s->file_num || !s->send_value) { c99_fail(c, s->line, "PUT: manca handle o valore"); return; }
+    /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode). */
+    ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+    emit_handle(c, s->file_num, s->line);
+    sb_printf(&c->out, ", \"PUT #\", %d);\n", s->line);
     /* PUT di un array di BYTE: un byte grezzo per elemento (BINARY). */
     {
         var_t* bav = (s->send_value->kind == GMB_EXPR_VAR && s->send_value->var) ? lookup_var(c, s->send_value->var) : NULL;
@@ -27118,6 +27127,10 @@ static void st_lock(ctx_t* c, gmb_stmt_t* s) {
 
 static void st_inputfile(ctx_t* c, gmb_stmt_t* s) {{
         if (!s->file_num) { c99_fail(c, s->line, "INPUT#: manca #n"); return; }
+        /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode). */
+        ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+        emit_handle(c, s->file_num, s->line);
+        sb_printf(&c->out, ", \"INPUT #\", %d);\n", s->line);
         static int csv_uid = 0;
         int id = ++csv_uid;
         /* Canale JSON (JSON OPEN ... AS #h): INPUT #h, v legge l'intero documento nelle variabili JSON boxate (parita'
@@ -35918,6 +35931,10 @@ static void st_json_writesection(ctx_t* c, gmb_stmt_t* s);
  * (§ MiniTests/io/io_misc.bas, dove IL/PCode/VMC leggono 2). */
 static void st_seek(ctx_t* c, gmb_stmt_t* s) {
     if (!s->file_num) return;
+    /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode). */
+    ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+    emit_handle(c, s->file_num, s->line);
+    sb_printf(&c->out, ", \"SEEK\", %d);\n", s->line);
     ind(c);
     sb_put(&c->out, "gmb_file_seek(");
     emit_handle(c, s->file_num, s->line);

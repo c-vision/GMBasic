@@ -228,6 +228,15 @@ check_vm_error "GET # file number mai aperto" "GET #: file number 7 non aperto" 
 GET #7, , B"
 check_vm_error "CLOSE # file number mai aperto" "CLOSE #: file number 7 non aperto" \
   "CLOSE #7"
+check_vm_error "PRINT # file number mai aperto" "PRINT #: file number 7 non aperto" \
+  'PRINT #7, "x"'
+check_vm_error "PUT # file number mai aperto" "PUT #: file number 7 non aperto" \
+  'PUT #7, , "x"'
+check_vm_error "INPUT # file number mai aperto" "INPUT #: file number 7 non aperto" \
+  "DIM S AS STRING
+INPUT #7, S"
+check_vm_error "SEEK file number mai aperto" "SEEK: file number 7 non aperto" \
+  "SEEK 7, 1"
 
 # ── Caso di RIGA LUNGA ──────────────────────────────────────────────────────────────
 # gmb_file_read_line si fermava a 4095 byte e lasciava la coda nel buffer: la riga 1

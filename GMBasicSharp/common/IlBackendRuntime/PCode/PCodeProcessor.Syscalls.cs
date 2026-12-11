@@ -1917,6 +1917,12 @@ internal sealed partial class PCodeProcessor
                             _runtime.File.Write(handle, ConcatFormat(vals[vi]));
                         }
                     }
+                    else
+                    {
+                        // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle),
+                        // non un PRINT # che non scrive niente e non avvisa.
+                        RaiseBasicError(task, 56, $"PRINT #: file number {(int)fileNum} non aperto");
+                    }
                 }
                 break;
             }
@@ -1961,6 +1967,10 @@ internal sealed partial class PCodeProcessor
                 }
                 else
                 {
+                    // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle).
+                    // I valori di default restano sullo stack: le AssignVariable che seguono
+                    // devono trovare un valore anche quando l'errore è catturato (RESUME NEXT).
+                    RaiseBasicError(task, 56, $"INPUT #: file number {ifFileNum ?? 0} non aperto");
                     for (int ip = 0; ip < ifTargets; ip++)
                     {
                         if (ifHints[ip] == 1) task.PushRef(0.0);
@@ -2040,6 +2050,9 @@ internal sealed partial class PCodeProcessor
                 // IL/VMC/C99 leggevano 2 (§ MiniTests/io/io_misc.bas).
                 if (skFileNum.HasValue && task.FileHandles.TryGetValue(skFileNum.Value, out var skh))
                     _runtime.File.Seek(skh, skPos > 1 ? skPos - 1 : 0, 0);
+                else
+                    // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle).
+                    RaiseBasicError(task, 56, $"SEEK: file number {skFileNum ?? 0} non aperto");
                 break;
             }
 
@@ -2424,6 +2437,9 @@ internal sealed partial class PCodeProcessor
                         else
                             _runtime.File.Write(h, data?.ToString() ?? "");
                     }
+                    else if (fileNum.HasValue)
+                        // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle).
+                        RaiseBasicError(task, 56, $"PUT #: file number {fileNum.Value} non aperto");
                 }
                 break;
             }
