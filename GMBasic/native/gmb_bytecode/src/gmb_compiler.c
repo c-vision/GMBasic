@@ -4465,19 +4465,26 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         }
         case GMB_STMT_PUT:
         {
-            /* PUT #n [, rec], source → syscall PUT_FILE (21): la VM/C scrive i byte grezzi
-             * (STRINGA → byte; il descrittore "@y" degli array BYTE e quello del RECORD lo
-             * manda solo il frontend C#). Prima lo statement era no-op: un `PUT #` non
-             * scriveva niente e il file restava vuoto, senza errore né avviso. */
+            /* PUT #n [, rec], source → syscall PUT_FILE (21), stesso protocollo di
+             * Compiler.Files.cs::VisitPutFileStatement: FileNumber, Record (o NIL), Source e,
+             * per un array di BYTE, il descrittore "@y" (un byte grezzo per elemento).
+             * Prima lo statement era no-op: un `PUT #` non scriveva niente e il file
+             * restava vuoto, senza errore né avviso. */
             if (!s->file_num || !s->send_value) { cc_err(c, "PUT: manca il file number o il valore"); return; }
-            /* Array (BYTE compreso) e RECORD UDT: senza descrittore la VM/C scriverebbe il
-             * testo JSON al posto dei byte/del record → resta il no-op di prima, mai un file
-             * con un contenuto sbagliato. */
+            int put_bytes = 0;
             if (s->send_value->kind == GMB_EXPR_VAR && s->send_value->var)
             {
                 const char* put_tn = cc_var_udt_get(c, s->send_value->var);
-                if (cc_arr_rank_get(c, s->send_value->var) >= 1
-                    || (put_tn && cc_udt_find(c, put_tn) >= 0)) break;
+                if (cc_arr_rank_get(c, s->send_value->var) >= 1)
+                {
+                    /* Il descrittore "@y" esiste solo per gli array di BYTE. Un array di
+                     * altro tipo (o senza tipo dichiarato) resta il no-op di prima: senza
+                     * descrittore la VM/C scriverebbe il testo JSON al posto dei byte. */
+                    if (!put_tn || strcasecmp(put_tn, "BYTE") != 0) break;
+                    put_bytes = 1;
+                }
+                /* RECORD UDT: il descrittore dei campi lo costruisce solo il frontend C#. */
+                else if (put_tn && cc_udt_find(c, put_tn) >= 0) break;
             }
             cc_expr(c, s->file_num);
             if (c->error) return;
@@ -4486,7 +4493,8 @@ static void cc_json_io_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
             if (c->error) return;
             cc_expr(c, s->send_value);
             if (c->error) return;
-            cc_syscall(c, 21 /* GMB_SC_PUT_FILE */, 3);
+            if (put_bytes) cc_push_str_const(c, "@y");
+            cc_syscall(c, 21 /* GMB_SC_PUT_FILE */, put_bytes ? 4 : 3);
             break;
         }
         case GMB_STMT_SEEK:
@@ -5119,7 +5127,9 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
              * campo) da "obj.Campo(idx)" (campo-poi-index) quando entrambi arrivano come
              * la STESSA forma AST CALL("base.Campo", [idx]) — vedi il disambiguatore in
              * cc_expr, ramo GMB_EXPR_CALL con un punto nel nome. */
-            if (udt_desc != 65535 && s->dim_type) cc_var_udt_set(c, s->dim_var, s->dim_type);
+            /* Tipo elemento registrato per OGNI array con tipo dichiarato (non solo UDT):
+             * serve a PUT # per decidere il descrittore "@y" degli array di BYTE. */
+            if (s->dim_type) cc_var_udt_set(c, s->dim_var, s->dim_type);
             /* DIM x(N) = {literal}: REDIM ha allocato N+1 slot ma IGNORAVA l'inizializzatore
              * (leggere x(0) restava vuoto). Riempie i primi slot dal literal `{...}`
              * (parser: CALL "_array_", un elemento per arg) — parità PCode (x(k)=literal[k],
@@ -5258,7 +5268,8 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
              * elemento (vt) perché x(i).Campo si risolva come indice-poi-campo. */
             if (s->dim_type) {
                 int gui = cc_udt_find(c, s->dim_type);
-                if (gui >= 0) { cc_var_udt_set(c, s->dim_var, s->dim_type); cc_arr_rank_set(c, s->dim_var, 1); }
+                if (gui >= 0) cc_arr_rank_set(c, s->dim_var, 1);
+                cc_var_udt_set(c, s->dim_var, s->dim_type);
             }
             /* Stesso schema del ramo analogo in GMB_STMT_ASSIGN (2026-08-31): un
              * riferimento NUDO a una procedura assegnato in DIM x = ProcName (senza
