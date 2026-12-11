@@ -1504,6 +1504,81 @@ static int body_has_gosub(gmb_stmt_t** list, int n) {
     return 0;
 }
 
+/* ON ERROR (GOTO/GOSUB/RESUME) e TRY/CATCH armano un setjmp nello scope della funzione:
+ * qualunque errore fa longjmp dentro quella cornice. Per C11 7.13.2.1p3 una automatica
+ * NON volatile modificata fra setjmp e longjmp ha valore INDETERMINATO, e clang a -O1 la
+ * riporta al valore che aveva al setjmp (misurato: `ON ERROR GOTO h` + `X = 10` DOPO l'arm
+ * + errore in `X = A / B` → X tornava 0 su C99Native contro 10 di IL/PCode/VM-C).
+ * Ricorsivo; esclude le funzioni NIDIFICATE (emesse separatamente, hanno il proprio scope). */
+static int body_has_err_handler(gmb_stmt_t** list, int n) {
+    for (int i = 0; i < n; i++) {
+        gmb_stmt_t* s = list[i];
+        if (!s) continue;
+        if (s->kind == GMB_STMT_FUNCTION) continue;
+        if (s->kind == GMB_STMT_ON_ERROR || s->kind == GMB_STMT_TRY) return 1;
+        if (body_has_err_handler(s->then_body, s->n_then)) return 1;
+        if (body_has_err_handler(s->else_body, s->n_else)) return 1;
+        if (body_has_err_handler(s->for_body, s->n_for)) return 1;
+        if (body_has_err_handler(s->while_body, s->n_while)) return 1;
+        if (body_has_err_handler(s->do_body, s->n_do)) return 1;
+        if (body_has_err_handler(s->try_body, s->n_try)) return 1;
+        for (int k = 0; k < s->n_catch; k++)
+            if (s->catch_body[k] && body_has_err_handler(s->catch_body[k]->catch_body, s->catch_body[k]->n_catch)) return 1;
+        if (body_has_err_handler(s->finally_body, s->n_finally)) return 1;
+        for (int k = 0; k < s->n_select_cases; k++)
+            if (s->select_cases[k] && body_has_err_handler(s->select_cases[k]->case_body, s->select_cases[k]->n_case_body)) return 1;
+        if (s->kind == GMB_STMT_GOSELECT)
+            for (int k = 0; k < s->n_go_cases; k++)
+                if (body_has_err_handler(s->go_cases[k].body, s->go_cases[k].n_body)) return 1;
+    }
+    return 0;
+}
+
+/* Rende `volatile` lo STORAGE delle dichiarazioni locali emesse in [start,end):
+ *  - `<tipo> <nome>`   → `volatile <tipo> <nome>`   (scalari/struct: volatile la slot)
+ *  - `<tipo>* <nome>`  → `<tipo>* volatile <nome>`  (puntatori/array: volatile il PUNTATORE,
+ *    così gli elementi (`arr[i]`) e le API che ricevono `arr` restano NON qualificati)
+ * Le righe `static` sono già persistenti per costruzione e restano invariate; le righe
+ * che NON iniziano con un tipo C noto vengono saltate (mai toccare continuazioni).
+ * Si procede DAL FONDO: le inserzioni non invalidano gli offset delle righe precedenti. */
+static int line_starts_with_c_type(const char* p, size_t n) {
+    static const char* const types[] = {
+        "gmb_", "int", "uint", "double", "float", "char", "long", "short",
+        "unsigned", "bool", "size_t", "ssize_t", "void", "struct ", "const ",
+        "jmp_buf", "FILE"
+    };
+    for (size_t k = 0; k < sizeof types / sizeof types[0]; k++) {
+        size_t tl = strlen(types[k]);
+        if (n >= tl && memcmp(p, types[k], tl) == 0) return 1;
+    }
+    return 0;
+}
+
+static void qualify_decls_volatile(sb_t* b, size_t start, size_t end) {
+    size_t line_end = end;
+    while (line_end > start) {
+        size_t line_start = line_end;
+        while (line_start > start && b->s[line_start - 1] != '\n') line_start--;
+        size_t p = line_start;
+        while (p < line_end && (b->s[p] == ' ' || b->s[p] == '\t')) p++;
+        int is_static = (p + 6 <= line_end && memcmp(b->s + p, "static", 6) == 0);
+        int has_vol = (p + 8 <= line_end && memcmp(b->s + p, "volatile", 8) == 0);
+        if (p < line_end && !is_static && !has_vol && line_starts_with_c_type(b->s + p, line_end - p)) {
+            size_t star = 0;
+            int has_star = 0;
+            for (size_t q = p; q < line_end; q++) {
+                char ch = b->s[q];
+                if (ch == '*') { star = q; has_star = 1; }
+                else if (ch == ' ' || ch == '\t' || ch == '=' || ch == ';') break;
+            }
+            if (has_star) sb_insert(b, star + 1, " volatile", sizeof(" volatile") - 1);
+            else sb_insert(b, p, "volatile ", sizeof("volatile ") - 1);
+        }
+        if (line_start <= start) break;
+        line_end = line_start - 1;   /* salta il '\n' che precede la riga */
+    }
+}
+
 /* indentazione: non-static perché dichiarata in gmb_c99_emit_internal.h — i file di
  * dominio esterni (gmb_c99_emit_team.c, gmb_c99_emit_ai_sb.c) la usano */
 void ind(ctx_t* c) { for (int i = 0; i < c->indent; i++) sb_put(&c->out, "    "); }
@@ -38198,6 +38273,10 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
      * emitter C# EmitFfiWrapper) al posto del corpo (n_funcbody=0). */
     if (s->is_ffi) { emit_ffi_wrapper(c, fn, NULL); return; }
     c->cur_fn = fn;
+    /* ON ERROR/TRY nel corpo → setjmp/longjmp nella cornice: le locali e i parametri
+     * devono essere `volatile` (C11 7.13.2.1p3), altrimenti clang li ripristina al
+     * valore del setjmp. Vedi qualify_decls_volatile. */
+    int fn_vol = body_has_err_handler(s->func_body, s->n_funcbody);
     /* Array passati a una procedura nominale: il lower bound viaggia nella firma
      * (`<param>__bloK`), quindi il corpo del callee usa __bloK anche per gli
      * array-parametro (prima vedevano 0-based). */
@@ -38255,7 +38334,16 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
               if (fn_array_lower_abi(fn))
                   for (int _j = 0; _j < _nd; _j++) { sb_put(&c->out, ", gmb_int_t* "); sb_lo_ident(&c->out, s->func_params[i], _j); } }
         } else {
-            if (pv) sb_var_ctype(&c->out, pv);
+            if (fn_vol) {
+                /* Il parametro vive nella cornice del setjmp: `volatile` obbligatorio se il
+                 * corpo lo riassegna e un errore fa longjmp. Se il tipo finisce con '*' si
+                 * qualifica il PUNTATORE (`T* volatile p`), non i dati puntati. */
+                sb_t t; memset(&t, 0, sizeof t);
+                if (pv) sb_var_ctype(&t, pv); else sb_put(&t, ctype_name(TY_NUM));
+                if (t.len > 0 && t.s && t.s[t.len - 1] == '*') { sb_put(&c->out, t.s); sb_put(&c->out, " volatile"); }
+                else { sb_put(&c->out, "volatile "); if (t.s) sb_put(&c->out, t.s); }
+                free(t.s);
+            } else if (pv) sb_var_ctype(&c->out, pv);
             else sb_put(&c->out, ctype_name(TY_NUM));
             sb_put(&c->out, " ");
             emit_ident(c, s->func_params[i]);
@@ -38383,6 +38471,7 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
          * un blocco emette una dichiarazione di blocco che lo ombreggia. */
         pv0->decl_block = c99_name_has_toplevel_dim(fn, pv0->name) ? -1 : 0;
     }
+    size_t decl_start = c->out.len;   /* inizio del blocco dichiarazioni locali (per volatile) */
     for (int i = s->n_params; i < fn->locals.n; i++) {
         var_t* v = &fn->locals.v[i];
         if (v->captured) continue;
@@ -38577,6 +38666,9 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
             sb_put(&c->out, " = 0;\n");
         }
     }
+    /* Locali che devono SOPRAVVIVERE al longjmp di ON ERROR/TRY (vedi helper). */
+    if (fn_vol)
+        qualify_decls_volatile(&c->out, decl_start, c->out.len);
     /* STATIC dentro una procedura: dichiarata `static` (storage persistente per l'intera
      * esecuzione: è ciò che la fa sopravvivere fra le chiamate) + un flag d'inizializzazione
      * per il sito DIM (che deve eseguire l'inizializzatore UNA volta sola, parità IL/PCode). */
