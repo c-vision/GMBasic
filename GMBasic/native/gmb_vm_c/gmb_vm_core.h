@@ -214,6 +214,10 @@ void vm_jfile_close_all(void);
  * vm_jfile_has = 1 se l'handle esiste. */
 int vm_jfile_has(int h);
 void vm_jfile_write_text(int h, const char* text, size_t len);
+/* INPUT # / LINE INPUT # (syscall 17/18) su un handle JSON storico: leggono il RESTO del
+ * file o una riga. Un canale JSON aperto non è un file number mai aperto (errore 56). */
+int vm_jfile_read_all(int h, char** out, size_t* len);
+int vm_jfile_read_line(int h, char** out, size_t* len);
 int gmb_syscall_rdd(gmb_vm_t* vm, gmb_task_t* task, int code, int argc);
 void vm_error(gmb_task_t* task, const char* msg);
 /* JSON.PARSE/TOOBJECT/LOAD di linguaggio (STRICT): valida e solleva errore BASIC

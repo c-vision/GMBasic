@@ -417,6 +417,24 @@ static int gmb_fo_17(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
             }
         }
     }
+    else if (idx >= 1 && vm_jfile_has(idx))
+    {
+        /* Canale JSON storico (`JSON OPEN ... AS #h` → OP_JFILE_OPEN, gmbchunk): INPUT # legge
+         * l'INTERO documento nelle variabili, come il canale JSON del runtime condiviso
+         * (content type 1). Prima il controllo "file number mai aperto" dava un falso errore
+         * 56: l'handle JSON non sta in g_vm_file_handles ma è APERTO. */
+        char* js = NULL;
+        size_t jslen = 0;
+        gmb_obj_shared_val_t* out = gmb_shared_dict_new();
+        if (out)
+        {
+            if (vm_jfile_read_all(idx, &js, &jslen) == 0 && jslen > 0)
+                gmb_json_parse_to_dict(js, out->dict);
+            free(js);
+            for (int i = 0; i < targets; i++) push_ref_new(task, (gmb_obj_t*)out, GMB_BT_OBJECT);
+        }
+        else for (int i = 0; i < targets; i++) push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    }
     else
     {
         fo_bad_handle(task, "INPUT #", idx);
@@ -444,6 +462,19 @@ static int gmb_fo_18(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
         {
             gmb_obj_string_t* so = gmb_str_cstr(line.data);
             free(line.data);
+            push_ref_new(task, (gmb_obj_t*)so, GMB_BT_STRING);
+        }
+        else push_num_entry(task, 0.0, GMB_BT_NUMBER);
+    }
+    else if (idx >= 1 && vm_jfile_has(idx))
+    {
+        /* Canale JSON storico: una RIGA dal registro JSON (prima era un falso errore 56). */
+        char* line = NULL;
+        size_t linelen = 0;
+        if (vm_jfile_read_line(idx, &line, &linelen) == 0 && line)
+        {
+            gmb_obj_string_t* so = gmb_str_cstr(line);
+            free(line);
             push_ref_new(task, (gmb_obj_t*)so, GMB_BT_STRING);
         }
         else push_num_entry(task, 0.0, GMB_BT_NUMBER);

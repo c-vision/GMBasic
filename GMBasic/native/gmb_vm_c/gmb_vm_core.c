@@ -11613,6 +11613,64 @@ void vm_jfile_write_text(int h, const char* text, size_t len)
     if (fp && text && len) fwrite(text, 1, len, fp);
 }
 
+/* INPUT # su un canale JSON storico (OP_JFILE_OPEN: `JSON OPEN ... AS #h` compilato da
+ * gmbchunk): legge il RESTO del file come TESTO; il chiamante lo parsa come documento.
+ * Stesso comportamento del canale JSON del runtime condiviso (content type 1). Serve
+ * perché l'handle JSON NON sta in g_vm_file_handles: senza questo un canale aperto era
+ * indistinguibile da un file number mai aperto (falso errore 56). *out è malloc'd e
+ * NUL-terminato. Ritorna 0 = ok, -1 = handle non JSON. */
+int vm_jfile_read_all(int h, char** out, size_t* len)
+{
+    FILE* fp = vm_jfile_get(h);
+    if (!fp || !out) return -1;
+    size_t cap = 4096, n = 0, r;
+    char* buf = (char*)malloc(cap);
+    if (!buf) return -1;
+    while ((r = fread(buf + n, 1, cap - n - 1, fp)) > 0)
+    {
+        n += r;
+        if (n + 1 >= cap)
+        {
+            char* nb = (char*)realloc(buf, cap * 2);
+            if (!nb) { free(buf); return -1; }
+            buf = nb;
+            cap *= 2;
+        }
+    }
+    buf[n] = 0;
+    *out = buf;
+    if (len) *len = n;
+    return 0;
+}
+
+/* LINE INPUT # su un canale JSON storico: legge UNA riga (CRLF tollerato, come
+ * gmb_file_read_line). Stessa motivazione di vm_jfile_read_all. */
+int vm_jfile_read_line(int h, char** out, size_t* len)
+{
+    FILE* fp = vm_jfile_get(h);
+    if (!fp || !out) return -1;
+    size_t cap = 256, n = 0;
+    char* buf = (char*)malloc(cap);
+    if (!buf) return -1;
+    int c;
+    while ((c = fgetc(fp)) != EOF && c != '\n')
+    {
+        if (n + 1 >= cap)
+        {
+            char* nb = (char*)realloc(buf, cap * 2);
+            if (!nb) { free(buf); return -1; }
+            buf = nb;
+            cap *= 2;
+        }
+        buf[n++] = (char)c;
+    }
+    if (n > 0 && buf[n - 1] == '\r') n--;
+    buf[n] = 0;
+    *out = buf;
+    if (len) *len = n;
+    return 0;
+}
+
 /* Offset row-major per array multidim su lista piatta (canone 2026-09-30): stride dalle
  * dimensioni dichiarate (upper+1, con lower per 1-based); fallback isqrt(count) senza
  * metadati (ndims<2: matrici quadrate legacy / liste). Prima isqrt ovunque — una 2x3
