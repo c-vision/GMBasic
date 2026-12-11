@@ -281,10 +281,21 @@ public sealed partial class IlProgramCompiler
     {
         if (target is VariableTarget vt)
         {
+            // Target NUMERICO (DIM ... AS INTEGER/LONG/...): VAL della riga, come C99Native,
+            // gmbchunk e PCode. Prima la stringa finiva in uno slot numerico e la variabile
+            // prendeva bit del puntatore ("481049403944" invece di 123).
+            var lineType = NormalizeInferredType(_program.Symbols.GetSymbol(vt.SymbolId).DataType);
+            var lineClr = DataTypeMapper.Map(lineType, _types, _classTypes);
+            var numericLine = lineType is not StringType;
             EmitStoreVariable(vt.SymbolId, () =>
             {
                 EmitInt64Argument(fileNumber);
                 _il.Emit(OpCodes.Call, FileReadLineNumberOrThrowMethod);
+                if (numericLine)
+                {
+                    _il.Emit(OpCodes.Call, FileLineToDoubleMethod);
+                    IlConversion.EmitConvert(_il, _types, new DoubleType(), _types.Double, lineClr);
+                }
             });
         }
         else

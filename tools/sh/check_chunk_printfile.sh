@@ -243,6 +243,59 @@ check_vm_error "LINE INPUT # file number mai aperto" "LINE INPUT #: file number 
   "DIM S AS STRING
 LINE INPUT #7, S"
 
+# ── LINE INPUT # su un target NUMERICO ──────────────────────────────────────────────
+# `DIM n AS INTEGER` + `LINE INPUT #1, n`: la riga intera deve passare per VAL e la
+# variabile restare NUMERICA (PRINT la formatta " 123 "). IL la lasciava coi bit della
+# stringa (481049403944); PCode/VM-C la lasciavano STRINGA ("123", senza gli spazi).
+check_line_input_num()
+{
+  local NAME="LINE INPUT # su DIM AS INTEGER" WORK SRC OUT DATA LEG ENGINE
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
+  SRC="$WORK/case.bas"
+  OUT="$WORK/case.chunk"
+  DATA="$WORK/num.txt"
+  printf '123\n' > "$DATA"
+  CASES=$((CASES + 1))
+  cat > "$SRC" <<EOF
+DIM n AS INTEGER
+OPEN "$DATA" FOR INPUT AS #1
+LINE INPUT #1, n
+CLOSE #1
+PRINT "n=["; n; "]"
+EOF
+  if ! "$CHUNK" "$SRC" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME: gmbchunk: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif ! "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME (VM/C): $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif ! grep -qF "n=[ 123 ]" "$WORK/log"; then
+    echo "FAIL $NAME (VM/C): $(grep -m1 -F "n=[" "$WORK/log" || tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  else
+    echo "PASS $NAME (VM/C) :: n=[ 123 ]"
+  fi
+  if [ "$LEGS_MISSING" = 0 ]; then
+    for LEG in IL PCode; do
+      ENGINE=il
+      [ "$LEG" = "PCode" ] && ENGINE=pcode
+      CASES=$((CASES + 1))
+      if ! ( cd "$MONO" && dotnet "$ILRUN" --engine=$ENGINE "$SRC" ) >"$WORK/$ENGINE.log" 2>&1; then
+        echo "FAIL $NAME (gamba $LEG): il runner esce != 0: $(tail -1 "$WORK/$ENGINE.log")"
+        BAD=$((BAD + 1))
+      elif ! grep -qF "n=[ 123 ]" "$WORK/$ENGINE.log"; then
+        echo "FAIL $NAME (gamba $LEG): $(grep -m1 -F "n=[" "$WORK/$ENGINE.log" || tail -1 "$WORK/$ENGINE.log")"
+        BAD=$((BAD + 1))
+      else
+        echo "PASS $NAME (gamba $LEG) :: n=[ 123 ]"
+      fi
+    done
+  fi
+  rm -rf "$WORK"
+}
+
+check_line_input_num
+
 # ── Caso di RIGA LUNGA ──────────────────────────────────────────────────────────────
 # gmb_file_read_line si fermava a 4095 byte e lasciava la coda nel buffer: la riga 1
 # arrivava tagliata e la riga 2 era il resto della riga 1. Il caso legge una riga di

@@ -168,6 +168,21 @@ public sealed partial class Compiler
     {
         VisitExpression(stmt.FileNumber);
         EmitByte((byte)OpCode.OP_SYSCALL); EmitSysCall(SysCall.LINE_INPUT_FILE); EmitByte((byte)1);
+        // Target NUMERICO: la riga intera passa per VAL, come su gmbchunk, C99Native e IL.
+        // Senza, la STRINGA finiva in uno slot numerico: PCode/VM-C stampavano "3[123]"
+        // dove le altre gambe stampavano "3[ 123 ]" (io/inputfile_dim_type_chunk_bytes.bas).
+        var numeric = true;
+        if (stmt.Variable is VariableTarget lvt)
+        {
+            var lt = InferExpressionTypeFromTarget(lvt);
+            numeric = lt is not StringType and not InferredType and not AnyType;
+        }
+        if (numeric)
+        {
+            EmitByte((byte)OpCode.OP_CALL_BUILTIN);
+            EmitShort((ushort)BuiltInFunction.VAL);
+            EmitByte((byte)1);
+        }
         AssignVariable(stmt.Variable, isLet: false);
     }
     

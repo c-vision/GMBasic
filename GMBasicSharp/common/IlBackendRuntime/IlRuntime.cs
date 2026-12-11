@@ -2950,6 +2950,19 @@ public static partial class IlRuntime
         return FileReadLineNumber(fileNum);
     }
 
+    /// <summary>LINE INPUT # su un target NUMERICO: VAL della riga intera (parità C99Native,
+    /// gmbchunk e PCode dopo la conversione VAL). Prima la stringa andava direttamente in
+    /// uno slot numerico e la variabile prendeva il valore dal puntatore ("481049403944").</summary>
+    public static double FileLineToDouble(string? line)
+    {
+        if (string.IsNullOrEmpty(line)) return 0.0;
+        var f = line.Trim();
+        if (f.Equals("TRUE", StringComparison.OrdinalIgnoreCase)) return -1.0;
+        if (f.Equals("FALSE", StringComparison.OrdinalIgnoreCase)) return 0.0;
+        return double.TryParse(f, System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : 0.0;
+    }
+
     /// <summary>INPUT #: legge UNA riga e la divide nei campi CSV canonici (parità
     /// `gmb_file_read_csv_line` e WriteField): virgole dentro i doppi apici letterali,
     /// `""` → `"`, gli apici del campo rimossi. Null a EOF.</summary>
