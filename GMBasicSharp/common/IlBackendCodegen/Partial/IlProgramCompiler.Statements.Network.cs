@@ -284,13 +284,13 @@ public sealed partial class IlProgramCompiler
             EmitStoreVariable(vt.SymbolId, () =>
             {
                 EmitInt64Argument(fileNumber);
-                _il.Emit(OpCodes.Call, FileReadLineNumberMethod);
+                _il.Emit(OpCodes.Call, FileReadLineNumberOrThrowMethod);
             });
         }
         else
         {
             EmitInt64Argument(fileNumber);
-            _il.Emit(OpCodes.Call, FileReadLineNumberMethod);
+            _il.Emit(OpCodes.Call, FileReadLineNumberOrThrowMethod);
             _il.Emit(OpCodes.Pop);
         }
     }

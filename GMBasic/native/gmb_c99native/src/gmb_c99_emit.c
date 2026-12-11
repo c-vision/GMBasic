@@ -27200,6 +27200,10 @@ static void st_lineinput(ctx_t* c, gmb_stmt_t* s) {
             return;
         }
         if (s->n_read < 1) return;
+        /* File number mai aperto: errore 56 "LINE INPUT #" (parità VM/C gmb_fo_18). */
+        ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+        emit_handle(c, s->file_num, s->line);
+        sb_printf(&c->out, ", \"LINE INPUT #\", %d);\n", s->line);
         var_t* v = lookup_var(c, s->read_vars[0]);
         if (!v) v = vars_add(cur_scope(c), s->read_vars[0], TY_STR);
         if (v->type == TY_NUM) {

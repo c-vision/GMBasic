@@ -544,6 +544,9 @@ public sealed partial class IlProgramCompiler
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.WriteField), [typeof(object)])!;
     private static readonly MethodInfo FileReadLineNumberMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileReadLineNumber), [typeof(long)])!;
+    /// <summary>LINE INPUT #: file number mai aperto → errore 56 "LINE INPUT #".</summary>
+    private static readonly MethodInfo FileReadLineNumberOrThrowMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileReadLineNumberOrThrow), [typeof(long)])!;
     private static readonly MethodInfo FileIsJsonMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileIsJson), [typeof(long)])!;
     private static readonly MethodInfo FileReadJsonNumberMethod =

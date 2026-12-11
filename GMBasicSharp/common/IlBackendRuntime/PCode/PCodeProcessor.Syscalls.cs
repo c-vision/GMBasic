@@ -2454,7 +2454,13 @@ internal sealed partial class PCodeProcessor
                 if (fileNum.HasValue && task.FileHandles.TryGetValue(fileNum.Value, out var h))
                     task.PushRef(_runtime.File.ReadLine(h) ?? "");
                 else
+                {
+                    // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle,
+                    // come INPUT #), non una riga vuota silenziosa. Il valore di default resta
+                    // sullo stack per l'assegnazione che segue (RESUME NEXT).
+                    RaiseBasicError(task, 56, $"LINE INPUT #: file number {fileNum ?? 0} non aperto");
                     task.PushRef("");
+                }
                 break;
             }
             case SysCall.XCOPY_DIR:

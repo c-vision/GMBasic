@@ -2941,6 +2941,15 @@ public static partial class IlRuntime
         return reader.ReadLine();
     }
 
+    /// <summary>LINE INPUT # via file number: un file number mai aperto è l'errore BASIC 56
+    /// con il testo della VM/C (gmb_fo_18), catturabile da TRY/ON ERROR. FileReadLineNumber
+    /// da solo ritorna null (silenzioso).</summary>
+    public static string? FileReadLineNumberOrThrow(long fileNum)
+    {
+        RequireFileNumber(fileNum, "LINE INPUT #");
+        return FileReadLineNumber(fileNum);
+    }
+
     /// <summary>INPUT #: legge UNA riga e la divide nei campi CSV canonici (parità
     /// `gmb_file_read_csv_line` e WriteField): virgole dentro i doppi apici letterali,
     /// `""` → `"`, gli apici del campo rimossi. Null a EOF.</summary>
