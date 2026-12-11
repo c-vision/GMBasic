@@ -132,9 +132,6 @@ internal static class NativeDbf
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_field_is_null", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CFieldIsNull(long h, int idx);
 
-    [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_null", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CSetNull(long h, int idx, int isNull);
-
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_set_null_by_name", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetNullByName(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string name, int isNull);
 
@@ -151,9 +148,6 @@ internal static class NativeDbf
 
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_append", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CAppend(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string valuesCsv);
-
-    [DllImport(Lib, EntryPoint = "gmb_db_dbf_append_many_csv", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CAppendManyCsv(long h, IntPtr[] records, int n);
 
     // APPEND da VALORI (non CSV): nessun tetto per cella e nessun problema di virgole/apici
     // nei MEMO. values = valori nell'ORDINE dello schema.
@@ -352,19 +346,6 @@ internal static class NativeDbf
                                                  [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText,
                                                  int scopeKind, int scopeCount);
 
-    [DllImport(Lib, EntryPoint = "gmb_db_dbf_sort_to_multi_scope", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CSortToMultiScope(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
-                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string fieldsCsv,
-                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string descCsv,
-                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string? forText,
-                                                [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText);
-
-    [DllImport(Lib, EntryPoint = "gmb_db_dbf_total_on_cond", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CTotalOnCond(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
-                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string keyField,
-                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string sumFieldsCsv,
-                                           [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition);
-
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_total_on_ranged", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CTotalOnRanged(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string keyField,
@@ -522,21 +503,6 @@ internal static class NativeDbf
 
     internal static string Field(long h, int idx) => TakeAlloc(CGetFieldAlloc(h, idx));
 
-    internal static string FieldByName(long h, string name)
-    {
-        // La variante alloc non ha un "by name": si risolve l'indice dallo schema e si legge
-        // il campo dinamicamente (stessa semantica case-insensitive del motore C).
-        var count = CFieldCount(h);
-        var buf = new byte[128];
-        for (var i = 0; i < count; i++)
-        {
-            if (CFieldName(h, i, buf, buf.Length) == 0 &&
-                string.Equals(ReadUtf8(buf), name, StringComparison.OrdinalIgnoreCase))
-                return Field(h, i);
-        }
-        return "";
-    }
-
     /// <summary>Copia una stringa UTF-8 restituita su heap dal motore C e libera il buffer.</summary>
     private static string TakeAlloc(IntPtr p)
     {
@@ -616,7 +582,6 @@ internal static class NativeDbf
     }
 
     internal static bool FieldIsNull(long h, int idx) => CFieldIsNull(h, idx) != 0;
-    internal static int SetNull(long h, int idx, bool isNull) => CSetNull(h, idx, isNull ? 1 : 0);
     internal static int SetNullByName(long h, string name, bool isNull) => CSetNullByName(h, name, isNull ? 1 : 0);
 
     private static IntPtr[] ToUtf8Array(string[] values)
@@ -632,25 +597,6 @@ internal static class NativeDbf
             if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
     }
 
-    /// <summary>APPEND MANY in blocco (un CSV per record, group commit lato C). Il C non può
-    /// ricevere gmb_list_t/gmb_val_t dal P/Invoke: la variante CSV passa dallo stesso
-    /// DbfEngine_AppendManyRecords, quindi il percorso bulk resta UNO.</summary>
-    internal static int AppendManyCsv(long h, string[] records)
-    {
-        if (records.Length == 0) return 0;
-        var ptrs = new IntPtr[records.Length];
-        try
-        {
-            for (var i = 0; i < records.Length; i++)
-                ptrs[i] = Marshal.StringToCoTaskMemUTF8(records[i] ?? "");
-            return CAppendManyCsv(h, ptrs, records.Length);
-        }
-        finally
-        {
-            for (var i = 0; i < ptrs.Length; i++)
-                if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
-        }
-    }
     internal static int AppendBlank(long h) => CAppendBlank(h);
     internal static int ReplaceFieldName(long h, string field, string value) => CReplaceFieldName(h, field, value);
     internal static int Delete(long h) => CDelete(h);
@@ -692,51 +638,30 @@ internal static class NativeDbf
     internal static int SetOrderByName(long h, string name) => CSetOrderByName(h, name);
     internal static int Seek(long h, string key) => CSeek(h, key);
     internal static int SetFilter(long h, string? expr) => CSetFilter(h, expr);
-    [DllImport(Lib, EntryPoint = "gmb_db_dbf_copy_to_text", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CCopyToText(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
-                                          [MarshalAs(UnmanagedType.LPUTF8Str)] string? fieldsCsv,
-                                          int delimited, int delim, int quoted);
-
-    internal static int CopyToText(long h, string dest, string? fields, bool delimited, int delim, bool quoted)
-        => CCopyToText(h, dest, string.IsNullOrEmpty(fields) ? null : fields, delimited ? 1 : 0, delim, quoted ? 1 : 0);
-
     internal static int CopyTo(long h, string dest, string? fields = null)
         => string.IsNullOrEmpty(fields) ? CCopyTo(h, dest) : CCopyToFields(h, dest, fields);
     internal static int CopyStructure(long h, string dest) => CCopyStructure(h, dest);
     internal static int CopyStructureExtended(long h, string dest) => CCopyStructureExtended(h, dest);
     internal static long CreateFrom(string dest, string structurePath) => CCreateFrom(dest, structurePath);
     internal static int SortToMulti(long h, string dest, string fieldsCsv, string descCsv) => CSortToMulti(h, dest, fieldsCsv, descCsv);
-    internal static int TotalOnCond(long h, string dest, string keyField, string sumFields, string? cond) => CTotalOnCond(h, dest, keyField, sumFields, cond);
-    internal static int AppendFromCond(long h, string source, string? cond, string? fields = null,
-                                       string? whileCond = null)
-        => AppendFromRanged(h, source, cond, fields, whileCond, 0, 0);
     internal static int AppendFromRanged(long h, string source, string? cond, string? fields,
                                          string? whileCond, int scopeKind, int scopeCount)
         => CAppendFromRanged(h, source, cond,
                              string.IsNullOrEmpty(fields) ? null : fields,
                              string.IsNullOrEmpty(whileCond) ? null : whileCond,
                              scopeKind, scopeCount);
-    internal static int CopyToScope(long h, string dest, string? fields, int format, int delim, bool quoted,
-                                    string? forText, string? whileText)
-        => CopyToRanged(h, dest, fields, format, delim, quoted, forText, whileText, 0, 0);
     internal static int CopyToRanged(long h, string dest, string? fields, int format, int delim, bool quoted,
                                      string? forText, string? whileText, int scopeKind, int scopeCount)
         => CCopyToRanged(h, dest, string.IsNullOrEmpty(fields) ? null : fields, format, delim, quoted ? 1 : 0,
                          string.IsNullOrEmpty(forText) ? null : forText,
                          string.IsNullOrEmpty(whileText) ? null : whileText,
                          scopeKind, scopeCount);
-    internal static int SortToMultiScope(long h, string dest, string fieldsCsv, string descCsv,
-                                         string? forText, string? whileText)
-        => SortToMultiRanged(h, dest, fieldsCsv, descCsv, forText, whileText, 0, 0);
     internal static int SortToMultiRanged(long h, string dest, string fieldsCsv, string descCsv,
                                           string? forText, string? whileText, int scopeKind, int scopeCount)
         => CSortToMultiRanged(h, dest, fieldsCsv, descCsv,
                               string.IsNullOrEmpty(forText) ? null : forText,
                               string.IsNullOrEmpty(whileText) ? null : whileText,
                               scopeKind, scopeCount);
-    internal static int TotalOnScope(long h, string dest, string keyField, string sumFields,
-                                     string? forText, string? whileText)
-        => TotalOnRanged(h, dest, keyField, sumFields, forText, whileText, 0, 0);
     internal static int AggregateExpr(long h, string expression, int kind, string? condition,
                                       string? whileCondition, int scopeKind, int scopeCount,
                                       out double outValue, out double outCount)
