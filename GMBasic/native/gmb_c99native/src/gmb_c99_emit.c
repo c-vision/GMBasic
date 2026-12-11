@@ -26946,7 +26946,7 @@ static void st_printfile(ctx_t* c, gmb_stmt_t* s) {
         if (!s->file_num) { c99_fail(c, s->line, "PRINT#/WRITE#: manca #n"); return; }
         /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode) una
          * volta per statement, prima di scrivere qualunque byte. */
-        ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+        ind(c); sb_put(&c->out, "gmb_file_check_writable(");
         emit_handle(c, s->file_num, s->line);
         sb_printf(&c->out, ", \"%s\", %d);\n", s->flag == 1 ? "WRITE #" : "PRINT #", s->line);
         for (int i = 0; i < s->nprint && !c->error[0]; i++) {
@@ -27063,7 +27063,7 @@ static void emit_record_err(ctx_t* c, int line) {
 static void st_put(ctx_t* c, gmb_stmt_t* s) {
     if (!s->file_num || !s->send_value) { c99_fail(c, s->line, "PUT: manca handle o valore"); return; }
     /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode). */
-    ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+    ind(c); sb_put(&c->out, "gmb_file_check_writable(");
     emit_handle(c, s->file_num, s->line);
     sb_printf(&c->out, ", \"PUT #\", %d);\n", s->line);
     /* PUT di un array di BYTE: un byte grezzo per elemento (BINARY). */
@@ -27145,7 +27145,7 @@ static void st_get(ctx_t* c, gmb_stmt_t* s) {
         var_t* gbv = lookup_var(c, s->target);
         if (gbv && gbv->is_array && gbv->elem_byte) {
             /* File number mai aperto: errore 56 (parità VM/C/PCode/IL). */
-            ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+            ind(c); sb_put(&c->out, "gmb_file_check_readable(");
             emit_handle(c, s->file_num, s->line);
             sb_printf(&c->out, ", \"GET #\", %d);\n", s->line);
             ind(c); sb_put(&c->out, "gmb_file_get_bytes_d(");
@@ -27164,7 +27164,7 @@ static void st_get(ctx_t* c, gmb_stmt_t* s) {
     if (!nf) return;
     char base[200]; udt_record_base(gv, base, sizeof(base));
     /* File number mai aperto: errore 56 (parità VM/C/PCode/IL), non il generico 5. */
-    ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+    ind(c); sb_put(&c->out, "gmb_file_check_readable(");
     emit_handle(c, s->file_num, s->line);
     sb_printf(&c->out, ", \"GET #\", %d);\n", s->line);
     ind(c); sb_put(&c->out, "if (gmb_file_is_random("); emit_handle(c, s->file_num, s->line); sb_put(&c->out, ")) {\n");
@@ -27203,7 +27203,7 @@ static void st_lock(ctx_t* c, gmb_stmt_t* s) {
 static void st_inputfile(ctx_t* c, gmb_stmt_t* s) {{
         if (!s->file_num) { c99_fail(c, s->line, "INPUT#: manca #n"); return; }
         /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode). */
-        ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+        ind(c); sb_put(&c->out, "gmb_file_check_readable(");
         emit_handle(c, s->file_num, s->line);
         sb_printf(&c->out, ", \"INPUT #\", %d);\n", s->line);
         static int csv_uid = 0;
@@ -27276,7 +27276,7 @@ static void st_lineinput(ctx_t* c, gmb_stmt_t* s) {
         }
         if (s->n_read < 1) return;
         /* File number mai aperto: errore 56 "LINE INPUT #" (parità VM/C gmb_fo_18). */
-        ind(c); sb_put(&c->out, "gmb_file_check_handle(");
+        ind(c); sb_put(&c->out, "gmb_file_check_readable(");
         emit_handle(c, s->file_num, s->line);
         sb_printf(&c->out, ", \"LINE INPUT #\", %d);\n", s->line);
         var_t* v = lookup_var(c, s->read_vars[0]);

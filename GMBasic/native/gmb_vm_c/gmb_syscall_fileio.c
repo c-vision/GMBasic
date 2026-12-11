@@ -68,6 +68,31 @@ static void fo_bad_handle(gmb_task_t* task, const char* op, int idx)
     gmb_raise_basic_error(task, 56, msg);
 }
 
+/* Modalità errata (errore 54): scrittura su un file aperto FOR INPUT, o lettura da uno
+ * aperto FOR OUTPUT. Il testo canonico lo compone il runtime condiviso
+ * (gmb_file_check_readable/writable), lo stesso usato da C99Native. */
+/* 1 = modalità ammessa (o handle non aperto: il 56 lo dice il chiamante), 0 = errata.
+ * Il raise è SEPARATO (fo_mode_raise) così i rami che devono lasciare valori di default
+ * sullo stack li pushano PRIMA del raise: un push dopo il raise sporca lo stack che il
+ * CATCH si aspetta (e.Number restava vuoto). */
+static int fo_mode_ok(int idx, int need_write)
+{
+    if (idx < 0 || idx >= 64 || g_vm_file_handles[idx] <= 0) return 1;
+    gmb_int_t a = gmb_file_access_flags(g_vm_file_handles[idx]);
+    if (!a) return 1;
+    return need_write ? ((a & 2) != 0) : ((a & 1) != 0);
+}
+
+/* Errore 54: il TESTO usa il FILE NUMBER utente (idx), non l'handle interno della VM/C:
+ * sono numeri diversi e il messaggio deve combaciare con C99Native/IL/PCode. */
+static void fo_mode_raise(gmb_task_t* task, int idx, const char* op, int need_write)
+{
+    char msg[160];
+    snprintf(msg, sizeof(msg), need_write ? "%s: file number %d aperto in sola lettura"
+                                          : "%s: file number %d aperto in sola scrittura", op, idx);
+    gmb_raise_basic_error(task, 54, msg);
+}
+
 static int gmb_fo_15(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
 {
     (void)vm; (void)code; (void)argc;
@@ -153,6 +178,13 @@ gmb_stack_entry_t e;
             int shared_ok = (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0);
             int jfile_ok = (!shared_ok && idx >= 1 && vm_jfile_has(idx));
             if (!shared_ok && !jfile_ok) fo_bad_handle(task, code == 19 ? "WRITE #" : "PRINT #", idx);
+            else if (shared_ok && !fo_mode_ok(idx, 1))
+            {
+                /* 54: scrittura su un file aperto FOR INPUT. Nessun byte scritto. */
+                for (int i = 0; i < argc; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+                fo_mode_raise(task, idx, code == 19 ? "WRITE #" : "PRINT #", 1);
+                return 0;
+            }
             else
             {
                 gmb_strbuf_t b = gmb_strbuf_new();
@@ -291,6 +323,12 @@ static int gmb_fo_21(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     if (npop >= 2) {
         int idx = (pv[npop - 1].type == 1) ? (int)pv[npop - 1].num : -1;
         if (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0) {
+            if (!fo_mode_ok(idx, 1)) {
+                /* 54: scrittura su un file aperto FOR INPUT. */
+                for (int i = 0; i < npop; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+                fo_mode_raise(task, idx, "PUT #", 1);
+                return 0;
+            }
             gmb_stack_entry_t src = has_desc ? pv[1] : pv[0];
             if (has_desc && pv[0].type == 2 && pv[0].ref && pv[0].ref->kind == GMB_OBJ_STRING
                 && ((gmb_obj_string_t*)pv[0].ref)->length > 0 && ((gmb_obj_string_t*)pv[0].ref)->data[0] == '@'
@@ -368,6 +406,18 @@ static int gmb_fo_17(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     int idx = (int)fileNumD;
     if (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0)
     {
+        if (!fo_mode_ok(idx, 0))
+        {
+            /* 54: lettura da un file aperto FOR OUTPUT. Valori di default per i target
+             * PRIMA del raise (vedi fo_mode_ok). */
+            for (int i = 0; i < targets; i++)
+            {
+                if (i < 32 && hints[i] == 1) push_num_entry(task, 0.0, GMB_BT_NUMBER);
+                else { gmb_obj_string_t* so = gmb_str_cstr(""); push_ref_new(task, (gmb_obj_t*)so, GMB_BT_STRING); }
+            }
+            fo_mode_raise(task, idx, "INPUT #", 0);
+            return 0;
+        }
         int ct = g_vm_file_content_types[idx];
         if (ct == 1)
         {
@@ -457,6 +507,13 @@ static int gmb_fo_18(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     int idx = (int)fileNumD;
     if (idx >= 0 && idx < 64 && g_vm_file_handles[idx] > 0)
     {
+        if (!fo_mode_ok(idx, 0))
+        {
+            /* 54: lettura da un file aperto FOR OUTPUT. Default PRIMA del raise. */
+            push_num_entry(task, 0.0, GMB_BT_NUMBER);
+            fo_mode_raise(task, idx, "LINE INPUT #", 0);
+            return 0;
+        }
         gmb_string_t line = { 0 };
         if (gmb_file_read_line(g_vm_file_handles[idx], &line) == 0 && line.data)
         {
@@ -481,8 +538,8 @@ static int gmb_fo_18(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     }
     else
     {
+        push_num_entry(task, 0.0, GMB_BT_NUMBER);   /* prima del raise: vedi INPUT # */
         fo_bad_handle(task, "LINE INPUT #", idx);
-        push_num_entry(task, 0.0, GMB_BT_NUMBER);
     }
     return 0;
 }

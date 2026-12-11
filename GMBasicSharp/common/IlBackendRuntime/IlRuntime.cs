@@ -2750,6 +2750,12 @@ public static partial class IlRuntime
             "a" or "rb" or "r+" => FOpenOrCreate(path),
             _ => FOpen(path)
         };
+        // Apertura fallita: il file number NON va registrato (né come accesso né come
+        // handle), altrimenti il successivo OPEN dello stesso numero darebbe un falso 55.
+        if (handle < 0) return handle;
+        // Accesso concesso dal mode (errore 54): "r" sola lettura, "w" sola scrittura,
+        // "a"/RANDOM/BINARY lettura + scrittura.
+        FileNumberAccess[fileNum] = mode switch { "r" => 1, "w" => 2, _ => 3 };
         if (mode == "a") GetFile(handle).Seek(0, SeekOrigin.End);
         FileNumberToHandle[fileNum] = handle;
         FileColumn[fileNum] = 0;   /* nuova riga logica: la zona di PRINT # riparte da 0 */
@@ -2772,6 +2778,7 @@ public static partial class IlRuntime
     public static long FileCloseNumber(long fileNum)
     {
         FileColumn.TryRemove(fileNum, out _);
+        FileNumberAccess.TryRemove(fileNum, out _);
         if (FileNumberToHandle.TryRemove(fileNum, out var handle)) return FClose(handle);
         return -1;
     }
@@ -2840,6 +2847,10 @@ public static partial class IlRuntime
     /// caso "OPEN file inesistente" della gamba IL.</summary>
     public static long FileOpenNumberChecked(string path, string mode, long fileNum, long contentType, string modeName)
     {
+        // File number già in uso: errore 55 con il testo canonico (parità VM/C, C99Native, PCode).
+        if (FileNumberToHandle.ContainsKey(fileNum) || OpenFiles.ContainsKey(fileNum))
+            throw new BasicException(ErrorCode.FileAlreadyOpen, SourcePosition.Unknown,
+                $"OPEN: file number {fileNum} già aperto");
         var h = FileOpenNumber(path, mode, fileNum, contentType);
         if (h > 0) return h;
         var code = CommonLib.FileReadWriteUtils.FileError == 2 ? ErrorCode.FileNotFound : ErrorCode.PathNotFound;
@@ -2881,11 +2892,37 @@ public static partial class IlRuntime
     /// (gmb_syscall_fileio.c fo_bad_handle), catturabile da TRY/ON ERROR. Prima
     /// PRINT #/INPUT #/PUT #/SEEK su un file number mai aperto erano no-op silenziosi.
     /// Accetta anche un handle di FOpen (OpenFiles), che non è un file number legacy.</summary>
-    private static void RequireFileNumber(long fileNum, string op)
+    private static void RequireFileNumber(long fileNum, string op, int direction = 0)
     {
-        if (FileNumberToHandle.ContainsKey(fileNum) || OpenFiles.ContainsKey(fileNum)) return;
+        if (FileNumberToHandle.ContainsKey(fileNum) || OpenFiles.ContainsKey(fileNum))
+        {
+            RequireFileAccess(fileNum, op, direction);
+            return;
+        }
         throw new BasicException(ErrorCode.BadFileNumber, SourcePosition.Unknown,
             $"{op}: file number {fileNum} non aperto");
+    }
+
+    /// <summary>Modalità di accesso per file number (bit 1 = lettura, bit 2 = scrittura),
+    /// impostata da FileOpenNumber. Serve all'errore 54 "modalità errata": il FileStream di
+    /// IL è sempre ReadWrite, quindi CanRead/CanWrite non dicono come è stato aperto.
+    /// Assente (handle FOpen/FREEFILE) = nessun limite.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, int> FileNumberAccess = new();
+
+    /// <summary>Errore BASIC 54 con il testo canonico delle altre gambe:
+    /// "&lt;op&gt;: file number N aperto in sola lettura" (scrittura su un file FOR INPUT) o
+    /// "... in sola scrittura" (lettura da un file FOR OUTPUT). direction: 1 = lettura,
+    /// 2 = scrittura, 0 = nessun controllo.</summary>
+    private static void RequireFileAccess(long fileNum, string op, int direction)
+    {
+        if (direction == 0) return;
+        if (!FileNumberAccess.TryGetValue(fileNum, out var a) || a == 0) return;
+        if (direction == 2 && (a & 2) == 0)
+            throw new BasicException(ErrorCode.BadFileMode, SourcePosition.Unknown,
+                $"{op}: file number {fileNum} aperto in sola lettura");
+        if (direction == 1 && (a & 1) == 0)
+            throw new BasicException(ErrorCode.BadFileMode, SourcePosition.Unknown,
+                $"{op}: file number {fileNum} aperto in sola scrittura");
     }
 
     /// <summary>Scrittura via file number. `op` è il nome dell'operazione nel messaggio
@@ -2893,7 +2930,7 @@ public static partial class IlRuntime
     /// distingue syscall 16 e 19, e PCode/C99Native).</summary>
     private static long FileWriteNumberOp(long fileNum, string text, string op)
     {
-        RequireFileNumber(fileNum, op);
+        RequireFileNumber(fileNum, op, 2);   /* scrittura: 54 su un file aperto FOR INPUT */
         if (!FileNumberToHandle.TryGetValue(fileNum, out var handle)) return -1;
         text ??= "";
         var bytes = System.Text.Encoding.UTF8.GetBytes(text);
@@ -7266,7 +7303,11 @@ public static partial class IlRuntime
     /// testo della VM/C (gmb_syscall_fileio.c fo_bad_handle), catturabile da TRY/ON ERROR.</summary>
     private static FileStream GetFileForGet(long fileNum)
     {
-        if (OpenFiles.TryGetValue(ResolveFileNumber(fileNum), out var stream)) return stream;
+        if (OpenFiles.TryGetValue(ResolveFileNumber(fileNum), out var stream))
+        {
+            RequireFileAccess(fileNum, "GET #", 1);   /* 54: lettura da un file FOR OUTPUT */
+            return stream;
+        }
         throw new BasicException(ErrorCode.BadFileNumber, SourcePosition.Unknown,
             $"GET #: file number {fileNum} non aperto");
     }

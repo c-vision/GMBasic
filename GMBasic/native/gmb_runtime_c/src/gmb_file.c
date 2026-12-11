@@ -118,6 +118,18 @@ static int gmb_file_reclen[GMB_MAX_FILES] = {0};   /* LEN dei file aperti FOR RA
  * (14 colonne, la STESSA regola del PRINT a console — `PRINT #` scrive il testo come
  * appare a video). Conta i code point; un LF la azzera. */
 static int gmb_file_cols[GMB_MAX_FILES] = {0};
+/* Modalità di accesso per handle: bit 1 = lettura, bit 2 = scrittura (0 = slot libero).
+ * Serve all'errore 54 "file number N aperto in sola lettura/scrittura": la tabella
+ * gmb_file_handles[] da sola non dice se il file è stato aperto FOR INPUT o FOR OUTPUT.
+ * OPEN FOR RANDOM/BINARY ("w+") = lettura + scrittura. */
+static unsigned char gmb_file_access[GMB_MAX_FILES] = {0};
+
+static unsigned char gmb_file_mode_access(const char* mode) {
+    if (!mode || !*mode) return 3;
+    int r = (mode[0] == 'r') || strchr(mode, '+') != NULL;
+    int w = (mode[0] == 'w') || (mode[0] == 'a') || strchr(mode, '+') != NULL;
+    return (unsigned char)((r ? 1 : 0) | (w ? 2 : 0));
+}
 
 // EOF(handle): -1 (true) se il cursore è alla fine del file, 0 (false) altrimenti.
 gmb_int_t gmb_file_eof(gmb_int_t handle) {
@@ -167,7 +179,7 @@ gmb_int_t gmb_file_open_auto(gmb_string_t path, const char* mode, gmb_int_t* han
     FILE* f = gmb_file_fopen_mode(path.data, mode);
     if (!f) return -1;
     for (int i = 1; i < GMB_MAX_FILES; i++)
-        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; gmb_file_cols[i] = 0; *handle_out = i; g_s_file_error = 0; return 0; }
+        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; gmb_file_cols[i] = 0; gmb_file_access[i] = gmb_file_mode_access(mode); *handle_out = i; g_s_file_error = 0; return 0; }
     fclose(f);
     g_s_file_error = 1;
     return -1;
@@ -180,10 +192,10 @@ gmb_int_t gmb_file_open(gmb_string_t path, const char* mode, gmb_int_t* handle_o
      * se valido e libero; altrimenti alloca il primo libero ≥ 1. Così `DIM h` + `OPEN AS #h`
      * lascia h=0 (canone IL) mentre `#N`/FREEFILE usano il numero 1-based. */
     if (*handle_out >= 0 && *handle_out < GMB_MAX_FILES && !gmb_file_handles[*handle_out]) {
-        gmb_file_handles[*handle_out] = f; gmb_file_cols[*handle_out] = 0; g_s_file_error = 0; return 0;
+        gmb_file_handles[*handle_out] = f; gmb_file_cols[*handle_out] = 0; gmb_file_access[*handle_out] = gmb_file_mode_access(mode); g_s_file_error = 0; return 0;
     }
     for (int i = 1; i < GMB_MAX_FILES; i++)
-        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; gmb_file_cols[i] = 0; *handle_out = i; g_s_file_error = 0; return 0; }
+        if (!gmb_file_handles[i]) { gmb_file_handles[i] = f; gmb_file_cols[i] = 0; gmb_file_access[i] = gmb_file_mode_access(mode); *handle_out = i; g_s_file_error = 0; return 0; }
     fclose(f);
     g_s_file_error = 1;
     return -1;
@@ -196,6 +208,15 @@ gmb_int_t gmb_file_open(gmb_string_t path, const char* mode, gmb_int_t* handle_o
  * Catturabile da TRY/ON ERROR. Ritorna il codice di gmb_file_open (0 ok). */
 gmb_int_t gmb_file_open_checked(gmb_string_t path, const char* mode, gmb_int_t* handle_out,
                                 const char* mode_name, long line) {
+    /* File number già in uso: errore 55 con il testo canonico (le altre gambe fanno lo
+     * stesso controllo). Prima l'OPEN riusava un altro slot e il file del numero chiesto
+     * restava quello vecchio, senza dirlo. */
+    if (handle_out && *handle_out >= 0 && *handle_out < GMB_MAX_FILES && gmb_file_handles[*handle_out]) {
+        char msg[128];
+        snprintf(msg, sizeof msg, "OPEN: file number %d già aperto", (int)*handle_out);
+        gmb_raise_error(55, msg, line);
+        return -1;
+    }
     gmb_int_t rc = gmb_file_open(path, mode, handle_out);
     if (rc == 0) return 0;
     char msg[512];
@@ -471,6 +492,7 @@ gmb_int_t gmb_file_close(gmb_int_t handle) {
         gmb_file_handles[handle] = NULL;
         gmb_file_reclen[handle] = 0;
         gmb_file_cols[handle] = 0;
+        gmb_file_access[handle] = 0;
         return 0;
     }
     /* Handle di MEMORYMAP (IO.MEMORYMAP ... CLOSE mm): registro separato, non un file
@@ -493,6 +515,42 @@ gmb_int_t gmb_file_check_handle(gmb_int_t handle, const char* op, long line) {
     snprintf(msg, sizeof msg, "%s: file number %d non aperto", op, (int)handle);
     gmb_raise_error(56, msg, line);
     return 0;
+}
+
+/* Modalità di accesso di un handle: 0 = non aperto, bit 1 = lettura, bit 2 = scrittura. */
+gmb_int_t gmb_file_access_flags(gmb_int_t handle) {
+    if (handle < 0 || handle >= GMB_MAX_FILES || !gmb_file_handles[handle]) return 0;
+    return (gmb_int_t)gmb_file_access[handle];
+}
+
+/* Errore 54 "modalità errata": scrittura su un file aperto in sola lettura (PRINT #,
+ * WRITE #, PUT #) o lettura da uno aperto in sola scrittura (INPUT #, LINE INPUT #,
+ * GET #). Stesso testo su VM/C, C99Native, IL e PCode; catturabile da TRY/ON ERROR.
+ * Un handle non aperto NON è un 54: il 56 lo dice il chiamante (gmb_file_check_handle). */
+static gmb_int_t gmb_file_check_dir(gmb_int_t handle, const char* op, long line, int need_write) {
+    if (handle < 0 || handle >= GMB_MAX_FILES || !gmb_file_handles[handle]) return 0;
+    unsigned char a = gmb_file_access[handle];
+    if (!a) return 1;
+    char msg[160];
+    if (need_write && !(a & 2)) {
+        snprintf(msg, sizeof msg, "%s: file number %d aperto in sola lettura", op, (int)handle);
+        gmb_raise_error(54, msg, line);
+        return 0;
+    }
+    if (!need_write && !(a & 1)) {
+        snprintf(msg, sizeof msg, "%s: file number %d aperto in sola scrittura", op, (int)handle);
+        gmb_raise_error(54, msg, line);
+        return 0;
+    }
+    return 1;
+}
+
+gmb_int_t gmb_file_check_readable(gmb_int_t handle, const char* op, long line) {
+    return gmb_file_check_dir(handle, op, line, 0);
+}
+
+gmb_int_t gmb_file_check_writable(gmb_int_t handle, const char* op, long line) {
+    return gmb_file_check_dir(handle, op, line, 1);
 }
 
 /* --- File binario / accesso casuale (SEEK / PUT # / GET #) ---

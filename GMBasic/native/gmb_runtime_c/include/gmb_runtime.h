@@ -15,6 +15,7 @@
 #include <string.h>
 #include <math.h>
 #include <setjmp.h>
+#include "gmb_wasm_port.h"    /* wasm32-wasi: dichiarazioni delle primitive assenti (popen/pclose) */
 #include "gmb_trace.h"        /* stack trace BASIC: gmb_trace_line (inline) + frame */
 #include "gmb_llm_tok.h"      /* LLM.TOKENS / LLM.DETOKENIZE / LLM.TENSOROUT (ritorno come dato) */
 #include "gmb_ai_server.h"
@@ -165,9 +166,6 @@ gmb_val_t gmb_val_nil(void);
 void gmb_val_retain(gmb_val_t v);
 void gmb_val_release(gmb_val_t v);
 gmb_bool_t gmb_val_equals(gmb_val_t a, gmb_val_t b);
-/* Uguaglianza dinamica dell'operatore `=` (SET EXACT OFF): stringhe lasche (spazi
- * finali ignorati), numeri come gmb_val_equals. `==` usa gmb_val_equals. */
-gmb_bool_t gmb_val_loose_equals(gmb_val_t a, gmb_val_t b);
 /* Confronto ORDINATO (-1/0/1): stringa se uno dei due è STRINGA, altrimenti numerico. */
 gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b);
 /* 1 se il valore e' NIL (kind), indipendentemente dal tipo statico dell'operando. */
@@ -498,15 +496,6 @@ gmb_double_t gmb_string_to_double(gmb_string_t s);
  * numerici generici (prefisso numerico, resto ignorato). */
 gmb_double_t gmb_string_to_double_strict(gmb_string_t s);
 gmb_bool_t gmb_string_equals(gmb_string_t a, gmb_string_t b);
-/* Uguaglianza "lasca" dell'operatore `=`: con SET EXACT OFF (default) ignora gli spazi
- * finali di ENTRAMBI gli operandi; con SET EXACT ON è identica a gmb_string_equals.
- * `==` usa sempre gmb_string_equals (confronto esatto). Unica sorgente per VM/C e
- * C99Native (§0bis); il flag di sessione è globale di processo (SET EXACT). */
-gmb_bool_t gmb_string_equals_lax(gmb_string_t a, gmb_string_t b);
-/* Variante su C-string (operandi già estratti dalla pila della VM/C). */
-gmb_bool_t gmb_cstr_equals_lax(const char* a, const char* b);
-void gmb_set_exact(int on);
-int gmb_get_exact(void);
 int gmb_string_compare(gmb_string_t a, gmb_string_t b);   /* ordinale: <0 / 0 / >0 (strcmp) */
 /* Ordinale tra due valori stringa del runtime (operandi CASE gia' valutati, es.
  * CASE IS <op>/CASE <lo> TO <hi> su stringa in C99Native). Stessa semantica di
@@ -678,6 +667,16 @@ int gmb_err_handler_is(const void* buf);   /* 1 se l'handler ATTIVO è proprio `
 int gmb_err_resume_active(void);           /* 1 = modalità ON ERROR RESUME NEXT attiva */
 void gmb_err_set_resume_point(int id);     /* id del punto di ripresa (label emessa) */
 int gmb_err_take_resume_point(void);       /* preleva e azzera l'id (RESUME NEXT) */
+/* RESUME NEXT dentro un handler emesso come FUNZIONE (lfn_<nome>: handler di modulo di
+ * ON ERROR GOTO). Il longjmp verso il guard dell'istruzione fallita ripristinerebbe uno SP
+ * SOTTO la cornice corrente — UB, e la cornice del guard è già stata scavalcata dal longjmp
+ * dell'errore (misurato su C99Native: SIGSEGV/SIGBUS al posto di FUTURE-CALLER-RESUMED).
+ * Il handler SEGNALA la richiesta e ritorna; il chiamante — cornice viva — prosegue con un
+ * goto al blocco di dispatch dei punti di ripresa (`case <id>: goto __resume_<id>`).
+ * Implementate anche sul nativo (non solo wasm32): gmb_err_set_resume_point/take_resume_point
+ * servono al dispatch nativo di RESUME NEXT. */
+void gmb_err_resume_request(void);         /* il handler chiede di riprendere dopo il guasto */
+int gmb_err_take_resume_request(void);     /* 1 = richiesta presente (e la azzera) */
 void gmb_err_resume_mode_on(void);         /* accende la modalità resume-next */
 void gmb_err_wasm_unhandled(void);         /* errore senza handler: messaggio + exit(codice) */
 gmb_double_t gmb_val_to_double(gmb_val_t v);
@@ -985,10 +984,20 @@ gmb_int_t gmb_file_close(gmb_int_t handle);
  * "<op>: file number <n> non aperto" (stesso delle altre gambe). Ritorna 1 se
  * l'handle è valido, altrimenti solleva (catturabile da ON ERROR/TRY) e ritorna 0. */
 gmb_int_t gmb_file_check_handle(gmb_int_t handle, const char* op, long line);
+/* Modalità di accesso dell'handle: 0 = non aperto, bit 1 = lettura, bit 2 = scrittura. */
+gmb_int_t gmb_file_access_flags(gmb_int_t handle);
+/* Errore BASIC 54 "modalità errata" con il testo canonico
+ * "<op>: file number <n> aperto in sola lettura" (scrittura su un file FOR INPUT) o
+ * "<op>: file number <n> aperto in sola scrittura" (lettura da un file FOR OUTPUT).
+ * Un handle non aperto non solleva: il 56 lo dice gmb_file_check_handle.
+ * Ritorna 1 se l'operazione è ammessa, 0 se ha sollevato. */
+gmb_int_t gmb_file_check_readable(gmb_int_t handle, const char* op, long line);
+gmb_int_t gmb_file_check_writable(gmb_int_t handle, const char* op, long line);
 /* OPEN come statement: apertura fallita → errore BASIC 53 (file non trovato) o 76 (path
  * non valido) con il testo "OPEN \"<path>\" FOR <MODE>: impossibile aprire il file"
  * (stesso delle altre gambe). Catturabile da ON ERROR/TRY. Ritorna il codice di
- * gmb_file_open (0 = ok). */
+ * gmb_file_open (0 = ok). File number già in uso → errore BASIC 55 con il testo
+ * "OPEN: file number <n> già aperto". */
 gmb_int_t gmb_file_open_checked(gmb_string_t path, const char* mode, gmb_int_t* handle_out,
                                 const char* mode_name, long line);
 /* FERROR/READALL*: stato errore + liste (§0bis: la logica vive nel runtime condiviso). */

@@ -242,6 +242,20 @@ check_vm_error "SEEK file number mai aperto" "SEEK: file number 7 non aperto" \
 check_vm_error "LINE INPUT # file number mai aperto" "LINE INPUT #: file number 7 non aperto" \
   "DIM S AS STRING
 LINE INPUT #7, S"
+# Errori 55/54: testo canonico identico su VM/C, IL, PCode e C99Native (MiniTest
+# io/io_open_mode_errors.bas). L'apertura fallita non deve lasciare il file aperto.
+check_vm_error "OPEN file number già aperto" "OPEN: file number 1 già aperto" \
+  'OPEN "gmb_gate_reopen.txt" FOR OUTPUT AS #1
+OPEN "gmb_gate_reopen.txt" FOR OUTPUT AS #1'
+check_vm_error "PRINT # su file aperto FOR INPUT" "PRINT #: file number 1 aperto in sola lettura" \
+  'OPEN "gmb_gate_mode.txt" FOR OUTPUT AS #1
+CLOSE #1
+OPEN "gmb_gate_mode.txt" FOR INPUT AS #1
+PRINT #1, "x"'
+check_vm_error "INPUT # su file aperto FOR OUTPUT" "INPUT #: file number 1 aperto in sola scrittura" \
+  'DIM S AS STRING
+OPEN "gmb_gate_mode2.txt" FOR OUTPUT AS #1
+INPUT #1, S'
 
 # ── LINE INPUT # su un target NUMERICO ──────────────────────────────────────────────
 # `DIM n AS INTEGER` + `LINE INPUT #1, n`: la riga intera deve passare per VAL e la

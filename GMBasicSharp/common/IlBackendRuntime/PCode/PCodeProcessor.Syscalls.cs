@@ -184,20 +184,34 @@ internal sealed partial class PCodeProcessor
     /// ESCLUDE quel kind (attesa legittima dell'utente): senza questo controllo il processo
     /// resta appeso per sempre.
     ///
-    /// Due condizioni, entrambe necessarie:
-    /// • `HeadlessKeyboardService`: costruito solo da HeadlessRuntimeHost (runner/CI) e senza
-    ///   lettore di console (`Start()` è no-op, la coda si riempie solo per iniezione). Una
-    ///   tastiera di host interattivo (`KeyboardServiceConsole`) può invece ricevere tasti
-    ///   anche con stdin rediretto (SENDKEY/QueueKey): lì si parcheggia come prima.
-    /// • `Console.IsInputRedirected`: è l'analogo esatto di `isatty(0)==0` delle gambe C, che
-    ///   è il riferimento di parità. NON si usa `Graphics.IsAvailable`: la tastiera dell'host
-    ///   PCode è la headless anche con la grafica SDL, quindi non dice nulla sulla sorgente.
+    /// La discriminante (headless + stdin rediretto) ha UNA sola implementazione,
+    /// <see cref="Basic.IlBackend.IlRuntime.HasNoKeySource(CommonLib.Keyboard.IKeyboardService)"/>,
+    /// perché la stessa condizione serve al percorso GPM v2 (IlGpmRuntime.WaitKeyStep).
     /// </summary>
-    private bool NoKeySource()
+    private bool NoKeySource() => Basic.IlBackend.IlRuntime.HasNoKeySource(_runtime.Keyboard);
+
+    /// <summary>Errore BASIC 54 "modalità errata" (parità VM/C gmb_file_check_*, C99Native,
+    /// IL): scrittura su un file aperto FOR INPUT o lettura da uno aperto FOR OUTPUT. Il
+    /// FileService apre FOR INPUT in sola lettura e FOR OUTPUT/APPEND in sola scrittura,
+    /// quindi CanRead/CanWrite dicono la modalità. false = errore sollevato.</summary>
+    private bool RequireFileAccess(PCodeTask task, long fileNum, string op, bool write)
     {
-        if (_runtime.Keyboard is not CommonLib.Keyboard.HeadlessKeyboardService) return false;
-        try { return System.Console.IsInputRedirected; } catch { }
-        return false;
+        if (!task.FileHandles.TryGetValue((int)fileNum, out var h)) return true;  // il 56 lo dice il chiamante
+        var s = _runtime.File.GetStream(h);
+        if (s is null) return true;
+        // RaiseBasicError ritorna false quando l'errore è stato preso (TRY/ON ERROR):
+        // in quel caso la scrittura/lettura NON va eseguita.
+        if (write && !s.CanWrite)
+        {
+            RaiseBasicError(task, 54, $"{op}: file number {fileNum} aperto in sola lettura");
+            return false;
+        }
+        if (!write && !s.CanRead)
+        {
+            RaiseBasicError(task, 54, $"{op}: file number {fileNum} aperto in sola scrittura");
+            return false;
+        }
+        return true;
     }
 
     private void ExecuteFileCmd(PCodeTask task, byte subCode, int argCount)
@@ -222,6 +236,13 @@ internal sealed partial class PCodeProcessor
                 if (args.Length >= 4 && (args[3] is double || args[3] is null))
                 {
                     var fileNum = args[3] is double fn ? fn : 0.0;
+                    if (task.FileHandles.ContainsKey((int)fileNum))
+                    {
+                        // File number già in uso: errore ESPLICITO 55 con il testo canonico
+                        // (parità VM/C, C99Native, IL).
+                        RaiseBasicError(task, 55, $"OPEN: file number {(int)fileNum} già aperto");
+                        break;
+                    }
                     var fileName = args[0]?.ToString() ?? "";
                     var mode = args[1] is double m ? (int)m : 0;
                     var modeStr = mode switch
@@ -1882,6 +1903,7 @@ internal sealed partial class PCodeProcessor
                 if (vals.Length >= 2 && (vals[0] is double || vals[0] is null))
                 {
                     var fileNum = vals[0] is double fnPf ? fnPf : 0.0;
+                    if (!RequireFileAccess(task, (long)fileNum, "PRINT #", true)) break;
                     var isJson = task.FileContentTypes.TryGetValue((int)fileNum, out var ct) && ct == 1;
                     if (isJson && vals.Length >= 2)
                     {
@@ -1936,6 +1958,15 @@ internal sealed partial class PCodeProcessor
                 var ifFileNum = PopOptInt(task);
                 if (ifFileNum.HasValue && task.FileHandles.TryGetValue(ifFileNum.Value, out var ifh))
                 {
+                    if (!RequireFileAccess(task, ifFileNum.Value, "INPUT #", false))
+                    {
+                        for (int ip = 0; ip < ifTargets; ip++)
+                        {
+                            if (ifHints[ip] == 1) task.PushRef(0.0);
+                            else task.PushRef("");
+                        }
+                        break;
+                    }
                     var isJson = task.FileContentTypes.TryGetValue(ifFileNum.Value, out var ct) && ct == 1;
                     if (isJson)
                     {
@@ -2211,6 +2242,7 @@ internal sealed partial class PCodeProcessor
                 var wfFileNum = PopOptInt(task);
                 if (wfFileNum.HasValue && task.FileHandles.TryGetValue(wfFileNum.Value, out var wfH))
                 {
+                    if (!RequireFileAccess(task, wfFileNum.Value, "WRITE #", true)) break;
                     // Formato WRITE # (stile BASIC): numeri nudi, stringhe tra virgolette
                     // (doppie " escape come ""), BIT TRUE/FALSE, campi separati da virgola.
                     var sb = new System.Text.StringBuilder();
@@ -2251,6 +2283,12 @@ internal sealed partial class PCodeProcessor
                         // prosegue con un valore definito (come la VM/C).
                         if (RaiseBasicError(task, 56, $"GET #: file number {getFn} non aperto"))
                             task.PushRef(curUdt);
+                        return;
+                    }
+                    if (!RequireFileAccess(task, getFn, "GET #", false))
+                    {
+                        /* 54: lettura da un file aperto FOR OUTPUT. L'istanza resta com'era. */
+                        task.PushRef(curUdt);
                         return;
                     }
                     if (getDesc != null && getDesc.StartsWith('@') && getFn > 0
@@ -2405,6 +2443,7 @@ internal sealed partial class PCodeProcessor
                     var fileNum = fileNumRaw is double fd ? (int)fd : fileNumRaw is int fi ? fi : (int?)null;
                     if (fileNum.HasValue && task.FileHandles.TryGetValue(fileNum.Value, out var h))
                     {
+                        if (!RequireFileAccess(task, fileNum.Value, "PUT #", true)) break;
                         // PUT di un array di BYTE (descriptor "@y"): un byte grezzo per elemento.
                         if (putDesc != null && putDesc.StartsWith('@') && data is not null)
                         {
@@ -2452,7 +2491,10 @@ internal sealed partial class PCodeProcessor
             {
                 var fileNum = PopOptInt(task);
                 if (fileNum.HasValue && task.FileHandles.TryGetValue(fileNum.Value, out var h))
-                    task.PushRef(_runtime.File.ReadLine(h) ?? "");
+                {
+                    if (!RequireFileAccess(task, fileNum.Value, "LINE INPUT #", false)) task.PushRef("");
+                    else task.PushRef(_runtime.File.ReadLine(h) ?? "");
+                }
                 else
                 {
                     // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle,

@@ -18233,6 +18233,21 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     double mode = (argCount >= 8 && args[argCount-2].type == 1) ? args[argCount-2].num : 1.0;
                     double fileNum = (argCount >= 6 && args[argCount-4].type == 1) ? args[argCount-4].num : 0.0;
                     const char* cmode = mode == 0 ? "r" : mode == 2 ? "a" : (mode == 3 || mode == 4) ? "w+" : "w";
+                    /* File number già in uso: errore ESPLICITO 55 con il testo canonico
+                     * "OPEN: file number N già aperto" (parità C99Native/IL/PCode). Prima
+                     * la VM/C sovrascriveva g_vm_file_handles[fileNum] e il file aperto
+                     * prima restava aperto, irraggiungibile. */
+                    if ((int)fileNum >= 0 && (int)fileNum < 64 && g_vm_file_handles[(int)fileNum] > 0)
+                    {
+                        char omsg[128];
+                        snprintf(omsg, sizeof(omsg), "OPEN: file number %d già aperto", (int)fileNum);
+                        for (int i = 0; i < argCount && i < 16; i++) gmb_obj_release(args[i].ref);
+                        /* NIL PRIMA del raise: se il raise entra nel CATCH, un push DOPO
+                         * sporcherebbe lo stack che il CATCH si aspetta (e.Number vuoto). */
+                        push_nil(task);
+                        gmb_raise_basic_error(task, 55.0, omsg);
+                        break;
+                    }
                     /* VM/C ha una PROPRIA mappa g_vm_file_handles[fileNum] → il runtime handle
                      * è un token opaco: ALLOCA (≥1, gmb_file_open_auto). Onorare fileNum=0 qui
                      * darebbe handle 0 e, per il file number 1 di `PRINT #1`, slot 0 vs 1
@@ -18280,8 +18295,8 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                          * manca, 76 = Path not found per gli altri casi (permessi, path
                          * non valido). NIL resta sullo stack: l'AssignVariable successiva e
                          * un ON ERROR RESUME NEXT trovano un valore, mai un handle finto. */
+                        push_nil(task);   /* prima del raise: vedi il caso 55 qui sopra */
                         gmb_raise_basic_error(task, gmb_file_error() == 2 ? 53.0 : 76.0, fmsg);
-                        push_nil(task);
                     }
                 }
                 else
