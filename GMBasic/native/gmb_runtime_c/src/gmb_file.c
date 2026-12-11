@@ -189,6 +189,22 @@ gmb_int_t gmb_file_open(gmb_string_t path, const char* mode, gmb_int_t* handle_o
     return -1;
 }
 
+/* OPEN come statement: apertura FALLITA = errore ESPLICITO 53 (file non trovato) o 76
+ * (path non valido) con lo stesso testo della VM/C (gmb_vm_core.c OP_FILE_CMD). Prima
+ * l'emitter C99Native scartava il valore di gmb_file_open e il programma continuava in
+ * silenzio (trovato dal MiniTest io/open_missing_file.bas sulla gamba C99Native).
+ * Catturabile da TRY/ON ERROR. Ritorna il codice di gmb_file_open (0 ok). */
+gmb_int_t gmb_file_open_checked(gmb_string_t path, const char* mode, gmb_int_t* handle_out,
+                                const char* mode_name, long line) {
+    gmb_int_t rc = gmb_file_open(path, mode, handle_out);
+    if (rc == 0) return 0;
+    char msg[512];
+    snprintf(msg, sizeof msg, "OPEN \"%s\" FOR %s: impossibile aprire il file",
+             path.data ? path.data : "", mode_name);
+    gmb_raise_error(gmb_file_error() == 2 ? 53 : 76, msg, line);
+    return rc;
+}
+
 /* FREEFILE: primo numero di file LIBERO ≥ 1 (canone IL, 1-based; il numero 0 è riservato
  * a chi non passa un numero esplicito). Prima era uno STUB costante (`1`). */
 gmb_int_t gmb_file_free_file(void) {

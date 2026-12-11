@@ -26802,6 +26802,11 @@ static void st_open(ctx_t* c, gmb_stmt_t* s) {
             case GMB_TOK_Binary: mode = "w+"; break;
             default: break;
         }
+        /* Nome del modo per il messaggio d'errore canonico della VM/C. */
+        const char* mode_name = s->file_mode_tk == GMB_TOK_Input ? "INPUT"
+                             : s->file_mode_tk == GMB_TOK_Append ? "APPEND"
+                             : s->file_mode_tk == GMB_TOK_Random ? "RANDOM"
+                             : s->file_mode_tk == GMB_TOK_Binary ? "BINARY" : "OUTPUT";
         ind(c); sb_put(&c->out, "{ gmb_string_t __fp = ");
         emit_str_operand(c, s->file_path_expr);
         var_t* ohv = (s->file_num->kind == GMB_EXPR_VAR && !strchr(s->file_num->var ? s->file_num->var : "", '.'))
@@ -26815,9 +26820,10 @@ static void st_open(ctx_t* c, gmb_stmt_t* s) {
             /* Canone IL: la variabile È il file number → parti dal suo valore (es. FREEFILE). */
             sb_put(&c->out, "; gmb_int_t __foh = (gmb_int_t)(");
             emit_ident(c, ohv->name);
-            sb_put(&c->out, "); gmb_file_open(__fp, \"");
+            sb_put(&c->out, "); gmb_file_open_checked(__fp, \"");
             sb_put(&c->out, mode);
-            sb_put(&c->out, "\", &__foh); ");
+            /* Apertura fallita → errore 53/76 con il testo della VM/C (prima era un silenzio). */
+            sb_printf(&c->out, "\", &__foh, \"%s\", %d); ", mode_name, s->line);
             emit_ident(c, ohv->name);
             sb_put(&c->out, " = (gmb_double_t)__foh;");
             if (s->file_mode_tk == GMB_TOK_Random) {
@@ -26827,11 +26833,11 @@ static void st_open(ctx_t* c, gmb_stmt_t* s) {
             }
             sb_put(&c->out, " }\n");
         } else {
-            sb_put(&c->out, "; gmb_file_open(__fp, \"");
+            sb_put(&c->out, "; gmb_file_open_checked(__fp, \"");
             sb_put(&c->out, mode);
             sb_put(&c->out, "\", &(");
             emit_handle(c, s->file_num, s->line);
-            sb_put(&c->out, "));");
+            sb_printf(&c->out, "), \"%s\", %d);", mode_name, s->line);
             if (s->file_mode_tk == GMB_TOK_Random) {
                 sb_put(&c->out, " gmb_file_set_random(");
                 emit_handle(c, s->file_num, s->line);

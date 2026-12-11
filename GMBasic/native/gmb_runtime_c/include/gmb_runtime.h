@@ -985,6 +985,12 @@ gmb_int_t gmb_file_close(gmb_int_t handle);
  * "<op>: file number <n> non aperto" (stesso delle altre gambe). Ritorna 1 se
  * l'handle è valido, altrimenti solleva (catturabile da ON ERROR/TRY) e ritorna 0. */
 gmb_int_t gmb_file_check_handle(gmb_int_t handle, const char* op, long line);
+/* OPEN come statement: apertura fallita → errore BASIC 53 (file non trovato) o 76 (path
+ * non valido) con il testo "OPEN \"<path>\" FOR <MODE>: impossibile aprire il file"
+ * (stesso delle altre gambe). Catturabile da ON ERROR/TRY. Ritorna il codice di
+ * gmb_file_open (0 = ok). */
+gmb_int_t gmb_file_open_checked(gmb_string_t path, const char* mode, gmb_int_t* handle_out,
+                                const char* mode_name, long line);
 /* FERROR/READALL*: stato errore + liste (§0bis: la logica vive nel runtime condiviso). */
 int gmb_file_error(void);
 void gmb_file_error_set(int e);
