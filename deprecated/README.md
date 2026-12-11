@@ -5,7 +5,7 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
-## database/speed/ — storage gestito di SPEED (12 file, 1.482 righe)
+## database/speed/ — storage gestito e utility di SPEED (14 file, 1.574 righe)
 
 Motore KV gestito (`Memtable`, SSTable, Bloom filter, WAL, compattazione, cursori) rimasto
 orfano dopo la migrazione di SPEED al runtime C (2026-12-01, `NativeSpeed` → `gmb_db_speed_*`
@@ -19,8 +19,15 @@ Verifica con cui è stato dichiarato morto (2026-12-05): zero riferimenti fuori 
 file vivi solo in due commenti. `DatabaseIterator` (il lettore SST) non era istanziato da
 nessuno.
 
+Dal 2026-12-11 (commit "SPEED: utility e metodi morti deprecati") si sono aggiunti:
+- `Helpers.cs` (80) — `ImmutableArrayEqualityComparer` con solo auto-riferimenti e le
+  estensioni `Sum`/`Average` su `IEnumerable<decimal?>` mai usate;
+- `Database.RowCounts.cs` (12) — `RebuildManifestRowCounts`, il conteggio lo mantiene il C;
+- i metodi `ForceFlushTableSync` (flush globale via `FlushDurability`) e
+  `ValidateIntegrityQuick` (alias di `ValidateIntegrity`) rimossi dai partial `Database`.
+
 Restano vivi in `GMBasicSharp/modules/Database/SPEED/`: `NativeSpeed` (P/Invoke), `Database`
-(façade), `Manifest` (formato del manifest, letto anche dal C), `Config`, `Helpers`,
+(façade), `Manifest` (formato del manifest, letto anche dal C), `Config`,
 `SpeedRecordJson`, `SpeedQueryPlan`, `SpeedDurabilityMode` e i partial di `Database`.
 
 ## database/dbf/ — storage gestito di DBF (26 file, 13.170 righe)

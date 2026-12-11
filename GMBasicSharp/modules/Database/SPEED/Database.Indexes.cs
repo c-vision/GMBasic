@@ -39,9 +39,6 @@ public partial class Database
     /// controllo completo; il flag "quick" resta informativo).</summary>
     public (bool IsValid, string Message) ValidateIntegrityFull() => ValidateIntegrity();
 
-    /// <summary>Verifica di integrità rapida (il motore C esegue sempre il controllo completo).</summary>
-    public (bool IsValid, string Message) ValidateIntegrityQuick() => ValidateIntegrity();
-
     private (bool IsValid, string Message) ValidateWith(Func<long, (int Rc, string Message)> validate)
     {
         if (_h <= 0) return (false, "SPEED: database non aperto.");

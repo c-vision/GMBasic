@@ -9,13 +9,6 @@ namespace Basic.Databases.Speed;
 
 public partial class Database
 {
-    /// <summary>Forza il flush sincrono di una tabella (delega al flush globale del C).</summary>
-    public void ForceFlushTableSync(int tableId)
-    {
-        _ = tableId;
-        FlushDurability();
-    }
-
     /// <summary>
     /// Compatta il database (riunisce le run e recupera spazio). Il motore C compatta
     /// globalmente: il nome tabella resta per compatibilità della firma.
