@@ -525,9 +525,6 @@ public sealed partial class IlProgramCompiler
         typeof(Runtime.IFileService).GetMethod(nameof(Runtime.IFileService.Close), [typeof(long)])!;
     private static readonly MethodInfo FileOpenMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileOpenNumber), [typeof(string), typeof(string), typeof(long)])!;
-    /// <summary>OPEN con content type (1 = JSON): parità PCode — abilita il PRINT #h JSON.</summary>
-    private static readonly MethodInfo FileOpenJsonMethod =
-        typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileOpenNumber), [typeof(string), typeof(string), typeof(long), typeof(long)])!;
     /// <summary>OPEN come statement: apertura fallita → BasicException 53/76 (parità VM/C).</summary>
     private static readonly MethodInfo FileOpenCheckedMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileOpenNumberChecked), [typeof(string), typeof(string), typeof(long), typeof(long), typeof(string)])!;

@@ -77,23 +77,14 @@ public sealed partial class IlProgramCompiler
 
     private void EmitOpenStatement(OpenStmt stmt)
     {
-        var modeStr = stmt.Mode switch
+        var (modeStr, modeName) = stmt.Mode switch
         {
-            FileOpenMode.Input => "r",
-            FileOpenMode.Output => "w",
-            FileOpenMode.Append => "a",
-            FileOpenMode.Binary => "rb",
-            FileOpenMode.Random => "r+",
+            FileOpenMode.Input => ("r", "INPUT"),
+            FileOpenMode.Output => ("w", "OUTPUT"),
+            FileOpenMode.Append => ("a", "APPEND"),
+            FileOpenMode.Binary => ("rb", "BINARY"),
+            FileOpenMode.Random => ("r+", "RANDOM"),
             _ => throw new NotSupportedException($"Backend IL: OPEN FOR {stmt.Mode} non ancora supportato.")
-        };
-        var modeName = stmt.Mode switch
-        {
-            FileOpenMode.Input => "INPUT",
-            FileOpenMode.Output => "OUTPUT",
-            FileOpenMode.Append => "APPEND",
-            FileOpenMode.Binary => "BINARY",
-            FileOpenMode.Random => "RANDOM",
-            _ => "INPUT"
         };
         EmitExpression(stmt.FileName);
         _il.Emit(OpCodes.Ldstr, modeStr);

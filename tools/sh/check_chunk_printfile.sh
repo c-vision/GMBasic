@@ -146,14 +146,42 @@ check_lex_error "stringa non chiusa" 's = "abc'
 
 # ── Casi di ERRORE della VM ─────────────────────────────────────────────────────────
 # Un errore non deve essere un silenzio: exit != 0, messaggio giusto, nessun file creato
-# e nessuna riga eseguita dopo l'errore. Prima l'OPEN fallito pushava NIL e la VM
-# continuava (usciva 0 senza scrivere niente); PRINT #/GET #/CLOSE # su un file number
-# mai aperto facevano lo stesso.
+# e nessuna riga eseguita dopo l'errore. Gli stessi casi passano anche dalle gambe gestite
+# IL e PCode (test_ilrun): la pipeline C usa solo gmb_vm_host.
+
+# Rende stabile una riga di log: al posto delle cartelle mktemp mette segnaposti. Due run
+# A/B (cc vs zcc, hook pre-commit) hanno cartelle diverse e la riga PASS non deve divergere.
+# $WORK e $MISSING sono locali di check_vm_error (bash: visibili qui per scope dinamico).
+stable() {
+  local s="$1"
+  [ -n "${MISSING:-}" ] && s="${s//$MISSING/<file inesistente>}"
+  printf '%s' "${s//$WORK/<tmp>}"
+}
+
+# Verifica il log di un errore (l'uscita != 0 l'ha già controllata il chiamante).
+# $1 = etichetta, $2 = testo atteso, $3 = file che NON deve esistere (facoltativo),
+# $4 = file di log.
+check_error_output() {
+  local LABEL="$1" WANT="$2" NOFILE="$3" LOG="$4"
+  if ! grep -qF "$WANT" "$LOG"; then
+    echo "FAIL $LABEL: errore senza il motivo giusto: $(tail -1 "$LOG")"
+    BAD=$((BAD + 1))
+  elif [ -n "$NOFILE" ] && [ -f "$NOFILE" ]; then
+    echo "FAIL $LABEL: file creato lo stesso"
+    BAD=$((BAD + 1))
+  elif grep -q "dopo-errore" "$LOG"; then
+    echo "FAIL $LABEL: il programma continua dopo l'errore"
+    BAD=$((BAD + 1))
+  else
+    echo "PASS $LABEL :: $(stable "$(grep -m1 -F "$WANT" "$LOG")")"
+  fi
+}
+
 # $1 = nome del caso, $2 = testo atteso nel messaggio, $3 = righe BASIC da provare,
 # $4 = file che NON deve esistere (facoltativo).
 check_vm_error()
 {
-  local NAME="$1" WANT="$2" BODY="$3" NOFILE="${4:-}" WORK SRC OUT
+  local NAME="$1" WANT="$2" BODY="$3" NOFILE="${4:-}" WORK SRC OUT LEG ENGINE
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
   SRC="$WORK/case.bas"
   OUT="$WORK/case.chunk"
@@ -165,32 +193,10 @@ check_vm_error()
   elif "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
     echo "FAIL $NAME: gmb_vm_host esce 0"
     BAD=$((BAD + 1))
-  elif ! grep -qF "$WANT" "$WORK/log"; then
-    echo "FAIL $NAME: errore senza il motivo giusto: $(tail -1 "$WORK/log")"
-    BAD=$((BAD + 1))
-  elif [ -n "$NOFILE" ] && [ -f "$NOFILE" ]; then
-    echo "FAIL $NAME: file creato lo stesso"
-    BAD=$((BAD + 1))
-  elif grep -q "dopo-errore" "$WORK/log"; then
-    echo "FAIL $NAME: il programma continua dopo l'errore"
-    BAD=$((BAD + 1))
   else
-    # Il percorso che compare nel messaggio è una cartella mktemp: due run A/B
-    # (cc vs zcc, hook pre-commit) ne hanno una diversa e la riga PASS divergeva
-    # solo per quello, bloccando il commit. Si stampa un segnaposto stabile.
-    local SHOWN
-    SHOWN="$(grep -m1 -F "$WANT" "$WORK/log")"
-    if [ -n "${MISSING:-}" ]; then SHOWN="${SHOWN//$MISSING/<file inesistente>}"; fi
-    SHOWN="${SHOWN//$WORK/<tmp>}"
-    echo "PASS $NAME :: $SHOWN"
+    check_error_output "$NAME" "$WANT" "$NOFILE" "$WORK/log"
   fi
-
-  # Stesse verifiche sulle gambe GESTITE (IL e PCode, non la pipeline C): un OPEN/CLOSE #/
-  # GET # silenzioso o con un altro codice qui diventa rosso, non resta nascosto dietro la VM/C.
-  if [ "$LEGS_MISSING" = 1 ]; then
-    :  # SKIP dichiarato una volta sola, prima dei casi (vedi sotto)
-  else
-    local LEG ENGINE SHOWN_LEG
+  if [ "$LEGS_MISSING" = 0 ]; then
     for LEG in IL PCode; do
       ENGINE=il
       [ "$LEG" = "PCode" ] && ENGINE=pcode
@@ -198,20 +204,8 @@ check_vm_error()
       if ( cd "$MONO" && dotnet "$ILRUN" --engine=$ENGINE "$SRC" ) >"$WORK/$ENGINE.log" 2>&1; then
         echo "FAIL $NAME (gamba $LEG): il runner esce 0"
         BAD=$((BAD + 1))
-      elif ! grep -qF "$WANT" "$WORK/$ENGINE.log"; then
-        echo "FAIL $NAME (gamba $LEG): errore senza il motivo giusto: $(tail -1 "$WORK/$ENGINE.log")"
-        BAD=$((BAD + 1))
-      elif [ -n "$NOFILE" ] && [ -f "$NOFILE" ]; then
-        echo "FAIL $NAME (gamba $LEG): file creato lo stesso"
-        BAD=$((BAD + 1))
-      elif grep -q "dopo-errore" "$WORK/$ENGINE.log"; then
-        echo "FAIL $NAME (gamba $LEG): il programma continua dopo l'errore"
-        BAD=$((BAD + 1))
       else
-        SHOWN_LEG="$(grep -m1 -F "$WANT" "$WORK/$ENGINE.log")"
-        if [ -n "${MISSING:-}" ]; then SHOWN_LEG="${SHOWN_LEG//$MISSING/<file inesistente>}"; fi
-        SHOWN_LEG="${SHOWN_LEG//$WORK/<tmp>}"
-        echo "PASS $NAME (gamba $LEG) :: $SHOWN_LEG"
+        check_error_output "$NAME (gamba $LEG)" "$WANT" "$NOFILE" "$WORK/$ENGINE.log"
       fi
     done
   fi
