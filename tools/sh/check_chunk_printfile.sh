@@ -182,6 +182,46 @@ check_vm_error "GET # file number mai aperto" "GET #: file number 7 non aperto" 
 GET #7, , B"
 check_vm_error "CLOSE # file number mai aperto" "CLOSE #: file number 7 non aperto" \
   "CLOSE #7"
+
+# ── Caso di RIGA LUNGA ──────────────────────────────────────────────────────────────
+# gmb_file_read_line si fermava a 4095 byte e lasciava la coda nel buffer: la riga 1
+# arrivava tagliata e la riga 2 era il resto della riga 1. Il caso legge una riga di
+# 5000 byte e controlla che arrivi intera e che la riga dopo sia quella giusta.
+check_long_line()
+{
+  local NAME="LINE INPUT # riga > 4095 byte" WORK SRC OUT DATA
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate.XXXXXX")"
+  SRC="$WORK/case.bas"
+  OUT="$WORK/case.chunk"
+  DATA="$WORK/lunga.txt"
+  printf 'a%.0s' {1..5000} > "$DATA"
+  printf '\ncoda\n' >> "$DATA"
+  CASES=$((CASES + 1))
+  cat > "$SRC" <<EOF
+DIM l1 AS STRING
+DIM l2 AS STRING
+OPEN "$DATA" FOR INPUT AS #1
+LINE INPUT #1, l1
+LINE INPUT #1, l2
+CLOSE #1
+PRINT "len1="; LEN(l1); "|l2=["; l2; "]"
+EOF
+  if ! "$CHUNK" "$SRC" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME: gmbchunk: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif ! "$VMHOST" "$OUT" >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME: gmb_vm_host: $(tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  elif ! grep -qF "len1= 5000 |l2=[coda]" "$WORK/log"; then
+    echo "FAIL $NAME: $(grep -m1 -F "len1=" "$WORK/log" || tail -1 "$WORK/log")"
+    BAD=$((BAD + 1))
+  else
+    echo "PASS $NAME :: 5000 byte, riga 2 = coda"
+  fi
+  rm -rf "$WORK"
+}
+
+check_long_line
 # I casi di errore girano sempre: se nessun MiniTest ha prodotto byte da confrontare
 # il gate non ha verificato niente e deve essere rosso lo stesso.
 if [ "$BYTES" -eq 0 ]; then
