@@ -78,38 +78,6 @@ public static class IsamOfflineToolkit
     }
 
     /// <summary>
-    /// Replays a <c>.repl</c> sidecar log onto a secondary ISAM file.
-    /// </summary>
-    /// <param name="replLogPath">Path to the replication log.</param>
-    /// <param name="targetIsdbPath">Path to the secondary .isdb file.</param>
-    /// <param name="evaluator">Key expression evaluator for index operations.</param>
-    /// <returns>Number of log lines applied.</returns>
-    public static int ApplyReplicationLog(
-        string replLogPath,
-        string targetIsdbPath,
-        KeyExpressionEvaluatorCallback evaluator)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(replLogPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetIsdbPath);
-        ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API
-        using var engine = OpenEngine(targetIsdbPath);
-        return engine.ApplyReplication(replLogPath);
-    }
-
-    public static int FollowReplicationLog(
-        string replLogPath,
-        string targetIsdbPath,
-        KeyExpressionEvaluatorCallback evaluator,
-        string? checkpointPath = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(replLogPath);
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetIsdbPath);
-        ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API
-        using var engine = OpenEngine(targetIsdbPath);
-        return engine.FollowReplication(replLogPath, checkpointPath);
-    }
-
-    /// <summary>
     /// Ships pending <c>.repl</c> lines to a TCP receiver (primary side) — C
     /// <c>ReplicationTcpShipper_ShipOnce</c> (ACK/offset/checkpoint identici al mittente managed).
     /// </summary>
@@ -130,24 +98,6 @@ public static class IsamOfflineToolkit
         if (shipped < 0)
             throw new InvalidOperationException($"Replication ship fallito (gmb_db rc={shipped}): {replLogPath}");
         return shipped;
-    }
-
-    /// <summary>
-    /// Listens once on <paramref name="port"/> and applies received replication lines to a secondary ISAM file.
-    /// </summary>
-    public static int ReceiveReplicationTcp(
-        int port,
-        string targetIsdbPath,
-        KeyExpressionEvaluatorCallback evaluator,
-        string? checkpointPath = null)
-    {
-        ArgumentException.ThrowIfNullOrWhiteSpace(targetIsdbPath);
-        ArgumentNullException.ThrowIfNull(evaluator);   // compatibilità API
-        using var engine = OpenEngine(targetIsdbPath);
-        // Ricezione + apply nel motore C (gmb_db_isam_replication_recv): il checkpoint è
-        // gestito dal motore; il parametro resta per compatibilità.
-        _ = checkpointPath;
-        return engine.ReplicationRecvTcp(port, checkpointPath);
     }
 
     /// <summary>
