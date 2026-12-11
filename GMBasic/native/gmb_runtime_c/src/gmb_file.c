@@ -466,13 +466,20 @@ snprintf(buf, sizeof(buf), "%.15g", v);
 }
 
 gmb_int_t gmb_file_close(gmb_int_t handle) {
-    if (handle < 0 || handle >= GMB_MAX_FILES || !gmb_file_handles[handle]) return -1;
-    fclose(gmb_file_handles[handle]);
-    gmb_file_handles[handle] = NULL;
-    gmb_file_reclen[handle] = 0;
-    gmb_file_cols[handle] = 0;
-    return 0;
+    if (handle >= 0 && handle < GMB_MAX_FILES && gmb_file_handles[handle]) {
+        fclose(gmb_file_handles[handle]);
+        gmb_file_handles[handle] = NULL;
+        gmb_file_reclen[handle] = 0;
+        gmb_file_cols[handle] = 0;
+        return 0;
+    }
+    /* Handle di MEMORYMAP (IO.MEMORYMAP ... CLOSE mm): registro separato, non un file
+     * number mai aperto. Va chiusa la mappa (parità IL/PCode: IsMemoryMap). */
+    return gmb_mmap_close(handle) == 0 ? 0 : -1;
 }
+
+/* true se l'handle è una mappa aperta (tabella g_mmaps, più sotto in questo file). */
+static int gmb_mmap_alive(int64_t h);
 
 /* Un file number che non è in gmb_file_handles[] non è un file vuoto: è un errore
  * ESPLICITO 56 (Bad file number or handle). Prima CLOSE #/GET # su un handle mai aperto
@@ -481,6 +488,7 @@ gmb_int_t gmb_file_close(gmb_int_t handle) {
  * di PCode e di IL; catturabile da TRY/ON ERROR. Ritorna 1 se l'handle è valido. */
 gmb_int_t gmb_file_check_handle(gmb_int_t handle, const char* op, long line) {
     if (handle >= 0 && handle < GMB_MAX_FILES && gmb_file_handles[handle]) return 1;
+    if (gmb_mmap_alive(handle)) return 1;   /* CLOSE di una mappa: non è un errore 56 */
     char msg[160];
     snprintf(msg, sizeof msg, "%s: file number %d non aperto", op, (int)handle);
     gmb_raise_error(56, msg, line);
@@ -1913,6 +1921,8 @@ static gmb_mmap_t* mmap_find(int64_t h)
         if (g_mmaps[i].used && g_mmaps[i].handle == h) return &g_mmaps[i];
     return NULL;
 }
+
+static int gmb_mmap_alive(int64_t h) { return mmap_find(h) != NULL; }
 
 int64_t gmb_mmap_open(const char* path)
 {

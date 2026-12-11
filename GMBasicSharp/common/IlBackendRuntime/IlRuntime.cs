@@ -2784,6 +2784,9 @@ public static partial class IlRuntime
     {
         if (FileNumberToHandle.ContainsKey(fileNum) || OpenFiles.ContainsKey(fileNum))
             return FileCloseNumber(fileNum);
+        // Handle di MEMORYMAP (IO.MEMORYMAP ... CLOSE mm): registro separato, non un file
+        // number mai aperto (stessa regola del syscall CLOSE di PCode).
+        if (IsMemoryMap(fileNum)) { MemoryMapClose(fileNum); return 0; }
         throw new BasicException(ErrorCode.BadFileNumber, SourcePosition.Unknown,
             $"CLOSE #: file number {fileNum} non aperto");
     }

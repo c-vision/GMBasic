@@ -84,6 +84,12 @@ static int gmb_fo_15(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
         g_vm_file_handles[idx] = 0;
         g_vm_file_content_types[idx] = 0;
     }
+    /* Handle di MEMORYMAP (IO.MEMORYMAP ... CLOSE mm): registro separato, non un file
+     * number mai aperto (parità IL/PCode: IsMemoryMap). */
+    else if (gmb_mmap_close(idx) == 0)
+    {
+        return 0;
+    }
     /* Stesso numero: chiude anche un handle JSON storico (JSON OPEN → OP_JFILE_OPEN), che
      * vive in un registro separato. Se non c'è niente da chiudere, errore ESPLICITO 56
      * (prima CLOSE # su un file number mai aperto era un no-op silenzioso). */
