@@ -56,7 +56,5 @@ SUB Main()
   DumpBytes("/tmp/gmb_mt_wfchunk_s.txt", "wrs")
   DumpBytes("/tmp/gmb_mt_wfchunk_z.txt", "wrz")
 
-  KILL "/tmp/gmb_mt_wfchunk_q.txt"
-  KILL "/tmp/gmb_mt_wfchunk_s.txt"
-  KILL "/tmp/gmb_mt_wfchunk_z.txt"
+  ' I file RESTANO per il confronto dei byte del gate (vedi printfile_chunk_bytes.bas).
 END SUB

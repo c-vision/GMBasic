@@ -65,7 +65,5 @@ SUB Main()
   DumpBytes("/tmp/gmb_mt_ou_using.txt", "using")
   DumpBytes("/tmp/gmb_mt_ou_usingw.txt", "usingw")
 
-  KILL "/tmp/gmb_mt_ou_open.txt"
-  KILL "/tmp/gmb_mt_ou_using.txt"
-  KILL "/tmp/gmb_mt_ou_usingw.txt"
+  ' I file RESTANO per il confronto dei byte del gate (vedi printfile_chunk_bytes.bas).
 END SUB

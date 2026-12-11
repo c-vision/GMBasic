@@ -85,9 +85,6 @@ SUB Main()
   DumpBytes("/tmp/gmb_mt_pfchunk_hold.txt", "hold")
   DumpBytes("/tmp/gmb_mt_pfchunk_num.txt", "num")
 
-  KILL "/tmp/gmb_mt_pfchunk_one.txt"
-  KILL "/tmp/gmb_mt_pfchunk_comma.txt"
-  KILL "/tmp/gmb_mt_pfchunk_chr1.txt"
-  KILL "/tmp/gmb_mt_pfchunk_hold.txt"
-  KILL "/tmp/gmb_mt_pfchunk_num.txt"
+  ' I file RESTANO: il gate li cancella prima di ogni esecuzione e confronta i byte
+  ' DOPO (anche sulla gamba C99Native, dove KILL funziona e li farebbe sparire).
 END SUB

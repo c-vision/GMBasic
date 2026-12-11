@@ -163,8 +163,6 @@ int gmb_c99_var_coll_sorted(ctx_t* c, const char* name);
 void sb_ident(sb_t* b, const char* name);
 char* sb_ident_to(char* dst, const char* name);
 void emit_ident(ctx_t* c, const char* name);
-void emit_fnval_indirect(ctx_t* c, const char* ret, const char* tgt,
-                         const char* params, const char* args);
 const char* ctype_name(int ty);
 void sb_bound_ident(sb_t* b, const char* arr, int k);
 void emit_var_ref(ctx_t* c, const var_t* v);

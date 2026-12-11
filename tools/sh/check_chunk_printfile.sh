@@ -112,7 +112,57 @@ check_file()
   return 0
 }
 
-for f in "${FILES[@]}"; do check_file "$f" || BAD=$((BAD + 1)); done
+# ── Gamba C99Native degli stessi file ───────────────────────────────────────────────
+# Il confronto dei byte qui sopra passa solo da `gmbchunk` + `gmb_vm_host`: l'emitter C
+# (`gmb_c99_emit.c`) non veniva mai eseguito su questi quattro file, quindi una sua
+# divergenza sui byte (PRINT #/WRITE #, zona di stampa, INPUT #, OPEN USING) restava
+# invisibile. Qui lo stesso .bas si compila con l'emitter C e gira come eseguibile
+# nativo, e la stessa riga `' CHUNK-BYTES:` viene confrontata una seconda volta.
+NATIVE_RUN="$MONO/tools/sh/gmb_c99native_run.sh"
+NATIVE_MISSING=0
+[ -f "$NATIVE_RUN" ] || NATIVE_MISSING=1
+
+check_file_native()
+{
+  local FILE="$1" NAME="${1#$MONO/shared/minitests/}" WORK path want got bad=0
+  grep -q "^' CHUNK-BYTES: " "$FILE" || return 0   # niente byte dichiarati: niente da rifare
+  if [ "$NATIVE_MISSING" = 1 ]; then
+    echo "SKIP $NAME (gamba C99Native: runner assente: $NATIVE_RUN)"
+    return 0
+  fi
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/gmb_chunk_gate_native.XXXXXX")"
+  while IFS= read -r line; do path="${line#*: }"; rm -f "${path%% *}"; done \
+    < <(grep -E "^' CHUNK-BYTES: " "$FILE")
+  # Il runner fa `cd` sulla cartella del sorgente: serve un path ASSOLUTO (da riga di
+  # comando il gate accetta anche un path relativo).
+  local ABS
+  ABS="$(cd "$(dirname "$FILE")" && pwd)/$(basename "$FILE")"
+  if ! ( cd "$WORK" && bash "$NATIVE_RUN" "$ABS" ) >"$WORK/log" 2>&1; then
+    echo "FAIL $NAME (gamba C99Native: $(tail -1 "$WORK/log"))"
+    rm -rf "$WORK"
+    return 1
+  fi
+  while IFS= read -r line; do
+    path="${line#*: }"; path="${path%% *}"
+    want="${line#*: }"; want="${want#"$path"}"; want="${want# }"
+    got="$(bytes "$path")"
+    CASES=$((CASES + 1))
+    BYTES=$((BYTES + 1))
+    if [ "$got" = "$want" ]; then
+      echo "PASS $NAME (gamba C99Native) :: $(basename "$path")"
+    else
+      echo "FAIL $NAME (gamba C99Native) :: $(basename "$path") byte: [$got] attesi: [$want]"
+      bad=$((bad + 1))
+    fi
+  done < <(grep -E "^' CHUNK-BYTES: " "$FILE")
+  rm -rf "$WORK"
+  [ "$bad" -eq 0 ]
+}
+
+for f in "${FILES[@]}"; do
+  check_file "$f" || BAD=$((BAD + 1))
+  check_file_native "$f" || BAD=$((BAD + 1))
+done
 
 # ── Casi di ERRORE: letterale senza chiusura ─────────────────────────────────────────
 # Un letterale che arriva a EOF senza chiusura (`""""` raw, oppure `"abc`) mangerebbe il

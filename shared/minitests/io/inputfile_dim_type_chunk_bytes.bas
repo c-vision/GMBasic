@@ -104,7 +104,5 @@ SUB Main()
   DumpBytes("/tmp/gmb_mt_dimtype_csv.txt", "csv")
   DumpBytes("/tmp/gmb_mt_dimtype_out.txt", "out")
 
-  KILL "/tmp/gmb_mt_dimtype_txt.txt"
-  KILL "/tmp/gmb_mt_dimtype_csv.txt"
-  KILL "/tmp/gmb_mt_dimtype_out.txt"
+  ' I file RESTANO per il confronto dei byte del gate (vedi printfile_chunk_bytes.bas).
 END SUB

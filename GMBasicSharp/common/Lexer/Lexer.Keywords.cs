@@ -1338,7 +1338,6 @@ public sealed partial class Lexer
         // --- FUNZIONI di AGRREGAZIONE SPEED ---
         { "SUM", TokenKind.Sum },
         { "AVG", TokenKind.Avg },
-        { "AVERAGE", TokenKind.Avg },
 
         // --- NUOVE FUNZIONI DI INTROSPEZIONE DBF ---
         { "USED", TokenKind.Used },

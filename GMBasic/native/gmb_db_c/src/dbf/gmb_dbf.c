@@ -2016,17 +2016,6 @@ int gmb_db_dbf_total_on_scope(int64_t h, const char* destPath, const char* keyFi
     return gmb_db_dbf_total_on_ranged(h, destPath, keyField, sumFieldsCsv, condition, whileCondition, 0, 0);
 }
 
-int gmb_db_dbf_aggregate_expr(int64_t h, const char* expression, int kind,
-                              const char* condition, const char* whileCondition,
-                              int scopeKind, int scopeCount,
-                              double* outValue, double* outCount)
-{
-    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
-    if (!hh || !hh->u.dbf.engine) return GMB_DB_ERR;
-    return DbfEngine_AggregateScoped(hh->u.dbf.engine, expression, kind, condition, whileCondition,
-                                     scopeKind, scopeCount, outValue, outCount);
-}
-
 int gmb_db_dbf_total_on_cond(int64_t h, const char* destPath, const char* keyField,
                              const char* sumFieldsCsv, const char* condition)
 {
@@ -2241,9 +2230,6 @@ int gmb_db_dbf_set_exact(int64_t h, int on)
     int i;
     (void)h;
     g_dbf_set_exact_on = on ? 1 : 0;
-    /* SET EXACT governa ANCHE i confronti `=` (non solo i SEEK): il flag vive nel
-     * runtime condiviso, così l'operatore `=` (OP_CMP_EQ) e i filtri DBF lo vedono. */
-    gmb_set_exact(on);
     for (i = 1; i < GMB_DB_MAX_HANDLES; i++)
         if (g_handles[i].kind == GMB_H_DBF && g_handles[i].u.dbf.engine)
             DbfEngine_SetExact(g_handles[i].u.dbf.engine, on);
