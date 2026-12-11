@@ -230,6 +230,8 @@ check_vm_error "CLOSE # file number mai aperto" "CLOSE #: file number 7 non aper
   "CLOSE #7"
 check_vm_error "PRINT # file number mai aperto" "PRINT #: file number 7 non aperto" \
   'PRINT #7, "x"'
+check_vm_error "WRITE # file number mai aperto" "WRITE #: file number 7 non aperto" \
+  'WRITE #7, "x"'
 check_vm_error "PUT # file number mai aperto" "PUT #: file number 7 non aperto" \
   'PUT #7, , "x"'
 check_vm_error "INPUT # file number mai aperto" "INPUT #: file number 7 non aperto" \

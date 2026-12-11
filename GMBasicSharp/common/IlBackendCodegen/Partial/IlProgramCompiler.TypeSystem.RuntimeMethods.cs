@@ -537,6 +537,9 @@ public sealed partial class IlProgramCompiler
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileWriteTabZone), [typeof(long)])!;
     private static readonly MethodInfo FileWriteNumberMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.FileWriteNumber), [typeof(long), typeof(string)])!;
+    /// <summary>WRITE #: stesso scrittore, ma il file number mai aperto dice "WRITE #".</summary>
+    private static readonly MethodInfo WriteFileNumberMethod =
+        typeof(IlRuntime).GetMethod(nameof(IlRuntime.WriteFileNumber), [typeof(long), typeof(string)])!;
     private static readonly MethodInfo FileWriteFieldMethod =
         typeof(IlRuntime).GetMethod(nameof(IlRuntime.WriteField), [typeof(object)])!;
     private static readonly MethodInfo FileReadLineNumberMethod =

@@ -2226,6 +2226,11 @@ internal sealed partial class PCodeProcessor
                     }
                     _runtime.File.WriteLine(wfH, sb.ToString());
                 }
+                else
+                    // File number mai aperto: errore ESPLICITO 56 (parità VM/C fo_bad_handle),
+                    // non un WRITE # che non scrive niente e non avvisa. Il testo dice
+                    // "WRITE #", non "PRINT #": sono statement diversi.
+                    RaiseBasicError(task, 56, $"WRITE #: file number {wfFileNum ?? 0} non aperto");
                 break;
             }
             case SysCall.GET_FILE:

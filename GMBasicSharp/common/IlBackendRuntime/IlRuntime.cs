@@ -2888,10 +2888,12 @@ public static partial class IlRuntime
             $"{op}: file number {fileNum} non aperto");
     }
 
-    /// <summary>WRITE via file number.</summary>
-    public static long FileWriteNumber(long fileNum, string text)
+    /// <summary>Scrittura via file number. `op` è il nome dell'operazione nel messaggio
+    /// d'errore: PRINT # e WRITE # sono statement diversi e lo dicono (parità VM/C, che
+    /// distingue syscall 16 e 19, e PCode/C99Native).</summary>
+    private static long FileWriteNumberOp(long fileNum, string text, string op)
     {
-        RequireFileNumber(fileNum, "PRINT #");
+        RequireFileNumber(fileNum, op);
         if (!FileNumberToHandle.TryGetValue(fileNum, out var handle)) return -1;
         text ??= "";
         var bytes = System.Text.Encoding.UTF8.GetBytes(text);
@@ -2907,6 +2909,13 @@ public static partial class IlRuntime
         FileColumn[fileNum] = col;
         return bytes.Length;
     }
+    /// <summary>PRINT # via file number.</summary>
+    public static long FileWriteNumber(long fileNum, string text)
+        => FileWriteNumberOp(fileNum, text, "PRINT #");
+    /// <summary>WRITE # via file number: file number mai aperto → "WRITE #: file number N non
+    /// aperto", come PCode/VM/C/C99Native (prima il testo diceva "PRINT #").</summary>
+    public static long WriteFileNumber(long fileNum, string text)
+        => FileWriteNumberOp(fileNum, text, "WRITE #");
     /// <summary>Formatta UN campo per WRITE # (stile BASIC, parità PCode WRITE_FILE):
     /// stringhe tra virgolette (doppie " escape come ""), double -1/0 → TRUE/FALSE,
     /// bool TRUE/FALSE, null → NULL, resto invariant. Campi separati da virgola e

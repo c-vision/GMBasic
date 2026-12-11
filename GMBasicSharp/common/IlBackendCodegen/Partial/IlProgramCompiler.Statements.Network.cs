@@ -141,7 +141,7 @@ public sealed partial class IlProgramCompiler
             {
                 EmitInt64Argument(stmt.FileNumber);
                 _il.Emit(OpCodes.Ldstr, ",");
-                _il.Emit(OpCodes.Call, FileWriteNumberMethod);
+                _il.Emit(OpCodes.Call, WriteFileNumberMethod);
                 _il.Emit(OpCodes.Pop);
             }
             EmitInt64Argument(stmt.FileNumber);
@@ -150,12 +150,12 @@ public sealed partial class IlProgramCompiler
             var argClr = DataTypeMapper.Map(NormalizeInferredType(InferType(arg)), _types, _classTypes);
             if (argClr.IsValueType) _il.Emit(OpCodes.Box, argClr);
             _il.Emit(OpCodes.Call, FileWriteFieldMethod);
-            _il.Emit(OpCodes.Call, FileWriteNumberMethod);
+            _il.Emit(OpCodes.Call, WriteFileNumberMethod);
             _il.Emit(OpCodes.Pop);
         }
         EmitInt64Argument(stmt.FileNumber);
         _il.Emit(OpCodes.Ldstr, "\n");
-        _il.Emit(OpCodes.Call, FileWriteNumberMethod);
+        _il.Emit(OpCodes.Call, WriteFileNumberMethod);
         _il.Emit(OpCodes.Pop);
     }
 
