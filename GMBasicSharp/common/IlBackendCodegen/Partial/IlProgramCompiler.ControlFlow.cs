@@ -1349,7 +1349,11 @@ public sealed partial class IlProgramCompiler
         else if (clrType == typeof(Int32)) _il.Emit(OpCodes.Conv_I4);
         else if (clrType == typeof(Int64)) _il.Emit(OpCodes.Conv_I8);
         else if (clrType == typeof(float)) _il.Emit(OpCodes.Conv_R4);
-        else if (clrType != typeof(double)) _il.Emit(OpCodes.Conv_R8);
+        // Contatore double/non tipizzato: Conv_R8 SEMPRE. Su un valore già double e' un
+        // no-op; su un intero (variabile LONG, elemento di array LONG, ...) converte i bit
+        // — senza, l'Int64 restava grezzo in un local Double e FOR partiva da 0
+        // (bug 2026-12-10: FOR i = L1 TO 3 con L1 AS LONG = 2 faceva 4 giri).
+        else _il.Emit(OpCodes.Conv_R8);
     }
 
     private (int SymbolId, LocalBuilder EndLocal, LocalBuilder StepLocal) ResolveForLoopState(Token variable)
