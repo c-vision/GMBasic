@@ -27228,9 +27228,8 @@ static void st_lineinput(ctx_t* c, gmb_stmt_t* s) {
             ind(c); sb_put(&c->out, "{ gmb_string_t __li = gmb_console_readline(); ");
             emit_net_lhs(c, v);
             if (v->type == TY_STR) sb_put(&c->out, " = gmb_string_alloc(__li.data ? __li.data : \"\"); gmb_string_free(&__li); }\n");
-            /* VAL a PREFISSO come le altre gambe (VAL di IL/PCode/gmbchunk):
-             * gmb_string_to_double mappava TRUE/FALSE a -1/0, quindi una riga "TRUE"
-             * dava -1 qui e 0 su IL/PCode/VM-C (io/line_input_val_prefix.bas). */
+            /* VAL a prefisso: una riga "TRUE" vale 0 come su IL/PCode/VM-C
+             * (io/line_input_val_prefix.bas). */
             else sb_put(&c->out, " = gmb_parse_num(__li.data ? __li.data : \"\", NULL); gmb_string_free(&__li); }\n");
             return;
         }
@@ -27250,8 +27249,6 @@ static void st_lineinput(ctx_t* c, gmb_stmt_t* s) {
             sb_put(&c->out, ", &__li); ");
             if (v->byref && !v->captured) sb_put(&c->out, "*");
             emit_ident(c, v->name);
-            /* VAL a PREFISSO (gmb_parse_num), non gmb_string_to_double: quello mappa
-             * TRUE/FALSE a -1/0 e dava -1 dove IL/PCode/VM-C danno 0. */
             sb_put(&c->out, " = gmb_parse_num(__li.data ? __li.data : \"\", NULL); gmb_string_free(&__li); }\n");
             return;
         }
