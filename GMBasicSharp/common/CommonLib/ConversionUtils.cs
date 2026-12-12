@@ -84,16 +84,30 @@ public static class ConversionUtils
 
         switch (value)
         {
-            case float f: result = f.ToString(CultureInfo.InvariantCulture); break;
-            case double d: result = d.ToString("G15", CultureInfo.InvariantCulture); break;
+            case float f:
+                if (f == 0.0f) f = 0.0f;   /* -0.0 -> "0" (parita con PRINT e backend C) */
+                result = f.ToString(CultureInfo.InvariantCulture); break;
+            case double d:
+                if (d == 0.0) d = 0.0;     /* -0.0 -> "0" (parita con PRINT e backend C) */
+                result = d.ToString("G15", CultureInfo.InvariantCulture); break;
             case decimal dec: result = dec.ToString(CultureInfo.InvariantCulture); break;
             case bool b: return b ? "True" : "False";
+            case string s: return s;
             default: result = value?.ToString() ?? string.Empty; break;
         }
 
-        if (value is IConvertible && !value.GetType().IsEnum && value is not string
-            && decimal.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), NumberStyles.Any, CultureInfo.InvariantCulture, out var decVal) && decVal >= 0)
-            return " " + result;
+        /* Spazio iniziale per i numeri non negativi: TEST SUL TIPO, non su
+         * decimal.TryParse(ToString). Il vecchio try-parse falliva per un double oltre il
+         * range Decimal ("1.5E+30") → CSTR(1.5e30) perdeva lo spazio iniziale (divergenza
+         * IL vs PCode/VM-C/C99). */
+        if (value is float nf) return nf >= 0.0f ? " " + result : result;
+        if (value is double nd) return nd >= 0.0 ? " " + result : result;
+        if (value is decimal nm) return nm >= 0m ? " " + result : result;
+        if (value is IConvertible && !value.GetType().IsEnum)
+        {
+            try { if (Convert.ToDouble(value, CultureInfo.InvariantCulture) >= 0.0) return " " + result; }
+            catch { /* non numerico: nessuno spazio */ }
+        }
 
         return result;
     }

@@ -1368,6 +1368,7 @@ internal sealed partial class PCodeProcessor
     /// + spazio iniziale per i non negativi. Usato dalla fusione OP_NATIVE_STRING_APPEND_LOOP.</summary>
     private static string CstrInvariant(double value)
     {
+        if (value == 0.0) value = 0.0;   /* -0.0 -> "0" (parita con CSTR/PRINT/backend C) */
         var cs = value.ToString("G15", CultureInfo.InvariantCulture);
         if (!cs.StartsWith("-")) cs = " " + cs;
         return cs;

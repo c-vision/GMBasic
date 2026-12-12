@@ -112,6 +112,17 @@ gmb_string_t gmb_int_to_string(gmb_int_t val) {
     return gmb_string_alloc(buf);
 }
 
+/* Normalizza l'esponente del formato %g alla forma .NET "G15": 'E' maiuscola e segno
+ * esplicito ("1e+15" -> "1E+15", "1e15" -> "1E+15"). Usata da ogni double->stringa della
+ * superficie BASIC (gmb_str_basic per STR$/CSTR, gmb_print_double per PRINT), per la parita'
+ * con IL/PCode/VM-C, che formattano con .NET G15. */
+void gmb_exp_upper(char* buf) {
+    char* e = strchr(buf, 'e');
+    if (!e) return;
+    *e = 'E';
+    if (e[1] != '-' && e[1] != '+') { memmove(e + 2, e + 1, strlen(e + 1) + 1); e[1] = '+'; }
+}
+
 gmb_string_t gmb_double_to_string(gmb_double_t val) {
     char buf[64];
     /* Parità col formato .NET (invariant): NaN/Infinity/-Infinity, non nan/inf di %g.
@@ -138,6 +149,7 @@ gmb_string_t gmb_str_basic(gmb_double_t val) {
     if (val >= 0) buf[n++] = ' ';
     if (val == 0.0) val = 0.0;   /* -0.0 -> "0" (parita con .NET/sample) */
 snprintf(buf + n, sizeof(buf) - (size_t)n, "%.15g", val);
+    gmb_exp_upper(buf);   /* %g usa 'e' minuscola: parita con .NET G15 ('E' maiuscola) */
     return gmb_string_alloc(buf);
 }
 

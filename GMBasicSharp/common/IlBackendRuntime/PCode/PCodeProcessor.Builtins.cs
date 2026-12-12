@@ -592,8 +592,8 @@ if (args.Length > 0) { try { var sizes = new List<int>(); foreach (var a in args
                      * (prima usciva "System.Collections.Generic.Dictionary…"). */
                     if (args[0] is System.Collections.IDictionary errD && errD.Contains("__err__"))
                         return CommonLib.ConversionUtils.CStr(args[0]);
-                    if (args[0] is double d) cs = d.ToString("G15", System.Globalization.CultureInfo.InvariantCulture);
-                    else if (args[0] is float f) cs = f.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    if (args[0] is double d) { if (d == 0.0) d = 0.0; cs = d.ToString("G15", System.Globalization.CultureInfo.InvariantCulture); }
+                    else if (args[0] is float f) { if (f == 0.0f) f = 0.0f; cs = f.ToString(System.Globalization.CultureInfo.InvariantCulture); }
                     /* decimal (CURRENCY) senza ramo dedicato cadeva su ToString() cultura-corrente →
                      * separatore decimale VIRGOLA con locale it-IT ("12,34" invece di "12.34",
                      * divergenza IL vs PCode). Riferimento: ConversionUtils.CStr (InvariantCulture). */

@@ -488,6 +488,11 @@ void gmb_string_free(gmb_string_t* s);
 gmb_string_t gmb_int_to_string(gmb_int_t val);
 gmb_string_t gmb_double_to_string(gmb_double_t val);
 gmb_string_t gmb_str_basic(gmb_double_t val);   /* STR$/CSTR: spazio iniziale se >= 0 */
+/* Normalizza l'esponente del formato %g alla forma .NET "G15": 'E' maiuscola e segno
+ * esplicito ("1e+15"->"1E+15", "1e15"->"1E+15"). Usata da ogni double→stringa della
+ * superficie BASIC (gmb_str_basic per STR$/CSTR, gmb_print_double per PRINT) per la
+ * parita' con IL/PCode/VM-C, che formattano con .NET G15. */
+void gmb_exp_upper(char* buf);
 gmb_int_t gmb_string_to_int(gmb_string_t s);
 gmb_double_t gmb_string_to_double(gmb_string_t s);
 /* Conversione STRETTA testo->numero: l'INTERA stringa (spazi a parte) deve essere un numero,

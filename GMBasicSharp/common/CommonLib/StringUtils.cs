@@ -110,9 +110,35 @@ public static class StringUtils
     /// <summary>Converte un valore numerico in stringa (STR$). Aggiunge spazio per i positivi.</summary>
     public static string Str(IConvertible value)
     {
-        var decValue = value.ToDecimal(CultureInfo.InvariantCulture);
-        var strValue = value.ToString(CultureInfo.InvariantCulture);
-        return decValue >= 0 ? " " + strValue : strValue;
+        /* STR$ usa lo STESSO formato numerico di PRINT (G15 per il double), NON
+         * `value.ToString()` (formato "G") né `Convert.ToDecimal`: il primo non emette
+         * l'esponente come G15 (STR$(1.23456789012346e15) dava "1234567890123460" mentre
+         * PRINT dà "1.23456789012346E+15") e il secondo andava in overflow su un double
+         * oltre il range Decimal (STR$(1.5e30) → "too large or too small for a Decimal").
+         * Parità con VM/C e C99Native (bug 2026-12-12). */
+        string strValue;
+        bool nonNegative;
+        switch (value)
+        {
+            case double d:
+                if (d == 0.0) d = 0.0;   /* -0.0 -> "0" (parita con PRINT e backend C) */
+                strValue = d.ToString("G15", CultureInfo.InvariantCulture);
+                nonNegative = d >= 0.0;
+                break;
+            case float f:
+                strValue = f.ToString("G9", CultureInfo.InvariantCulture);
+                nonNegative = f >= 0.0f;
+                break;
+            case decimal dec:
+                strValue = dec.ToString(CultureInfo.InvariantCulture);
+                nonNegative = dec >= 0m;
+                break;
+            default:
+                strValue = value.ToString(CultureInfo.InvariantCulture);
+                nonNegative = Convert.ToDouble(value, CultureInfo.InvariantCulture) >= 0.0;
+                break;
+        }
+        return nonNegative ? " " + strValue : strValue;
     }
 
     /// <summary>Converte un codice ASCII in carattere (CHR$).</summary>
