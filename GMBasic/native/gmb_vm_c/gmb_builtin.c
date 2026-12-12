@@ -2108,8 +2108,13 @@ static void gmb_bf_20(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_
 static void gmb_bf_21(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
-            char buf[4]; buf[0] = (char)(int)args[0].num; buf[1] = '\0';
-            gmb_obj_string_t* s = gmb_str_cstr(buf);
+            /* CHR(code): code point UTF-8 (parità IL `((char)value).ToString()` e PCode
+             * StringHelpers.Chr). Prima emetteva UN BYTE grezzo: CHR(233) = 0xE9 isolato,
+             * UTF-8 non valido → carattere di sostituzione (divergenza 2026-12-12). Usa il
+             * runtime condiviso gmb_chr, che codifica il code point come UTF-8. */
+            gmb_string_t r = gmb_chr((gmb_int_t)args[0].num);
+            gmb_obj_string_t* s = gmb_str_alloc(r.data, (uint32_t)r.length);
+            gmb_string_free(&r);
             bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING;
         }
 }

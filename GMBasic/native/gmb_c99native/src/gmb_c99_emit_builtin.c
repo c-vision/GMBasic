@@ -45,9 +45,12 @@ static int st_mid(ctx_t* c, gmb_expr_t** a, int n) {
 }
 static int st_chr(ctx_t* c, gmb_expr_t** a, int n) {
     if (n != 1) return 0;
-    sb_put(&c->out, "({ char __cb[2] = { (char)((gmb_int_t)(");
+    /* CHR(code): code point UTF-8 (parità IL/PCode). Prima emetteva un byte grezzo
+     * `(char)(...)`: per codepoint >127 (es. CHR(233)='é') produceva un UTF-8 non valido
+     * → carattere di sostituzione (divergenza 2026-12-12). gmb_chr codifica il code point. */
+    sb_put(&c->out, "gmb_chr((gmb_int_t)(");
     emit_expr(c, a[0]);
-    sb_put(&c->out, ")), 0 }; gmb_string_alloc(__cb); })");
+    sb_put(&c->out, "))");
     return 1;
 }
 static int st_asc(ctx_t* c, gmb_expr_t** a, int n) {
