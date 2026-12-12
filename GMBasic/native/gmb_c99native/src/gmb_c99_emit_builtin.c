@@ -1732,7 +1732,16 @@ int emit_bf_json(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk,
 static int cv_hex(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "gmb_str_hex((gmb_int_t)("); emit_expr(c, a[0]); sb_put(&c->out, "))"); return 1; }
 static int cv_oct(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "gmb_str_oct((gmb_int_t)("); emit_expr(c, a[0]); sb_put(&c->out, "))"); return 1; }
 static int cv_bin(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "gmb_str_bin((gmb_int_t)("); emit_expr(c, a[0]); sb_put(&c->out, "))"); return 1; }
-static int cv_cbyte(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "gmb_cbyte("); emit_expr(c, a[0]); sb_put(&c->out, ")"); return 1; }
+static int cv_cbyte(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 1) return 0;
+    sb_put(&c->out, "gmb_cbyte(");
+    /* Operando STRINGA: conversione STRETTA (parità IL/PCode: CBYTE("42")=42,
+     * CBYTE("12abc")=0). Prima `emit_expr` lasciava una `gmb_string_t` → C non compilabile. */
+    if (etype(c, a[0]) == TY_STR) { sb_put(&c->out, "gmb_string_to_double_strict("); emit_expr(c, a[0]); sb_put(&c->out, ")"); }
+    else emit_num_operand(c, a[0]);
+    sb_put(&c->out, ")");
+    return 1;
+}
 static int cv_cstr(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 1) return 0;
     /* DATETIME: formato "dd/MM/yyyy HH:mm:ss" (canone IL/PCode: CSTR di un DateTime).
@@ -1817,7 +1826,18 @@ static int cv_cstr(ctx_t* c, gmb_expr_t** a, int n) {
 }
 /* CLNG/CINT: arrotondamento half-to-even (parity IL Convert.ToInt64/ToInt16 e canonical .NET),
  * NON il cast C (che tronca verso zero). gmb_round(x, 0) = MidpointRounding.ToEven. */
-static int cv_tolong(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "(gmb_double_t)(gmb_int_t)gmb_round((gmb_double_t)("); emit_expr(c, a[0]); sb_put(&c->out, "), 0)"); return 1; }
+static int cv_tolong(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 1) return 0;
+    sb_put(&c->out, "(gmb_double_t)(gmb_int_t)gmb_round((gmb_double_t)(");
+    /* Operando STRINGA: conversione STRETTA (parità IL/PCode: CINT("42")=42,
+     * CINT("12abc")=0), come cv_num_operand per CDBL/CSNG. Prima `emit_expr` lasciava una
+     * `gmb_string_t` dentro il cast numerico → C NON compilabile (`CINT("42")`,
+     * `CLNG("42")`); bug 2026-12-12 trovato con probe 4 gambe. */
+    if (etype(c, a[0]) == TY_STR) { sb_put(&c->out, "gmb_string_to_double_strict("); emit_expr(c, a[0]); sb_put(&c->out, ")"); }
+    else emit_num_operand(c, a[0]);
+    sb_put(&c->out, "), 0)");
+    return 1;
+}
 static int cv_cbool(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "("); emit_expr(c, a[0]); sb_put(&c->out, ") ? -1.0 : 0.0"); return 1; }
 /* CCUR/CDBL/CSNG: prima emettevano l'argomento tal quale (identity), e con una STRINGA
  * lasciavano una `gmb_string_t` in contesto numerico → `CCUR("7") = VAL("7")` e
@@ -3338,7 +3358,15 @@ static int an_differentiate(ctx_t* c, gmb_expr_t** a, int n) {
     if (n < 2) return 0;
     sb_put(&c->out, "({ gmb_fn_t _df = "); emit_expr(c, a[0]);
     sb_put(&c->out, "; gmb_double_t _dx = "); emit_expr(c, a[1]);
-    sb_put(&c->out, "; gmb_double_t _dh = 1e-6; (((gmb_double_t(*)(void*, gmb_double_t))_df.fn)(_df.ctx, _dx + _dh) - ((gmb_double_t(*)(void*, gmb_double_t))_df.fn)(_df.ctx, _dx - _dh)) / (2 * _dh); })");
+    sb_put(&c->out, "; gmb_double_t _dh = 1e-6; (");
+    /* Le DUE valutazioni passano da emit_fnval_indirect: il target può essere una λ (ABI
+     * ctx-first) o una FUNCTION nominata senza catture (ABI senza ctx). Passare sempre
+     * `_df.ctx` funziona sul nativo per caso, ma su wasm32 la firma fa parte del tipo della
+     * call indirect e un argomento in più TRAPA. */
+    emit_fnval_indirect(c, "gmb_double_t", "_df", ", gmb_double_t", ", _dx + _dh");
+    sb_put(&c->out, " - ");
+    emit_fnval_indirect(c, "gmb_double_t", "_df", ", gmb_double_t", ", _dx - _dh");
+    sb_put(&c->out, ") / (2 * _dh); })");
     return 1;
 }
 /* SOLVEIVP: gmb_solve_ivp_c99(fn, y0, n, t0, t1) → gmb_int_t (n° punti; parity emitter C#). */

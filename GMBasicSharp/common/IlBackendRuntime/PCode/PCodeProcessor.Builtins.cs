@@ -579,6 +579,10 @@ if (args.Length > 0) { try { var sizes = new List<int>(); foreach (var a in args
                 // BIT/BOOL → -1/0 (convenzione VMBASIC, cfr. VAL qui sopra): Convert.ToDecimal(bool)
                 // dà 1, e il backend IL non ha una conversione bool→decimal implicita.
                 if (args.Length > 0 && args[0] is bool vb) return vb ? -1m : 0m;
+                // STRINGA: conversione STRETTA (parità IL: CCUR("12abc")=0, CCUR("7.5")=7.5).
+                // Prima Convert.ToDecimal(string) lanciava FormatException su una stringa non
+                // numerica e il PCode terminava (bug 2026-12-12, trovato con probe 4 gambe).
+                if (args.Length > 0 && args[0] is string) return (decimal)SafeDouble(args[0]);
                 if (args.Length > 0 && args[0] != null)
                     return Convert.ToDecimal(args[0], System.Globalization.CultureInfo.InvariantCulture);
                 return 0m;

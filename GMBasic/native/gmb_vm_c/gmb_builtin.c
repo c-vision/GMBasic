@@ -120,7 +120,11 @@ __attribute__((constructor)) static void gmbvm_register_pdf_grep(void) {
 #include "gmb_finance.h"
 #include "gmb_md.h"
 #include <dirent.h>
+/* `sys/sysctl.h` non esiste su wasi-libc e qui era incluso senza usarlo (nessun
+ * `sysctl`/`sysctlbyname`/`CTL_*` nel file): si include solo fuori da wasm. */
+#if !defined(__wasm32__)
 #include <sys/sysctl.h>
+#endif
 #include <unistd.h>
 #include <pwd.h>
 #include <sys/stat.h>
@@ -151,7 +155,21 @@ static double vm_num(gmb_stack_entry_t* a) { if (!a) return 0; if (a->type == 1)
 
 static void gmb_bf_0(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
-        { bout->result = args[0].type == 1 ? gmb_int(gmb_round(args[0].num, 0)) : 0; }
+        {
+            /* CINT: arrotondamento half-to-even (canone managed: gmb_round(x,0),
+             * MidpointRounding.ToEven). Un operando STRINGA usa la conversione STRETTA
+             * (parità IL/PCode: CINT("42")=42, CINT("12abc")=0, CINT("2.5")=2); prima la
+             * stringa non era gestita (args[0].num=0) e CINT("42") dava 0 (bug 2026-12-12). */
+            if (args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_STRING) {
+                gmb_obj_string_t* ss = (gmb_obj_string_t*)args[0].ref;
+                gmb_string_t gs = { ss->data, ss->length, 1 };
+                bout->result = gmb_int(gmb_round(gmb_string_to_double_strict(gs), 0));
+            } else if (args[0].type == 1) {
+                bout->result = gmb_int(gmb_round(args[0].num, 0));
+            } else {
+                bout->result = 0;
+            }
+        }
 }
 static void gmb_bf_1(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
@@ -173,7 +191,17 @@ static void gmb_bf_1(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_c
 static void gmb_bf_2(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
-            long t = (long)args[0].num;
+            /* CBYTE(x): tronca verso zero e clampa in [0,255]. Un operando STRINGA usa la
+             * conversione STRETTA (parità IL/PCode: CBYTE("42")=42, CBYTE("12abc")=0,
+             * CBYTE("300")=255); prima la stringa non era gestita (args[0].num=0). */
+            double x;
+            if (args[0].type == 1) x = args[0].num;
+            else if (args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_STRING) {
+                gmb_obj_string_t* ss = (gmb_obj_string_t*)args[0].ref;
+                gmb_string_t gs = { ss->data, ss->length, 1 };
+                x = gmb_string_to_double_strict(gs);
+            } else x = 0;
+            long t = (long)x;
             if (t < 0) t = 0;
             if (t > 255) t = 255;
             bout->result = (double)(unsigned char)t;
@@ -337,9 +365,18 @@ static void gmb_bf_9(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_c
 static void gmb_bf_clng(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     /* CLNG: arrotondamento half-to-even (parity IL Convert.ToInt64 / canonical .NET),
-     * NON il round() libc (half-away). Usa gmb_round(x, 0) — MidpointRounding.ToEven. */
-    bout->result = args[0].type == 1 ? gmb_round(args[0].num, 0)
-        : (args[0].type == 2 && args[0].ref) ? gmb_round(gmb_parse_num(((gmb_obj_string_t*)args[0].ref)->data, &(int){0}), 0) : 0;
+     * NON il round() libc (half-away). Usa gmb_round(x, 0) — MidpointRounding.ToEven.
+     * Un operando STRINGA usa la conversione STRETTA (parità IL/PCode: CLNG("12abc")=0);
+     * prima usava gmb_parse_num (prefisso VAL) → CLNG("12abc")=12, divergenza (bug 2026-12-12). */
+    if (args[0].type == 1) {
+        bout->result = gmb_round(args[0].num, 0);
+    } else if (args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_STRING) {
+        gmb_obj_string_t* ss = (gmb_obj_string_t*)args[0].ref;
+        gmb_string_t gs = { ss->data, ss->length, 1 };
+        bout->result = gmb_round(gmb_string_to_double_strict(gs), 0);
+    } else {
+        bout->result = 0;
+    }
 }
 static void gmb_bf_fix(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
@@ -2758,32 +2795,32 @@ static void gmb_bf_1147(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int fun
 static void gmb_bf_1148(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     GML_VM_REQUIRE();
-        int n = 0; double* out = gmb_ml_tensor_topk_alloc((int64_t)args[0].num, (int)args[1].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
+        gmb_int_t n = 0; double* out = gmb_ml_tensor_topk_alloc((int64_t)args[0].num, (int)args[1].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
 }
 static void gmb_bf_1149(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     GML_VM_REQUIRE();
-        int n = 0; double* out = gmb_ml_tensor_argsort_alloc((int64_t)args[0].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
+        gmb_int_t n = 0; double* out = gmb_ml_tensor_argsort_alloc((int64_t)args[0].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
 }
 static void gmb_bf_1150(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     GML_VM_REQUIRE();
-        int n = 0; double* out = gmb_ml_tensor_onehot_alloc((int)args[0].num, (int)args[1].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
+        gmb_int_t n = 0; double* out = gmb_ml_tensor_onehot_alloc((int)args[0].num, (int)args[1].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
 }
 static void gmb_bf_1151(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     GML_VM_REQUIRE();
-        int n = 0; double* out = gmb_ml_tensor_clamp_alloc((int64_t)args[0].num, args[1].num, args[2].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
+        gmb_int_t n = 0; double* out = gmb_ml_tensor_clamp_alloc((int64_t)args[0].num, args[1].num, args[2].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
 }
 static void gmb_bf_1152(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     GML_VM_REQUIRE();
-        int n = 0; double* out = gmb_ml_tensor_normalize_alloc((int64_t)args[0].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
+        gmb_int_t n = 0; double* out = gmb_ml_tensor_normalize_alloc((int64_t)args[0].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
 }
 static void gmb_bf_1153(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     GML_VM_REQUIRE();
-        int n = 0; double* out = gmb_ml_tensor_standardize_alloc((int64_t)args[0].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
+        gmb_int_t n = 0; double* out = gmb_ml_tensor_standardize_alloc((int64_t)args[0].num, &n); if (out) gmb_vm_set_result_list(out, n, &bout->is_num, &bout->result_ref);
 }
 static void gmb_bf_1190(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
@@ -5432,7 +5469,7 @@ static void gmb_bf_109(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
                 return;
             }
 
-            int olen = 0;
+            gmb_int_t olen = 0;
             double* out = NULL;
             if (func_code == 109) out = gmb_ts_moving_average(data, cnt, argc >= 2 ? (int)args[1].num : 0, &olen);
             else if (func_code == 110)
@@ -5493,7 +5530,7 @@ static void gmb_bf_115(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
                 if (y) for (int i = 0; i < yn; i++) { gmb_val_t v = sv->list->items[i]; y[i] = v.kind == GMB_TYPE_DOUBLE ? v.v_double : v.kind == GMB_TYPE_INT ? (double)v.v_int : 0; }
             }
             if (!x || !y || xn != yn) { free(x); free(y); bout->is_num = 0; bout->result_ref = NULL; }
-            int olen = 0;
+            gmb_int_t olen = 0;
             double* out = func_code == 115
                 ? gmb_ts_rolling_cov(x, y, xn, argc >= 3 ? (int)args[2].num : 0, &olen)
                 : gmb_ts_rolling_corr(x, y, xn, argc >= 3 ? (int)args[2].num : 0, &olen);
@@ -5532,7 +5569,7 @@ static void gmb_bf_119(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
                 if (data) for (int i = 0; i < cnt; i++) { gmb_val_t v = sv->list->items[i]; data[i] = v.kind == GMB_TYPE_DOUBLE ? v.v_double : v.kind == GMB_TYPE_INT ? (double)v.v_int : 0; }
             }
             if (!data) { bout->is_num = 0; bout->result_ref = NULL; }
-            int olen = 0;
+            gmb_int_t olen = 0;
             double* out = gmb_ts_outliers(data, cnt, argc >= 2 ? args[1].num : 3.0, &olen);
             free(data);
             if (out)
@@ -5556,7 +5593,7 @@ static void gmb_bf_112(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             gmb_ts_clear_error();
         {
             int cnt = 0; double* data = gmb_vm_list_to_dbl(&args[0], &cnt);
-            int olen = 0;
+            gmb_int_t olen = 0;
             double* out = gmb_ts_rolling_mad(data, cnt, argc >= 2 ? (int)args[1].num : 3, &olen);
             free(data);
             gmb_vm_set_result_list(out, olen, &bout->is_num, &bout->result_ref);   /* consuma out */
@@ -5568,7 +5605,7 @@ static void gmb_bf_114(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             gmb_ts_clear_error();
         {
             int cnt = 0; double* data = gmb_vm_list_to_dbl(&args[0], &cnt);
-            int olen = 0;
+            gmb_int_t olen = 0;
             double* out = gmb_ts_rolling_autocorr(data, cnt, argc >= 2 ? (int)args[1].num : 3, argc >= 3 ? (int)args[2].num : 1, &olen);
             free(data);
             gmb_vm_set_result_list(out, olen, &bout->is_num, &bout->result_ref);   /* consuma out */
@@ -5606,7 +5643,7 @@ static void gmb_bf_117(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             if (argc >= 2 && args[1].type == 2 && args[1].ref && args[1].ref->kind == GMB_OBJ_LIST)
             { gmb_obj_shared_val_t* sv=(gmb_obj_shared_val_t*)args[1].ref; yn=(int)sv->list->count; y=(double*)malloc(sizeof(double)*(size_t)(yn?yn:1)); if(y) for(int i=0;i<yn;i++){gmb_val_t v=sv->list->items[i];y[i]=v.kind==GMB_TYPE_DOUBLE?v.v_double:v.kind==GMB_TYPE_INT?(double)v.v_int:0;} }
             if (!x || !y) { free(x); free(y); bout->is_num = 0; bout->result_ref = NULL; return; }
-            int olen = 0;
+            gmb_int_t olen = 0;
             double* out = gmb_ts_rolling_regression(x, y, xn < yn ? xn : yn, argc >= 3 ? (int)args[2].num : 3, &olen);
             free(x); free(y);
             gmb_vm_set_result_matrix(out, olen, 2, &bout->is_num, &bout->result_ref);
@@ -5622,7 +5659,7 @@ static void gmb_bf_126(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
             if (argc >= 1 && args[0].type == 2 && args[0].ref && args[0].ref->kind == GMB_OBJ_LIST)
             { gmb_obj_shared_val_t* sv=(gmb_obj_shared_val_t*)args[0].ref; cnt=(int)sv->list->count; data=(double*)malloc(sizeof(double)*(size_t)(cnt?cnt:1)); if(data) for(int i=0;i<cnt;i++){gmb_val_t v=sv->list->items[i];data[i]=v.kind==GMB_TYPE_DOUBLE?v.v_double:v.kind==GMB_TYPE_INT?(double)v.v_int:0;} }
             int period = argc >= 2 ? (int)args[1].num : 1;
-            int olen = 0;
+            gmb_int_t olen = 0;
             double* out = gmb_ts_decompose_matrix(data, cnt, period, &olen);
             free(data);
             /* 3 componenti (trend/seasonal/residual) ciascuna di n = olen/3 → matrice 3×n

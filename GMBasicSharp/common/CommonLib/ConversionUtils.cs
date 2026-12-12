@@ -32,7 +32,7 @@ public static class ConversionUtils
     /// <summary>
     /// Estrae un valore numerico dall'inizio di una stringa, ignorando i caratteri
     /// non numerici successivi. Ricalca la funzione VAL del BASIC.
-    /// Supporta segno opzionale (+/-), punto decimale e notazione scientifica (E+nn).
+    /// Supporta segno opzionale (+/-), punto decimale e notazione scientifica (Enn, E+nn, E-nn).
     /// </summary>
     /// <param name="source">Stringa da cui estrarre il numero.</param>
     /// <returns>Double parsato, o 0.0 se non viene trovato nessun numero valido.</returns>
@@ -50,11 +50,20 @@ public static class ConversionUtils
         while (end < span.Length && (char.IsDigit(span[end]) || span[end] == '.'))
             end++;
 
-        if (end < span.Length - 1 && char.ToUpperInvariant(span[end]) == 'E' && (span[end + 1] == '+' || span[end + 1] == '-'))
+        /* Esponente scientifico: riconosciuto solo se seguito da cifre (con segno opzionale) —
+         * "1.5e3" → 1500. Prima richiedeva OBBLIGATORIAMENTE il segno dopo E ("1.5e3" → 1.5):
+         * divergenza dalle gambe C (gmb_parse_num) e comportamento non standard. Il canone
+         * (IL/PCode/VM-C/C99) ora accetta Enn, E+nn, E-nn. */
+        if (end < span.Length && char.ToUpperInvariant(span[end]) == 'E')
         {
-            end += 2;
-            while (end < span.Length && char.IsDigit(span[end]))
-                end++;
+            var exp = end + 1;
+            if (exp < span.Length && (span[exp] == '+' || span[exp] == '-'))
+                exp++;
+            var expDigits = exp;
+            while (expDigits < span.Length && char.IsDigit(span[expDigits]))
+                expDigits++;
+            if (expDigits > exp)
+                end = expDigits;
         }
 
         return double.TryParse(span[..end], CultureInfo.InvariantCulture, out var n) ? n : 0.0;
