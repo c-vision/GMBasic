@@ -90,10 +90,8 @@ static int st_str(ctx_t* c, gmb_expr_t** a, int n) {
 }
 static int st_val(ctx_t* c, gmb_expr_t** a, int n) {
     if (n != 1) return 0;
-    /* VAL a PREFISSO, come VM/C (gmb_builtin VAL → gmb_parse_num) e IL/PCode
-     * (ConversionUtils.Val): "12abc" → 12 e TRUE/FALSE → 0. Prima gmb_string_to_double
-     * mappava TRUE/FALSE a -1/0, quindi VAL("TRUE") dava -1 solo su C99Native
-     * (misc2/val.bas). Passa dal valore STRINGA: emit_str_operand rende un gmb_string_t. */
+    /* VAL a prefisso come VM/C (gmb_builtin VAL → gmb_parse_num) e IL/PCode: "12abc" → 12,
+     * TRUE/FALSE → 0. Valore STRINGA: emit_str_operand rende un gmb_string_t. */
     sb_put(&c->out, "gmb_parse_num(("); emit_str_operand(c, a[0]); sb_put(&c->out, ").data, NULL)");
     return 1;
 }
