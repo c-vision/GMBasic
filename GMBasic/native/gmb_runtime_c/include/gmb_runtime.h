@@ -1130,6 +1130,10 @@ gmb_string_t gmb_str_ltrim(gmb_string_t s);
 gmb_string_t gmb_str_rtrim(gmb_string_t s);
 gmb_string_t gmb_str_upper(gmb_string_t s);
 gmb_string_t gmb_str_lower(gmb_string_t s);
+/* Case folding UTF-8 consapevole (canone .NET ToUpperInvariant/ToLowerInvariant) usato da
+ * gmb_str_upper/gmb_str_lower. Ritorna un buffer malloc'd (da liberare) e la lunghezza in
+ * *out_len; NULL su errore di allocazione. Vedi gmb_unicode_case.c. */
+char* gmb_utf8_case(const char* src, size_t len, int to_upper, size_t* out_len);
 gmb_bool_t gmb_str_contains(gmb_string_t s, gmb_string_t sub);
 gmb_bool_t gmb_str_startswith(gmb_string_t s, gmb_string_t prefix);
 gmb_bool_t gmb_str_endswith(gmb_string_t s, gmb_string_t suffix);

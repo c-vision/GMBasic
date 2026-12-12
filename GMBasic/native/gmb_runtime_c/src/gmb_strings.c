@@ -383,13 +383,12 @@ gmb_string_t gmb_str_rtrim(gmb_string_t s) {
 
 static gmb_string_t gmb_str_case(gmb_string_t s, int to_upper) {
     if (!s.data) return gmb_string_alloc("");
-    char* buf = (char*)malloc(s.length + 1);
+    /* Case folding UTF-8 consapevole (canone .NET: la gamba IL usa ToUpperInvariant/
+     * ToLowerInvariant). Prima era un toupper/tolower byte-per-byte: solo ASCII, quindi
+     * UCASE("café") dava "CAFé" su VM/C/C99 contro "CAFÉ" su IL (divergenza 2026-12-12). */
+    size_t n = 0;
+    char* buf = gmb_utf8_case(s.data, s.length, to_upper, &n);
     if (!buf) return gmb_string_alloc("");
-    for (size_t i = 0; i < s.length; i++) {
-        unsigned char c = (unsigned char)s.data[i];
-        buf[i] = to_upper ? (char)toupper(c) : (char)tolower(c);
-    }
-    buf[s.length] = 0;
     gmb_string_t r = gmb_string_alloc(buf);
     free(buf);
     return r;
