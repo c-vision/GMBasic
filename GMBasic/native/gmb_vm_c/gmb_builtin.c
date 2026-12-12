@@ -455,7 +455,13 @@ static void gmb_bf_16(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_
 static void gmb_bf_17(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
-            long v = (long)args[0].num;
+            /* BIN$(n): canone = gmb_str_bin del runtime condiviso (gmb_strings.c), che
+             * tratta il valore come unsigned long long (two's complement a 64 bit,
+             * coerente con HEX$/OCT$): BIN$(-1) = 64 uno, BIN$(5) = "101". Prima questa
+             * copia inline usava `long v` con `while (v > 0)`: per un negativo il ciclo
+             * non girava mai e BIN$(-1) usciva STRINGA VUOTA (divergenza VM/C vs
+             * IL/PCode/C99, bug 2026-12-12). */
+            unsigned long long v = (unsigned long long)(long long)args[0].num;
             char buf[80]; int p = 0;
             if (v == 0) { buf[p++] = '0'; }
             else while (v > 0) { buf[p++] = (char)('0' + (v & 1)); v >>= 1; }

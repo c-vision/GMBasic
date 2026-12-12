@@ -279,9 +279,11 @@ static char* gmb_fmt_custom_section(double value, const char* sec) {
     res[0] = 0;
     {
         char ip_fmt[64], dp_digits[64] = "";
-        /* intera: tutte le cifre con separatori (gruppi 3), padding minimo = '0' interi,
-         * padding a spazi fino a nint+nhash per i placeholder '#' non riempiti. */
-        gmb_fmt_intpart(ip_fmt, ip, nint, use_sep, nint + nhash);
+        /* intera: tutte le cifre con separatori (gruppi 3), padding minimo = '0' interi
+         * (larghezza minima .NET: tanti zeri quanti i placeholder '0', MAI spazi per i
+         * '#' opzionali — `FORMAT(1234,"00000")` → "01234", `FORMAT(1234,"#,##0.00")`
+         * → "1,234.50"). */
+        gmb_fmt_intpart(ip_fmt, ip, nint, use_sep, nint);
         if (ndec > 0) {
             char fmt2[32];
             snprintf(fmt2, sizeof(fmt2), "%%0%dlld", ndec);
@@ -293,9 +295,13 @@ static char* gmb_fmt_custom_section(double value, const char* sec) {
         int in_dec = 0;
         int copied_int = 0;
         size_t ins = 0;
-        /* segno negativo automatico solo se il pattern non contiene già '-' letterale */
-        int has_minus = (strchr(sec, '-') != NULL);
-        if (neg && !has_minus) res[ins++] = '-';
+        /* segno negativo automatico: .NET lo mostra SEMPRE per un valore negativo (un '-' o
+         * un '+' LETTERALE nella maschera e' un placeholder ignorato, non il segno).
+         * Prima: `has_minus` (presenza di '-' ovunque nella sezione) sopprimeva il segno e
+         * lasciava perdere la '-' letterale quando la parte intera era gia' copiata
+         * (FORMAT(-1234.5,"#,##0.00-") -> "1,234.500"); e la '+' letterale non era mai
+         * gestita dal generico (solo dal rewrite "+..." che non e' .NET: dava "++..."). */
+        if (neg) res[ins++] = '-';
         for (const char* p = sec; *p && ins < 250; p++) {
             char c = *p;
             if (c == '\\' && p[1]) { res[ins++] = p[1]; p++; continue; }
@@ -521,15 +527,11 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
 
     /* 3. custom numeric (contiene # o 0) */
     if (strchr(fmt, '#') || strchr(fmt, '0')) {
-        /* fix "+##,##0.00" → sezioni pos;neg;pos */
+        /* Il '+' iniziale e' un PLACEHOLDER .NET ignorato (".NET: (+#,##0.00) 1234.5 ->
+         * +1,234.50"): NON si riscrive in sezioni pos;neg;pos — quel rewrite (non .NET)
+         * dava "++1,234.50" e "   0.00". Il segno lo decide gmb_fmt_custom_section. */
         char work[256];
         snprintf(work, sizeof(work), "%s", fmt);
-        if (work[0] == '+' && !strchr(work, ';')) {
-            char pos[256], neg[256];
-            snprintf(pos, sizeof(pos), "%s", work);
-            snprintf(neg, sizeof(neg), "-%s", work + 1);
-            snprintf(work, sizeof(work), "%s;%s;%s", pos, neg, pos);
-        }
         char* secs[3] = {NULL, NULL, NULL};
         int n = gmb_fmt_split_sections(work, secs);
         int numeric = 0;

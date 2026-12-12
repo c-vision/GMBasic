@@ -177,6 +177,12 @@ public static class FormatUtils
     {
         var finalResult = new StringBuilder();
         var numberPartFormatted = false;
+        /* Il SEGNO NEGATIVO va all'INIZIO del risultato, davanti ai letterali della
+         * maschera — non dentro la parte numerica. Canone: gmb_format.c (`if (neg &&
+         * !has_minus) res[ins++] = '-'` prima di copiare la sezione) e .NET. Prima
+         * FORMAT(-1234.5, "$#,##0.00") dava "$-1,234.50" (IL/PCode) contro "-$1,234.50"
+         * (VM/C/C99/.NET). Fix 2026-12-12. */
+        var valueIsNegative = number < 0;
         var i = 0;
         while (i < format.Length)
         {
@@ -192,45 +198,62 @@ public static class FormatUtils
                 var maskStartIndex = i;
                 while (i < format.Length && "#0.,+-".Contains(format[i])) i++;
                 var numericMask = format.Substring(maskStartIndex, i - maskStartIndex);
-                finalResult.Append(FormatNumberWithMask(number, numericMask));
+                /* magnitudine: il segno si decide qui fuori (i placeholder della maschera
+                 * partono da Math.Abs, quindi passare |number| non cambia le cifre). */
+                finalResult.Append(FormatNumberWithMask(Math.Abs(number), numericMask));
                 numberPartFormatted = true; continue;
             }
             if (c != '%') finalResult.Append(c);
             i++;
         }
+        /* Il SEGNO NEGATIVO va sempre preposto al risultato (davanti a TUTTI i letterali della
+         * maschera, compresi '$' e un eventuale '+'/'-' letterale): canone .NET e
+         * gmb_format.c (`if (neg) res[ins++] = '-'`). Prima FORMAT(-1234.5,"$#,##0.00")
+         * dava "$-1,234.50" (IL/PCode) contro "-$1,234.50" (VM/C/C99/.NET). Fix 2026-12-12. */
+        if (valueIsNegative) return "-" + finalResult.ToString().TrimStart();
         return finalResult.ToString();
     }
     
     /// <summary>
-    /// Applica una maschera puramente numerica a un valore.
+    /// Applica una maschera puramente numerica a un valore. Il SEGNO numerico NON è
+    /// emesso qui: lo prepone il chiamante (FormatNumericDirect), così da metterlo davanti
+    /// ai letterali della maschera (es. "$#,##0.00" → "-$1,234.50"). I caratteri '+', '-'
+    /// iniziali/finali della maschera sono LETTERALI .NET (emessi in posizione, es.
+    /// "+#,##0.00" → "+1,234.50"; "#,##0.00-" → "1,234.50-").
     /// </summary>
     public static string FormatNumberWithMask(double number, string mask)
     {
-        var showPlusSign = mask.Contains('+');
-        var useSeparators = mask.Contains(',');
-        var decimalPos = mask.IndexOf('.');
-        var integerMask = (decimalPos == -1 ? mask : mask[..decimalPos]).Replace(",", "").Replace("+", "").Replace("-", "");
-        var decimalMask = decimalPos == -1 ? "" : mask[(decimalPos + 1)..];
+        /* separiamo i letterali '+'/'-' di testa e coda: in .NET sono caratteri letterali,
+         * non il segno (che è sempre quello del valore, preposto dal chiamante). */
+        var lead = new StringBuilder();
+        var trail = new StringBuilder();
+        var s = 0; var e = mask.Length;
+        while (s < e && (mask[s] == '+' || mask[s] == '-')) { lead.Append(mask[s]); s++; }
+        while (e > s && (mask[e - 1] == '+' || mask[e - 1] == '-')) { trail.Insert(0, mask[e - 1]); e--; }
+        var core = mask[s..e];
+
+        var useSeparators = core.Contains(',');
+        var decimalPos = core.IndexOf('.');
+        var integerMask = (decimalPos == -1 ? core : core[..decimalPos]).Replace(",", "");
+        var decimalMask = decimalPos == -1 ? "" : core[(decimalPos + 1)..];
         var roundedNumber = Math.Round(Math.Abs(number), decimalMask.Length);
         var numberParts = roundedNumber.ToString("F" + decimalMask.Length, CultureInfo.InvariantCulture).Split('.');
         var integerDigits = numberParts[0];
         var decimalDigits = numberParts.Length > 1 ? numberParts[1] : "";
-        var integerResult = new StringBuilder();
-        var digitIndex = integerDigits.Length - 1;
+        /* PAD INTERO a MINIMA larghezza .NET: tanti zeri quanti i placeholder '0' della
+         * parte intera, MAI spazi per i '#' opzionali. `FORMAT(1234,"00000")` → "01234",
+         * `FORMAT(1234,"#,##0.00")` → "1,234.50". Prima i '#' non riempiti diventavano
+         * spazi copiati letteralmente (`FORMAT(-1234.5,"#,##0.00-#")` → "1,234.5000"). */
+        var zeroCount = integerMask.Count(ch => ch == '0');
+        var paddedInteger = integerDigits.PadLeft(Math.Max(integerDigits.Length, zeroCount), '0');
 
-        for (var i = integerMask.Length - 1; i >= 0; i--) {
-            if (digitIndex >= 0) integerResult.Insert(0, integerDigits[digitIndex--]);
-            else integerResult.Insert(0, integerMask[i] == '0' ? '0' : ' ');
-        }
-        while (digitIndex >= 0) integerResult.Insert(0, integerDigits[digitIndex--]);
+        var integerResult = new StringBuilder(paddedInteger);
+        var firstDigitIndex = integerResult.ToString().AsSpan().IndexOfAny("0123456789");
 
-        var tempResult = integerResult.ToString();
-        var firstDigitIndex = tempResult.AsSpan().IndexOfAny("0123456789");
-
-        if (useSeparators && firstDigitIndex != -1) {
-            var integerPart = new StringBuilder(tempResult[firstDigitIndex..]);
+        if (useSeparators && firstDigitIndex != -1 && paddedInteger.Length > firstDigitIndex) {
+            var integerPart = new StringBuilder(paddedInteger[firstDigitIndex..]);
             for (var i = integerPart.Length - 3; i > 0; i -= 3) integerPart.Insert(i, ',');
-            integerResult = new StringBuilder(tempResult[..firstDigitIndex]).Append(integerPart);
+            integerResult = new StringBuilder(paddedInteger[..firstDigitIndex]).Append(integerPart);
         }
 
         var decimalResult = new StringBuilder();
@@ -240,11 +263,7 @@ public static class FormatUtils
         }
         if (decimalResult.Length > 0) integerResult.Append('.').Append(decimalResult);
 
-        var finalString = integerResult.ToString();
-        if (number < 0) return "-" + finalString.TrimStart();
-        if (showPlusSign) return "+" + finalString.TrimStart();
-        
-        return finalString;
+        return lead + integerResult.ToString() + trail;
     }
     
     /// <summary>
