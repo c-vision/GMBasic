@@ -2708,7 +2708,7 @@ internal sealed partial class PCodeProcessor
                     string str => str,
                     _ => "Unspecified runtime error"
                 };
-                SetErrGlobal(task, new System.Collections.Generic.Dictionary<string, object?>
+                SetErrGlobal(task, new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["Number"] = thrownCode,
                     ["Description"] = thrownDescription,

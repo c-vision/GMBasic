@@ -921,7 +921,7 @@ internal sealed partial class PCodeProcessor
                 // comunque nel nuovo contesto (il blocco CATCH), corrompendone lo stack.
                 if (bResult is StopIterationSignal)
                 {
-                    SetErrGlobal(task, new System.Collections.Generic.Dictionary<string, object?>
+                    SetErrGlobal(task, new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                     {
                         ["Number"] = 144.0, // ErrorCode.StopIteration
                         ["Description"] = "Stop iteration",
@@ -929,7 +929,7 @@ internal sealed partial class PCodeProcessor
                         ["SourceLineText"] = SourceLineTextForIp(ReferenceEquals(task, _generatorTraceTask) && _generatorTraceIp >= 0 ? _generatorTraceIp : task.CurrentInstructionIp),
                         ["StackTrace"] = BuildBasicTrace(task)
                     });
-                    var errInfo = new System.Collections.Generic.Dictionary<string, object?>
+                    var errInfo = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                     {
                         ["Number"] = 144.0, // ErrorCode.StopIteration
                         ["Description"] = "Stop iteration"

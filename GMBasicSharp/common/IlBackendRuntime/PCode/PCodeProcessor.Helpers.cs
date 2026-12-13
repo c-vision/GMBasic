@@ -542,7 +542,7 @@ internal sealed partial class PCodeProcessor
         var rawMsg = future.FailureException?.Message ?? "unknown error";
         var firstLine = rawMsg.Split('\n')[0].TrimEnd('\r');
         var msg = "GO FUNCTION error: " + firstLine;
-        SetErrGlobal(task, new System.Collections.Generic.Dictionary<string, object?>
+        SetErrGlobal(task, new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             ["Number"] = 200.0, // ErrorCode.InternalError
             ["Description"] = msg,
@@ -550,7 +550,7 @@ internal sealed partial class PCodeProcessor
             ["SourceLineText"] = SourceLineTextForIp(task.CurrentInstructionIp),
             ["StackTrace"] = BuildBasicTrace(task)
         });
-        var errInfo = new System.Collections.Generic.Dictionary<string, object?>
+        var errInfo = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             ["Number"] = 200.0, // ErrorCode.InternalError
             ["Description"] = msg
@@ -615,7 +615,7 @@ internal sealed partial class PCodeProcessor
         // UN SOLO dizionario per entrambi i consumatori: la pseudo-variabile ERR e il valore
         // legato da `CATCH e AS ERR` (prima il CATCH riceveva un dict con soli Number/
         // Description: e.LineNumber restava vuoto).
-        var errInfo = new System.Collections.Generic.Dictionary<string, object?>
+        var errInfo = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             ["Number"] = errCode,
             ["Description"] = msg,
