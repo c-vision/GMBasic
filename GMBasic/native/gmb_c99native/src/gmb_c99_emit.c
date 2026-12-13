@@ -19990,13 +19990,17 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
         char _ty[32];
         if (gmb_var_declared_type(c, v->name, _ty, sizeof _ty)
             && (!strcasecmp(_ty, "LONG") || !strcasecmp(_ty, "INTEGER")
+                || !strcasecmp(_ty, "SHORT")
                 || !strcasecmp(_ty, "BYTE") || !strcasecmp(_ty, "SBYTE")
                 || !strcasecmp(_ty, "UINTEGER") || !strcasecmp(_ty, "ULONG")))
             _rint = 1;
         /* CONTROLLO di RANGE sui COSTANTI (parità IL/PCode/VM-C: `DIM b AS BYTE : b = 300.2`
          * è un errore di compilazione). L'arrotondamento half-even va applicato prima, come
-         * fanno le gambe managed (Convert.To* poi il range). */
-        if (_rint && value && value->kind == GMB_EXPR_NUM) {
+         * fanno le gambe managed (Convert.To* poi il range).
+         * SHORT è escluso: in questo dialetto NON è range-checked (parità IL/PCode/VM-C:
+         * `DIM s AS SHORT : s = 99999` → 99999), quindi senza il guard il blocco qui sotto
+         * (con _lo/_hi a 0 per un tipo non elencato) rifiuterebbe ogni costante SHORT. */
+        if (_rint && value && value->kind == GMB_EXPR_NUM && strcasecmp(_ty, "SHORT") != 0) {
             double _lo = 0, _hi = 0, _rv = nearbyint(value->num);
             if (!strcasecmp(_ty, "BYTE")) { _lo = 0; _hi = 255; }
             else if (!strcasecmp(_ty, "SBYTE")) { _lo = -128; _hi = 127; }
