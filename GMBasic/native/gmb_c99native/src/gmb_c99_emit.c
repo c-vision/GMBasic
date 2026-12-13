@@ -24958,8 +24958,15 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
         }
         if (strcmp(ok, "ERROR_RESUME_HANDLER") == 0) {
             /* ON ERROR RESUME NEXT: sulla gamba C99Native i guard setjmp per-istruzione
-             * (uses_onerror) riprendono già dopo l'errore; comportamento storico invariato. */
-            ind(c); sb_put(&c->out, "gmb_err_resume_next();\n");
+             * (uses_onerror) riprendono già dopo l'errore; qui serve solo ATTIVARE la modalità.
+             * NON si usa `gmb_err_resume_next()`: quella fa longjmp se un guard è attivo, e
+             * quando questa procedura è chiamata da una `CALL` il CHIAMANTE ha sempre un guard
+             * attivo attorno alla chiamata (se il programma usa ON ERROR). Il longjmp saltava
+             * quindi al guard del chiamante, SCAVALCANDO il corpo della procedura: una SUB con
+             * `ON ERROR RESUME NEXT` al primo statement non eseguiva più nulla (né le PRINT né
+             * le assegnazioni). Si attiva la sola modalità con `gmb_err_resume_mode_on()`, con
+             * lo stesso effetto del `default:` del dispatch di RESUME NEXT ma senza il salto. */
+            ind(c); sb_put(&c->out, "gmb_err_resume_mode_on();\n");
             return;
         }
         if (strcmp(ok, "ERROR_RESUME") == 0) {
