@@ -17763,8 +17763,12 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 return;
             }
             if (strcmp(cop, "+") == 0 || strcmp(cop, "-") == 0 || strcmp(cop, "*") == 0) {
-                sb_put(&c->out, "(("); emit_num_operand(c, e->left);
-                sb_printf(&c->out, ") %s (", cop);
+                /* Ogni operando va portato a gmb_double_t PRIMA dell'operatore C: un letterale
+                 * intero (`1000000000 * 3`) altrimenti è aritmetica `int` e va in overflow a 32
+                 * bit (`-1294967296`), mentre le gambe managed calcolano in double
+                 * (`3000000000`). Il cast è innocuo per gli operandi già double. */
+                sb_put(&c->out, "((gmb_double_t)("); emit_num_operand(c, e->left);
+                sb_printf(&c->out, ") %s (gmb_double_t)(", cop);
                 emit_num_operand(c, e->right); sb_put(&c->out, "))");
             } else {
                 /* confronto: convenzione booleana GMBasic vero = -1 (VB-like), non 1 (C) */
@@ -18627,6 +18631,46 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
             return 1;
         default:
             return 0;
+    }
+}
+
+/* Valuta una sotto-espressione INTERAMENTE COSTANTE (NUM, unaria -, +, ±, *, /, \, MOD, ^
+ * su costanti) e ne scrive il valore in *out, ritornando 1. Ritorna 0 se l'espressione
+ * contiene una variabile o un operatore non costante.
+ *
+ * Serve al CONTROLLO DI RANGE dell'assegnazione a una variabile intera: le gambe managed
+ * (IL/PCode/VM-C) fanno CONSTANT FOLDING e rifiutano a compile-time un valore fuori range
+ * anche quando è il risultato di un'espressione (`DIM b AS BYTE : b = 200 + 100` è un
+ * errore, non 255). Prima il C99 controllava solo il letterale NUM diretto, quindi
+ * `b = 200 + 100` diventava 255 (clamp) e `c = 1000000000 * 3` assegnava 3000000000 a un
+ * INTEGER: divergenza dalle altre 3 gambe. */
+static int expr_const_num(gmb_expr_t* e, double* out) {
+    if (!e) return 0;
+    switch (e->kind) {
+    case GMB_EXPR_NUM:
+        *out = e->num;
+        return 1;
+    case GMB_EXPR_UNARY: {
+        double v;
+        if (!expr_const_num(e->left, &v)) return 0;
+        if (op_is(e->op, "-")) { *out = -v; return 1; }
+        if (op_is(e->op, "+")) { *out = v; return 1; }
+        return 0;
+    }
+    case GMB_EXPR_BINARY: {
+        double a, b;
+        if (!expr_const_num(e->left, &a) || !expr_const_num(e->right, &b)) return 0;
+        if (strcmp(e->op, "+") == 0) { *out = a + b; return 1; }
+        if (strcmp(e->op, "-") == 0) { *out = a - b; return 1; }
+        if (strcmp(e->op, "*") == 0) { *out = a * b; return 1; }
+        if (strcmp(e->op, "/") == 0) { if (b == 0.0) return 0; *out = a / b; return 1; }
+        if (strcmp(e->op, "\\") == 0) { if (b == 0.0) return 0; *out = trunc(a / b); return 1; }
+        if (op_is(e->op, "MOD")) { if (b == 0.0) return 0; *out = fmod(a, b); return 1; }
+        if (op_is(e->op, "^")) { *out = pow(a, b); return 1; }
+        return 0;
+    }
+    default:
+        return 0;
     }
 }
 
@@ -20003,18 +20047,21 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
          * SHORT è escluso: in questo dialetto NON è range-checked (parità IL/PCode/VM-C:
          * `DIM s AS SHORT : s = 99999` → 99999), quindi senza il guard il blocco qui sotto
          * (con _lo/_hi a 0 per un tipo non elencato) rifiuterebbe ogni costante SHORT. */
-        if ((_rint || _byte_assign) && value && value->kind == GMB_EXPR_NUM && strcasecmp(_ty, "SHORT") != 0) {
-            double _lo = 0, _hi = 0, _rv = nearbyint(value->num);
-            if (!strcasecmp(_ty, "BYTE")) { _lo = 0; _hi = 255; }
-            else if (!strcasecmp(_ty, "SBYTE")) { _lo = -128; _hi = 127; }
-            else if (!strcasecmp(_ty, "INTEGER")) { _lo = -2147483648.0; _hi = 2147483647.0; }
-            else if (!strcasecmp(_ty, "UINTEGER")) { _lo = 0; _hi = 4294967295.0; }
-            else if (!strcasecmp(_ty, "LONG")) { _lo = -9.2233720368547758e18; _hi = 9.2233720368547758e18; }
-            else if (!strcasecmp(_ty, "ULONG")) { _lo = 0; _hi = 1.8446744073709552e19; }
-            if (_rv < _lo || _rv > _hi) {
-                c99_fail(c, line, "Overflow: il valore %.15g non rientra nell'intervallo del "
-                         "tipo di destinazione [%.15g, %.15g]", value->num, _lo, _hi);
-                return;
+        if ((_rint || _byte_assign) && strcasecmp(_ty, "SHORT") != 0) {
+            double _cv;
+            if (expr_const_num(value, &_cv)) {
+                double _lo = 0, _hi = 0, _rv = nearbyint(_cv);
+                if (!strcasecmp(_ty, "BYTE")) { _lo = 0; _hi = 255; }
+                else if (!strcasecmp(_ty, "SBYTE")) { _lo = -128; _hi = 127; }
+                else if (!strcasecmp(_ty, "INTEGER")) { _lo = -2147483648.0; _hi = 2147483647.0; }
+                else if (!strcasecmp(_ty, "UINTEGER")) { _lo = 0; _hi = 4294967295.0; }
+                else if (!strcasecmp(_ty, "LONG")) { _lo = -9.2233720368547758e18; _hi = 9.2233720368547758e18; }
+                else if (!strcasecmp(_ty, "ULONG")) { _lo = 0; _hi = 1.8446744073709552e19; }
+                if (_rv < _lo || _rv > _hi) {
+                    c99_fail(c, line, "Overflow: il valore %.15g non rientra nell'intervallo del "
+                             "tipo di destinazione [%.15g, %.15g]", _cv, _lo, _hi);
+                    return;
+                }
             }
         }
     }
