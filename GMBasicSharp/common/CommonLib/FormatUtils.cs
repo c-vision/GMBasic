@@ -1,5 +1,6 @@
 // FILE: CommonLib.FormatUtils.cs
 
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -44,7 +45,7 @@ public static class FormatUtils
         if (string.IsNullOrEmpty(format))
             return value?.ToString() ?? string.Empty;
 
-        if (value is bool || IsBooleanFormat(format))
+        if (value is bool || (IsBooleanFormat(format) && !IsNumericSectionFormat(format)))
             return FormatBoolean(value, format);
             
         var hasNumericTokens = format.Any(c => "#0".Contains(c));   // come gmb_format.c: solo # e 0 rendono il formato numerico
@@ -134,6 +135,24 @@ public static class FormatUtils
     /// </summary>
     public static string FormatNumeric(double number, string format)
     {
+        /* Sezioni ';' di un formato custom NUMERICO (positiva;negativa;zero), .NET:
+         * la POSITIVA/lo ZERO si applicano al valore così com'è, la NEGATIVA al valore
+         * ASSOLUTO (il '-' non è automatico: "#,##0.00;(#,##0.00)" su -1.5 → "(1.50)";
+         * "0.00;0.00" su -1.5 → "1.50"). Una sezione senza placeholder numerici è testo
+         * letterale ("Yes;No", o la 3ª "*;*;ZERO"). Canone: gmb_format.c (stessa scelta e
+         * stesso valore assoluto per la sezione negativa). */
+        if (format.IndexOf(';') >= 0)
+        {
+            var secs = SplitSections(format);
+            var idx = number > 0 ? 0
+                    : number < 0 ? (secs.Count >= 2 ? 1 : 0)
+                    : (secs.Count >= 3 ? 2 : 0);
+            var sec = secs[idx];
+            if (!HasNumericMask(sec)) return PlainFormatText(sec);
+            var v = (number < 0 && idx == 1) ? Math.Abs(number) : number;
+            return FormatNumeric(v, sec);
+        }
+
         if (format.Contains('%'))
         {
             var percentValue = number * 100;
@@ -391,5 +410,69 @@ public static class FormatUtils
             sb.Append(c);
         }
         return sb.ToString();
+    }
+    /// <summary>Sezioni di un formato separate da ';' (max 3, come .NET), rispettando
+    /// string literal ("..."/'...') ed escape '\;'. Le sezioni oltre la terza sono ignorate,
+    /// come gmb_fmt_split_sections in gmb_format.c.</summary>
+    private static List<string> SplitSections(string format)
+    {
+        var parts = new List<string>(3);
+        var sb = new StringBuilder();
+        var inLiteral = false; var q = '\0';
+        for (var i = 0; i < format.Length; i++)
+        {
+            var c = format[i];
+            if (c == '\\' && i + 1 < format.Length) { sb.Append(c).Append(format[i + 1]); i++; continue; }
+            if (!inLiteral && (c == '\'' || c == '"')) { inLiteral = true; q = c; sb.Append(c); continue; }
+            if (inLiteral)
+            {
+                sb.Append(c);
+                if (c == q)
+                {
+                    if (i + 1 < format.Length && format[i + 1] == q) { sb.Append(format[i + 1]); i++; }
+                    else inLiteral = false;
+                }
+                continue;
+            }
+            if (c == ';')
+            {
+                if (parts.Count < 3) parts.Add(sb.ToString());
+                sb.Clear();
+                continue;
+            }
+            sb.Append(c);
+        }
+        if (parts.Count < 3) parts.Add(sb.ToString());
+        return parts;
+    }
+    /// <summary>Vero se il formato ha ';' e almeno una sezione con placeholder numerici
+    /// ('#', '0', '.', ',', '%' o scientifico) — cioè è un formato numerico a sezioni e NON
+    /// un formato booleano/testuale ("Yes;No"). Mirror di gmb_fmt_has_num in gmb_format.c.</summary>
+    private static bool IsNumericSectionFormat(string format)
+    {
+        if (format.IndexOf(';') < 0) return false;
+        foreach (var sec in SplitSections(format))
+            if (HasNumericMask(sec)) return true;
+        return false;
+    }
+    /// <summary>Vero se la sezione contiene un placeholder numerico (fuori da literal/escape).</summary>
+    private static bool HasNumericMask(string s)
+    {
+        var inLiteral = false; var q = '\0';
+        for (var i = 0; i < s.Length; i++)
+        {
+            var c = s[i];
+            if (c == '\\') { i++; continue; }
+            if (!inLiteral && (c == '\'' || c == '"')) { inLiteral = true; q = c; continue; }
+            if (inLiteral)
+            {
+                if (c == q) { if (i + 1 < s.Length && s[i + 1] == q) i++; else inLiteral = false; }
+                continue;
+            }
+            if (c is '0' or '#' or '.' or ',' or '%') return true;
+            if ((c == 'E' || c == 'e') && i + 1 < s.Length
+                && (s[i + 1] is '+' or '-' || char.IsDigit(s[i + 1]))) return true;
+        }
+        return false;
     }
 }

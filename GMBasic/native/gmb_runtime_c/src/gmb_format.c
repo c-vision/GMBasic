@@ -513,9 +513,14 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
         int numeric = 0;
         for (int i = 0; i < n; i++) if (gmb_fmt_has_num(secs[i])) { numeric = 1; break; }
         int idx = gmb_fmt_pick_section(value, n, numeric);
+        /* Sezione NEGATIVA (idx 1): .NET la applica al valore ASSOLUTO, senza '-' automatico
+         * (es. "#,##0.00;(#,##0.00)" su -1234.5 → "(1,234.50)"; "\"neg\"" → "neg";
+         * "0.00;0.00" → "1234.50"). Prima si passava `value` negativo e l'auto-minus della
+         * sezione produceva "-(1,234.50)"/"-neg" (divergenza 2026-12-12). */
+        double sel_value = (idx == 1 && value < 0) ? -value : value;
         char* result = NULL;
-        if (numeric) {
-            result = gmb_fmt_custom_section(value, secs[idx]);
+        if (gmb_fmt_has_num(secs[idx])) {
+            result = gmb_fmt_custom_section(sel_value, secs[idx]);
         } else {
             result = gmb_fmt_plain(secs[idx]);
         }
@@ -537,9 +542,11 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
         int numeric = 0;
         for (int i = 0; i < n; i++) if (gmb_fmt_has_num(secs[i])) { numeric = 1; break; }
         int idx = gmb_fmt_pick_section(value, n, numeric);
+        /* Sezione negativa applicata al valore ASSOLUTO (vedi il ramo identico sopra). */
+        double sel_value = (idx == 1 && value < 0) ? -value : value;
         char* result = NULL;
         if (gmb_fmt_has_num(secs[idx])) {
-            result = gmb_fmt_custom_section(value, secs[idx]);
+            result = gmb_fmt_custom_section(sel_value, secs[idx]);
         } else {
             result = gmb_fmt_plain(secs[idx]);
         }
