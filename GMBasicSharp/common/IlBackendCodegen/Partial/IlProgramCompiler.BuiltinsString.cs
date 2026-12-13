@@ -213,7 +213,18 @@ public sealed partial class IlProgramCompiler
     private void EmitStringJoinCall(BuiltinFunctionCallExpr expr)
     { if (expr.Args.Length != 2) throw new NotSupportedException("Backend IL: JOIN richiede array e separatore."); EmitCryptoObjectArgument(expr.Args[0]); EmitExpression(expr.Args[1]); _il.Emit(OpCodes.Call, StringHelpersJoinMethod); }
     private void EmitFormatCall(BuiltinFunctionCallExpr expr)
-    { if (expr.Args.Length != 2) throw new NotSupportedException("Backend IL: FORMAT richiede valore e formato."); EmitCryptoObjectArgument(expr.Args[0]); EmitExpression(expr.Args[1]); _il.Emit(OpCodes.Call, StringHelpersFormatMethod); }
+    {
+        if (expr.Args.Length != 2) throw new NotSupportedException("Backend IL: FORMAT richiede valore e formato.");
+        EmitCryptoObjectArgument(expr.Args[0]);
+        // Il secondo argomento (la maschera) è un parametro `string` della runtime ma in BASIC
+        // può arrivare NUMERICO (es. `FORMAT("x=%d", 5)`): va convertito con la conversione
+        // canonica valore→stringa (EmitConvertToString, stessa matrice delle altre gambe), non
+        // emesso crudo — un double sullo stack dove serve una stringa dava
+        // `InvalidProgramException: Common Language Runtime detected an invalid program.`
+        EmitExpression(expr.Args[1]);
+        EmitConvertToString(NormalizeInferredType(InferType(expr.Args[1])));
+        _il.Emit(OpCodes.Call, StringHelpersFormatMethod);
+    }
     private void EmitInt64Argument(Expr expr)
     {
         EmitExpression(expr); var type = NormalizeInferredType(InferType(expr));

@@ -255,7 +255,11 @@ public static class FormatUtils
         var decimalPos = core.IndexOf('.');
         var integerMask = (decimalPos == -1 ? core : core[..decimalPos]).Replace(",", "");
         var decimalMask = decimalPos == -1 ? "" : core[(decimalPos + 1)..];
-        var roundedNumber = Math.Round(Math.Abs(number), decimalMask.Length);
+        /* Arrotondamento half-AWAY-from-zero (non banker's): canone .NET per un formato
+         * custom (`(7.25).ToString("0.0")` → "7.3") e di gmb_format.c (`gmb_fmt_round`
+         * = floor(v*p+0.5)/p). Prima `Math.Round` faceva half-to-EVEN → `FORMAT(7.25,"0.0")`
+         * dava 7.2 su IL/PCode contro 7.3 su VM-C/C99Native. */
+        var roundedNumber = Math.Round(Math.Abs(number), decimalMask.Length, MidpointRounding.AwayFromZero);
         var numberParts = roundedNumber.ToString("F" + decimalMask.Length, CultureInfo.InvariantCulture).Split('.');
         var integerDigits = numberParts[0];
         var decimalDigits = numberParts.Length > 1 ? numberParts[1] : "";
