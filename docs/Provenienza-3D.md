@@ -54,8 +54,9 @@ C'è anche un fatto scomodo da mettere per iscritto: **la stessa persona ha lett
 | 6 | Khronos (glTF 2.0, OpenGL/Vulkan clipping e interpolation, depth test, sampler) | specifiche | clip near/far, UV prospettici (`1/w`), ordine opachi/masked/traslucidi, mip, convenzioni UV/winding/assi |
 | 7 | Microsoft DX9 (attenuation, spotlight, fog formulas) · Gaffer on Games (fixed timestep, lockstep) · Godot/SDL docs (input map, audio 3D, `SDL_RenderPresent` main-thread) | articoli/documentazione | lampade point/spot, fog lineare/exp, passo fisso e replay, mappa input, audio posizionale, thread di present |
 | 8 | `gmbsuite` / `shared/libs/graphics` (codice **nostro**) | codice nostro | riuso diretto: math, camera, ray, mesh, raster, colormap |
+| 9 | osgEarth (Pelican Mapping) — `Profile`/`TileKey`, `ElevationQuery`, `TerrainLayer`, `FileSystemCache`; **MIT** (le versioni fino alla 3.x erano LGPL-3.0) | codice/documentazione | **solo semantica** del terreno georeferenziato: profilo e chiave di tile, quota bilineare, morphing dei vertici con fattore per tile, layer `MBTiles`/`TMS`/`XYZ`, cache su disco con cache negativa. Nessuna riga, tabella o costante riportata: la nostra espressione è `shared/libs/geo` + `gmb_3d_terrain*.c`, con i comportamenti in §3.4 (`G-*`) della specifica |
 
-Nessuna fonte è stata copiata in `docs/` o nel codice; le righe 1–8 sono citazioni di studio.
+Nessuna fonte è stata copiata in `docs/` o nel codice; le righe 1–9 sono citazioni di studio.
 
 ---
 
@@ -87,3 +88,4 @@ Prima di ogni commit nell'area 3D:
 ## 7. Decisione registrata
 
 - **2026-11-19** — Il motore 3D di GMBasic è una **reimplementazione da specifica di comportamento**, non un port. Si studiano il riferimento e altri progetti per capire *cosa deve succedere*; il codice, le tabelle, gli schemi e gli asset sono nostri. La specifica (`docs/3D-Specifica-Comportamenti.md`) è la fonte di verità per il comportamento; questo registro è la fonte di verità per la provenienza.
+- **2026-12-13** — Il **terreno georeferenziato** (P10) dichiara la sua fonte: osgEarth di Pelican Mapping, **MIT** (le versioni fino alla 3.x erano LGPL-3.0). Si prende la semantica — `Profile`/`TileKey`, `ElevationQuery` bilineare, morphing con fattore per tile, layer `MBTiles`/`TMS`/`XYZ`, `FileSystemCache` con cache negativa — e **non** l'espressione: nessuna dipendenza da osgEarth o OpenSceneGraph, nessun file o costante copiati, nessuna API con lo stesso nome. Il contratto verificabile sono i 19 ID `G-*` di §3.4, ognuno con il suo oracolo in §6 della specifica. La licenza permissiva non cambia la regola: si applica lo stesso metodo delle fonti 1–8.
