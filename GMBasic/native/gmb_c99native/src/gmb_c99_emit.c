@@ -1360,7 +1360,10 @@ int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
      * dell'array (stessa forma con cui l'emitter risolve l'accesso). */
     if (e->kind == GMB_EXPR_CALL && e->var && e->nargs >= 1 && !strchr(e->var, '.')) {
         var_t* av = lookup_var(c, e->var);
-        if (av && av->is_array && av->elem_datetime) return 1;
+        /* Array `AS DATETIME` E liste `LIST OF DATETIME/DATE` (elem_datetime): l'elemento è
+         * un seriale double ma va reso come data (parità IL/PCode/VM-C). */
+        if (av && av->elem_datetime
+            && (av->is_array || (av->gkind && gk_is_list(av->gkind)))) return 1;
     }
     /* CHIAMATA a FUNZIONE utente dichiarata `AS DATE/DATETIME/TIME`: il valore è una data
      * (parità con IL/PCode/VM-C, dove il tipo di ritorno viaggia nel valore). Senza, il
@@ -5477,7 +5480,19 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                      * (elem_boxed: gmb_dict_get/_set raw val) invece di _or_nan/make_val_double. */
                     if (gk_is_dict(v->gkind) && (s->dim_elem_class || s->dim_elem_any)) v->elem_boxed = 1;
                     if (gk_is_dict(v->gkind) && s->dim_key_num) v->key_num = 1;
-                    if (s->dim_elem_class) snprintf(v->elem_class, sizeof(v->elem_class), "%s", s->dim_elem_class);
+                    if (s->dim_elem_class) {
+                        /* DATETIME/DATE come ELEMENTO di lista: il C li rappresenta come double
+                         * (seriale) — NON sono classi. Vanno marcati elem_datetime così PRINT/
+                         * TYPENAME dell'elemento si comportano come IL/PCode/VM-C. Prima
+                         * diventavano elem_class="DATETIME" → FOR EACH boxed (gmb_val_t) e
+                         * `PRINT d` emetteva gmb_print_double(gmb_val_t) → C non compilabile. */
+                        if (gk_is_list(v->gkind)
+                            && (!strcasecmp(s->dim_elem_class, "DATETIME")
+                                || !strcasecmp(s->dim_elem_class, "DATE")))
+                            v->elem_datetime = 1;
+                        else
+                            snprintf(v->elem_class, sizeof(v->elem_class), "%s", s->dim_elem_class);
+                    }
                     /* Contenitore a HANDLE (HEAP 14 / MAXHEAP 27 / BAG 15 / TRIE 11): è un
                      * gmb_val_t, NON un array nativo. Il ramo `dim_arr_init_kind` più sopra ha
                      * classificato il letterale `= [...]` come array dinamico (is_array+dyn_len),
@@ -24565,6 +24580,9 @@ static void st_for(ctx_t* c, gmb_stmt_t* s) {
                 int et = av->elem_str ? TY_STR : TY_NUM;
                 var_t* lfv2 = lookup_var(c, s->for_var);
                 if (!lfv2) lfv2 = vars_add(cur_scope(c), s->for_var ? s->for_var : "", et);
+                /* LIST OF DATETIME/DATE: l'elemento è un seriale double ma PRINT/TYPENAME lo
+                 * devono trattare come data (parità IL/PCode/VM-C). */
+                if (av->elem_datetime) lfv2->is_datetime = 1;
                 int conv_str = (lfv2->type == TY_STR && et == TY_NUM);
                 /* TIPO DIVERSO dall'elemento (es. `item` dichiarata STRING da un altro loop
                  * `item$`, o `v` stringa che itera i valori numerici di un DICT): la variabile

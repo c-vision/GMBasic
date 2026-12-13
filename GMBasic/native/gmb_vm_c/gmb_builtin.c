@@ -6616,6 +6616,16 @@ static void gmb_bf_1239(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int fun
 static void gmb_bf_275(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
+            /* DATEVALUE: da STRINGA parsa la data; da NUMERO è già un seriale OADate →
+             * identità. Il codice P-Code C# emette DATEVALUE come COERCIZIONE di una
+             * assegnazione a variabile DATE (es. `DIM x AS DATETIME : x = <num|date>`):
+             * con un argomento numerico il ramo stringa usava una stringa VUOTA →
+             * gmb_dt_datevalue("") = 0 (30/12/1899). Parità PCode/IL/C99. */
+            if (argc >= 1 && args[0].type != 2)
+            {
+                bout->result = args[0].num; bout->num_bt = GMB_BT_DATE;
+                return;
+            }
             gmb_string_t s = { "", 0, 1 };
             if (argc >= 1 && args[0].type == 2 && args[0].ref)
             {
