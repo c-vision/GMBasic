@@ -448,7 +448,22 @@ public sealed partial class IlProgramCompiler
     private void EmitEomonthCall(BuiltinFunctionCallExpr expr)
     { if (expr.Args.Length is < 1 or > 2) throw new NotSupportedException("Backend IL: EOMONTH richiede 1 o 2 argomenti."); EmitExpression(expr.Args[0]); if (expr.Args.Length == 2) EmitInt16Argument(expr.Args[1]); else _il.Emit(OpCodes.Ldc_I4_0); _il.Emit(OpCodes.Conv_I2); _il.Emit(OpCodes.Call, IlRuntimeEomonthMethod); }
     private void EmitDateAddCall(BuiltinFunctionCallExpr expr)
-    { if (expr.Args.Length != 3) throw new NotSupportedException("Backend IL: DATEADD richiede 3 argomenti."); EmitExpression(expr.Args[0]); EmitDoubleArgument(expr.Args[1]); EmitExpression(expr.Args[2]); _il.Emit(OpCodes.Call, IlRuntimeDateAddMethod); }
+    {
+        if (expr.Args.Length != 3) throw new NotSupportedException("Backend IL: DATEADD richiede 3 argomenti.");
+        EmitExpression(expr.Args[0]);
+        EmitDoubleArgument(expr.Args[1]);
+        EmitExpression(expr.Args[2]);
+        // Il 3° argomento (la data) va portato a DateTime CLR: `DateAdd(string, double, DateTime)`
+        // esige DateTime. Quando è una VARIABILE numerica (seriale OADate, `DIM a AS DOUBLE :
+        // a = CTOD(...)`) EmitExpression lascia un double sullo stack → InvalidProgram. Con un
+        // CTOD(...) inline il tipo inferito è già DateTime e non si converte. Stessa regola delle
+        // altre builtin DateTime (YEAR/MONTH/ISLEAPYEAR/...).
+        var argType = NormalizeInferredType(InferType(expr.Args[2]));
+        var argClr = DataTypeMapper.Map(argType, _types, _classTypes);
+        if (argClr != typeof(DateTime))
+            IlConversion.EmitConvert(_il, _types, argType, argClr, typeof(DateTime));
+        _il.Emit(OpCodes.Call, IlRuntimeDateAddMethod);
+    }
 
     private void EmitDoubleBinaryBuiltinCall(BuiltinFunctionCallExpr expr, MethodInfo method)
     {
