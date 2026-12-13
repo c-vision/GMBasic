@@ -1080,6 +1080,25 @@ public sealed partial class IlProgramCompiler
             return;
         }
         if (!IlConversion.IsNumeric(valueType)) return;
+        // SORGENTE BIT/BOOLEAN → target NUMERICO. Il valore sul stack può essere in DUE forme:
+        //  - variabile/assegnazione/campo/elemento BIT (int32 BASIC -1/0);
+        //  - letterale TRUE/FALSE, confronto, builtin BIT (bool CLR 0/1).
+        // IlConversion.EmitConvert(BitType, bool→target) applica `neg` assumendo la forma 0/1:
+        // su una variabile già -1 produce 1 invece di -1 — solo su IL (PCode/VM-C/C99 danno
+        // -1). Bug visto da constructs/base.bas (`d = b`, b AS BIT → 1). Si normalizza la
+        // VERITÀ a -1/0 senza dipendere dalla forma: (x != 0) ? -1 : 0.
+        if (valueType is BitType)
+        {
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);      // 1 se falso (0)
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);      // 1 se vero (≠ 0)
+            _il.Emit(OpCodes.Neg);      // canone BASIC: vero = -1
+            var bitNumToClr = DataTypeMapper.Map(targetType, _types, _classTypes);
+            // fromClr Int32 (non bool): il valore è già int32 e va solo convertito al target.
+            IlConversion.EmitConvert(_il, _types, valueType, _types.Int32, bitNumToClr, roundToInteger: true);
+            return;
+        }
         var fromClr = DataTypeMapper.Map(valueType, _types, _classTypes);
         var toClr = DataTypeMapper.Map(targetType, _types, _classTypes);
         /* ASSEGNAZIONE (non argomento di builtin): un valore REALE verso un intero si
@@ -1168,6 +1187,26 @@ public sealed partial class IlProgramCompiler
         {
             _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
             valueType = new DoubleType();
+        }
+        /* BIT/BOOLEAN → NUMERICO. Il valore BIT vive in DUE forme sullo stack:
+         *  - variabile/campo/elemento BIT/GLOBALE: int32 BASIC già -1/0;
+         *  - letterale TRUE/FALSE, confronto, builtin BIT: bool CLR 0/1.
+         * IlConversion.EmitConvert(BitType, bool→target) applica `neg` assumendo la forma
+         * 0/1: su una variabile (già -1) produce 1 invece di -1 — solo su IL (PCode/VM-C/
+         * C99 danno -1). Qui, non avendo l'Expr a disposizione per EmitsClrBoolValue, si
+         * normalizza la VERITÀ a -1/0 in modo indipendente dalla forma: (x != 0) ? -1 : 0.
+         * Prima: `DIM a(2) AS DOUBLE : a(0) = b` (b AS BIT) dava 1 invece di -1. */
+        if (valueType is BitType && IlConversion.IsNumeric(targetType) && targetType is not BitType)
+        {
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);      // 1 se il valore BIT è falso (0)
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);      // 1 se il valore BIT è vero (≠ 0)
+            _il.Emit(OpCodes.Neg);      // canone BASIC: vero = -1
+            // fromClr Int32 (non bool): il valore è già int32 e va solo convertito al target.
+            var bitToClr = DataTypeMapper.Map(targetType, _types, _classTypes);
+            IlConversion.EmitConvert(_il, _types, valueType, _types.Int32, bitToClr);
+            return;
         }
         if (!IlConversion.IsNumeric(valueType)) return;
         var fromClr = DataTypeMapper.Map(valueType, _types, _classTypes);
