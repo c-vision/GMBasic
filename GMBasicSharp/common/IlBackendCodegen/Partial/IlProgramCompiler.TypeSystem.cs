@@ -291,6 +291,13 @@ public sealed partial class IlProgramCompiler
         // NOT produce SEMPRE double (Conv_I8; Not; Conv_R8, parità VM) — mai BitType
         // (il box bool su un double sarebbe IL invalido).
         UnaryExpr u when u.Op.Kind == TokenKind.Not => new DoubleType(),
+        // Negazione unaria di un BIT/BOOLEAN (o del risultato di un confronto): il valore
+        // è un NUMERO (-TRUE = 1), non un booleano. Senza questa regola l'inferenza
+        // restituiva BitType e il consumatore (PRINT/box) lo trattava come Boolean:
+        // `box Boolean` su un double = IL invalido. Il codegen (EmitUnaryExpression) applica
+        // il Neg al valore BASIC -1/0, quindi il risultato è double.
+        UnaryExpr u when u.Op.Kind == TokenKind.Minus
+            && NormalizeInferredType(InferType(u.Right)) is BitType => new DoubleType(),
         UnaryExpr u => InferType(u.Right),
         BinaryExpr b when b.Op.Kind == TokenKind.Plus &&
                            (InferType(b.Left) is StringType || InferType(b.Right) is StringType)

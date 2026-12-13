@@ -130,6 +130,21 @@ public class ConstFolding
     {
         bool? r = null;
         switch (left, right, op) {
+            // Equality of integer/bool constants must compare the NUMERIC value, ignoring
+            // the declared CLR primitive: on the stack a `bool` is just its int32 0/1, and
+            // `ceq` treats `(bool)0` and `(int)0` as equal. ConstInt.Equals is instead
+            // ResultType-sensitive (bool != int) and made `(3 == 4) == 0` fold to FALSE,
+            // which broke `<>`, `<=`, `>=` on literal operands (IL leg only).
+            case (ConstInt i1, ConstInt i2, CompareOp.Eq or CompareOp.Ne): {
+                r = (i1.Value == i2.Value) ^ (op == CompareOp.Ne);
+                break;
+            }
+            // Same for float constants (Eq/Ne rarely occur here: ceq/cne lift to FOeq/FUne,
+            // but be defensive; `==` on NaN is false, `!=` is true — matching unordered).
+            case (ConstFloat f1, ConstFloat f2, CompareOp.Eq or CompareOp.Ne): {
+                r = (f1.Value == f2.Value) ^ (op == CompareOp.Ne);
+                break;
+            }
             case (Const c1, Const c2, CompareOp.Eq or CompareOp.Ne): {
                 r = c1.Equals(c2) ^ (op == CompareOp.Ne);
                 break;

@@ -1046,6 +1046,25 @@ public sealed partial class IlProgramCompiler
             }
         }
 
+        // BOOLEAN/BIT (incluso il risultato di un confronto): il canone NUMERICO BASIC
+        // dice -TRUE = 1, -FALSE = 0, cioè la VERITÀ come 1/0. Il valore può essere
+        // memorizzato in due forme (variabile BIT/BOOLEAN: -1/0; risultato di confronto o
+        // letterale TRUE/FALSE: 0/1), quindi non si può negare il grezzo: si calcola la
+        // verità `(x != 0) ? 1 : 0` da un double canonico (EmitDoubleArgument), che è
+        // indipendente dalla forma. Prima `EmitExpression` + `Neg` negava il grezzo 1 →
+        // -1, solo su IL (`-(TRUE)`, `-(a <> b)`: le altre gambe danno 1).
+        if (expr.Op.Kind == TokenKind.Minus
+            && NormalizeInferredType(InferType(expr.Right)) is BitType)
+        {
+            EmitDoubleArgument(expr.Right);
+            _il.Emit(OpCodes.Ldc_R8, 0.0);
+            _il.Emit(OpCodes.Ceq);      // 1 se x == 0 (falso), 0 se x != 0 (vero)
+            _il.Emit(OpCodes.Ldc_I4_0);
+            _il.Emit(OpCodes.Ceq);      // 1 se vero, 0 se falso
+            _il.Emit(OpCodes.Conv_R8);
+            return;
+        }
+
         EmitExpression(expr.Right);
         switch (expr.Op.Kind)
         {
