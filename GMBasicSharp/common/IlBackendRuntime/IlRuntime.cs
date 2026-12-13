@@ -3039,38 +3039,12 @@ public static partial class IlRuntime
         var f = fields[i];
         if (f.Equals("TRUE", StringComparison.OrdinalIgnoreCase)) return -1.0;
         if (f.Equals("FALSE", StringComparison.OrdinalIgnoreCase)) return 0.0;
-        return ParseNumPrefix(f);
+        // Il prefisso numerico è VAL: un solo punto decimale, esponente e/E, il resto ignorato
+        // ("12abc" → 12). Stessa implementazione del VAL gestito (ConversionUtils.Val), che
+        // rispecchia gmb_parse_num delle gambe C: nessuna copia locale della scansione.
+        return CommonLib.ConversionUtils.Val(f);
     }
 
-    /// <summary>Prefisso numerico di una stringa, come `gmb_parse_num` (VAL): spazi iniziali,
-    /// segno, cifre, punto, esponente e/E. Nessuna cifra → 0. Usata da
-    /// <see cref="CsvFieldToDouble"/>.</summary>
-    private static double ParseNumPrefix(string s)
-    {
-        var i = 0;
-        while (i < s.Length && (s[i] == ' ' || s[i] == '\t')) i++;
-        var start = i;
-        var p = i;
-        if (p < s.Length && (s[p] == '+' || s[p] == '-')) p++;
-        var digits = 0;
-        while (p < s.Length && s[p] >= '0' && s[p] <= '9') { p++; digits++; }
-        if (p < s.Length && s[p] == '.')
-        {
-            p++;
-            while (p < s.Length && s[p] >= '0' && s[p] <= '9') { p++; digits++; }
-        }
-        if (digits == 0) return 0.0;
-        if (p < s.Length && (s[p] == 'e' || s[p] == 'E'))
-        {
-            var q = p + 1;
-            if (q < s.Length && (s[q] == '+' || s[q] == '-')) q++;
-            var expDigits = 0;
-            while (q < s.Length && s[q] >= '0' && s[q] <= '9') { q++; expDigits++; }
-            if (expDigits > 0) p = q;
-        }
-        return double.TryParse(s.AsSpan(start, p - start), NumberStyles.Float,
-            CultureInfo.InvariantCulture, out var d) ? d : 0.0;
-    }
     /// <summary>FREAD(handle [, count]) — FUNZIONE PURA (AGENTS §1/§3: le funzioni non scrivono
     /// mai): ritorna i dati letti (una riga se `count` e' omesso/&lt;=0, altrimenti `count` byte).
     /// La scrittura in un buffer e' il COMANDO `FREAD handle [, count] INTO buffer`, che il

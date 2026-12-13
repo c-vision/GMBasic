@@ -47,8 +47,18 @@ public static class ConversionUtils
         if (span.Length > 0 && (span[0] == '-' || span[0] == '+'))
             end = 1;
 
-        while (end < span.Length && (char.IsDigit(span[end]) || span[end] == '.'))
+        while (end < span.Length && char.IsDigit(span[end]))
             end++;
+
+        /* UN solo punto decimale: il secondo chiude il numero ("1.2.3" → 1.2, il resto è
+         * sporcizia ignorata) come gmb_parse_num nelle gambe C. Prima il ciclo assorbiva
+         * tutti i punti e "1.2.3" dava 0 (TryParse dell'intero tratto falliva). */
+        if (end < span.Length && span[end] == '.')
+        {
+            end++;
+            while (end < span.Length && char.IsDigit(span[end]))
+                end++;
+        }
 
         /* Esponente scientifico: riconosciuto solo se seguito da cifre (con segno opzionale) —
          * "1.5e3" → 1500. Prima richiedeva OBBLIGATORIAMENTE il segno dopo E ("1.5e3" → 1.5):
