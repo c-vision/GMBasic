@@ -3701,6 +3701,15 @@ public sealed partial class Compiler
                 {
                     return at.ElementType;
                 }
+                /* LIST OF X: `l(i)` rende un elemento di tipo X. Senza, l'indicizzazione di
+                 * una collezione cadeva su InferredType → EmitCoerceForTarget non vedeva la
+                 * DATA e NON emetteva CDBL: `DIM n AS DOUBLE : n = l(0)` (LIST OF DATETIME)
+                 * restava un DateTime su PCode/VM-C (PRINT/TYPENAME = data) contro il seriale
+                 * OADate di IL/C99 (canone: una variabile DOUBLE contiene un double). */
+                if (arrayVarType is ListType lt)
+                {
+                    return lt.ElementType;
+                }
 
                 return new InferredType();
             }
