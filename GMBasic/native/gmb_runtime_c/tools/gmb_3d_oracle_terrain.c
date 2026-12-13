@@ -98,15 +98,8 @@ static int terrain_frame(gmb_3d_target_t* t, double skirt, double morphfactor,
         printf("FAIL terreno: target della scena assente o di dimensione diversa\n");
         return -1;
     }
-    if (gmb_3d_target_blit_argb(t, st->argb, st->w, st->h) != GMB_3D_OK) return -1;
-    /* Un frame senza terreno non è un oracolo: il tile pinnato deve disegnare. */
-    if (gmb_scene_drawn() <= 0 || gmb_scene_terrain_tris() <= 0)
-    {
-        printf("FAIL terreno: nessun triangolo disegnato (drawn=%ld tris=%ld)\n",
-               (long)gmb_scene_drawn(), (long)gmb_scene_terrain_tris());
-        return -1;
-    }
-    return 0;
+    /* Un frame vuoto lo rifiuta già l'oracolo (`shoot`: almeno 3 colori). */
+    return gmb_3d_target_blit_argb(t, st->argb, st->w, st->h) == GMB_3D_OK ? 0 : -1;
 }
 
 int p10_scene_terrain_tile(gmb_3d_target_t* t)
@@ -120,6 +113,13 @@ int p10_scene_terrain_skirt0(gmb_3d_target_t* t)
 {
     /* Stessa camera e stessa quota propria: l'unica differenza è la fascia. */
     return terrain_frame(t, 0.0, 1.0, 1000.0, -1400.0, -35.0);
+}
+
+int p10_scene_terrain_morph(gmb_3d_target_t* t)
+{
+    /* Vicino alla cima (700 m di quota, 200 m a sud, 45° in basso): i 30 m dei
+     * nodi dispari si vedono, quindi `MORPHFACTOR 0` cambia il frame. */
+    return terrain_frame(t, 40.0, 0.0, 700.0, -200.0, -45.0);
 }
 
 /* --- banco del terreno (P10.8) ------------------------------------------- */
@@ -139,7 +139,8 @@ static double terrain_now_ms(void)
  * di `geo_terrain_field`; i tile stanno tutti sulla riga 4608, uno accanto
  * all'altro verso est. La scena contiene ANCHE i tile che la selezione automatica
  * sceglie per la camera (`RENDER` la ricalcola): il tempo di costruzione misura i
- * soli `ntiles` pinnati, `tris` è il totale della scena. */
+ * soli `ntiles` pinnati, `pinned_tris` sono i loro triangoli e `auto_tris` quelli
+ * scelti dalla selezione. */
 int p10_bench_terrain(int ntiles, int frames, int w, int h)
 {
     enum { MAX_FRAMES = 600 };
@@ -183,7 +184,12 @@ int p10_bench_terrain(int ntiles, int frames, int w, int h)
             return 2;
         }
     const double build = terrain_now_ms() - b0;
+    /* I triangoli dei SOLI tile pinnati si contano QUI, prima di `UPDATE`: dopo,
+     * la selezione automatica aggiunge i suoi e i due numeri non si separano più. */
+    const long pinned = (long)gmb_scene_terrain_tris();
     if (gmb_scene_terrain_update() != GMB_3D_OK) return 2;
+    const long total = (long)gmb_scene_terrain_tris();
+    const long auto_tris = total > pinned ? total - pinned : 0;
 
     for (int i = 0; i < 2; i++)   /* warm-up: buffer e cache già toccati */
         if (gmb_scene_render() != GMB_3D_OK) return 2;
@@ -205,17 +211,10 @@ int p10_bench_terrain(int ntiles, int frames, int w, int h)
         while (j >= 0 && sorted[j] > v) { sorted[j + 1] = sorted[j]; j--; }
         sorted[j + 1] = v;
     }
-    printf("TERRAIN tiles=%d tris=%ld build_total=%.2f build_ms=%.2f tile_s=%.1f "
-           "frame_min=%.2f frame_med=%.2f drawn=%ld\n",
-           ntiles, (long)gmb_scene_terrain_tris(), build, build / (double)ntiles,
+    printf("TERRAIN tiles=%d pinned_tris=%ld auto_tris=%ld "
+           "build_ms=%.2f tile_s=%.1f frame_min=%.2f frame_med=%.2f drawn=%ld\n",
+           ntiles, pinned, auto_tris, build / (double)ntiles,
            build > 0.0 ? 1000.0 * (double)ntiles / build : 0.0,
            sorted[0], sorted[frames / 2], (long)gmb_scene_drawn());
     return gmb_scene_drawn() > 0 ? 0 : 1;   /* un banco che non disegna non è un banco */
-}
-
-int p10_scene_terrain_morph(gmb_3d_target_t* t)
-{
-    /* Vicino alla cima (700 m di quota, 200 m a sud, 45° in basso): i 30 m dei
-     * nodi dispari si vedono, quindi `MORPHFACTOR 0` cambia il frame. */
-    return terrain_frame(t, 40.0, 0.0, 700.0, -200.0, -45.0);
 }

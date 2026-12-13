@@ -15,8 +15,9 @@
 #   --tris N      N triangoli dichiarati (12 per box) in griglia quadrata frontale;
 #                 serve a misurare i 200k dell'accettazione P5 senza uscire dal frustum
 #   --terrain N   N tile del terreno PINNATI in fila (lod 14, 33×33 nodi + skirt di
-#                 2 m): ms di COSTRUZIONE per tile, tile/s e frame della scena, che
-#                 contiene anche i tile scelti dalla selezione automatica (P10.8)
+#                 2 m): ms di COSTRUZIONE per tile, tile/s e frame della scena. I
+#                 triangoli dei pinnati (`tris_pin`) e quelli scelti dalla selezione
+#                 automatica (`tris_auto`) sono colonne separate (P10.8)
 #   --frames F    frame misurati per risoluzione (default 60; 20 con --tris/--terrain)
 #   --res LISTA   risoluzioni separate da virgola (default 320x180,640x360,960x540)
 #
@@ -44,7 +45,7 @@ while [ $# -gt 0 ]; do
     --terrain) MODE="terrain"; VALUE="${2:-}"; shift 2 ;;
     --frames)  FRAMES="${2:-}"; shift 2 ;;
     --res)     RESLIST="${2:-}"; shift 2 ;;
-    -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
     *) echo "bench_3d: argomento non riconosciuto: $1" >&2; exit 2 ;;
   esac
 done
@@ -72,38 +73,35 @@ else
   echo "banco 3D — $VALUE oggetti, $FRAMES frame per risoluzione"
 fi
 if [ "$MODE" = "terrain" ]; then
-  printf '%-12s %6s %8s %9s %8s %10s %9s %8s\n' "risoluzione" "tile" "tris" "build_ms" "tile_s" "frame_min" "frame_med" "fps_med"
+  printf '%-12s %6s %9s %9s %9s %8s %10s %9s %8s\n' "risoluzione" "tile" "tris_pin" "tris_auto" "build_ms" "tile_s" "frame_min" "frame_med" "fps_med"
 else
   printf '%-12s %8s %8s %8s %8s %8s %8s\n' "risoluzione" "tris" "drawn" "culled" "min_ms" "med_ms" "fps_med"
 fi
 
+field() { printf '%s\n' "$OUT" | sed -n "s/.* $1=\([0-9.][0-9.]*\).*/\1/p"; }
+
 IFS=',' read -r -a SIZES <<< "$RESLIST"
 for size in "${SIZES[@]}"; do
   if [ "$MODE" = "terrain" ]; then
-    out="$("$BIN" --bench-terrain "$VALUE" --size "$size" --frames "$FRAMES")" || {
+    OUT="$("$BIN" --bench-terrain "$VALUE" --size "$size" --frames "$FRAMES")" || {
       echo "bench_3d: $size fallita" >&2; exit 1; }
-    tiles="$(printf '%s\n' "$out" | sed -n 's/.* tiles=\([0-9]*\).*/\1/p')"
-    tris="$(printf '%s\n' "$out" | sed -n 's/.* tris=\([0-9]*\).*/\1/p')"
-    build="$(printf '%s\n' "$out" | sed -n 's/.* build_ms=\([0-9.][0-9.]*\).*/\1/p')"
-    tilesec="$(printf '%s\n' "$out" | sed -n 's/.* tile_s=\([0-9.][0-9.]*\).*/\1/p')"
-    minm="$(printf '%s\n' "$out" | sed -n 's/.* frame_min=\([0-9.][0-9.]*\).*/\1/p')"
-    med="$(printf '%s\n' "$out" | sed -n 's/.* frame_med=\([0-9.][0-9.]*\).*/\1/p')"
-    fps="$(awk "BEGIN{ if ($med > 0) printf \"%.1f\", 1000.0 / $med; else printf \"-\" }")"
-    printf '%-12s %6s %8s %9s %8s %10s %9s %8s\n' "$size" "$tiles" "$tris" "$build" "$tilesec" "$minm" "$med" "$fps"
-    continue
-  fi
-  if [ "$MODE" = "tris" ]; then
-    out="$("$BIN" --bench-scene --tris "$VALUE" --size "$size" --frames "$FRAMES")" || {
+    minm="$(field frame_min)"; med="$(field frame_med)"
+  elif [ "$MODE" = "tris" ]; then
+    OUT="$("$BIN" --bench-scene --tris "$VALUE" --size "$size" --frames "$FRAMES")" || {
       echo "bench_3d: $size fallita" >&2; exit 1; }
+    minm="$(field min)"; med="$(field med)"
   else
-    out="$("$BIN" --bench-scene --objects "$VALUE" --size "$size" --frames "$FRAMES")" || {
+    OUT="$("$BIN" --bench-scene --objects "$VALUE" --size "$size" --frames "$FRAMES")" || {
       echo "bench_3d: $size fallita" >&2; exit 1; }
+    minm="$(field min)"; med="$(field med)"
   fi
-  tris="$(printf '%s\n' "$out" | sed -n 's/.* tris=\([0-9]*\).*/\1/p')"
-  drawn="$(printf '%s\n' "$out" | sed -n 's/.* drawn=\([0-9]*\).*/\1/p')"
-  culled="$(printf '%s\n' "$out" | sed -n 's/.* culled=\([0-9]*\).*/\1/p')"
-  minm="$(printf '%s\n' "$out" | sed -n 's/.* min=\([0-9.][0-9.]*\).*/\1/p')"
-  med="$(printf '%s\n' "$out" | sed -n 's/.* med=\([0-9.][0-9.]*\).*/\1/p')"
   fps="$(awk "BEGIN{ if ($med > 0) printf \"%.1f\", 1000.0 / $med; else printf \"-\" }")"
-  printf '%-12s %8s %8s %8s %8s %8s %8s\n' "$size" "$tris" "$drawn" "$culled" "$minm" "$med" "$fps"
+  if [ "$MODE" = "terrain" ]; then
+    printf '%-12s %6s %9s %9s %9s %8s %10s %9s %8s\n' "$size" "$VALUE" \
+      "$(field pinned_tris)" "$(field auto_tris)" "$(field build_ms)" \
+      "$(field tile_s)" "$minm" "$med" "$fps"
+  else
+    printf '%-12s %8s %8s %8s %8s %8s %8s\n' "$size" "$(field tris)" \
+      "$(field drawn)" "$(field culled)" "$minm" "$med" "$fps"
+  fi
 done

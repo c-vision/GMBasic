@@ -66,13 +66,6 @@ for _h in sqlite3.h sqlite3ext.h zlib.h zstd.h pcre2.h lzma.h lz4.h bzlib.h curl
   [ -e "$CACHE/include/$_h" ] && ln -sfn "$CACHE/include/$_h" "$INC_TP/$_h"
 done
 [ -d "$CACHE/include/openssl" ] && ln -sfn "$CACHE/include/openssl" "$INC_TP/openssl"
-INC=(-I "$INC_TP")
-INC+=(-I "$MONO/shared/include" -I "$ROOT/native/gmb_runtime_c/include" -I "$ROOT/native/gmb_runtime_c/src")
-INC+=(-I "$ROOT/native/gmb_chart/include" -I "$ROOT/native/gmb_compiler_c/include")
-INC+=(-I "$ROOT/native/gmb_compiler_c/frontend/include" -I "$ROOT/native/gmb_bytecode/include")
-INC+=(-I "$ROOT/native/gmb_c99native/include" -I "$ROOT/native/gmb_db_c/include" -I "$ROOT/native/gmb_db_c/src")
-INC+=(-I "$ROOT/native/gmb_doc_c/include" -I "$ROOT/native/gmb_torch/include")
-INC+=(-I "$ROOT/native/gmb_agent_runtime" -I "$ROOT/gmbllm/include")
 
 _CMAKE_SYS=()
 case "$OS" in

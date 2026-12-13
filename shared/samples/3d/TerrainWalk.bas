@@ -3,10 +3,10 @@
 '       UN GIRO A PIEDI SU UN DEM SINTETICO — SCENE TERRAIN (piano 3D, P10.8)
 ' =================================================================================================
 '
-' Il sample mette insieme il terreno georeferenziato di P10 e la superficie interattiva di P5:
+' Il sample mette insieme il terreno georeferenziato di P10 e la camera della scena:
 ' un DEM 33×33 costruito a mano (`GRID` + `NODE`), un tile `lod 14` campionato su quel campo
-' (`TILE`), l'ancora ENU sul centro del tile (`ORIGIN`) e un corpo che cammina verso nord con
-' `SCENE MOVE`, appoggiandosi alla quota del terreno con `FLOORAT` e `LIFT`.
+' (`TILE`), l'ancora ENU sul centro del tile (`ORIGIN`) e cinque posizioni da ovest a est,
+' con l'occhio appoggiato alla quota geografica del punto (`SCENE.TERRAINZENU`).
 '
 ' Perché un campo a mano e non un file: il sample non dipende da un asset esterno e dà gli stessi
 ' numeri su tutte e quattro le gambe (C99Native, IL, PCode, VM/C). La collina è una piramide
@@ -16,8 +16,8 @@
 ' Cosa mostra:
 '   * `TERRAIN GRID`/`NODE`, `ORIGIN`, `TILE`, `UPDATE`, `LIGHT`: il terreno è una scena mesh come
 '     le altre (clip, z-buffer, luce per pixel con le normali di vertice);
-'   * il corpo (`PLAYER`, `MOVE`, `LIFT`) che sale e scende con la superficie: la quota si legge
-'     con `FLOORAT` e la geografia con `TERRAINZENU`;
+'   * il percorso che sale e scende con la superficie: la quota si legge in gradi con
+'     `TERRAINZENU`, non con `FLOORAT` (vedi sotto);
 '   * cinque fotogrammi salvati in `bin/` (l'uscita del runner, gitignored) come prova visiva.
 '
 ' Uso:  tools/sh/gmb_c99native_run.sh "$PWD/shared/samples/3d/TerrainWalk.bas" chk ""
@@ -28,7 +28,7 @@ CONST LAT_N = 39.375                 ' riga 4608
 CONST DLON = 0.02197265625           ' 360 / 2^14
 CONST DLAT = 0.010986328125          ' 180 / 2^14
 
-CONST EYE = 46                       ' altezza dell'occhio sui piedi (PLAYER)
+CONST EYE = 46                       ' altezza dell'occhio sulla quota del terreno
 
 SUB Main()
   DIM i AS LONG
@@ -79,9 +79,6 @@ SUB Main()
   ' Il punto ENU (0, 0) è l'ancora, cioè il centro del tile: la quota è quella del nodo 16,16
   ' (base 100 + 500 di collina, senza il +30 delle colonne dispari).
   PRINT "cima="; SCENE.TERRAINZENU(0, 0)
-
-  ' Corpo: raggio 14, altezza 56, occhio 46, gradino 24.
-  SCENE PLAYER 14, 56, EYE, 24
 
   ' Cinque posizioni da ovest a est sul fianco della collina, 300 m l'una dall'altra.
   ' La quota dei piedi è quella GEOGRAFICA del punto, letta con `TERRAINZENU`: è la stessa
