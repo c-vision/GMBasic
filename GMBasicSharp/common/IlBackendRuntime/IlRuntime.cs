@@ -1626,7 +1626,19 @@ public static partial class IlRuntime
     // ROUND/TRUNC con guardia NaN/Inf → 0 (parità VM: Math.Round non lancia mai — il
     // percorso puro decimal lanciava OverflowException su NaN/Inf, es. root-finder divergente).
     public static double RoundSafe(double value, int decimals)
-        => double.IsFinite(value) ? (double)Math.Round((decimal)value, decimals) : 0d;
+    {
+        /* Parità con il runtime C (`gmb_round` in gmb_math.c) e con VM/C: le cifre NEGATIVE
+         * sono CLAMPATE a 0 (`ROUND(1234.5, -2)` → ROUND(1234.5, 0) = 1234). Prima IL/PCode
+         * passavano il negativo a Math.Round((decimal)…), che lancia
+         * ArgumentOutOfRangeException ("Decimal can only round to between 0 and 28 digits"),
+         * mentre le altre 2 gambe restituivano il valore arrotondato all'intero. */
+        if (decimals < 0) decimals = 0;
+        // Anche l'eccesso (>28) è fuori dal dominio di Math.Round(decimal): il runtime C
+        // restituisce il valore invariato (nessun round possibile a 15 cifre significative),
+        // quindi il clamp a 28 dà lo stesso risultato senza eccezione.
+        if (decimals > 28) decimals = 28;
+        return double.IsFinite(value) ? (double)Math.Round((decimal)value, decimals) : 0d;
+    }
     public static double TruncSafe(double value, int decimals)
         // Parità VM (PCodeProcessor.Builtins TRUNC → Math.Truncate(value)): TRUNC tronca
         // alla PARTE INTERA, ignora l'argomento decimals (prima troncava a `decimals`,
