@@ -3630,6 +3630,12 @@ public sealed partial class Compiler
                 // Comparison operators return BIT (rappresentato numericamente a runtime).
                 if (be.Op.Kind is TokenKind.Equal or TokenKind.NotEqual or TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.LessEqual or TokenKind.GreaterEqual or TokenKind.ExactlyEqual)
                     return new BitType();
+                // `/` è SEMPRE divisione reale (a differenza di `\`): il risultato è DOUBLE,
+                // non il tipo dell'operando sinistro. Senza, `r = n / 2` (r,n INTEGER) era
+                // inferito INTEGER → EmitCoerceForTarget saltava la coercizione e PCode/VM-C
+                // lasciavano 2.5 (IL/C99 arrotondano a 2). Il valore runtime era già reale.
+                if (be.Op.Kind is TokenKind.Divide)
+                    return new DoubleType();
                 var leftType = CompilerInferExpressionType(be.Left);
                 return leftType;
             }
