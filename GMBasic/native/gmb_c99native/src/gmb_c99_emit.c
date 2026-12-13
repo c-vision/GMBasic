@@ -19312,9 +19312,11 @@ static int expr_const_num(gmb_expr_t* e, double* out) {
                   c99_fail(c, line, is_atk ? "ATOKENS richiede (testo, delimitatori)" : "SPLIT richiede (testo, separatore)");
                   return;
               }
-             /* gmb_int_t (non int): gmb_str_split_strings/gmb_str_tokens_strings vogliono
-               * gmb_int_t*, un int* è incompatible-pointer-types (errore con zig). */
-             ind(c); sb_put(&c->out, "{ gmb_int_t _split_n = 0; ");
+             /* ATTENZIONE: gmb_str_split_strings/gmb_str_tokens_strings vogliono `int*`
+               * (header gmb_runtime.h:1568-1569), NON gmb_int_t*: passare gmb_int_t*
+               * dà incompatible-pointer-types (errore con zig cc). gmb_regex_split_strings
+               * invece vuole gmb_int_t* (vedi sotto). */
+             ind(c); sb_put(&c->out, "{ int _split_n = 0; ");
              sb_ident(&c->out, spv->name);
              sb_put(&c->out, is_atk ? " = gmb_str_tokens_strings((" : " = gmb_str_split_strings((");
              emit_expr(c, value->args[0]);
@@ -26898,6 +26900,64 @@ static void st_ashuffle(ctx_t* c, gmb_stmt_t* s) {
     ind(c); sb_put(&c->out, "}\n");
 }
 
+/* Suffissi delle variabili COMPAGNE di un array (lunghezza runtime, bound, lower bound),
+ * nell'ORDINE di dichiarazione. DEVE restare allineata ai rami `else if` della dichiarazione
+ * dei locali (vedi il blocco tipi composti in declare_locals): stesse bandiere ⇒ stesse
+ * compagne. Ritorna il numero di suffissi (0 = categoria senza compagne note). */
+static int array_companion_suffixes(const var_t* v, char out[][24], int max) {
+    int n = 0;
+    int nd = v->ndims > 0 ? v->ndims : 1;
+    if (v->vclass[0] && v->is_array) {                 /* array di classi (gmb_val_t*) */
+        if (n < max) snprintf(out[n++], 24, "_len");
+        for (int k = 0; k < nd && n < max; k++) snprintf(out[n++], 24, "__b%d", k);
+        if (n < max) snprintf(out[n++], 24, "__blo");
+        if (v->has_blo) for (int k = 1; k < nd && n < max; k++) snprintf(out[n++], 24, "__blo%d", k);
+    } else if (v->dyn_len) {                           /* array da builtin array-returning */
+        if (n < max) snprintf(out[n++], 24, "_len");
+        if (v->ndims > 0) for (int k = 0; k < v->ndims && n < max; k++) snprintf(out[n++], 24, "__b%d", k);
+    } else if (v->is_array) {                          /* DIM x(n) AS <scalare/ANY> */
+        for (int k = 0; k < nd && n < max; k++) snprintf(out[n++], 24, "__b%d", k);
+        if (n < max) snprintf(out[n++], 24, "__blo");
+        if (v->has_blo) for (int k = 1; k < nd && n < max; k++) snprintf(out[n++], 24, "__blo%d", k);
+    }
+    return n;
+}
+
+/* SWAP di due ARRAY (parity IL/PCode/VM-C: si scambiano i RIFERIMENTI, cioè lo slot intero).
+ * In C l'array è distribuito su più variabili (puntatore + lunghezza/bound/lower-bound):
+ * vanno scambiate TUTTE, altrimenti l'indice esce dai bound dell'altro array. Il temporaneo
+ * del puntatore è `void*` (conversione implicita in C, nessun warning anche con tipi diversi);
+ * le compagne sono sempre gmb_int_t. */
+static void st_swap_arrays(ctx_t* c, gmb_stmt_t* s, const var_t* a, const var_t* b) {
+    if (a->matrix || b->matrix || a->jagged || b->jagged || a->matrix_value || b->matrix_value) {
+        c99_fail(c, s->line, "SWAP: matrice/jagged non supportato dall'emitter C"); return;
+    }
+    if (a->arr_byref || b->arr_byref || a->captured || b->captured || a->cell || b->cell) {
+        c99_fail(c, s->line, "SWAP: array BYREF/catturato non supportato dall'emitter C"); return;
+    }
+    char ca[32][24]; int na = array_companion_suffixes(a, ca, 32);
+    char cb[32][24]; int nb = array_companion_suffixes(b, cb, 32);
+    if (na != nb) { c99_fail(c, s->line, "SWAP: array di forma diversa ('%s', '%s')", a->name, b->name); return; }
+    for (int i = 0; i < na; i++)
+        if (strcmp(ca[i], cb[i]) != 0) { c99_fail(c, s->line, "SWAP: array di forma diversa ('%s', '%s')", a->name, b->name); return; }
+    ind(c);
+    sb_put(&c->out, "{ void* __sw = ");
+    emit_var_ref(c, a);
+    sb_put(&c->out, "; ");
+    emit_var_ref(c, a); sb_put(&c->out, " = "); emit_var_ref(c, b); sb_put(&c->out, "; ");
+    emit_var_ref(c, b); sb_put(&c->out, " = __sw; ");
+    for (int i = 0; i < na; i++) {
+        sb_put(&c->out, "{ gmb_int_t __swt = ");
+        emit_ident(c, a->name); sb_put(&c->out, ca[i]);
+        sb_put(&c->out, "; ");
+        emit_ident(c, a->name); sb_put(&c->out, ca[i]); sb_put(&c->out, " = ");
+        emit_ident(c, b->name); sb_put(&c->out, cb[i]);
+        sb_put(&c->out, "; ");
+        emit_ident(c, b->name); sb_put(&c->out, cb[i]); sb_put(&c->out, " = __swt; } ");
+    }
+    sb_put(&c->out, "}\n");
+}
+
 /* SWAP a, b — scambia due variabili (parity IL/VM).
  * Il temporaneo usa il tipo C della variabile sinistra (gmb_double_t di default). */
 static void st_swap(ctx_t* c, gmb_stmt_t* s) {
@@ -26913,7 +26973,11 @@ static void st_swap(ctx_t* c, gmb_stmt_t* s) {
     const var_t* b = s->swap_b ? lookup_var(c, s->swap_b) : NULL;
     if (!a || !b) { c99_fail(c, s->line, "SWAP: target non trovato (%s, %s)",
                              s->swap_a ? s->swap_a : "?", s->swap_b ? s->swap_b : "?"); return; }
-    if (a->is_array || b->is_array) { c99_fail(c, s->line, "SWAP: target non variabile scalare"); return; }
+    if (a->is_array || b->is_array) {
+        if (!(a->is_array && b->is_array)) { c99_fail(c, s->line, "SWAP: i due target devono essere entrambi array o entrambi scalari"); return; }
+        st_swap_arrays(c, s, a, b);
+        return;
+    }
     ind(c);
     sb_put(&c->out, "{ ");
     sb_var_ctype(&c->out, (var_t*)a);
