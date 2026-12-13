@@ -3014,7 +3014,15 @@ int etype(ctx_t* c, gmb_expr_t* e) {
         const char* _ub = strrchr(e->var, '.');
         _ub = (_ub && _ub[1]) ? _ub + 1 : e->var;
         fn_info_t* _uf = find_fn_arity(c, _ub, e->nargs, NULL);
-        if (_uf) return fn_ret_is_tuple(_uf) ? TY_VAL : (fn_ret_is_str(_uf) ? TY_STR : TY_NUM);
+        /* Ritorno OPACO (`AS JSON`/`AS ANY`/...) o UDT (entrambi gmb_val_t, vedi
+         * fn_ret_ctype): prima ricadeva su TY_NUM → `(gmb_double_t)(gmb_user_f(...))` = C
+         * invalido (`JSON.STRINGIFY(d("true"))` con `FUNCTION d(...) AS JSON`, probe
+         * 2026-12-12) e l'assegnazione `d = f(...)` veniva rifiutata come "valore dinamico
+         * assegnato alla variabile numerica". */
+        if (_uf) return fn_ret_is_tuple(_uf) ? TY_VAL
+                          : (fn_ret_is_str(_uf) ? TY_STR
+                          : (fn_ret_is_opaque_val(_uf) || (_uf->stmt && _uf->stmt->func_ret_type
+                                 && cls_find(c, _uf->stmt->func_ret_type)) ? TY_VAL : TY_NUM));
     }
         /* LINALG.FACTOR(decomp, name): handle matrice (int64_t), non stringa.
      * GMB_TOK_Get è condiviso con POOL.Get/SyncMap.Get (stringa). */
@@ -7430,6 +7438,10 @@ int emit_bf_json(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk,
 /* JSON.KEYS in contesto valore (gmb_c99_emit_builtin.c): NIL per i non-oggetti. */
 int gmb_c99_emit_json_keys_val(ctx_t* c, gmb_expr_t* arg);
 int js_stringify(ctx_t* c, gmb_expr_t** a, int n);   /* JSON.STRINGIFY/TOJSON (gmb_c99_emit_builtin.c) */
+/* Sorgente JSON per JSON.PARSE/LOAD/EXTRACT/membro: riconosce un val JSON (Parse/Load/
+ * ReadSection, funzione AS JSON, boxato) e lo serializza con gmb_val_json_text. */
+int expr_yields_json_val(ctx_t* c, gmb_expr_t* a);
+void emit_json_source_string(ctx_t* c, gmb_expr_t* a);
 int js_extract_emit(ctx_t* c, gmb_expr_t** a, int n, int typed);   /* JSON.EXTRACT testuale/tipizzata */
 int emit_bf_conversions(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
 int emit_bf_math(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk, gmb_expr_t** args, int nargs, int line);
@@ -9382,7 +9394,7 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
             && base->var && strcasecmp(base->var, "Parse") == 0
             && (!base->ns || strcasecmp(base->ns, "JSON") == 0)) {
             sb_put(&c->out, "gmb_val_to_string(gmb_dict_get(gmb_val_as_dict(gmb_json_parse_or_fail((");
-            emit_expr(c, base->args[0]);
+            emit_json_source_string(c, base->args[0]);
             sb_printf(&c->out, ").data)), \"%s\"))", prop);
             return 1;
         }
@@ -13010,10 +13022,13 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
     }
     /* JSON.Parse(<str>) → oggetto JSON boxed gmb_val_t (parity emitter C#:
      * `gmb_json_parse_or_fail(<str>.data)`). L'accesso `.campo`/EXTRACT usa emit_str_operand
-     * che stringifica il val boxed. */
+     * che stringifica il val boxed.
+     * L'argomento può essere a sua volta un val JSON (`JSON.PARSE(JSON.PARSE(s))`,
+     * assegnamento/bool/numeri di un oggetto boxato): `(<val>).data` non è C valido, si
+     * serializza il testo JSON con gmb_val_json_text (`JSON.KEYS(JSON.PARSE(v))`). */
     if (tk == GMB_TOK_Parse && nargs == 1 && args[0]) {
         sb_put(&c->out, "gmb_json_parse_or_fail((");
-        emit_expr(c, args[0]);
+        emit_json_source_string(c, args[0]);
         sb_put(&c->out, ").data)");
         return;
     }
@@ -13023,7 +13038,7 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         && ((ns && strcasecmp(ns, "JSON") == 0)
             || (name && strncasecmp(name, "JSON.", 5) == 0))) {
         sb_put(&c->out, "gmb_json_load_file((");
-        emit_expr(c, args[0]);
+        emit_json_source_string(c, args[0]);
         sb_put(&c->out, ").data)");
         return;
     }
@@ -13035,7 +13050,7 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         if (jm && jm != name && !strchr(jm + 1, '.')) {
             if (pf == GMB_TOK_Parse) {
                 sb_put(&c->out, "gmb_val_to_string(gmb_dict_get(gmb_val_as_dict(gmb_json_parse_or_fail((");
-                emit_expr(c, args[0]);
+                emit_json_source_string(c, args[0]);
                 sb_printf(&c->out, ").data)), \"%s\"))", jm + 1);
                 return;
             }
@@ -18581,6 +18596,15 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
 }
 
  static void emit_assignment(ctx_t* c, const char* target, gmb_expr_t* value, int line, int from_dim) {
+      /* `NOMEFUNZIONE = …` dentro la FUNCTION: è lo SLOT DI RITORNO (`__ret`), non una
+       * variabile locale. Il nome può essere stato registrato come variabile (anche
+       * boxed_val: `FUNCTION b() AS JSON : b = f()`), quindi va escluso dai rami
+       * "variabile boxed/ANY" che scriverebbero in una locale omonima lasciando `__ret`
+       * a nil (`b = a(x)` rendeva null, probe 2026-12-12). */
+      int is_fn_ret_target = c->cur_fn && c->cur_fn->stmt && !c->cur_fn->stmt->is_sub
+                             && !from_dim && target && c->cur_fn->stmt->func_name
+                             && (strcasecmp(target, c->cur_fn->stmt->func_name) == 0
+                                 || gmb_keyword_tok(target) == GMB_TOK_Function);
       if (target && !strchr(target, '.') && gmb_c99_try_emit_dyn_write(c, target, value)) return;
       /* LEAK STRINGHE (2026-11-13): assegnazione a una variabile stringa "pura" (nessun uso
        * che possa trattenere il buffer: vedi str_escape_prepass) → il valore PRECEDENTE va
@@ -18761,7 +18785,8 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
           int fnret_udt = c->cur_fn && c->cur_fn->stmt && c->cur_fn->stmt->func_name
                           && strcasecmp(c->cur_fn->stmt->func_name, target) == 0
                           && c->cur_fn->stmt->func_ret_type
-                          && cls_find(c, c->cur_fn->stmt->func_ret_type) != NULL;
+                          && (cls_find(c, c->cur_fn->stmt->func_ret_type) != NULL
+                              || decl_is_opaque_val(c->cur_fn->stmt->func_ret_type));
           if (!fnret_udt && nv && nv->type == TY_NUM && !nv->boxed_val && !nv->gkind && !nv->vclass[0]
               && !nv->is_array && dim_val_init_kind(c, value)) {
               c99_fail(c, line,
@@ -18938,7 +18963,8 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
       if (target && !strchr(target, '.')) {
           var_t* nlv = lookup_var(c, target);
           /* Variabile ANY (boxed_val scalare): boxa il valore in gmb_val_t. `obj = <builder|lista|num>`. */
-          if (nlv && nlv->boxed_val && !nlv->gkind && !nlv->vclass[0] && !nlv->is_array) {
+          if (nlv && nlv->boxed_val && !nlv->gkind && !nlv->vclass[0] && !nlv->is_array
+              && !is_fn_ret_target) {
               var_t* svb = (value && value->kind == GMB_EXPR_VAR && value->var) ? lookup_var(c, value->var) : NULL;
               ind(c); emit_ident(c, nlv->name); sb_put(&c->out, " = ");
               if (svb && svb->sb_builder) { sb_put(&c->out, "gmb_make_val_ptr("); emit_expr(c, value); sb_put(&c->out, ")"); }

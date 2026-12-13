@@ -229,6 +229,11 @@ void emit_str_literal(ctx_t* c, const char* s);
 fn_info_t* find_fn(ctx_t* c, const char* name);
 int fn_ret_is_str(const fn_info_t* fn);
 int fn_ret_is_opaque_val(const fn_info_t* fn);
+/* gmb_c99_emit_builtin.c (dominio json): 1 se l'espressione rende un gmb_val_t che
+ * RAPPRESENTA un valore JSON (JSON.PARSE/LOAD/READSECTION, funzione `AS JSON`, val boxato);
+ * emit_json_source_string la porta a gmb_string_t (val → gmb_val_json_text). */
+int expr_yields_json_val(ctx_t* c, gmb_expr_t* a);
+void emit_json_source_string(ctx_t* c, gmb_expr_t* a);
 fn_info_t* find_fn_arity(ctx_t* c, const char* name, int nargs, const char* ns);
 int fn_ret_is_func(const fn_info_t* fn);
 const char* fn_ret_ctype(ctx_t* c, const fn_info_t* fn);

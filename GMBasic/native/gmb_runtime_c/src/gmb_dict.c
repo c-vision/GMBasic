@@ -618,10 +618,29 @@ static size_t jp_str_decode(const char* start, const char* end, char* out, size_
                 }
                 if (ok) {
                     p += 4;
+                    /* Coppia surrogata UTF-16 (\uD800-\uDBFF seguita da \uDC00-\uDFFF):
+                     * UN solo codepoint, come System.Text.Json (IL). Prima ogni metà era
+                     * codificata da sola in 3 byte: UTF-8 non valido, LEN=2 invece di 1 e
+                     * LENB=6 invece di 4 (divergenza 2026-12-12). */
+                    if (cp >= 0xD800 && cp <= 0xDBFF && p + 6 <= end && p[0] == '\\' && p[1] == 'u') {
+                        int lo = 0, ok2 = 1;
+                        for (int i = 0; i < 4 && ok2; i++) {
+                            char h = p[2 + i];
+                            if (h >= '0' && h <= '9') lo = (lo << 4) | (h - '0');
+                            else if (h >= 'a' && h <= 'f') lo = (lo << 4) | (h - 'a' + 10);
+                            else if (h >= 'A' && h <= 'F') lo = (lo << 4) | (h - 'A' + 10);
+                            else ok2 = 0;
+                        }
+                        if (ok2 && lo >= 0xDC00 && lo <= 0xDFFF) {
+                            cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
+                            p += 6;
+                        }
+                    }
                     if (n + 4 >= cap) break;
                     if (cp < 0x80) out[n++] = (char)cp;
                     else if (cp < 0x800) { out[n++] = (char)(0xC0 | (cp >> 6)); out[n++] = (char)(0x80 | (cp & 0x3F)); }
-                    else { out[n++] = (char)(0xE0 | (cp >> 12)); out[n++] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[n++] = (char)(0x80 | (cp & 0x3F)); }
+                    else if (cp < 0x10000) { out[n++] = (char)(0xE0 | (cp >> 12)); out[n++] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[n++] = (char)(0x80 | (cp & 0x3F)); }
+                    else { out[n++] = (char)(0xF0 | (cp >> 18)); out[n++] = (char)(0x80 | ((cp >> 12) & 0x3F)); out[n++] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[n++] = (char)(0x80 | (cp & 0x3F)); }
                 } else out[n++] = '?';
                 break;
             }

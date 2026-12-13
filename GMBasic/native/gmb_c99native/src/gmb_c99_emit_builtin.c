@@ -1134,12 +1134,49 @@ int emit_bf_system(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t t
     return 0;
 }
 /* ── dominio: json (delegazione §0quater) ── */
+/* L'espressione produce un gmb_val_t che RAPPRESENTA un valore JSON (oggetto/lista/stringa
+ * JSON): JSON.PARSE/READSECTION, JSON.LOAD, oppure un val boxato già presente (TY_VAL:
+ * accesso dinamico/RDD). `etype` dichiara TY_NUM per una CALL Parse/Load/ReadSection anche
+ * se il loro tipo C è gmb_val_t: senza questo riconoscimento JSON.EXTRACT(JSON.PARSE(...),..)
+ * avvolgeva la call in gmb_double_to_string(<val>) = C INVALIDO e JSON.KEYS(JSON.PARSE(..))
+ * ripiegava su null. Bug scoperto con probe sulle 4 gambe il 2026-12-12. */
+int expr_yields_json_val(ctx_t* c, gmb_expr_t* a) {
+    if (!a) return 0;
+    if (a->kind != GMB_EXPR_CALL) return etype(c, a) == BF_TY_VAL;
+    if (a->tk == GMB_TOK_Parse || a->tk == GMB_TOK_ReadSection) return 1;
+    /* GMB_TOK_Load è CONDIVISO col LOAD grafico: solo JSON.Load produce un val. */
+    if (a->tk == GMB_TOK_Load
+        && (a->ns_tk == GMB_TOK_Json || (a->ns && strcasecmp(a->ns, "JSON") == 0)))
+        return 1;
+    /* FUNZIONE utente dichiarata `AS JSON` (o altro tipo opaco): ritorna un gmb_val_t
+     * (fn_ret_is_opaque_val / fn_ret_ctype "gmb_val_t"). Senza, il val finiva in
+     * `(gmb_double_t)(...)` = C invalido (probe 2026-12-12). */
+    if (a->var) {
+        const char* b = strrchr(a->var, '.');
+        b = (b && b[1]) ? b + 1 : a->var;
+        fn_info_t* uf = find_fn_arity(c, b, a->nargs, a->ns);
+        if (uf) return fn_ret_is_opaque_val(uf) ? 1 : 0;
+    }
+    return etype(c, a) == BF_TY_VAL;
+}
+/* Sorgente JSON (1o argomento di JSON.EXTRACT) come gmb_string_t: un val va serializzato
+ * con gmb_val_json_text (stringa → contenuto, dict/lista → testo JSON), una stringa passa
+ * invariata. Il chiamante appende `.data`. */
+void emit_json_source_string(ctx_t* c, gmb_expr_t* a) {
+    if (expr_yields_json_val(c, a)) {
+        sb_put(&c->out, "gmb_val_json_text(");
+        emit_expr(c, a);
+        sb_put(&c->out, ")");
+        return;
+    }
+    emit_str_operand(c, a);
+}
 /* JSON.EXTRACT(src, path): forma TESTUALE (default) o TIPIZZATA (`typed=1`, usata dal
  * PRINT: un valore numerico conserva la zona, parità IL/PCode/VM-C). */
 int js_extract_emit(ctx_t* c, gmb_expr_t** a, int n, int typed) {   /* §0quater: usata anche dal PRINT in gmb_c99_emit.c */
     if (n < 2) return 0;
     sb_put(&c->out, typed ? "gmb_json_extract_val((" : "gmb_string_alloc(gmb_json_extract((");
-    emit_str_operand(c, a[0]);
+    emit_json_source_string(c, a[0]);
     sb_put(&c->out, ").data, (");
     emit_str_operand(c, a[1]);
     sb_put(&c->out, ").data)");
@@ -1166,8 +1203,10 @@ static int keys_arg_maybe_object(ctx_t* c, gmb_expr_t* a) {
         if (v->gkind) return gk_is_dict(v->gkind);
         return v->boxed_val != 0;
     }
-    /* Call: JSON.PARSE/lettura dinamica rendono un gmb_val_t; le funzioni stringa no. */
-    if (a->kind == GMB_EXPR_CALL) return etype(c, a) == BF_TY_VAL;
+    /* Call: JSON.PARSE/READSECTION/LOAD e lettura dinamica rendono un gmb_val_t; le
+     * funzioni stringa no. (expr_yields_json_val riconosce anche Parse/Load/ReadSection,
+     * che etype dichiara TY_NUM pur essendo val.) */
+    if (a->kind == GMB_EXPR_CALL) return expr_yields_json_val(c, a);
     return 0;
 }
 
@@ -1700,7 +1739,7 @@ int js_stringify(ctx_t* c, gmb_expr_t** a, int n) {   /* §0quater: usata anche 
     if (arg && arg->kind == GMB_EXPR_CALL && (arg->tk == GMB_TOK_Parse || arg->tk == GMB_TOK_Load)
         && arg->nargs >= 1 && arg->args[0]) {
         sb_put(&c->out, "gmb_json_stringify_or_fail(gmb_json_parse_or_fail((");
-        emit_str_operand(c, arg->args[0]);
+        emit_json_source_string(c, arg->args[0]);
         sb_put(&c->out, ").data))");
         return 1;
     }
