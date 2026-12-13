@@ -354,6 +354,14 @@ internal static class NativeDbf
                                              [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileText,
                                              int scopeKind, int scopeCount);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_dbf_aggregate_expr", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CAggregateExpr(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string expression,
+                                             int kind,
+                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string? condition,
+                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string? whileCondition,
+                                             int scopeKind, int scopeCount,
+                                             out double outValue, out double outCount);
+
     [DllImport(Lib, EntryPoint = "gmb_db_dbf_total_on_scope", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CTotalOnScope(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string destPath,
                                             [MarshalAs(UnmanagedType.LPUTF8Str)] string keyField,
