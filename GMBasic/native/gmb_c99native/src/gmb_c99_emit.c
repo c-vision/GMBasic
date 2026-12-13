@@ -18885,6 +18885,30 @@ static int expr_const_num(gmb_expr_t* e, double* out) {
     }
 }
 
+/* Sorgente di conversione ARRAY nativo → LIST (parità IL/PCode/VM-C): `l = sa` dove `l` è
+ * una LIST e `sa` un array nativo. Ritorna la var_t dell'array, o NULL se `value` non è un
+ * array nativo semplice (matrice/jagged/UDT/byte[]/bit[]: forme non-double non convertibili
+ * qui, restano al percorso generico). */
+static var_t* array_var_as_list_source(ctx_t* c, gmb_expr_t* value) {
+    if (!value || value->kind != GMB_EXPR_VAR || !value->var || value->nargs != 0) return NULL;
+    var_t* v = lookup_var(c, value->var);
+    if (!v || !v->is_array || v->gkind || v->matrix || v->jagged || v->vclass[0]) return NULL;
+    if (v->elem_byte || v->elem_bit || v->elem_datetime || v->is_bytes) return NULL;
+    return v;
+}
+
+/* Emette l'espressione che converte l'array nativo `v` in una gmb_list_t (stessi elementi,
+ * stesso ordine): gmb_list_from_strings per string[], gmb_list_from_doubles per i numerici. */
+static void emit_array_as_list_expr(ctx_t* c, var_t* v) {
+    sb_put(&c->out, v->type == TY_STR
+        ? "gmb_list_from_strings((const gmb_string_t*)"
+        : "gmb_list_from_doubles((const gmb_double_t*)");
+    emit_var_ref(c, v);
+    sb_put(&c->out, ", (gmb_int_t)(");
+    emit_arr_len_of(c, v);
+    sb_put(&c->out, "))");
+}
+
  static void emit_assignment(ctx_t* c, const char* target, gmb_expr_t* value, int line, int from_dim) {
       /* `NOMEFUNZIONE = …` dentro la FUNCTION: è lo SLOT DI RITORNO (`__ret`), non una
        * variabile locale. Il nome può essere stato registrato come variabile (anche
@@ -19588,6 +19612,26 @@ static int expr_const_num(gmb_expr_t* e, double* out) {
             * Senza, la lettura era `gmb_list_get_or_nan` → NaN stampato. */
            if (nsv && gk_is_list(nsv->gkind) && !nsv->is_array) nsv->elem_str = 1;
            return;
+       }
+       /* Array NATIVO assegnato a una variabile LIST: `l = sa` / `li = si` / `ld = sd`.
+        * Il target è gmb_list_t, il RHS gmb_string_t* / gmb_double_t* → serve la conversione
+        * (prima `l = sa` emetteva "assigning to 'gmb_list_t' from incompatible type
+        * 'gmb_string_t *'"). Parità IL/PCode/VM-C: la LIST contiene gli stessi elementi
+        * (`l(0)` = sa(0), LEN(l) = LEN(sa)). */
+       if (target && value && !strchr(target, '.')) {
+           var_t* lnv = lookup_var(c, target);
+           var_t* lsrc = array_var_as_list_source(c, value);
+           if (lnv && lsrc && !lnv->is_array && gk_is_list(lnv->gkind)
+               && !lnv->coll_handle && !lnv->matrix && !lnv->jagged && !lnv->vclass[0]) {
+               ind(c); emit_ident(c, lnv->name); sb_put(&c->out, " = ");
+               emit_array_as_list_expr(c, lsrc);
+               sb_put(&c->out, ";\n");
+               /* Elementi STRINGA: `l(i)` deve leggere `gmb_list_get(...).v_string`. Per una
+                * LIST tipizzata `LIST OF STRING` elem_str è già 1 dal DIM; per `DIM l AS ARRAY`
+                * (untyped) va impostato qui, come fa il ramo SPLIT sopra. */
+               if (lsrc->type == TY_STR) lnv->elem_str = 1;
+               return;
+           }
        }
        /* IO.READLINES(path) su array di stringhe dinamico: gmb_read_all_lines_list
         * ritorna gmb_list_t, mentre il target è gmb_string_t* + <nome>_len. Senza questa
@@ -23226,7 +23270,20 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
                     sb_put(&c->out, " = gmb_val_as_list(");
                     emit_expr(c, s->dim_init);
                     sb_put(&c->out, ");\n");
-                } else if (s->dim_init) { sb_put(&c->out, " = "); emit_expr(c, s->dim_init); sb_put(&c->out, ";\n"); }
+                } else if (s->dim_init) {
+                    /* `DIM l AS LIST ... = <array nativo>` (es. `DIM l AS LIST OF STRING = sa`):
+                     * conversione array→lista, altrimenti `l = sa` = "assigning to 'gmb_list_t'
+                     * from incompatible type 'gmb_string_t *'" (parità IL/PCode/VM-C). */
+                    var_t* dlsrc = array_var_as_list_source(c, s->dim_init);
+                    if (dlsrc) {
+                        sb_put(&c->out, " = ");
+                        emit_array_as_list_expr(c, dlsrc);
+                        sb_put(&c->out, ";\n");
+                        if (dlsrc->type == TY_STR) dv->elem_str = 1;
+                    } else {
+                        sb_put(&c->out, " = "); emit_expr(c, s->dim_init); sb_put(&c->out, ";\n");
+                    }
+                }
                 else sb_put(&c->out, " = gmb_list_new();\n");
                 break;
              case GK_SET:
