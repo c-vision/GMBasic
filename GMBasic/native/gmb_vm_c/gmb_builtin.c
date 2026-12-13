@@ -6298,7 +6298,7 @@ static void gmb_bf_758(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
     }
     if (rv.kind == GMB_TYPE_DOUBLE) { bout->is_num = 1; bout->result = rv.v_double; return; }
     if (rv.kind == GMB_TYPE_INT) { bout->is_num = 1; bout->result = (double)rv.v_int; return; }
-    if (rv.kind == GMB_TYPE_BOOL) { bout->is_num = 1; bout->result = rv.v_bool ? -1.0 : 0.0; return; }
+    if (rv.kind == GMB_TYPE_BOOL) { bout->is_num = 1; bout->result = rv.v_bool ? -1.0 : 0.0; bout->num_bt = GMB_BT_BOOL; return; }
     if (rv.kind == GMB_TYPE_NIL) { bout->result_ref = NULL; return; }
     {   /* OBJECT: la VM vuole i wrapper condivisi (dict/lista), non i box del transpiler. */
         gmb_val_t full;
