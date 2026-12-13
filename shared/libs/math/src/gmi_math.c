@@ -217,6 +217,8 @@ char* gmi_fmt_g_net(double v) {
     return strdup(buf);
 }
 
+/* Copia di gmb_parse_num (native/gmb_runtime_c/src/gmb_math.c), aggiornarle insieme.
+   Resta qui perche' la dylib math gira self-contained, senza il runtime. */
 /* VAL(s): estrae il prefisso numerico iniziale e ignora il resto (ConversionUtils.Val). */
 gmb_double_t gmi_parse_num(const char* s, int* ok) {
     if (ok) *ok = 0;
