@@ -68,6 +68,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE PRESENT` | copia il target 3D nella pagina 2D corrente |
 | Comando | `SCENE SAVE path$` | salva il frame corrente in PNG |
 | Comando | `SCENE SOUND n, freq, dur, x, y, z, dist, vol` | sorgente audio posizionale nello slot `n` (`1..16`): il listener è la camera |
+| Comando | `SCENE TERRAIN <verbo> …` | terreno georeferenziato: `RESET`, `GRID`, `NODE`, `ORIGIN`, `TILE`, `SSE`, `RESIDENT`, `UPDATE`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`, `PROFILE`, `HEIGHTFIELD` (capitolo 4) |
 | Funzione | `SCENE.VERTS()` | vertici dichiarati |
 | Funzione | `SCENE.TRIS()` | triangoli dichiarati |
 | Funzione | `SCENE.TEXSLOTS()` | slot del banco texture ancora liberi (`0…8`) |
@@ -90,6 +91,8 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Funzione | `SCENE.ZONETAG(id)` | tag della zona, `""` se l'id non esiste |
 | Funzione | `SCENE.SOUNDGAIN(n)` | gain `0..1` della sorgente `n`, `−1` se vuoto o fuori `1..16` |
 | Funzione | `SCENE.SOUNDPAN(n)` | pan `−1` sinistra … `+1` destra della sorgente `n`, `−2` se vuoto o fuori `1..16` |
+| Funzione | `SCENE.TERRAINZ(lon, lat)` / `TERRAINMORPHZ(lon, lat)` / `TERRAINZENU(e, n)` | quota del campo, quota morphata e quota dal punto ENU (capitolo 4) |
+| Funzione | `SCENE.TERRAINVALID(lon, lat)` / `TERRAINTILES()` / `TERRAINLOD(lon, lat)` / `TERRAINTRIS()` | tile del punto (`1`/`0`), tile residenti, lod più fine (`−1` se nessuno), triangoli del terreno (capitolo 4) |
 
 `IMPORT SCENE` è **obbligatoria**: il dominio non è implicito (come `WORLD` e `CLOCK`). Senza
 l'import il programma non compila, sia per il comando sia per le letture qualificate:
@@ -1464,7 +1467,136 @@ Disponibile su **C99Native, IL, PCode e VM/C** con gli stessi valori (MiniTest
 
 ---
 
-## 4. Errori e diagnosi
+## 4. Terreno georeferenziato (SCENE TERRAIN)
+
+Il terreno è una **superficie mesh come le altre**: i tile sono oggetti della scena, quindi
+`RENDER`, clip, z-buffer, luce, `STATS` e la camera sono quelli di P3–P5. In più il motore sa
+**dove** sta ogni tile sulla Terra: il campo di altezza è in gradi e quote WGS84, la scena è in
+**ENU** (est, alto, nord in metri) su un'ancora dichiarata, e le quote possono venire da un campo
+in memoria o da un DEM su disco (MBTiles, TMS, XYZ, anche su HTTP). Il dominio è sotto-verbi di
+`SCENE`, non un namespace nuovo: un namespace proprio duplicherebbe camera, `VIEW`, `FOG`, `FAR`,
+`RENDER` e `STATS`.
+
+Disponibile su **tutte e quattro le gambe** (C99Native, IL, PCodeVM, VM/C) con gli stessi
+parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Serve `IMPORT SCENE`.
+
+### 4.1 Sintassi
+
+| Forma | Sintassi | Che cosa fa |
+|---|---|---|
+| Comando | `SCENE TERRAIN RESET` | libera campo, ancora, tile e sorgente |
+| Comando | `SCENE TERRAIN GRID n, lon0, lat0, lon1, lat1` | campo `n×n` con quote a 0 sull'extent in gradi |
+| Comando | `SCENE TERRAIN NODE i, j, z` | una quota del campo: colonna `i` da ovest, riga `j` da sud |
+| Comando | `SCENE TERRAIN HEIGHTFIELD n, z()` | tutte le quote in un colpo, da un vettore `DOUBLE` |
+| Comando | `SCENE TERRAIN ORIGIN lon, lat, h` | ancora ENU della scena (default: centro dell'extent a quota 0) |
+| Comando | `SCENE TERRAIN TILE lod, x, y` | costruisce un tile e lo **pinna**: resta anche se la selezione non lo chiede |
+| Comando | `SCENE TERRAIN SSE pixel` | errore a schermo tollerato (default `8`) |
+| Comando | `SCENE TERRAIN RESIDENT n` | tetto dei tile della selezione (default `64`, massimo `256`) |
+| Comando | `SCENE TERRAIN UPDATE` | ricalcola la selezione sulla camera corrente (`RENDER` lo fa da sé) |
+| Comando | `SCENE TERRAIN MORPH on\|off` | morphing fra LOD (default **on**) |
+| Comando | `SCENE TERRAIN MORPHFACTOR t` | fattore `0…1` forzato; `−1` torna all'automatico |
+| Comando | `SCENE TERRAIN SKIRT metri` | fascia di bordo sotto ogni tile (default **2**, `0` la spegne) |
+| Comando | `SCENE TERRAIN SOURCE kind$, path$` | da dove vengono le quote: `mbtiles` \| `tms` \| `xyz` |
+| Comando | `SCENE TERRAIN ENCODING k [, scale]` | come il pixel diventa metri (default `2`) |
+| Comando | `SCENE TERRAIN CACHE dir$ [, MB]` | cartella e tetto della cache su disco (default 256 MB) |
+| Comando | `SCENE TERRAIN OFFLINE on\|off` | solo cache: la sorgente non viene interrogata |
+| Comando | `SCENE TERRAIN PROFILE mode [, maxlod]` | griglia della piramide (`0` geodetico, `1` Mercatore) e tetto della discesa |
+| Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
+| Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
+| Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
+| Funzione | `SCENE.TERRAINVALID(lon, lat)` | `1` se il punto cade in un tile residente, `0` se no |
+| Funzione | `SCENE.TERRAINTILES()` | tile residenti |
+| Funzione | `SCENE.TERRAINLOD(lon, lat)` | lod più fine che copre il punto, `−1` se nessuno |
+| Funzione | `SCENE.TERRAINTRIS()` | triangoli del terreno nella scena |
+
+Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_miss"`,
+`"terrain_bytes"`.
+
+### 4.2 Spazio, campo e tile
+
+* **Scena = ENU in metri** sull'ancora: `x` est, `y` alto, `z` nord. Ogni vertice nasce da
+  (lon, lat, quota) → ECEF → ENU con l'ellissoide WGS84 di `gmbgeo`: la curvatura terrestre è
+  nella geometria, non un'approssimazione piana.
+* **Campo = geografia**: `n×n` nodi su un extent in gradi, quote in metri. Colonna `i` da ovest,
+  riga `j` da sud. Lo stesso campo che legge `GEO.TERRAINZ`.
+* **Tile = 33×33 nodi** campionati sul campo o sul DEM: 1089 vertici e 2048 triangoli, più 128
+  vertici e 256 triangoli di skirt (default). Il tile è **un oggetto della scena**, quindi
+  `SCENE.VERTS()` e `SCENE.TRIS()` lo contano come gli altri.
+* **Pinnato o scelto**: `TILE` costruisce ciò che chiedi; `SSE`/`RESIDENT`/`UPDATE` scelgono da
+  sé i tile che servono alla camera. I due insiemi si sommano.
+
+```basic
+IMPORT SCENE
+
+SCENE RESET
+SCENE VIEW 160, 120, 60, 8000        ' far 8000: un tile lod 14 è largo ~1,9 km
+SCENE TERRAIN RESET                  ' il campo sopravvive a SCENE RESET
+
+SCENE TERRAIN GRID 3, 11.25, 39.364013671875, 11.27197265625, 39.375
+SCENE TERRAIN NODE 0, 0, 100
+SCENE TERRAIN NODE 2, 2, 300
+SCENE TERRAIN ORIGIN 11.260986328125, 39.3695068359375, 0
+SCENE TERRAIN TILE 14, 8704, 4608
+
+SCENE CAMERA 0, 400, -200, 0, -60
+SCENE RENDER
+PRINT "tile="; SCENE.TERRAINTILES(), " tris="; SCENE.TRIS(), " drawn="; SCENE.DRAWN()
+```
+
+### 4.3 Default, `RESET` e costi
+
+| Voce | Default | `SCENE RESET` | `SCENE TERRAIN RESET` |
+|---|---|---|---|
+| campo e ancora | nessuno | **restano** (sono geografia) | liberati |
+| tile e sorgente | nessuna | restano | liberati |
+| morphing / fattore / skirt | `on` / automatico / `2` | **tornano ai default** | tornano ai default |
+| `SSE` / `RESIDENT` | `8` / `64` | **restano** | tornano ai default |
+| `PROFILE` | geodetico, `maxlod 18` | torna ai default | torna ai default |
+
+Un cambio di passo di morph si scrive **in place**: i contatori non cambiano. Un cambio di `SKIRT`
+cambia la topologia, quindi la coda della scena si ricostruisce. Un `UPDATE` scrive la geometria;
+le letture (`TERRAINZ`, `TERRAINMORPHZ`, …) leggono ciò che è costruito, quindi vanno fatte dopo.
+
+### 4.4 Errori
+
+Tutti catturabili con `TRY`/`ON ERROR`; la scena resta quella di prima.
+
+| Situazione | Esempio di messaggio |
+|---|---|
+| tile fuori dalla piramide | `SCENE TERRAIN TILE: lod 0..22 e x, y in 0..2^lod-1` |
+| `TILE` senza campo o senza ancora | `SCENE TERRAIN TILE: serve un campo (SCENE TERRAIN GRID prima)` |
+| `SSE`/`RESIDENT`/`SKIRT`/`MORPHFACTOR` fuori scala | `SCENE TERRAIN SKIRT: metri tra 0 e 1000` |
+| `SOURCE` con `kind$` sconosciuto o percorso vuoto | `SCENE TERRAIN SOURCE: kind mbtiles\|tms\|xyz` |
+| `ENCODING` fuori da `0…2` | `SCENE TERRAIN ENCODING: 0 grigio, 1 terrarium, 2 terrain-rgb` |
+| `CACHE` oltre 4096 MB | `SCENE TERRAIN CACHE: megabyte tra 0 e 4096` |
+| `PROFILE` con `mode` diverso da 0/1 | `SCENE TERRAIN PROFILE: mode 0 geodetico | 1 Mercatore` |
+| `HEIGHTFIELD` senza campo o vettore corto | `SCENE TERRAIN HEIGHTFIELD: il vettore deve avere almeno n*n quote` |
+
+Un **tile assente** non è un errore: la griglia resta a 0 e il terreno buca, così il difetto si
+vede invece di fermare il programma.
+
+### 4.5 Guide collegate e verifiche
+
+Il terreno ha quattro guide di dettaglio:
+
+* `Guide/utente/SCENE-TERRAIN-PROFILE-Guida-Utente.md` — `PROFILE`, `HEIGHTFIELD`,
+  `SCENE.TERRAINZENU`;
+* `Guide/utente/SCENE-TERRAIN-MORPH-Guida-Utente.md` — `MORPH`, `MORPHFACTOR`, `SKIRT`,
+  `SCENE.TERRAINMORPHZ`;
+* `Guide/utente/SCENE-TERRAIN-SOURCE-Guida-Utente.md` — `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`;
+* `Guide/utente/SCENE-TERRAIN-HTTP-Guida-Utente.md` — la stessa `SOURCE` con un URL XYZ/TMS.
+
+MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
+`scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
+`scene_terrain_http.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (un corpo che cammina sul DEM, con la
+quota dei piedi da `SCENE.TERRAINZENU`). Le golden del terreno sono in `shared/minitests/3d/golden/`
+(`terrain_tile`, `terrain_skirt0`, `terrain_morph`) e le verifica `tools/sh/check_3d_oracle.sh`;
+il banco dei tempi è `tools/sh/bench_3d.sh --terrain N`.
+
+---
+
+## 5. Errori e diagnosi
 
 I comandi **non hanno valore di ritorno** leggibile (§1), ma un comando **rifiutato è un errore
 BASIC di runtime** (codice `5`), catturabile con `ON ERROR`/`TRY`: non è più un no-op silenzioso.
@@ -1521,7 +1653,7 @@ Sintomi che restano **diagnostica di scena** (nessun errore, si leggono dallo st
 
 ---
 
-## 5. Programma completo
+## 6. Programma completo
 
 ```basic
 IMPORT SCENE
@@ -1603,11 +1735,12 @@ cartella del programma).
 
 ---
 
-## 6. Che cosa non c'è ancora
+## 7. Che cosa non c'è ancora
 
 La superficie `SCENE` copre oggi tutti i verbi e le letture elencati in §1 (P3 + P4 + la
 superficie interattiva di P5 + l'audio posizionale di P6 + SCENE v2, cioè indirizzamento per
-oggetto, forme a id esplicito, banco texture, verbi per-thing e letture `SCENE.OBJ*`). Mancano, e
+oggetto, forme a id esplicito, banco texture, verbi per-thing e letture `SCENE.OBJ*` + il terreno
+georeferenziato di P10, capitolo 4). Mancano, e
 arriveranno con le fasi successive del piano:
 
 * `WORLD`, `SOFTWARE`/`HARDWARE`;

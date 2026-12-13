@@ -1766,6 +1766,7 @@ gmb_exe_relocatable(gmbimgdiff)
 # Stessi percorsi della suite già definiti per core/min (GMB_GFX_SUITE*), non
 # una seconda copia da tenere allineata.
 add_executable(gmb_3d_oracle tools/gmb_3d_oracle.c tools/gmb_3d_oracle_world.c
+    tools/gmb_3d_oracle_terrain.c
     "${GMB_GFX_SUITE}/src/gm_gfx_raster.c" "${GMB_GFX_SUITE}/src/gm_gfx_sector.c")
 target_link_libraries(gmb_3d_oracle PRIVATE gmb_runtime gmb_3d)
 target_include_directories(gmb_3d_oracle PRIVATE include src ${GMB_GFX_SUITE_INCLUDES})

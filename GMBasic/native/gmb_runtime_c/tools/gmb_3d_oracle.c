@@ -29,6 +29,7 @@
 #include "gmb_graphics_internal.h"   /* png_decode */
 #include "gm_gfx_raster.h"
 #include "gmb_3d_oracle_world.h"      /* P2: scene a settori + prove R11 */
+#include "gmb_3d_oracle_terrain.h"    /* P10: terreno georeferenziato (golden) */
 
 #define W 160
 #define H 120
@@ -707,23 +708,26 @@ static int p4_scene_aa(gmb_3d_target_t* t)
 
 /* P1: triangoli. P2: settori (room/door/pitch) e mappa demo. P3: mesh sul
  * target ARGB+depth (cubo, piano, clip, z-buffer, back-face). P4: luce, fog,
- * cielo, thing, ordine e normali per vertice (M-LIGHT-N). L'accettazione della
- * fase passa da qui, non da un'impressione.
+ * cielo, thing, ordine e normali per vertice (M-LIGHT-N). P10: terreno
+ * georeferenziato (tile, skirt, morph). L'accettazione della fase passa da qui,
+ * non da un'impressione.
  */
-#define NSCENES 20
+#define NSCENES 23
 static const char* const SCENE_NAMES[NSCENES] = {
     "tri_tex", "tri_mask", "tri_depth",
     "sector_room", "sector_door", "sector_pitch", "demo",
     "mesh_cube", "mesh_plane", "mesh_clip", "mesh_depth", "mesh_cull",
     "lamp_point", "lamp_spot", "fog", "sky", "thing", "order", "normals",
-    "aa"
+    "aa",
+    "terrain_tile", "terrain_skirt0", "terrain_morph"
 };
 static const scene_fn SCENE_FNS[NSCENES] = {
     scene_tri_tex, scene_tri_mask, scene_tri_depth,
     w_scene_room, w_scene_door, w_scene_pitch, w_scene_demo,
     scene_mesh_cube, scene_mesh_plane, scene_mesh_clip, scene_mesh_depth, scene_mesh_cull,
     p4_scene_lamp_point, p4_scene_lamp_spot, p4_scene_fog, p4_scene_sky,
-    p4_scene_thing, p4_scene_order, p4_scene_normals, p4_scene_aa
+    p4_scene_thing, p4_scene_order, p4_scene_normals, p4_scene_aa,
+    p10_scene_terrain_tile, p10_scene_terrain_skirt0, p10_scene_terrain_morph
 };
 
 /* --- golden -------------------------------------------------------------- */
@@ -3833,6 +3837,7 @@ static void usage(void)
            "     gmb_3d_oracle --keycheck\n"
            "     gmb_3d_oracle --lodcheck\n"
            "     gmb_3d_oracle --bench-scene [--objects N | --tris N] [--size WxH] [--frames N]\n"
+           "     gmb_3d_oracle --bench-terrain N [--size WxH] [--frames N]\n"
            "     gmb_3d_oracle --bench-lit [--objects N | --tris N] [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --bench-tex [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --bench-key [--objects N] [--keys K] [--rounds R]\n"
@@ -3852,6 +3857,8 @@ static void usage(void)
            "  --audiocheck = SCENE SOUND/SOUNDGAIN/SOUNDPAN: gain, pan, listener (P6, M-SND)\n"
            "  --meshcheck DIR = SCENE LOAD di OBJ, gmbscene kind:\"mesh\" e GLB (P8, M-MESH)\n"
            "  --bench-scene = N oggetti (default 500) a --size (default 640x360)\n"
+           "  --bench-terrain N = N tile lod 14 PINNATI in fila (+ selezione automatica):\n"
+           "                      ms di costruzione, tile/s e frame (P10.8)\n"
            "  --bench-lit = banco appaiato della luce per pixel: la stessa scena senza lampade\n"
            "                (A) e con una puntiforme + una spot (B), a giri alterni; il delta\n"
            "                B-A e' quanto pesa il blocco luce (--rounds, default 5)\n"
@@ -4182,6 +4189,7 @@ int main(int argc, char** argv)
     int meshcheck = 0;
     const char* meshdir = NULL;
     int tris_target = 0;   /* --tris N: 0 = griglia storica a oggetti */
+    int bench_terrain = 0; /* --bench-terrain N: N tile in fila (P10.8) */
 
     for (int i = 1; i < argc; i++)
     {
@@ -4215,6 +4223,7 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--scissorcheck") && i + 1 < argc) { scissorcheck = 1; dir = argv[++i]; }
         else if (!strcmp(argv[i], "--scissorbless") && i + 1 < argc) { scissorbless = 1; dir = argv[++i]; }
         else if (!strcmp(argv[i], "--bench-scene")) bench_scene = 1;
+        else if (!strcmp(argv[i], "--bench-terrain") && i + 1 < argc) bench_terrain = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--bench-lit")) bench_lit = 1;
         else if (!strcmp(argv[i], "--bench-tex")) bench_tex = 1;
         else if (!strcmp(argv[i], "--bench-split")) bench_split = 1;
@@ -4257,6 +4266,7 @@ int main(int argc, char** argv)
         }
         return p5_split_bench((tris_target + 11) / 12, bw, bh, frames, rounds);
     }
+    if (bench_terrain > 0) return p10_bench_terrain(bench_terrain, frames, bw, bh);
     if (bench_tex) return p3_tex_bench(bw, bh, frames, rounds);
     if (bench_lit)
     {

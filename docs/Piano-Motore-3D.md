@@ -1868,7 +1868,7 @@ primo passo, misurata su un tile.
 | `native/gmb_c99native/src/gmb_c99_emit_3d_terrain.c` | ~180 | emissione (≈9 righe × 20 chiamate) | `gmb_c99_emit_3d.c` |
 | `GMBasicSharp/common/StdLib/StdLib.Scene.Terrain.cs` (nuovo, accanto a `StdLib.Scene.cs`, 48 righe) | ~180 | `RegisterCommand`/`RegisterFunction` + P/Invoke | 8,0 righe/comando misurate |
 | `shared/minitests/3d/scene_terrain*.bas` | ~4 file | bilineare, confini, selezione, morph, cache, lettori | 1 file per meccanismo |
-| `shared/samples/3D/TerrainWalk.bas` | ~120 | sample completo (camera su un campo sintetico) | sample P5 |
+| `shared/samples/3d/TerrainWalk.bas` | **104 misurate** (2026-12-13) | sample completo (corpo su un DEM sintetico, quota da `TERRAINZENU`, 5 frame salvati) — **fatto in P10.8** | `wc -l` |
 | `shared/minitests/geo/geo_terrain.bas` | **102 misurate** | nodi esatti, centro cella = media dei 4 angoli, bordo, fuori extent, ENU contro `GEODETICTOECEF`+`ECEFTOENU` — **fatto in P10.1** | `wc -l`, 2026-12-07 |
 | `shared/samples/Geo/GeoTerrainCamera.bas` | **109 misurate** | sample del lato geo: DEM 5×5 caricato con `TERRAINLOAD`, camera a 300 m sul nodo centrale, culling dei vertici in ENU — **fatto in P10.1** | `wc -l`, 2026-12-07 |
 
@@ -1886,7 +1886,7 @@ primo passo, misurata su un tile.
 | P10.5 | TMS/XYZ su disco | lo stesso PNG letto dai tre percorsi dà lo stesso heightfield (hash); `y` TMS/XYZ coerente (`flipY`); tile assente → `.none` e nessuna seconda richiesta |
 | P10.6 | MBTiles (SQLite) | fixture `.mbtiles` generata nel test (PNG scritto con `mm_png_write`, righe inserite dalla superficie SQL) letta in read-only: stessi heightfield di P10.5; `metadata('encoding')` rispettato |
 | P10.7 | XYZ su HTTP (opzionale) | **non** nel gate: niente rete nei test; provato a mano con un server locale, lettura che parca il task |
-| P10.8 | superficie completa, guida, sample, golden, bench | MiniTest + sample + `Guide/utente/SCENE-Guida-Utente.md` (capitolo terrain) + 3 golden (`check_3d_oracle.sh --check` → `diff=0`) + tabella `bench_3d.sh` |
+| P10.8 | **consegnato 2026-12-13**: superficie completa, guida, sample, golden, bench | capitolo 4 «Terreno georeferenziato» di `Guide/utente/SCENE-Guida-Utente.md` (verbi, letture, default, errori, guide collegate); `shared/samples/3d/TerrainWalk.bas` (**104 righe**, `parity4` PASS: `il == pcode == vmc == c99n`); 3 golden per RID — `terrain_tile`, `terrain_skirt0`, `terrain_morph` — nel gate `check_3d_oracle.sh`, **23/23 `diff=0`** su `osx-arm64`, `linux-x64` e `linux-arm64` (la coppia skirt differisce di **386 px**, il morph di **12.865 px**: le due scene provano che fascia e morph arrivano davvero ai pixel); `tools/sh/bench_3d.sh --terrain N` (misura a 640×360: 4 tile pinnati, 41.472 triangoli di scena, **0,14 ms/tile**, ~7.143 tile/s) |
 
 #### P10.9 — Verifica, rischi, provenienza
 
@@ -1894,7 +1894,7 @@ primo passo, misurata su un tile.
 GMB_MINI_ONLY="3d/scene_terrain.bas" bash tools/sh/test_minitests_c99native --cc cc
 zsh tools/sh/test_minitests_parity.sh "3d/scene_terrain.bas"
 bash tools/sh/check_3d_oracle.sh --check        # golden terrain, diff=0
-bash tools/sh/bench_3d.sh                      # tile/s, triangoli, ms di build
+bash tools/sh/bench_3d.sh --terrain 4           # tile/s, triangoli, ms di build
 ```
 
 | Rischio | Gravità | Mitigazione |

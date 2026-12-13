@@ -104,6 +104,10 @@ chmod +x "$OUT/bin/zig-ar" "$OUT/bin/zig-ranlib"
 # `-DPCRE2_STATIC` è obbligatorio: senza, la dichiarazione di pcre2 diventa il simbolo letterale
 # `__declspec(dllimport) pcre2_compile_8` e il link non lo trova.
 _CFLAGS="-target $TRIPLE"
+# Le terze parti arrivano dal SOLO insieme ristretto di header in `$INC_TP` (trappola 2):
+# senza, il target `gmb_3d` — che non dipende da `gmb_runtime_deps` — non trova
+# `sqlite3.h` e la dylib 3D del RID non si costruisce (P10.6, MBTiles).
+_CFLAGS="$_CFLAGS -I $INC_TP"
 if [ "$OS" = Windows ]; then
   # `-fms-extensions`: senza, clang (in modalità gnu) non riconosce `__declspec` e le funzioni
   # WinCrypt dichiarate con `__declspec(dllimport)` finiscono nel binario come riferimenti dal

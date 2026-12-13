@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# check_3d_oracle.sh — gate del motore 3D (P1 e P2): oracolo headless.
+# check_3d_oracle.sh — gate del motore 3D (P1, P2 e P10): oracolo headless.
 #
 # Pipeline: raster della suite -> TARGET 3D del runtime -> cattura DAL TARGET -> PNG
 # -> golden per RID. Non usa gmb_gfx_present_capture (headless = -1).
@@ -74,7 +74,8 @@ cross_main() {   # $1 = RID Linux
     # e nessuna modifica al CMakeLists per il cross.
     cmake -S "$SRC" -B "$build" -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR="$proc" -DGMB_RID="$rid" \
-      -DCMAKE_C_COMPILER="$zig" -DCMAKE_C_COMPILER_ARG1=cc -DCMAKE_C_FLAGS="-target $LS_TRIPLE" \
+      -DCMAKE_C_COMPILER="$zig" -DCMAKE_C_COMPILER_ARG1=cc \
+      -DCMAKE_C_FLAGS="-target $LS_TRIPLE -I $out/inc" \
       -DCMAKE_AR="$out/bin/zig-ar" -DCMAKE_RANLIB="$out/bin/zig-ranlib" \
       -DCMAKE_C_COMPILER_AR="$out/bin/zig-ar" -DCMAKE_C_COMPILER_RANLIB="$out/bin/zig-ranlib" \
       -DCMAKE_C_STANDARD_LIBRARIES="${LS_SYS[*]} ${LS_THIRD[*]}" \
@@ -295,7 +296,8 @@ else
   esito_rc "banco 200k triangoli (P5)" 1
 fi
 
-# 4) Golden. Il RID lo decide il binario (GMB_ORACLE_RID, compilato all'origine):
+# 4) Golden (23 scene, terreno compreso: tile, skirt, morph). Il RID lo decide il
+# binario (GMB_ORACLE_RID, compilato all'origine):
 # nessuna seconda derivazione con uname da tenere allineata a mano.
 if [ "$BLESS" = "1" ]; then
   mkdir -p "$GOLDEN" || exit 1
@@ -310,7 +312,7 @@ if [ ! -d "$GOLDEN" ]; then
   ESITI="${ESITI}SKIP  golden 3D (manca $GOLDEN)
 "
 else
-  esito "golden 3D (20 scene, tol=$TOL)" \
+  esito "golden 3D (23 scene, tol=$TOL)" \
     "$BIN" --check "$GOLDEN" --tol "$TOL" --demo "$DEMO"
 fi
 
