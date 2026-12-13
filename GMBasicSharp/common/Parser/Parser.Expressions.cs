@@ -426,12 +426,14 @@ public sealed partial class Parser
     private Expr ParseFactor()
     {
         Log($"[ParseFactor] ENTER. Current: {Peek()}");
-        var expr = ParsePower();
+        // Operandi a livello UNARIO (canone VB/C: `^` lega piu' stretto del meno unario, ma
+        // il meno unario lega piu' stretto di `*`). Vedi ParseUnary/ParsePower.
+        var expr = ParseUnary();
         while (Match(TokenKind.Multiply, TokenKind.Divide, TokenKind.IntegerDivide, TokenKind.Mod))
         {
             var op = Previous();
             Log($"[ParseFactor]   -> Matched '{op.Lexeme}'. Consuming right operand...");
-            var right = ParsePower();
+            var right = ParseUnary();
             expr = new BinaryExpr(expr, op, right);
         }
 
@@ -441,18 +443,22 @@ public sealed partial class Parser
 
     /// <summary>
     /// [FASE 1] Parsa espressioni di esponenziazione (^), che è associativa a destra.
+    /// Canone (VB / parser C di riferimento `gmb_p_parse_power`): `^` lega PIU' STRETTO del
+    /// meno unario, quindi `-2 ^ 2` = `-(2 ^ 2)` = -4 (non `(-2)^2`). La base è un PRIMARIO;
+    /// l'operando destro e' a livello UNARIO (cosi' `2 ^ -2` = 0.25 e `2^3^2` resta associativo
+    /// a destra: il destro consuma l'intera catena di potenze).
     /// </summary>
     /// <returns>Un nodo <see cref="Expr"/>.</returns>
     private Expr ParsePower()
     {
         Log($"[ParsePower] ENTER. Current: {Peek()}");
-        var expr = ParseUnary();
+        var expr = ParsePrimary();
         while (Match(TokenKind.Power))
         {
             var op = Previous();
-            Log("[ParsePower]   -> Matched '^'. Consuming right operand recursively...");
-            // Chiamata ricorsiva a se stesso per l'associatività a destra.
-            var right = ParsePower();
+            Log("[ParsePower]   -> Matched '^'. Consuming right operand (unary level)...");
+            // Destro a livello unario: $-2$ in `2 ^ -2` e la catena a destra `2^3^2`.
+            var right = ParseUnary();
             expr = new BinaryExpr(expr, op, right);
         }
 
@@ -484,7 +490,11 @@ public sealed partial class Parser
         if (Match(TokenKind.Minus))
         {
             var minusToken = Previous();
-            if (Check(TokenKind.Number))
+            // Piega `-<letterale>` in un unico NumberExpr SOLO se il letterale NON e' la base
+            // di una potenza: `^` lega piu' stretto del meno unario, quindi `-2 ^ 2` e'
+            // `-(2^2)` e NON va piegato a `(-2)`. Se il token dopo il numero e' `^`, si
+            // prosegue come unario normale (sotto: ParseUnary -> ParsePower).
+            if (Check(TokenKind.Number) && At(1).Kind != TokenKind.Power)
             {
                 var numberToken = Advance();
                 var negativeValue = -(double)numberToken.Literal!;
@@ -581,8 +591,9 @@ public sealed partial class Parser
         }
 
         Log("[ParseUnary]   -> No unary operator. Delegating to ParsePower.");
-        // Chiama il livello di precedenza successivo.
-        return ParsePrimary();
+        // Livello successivo: potenza. `^` lega piu' stretto del meno unario (canone VB/C):
+        // ParseUnary gestisce il prefisso, ParsePower la base+esponente.
+        return ParsePower();
     }
 
     /// <summary>
