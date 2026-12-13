@@ -821,10 +821,20 @@ public sealed partial class IlProgramCompiler
         // `DIM entries AS LIST` + `entries = IO.DIR(...)`: IO.DIR/READLINES... ritornano un ARRAY (string[]), ma una variabile LIST
         // senza elemento tipizzato e' una List<object>: lo store (castclass sul campo/local) lanciava InvalidCastException
         // "String[] -> List<object>" per le variabili globali (registry PackageServer.bas). Si converte l'array in List<object>.
-        if (targetType is ListType && NormalizeInferredType(InferType(value)) is ArrayType
-            && DataTypeMapper.Map(targetType, _types, _classTypes) == typeof(System.Collections.Generic.List<object>))
+        // Stessa conversione per una LIST TIPIZZATA (`DIM a AS LIST OF STRING : a = SPLIT(...)`):
+        // senza, il local List<T> veniva sovrascritto da un array (IL non verificabile che
+        // ILOptim "riparava" re-tipando il local a T[] → callvirt get_Item su un array → NRE).
+        if (targetType is ListType listTarget && NormalizeInferredType(InferType(value)) is ArrayType
+            && DataTypeMapper.Map(listTarget, _types, _classTypes) is { IsGenericType: true } listClr
+            && listClr.GetGenericTypeDefinition() == typeof(System.Collections.Generic.List<>))
         {
-            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ArrayToObjectList), typeof(System.Collections.IEnumerable)));
+            var listElemClr = listClr.GetGenericArguments()[0];
+            if (listElemClr == typeof(object))
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ArrayToObjectList), typeof(System.Collections.IEnumerable)));
+            else
+                _il.Emit(OpCodes.Call,
+                    RuntimeMethod(nameof(IlRuntime.ArrayToTypedList), typeof(System.Collections.IEnumerable))
+                        .MakeGenericMethod(listElemClr));
             return;
         }
         // Valore DINAMICO (es. `t.Keys()` su TIMELINE: CollectionInvoke ritorna object[])

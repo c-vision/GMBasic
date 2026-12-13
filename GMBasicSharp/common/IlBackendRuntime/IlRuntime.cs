@@ -2662,6 +2662,26 @@ public static partial class IlRuntime
         return l;
     }
 
+    /// <summary>Array (string[]/double[]/...) -> <c>List&lt;T&gt;</c> per assegnarlo a una
+    /// variabile <c>LIST OF T</c> TIPIZZATA: <c>DIM a AS LIST OF STRING : a = SPLIT(...)</c>
+    /// (SPLIT ritorna <c>string[]</c>, IO.DIR <c>string[]</c>, ...). Senza la conversione il
+    /// local <c>List&lt;T&gt;</c> veniva sovrascritto da un array (IL non verificabile che ILOptim
+    /// "riparava" re-tipando il local a <c>T[]</c> → <c>callvirt List&lt;T&gt;.get_Item</c> su un
+    /// array → NullReferenceException a runtime). Gli elementi vengono convertiti col canone
+    /// delle coercizioni (Convert.ChangeType) quando il tipo non coincide già.</summary>
+    public static System.Collections.Generic.List<T> ArrayToTypedList<T>(System.Collections.IEnumerable? src)
+    {
+        var l = new System.Collections.Generic.List<T>();
+        if (src != null)
+            foreach (var x in src)
+            {
+                if (x is null) { l.Add(default!); continue; }
+                if (x is T t) { l.Add(t); continue; }
+                l.Add((T)System.Convert.ChangeType(x, typeof(T), System.Globalization.CultureInfo.InvariantCulture)!);
+            }
+        return l;
+    }
+
     /// <summary>Converte un valore DINAMICO (object) in <c>List&lt;object&gt;</c>: un
     /// IEnumerable (array/lista) viene copiato, null o un valore non enumerabile → lista
     /// vuota. Usato dallo store di un valore dinamico in una variabile LIST: `DIM k AS LIST`
