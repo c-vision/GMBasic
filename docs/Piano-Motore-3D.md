@@ -1433,7 +1433,8 @@ secondo rasterizzatore.
    **nessun namespace nuovo**. Il terreno *è* una scena mesh: un namespace proprio
    duplicherebbe camera, `VIEW`, `FOG`, `FAR`, `RENDER`, `STATS`.
 2. **Spazio di scena = ENU in metri**, origine fissata da `SCENE TERRAIN ORIGIN lon, lat, h`
-   (default: posizione della prima `CAMERA` all'attivazione, quota 0). Ogni vertice nasce da
+   (default: **centro dell'extent del campo a quota 0**, impostato da `GRID` — come nel codice,
+   specifica `G-ORIGIN`). Ogni vertice nasce da
    (lon, lat, quota) → ECEF → ENU con **gmbgeo**, quindi la curvatura terrestre è **nella
    geometria**, non un'approssimazione. Coordinate ENU in `double` fino all'upload, poi
    `gm_real`: a 100 km l'ultimo bit vale ~0,01 m (misura in accettazione). Il ri-ancoraggio
@@ -1459,8 +1460,8 @@ secondo rasterizzatore.
 7. **Cuciture**: le **posizioni** dei vertici di bordo coincidono per costruzione (stessa
    lon/lat → stesso ENU). Le **quote** no, se la sorgente è per-tile: il bordo di un tile legge
    il proprio pixel di bordo, il vicino il proprio, che distano un pixel sorgente. Due
-   invarianti distinte, entrambe testate: **`T-SEAM-EXACT`** per i campi globali (heightfield
-   in memoria, campionato per coordinata: bordo identico) e **`T-SEAM-SKIRT`** per le sorgenti
+   invarianti distinte, entrambe testate: **`G-SEAM-EXACT`** per i campi globali (heightfield
+   in memoria, campionato per coordinata: bordo identico) e **`G-SEAM-SKIRT`** per le sorgenti
    a immagine (differenza entro il rilievo di un pixel, chiusa dalle **skirts**). Skirt default
    2 m (`SCENE TERRAIN SKIRT d`, `0` la spegne: allora la cucitura si vede, è una scelta).
 8. **Readers**: una sola interfaccia interna `terrain_source` (`open/read/close/caps`) con tre
@@ -1890,16 +1891,33 @@ primo passo, misurata su un tile.
 
 #### P10.9 — Verifica, rischi, provenienza
 
+Il contratto verificabile del terreno è **§3.4 (`G-*`)** di
+[`3D-Specifica-Comportamenti.md`](3D-Specifica-Comportamenti.md): ogni ID ha il suo oracolo
+nella tabella §6 della stessa specifica.
+
 ```sh
 GMB_MINI_ONLY="3d/scene_terrain.bas" bash tools/sh/test_minitests_c99native --cc cc
 zsh tools/sh/test_minitests_parity.sh "3d/scene_terrain.bas"
-bash tools/sh/check_3d_oracle.sh --check        # golden terrain, diff=0
-bash tools/sh/bench_3d.sh --terrain 4           # tile/s, triangoli, ms di build
+bash tools/sh/check_3d_oracle.sh                 # golden terrain, diff=0 (niente --check)
+bash tools/sh/bench_3d.sh --terrain 4            # tile/s, triangoli, ms di build
 ```
+
+**Consegnato 2026-12-13** (i quattro comandi, eseguiti uno per uno su `osx-arm64`):
+
+| Comando | Esito misurato |
+|---|---|
+| MiniTest `3d/scene_terrain.bas` su `cc` | `PASS=1 FAIL=0 SKIP=0`; oracolo `tz0=300 tz1=200 tz2=0 tris=2304 verts=1217 draw=1 bad=2` |
+| parità (`zcc` + IL/PCode/VM-C) | gamba nativa `zcc`: stessa riga dell'oracolo; gambe gestite (`MiniTests_IL_PCode_Parity`): **1 test superato, 0 falliti** |
+| `check_3d_oracle.sh` | **23/23 golden `diff=0`** su `osx-arm64` (comprese `terrain_tile`, `terrain_skirt0`, `terrain_morph`), `P1-ORACLE ok=23 diff=0 skip=0`, riepilogo «tutte le verifiche PASS» |
+| `bench_3d.sh --terrain 4` | 4 tile pinnati lod 14: **9.216** triangoli pinnati; selezione automatica **9.216 / 32.256 / 52.992** a 320×180 / 640×360 / 960×540; build **0,33 / 0,16 / 0,14 ms** per tile; **2.996 / 6.359 / 7.055** tile/s; **188,3 / 47,9 / 24,4** fps mediani |
+
+I 9.216 triangoli pinnati sono 4 × 2.304 (2.048 del tile + 256 dell'anello di skirt), coerenti con
+`G-TILE`/`G-SEAM-SKIRT`. Il gate ha girato **solo** su `osx-arm64`: `linux-x64` e `linux-arm64`
+restano da CI, quindi non sono dichiarati verificati qui.
 
 | Rischio | Gravità | Mitigazione |
 |---|---|---|
-| Cuciture visibili fra LOD | alta | morphing + skirts; `T-SEAM-EXACT` per i campi globali, `T-SEAM-SKIRT` dichiarato per le immagini; golden dedicata e test negativo con `SKIRT 0` |
+| Cuciture visibili fra LOD | alta | morphing + skirts; `G-SEAM-EXACT` per i campi globali, `G-SEAM-SKIRT` dichiarato per le immagini; golden dedicata e test negativo con `SKIRT 0` |
 | Thrashing di split/merge | media | isteresi 2× (split 8 px / merge 4 px): si torna foglia solo sotto `target/2`, e «era spezzato» guarda un discendente della selezione precedente |
 | Memoria dei residenti | media | 64 × (1089 vertici × (pos+nrm+uv) + dz) ≈ pochi MB, **misurata** con `terrain_bytes`; tetto `RESIDENT` |
 | Costo di decodifica per tile | media | `shrink-on-load` JPEG, heightfield 33×33 invece di 256², I/O fuori dal frame (park) |

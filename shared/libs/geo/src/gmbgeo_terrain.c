@@ -32,7 +32,7 @@ static int terrain_node_ok(const geo_terrain_field *f, int i, int j)
  * la coordinata di un nodo ricavata a ritroso (min + k*passo) puo' cadere a
  * 1e-16 da un intero, e un bordo fra due tile che dista 1e-16 da un nodo
  * prenderebbe i pesi della cella sbagliata. Sotto la soglia il nodo vale
- * ESATTAMENTE il suo valore, cosi' T-SEAM-EXACT e' vera per costruzione. Il
+ * ESATTAMENTE il suo valore, cosi' G-SEAM-EXACT e' vera per costruzione. Il
  * risultato e' sempre in [0, n-1]: il chiamante ha gia' verificato l'extent,
  * e con t in [0, n-1] l'arrotondamento non puo' uscirne. */
 static double terrain_snap(double t)

@@ -370,6 +370,37 @@ pad e mouse veri), pari su quattro gambe.
 
 ---
 
+### 3.4 Terreno georeferenziato (`G-…`)
+
+> Il prefisso è **`G-`** e non `T-`: `T-` è già il **tempo** (`T-FIXED`, `T-CLOCK`,
+> `T-SECMOVE`, `T-NULL`). Il piano P10 citava `T-SEAM-EXACT`/`T-SEAM-SKIRT`: qui e nel piano
+> sono **`G-SEAM-EXACT`**/**`G-SEAM-SKIRT`**. Il terreno non è un namespace nuovo: sono
+> sotto-verbi di `SCENE` (`SCENE TERRAIN …`) e letture `SCENE.TERRAIN*`.
+
+| ID | Comportamento |
+|---|---|
+| `G-SURFACE` | `SCENE TERRAIN RESET \| GRID \| NODE \| HEIGHTFIELD \| ORIGIN \| TILE \| SSE \| RESIDENT \| UPDATE \| MORPH \| MORPHFACTOR \| SKIRT \| SOURCE \| ENCODING \| CACHE \| OFFLINE \| PROFILE` e le letture `SCENE.TERRAINZ`, `TERRAINMORPHZ`, `TERRAINZENU`, `TERRAINVALID`, `TERRAINTILES`, `TERRAINLOD`, `TERRAINTRIS`. Stato e calcoli nel runtime C: stessi parametri e stessi risultati sulle **quattro gambe**. |
+| `G-SPACE` | Scena = **ENU in metri**: `x` est, `y` alto, `z` nord. Ogni vertice nasce da (lon, lat, quota) → ECEF → ENU con l'ellissoide **WGS84** di `gmbgeo`: la curvatura terrestre è nella geometria. ENU in `double` fino all'upload, poi `gm_real` (a 100 km l'ultimo bit vale ~0,01 m). |
+| `G-ORIGIN` | Ancora del frame ENU: `TERRAIN ORIGIN lon, lat, h`. **Default: centro dell'extent del campo a quota 0**, impostato da `GRID`; senza ancora nessuna lettura ENU ha senso. Il ri-ancoraggio quando la camera si allontana è **fuori perimetro**. |
+| `G-GRID` | Campo `n×n` nodi su un extent in **gradi**, quote in metri WGS84 ellissoidiche: colonna `i` da ovest, riga `j` da sud, indice piatto `j·n+i`. È lo stesso campo che legge `GEO.TERRAINZ`. |
+| `G-TILE` | Un tile è **33×33 nodi** (1089 vertici, 2048 triangoli) campionati sul campo o sul DEM; la sorgente immagine resta 256² e si **campiona** col bilineare, non si legge pixel per pixel. Il tile è **un oggetto mesh normale**: clip, z-buffer, luce, culling, `PICK`, `STATS` e `RENDER` sono quelli di P3–P5. |
+| `G-SET` | Due insiemi che si sommano: i tile **pinnati** (`TILE lod, x, y` costruisce e resta) e quelli **scelti** (`SSE`/`RESIDENT`/`UPDATE` sulla camera). `TERRAINTILES()` conta i residenti, `TERRAINTRIS()` i loro triangoli (2048 per tile, più 256 per l'anello delle skirts quando è accesa). |
+| `G-SSE` | Errore geometrico `e(lod) = mapResolution(lod) · tile_size/(n−1)` metri; `sse = e · screen_h / (2·tan(fov/2)·d)` pixel, con `d` dal **punto più vicino** del tile. Split se `sse > target` e `lod < maxlod`; merge solo sotto `target/2` (**isteresi 2×** contro il thrashing); fuori frustum o `d > FAR` non si chiede. Geodetico: `m/px = res_deg · R · rad(1) · cos(lat)` con `R = 6378137`; Mercatore è già metri/pixel. |
+| `G-MORPH` | `Z(t) = Z_own + (1−t)·dz`, con `dz = Z_parent(lon,lat) − Z_own(lon,lat)` campionato alle **stesse** coordinate: `t=1` quota propria, `t=0` forma del genitore, `t=0,5` media. Fattore **per tile**, derivato dall'SSE nella banda di transizione e **quantizzato a 8 passi**: i vertici si riscrivono solo al cambio di passo, in place. `MORPHFACTOR t` lo forza, `−1` torna all'automatico; `MORPH off` disegna la quota propria. |
+| `G-SEAM-EXACT` | Campo **globale** (heightfield in memoria, campionato per coordinata): posizioni **e quote** dei vertici di bordo coincidono per costruzione — stessa lon/lat → stesso ENU. |
+| `G-SEAM-SKIRT` | Sorgente a **immagine**: le posizioni di bordo coincidono, le quote differiscono entro il rilievo di **un pixel sorgente**. Le **skirts** chiudono la fessura: anello a `z_min_bordo − skirt`, `2·(nx+ny) − 4` = **128 vertici** e **256 triangoli** in più per tile. Default **2 m**; `SKIRT 0` la spegne e la cucitura si vede: è una scelta dichiarata, non un difetto. |
+| `G-SOURCE` | Una sola interfaccia interna (`open/read/close/caps`) con tre backend: **`mbtiles`** (SQLite read-only, chiave TMS `tile_row = 2^z − 1 − y`, `metadata('format'\|'bounds'\|'minzoom'\|'maxzoom'\|'encoding')`), **`tms`**, **`xyz`** (template su disco o HTTP, `flipY`). Una sola cache davanti a tutti: un blob, un percorso, una decodifica. |
+| `G-ENCODING` | `0` grigio 8/16 bit × `scale` (default 1 m), `1` **terrarium** (`R·256 + G + B/256 − 32768`), `2` **terrain-rgb** (`(R·65536 + G·256 + B)·0,1 − 10000`). Default: dedotto da `metadata('encoding')`/`format` della sorgente, altrimenti **2**. Quote **ellissoidiche**: l'ondulazione del geoide (EGM96) è fuori perimetro. |
+| `G-CACHE` | Layout gerarchico, scrittura **atomica** (`tmp` + `rename` nella stessa directory), sidecar con lunghezza e **CRC32**, budget **LRU** 0…4096 MB (default **256**), cache **negativa** per i tile assenti, modo `OFFLINE` che non apre la sorgente. Blob troncato o sidecar incoerente → **ricostruito**, mai usato. |
+| `G-MISS` | Un **tile assente non è un errore**: la griglia resta a 0 (il terreno buca e il difetto si vede), nessuna seconda richiesta nella stessa passata, il miss si conta in `STATS("terrain_miss")`. |
+| `G-DEFAULTS` | `SSE` **8** px (0,1…1024), `RESIDENT` **64** (massimo **256**), `MORPH` **on**, fattore **automatico**, `SKIRT` **2** m (0…1000), `PROFILE` **geodetico** con `maxlod` **18**, `CACHE` **256** MB, `ENCODING` **2**. |
+| `G-RESET` | `SCENE RESET` conserva **campo, ancora, tile e sorgente** (sono geografia e dati) e rimette morph, fattore e skirt ai default; `SCENE TERRAIN RESET` libera anche campo, ancora, tile e sorgente. `SSE`/`RESIDENT` sono impostazioni della scena: `RESET` li azzera, `GRID` li riporta ai default. |
+| `G-LIMITS` | `lod` 0…22, `x, y` in 0…2^lod−1; tile residenti ≤ 256 (524.288 triangoli, sotto il tetto dei 2,09 M di `M-CAP`); morph a 8 passi; skirt ≤ 1000 m. |
+| `G-GPM` | Apertura, lettura, decodifica e scrittura di cache **parcano** il task; il render resta **sincrono**; un solo task proprietario dello stato 3D (`C-GPM`, nota `R3`). |
+| `G-ERRORS` | Ogni errore è BASIC catturabile, la scena resta quella di prima e il messaggio **nomina l'elemento**: `SCENE TERRAIN SKIRT: metri tra 0 e 1000`, `SCENE TERRAIN SOURCE: kind mbtiles\|tms\|xyz`, `SCENE TERRAIN ENCODING: 0 grigio, 1 terrarium, 2 terrain-rgb`, `SCENE TERRAIN CACHE: megabyte tra 0 e 4096`, `SCENE TERRAIN TILE: lod 0..22 e x, y in 0..2^lod-1`. |
+
+---
+
 ## 4. Comportamenti condivisi e divergenze dichiarate
 
 | ID | Tema | Riferimento | Noi |
@@ -413,6 +444,7 @@ pad e mouse veri), pari su quattro gambe.
 | `M-ZONE`, `M-FLOOR`, `M-PASSABLE` | MiniTest: sentinelle (`−1`, `""`, `−1000000`), zona "prima creata vince", tolleranza `−2` sotto la base, tag di un id inesistente, `FLOORAT` su piani sovrapposti, passabile visto da `FLOORAT`, `CEILAT` | `scene_zones.bas` |
 | `M-PLAYER`, `M-COLLIDE` | MiniTest: `MOVE` libero, stop a un raggio dal muro, fermo addosso (`HIT` 3), scivolamento obliquo, gradino ≤ step (`HIT` 4), `TURN`/`LIFT`, `PLAYER`, letture camera | `scene_move.bas` |
 | `T-*` | MiniTest di replay: stesso input + stesso seed → stessa sequenza di posizioni e di frame | `time_replay.bas` |
+| `G-*` | MiniTest numerici (bilineare, confini, selezione, morph, lettori, cache, profilo) + **golden per RID** per le due invarianti di cucitura: `terrain_tile`/`terrain_skirt0` (coppia che differisce solo per `SKIRT`) e `terrain_morph` | `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`, `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`, `scene_terrain_http.bas`; golden in `shared/minitests/3d/golden/`; gate `tools/sh/check_3d_oracle.sh`; tempi `tools/sh/bench_3d.sh --terrain N` |
 | `F-*` | Round-trip `LOAD → SAVE → LOAD` identico + rifiuto di versioni future | `format_roundtrip.bas` |
 | Parità software/hardware | 10 scene, media ≤ 2/255, pixel diversi ≤ 2 %, **golden per RID** | `tools/sh/check_3d_renderers.sh` |
 
