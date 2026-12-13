@@ -3364,11 +3364,18 @@ if (gmb_tk_rem_vari_in(t->kind)) {
                             size_t eln = (size_t)el->length < 31 ? (size_t)el->length : 31;
                             memcpy(tb, el->lexeme, eln); tb[eln] = 0;
                             dk0 = (el->kind == GMB_TOK_Identifier || el->kind == GMB_TOK_Unknown) ? (gmb_tokenkind_t)0 : el->kind;
+                            gmb_p_adv(p);   /* nome tipo ELEMENTO (consume_array_of lascia il cursore su di esso) */
                         } else {
+                            /* `ARRAY` SENZA `OF`: tipo generico (lista di valori dinamici). Il
+                             * cursore è già DOPO `ARRAY` (consume_array_of ha consumato solo
+                             * ARRAY): NON avanzare ancora, altrimenti si mangia il token
+                             * successivo (il Newline di `DIM a AS ARRAY`) e la riga seguente
+                             * viene inghiottita come inizializzatore del DIM. */
                             tb[0] = 0; dk0 = GMB_TOK_Double;
                         }
+                        goto dim_type_done;
                     }
-                    gmb_p_adv(p);   /* nome tipo */
+                    gmb_p_adv(p);   /* nome tipo (percorso NON-ARRAY: il cursore è sul nome tipo) */
 dim_type_done:
                     /* Tipo QUALIFICATO `AS NS.Cls` (es. AGENTS.AgentHandle): il C99Native è
                      * monofile e registra le classi col nome nudo (NAMESPACE è no-op) → si

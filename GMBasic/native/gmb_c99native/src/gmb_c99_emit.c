@@ -3877,6 +3877,14 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * eccezione la tabella diceva STRINGA anche per la forma a un argomento e
          * PRINT emetteva gmb_print_string_tmp(<double>) (C invalido). */
         if (e->tk == GMB_TOK_Peek && e->nargs == 1) return TY_NUM;
+        /* SPLIT(s, sep) in CONTESTO-ESPRESSIONE: `sx_split` emette un `gmb_val_t` che
+         * contiene una LISTA (di stringhe) → DINAMICO (gmb_val_t/list). DEVE precedere
+         * `gmb_ns_type_is_str`: la tabella del registro classifica SPLIT come STRING
+         * (is_str=1, il tipo di ritorno dichiarato è un array di stringhe), quindi
+         * `LEN(SPLIT("a,b,c", ","))` finiva nel ramo stringa → `gmb_str_t_len(gmb_val_t)`
+         * (C non compilabile; IL/PCode/VM-C danno 3). La forma ASSEGNATA a una variabile
+         * LIST/`AS ARRAY`/array-str non passa da qui (la tratta emit_assignment). */
+        if (e->tk == GMB_TOK_Split) return TY_VAL;
         /* Builtin StdLib string-return (keyword-builtin, var NULL): tipo dal DispatchToken
          * (es. SQL.DFSCHEMA → StringType). Senza, la call restava TY_NUM → gmb_print_double. */
         if (gmb_ns_type_is_str(e->tk)) return TY_STR;
@@ -4073,7 +4081,8 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * "dict di val") → TY_VAL, altrimenti PRINT lo passa a gmb_print_double (C non
          * compilabile / NaN). */
         if (av && gk_is_dict(av->gkind) && av->elem_boxed) return TY_VAL;
-        if (av && (gk_is_list(av->gkind) || gk_is_dict(av->gkind))) return av->type;
+        if (av && gk_is_list(av->gkind)) return av->elem_str ? TY_STR : av->type;
+        if (av && gk_is_dict(av->gkind)) return av->type;
         /* lettura intera variabile scalare con parentesi vuote `x()` (byte-array/digest
          * come gmb_string_t): il tipo è quello della variabile (non un indice/loop). */
         if (av && e->nargs == 0 && !av->is_array && !av->gkind) return av->type;
@@ -5240,6 +5249,16 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                 && !v->is_array && !v->gkind) { v->boxed_val = 1; v->type = TY_NUM; }
             /* DIM x(n) AS ARRAY OF <tipo> → jagged (double** di righe) */
             if (s->dim_type && s->dim_type_tk == GMB_TOK_Array) { v->jagged = 1; v->is_array = 1; v->ndims = 1; }
+            /* `DIM a AS ARRAY` (tipo GENERICO, senza `OF <tipo>`): in IL/PCode/VM-C è una
+             * LISTA di valori dinamici (LEN(a)=elementi, a(i)=valore, `a = SPLIT(...)` → lista
+             * di stringhe). Il parser consuma `ARRAY` senza `OF` e produce dim_type="" con
+             * dim_type_tk=GMB_TOK_Double (dk0 di fallback) → il C99 la teneva uno scalare
+             * double: `a = SPLIT("x,y", ",")` dava `assigning to 'gmb_double_t' from
+             * 'gmb_list_t'` (parità IL: LEN=2). Empty-string + Double è la firma esclusiva del
+             * ramo ARRAY-senza-OF del parser. */
+            if (s->dim_type && s->dim_type[0] == 0 && s->dim_type_tk == GMB_TOK_Double
+                && !s->array_size && !v->is_array && !v->vclass[0])
+            { v->gkind = GK_LIST; v->is_array = 0; v->ndims = 0; v->dyn_len = 0; }
             /* (2026-09-07) variabile byte-array (gmb_string_t binaria): DIM x() = FROMHEX|digest…
              * o DIM x() AS BYTE → conserva i BYTE GREZZI (is_bytes) per digest/TOHEX raw. */
             /* (bug AI.SKILLSLIST) DIM x() AS STRING (vuota, senza init) = array DINAMICO di
@@ -5336,6 +5355,17 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                 && s->dim_empty_parens && s->dim_type && v->type == TY_NUM)
             {
                 v->is_array = 1; v->ndims = 1; v->dyn_len = 1;
+            }
+            /* SPLIT(s, sep) non dichiarato (`DIM v = SPLIT(...)`): LISTA di STRINGHE (parity
+             * IL/PCode/VM-C). La forma assegnata senza DIM è già una LISTA (ramo `x = SPLIT(...)`
+             * di emit_assignment → gmb_val_as_list); qui la variabile restava un double e
+             * `LEN(v)` dava 0 (parità IL/PCode: 2). Restano ARRAY i target dichiarati
+             * `()` AS STRING (ramo gmb_str_split_strings). */
+            if (!v->is_array && !v->gkind && !v->vclass[0] && !v->boxed_val && s->dim_init
+                && s->dim_init->kind == GMB_EXPR_CALL && s->dim_init->tk == GMB_TOK_Split
+                && !s->dim_type && !s->dim_empty_parens && !s->array_size)
+            {
+                v->gkind = GK_LIST; v->elem_str = 1; v->type = TY_STR;
             }
             /* ATOKENS(s, delims) su DIM t = ...: array dinamico di STRINGHE (parity IL) */
             if (!v->is_array && !v->gkind && s->dim_init && s->dim_init->kind == GMB_EXPR_CALL
@@ -8039,6 +8069,16 @@ static int bf_m_len(ctx_t* c, gmb_expr_t** a, int n){
         sb_put(&c->out, "((gmb_double_t)gmb_str_t_len(gmb_dt_datetime_to_string((gmb_double_t)(");
         emit_expr(c, a[0]);
         sb_put(&c->out, "))))"); return 1;
+    }
+    if (a[0] && etype(c, a[0]) == TY_VAL) {
+        /* Valore DINAMICO (lista/dict/stringa boxed): lunghezza RUNTIME (parità IL/PCode/
+         * VM-C: LEN di una lista = elementi, di un dict = chiavi, di una stringa = caratteri).
+         * Caso trovato: `LEN(SPLIT("a,b,c", ","))` → `gmb_str_t_len(gmb_val_t)` = C non
+         * compilabile (passing 'gmb_val_t' to 'gmb_string_t'). */
+        sb_put(&c->out, "((gmb_double_t)gmb_val_length(");
+        emit_expr(c, a[0]);
+        sb_put(&c->out, "))");
+        return 1;
     }
     /* LEN di un NUMERO = numero di CIFRE (canone IlRuntime.Len: G17 senza '.' e senza il
      * segno). 123→3, 1.5→2. Prima il default emetteva gmb_str_t_len(double) → C non
@@ -19511,8 +19551,42 @@ static int expr_const_num(gmb_expr_t* e, double* out) {
              sb_put(&c->out, "_len = (gmb_int_t)_split_n; }\n");
              return;
          }
-           c99_fail(c, line, is_atk ? "ATOKENS richiede un target DIM ...() AS STRING dinamico"
-                                   : "SPLIT richiede un target DIM ...() AS STRING dinamico");
+           /* Target NON array di STRING: una variabile ARRAY generica (`DIM a AS ARRAY`) o una
+           * LIST (`AS LIST OF STRING`) riceve la LISTA restituita da SPLIT (parità IL/PCode/
+           * VM-C: `DIM a AS ARRAY : a = SPLIT("x,y",",")` → LEN(a)=2). Si lascia cadere nel
+           * ramo LISTA qui sotto (gmb_val_as_list). Un array NATIVO non-stringa resta errore
+           * esplicito (IL: "Impossibile assegnare ARRAY OF STRING ad ARRAY OF LONG"). */
+          if (spv && spv->is_array && !spv->gkind) {
+              c99_fail(c, line, is_atk ? "ATOKENS richiede un target DIM ...() AS STRING dinamico"
+                                       : "SPLIT richiede un target DIM ...() AS STRING dinamico");
+              return;
+          }
+       }
+       /* SPLIT(s, sep) su un target che NON è un array di STRING (variabile non dichiarata,
+        * `DIM a AS ARRAY`, `AS LIST OF STRING`, ...): il risultato è una LISTA `gmb_val_t`, la
+        * stessa forma che `DIM v = SPLIT(...)` e il contesto-espressione producono (parità
+        * IL/PCode/VM-C: `a = SPLIT("x,y", ",")` → LEN(a) = 2). Prima era un errore di emissione
+        * ("SPLIT richiede un target DIM ...() AS STRING dinamico") mentre le altre 3 gambe
+        * davano 2. Il caso ARRAY OF STRING resta al ramo sopra (gmb_str_split_strings). */
+       if (target && value && value->kind == GMB_EXPR_CALL && value->var && !strchr(target, '.')
+           && !strchr(value->var, '.') && !call_is_user_fn(c, value)
+           && value->tk == GMB_TOK_Split) {
+           var_t* nsv = lookup_var(c, target);
+           if (nsv && (nsv->matrix || nsv->jagged || nsv->vclass[0]
+                       || (nsv->gkind && !gk_is_list(nsv->gkind)))) {
+               /* DICT/SET/matrice/UDT: il front-end C# rifiuta già il tipo (ARRAY OF STRING ≠
+                * DICT OF …); qui l'errore resta ESPLICITO, mai un C invalido. */
+               c99_fail(c, line, "assegnazione a '%s': SPLIT produce un ARRAY OF STRING", target);
+               return;
+           }
+           ind(c); emit_ident(c, nsv ? nsv->name : target);
+           sb_put(&c->out, " = gmb_val_as_list(");
+           emit_expr(c, value);
+           sb_put(&c->out, ");\n");
+           /* Gli elementi di SPLIT sono STRINGHE: marca la lista come elem_str così
+            * `a(i)` legge `gmb_list_get(...).v_string` (parità IL/PCode/VM-C: `a(0)` = "x").
+            * Senza, la lettura era `gmb_list_get_or_nan` → NaN stampato. */
+           if (nsv && gk_is_list(nsv->gkind) && !nsv->is_array) nsv->elem_str = 1;
            return;
        }
        /* IO.READLINES(path) su array di stringhe dinamico: gmb_read_all_lines_list
@@ -23143,6 +23217,15 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
                     sb_put(&c->out, " = ");
                     emit_list_literal(c, s->dim_init);
                     sb_put(&c->out, ";\n");
+                } else if (s->dim_init && s->dim_init->kind == GMB_EXPR_CALL
+                           && s->dim_init->tk == GMB_TOK_Split) {
+                    /* `DIM a = SPLIT(...)` (LISTA di stringhe): SPLIT in contesto-espressione
+                     * produce un gmb_val_t; qui il target è gmb_list_t → gmb_val_as_list
+                     * (parità IL/PCode/VM-C: LEN(a)=2). Prima emetteva `a = <gmb_val_t>` =
+                     * "assigning to 'gmb_list_t' from 'gmb_val_t'". */
+                    sb_put(&c->out, " = gmb_val_as_list(");
+                    emit_expr(c, s->dim_init);
+                    sb_put(&c->out, ");\n");
                 } else if (s->dim_init) { sb_put(&c->out, " = "); emit_expr(c, s->dim_init); sb_put(&c->out, ";\n"); }
                 else sb_put(&c->out, " = gmb_list_new();\n");
                 break;
