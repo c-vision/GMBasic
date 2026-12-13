@@ -8753,6 +8753,25 @@ public static double TextWidth(string s)
         if (value is string s) return CommonLib.StringUtils.CharCount(s);
         if (value is System.Collections.ICollection c) return c.Count;
         if (value is System.Array a) return a.Length;
+        // Collezioni GENERICHE (HashSet<T>/…): implementano ICollection<T>/IReadOnlyCollection<T>
+        // ma NON il non-generico System.Collections.ICollection → cadevano sul ToString() del
+        // tipo: LEN(HashSet) dava 50 = lunghezza di "System.Collections.Generic.HashSet`1[...]"
+        // (divergenza IL/PCode vs VM-C/C99Native, che danno 2).
+        if (value is not null)
+        {
+            foreach (var it in value.GetType().GetInterfaces())
+            {
+                if (!it.IsGenericType) continue;
+                var g = it.GetGenericTypeDefinition();
+                if (g == typeof(System.Collections.Generic.ICollection<>)
+                    || g == typeof(System.Collections.Generic.IReadOnlyCollection<>))
+                {
+                    var countProp = it.GetProperty("Count");
+                    if (countProp is not null)
+                        return System.Convert.ToInt64(countProp.GetValue(value), System.Globalization.CultureInfo.InvariantCulture);
+                }
+            }
+        }
         // Stage D: matrice a descrittore — elementi totali (come Array.Length del flat).
         if (value is MatrixValue mv) return (long)mv.Rows * mv.Cols;
         if (value is double d) return d.ToString("G17", System.Globalization.CultureInfo.InvariantCulture).Replace(".", "").TrimStart('-').Length;

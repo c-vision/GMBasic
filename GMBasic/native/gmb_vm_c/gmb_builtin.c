@@ -2142,6 +2142,11 @@ static void gmb_bf_23(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_
                  * Per i BYTE c'è LENB (gmb_bf_3816). Vedi Bugs/(solved) - LEN-UTF8-Byte-VS-Char-Gambe-C. */
                 else if (args[0].ref->kind == GMB_OBJ_STRING) bout->result = (double)gmb_chars_len(((gmb_obj_string_t*)args[0].ref)->data);
                 else if (args[0].ref->kind == GMB_OBJ_LIST && ((gmb_obj_shared_val_t*)args[0].ref)->list) bout->result = (double)((gmb_obj_shared_val_t*)args[0].ref)->list->count;
+                /* COLLEZIONI del registry (QUEUE/STACK/HASHSET/HEAP/BAG/TRIE/LINKEDLIST/…):
+                 * OP_NEW le crea come gmb_obj_collection_t (kind GMB_OBJ_COLLECTION), non
+                 * gmb_obj_shared_val_t. Senza questo ramo LEN(queue)/LEN(stack) ritornava 0
+                 * (Peek/Count funzionavano) — divergenza da IL/PCode/C99Native. */
+                else if (args[0].ref->kind == GMB_OBJ_COLLECTION) bout->result = (double)gmb_coll_count(((gmb_obj_collection_t*)args[0].ref)->handle);
                 else if (args[0].ref->kind == GMB_OBJ_DICT && ((gmb_obj_shared_val_t*)args[0].ref)->dict) bout->result = (double)((gmb_obj_shared_val_t*)args[0].ref)->dict->count;
                 else bout->result = 0;
             }
