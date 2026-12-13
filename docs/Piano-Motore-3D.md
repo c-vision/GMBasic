@@ -1856,18 +1856,18 @@ primo passo, misurata su un tile.
 
 #### P10.7 — File previsti
 
-| File | Righe (stima) | Contenuto | Base della stima |
+| File | Righe | Contenuto | Base della misura o della stima |
 |---|---|---|---|
 | `shared/libs/geo/include/gmbgeo_terrain.h` | **91 misurate** | handle del campo n×n, extent in gradi, `geo_terrain_new/free/nodes/get_node/set_node/load/sample/node_enu/point_enu` — **fatto in P10.1** | `wc -l`, 2026-12-07 |
 | `shared/libs/geo/src/gmbgeo_terrain.c` | **160 misurate** | bilineare in lon/lat con snap al nodo (≤1e-12), nessuna quota fuori extent, ENU per nodo e per punto con l'ellissoide — **fatto in P10.1** | `wc -l`, 2026-12-07 |
-| `shared/libs/graphics/src/gm_gfx_terrain.c` + h | ~150 (≈6 funzioni) | **solo spazio mesh**: `dz` di morph, applicazione del fattore ai vertici, skirts sul bordo, ricostruzione sul `gm_mesh`. Nessun datum, nessun `gmbgeo.h` | 20–30 righe/funzione come §7.1, meno le due funzioni geografiche ora in `gmbgeo` |
-| `native/gmb_runtime_c/include/gmb_3d_terrain.h` | ~120 | stato, sorgenti, selezione | ~15 funzioni × 8 |
-| `native/gmb_runtime_c/src/gmb_3d_terrain.c` | **918 misurate** (2026-12-07, P10.2+P10.3) | origine ENU, tile, selezione/SSE, residenza; restano profilo, morph e upload | pattern `gmb_3d_io.c` (~700) |
-| `native/gmb_runtime_c/src/gmb_3d_terrain_src.c` | ~700 | `terrain_source`, MBTiles/TMS/XYZ, cache, negativa, LRU | un lettore per formato + cache |
-| `native/gmb_runtime_c/src/gmb_3d_terrain_cache.c` | ~400 | atomicità, CRC, sidecar, budget | separato per il gate 1200 righe |
-| `GMBasic/native/gmb_compiler_c/frontend/src/parser/gmb_parser_stmt_domain.c` (estensione) | +~250 | i verbi di `SCENE TERRAIN` accanto ai verbi `SCENE` già lì (607 righe oggi) | un verbo ≈ 15–20 righe; se il file supera le 1000, si estrae `gmb_parser_stmt_domain_terrain.c` |
-| `native/gmb_c99native/src/gmb_c99_emit_3d_terrain.c` | ~180 | emissione (≈9 righe × 20 chiamate) | `gmb_c99_emit_3d.c` |
-| `GMBasicSharp/common/StdLib/StdLib.Scene.Terrain.cs` (nuovo, accanto a `StdLib.Scene.cs`, 48 righe) | ~180 | `RegisterCommand`/`RegisterFunction` + P/Invoke | 8,0 righe/comando misurate |
+| `shared/libs/graphics/src/gm_gfx_terrain.c` + h | **non creato** | **solo spazio mesh**: `dz` di morph, applicazione del fattore ai vertici, skirts sul bordo, ricostruzione sul `gm_mesh` | lo spazio mesh è finito in `native/gmb_runtime_c/src/gmb_3d_terrain_mesh.c` (**65 misurate** + 34 di header) |
+| `native/gmb_runtime_c/include/gmb_3d_terrain.h` | **non creato** | stato, sorgenti, selezione | l'API sta in `include/gmb_3d.h` (**989 misurate**, 31 righe con `terrain`) |
+| `native/gmb_runtime_c/src/gmb_3d_terrain.c` | **1.807 misurate** (2026-12-13) | origine ENU, tile, selezione/SSE, residenza, morph, skirt, upload — **fatto in P10.1–P10.8** | `wc -l` |
+| `native/gmb_runtime_c/src/gmb_3d_terrain_src.c` | **798 misurate** (2026-12-13) | `terrain_source`, MBTiles/TMS/XYZ, cache, negativa, LRU — **fatto in P10.4–P10.7** | `wc -l` |
+| `native/gmb_runtime_c/src/gmb_3d_terrain_cache.c` | **non creato** | atomicità, CRC, sidecar, budget | la cache sta dentro `gmb_3d_terrain_src.c` (**798 misurate**) |
+| `GMBasic/native/gmb_compiler_c/frontend/src/parser/gmb_parser_stmt_domain.c` (estensione) | **690 misurate** (2026-12-13) | i verbi di `SCENE TERRAIN` accanto ai verbi `SCENE` già lì (30 righe con `terrain`) | `wc -l` |
+| `native/gmb_c99native/src/gmb_c99_emit_3d_terrain.c` | **non creato** | emissione dei verbi `SCENE TERRAIN` | l'emissione sta in `gmb_c99_emit_3d.c` (**945 misurate**, 55 righe con `terrain`) |
+| `GMBasicSharp/common/StdLib/StdLib.Scene.Terrain.cs` | **non creato** | `RegisterCommand`/`RegisterFunction` + P/Invoke | `StdLib.Scene.cs` (**48 misurate**) + `CommonLib/Numerics/Scene3DNative.cs` (**706 misurate**, 77 righe con `terrain`) |
 | `shared/minitests/3d/scene_terrain*.bas` | ~4 file | bilineare, confini, selezione, morph, cache, lettori | 1 file per meccanismo |
 | `shared/samples/3d/TerrainWalk.bas` | **104 misurate** (2026-12-13) | sample completo (corpo su un DEM sintetico, quota da `TERRAINZENU`, 5 frame salvati) — **fatto in P10.8** | `wc -l` |
 | `shared/minitests/geo/geo_terrain.bas` | **102 misurate** | nodi esatti, centro cella = media dei 4 angoli, bordo, fuori extent, ENU contro `GEODETICTOECEF`+`ECEFTOENU` — **fatto in P10.1** | `wc -l`, 2026-12-07 |
@@ -1973,7 +1973,7 @@ Sta in fondo di proposito: non compare nella sequenza P0–P9 e non è un requis
 
 | File | Righe | Contenuto |
 |---|---|---|
-| `include/gmb_3d.h` | ~300 (~15 funzioni × 20) | API `gmb_3d_*` |
+| `include/gmb_3d.h` | **989 misurate** (31 righe con `terrain`) | API `gmb_3d_*`, compresa quella del terreno |
 | `src/gmb_3d_api.c` | ~800 | facade, handle, opzioni, errori |
 | `src/gmb_3d_frame.c` | ~500 | VIEW/clip, target, present 3D |
 | `src/gmb_3d_scene.c` | **143 misurate** (2026-11-26) | matrici del renderer e culling per oggetto — **fatto in P5**; oggetti/thing/lampade/zone restano in `gmb_3d_cmd.c` |
@@ -1985,12 +1985,40 @@ Sta in fondo di proposito: non compare nella sequenza P0–P9 e non è un requis
 | `src/gmb_3d_io.c` | ~700 | JSON (cJSON) world/scene, OBJ/GLB |
 | `src/gmb_3d_audio.c` | ~300 | audio posizionale |
 | `src/gmb_gfx_present_sdl3d.c` | ~500 | `SDL_RenderGeometry` (opz.) |
-| `frontend/src/parser/gmb_parser_stmt_scene.c` | ~700 | parser `SCENE` |
+| `frontend/src/parser/gmb_parser_stmt_domain.c` | **690 misurate** (30 con `terrain`) | parser dei verbi di dominio, `SCENE` e `SCENE TERRAIN` compresi |
 | `frontend/src/parser/gmb_parser_stmt_world.c` | ~700 | parser `WORLD` |
-| `native/gmb_c99native/src/gmb_c99_emit_3d.c` | ~800 (≈9 righe × 90 comandi) | emissione |
-| `GMBasicSharp/common/StdLib/StdLib.Scene3D.cs` | ~700 (**verificato**: `StdLib.Graphics.cs` = 289 righe / 36 `RegisterCommand` = **8,0 righe per comando**; ~90 comandi × 8 ≈ 720) | registrazione + P/Invoke |
+| `native/gmb_c99native/src/gmb_c99_emit_3d.c` | **945 misurate** (55 con `terrain`) | emissione dei comandi 3D, `SCENE TERRAIN` compresi |
+| `GMBasicSharp/common/StdLib/StdLib.Scene.cs` | **48 misurate** (1 `RegisterCommand`) | registrazione del namespace `SCENE`; il P/Invoke del terreno sta in `CommonLib/Numerics/Scene3DNative.cs` (**706 misurate**, 77 righe con `terrain`) — **non** esiste un `StdLib.Scene3D.cs` né un `StdLib.Scene.Terrain.cs` |
 
-> **Base delle stime runtime** (misurata): parser per dominio **385-754 righe** (`gmb_parser_stmt_net.c` 754 per NET, `controls` 490, `assign` 385) → ~700 per `SCENE`/`WORLD` è coerente; `gmb_c99_emit.c` è **37.914 righe** (core dispatcher, eccezione documentata) quindi l'emissione va in un file nuovo; registrazione C# **8,0 righe/comando** misurate.
+**Terreno (P10) — consegnato, righe misurate con `wc -l` il 2026-12-13.** Le stime di §P10.7
+sono sostituite qui e nella tabella sopra; la seconda cifra è quante righe del file nominano
+`terrain` (`grep -ci terrain`), perché il terreno vive dentro file già esistenti. I file che
+contengono anche altro (`gmb_3d.h`, `gmb_c99_emit_3d.c`, `gmb_parser_stmt_domain.c`) sono già
+nella tabella sopra, con la loro parte di terreno:
+
+| File | Righe | Contenuto |
+|---|---|---|
+| `src/gmb_3d_terrain.c` | **1.807 misurate** (558 righe con `terrain`) | origine ENU, tile, selezione/SSE, residenza, morph, skirt, upload — **fatto in P10.1–P10.8** |
+| `src/gmb_3d_terrain_src.c` + `.h` | **798 + 66 misurate** (38 con `terrain`) | sorgenti MBTiles/TMS/XYZ, decodifica, cache su disco e negativa — **fatto in P10.4–P10.7** |
+| `src/gmb_3d_terrain_mesh.c` + `.h` | **65 + 34 misurate** (6 con `terrain`) | spazio mesh del tile: vertici, normali, UV, anello di skirt |
+| `GMBasicSharp/common/Parser/Parser.Stmt.Scene.cs` · `Compiler/Compiler.Scene.cs` · `IlBackendCodegen/Partial/IlProgramCompiler.Scene.cs` | **424 + 144 + 722 misurate** (51 + 17 + 51 con `terrain`) | parser, compilatore e codegen IL dei verbi del terreno |
+| `GMBasicSharp/common/IlBackendRuntime/PCode/PCodeProcessor.Syscalls.cs` (parte terreno) | **8.156 misurate** (39 con `terrain`) | syscall PCode del terreno (core dispatcher, eccezione documentata del gate 1200 righe) |
+| `tools/gmb_3d_oracle_terrain.c` + `.h` | **222 + 29 misurate** (51 con `terrain`) | le tre scene golden del terreno (`terrain_tile`, `terrain_skirt0`, `terrain_morph`) |
+
+> Cinque file previsti in §P10.7 **non esistono** e non servono: `gm_gfx_terrain.c`,
+> `include/gmb_3d_terrain.h`, `gmb_3d_terrain_cache.c`, `gmb_c99_emit_3d_terrain.c` e
+> `StdLib.Scene.Terrain.cs`. Il terreno è entrato nei file già esistenti (header unico
+> `gmb_3d.h`, emitter `gmb_c99_emit_3d.c`, `gmb_3d_terrain_mesh.c` per lo spazio mesh, i file
+> `*.Scene.cs` + `Scene3DNative.cs`).
+>
+> **Rischio aperto, misurato**: `src/gmb_3d_terrain.c` è a **1.807 righe**, sopra la soglia di 1200
+> di §0quater, e il gate `tools/sh/check_file_size.sh` **non lo vede**: il suo elenco di scansione
+> copre `common/IlBackendCodegen`, `common/IlBackendRuntime`, `native/gmb_vm_c` e
+> `native/gmb_compiler_c/src`, non `native/gmb_runtime_c`. Lo split naturale è
+> `gmb_3d_terrain_select.c` (selezione/SSE/residenza) contro `gmb_3d_terrain.c` (stato, origine,
+> morph, skirt, upload): da fare in un blocco dedicato, non dentro P10.9.
+
+> **Base delle stime runtime** (misurata): parser per dominio **385-754 righe** (`gmb_parser_stmt_net.c` 754 per NET, `controls` 490, `assign` 385) → ~700 per `SCENE`/`WORLD` è coerente; `gmb_c99_emit.c` è **37.914 righe** (core dispatcher, eccezione documentata) quindi l'emissione va in un file a parte: per il 3D è `gmb_c99_emit_3d.c` (**945 misurate**); registrazione C# **8,0 righe/comando** misurate.
 
 ### 7.3 Monorepo — modifiche puntuali
 
