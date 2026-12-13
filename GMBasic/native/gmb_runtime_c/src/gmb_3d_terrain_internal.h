@@ -24,7 +24,6 @@
  * lo CAMPIONA, non lo copia. */
 #define TERRAIN_GRID 33
 #define TERRAIN_GRID_CELLS (TERRAIN_GRID - 1)
-#define TERRAIN_TILE_TRIS (2 * TERRAIN_GRID_CELLS * TERRAIN_GRID_CELLS)
 
 /* Tetti del passo: il tetto dei 200k triangoli di P5 regge 64 tile da 2048, e la
  * RESIDENT può chiederne fino a 256 (524.288 triangoli, ancora sotto i 2,09 M
@@ -76,7 +75,7 @@ typedef struct terrain_tile {
 } terrain_tile_t;
 
 /* Lo stato del terreno: uno solo, per processo. Definito in `gmb_3d_terrain.c`
- * (con i suoi default), usato anche dalla selezione. */
+ * (con i suoi default), letto e scritto da tutti e tre i file. */
 typedef struct terrain_state {
     geo_terrain_field* field;      /* NULL = nessun campo dichiarato */
     int      have_origin;
@@ -107,7 +106,6 @@ typedef struct terrain_state {
     double   morph_forced;         /* < 0 = automatico dall'SSE, 0..1 = forzato */
     double   skirt;                /* metri sotto il bordo (default 2, 0 = spenta) */
     int      built_verts;          /* vertici per tile dell'ultima coda costruita */
-    int      built_tris;           /* triangoli per tile dell'ultima coda */
     /* P10.5/P10.6: lo snapshot NON è più ricopiabile (sorgente/codifica/cache/
      * offline cambiati). Ricostruire copiando dallo snapshot rimetterebbe la
      * quota VECCHIA anche quando il tile è lo stesso. */
@@ -147,7 +145,7 @@ typedef struct terrain_snapshot {
 
 extern terrain_snapshot_t g_snap;
 
-/* ── helper condivisi (definiti in gmb_3d_terrain.c) ─────────────────────── */
+/* ── chiavi, profilo ed extent (definiti in gmb_3d_terrain.c) ────────────── */
 
 /* -1/0/1 sull'ordine (lod, x, y). */
 int terrain_key_cmp(const terrain_key_t* a, const terrain_key_t* b);
@@ -167,6 +165,8 @@ int terrain_tile_extent(int lod, int x, int y,
                         double* lon_w, double* lon_e,
                         double* lat_n, double* lat_s);
 
+/* ── geometria e morph (definiti in gmb_3d_terrain_build.c) ─────────────── */
+
 /* (lon, lat, quota) → ENU assoluto nel frame dell'ancora. 0 = errore. */
 int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo_vec3* out);
 
@@ -176,16 +176,10 @@ int terrain_morph_steps_from(double t);
 /* Passo di un tile PINNATO (forma propria, o il fattore forzato dai test). */
 int terrain_pinned_morph(void);
 
-/* ── helper della costruzione (definiti in gmb_3d_terrain_build.c) ───────── */
-
-/* Quote PROPRIE dei nodi del tile (33×33): dal campo o dalla sorgente.
- * 0 = ok, −1 = extent non valido. */
-int terrain_tile_own(int lod, int x, int y, double* own);
-
 /* Quote MORFATE dei nodi dal passo 0..8 (`SCENE.TERRAINMORPHZ` le usa). */
 void terrain_morph_grid(const double* own, int q, double* zm);
 
-/* Ricostruisce la coda dei tile sull'insieme dato (definita in gmb_3d_terrain_build.c). */
+/* Ricostruisce la coda dei tile sull'insieme dato. */
 int64_t terrain_rebuild(const terrain_key_t* keys, int n);
 
 /* Riscrive in place i vertici di un tile al passo di morph dato. */
@@ -195,8 +189,5 @@ int64_t terrain_update_verts(int slot, int morph);
 
 /* I tile PINNATI più la selezione automatica, in ordine e senza duplicati. */
 int terrain_union(terrain_key_t* out, int cap);
-
-/* 1 = l'insieme dato è già quello disegnato nella scena. */
-int terrain_same_resident(const terrain_key_t* keys, int n);
 
 #endif /* GMB_3D_TERRAIN_INTERNAL_H */

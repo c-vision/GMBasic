@@ -1,6 +1,6 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
-> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione e **P10** (terrain georeferenziato), che è un piano autonomo con le proprie accettazioni. Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 è chiuso (2026-11-27, nove blocchi)**: culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli), **raggi** (`SHOOT`/`USE`/`SEES`), **statistiche** (`SCENE.STATS`), keyframe TRS, LOD, instancing, skinning a 64 ossa e **piste di chiavi degli ossi** (`SCENE ANIM`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `shared/samples/3d/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è chiuso (blocchi 1–9, l'ultimo `INPUT` a campi)**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 è chiuso**: gli otto blocchi hanno il motore C e il blocco 8 (superficie BASIC dei layer) è consegnato il 2026-11-29; il **blocco 2 è chiuso** il 2026-11-30 (`COLLIDEPIXELS`), il **blocco 3 è chiuso** il 2026-11-30 (`SPRITE SIZE/PATH/MOVETO` + le sei letture, con MiniTest/sample/guida a quattro gambe), il **blocco 4 è chiuso** lo stesso giorno (`TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture, con MiniTest/sample/guida a quattro gambe) e il **blocco 5 è chiuso** il 2026-12-01 (`PRINT USING`, `DESIGN` e `PEEK`/`POKE` a parità quattro gambe, con MiniTest, sample e guida); il **blocco 6 (`S`/`A`/`X`) è chiuso** il 2026-11-29 con `X<var$>` su tutte e quattro le gambe.
+> **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione e **P10** (terrain georeferenziato), che è un piano autonomo con le proprie accettazioni, **chiuso il 2026-12-13** (P10.1–P10.9 consegnati, verifica in §P10.9). Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 è chiuso (2026-11-27, nove blocchi)**: culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli), **raggi** (`SHOOT`/`USE`/`SEES`), **statistiche** (`SCENE.STATS`), keyframe TRS, LOD, instancing, skinning a 64 ossa e **piste di chiavi degli ossi** (`SCENE ANIM`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `shared/samples/3d/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è chiuso (blocchi 1–9, l'ultimo `INPUT` a campi)**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 è chiuso**: gli otto blocchi hanno il motore C e il blocco 8 (superficie BASIC dei layer) è consegnato il 2026-11-29; il **blocco 2 è chiuso** il 2026-11-30 (`COLLIDEPIXELS`), il **blocco 3 è chiuso** il 2026-11-30 (`SPRITE SIZE/PATH/MOVETO` + le sei letture, con MiniTest/sample/guida a quattro gambe), il **blocco 4 è chiuso** lo stesso giorno (`TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture, con MiniTest/sample/guida a quattro gambe) e il **blocco 5 è chiuso** il 2026-12-01 (`PRINT USING`, `DESIGN` e `PEEK`/`POKE` a parità quattro gambe, con MiniTest, sample e guida); il **blocco 6 (`S`/`A`/`X`) è chiuso** il 2026-11-29 con `X<var$>` su tutte e quattro le gambe.
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -1376,13 +1376,19 @@ Una nota di scopo: la voce «polimorfismo» è soddisfatta **per i domini 3D** d
 `SCENE`/`WORLD`; un documento trasversale a tutto il linguaggio non esiste nel repo e non fa parte
 del piano 3D.
 
-### P10 — `SCENE TERRAIN` georeferenziato (14–18 gg) — **PIANO** (2026-12-07)
+### P10 — `SCENE TERRAIN` georeferenziato (14–18 gg) — **CHIUSO** (2026-12-13)
 
-> **Stato: piano, non consegnato.** Non è una voce di accettazione di P0–P9 (§4.3): si esegue
-> dopo, con i propri passi e le proprie accettazioni. Dipende da ciò che è già consegnato —
-> mesh/raster/oggetti/statistiche (P3–P5) e il **passo 0 geospaziale** in `shared/libs/geo`
-> (ellissoide WGS84 con ECEF/ENU e quadtree `TileKey`/`Profile`, 2026-12-07) — e non
-> introduce dipendenze nuove.
+> **Stato: CHIUSO il 2026-12-13.** Non è una voce di accettazione di P0–P9 (§4.3): si è
+> eseguito dopo, con i propri passi e le proprie accettazioni (P10.1–P10.9, tutti consegnati).
+> Dipende da ciò che era già consegnato — mesh/raster/oggetti/statistiche (P3–P5) e il **passo 0
+> geospaziale** in `shared/libs/geo` (ellissoide WGS84 con ECEF/ENU e quadtree
+> `TileKey`/`Profile`, 2026-12-07) — e non ha introdotto dipendenze nuove. Il contratto
+> verificabile sono i 19 ID `G-*` di §3.4 della specifica; la verifica del blocco finale è in
+> §P10.9. Lo split del dispatcher è **finito** (`gmb_3d_terrain.c` **764 righe**, sotto le 1200
+> di §0quater): selezione in `gmb_3d_terrain_select.c`, costruzione in `gmb_3d_terrain_build.c`.
+> Il gate delle dimensioni copre da 2026-12-13 `native/gmb_runtime_c/src` e
+> `native/gmb_c99native/src` con un baseline con blocco (34 file registrati); resta aperto il
+> solo `P10.7` (HTTP) fuori dal gate, per scelta.
 
 **Obiettivo.** Un terreno **georeferenziato**: dalla coppia (lon, lat) alla quota sul modello,
 con piramide di tile, LOD con morphing, e tile presi da MBTiles/TMS/XYZ con cache su disco.
@@ -1574,8 +1580,9 @@ secondo rasterizzatore.
 > prima `UPDATE` dava 220 invece di 200 solo su IL. Ora `gmb_3d_terrain_scene_cleared`
 > riporta `morph_on=1`, `morph_forced=−1`, `skirt=2` (il RESET riporta la scena allo stato
 > iniziale, opzioni comprese).
-> Motore: `gmb_3d_terrain.c` (stato, griglia di morph, skirts, in place, snapshot,
-> ricopiatura, comandi), `gmb_3d_terrain_mesh.c/.h` (`gmb_terrain_morph_dz`,
+> Motore: `gmb_3d_terrain.c` (stato e comandi) e, dopo lo split del 2026-12-13,
+> `gmb_3d_terrain_build.c` (griglia di morph, skirts, riscrittura in place, snapshot,
+> ricopiatura, ricostruzione della coda), `gmb_3d_terrain_mesh.c/.h` (`gmb_terrain_morph_dz`,
 > `gmb_terrain_morph_z`, `gmb_terrain_morph_frac`, `gmb_terrain_skirt_ring`), TokenKind/
 > `SysCall` in coda (`SCENE_TERRAIN_MORPH|MORPHFACTOR|SKIRT = 588..590`), `scene.inc`.
 > Guida utente: `Guide/utente/SCENE-TERRAIN-MORPH-Guida-Utente.md` (sintassi, fattore e
@@ -1619,7 +1626,8 @@ secondo rasterizzatore.
 > (sezione P10.5/P10.6): `src1= src2= src3= src4= 135`, `cache= 1 / 3`, `off= 0`,
 > `badsrc= 2`, parità 4 gambe.
 > Motore: `gmb_3d_terrain_src.c/.h` (lettori, decodifica, cache CRC/atomica/negativa/LRU,
-> contatori), `gmb_3d_terrain.c` (quote per tile, `snap_stale`, quattro comandi), SQLite di
+> contatori), `gmb_3d_terrain_build.c` (quote per tile della sorgente),
+> `gmb_3d_terrain.c` (`snap_stale`, quattro comandi), SQLite di
 > sistema linkato in `gmb_3d`; TokenKind/`SysCall` in coda
 > (`SCENE_TERRAIN_SOURCE|ENCODING|CACHE|OFFLINE = 591..594`) su tutte e quattro le gambe.
 > Guida utente: `Guide/utente/SCENE-TERRAIN-SOURCE-Guida-Utente.md`.
@@ -1862,7 +1870,7 @@ primo passo, misurata su un tile.
 | `shared/libs/geo/src/gmbgeo_terrain.c` | **160 misurate** | bilineare in lon/lat con snap al nodo (≤1e-12), nessuna quota fuori extent, ENU per nodo e per punto con l'ellissoide — **fatto in P10.1** | `wc -l`, 2026-12-07 |
 | `shared/libs/graphics/src/gm_gfx_terrain.c` + h | **non creato** | **solo spazio mesh**: `dz` di morph, applicazione del fattore ai vertici, skirts sul bordo, ricostruzione sul `gm_mesh` | lo spazio mesh è finito in `native/gmb_runtime_c/src/gmb_3d_terrain_mesh.c` (**65 misurate** + 34 di header) |
 | `native/gmb_runtime_c/include/gmb_3d_terrain.h` | **non creato** | stato, sorgenti, selezione | l'API sta in `include/gmb_3d.h` (**989 misurate**, 31 righe con `terrain`) |
-| `native/gmb_runtime_c/src/gmb_3d_terrain.c` | **1.807 misurate** (2026-12-13) | origine ENU, tile, selezione/SSE, residenza, morph, skirt, upload — **fatto in P10.1–P10.8** | `wc -l` |
+| `native/gmb_runtime_c/src/gmb_3d_terrain.c` | **764 misurate** (2026-12-13) | origine ENU, campo, comandi e letture del terreno — **fatto in P10.1–P10.8**; la selezione è in `gmb_3d_terrain_select.c` (**402 misurate**) e la costruzione in `gmb_3d_terrain_build.c` (**584 misurate**) | `wc -l` |
 | `native/gmb_runtime_c/src/gmb_3d_terrain_src.c` | **798 misurate** (2026-12-13) | `terrain_source`, MBTiles/TMS/XYZ, cache, negativa, LRU — **fatto in P10.4–P10.7** | `wc -l` |
 | `native/gmb_runtime_c/src/gmb_3d_terrain_cache.c` | **non creato** | atomicità, CRC, sidecar, budget | la cache sta dentro `gmb_3d_terrain_src.c` (**798 misurate**) |
 | `GMBasic/native/gmb_compiler_c/frontend/src/parser/gmb_parser_stmt_domain.c` (estensione) | **690 misurate** (2026-12-13) | i verbi di `SCENE TERRAIN` accanto ai verbi `SCENE` già lì (30 righe con `terrain`) | `wc -l` |
@@ -1889,7 +1897,22 @@ primo passo, misurata su un tile.
 | P10.7 | XYZ su HTTP (opzionale) | **non** nel gate: niente rete nei test; provato a mano con un server locale, lettura che parca il task |
 | P10.8 | **consegnato 2026-12-13**: superficie completa, guida, sample, golden, bench | capitolo 4 «Terreno georeferenziato» di `Guide/utente/SCENE-Guida-Utente.md` (verbi, letture, default, errori, guide collegate); `shared/samples/3d/TerrainWalk.bas` (**101 righe**, `parity4` PASS: `il == pcode == vmc == c99n`); 3 golden per RID — `terrain_tile`, `terrain_skirt0`, `terrain_morph` — nel gate `check_3d_oracle.sh`, **23/23 `diff=0`** su `osx-arm64`, `linux-x64` e `linux-arm64` (la coppia skirt — camera bassa fuori dal bordo sud, 70 m e 800 m a sud — differisce di **3552 px**, il morph di **12.865 px**: le due scene provano che fascia e morph arrivano davvero ai pixel); `tools/sh/bench_3d.sh --terrain N` (misura a 640×360 con 4 tile pinnati: **9.216** triangoli dei pinnati e **32.256** della selezione automatica, che la tabella tiene in due colonne; **0,14 ms per tile** di costruzione) |
 
-#### P10.9 — Verifica, rischi, provenienza
+#### P10.9 — Verifica, rischi, provenienza — **CHIUSO** (2026-12-13)
+
+> **Stato: CHIUSO il 2026-12-13.** I quattro comandi del blocco, eseguiti uno per uno su
+> `osx-arm64`, escono **0**:
+> 1. `GMB_MINI_ONLY="3d/scene_terrain.bas" bash tools/sh/test_minitests_c99native --cc cc` →
+>    `PASS=1 FAIL=0 SKIP=0`;
+> 2. `zsh tools/sh/test_minitests_parity.sh "3d/scene_terrain.bas"` → gamba nativa `zcc` con la
+>    stessa riga di oracolo, gambe gestite IL/PCode/VM-C **1 test superato, 0 falliti**;
+> 3. `bash tools/sh/check_3d_oracle.sh` → **23/23 golden `diff=0`**, «tutte le verifiche PASS»;
+> 4. `bash tools/sh/bench_3d.sh --terrain 4` → banco misurato (i numeri nella tabella sotto).
+>
+> Dopo gli split del dispatcher (`src/gmb_3d_terrain_select.c` e poi
+> `src/gmb_3d_terrain_build.c`) si è aggiunto un quinto comando, lo stesso MiniTest con
+> `--cc tools/sh/zcc`: stessa riga di oracolo, `PASS=1`, quindi la gamba C regge `cc` e `zcc`.
+> Ogni split è stato riverificato con i comandi 1, 3 e 5: il file principale è passato da 1.807
+> a 1.346 e poi a **764 righe** (selezione 402, costruzione 584).
 
 Il contratto verificabile del terreno è **§3.4 (`G-*`)** di
 [`3D-Specifica-Comportamenti.md`](3D-Specifica-Comportamenti.md): ogni ID ha il suo oracolo
@@ -1902,7 +1925,7 @@ bash tools/sh/check_3d_oracle.sh                 # golden terrain, diff=0 (nient
 bash tools/sh/bench_3d.sh --terrain 4            # tile/s, triangoli, ms di build
 ```
 
-**Consegnato 2026-12-13** (i quattro comandi, eseguiti uno per uno su `osx-arm64`):
+**Dettaglio misurato** dei quattro comandi:
 
 | Comando | Esito misurato |
 |---|---|
@@ -1998,7 +2021,10 @@ nella tabella sopra, con la loro parte di terreno:
 
 | File | Righe | Contenuto |
 |---|---|---|
-| `src/gmb_3d_terrain.c` | **1.807 misurate** (558 righe con `terrain`) | origine ENU, tile, selezione/SSE, residenza, morph, skirt, upload — **fatto in P10.1–P10.8** |
+| `src/gmb_3d_terrain.c` | **764 misurate** (2026-12-13, dopo i due split) | origine ENU, campo, comandi (`GRID/NODE/ORIGIN/SOURCE/…`) e letture (`TERRAINZ/VALID/LOD/TILES/…`) — **fatto in P10.1–P10.8** |
+| `src/gmb_3d_terrain_select.c` | **402 misurate** (2026-12-13) | selezione SSE, residenza, isteresi e culling: estratta da `gmb_3d_terrain.c` senza cambiare comportamento |
+| `src/gmb_3d_terrain_build.c` | **584 misurate** (2026-12-13) | costruzione del tile (griglia, normali, skirts, `terrain_build_tile`/`terrain_copy_tile`), riscrittura in place del morph, snapshot della coda e `terrain_rebuild`: estratti dal file principale senza cambiare comportamento |
+| `src/gmb_3d_terrain_internal.h` | **193 misurate** (2026-12-13) | stato (`g_terrain`), snapshot (`terrain_snapshot_t`, `g_snap`), chiavi dei tile e helper condivisi fra i tre file; espone solo i simboli che due file usano davvero |
 | `src/gmb_3d_terrain_src.c` + `.h` | **798 + 66 misurate** (38 con `terrain`) | sorgenti MBTiles/TMS/XYZ, decodifica, cache su disco e negativa — **fatto in P10.4–P10.7** |
 | `src/gmb_3d_terrain_mesh.c` + `.h` | **65 + 34 misurate** (6 con `terrain`) | spazio mesh del tile: vertici, normali, UV, anello di skirt |
 | `GMBasicSharp/common/Parser/Parser.Stmt.Scene.cs` · `Compiler/Compiler.Scene.cs` · `IlBackendCodegen/Partial/IlProgramCompiler.Scene.cs` | **424 + 144 + 722 misurate** (51 + 17 + 51 con `terrain`) | parser, compilatore e codegen IL dei verbi del terreno |
@@ -2011,12 +2037,17 @@ nella tabella sopra, con la loro parte di terreno:
 > `gmb_3d.h`, emitter `gmb_c99_emit_3d.c`, `gmb_3d_terrain_mesh.c` per lo spazio mesh, i file
 > `*.Scene.cs` + `Scene3DNative.cs`).
 >
-> **Rischio aperto, misurato**: `src/gmb_3d_terrain.c` è a **1.807 righe**, sopra la soglia di 1200
-> di §0quater, e il gate `tools/sh/check_file_size.sh` **non lo vede**: il suo elenco di scansione
-> copre `common/IlBackendCodegen`, `common/IlBackendRuntime`, `native/gmb_vm_c` e
-> `native/gmb_compiler_c/src`, non `native/gmb_runtime_c`. Lo split naturale è
-> `gmb_3d_terrain_select.c` (selezione/SSE/residenza) contro `gmb_3d_terrain.c` (stato, origine,
-> morph, skirt, upload): da fare in un blocco dedicato, non dentro P10.9.
+> **Rischio chiuso (righe), aperto (gate)**: `src/gmb_3d_terrain.c` era a 1.807 righe, sopra la
+> soglia di 1200 di §0quater. Due split, entrambi senza cambiare comportamento e con lo stesso
+> MiniTest + gate 3D addosso: 2026-12-13 la SELEZIONE in `gmb_3d_terrain_select.c` (**400**), poi
+> la COSTRUZIONE in `gmb_3d_terrain_build.c` (**594**). Il file principale è ora a **765 righe**.
+> Il gate delle dimensioni ora **vede** quelle cartelle con un **baseline con blocco**
+> (2026-12-13): `tools/sh/check_file_size.sh` scansiona `native/gmb_runtime_c/src` e
+> `native/gmb_c99native/src` e confronta ogni file con `tools/sh/file_size_baseline.txt`.
+> Fallisce solo se un file elencato **cresce** oltre il valore registrato o se un file **nuovo**
+> nasce sopra 1200; un file che scende lascia un avviso «abbassa la voce». La fotografia sono
+> **34 file** misurati il 2026-12-13 (31 in `gmb_runtime_c/src`, 3 in `gmb_c99native/src`);
+> `include/`, `tools/` e `tests/` delle stesse cartelle restano fuori dal perimetro.
 
 > **Base delle stime runtime** (misurata): parser per dominio **385-754 righe** (`gmb_parser_stmt_net.c` 754 per NET, `controls` 490, `assign` 385) → ~700 per `SCENE`/`WORLD` è coerente; `gmb_c99_emit.c` è **37.914 righe** (core dispatcher, eccezione documentata) quindi l'emissione va in un file a parte: per il 3D è `gmb_c99_emit_3d.c` (**945 misurate**); registrazione C# **8,0 righe/comando** misurate.
 
@@ -2110,7 +2141,7 @@ Con P0+P1 (≈1 settimana) si ha la pipeline di verifica; con P2 (≈3–4 setti
 | 7 | Ordine delle fasi | **Applicato come numerazione**: P0 → P1 oracolo → P2 settori → P3 mesh → P4 luce → P5 scena → P6–P9 → `PH` hardware fuori numerazione | piano §6 |
 | 8 | Formati versionati e passo fisso | **Deciso in v1**: un solo schema `gmb-3d` con `kind` obbligatorio e un documento per file (`.gmbscene`), migrazione dichiarata, `F-ROUNDTRIP` come test del formato; `T-FIXED`, `T-CLOCK` come da specifica | specifica §4, §7, §12.1 |
 | 9 | Inventario come oracolo (non prosa) | **Fatto**: specifica con ID e tabella ID→test | `3D-Specifica-Comportamenti.md` |
-| 10 | Rischi non coperti (gate 1200 righe, asset, regressione 2D, bench, Windows, dead-strip) | **Parzialmente chiuso**: asset vincolati (`F-TEXTURES`), dead-strip già adottato, regressione 2D del present evitata dal cap `auto` (30 senza 3D); restano gate righe per i nuovi file, golden 2D, perimetro Windows | specifica §9 |
+| 10 | Rischi non coperti (gate 1200 righe, asset, regressione 2D, bench, Windows, dead-strip) | **Parzialmente chiuso**: asset vincolati (`F-TEXTURES`), dead-strip già adottato, regressione 2D del present evitata dal cap `auto` (30 senza 3D), e dal 2026-12-13 il gate righe vede `native/gmb_runtime_c/src` e `native/gmb_c99native/src` con baseline con blocco; restano golden 2D e perimetro Windows | specifica §9 |
 | 11 | `WORLD CHECK`: comando o tool | **Deciso: tool** (`tools/c/world_check.c`), con le invarianti **fatali dentro il load**: nessun comando, nessun secondo punto d'ingresso | specifica §12.2 |
 | 12 | Sentinella di `SEES` | **Deciso: `1`/`0`/`−1`** (thing inesistente), divergenza dichiarata `C-DIVERGE-SEES` | specifica §12.3 |
 | 13 | `MOVING(s)` = `−1` mentre si muove | **Chiuso in P2 (2026-11-19) con deroga scritta**: `−1` in moto, `0` fermo — è la sentinella che gli script BASIC del riferimento già usano, e la deroga alla regola "`−1` = assente" sta accanto alla riga `T-SECMOVE` della specifica | specifica `T-SECMOVE` |

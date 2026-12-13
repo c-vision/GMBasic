@@ -1,0 +1,51 @@
+# file_size_baseline.txt — fotografia delle righe dei file già sopra la soglia di 1200
+# nelle due cartelle del runtime nativo che il gate storico non scansiona.
+#
+# Regola (tools/sh/check_file_size.sh, gate "baseline"):
+#  - un file QUI ELENCATO non può CRESCERE oltre il numero di righe registrato → FAIL;
+#  - un file NON elencato che nasce sopra 1200 righe → FAIL (nessun file nuovo monolitico);
+#  - un file elencato che scende non fa fallire il gate: il messaggio chiede di abbassare
+#    la voce (o di toglierla se è sotto 1200). Le voci si abbassano, non si alzano in
+#    silenzio: se una crescita è voluta, si aggiorna il numero nel commit che la spiega.
+#
+# Formato: <percorso relativo a GMBasic/> <righe registrate>
+# Fotografia misurata il 2026-12-13 con `wc -l` sul working tree.
+#
+# gmb_c99_emit.c è cresciuto nel working tree di un'altra sessione (+88 righe non
+# committate): il numero qui è il working tree, perché è quello che il gate misura.
+# Se quel lavoro viene ridotto, la voce si abbassa con lui.
+
+native/gmb_runtime_c/src/gmb_3d_cmd.c 1758
+native/gmb_runtime_c/src/gmb_3d_mesh_io.c 1576
+native/gmb_runtime_c/src/gmb_agent_http.c 1247
+native/gmb_runtime_c/src/gmb_ai.c 2775
+native/gmb_runtime_c/src/gmb_ai_decide.c 1444
+native/gmb_runtime_c/src/gmb_brain_tools.c 1403
+native/gmb_runtime_c/src/gmb_c99gpm.c 1962
+native/gmb_runtime_c/src/gmb_collections.c 2292
+native/gmb_runtime_c/src/gmb_console.c 1906
+native/gmb_runtime_c/src/gmb_core.c 1514
+native/gmb_runtime_c/src/gmb_dict.c 2131
+native/gmb_runtime_c/src/gmb_file.c 2156
+native/gmb_runtime_c/src/gmb_form.c 4459
+native/gmb_runtime_c/src/gmb_graph.c 1381
+native/gmb_runtime_c/src/gmb_math.c 4087
+native/gmb_runtime_c/src/gmb_matrix.c 3151
+native/gmb_runtime_c/src/gmb_network.c 6190
+native/gmb_runtime_c/src/gmb_parquet_vtab.c 1433
+native/gmb_runtime_c/src/gmb_rag.c 1351
+native/gmb_runtime_c/src/gmb_rdd.c 1798
+native/gmb_runtime_c/src/gmb_secondbrain.c 2641
+native/gmb_runtime_c/src/gmb_sql.c 1213
+native/gmb_runtime_c/src/gmb_stats.c 1404
+native/gmb_runtime_c/src/gmb_team.c 1206
+native/gmb_runtime_c/src/gmb_timeseries.c 1834
+native/gmb_runtime_c/src/gmb_tui.c 2573
+native/gmb_runtime_c/src/gmb_tui_app.c 1847
+native/gmb_runtime_c/src/gmb_tui_clipper.c 2457
+native/gmb_runtime_c/src/gmb_tui_datatypes.c 1306
+native/gmb_runtime_c/src/gmb_tui_tbrowse.c 1917
+native/gmb_runtime_c/src/gmb_tui_windowstmt.c 1210
+native/gmb_c99native/src/gmb_c99_emit.c 43096
+native/gmb_c99native/src/gmb_c99_emit_builtin.c 9168
+native/gmb_c99native/src/gmb_c99_emit_controls.c 1290

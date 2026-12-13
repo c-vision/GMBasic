@@ -17,10 +17,9 @@
  * è visibile al BASIC. Le funzioni `gmb_scene_terrain_*` restano in
  * `include/gmb_3d.h`, come prima dello split.
  */
-#include "gmb_3d_terrain_internal.h"   /* stato, chiavi, costanti del terreno */
+#include "gmb_3d_terrain_internal.h"   /* stato, chiavi, costanti, profilo */
 #include "gmb_3d_terrain_mesh.h"       /* delta di morph e anello delle skirts */
 #include "gmb_3d_terrain_src.h"
-#include "gmbgeo_tile.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -36,11 +35,6 @@ static int terrain_tile_verts(void)
 {
     return TERRAIN_GRID * TERRAIN_GRID + (terrain_skirt_on() ? terrain_ring_count() : 0);
 }
-static int terrain_tile_tris(void)
-{
-    return TERRAIN_TILE_TRIS + (terrain_skirt_on() ? 2 * terrain_ring_count() : 0);
-}
-
 /* Passo di morph da un fattore 0..1 (8 passi, §P10.4.6). */
 int terrain_morph_steps_from(double t)
 {
@@ -60,13 +54,10 @@ int terrain_pinned_morph(void)
     return TERRAIN_MORPH_STEPS;
 }
 
-/* (lon, lat, quota) → ENU assoluto nel frame dell'ancora. 0 = errore. */
-int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo_vec3* out);
-
 /* Quote MORFATE dei nodi del tile (griglia 33×33, riga j verso nord): la quota
  * propria è il bilineare sul campo (la stessa `GEO.TERRAINZ`), il delta del
- * genitore lo dà il kernel di mesh. 0 = extent non valido. */
-int terrain_tile_own(int lod, int x, int y, double* own)
+ * genitore lo dà il kernel di mesh. 0 = extent non valido. Usata solo qui. */
+static int terrain_tile_own(int lod, int x, int y, double* own)
 {
     double lon_w, lon_e, lat_n, lat_s;
     if (terrain_tile_extent(lod, x, y, &lon_w, &lon_e, &lat_n, &lat_s) != 0) return -1;
@@ -584,7 +575,6 @@ int64_t terrain_rebuild(const terrain_key_t* keys, int n)
     g_terrain.nresident = n;
     g_terrain.ntiles = n;
     g_terrain.built_verts = terrain_tile_verts();
-    g_terrain.built_tris = terrain_tile_tris();
     g_terrain.dirty = 0;
     g_terrain.snap_stale = 0;
     g_snap.n = 0;

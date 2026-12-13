@@ -4,8 +4,9 @@
  * §0quater. La selezione è il blocco che decide QUALI tile la scena chiede alla
  * camera, e si legge da sé: radice, split per SSE, poda, merge con isteresi,
  * tetto dei residenti. Lo stato (`g_terrain`) e gli helper di chiave, extent e
- * profilo restano in `gmb_3d_terrain.c` e arrivano da `gmb_3d_terrain_internal.h`:
- * nessuna copia, nessun secondo stato (§0bis).
+ * profilo restano in `gmb_3d_terrain.c`, la geometria dei tile in
+ * `gmb_3d_terrain_build.c`; tutto arriva da `gmb_3d_terrain_internal.h`: nessuna
+ * copia, nessun secondo stato (§0bis).
  *
  * Il comportamento non cambia con lo split: le funzioni sono le stesse, spostate
  * con il loro commento. Il MiniTest `3d/scene_terrain.bas` e il gate 3D
@@ -53,8 +54,9 @@ int terrain_union(terrain_key_t* out, int cap)
 }
 
 /* 1 = l'insieme dato è già quello disegnato nella scena. Il PASSO di morph non
- * fa parte dell'insieme: cambiare morph non ricostruisce la coda. */
-int terrain_same_resident(const terrain_key_t* keys, int n)
+ * fa parte dell'insieme: cambiare morph non ricostruisce la coda. Usata solo
+ * qui (`gmb_scene_terrain_update`). */
+static int terrain_same_resident(const terrain_key_t* keys, int n)
 {
     if (n != g_terrain.nresident) return 0;
     for (int i = 0; i < n; i++)

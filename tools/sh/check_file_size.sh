@@ -10,7 +10,8 @@
 #   tools/sh/check_file_size.sh --list     # elenca solo i file sopra soglia (no fail)
 #   tools/sh/check_file_size.sh --quiet    # output minimo, exit code per CI
 #
-# Exit code: 0 = ok, 1 = file sopra soglia OPPURE escape illegali nelle stringhe BASIC.
+# Exit code: 0 = ok, 1 = file sopra soglia OPPURE escape illegali nelle stringhe BASIC
+# OPPURE un file cresciuto/nato oltre la soglia nelle due cartelle col baseline (§gate 1bis).
 #
 # Dal 2026-10-28 questo script e' il gate SORGENTE unico: oltre alle dimensioni esegue
 # anche tools/basic/find_illegal_escapes.bas (backslash dentro un letterale BASIC -> `div` fra
@@ -104,6 +105,80 @@ for f in "${FILES[@]}"; do
     fi
 done
 
+# ------------------------------------------------- gate 1bis: baseline con blocco (2026-12-13)
+# Le due cartelle del runtime nativo stanno FUORI da FILES (il gate e' nato per i file di dispatch
+# dei 4 backend) e in quelle cartelle vive la maggior parte del runtime condiviso: senza soglia,
+# un file nuovo puo' nascere a 3.000 righe e nessuno lo vede. Qui non si chiede di splittare 34
+# file in un giorno: si registra la fotografia di OGGI (tools/sh/file_size_baseline.txt) e si
+# fallisce SOLO se (a) un file elencato CRESCE oltre il proprio valore, (b) un file NUOVO nasce
+# sopra soglia. Un file che scende non fa fallire il gate: il messaggio chiede di abbassare la voce.
+BASELINE_DIRS=(
+    "native/gmb_runtime_c/src"
+    "native/gmb_c99native/src"
+)
+BASELINE_FILE="$MONO/tools/sh/file_size_baseline.txt"
+
+# Righe registrate per un percorso (vuoto = percorso non elencato).
+baseline_of()
+{
+    awk -v p="$1" '$1 == p && $2 ~ /^[0-9]+$/ { print $2; exit }' "$BASELINE_FILE" 2>/dev/null
+}
+
+base_grown=()
+base_new=()
+base_low=()
+base_known=0
+base_rc=0
+
+if [ ! -f "$BASELINE_FILE" ]; then
+    echo "BASELINE FAIL: manca $BASELINE_FILE (senza la fotografia il gate non puo' dire verde)"
+    base_rc=1
+else
+    for bdir in "${BASELINE_DIRS[@]}"; do
+        while IFS= read -r bf; do
+            [ -n "$bf" ] || continue
+            bn=$(wc -l < "$ROOT/$bf" 2>/dev/null | tr -d ' ' || echo 0)
+            bbase=$(baseline_of "$bf")
+            if [ -n "$bbase" ]; then
+                base_known=$((base_known + 1))
+                if [ "$bn" -gt "$bbase" ]; then
+                    base_grown+=("$bf: $bn righe (baseline $bbase)")
+                elif [ "$bn" -gt "$LIMIT" ]; then
+                    :   # sopra soglia ma dentro il proprio valore registrato: ammesso
+                else
+                    base_low+=("$bf: $bn righe")
+                fi
+            elif [ "$bn" -gt "$LIMIT" ]; then
+                base_new+=("$bf: $bn righe")
+            fi
+        done < <(cd "$ROOT" && find "$bdir" -maxdepth 1 \( -name '*.c' -o -name '*.h' \) 2>/dev/null | sort)
+    done
+
+    if [ ${#base_grown[@]} -gt 0 ] || [ ${#base_new[@]} -gt 0 ]; then
+        if [ "$LIST_ONLY" -eq 1 ]; then
+            for o in "${base_grown[@]}"; do echo "cresciuto  $o"; done
+            for o in "${base_new[@]}"; do echo "nuovo      $o"; done
+        else
+            echo "FALLITO (baseline): file oltre il valore registrato o nuovi sopra $LIMIT righe:"
+            echo ""
+            for o in "${base_grown[@]}"; do echo "  cresciuto  $o"; done
+            for o in "${base_new[@]}"; do echo "  nuovo      $o"; done
+            echo ""
+            echo "Regola: le voci di $BASELINE_FILE si abbassano, non si alzano in silenzio."
+            echo "Se la crescita e' voluta, il numero si aggiorna nel commit che la spiega."
+        fi
+        base_rc=1
+    elif [ "$QUIET" -eq 0 ]; then
+        echo "OK (baseline): $base_known file registrati, nessuno cresciuto."
+    fi
+
+    if [ "$QUIET" -eq 0 ] && [ "$LIST_ONLY" -eq 0 ] && [ ${#base_low[@]} -gt 0 ]; then
+        for o in "${base_low[@]}"; do
+            echo "(baseline da abbassare) $o — sotto $LIMIT: togli la voce"
+        done
+    fi
+fi
+
 size_rc=0
 if [ ${#over[@]} -eq 0 ]; then
     [ "$QUIET" -eq 0 ] && echo "OK: nessun file oltre $LIMIT righe."
@@ -166,5 +241,5 @@ else
     esc_rc=${PIPESTATUS[0]}
 fi
 
-[ "$size_rc" -eq 0 ] && [ "$esc_rc" -eq 0 ] && exit 0
+[ "$size_rc" -eq 0 ] && [ "$esc_rc" -eq 0 ] && [ "$base_rc" -eq 0 ] && exit 0
 exit 1

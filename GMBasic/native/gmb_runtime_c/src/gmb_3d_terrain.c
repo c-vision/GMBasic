@@ -76,8 +76,7 @@
  * MBTiles/TMS/XYZ e cache su disco (P10.5/P10.6).
  */
 #include "gmb_3d_internal.h"
-#include "gmb_3d_terrain_internal.h"   /* stato e helper condivisi con la selezione */
-#include "gmb_3d_terrain_mesh.h"
+#include "gmb_3d_terrain_internal.h"   /* stato e helper condivisi con select/build */
 #include "gmb_3d_terrain_src.h"
 #include "gmbgeo_terrain.h"
 #include "gmbgeo_tile.h"   /* profilo della piramide: `SCENE TERRAIN PROFILE` */
