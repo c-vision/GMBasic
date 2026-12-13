@@ -404,11 +404,106 @@ int gmb_rdd_set_fields(const char* names_csv)
 
 /* Lettore dBase III/III+ (version 0x03/0x83): header + field descriptors + record.
  * Ogni campo viene estratto (trim) e copiato nel modello celle (parita' load_csv). */
+/* Tipi BINARI del DBF: nella cella RDD il valore deve essere TESTO, non i byte grezzi.
+ * Il parser canonico type→testo vive nel motore DBF (`DbfFieldParser` in gmb_db), ma il
+ * runtime condiviso non può dipendere dal motore: qui si replicano SOLO i tipi binari,
+ * con lo stesso testo canonico del motore (%.15g DOUBLE, intero per INTEGER, 4 decimali
+ * senza zeri finali per CURRENCY, YYYYMMDDHHMMSS per DATETIME).
+ * Bug coperto: `minitests/dbf/rdd_buffer_replace` — OLDVAL(1,3) su un DOUBLE 100.0
+ * restituiva "Y@" (0x59 0x40 = i due byte alti del double little-endian). */
+static unsigned rdbf_u32(const unsigned char* p)
+{
+    return (unsigned)p[0] | ((unsigned)p[1] << 8) | ((unsigned)p[2] << 16) | ((unsigned)p[3] << 24);
+}
+static unsigned long long rdbf_u64(const unsigned char* p)
+{
+    return (unsigned long long)rdbf_u32(p) | ((unsigned long long)rdbf_u32(p + 4) << 32);
+}
+static int rdbf_civil_days(int y, int m, int d)
+{
+    y -= m <= 2;
+    {
+        int era = (y >= 0 ? y : y - 399) / 400;
+        unsigned yoe = (unsigned)(y - era * 400);
+        unsigned doy = (153u * (unsigned)(m + (m > 2 ? -3 : 9)) + 2u) / 5u + (unsigned)d - 1u;
+        unsigned doe = yoe * 365u + yoe / 4u - yoe / 100u + doy;
+        return era * 146097 + (int)doe - 719468;
+    }
+}
+static void rdbf_civil_from_days(int z, int* y, int* m, int* d)
+{
+    z += 719468;
+    {
+        int era = (z >= 0 ? z : z - 146096) / 146097;
+        unsigned doe = (unsigned)(z - era * 146097);
+        unsigned yoe = (doe - doe / 1460u + doe / 36524u - doe / 146096u) / 365u;
+        int yy = (int)yoe + era * 400;
+        unsigned doy = doe - (365u * yoe + yoe / 4u - yoe / 100u);
+        unsigned mp = (5u * doy + 2u) / 153u;
+        unsigned dd = doy - (153u * mp + 2u) / 5u + 1u;
+        unsigned mm = mp + (mp < 10 ? 3u : -9u);
+        yy += (mm <= 2);
+        *y = yy; *m = (int)mm; *d = (int)dd;
+    }
+}
+static void dbf_binary_cell(int type, const unsigned char* src, int len, char* out, int cap)
+{
+    out[0] = 0;
+    switch (type)
+    {
+    case 'B':
+    {
+        double v; unsigned long long u;
+        if (len != 8) return;
+        u = rdbf_u64(src); memcpy(&v, &u, 8);
+        snprintf(out, (size_t)cap, "%.15g", v);
+        return;
+    }
+    case 'I':
+    case '+':
+        if (len != 4) return;
+        snprintf(out, (size_t)cap, "%d", (int)rdbf_u32(src));
+        return;
+    case 'Y':
+    {
+        double v; int n;
+        if (len != 8) return;
+        v = (double)(long long)rdbf_u64(src) / 10000.0;
+        snprintf(out, (size_t)cap, "%.4f", v);
+        n = (int)strlen(out);
+        while (n > 0 && out[n - 1] == '0') n--;
+        if (n > 0 && out[n - 1] == '.') n--;
+        if (n <= 0 || (n == 1 && out[0] == '-')) { out[0] = '0'; n = 1; }
+        out[n] = 0;
+        return;
+    }
+    case 'T':
+    case '@':
+    {
+        unsigned julian, milli;
+        int oa, y, mo, d, hh, mi, ss;
+        if (len != 8) return;
+        julian = rdbf_u32(src); milli = rdbf_u32(src + 4);
+        if (julian == 0) return;
+        oa = (int)julian - 1721425;
+        rdbf_civil_from_days(oa + rdbf_civil_days(1899, 12, 30), &y, &mo, &d);
+        hh = (int)(milli / 3600000u); milli %= 3600000u;
+        mi = (int)(milli / 60000u); milli %= 60000u;
+        ss = (int)(milli / 1000u);
+        snprintf(out, (size_t)cap, "%04d%02d%02d%02d%02d%02d", y, mo, d, hh, mi, ss);
+        return;
+    }
+    default:
+        return;
+    }
+}
+
 static int load_dbf(gmb_rdd_area* a, const char* path)
 {
     FILE* f = fopen(path, "rb");
     unsigned char hdr[32], fd[32];
     int i, rec_count, hsize, rsize, nfields;
+    int ftypes[GMB_RDD_MAX_FIELDS];
     if (!f) { a->recno = 0; sync_flags(a); return 0; }
     if (fread(hdr, 1, 32, f) != 32) { fclose(f); return 0; }
     if (hdr[0] != 0x03 && hdr[0] != 0x83 && hdr[0] != 0x30) { fclose(f); return 0; }
@@ -429,6 +524,7 @@ static int load_dbf(gmb_rdd_area* a, const char* path)
         a->fields[a->nfields][nlen] = '\0';
         a->fld_len[a->nfields] = (int)fd[16];
         if (a->fld_len[a->nfields] <= 0) a->fld_len[a->nfields] = 1;
+        ftypes[a->nfields] = (int)fd[11];   /* tipo DBF: 'C','N','B','I','Y','D','L','T',… */
         a->nfields++;
     }
     {
@@ -451,13 +547,23 @@ static int load_dbf(gmb_rdd_area* a, const char* path)
         {
             int flen = a->fld_len[fi];
             char* c = a->cells + ((size_t)a->lastrec * (size_t)a->nfields + (size_t)fi) * GMB_RDD_CELL;
-            int k = 0, j;
-            for (j = 0; j < flen && off + j < rsize; j++)
+            int ft = ftypes[fi];
+            if (ft == 'B' || ft == 'I' || ft == '+' || ft == 'Y' || ft == 'T' || ft == '@')
             {
-                char ch = (char)raw[off + j];
-                if (ch != ' ' && ch != '\0' && k < GMB_RDD_CELL - 1) c[k++] = ch;
+                /* Tipi BINARI: decodifica a testo (mai i byte grezzi). */
+                if (off + flen <= rsize - 1) dbf_binary_cell(ft, raw + off, flen, c, GMB_RDD_CELL);
+                else c[0] = '\0';
             }
-            c[k] = '\0';
+            else
+            {
+                int k = 0, j;
+                for (j = 0; j < flen && off + j < rsize; j++)
+                {
+                    char ch = (char)raw[off + j];
+                    if (ch != ' ' && ch != '\0' && k < GMB_RDD_CELL - 1) c[k++] = ch;
+                }
+                c[k] = '\0';
+            }
             off += flen;
         }
         if (flag == 0x2A && a->del && a->lastrec >= 0) a->del[a->lastrec] = 1;
