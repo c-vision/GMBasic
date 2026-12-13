@@ -398,6 +398,18 @@ static void err_decl_insert(ctx_t* c, int sv, size_t pos) {
         if (n > 0) sb_insert(&c->out, pos, line, (size_t)(p - line) + (size_t)n);
     }
     c->n_shadow = c->shadow_base;   /* le successive appartengono alla procedura dopo */
+    /* Id dell'ultima istruzione-guardia DI QUESTA procedura: il dispatch di RESUME NEXT usa
+     * questa variabile locale e non il thread-global (una callee più profonda lo
+     * sovrascriverebbe, e la sua cornice non è quella che deve riprendere). */
+    if (c->res_last_used) {
+        /* `volatile`: il valore DEVE sopravvivere al longjmp dell'errore fino all'arm
+         * dell'handler — per una locale non volatile modificata fra setjmp e longjmp il
+         * valore è indeterminato e il compilatore può ripristinare il registro (misurato:
+         * dispatch con id 0 e RIPRESA persa anche col codice giusto). */
+        static const char res_decl[] = "    volatile int __res_last = 0;\n";
+        sb_insert(&c->out, pos, res_decl, sizeof res_decl - 1);
+        c->res_last_used = 0;
+    }
 }
 
 /* ── O8: anchor file/riga del sorgente concatenato ────────────────────────────────────────
@@ -3149,8 +3161,14 @@ int etype(ctx_t* c, gmb_expr_t* e) {
             if (_rl < sizeof(_rcv)) {
                 memcpy(_rcv, e->var, _rl); _rcv[_rl] = 0;
                 var_t* _rv = lookup_var(c, _rcv);
-                if (_rv && _rv->gkind) {
+                /* Anche gli ARRAY dinamici (`DIM x = r.Split(s)` / SPLIT) non sono gkind:
+                 * `.Count`/`.Length` su di loro è la LUNGHEZZA (parità IL/PCode/VM-C), non
+                 * una chiave implicita. Senza `dyn_len` si creava la variabile inesistente
+                 * `parts_2ECount = 0` (r.Split(...).Count dava 0 su C99). */
+                if (_rv && (_rv->gkind || (_rv->is_array && _rv->dyn_len))) {
                     const char* _m = _dot + 1;
+                    if (_rv->is_array && _rv->dyn_len && (!strcasecmp(_m, "Count") || !strcasecmp(_m, "Length")))
+                        return TY_NUM;
                     if (!strcasecmp(_m, "Join") || !strcasecmp(_m, "Serialize")) return TY_STR;
                     /* Metodi NUMERICI dei contenitori: senza, etype ricadeva su TY_VAL e PRINT
                      * emetteva gmb_print_val(<int>) = C invalido (CollectionsMembersExtra:
@@ -4686,6 +4704,12 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
             /* `DIM v AS REGEX` → oggetto boxed gmb_val_t (type-name "REGEXWRAPPER", parità IL). */
             if (s->dim_type && !s->array_size && strcasecmp(s->dim_type, "REGEX") == 0)
             { v->regex_obj = 1; v->boxed_val = 1; v->type = TY_NUM; }
+            /* `DIM v AS REGEXMATCH` → dict MatchObject boxed (gmb_val_t), NON un double:
+             * senza, `DIM m AS REGEXMATCH : m = r.Match(s)` dichiarava gmb_double_t e
+             * l'assegnazione emetteva `m = gmb_val_to_double(<dict>)` → Value/Index/Length
+             * a zero su C99Native (IL/PCode/VM-C corretti). */
+            if (s->dim_type && !s->array_size && strcasecmp(s->dim_type, "REGEXMATCH") == 0)
+            { v->boxed_val = 1; v->type = TY_VAL; }
             /* `DIM v = <reg>.<Metodo>(...)` (Match/Matches/Split/Replace): risultato val boxed
              * (dict MatchObject / lista / stringa), non double. */
             if (!s->array_size && s->dim_init && s->dim_init->kind == GMB_EXPR_CALL && s->dim_init->var) {
@@ -16413,6 +16437,17 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 if (cbl < sizeof(cbase)) {
                     memcpy(cbase, e->var, cbl); cbase[cbl] = 0;
                     var_t* cbv = lookup_var(c, cbase);
+                    /* Anche un array dinamico SENZA list_semantics (`DIM x = r.Split(s)`,
+                     * SPLIT, READLINES): `.Count` è la lunghezza runtime (parità IL/PCode/
+                     * VM-C). Prima solo il ramo list_semantics lo gestiva e il dotted finiva
+                     * in una variabile implicita `<x>_2ECount` = 0 (zero "silenzioso"). */
+                    if (cbv && cbv->is_array && cbv->dyn_len && !cbv->gkind
+                        && !strcasecmp(cdot + 1, "Count")) {
+                        sb_put(&c->out, "(gmb_double_t)(");
+                        emit_arr_len_of(c, cbv);
+                        sb_put(&c->out, ")");
+                        break;
+                    }
                     if (cbv && cbv->is_array && cbv->list_semantics
                         && !strcasecmp(cdot + 1, "Count")) {
                         sb_put(&c->out, "(gmb_double_t)(");
@@ -19228,7 +19263,9 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
                   c99_fail(c, line, is_atk ? "ATOKENS richiede (testo, delimitatori)" : "SPLIT richiede (testo, separatore)");
                   return;
               }
-             ind(c); sb_put(&c->out, "{ int _split_n = 0; ");
+             /* gmb_int_t (non int): gmb_str_split_strings/gmb_str_tokens_strings vogliono
+               * gmb_int_t*, un int* è incompatible-pointer-types (errore con zig). */
+             ind(c); sb_put(&c->out, "{ gmb_int_t _split_n = 0; ");
              sb_ident(&c->out, spv->name);
              sb_put(&c->out, is_atk ? " = gmb_str_tokens_strings((" : " = gmb_str_split_strings((");
              emit_expr(c, value->args[0]);
@@ -19324,7 +19361,9 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
                    memcpy(rbb, value->var, rbl); rbb[rbl] = 0;
                    var_t* rbv = lookup_var(c, rbb);
                    if (rbv && rbv->regex_obj && !strcasecmp(rsd + 1, "Split")) {
-                       ind(c); sb_put(&c->out, "{ int _split_n = 0; ");
+                       /* gmb_int_t (non int): gmb_regex_split_strings vuole gmb_int_t*, un
+                        * int* è incompatible-pointer-types (errore con zig, warning con cc). */
+                       ind(c); sb_put(&c->out, "{ gmb_int_t _split_n = 0; ");
                        sb_ident(&c->out, rspv->name);
                        sb_put(&c->out, " = gmb_regex_split_strings(");
                        emit_ident(c, rbb);
