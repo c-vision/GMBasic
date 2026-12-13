@@ -7908,20 +7908,21 @@ static void vm_sys_goskip_129(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
     int64_t dh = gmb_db_current_dbf();
     if (dh > 0)
     {
+        /* NIL (nessun argomento, type==2) → 1; uno 0 ESPLICITO resta 0 (parity IL/PCode/
+         * C99Native: `DBF SKIP 0` non avanza). Non reintrodurre `if (n==0) n=1`: confonde
+         * lo 0 esplicito col NIL (bug 2026-12-13). */
         int n = (de.type == 1) ? (int)de.num : 1;
-        if (n == 0) n = 1; /* SKIP senza argomento / NIL = 1 (parity IL/PCode) */
         gmb_db_dbf_skip(dh, n);
         skipped = 1;
     }
 #endif
     if (!skipped)
     {
-        /* Stessa regola del ramo DBF: SKIP senza argomento (NIL) o con 0 vale 1 (parity
-         * IL/PCode). Prima il fallback RDD passava `(int)de.num` grezzo: con l'argomento
-         * non numerico diventava SKIP 0 = nessun avanzamento → `DO WHILE NOT EOF()` infinito
-         * su un'area RDD (misurato su RDD_ReplaceRealData.bas). */
+        /* Stessa regola del ramo DBF: NIL (nessun argomento) = 1, ma uno 0 ESPLICITO
+         * resta 0. Il ternario su de.type (==1 numero) scarta i non-numerici → 1: non
+         * serve più il vecchio `if (n==0) n=1`, che rendeva `DBF SKIP 0` un avanzamento
+         * di 1 record (divergenza IL/PCode/C99Native, fix 2026-12-13). */
         int n = (de.type == 1) ? (int)de.num : 1;
-        if (n == 0) n = 1;
         gmb_rdd_skip(n);
     }
     if (de.ref) gmb_obj_release(de.ref);

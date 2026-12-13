@@ -2121,15 +2121,25 @@ public static partial class Linker
                 // dispatcher).
                 if (s.Destination is VariableTarget { SymbolId: < 0 } vtGet)
                 {
-                    var existing = program.Symbols.FindSymbolInScope(vtGet.NameCleaned.Lexeme);
-                    var id = existing is { Count: > 0 }
-                        ? existing[0]
-                        : program.Symbols.RegisterSymbol(vtGet.NameCleaned, SymbolFlags.IsLocal,
+                    // 2026-12-13: `FindSymbolInScope` dipende dal CURSORE del SymbolTable,
+                    // che durante la risoluzione è lo scope della PROCEDURA, non quello del
+                    // BLOCCO in cui si trova il `DBF GET`. Un `DIM r AS TCli` dentro IF/LOOP
+                    // registra `r` nello scope del blocco (figlio): non trovato dal cursore →
+                    // veniva creato un SECONDO `r` AnyType nello scope procedura, il GET
+                    // scriveva lì e le letture `r.Campo` (simbolo del DIM) restavano vuote
+                    // (divergenza IL vs PCode/VM-C/C99Native, probe 2026-12-13). Si risolve
+                    // dal vero scope d'uso del target (o dello statement), con la stessa
+                    // visibilità posizionale usata per i riferimenti-variabile.
+                    var startScope = vtGet.ScopeId >= 0 ? vtGet.ScopeId : s.ScopeId;
+                    var id = FindSymbolIdInScopeChain(vtGet.NameCleaned.Lexeme, startScope,
+                        vtGet.Position, program);
+                    if (id < 0)
+                    {
+                        id = program.Symbols.RegisterSymbol(vtGet.NameCleaned, SymbolFlags.IsLocal,
                             new AnyType(vtGet.NameCleaned), vtGet);
-                    var resolvedTarget = vtGet with { SymbolId = id };
-                    if (existing is null || existing.Count == 0)
-                        program.Symbols.UpdateSymbolDeclaration(id, resolvedTarget);
-                    return new DbfGetRecordStmt(resolvedTarget, s.Token) { ScopeId = s.ScopeId };
+                        program.Symbols.UpdateSymbolDeclaration(id, vtGet with { SymbolId = id });
+                    }
+                    return new DbfGetRecordStmt(vtGet with { SymbolId = id }, s.Token) { ScopeId = s.ScopeId };
                 }
 
                 return new DbfGetRecordStmt(s.Destination != null ? ResolveTarget(s.Destination, program) : null,
