@@ -2,7 +2,10 @@
 ' e tags.mdx (tag BY_RECNO/BY_TYPE), scritti dal vecchio motore gestito. Verifica la
 ' compatibilità dei lettori CDX/MDX: apertura, SET ORDER per NOME TAG, navigazione, SEEK.
 ' Copie in /tmp (l'apertura crea il WAL e non deve sporcare le fixture).
-' EXPECT: cdx_top= 1|cdx_next= 10|mdx_top= 11|mdx_seek= 5 /-1
+' NOTA: la fixture BY_TYPE ha TUTTI i 14 record con Type="CMP" (duplicati). Per la regola
+' "SEEK su chiavi duplicate → PRIMA voce" (commit a5310618) il SEEK restituisce la voce
+' con Recno minore = 1 (prima il binary search ne restituiva una arbitraria, 5).
+' EXPECT: cdx_top= 1|cdx_next= 10|mdx_top= 11|mdx_seek= 1 /-1
 IMPORT DBF
 IMPORT IO
 
