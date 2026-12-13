@@ -48,6 +48,10 @@ public enum IlConversionKind
 ///   SByte saturano e poi troncano (<c>Math.Clamp</c> + <c>conv.u1/i1</c>). Le conversioni
 ///   **esplicite** CLNG/CINT restano half-to-even: chiamano direttamente
 ///   <c>Convert.ToXxx</c> in <c>EmitNumericConversionCall</c>, non questi rami conv;
+/// - **eccezione: l'ASSEGNAZIONE a una variabile intera** (<c>roundToInteger</c>) arrotonda
+///   half-to-even con <c>Convert.ToXxx</c>, canone dell'emitter C99 (<c>gmb_round_bankers</c>)
+///   e di <c>Convert.To*</c> allo store: `DIM i AS INTEGER : k = 3.5 : i = k` → 4. Il flag
+///   non si propaga agli argomenti dei builtin, che restano troncanti;
 /// - le **widening** usano solo opcode <c>Conv.X</c> (nessuna perdita);
 /// - le stringhe passano da <see cref="StringHelpers"/> per la locale invariante;
 /// - ogni caso non coperto lancia esplicito, mai fallback a <c>object</c>.
@@ -68,13 +72,14 @@ public static class IlConversion
     /// di un valore <see cref="object"/> già boxe: usa <see cref="EmitConvertBoxed"/>.
     /// </summary>
     public static void EmitConvert(
-        ILGenerator il, IlTypeContext types, DataType from, Type fromClr, Type toClr)
+        ILGenerator il, IlTypeContext types, DataType from, Type fromClr, Type toClr,
+        bool roundToInteger = false)
     {
         if (fromClr == toClr) return; // Identity
 
         if (IsNumeric(from))
         {
-            EmitNumeric(il, types, fromClr, toClr);
+            EmitNumeric(il, types, fromClr, toClr, roundToInteger);
             return;
         }
         if (from is StringType)
@@ -175,7 +180,7 @@ public static class IlConversion
     /// con una chiamata diretta a <c>Convert.ToXxx</c> (vedi <c>EmitNumericConversionCall</c>),
     /// non con questi rami.
     /// </summary>
-    private static void EmitNumeric(ILGenerator il, IlTypeContext types, Type fromClr, Type toClr)
+    private static void EmitNumeric(ILGenerator il, IlTypeContext types, Type fromClr, Type toClr, bool roundToInteger = false)
     {
         // Identity (es. Int16→Int16 da una coerce ridondante su un literal già convertito):
         // nessuna istruzione. Prima Int16→Int16 cadeva in ToInt16Method(short) che NON ha un
@@ -229,7 +234,11 @@ public static class IlConversion
             else
             {
                 if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
-                il.Emit(OpCodes.Conv_I4);
+                // ASSEGNAZIONE a un intero (roundToInteger): le altre 3 gambe arrotondano
+                // half-to-even come CINT (3.5→4, 2.5→2), coerente con la piega dei letterali
+                // fatta dal Linker. Gli argomenti dei builtin restano col troncamento (false).
+                if (roundToInteger) il.Emit(OpCodes.Call, types.ConvertToInt32Double);
+                else il.Emit(OpCodes.Conv_I4);
             }
             return;
         }
@@ -238,6 +247,13 @@ public static class IlConversion
             if (fromClr == typeof(decimal))
             {
                 il.Emit(OpCodes.Call, types.ConvertToInt64Decimal);
+                return;
+            }
+            if (roundToInteger)
+            {
+                // Vedi il ramo Int32: assegnazione a INTEGER/LONG/QUAD → half-to-even.
+                if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
+                il.Emit(OpCodes.Call, types.ConvertToInt64Double);
                 return;
             }
             // Floating → Int64: TRONCAMENTO verso zero, come C99/VM-C ((int64_t)d) e
@@ -255,7 +271,8 @@ public static class IlConversion
         {
             if (fromClr == typeof(decimal)) il.Emit(OpCodes.Call, types.ConvertToDoubleDecimal);
             else if (fromClr != typeof(double)) il.Emit(OpCodes.Conv_R8);
-            il.Emit(OpCodes.Conv_U8);
+            if (roundToInteger) il.Emit(OpCodes.Call, types.ConvertToUInt64Double);
+            else il.Emit(OpCodes.Conv_U8);
             return;
         }
         if (toClr == typeof(uint))
@@ -289,7 +306,10 @@ public static class IlConversion
             else
             {
                 if (fromClr == typeof(float)) il.Emit(OpCodes.Conv_R8);
-                il.Emit(OpCodes.Conv_I2);
+                // Assegnazione a SHORT: half-to-even come gli altri interi (gli argomenti
+                // dei builtin restano col troncamento, vedi sopra DATESERIAL).
+                if (roundToInteger) il.Emit(OpCodes.Call, types.ConvertToInt16Double);
+                else il.Emit(OpCodes.Conv_I2);
             }
             return;
         }

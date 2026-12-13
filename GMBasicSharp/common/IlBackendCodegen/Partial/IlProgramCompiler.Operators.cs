@@ -1054,7 +1054,9 @@ public sealed partial class IlProgramCompiler
         {
             _il.Emit(OpCodes.Call, _types.IlRuntimeToDoubleMethod);
             var dynToClr = DataTypeMapper.Map(targetType, _types, _classTypes);
-            IlConversion.EmitConvert(_il, _types, new DoubleType(), _types.Double, dynToClr);
+            // Assegnazione (anche da valore dinamico): reale→intero arrotonda half-to-even
+            // (vedi il commento in fondo a EmitCoerceToTarget). Byte/SByte restano clamp+tronca.
+            IlConversion.EmitConvert(_il, _types, new DoubleType(), _types.Double, dynToClr, roundToInteger: true);
             return;
         }
         // Data/ora (DateTime CLR) → target NUMERICO (OADate): senza, lo store salva i bit
@@ -1080,7 +1082,14 @@ public sealed partial class IlProgramCompiler
         if (!IlConversion.IsNumeric(valueType)) return;
         var fromClr = DataTypeMapper.Map(valueType, _types, _classTypes);
         var toClr = DataTypeMapper.Map(targetType, _types, _classTypes);
-        IlConversion.EmitConvert(_il, _types, valueType, fromClr, toClr);
+        /* ASSEGNAZIONE (non argomento di builtin): un valore REALE verso un intero si
+         * ARROTONDA half-to-even, come CINT e come le gambe PCode/VM-C/C99Native
+         * (`DIM i AS INTEGER : k = 3.5 : i = k` → 4 su tre gambe, IL troncava a 3; i
+         * letterali li piega già il Linker a 4). Il flag NON si propaga agli argomenti
+         * dei builtin (SCENE OBJECT rgb 200.9 → 200, AFILL start 1.9 → 1), che restano
+         * col troncamento conv.*. */
+        var roundFloating = valueType is DoubleType or SingleType;
+        IlConversion.EmitConvert(_il, _types, valueType, fromClr, toClr, roundToInteger: roundFloating);
     }
 
     private void EmitCoerceTypes(DataType valueType, DataType targetType)

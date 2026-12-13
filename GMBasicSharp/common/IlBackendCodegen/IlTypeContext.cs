@@ -165,6 +165,11 @@ public sealed class IlTypeContext
     /// <summary>MethodInfo di System.Convert.ToInt16(double) (per CINT, inserito implicitamente dal Linker sugli argomenti letterali assegnati a variabili/array di tipo Integer), risolto dallo stesso "mondo".</summary>
     public required MethodInfo ConvertToInt16Double { get; init; }
 
+    /// <summary>MethodInfo di System.Convert.ToUInt64(double) (arrotonda half-to-even). Serve
+    /// alle assegnazioni floating→UINTEGER/ULONG (canone delle altre 3 gambe, che arrotondano
+    /// come CINT) quando il target è unsigned: conv.u8 troncherebbe.</summary>
+    public required MethodInfo ConvertToUInt64Double { get; init; }
+
     /// <summary>MethodInfo di System.String.Concat(string, string), risolto dallo stesso "mondo".</summary>
     public required MethodInfo StringConcat { get; init; }
 
@@ -308,6 +313,7 @@ public sealed class IlTypeContext
         ConvertToStringDateTime = typeof(Convert).GetMethod(nameof(Convert.ToString), [typeof(DateTime)])!,
         ConvertToInt64Double = typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(double)])!,
         ConvertToInt16Double = typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(double)])!,
+        ConvertToUInt64Double = typeof(Convert).GetMethod(nameof(Convert.ToUInt64), [typeof(double)])!,
         ConvertToInt32Decimal = typeof(Convert).GetMethod(nameof(Convert.ToInt32), [typeof(decimal)])!,
         ConvertToInt64Decimal = typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(decimal)])!,
         ConvertToInt16Decimal = typeof(Convert).GetMethod(nameof(Convert.ToInt16), [typeof(decimal)])!,
@@ -461,6 +467,7 @@ public sealed class IlTypeContext
             ConvertToStringInt64 = convertType.GetMethod("ToString", [int64Type])!,
             ConvertToInt64Double = convertType.GetMethod("ToInt64", [doubleType])!,
             ConvertToInt16Double = convertType.GetMethod("ToInt16", [doubleType])!,
+            ConvertToUInt64Double = convertType.GetMethod("ToUInt64", [doubleType])!,
             ConvertToStringSingle = convertType.GetMethod("ToString", [singleType])!,
             ConvertToStringInt16 = convertType.GetMethod("ToString", [int16Type])!,
             ConvertToStringUInt16 = convertType.GetMethod("ToString", [uint16Type])!,
