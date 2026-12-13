@@ -19981,26 +19981,29 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
     if (v->byref && !v->captured) sb_put(&c->out, "*");
     emit_ident(c, v->name);
     sb_put(&c->out, " = ");
-    /* Assegnazione a una variabile INTERA (LONG/INTEGER/BYTE/SBYTE): il valore va
-     * arrotondato all'intero con pareggio al PARI — canone IL (`Convert.To*` allo store:
-     * 2.5→2, 3.5→4). Prima il C99 conservava il double (2.5) dove IL stampa 2. */
+    /* Assegnazione a una variabile INTERA: LONG/INTEGER/SHORT/UINTEGER/ULONG/SBYTE
+     * arrotondano half-to-even (canone IL/PCode/VM-C: Convert.To* allo store, 2.5→2,
+     * 3.5→4). BYTE invece TRONCA e CLAMPA 0..255 (canone IL/PCode/VM-C e CBYTE:
+     * `DIM b AS BYTE : b = 3.5` → 3, `b = 300.2` → 255, `b = -5.9` → 0), via gmb_cbyte. */
     int _rint = 0;
+    int _byte_assign = 0;
     if (v->type == TY_NUM && !v->is_array && !v->boxed_val && !v->gkind && !v->vclass[0]
         && !is_macro_rhs && v->fixed_len == 0) {
         char _ty[32];
-        if (gmb_var_declared_type(c, v->name, _ty, sizeof _ty)
-            && (!strcasecmp(_ty, "LONG") || !strcasecmp(_ty, "INTEGER")
-                || !strcasecmp(_ty, "SHORT")
-                || !strcasecmp(_ty, "BYTE") || !strcasecmp(_ty, "SBYTE")
-                || !strcasecmp(_ty, "UINTEGER") || !strcasecmp(_ty, "ULONG")))
-            _rint = 1;
+        if (gmb_var_declared_type(c, v->name, _ty, sizeof _ty)) {
+            if (!strcasecmp(_ty, "BYTE")) _byte_assign = 1;
+            else if (!strcasecmp(_ty, "LONG") || !strcasecmp(_ty, "INTEGER")
+                     || !strcasecmp(_ty, "SHORT") || !strcasecmp(_ty, "SBYTE")
+                     || !strcasecmp(_ty, "UINTEGER") || !strcasecmp(_ty, "ULONG"))
+                _rint = 1;
+        }
         /* CONTROLLO di RANGE sui COSTANTI (parità IL/PCode/VM-C: `DIM b AS BYTE : b = 300.2`
          * è un errore di compilazione). L'arrotondamento half-even va applicato prima, come
          * fanno le gambe managed (Convert.To* poi il range).
          * SHORT è escluso: in questo dialetto NON è range-checked (parità IL/PCode/VM-C:
          * `DIM s AS SHORT : s = 99999` → 99999), quindi senza il guard il blocco qui sotto
          * (con _lo/_hi a 0 per un tipo non elencato) rifiuterebbe ogni costante SHORT. */
-        if (_rint && value && value->kind == GMB_EXPR_NUM && strcasecmp(_ty, "SHORT") != 0) {
+        if ((_rint || _byte_assign) && value && value->kind == GMB_EXPR_NUM && strcasecmp(_ty, "SHORT") != 0) {
             double _lo = 0, _hi = 0, _rv = nearbyint(value->num);
             if (!strcasecmp(_ty, "BYTE")) { _lo = 0; _hi = 255; }
             else if (!strcasecmp(_ty, "SBYTE")) { _lo = -128; _hi = 127; }
@@ -20016,6 +20019,7 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
         }
     }
     if (_rint) sb_put(&c->out, "(gmb_double_t)gmb_round_bankers((gmb_double_t)(");
+    else if (_byte_assign) sb_put(&c->out, "gmb_cbyte((gmb_double_t)(");
     if (v->fixed_len > 0 && v->type == TY_STR) {
         /* 2.8: STRING * N — pad/troncamento (parità OP_ADJUST_STRING PCodeVM) */
         sb_put(&c->out, "gmb_string_adjust_fixed(");
@@ -20068,6 +20072,7 @@ static int is_matrix_value_call_tk(gmb_tokenkind_t tk) {
         emit_expr(c, value);
     }
     if (_rint) sb_put(&c->out, "))");
+    else if (_byte_assign) sb_put(&c->out, "))");
     sb_put(&c->out, ";\n");
     c->cur_assign_target = NULL;
 }
