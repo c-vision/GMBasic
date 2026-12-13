@@ -6,14 +6,20 @@
 #  - un file NON elencato che nasce sopra 1200 righe → FAIL (nessun file nuovo monolitico);
 #  - un file elencato che scende non fa fallire il gate: il messaggio chiede di abbassare
 #    la voce (o di toglierla se è sotto 1200). Le voci si abbassano, non si alzano in
-#    silenzio: se una crescita è voluta, si aggiorna il numero nel commit che la spiega.
+#    silenzio: se una crescita è voluta, si aggiorna il numero nel commit che la spiega;
+#  - un file elencato che sparisce non fa fallire il gate, ma il gate dice che la voce non
+#    misura più niente: va tolta;
+#  - una voce non valida (percorso senza numero) o doppia FA fallire il gate: la baseline
+#    è la fonte del limite, e con una voce ambigua il limite dipenderebbe dall'ordine.
 #
 # Formato: <percorso relativo a GMBasic/> <righe registrate>
+# Il percorso può contenere spazi: il numero si legge dall'ultimo campo a destra.
+# Le righe vuote e quelle che iniziano con # sono commenti.
 # Fotografia misurata il 2026-12-13 con `wc -l` sul working tree.
 #
-# gmb_c99_emit.c è cresciuto nel working tree di un'altra sessione (+88 righe non
-# committate): il numero qui è il working tree, perché è quello che il gate misura.
-# Se quel lavoro viene ridotto, la voce si abbassa con lui.
+# gmb_c99_emit.c cresce nel working tree di un'altra sessione (lavoro non committato):
+# il numero qui è il working tree, perché è quello che il gate misura. Quando quel
+# lavoro viene ridotto o committato, la voce si aggiorna con lui.
 
 native/gmb_runtime_c/src/gmb_3d_cmd.c 1758
 native/gmb_runtime_c/src/gmb_3d_mesh_io.c 1576
@@ -46,6 +52,6 @@ native/gmb_runtime_c/src/gmb_tui_clipper.c 2457
 native/gmb_runtime_c/src/gmb_tui_datatypes.c 1306
 native/gmb_runtime_c/src/gmb_tui_tbrowse.c 1917
 native/gmb_runtime_c/src/gmb_tui_windowstmt.c 1210
-native/gmb_c99native/src/gmb_c99_emit.c 43096
+native/gmb_c99native/src/gmb_c99_emit.c 43116
 native/gmb_c99native/src/gmb_c99_emit_builtin.c 9168
 native/gmb_c99native/src/gmb_c99_emit_controls.c 1290

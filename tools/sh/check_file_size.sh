@@ -11,7 +11,8 @@
 #   tools/sh/check_file_size.sh --quiet    # output minimo, exit code per CI
 #
 # Exit code: 0 = ok, 1 = file sopra soglia OPPURE escape illegali nelle stringhe BASIC
-# OPPURE un file cresciuto/nato oltre la soglia nelle due cartelle col baseline (§gate 1bis).
+# OPPURE un file cresciuto/nato oltre la soglia nelle due cartelle col baseline, o una baseline
+# non valida (§gate 1bis).
 #
 # Dal 2026-10-28 questo script e' il gate SORGENTE unico: oltre alle dimensioni esegue
 # anche tools/basic/find_illegal_escapes.bas (backslash dentro un letterale BASIC -> `div` fra
@@ -111,51 +112,97 @@ done
 # un file nuovo puo' nascere a 3.000 righe e nessuno lo vede. Qui non si chiede di splittare 34
 # file in un giorno: si registra la fotografia di OGGI (tools/sh/file_size_baseline.txt) e si
 # fallisce SOLO se (a) un file elencato CRESCE oltre il proprio valore, (b) un file NUOVO nasce
-# sopra soglia. Un file che scende non fa fallire il gate: il messaggio chiede di abbassare la voce.
+# sopra soglia, (c) la baseline stessa e' rotta (voce non valida o doppia). Un file che scende o
+# che sparisce non fa fallire il gate: il messaggio chiede di togliere/abbassare la voce.
 BASELINE_DIRS=(
     "native/gmb_runtime_c/src"
     "native/gmb_c99native/src"
 )
 BASELINE_FILE="$MONO/tools/sh/file_size_baseline.txt"
 
-# Righe registrate per un percorso (vuoto = percorso non elencato).
+# Lettura unica della baseline. Formato: "<percorso> <righe>". Il percorso puo' contenere spazi,
+# quindi il numero si legge da DESTRA (ultimo campo) e il percorso e' tutto il resto; con $1/$2 si
+# perderebbe ogni file con uno spazio nel nome.
+base_paths=()
+base_vals=()
+base_bad=()
+base_dup=()
+while IFS=$'\t' read -r bkey bpath bval; do
+    case "$bkey" in
+        path) base_paths+=("$bpath"); base_vals+=("$bval") ;;
+        bad)  base_bad+=("riga $bpath: '$bval'") ;;
+        dup)  base_dup+=("$bpath (righe $bval)") ;;
+    esac
+done < <(awk '
+    { line = $0; sub(/^[ \t]+/, "", line); sub(/[ \t]+$/, "", line) }
+    line == "" || line ~ /^#/ { next }
+    line !~ /[ \t][0-9]+$/ { printf "bad\t%d\t%s\n", NR, line; next }
+    { n = line; sub(/^.*[ \t]/, "", n); p = line; sub(/[ \t][0-9]+$/, "", p) }
+    seen[p] != "" { printf "dup\t%s\t%s\n", p, (seen[p] == n ? seen[p] " (ripetuta)" : seen[p] " poi " n); next }
+    { seen[p] = n; printf "path\t%s\t%s\n", p, n }
+' "$BASELINE_FILE" 2>/dev/null)
+
+# Righe registrate per un percorso (vuoto = percorso non elencato). Se un doppione sfugge al
+# controllo qui sopra, vale il valore piu' alto: un doppione non deve poter abbassare il limite.
 baseline_of()
 {
-    awk -v p="$1" '$1 == p && $2 ~ /^[0-9]+$/ { print $2; exit }' "$BASELINE_FILE" 2>/dev/null
+    local i best=""
+    for i in "${!base_paths[@]}"; do
+        [ "${base_paths[$i]}" = "$1" ] || continue
+        if [ -z "$best" ] || [ "${base_vals[$i]}" -gt "$best" ]; then best="${base_vals[$i]}"; fi
+    done
+    printf '%s' "$best"
 }
 
 base_grown=()
 base_new=()
 base_low=()
+base_gone=()
+base_seen=()
 base_known=0
 base_rc=0
 
 if [ ! -f "$BASELINE_FILE" ]; then
     echo "BASELINE FAIL: manca $BASELINE_FILE (senza la fotografia il gate non puo' dire verde)"
     base_rc=1
+elif [ ${#base_bad[@]} -gt 0 ] || [ ${#base_dup[@]} -gt 0 ]; then
+    echo "BASELINE FAIL: $BASELINE_FILE non e' valido (formato '<percorso> <righe>', una voce per file)"
+    for o in "${base_bad[@]}"; do echo "  non valida  $o"; done
+    for o in "${base_dup[@]}"; do echo "  duplicata   $o"; done
+    base_rc=1
 else
+    # find senza -maxdepth: le sottocartelle (oggi solo src/amos, 40 file sotto soglia) devono
+    # finire nel conteggio, altrimenti un monolite nuovo nasce la' dentro invisibile.
     for bdir in "${BASELINE_DIRS[@]}"; do
         while IFS= read -r bf; do
             [ -n "$bf" ] || continue
-            bn=$(wc -l < "$ROOT/$bf" 2>/dev/null | tr -d ' ' || echo 0)
+            bn=$(wc -l < "$ROOT/$bf" 2>/dev/null); bn=${bn// /}; bn=${bn:-0}
             bbase=$(baseline_of "$bf")
             if [ -n "$bbase" ]; then
                 base_known=$((base_known + 1))
+                base_seen+=("$bf")
                 if [ "$bn" -gt "$bbase" ]; then
-                    base_grown+=("$bf: $bn righe (baseline $bbase)")
-                elif [ "$bn" -gt "$LIMIT" ]; then
-                    :   # sopra soglia ma dentro il proprio valore registrato: ammesso
-                else
-                    base_low+=("$bf: $bn righe")
+                    base_grown+=("$bf: $bn righe (registrate $bbase, soglia $LIMIT)")
+                elif [ "$bn" -le "$LIMIT" ]; then
+                    base_low+=("$bf: $bn righe (registrate $bbase, sotto soglia $LIMIT)")
                 fi
             elif [ "$bn" -gt "$LIMIT" ]; then
-                base_new+=("$bf: $bn righe")
+                base_new+=("$bf: $bn righe (soglia $LIMIT)")
             fi
-        done < <(cd "$ROOT" && find "$bdir" -maxdepth 1 \( -name '*.c' -o -name '*.h' \) 2>/dev/null | sort)
+        done < <(cd "$ROOT" && find "$bdir" \( -name '*.c' -o -name '*.h' \) 2>/dev/null | sort)
+    done
+
+    # Voci registrate per file che il gate non misura piu': file cancellato, oppure percorso che
+    # non sta nelle due cartelle. La voce resta in giro e mentirebbe su un file che ritorna.
+    for i in "${!base_paths[@]}"; do
+        bf="${base_paths[$i]}"
+        bhit=0
+        for s in "${base_seen[@]}"; do [ "$s" = "$bf" ] && { bhit=1; break; }; done
+        [ "$bhit" -eq 1 ] || base_gone+=("$bf: file assente o non misurato, voce ${base_vals[$i]} righe")
     done
 
     if [ ${#base_grown[@]} -gt 0 ] || [ ${#base_new[@]} -gt 0 ]; then
-        if [ "$LIST_ONLY" -eq 1 ]; then
+        if [ "$LIST_ONLY" -eq 1 ] || [ "$QUIET" -eq 1 ]; then
             for o in "${base_grown[@]}"; do echo "cresciuto  $o"; done
             for o in "${base_new[@]}"; do echo "nuovo      $o"; done
         else
@@ -172,9 +219,12 @@ else
         echo "OK (baseline): $base_known file registrati, nessuno cresciuto."
     fi
 
-    if [ "$QUIET" -eq 0 ] && [ "$LIST_ONLY" -eq 0 ] && [ ${#base_low[@]} -gt 0 ]; then
+    if [ "$QUIET" -eq 0 ] && [ "$LIST_ONLY" -eq 0 ]; then
         for o in "${base_low[@]}"; do
-            echo "(baseline da abbassare) $o — sotto $LIMIT: togli la voce"
+            echo "(baseline da abbassare) $o — togli la voce"
+        done
+        for o in "${base_gone[@]}"; do
+            echo "(baseline da togliere) $o — la voce non misura piu' niente"
         done
     fi
 fi
