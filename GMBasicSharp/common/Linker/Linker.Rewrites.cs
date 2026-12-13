@@ -722,7 +722,19 @@ public static partial class Linker
                                  * : s = 12.5` diventava ANY e lo slot conteneva un NUMERO
                                  * (TYPENAME DOUBLE, LEN = cifre) invece del testo "12.5". */
                                 bool declaredExplicitly = symbol.DeclarationNode is VariableDeclaration { HasAsClause: true };
-                                if (!declaredExplicitly && symbol.DataType is not InferredType && famCur != 0 && famNew != 0 && famCur != famNew)
+                                /* Il RETURN-SLOT di una procedura (il nome della FUNCTION/SUB
+                                 * come target: `Nome = <expr>`) ha il tipo dichiarato nella
+                                 * firma (`FUNCTION F() AS INTEGER`) e NON deve diventare ANY:
+                                 * il suo DeclarationNode è la ProcedureDefinition, non una
+                                 * VariableDeclaration, quindi `declaredExplicitly` è false.
+                                 * Prima `F = (n MOD 2) <> 0` (confronto → famiglia BIT) promuoveva
+                                 * lo slot a ANY: il codegen IL dichiarava il local come OBJECT,
+                                 * boxava il bool e il metodo `int64` faceva `ret` di un
+                                 * riferimento → valore spazzatura (~5e9). Con lo slot al tipo
+                                 * dichiarato la coerce bool→int64 emette `neg; conv.i8` (-1/0). */
+                                bool isReturnSlot = symbol.DeclarationNode is ProcedureDefinition
+                                    && symbol.Flags.HasFlag(SymbolFlags.IsFunction);
+                                if (!declaredExplicitly && !isReturnSlot && symbol.DataType is not InferredType && famCur != 0 && famNew != 0 && famCur != famNew)
                                 {
                                     program.Symbols.UpdateSymbolType(targetSymbolId, new AnyType());
                                     finalTarget = rewrittenTarget switch
