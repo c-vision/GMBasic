@@ -19633,6 +19633,31 @@ static void emit_array_as_list_expr(ctx_t* c, var_t* v) {
                return;
            }
        }
+       /* LIST → LIST (`l2 = l`, stessa gkind, nessun handle): copia SICURA.
+        * `gmb_list_t` è una struct a VALORE: `l2 = l` copiava il puntatore `items`
+        * (aliasing del buffer) — se poi `l` cresceva con Add, `l2.items` restava
+        * appeso a memoria liberata (use-after-free). gmb_list_deep_copy alloca nuovo
+        * storage e ricopia le stringhe. Inoltre propaga elem_str/tipo: senza,
+        * `l2(0)` veniva letto come double (NaN) invece che come stringa
+        * (parità IL/PCode/VM-C). */
+       if (target && value && !strchr(target, '.') && value->kind == GMB_EXPR_VAR
+           && value->var && value->nargs == 0) {
+           var_t* lnv = lookup_var(c, target);
+           var_t* lsv = lookup_var(c, value->var);
+           if (lnv && lsv && lnv != lsv && !lnv->is_array && !lsv->is_array
+               && gk_is_list(lnv->gkind) && lnv->gkind == lsv->gkind
+               && !lnv->coll_handle && !lsv->coll_handle
+               && !lnv->matrix && !lsv->matrix && !lnv->vclass[0] && !lsv->vclass[0]) {
+               ind(c); emit_ident(c, lnv->name);
+               sb_put(&c->out, " = gmb_list_deep_copy(");
+               emit_ident(c, lsv->name);
+               sb_put(&c->out, ");\n");
+               lnv->elem_str = lsv->elem_str;
+               lnv->type = lsv->type;
+               if (lsv->elem_datetime) lnv->elem_datetime = 1;
+               return;
+           }
+       }
        /* IO.READLINES(path) su array di stringhe dinamico: gmb_read_all_lines_list
         * ritorna gmb_list_t, mentre il target è gmb_string_t* + <nome>_len. Senza questa
         * conversione il C emesso non compila (`gmb_string_t* = gmb_list_t`), come per
@@ -23281,7 +23306,26 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
                         sb_put(&c->out, ";\n");
                         if (dlsrc->type == TY_STR) dv->elem_str = 1;
                     } else {
-                        sb_put(&c->out, " = "); emit_expr(c, s->dim_init); sb_put(&c->out, ";\n");
+                        /* `DIM l2 AS LIST = l` (LIST → LIST): copia sicura + propagazione
+                         * elem_str/tipo (vedi il ramo LIST→LIST di emit_assignment). */
+                        var_t* dlcpy = NULL;
+                        if (s->dim_init->kind == GMB_EXPR_VAR && s->dim_init->var
+                            && s->dim_init->nargs == 0) {
+                            var_t* sv0 = lookup_var(c, s->dim_init->var);
+                            if (sv0 && sv0 != dv && !sv0->is_array && gk_is_list(sv0->gkind)
+                                && sv0->gkind == dv->gkind && !sv0->coll_handle
+                                && !sv0->vclass[0]) dlcpy = sv0;
+                        }
+                        if (dlcpy) {
+                            sb_put(&c->out, " = gmb_list_deep_copy(");
+                            emit_ident(c, dlcpy->name);
+                            sb_put(&c->out, ");\n");
+                            dv->elem_str = dlcpy->elem_str;
+                            dv->type = dlcpy->type;
+                            if (dlcpy->elem_datetime) dv->elem_datetime = 1;
+                        } else {
+                            sb_put(&c->out, " = "); emit_expr(c, s->dim_init); sb_put(&c->out, ";\n");
+                        }
                     }
                 }
                 else sb_put(&c->out, " = gmb_list_new();\n");
