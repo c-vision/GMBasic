@@ -9,6 +9,9 @@
 # Build in una cartella FUORI dal repo (come tools/sh/test_c_selfchecks.sh): il working
 # tree è condiviso e non si creano cartelle di build da ripulire.
 #
+# Il passo P10.7 (`3d/scene_terrain_http.bas`) apre un server HTTP in-process sulla porta 8791:
+# gira solo sull'host osx-arm64 e prende un lease su quella porta (mai due run insieme).
+#
 # `--rid linux-*`: gamba CROSS — l'oracolo si compila PER QUEL RID (zig) e gira nel container
 # (tools/sh/cross_exec_lib.sh), così le golden per RID di linux-x64/linux-arm64 si generano e
 # si verificano davvero. Banchi dei tempi esclusi: sotto emulazione il numero non è quello
@@ -321,6 +324,47 @@ fi
 if [ -d "$GOLDEN" ]; then
   esito "scissor SCENE VIEW (P3)" \
     "$BIN" --scissorcheck "$GOLDEN" --tol "$TOL"
+fi
+
+# 5bis) P10.7: tile XYZ su HTTP da un server LOCALE (nessuna rete esterna). È l'unico passo di
+# questo gate che parla di rete, quindi:
+#  - GUARDIA SULL'HOST: la gamba nativa eseguibile qui è solo osx-arm64 (unica RID con gli archivi
+#    e la cache locali). Altrove il passo è SKIP dichiarato, mai un verde finto.
+#  - LEASE DELLA PORTA 8791: il MiniTest apre un server HTTP IN-PROCESS su quella porta; due gate
+#    in parallelo se la contendono e il secondo fallirebbe per «porta occupata», non per un difetto
+#    del terreno. Il lease serializza l'USO della porta (stesso schema di tools/sh/msg_broker.sh:
+#    mkdir atomica + pid, con recupero del lease orfano di una run morta).
+HTTP_PORT=8791
+HTTP_TEST="3d/scene_terrain_http.bas"
+HTTP_LEASE="${TMPDIR:-/tmp}/gmb_3d_http_$HTTP_PORT.lease"
+lease_try() {   # 0 = lease preso da questa run
+  local t=0 pid
+  while ! mkdir "$HTTP_LEASE" 2>/dev/null; do
+    pid="$(cat "$HTTP_LEASE/pid" 2>/dev/null)"
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$HTTP_LEASE"; continue; fi
+    [ "$t" -ge 1800 ] && return 1      # 1800 × 0.1 s = 180 s, poi «occupato»
+    sleep 0.1; t=$((t + 1))
+  done
+  printf '%s' "$$" > "$HTTP_LEASE/pid"
+}
+lease_drop() { [ "$(cat "$HTTP_LEASE/pid" 2>/dev/null)" = "$$" ] && rm -rf "$HTTP_LEASE"; return 0; }
+if [ "$HOST_RID" != "osx-arm64" ]; then
+  say "SKIP  http tile locale (P10.7): gamba nativa qui solo su osx-arm64 (host $HOST_RID)"
+  ESITI="${ESITI}SKIP  http tile locale (P10.7)
+"
+elif ! lease_try; then
+  echo "check_3d_oracle: porta $HTTP_PORT occupata da un'altra run (lease $HTTP_LEASE): il test HTTP non è verificabile ora" >&2
+  ESITI="${ESITI}FAIL  http tile locale (P10.7)  (porta $HTTP_PORT occupata)
+"
+  FALLITI=1
+else
+  HTTP_LOG="$BUILD/http_terrain.log"
+  GMB_MINI_ONLY="$HTTP_TEST" bash "$REPO/tools/sh/test_minitests_c99native" --cc cc > "$HTTP_LOG" 2>&1
+  HTTP_RC=$?
+  lease_drop
+  grep -E '^(PASS|FAIL|SKIP) ' "$HTTP_LOG" | sed 's/^/  /' | say
+  [ "$HTTP_RC" = "0" ] || { echo "check_3d_oracle: $HTTP_TEST FAIL (log: $HTTP_LOG)" >&2; tail -5 "$HTTP_LOG" >&2; }
+  esito_rc "http tile locale (P10.7)" "$HTTP_RC"
 fi
 
 # 6) Riepilogo finale: un singolo rosso non nasconde il resto.
