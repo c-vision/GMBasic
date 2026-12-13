@@ -313,3 +313,8 @@ shared/samples/3d/models/*
 # restano visibili anche con la regola `models/*` qui sopra.
 !shared/samples/3d/models/cube.gmbscene
 !shared/samples/3d/models/cube.obj
+
+# Artefatti di gate/sample (rigenerabili, mai versionati)
+gmb_gate_mode*.txt
+GMBasic/gmb_gate_mode*.txt
+jopen.json
