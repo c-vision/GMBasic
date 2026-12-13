@@ -13002,6 +13002,25 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
             sb_put(&c->out, ")]");
             return;
         }
+        /* base = ELEMENTO di una LISTA che è a sua volta una LISTA/dict (`a(0)(1)` con
+         * `DIM a AS ARRAY` popolato a liste): il base deve essere il `gmb_val_t` NUDO
+         * dell'elemento (`gmb_list_get`), NON la lettura NUMERICA (`gmb_list_get_or_nan`).
+         * Prima l'emit di base cadeva su get_or_nan → `gmb_val_index(<double>, …)` =
+         * "passing 'gmb_double_t' to 'gmb_val_t'" (C non compilabile), mentre IL/PCode/VM-C
+         * danno l'elemento annidato. */
+        if (base && base->kind == GMB_EXPR_CALL && base->var && strcmp(base->var, "_idx_") != 0
+            && bv && gk_is_list(bv->gkind) && !bv->elem_str) {
+            sb_put(&c->out, "gmb_val_index(gmb_list_get(");
+            emit_ident(c, bv->name);
+            sb_put(&c->out, ", (gmb_int_t)(");
+            if (base->nargs >= 1 && base->args[0]) emit_expr(c, base->args[0]);
+            else sb_put(&c->out, "0");
+            sb_put(&c->out, ")), ");
+            if (etype(c, args[1]) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, args[1]); sb_put(&c->out, ").data)"); }
+            else { sb_put(&c->out, "gmb_make_val_double((double)("); emit_expr(c, args[1]); sb_put(&c->out, "))"); }
+            sb_put(&c->out, ")");
+            return;
+        }
         sb_put(&c->out, "gmb_val_index(");
         emit_expr(c, args[0]);
         sb_put(&c->out, ", ");
