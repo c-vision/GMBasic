@@ -299,7 +299,24 @@ static int sx_email(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_p
 static int sx_isurl(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "(gmb_bool_t)(gmb_validation_url("); emit_str_operand(c, a[0]); sb_put(&c->out, ").data))"); return 1; }
 static int sx_cc(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "(gmb_bool_t)(gmb_validation_credit_card("); emit_str_operand(c, a[0]); sb_put(&c->out, ").data))"); return 1; }
 static int sx_len(ctx_t* c, gmb_expr_t** a, int n) { if (n < 3) return 0; sb_put(&c->out, "(gmb_bool_t)(gmb_validation_length("); emit_str_operand(c, a[0]); sb_put(&c->out, ").data, (int)("); emit_expr(c, a[1]); sb_put(&c->out, "), (int)("); emit_expr(c, a[2]); sb_put(&c->out, ")))"); return 1; }
-static int sx_split(ctx_t* c, gmb_expr_t** a, int n) { if (n < 1) return 0; sb_put(&c->out, "gmb_split("); emit_expr(c, a[0]); sb_put(&c->out, ")"); return 1; }
+/* SPLIT(testo, sep) in CONTESTO-ESPRESSIONE (es. `PRINT SPLIT(s, ",")`, `SPLIT(s,",")(0)`):
+ * produce una LISTA (gmb_val_t) di stringhe, così `_idx_` la indicizza con gmb_val_index e
+ * PRINT la stampa come "[a, b, c]" (parità IL/PCode/VM-C). La forma ASSEGNATA a
+ * `DIM x() AS STRING` è gestita prima, in gmb_c99_emit.c (gmb_str_split_strings): qui non
+ * arriva. Prima questa funzione emetteva `gmb_split(<un solo argomento>)` — un simbolo
+ * inesistente nel runtime e con il separatore PERSO. */
+static int sx_split(ctx_t* c, gmb_expr_t** a, int n) {
+    if (n < 2) return 0;
+    static int sp_uid = 0; int id = ++sp_uid;
+    sb_printf(&c->out, "({ int __spn%d = 0; gmb_val_t* __spa%d = gmb_str_split_list(", id, id);
+    emit_str_operand(c, a[0]); sb_put(&c->out, ".data, ");
+    emit_str_operand(c, a[1]); sb_printf(&c->out, ".data, &__spn%d); ", id);
+    sb_printf(&c->out, "gmb_list_t __spl%d = gmb_list_new(); ", id);
+    sb_printf(&c->out, "for (int __spi%d = 0; __spi%d < __spn%d; __spi%d++) "
+                       "gmb_list_add(&__spl%d, __spa%d[__spi%d]); ", id, id, id, id, id, id, id);
+    sb_printf(&c->out, "free(__spa%d); gmb_make_val_list_take(&__spl%d); })", id, id);
+    return 1;
+}
 static int sx_remove(ctx_t* c, gmb_expr_t** a, int n) { if (n != 2) return 0; sb_put(&c->out, "gmb_str_replace("); emit_str_operand(c, a[0]); sb_put(&c->out, ", "); emit_str_operand(c, a[1]); sb_put(&c->out, ", gmb_string_alloc(\"\"))"); return 1; }
 
 static const sx_row SX_TBL[] = {

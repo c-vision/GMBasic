@@ -3456,6 +3456,23 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * quando il TokenKind del nome non è Unknown (probe d9: `a(0) IS DATE`). */
         if (jiv && jiv->is_array && jiv->elem_val) return TY_VAL;
     }
+    /* `_idx_(base, idx)` — risultato di CALL indicizzata (`SPLIT(s,",")(0)`,
+     * `FROMHEX(s)(0)`, catene `cj("a")(0)("b")`). L'emissione (emit_expr, ramo "_idx_")
+     * produce `gmb_val_index(base, idx)` = gmb_val_t DINAMICO (parità IL, dove il valore
+     * è boxed), SALVO il caso base = RIGA di un array jagged numerico (accesso diretto
+     * `base[idx]` = double). Il tipo è quello del BASE (primo argomento), non un numero:
+     * senza questa regola etype cadeva su TY_NUM e l'assegnazione a STRING avvolgeva il
+     * val in `gmb_double_to_string(gmb_val_index(...))` →
+     * "passing 'gmb_val_t' to 'gmb_double_t'" (SPLIT(s,",")(0) su C99Native). Il contesto
+     * STRINGA usa gmb_val_to_string_or_empty, il NUMERICO gmb_val_to_double. */
+    if (e->kind == GMB_EXPR_CALL && e->var && strcmp(e->var, "_idx_") == 0 && e->nargs == 2) {
+        gmb_expr_t* b0 = e->args[0];
+        var_t* bv = NULL;
+        if (b0 && b0->kind == GMB_EXPR_CALL && b0->var && strcmp(b0->var, "_idx_") != 0)
+            bv = lookup_var(c, b0->var);
+        if (bv && bv->jagged && !bv->matrix && bv->type != TY_STR) return TY_NUM;
+        return TY_VAL;
+    }
     /* _prop_(BASE, "campo") su elemento di campo LISTA di UDT (es. t.legs(i).strike):
      * il tipo segue il campo dell'elemento. */
     if (e->kind == GMB_EXPR_CALL && e->var && strcmp(e->var, "_prop_") == 0 && e->nargs == 2
@@ -8201,6 +8218,10 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_Reverse, emit_bf_strings_extra },
     { NULL, GMB_TOK_Eval, emit_bf_strings_extra },
     { NULL, GMB_TOK_Dup, emit_bf_strings_extra },
+    /* SPLIT(testo, sep) in contesto-espressione: prima la riga mancava e la call cadeva su
+     * "simbolo non trovato: 'SPLIT' è una funzione di libreria (namespace STRINGS)".
+     * La forma `DIM x() AS STRING : x = SPLIT(...)` è gestita a parte in gmb_c99_emit.c. */
+    { NULL, GMB_TOK_Split, emit_bf_strings_extra },
     { NULL, GMB_TOK_Peek, emit_bf_net },
     { NULL, GMB_TOK_Conn, emit_bf_net },
     { NULL, GMB_TOK_Host, emit_bf_net },
@@ -21084,6 +21105,20 @@ static void st_print_core(ctx_t* c, gmb_stmt_t* s) {
               * emit_builtin, dove _nilprop_ è gestito con nil-check + gmb_dict_get). */
              if (s->print_args[i] && s->print_args[i]->kind == GMB_EXPR_CALL
                  && s->print_args[i]->var && strcmp(s->print_args[i]->var, "_nilprop_") == 0) {
+                 sb_put(&c->out, "gmb_print_val(");
+                 emit_expr(c, s->print_args[i]);
+                 sb_put(&c->out, ");\n");
+                 if (s->print_comma && s->print_comma[i]) { ind(c); sb_put(&c->out, "gmb_print_tab_zone();\n"); }
+                 continue;
+             }
+             /* SPLIT(testo, sep) in PRINT: la call in contesto-espressione produce una LISTA
+              * (gmb_val_t, vedi sx_split in gmb_c99_emit_builtin.c) → si stampa come
+              * "[a, b, c]" via gmb_print_val (parità IL/PCode/VM-C). Senza questo case il ramo
+              * generico la trattava come stringa (gmb_print_string(<gmb_val_t>) → errore cc:
+              * "passing 'gmb_val_t' to parameter of incompatible type 'gmb_string_t'"). */
+             if (s->print_args[i] && s->print_args[i]->kind == GMB_EXPR_CALL
+                 && s->print_args[i]->tk == GMB_TOK_Split
+                 && !lookup_var(c, s->print_args[i]->var)) {
                  sb_put(&c->out, "gmb_print_val(");
                  emit_expr(c, s->print_args[i]);
                  sb_put(&c->out, ");\n");

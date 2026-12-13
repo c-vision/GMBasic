@@ -1844,6 +1844,20 @@ gmb_expr_t* gmb_p_parse_primary(gmb_parser_t* p)
                                           : (ct >= 0 ? gmb_expr_call_typed(name, (gmb_tokenkind_t)ct, args, na, line)
                                                     : gmb_expr_call(name, args, na, line));
                 if (nsbuf[0] && ct >= 0) mc->tk = (gmb_tokenkind_t)ct;
+                /* risultato di chiamata QUALIFICATA indicizzato: `NS.FUNC(args)(idx)` →
+                 * `_idx_(call, idx)`, con CATENA come per il nome nudo. Il ramo del nome
+                 * nudo lo fa (while LeftParen dopo la call, riga ~2092), ma la forma
+                 * QUALIFICATA usciva da qui senza consumare l'indice → parse error
+                 * ("statement non riconosciuto" / "attesa ')' in chiamata") su
+                 * `STRINGS.SPLIT(s,",")(0)`, che IL/PCode/VM-C accettano. */
+                while (gmb_p_check(p, GMB_TOK_LeftParen)) {
+                    gmb_p_adv(p);
+                    gmb_expr_t* idx = gmb_p_parse_expr(p);
+                    gmb_p_match(p, GMB_TOK_RightParen);
+                    gmb_expr_t** idxargs = (gmb_expr_t**)malloc(2 * sizeof(gmb_expr_t*));
+                    idxargs[0] = mc; idxargs[1] = idx;
+                    mc = gmb_expr_call("_idx_", idxargs, 2, line);
+                }
                 /* chiamata concatenata: obj.metodo(args).altro.metodo(args) — consuma la
                  * catena; una property SENZA parentesi dopo la call (f().Campo) viene
                  * avvolta in _prop_(f,"Campo") invece di essere persa (campo NIL). */
