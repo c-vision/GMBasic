@@ -118,13 +118,62 @@ public class FfiService : IFfiService
     public static IntPtr Preload(string absPath)
     {
         if (PreloadHandles.TryGetValue(absPath, out var existing)) return existing;
-        if (NativeLibrary.TryLoad(absPath, out var handle))
+        if (TryLoadAny(absPath, out var handle))
         {
             PreloadHandles[absPath] = handle;
             Preloads[BasenameKey(absPath)] = absPath;
             return handle;
         }
         throw new FileNotFoundException(FfiLibraryMissingMessage(absPath));
+    }
+
+    // ── caricamento con RTLD_GLOBAL (POSIX) ──────────────────────────────────────────────────
+    // Alcune nostre dylib FFI DEFINISCONO i simboli del compilatore C (`libgmb_bsp` linka
+    // `gmb_compiler_c` → `gmb_compile_bas_file`) mentre le loro dipendenze (`libgmb_runtime_core`)
+    // sono linkate con `-undefined dynamic_lookup`: quei simboli vanno cercati nel NAMESPACE
+    // GLOBALE. `NativeLibrary.TryLoad` usa `dlopen(…, RTLD_LAZY)` = RTLD_LOCAL → la dlopen falliva
+    // con "symbol not found in flat namespace '_gmb_compile_bas_file'" e ogni `TORCH.*` su IL/PCode
+    // moriva con "[FFI] libreria 'gmb_bsp' non trovata" (anche se il file esisteva). Stessa scelta
+    // di `gmb_eval_hook.c` (che carica `libgmb_eval` con RTLD_GLOBAL per lo stesso motivo).
+    // Il fallback scatta SOLO se il caricamento normale fallisce: le lib che si caricano con
+    // RTLD_LOCAL restano invariate (nessuna polluzione globale).
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate IntPtr DlopenFn([MarshalAs(UnmanagedType.LPUTF8Str)] string filename, int flags);
+    private static DlopenFn? _dlopen;
+    private static bool _dlopenTried;
+
+    private static IntPtr DlOpenGlobal(string path)
+    {
+        if (OperatingSystem.IsWindows() || string.IsNullOrEmpty(path)) return IntPtr.Zero;
+        if (!_dlopenTried)
+        {
+            _dlopenTried = true;
+            try
+            {
+                var sysLib = OperatingSystem.IsMacOS() ? "libSystem.B.dylib"
+                           : OperatingSystem.IsFreeBSD() ? "libc.so.7" : "libc.so.6";
+                if (NativeLibrary.TryLoad(sysLib, out var sys) && sys != IntPtr.Zero)
+                {
+                    var p = NativeLibrary.GetExport(sys, "dlopen");
+                    if (p != IntPtr.Zero) _dlopen = Marshal.GetDelegateForFunctionPointer<DlopenFn>(p);
+                }
+            }
+            catch { _dlopen = null; }
+        }
+        if (_dlopen is null) return IntPtr.Zero;
+        // RTLD_NOW = 0x2 su tutte; RTLD_GLOBAL = 0x8 su Darwin, 0x100 su Linux/BSD.
+        int flags = OperatingSystem.IsMacOS() ? (0x2 | 0x8) : (0x2 | 0x100);
+        try { return _dlopen(path, flags); } catch { return IntPtr.Zero; }
+    }
+
+    /// <summary>Carica con `NativeLibrary.TryLoad`; se fallisce, ritenta con `dlopen` RTLD_GLOBAL
+    /// (vedi <see cref="DlOpenGlobal"/>). Il fallback serve alle nostre lib che definiscono simboli
+    /// del compilatore C cercati dalle dipendenze con `-undefined dynamic_lookup`.</summary>
+    private static bool TryLoadAny(string path, out IntPtr handle)
+    {
+        if (NativeLibrary.TryLoad(path, out handle) && handle != IntPtr.Zero) return true;
+        handle = DlOpenGlobal(path);
+        return handle != IntPtr.Zero;
     }
 
     private static string BasenameKey(string path)
@@ -175,7 +224,7 @@ public class FfiService : IFfiService
                 return localHandle;
             }
             var canonical = CommonLib.GmbBoot.LibPathAny(path);
-            if (canonical != null && NativeLibrary.TryLoad(canonical, out var canonHandle))
+            if (canonical != null && TryLoadAny(canonical, out var canonHandle))
             {
                 _libraries[canonHandle] = canonical;
                 return canonHandle;
@@ -187,14 +236,14 @@ public class FfiService : IFfiService
                 return fallbackHandle;
             }
         }
-        if (NativeLibrary.TryLoad(path, out var handle))
+        if (TryLoadAny(path, out var handle))
         {
             _libraries[handle] = path;
             return handle;
         }
         foreach (var ext in new[] { ".dylib", ".so", ".dll" })
         {
-            if (NativeLibrary.TryLoad(path + ext, out handle))
+            if (TryLoadAny(path + ext, out handle))
             { _libraries[handle] = path + ext; return handle; }
         }
         // Resolve relative to assembly
@@ -203,11 +252,11 @@ public class FfiService : IFfiService
         for (int i = 0; i < 5; i++)
         {
             var fullPath = Path.Combine(baseDir, path);
-            if (NativeLibrary.TryLoad(fullPath, out handle))
+            if (TryLoadAny(fullPath, out handle))
             { _libraries[handle] = fullPath; return handle; }
             foreach (var ext in new[] { ".dylib", ".so", ".dll" })
             {
-                if (NativeLibrary.TryLoad(fullPath + ext, out handle))
+                if (TryLoadAny(fullPath + ext, out handle))
                 { _libraries[handle] = fullPath + ext; return handle; }
             }
             baseDir = Path.GetDirectoryName(baseDir);
