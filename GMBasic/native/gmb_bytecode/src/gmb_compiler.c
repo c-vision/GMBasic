@@ -1036,7 +1036,7 @@ static int cc_add_const(gmb_cc_t* c, int type, double d, const char* s)
         }
     }
     if (ch->consts_len >= 65535) { cc_err(c, "constant pool piena"); return 0; }
-    ch->consts = (gmb_compiled_chunk_t*)realloc(ch->consts, (size_t)(ch->consts_len + 1) * sizeof(*ch->consts));
+    ch->consts = (gmb_cconst_t*)realloc(ch->consts, (size_t)(ch->consts_len + 1) * sizeof(*ch->consts));
     int idx = (int)ch->consts_len;
     ch->consts[idx].type = type;
     ch->consts[idx].d = d;
@@ -3327,8 +3327,7 @@ static void cc_expr(gmb_cc_t* c, const gmb_expr_t* e)
             else if (strcasecmp(e->op, "\\") == 0) op = GMB_OP_INT_DIVIDE;
             else if (strcasecmp(e->op, "^") == 0) op = GMB_OP_POWER;
             else if (strcasecmp(e->op, "MOD") == 0) op = GMB_OP_MOD;
-            else if (strcasecmp(e->op, "=") == 0) op = GMB_OP_CMP_EQ;
-            else if (strcasecmp(e->op, "==") == 0) op = GMB_OP_CMP_EXACT;
+            else if (strcasecmp(e->op, "=") == 0 || strcasecmp(e->op, "==") == 0) op = GMB_OP_CMP_EQ;
             else if (strcasecmp(e->op, "<>") == 0) op = GMB_OP_CMP_NE;
             else if (strcasecmp(e->op, ">") == 0) op = GMB_OP_CMP_GT;
             else if (strcasecmp(e->op, ">=") == 0) op = GMB_OP_CMP_GTE;

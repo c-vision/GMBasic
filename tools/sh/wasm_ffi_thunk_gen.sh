@@ -221,6 +221,28 @@ EOP
   esac
 }
 
+# SCRORCIATOIE DI TIPO DELLE NOSTRE LIB (`i64`, `u32`, `f64`, …).
+# Le firme vere si leggono dai sorgenti/header delle lib, dove questi nomi sono typedef locali
+# (`typedef long long i64;` in `shared/libs/*/src/*_ffi.c`). L'`extern` e l'adattatore che
+# emettiamo NOI non includono quel header, quindi il nome resta ignoto al C:
+# `ffimap.c:67: unknown type name 'i64'` (NOLINK di `analysis/{differentiate,ode,analysis_all}`).
+# La sostituzione e' SEMANTICAMENTE neutra: `i64` E' `int64_t` (long long a 64 bit su ogni
+# target). Si normalizza il TESTO della firma, non i tipi (un typedef emesso in ffimap.c
+# duplicherebbe quello della lib, che l'`extern` potrebbe trascinarsi dietro).
+norm_shorthand() {
+  printf '%s' "$1" | sed -E \
+    -e 's/(^|[^A-Za-z0-9_])i64([^A-Za-z0-9_]|$)/\1int64_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])u64([^A-Za-z0-9_]|$)/\1uint64_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])i32([^A-Za-z0-9_]|$)/\1int32_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])u32([^A-Za-z0-9_]|$)/\1uint32_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])i16([^A-Za-z0-9_]|$)/\1int16_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])u16([^A-Za-z0-9_]|$)/\1uint16_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])i8([^A-Za-z0-9_]|$)/\1int8_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])u8([^A-Za-z0-9_]|$)/\1uint8_t\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])f32([^A-Za-z0-9_]|$)/\1float\2/g' \
+    -e 's/(^|[^A-Za-z0-9_])f64([^A-Za-z0-9_]|$)/\1double\2/g'
+}
+
 # Un tipo e' un typedef STRUCT/UNION (UDT passato PER VALORE)? Le due definizioni (quella del
 # C emesso `gmb_ffi_udt_X_t` e quella della lib `X`) sono tipi C DIVERSI anche con lo stesso
 # layout: in C non c'e' conversione implicita. Il thunk ne crea una copia con memcpy.
@@ -238,12 +260,20 @@ is_udt() {
   # MEMOIZZAZIONE per nome: i parametri UDT si ripetono fra i simboli.
   case " $UDT_NO " in *" $nm "*) return 1 ;; esac
   case " $UDT_YES " in *" $nm "*) return 0 ;; esac
+  # Accumulo brace-aware: un UDT su PIU' righe (`typedef struct {` … `} Wide64;`) non si
+  # riconosceva (il vecchio pattern voleva `}` e il nome sulla STESSA riga) e il parametro
+  # finiva passato nudo: `incompatible pointer types`/tipo sbagliato al link.
   if LC_ALL=C awk -v nm="$nm" '
-    /^[ \t]*typedef[ \t]+(struct|union)[ \t]/ {
-      line=$0
-      if (line !~ /}[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) next
-      x=line; sub(/^.*}[ \t]*/, "", x); sub(/[ \t]*;.*$/, "", x)
-      if (x == nm) { f=1; exit }
+    {
+      if (buf == "") { if ($0 !~ /^[ \t]*typedef[ \t]+(struct|union)[ \t]/) next; buf = $0 }
+      else buf = buf "\n" $0
+      l = $0
+      depth += gsub(/\{/, "{", l); depth -= gsub(/\}/, "}", l)
+      if (depth > 0) next
+      if (buf !~ /;[ \t]*$/) next
+      x = buf; sub(/^.*}[ \t]*/, "", x); sub(/[ \t]*;.*$/, "", x)
+      if (x == nm) { f = 1; exit }
+      buf = ""; depth = 0
     }
     END { exit (f?0:1) }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c \
         $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c $SIGEXTRA 2>/dev/null; then
@@ -386,12 +416,79 @@ cb_split() {
   }'
 }
 
+# NOME del TIPO PUNTATO di un parametro VERO: `Pt2 *a` -> `Pt2`, `const GeoPoint *p` -> `GeoPoint`.
+# Il nome di un typedef non porta mai asterischi, qualificatori ne' il nome del parametro: cercarlo
+# con quelli non trova niente (`index($0,"Pt2*a")` sulla riga `typedef … } Pt2;` vale 0 — era il
+# NOLINK di `ffi_udt_array`/`ffi_udt_combo`: `extern void pts_scale(Pt2*a, …)` senza `typedef … Pt2;`).
+# `wasm_ffi_signature.sh` CONSERVA il nome del parametro (serve al puntatore a funzione): qui si
+# toglie, con la stessa regola del ritorno (`s/[[:space:]]*[A-Za-z_][A-Za-z0-9_]*[[:space:]]*$/`),
+# ma solo se e' preceduto da spazio o `*` — altrimenti `Pt2` nudo verrebbe svuotato.
+strip_ptr() {
+  local t="$1"
+  case "$t" in *'(*'*) ;; *) t="$(printf '%s' "$t" | sed -E 's/([[:space:]*])[A-Za-z_][A-Za-z0-9_]*[[:space:]]*$/\1/')" ;; esac
+  t="${t#const }"; t="${t#volatile }"
+  while :; do case "$t" in
+    *' ') t="${t% }" ;;
+    *'*') t="${t%\*}" ;;
+    *) break ;;
+  esac; done
+  printf '%s' "$t"
+}
+
+# TIPO di un parametro VERO senza il NOME: `Pt2 *a` -> `Pt2 *`, `int64_t n` -> `int64_t`,
+# `double (*cb)(int)` -> invariato (il nome, li', fa parte del dichiaratore). Serve al `case`
+# sul tipo e al `memcpy` della copia UDT: con il nome attaccato NESSUN ramo combaciava e
+# l'argomento finiva nudo (`ffimap.c:11: incompatible pointer types passing
+# 'gmb_ffi_udt_Pt2_t *' to parameter of type 'Pt2 *'`).
+strip_pname() {
+  local t="$1"
+  case "$t" in *'(*'*) printf '%s' "$t"; return ;; esac
+  printf '%s' "$(printf '%s' "$t" | sed -E 's/([[:space:]*])[A-Za-z_][A-Za-z0-9_]*[[:space:]]*$/\1/')"
+}
+
+# ── INDICE DEI NOMI DI TYPEDEF (una sola passata su tutti i sorgenti) ────────────────────────
+# Un identificatore che NON e' un typedef (un campo, un nome di variabile, un tipo base gia'
+# noto) non deve far scandire ~650 file: l'indice si costruisce UNA volta, con lo STESSO
+# criterio di `emit_typedef`, e un nome che non c'e' esce subito. Forme coperte:
+# `typedef … Nome;` (nome = ultimo identificatore) e `typedef R (*Nome)(…)`.
+TD_NAMES=""; TD_INDEXED=0
+td_index() {
+  [ "$TD_INDEXED" = 1 ] && return 0
+  TD_INDEXED=1
+  TD_NAMES=$(LC_ALL=C awk '
+    {
+      if (buf == "") { if ($0 !~ /^[ \t]*typedef[ \t]/) next; buf = $0 }
+      else buf = buf "\n" $0
+      l = $0
+      depth += gsub(/\{/, "{", l); depth -= gsub(/\}/, "}", l)
+      if (depth > 0) next
+      if (buf !~ /;[ \t]*$/) next
+      s = buf; buf = ""; depth = 0
+      sub(/;[ \t]*$/, "", s); sub(/[ \t]+$/, "", s)
+      if (match(s, /\(\*[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*\)/)) {
+        t = substr(s, RSTART, RLENGTH); gsub(/[^A-Za-z0-9_]/, "", t); print t
+      } else {
+        n = split(s, p, /[^A-Za-z0-9_]+/)
+        for (i = n; i >= 1; i--) if (p[i] != "") { print p[i]; break }
+      }
+    }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c \
+            $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c \
+            $SIGEXTRA 2>/dev/null | sort -u)
+}
+td_known() {
+  td_index
+  # indice non costruibile (nessun sorgente leggibile): si resta sul comportamento di prima
+  [ -n "$TD_NAMES" ] || return 0
+  case $'\n'"$TD_NAMES"$'\n' in *$'\n'"$1"$'\n'*) return 0 ;; esac
+  return 1
+}
+
 # Un tipo che NON e' base va DEFINITO nel file generato: il typedef puo' stare nel C emesso
 # (UDT: `gmb_ffi_udt_<nome>_t`), in un header della famiglia, o in un `.c` (es. `ofx_test_t`
 # in gs_dict_abi.c) o in un header di un'ALTRA lib (es. `gc_real` in compute/gc_core.h).
 UDTS_DONE=""
 emit_typedef() {
-  local name="$1" td lib
+  local name="$1" td lib _dep
   # puntatore a funzione scritto IN LINEA: non e' un typedef, niente da emettere
   case "$name" in '(*'*) return ;; esac
   # typedef di un puntatore a funzione con parametri (R (*)(...)): e' un tipo gia' completo
@@ -412,31 +509,61 @@ emit_typedef() {
   # inline: in C il typedef e il tipo inline `double (*)(double*, int64_t)` NON sono lo stesso
   # tipo, quindi il thunk deve usare il NOME (`ofx_sim_fv a1`) e il typedef va emesso in testa.
   # gia' nel testo degli header inclusi? allora niente: ri-emetterlo sarebbe una ridefinizione.
+  # (typedef anche su PIU' righe: `typedef struct {` … `} Nome;` — l'accumulo e' brace-aware)
   printf '%s\n' "$FAMHDR" | LC_ALL=C awk -v nm="$name" '
-    /^[ \t]*typedef[ \t]/ { p = index($0, nm)
-      if (p > 0) { r = substr($0, p + length(nm)); if (r ~ /^[ \t]*[;)]/) F = 1 } }
+    {
+      if (buf == "") { if ($0 !~ /^[ \t]*typedef[ \t]/) next; buf = $0 }
+      else buf = buf "\n" $0
+      l = $0
+      depth += gsub(/\{/, "{", l); depth -= gsub(/\}/, "}", l)
+      if (depth > 0) next
+      if (buf !~ /;[ \t]*$/) next
+      p = index(buf, nm)
+      if (p > 0) { r = substr(buf, p + length(nm)); if (r ~ /^[ \t]*[;)]/) F = 1 }
+      buf = ""; depth = 0
+    }
     END { exit (F ? 0 : 1) }' && return
+  # Nome che non e' un typedef dichiarato da noi (`Pt2` si', `Pt2*a` no): inutile scandire.
+  td_known "$name" || return
   case " $UDTS_DONE " in *" $name "*) return ;; esac
   UDTS_DONE="$UDTS_DONE $name"
   # (testo LETTERALE, non regex: `index` invece di `~`, il nome puo' contenere `(*)(...)`)
+  # L'accumulo e' brace-aware: un typedef di struct su piu' righe finisce quando le graffe sono
+  # chiuse e la riga chiude con `;` — fermarsi alla prima riga che finisce con `;` prenderebbe
+  # solo i campi (`int32_t f0, …;`) e perderebbe `} Wide64;`.
   td=$(LC_ALL=C awk -v nm="$name" '
-    /^[ \t]*typedef[ \t]/ {
-      p = index($0, nm)
-      if (p > 0) { r = substr($0, p + length(nm)); if (r ~ /^[ \t]*[;)]/) {
-        line = $0; sub(/^[ \t]+/, "", line)
-        if (line !~ /;[ \t]*$/) line = line ";"
-        print line; exit
-      } }
+    {
+      if (buf == "") { if ($0 !~ /^[ \t]*typedef[ \t]/) next; buf = $0 }
+      else buf = buf "\n" $0
+      l = $0
+      depth += gsub(/\{/, "{", l); depth -= gsub(/\}/, "}", l)
+      if (depth > 0) next
+      if (buf !~ /;[ \t]*$/) next
+      p = index(buf, nm)
+      if (p > 0) { r = substr(buf, p + length(nm)); if (r ~ /^[ \t]*[;)]/) { print buf; exit } }
+      buf = ""; depth = 0
     }' "$C" $ROOT/shared/libs/*/include/*.h $ROOT/shared/libs/*/src/*.c \
             $ROOT/packages/*/*/include/*.h $ROOT/packages/*/*/src/*.c \
-            $SIGEXTRA 2>/dev/null | head -1)
-  [ -n "$td" ] && echo "$td"
+            $SIGEXTRA 2>/dev/null)
+  [ -n "$td" ] || return 0
+  # Un typedef emesso puo' CITARE altri typedef (struct annidata: `vec_outer_t` cita
+  # `vec_inner_t`, che vive in un'altra riga di un altro file): il prototipo che lo usa non
+  # compila finche' anche quelli non ci sono. Si emettono PRIMA (C: dichiarazione prima dell'uso)
+  # e solo se sono davvero typedef (l'indice evita le scansioni per i nomi di campo).
+  for _dep in $(printf '%s' "$td" | LC_ALL=C tr -cs 'A-Za-z0-9_' '\n' | sort -u); do
+    [ "$_dep" = "$name" ] && continue
+    emit_typedef "$_dep"
+  done
+  echo "$td"
 }
 
 UDTS_DONE=""
 UDT_NO=""; UDT_YES=""
 while IFS=$TAB read -r s ret ctypes; do
   [ -z "$s" ] && continue
+  # Scorciatoie di tipo delle lib (`i64`/`u32`/`f64`): l'extern e l'adattatore sono TESTO NOSTRO
+  # e non includono l'header che le definisce. Vedi norm_shorthand().
+  ret="$(norm_shorthand "$ret")"; ctypes="$(norm_shorthand "$ctypes")"
 
   # ---------- 0) firma VERA (header, poi .c), PRIMA della forma del thunk ----------
   # L'ordine conta: la forma del thunk (sotto) usa il NOME del typedef della firma vera per i
@@ -448,6 +575,10 @@ while IFS=$TAB read -r s ret ctypes; do
   # il secondo argomento (i parametri del CAST) disambigua i nomi definiti da PIU' lib
   # (`ofx_kmeans` esiste in stats con 5 parametri e in or con 10): vince l'ariata' del cast.
   RSIG=$(bash "$ROOT/tools/sh/wasm_ffi_signature.sh" "$s" "$ctypes" "$SIGEXTRA" "$SIGMAP" 2>/dev/null | tail -1)
+  # Scorciatoie di tipo delle lib anche nella firma VERA (`double (*)(double*, i64, ...)`):
+  # e' il parametro PUNTATORE A FUNZIONE il punto in cui il nome resta nudo (i tipi scalari
+  # passano da cast_ctype, quelli dentro un `(*)(...)` no). Vedi norm_shorthand().
+  RSIG="$(norm_shorthand "$RSIG")"
   RRET=""; RPARAMS=""
   if [ -n "$RSIG" ]; then
     # Ritorno e parametri della firma vera, tagliati PAREN-AWARE: il testo fra la PRIMA `(`
@@ -567,10 +698,15 @@ EOF
   DECL_HAY=$'\n'"$DECL_SYMS"$'\n'
   case "$DECL_HAY" in *$'\n'"$s"$'\n'*) DECLARED=1 ;; esac
   emit_typedef "$RRET"
+  _rt="$(strip_ptr "$RRET")"
+  [ "$_rt" = "$RRET" ] || emit_typedef "$_rt"
   while IFS= read -r tname; do
     [ -z "$tname" ] && continue
     # il typedef del PUNTATORE A FUNZIONE dichiarato dalla lib va emesso PRIMA del prototipo
     emit_typedef "$tname"
+    # ... e quello del tipo PUNTATO: il nome di un typedef non ha asterischi (`Pt2*a` -> `Pt2`).
+    _tb="$(strip_ptr "$tname")"
+    [ "$_tb" = "$tname" ] || emit_typedef "$_tb"
     emit_typedef "$(cast_ctype "$tname")"
   done <<EOF
 $(split_params "$RPARAMS")
@@ -607,7 +743,9 @@ EOF
     # estensioni array in coda al cast: oltre i parametri veri non si passano
     [ -n "$KEEPN" ] && [ "$k" -gt "$KEEPN" ] && continue
     CT=$(cast_ctype "$t")
-    RP=$(nth "$RPARAMS" "$k")
+    # Il tipo della firma vera SEMPRE senza il nome del parametro (`Pt2 *a` -> `Pt2 *`): il nome
+    # attaccato rompe ogni `case` sul tipo (vedi strip_pname).
+    RP=$(strip_pname "$(nth "$RPARAMS" "$k")")
     # Se manca il tipo della firma vera (non dovrebbe: c'e' per ogni simbolo) si usa il cast
     # tal quale, che e' il tipo del punto di chiamata e coincide con quello della lib.
     [ -z "$RP" ] && RP="$t"

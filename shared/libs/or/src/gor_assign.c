@@ -391,7 +391,7 @@ gor_real gor_transport_modi(int m, int n, const gor_real *supply, const gor_real
 
 /* ============================== QAP (tabu semplificato) ============================== */
 
-static unsigned long qap_rng(unsigned long *s)
+static unsigned long long qap_rng(unsigned long long *s)
 {
     *s = (*s * 6364136223846793005UL + 1442695040888963407UL);
     return *s >> 33;
@@ -408,17 +408,17 @@ static gor_real qap_cost(int n, const gor_real *A, const gor_real *B, const int 
 }
 
 gor_real gor_assign_qap_tabu(int n, const gor_real *A, const gor_real *B, int *p,
-                             int maxit, unsigned long seed)
+                             int maxit, unsigned long long seed)
 {
     int i, k;
     gor_real best;
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     if (n <= 0 || A == NULL || B == NULL || p == NULL) return 0.0;
     for (i = 0; i < n; i++) p[i] = i;
     best = qap_cost(n, A, B, p);
     for (k = 0; k < maxit; k++) {
-        int a = (int)(qap_rng(&s) % (unsigned long)n);
-        int b = (int)(qap_rng(&s) % (unsigned long)n);
+        int a = (int)(qap_rng(&s) % (unsigned long long)n);
+        int b = (int)(qap_rng(&s) % (unsigned long long)n);
         int t;
         gor_real nc;
         if (a == b) continue;

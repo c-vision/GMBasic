@@ -918,25 +918,15 @@ public static class IlGpmRuntime
         => SpawnGoSub(scheduler, null, ownerSymbolId, args, wg);
 
     /// <summary>Come sopra ma con il task genitore: senza gruppo esplicito il figlio si
-    /// registra sul gruppo implicito del genitore (WAIT nuda; bug 2026-10-01).</summary>
-    /// <param name="runtimeCallback">true per le callback spawnate dal RUNTIME (handler HTTP,
-    /// OnMessage/OnClose/OnError WebSocket): il loro errore lo consuma il chiamante e NON è
-    /// "non gestito" (niente exit 6). Vedi <see cref="PCodeTask.IsRuntimeCallback"/>.</param>
-    /// <remarks>La firma a 5 parametri è CERCATA PER TIPO dall'emitter GPM v2
-    /// (<c>IlCoroutineEmitter.MethodEmitter.SpawnGoSubMethod</c>): non si aggiungono parametri
-    /// opzionali qui — cambiare la firma rendeva la ricerca <c>null</c> e il CIL emesso
-    /// (<c>call</c> verso un metodo nullo) non era più importabile (StepV2_* "Inconsistent
-    /// evaluation stack", output vuoto). Il flag <paramref name="runtimeCallback"/> vive
-    /// sull'overload a 6 parametri.</remarks>
-    public static PCodeTask SpawnGoSub(PCodeScheduler? scheduler, PCodeTask? parent, int ownerSymbolId, object?[] args, PCodeWaitGroup? wg)
-        => SpawnGoSub(scheduler, parent, ownerSymbolId, args, wg, runtimeCallback: false);
-
-    public static PCodeTask SpawnGoSub(PCodeScheduler? scheduler, PCodeTask? parent, int ownerSymbolId, object?[] args, PCodeWaitGroup? wg, bool runtimeCallback)    {
+    /// registra sul gruppo implicito del genitore (WAIT nuda; bug 2026-10-01). La firma a 5
+    /// parametri NON si tocca: l'emitter GPM v2 la cerca per TIPO
+    /// (<c>IlCoroutineEmitter.MethodEmitter.SpawnGoSubMethod</c>) — un parametro in più rendeva la
+    /// ricerca <c>null</c> e il CIL emesso non era importabile (StepV2_* rotto).</summary>
+    public static PCodeTask SpawnGoSub(PCodeScheduler? scheduler, PCodeTask? parent, int ownerSymbolId, object?[] args, PCodeWaitGroup? wg)    {
         if (scheduler == null)
             throw new InvalidOperationException("IlGpmRuntime.SpawnGoSub: nessuno scheduler attivo (GO SUB fuori dalla GPM IL).");
         var task = scheduler.CreateTask(0);
         task.Scheduler = scheduler;
-        task.IsRuntimeCallback = runtimeCallback;
         task.Frame = new PCodeCallFrame
         {
             OwnerProcedure = ownerSymbolId,
@@ -1285,12 +1275,19 @@ public static class IlGpmRuntime
     }
 
     /// <summary>WAITKEY (G7, frame.Await — niente campi I/O task-global): se un tasto è in coda
-    /// lo consuma; altrimenti crea IlWaitKeyAwait su frame.Await (registra il task in
+    /// lo consuma; a EOF (nessuna sorgente di tasti: IlRuntime.HasNoKeySource) torna subito con
+    /// "" come il percorso flat (ReadKey: Console.KeyAvailable che lancia), VM/C e C99Native;
+    /// altrimenti crea IlWaitKeyAwait su frame.Await (registra il task in
     /// IlRuntime.InkeyWaiters) e parcheggia. QueueInkey sveglia → re-entry consuma.</summary>
     public static bool WaitKeyStep(PCodeTask task, IlActivationFrame frame, out string key)
     {
         key = "";
+        // Tasto già in coda PRIMA del controllo di EOF: è l'ordine delle gambe C (typeahead →
+        // isatty(0)==0 → "") — invertendolo un SENDKEY pre-iniettato resterebbe in coda.
         if (IlRuntime.TryDequeueInkey(out key)) { frame.Await = null; return true; }
+        // Nessuna sorgente (EOF): il park non ha scadenza e il watchdog lo esclude, quindi il
+        // run resterebbe appeso. Uscita immediata con "" come sulle altre tre gambe.
+        if (IlRuntime.HasNoKeySource()) { frame.Await = null; key = ""; return true; }
         if (frame.Await is IlWaitKeyAwait op)
         {
             if (op.TryConsume(out var v, out var err))

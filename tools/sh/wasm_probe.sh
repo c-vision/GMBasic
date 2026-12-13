@@ -11,6 +11,10 @@
 #                              path, fase, esito, dettaglio (fase = emit | cc_wasm)
 #   runtime-lib <outdir>       archivia il runtime core compilato per wasm
 #                              (outdir/libgmb_runtime_wasm.a)
+#   eval-lib <outdir>          archivio del VALUTATORE (compilatore C + VM/C) per wasm
+#                              (outdir/libgmb_eval_wasm.a): su WASI non c'è dlopen, il
+#                              valutatore si linka DENTRO il `.wasm`
+#   src-stamp                  impronta dei sorgenti/header del runtime (una riga)
 #   run <lista> [--verbose]    link + esegue con node:wasi + confronta con l'`EXPECT`
 #                              del MiniTest (normalizzazione dell'oracolo ufficiale)
 #
@@ -24,7 +28,7 @@ G="$ROOT/GMBasic"
 R="$G/native/gmb_runtime_c"
 LLM="${LLMENV:-$ROOT/../LLMEnv}"
 
-usage() { sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 # --- risoluzione zig: mai un percorso versionato cablato -------------------
 ZIG_ARG=()
@@ -71,7 +75,11 @@ inc_flags() {
     -I "$G/native/gmb_torch/include" -I "$G/native/gmb_doc_c/include"
     -I "$G/gmbllm/include"
     -I "$ROOT/shared/libs/graphics/include" -I "$ROOT/shared/libs/math/include"
-    -I "$ROOT/shared/libs/compute/include" -I "$ROOT/shared/libs/geo/include")
+    -I "$ROOT/shared/libs/compute/include" -I "$ROOT/shared/libs/geo/include"
+    # `gmb_wasm_posix.c` definisce le FFI NATIVE assenti su wasm e ne usa le dichiarazioni
+    # (`gmb_call.h`: `gmb_call_slot`, `gmb_closure_create`): stesso contratto, nessuna copia
+    # di struct. Sta in fondo alla lista, così nessun header del runtime viene ombreggiato.
+    -I "$G/native/gmb_vm_c")
   INC+=(${TP_INC[@]+"${TP_INC[@]}"})
   if [ -d "$LLM" ]; then
     INC+=(-I "$LLM/LLMCodec/include" -I "$LLM/LLMJinja" -I "$LLM/LLMEngine/moe/include"
@@ -108,7 +116,11 @@ cmd_measure() {
   mkdir -p "$out"
   local f base c err
   while IFS= read -r f; do
-    [ -z "$f" ] && continue
+    # Righe vuote e COMMENTI (`#`) non sono campioni: l'elenco versionato è documentato con
+    # note per data, e un `#` preso per percorso diventerebbe un MISSING (misurato il
+    # 2026-12-10: il conteggio atteso del gate contava le righe di commento e stampava un
+    # falso `PASS=148/151`).
+    case "$f" in ''|'#'*) continue;; esac
     base="$(printf '%s' "$f" | tr '/' '_' | sed 's/\.bas$//')"
     c="$out/$base.c"
     if ! "$ROOT/bin/gmbnative" "$f" "$c" --no-exe --profile core >"$out/$base.emit.log" 2>&1; then
@@ -129,49 +141,31 @@ cmd_measure() {
 }
 
 # --- runtime-lib ----------------------------------------------------------
-# Esclusioni misurate (piano §1.4): classi fuori perimetro verso wasm.
-# GRAFICA (F12 passo A): `gmb_graphics`/`gmb_gfx` NON sono piu' esclusi in blocco. Il
-# sottosistema gmb_graphics (framebuffer software, palette, primitive, sprite, texture,
-# canvas) e `gmb_gfx_input`/`gmb_gfx_cellfont` sono CORE: compilano per wasm32-wasi e sono
-# la base della presentazione (canvas 2D nel browser). Le UNICHE eccezioni per file sono
-# elencate piu' sotto (dipendenza esterna: SDL_ttf, Vulkan) con la causa scritta.
-WASM_EXCLUDE='gmb_sql|gmb_rdd|gmb_csv_vtab|gmb_parquet_vtab|gmb_secondbrain|gmb_ai|gmb_agent|gmb_rag|gmb_brain|gmb_grep|gmb_regex_extra|gmb_compress|gmb_bzip2|gmb_zip|gmb_network|gmb_ws_|gmb_http|gmb_net|gmb_sdl|gmb_tui|gmb_iconsole|gmb_console_extra|gmb_joy|gmb_keyboard_extra|gmb_tray|gmb_form|gmb_ui_|gmb_fetch|gmb_connector|gmb_mqtt|gmb_messag|gmb_signal|gmb_shell|gmb_proc|gmb_subprocess|gmb_module|gmb_doc|gmb_md|gmb_ffi|gmb_ws_client|gmb_ml|gmb_torch|gmb_peek|gmb_print_using|gmb_screen|gmb_screens|gmb_input|gmb_widget|gmb_bsp|gmb_read|gmb_mouse|gmb_cua'
-# ATTENZIONE ai prefissi: `gmb_form` combacia anche con `gmb_format.c` (NON e' UI form).
-WASM_EXCLUDE="$(printf '%s' "$WASM_EXCLUDE" | sed 's/|gmb_form|/|gmb_form_|/')"
-WASM_EXCLUDE="$WASM_EXCLUDE|gmb_form\\.c"
-# Fuori perimetro per DIPENDENZA ESTERNA, non per classe di dominio (piano §7, F8).
-# Sono i moduli che non compilano su wasm32 e NON si sostituiscono con stub: ognuno richiede
-# un cross di terze parti o una primitiva che WASI preview1 non ha. Restano fuori dal profilo
-# (il programma che ne ha bisogno non è un programma testuale portabile), quindi si escludono
-# QUI — così il conteggio del profilo è onesto (0 fallimenti) e la ragione è scritta una volta.
-#   gmb_distill        NON PIU' ESCLUSO (F4c): con il closure LLM nel profilo (llmtoken/pcre2)
-#                      compila e si archivia come gli altri moduli core. `dlopen` esiste in
-#                      wasi-libc e restituisce NULL: il sample di distillazione riporta la
-#                      capacita' assente a runtime, non un finto successo.
-#   gmb_ipc_client     spawn di processo (`posix_spawn`/`pipe`/`waitpid`, `getrusage`)
-#   gmb_memory         sqlite3 (`sqlite3.h`; l'amalgama non è nel repo, solo l'header)
-#   gmb_orchestration  sqlite3
-#   gmb_vectordb       sqlite3
-#   gmb_moestream      `dlopen`/`dladdr` del motore LLM (`Dl_info` non esiste in wasm)
-#   gmb_msg            socket (`socket`/`connect`, assente in WASI preview1)
-#   gmb_observe_sources `popen` + socket
-#   gmb_pkg_ecdsa      OpenSSL (`openssl/evp.h`, non cross-compilato)
-#   gmb_pkg_ed25519    OpenSSL
-# Le singole voci sono nomi di FILE esatti (`\.c`): nessun prefisso condiviso con moduli core.
-WASM_EXCLUDE="$WASM_EXCLUDE|gmb_ipc_client\\.c|gmb_memory\\.c|gmb_orchestration\\.c|gmb_vectordb\\.c|gmb_moestream\\.c|gmb_msg\\.c|gmb_observe_sources\\.c|gmb_pkg_ecdsa\\.c|gmb_pkg_ed25519\\.c"
-# GRAFICA — eccezioni per SINGOLO FILE (F12 passo A), ognuna con la causa vera:
-#   gmb_graphics_text   testo con font TrueType: include <SDL2/SDL_ttf.h>. Nessun cross di
-#                       SDL_ttf per wasm; il testo su wasm passa dal font a celle
-#                       (`gmb_gfx_cellfont.c`, nel profilo) e dal present del browser.
-#   gmb_gfx_vulkan      present Vulkan (MoltenVK): include <vulkan/vulkan.h>.
-#   gmb_graphics_controls_px  renderer PIXEL dei controlli: si registra sopra i widget TUI
-#                       (`gmb_tui_widgets.h`), che nel profilo non ci sono. Il registry resta
-#                       VUOTO — che e' lo stato documentato del file (`gmb_px_renderer.h`:
-#                       "in headless il registry è vuoto, nessun renderer pixel").
-# `gmb_gfx_present_sdl.c` NON si esclude: senza `GMB_GFX_SDL_PRESENT` compila il ramo
-# headless che definisce `gmb_gfx_present_video_is_real` (=0) e
-# `gmb_gfx_present_push_sprite` (no-op), gli stessi simboli che il nativo headless usa.
-WASM_EXCLUDE="$WASM_EXCLUDE|gmb_graphics_text\\.c|gmb_gfx_vulkan\\.c|gmb_graphics_controls_px\\.c"
+# PROFILO: "tutto cio' che compila", non piu' una lista di domini fuori perimetro.
+# PERCHE' E' CAMBIATO (2026-12-10). Il profilo a esclusione di domini (ai/agent/network/
+# tui/sdl/doc/ffi/tray/…) nasceva dal fatto che quei moduli non compilavano per wasm. Con le
+# correzioni di portabilita' (guardie `__wasm32__`, `gmb_wasm_posix.c`, header di terze parti)
+# compilano TUTTI: misurato con i 404 sorgenti del runtime, restano fuori solo i file qui sotto,
+# ognuno con la sua causa vera. Il profilo stretto non era solo inutile: era la ragione per cui
+# il valutatore a runtime non si poteva linkare (il dispatcher della VM referenzia OGNI dominio;
+# escluderne uno lascia `undefined symbol` al link del `.wasm`).
+# Le voci sono NOMI DI FILE ESATTI (`\.c`), mai prefissi: un prefisso come `gmb_form` combacia
+# anche con `gmb_format.c` e un prefisso largo (`gmb_ui_`) scarta moduli core.
+#   gmb_graphics_text          testo con font TrueType: include <SDL2/SDL_ttf.h>. Nessun cross di
+#                              SDL_ttf per wasm; il testo su wasm passa dal font a celle
+#                              (`gmb_ui_wasm_text.c` + `gmb_gfx_cellfont.c`).
+#   gmb_graphics_textscreen    il MODELLO 80x25 arriva DENTRO `gmb_ui_wasm_text.c` (lo `#include`
+#                              come sorgente). Compilarlo anche a parte da' `duplicate symbol:
+#                              gmb_gfx_textscreen_*` nel link (misurato il 2026-12-10).
+#   gmb_ui_null                facce UI "nulle" del NATIVO: definiscono gli stessi
+#                              `gmb_gfx_text_*`/`render_cells` che sul wasm fornisce
+#                              `gmb_ui_wasm_text.c` (a celle) → doppia definizione. Nel profilo
+#                              wasm vince l'implementazione a celle; il resto delle facce
+#                              (finestre, dialoghi) arriva dalla VM (`gmb_tui_*`, `gmb_vm_tui*`).
+#   gmb_gfx_vulkan             present Vulkan (MoltenVK): include <vulkan/vulkan.h>.
+#   gmb_pkg_ecdsa              OpenSSL (`openssl/evp.h`), non cross-compilato per wasm.
+#   gmb_pkg_ed25519            OpenSSL.
+WASM_EXCLUDE='gmb_graphics_text\.c|gmb_graphics_textscreen\.c|gmb_ui_null\.c|gmb_gfx_vulkan\.c|gmb_pkg_ecdsa\.c|gmb_pkg_ed25519\.c'
 # 3D + AUDIO nel profilo (F12 passo C, 2026-12-06). `gmb_3d*` e la catena audio NON sono piu'
 # fuori perimetro: il motore 3D e' C portabile (`math`/`string` + la suite `gm_gfx_*`) e
 # `SCENE PRESENT` copia gia' il target nella pagina 2D (`gmb_gfx_present_argb_at`), quindi
@@ -182,24 +176,11 @@ WASM_EXCLUDE="$WASM_EXCLUDE|gmb_graphics_text\\.c|gmb_gfx_vulkan\\.c|gmb_graphic
 # `gmb_audio.c` e `gmb_audio_dev.c` (dlopen: in wasi-libc esiste e restituisce NULL → nessun
 # device, gain/pan calcolati, silenzio). `gmb_synth.c` era gia' nel profilo. Il silenzio
 # vero e proprio (WebAudio/AudioWorklet) resta il passo D del piano.
-# moduli core che il filtro per nome classificherebbe UI (piano §1.4)
-# `gmb_ui_gfx.c` è la TABELLA dell'interfaccia grafica (una variabile core, vuota
-# finché il modulo UI non la installa): il filtro la scarta per il prefisso `gmb_ui_`,
-# non perché sia UI. Compilarla è la definizione vera, non un surrogato.
-# `gmb_ui_null_core.c` è il backend nullo delle facce UI che il core referenzia
-# (F5): anche lui è `gmb_ui_*` per scelta esplicita del piano, quindi si aggiunge qui.
-# `gmb_ffi_dl_wasm.c` è il loader FFI statico del profilo (F6): il filtro lo scarta
-# per il prefisso `gmb_ffi`, ma è il runtime a doverlo definire, non lo stub del tool.
-# `gmb_brains.c` è la RISOLUZIONE dei cervelli (vendor → exe → brainsDir → cache): il filtro
-# la scarta perché `gmb_brain` è un PREFISSO e combacia con `gmb_brains`; il file però non
-# tocca SQLite ed è ciò che il motore grafo usa per trovare il JSON di un cervello (F8b).
-WASM_EXTRA='gmb_screen_buffer.c gmb_ui_null.c gmb_ui_gfx.c gmb_ui_null_core.c gmb_ffi_dl_wasm.c gmb_brains.c gmb_input_feeder.c'
-# Testo sulla pagina grafica nel profilo (F12 passo A): `PRINT`/`LOCATE`/`TEXTHEIGHT`,
-# le griglie `render_cells*` e il modello IDENTICO dello schermo di testo 80x25
-# (`#include` di gmb_graphics_textscreen.c, che CMake non compila per wasm) coi glifi a
-# celle. Il file è `__wasm32__` soltanto: sul nativo la TU è vuota e le definizioni vere
-# restano gmb_graphics_text.c / gmb_graphics_textscreen.c.
-WASM_EXTRA="$WASM_EXTRA gmb_ui_wasm_text.c"
+# NIENTE PIU' "EXTRA DA RIAGGIUNGERE". Con il profilo "tutto cio' che compila" i moduli che
+# il vecchio filtro per prefisso scartava (`gmb_ui_*`, `gmb_ffi*`, `gmb_brains`, `gmb_screen*`,
+# `gmb_input*`, `gmb_torch`, `gmb_doc`, …) arrivano dal giro dei `src/*.c`: non serve piu'
+# elencarli a mano (e un elenco a mano che invecchia e' peggio di nessun elenco).
+WASM_EXTRA=''
 
 # MOTORE CHART (F12 residui): `gmb_graphics_chart.c` e' solo l'ADAPTER sopra il motore
 # portabile `native/gmb_chart/` (`gmb_chart_free`/`gmb_chart_draw_cmd`). Quel motore non
@@ -217,6 +198,14 @@ WASM_EXTRA_SRC=("$G/native/gmb_chart/src/gmb_chart_core.c" "$G/native/gmb_chart/
 for _gm_src in "$ROOT/shared/libs/graphics/src/gm_"*.c; do WASM_EXTRA_SRC+=("$_gm_src"); done
 unset _gm_src
 
+# SUITE GEO (`shared/libs/geo`): `gmb_3d_terrain.c`/`gmb_3d_terrain_src.c` chiamano `geo_*`
+# (ellissoide, ECEF/ENU, tile web-mercator, terreno). È C puro (`math`/`string`), nessuna
+# dipendenza di piattaforma, e vive fuori da $R/src: entra con lo stesso giro.
+for _geo_src in "$ROOT/shared/libs/geo/src/"*.c; do
+  [ -f "$_geo_src" ] && WASM_EXTRA_SRC+=("$_geo_src")
+done
+unset _geo_src
+
 # IMPRONTA DEL CONTENUTO del kernel wasm (sorgenti+header del runtime e sorgenti extra).
 # PERCHE' ESISTE. Gli oggetti si riusavano per sola esistenza (la staleness per mtime copriva
 # i `.c`, non gli header) e il chiamante (`wasm_test_boot.sh`) saltava del tutto `runtime-lib`
@@ -228,11 +217,66 @@ unset _gm_src
 # diversa, e `runtime-lib` scarta gli oggetti (un header toccato rende stantio ogni oggetto).
 # 0,07 s su ~580 file: si paga una volta per esecuzione, non per oggetto.
 wasm_src_stamp() {
-  (
+  local src excl
+  src="$(
     cd "$ROOT" || exit 1
     { find "$R/src" "$R/include" -type f \( -name '*.c' -o -name '*.h' \) -print
       printf '%s\n' ${WASM_EXTRA_SRC[@]+"${WASM_EXTRA_SRC[@]}"}
     } | LC_ALL=C sort | xargs shasum -a 1 2>/dev/null | shasum | cut -c1-16
+  )"
+  # L'ELENCO delle esclusioni fa parte dell'impronta: cambiare QUALI file entrano nel
+  # profilo lascia in `obj/` gli oggetti di prima, e l'archivio si riusa così com'è
+  # (misurato il 2026-12-10: aggiunto `gmb_graphics_textscreen\.c` a WASM_EXCLUDE, il giro
+  # ha riscritto `compilati: 0` e l'archivio conteneva ANCORA quel membro → `duplicate
+  # symbol` al link). Con l'elenco nell'impronta un cambio di profilo ricompila da zero,
+  # come un header modificato. NB: non entra nella pipe dei file — `xargs shasum` tratta
+  # ogni argomento come un NOME DI FILE, e una stringa di regex verrebbe scartata.
+  excl="$(printf '%s' "$WASM_EXCLUDE" | shasum | cut -c1-16)"
+  # Anche il CLOSURE LLM (archivio SUO, ma costruito DENTRO `runtime-lib`) fa parte
+  # dell'impronta. Senza, l'aggiunta di una sorgente al closure era INVISIBILE: il
+  # chiamante vedeva `.src.status` invariato, non invocava `runtime-lib`, e il link usava
+  # un `libgmb_llm_wasm.a` vecchio → `undefined symbol: llmengine_moe_*` (misurato il
+  # 2026-12-10 aggiungendo il supporto MoE al gateway AI).
+  printf '%s-%s-%s\n' "$src" "$excl" "$(llm_src_stamp)"
+}
+
+# Elenco dei sorgenti del CLOSURE LLM (un percorso per riga, ordine stabile).
+# Fonte UNICA: lo consumano `llm_closure` (cosa compila) e `llm_src_stamp` (cosa lo invalida).
+# Prima l'elenco viveva SOLO dentro `llm_closure`, e un'impronta costruita sulle CARTELLE non
+# poteva vedere un cambio di SELEZIONE: aggiunti `LLMEngine/moe/src/*.c` il hash restava
+# identico, `runtime-lib` non veniva invocato e il link usava il vecchio archivio →
+# `undefined symbol: llmengine_moe_quant_alloc_bits_min` (misurato il 2026-12-10).
+llm_srcs() {
+  local f
+  for f in "$LLM"/LLMEngine/moe/src/*.c; do printf '%s\n' "$f"; done
+  for f in "$LLM"/LLMCodec/src/*.c; do
+    case "$(basename "$f")" in llmcodec_make_qp.c) continue;; esac
+    printf '%s\n' "$f"
+  done
+  printf '%s\n' \
+    "$LLM/LLMToken/llmtoken.c" "$LLM/LLMToken/llmtoken_sp.c" "$LLM/LLMToken/llmtoken_wordpiece.c" \
+    "$LLM/LLMDesc/llmdesc.c" \
+    "$LLM/LLMJinja/llmjinja.c" "$LLM/LLMJinja/llmjinja_builtins.c" \
+    "$LLM/LLMEngine/plugin/llmengine_plugin.c" \
+    "$G/gmbllm/src/llmmodelio_model.c" "$G/gmbllm/src/llmmodelio_imatrix.c" \
+    "$G/gmbllm/src/llmmodelio_infer.c" "$G/gmbllm/src/llmmodelio_tokenizer.c" \
+    "$G/gmbllm/src/llmmodelio_compare.c" "$G/gmbllm/src/llmmodelio_patch.c" \
+    "$G/gmbllm/src/llmmodelio_mlx_merge.c" "$G/gmbllm/src/llmmodelio_registry.c" \
+    "$G/gmbllm/src/llmmodelio_recover.c" "$G/gmbllm/src/llmmodelio_derive.c" \
+    "$G/gmbllm/src/llmmodelio_quanterror.c" \
+    "$G/gmbllm/src/llmcodec_gguf_mlx.c" \
+    "$G/gmbllm/src/quant/llmcodec_iq2_xxs.c" "$G/gmbllm/src/quant/llmcodec_iq4_xs.c" \
+    "$G/gmbllm/src/quant/llmcodec_moe_quant.c"
+}
+
+# Impronta delle sorgenti del closure LLM: ELENCO (percorsi) + CONTENUTO di ognuno. Usata
+# DUE volte — dentro `wasm_src_stamp` (così il chiamante invalida `runtime-lib`) e dentro
+# `llm_closure` (così gli oggetti si ricompilano quando cambia una sorgente o la selezione,
+# non solo quando manca il `.o`).
+llm_src_stamp() {
+  (
+    cd "$ROOT" || exit 1
+    llm_srcs | LC_ALL=C sort | xargs shasum -a 1 2>/dev/null | shasum | cut -c1-16
   )
 }
 
@@ -261,6 +305,13 @@ llm_closure() {
   local out="$1"
   mkdir -p "$out"
   rm -f "$out/skip.txt"
+  # Staleness: il riuso per sola esistenza del `.o` non vede una sorgente MODIFICATA (era
+  # lo stesso difetto del runtime, qui sul closure LLM). L'impronta è la stessa usata da
+  # `wasm_src_stamp`, così il chiamante e il closure non possono divergere.
+  local lsrc; lsrc="$(llm_src_stamp)"
+  if [ ! -f "$out/.src.status" ] || [ "$(cat "$out/.src.status")" != "$lsrc" ]; then
+    rm -f "$out"/*.o
+  fi
   if [ ! -d "$LLM/LLMCodec/include" ]; then
     echo "LLMEnv non trovato in $LLM" >"$out/skip.txt"; return 1
   fi
@@ -273,26 +324,17 @@ llm_closure() {
   local inc=(-I "$R/include" -I "$R/src"
     -I "$G/gmbllm/include" -I "$G/gmbllm/include/quant" -I "$G/gmbllm/src"
     -I "$LLM/LLMCodec/include" -I "$LLM/LLMEngine/include" -I "$LLM/LLMEngine/moe/include"
-    -I "$LLM/LLMEngine/asr/include" -I "$LLM/LLMEngine/plugin"
+    -I "$LLM/LLMEngine/asr/include" -I "$LLM/LLMEngine/plugin" -I "$LLM/LLMEngine/Options"
     -I "$LLM/LLMToken" -I "$LLM/LLMDesc" -I "$LLM/LLMJinja" -I "$LLM/LLMCPU"
     -I "$PCRE_B/interface" -I "$SDS" -I "$CJSON")
 
-  # Sorgenti: codec intero tranne `llmcodec_make_qp.c` (i suoi due simboli hanno UNA copia
-  # nella sorgente PUL `quant/llmcodec_iq2_xxs.c`, che è quella linkata da `gmb_ai_llm`).
+  # Sorgenti: elenco UNICO in `llm_srcs` (lo stesso che alimenta l'impronta). Le terze
+  # parti (pcre2/sds/cJSON) si aggiungono qui perché non sono nostre sorgenti: la loro
+  # impronta è già coperta dall'archivio di terze parti (`libs_wasm_thirdparty.sh`).
   local srcs=()
   local f
-  for f in "$LLM"/LLMCodec/src/*.c; do
-    case "$(basename "$f")" in llmcodec_make_qp.c) continue;; esac
-    srcs+=("$f")
-  done
-  for f in "$LLM"/LLMToken/llmtoken.c "$LLM"/LLMToken/llmtoken_sp.c "$LLM"/LLMToken/llmtoken_wordpiece.c \
-           "$LLM"/LLMDesc/llmdesc.c \
-           "$G/gmbllm/src/llmmodelio_model.c" "$G/gmbllm/src/llmmodelio_imatrix.c" \
-           "$G/gmbllm/src/llmmodelio_infer.c" "$G/gmbllm/src/llmmodelio_tokenizer.c" \
-           "$G/gmbllm/src/llmcodec_gguf_mlx.c" \
-           "$G/gmbllm/src/quant/llmcodec_iq2_xxs.c" "$G/gmbllm/src/quant/llmcodec_iq4_xs.c" \
-           "$G/gmbllm/src/quant/llmcodec_moe_quant.c" \
-           "$SDS/sds.c" "$CJSON/cJSON.c"; do
+  while IFS= read -r f; do srcs+=("$f"); done < <(llm_srcs)
+  for f in "$SDS/sds.c" "$CJSON/cJSON.c"; do
     [ -f "$f" ] || { echo "sorgente LLM mancante: $f" >"$out/skip.txt"; return 1; }
     srcs+=("$f")
   done
@@ -319,6 +361,9 @@ llm_closure() {
     else n=$((n+1)); fi
   done
   echo "LLM wasm: compilati $n, falliti $fail"
+  # Impronta scritta SOLO a closure completa (stessa regola di `.src.status` del runtime):
+  # un giro fallito non deve lasciare uno stato "buono" sopra oggetti incompleti.
+  [ "$fail" -eq 0 ] && printf '%s\n' "$lsrc" > "$out/.src.status"
   [ "$fail" -eq 0 ]
 }
 
@@ -453,6 +498,11 @@ cmd_runtime_lib() {
       2>&1 | grep -m1 'error:' && fail=$((fail+1)) || n=$((n+1))
   done
   echo "compilati: $n   falliti: $fail"
+  # `ar r` AGGIORNA/AGGIUNGE i membri ma NON rimuove quelli spariti: ricreare l'archivio
+  # sopra uno vecchio lascia dentro gli oggetti di un profilo precedente (misurato il
+  # 2026-12-10: `gmb_graphics_textscreen.o` restava nell'archivio dopo l'esclusione →
+  # `duplicate symbol` al link). Si parte sempre da un archivio VUOTO.
+  rm -f "$out/libgmb_runtime_wasm.a"
   "$ZIG" ar rcs "$out/libgmb_runtime_wasm.a" "$out"/obj/*.o && ls -l "$out/libgmb_runtime_wasm.a"
   [ "$fail" -eq 0 ] && printf '%s\n' "$ui" > "$out/obj/.ui.status"
   # Stessa regola dell'ui.status: si scrive SOLO dopo l'archivio costruito, cosi' un giro
@@ -461,12 +511,116 @@ cmd_runtime_lib() {
   # Closure LLM in un archivio SUO: il suo stato non deve essere nascosto da un
   # `libgmb_runtime_wasm.a` già presente (riuso) né viceversa.
   if llm_closure "$out/llm"; then
+    rm -f "$out/libgmb_llm_wasm.a"
     "$ZIG" ar rcs "$out/libgmb_llm_wasm.a" "$out/llm"/*.o && ls -l "$out/libgmb_llm_wasm.a"
     echo "ok" > "$out/llm.status"
   else
     echo "skip: $(cat "$out/llm/skip.txt" 2>/dev/null)" > "$out/llm.status"
     echo "LLM escluso dal profilo wasm: $(cat "$out/llm.status")" >&2
   fi
+}
+
+# --- eval-lib -------------------------------------------------------------
+# Valutatore a RUNTIME come archivio statico per wasm: compilatore C (frontend+bytecode) +
+# VM/C (`gmb_vm_c`) + i moduli che il dispatcher della VM referenzia e che non stanno nel
+# runtime (documenti, torch, modello).
+# PERCHÉ UN ARCHIVIO SUO. Il valutatore è usato solo dai programmi che valutano espressioni a
+# runtime (SPEED SELECT/WHERE, SET FILTER, relazioni DBF, REQUIRE, replay): ~100 oggetti che
+# chi non ne ha bisogno non deve pagare. Sul nativo è una dylib caricata con dlopen; su wasm
+# `dlopen` non esiste, quindi si linka DENTRO il `.wasm` e `gmb_eval_hook.c` la chiama
+# direttamente (ramo `__wasm32__`, riferimento FORTE a `gmb_eval_run_env`).
+# L'ordine degli include NON è libero: ci sono DUE `gmb_semver.h` (frontend e runtime) con
+# contenuti diversi; il frontend deve vedere il suo, quindi la sua `include/` viene PRIMA.
+cmd_eval_lib() {
+  local out="${1:-}" ; [ -n "$out" ] || usage
+  shift
+  inc_flags
+  local EINC=(-I "$G/native/gmb_compiler_c/frontend/include"
+              -I "$G/native/gmb_compiler_c/frontend/src"
+              -I "$G/native/gmb_compiler_c/include"
+              -I "$G/native/gmb_compiler_c/src/model"
+              -I "$G/native/gmb_bytecode/include"
+              -I "$G/native/gmb_vm_c"
+              -I "$G/native/gmb_doc_c/include" -I "$G/native/gmb_doc_c/src"
+              -I "$G/native/gmb_torch/include")
+  EINC+=(${INC[@]+"${INC[@]}"})
+  mkdir -p "$out/obj"
+
+  # Sorgenti del closure. Esclusi SOLO i tre che non possono stare in un modulo statico:
+  #   gmb_vm_host.c      ha il `main()` del processo ospite
+  #   gmb_bsp_pinvoke.c  superficie P/Invoke del client C# (registra callback verso il managed)
+  #   gmb_call.c         libffi: su wasm le definizioni le dà `gmb_wasm_posix.c`
+  local SRC=()
+  SRC+=("$G"/native/gmb_compiler_c/frontend/src/*.c)
+  SRC+=("$G"/native/gmb_compiler_c/frontend/src/parser/*.c)
+  SRC+=("$G"/native/gmb_compiler_c/src/model/*.c)
+  SRC+=("$G"/native/gmb_bytecode/src/*.c)
+  SRC+=("$G"/native/gmb_doc_c/src/*.c)
+  SRC+=("$G"/native/gmb_torch/src/gmb_torch.c "$G"/native/gmb_torch/src/gmb_torch_str.c)
+  local _f
+  for _f in "$G"/native/gmb_vm_c/*.c; do
+    case "$(basename "$_f")" in
+      gmb_vm_host.c|gmb_bsp_pinvoke.c|gmb_call.c) continue ;;
+    esac
+    SRC+=("$_f")
+  done
+  unset _f
+
+  # Impronta del CONTENUTO (sorgenti+header): un header toccato invalida anche i `.c` non
+  # modificati, che il riuso per sola esistenza non copre (lezione di `runtime-lib`).
+  # Il suffisso è la VERSIONE DEL PROFILO DI FLAGS: cambiare le opzioni con cui si compila un
+  # oggetto non tocca sorgenti né header, quindi senza suffisso gli oggetti vecchi restano e
+  # l'archivio si riusa com'è (giro con `compilati: 0` e archivio SBAGLIATO). `-vmcore-oz` =
+  # `gmb_vm_core.c` compilato `-Oz` (vedi il perché nel loop di compilazione).
+  local src_stamp
+  src_stamp="$(
+    { for _f in "${SRC[@]}"; do printf '%s\n' "$_f"; done
+      find "$G/native/gmb_compiler_c/frontend/include" "$G/native/gmb_bytecode/include" \
+           "$G/native/gmb_vm_c" -maxdepth 2 -type f -name '*.h' -print 2>/dev/null
+    } | LC_ALL=C sort | xargs shasum -a 1 2>/dev/null | shasum | cut -c1-16
+  )-vmcore-oz1"
+  if [ ! -f "$out/obj/.src.status" ] || [ "$(cat "$out/obj/.src.status")" != "$src_stamp" ]; then
+    rm -f "$out/obj"/*.o
+    echo "eval wasm: sorgenti/header cambiati (o primo giro), oggetti ricompilati da zero"
+  fi
+
+  local n=0 fail=0 bn o err extra
+  for _f in "${SRC[@]}"; do
+    bn="$(basename "${_f%.c}")"
+    # PREFISSO `ev_` sul nome dell'oggetto (quindi sul membro d'archivio): il runtime ha un
+    # `gmb_semver.c` SUO, diverso da quello del frontend, e un archivio unico con due membri
+    # `gmb_semver.o` rende ambigua la risoluzione. Il nome del file non cambia i simboli.
+    o="$out/obj/ev_$bn.o"
+    [ -f "$o" ] && continue
+    extra=()
+    # I sorgenti di `gmb_vm_c` si compilano con `GMB_NATIVE_DB`, ESATTAMENTE come il target
+    # nativo (`target_compile_definitions(gmb_vm PRIVATE GMB_NATIVE_DB)`): è la macro che
+    # include `gmb_db.h` e dichiara i forward-decl di REGEX. Senza, clang recente promuove
+    # ogni uso a ERRORE (`call to undeclared function 'gmb_db_current_dbf'` /
+    # `'gmb_regex_is_match'`): non sono errori del codice, è il define che mancava.
+    case "$_f" in
+      "$G"/native/gmb_vm_c/*) extra=(-DGMB_NATIVE_DB) ;;
+    esac
+    # `gmb_vm_core.c` a `-Oz`, non `-O1`. `vm_run` è UNA funzione di 9.300 righe e Asyncify,
+    # quando la strumenta, assegna un locale NUOVO per ogni (call site × locale vivo): sul
+    # modulo linkato diventano 50.482 locali, sopra il tetto di 50.000 per funzione di V8/Node
+    # → `WebAssembly.compile(): local count too large`. NON è un errore del wasm: lo STESSO
+    # modulo non strumentato ha 131 locali in quella funzione e compila. A `-Oz` LLVM tiene
+    # molti meno valori vivi e il modulo asyncificato resta valido (misurato il 2026-12-10:
+    # 0 avvisi «large number of locals», Node compila, `speed/select` stampa `rows= 2`).
+    # Solo questo file: il resto del valutatore resta a `-O1`, così l'interprete paga il
+    # `-Oz` solo dove serve e i frammenti valutati a runtime restano veloci.
+    [ "$bn" = gmb_vm_core ] && extra+=(-Oz)
+    err="$("$ZIG" cc ${WASM_CC[@]+"${WASM_CC[@]}"} ${extra[@]+"${extra[@]}"} -c "${EINC[@]}" "$_f" -o "$o" 2>&1 | grep -m1 'error:')"
+    if [ -n "$err" ]; then
+      fail=$((fail+1)); echo "SKIP $bn.c: $(printf '%s' "$err" | sed 's/.*error: //' | cut -c1-90)"
+    else n=$((n+1)); fi
+  done
+  echo "eval compilati: $n   falliti: $fail"
+  rm -f "$out/libgmb_eval_wasm.a"
+  "$ZIG" ar rcs "$out/libgmb_eval_wasm.a" "$out"/obj/*.o && ls -l "$out/libgmb_eval_wasm.a"
+  [ "$fail" -eq 0 ] && printf '%s\n' "$src_stamp" > "$out/obj/.src.status"
+  [ "$fail" -eq 0 ]
 }
 
 # --- run ------------------------------------------------------------------
@@ -486,7 +640,11 @@ cmd_run() {
   local work="${WASM_PROBE_WORK:-${TMPDIR:-/tmp}/gmb_wasm_probe}"
   local pass=0 fail=0 nolink=0 unsup=0 slow=0 missing=0 f out
   while IFS= read -r f; do
-    [ -z "$f" ] && continue
+    # Righe vuote e COMMENTI (`#`) non sono campioni: l'elenco versionato è documentato con
+    # note per data, e un `#` preso per percorso diventerebbe un MISSING (misurato il
+    # 2026-12-10: il conteggio atteso del gate contava le righe di commento e stampava un
+    # falso `PASS=148/151`).
+    case "$f" in ''|'#'*) continue;; esac
     out="$(bash "$ROOT/tools/sh/wasm_test_boot.sh" --repo-fs "$work/wt" "$f" 2>&1)"
     # NEGATIVO DI COMPILAZIONE (`' EXPECT: COMPILE ERROR:`): il sorgente DEVE essere
     # RIFIUTATO dall'emitter, e il rifiuto E' il PASS. Stessa regola della gamba nativa
@@ -588,6 +746,7 @@ cmd_run() {
 case "${1:-}" in
   measure)     shift; cmd_measure "$@" ;;
   runtime-lib) shift; cmd_runtime_lib "$@" ;;
+  eval-lib)    shift; cmd_eval_lib "$@" ;;
   src-stamp)   wasm_src_stamp ;;
   run)         shift; cmd_run "$@" ;;
   -h|--help|"") usage ;;

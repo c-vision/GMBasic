@@ -552,6 +552,8 @@ internal sealed partial class PCodeProcessor
                 // nessuna sorgente (EOF) → torna subito come IL/VM-C/C99Native; altrimenti
                 // attendi la tastiera dell'host.
                 if (TryTakePendingKey(out _) || NoKeySource()) return;
+                // Sorgente console reale (solo TTY): il lettore parte pigro qui, prima del park.
+                PCodeConsoleKeyFeeder.EnsureActive(_runtime.Keyboard);
                 ParkAsync(task, PCodeWaitKind.Input,
                     ct => _runtime.Keyboard.ReadKeyAsync(ct),
                     _ => { });
@@ -572,6 +574,7 @@ internal sealed partial class PCodeProcessor
                 if (TryTakePendingKey(out var readyKey)) { ApplyKey(readyKey); return; }
                 // EOF: nessun tasto potrà arrivare — stringa vuota, parità con IL.
                 if (NoKeySource()) { task.PushRef(""); return; }
+                PCodeConsoleKeyFeeder.EnsureActive(_runtime.Keyboard);
                 ParkAsync(task, PCodeWaitKind.Input,
                     ct => _runtime.Keyboard.ReadKeyAsync(ct),
                     ApplyKey);
@@ -2108,6 +2111,7 @@ internal sealed partial class PCodeProcessor
                 // qui si parcheggiava sempre su ReadKeyAsync: in headless la coda non si
                 // riempiva mai, il TICK non finiva e camera_walk andava in timeout.
                 if (timeoutMs <= 0) { task.PushRef(Basic.IlBackend.IlRuntime.Inkey()); return; }
+                PCodeConsoleKeyFeeder.EnsureActive(_runtime.Keyboard);
                 ParkAsync(task, PCodeWaitKind.Input,
                     ct => _runtime.Keyboard.ReadKeyAsync(ct),
                     key =>
@@ -3974,15 +3978,7 @@ internal sealed partial class PCodeProcessor
             case SysCall.DBF_ZAP: { var e = ResolveDbfEngine(task, null); if (e != null) try { e.Zap(); } catch { } break; }
             case SysCall.DBF_REINDEX: { var e = ResolveDbfEngine(task, null); if (e != null) try { e.Reindex(); } catch { } break; }
             case SysCall.DBF_SET_DELETED: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetDeleted(on); break; }
-            case SysCall.DBF_SET_EXACT:
-                {
-                    var on = PopNum(task) != 0;
-                    /* Il flag governa `=` anche senza area DBF: va impostato SEMPRE. */
-                    Basic.IlBackend.IlRuntime.ExactStringCompare = on;
-                    var e = ResolveDbfEngine(task, null);
-                    if (e != null) e.SetExact(on);
-                    break;
-                }
+            case SysCall.DBF_SET_EXACT: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetExact(on); break; }
             case SysCall.DBF_SET_NEAR: { var on = PopNum(task) != 0; var e = ResolveDbfEngine(task, null); if (e != null) e.SetNear(on); break; }
             case SysCall.DBF_SET_UNIQUE: { var on = PopNum(task) != 0; var drv = ResolveDbfDriver(task, null); if (drv is Basic.Databases.Rdd.DbfDriver ud) ud.SetUnique(on); break; }
             case SysCall.DBF_SET_INDEX: { var closeFirst = PopNum(task) != 0; var path = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : ""; var drv = ResolveDbfDriver(task, null); if (drv is Basic.Databases.Rdd.DbfDriver si) si.SetIndex(path, closeFirst); break; }
@@ -4874,33 +4870,6 @@ internal sealed partial class PCodeProcessor
                     }
                     catch (Exception tex) { System.Console.Error.WriteLine("TOTAL_ON ERR: " + tex.Message); }
                 }
-                break;
-            }
-            case SysCall.DBF_AGGREGATE_EXPR:
-            {
-                /* SUM/AVERAGE/COUNT scalari. Stack (LIFO): rangeCount, rangeKind,
-                 * whileCond, forCond, kind, expr. Il motore C valuta l'espressione
-                 * per-record nello scope; qui si spinge solo il valore. */
-                var aggRangeCount = argCount >= 6 ? (int)PopNum(task) : 0;
-                var aggRangeKind = argCount >= 6 ? (int)PopNum(task) : 0;
-                var aggWhile = argCount >= 6 && task.Sp > 0 ? task.PopRef()?.ToString() : null;
-                var aggFor = argCount >= 6 && task.Sp > 0 ? task.PopRef()?.ToString() : null;
-                var aggKind = task.Sp > 0 ? (int)PopNum(task) : 0;
-                var aggExpr = task.Sp > 0 ? task.PopRef()?.ToString() ?? "" : "";
-                var aggEng = ResolveDbfEngine(task, null);
-                var aggValue = 0.0;
-                if (aggEng != null)
-                {
-                    try
-                    {
-                        aggValue = aggEng.AggregateExpr(aggExpr, aggKind,
-                            string.IsNullOrWhiteSpace(aggFor) ? null : aggFor,
-                            string.IsNullOrWhiteSpace(aggWhile) ? null : aggWhile,
-                            aggRangeKind, aggRangeCount);
-                    }
-                    catch (Exception aex) { System.Console.Error.WriteLine("AGGREGATE_EXPR ERR: " + aex.Message); }
-                }
-                task.PushRef(aggValue);
                 break;
             }
             case SysCall.DBF_JOIN_WITH:

@@ -43,7 +43,7 @@ static void jacobi(int n, double *A, double *eval, double *V)
 }
 
 gor_real gor_meta_cmaes(gor_meta_fn f, void *ctx, gor_real *x, int d,
-                        const gor_real *lo, const gor_real *hi, int maxit, unsigned long seed)
+                        const gor_real *lo, const gor_real *hi, int maxit, unsigned long long seed)
 {
     int n = d, i, j, k, it, a, b;
     double sigma, best = 0.0, sumw, sw2, mueff, cc, cs, c1, cmu, damps, chiN;

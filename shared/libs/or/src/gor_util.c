@@ -228,16 +228,16 @@ int gor_mdp_policy_iteration(int ns, int na, const gor_real *P, const gor_real *
 
 /* ============================== Monte Carlo ============================== */
 
-static unsigned long mc_rng(unsigned long *s)
+static unsigned long long mc_rng(unsigned long long *s)
 {
     *s = (*s * 6364136223846793005UL + 1442695040888963407UL);
     return *s >> 33;
 }
 
 gor_real gor_montecarlo(gor_util_fn f, void *ctx, int d, const gor_real *lo, const gor_real *hi,
-                        int n, unsigned long seed, gor_real *std)
+                        int n, unsigned long long seed, gor_real *std)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real mean = 0.0, m2 = 0.0;
     int i, k;
     gor_real *x;
@@ -288,15 +288,15 @@ gor_real gor_cvar(int n, const gor_real *returns, gor_real alpha, gor_real *var)
 
 /* ============================== DES M/M/1 ============================== */
 
-static double exp_rng(unsigned long *s, double rate)
+static double exp_rng(unsigned long long *s, double rate)
 {
     double u = (double)(mc_rng(s) % 1000000UL) / 1000000.0 + 1e-12;
     return -log(u) / rate;
 }
 
-gor_real gor_des_mm1(gor_real lambda, gor_real mu, int ncust, unsigned long seed, gor_real *util)
+gor_real gor_des_mm1(gor_real lambda, gor_real mu, int ncust, unsigned long long seed, gor_real *util)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     double t_arrival = 0.0, t_free = 0.0, total_wait = 0.0, busy = 0.0, t_last = 0.0;
     int i;
     if (lambda <= 0.0 || mu <= 0.0 || ncust <= 0) { if (util) *util = 0; return 0.0; }

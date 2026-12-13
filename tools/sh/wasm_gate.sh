@@ -10,7 +10,7 @@
 #   token      `tools/basic/check_enum_ids.bas`      (TokenKind unica chiave di dispatch)
 #   4gambe     5 sample fissi su `parity4`           (nessuna regressione nativa)
 #   ab         stesso file con `cc` e `tools/sh/zcc` (A/B obbligatorio del C)
-#   wasm       117 campioni fissi (`wasm_gate_samples.txt`: 116 MiniTest + 1 sample GPM)
+#   wasm       244 campioni fissi (`wasm_gate_samples.txt`: 243 MiniTest + 1 sample GPM)
 #              su link + node:wasi + EXPECT. Dal 2026-12-05 include i 15 MiniTest di
 #              COMPRESSION e `memory/memory_all` (F8): sono la prova che le terze parti
 #              cross-compilate (zlib/zstd/brotli/lz4/bzip2/xz + sqlite3) e i moduli del
@@ -51,8 +51,73 @@
 #              faceva sembrare bloccato il generatore dei thunk (un `awk` per file su ~650
 #              candidati per simbolo, ~25 min per famiglia): la correzione e' verificata ma
 #              senza questi due campioni nessuna CI la difende. 117 campioni.
+#              Infine il 2026-12-10 entrano i primi campioni che ESERCITANO IL VALUTATORE a
+#              runtime, che ora e' linkato DENTRO il `.wasm` (`[3a/5]`, archivio
+#              `libgmb_eval_wasm.a`): `speed/select` (JOIN+GROUP BY con WHERE), i tre
+#              `dbf/*` con `FOR`/filtri (`dbf_bit_replace`, `dbf_append_visibility`,
+#              `dbf_condition_functions`), `clipper/aeval_block` e
+#              `isam/isam_filter_quotes`. Senza, una regressione del valutatore tornerebbe a
+#              «zero righe senza errore» e il gate non la vedrebbe. 123 campioni.
+#              Chiude la serie `ai/replay_auto` (2026-12-10): `AI REPLAY AUTO` riesegue gli
+#              eventi con `gmb_eval_env(as_stmt=0)`, l'UNICO chiamante che non passa per i
+#              filtri. Sul wasm l'hook del valutatore è registrato nello STESSO modulo del
+#              programma (sul nativo vive nella dylib, quindi quello del programma resta NULL)
+#              e l'in-task moriva con «EVAL: nessun chunk» (un programma C99 non ha bytecode):
+#              ora `eval_env_hook` sceglie lo STANDALONE per CAPACITÀ (senza task o senza
+#              chunk), non per piattaforma. 124 campioni.
+#              Con loro entrano i due campioni che coprono le ALTRE sotto-espressioni del
+#              valutatore appena abilitato: `speed/set_filter` (`SPEED SET FILTER`) e
+#              `speed/index_select` (`HAVING`, `ORDER BY` con espressione, `SEEK`), perché
+#              `speed/select` esercita solo il `WHERE`. 126 campioni.
+#              Il 2026-12-10 entrano i 12 campioni FFI che hanno scoperto la classe «32 bit su
+#              wasm32»: le 10 `orffi/*` (OPTIMIZE/gmbor) e le 2 `aviationffi/*`. Erano 4/10 e
+#              5/10 divergenti per TRE difetti distinti, tutti provati: stato RNG 64-bit
+#              tipizzato `unsigned long` (32 bit su wasm -> `s >> 33` è UB e clang lo azzera:
+#              ACO 0.00, DE/HC/GA/PSO fermi al punto iniziale, kmeans degenere), out-param
+#              `malloc` con coda mai scritta (`vc= 2 :14897` contro `2 : 1`), e due `gor_pack.o`
+#              omonimi nell'archivio unito (la copia vecchia di `aviation` shadowava quella
+#              fixata di `or`: `ss= 1 :7` contro `1 :9`). Dettaglio:
+#              `Bugs/(solved) - Wasm-FFI-Tipi-32bit-Out-Param-Spazzatura`. 138 campioni.
+#              Lo stesso giorno la causa 4 della stessa nota: `chosen()` è dimensionato `n` dal
+#              contratto ma gli algoritmi ne scrivono solo `nChosen`, e la coda restava quella
+#              del chiamante — UB su TUTTE le gambe, provato con una sonda nativa che sporca
+#              l'heap (`chosen=2,9187201950435737471,…`) e reso visibile dal MiniTest nuovo
+#              `orffi/out_tail_zero`, che pre-carica la coda a 77 e pretende 0 (SETCOVER,
+#              HITTINGSET, MAXCOVERAGE, ARCROUTING). 139 campioni.
+#              Sempre il 2026-12-10, causa 5 (stessa forma, non wasm-specifica) in `graph`/`flow`:
+#              MAXCLIQUE `size`, BFS/DFS `cnt`, KSHORTEST righe di `pl[i]`, ASTAR `plen`,
+#              VF2-ISOMORPHIC `mapping()` (nulla se non isomorfi), GOMORYHU `weight[0]` mai
+#              scritto, CIRCULATION `flow()` solo se ammissibile. Fix `copy_out_i_fill` in
+#              `graph_ffi.c`, `calloc` in ISOMORPHIC/GOMORYHU, zero di `flow` in CIRCULATION, con
+#              il MiniTest `graphffi/out_tail_zero` (coda a 77 → 0). Insieme entrano le altre 4
+#              `graphffi/`, `flowffi/flow_core` e le 3 `mathprogffi/`: queste ultime hanno fatto
+#              emergere la seconda occorrenza della causa 3 — `gor_lp.c` esiste in
+#              `mathprog`/`gametheory`/`or` e solo la prima aveva il fix «colonne di slack»,
+#              quindi su wasm `lp_basis_slack` dava `bas 2 = 4` invece di `0`. Le tre copie sono
+#              ora allineate. Totale **148 campioni** (147 MiniTest + 1 sample GPM).
+#              Sempre il 2026-12-10, altre 4 famiglie FFI provate e fatte entrare:
+#              `conicffi/` (4: coni esponenziali/IPM/SOCP-SDP/forma standard), `gametheoryffi/`
+#              (1), `lagrangianffi/` (1), `localsearchffi/` (1) e le 2 `schedulingffi/`.
+#              Queste ultime portano la **settima occorrenza** della classe «out-param riempito
+#              solo in parte»: `ofx_sched_paths_time_window` copiava solo le `r` righe trovate
+#              di `paths()` (= maxPaths*n) e `lens()` (= maxPaths), lasciando la coda al
+#              chiamante — MiniTest a sentinelle `schedulingffi/out_tail_zero` (coda a 77 -> 0).
+#              Stessa forma trovata in `geo` `GRIDQUERY`, corretto con `geo/geo_grid_tail`.
+#              Totale **244 campioni** (243 MiniTest + 1 sample GPM).
+#              Sempre il 2026-12-10 entrano le **75 `ffi/` + `graphicsffi/`** che passano su wasm
+#              (il livello FFI: array/byref/dims/callback/UDT/stringa) — la sonda degli 87
+#              candidati non coperti dà 75 PASS / **0 DIFF** / 12 NOLINK di build-scope dichiarato
+#              (hdf5 non cross-compilata; 2 negativi di ABI senza equivalente sul wasm; 2 lib
+#              fixture non cross-compilate; 6 UDT di cui `ffimap.c` non dichiarava il tipo).
+#              **Il buco dei thunk UDT è stato CORRETTO** (stesso giorno): `emit_typedef` riceveva
+#              il tipo con il nome del parametro (`Pt2 *a`), non vedeva i typedef su più righe
+#              (`Wide64`) né le dipendenze fra typedef (`vec_inner_t`), e il tipo puntato non
+#              passava per `(void*)`. Ora entrano i 6 `ffi/` UDT e **tutta la famiglia `geo/`**
+#              (6 file), che non linkava per lo stesso motivo. Restano fuori solo i 4 NOLINK di
+#              build-scope vero (`hdf5ffi/` ×2, `ffi_libs_folder`, `ffi_manyargs`).
+#              Totale **244 campioni** (243 MiniTest + 1 sample GPM).
 #
-# I SET SONO FISSI E PICCOLI (5 file, 1 file, 117 file): è il perimetro autorizzato dal piano
+# I SET SONO FISSI E PICCOLI (5 file, 1 file, 244 file): è il perimetro autorizzato dal piano
 # §6. Lo sweep completo del corpus resta un'attività da chiedere esplicitamente (AGENTS §0).
 #
 # USO
@@ -235,7 +300,8 @@ if want wasm; then
       TP_ST="$(bash "$TOOLS/libs_wasm_thirdparty.sh" print 2>/dev/null | sed -n 's/^TP_STATUS=//p')"
       [ "$TP_ST" = ok ] || { echo "  terze parti wasm NON costruite:"; tail -5 "$TMPD/tp.log"; }
     fi
-    NSAMP=$(grep -cve '^[[:space:]]*$' "$SAMPLES")
+    # Conteggio atteso = campioni veri: righe vuote e COMMENTI esclusi, come fa `wasm_probe.sh`.
+    NSAMP=$(grep -ve '^[[:space:]]*$' -e '^[[:space:]]*#' "$SAMPLES" | grep -c .)
     # Workdir NUOVO a ogni esecuzione: `runtime-lib` salta gli oggetti già presenti, quindi
     # riusare una cartella vecchia nasconderebbe una modifica al runtime (gate falso-verde).
     # `WASM_PROBE_WORK` è l'override dichiarato da wasm_probe.sh (non una variabile nuova).

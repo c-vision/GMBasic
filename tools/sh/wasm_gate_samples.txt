@@ -4,6 +4,8 @@ shared/minitests/arrays/aeval.bas
 shared/minitests/arrays/ains.bas
 shared/minitests/arrays/amap_typed.bas
 shared/minitests/audio/sound_wav_selfmade.bas
+shared/minitests/aviationffi/aviation2.bas
+shared/minitests/aviationffi/aviation_core.bas
 shared/minitests/bits/bitclear.bas
 shared/minitests/bits/bitcount.bas
 shared/minitests/bits/bitdeinterleave.bas
@@ -72,6 +74,17 @@ shared/minitests/misc2/chr.bas
 shared/minitests/misc2/fix.bas
 shared/minitests/misc2/int.bas
 shared/minitests/misc2/ltrim.bas
+shared/minitests/orffi/cover2.bas
+shared/minitests/orffi/ga_det.bas
+shared/minitests/orffi/meta_util_dp.bas
+shared/minitests/orffi/meta_util_dp2.bas
+shared/minitests/orffi/or_core.bas
+shared/minitests/orffi/out_tail_zero.bas
+shared/minitests/orffi/pack_assign2.bas
+shared/minitests/orffi/routing2.bas
+shared/minitests/orffi/routing_core.bas
+shared/minitests/orffi/sched2.bas
+shared/minitests/orffi/sched_core.bas
 shared/minitests/signal/signal_all.bas
 shared/minitests/strings/amp_concat.bas
 shared/minitests/strings/assetfilename.bas
@@ -115,3 +128,166 @@ shared/minitests/graphics/draw_text_screen.bas
 shared/minitests/graphicsffi/gfx3d_core.bas
 shared/minitests/stats/anova.bas
 shared/minitests/stats/ztest.bas
+shared/minitests/speed/select.bas
+shared/minitests/dbf/dbf_bit_replace.bas
+shared/minitests/dbf/dbf_append_visibility.bas
+shared/minitests/dbf/dbf_condition_functions.bas
+shared/minitests/clipper/aeval_block.bas
+shared/minitests/isam/isam_filter_quotes.bas
+shared/minitests/ai/replay_auto.bas
+shared/minitests/speed/set_filter.bas
+shared/minitests/speed/index_select.bas
+
+# ── 2026-12-10: famiglie FFI `graph` / `flow` / `mathprog` ────────────────────
+# Entrano dopo la misura che ha chiuso la causa 5 (coda degli out-param mai scritta) e la
+# seconda occorrenza della causa 3 (`gor_lp.o` × 3 copie divergenti). Tutti e 9 provati con
+# `wasm_probe.sh run` sullo STESSO archivio del gate prima di entrare qui.
+shared/minitests/graphffi/out_tail_zero.bas
+shared/minitests/graphffi/graph_core.bas
+shared/minitests/graphffi/graph_advanced.bas
+shared/minitests/graphffi/graph_linkpred.bas
+shared/minitests/graphffi/graph_weighted.bas
+shared/minitests/flowffi/flow_core.bas
+shared/minitests/mathprogffi/mathprog_core.bas
+shared/minitests/mathprogffi/mathprog2.bas
+shared/minitests/mathprogffi/lp_basis_slack.bas
+
+# ── 2026-12-10: altre famiglie FFI `conic` / `gametheory` / `lagrangian` / `localsearch` /
+# `scheduling` ────────────────────────────────────────────────────────────────
+# Provate con `wasm_probe.sh run` sullo stesso archivio del gate: 9/9 PASS (le 4 `conicffi/`,
+# `gametheoryffi/game_core`, `lagrangianffi/lagr_core`, `localsearchffi/ls_core`, le 2
+# `schedulingffi/`). `schedulingffi/out_tail_zero` e' la settima occorrenza della classe
+# «out-param riempito solo in parte» (coda a 77 -> 0). 4 nuove famiglie + 1 regressione.
+shared/minitests/conicffi/conic_core.bas
+shared/minitests/conicffi/conic_ipm_presolve.bas
+shared/minitests/conicffi/conic_socp_sdp.bas
+shared/minitests/conicffi/conic_stdform.bas
+shared/minitests/gametheoryffi/game_core.bas
+shared/minitests/lagrangianffi/lagr_core.bas
+shared/minitests/localsearchffi/ls_core.bas
+shared/minitests/schedulingffi/sched_paths.bas
+shared/minitests/schedulingffi/out_tail_zero.bas
+
+# ── 2026-12-10: famiglia FFI CORE (`ffi/`) e `graphicsffi/` ─────────────────
+# Provati con `wasm_probe.sh run` sullo stesso archivio del gate: 87 campioni, 75 PASS, 0 DIFF,
+# 12 NOLINK di build-scope dichiarato (fuori da qui), con la causa MISURATA uno per uno:
+#  - `hdf5ffi/` ×2: terza parte hdf5 non cross-compilata per wasm («manca 'hdf5.h'»);
+#  - `ffi_library_missing`, `ffi_symbol_missing`: negativi di ABI, sul wasm non hanno equivalente
+#    (niente caricamento dinamico delle lib: libreria/simbolo mancante = errore di LINK, non
+#    l'errore catturabile 53/5 della gamba nativa);
+#  - `ffi_libs_folder` (`vec_add`), `ffi_manyargs` (`ft_arr_tail`): lib fixture non
+#    cross-compilate, simbolo non risolto al link;
+#  - `ffi_struct_nested`, `ffi_udt_array`, `ffi_udt_combo`, `ffi_udt_packed`, `ffi_udt_wide16`,
+#    `ffi_udt_wide64`: `ffimap.c` usa il tipo UDT senza dichiararlo (`error: unknown type name
+#    'Pt2'` / `'Wide64'` / `'vec_inner_t'` / `'PtD'`) — buco del generatore di thunk UDT, la
+#    stessa area del `LINK FALLITO` di `geo` (Guide/C99Native-Wasm-Guida-Utente §8).
+# → 2026-12-10 (stesso giorno, DOPO): il buco dei thunk UDT e' stato CORRETTO (vedi il blocco
+#   qui sotto), quindi quei 6 MiniTest e la famiglia `geo/` entrano nel gate. Restano fuori solo
+#   i 4 NOLINK di build-scope vero: `hdf5ffi/` ×2, `ffi_libs_folder`, `ffi_manyargs` (piu' i 2
+#   negativi di ABI, che sul wasm non hanno un errore catturabile da confrontare).
+# Entrano i 75 PASS: è la famiglia del livello FFI (array/byref/dims/callback/UDT/stringa), il
+# posto giusto per accorgersi di una regressione di larghezza o di coda degli out-param.
+shared/minitests/ffi/ffi_alias_sub.bas
+shared/minitests/ffi/ffi_alias_top.bas
+shared/minitests/ffi/ffi_args_late.bas
+shared/minitests/ffi/ffi_array_and_string.bas
+shared/minitests/ffi/ffi_array_byref_int.bas
+shared/minitests/ffi/ffi_array_byref_multi.bas
+shared/minitests/ffi/ffi_array_byref_quad.bas
+shared/minitests/ffi/ffi_array_byref.bas
+shared/minitests/ffi/ffi_array_byte.bas
+shared/minitests/ffi/ffi_array_scalar_mixed.bas
+shared/minitests/ffi/ffi_array_string.bas
+shared/minitests/ffi/ffi_byref_scalar_double.bas
+shared/minitests/ffi/ffi_byref_scalar_long.bas
+shared/minitests/ffi/ffi_byref_udt.bas
+shared/minitests/ffi/ffi_callback_arity17.bas
+shared/minitests/ffi/ffi_callback_arity6.bas
+shared/minitests/ffi/ffi_callback_arity8.bas
+shared/minitests/ffi/ffi_callback_arity9.bas
+shared/minitests/ffi/ffi_callback_array_scalar.bas
+shared/minitests/ffi/ffi_callback_field.bas
+shared/minitests/ffi/ffi_callback_mixed_sig.bas
+shared/minitests/ffi/ffi_callback_scalar_mixed.bas
+shared/minitests/ffi/ffi_callback_three.bas
+shared/minitests/ffi/ffi_callback_two.bas
+shared/minitests/ffi/ffi_callback_vector_named.bas
+shared/minitests/ffi/ffi_callback_vector_return.bas
+shared/minitests/ffi/ffi_callback_vector.bas
+shared/minitests/ffi/ffi_callback_vv_return.bas
+shared/minitests/ffi/ffi_callback_vv_scalar.bas
+shared/minitests/ffi/ffi_callback.bas
+shared/minitests/ffi/ffi_dims_implicit_1d.bas
+shared/minitests/ffi/ffi_dims_implicit_2d.bas
+shared/minitests/ffi/ffi_dims_implicit_3d.bas
+shared/minitests/ffi/ffi_dims_intermediate.bas
+shared/minitests/ffi/ffi_dims_mixed_rank_byref.bas
+shared/minitests/ffi/ffi_dims_mixed_rank.bas
+shared/minitests/ffi/ffi_double.bas
+shared/minitests/ffi/ffi_five_arrays.bas
+shared/minitests/ffi/ffi_matrix_2d.bas
+shared/minitests/ffi/ffi_mixed_scalar.bas
+shared/minitests/ffi/ffi_multiarg.bas
+shared/minitests/ffi/ffi_native_abi.bas
+shared/minitests/ffi/ffi_negative_byref_byte.bas
+shared/minitests/ffi/ffi_negative_byref_string.bas
+shared/minitests/ffi/ffi_negative_udt_packed_value.bas
+shared/minitests/ffi/ffi_negative_union_udt.bas
+shared/minitests/ffi/ffi_ns_alias.bas
+shared/minitests/ffi/ffi_ns_int.bas
+shared/minitests/ffi/ffi_ns_noalias.bas
+shared/minitests/ffi/ffi_rank_n.bas
+shared/minitests/ffi/ffi_string.bas
+shared/minitests/ffi/ffi_sub_void.bas
+shared/minitests/ffi/ffi_types_int.bas
+shared/minitests/ffi/ffi_udt_array_fieldarray.bas
+shared/minitests/ffi/ffi_udt_double_after_udts_long.bas
+shared/minitests/ffi/ffi_udt_double_after_udts.bas
+shared/minitests/ffi/ffi_udt_fieldarray_global.bas
+shared/minitests/ffi/ffi_udt_fieldarray.bas
+shared/minitests/ffi/ffi_udt_fieldarray2.bas
+shared/minitests/ffi/ffi_udt_layout.bas
+shared/minitests/ffi/ffi_udt_many.bas
+shared/minitests/ffi/ffi_udt_mixed_kind_param.bas
+shared/minitests/ffi/ffi_udt_mixed_kind_return.bas
+shared/minitests/ffi/ffi_udt_multi.bas
+shared/minitests/ffi/ffi_udt_result_as_arg.bas
+shared/minitests/ffi/ffi_udt_string_fieldarray.bas
+shared/minitests/ffi/ffi_udt_struct.bas
+shared/minitests/ffi/ffi_udt_unsigned.bas
+shared/minitests/graphicsffi/gfx_color_shape.bas
+shared/minitests/graphicsffi/gfx2d_images.bas
+shared/minitests/graphicsffi/gfx2d_more.bas
+shared/minitests/graphicsffi/gfx3d_more.bas
+shared/minitests/graphicsffi/gfxcodec_bc1.bas
+shared/minitests/graphicsffi/gfxcolor_more.bas
+shared/minitests/graphicsffi/gfxshape_more.bas
+
+# ── 2026-12-10: buco dei thunk UDT CORRETTO — entrano i 6 `ffi/` e la famiglia `geo/` ────────
+# Causa (misurata, non ipotesi) in `tools/sh/wasm_ffi_thunk_gen.sh` + `wasm_ffi_signature.sh`:
+#  (a) `emit_typedef` riceveva il tipo con il NOME del parametro (`Pt2 *a`) e lo cercava alla
+#      lettera (`index($0,"Pt2*a")` = 0): nessun `typedef … Pt2;` emesso. Ora `strip_pname`
+#      toglie il nome e `strip_ptr` gli asterischi;
+#  (b) i typedef su PIU' righe (`typedef struct {` … `} Wide64;`) non si riconoscevano: la
+#      ricerca ora accumula fino alla chiusura delle graffe. Stessa correzione in `is_udt` e
+#      nella tabella `UDTS` di `wasm_ffi_signature.sh` (senza, `wide64_sum(Wide64 w)` veniva
+#      firmata `(int)` e il thunk passava `(int)a1` a una struct);
+#  (c) un typedef emesso che CITA un altro typedef (`vec_outer_t` → `vec_inner_t`) ora emette
+#      prima le dipendenze (indice dei nomi in una sola passata, niente 650 file per nome);
+#  (d) il tipo PUNTATO di un parametro ora passa per `(void*)`: era il `LINK FALLITO` di `geo`
+#      (`incompatible pointer types passing 'gmb_ffi_udt_GeoPoint_t *' to 'geo_pt *'`).
+# Verifica mirata (non sweep): `ffi_udt_array` PARI, poi gli altri 5 + i 6 `geo/` GIA' in lista
+# sotto, più 20 campioni che usano gli stessi percorsi (UDT per valore, typedef, puntatori a
+# funzione, out-param di graph/flow/scheduling): 19 PASS / 0 DIFF / 1 NOLINK noto (`manyargs`).
+shared/minitests/ffi/ffi_struct_nested.bas
+shared/minitests/ffi/ffi_udt_array.bas
+shared/minitests/ffi/ffi_udt_combo.bas
+shared/minitests/ffi/ffi_udt_packed.bas
+shared/minitests/ffi/ffi_udt_wide16.bas
+shared/minitests/ffi/ffi_udt_wide64.bas
+shared/minitests/geo/geo_ellipsoid.bas
+shared/minitests/geo/geo_grid_tail.bas
+shared/minitests/geo/geo_io.bas
+shared/minitests/geo/geo_planar.bas
+shared/minitests/geo/geo_terrain.bas
+shared/minitests/geo/geo_tile.bas

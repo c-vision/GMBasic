@@ -324,7 +324,12 @@ i64 ofx_geo_grid_query(i64 h, geo_box4 box, i64 *idx, i64 cap)
     tmp = (int *)calloc((size_t)cap, sizeof(int));
     if (!tmp) return -1;
     r = geo_grid_query_bbox(e->g, b, tmp, (int)cap);
-    if (r > 0) for (i = 0; i < r; i++) idx[i] = (i64)tmp[i];
+    /* `cap` e' la capacita' dichiarata di `idx()` (parametro scalare): oltre gli `r` indici
+     * trovati la coda si azzera, altrimenti il chiamante legge il proprio valore preesistente
+     * (misurato il 2026-12-10 con sentinelle 77). r < 0 = errore: non si tocca l'uscita. */
+    if (r >= 0) {
+        for (i = 0; i < (int)cap; i++) idx[i] = (i < r) ? (i64)tmp[i] : 0;
+    }
     free(tmp);
     return (i64)r;
 }

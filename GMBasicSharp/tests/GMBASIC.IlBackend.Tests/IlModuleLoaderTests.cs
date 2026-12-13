@@ -355,6 +355,59 @@ public class IlModuleLoaderTests
         }
     }
 
+    // ChunkMerger + versioni: la fusione NON deve declassare il main alla minima dei chunk fusi
+    // (un pacchetto in formato 3, pre-tag di PRINT #, faceva rifiutare a runtime il PRINT # del
+    // main, che è corretto). Il PRINT # DENTRO il chunk vecchio resta un errore esplicito, ma alla
+    // fusione, dove si sa che è la LIBRERIA a essere vecchia.
+    [Fact]
+    public void ChunkMerger_OldLibrary_DoesNotDowngradeMain_ButRejectsItsPrintFile()
+    {
+        var srcMain = Path.Combine(Path.GetTempPath(), "gmb_merge_ver_main_" + Guid.NewGuid().ToString("N") + ".bas");
+        File.WriteAllText(srcMain, "SUB Main()\n  PRINT \"M\"\nEND SUB\n");
+        var srcLib = Path.Combine(Path.GetTempPath(), "gmb_merge_ver_lib_" + Guid.NewGuid().ToString("N") + ".bas");
+        File.WriteAllText(srcLib, "SUB Main()\n  LibPrint()\nEND SUB\nSUB LibPrint()\n  PRINT #1, \"x\"\nEND SUB\n");
+        try
+        {
+            var mainChunk = new global::Compiler.Compiler().Compile(Basic.Orchestrator.Compile(srcMain, null, false, "il"));
+            var libChunk = new global::Compiler.Compiler().Compile(Basic.Orchestrator.Compile(srcLib, null, false, "il"));
+            Assert.Equal(global::Compiler.CompiledChunk.CurrentFormatVersion, libChunk.FormatVersion);
+
+            // libreria corrente con PRINT #: fusione accettata, versione del main
+            var mergedNew = global::Compiler.ChunkMerger.Merge(mainChunk, [libChunk]);
+            Assert.Equal(global::Compiler.CompiledChunk.CurrentFormatVersion, mergedNew.FormatVersion);
+
+            // la stessa libreria in formato 3 (pre-tag): errore ESPLICITO alla fusione
+            libChunk.FormatVersion = 3;
+            var ex = Assert.Throws<InvalidOperationException>(
+                () => { global::Compiler.ChunkMerger.Merge(mainChunk, [libChunk]); });
+            Assert.Contains("PRINT #", ex.Message);
+
+            // libreria in formato 3 SENZA PRINT #: nessun errore, versione del main (prima il
+            // programma veniva comunque respinto dal gate PRINT # perché la versione scendeva a 3)
+            var srcLib2 = Path.Combine(Path.GetTempPath(), "gmb_merge_ver_lib2_" + Guid.NewGuid().ToString("N") + ".bas");
+            File.WriteAllText(srcLib2, "SUB Main()\n  LibNo()\nEND SUB\nSUB LibNo()\n  PRINT \"y\"\nEND SUB\n");
+            try
+            {
+                var lib2 = new global::Compiler.Compiler().Compile(Basic.Orchestrator.Compile(srcLib2, null, false, "il"));
+                lib2.FormatVersion = 3;
+                var mergedOld = global::Compiler.ChunkMerger.Merge(mainChunk, [lib2]);
+                Assert.Equal(global::Compiler.CompiledChunk.CurrentFormatVersion, mergedOld.FormatVersion);
+
+                // sotto la 3 la versione scende ancora: lì il layout FFI è diverso dal corrente e
+                // il chunk fuso deve restare riconoscibile (comportamento di prima, invariato)
+                lib2.FormatVersion = 2;
+                var mergedFfi = global::Compiler.ChunkMerger.Merge(mainChunk, [lib2]);
+                Assert.Equal(2, mergedFfi.FormatVersion);
+            }
+            finally { try { File.Delete(srcLib2); } catch { } }
+        }
+        finally
+        {
+            try { File.Delete(srcMain); } catch { }
+            try { File.Delete(srcLib); } catch { }
+        }
+    }
+
     // ChunkMerger + OP_CALL_FFI_T (2026-10, fix regressione): i due case OP_CALL_FFI_T in
     // ApplyRedirects/RebaseCode si fermavano dopo il byte 'kind' da quando array/STRING/BYREF/
     // UDT/callback sono stati introdotti (sempre presenti nel bytecode da allora) — mai

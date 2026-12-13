@@ -13,6 +13,12 @@ using Basic.IlBackend;
 // un hang/timeout VM-C, dove il wrapper xUnit RunVmc mostra output solo a kill avvenuto;
 // timeout configurabile via GMB_VMC_DIAG_TIMEOUT_MS, default 15000; allo scadere invia
 // SIGQUIT al processo per un tentativo di backtrace prima del kill).
+// ANTI-STALE (2026-12-10): le DLL del compilatore usate sono le COPIE nel nostro `bin`.
+// Se sono più vecchie dei sorgenti di `GMBasicSharp/`, il runner si ricostruisce e rilancia
+// sé stesso: una misura diretta non può più leggere codice vecchio (prima dava un falso 404
+// sulla gamba IL). Vedi Freshness.cs. Gli argomenti tornano senza il flag interno di re-exec.
+args = GmbTooling.RunnerFreshness.EnsureFreshOrReexec(args);
+
 var engine = "il";
 var gfx = false;
 var positional = new System.Collections.Generic.List<string>();

@@ -169,11 +169,23 @@ typedef struct {
     int handler_seq;
     int try_seqs[16];
     int resume_points[128]; int n_resume_points;
+    /* 1 = l'id è di un guard nativo (label `__resume_end_<id>` di res_guard_end); 0 = id del
+     * poll wasm (label `__resume_<id>`). Il dispatch sceglie la label in base a questo. */
+    int resume_points_end[128];
+    /* 1 = nella procedura corrente è stato emesso un guard nativo: il prologo deve dichiarare
+     * `int __res_last` (id dell'ultima istruzione-guardia DI QUESTA cornice: il dispatch di
+     * RESUME NEXT usa quello, non il valore thread-global che una callee più profonda
+     * sovrascrive — misurato: id 1 di FailedCalculation al posto di 2 della chiamata). */
+    int res_last_used;
     int resume_uid;
     /* RESUME NEXT con handler PRIMA delle istruzioni che falliscono: al sito dell'handler i
      * punti di ripresa non sono ancora noti, quindi si salta a un blocco di dispatch emesso
      * alla FINE della procedura (dove tutti gli id sono raccolti). 0 = nessun dispatch. */
     int resume_dispatch_uid;
+    /* 1 = stiamo emettendo il corpo di un label di modulo (lfn_<nome>): il suo RESUME NEXT
+     * non può tornare al chiamante con goto/longjmp (altra funzione) → segnala la richiesta
+     * (gmb_err_resume_request) e ritorna; il chiamante fa il salto al dispatch. */
+    int in_label_fn;
     struct { int try_id; int cont_id; int is_return; char label[64]; } ret_conts[64]; int n_ret_conts;
     int ret_cont_uid;
     /* FASE 2.6(w): AI.BLACKBOARDWAIT/AI.AGENTSWARM async (parity FETCH espressione, FASE 2.6p):

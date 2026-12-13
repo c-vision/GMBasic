@@ -1281,6 +1281,12 @@ int gmb_net_tcp_setopt(int64_t handle, const char* name, const char* value)
 
 #ifndef GMB_HAS_SSL
 #define GMB_HAS_SSL 0
+/* Senza OpenSSL il file deve comunque COMPILARE: le firme interne dell'HTTP server
+ * trasportano un `SSL*` opaco (sempre NULL in questo profilo, perché nessun percorso TLS è
+ * raggiungibile — `gmb_ssl_*` e `gmb_http_server_start_tls` falliscono esplicitamente).
+ * I due tag sono quelli di OpenSSL: il tipo resta lo stesso anche quando l'header manca. */
+typedef struct ssl_st SSL;
+typedef struct ssl_ctx_st SSL_CTX;
 #endif
 
 #if GMB_HAS_SSL
@@ -2063,6 +2069,14 @@ static char* gmb_net_b64_encode(const uint8_t* raw, size_t len)
     return enc;
 }
 
+/* Gli helper che seguono (cookiejar, Content-Type, Range, invio file) sono di PURO C:
+ * non toccano libcurl. Erano dentro la guardia `GMB_HAS_CURL` e in un build senza curl
+ * (wasm32-wasi) SPARIVANO, lasciando `gmb_http_parse_range`/`gmb_http_guess_content_type`/
+ * `gmb_http_jar_*`/`gmb_http_response_send_file` irrisolti: il server HTTP li usa anche
+ * quando curl non c'è. La guardia si chiude qui e si riapre dopo il blocco (sotto), dove
+ * ricomincia il codice che dipende davvero da curl. */
+#endif /* GMB_HAS_CURL — sospesa per gli helper puri */
+
 /* ---- COOKIEJAR / sessione — UNICA sorgente C (AGENTS §0bis) per VM/C e
    C99Native. Il jar è il dict { nome-cookie → valore } dell'oggetto NEW COOKIEJAR
    (parità managed: CommonLib.Http.CookieJar ≈ CookieContainer per-istanza; qui basta il
@@ -2376,6 +2390,7 @@ void gmb_http_response_send_file(gmb_val_t res, const char* path, const char* co
     gmb_val_dict_set(res, "ContentType", gmb_make_val_string(ct));
 }
 
+#if GMB_HAS_CURL
 #if GMB_HAS_SSL
 #include <openssl/evp.h>
 
@@ -3075,6 +3090,21 @@ char* gmb_net_http_body(const char* method, const char* url, const char* body)
     (void)method; (void)url; (void)body;
     return NULL;
 }
+/* NIENTE libcurl in questo build: la richiesta NON avviene. Fallimento ESPLICITO con il
+ * motivo vero (mai un corpo vuoto o un 0 scambiato per "il server non risponde"), così il
+ * chiamante distingue "transport assente" da una risposta. */
+int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
+                         int* out_status, char** out_body, size_t* out_body_len,
+                         char** out_error, char** out_headers)
+{
+    (void)url; (void)opts;
+    if (out_status) *out_status = 0;
+    if (out_body) *out_body = NULL;
+    if (out_body_len) *out_body_len = 0;
+    if (out_headers) *out_headers = NULL;
+    if (out_error) *out_error = strdup("HTTP client non disponibile: runtime compilato senza libcurl");
+    return -1;
+}
 #endif
 /* ============================================================================
  * HTTP server (route verso la VM)
@@ -3208,6 +3238,7 @@ static int g_h2_alpn_on = 0;
 
 /* ALPN: senza, un browser non passa MAI a HTTP/2 su TLS (manda il connection preface solo
  * se il protocollo è stato negoziato). Ordine = preferenza del server: h2, poi HTTP/1.1. */
+#if GMB_HAS_SSL
 static int http_alpn_select_cb(SSL* ssl, const unsigned char** out, unsigned char* outlen,
                                const unsigned char* in, unsigned int inlen, void* arg)
 {
@@ -3231,9 +3262,17 @@ static int http_alpn_select_cb(SSL* ssl, const unsigned char** out, unsigned cha
         return SSL_TLSEXT_ERR_NOACK;
     return SSL_TLSEXT_ERR_OK;
 }
+#endif /* GMB_HAS_SSL: http_alpn_select_cb */
 
 int64_t gmb_http_server_start_tls(int port, const char* cert_path, const char* cert_password)
 {
+#if !GMB_HAS_SSL
+    /* Nessun TLS in questo build (runtime senza OpenSSL): il server HTTPS NON parte.
+     * Fallimento esplicito e diagnosticato — mai un server plain spacciato per HTTPS. */
+    (void)port; (void)cert_path; (void)cert_password;
+    fprintf(stderr, "GMBASIC: HTTP SERVER TLS non disponibile (runtime compilato senza OpenSSL)\n");
+    return -1;
+#else
     gmb_ssl_init();
     if (!cert_path || !*cert_path) return -1;
     SSL_CTX* ctx = SSL_CTX_new(TLS_server_method());
@@ -3273,6 +3312,7 @@ int64_t gmb_http_server_start_tls(int port, const char* cert_path, const char* c
     close(sock);
     SSL_CTX_free(ctx);
     return -1;
+#endif /* GMB_HAS_SSL */
 }
 
 /* HTTP CONFIG cfg → stato del certificato TLS consumato dal prossimo HTTP SERVER.
@@ -3953,13 +3993,23 @@ static int route_match_path(const gmb_http_route_t* r, const char* path,
 
 /* Semplice parsing HTTP/1.1: "METHOD PATH HTTP/1.1" + headers + body */
 /* I/O HTTP: usa SSL se il server è HTTPS, altrimenti socket plain. */
+/* Senza OpenSSL (GMB_HAS_SSL=0) l'argomento `ssl` non può che essere NULL: il ramo TLS non
+ * è raggiungibile (nessun `ssl_ctx` può nascere). Le due macro tengono la firma IDENTICA e
+ * fanno sì che il file compili anche quando l'header di OpenSSL non c'è. */
+#if GMB_HAS_SSL
+#define GMB_HTTP_SSL_READ(s, buf, len)  SSL_read((s), (buf), (int)(len))
+#define GMB_HTTP_SSL_WRITE(s, buf, len) SSL_write((s), (buf), (int)(len))
+#else
+#define GMB_HTTP_SSL_READ(s, buf, len)  (-1)
+#define GMB_HTTP_SSL_WRITE(s, buf, len) (-1)
+#endif
 static ssize_t http_io_recv(gmb_net_sock_t fd, SSL* ssl, void* buf, size_t len)
 {
-    return ssl ? SSL_read(ssl, buf, (int)len) : recv(fd, buf, len, 0);
+    return ssl ? GMB_HTTP_SSL_READ(ssl, buf, len) : recv(fd, buf, len, 0);
 }
 static int http_io_send(gmb_net_sock_t fd, SSL* ssl, const void* buf, size_t len)
 {
-    return ssl ? SSL_write(ssl, buf, (int)len) : (int)send(fd, buf, len, 0);
+    return ssl ? GMB_HTTP_SSL_WRITE(ssl, buf, len) : (int)send(fd, buf, len, 0);
 }
 
 static void http_msleep(int ms)
@@ -5788,6 +5838,7 @@ static void* http_conn_thread(void* arg)
     gmb_http_server_t* s = j->s;
     gmb_net_sock_t client = j->client;
     free(j);
+#if GMB_HAS_SSL
     if (s->ssl_ctx)
     {
         /* HTTPS: handshake TLS server sul client appena accettato. */
@@ -5813,6 +5864,7 @@ static void* http_conn_thread(void* arg)
         SSL_free(ssl);
     }
     else
+#endif /* GMB_HAS_SSL */
     {
         http_handle_conn(s, client, NULL);
     }

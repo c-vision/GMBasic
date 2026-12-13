@@ -94,12 +94,22 @@ gmb_stmt_t* gmb_p_parse_printfile(gmb_parser_t* p, int line)
     int cap = 0;
     if (gmb_p_check(p, GMB_TOK_Newline) || gmb_p_at_end(p)) return s;
     for (;;) {
-        if (s->nprint >= cap) { cap = cap ? cap * 2 : 4; s->print_args = (gmb_expr_t**)realloc(s->print_args, (size_t)cap * sizeof(gmb_expr_t*)); }
-        s->print_args[s->nprint++] = gmb_p_parse_expr(p);
+        if (s->nprint >= cap) {
+            cap = cap ? cap * 2 : 4;
+            s->print_args = (gmb_expr_t**)realloc(s->print_args, (size_t)cap * sizeof(gmb_expr_t*));
+            s->print_comma = (int*)realloc(s->print_comma, (size_t)cap * sizeof(int));
+        }
+        s->print_args[s->nprint] = gmb_p_parse_expr(p);
+        s->print_comma[s->nprint] = 0;
+        s->nprint++;
         /* `;` accettato come `,` (parità gmb_p_parse_print): senza, `PRINT #n, a; b` lasciava
-         * `; b` non consumato → "statement non riconosciuto (riga N)". */
-        if (!gmb_p_match(p, GMB_TOK_Comma) && !gmb_p_match(p, GMB_TOK_Semicolon)) break;
-        if (gmb_p_check(p, GMB_TOK_Newline) || gmb_p_at_end(p)) break;
+         * `; b` non consumato → "statement non riconosciuto (riga N)". Il tipo di separatore
+         * va in print_comma (`;` = niente, `,` = tab dopo il valore). */
+        if (gmb_p_match(p, GMB_TOK_Comma)) s->print_comma[s->nprint - 1] = 1;
+        else if (!gmb_p_match(p, GMB_TOK_Semicolon)) break;
+        /* Separatore FINALE = print_hold: niente a capo (come PRINT a console e IL/PCode/VM-C).
+         * Prima PRINT # chiudeva sempre la riga → un byte in più nel file per gamba nativa. */
+        if (gmb_p_check(p, GMB_TOK_Newline) || gmb_p_at_end(p)) { s->print_hold = 1; break; }
     }
     return s;
 }

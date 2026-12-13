@@ -10,9 +10,11 @@
  * Se nessuna delle due è disponibile il chiamante riceve -1 (errore esplicito). */
 #include "gmb_runtime.h"
 
+#if !defined(__wasm32__)
 #include <dlfcn.h>
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>            /* _NSGetExecutablePath (sotto __APPLE__, più sotto) */
+#endif
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -26,6 +28,29 @@ typedef int (*eval_run_fn)(const char* src, int as_stmt,
 typedef int (*eval_abi_fn)(void);
 typedef const char* (*eval_err_fn)(void);
 
+#if defined(__wasm32__)
+/* ── WASM32-WASI: valutatore STATICO dentro il modulo ────────────────────────────────────
+ * WASI preview1 non ha `dlopen` (wasi-libc lo dichiara e restituisce NULL): il ramo OS
+ * sotto non può funzionare. Il valutatore però è lo STESSO codice delle altre gambe
+ * (`gmb_eval_lib.c`: compilatore C + VM minima), quindi sul wasm si linka DENTRO il
+ * `.wasm` e si chiama direttamente.
+ *
+ * La `g_run` ha un INIZIALIZZATORE FORTE: il riferimento a `gmb_eval_run_env` da questo
+ * oggetto (che vive nell'archivio del runtime) è ciò che fa tirare all'archivio il membro
+ * `gmb_eval_lib.o`. Senza, un archivio statico non includerebbe mai il valutatore (nessuno
+ * lo nomina) e i predicati di testo tornerebbero al fallimento silenzioso di prima.
+ *
+ * I simboli sono quelli ESPORTATI da `gmb_eval_lib.c` (la "dylib" del caso nativo, qui
+ * semplicemente un oggetto dello stesso archivio). */
+extern int gmb_eval_run_env(const char* src, int as_stmt,
+                            gmb_eval_env_get_fn get, gmb_eval_env_set_fn set,
+                            void* env, gmb_eval_call_fn call,
+                            gmb_eval_print_str_fn pstr, gmb_eval_print_num_fn pnum,
+                            gmb_eval_print_nl_fn pnl, void* pctx, gmb_val_t* out);
+extern int gmb_eval_abi(void);
+extern const char* gmb_eval_run_error(void);
+#endif
+
 static gmb_eval_env_fn g_eval_env = NULL;
 static gmb_eval_call_fn g_eval_call = NULL;
 
@@ -33,11 +58,17 @@ void gmb_eval_set_call(gmb_eval_call_fn fn) { g_eval_call = fn; }
 gmb_eval_call_fn gmb_eval_get_call(void) { return g_eval_call; }
 static gmb_eval_env_fn g_eval_filter = NULL;
 
+#if defined(__wasm32__)
+/* Nessun handle da caricare: il valutatore è già nel modulo. */
+static eval_run_fn g_run = gmb_eval_run_env;
+static eval_err_fn g_run_err = gmb_eval_run_error;
+#else
 /* handle della dylib (lazy, una volta) */
 static void* g_lib = NULL;
 static int g_lib_tried = 0;
 static eval_run_fn g_run = NULL;
 static eval_err_fn g_run_err = NULL;
+#endif
 
 void gmb_eval_register_env(gmb_eval_env_fn fn) { g_eval_env = fn; }
 
@@ -54,12 +85,22 @@ const char* gmb_eval_last_error(void)
         const char* e = g_run_err();
         if (e && *e) return e;
     }
+#if defined(__wasm32__)
+    snprintf(err, sizeof err,
+        "valutatore statico wasm privo di gmb_eval_run_error");
+#else
     if (!g_lib) snprintf(err, sizeof err,
         "nessun valutatore a runtime: libro %s non caricabile", "libgmb_eval");
     else snprintf(err, sizeof err, "libgmb_eval priva di gmb_eval_run_env");
+#endif
     return err;
 }
 
+#if defined(__wasm32__)
+/* Il valutatore è linkato nel modulo: non c'è nulla da caricare. La funzione resta con la
+ * stessa forma del caso nativo per non duplicare le due chiamate sotto. */
+static void* load_eval_lib(void) { return g_run ? (void*)1 : NULL; }
+#else
 static void* load_eval_lib(void)
 {
     if (g_lib_tried) return g_lib;
@@ -121,12 +162,15 @@ static void* load_eval_lib(void)
     }
     return NULL;
 }
+#endif /* !__wasm32__: load_eval_lib via dlopen */
 
-/* Nessun valutatore nel processo (caso misurato: profilo wasm, dove `dlopen` non esiste e la
- * VM non è linkata). NON è "nessuna riga soddisfa la condizione": è un'espressione BASIC che
- * non si può valutare. Restituire -1 e lasciar decidere al chiamante produceva risultati
- * SBAGLIATI IN SILENZIO (misurato: `DBF JOIN … FOR AA.ID = BB.ID` su wasm restituiva
- * `join= 0` con campi vuoti, senza un errore; il motore tratta `erc != 0` come falso).
+/* Nessun valutatore disponibile. Sul NATIVO non c'è motore nel processo e `libgmb_eval` non
+ * è caricabile; sul wasm il valutatore statico c'è, quindi qui ci si arriva solo se anche
+ * quello manca (build senza eval-lib: difetto di link, non "nessuna riga soddisfa"). NON è
+ * "nessuna riga soddisfa la condizione": è un'espressione BASIC che non si può valutare.
+ * Restituire -1 e lasciar decidere al chiamante produceva risultati SBAGLIATI IN SILENZIO
+ * (misurato: `DBF JOIN … FOR AA.ID = BB.ID` su wasm restituiva `join= 0` con campi vuoti,
+ * senza un errore; il motore tratta `erc != 0` come falso).
  * Qui l'errore è esplicito e il programma si ferma: un errore è meglio di una risposta falsa
  * (AGENTS §0sexies; stessa linea della clausola SPEED non valutata, commit `f044ba65`). */
 static int eval_unavailable(const char* what)

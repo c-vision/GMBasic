@@ -72,6 +72,13 @@ static int wasm_line_width(const char* text)
 int   gmb_gfx_text_height(void) { return WASM_TEXT_CH; }
 int   gmb_gfx_text_width(const char* text) { return text ? wasm_line_width(text) : 0; }
 int   gmb_gfx_text_width_logical(const char* text) { return text ? wasm_line_width(text) : 0; }
+/* Metrica LOGICA (`TEXTHEIGHT`/`FONT LOGICAL SIZE` del BASIC). Sul nativo la calcola
+ * `gmb_graphics_text.c` (SDL_ttf, pixel × render-scale); qui il font È la cella 8x16 e non
+ * esiste render-scale, quindi la metrica logica coincide con l'altezza della cella. Senza
+ * queste due, il layer TUI del profilo (etichette, menu, textinput) resta con simboli
+ * `undefined` al link del `.wasm` — È il caso misurato il 2026-12-10. */
+int   gmb_gfx_text_height_logical(void) { return WASM_TEXT_CH; }
+int   gmb_gfx_font_logical_size(void) { return WASM_TEXT_CH; }
 int   gmb_gfx_text_end_x(const char* text, int x, int y)
 { (void)y; return x + (text ? wasm_line_width(text) : 0); }
 

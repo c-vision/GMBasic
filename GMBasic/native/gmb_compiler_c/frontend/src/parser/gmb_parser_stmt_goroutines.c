@@ -213,7 +213,20 @@ static gmb_stmt_t* gmb_p_parse_go(gmb_parser_t* p, int line)
     if (gmb_p_match(p, GMB_TOK_In)) s->go_wait = gmb_p_parse_expr(p);
     if (gmb_p_match(p, GMB_TOK_Into)) {
         const gmb_token_t* tg = gmb_p_cur(p);
-        if (tg && tg->kind != GMB_TOK_Newline && tg->kind != GMB_TOK_Eof && tg->kind != GMB_TOK_Colon) { s->go_into = gmb_p_tok_strdup(tg); gmb_p_adv(p); }
+        if (tg && tg->kind != GMB_TOK_Newline && tg->kind != GMB_TOK_Eof && tg->kind != GMB_TOK_Colon) {
+            s->go_into = gmb_p_tok_strdup(tg);
+            gmb_p_adv(p);
+            /* INTO <array>(<idx>): elemento di array come destinazione (parità con il
+             * ParseTarget del parser C#: ArrayElementTarget). Un solo indice — la
+             * scrittura d'elemento dell'emitter copre il caso 1-D; più indici → errore
+             * esplicito invece di un "statement non riconosciuto" sul `(`. */
+            if (gmb_p_match(p, GMB_TOK_LeftParen)) {
+                s->go_into_index = gmb_p_parse_expr(p);
+                if (gmb_p_check(p, GMB_TOK_Comma))
+                    gmb_p_set_err(p, "GO FUNCTION ... INTO <array>(<idx>): un solo indice supportato", line);
+                gmb_p_match(p, GMB_TOK_RightParen);
+            }
+        }
     }
     return s;
 }

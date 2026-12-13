@@ -27,6 +27,19 @@ static void out_iarr(const int *a, i64 *out, i64 n)
     for (i = 0; i < n; i++) out[i] = (i64)a[i];
 }
 
+/* Scrive i primi `nw` valori e AZZERA la coda fino a `ntot` (stessa ragione di `or_ffi.c`):
+ * il contratto dimensiona l'array a `n*n+2` (ARCROUTING) mentre il tour ne scrive `elen`:
+ * con `malloc` la coda restava quella del chiamante / heap riciclato. MiniTest
+ * `orffi/out_tail_zero` (coda pre-caricata a 77) la rende visibile sulle 4 gambe. */
+static void out_iarr_fill(const int *a, i64 *out, i64 nw, i64 ntot)
+{
+    i64 i;
+    if (nw < 0) nw = 0;
+    if (nw > ntot) nw = ntot;
+    for (i = 0; i < nw; i++) out[i] = (i64)a[i];
+    for (; i < ntot; i++) out[i] = 0;
+}
+
 
 /* ── TSP ─────────────────────────────────────────────────────────────────── */
 
@@ -339,7 +352,7 @@ double ofx_arc_routing(const double *w, int64_t w_n, i64 n, i64 *euler, int64_t 
     e = (int *)malloc((size_t)(n * n + 2) * sizeof(int));
     if (e == NULL) return -1.0;
     r = (double)gor_arc_routing((int)n, (const gor_real *)w, e, &len);
-    out_iarr(e, euler, len);
+    out_iarr_fill(e, euler, len, n * n + 2);
     elen[0] = (i64)len;
     free(e);
     return r;

@@ -77,7 +77,7 @@ gor_real gor_facility_location_greedy(int m, int n, const gor_real *open_cost,
 
 /* k-center capacitato / clustering: assegna n punti (dim) a k centroidi (k-means++/Lloyd). */
 gor_real gor_kmeans(int n, int dim, int k, const gor_real *points, gor_real *centroids,
-                    int *labels, int maxit, unsigned long seed);
+                    int *labels, int maxit, unsigned long long seed);
 
 #ifdef __cplusplus
 }

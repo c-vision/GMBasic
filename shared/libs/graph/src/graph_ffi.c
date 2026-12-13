@@ -71,6 +71,25 @@ static void copy_out_d(const gor_real *src, double *dst, i64 n)
     for (i = 0; i < n; i++) dst[i] = (double)src[i];
 }
 
+/* Copia i primi `nw` valori e AZZERA la coda fino a `ntot`.
+ *
+ * `graph.inc` dimensiona gli out-param a `n` (o `K*n`) ma gli algoritmi ne riempiono solo un
+ * PREFISSO: BFS/DFS `cnt` nodi, MAXCLIQUE `size` vertici, KSHORTEST righe di `pl[i]` elementi,
+ * ASTAR `plen`. Prima del fix la coda restava quella che il programma aveva prima della
+ * chiamata (o heap riciclato, dove l'allocatore non da' pagine fresche). Misurato il 2026-12-10
+ * sulle primitive con array pre-caricati a -12345: `clique=0,1,2,-12345`,
+ * `bfs=0,1,2,-12345`, `paths=0,2,-12345,-12345`. Contratto: «oltre il conteggio, zero».
+ * Solo le funzioni che hanno una DIMENSIONE SCALARE (n, K) possono usarlo: dove il limite
+ * arriva dall'estensione dell'array (INT64_MAX sotto `DECLARE NATIVE`) non c'e' un `ntot`. */
+static void copy_out_i_fill(const int *src, i64 *dst, i64 nw, i64 ntot)
+{
+    i64 i;
+    if (nw < 0) nw = 0;
+    if (nw > ntot) nw = ntot;
+    for (i = 0; i < nw; i++) dst[i] = (i64)src[i];
+    for (; i < ntot; i++) dst[i] = 0;
+}
+
 /* ------------------------------------------------------------ struttura */
 
 i64 gfx_degree(const i64 *adj, int64_t adj_n, i64 n, i64 v)
@@ -117,7 +136,7 @@ i64 gfx_bfs(const i64 *adj, int64_t adj_n, i64 n, i64 src, i64 *order, int64_t o
     o = (int *)malloc((size_t)n * sizeof(int));
     if (o == NULL) { free(g.w); return -1; }
     if (gor_bfs(&g, (int)src, o, &cnt) != GOR_OK) cnt = -1;
-    else copy_out_i(o, order, cnt);
+    else copy_out_i_fill(o, order, cnt, n);
     free(o);
     free(g.w);
     return (i64)cnt;
@@ -131,7 +150,7 @@ i64 gfx_dfs(const i64 *adj, int64_t adj_n, i64 n, i64 src, i64 *order, int64_t o
     o = (int *)malloc((size_t)n * sizeof(int));
     if (o == NULL) { free(g.w); return -1; }
     if (gor_dfs(&g, (int)src, o, &cnt) != GOR_OK) cnt = -1;
-    else copy_out_i(o, order, cnt);
+    else copy_out_i_fill(o, order, cnt, n);
     free(o);
     free(g.w);
     return (i64)cnt;
@@ -330,7 +349,7 @@ i64 gfx_max_clique(const i64 *adj, int64_t adj_n, i64 n, i64 *clique, int64_t cl
     if (a == NULL || c == NULL) { free(a); free(c); return -1; }
     for (i = 0; i < n * n; i++) a[i] = adj[i] ? 1 : 0;
     gor_max_clique((int)n, a, c, &size);
-    copy_out_i(c, clique, size);
+    copy_out_i_fill(c, clique, size, n);
     free(a);
     free(c);
     return (i64)size;
@@ -474,7 +493,7 @@ double gfx_astar(const double *w, int64_t w_n, i64 n, const double *h, int64_t h
     if (wn == NULL || hn == NULL || p == NULL) { free(wn); free(hn); free(p); return -1.0; }
     { i64 i; for (i = 0; i < n; i++) hn[i] = h[i]; }
     cost = gor_astar((int)n, (const gor_real *)wn, (const gor_real *)hn, (int)s, (int)t, p, &plen);
-    if (cost >= 0) copy_out_i(p, path, plen);
+    copy_out_i_fill(p, path, cost >= 0 ? (i64)plen : 0, n);
     info[0] = (i64)plen;
     info[1] = (cost >= 0) ? 1 : 0;
     free(wn);
@@ -507,12 +526,13 @@ i64 gfx_k_shortest(const double *w, int64_t w_n, i64 n, i64 s, i64 t, i64 K, i64
     pl = (int *)malloc((size_t)K * sizeof(int));
     if (wn == NULL || p == NULL || pl == NULL) { free(wn); free(p); free(pl); return -1; }
     k = gor_k_shortest_yen((int)n, (const gor_real *)wn, (int)s, (int)t, (int)K, p, pl);
-    if (k > 0) {
-        i64 i, j;
-        for (i = 0; i < k; i++) {
-            plens[i] = (i64)pl[i];
-            for (j = 0; j < pl[i]; j++) paths[i * n + j] = (i64)p[i * n + j];
-        }
+    {
+        /* `paths()` = K*n e `plens()` = K dal contratto; Yen ne riempie `k` righe di `pl[i]`
+         * elementi. Coda di ogni riga e righe oltre k: zero. */
+        i64 i;
+        for (i = 0; i < (i64)K; i++)
+            copy_out_i_fill(p + i * n, paths + i * n, (k > 0 && i < (i64)k) ? (i64)pl[i] : 0, n);
+        copy_out_i_fill(pl, plens, k > 0 ? (i64)k : 0, (i64)K);
     }
     free(wn);
     free(p);
@@ -527,7 +547,12 @@ i64 gfx_isomorphic(const i64 *adj1, int64_t adj1_n, i64 n1, const i64 *adj2, int
     if (n1 <= 0 || n2 <= 0 || adj1 == NULL || adj2 == NULL || mapping == NULL) return 0;
     a = (int *)malloc((size_t)n1 * (size_t)n1 * sizeof(int));
     b = (int *)malloc((size_t)n2 * (size_t)n2 * sizeof(int));
-    m = (int *)malloc((size_t)n1 * sizeof(int));
+    /* `mapping()` e' dimensionato n1 dal contratto. Quando il grafo NON e' isomorfo VF2 non
+     * scrive nulla, e lo shim copiava tutti gli n1 elementi da un buffer `malloc` (spazzatura
+     * dell'heap: 0 sulle pagine fresche del nativo, arbitrario altrove). `calloc` rende la
+     * copia deterministica («oltre il conteggio, zero»); misurato il 2026-12-10 con `mapping`
+     * pre-caricato a -12345: `gor_vf2_isomorphism` lascia tutti e n1 i valori intatti. */
+    m = (int *)calloc((size_t)n1, sizeof(int));
     if (a == NULL || b == NULL || m == NULL) { free(a); free(b); free(m); return 0; }
     for (i = 0; i < n1 * n1; i++) a[i] = adj1[i] ? 1 : 0;
     for (i = 0; i < n2 * n2; i++) b[i] = adj2[i] ? 1 : 0;

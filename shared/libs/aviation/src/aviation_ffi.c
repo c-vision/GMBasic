@@ -26,6 +26,21 @@ static void out_iarr(const int *a, i64 *out, i64 n)
     for (i = 0; i < n; i++) out[i] = (i64)a[i];
 }
 
+/* Scrive i primi `nw` valori e AZZERA la coda fino a `ntot`: il contratto di `aviation.inc`
+ * dimensiona l'array a `np` (AVCREWPAIRING/AVCOLUMNGEN: «chosen() = np») mentre l'algoritmo ne
+ * scrive solo `nChosen`. Con `malloc` la coda restava quella del chiamante (o heap riciclato:
+ * il nativo la mascherava solo perché gli array `DIM` erano freschi). Stessa forma corretta in
+ * `shared/libs/or/src/or_ffi.c` (vedi `Bugs/(solved) - Wasm-FFI-Tipi-32bit-Out-Param-Spazzatura`,
+ * causa 4, e il MiniTest `orffi/out_tail_zero`). */
+static void out_iarr_fill(const int *a, i64 *out, i64 nw, i64 ntot)
+{
+    i64 i;
+    if (nw < 0) nw = 0;
+    if (nw > ntot) nw = ntot;
+    for (i = 0; i < nw; i++) out[i] = (i64)a[i];
+    for (; i < ntot; i++) out[i] = 0;
+}
+
 /* ── revenue management ─────────────────────────────────────────────────── */
 
 double ofx_av_emsr_b(const double *fares, const double *mean, const double *sd, i64 n,
@@ -86,7 +101,7 @@ double ofx_av_crew_pairing(const i64 *voli, const double *cost, i64 nf, i64 np,
     c = (int *)malloc((size_t)np * sizeof(int));
     if (v == NULL || c == NULL) { free(v); free(c); return -1.0; }
     r = (double)gor_av_crew_pairing((int)nf, (int)np, v, (const gor_real *)cost, c, &nc);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, np);
     n_chosen[0] = (i64)nc;
     free(v); free(c);
     return r;
@@ -123,7 +138,13 @@ double ofx_av_recovery(const double *delay_cost, i64 nf, i64 na, i64 *assign)
     int *a;
     double r;
     if (nf <= 0 || na <= 0 || delay_cost == NULL || assign == NULL) return -1.0;
-    a = (int *)malloc((size_t)nf * sizeof(int));
+    /* `calloc`, NON `malloc`: `gor_av_recovery` legge `assign[]` come MASCHERA ("già
+     * assegnato" = valore >= 0) prima di scriverla. Con `malloc` il contenuto è spazzatura e
+     * il risultato dipende dall'allocatore: sul nativo le pagine fresche sono a 0 (tutti
+     * "già assegnati" → nessuna assegnazione, il valore che il MiniTest documenta), su
+     * wasm32 la memoria riciclata dava `recov=0.0: 1667592828 4028015` invece di `0 0`.
+     * Lo zero azzerato è anche lo stato che il chiamante BASIC fornisce (`DIM` azzera). */
+    a = (int *)calloc((size_t)nf, sizeof(int));
     if (a == NULL) return -1.0;
     r = (double)gor_av_recovery((int)nf, (int)na, (const gor_real *)delay_cost, a);
     out_iarr(a, assign, nf);
@@ -227,7 +248,7 @@ double ofx_av_column_gen(const i64 *voli, const double *cost, i64 nf, i64 np,
     c = (int *)malloc((size_t)np * sizeof(int));
     if (v == NULL || c == NULL) { free(v); free(c); return -1.0; }
     r = gor_av_column_generation((int)nf, (int)np, v, cost, c, &nc, (int)maxiter);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, np);
     n_chosen[0] = (i64)nc;
     free(v); free(c);
     return r;

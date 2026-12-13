@@ -30,9 +30,15 @@ i64 ofx_sched_paths_time_window(const i64 *adj, const double *windows, i64 n, i6
     for (i = 0; i < max_paths; i++) l[i] = 0;
 
     r = gsc_paths_time_window((int)n, a, windows, (int)s, (int)t, p, l, (int)max_paths);
-    if (r > 0) {
-        for (i = 0; i < (i64)r; i++) lens[i] = (i64)l[i];
-        for (i = 0; i < (i64)r * n; i++) paths[i] = (i64)p[i];
+    /* Contratto (scheduling.inc): `paths()` = maxPaths*n e `lens()` = maxPaths — la
+     * capacita' e' un PARAMETRO SCALARE, quindi e' nota. Oltre i cammini trovati la
+     * coda si azzera: prima restava il valore preesistente del chiamante (misurato il
+     * 2026-12-10 con sentinelle 77), cioe' un risultato sbagliato silenzioso.
+     * r < 0 = argomenti invalidi: gli array di uscita non si toccano. */
+    if (r >= 0) {
+        for (i = 0; i < max_paths; i++) lens[i] = (i < (i64)r) ? (i64)l[i] : 0;
+        for (i = 0; i < max_paths * n; i++)
+            paths[i] = (i < (i64)r * n) ? (i64)p[i] : 0;
     }
     free(a); free(p); free(l);
     return (i64)r;

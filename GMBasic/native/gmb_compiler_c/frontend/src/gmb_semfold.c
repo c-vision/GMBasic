@@ -7,6 +7,13 @@
  *   AI.CALLMAP -> "callers=[<from>,...] callees=[<to>,...]"
  *   AI.IMPACT  -> "<id>@<depth>,..."  (chiusura all'indietro; senza il seme)
  * COMPILATORE C AUTONOMO (VM/C + C99Native). */
+/* `strcasestr` (FINDSYMBOL) è dichiarata da <string.h> solo con `_GNU_SOURCE`: su wasi-musl
+ * senza define il compilatore la considera una funzione implicita e, essendo clang 18+, la
+ * promuove a ERRORE (`call to undeclared function 'strcasestr'`). La define deve precedere
+ * ogni include. Nessun effetto sulle altre piattaforme (glibc/Apple la accettano comunque). */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1
+#endif
 #include "gmb_semgraph.h"
 #include "gmb_ast.h"
 #include "gmb_symtab.h"

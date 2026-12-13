@@ -770,6 +770,12 @@ static __thread int g_err_resume_mode = 0;
  * "owned" dallo stato finché il CATCH non lo preleva (gmb_err_take_value, move). */
 static __thread gmb_val_t g_err_value;
 static __thread int g_err_has_value = 0;
+/* Punto di ripresa di RESUME NEXT (id della label emessa) e richiesta di ripresa inoltrata da
+ * un handler emesso come funzione (lfn_<nome>). Servono su TUTTE le gambe C, non solo wasm:
+ * sul nativo il dispatch `switch (id)` a fine procedura è ciò che permette a RESUME NEXT di
+ * proseguire DOPO l'istruzione fallita senza longjmp verso una cornice già scavaldata. */
+static __thread int g_err_resume_point = 0;
+static __thread int g_err_resume_req = 0;
 
 #if defined(__wasm32__)
 /* ── F4b del piano wasm: polling dell'errore al posto di setjmp/longjmp ──────────────
@@ -780,7 +786,6 @@ static __thread int g_err_has_value = 0;
  * chiamante. Qui vive solo lo stato del polling; numero/descrizione/riga restano gli stessi
  * di sempre, quindi ERR.Number/Description/Line funzionano identici alle altre gambe. */
 static __thread int g_err_pending = 0;
-static __thread int g_err_resume_point = 0;   /* id del punto di ripresa di RESUME NEXT */
 
 int gmb_err_pending(void) { return g_err_pending; }
 void gmb_err_clear_pending(void) { g_err_pending = 0; }
@@ -800,7 +805,24 @@ void gmb_err_wasm_unhandled(void) {
     g_err_pending = 0;
     exit((g_err_number > 0 && g_err_number < 256) ? g_err_number : 6);
 }
+#else
+/* Gamba NATIVA: stesso contratto, senza polling (il codice emesso usa setjmp + goto di
+ * dispatch). `gmb_err_resume_active` era definita solo per wasm ma è consultata anche dal
+ * codice emesso in modalità resume-next. */
+int gmb_err_resume_active(void) { return g_err_resume_mode; }
+void gmb_err_set_resume_point(int id) { g_err_resume_point = id; }
+int gmb_err_take_resume_point(void) { int p = g_err_resume_point; g_err_resume_point = 0; return p; }
+/* Ramo `default:` del dispatch nativo di RESUME NEXT (nessun punto di ripresa noto): resta la
+ * modalità resume-next, il comportamento storico della gamba C — mai un crash. */
+void gmb_err_resume_mode_on(void) { g_err_resume_mode = 1; }
 #endif
+
+/* Richiesta di ripresa inoltrata da un handler cross-funzione (lfn_<nome>): il chiamante,
+ * che ha la cornice viva, fa `goto __resume_dispatch_<uid>` e il dispatch salta alla label
+ * del punto di ripresa. Niente longjmp: quello ripristinerebbe uno SP sotto la cornice
+ * corrente (UB) perché il longjmp dell'errore ha già scavalcato la cornice del guard. */
+void gmb_err_resume_request(void) { g_err_resume_req = 1; }
+int gmb_err_take_resume_request(void) { int r = g_err_resume_req; g_err_resume_req = 0; return r; }
 
 int gmb_err_number(void) { return g_err_number; }
 const char* gmb_err_description(void) { return g_err_description; }

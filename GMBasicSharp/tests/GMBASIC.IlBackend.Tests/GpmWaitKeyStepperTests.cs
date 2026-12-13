@@ -65,11 +65,11 @@ public class GpmWaitKeyStepperTests
         Assert.Contains("MAIN-DONE", output);
     }
 
-    /// <summary>Verifica isolata di IlGpmRuntime.WaitKeyStep (G7, frame.Await): con la coda
-    /// vuota deve parcheggiare (false) SENZA bloccare, registrando il task come waiter; quando
-    /// IlRuntime.QueueInkey arriva, il task deve svegliarsi e il retry deve consumare la chiave.</summary>
+    /// <summary>Park cooperativo (meccanismo, indipendente dalla console): IlWaitKeyAwait
+    /// registra il task in IlRuntime.InkeyWaiters, QueueInkey lo sveglia e TryConsume prende il
+    /// tasto. È la semantica che il sample PCodeGpmWaitKeyPark documenta su un TTY reale.</summary>
     [Fact]
-    public void WaitKeyStep_EmptyQueue_ParksWithoutBlocking_ThenWakesOnQueueInkey()
+    public void IlWaitKeyAwait_RegistersWaiter_ThenWakesOnQueueInkey()
     {
         IlRuntime.ResetProgramState();
         IlRuntime.SetCurrent(new Runtime.HeadlessRuntimeHost(new StringWriter(), new Runtime.RuntimeConfig(), new FakeAvailableGraphicsService()));
@@ -78,26 +78,24 @@ public class GpmWaitKeyStepperTests
         task.Scheduler = scheduler;
         var frame = new IlActivationFrame { ProcedureId = 1, Locals = new object?[16] };
 
-        // Coda vuota: torna SUBITO false (park), op IlWaitKeyAwait su frame.Await.
-        var parked = IlGpmRuntime.WaitKeyStep(task, frame, out _);
-        Assert.False(parked);
-        Assert.NotNull(frame.Await);
+        // Park: il waiter è registrato, nessun tasto consumato.
+        var op = new IlWaitKeyAwait(task);
+        Assert.False(op.TryStart(task, frame));
+        Assert.False(op.TryConsume(out _, out _));
         task.State = PCodeTaskState.Blocked;
 
-        // Arriva un tasto: QueueInkey sveglia il task registrato.
+        // Arriva un tasto: QueueInkey sveglia il waiter, il resume lo consuma.
         IlRuntime.QueueInkey("A");
         Assert.Equal(PCodeTaskState.Runnable, task.State);
-
-        var resolved = IlGpmRuntime.WaitKeyStep(task, frame, out var key3);
-        Assert.True(resolved);
-        Assert.Equal("A", key3);
-        Assert.Null(frame.Await);
+        Assert.True(op.TryConsume(out var value, out var error));
+        Assert.Null(error);
+        Assert.Equal("A", value);
     }
 
-    /// <summary>Senza grafica agganciata (NullGraphicsService, IsAvailable=false): WaitKeyStep
-    /// deve PARCHEGGIARE registrandosi nel waiter registry. Il wake arriva da QueueInkey.</summary>
+    /// <summary>Tasto già in coda: WaitKeyStep lo consuma SUBITO, senza parcheggiare (nessun
+    /// IlWaitKeyAwait su frame.Await) — è il caso dei MiniTest console con SENDKEY.</summary>
     [Fact]
-    public void WaitKeyStep_NoGraphicsAttached_ParksWithWaiterRegistry()
+    public void WaitKeyStep_PendingKey_ConsumedWithoutParking()
     {
         IlRuntime.ResetProgramState();
         IlRuntime.SetCurrent(new Runtime.HeadlessRuntimeHost(new StringWriter(), new Runtime.RuntimeConfig(), new NullGraphicsService()));
@@ -106,17 +104,33 @@ public class GpmWaitKeyStepperTests
         task.Scheduler = scheduler;
         var frame = new IlActivationFrame { ProcedureId = 1, Locals = new object?[16] };
 
-        var resolved = IlGpmRuntime.WaitKeyStep(task, frame, out var key);
-        Assert.False(resolved);
-        Assert.Equal("", key);
-        Assert.NotNull(frame.Await);
-        task.State = PCodeTaskState.Blocked;
-
-        // Un tasto iniettato (runner/test) deve svegliare il waiter e il retry consumarlo.
         IlRuntime.QueueInkey("A");
-        var resolved2 = IlGpmRuntime.WaitKeyStep(task, frame, out var key2);
-        Assert.True(resolved2);
-        Assert.Equal("A", key2);
+        var consumed = IlGpmRuntime.WaitKeyStep(task, frame, out var key);
+        Assert.True(consumed);
+        Assert.Equal("A", key);
+        Assert.Null(frame.Await);
+    }
+
+    /// <summary>Nessuna sorgente di tasti (tastiera headless + stdin rediretto: runner/CI):
+    /// WAITKEY esce SUBITO a EOF con "" come IL flat/VM-C/C99Native, senza registrare un
+    /// waiter. Senza questo il run restava appeso per sempre su PCodeGpmWaitKeyPark (park senza
+    /// scadenza, kind escluso dal watchdog). Su un TTY reale la sorgente esiste e il park resta
+    /// (coperto dal sample), quindi il test si applica solo con stdin rediretto.</summary>
+    [Fact]
+    public void WaitKeyStep_NoKeySource_ReturnsEmptyWithoutParking()
+    {
+        IlRuntime.ResetProgramState();
+        IlRuntime.SetCurrent(new Runtime.HeadlessRuntimeHost(new StringWriter(), new Runtime.RuntimeConfig(), new NullGraphicsService()));
+        var scheduler = new PCodeScheduler();
+        var task = scheduler.CreateTask(0);
+        task.Scheduler = scheduler;
+        var frame = new IlActivationFrame { ProcedureId = 1, Locals = new object?[16] };
+
+        if (!Console.IsInputRedirected) return; // TTY reale: park, vedi sample GpmV2WaitKey
+
+        var eof = IlGpmRuntime.WaitKeyStep(task, frame, out var key);
+        Assert.True(eof);
+        Assert.Equal("", key);
         Assert.Null(frame.Await);
     }
 

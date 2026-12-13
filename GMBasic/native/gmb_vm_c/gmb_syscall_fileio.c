@@ -487,12 +487,14 @@ static int gmb_fo_17(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
     }
     else
     {
-        fo_bad_handle(task, "INPUT #", idx);
+        /* Default PRIMA del raise (se il raise entra nel CATCH, un push dopo sporca
+         * lo stack del CATCH: e.Number restava 0). */
         for (int i = 0; i < targets; i++)
         {
             if (i < 32 && hints[i] == 1) push_num_entry(task, 0.0, GMB_BT_NUMBER);
             else { gmb_obj_string_t* so = gmb_str_cstr(""); push_ref_new(task, (gmb_obj_t*)so, GMB_BT_STRING); }
         }
+        fo_bad_handle(task, "INPUT #", idx);
     }
     return 0;
 }
@@ -706,6 +708,13 @@ static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                 push_nil(task);
                 fo_bad_handle(task, "GET #", aidx);
             }
+            else if (!gmb_file_check_readable(ah, "GET #", 0))
+            {
+                /* 54: lettura da un file aperto FOR OUTPUT. L'array resta com'era. */
+                push_ref_entry(task, pv[0].ref, GMB_BT_OBJECT);
+                for (int i = 0; i < 3; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+                return 0;
+            }
             else
             {
                 gmb_obj_shared_val_t* dl = (gmb_obj_shared_val_t*)pv[0].ref;
@@ -754,6 +763,13 @@ static int gmb_fo_20(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
             /* GET # su un file number mai aperto: errore ESPLICITO 56, non un NIL silenzioso. */
             if (pv[0].type == 2 && pv[0].ref) push_ref_entry(task, pv[0].ref, GMB_BT_OBJECT); else push_nil(task);
             fo_bad_handle(task, "GET #", idx);
+        }
+        else if (!gmb_file_check_readable(h, "GET #", 0))
+        {
+            /* 54: lettura da un file aperto FOR OUTPUT. L'istanza UDT resta com'era. */
+            if (pv[0].type == 2 && pv[0].ref) push_ref_entry(task, pv[0].ref, GMB_BT_OBJECT); else push_nil(task);
+            for (int i = 0; i < 4; i++) if (pv[i].type == 2 && pv[i].ref) gmb_obj_release(pv[i].ref);
+            return 0;
         }
         else if (gmb_file_is_random(h))
         {

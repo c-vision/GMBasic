@@ -25,7 +25,9 @@
 /* Dimensione del terminale (colonne/righe) via ioctl(TIOCGWINSZ) su stdout; fallback 80x25. */
 void gmb_terminal_size(int* w, int* h)
 {
-#if defined(_WIN32) || defined(_WIN64)
+    /* wasm32-wasi: nessun terminale (WASI preview1 espone solo i flussi stdio, non un
+     * `tty` con `TIOCGWINSZ`). Si usa lo stesso fallback documented del ramo Windows. */
+#if defined(_WIN32) || defined(_WIN64) || defined(__wasm32__)
     if (w) *w = 80;
     if (h) *h = 25;
 #else

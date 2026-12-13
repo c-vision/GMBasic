@@ -494,7 +494,8 @@ struct gmb_stmt {
     gmb_expr_t* win_coords[4];  /* WINDOW DEFINE: top,left,bottom,right */
     gmb_expr_t* cond_mutex;     /* COND WAIT: secondo argomento */
     gmb_expr_t* go_wait;        /* GO ... IN wg */
-    char* go_into;              /* GO FUNCTION ... INTO target */
+    char* go_into;              /* GO FUNCTION ... INTO target (base: variabile o array) */
+    gmb_expr_t* go_into_index;  /* INTO <array>(<idx>): indice dell'elemento (NULL = scalare) */
     gmb_expr_t* proc_name;      /* GO/ONCE: nome procedura */
     gmb_expr_t** go_args; int n_go_args;
     /* NET_CMD (HTTP SERVER/ROUTE) */

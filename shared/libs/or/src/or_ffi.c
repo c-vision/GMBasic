@@ -33,6 +33,24 @@ static void out_iarr(const int *a, i64 *out, i64 n)
     for (i = 0; i < n; i++) out[i] = (i64)a[i];
 }
 
+/* Scrive i primi `nw` valori e AZZERA la coda fino a `ntot`.
+ *
+ * Il contratto dell'`.inc` dimensiona l'array a `n` dal chiamante (`chosen()` = n) mentre gli
+ * algoritmi greedy/euristici ne scrivono solo `nChosen`: con `malloc` le posizioni
+ * `nChosen..n-1` restavano quelle che il programma aveva PRIMA della chiamata (o heap
+ * riciclato, su wasm). Misurato il 2026-12-10: `ofx_set_cover` nativo con l'heap sporcato dà
+ * `chosen=2,9187201950435737471,9187201950435737471` (0x7F7F…), e il MiniTest
+ * `orffi/out_tail_zero` (coda pre-caricata a 77) lo rende visibile sulle 4 gambe.
+ * «Oltre nChosen, zero»: l'array di uscita ha sempre `n` valori determinati. */
+static void out_iarr_fill(const int *a, i64 *out, i64 nw, i64 ntot)
+{
+    i64 i;
+    if (nw < 0) nw = 0;
+    if (nw > ntot) nw = ntot;
+    for (i = 0; i < nw; i++) out[i] = (i64)a[i];
+    for (; i < ntot; i++) out[i] = 0;
+}
+
 /* ═══════════════════════════════ PACK ═══════════════════════════════ */
 
 i64 ofx_bin_packing(const double *items, int64_t items_n, i64 n, double cap, i64 algo, i64 *bin_of, int64_t bin_of_n)
@@ -244,7 +262,7 @@ double ofx_qap_tabu(const double *A, int64_t A_n, const double *B, int64_t B_n, 
     pp = to_iarr(p, n);
     if (pp == NULL) return -1.0;
     r = (double)gor_assign_qap_tabu((int)n, (const gor_real *)A, (const gor_real *)B, pp,
-                                    (int)maxit, (unsigned long)seed);
+                                    (int)maxit, (unsigned long long)seed);
     out_iarr(pp, p, n);
     free(pp);
     return r;
@@ -263,7 +281,7 @@ double ofx_set_cover(const i64 *elem, int64_t elem_n, const double *cost, int64_
     c = (int *)malloc((size_t)n * sizeof(int));
     if (e == NULL || c == NULL) { free(e); free(c); return -1.0; }
     r = (double)gor_set_cover_greedy((int)m, (int)n, e, (const gor_real *)cost, c, &nc);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, n);
     n_chosen[0] = (i64)nc;
     free(e);
     free(c);
@@ -341,7 +359,7 @@ double ofx_set_cover_local(const i64 *elem, int64_t elem_n, const double *cost, 
     { i64 i; for (i = 0; i < n; i++) c[i] = (int)chosen[i]; }
     r = (double)gor_set_cover_local_search((int)m, (int)n, e, (const gor_real *)cost, c, &nc,
                                            (int)maxit);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, n);
     n_chosen[0] = (i64)nc;
     free(e);
     free(c);
@@ -360,7 +378,7 @@ double ofx_set_cover_grasp(const i64 *elem, int64_t elem_n, const double *cost, 
     if (e == NULL || c == NULL) { free(e); free(c); return -1.0; }
     r = (double)gor_set_cover_grasp((int)m, (int)n, e, (const gor_real *)cost, (gor_real)alpha,
                                     (int)maxit, 12345ULL, c, &nc);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, n);
     n_chosen[0] = (i64)nc;
     free(e);
     free(c);
@@ -385,7 +403,7 @@ double ofx_set_cover_rgrasp(const i64 *elem, int64_t elem_n, const double *cost,
     r = (double)gor_set_cover_reactive_grasp((int)m, (int)n, e, (const gor_real *)cost,
                                              (const gor_real *)(alphas + 1), nalpha,
                                              (int)maxit, 12345ULL, c, &nc);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, n);
     n_chosen[0] = (i64)nc;
     free(e);
     free(c);
@@ -402,7 +420,7 @@ i64 ofx_max_coverage(const i64 *elem, int64_t elem_n, i64 m, i64 n, i64 k, i64 *
     c = (int *)malloc((size_t)n * sizeof(int));
     if (e == NULL || c == NULL) { free(e); free(c); return -1; }
     r = gor_max_coverage((int)m, (int)n, e, (int)k, c, &nc);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, n);
     n_chosen[0] = (i64)nc;
     free(e);
     free(c);
@@ -444,7 +462,13 @@ i64 ofx_vertex_cover(const i64 *edges, int64_t edges_n, i64 n, i64 ne, i64 *cove
     int r;
     if (n <= 0 || ne < 0 || edges == NULL || cover == NULL) return -1;
     e = to_iarr(edges, 2 * ne);
-    c = (int *)malloc((size_t)n * sizeof(int));
+    /* `cover()` è dimensionato `n` dal chiamante (ortools.inc: «cover() = n»), ma
+     * `gor_vertex_cover_2approx` ne scrive solo `r` (i vertici SCELTI): con `malloc` le
+     * posizioni `r..n-1` restavano HEAP NON INIZIALIZZATO e chi le leggeva (l'oracolo di
+     * `orffi/cover2` le somma) vedeva spazzatura — 1 sul nativo solo perché le pagine
+     * erano fresche e a zero, 14897 sul wasm32 (misurato 2026-12-10). Coda a zero:
+     * l'array di uscita ha sempre `n` valori determinati. */
+    c = (int *)calloc((size_t)n, sizeof(int));
     if (e == NULL || c == NULL) { free(e); free(c); return -1; }
     r = gor_vertex_cover_2approx((int)n, e, (int)ne, c);
     out_iarr(c, cover, n);
@@ -463,7 +487,7 @@ i64 ofx_hitting_set(const i64 *elem, int64_t elem_n, i64 m, i64 n, i64 *chosen, 
     c = (int *)malloc((size_t)n * sizeof(int));
     if (e == NULL || c == NULL) { free(e); free(c); return -1; }
     r = gor_hitting_set_greedy((int)m, (int)n, e, c, &nc);
-    out_iarr(c, chosen, nc);
+    out_iarr_fill(c, chosen, nc, n);
     n_chosen[0] = (i64)nc;
     free(e);
     free(c);

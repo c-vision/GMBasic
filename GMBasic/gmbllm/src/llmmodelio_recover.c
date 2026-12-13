@@ -44,6 +44,7 @@ static void llmo_copy_if_missing(const char* src, const char* dst) {
 }
 /* Stessa risoluzione del path della dylib usata da `gmb_distill.c` (Resources/libs/osx-arm64,
  * risalendo dalla CWD), per non duplicare la logica nei backend. */
+#if !defined(__wasm32__)
 static const char* llmo_finetune_dylib(void) {
     static char buf[4096];
     /* (1) Accanto alla dylib CORRENTE (dladdr): libgmb_ai_finetune e' deployata nella stessa
@@ -67,7 +68,16 @@ static const char* llmo_finetune_dylib(void) {
     }
     return "libgmb_ai_finetune.dylib";
 }
+#endif /* !__wasm32__: llmo_finetune_dylib (dladdr) */
 static int llmo_recover_finetune(const char* model, const char* dataset, const char* ckpt_pref, char* err, size_t errcap) {
+#if defined(__wasm32__)
+    /* Il fine-tune vive in una dylib ESTERNA (`libgmb_ai_finetune`) caricata con dlopen, che
+     * wasm32-wasi non ha: il recupero si ferma con il motivo vero, mai un esito inventato. */
+    (void)model; (void)dataset; (void)ckpt_pref;
+    snprintf(err, errcap,
+             "RECOVER: fine-tune non disponibile su wasm32-wasi (libgmb_ai_finetune richiede dlopen)");
+    return -1;
+#else
     void* h = dlopen(llmo_finetune_dylib(), RTLD_NOW | RTLD_LOCAL);
     if (!h) { snprintf(err, errcap, "dlopen libgmb_ai_finetune: %s", dlerror()); return -1; }
     int (*fn)(const char*, char*, size_t) = (int (*)(const char*, char*, size_t))dlsym(h, "gmb_ai_finetune_exec");
@@ -85,6 +95,7 @@ static int llmo_recover_finetune(const char* model, const char* dataset, const c
     int rc = fn(req, resp, sizeof resp);
     if (rc != 0 || strstr(resp, "\"ok\":true") == NULL) { snprintf(err, errcap, "finetune fallito: %.200s", resp); return -1; }
     return 0;
+#endif
 }
 int llmmodelio_model_recover(const char* model, const char* dataset, const char* ref, char* report, size_t cap) {
     if (!report || cap == 0) return -1;

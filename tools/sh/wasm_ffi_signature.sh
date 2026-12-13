@@ -110,10 +110,20 @@ FPTYPEDEFS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]/ && $0 ~ /\(\*/ {
 # col loro nome, o un parametro `Int3 v` cadrebbe nel ramo finale e diventerebbe `int` (i32),
 # mentre il punto di chiamata passa una struct (wasm: un puntatore) => link/trap. Gli UDT
 # delle lib di test vivono nel loro `.c` accanto al MiniTest (EXTRA_SRC), non in shared/libs.
-UDTS=$(LC_ALL=C awk '/^[ \t]*typedef[ \t]+(struct|union)[ \t]/ {
-    line = $0
-    if (line !~ /}[ \t]*[A-Za-z_][A-Za-z0-9_]*[ \t]*;/) next
-    nm = line; sub(/^.*}[ \t]*/, "", nm); sub(/[ \t]*;.*$/, "", nm)
+UDTS=$(LC_ALL=C awk '
+  # Accumulo brace-aware: gli UDT su PIU di una riga (`typedef struct {` … `} Wide64;`) non si
+  # riconoscevano (il pattern chiedeva `}` e il nome sulla STESSA riga), quindi il parametro
+  # cadeva nel ramo finale e diventava `int` (i32) mentre il punto di chiamata passa una
+  # struct: `extern double wide64_sum(int);` contro `double wide64_sum(Wide64 w)`.
+  {
+    if (buf == "") { if ($0 !~ /^[ \t]*typedef[ \t]+(struct|union)[ \t]/) next; buf = $0 }
+    else buf = buf "\n" $0
+    l = $0
+    depth += gsub(/\{/, "{", l); depth -= gsub(/\}/, "}", l)
+    if (depth > 0) next
+    if (buf !~ /;[ \t]*$/) next
+    nm = buf; sub(/^.*}[ \t]*/, "", nm); sub(/[ \t]*;.*$/, "", nm)
+    buf = ""; depth = 0
     if (nm ~ /^[A-Za-z_][A-Za-z0-9_]*$/) print nm
   }' shared/libs/*/include/*.h packages/*/*/include/*.h \
      shared/libs/*/src/*.c packages/*/*/src/*.c $EXTRA_SRC 2>/dev/null | sort -u)

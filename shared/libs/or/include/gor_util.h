@@ -49,7 +49,7 @@ int gor_mdp_policy_iteration(int ns, int na, const gor_real *P, const gor_real *
  * Ritorna la media; *std (se non NULL) = deviazione standard. */
 typedef gor_real (*gor_util_fn)(const gor_real *x, int d, void *ctx);
 gor_real gor_montecarlo(gor_util_fn f, void *ctx, int d, const gor_real *lo, const gor_real *hi,
-                        int n, unsigned long seed, gor_real *std);
+                        int n, unsigned long long seed, gor_real *std);
 
 /* CVaR (conditional value-at-risk) al livello alpha su `returns` (perdite).
  * Ritorna il CVaR; *var (se non NULL) = VaR. */
@@ -57,7 +57,7 @@ gor_real gor_cvar(int n, const gor_real *returns, gor_real alpha, gor_real *var)
 
 /* Simulazione a eventi discreti di una coda M/M/1. Ritorna il tempo medio di
  * attesa in coda (Wq); *util (se non NULL) = utilizzazione. */
-gor_real gor_des_mm1(gor_real lambda, gor_real mu, int ncust, unsigned long seed, gor_real *util);
+gor_real gor_des_mm1(gor_real lambda, gor_real mu, int ncust, unsigned long long seed, gor_real *util);
 
 /* Chance constraint: per un vincolo a'x <= b con coefficienti aleatori
  * a_i ~ N(mean_i, sigma_i), il vincolo probabilistico P(a'x <= b) >= 1-alpha

@@ -336,6 +336,7 @@ int gmb_ai_server_json_unload(char* out, size_t cap) {
 #else
 
 #include <stdio.h>   /* snprintf dei messaggi di errore del ramo "non supportato" (era implicito) */
+#include <string.h>  /* memset in gmb_ai_server_status (mancava: su wasi è ERRORE, non warning) */
 
 int gmb_ai_server_start(const char* model_dir, int port, int max_active,
                         int* pid_out, char* err, size_t errcap) {

@@ -4498,20 +4498,6 @@ public static partial class IlRuntime
         // Chiave e campi somma sono TESTI (nomi di campo): il motore C li risolve da sé.
         try { Current.Database.DbfTotalOn(h, ResolveDbPath(destPath), keyField, sumFields, condition?.ToString(), whileCondition, rangeKind, (int)rangeCount); } catch { }
     }
-    /// <summary>SUM/AVERAGE/COUNT scalari (Clipper): il motore C valuta l'espressione
-    /// per-record nello scope. kind: 0=SUM, 1=AVERAGE, 2=COUNT. Ritorna double (0 su errore).</summary>
-    public static double DbfAggregateExpr(string? expression, int kind, string? condition,
-                                          string? whileCondition, int rangeKind, double rangeCount,
-                                          string? alias = null)
-    {
-        var h = DbfHandleFor(alias); if (h < 0) return 0;
-        try
-        {
-            return Current.Database.DbfAggregateExpr(h, expression ?? "", kind, condition,
-                                                     whileCondition, rangeKind, (int)rangeCount);
-        }
-        catch { return 0; }
-    }
     public static void DbfCopyTo(string destPath, object? condition, string? whileCondition = null,
                                  string? alias = null, string? fields = null, int format = 0,
                                  int delimiter = 0, bool quoted = false,
@@ -4801,34 +4787,8 @@ public static partial class IlRuntime
         var h = DbfHandleFor(alias); if (h < 0) return;
         Current.Database.DbfSetDeleted(h, on);
     }
-    /// <summary>SET EXACT: con OFF (default) l'operatore `=` ignora gli spazi finali;
-    /// con ON è esatto come `==`. Il flag è di processo e vale anche senza area DBF aperta
-    /// (i confronti `=` non richiedono un cursore).</summary>
-    public static bool ExactStringCompare { get; set; }
-
-    /// <summary>Uguaglianza "lasca" dell'operatore `=` (parità gmb_string_equals_lax).</summary>
-    public static bool StringLooseEquals(string? a, string? b)
-    {
-        if (ExactStringCompare)
-            return string.Equals(a ?? "", b ?? "", System.StringComparison.Ordinal);
-        return string.Equals((a ?? "").TrimEnd(' '), (b ?? "").TrimEnd(' '),
-                             System.StringComparison.Ordinal);
-    }
-
-    /// <summary>`=` tra operandi dinamici (ANY/JSON/val boxed): stessa regola di
-    /// <see cref="StringLooseEquals"/> quando almeno un lato è testo, altrimenti
-    /// <see cref="DynamicEquals"/> (NIL, numeri, identità).</summary>
-    public static double DynamicLooseEquals(object? left, object? right)
-    {
-        if (left is null || right is null) return DynamicEquals(left, right);
-        if (left is string || right is string)
-            return StringLooseEquals(left.ToString(), right.ToString()) ? -1.0 : 0.0;
-        return DynamicEquals(left, right);
-    }
-
     public static void DbfSetExact(bool on, string? alias = null)
     {
-        ExactStringCompare = on;
         var h = DbfHandleFor(alias); if (h < 0) return;
         Current.Database.DbfSetExact(h, on);
     }
@@ -5921,10 +5881,6 @@ public static partial class IlRuntime
     /// del proprio (DbfLastRec/Bof/Eof provano _dbfHandles prima di _isamHandles).</summary>
     public static void ResetDatabaseState()
     {
-        /* SET EXACT è un'impostazione di SESSIONE: in un processo condiviso (harness) il
-         * flag managed resterebbe acceso dal programma precedente e i confronti `=` del
-         * successivo partirebbero esatti. Si riparte sempre da OFF (default Clipper). */
-        ExactStringCompare = false;
         foreach (var h in _isamHandles.Values.ToArray()) { try { Current.Database.IsamClose(h); } catch { } }
         _isamHandles.Clear();
         _isamCurrentAlias = "";
@@ -7262,7 +7218,7 @@ public static partial class IlRuntime
 
     public static void PutFile(long handle, object data)
     {
-        RequireFileNumber(handle, "PUT #");
+        RequireFileNumber(handle, "PUT #", 2);
         var stream = GetFile(handle);
         var bytes = data switch
         {
@@ -7276,7 +7232,7 @@ public static partial class IlRuntime
     /// <summary>PUT #n, pos, &lt;array di BYTE&gt;: scrive i byte grezzi (pos &gt; 0 = offset di byte pos-1).</summary>
     public static void FilePutBytes(long fileNum, long pos, byte[] data)
     {
-        RequireFileNumber(fileNum, "PUT #");
+        RequireFileNumber(fileNum, "PUT #", 2);
         var stream = GetFile(ResolveFileNumber(fileNum));
         if (pos > 0) stream.Seek(pos - 1, SeekOrigin.Begin);
         stream.Write(data, 0, data.Length);
@@ -7326,7 +7282,7 @@ public static partial class IlRuntime
 
     public static void FilePutRecord(long fileNum, long record, string tokens, object?[] values)
     {
-        RequireFileNumber(fileNum, "PUT #");
+        RequireFileNumber(fileNum, "PUT #", 2);
         var rc = CommonLib.RandomRecordCodec.Put(GetFile(ResolveFileNumber(fileNum)), record, tokens, values);
         if (rc == -2)
             throw new BasicException(ErrorCode.BadRecordLength, SourcePosition.Unknown, CommonLib.RandomRecordCodec.BadRecordLengthMessage);
@@ -16268,6 +16224,36 @@ public static double TextWidth(string s)
     /// prossimo tick (TryDequeueInkey), niente valore "riservato" per task specifico (chi
     /// arriva prima consuma, gli altri ri-parcheggiano se la coda è di nuovo vuota).</summary>
     private static readonly System.Collections.Generic.List<PCodeTask> InkeyWaiters = new();
+
+    /// <summary>True quando nessun tasto potrà MAI arrivare (EOF). Due condizioni, entrambe
+    /// necessarie — la stessa discriminante del fix su PCode:
+    /// • <see cref="HeadlessKeyboardService"/>: nessun lettore di console, la coda si riempie
+    ///   solo per iniezione (SENDKEY/QueueKey/IlSdlInput). Una tastiera console reale può
+    ///   ricevere tasti anche con stdin rediretto, e lì WAITKEY deve parcheggiare.
+    /// • <see cref="System.Console.IsInputRedirected"/>: l'analogo esatto di `isatty(0)==0`
+    ///   delle gambe C, che è il riferimento di parità. NON si usa Graphics.IsAvailable: in
+    ///   SDL i tasti arrivano comunque via QueueInkey e la tastiera dell'host resta la headless.
+    /// Serve a WAITKEY nel percorso GPM v2 (<see cref="IlGpmRuntime.WaitKeyStep"/>): il park su
+    /// IlWaitKeyAwait non ha scadenza e il watchdog ESCLUDE quel kind (attesa legittima
+    /// dell'utente), quindi senza EOF il run resta appeso per sempre (PCodeGpmWaitKeyPark).
+    /// L'overload con la tastiera esplicita è l'UNICA implementazione: la usa anche la gamba
+    /// PCode (PCodeProcessor.NoKeySource), che non può passare da Current.
+    internal static bool HasNoKeySource()
+    {
+        IRuntimeHost host;
+        try { host = Current; } catch { return false; }
+        return HasNoKeySource(host.Keyboard);
+    }
+
+    internal static bool HasNoKeySource(CommonLib.Keyboard.IKeyboardService keyboard)
+    {
+        try
+        {
+            if (keyboard is not HeadlessKeyboardService) return false;
+            return System.Console.IsInputRedirected;
+        }
+        catch { return false; }
+    }
 
     /// <summary>Dequeue non bloccante di un tasto, se disponibile. Usato sia da
     /// <see cref="ReadKey"/> (percorso lineare) sia da

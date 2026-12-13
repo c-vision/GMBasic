@@ -25,15 +25,21 @@
 #include "gmb_decision_head.h"
 #include <stdio.h>
 
-#if defined(_WIN32)
-/* Windows non ha `dlopen`/`dladdr` e il motore MLX è Apple-only: errore esplicito, non uno stub. */
+#if defined(_WIN32) || defined(__wasm32__)
+/* Né Windows né wasm32-wasi hanno `dlopen`/`Dl_info` (su wasm non esiste alcun caricamento
+ * dinamico) e il motore MLX è una libreria ESTERNA: errore esplicito, non uno stub. */
+#if defined(__wasm32__)
+#define GMB_DECIDE_LOCAL_WHY "motore MLX esterno non caricabile su wasm32-wasi (nessun dlopen)"
+#else
+#define GMB_DECIDE_LOCAL_WHY "motore MLX non supportato su Windows"
+#endif
 int gmb_ai_decide_local_run(const char* state, const char* kind,
                             const gmb_decision_option_t* options, int n_options,
                             gmb_decision_result_t* out, char* err, size_t errcap)
 {
     (void)state; (void)kind; (void)options; (void)n_options; (void)out;
     if (err && errcap)
-        snprintf(err, errcap, "local provider non disponibile: motore MLX non supportato su Windows");
+        snprintf(err, errcap, "local provider non disponibile: " GMB_DECIDE_LOCAL_WHY);
     return -1;
 }
 
@@ -43,7 +49,7 @@ int gmb_ai_decide_local_run_group(const char* state, const gmb_decision_domain_t
 {
     (void)state; (void)domains; (void)n_domains; (void)out;
     if (err && errcap)
-        snprintf(err, errcap, "local provider non disponibile: motore MLX non supportato su Windows");
+        snprintf(err, errcap, "local provider non disponibile: " GMB_DECIDE_LOCAL_WHY);
     return -1;
 }
 
@@ -53,7 +59,7 @@ int gmb_ai_decide_local_adapter_run(const char* state, const char* kind,
 {
     (void)state; (void)kind; (void)options; (void)n_options; (void)out;
     if (err && errcap)
-        snprintf(err, errcap, "adapter non disponibile: motore MLX non supportato su Windows");
+        snprintf(err, errcap, "adapter non disponibile: " GMB_DECIDE_LOCAL_WHY);
     return -1;
 }
 
@@ -64,7 +70,7 @@ int gmb_ai_decide_clm_local_scores(const char* state, const char* instructions,
 {
     (void)state; (void)instructions; (void)texts; (void)n; (void)encoder_dir; (void)head_path; (void)probs; (void)st;
     if (err && errcap)
-        snprintf(err, errcap, "clm: percorso locale non disponibile: motore MLX non supportato su Windows");
+        snprintf(err, errcap, "clm: percorso locale non disponibile: " GMB_DECIDE_LOCAL_WHY);
     return -1;
 }
 #else

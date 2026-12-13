@@ -722,6 +722,9 @@ struct gmb_future {
     gmb_obj_t* result;      /* valore (stringa/num boxed — vedi note) */
     double result_num;
     int result_is_num;
+    int result_bt;          /* tag BASIC del risultato (GMB_BT_*): DATE/STRING/... . Senza,
+                             * la lettura di un GO FUNCTION INTO una variabile DATA
+                             * ripushava un numero "nudo" e PRINT stampava il seriale. */
     gmb_task_t** waiters;
     int wcap, whead, wtail, wcount;
 };
@@ -936,7 +939,7 @@ gmb_stack_entry_t gmb_concurrentmap_load_or_store(gmb_concurrentmap_t* m, gmb_st
 gmb_future_t* gmb_future_create(void);
 void gmb_future_destroy(gmb_future_t* f);
 bool gmb_future_register_waiter(gmb_future_t* f, gmb_task_t* t);
-void gmb_future_resolve(gmb_future_t* f, gmb_obj_t* value, double num, int is_num, gmb_scheduler_t* s);
+void gmb_future_resolve(gmb_future_t* f, gmb_obj_t* value, double num, int is_num, int bt, gmb_scheduler_t* s);
 void gmb_future_fail(gmb_future_t* f, const char* msg, gmb_scheduler_t* s);
 int gmb_future_is_resolved(gmb_future_t* f);
 

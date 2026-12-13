@@ -145,6 +145,18 @@ internal sealed class PCodeVm : IDisposable
 
     public void Run(CancellationToken externalCt)
     {
+        // Tastiera da terminale vero: l'host usa HeadlessKeyboardService (coda riempita solo per
+        // iniezione), quindi senza un lettore di console WAITKEY/GET parcheggiati qui non hanno
+        // nessuna sorgente e il run resta appeso. Il lettore parte in modo PIGRO al primo park
+        // su un tasto (PCodeProcessor → EnsureActive); con stdin rediretto non parte mai e nel
+        // processor vale l'uscita a EOF: runner/CI/parità non cambiano.
+        PCodeConsoleKeyFeeder.StartSession();
+        try { RunCore(externalCt); }
+        finally { PCodeConsoleKeyFeeder.EndSession(); }
+    }
+
+    private void RunCore(CancellationToken externalCt)
+    {
         int workerCount = ResolveGoMaxProcs();
         _scheduler.ConfigureProcessors(workerCount);
         _scheduler.Schedule(_mainTask);

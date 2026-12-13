@@ -20,7 +20,10 @@
 #if defined(_WIN32) || defined(_WIN64)
 #include <windows.h>
 #include <io.h>
-#else
+#elif !defined(__wasm32__)
+/* wasm32-wasi: niente `posix_spawn`/`waitpid` (WASI non ha processi figli) e `<sys/wait.h>`
+ * di wasi-libc non compila (chiede `siginfo_t`, assente). Il ramo wasm di `gmb_ipc_spawn`
+ * fallisce esplicitamente: vedi più sotto. */
 #include <spawn.h>
 #include <sys/wait.h>
 #endif
@@ -197,6 +200,17 @@ int gmb_ipc_spawn(const char* bin_name, const char* envvar,
                   char* response, size_t rcap,
                   int timeout_ms)
 {
+#if defined(__wasm32__)
+    /* WASI preview1 non ha processi figli: non si può né lanciare il binario né leggere la
+     * sua risposta. Fallimento ESPLICITO (mai una risposta vuota scambiata per "nessun
+     * dato"): il chiamante vede l'errore e la diagnosi nomina la funzione. */
+    (void)bin_name; (void)envvar; (void)request_json; (void)timeout_ms;
+    if (response && rcap)
+        snprintf(response, rcap,
+                 "error: IPC verso '%s' non disponibile su wasm32-wasi (WASI non ha processi figli)",
+                 bin_name ? bin_name : "?");
+    return -1;
+#else
     char bin[1024]; bin[0] = 0;
     /* localizza binario (stessa logica di ft_find_bin) */
     const char* e = getenv(envvar);
@@ -323,4 +337,5 @@ int gmb_ipc_spawn(const char* bin_name, const char* envvar,
     int ec = WIFEXITED(wstatus) ? WEXITSTATUS(wstatus) : -1;
 #endif
     return ec;
+#endif /* !__wasm32__ */
 }

@@ -284,18 +284,14 @@ public class IlCoroutineEmitterTests
     }
 
     [Fact]
-    public void V2Driver_Runs_WaitKey_ResumesOnInjectedKey()
+    public void V2Driver_Runs_WaitKey_ConsumesInjectedKey()
     {
-        // G5: WAITKEY sotto la v2 — park cooperativo (TryWaitKeyPark → IlRuntime.InkeyWaiters);
-        // il tasto iniettato da IlRuntime.QueueInkey sveglia il task che rientra e continua.
-        var output = "";
-        var runTask = Task.Run(() =>
-        {
-            Task.Delay(600).ContinueWith(_ => Basic.IlBackend.IlRuntime.QueueInkey("X"));
-            output = RunV2Sample(Path.Combine("shared", "samples", "Concurrency", "GpmV2WaitKey.bas"));
-            return output;
-        });
-        output = runTask.GetAwaiter().GetResult();
+        // G5: WAITKEY sotto la v2 — il tasto già in coda (IlRuntime.QueueInkey) viene consumato
+        // senza park. Con stdin rediretto (runner/CI) il park non si esercita: WaitKeyStep esce a
+        // EOF come le gambe C, quindi il tasto va iniettato PRIMA del run. Il park cooperativo
+        // (waiter → QueueInkey → resume) è coperto da GpmWaitKeyStepperTests.
+        Basic.IlBackend.IlRuntime.QueueInkey("X");
+        var output = RunV2Sample(Path.Combine("shared", "samples", "Concurrency", "GpmV2WaitKey.bas"));
         var lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Contains("KEY-PRESSED", lines);
         Assert.Contains("MAIN-DONE", lines);

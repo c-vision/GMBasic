@@ -53,6 +53,30 @@ public sealed partial class IlProgramCompiler
         };
     }
 
+    /// <summary>
+    /// Tipo del valore lasciato sullo stack da <c>EmitExpression(GoFunctionExpr)</c> in questo
+    /// backend: qui la GO è SINCRONA (vedi IlProgramCompiler.Expressions.cs, <c>case GoFunctionExpr</c>
+    /// → EmitFunctionCall), quindi il valore è il RISULTATO del callee, cioè il suo ReturnType
+    /// dichiarato. Il Linker marca invece il nodo con <c>FutureType</c> (segnaposto del contratto GO:
+    /// handle + deref alla lettura) e usarlo come tipo statico faceva passare la coercizione verso
+    /// un target STRING da EmitConvertToString(FutureType) → NotSupportedIlDataTypeException
+    /// ("tipo 'FutureType' non ancora mappato a un tipo CLR") su ogni GO FUNCTION ... INTO una
+    /// variabile STRING. La gamba GPM v2 (future VERO, deref alla lettura) ha un emettitore
+    /// separato che non consulta questa inferenza.
+    /// </summary>
+    private DataType InferGoFunctionValueType(GoFunctionExpr gfe)
+    {
+        var declaration = gfe.SymbolId >= 0 ? _program.Symbols.GetSymbol(gfe.SymbolId).DeclarationNode : null;
+        return declaration switch
+        {
+            FunctionDefinition fd => NormalizeInferredType(fd.ReturnType),
+            NativeProcedureDefinition npd => NormalizeInferredType(npd.ReturnType),
+            // Simbolo non risolto (o callee non-FUNCTION): resta il segnaposto del nodo, così un
+            // caso imprevisto fallisce in modo rumoroso invece di inventare un tipo.
+            _ => NormalizeInferredType(gfe.ReturnType)
+        };
+    }
+
     /// <summary>True se il symbol è un CAMPO di una classe __ClosureCtx (cattura BYVAL
     /// heap-promotata dal Linker). Le catture BYREF non sono promuovibili (campo ≠ T&amp;).</summary>
     private static bool IsSymbolInClosureContext(BasicProgram program, int symbolId)
@@ -739,7 +763,7 @@ public sealed partial class IlProgramCompiler
         ArraySliceExpr ase => InferType(ase.Base),
         DirectCastExpr dce => NormalizeInferredType(dce.TargetType),
         AwaitExpr awe => InferType(awe.Target),
-        GoFunctionExpr gfe => NormalizeInferredType(gfe.ReturnType),
+        GoFunctionExpr gfe => InferGoFunctionValueType(gfe),
         TupleLiteralExpr tle => new TupleType([.. tle.Elements.Select(e => new TupleField(e.Name?.Lexeme, InferType(e.Value)))]),
         NullConditionalAccessExpr nca => InferNullConditionalType(nca),
         // G5: FETCH espressione (forma espressione) → tipo FETCHRESULT. Senza questo, un

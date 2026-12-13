@@ -298,7 +298,10 @@ void tui_splitter(gmb_vm_t* vm, gmb_task_t* task)
 void tui_contextmenu(gmb_vm_t* vm, gmb_task_t* task)
 {
     (void)vm;
-    char items[16][64];
+    /* 16×256, non 16×64: `tui_pop_str_list` ha il contratto `char out[][256]` e passargli
+     * un `char[16][64]` è un tipo incompatibile che clang ≥16 promuove a ERRORE
+     * (misurato su wasm32-wasi/zig 0.17; sul nativo era solo un warning silenzioso). */
+    char items[16][256];
     int n = tui_pop_str_list(task, items, 16);
     int h = (int)tui_pop_num(task);
     int w = (int)tui_pop_num(task);

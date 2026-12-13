@@ -6,15 +6,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-static unsigned long mrng(unsigned long *s)
+static unsigned long long mrng(unsigned long long *s)
 {
     *s = (*s * 6364136223846793005UL + 1442695040888963407UL);
     return *s >> 33;
 }
 
-static gor_real urand(unsigned long *s) { return (gor_real)(mrng(s) % 1000000UL) / 1000000.0; }
+static gor_real urand(unsigned long long *s) { return (gor_real)(mrng(s) % 1000000UL) / 1000000.0; }
 
-static gor_real grand(unsigned long *s)
+static gor_real grand(unsigned long long *s)
 {
     gor_real u1 = urand(s) + 1e-12, u2 = urand(s);
     return sqrt(-2.0 * log(u1)) * cos(6.283185307179586 * u2);
@@ -27,9 +27,9 @@ static void clamp_vec(gor_real *x, int d, const gor_real *lo, const gor_real *hi
 }
 
 gor_real gor_meta_hill_climb(gor_meta_fn f, void *ctx, gor_real *x, int d,
-                             const gor_real *lo, const gor_real *hi, int maxit, unsigned long seed)
+                             const gor_real *lo, const gor_real *hi, int maxit, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real best, *xn;
     int it;
     if (f == NULL || x == NULL || d <= 0) return 0.0;
@@ -50,9 +50,9 @@ gor_real gor_meta_hill_climb(gor_meta_fn f, void *ctx, gor_real *x, int d,
 
 gor_real gor_meta_sa(gor_meta_fn f, void *ctx, gor_real *x, int d,
                      const gor_real *lo, const gor_real *hi, int maxit,
-                     gor_real t0, gor_real alpha, unsigned long seed)
+                     gor_real t0, gor_real alpha, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real cur, *xn;
     int it, k;
     if (f == NULL || x == NULL || d <= 0) return 0.0;
@@ -77,9 +77,9 @@ gor_real gor_meta_sa(gor_meta_fn f, void *ctx, gor_real *x, int d,
 }
 
 gor_real gor_meta_tabu(gor_meta_fn f, void *ctx, gor_real *x, int d,
-                       const gor_real *lo, const gor_real *hi, int maxit, int tenure, unsigned long seed)
+                       const gor_real *lo, const gor_real *hi, int maxit, int tenure, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real best, *xn, *bestx;
     int it, k;
     if (f == NULL || x == NULL || d <= 0) return 0.0;
@@ -116,9 +116,9 @@ gor_real gor_meta_tabu(gor_meta_fn f, void *ctx, gor_real *x, int d,
 }
 
 gor_real gor_meta_ga(gor_meta_fn f, void *ctx, gor_real *x, int d,
-                     const gor_real *lo, const gor_real *hi, int pop, int maxgen, unsigned long seed)
+                     const gor_real *lo, const gor_real *hi, int pop, int maxgen, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real *P, *fit, *bestx;
     int i, k, g;
     gor_real best = 1e300;
@@ -139,9 +139,9 @@ gor_real gor_meta_ga(gor_meta_fn f, void *ctx, gor_real *x, int d,
             if (!NP) break;
             memcpy(NP, bestx, (size_t)d * sizeof(gor_real));
             for (i = 1; i < pop; i++) {
-                int a1 = (int)(mrng(&s) % (unsigned long)pop), a2 = (int)(mrng(&s) % (unsigned long)pop);
+                int a1 = (int)(mrng(&s) % (unsigned long long)pop), a2 = (int)(mrng(&s) % (unsigned long long)pop);
                 int p1 = fit[a1] < fit[a2] ? a1 : a2;
-                int b1 = (int)(mrng(&s) % (unsigned long)pop), b2 = (int)(mrng(&s) % (unsigned long)pop);
+                int b1 = (int)(mrng(&s) % (unsigned long long)pop), b2 = (int)(mrng(&s) % (unsigned long long)pop);
                 int p2 = fit[b1] < fit[b2] ? b1 : b2;
                 for (k = 0; k < d; k++) {
                     gor_real alpha = -0.1 + urand(&s) * 1.2;
@@ -161,9 +161,9 @@ gor_real gor_meta_ga(gor_meta_fn f, void *ctx, gor_real *x, int d,
 }
 
 gor_real gor_meta_pso(gor_meta_fn f, void *ctx, gor_real *x, int d,
-                      const gor_real *lo, const gor_real *hi, int swarm, int maxit, unsigned long seed)
+                      const gor_real *lo, const gor_real *hi, int swarm, int maxit, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real *X, *V, *pb, *pbfit, *gb;
     int i, k, it;
     gor_real gbfit = 1e300;
@@ -204,9 +204,9 @@ gor_real gor_meta_pso(gor_meta_fn f, void *ctx, gor_real *x, int d,
 }
 
 gor_real gor_meta_de(gor_meta_fn f, void *ctx, gor_real *x, int d,
-                     const gor_real *lo, const gor_real *hi, int pop, int maxgen, unsigned long seed)
+                     const gor_real *lo, const gor_real *hi, int pop, int maxgen, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real *P, *fit, *trial, *bestx;
     int i, k, g;
     gor_real best = 1e300;
@@ -222,10 +222,10 @@ gor_real gor_meta_de(gor_meta_fn f, void *ctx, gor_real *x, int d,
     for (i = 0; i < pop; i++) fit[i] = f(P + (size_t)i * (size_t)d, d, ctx);
     for (g = 0; g < maxgen; g++) {
         for (i = 0; i < pop; i++) {
-            int a = (int)(mrng(&s) % (unsigned long)pop);
-            int b = (int)(mrng(&s) % (unsigned long)pop);
-            int c = (int)(mrng(&s) % (unsigned long)pop);
-            int jr = (int)(mrng(&s) % (unsigned long)d);
+            int a = (int)(mrng(&s) % (unsigned long long)pop);
+            int b = (int)(mrng(&s) % (unsigned long long)pop);
+            int c = (int)(mrng(&s) % (unsigned long long)pop);
+            int jr = (int)(mrng(&s) % (unsigned long long)d);
             gor_real tv;
             for (k = 0; k < d; k++) {
                 if (urand(&s) < 0.9 || k == jr)
@@ -244,9 +244,9 @@ gor_real gor_meta_de(gor_meta_fn f, void *ctx, gor_real *x, int d,
     return best;
 }
 
-gor_real gor_meta_aco_tsp(int n, const gor_real *dist, int *tour, int n_ants, int maxit, unsigned long seed)
+gor_real gor_meta_aco_tsp(int n, const gor_real *dist, int *tour, int n_ants, int maxit, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     gor_real *pheromone, best = 1e300;
     int i, it, a, k;
     if (n <= 1 || dist == NULL || tour == NULL) return 0.0;
@@ -260,7 +260,7 @@ gor_real gor_meta_aco_tsp(int n, const gor_real *dist, int *tour, int n_ants, in
             int *t = (int *)malloc((size_t)n * sizeof(int));
             char *vis = (char *)calloc((size_t)n, 1);
             gor_real len = 0.0;
-            int cur = (int)(mrng(&s) % (unsigned long)n), step;
+            int cur = (int)(mrng(&s) % (unsigned long long)n), step;
             if (!t || !vis) { free(t); free(vis); break; }
             t[0] = cur; vis[cur] = 1;
             for (step = 1; step < n; step++) {
@@ -309,10 +309,10 @@ static int nsga_dominates(double a1, double a2, double b1, double b2)
 
 int gor_meta_nsga2(gor_meta_fn f1, void *ctx1, gor_meta_fn f2, void *ctx2,
                    int d, const gor_real *lo, const gor_real *hi,
-                   int pop, int maxgen, unsigned long seed,
+                   int pop, int maxgen, unsigned long long seed,
                    gor_real *pareto, gor_real *fv1, gor_real *fv2)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     double *X, *F1, *F2, *NP;
     int i, j, k, g;
     if (f1 == NULL || f2 == NULL || d <= 0 || pop < 4) return 0;
@@ -362,9 +362,9 @@ int gor_meta_nsga2(gor_meta_fn f1, void *ctx1, gor_meta_fn f2, void *ctx2,
         }
         /* selezione (tournament su rank poi crowding) + crossover + mutazione */
         for (i = 0; i < pop; i++) {
-            int a = (int)(mrng(&s) % (unsigned long)pop), b = (int)(mrng(&s) % (unsigned long)pop);
+            int a = (int)(mrng(&s) % (unsigned long long)pop), b = (int)(mrng(&s) % (unsigned long long)pop);
             int p1 = (rank[a] < rank[b]) ? a : ((rank[b] < rank[a]) ? b : ((crowd[a] > crowd[b]) ? a : b));
-            int c1 = (int)(mrng(&s) % (unsigned long)pop), c2 = (int)(mrng(&s) % (unsigned long)pop);
+            int c1 = (int)(mrng(&s) % (unsigned long long)pop), c2 = (int)(mrng(&s) % (unsigned long long)pop);
             int p2 = (rank[c1] < rank[c2]) ? c1 : ((rank[c2] < rank[c1]) ? c2 : ((crowd[c1] > crowd[c2]) ? c1 : c2));
             for (k = 0; k < d; k++) {
                 double alpha = -0.1 + urand(&s) * 1.2;

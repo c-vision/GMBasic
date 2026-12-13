@@ -573,8 +573,18 @@ int gmb_vm_eval_text(gmb_task_t* task, const char* src, int as_stmt, gmb_val_t* 
                                 NULL, NULL, NULL, NULL, out);
 }
 
-/* Hook per i contesti senza VM (REQUIRE): usa la task corrente del thread.
- * -2 = nessuna task (il chiamante sceglie, nessun fallback silenzioso). */
+/* Hook per i contesti senza VM (REQUIRE, replay, macro): usa la task corrente del thread.
+ *
+ * In-task SOLO se la VM della task ha davvero un CHUNK di bytecode: `gmb_vm_eval_text_env`
+ * compila il frammento *contro le tabelle di simboli del chunk* e senza quelle non ha dove
+ * appoggiare procedure/costanti. Un programma **C99Native** non ha bytecode: la sua VM
+ * esiste (GPM/task) ma `vm->chunk` è NULL, e l'in-task moriva con «EVAL: nessun chunk».
+ * Misurato il 2026-12-10 su wasm (`ai/replay_auto`: `error: 1 + 1 → non eseguibile`):
+ * lì questo hook è registrato NELLO STESSO modulo del programma (sul nativo il costruttore
+ * gira nella dylib `libgmb_eval`, quindi l'hook del programma resta NULL e si finiva nel
+ * valutatore standalone). Per parità si sceglie per CAPACITÀ, non per piattaforma: senza
+ * task o senza chunk → valutatore STANDALONE (lo stesso che usano i filtri DBF/SPEED e che
+ * sul nativo serve il programma via `dlopen`). */
 static int eval_env_hook(const char* src, int as_stmt,
                          gmb_eval_env_get_fn get, gmb_eval_env_set_fn set,
                          void* env, gmb_eval_call_fn call,
@@ -582,8 +592,9 @@ static int eval_env_hook(const char* src, int as_stmt,
                          gmb_eval_print_nl_fn pnl, void* pctx, gmb_val_t* out)
 {
     gmb_task_t* t = gmb_vm_tls_task();
-    if (!t) return -2;
-    return gmb_vm_eval_text_env(t, src, as_stmt, get, set, env, call, pstr, pnum, pnl, pctx, out);
+    if (t && t->vm_ctx && ((gmb_vm_t*)t->vm_ctx)->chunk)
+        return gmb_vm_eval_text_env(t, src, as_stmt, get, set, env, call, pstr, pnum, pnl, pctx, out);
+    return gmb_vm_eval_text_standalone(src, as_stmt, get, set, env, call, pstr, pnum, pnl, pctx, out);
 }
 
 /* Filtri/chiavi: SEMPRE valutatore standalone (nessun locale del chiamante: i

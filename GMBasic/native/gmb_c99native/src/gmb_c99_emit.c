@@ -699,9 +699,30 @@ static int expr_value_is_str(ctx_t* c, gmb_expr_t* e) {
 
 /* Emette un operando numerico sballando un eventuale nullable (gmb_val_t). */
 void emit_expr(ctx_t* c, gmb_expr_t* e);
-static int expr_is_boxed_val(ctx_t* c, gmb_expr_t* e);
 void emit_ident(ctx_t* c, const char* name);
 static void sb_ident(sb_t* b, const char* name);   /* definita sotto */
+/* Chiamata INDIRETTA attraverso un valore gmb_fn_t con la firma ESATTA del target.
+ * `f.ctx != NULL` = ABI ctx-first (`RET(void*, params…)`, lambda e funzioni con adapter);
+ * `f.ctx == NULL` = FUNCTION nominata senza catture (`RET(params…)`).
+ * PERCHÉ NON SI PASSA SEMPRE `f.ctx`: sul nativo l'argomento in più finisce in un registro
+ * che il target non legge ("funziona per caso"); su wasm32 la FIRMA fa parte del tipo della
+ * call indirect, quindi passare `(void*, double, double)` a un target `(double, double)`
+ * TRAPA (`function signature mismatch`). Misurato su `constructs/procedures_delegate`
+ * (DELEGATE FUNCTION con i soli scalari): modulo che termina con `unreachable` e nessun
+ * output. Stesso criterio dei trampolini `gmb_cbtramp_*`.
+ * `tgt` = testo dell'espressione gmb_fn_t, GIÀ valutata in una locale; `params` = ", T1, T2"
+ * (o ""); `args` = ", a1, a2" (o ""). */
+void emit_fnval_indirect(ctx_t* c, const char* ret, const char* tgt,
+                         const char* params, const char* args) {
+    if (params[0])
+        sb_printf(&c->out,
+                  "(%s.ctx ? ((%s (*)(void*%s))%s.fn)(%s.ctx%s) : ((%s (*)(%s))%s.fn)(%s))",
+                  tgt, ret, params, tgt, tgt, args, ret, params + 2, tgt, args[0] ? args + 2 : "");
+    else
+        sb_printf(&c->out,
+                  "(%s.ctx ? ((%s (*)(void*))%s.fn)(%s.ctx) : ((%s (*)(void))%s.fn)())",
+                  tgt, ret, tgt, tgt, ret, tgt);
+}
 
 /* Costruzione dell'handle di un GENERATOR: `(gmb_gen_<id>_t){ gmb_gen_new(body, …) }`.
  * gmb_gen_new COPIA il blob dei parametri, quindi il temporaneo del chiamante può morire
@@ -1849,7 +1870,6 @@ static int dbf_scope_parse(gmb_expr_t** a, int na, int start, gmb_expr_t** cond)
 static void emit_dbf_scope_begin(ctx_t* c, DbfScopeGen* g, int kind, gmb_expr_t* cond);
 static void emit_dbf_scope_end(ctx_t* c, DbfScopeGen* g);
 static void emit_stmt(ctx_t* c, gmb_stmt_t* s);
-const char* dom_ident(gmb_expr_t* e);   /* nome di un termine di dominio (definita sotto) */
 static void emit_src_line(ctx_t* c, int line);   /* O8: `#line` verso il `.bas` */
 static void emit_arr_wb(ctx_t* c);
 static void emit_class_locals_dtors(ctx_t* c);   /* forward: usata da emit_defer_epilogue */
@@ -5972,30 +5992,6 @@ static const REG_STMT_TBL_row REG_STMT_TBL[] = {
 
 static void register_stmt(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
     if (!s) return;
-    /* SUM/AVERAGE/COUNT ... TO <var,...> (Clipper): le variabili dopo TO sono SCRITTURE
-     * come un target di assegnazione. Il prepass generico non guarda `go_args`, quindi
-     * senza questa registrazione i target impliciti restavano non dichiarati nel C
-     * (`use of undeclared identifier 'tot'`). */
-    if (s->kind == GMB_STMT_DOMAIN
-        && (s->act_tk == GMB_TOK_Sum || s->act_tk == GMB_TOK_Avg || s->act_tk == GMB_TOK_Count)) {
-        int _i, _toi = -1;
-        for (_i = 0; _i < s->n_go_args; _i++) {
-            const char* _w = dom_ident(s->go_args[_i]);
-            if (_w && strcasecmp(_w, "TO") == 0) { _toi = _i; break; }
-        }
-        if (_toi >= 0) {
-            for (_i = _toi + 1; _i < s->n_go_args; _i++) {
-                const char* _w = dom_ident(s->go_args[_i]);
-                if (!_w || !*_w) continue;
-                if (strcasecmp(_w, "ALL") == 0 || strcasecmp(_w, "NEXT") == 0
-                    || strcasecmp(_w, "REST") == 0 || strcasecmp(_w, "RECORD") == 0
-                    || strcasecmp(_w, "FOR") == 0 || strcasecmp(_w, "WHILE") == 0) break;
-                if (!vars_find(scope, _w) && !vars_find(&c->globals, _w))
-                    vars_add(scope, _w, TY_NUM);
-            }
-        }
-        return;
-    }
     for (size_t _t = 0; _t < sizeof(REG_STMT_TBL)/sizeof(REG_STMT_TBL[0]); _t++)
         if (REG_STMT_TBL[_t].kind == s->kind) { REG_STMT_TBL[_t].fn(c, s, scope); return; }
 
@@ -6645,17 +6641,27 @@ static int emit_eval_fn_call(ctx_t* c, gmb_expr_t** args, int nargs, int line) {
             if (eval_check_arg_types(c, args, nargs, smask, line)) return 1;
             sb_put(&c->out, "({ gmb_fn_t __ev = ");
             emit_expr(c, tgt);
-            sb_printf(&c->out, "; ((%s (*)(void*", cf->stmt->func_val_ret_is_str ? "gmb_string_t" : "gmb_double_t");
-            for (int i = 0; i < arity; i++)
-                sb_put(&c->out, (smask & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
-            sb_put(&c->out, "))__ev.fn)(__ev.ctx");
-            for (int i = 1; i < nargs; i++) {
-                sb_put(&c->out, ", ");
-                if ((smask & (1 << (i - 1))) && etype(c, args[i]) != TY_STR)
-                    { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
-                else emit_expr(c, args[i]);
+            {   /* firma/argomenti in due testi: la chiamata ha DUE forme (ctx / senza ctx) */
+                sb_t pbuf = {0}, abuf = {0}, saved = c->out;
+                c->out = pbuf;
+                for (int i = 0; i < arity; i++)
+                    sb_put(&c->out, (smask & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
+                pbuf = c->out;
+                c->out = abuf;
+                for (int i = 1; i < nargs; i++) {
+                    sb_put(&c->out, ", ");
+                    if ((smask & (1 << (i - 1))) && etype(c, args[i]) != TY_STR)
+                        { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
+                    else emit_expr(c, args[i]);
+                }
+                abuf = c->out;
+                c->out = saved;
+                sb_put(&c->out, "; ");
+                emit_fnval_indirect(c, cf->stmt->func_val_ret_is_str ? "gmb_string_t" : "gmb_double_t",
+                                    "__ev", pbuf.s ? pbuf.s : "", abuf.s ? abuf.s : "");
+                free(pbuf.s); free(abuf.s);
             }
-            sb_put(&c->out, "); })");
+            sb_put(&c->out, "; })");
             return 1;
         }
         return 0;
@@ -6679,22 +6685,31 @@ static int emit_eval_fn_call(ctx_t* c, gmb_expr_t** args, int nargs, int line) {
         if (eval_check_arg_types(c, args, nargs, smask, line)) return 1;
         sb_put(&c->out, "({ gmb_fn_t __ev = ");
         emit_expr(c, tgt);
-        sb_printf(&c->out, "; ((%s (*)(void*",
-                  (lf->stmt->fn_ret_n > 0
-                       ? "gmb_fn_t"
-                       : ((lf->stmt->fn_ret_n == 0 && fn_ret_is_func(lf))
-                              ? "gmb_fn_t"
-                              : (fn_ret_is_str(lf) ? "gmb_string_t" : "gmb_double_t"))));
-        for (int i = 0; i < lf->stmt->n_params; i++)
-            sb_put(&c->out, (smask & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
-        sb_put(&c->out, "))__ev.fn)(__ev.ctx");
-        for (int i = 1; i < nargs; i++) {
-            sb_put(&c->out, ", ");
-            if ((smask & (1 << (i - 1))) && etype(c, args[i]) != TY_STR)
-                { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
-            else emit_expr(c, args[i]);
+        {
+            const char* lrt = (lf->stmt->fn_ret_n > 0
+                                   ? "gmb_fn_t"
+                                   : ((lf->stmt->fn_ret_n == 0 && fn_ret_is_func(lf))
+                                          ? "gmb_fn_t"
+                                          : (fn_ret_is_str(lf) ? "gmb_string_t" : "gmb_double_t")));
+            sb_t pbuf = {0}, abuf = {0}, saved = c->out;
+            c->out = pbuf;
+            for (int i = 0; i < lf->stmt->n_params; i++)
+                sb_put(&c->out, (smask & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
+            pbuf = c->out;
+            c->out = abuf;
+            for (int i = 1; i < nargs; i++) {
+                sb_put(&c->out, ", ");
+                if ((smask & (1 << (i - 1))) && etype(c, args[i]) != TY_STR)
+                    { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
+                else emit_expr(c, args[i]);
+            }
+            abuf = c->out;
+            c->out = saved;
+            sb_put(&c->out, "; ");
+            emit_fnval_indirect(c, lrt, "__ev", pbuf.s ? pbuf.s : "", abuf.s ? abuf.s : "");
+            free(pbuf.s); free(abuf.s);
         }
-        sb_put(&c->out, "); })");
+        sb_put(&c->out, "; })");
         return 1;
     }
     int n = nargs - 1;
@@ -6704,23 +6719,30 @@ static int emit_eval_fn_call(ctx_t* c, gmb_expr_t** args, int nargs, int line) {
         return 1;
     }
     if (eval_check_arg_types(c, args, nargs, fv->fn_str_params, line)) return 1;
-    sb_printf(&c->out, "((%s (*)(void*",
-              fv->fn_ret_n > 0 ? "gmb_fn_t"
-                               : (fv->fn_ret_str ? "gmb_string_t" : "gmb_double_t"));
-    for (int i = 0; i < fv->func_arity; i++)
-        sb_put(&c->out, (fv->fn_str_params & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
-    sb_put(&c->out, "))");
-    emit_ident(c, fv->name);
-    sb_put(&c->out, ".fn)(");
-    emit_ident(c, fv->name);
-    sb_put(&c->out, ".ctx");
-    for (int i = 1; i < nargs; i++) {
-        sb_put(&c->out, ", ");
-        if ((fv->fn_str_params & (1 << (i - 1))) && etype(c, args[i]) != TY_STR)
-            { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
-        else emit_expr(c, args[i]);
+    {
+        const char* rty = fv->fn_ret_n > 0 ? "gmb_fn_t"
+                                           : (fv->fn_ret_str ? "gmb_string_t" : "gmb_double_t");
+        sb_t pbuf = {0}, abuf = {0}, saved = c->out;
+        c->out = pbuf;
+        for (int i = 0; i < fv->func_arity; i++)
+            sb_put(&c->out, (fv->fn_str_params & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
+        pbuf = c->out;
+        c->out = abuf;
+        for (int i = 1; i < nargs; i++) {
+            sb_put(&c->out, ", ");
+            if ((fv->fn_str_params & (1 << (i - 1))) && etype(c, args[i]) != TY_STR)
+                { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
+            else emit_expr(c, args[i]);
+        }
+        abuf = c->out;
+        c->out = saved;
+        sb_put(&c->out, "({ gmb_fn_t __fnv = ");
+        emit_ident(c, fv->name);
+        sb_put(&c->out, "; ");
+        emit_fnval_indirect(c, rty, "__fnv", pbuf.s ? pbuf.s : "", abuf.s ? abuf.s : "");
+        sb_put(&c->out, "; })");
+        free(pbuf.s); free(abuf.s);
     }
-    sb_put(&c->out, ")");
     return 1;
 }
 
@@ -6738,12 +6760,21 @@ static void emit_eval_chain(ctx_t* c, gmb_expr_t* e, int want_fn, int want_str) 
     if (tgt_ev) emit_eval_chain(c, tgt, 1, 0);
     else emit_expr(c, tgt);
     const char* rt = want_fn ? "gmb_fn_t" : (want_str ? "gmb_string_t" : "gmb_double_t");
-    sb_printf(&c->out, "; ((%s (*)(void*", rt);
-    for (int i = 1; i < e->nargs; i++)
-        sb_put(&c->out, etype(c, e->args[i]) == TY_STR ? ", gmb_string_t" : ", gmb_double_t");
-    sb_put(&c->out, "))__ev.fn)(__ev.ctx");
-    for (int i = 1; i < e->nargs; i++) { sb_put(&c->out, ", "); emit_expr(c, e->args[i]); }
-    sb_put(&c->out, "); })");
+    {
+        sb_t pbuf = {0}, abuf = {0}, saved = c->out;
+        c->out = pbuf;
+        for (int i = 1; i < e->nargs; i++)
+            sb_put(&c->out, etype(c, e->args[i]) == TY_STR ? ", gmb_string_t" : ", gmb_double_t");
+        pbuf = c->out;
+        c->out = abuf;
+        for (int i = 1; i < e->nargs; i++) { sb_put(&c->out, ", "); emit_expr(c, e->args[i]); }
+        abuf = c->out;
+        c->out = saved;
+        sb_put(&c->out, "; ");
+        emit_fnval_indirect(c, rt, "__ev", pbuf.s ? pbuf.s : "", abuf.s ? abuf.s : "");
+        free(pbuf.s); free(abuf.s);
+    }
+    sb_put(&c->out, "; })");
 }
 
 /* FASE 2.6(f): tipo di ritorno delle funzioni utente — il parser cattura la clausola
@@ -6814,11 +6845,17 @@ static int fn_needs_fv_adapter(const fn_info_t* fn) {
     if (fn->cls_owner[0] || fn->is_lambda || fn->is_lambda_cap) return 0;
     if (fn->parent && fn->n_cap > 0) return 0;
     if (fn->n_params <= 0) return 0;
+    /* Un GENERATORE non è una funzione normale: il suo `gmb_user_<nome>` è lo STEP (firma
+     * diversa), un adapter che lo richiama non avrebbe senso. */
+    if (fn->stmt->is_generator) return 0;
     /* Serve un adapter ctx-first quando il gmb_fn_t è invocato come `f(void* ctx, T, …)` ma
-     * la firma del target (captureless) non ha lo slot ctx: vale per i parametri passati BY
-     * VALUE come struct (STRING e UDT/classe boxed gmb_val_t) — con uno scalare il ctx finisce
-     * in un registro-lane mai letto (funziona per caso), con una struct i registri si
-     * disallineano (crash / lettura del ctx come primo parametro). */
+     * la firma del target (captureless) non ha lo slot ctx. NON è un dettaglio ABI del
+     * nativo: il RUNTIME condiviso invoca SEMPRE i gmb_fn_t ctx-first (`gmb_array.c` fa
+     * `(gmb_double_t(*)(void*, …))fn.fn` per AMAP/AFILTER/AREDUCE/ASORT/…). Sul nativo un
+     * argomento in più in un registro mai letto "funziona per caso"; su wasm32 la firma fa
+     * parte del tipo della `call_indirect` e un argomento in più/meno TRAPA. Quindi
+     * l'adapter serve per OGNI funzione nominata semplice usata come valore (scalari
+     * compresi), non solo per STRING/UDT/array. */
     int need = 0;
     for (int i = 0; i < fn->n_params; i++) {
         if (fn->stmt->param_byref && fn->stmt->param_byref[i]) return 0;
@@ -6838,7 +6875,8 @@ static int fn_needs_fv_adapter(const fn_info_t* fn) {
         if (fn->stmt->param_is_array && fn->stmt->param_is_array[i]) { need = 1; continue; }
         var_t* pv = vars_find(&fn->locals, fn->stmt->func_params[i]);
         if (!pv || pv->gkind || pv->is_array || pv->fixed_len > 0) return 0;
-        if (pv->type == TY_STR || pv->vclass[0]) need = 1;
+        /* Parametro scalare (numerico o STRING/UDT): serve l'adapter ctx-first. */
+        need = 1;
     }
     return need;
 }
@@ -7494,9 +7532,7 @@ void emit_str_operand(ctx_t* c, gmb_expr_t* a) {
  * corrispondente — così il confronto è type-aware a runtime (string ordinale se uno è
  * stringa, altrimenti numerico), parità IL DynamicCompare/PCodeVM/Clipper. */
 static void emit_val_operand(ctx_t* c, gmb_expr_t* a) {
-    /* boxed_val (ANY/JSON) ha tipo STATICO TY_NUM per i contesti numerici, ma qui serve
-     * il gmb_val_t nudo: `gmb_make_val_double((double)(a))` su una struct = C invalido. */
-    if (a && (etype(c, a) == TY_VAL || expr_is_boxed_val(c, a))) { emit_expr(c, a); }
+    if (a && etype(c, a) == TY_VAL) { emit_expr(c, a); }
     else if (a && etype(c, a) == TY_STR) {
         sb_put(&c->out, "gmb_make_val_string(("); emit_str_operand(c, a); sb_put(&c->out, ").data)");
     } else {
@@ -11923,18 +11959,28 @@ static void emit_aeval(ctx_t* c, gmb_expr_t* arr, gmb_expr_t* cb, int line) {
     emit_expr(c, cb);
     sb_put(&c->out, "; gmb_int_t __aen = (gmb_int_t)(");
     emit_arr_len_of(c, av);
-    sb_put(&c->out, "); for (gmb_int_t __aei = 0; __aei < __aen; __aei++) { "
-                  "((gmb_double_t (*)(void*, ");
-    sb_put(&c->out, elct);
-    if (cb_arity == 2) sb_put(&c->out, ", gmb_double_t");
-    sb_put(&c->out, "))__ae.fn)(__ae.ctx, ");
-    emit_ident(c, av->name);
-    sb_put(&c->out, "[__aei]");
-    if (cb_arity == 2) sb_put(&c->out, ", (gmb_double_t)__aei");
+    sb_put(&c->out, "); for (gmb_int_t __aei = 0; __aei < __aen; __aei++) { ");
+    {
+        /* La chiamata ha DUE forme (ctx / senza ctx): firma e argomenti in due testi. */
+        sb_t pbuf = {0}, abuf = {0}, saved = c->out;
+        c->out = pbuf;
+        sb_put(&c->out, ", "); sb_put(&c->out, elct);
+        if (cb_arity == 2) sb_put(&c->out, ", gmb_double_t");
+        pbuf = c->out;
+        c->out = abuf;
+        sb_put(&c->out, ", ");
+        emit_ident(c, av->name);
+        sb_put(&c->out, "[__aei]");
+        if (cb_arity == 2) sb_put(&c->out, ", (gmb_double_t)__aei");
+        abuf = c->out;
+        c->out = saved;
+        emit_fnval_indirect(c, "gmb_double_t", "__ae", pbuf.s ? pbuf.s : "", abuf.s ? abuf.s : "");
+        free(pbuf.s); free(abuf.s);
+    }
     /* `(void)0` finale: senza, la statement-expression come STATEMENT dà
      * `-Wunused-value` e il warning finisce nello stdout catturato dall'harness
      * (falso DIFF di parity4). Il valore resta utilizzabile in contesto espressione. */
-    sb_put(&c->out, "); } (void)0; })");
+    sb_put(&c->out, "; } (void)0; })");
 }
 
 /* valore collezione (add/enqueue/contains…) secondo l'elemento della variabile */
@@ -15696,39 +15742,49 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
             }
             if (n_arr) {
                 sb_printf(&c->out, "%s __rf = ", fv->func_ret_str ? "gmb_string_t" : "gmb_double_t");
-                sb_printf(&c->out, "((%s (*)(void*", fv->func_ret_str ? "gmb_string_t" : "gmb_double_t");
-            } else {
-                sb_printf(&c->out, "((%s (*)(void*", fv->func_ret_str ? "gmb_string_t" : "gmb_double_t");
             }
+            /* Firma e argomenti in due TESTI: la chiamata va emessa due volte (ramo ctx e
+             * ramo senza ctx, vedi emit_fnval_indirect) e gli argomenti NON devono essere
+             * valutati due volte (effetti collaterali, e il testo sarebbe duplicato). */
             int is_arr_slot[16] = {0};
             for (int k = 0; k < n_arr; k++) is_arr_slot[arr_slot[k]] = 1;
-            for (int i = 0; i < fv->func_arity; i++) {
-                if (is_arr_slot[i]) sb_put(&c->out, ", gmb_double_t*");
-                else sb_put(&c->out, (fv->fn_str_params & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
-            }
-            sb_put(&c->out, "))");
-            emit_ident(c, fv->name);
-            sb_put(&c->out, ".fn)(");
-            emit_ident(c, fv->name);
-            sb_put(&c->out, ".ctx");
-            for (int i = 0; i < nargs; i++) {
-                sb_put(&c->out, ", ");
-                if (is_arr_slot[i]) {
-                    if (args[i]->kind == GMB_EXPR_CALL && args[i]->var && strcmp(args[i]->var, "_array_") == 0) {
-                        /* letterale: compound literal C99 (durata del blocco) */
-                        sb_put(&c->out, "(gmb_double_t[]){ ");
-                        for (int k = 0; k < args[i]->nargs; k++) { if (k) sb_put(&c->out, ", "); emit_expr(c, args[i]->args[k]); }
-                        sb_put(&c->out, " }");
-                    } else {
-                        sb_put(&c->out, "(gmb_double_t*)");
-                        emit_expr(c, args[i]);
-                    }
+            sb_t pbuf = {0}, abuf = {0};
+            {
+                sb_t saved = c->out;
+                c->out = pbuf;
+                for (int i = 0; i < fv->func_arity; i++) {
+                    if (is_arr_slot[i]) sb_put(&c->out, ", gmb_double_t*");
+                    else sb_put(&c->out, (fv->fn_str_params & (1 << i)) ? ", gmb_string_t" : ", gmb_double_t");
                 }
-                else if ((fv->fn_str_params & (1 << i)) && etype(c, args[i]) != TY_STR)
-                    { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
-                else emit_expr(c, args[i]);
+                pbuf = c->out;
+                c->out = abuf;
+                for (int i = 0; i < nargs; i++) {
+                    sb_put(&c->out, ", ");
+                    if (is_arr_slot[i]) {
+                        if (args[i]->kind == GMB_EXPR_CALL && args[i]->var && strcmp(args[i]->var, "_array_") == 0) {
+                            /* letterale: compound literal C99 (durata del blocco) */
+                            sb_put(&c->out, "(gmb_double_t[]){ ");
+                            for (int k = 0; k < args[i]->nargs; k++) { if (k) sb_put(&c->out, ", "); emit_expr(c, args[i]->args[k]); }
+                            sb_put(&c->out, " }");
+                        } else {
+                            sb_put(&c->out, "(gmb_double_t*)");
+                            emit_expr(c, args[i]);
+                        }
+                    }
+                    else if ((fv->fn_str_params & (1 << i)) && etype(c, args[i]) != TY_STR)
+                        { sb_put(&c->out, "gmb_double_to_string("); emit_expr(c, args[i]); sb_put(&c->out, ")"); }
+                    else emit_expr(c, args[i]);
+                }
+                abuf = c->out;
+                c->out = saved;
             }
-            sb_put(&c->out, ")");
+            sb_put(&c->out, "({ gmb_fn_t __fnv = ");
+            emit_ident(c, fv->name);
+            sb_put(&c->out, "; ");
+            emit_fnval_indirect(c, fv->func_ret_str ? "gmb_string_t" : "gmb_double_t",
+                                "__fnv", pbuf.s ? pbuf.s : "", abuf.s ? abuf.s : "");
+            sb_put(&c->out, "; })");
+            free(pbuf.s); free(abuf.s);
             if (n_arr) {
                 for (int k = 0; k < n_arr; k++)
                     sb_printf(&c->out, "; gmb_lambda_bound_set(%d, __pb%d); gmb_lambda_lower_set(%d, __pl%d);", k, k, k, k);
@@ -16449,18 +16505,6 @@ static void emit_interp_segment(ctx_t* c, gmb_expr_t* seg) {
     sb_put(&c->out, "gmb_double_to_string(");
     emit_expr(c, seg);
             sb_put(&c->out, ")");
-}
-
-/* VAR con storage gmb_val_t (ANY/JSON): il tipo statico è TY_NUM per la scelta dei
- * contesti numerici (boxed_val), ma a runtime può contenere TESTO. I confronti
- * `=`/`==`/`<>` devono quindi passare da gmb_val_* (come IL/PCode), non da confronto
- * numerico: `DIM a AS ANY : a = "AB" : IF a = "AB"` prima valeva 0=0 (sempre vero). */
-static int expr_is_boxed_val(ctx_t* c, gmb_expr_t* e) {
-    var_t* v;
-    if (!e || e->kind != GMB_EXPR_VAR || !e->var || strchr(e->var, '.')) return 0;
-    v = lookup_var(c, e->var);
-    return v && v->boxed_val && !v->gkind && !v->vclass[0] && !v->is_array
-        && !v->stats_val && !v->boxed_md;
 }
 
 void emit_expr(ctx_t* c, gmb_expr_t* e) {
@@ -17273,18 +17317,23 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                     /* Funzione senza catture (top-level o nidificata captureless): nessun
                      * contesto necessario. Con parametri STRING la firma non ha lo slot
                      * ctx-first → adapter `gmb_user_<Nome>_fv` (vedi generazione prototipi). */
+                    int needfv = fn_needs_fv_adapter(rf);
                     sb_put(&c->out, "((gmb_fn_t){ .fn = (void*)gmb_user_");
                     emit_ident(c, rf->stmt->func_name);
-                    sb_put(&c->out, fn_needs_fv_adapter(rf) ? "_fv" : "");
+                    sb_put(&c->out, needfv ? "_fv" : "");
                     /* Una λ ha SEMPRE `void* __ctx` in testa alla firma (anche senza
                      * catture, is_lamv): il ctx è lo slot del contesto closure. Se lo
                      * lasciassimo NULL, i trampolini che distinguono "ha un ctx?" (famiglia
                      * 192+arità, callback scalari→array) chiamerebbero SENZA il primo
                      * argomento, spostando i parametri: una λ captureless passata come
                      * callback 195 leggeva il valore sbagliato (0). Sentinella non dereferenziata:
-                     * una λ captureless non ha campi catturati. Le FUNCTION nominate restano
-                     * a NULL (firma senza ctx, oppure adapter `_fv`). */
-                    sb_put(&c->out, rf->is_lambda ? ", .ctx = (void*)1 })" : ", .ctx = NULL })");
+                     * una λ captureless non ha campi catturati.
+                     * L'ADAPTER `_fv` è anch'esso ctx-first (`(void* __fu, …)`), quindi va
+                     * marcato con la stessa sentinella: con `.ctx = NULL` la chiamata
+                     * indiretta userebbe l'ABI senza ctx su un target ctx-first — sul nativo
+                     * "funziona per caso", su wasm32 è un `call_indirect` con firma diversa
+                     * (TRAP). Misura: `DIM g AS SUB(STRING) = Saluta`. */
+                    sb_put(&c->out, (rf->is_lambda || needfv) ? ", .ctx = (void*)1 })" : ", .ctx = NULL })");
                 }
                 break;
             }
@@ -17400,21 +17449,18 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
         /* 2026-09-03: confronto UDT (TYPE) — `p1 = p2` / `p1 <> p2`: confronta i campi
          * elemento-per-elemento (parity emitter C# EmitUdtCompare / PCodeVM). Gli operandi
          * sono gmb_val_t boxed con gmb_obj_<Nome>. */
-        if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0
-             || strcmp(op, "<>") == 0 || strcmp(op, "!=") == 0)) {
+        if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0 || strcmp(op, "!=") == 0)) {
             const char* ucl = expr_class(c, e->left);
             const char* ucr = expr_class(c, e->right);
             if (ucl && ucr && strcasecmp(ucl, ucr) == 0) {
                 struct cls_info* uci = cls_find(c, ucl);
                 if (uci && uci->is_udt && uci->nfields > 0) {
                     int neq = (strcmp(op, "<>") == 0 || strcmp(op, "!=") == 0);
-                    int exact = (strcmp(op, "==") == 0);
                     sb_put(&c->out, neq ? "((!(" : "((");
                     for (int k = 0; k < uci->nfields; k++) {
                         if (k) sb_put(&c->out, " && ");
                         if (cls_field_is_str(uci, uci->fname[k])) {
-                            sb_printf(&c->out, "%s(((gmb_obj_%s*)(((gmb_obj_t*)",
-                                       exact ? "gmb_string_equals" : "gmb_string_equals_lax", ucl);
+                            sb_printf(&c->out, "gmb_string_equals(((gmb_obj_%s*)(((gmb_obj_t*)", ucl);
                             emit_expr(c, e->left);
                             sb_printf(&c->out, ".v_ptr)->data))->");
                             sb_ident(&c->out, uci->fname[k]);
@@ -17496,7 +17542,7 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 emit_expr(c, e->right);
                 sb_put(&c->out, is_str_temp_expr(c, e->right) ? ", 1)" : ", 0)");
             }
-        } else if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0 || strcmp(op, "<>") == 0)
+        } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
                    && ((e->left && (e->left->tk == GMB_TOK_Nil || e->left->tk == GMB_TOK_Nothing))
                        || (e->right && (e->right->tk == GMB_TOK_Nil || e->right->tk == GMB_TOK_Nothing)))) {
             /* `x = NIL` / `x <> NIL`: test del KIND, non del testo. Vale per i campi DBF VFP
@@ -17508,23 +17554,11 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             if (other) emit_val_operand(c, other);
             else sb_put(&c->out, "gmb_val_nil()");
             sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0)" : ") ? -1.0 : 0.0)");
-        } else if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0 || strcmp(op, "<>") == 0)
-                   && (ls == TY_VAL || rs == TY_VAL
-                       || expr_is_boxed_val(c, e->left) || expr_is_boxed_val(c, e->right))) {
-            /* Almeno un operando è un VALORE DINAMICO (ANY/JSON/val boxed): uguaglianza
-             * type-aware a runtime. `=`/`<>` laschi (SET EXACT), `==` esatto. */
-            const char* vfn = (strcmp(op, "==") == 0) ? "gmb_val_equals" : "gmb_val_loose_equals";
-            sb_printf(&c->out, "%s(", vfn);
-            emit_val_operand(c, e->left); sb_put(&c->out, ", ");
-            emit_val_operand(c, e->right);
-            sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0" : ") ? -1.0 : 0.0");
-        } else if ((strcmp(op, "=") == 0 || strcmp(op, "==") == 0 || strcmp(op, "<>") == 0)
+        } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
                    && (ls == TY_STR || rs == TY_STR) && ls != TY_NUM && rs != TY_NUM) {
             /* confronto stringhe (TY_VAL incluso: getter RDD dinamico) → -1.0 (vero) / 0.0,
-             * SENZA parentesi extra (IF/assegnamenti aggiungono già le proprie).
-             * `=`/`<>` sono LASCHI (SET EXACT OFF ignora gli spazi finali); `==` è esatto. */
-            const char* eqfn = (strcmp(op, "==") == 0) ? "gmb_string_equals" : "gmb_string_equals_lax";
-            sb_printf(&c->out, "%s(", eqfn);
+             * SENZA parentesi extra (IF/assegnamenti aggiungono già le proprie). */
+            sb_put(&c->out, "gmb_string_equals(");
             emit_str_operand(c, e->left); sb_put(&c->out, ", "); emit_str_operand(c, e->right);
             sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0" : ") ? -1.0 : 0.0");
         } else if ((strcmp(op, "<") == 0 || strcmp(op, ">") == 0 || strcmp(op, "<=") == 0 || strcmp(op, ">=") == 0) && ls == TY_STR && rs == TY_STR) {
@@ -17855,7 +17889,6 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             else if (strcmp(op, "-") == 0) cop = "-";
             else if (strcmp(op, "*") == 0) cop = "*";
             else if (strcmp(op, "=") == 0) cop = "==";
-            else if (strcmp(op, "==") == 0) cop = "==";   /* `==` numerico: stesso Ceq */
             else if (strcmp(op, "<>") == 0 || strcmp(op, "><") == 0 || strcmp(op, "!=") == 0) cop = "!=";
             else if (strcmp(op, "<") == 0) cop = "<";
             else if (strcmp(op, ">") == 0) cop = ">";
@@ -18154,7 +18187,7 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                      gmb_expr_t* ke = e->args[i];
                      int is_default = ke && ke->kind == GMB_EXPR_STR && ke->str && strcmp(ke->str, "#DEFAULT#") == 0;
                      if (!is_default) {
-                         if (sel_str) sb_put(&c->out, "if (gmb_string_equals_lax(__sws, (");
+                         if (sel_str) sb_put(&c->out, "if (gmb_string_equals(__sws, (");
                          else sb_put(&c->out, "if (__swd == (");
                          emit_expr(c, ke);
                          sb_put(&c->out, ")) ");
@@ -18438,7 +18471,10 @@ static void emit_err_poll(ctx_t* c) {
     int resume_id = 0;
     if (c->uses_resume_next && have_oe && c->oe_poll_kind == 1) {
         resume_id = ++c->resume_uid;
-        if (c->n_resume_points < 128) c->resume_points[c->n_resume_points++] = resume_id;
+        if (c->n_resume_points < 128) {
+            c->resume_points_end[c->n_resume_points] = 0;   /* poll wasm: label __resume_<id> */
+            c->resume_points[c->n_resume_points++] = resume_id;
+        }
     }
     ind(c);
     sb_put(&c->out, "if (gmb_err_pending()) {\n");
@@ -18529,9 +18565,17 @@ static void emit_resume_dispatch(ctx_t* c) {
      * switch (altrimenti `case N: goto __resume_N` rimanderebbe in coda all'infinito). */
     ind(c); sb_printf(&c->out, "goto __resume_dispatch_done_%d;\n", uid);
     ind(c); sb_printf(&c->out, "__resume_dispatch_%d:;\n", uid);
-    ind(c); sb_put(&c->out, "switch (gmb_err_take_resume_point()) {\n");
-    for (int i = 0; i < c->n_resume_points; i++)
-        { ind(c); sb_printf(&c->out, "case %d: goto __resume_%d;\n", c->resume_points[i], c->resume_points[i]); }
+    /* Indice dell'istruzione da riprendere: per i guard nativi è la copia per-cornice
+     * `__res_last` (sopravvive alle scritture delle callee); per il poll wasm resta il
+     * thread-global, che lì è già per-frame per costruzione. */
+    int native_points = 0;
+    for (int i = 0; i < c->n_resume_points; i++) if (c->resume_points_end[i]) native_points = 1;
+    ind(c); sb_printf(&c->out, native_points ? "switch (__res_last) {\n" : "switch (gmb_err_take_resume_point()) {\n");
+    for (int i = 0; i < c->n_resume_points; i++) {
+        ind(c);
+        if (c->resume_points_end[i]) sb_printf(&c->out, "case %d: goto __resume_end_%d;\n", c->resume_points[i], c->resume_points[i]);
+        else sb_printf(&c->out, "case %d: goto __resume_%d;\n", c->resume_points[i], c->resume_points[i]);
+    }
     ind(c); sb_put(&c->out, "default: gmb_err_resume_mode_on(); break;\n");
     ind(c); sb_put(&c->out, "}\n");
     ind(c); sb_printf(&c->out, "__resume_dispatch_done_%d:;\n", uid);
@@ -20053,8 +20097,8 @@ static int expr_const_num(gmb_expr_t* e, double* out) {
         }
     }
     /* JSON tipizzato: myJson = JSON.Parse(...) / JSON.Load(...) → val boxed */
-     if (v && v->boxed_val && value && value->kind == GMB_EXPR_CALL && value->var && value->nargs == 1
-         && (value->tk == GMB_TOK_Parse || value->tk == GMB_TOK_Load)) {
+     if (v && v->boxed_val && value && value->kind == GMB_EXPR_CALL && value->nargs == 1
+         && (value->tk == GMB_TOK_Parse || (value->tk == GMB_TOK_Load && value->ns_tk == GMB_TOK_Json))) {
          ind(c);
          sb_ident(&c->out, v->name);
          sb_put(&c->out, " = ");
@@ -21334,6 +21378,37 @@ static void st_print_core(ctx_t* c, gmb_stmt_t* s) {
      }
  }
 
+/* Apertura del guard setjmp per-istruzione (ON ERROR/RESUME attivo). Oltre a jmp_buf +
+ * set_resume + setjmp→label, quando il programma usa RESUME NEXT registra l'id del punto di
+ * ripresa: il blocco di dispatch emesso a fine procedura lo trasforma in `case id: goto
+ * __resume_id`, che è il modo SICURO di riprendere dopo il guasto (nessun longjmp verso una
+ * cornice già scavalcata). Ritorna l'id (0 = nessun guard). */
+static int emit_resume_guard_begin(ctx_t* c) {
+    if (!c->uses_onerror) return 0;
+    int id = ++c->res_uid;
+    ind(c); sb_printf(&c->out, "jmp_buf __res%d;\n", id);
+    ind(c); sb_printf(&c->out, "gmb_err_set_resume(&__res%d);\n", id);
+    if (c->uses_resume_next) {
+        ind(c); sb_printf(&c->out, "gmb_err_set_resume_point(%d);\n", id);
+        /* Copia PER-CORNICE dell'id: il dispatch della procedura sceglie su questa (il
+         * thread-global viene sovrascritto dalle guardie di una callee più profonda, la cui
+         * cornice è morta quando l'handler riprende). Dentro un lfn_ non serve: il suo
+         * RESUME NEXT inoltra la richiesta al chiamante e ritorna. */
+        if (!c->in_label_fn) {
+            ind(c); sb_printf(&c->out, "__res_last = %d;\n", id); c->res_last_used = 1;
+            /* Solo le procedure normali hanno il dispatch con `__res_last`; dentro un lfn_ la
+             * richiesta si inoltra al chiamante, quindi i suoi id non si registrano (la label
+             * è in un'altra funzione e `__res_last` non esiste). */
+            if (!g_emit_profile && c->n_resume_points < 128) {
+                c->resume_points_end[c->n_resume_points] = 1;   /* label __resume_end_<id> */
+                c->resume_points[c->n_resume_points++] = id;
+            }
+        }
+    }
+    ind(c); sb_printf(&c->out, "if (setjmp(__res%d) != 0) goto __resume_end_%d;\n", id, id);
+    return id;
+}
+
 /* Chiusura del guard ON ERROR/RESUME (label + reset): va emessa su OGNI uscita di
  * st_let_assign — i return anticipati prima la saltavano e il C generato aveva
  * "use of undeclared label __resume_end_N" (ServiceConsole su C99Native). */
@@ -21382,12 +21457,7 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
         /* ON ERROR/RESUME attivo (parity oracolo C#): guard setjmp per-istruzione.
          * RESUME NEXT fa longjmp al jmp_buf di QUESTO guard → goto salta OLTRE
          * l'istruzione fallita (ripresa dopo, come il resume-ip della VM). */
-        int res_guard = 0;        if (c->uses_onerror) {
-            res_guard = ++c->res_uid;
-            ind(c); sb_printf(&c->out, "jmp_buf __res%d;\n", res_guard);
-            ind(c); sb_printf(&c->out, "gmb_err_set_resume(&__res%d);\n", res_guard);
-            ind(c); sb_printf(&c->out, "if (setjmp(__res%d) != 0) goto __resume_end_%d;\n", res_guard, res_guard);
-        }
+        int res_guard = emit_resume_guard_begin(c);
         /* LET = variabile dello SCOPE CORRENTE (Variables-Scope §3.1/§6). Tre casi:
          *  - nome già dichiarato in QUESTO blocco C → semplice assegnazione;
          *  - nome dichiarato in un blocco ESTERNO (parametro, DIM di procedura, LET di un
@@ -24942,6 +25012,13 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
                     ind(c); sb_printf(&c->out, "if (setjmp(__err%d) != 0) { lfn_", id);
                     sb_ident(&c->out, c->mod_labels[m]);
                     sb_put(&c->out, "(); ");
+                    /* Il handler può chiedere RESUME NEXT (gmb_err_resume_request): la cornice
+                     * viva è QUESTA, quindi il salto al punto di ripresa avviene qui, verso il
+                     * blocco di dispatch emesso a fine procedura. */
+                    if (c->uses_resume_next) {
+                        if (!c->resume_dispatch_uid) c->resume_dispatch_uid = ++c->resume_uid;
+                        sb_printf(&c->out, "if (gmb_err_take_resume_request()) goto __resume_dispatch_%d; ", c->resume_dispatch_uid);
+                    }
                     if (defer_count(c) > 0) sb_printf(&c->out, "goto %s; }\n", defer_exit_label(c));
                     else sb_put(&c->out, "return __ret; }\n");
                     /* F4b: il polling riproduce la stessa azione dell'handler. */
@@ -25036,7 +25113,15 @@ static void st_on_error(ctx_t* c, gmb_stmt_t* s) {
                  * ambigui — appartengono a istruzioni che non possono aver fallito — e
                  * sceglierne uno riporta al punto sbagliato (misurato: ciclo infinito).
                  * Il punto corretto è quello registrato dal poll dell'istruzione fallita. */
-                if (g_emit_profile && c->uses_resume_next) {
+                if (c->in_label_fn && c->uses_resume_next) {
+                    /* Handler di modulo emesso come funzione (lfn_): il suo RESUME NEXT non
+                     * può tornare al chiamante con goto (altra funzione) né con longjmp
+                     * (ripristinerebbe uno SP sotto la cornice corrente: UB, misurato come
+                     * SIGSEGV/SIGBUS). Segnala la richiesta e ritorna; è il chiamante, con la
+                     * cornice viva, a saltare al proprio blocco di dispatch. */
+                    ind(c); sb_put(&c->out, "gmb_err_resume_request();\n");
+                    ind(c); sb_put(&c->out, "return;\n");
+                } else if (c->uses_resume_next) {
                     if (!c->resume_dispatch_uid) c->resume_dispatch_uid = ++c->resume_uid;
                     ind(c); sb_printf(&c->out, "goto __resume_dispatch_%d;\n", c->resume_dispatch_uid);
                 } else {
@@ -25127,13 +25212,7 @@ static void st_error(ctx_t* c, gmb_stmt_t* s) {
  * comandi LLM (vedi emit_llm_call_close e il commento sopra). */
         /* RESUME NEXT dopo ERROR n: stesso guard setjmp per-istruzione dei LET (res_guard_end);
          * senza, il resume-jmp resta NULL e il programma non riprende dopo ERROR. */
-        int res_guard = 0;
-        if (c->uses_onerror) {
-            res_guard = ++c->res_uid;
-            ind(c); sb_printf(&c->out, "jmp_buf __res%d;\n", res_guard);
-            ind(c); sb_printf(&c->out, "gmb_err_set_resume(&__res%d);\n", res_guard);
-            ind(c); sb_printf(&c->out, "if (setjmp(__res%d) != 0) goto __resume_end_%d;\n", res_guard, res_guard);
-        }
+        int res_guard = emit_resume_guard_begin(c);
         ind(c); sb_put(&c->out, "gmb_raise_error((int)(");
         emit_expr(c, s->error_code);
         sb_put(&c->out, "), ");
@@ -25758,7 +25837,7 @@ static void st_select(ctx_t* c, gmb_stmt_t* s) {
                 } else if (st == TY_STR) {
                     /* gmb_string_equals restituisce un bool 0/1: lo si converte nel VALORE
                      * BASIC del test (vero = -1), la forma che lo switch legge. */
-                    sb_put(&c->out, "((gmb_string_equals_lax(__sel");
+                    sb_put(&c->out, "((gmb_string_equals(__sel");
                     sb_printf(&c->out, "%d, ", id);
                     emit_expr(c, cs->case_tests[t]);
                     sb_put(&c->out, ")) ? -1 : 0)");
@@ -25923,7 +26002,7 @@ static void emit_match_case_test(ctx_t* c, int id, int st, gmb_stmt_t* cs, int s
             sb_put(&c->out, "))");
         }
     } else if (st == TY_STR) {
-        sb_put(&c->out, "gmb_string_equals_lax(__sel");
+        sb_put(&c->out, "gmb_string_equals(__sel");
         sb_printf(&c->out, "%d, ", id);
         emit_expr(c, lo);
         sb_put(&c->out, ")");
@@ -27266,7 +27345,7 @@ static void st_printfile(ctx_t* c, gmb_stmt_t* s) {
         if (!s->file_num) { c99_fail(c, s->line, "PRINT#/WRITE#: manca #n"); return; }
         /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode) una
          * volta per statement, prima di scrivere qualunque byte. */
-        ind(c); sb_put(&c->out, "gmb_file_check_readable(");
+        ind(c); sb_put(&c->out, "gmb_file_check_writable(");
         emit_handle(c, s->file_num, s->line);
         sb_printf(&c->out, ", \"%s\", %d);\n", s->flag == 1 ? "WRITE #" : "PRINT #", s->line);
         for (int i = 0; i < s->nprint && !c->error[0]; i++) {
@@ -27383,7 +27462,7 @@ static void emit_record_err(ctx_t* c, int line) {
 static void st_put(ctx_t* c, gmb_stmt_t* s) {
     if (!s->file_num || !s->send_value) { c99_fail(c, s->line, "PUT: manca handle o valore"); return; }
     /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode). */
-    ind(c); sb_put(&c->out, "gmb_file_check_readable(");
+    ind(c); sb_put(&c->out, "gmb_file_check_writable(");
     emit_handle(c, s->file_num, s->line);
     sb_printf(&c->out, ", \"PUT #\", %d);\n", s->line);
     /* PUT di un array di BYTE: un byte grezzo per elemento (BINARY). */
@@ -27484,7 +27563,7 @@ static void st_get(ctx_t* c, gmb_stmt_t* s) {
     if (!nf) return;
     char base[200]; udt_record_base(gv, base, sizeof(base));
     /* File number mai aperto: errore 56 (parità VM/C/PCode/IL), non il generico 5. */
-    ind(c); sb_put(&c->out, "gmb_file_check_writable(");
+    ind(c); sb_put(&c->out, "gmb_file_check_readable(");
     emit_handle(c, s->file_num, s->line);
     sb_printf(&c->out, ", \"GET #\", %d);\n", s->line);
     ind(c); sb_put(&c->out, "if (gmb_file_is_random("); emit_handle(c, s->file_num, s->line); sb_put(&c->out, ")) {\n");
@@ -27523,7 +27602,7 @@ static void st_lock(ctx_t* c, gmb_stmt_t* s) {
 static void st_inputfile(ctx_t* c, gmb_stmt_t* s) {{
         if (!s->file_num) { c99_fail(c, s->line, "INPUT#: manca #n"); return; }
         /* File number mai aperto: errore 56 (parità VM/C fo_bad_handle, IL, PCode). */
-        ind(c); sb_put(&c->out, "gmb_file_check_writable(");
+        ind(c); sb_put(&c->out, "gmb_file_check_readable(");
         emit_handle(c, s->file_num, s->line);
         sb_printf(&c->out, ", \"INPUT #\", %d);\n", s->line);
         static int csv_uid = 0;
@@ -34490,6 +34569,8 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                     return;
                 }
                 if (cprk) {
+                    gmb_expr_t* dummy = NULL;
+                    (void)dummy;
                     ind(c); sb_put(&c->out, "(void)gmb_db_dbf_copy_to_ranged(gmb_db_current_dbf(), ");
                     if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
                     if (cpf[0]) sb_printf(&c->out, ".data, \"%s\", 0, 0, 0, NULL, NULL", cpf_esc);
@@ -34523,24 +34604,19 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
                 for (i = 0; i < na; i++)
                     if (a[i] && a[i]->kind == GMB_EXPR_STR && a[i]->str) { fi = i; break; }
                 if (fi < 0 && na >= 1) {
-                    /* `SET FILTER TO` SENZA condizione: l'ultimo argomento è la keyword TO,
-                     * non un'espressione. Prima diventava il testo del filtro "TO" (campo
-                     * inesistente → nessun record) e il filtro non si svuotava mai. */
-                    const char* _lfw = dom_ident(a[na - 1]);
-                    int _lf_is_to = _lfw && strcasecmp(_lfw, "TO") == 0;
                     /* Condizione (lambda `FN(rec)=>cond` o espressione nuda): il runtime
                      * filtra per TESTO → unparsa il corpo della lambda (RETURN) con
                      * dbf_cond_text. Prima emetteva "" (filtro mai applicato: §4 "Clienti
                      * filtrati" stampava tutti i record su c99n, 7 vs 3 di il/vmc). */
                     char fcb[1024], fce[2048];
-                    if (!_lf_is_to && dbf_cond_text(c, a[na - 1], fcb, (int)sizeof fcb)) {
+                    if (dbf_cond_text(c, a[na - 1], fcb, (int)sizeof fcb)) {
                         dom_strlit_escaped(fce, (int)sizeof fce, fcb);
                         ind(c); sb_printf(&c->out, "(void)gmb_db_dbf_set_filter(gmb_db_current_dbf(), gmb_string_alloc(\"%s\").data);\n", fce);
                         return;
                     }
                     gmb_expr_t* lfx = a[na - 1];
                     int is_lam = lfx && lfx->kind == GMB_EXPR_VAR && lfx->var && strncmp(lfx->var, "__lambda_", 9) == 0;
-                    if (!_lf_is_to && lfx && (lfx->kind == GMB_EXPR_STR || (lfx->kind == GMB_EXPR_VAR && !is_lam))) fi = na - 1;
+                    if (lfx && (lfx->kind == GMB_EXPR_STR || (lfx->kind == GMB_EXPR_VAR && !is_lam))) fi = na - 1;
                 }
                 if (fi >= 0) {
                     ind(c); sb_put(&c->out, "(void)gmb_db_dbf_set_filter(gmb_db_current_dbf(), ");
@@ -35231,83 +35307,6 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
         sb_put(&c->out, ", gmb_string_alloc(\""); sb_put(&c->out, aggs); sb_put(&c->out, "\").data);\n");
         return;
     }
-    case GMB_TOK_Sum:
-    case GMB_TOK_Avg:
-    case GMB_TOK_Count: {
-        /* Clipper: DBF SUM/AVERAGE <expr,...> TO <var,...> [scope] | DBF COUNT TO <var> [scope].
-         * L'espressione viaggia come TESTO e il motore C la valuta per-record; il risultato
-         * viene assegnato alla variabile (parità emitter C# DbfAccumulateStmt). */
-        int kind = s->act_tk == GMB_TOK_Sum ? 0 : (s->act_tk == GMB_TOK_Avg ? 1 : 2);
-        int toi = -1, tstart, tend;
-        int skind, rk, nt, j;
-        gmb_expr_t* scond = NULL;
-        gmb_expr_t* rcount = NULL;
-        char ctext[1024], cesc[2048];
-        for (i = 0; i < na; i++) {
-            const char* w = dom_ident(a[i]);
-            if (w && strcasecmp(w, "TO") == 0) { toi = i; break; }
-        }
-        if (toi < 0) { c99_fail(c, s->line, "DBF SUM/AVERAGE/COUNT: manca TO"); return; }
-        tstart = toi + 1;
-        tend = na;
-        for (i = tstart; i < na; i++) {
-            const char* w = dom_ident(a[i]);
-            if (!w) continue;
-            if (strcasecmp(w, "ALL") == 0 || strcasecmp(w, "NEXT") == 0
-                || strcasecmp(w, "REST") == 0 || strcasecmp(w, "RECORD") == 0
-                || strcasecmp(w, "FOR") == 0 || strcasecmp(w, "WHILE") == 0) { tend = i; break; }
-        }
-        if (tstart >= tend) { c99_fail(c, s->line, "DBF SUM/AVERAGE/COUNT: manca la variabile dopo TO"); return; }
-        skind = dbf_scope_kind(a, na);
-        scond = skind ? dbf_scope_arg(a, na) : NULL;
-        ctext[0] = 0;
-        if (scond) dbf_cond_text(c, scond, ctext, (int)sizeof ctext);
-        cesc[0] = 0;
-        if (ctext[0]) dom_strlit_escaped(cesc, (int)sizeof cesc, ctext);
-        rk = dbf_range_kind(a, na, &rcount);
-        nt = tend - tstart;
-        for (j = 0; j < nt; j++) {
-            const char* tname = dom_ident(a[tstart + j]);
-            char etext[1024], eesc[2048];
-            var_t* tv;
-            if (!tname || !*tname) continue;
-            etext[0] = 0;
-            if (kind != 2) {
-                if (j >= toi || !dbf_cond_text(c, a[j], etext, (int)sizeof etext)) {
-                    c99_fail(c, s->line, "DBF SUM/AVERAGE: espressione mancante per il target '%s'", tname);
-                    return;
-                }
-            }
-            eesc[0] = 0;
-            if (etext[0]) dom_strlit_escaped(eesc, (int)sizeof eesc, etext);
-            tv = lookup_var(c, tname);
-            if (!tv) tv = vars_add(cur_scope(c), tname, TY_NUM);
-            ind(c);
-            sb_put(&c->out, "{ double __aggv = 0, __aggc = 0; (void)gmb_db_dbf_aggregate_expr(gmb_db_current_dbf(), \"");
-            sb_put(&c->out, eesc);
-            sb_printf(&c->out, "\", %d, ", kind);
-            if (skind == 1 && cesc[0]) sb_printf(&c->out, "\"%s\", NULL, ", cesc);
-            else if (skind == 2 && cesc[0]) sb_printf(&c->out, "NULL, \"%s\", ", cesc);
-            else sb_put(&c->out, "NULL, NULL, ");
-            sb_printf(&c->out, "%d, ", rk);
-            if (rk != 0 && rcount) emit_num_operand(c, rcount); else sb_put(&c->out, "0");
-            sb_put(&c->out, ", &__aggv, &__aggc); ");
-            if (tv->type == TY_STR && !tv->is_array && !tv->boxed_val && !tv->gkind && !tv->vclass[0]) {
-                /* Stesso vincolo del Linker C#: i target di SUM/AVERAGE/COUNT sono numerici. */
-                c99_fail(c, s->line,
-                         "SUM/AVERAGE/COUNT: la variabile '%s' dopo TO deve essere NUMERICA (non STRING)",
-                         tname);
-                return;
-            } else if ((tv->type == TY_VAL || tv->boxed_val) && !tv->gkind && !tv->vclass[0]) {
-                emit_var_ref(c, tv);
-                sb_put(&c->out, " = gmb_make_val_double(__aggv); }\n");
-            } else {
-                emit_var_ref(c, tv);
-                sb_put(&c->out, " = __aggv; }\n");
-            }
-        }
-        return;
-    }
     default: break;
     }
     c99_fail(c, s->line, "DBF %s: statement non supportato dall'emitter nativo (parity emitter C# da completare)",
@@ -35815,6 +35814,31 @@ static void st_go(ctx_t* c, gmb_stmt_t* s) {
             c99_fail(c, s->line, "GO: closure '%s' con catture non lanciabile come goroutine", s->proc_name->var);
             return;
         }
+        /* GO FUNCTION ... INTO <array>(<idx>): destinazione NON scalare. Il future non può
+         * stare nell'elemento (l'array è tipizzato: sul bytecode l'handle faceva
+         * InvalidCastException su PCode e lasciava NIL su VM-C). Il future va in un LOCALE
+         * NASCOSTO con il tipo dell'elemento; l'elemento si scrive con la LET normale, la
+         * cui lettura del temp fa l'await implicito (future_index) — attesa ALL'ASSEGNAZIONE,
+         * parità con OP_RESOLVE_FUTURE emesso dal compilatore C# per gli elementi di array. */
+        int go_elem = 0, go_elem_str = 0;
+        char go_elem_name[64];
+        go_elem_name[0] = 0;
+        const char* go_base = s->go_into;
+        gmb_expr_t* go_idx = s->go_into_index;
+        if (go_idx && s->go_into) {
+            var_t* av = lookup_var(c, s->go_into);
+            if (!av || !av->is_array || av->vclass[0] || av->matrix || av->jagged) {
+                c99_fail(c, s->line, "GO FUNCTION ... INTO %s(...): solo array SCALARI (STRING/NUMERIC)", s->go_into);
+                return;
+            }
+            static int go_elem_uid = 0;
+            snprintf(go_elem_name, sizeof go_elem_name, "__go_into_%d", ++go_elem_uid);
+            go_elem_str = (av->type == TY_STR);
+            vars_add(cur_scope(c), go_elem_name, av->type);
+            s->go_into = go_elem_name;
+            s->go_into_index = NULL;
+            go_elem = 1;
+        }
         if (s->go_into) {
             /* GO FUNCTION f(args) INTO var (parity EmitGoFunction, Gpm.cs:132): future.
                Il risultato viaggia SOLO nel future; la lettura del target fa await. */
@@ -35862,6 +35886,27 @@ static void st_go(ctx_t* c, gmb_stmt_t* s) {
             ind(c); sb_put(&c->out, "if (__gof->wg) gmb_c99_wg_add(__gof->wg, 1);\n");
             ind(c); sb_printf(&c->out, "gmb_task_spawn(%s, __gof);\n", wrapf);
             c->indent--; ind(c); sb_put(&c->out, "}\n");
+            if (go_elem) {
+                /* Temp letto con await implicito (l'handle vive in <temp>_fut) e scrittura
+                 * dell'elemento con la LET: riusa TUTTA la logica d'elemento (CHAR padding,
+                 * coercizioni, UDT/CLASS) invece di duplicarla. */
+                ind(c);
+                if (go_elem_str)
+                    sb_printf(&c->out, "gmb_string_t %s = gmb_string_alloc(\"\");\n", go_elem_name);
+                else
+                    sb_printf(&c->out, "gmb_double_t %s = 0;\n", go_elem_name);
+                s->go_into = (char*)go_base;
+                s->go_into_index = go_idx;
+                gmb_stmt_t tmp;
+                memset(&tmp, 0, sizeof tmp);
+                tmp.kind = GMB_STMT_LET;
+                tmp.line = s->line;
+                tmp.target = (char*)go_base;
+                tmp.array_index = go_idx;
+                tmp.value = gmb_expr_var(go_elem_name, s->line);
+                st_let_assign(c, &tmp);
+                gmb_expr_free(tmp.value);
+            }
             return;
         }
         int has_wg = s->go_wait != NULL;
@@ -36480,6 +36525,54 @@ static void st_print(ctx_t* c, gmb_stmt_t* s) {
 
 static void st_yield(ctx_t* c, gmb_stmt_t* s);   /* YIELD: coroutine del generatore (sotto) */
 
+/* ── RESUME NEXT nelle istruzioni CALL/EXPR ───────────────────────────────────────────
+ * RESUME NEXT dentro un handler ON ERROR GOTO deve proseguire DOPO l'istruzione fallita.
+ * I guard setjmp per-istruzione esistevano SOLO sui LET (st_let_assign) e su ERROR
+ * (st_error): un errore sollevato durante una CHIAMATA lasciava gmb_err_resume a NULL,
+ * quindi `RESUME NEXT` accendeva solo la modalità e tornava al chiamante dell'handler — la
+ * riga successiva alla chiamata non veniva MAI eseguita. Misurato su
+ * PCodeGpmFutureErrorFramePropagation: C99 perdeva `FUTURE-CALLER-RESUMED` (e IL/PCode/VM-C
+ * lo stampavano), con l'handler invocato due volte per via del corpo dell'handler eseguito
+ * anche all'avvio (vedi in_mod_label_block). Qui la chiamata è protetta come i
+ * LET: il longjmp di RESUME NEXT atterra sulla label subito DOPO l'istruzione. */
+static void st_call_resume(ctx_t* c, gmb_stmt_t* s) {
+    int res_guard = emit_resume_guard_begin(c);
+    st_call(c, s);
+    res_guard_end(c, res_guard);
+}
+
+static void st_expr_resume(ctx_t* c, gmb_stmt_t* s) {
+    int res_guard = emit_resume_guard_begin(c);
+    st_expr(c, s);
+    res_guard_end(c, res_guard);
+}
+
+/* I blocchi dei label con NOME a livello modulo (punto 5b: diventano le subroutine
+ * lfn_<nome>, raggiunte da GOTO/ON ERROR GOTO/GOSUB cross-funzione) NON sono codice di
+ * flusso: nel programma IBRIDO (con SUB Main) l'avvio del modulo non deve eseguirli. Il
+ * front-end nativo li lascia anche in prog->stmts, quindi senza questo filtro un handler
+ * ON ERROR posto dopo END SUB girava ALL'AVVIO, prima di gpm_start — misurato:
+ * FUTURE-CALLER-HANDLER stampato due volte su C99 e una sola su IL/PCode/VM-C
+ * (PCodeGpmFutureErrorFramePropagation). 1 = l'istruzione i sta nel corpo di uno di quei
+ * label (stesso intervallo di 5b: fino a FUNCTION/CLASS/END/LABEL/RETURN vuoto). */
+static int in_mod_label_block(ctx_t* c, gmb_stmt_t** stmts, int n, int i) {
+    (void)n;
+    for (int m = 0; m < c->n_mod_labels; m++) {
+        int start = c->mod_label_idx[m];
+        if (i <= start) continue;   /* il LABEL stesso è gia' filtrato dal chiamante */
+        int inside = 1;
+        for (int k = start + 1; k <= i && inside; k++) {
+            gmb_stmt_t* s = stmts[k];
+            if (!s) continue;
+            if (s->kind == GMB_STMT_FUNCTION || s->kind == GMB_STMT_CLASS || s->kind == GMB_STMT_END
+                || s->kind == GMB_STMT_LABEL
+                || (s->kind == GMB_STMT_RETURN && !s->ret_value)) inside = 0;
+        }
+        if (inside) return 1;
+    }
+    return 0;
+}
+
 static const ST_EMIT_TBL_row ST_EMIT_TBL[] = {
     { GMB_STMT_PRINT, st_print },
     { GMB_STMT_MMAP_POKE, st_mmap_poke },
@@ -36509,8 +36602,8 @@ static const ST_EMIT_TBL_row ST_EMIT_TBL[] = {
     { GMB_STMT_EXIT, st_exit },
     { GMB_STMT_CONTINUE, st_continue },
     { GMB_STMT_RETURN, st_return },
-    { GMB_STMT_CALL, st_call },
-    { GMB_STMT_EXPR, st_expr },
+    { GMB_STMT_CALL, st_call_resume },
+    { GMB_STMT_EXPR, st_expr_resume },
     { GMB_STMT_REDIM, st_redim },
     { GMB_STMT_AADD, st_aadd },
     { GMB_STMT_AINS, st_aadd },
@@ -37430,13 +37523,15 @@ static void emit_ffi_callback_pool(ctx_t* c) {
             sb_printf(&c->out, "static gmb_fn_t g_ffi_cb_slot_%s%d[2];\n", kind, arity);
             sb_printf(&c->out, "static int g_ffi_cb_inuse_%s%d[2];\n", kind, arity);
             for (int slot = 0; slot < 2; slot++)
-                sb_printf(&c->out, "static %s gmb_ffi_cb_%s%d_%d(%s) { gmb_fn_t f = g_ffi_cb_slot_%s%d[%d]; return (%s)((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); }\n",
-                    ct, kind, arity, slot, params, kind, arity, slot, ct, arity > 0 ? ", " : "", dtypes, arity > 0 ? ", " : "", dargs);
+                sb_printf(&c->out, "static %s gmb_ffi_cb_%s%d_%d(%s) { gmb_fn_t f = g_ffi_cb_slot_%s%d[%d]; if (f.ctx) return (%s)((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); return (%s)((gmb_double_t(*)(%s))f.fn)(%s); }\n",
+                    ct, kind, arity, slot, params, kind, arity, slot, ct, arity > 0 ? ", " : "", dtypes, arity > 0 ? ", " : "", dargs,
+                    ct, dtypes, dargs);
             sb_printf(&c->out, "static %s (*g_ffi_cb_ptr_%s%d[2])(%s) = { gmb_ffi_cb_%s%d_0, gmb_ffi_cb_%s%d_1 };\n",
                 ct, kind, arity, ptypes, kind, arity, kind, arity);
             for (int slot = 0; slot < 2; slot++)
-                sb_printf(&c->out, "static void gmb_ffi_cb_sub_%s%d_%d(%s) { gmb_fn_t f = g_ffi_cb_slot_%s%d[%d]; ((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); }\n",
-                    kind, arity, slot, params, kind, arity, slot, arity > 0 ? ", " : "", dtypes, arity > 0 ? ", " : "", dargs);
+                sb_printf(&c->out, "static void gmb_ffi_cb_sub_%s%d_%d(%s) { gmb_fn_t f = g_ffi_cb_slot_%s%d[%d]; if (f.ctx) ((gmb_double_t(*)(void*%s%s))f.fn)(f.ctx%s%s); else ((gmb_double_t(*)(%s))f.fn)(%s); }\n",
+                    kind, arity, slot, params, kind, arity, slot, arity > 0 ? ", " : "", dtypes, arity > 0 ? ", " : "", dargs,
+                    dtypes, dargs);
             sb_printf(&c->out, "static void (*g_ffi_cb_ptr_sub_%s%d[2])(%s) = { gmb_ffi_cb_sub_%s%d_0, gmb_ffi_cb_sub_%s%d_1 };\n",
                 kind, arity, ptypes, kind, arity, kind, arity);
             sb_printf(&c->out, "static int gmb_ffi_cb_acquire_%s%d(gmb_fn_t f) { for (int s = 0; s < 2; s++) if (!g_ffi_cb_inuse_%s%d[s]) { g_ffi_cb_inuse_%s%d[s] = 1; g_ffi_cb_slot_%s%d[s] = f; return s; } return -1; }\n",
@@ -37449,12 +37544,12 @@ static void emit_ffi_callback_pool(ctx_t* c) {
         sb_printf(&c->out, "static gmb_fn_t g_ffi_cb_slot_%s128[2];\n", kind);
         sb_printf(&c->out, "static int g_ffi_cb_inuse_%s128[2];\n", kind);
         for (int slot = 0; slot < 2; slot++)
-            sb_printf(&c->out, "static %s gmb_ffi_cb_%s128_%d(gmb_double_t* v, gmb_int_t n) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s128[%d]; %s r; gmb_lambda_bound_set(0, n - 1); r = (%s)((gmb_double_t(*)(void*, gmb_double_t*))f.fn)(f.ctx, v); gmb_lambda_bound_set(0, pv); return r; }\n",
-                ct, kind, slot, kind, slot, ct, ct);
+            sb_printf(&c->out, "static %s gmb_ffi_cb_%s128_%d(gmb_double_t* v, gmb_int_t n) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s128[%d]; %s r; gmb_lambda_bound_set(0, n - 1); r = f.ctx ? (%s)((gmb_double_t(*)(void*, gmb_double_t*))f.fn)(f.ctx, v) : (%s)((gmb_double_t(*)(gmb_double_t*))f.fn)(v); gmb_lambda_bound_set(0, pv); return r; }\n",
+                ct, kind, slot, kind, slot, ct, ct, ct);
         sb_printf(&c->out, "static %s (*g_ffi_cb_ptr_%s128[2])(gmb_double_t*, gmb_int_t) = { gmb_ffi_cb_%s128_0, gmb_ffi_cb_%s128_1 };\n",
             ct, kind, kind, kind);
         for (int slot = 0; slot < 2; slot++)
-            sb_printf(&c->out, "static void gmb_ffi_cb_sub_%s128_%d(gmb_double_t* v, gmb_int_t n) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s128[%d]; gmb_lambda_bound_set(0, n - 1); ((gmb_double_t(*)(void*, gmb_double_t*))f.fn)(f.ctx, v); gmb_lambda_bound_set(0, pv); }\n",
+            sb_printf(&c->out, "static void gmb_ffi_cb_sub_%s128_%d(gmb_double_t* v, gmb_int_t n) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s128[%d]; gmb_lambda_bound_set(0, n - 1); if (f.ctx) ((gmb_double_t(*)(void*, gmb_double_t*))f.fn)(f.ctx, v); else ((gmb_double_t(*)(gmb_double_t*))f.fn)(v); gmb_lambda_bound_set(0, pv); }\n",
                 kind, slot, kind, slot);
         sb_printf(&c->out, "static void (*g_ffi_cb_ptr_sub_%s128[2])(gmb_double_t*, gmb_int_t) = { gmb_ffi_cb_sub_%s128_0, gmb_ffi_cb_sub_%s128_1 };\n",
             kind, kind, kind);
@@ -37465,12 +37560,12 @@ static void emit_ffi_callback_pool(ctx_t* c) {
         sb_printf(&c->out, "static gmb_fn_t g_ffi_cb_slot_%s132[2];\n", kind);
         sb_printf(&c->out, "static int g_ffi_cb_inuse_%s132[2];\n", kind);
         for (int slot = 0; slot < 2; slot++)
-            sb_printf(&c->out, "static %s gmb_ffi_cb_%s132_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t s) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s132[%d]; %s r; gmb_lambda_bound_set(0, n - 1); r = (%s)((gmb_double_t(*)(void*, gmb_double_t*, gmb_double_t))f.fn)(f.ctx, v, s); gmb_lambda_bound_set(0, pv); return r; }\n",
-                ct, kind, slot, kind, slot, ct, ct);
+            sb_printf(&c->out, "static %s gmb_ffi_cb_%s132_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t s) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s132[%d]; %s r; gmb_lambda_bound_set(0, n - 1); r = f.ctx ? (%s)((gmb_double_t(*)(void*, gmb_double_t*, gmb_double_t))f.fn)(f.ctx, v, s) : (%s)((gmb_double_t(*)(gmb_double_t*, gmb_double_t))f.fn)(v, s); gmb_lambda_bound_set(0, pv); return r; }\n",
+                ct, kind, slot, kind, slot, ct, ct, ct);
         sb_printf(&c->out, "static %s (*g_ffi_cb_ptr_%s132[2])(gmb_double_t*, gmb_int_t, gmb_double_t) = { gmb_ffi_cb_%s132_0, gmb_ffi_cb_%s132_1 };\n",
             ct, kind, kind, kind);
         for (int slot = 0; slot < 2; slot++)
-            sb_printf(&c->out, "static void gmb_ffi_cb_sub_%s132_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t s) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s132[%d]; gmb_lambda_bound_set(0, n - 1); ((gmb_double_t(*)(void*, gmb_double_t*, gmb_double_t))f.fn)(f.ctx, v, s); gmb_lambda_bound_set(0, pv); }\n",
+            sb_printf(&c->out, "static void gmb_ffi_cb_sub_%s132_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t s) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s132[%d]; gmb_lambda_bound_set(0, n - 1); if (f.ctx) ((gmb_double_t(*)(void*, gmb_double_t*, gmb_double_t))f.fn)(f.ctx, v, s); else ((gmb_double_t(*)(gmb_double_t*, gmb_double_t))f.fn)(v, s); gmb_lambda_bound_set(0, pv); }\n",
                 kind, slot, kind, slot);
         sb_printf(&c->out, "static void (*g_ffi_cb_ptr_sub_%s132[2])(gmb_double_t*, gmb_int_t, gmb_double_t) = { gmb_ffi_cb_sub_%s132_0, gmb_ffi_cb_sub_%s132_1 };\n",
             kind, kind, kind);
@@ -37480,8 +37575,8 @@ static void emit_ffi_callback_pool(ctx_t* c) {
         /* Due array -> scalare (2026-11-02, arity 129): f(a[], b[]) AS DOUBLE. */
         sb_printf(&c->out, "static gmb_fn_t g_ffi_cb_slot_%s129[2];\nstatic int g_ffi_cb_inuse_%s129[2];\n", kind, kind);
         for (int slot = 0; slot < 2; slot++)
-            sb_printf(&c->out, "static %s gmb_ffi_cb_%s129_%d(gmb_double_t* a, gmb_int_t na, gmb_double_t* b, gmb_int_t nb) { gmb_int_t p0 = gmb_lambda_bound(0), p1 = gmb_lambda_bound(1); gmb_fn_t f = g_ffi_cb_slot_%s129[%d]; %s r; gmb_lambda_bound_set(0, na - 1); gmb_lambda_bound_set(1, nb - 1); r = (%s)((gmb_double_t(*)(void*, gmb_double_t*, gmb_double_t*))f.fn)(f.ctx, a, b); gmb_lambda_bound_set(0, p0); gmb_lambda_bound_set(1, p1); return r; }\n",
-                ct, kind, slot, kind, slot, ct, ct);
+            sb_printf(&c->out, "static %s gmb_ffi_cb_%s129_%d(gmb_double_t* a, gmb_int_t na, gmb_double_t* b, gmb_int_t nb) { gmb_int_t p0 = gmb_lambda_bound(0), p1 = gmb_lambda_bound(1); gmb_fn_t f = g_ffi_cb_slot_%s129[%d]; %s r; gmb_lambda_bound_set(0, na - 1); gmb_lambda_bound_set(1, nb - 1); r = f.ctx ? (%s)((gmb_double_t(*)(void*, gmb_double_t*, gmb_double_t*))f.fn)(f.ctx, a, b) : (%s)((gmb_double_t(*)(gmb_double_t*, gmb_double_t*))f.fn)(a, b); gmb_lambda_bound_set(0, p0); gmb_lambda_bound_set(1, p1); return r; }\n",
+                ct, kind, slot, kind, slot, ct, ct, ct);
         sb_printf(&c->out, "static %s (*g_ffi_cb_ptr_%s129[2])(gmb_double_t*, gmb_int_t, gmb_double_t*, gmb_int_t) = { gmb_ffi_cb_%s129_0, gmb_ffi_cb_%s129_1 };\n", ct, kind, kind, kind);
         sb_printf(&c->out, "static int gmb_ffi_cb_acquire_%s129(gmb_fn_t f) { for (int s = 0; s < 2; s++) if (!g_ffi_cb_inuse_%s129[s]) { g_ffi_cb_inuse_%s129[s] = 1; g_ffi_cb_slot_%s129[s] = f; return s; } return -1; }\n", kind, kind, kind, kind);
         sb_printf(&c->out, "static void gmb_ffi_cb_release_%s129(int s) { if (s >= 0) g_ffi_cb_inuse_%s129[s] = 0; }\n", kind, kind);
@@ -37490,7 +37585,7 @@ static void emit_ffi_callback_pool(ctx_t* c) {
         for (int slot = 0; slot < 2; slot++)
             /* Ritorno = numero di elementi scritti (2026-11-03): `gor_optb_fvv_len` lo usa per
              * dedurre m in LEASTSQUARESFIT; i chiamanti "void" lo ignorano. */
-            sb_printf(&c->out, "static double gmb_ffi_cb_%s144_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t* out) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s144[%d]; gmb_lambda_bound_set(0, n - 1); ((void(*)(void*, gmb_double_t*, gmb_double_t*))f.fn)(f.ctx, v, out); gmb_lambda_bound_set(0, pv); return (double)gmb_lambda_ret_len_get(); }\n",
+            sb_printf(&c->out, "static double gmb_ffi_cb_%s144_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t* out) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s144[%d]; gmb_lambda_bound_set(0, n - 1); if (f.ctx) ((void(*)(void*, gmb_double_t*, gmb_double_t*))f.fn)(f.ctx, v, out); else ((void(*)(gmb_double_t*, gmb_double_t*))f.fn)(v, out); gmb_lambda_bound_set(0, pv); return (double)gmb_lambda_ret_len_get(); }\n",
                 kind, slot, kind, slot);
         sb_printf(&c->out, "static double (*g_ffi_cb_ptr_%s144[2])(gmb_double_t*, gmb_int_t, gmb_double_t*) = { gmb_ffi_cb_%s144_0, gmb_ffi_cb_%s144_1 };\n", kind, kind, kind);
         sb_printf(&c->out, "static double (*g_ffi_cb_ptr_sub_%s144[2])(gmb_double_t*, gmb_int_t, gmb_double_t*) = { gmb_ffi_cb_%s144_0, gmb_ffi_cb_%s144_1 };\n", kind, kind, kind);
@@ -37498,7 +37593,7 @@ static void emit_ffi_callback_pool(ctx_t* c) {
         sb_printf(&c->out, "static void gmb_ffi_cb_release_%s144(int s) { if (s >= 0) g_ffi_cb_inuse_%s144[s] = 0; }\n", kind, kind);
         sb_printf(&c->out, "static gmb_fn_t g_ffi_cb_slot_%s145[2];\nstatic int g_ffi_cb_inuse_%s145[2];\n", kind, kind);
         for (int slot = 0; slot < 2; slot++)
-            sb_printf(&c->out, "static double gmb_ffi_cb_%s145_%d(gmb_double_t* a, gmb_int_t na, gmb_double_t* b, gmb_int_t nb, gmb_double_t* out) { gmb_int_t p0 = gmb_lambda_bound(0), p1 = gmb_lambda_bound(1); gmb_fn_t f = g_ffi_cb_slot_%s145[%d]; gmb_lambda_bound_set(0, na - 1); gmb_lambda_bound_set(1, nb - 1); ((void(*)(void*, gmb_double_t*, gmb_double_t*, gmb_double_t*))f.fn)(f.ctx, a, b, out); gmb_lambda_bound_set(0, p0); gmb_lambda_bound_set(1, p1); return (double)gmb_lambda_ret_len_get(); }\n",
+            sb_printf(&c->out, "static double gmb_ffi_cb_%s145_%d(gmb_double_t* a, gmb_int_t na, gmb_double_t* b, gmb_int_t nb, gmb_double_t* out) { gmb_int_t p0 = gmb_lambda_bound(0), p1 = gmb_lambda_bound(1); gmb_fn_t f = g_ffi_cb_slot_%s145[%d]; gmb_lambda_bound_set(0, na - 1); gmb_lambda_bound_set(1, nb - 1); if (f.ctx) ((void(*)(void*, gmb_double_t*, gmb_double_t*, gmb_double_t*))f.fn)(f.ctx, a, b, out); else ((void(*)(gmb_double_t*, gmb_double_t*, gmb_double_t*))f.fn)(a, b, out); gmb_lambda_bound_set(0, p0); gmb_lambda_bound_set(1, p1); return (double)gmb_lambda_ret_len_get(); }\n",
                 kind, slot, kind, slot);
         sb_printf(&c->out, "static double (*g_ffi_cb_ptr_%s145[2])(gmb_double_t*, gmb_int_t, gmb_double_t*, gmb_int_t, gmb_double_t*) = { gmb_ffi_cb_%s145_0, gmb_ffi_cb_%s145_1 };\n", kind, kind, kind);
         sb_printf(&c->out, "static double (*g_ffi_cb_ptr_sub_%s145[2])(gmb_double_t*, gmb_int_t, gmb_double_t*, gmb_int_t, gmb_double_t*) = { gmb_ffi_cb_%s145_0, gmb_ffi_cb_%s145_1 };\n", kind, kind, kind);
@@ -37508,7 +37603,7 @@ static void emit_ffi_callback_pool(ctx_t* c) {
          * (double* v, int64_t n, double x, double* out); ritorno = elementi scritti. */
         sb_printf(&c->out, "static gmb_fn_t g_ffi_cb_slot_%s148[2];\nstatic int g_ffi_cb_inuse_%s148[2];\n", kind, kind);
         for (int slot = 0; slot < 2; slot++)
-            sb_printf(&c->out, "static double gmb_ffi_cb_%s148_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t s, gmb_double_t* out) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s148[%d]; gmb_lambda_bound_set(0, n - 1); ((void(*)(void*, gmb_double_t*, gmb_double_t, gmb_double_t*))f.fn)(f.ctx, v, s, out); gmb_lambda_bound_set(0, pv); return (double)gmb_lambda_ret_len_get(); }\n",
+            sb_printf(&c->out, "static double gmb_ffi_cb_%s148_%d(gmb_double_t* v, gmb_int_t n, gmb_double_t s, gmb_double_t* out) { gmb_int_t pv = gmb_lambda_bound(0); gmb_fn_t f = g_ffi_cb_slot_%s148[%d]; gmb_lambda_bound_set(0, n - 1); if (f.ctx) ((void(*)(void*, gmb_double_t*, gmb_double_t, gmb_double_t*))f.fn)(f.ctx, v, s, out); else ((void(*)(gmb_double_t*, gmb_double_t, gmb_double_t*))f.fn)(v, s, out); gmb_lambda_bound_set(0, pv); return (double)gmb_lambda_ret_len_get(); }\n",
                 kind, slot, kind, slot);
         sb_printf(&c->out, "static double (*g_ffi_cb_ptr_%s148[2])(gmb_double_t*, gmb_int_t, gmb_double_t, gmb_double_t*) = { gmb_ffi_cb_%s148_0, gmb_ffi_cb_%s148_1 };\n", kind, kind, kind);
         sb_printf(&c->out, "static double (*g_ffi_cb_ptr_sub_%s148[2])(gmb_double_t*, gmb_int_t, gmb_double_t, gmb_double_t*) = { gmb_ffi_cb_%s148_0, gmb_ffi_cb_%s148_1 };\n", kind, kind, kind);
@@ -41790,6 +41885,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             sb_put(&c->out, "(void) {\n");
             c->indent = 1;
             c->cur_fn = NULL;
+            c->in_label_fn = 1;   /* RESUME NEXT qui: richiesta al chiamante, non longjmp */
             c->n_resume_points = 0; c->resume_dispatch_uid = 0;
             for (int i = c->mod_label_idx[m]; i < prog->n && !c->error[0]; i++) {
                 gmb_stmt_t* s = prog->stmts[i];
@@ -41801,6 +41897,7 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                 emit_tracked(c, prog->stmts, i);
             }
             emit_resume_dispatch(c);
+            c->in_label_fn = 0;
             c->indent = 0;
             sb_put(&c->out, "}\n\n");
         }
@@ -42027,6 +42124,8 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
                 c->indent = 1;
                 for (int i = 0; i < prog->n && !c->error[0]; i++) {
                     gmb_stmt_t* s = prog->stmts[i];
+                    /* corpo di un label di modulo (lfn_<nome>): non è codice di flusso */
+                    if (s && in_mod_label_block(c, prog->stmts, prog->n, i)) continue;
                     if (s && s->kind != GMB_STMT_FUNCTION && s->kind != GMB_STMT_CLASS
                         && s->kind != GMB_STMT_END && s->kind != GMB_STMT_LABEL
                         && s->bas_line <= 0) {   /* ibrido: righe numerate di modulo NON eseguite all'avvio */
@@ -42072,6 +42171,8 @@ static int gmb_c99_emit_once(const gmb_program_t* prog, char** out_src, char** e
             c->indent = 1;
             for (int i = 0; i < prog->n && !c->error[0]; i++) {
                 gmb_stmt_t* s = prog->stmts[i];
+                /* corpo di un label di modulo (lfn_<nome>): non è codice di flusso */
+                if (s && in_mod_label_block(c, prog->stmts, prog->n, i)) continue;
                 if (s && s->kind != GMB_STMT_FUNCTION && s->kind != GMB_STMT_CLASS
                     && s->kind != GMB_STMT_END && s->kind != GMB_STMT_LABEL
                     && s->bas_line <= 0) {   /* ibrido: righe numerate di modulo NON eseguite all'avvio */

@@ -48,7 +48,7 @@ gor_real gor_transport_modi(int m, int n, const gor_real *supply, const gor_real
 /* Assegnazione quadratica (QAP): euristica robust-tabu semplificata.
  * A e B n×n; p è la permutazione (0..n-1). Ritorna il costo. */
 gor_real gor_assign_qap_tabu(int n, const gor_real *A, const gor_real *B, int *p,
-                             int maxit, unsigned long seed);
+                             int maxit, unsigned long long seed);
 
 #ifdef __cplusplus
 }

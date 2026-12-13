@@ -246,7 +246,7 @@ gor_real gor_facility_location_greedy(int m, int n, const gor_real *open_cost,
 
 /* ============================== k-means ============================== */
 
-static unsigned long km_rng(unsigned long *s)
+static unsigned long long km_rng(unsigned long long *s)
 {
     *s = (*s * 6364136223846793005UL + 1442695040888963407UL);
     return *s >> 33;
@@ -261,9 +261,9 @@ static gor_real pt_dist2(const gor_real *a, const gor_real *b, int dim)
 }
 
 gor_real gor_kmeans(int n, int dim, int k, const gor_real *points, gor_real *centroids,
-                    int *labels, int maxit, unsigned long seed)
+                    int *labels, int maxit, unsigned long long seed)
 {
-    unsigned long s = seed ? seed : 1;
+    unsigned long long s = seed ? seed : 1;
     int *cnt, i, c, d, it;
     gor_real inertia = 0.0;
     if (n <= 0 || dim <= 0 || k <= 0 || k > n || points == NULL || centroids == NULL) return 0.0;

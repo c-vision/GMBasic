@@ -73,6 +73,14 @@ static int g_api_ok = 0;
 static void* g_lib = NULL;
 static void* g_prov = NULL;
 
+#if defined(__wasm32__)
+/* wasm32-wasi: NON esiste il caricamento dinamico (niente `dlopen`/`dlsym`, niente `Dl_info`).
+ * Il motore MoE è una dylib ESTERNA, quindi in questo profilo non c'è: `ms_ensure()` dice la
+ * verità (0 = non disponibile) e ogni comando che lo richiede fallisce con errore esplicito
+ * (`ms_provider()` → NULL). `gmb_moestream_convert`/`_quantize` NON passano di qui (sono
+ * in-process, `gmb_model_io_*`): restano pienamente funzionanti. */
+static int ms_ensure(void) { g_api_loaded = 1; g_api_ok = 0; return 0; }
+#else
 static void* ms_try(const char* path) {
     if (path == NULL) return NULL;
     return dlopen(path, RTLD_NOW | RTLD_GLOBAL);
@@ -161,6 +169,7 @@ static int ms_ensure(void) {
                 g_api.stats && g_api.status_str) ? 1 : 0;
     return g_api_ok;
 }
+#endif /* !__wasm32__ */
 
 int gmb_moestream_available(void) { return ms_ensure(); }
 

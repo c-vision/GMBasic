@@ -2137,13 +2137,16 @@ bool gmb_future_register_waiter(gmb_future_t* f, gmb_task_t* t)
     return true;
 }
 
-void gmb_future_resolve(gmb_future_t* f, gmb_obj_t* value, double num, int is_num, gmb_scheduler_t* s)
+void gmb_future_resolve(gmb_future_t* f, gmb_obj_t* value, double num, int is_num, int bt, gmb_scheduler_t* s)
 {
     gmb_task_t** to_wake = NULL;
     int n = 0;
     pthread_mutex_lock(&f->lock);
     if (f->is_resolved) { pthread_mutex_unlock(&f->lock); return; }
     f->is_resolved = 1;
+    /* Tag BASIC del valore (0 = non noto): la lettura lo ripusha, così un future di una
+     * FUNCTION ... AS DATE conserva il tag data (PRINT stampa la data, non il seriale). */
+    f->result_bt = bt ? bt : (is_num ? GMB_BT_NUMBER : GMB_BT_STRING);
     f->result = value; f->result_num = num; f->result_is_num = is_num;
     if (f->wcount > 0)
     {

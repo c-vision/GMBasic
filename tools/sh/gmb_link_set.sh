@@ -196,8 +196,13 @@ esac
 # qui perché valgono per l'intero corpus (le nostre lib si compilano a O1 senza warning-block).
 LS_CFLAGS=()
 if [ "$LS_OS" = wasi ]; then
+  # `-D_GNU_SOURCE`: wasi-libc deriva da musl, che dichiara le estensioni GNU
+  # (`strcasestr`, `timegm`, ...) SOLO con questa macro. Su Darwin/glibc sono dichiarate di
+  # default, quindi il codice del runtime le usa e per wasm senza la macro diventano
+  # `call to undeclared function` (ERRORE con clang ≥16). Non è un interruttore di
+  # comportamento: è la stessa scelta che fa la libc nativa sui RID POSIX.
   LS_CFLAGS=(-target "$LS_TRIPLE" -O1 -fwasm-exceptions
-             -D__wasm_exception_handling__=1
+             -D__wasm_exception_handling__=1 -D_GNU_SOURCE
              -D_WASI_EMULATED_SIGNAL -D_WASI_EMULATED_MMAN -w)
 fi
 

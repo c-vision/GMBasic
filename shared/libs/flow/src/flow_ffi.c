@@ -126,7 +126,12 @@ i64 ffx_gen_match(const i64 *adj, i64 n, i64 *match)
 i64 ffx_circulation(const double *lower, const double *upper, i64 n, const double *b,
                     double *flow)
 {
+    i64 i;
     if (n <= 0 || lower == NULL || upper == NULL || b == NULL || flow == NULL) return -1;
+    /* `flow()` e' dimensionato n*n dal contratto, ma `gor_circulation_lower` lo scrive SOLO
+     * quando la circolazione e' ammissibile: sul ramo "non ammissibile" il chiamante si
+     * teneva i valori che aveva prima. Zero esplicito = «nessun flusso», deterministico. */
+    for (i = 0; i < n * n; i++) flow[i] = 0.0;
     return (i64)gor_circulation_lower((int)n, lower, upper, b, flow);
 }
 
@@ -137,7 +142,12 @@ i64 ffx_gomory_hu(const double *w, i64 n, i64 *parent, double *weight)
     i64 i, k;
     if (n <= 0 || w == NULL || parent == NULL || weight == NULL) return -1;
     p = (int *)malloc((size_t)n * sizeof(int));
-    wt = (gor_real *)malloc((size_t)n * sizeof(gor_real));
+    /* `calloc`, NON `malloc`: `weight()` e' dimensionato n dal contratto ma l'albero ha n-1
+     * archi e `gor_gomory_hu` scrive `weight[1..n-1]` (misurato il 2026-12-10 chiamandolo
+     * direttamente con l'array pre-caricato a -12345: `weight[0]` resta -12345). Lo shim copia
+     * poi tutti gli n elementi: con `malloc` il primo valore era heap non inizializzato (0
+     * sulle pagine fresche del nativo, arbitrario dove l'heap e' riciclato). */
+    wt = (gor_real *)calloc((size_t)n, sizeof(gor_real));
     if (p == NULL || wt == NULL) { free(p); free(wt); return -1; }
     k = (i64)gor_gomory_hu((int)n, (const gor_real *)w, p, wt);
     for (i = 0; i < n; i++) { parent[i] = (i64)p[i]; weight[i] = (double)wt[i]; }

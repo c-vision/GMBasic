@@ -28,18 +28,26 @@ public static class ChunkMerger
 {
     private enum Kind { Const, Global, Addr, DataPos }
 
+    /// <summary>Prima versione con il layout FFI corrente di OP_CALL_FFI_T (descrittore per
+    /// argomento + tabella firme callback in coda). Un chunk &lt; 3 con FFI va letto con la SUA
+    /// versione: per questo la fusione può ancora scendere, ma solo sotto la 3.</summary>
+    private const int FfiLayoutVersion = 3;
+
     /// <summary>Ritorna il chunk principale con i chunk delle librerie appesi (re-basati) e
     /// le chiamate cross-chunk linkate.</summary>
     public static CompiledChunk Merge(CompiledChunk main, IReadOnlyList<CompiledChunk> libraries,
         IReadOnlySet<string>? externNames = null)
     {
-        // Versione del risultato = la MINIMA dei chunk fusi: un chunk vecchio (PRINT # senza
-        // tag di tipo) dentro la fusione deve restare riconoscibile, altrimenti il suo PRINT #
-        // verrebbe letto col protocollo nuovo. Errore esplicito al PRINT # > file sbagliato.
+        // Versione del risultato = quella del MAIN, NON la minima dei chunk fusi: fra la 3 e la 4
+        // l'unica differenza di layout è PRINT #, quindi un pacchetto in formato 3 non deve
+        // declassare il programma (un main nuovo con un PRINT # valido veniva rifiutato a runtime
+        // solo perché un chunk di pacchetto era vecchio). Si scende solo sotto la 3, dove il
+        // layout FFI è diverso da quello corrente. Il PRINT # di un chunk vecchio è un errore
+        // esplicito sul SINGOLO chunk (ciclo sulle librerie), non un rifiuto del programma.
         var mergedVersion = main.FormatVersion;
         foreach (var lib in libraries)
-            if (lib != null && lib.FormatVersion < mergedVersion) mergedVersion = lib.FormatVersion;
-
+            if (lib != null && lib.FormatVersion < FfiLayoutVersion && lib.FormatVersion < mergedVersion)
+                mergedVersion = lib.FormatVersion;
         var merged = new CompiledChunk
         {
             FormatVersion = mergedVersion,
@@ -72,7 +80,16 @@ public static class ChunkMerger
             merged.LocalCount = Math.Max(merged.LocalCount, lib.LocalCount);
 
             var addrConsts = new HashSet<int>();
-            merged.Code.AddRange(RebaseCode(lib.Code, constBase, globalBase, codeBase, dataBase, addrConsts));
+            var rebased = RebaseCode(lib.Code, constBase, globalBase, codeBase, dataBase, addrConsts,
+                out var libHasPrintFile);
+            merged.Code.AddRange(rebased);
+            // PRINT # di un chunk vecchio: il suo layout NON ha i tag di tipo, quindi il codice
+            // verrebbe letto col protocollo nuovo (file sbagliato). Errore ESPLICITO alla fusione,
+            // dove si sa che è la LIBRERIA a essere vecchia: il main resta eseguibile.
+            if (libHasPrintFile && lib.FormatVersion < CompiledChunk.PrintFileTagFormatVersion)
+                throw new InvalidOperationException(
+                    $"Chunk di libreria in formato {lib.FormatVersion} con PRINT # senza tag di tipo: "
+                    + $"ricompilare la libreria (serve {CompiledChunk.PrintFileTagFormatVersion}).");
             merged.Lines.AddRange(lib.Lines.Count > 0
                 ? lib.Lines.Select(l => l)
                 : Enumerable.Repeat(0, lib.Code.Count));
@@ -288,7 +305,7 @@ public static class ChunkMerger
                 case OpCode.OP_POP: case OpCode.OP_PUSH_NIL: case OpCode.OP_PUSH_TRUE: case OpCode.OP_PUSH_FALSE:
                 case OpCode.OP_ADD: case OpCode.OP_SUBTRACT: case OpCode.OP_MULTIPLY: case OpCode.OP_DIVIDE:
                 case OpCode.OP_INT_DIVIDE: case OpCode.OP_POWER: case OpCode.OP_NEGATE: case OpCode.OP_NOT:
-                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_EXACT: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
+                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
                 case OpCode.OP_CMP_GTE: case OpCode.OP_CMP_LT: case OpCode.OP_CMP_LTE: case OpCode.OP_DUP:
                 case OpCode.OP_RETURN: case OpCode.OP_HALT: case OpCode.OP_GO_EXIT: case OpCode.OP_SEND: case OpCode.OP_RECV:
                 case OpCode.OP_WG_WAIT: case OpCode.OP_WG_DONE: case OpCode.OP_SLEEP: case OpCode.OP_ON_KEY:
@@ -325,9 +342,12 @@ public static class ChunkMerger
     /// <summary>Re-basa gli operandi del bytecode di una libreria (indici costanti/globali,
     /// indirizzi assoluti, dataPos). Restituisce il bytecode patchato e l'insieme degli
     /// indici costante che contengono INDIRIZZI di funzione (valori da ribasare a loro volta).</summary>
+    /// <param name="hasPrintFile">true se il chunk contiene un PRINT # (OP_SYSCALL
+    /// PRINT_FILE): il suo layout dipende dalla versione del chunk.</param>
     private static List<byte> RebaseCode(IReadOnlyList<byte> code, int constBase, int globalBase,
-        int codeBase, int dataBase, HashSet<int> addrConsts)
+        int codeBase, int dataBase, HashSet<int> addrConsts, out bool hasPrintFile)
     {
+        hasPrintFile = false;
         var result = new List<byte>(code.Count);
         var offset = 0;
         while (offset < code.Count)
@@ -376,7 +396,7 @@ public static class ChunkMerger
                 case OpCode.OP_POP: case OpCode.OP_PUSH_NIL: case OpCode.OP_PUSH_TRUE: case OpCode.OP_PUSH_FALSE:
                 case OpCode.OP_ADD: case OpCode.OP_SUBTRACT: case OpCode.OP_MULTIPLY: case OpCode.OP_DIVIDE:
                 case OpCode.OP_INT_DIVIDE: case OpCode.OP_POWER: case OpCode.OP_NEGATE: case OpCode.OP_NOT:
-                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_EXACT: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
+                case OpCode.OP_MOD: case OpCode.OP_CMP_EQ: case OpCode.OP_CMP_NE: case OpCode.OP_CMP_GT:
                 case OpCode.OP_CMP_GTE: case OpCode.OP_CMP_LT: case OpCode.OP_CMP_LTE: case OpCode.OP_DUP:
                 case OpCode.OP_RETURN: case OpCode.OP_HALT: case OpCode.OP_GO_EXIT: case OpCode.OP_SEND: case OpCode.OP_RECV:
                 case OpCode.OP_WG_WAIT: case OpCode.OP_WG_DONE: case OpCode.OP_SLEEP: case OpCode.OP_ON_KEY:
@@ -489,6 +509,8 @@ public static class ChunkMerger
 
                 // ── syscall: code (u16) + argc (u8) — niente rebase ──
                 case OpCode.OP_SYSCALL:
+                    if (o + 1 < code.Count && ((code[o] << 8) | code[o + 1]) == (int)SysCall.PRINT_FILE)
+                        hasPrintFile = true;
                     CopyU16(); CopyU8();
                     break;
 

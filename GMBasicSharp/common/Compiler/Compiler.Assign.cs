@@ -829,7 +829,24 @@ public sealed partial class Compiler
                 continue;
             }
 
-            VisitExpression(CoerceStringValueExpr(letTargetType, CoerceDateValueExpr(letTargetType, assignment.Value)));
+            /* FUTURE (`GO FUNCTION … INTO x`) verso una destinazione che NON può conservare
+             * l'handle del future: si fa l'await ALL'ASSEGNAZIONE (OP_RESOLVE_FUTURE), come IL
+             * dove la GO è sincrona. Due casi misurati:
+             *  - ELEMENTO di array/contenitore: l'array è tipizzato (string[]/double[]);
+             *    l'handle faceva InvalidCastException su PCode (`A-[Basic.Runtime.Gpm.PCodeFutureValue]`)
+             *    e lasciava NIL su VM-C (`A-[]`).
+             *  - variabile STRING A LUNGHEZZA FISSA (`STRING * 12`): OP_ADJUST_STRING chiama
+             *    ToString() sull'handle → `S-[Basic.Runtim]` su PCode, `S-[]` su VM-C.
+             * Gli altri target (variabile scalare — DATE compresa — e campo) restano sul modello
+             * "handle nello slot, deref alla lettura": nessuna attesa anticipata. */
+            var valueExpr = assignment.Value;
+            if (valueExpr is GoFunctionExpr futureExpr
+                && (assignment.Target is ArrayElementTarget or IndexedTarget
+                    || letTargetType is StringType { FixedLength: > 0 }))
+            {
+                valueExpr = new ResolveExpr(futureExpr);
+            }
+            VisitExpression(CoerceStringValueExpr(letTargetType, CoerceDateValueExpr(letTargetType, valueExpr)));
             /* NIL su target STRINGA non-nullable: "" (modello canonico IL/C99Native — lo slot
              * di una stringa contiene SEMPRE testo, solo `STRING?` può essere NIL). Per una
              * variabile passa già da EmitCoerceForTarget; qui coprono gli ELEMENTI di array e i
@@ -1303,6 +1320,9 @@ public sealed partial class Compiler
     private Expr CoerceDateValueExpr(DataType? targetType, Expr value)
     {
         if (targetType is not (DateTimeType or DateType)) return value;
+        /* FUTURE: vedi CoerceStringValueExpr — l'handle resta tale, la data si estrae alla
+         * lettura (DATEADD/DATEVALUE applicati all'handle lo convertirebbero a 0). */
+        if (value is GoFunctionExpr) return value;
         if (IsDateProducingExpr(value)) return value;
         var pos = value.Position;
         var inferred = CompilerInferExpressionType(value);
@@ -1346,6 +1366,13 @@ public sealed partial class Compiler
     private Expr CoerceStringValueExpr(DataType? targetType, Expr value)
     {
         if (targetType is not StringType) return value;
+        /* FUTURE (`GO FUNCTION … INTO x`): il RHS non è un valore ma l'HANDLE del risultato.
+         * Avvolgerlo in `"" + future` lo converte al momento dell'ASSEGNAZIONE: lo slot
+         * stringa finiva con "0" invece del risultato (misurato prima del fix:
+         * GpmV2GoFunctionString.bas → `R- 0` su PCode e VM-C, `R-HELLO-WORLD` su IL/C99Native).
+         * IL e C99Native conservano il future e lo dereferenziano alla LETTURA (implicit
+         * await): stessa cosa qui, la coercizione la fa poi chi usa il valore. */
+        if (value is GoFunctionExpr) return value;
         var inferred = CompilerInferExpressionType(value);
         if (inferred is StringType or AnyType or JsonType) return value;
         if (IsDateProducingExpr(value) || inferred is DateType or DateTimeType) return value;
@@ -1363,6 +1390,12 @@ public sealed partial class Compiler
     private void EmitCoerceForTarget(DataType? targetType, Expr? valueExpr, DataType? staticValueType = null)
     {
         if (valueExpr is null) return;
+        /* FUTURE (`GO FUNCTION … INTO x`): NESSUNA coercizione sul valore assegnato. L'handle
+         * del future si conserva e si risolve alla LETTURA (implicit await), come IL e
+         * C99Native. Prima CLNG/CINT lo risolvevano già all'assegnazione (attesa immediata,
+         * anticipata rispetto al punto di lettura) e per un target STRINGA il valore
+         * diventava 0: `GO FUNCTION Greet(...) INTO R` con `DIM R AS STRING` stampava `R- 0`. */
+        if (valueExpr is GoFunctionExpr) return;
         /* NIL assegnato a una STRINGA non-nullable: il modello canonico (IL/C99Native) è
          * che la stringa vale SEMPRE testo — "" — e solo `STRING?` può essere NIL. Qui il
          * bytecode lasciava OP_PUSH_NIL (slot null) → `DIM s AS STRING : s = NIL` dava

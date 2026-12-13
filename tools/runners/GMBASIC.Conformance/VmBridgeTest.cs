@@ -110,12 +110,16 @@ class VmBridgeTest
             var stdout = stdoutTask.GetAwaiter().GetResult();
             var stderr = stderrTask.GetAwaiter().GetResult();
 
-            Console.WriteLine("  ---- VM/C OUTPUT ----");
+            // DIAGNOSTICA su STDERR: i marcatori dell'harness non devono finire nello stdout
+            // della gamba, che è il PAYLOAD confrontato con IL/PCode/C99Native. Con
+            // "  (nessun output)" e "  exit=N" su stdout ogni test che finisce in errore (o
+            // che non stampa nulla) dava un DIFF di payload fittizio.
+            Console.Error.WriteLine("  ---- VM/C OUTPUT ----");
             Console.Write(stdout);
             if (!string.IsNullOrEmpty(stderr)) Console.Error.Write(stderr);
             if (string.IsNullOrWhiteSpace(stdout))
-                Console.WriteLine("  (nessun output)");
-            Console.WriteLine($"  exit={proc.ExitCode}");
+                Console.Error.WriteLine("  (nessun output)");
+            Console.Error.WriteLine($"  exit={proc.ExitCode}");
             // Propaga l'exit code del vm host (0=ok, 6=errore BASIC a runtime non gestito,
             // 2=uso/IO): prima veniva collassato a 1, vanificando l'uniformazione a 6 su tutte
             // le gambe. Vedi Bugs/(solved) - Semantica-Errore-Builtin-Tra-Backend.md.

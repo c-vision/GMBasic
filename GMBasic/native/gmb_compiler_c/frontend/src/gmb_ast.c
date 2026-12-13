@@ -330,6 +330,7 @@ void gmb_stmt_free(gmb_stmt_t* s)
     gmb_expr_free(s->cond_mutex);
     gmb_expr_free(s->go_wait);
     free(s->go_into);
+    gmb_expr_free(s->go_into_index);
     gmb_expr_free(s->proc_name);
     for (int i = 0; i < s->n_go_args; i++) gmb_expr_free(s->go_args[i]);
     free(s->go_args);

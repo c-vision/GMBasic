@@ -100,7 +100,6 @@ enum {
     OP_NOT = 13,
     OP_MOD = 14,
     OP_CMP_EQ = 18,
-    OP_CMP_EXACT = 222,   /* `==`: uguaglianza esatta (OP_CMP_EQ è lasca da SET EXACT) */
     OP_CMP_NE = 19,
     OP_CMP_GT = 20,
     OP_CMP_GTE = 21,
@@ -8815,7 +8814,6 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SYS_DBF_SET_SCHEMA, vm_sys_db },
     { GMB_SYS_DBF_APPEND_BLANK, vm_sys_db },
     { GMB_SYS_DBF_VALIDATE, vm_sys_db },
-    { GMB_SYS_DBF_AGGREGATE_EXPR, vm_sys_db },
     { GMB_SYS_DBF_CONVERT_TO_ISAM, vm_sys_db },
     { GMB_SYS_DBF_RECNO, vm_sys_db },
     { GMB_SYS_DBF_LASTREC, vm_sys_db },
@@ -10011,9 +10009,9 @@ static void* vm_fetch_expr_thread(void* arg)
         if (!res) res = gmb_vm_fetch_make_result(status, "", 0, a->url, err ? err : "fetch failed", NULL);
     }
     if (res)
-        gmb_future_resolve(a->fut, res, 0.0, 0, a->vm->scheduler);
+        gmb_future_resolve(a->fut, res, 0.0, 0, GMB_BT_STRING, a->vm->scheduler);
     else
-        gmb_future_resolve(a->fut, NULL, 0.0, 1, a->vm->scheduler);
+        gmb_future_resolve(a->fut, NULL, 0.0, 1, GMB_BT_NUMBER, a->vm->scheduler);
     /* Marker F1 speculare al begin del dispatcher (vm_try_park_str_job, ~5758): il task
        parcheggiato sul future NON è executing né in coda — senza contatore async-job il
        watchdog anti-deadlock scambia la richiesta di rete in corso per "all goroutines
@@ -10560,7 +10558,7 @@ static int gmb_vm_http_handler_ex(void* ctx, const gmb_http_request_t* req_c,
                 *out_headers = hb;
             }
         }
-                else if (vh.kind == GMB_TYPE_STRING && vh.v_string.data && *vh.v_string.data)
+        else if (vh.kind == GMB_TYPE_STRING && vh.v_string.data && *vh.v_string.data)
             *out_headers = strdup(vh.v_string.data);
     }
 
@@ -12029,12 +12027,12 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 push_num_entry(task, (double)(~(int64_t)a), GMB_BT_NUMBER);
                 break;
             }
-            case OP_CMP_EQ: case OP_CMP_EXACT: case OP_CMP_NE: case OP_CMP_LT: case OP_CMP_LTE: case OP_CMP_GT: case OP_CMP_GTE:
+            case OP_CMP_EQ: case OP_CMP_NE: case OP_CMP_LT: case OP_CMP_LTE: case OP_CMP_GT: case OP_CMP_GTE:
             {
                 gmb_stack_entry_t b = gmb_task_pop(task);
                 gmb_stack_entry_t a = gmb_task_pop(task);
                 bool r = false;
-                if (op == OP_CMP_EQ || op == OP_CMP_EXACT || op == OP_CMP_NE)
+                if (op == OP_CMP_EQ || op == OP_CMP_NE)
                 {
                     /* Parità PCodeVM managed (OP_CMP_EQ/NE): confronto per TIPO, non solo
                      * numerico. Prima qui tutto cadeva nel ramo numerico (stringa→0, null→0):
@@ -12047,11 +12045,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     int an = (a.type == 0 || (a.type == 2 && !a.ref) || a.basic_type == GMB_BT_NULL);
                     int bn = (b.type == 0 || (b.type == 2 && !b.ref) || b.basic_type == GMB_BT_NULL);
                     int eq;
-                    /* `==` (OP_CMP_EXACT) è sempre esatto; `=`/`<>` seguono SET EXACT
-                     * (default OFF: gli spazi finali sono padding, non dati). */
-                    if (sa && sb) eq = (op == OP_CMP_EXACT)
-                        ? (strcmp(sa, sb) == 0)
-                        : (gmb_cstr_equals_lax(sa, sb) ? 1 : 0);
+                    if (sa && sb) eq = (strcmp(sa, sb) == 0);
                     else if (an || bn)
                         /* NullEqualsForCompare: null==null vero; null=="" vero (campo
                          * SESSION/JSON mai scritto letto come null e testato contro "");
@@ -12085,7 +12079,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         { char* end = NULL; db = strtod(((gmb_obj_string_t*)b.ref)->data, &end); if (end == ((gmb_obj_string_t*)b.ref)->data) db = 0.0; }
                         eq = (da == db);
                     }
-                    r = (op == OP_CMP_NE) ? !eq : eq;
+                    r = (op == OP_CMP_EQ) ? eq : !eq;
                 }
                 else
                 {
@@ -12178,8 +12172,8 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         break;
                     }
                     /* risolto: pusha il valore */
-                    if (fut->result_is_num) push_num_entry(task, fut->result_num, GMB_BT_NUMBER);
-                    else if (fut->result) push_ref_entry(task, fut->result, GMB_BT_STRING);
+                    if (fut->result_is_num) push_num_entry(task, fut->result_num, (uint8_t)fut->result_bt);
+                    else if (fut->result) push_ref_entry(task, fut->result, (uint8_t)fut->result_bt);
                     else push_nil(task);
                     break;
                 }
@@ -12494,8 +12488,8 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         break;
                     }
                     /* risolto: pusha il valore */
-                    if (fut->result_is_num) push_num_entry(task, fut->result_num, GMB_BT_NUMBER);
-                    else if (fut->result) push_ref_entry(task, fut->result, GMB_BT_STRING);
+                    if (fut->result_is_num) push_num_entry(task, fut->result_num, (uint8_t)fut->result_bt);
+                    else if (fut->result) push_ref_entry(task, fut->result, (uint8_t)fut->result_bt);
                     else push_nil(task);
                     break;
                 }
@@ -14207,7 +14201,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     gmb_vm_fetch_expr_args_t* a = (gmb_vm_fetch_expr_args_t*)calloc(1, sizeof(gmb_vm_fetch_expr_args_t));
                     if (!a)
                     {
-                        gmb_future_resolve(fut, NULL, 0.0, 1, task->scheduler);
+                        gmb_future_resolve(fut, NULL, 0.0, 1, GMB_BT_NUMBER, task->scheduler);
                         task->ip = fetchOpIp + 1;
                         break;
                     }
@@ -14261,7 +14255,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         }
                         gmb_sched_async_job_end(task->scheduler);
                         /* pthread fallita: risolvi subito e pulisci lo stack come il resume. */
-                        gmb_future_resolve(fut, NULL, 0.0, 1, task->scheduler);
+                        gmb_future_resolve(fut, NULL, 0.0, 1, GMB_BT_NUMBER, task->scheduler);
                         task->ip = fetchOpIp + 1;
                         for (int _ri = 0; _ri < 3 && task->sp > 0; _ri++)
                         {
@@ -20984,8 +20978,8 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     if (task->state == GMB_TS_FINISHED) return -1;
                     goto fetch_next;
                 }
-                if (fut->result_is_num) push_num_entry(task, fut->result_num, GMB_BT_NUMBER);
-                else if (fut->result) push_ref_entry(task, fut->result, GMB_BT_STRING);
+                if (fut->result_is_num) push_num_entry(task, fut->result_num, (uint8_t)fut->result_bt);
+                else if (fut->result) push_ref_entry(task, fut->result, (uint8_t)fut->result_bt);
                 else push_nil(task);
                 goto fetch_next;
             }
@@ -21404,8 +21398,11 @@ static void vm_finish_task_bookkeeping(gmb_vm_t* vm, gmb_task_t* task)
     {
         gmb_stack_entry_t top = { 0 };
         if (task->sp > 0) top = task->stack[task->sp - 1];
-        if (top.type == 1) gmb_future_resolve(task->future_to_resolve, NULL, top.num, 1, vm->scheduler);
-        else gmb_future_resolve(task->future_to_resolve, top.type == 2 ? (gmb_obj_t*)top.ref : NULL, 0, 0, vm->scheduler);
+        /* Il TAG della cima viaggia col future: il RETURN di una FUNCTION ... AS DATE lascia un
+         * numero col tag GMB_BT_DATE; senza propagarlo la lettura del target lo ripushava come
+         * numero "nudo" (PRINT: ` 46085 ` invece della data, TYPENAME DOUBLE). */
+        if (top.type == 1) gmb_future_resolve(task->future_to_resolve, NULL, top.num, 1, top.basic_type, vm->scheduler);
+        else gmb_future_resolve(task->future_to_resolve, top.type == 2 ? (gmb_obj_t*)top.ref : NULL, 0, 0, top.basic_type, vm->scheduler);
     }
     else if (task->future_to_resolve)
         /* V4g: goroutine terminata con errore → Fail (specchio HandlePostTick):
