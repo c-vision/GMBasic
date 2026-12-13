@@ -51,7 +51,14 @@ static const gmb_token_t* gmb_consume_array_of(gmb_parser_t* p)
 }
 
 static int gm_parser_prim_len(const char* w, int len) {
-    static const char* pr[] = { "STRING","INTEGER","INT","LONG","DOUBLE","SINGLE","FLOAT","BOOLEAN","BOOL","BYTE","ANY", NULL };
+    /* Tipi NUMERICI (e STRING/ANY): l'elemento di una collezione è memorizzato come
+     * double/stringa, NON come istanza di classe. Manca un tipo → `LIST OF <tipo>`
+     * diventava `dim_elem_class` e il FOR EACH emetteva il ramo boxed `gmb_val_t`
+     * (es. `gmb_print_double(gmb_val_t)` = C non compilabile per BIT/CURRENCY/SHORT…).
+     * Il set rispecchia i tipi primitivi del lexer (Lexer.Keywords: SINGLE/DOUBLE/…). */
+    static const char* pr[] = { "STRING","INTEGER","INT","LONG","DOUBLE","SINGLE","FLOAT","BOOLEAN","BOOL",
+                                "BYTE","SBYTE","SHORT","UINTEGER","UINT","USHORT","ULONG","QUAD","UQUAD",
+                                "BIT","CURRENCY","ANY", NULL };
     if (!w) return 1;
     for (int i = 0; pr[i]; i++)
         if ((int)strlen(pr[i]) == len && strncasecmp(w, pr[i], (size_t)len) == 0) return 1;
@@ -3034,6 +3041,11 @@ if (gmb_tk_rem_vari_in(t->kind)) {
                             ntypes++;
                             int want = dim_map_kind((gmb_tokenkind_t)gs->dim_type_tk) ? 2 : 1;
                             if (ntypes == want) {
+                                if (!gs->dim_elem_type) {   /* nome del tipo elemento (BIT/CURRENCY/…) */
+                                    char et[64]; int elt = gtk->length < 63 ? gtk->length : 63;
+                                    memcpy(et, gtk->lexeme, (size_t)elt); et[elt] = 0;
+                                    gs->dim_elem_type = strdup(et);
+                                }
                                 if (gtk->kind == GMB_TOK_StringType)
                                     gs->dim_elem_str = 1;
                                 else if (!gm_parser_prim_len(gtk->lexeme, gtk->length) && !gs->dim_elem_class) {
@@ -3498,6 +3510,11 @@ dim_type_done:
                                         s->dim_key_num = 1;
                                 }
                                 if (ntypes == want) {
+                                    if (!s->dim_elem_type) {   /* nome del tipo elemento (BIT/CURRENCY/…) */
+                                        char et[64]; int elt = gtk->length < 63 ? gtk->length : 63;
+                                        memcpy(et, gtk->lexeme, (size_t)elt); et[elt] = 0;
+                                        s->dim_elem_type = strdup(et);
+                                    }
                                     if (gtk->kind == GMB_TOK_StringType)
                                         s->dim_elem_str = 1;
                                     else if (gtk->kind == GMB_TOK_Any)
@@ -3538,6 +3555,11 @@ dim_type_done:
                                         s->dim_key_num = 1;
                                 }
                                 if (ntypes == want) {
+                                    if (!s->dim_elem_type) {   /* nome del tipo elemento (BIT/CURRENCY/…) */
+                                        char et[64]; int elt = otk->length < 63 ? otk->length : 63;
+                                        memcpy(et, otk->lexeme, (size_t)elt); et[elt] = 0;
+                                        s->dim_elem_type = strdup(et);
+                                    }
                                     if (otk->kind == GMB_TOK_StringType)
                                         s->dim_elem_str = 1;
                                     else if (otk->kind == GMB_TOK_Any)

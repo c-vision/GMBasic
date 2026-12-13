@@ -381,6 +381,7 @@ struct gmb_stmt {
     int dim_res_tk;             /* DIM AS <Analisi>Result: token della BASE (KMeans/Pca/...),
                                  * risolto dal parser (0 = non analysis-result) */
     char* dim_elem_class;      /* collections: DIM v AS LIST OF <Classe> / LIST<Classe>: elem UDT */
+    char* dim_elem_type;       /* collections: nome del tipo ELEMENTO/VALORE dichiarato (BIT/CURRENCY/DOUBLE/…) */
     int dim_chan_cap;          /* DIM v AS CHANNEL(N): capacita' (-1 = default) */
     int dim_elem_str;          /* DIM v AS CHANNEL OF STRING: 1 = elemento stringa */
     int dim_key_num;           /* mappe: 1 = la CHIAVE dichiarata è un tipo NUMERICO (DICT<INTEGER,…>) */

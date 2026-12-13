@@ -5493,6 +5493,14 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                         else
                             snprintf(v->elem_class, sizeof(v->elem_class), "%s", s->dim_elem_class);
                     }
+                    /* LIST OF BIT/BOOLEAN: l'elemento è un booleano → TYPENAME/VALTYPE "BIT"/"L"
+                     * (parità IL/PCode/VM-C) anche se la rappresentazione C è double. BIT è un
+                     * tipo primitivo (gm_parser_prim_len), quindi non arriva da dim_elem_class:
+                     * il nome dell'elemento è in dim_elem_type. */
+                    if (gk_is_list(v->gkind) && s->dim_elem_type
+                        && (!strcasecmp(s->dim_elem_type, "BIT") || !strcasecmp(s->dim_elem_type, "BOOL")
+                            || !strcasecmp(s->dim_elem_type, "BOOLEAN")))
+                        v->elem_bit = 1;
                     /* Contenitore a HANDLE (HEAP 14 / MAXHEAP 27 / BAG 15 / TRIE 11): è un
                      * gmb_val_t, NON un array nativo. Il ramo `dim_arr_init_kind` più sopra ha
                      * classificato il letterale `= [...]` come array dinamico (is_array+dyn_len),
@@ -9812,7 +9820,7 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
         if (args[0]->kind == GMB_EXPR_CALL && args[0]->var && args[0]->nargs >= 1
             && !strchr(args[0]->var, '.')) {
             var_t* bev = lookup_var(c, args[0]->var);
-            if (bev && bev->is_array && bev->elem_bit) {
+            if (bev && (bev->is_array || (bev->gkind && gk_is_list(bev->gkind))) && bev->elem_bit) {
                 sb_put(&c->out, "gmb_string_alloc(\"L\")"); return 1;
             }
         }
@@ -13357,7 +13365,7 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         if (args[0]->kind == GMB_EXPR_CALL && args[0]->var && args[0]->nargs >= 1
             && !strchr(args[0]->var, '.')) {
             var_t* bev = lookup_var(c, args[0]->var);
-            if (bev && bev->is_array && bev->elem_bit) {
+            if (bev && (bev->is_array || (bev->gkind && gk_is_list(bev->gkind))) && bev->elem_bit) {
                 sb_put(&c->out, "gmb_string_alloc(\"BIT\")");
                 return;
             }
@@ -24583,6 +24591,9 @@ static void st_for(ctx_t* c, gmb_stmt_t* s) {
                 /* LIST OF DATETIME/DATE: l'elemento è un seriale double ma PRINT/TYPENAME lo
                  * devono trattare come data (parità IL/PCode/VM-C). */
                 if (av->elem_datetime) lfv2->is_datetime = 1;
+                /* LIST OF BIT/BOOLEAN: la variabile di ciclo è un booleano (TYPENAME "BIT",
+                 * VALTYPE "L") — parità IL/PCode/VM-C. */
+                if (av->elem_bit) lfv2->is_bit = 1;
                 int conv_str = (lfv2->type == TY_STR && et == TY_NUM);
                 /* TIPO DIVERSO dall'elemento (es. `item` dichiarata STRING da un altro loop
                  * `item$`, o `v` stringa che itera i valori numerici di un DICT): la variabile
