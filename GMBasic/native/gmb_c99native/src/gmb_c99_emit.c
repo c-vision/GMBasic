@@ -5497,7 +5497,7 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                      * (parità IL/PCode/VM-C) anche se la rappresentazione C è double. BIT è un
                      * tipo primitivo (gm_parser_prim_len), quindi non arriva da dim_elem_class:
                      * il nome dell'elemento è in dim_elem_type. */
-                    if (gk_is_list(v->gkind) && s->dim_elem_type
+                    if ((gk_is_list(v->gkind) || gk_is_dict(v->gkind)) && s->dim_elem_type
                         && (!strcasecmp(s->dim_elem_type, "BIT") || !strcasecmp(s->dim_elem_type, "BOOL")
                             || !strcasecmp(s->dim_elem_type, "BOOLEAN")))
                         v->elem_bit = 1;
@@ -5787,6 +5787,13 @@ if (s->for_var && !use_global(c, scope, s->for_var)) {
                         && !vars_find(&c->globals, s->for_to->var)
                         && !use_global(c, scope, s->for_to->var))
                         vars_add(scope, s->for_to->var, dav->elem_str ? TY_STR : TY_NUM);
+                    /* DICT con VALORE BIT/BOOLEAN: la variabile del valore nel FOR EACH è
+                     * un booleano (TYPENAME "BIT", VALTYPE "L") — parità IL/PCode/VM-C. */
+                    if (dav->elem_bit) {
+                        var_t* dvv = vars_find(scope, s->for_to->var);
+                        if (!dvv) dvv = vars_find(&c->globals, s->for_to->var);
+                        if (dvv) dvv->is_bit = 1;
+                    }
                 }
                 /* FOR EACH k, v IN <JSON boxed> — quando la sorgente è un valore JSON
                  * dinamico (JSON.PARSE(...), boxed_val, nessun gkind/vclass statico), la
@@ -9820,7 +9827,8 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
         if (args[0]->kind == GMB_EXPR_CALL && args[0]->var && args[0]->nargs >= 1
             && !strchr(args[0]->var, '.')) {
             var_t* bev = lookup_var(c, args[0]->var);
-            if (bev && (bev->is_array || (bev->gkind && gk_is_list(bev->gkind))) && bev->elem_bit) {
+            if (bev && (bev->is_array || (bev->gkind && (gk_is_list(bev->gkind) || gk_is_dict(bev->gkind))))
+                && bev->elem_bit) {
                 sb_put(&c->out, "gmb_string_alloc(\"L\")"); return 1;
             }
         }
@@ -13365,7 +13373,8 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         if (args[0]->kind == GMB_EXPR_CALL && args[0]->var && args[0]->nargs >= 1
             && !strchr(args[0]->var, '.')) {
             var_t* bev = lookup_var(c, args[0]->var);
-            if (bev && (bev->is_array || (bev->gkind && gk_is_list(bev->gkind))) && bev->elem_bit) {
+            if (bev && (bev->is_array || (bev->gkind && (gk_is_list(bev->gkind) || gk_is_dict(bev->gkind))))
+                && bev->elem_bit) {
                 sb_put(&c->out, "gmb_string_alloc(\"BIT\")");
                 return;
             }
