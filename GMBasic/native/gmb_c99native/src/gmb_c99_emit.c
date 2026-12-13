@@ -3750,8 +3750,10 @@ int etype(ctx_t* c, gmb_expr_t* e) {
            * (types/named_tuple_function_return.bas). */
           if (ufn0) return fn_ret_is_tuple(ufn0) ? TY_VAL
                                                  : (fn_ret_is_str(ufn0) ? TY_STR : TY_NUM); }
-        /* STRING$(n,c) → stringa (il nome col `$` sfugge alla fn_lookup → dispatch per NOME). */
-        if (e->var && (strcasecmp(e->var, "STRING$") == 0 || strcasecmp(e->var, "COMMAND$") == 0)) return TY_STR;
+        /* STRING$(n,c) / STRING(n,c) → stringa (il nome col `$` sfugge alla fn_lookup →
+         * dispatch per NOME; la forma senza `$` è l'alias accettato dal linker managed). */
+        if (e->var && (strcasecmp(e->var, "STRING$") == 0 || strcasecmp(e->var, "STRING") == 0
+                       || strcasecmp(e->var, "COMMAND$") == 0)) return TY_STR;
         /* Metodo di un'ISTANZA di classe (`c.Get()`, `c.Post()`, `SELF.Get()`): il tipo di
          * ritorno DICHIARATO vince sul TokenKind del nome, che può essere una keyword builtin
          * (GET/POST…): gmb_ns_type_is_str direbbe STRING e una call numerica finiva in
@@ -12571,15 +12573,18 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         sb_put(&c->out, ")))");
         return;
     }
-    /* STRING$(n, ch): n copie di `ch` (funzione BASIC; il nome col `$` sfugge alla fn_lookup
-     * → dispatch per NOME al runtime condiviso).
+    /* STRING$(n, ch) / STRING(n, ch): n copie di `ch` (funzione BASIC; il nome col `$` sfugge
+     * alla fn_lookup → dispatch per NOME al runtime condiviso). La forma SENZA `$` è un ALIAS
+     * accettato dal linker managed (`Linker.Rewrites.cs`: `aae.NameCleaned.Lexeme.Equals("STRING$")
+     * || …Equals("STRING")`), quindi il C99Native deve accettarla per parità (prima `STRING(3,"z")`
+     * moriva con "funzione o subroutine 'STRING' non definita" mentre IL/PCode/VM-C stampavano "zzz").
      * PARITÀ con la riscrittura del linker managed `STRING$(n, ch)` → `REPEAT(ch, n)`:
      *   - se `ch` è una STRINGA si ripete la STRINGA (anche multi-carattere: "ab" × 3 = "ababab");
      *   - se `ch` è un NUMERO si ripete CHR(codice).
      * Prima il secondo argomento finiva SEMPRE in gmb_chr(...): con una stringa il C non
      * compilava ("passing gmb_string_t to gmb_int_t") — bug aperto trovato dal MiniTest
      * http/config_limits.bas. */
-    if (name && strcasecmp(name, "STRING$") == 0 && nargs >= 2) {
+    if (name && (strcasecmp(name, "STRING$") == 0 || strcasecmp(name, "STRING") == 0) && nargs >= 2) {
         /* Semantica DUP (la stessa su tutte le gambe, e la stessa che il linker usa per le
          * gambe managed riscrivendo STRING$ → DUP):
          *   STRINGA → n copie del PRIMO carattere ("ab" → "aaa");
