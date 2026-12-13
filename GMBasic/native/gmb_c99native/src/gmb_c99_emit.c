@@ -26902,6 +26902,14 @@ static void st_redim(ctx_t* c, gmb_stmt_t* s) {
         ind(c);
         sb_bound_var(&c->out, v, 0);
         sb_printf(&c->out, " = (gmb_int_t)__rd%d - 1;\n", id);
+        /* Aggiorna il CONTATORE di elementi (LEN): `DIM b(3)` crea il contatore
+         * `<name>_count` che LEN legge (dim_expr); senza, `REDIM PRESERVE b(5)` su un
+         * array FISSO ridimensionava davvero il buffer ma LEN(b) restava 4 invece di 6
+         * (divergenza da IL/PCode/VM-C). */
+        if (v->dim_expr[0]) {
+            ind(c);
+            sb_printf(&c->out, "%s = (gmb_int_t)__rd%d;\n", v->dim_expr, id);
+        }
         if (v->vclass[0]) {
             /* array di UDT: gli elementi (gmb_val_t) vanno COSTRUITI — il memset(0) lasciava
              * v_ptr=NULL e la lettura campo ((gmb_obj_t*)e.v_ptr)->data dereferenziava NULL

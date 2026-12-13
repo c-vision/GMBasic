@@ -12342,11 +12342,19 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     /* Tipo elemento PRIMA del resize (il resize azzera gli slot): un array
                      * numerico va riempito con 0, non nil — parity IL (newarr tipizzato è
                      * zero-inizializzato). Senza questo, PRINT di un elemento REDIM stampava
-                     * vuoto dove IL/PCode stampano 0 (ArraysRedim.bas). */
+                     * vuoto dove IL/PCode stampano 0 (ArraysRedim.bas).
+                     * Si cerca il PRIMO elemento NON-NIL, non solo l'indice 0: un array
+                     * dinamico `DIM a() AS INTEGER` dopo il primo REDIM ha gli slot 0..n-1
+                     * ancora NIL (nessuno li ha assegnati) e il primo assegnato può essere
+                     * un indice qualsiasi — con il solo items[0] l'array risultava non
+                     * numerico e `REDIM PRESERVE a(5)` lasciava il nuovo slot NIL (PRINT
+                     * vuoto invece di 0, divergenza da IL/PCode/C99Native). */
                     int numeric_elem = 0;
-                    if (oldCount > 0) {
-                        gmb_val_t f0 = arr->list->items[0];
-                        numeric_elem = (f0.kind == GMB_TYPE_INT || f0.kind == GMB_TYPE_DOUBLE);
+                    for (size_t i = 0; i < oldCount; i++) {
+                        gmb_type_kind_t k0 = arr->list->items[i].kind;
+                        if (k0 == GMB_TYPE_NIL) continue;
+                        numeric_elem = (k0 == GMB_TYPE_INT || k0 == GMB_TYPE_DOUBLE);
+                        break;
                     }
                     gmb_list_resize(arr->list, total, preserve);
                     if (numeric_elem) {
