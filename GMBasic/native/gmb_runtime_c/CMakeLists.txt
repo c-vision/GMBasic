@@ -989,6 +989,14 @@ add_library(gmb_3d SHARED
     # le compila dentro invece di linkare libgmbgeo — le funzioni sono pure, senza
     # stato, quindi non nasce una seconda istanza di niente.
     src/gmb_3d_terrain.c
+    # P10.3: selezione SSE, residenza e isteresi. Estratta dal dispatcher del
+    # terreno per stare sotto le 1200 righe di §0quater: stesso stato (`g_terrain`,
+    # in gmb_3d_terrain_internal.h), nessuna copia.
+    src/gmb_3d_terrain_select.c
+    # P10.4: il blocco di COSTRUZIONE (griglia, normali, skirts, tile costruito o
+    # ricopiato, riscrittura in place, ricostruzione della coda). Stesso stato
+    # `g_terrain` e stesso snapshot del terreno: nessuna copia.
+    src/gmb_3d_terrain_build.c
     # P10.4: lo spazio MESH del terreno (morph `dz`/passo, anello delle skirts):
     # formule pure, nessuna geografia, nessuno stato — una copia sola.
     src/gmb_3d_terrain_mesh.c
