@@ -542,6 +542,12 @@ public sealed partial class IlProgramCompiler
 
         EmitLoadArrayRefAndIndices(() => { loadInstance(); _il.Emit(OpCodes.Ldfld, fieldArrayInfo.Field); }, fieldArrayInfo.Rank, fieldArrayInfo.LowerBounds, target.Indices, fieldArrayInfo.ClrArrayType);
         EmitExpression(value);
+        // Coerce al tipo dell'ELEMENTO come lo store scalare e l'array top-level (vedi
+        // EmitIndexedTargetAssignment, riga ~464): reale → intero arrotonda half-to-even e
+        // BIT/BOOLEAN → numerico dà -1. Senza questo passo il campo-array era il solo store
+        // che non passava da EmitCoerceAssignmentTypes: `r.a(0) = x` (x=3.7, campo INTEGER)
+        // troncava a 3 su IL, e `r.d(1) = TRUE` (campo DOUBLE) dava 1 invece di -1.
+        EmitCoerceAssignmentTypes(NormalizeInferredType(InferType(value)), fieldArrayInfo.ElementDataType);
         // Coerce al tipo CLR dell'elemento PRIMA dello store (come il path array TOP-LEVEL,
         // riga ~387): senza, `m(i,j) = ...` su un campo-array INTEGER multidim pushava un
         // DOUBLE dove il metodo CLR Set(int32,int32,int16) — o stelem.i2 — attende un int16

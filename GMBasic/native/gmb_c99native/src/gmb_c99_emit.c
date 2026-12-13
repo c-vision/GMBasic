@@ -2348,6 +2348,24 @@ int cls_field_arr_size(const char* tn) {
     }
     return any ? (int)prod : -1;
 }
+/* Tipo ELEMENTO di un campo-array ("INTEGER[3]" → INTEGER) che ALLO STORE arrotonda
+ * half-to-even (canone unico C99, gemello di v->elem_rint per i DIM locali) oppure che
+ * tronca+clampa (BYTE). Serve ai campi-array di UDT/CLASS, che il parser fonde in un
+ * target "base.campo" con array_index: senza, `r.a(0) = x` (x=3.7, campo INTEGER)
+ * lasciava 3.7 su C99 mentre IL/PCode/VM-C arrotondano a 4. */
+static int gmb_ctype_elem_rint(const char* tn) {
+    if (!tn) return 0;
+    size_t n = strcspn(tn, "[");
+    static const char* ints[] = { "INTEGER", "INT", "LONG", "SHORT", "SBYTE", "UINTEGER", "ULONG" };
+    for (size_t i = 0; i < sizeof ints / sizeof ints[0]; i++)
+        if (strlen(ints[i]) == n && strncasecmp(tn, ints[i], n) == 0) return 1;
+    return 0;
+}
+static int gmb_ctype_elem_byte(const char* tn) {
+    if (!tn) return 0;
+    size_t n = strcspn(tn, "[");
+    return n == 4 && strncasecmp(tn, "BYTE", 4) == 0;
+}
 /* Bound (limite SUPERIORE dichiarato) della d-esima dim di un campo-array multi-dim:
  * da "INTEGER[2][2]" → cls_field_arr_dim(tn,1) = 2. Per la scrittura flat di `m(i,j)`. */
 long cls_field_arr_dim(const char* tn, int d) {
@@ -21482,11 +21500,21 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                                                 for (int jA = kA + 1; jA < nfW; jA++)
                                                     sb_printf(&c->out, " * ((gmb_int_t)(%ld) + 1)", cls_field_arr_dim(ftyW, jA));
                                             }
-                                            sb_put(&c->out, "] = (");
-                                            sb_put(&c->out, ctype_name(TY_NUM));
-                                            sb_put(&c->out, ")(");
+                                            sb_put(&c->out, "] = ");
+                                            /* Canone unico allo store dell'elemento (gemello di
+                                             * v->elem_rint/elem_byte per i DIM locali): reale →
+                                             * intero arrotonda half-to-even, BYTE tronca+clampa.
+                                             * Prima `v(i).CampoArray(k) = 3.7` lasciava 3.7 su
+                                             * C99 contro 4 di IL/PCode/VM-C. */
+                                            int _rintW = gmb_ctype_elem_rint(ftyW);
+                                            int _byteW = gmb_ctype_elem_byte(ftyW);
+                                            if (_rintW) { sb_put(&c->out, "(gmb_double_t)gmb_round_bankers((gmb_double_t)("); }
+                                            else if (_byteW) { sb_put(&c->out, "gmb_cbyte((gmb_double_t)("); }
+                                            else { sb_put(&c->out, "("); sb_put(&c->out, ctype_name(TY_NUM)); sb_put(&c->out, ")("); }
                                             emit_expr(c, s->value);
-                                            sb_put(&c->out, ");\n");
+                                            if (_rintW || _byteW) sb_put(&c->out, "))");
+                                            else sb_put(&c->out, ")");
+                                            sb_put(&c->out, ";\n");
                                             { res_guard_end(c, res_guard); return; }
                                         }
                                     }
@@ -21601,7 +21629,21 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                                 }
                                 sb_put(&c->out, "] = ");
                                 if (istr_i || etype(c, s->value) == TY_STR) emit_expr(c, s->value);
-                                else { sb_printf(&c->out, "(%s)(", ctype_name(TY_NUM)); emit_expr(c, s->value); sb_put(&c->out, ")"); }
+                                else {
+                                    /* Reale → elemento INTERO del campo-array: arrotonda
+                                     * half-to-even (BYTE tronca+clampa), gemello di
+                                     * v->elem_rint/elem_byte e dei DIM locali. Prima
+                                     * `o.m(0) = 3.7` su campo INTEGER lasciava 3.7 (IL/PCode/
+                                     * VM-C: 4). */
+                                    int _rintI = gmb_ctype_elem_rint(ifty2);
+                                    int _byteI = gmb_ctype_elem_byte(ifty2);
+                                    if (_rintI) sb_put(&c->out, "(gmb_double_t)gmb_round_bankers((gmb_double_t)(");
+                                    else if (_byteI) sb_put(&c->out, "gmb_cbyte((gmb_double_t)(");
+                                    else { sb_printf(&c->out, "(%s)(", ctype_name(TY_NUM)); }
+                                    emit_expr(c, s->value);
+                                    if (_rintI || _byteI) sb_put(&c->out, "))");
+                                    else sb_put(&c->out, ")");
+                                }
                                 sb_put(&c->out, ";\n");
                                 { res_guard_end(c, res_guard); return; }
                             }

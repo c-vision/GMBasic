@@ -3771,6 +3771,35 @@ public sealed partial class Compiler
             {
                 var baseType = CompilerInferExpressionType(it.Base);
                 if (baseType is ArrayType itArr) return itArr.ElementType;
+                // CAMPO-ARRAY di UDT/CLASSE (`r.a(0)` / `o.m(i,j)`): la dichiarazione porta le
+                // DIMENSIONI separate, quindi `DataType` è il tipo dell'ELEMENTO (non ArrayType)
+                // e l'inferenza della FieldAccessExpr restituisce già quello — che qui è
+                // esattamente il tipo del target. Senza questo ramo il target cadeva su
+                // InferredType e NESSUNA coercizione scattava: `r.a(0) = x` (x=3.7, campo
+                // INTEGER) lasciava 3.7 su PCode/VM-C contro 4 di IL/C99. Si accetta solo se
+                // il campo ha davvero delle dimensioni (campo scalare indicizzato = programma
+                // non valido, non lo si vuole "tipizzare" per caso).
+                if (it.Base is FieldAccessExpr faIdx)
+                {
+                    var ownerIdx = CompilerInferExpressionType(faIdx.Structure);
+                    DataType? declIdx = null;
+                    bool hasDimsIdx = false;
+                    var fieldName = faIdx.Field.Lexeme;
+                    if (ownerIdx is UserDefinedType uIdx)
+                    {
+                        var tf = uIdx.Fields.FirstOrDefault(f =>
+                            f.Name.Lexeme.Equals(fieldName, StringComparison.OrdinalIgnoreCase));
+                        if (tf is not null) { declIdx = tf.DataType; hasDimsIdx = !tf.Dimensions.IsEmpty; }
+                    }
+                    else if (ownerIdx is ClassType cIdx)
+                    {
+                        var fm = cIdx.Definition.Members.OfType<FieldMember>().FirstOrDefault(m =>
+                            m.Declaration.NameCleaned.Lexeme.Equals(fieldName, StringComparison.OrdinalIgnoreCase));
+                        if (fm?.Declaration is { } dIdx) { declIdx = dIdx.DataType; hasDimsIdx = !dIdx.Dimensions.IsEmpty; }
+                    }
+                    if (hasDimsIdx && declIdx is not null)
+                        return declIdx is ArrayType declArr ? declArr.ElementType : declIdx;
+                }
                 // `SELF.arr(i,j)` / `arr(i,j)` (campo-array della CLASSE corrente): il tipo del
                 // campo è noto dal tipo della classe (SELF non è sempre risolvibile). Senza,
                 // la lunghezza fissa `STRING * N` del campo dell'elemento non era nota.
