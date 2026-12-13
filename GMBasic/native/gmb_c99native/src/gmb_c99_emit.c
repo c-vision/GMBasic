@@ -27380,6 +27380,7 @@ static int array_companion_suffixes(const var_t* v, char out[][24], int max) {
         if (n < max) snprintf(out[n++], 24, "_len");
         if (v->ndims > 0) for (int k = 0; k < v->ndims && n < max; k++) snprintf(out[n++], 24, "__b%d", k);
     } else if (v->is_array) {                          /* DIM x(n) AS <scalare/ANY> */
+        if (v->dim_expr[0] && n < max) snprintf(out[n++], 24, "_count"); /* contatore LEN del DIM fisso */
         for (int k = 0; k < nd && n < max; k++) snprintf(out[n++], 24, "__b%d", k);
         if (n < max) snprintf(out[n++], 24, "__blo");
         if (v->has_blo) for (int k = 1; k < nd && n < max; k++) snprintf(out[n++], 24, "__blo%d", k);
@@ -27392,6 +27393,17 @@ static int array_companion_suffixes(const var_t* v, char out[][24], int max) {
  * vanno scambiate TUTTE, altrimenti l'indice esce dai bound dell'altro array. Il temporaneo
  * del puntatore è `void*` (conversione implicita in C, nessun warning anche con tipi diversi);
  * le compagne sono sempre gmb_int_t. */
+/* True se la variabile-array dichiara la compagna <suf> (es. "__b0", "__blo", "_count"). */
+static int arr_has_suffix(const var_t* v, const char* suf) {
+    char cs[32][24]; int n = array_companion_suffixes(v, cs, 32);
+    for (int i = 0; i < n; i++) if (strcmp(cs[i], suf) == 0) return 1;
+    return 0;
+}
+/* Suffisso della compagna LUNGHEZZA: `_count` (contatore del DIM fisso) o `_len`. */
+static const char* arr_len_suffix(const var_t* v) {
+    return arr_has_suffix(v, "_count") ? "_count" : "_len";
+}
+
 static void st_swap_arrays(ctx_t* c, gmb_stmt_t* s, const var_t* a, const var_t* b) {
     if (a->matrix || b->matrix || a->jagged || b->jagged || a->matrix_value || b->matrix_value) {
         c99_fail(c, s->line, "SWAP: matrice/jagged non supportato dall'emitter C"); return;
@@ -27401,24 +27413,74 @@ static void st_swap_arrays(ctx_t* c, gmb_stmt_t* s, const var_t* a, const var_t*
     }
     char ca[32][24]; int na = array_companion_suffixes(a, ca, 32);
     char cb[32][24]; int nb = array_companion_suffixes(b, cb, 32);
-    if (na != nb) { c99_fail(c, s->line, "SWAP: array di forma diversa ('%s', '%s')", a->name, b->name); return; }
-    for (int i = 0; i < na; i++)
-        if (strcmp(ca[i], cb[i]) != 0) { c99_fail(c, s->line, "SWAP: array di forma diversa ('%s', '%s')", a->name, b->name); return; }
+    int same = (na == nb);
+    for (int i = 0; same && i < na; i++) if (strcmp(ca[i], cb[i]) != 0) same = 0;
+    int nd = a->ndims > b->ndims ? a->ndims : b->ndims;
+    if (!same && nd > 1) {
+        c99_fail(c, s->line, "SWAP: array multi-dimensionali di forma diversa ('%s', '%s')", a->name, b->name); return;
+    }
     ind(c);
+    if (same) {
+        /* Stessa rappresentazione (fisso↔fisso a qualunque dimensione, oppure dinamico↔dinamico):
+         * si scambiano puntatore + TUTTE le compagne per nome. */
+        sb_put(&c->out, "{ void* __sw = ");
+        emit_var_ref(c, a);
+        sb_put(&c->out, "; ");
+        emit_var_ref(c, a); sb_put(&c->out, " = "); emit_var_ref(c, b); sb_put(&c->out, "; ");
+        emit_var_ref(c, b); sb_put(&c->out, " = __sw; ");
+        for (int i = 0; i < na; i++) {
+            sb_put(&c->out, "{ gmb_int_t __swt = ");
+            emit_ident(c, a->name); sb_put(&c->out, ca[i]);
+            sb_put(&c->out, "; ");
+            emit_ident(c, a->name); sb_put(&c->out, ca[i]); sb_put(&c->out, " = ");
+            emit_ident(c, b->name); sb_put(&c->out, cb[i]);
+            sb_put(&c->out, "; ");
+            emit_ident(c, b->name); sb_put(&c->out, cb[i]); sb_put(&c->out, " = __swt; } ");
+        }
+        sb_put(&c->out, "}\n");
+        return;
+    }
+    /* Rappresentazioni diverse (fisso↔dinamico): si scambia il puntatore e si RIMAPPANO i
+     * metadati di forma — lunghezza (LEN), upper bound e lower bound — prelevando i valori
+     * PRIMA dello scambio. Parità IL/PCode/VM-C: dopo lo SWAP ciascun array ha dati E
+     * metadati dell'altro (LEN scambiato, indici validi sui nuovi dati). */
+    int a_b0 = arr_has_suffix(a, "__b0"), b_b0 = arr_has_suffix(b, "__b0");
+    int a_blo = arr_has_suffix(a, "__blo"), b_blo = arr_has_suffix(b, "__blo");
+    const char* a_ls = arr_len_suffix(a);
+    const char* b_ls = arr_len_suffix(b);
     sb_put(&c->out, "{ void* __sw = ");
-    emit_var_ref(c, a);
+    emit_var_ref(c, a); sb_put(&c->out, "; ");
+    /* snapshot a */
+    sb_put(&c->out, "gmb_int_t __sw_al = ");
+    emit_ident(c, a->name); sb_put(&c->out, a_ls); sb_put(&c->out, "; ");
+    sb_put(&c->out, "gmb_int_t __sw_ah = ");
+    if (a_b0) { emit_ident(c, a->name); sb_put(&c->out, "__b0"); }
+    else { sb_put(&c->out, "("); emit_ident(c, a->name); sb_put(&c->out, a_ls); sb_put(&c->out, ") - 1"); }
     sb_put(&c->out, "; ");
+    sb_put(&c->out, "gmb_int_t __sw_ao = ");
+    if (a_blo) { emit_ident(c, a->name); sb_put(&c->out, "__blo"); } else sb_put(&c->out, "0");
+    sb_put(&c->out, "; ");
+    /* snapshot b */
+    sb_put(&c->out, "gmb_int_t __sw_bl = ");
+    emit_ident(c, b->name); sb_put(&c->out, b_ls); sb_put(&c->out, "; ");
+    sb_put(&c->out, "gmb_int_t __sw_bh = ");
+    if (b_b0) { emit_ident(c, b->name); sb_put(&c->out, "__b0"); }
+    else { sb_put(&c->out, "("); emit_ident(c, b->name); sb_put(&c->out, b_ls); sb_put(&c->out, ") - 1"); }
+    sb_put(&c->out, "; ");
+    sb_put(&c->out, "gmb_int_t __sw_bo = ");
+    if (b_blo) { emit_ident(c, b->name); sb_put(&c->out, "__blo"); } else sb_put(&c->out, "0");
+    sb_put(&c->out, "; ");
+    /* scambio del puntatore */
     emit_var_ref(c, a); sb_put(&c->out, " = "); emit_var_ref(c, b); sb_put(&c->out, "; ");
     emit_var_ref(c, b); sb_put(&c->out, " = __sw; ");
-    for (int i = 0; i < na; i++) {
-        sb_put(&c->out, "{ gmb_int_t __swt = ");
-        emit_ident(c, a->name); sb_put(&c->out, ca[i]);
-        sb_put(&c->out, "; ");
-        emit_ident(c, a->name); sb_put(&c->out, ca[i]); sb_put(&c->out, " = ");
-        emit_ident(c, b->name); sb_put(&c->out, cb[i]);
-        sb_put(&c->out, "; ");
-        emit_ident(c, b->name); sb_put(&c->out, cb[i]); sb_put(&c->out, " = __swt; } ");
-    }
+    /* metadati di a ← vecchio b */
+    emit_ident(c, a->name); sb_put(&c->out, a_ls); sb_put(&c->out, " = __sw_bl; ");
+    if (a_b0) { emit_ident(c, a->name); sb_put(&c->out, "__b0 = __sw_bh; "); }
+    if (a_blo) { emit_ident(c, a->name); sb_put(&c->out, "__blo = __sw_bo; "); }
+    /* metadati di b ← vecchio a */
+    emit_ident(c, b->name); sb_put(&c->out, b_ls); sb_put(&c->out, " = __sw_al; ");
+    if (b_b0) { emit_ident(c, b->name); sb_put(&c->out, "__b0 = __sw_ah; "); }
+    if (b_blo) { emit_ident(c, b->name); sb_put(&c->out, "__blo = __sw_ao; "); }
     sb_put(&c->out, "}\n");
 }
 
