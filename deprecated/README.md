@@ -5,7 +5,16 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
-## database/speed/ — storage gestito di SPEED (12 file, 1.482 righe)
+## ai/knowledge/ — wrapper BrainVault builder morto (1 file, 47 righe)
+
+`BrainVaultBuilder` era il wrapper `BuildBrainVault`/`BuildFromCommandsTxt` attorno a
+`BrainVault` per CodeGenLoop/CLI: zero chiamate nel repo (nemmeno per reflection). La
+funzione BASIC `AI.BRAINVAULTBUILD` è implementata in `IlRuntime.BrainVaultBuild` con la
+stessa sequenza (pagine → WritePages → IndexTo → BrainRegistry.Register), quindi la copia
+managed è stata deprecata l'2026-12-11. Restano vivi `BrainVault`, `BrainRegistry` e
+`IlRuntime.BrainVaultBuild/Query/Write`, coperti da `BrainVaultTests`/`AgentBrainScopeTests`.
+
+## database/speed/ — storage gestito e utility di SPEED (14 file, 1.574 righe)
 
 Motore KV gestito (`Memtable`, SSTable, Bloom filter, WAL, compattazione, cursori) rimasto
 orfano dopo la migrazione di SPEED al runtime C (2026-12-01, `NativeSpeed` → `gmb_db_speed_*`
@@ -19,8 +28,15 @@ Verifica con cui è stato dichiarato morto (2026-12-05): zero riferimenti fuori 
 file vivi solo in due commenti. `DatabaseIterator` (il lettore SST) non era istanziato da
 nessuno.
 
+Dal 2026-12-11 (commit "SPEED: utility e metodi morti deprecati") si sono aggiunti:
+- `Helpers.cs` (80) — `ImmutableArrayEqualityComparer` con solo auto-riferimenti e le
+  estensioni `Sum`/`Average` su `IEnumerable<decimal?>` mai usate;
+- `Database.RowCounts.cs` (12) — `RebuildManifestRowCounts`, il conteggio lo mantiene il C;
+- i metodi `ForceFlushTableSync` (flush globale via `FlushDurability`) e
+  `ValidateIntegrityQuick` (alias di `ValidateIntegrity`) rimossi dai partial `Database`.
+
 Restano vivi in `GMBasicSharp/modules/Database/SPEED/`: `NativeSpeed` (P/Invoke), `Database`
-(façade), `Manifest` (formato del manifest, letto anche dal C), `Config`, `Helpers`,
+(façade), `Manifest` (formato del manifest, letto anche dal C), `Config`,
 `SpeedRecordJson`, `SpeedQueryPlan`, `SpeedDurabilityMode` e i partial di `Database`.
 
 ## database/dbf/ — storage gestito di DBF (26 file, 13.170 righe)
@@ -36,6 +52,147 @@ Da allora lo storage DBF vive **solo** nel C: la catena C# è
 `NativeDbf`/`NativeDbfEngine` (P/Invoke) + `DbfDriver` (driver RDD), `DbfDurabilityMode`
 (enum) e i servizi (`DatabaseService.Native`, `IlRuntime`); parser, formati su disco,
 indici, MEMO e transazioni li leggono/scrive il motore C.
+
+Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
+non è referenziato e non entra nella build.
+
+## database/isam/ — WAL/repair/checksum, replication, schema, header e format policy gestiti di ISAM (18 file, 2.417 righe)
+
+`WriteAheadLog` (720), `WalLogSummary` (86), `IsamRepair` (127) e `IsamPageChecksum` (83)
+erano il recupero WAL, la riparazione offline e il checksum delle pagine B+ scritti in C#.
+Il motore ISAM è nel C dal 2026-12-05 (`native/gmb_db_c/src/isam/`), e le stesse funzioni
+erano già portate 1:1 (`WriteAheadLog.c`, `IsamRepair.c`, `IsamPageChecksum.c`) ed esportate
+da `libgmb_db`.
+
+Dal 2026-12-10 (commit "ISAM: toolkit offline → P/Invoke C") `IsamOfflineToolkit` è un
+client diretto:
+- `RecoverWal` → `IsamOfflineToolkit_RecoverWal`
+- `Repair` → `IsamOfflineToolkit_Repair` (prepare WAL+header, open, `Engine_Reindex`)
+- `InspectPage` → `IsamPageChecksum_TryValidate`
+Le P/Invoke vivono in `NativeIsam` (`gmb_db`), l'unico ponte ISAM. Nessun riferimento di
+codice resta ai 4 file, che quindi non entrano più nella build.
+
+Con la stessa ondata (`replication/`, 2026-12-10, commit "ISAM: replication → P/Invoke C")
+anche il cluster di replica TCP è deprecato: `ReplicationTcpShipper`, `ReplicationTcpReceiver`,
+`ReplicationTcpProtocol`, `ReplicationLogEncoding`, `ReplicationLogLine`,
+`ReplicationLogFollower`, `ReplicationApplyState`, `ReplicationShipState`,
+`ReplicationSchemaMetadata` (9 file, 749 righe). `ShipReplicationTcp` chiama
+`ReplicationTcpShipper_ShipOnce` (stessi HELLO/ACK/offset/checkpoint del mittente C#);
+la ricezione era già `gmb_db_isam_replication_recv` via `NativeIsamEngine.ReplicationRecvTcp`.
+Il motore C ha i port 1:1 in `native/gmb_db_c/src/Replication/`.
+
+Verifica: `IsamNativeEngineTests` 5/5 (recover/repair/inspect, validazione argomenti e
+`ShipReplicationTcp` end-to-end su un receiver loopback che verifica HELLO/ACK/2 righe/BYE)
++ `DbfNativeEngineTests` 3/3 che usano `ReadSnapshot`/`OpenEngine`/`BuildMinimalUdt`
+(restano managed: schema e UDT sono tipi del runtime, non del formato su disco).
+
+Con la migrazione dello **schema** (2026-12-10, commit "ISAM: schema ISCH dal motore C")
+`ReadSnapshot` non deserializza più l'ISCH in C#: `IsamOfflineToolkit_SchemaJson` (C) legge
+il blocco e lo rende come JSON, e il runtime lo converte in `Config.IsamSchema`. Deprecati
+`SchemaManager` (460), `RecordMetadata` (19) e `IsamSlowOpLog` (69 — già senza riferimenti).
+
+Con la pulizia dell'**header** (2026-12-10, commit "ISAM: header C, niente marshal gestito")
+`ReadSnapshot` non legge più `Config.FileHeader` in C#: magic e header sono validati dal
+motore C dentro `IsamOfflineToolkit_SchemaJson` (`IsamFileHeader_Read` /
+`IsamFileHeader_ValidateMagic`), e `IsamFileSnapshot` è diventato
+`(FilePath, Schema, FileSize)` senza `Header`. Deprecato `MarshalHelper` (71), l'ultimo uso
+(`ReadStructure<FileHeader>`).
+
+Con la stessa pulizia (2026-12-10, commit "ISAM: layout fisico solo nel C") `Config` non tiene
+più la copia managed del formato file: rimossi da `ISAM/Constants.cs` la struct
+`Config.FileHeader`, `MagicBytes`/`MagicString`, `HeaderSize`, `FormatVersion`,
+`FileHeaderFieldsPrefixSize`, `RecordStatusActive`/`RecordStatusDeleted` e `MaxKeysInNode`
+(153 righe; gli stessi valori vivono in `native/gmb_db_c/include/gmb_db_port.h`). Deprecata
+`IsamFormatPolicy` (33), l'unico residuo che leggeva `Config.FileHeader.Version`.
+
+## database/locks/ — lock manager gestito (6 file, 922 righe)
+
+`CrossProcessLockManager`, `IntraProcessLockManager`, `LockManagerBase`, `ILockManager`,
+`DeadlockMonitor` e l'enum `LockingStrategy` erano il vecchio lock manager di processo/
+cross-process. Il locking dei formati su disco è nel motore C (`isam`/`dbf`/`speed` usano
+lock/flock e il WAL), e il runtime RDD usa il proprio `Basic.Databases.Rdd.LockManager`
+(ancora vivo): il cluster `modules/Database/Locks/` non aveva più riferimenti di codice.
+L'unico uso residuo era una riga morta in `PCodeProcessor.Syscalls` (`lockMode` calcolato
+e mai passato a nessuna open), rimossa con questa pulizia (2026-12-10, commit "DB: lock
+manager gestito deprecato"). Nessun file compilato.
+
+## database/support/ — utility DB senza riferimenti (3 file, 172 righe)
+
+`LruCache` (132), `DeadlockException` (21) e `LockTimeoutException` (19) erano utility del
+vecchio layer DB gestito rimaste senza alcun riferimento dopo le migrazioni (il caching e
+la gestione dei lock/deadlock sono nel motore C e nel `Rdd/LockManager` vivo). Deprecati il
+2026-12-10 (`git grep` zero riferimenti in `GMBasicSharp/`, `REPL/`, `tools/`); build
+`Databases`/`AI.Tests`/`Database.Native.Tests` verde.
+
+## database/sqlite/ — TestSql helper senza riferimenti (1 file, 59 righe)
+
+`TestSql` era un helper xUnit per aprire `SqlDriver` (`Basic.SQLite.TestSql`), sostituito
+dai setup diretti dei test e mai referenziato (zero `using`/chiamate nel repo). Deprecato il
+2026-12-10.
+
+## database/vectordb/ — storage gestito di VectorDB (17 file, 2.279 righe)
+
+Motore vettoriale gestito (`SqlVectorSchema`, `SqlVectorIndexer`, `SqlVectorSearch`,
+`SqlVectorFts`, `SqlVectorModelGuard`, `VectorHnswIndex`, `ReciprocalRankFusion`,
+`TextChunker`, `SqlConnectionLocks`, `VectorMetadataJson`, `VectorSearchFilter`,
+`VectorSearchOptions`, `VectorSearchJson`, `BertWordPieceTokenizer`, `VectorMetric`,
+`DocumentMetadata`, `HybridSearchOptions`)
+**eliminato** dai percorsi compilati dopo la migrazione di `AiVectorRuntime` al motore C
+(2026-12-10, commit "VectorDB: storage vettoriale sul motore C"): schema, chunking,
+embedding, indice HNSW, FTS5, RRF, query audit e purge vivono **solo** in
+`native/gmb_runtime_c` (`gmb_rag*.c`, `gmb_vectordb.c`, `gmb_vecquant.c`, dentro
+`libgmb_runtime_core`).
+
+`BertWordPieceTokenizer` è stato deprecato con la migrazione P/Invoke dei provider ONNX
+(2026-12-10, commit "VectorDB: provider ONNX → P/Invoke libgmbonnx"): `OnnxEmbeddingProvider`
+e `OnnxCrossEncoderReranker` ora chiamano `gmb_onnx_embed`/`gmb_onnx_rerank` di
+`libgmbonnx`, che contiene ORT (C API) e il tokenizer WordPiece di LLMToken — **una sola**
+implementazione (§0bis). La conformità del tokenizer C contro l'oracolo HF
+(`tokenizer_golden.json`) è coperta da `LLMEnv/LLMToken/llmtoken_wordpiece_selfcheck.c`;
+il vecchio golden test C# è stato rimosso insieme all'implementazione managed.
+
+Con la stessa ondata (2026-12-10, commit "VectorDB: reranker/fixture → P/Invoke C,
+VectorMath sfoltito") anche `KeywordReranker.Score` (`gmb_rag_keyword_score`) e
+`FixtureEmbeddingProvider.Embed` (`gmb_fixture_embed`) sono client del runtime C: lo score
+lessicale e l'hash FNV/sin non hanno più una copia managed. `VectorMath` conserva solo
+`Normalize`/`CosineSimilarity` (usati dai provider HTTP); SQ8, blob e metriche di ricerca
+erano già solo nel C, quindi `VectorMetric` è deprecato e `VectorSq8Tests` rimosso (la
+copertura SQ8 resta nei MiniTest `vectordb/sq8quant`/`sq8params`).
+
+La catena C# viva è: `AiVectorRuntime` (API managed) → `NativeVectorRuntime` (P/Invoke a
+`gmb_rag_*`/`gmb_aiv_*`) per lo storage; `RagContextBundle`/`RagAskPipeline` restano il
+pipeline managed (LLM completer, formattazione del context) ma consumano gli hit del JSON C.
+Restano vivi in `GMBasicSharp/common/Databases/VectorDB/` i **contratti e i provider**, non
+lo storage: `IndexTextOutcome`, `VectorSearchResult`, `VectorMetric`, `VectorSettings`,
+`ChunkingOptions`, `DocumentMetadata`, `HybridSearchOptions`, `IEmbeddingProvider` e le
+implementazioni (`Fixture`, ONNX — ora client P/Invoke del runtime C),
+`IReranker`/`KeywordReranker`/`RerankerScoring` (score Keyword dal C), `VectorMath`
+(solo `Normalize`/`CosineSimilarity`, usati dai provider), `EmbeddingProviderResolver`.
+
+`DocumentMetadata` e `HybridSearchOptions` erano contratti puramente managed dell'API C#
+(schema metadati e knob RRF) senza più consumatori dopo la migrazione: il motore C riceve
+il metadata come **stringa JSON** (`rag_parse_meta`) e i knob di ricerca come parametri
+scalari, quindi non esistono tipi C equivalenti da cui fare P/Invoke. Deprecati il
+2026-12-10 (commit "DB: pulizia contratti morti").
+
+La guardia d'integrità del modello (digest per collection) è rimasta una **policy managed**
+(`AiVectorRuntime.GuardNativeModel`, stesso digest `ModelVersion`+dimensioni di
+`SqlVectorModelGuard`) ma lo **storage** è nel C (`gmb_rag_model_info` /
+`gmb_rag_set_model_digest`: backfill del digest e della `model_version`, rifiuto su mismatch).
+
+Isolamento `:memory:`: un alias SQL su `Data Source=:memory:` diventa un DB C dedicato
+`mem:<alias>#<driverId>` (`gmb_rag_open_memory`/`gmb_rag_reset_memory`); il letterale
+`":memory:"` resta il DB storico delle gambe C. Questo ha permesso di eliminare le
+connessioni SQLite managed tenute in vita solo per il vettoriale.
+
+Verifica: `AI.Tests` — `AiVectorRuntimeTests` 15/15, `VectorModelDigestTests` 5/5 (guardia
+portata), `OnnxEmbeddingProviderTests` 4/4 (i due nuovi test verificano l'errore esplicito
+del backend C con modello invalido), `RerankerTests`/`RagAskPipelineTests`/
+`RagContextBundleTests`/`FtsDiacriticsTests`, più ingestion/BrainVault/MultiBrain/Enricher
+(70 test mirati verdi) e le classi che usano il fixture (EvalHarness/RagAgentLoop/RagBuild/
+ProviderServer/ProviderPersistence/AgentBrainScope, 58/58).
+I test che esercitavano il motore gestito sono stati riscritti sulla API pubblica
+(`AiVectorRuntime`) o rimossi quando coprivano solo internals ora in C (SQ8, HNSW, FTS).
 
 Nessun file di questa cartella è compilato: non appartiene a un progetto (`GMBasicSharp/`),
 non è referenziato e non entra nella build.

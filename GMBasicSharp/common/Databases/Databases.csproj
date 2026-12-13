@@ -46,6 +46,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Ast\Ast.csproj" />
+        <ProjectReference Include="..\CommonLib\CommonLib.csproj" />
     </ItemGroup>
 
 </Project>

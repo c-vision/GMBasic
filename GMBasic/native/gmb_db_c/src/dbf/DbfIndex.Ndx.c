@@ -1217,9 +1217,12 @@ int NdxFile_Seek(NdxFile* self, const uint8_t* keyBytes, int keyLen, int soft)
         return -1;
     }
     idx = ndx_find_key(self, keyBytes, keyLen, &exact);
-    if (exact)
+    if (exact) {
+        while (idx > 0
+               && ndx_keycmp(keyBytes, keyLen, self->Entries[idx - 1].Key, self->Entries[idx - 1].KeyLen) == 0)
+            idx--;
         rec = self->Entries[idx].Recno;
-    else
+    } else
         rec = (soft && idx < self->nEntries) ? self->Entries[idx].Recno : -1;
     if (self->LockInited) pthread_mutex_unlock(&self->Lock);
     return rec;

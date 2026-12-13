@@ -626,7 +626,18 @@ static int clip_seek_in_page(ClipperNtxFile* self, uint32_t blockAddress, const 
             continue;
         }
         keyIndex = clip_find_key_index(&page, keyBytes, keyLen, &exact);
-        if (exact) return (int)clip_recno(&page, keyIndex);
+        if (exact) {
+            /* Duplicati: binary search puo' cadere in mezzo al gruppo; SEEK deve dare la
+             * PRIMA voce (Recno minore) della pagina. (Duplicati a cavallo di due pagine:
+             * il ramo sinistro e' gestito dal descent, qui si copre il caso locale.) */
+            uint8_t prevKey[GMB_CLIPPER_MAX_KEY];
+            while (keyIndex > 0) {
+                clip_get_key(&page, keyIndex - 1, prevKey);
+                if (clip_seq_cmp(keyBytes, keyLen, prevKey, page.KeyLength) != 0) break;
+                keyIndex--;
+            }
+            return (int)clip_recno(&page, keyIndex);
+        }
         if (soft && keyIndex < page.ItemCount) return (int)clip_recno(&page, keyIndex);
         return -1;
     }
@@ -1179,8 +1190,16 @@ int ClipperNtxWritable_Seek(ClipperNtxWritable* self, const uint8_t* keyBytes, i
         return -1;
     }
     idx = clipw_find(self, keyBytes, keyLen, &exact);
-    if (exact) rec = self->Entries[idx].Recno;
-    else if (soft && idx < self->N) rec = self->Entries[idx].Recno;
+    if (exact) {
+        /* Duplicati: il binary search puo' restituire una voce in MEZZO al gruppo. SEEK
+         * (Clipper) deve posizionarsi sulla PRIMA (Recno minore: Insert tiene le chiavi
+         * uguali ordinate per Recno). Senza, SET RELATION su chiave duplicata si fermava
+         * sull'ultimo match (DbfRelationJoinTests: atteso X, ottenuto Y). */
+        while (idx > 0
+               && clip_seq_cmp(keyBytes, keyLen, self->Entries[idx - 1].Key, self->Entries[idx - 1].KeyLen) == 0)
+            idx--;
+        rec = self->Entries[idx].Recno;
+    } else if (soft && idx < self->N) rec = self->Entries[idx].Recno;
     pthread_mutex_unlock(&self->Lock);
     return rec;
 }

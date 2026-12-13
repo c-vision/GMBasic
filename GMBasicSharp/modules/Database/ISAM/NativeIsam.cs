@@ -139,6 +139,12 @@ internal static class NativeIsam
     [DllImport(Lib, EntryPoint = "gmb_db_isam_import_dbf", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CImportDbf(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string dbfPath);
 
+    [DllImport(Lib, EntryPoint = "gmb_db_isam_export", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CExport(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int format);
+
+    [DllImport(Lib, EntryPoint = "gmb_db_isam_import", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CImport(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int format);
+
     [DllImport(Lib, EntryPoint = "gmb_db_isam_set_filter", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CSetFilter(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string expression);
 
@@ -252,6 +258,27 @@ internal static class NativeIsam
     [DllImport(Lib, EntryPoint = "gmb_db_isam_set_replication_str", CallingConvention = CallingConvention.Cdecl)]
     private static extern GString CSetReplicationStr(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string logPath);
 
+    // ── Offline toolkit (stesso motore C, funzioni esportate da libgmb_db) ──
+    [DllImport(Lib, EntryPoint = "IsamOfflineToolkit_RecoverWal", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int COfflineRecoverWal([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath);
+
+    [DllImport(Lib, EntryPoint = "IsamOfflineToolkit_Repair", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int COfflineRepair([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath);
+
+    [DllImport(Lib, EntryPoint = "IsamOfflineToolkit_SchemaJson", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CSchemaJson([MarshalAs(UnmanagedType.LPUTF8Str)] string filePath,
+                                          byte[] outBuf, int cap);
+
+    [DllImport(Lib, EntryPoint = "IsamPageChecksum_TryValidate", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CPageChecksumTryValidate(byte[] page, int pageLen, out uint storedChecksum);
+
+    [DllImport(Lib, EntryPoint = "ReplicationTcpShipper_ShipOnce", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CReplicationShipOnce(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string replLogPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string host,
+        int port,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? shipCheckpointPath);
+
     private static string TakeString(ref GString s)
     {
         try
@@ -283,6 +310,27 @@ internal static class NativeIsam
     internal static int Deleted(long h) => CDeleted(h);
     internal static int ReplicationShip(long h, string host, int port) => CReplicationShip(h, host, port);
     internal static int ReplicationRecv(long h, int port) => CReplicationRecv(h, port);
+
+    // Offline toolkit: WAL recovery, repair completo (prepare+open+reindex) e checksum pagina.
+    internal static int OfflineRecoverWal(string filePath) => COfflineRecoverWal(filePath);
+    internal static int OfflineRepair(string filePath) => COfflineRepair(filePath);
+    internal static int PageChecksumTryValidate(byte[] page, out uint storedChecksum)
+        => CPageChecksumTryValidate(page, page.Length, out storedChecksum);
+
+    /// <summary>Schema ISCH del file in JSON (motore C): base di `Config.IsamSchema` nel runtime.</summary>
+    internal static string SchemaJson(string filePath)
+    {
+        var buf = new byte[65536];
+        var n = CSchemaJson(filePath, buf, buf.Length);
+        if (n < 0)
+            throw new InvalidDataException($"Schema ISAM illeggibile (gmb_db rc={n}): {filePath}");
+        return Encoding.UTF8.GetString(buf, 0, n);
+    }
+
+    /// <summary>Spedisce le righe pendenti di un log `.repl` a un receiver TCP (C: stessi
+    /// ACK/offset/checkpoint del mittente originale). Ritorna le righe spedite o un rc &lt;0.</summary>
+    internal static int ReplicationShipOnce(string replLogPath, string host, int port, string? checkpointPath)
+        => CReplicationShipOnce(replLogPath, host, port, checkpointPath);
 
     internal static int Go(long h, int recno) => CGo(h, recno);
     internal static int GoTop(long h) => CGoTop(h);
@@ -328,6 +376,8 @@ internal static class NativeIsam
     internal static int Repair(long h) => CRepair(h);
     internal static int Zap(long h) => CZap(h);
     internal static int ImportDbf(long h, string dbfPath) => CImportDbf(h, dbfPath);
+    internal static int ExportArea(long h, string path, int format) => CExport(h, path, format);
+    internal static int ImportArea(long h, string path, int format) => CImport(h, path, format);
 
     internal static int SetFilter(long h, string? expr) => CSetFilter(h, expr ?? "");
     internal static int SetOrder(long h, string? name) => CSetOrder(h, name ?? "");

@@ -702,10 +702,10 @@ public sealed partial class IlProgramCompiler
             // "sempre vero" — 4 divergenze da PCode/C99Native (probe sp8/sp16).
             _il.Emit(OpCodes.Ldloc, valueLocal);
             _il.Emit(OpCodes.Ldc_I4_0);
-            _il.Emit(OpCodes.Cgt_Un);
+            _il.Emit(OpCodes.Cgt_Un);      /* flag != 0 → int32 1/0 */
             _il.Emit(OpCodes.Conv_I4);
-            _il.Emit(OpCodes.Ldc_I4_0);
-            _il.Emit(OpCodes.Ceq);
+            /* Canone BASIC: vero = -1. Il `ceq 0` che c'era qui INVERTIVA il test
+             * (`CASE IS INTEGER` su MATCH TRUE → sempre falso). */
             _il.Emit(OpCodes.Neg);
             return;
         }

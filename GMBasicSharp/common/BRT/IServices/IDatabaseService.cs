@@ -9,7 +9,6 @@ public interface IDatabaseService
     long IsamOpenSchema(string path, string alias, string schemaJson);
     void IsamClose(long handle);
     void IsamInsert(long handle, object[] values);
-    void IsamUpdate(long handle, long recno, object[] values);
     void IsamPut(long handle, object[] values);
     void IsamDelete(long handle, long recno);
     object?[] IsamRead(long handle, long recno);
@@ -32,7 +31,6 @@ public interface IDatabaseService
     bool IsamEof(long handle);
     bool IsamBof(long handle);
     void IsamRecall(long handle);
-    void IsamSetFilterExpr(long handle, Basic.Expr? filterExpr, System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? evaluator);
     void IsamCreateIndex(long handle, string indexName, string keyExpression, long keyLength);
     void IsamDropIndex(long handle, string indexName);
     void IsamRepair(long handle);
@@ -59,7 +57,6 @@ public interface IDatabaseService
     /// ha un record corrente.</summary>
     object? DbfFieldByName(long handle, string fieldName);
     int DbfFieldIndex(long handle, string fieldName);
-    object?[] DbfRead(long handle, long recno);
     void DbfUpdate(long handle, long recno, object[] values);
     void DbfDelete(long handle, long recno);
     long DbfGetRecordCount(long handle);
@@ -109,7 +106,6 @@ public interface IDatabaseService
         System.Func<System.Collections.Generic.IReadOnlyDictionary<string, object?>, bool>? condition);
     bool DbfBof(long handle);
     long DbfRecno(long handle);
-    long DbfActiveOrder(long handle);
     bool DbfFound(long handle);
     bool DbfIsDeleted(long handle);
     void DbfCloseAll();
@@ -140,6 +136,10 @@ public interface IDatabaseService
                        string? fields = null, int format = 0, int delimiter = 0, bool quoted = false,
                        int rangeKind = 0, int rangeCount = 0);
     void DbfCopyStructure(long handle, string destPath);
+    /// <summary>COPY STRUCTURE EXTENDED TO: DBF di descrittori (FIELD_NAME/TYPE/LEN/DEC).</summary>
+    void DbfCopyStructureExtended(long handle, string destPath);
+    /// <summary>CREATE &lt;file&gt; FROM &lt;struttura estesa&gt;: crea lo schema e apre il file.</summary>
+    void DbfCreateFromFile(string path, string structurePath);
     void DbfSetRelation(long handle, long parentHandle, string keyExpression, bool additive = false);
     /// <summary>SET RELATION OFF INTO <child>: rimuove la sola relazione padre->figlio.</summary>
     void DbfClearRelation(long parentHandle, string childAlias);
@@ -195,17 +195,6 @@ public interface IDatabaseService
     /// (BRT -> modules/Database, transitivo), a differenza delle operazioni CRUD/navigazione
     /// che passano sempre per singolo handle/driver.</summary>
     Basic.Databases.Speed.Database? SpeedGetDatabaseFor(long handle);
-    /// <summary>Nome REALE della tabella nel manifest SPEED per l'alias/handle dato (può
-    /// differire dall'alias runtime, es. `SPEED USE "Clienti" ... ALIAS Cl`) — serve a
-    /// costruire il QuerySource.TableName di una query (Database.ExecuteQuery cerca la
-    /// tabella per nome-manifest, non per alias).</summary>
-    string? SpeedGetTableNameFor(long handle);
-    /// <summary>Crea (find-or-create, vedi Database.CreateTable) la tabella fisica per una
-    /// VIEW materializzata SPEED, dallo stesso formato schema JSON di
-    /// <see cref="SpeedOpenSchema"/> (Fields/PrimaryKey) — usato da CREATE VIEW, che risolve
-    /// il TYPE di destinazione a compile-time (IlBackend) ma delega qui il parsing
-    /// DataType-da-stringa (già presente per SpeedOpenSchema, non duplicato in IlRuntime).</summary>
-    bool SpeedCreateViewTable(long dbHandle, string viewName, string schemaJson);
 
     // === SQLite ===
     long SqlOpen(string path);

@@ -17401,9 +17401,11 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             /* NOT (keyword) = negazione LOGICA su qualunque tipo: (x==0) ? -1 : 0. */
             sb_put(&c->out, "((("); emit_expr(c, e->left); sb_put(&c->out, ")==0 ? -1.0 : 0.0))");
         } else if (op_is(e->op, "!")) {
-            /* ! = NOT BITWISE: ~(long long)x */
+            /* ! = NOT BITWISE: ~(long long)x. `emit_num_operand` sballa il lato dinamico
+             * (ANY/gmb_val_t) o stringa: `emit_expr` su un gmb_val_t produceva
+             * `(gmb_int_t)(<struct>)` = C invalido (`DIM a AS ANY : PRINT !a`). */
             sb_put(&c->out, "((gmb_double_t)(~(gmb_int_t)(");
-            emit_expr(c, e->left);
+            emit_num_operand(c, e->left);
             sb_put(&c->out, ")))");
         } else if (op_is(e->op, "+")) {
             emit_expr(c, e->left);
@@ -18853,6 +18855,24 @@ static int expr_const_num(gmb_expr_t* e, double* out) {
                              && !from_dim && target && c->cur_fn->stmt->func_name
                              && (strcasecmp(target, c->cur_fn->stmt->func_name) == 0
                                  || gmb_keyword_tok(target) == GMB_TOK_Function);
+      /* `s = NIL` su una variabile STRING: "" (parità IL/PCode/VM-C). Prima il target
+       * stringa con un RHS NIL (TY_VAL) finiva nel percorso generico e convertiva NIL
+       * col testo "<nil>" (gmb_val_to_string), divergendo dalle altre gambe. */
+      if (target && value && !strchr(target, '.') && !from_dim
+          && (value->tk == GMB_TOK_Nil || value->tk == GMB_TOK_Nothing))
+      {
+          var_t* nsv = lookup_var(c, target);
+          if (nsv && nsv->type == TY_STR && !nsv->is_array && !nsv->boxed_val
+              && !nsv->gkind && !nsv->vclass[0]) {
+              ind(c);
+              sb_put(&c->out, "{ gmb_string_t __gmb_nv = gmb_string_alloc(\"\"); gmb_string_free(&");
+              emit_var_ref(c, nsv);
+              sb_put(&c->out, "); ");
+              emit_var_ref(c, nsv);
+              sb_put(&c->out, " = __gmb_nv; }\n");
+              return;
+          }
+      }
       if (target && !strchr(target, '.') && gmb_c99_try_emit_dyn_write(c, target, value)) return;
       /* LEAK STRINGHE (2026-11-13): assegnazione a una variabile stringa "pura" (nessun uso
        * che possa trattenere il buffer: vedi str_escape_prepass) → il valore PRECEDENTE va
@@ -33677,14 +33697,47 @@ static void emit_isam_domain(ctx_t* c, gmb_stmt_t* s) {
         sb_put(&c->out, ");\n");
         return;
     }
-    case GMB_TOK_Export:
-        /* ISAM EXPORT <area> TO <file> AS CSV|JSON: non implementato nel runtime C condiviso;
-         * parity emitter C# (ExportToFileStmt = no-op). */
-        ind(c); sb_put(&c->out, "/* ISAM EXPORT: no-op (export non implementato; parity emitter C#) */\n"); return;
-    case GMB_TOK_Import:
-        /* ISAM IMPORT <area> FROM <file> AS CSV|JSON: non implementato nel runtime C condiviso;
-         * parity emitter C# (ImportFromFileStmt = no-op). */
-        ind(c); sb_put(&c->out, "/* ISAM IMPORT: no-op (import non implementato; parity emitter C#) */\n"); return;
+    case GMB_TOK_Export: {
+        /* ISAM EXPORT <area> TO <file> AS CSV|JSON → gmb_db_isam_export (motore C).
+         * L'area è l'alias prima di TO (assente = area corrente); il formato segue AS. */
+        gmb_expr_t* fpath = NULL; const char* area = NULL; const char* fmtw = "CSV";
+        int k;
+        for (k = 0; k < na; k++) {
+            const char* w = dom_ident(a[k]);
+            if (w && strcasecmp(w, "TO") == 0 && k + 1 < na) { fpath = a[k + 1]; if (k > 0 && !area) area = dom_ident(a[k - 1]); }
+            else if (w && strcasecmp(w, "AS") == 0 && k + 1 < na) { const char* f2 = dom_ident(a[k + 1]); if (f2) fmtw = f2; }
+        }
+        if (!fpath && na > 0) fpath = a[0];
+        if (!fpath) { c99_fail(c, s->line, "ISAM EXPORT: atteso il path del file"); return; }
+        if (area && (strcasecmp(area, "TO") == 0 || strcasecmp(area, "AS") == 0)) area = NULL;
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_export(");
+        if (area) sb_printf(&c->out, "gmb_db_isam_handle_for(\"%s\")", area);
+        else sb_put(&c->out, "gmb_db_current_isam()");
+        sb_put(&c->out, ", ");
+        emit_str_operand(c, fpath);
+        sb_printf(&c->out, ".data, %d);\n", strcasecmp(fmtw, "JSON") == 0 ? 1 : 0);
+        return;
+    }
+    case GMB_TOK_Import: {
+        /* ISAM IMPORT <area> FROM <file> AS CSV|JSON → gmb_db_isam_import (append). */
+        gmb_expr_t* fpath = NULL; const char* area = NULL; const char* fmtw = "CSV";
+        int k;
+        for (k = 0; k < na; k++) {
+            const char* w = dom_ident(a[k]);
+            if (w && strcasecmp(w, "FROM") == 0 && k + 1 < na) { fpath = a[k + 1]; if (k > 0 && !area) area = dom_ident(a[k - 1]); }
+            else if (w && strcasecmp(w, "AS") == 0 && k + 1 < na) { const char* f2 = dom_ident(a[k + 1]); if (f2) fmtw = f2; }
+        }
+        if (!fpath && na > 0) fpath = a[0];
+        if (!fpath) { c99_fail(c, s->line, "ISAM IMPORT: atteso il path del file"); return; }
+        if (area && (strcasecmp(area, "FROM") == 0 || strcasecmp(area, "AS") == 0)) area = NULL;
+        ind(c); sb_put(&c->out, "(void)gmb_db_isam_import(");
+        if (area) sb_printf(&c->out, "gmb_db_isam_handle_for(\"%s\")", area);
+        else sb_put(&c->out, "gmb_db_current_isam()");
+        sb_put(&c->out, ", ");
+        emit_str_operand(c, fpath);
+        sb_printf(&c->out, ".data, %d);\n", strcasecmp(fmtw, "JSON") == 0 ? 1 : 0);
+        return;
+    }
     case GMB_TOK_Convert:
     case GMB_TOK_ConvDoc: {
         /* ISAM CONVERT DBF <src> TO ISAM <dst> TYPE <type> KEY "…" …: crea il dst con lo schema
@@ -33882,6 +33935,26 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
     switch (s->act_tk) {
     case GMB_TOK_Create:
         if (na < 1) { c99_fail(c, s->line, "DBF CREATE: atteso il path"); return; }
+        /* `CREATE <file> FROM <struttura estesa>`: il token dopo FROM non è TYPE.
+         * `CREATE <file> FROM TYPE <Tipo>` resta sullo schema del TYPE. */
+        {
+            int fromi = -1;
+            for (i = 0; i + 1 < na; i++) {
+                const char* w = dom_ident(a[i]);
+                if (w && strcasecmp(w, "FROM") == 0) { fromi = i; break; }
+            }
+            if (fromi >= 0) {
+                const char* nw = dom_ident(a[fromi + 1]);
+                if (!(nw && strcasecmp(nw, "TYPE") == 0)) {
+                    ind(c); sb_put(&c->out, "(void)gmb_db_dbf_create_from(");
+                    emit_str_operand(c, a[0]);
+                    sb_put(&c->out, ".data, ");
+                    emit_str_operand(c, a[fromi + 1]);
+                    sb_put(&c->out, ".data);\n");
+                    return;
+                }
+            }
+        }
         dom_schema_defs(c, tn, defs, (int)sizeof(defs));
         ind(c); sb_put(&c->out, "(void)gmb_db_dbf_create(");
         emit_str_operand(c, a[0]);
@@ -34447,12 +34520,13 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
          * produceva un file col solo schema sorgente… ma la sorgente era appena creata vuota e
          * `copy_to` non ricreava la struttura → clienti.dbf non nasceva (suite DBF a 0 record). */
         {
-            int ci = -1, is_struct = 0;
+            int ci = -1, is_struct = 0, is_struct_ext = 0;
             gmb_expr_t* cpfile = NULL;
             for (i = 0; i + 1 < na; i++) { const char* _w = dom_ident(a[i]); if (_w && strcasecmp(_w, "TO") == 0) { cpfile = a[i + 1]; break; } }
             for (i = 0; i < na; i++) {
                 const char* w = dom_ident(a[i]);
                 if (w && strcasecmp(w, "STRUCTURE") == 0) is_struct = 1;
+                if (w && strcasecmp(w, "EXTENDED") == 0) is_struct_ext = 1;
                 if (ci < 0 && a[i] && a[i]->kind == GMB_EXPR_STR && a[i]->str) ci = i;
             }
             if (ci < 0) {
@@ -34582,6 +34656,7 @@ static void emit_dbf_domain(ctx_t* c, gmb_stmt_t* s) {
             }
             ind(c);
             if (!is_struct && cpf[0]) sb_put(&c->out, "(void)gmb_db_dbf_copy_to_fields(gmb_db_current_dbf(), ");
+            else if (is_struct && is_struct_ext) sb_put(&c->out, "(void)gmb_db_dbf_copy_structure_extended(gmb_db_current_dbf(), ");
             else sb_put(&c->out, is_struct ? "(void)gmb_db_dbf_copy_structure(gmb_db_current_dbf(), "
                                            : "(void)gmb_db_dbf_copy_to(gmb_db_current_dbf(), ");
             if (cpfile) emit_str_operand(c, cpfile); else if (ci >= 0) emit_str_operand(c, a[ci]); else sb_put(&c->out, "gmb_string_alloc(\"\")");

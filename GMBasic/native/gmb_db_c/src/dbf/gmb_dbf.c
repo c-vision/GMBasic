@@ -1992,6 +1992,26 @@ int gmb_db_dbf_copy_structure(int64_t h, const char* newFilePath)
     return DbfEngine_CloneStructure(hh->u.dbf.engine, res);
 }
 
+int gmb_db_dbf_copy_structure_extended(int64_t h, const char* newFilePath)
+{
+    gmb_handle_t* hh = gmb_db_get(h, GMB_H_DBF);
+    char res[1024];
+    if (!hh || !hh->u.dbf.engine || !newFilePath) return GMB_DB_ERR;
+    gmb_dbf_resolve_path(newFilePath, res, (int)sizeof(res));
+    return DbfEngine_CopyStructureExtended(hh->u.dbf.engine, res);
+}
+
+int64_t gmb_db_dbf_create_from(const char* newFilePath, const char* structureFilePath)
+{
+    char dres[1024], sres[1024];
+    if (!newFilePath || !structureFilePath) return -1;
+    gmb_dbf_resolve_path(newFilePath, dres, (int)sizeof(dres));
+    gmb_dbf_resolve_path(structureFilePath, sres, (int)sizeof(sres));
+    if (DbfEngine_CreateFromStructure(dres, sres) != GMB_DB_OK) return -1;
+    /* CREATE crea E APRE (come gmb_db_dbf_create). */
+    return gmb_db_dbf_open(dres);
+}
+
 int gmb_db_dbf_total_on_ranged(int64_t h, const char* destPath, const char* keyField,
                                const char* sumFieldsCsv, const char* condition, const char* whileCondition,
                                int scopeKind, int scopeCount)

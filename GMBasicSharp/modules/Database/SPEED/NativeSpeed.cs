@@ -147,9 +147,6 @@ internal static class NativeSpeed
     [DllImport(Lib, EntryPoint = "gmb_db_speed_register_table_alias", CallingConvention = CallingConvention.Cdecl)]
     private static extern int CRegisterTableAlias([MarshalAs(UnmanagedType.LPUTF8Str)] string alias, int tableId);
 
-    [DllImport(Lib, EntryPoint = "gmb_db_speed_table_by_alias", CallingConvention = CallingConvention.Cdecl)]
-    private static extern int CTableByAlias([MarshalAs(UnmanagedType.LPUTF8Str)] string alias);
-
     // ========================================================================
     // Wrapper comodi (protocollo buffer a due chiamate, decodifica JSON)
     // ========================================================================
@@ -228,7 +225,6 @@ internal static class NativeSpeed
     internal static void MakeCurrent(long h) => CMakeCurrent(h);
 
     internal static void RegisterTableAlias(string alias, int tableId) => CRegisterTableAlias(alias, tableId);
-    internal static int TableByAlias(string alias) => CTableByAlias(alias);
 
     /// <summary>Legge il valore di una chiave; null se assente.</summary>
     internal static byte[]? Get(long h, int tableId, byte[] key)

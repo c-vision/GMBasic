@@ -4520,6 +4520,21 @@ public static partial class IlRuntime
         // Risolve il path relativo con DBF SET DEFAULT / cartella programma (come DbfCreate).
         try { Current.Database.DbfCopyStructure(h, ResolveDbPath(destPath)); } catch { }
     }
+    /// <summary>`COPY STRUCTURE EXTENDED TO`: DBF di descrittori (FIELD_NAME/TYPE/LEN/DEC).</summary>
+    public static void DbfCopyStructureExtended(string destPath, string? alias = null)
+    {
+        var h = DbfHandleFor(alias); if (h < 0) return;
+        try { Current.Database.DbfCopyStructureExtended(h, ResolveDbPath(destPath)); } catch { }
+    }
+    /// <summary>`CREATE &lt;file&gt; FROM &lt;struttura estesa&gt;`: crea lo schema dai record
+    /// descrittori e apre il nuovo file (come `CREATE ... FROM TYPE`).</summary>
+    public static void DbfCreateFrom(string path, string structurePath)
+    {
+        path = ResolveDbPath(path);
+        structurePath = ResolveDbPath(structurePath);
+        Current.Database.DbfCreateFromFile(path, structurePath);
+        DbfUse(path, System.Array.Empty<object?>(), 0, false, null, null, null);
+    }
     public static void DbfClearRelation(string childAlias, string? alias = null)
     {
         var h = DbfHandleFor(alias); if (h < 0) return;
@@ -5036,6 +5051,16 @@ public static partial class IlRuntime
                 dbfExp.SyncCursorState();   /* l'export fa GO TOP nel motore: allinea lo specchio */
                 return;
             }
+            /* Area ISAM: l'EXPORT lo fa il MOTORE C (gmb_db_isam_export), UNA fonte per
+             * IL/PCode, VM/C e C99Native. Prima restava il percorso RDD gestito (CSV/JSON
+             * diversi e non disponibile sulle gambe C). */
+            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.IsamDriver isamExp
+                && isamExp.Engine is { } isamExpEngine)
+            {
+                isamExpEngine.Export(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                isamExp.SyncCursorState();
+                return;
+            }
             if (format.Equals("JSON", StringComparison.OrdinalIgnoreCase))
                 ExportAreaToJson(session, area, filePath);
             else
@@ -5061,6 +5086,14 @@ public static partial class IlRuntime
             {
                 impEngine.Import(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
                 dbfImp.SyncCursorState();
+                return;
+            }
+            /* Area ISAM: import APPENDE nel motore C (gmb_db_isam_import), una sola fonte. */
+            if (session.GetWorkArea(area)?.Driver is Basic.Databases.Rdd.IsamDriver isamImp
+                && isamImp.Engine is { } isamImpEngine)
+            {
+                isamImpEngine.Import(filePath, format.Equals("JSON", StringComparison.OrdinalIgnoreCase) ? 1 : 0);
+                isamImp.SyncCursorState();
                 return;
             }
             if (format.Equals("JSON", StringComparison.OrdinalIgnoreCase))

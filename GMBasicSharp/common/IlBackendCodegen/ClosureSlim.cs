@@ -48,7 +48,7 @@ public static class ClosureSlim
             MethodPrefixes: "Ai Vector Asr Doc Llm Train Torch Rag Embed Knowledge Ocr Whisper",
             SourceKeywords: "AI VECTORDB EMBED RERANK RAG ASR WHISPER OCR KNOWLEDGE",
             FilePrefixes: ["Microsoft.ML.OnnxRuntime"],
-            NativePrefixes: ["libonnxruntime"]),
+            NativePrefixes: ["libonnxruntime", "libgmbonnx"]),
 
         // Provider database ADO: SqlDriver li trova per nome d'assemblaggio; se il programma
         // non fa SQL/DBF/ISAM/RDD, nessun provider viene mai cercato.

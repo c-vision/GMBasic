@@ -746,17 +746,24 @@ public sealed partial class IlProgramCompiler
         var isDynamicSubject = !isTrueSelector && !isString
             && (matchType is AnyType or Basic.JsonType or InferredType
                 || (!initialClr.IsValueType && initialClr != _types.String));
-        EmitExpression(stmt.Expression);
-        // Normalizza il subject del MATCH a double se NUMERICO: i CASE (es. literal 4)
-        // sono valutati come double, quindi un subject Int16 (es. FUNCTION AS INTEGER)
-        // confrontato via ceq con un double = IL invalido (ceq richiede operandi dello
-        // stesso tipo) — ConstStructuralCanary/CanaryMatchTuple.
-        if (matchType is not StringType && !isDynamicSubject
-            && DataTypeMapper.Map(matchType, _types, _classTypes) != _types.Double
-            && IlConversion.IsNumeric(matchType))
+        /* `MATCH TRUE`: il soggetto è la COSTANTE vera, non un valore da valutare né da
+         * lasciare sullo stack (il canone -1 è il solo selettore). Emetterlo lasciava un
+         * double mai consumato → stack sbilanciato a fine metodo = InvalidProgram nel
+         * percorso in-process (CompileToAssembly, senza ILOptim a ripulire). */
+        if (!isTrueSelector)
         {
-            _il.Emit(OpCodes.Conv_R8);
-            matchType = new DoubleType();
+            EmitExpression(stmt.Expression);
+            // Normalizza il subject del MATCH a double se NUMERICO: i CASE (es. literal 4)
+            // sono valutati come double, quindi un subject Int16 (es. FUNCTION AS INTEGER)
+            // confrontato via ceq con un double = IL invalido (ceq richiede operandi dello
+            // stesso tipo) — ConstStructuralCanary/CanaryMatchTuple.
+            if (matchType is not StringType && !isDynamicSubject
+                && DataTypeMapper.Map(matchType, _types, _classTypes) != _types.Double
+                && IlConversion.IsNumeric(matchType))
+            {
+                _il.Emit(OpCodes.Conv_R8);
+                matchType = new DoubleType();
+            }
         }
         var matchLocal = isTrueSelector
             ? _il.DeclareLocal(typeof(int))
@@ -851,6 +858,11 @@ public sealed partial class IlProgramCompiler
             else if (mc.ValueTest is not null && isDynamicSubject) EmitMatchDynamicEquals(mc.ValueTest.Value, matchLocal);
             else if (mc.ValuePattern is not null && isDynamicSubject) EmitMatchDynamicEquals(mc.ValuePattern.PatternValue, matchLocal);
             else if (mc.ValueTest is not null) EmitCaseTestMatches(mc.ValueTest, matchLocal, isString, isDate);
+            /* `CASE <valore> AS var [WHEN ...]` con soggetto NON dinamico (es. MATCH "x":
+             * il ValuePattern non era coperto e la codegen lanciava "senza alcun pattern").
+             * L'uguaglianza col valore è quella di CaseValue; il binding/WHEN è gestito
+             * sotto, come per il soggetto dinamico. */
+            else if (mc.ValuePattern is not null) EmitCaseTestMatches(mc.ValuePattern, matchLocal, isString, isDate);
             else if (mc.RangeTest is not null && isDynamicSubject) EmitDynamicRangeMatchTest(mc.RangeTest, matchLocal);
             else if (mc.RangeTest is not null) EmitCaseTestMatches(mc.RangeTest, matchLocal, isString, isDate);
             else if (mc.ComparisonTest is not null) EmitCaseTestMatches(mc.ComparisonTest, matchLocal, isString, isDate);

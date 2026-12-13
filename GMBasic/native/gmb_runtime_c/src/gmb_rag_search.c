@@ -351,6 +351,13 @@ float rag_keyword_score(const char* query, const char* doc)
     return (float)m / (float)nt;
 }
 
+/* Wrapper ABI pubblico per il client managed (KeywordReranker): stessa funzione, nessuna
+ * seconda implementazione (§0bis). */
+double gmb_rag_keyword_score(const char* query, const char* doc)
+{
+    return (double)rag_keyword_score(query, doc);
+}
+
 
 /* API di search principale: hybrid (FTS5+vector RRF) o vector-only. Ritorna JSON
  * {"status":"Success|InsufficientEvidence","hits":[{chunkId,documentId,sourceId,score,text,modelVersion}]}

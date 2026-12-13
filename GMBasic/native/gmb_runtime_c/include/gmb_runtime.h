@@ -2190,6 +2190,17 @@ char* gmb_vectordb_gentest(const char* db, const char* coll, const char* n_str, 
  * esteso + vec_chunks + vec_embeddings per chunk + fts_chunks + vec_query_audit), così C# e C
  * condividono gli stessi file rag/<name>.db. VM/C e C99 (via emitter) chiamano queste funzioni. */
 int64_t gmb_rag_open(const char* sqlite_path);              /* handle */
+/* DB SQLite IN-MEMORY con NOME (tag): più DB :memory: indipendenti nello stesso processo,
+ * registro path "mem:<tag>" — usato dal runtime managed per gli alias su Data Source=:memory:
+ * (il letterale ":memory:" resta il singolo DB storico delle gambe C). */
+int64_t gmb_rag_open_memory(const char* tag);
+/* Chiude e libera i soli handle "mem:<tag>" (isolamento tra run/programmi in-process). */
+int     gmb_rag_reset_memory(void);
+/* Guardia d'integrità del MODELLO per-collection (policy del runtime managed, storage qui):
+ * legge {digest,dimensions,modelVersion} o "{}" se la collection non esiste; il backfill
+ * scrive il digest solo se assente (mai sovrascrive). */
+char*   gmb_rag_model_info(const char* db, const char* coll);
+int     gmb_rag_set_model_digest(const char* db, const char* coll, const char* digest, const char* model_version);
 int     gmb_rag_close(int64_t h);
 int64_t gmb_rag_ensure_collection(const char* db, const char* name, int dims, const char* metric, const char* model_version);
 int64_t gmb_rag_ensure_collection_fmt(const char* db, const char* name, int dims, const char* metric, const char* model_version, const char* format);
@@ -2222,6 +2233,11 @@ char*   gmb_rag_search_sel(const char* db, const char* coll, const char* query, 
  * motore C; reranker non-default o minEvidence finita -> errore esplicito. Ritorno malloc. */
 char*   gmb_rag_context_sel(const char* db, const char* coll, const char* query, int topk,
                             int rerank, double min_evidence);
+/* Score lessicale del reranker KEYWORD (stesso `rag_keyword_score` usato dalla ricerca
+ * ibrida): frazione dei termini della query (>2 char, lowercase, distinct) presenti nel
+ * documento. Esportato per il client managed `KeywordReranker` (§0bis: una sola
+ * implementazione). */
+double  gmb_rag_keyword_score(const char* query, const char* doc);
 char*   gmb_rag_ask_sel(const char* db, const char* coll, const char* question, int topk,
                         int rerank, double min_evidence);
 char*   gmb_rag_context(const char* db, const char* coll, const char* query, int topk, const char* filter_json);       /* grounded context */
@@ -2820,6 +2836,9 @@ int gmb_ai_embed_dim(void);
 int gmb_ai_embed_text(const char* text, float* out, int cap);
 void gmb_ai_embed_unload(void);
 double* gmb_aiv_embed(const char* text, int dims, gmb_int_t* outn);
+/* Fixture deterministico (FNV-1a UTF-16 + sin + normalize L2), parità esatta col provider
+ * di test managed: esportato per farne un CLIENT (una sola implementazione, §0bis). */
+int gmb_fixture_embed(const char* text, int dims, float* out);
 
 /* gmb_image.c — F3 multimodale (2026-09-11): primitive PNG condivise (1 = ok, 0 = errore
  * via gmb_image_error()). Solo PNG in decode e encode: altri formati = errore esplicito. */

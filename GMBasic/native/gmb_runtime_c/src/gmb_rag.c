@@ -36,7 +36,7 @@
 /* ========================================================================
  * Handle registry (stesso pattern di gmb_vectordb.c: path → handle sqlite)
  * ======================================================================== */
-#define GMB_RAG_MAX 8
+#define GMB_RAG_MAX 64
 
 typedef struct {
     int used;
@@ -214,6 +214,97 @@ int64_t gmb_rag_open(const char* sqlite_path)
     return i;
 }
 
+int64_t gmb_rag_open_memory(const char* tag)
+{
+    char key[1040];
+    int i;
+    sqlite3* db = NULL;
+    snprintf(key, sizeof(key), "mem:%s", (tag && tag[0]) ? tag : "default");
+    for (i = 1; i < GMB_RAG_MAX; i++)
+        if (g_rdb[i].used && strcmp(g_rdb[i].path, key) == 0) return i;
+    for (i = 1; i < GMB_RAG_MAX; i++)
+        if (!g_rdb[i].used) break;
+    if (i >= GMB_RAG_MAX) return 0;
+    if (sqlite3_open(":memory:", &db) != SQLITE_OK)
+    {
+        if (db) sqlite3_close(db);
+        return 0;
+    }
+    sqlite3_exec(db, "PRAGMA foreign_keys=ON", NULL, NULL, NULL);
+    if (sqlite3_exec(db, kRagSchema, NULL, NULL, NULL) != SQLITE_OK) { sqlite3_close(db); return 0; }
+    rag_migrate(db);
+    rag_ensure_fts(db);
+    g_rdb[i].used = 1;
+    g_rdb[i].external = 0;
+    g_rdb[i].db = db;
+    strncpy(g_rdb[i].path, key, 1023);
+    return i;
+}
+
+int gmb_rag_reset_memory(void)
+{
+    int i, n = 0;
+    for (i = 1; i < GMB_RAG_MAX; i++)
+        if (g_rdb[i].used && !g_rdb[i].external && strncmp(g_rdb[i].path, "mem:", 4) == 0)
+        {
+            gmb_rag_close(i);
+            n++;
+        }
+    return n;
+}
+
+/* Guardia d'integrità del MODELLO per-collection: la POLICY (quale digest, quando
+ * rifiutare) resta nel runtime managed, lo STORAGE è qui (schema C). */
+char* gmb_rag_model_info(const char* db, const char* coll)
+{
+    char* out = (char*)malloc(1600);
+    if (!out) return NULL;
+    strcpy(out, "{}");
+    sqlite3* s = rag_db(rag_handle(db));
+    if (!s || !coll || !coll[0]) return out;
+    sqlite3_stmt* st = NULL;
+    if (sqlite3_prepare_v2(s,
+            "SELECT model_digest, dimensions, model_version FROM vec_collections WHERE name=$1",
+            -1, &st, NULL) != SQLITE_OK) return out;
+    sqlite3_bind_text(st, 1, coll, -1, SQLITE_TRANSIENT);
+    if (sqlite3_step(st) == SQLITE_ROW)
+    {
+        const char* dg = (const char*)sqlite3_column_text(st, 0);
+        int dims = sqlite3_column_int(st, 1);
+        const char* mv = (const char*)sqlite3_column_text(st, 2);
+        char edg[512]; size_t j = 0;
+        for (const char* q = dg ? dg : ""; *q && j < 500; q++)
+            if (*q == '"' || *q == '\\') { edg[j++] = '\\'; edg[j++] = *q; }
+            else edg[j++] = *q;
+        edg[j] = '\0';
+        char emv[512]; j = 0;
+        for (const char* q = mv ? mv : ""; *q && j < 500; q++)
+            if (*q == '"' || *q == '\\') { emv[j++] = '\\'; emv[j++] = *q; }
+            else emv[j++] = *q;
+        emv[j] = '\0';
+        snprintf(out, 1600, "{\"digest\":\"%s\",\"dimensions\":%d,\"modelVersion\":\"%s\"}",
+                 edg, dims, emv);
+    }
+    sqlite3_finalize(st);
+    return out;
+}
+
+int gmb_rag_set_model_digest(const char* db, const char* coll, const char* digest, const char* model_version)
+{
+    sqlite3* s = rag_db(rag_handle(db));
+    if (!s || !coll || !coll[0]) return 0;
+    sqlite3_stmt* st = NULL;
+    if (sqlite3_prepare_v2(s,
+            "UPDATE vec_collections SET model_digest=$1, model_version=$2 WHERE name=$3 AND (model_digest IS NULL OR model_digest='')",
+            -1, &st, NULL) != SQLITE_OK) return 0;
+    sqlite3_bind_text(st, 1, digest ? digest : "", -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 2, (model_version && model_version[0]) ? model_version : "fixture-v1", -1, SQLITE_TRANSIENT);
+    sqlite3_bind_text(st, 3, coll, -1, SQLITE_TRANSIENT);
+    int ok = sqlite3_step(st) == SQLITE_DONE;
+    sqlite3_finalize(st);
+    return ok;
+}
+
 /* Registra un handle sqlite ESISTENTE (area SQL OPEN condivisa, parità con AiVectorRuntime
  * C# che risolve l'alias nel SqlDriver). Lo schema RAG viene assicurato sull'area; l'handle
  * NON è posseduto (external): gmb_rag_close non lo chiude. Ritorna l'handle registro. */
@@ -248,6 +339,10 @@ int gmb_rag_close(int64_t h)
 
 int64_t rag_handle(const char* db)   /* db = alias SQL OPEN, path file o ":memory:" */
 {
+    /* DB in-memory CON NOME (`mem:<tag>`), creato da gmb_rag_open_memory: mai aprire un
+     * FILE con quel nome se l'handle non c'è (creerebbe un file `mem:...` in CWD). */
+    if (db && strncmp(db, "mem:", 4) == 0)
+        return gmb_rag_open_memory(db + 4);
     /* priorità all'alias aperto (parità AiVectorRuntime: prima FindAreaByAlias poi path) */
     if (db && db[0] && strcmp(db, ":memory:") != 0)
     {

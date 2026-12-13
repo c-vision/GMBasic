@@ -12,15 +12,7 @@
             "Name": "Key",
             "DataType": {
               "$type": "StringType",
-              "FixedLength": null,
-              "SourceToken": null,
-              "Position": {
-                "FileId": 0,
-                "Line": 0,
-                "Column": 0
-              },
-              "SourceLineIndex": -1,
-              "ScopeId": -1
+              "FixedLength": 32
             },
             "Length": 32
           },
@@ -28,35 +20,18 @@
             "Name": "Value",
             "DataType": {
               "$type": "StringType",
-              "FixedLength": null,
-              "SourceToken": null,
-              "Position": {
-                "FileId": 0,
-                "Line": 0,
-                "Column": 0
-              },
-              "SourceLineIndex": -1,
-              "ScopeId": -1
+              "FixedLength": 32
             },
             "Length": 32
           }
         ],
         "PrimaryKey": {
-          "Name": "PK",
-          "KeyExpression": "Key",
+          "Name": "Id",
+          "KeyExpression": "Id",
           "DataType": {
-            "$type": "StringType",
-            "FixedLength": null,
-            "SourceToken": null,
-            "Position": {
-              "FileId": 0,
-              "Line": 0,
-              "Column": 0
-            },
-            "SourceLineIndex": -1,
-            "ScopeId": -1
+            "$type": "StringType"
           },
-          "KeyLength": 32,
+          "KeyLength": 0,
           "IsUnique": true,
           "IsUnsafe": false
         },
@@ -65,26 +40,19 @@
             "Name": "IX_VAL",
             "KeyExpression": "Value",
             "DataType": {
-              "$type": "StringType",
-              "FixedLength": null,
-              "SourceToken": null,
-              "Position": {
-                "FileId": -1,
-                "Line": 0,
-                "Column": 0
-              },
-              "SourceLineIndex": -1,
-              "ScopeId": -1
+              "$type": "StringType"
             },
             "KeyLength": 32,
-            "IsUnique": false,
+            "IsUnique": true,
+            "KeyLayout": 2,
             "IsUnsafe": false
           }
         ],
         "ViewDefinitionQuery": null
       },
-      "SstFilesByLevel": {},
-      "RowCount": 1,
+      "SstFilesByLevel": {
+      },
+      "RowCount": 2,
       "RowCountTrusted": true
     },
     "_idx_KV_IX_VAL": {
@@ -92,47 +60,22 @@
       "Name": "_idx_KV_IX_VAL",
       "Schema": {
         "TypeName": "_idx_KV_IX_VAL",
-        "Fields": [
-          {
-            "Name": "PK",
-            "DataType": {
-              "$type": "StringType",
-              "FixedLength": null,
-              "SourceToken": null,
-              "Position": {
-                "FileId": -1,
-                "Line": 0,
-                "Column": 0
-              },
-              "SourceLineIndex": -1,
-              "ScopeId": -1
-            },
-            "Length": 32
-          }
-        ],
+        "Fields": [],
         "PrimaryKey": {
-          "Name": "IX_VAL",
-          "KeyExpression": "Value",
+          "Name": "Id",
+          "KeyExpression": "Id",
           "DataType": {
-            "$type": "StringType",
-            "FixedLength": null,
-            "SourceToken": null,
-            "Position": {
-              "FileId": -1,
-              "Line": 0,
-              "Column": 0
-            },
-            "SourceLineIndex": -1,
-            "ScopeId": -1
+            "$type": "StringType"
           },
-          "KeyLength": 32,
+          "KeyLength": 0,
           "IsUnique": true,
           "IsUnsafe": false
         },
         "SecondaryKeys": [],
         "ViewDefinitionQuery": null
       },
-      "SstFilesByLevel": {},
+      "SstFilesByLevel": {
+      },
       "RowCount": 2,
       "RowCountTrusted": true
     }

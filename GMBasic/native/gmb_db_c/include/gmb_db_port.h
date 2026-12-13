@@ -1177,6 +1177,12 @@ int DbfEngine_SortToMultiCond(DbfEngine* self, const char* destinationFilePath, 
                               const char* descCsv, const char* forText, const char* whileText,
                               int scopeKind, int scopeCount);
 int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath);
+/* COPY STRUCTURE EXTENDED TO <file>: crea un DBF "struttura estesa" (FIELD_NAME C:10,
+ * FIELD_TYPE C:1, FIELD_LEN N:4, FIELD_DEC N:3) con un record per campo della sorgente.
+ * CREATE <file> FROM <struttura>: ricrea uno schema dai record di un file esteso
+ * (tipi/lunghezze/decimali dal record; la sola creazione, l'apertura la fa il chiamante). */
+int DbfEngine_CopyStructureExtended(DbfEngine* self, const char* newFilePath);
+int DbfEngine_CreateFromStructure(const char* newFilePath, const char* structureFilePath);
 void DbfListFormatter_FormatValue(const char* valueUtf8, int isNull, int isBool, int boolVal,
                                   char* out, int cap);
 void DbfListFormatter_FormatLine(int64_t recordNumber, const char* const* values, int nValues,
@@ -1745,6 +1751,7 @@ int IsamOfflineMigrator_MigrateIfNeeded(const char* filePath, const IsamSchema* 
 int IsamOfflineMigrator_SelfCheck(void);
 
 int IsamOfflineToolkit_RecoverWal(const char* filePath);
+int IsamOfflineToolkit_SchemaJson(const char* filePath, char* out, int cap);
 int IsamOfflineToolkit_Repair(const char* filePath);
 int IsamOfflineToolkit_ReadHeader(const char* filePath, IsamFileHeader* out);
 Engine* IsamOfflineToolkit_OpenEngine(const char* filePath);
@@ -1758,6 +1765,18 @@ int IsamExportImport_ImportJson(const char* destinationIsdb, const char* inputJs
 int IsamExportImport_ExportDbf(const char* sourceIsdb, const char* outputDbfPath, const IsamSchema* schema);
 int IsamExportImport_ImportDbf(const char* sourceDbf, const char* destinationIsdb,
                                const char* primaryKeyFieldName, int primaryKeyLength);
+/* Variante con TYPE name e override nome/tipo per posizione (CONVERT DBF → ISAM TYPE <UDT>):
+ * fieldNames/fieldTypes sono array di short-code ("STRING","LONG",...) o NULL. */
+int IsamExportImport_ImportDbfEx(const char* sourceDbf, const char* destinationIsdb,
+                                 const char* primaryKeyFieldName, int primaryKeyLength,
+                                 const char* typeName,
+                                 const char* const* fieldNames, const char* const* fieldTypes,
+                                 int fieldCount);
+/* Copia canonica record DBF -> engine ISAM aperto (condivisa con gmb_db_isam_import_dbf). */
+int gmb_db_isam_copy_dbf_records(Engine* engine, const IsamFieldSchema* fields, int n, DbfEngine* dbf);
+/* Formattazione testuale tipizzata (CSV/DBF) e import JSON nell'engine aperto. */
+int IsamExportImport_FormatValue(const IsamFieldSchema* fs, const IsamFieldValue* v, char* out, int cap);
+int IsamExportImport_ImportJsonInto(Engine* e, const IsamFieldSchema* fields, int n, const char* inputJsonPath);
 int IsamExportImport_SelfCheck(void);
 
 #define IsamMemPath_Prefix "MEM:"

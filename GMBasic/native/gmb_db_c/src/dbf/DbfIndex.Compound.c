@@ -2061,9 +2061,12 @@ int MdxTagIndex_Seek(MdxTagIndex* self, const uint8_t* keyBytes, int keyLen, int
         return -1;
     }
     idx = mdx_find_key(self->Entries, self->nEntries, keyBytes, keyLen, &exact);
-    if (exact)
+    if (exact) {
+        while (idx > 0
+               && mdx_keycmp(keyBytes, keyLen, self->Entries[idx - 1].Key, self->Entries[idx - 1].KeyLen) == 0)
+            idx--;
         rec = self->Entries[idx].Recno;
-    else
+    } else
         rec = (soft && idx < self->nEntries) ? self->Entries[idx].Recno : -1;
     if (self->LockInited) pthread_mutex_unlock(&self->Lock);
     return rec;
@@ -3232,9 +3235,12 @@ int CdxTagIndex_Seek(CdxTagIndex* self, const uint8_t* keyBytes, int keyLen, int
         return -1;
     }
     idx = cdx_find_key(self->Entries, self->nEntries, keyBytes, keyLen, &exact);
-    if (exact)
+    if (exact) {
+        while (idx > 0
+               && mdx_keycmp(keyBytes, keyLen, self->Entries[idx - 1].Key, self->Entries[idx - 1].KeyLen) == 0)
+            idx--;
         rec = self->Entries[idx].Recno;
-    else
+    } else
         rec = (soft && idx < self->nEntries) ? self->Entries[idx].Recno : -1;
     if (self->LockInited) pthread_mutex_unlock(&self->Lock);
     return rec;

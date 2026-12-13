@@ -125,18 +125,12 @@ public class RddRealFileDriversTests
 
     private static SpeedDriver OpenSpeedFixture()
     {
-        var db = new Basic.Databases.Speed.Database(Fixture("kv.speed"), crossProcessLock: false);
-        var driver = new SpeedDriver(db, "KV");
-        SetSpeedTableId(driver, 1); // prima (unica) tabella del fixture
-        // Il SpeedDriver non ha lo schema UDT: i campi arrivano dall'USE ... OF Type.
-        // Per il test KV (campo 0=chiave, 1=valore) li imposta esplicitamente.
-        typeof(SpeedDriver).GetField("_fields", BindingFlags.NonPublic | BindingFlags.Instance)!
-            .SetValue(driver, new[]
-            {
-                new RddFieldInfo("Key", new Basic.StringType(), 32, 0, 0),
-                new RddFieldInfo("Value", new Basic.StringType(), 32, 1, 1),
-            });
-        return driver;
+        // I test SPEED aprono il database in SCRITTURA (manifest/WAL): si usa una COPIA in
+        // work/ così la fixture versionata resta read-only e stabile tra le esecuzioni.
+        var dir = Work("kv_speed_ro");
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        CopyDirectory(Fixture("kv.speed"), dir);
+        return OpenSpeedAt(dir);
     }
 
     // ====================================================================
@@ -455,6 +449,27 @@ public class RddRealFileDriversTests
         Assert.Equal("third-record-line", d2.GetFieldValue(0)?.ToString()?.Trim());
         Assert.Equal(3, d2.Seek(new DbSeekInfo { Key = "fourth" }) ? d2.CurrentKeyNo() : -1);
         d2.Close();
+    }
+
+    [Fact]
+    public void DelimDriver_CustomSeparator_ReadWrite()
+    {
+        EnsureFixtures();
+        var path = Work("pipe.delim");
+        File.WriteAllText(path, "id|label\n1|foo\n2|bar\n");
+
+        var d = new DelimDriver("|");
+        d.Open(new DbOpenInfo { FileName = path, Alias = "PD" });
+        d.GoTop();
+        Assert.Equal("foo", d.GetFieldValue(d.GetFieldIndex("label"))?.ToString());
+
+        d.GoBottom();
+        d.PutCurrentRecord(new Dictionary<int, object?> { [1] = "baz" });
+        d.Close();
+
+        var text = File.ReadAllText(path);
+        Assert.Contains("2|baz", text);
+        Assert.DoesNotContain("2,bar", text);
     }
 
     // ====================================================================

@@ -515,6 +515,10 @@ public sealed partial class Parser
                 if (n.Scope != null) DumpNodeRecursive(n.Scope, nextIndent);
                 if (n.Destination != null) DumpNodeRecursive(n.Destination, nextIndent);
                 break;
+            case DbfCreateFromStmt n:
+                DumpNodeRecursive(n.FileName, nextIndent);
+                DumpNodeRecursive(n.StructureFile, nextIndent);
+                break;
         }
     }
 }

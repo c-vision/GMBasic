@@ -5207,6 +5207,139 @@ int DbfEngine_CloneStructure(DbfEngine* self, const char* newFilePath)
     return DbfFile_CloneStructureEx(self->dbfFile, newFilePath, 0);
 }
 
+/* ── COPY STRUCTURE EXTENDED / CREATE FROM ───────────────────────────────────────────
+ * Formato "struttura estesa" classico (dBASE III/Clipper):
+ *   FIELD_NAME C 10, FIELD_TYPE C 1, FIELD_LEN N 4, FIELD_DEC N 3
+ * Un record per campo. COPY STRUCTURE EXTENDED scrive il file; CREATE ... FROM lo legge
+ * e ricrea lo schema. UNA implementazione per tutte le gambe (§0bis). */
+static void eng_trim_both(char* s)
+{
+    char* b = s;
+    size_t n;
+    if (!s) return;
+    while (*b == ' ' || *b == '\t') b++;
+    if (b != s) memmove(s, b, strlen(b) + 1);
+    n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t')) s[--n] = 0;
+}
+
+int DbfEngine_CopyStructureExtended(DbfEngine* self, const char* newFilePath)
+{
+    DbfField defs[4];
+    DbfField srcFields[256];
+    int nFields = 0, nSrc = 0, i, payloadLen;
+    const DbfField* fields;
+    DbfEngine* dest;
+    const DbfField* df;
+    int dn = 0;
+    uint8_t* payload;
+    if (!self || !self->dbfFile || !newFilePath) return GMB_DB_ARG;
+    fields = DbfFile_get_Fields(self->dbfFile, &nSrc);
+    if (!fields || nSrc <= 0) return GMB_DB_ARG;
+    if (nSrc > 256) nSrc = 256;
+    memcpy(srcFields, fields, sizeof(DbfField) * (size_t)nSrc);
+    defs[0] = DbfField_Create("FIELD_NAME", 'C', 10, 0);
+    defs[1] = DbfField_Create("FIELD_TYPE", 'C', 1, 0);
+    defs[2] = DbfField_Create("FIELD_LEN", 'N', 4, 0);
+    defs[3] = DbfField_Create("FIELD_DEC", 'N', 3, 0);
+    unlink(newFilePath);
+    if (DbfFile_CreateNewEx(newFilePath, "windows-1252", 0x03, defs, 4) != GMB_DB_OK)
+        return GMB_DB_ERR;
+    dest = DbfEngine_New(newFilePath, NULL, 0, 1, LockingStrategy_IntraProcess);
+    if (!dest) { unlink(newFilePath); return GMB_DB_ERR; }
+    df = DbfFile_get_Fields(dest->dbfFile, &dn);
+    payloadLen = (int)DbfFile_get_Header(dest->dbfFile)->RecordLength - 1;
+    payload = (uint8_t*)malloc((size_t)(payloadLen > 0 ? payloadLen : 1));
+    if (!payload) { DbfEngine_Dispose(dest); unlink(newFilePath); return GMB_DB_ERR; }
+    for (i = 0; i < nSrc; i++) {
+        char num[32];
+        memset(payload, ' ', (size_t)(payloadLen > 0 ? payloadLen : 0));
+        if (dn >= 1) {
+            int off = eng_field_offset(df, dn, 0);
+            DbfFieldWriter_Write(payload + off, df[0].Length, &df[0], srcFields[i].Name, NULL);
+        }
+        if (dn >= 2) {
+            char tb[2]; tb[0] = (char)srcFields[i].Type; tb[1] = 0;
+            int off = eng_field_offset(df, dn, 1);
+            DbfFieldWriter_Write(payload + off, df[1].Length, &df[1], tb, NULL);
+        }
+        if (dn >= 3) {
+            snprintf(num, sizeof(num), "%u", (unsigned)srcFields[i].Length);
+            int off = eng_field_offset(df, dn, 2);
+            DbfFieldWriter_Write(payload + off, df[2].Length, &df[2], num, NULL);
+        }
+        if (dn >= 4) {
+            snprintf(num, sizeof(num), "%u", (unsigned)srcFields[i].DecimalCount);
+            int off = eng_field_offset(df, dn, 3);
+            DbfFieldWriter_Write(payload + off, df[3].Length, &df[3], num, NULL);
+        }
+        if (DbfEngine_AppendRecord(dest, payload, payloadLen) != GMB_DB_OK) {
+            free(payload); DbfEngine_Dispose(dest); unlink(newFilePath);
+            return GMB_DB_ERR;
+        }
+    }
+    free(payload);
+    DbfEngine_Dispose(dest);
+    return GMB_DB_OK;
+}
+
+int DbfEngine_CreateFromStructure(const char* newFilePath, const char* structureFilePath)
+{
+    DbfEngine* src;
+    const DbfField* sf;
+    DbfField defs[256];
+    int nSrc = 0, n = 0, iName, iType, iLen, iDec;
+    int rc;
+    if (!newFilePath || !structureFilePath) return GMB_DB_ARG;
+    src = DbfEngine_New(structureFilePath, NULL, 0, 1, LockingStrategy_IntraProcess);
+    if (!src) return GMB_DB_ERR;
+    sf = DbfFile_get_Fields(src->dbfFile, &nSrc);
+    iName = eng_find_field(sf, nSrc, "FIELD_NAME");
+    if (iName < 0) iName = eng_find_field(sf, nSrc, "FIELDNAME");
+    if (iName < 0) iName = eng_find_field(sf, nSrc, "NAME");
+    iType = eng_find_field(sf, nSrc, "FIELD_TYPE");
+    if (iType < 0) iType = eng_find_field(sf, nSrc, "TYPE");
+    iLen = eng_find_field(sf, nSrc, "FIELD_LEN");
+    if (iLen < 0) iLen = eng_find_field(sf, nSrc, "LEN");
+    if (iLen < 0) iLen = eng_find_field(sf, nSrc, "FIELD_LENGTH");
+    iDec = eng_find_field(sf, nSrc, "FIELD_DEC");
+    if (iDec < 0) iDec = eng_find_field(sf, nSrc, "DEC");
+    if (iDec < 0) iDec = eng_find_field(sf, nSrc, "FIELD_DECIMAL");
+    if (iName < 0 || iType < 0 || iLen < 0) {
+        DbfEngine_Dispose(src);
+        return GMB_DB_ERR;
+    }
+    DbfEngine_GoTop(src);
+    while (!src->eof && n < 256) {
+        char nameBuf[128], typeBuf[64], lenBuf[64], decBuf[64];
+        char type;
+        int flen, fdec;
+        nameBuf[0] = typeBuf[0] = lenBuf[0] = decBuf[0] = 0;
+        if (DbfEngine_GetFieldText(src, iName, nameBuf, (int)sizeof(nameBuf)) != GMB_DB_OK) nameBuf[0] = 0;
+        if (DbfEngine_GetFieldText(src, iType, typeBuf, (int)sizeof(typeBuf)) != GMB_DB_OK) typeBuf[0] = 0;
+        if (DbfEngine_GetFieldText(src, iLen, lenBuf, (int)sizeof(lenBuf)) != GMB_DB_OK) lenBuf[0] = 0;
+        if (iDec >= 0 && DbfEngine_GetFieldText(src, iDec, decBuf, (int)sizeof(decBuf)) != GMB_DB_OK) decBuf[0] = 0;
+        eng_trim_both(nameBuf); eng_trim_both(typeBuf);
+        eng_trim_both(lenBuf); eng_trim_both(decBuf);
+        type = typeBuf[0] ? (char)toupper((unsigned char)typeBuf[0]) : 0;
+        flen = atoi(lenBuf);
+        fdec = atoi(decBuf);
+        if (nameBuf[0] && type && flen > 0) {
+            if (flen > 255) flen = 255;
+            if (fdec < 0) fdec = 0;
+            if (fdec > 255) fdec = 255;
+            nameBuf[10] = 0;   /* DBF: nome campo max 10 char significativi */
+            defs[n++] = DbfField_Create(nameBuf, (uint8_t)type, (uint8_t)flen, (uint8_t)fdec);
+        }
+        DbfEngine_Skip(src, 1);
+    }
+    DbfEngine_Dispose(src);
+    if (n <= 0) return GMB_DB_ERR;
+    unlink(newFilePath);
+    rc = DbfFile_CreateNewEx(newFilePath, "windows-1252", 0x03, defs, n);
+    return rc == GMB_DB_OK ? GMB_DB_OK : GMB_DB_ERR;
+}
+
 /* Scope ESPLICITO del comando corrente (COPY/SORT/TOTAL/APPEND FROM):
  * FOR salta i record che non soddisfano e continua, WHILE TERMINA la scansione al primo
  * che non soddisfa (semantica Clipper). I due testi arrivano dall'AST (non dal filtro

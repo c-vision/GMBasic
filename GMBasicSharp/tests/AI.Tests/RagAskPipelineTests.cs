@@ -1,39 +1,29 @@
 // FILE: Sqlite.Tests.Vector.RagAskPipelineTests
+// Contratto di RagAskPipeline (pura funzione: bundle + completer): il retrieval dal motore C
+// produce VectorSearchResult, qui si verifica la risposta LLM e la sentinella di evidenza.
 using Basic.SQLite.Vector;
 using Basic.AI.Rag;
 using FluentAssertions;
-using Microsoft.Data.Sqlite;
 
 namespace AI.Tests;
 
 [Trait("Category", "Fast")]
-public sealed class RagAskPipelineTests : IDisposable
+public sealed class RagAskPipelineTests
 {
-    private readonly SqliteConnection _connection = new("Data Source=:memory:");
-
     public RagAskPipelineTests()
     {
         LlmCompleterResolver.Default = new FixtureLlmCompleter();
-        _connection.Open();
-        // P0a: fixture esplicito (non più default silenzioso del costruttore).
-        _fixture = new FixtureEmbeddingProvider();
-        EmbeddingProviderResolver.Default = _fixture;
-        EmbeddingProviderResolver.ActiveDimensions = 32;
     }
-
-    private readonly FixtureEmbeddingProvider _fixture;
 
     [Fact]
     public void Ask_ReturnsSnippetFromTopHit_OnIndexedCorpus()
     {
-        var indexer = new SqlVectorIndexer(_connection, _fixture);
-        var collectionId = indexer.EnsureCollection("kb", 32, VectorMetric.Cosine);
-        indexer.IndexText(collectionId, "doc-1",
-            "Vector databases enable semantic retrieval over unstructured knowledge bases.");
-
-        var search = new SqlVectorSearch(_connection, _fixture);
-        var response = search.HybridSearchByText(collectionId, "semantic retrieval", topK: 3);
-        var bundle = RagContextBundle.FromResults(response.Results);
+        var bundle = RagContextBundle.FromResults(
+        [
+            new VectorSearchResult(1, 1, "doc-1",
+                "Vector databases enable semantic retrieval over unstructured knowledge bases.",
+                0.92f, "fixture-v1", null),
+        ]);
 
         var answer = RagAskPipeline.Ask(bundle, "What enables semantic retrieval?");
 
@@ -44,12 +34,8 @@ public sealed class RagAskPipelineTests : IDisposable
     [Fact]
     public void Ask_EmptyCorpus_ReturnsInsufficientMessage()
     {
-        var indexer = new SqlVectorIndexer(_connection, _fixture);
-        indexer.EnsureCollection("empty", 32, VectorMetric.Cosine);
         var bundle = RagContextBundle.FromResults([]);
-
         var answer = RagAskPipeline.Ask(bundle, "anything");
-
         answer.Should().Contain("insufficient evidence");
     }
 
@@ -59,6 +45,4 @@ public sealed class RagAskPipelineTests : IDisposable
         VectorSettings.TryLoadFromFile(Path.Combine(Path.GetTempPath(), $"no-settings-{Guid.NewGuid():N}.json"))
             .Should().BeNull();
     }
-
-    public void Dispose() => _connection.Dispose();
 }
