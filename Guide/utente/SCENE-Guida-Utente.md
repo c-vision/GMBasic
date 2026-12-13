@@ -1589,8 +1589,9 @@ Il terreno ha quattro guide di dettaglio:
 MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
 `scene_terrain_http.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
-lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (un corpo che cammina sul DEM, con la
-quota dei piedi da `SCENE.TERRAINZENU`). Le golden del terreno sono in `shared/minitests/3d/golden/`
+lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
+DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
+`shared/minitests/3d/golden/`
 (`terrain_tile`, `terrain_skirt0`, `terrain_morph`) e le verifica `tools/sh/check_3d_oracle.sh`;
 il banco dei tempi è `tools/sh/bench_3d.sh --terrain N`.
 

@@ -104,15 +104,17 @@ static int terrain_frame(gmb_3d_target_t* t, double skirt, double morphfactor,
 
 int p10_scene_terrain_tile(gmb_3d_target_t* t)
 {
-    /* 1000 m di quota, 1400 m a sud: la collina riempie il frame e il bordo sud
-     * resta in vista, dove la fascia scende. */
-    return terrain_frame(t, 40.0, 1.0, 1000.0, -1400.0, -35.0);
+    /* Camera bassa FUORI dal bordo sud (70 m, 800 m a sud del centro, 4° in basso):
+     * il bordo cade di taglio davanti alla camera e la fascia che scende si legge
+     * come una parete (con 40 m di skirt la coppia differisce di 3552 px, contro i
+     * 386 px della camera alta sulla collina). */
+    return terrain_frame(t, 40.0, 1.0, 70.0, -800.0, -4.0);
 }
 
 int p10_scene_terrain_skirt0(gmb_3d_target_t* t)
 {
     /* Stessa camera e stessa quota propria: l'unica differenza è la fascia. */
-    return terrain_frame(t, 0.0, 1.0, 1000.0, -1400.0, -35.0);
+    return terrain_frame(t, 0.0, 1.0, 70.0, -800.0, -4.0);
 }
 
 int p10_scene_terrain_morph(gmb_3d_target_t* t)
