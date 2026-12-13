@@ -4571,6 +4571,11 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
              * devono comportarsi come IL/PCode/VM-C, non come un DOUBLE. */
             if (s->dim_type && strcasecmp(s->dim_type, "DATETIME") == 0)
                 v->elem_datetime = 1;
+            /* `DIM a(...) AS BIT/BOOLEAN`: gli ELEMENTI sono booleani → TYPENAME "BIT" e
+             * VALTYPE "L" (parità IL/PCode/VM-C), anche se la rappresentazione C è double*. */
+            if (s->dim_type && (strcasecmp(s->dim_type, "BIT") == 0
+                || strcasecmp(s->dim_type, "BOOL") == 0 || strcasecmp(s->dim_type, "BOOLEAN") == 0))
+                v->elem_bit = 1;
             /* Il pre-pass di registrazione può ripassare sulla STESSA istruzione DIM
              * (registrazione idempotente): annotando l'istruzione che ha dichiarato la
              * variabile, il controllo di duplicato sotto distingue la ri-registrazione
@@ -9649,6 +9654,24 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
             /* VALTYPE(TRUE/FALSE) → "L" (booleano) — parità gmb_val_valtype/IL. */
             sb_put(&c->out, "gmb_string_alloc(\"L\")"); return 1;
         }
+        /* Variabile DIM AS BIT/BOOL/BOOLEAN: lettera "L" (parità IL/PCode/VM-C). In C è un
+         * gmb_double_t, quindi gmb_val_valtype la riportava come "N". Stessa classe del
+         * TYPENAME "BIT" (var_t.is_bit), che qui mancava. */
+        if (args[0]->kind == GMB_EXPR_VAR && args[0]->var) {
+            var_t* btv2 = lookup_var(c, args[0]->var);
+            if (btv2 && btv2->is_bit && !btv2->is_array) {
+                sb_put(&c->out, "gmb_string_alloc(\"L\")"); return 1;
+            }
+        }
+        /* ELEMENTO di un array `AS BIT/BOOLEAN` (a(i)): lettera "L" (parità IL/PCode/VM-C),
+         * anche se la rappresentazione C è double* (var_t.elem_bit). */
+        if (args[0]->kind == GMB_EXPR_CALL && args[0]->var && args[0]->nargs >= 1
+            && !strchr(args[0]->var, '.')) {
+            var_t* bev = lookup_var(c, args[0]->var);
+            if (bev && bev->is_array && bev->elem_bit) {
+                sb_put(&c->out, "gmb_string_alloc(\"L\")"); return 1;
+            }
+        }
         sb_put(&c->out, "gmb_val_valtype(");
         var_t* vv = (args[0]->kind == GMB_EXPR_VAR && args[0]->var) ? lookup_var(c, args[0]->var) : NULL;
         if (args[0]->kind == GMB_EXPR_VAR && args[0]->var && strcasecmp(args[0]->var, "NIL") == 0) {
@@ -13153,6 +13176,17 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
                     sb_put(&c->out, "gmb_string_alloc(\"BIT\")");
                     return;
                 }
+            }
+        }
+        /* ELEMENTO di un array `AS BIT/BOOLEAN` (a(i)): "BIT" (parità IL/PCode/VM-C),
+         * anche se la rappresentazione C è double* (var_t.elem_bit). L'elemento è un
+         * GMB_EXPR_CALL sul nome dell'array (stessa forma di elem_datetime). */
+        if (args[0]->kind == GMB_EXPR_CALL && args[0]->var && args[0]->nargs >= 1
+            && !strchr(args[0]->var, '.')) {
+            var_t* bev = lookup_var(c, args[0]->var);
+            if (bev && bev->is_array && bev->elem_bit) {
+                sb_put(&c->out, "gmb_string_alloc(\"BIT\")");
+                return;
             }
         }
         /* Variabile VARIANTE: il nome del tipo è quello del VALORE a runtime
