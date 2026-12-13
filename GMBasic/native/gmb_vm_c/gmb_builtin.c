@@ -2102,8 +2102,11 @@ static void gmb_bf_53(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_
 }
 static void gmb_bf_20(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
-            bout->result = (args[0].type == 2 && args[0].ref && ((gmb_obj_string_t*)args[0].ref)->length > 0)
-                ? (double)(unsigned char)((gmb_obj_string_t*)args[0].ref)->data[0] : 0;
+            /* ASC(s): code point del primo carattere (parità IL `value[0]`). Prima
+             * restituiva il primo BYTE: ASC("é")=195 contro 233 di IL (divergenza 2026-12-12). */
+            bout->result = (args[0].type == 2 && args[0].ref)
+                ? (double)gmb_utf8_first_codepoint(((gmb_obj_string_t*)args[0].ref)->data,
+                                                   ((gmb_obj_string_t*)args[0].ref)->length) : 0;
 }
 static void gmb_bf_21(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
@@ -4128,35 +4131,29 @@ static void gmb_bf_333(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
 static void gmb_bf_330(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
         {
+            /* PADL/PADR/PADC (func_code 330/331/332): delega al runtime condiviso
+             * (gmb_string_padl/padr/padc), che conta CODEPOINT e non tronca PADL/PADR.
+             * Prima era una copia inline BYTE-based: divergeva da IL su testo UTF-8
+             * (PADL("café",8) dava 3 spazi contro 4) e troncava PADL/PADR se più lunghi
+             * (divergenza 2026-12-12, AGENTS §0bis: una sola fonte nel runtime). */
             if (argc >= 2 && args[0].type == 2 && args[0].ref)
             {
                 gmb_obj_string_t* s0 = (gmb_obj_string_t*)args[0].ref;
-                int w = (int)args[1].num;
-                char pc = argc >= 3 && args[2].type == 2 && args[2].ref
-                    ? ((gmb_obj_string_t*)args[2].ref)->data[0] : ' ';
-                int len = (int)s0->length;
-                char* out = (char*)calloc((size_t)(w + 1), 1);
-                if (out)
+                gmb_string_t a = { s0->data, s0->length, 1 };
+                gmb_string_t fill = { 0 };
+                if (argc >= 3 && args[2].type == 2 && args[2].ref)
                 {
-                    if (func_code == 330) 
-                    {
-                        int pad = w - len; for (int i = 0; i < pad && i < w; i++) out[i] = pc;
-                        for (int i = 0; i < len && pad + i < w; i++) out[pad + i] = s0->data[i];
-                    }
-                    else if (func_code == 331) 
-                    {
-                        for (int i = 0; i < len && i < w; i++) out[i] = s0->data[i];
-                        for (int i = len; i < w; i++) out[i] = pc;
-                    }
-                    else 
-                    {
-                        int pad = w - len; int left = pad / 2;
-                        for (int i = 0; i < left && i < w; i++) out[i] = pc;
-                        for (int i = 0; i < len && left + i < w; i++) out[left + i] = s0->data[i];
-                        for (int i = left + len; i < w; i++) out[i] = pc;
-                    }
-                    gmb_obj_string_t* r = gmb_str_cstr(out);
-                    free(out);
+                    gmb_obj_string_t* f = (gmb_obj_string_t*)args[2].ref;
+                    fill.data = f->data; fill.length = f->length; fill.ref_count = 1;
+                }
+                gmb_int_t w = (gmb_int_t)args[1].num;
+                gmb_string_t out = func_code == 331 ? gmb_string_padr(a, w, fill)
+                                 : func_code == 332 ? gmb_string_padc(a, w, fill)
+                                                    : gmb_string_padl(a, w, fill);
+                if (out.data)
+                {
+                    gmb_obj_string_t* r = gmb_str_alloc(out.data, (uint32_t)out.length);
+                    gmb_string_free(&out);
                     bout->is_num = 0; bout->result_ref = (gmb_obj_t*)r; bout->result_ref_bt = GMB_BT_STRING;
                 }
                 else { bout->is_num = 0; bout->result_ref = NULL; }

@@ -12,6 +12,11 @@
 #include <stdlib.h>
 #include <stdio.h>
 
+/* Helper UTF-8 definiti più sotto in questo file: dichiarati qui perché PADL/PADR/PADC
+ * (più sopra) li usano. Contano/avanzano per CODEPOINT, non per byte. */
+static size_t gmb_utf8_len_cp(const char* s, size_t n);
+static size_t gmb_utf8_bytes_for_cp(const char* s, size_t n, size_t cp);
+
 /* ── CARATTERI (code point Unicode) vs BYTE ─────────────────────────────────
  * LEN conta i CARATTERI (code point): "─" = 1, "é" = 1, "😀" = 1 (4 byte in UTF-8).
  * LENB conta i BYTE della codifica UTF-8 (l'unica cosa che serve per buffer/file/limiti).
@@ -257,44 +262,70 @@ gmb_string_t gmb_dup(gmb_int_t n, int ch) {
     return gmb_dup_cp(n, ch);
 }
 
-/* PADC/PADL/PADR(s, len[, fill]): padding a lunghezza len col primo char di fill.
+/* PADC/PADL/PADR(s, len[, fill]): padding a lunghezza len (in CODEPOINT, non byte) col
+   primo CARATTERE di fill (ripetuto intero: se fill="·" i fill sono "··", non byte grezzi).
    Semantica allineata a StringHelpers/CommonLib.StringUtils (IL): PADL/PADR non
-   troncano se s è più lunga; PADC tronca a len. */
-static char gmb_pad_fill(gmb_string_t fill) { return (fill.data && fill.length > 0) ? fill.data[0] : ' '; }
+   troncano se s è più lunga; PADC tronca a len. La lunghezza e il troncamento contano
+   CODEPOINT (prima contavano BYTE: PADL("café",8) dava 3 spazi su C contro 4 su IL). */
+static void gmb_pad_fill_char(gmb_string_t fill, char out[5], int* out_len) {
+    const char* p = (fill.data && fill.length > 0) ? fill.data : " ";
+    int l = 1;
+    if (p[0]) {
+        unsigned char b = (unsigned char)p[0];
+        if ((b & 0xE0) == 0xC0) l = 2;
+        else if ((b & 0xF0) == 0xE0) l = 3;
+        else if ((b & 0xF8) == 0xF0) l = 4;
+    }
+    if ((size_t)l > fill.length) l = 1;
+    for (int i = 0; i < l; i++) out[i] = p[i];
+    *out_len = l;
+}
 gmb_string_t gmb_string_padl(gmb_string_t s, gmb_int_t len, gmb_string_t fill) {
     if (!s.data) return gmb_string_alloc("");
-    if ((gmb_int_t)s.length >= len) return gmb_string_alloc(s.data);
-    char f = gmb_pad_fill(fill);
-    size_t total = (size_t)len, sl = s.length, p = total - sl;
+    size_t scp = gmb_utf8_len_cp(s.data, s.length);
+    if ((gmb_int_t)scp >= len) return gmb_string_alloc(s.data);
+    char f[5]; int fl = 0; gmb_pad_fill_char(fill, f, &fl);
+    size_t p = (size_t)len - scp, sl = s.length, total = sl + p * (size_t)fl;
     char* buf = (char*)malloc(total + 1);
     if (!buf) return gmb_string_alloc("");
-    for (size_t i = 0; i < p; i++) buf[i] = f;
-    memcpy(buf + p, s.data, sl); buf[total] = 0;
+    size_t o = 0;
+    for (size_t i = 0; i < p; i++) { memcpy(buf + o, f, (size_t)fl); o += (size_t)fl; }
+    memcpy(buf + o, s.data, sl); buf[total] = 0;
     gmb_string_t r = gmb_string_alloc(buf); free(buf); return r;
 }
 gmb_string_t gmb_string_padr(gmb_string_t s, gmb_int_t len, gmb_string_t fill) {
     if (!s.data) return gmb_string_alloc("");
-    if ((gmb_int_t)s.length >= len) return gmb_string_alloc(s.data);
-    char f = gmb_pad_fill(fill);
-    size_t total = (size_t)len, sl = s.length, p = total - sl;
+    size_t scp = gmb_utf8_len_cp(s.data, s.length);
+    if ((gmb_int_t)scp >= len) return gmb_string_alloc(s.data);
+    char f[5]; int fl = 0; gmb_pad_fill_char(fill, f, &fl);
+    size_t p = (size_t)len - scp, sl = s.length, total = sl + p * (size_t)fl;
     char* buf = (char*)malloc(total + 1);
     if (!buf) return gmb_string_alloc("");
     memcpy(buf, s.data, sl);
-    for (size_t i = 0; i < p; i++) buf[sl + i] = f;
+    size_t o = sl;
+    for (size_t i = 0; i < p; i++) { memcpy(buf + o, f, (size_t)fl); o += (size_t)fl; }
     buf[total] = 0;
     gmb_string_t r = gmb_string_alloc(buf); free(buf); return r;
 }
 gmb_string_t gmb_string_padc(gmb_string_t s, gmb_int_t len, gmb_string_t fill) {
     if (!s.data) return gmb_string_alloc("");
-    char f = gmb_pad_fill(fill);
-    size_t sl = s.length;
-    if (sl >= (size_t)len) { char* t = (char*)malloc((size_t)len + 1); if(!t) return gmb_string_alloc(""); memcpy(t, s.data, (size_t)len); t[(size_t)len]=0; gmb_string_t r = gmb_string_alloc(t); free(t); return r; }
-    size_t total = (size_t)len, padAmount = total - sl, pl = padAmount / 2, pr = padAmount - pl;
+    char f[5]; int fl = 0; gmb_pad_fill_char(fill, f, &fl);
+    size_t sl = s.length, scp = gmb_utf8_len_cp(s.data, sl);
+    if (scp >= (size_t)len) {
+        /* tronca a `len` CODEPOINT (non byte): nessun taglio a metà carattere. */
+        size_t cut = gmb_utf8_bytes_for_cp(s.data, sl, (size_t)len);
+        char* t = (char*)malloc(cut + 1); if (!t) return gmb_string_alloc("");
+        memcpy(t, s.data, cut); t[cut] = 0;
+        gmb_string_t r = gmb_string_alloc(t); free(t); return r;
+    }
+    size_t padAmount = (size_t)len - scp, pl = padAmount / 2, pr = padAmount - pl;
+    size_t total = sl + padAmount * (size_t)fl;
     char* buf = (char*)malloc(total + 1);
     if (!buf) return gmb_string_alloc("");
-    for (size_t i = 0; i < pl; i++) buf[i] = f;
-    memcpy(buf + pl, s.data, sl);
-    for (size_t i = 0; i < pr; i++) buf[pl + sl + i] = f;
+    size_t o = 0;
+    for (size_t i = 0; i < pl; i++) { memcpy(buf + o, f, (size_t)fl); o += (size_t)fl; }
+    memcpy(buf + o, s.data, sl); o += sl;
+    for (size_t i = 0; i < pr; i++) { memcpy(buf + o, f, (size_t)fl); o += (size_t)fl; }
     buf[total] = 0;
     gmb_string_t r = gmb_string_alloc(buf); free(buf); return r;
 }

@@ -216,3 +216,14 @@ char* gmb_utf8_case(const char* src, size_t len, int to_upper, size_t* out_len) 
     if (out_len) *out_len = o;
     return out;
 }
+
+/* ASC(s): code point del PRIMO carattere (parità IL `StringHelpers.Asc = value[0]`).
+ * Decodifica UTF-8 (prima le gambe C restituivano il primo BYTE: ASC("é")=195 contro
+ * 233 di IL). Stringa vuota/NULL → 0. Per i caratteri BMP coincide con l'unità UTF-16
+ * che ritorna .NET; per gli astrali ritorna il code point intero (edge non usato). */
+gmb_int_t gmb_utf8_first_codepoint(const char* s, size_t n) {
+    if (!s || n == 0) return 0;
+    int len = 0;
+    uint32_t cp = gmb_utf8_decode((const unsigned char*)s, n, &len);
+    return (gmb_int_t)cp;
+}

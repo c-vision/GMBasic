@@ -55,9 +55,11 @@ static int st_chr(ctx_t* c, gmb_expr_t** a, int n) {
 }
 static int st_asc(ctx_t* c, gmb_expr_t** a, int n) {
     if (n != 1) return 0;
+    /* ASC(s): code point del primo carattere (parità IL `value[0]`). Prima prendeva il
+     * primo BYTE (ASC("é")=195 contro 233 di IL) — divergenza 2026-12-12. */
     sb_put(&c->out, "({ gmb_string_t __as = ");
     emit_str_operand(c, a[0]);
-    sb_put(&c->out, "; (__as.data && __as.length > 0 ? (gmb_double_t)(unsigned char)__as.data[0] : 0); })");
+    sb_put(&c->out, "; (gmb_double_t)gmb_utf8_first_codepoint(__as.data, __as.length); })");
     return 1;
 }
 static int st_str(ctx_t* c, gmb_expr_t** a, int n) {

@@ -1134,6 +1134,8 @@ gmb_string_t gmb_str_lower(gmb_string_t s);
  * gmb_str_upper/gmb_str_lower. Ritorna un buffer malloc'd (da liberare) e la lunghezza in
  * *out_len; NULL su errore di allocazione. Vedi gmb_unicode_case.c. */
 char* gmb_utf8_case(const char* src, size_t len, int to_upper, size_t* out_len);
+/* ASC(s): code point del primo carattere UTF-8 (parità IL `Asc`). 0 se vuota. */
+gmb_int_t gmb_utf8_first_codepoint(const char* s, size_t n);
 gmb_bool_t gmb_str_contains(gmb_string_t s, gmb_string_t sub);
 gmb_bool_t gmb_str_startswith(gmb_string_t s, gmb_string_t prefix);
 gmb_bool_t gmb_str_endswith(gmb_string_t s, gmb_string_t suffix);
