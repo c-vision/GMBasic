@@ -392,22 +392,69 @@ gmb_int_t gmb_dt_weekday(gmb_double_t oa) {
     int w = (int)((days + 4) % 7); if (w < 0) w += 7; /* 1970-01-01 gio = 4 */
     return w + 1; /* dom=1..sab=7 */
 }
+/* Intervallo canonico di DATEADD/DATEDIFF: il parser e' ESATTO (token corti documentati
+ * `d`,`h`,`n`,`s`,`m` + le varianti d'anno `y`,`yy`,`yyy`,`yyyy`), come il canone gestito
+ * (CommonLib.DateUtils), NON il solo primo carattere. Con il primo carattere `"minute"`
+ * iniziava per 'm' ed era interpretato come MESE (aggiunta di un mese SILENZIOSA su
+ * VM-C/C99, mentre IL/PCode lanciano "Invalid interval"), e `"day"`/`"hour"`/`"second"`/
+ * `"month"`/`"year"` erano accettati SOLO dalle gambe C. Ritorna:
+ *   0=giorno 1=ora 2=minuto 3=secondo 4=mese 5=anno, -1=NON valido. */
+static int gmb_dt_interval_code(const char* iv) {
+    if (!iv || !iv[0]) return -1;
+    if (iv[1] == '\0') {
+        switch (tolower((unsigned char)iv[0])) {
+            case 'd': return 0;
+            case 'h': return 1;
+            case 'n': return 2;
+            case 's': return 3;
+            case 'm': return 4;
+            case 'y': return 5;
+            default:  return -1;
+        }
+    }
+    /* Anno: qualunque sequenza di 'y'/'Y' da 1 a 4 caratteri (canone gestito). */
+    int n = 0;
+    while (iv[n]) {
+        if (tolower((unsigned char)iv[n]) != 'y') return -1;
+        n++;
+    }
+    return (n >= 1 && n <= 4) ? 5 : -1;
+}
+
+/* Intervallo NON valido → errore runtime (parita' IL/PCode: ArgumentException non gestita,
+ * exit code 6). Prima le gambe C restituivano in silenzio un no-op / un valore arbitrario. */
+static void gmb_dt_bad_interval(const char* fn, const char* iv) {
+    char msg[160];
+    snprintf(msg, sizeof msg, "Invalid interval for %s: '%s'.", fn, iv ? iv : "");
+    gmb_raise_error(5, msg, 0);
+}
+
+/* Predicato pubblico: 1 se `iv` è un intervallo canonico di DATEADD/DATEDIFF. Lo usano i
+ * backend VM/C (gmb_builtin.c) per sollevare l'errore col PROPRIO meccanismo catturabile
+ * (`gmb_raise_basic_error`/ON ERROR) PRIMA di chiamare gmb_dt_dateadd/datediff: il
+ * `gmb_raise_error` del runtime non è catturabile dal task della VM/C (usa il jmp_buf
+ * globale, che la VM/C non installa), mentre è catturabile da C99Native. */
+int gmb_dt_interval_valid(const char* iv) {
+    return gmb_dt_interval_code(iv) >= 0;
+}
+
 /* DATEDIFF(interval, oa1, oa2): differenza in unità. */
 gmb_double_t gmb_dt_datediff(const char* interval, gmb_double_t oa1, gmb_double_t oa2) {
-    if (!interval || !interval[0]) return oa2 - oa1;
-    switch (tolower((unsigned char)interval[0])) {
-        case 'd': return oa2 - oa1;
-        case 'h': return (oa2 - oa1) * 24.0;
-        case 'n': return (oa2 - oa1) * 1440.0;
-        case 's': return (oa2 - oa1) * 86400.0;
-        case 'm': {
+    int code = gmb_dt_interval_code(interval);
+    if (code < 0) { gmb_dt_bad_interval("DATEDIFF", interval); return oa2 - oa1; }
+    switch (code) {
+        case 0: return oa2 - oa1;
+        case 1: return (oa2 - oa1) * 24.0;
+        case 2: return (oa2 - oa1) * 1440.0;
+        case 3: return (oa2 - oa1) * 86400.0;
+        case 4: {
             int y1,m1,d1,y2,m2,d2;
             long s1 = (long)floor(oa1) - 25569, s2 = (long)floor(oa2) - 25569;
             gmb_dt_civil_from_days(s1, &y1, &m1, &d1);
             gmb_dt_civil_from_days(s2, &y2, &m2, &d2);
             return (gmb_double_t)((y2 * 12 + (m2 - 1)) - (y1 * 12 + (m1 - 1)));
         }
-        case 'y': {
+        case 5: {
             int y1,m1,d1,y2,m2,d2;
             long s1 = (long)floor(oa1) - 25569, s2 = (long)floor(oa2) - 25569;
             gmb_dt_civil_from_days(s1, &y1, &m1, &d1);
@@ -419,13 +466,14 @@ gmb_double_t gmb_dt_datediff(const char* interval, gmb_double_t oa1, gmb_double_
 }
 /* DATEADD(interval, oa, amount): aggiunge unità. */
 gmb_double_t gmb_dt_dateadd(const char* interval, gmb_double_t oa, gmb_double_t amount) {
-    if (!interval || !interval[0]) return oa;
-    switch (tolower((unsigned char)interval[0])) {
-        case 'd': return oa + amount;
-        case 'h': return oa + amount / 24.0;
-        case 'n': return oa + amount / 1440.0;
-        case 's': return oa + amount / 86400.0;
-        case 'm': {
+    int code = gmb_dt_interval_code(interval);
+    if (code < 0) { gmb_dt_bad_interval("DATEADD", interval); return oa; }
+    switch (code) {
+        case 0: return oa + amount;
+        case 1: return oa + amount / 24.0;
+        case 2: return oa + amount / 1440.0;
+        case 3: return oa + amount / 86400.0;
+        case 4: {
             int y,m,d;
             long days = (long)floor(oa) - 25569;
             gmb_dt_civil_from_days(days, &y, &m, &d);
@@ -436,7 +484,7 @@ gmb_double_t gmb_dt_dateadd(const char* interval, gmb_double_t oa, gmb_double_t 
             if (d > maxd) d = maxd;
             return (gmb_double_t)(gmb_dt_days_from_civil(y, m, d) + 25569);
         }
-        case 'y': {
+        case 5: {
             int y,m,d;
             long days = (long)floor(oa) - 25569;
             gmb_dt_civil_from_days(days, &y, &m, &d);

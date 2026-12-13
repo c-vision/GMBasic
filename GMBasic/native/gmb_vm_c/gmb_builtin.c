@@ -6848,6 +6848,18 @@ void gmb_bf_textscreen_read(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int
 static void gmb_bf_271(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
 {
     const char* interval = (argc >= 1 && args[0].type == 2 && args[0].ref) ? ((gmb_obj_string_t*)args[0].ref)->data : "d";
+    /* Intervallo NON canonico (es. "month"/"minute"): errore CATTURABILE dalla VM/C (ON ERROR /
+     * TRY-CATCH) col proprio meccanismo. Il `gmb_raise_error` del runtime NON è catturabile dal
+     * task della VM/C (jmp_buf globale non installato) → va sollevato QUI. Canone: DATEADD/IL
+     * lanciano "Invalid interval" (prima VM-C/C99 accettavano il primo carattere e `"minute"`
+     * aggiungeva un MESE in silenzio). */
+    if (!gmb_dt_interval_valid(interval)) {
+        char msg[160];
+        snprintf(msg, sizeof msg, "Invalid interval for DATEADD: '%s'.", interval ? interval : "");
+        bout->result = 0; bout->num_bt = GMB_BT_DATE;
+        gmb_raise_basic_error(task, 5, msg);
+        return;
+    }
     bout->result = gmb_dt_dateadd(interval, argc >= 3 ? args[2].num : 0, args[1].num); bout->num_bt = GMB_BT_DATE;
 }
 static void gmb_bf_273(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
@@ -6864,6 +6876,14 @@ static void gmb_bf_272(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func
 {
         {
             const char* interval = (argc >= 1 && args[0].type == 2 && args[0].ref) ? ((gmb_obj_string_t*)args[0].ref)->data : "d";
+            /* Vedi gmb_bf_271: errore catturabile dalla VM/C per intervallo non canonico. */
+            if (!gmb_dt_interval_valid(interval)) {
+                char msg[160];
+                snprintf(msg, sizeof msg, "Invalid interval for DATEDIFF: '%s'.", interval ? interval : "");
+                bout->result = 0;
+                gmb_raise_basic_error(task, 5, msg);
+                return;
+            }
             bout->result = gmb_dt_datediff(interval, args[1].num, args[2].num);
         }
 }

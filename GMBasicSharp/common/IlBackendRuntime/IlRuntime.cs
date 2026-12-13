@@ -7687,23 +7687,30 @@ public static partial class IlRuntime
     }
     public static double DateDiff(string interval, double d1, double d2)
     {
+        DateTime dt1, dt2;
         try
         {
-            var dt1 = DateTime.FromOADate(d1);
-            var dt2 = DateTime.FromOADate(d2);
-            var span = dt2 - dt1;
-            return interval.ToLowerInvariant() switch
-            {
-                "yyyy" or "y" => (dt2.Year - dt1.Year),
-                "m" or "month" => (dt2.Month - dt1.Month) + 12 * (dt2.Year - dt1.Year),
-                "d" or "day" => span.TotalDays,
-                "h" => span.TotalHours,
-                "n" => span.TotalMinutes,
-                "s" => span.TotalSeconds,
-                _ => span.TotalDays
-            };
+            dt1 = DateTime.FromOADate(d1);
+            dt2 = DateTime.FromOADate(d2);
         }
         catch { return 0; }
+        var span = dt2 - dt1;
+        // Canone UNICO degli intervalli (uguale a DATEADD/DateUtils e al runtime C
+        // gmb_dt_interval_code): token corti `d`,`h`,`n`,`s`,`m` + varianti d'anno
+        // `y`/`yy`/`yyy`/`yyyy`. Prima questa implementazione era LENIENTE e DIVERSA da
+        // DATEADD: accettava "day"/"month" e per qualunque token ignoto restituiva i
+        // GIORNI in silenzio (cosi' `DATEDIFF("minute",…)` dava i giorni, mentre DATEADD
+        // lanciava). Ora un intervallo non valido lancia come DATEADD (parita' 4 gambe).
+        return interval.ToLowerInvariant() switch
+        {
+            "d" => span.TotalDays,
+            "h" => span.TotalHours,
+            "n" => span.TotalMinutes,
+            "s" => span.TotalSeconds,
+            "m" => (dt2.Month - dt1.Month) + 12 * (dt2.Year - dt1.Year),
+            "y" or "yy" or "yyy" or "yyyy" => (dt2.Year - dt1.Year),
+            _ => throw new ArgumentException($"Invalid interval for DATEDIFF: '{interval}'.")
+        };
     }
 
     /// <summary>HashSet.Union/Intersect/Except/SymmetricExcept — ritorna un NUOVO set

@@ -1197,6 +1197,8 @@ gmb_double_t gmb_dt_eomonth(gmb_double_t oa, int months);
 gmb_int_t gmb_dt_weekday(gmb_double_t oa);
 gmb_double_t gmb_dt_datediff(const char* interval, gmb_double_t oa1, gmb_double_t oa2);
 gmb_double_t gmb_dt_dateadd(const char* interval, gmb_double_t oa, gmb_double_t amount);
+/* 1 se `interval` è un intervallo canonico di DATEADD/DATEDIFF (d/h/n/s/m + y/yy/yyy/yyyy). */
+int gmb_dt_interval_valid(const char* interval);
 
 /* --- Componenti data/ora (DATESERIAL/YEAR/MONTH/DAY/HOUR/MINUTE/SECOND) --- */
 gmb_double_t gmb_dt_dateserial(int y, int m, int d);

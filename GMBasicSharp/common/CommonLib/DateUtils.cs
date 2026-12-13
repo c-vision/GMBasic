@@ -127,7 +127,11 @@ public static class DateUtils
         {
             "d" or "h" or "n" or "s" => date2 - date1,
             "m" => (long)((date2.Year - date1.Year) * 12 + date2.Month - date1.Month),
-            "yyyy" => (long)(date2.Year - date1.Year),
+            // ANNO: stesso canone di DATEADD e del runtime C (gmb_dt_interval_code): qualunque
+            // grafia di 'y' da 1 a 4 caratteri. Prima DATEDIFF accettava SOLO "yyyy" mentre
+            // DATEADD accettava "y"/"yy"/"yyy": `DATEDIFF("y", …)` divergeva (IL/PCode
+            // lanciavano, VM-C/C99 rispondevano).
+            "y" or "yy" or "yyy" or "yyyy" => (long)(date2.Year - date1.Year),
             _ => throw new ArgumentException($"Invalid interval for DATEDIFF: '{interval}'.")
         };
     }
