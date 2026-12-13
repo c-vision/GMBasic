@@ -1055,7 +1055,7 @@ public sealed partial class IlProgramCompiler
         EmitArrayElementStore(target, () =>
         {
             EmitExpression(value);
-            EmitCoerceTypes(NormalizeInferredType(InferType(value)), elementDataType);
+            EmitCoerceAssignmentTypes(NormalizeInferredType(InferType(value)), elementDataType);
         }, NormalizeInferredType(InferType(value)));
     }
 

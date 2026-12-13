@@ -459,6 +459,9 @@ public sealed partial class IlProgramCompiler
                 // Coerce al tipo CLR dell'elemento (come EmitArrayElementStore per ArrayElementTarget):
                 // senza, `DIM D(4) AS LONG : D[0] = 300` salvava i BIT del double (stelem.i8 su un
                 // double) e la lettura D(0) restituiva 4643985272004935680.
+                // Reale → INTERO: arrotondamento half-to-even PRIMA del conv (come lo store
+                // scalare e ArrayElementTarget; PCode/VM-C/C99 già arrotondano su `a[i] = x`).
+                EmitCoerceAssignmentTypes(NormalizeInferredType(InferType(value)), topArrInfo.ElementDataType);
                 EmitCoerceToElementClr(topArrInfo.ElementDataType);
                 EmitArrayElementStore(topArrInfo.ElementDataType);
             }

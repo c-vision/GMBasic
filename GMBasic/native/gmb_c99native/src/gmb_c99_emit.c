@@ -4576,6 +4576,20 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
             if (s->dim_type && (strcasecmp(s->dim_type, "BIT") == 0
                 || strcasecmp(s->dim_type, "BOOL") == 0 || strcasecmp(s->dim_type, "BOOLEAN") == 0))
                 v->elem_bit = 1;
+            /* `DIM a(...) AS INTEGER/LONG/SHORT/SBYTE/UINTEGER/ULONG`: allo store l'ELEMENTO
+             * arrotonda half-to-even (canone IL Convert.To*; PCode/VM-C via CINT/CLNG).
+             * Senza, `DIM a(2) AS INTEGER : a(0) = 3.7` lasciava 3.7 (IL: 4). BYTE resta
+             * elem_byte (tronca+clampa 0..255). Lo stesso per il suffisso `%`/`&`. */
+            if (s->dim_type && (strcasecmp(s->dim_type, "INTEGER") == 0
+                || strcasecmp(s->dim_type, "INT") == 0 || strcasecmp(s->dim_type, "LONG") == 0
+                || strcasecmp(s->dim_type, "SHORT") == 0 || strcasecmp(s->dim_type, "SBYTE") == 0
+                || strcasecmp(s->dim_type, "UINTEGER") == 0 || strcasecmp(s->dim_type, "ULONG") == 0))
+                v->elem_rint = 1;
+            if (s->dim_var) {
+                size_t _sl = strlen(s->dim_var);
+                if (_sl && (s->dim_var[_sl - 1] == '%' || s->dim_var[_sl - 1] == '&'))
+                    v->elem_rint = 1;
+            }
             /* Il pre-pass di registrazione può ripassare sulla STESSA istruzione DIM
              * (registrazione idempotente): annotando l'istruzione che ha dichiarato la
              * variabile, il controllo di duplicato sotto distingue la ri-registrazione
@@ -18514,7 +18528,20 @@ static void emit_block(ctx_t* c, gmb_stmt_t** list, int n) {
  * (parity oracolo CoerceReturnValue: gmb_double_to_string per ritorni stringa) */
 static void emit_ret_value(ctx_t* c, gmb_expr_t* value) {
     int fl = (c->cur_fn && c->cur_fn->stmt) ? c->cur_fn->stmt->func_ret_fixed_len : 0;
+    const char* rt = (c->cur_fn && c->cur_fn->stmt) ? c->cur_fn->stmt->func_ret_type : NULL;
+    /* Ritorno dichiarato INTERO (`FUNCTION f AS INTEGER`): allo store `__ret = …` il reale
+     * arrotonda half-to-even (canone IL Convert.To*; PCode/VM-C via CINT/CLNG); BYTE tronca
+     * e clampa 0..255. Prima `FInt = 3.7` lasciava 3.7 su C99 (IL: 4). */
+    int _ret_rint = 0, _ret_byte = 0;
+    if (rt && rt[0] && !fn_ret_is_str(c->cur_fn)) {
+        if (!strcasecmp(rt, "BYTE")) _ret_byte = 1;
+        else if (!strcasecmp(rt, "INTEGER") || !strcasecmp(rt, "INT") || !strcasecmp(rt, "LONG")
+                 || !strcasecmp(rt, "SHORT") || !strcasecmp(rt, "SBYTE")
+                 || !strcasecmp(rt, "UINTEGER") || !strcasecmp(rt, "ULONG")) _ret_rint = 1;
+    }
     if (fl > 0) sb_put(&c->out, "gmb_string_adjust_fixed(");
+    if (_ret_rint) sb_put(&c->out, "(gmb_double_t)gmb_round_bankers((gmb_double_t)(");
+    else if (_ret_byte) sb_put(&c->out, "gmb_cbyte((gmb_double_t)(");
     if (c->cur_fn && fn_ret_is_str(c->cur_fn) && value && etype(c, value) != TY_STR) {
         sb_put(&c->out, "gmb_double_to_string(");
         emit_expr(c, value);
@@ -18522,6 +18549,7 @@ static void emit_ret_value(ctx_t* c, gmb_expr_t* value) {
     } else {
         emit_expr(c, value);
     }
+    if (_ret_rint || _ret_byte) sb_put(&c->out, "))");
     if (fl > 0) sb_printf(&c->out, ", %d)", fl);
 }
 
@@ -22016,6 +22044,13 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
             ind(c);
             emit_flat_index(c, v, idxs, ni);
             sb_put(&c->out, " = ");
+            /* Conversione al tipo ELEMENTO dell'array: `DIM a(n) AS INTEGER/LONG/SHORT/...`
+             * arrotonda half-to-even allo store (canone IL Convert.To*; PCode/VM-C via
+             * CINT/CLNG), `AS BYTE` tronca+clampa 0..255 (gmb_cbyte). Prima l'elemento
+             * lasciava il reale grezzo (`a(0) = 3.7` → 3.7 su C99, 4 su IL). */
+            int _elem_conv = 0;
+            if (v->elem_rint) { sb_put(&c->out, "(gmb_double_t)gmb_round_bankers((gmb_double_t)("); _elem_conv = 1; }
+            else if (v->elem_byte) { sb_put(&c->out, "gmb_cbyte((gmb_double_t)("); _elem_conv = 1; }
             if (v->elem_val && etype(c, s->value) != TY_VAL) {
                 /* ARRAY `x(n) AS ANY`: l'elemento è un gmb_val_t boxed — un valore scalare
                  * (numero/stringa/data) va BOXATO col suo KIND (parità IL/PCode/VM-C). */
@@ -22029,6 +22064,7 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
             }
             else
                 emit_expr(c, s->value);
+            if (_elem_conv) sb_put(&c->out, "))");
             sb_put(&c->out, ";\n");
         } else if (s->value && s->value->kind == GMB_EXPR_CALL && s->value->var
                    && strcmp(s->value->var, "_array_") == 0

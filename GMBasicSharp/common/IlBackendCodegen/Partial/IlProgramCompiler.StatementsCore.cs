@@ -540,7 +540,7 @@ public sealed partial class IlProgramCompiler
             IlConversion.EmitConvert(_il, _types, valueType, _types.Int32, retClr);
         }
         else
-            EmitCoerceTypes(valueType, _currentReturnType);
+            EmitCoerceAssignmentTypes(valueType, _currentReturnType);
     }
 
     /// <summary>

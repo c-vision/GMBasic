@@ -1092,6 +1092,27 @@ public sealed partial class IlProgramCompiler
         IlConversion.EmitConvert(_il, _types, valueType, fromClr, toClr, roundToInteger: roundFloating);
     }
 
+    /// <summary>
+    /// Coercizione al tipo di un ASSEGNAMENTO che non passa da <see cref="EmitCoerceToTarget"/>
+    /// (elemento di array, valore di <c>RETURN</c>): reale → intero arrotonda half-to-even come
+    /// CINT/Convert.To* e come lo store scalare. Prima questi due percorsi usavano
+    /// <see cref="EmitCoerceTypes"/> (troncamento conv.*, pensato per gli ARGOMENTI dei builtin)
+    /// e divergevano dallo store scalare: `DIM a(2) AS INTEGER : a(0) = x` (x=3.7) dava 3 su IL
+    /// contro 4 su PCode/VM-C/C99; `RETURN 3.7` da una FUNCTION AS INTEGER dava 3 contro 4.
+    /// </summary>
+    private void EmitCoerceAssignmentTypes(DataType valueType, DataType targetType)
+    {
+        if (valueType is DoubleType or SingleType
+            && targetType is LongType or IntegerType or ByteType or SByteType or ULongType or UIntegerType)
+        {
+            var fromClrA = DataTypeMapper.Map(valueType, _types, _classTypes);
+            var toClrA = DataTypeMapper.Map(targetType, _types, _classTypes);
+            IlConversion.EmitConvert(_il, _types, valueType, fromClrA, toClrA, roundToInteger: true);
+            return;
+        }
+        EmitCoerceTypes(valueType, targetType);
+    }
+
     private void EmitCoerceTypes(DataType valueType, DataType targetType)
     {
         /* Numero/bool → STRING (letterali misti in una lista di stringhe, es. le colonne

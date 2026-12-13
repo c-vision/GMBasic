@@ -870,6 +870,30 @@ public sealed partial class Compiler
                 EmitShort((ushort)BuiltInFunction.VAL);
                 EmitByte((byte)1);
             }
+            /* Reale → INTERO su ELEMENTO di array/indicizzato: arrotondamento half-to-even
+             * (canone IL Convert.To* allo store, 2.5→2, 3.7→4), BYTE tronca+clampa 0..255.
+             * Prima PCode/VM-C lasciavano il reale grezzo nell'array tipizzato
+             * (`DIM a(2) AS INTEGER : a(0) = x` con x=3.7 dava 3.7 contro 4 di IL/C99).
+             * Stesse regole di EmitCoerceForTarget: nessuna coercizione se il valore è già
+             * intero o STRINGA (modello "variabile ridefinita", il testo resta testo). Per le
+             * espressioni che producono una DATA il CDBL è già stato emesso sopra: CINT/CLNG
+             * arrotondano poi il seriale OADate, come lo store scalare. */
+            if (assignment.Target is ArrayElementTarget or IndexedTarget
+                && letTargetType is not (DateTimeType or DateType or AnyType)
+                && IsNumericTargetType(letTargetType))
+            {
+                var vtElem = CompilerInferExpressionType(assignment.Value);
+                if (vtElem is not (LongType or IntegerType or ByteType or SByteType
+                                   or ULongType or UIntegerType or StringType))
+                {
+                    if (letTargetType is LongType or SByteType or ULongType)
+                        EmitOneArgBuiltin(BuiltInFunction.CLNG);
+                    else if (letTargetType is IntegerType or UIntegerType)
+                        EmitOneArgBuiltin(BuiltInFunction.CINT);
+                    else if (letTargetType is ByteType)
+                        EmitOneArgBuiltin(BuiltInFunction.CBYTE);
+                }
+            }
             // Gli UDT (TYPE...END TYPE) sono value type: `P2 = P1` deve copiare i campi, non
             // condividere lo stesso dizionario sottostante (a differenza di una CLASS, sempre
             // per riferimento — da cui il controllo specifico su UserDefinedType, non su
