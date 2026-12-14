@@ -3744,8 +3744,14 @@ int etype(ctx_t* c, gmb_expr_t* e) {
         /* `+` con un operando STRINGA è concatenazione (semantica MQL/BASIC) → TY_STR.
          * Deve combaciare con l'EMISSIONE (gmb_string_concat con double_to_string sul lato numero),
          * altrimenti il nodo veniva tipato numerico e incapsulato in double_to_string (bug). */
-        if (e->op && strcmp(e->op, "+") == 0 && (etype(c, e->left) == TY_STR || etype(c, e->right) == TY_STR))
-            return TY_STR;
+        if (e->op && strcmp(e->op, "+") == 0) {
+            int _l = etype(c, e->left), _r = etype(c, e->right);
+            if (_l == TY_STR || _r == TY_STR) return TY_STR;
+            /* `+` DINAMICO (LIST OF ANY / val boxed): il risultato è un gmb_val_t (gmb_val_add),
+             * NON un numero. Senza, il contesto numerico lo avvolgeva in gmb_val_to_double(<val>)
+             * o PRINT usava gmb_print_double. */
+            if (_l == TY_VAL || _r == TY_VAL) return TY_VAL;
+        }
         return TY_NUM;
     }
     case GMB_EXPR_UNARY: return TY_NUM;
@@ -4084,7 +4090,8 @@ int etype(ctx_t* c, gmb_expr_t* e) {
          * "dict di val") → TY_VAL, altrimenti PRINT lo passa a gmb_print_double (C non
          * compilabile / NaN). */
         if (av && gk_is_dict(av->gkind) && av->elem_boxed) return TY_VAL;
-        if (av && gk_is_list(av->gkind)) return av->elem_str ? TY_STR : av->type;
+        if (av && gk_is_list(av->gkind))
+            return (av->elem_any || av->elem_boxed) ? TY_VAL : (av->elem_str ? TY_STR : av->type);
         if (av && gk_is_dict(av->gkind)) return av->type;
         /* lettura intera variabile scalare con parentesi vuote `x()` (byte-array/digest
          * come gmb_string_t): il tipo è quello della variabile (non un indice/loop). */
@@ -4425,8 +4432,16 @@ static void reg_let_assign(ctx_t* c, gmb_stmt_t* s, vars_t* scope) {
                     || is_matrix_factor_call(s->value))) {
                 tv->is_array = 1; tv->ndims = 2; tv->matrix = 0; tv->jagged = 0; tv->dyn_len = 0;
             }
-            /* v = <getter RDD (TY_VAL)> → var TY_VAL (gmb_val_t): il tipo si risolve a runtime. */
-            if (s->value && etype(c, s->value) == TY_VAL && tv->type == TY_NUM && !s->value->var)
+            /* Traccia l'assegnazione NUMERICA: una variabile che ha ricevuto un numero (es.
+             * `tot = 0`) NON va promossa a gmb_val_t se più avanti riceve un RHS dinamico
+             * (`tot = tot + <val>`) — resta un accumulatore numerico (coercizione allo store).
+             * Senza, `tot` diventava gmb_val_t e il successivo `tot = 0` dava "type mismatch". */
+            if (tv && s->value && etype(c, s->value) == TY_NUM) tv->saw_num = 1;
+            /* v = <getter RDD (TY_VAL)> → var TY_VAL (gmb_val_t): il tipo si risolve a runtime.
+             * NON per una variabile DICHIARATA/DIM (il tipo dichiarato vince) né per una che ha
+             * già ricevuto un valore NUMERICO (saw_num). */
+            if (s->value && etype(c, s->value) == TY_VAL && tv->type == TY_NUM && !s->value->var
+                && !tv->decl_type[0] && !tv->saw_num && !is_dim_name(c, s->target))
                 tv->type = TY_VAL;
             /* x = NEW JSON (variabile NON dichiarata): come `DIM x AS JSON` -> val boxata. Senza, `x["k"] = v` / `x[k]` venivano
              * letti come chiamata a una funzione 'x' ("simbolo non trovato: funzione 'x' non definita"). */
@@ -5479,6 +5494,11 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                      * elementi sono gmb_val_t, non double — usa il percorso "dict di val"
                      * (elem_boxed: gmb_dict_get/_set raw val) invece di _or_nan/make_val_double. */
                     if (gk_is_dict(v->gkind) && (s->dim_elem_class || s->dim_elem_any)) v->elem_boxed = 1;
+                    /* LIST OF ANY: elementi DINAMICI (gmb_val_t). .Add boxa secondo il tipo
+                     * dell'argomento, lettura/FOR EACH rendono il valore a runtime — parità
+                     * IL/PCode/VM-C (List<object>). Prima elem_str=0 → .Add("x") emetteva
+                     * gmb_make_val_double((double)(gmb_string_alloc("x"))) = C non compilabile. */
+                    if (gk_is_list(v->gkind) && s->dim_elem_any) v->elem_any = 1;
                     if (gk_is_dict(v->gkind) && s->dim_key_num) v->key_num = 1;
                     if (s->dim_elem_class) {
                         /* DATETIME/DATE come ELEMENTO di lista: il C li rappresenta come double
@@ -12056,6 +12076,27 @@ static void emit_aeval(ctx_t* c, gmb_expr_t* arr, gmb_expr_t* cb, int line) {
 
 /* valore collezione (add/enqueue/contains…) secondo l'elemento della variabile */
 static void emit_make_val(ctx_t* c, const var_t* v, gmb_expr_t* arg) {
+    if (v && v->elem_any) {
+        /* LIST OF ANY: elemento dinamico — boxa secondo il TIPO dell'argomento (parità
+         * IL/PCode/VM-C: List<object>). TY_VAL è già gmb_val_t nudo → nessun wrap. */
+        if (etype(c, arg) == TY_VAL) { emit_expr(c, arg); return; }
+        if (etype(c, arg) == TY_STR) {
+            sb_put(&c->out, "gmb_make_val_string((");
+            emit_str_operand(c, arg);
+            sb_put(&c->out, ").data)");
+            return;
+        }
+        if (gmb_expr_is_datetime(c, arg)) {
+            sb_put(&c->out, "gmb_make_val_datetime((gmb_double_t)(");
+            emit_expr(c, arg);
+            sb_put(&c->out, "))");
+            return;
+        }
+        sb_put(&c->out, "gmb_make_val_double((");
+        emit_expr(c, arg);
+        sb_put(&c->out, "))");
+        return;
+    }
     if (v && v->elem_str) {
         sb_put(&c->out, "gmb_make_val_string((");
         emit_expr(c, arg);
@@ -12447,7 +12488,10 @@ static int try_emit_var_method(ctx_t* c, const char* recv, const char* m, gmb_ex
             sb_printf(&c->out, ", __sa%d); (void)0; })", sid);
         } else {
             sb_put(&c->out, "gmb_list_add(&"); emit_var_ref(c, v); sb_put(&c->out, ", ");
-            {
+            if (v->elem_any) {
+                /* LIST OF ANY: boxa secondo il tipo dell'argomento (parità IL/PCode/VM-C). */
+                emit_make_val(c, v, a[0]);
+            } else {
                 /* Elemento già gmb_val_t (istanza UDT / val boxed): passalo NUDO — prima
                  * veniva forzato in `gmb_make_val_double((gmb_double_t)(r1))` = cast di
                  * struct a double (C illegale, bug reale setmany.bas). */
@@ -14671,7 +14715,14 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
         }
         /* LIST(i) / DICT("key") — lettura elemento (parity runtime gmb_list/gmb_dict) */
         if (gk_is_list(av->gkind)) {
-            if (av->elem_str) {
+            if (av->elem_any || av->elem_boxed) {
+                /* LIST OF ANY / lista boxed: elemento RAW gmb_val_t (parità IL/PCode/VM-C). */
+                sb_put(&c->out, "gmb_list_get(");
+                emit_ident(c, av->name);
+                sb_put(&c->out, ", (gmb_int_t)(");
+                emit_expr(c, args[0]);
+                sb_put(&c->out, "))");
+            } else if (av->elem_str) {
                 sb_put(&c->out, "gmb_string_alloc(gmb_list_get(");
                 emit_ident(c, av->name);
                 sb_put(&c->out, ", (gmb_int_t)(");
@@ -17599,14 +17650,14 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
              * double_to_string (bug BspModelAuthDemo: `"user=" + gUser("name")`). */
             if (ls == TY_STR && (_rbox || rs == TY_VAL)) {
                 emit_expr(c, e->left);
-                sb_put(&c->out, is_str_temp_expr(c, e->left) ? ", 1, gmb_val_to_string_or_empty(" : ", 0, gmb_val_to_string_or_empty(");
+                sb_put(&c->out, is_str_temp_expr(c, e->left) ? ", 1, gmb_val_to_string_or_empty_copy(" : ", 0, gmb_val_to_string_or_empty_copy(");
                 emit_expr(c, e->right); sb_put(&c->out, "), 1)");
             } else if (ls == TY_STR) {
                 emit_expr(c, e->left);
                 sb_put(&c->out, is_str_temp_expr(c, e->left) ? ", 1, gmb_double_to_string(" : ", 0, gmb_double_to_string(");
                 emit_expr(c, e->right); sb_put(&c->out, "), 1)");
             } else if (_lbox || ls == TY_VAL) {
-                sb_put(&c->out, "gmb_val_to_string_or_empty("); emit_expr(c, e->left);
+                sb_put(&c->out, "gmb_val_to_string_or_empty_copy("); emit_expr(c, e->left);
                 sb_put(&c->out, "), 1, ");
                 emit_expr(c, e->right);
                 sb_put(&c->out, is_str_temp_expr(c, e->right) ? ", 1)" : ", 0)");
@@ -17616,6 +17667,16 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 emit_expr(c, e->right);
                 sb_put(&c->out, is_str_temp_expr(c, e->right) ? ", 1)" : ", 0)");
             }
+        } else if (strcmp(op, "+") == 0 && (ls == TY_VAL || rs == TY_VAL)) {
+            /* `+` DINAMICO con operando val (LIST OF ANY / boxed): canone VM/C OP_ADD —
+             * se uno dei due è STRINGA a runtime concatena (l'altro reso testo), altrimenti
+             * somma numerica. gmb_val_add (runtime condiviso §0bis). L'operando non-val è
+             * portato a gmb_val_t da emit_val_operand. */
+            sb_put(&c->out, "gmb_val_add(");
+            emit_val_operand(c, e->left);
+            sb_put(&c->out, ", ");
+            emit_val_operand(c, e->right);
+            sb_put(&c->out, ")");
         } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
                    && ((e->left && (e->left->tk == GMB_TOK_Nil || e->left->tk == GMB_TOK_Nothing))
                        || (e->right && (e->right->tk == GMB_TOK_Nil || e->right->tk == GMB_TOK_Nothing)))) {
@@ -20466,8 +20527,11 @@ static void emit_array_as_list_expr(ctx_t* c, var_t* v) {
          * `gmb_val_to_double(<gmb_list_t>)`/`gmb_val_to_string(<gmb_list_t>)` → C che non
          * compila (`DIM k AS LIST` + `k = d.Keys()`/`k = t.Keys()`). */
         emit_expr(c, value);
-    } else if (!v->boxed_val && vt == TY_VAL && v->type != TY_VAL) {
-        /* RHS dinamico (TY_VAL) in una var tipizzata: coercizione al tipo del target. */
+    } else if (!v->boxed_val && vt == TY_VAL && (v->type != TY_VAL || v->saw_num)) {
+        /* RHS dinamico (TY_VAL) in una var NUMERICA: coercizione al tipo del target. Vale
+         * anche quando v->type == TY_VAL ma la var è nata NUMERICA (saw_num, es.
+         * `tot = 0` poi `tot = tot + <val>`): il tipo locale C è double e un
+         * gmb_val_t diretto dava "assigning to 'double' from incompatible type 'gmb_val_t'". */
         if (v->type == TY_STR) { sb_put(&c->out, "gmb_val_to_string("); emit_expr(c, value); sb_put(&c->out, ")"); }
         else { sb_put(&c->out, "gmb_val_to_double("); emit_expr(c, value); sb_put(&c->out, ")"); }
     } else if (v->type == TY_STR && vt == TY_NUM && !v->boxed_val && !v->gkind && !v->vclass[0]) {
@@ -22084,7 +22148,9 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                     { res_guard_end(c, res_guard); return; }
                 }
                 int vt = etype(c, s->value);
-                if (!v->elem_boxed && v->elem_str != (vt == TY_STR)) {
+                /* LIST OF ANY: elemento dinamico — qualunque tipo RHS è ammesso (boxato
+                 * secondo il tipo). elem_boxed (DICT<...,JSON>) idem. */
+                if (!v->elem_boxed && !v->elem_any && v->elem_str != (vt == TY_STR)) {
                     c99_fail(c, s->line, "type mismatch in assegnamento a '%s' (%s atteso)",
                              s->target, v->elem_str ? "stringa" : "numero");
                     { res_guard_end(c, res_guard); return; }
@@ -22096,7 +22162,12 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                     sb_put(&c->out, ", (gmb_int_t)(");
                     emit_expr(c, s->array_index);
                     sb_put(&c->out, "), ");
-                    if (v->elem_str) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data));"); }
+                    if (v->elem_any) {
+                        /* LIST OF ANY: boxa secondo il TIPO del RHS (parità IL/PCode/VM-C). */
+                        emit_make_val(c, v, s->value);
+                        sb_put(&c->out, ");");
+                    }
+                    else if (v->elem_str) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data));"); }
                     /* TRUE/FALSE (var sintetica _true_/_false_): valore BOOL, non numero. */
                     else if (s->value && s->value->var
                              && (strcmp(s->value->var, "_true_") == 0 || strcmp(s->value->var, "_false_") == 0)) {
@@ -24530,7 +24601,7 @@ static void st_for(ctx_t* c, gmb_stmt_t* s) {
             }
             /* COLLECTIONS: FOR EACH v IN lista (LIST/QUEUE/STACK/HASHSET) */
             if (av && gk_is_list(av->gkind)) {
-                if (av->elem_boxed) {
+                if (av->elem_boxed || av->elem_any) {
                     /* CONVERT.* Markdown AST list: elementi gmb_val_t boxed (dict). La var del
                      * FOR EACH può collidere (case-insensitive) con una lista già dichiarata
                      * (es. `DIM L = IO.READLINES` poi `FOR EACH l IN ls`): si usa una var
@@ -24553,7 +24624,11 @@ static void st_for(ctx_t* c, gmb_stmt_t* s) {
                         snprintf(ex, 24, "__mde%d", id);
                         c->imap_name[c->n_imap] = s->for_var;
                         c->imap_expr[c->n_imap] = ex;
-                        c->imap_type[c->n_imap] = -1;
+                        /* Elemento BOXED (gmb_val_t): la var di ciclo è DINAMICA → TY_VAL,
+                         * così PRINT/TYPENAME/contesti usano gmb_val_* (gmb_print_val), non
+                         * gmb_print_double(gmb_val_t) = C non compilabile. -1 lasciava
+                         * etype a TY_NUM (default) → PRINT errato per LIST OF ANY. */
+                        c->imap_type[c->n_imap] = TY_VAL;
                         c->n_imap++;
                     }
                     emit_block(c, s->for_body, s->n_for);
@@ -39438,6 +39513,14 @@ static void emit_function(ctx_t* c, fn_info_t* fn) {
                     sb_put(&c->out, " = 0;\n");
                 }
             }
+        } else if (v->type == TY_VAL) {
+            /* Variabile DINAMICA (gmb_val_t): promossa dal prepass (getter RDD, `+` dinamico
+             * su LIST OF ANY). Coerente con sb_var_ctype, che per TY_VAL dichiara gmb_val_t.
+             * Senza questo ramo il prologo la dichiarava gmb_double_t mentre l'assegnazione
+             * emetteva un gmb_val_t → C non compilabile (probe r30). */
+            sb_put(&c->out, "gmb_val_t ");
+            emit_ident(c, v->name);
+            sb_put(&c->out, " = gmb_val_nil();\n");
         } else if (v->type == TY_STR) {
             sb_put(&c->out, "gmb_string_t ");
             emit_ident(c, v->name);

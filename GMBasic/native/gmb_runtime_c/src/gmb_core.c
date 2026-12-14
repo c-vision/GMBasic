@@ -502,6 +502,22 @@ gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b) {
     return da < db ? -1 : (da > db ? 1 : 0);
 }
 
+/* `+` DINAMICO tra due gmb_val_t (operandi BOXED: LIST OF ANY, variante implicita, JSON).
+ * Canone VM/C OP_ADD (gmb_vm_core.c): se UNO dei due è STRINGA → concatena (l'altro reso
+ * testo), altrimenti somma numerica. Prima il C99 sommava SEMPRE numericamente
+ * (stringa → 0): `a + b` con a="x", b="y" dava 0 invece di "xy" (divergenza su IL/PCode/
+ * VM-C), e `l(0) + l(2)` di una LIST OF ANY perdeva il testo. */
+gmb_val_t gmb_val_add(gmb_val_t a, gmb_val_t b) {
+    if (a.kind == GMB_TYPE_STRING || b.kind == GMB_TYPE_STRING) {
+        gmb_string_t sa = gmb_val_to_text(a);
+        gmb_string_t sb = gmb_val_to_text(b);
+        gmb_string_t r = gmb_string_concat(sa, sb);
+        gmb_val_t out = gmb_make_val_string_counted_n(r.data ? r.data : "", r.length);
+        return out;
+    }
+    return gmb_make_val_double(gmb_val_to_double(a) + gmb_val_to_double(b));
+}
+
 /* True se il dict boxato è "tuple-shaped": chiavi decimali sequenziali "0".."n-1"
  * nell'ordine di inserimento (esattamente come le costruisce gmb_val_tuple, gmb_dict.c).
  * Distingue una TUPLE (da stampare come lista `[e0, e1, ...]`, parità coi backend
@@ -571,6 +587,18 @@ gmb_string_t gmb_val_to_string(gmb_val_t v) {
  * un JSON null assegnato a STRING deve dare stringa vuota, come nelle gambe managed). */
 gmb_string_t gmb_val_to_string_or_empty(gmb_val_t v) {
     if (v.kind == GMB_TYPE_NIL) return gmb_string_alloc("");
+    return gmb_val_to_string(v);
+}
+
+/* Come gmb_val_to_string_or_empty ma GARANTISCE un buffer NUOVO quando il valore è una
+ * STRINGA (gmb_val_to_string per GMB_TYPE_STRING ritorna il buffer POSSEDUTO dal valore).
+ * Serve ai contesti che LIBERANO il risultato (gmb_str_concat_owned con free=1): senza,
+ * il buffer del contenitore veniva liberato → use-after-free (`la(i) + "!"` svuotava
+ * l'elemento di una LIST OF ANY, divergenza da IL/PCode/VM-C). */
+gmb_string_t gmb_val_to_string_or_empty_copy(gmb_val_t v) {
+    if (v.kind == GMB_TYPE_NIL) return gmb_string_alloc("");
+    if (v.kind == GMB_TYPE_STRING)
+        return gmb_string_alloc(v.v_string.data ? v.v_string.data : "");
     return gmb_val_to_string(v);
 }
 

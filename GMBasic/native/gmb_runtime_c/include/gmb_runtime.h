@@ -168,6 +168,9 @@ void gmb_val_release(gmb_val_t v);
 gmb_bool_t gmb_val_equals(gmb_val_t a, gmb_val_t b);
 /* Confronto ORDINATO (-1/0/1): stringa se uno dei due è STRINGA, altrimenti numerico. */
 gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b);
+/* `+` DINAMICO tra due gmb_val_t: se uno è STRINGA concatena (l'altro reso testo),
+ * altrimenti somma numerica (canone VM/C OP_ADD). */
+gmb_val_t gmb_val_add(gmb_val_t a, gmb_val_t b);
 /* 1 se il valore e' NIL (kind), indipendentemente dal tipo statico dell'operando. */
 int gmb_val_is_nil(gmb_val_t v);
 gmb_val_t gmb_make_val_int(gmb_int_t i);
@@ -534,6 +537,8 @@ void gmb_print_tab_zone(void);
 gmb_string_t gmb_val_to_string(gmb_val_t v);
 /* Come gmb_val_to_string ma NIL → "" (assegnazione a un campo STRING). */
 gmb_string_t gmb_val_to_string_or_empty(gmb_val_t v);
+/* Come sopra ma con buffer NUOVO se STRINGA (per i contesti che liberano il risultato). */
+gmb_string_t gmb_val_to_string_or_empty_copy(gmb_val_t v);
 /* Contesto STRINGA (concat/confronto): scalari → testo semplice, contenitori → JSON. */
 gmb_string_t gmb_val_to_text(gmb_val_t v);
 gmb_string_t gmb_cstr_val(gmb_val_t v);   /* CSTR di un val dinamico: spazio se >= 0, bool True/False */

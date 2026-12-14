@@ -47,6 +47,10 @@ typedef struct { char* name; int type; int is_array; int ndims; int byref; int g
                                  * lettura grezza gmb_dict_get, mai json_path_text/coercizione. */
                  int elem_boxed;/* LIST gkind i cui elementi sono gmb_val_t boxed (CONVERT
                                  * HEADINGS/LINKS/...): FOR EACH bind la var come gmb_val_t. */
+                 int elem_any;  /* LIST OF ANY: elementi DINAMICI (gmb_val_t). L'elemento scritto
+                                 * con .Add/.Insert viene boxato secondo il TIPO dell'argomento
+                                 * (stringa/numerico/val) — come IL/PCode/VM-C (List<object>);
+                                 * lettura l(i)/FOR EACH/TYPENAME rendono il valore a runtime. */
                  int elem_val;  /* ARRAY nativo `x(n) AS ANY` (non collezione): elementi
                                  * gmb_val_t*, non double. Conserva il KIND del valore scritto
                                  * (`a(0) = CTOD(...)` → `a(0) IS DATE` = -1, parità IL/PCode/VM-C). */
