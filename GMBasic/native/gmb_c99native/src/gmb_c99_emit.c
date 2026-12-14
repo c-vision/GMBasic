@@ -5494,11 +5494,12 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                      * elementi sono gmb_val_t, non double — usa il percorso "dict di val"
                      * (elem_boxed: gmb_dict_get/_set raw val) invece di _or_nan/make_val_double. */
                     if (gk_is_dict(v->gkind) && (s->dim_elem_class || s->dim_elem_any)) v->elem_boxed = 1;
-                    /* LIST OF ANY: elementi DINAMICI (gmb_val_t). .Add boxa secondo il tipo
-                     * dell'argomento, lettura/FOR EACH rendono il valore a runtime — parità
-                     * IL/PCode/VM-C (List<object>). Prima elem_str=0 → .Add("x") emetteva
-                     * gmb_make_val_double((double)(gmb_string_alloc("x"))) = C non compilabile. */
-                    if (gk_is_list(v->gkind) && s->dim_elem_any) v->elem_any = 1;
+                    /* LIST/DICT OF ANY: elementi VALORI DINAMICI (gmb_val_t) — vale sia per la
+                     * LIST (elem_any guida il boxing di .Add/.Insert/set) sia per la MAPPA
+                     * (DICT<...,ANY>/OF STRING, ANY), dove `d("k") = v` / `d.Add(k,v)` devono
+                     * boxare secondo il TIPO del RHS (parità IL/PCode/VM-C) invece di passare
+                     * il valore nudo a gmb_dict_set (C non compilabile). */
+                    if ((gk_is_list(v->gkind) || gk_is_dict(v->gkind)) && s->dim_elem_any) v->elem_any = 1;
                     if (gk_is_dict(v->gkind) && s->dim_key_num) v->key_num = 1;
                     if (s->dim_elem_class) {
                         /* DATETIME/DATE come ELEMENTO di lista: il C li rappresenta come double
@@ -12092,6 +12093,18 @@ static void emit_make_val(ctx_t* c, const var_t* v, gmb_expr_t* arg) {
             sb_put(&c->out, "))");
             return;
         }
+        /* TRUE/FALSE (pseudo-costanti, emesse come -1/0): vanno boxate come BOOL, non
+         * numerico — TYPENAME dell'elemento resta BIT (parità IL/PCode/VM-C: List<object>
+         * conserva il tipo booleano). Prima `.Add(TRUE)` su LIST OF ANY dava DOUBLE. */
+        if (arg && (arg->kind == GMB_EXPR_VAR || arg->kind == GMB_EXPR_CALL) && arg->var
+            && arg->nargs == 0 && !lookup_var(c, arg->var)
+            && (strcasecmp(arg->var, "TRUE") == 0 || strcasecmp(arg->var, "_true_") == 0
+                || strcasecmp(arg->var, "FALSE") == 0 || strcasecmp(arg->var, "_false_") == 0)) {
+            sb_put(&c->out, "gmb_make_val_bool((");
+            emit_expr(c, arg);
+            sb_put(&c->out, "))");
+            return;
+        }
         sb_put(&c->out, "gmb_make_val_double((");
         emit_expr(c, arg);
         sb_put(&c->out, "))");
@@ -14034,6 +14047,7 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
                                 if (!cv->elem_boxed && cv->elem_str) sb_put(&c->out, "gmb_make_val_string(gmb_string_alloc(\"\").data)");
                                 else sb_put(&c->out, "gmb_val_nil()");
                             }
+                            else if (cv->elem_any) { emit_make_val(c, cv, args[1]); }
                             else if (cv->elem_boxed) { emit_expr(c, args[1]); }
                             else if (cv->elem_str) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, args[1]); sb_put(&c->out, ").data)"); }
                             /* TIMELINE e map-like senza tipo-elemento dichiarato: il valore va
@@ -22192,8 +22206,11 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                      * Mappe ORDINATE (TIMELINE): chiave-data = seriale, come Add/Keys. */
                     emit_dict_key_v(c, s->array_index, !gmb_c99_var_coll_sorted(c, v->name));
                     sb_put(&c->out, ", ");
-                    /* DICT<...,JSON>: il RHS e' gia' gmb_val_t → nessun wrap double. */
-                    if (v->elem_boxed) { sb_put(&c->out, "("); emit_expr(c, s->value); sb_put(&c->out, "));"); }
+                    /* DICT<...,JSON>/<...,UDT>: il RHS e' gia' gmb_val_t → nessun wrap.
+                     * DICT<...,ANY>: boxa secondo il TIPO del RHS (parità IL/PCode/VM-C),
+                     * altrimenti `d("k") = 10` passava un double a gmb_dict_set (C non compilabile). */
+                    if (v->elem_any) { emit_make_val(c, v, s->value); sb_put(&c->out, ");"); }
+                    else if (v->elem_boxed) { sb_put(&c->out, "("); emit_expr(c, s->value); sb_put(&c->out, "));"); }
                     else if (v->elem_str) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data));"); }
                     /* TRUE/FALSE restano BOOL: `R["c"] = FALSE` su un contenitore chiave→valore
                      * diventa {Key,Value} BOOLEAN, non 0 (parità P-Code, ToArray del REDBLACK). */

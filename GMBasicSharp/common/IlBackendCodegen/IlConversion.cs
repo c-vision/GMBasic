@@ -194,6 +194,12 @@ public static class IlConversion
         if (fromClr == typeof(bool))
         {
             if (toClr == typeof(bool)) return;
+            /* bool → object (contenitori ANY: List<object>.Add(TRUE) / Dictionary<...,object>):
+             * va BOXATO come bool (il runtime lo rende BIT -1/0, come lo scalare `x AS ANY`).
+             * Senza, si finiva in ConvertOpcode(object) → "nessun opcode di conversione per
+             * 'Object'". Il box è il bool CLR grezzo: NON si applica il Neg dei target
+             * numerici (il formatter rende già -1). */
+            if (toClr == typeof(object)) { il.Emit(OpCodes.Box, typeof(bool)); return; }
             // BASIC: il valore numerico di true è -1 (parità PCode/VM/C/C99). Un bool CLR è
             // un I4 0/1: `neg` → 0/-1 (il letterale resta 1 nel mondo CLR), poi conversione
             // al target. NON si usa `* -1`: la piega `x * 1 → x` di ILOptim inglobava il
