@@ -315,6 +315,6 @@ shared/samples/3d/models/*
 !shared/samples/3d/models/cube.obj
 
 # Artefatti di gate/sample (rigenerabili, mai versionati)
-gmb_gate_mode*.txt
-GMBasic/gmb_gate_mode*.txt
+gmb_gate_*.txt
+GMBasic/gmb_gate_*.txt
 jopen.json
