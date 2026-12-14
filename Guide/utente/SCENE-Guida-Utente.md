@@ -1582,6 +1582,10 @@ coordinate nel frame nuovo sono altre) e `SCENE.TERRAINANCHORS()` può essere cr
 Limite dichiarato: il **resto della scena** (oggetti, righe, cose) tiene le sue coordinate
 numeriche, quindi dopo un riancoraggio si trova su un altro punto del terreno. Solo il
 terreno segue la nuova ancora.
+Due casi in cui il contatore **non** cresce: con una `SCENE LINE` (la coda della scena non si
+può tagliare, quindi i tile non si ricostruiscono) e con `REANCHOR 0`. La finestra vale anche
+per un'ancora scelta a mano: se `SCENE TERRAIN ORIGIN` è più lontano di `km` dalla camera, il
+primo `UPDATE` o `RENDER` lo sposta.
 
 ### 4.3 Default, `RESET` e costi
 

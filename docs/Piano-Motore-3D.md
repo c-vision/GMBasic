@@ -2084,7 +2084,10 @@ non si conta). Superficie: syscall in coda `SCENE_TERRAIN_REANCHOR = 607`,
 `TokenKind.SceneTerrainReanchor` (`GMB_TOK_COUNT 2831 → 2832`), lettura FFI `TERRAINANCHORS`
 in `scene.inc`. **Limite dichiarato**: oggetti, righe e cose tengono le loro coordinate,
 quindi dopo un riancoraggio stanno su un altro punto del terreno; solo il terreno segue la
-nuova ancora. Misurato: `scene_terrain_reanchor.bas` → `inwin= 0|moved= 1|coherent= 1|
+nuova ancora. Revisione (2026-12-14): il riancoraggio **non scatta** se la scena ha una
+`SCENE LINE` (la coda non si taglia: spostare il frame lascerebbe i tile vecchi su uno nuovo, e
+il `RENDER` fallirebbe lo stesso) e un `TERRAIN ORIGIN` esplicito più lontano della finestra
+viene spostato al primo `UPDATE`/`RENDER`. Misurato: `scene_terrain_reanchor.bas` → `inwin= 0|moved= 1|coherent= 1|
 tex= 1|moved2= 2|coherent2= 1|offx= 1|offn= 2|reset= 0|render= 1` (due attraversamenti
 della finestra, 150 km a est e poi 120 km a ovest, e un terzo innescato da `SCENE RENDER`) su
 **quattro** gambe (parità gestita `Superato!`), A/B

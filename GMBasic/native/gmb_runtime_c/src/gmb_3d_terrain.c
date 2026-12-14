@@ -393,6 +393,11 @@ int terrain_reanchor_if_far(float eye[3], float* yaw, float* pitch)
     if (g_terrain.reanchor_m <= 0.0 || !g_terrain.have_origin) return 0;
     const double e = (double)eye[0], u = (double)eye[1], n = (double)eye[2];
     if (e * e + n * n <= g_terrain.reanchor_m * g_terrain.reanchor_m) return 0;
+    /* Con `SCENE LINE` la coda della scena non si taglia, quindi la
+     * ricostruzione dei tile fallirebbe: meglio non spostare niente che cambiare
+     * frame a una scena che non si puo' ricostruire. Il contatore resta fermo. */
+    const gmb_3d_scene_geom_t* geom = gmb_3d_scene_geom();
+    if (geom != NULL && geom->nl > 0) return 0;
 
     /* Il punto geografico della camera, nel frame VECCHIO. */
     geo_vec3 enu;
