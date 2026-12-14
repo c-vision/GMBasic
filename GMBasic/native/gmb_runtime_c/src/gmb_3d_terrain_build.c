@@ -247,6 +247,16 @@ static int terrain_tile_inside(int lod, int x, int y, unsigned char* inside)
     return 1;
 }
 
+/* Triangoli del tile con lo SLOT per cella (P11.1b): una sola sede, la chiamano
+ * la costruzione e la ricopiatura, così lo slot non può divergere fra le due. */
+static int terrain_emit_tile(int ntop, const terrain_key_t* k,
+                             const int* ring, int nring)
+{
+    unsigned char inside[TERRAIN_GRID * TERRAIN_GRID];
+    const unsigned char* inb = terrain_tile_inside(k->lod, k->x, k->y, inside) ? inside : NULL;
+    return terrain_emit_tris(ntop, ring, nring, inb, g_terrain.img_slot);
+}
+
 /* P11.1 — UV GEOREFERENZIATE del nodo. Con un CAMPO dichiarato (`SCENE TERRAIN
  * GRID`) il riquadro `box` è l'extent del campo e le UV sono (lon, lat) relative a
  * lui: una immagine caricata con `SCENE TEXTURE` veste l'INTERO rilievo, e ogni
@@ -395,9 +405,6 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
     /* Skirts: un anello di vertici BASSI sotto il bordo (top − metri), chiuso perché
      * l'anello i−1 si chiude sull'ultimo. Vale solo per il tile di bordo: senza,
      * il gradino di LOD mostra una fessura di lato. */
-    /* Nodi dentro il box dell'immagine (P11.1b): decide lo slot dei triangoli. */
-    unsigned char inside[TERRAIN_GRID * TERRAIN_GRID];
-    const unsigned char* inb = terrain_tile_inside(k->lod, k->x, k->y, inside) ? inside : NULL;
     int ring[4 * TERRAIN_GRID_CELLS];
     int nring = 0;
     if (terrain_skirt_on())
@@ -426,7 +433,7 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
                 return GMB_3D_E_NOMEM;
         }
     }
-    if (terrain_emit_tris(ntop, ring, nring, inb, g_terrain.img_slot) != GMB_3D_OK)
+    if (terrain_emit_tile(ntop, k, ring, nring) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
 
     /* Posizione dell'oggetto = centro del tile in ENU (i vertici sono relativi). */
@@ -459,14 +466,12 @@ static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
             != GMB_3D_OK)
             return GMB_3D_E_NOMEM;
     }
-    unsigned char inside[TERRAIN_GRID * TERRAIN_GRID];
-    const unsigned char* inb = terrain_tile_inside(k->lod, k->x, k->y, inside) ? inside : NULL;
     int ring[4 * TERRAIN_GRID_CELLS];
     int nring = 0;
     if (terrain_skirt_on())
         nring = gmb_terrain_skirt_ring(TERRAIN_GRID, ring,
                                        (int)(sizeof ring / sizeof ring[0]));
-    if (terrain_emit_tris(ntop, ring, nring, inb, g_terrain.img_slot) != GMB_3D_OK)
+    if (terrain_emit_tile(ntop, k, ring, nring) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
     if (gmb_scene_objpos(g_snap.cx[from], g_snap.cy[from], g_snap.cz[from], 0.0)
         != GMB_3D_OK)

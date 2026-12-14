@@ -6343,11 +6343,14 @@ static void vm_sys_scene_terrain_image(gmb_vm_t* vm, gmb_task_t* task, int code,
     vm_pop_args_ordered(task, a, n);
     const char* path = vm_scene_str(&a[0]);
     if (path != NULL)
-        (void)gmb_scene_terrain_image(path, n >= 5 ? 1 : 0,
-            n >= 5 ? vm_world_num(&a[1]) : 0.0,
-            n >= 5 ? vm_world_num(&a[2]) : 0.0,
-            n >= 5 ? vm_world_num(&a[3]) : 0.0,
-            n >= 5 ? vm_world_num(&a[4]) : 0.0);
+    {
+        const int have_box = (n >= 5);
+        (void)gmb_scene_terrain_image(path, have_box,
+            have_box ? vm_world_num(&a[1]) : 0.0,
+            have_box ? vm_world_num(&a[2]) : 0.0,
+            have_box ? vm_world_num(&a[3]) : 0.0,
+            have_box ? vm_world_num(&a[4]) : 0.0);
+    }
     gmb_obj_release(a[0].ref);
 }
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,

@@ -2004,7 +2004,7 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 | # | Blocco | Superficie | Motore | Accettazione misurata | Costo |
 |---|---|---|---|---|---|
 | P11.1a | **UV georeferenziate del terreno** — **consegnato 2026-12-14**: le UV di un nodo sono `(lon, lat)` relative all'extent del campo, non `0…1` del tile; con una immagine caricata il rilievo è vestito per intero e ogni tile campiona la sua parte | nessuna superficie nuova: `SCENE TEXTURE "orto.png"`, i tile seguono la texture corrente | `terrain_uv` e riquadro dell'extent in `gmb_3d_terrain_build.c`: **una** formula per i nodi e per l'anello delle skirt; senza campo (sorgente sola) restano locali `0…1`, scelta dichiarata | MiniTest `3d/scene_terrain_drape.bas` → `tiles= 2|drawn= 4096|west= 1|across= 0` (ogni tile uniforme, i due tile diversi), `PASS=1 FAIL=0 SKIP=0` su C99Native **e** su IL/PCode/VM-C, A/B `--cc cc` + `--cc tools/sh/zcc` verde, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; guida `SCENE-Guida-Utente.md` §4.2 | 1 blocco |
-| P11.1b | **Comando esplicito dell'immagine** — **consegnato 2026-12-14**: box geografico dichiarato e slot riservato, così la texture del terreno non dipende dalla texture corrente della scena | `SCENE TERRAIN IMAGE "<file.png>" [, west, south, east, north]` (box omesso = extent del campo), `IMAGE ""` la toglie; lettura `SCENE.TERRAINTEX` = slot in uso (`0` = nessuna) | `gmb_3d_terrain.c` (stato, comando, lettura) + UV dal box dichiarato; PNG da `png_decode` | MiniTest `3d/scene_terrain_image.bas` → `tex0= 1\|tex= 1\|westdiff= 1\|eastsame= 1\|off= 0\|restore= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
+| P11.1b | **Comando esplicito dell'immagine** — **consegnato 2026-12-14**: box geografico dichiarato e slot riservato, così la texture del terreno non dipende dalla texture corrente della scena | `SCENE TERRAIN IMAGE "<file.png>" [, west, south, east, north]` (box omesso = extent del campo), `IMAGE ""` la toglie; lettura `SCENE.TERRAINTEX` = slot in uso (`0` = nessuna) | `gmb_3d_terrain.c` (stato, comando, lettura) + UV dal box dichiarato; PNG da `png_decode` | MiniTest `3d/scene_terrain_image.bas` → `tex0= 1\|tex= 1\|westdiff= 1\|eastsame= 1\|off= 0\|restore= 1\|all= 1\|restore2= 1\|gridtex= 1\|gridpx= 1\|gridgone= 0\|resetkeep= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
 | P11.2 | **Ri-ancoraggio dell'origine ENU**: quando la camera esce da una finestra di validità (default 100 km) l'origine si sposta sul centro della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spento, default) e lettura `SCENE.TERRAINANCHORS` = numero di ri-ancoraggi da `TERRAIN RESET` | `gmb_scene_terrain_origin` come unica ricostruzione (la nuova via la chiama, non la copia) | MiniTest: due punti a 150 km con `REANCHOR 100` → `SCENE.TERRAINZENU` coerente dopo il ri-ancoraggio (< 1 m), immagine invariata sul punto, `TERRAINANCHORS` = 1; con `REANCHOR 0` nessun ri-ancoraggio | 1 blocco |
 | P11.3 | **Stitching a indici condivisi**: i vertici di bordo fra tile adiacenti dello stesso passo non si duplicano (meno vertici, meno banda di memoria) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` | `SCENE.VERTS` scende del lato condiviso per coppia (misurato in un MiniTest con 4 tile adiacenti); hash di un frame pinnato **identico** a prima; gate 3D exit 0 | 1 blocco |
 | P11.4 | **Ombra del rilievo**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | Con `LIGHT` a 45° un crinale proietta ombra: due `SCENE.PIXEL` (davanti e dietro il crinale) con una differenza di luminosità dichiarata, `SHADOW off` → frame identico a prima; misura ms/frame nel banco | 2 blocchi |
@@ -2042,23 +2042,32 @@ la toccano).
 > ereditata), VM/C `fresh= 16777215`, `slots_before= 8`. **Decisione**: il runtime non
 > cambia (`RESET` continua a tenere il banco, serve a TEX-SHARE) e l'harness non cambia;
 > il confine è pinnato da `shared/minitests/3d/scene_texture_state.bas`
-> (`fresh= 16777215\|slots_before= 8\|slots_tex= 7\|tex= 16711680\|slots_save= 7\|after_save= 16711680\|after_reset= 16711680`
-> su quattro gambe), che prova che il SAVE non lega nulla e che `TERRAIN RESET` non
-> tocca il banco.
+> (`save_noslot= 1\|save_hash= 1\|tex_save_noslot= 1\|tex_save_hash= 1\|reset_keep= 1`
+> su quattro gambe: C99Native `cc` e `tools/sh/zcc`, parità gestita IL/PCode/VM-C), che
+> prova che il SAVE non lega nulla e che `SCENE RESET` non tocca il banco.
+> **Misure relative, non assolute (correzione 2026-12-14).** La prima stesura stampava
+> valori assoluti (`fresh= 16777215`, `slots_before= 8`) e non poteva passare la parità:
+> nel gate PCode, IL e VM/C girano nello stesso processo, IL **dopo** PCode, quindi su IL
+> il banco era già occupato e dava `fresh= 16711680`, `slots_before= 7` (misurato: parità
+> rossa, `PCode: fresh= 16777215` contro `IL: fresh= 16711680`). Ora ogni misura confronta
+> prima e dopo (slot liberi e hash del frame), quindi vale sia col banco vuoto sia con
+> quello ereditato, e il test è verde su tutte e quattro le gambe.
 
 **P11.1b — consegnato 2026-12-14.** L'immagine del terreno ha un comando proprio: il PNG
 va in uno slot del banco scelto **fuori da quello corrente** (`gmb_3d_scene_alloc_texture_slot_other`),
 quindi `SCENE TEXTURE "altro.png"` non la sostituisce; `SCENE.TERRAINTEX()` è lo slot in uso
 (`0` = nessuna). Il **box** dichiarato è il riquadro delle UV: fuori dal box le celle del tile
 portano slot 0 (texture corrente, o sola tinta), così le parti fuori restano senza immagine;
-senza box il riquadro è l'extent del campo (P11.1a). `IMAGE ""`, `SCENE RESET` e
-`SCENE TERRAIN RESET` tolgono l'immagine e **liberano lo slot**, così un programma nuovo nello
-stesso processo non trova il banco occupato. Il PNG passa da `png_decode` (una sola sede: il
+senza box il riquadro è l'extent del campo (P11.1a). `IMAGE ""` e
+`SCENE TERRAIN RESET` tolgono l'immagine e **liberano lo slot** (non c'è più il terreno);
+`SCENE RESET`, `SCENE CLEAR` e `SCENE TERRAIN GRID` la **conservano**, come conservano il campo —
+è materiale del terreno, e il terreno in quei tre resta (GRID conserva anche `SSE`, `RESIDENT`,
+morph e skirt). Il PNG passa da `png_decode` (una sola sede: il
 decoder di `SCENE TEXTURE`, estratto in `scene_load_png`). Superficie: un verbo nuovo del
 terreno con syscall in coda `SCENE_TERRAIN_IMAGE = 606`, `TokenKind.SceneTerrainImage`
 (`GMB_TOK_COUNT 2824 → 2825`), lettura FFI in `scene.inc`. Misurato: `scene_terrain_image.bas`
-→ `tex0= 1|tex= 1|westdiff= 1|eastsame= 1|off= 0|restore= 1` su **quattro** gambe (parità
-gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi.
+→ `tex0= 1|tex= 1|westdiff= 1|eastsame= 1|off= 0|restore= 1|all= 1|restore2= 1|gridtex= 1|gridpx= 1|gridgone= 0|resetkeep= 1`
+su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi.
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
 blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per

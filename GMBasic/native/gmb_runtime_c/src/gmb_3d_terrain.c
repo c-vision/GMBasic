@@ -144,13 +144,9 @@ int terrain_key_add(terrain_key_t* arr, int* n, int cap,
  * prossimo frame invece di disegnare sopra conteggi morti. */
 void gmb_3d_terrain_scene_cleared(void)
 {
-    /* P11.1b: l'immagine del terreno esce con la scena che la usava. Lo slot
-     * torna libero, così un programma nuovo nello stesso processo non trova un
-     * banco occupato da un'immagine che non ha chiesto. */
-    if (g_terrain.img_slot > 0)
-        gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
-    g_terrain.img_slot = 0;
-    g_terrain.have_img_box = 0;
+    /* L'immagine del terreno (P11.1b) NON esce con la geometria: è materiale del
+     * campo, e il campo qui resta. La tolgono `IMAGE ""` e `SCENE TERRAIN RESET`
+     * (cioè «non c'è più il terreno»), non il reset della scena. */
     memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
     g_terrain.ntiles = 0;
     g_terrain.have_base = 0;
@@ -175,12 +171,22 @@ void gmb_3d_terrain_scene_cleared(void)
 }
 
 /* `SCENE TERRAIN RESET`: campo, ancora e tile a zero. La geometria dei tile già
- * costruiti viene tolta dalla scena (non resta un terreno orfano disegnato). */
-int64_t gmb_scene_terrain_reset(void)
+ * costruiti viene tolta dalla scena (non resta un terreno orfano disegnato).
+ *
+ * `drop_image` distingue i due chiamanti: `SCENE TERRAIN RESET` lo chiama con 1
+ * (P11.1b: l'immagine è stato del terreno, lo slot del banco torna libero — il
+ * resto del banco resta, regola di TEX-SHARE), `SCENE TERRAIN GRID` con 0: un
+ * campo nuovo non butta l'immagine, come non butta SSE, RESIDENT, morph e
+ * skirt. Lo slot si conserva, senza ricaricare il PNG. */
+static int64_t terrain_reset_impl(int drop_image)
 {
-    /* P11.1b: anche l'immagine del terreno è stato del terreno — lo slot del
-     * banco torna libero (il resto del banco resta, regola di TEX-SHARE). */
-    if (g_terrain.img_slot > 0)
+    const int img_keep = drop_image ? 0 : g_terrain.img_slot;
+    const int box_keep = drop_image ? 0 : g_terrain.have_img_box;
+    const double bx0 = g_terrain.img_box[0];
+    const double bx1 = g_terrain.img_box[1];
+    const double bx2 = g_terrain.img_box[2];
+    const double bx3 = g_terrain.img_box[3];
+    if (drop_image && g_terrain.img_slot > 0)
         gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
     if (g_terrain.have_base)
     {
@@ -204,8 +210,24 @@ int64_t gmb_scene_terrain_reset(void)
     /* `memset(&g_terrain, 0, …)` azzera anche il tetto: -1 = «mai scelto»,
      * così il default resta 18 e non 0 (0 = un solo tile per il mondo intero). */
     g_terrain.maxlod = -1;
+    /* Il `memset` qui sopra ha azzerato slot e box: con `drop_image` a 0 tornano
+     * quelli di prima, quindi `SCENE.TERRAINTEX()` non cambia. */
+    g_terrain.img_slot = img_keep;
+    g_terrain.have_img_box = box_keep;
+    if (box_keep)
+    {
+        g_terrain.img_box[0] = bx0;
+        g_terrain.img_box[1] = bx1;
+        g_terrain.img_box[2] = bx2;
+        g_terrain.img_box[3] = bx3;
+    }
     gmb_3d_set_error("");
     return GMB_3D_OK;
+}
+
+int64_t gmb_scene_terrain_reset(void)
+{
+    return terrain_reset_impl(1);
 }
 
 /* `SCENE TERRAIN GRID n, minlon, minlat, maxlon, maxlat`: campo n×n di quote a 0
@@ -243,7 +265,7 @@ int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
     const int morph_keep = g_terrain.morph_on;
     const double forced_keep = g_terrain.morph_forced;
     const double skirt_keep = g_terrain.skirt;
-    (void)gmb_scene_terrain_reset();
+    (void)terrain_reset_impl(0);   /* il campo nuovo non butta l'immagine */
     g_terrain.field = f;
     g_terrain.sse_target = sse_keep > 0.0 ? sse_keep : TERRAIN_SSE_DEFAULT;
     g_terrain.resident_cap = cap_keep > 0 ? cap_keep : TERRAIN_RESIDENT_DEFAULT;
@@ -621,8 +643,6 @@ int64_t gmb_scene_terrain_image(const char* path, int64_t have_box,
             gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
         g_terrain.img_slot = 0;
         g_terrain.have_img_box = 0;
-        g_terrain.img_box[0] = g_terrain.img_box[1] = 0.0;
-        g_terrain.img_box[2] = g_terrain.img_box[3] = 0.0;
         terrain_invalidate_snapshot();
         gmb_3d_set_error("");
         return GMB_3D_OK;
@@ -659,11 +679,8 @@ int64_t gmb_scene_terrain_image(const char* path, int64_t have_box,
         g_terrain.img_box[2] = east;
         g_terrain.img_box[3] = north;
     }
-    else
-    {
-        g_terrain.img_box[0] = g_terrain.img_box[1] = 0.0;
-        g_terrain.img_box[2] = g_terrain.img_box[3] = 0.0;
-    }
+    /* Senza box il riquadro è l'extent del campo: si legge dal campo al momento
+     * della costruzione, quindi `img_box` non si tocca (`have_img_box` a 0). */
     /* UV e box sono cambiati: la coda si ricostruisce (i vertici dello snapshot
      * portano le UV di PRIMA). */
     terrain_invalidate_snapshot();

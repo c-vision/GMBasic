@@ -1,4 +1,4 @@
-' EXPECT: tex0= 1|tex= 1|westdiff= 1|eastsame= 1|off= 0|restore= 1|all= 1|restore2= 1
+' EXPECT: tex0= 1|tex= 1|westdiff= 1|eastsame= 1|off= 0|restore= 1|all= 1|restore2= 1|gridtex= 1|gridpx= 1|gridgone= 0|resetkeep= 1
 ' P11.1b — SCENE TERRAIN IMAGE "file.png" [, west, south, east, north].
 '
 ' L'immagine del terreno NON è la texture corrente della scena: vive in uno slot
@@ -23,7 +23,13 @@
 '   * restore = 1: dopo `IMAGE ""` l'hash del frame è quello di prima;
 '   * all = 1: senza box (box = extent del campo) anche il pixel fuori dal box di
 '     prima riceve l'immagine — l'immagine copre tutto il rilievo;
-'   * restore2 = 1: togliendola di nuovo il frame torna all'hash di partenza.
+'   * restore2 = 1: togliendola di nuovo il frame torna all'hash di partenza;
+'   * gridtex = 1: `SCENE TERRAIN GRID` ricostruisce il campo ma NON butta
+'     l'immagine (è uno stato della scena, come SSE/RESIDENT/morph/skirt);
+'   * resetkeep = 1: `SCENE RESET` non la toglie (è del terreno, non della scena);
+'   * gridgone = 0: dopo il GRID, `IMAGE ""` la toglie ancora normalmente
+'     (e gridpx = 1: il rilievo ricostruito dopo il GRID è ancora vestito dal
+'     box all'ovest, quindi slot e box sopravvivono al campo nuovo).
 '
 ' Gli stessi valori su C99Native, IL, PCode e VM/C.
 IMPORT SCENE
@@ -79,4 +85,35 @@ SUB Main()
   SCENE TERRAIN IMAGE ""
   SCENE RENDER
   PRINT "restore2="; ABS(SCENE.HASH() = h0)
+
+  ' Un campo nuovo non butta l'immagine: `SCENE TERRAIN GRID` conserva le
+  ' opzioni della scena (SSE, RESIDENT, morph, skirt) e con loro il materiale.
+  SCENE TERRAIN IMAGE "terrain_drape_halves.png", 11.25, 39.3743133544921875, 11.251373291015625, 39.375
+  SCENE TERRAIN GRID 3, 11.25, 39.3743133544921875, 11.27197265625, 39.375
+  PRINT "gridtex="; ABS(SCENE.TERRAINTEX() > 0)
+
+  ' Ricostruita la stessa scena di prima (campo piano a 100, ancora, due tile),
+  ' il rilievo è ancora vestito: il tile dentro il box resta diverso da quello
+  ' fuori, cioè il GRID non ha perso né lo slot né il box.
+  SCENE TERRAIN ORIGIN 11.251373291015625, 39.37465667724609375, 0
+  FOR j = 0 TO 2
+    FOR i = 0 TO 2
+      SCENE TERRAIN NODE i, j, 100
+    NEXT i
+  NEXT j
+  SCENE TERRAIN TILE 18, 139264, 73728
+  SCENE TERRAIN TILE 18, 139265, 73728
+  SCENE RENDER
+  PRINT "gridpx="; ABS(SCENE.PIXEL(62, 32) <> SCENE.PIXEL(26, 32))
+
+  SCENE TERRAIN IMAGE ""
+  PRINT "gridgone="; SCENE.TERRAINTEX()
+
+  ' `SCENE RESET` azzera la SCENA (geometria, camera, ambiente, opzioni), non il
+  ' terreno: il campo resta, quindi resta anche la sua immagine. In coda, così il
+  ' reset della camera non disturba le misure di pixel qui sopra.
+  SCENE TERRAIN IMAGE "terrain_drape_halves.png"
+  SCENE RESET
+  PRINT "resetkeep="; ABS(SCENE.TERRAINTEX() > 0)
+  SCENE TERRAIN IMAGE ""
 END SUB

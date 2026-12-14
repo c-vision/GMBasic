@@ -1485,7 +1485,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Forma | Sintassi | Che cosa fa |
 |---|---|---|
 | Comando | `SCENE TERRAIN RESET` | libera campo, ancora, tile e sorgente |
-| Comando | `SCENE TERRAIN GRID n, lon0, lat0, lon1, lat1` | campo `n×n` con quote a 0 sull'extent in gradi |
+| Comando | `SCENE TERRAIN GRID n, lon0, lat0, lon1, lat1` | campo `n×n` con quote a 0 sull'extent in gradi; le opzioni della scena e l'immagine del terreno restano |
 | Comando | `SCENE TERRAIN NODE i, j, z` | una quota del campo: colonna `i` da ovest, riga `j` da sud |
 | Comando | `SCENE TERRAIN HEIGHTFIELD n, z()` | tutte le quote in un colpo, da un vettore `DOUBLE` |
 | Comando | `SCENE TERRAIN ORIGIN lon, lat, h` | ancora ENU della scena (default: centro dell'extent a quota 0) |
@@ -1540,8 +1540,9 @@ Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_
   quella finestra geografica e le **parti fuori restano senza immagine** (disegnano come prima del
   comando: la texture corrente della scena, o la sola tinta se non ce n'è una); senza box il box è
   l'extent del campo, come in `P11.1a`. `SCENE TERRAIN IMAGE ""` toglie l'immagine, libera lo slot
-  e riporta il frame a quello di prima; `SCENE RESET` e `SCENE TERRAIN RESET` fanno lo stesso,
-  quindi un programma nuovo non trova un banco occupato. Provato da
+  e riporta il frame a quello di prima; lo stesso fa `SCENE TERRAIN RESET` (non c'è più il terreno).
+  `SCENE RESET`, `SCENE CLEAR` e `SCENE TERRAIN GRID` la **conservano**: è materiale del campo, e il
+  campo in quei comandi resta. Provato da
   `shared/minitests/3d/scene_terrain_image.bas` (box sulla metà ovest: il tile ovest cambia, quello
   est no; `IMAGE ""` riporta l'hash di prima).
 
@@ -1572,7 +1573,12 @@ PRINT "tile="; SCENE.TERRAINTILES(), " tris="; SCENE.TRIS(), " drawn="; SCENE.DR
 | morphing / fattore / skirt | `on` / automatico / `2` | **tornano ai default** | tornano ai default |
 | `SSE` / `RESIDENT` | `8` / `64` | **restano** | tornano ai default |
 | `PROFILE` | geodetico, `maxlod 18` | torna ai default | torna ai default |
-| immagine del terreno | nessuna | **liberata** (lo slot torna libero) | liberata |
+| immagine del terreno | nessuna | **resta** | liberata (lo slot torna libero) |
+
+Il reset del terreno è **`SCENE TERRAIN RESET`**. `SCENE TERRAIN GRID` ricostruisce il campo ma
+**conserva le opzioni della scena**: `SSE`, `RESIDENT`, `MORPH`, `MORPHFACTOR`, `SKIRT` e l'**immagine
+del terreno** (`SCENE.TERRAINTEX()` non cambia), come una camera nuova non cambia la texture della
+scena. La tolgono solo `IMAGE ""` e `SCENE TERRAIN RESET`, che liberano lo slot.
 
 Un cambio di passo di morph si scrive **in place**: i contatori non cambiano. Un cambio di `SKIRT`
 cambia la topologia, quindi la coda della scena si ricostruisce. Un `UPDATE` scrive la geometria;
