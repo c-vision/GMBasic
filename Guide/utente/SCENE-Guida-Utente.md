@@ -1524,6 +1524,12 @@ Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_
   `SCENE.VERTS()` e `SCENE.TRIS()` lo contano come gli altri.
 * **Pinnato o scelto**: `TILE` costruisce ciò che chiedi; `SSE`/`RESIDENT`/`UPDATE` scelgono da
   sé i tile che servono alla camera. I due insiemi si sommano.
+* **Texture e UV georeferenziate**: le UV di un nodo sono `(lon, lat)` relative all'**extent del
+  campo**, non `0…1` del tile. Così `SCENE TEXTURE "orto.png"` veste l'**intero** rilievo: ogni
+  tile campiona la sua parte dell'immagine e il confine fra due tile non la ripete. Senza campo
+  (quote da una `SOURCE` sola) l'extent non è dichiarato e le UV tornano locali `0…1` per tile:
+  l'immagine si ripete identica su ognuno. Provato da `shared/minitests/3d/scene_terrain_drape.bas`
+  (due tile, immagine a due metà: i due tile hanno colori diversi e ognuno è uniforme).
 
 ```basic
 IMPORT SCENE

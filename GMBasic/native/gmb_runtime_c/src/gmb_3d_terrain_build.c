@@ -206,6 +206,26 @@ static int terrain_emit_tris(int ntop, const int* ring, int nring)
     return GMB_3D_OK;
 }
 
+/* P11.1 — UV GEOREFERENZIATE del nodo. Con un CAMPO dichiarato (`SCENE TERRAIN
+ * GRID`) il riquadro `box` è l'extent del campo e le UV sono (lon, lat) relative a
+ * lui: una immagine caricata con `SCENE TEXTURE` veste l'INTERO rilievo, e ogni
+ * tile campiona il suo quadrante invece di ripetere l'immagine su ognuno. Senza
+ * campo (quote da una SORGENTE sola) l'extent del dominio non è dichiarato: le UV
+ * restano quelle locali del tile, 0..1. È una scelta dichiarata, non dedotta.
+ * `box` = { min_lon, min_lat, max_lon, max_lat }; NULL = UV locali. */
+static void terrain_uv(double lon, double lat, int i, int j,
+                       const double* box, double* u, double* v)
+{
+    if (box != NULL)
+    {
+        *u = (lon - box[0]) / (box[2] - box[0]);
+        *v = (lat - box[1]) / (box[3] - box[1]);
+        return;
+    }
+    *u = (double)i / (double)TERRAIN_GRID_CELLS;
+    *v = (double)j / (double)TERRAIN_GRID_CELLS;
+}
+
 /* Registra la forma del tile nello stato: run di vertici/triangoli nella scena,
  * passo di morph e centro (OBJPOS). Una sola sede, usata dalla costruzione e
  * dalla ricopiatura. */
@@ -255,6 +275,21 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
         return GMB_3D_E_ARG;
     }
 
+    /* Riquadro delle UV georeferenziate: l'extent del campo, quando c'è (P11.1).
+     * Un extent degenere non è un riquadro: si torna alle UV locali. */
+    double uvbox[4] = { 0.0, 0.0, 0.0, 0.0 };
+    const double* uvb = NULL;
+    if (g_terrain.field != NULL
+        && g_terrain.field->max_lon > g_terrain.field->min_lon
+        && g_terrain.field->max_lat > g_terrain.field->min_lat)
+    {
+        uvbox[0] = g_terrain.field->min_lon;
+        uvbox[1] = g_terrain.field->min_lat;
+        uvbox[2] = g_terrain.field->max_lon;
+        uvbox[3] = g_terrain.field->max_lat;
+        uvb = uvbox;
+    }
+
     /* Quote MORFATE dei nodi e ENU con l'ellissoide: il passo 0..8 viene dalla
      * chiave (0 = forma del genitore, 8 = quota propria), il delta `dz` dal
      * kernel di mesh. Fuori dall'extent del campo la quota è 0: il campo non
@@ -292,9 +327,13 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
         {
             const int k = j * TERRAIN_GRID + i;
             const geo_vec3* v = &enu[k];
-            if (gmb_scene_vertex_n(v->x - c.x, v->z - c.z, v->y - c.y,
-                                   (double)i / (double)TERRAIN_GRID_CELLS,
-                                   (double)j / (double)TERRAIN_GRID_CELLS,
+            const double lon = lon_w + (lon_e - lon_w)
+                             * (double)i / (double)TERRAIN_GRID_CELLS;
+            const double lat = lat_s + (lat_n - lat_s)
+                             * (double)j / (double)TERRAIN_GRID_CELLS;
+            double uu, vv;
+            terrain_uv(lon, lat, i, j, uvb, &uu, &vv);
+            if (gmb_scene_vertex_n(v->x - c.x, v->z - c.z, v->y - c.y, uu, vv,
                                    (double)nrm[(size_t)k * 3u + 0],
                                    (double)nrm[(size_t)k * 3u + 1],
                                    (double)nrm[(size_t)k * 3u + 2])
@@ -315,10 +354,17 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
         {
             const int idx = ring[r];
             const geo_vec3* v = &enu[idx];
+            const int si = idx % TERRAIN_GRID;
+            const int sj = idx / TERRAIN_GRID;
+            const double slon = lon_w + (lon_e - lon_w)
+                              * (double)si / (double)TERRAIN_GRID_CELLS;
+            const double slat = lat_s + (lat_n - lat_s)
+                              * (double)sj / (double)TERRAIN_GRID_CELLS;
+            double su, sv;
+            terrain_uv(slon, slat, si, sj, uvb, &su, &sv);
             /* La skirt scende dal bordo: porta la normale del nodo in alto. */
             if (gmb_scene_vertex_n(v->x - c.x, v->z - c.z - g_terrain.skirt, v->y - c.y,
-                                   (double)(idx % TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS,
-                                   (double)(idx / TERRAIN_GRID) / (double)TERRAIN_GRID_CELLS,
+                                   su, sv,
                                    (double)nrm[(size_t)idx * 3u + 0],
                                    (double)nrm[(size_t)idx * 3u + 1],
                                    (double)nrm[(size_t)idx * 3u + 2])

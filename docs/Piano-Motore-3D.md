@@ -1,6 +1,7 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
 > **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione e **P10** (terrain georeferenziato), che è un piano autonomo con le proprie accettazioni, **chiuso il 2026-12-13** (P10.1–P10.9 consegnati, verifica in §P10.9). Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 è chiuso (2026-11-27, nove blocchi)**: culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli), **raggi** (`SHOOT`/`USE`/`SEES`), **statistiche** (`SCENE.STATS`), keyframe TRS, LOD, instancing, skinning a 64 ossa e **piste di chiavi degli ossi** (`SCENE ANIM`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `shared/samples/3d/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è chiuso (blocchi 1–9, l'ultimo `INPUT` a campi)**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 è chiuso**: gli otto blocchi hanno il motore C e il blocco 8 (superficie BASIC dei layer) è consegnato il 2026-11-29; il **blocco 2 è chiuso** il 2026-11-30 (`COLLIDEPIXELS`), il **blocco 3 è chiuso** il 2026-11-30 (`SPRITE SIZE/PATH/MOVETO` + le sei letture, con MiniTest/sample/guida a quattro gambe), il **blocco 4 è chiuso** lo stesso giorno (`TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture, con MiniTest/sample/guida a quattro gambe) e il **blocco 5 è chiuso** il 2026-12-01 (`PRINT USING`, `DESIGN` e `PEEK`/`POKE` a parità quattro gambe, con MiniTest, sample e guida); il **blocco 6 (`S`/`A`/`X`) è chiuso** il 2026-11-29 con `X<var$>` su tutte e quattro le gambe.
+> **P11 — aperto (2026-12-14)**: il perimetro che P10 ha lasciato fuori di proposito (immagine ortorettificata, ri-ancoraggio ENU, stitching, ombra del rilievo, acqua, dettaglio, scrittura delle quote, geoide, tile vettoriali) è ora in blocchi numerati con la loro accettazione misurabile, in §P11. `PH` (hardware) resta fuori numerazione.
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -1980,6 +1981,70 @@ sulle stesse tile (stesso lettore, secondo canale + UV già pronti), normal map 
 ombre del terreno, acqua, ondulazione del geoide (EGM96), ri-ancoraggio dell'origine ENU,
 stitching con buffer di indici condivisi (qui solo morph + skirts), scrittura delle quote
 nella sorgente, cache compressa (il blob è già compresso), tile vettoriali.
+
+---
+
+### P11 — Oltre il terreno — **aperto** (2026-12-14)
+
+**Cos'è.** Il perimetro che P10 ha lasciato fuori di proposito, messo in blocchi con la
+stessa forma dei blocchi chiusi: una superficie BASIC dichiarata, un'unica implementazione
+in `gmb_runtime_c` (§0bis), MiniTest + sample + guida, quattro gambe, e un'accettazione
+**misurabile** dentro un gate che esiste già. P11 **non** è una voce di accettazione di
+P0–P10: un blocco alla volta, chiuso quando il suo gate è verde.
+
+**Regola di blocco** (la stessa di P10, non una nuova): un blocco tocca C + superficie +
+documentazione, e si chiude con (a) il suo MiniTest `il == pcode == vmc == c99n`,
+(b) `bash tools/sh/check_3d_oracle.sh` exit 0 con le golden di prima `diff=0`,
+(c) A/B `--cc cc` e `--cc tools/sh/zcc` sui sorgenti C toccati,
+(d) `bash tools/sh/check_file_size.sh --quiet` verde. Nessun blocco si dichiara chiuso con
+un gate rosso, e nessuno sweep: si esegue il file toccato.
+
+| # | Blocco | Superficie | Motore | Accettazione misurata | Costo |
+|---|---|---|---|---|---|
+| P11.1a | **UV georeferenziate del terreno** — **consegnato 2026-12-14**: le UV di un nodo sono `(lon, lat)` relative all'extent del campo, non `0…1` del tile; con una immagine caricata il rilievo è vestito per intero e ogni tile campiona la sua parte | nessuna superficie nuova: `SCENE TEXTURE "orto.png"`, i tile seguono la texture corrente | `terrain_uv` e riquadro dell'extent in `gmb_3d_terrain_build.c`: **una** formula per i nodi e per l'anello delle skirt; senza campo (sorgente sola) restano locali `0…1`, scelta dichiarata | MiniTest `3d/scene_terrain_drape.bas` → `tiles= 2|drawn= 4096|west= 1|across= 0` (ogni tile uniforme, i due tile diversi), `PASS=1 FAIL=0 SKIP=0` su C99Native **e** su IL/PCode/VM-C, A/B `--cc cc` + `--cc tools/sh/zcc` verde, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; guida `SCENE-Guida-Utente.md` §4.2 | 1 blocco |
+| P11.1b | **Comando esplicito dell'immagine**: box geografico dichiarato e slot riservato, così la texture del terreno non dipende dalla texture corrente della scena | `SCENE TERRAIN IMAGE "<file.png>" [, west, south, east, north]` (box omesso = extent del campo), `IMAGE ""` la toglie; lettura `SCENE.TERRAINTEX` = slot in uso (`0` = nessuna) | `gmb_3d_terrain.c` (stato, comando, lettura) + UV dal box dichiarato; PNG da `png_decode` | MiniTest nuovo: box più piccolo del campo → le parti fuori restano senza immagine; `IMAGE ""` riporta il frame all'hash di prima; 4 gambe + gate | 1 blocco |
+| P11.2 | **Ri-ancoraggio dell'origine ENU**: quando la camera esce da una finestra di validità (default 100 km) l'origine si sposta sul centro della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spento, default) e lettura `SCENE.TERRAINANCHORS` = numero di ri-ancoraggi da `TERRAIN RESET` | `gmb_scene_terrain_origin` come unica ricostruzione (la nuova via la chiama, non la copia) | MiniTest: due punti a 150 km con `REANCHOR 100` → `SCENE.TERRAINZENU` coerente dopo il ri-ancoraggio (< 1 m), immagine invariata sul punto, `TERRAINANCHORS` = 1; con `REANCHOR 0` nessun ri-ancoraggio | 1 blocco |
+| P11.3 | **Stitching a indici condivisi**: i vertici di bordo fra tile adiacenti dello stesso passo non si duplicano (meno vertici, meno banda di memoria) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` | `SCENE.VERTS` scende del lato condiviso per coppia (misurato in un MiniTest con 4 tile adiacenti); hash di un frame pinnato **identico** a prima; gate 3D exit 0 | 1 blocco |
+| P11.4 | **Ombra del rilievo**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | Con `LIGHT` a 45° un crinale proietta ombra: due `SCENE.PIXEL` (davanti e dietro il crinale) con una differenza di luminosità dichiarata, `SHADOW off` → frame identico a prima; misura ms/frame nel banco | 2 blocchi |
+| P11.5 | **Acqua**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | solo motore: piano + triangoli nella coda, nessun rasterizzatore nuovo | `SCENE.PIXEL` sopra/sotto il pelo e caso di quota fuori dal rilievo (errore catturabile); `WORLD TICK` non cambia i conteggi; frame a due istanti con `TIME` forzato è riproducibile (hash uguale) | 2 blocchi |
+| P11.6 | **Normal map / dettaglio**: un secondo canale di immagine che sposta la normale per pixel e una texture di dettaglio ripetuta | `SCENE TERRAIN DETAIL "<png>" [, metri]` | `gmb_3d_terrain_build.c` (UV2) + il campionamento in `gmb_3d_light_eval` | MiniTest con una normal map a pendenza nota: il fattore di luce cambia del valore atteso; `DETAIL ""` → frame identico a prima | 2 blocchi |
+| P11.7 | **Scrittura delle quote nella sorgente**: salvare il rilievo modificato (`NODE`/`HEIGHTFIELD`) in un tile XYZ/TMS, in modo atomico e con l'encoding corrente | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | `gmb_3d_terrain_src.c` (scrittura `tmp`+`rename`, CRC aggiornato) | Scrittura in una cartella temporanea e rilettura con `SOURCE` nello stesso test: quote identiche a quelle scritte, tile `nocache` = 0 alla seconda lettura, file troncato → errore esplicito | 1 blocco |
+| P11.8 | **Ondulazione del geoide (EGM96)**: quota ortometrica oltre l'ellissoide | `SCENE TERRAIN GEOID on\|off`, default off | tabella del geoide vendorizzata o modello a basso ordine, **dichiarato** (niente file esterni a runtime) | Differenza misurata fra `on` e `off` su un punto noto (entro la tolleranza dichiarata dal modello); nessuna rete nel test | 2 blocchi, **solo se serve**: senza una sorgente di quote ortometriche la voce non ha un caso d'uso |
+| P11.9 | **Tile vettoriali**: feature (punti, linee, poligoni) lette da un tile e proiettate sul rilievo | `SCENE TERRAIN VECTOR "<file.json>"` | lettore JSON (cJSON, già nel runtime) + `SCENE LINE` (che già esiste) | MiniTest con due feature: `SCENE.LINES` cresce di 2, quote ai vertici = `TERRAINZ`, file sbagliato → errore catturabile | 3 blocchi |
+
+**Ordine.** P11.1a → P11.1b → P11.2 → P11.3 → P11.4 → P11.5 → P11.6 → P11.7 → P11.8 → P11.9. Il primo è
+il più economico e il più utile (chi ha una sorgente di quote ha quasi sempre anche
+un'immagine), e i due blocchi di geometria (P11.3, P11.4) vengono dopo perché cambiano i
+vertici che P11.1a e P11.2 devono lasciare invariati: così ogni blocco ha una baseline
+verde da confrontare.
+
+**P11.1a — consegnato 2026-12-14.** Il riquadro delle UV è l'extent del campo
+(`g_terrain.field`), calcolato una volta per tile; `terrain_uv` è l'unica formula, usata
+dai nodi e dall'anello delle skirt. La copiatura dallo snapshot non cambia: le UV sono
+nello snapshot perché sono un attributo del vertice. Misurato: `scene_terrain_drape.bas`
+→ `tiles= 2|drawn= 4096|west= 1|across= 0` su **quattro** gambe (parità gestita
+`Superato!`), A/B `cc` e `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le 23
+golden `diff=0` (nessuna scena golden del terreno carica una texture, quindi le UV non
+la toccano).
+> **Trovato per strada, non di questo passo**: sulle gambe gestite `SCENE SAVE` lascia
+> l'immagine salvata come texture **corrente** della scena, quindi un test che salva un
+> PNG e poi disegna senza `SCENE TEXTURE` riceve una scena vestita. Il test di P11.1a usa
+> un asset committato (`shared/minitests/3d/terrain_drape_halves.png`) anche per non
+> dipendere da quel comportamento; la divergenza resta da indagare a parte, perché `SAVE`
+> non deve cambiare la texture corrente.
+
+**Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
+blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per
+risparmiare disco già compresso. *Layer di immagini PER TILE* (una immagine per ogni tile,
+come in osgEarth): non si fa in P11.1a/P11.1b, che vestono una immagine unica sull'extent; il banco
+texture ha otto slot e i tile residenti possono essere 256, quindi il caso per-tile chiede
+un banco dimensionato sulle tile — è una voce a sé, da decidere dopo P11.1 con la sua
+misura di memoria.
+
+**Fuori da P11, perché non è codice del motore.** (1) La **revisione indipendente** della
+provenienza (riga 1 di §12) richiede un revisore che non ha letto il riferimento: non si
+sostituisce con una rilettura dello stesso autore. (2) Le **golden 2D** e il **perimetro
+Windows** (riga 10 di §12) sono del gate 2D e del porting POSIX, non del 3D.
 
 ---
 
