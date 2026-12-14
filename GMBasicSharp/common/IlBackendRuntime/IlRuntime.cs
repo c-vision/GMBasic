@@ -2377,6 +2377,20 @@ public static partial class IlRuntime
                 return value.GetType().Name.ToUpperInvariant();
         }
     }
+    /// <summary>TYPENAME per una variabile VARIANTE (implicita o `DIM` senza `AS`): nella
+    /// variante il numero è DOUBLE (canone TYPENAME(42)="DOUBLE" e gambe PCode/VM-C/C99Native).
+    /// I tipi CLR interi (long da INSTR/LEN/ASC, o da una variabile INTEGER) e float → DOUBLE;
+    /// bool resta BIT, string/date/collezioni passano a <see cref="TypeName"/>.</summary>
+    public static string TypeNameVariant(object? value)
+    {
+        switch (value)
+        {
+            case sbyte or byte or short or ushort or int or uint or long or ulong or float or double:
+                return "DOUBLE";
+            default:
+                return TypeName(value);
+        }
+    }
     public static long SizeOf(object? value)
     {
         if (value is null or string) return -1;
