@@ -208,6 +208,14 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainImage)));
                 return;
 
+            // P11.2 — finestra della riancoratura dell'origine ENU (km, 0 = spenta).
+            case TokenKind.SceneTerrainReanchor:
+                if (a.Length != 1)
+                    throw new NotSupportedException("Backend IL: SCENE TERRAIN REANCHOR km — un argomento.");
+                EmitDoubleArgument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainReanchor)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

@@ -697,6 +697,16 @@ public static class Scene3DNative
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_tex", CallingConvention = CallingConvention.Cdecl)]
     public static extern long TerrainTex();
 
+    // P11.2 — finestra della riancoratura dell'origine ENU (km, 0 = spenta) e
+    // contatore dei riancoraggi dall'ultimo campo (`SCENE.TERRAINANCHORS`).
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_reanchor", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainReanchorRaw(double km);
+    public static long TerrainReanchor(double km)
+    { var rc = TerrainReanchorRaw(km); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_anchors", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long TerrainAnchors();
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

@@ -1502,6 +1502,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Comando | `SCENE TERRAIN OFFLINE on\|off` | solo cache: la sorgente non viene interrogata |
 | Comando | `SCENE TERRAIN PROFILE mode [, maxlod]` | griglia della piramide (`0` geodetico, `1` Mercatore) e tetto della discesa |
 | Comando | `SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]` | l'immagine del terreno in uno slot del banco fuori da quello corrente; box omesso = extent del campo |
+| Comando | `SCENE TERRAIN REANCHOR km` | finestra della riancoratura dell'origine ENU (`0` = spenta, default) |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
 | Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
 | Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
@@ -1510,6 +1511,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Funzione | `SCENE.TERRAINLOD(lon, lat)` | lod più fine che copre il punto, `−1` se nessuno |
 | Funzione | `SCENE.TERRAINTRIS()` | triangoli del terreno nella scena |
 | Funzione | `SCENE.TERRAINTEX()` | slot del banco con l'immagine del terreno, `0` = nessuna |
+| Funzione | `SCENE.TERRAINANCHORS()` | riancoraggi automatici dell'origine dall'ultimo campo |
 
 Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_miss"`,
 `"terrain_bytes"`.
@@ -1564,6 +1566,23 @@ SCENE RENDER
 PRINT "tile="; SCENE.TERRAINTILES(), " tris="; SCENE.TRIS(), " drawn="; SCENE.DRAWN()
 ```
 
+**Ri-ancoratura dell'origine (P11.2).** L'origine ENU è il punto in cui nasce il frame delle
+coordinate della scena. `SCENE TERRAIN REANCHOR km` dichiara una finestra intorno all'ancora
+(default `0` = spenta): quando la camera si allontana più di `km`, l'origine si sposta sul
+punto della vista e i tile si ricostruiscono **una volta**, con la stessa via di
+`SCENE TERRAIN ORIGIN`. La camera resta sopra lo stesso punto: le sue coordinate sono
+ricalcolate nel frame nuovo (ENU → ECEF → ENU), non traslate di un vettore.
+`SCENE.TERRAINANCHORS()` conta gli spostamenti dall'ultimo campo (`TERRAIN RESET` e `GRID`
+riportano il contatore a zero; un `TERRAIN ORIGIN` esplicito non si conta).
+Il controllo non sta solo in `SCENE TERRAIN UPDATE`: **anche `SCENE RENDER` lo fa**, perché il
+disegno chiama l'aggiornamento della selezione. Quindi un riancoraggio può arrivare da un
+comando che il programma non ha scritto apposta: dopo un `RENDER` le letture `SCENE.X`,
+`SCENE.Y` e `SCENE.Z` possono essere cambiate (la camera è la stessa sul terreno, ma le sue
+coordinate nel frame nuovo sono altre) e `SCENE.TERRAINANCHORS()` può essere cresciuto.
+Limite dichiarato: il **resto della scena** (oggetti, righe, cose) tiene le sue coordinate
+numeriche, quindi dopo un riancoraggio si trova su un altro punto del terreno. Solo il
+terreno segue la nuova ancora.
+
 ### 4.3 Default, `RESET` e costi
 
 | Voce | Default | `SCENE RESET` | `SCENE TERRAIN RESET` |
@@ -1571,6 +1590,7 @@ PRINT "tile="; SCENE.TERRAINTILES(), " tris="; SCENE.TRIS(), " drawn="; SCENE.DR
 | campo e ancora | nessuno | **restano** (sono geografia) | liberati |
 | tile e sorgente | nessuna | restano | liberati |
 | morphing / fattore / skirt | `on` / automatico / `2` | **tornano ai default** | tornano ai default |
+| finestra di riancoratura | spenta (`0`) | **resta** | torna a `0` |
 | `SSE` / `RESIDENT` | `8` / `64` | **restano** | tornano ai default |
 | `PROFILE` | geodetico, `maxlod 18` | torna ai default | torna ai default |
 | immagine del terreno | nessuna | **resta** | liberata (lo slot torna libero) |
@@ -1601,6 +1621,7 @@ Tutti catturabili con `TRY`/`ON ERROR`; la scena resta quella di prima.
 | `IMAGE` con un box degenere o fuori dai limiti | `SCENE TERRAIN IMAGE: box non valido (max > min, lon in -180..180, lat in -90..90)` |
 | `IMAGE` con il banco texture pieno | `SCENE TERRAIN IMAGE: nessuno slot libero nel banco texture` |
 | `IMAGE` con un PNG illeggibile | `SCENE TERRAIN IMAGE: PNG non decodificabile` |
+| `REANCHOR` fuori scala | `SCENE TERRAIN REANCHOR: chilometri tra 0 e 20000` |
 
 Un **tile assente** non è un errore: la griglia resta a 0 e il terreno buca, così il difetto si
 vede invece di fermare il programma.
@@ -1618,7 +1639,8 @@ Il terreno ha quattro guide di dettaglio:
 
 MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
-`scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+`scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`,
+`scene_terrain_reanchor.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
 lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
 DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
 `shared/minitests/3d/golden/`

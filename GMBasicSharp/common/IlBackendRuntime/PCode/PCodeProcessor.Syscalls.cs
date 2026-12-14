@@ -350,7 +350,9 @@ internal sealed partial class PCodeProcessor
             || code == (ushort)SysCall.SCENE_TERRAIN_HEIGHTFIELD
             // P11.1b (606): l'immagine del terreno — box non valido o PNG illeggibile
             // resta un errore catturabile da TRY/ON ERROR.
-            || code == (ushort)SysCall.SCENE_TERRAIN_IMAGE)
+            || code == (ushort)SysCall.SCENE_TERRAIN_IMAGE
+            // P11.2 (607): la riancoratura — km fuori scala resta catturabile.
+            || code == (ushort)SysCall.SCENE_TERRAIN_REANCHOR)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1315,6 +1317,13 @@ internal sealed partial class PCodeProcessor
             {
                 var m = PopNum(task);
                 CommonLib.Scene3DNative.TerrainSkirt(m);
+                break;
+            }
+            // P11.2 — finestra della riancoratura dell'origine ENU (km, 0 = spenta).
+            case SysCall.SCENE_TERRAIN_REANCHOR:
+            {
+                var km = PopNum(task);
+                CommonLib.Scene3DNative.TerrainReanchor(km);
                 break;
             }
             // P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline.

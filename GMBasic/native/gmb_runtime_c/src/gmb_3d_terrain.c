@@ -265,7 +265,11 @@ int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
     const int morph_keep = g_terrain.morph_on;
     const double forced_keep = g_terrain.morph_forced;
     const double skirt_keep = g_terrain.skirt;
+    const double reanchor_keep = g_terrain.reanchor_m;
     (void)terrain_reset_impl(0);   /* il campo nuovo non butta l'immagine */
+    /* P11.2: il campo nuovo conserva anche la finestra di riancoratura (è
+     * un'impostazione della scena); il contatore riparte da zero col campo. */
+    g_terrain.reanchor_m = reanchor_keep;
     g_terrain.field = f;
     g_terrain.sse_target = sse_keep > 0.0 ? sse_keep : TERRAIN_SSE_DEFAULT;
     g_terrain.resident_cap = cap_keep > 0 ? cap_keep : TERRAIN_RESIDENT_DEFAULT;
@@ -350,6 +354,62 @@ int64_t gmb_scene_terrain_origin(double lon, double lat, double h)
     g_terrain.have_origin = 1;
     gmb_3d_set_error("");
     return GMB_3D_OK;
+}
+
+/* `SCENE TERRAIN REANCHOR km`: finestra della riancoratura (P11.2). 0 = spenta
+ * (default): l'origine non si muove mai. Con `km` > 0, quando la camera si
+ * allontana più di `km` dall'ancora l'origine si sposta sul punto della vista. */
+int64_t gmb_scene_terrain_reanchor(double km)
+{
+    if (!isfinite(km) || km < 0.0 || km > TERRAIN_REANCHOR_MAX_KM)
+    {
+        gmb_3d_set_error("SCENE TERRAIN REANCHOR: chilometri tra 0 e 20000");
+        return GMB_3D_E_ARG;
+    }
+    g_terrain.reanchor_m = km * 1000.0;
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* `SCENE.TERRAINANCHORS()`: riancoraggi dall'ultimo campo (`TERRAIN RESET` o
+ * `TERRAIN GRID`). Un `TERRAIN ORIGIN` esplicito non è un riancoraggio: quello
+ * lo decide il programma, non la camera. */
+int64_t gmb_scene_terrain_anchors(void)
+{
+    return (int64_t)g_terrain.nanchors;
+}
+
+/* P11.2 — la camera è uscita dalla finestra? Allora l'origine si sposta sul
+ * punto della vista e i tile si ricostruiscono UNA volta, con la STESSA via di
+ * `TERRAIN ORIGIN` (§P11: una sola ricostruzione, non una copia). La camera
+ * resta sopra lo stesso punto: le sue coordinate si ricalcolano nel frame nuovo
+ * (ENU → ECEF → ENU), non si trasla di un vettore.
+ * 1 = ancora spostata (il chiamante rilegge la vista), 0 = niente da fare.
+ * Limite dichiarato: il RESTO della scena (oggetti, righe, cose) tiene le sue
+ * coordinate, quindi dopo un riancoraggio si trova su un altro punto del
+ * terreno; solo il terreno segue la nuova ancora. */
+int terrain_reanchor_if_far(float eye[3], float* yaw, float* pitch)
+{
+    if (g_terrain.reanchor_m <= 0.0 || !g_terrain.have_origin) return 0;
+    const double e = (double)eye[0], u = (double)eye[1], n = (double)eye[2];
+    if (e * e + n * n <= g_terrain.reanchor_m * g_terrain.reanchor_m) return 0;
+
+    /* Il punto geografico della camera, nel frame VECCHIO. */
+    geo_vec3 enu;
+    enu.x = e; enu.y = n; enu.z = u;      /* geo: x est, y nord, z alto */
+    geo_vec3 ecef;
+    if (geo_enu_to_ecef(&g_terrain.frame, &enu, &ecef) != 0) return 0;
+    double lon = 0.0, lat = 0.0, alt = 0.0;
+    if (geo_ecef_to_geodetic(geo_ellipsoid_wgs84(), &ecef, &lon, &lat, &alt) != 0) return 0;
+
+    if (gmb_scene_terrain_origin(lon, lat, 0.0) != GMB_3D_OK) return 0;
+
+    geo_vec3 enu_new;
+    if (geo_ecef_to_enu(&g_terrain.frame, &ecef, &enu_new) == 0)
+        gmb_3d_scene_camera_set((float)enu_new.x, (float)enu_new.z, (float)enu_new.y,
+                                *yaw, *pitch);
+    g_terrain.nanchors++;
+    return 1;
 }
 
 /* ── letture geografiche ─────────────────────────────────────────────────── */

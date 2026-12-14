@@ -93,6 +93,8 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainHeightfield => SysCall.SCENE_TERRAIN_HEIGHTFIELD,
         // P11.1b — l'immagine del terreno (box facoltativo: la forma la decide l'arità).
         TokenKind.SceneTerrainImage => SysCall.SCENE_TERRAIN_IMAGE,
+        // P11.2 — finestra della riancoratura dell'origine ENU.
+        TokenKind.SceneTerrainReanchor => SysCall.SCENE_TERRAIN_REANCHOR,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

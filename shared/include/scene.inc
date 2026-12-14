@@ -52,6 +52,10 @@ PUBLIC DECLARE FUNCTION TERRAINZENU LIB "gmb_3d" ALIAS "gmb_scene_terrain_zenu" 
 ' Slot del banco che porta l'immagine del terreno (0 = nessuna): lo riempie
 ' `SCENE TERRAIN IMAGE`, che sceglie uno slot FUORI da quello corrente.
 PUBLIC DECLARE FUNCTION TERRAINTEX LIB "gmb_3d" ALIAS "gmb_scene_terrain_tex" () AS LONG
+' Ri-ancoraggi dell'origine ENU fatti dalla camera (P11.2): conta gli spostamenti
+' automatici dall'ultimo campo (`TERRAIN RESET` o `TERRAIN GRID`). Un `TERRAIN
+' ORIGIN` esplicito non è un ri-ancoraggio e non si conta.
+PUBLIC DECLARE FUNCTION TERRAINANCHORS LIB "gmb_3d" ALIAS "gmb_scene_terrain_anchors" () AS LONG
 
 ' ── target e picking ─────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG

@@ -612,6 +612,13 @@ int64_t gmb_scene_terrain_skirt(double meters);
 int64_t gmb_scene_terrain_image(const char* path, int64_t have_box,
                                 double west, double south, double east, double north);
 int64_t gmb_scene_terrain_tex(void);
+/* P11.2 — `SCENE TERRAIN REANCHOR km`: finestra della riancoratura dell'origine
+ * ENU (0 = spenta, default). Quando la camera si allontana più di `km`
+ * dall'ancora, l'origine si sposta sul punto della vista e i tile si
+ * ricostruiscono; `SCENE.TERRAINANCHORS()` conta gli spostamenti dall'ultimo
+ * campo. Limite dichiarato: il resto della scena tiene le sue coordinate. */
+int64_t gmb_scene_terrain_reanchor(double km);
+int64_t gmb_scene_terrain_anchors(void);
 /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
  * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
  * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e

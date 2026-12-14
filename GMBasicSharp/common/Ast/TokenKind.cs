@@ -2707,4 +2707,6 @@ public enum TokenKind
     SceneTerrainHeightfield, // SCENE TERRAIN HEIGHTFIELD n, z() — campo n×n in un colpo
     // P11.1b — l'immagine del terreno: slot riservato del banco e box dichiarato.
     SceneTerrainImage,       // SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]
+    // P11.2 — riancoratura dell'origine ENU quando la camera esce dalla finestra.
+    SceneTerrainReanchor,    // SCENE TERRAIN REANCHOR km — finestra in km (0 = spenta)
 }

@@ -530,6 +530,13 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_terrain_skirt", a, 1, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrainReanchor)
+    {
+        /* P11.2: finestra della riancoratura in chilometri (0 = spenta). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN REANCHOR km"); return; }
+        wscene(c, "gmb_scene_terrain_reanchor", a, 1, s->line);
+        return;
+    }
     /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline. Le due
      * stringhe di SOURCE e la cartella di CACHE passano da `emit_str_operand`
      * (gmb_string_t → `.data`), come SCENE LOAD. */

@@ -47,6 +47,9 @@
 #define TERRAIN_MORPH_STEPS      8
 #define TERRAIN_SKIRT_DEFAULT    2.0
 #define TERRAIN_SKIRT_MAX        1000.0
+/* P11.2 — riancoratura dell'origine ENU: finestra in chilometri (0 = spenta,
+ * default). Il tetto copre un giro del pianeta: oltre non ha senso. */
+#define TERRAIN_REANCHOR_MAX_KM  20000.0
 
 /* Chiave di un tile: (lod, x, y), il flag di pin e il PASSO di morph (P10.4).
  * Il confronto — e quindi l'ordine, l'unicità e il test «stesso insieme» — guarda
@@ -111,6 +114,10 @@ typedef struct terrain_state {
     int      img_slot;
     int      have_img_box;
     double   img_box[4];           /* min_lon, min_lat, max_lon, max_lat */
+    /* P11.2 — riancoratura: finestra in metri (0 = spenta) e contatore dei
+     * spostamenti dell'origine dall'ultimo campo (`SCENE.TERRAINANCHORS`). */
+    double   reanchor_m;
+    int      nanchors;
     int      built_verts;          /* vertici per tile dell'ultima coda costruita */
     /* P10.5/P10.6: lo snapshot NON è più ricopiabile (sorgente/codifica/cache/
      * offline cambiati). Ricostruire copiando dallo snapshot rimetterebbe la
@@ -126,6 +133,11 @@ typedef struct terrain_state {
 } terrain_state_t;
 
 extern terrain_state_t g_terrain;
+
+/* P11.2 — sposta l'origine sul punto della vista quando la camera esce dalla
+ * finestra di `SCENE TERRAIN REANCHOR` (1 = spostata). Vive in gmb_3d_terrain.c
+ * e la chiama la selezione (`gmb_scene_terrain_update`), cioè UPDATE e RENDER. */
+int terrain_reanchor_if_far(float eye[3], float* yaw, float* pitch);
 
 /* Snapshot della coda precedente (P10.4): quando l'insieme cambia, i tile che
  * restano si ricopiano da qui invece di ricampionare il campo. Si alloca solo

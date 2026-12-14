@@ -749,6 +749,9 @@ public enum SysCall : ushort
     // P11.1b — immagine del terreno: percorso e box facoltativo. In coda: nessun
     // codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_TERRAIN_IMAGE = 606,        // (file$, haveBox, w, s, e, n)     → gmb_scene_terrain_image
+    // P11.2 — finestra della riancoratura dell'origine ENU. In coda: nessun
+    // codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_TERRAIN_REANCHOR = 607,     // (km)                             → gmb_scene_terrain_reanchor
 }
 
 /// <summary>

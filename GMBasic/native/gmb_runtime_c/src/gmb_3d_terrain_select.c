@@ -317,6 +317,11 @@ int64_t gmb_scene_terrain_update(void)
         gmb_3d_set_error("SCENE TERRAIN UPDATE: serve una vista (SCENE VIEW)");
         return GMB_3D_E_ARG;
     }
+    /* P11.2: fuori dalla finestra l'origine si sposta sul punto della vista e la
+     * camera si rilegge nel frame nuovo — senza, la selezione userebbe le
+     * coordinate vecchie su un frame appena cambiato. */
+    if (terrain_reanchor_if_far(eye, &yaw, &pitch))
+        gmb_3d_scene_view_params(eye, &yaw, &pitch, &fov_deg, &w, &h, &far_plane);
 
     /* Stesse matrici di RENDER, dalla stessa camera: la selezione e il frame non
      * possono vedere due tronchi diversi. */

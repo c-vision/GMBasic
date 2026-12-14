@@ -323,6 +323,8 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "HEIGHTFIELD", GMB_TOK_SceneTerrainHeightfield },
         /* P11.1b: l'immagine del terreno (box facoltativo: lo decide l'arità). */
         { "IMAGE",       GMB_TOK_SceneTerrainImage       },
+        /* P11.2: la finestra della riancoratura dell'origine ENU. */
+        { "REANCHOR",    GMB_TOK_SceneTerrainReanchor    },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

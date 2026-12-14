@@ -1768,6 +1768,7 @@ secondo rasterizzatore.
 | `SCENE TERRAIN SKIRT` | `metri` | fascia di bordo (default 2, `0` spenta) |
 | `SCENE TERRAIN UPDATE` | — | ricalcola la selezione sulla camera corrente (`RENDER` lo fa da sé) |
 | `SCENE TERRAIN IMAGE` | `file$ [, west, south, east, north]` | l'immagine del terreno in uno slot del banco fuori da quello corrente; box omesso = extent del campo, `""` la toglie |
+| `SCENE TERRAIN REANCHOR` | `km` | finestra della riancoratura dell'origine ENU (`0` = spenta, default) |
 
 | Lettura | Ritorno |
 |---|---|
@@ -1778,6 +1779,7 @@ secondo rasterizzatore.
 | `SCENE.TERRAINTILES()` | tile residenti |
 | `SCENE.TERRAINTRIS()` | triangoli di terreno disegnati nell'ultimo `RENDER` |
 | `SCENE.TERRAINTEX()` | slot del banco con l'immagine del terreno, `0` = nessuna |
+| `SCENE.TERRAINANCHORS()` | riancoraggi automatici dell'origine dall'ultimo campo |
 
 `SCENE.STATS` guadagna cinque chiavi, come **alias** e non come secondo calcolo (contratto
 `M-STATS`: ogni chiave è una lettura che esiste già, chiave sconosciuta = `−1`):
@@ -2005,7 +2007,7 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 |---|---|---|---|---|---|
 | P11.1a | **UV georeferenziate del terreno** — **consegnato 2026-12-14**: le UV di un nodo sono `(lon, lat)` relative all'extent del campo, non `0…1` del tile; con una immagine caricata il rilievo è vestito per intero e ogni tile campiona la sua parte | nessuna superficie nuova: `SCENE TEXTURE "orto.png"`, i tile seguono la texture corrente | `terrain_uv` e riquadro dell'extent in `gmb_3d_terrain_build.c`: **una** formula per i nodi e per l'anello delle skirt; senza campo (sorgente sola) restano locali `0…1`, scelta dichiarata | MiniTest `3d/scene_terrain_drape.bas` → `tiles= 2|drawn= 4096|west= 1|across= 0` (ogni tile uniforme, i due tile diversi), `PASS=1 FAIL=0 SKIP=0` su C99Native **e** su IL/PCode/VM-C, A/B `--cc cc` + `--cc tools/sh/zcc` verde, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; guida `SCENE-Guida-Utente.md` §4.2 | 1 blocco |
 | P11.1b | **Comando esplicito dell'immagine** — **consegnato 2026-12-14**: box geografico dichiarato e slot riservato, così la texture del terreno non dipende dalla texture corrente della scena | `SCENE TERRAIN IMAGE "<file.png>" [, west, south, east, north]` (box omesso = extent del campo), `IMAGE ""` la toglie; lettura `SCENE.TERRAINTEX` = slot in uso (`0` = nessuna) | `gmb_3d_terrain.c` (stato, comando, lettura) + UV dal box dichiarato; PNG da `png_decode` | MiniTest `3d/scene_terrain_image.bas` → `tex0= 1\|tex= 1\|westdiff= 1\|eastsame= 1\|off= 0\|restore= 1\|all= 1\|restore2= 1\|gridtex= 1\|gridpx= 1\|gridgone= 0\|resetkeep= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
-| P11.2 | **Ri-ancoraggio dell'origine ENU**: quando la camera esce da una finestra di validità (default 100 km) l'origine si sposta sul centro della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spento, default) e lettura `SCENE.TERRAINANCHORS` = numero di ri-ancoraggi da `TERRAIN RESET` | `gmb_scene_terrain_origin` come unica ricostruzione (la nuova via la chiama, non la copia) | MiniTest: due punti a 150 km con `REANCHOR 100` → `SCENE.TERRAINZENU` coerente dopo il ri-ancoraggio (< 1 m), immagine invariata sul punto, `TERRAINANCHORS` = 1; con `REANCHOR 0` nessun ri-ancoraggio | 1 blocco |
+| P11.2 | **Ri-ancoraggio dell'origine ENU** — **consegnato 2026-12-14**: quando la camera esce dalla finestra l'origine si sposta sul punto della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spenta, default) e lettura `SCENE.TERRAINANCHORS()` = riancoraggi dall'ultimo campo | `gmb_scene_terrain_origin` come unica ricostruzione (la via nuova la chiama, non la copia); la camera si rilegge nel frame nuovo (ENU → ECEF → ENU), non si trasla | MiniTest `3d/scene_terrain_reanchor.bas` → `inwin= 0\|moved= 1\|coherent= 1\|tex= 1\|moved2= 2\|coherent2= 1\|offx= 1\|offn= 2\|reset= 0\|render= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
 | P11.3 | **Stitching a indici condivisi**: i vertici di bordo fra tile adiacenti dello stesso passo non si duplicano (meno vertici, meno banda di memoria) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` | `SCENE.VERTS` scende del lato condiviso per coppia (misurato in un MiniTest con 4 tile adiacenti); hash di un frame pinnato **identico** a prima; gate 3D exit 0 | 1 blocco |
 | P11.4 | **Ombra del rilievo**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | Con `LIGHT` a 45° un crinale proietta ombra: due `SCENE.PIXEL` (davanti e dietro il crinale) con una differenza di luminosità dichiarata, `SHADOW off` → frame identico a prima; misura ms/frame nel banco | 2 blocchi |
 | P11.5 | **Acqua**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | solo motore: piano + triangoli nella coda, nessun rasterizzatore nuovo | `SCENE.PIXEL` sopra/sotto il pelo e caso di quota fuori dal rilievo (errore catturabile); `WORLD TICK` non cambia i conteggi; frame a due istanti con `TIME` forzato è riproducibile (hash uguale) | 2 blocchi |
@@ -2068,6 +2070,25 @@ terreno con syscall in coda `SCENE_TERRAIN_IMAGE = 606`, `TokenKind.SceneTerrain
 (`GMB_TOK_COUNT 2824 → 2825`), lettura FFI in `scene.inc`. Misurato: `scene_terrain_image.bas`
 → `tex0= 1|tex= 1|westdiff= 1|eastsame= 1|off= 0|restore= 1|all= 1|restore2= 1|gridtex= 1|gridpx= 1|gridgone= 0|resetkeep= 1`
 su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi.
+
+**P11.2 — consegnato 2026-12-14.** L'origine ENU ha una **finestra**: `SCENE TERRAIN
+REANCHOR km` (`0` = spenta, default). Quando la camera si allontana più di `km` dall'ancora,
+`terrain_reanchor_if_far` (in `gmb_3d_terrain.c`, chiamata da `gmb_scene_terrain_update`, cioè
+`UPDATE` e `RENDER`) prende il punto geografico della camera nel frame vecchio (ENU → ECEF →
+geodetico), chiama **`gmb_scene_terrain_origin`** — la stessa ricostruzione di `TERRAIN
+ORIGIN`, non una copia — e riporta la camera nel frame nuovo con ENU → ECEF → ENU: è un
+cambio di frame, non una traslazione, e per questo la quota del punto sotto la camera resta
+la stessa a meno di 1 m anche a 150 km. `SCENE.TERRAINANCHORS()` è il contatore degli
+spostamenti automatici (`TERRAIN RESET` e `GRID` lo azzerano; `TERRAIN ORIGIN` esplicito
+non si conta). Superficie: syscall in coda `SCENE_TERRAIN_REANCHOR = 607`,
+`TokenKind.SceneTerrainReanchor` (`GMB_TOK_COUNT 2831 → 2832`), lettura FFI `TERRAINANCHORS`
+in `scene.inc`. **Limite dichiarato**: oggetti, righe e cose tengono le loro coordinate,
+quindi dopo un riancoraggio stanno su un altro punto del terreno; solo il terreno segue la
+nuova ancora. Misurato: `scene_terrain_reanchor.bas` → `inwin= 0|moved= 1|coherent= 1|
+tex= 1|moved2= 2|coherent2= 1|offx= 1|offn= 2|reset= 0|render= 1` (due attraversamenti
+della finestra, 150 km a est e poi 120 km a ovest, e un terzo innescato da `SCENE RENDER`) su
+**quattro** gambe (parità gestita `Superato!`), A/B
+`cc` e `tools/sh/zcc` verdi. Guida: capitolo 4 di `SCENE-Guida-Utente.md` (§4.1–§4.5).
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
 blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per

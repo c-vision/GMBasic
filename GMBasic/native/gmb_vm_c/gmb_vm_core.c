@@ -6245,6 +6245,14 @@ static void vm_sys_scene_terrain_skirt(gmb_vm_t* vm, gmb_task_t* task, int code,
     vm_pop_args_ordered(task, a, n);
     if (n >= 1) (void)gmb_scene_terrain_skirt(vm_world_num(&a[0]));
 }
+/* P11.2 — finestra della riancoratura dell'origine ENU (km, 0 = spenta). */
+static void vm_sys_scene_terrain_reanchor(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_terrain_reanchor(vm_world_num(&a[0]));
+}
 /* P10.5/P10.6 — sorgente MBTiles/TMS/XYZ, codifica, cache e offline. Le stringhe
  * arrivano come gmb_obj_string_t (stessa estrazione di SCENE LOAD). */
 static const char* vm_scene_str(const gmb_stack_entry_t* e) {
@@ -8639,6 +8647,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_PROFILE, vm_sys_scene_terrain_profile },
     { GMB_SC_SCENE_TERRAIN_HEIGHTFIELD, vm_sys_scene_terrain_heightfield },
     { GMB_SC_SCENE_TERRAIN_IMAGE, vm_sys_scene_terrain_image },
+    { GMB_SC_SCENE_TERRAIN_REANCHOR, vm_sys_scene_terrain_reanchor },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9134,7 +9143,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 || (code >= GMB_SC_SCENE_TERRAIN_SOURCE && code <= GMB_SC_SCENE_TERRAIN_OFFLINE)
                                 /* Resti di P10 (595/596): profilo e campo in blocco. */
                                 || code == GMB_SC_SCENE_TERRAIN_PROFILE
-                                || code == GMB_SC_SCENE_TERRAIN_HEIGHTFIELD;
+                                || code == GMB_SC_SCENE_TERRAIN_HEIGHTFIELD
+                                /* P11.2 (607): riancoratura dell'origine, in coda. */
+                                || code == GMB_SC_SCENE_TERRAIN_REANCHOR;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

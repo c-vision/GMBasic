@@ -52,6 +52,8 @@ public static partial class IlRuntime
     public static void SceneTerrainImage(string path, long haveBox, double west, double south,
                                          double east, double north)
         => CommonLib.Scene3DNative.TerrainImage(path, haveBox, west, south, east, north);
+    // P11.2 — finestra della riancoratura dell'origine ENU (km, 0 = spenta).
+    public static void SceneTerrainReanchor(double km) => CommonLib.Scene3DNative.TerrainReanchor(km);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)
