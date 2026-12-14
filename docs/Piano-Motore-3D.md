@@ -1387,8 +1387,9 @@ del piano 3D.
 > §P10.9. Lo split del dispatcher è **finito** (`gmb_3d_terrain.c` **764 righe**, sotto le 1200
 > di §0quater): selezione in `gmb_3d_terrain_select.c`, costruzione in `gmb_3d_terrain_build.c`.
 > Il gate delle dimensioni copre da 2026-12-13 `native/gmb_runtime_c/src` e
-> `native/gmb_c99native/src` con un baseline con blocco (34 file registrati); resta aperto il
-> solo `P10.7` (HTTP) fuori dal gate, per scelta.
+> `native/gmb_c99native/src` con un baseline con blocco (34 file registrati). Anche `P10.7`
+> (HTTP) è **dentro** il gate 3D dal 2026-12-13, con lease della porta 8791 e solo su
+> `osx-arm64` (§P10.9).
 
 **Obiettivo.** Un terreno **georeferenziato**: dalla coppia (lon, lat) alla quota sul modello,
 con piramide di tile, LOD con morphing, e tile presi da MBTiles/TMS/XYZ con cache su disco.
@@ -1617,7 +1618,8 @@ secondo rasterizzatore.
 > Un tile assente è **1** (griglia a 0, il terreno buca, nessun errore); un `kind$`
 > sconosciuto, un file MBTiles che non si apre e un `ENCODING` fuori 0..2 sono errori
 > catturabili. `SOURCE` HTTP/`gmb_fetch_curl` **resta fuori** da questo passo (dichiarato:
-> niente rete nei test), `PROFILE`/`HEIGHTFIELD`/`TERRAINZENU` ereditano il rimando.
+> niente rete qui; il percorso HTTP ha il suo MiniTest, `3d/scene_terrain_http.bas`, eseguito
+> dal gate 3D), `PROFILE`/`HEIGHTFIELD`/`TERRAINZENU` ereditano il rimando.
 > Misurato (MiniTest `3d/scene_terrain_source.bas`, fixture 8×8 grigia 100+10·colonna,
 > nodo 8/16 → bilineare 117,5): `xyz= 117.5`, `tms= 117.5`, `mbt= 117.5` (stesso heightfield
 > dai tre percorsi), `src= 1`, `hit= 1`, `z2= 117.5` (seconda passata dalla cache), tile
@@ -1894,7 +1896,7 @@ primo passo, misurata su un tile.
 | P10.4 | cache su disco (atomicità, CRC, LRU, negativa) | seconda passata `terrain_hit > 0` e zero letture di sorgente; `OFFLINE on` con sorgente rinominata rende lo stesso golden; file troncato → ricostruito, non usato |
 | P10.5 | TMS/XYZ su disco | lo stesso PNG letto dai tre percorsi dà lo stesso heightfield (hash); `y` TMS/XYZ coerente (`flipY`); tile assente → `.none` e nessuna seconda richiesta |
 | P10.6 | MBTiles (SQLite) | fixture `.mbtiles` generata nel test (PNG scritto con `mm_png_write`, righe inserite dalla superficie SQL) letta in read-only: stessi heightfield di P10.5; `metadata('encoding')` rispettato |
-| P10.7 | XYZ su HTTP (opzionale) | **non** nel gate: niente rete nei test; provato a mano con un server locale, lettura che parca il task |
+| P10.7 | XYZ su HTTP (opzionale) — **nel gate 3D dal 2026-12-13** | `3d/scene_terrain_http.bas`: server HTTP **locale e in-process** (nessuna rete esterna), cache spenta/accesa, 404 = tile assente, `OFFLINE` che non tocca la rete ed errore di rete catturabile da `TRY`; lettura che parca il task. Nel gate solo su `osx-arm64`, con **lease della porta 8791** (due gate in parallelo non se la contendono) e SKIP dichiarato altrove |
 | P10.8 | **consegnato 2026-12-13**: superficie completa, guida, sample, golden, bench | capitolo 4 «Terreno georeferenziato» di `Guide/utente/SCENE-Guida-Utente.md` (verbi, letture, default, errori, guide collegate); `shared/samples/3d/TerrainWalk.bas` (**101 righe**, `parity4` PASS: `il == pcode == vmc == c99n`); 3 golden per RID — `terrain_tile`, `terrain_skirt0`, `terrain_morph` — nel gate `check_3d_oracle.sh`, **23/23 `diff=0`** su `osx-arm64`, `linux-x64` e `linux-arm64` (la coppia skirt — camera bassa fuori dal bordo sud, 70 m e 800 m a sud — differisce di **3552 px**, il morph di **12.865 px**: le due scene provano che fascia e morph arrivano davvero ai pixel); `tools/sh/bench_3d.sh --terrain N` (misura a 640×360 con 4 tile pinnati: **9.216** triangoli dei pinnati e **32.256** della selezione automatica, che la tabella tiene in due colonne; **0,14 ms per tile** di costruzione) |
 
 #### P10.9 — Verifica, rischi, provenienza — **CHIUSO** (2026-12-13)
@@ -1913,6 +1915,20 @@ primo passo, misurata su un tile.
 > `--cc tools/sh/zcc`: stessa riga di oracolo, `PASS=1`, quindi la gamba C regge `cc` e `zcc`.
 > Ogni split è stato riverificato con i comandi 1, 3 e 5: il file principale è passato da 1.807
 > a 1.346 e poi a **764 righe** (selezione 402, costruzione 584).
+>
+> **Il passo P10.7 è entrato nel gate 3D dietro `--http`** (comando 3, spento di default): con il
+> flag `check_3d_oracle.sh` esegue `3d/scene_terrain_http.bas` con il runner nativo. Il test apre
+> un server HTTP **in-process** sulla porta **8791**, quindi il passo prende un **lease** su quella
+> porta (mkdir atomica + pid, come `tools/sh/msg_broker.sh`; il lease di una run morta si
+> recupera) e dichiara **SKIP** su ogni host diverso da `osx-arm64`. Nessuna rete esterna: il
+> server è del test stesso.
+> **Costo misurato a cache calda**: gate veloce (senza flag) **3,04 s**, con `--http` **40,25 s**
+> (≈ +37 s, di cui ≈31 s è `check_chunk_printfile.sh`, che il runner nativo lancia a ogni
+> invocazione; il test HTTP da solo costa ≈5 s). Per questo il passo sta dietro un flag.
+> Il comando da solo, per il passo:
+> `GMB_MINI_ONLY="3d/scene_terrain_http.bas" bash tools/sh/test_minitests_c99native --cc cc`
+> → `PASS=1 FAIL=0 SKIP=0` in ≈42 s, perché il runner nativo esegue sempre anche
+> `check_chunk_printfile.sh` (≈31 s): il costo non è del test, è dell'avvio del runner.
 
 Il contratto verificabile del terreno è **§3.4 (`G-*`)** di
 [`3D-Specifica-Comportamenti.md`](3D-Specifica-Comportamenti.md): ogni ID ha il suo oracolo
@@ -1921,17 +1937,21 @@ nella tabella §6 della stessa specifica.
 ```sh
 GMB_MINI_ONLY="3d/scene_terrain.bas" bash tools/sh/test_minitests_c99native --cc cc
 zsh tools/sh/test_minitests_parity.sh "3d/scene_terrain.bas"
-bash tools/sh/check_3d_oracle.sh                 # golden terrain, diff=0 (niente --check)
+bash tools/sh/check_3d_oracle.sh                 # gate veloce: golden terrain, diff=0 (3,04 s)
+bash tools/sh/check_3d_oracle.sh --http          # + passo HTTP P10.7, lease porta 8791 (40,25 s)
+GMB_MINI_ONLY="3d/scene_terrain_http.bas" bash tools/sh/test_minitests_c99native --cc cc   # il solo test del passo (~37 s)
 bash tools/sh/bench_3d.sh --terrain 4            # tile/s, triangoli, ms di build
 ```
 
-**Dettaglio misurato** dei quattro comandi:
+**Dettaglio misurato** dei comandi:
 
 | Comando | Esito misurato |
 |---|---|
 | MiniTest `3d/scene_terrain.bas` su `cc` | `PASS=1 FAIL=0 SKIP=0`; oracolo `tz0=300 tz1=200 tz2=0 tris=2304 verts=1217 draw=1 bad=2` |
 | parità (`zcc` + IL/PCode/VM-C) | gamba nativa `zcc`: stessa riga dell'oracolo; gambe gestite (`MiniTests_IL_PCode_Parity`): **1 test superato, 0 falliti** |
 | `check_3d_oracle.sh` | **23/23 golden `diff=0`** su `osx-arm64` (comprese `terrain_tile`, `terrain_skirt0`, `terrain_morph`), `P1-ORACLE ok=23 diff=0 skip=0`, riepilogo «tutte le verifiche PASS» |
+| solo test del passo (`GMB_MINI_ONLY="3d/scene_terrain_http.bas"`) | `PASS=1 FAIL=0 SKIP=0`; **≈42 s**, di cui **≈31 s** è `check_chunk_printfile.sh` che il runner nativo lancia a ogni invocazione |
+| `check_3d_oracle.sh --http` (passo P10.7) | `PASS http tile locale (P10.7)` (17 voci PASS, exit 0); oracolo `http= 117.5\|miss= 1\|nf= 0\|hit= 1\|cache= 117.5\|nocache= 0\|net= 2\|off= 0`; **40,25 s** con il passo contro **3,04 s** senza |
 | `bench_3d.sh --terrain 4` | 4 tile pinnati lod 14: **9.216** triangoli pinnati; selezione automatica **9.216 / 32.256 / 52.992** a 320×180 / 640×360 / 960×540; build **0,33 / 0,16 / 0,14 ms** per tile; **2.996 / 6.359 / 7.055** tile/s; **188,3 / 47,9 / 24,4** fps mediani |
 
 I 9.216 triangoli pinnati sono 4 × 2.304 (2.048 del tile + 256 dell'anello di skirt), coerenti con
@@ -1947,7 +1967,7 @@ restano da CI, quindi non sono dichiarati verificati qui.
 | Precisione `float` a FAR grande | bassa | ENU in double fino all'upload; 0,01 m a 100 km misurati; ri-ancoraggio fuori perimetro |
 | Cache corrotta o parziale | media | `tmp` + `rename`, CRC nel sidecar, ricostruzione al primo errore |
 | SQLite e GPM | media | apertura e query solo dentro il task proprietario (§P10.1.10); nessun accesso da T0 |
-| Dipendenza da rete nei test | alta | sorgenti nei test solo in memoria o su disco; HTTP fuori dal gate |
+| Dipendenza da rete nei test | alta | sorgenti nei test solo in memoria o su disco; l'unico passo di rete parla con un server **loopback del test stesso**, con lease della porta 8791 e guardia sull'host |
 
 **Provenienza.** La semantica viene da osgEarth (**MIT**, Pelican Mapping): `Profile`/`TileKey`
 (già reimplementati in `shared/libs/geo`, passo 0), `ElevationQuery` bilineare, morphing dei

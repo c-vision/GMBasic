@@ -4,13 +4,14 @@
 # Pipeline: raster della suite -> TARGET 3D del runtime -> cattura DAL TARGET -> PNG
 # -> golden per RID. Non usa gmb_gfx_present_capture (headless = -1).
 #
-# Uso: tools/sh/check_3d_oracle.sh [--bless] [--tol PCT] [--quiet] [--rid linux-x64|linux-arm64]
+# Uso: tools/sh/check_3d_oracle.sh [--http] [--bless] [--tol PCT] [--quiet] [--rid linux-x64|linux-arm64]
 #
 # Build in una cartella FUORI dal repo (come tools/sh/test_c_selfchecks.sh): il working
 # tree è condiviso e non si creano cartelle di build da ripulire.
 #
-# Il passo P10.7 (`3d/scene_terrain_http.bas`) apre un server HTTP in-process sulla porta 8791:
-# gira solo sull'host osx-arm64 e prende un lease su quella porta (mai due run insieme).
+# `--http`: aggiunge il passo P10.7 (`3d/scene_terrain_http.bas`). È SPENTO di default perché costa
+# ≈37 s (+ l'avvio del runner): il gate veloce resta a ≈3 s. Il test apre un server HTTP in-process
+# sulla porta 8791, quindi il passo gira solo sull'host osx-arm64 e prende un lease su quella porta.
 #
 # `--rid linux-*`: gamba CROSS — l'oracolo si compila PER QUEL RID (zig) e gira nel container
 # (tools/sh/cross_exec_lib.sh), così le golden per RID di linux-x64/linux-arm64 si generano e
@@ -27,14 +28,16 @@ BLESS=0
 TOL="0.0"
 QUIET=0
 RID=""
+HTTP_ON=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --http)  HTTP_ON=1; shift ;;
     --bless) BLESS=1; shift ;;
     --tol)   TOL="${2:-0.0}"; shift 2 ;;
     --quiet) QUIET=1; shift ;;
     --rid)   RID="${2:-}"; shift 2 ;;
     --rid=*) RID="${1#--rid=}"; shift ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "check_3d_oracle: argomento non riconosciuto: $1" >&2; exit 2 ;;
   esac
 done
@@ -326,7 +329,8 @@ if [ -d "$GOLDEN" ]; then
     "$BIN" --scissorcheck "$GOLDEN" --tol "$TOL"
 fi
 
-# 5bis) P10.7: tile XYZ su HTTP da un server LOCALE (nessuna rete esterna). Due regole proprie:
+# 5bis) P10.7: tile XYZ su HTTP da un server LOCALE (nessuna rete esterna). È dietro `--http`
+# (spento di default: costa ≈37 s e il gate veloce serve tutti i giorni). Due regole proprie:
 #  - GUARDIA SULL'HOST: la gamba nativa eseguibile qui è solo osx-arm64 (unica RID con archivi e
 #    cache locali). Altrove è SKIP dichiarato, mai un verde finto.
 #  - LEASE DELLA PORTA 8791: il MiniTest apre un server HTTP IN-PROCESS su quella porta, quindi due
@@ -354,7 +358,11 @@ lease_try() {   # 0 = lease preso da questa run; 1 = ancora occupato dopo 180 s
   printf '%s' "$$" > "$HTTP_LEASE/pid"
 }
 lease_drop() { [ "$(cat "$HTTP_LEASE/pid" 2>/dev/null)" = "$$" ] && rm -rf "$HTTP_LEASE"; return 0; }
-if [ "$HOST_RID" != "osx-arm64" ]; then
+if [ "$HTTP_ON" = "0" ]; then
+  say "SKIP  http tile locale (P10.7): spento di default (--http lo abilita)"
+  ESITI="${ESITI}SKIP  http tile locale (P10.7)  (spento: manca --http)
+"
+elif [ "$HOST_RID" != "osx-arm64" ]; then
   say "SKIP  http tile locale (P10.7): gamba nativa qui solo su osx-arm64 (host $HOST_RID)"
   ESITI="${ESITI}SKIP  http tile locale (P10.7)
 "
