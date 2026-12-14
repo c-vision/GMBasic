@@ -683,6 +683,20 @@ public static class Scene3DNative
     public static long TerrainHeightfield(long n, double[] z)
     { var rc = TerrainHeightfieldRaw(n, z, z.LongLength); Check(rc); return rc; }
 
+    // P11.1b — l'immagine del terreno: PNG in uno slot del banco scelto FUORI da quello
+    // corrente, con il box geografico che copre (haveBox = 0 → extent del campo). La
+    // lettura `SCENE.TERRAINTEX()` è lo slot in uso (0 = nessuna).
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_image", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainImageRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+                                              long haveBox, double west, double south,
+                                              double east, double north);
+    public static long TerrainImage(string path, long haveBox, double west, double south,
+                                    double east, double north)
+    { var rc = TerrainImageRaw(path, haveBox, west, south, east, north); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_tex", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long TerrainTex();
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

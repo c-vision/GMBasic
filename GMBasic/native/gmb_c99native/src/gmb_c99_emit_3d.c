@@ -614,6 +614,32 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         sb_printf(&c->out, "), %d);\n", s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrainImage)
+    {
+        /* P11.1b: percorso e, facoltativi, i quattro lati del box geografico. Il
+         * box si dichiara con `have_box` (0 = extent del campo). */
+        if (n != 1 && n != 5)
+        {
+            c99_fail(c, s->line, "SCENE TERRAIN IMAGE \"file.png\" [, west, south, east, north]");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_image((");
+        emit_str_operand(c, a[0]);
+        sb_put(&c->out, ").data, ");
+        if (n == 5)
+        {
+            sb_put(&c->out, "1, ");
+            for (int k = 1; k < 5; k++)
+            {
+                emit_expr(c, a[k]);
+                if (k < 4) sb_put(&c->out, ", ");
+            }
+        }
+        else sb_put(&c->out, "0, 0.0, 0.0, 0.0, 0.0");
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneLight)
     {
         if (n != 4) { c99_fail(c, s->line, "SCENE LIGHT dx, dy, dz, livello"); return; }

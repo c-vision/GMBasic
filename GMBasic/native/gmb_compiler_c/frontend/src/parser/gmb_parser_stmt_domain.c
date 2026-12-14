@@ -321,6 +321,8 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         /* Resti di P10: griglia della piramide e campo n×n in un colpo. */
         { "PROFILE",     GMB_TOK_SceneTerrainProfile     },
         { "HEIGHTFIELD", GMB_TOK_SceneTerrainHeightfield },
+        /* P11.1b: l'immagine del terreno (box facoltativo: lo decide l'arità). */
+        { "IMAGE",       GMB_TOK_SceneTerrainImage       },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

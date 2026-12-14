@@ -105,6 +105,12 @@ typedef struct terrain_state {
     int      morph_on;             /* 1 = morphing attivo (default) */
     double   morph_forced;         /* < 0 = automatico dall'SSE, 0..1 = forzato */
     double   skirt;                /* metri sotto il bordo (default 2, 0 = spenta) */
+    /* P11.1b — l'immagine del terreno: lo slot del banco (`SCENE TERRAIN
+     * IMAGE`, 0 = nessuna) e il BOX geografico che copre. `have_img_box` a 0
+     * vuol dire «extent del campo», il default di P11.1a. */
+    int      img_slot;
+    int      have_img_box;
+    double   img_box[4];           /* min_lon, min_lat, max_lon, max_lat */
     int      built_verts;          /* vertici per tile dell'ultima coda costruita */
     /* P10.5/P10.6: lo snapshot NON è più ricopiabile (sorgente/codifica/cache/
      * offline cambiati). Ricostruire copiando dallo snapshot rimetterebbe la

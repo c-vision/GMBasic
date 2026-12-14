@@ -604,6 +604,14 @@ int64_t gmb_scene_terrain_update(void);
 int64_t gmb_scene_terrain_morph(int64_t on);
 int64_t gmb_scene_terrain_morphfactor(double t);
 int64_t gmb_scene_terrain_skirt(double meters);
+/* P11.1b — `IMAGE "file.png" [, west, south, east, north]`: l'immagine del
+ * terreno, in uno slot del banco scelto fuori da quello corrente (così
+ * `SCENE TEXTURE` non la sostituisce). Il box è l'extent geografico che
+ * l'immagine copre; omesso = extent del campo. `IMAGE ""` la toglie. La lettura
+ * `SCENE.TERRAINTEX()` è lo slot in uso (0 = nessuna). */
+int64_t gmb_scene_terrain_image(const char* path, int64_t have_box,
+                                double west, double south, double east, double north);
+int64_t gmb_scene_terrain_tex(void);
 /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
  * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
  * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e

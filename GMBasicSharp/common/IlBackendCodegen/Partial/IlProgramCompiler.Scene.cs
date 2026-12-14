@@ -192,6 +192,22 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainHeightfield)));
                 return;
 
+            // P11.1b — immagine del terreno: percorso da solo (box = extent del campo)
+            // oppure percorso e i quattro lati del box geografico.
+            case TokenKind.SceneTerrainImage:
+                if (a.Length != 1 && a.Length != 5)
+                    throw new NotSupportedException(
+                        $"Backend IL: SCENE TERRAIN IMAGE \"file.png\" [, west, south, east, north] — ricevuti {a.Length} argomenti.");
+                EmitStringArgument(a[0]);
+                _il.Emit(OpCodes.Ldc_I8, a.Length == 5 ? 1L : 0L);
+                for (int k = 1; k <= 4; k++)
+                {
+                    if (a.Length == 5) EmitDoubleArgument(a[k]);
+                    else _il.Emit(OpCodes.Ldc_R8, 0.0);
+                }
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainImage)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

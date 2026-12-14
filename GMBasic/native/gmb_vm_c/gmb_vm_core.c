@@ -6332,6 +6332,24 @@ static void vm_sys_scene_terrain_heightfield(gmb_vm_t* vm, gmb_task_t* task, int
         (void)gmb_scene_terrain_heightfield(side, NULL, 0);
     gmb_obj_release(a[1].ref);
 }
+/* P11.1b — SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]: percorso e
+ * box facoltativo (l'arità dice se il box c'è). Lo slot riservato e la
+ * validazione stanno in gmb_3d_terrain.c, come per gli altri verbi del terreno. */
+static void vm_sys_scene_terrain_image(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[5];
+    int n = argc > 5 ? 5 : argc;
+    if (n < 1) return;
+    vm_pop_args_ordered(task, a, n);
+    const char* path = vm_scene_str(&a[0]);
+    if (path != NULL)
+        (void)gmb_scene_terrain_image(path, n >= 5 ? 1 : 0,
+            n >= 5 ? vm_world_num(&a[1]) : 0.0,
+            n >= 5 ? vm_world_num(&a[2]) : 0.0,
+            n >= 5 ? vm_world_num(&a[3]) : 0.0,
+            n >= 5 ? vm_world_num(&a[4]) : 0.0);
+    gmb_obj_release(a[0].ref);
+}
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
  * normali). Lo stato e il disegno vivono nel modulo 3D. */
 static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8617,6 +8635,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     /* Resti di P10 — griglia della piramide e campo n×n in blocco. */
     { GMB_SC_SCENE_TERRAIN_PROFILE, vm_sys_scene_terrain_profile },
     { GMB_SC_SCENE_TERRAIN_HEIGHTFIELD, vm_sys_scene_terrain_heightfield },
+    { GMB_SC_SCENE_TERRAIN_IMAGE, vm_sys_scene_terrain_image },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },

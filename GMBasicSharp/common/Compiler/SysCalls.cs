@@ -746,6 +746,9 @@ public enum SysCall : ushort
     // COPY STRUCTURE EXTENDED (destPath) e CREATE <file> FROM <struttura> (destPath, structPath).
     DBF_COPY_STRUCTURE_EXTENDED = 604,
     DBF_CREATE_FROM = 605,
+    // P11.1b — immagine del terreno: percorso e box facoltativo. In coda: nessun
+    // codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_TERRAIN_IMAGE = 606,        // (file$, haveBox, w, s, e, n)     → gmb_scene_terrain_image
 }
 
 /// <summary>

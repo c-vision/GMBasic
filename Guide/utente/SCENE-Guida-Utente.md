@@ -68,7 +68,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE PRESENT` | copia il target 3D nella pagina 2D corrente |
 | Comando | `SCENE SAVE path$` | salva il frame corrente in PNG |
 | Comando | `SCENE SOUND n, freq, dur, x, y, z, dist, vol` | sorgente audio posizionale nello slot `n` (`1..16`): il listener è la camera |
-| Comando | `SCENE TERRAIN <verbo> …` | terreno georeferenziato: `RESET`, `GRID`, `NODE`, `ORIGIN`, `TILE`, `SSE`, `RESIDENT`, `UPDATE`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`, `PROFILE`, `HEIGHTFIELD` (capitolo 4) |
+| Comando | `SCENE TERRAIN <verbo> …` | terreno georeferenziato: `RESET`, `GRID`, `NODE`, `ORIGIN`, `TILE`, `SSE`, `RESIDENT`, `UPDATE`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`, `PROFILE`, `HEIGHTFIELD`, `IMAGE` (capitolo 4) |
 | Funzione | `SCENE.VERTS()` | vertici dichiarati |
 | Funzione | `SCENE.TRIS()` | triangoli dichiarati |
 | Funzione | `SCENE.TEXSLOTS()` | slot del banco texture ancora liberi (`0…8`) |
@@ -92,7 +92,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Funzione | `SCENE.SOUNDGAIN(n)` | gain `0..1` della sorgente `n`, `−1` se vuoto o fuori `1..16` |
 | Funzione | `SCENE.SOUNDPAN(n)` | pan `−1` sinistra … `+1` destra della sorgente `n`, `−2` se vuoto o fuori `1..16` |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` / `TERRAINMORPHZ(lon, lat)` / `TERRAINZENU(e, n)` | quota del campo, quota morphata e quota dal punto ENU (capitolo 4) |
-| Funzione | `SCENE.TERRAINVALID(lon, lat)` / `TERRAINTILES()` / `TERRAINLOD(lon, lat)` / `TERRAINTRIS()` | tile del punto (`1`/`0`), tile residenti, lod più fine (`−1` se nessuno), triangoli del terreno (capitolo 4) |
+| Funzione | `SCENE.TERRAINVALID(lon, lat)` / `TERRAINTILES()` / `TERRAINLOD(lon, lat)` / `TERRAINTRIS()` / `TERRAINTEX()` | tile del punto (`1`/`0`), tile residenti, lod più fine (`−1` se nessuno), triangoli del terreno, slot dell'immagine del terreno (`0` = nessuna) (capitolo 4) |
 
 `IMPORT SCENE` è **obbligatoria**: il dominio non è implicito (come `WORLD` e `CLOCK`). Senza
 l'import il programma non compila, sia per il comando sia per le letture qualificate:
@@ -1501,6 +1501,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Comando | `SCENE TERRAIN CACHE dir$ [, MB]` | cartella e tetto della cache su disco (default 256 MB) |
 | Comando | `SCENE TERRAIN OFFLINE on\|off` | solo cache: la sorgente non viene interrogata |
 | Comando | `SCENE TERRAIN PROFILE mode [, maxlod]` | griglia della piramide (`0` geodetico, `1` Mercatore) e tetto della discesa |
+| Comando | `SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]` | l'immagine del terreno in uno slot del banco fuori da quello corrente; box omesso = extent del campo |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
 | Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
 | Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
@@ -1508,6 +1509,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Funzione | `SCENE.TERRAINTILES()` | tile residenti |
 | Funzione | `SCENE.TERRAINLOD(lon, lat)` | lod più fine che copre il punto, `−1` se nessuno |
 | Funzione | `SCENE.TERRAINTRIS()` | triangoli del terreno nella scena |
+| Funzione | `SCENE.TERRAINTEX()` | slot del banco con l'immagine del terreno, `0` = nessuna |
 
 Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_miss"`,
 `"terrain_bytes"`.
@@ -1530,6 +1532,18 @@ Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_
   (quote da una `SOURCE` sola) l'extent non è dichiarato e le UV tornano locali `0…1` per tile:
   l'immagine si ripete identica su ognuno. Provato da `shared/minitests/3d/scene_terrain_drape.bas`
   (due tile, immagine a due metà: i due tile hanno colori diversi e ognuno è uniforme).
+* **L'immagine del terreno è sua, non della scena** (`P11.1b`): `SCENE TERRAIN IMAGE "orto.png"`
+  carica il PNG in uno slot del banco scelto **fuori da quello corrente**, quindi un
+  `SCENE TEXTURE "altro.png"` non la sostituisce e il terreno continua a disegnare la sua. La
+  lettura `SCENE.TERRAINTEX()` dice lo slot in uso (`0` = nessuna).
+  Con il **box** dichiarato (`IMAGE "orto.png", lon0, lat0, lon1, lat1`) l'immagine copre solo
+  quella finestra geografica e le **parti fuori restano senza immagine** (disegnano come prima del
+  comando: la texture corrente della scena, o la sola tinta se non ce n'è una); senza box il box è
+  l'extent del campo, come in `P11.1a`. `SCENE TERRAIN IMAGE ""` toglie l'immagine, libera lo slot
+  e riporta il frame a quello di prima; `SCENE RESET` e `SCENE TERRAIN RESET` fanno lo stesso,
+  quindi un programma nuovo non trova un banco occupato. Provato da
+  `shared/minitests/3d/scene_terrain_image.bas` (box sulla metà ovest: il tile ovest cambia, quello
+  est no; `IMAGE ""` riporta l'hash di prima).
 
 ```basic
 IMPORT SCENE
@@ -1558,6 +1572,7 @@ PRINT "tile="; SCENE.TERRAINTILES(), " tris="; SCENE.TRIS(), " drawn="; SCENE.DR
 | morphing / fattore / skirt | `on` / automatico / `2` | **tornano ai default** | tornano ai default |
 | `SSE` / `RESIDENT` | `8` / `64` | **restano** | tornano ai default |
 | `PROFILE` | geodetico, `maxlod 18` | torna ai default | torna ai default |
+| immagine del terreno | nessuna | **liberata** (lo slot torna libero) | liberata |
 
 Un cambio di passo di morph si scrive **in place**: i contatori non cambiano. Un cambio di `SKIRT`
 cambia la topologia, quindi la coda della scena si ricostruisce. Un `UPDATE` scrive la geometria;
@@ -1577,6 +1592,9 @@ Tutti catturabili con `TRY`/`ON ERROR`; la scena resta quella di prima.
 | `CACHE` oltre 4096 MB | `SCENE TERRAIN CACHE: megabyte tra 0 e 4096` |
 | `PROFILE` con `mode` diverso da 0/1 | `SCENE TERRAIN PROFILE: mode 0 geodetico | 1 Mercatore` |
 | `HEIGHTFIELD` senza campo o vettore corto | `SCENE TERRAIN HEIGHTFIELD: il vettore deve avere almeno n*n quote` |
+| `IMAGE` con un box degenere o fuori dai limiti | `SCENE TERRAIN IMAGE: box non valido (max > min, lon in -180..180, lat in -90..90)` |
+| `IMAGE` con il banco texture pieno | `SCENE TERRAIN IMAGE: nessuno slot libero nel banco texture` |
+| `IMAGE` con un PNG illeggibile | `SCENE TERRAIN IMAGE: PNG non decodificabile` |
 
 Un **tile assente** non è un errore: la griglia resta a 0 e il terreno buca, così il difetto si
 vede invece di fermare il programma.
@@ -1594,7 +1612,7 @@ Il terreno ha quattro guide di dettaglio:
 
 MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
-`scene_terrain_http.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+`scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
 lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
 DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
 `shared/minitests/3d/golden/`

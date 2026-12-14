@@ -49,6 +49,9 @@ PUBLIC DECLARE FUNCTION TERRAINMORPHZ LIB "gmb_3d" ALIAS "gmb_scene_terrain_morp
 ' l'inversa della proiezione che posiziona i vertici. 0 fuori dall'extent, senza
 ' ancora o senza campo — la stessa sentinella di TERRAINZ.
 PUBLIC DECLARE FUNCTION TERRAINZENU LIB "gmb_3d" ALIAS "gmb_scene_terrain_zenu" (east AS DOUBLE, north AS DOUBLE) AS DOUBLE
+' Slot del banco che porta l'immagine del terreno (0 = nessuna): lo riempie
+' `SCENE TERRAIN IMAGE`, che sceglie uno slot FUORI da quello corrente.
+PUBLIC DECLARE FUNCTION TERRAINTEX LIB "gmb_3d" ALIAS "gmb_scene_terrain_tex" () AS LONG
 
 ' ── target e picking ─────────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION PIXEL LIB "gmb_3d" ALIAS "gmb_scene_pixel" (x AS LONG, y AS LONG) AS LONG

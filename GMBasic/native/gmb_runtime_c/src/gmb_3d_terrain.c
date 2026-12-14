@@ -144,6 +144,13 @@ int terrain_key_add(terrain_key_t* arr, int* n, int cap,
  * prossimo frame invece di disegnare sopra conteggi morti. */
 void gmb_3d_terrain_scene_cleared(void)
 {
+    /* P11.1b: l'immagine del terreno esce con la scena che la usava. Lo slot
+     * torna libero, così un programma nuovo nello stesso processo non trova un
+     * banco occupato da un'immagine che non ha chiesto. */
+    if (g_terrain.img_slot > 0)
+        gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
+    g_terrain.img_slot = 0;
+    g_terrain.have_img_box = 0;
     memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
     g_terrain.ntiles = 0;
     g_terrain.have_base = 0;
@@ -171,6 +178,10 @@ void gmb_3d_terrain_scene_cleared(void)
  * costruiti viene tolta dalla scena (non resta un terreno orfano disegnato). */
 int64_t gmb_scene_terrain_reset(void)
 {
+    /* P11.1b: anche l'immagine del terreno è stato del terreno — lo slot del
+     * banco torna libero (il resto del banco resta, regola di TEX-SHARE). */
+    if (g_terrain.img_slot > 0)
+        gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
     if (g_terrain.have_base)
     {
         /* `gmb_3d_scene_truncate` rifiuta un taglio che non sia la coda della
@@ -593,6 +604,77 @@ static void terrain_invalidate_snapshot(void)
     g_snap.ntiles = 0;
     g_terrain.dirty = 1;
     g_terrain.snap_stale = 1;
+}
+
+/* `SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]`: l'immagine del
+ * terreno in uno SLOT del banco, con il box geografico che copre. Lo slot si
+ * sceglie FUORI da quello corrente (`SCENE TEXTURE` non la sostituisce) e il
+ * comando non cambia la texture corrente della scena. Box omesso = extent del
+ * campo, il default di P11.1a; `IMAGE ""` toglie l'immagine e libera lo slot.
+ * ATOMICO: un PNG illeggibile lascia lo stato e lo slot di prima. */
+int64_t gmb_scene_terrain_image(const char* path, int64_t have_box,
+                                double west, double south, double east, double north)
+{
+    if (path == NULL || *path == '\0')
+    {
+        if (g_terrain.img_slot > 0)
+            gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
+        g_terrain.img_slot = 0;
+        g_terrain.have_img_box = 0;
+        g_terrain.img_box[0] = g_terrain.img_box[1] = 0.0;
+        g_terrain.img_box[2] = g_terrain.img_box[3] = 0.0;
+        terrain_invalidate_snapshot();
+        gmb_3d_set_error("");
+        return GMB_3D_OK;
+    }
+    if (have_box)
+    {
+        if (!isfinite(west) || !isfinite(south) || !isfinite(east) || !isfinite(north)
+            || east <= west || north <= south
+            || west < -180.0 || east > 180.0 || south < -90.0 || north > 90.0)
+        {
+            gmb_3d_set_error("SCENE TERRAIN IMAGE: box non valido (max > min, "
+                             "lon in -180..180, lat in -90..90)");
+            return GMB_3D_E_ARG;
+        }
+    }
+    int slot = g_terrain.img_slot;
+    if (slot <= 0)
+    {
+        slot = gmb_3d_scene_alloc_texture_slot_other();
+        if (slot <= 0)
+        {
+            gmb_3d_set_error("SCENE TERRAIN IMAGE: nessuno slot libero nel banco texture");
+            return GMB_3D_E_ARG;
+        }
+    }
+    const int64_t rc = gmb_3d_scene_load_texture_slot(slot, path);
+    if (rc != GMB_3D_OK) return rc;          /* atomico: stato e slot di prima */
+    g_terrain.img_slot = slot;
+    g_terrain.have_img_box = have_box ? 1 : 0;
+    if (have_box)
+    {
+        g_terrain.img_box[0] = west;
+        g_terrain.img_box[1] = south;
+        g_terrain.img_box[2] = east;
+        g_terrain.img_box[3] = north;
+    }
+    else
+    {
+        g_terrain.img_box[0] = g_terrain.img_box[1] = 0.0;
+        g_terrain.img_box[2] = g_terrain.img_box[3] = 0.0;
+    }
+    /* UV e box sono cambiati: la coda si ricostruisce (i vertici dello snapshot
+     * portano le UV di PRIMA). */
+    terrain_invalidate_snapshot();
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* `SCENE.TERRAINTEX()`: lo slot dell'immagine del terreno, 0 = nessuna. */
+int64_t gmb_scene_terrain_tex(void)
+{
+    return (int64_t)g_terrain.img_slot;
 }
 
 /* `SCENE TERRAIN SOURCE kind$, path$`: `mbtiles` (file), `tms`/`xyz` (cartella o

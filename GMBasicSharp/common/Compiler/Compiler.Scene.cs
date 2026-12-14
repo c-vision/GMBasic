@@ -91,6 +91,8 @@ public sealed partial class Compiler
         // Resti di P10 — griglia della piramide e campo in blocco.
         TokenKind.SceneTerrainProfile => SysCall.SCENE_TERRAIN_PROFILE,
         TokenKind.SceneTerrainHeightfield => SysCall.SCENE_TERRAIN_HEIGHTFIELD,
+        // P11.1b — l'immagine del terreno (box facoltativo: la forma la decide l'arità).
+        TokenKind.SceneTerrainImage => SysCall.SCENE_TERRAIN_IMAGE,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

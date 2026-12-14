@@ -324,6 +324,12 @@ int  gmb_3d_scene_tex_find(const char* key);
 int  gmb_3d_scene_set_slot_texture_key(int slot, unsigned char* buf, int w, int h, const char* key);
 void gmb_3d_scene_release_texture_slot(int slot);
 int gmb_3d_scene_obj_texture(int oi, int slot);
+/* P11.1b — immagine del terreno: il primo slot libero che NON è quello corrente
+ * (0 = nessuno) e un PNG caricato in uno slot senza renderlo corrente. La
+ * texture del terreno è materiale di un suo oggetto, non della scena: caricarla
+ * non deve cambiare la texture corrente di `SCENE TEXTURE`. */
+int gmb_3d_scene_alloc_texture_slot_other(void);
+int64_t gmb_3d_scene_load_texture_slot(int slot, const char* path);
 
 /* --- SCENE v2, seconda parte (gmb_3d_scene_obj.c) ---------------------------
  * I verbi per-thing, le forme a oggetto esplicito della geometria e le letture

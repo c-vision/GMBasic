@@ -2896,9 +2896,11 @@ typedef enum gmb_tokenkind {
     /* Resti di P10 — griglia della piramide e campo in blocco. */
     GMB_TOK_SceneTerrainProfile,
     GMB_TOK_SceneTerrainHeightfield,
+    /* P11.1b — l'immagine del terreno (box facoltativo: lo decide l'arità). */
+    GMB_TOK_SceneTerrainImage,
 } gmb_tokenkind_t;
   
-  #define GMB_TOK_COUNT 2824
+  #define GMB_TOK_COUNT 2831
 
 /* 2026-09-09 (direttiva 2026-09-08): gmb_tokenkind_name()/gmb_tokenkind_from_name() e la
  * tabella gmb_token_names[] sono state RIMOSSE — dispatch solo per TokenKind; la risoluzione

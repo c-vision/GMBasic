@@ -562,16 +562,28 @@ void gmb_3d_scene_set_texture(unsigned char* buf, int w, int h)
  * percorso sbagliato non lascia la scena senza texture (e l'errore resta leggibile
  * da gmb_3d_last_error(), come per WORLD LOAD). La riga 0 del PNG resta in ALTO:
  * è la convenzione che il kernel (`gm_tex_sample`) e `SCENE BOX` già usano. */
-int64_t gmb_scene_texture_file(const char* path)
+/* Decodifica di un PNG in RGBA8 (0xAARRGGBB del decoder → RGBA del materiale):
+ * UNA sede, la usano `SCENE TEXTURE` e l'immagine del terreno (P11.1b). `who` è
+ * il nome del comando, così il messaggio d'errore nomina l'elemento giusto.
+ * ATOMICO: su errore non produce buffer e il chiamante non tocca nulla. */
+static int64_t scene_load_png(const char* who, const char* path,
+                              unsigned char** out_buf, int* out_w, int* out_h)
 {
+    char msg[160];
+    *out_buf = NULL; *out_w = 0; *out_h = 0;
     if (path == NULL || *path == '\0')
-        return g_scene_err("SCENE TEXTURE: manca il percorso del PNG");
+    {
+        snprintf(msg, sizeof msg, "%s: manca il percorso del PNG", who);
+        gmb_3d_set_error(msg);
+        return GMB_3D_E_ARG;
+    }
 
     size_t len = 0;
     unsigned char* data = read_whole_file(path, &len);
     if (data == NULL)
     {
-        gmb_3d_set_error("SCENE TEXTURE: file non leggibile");
+        snprintf(msg, sizeof msg, "%s: file non leggibile", who);
+        gmb_3d_set_error(msg);
         return GMB_3D_E_IO;
     }
 
@@ -582,13 +594,15 @@ int64_t gmb_scene_texture_file(const char* path)
     if (rc != 0 || px == NULL)
     {
         free(px);
-        gmb_3d_set_error("SCENE TEXTURE: PNG non decodificabile");
+        snprintf(msg, sizeof msg, "%s: PNG non decodificabile", who);
+        gmb_3d_set_error(msg);
         return GMB_3D_E_IO;
     }
     if (w <= 0 || h <= 0 || w > 4096 || h > 4096)
     {
         free(px);
-        gmb_3d_set_error("SCENE TEXTURE: dimensioni fuori limite (max 4096 per lato)");
+        snprintf(msg, sizeof msg, "%s: dimensioni fuori limite (max 4096 per lato)", who);
+        gmb_3d_set_error(msg);
         return GMB_3D_E_ARG;
     }
 
@@ -609,6 +623,16 @@ int64_t gmb_scene_texture_file(const char* path)
         buf[i * 4 + 3] = (unsigned char)((v >> 24) & 0xFFu);
     }
     free(px);
+    *out_buf = buf; *out_w = w; *out_h = h;
+    return GMB_3D_OK;
+}
+
+int64_t gmb_scene_texture_file(const char* path)
+{
+    unsigned char* buf = NULL;
+    int w = 0, h = 0;
+    const int64_t rc = scene_load_png("SCENE TEXTURE", path, &buf, &w, &h);
+    if (rc != GMB_3D_OK) return rc;
 
     /* Sostituzione nello SLOT corrente (set_texture è l'unica sede): le due forme
      * di SCENE TEXTURE restano atomiche, slot compreso. La chiave è il file, così
@@ -686,6 +710,16 @@ int gmb_3d_scene_alloc_texture_slot(void)
     return 0;
 }
 
+/* P11.1b: primo slot libero che NON è quello corrente (0 = nessuno). L'immagine
+ * del terreno non deve finire nello slot che `SCENE TEXTURE "file.png"`
+ * sostituisce, altrimenti una texture di scena cancellerebbe quella del rilievo. */
+int gmb_3d_scene_alloc_texture_slot_other(void)
+{
+    for (int i = 0; i < GMB_3D_SCENE_TEXTURE_SLOTS; i++)
+        if (g_tex_bank[i].px == NULL && i != g_tex_cur) return i + 1;
+    return 0;
+}
+
 /* P8/GLTF-MULTI: quanti slot sono liberi. Il caricatore confronta questo numero
  * con le immagini del modello PRIMA di accodare: o entrano tutte o non entra
  * niente (un modello a metà, con materiali sbagliati, era il difetto da togliere). */
@@ -747,6 +781,23 @@ int gmb_3d_scene_obj_texture(int oi, int slot)
     if (slot < 0 || slot > GMB_3D_SCENE_TEXTURE_SLOTS) return GMB_3D_E_ARG;
     g_scene.obj[oi].tex = (unsigned char)slot;
     return GMB_3D_OK;
+}
+
+/* P11.1b — un PNG in uno slot del banco SENZA renderlo corrente: è la texture
+ * del terreno, materiale di un suo oggetto e non della scena. La chiave è il
+ * file, come per `SCENE TEXTURE`, quindi il banco la riconosce. */
+int64_t gmb_3d_scene_load_texture_slot(int slot, const char* path)
+{
+    if (slot < 1 || slot > GMB_3D_SCENE_TEXTURE_SLOTS) return GMB_3D_E_ARG;
+    unsigned char* buf = NULL;
+    int w = 0, h = 0;
+    const int64_t rc = scene_load_png("SCENE TERRAIN IMAGE", path, &buf, &w, &h);
+    if (rc != GMB_3D_OK) return rc;
+    char key[1024];
+    gmb_3d_tex_key_path(path, key, sizeof(key));
+    const int64_t srv = gmb_3d_scene_set_slot_texture_key(slot, buf, w, h, key);
+    if (srv != GMB_3D_OK) free(buf);
+    return srv;
 }
 
 /* SCENE LIGHT dx, dy, dz, livello: direzione unitaria verso la luce + livello 0..255.

@@ -183,6 +183,10 @@ public sealed partial class Parser
                 "SCENE TERRAIN PROFILE mode [, maxlod]")),
             TokenKind.SceneTerrainHeightfield => SceneCmd(command, SceneArgs(parser, 2, 2,
                 "SCENE TERRAIN HEIGHTFIELD n, z()")),
+            // P11.1b — immagine del terreno: percorso da solo (box = extent del campo)
+            // oppure percorso e i quattro lati del box geografico.
+            TokenKind.SceneTerrainImage => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE TERRAIN IMAGE \"file.png\" [, west, south, east, north]", 1, 5)),
             // P5 — superficie interattiva (specifica §3.3).
             TokenKind.SceneZone => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag]", 7, 8)),
@@ -309,6 +313,7 @@ public sealed partial class Parser
         "OFFLINE" => TokenKind.SceneTerrainOffline,
         "PROFILE" => TokenKind.SceneTerrainProfile,
         "HEIGHTFIELD" => TokenKind.SceneTerrainHeightfield,
+        "IMAGE" => TokenKind.SceneTerrainImage,
         _ => TokenKind.Unknown
     };
 

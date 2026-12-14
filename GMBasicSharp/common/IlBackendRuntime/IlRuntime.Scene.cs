@@ -47,6 +47,11 @@ public static partial class IlRuntime
         => CommonLib.Scene3DNative.TerrainProfile(mode, maxLod);
     public static void SceneTerrainHeightfield(long n, double[] z)
         => CommonLib.Scene3DNative.TerrainHeightfield(n, z);
+    // P11.1b — immagine del terreno: dialogo con lo slot riservato + box facoltativo
+    // (haveBox = 0 → extent del campo).
+    public static void SceneTerrainImage(string path, long haveBox, double west, double south,
+                                         double east, double north)
+        => CommonLib.Scene3DNative.TerrainImage(path, haveBox, west, south, east, north);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

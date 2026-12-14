@@ -347,7 +347,10 @@ internal sealed partial class PCodeProcessor
             // Resti di P10 (595/596): profilo e campo in blocco — anche qui un rifiuto
             // (mode fuori 0..1, vettore corto) deve restare catturabile da TRY/ON ERROR.
             || code == (ushort)SysCall.SCENE_TERRAIN_PROFILE
-            || code == (ushort)SysCall.SCENE_TERRAIN_HEIGHTFIELD)
+            || code == (ushort)SysCall.SCENE_TERRAIN_HEIGHTFIELD
+            // P11.1b (606): l'immagine del terreno — box non valido o PNG illeggibile
+            // resta un errore catturabile da TRY/ON ERROR.
+            || code == (ushort)SysCall.SCENE_TERRAIN_IMAGE)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1362,6 +1365,21 @@ internal sealed partial class PCodeProcessor
                 var z = ToDoubleArray(task.Sp > 0 ? PopF(task) : null);
                 var n = PopInt(task);
                 CommonLib.Scene3DNative.TerrainHeightfield(n, z);
+                break;
+            }
+            // P11.1b — immagine del terreno: percorso e, se ci sono, i quattro lati del
+            // box (l'arità dice se il box è dichiarato).
+            case SysCall.SCENE_TERRAIN_IMAGE:
+            {
+                double north = 0, east = 0, south = 0, west = 0;
+                if (argCount >= 5)
+                {
+                    north = PopNum(task); east = PopNum(task);
+                    south = PopNum(task); west = PopNum(task);
+                }
+                var path = PopF(task) as string ?? "";
+                CommonLib.Scene3DNative.TerrainImage(path, argCount >= 5 ? 1 : 0,
+                                                     west, south, east, north);
                 break;
             }
             // VIEW a 4 argomenti: target e fov, con il far del tronco dichiarato.

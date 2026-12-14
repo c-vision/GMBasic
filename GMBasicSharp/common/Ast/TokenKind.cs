@@ -2705,4 +2705,6 @@ public enum TokenKind
     // Resti di P10 — la griglia della piramide e il campo in blocco.
     SceneTerrainProfile,     // SCENE TERRAIN PROFILE mode [, maxlod] — geodetico | Mercatore
     SceneTerrainHeightfield, // SCENE TERRAIN HEIGHTFIELD n, z() — campo n×n in un colpo
+    // P11.1b — l'immagine del terreno: slot riservato del banco e box dichiarato.
+    SceneTerrainImage,       // SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]
 }
