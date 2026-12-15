@@ -46,8 +46,11 @@ Implementazioni managed sostituite dai kernel condivisi in `gmb_analysis_flat` /
 Inoltre sono stati spostati sul C senza copia archiviata (solo wrapper/guardie):
 `Math.cs` (scalari `gmb_sqr/fix/fact/perm/comb/hypot/dist2d/dist3d/polarx/polary/angle2d`,
 bridge `MathNative.cs`), `Analysis.cs` (`AdfTest` via `gmb_adf_test`, `ArimaFit` via
-`gmb_arima_fit`, `Anova` in `Advanced.cs` via `gmb_analysis_anova`; bridge
-`AnalysisNative.cs`).
+`gmb_arima_fit`; bridge `AnalysisNative.cs`) e `Advanced.cs` (`Anova` via
+`gmb_analysis_anova`, `HoltWintersFit` via `gmb_holt_winters_forecast`, `PCA` via
+`gmb_analysis_pca` resa dinamica oltre le 8 colonne, `CholeskySolve` via
+`gmb_cholesky_solve` resa dinamica oltre 64; restano `KMeansCluster` e le utility
+portfolio/rolling).
 
 ## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
 

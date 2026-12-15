@@ -104,6 +104,13 @@ int gmb_anf_arima_fit(const double* y, int n, int p, int d, int q,
 int gmb_anf_anova(const double* groups, const int* sizes, int k,
                   double* f, double* p, double* ssb, double* ssw);
 
+/* ── HoltWinters / PCA / CholeskySolve (CommonLib.Numerics.Advanced) ─────────────────────── */
+int gmb_anf_holt_winters(const double* y, int n, double alpha, double beta, double gamma, int period,
+                         double* fitted_out, int fitted_n, double* mse_out,
+                         double* forecast_out, int horizon);
+int gmb_anf_pca(const double* data, int m, int n, double* eigenvals, double* eigenvecs);
+int gmb_anf_cholesky_solve(const double* a, const double* b, int n, double* x);
+
 /* ── Integrazione / ODE (CommonLib.Numerics.Integrate) ───────────────────────────────────── */
 typedef double (*gmb_anf_fn_dd_t)(double, void*);
 typedef double (*gmb_anf_fn_ode1_t)(double, double, void*);

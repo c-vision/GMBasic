@@ -215,4 +215,39 @@ public class NumericsCBackedTests
         Assert.Equal(8.0, ssb, 13);
         Assert.Equal(10.0, ssw, 13);
     }
+
+    [Fact]
+    public void Advanced_HoltWinters_PCA_Cholesky_Use_C_Kernels()
+    {
+        // Serie lineare, period=1, alpha=1/beta=0/gamma=0: fit in-sample esatto e forecast lineare.
+        var (fitted, forecast, mse) = CommonLib.Numerics.HoltWintersFit(
+            [1.0, 2.0, 3.0, 4.0], 1, 1.0, 0.0, 0.0, horizon: 2);
+        Assert.Equal(4, fitted.Length);
+        Assert.Equal(0.0, fitted[0]);
+        AssertClose(2.0, fitted[1]);
+        AssertClose(3.0, fitted[2]);
+        AssertClose(4.0, fitted[3]);
+        Assert.Equal(2, forecast.Length);
+        AssertClose(5.0, forecast[0]);
+        AssertClose(6.0, forecast[1]);
+        AssertClose(0.0, mse);
+
+        // PCA dinamica su 10 colonne (oltre il vecchio limite fisso 8 del kernel C).
+        var data = new double[5, 10];
+        for (var i = 0; i < 5; i++)
+            for (var j = 0; j < 10; j++)
+                data[i, j] = (i + 1) * (j + 1) + 0.01 * i * j;
+        var (ev, evec) = CommonLib.Numerics.PCA(data);
+        Assert.Equal(10, ev.Length);
+        Assert.Equal(10, evec.GetLength(0));
+        Assert.Equal(10, evec.GetLength(1));
+        Assert.All(ev, v => Assert.True(double.IsFinite(v)));
+
+        // Cholesky: A SPD [[4,1],[1,3]], b=[5,4] → x=[1,1].
+        var x = CommonLib.Numerics.CholeskySolve(new double[,] { { 4, 1 }, { 1, 3 } }, [5.0, 4.0]);
+        Assert.NotNull(x);
+        AssertClose(1.0, x![0]);
+        AssertClose(1.0, x[1]);
+        Assert.Null(CommonLib.Numerics.CholeskySolve(new double[,] { { 1, 2 }, { 2, 1 } }, [1.0, 1.0]));
+    }
 }

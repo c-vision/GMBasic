@@ -1642,8 +1642,9 @@ gmb_double_t** gmb_fft_matrix(const double* x, int n, int inverse)
 
 
 /* Holt–Winters additive, ritorna forecast (period valori) + level attuale */
-void gmb_holt_winters(const double* y, int n, double alpha, double beta, double gamma, int period,
-                      double* fitted_out, int fitted_n, double* mse_out)
+static void gmb_holt_winters_impl(const double* y, int n, double alpha, double beta, double gamma, int period,
+                                  double* fitted_out, int fitted_n, double* mse_out,
+                                  double* forecast_out, int horizon)
 {
     /* Canone CommonLib.Numerics.HoltWintersFit (Advanced.cs): smoothing esponenziale
      * stagionale ADDITIVO. fitted = forecast in-sample (zero prima di `period`, dove il
@@ -1687,7 +1688,30 @@ void gmb_holt_winters(const double* y, int n, double alpha, double beta, double 
         for (int t = sp; t < n; t++) { double d = y[t] - fcast[t]; acc += d * d; cnt++; }
         *mse_out = cnt > 0 ? acc / (double)cnt : 0;
     }
+    if (forecast_out && horizon > 0)
+    {
+        for (int p = 0; p < horizon; p++)
+        {
+            int idx;
+            if (n >= sp) idx = (n - sp) + (p % sp);
+            else { idx = n - sp + p; while (idx < 0) idx += sp; idx %= n; }
+            forecast_out[p] = level[n - 1] + (double)(p + 1) * trend[n - 1] + seasonal[idx];
+        }
+    }
     free(level); free(trend); free(seasonal); free(fcast);
+}
+
+void gmb_holt_winters(const double* y, int n, double alpha, double beta, double gamma, int period,
+                      double* fitted_out, int fitted_n, double* mse_out)
+{
+    gmb_holt_winters_impl(y, n, alpha, beta, gamma, period, fitted_out, fitted_n, mse_out, NULL, 0);
+}
+
+void gmb_holt_winters_forecast(const double* y, int n, double alpha, double beta, double gamma, int period,
+                               double* fitted_out, int fitted_n, double* mse_out,
+                               double* forecast_out, int horizon)
+{
+    gmb_holt_winters_impl(y, n, alpha, beta, gamma, period, fitted_out, fitted_n, mse_out, forecast_out, horizon);
 }
 
 /* ADF test (simple: statistic + p-value via approx DF distribution) */
@@ -1994,56 +2018,66 @@ static int gmb_mat_inv(const double* m, int n, double* out)
 /* Cholesky solve Ax=b (A SPD), ritorna soluzione o NULL. */
 int gmb_cholesky_solve(const double* a, const double* b, int n, double* x)
 {
-    double L[64][64];
-    memset(L, 0, sizeof(L));
+    if (!a || !b || !x || n <= 0) return 0;
+    double* L = (double*)calloc((size_t)n * (size_t)n, sizeof(double));
+    double* y = (double*)calloc((size_t)n, sizeof(double));
+    if (!L || !y) { free(L); free(y); return 0; }
     for (int i = 0; i < n; i++)
         for (int j = 0; j <= i; j++)
         {
             double s = a[i*n+j];
-            for (int k = 0; k < j; k++) s -= L[i][k]*L[j][k];
+            for (int k = 0; k < j; k++) s -= L[i*n+k]*L[j*n+k];
             if (i == j)
             {
-                if (s <= 0) return 0;
-                L[i][j] = sqrt(s);
+                if (s <= 0) { free(L); free(y); return 0; }
+                L[i*n+j] = sqrt(s);
             }
-            else L[i][j] = s / L[j][j];
+            else L[i*n+j] = s / L[j*n+j];
         }
-    double y[64];
     for (int i = 0; i < n; i++)
     {
         double s = b[i];
-        for (int k = 0; k < i; k++) s -= L[i][k]*y[k];
-        y[i] = s / L[i][i];
+        for (int k = 0; k < i; k++) s -= L[i*n+k]*y[k];
+        y[i] = s / L[i*n+i];
     }
     for (int i = n-1; i >= 0; i--)
     {
         double s = y[i];
-        for (int k = i+1; k < n; k++) s -= L[k][i]*x[k];
-        x[i] = s / L[i][i];
+        for (int k = i+1; k < n; k++) s -= L[k*n+i]*x[k];
+        x[i] = s / L[i*n+i];
     }
+    free(L); free(y);
     return 1;
 }
 
 /* PCA: matrice m×n → eigenvals[n], eigenvecs[n][n] (power iteration con deflazione). */
 void gmb_analysis_pca(const double* data, int m, int n, double* eigenvals, double* eigenvecs)
 {
-    double means[8] = {0}, centered[64] = {0}, cov[64] = {0};
-    for (int j = 0; j < n && j < 8; j++) { for (int i = 0; i < m; i++) means[j] += data[i*n+j]; means[j] /= m; }
-    for (int i = 0; i < m; i++) for (int j = 0; j < n && j < 8; j++) centered[i*8+j] = data[i*n+j] - means[j];
-    for (int i = 0; i < n && i < 8; i++)
-        for (int j = 0; j < n && j < 8; j++)
+    if (!data || m <= 0 || n <= 0 || !eigenvals || !eigenvecs) return;
+    double* means = (double*)calloc((size_t)n, sizeof(double));
+    double* centered = (double*)calloc((size_t)m * (size_t)n, sizeof(double));
+    double* cov = (double*)calloc((size_t)n * (size_t)n, sizeof(double));
+    double* v = (double*)calloc((size_t)n, sizeof(double));
+    double* av = (double*)calloc((size_t)n, sizeof(double));
+    if (!means || !centered || !cov || !v || !av) {
+        free(means); free(centered); free(cov); free(v); free(av); return;
+    }
+    for (int j = 0; j < n; j++) { for (int i = 0; i < m; i++) means[j] += data[i*n+j]; means[j] /= m; }
+    for (int i = 0; i < m; i++) for (int j = 0; j < n; j++) centered[i*n+j] = data[i*n+j] - means[j];
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
         {
             double s = 0;
-            for (int k = 0; k < m; k++) s += centered[k*8+i] * centered[k*8+j];
-            cov[i*8+j] = s / (m > 1 ? m - 1 : 1);
+            for (int k = 0; k < m; k++) s += centered[k*n+i] * centered[k*n+j];
+            cov[i*n+j] = s / (m > 1 ? m - 1 : 1);
         }
-    for (int p = 0; p < n && p < 8; p++)
+    for (int p = 0; p < n; p++)
     {
-        double v[8] = {0}; v[p % n] = 1;
+        memset(v, 0, (size_t)n * sizeof(double)); v[p % n] = 1;
         for (int iter = 0; iter < 100; iter++)
         {
-            double av[8] = {0};
-            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) av[i] += cov[i*8+j]*v[j];
+            memset(av, 0, (size_t)n * sizeof(double));
+            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) av[i] += cov[i*n+j]*v[j];
             double norm = 0; for (int i = 0; i < n; i++) norm += av[i]*av[i];
             norm = sqrt(norm);
             if (norm < 1e-10) break;
@@ -2053,11 +2087,12 @@ void gmb_analysis_pca(const double* data, int m, int n, double* eigenvals, doubl
             if (d < 1e-8) break;
         }
         double ev = 0;
-        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) ev += v[i]*cov[i*8+j]*v[j];
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) ev += v[i]*cov[i*n+j]*v[j];
         eigenvals[p] = ev;
-        for (int i = 0; i < n; i++) eigenvecs[i*8+p] = v[i];
-        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) cov[i*8+j] -= ev * v[i] * v[j];
+        for (int i = 0; i < n; i++) eigenvecs[i*n+p] = v[i];
+        for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) cov[i*n+j] -= ev * v[i] * v[j];
     }
+    free(means); free(centered); free(cov); free(v); free(av);
 }
 
 /* ANOVA one-way: gruppi (matrice righe=gruppi), ritorna f,p,ssb,ssw. */

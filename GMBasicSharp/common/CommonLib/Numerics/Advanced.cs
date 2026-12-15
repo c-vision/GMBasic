@@ -55,60 +55,8 @@ public static partial class Numerics
         double[] series, int seasonalPeriod,
         double alpha, double beta, double gamma, int horizon = 0)
     {
-        var n = series.Length;
-
-        var level = new double[n];
-        var trend = new double[n];
-        var seasonal = new double[n];
-        var forecasts = new double[n + horizon];
-
-        level[0] = series[0];
-        trend[0] = series[1] - series[0];
-        for (var i = 0; i < seasonalPeriod && i < n; i++)
-        {
-            seasonal[i] = series[i] - level[0];
-        }
-
-        for (var t = seasonalPeriod; t < n; t++)
-        {
-            var prevLevel = level[t - 1];
-            var prevTrend = trend[t - 1];
-            var prevSeasonal = seasonal[t - seasonalPeriod];
-
-            level[t] = alpha * (series[t] - prevSeasonal) + (1 - alpha) * (prevLevel + prevTrend);
-            trend[t] = beta * (level[t] - prevLevel) + (1 - beta) * prevTrend;
-            seasonal[t] = gamma * (series[t] - level[t] - trend[t]) + (1 - gamma) * prevSeasonal;
-
-            forecasts[t] = prevLevel + prevTrend + prevSeasonal;
-        }
-
-        for (var t = n; t < n + horizon; t++)
-        {
-            var p = t - n;
-            var seasonalIndex = t - seasonalPeriod;
-            while (seasonalIndex < 0) seasonalIndex += seasonalPeriod;
-            forecasts[t] = level[n - 1] + (p + 1) * trend[n - 1] + seasonal[seasonalIndex];
-        }
-
-        var mse = 0.0;
-        var countMse = 0;
-        for (var t = seasonalPeriod; t < n; t++)
-        {
-            mse += Math.Pow(series[t] - forecasts[t], 2);
-            countMse++;
-        }
-        mse = countMse > 0 ? mse / countMse : 0;
-
-        // "forecasts" qui sopra copre [0, n+horizon): [0, n) è il fit in-sample (zero prima di
-        // seasonalPeriod), [n, n+horizon) sono le previsioni future — separati esplicitamente
-        // nel valore di ritorno, prima erano fusi in un unico array e SOLO la coda futura veniva
-        // restituita (forecasts.Skip(n).Take(horizon)): con horizon=0 (default, nessun parametro
-        // BASIC lo espone — vedi StdLib.Analysis.cs) il chiamante riceveva SEMPRE un array vuoto,
-        // qualunque fosse la serie in ingresso (bug scoperto testando AnalysisTests.bas: la
-        // sintassi BASIC HOLTWINTERS(serie, alpha, beta, gamma, period) non ha uno slot per
-        // horizon, quindi HwRes.Forecast(i) va inteso come il fit in-sample, non una previsione
-        // futura mai richiesta).
-        return (forecasts.Take(n).ToArray(), forecasts.Skip(n).Take(horizon).ToArray(), mse);
+        if (series == null) series = Array.Empty<double>();
+        return AnalysisNative.HoltWinters(series, seasonalPeriod, alpha, beta, gamma, horizon);
     }
 
     /// <summary>
@@ -242,45 +190,9 @@ public static partial class Numerics
         return slopes;
     }
 
-    // ── PCA (simplified: first component via power iteration) ──
+    // ── PCA (kernel C condiviso `gmb_analysis_pca`, dimensione arbitraria) ──
     public static (double[] eigenvalues, double[,] eigenvectors) PCA(double[,] data)
-    {
-        int m = data.GetLength(0), n = data.GetLength(1);
-        // Center the data
-        var means = new double[n];
-        for (int j = 0; j < n; j++) { for (int i = 0; i < m; i++) means[j] += data[i, j]; means[j] /= m; }
-        var centered = new double[m, n];
-        for (int i = 0; i < m; i++) for (int j = 0; j < n; j++) centered[i, j] = data[i, j] - means[j];
-        // Compute covariance matrix
-        var cov = new double[n, n];
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < n; j++) {
-                double s = 0;
-                for (int k = 0; k < m; k++) s += centered[k, i] * centered[k, j];
-                cov[i, j] = s / (m - 1);
-            }
-        // Power iteration for eigenvalues/vectors
-        var eigenvals = new double[n];
-        var eigenvecs = new double[n, n];
-        for (int p = 0; p < n; p++) {
-            var v = new double[n]; v[p % n] = 1;
-            for (int iter = 0; iter < 100; iter++) {
-                var av = new double[n];
-                for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) av[i] += cov[i, j] * v[j];
-                double norm = Math.Sqrt(av.Sum(x => x * x));
-                if (norm < 1e-10) break;
-                for (int i = 0; i < n; i++) av[i] /= norm;
-                if (av.Zip(v, (a, b) => Math.Abs(a - b)).Max() < 1e-8) { v = av; break; }
-                v = av;
-            }
-            eigenvals[p] = 0;
-            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) eigenvals[p] += v[i] * cov[i, j] * v[j];
-            for (int i = 0; i < n; i++) eigenvecs[i, p] = v[i];
-            // Deflate
-            for (int i = 0; i < n; i++) for (int j = 0; j < n; j++) cov[i, j] -= eigenvals[p] * v[i] * v[j];
-        }
-        return (eigenvals, eigenvecs);
-    }
+        => AnalysisNative.Pca(data);
 
     // ── ANOVA (one-way) ──
     public static (double fStat, double pValue, double ssBetween, double ssWithin) Anova(double[][] groups)
@@ -317,41 +229,7 @@ public static partial class Numerics
     /// Risolve Ax = b con A simmetrica definita positiva usando decomposizione di Cholesky.
     /// </summary>
     public static double[]? CholeskySolve(double[,] A, double[] b)
-    {
-        int n = A.GetLength(0);
-        if (n != A.GetLength(1) || n != b.Length) return null;
-        var L = new double[n, n];
-        for (int i = 0; i < n; i++)
-        {
-            for (int j = 0; j <= i; j++)
-            {
-                double sum = 0;
-                for (int k = 0; k < j; k++) sum += L[i, k] * L[j, k];
-                if (i == j)
-                {
-                    double d = A[i, i] - sum;
-                    if (d <= 1e-12) return null;
-                    L[i, i] = Math.Sqrt(d);
-                }
-                else L[i, j] = (A[i, j] - sum) / L[j, j];
-            }
-        }
-        var y = new double[n];
-        for (int i = 0; i < n; i++)
-        {
-            double sum = 0;
-            for (int j = 0; j < i; j++) sum += L[i, j] * y[j];
-            y[i] = (b[i] - sum) / L[i, i];
-        }
-        var x = new double[n];
-        for (int i = n - 1; i >= 0; i--)
-        {
-            double sum = 0;
-            for (int j = i + 1; j < n; j++) sum += L[j, i] * x[j];
-            x[i] = (y[i] - sum) / L[i, i];
-        }
-        return x;
-    }
+        => AnalysisNative.CholeskySolve(A, b);
 
     // ── Conditional Value at Risk ──
     /// <summary>Calcola il Conditional VaR (Expected Shortfall).</summary>

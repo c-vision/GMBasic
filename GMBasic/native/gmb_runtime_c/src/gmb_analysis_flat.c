@@ -267,6 +267,29 @@ int gmb_anf_anova(const double* groups, const int* sizes, int k,
     return 1;
 }
 
+/* ── HoltWinters / PCA / CholeskySolve ───────────────────────────────────────────────────── */
+
+int gmb_anf_holt_winters(const double* y, int n, double alpha, double beta, double gamma, int period,
+                         double* fitted_out, int fitted_n, double* mse_out,
+                         double* forecast_out, int horizon) {
+    if (!y || n < 0 || !mse_out || !fitted_out || (horizon > 0 && !forecast_out)) return 0;
+    if (n == 0) { *mse_out = 0; return 1; }
+    gmb_holt_winters_forecast(y, n, alpha, beta, gamma, period, fitted_out, fitted_n, mse_out,
+                              forecast_out, horizon);
+    return 1;
+}
+
+int gmb_anf_pca(const double* data, int m, int n, double* eigenvals, double* eigenvecs) {
+    if (!data || m <= 0 || n <= 0 || !eigenvals || !eigenvecs) return 0;
+    gmb_analysis_pca(data, m, n, eigenvals, eigenvecs);
+    return 1;
+}
+
+int gmb_anf_cholesky_solve(const double* a, const double* b, int n, double* x) {
+    if (!a || !b || !x || n <= 0) return 0;
+    return gmb_cholesky_solve(a, b, n, x);
+}
+
 /* ── Integrazione / ODE ──────────────────────────────────────────────────────────────────── */
 
 double gmb_anf_quad(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol) {

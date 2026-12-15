@@ -113,6 +113,18 @@ internal static class AnalysisNative
     private static extern int NativeAnova(double[] groups, int[] sizes, int k,
         out double f, out double p, out double ssb, out double ssw);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_holt_winters", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeHoltWinters(double[] y, int n, double alpha, double beta,
+        double gamma, int period, [Out] double[] fitted, int fittedN, out double mse,
+        [Out] double[]? forecast, int horizon);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_pca", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativePca(double[] data, int m, int n,
+        [Out] double[] eigenvals, [Out] double[] eigenvecs);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_cholesky_solve", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCholeskySolve(double[] a, double[] b, int n, [Out] double[] x);
+
     /* i buffer dei risultati sono allocati dal runtime: vanno liberati con `free` */
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
@@ -213,5 +225,48 @@ internal static class AnalysisNative
         if (NativeAnova(groups, sizes, k, out var f, out var p, out var ssb, out var ssw) == 0)
             throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto ANOVA.");
         return (f, p, ssb, ssw);
+    }
+
+    internal static (double[] Fitted, double[] Forecast, double Mse) HoltWinters(double[] series,
+        int seasonalPeriod, double alpha, double beta, double gamma, int horizon)
+    {
+        var fitted = new double[series.Length];
+        var forecast = horizon > 0 ? new double[horizon] : Array.Empty<double>();
+        var r = NativeHoltWinters(series, series.Length, alpha, beta, gamma, seasonalPeriod,
+            fitted, fitted.Length, out var mse, horizon > 0 ? forecast : null, horizon);
+        if (r == 0)
+            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto Holt-Winters.");
+        return (fitted, forecast, mse);
+    }
+
+    internal static (double[] EigenValues, double[,] EigenVectors) Pca(double[,] data)
+    {
+        var m = data.GetLength(0);
+        var n = data.GetLength(1);
+        var flat = new double[m * n];
+        for (var i = 0; i < m; i++)
+            for (var j = 0; j < n; j++)
+                flat[i * n + j] = data[i, j];
+        var eigs = new double[n];
+        var vecs = new double[n * n];
+        if (NativePca(flat, m, n, eigs, vecs) == 0)
+            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto PCA.");
+        var eigenvecs = new double[n, n];
+        for (var i = 0; i < n; i++)
+            for (var j = 0; j < n; j++)
+                eigenvecs[i, j] = vecs[i * n + j];
+        return (eigs, eigenvecs);
+    }
+
+    internal static double[]? CholeskySolve(double[,] a, double[] b)
+    {
+        var n = a.GetLength(0);
+        if (n != a.GetLength(1) || n != b.Length) return null;
+        var flat = new double[n * n];
+        for (var i = 0; i < n; i++)
+            for (var j = 0; j < n; j++)
+                flat[i * n + j] = a[i, j];
+        var x = new double[n];
+        return NativeCholeskySolve(flat, b, n, x) != 0 ? x : null;
     }
 }
