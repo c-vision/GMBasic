@@ -719,6 +719,13 @@ public static class Scene3DNative
     public static long TerrainWater(double z, long color)
     { var rc = TerrainWaterRaw(z, color); Check(rc); return rc; }
 
+    // P11.6 — normal map / dettaglio: PNG e periodo facoltativo (-1 = 64 m).
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_detail", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainDetailRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+                                               double metres);
+    public static long TerrainDetail(string path, double metres)
+    { var rc = TerrainDetailRaw(path, metres); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

@@ -139,6 +139,10 @@ typedef struct gmb_3d_material {
     /* ID dell'oggetto per il buffer di pick (SCENE PICK): 0 = nessun id. Si
      * scrive solo se il TARGET ha il buffer acceso; altrimenti e' ignorato. */
     unsigned id;
+    /* P11.6 — normal map / dettaglio: seconda immagine ripetuta, campionata con
+     * l'UV2 del vertice. NULL = percorso di sempre, byte identici. */
+    const unsigned char* detail;
+    int detail_w, detail_h;
 } gmb_3d_material_t;
 
 /* Mesh indicizzata, vertici in coordinate MONDO: pos nv*3, uv nv*2 (NULL quando
@@ -168,6 +172,8 @@ typedef struct gmb_3d_mesh {
      * ombra): facoltativa e in coda come `nrm`. NULL = nessuna ombra, la
      * formula resta quella di sempre. */
     const unsigned char* shade;
+    /* P11.6 — UV2 per il dettaglio (nv*2, ripetuta in metri). NULL = nessuna. */
+    const float* uv2;
 } gmb_3d_mesh_t;
 
 /* Contatori del pass: `tris_drawn` è ciò che SCENE.DRAWN espone, `tris_culled`
@@ -634,6 +640,10 @@ int64_t gmb_scene_terrain_shadow(int64_t on);
  * deterministica nel tempo di scena (`SCENE TIME`). Colore 0xRRGGBB omesso =
  * blu; `WATER 0` spegne l'acqua e libera lo slot della texture. */
 int64_t gmb_scene_terrain_water(double z, int64_t color);
+/* P11.6 — `SCENE TERRAIN DETAIL "file.png" [, metri]`: normal map ripetuta con
+ * periodo `metri` (default 64) che sposta la normale per pixel. `DETAIL ""` la
+ * toglie e libera lo slot. */
+int64_t gmb_scene_terrain_detail(const char* path, double metres);
 /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
  * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
  * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e

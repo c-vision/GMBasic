@@ -99,6 +99,8 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainShadow => SysCall.SCENE_TERRAIN_SHADOW,
         // P11.5 — acqua del terreno.
         TokenKind.SceneTerrainWater => SysCall.SCENE_TERRAIN_WATER,
+        // P11.6 — normal map / dettaglio del terreno.
+        TokenKind.SceneTerrainDetail => SysCall.SCENE_TERRAIN_DETAIL,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

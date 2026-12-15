@@ -684,12 +684,12 @@ int gmb_3d_scene_obj_texture(int oi, int slot)
 /* P11.1b — un PNG in uno slot del banco SENZA renderlo corrente: è la texture
  * del terreno, materiale di un suo oggetto e non della scena. La chiave è il
  * file, come per `SCENE TEXTURE`, quindi il banco la riconosce. */
-int64_t gmb_3d_scene_load_texture_slot(int slot, const char* path)
+int64_t gmb_3d_scene_load_texture_slot(int slot, const char* path, const char* who)
 {
     if (slot < 1 || slot > GMB_3D_SCENE_TEXTURE_SLOTS) return GMB_3D_E_ARG;
     unsigned char* buf = NULL;
     int w = 0, h = 0;
-    const int64_t rc = scene_load_png("SCENE TERRAIN IMAGE", path, &buf, &w, &h);
+    const int64_t rc = scene_load_png(who ? who : "SCENE TERRAIN IMAGE", path, &buf, &w, &h);
     if (rc != GMB_3D_OK) return rc;
     char key[1024];
     gmb_3d_tex_key_path(path, key, sizeof(key));
@@ -917,6 +917,7 @@ int64_t gmb_scene_object(int64_t r, int64_t g, int64_t b)
     o->light = 255u;
     o->hidden = 0;
     o->tex = 0;                    /* P8/GLTF: nessuna texture per oggetto (usa la corrente) */
+    o->detail = 0;                 /* P11.6: nessuna normal map di dettaglio */
     o->has_nrm = 0; o->has_skin = 0;   /* M-SKIN: nessun peso finché non arriva WEIGHT */
     g_scene.cur = g_scene.nobj++;
     return GMB_3D_OK;
@@ -1296,6 +1297,7 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     /* P11.4: la banda d'ombra del terreno segue i vertici come le normali. NULL
      * (nessuna scena con SHADOW) = percorso di sempre. */
     m.shade = g_scene.shade ? g_scene.shade + (size_t)g->first_vert : NULL;
+    m.uv2 = NULL;   /* P11.6: riempito sotto se l'oggetto porta la normal map */
     /* La geometria e' nello spazio dell'OGGETTO: la luce per pixel la porta nel
      * mondo con lo stesso modello che ha composto mvp, altrimenti un oggetto
      * spostato con OBJPOS verrebbe illuminato all'origine del suo mesh. */
@@ -1347,6 +1349,20 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     mat.tint_r = o->r;
     mat.tint_g = o->g;
     mat.tint_b = o->b;
+    /* P11.6 — normal map del terreno: l'immagine vive in uno slot del banco e
+     * l'UV2 (in metri) viaggia con i vertici del tile. */
+    if (g->detail && g_scene.uv2 != NULL)
+    {
+        const unsigned char* dp = NULL;
+        int dw = 0, dh = 0;
+        if (gmb_3d_terrain_detail_tex(&dp, &dw, &dh))
+        {
+            mat.detail = dp;
+            mat.detail_w = dw;
+            mat.detail_h = dh;
+            m.uv2 = g_scene.uv2 + (size_t)g->first_vert * 2u;
+        }
+    }
 
     /* Un draw per RUN di triangoli con la stessa luce: le 6 facce del cubo hanno
      * luci diverse, il resto è un run solo. Con LIGHT attiva la luce è quella

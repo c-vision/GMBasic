@@ -119,11 +119,15 @@ int gmb_3d_scene_reserve_verts(int need)
      * chiesta (`SCENE TERRAIN SHADOW`); altrimenti resta NULL. */
     const int want_shade = (g_geom.shade != NULL);
     unsigned char* shade = want_shade ? (unsigned char*)malloc(c) : NULL;
+    /* P11.6: la banda UV2 cresce con i vertici solo se DETAIL è stato usato. */
+    const int want_uv2 = (g_geom.uv2 != NULL);
+    float* uv2 = want_uv2 ? (float*)malloc(c * 2u * sizeof(float)) : NULL;
     if (pos == NULL || uv == NULL || nrm == NULL || nrmw == NULL
         || (want_skin && (skin == NULL || sk_pos == NULL))
-        || (want_shade && shade == NULL))
+        || (want_shade && shade == NULL) || (want_uv2 && uv2 == NULL))
     {
         free(pos); free(uv); free(nrm); free(nrmw); free(skin); free(sk_pos); free(shade);
+        free(uv2);
         return buf_fail();
     }
     if (used > 0)
@@ -134,15 +138,18 @@ int gmb_3d_scene_reserve_verts(int need)
         memcpy(nrmw, g_geom.nrm_w, used * 3 * sizeof(float));
         if (want_skin) memcpy(skin, g_geom.skin, used * sizeof(gmb_3d_skin_t));
         if (want_shade) memcpy(shade, g_geom.shade, used);
+        if (want_uv2) memcpy(uv2, g_geom.uv2, used * 2u * sizeof(float));
     }
     if (want_skin) skin_blank(skin + used, c - used);   /* coda nuova: nessuna influenza */
     if (want_shade) memset(shade + used, 255, c - used);   /* coda nuova: in luce */
+    if (want_uv2) memset(uv2 + used * 2u, 0, (c - used) * 2u * sizeof(float));
     free(g_geom.pos); free(g_geom.uv); free(g_geom.nrm); free(g_geom.nrm_w);
-    free(g_geom.skin); free(g_geom.sk_pos); free(g_geom.shade);
+    free(g_geom.skin); free(g_geom.sk_pos); free(g_geom.shade); free(g_geom.uv2);
     g_geom.pos = pos; g_geom.uv = uv; g_geom.nrm = nrm; g_geom.nrm_w = nrmw;
     g_geom.skin = skin; g_geom.sk_pos = sk_pos; g_geom.shade = shade;
+    g_geom.uv2 = uv2;
     g_geom.cap_v = cap;
-    gmb_3d_note_alloc((want_skin ? 6u : 4u) + (want_shade ? 1u : 0u));
+    gmb_3d_note_alloc((want_skin ? 6u : 4u) + (want_shade ? 1u : 0u) + (want_uv2 ? 1u : 0u));
     return GMB_3D_OK;
 }
 
@@ -165,6 +172,25 @@ int gmb_3d_scene_shade_touch(void)
 unsigned char* gmb_3d_scene_shade_buf(void)
 {
     return gmb_3d_scene_shade_touch() == GMB_3D_OK ? g_geom.shade : NULL;
+}
+
+/* P11.6 — banda UV2 del dettaglio: due float per vertice, zero all'inizio.
+ * Nasce al primo DETAIL, come la banda d'ombra. */
+int gmb_3d_scene_uv2_touch(void)
+{
+    if (g_geom.uv2 != NULL) return GMB_3D_OK;
+    if (g_geom.cap_v <= 0 && gmb_3d_scene_reserve_verts(GMB_SCENE_VERTS_INIT) != GMB_3D_OK)
+        return GMB_3D_E_ARG;
+    float* uv2 = (float*)calloc((size_t)g_geom.cap_v * 2u, sizeof(float));
+    if (uv2 == NULL) return buf_fail();
+    g_geom.uv2 = uv2;
+    gmb_3d_note_alloc(1);
+    return GMB_3D_OK;
+}
+
+float* gmb_3d_scene_uv2_buf(void)
+{
+    return gmb_3d_scene_uv2_touch() == GMB_3D_OK ? g_geom.uv2 : NULL;
 }
 
 int gmb_3d_scene_reserve_tris(int need)
@@ -320,6 +346,8 @@ double gmb_3d_scene_bytes(void)
         v += (size_t)g_geom.cap_v * (sizeof(gmb_3d_skin_t) + 3u * sizeof(float));
     /* P11.4: un byte per vertice quando la banda d'ombra del terreno esiste. */
     if (g_geom.shade != NULL) v += (size_t)g_geom.cap_v;
+    /* P11.6: due float per vertice quando la banda UV2 del dettaglio esiste. */
+    if (g_geom.uv2 != NULL) v += (size_t)g_geom.cap_v * 2u * sizeof(float);
     size_t t = (size_t)g_geom.cap_t * (3u * sizeof(int) + 3u);
     /* P8/M-LINE: sei float per segmento riservato, più l'indice della catena. */
     size_t l = (size_t)g_geom.cap_l * (6u * sizeof(float) + sizeof(int));

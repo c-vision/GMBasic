@@ -62,9 +62,19 @@ static inline float gmb3d_edge(float ax, float ay, float bx, float by, float px,
 void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
                const gmb_3d_env_t* env,
                const float s[3][2], const float iw[3], const float uv[3][2],
+               const float uv2[3][2], int has_uv2,
                const float wp[3][3], const float nm[3][3], int has_nm,
                const float shade[3], int has_shade,
                gmb_3d_draw_stats_t* st);
+
+/* P11.6 — come `gmb_3d_light_eval_n_shadow`, con la normal map di dettaglio
+ * campionata in (du, dv): la normale viene ruotata nel piano tangente
+ * (T = est, B = nord, N = normale del vertice) prima del nucleo luce. Senza
+ * texture il risultato è quello di `..._shadow`. */
+unsigned char gmb_3d_light_eval_n_detail(const gmb_3d_env_t* env, float x, float y, float z,
+                                         const float n[3], unsigned char base, float dist,
+                                         float shade, const unsigned char* dtex,
+                                         int dw, int dh, int bilinear, float du, float dv);
 
 /* P11.4 — come `gmb_3d_light_eval_n`, con l'OMBRA del rilievo in `shade`
  * (0 = in ombra, 1 = in luce): riduce il solo termine direzionale. `shade = 1`
@@ -219,6 +229,7 @@ typedef struct gmb_scene_obj {
     unsigned char has_nrm; /* 1 = i vertici dichiarano la normale (M-LIGHT-N) */
     unsigned char hidden;  /* SCENE OBJSHOW 0: oggetto non disegnato (geometria e collisione invariate) */
     unsigned char tex;     /* P8/GLTF: 0 = texture corrente, 1..8 = slot del banco (modello testurizzato) */
+    unsigned char detail;  /* P11.6: 1 = normal map di dettaglio (oggetti del terreno) */
     int   has_skin;        /* M-SKIN: almeno un vertice ha un peso */
     float bmin[3], bmax[3];
 } gmb_scene_obj_t;
@@ -238,6 +249,9 @@ typedef struct gmb_3d_scene_geom {
      * 0 = in ombra del rilievo). Nasce al primo uso (come i buffer M-SKIN): le
      * scene che non accendono `SCENE TERRAIN SHADOW` non la pagano. */
     unsigned char* shade;
+    /* P11.6: UV2 per la normal map di dettaglio (due float per vertice). Nasce
+     * al primo DETAIL come la banda d'ombra; NULL = nessun dettaglio. */
+    float* uv2;
     gmb_3d_skin_t* skin;    /* M-SKIN: due influenze per vertice, NULL se nessun peso */
     int* idx;
     unsigned char* light;
@@ -270,6 +284,10 @@ int  gmb_3d_scene_reserve_verts(int need);
  * vertici come gli altri buffer, quindi il frame non alloca. */
 int  gmb_3d_scene_shade_touch(void);
 unsigned char* gmb_3d_scene_shade_buf(void);
+/* P11.6: la banda UV2 del dettaglio, allocata al primo DETAIL e cresciuta con i
+ * vertici. `buf` la alloca e la ritorna (NULL = memoria esaurita). */
+int  gmb_3d_scene_uv2_touch(void);
+float* gmb_3d_scene_uv2_buf(void);
 /* M-SKIN: i buffer dei pesi nascono al PRIMO WEIGHT (le scene senza skinning non
  * li pagano) e crescono con i vertici; azzerare le prime `nvert` voci le riporta a
  * «nessuna influenza» senza liberare niente. */
@@ -346,7 +364,7 @@ int gmb_3d_scene_obj_texture(int oi, int slot);
  * texture del terreno è materiale di un suo oggetto, non della scena: caricarla
  * non deve cambiare la texture corrente di `SCENE TEXTURE`. */
 int gmb_3d_scene_alloc_texture_slot_other(void);
-int64_t gmb_3d_scene_load_texture_slot(int slot, const char* path);
+int64_t gmb_3d_scene_load_texture_slot(int slot, const char* path, const char* who);
 
 /* --- SCENE v2, seconda parte (gmb_3d_scene_obj.c) ---------------------------
  * I verbi per-thing, le forme a oggetto esplicito della geometria e le letture
@@ -377,5 +395,8 @@ void gmb_3d_terrain_shadow_light_changed(void);
 /* P11.5 — onda dell'acqua al tempo di scena corrente (in place, nessuna
  * allocazione). La chiama RENDER dopo il campionamento delle piste. */
 void gmb_3d_terrain_water_tick(void);
+/* P11.6 — la normal map di dettaglio corrente (1 = presente e caricata): il
+ * raster la campiona con l'UV2 dei vertici del terreno. */
+int gmb_3d_terrain_detail_tex(const unsigned char** px, int* w, int* h);
 
 #endif /* GMB_3D_INTERNAL_H */

@@ -356,7 +356,9 @@ internal sealed partial class PCodeProcessor
             // P11.4 (608): l'ombra del rilievo — un rifiuto resta catturabile.
             || code == (ushort)SysCall.SCENE_TERRAIN_SHADOW
             // P11.5 (609): l'acqua del terreno — quota fuori rilievo catturabile.
-            || code == (ushort)SysCall.SCENE_TERRAIN_WATER)
+            || code == (ushort)SysCall.SCENE_TERRAIN_WATER
+            // P11.6 (610): normal map / dettaglio — PNG o metri non validi catturabili.
+            || code == (ushort)SysCall.SCENE_TERRAIN_DETAIL)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1344,6 +1346,15 @@ internal sealed partial class PCodeProcessor
                 if (argCount >= 2) color = PopInt(task);
                 var z = PopNum(task);
                 CommonLib.Scene3DNative.TerrainWater(z, color);
+                break;
+            }
+            // P11.6 — normal map / dettaglio: PNG e periodo facoltativo (-1 = default).
+            case SysCall.SCENE_TERRAIN_DETAIL:
+            {
+                double metres = -1.0;
+                if (argCount >= 2) metres = PopNum(task);
+                var path = PopF(task) as string ?? "";
+                CommonLib.Scene3DNative.TerrainDetail(path, metres);
                 break;
             }
             // P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline.

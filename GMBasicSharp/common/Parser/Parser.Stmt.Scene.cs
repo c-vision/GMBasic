@@ -186,6 +186,9 @@ public sealed partial class Parser
             // P11.5 — acqua: quota z e colore facoltativo (0xRRGGBB).
             TokenKind.SceneTerrainWater => SceneCmd(command, SceneArgs(parser, 1, 2,
                 "SCENE TERRAIN WATER z [, colore]")),
+            // P11.6 — normal map / dettaglio: PNG e periodo facoltativo in metri.
+            TokenKind.SceneTerrainDetail => SceneCmd(command, SceneArgs(parser, 1, 2,
+                "SCENE TERRAIN DETAIL \"file.png\" [, metri]")),
             // Resti di P10 — griglia della piramide e campo n×n in un colpo. Il secondo
             // argomento di HEIGHTFIELD è il VETTORE delle quote (`z()`), non un valore.
             TokenKind.SceneTerrainProfile => SceneCmd(command, SceneArgs(parser, 1, 2,
@@ -326,6 +329,7 @@ public sealed partial class Parser
         "REANCHOR" => TokenKind.SceneTerrainReanchor,
         "SHADOW" => TokenKind.SceneTerrainShadow,
         "WATER" => TokenKind.SceneTerrainWater,
+        "DETAIL" => TokenKind.SceneTerrainDetail,
         _ => TokenKind.Unknown
     };
 

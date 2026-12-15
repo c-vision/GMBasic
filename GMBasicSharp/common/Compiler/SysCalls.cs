@@ -758,6 +758,8 @@ public enum SysCall : ushort
     // P11.5 — acqua del terreno: quota z e colore facoltativo (-1 = default).
     // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_TERRAIN_WATER = 609,        // (z, colore)                      → gmb_scene_terrain_water
+    // P11.6 — normal map / dettaglio: file$ e periodo facoltativo (-1 = default).
+    SCENE_TERRAIN_DETAIL = 610,       // (file$, metri)                   → gmb_scene_terrain_detail
 }
 
 /// <summary>

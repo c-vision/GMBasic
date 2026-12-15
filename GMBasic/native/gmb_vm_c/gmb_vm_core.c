@@ -6379,6 +6379,18 @@ static void vm_sys_scene_terrain_image(gmb_vm_t* vm, gmb_task_t* task, int code,
     }
     gmb_obj_release(a[0].ref);
 }
+/* P11.6 — normal map/dettaglio: percorso e periodo facoltativo (-1 = default). */
+static void vm_sys_scene_terrain_detail(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    if (n < 1) return;
+    vm_pop_args_ordered(task, a, n);
+    const char* path = vm_scene_str(&a[0]);
+    if (path != NULL)
+        (void)gmb_scene_terrain_detail(path, n >= 2 ? vm_world_num(&a[1]) : -1.0);
+    gmb_obj_release(a[0].ref);
+}
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
  * normali). Lo stato e il disegno vivono nel modulo 3D. */
 static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8668,6 +8680,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_REANCHOR, vm_sys_scene_terrain_reanchor },
     { GMB_SC_SCENE_TERRAIN_SHADOW, vm_sys_scene_terrain_shadow },
     { GMB_SC_SCENE_TERRAIN_WATER, vm_sys_scene_terrain_water },
+    { GMB_SC_SCENE_TERRAIN_DETAIL, vm_sys_scene_terrain_detail },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9169,7 +9182,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P11.4 (608): ombra del rilievo, in coda. */
                                 || code == GMB_SC_SCENE_TERRAIN_SHADOW
                                 /* P11.5 (609): acqua del terreno, in coda. */
-                                || code == GMB_SC_SCENE_TERRAIN_WATER;
+                                || code == GMB_SC_SCENE_TERRAIN_WATER
+                                /* P11.6 (610): dettaglio/normal map, in coda. */
+                                || code == GMB_SC_SCENE_TERRAIN_DETAIL;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

@@ -233,6 +233,16 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainWater)));
                 return;
 
+            // P11.6 — normal map / dettaglio: PNG e periodo facoltativo (-1 = 64 m).
+            case TokenKind.SceneTerrainDetail:
+                if (a.Length < 1 || a.Length > 2)
+                    throw new NotSupportedException(
+                        $"Backend IL: SCENE TERRAIN DETAIL \"file.png\" [, metri] — ricevuti {a.Length} argomenti.");
+                EmitStringArgument(a[0]);
+                if (a.Length == 2) EmitDoubleArgument(a[1]); else _il.Emit(OpCodes.Ldc_R8, -1.0);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainDetail)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

@@ -96,6 +96,7 @@ terrain_state_t g_terrain = {
     .morph_on = 1,
     .morph_forced = -1.0,
     .skirt = TERRAIN_SKIRT_DEFAULT,
+    .detail_metres = TERRAIN_DETAIL_DEFAULT,
     .maxlod = -1            /* «mai scelto» → 18 al primo uso, mai 0 */
 };
 
@@ -188,8 +189,13 @@ static int64_t terrain_reset_impl(int drop_image)
     const double bx1 = g_terrain.img_box[1];
     const double bx2 = g_terrain.img_box[2];
     const double bx3 = g_terrain.img_box[3];
+    /* P11.6: il dettaglio è materiale del terreno come l'immagine. */
+    const int detail_keep = drop_image ? 0 : g_terrain.detail_slot;
+    const double detail_m_keep = g_terrain.detail_metres;
     if (drop_image && g_terrain.img_slot > 0)
         gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
+    if (drop_image && g_terrain.detail_slot > 0)
+        gmb_3d_scene_release_texture_slot(g_terrain.detail_slot);
     terrain_water_release();   /* P11.5: RESET/GRID spengono l'acqua, slot libero */
     if (g_terrain.have_base)
     {
@@ -224,6 +230,8 @@ static int64_t terrain_reset_impl(int drop_image)
         g_terrain.img_box[2] = bx2;
         g_terrain.img_box[3] = bx3;
     }
+    g_terrain.detail_slot = detail_keep;
+    g_terrain.detail_metres = detail_m_keep > 0.0 ? detail_m_keep : TERRAIN_DETAIL_DEFAULT;
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -758,7 +766,7 @@ int64_t gmb_scene_terrain_image(const char* path, int64_t have_box,
             return GMB_3D_E_ARG;
         }
     }
-    const int64_t rc = gmb_3d_scene_load_texture_slot(slot, path);
+    const int64_t rc = gmb_3d_scene_load_texture_slot(slot, path, "SCENE TERRAIN IMAGE");
     if (rc != GMB_3D_OK) return rc;          /* atomico: stato e slot di prima */
     g_terrain.img_slot = slot;
     g_terrain.have_img_box = have_box ? 1 : 0;
@@ -782,6 +790,62 @@ int64_t gmb_scene_terrain_image(const char* path, int64_t have_box,
 int64_t gmb_scene_terrain_tex(void)
 {
     return (int64_t)g_terrain.img_slot;
+}
+
+/* P11.6 — `SCENE TERRAIN DETAIL "file.png" [, metri]`: normal map ripetuta con
+ * periodo `metri` (default 64) che sposta la normale per pixel. Lo slot si
+ * sceglie FUORI da quello corrente, come l'immagine; `DETAIL ""` toglie e
+ * libera lo slot. ATOMICO: un PNG illeggibile o metri non validi lasciano lo
+ * stato di prima. */
+int64_t gmb_scene_terrain_detail(const char* path, double metres)
+{
+    if (path == NULL || *path == '\0')
+    {
+        if (g_terrain.detail_slot > 0)
+            gmb_3d_scene_release_texture_slot(g_terrain.detail_slot);
+        g_terrain.detail_slot = 0;
+        terrain_invalidate_snapshot();
+        gmb_3d_set_error("");
+        return GMB_3D_OK;
+    }
+    if (metres < 0.0) metres = TERRAIN_DETAIL_DEFAULT;   /* omesso (-1) */
+    if (!isfinite(metres) || metres <= 0.0 || metres > TERRAIN_DETAIL_MAX)
+    {
+        gmb_3d_set_error("SCENE TERRAIN DETAIL: metri tra 0 e 100000");
+        return GMB_3D_E_ARG;
+    }
+    int slot = g_terrain.detail_slot;
+    if (slot <= 0)
+    {
+        slot = gmb_3d_scene_alloc_texture_slot_other();
+        if (slot <= 0)
+        {
+            gmb_3d_set_error("SCENE TERRAIN DETAIL: nessuno slot libero nel banco texture");
+            return GMB_3D_E_ARG;
+        }
+    }
+    if (gmb_3d_scene_uv2_touch() != GMB_3D_OK)
+    {
+        gmb_3d_set_error("SCENE TERRAIN DETAIL: banda UV2 non allocata");
+        return GMB_3D_E_NOMEM;
+    }
+    const int64_t rc = gmb_3d_scene_load_texture_slot(slot, path, "SCENE TERRAIN DETAIL");
+    if (rc != GMB_3D_OK) return rc;          /* atomico: stato e slot di prima */
+    g_terrain.detail_slot = slot;
+    g_terrain.detail_metres = metres;
+    terrain_invalidate_snapshot();
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+/* P11.6 — pixel e dimensioni della normal map corrente per il raster. */
+int gmb_3d_terrain_detail_tex(const unsigned char** px, int* w, int* h)
+{
+    if (g_terrain.detail_slot <= 0) return 0;
+    const unsigned char* p = gmb_3d_scene_tex_slot_px(g_terrain.detail_slot, w, h);
+    if (p == NULL) return 0;
+    if (px) *px = p;
+    return 1;
 }
 
 /* `SCENE TERRAIN SOURCE kind$, path$`: `mbtiles` (file), `tms`/`xyz` (cartella o

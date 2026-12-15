@@ -26,6 +26,7 @@ static unsigned gmb3d_clamp255(int v)
 void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
                       const gmb_3d_env_t* env,
                       const float s[3][2], const float iw[3], const float uv[3][2],
+                      const float uv2[3][2], int has_uv2,
                       const float wp[3][3], const float nm[3][3], int has_nm,
                       const float shade[3], int has_shade,
                       gmb_3d_draw_stats_t* st)
@@ -106,6 +107,17 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
     {
         for (int k = 0; k < 3; k++) shx[k] = shade[k] * iw[k];
     }
+    /* P11.6 — normal map di dettaglio: UV2 prospettiche interpolate come l'UV. */
+    const int use_det = (env != NULL && has_uv2 && has_nm && mat->detail != NULL);
+    float d2x[3], d2y[3];
+    if (use_det)
+    {
+        for (int k = 0; k < 3; k++)
+        {
+            d2x[k] = uv2[k][0] * iw[k];
+            d2y[k] = uv2[k][1] * iw[k];
+        }
+    }
 
     for (int y = miny; y <= maxy; y++)
     {
@@ -166,7 +178,17 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
                     n[0] = (b0 * nmx[0] + b1 * nmx[1] + b2 * nmx[2]) * d;
                     n[1] = (b0 * nmy[0] + b1 * nmy[1] + b2 * nmy[2]) * d;
                     n[2] = (b0 * nmz[0] + b1 * nmz[1] + b2 * nmz[2]) * d;
-                    if (use_sh)
+                    if (use_det)
+                    {
+                        const float shd = use_sh
+                            ? (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d : 1.0f;
+                        const float du = (b0 * d2x[0] + b1 * d2x[1] + b2 * d2x[2]) * d;
+                        const float dv = (b0 * d2y[0] + b1 * d2y[1] + b2 * d2y[2]) * d;
+                        lv = (int)gmb_3d_light_eval_n_detail(env, wx, wy, wz, n,
+                                mat->light, d, shd, mat->detail, mat->detail_w,
+                                mat->detail_h, mat->bilinear, du, dv);
+                    }
+                    else if (use_sh)
                     {
                         const float shd = (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d;
                         lv = (int)gmb_3d_light_eval_n_shadow(env, wx, wy, wz, n,

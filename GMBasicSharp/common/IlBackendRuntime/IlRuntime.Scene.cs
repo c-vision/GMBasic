@@ -58,6 +58,8 @@ public static partial class IlRuntime
     public static void SceneTerrainShadow(long on) => CommonLib.Scene3DNative.TerrainShadow(on);
     // P11.5 — acqua: quota z e colore facoltativo (-1 = default).
     public static void SceneTerrainWater(double z, long color) => CommonLib.Scene3DNative.TerrainWater(z, color);
+    // P11.6 — normal map / dettaglio: PNG e periodo facoltativo (-1 = 64 m).
+    public static void SceneTerrainDetail(string path, double metres) => CommonLib.Scene3DNative.TerrainDetail(path, metres);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

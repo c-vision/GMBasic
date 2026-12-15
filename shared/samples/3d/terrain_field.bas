@@ -317,4 +317,22 @@ SUB Main()
   r = 0
   IF SCENE.HASH() = h THEN r = 1
   PRINT "water_off="; r
+
+  ' ── P11.6: normal map / dettaglio ──────────────────────────────────────────
+  ' Luce orizzontale da est: la normal map a pendice est inclina la normale verso
+  ' la luce (N·L = 0.7071) e il frame cambia. `DETAIL ""` lo riporta all'hash
+  ' di prima.
+  SCENE LIGHT 1, 0, 0, 255
+  SCENE RENDER
+  h = SCENE.HASH()
+  SCENE TERRAIN DETAIL "terrain_normal_east.png", 64
+  SCENE RENDER
+  r = 0
+  IF SCENE.HASH() <> h THEN r = 1
+  PRINT "detail_on="; r
+  SCENE TERRAIN DETAIL ""
+  SCENE RENDER
+  r = 0
+  IF SCENE.HASH() = h THEN r = 1
+  PRINT "detail_off="; r
 END SUB

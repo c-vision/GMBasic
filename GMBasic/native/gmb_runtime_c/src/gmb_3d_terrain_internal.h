@@ -50,6 +50,9 @@
 /* P11.2 — riancoratura dell'origine ENU: finestra in chilometri (0 = spenta,
  * default). Il tetto copre un giro del pianeta: oltre non ha senso. */
 #define TERRAIN_REANCHOR_MAX_KM  20000.0
+/* P11.6 — dettaglio: periodo di ripetizione in metri della normal map. */
+#define TERRAIN_DETAIL_DEFAULT   64.0
+#define TERRAIN_DETAIL_MAX       100000.0
 
 /* Chiave di un tile: (lod, x, y), il flag di pin e il PASSO di morph (P10.4).
  * Il confronto — e quindi l'ordine, l'unicità e il test «stesso insieme» — guarda
@@ -133,6 +136,11 @@ typedef struct terrain_state {
     double   water_alt[TERRAIN_GRID * TERRAIN_GRID];
     float    water_lx[TERRAIN_GRID * TERRAIN_GRID];
     float    water_lz[TERRAIN_GRID * TERRAIN_GRID];
+    /* P11.6 — normal map / dettaglio: slot del banco (0 = spenta) e periodo in
+     * metri (default 64). Materiale del terreno come l'immagine: `SCENE RESET`
+     * e `GRID` lo conservano, `TERRAIN RESET` e `DETAIL ""` lo spengono. */
+    int      detail_slot;
+    double   detail_metres;
     /* P11.1b — l'immagine del terreno: lo slot del banco (`SCENE TERRAIN
      * IMAGE`, 0 = nessuna) e il BOX geografico che copre. `have_img_box` a 0
      * vuol dire «extent del campo», il default di P11.1a. */

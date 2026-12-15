@@ -2713,4 +2713,6 @@ public enum TokenKind
     SceneTerrainShadow,      // SCENE TERRAIN SHADOW on|off — ombra del rilievo
     // P11.5 — acqua del terreno: piano a quota z, colore facoltativo.
     SceneTerrainWater,       // SCENE TERRAIN WATER z [, colore] — acqua e onda
+    // P11.6 — normal map / dettaglio: PNG ripetuto con periodo in metri.
+    SceneTerrainDetail,      // SCENE TERRAIN DETAIL "file.png" [, metri]
 }

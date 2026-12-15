@@ -2012,7 +2012,7 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 | P11.3 | **Stitching a indici condivisi** — **consegnato 2026-12-15**: i tile pinnati adiacenti dello stesso passo formano un solo oggetto con i 33 nodi del lato condivisi (un vertice solo) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` (gruppi `terrain_emit_group`); snapshot per tile (P10.4), morph in place per i tile isolati | MiniTest `3d/scene_terrain_stitch.bas` → `t2= 2\|v2= 2434\|tr2= 4608\|t3= 3\|v3= 3585\|t4= 4\|v4= 4769\|tr4= 9216\|s0= 4\|sv0= 4257\|str= 8192\|draw= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 1 blocco |
 | P11.4 | **Ombra del rilievo** — **consegnato 2026-12-15**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | MiniTest `3d/scene_terrain_shadow.bas` → `offsame= 1\|diff= 1\|litkeep= 1\|dark= 1\|litgt= 1\|on= 7503195\|dark= 1776917\|back= 1\|off= 7503195\|offdark= 7503195` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; banco `--shadow`: build 0,25→0,73 ms/tile (8 tile), frame mediano 3,72→3,73 / 13,95→13,97 / 26,83→26,96 ms | 2 blocchi |
 | P11.5 | **Acqua** — **consegnato 2026-12-15**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | nuovo `gmb_3d_terrain_water.c`: piano 33×33 in coda (1089 vertici, 2048 triangoli), texture 128×1 per profondità, onda in place al tempo di scena; nessun rasterizzatore nuovo | MiniTest `3d/scene_terrain_water.bas` → `abovekeep= 1\|diff= 1\|shallowdeep= 1\|shallowgt= 1\|deepdiff= 1\|v= 2178\|t= 4096\|shallow= 7446469\|deep= 1854329\|same1= 1\|timediff= 1\|timeback= 1\|tick= 1\|bad= 2\|offsame= 1\|offhash= 1\|offcount= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
-| P11.6 | **Normal map / dettaglio**: un secondo canale di immagine che sposta la normale per pixel e una texture di dettaglio ripetuta | `SCENE TERRAIN DETAIL "<png>" [, metri]` | `gmb_3d_terrain_build.c` (UV2) + il campionamento in `gmb_3d_light_eval` | MiniTest con una normal map a pendenza nota: il fattore di luce cambia del valore atteso; `DETAIL ""` → frame identico a prima | 2 blocchi |
+| P11.6 | **Normal map / dettaglio** — **consegnato 2026-12-15**: una seconda immagine ripetuta sposta la normale per pixel (piano tangente T=est, B=nord, N=vertice) e una mappa piatta lascia il frame identico | `SCENE TERRAIN DETAIL "<png>" [, metri]` (default 64 m, `DETAIL ""` la toglie) | banda UV2 pigra in `gmb_3d_scene_buf.c`; UV2 in metri nel nodo da `gmb_3d_terrain_build.c` (tile, copia, gruppo stitched); clip di u2/v2 in `gmb_3d_frame.c` e campionamento in `gmb_3d_light_eval_n_detail`; raster in `gmb_3d_raster.c` | MiniTest `3d/scene_terrain_detail.bas` → `base= 1776917\|flatkeep= 1\|diff= 1\|bright= 1\|slope= 7503195\|expected= 1\|perioddiff= 1\|bad= 2\|offhash= 1\|offpix= 1\|ondiff= 1\|gridkeep= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
 | P11.7 | **Scrittura delle quote nella sorgente**: salvare il rilievo modificato (`NODE`/`HEIGHTFIELD`) in un tile XYZ/TMS, in modo atomico e con l'encoding corrente | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | `gmb_3d_terrain_src.c` (scrittura `tmp`+`rename`, CRC aggiornato) | Scrittura in una cartella temporanea e rilettura con `SOURCE` nello stesso test: quote identiche a quelle scritte, tile `nocache` = 0 alla seconda lettura, file troncato → errore esplicito | 1 blocco |
 | P11.8 | **Ondulazione del geoide (EGM96)**: quota ortometrica oltre l'ellissoide | `SCENE TERRAIN GEOID on\|off`, default off | tabella del geoide vendorizzata o modello a basso ordine, **dichiarato** (niente file esterni a runtime) | Differenza misurata fra `on` e `off` su un punto noto (entro la tolleranza dichiarata dal modello); nessuna rete nel test | 2 blocchi, **solo se serve**: senza una sorgente di quote ortometriche la voce non ha un caso d'uso |
 | P11.9 | **Tile vettoriali**: feature (punti, linee, poligoni) lette da un tile e proiettate sul rilievo | `SCENE TERRAIN VECTOR "<file.json>"` | lettore JSON (cJSON, già nel runtime) + `SCENE LINE` (che già esiste) | MiniTest con due feature: `SCENE.LINES` cresce di 2, quote ai vertici = `TERRAINZ`, file sbagliato → errore catturabile | 3 blocchi |
@@ -2166,6 +2166,32 @@ Misurato: `scene_terrain_water.bas` →
 `abovekeep= 1|diff= 1|shallowdeep= 1|shallowgt= 1|deepdiff= 1|v= 2178|t= 4096|shallow= 7446469|deep= 1854329|same1= 1|timediff= 1|timeback= 1|tick= 1|bad= 2|offsame= 1|offhash= 1|offcount= 1`
 (su 4 gambe, parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi; sample
 `terrain_field.bas` → `water_on= 1|water_off= 1`.
+
+**P11.6 — consegnato 2026-12-15.** La normal map vive come **seconda immagine** del
+terreno: `SCENE TERRAIN DETAIL "file.png" [, metri]` (`metri` = periodo di ripetizione,
+default **64**, `0 < metri ≤ 100000`; `DETAIL ""` toglie e libera lo slot) la carica in uno
+slot del banco scelto fuori da quello corrente, quindi non sostituisce l'immagine del
+terreno e `SCENE TEXTURE` non la tocca; un PNG illeggibile o un periodo non valido
+lasciano lo stato di prima. La banda **UV2** (`g_geom.uv2`, due float per vertice) nasce
+al primo DETAIL come la banda d'ombra (`gmb_3d_scene_uv2_touch/buf`) e cresce con i
+vertici; `terrain_build.c` scrive per ogni nodo `(est, nord) / metri` (tile singolo, copia
+dallo snapshot, gruppo stitched; lo skirt eredita il nodo), così due tile adiacenti ripetono
+senza cuciture. Il clip prospettico porta `u2/v2` come `u/v`; il raster, con
+`SCENE LIGHT` attiva, chiama `gmb_3d_light_eval_n_detail` in `gmb_3d_frame.c`, che
+campiona la mappa e ruota la normale nel piano tangente (T = est proiettato nel piano
+della faccia, B = T × N, N = normale del vertice) prima del nucleo luce. I byte decodificano
+`(c − 128)/127`: `(128,128,255)` dà la normale identica (frame bit-identico), `(255,128,255)`
+la inclina di 45° verso est (N·L = 0,7071). Superficie: syscall in coda
+`SCENE_TERRAIN_DETAIL = 610`, `TokenKind.SceneTerrainDetail` (`GMB_TOK_COUNT 2834 → 2835`),
+emitter C99, VM/C (lista catturabile), IL, PCode e FFI `Scene3DNative.TerrainDetail`.
+`DETAIL` segue la regola dell'immagine: `GRID`, `SCENE RESET` e `SCENE CLEAR` lo
+conservano; `DETAIL ""` e `SCENE TERRAIN RESET` lo tolgono. Asset: `terrain_normal_flat.png`
+e `terrain_normal_east.png` in `shared/minitests/3d/` (e la mappa inclinata in
+`shared/samples/3d/`). Misurato: `scene_terrain_detail.bas` →
+`base= 1776917|flatkeep= 1|diff= 1|bright= 1|slope= 7503195|expected= 1|perioddiff= 1|bad= 2|offhash= 1|offpix= 1|ondiff= 1|gridkeep= 1`
+su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi,
+`check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; sample `terrain_field.bas` →
+`detail_on= 1|detail_off= 1`.
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
 blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per

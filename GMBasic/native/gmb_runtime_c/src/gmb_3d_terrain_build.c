@@ -380,6 +380,20 @@ static const double* terrain_uv_box(double* uvbox)
     return NULL;
 }
 
+/* P11.6 — dettaglio: UV2 del nodo in METRI / periodo (ripetizione della normal
+ * map), così due tile adiacenti ripetono di continuo. La banda nasce al primo
+ * DETAIL; il periodo 0 (mai, difesa) usa il default di 64 m. */
+static float* terrain_detail_band(void)
+{ return g_terrain.detail_slot > 0 ? gmb_3d_scene_uv2_buf() : NULL; }
+static void terrain_detail_set(float* band, int v, double east, double north)
+{
+    const double m = g_terrain.detail_metres > 0.0 ? g_terrain.detail_metres : TERRAIN_DETAIL_DEFAULT;
+    band[(size_t)v * 2u] = (float)(east / m);
+    band[(size_t)v * 2u + 1u] = (float)(north / m);
+}
+static void terrain_detail_obj(int obj)
+{ if (g_terrain.detail_slot > 0) gmb_3d_scene_geom()->obj[obj].detail = 1; }
+
 /* Valori che servono a costruire un tile: campo/ancora presenti, extent valido,
  * quote morfate ed ENU dei nodi, centro. Una sola sede per il tile singolo e per
  * il gruppo stitched (P11.3). */
@@ -441,6 +455,7 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
     if (gmb_scene_object_flags(150, 165, 120, 0, 255) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
     const int obj = gmb_3d_scene_geom()->nobj - 1;
+    terrain_detail_obj(obj);
     const int ntop = TERRAIN_GRID * TERRAIN_GRID;
 
     /* Normali di vertice (M-LIGHT-N): la superficie porta l'orientamento di ogni
@@ -498,6 +513,17 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
                 return GMB_3D_E_NOMEM;
         }
     }
+    {
+        float* dband = terrain_detail_band();
+        if (dband != NULL)
+        {
+            const int base = gmb_3d_scene_geom()->obj[obj].first_vert;
+            for (int kk = 0; kk < ntop; kk++)
+                terrain_detail_set(dband, base + kk, enu[kk].x, enu[kk].y);
+            for (int r = 0; r < nring; r++)
+                terrain_detail_set(dband, base + ntop + r, enu[ring[r]].x, enu[ring[r]].y);
+        }
+    }
     if (terrain_emit_tile(k, ring, nring, NULL, ntop) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
 
@@ -524,6 +550,7 @@ static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
     if (gmb_scene_object_flags(150, 165, 120, 0, 255) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
     const int obj = gmb_3d_scene_geom()->nobj - 1;
+    terrain_detail_obj(obj);
     const int ntop = TERRAIN_GRID * TERRAIN_GRID;
     const int nv = terrain_tile_verts();
     for (int q = 0; q < nv; q++)
@@ -534,6 +561,19 @@ static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
         if (gmb_scene_vertex_n(v[0], v[1], v[2], v[3], v[4], v[5], v[6], v[7])
             != GMB_3D_OK)
             return GMB_3D_E_NOMEM;
+    }
+    {
+        float* dband = terrain_detail_band();
+        if (dband != NULL)
+        {
+            const int base = gmb_3d_scene_geom()->obj[obj].first_vert;
+            for (int q = 0; q < nv; q++)
+            {
+                const float* v = verts + (size_t)q * 8u;
+                terrain_detail_set(dband, base + q, (double)v[0] + g_snap.cx[from],
+                                   (double)v[2] + g_snap.cz[from]);
+            }
+        }
     }
     int ring[4 * TERRAIN_GRID_CELLS];
     int nring = 0;
@@ -862,6 +902,7 @@ static int64_t terrain_emit_group(const terrain_key_t* keys, int n, int* root, i
     if (gmb_scene_object_flags(150, 165, 120, 0, 255) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
     const int obj = gmb_3d_scene_geom()->nobj - 1;
+    terrain_detail_obj(obj);
     if (gmb_scene_objpos(org.x, org.z, org.y, 0.0) != GMB_3D_OK)
         return GMB_3D_E_ARG;
     const int ntop = TERRAIN_GRID * TERRAIN_GRID;
@@ -922,6 +963,30 @@ static int64_t terrain_emit_group(const terrain_key_t* keys, int n, int* root, i
                                        v[3], v[4], v[5], v[6], v[7]) != GMB_3D_OK)
                     return GMB_3D_E_NOMEM;
                 vcount++;
+            }
+            {
+                float* dband = terrain_detail_band();
+                if (dband != NULL)
+                {
+                    const int base = gmb_3d_scene_geom()->obj[obj].first_vert + tile_vstart;
+                    int q = 0;
+                    for (int j = 0; j < TERRAIN_GRID; j++)
+                        for (int i = 0; i < TERRAIN_GRID; i++)
+                        {
+                            int oi = 0, oj = 0;
+                            if (terrain_group_owner(keys, n, root, r, k, slot, i, j, &oi, &oj) != slot)
+                                continue;
+                            const float* v = block + (size_t)(j * TERRAIN_GRID + i) * 8u;
+                            terrain_detail_set(dband, base + q, (double)v[0] + cx, (double)v[2] + cz);
+                            q++;
+                        }
+                    for (int rr = 0; rr < nring; rr++)
+                    {
+                        const float* v = block + (size_t)(ntop + rr) * 8u;
+                        terrain_detail_set(dband, base + q, (double)v[0] + cx, (double)v[2] + cz);
+                        q++;
+                    }
+                }
             }
             if (terrain_emit_tile(k, ring, nring, tl->vidx, tl->ring_start) != GMB_3D_OK)
                 return GMB_3D_E_NOMEM;
@@ -997,6 +1062,30 @@ static int64_t terrain_emit_group(const terrain_key_t* keys, int n, int* root, i
                     != GMB_3D_OK)
                     return GMB_3D_E_NOMEM;
                 vcount++;
+            }
+            {
+                float* dband = terrain_detail_band();
+                if (dband != NULL)
+                {
+                    const int base = gmb_3d_scene_geom()->obj[obj].first_vert + tile_vstart;
+                    int q = 0;
+                    for (int j = 0; j < TERRAIN_GRID; j++)
+                        for (int i = 0; i < TERRAIN_GRID; i++)
+                        {
+                            int oi = 0, oj = 0;
+                            if (terrain_group_owner(keys, n, root, r, k, slot, i, j, &oi, &oj) != slot)
+                                continue;
+                            const int kk = j * TERRAIN_GRID + i;
+                            terrain_detail_set(dband, base + q, enu[kk].x, enu[kk].y);
+                            q++;
+                        }
+                    for (int rr = 0; rr < nring; rr++)
+                    {
+                        const int idx = ring[rr];
+                        terrain_detail_set(dband, base + q, enu[idx].x, enu[idx].y);
+                        q++;
+                    }
+                }
             }
             if (terrain_emit_tile(k, ring, nring, tl->vidx, tl->ring_start) != GMB_3D_OK)
                 return GMB_3D_E_NOMEM;
