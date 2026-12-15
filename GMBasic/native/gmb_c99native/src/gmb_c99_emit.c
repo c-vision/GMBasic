@@ -1391,6 +1391,17 @@ int gmb_expr_is_datetime(ctx_t* c, gmb_expr_t* e) {
     }
     return 0;
 }
+/* Vero se l'espressione è, sul canone condiviso, un valore LOGICO (BIT): un confronto
+ * (`=`,`<>`,`!=`,`><`,`<`,`<=`,`>`,`>=`) o un `IS <tipo>`. Il tipo è STATICO, ma in C il
+ * valore è un gmb_double_t -1.0/0.0 → TYPENAME/VALTYPE cadevano sul fallthrough "DOUBLE"/"N".
+ * Il canone (IL/VM-C) è "BIT"/"L". Non include AND/OR (bitwise → DOUBLE) né NOT unario. */
+static int gmb_expr_yields_bit(gmb_expr_t* e) {
+    if (!e || e->kind != GMB_EXPR_BINARY || !e->op) return 0;
+    const char* op = e->op;
+    return strcmp(op, "=") == 0 || strcmp(op, "<>") == 0 || strcmp(op, "!=") == 0
+        || strcmp(op, "><") == 0 || strcmp(op, "<") == 0 || strcmp(op, "<=") == 0
+        || strcmp(op, ">") == 0 || strcmp(op, ">=") == 0 || strcasecmp(op, "IS") == 0;
+}
 static void sb_var_ctype(sb_t* b, var_t* v) {
     if (v->sb_builder) { sb_put(b, "gmb_stringbuilder_t*"); return; }
     /* Contenitore tipizzato a handle (HEAP/MAXHEAP/BAG/TRIE): è un gmb_val_t boxed, NON una
@@ -9866,6 +9877,8 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
                 sb_put(&c->out, "gmb_string_alloc(\"L\")"); return 1;
             }
         }
+        /* Confronto o `IS <tipo>`: valore LOGICO → lettera "L" (parità IL/VM-C). */
+        if (gmb_expr_yields_bit(args[0])) { sb_put(&c->out, "gmb_string_alloc(\"L\")"); return 1; }
         sb_put(&c->out, "gmb_val_valtype(");
         var_t* vv = (args[0]->kind == GMB_EXPR_VAR && args[0]->var) ? lookup_var(c, args[0]->var) : NULL;
         if (args[0]->kind == GMB_EXPR_VAR && args[0]->var && strcasecmp(args[0]->var, "NIL") == 0) {
@@ -13469,6 +13482,13 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
                 sb_put(&c->out, ")");
                 return;
             }
+        }
+        /* Confronto (`a > b`, `a = b`, …) o `IS <tipo>`: valore LOGICO → "BIT" (parità
+         * IL/VM-C). Il tipo è statico; in C il valore è un double -1.0/0.0 e senza questo
+         * ramo cadeva sul fallthrough "DOUBLE". */
+        if (gmb_expr_yields_bit(args[0])) {
+            sb_put(&c->out, "gmb_string_alloc(\"BIT\")");
+            return;
         }
         if (etype(c, args[0]) == TY_STR) sb_put(&c->out, "gmb_string_alloc(\"STRING\")");
         else if (args[0]->kind == GMB_EXPR_VAR && args[0]->var && strcasecmp(args[0]->var, "NIL") == 0)
@@ -19522,6 +19542,11 @@ static void emit_array_as_list_expr(ctx_t* c, var_t* v) {
               /* TRUE/FALSE in una variabile ANY scalare: box BOOL (BIT -1/0), non numerico
                * (parità IL/PCode/VM-C). */
               else if (value && expr_is_bool_literal(c, value))
+                  { sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, value); sb_put(&c->out, "))"); }
+              /* Confronto (`a > b`, `a = b`, …) o `IS <tipo>` in una variabile ANY scalare:
+               * box BOOL (BIT -1/0), non numerico (parità IL/PCode/VM-C; canone
+               * any_scalar_kind: ANY boxa secondo il TIPO dell'argomento, un confronto è BIT). */
+              else if (value && gmb_expr_yields_bit(value))
                   { sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, value); sb_put(&c->out, "))"); }
               else if (value && etype(c, value) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, value); sb_put(&c->out, ").data)"); }
               /* NEW LIST/DICT/... (COLLNEW) su un val boxed → gmb_make_val_list/dict (non

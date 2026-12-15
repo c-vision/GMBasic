@@ -1415,8 +1415,25 @@ public sealed partial class Compiler
             EmitConstant(0.0);
             return;
         }
-        /* DATETIME dichiarato / ANY: la data resta una data (nessuna coercizione). */
-        if (targetType is DateTimeType or DateType or AnyType) return;
+        /* ANY boxa secondo il TIPO dell'argomento (canone LIST/DICT OF ANY / any_scalar_kind):
+         * un confronto/`IS` ha tipo BIT → il valore va boxato come BOOL (-1/0), non double.
+         * Il P-Code spinge un double -1.0/0.0; lo si riporta a bool (OP_PUSH_TRUE/FALSE) così
+         * TYPENAME/VALTYPE danno "BIT"/"L" (parità IL). */
+        if (targetType is AnyType)
+        {
+            if (PCodeExprIsBit(valueExpr))
+            {
+                var notTrue = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
+                EmitByte((byte)OpCode.OP_PUSH_TRUE);
+                var truthEnd = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
+                PatchJump(notTrue);
+                EmitByte((byte)OpCode.OP_PUSH_FALSE);
+                PatchJump(truthEnd);
+            }
+            return;
+        }
+        /* DATETIME dichiarato: la data resta una data (nessuna coercizione). */
+        if (targetType is DateTimeType or DateType) return;
         /* Data da ESPRESSIONE (builtin data o variabile/elemento con tipo DATETIME): il target
          * numerico riceve il seriale OADate (canone IL). Prima solo i builtin erano
          * riconosciuti: `x = datef(0)` (elemento di array DATETIME) restava un DateTime

@@ -3291,6 +3291,39 @@ public sealed partial class Compiler
         EmitByte((byte)6);
     }
 
+    /// <summary>
+    /// Vero se l'espressione produce, sul canone condiviso, un valore LOGICO (BIT): un
+    /// confronto (<c>=</c>, <c>&lt;&gt;</c>, <c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
+    /// <c>&gt;=</c>, <c>==</c>), un <c>IS &lt;tipo&gt;</c>, una parentesi attorno ad essi,
+    /// oppure una variabile/elemento dichiarati BIT/BOOLEAN.
+    /// <para>Per questi valori il canone (IL/VM-C) risponde <c>TYPENAME = "BIT"</c> e
+    /// <c>VALTYPE = "L"</c>. Il P-Code perde il tipo STATICO a runtime (un confronto pusha un
+    /// double -1.0/0.0; una variabile BIT assegnata da un confronto conserva quel double),
+    /// quindi <c>IlRuntime.TypeInfo/ValType</c> direbbero "DOUBLE"/"N": la risposta va emessa
+    /// a compile-time, dove il tipo è ancora noto.</para>
+    /// <para>Esclusi di proposito (canone DOUBLE/N su tutte le gambe): <c>UnaryExpr</c>
+    /// (<c>NOT x</c>, <c>-TRUE</c>), <c>AND</c>/<c>OR</c> (bitwise) e i letterali
+    /// TRUE/FALSE (il runtime P-Code li boxa già come bool → "BIT").</para>
+    /// </summary>
+    private bool PCodeExprIsBit(Expr e)
+    {
+        switch (e)
+        {
+            case GroupingExpr g:
+                return PCodeExprIsBit(g.Expression);
+            case BinaryExpr b:
+                return b.Op.Kind is TokenKind.Equal or TokenKind.NotEqual or TokenKind.LessThan
+                    or TokenKind.GreaterThan or TokenKind.LessEqual or TokenKind.GreaterEqual
+                    or TokenKind.ExactlyEqual or TokenKind.Is;
+            case VariableExpr v:
+                return CompilerInferExpressionType(v) is BitType;
+            case ArrayAccessExpr a:
+                return CompilerInferExpressionType(a) is BitType;
+            default:
+                return false;
+        }
+    }
+
     private void VisitBuiltinFunctionCallExpression(BuiltinFunctionCallExpr expr)
     {
         /* TRAY: la coda comandi va DRENATA sul main thread del host (il BASIC gira sui
@@ -3439,6 +3472,20 @@ public sealed partial class Compiler
         if (found && builtInFunc == BuiltInFunction.MCPREGISTERTOOL)
         {
             CompileMcpRegisterTool(expr);
+            return;
+        }
+
+        // TYPENAME/VALTYPE di un valore LOGICO (BIT): canone IL/VM-C = "BIT"/"L". Il P-Code
+        // perde il tipo statico a runtime (confronto → double -1.0/0.0; variabile BIT
+        // assegnata da un confronto → double), quindi TypeInfo/ValType direbbero "DOUBLE"/"N".
+        // Il tipo è noto qui: valuta l'argomento (effetti collaterali, come IL/VM-C), scarta
+        // il valore e spingi la costante stringa del canone.
+        if (found && builtInFunc is BuiltInFunction.TYPENAME or BuiltInFunction.VALTYPE
+            && expr.Args.Length == 1 && PCodeExprIsBit(expr.Args[0]))
+        {
+            VisitExpression(expr.Args[0]);
+            EmitByte((byte)OpCode.OP_POP);
+            EmitConstant(builtInFunc == BuiltInFunction.TYPENAME ? "BIT" : "L");
             return;
         }
 
