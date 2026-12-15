@@ -50,7 +50,13 @@ bridge `MathNative.cs`), `Analysis.cs` (`AdfTest` via `gmb_adf_test`, `ArimaFit`
 `gmb_analysis_anova`, `HoltWintersFit` via `gmb_holt_winters_forecast`, `PCA` via
 `gmb_analysis_pca` resa dinamica oltre le 8 colonne, `CholeskySolve` via
 `gmb_cholesky_solve` resa dinamica oltre 64; restano `KMeansCluster` e le utility
-portfolio/rolling).
+portfolio/rolling). Migrate anche le parti numeriche di `SimdMatrix.*`: decomposizioni
+`LU/QR/Cholesky/SVD/Eigen` via `NativeDecomposition`/`MatrixNativeKernels.TryDecomposeFlat`
+(kernel C `gmb_matrix_*`), norme (`gmb_matrix_frobenius_norm/one_norm/infinity_norm`),
+riduzioni righe/colonne (`gmb_matrix_*_alloc`), slice/reshape/concat e broadcasting
+(`gmb_matrix_slice/reshape/concat_rows/concat_cols/add_row_vector/add_col_vector`) tramite
+`gmb_matrix_flat`; restano in C# il core aritmetico di `SimdMatrix.cs`, properties con
+tolleranza, serializzazione e utility `Map/Clamp/Fill`.
 
 ## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
 

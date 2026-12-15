@@ -250,4 +250,62 @@ public class NumericsCBackedTests
         AssertClose(1.0, x[1]);
         Assert.Null(CommonLib.Numerics.CholeskySolve(new double[,] { { 1, 2 }, { 2, 1 } }, [1.0, 1.0]));
     }
+
+    [Fact]
+    public void SimdMatrix_Operations_And_Decompositions_Use_C_Runtime()
+    {
+        var m = new CommonLib.SimdMatrix([1.0, 2, 3, 4, 5, 6], 2, 3);
+        AssertClose(Math.Sqrt(91.0), m.FrobeniusNorm());
+        AssertClose(9.0, m.OneNorm());
+        AssertClose(15.0, m.InfinityNorm());
+        Assert.Equal([6.0, 15.0], m.RowSums());
+        Assert.Equal([5.0, 7.0, 9.0], m.ColSums());
+        Assert.Equal([2.0, 5.0], m.RowMeans());
+        Assert.Equal([2.5, 3.5, 4.5], m.ColMeans());
+        AssertClose(2.0 / 3.0, m.RowVariances()[0]);
+        AssertClose(2.25, m.ColVariances()[0]);
+
+        var sl = m.Slice(0, 2, 1, 3);
+        Assert.Equal(2, sl.Rows);
+        Assert.Equal(2, sl.Cols);
+        AssertClose(2.0, sl[0, 0]);
+        AssertClose(6.0, sl[1, 1]);
+        var rs = m.Reshape(3, 2);
+        Assert.Equal(3, rs.Rows);
+        AssertClose(4.0, rs[1, 1]);
+        var cc = CommonLib.SimdMatrix.ConcatCols(m, m);
+        Assert.Equal(6, cc.Cols);
+        AssertClose(1.0, cc[0, 3]);
+        var cr = CommonLib.SimdMatrix.ConcatRows(m, m);
+        Assert.Equal(4, cr.Rows);
+        AssertClose(1.0, cr[2, 0]);
+        AssertClose(6.0, cr[3, 2]);
+        var rv = m.AddRowVector([10.0, 20.0, 30.0]);
+        AssertClose(11.0, rv[0, 0]);
+        AssertClose(36.0, rv[1, 2]);
+        var cv = m.AddColVector([10.0, 20.0]);
+        AssertClose(24.0, cv[1, 0]);
+
+        var a = new CommonLib.SimdMatrix([4.0, 1, 1, 3], 2, 2);
+        var chol = a.Cholesky();
+        AssertClose(2.0, chol[0, 0]);
+        AssertClose(0.5, chol[1, 0]);
+        AssertClose(Math.Sqrt(2.75), chol[1, 1]);
+        var (luL, luU) = a.LU();
+        Assert.Equal(2, luL.Rows);
+        Assert.Equal(2, luU.Rows);
+        var (qrQ, qrR) = a.QR();
+        Assert.Equal(2, qrQ.Rows);
+        Assert.Equal(2, qrR.Rows);
+        var (su, ss, svt) = a.SVD();
+        var rec = (su * ss) * svt;
+        for (var i = 0; i < 2; i++)
+            for (var j = 0; j < 2; j++)
+                AssertClose(a[i, j], rec[i, j], 1e-8);
+        var (ev, evec) = a.Eigen();
+        AssertClose((7 - Math.Sqrt(5)) / 2, ev[0], 1e-8);
+        AssertClose((7 + Math.Sqrt(5)) / 2, ev[1], 1e-8);
+        Assert.Equal(2, evec.Rows);
+        Assert.Equal(2, evec.Cols);
+    }
 }
