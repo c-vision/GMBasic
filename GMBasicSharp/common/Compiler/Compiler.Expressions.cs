@@ -3697,19 +3697,14 @@ public sealed partial class Compiler
             case ArrayAccessExpr aae:
             {
                 var arrayVarType = CompilerInferExpressionType(new VariableExpr(-1,aae.NameSuffixed, aae.NameCleaned));
-                if (arrayVarType is ArrayType at)
-                {
-                    return at.ElementType;
-                }
-                /* LIST OF X: `l(i)` rende un elemento di tipo X. Senza, l'indicizzazione di
-                 * una collezione cadeva su InferredType → EmitCoerceForTarget non vedeva la
-                 * DATA e NON emetteva CDBL: `DIM n AS DOUBLE : n = l(0)` (LIST OF DATETIME)
-                 * restava un DateTime su PCode/VM-C (PRINT/TYPENAME = data) contro il seriale
-                 * OADate di IL/C99 (canone: una variabile DOUBLE contiene un double). */
-                if (arrayVarType is ListType lt)
-                {
-                    return lt.ElementType;
-                }
+                /* ARRAY nativo / LIST OF X / DICT OF K,V / ...: l'elemento ha il tipo dichiarato
+                 * dell'elemento/valore (vedi IndexedElementType). Senza, l'indicizzazione di una
+                 * collezione cadeva su InferredType → EmitCoerceForTarget non vedeva la DATA e
+                 * NON emetteva CDBL: `DIM n AS DOUBLE : n = l(0)` (LIST OF DATETIME) restava un
+                 * DateTime su PCode/VM-C (PRINT/TYPENAME = data) contro il seriale OADate di
+                 * IL/C99 (canone: una variabile DOUBLE contiene un double). */
+                if (IndexedElementType(arrayVarType) is { } readElem)
+                    return readElem;
 
                 return new InferredType();
             }
@@ -3738,6 +3733,43 @@ public sealed partial class Compiler
             _ => false
         };
     }
+
+    /// <summary>
+    /// Tipo dell'ELEMENTO/VALORE di una collezione indicizzabile con `c(i)`/`c("k")`:
+    /// LIST/LINKEDLIST/QUEUE/STACK/... → il tipo dell'elemento; DICT/SORTED/TREE/REDBLACK/...
+    /// → il tipo del VALORE; ARRAY nativo → il tipo dell'elemento. null se il tipo non è una
+    /// collezione indicizzabile a un solo indice.
+    /// <para>Serve perché la scrittura `d("k") = &lt;espressione&gt;` e la lettura `d("k")`
+    /// devono inferire lo STESSO tipo dell'elemento: senza, il target cadeva su InferredType
+    /// ("sconosciuto = numerico") e la coercizione CDBL dell'assegnazione convertiva una DATA
+    /// nel seriale OADate — PCode/VM-C conservavano un numero dove IL/C99Native conservano una
+    /// DATETIME (divergenza su `DICT OF STRING, ANY` / `LIST OF ANY`, canon = DATETIME).</para>
+    /// </summary>
+    private static DataType? IndexedElementType(DataType? type) => type switch
+    {
+        ArrayType a => a.ElementType,
+        ListType l => l.ElementType,
+        LinkedListType l => l.ElementType,
+        DoublyLinkedListType l => l.ElementType,
+        CircularLinkedListType l => l.ElementType,
+        QueueType l => l.ElementType,
+        StackType l => l.ElementType,
+        HashSetType l => l.ElementType,
+        BagType l => l.ElementType,
+        BinaryHeapType l => l.ElementType,
+        BinaryIndexedTreeType l => l.ElementType,
+        RingBufferType l => l.ElementType,
+        TimelineType l => l.ValueType,
+        GraphType g => g.NodeType,
+        DictType d => d.ValueType,
+        SortedDictType d => d.ValueType,
+        TreeType d => d.ValueType,
+        AVLTreeType d => d.ValueType,
+        RedBlackTreeType d => d.ValueType,
+        CacheType d => d.ValueType,
+        BPlusTreeType d => d.ValueType,
+        _ => null,
+    };
 
     /// <summary>
     /// Metodo helper per inferire il DataType di un Target.
@@ -3770,6 +3802,12 @@ public sealed partial class Compiler
                     return at.ElementType;
                 }
 
+                // Collezione indicizzabile (LIST OF X / DICT OF K,V / ...): l'elemento ha il tipo
+                // dichiarato dell'elemento/valore. Simmetrico alla lettura (CompilerInferExpressionType
+                // su ArrayAccessExpr) — vedi IndexedElementType.
+                if (IndexedElementType(arrayType) is { } collElem)
+                    return collElem;
+
                 return new InferredType();
             }
 
@@ -3780,6 +3818,11 @@ public sealed partial class Compiler
             {
                 var baseType = CompilerInferExpressionType(it.Base);
                 if (baseType is ArrayType itArr) return itArr.ElementType;
+                // Collezione indicizzabile (LIST OF X / DICT OF K,V / ...): l'elemento ha il tipo
+                // dichiarato dell'elemento/valore (vedi IndexedElementType). Simmetrico ad
+                // ArrayElementTarget: `la(0) = <data>` conserva la DATETIME come IL/C99Native.
+                if (IndexedElementType(baseType) is { } collElemIdx)
+                    return collElemIdx;
                 // CAMPO-ARRAY di UDT/CLASSE (`r.a(0)` / `o.m(i,j)`): la dichiarazione porta le
                 // DIMENSIONI separate, quindi `DataType` è il tipo dell'ELEMENTO (non ArrayType)
                 // e l'inferenza della FieldAccessExpr restituisce già quello — che qui è

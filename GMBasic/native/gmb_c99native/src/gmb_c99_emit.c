@@ -17962,6 +17962,33 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                         emit_expr(c, e->left);
                         sb_printf(&c->out, ", \"%s\") ? -1 : 0)", rtname ? rtname : "");
                     }
+                } else if (lhs_t == TY_VAL) {
+                    /* Lettura BOXED da un contenitore ANY (`d("k")`/`l(i)` su DICT/LIST OF ...,
+                     * ANY) o istanza `NEW`: è un gmb_val_t → test sul KIND del box, come
+                     * l'array ANY (sopra) e la variabile ANY scalare. Prima cadeva sul ramo
+                     * STATICO (lhs_t != TY_NUM → costante 0): `d("dt") IS DATE` dava 0 contro
+                     * -1 di IL/PCode/VM-C. */
+                    if (is_str_t) {
+                        sb_put(&c->out, "((");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ".kind == GMB_TYPE_STRING) ? -1 : 0)");
+                    } else if (is_date_t) {
+                        sb_put(&c->out, "(gmb_val_kind_is_date(");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ") ? -1 : 0)");
+                    } else if (is_num_t) {
+                        sb_put(&c->out, "(gmb_val_kind_is_number(");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ") ? -1 : 0)");
+                    } else if (is_nullable_t) {
+                        sb_put(&c->out, "((");
+                        emit_expr(c, e->left);
+                        sb_put(&c->out, ".kind != GMB_TYPE_NIL) ? -1 : 0)");
+                    } else {
+                        sb_put(&c->out, "(gmb_obj_type_is_val(");
+                        emit_expr(c, e->left);
+                        sb_printf(&c->out, ", \"%s\") ? -1 : 0)", rtname ? rtname : "");
+                    }
                 } else if (is_str_t) {
                     sb_printf(&c->out, "%d", lhs_t == TY_STR ? -1 : 0);
                 } else if (is_date_t) {

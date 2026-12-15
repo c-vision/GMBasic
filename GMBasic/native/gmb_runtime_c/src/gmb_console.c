@@ -464,6 +464,16 @@ void gmb_print_val(gmb_val_t v) {
         case GMB_TYPE_DOUBLE: gmb_print_double(v.v_double); break;
         case GMB_TYPE_BOOL: gmb_print_bool(v.v_bool); break;
         case GMB_TYPE_STRING: gmb_print_string(v.v_string); break;
+        case GMB_TYPE_DATETIME: {
+            /* Data/ora boxata (NOW()/TODAY()/CTOD in un contenitore ANY o un val dinamico):
+             * resa canonica "dd/mm/yyyy HH:MM:SS" (gmb_dt_datetime_to_string), parità
+             * IL/PCode/VM-C. Senza questo case un val DATE cadeva sul `default: break` →
+             * PRINT VUOTO (divergenza: `d("dt") = CTOD(...)` su DICT OF ...,ANY stampava
+             * vuoto invece della data, contro il canone documentato di GMB_TYPE_DATETIME). */
+            gmb_string_t s = gmb_dt_datetime_to_string(v.v_double);
+            if (s.data) gmb_print_string_tmp(s);
+            break;
+        }
         case GMB_TYPE_CURRENCY: {
             /* Campo DBF N/F nudo (CURRENCY): resa con `scale` decimali e spazio-segno
              * (" 100.00"), parità gmb_currency_string(lead=1)/gmb_cstr_val/IL/PCode/VM-C.
