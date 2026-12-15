@@ -947,7 +947,7 @@ public sealed partial class IlProgramCompiler
             case TokenKind.NumGoroutine: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.NumGoroutine))); break;
             case TokenKind.NumCpu: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.NumCpu))); break;
             case TokenKind.Empty: EmitCryptoObjectUnaryCall(expr, nameof(IlRuntime.Empty)); break;
-            case TokenKind.TypeName: EmitCryptoObjectUnaryCall(expr, nameof(IlRuntime.TypeName)); break;
+            case TokenKind.TypeName: EmitTypeNameCall(expr); break;
             case TokenKind.SizeOf: EmitSizeOfCall(expr); break;
             case TokenKind.CommandCount: EmitNoArgBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.CommandCount))); break;
             case TokenKind.Command: EmitInt64UnaryBuiltinCall(expr, RuntimeMethod(nameof(IlRuntime.Command))); break;

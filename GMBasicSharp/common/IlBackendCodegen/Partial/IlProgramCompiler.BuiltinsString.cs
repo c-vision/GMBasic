@@ -703,6 +703,33 @@ public sealed partial class IlProgramCompiler
     private void EmitCryptoObjectUnaryCall(BuiltinFunctionCallExpr expr, string methodName)
     { if (expr.Args.Length != 1) throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} richiede 1 argomento."); EmitCryptoObjectArgument(expr.Args[0]); _il.Emit(OpCodes.Call, RuntimeMethod(methodName)); }
 
+    /// <summary>TYPENAME(v). Per una variabile VARIANTE (implicita o `DIM` senza `AS`,
+    /// <see cref="VariableDeclaration.HasAsClause"/> falso) il valore numerico è un DOUBLE:
+    /// è il canone di `misc/typename.bas` (TYPENAME(42) = "DOUBLE") e delle gambe
+    /// PCode/VM-C/C99Native. Il tipo STATICO del simbolo però può essere INTEGER/LONG/ANY
+    /// (`Q = INSTR(...)`, `Q = i`): senza coercizione runtime l'IL boxava il long e rispondeva
+    /// "LONG"/"INTEGER" mentre le altre gambe rispondono "DOUBLE" (2026-12-14).</summary>
+    private void EmitTypeNameCall(BuiltinFunctionCallExpr expr)
+    {
+        if (expr.Args.Length != 1)
+            throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} richiede 1 argomento.");
+        var arg = expr.Args[0];
+        if (arg is VariableExpr v && v.SymbolId >= 0)
+        {
+            var sym = _program.Symbols.GetSymbol(v.SymbolId);
+            var variant = sym.DeclarationNode is VariableDeclaration vd
+                          && (!vd.HasAsClause || vd.DataType is InferredType or AnyType);
+            if (variant)
+            {
+                EmitCryptoObjectArgument(arg);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.TypeNameVariant)));
+                return;
+            }
+        }
+        EmitCryptoObjectArgument(arg);
+        _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.TypeName)));
+    }
+
     /// <summary>SIZEOF(Tipo|var): dimensione in byte del TIPO STATICO dell'argomento, calcolata
     /// a compile-time da <see cref="TypeLayout"/> (canone unico condiviso con col
     /// fold del compilatore bytecode che alimenta PCodeVM/VM-C). LA DELEGA AL RUNTIME È ELIMINATA:
