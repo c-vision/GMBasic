@@ -16200,14 +16200,14 @@ public static double TextWidth(string s)
             var c = key[0];
             var keyCode = c switch
             {
-                '\r' => ClipperLib.Clipper.KeyConstants.K_ENTER,
-                '\b' => ClipperLib.Clipper.KeyConstants.K_BS,
-                '\t' => ClipperLib.Clipper.KeyConstants.K_TAB,
-                '\x1b' => ClipperLib.Clipper.KeyConstants.K_ESC,
+                '\r' => CommonLib.Consoles.Tui.KeyConstants.K_ENTER,
+                '\b' => CommonLib.Consoles.Tui.KeyConstants.K_BS,
+                '\t' => CommonLib.Consoles.Tui.KeyConstants.K_TAB,
+                '\x1b' => CommonLib.Consoles.Tui.KeyConstants.K_ESC,
                 _ => (int)c,
             };
-            var mods = ClipperLib.Clipper.KeyModifiers.None;
-            if (c == '\x03') mods = ClipperLib.Clipper.KeyModifiers.Control;
+            var mods = CommonLib.Consoles.Tui.KeyModifiers.None;
+            if (c == '\x03') mods = CommonLib.Consoles.Tui.KeyModifiers.Control;
 
             // Finestra PIXEL attiva → editing diretto sul buffer pixel.
             if (ActivePixelWindow() is { } pw && pw.Editable)
@@ -16236,22 +16236,22 @@ public static double TextWidth(string s)
         var cols = Math.Max(1, cr.w / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharWidth()));
         switch (key)
         {
-            case ClipperLib.Clipper.KeyConstants.K_UP:
+            case CommonLib.Consoles.Tui.KeyConstants.K_UP:
                 if (pw.CursorLine > 0) pw.CursorLine--;
                 if (pw.CursorLine < pw.ScrollOffset) pw.ScrollOffset = pw.CursorLine;
                 break;
-            case ClipperLib.Clipper.KeyConstants.K_DOWN:
+            case CommonLib.Consoles.Tui.KeyConstants.K_DOWN:
                 if (pw.CursorLine < pw.Lines.Count - 1) pw.CursorLine++;
                 if (pw.CursorLine >= pw.ScrollOffset + rows) pw.ScrollOffset = pw.CursorLine - rows + 1;
                 break;
-            case ClipperLib.Clipper.KeyConstants.K_LEFT:
+            case CommonLib.Consoles.Tui.KeyConstants.K_LEFT:
                 if (pw.CursorCol > 0) pw.CursorCol--;
                 break;
-            case ClipperLib.Clipper.KeyConstants.K_RIGHT:
+            case CommonLib.Consoles.Tui.KeyConstants.K_RIGHT:
                 if (pw.Lines.Count > 0 && pw.CursorLine < pw.Lines.Count && pw.CursorCol < pw.Lines[pw.CursorLine].Length)
                     pw.CursorCol++;
                 break;
-            case ClipperLib.Clipper.KeyConstants.K_ENTER:
+            case CommonLib.Consoles.Tui.KeyConstants.K_ENTER:
                 if (pw.Lines.Count == 0) pw.Lines.Add("");
                 var rest = pw.Lines[pw.CursorLine][pw.CursorCol..];
                 pw.Lines[pw.CursorLine] = pw.Lines[pw.CursorLine][..pw.CursorCol];
@@ -16260,7 +16260,7 @@ public static double TextWidth(string s)
                 pw.CursorCol = 0;
                 if (pw.CursorLine >= pw.ScrollOffset + rows) pw.ScrollOffset = pw.CursorLine - rows + 1;
                 break;
-            case ClipperLib.Clipper.KeyConstants.K_BS:
+            case CommonLib.Consoles.Tui.KeyConstants.K_BS:
                 if (pw.Lines.Count == 0) break;
                 if (pw.CursorCol > 0)
                 {
@@ -16276,8 +16276,8 @@ public static double TextWidth(string s)
                     pw.CursorCol = prevLen;
                 }
                 break;
-            case ClipperLib.Clipper.KeyConstants.K_HOME: pw.CursorCol = 0; break;
-            case ClipperLib.Clipper.KeyConstants.K_END:
+            case CommonLib.Consoles.Tui.KeyConstants.K_HOME: pw.CursorCol = 0; break;
+            case CommonLib.Consoles.Tui.KeyConstants.K_END:
                 if (pw.Lines.Count > 0 && pw.CursorLine < pw.Lines.Count) pw.CursorCol = pw.Lines[pw.CursorLine].Length;
                 break;
             default:
@@ -16409,7 +16409,7 @@ public static double TextWidth(string s)
     /// <summary>Event-loop "finestra attiva" per la TASTIERA console (parità col pattern
     /// della grafica: IlSdlInput → coda → TryDequeueInkey, e parità col PCodeVM:
     /// GmBasicInputSource.Read → UiKey → wm.HandleEvent). Instrada il tasto al
-    /// WindowManager TUI via <see cref="ClipperLib.Controls.WindowManager.HandleEvent"/>
+    /// WindowManager TUI via <see cref="CommonLib.Consoles.Tui.WindowManager.HandleEvent"/>
     /// così TAB/F6 cambiano focus, Escape/n/m/Del agiscono sulle finestre e la
     /// clipboard/editing funzionano — NON solo HandleEditKey di ProcessKeyOnActive.
     /// Vedi regressione "WindowTurboVision: nessun event-loop mentre WAITKEY attende".
@@ -16419,12 +16419,12 @@ public static double TextWidth(string s)
         try
         {
             if (_tuiWindows is not { } wm || wm.WindowCount == 0) return false;
-            var keyCode = ClipperLib.App.GmBasicInputSource.ToInternalKey(cki);
-            var mods = ClipperLib.Clipper.KeyModifiers.None;
-            if (cki.Modifiers.HasFlag(ConsoleModifiers.Shift)) mods |= ClipperLib.Clipper.KeyModifiers.Shift;
-            if (cki.Modifiers.HasFlag(ConsoleModifiers.Alt)) mods |= ClipperLib.Clipper.KeyModifiers.Alt;
-            if (cki.Modifiers.HasFlag(ConsoleModifiers.Control)) mods |= ClipperLib.Clipper.KeyModifiers.Control;
-            var consumed = wm.HandleEvent(new ClipperLib.Clipper.UiKey(keyCode, mods));
+            var keyCode = CommonLib.Consoles.Tui.TuiKeyMapper.ToInternalKey(cki);
+            var mods = CommonLib.Consoles.Tui.KeyModifiers.None;
+            if (cki.Modifiers.HasFlag(ConsoleModifiers.Shift)) mods |= CommonLib.Consoles.Tui.KeyModifiers.Shift;
+            if (cki.Modifiers.HasFlag(ConsoleModifiers.Alt)) mods |= CommonLib.Consoles.Tui.KeyModifiers.Alt;
+            if (cki.Modifiers.HasFlag(ConsoleModifiers.Control)) mods |= CommonLib.Consoles.Tui.KeyModifiers.Control;
+            var consumed = wm.HandleEvent(new CommonLib.Consoles.Tui.UiKey(keyCode, mods));
             if (consumed) RenderTuiWindows();
             return consumed;
         }
@@ -16860,7 +16860,7 @@ public static double TextWidth(string s)
             return;
         }
         // Base screen: prima scriveva SEMPRE direttamente su System.Console, bypassando
-        // GraphicsManager/ClipperLib.Controls.WindowManager per intero — in modalità
+        // GraphicsManager/CommonLib.Consoles.Tui.WindowManager per intero — in modalità
         // SDLConsole o grafica pura non produceva ALCUN output visibile (quei rendering non
         // passano dal vero stdout del terminale). Ora usa lo stesso canale condiviso con la
         // taskbar (SetStatusBar), scelto in base a quale schermo è realmente attivo.
@@ -17263,7 +17263,7 @@ public static double TextWidth(string s)
     public static void CursorVisible(bool visible)
     {
         try { Console.CursorVisible = visible; } catch { }
-        try { ClipperLib.Clipper.ClipperOutput.SetCursor(visible); } catch { }
+        try { CommonLib.Consoles.Tui.TuiClipper.SetCursor(visible); } catch { }
         try { Current.Graphics.CursorState(visible); } catch { }
     }
 
@@ -17293,7 +17293,7 @@ public static double TextWidth(string s)
     // Snapshot nominati dei buffer schermo (SAVESCREEN/RESTORESCREEN): finestre, pixel,
     // grafica, oppure — headless/test — griglia console reale via Get/PutScreen
     // (parità PCode _consoleScreens; niente escape su stdout in harness).
-    private static readonly System.Collections.Generic.Dictionary<string, ClipperLib.Controls.ManagedWindow> _windowSnapshots = new();
+    private static readonly System.Collections.Generic.Dictionary<string, CommonLib.Consoles.Tui.ManagedWindow> _windowSnapshots = new();
     private static readonly System.Collections.Generic.Dictionary<string, CommonGraphics.Graphics.PixelWindow> _pixelWindowSnapshots = new();
     private static readonly System.Collections.Generic.Dictionary<string, CommonLib.Screens.ScreenCell[,]> _consoleScreens = new(System.StringComparer.OrdinalIgnoreCase);
 
@@ -17843,13 +17843,13 @@ public static double TextWidth(string s)
             else { cellW = 1; cellH = 1; }
             var cx = x / cellW;
             var cy = y / cellH;
-            ClipperLib.Clipper.MouseAction ma = kind switch
+            CommonLib.Consoles.Tui.MouseAction ma = kind switch
             {
-                0 => ClipperLib.Clipper.MouseAction.Click(cx, cy),
-                1 => ClipperLib.Clipper.MouseAction.Release(cx, cy),
-                _ => ClipperLib.Clipper.MouseAction.Drag(cx, cy),
+                0 => CommonLib.Consoles.Tui.MouseAction.Click(cx, cy),
+                1 => CommonLib.Consoles.Tui.MouseAction.Release(cx, cy),
+                _ => CommonLib.Consoles.Tui.MouseAction.Drag(cx, cy),
             };
-            wm.HandleEvent(new ClipperLib.Clipper.UiMouse(ma));
+            wm.HandleEvent(new CommonLib.Consoles.Tui.UiMouse(ma));
             RenderTuiWindows();
         }
         catch { }
@@ -18104,7 +18104,7 @@ public static double TextWidth(string s)
 
     // ── Window Events ─────────────────────────────────────────────────
     /// <summary>WindowManager TUI del backend IL (lazy, per-run — azzerato in
-    /// ResetProgramState). Stessa implementazione del PCode VM (ClipperLib.Controls.
+    /// ResetProgramState). Stessa implementazione del PCode VM (CommonLib.Consoles.Tui.
     /// WindowManager): finestre multiple con z-order, focus, snap/tile, drag/resize.
     /// <summary>WindowManager delle finestre PIXEL (Fase W-Pixel). Solo con schermo grafico
     /// attivo. Work area = risoluzione logica dello schermo corrente.</summary>
@@ -18149,15 +18149,15 @@ public static double TextWidth(string s)
     }
 
     /// <summary>Gli eventi finestra dispatchano al EventDispatcher unificato (ON WINDOW).</summary>
-    private static ClipperLib.Controls.WindowManager? _tuiWindows;
+    private static CommonLib.Consoles.Tui.WindowManager? _tuiWindows;
 
-    private static ClipperLib.Controls.WindowManager TuiWindows
+    private static CommonLib.Consoles.Tui.WindowManager TuiWindows
     {
         get
         {
             if (_tuiWindows == null)
             {
-                _tuiWindows = new ClipperLib.Controls.WindowManager(new ClipperLib.Clipper.ScreenRect(0, 0, 80, 24));
+                _tuiWindows = new CommonLib.Consoles.Tui.WindowManager(new CommonLib.Consoles.Tui.ScreenRect(0, 0, 80, 24));
                 try { _tuiWindows.ClipboardService = Current.Clipboard; } catch { }
                 /* Sottoscrizione degli eventi sull'ISTANZA nuova, SEMPRE. Prima c'era un flag
                  * statico `_tuiWindowEventsSubscribed`: quando `_tuiWindows` veniva azzerato
@@ -18204,19 +18204,19 @@ public static double TextWidth(string s)
             // runtime C e C99Native) e non innalza un secondo OPEN.
             if (wm.FindByName(name) is int existingId && wm.Get(existingId) is { } existingWin)
             {
-                existingWin.Rect = new ClipperLib.Clipper.ScreenRect(left, top,
+                existingWin.Rect = new CommonLib.Consoles.Tui.ScreenRect(left, top,
                     Math.Max(1, right - left), Math.Max(1, bottom - top));
                 existingWin.Title = string.IsNullOrEmpty(title) ? name : title;
                 RenderTuiWindows();
                 return;
             }
             var id2 = wm.AddWindow(string.IsNullOrEmpty(title) ? name : title,
-                new ClipperLib.Clipper.ScreenRect(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top)));
+                new CommonLib.Consoles.Tui.ScreenRect(left, top, Math.Max(1, right - left), Math.Max(1, bottom - top)));
             if (id2 >= 0 && wm.Get(id2) is { } win)
             {
                 win.Name = name;
-                win.Border = doubleBorder ? ClipperLib.Controls.PanelBorder.Double : ClipperLib.Controls.PanelBorder.Single;
-                win.FrameStyle = (ClipperLib.Controls.FrameStyle)frameStyle;
+                win.Border = doubleBorder ? CommonLib.Consoles.Tui.PanelBorder.Double : CommonLib.Consoles.Tui.PanelBorder.Single;
+                win.FrameStyle = (CommonLib.Consoles.Tui.FrameStyle)frameStyle;
                 win.Shadow = shadow;
                 if (desktop > 0) win.Desktop = desktop;
                 win.Draggable = true;
@@ -18274,7 +18274,7 @@ public static double TextWidth(string s)
     {
         try
         {
-            var fs = (ClipperLib.Controls.FrameStyle)frameStyle;
+            var fs = (CommonLib.Consoles.Tui.FrameStyle)frameStyle;
             if (!string.IsNullOrEmpty(name))
             {
                 if (WindowByName(name) is { } w) w.FrameStyle = fs;
@@ -18375,7 +18375,7 @@ public static double TextWidth(string s)
     }
 
     // ── Contenuto finestre (buffer/scroll/editing) ──
-    private static ClipperLib.Controls.ManagedWindow? WindowByName(string name)
+    private static CommonLib.Consoles.Tui.ManagedWindow? WindowByName(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
         var wm = TuiWindows;
@@ -18549,7 +18549,7 @@ public static double TextWidth(string s)
     }
 
     /// <summary>Ritorna la finestra attiva (ManagedWindow) o null se lo schermo base.</summary>
-    private static ClipperLib.Controls.ManagedWindow? ActiveWindowObj()
+    private static CommonLib.Consoles.Tui.ManagedWindow? ActiveWindowObj()
     {
         try
         {
@@ -18602,7 +18602,7 @@ public static double TextWidth(string s)
                 catch { /* headless: restano 80x24 */ }
             }
             var buf = new CommonLib.Consoles.Tui.ScreenBuffer(bufW, bufH);
-            var theme = ClipperLib.Controls.ControlStyle.ActiveTheme;
+            var theme = CommonLib.Consoles.Tui.ControlStyle.ActiveTheme;
             _tuiWindows.SyncWorkArea(bufW, bufH);
             _tuiWindows.RenderWm(buf, theme, "", "");
             if (gfx)
@@ -18767,10 +18767,10 @@ public static double TextWidth(string s)
     {
         // Tema: applica al runtime C (widget C) + allo stato colore C; il C# ControlStyle
         // resta per la WindowManager C#. Parità PCodeVM (SET THEME / WINDOW THEME).
-        var theme = ClipperLib.Controls.Theme.Named(themeName);
+        var theme = CommonLib.Consoles.Tui.Theme.Named(themeName);
         try
         {
-            ClipperLib.Controls.ControlStyle.SetTheme(theme);
+            CommonLib.Consoles.Tui.ControlStyle.SetTheme(theme);
             Current.Graphics.ClipperSetThemeName(themeName);
             Current.Graphics.ClipperSetFgBg(theme.Text, theme.DesktopBg);
             RenderTuiWindows();
@@ -19896,13 +19896,13 @@ public static double TextWidth(string s)
     {
         try
         {
-            var st = ClipperLib.Clipper.ClipperGlobal.State;
+            var st = CommonLib.Consoles.Tui.TuiClipper.State;
             if (value != null)
             {
                 st.MessageText = value;
                 if (st.MessageRow.HasValue)
                 {
-                    ClipperLib.Clipper.ClipperScrn.Prompt(st.MessageRow.Value, 0, value);
+                    CommonLib.Consoles.Tui.TuiClipper.Prompt(st.MessageRow.Value, 0, value);
                     st.RenderHook?.Invoke(st.Buffer);
                 }
                 return value;

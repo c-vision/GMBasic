@@ -7000,7 +7000,7 @@ internal sealed partial class PCodeProcessor
                 EnsureTuiWindows();
                 try
                 {
-                    var r = new ClipperLib.Clipper.ScreenRect((int)left, (int)top, (int)(right - left), (int)(bottom - top));
+                    var r = new CommonLib.Consoles.Tui.ScreenRect((int)left, (int)top, (int)(right - left), (int)(bottom - top));
                     // Re-DEFINE: la finestra con lo stesso titolo/nome si aggiorna, non si duplica
                     // (parità runtime C, C99Native e VM/C).
                     if (_tuiWindows!.FindByTitle(title) is int eid && _tuiWindows.Get(eid) is { } ew)
@@ -7096,10 +7096,10 @@ internal sealed partial class PCodeProcessor
             case SysCall.WINDOW_THEME:
             {
                 var themeName = task.PopRef()?.ToString() ?? "turbovision";
-                var theme = ClipperLib.Controls.Theme.Named(themeName);
+                var theme = CommonLib.Consoles.Tui.Theme.Named(themeName);
                 Basic.IlBackend.IlRuntime.Current.Graphics.ClipperSetThemeName(themeName);
                 Basic.IlBackend.IlRuntime.Current.Graphics.ClipperSetFgBg(theme.Text, theme.DesktopBg);
-                ClipperLib.Controls.ControlStyle.SetTheme(theme);
+                CommonLib.Consoles.Tui.ControlStyle.SetTheme(theme);
                 RenderTuiWindowsForPCode();
                 break;
             }
@@ -7130,7 +7130,7 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.WINDOW_FRAME:
             {
-                var style = (ClipperLib.Controls.FrameStyle)PopInt(task);
+                var style = (CommonLib.Consoles.Tui.FrameStyle)PopInt(task);
                 var name = task.PopRef()?.ToString() ?? "";
                 if (!string.IsNullOrEmpty(name))
                 {

@@ -39,7 +39,6 @@ public static class RunnerFreshness
         ("Linker", "GMBasicSharp/common/Linker"),
         ("Compiler", "GMBasicSharp/common/Compiler"),
         ("CommonLib", "GMBasicSharp/common/CommonLib"),
-        ("ClipperLib", "GMBasicSharp/common/ClipperLib"),
         ("CommonGraphics", "GMBasicSharp/common/CommonGraphics"),
         ("Pipeline", "GMBasicSharp/common/Pipeline"),
         ("GMBasic.StdLib", "GMBasicSharp/common/StdLib"),

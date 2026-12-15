@@ -207,7 +207,7 @@ internal sealed partial class PCodeProcessor
     private readonly IReadOnlyDictionary<int, TryRegionMetadata> _tryRegions;
     private System.Collections.Generic.Stack<object?>? _vmStack;
     // Island bridge
-    private ClipperLib.Controls.WindowManager? _tuiWindows;
+    private CommonLib.Consoles.Tui.WindowManager? _tuiWindows;
 
     /// <summary>PALETTE dei comandi: nome della PROCEDURA (del chunk) che esegue le azioni
     /// scelte — quella di `PALETTE RUN CALL &lt;sub&gt;`, risolta dal linker in una costante
@@ -252,7 +252,7 @@ internal sealed partial class PCodeProcessor
     private void EnsureTuiWindows()
     {
         if (_tuiWindows != null) return;
-        _tuiWindows = new ClipperLib.Controls.WindowManager(new ClipperLib.Clipper.ScreenRect(0, 0, 80, 24));
+        _tuiWindows = new CommonLib.Consoles.Tui.WindowManager(new CommonLib.Consoles.Tui.ScreenRect(0, 0, 80, 24));
         try { _tuiWindows.ClipboardService = _runtime.Clipboard; } catch { }
         if (_tuiWindowEventsSubscribed) return;
         _tuiWindowEventsSubscribed = true;
@@ -308,13 +308,13 @@ internal sealed partial class PCodeProcessor
             catch { cellW = 8; cellH = 16; }
             var cx = x / cellW;
             var cy = y / cellH;
-            ClipperLib.Clipper.MouseAction ma = kind switch
+            CommonLib.Consoles.Tui.MouseAction ma = kind switch
             {
-                0 => ClipperLib.Clipper.MouseAction.Click(cx, cy),
-                1 => ClipperLib.Clipper.MouseAction.Release(cx, cy),
-                _ => ClipperLib.Clipper.MouseAction.Drag(cx, cy),
+                0 => CommonLib.Consoles.Tui.MouseAction.Click(cx, cy),
+                1 => CommonLib.Consoles.Tui.MouseAction.Release(cx, cy),
+                _ => CommonLib.Consoles.Tui.MouseAction.Drag(cx, cy),
             };
-            wm.HandleEvent(new ClipperLib.Clipper.UiMouse(ma));
+            wm.HandleEvent(new CommonLib.Consoles.Tui.UiMouse(ma));
             RenderTuiWindowsForPCode();
         }
         catch { }

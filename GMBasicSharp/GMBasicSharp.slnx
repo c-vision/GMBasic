@@ -4,7 +4,6 @@
     <Project Path="common/Ast/Ast.csproj" />
     <Project Path="common/BackendSupport/BackendSupport.csproj" />
     <Project Path="common/BRT/BRT.csproj" />
-    <Project Path="common/ClipperLib/ClipperLib.csproj" />
     <Project Path="common/CommonGraphics/CommonGraphics.csproj" />
     <Project Path="common/CommonLib/CommonLib.csproj" />
     <Project Path="common/Compilation/Compilation.csproj" />

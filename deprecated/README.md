@@ -5,6 +5,38 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
+## ui/clipperlib/ — emulatore Clipper/TUI gestito (79 file, 15.692 righe)
+
+`ClipperLib` era l'emulatore console xBase/Clipper e il toolkit widget gestiti (App,
+Clipper, Controls, Inputs; 78 `.cs` + `ClipperLib.csproj`), usato dai backend gestiti
+(IL/PCode) per TUI, finestre, prompt/messaggi e costanti tasto/mouse.
+
+Il motore è nel runtime C (`gmb_tui*.c` 147 export, `gmb_tui_windowstmt.c` 46,
+`gmb_tui_clipper.c` 165, `gmb_tui_drawapi`, `gmb_window_manager_*`): VM/C e C99Native lo
+usavano già; IL e PCode hanno poi deleghato i widget a `UiAdd*`→C e le finestre a
+`gmb_window_manager_*`. La migrazione (2026-12-15) ha spostato in
+`common/CommonLib/Consoles/Tui/` le sole façade ancora vive, tutte C-backed:
+- `TuiWindowManager.cs` — `WindowManager`, `ManagedWindow`, `TileGrid` (P/Invoke
+  `gmb_window_manager_*`/`gmb_managed_window_*` via `ClipperWmNative`), `FrameStyle`,
+  `WindowState`, `SnapZone`;
+- `TuiTheme.cs`, `TuiControlStyle.cs` — proxy C (`gmb_theme_named`/`gmb_ui_*`) via `NativeTheme`;
+- `TuiPrimitives.cs` — `ScreenRect`, `KeyConstants`, `KeyModifiers`, `UiEvent`/`UiKey`/`UiMouse`,
+  `MouseAction`, `TuiKeyMapper` (stessi valori `GMB_K_*` del C);
+- `TuiClipperState.cs` — stato minimo di render (`Buffer`, `RenderHook`, messaggio/prompt)
+  e `TuiWidgetPainter` (`gmb_tui_draw_control`).
+
+Rimosso il `ProjectReference` da `IlBackendRuntime.csproj` e da `GMBasicSharp.slnx`, tolta la
+voce dal `Freshness` del runner IL. Nessun riferimento residuo nel codice compilato
+(solo commenti storici).
+
+Verifica (2026-12-15): sweep `tui/`, `controls/`, `console/`, `windows/`, `ui/`, `clipper/`
+— C99Native 160 PASS / 0 FAIL / 8 SKIP (gli 8 interattivi esclusi per progetto); parità
+gestita 120/124 file verdi. I 4 fallimenti residui (`console/input_order_parity` timeout IL,
+`controls/layout_anim` VMC, `controls/ui_golden` PCode, `controls/ui_inspector` PCode) sono
+pre-esistenti e identici su `origin/main` (`eedef39f`). `controls/ui_textview.bas` aveva
+l'oracolo sul byte UTF-8 `CHR$(226)` invece del carattere `│` (U+2502): corretto l'assert,
+PASS su `cc` e `zcc` (A/B).
+
 ## ai/knowledge/ — wrapper BrainVault builder morto (1 file, 47 righe)
 
 `BrainVaultBuilder` era il wrapper `BuildBrainVault`/`BuildFromCommandsTxt` attorno a
