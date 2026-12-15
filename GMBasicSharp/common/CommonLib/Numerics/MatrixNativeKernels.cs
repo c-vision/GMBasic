@@ -124,6 +124,32 @@ internal static class MatrixNativeKernels
     private static extern long NativeCirculant(double[] c, int n);
     [DllImport(Lib, EntryPoint = "gmb_matrix_cond", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeCond(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_determinant", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeDeterminant(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_rank", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeRank(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_trace", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeTrace(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_norm", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeNorm(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_pseudo_inverse", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativePseudoInverse(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_null_space", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeNullSpace(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_lu_solve", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeLuSolve(long a, long b);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_kronecker", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeKronecker(long a, long b);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_block_diag", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeBlockDiag(long[] handles, int count);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_expm", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeExpm(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_sqrtm", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeSqrtm(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_logm", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeLogm(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_hessenberg", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeHessenberg(long h);
     [DllImport(Lib, EntryPoint = "gmb_matrix_nuclear_norm", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeNuclearNorm(long h);
     [DllImport(Lib, EntryPoint = "gmb_matrix_signm", CallingConvention = CallingConvention.Cdecl)]
@@ -262,6 +288,133 @@ internal static class MatrixNativeKernels
         catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
         catch (BadImageFormatException) { MarkUnavailable(); return false; }
         finally { MatrixFree(h); }
+    }
+
+    private static bool TryScalar(Matrix<double> a, Func<long, double> op, out double result)
+    {
+        result = 0;
+        if (!TryToNative(a, out var h)) return false;
+        try { result = op(h); return true; }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally { MatrixFree(h); }
+    }
+
+    internal static bool TryDeterminant(Matrix<double> a, out double result)
+        => TryScalar(a, NativeDeterminant, out result);
+
+    internal static bool TryTrace(Matrix<double> a, out double result)
+        => TryScalar(a, NativeTrace, out result);
+
+    internal static bool TryNorm(Matrix<double> a, out double result)
+        => TryScalar(a, NativeNorm, out result);
+
+    internal static bool TryRank(Matrix<double> a, out int result)
+    {
+        result = 0;
+        if (!TryToNative(a, out var h)) return false;
+        try { result = NativeRank(h); return true; }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally { MatrixFree(h); }
+    }
+
+    internal static bool TryPseudoInverse(Matrix<double> a, out Matrix<double> result)
+        => TryWrapF2(a, NativePseudoInverse, out result);
+
+    internal static bool TryNullSpace(Matrix<double> a, out Matrix<double> result)
+        => TryWrapF2(a, NativeNullSpace, out result);
+
+    internal static bool TryExpm(Matrix<double> a, out Matrix<double> result)
+        => TryWrapF2(a, NativeExpm, out result);
+
+    internal static bool TrySqrtm(Matrix<double> a, out Matrix<double> result)
+        => TryWrapF2(a, NativeSqrtm, out result);
+
+    internal static bool TryLogm(Matrix<double> a, out Matrix<double> result)
+        => TryWrapF2(a, NativeLogm, out result);
+
+    internal static bool TryHessenberg(Matrix<double> a, out Matrix<double> result)
+        => TryWrapF2(a, NativeHessenberg, out result);
+
+    internal static bool TryKronecker(Matrix<double> a, Matrix<double> b, out Matrix<double> result)
+    {
+        result = null!;
+        if (!TryToNative(a, out var ha)) return false;
+        try
+        {
+            if (!TryToNative(b, out var hb)) return false;
+            try
+            {
+                var m = FromNative(NativeKronecker(ha, hb));
+                if (m is null) return false;
+                result = m;
+                return true;
+            }
+            finally { MatrixFree(hb); }
+        }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally { MatrixFree(ha); }
+    }
+
+    internal static bool TryBlockDiag(Matrix<double>[] matrices, out Matrix<double> result)
+    {
+        result = null!;
+        if (matrices is null || matrices.Length == 0) return false;
+        var handles = new long[matrices.Length];
+        var created = 0;
+        try
+        {
+            for (var i = 0; i < matrices.Length; i++)
+            {
+                if (!TryToNative(matrices[i], out handles[i])) return false;
+                created = i + 1;
+            }
+            var m = FromNative(NativeBlockDiag(handles, handles.Length));
+            if (m is null) return false;
+            result = m;
+            return true;
+        }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally
+        {
+            for (var i = 0; i < created; i++)
+                if (handles[i] > 0) MatrixFree(handles[i]);
+        }
+    }
+
+    internal static bool TryLuSolve(Matrix<double> a, Vector<double> b, out Vector<double> result)
+    {
+        result = null!;
+        if (a is null || b is null || b.Count != a.RowCount) return false;
+        if (!TryToNative(a, out var ha)) return false;
+        var hb = -1L;
+        try
+        {
+            hb = MatrixCreate(b.Count, 1);
+            if (hb <= 0) return false;
+            for (var i = 0; i < b.Count; i++) MatrixSet(hb, i, 0, b[i]);
+            var m = FromNative(NativeLuSolve(ha, hb));
+            if (m is null || m.ColumnCount < 1) return false;
+            var v = new double[m.RowCount];
+            for (var i = 0; i < v.Length; i++) v[i] = m[i, 0];
+            result = Vector<double>.Build.DenseOfArray(v);
+            return true;
+        }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally
+        {
+            if (hb > 0) MatrixFree(hb);
+            MatrixFree(ha);
+        }
     }
 
     internal static bool TryToeplitz(double[] c, double[] r, out Matrix<double> result)

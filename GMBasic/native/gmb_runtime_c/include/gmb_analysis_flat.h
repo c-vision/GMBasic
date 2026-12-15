@@ -88,6 +88,24 @@ double gmb_anf_sim_exponential(double rate);
 double gmb_anf_sim_bernoulli(double p);
 double gmb_anf_sim_binomial(double n, double p);
 
+/* ── Integrazione / ODE (CommonLib.Numerics.Integrate) ───────────────────────────────────── */
+typedef double (*gmb_anf_fn_dd_t)(double, void*);
+typedef double (*gmb_anf_fn_ode1_t)(double, double, void*);
+typedef void   (*gmb_anf_fn_ode_t)(double, const double*, int, double*, void*);
+double gmb_anf_quad(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol);
+double gmb_anf_quad_error(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol);
+double gmb_anf_simpson(gmb_anf_fn_dd_t f, void* ctx, double a, double b, int n);
+double gmb_anf_trapezoid(const double* y, const double* x, int n);
+int gmb_anf_cumtrapezoid(const double* y, const double* x, int n, double* out, int out_cap);
+int gmb_anf_solve_ode(gmb_anf_fn_ode1_t f, void* ctx, double y0, double t0, double t1,
+                      int steps, double* out, int out_cap);
+double* gmb_anf_solve_ivp(gmb_anf_fn_ode_t f, void* ctx, const double* y0, int yd,
+                          double t0, double t1, double rtol, double atol, int* out_rows);
+
+/* ── Prodotto/norma vettoriale flat (CommonLib.Numerics.LinAlg) ──────────────────────────── */
+double gmb_anf_vector_dot(const double* a, int alen, const double* b, int blen);
+double gmb_anf_vector_norm(const double* a, int alen);
+
 /* ── Descrittive (gmb_math.c) ─────────────────────────────────────────────────────────────── */
 double  gmb_anf_mean(const double* a, int n);
 double  gmb_anf_median(const double* a, int n);

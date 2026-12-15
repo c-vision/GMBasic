@@ -34,4 +34,10 @@ internal static class VectorMetricsNative
 
     [DllImport(Lib, EntryPoint = "gmb_anf_vector_minkowski", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double Minkowski(double[] a, double[] b, int n, double p);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_vector_dot", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double Dot(double[] a, int alen, double[] b, int blen);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_vector_norm", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double Norm(double[] a, int alen);
 }

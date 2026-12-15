@@ -1,6 +1,8 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/NumericsCBackedTests.cs
-// Verifica i kernel di CommonLib.Numerics portati sul runtime C via gmb_analysis_flat:
-// Math scalare, Bo/gambler/ATE, Boost e RNG deterministico di Simulation.
+// Verifica i kernel di CommonLib.Numerics portati sul runtime C via gmb_analysis_flat /
+// gmb_matrix_flat: Math scalare, Bo/gambler/ATE, Boost, RNG di Simulation, integrazione/ODE
+// e algebra lineare.
+using MathNet.Numerics.LinearAlgebra.Double;
 using Xunit;
 
 namespace Basic.IlBackend.Tests;
@@ -89,5 +91,65 @@ public class NumericsCBackedTests
         var tpe = CommonLib.Numerics.Tpe(x => (x[0] - 0.5) * (x[0] - 0.5), [0.0], [1.0], 5, 4, 1.0);
         Assert.Equal(2, tpe.Length);
         Assert.True(double.IsFinite(tpe[1]));
+    }
+
+    [Fact]
+    public void Integrate_Callbacks_And_Tolerance_Use_C_Kernel()
+    {
+        AssertClose(1.0 / 3.0, CommonLib.Numerics.IntegrateQuad(x => x * x, 0, 1, 1e-15), 1e-12);
+        Assert.True(CommonLib.Numerics.IntegrateQuadError(x => x * x, 0, 1) >= 0);
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.IntegrateQuad(_ => throw new InvalidOperationException("boom"), 0, 1));
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.IntegrateSimpson(_ => throw new InvalidOperationException("boom"), 0, 1));
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.SolveOde((_, _) => throw new InvalidOperationException("boom"), 1, 0, 1, 4));
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.SolveIvpk45((_, _) => throw new InvalidOperationException("boom"), [1.0], 0, 1));
+    }
+
+    [Fact]
+    public void LinAlg_Kernels_Use_C_Runtime()
+    {
+        var a = DenseMatrix.OfArray(new double[,] { { 4, 1 }, { 1, 3 } });
+        AssertClose(11, CommonLib.Numerics.MatrixDeterminant(a));
+        Assert.Equal(2, CommonLib.Numerics.MatrixRank(a));
+        AssertClose(7, CommonLib.Numerics.MatrixTrace(a));
+        AssertClose((7 + Math.Sqrt(5)) / 2, CommonLib.Numerics.MatrixNorm(a), 1e-9);
+
+        var pinv = CommonLib.Numerics.PseudoInverse(a);
+        var ident = a * pinv;
+        AssertClose(1, ident[0, 0], 1e-9);
+        AssertClose(0, ident[0, 1], 1e-9);
+        AssertClose(1, ident[1, 1], 1e-9);
+
+        var singular = DenseMatrix.OfArray(new double[,] { { 1, 2 }, { 2, 4 } });
+        var ns = CommonLib.Numerics.NullSpace(singular);
+        Assert.Equal(1, ns.ColumnCount);
+        AssertClose(1, ns.Column(0).L2Norm(), 1e-9);
+        var prod = singular * ns;
+        AssertClose(0, prod[0, 0], 1e-9);
+        AssertClose(0, prod[1, 0], 1e-9);
+
+        var kron = CommonLib.Numerics.Kronecker(a, DenseMatrix.CreateIdentity(2));
+        Assert.Equal(4, kron.RowCount);
+        AssertClose(4, kron[0, 0]);
+        AssertClose(3, kron[3, 3]);
+
+        var bd = CommonLib.Numerics.BlockDiag(a, a);
+        Assert.Equal(4, bd.RowCount);
+        AssertClose(4, bd[0, 0]);
+        AssertClose(4, bd[2, 2]);
+        AssertClose(0, bd[0, 2]);
+        AssertClose(0, bd[2, 0]);
+
+        var b = DenseVector.OfArray(new double[] { 5, 4 });
+        var x = CommonLib.Numerics.LuSolve(a, b);
+        var ax = a * x;
+        AssertClose(5, ax[0], 1e-9);
+        AssertClose(4, ax[1], 1e-9);
+        AssertClose(32, CommonLib.Numerics.VectorDotProduct(
+            DenseVector.OfArray(new double[] { 1, 2, 3 }), DenseVector.OfArray(new double[] { 4, 5, 6 })));
+        AssertClose(5, CommonLib.Numerics.VectorNorm(DenseVector.OfArray(new double[] { 3, 4 })));
     }
 }

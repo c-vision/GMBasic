@@ -504,20 +504,7 @@ internal sealed partial class PCodeProcessor
         var id = ToLongHandle(args, 0);
         if (!_linMatrices.TryGetValue(id, out var m))
             return null;
-        
-        var svd = m.Svd();
-        var tolerance = Math.Max(m.RowCount, m.ColumnCount) * svd.S[0] * 1e-15;
-
-        // Costruisci S⁺
-        var invertedS = global::MathNet.Numerics.LinearAlgebra.Matrix<double>.Build.Dense(m.ColumnCount, m.RowCount);
-        for (var i = 0; i < svd.S.Count; i++)
-        {
-            if (svd.S[i] > tolerance)
-                invertedS[i, i] = 1.0 / svd.S[i];
-        }
-
-        // A⁺ = V * S⁺ * Uᵀ
-        var result = svd.VT.Transpose() * invertedS * svd.U.Transpose();
+        var result = global::CommonLib.Numerics.PseudoInverse(m);
         // F4 (Stage C): PINVERSE restituisce il VALORE matrice (descrittore).
         return SimdToRect(new CommonLib.SimdMatrix(result.ToRowMajorArray(), result.RowCount, result.ColumnCount));
     }
@@ -527,15 +514,7 @@ internal sealed partial class PCodeProcessor
         var id = ToLongHandle(args, 0);
         if (!_linMatrices.TryGetValue(id, out var m))
             return 0;
-        
-        var svd = m.Svd();
-        var tolerance = Math.Max(m.RowCount, m.ColumnCount) * svd.S[0] * 1e-15;
-
-        int rank = 0;
-        for (var i = 0; i < svd.S.Count; i++)
-            if (svd.S[i] > tolerance) rank++;
-        
-        return rank;
+        return global::CommonLib.Numerics.MatrixRank(m);
     }
 
     private object? LuMatrixTrace(object?[] args)
@@ -543,15 +522,9 @@ internal sealed partial class PCodeProcessor
         var id = ToLongHandle(args, 0);
         if (!_linMatrices.TryGetValue(id, out var m))
             return 0.0;
-        
         if (m.RowCount != m.ColumnCount)
             return double.NaN;
-
-        double trace = 0;
-        for (var i = 0; i < m.RowCount; i++)
-            trace += m[i, i];
-        
-        return trace;
+        return global::CommonLib.Numerics.MatrixTrace(m);
     }
 
     private object? LuMatrixNorm(object?[] args)
@@ -559,9 +532,7 @@ internal sealed partial class PCodeProcessor
         var id = ToLongHandle(args, 0);
         if (!_linMatrices.TryGetValue(id, out var m))
             return 0.0;
-        
-        var svd = m.Svd();
-        return svd.S[0];
+        return global::CommonLib.Numerics.MatrixNorm(m);
     }
 
     private object? LuMultiply(object?[] args)
@@ -598,9 +569,8 @@ internal sealed partial class PCodeProcessor
         if (args[0] is Array)
         {
             double[] vals = ToDoubleArr(args[0]);
-            double sum = 0.0;
-            foreach (var d in vals) sum += d * d;
-            return Math.Sqrt(sum);
+            return global::CommonLib.Numerics.VectorNorm(
+                global::MathNet.Numerics.LinearAlgebra.Double.DenseVector.OfArray(vals));
         }
         var id = ToLongHandle(args, 0);
         if (!_linVectors.TryGetValue(id, out var v))
@@ -664,7 +634,7 @@ internal sealed partial class PCodeProcessor
             var vId = ToLongHandle(args, 1);
             if (!_linVectors.TryGetValue(vId, out b!)) return null;
         }
-        return a.Solve(b).ToArray();
+        return global::CommonLib.Numerics.LuSolve(a, b).ToArray();
     }
 
     private object? LuDecomp(PCodeTask task, object?[] args, string kind)

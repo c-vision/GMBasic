@@ -700,123 +700,46 @@ public static partial class IlRuntime
 
     public static double MatrixDeterminant(long handle)
     {
-        var matrix = (double[,])Matrix(handle).Clone();
-        var size = matrix.GetLength(0);
-        if (size != matrix.GetLength(1)) throw new ArgumentException("Il determinante richiede una matrice quadrata.");
-        var sign = 1d;
-        var determinant = 1d;
-        for (var pivot = 0; pivot < size; pivot++)
-        {
-            var pivotRow = pivot;
-            for (var row = pivot + 1; row < size; row++) if (Math.Abs(matrix[row, pivot]) > Math.Abs(matrix[pivotRow, pivot])) pivotRow = row;
-            if (Math.Abs(matrix[pivotRow, pivot]) < 1e-14) return 0d;
-            if (pivotRow != pivot) { SwapRows(matrix, pivotRow, pivot); sign = -sign; }
-            var value = matrix[pivot, pivot];
-            determinant *= value;
-            for (var row = pivot + 1; row < size; row++)
-            {
-                var factor = matrix[row, pivot] / value;
-                for (var column = pivot + 1; column < size; column++) matrix[row, column] -= factor * matrix[pivot, column];
-            }
-        }
-        return sign * determinant;
+        var matrix = Matrix(handle);
+        if (matrix.GetLength(0) != matrix.GetLength(1))
+            throw new ArgumentException("Il determinante richiede una matrice quadrata.");
+        return CommonLib.Numerics.MatrixDeterminant(ToMathNet(matrix));
     }
 
     // LINALG.PINVERSE(handle) - Pseudoinversa Moore-Penrose
     public static long MatrixPseudoInverse(long handle)
-    {
-        var matrix = Matrix(handle);
-        var m = matrix.GetLength(0);
-        var n = matrix.GetLength(1);
-        
-        // Conversione a MathNet per SVD
-        var mat = MathNet.Numerics.LinearAlgebra.Double.DenseMatrix.OfArray(matrix);
-        var svd = mat.Svd();
-        var tolerance = Math.Max(m, n) * svd.S[0] * 1e-15;
-
-        // Costruisci matrice inversa dei valori singolari
-        var invertedS = MathNet.Numerics.LinearAlgebra.Matrix<double>.Build.Dense(n, m);
-        for (var i = 0; i < svd.S.Count; i++)
-        {
-            if (svd.S[i] > tolerance)
-                invertedS[i, i] = 1.0 / svd.S[i];
-        }
-
-        // A⁺ = V * S⁺ * Uᵀ
-        var result = svd.VT.Transpose() * invertedS * svd.U.Transpose();
-
-        return StoreMatrix(result.ToArray());
-    }
+        => StoreMatrix(CommonLib.Numerics.PseudoInverse(ToMathNet(Matrix(handle))).ToArray());
 
     /// <summary>F4: PINVERSE a valore (double[,] rank-2).</summary>
     public static MatrixValue MatrixPseudoInverseValue(long handle) => MatrixValueOf(MatrixPseudoInverse(handle));
 
     // LINALG.RANK(handle) - Rango matrice
     public static long MatrixRank(long handle)
-    {
-        var matrix = Matrix(handle);
-        var m = matrix.GetLength(0);
-        var n = matrix.GetLength(1);
-        
-        var mat = MathNet.Numerics.LinearAlgebra.Double.DenseMatrix.OfArray(matrix);
-        var svd = mat.Svd();
-        var tolerance = Math.Max(m, n) * svd.S[0] * 1e-15;
-
-        int rank = 0;
-        for (var i = 0; i < svd.S.Count; i++)
-            if (svd.S[i] > tolerance) rank++;
-        
-        return rank;
-    }
+        => CommonLib.Numerics.MatrixRank(ToMathNet(Matrix(handle)));
 
     // MATRIX.LSTSQ(handleA, handleB) - Minimi quadrati
     public static long MatrixLstsq(long handleA, long handleB)
     {
         var A = Matrix(handleA);
         var b = Matrix(handleB);
-        
         var m = A.GetLength(0);
-        var n = A.GetLength(1);
-        var rowsB = b.GetLength(0);
-        
-        if (rowsB != m) throw new ArgumentException("Dimensioni incompatibili per LSTSQ");
-        
-        var matA = MathNet.Numerics.LinearAlgebra.Double.DenseMatrix.OfArray(A);
+        if (b.GetLength(0) != m) throw new ArgumentException("Dimensioni incompatibili per LSTSQ");
         var vecB = MathNet.Numerics.LinearAlgebra.Double.DenseVector.Create(m, i => b[i, 0]);
-
-        var result = matA.Solve(vecB);
-        
-        return StoreVector(result.ToArray());
+        return StoreVector(CommonLib.Numerics.Lstsq(ToMathNet(A), vecB).ToArray());
     }
 
     // MATRIX.TRACE(handle) - Traccia matrice
     public static double MatrixTrace(long handle)
     {
         var matrix = Matrix(handle);
-        var m = matrix.GetLength(0);
-        var n = matrix.GetLength(1);
-        
-        if (m != n) throw new ArgumentException("La traccia richiede una matrice quadrata");
-        
-        double trace = 0;
-        for (var i = 0; i < m; i++)
-            trace += matrix[i, i];
-        
-        return trace;
+        if (matrix.GetLength(0) != matrix.GetLength(1))
+            throw new ArgumentException("La traccia richiede una matrice quadrata");
+        return CommonLib.Numerics.MatrixTrace(ToMathNet(matrix));
     }
 
     // LINALG.NORM(handle) - Norma L2 (valore singolare massimo)
     public static double MatrixNorm(long handle)
-    {
-        var matrix = Matrix(handle);
-        var m = matrix.GetLength(0);
-        var n = matrix.GetLength(1);
-        
-        var mat = MathNet.Numerics.LinearAlgebra.Double.DenseMatrix.OfArray(matrix);
-        var svd = mat.Svd();
-
-        return svd.S[0];
-    }
+        => CommonLib.Numerics.MatrixNorm(ToMathNet(Matrix(handle)));
 
     public static long MatrixTranspose(long handle)
     {
@@ -1099,14 +1022,14 @@ public static partial class IlRuntime
     {
         var left = Vector(leftHandle); var right = Vector(rightHandle);
         if (left.Length != right.Length) throw new ArgumentException("Dimensioni vettore incompatibili.");
-        var result = 0d; for (var index = 0; index < left.Length; index++) result += left[index] * right[index];
-        return result;
+        return CommonLib.Numerics.VectorDotProduct(
+            MathNet.Numerics.LinearAlgebra.Double.DenseVector.OfArray(left),
+            MathNet.Numerics.LinearAlgebra.Double.DenseVector.OfArray(right));
     }
 
     public static double VectorNorm(long handle)
-    {
-        return Math.Sqrt(Vector(handle).Sum(value => value * value));
-    }
+        => CommonLib.Numerics.VectorNorm(
+            MathNet.Numerics.LinearAlgebra.Double.DenseVector.OfArray(Vector(handle)));
 
     public static double VGet(long h, long i) => Vector(h)[(int)i];
     public static double VAngle(long a, long b) => VectorAngleH(a, b);

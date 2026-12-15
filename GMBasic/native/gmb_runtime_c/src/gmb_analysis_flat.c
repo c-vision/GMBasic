@@ -185,3 +185,50 @@ double gmb_anf_sim_normal(void) { return gmb_sim_normal(); }
 double gmb_anf_sim_exponential(double rate) { return gmb_sim_exponential(rate); }
 double gmb_anf_sim_bernoulli(double p) { return gmb_sim_bernoulli(p); }
 double gmb_anf_sim_binomial(double n, double p) { return gmb_sim_binomial(n, p); }
+
+/* ── Integrazione / ODE ──────────────────────────────────────────────────────────────────── */
+
+double gmb_anf_quad(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol) {
+    return gmb_quad_gk_tol(f, ctx, a, b, tol);
+}
+double gmb_anf_quad_error(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol) {
+    return gmb_quad_gk_error(f, ctx, a, b, tol);
+}
+double gmb_anf_simpson(gmb_anf_fn_dd_t f, void* ctx, double a, double b, int n) {
+    return gmb_simpson_ctx(f, ctx, a, b, n);
+}
+double gmb_anf_trapezoid(const double* y, const double* x, int n) { return gmb_trapezoid(y, x, n); }
+
+int gmb_anf_cumtrapezoid(const double* y, const double* x, int n, double* out, int out_cap) {
+    if (!out || n < 2 || out_cap < n - 1) return 0;
+    gmb_int_t k = 0;
+    double* r = gmb_cumtrapezoid(y, x, n, &k);
+    if (!r) return 0;
+    int ok = ((int)k == n - 1);
+    if (ok) for (int i = 0; i < (int)k; i++) out[i] = r[i];
+    free(r);
+    return ok ? (int)k : 0;
+}
+
+int gmb_anf_solve_ode(gmb_anf_fn_ode1_t f, void* ctx, double y0, double t0, double t1,
+                      int steps, double* out, int out_cap) {
+    if (!f || !out || steps < 1 || out_cap < steps + 1) return 0;
+    gmb_int_t k = 0;
+    double* r = gmb_solve_ode_ctx(f, ctx, y0, t0, t1, steps, &k);
+    if (!r) return 0;
+    int ok = ((int)k == steps + 1);
+    if (ok) for (int i = 0; i < (int)k; i++) out[i] = r[i];
+    free(r);
+    return ok ? (int)k : 0;
+}
+
+double* gmb_anf_solve_ivp(gmb_anf_fn_ode_t f, void* ctx, const double* y0, int yd,
+                          double t0, double t1, double rtol, double atol, int* out_rows) {
+    if (!f || !y0 || yd <= 0 || !out_rows) { if (out_rows) *out_rows = 0; return NULL; }
+    return gmb_solve_ivp_rk45(f, ctx, y0, yd, t0, t1, rtol, atol, out_rows);
+}
+
+/* ── Prodotto/norma vettoriale flat ──────────────────────────────────────────────────────── */
+
+double gmb_anf_vector_dot(const double* a, int alen, const double* b, int blen) { return gmb_vector_dot_flat(a, alen, b, blen); }
+double gmb_anf_vector_norm(const double* a, int alen) { return gmb_vector_norm_flat(a, alen); }

@@ -1371,6 +1371,8 @@ double* gmb_signal_correlate(const double* x, gmb_int_t nx, const double* k, gmb
 double* gmb_signal_window(gmb_int_t n, int kind, gmb_int_t* outn);
 /* --- Nuclei scipy.integrate/interpolate/fft (2026-08-25) --- */
 double gmb_quad_gk(double (*f)(double, void*), void* ctx, double a, double b);
+double gmb_quad_gk_tol(double (*f)(double, void*), void* ctx, double a, double b, double tol);
+double gmb_quad_gk_error(double (*f)(double, void*), void* ctx, double a, double b, double tol);
 double gmb_simpson_ctx(double (*f)(double, void*), void* ctx, double a, double b, int n);
 double gmb_trapezoid(const double* y, const double* x, int n);
 double* gmb_cumtrapezoid(const double* y, const double* x, int n, gmb_int_t* outn);

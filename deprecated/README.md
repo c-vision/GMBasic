@@ -19,16 +19,25 @@ Rimosso il `ProjectReference` da `AI.csproj` e il progetto da `GMBasicSharp.slnx
 `SelfTest.cs` (non referenziato) archiviato qui; i test del bridge sono in
 `AI.Tests/ChatTranscriptsJinjaTests.cs`.
 
-## commonlib/numerics/ — kernel numerici C# sostituiti dal runtime C (3 file, 586 righe)
+## commonlib/numerics/ — kernel numerici C# sostituiti dal runtime C (6 file, 1.123 righe)
 
-Implementazioni managed sostituite dai kernel condivisi in `gmb_analysis_flat` (P/Invoke
-`gmb_anf_*`), stessi valori sulle 4 gambe:
+Implementazioni managed sostituite dai kernel condivisi in `gmb_analysis_flat` /
+`gmb_matrix_flat` (P/Invoke `gmb_anf_*` / `gmb_matrix_*`), stessi valori sulle 4 gambe:
 - `FFT.cs`: FFT/IFFT/Piatto su MathNet → `gmb_fft_matrix`/`gmb_fft_complex_matrix` e
   `gmb_fftfreq`/`gmb_fftshift`/`gmb_ifftshift`; bridge `FftNative.cs`.
 - `VectorMetrics.cs`: distanze L1/L∞/coseno/Minkowski → `gmb_vector_*_flat` (in
-  `gmb_matrix.c`, wrappers `gmb_anf_vector_*`); bridge `VectorMetricsNative.cs`.
+  `gmb_vector_metrics.c`, wrappers `gmb_anf_vector_*`); bridge `VectorMetricsNative.cs`.
 - `Boost.cs`: training/predizione/score gradient boosting → `gmb_mv_boost_*`; bridge
   `BoBoostNative.cs`.
+- `Integrate.cs`: quadratura Gauss-Kronrod/Simpson/trapezoid, RK4 e RK45 adattivo →
+  `gmb_integrate.c` (`gmb_quad_gk_tol`, `gmb_quad_gk_error`, `gmb_simpson_ctx`,
+  `gmb_trapezoid`, `gmb_cumtrapezoid`, `gmb_solve_ode_ctx`, `gmb_solve_ivp_rk45`) via
+  wrappers `gmb_anf_*`; bridge `IntegrateNative.cs`.
+- `LinAlg.cs`: determinante/rango/traccia/norma/pseudoinversa/spazio nullo/Kronecker/
+  block-diag/solve e dot/norm vettoriali → `gmb_matrix_*`/`gmb_vector_*_flat` tramite
+  `MatrixNativeKernels` e `VectorMetricsNative`.
+- `MatrixFuncs.cs`: `expm/kron/sqrtm/logm/hessenberg` → `gmb_matrix_*` tramite
+  `MatrixNativeKernels` (nessun fallback MathNet).
 Inoltre sono stati spostati sul C senza copia archiviata (solo orchestrazione managed):
 `Bo.cs` (`gmb_mv_bo_*`/`gmb_mv_gambler_*`/`gmb_mv_ate_*`, resta solo `BoNext` sopra
 `GpRegress` C-backed), `Simulation.cs` (RNG SplitMix64 `gmb_sim_*`; restano `Tpe` e
