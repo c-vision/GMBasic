@@ -19,7 +19,7 @@ Rimosso il `ProjectReference` da `AI.csproj` e il progetto da `GMBasicSharp.slnx
 `SelfTest.cs` (non referenziato) archiviato qui; i test del bridge sono in
 `AI.Tests/ChatTranscriptsJinjaTests.cs`.
 
-## commonlib/numerics/ — kernel numerici C# sostituiti dal runtime C (6 file, 1.123 righe)
+## commonlib/numerics/ — kernel numerici C# sostituiti dal runtime C (8 file, 1.350 righe)
 
 Implementazioni managed sostituite dai kernel condivisi in `gmb_analysis_flat` /
 `gmb_matrix_flat` (P/Invoke `gmb_anf_*` / `gmb_matrix_*`), stessi valori sulle 4 gambe:
@@ -38,12 +38,16 @@ Implementazioni managed sostituite dai kernel condivisi in `gmb_analysis_flat` /
   `MatrixNativeKernels` e `VectorMetricsNative`.
 - `MatrixFuncs.cs`: `expm/kron/sqrtm/logm/hessenberg` → `gmb_matrix_*` tramite
   `MatrixNativeKernels` (nessun fallback MathNet).
-Inoltre sono stati spostati sul C senza copia archiviata (solo orchestrazione managed):
-`Bo.cs` (`gmb_mv_bo_*`/`gmb_mv_gambler_*`/`gmb_mv_ate_*`, resta solo `BoNext` sopra
-`GpRegress` C-backed), `Simulation.cs` (RNG SplitMix64 `gmb_sim_*`; restano `Tpe` e
-`ParticleFilter` come orchestrazione sullo stesso RNG C), `Math.cs` (scalari
-`gmb_sqr/fix/fact/perm/comb/hypot/dist2d/dist3d/polarx/polary/angle2d`). Bridge in
-`MathNative.cs` e `SimulationNative.cs`.
+- `Simulation.cs`: RNG SplitMix64, `Tpe` (`gmb_sim_tpe_ctx`, callback C#→C con rilancio
+  eccezioni) e `ParticleFilter` (`gmb_sim_particle_filter`, dict letto dal bridge
+  `gmb_anf_sim_particle_filter`) tutti nel runtime C; bridge `SimulationNative.cs`.
+- `Bo.cs`: `BoEi/BoPi/BoUcb/GamblerRuin/Ate*` e `BoNext` (`gmb_mv_bo_next` via
+  `gmb_anf_bo_next`) nel runtime C; bridge `BoBoostNative.cs`.
+Inoltre sono stati spostati sul C senza copia archiviata (solo wrapper/guardie):
+`Math.cs` (scalari `gmb_sqr/fix/fact/perm/comb/hypot/dist2d/dist3d/polarx/polary/angle2d`,
+bridge `MathNative.cs`), `Analysis.cs` (`AdfTest` via `gmb_adf_test`, `ArimaFit` via
+`gmb_arima_fit`, `Anova` in `Advanced.cs` via `gmb_analysis_anova`; bridge
+`AnalysisNative.cs`).
 
 ## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
 

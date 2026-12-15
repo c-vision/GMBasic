@@ -88,6 +88,22 @@ double gmb_anf_sim_exponential(double rate);
 double gmb_anf_sim_bernoulli(double p);
 double gmb_anf_sim_binomial(double n, double p);
 
+/* ── TPE / ParticleFilter / BoNext (CommonLib.Numerics.Simulation/Bo) ────────────────────── */
+typedef double (*gmb_anf_tpe_fn_t)(const double* x, void* ctx);
+int gmb_anf_sim_tpe(gmb_anf_tpe_fn_t f, void* ctx, const double* lo, const double* hi, int d,
+                    int n_iter, int n_init, double seed, double* out, int out_cap);
+int gmb_anf_sim_particle_filter(const double* obs, int T, double a, double q, double r,
+                                int N, double seed, double* mean_out, double* var_out, int cap);
+int gmb_anf_bo_next(const double* x, const double* y, int n, const double* cand, int m,
+                    double l2, double noise, double kappa, double* out_index, double* out_value);
+
+/* ── AdfTest / ArimaFit / Anova (CommonLib.Numerics.Analysis/Advanced) ───────────────────── */
+int gmb_anf_adf_test(const double* y, int n, double* statistic, double* pvalue);
+int gmb_anf_arima_fit(const double* y, int n, int p, int d, int q,
+                      double* ar_c, double* ma_c, double* aic, double* fitted, int fitted_cap);
+int gmb_anf_anova(const double* groups, const int* sizes, int k,
+                  double* f, double* p, double* ssb, double* ssw);
+
 /* ── Integrazione / ODE (CommonLib.Numerics.Integrate) ───────────────────────────────────── */
 typedef double (*gmb_anf_fn_dd_t)(double, void*);
 typedef double (*gmb_anf_fn_ode1_t)(double, double, void*);

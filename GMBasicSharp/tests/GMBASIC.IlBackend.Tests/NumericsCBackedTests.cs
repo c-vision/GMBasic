@@ -152,4 +152,67 @@ public class NumericsCBackedTests
             DenseVector.OfArray(new double[] { 1, 2, 3 }), DenseVector.OfArray(new double[] { 4, 5, 6 })));
         AssertClose(5, CommonLib.Numerics.VectorNorm(DenseVector.OfArray(new double[] { 3, 4 })));
     }
+
+    [Fact]
+    public void Simulation_Tpe_ParticleFilter_BoNext_Use_C_Kernels()
+    {
+        var obs = new double[20];
+        for (var i = 0; i < obs.Length; i++)
+            obs[i] = 1.0 + 0.5 * Math.Sin(i * 0.4) + 0.1 * Math.Cos(i * 1.3);
+        var pf = CommonLib.Numerics.ParticleFilter(obs, 0.9, 0.1, 0.1, 200, 12345);
+        Assert.Equal(20, pf.Mean.Length);
+        AssertClose(1.091250556210174, pf.Mean[0], 1e-12);
+        var pf2 = CommonLib.Numerics.ParticleFilter(obs, 0.9, 0.1, 0.1, 200, 12345);
+        for (var i = 0; i < pf.Mean.Length; i++)
+            AssertClose(pf.Mean[i], pf2.Mean[i], 1e-15);
+
+        // TPE: out(0)=x0, out(1)=x1, out(2)=f; stesso seed → stesso risultato.
+        var lo = new[] { -5.0, -5.0 };
+        var hi = new[] { 5.0, 5.0 };
+        var tpe = CommonLib.Numerics.Tpe(
+            x => (x[0] - 1.5) * (x[0] - 1.5) + (x[1] + 0.5) * (x[1] + 0.5),
+            lo, hi, 20, 8, 12345);
+        Assert.Equal(3, tpe.Length);
+        Assert.All(tpe, v => Assert.True(double.IsFinite(v)));
+        var tpe2 = CommonLib.Numerics.Tpe(
+            x => (x[0] - 1.5) * (x[0] - 1.5) + (x[1] + 0.5) * (x[1] + 0.5),
+            lo, hi, 20, 8, 12345);
+        Assert.Equal(tpe, tpe2);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.Tpe(_ => throw new InvalidOperationException("boom"), lo, hi, 5, 4, 1.0));
+
+        var x = new[] { -2.0, -1.0, 0.0, 1.0, 2.0 };
+        var y = new[] { 4.0, 1.0, 0.0, 1.0, 4.0 };
+        var cand = new[] { -0.5, 0.5, 1.5 };
+        var bn = CommonLib.Numerics.BoNext(x, y, cand, 1.0, 0.01, 2.0);
+        Assert.InRange(bn.Index, 0, cand.Length - 1);
+        Assert.True(double.IsFinite(bn.Value));
+        Assert.Equal((-1, double.NaN), CommonLib.Numerics.BoNext([1.0], y, cand, 1.0, 0.01, 2.0));
+    }
+
+    [Fact]
+    public void Analysis_Adf_Arima_Anova_Use_C_Kernels()
+    {
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0]));
+        var series = new double[50];
+        for (var i = 0; i < series.Length; i++) series[i] = i;
+        var (stat, pval) = CommonLib.Numerics.AdfTest(series);
+        Assert.True(double.IsFinite(stat));
+        Assert.InRange(pval, 0.0, 1.0);
+
+        var s = new[] { 1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9, 8, 7, 6, 5 };
+        var (ar, ma, aic, fitted) = CommonLib.Numerics.ArimaFit(s, 1, 1, 1);
+        Assert.Single(ar);
+        Assert.Single(ma);
+        Assert.True(double.IsFinite(aic));
+        Assert.Equal(s.Length - 1, fitted.Length);
+        Assert.True(fitted.Any(v => v != 0));
+
+        var (f, p, ssb, ssw) = CommonLib.Numerics.Anova([[2, 3, 4, 5], [4, 5, 6, 7]]);
+        Assert.Equal(4.8, f, 13);
+        Assert.Equal(0.07098765432098765, p, 13);
+        Assert.Equal(8.0, ssb, 13);
+        Assert.Equal(10.0, ssw, 13);
+    }
 }

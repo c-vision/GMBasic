@@ -294,59 +294,21 @@ public static partial class Numerics
         if (sampleCount <= groupCount)
             throw new ArgumentException("ANOVA richiede almeno un grado di libertà interno ai gruppi.", nameof(groups));
 
-        var grandMean = groups.SelectMany(static group => group).Average();
-        var ssBetween = groups.Sum(group => group.Length * Math.Pow(group.Average() - grandMean, 2));
-        var ssWithin = groups.Sum(group =>
+        var flat = new List<double>(sampleCount);
+        var sizes = new int[groupCount];
+        for (var gi = 0; gi < groupCount; gi++)
         {
-            var groupMean = group.Average();
-            return group.Sum(value => Math.Pow(value - groupMean, 2));
-        });
-        var degreesBetween = groupCount - 1;
-        var degreesWithin = sampleCount - groupCount;
-        var meanSquareBetween = ssBetween / degreesBetween;
-        var meanSquareWithin = ssWithin / degreesWithin;
-        var fStatistic = meanSquareWithin == 0d
-            ? meanSquareBetween == 0d ? double.NaN : double.PositiveInfinity
-            : meanSquareBetween / meanSquareWithin;
-        var pValue = double.IsNaN(fStatistic)
-            ? double.NaN
-            : 1d - MathNet.Numerics.Distributions.FisherSnedecor.CDF(
-                degreesBetween, degreesWithin, fStatistic);
-        return (fStatistic, pValue, ssBetween, ssWithin);
-    }
-
-    static double BetaRegularized(double a, double b, double x)
-    {
-        if (x < 0 || x > 1) return 0;
-        // Continued fraction approximation
-        double apb = a + b;
-        double front = Math.Exp(GammaLn(a + b) - GammaLn(a) - GammaLn(b) + a * Math.Log(x) + b * Math.Log(1 - x));
-        double c = 1, d = 1 - (apb) * x / (a + 1);
-        if (Math.Abs(d) < 1e-30) d = 1e-30;
-        d = 1 / d; double h = d;
-        for (int m = 1; m <= 100; m++) {
-            int m2 = 2 * m;
-            double aa = m * (b - m) * x / ((a + m2 - 1) * (a + m2));
-            d = 1 + aa * d; if (Math.Abs(d) < 1e-30) d = 1e-30;
-            c = 1 + aa / c; if (Math.Abs(c) < 1e-30) c = 1e-30;
-            d = 1 / d; h *= d * c;
-            aa = -(a + m) * (apb + m) * x / ((a + m2) * (a + m2 + 1));
-            d = 1 + aa * d; if (Math.Abs(d) < 1e-30) d = 1e-30;
-            c = 1 + aa / c; if (Math.Abs(c) < 1e-30) c = 1e-30;
-            d = 1 / d; double del = d * c; h *= del;
-            if (Math.Abs(del - 1) < 3e-7) break;
+            var group = groups[gi];
+            sizes[gi] = group.Length;
+            flat.AddRange(group);
         }
-        return front * (h - 1) / a;
-    }
-
-    static double GammaLn(double xx)
-    {
-        double[] cof = { 76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5 };
-        double y = xx, x = xx, tmp = x + 5.5;
-        tmp -= (x + 0.5) * Math.Log(tmp);
-        double ser = 1.000000000190015;
-        for (int j = 0; j < 6; j++) ser += cof[j] / ++y;
-        return -tmp + Math.Log(2.5066282746310005 * ser / x);
+        var (fStatistic, pValue, ssBetween, ssWithin) =
+            AnalysisNative.Anova(flat.ToArray(), sizes, groupCount);
+        if (ssWithin == 0d && ssBetween == 0d)
+            return (double.NaN, double.NaN, 0d, 0d);
+        if (ssWithin == 0d)
+            return (double.PositiveInfinity, 1d, ssBetween, ssWithin);
+        return (fStatistic, pValue, ssBetween, ssWithin);
     }
 
 

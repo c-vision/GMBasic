@@ -54,6 +54,18 @@ internal static class BoBoostNative
     [DllImport(Lib, EntryPoint = "gmb_anf_boost_score", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double BoostScore(double[] model, int mlen, double[] xFlat, int n, int p, double[] y);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_bo_next", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeBoNext(double[] x, double[] y, int n, double[] cand, int m,
+        double l2, double noise, double kappa, out double outIndex, out double outValue);
+
+    internal static (int Index, double Value) BoNext(double[] x, double[] y, double[] cand,
+        double l2, double noise, double kappa)
+    {
+        var ok = NativeBoNext(x, y, x.Length, cand, cand.Length, l2, noise, kappa,
+            out var index, out var value);
+        return ok != 0 ? ((int)index, value) : (-1, double.NaN);
+    }
+
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
 

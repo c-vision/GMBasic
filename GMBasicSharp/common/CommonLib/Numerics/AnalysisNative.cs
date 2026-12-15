@@ -102,6 +102,17 @@ internal static class AnalysisNative
     [DllImport(Lib, EntryPoint = "gmb_anf_svm_predict", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeSvmPredict(double[] w, double[] x, int d, int k);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_adf_test", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeAdfTest(double[] y, int n, out double statistic, out double pvalue);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_arima_fit", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeArimaFit(double[] y, int n, int p, int d, int q,
+        double[] ar, double[] ma, out double aic, [Out] double[] fitted, int fittedCap);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_anova", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeAnova(double[] groups, int[] sizes, int k,
+        out double f, out double p, out double ssb, out double ssw);
+
     /* i buffer dei risultati sono allocati dal runtime: vanno liberati con `free` */
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
@@ -173,4 +184,34 @@ internal static class AnalysisNative
         => NativeSvmFit(xFlat, y, n, d, k, c, maxIter, w);
 
     internal static int SvmPredict(double[] w, double[] x, int d, int k) => NativeSvmPredict(w, x, d, k);
+
+    internal static (double Statistic, double PValue) AdfTest(double[] y)
+    {
+        if (NativeAdfTest(y, y.Length, out var stat, out var pvalue) == 0)
+            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto il test ADF.");
+        return (stat, pvalue);
+    }
+
+    internal static (double[] ArCoeffs, double[] MaCoeffs, double Aic, double[] Fitted) ArimaFit(
+        double[] y, int p, int d, int q, int nd)
+    {
+        var ar = new double[p];
+        var ma = new double[q];
+        var fitted = new double[nd];
+        var rc = NativeArimaFit(y, y.Length, p, d, q, ar, ma, out var aic, fitted, fitted.Length);
+        if (rc != 0)
+        {
+            aic = 0.0;
+            Array.Clear(fitted, 0, fitted.Length);
+        }
+        return (ar, ma, aic, fitted);
+    }
+
+    internal static (double F, double P, double SsBetween, double SsWithin) Anova(
+        double[] groups, int[] sizes, int k)
+    {
+        if (NativeAnova(groups, sizes, k, out var f, out var p, out var ssb, out var ssw) == 0)
+            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto ANOVA.");
+        return (f, p, ssb, ssw);
+    }
 }

@@ -186,6 +186,87 @@ double gmb_anf_sim_exponential(double rate) { return gmb_sim_exponential(rate); 
 double gmb_anf_sim_bernoulli(double p) { return gmb_sim_bernoulli(p); }
 double gmb_anf_sim_binomial(double n, double p) { return gmb_sim_binomial(n, p); }
 
+/* ── TPE / ParticleFilter / BoNext ───────────────────────────────────────────────────────── */
+
+int gmb_anf_sim_tpe(gmb_anf_tpe_fn_t f, void* ctx, const double* lo, const double* hi, int d,
+                    int n_iter, int n_init, double seed, double* out, int out_cap) {
+    if (!f || !lo || !hi || !out || d < 1 || n_init < 2 || n_iter < 1 || out_cap < d + 1) return 0;
+    gmb_int_t k = 0;
+    double* r = gmb_sim_tpe_ctx(f, ctx, lo, hi, d, n_iter, n_init, seed, &k);
+    if (!r) return 0;
+    int ok = ((int)k == d + 1);
+    if (ok) for (int i = 0; i < d + 1; i++) out[i] = r[i];
+    free(r);
+    return ok ? d + 1 : 0;
+}
+
+static int gmb_anf_copy_dlist(gmb_dict_t d, const char* key, double* out, int cap) {
+    gmb_list_t l = gmb_val_as_list(gmb_dict_get(d, key));
+    int n = (int)gmb_list_count(l);
+    if (n > cap) n = cap;
+    for (int i = 0; i < n; i++) out[i] = gmb_val_to_double(gmb_list_get(l, i));
+    return n;
+}
+
+int gmb_anf_sim_particle_filter(const double* obs, int T, double a, double q, double r,
+                                int N, double seed, double* mean_out, double* var_out, int cap) {
+    if (!obs || !mean_out || !var_out || T < 1 || N < 2 || cap < T) return 0;
+    gmb_val_t v = gmb_sim_particle_filter(obs, T, a, q, r, N, seed);
+    gmb_dict_t d = gmb_val_as_dict(v);
+    int ok = gmb_dict_count(d) > 0;
+    int n = 0;
+    if (ok) {
+        int nm = gmb_anf_copy_dlist(d, "Mean", mean_out, cap);
+        int nv = gmb_anf_copy_dlist(d, "Variance", var_out, cap);
+        ok = (nm == T && nv == T);
+        n = nm;
+    }
+    gmb_val_free_temp_dict(v);
+    return ok ? n : 0;
+}
+
+int gmb_anf_bo_next(const double* x, const double* y, int n, const double* cand, int m,
+                    double l2, double noise, double kappa, double* out_index, double* out_value) {
+    if (!x || !y || !cand || !out_index || !out_value || n < 2 || m < 1) return 0;
+    gmb_val_t v = gmb_mv_bo_next(x, y, n, cand, m, l2, noise, kappa);
+    gmb_dict_t d = gmb_val_as_dict(v);
+    int ok = gmb_dict_count(d) > 0;
+    if (ok) {
+        *out_index = gmb_dict_get_or_nan(d, "Index");
+        *out_value = gmb_dict_get_or_nan(d, "Value");
+    }
+    gmb_val_free_temp_dict(v);
+    return ok;
+}
+
+/* ── AdfTest / ArimaFit / Anova ──────────────────────────────────────────────────────────── */
+
+int gmb_anf_adf_test(const double* y, int n, double* statistic, double* pvalue) {
+    if (!y || !statistic || !pvalue || n < 5) return 0;
+    gmb_adf_test(y, n, statistic, pvalue);
+    return 1;
+}
+
+int gmb_anf_arima_fit(const double* y, int n, int p, int d, int q,
+                      double* ar_c, double* ma_c, double* aic, double* fitted, int fitted_cap) {
+    if (!y || n <= 0 || p < 0 || d < 0 || q < 0 || !ar_c || !ma_c || !aic) return -1;
+    int nd = n - d;
+    if (nd < 2) return -1;
+    if (!fitted || fitted_cap < nd) return -1;
+    return gmb_arima_fit(y, n, p, d, q, ar_c, ma_c, aic, fitted);
+}
+
+int gmb_anf_anova(const double* groups, const int* sizes, int k,
+                  double* f, double* p, double* ssb, double* ssw) {
+    if (!groups || !sizes || !f || !p || !ssb || !ssw || k < 2) return 0;
+    int* sz = (int*)malloc((size_t)k * sizeof(int));
+    if (!sz) return 0;
+    for (int i = 0; i < k; i++) sz[i] = sizes[i];
+    gmb_analysis_anova(groups, sz, k, f, p, ssb, ssw);
+    free(sz);
+    return 1;
+}
+
 /* ── Integrazione / ODE ──────────────────────────────────────────────────────────────────── */
 
 double gmb_anf_quad(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol) {
