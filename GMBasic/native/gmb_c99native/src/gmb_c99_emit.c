@@ -12075,6 +12075,17 @@ static void emit_aeval(ctx_t* c, gmb_expr_t* arr, gmb_expr_t* cb, int line) {
     sb_put(&c->out, "; } (void)0; })");
 }
 
+/* TRUE/FALSE pseudo-costanti (VAR/CALL 0-arg non dichiarata, emesse -1/0). Dentro un
+ * contenitore gmb_val_t (LIST/DICT/ARRAY OF ANY) vanno boxate come BOOL (BIT -1/0), non
+ * numerico: parità IL/PCode/VM-C. `!lookup_var` esclude una variabile dell'utente che si
+ * chiami TRUE/FALSE. */
+static int expr_is_bool_literal(ctx_t* c, const gmb_expr_t* e) {
+    return e && (e->kind == GMB_EXPR_VAR || e->kind == GMB_EXPR_CALL) && e->var && e->nargs == 0
+        && !lookup_var(c, e->var)
+        && (strcasecmp(e->var, "TRUE") == 0 || strcasecmp(e->var, "_true_") == 0
+            || strcasecmp(e->var, "FALSE") == 0 || strcasecmp(e->var, "_false_") == 0);
+}
+
 /* valore collezione (add/enqueue/contains…) secondo l'elemento della variabile */
 static void emit_make_val(ctx_t* c, const var_t* v, gmb_expr_t* arg) {
     if (v && v->elem_any) {
@@ -12096,10 +12107,7 @@ static void emit_make_val(ctx_t* c, const var_t* v, gmb_expr_t* arg) {
         /* TRUE/FALSE (pseudo-costanti, emesse come -1/0): vanno boxate come BOOL, non
          * numerico — TYPENAME dell'elemento resta BIT (parità IL/PCode/VM-C: List<object>
          * conserva il tipo booleano). Prima `.Add(TRUE)` su LIST OF ANY dava DOUBLE. */
-        if (arg && (arg->kind == GMB_EXPR_VAR || arg->kind == GMB_EXPR_CALL) && arg->var
-            && arg->nargs == 0 && !lookup_var(c, arg->var)
-            && (strcasecmp(arg->var, "TRUE") == 0 || strcasecmp(arg->var, "_true_") == 0
-                || strcasecmp(arg->var, "FALSE") == 0 || strcasecmp(arg->var, "_false_") == 0)) {
+        if (expr_is_bool_literal(c, arg)) {
             sb_put(&c->out, "gmb_make_val_bool((");
             emit_expr(c, arg);
             sb_put(&c->out, "))");
@@ -19458,6 +19466,10 @@ static void emit_array_as_list_expr(ctx_t* c, var_t* v) {
                * DOUBLE (probe d8; PCode/VM-C conservano il tag nel valore). */
               else if (value && gmb_expr_is_datetime(c, value))
                   { sb_put(&c->out, "gmb_make_val_datetime((gmb_double_t)("); emit_expr(c, value); sb_put(&c->out, "))"); }
+              /* TRUE/FALSE in una variabile ANY scalare: box BOOL (BIT -1/0), non numerico
+               * (parità IL/PCode/VM-C). */
+              else if (value && expr_is_bool_literal(c, value))
+                  { sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, value); sb_put(&c->out, "))"); }
               else if (value && etype(c, value) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, value); sb_put(&c->out, ").data)"); }
               /* NEW LIST/DICT/... (COLLNEW) su un val boxed → gmb_make_val_list/dict (non
                * gmb_make_val_double((double)(gmb_list_new())) = cast list→double, cc error). */
@@ -22107,6 +22119,8 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                         { sb_put(&c->out, "gmb_make_val_list("); emit_expr(c, s->value); sb_put(&c->out, ")"); }
                 }
                 else if (etype(c, s->value) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data)"); }
+                /* TRUE/FALSE: box BOOL (BIT -1/0), non numerico (parità IL/PCode/VM-C). */
+                else if (expr_is_bool_literal(c, s->value)) { sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, "))"); }
                 else { sb_put(&c->out, "gmb_make_val_double((gmb_double_t)("); emit_expr(c, s->value); sb_put(&c->out, "))"); }
                 sb_put(&c->out, ";\n");
                 { res_guard_end(c, res_guard); return; }
@@ -22461,7 +22475,10 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
              * (sb_var_ctype), quindi accetta un valore TY_VAL — `a(i) = NEW Classe(...)` dopo
              * la classificazione di NEW come TY_VAL (prima era TY_NUM e "combaciava" per caso). */
             int elem_vty = etype(c, s->value);
-            if (v->type != elem_vty
+            /* Array `AS ANY` (elem_val): l'elemento è un gmb_val_t boxato col KIND del RHS
+             * (numero/stringa/data/bool) → nessun mismatch di tipo statico: il box lo fa il
+             * ramo elem_val più sotto (`a(2) = "z"` falliva con "gmb_double_t vs gmb_string_t"). */
+            if (v->type != elem_vty && !v->elem_val
                 && !((v->vclass[0] || v->elem_class[0] || v->elem_val) && elem_vty == TY_VAL)) {
                 c99_fail(c, s->line, "type mismatch in assegnamento a elemento di '%s' (%s vs %s)",
                          s->target, ctype_name(v->type), ctype_name(elem_vty));
@@ -22505,6 +22522,8 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                  * (numero/stringa/data) va BOXATO col suo KIND (parità IL/PCode/VM-C). */
                 if (etype(c, s->value) == TY_STR) {
                     sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data)");
+                } else if (expr_is_bool_literal(c, s->value)) {
+                    sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, "))");
                 } else if (gmb_expr_is_datetime(c, s->value)) {
                     sb_put(&c->out, "gmb_make_val_datetime((double)("); emit_expr(c, s->value); sb_put(&c->out, "))");
                 } else {
