@@ -120,6 +120,9 @@ typedef struct terrain_state {
     double   skirt;                /* metri sotto il bordo (default 2, 0 = spenta) */
     /* P11.4 — ombra del rilievo (SCENE TERRAIN SHADOW, default spenta). */
     int      shadow_on;
+    /* P11.8 — ondulazione del geoide (SCENE TERRAIN GEOID, default spenta):
+     * le quote del campo/sorgente sono ortometriche e i vertici sommano N. */
+    int      geoid_on;
     /* P11.5 — acqua: quota (0 = spenta), colore base, slot della texture di
      * profondità e oggetto del piano nella coda. Le posizioni orizzontali e le
      * quote base dei 33×33 nodi vivono qui per l'onda in place (nessuna
@@ -215,6 +218,13 @@ int terrain_maxlod(void);
 int terrain_tile_extent(int lod, int x, int y,
                         double* lon_w, double* lon_e,
                         double* lat_n, double* lat_s);
+
+/* P11.8 — ondulazione del geoide N(lon, lat) in metri dal modello EGM96 a
+ * griglia 15° dichiarato in `gmb_3d_terrain.c` (bilineare, wrap sul meridiano). */
+double gmb_scene_geoid_n(double lon, double lat);
+
+/* P11.8 — somma N(lon, lat) ai nodi di un tile quando GEOID è acceso. */
+void terrain_add_geoid(int lod, int x, int y, double* own);
 
 /* ── geometria e morph (definiti in gmb_3d_terrain_build.c) ─────────────── */
 

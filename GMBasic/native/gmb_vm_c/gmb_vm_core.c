@@ -6261,6 +6261,14 @@ static void vm_sys_scene_terrain_shadow(gmb_vm_t* vm, gmb_task_t* task, int code
     vm_pop_args_ordered(task, a, n);
     if (n >= 1) (void)gmb_scene_terrain_shadow((int64_t)vm_world_num(&a[0]));
 }
+/* P11.8 — ondulazione del geoide (flag ON/OFF). */
+static void vm_sys_scene_terrain_geoid(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_terrain_geoid((int64_t)vm_world_num(&a[0]));
+}
 /* P11.5 — acqua: quota z e colore facoltativo (-1 = default). */
 static void vm_sys_scene_terrain_water(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code;
@@ -8697,6 +8705,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_WATER, vm_sys_scene_terrain_water },
     { GMB_SC_SCENE_TERRAIN_DETAIL, vm_sys_scene_terrain_detail },
     { GMB_SC_SCENE_TERRAIN_BAKETILE, vm_sys_scene_terrain_baketile },
+    { GMB_SC_SCENE_TERRAIN_GEOID, vm_sys_scene_terrain_geoid },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9202,7 +9211,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P11.6 (610): dettaglio/normal map, in coda. */
                                 || code == GMB_SC_SCENE_TERRAIN_DETAIL
                                 /* P11.7 (611): scrittura del tile, in coda. */
-                                || code == GMB_SC_SCENE_TERRAIN_BAKETILE;
+                                || code == GMB_SC_SCENE_TERRAIN_BAKETILE
+                                /* P11.8 (612): geoid undulation, in coda. */
+                                || code == GMB_SC_SCENE_TERRAIN_GEOID;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

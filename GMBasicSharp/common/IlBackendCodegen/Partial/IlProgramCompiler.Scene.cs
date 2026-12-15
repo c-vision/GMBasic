@@ -255,6 +255,13 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainBaketile)));
                 return;
 
+            // P11.8 — ondulazione del geoide: flag on|off (0/1).
+            case TokenKind.SceneTerrainGeoid:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN GEOID on|off");
+                EmitInt64Argument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainGeoid)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

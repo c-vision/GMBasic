@@ -192,6 +192,9 @@ public sealed partial class Parser
             // P11.7 — scrittura del rilievo in un tile XYZ/TMS, con path facoltativo.
             TokenKind.SceneTerrainBaketile => SceneCmd(command, SceneArgs(parser, 3, 4,
                 "SCENE TERRAIN BAKETILE lod, x, y [, path$]")),
+            // P11.8 — ondulazione del geoide: un flag, spento di default.
+            TokenKind.SceneTerrainGeoid => SceneCmd(command, SceneFlagArg(parser,
+                "SCENE TERRAIN GEOID on|off")),
             // Resti di P10 — griglia della piramide e campo n×n in un colpo. Il secondo
             // argomento di HEIGHTFIELD è il VETTORE delle quote (`z()`), non un valore.
             TokenKind.SceneTerrainProfile => SceneCmd(command, SceneArgs(parser, 1, 2,
@@ -334,6 +337,7 @@ public sealed partial class Parser
         "WATER" => TokenKind.SceneTerrainWater,
         "DETAIL" => TokenKind.SceneTerrainDetail,
         "BAKETILE" => TokenKind.SceneTerrainBaketile,
+        "GEOID" => TokenKind.SceneTerrainGeoid,
         _ => TokenKind.Unknown
     };
 

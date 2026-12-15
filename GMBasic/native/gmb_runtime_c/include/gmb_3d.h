@@ -652,6 +652,12 @@ int64_t gmb_scene_terrain_detail(const char* path, double metres);
  * prima e la scena come sta. */
 int64_t gmb_scene_terrain_baketile(int64_t lod, int64_t x, int64_t y,
                                    const char* path);
+/* P11.8 — `SCENE TERRAIN GEOID on|off` (default off): le quote del campo e
+ * della sorgente sono ortometriche e i vertici dei tile sommano l'ondulazione
+ * N(lon, lat) del modello EGM96 a griglia 15° dichiarato nel runtime
+ * (tolleranza ±15 m, nessun file esterno né rete). `TERRAINZ` resta la quota
+ * del campo; `TERRAINMORPHZ` e la geometria sono ellissoidali. */
+int64_t gmb_scene_terrain_geoid(int64_t on);
 /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
  * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
  * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e

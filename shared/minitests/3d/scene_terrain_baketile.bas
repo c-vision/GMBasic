@@ -133,7 +133,6 @@ SUB Main()
     PRINT "bad= 4"
   END TRY
   SCENE TERRAIN GRID 33, LON_W, LAT_N - DLAT, LON_W + DLON, LAT_N
-  SCENE TERRAIN ORIGIN LON_W + DLON / 2, LAT_N - DLAT / 2, 0
   TRY
     SCENE TERRAIN BAKETILE 14, 8704, 4608
     PRINT "bad= 5"
@@ -144,9 +143,7 @@ SUB Main()
   ' 8) File troncato: un PNG di 4 byte presente nella sorgente è un errore
   '    esplicito, non un buco silenzioso.
   SCENE TERRAIN BAKETILE 14, 8704, 4608, "bin/bake_bad/14/8704/4608.png"
-  ON ERROR RESUME NEXT
   KILL "bin/bake_bad/14/8704/4608.png"
-  ON ERROR GOTO 0
   sig(0) = 1
   sig(1) = 2
   sig(2) = 3

@@ -733,6 +733,12 @@ public static class Scene3DNative
     public static long TerrainBakeTile(long lod, long x, long y, string path)
     { var rc = TerrainBakeTileRaw(lod, x, y, path ?? ""); Check(rc); return rc; }
 
+    // P11.8 — ondulazione del geoide: quota ortometrica oltre l'ellissoide.
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_geoid", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainGeoidRaw(long on);
+    public static long TerrainGeoid(long on)
+    { var rc = TerrainGeoidRaw(on); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

@@ -1507,6 +1507,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Comando | `SCENE TERRAIN WATER z [, colore]` | piano d'acqua a quota `z` con colore per profondità e onda deterministicamente nel tempo (`WATER 0` lo spegne) |
 | Comando | `SCENE TERRAIN DETAIL "file.png" [, metri]` | normal map ripetuta con periodo `metri` (default `64`) che sposta la normale per pixel (`DETAIL ""` la toglie) |
 | Comando | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | salva le quote del campo nel tile XYZ/TMS `(lod, x, y)` con l'encoding corrente, atomico e con la cache aggiornata |
+| Comando | `SCENE TERRAIN GEOID on\|off` | quota ortometrica oltre l'ellissoide: somma l'ondulazione del geoide EGM96 a basso ordine (default **off**) |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
 | Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
 | Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
@@ -1652,6 +1653,19 @@ prossimo `UPDATE`/`RENDER`. Un PNG troncato o corrotto presente nella sorgente �
 errore esplicito, non un buco silenzioso. Provato da
 `shared/minitests/3d/scene_terrain_baketile.bas`.
 
+**Ondulazione del geoide (P11.8).** `SCENE TERRAIN GEOID on` interpreta le quote del
+campo o della sorgente come **ortometriche** (sopra il geoide) e somma ai nodi di ogni
+tile l'ondulazione `N(lon, lat)` per ottenere le quote ellissoidali della geometria. Il
+modello è EGM96 a **griglia 15°** (13 righe × 24 colonne, interpolazione bilineare con
+wrap sul meridiano), dichiarato nel runtime e con errore dichiarato **±15 m**; nessun
+file esterno e nessuna rete. Al centro del tile lod 14 (8704, 4608) `N = 40.404 m`
+contro `43.417 m` di EGM96. Le letture `SCENE.TERRAINZ` e `SCENE.TERRAINZENU` restano
+la quota del campo (ortometrica); `SCENE.TERRAINMORPHZ` e i vertici disegnati sono
+ellissoidali (`H + N`). `SCENE TERRAIN GRID` conserva il flag come le altre opzioni; un
+cambio di flag ricostruisce i tile al prossimo `UPDATE`/`RENDER`; `SCENE RESET` e
+`SCENE TERRAIN RESET` lo riportano a spento. Un argomento diverso da `on`/`off` è un
+errore catturabile. Provato da `shared/minitests/3d/scene_terrain_geoid.bas`.
+
 ### 4.3 Default, `RESET` e costi
 
 | Voce | Default | `SCENE RESET` | `SCENE TERRAIN RESET` |
@@ -1661,6 +1675,7 @@ errore esplicito, non un buco silenzioso. Provato da
 | morphing / fattore / skirt | `on` / automatico / `2` | **tornano ai default** | tornano ai default |
 | finestra di riancoratura | spenta (`0`) | **resta** | torna a `0` |
 | ombra del rilievo | spenta (`SHADOW off`) | torna spenta | torna spenta |
+| geoide | spento (`GEOID off`) | torna spento | torna spento |
 | acqua | spenta (`WATER 0`) | torna spenta | torna spenta (slot libero) |
 | `SSE` / `RESIDENT` | `8` / `64` | **restano** | tornano ai default |
 | `PROFILE` | geodetico, `maxlod 18` | torna ai default | torna ai default |
@@ -1668,7 +1683,7 @@ errore esplicito, non un buco silenzioso. Provato da
 | normal map / dettaglio | nessuna (`DETAIL ""`) | **resta** | liberata (lo slot torna libero) |
 
 Il reset del terreno è **`SCENE TERRAIN RESET`**. `SCENE TERRAIN GRID` ricostruisce il campo ma
-**conserva le opzioni della scena**: `SSE`, `RESIDENT`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SHADOW` e l'**immagine
+**conserva le opzioni della scena**: `SSE`, `RESIDENT`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SHADOW`, `GEOID` e l'**immagine
 del terreno** (`SCENE.TERRAINTEX()` non cambia), come una camera nuova non cambia la texture della
 scena. La tolgono solo `IMAGE ""` e `SCENE TERRAIN RESET`, che liberano lo slot. Stessa regola
 per la **normal map** (`DETAIL`): `GRID` la conserva, `DETAIL ""` e `TERRAIN RESET` la tolgono.
@@ -1700,6 +1715,7 @@ Tutti catturabili con `TRY`/`ON ERROR`; la scena resta quella di prima.
 | `DETAIL` con periodo non valido o banco pieno | `SCENE TERRAIN DETAIL: metri tra 0 e 100000` / `SCENE TERRAIN DETAIL: nessuno slot libero nel banco texture` |
 | `BAKETILE` senza campo, senza `SOURCE`/`path$` o con coordinate fuori piramide | `SCENE TERRAIN BAKETILE: serve un campo (SCENE TERRAIN GRID prima)` / `SCENE TERRAIN BAKETILE: serve SOURCE xyz|tms o un path` / `SCENE TERRAIN BAKETILE: lod 0..22 e x, y in 0..2^lod-1` |
 | PNG troncato o corrotto in una sorgente | `SCENE TERRAIN SOURCE: PNG non decodificabile o troncato` |
+| `GEOID` con argomento diverso da `on`/`off` | `SCENE TERRAIN GEOID: on|off` |
 
 Un **tile assente** non è un errore: la griglia resta a 0 e il terreno buca, così il difetto si
 vede invece di fermare il programma.
@@ -1719,7 +1735,7 @@ MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
 `scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`,
 `scene_terrain_reanchor.bas`, `scene_terrain_shadow.bas`, `scene_terrain_water.bas`,
-`scene_terrain_detail.bas`, `scene_terrain_baketile.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+`scene_terrain_detail.bas`, `scene_terrain_baketile.bas`, `scene_terrain_geoid.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
 lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
 DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
 `shared/minitests/3d/golden/`

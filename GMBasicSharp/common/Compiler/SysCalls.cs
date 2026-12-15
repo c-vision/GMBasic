@@ -762,6 +762,9 @@ public enum SysCall : ushort
     SCENE_TERRAIN_DETAIL = 610,       // (file$, metri)                   → gmb_scene_terrain_detail
     // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo ("" = sorgente).
     SCENE_TERRAIN_BAKETILE = 611,     // (lod, x, y, path$)               → gmb_scene_terrain_baketile
+    // P11.8 — ondulazione del geoide: flag ON/OFF. In coda: nessun codice esistente si
+    // rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_TERRAIN_GEOID = 612,        // (on)                             → gmb_scene_terrain_geoid
 }
 
 /// <summary>

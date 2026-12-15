@@ -796,30 +796,22 @@ int gmb_terrain_src_heights(int lod, int x, int y, double* h, int n,
  * passo dell'encoding e clamp ai limiti rappresentabili. */
 static uint32_t src_encode_z(double z)
 {
-    int r = 0, g = 0, b = 0;
     if (g_src.encoding == 0)
     {
         const double s = g_src.scale > 0.0 ? g_src.scale : 1.0;
         double v = z / s;
         if (!(v > 0.0)) v = 0.0;
         if (v > 255.0) v = 255.0;
-        r = g = b = (int)(v + 0.5);
-        if (r > 255) r = g = b = 255;
+        const uint32_t c = (uint32_t)(v + 0.5);
+        return 0xFF000000u | (c << 16) | (c << 8) | c;
     }
-    else
-    {
-        const double off = g_src.encoding == 1 ? 32768.0 : 10000.0;
-        const double mul = g_src.encoding == 1 ? 256.0 : 10.0;
-        double q = (z + off) * mul;
-        if (!(q > 0.0)) q = 0.0;
-        if (q > 16777215.0) q = 16777215.0;
-        uint32_t u = (uint32_t)(q + 0.5);
-        if (u > 16777215u) u = 16777215u;
-        r = (int)((u >> 16) & 0xFFu);
-        g = (int)((u >> 8) & 0xFFu);
-        b = (int)(u & 0xFFu);
-    }
-    return 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+    const double off = g_src.encoding == 1 ? 32768.0 : 10000.0;
+    const double mul = g_src.encoding == 1 ? 256.0 : 10.0;
+    double q = (z + off) * mul;
+    if (!(q > 0.0)) q = 0.0;
+    if (q > 16777215.0) q = 16777215.0;
+    const uint32_t u = (uint32_t)(q + 0.5);
+    return 0xFF000000u | (u & 0xFFFFFFu);
 }
 
 int64_t gmb_terrain_src_baketile(int lod, int x, int y, const char* path,

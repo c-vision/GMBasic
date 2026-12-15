@@ -166,6 +166,7 @@ void gmb_3d_terrain_scene_cleared(void)
     g_terrain.morph_forced = -1.0;
     g_terrain.skirt = TERRAIN_SKIRT_DEFAULT;
     g_terrain.shadow_on = 0;     /* P11.4: l'ombra del rilievo torna spenta */
+    g_terrain.geoid_on = 0;      /* P11.8: il geoide torna spento */
     gmb_3d_terrain_water_reset();   /* P11.5: l'acqua torna spenta (slot libero) */
     /* Anche la griglia della piramide torna al default (geodetico, maxlod 18):
      * `have_prof` a 0 la fa rinascere al primo uso. */
@@ -277,6 +278,7 @@ int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
     const double forced_keep = g_terrain.morph_forced;
     const double skirt_keep = g_terrain.skirt;
     const int shadow_keep = g_terrain.shadow_on;
+    const int geoid_keep = g_terrain.geoid_on;
     const double reanchor_keep = g_terrain.reanchor_m;
     (void)terrain_reset_impl(0);   /* il campo nuovo non butta l'immagine */
     /* P11.2: il campo nuovo conserva anche la finestra di riancoratura (è
@@ -289,6 +291,7 @@ int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
     g_terrain.morph_forced = forced_keep;
     g_terrain.skirt = skirt_keep;
     g_terrain.shadow_on = shadow_keep;   /* P11.4: GRID conserva l'ombra come morph/skirt */
+    g_terrain.geoid_on = geoid_keep;     /* P11.8: GRID conserva il geoide */
     g_terrain.zmin = g_terrain.zmax = 0.0;
     /* Origine di default: il centro dell'extent a quota 0. `SCENE TERRAIN ORIGIN`
      * la sposta su un punto dichiarato; senza ancora nessuna lettura ENU ha senso. */
@@ -452,8 +455,77 @@ int terrain_reanchor_if_far(float eye[3], float* yaw, float* pitch)
 
 /* ── letture geografiche ─────────────────────────────────────────────────── */
 
-/* Quota bilineare sul campo (metri, ellissoide WGS84). 0 fuori dall'extent — la
- * stessa sentinella di `GEO.TERRAINZ`, così le due superficie non divergono. */
+/* P11.8 — ondulazione del geoide: modello EGM96 a basso ordine, dichiarato.
+ * La griglia è di 15° (13 righe da −90° a +90°, 24 colonne da −180° a +165°),
+ * valori in metri del geoide EGM96 pubblico (NGA); l'interpolazione è bilineare
+ * con wrap sul meridiano. Errore dichiarato del modello: ±15 m (contro EGM96
+ * a 15′); al centro del tile lod 14 (8704, 4608) N = 40.404 m contro 43.417 m
+ * di EGM96. Nessun file esterno, nessuna rete. */
+#define TERRAIN_GEOID_ROWS 13
+#define TERRAIN_GEOID_COLS 24
+static const double TERRAIN_GEOID_15[TERRAIN_GEOID_ROWS][TERRAIN_GEOID_COLS] = {
+    { -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350, -29.5350 },
+    { -61.5305, -63.3183, -62.0393, -43.5601, -36.1053, -26.7631, -19.2062, -11.6677, -9.7978, -6.5613, -1.7703, 4.4254, 9.2581, 14.9038, 16.4667, 15.7197, 12.8792, 7.8696, 2.2619, -16.9115, -35.8737, -48.3744, -57.7321, -57.6212 },
+    { -46.3051, -40.4040, -32.4029, -29.0195, -23.6461, -19.8933, -11.1211, 2.2526, 20.1987, 16.0860, 23.5439, 19.1641, 15.1321, 23.6398, 28.9088, 34.4364, 32.5501, 27.4314, 8.8769, -7.9269, -24.6238, -32.8737, -29.6548, -40.1279 },
+    { 3.2404, -8.5528, -11.5382, -15.1926, -10.9323, -8.5289, -1.0193, 13.3887, 8.7243, -3.4802, 6.8002, 26.3276, 21.2428, 28.4552, 34.2900, 45.6429, 35.6041, 26.7954, 7.5872, -16.9566, -27.3504, -20.4129, -11.7966, -2.8349 },
+    { 47.5293, 13.5236, -1.4398, -12.0631, -10.4544, -6.3388, 0.8549, 14.6641, 17.7898, -7.3141, 3.4888, 14.1813, 21.4079, 31.7133, 30.2137, 19.1519, 14.9214, 0.1497, -25.1972, -39.2218, -22.5960, 0.4300, 31.6914, 35.9851 },
+    { 49.1282, 13.7484, 1.2483, -10.1165, -6.5670, -5.0697, -5.6284, 30.3697, 16.4004, -12.7553, -7.0558, 7.2664, 13.4218, 22.4524, -7.9800, -26.0881, -23.7876, -52.0140, -57.7708, -28.3679, 15.4354, 48.4410, 63.4286, 59.0226 },
+    { 21.1534, 15.1446, 12.7259, -6.8639, -23.1453, -17.5552, -4.2873, 19.5900, -12.6263, -23.1535, 2.1563, 18.7621, 17.1630, -1.1547, -9.8167, -43.3717, -62.7483, -100.3168, -63.2371, 14.4178, 58.3479, 71.9846, 63.3246, 40.6228 },
+    { 8.8076, 9.5603, -4.2963, -26.1030, -44.8434, -21.0063, 2.1272, -17.9589, -55.3797, -25.7702, 7.8453, 30.9207, 22.2450, 13.6856, 3.6511, -8.3461, -53.5793, -83.4781, -64.1372, -21.1978, 40.6138, 50.3282, 43.8622, 22.6358 },
+    { -7.5037, -5.9728, -15.8402, -34.3117, -42.4047, -24.0086, -27.2556, -45.8217, -40.7939, 1.2803, 30.1948, 39.5014, 35.3882, 29.8079, 16.2149, -4.1824, -15.0547, -46.4818, -34.0798, -42.3423, 7.0229, 36.0178, 19.3314, -3.6873 },
+    { -6.4326, -2.7987, -13.2723, -27.4348, -19.1646, -14.6215, -33.7890, -32.0751, -15.3980, 27.8543, 61.2694, 57.2251, 47.1396, 45.5370, 30.9748, 0.5701, -28.9470, -47.2761, -59.3005, -43.6414, 0.3717, 28.6802, 13.5901, -3.4319 },
+    { 0.4438, 11.8863, 13.4633, 6.6664, -15.9030, -35.8655, -47.0398, -29.9310, 4.8177, 41.2137, 63.7979, 59.9279, 48.2280, 29.3309, 15.9871, 10.0024, -3.8664, -26.3579, -33.9117, -31.1228, -16.6141, 5.2953, 16.2061, 12.5429 },
+    { 1.8447, 0.1139, -4.1008, -9.1282, -11.6940, -13.8267, -3.9868, 13.8723, 18.9426, 34.9651, 44.7484, 46.1249, 43.7224, 40.4073, 20.6068, 8.0098, 0.6874, -6.0542, -7.3108, -9.1382, -3.5094, -1.3013, 0.8640, 2.0309 },
+    { 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050, 13.6050 }
+};
+
+double gmb_scene_geoid_n(double lon, double lat)
+{
+    if (!isfinite(lon) || !isfinite(lat)) return 0.0;
+    while (lon < -180.0) lon += 360.0;
+    while (lon >= 180.0) lon -= 360.0;
+    if (lat < -90.0) lat = -90.0;
+    if (lat > 90.0) lat = 90.0;
+    const double fy = (lat + 90.0) / 15.0;
+    int i0 = (int)fy;
+    if (i0 < 0) i0 = 0;
+    if (i0 > TERRAIN_GEOID_ROWS - 2) i0 = TERRAIN_GEOID_ROWS - 2;
+    const double ty = fy - (double)i0;
+    const double fx = (lon + 180.0) / 15.0;
+    int j0 = (int)fx;
+    if (j0 < 0) j0 = 0;
+    if (j0 > TERRAIN_GEOID_COLS - 1) j0 = TERRAIN_GEOID_COLS - 1;
+    const double tx = fx - (double)j0;
+    const int j1 = (j0 + 1) % TERRAIN_GEOID_COLS;
+    const double a = TERRAIN_GEOID_15[i0][j0] * (1.0 - tx) + TERRAIN_GEOID_15[i0][j1] * tx;
+    const double b = TERRAIN_GEOID_15[i0 + 1][j0] * (1.0 - tx)
+                   + TERRAIN_GEOID_15[i0 + 1][j1] * tx;
+    return a * (1.0 - ty) + b * ty;
+}
+
+/* P11.8 — con GEOID acceso le quote proprie (campo o sorgente) sono ortometriche:
+ * ogni nodo del tile somma N(lon, lat) per la geometria ellissoidale. */
+void terrain_add_geoid(int lod, int x, int y, double* own)
+{
+    if (!g_terrain.geoid_on) return;
+    double lon_w, lon_e, lat_n, lat_s;
+    if (terrain_tile_extent(lod, x, y, &lon_w, &lon_e, &lat_n, &lat_s) != 0) return;
+    for (int j = 0; j < TERRAIN_GRID; j++)
+    {
+        const double lat = lat_s + (lat_n - lat_s)
+                         * (double)j / (double)TERRAIN_GRID_CELLS;
+        for (int i = 0; i < TERRAIN_GRID; i++)
+        {
+            const double lon = lon_w + (lon_e - lon_w)
+                             * (double)i / (double)TERRAIN_GRID_CELLS;
+            own[j * TERRAIN_GRID + i] += gmb_scene_geoid_n(lon, lat);
+        }
+    }
+}
+
+/* Quota bilineare sul campo (metri: ellissoide WGS84; con GEOID on il campo è
+ * ortometrico e l'ondulazione N si somma alla quota dei tile). 0 fuori
+ * dall'extent — la stessa sentinella di `GEO.TERRAINZ`. */
 double gmb_scene_terrain_z(double lon, double lat)
 {
     double z = 0.0;
@@ -724,6 +796,27 @@ static void terrain_invalidate_snapshot(void)
     g_snap.ntiles = 0;
     g_terrain.dirty = 1;
     g_terrain.snap_stale = 1;
+}
+
+/* P11.8 — `SCENE TERRAIN GEOID on|off` (default spento): le quote del campo e
+ * della sorgente sono ortometriche e la geometria dei tile somma N(lon, lat)
+ * del modello dichiarato. Cambiare il flag invalida lo snapshot (le quote
+ * proprie cambiano) e ricostruisce i tile al prossimo UPDATE/RENDER. */
+int64_t gmb_scene_terrain_geoid(int64_t on)
+{
+    if (on != 0 && on != 1)
+    {
+        gmb_3d_set_error("SCENE TERRAIN GEOID: on|off");
+        return GMB_3D_E_ARG;
+    }
+    const int v = (int)on;
+    if (v != g_terrain.geoid_on)
+    {
+        g_terrain.geoid_on = v;
+        terrain_invalidate_snapshot();
+    }
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
 }
 
 /* `SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]`: l'immagine del

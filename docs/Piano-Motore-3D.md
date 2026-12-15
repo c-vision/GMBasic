@@ -2014,7 +2014,7 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 | P11.5 | **Acqua** — **consegnato 2026-12-15**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | nuovo `gmb_3d_terrain_water.c`: piano 33×33 in coda (1089 vertici, 2048 triangoli), texture 128×1 per profondità, onda in place al tempo di scena; nessun rasterizzatore nuovo | MiniTest `3d/scene_terrain_water.bas` → `abovekeep= 1\|diff= 1\|shallowdeep= 1\|shallowgt= 1\|deepdiff= 1\|v= 2178\|t= 4096\|shallow= 7446469\|deep= 1854329\|same1= 1\|timediff= 1\|timeback= 1\|tick= 1\|bad= 2\|offsame= 1\|offhash= 1\|offcount= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
 | P11.6 | **Normal map / dettaglio** — **consegnato 2026-12-15**: una seconda immagine ripetuta sposta la normale per pixel (piano tangente T=est, B=nord, N=vertice) e una mappa piatta lascia il frame identico | `SCENE TERRAIN DETAIL "<png>" [, metri]` (default 64 m, `DETAIL ""` la toglie) | banda UV2 pigra in `gmb_3d_scene_buf.c`; UV2 in metri nel nodo da `gmb_3d_terrain_build.c` (tile, copia, gruppo stitched); clip di u2/v2 in `gmb_3d_frame.c` e campionamento in `gmb_3d_light_eval_n_detail`; raster in `gmb_3d_raster.c` | MiniTest `3d/scene_terrain_detail.bas` → `base= 1776917\|flatkeep= 1\|diff= 1\|bright= 1\|slope= 7503195\|expected= 1\|perioddiff= 1\|bad= 2\|offhash= 1\|offpix= 1\|ondiff= 1\|gridkeep= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
 | P11.7 | **Scrittura delle quote nella sorgente** — **consegnato 2026-12-15**: il rilievo del campo (`GRID` + `NODE`/`HEIGHTFIELD`) si salva in un tile XYZ/TMS come PNG dell'encoding corrente, atomico (`tmp`+`rename`) e con la cache aggiornata (blob + sidecar, CRC nuovo); un PNG troncato in sorgente è un errore esplicito | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` (`path$` omesso = percorso della `SOURCE` xyz/tms) | `gmb_terrain_src_baketile` in `gmb_3d_terrain_src.c` (encoding 0/1/2, scrittura atomica, cache/CRC); `gmb_scene_terrain_baketile` in `gmb_3d_terrain.c` (campiona il campo 33×33); decodifica fallita esplicita in `gmb_terrain_src_heights` | MiniTest `3d/scene_terrain_baketile.bas` → `z1= 260\|z2= 220\|file= 1\|hit= 1\|miss= 0\|z3= 300\|hits2= 1\|miss2= 0\|crchit= 1\|same= 1\|tms= 300\|tmsflip= 1\|expl= 300\|gray= 300\|gray2= 220\|terr= 300\|terr2= 220\|bad= 2\|bad= 4\|bad= 6\|bad= 8` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 1 blocco |
-| P11.8 | **Ondulazione del geoide (EGM96)**: quota ortometrica oltre l'ellissoide | `SCENE TERRAIN GEOID on\|off`, default off | tabella del geoide vendorizzata o modello a basso ordine, **dichiarato** (niente file esterni a runtime) | Differenza misurata fra `on` e `off` su un punto noto (entro la tolleranza dichiarata dal modello); nessuna rete nel test | 2 blocchi, **solo se serve**: senza una sorgente di quote ortometriche la voce non ha un caso d'uso |
+| P11.8 | **Ondulazione del geoide (EGM96)** — **consegnato 2026-12-15**: quota ortometrica oltre l'ellissoide con modello EGM96 a griglia 15° dichiarato (±15 m, nessun file esterno né rete) | `SCENE TERRAIN GEOID on\|off`, default off | tabella EGM96 15° in `gmb_3d_terrain.c`, `gmb_scene_geoid_n` + `gmb_scene_terrain_geoid` + `terrain_add_geoid`; N sommata ai nodi del tile in `terrain_tile_own` (`gmb_3d_terrain_build.c`); `TERRAINZ`/`TERRAINZENU` restano ortometrici, `TERRAINMORPHZ`/geometria ellissoidali | MiniTest `3d/scene_terrain_geoid.bas` → `field= 100\|off= 100\|diff= 40.4\|model= 1\|known= 1\|fieldkeep= 1\|gridkeep= 1\|resetoff= 1\|back= 1\|bad= 2` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
 | P11.9 | **Tile vettoriali**: feature (punti, linee, poligoni) lette da un tile e proiettate sul rilievo | `SCENE TERRAIN VECTOR "<file.json>"` | lettore JSON (cJSON, già nel runtime) + `SCENE LINE` (che già esiste) | MiniTest con due feature: `SCENE.LINES` cresce di 2, quote ai vertici = `TERRAINZ`, file sbagliato → errore catturabile | 3 blocchi |
 
 **Ordine.** P11.1a → P11.1b → P11.2 → P11.3 → P11.4 → P11.5 → P11.6 → P11.7 → P11.8 → P11.9. Il primo è
@@ -2215,6 +2215,28 @@ messaggio arriva a `TILE`/`UPDATE` e si cattura con `TRY`. Superficie: syscall i
 su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi,
 `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; sample `terrain_field.bas` →
 `baked= 260|bakehit= 1|bakemiss= 0`.
+
+**P11.8 — consegnato 2026-12-15.** `SCENE TERRAIN GEOID on|off` (default spento)
+interpreta le quote del campo e della sorgente come **ortometriche** e somma ai nodi
+di ogni tile l'ondulazione `N(lon, lat)` del geoide EGM96: modello dichiarato a
+griglia **15°** (13 righe × 24 colonne, −90°…+90° e −180°…+165°, interpolazione
+bilineare con wrap sul meridiano), tolleranza dichiarata **±15 m**, nessun file
+esterno né rete. Al centro del tile lod 14 (8704, 4608) `N = 40.404 m` contro
+`43.4167 m` di EGM96. `gmb_scene_geoid_n`, `terrain_add_geoid` e
+`gmb_scene_terrain_geoid` vivono in `gmb_3d_terrain.c`; `terrain_tile_own` in
+`gmb_3d_terrain_build.c` chiama `terrain_add_geoid` per il campo e, se il tile non
+è un buco, per la sorgente. `SCENE.TERRAINZ`/`TERRAINZENU` e `BAKETILE` restano
+ortometrici; `TERRAINMORPHZ`, vertici, normali e ombra sono ellissoidali `H + N`.
+`GRID` conserva il flag; `SCENE RESET` e `SCENE TERRAIN RESET` lo spengono;
+cambiarlo invalida lo snapshot e ricostruisce la coda al prossimo `UPDATE`/`RENDER`.
+Superficie: `SCENE_TERRAIN_GEOID = 612`, `TokenKind.SceneTerrainGeoid`
+(`GMB_TOK_COUNT 2836 → 2837`), emitter C99, VM/C (lista catturabile), IL
+(`IlProgramCompiler.Scene.cs`), PCode e FFI `Scene3DNative.TerrainGeoid`.
+Misurato: `scene_terrain_geoid.bas` →
+`field= 100|off= 100|diff= 40.4|model= 1|known= 1|fieldkeep= 1|gridkeep= 1|resetoff= 1|back= 1|bad= 2`
+su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi,
+`check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; sample `terrain_field.bas` →
+`geoid_diff= 40.4|geoid_known= 1|geoid_off= 1`.
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
 blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per

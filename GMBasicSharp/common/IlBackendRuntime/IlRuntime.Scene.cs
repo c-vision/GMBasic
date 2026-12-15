@@ -62,6 +62,8 @@ public static partial class IlRuntime
     public static void SceneTerrainDetail(string path, double metres) => CommonLib.Scene3DNative.TerrainDetail(path, metres);
     // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path vuoto = sorgente.
     public static void SceneTerrainBaketile(long lod, long x, long y, string path) => CommonLib.Scene3DNative.TerrainBakeTile(lod, x, y, path);
+    // P11.8 — ondulazione del geoide: flag on|off.
+    public static void SceneTerrainGeoid(long on) => CommonLib.Scene3DNative.TerrainGeoid(on);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

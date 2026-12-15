@@ -333,6 +333,8 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "DETAIL",      GMB_TOK_SceneTerrainDetail      },
         /* P11.7: scrittura del rilievo in un tile XYZ/TMS (path facoltativo). */
         { "BAKETILE",    GMB_TOK_SceneTerrainBaketile    },
+        /* P11.8: ondulazione del geoide (flag on|off). */
+        { "GEOID",       GMB_TOK_SceneTerrainGeoid       },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;
@@ -537,7 +539,8 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
              * non lo rivelerebbe (0 e' anche il valore corretto). Il lock e' il MiniTest
              * shared/minitests/3d/scene_flags_onoff.bas, che accende OGNI verbo con `on`. */
             || s->act_tk == (int)GMB_TOK_SceneTerrainOffline
-            || s->act_tk == (int)GMB_TOK_SceneTerrainShadow) {
+            || s->act_tk == (int)GMB_TOK_SceneTerrainShadow
+            || s->act_tk == (int)GMB_TOK_SceneTerrainGeoid) {
             const gmb_token_t* ft = gmb_p_cur(p);
             if (ft && (ft->kind == GMB_TOK_On || ft->kind == GMB_TOK_Off)) {
                 gmb_expr_t* fe = gmb_expr_num(ft->kind == GMB_TOK_On ? 1.0 : 0.0, line);

@@ -544,6 +544,13 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_terrain_shadow", a, 1, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrainGeoid)
+    {
+        /* P11.8: ondulazione del geoide (flag ON/OFF, il parser C lo ha già ridotto a 1/0). */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN GEOID on|off"); return; }
+        wscene(c, "gmb_scene_terrain_geoid", a, 1, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneTerrainWater)
     {
         /* P11.5: acqua — quota z e colore facoltativo (-1 = default). */

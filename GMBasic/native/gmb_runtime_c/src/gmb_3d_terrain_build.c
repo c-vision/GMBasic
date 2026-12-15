@@ -70,7 +70,9 @@ static int terrain_tile_own(int lod, int x, int y, double* own)
     {
         const int rc = gmb_terrain_src_heights(lod, x, y, own, TERRAIN_GRID,
                                               lon_w, lon_e, lat_n, lat_s);
-        return rc < 0 ? -1 : 0;
+        if (rc < 0) return -1;
+        if (rc == 0) terrain_add_geoid(lod, x, y, own);
+        return 0;
     }
     if (g_terrain.field == NULL) return -1;
     for (int j = 0; j < TERRAIN_GRID; j++)
@@ -84,6 +86,7 @@ static int terrain_tile_own(int lod, int x, int y, double* own)
             own[j * TERRAIN_GRID + i] = gmb_scene_terrain_z(lon, lat);
         }
     }
+    terrain_add_geoid(lod, x, y, own);
     return 0;
 }
 

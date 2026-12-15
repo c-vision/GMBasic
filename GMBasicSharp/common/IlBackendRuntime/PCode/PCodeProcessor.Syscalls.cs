@@ -360,7 +360,9 @@ internal sealed partial class PCodeProcessor
             // P11.6 (610): normal map / dettaglio — PNG o metri non validi catturabili.
             || code == (ushort)SysCall.SCENE_TERRAIN_DETAIL
             // P11.7 (611): scrittura del tile — campo mancante o I/O catturabili.
-            || code == (ushort)SysCall.SCENE_TERRAIN_BAKETILE)
+            || code == (ushort)SysCall.SCENE_TERRAIN_BAKETILE
+            // P11.8 (612): ondulazione del geoide — argomento non valido catturabile.
+            || code == (ushort)SysCall.SCENE_TERRAIN_GEOID)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1357,6 +1359,13 @@ internal sealed partial class PCodeProcessor
                 if (argCount >= 2) metres = PopNum(task);
                 var path = PopF(task) as string ?? "";
                 CommonLib.Scene3DNative.TerrainDetail(path, metres);
+                break;
+            }
+            // P11.8 — ondulazione del geoide (flag on|off).
+            case SysCall.SCENE_TERRAIN_GEOID:
+            {
+                var on = PopInt(task);
+                CommonLib.Scene3DNative.TerrainGeoid(on);
                 break;
             }
             // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo.

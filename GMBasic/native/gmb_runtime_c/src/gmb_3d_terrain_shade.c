@@ -73,6 +73,7 @@ void terrain_shadow_grid(int lod, int x, int y, const double* own, unsigned char
                 const double lon2 = lon + ux * d * inv_lon;
                 double zs = 0.0;
                 if (geo_terrain_sample(g_terrain.field, lon2, lat2, &zs) != 1) break;
+                if (g_terrain.geoid_on) zs += gmb_scene_geoid_n(lon2, lat2);
                 if (zs > h0 + d * tan_e + TERRAIN_SHADOW_EPS) { occ = 1; break; }
             }
             out[j * TERRAIN_GRID + i] = (unsigned char)(occ ? 0 : 255);

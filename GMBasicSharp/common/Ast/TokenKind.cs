@@ -2717,4 +2717,6 @@ public enum TokenKind
     SceneTerrainDetail,      // SCENE TERRAIN DETAIL "file.png" [, metri]
     // P11.7 — scrittura del rilievo in un tile XYZ/TMS (path facoltativo).
     SceneTerrainBaketile,    // SCENE TERRAIN BAKETILE lod, x, y [, path$]
+    // P11.8 — ondulazione del geoide: quota ortometrica oltre l'ellissoide.
+    SceneTerrainGeoid,       // SCENE TERRAIN GEOID on|off
 }

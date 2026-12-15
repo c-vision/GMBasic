@@ -55,8 +55,9 @@ C'è anche un fatto scomodo da mettere per iscritto: **la stessa persona ha lett
 | 7 | Microsoft DX9 (attenuation, spotlight, fog formulas) · Gaffer on Games (fixed timestep, lockstep) · Godot/SDL docs (input map, audio 3D, `SDL_RenderPresent` main-thread) | articoli/documentazione | lampade point/spot, fog lineare/exp, passo fisso e replay, mappa input, audio posizionale, thread di present |
 | 8 | `gmbsuite` / `shared/libs/graphics` (codice **nostro**) | codice nostro | riuso diretto: math, camera, ray, mesh, raster, colormap |
 | 9 | osgEarth (Pelican Mapping) — `Profile`/`TileKey`, `ElevationQuery`, `TerrainLayer`, `FileSystemCache`; **MIT** (le versioni fino alla 3.x erano LGPL-3.0) | codice/documentazione | **solo semantica** del terreno georeferenziato: profilo e chiave di tile, quota bilineare, morphing dei vertici con fattore per tile, layer `MBTiles`/`TMS`/`XYZ`, cache su disco con cache negativa. Nessuna riga, tabella o costante riportata: la nostra espressione è `shared/libs/geo` + `gmb_3d_terrain*.c`, con i comportamenti in §3.4 (`G-*`) della specifica |
+| 10 | NGA EGM96 (Earth Gravitational Model 1996) — griglia pubblica del geoide; valori letti anche con GeographicLib `GeoidEval` per la verifica | dati geodetici pubblici | valori dell'ondulazione `N` a basso ordine (griglia 15°, 13×24) vendorizzati in `gmb_3d_terrain.c` come ammesso da P11.8, con tolleranza dichiarata ±15 m; nessun codice o espressione di terzi |
 
-Nessuna fonte è stata copiata in `docs/` o nel codice; le righe 1–9 sono citazioni di studio.
+Nessuna fonte è stata copiata in `docs/` o nel codice; le righe 1–10 sono citazioni di studio (i valori EGM96 della riga 10 sono dati geodetici pubblici).
 
 ---
 

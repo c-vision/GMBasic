@@ -103,6 +103,8 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainDetail => SysCall.SCENE_TERRAIN_DETAIL,
         // P11.7 — scrittura del rilievo in un tile XYZ/TMS.
         TokenKind.SceneTerrainBaketile => SysCall.SCENE_TERRAIN_BAKETILE,
+        // P11.8 — ondulazione del geoide.
+        TokenKind.SceneTerrainGeoid => SysCall.SCENE_TERRAIN_GEOID,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,
