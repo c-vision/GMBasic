@@ -6261,6 +6261,16 @@ static void vm_sys_scene_terrain_shadow(gmb_vm_t* vm, gmb_task_t* task, int code
     vm_pop_args_ordered(task, a, n);
     if (n >= 1) (void)gmb_scene_terrain_shadow((int64_t)vm_world_num(&a[0]));
 }
+/* P11.5 — acqua: quota z e colore facoltativo (-1 = default). */
+static void vm_sys_scene_terrain_water(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[2];
+    int n = argc > 2 ? 2 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1)
+        (void)gmb_scene_terrain_water(vm_world_num(&a[0]),
+                                      n >= 2 ? (int64_t)vm_world_num(&a[1]) : -1);
+}
 /* P10.5/P10.6 — sorgente MBTiles/TMS/XYZ, codifica, cache e offline. Le stringhe
  * arrivano come gmb_obj_string_t (stessa estrazione di SCENE LOAD). */
 static const char* vm_scene_str(const gmb_stack_entry_t* e) {
@@ -8657,6 +8667,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_IMAGE, vm_sys_scene_terrain_image },
     { GMB_SC_SCENE_TERRAIN_REANCHOR, vm_sys_scene_terrain_reanchor },
     { GMB_SC_SCENE_TERRAIN_SHADOW, vm_sys_scene_terrain_shadow },
+    { GMB_SC_SCENE_TERRAIN_WATER, vm_sys_scene_terrain_water },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9156,7 +9167,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P11.2 (607): riancoratura dell'origine, in coda. */
                                 || code == GMB_SC_SCENE_TERRAIN_REANCHOR
                                 /* P11.4 (608): ombra del rilievo, in coda. */
-                                || code == GMB_SC_SCENE_TERRAIN_SHADOW;
+                                || code == GMB_SC_SCENE_TERRAIN_SHADOW
+                                /* P11.5 (609): acqua del terreno, in coda. */
+                                || code == GMB_SC_SCENE_TERRAIN_WATER;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

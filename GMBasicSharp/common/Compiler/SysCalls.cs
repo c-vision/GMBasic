@@ -755,6 +755,9 @@ public enum SysCall : ushort
     // P11.4 — ombra del rilievo: flag ON/OFF. In coda: nessun codice esistente si
     // rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_TERRAIN_SHADOW = 608,       // (on)                             → gmb_scene_terrain_shadow
+    // P11.5 — acqua del terreno: quota z e colore facoltativo (-1 = default).
+    // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_TERRAIN_WATER = 609,        // (z, colore)                      → gmb_scene_terrain_water
 }
 
 /// <summary>

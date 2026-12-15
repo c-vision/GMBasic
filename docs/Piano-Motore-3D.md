@@ -2011,7 +2011,7 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 | P11.2 | **Ri-ancoraggio dell'origine ENU** — **consegnato 2026-12-14**: quando la camera esce dalla finestra l'origine si sposta sul punto della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spenta, default) e lettura `SCENE.TERRAINANCHORS()` = riancoraggi dall'ultimo campo | `gmb_scene_terrain_origin` come unica ricostruzione (la via nuova la chiama, non la copia); la camera si rilegge nel frame nuovo (ENU → ECEF → ENU), non si trasla | MiniTest `3d/scene_terrain_reanchor.bas` → `inwin= 0\|moved= 1\|coherent= 1\|tex= 1\|moved2= 2\|coherent2= 1\|offx= 1\|offn= 2\|reset= 0\|render= 1\|lineanch= 1\|linex= 1\|linetiles= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
 | P11.3 | **Stitching a indici condivisi** — **consegnato 2026-12-15**: i tile pinnati adiacenti dello stesso passo formano un solo oggetto con i 33 nodi del lato condivisi (un vertice solo) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` (gruppi `terrain_emit_group`); snapshot per tile (P10.4), morph in place per i tile isolati | MiniTest `3d/scene_terrain_stitch.bas` → `t2= 2\|v2= 2434\|tr2= 4608\|t3= 3\|v3= 3585\|t4= 4\|v4= 4769\|tr4= 9216\|s0= 4\|sv0= 4257\|str= 8192\|draw= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 1 blocco |
 | P11.4 | **Ombra del rilievo** — **consegnato 2026-12-15**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | MiniTest `3d/scene_terrain_shadow.bas` → `offsame= 1\|diff= 1\|litkeep= 1\|dark= 1\|litgt= 1\|on= 7503195\|dark= 1776917\|back= 1\|off= 7503195\|offdark= 7503195` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; banco `--shadow`: build 0,25→0,73 ms/tile (8 tile), frame mediano 3,72→3,73 / 13,95→13,97 / 26,83→26,96 ms | 2 blocchi |
-| P11.5 | **Acqua**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | solo motore: piano + triangoli nella coda, nessun rasterizzatore nuovo | `SCENE.PIXEL` sopra/sotto il pelo e caso di quota fuori dal rilievo (errore catturabile); `WORLD TICK` non cambia i conteggi; frame a due istanti con `TIME` forzato è riproducibile (hash uguale) | 2 blocchi |
+| P11.5 | **Acqua** — **consegnato 2026-12-15**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | nuovo `gmb_3d_terrain_water.c`: piano 33×33 in coda (1089 vertici, 2048 triangoli), texture 128×1 per profondità, onda in place al tempo di scena; nessun rasterizzatore nuovo | MiniTest `3d/scene_terrain_water.bas` → `abovekeep= 1\|diff= 1\|shallowdeep= 1\|shallowgt= 1\|deepdiff= 1\|v= 2178\|t= 4096\|shallow= 7446469\|deep= 1854329\|same1= 1\|timediff= 1\|timeback= 1\|tick= 1\|bad= 2\|offsame= 1\|offhash= 1\|offcount= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
 | P11.6 | **Normal map / dettaglio**: un secondo canale di immagine che sposta la normale per pixel e una texture di dettaglio ripetuta | `SCENE TERRAIN DETAIL "<png>" [, metri]` | `gmb_3d_terrain_build.c` (UV2) + il campionamento in `gmb_3d_light_eval` | MiniTest con una normal map a pendenza nota: il fattore di luce cambia del valore atteso; `DETAIL ""` → frame identico a prima | 2 blocchi |
 | P11.7 | **Scrittura delle quote nella sorgente**: salvare il rilievo modificato (`NODE`/`HEIGHTFIELD`) in un tile XYZ/TMS, in modo atomico e con l'encoding corrente | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | `gmb_3d_terrain_src.c` (scrittura `tmp`+`rename`, CRC aggiornato) | Scrittura in una cartella temporanea e rilettura con `SOURCE` nello stesso test: quote identiche a quelle scritte, tile `nocache` = 0 alla seconda lettura, file troncato → errore esplicito | 1 blocco |
 | P11.8 | **Ondulazione del geoide (EGM96)**: quota ortometrica oltre l'ellissoide | `SCENE TERRAIN GEOID on\|off`, default off | tabella del geoide vendorizzata o modello a basso ordine, **dichiarato** (niente file esterni a runtime) | Differenza misurata fra `on` e `off` su un punto noto (entro la tolleranza dichiarata dal modello); nessuna rete nel test | 2 blocchi, **solo se serve**: senza una sorgente di quote ortometriche la voce non ha un caso d'uso |
@@ -2147,6 +2147,25 @@ build 0,11 → 0,19 ms/tile (2 tile) e 0,25 → 0,73 ms/tile (8 tile); il frame 
 3,72 → 3,73 ms (320×180), 13,95 → 13,97 ms (640×360), 26,83 → 26,96 ms (960×540): il costo
 dell'ombra è tutto alla costruzione, nessuna allocazione per frame. Guida: capitolo 4 di
 `SCENE-Guida-Utente.md`.
+
+**P11.5 — consegnato 2026-12-15.** L'acqua vive in `gmb_3d_terrain_water.c`: un piano
+33×33 nodi sull'extent del campo (1089 vertici, 2048 triangoli) accodato **dopo i tile** in
+`terrain_rebuild`, quindi oggetto mesh normale senza rasterizzatore nuovo. La quota `z`
+deve stare in `(zmin, zmax)` del campo (errore BASIC catturabile altrimenti); `colore` è
+`0xRRGGBB`, default `0x2E6FA8`. La texture 128×1 per profondità sta in uno slot del banco
+fuori dal corrente: riva chiara a `u=0` (profondità 0), fondo scuro a `u=1` (profondità
+massima); le UV sono mappate sui centri dei texel (`(W−1)/W`) perché il campionatore fa
+wrap e `u=1` tornerebbe a 0. L'onda è deterministica: due sinusoidi in metri sul piano ENU
+(`4·sin(0.035x+0.02z+1.5t) + 2·sin(0.05x−0.04z−2.3t)`), `t` da `gmb_scene_time_now()`;
+a ogni `RENDER` `gmb_3d_terrain_water_tick()` riscrive quota, normali e AABB in place,
+nessuna allocazione per frame. `WATER 0` spegne e libera lo slot; `SCENE RESET`,
+`TERRAIN RESET` e `GRID` la spengono. Superficie: syscall in coda
+`SCENE_TERRAIN_WATER = 609`, `TokenKind.SceneTerrainWater` (`GMB_TOK_COUNT 2833 → 2834`),
+emitter C99, VM/C (lista catturabile), IL, PCode e FFI `Scene3DNative.TerrainWater`.
+Misurato: `scene_terrain_water.bas` →
+`abovekeep= 1|diff= 1|shallowdeep= 1|shallowgt= 1|deepdiff= 1|v= 2178|t= 4096|shallow= 7446469|deep= 1854329|same1= 1|timediff= 1|timeback= 1|tick= 1|bad= 2|offsame= 1|offhash= 1|offcount= 1`
+(su 4 gambe, parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi; sample
+`terrain_field.bas` → `water_on= 1|water_off= 1`.
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
 blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per

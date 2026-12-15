@@ -327,6 +327,8 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "REANCHOR",    GMB_TOK_SceneTerrainReanchor    },
         /* P11.4: l'ombra del rilievo (raggi sul campo dalla luce). */
         { "SHADOW",      GMB_TOK_SceneTerrainShadow      },
+        /* P11.5: l'acqua (piano a quota z, colore facoltativo). */
+        { "WATER",       GMB_TOK_SceneTerrainWater       },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

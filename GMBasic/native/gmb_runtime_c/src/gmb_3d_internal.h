@@ -374,5 +374,8 @@ int  gmb_3d_scene_light_dir_get(float dir[3]);
 /* P11.4 — una SCENE LIGHT nuova cambia le ombre: se `SHADOW` è acceso il
  * terreno si ricostruisce al prossimo UPDATE/RENDER. */
 void gmb_3d_terrain_shadow_light_changed(void);
+/* P11.5 — onda dell'acqua al tempo di scena corrente (in place, nessuna
+ * allocazione). La chiama RENDER dopo il campionamento delle piste. */
+void gmb_3d_terrain_water_tick(void);
 
 #endif /* GMB_3D_INTERNAL_H */

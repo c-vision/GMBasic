@@ -2711,4 +2711,6 @@ public enum TokenKind
     SceneTerrainReanchor,    // SCENE TERRAIN REANCHOR km — finestra in km (0 = spenta)
     // P11.4 — ombra del rilievo: il terreno fa ombra a sé stesso.
     SceneTerrainShadow,      // SCENE TERRAIN SHADOW on|off — ombra del rilievo
+    // P11.5 — acqua del terreno: piano a quota z, colore facoltativo.
+    SceneTerrainWater,       // SCENE TERRAIN WATER z [, colore] — acqua e onda
 }

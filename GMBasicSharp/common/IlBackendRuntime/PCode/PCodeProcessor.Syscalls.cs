@@ -354,7 +354,9 @@ internal sealed partial class PCodeProcessor
             // P11.2 (607): la riancoratura — km fuori scala resta catturabile.
             || code == (ushort)SysCall.SCENE_TERRAIN_REANCHOR
             // P11.4 (608): l'ombra del rilievo — un rifiuto resta catturabile.
-            || code == (ushort)SysCall.SCENE_TERRAIN_SHADOW)
+            || code == (ushort)SysCall.SCENE_TERRAIN_SHADOW
+            // P11.5 (609): l'acqua del terreno — quota fuori rilievo catturabile.
+            || code == (ushort)SysCall.SCENE_TERRAIN_WATER)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1333,6 +1335,15 @@ internal sealed partial class PCodeProcessor
             {
                 var on = PopInt(task);
                 CommonLib.Scene3DNative.TerrainShadow(on);
+                break;
+            }
+            // P11.5 — acqua: quota z e colore facoltativo (-1 = default).
+            case SysCall.SCENE_TERRAIN_WATER:
+            {
+                long color = -1;
+                if (argCount >= 2) color = PopInt(task);
+                var z = PopNum(task);
+                CommonLib.Scene3DNative.TerrainWater(z, color);
                 break;
             }
             // P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline.

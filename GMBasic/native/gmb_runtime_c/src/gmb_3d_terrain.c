@@ -165,6 +165,7 @@ void gmb_3d_terrain_scene_cleared(void)
     g_terrain.morph_forced = -1.0;
     g_terrain.skirt = TERRAIN_SKIRT_DEFAULT;
     g_terrain.shadow_on = 0;     /* P11.4: l'ombra del rilievo torna spenta */
+    gmb_3d_terrain_water_reset();   /* P11.5: l'acqua torna spenta (slot libero) */
     /* Anche la griglia della piramide torna al default (geodetico, maxlod 18):
      * `have_prof` a 0 la fa rinascere al primo uso. */
     g_terrain.have_prof = 0;
@@ -189,6 +190,7 @@ static int64_t terrain_reset_impl(int drop_image)
     const double bx3 = g_terrain.img_box[3];
     if (drop_image && g_terrain.img_slot > 0)
         gmb_3d_scene_release_texture_slot(g_terrain.img_slot);
+    terrain_water_release();   /* P11.5: RESET/GRID spengono l'acqua, slot libero */
     if (g_terrain.have_base)
     {
         /* `gmb_3d_scene_truncate` rifiuta un taglio che non sia la coda della

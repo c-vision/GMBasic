@@ -302,4 +302,19 @@ SUB Main()
   r = 0
   IF SCENE.HASH() = h THEN r = 1
   PRINT "shadow_back="; r
+
+  ' ── P11.5: acqua ──────────────────────────────────────────────────────────
+  ' Piano d'acqua a 150 m (dentro il rilievo 0..300): il frame cambia, la
+  ' textura per profondità e l'onda entrano da sole. `WATER 0` lo spegne e
+  ' riporta il frame a quello di prima.
+  SCENE TERRAIN WATER 150
+  SCENE RENDER
+  r = 0
+  IF SCENE.HASH() <> h THEN r = 1
+  PRINT "water_on="; r
+  SCENE TERRAIN WATER 0
+  SCENE RENDER
+  r = 0
+  IF SCENE.HASH() = h THEN r = 1
+  PRINT "water_off="; r
 END SUB

@@ -544,6 +544,22 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_terrain_shadow", a, 1, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrainWater)
+    {
+        /* P11.5: acqua — quota z e colore facoltativo (-1 = default). */
+        if (n != 1 && n != 2)
+        {
+            c99_fail(c, s->line, "SCENE TERRAIN WATER z [, colore]");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_water(");
+        emit_expr(c, a[0]);
+        if (n == 2) { sb_put(&c->out, ", "); emit_expr(c, a[1]); }
+        else sb_put(&c->out, ", -1");
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
     /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline. Le due
      * stringhe di SOURCE e la cartella di CACHE passano da `emit_str_operand`
      * (gmb_string_t → `.data`), come SCENE LOAD. */

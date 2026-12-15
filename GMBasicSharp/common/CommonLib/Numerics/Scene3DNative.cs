@@ -713,6 +713,12 @@ public static class Scene3DNative
     public static long TerrainShadow(long on)
     { var rc = TerrainShadowRaw(on); Check(rc); return rc; }
 
+    // P11.5 — acqua: quota z e colore facoltativo (-1 = default).
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_water", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainWaterRaw(double z, long color);
+    public static long TerrainWater(double z, long color)
+    { var rc = TerrainWaterRaw(z, color); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

@@ -1424,6 +1424,7 @@ int64_t gmb_scene_render(void)
      * scrivono la trasformazione negli oggetti: il resto del frame legge quella,
      * come se fosse stata data con OBJPOS. Nessuna allocazione. */
     gmb_3d_key_sample(); gmb_3d_skin_pose_all(); gmb_3d_sound_update();   /* M-SKIN/M-SND: 1/frame */
+    gmb_3d_terrain_water_tick();   /* P11.5: onda dell'acqua al tempo di scena */
     /* Una scena può essere fatta di solo cielo o di soli thing: il render non
      * deve pretendere una mesh (M-ORDER/M-SKY/M-THINGS). */
     if (g_scene.nobj <= 0 && g_scene.nt <= 0 && g_scene.nl <= 0 && g_scene_sky == NULL)

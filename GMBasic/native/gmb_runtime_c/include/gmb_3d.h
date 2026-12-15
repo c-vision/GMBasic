@@ -629,6 +629,11 @@ int64_t gmb_scene_terrain_anchors(void);
  * La banda è per vertice e si calcola alla costruzione (nessuna allocazione per
  * frame); il termine entra in `gmb_3d_light_eval`. */
 int64_t gmb_scene_terrain_shadow(int64_t on);
+/* P11.5 — `SCENE TERRAIN WATER z [, colore]`: un piano d'acqua alla quota `z`
+ * (metri, dentro il rilievo del campo), con colore per profondità e onda
+ * deterministica nel tempo di scena (`SCENE TIME`). Colore 0xRRGGBB omesso =
+ * blu; `WATER 0` spegne l'acqua e libera lo slot della texture. */
+int64_t gmb_scene_terrain_water(double z, int64_t color);
 /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
  * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
  * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e

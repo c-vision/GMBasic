@@ -183,6 +183,9 @@ public sealed partial class Parser
             // P11.4 — ombra del rilievo: un flag, spento di default.
             TokenKind.SceneTerrainShadow => SceneCmd(command, SceneFlagArg(parser,
                 "SCENE TERRAIN SHADOW on|off")),
+            // P11.5 — acqua: quota z e colore facoltativo (0xRRGGBB).
+            TokenKind.SceneTerrainWater => SceneCmd(command, SceneArgs(parser, 1, 2,
+                "SCENE TERRAIN WATER z [, colore]")),
             // Resti di P10 — griglia della piramide e campo n×n in un colpo. Il secondo
             // argomento di HEIGHTFIELD è il VETTORE delle quote (`z()`), non un valore.
             TokenKind.SceneTerrainProfile => SceneCmd(command, SceneArgs(parser, 1, 2,
@@ -322,6 +325,7 @@ public sealed partial class Parser
         "IMAGE" => TokenKind.SceneTerrainImage,
         "REANCHOR" => TokenKind.SceneTerrainReanchor,
         "SHADOW" => TokenKind.SceneTerrainShadow,
+        "WATER" => TokenKind.SceneTerrainWater,
         _ => TokenKind.Unknown
     };
 

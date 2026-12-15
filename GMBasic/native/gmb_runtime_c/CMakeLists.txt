@@ -1003,6 +1003,8 @@ add_library(gmb_3d SHARED
     src/gmb_3d_terrain_mesh.c
     # P11.4 — ombra del rilievo: raggi sul campo lungo la luce, un byte per nodo.
     src/gmb_3d_terrain_shade.c
+    # P11.5 — acqua: piano in coda, colore per profondità, onda deterministica.
+    src/gmb_3d_terrain_water.c
     # P10.5/P10.6: lettori MBTiles/TMS/XYZ e cache su disco (blob, CRC, negativa,
     # LRU): dominio con stato proprio, separato dal dispatcher del terreno.
     src/gmb_3d_terrain_src.c

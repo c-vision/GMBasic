@@ -56,6 +56,8 @@ public static partial class IlRuntime
     public static void SceneTerrainReanchor(double km) => CommonLib.Scene3DNative.TerrainReanchor(km);
     // P11.4 — ombra del rilievo: flag on|off.
     public static void SceneTerrainShadow(long on) => CommonLib.Scene3DNative.TerrainShadow(on);
+    // P11.5 — acqua: quota z e colore facoltativo (-1 = default).
+    public static void SceneTerrainWater(double z, long color) => CommonLib.Scene3DNative.TerrainWater(z, color);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

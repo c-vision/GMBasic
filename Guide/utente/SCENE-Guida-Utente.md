@@ -68,7 +68,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE PRESENT` | copia il target 3D nella pagina 2D corrente |
 | Comando | `SCENE SAVE path$` | salva il frame corrente in PNG |
 | Comando | `SCENE SOUND n, freq, dur, x, y, z, dist, vol` | sorgente audio posizionale nello slot `n` (`1..16`): il listener è la camera |
-| Comando | `SCENE TERRAIN <verbo> …` | terreno georeferenziato: `RESET`, `GRID`, `NODE`, `ORIGIN`, `TILE`, `SSE`, `RESIDENT`, `UPDATE`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`, `PROFILE`, `HEIGHTFIELD`, `IMAGE` (capitolo 4) |
+| Comando | `SCENE TERRAIN <verbo> …` | terreno georeferenziato: `RESET`, `GRID`, `NODE`, `ORIGIN`, `TILE`, `SSE`, `RESIDENT`, `UPDATE`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`, `PROFILE`, `HEIGHTFIELD`, `IMAGE`, `SHADOW`, `WATER` (capitolo 4) |
 | Funzione | `SCENE.VERTS()` | vertici dichiarati |
 | Funzione | `SCENE.TRIS()` | triangoli dichiarati |
 | Funzione | `SCENE.TEXSLOTS()` | slot del banco texture ancora liberi (`0…8`) |
@@ -1504,6 +1504,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Comando | `SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]` | l'immagine del terreno in uno slot del banco fuori da quello corrente; box omesso = extent del campo |
 | Comando | `SCENE TERRAIN REANCHOR km` | finestra della riancoratura dell'origine ENU (`0` = spenta, default) |
 | Comando | `SCENE TERRAIN SHADOW on\|off` | ombra del rilievo: il terreno fa ombra a sé stesso (default **off**) |
+| Comando | `SCENE TERRAIN WATER z [, colore]` | piano d'acqua a quota `z` con colore per profondità e onda deterministicamente nel tempo (`WATER 0` lo spegne) |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
 | Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
 | Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
@@ -1607,6 +1608,22 @@ alla costruzione (nessuna allocazione per frame). Con `SHADOW off` — il defaul
 non vengono toccati e il frame è **identico** a prima. `SCENE TERRAIN GRID` conserva il
 flag come morph e skirt; `SCENE RESET` e `SCENE TERRAIN RESET` lo riportano a spento.
 
+**Acqua (P11.5).** `SCENE TERRAIN WATER z [, colore]` aggiunge un **piano d'acqua**
+alla quota `z` (metri, dentro il rilievo del campo: `zmin < z < zmax`, altrimenti è un
+errore catturabile; `WATER 0` la spegne). Il piano è un oggetto mesh normale **in coda
+dopo i tile** — 33×33 nodi sull'extent del campo, 1089 vertici e 2048 triangoli — quindi
+non c'è un secondo rasterizzatore: clip, z-buffer, luce e `RENDER` sono quelli di
+sempre. Il colore dipende dalla **profondità** (quota dell'acqua meno quota del campo):
+una texture di 128 colonne va dalla riva chiara al fondo scuro; `colore` è `0xRRGGBB`,
+omesso = `0x2E6FA8`. L'**onda** è deterministica nel tempo di scena (`SCENE TIME`): due
+sinusoidi in metri sul piano ENU (ampiezza 6 m, lunghezza d'onda ~125–180 m); a ogni
+`RENDER` quota e normali dei vertici si riscrivono in place, senza allocazioni. Lo
+stesso `SCENE TIME` dà lo stesso hash, un istante diverso cambia il frame, e tornando
+all'istante di prima si torna all'hash di prima. Il piano non cambia i conteggi del
+terreno (`SCENE.TERRAINTRIS()` conta solo i tile) e `WORLD TICK` non lo tocca.
+`SCENE TERRAIN GRID` spegne l'acqua (la quota dichiarata valeva per il rilievo vecchio);
+`SCENE RESET` e `SCENE TERRAIN RESET` la spengono e liberano lo slot della texture.
+
 ### 4.3 Default, `RESET` e costi
 
 | Voce | Default | `SCENE RESET` | `SCENE TERRAIN RESET` |
@@ -1616,6 +1633,7 @@ flag come morph e skirt; `SCENE RESET` e `SCENE TERRAIN RESET` lo riportano a sp
 | morphing / fattore / skirt | `on` / automatico / `2` | **tornano ai default** | tornano ai default |
 | finestra di riancoratura | spenta (`0`) | **resta** | torna a `0` |
 | ombra del rilievo | spenta (`SHADOW off`) | torna spenta | torna spenta |
+| acqua | spenta (`WATER 0`) | torna spenta | torna spenta (slot libero) |
 | `SSE` / `RESIDENT` | `8` / `64` | **restano** | tornano ai default |
 | `PROFILE` | geodetico, `maxlod 18` | torna ai default | torna ai default |
 | immagine del terreno | nessuna | **resta** | liberata (lo slot torna libero) |
@@ -1623,7 +1641,8 @@ flag come morph e skirt; `SCENE RESET` e `SCENE TERRAIN RESET` lo riportano a sp
 Il reset del terreno è **`SCENE TERRAIN RESET`**. `SCENE TERRAIN GRID` ricostruisce il campo ma
 **conserva le opzioni della scena**: `SSE`, `RESIDENT`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SHADOW` e l'**immagine
 del terreno** (`SCENE.TERRAINTEX()` non cambia), come una camera nuova non cambia la texture della
-scena. La tolgono solo `IMAGE ""` e `SCENE TERRAIN RESET`, che liberano lo slot.
+scena. La tolgono solo `IMAGE ""` e `SCENE TERRAIN RESET`, che liberano lo slot. L'**acqua**
+invece si spegne con `GRID`: la quota dichiarata valeva per il rilievo vecchio.
 
 Un cambio di passo di morph si scrive **in place**: i contatori non cambiano. Un cambio di `SKIRT`
 cambia la topologia, quindi la coda della scena si ricostruisce. Un `UPDATE` scrive la geometria;
@@ -1647,6 +1666,7 @@ Tutti catturabili con `TRY`/`ON ERROR`; la scena resta quella di prima.
 | `IMAGE` con il banco texture pieno | `SCENE TERRAIN IMAGE: nessuno slot libero nel banco texture` |
 | `IMAGE` con un PNG illeggibile | `SCENE TERRAIN IMAGE: PNG non decodificabile` |
 | `REANCHOR` fuori scala | `SCENE TERRAIN REANCHOR: chilometri tra 0 e 20000` |
+| `WATER` con quota fuori dal rilievo o colore non valido | `SCENE TERRAIN WATER: quota fuori dal rilievo (0.000..300.000)` / `SCENE TERRAIN WATER: colore tra 0 e 16777215` |
 
 Un **tile assente** non è un errore: la griglia resta a 0 e il terreno buca, così il difetto si
 vede invece di fermare il programma.
@@ -1665,7 +1685,7 @@ Il terreno ha quattro guide di dettaglio:
 MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
 `scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`,
-`scene_terrain_reanchor.bas`, `scene_terrain_shadow.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+`scene_terrain_reanchor.bas`, `scene_terrain_shadow.bas`, `scene_terrain_water.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
 lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
 DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
 `shared/minitests/3d/golden/`

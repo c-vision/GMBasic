@@ -1084,6 +1084,7 @@ int64_t terrain_rebuild(const terrain_key_t* keys, int n)
         }
         for (int t = 0; t < m; t++) g_terrain.resident[grp[t]] = keys[grp[t]];
     }
+    if (rc == GMB_3D_OK) rc = terrain_water_append();   /* P11.5: piano d'acqua in coda */
     if (rc != GMB_3D_OK)
     {
         gmb_3d_scene_truncate(g_terrain.base_nv, g_terrain.base_nt, g_terrain.base_nobj);

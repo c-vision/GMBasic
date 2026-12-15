@@ -223,6 +223,16 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainShadow)));
                 return;
 
+            // P11.5 — acqua: quota z e colore facoltativo (-1 = default).
+            case TokenKind.SceneTerrainWater:
+                if (a.Length < 1 || a.Length > 2)
+                    throw new NotSupportedException(
+                        $"Backend IL: SCENE TERRAIN WATER z [, colore] — ricevuti {a.Length} argomenti.");
+                EmitDoubleArgument(a[0]);
+                if (a.Length == 2) EmitInt64Argument(a[1]); else _il.Emit(OpCodes.Ldc_I8, -1L);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainWater)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

@@ -97,6 +97,8 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainReanchor => SysCall.SCENE_TERRAIN_REANCHOR,
         // P11.4 — ombra del rilievo.
         TokenKind.SceneTerrainShadow => SysCall.SCENE_TERRAIN_SHADOW,
+        // P11.5 — acqua del terreno.
+        TokenKind.SceneTerrainWater => SysCall.SCENE_TERRAIN_WATER,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

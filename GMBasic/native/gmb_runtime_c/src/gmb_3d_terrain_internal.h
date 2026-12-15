@@ -117,6 +117,22 @@ typedef struct terrain_state {
     double   skirt;                /* metri sotto il bordo (default 2, 0 = spenta) */
     /* P11.4 — ombra del rilievo (SCENE TERRAIN SHADOW, default spenta). */
     int      shadow_on;
+    /* P11.5 — acqua: quota (0 = spenta), colore base, slot della texture di
+     * profondità e oggetto del piano nella coda. Le posizioni orizzontali e le
+     * quote base dei 33×33 nodi vivono qui per l'onda in place (nessuna
+     * allocazione per frame). */
+    int      water_on;
+    double   water_level;
+    int      water_color;
+    int      water_slot;
+    int      water_obj;
+    int      water_nv;
+    float    water_ox, water_oy, water_oz;
+    double   water_e[TERRAIN_GRID * TERRAIN_GRID];
+    double   water_n[TERRAIN_GRID * TERRAIN_GRID];
+    double   water_alt[TERRAIN_GRID * TERRAIN_GRID];
+    float    water_lx[TERRAIN_GRID * TERRAIN_GRID];
+    float    water_lz[TERRAIN_GRID * TERRAIN_GRID];
     /* P11.1b — l'immagine del terreno: lo slot del banco (`SCENE TERRAIN
      * IMAGE`, 0 = nessuna) e il BOX geografico che copre. `have_img_box` a 0
      * vuol dire «extent del campo», il default di P11.1a. */
@@ -219,6 +235,14 @@ int terrain_tile_verts_expected(void);
  * lanciando raggi sul campo dalla direzione della luce corrente. `own` sono le
  * quote proprie dei nodi. Ombra spenta o senza campo: tutto 255. */
 void terrain_shadow_grid(int lod, int x, int y, const double* own, unsigned char* out);
+
+/* ── acqua (definita in gmb_3d_terrain_water.c) ───────────────────────────
+ * `terrain_water_append` accoda il piano alla coda della scena (dopo i tile),
+ * `terrain_water_release`/`gmb_3d_terrain_water_reset` spengono l'acqua e
+ * liberano lo slot della texture. */
+int terrain_water_append(void);
+void terrain_water_release(void);
+void gmb_3d_terrain_water_reset(void);
 
 /* ── helper della selezione (definiti in gmb_3d_terrain_select.c) ────────── */
 
