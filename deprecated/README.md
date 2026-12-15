@@ -5,6 +5,102 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
+## ai/jinja/ — motore Jinja C# (3 file, 1.165 righe)
+
+`GmBasic.Jinja` era il motore Jinja2 gestito usato da `ChatTranscripts` per renderizzare i
+`chat_template` dei modelli MLX/GGUF. Il motore è nel runtime C condiviso (`LLMJinja` di
+LLMEnv, già usato da VM/C e C99Native; `gmb_chat_template_build` in `libgmb_bsp`).
+La migrazione (2026-12-15) aggiunge `gmb_chat_template_render_messages` in
+`gmb_chat_template.c/h` (render di un template con `messages=[{role,content}]`,
+`add_generation_prompt`, `bos_token`, `eos_token`) e il bridge `JinjaNative` in
+`common/AI/Providers/JinjaNative.cs` (P/Invoke `gmb_bsp`, resolver `AiNativeResolver`);
+`ChatTranscripts` usa `JinjaNative` e lancia `JinjaRenderException` in caso di errore.
+Rimosso il `ProjectReference` da `AI.csproj` e il progetto da `GMBasicSharp.slnx`.
+`SelfTest.cs` (non referenziato) archiviato qui; i test del bridge sono in
+`AI.Tests/ChatTranscriptsJinjaTests.cs`.
+
+## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
+
+Spostate dopo la deprecazione di CommonGraphics (erano referenziate solo da codice
+archiviato lì): `AudioUtils.cs` (envelope/MIDI, ora in `gmb_audio.c`), `GraphicsUtils.cs`
+(conversioni RGB), `Numerics/NumericalGradientObjective.cs` (gradiente numerico, ora in
+`gmb_math.c`), `Screens/DisplayModeInfo.cs` (record display mode). Zero riferimenti nel
+codice compilato.
+
+## graphics/commongraphics/ — motore grafico/SDL gestito CommonGraphics (42 file, 39 `.cs` / 12.983 righe)
+
+`CommonGraphics` era il motore grafico, console SDL, audio, font, tastiera e Vulkan gestito
+(`GraphicsManager` partial + `SdlGraphicsService`, `AudioManager`/`SdlAudioService`,
+`SdlConsole`/`SdlManager`/`SdlRenderer`/`SdlContext`, `Fonts`, `Screens`, `Keyboard`,
+`Vulkan`, `Clipboard`, shader); era anche il fallback del vecchio `GMB_GFX_C=0`. Il motore
+C unico (`libgmb_gfx`: `gmb_graphics*`, `gmb_gfx_input/present`, `gmb_tui_*`,
+`gmb_gfx_vulkan`, `gmb_audio*`, `gmb_sdl_*`) è il default dal 2026-10 e copre tutte le
+funzioni usate dai 4 backend.
+
+Migrazione 2026-12-15:
+- façade C-backed ancora vive spostate in `common/CommonLib/Graphics/`:
+  `GfxWindowManager.cs` (`PixelWindow`/`GfxWindowManager`, P/Invoke `gmb_window_manager_*`,
+  `gmb_winstmt_*`, `gmb_managed_window_*`; `CharWidth/Height` dalle metriche testo C) e
+  `GfxWmNative.cs`; `CommonLib/Consoles/Terminal/{EscapeSequences,ITerminalBuffer}.cs`
+  (consumatori morti di `SdlConsole`) spostati qui in `Terminal/`;
+- C runtime: `gmb_gfx_resolve_color_argb/rgba` (COLOR finestre PIXEL),
+  `gmb_gfx_collide_all` (COLLIDE(id) come VM-C), `gmb_gfx_collide_batch` usato da
+  `CGfxGraphicsService`, coda eventi finestra `gmb_gfx_input_push_window/poll_window`
+  (Close=0, Resize=1, Quit=2, Paste=8) alimentata dalla pump SDL e drenata in
+  `CGfxInputService` → `IlRuntime.DispatchCGfxWindowEvents` (`ON WINDOW ... OF 0`);
+- `IlRuntime`/PCode: rimosso il fallback `SdlGraphicsService`/`GraphicsManager`/`SdlManager`
+  e l'env `GMB_GFX_C`; `PrepareGraphicsHost` usa sempre i servizi C; `PCodeGraphics` usa
+  sempre `CGfxGraphicsService` (CHART.SAVE via `gmb_gfx_chart_save`, matrici 3D no-op come
+  IL, `COLLIDE(id)`/`COLLIDEBATCH`/`COLORE` dal runtime C); audio PCode via `IAudioService`
+  (`CGfxAudioService.SoundOnVoice` → `gmb_audio_sound_voice`); mouse delle finestre PCode
+  instradato dal drain C (`PCodeProcessor.OnCGfxMouseEventPCode`); pixel window
+  `CommonLib.Graphics`;
+- rimossi `CommonGraphics.csproj` da `GMBasicSharp.slnx` e i `ProjectReference` da
+  `CompilerCli`, `Executor`, `IlBackendCodegen`, `IlBackendRuntime` e `Freshness` del
+  runner IL.
+
+Verifica: build C# verde (`CommonLib`, `CompilerCli`, `Executor`, `test_ilrun`,
+`IlBackend.Tests`); selfcheck C `gmb_gfx_input_selfcheck` (OK), `gmb_gfx_draw_selfcheck`
+(39 check), `gmb_gfx_collide_pixels_selfcheck` (30 check) verdi; MiniTest mirati 4 gambe
+(`graphics/graphics_all`, `graphics/collections`, `graphics/sprite_collide_parity`,
+`graphics/gfx_surface_parity`, `graphics/canvas_core`, `graphics/headless_nonblocking`,
+`graphics/chart_config`, `graphics/chart_draw`, `graphics/chart_financial`,
+`graphics/coord_space`, `tui/window_parity`, `tui/mouse_parity`,
+`windows/window_events_matrix`, `audio/sound_play`, `audio/sound_then_assign`,
+`chart/chart_all`, `joy/basic`, `mouse/mouse_all`, `fonts/fonts_all`) verdi.
+
+## ui/clipperlib/ — emulatore Clipper/TUI gestito (79 file, 15.692 righe)
+
+`ClipperLib` era l'emulatore console xBase/Clipper e il toolkit widget gestiti (App,
+Clipper, Controls, Inputs; 78 `.cs` + `ClipperLib.csproj`), usato dai backend gestiti
+(IL/PCode) per TUI, finestre, prompt/messaggi e costanti tasto/mouse.
+
+Il motore è nel runtime C (`gmb_tui*.c` 147 export, `gmb_tui_windowstmt.c` 46,
+`gmb_tui_clipper.c` 165, `gmb_tui_drawapi`, `gmb_window_manager_*`): VM/C e C99Native lo
+usavano già; IL e PCode hanno poi deleghato i widget a `UiAdd*`→C e le finestre a
+`gmb_window_manager_*`. La migrazione (2026-12-15) ha spostato in
+`common/CommonLib/Consoles/Tui/` le sole façade ancora vive, tutte C-backed:
+- `TuiWindowManager.cs` — `WindowManager`, `ManagedWindow`, `TileGrid` (P/Invoke
+  `gmb_window_manager_*`/`gmb_managed_window_*` via `ClipperWmNative`), `FrameStyle`,
+  `WindowState`, `SnapZone`;
+- `TuiTheme.cs`, `TuiControlStyle.cs` — proxy C (`gmb_theme_named`/`gmb_ui_*`) via `NativeTheme`;
+- `TuiPrimitives.cs` — `ScreenRect`, `KeyConstants`, `KeyModifiers`, `UiEvent`/`UiKey`/`UiMouse`,
+  `MouseAction`, `TuiKeyMapper` (stessi valori `GMB_K_*` del C);
+- `TuiClipperState.cs` — stato minimo di render (`Buffer`, `RenderHook`, messaggio/prompt)
+  e `TuiWidgetPainter` (`gmb_tui_draw_control`).
+
+Rimosso il `ProjectReference` da `IlBackendRuntime.csproj` e da `GMBasicSharp.slnx`, tolta la
+voce dal `Freshness` del runner IL. Nessun riferimento residuo nel codice compilato
+(solo commenti storici).
+
+Verifica (2026-12-15): sweep `tui/`, `controls/`, `console/`, `windows/`, `ui/`, `clipper/`
+— C99Native 160 PASS / 0 FAIL / 8 SKIP (gli 8 interattivi esclusi per progetto); parità
+gestita 120/124 file verdi. I 4 fallimenti residui (`console/input_order_parity` timeout IL,
+`controls/layout_anim` VMC, `controls/ui_golden` PCode, `controls/ui_inspector` PCode) sono
+pre-esistenti e identici su `origin/main` (`eedef39f`). `controls/ui_textview.bas` aveva
+l'oracolo sul byte UTF-8 `CHR$(226)` invece del carattere `│` (U+2502): corretto l'assert,
+PASS su `cc` e `zcc` (A/B).
+
 ## ai/knowledge/ — wrapper BrainVault builder morto (1 file, 47 righe)
 
 `BrainVaultBuilder` era il wrapper `BuildBrainVault`/`BuildFromCommandsTxt` attorno a

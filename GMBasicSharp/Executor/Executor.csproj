@@ -28,7 +28,6 @@
     <ProjectReference Include="..\common\Databases\Databases.csproj" />
         <ProjectReference Include="..\common\Databases.AdoProviders\Databases.AdoProviders.csproj" />
     <ProjectReference Include="..\common\AI\AI.csproj" />
-    <ProjectReference Include="..\common\CommonGraphics\CommonGraphics.csproj" />
     <ProjectReference Include="..\common\ConversionLib\ConversionLib.csproj" />
 
     <!-- Orchestrator.Compile (pipeline C#) vive qui, nel nuovo Executor. -->

@@ -27,7 +27,6 @@
         <ProjectReference Include="..\Databases\Databases.csproj" />
         <ProjectReference Include="..\CommonLib\CommonLib.csproj" />
         <ProjectReference Include="..\StdLib\StdLib.csproj" />
-        <ProjectReference Include="..\Jinja\GmBasic.Jinja.csproj" />
         <!-- §4.10 esposizione agenti: tool-loop code.* sul Semantic Graph (implementazione C#
          * indipendente; il gemello C usa gmb_semgraph — nessun P/Invoke). -->
         <ProjectReference Include="..\SemanticGraph\SemanticGraph.csproj" />

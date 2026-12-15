@@ -251,8 +251,8 @@ try
         if (!string.IsNullOrEmpty(__dumpPath))
         {
             __scr = new CommonLib.Consoles.Tui.ScreenBuffer(80, 25);
-            ClipperLib.Clipper.ClipperGlobal.State.Buffer = __scr;
-            ClipperLib.Clipper.ClipperGlobal.State.RenderHook = _ => { };
+            CommonLib.Consoles.Tui.TuiClipper.State.Buffer = __scr;
+            CommonLib.Consoles.Tui.TuiClipper.State.RenderHook = _ => { };
         }
         var __ret = main.Invoke(null, null);
         if (__ret is int __ri) Basic.IlBackend.IlRuntime.SetProgramExitCode(__ri);

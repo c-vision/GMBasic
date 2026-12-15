@@ -28,6 +28,7 @@ public static class CGfxInputService
     [DllImport(Lib)] private static extern void gmb_gfx_input_push_mouse(int type, int x, int y, int button, int wheel);
     [DllImport(Lib)] private static extern int gmb_gfx_input_poll_key(byte[] outbuf, int maxlen);
     [DllImport(Lib)] private static extern int gmb_gfx_input_poll_mouse(out int type, out int x, out int y, out int button, out int wheel);
+    [DllImport(Lib)] private static extern int gmb_gfx_input_poll_window(out int kind, out int w, out int h);
     [DllImport(Lib)] private static extern int gmb_gfx_input_take_ctrl_c();
     [DllImport(Lib)] private static extern int gmb_gfx_input_key_down(int scancode);
     [DllImport(Lib)] private static extern void gmb_gfx_input_reset();
@@ -75,6 +76,13 @@ public static class CGfxInputService
         type = x = y = button = wheel = 0;
         try { return gmb_gfx_input_poll_mouse(out type, out x, out y, out button, out wheel) != 0; }
         catch { return false; }
+    }
+
+    /// <summary>Prossimo evento finestra/testo (kind: 0 Close, 1 Resize, 2 Quit, 8 Paste).</summary>
+    public static bool TryPollWindow(out int kind, out int w, out int h)
+    {
+        kind = w = h = 0;
+        try { return gmb_gfx_input_poll_window(out kind, out w, out h) != 0; } catch { return false; }
     }
 
     /// <summary>Ctrl+C premuto dall'ultimo check (consuma il flag).</summary>

@@ -103,6 +103,11 @@ public sealed class CGfxGraphicsService : IGraphicsService
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_pixels_to_array(int src, int[] outv, int max);
     [DllImport(Lib)] private static extern int gmb_gfx_collide(int id1, int id2);
     [DllImport(Lib)] private static extern int gmb_gfx_collide_pixels(int id1, int id2);
+    [DllImport(Lib)] private static extern int gmb_gfx_collide_all(int id, int[] outIds, int max);
+    [DllImport(Lib)] private static extern uint gmb_gfx_resolve_color_argb(uint value);
+    [DllImport(Lib)] private static extern uint gmb_gfx_resolve_color_rgba(double[] vals, int n, uint fallback);
+    [DllImport(Lib)] private static extern IntPtr gmb_gfx_collide_batch(double[] xs, int nx, double[] ys, int ny,
+        double w, double h, out int outLen);
     // P7 blocco 3 — gruppi di sprite, path e MOVETO a tick + letture dello stato.
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_set_size(int head, int w, int h);
     [DllImport(Lib)] private static extern int gmb_gfx_sprite_path(int id, string program);
@@ -911,6 +916,8 @@ public sealed class CGfxGraphicsService : IGraphicsService
     public double CharCellHeightC { get { var h = TextHeight(); return h > 0 ? h : 16; } }
     public int ScreenWidthC { get { try { return gmb_gfx_screen_width(); } catch { return 0; } } }
     public int ScreenHeightC { get { try { return gmb_gfx_screen_height(); } catch { return 0; } } }
+    public static int ScreenWidthNative() { try { return gmb_gfx_screen_width(); } catch { return 0; } }
+    public static int ScreenHeightNative() { try { return gmb_gfx_screen_height(); } catch { return 0; } }
     public (int X, int Y) CursorPositionC { get { try { return (gmb_gfx_get_cursor_x(), gmb_gfx_get_cursor_y()); } catch { return (0, 0); } } }
     public void ChartFinancialC(long handle, double[] ohlc, string plotType, string legend)
         => Enq(() => gmb_gfx_chart_plot_financial((int)handle, ohlc, ohlc.Length, plotType ?? "", legend ?? ""));
@@ -951,20 +958,6 @@ public sealed class CGfxGraphicsService : IGraphicsService
     private static readonly ConcurrentQueue<Action> _afterPresent = new();
     private static int _mainThreadId;
     private static volatile bool _mainActive;
-
-    /// <summary>Motore grafico di default per IL/PCode/VM-C. Da 2026-10 il motore C
-    /// (libgmb_gfx) e' il DEFAULT; impostare GMB_GFX_C=0 (o false/off) per usare il
-    /// vecchio motore C# (CommonGraphics.SdlGraphicsService). GMB_GFX_C=1 = motore C.</summary>
-    public static bool UseCGraphics
-    {
-        get
-        {
-            var v = Environment.GetEnvironmentVariable("GMB_GFX_C");
-            if (string.IsNullOrEmpty(v)) return true;                  // default: motore C
-            return !(v == "0" || v.Equals("false", StringComparison.OrdinalIgnoreCase)
-                              || v.Equals("off", StringComparison.OrdinalIgnoreCase));
-        }
-    }
 
     static CGfxGraphicsService()
     {
@@ -1637,7 +1630,7 @@ public sealed class CGfxGraphicsService : IGraphicsService
     public double SpriteCollide(int id1, int id2)
     {
         var d = gmb_gfx_collide(id1, id2);
-        if (d > 0) _lastCollisions.Add(new SpriteCollisionHit(id1, id2, 0, 0));
+        if (d != 0) _lastCollisions.Add(new SpriteCollisionHit(id1, id2, 0, 0));
         return d;
     }
     /// <summary>COLLIDEPIXELS: come SpriteCollide ma sui PIXEL OPACHI (stessa soglia del
@@ -1645,40 +1638,72 @@ public sealed class CGfxGraphicsService : IGraphicsService
     public double SpriteCollidePixels(int id1, int id2)
     {
         var d = gmb_gfx_collide_pixels(id1, id2);
-        if (d > 0) _lastCollisions.Add(new SpriteCollisionHit(id1, id2, 0, 0));
+        if (d != 0) _lastCollisions.Add(new SpriteCollisionHit(id1, id2, 0, 0));
         return d;
     }
+    /// <summary>COLLIDE(id): id degli sprite in collisione AABB (gmb_gfx_collide_all).</summary>
     public object[] SpriteCollideAll(int id)
     {
-        var hits = new System.Collections.Generic.List<object>();
-        var count = gmb_gfx_sprite_count();
-        for (var other = 1; other < count; other++)
+        try
         {
-            if (other == id) continue;
-            var d = gmb_gfx_collide(id, other);
-            if (d > 0)
+            var ids = new int[1024];
+            var n = gmb_gfx_collide_all(id, ids, ids.Length);
+            if (n <= 0) return Array.Empty<object>();
+            if (n > ids.Length) n = ids.Length;
+            var res = new object[n];
+            for (var i = 0; i < n; i++)
             {
-                hits.Add(new object[] { (double)id, (double)other, d });
-                _lastCollisions.Add(new SpriteCollisionHit(id, other, 0, 0));
+                res[i] = ids[i];
+                _lastCollisions.Add(new SpriteCollisionHit(id, ids[i], 0, 0));
             }
+            return res;
         }
-        return hits.ToArray();
+        catch { return Array.Empty<object>(); }
+    }
+    /// <summary>COLLIDEBATCH(xs, ys, w, h): coppie AABB piatte [i0,j0,...] sul motore C
+    /// (`gmb_gfx_collide_batch`, stessa implementazione di C99/VM-C).</summary>
+    public static int[] CollideBatchNative(float[] xs, float[] ys, float w, float h)
+    {
+        int n = Math.Min(xs?.Length ?? 0, ys?.Length ?? 0);
+        if (n < 2) return Array.Empty<int>();
+        var ax = new double[n]; var ay = new double[n];
+        for (int i = 0; i < n; i++) { ax[i] = xs![i]; ay[i] = ys![i]; }
+        try
+        {
+            var ptr = gmb_gfx_collide_batch(ax, n, ay, n, w, h, out int len);
+            if (ptr == IntPtr.Zero || len <= 0) return Array.Empty<int>();
+            var pairs = new double[len];
+            Marshal.Copy(ptr, pairs, 0, len);
+            var res = new int[len];
+            for (int i = 0; i < len; i++) res[i] = (int)pairs[i];
+            return res;
+        }
+        catch { return Array.Empty<int>(); }
     }
     public object[] SpriteCollideBatch(float[] xs, float[] ys, float w, float h)
+        => Array.ConvertAll(CollideBatchNative(xs, ys, w, h), v => (object)v);
+
+    /// <summary>Colore BASIC → ARGB 0xAARRGGBB: risoluzione nel runtime C (palette/flag RGB/ARGB);
+    /// qui solo il marshalling dei valori (numero o array [r,g,b(,a)]).</summary>
+    public static uint ResolveColorNative(object? value, uint fallback)
     {
-        var hits = new System.Collections.Generic.List<object>();
-        var count = gmb_gfx_sprite_count();
-        for (var i = 0; i < xs.Length; i++)
-            for (var other = 1; other < count; other++)
+        if (value is null) return fallback;
+        try
+        {
+            if (value is double d) return gmb_gfx_resolve_color_argb(unchecked((uint)(long)d));
+            if (value is uint u) return gmb_gfx_resolve_color_argb(u);
+            if (value is int i) return gmb_gfx_resolve_color_argb(unchecked((uint)i));
+            if (value is long l) return gmb_gfx_resolve_color_argb(unchecked((uint)l));
+            if (value is System.Collections.IEnumerable en)
             {
-                var d = gmb_gfx_collide(i + 1, other);
-                if (d > 0)
-                {
-                    hits.Add(new object[] { (double)(i + 1), (double)other, d });
-                    _lastCollisions.Add(new SpriteCollisionHit(i + 1, other, 0, 0));
-                }
+                var vals = new double[4]; var k = 0;
+                foreach (var it in en) { if (k >= 4) break; vals[k++] = Convert.ToDouble(it); }
+                if (k == 0) return fallback;
+                return gmb_gfx_resolve_color_rgba(vals, k, fallback);
             }
-        return hits.ToArray();
+        }
+        catch { }
+        return fallback;
     }
     public SpriteCollisionHit[] TakeLastCollisions()
     {

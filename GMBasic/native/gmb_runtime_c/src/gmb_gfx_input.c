@@ -12,6 +12,7 @@
 #define GMB_INPUT_KEY_CAP     256
 #define GMB_INPUT_KEY_MAXLEN  64
 #define GMB_INPUT_MOUSE_CAP   256
+#define GMB_INPUT_WINDOW_CAP  64
 #define GMB_INPUT_SCANCODES   512
 
 static char g_keys[GMB_INPUT_KEY_CAP][GMB_INPUT_KEY_MAXLEN];
@@ -22,6 +23,10 @@ static int  g_key_count;
 typedef struct { int type, x, y, button, wheel; } gmb_input_mouse_ev_t;
 static gmb_input_mouse_ev_t g_mouse[GMB_INPUT_MOUSE_CAP];
 static int g_mouse_head, g_mouse_tail, g_mouse_count;
+
+typedef struct { int kind, w, h; } gmb_input_window_ev_t;
+static gmb_input_window_ev_t g_window[GMB_INPUT_WINDOW_CAP];
+static int g_window_head, g_window_tail, g_window_count;
 
 static unsigned char g_key_down[GMB_INPUT_SCANCODES];
 static int g_mouse_x, g_mouse_y;
@@ -41,6 +46,7 @@ void gmb_gfx_input_reset(void)
 {
     g_key_head = g_key_tail = g_key_count = 0;
     g_mouse_head = g_mouse_tail = g_mouse_count = 0;
+    g_window_head = g_window_tail = g_window_count = 0;
     memset(g_key_down, 0, sizeof(g_key_down));
     g_mouse_x = g_mouse_y = 0;
     g_mouse_btn_down = 0;
@@ -146,6 +152,27 @@ int gmb_gfx_input_poll_mouse(int* type, int* x, int* y, int* button, int* wheel)
     if (wheel) *wheel = ev->wheel;
     g_mouse_head = (g_mouse_head + 1) % GMB_INPUT_MOUSE_CAP;
     g_mouse_count--;
+    return 1;
+}
+
+void gmb_gfx_input_push_window(int kind, int w, int h)
+{
+    if (g_window_count >= GMB_INPUT_WINDOW_CAP) return; /* pieno: si scarta il nuovo */
+    gmb_input_window_ev_t* ev = &g_window[g_window_tail];
+    ev->kind = kind; ev->w = w; ev->h = h;
+    g_window_tail = (g_window_tail + 1) % GMB_INPUT_WINDOW_CAP;
+    g_window_count++;
+}
+
+int gmb_gfx_input_poll_window(int* kind, int* w, int* h)
+{
+    if (g_window_count <= 0) return 0;
+    gmb_input_window_ev_t* ev = &g_window[g_window_head];
+    if (kind) *kind = ev->kind;
+    if (w) *w = ev->w;
+    if (h) *h = ev->h;
+    g_window_head = (g_window_head + 1) % GMB_INPUT_WINDOW_CAP;
+    g_window_count--;
     return 1;
 }
 

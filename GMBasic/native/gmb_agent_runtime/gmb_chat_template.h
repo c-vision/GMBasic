@@ -36,6 +36,18 @@ int gmb_chat_template_build(const char* model_dir, const char* system, const cha
  * MLX (stringa o oggetto `content`). Ritorna malloc'd (il chiamante fa free()) o NULL. */
 char* gmb_chat_template_read_token(const char* model_dir, const char* key);
 
+/* Render di un template Jinja con le variabili del chat transcript (stesso motore LLMJinja del
+ * mondo C, usato dal bridge C# di ChatTranscripts): `messages` = n coppie roles[i]/contents[i]
+ * ({role, content}), `add_generation_prompt` (0/1), `bos_token`, `eos_token`.
+ * Ritorna una stringa malloc'd (liberare con gmb_chat_template_free) o NULL con motivo in err. */
+char* gmb_chat_template_render_messages(const char* tpl,
+                                        const char* const* roles,
+                                        const char* const* contents,
+                                        int n, int add_generation_prompt,
+                                        const char* bos, const char* eos,
+                                        char* err, size_t errcap);
+void gmb_chat_template_free(char* s);
+
 #ifdef __cplusplus
 }
 #endif

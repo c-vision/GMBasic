@@ -6,9 +6,6 @@ using Basic.Runtime.Gpm;
 using Compiler;
 
 using CommonLib.Consoles.Tui;
-using ClipperLib.Clipper;
-using ClipperLib.Controls;
-using CommonLib.Consoles.Tui;
 using CommonLib.Screens;
 
 namespace Basic.IlBackend.PCode;
@@ -62,9 +59,9 @@ internal sealed partial class PCodeProcessor
     // ═══ Helpers ═══
     private void EnsureRenderHook()
     {
-        ClipperGlobal.State.Buffer = new ScreenBuffer(80, 25);
+        TuiClipper.State.Buffer = new ScreenBuffer(80, 25);
         // Hook polimorfo: screen grafico → pagina gfx (per-pixel); altrimenti console (celle).
-        ClipperGlobal.State.RenderHook = RenderControlBufferPCode;
+        TuiClipper.State.RenderHook = RenderControlBufferPCode;
     }
 
     /// <summary>Render di un buffer di controllo verso il target attivo: gfx se lo screen
@@ -113,10 +110,10 @@ internal sealed partial class PCodeProcessor
             // comunque comparire (stesso bug già corretto nel backend IL, RenderTuiWindows).
             if (_tuiWindows is null || (_tuiWindows.WindowCount == 0 && !_tuiWindows.HasStatusText)) return;
             EnsureRenderHook();
-            var st = ClipperGlobal.State;
+            var st = TuiClipper.State;
             st.Buffer.Clear();
             _tuiWindows.SyncWorkArea(st.Buffer.Width, st.Buffer.Height);
-            _tuiWindows.RenderWm(st.Buffer, ClipperLib.Controls.Theme.Default(), "", "");
+            _tuiWindows.RenderWm(st.Buffer, Theme.Default(), "", "");
             st.RenderHook?.Invoke(st.Buffer);
         }
         catch { }
@@ -124,11 +121,11 @@ internal sealed partial class PCodeProcessor
 
     /// <summary>GfxWindowManager lazy per le finestre PIXEL (Fase W-Pixel). Work area =
     /// risoluzione logica dello schermo grafico corrente.</summary>
-    private CommonGraphics.Graphics.GfxWindowManager EnsureGfxWindows()
+    private CommonLib.Graphics.GfxWindowManager EnsureGfxWindows()
     {
         if (_gfxWindows == null)
         {
-            _gfxWindows = new CommonGraphics.Graphics.GfxWindowManager();
+            _gfxWindows = new CommonLib.Graphics.GfxWindowManager();
             try
             {
                 var gm = PCodeGraphics.Instance;
@@ -143,7 +140,7 @@ internal sealed partial class PCodeProcessor
     /// <summary>Come <see cref="EnsureGfxWindows"/> ma senza creare (solo se già esistente):
     /// per syscall che devono agire sul compositor pixel PRESENTE ma non devono
     /// materializzarlo in un contesto in cui lo schermo grafico non è attivo.</summary>
-    private CommonGraphics.Graphics.GfxWindowManager? EnsureGfxWindowsNoCreate() => _gfxWindows;
+    private CommonLib.Graphics.GfxWindowManager? EnsureGfxWindowsNoCreate() => _gfxWindows;
 
     /// <summary>Rende le finestre pixel sul buffer della pagina grafica. Il render DEVE
     /// girare sul main thread SDL: accoda via GPM (come il TUI con RenderTui).</summary>
@@ -166,7 +163,7 @@ internal sealed partial class PCodeProcessor
     /// invece che statico (il backend PCode ha un WindowManager per processore, non uno
     /// globale). Allinea PRINT/LOCATE/CLS/COLOR/STATUSBAR al backend IL: prima scrivevano
     /// sempre sulla console base, ignorando una finestra TUI selezionata con WINDOW SELECT.</summary>
-    private ClipperLib.Controls.ManagedWindow? ActiveWindowObjPCode()
+    private ManagedWindow? ActiveWindowObjPCode()
     {
         try
         {
@@ -178,7 +175,7 @@ internal sealed partial class PCodeProcessor
 
     /// <summary>Finestra PIXEL attiva (viewport corrente) o null — porting di
     /// IlRuntime.ActivePixelWindow(), vedi nota su ActiveWindowObjPCode().</summary>
-    private CommonGraphics.Graphics.PixelWindow? ActivePixelWindowPCode()
+    private CommonLib.Graphics.PixelWindow? ActivePixelWindowPCode()
     {
         try
         {
@@ -227,8 +224,8 @@ internal sealed partial class PCodeProcessor
         }
         catch { }
         EnsureRenderHook();
-        var st = ClipperGlobal.State;
-        new StatusBar { X = 0, Y = st.Buffer.Height - 1, Width = st.Buffer.Width, Text = text }.Draw(st.Buffer);
+        var st = TuiClipper.State;
+        TuiWidgetPainter.DrawStatusBar(st.Buffer, 0, st.Buffer.Height - 1, st.Buffer.Width, text);
         st.RenderHook!(st.Buffer);
     }
     private void TuiSpinner(PCodeTask task)
@@ -380,7 +377,7 @@ internal sealed partial class PCodeProcessor
     private void ExecuteSetClipper(PCodeTask task)
     {
         var subCode = PopInt(task);
-        var st = ClipperLib.Clipper.ClipperGlobal.State;
+        var st = TuiClipper.State;
         switch (subCode)
         {
             case 0: st.SetBell = PopInt(task) != 0; break;          // BELL
