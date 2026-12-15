@@ -16,6 +16,10 @@ static void line_core(int x1, int y1, int x2, int y2, int color, const char* sty
 {
     gmb_gfx_page_t* p = active_page();
     if (!p) return;
+    /* Il cursore (per LINE -(...) e DRAW) è in coordinate LOGICHE, come PSET/PRESET:
+     * salva il punto d'arrivo mappato PRIMA della scala nativa (prima veniva salvato
+     * scalato → la linea relativa successiva partiva da coordinate già moltiplicate). */
+    int lx2 = x2, ly2 = y2;
     gmb_gfx_scale_pt(&x1, &y1);
     gmb_gfx_scale_pt(&x2, &y2);
     uint32_t c = resolve_color(color < 0 ? g_gfx.fg : color);
@@ -56,8 +60,8 @@ static void line_core(int x1, int y1, int x2, int y2, int color, const char* sty
         if (e2 >= dy) { err += dy; x1 += sx; }
         if (e2 <= dx) { err += dx; y1 += sy; }
     }
-    g_gfx.cursor_x = x2;
-    g_gfx.cursor_y = y2;
+    g_gfx.cursor_x = lx2;
+    g_gfx.cursor_y = ly2;
 }
 
 void gmb_gfx_line(int x1, int y1, int x2, int y2, int color, const char* style)
