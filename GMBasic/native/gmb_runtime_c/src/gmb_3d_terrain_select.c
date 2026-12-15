@@ -379,17 +379,36 @@ int64_t gmb_scene_terrain_update(void)
         /* Stesso insieme: può essere cambiato il solo PASSO di morph (la camera
          * si avvicina o si allontana dentro la banda). Si riscrivono IN PLACE i
          * vertici dei tile il cui passo è diverso: la coda non si taglia e gli
-         * altri tile non si toccano. */
+         * altri tile non si toccano. P11.3: un tile in un gruppo condiviso non
+         * ha un blocco suo (i vertici di bordo sono del gruppo), quindi se anche
+         * uno solo dei tile cambiati è condiviso — o ha una forma diversa — si
+         * rifà la coda UNA volta, senza aggiornamenti a metà. */
+        int need_rebuild = 0;
         for (int i = 0; i < n; i++)
         {
-            if (!g_terrain.tile[i].used
-                || g_terrain.tile[i].morph == keys[i].morph) continue;
-            rc = terrain_update_verts(i, keys[i].morph);
-            if (rc != GMB_3D_OK)
+            if (!g_terrain.tile[i].used) { need_rebuild = 1; break; }
+            if (g_terrain.tile[i].morph == keys[i].morph) continue;
+            if (g_terrain.tile[i].shared
+                || g_terrain.tile[i].nv != terrain_tile_verts_expected())
             {
-                /* Forma diversa (skirt accesa/spenta): la coda si rifà. */
-                rc = terrain_rebuild(keys, n);
+                need_rebuild = 1;
                 break;
+            }
+        }
+        if (need_rebuild)
+            rc = terrain_rebuild(keys, n);
+        else
+        {
+            for (int i = 0; i < n; i++)
+            {
+                if (g_terrain.tile[i].morph == keys[i].morph) continue;
+                rc = terrain_update_verts(i, keys[i].morph);
+                if (rc != GMB_3D_OK)
+                {
+                    /* Forma diversa (skirt accesa/spenta): la coda si rifà. */
+                    rc = terrain_rebuild(keys, n);
+                    break;
+                }
             }
         }
     }

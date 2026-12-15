@@ -2007,8 +2007,8 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 |---|---|---|---|---|---|
 | P11.1a | **UV georeferenziate del terreno** — **consegnato 2026-12-14**: le UV di un nodo sono `(lon, lat)` relative all'extent del campo, non `0…1` del tile; con una immagine caricata il rilievo è vestito per intero e ogni tile campiona la sua parte | nessuna superficie nuova: `SCENE TEXTURE "orto.png"`, i tile seguono la texture corrente | `terrain_uv` e riquadro dell'extent in `gmb_3d_terrain_build.c`: **una** formula per i nodi e per l'anello delle skirt; senza campo (sorgente sola) restano locali `0…1`, scelta dichiarata | MiniTest `3d/scene_terrain_drape.bas` → `tiles= 2|drawn= 4096|west= 1|across= 0` (ogni tile uniforme, i due tile diversi), `PASS=1 FAIL=0 SKIP=0` su C99Native **e** su IL/PCode/VM-C, A/B `--cc cc` + `--cc tools/sh/zcc` verde, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; guida `SCENE-Guida-Utente.md` §4.2 | 1 blocco |
 | P11.1b | **Comando esplicito dell'immagine** — **consegnato 2026-12-14**: box geografico dichiarato e slot riservato, così la texture del terreno non dipende dalla texture corrente della scena | `SCENE TERRAIN IMAGE "<file.png>" [, west, south, east, north]` (box omesso = extent del campo), `IMAGE ""` la toglie; lettura `SCENE.TERRAINTEX` = slot in uso (`0` = nessuna) | `gmb_3d_terrain.c` (stato, comando, lettura) + UV dal box dichiarato; PNG da `png_decode` | MiniTest `3d/scene_terrain_image.bas` → `tex0= 1\|tex= 1\|westdiff= 1\|eastsame= 1\|off= 0\|restore= 1\|all= 1\|restore2= 1\|gridtex= 1\|gridpx= 1\|gridgone= 0\|resetkeep= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
-| P11.2 | **Ri-ancoraggio dell'origine ENU** — **consegnato 2026-12-14**: quando la camera esce dalla finestra l'origine si sposta sul punto della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spenta, default) e lettura `SCENE.TERRAINANCHORS()` = riancoraggi dall'ultimo campo | `gmb_scene_terrain_origin` come unica ricostruzione (la via nuova la chiama, non la copia); la camera si rilegge nel frame nuovo (ENU → ECEF → ENU), non si trasla | MiniTest `3d/scene_terrain_reanchor.bas` → `inwin= 0\|moved= 1\|coherent= 1\|tex= 1\|moved2= 2\|coherent2= 1\|offx= 1\|offn= 2\|reset= 0\|render= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
-| P11.3 | **Stitching a indici condivisi**: i vertici di bordo fra tile adiacenti dello stesso passo non si duplicano (meno vertici, meno banda di memoria) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` | `SCENE.VERTS` scende del lato condiviso per coppia (misurato in un MiniTest con 4 tile adiacenti); hash di un frame pinnato **identico** a prima; gate 3D exit 0 | 1 blocco |
+| P11.2 | **Ri-ancoraggio dell'origine ENU** — **consegnato 2026-12-14**: quando la camera esce dalla finestra l'origine si sposta sul punto della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spenta, default) e lettura `SCENE.TERRAINANCHORS()` = riancoraggi dall'ultimo campo | `gmb_scene_terrain_origin` come unica ricostruzione (la via nuova la chiama, non la copia); la camera si rilegge nel frame nuovo (ENU → ECEF → ENU), non si trasla | MiniTest `3d/scene_terrain_reanchor.bas` → `inwin= 0\|moved= 1\|coherent= 1\|tex= 1\|moved2= 2\|coherent2= 1\|offx= 1\|offn= 2\|reset= 0\|render= 1\|lineanch= 1\|linex= 1\|linetiles= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
+| P11.3 | **Stitching a indici condivisi** — **consegnato 2026-12-15**: i tile pinnati adiacenti dello stesso passo formano un solo oggetto con i 33 nodi del lato condivisi (un vertice solo) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` (gruppi `terrain_emit_group`); snapshot per tile (P10.4), morph in place per i tile isolati | MiniTest `3d/scene_terrain_stitch.bas` → `t2= 2\|v2= 2434\|tr2= 4608\|t3= 3\|v3= 3585\|t4= 4\|v4= 4769\|tr4= 9216\|s0= 4\|sv0= 4257\|str= 8192\|draw= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 1 blocco |
 | P11.4 | **Ombra del rilievo**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | Con `LIGHT` a 45° un crinale proietta ombra: due `SCENE.PIXEL` (davanti e dietro il crinale) con una differenza di luminosità dichiarata, `SHADOW off` → frame identico a prima; misura ms/frame nel banco | 2 blocchi |
 | P11.5 | **Acqua**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | solo motore: piano + triangoli nella coda, nessun rasterizzatore nuovo | `SCENE.PIXEL` sopra/sotto il pelo e caso di quota fuori dal rilievo (errore catturabile); `WORLD TICK` non cambia i conteggi; frame a due istanti con `TIME` forzato è riproducibile (hash uguale) | 2 blocchi |
 | P11.6 | **Normal map / dettaglio**: un secondo canale di immagine che sposta la normale per pixel e una texture di dettaglio ripetuta | `SCENE TERRAIN DETAIL "<png>" [, metri]` | `gmb_3d_terrain_build.c` (UV2) + il campionamento in `gmb_3d_light_eval` | MiniTest con una normal map a pendenza nota: il fattore di luce cambia del valore atteso; `DETAIL ""` → frame identico a prima | 2 blocchi |
@@ -2087,11 +2087,33 @@ quindi dopo un riancoraggio stanno su un altro punto del terreno; solo il terren
 nuova ancora. Revisione (2026-12-14): il riancoraggio **non scatta** se la scena ha una
 `SCENE LINE` (la coda non si taglia: spostare il frame lascerebbe i tile vecchi su uno nuovo, e
 il `RENDER` fallirebbe lo stesso) e un `TERRAIN ORIGIN` esplicito più lontano della finestra
-viene spostato al primo `UPDATE`/`RENDER`. Misurato: `scene_terrain_reanchor.bas` → `inwin= 0|moved= 1|coherent= 1|
-tex= 1|moved2= 2|coherent2= 1|offx= 1|offn= 2|reset= 0|render= 1` (due attraversamenti
-della finestra, 150 km a est e poi 120 km a ovest, e un terzo innescato da `SCENE RENDER`) su
-**quattro** gambe (parità gestita `Superato!`), A/B
-`cc` e `tools/sh/zcc` verdi. Guida: capitolo 4 di `SCENE-Guida-Utente.md` (§4.1–§4.5).
+viene spostato al primo `UPDATE`/`RENDER`. Anche il blocco da `SCENE LINE` è coperto
+dal MiniTest (sezione 6): con un oggetto e un segmento in scena, a 150 km con finestra 100 km
+l'`UPDATE` non sposta l'ancora (`lineanch= 1`), non rilegge la camera (`linex= 1`, resta a
+x = 150000) e costruisce comunque il terreno nel frame vecchio (`linetiles= 1`). Misurato:
+`scene_terrain_reanchor.bas` →
+`inwin= 0|moved= 1|coherent= 1|tex= 1|moved2= 2|coherent2= 1|offx= 1|offn= 2|reset= 0|render= 1|lineanch= 1|linex= 1|linetiles= 1`
+(due attraversamenti della finestra, 150 km a est e poi 120 km a ovest, un terzo innescato da
+`SCENE RENDER`, e il blocco da `SCENE LINE`) su **quattro** gambe (parità gestita
+`Superato!`), A/B `cc` e `tools/sh/zcc` verdi. Guida: capitolo 4 di
+`SCENE-Guida-Utente.md` (§4.1–§4.5).
+
+**P11.3 — consegnato 2026-12-15.** Due tile **pinnati** adiacenti (stesso lod, lato in
+comune) e dello stesso passo di morph formano un **gruppo** in `terrain_rebuild`
+(`gmb_3d_terrain_build.c`): un solo oggetto mesh, con i 33 nodi del lato condivisi
+(proprietario il tile con `(x, y)` più piccolo; `vidx` traduce nodo → indice oggetto) e
+i triangoli di `terrain_emit_tris` che rimandano al vertice condiviso. Le skirt restano
+per tile; lo snapshot P10.4 resta per tile (estratto dalla scena con `vidx`/`ring_start`);
+il morph in place di P10.4 resta per i tile isolati, mentre un gruppo condiviso si
+ricostruisce. I tile della **selezione automatica** restano un oggetto per tile: il loro
+passo di morph cambia in place (`G-MORPH`) e il raggruppamento cambierebbe l'origine locale
+`float` dei tile — è il limite dichiarato che tiene identiche le golden esistenti.
+Superficie: nessuna. Misurato: `scene_terrain_stitch.bas` →
+`t2= 2|v2= 2434|tr2= 4608|t3= 3|v3= 3585|t4= 4|v4= 4769|tr4= 9216|s0= 4|sv0= 4257|str= 8192|draw= 1`
+(2 tile non adiacenti, poi 3 e 4 in fila: 3×33 vertici di bordo in meno; `SKIRT 0`),
+su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi,
+`check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**. Guida: capitolo 4 di
+`SCENE-Guida-Utente.md`.
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
 blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per

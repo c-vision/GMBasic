@@ -35,6 +35,8 @@ static int terrain_tile_verts(void)
 {
     return TERRAIN_GRID * TERRAIN_GRID + (terrain_skirt_on() ? terrain_ring_count() : 0);
 }
+int terrain_tile_verts_expected(void) { return terrain_tile_verts(); }
+
 /* Passo di morph da un fattore 0..1 (8 passi, §P10.4.6). */
 int terrain_morph_steps_from(double t)
 {
@@ -190,7 +192,12 @@ int terrain_enu(const geo_frame* f, double lon, double lat, double z, geo_vec3* 
  * tutti e quattro i suoi nodi cadono nel box. `inside` NULL = nessun box
  * dichiarato (il box è l'extent del campo), quindi l'immagine copre ogni cella;
  * `slot` 0 = nessuna immagine, e allora i byte sono quelli di prima di P11.1b. */
+/* P11.3 — `vmap` traduce il nodo della griglia (0..1088) nell'indice di vertice
+ * dell'oggetto; NULL = il blocco del tile è contiguo (indice = nodo). `ring_base`
+ * è l'indice del primo vertice di skirt. Con i tile condivisi di un gruppo, i
+ * nodi di bordo puntano al vertice emesso dal tile proprietario. */
 static int terrain_emit_tris(int ntop, const int* ring, int nring,
+                             const int* vmap, int ring_base,
                              const unsigned char* inside, int slot)
 {
     for (int j = 0; j < TERRAIN_GRID_CELLS; j++)
@@ -201,24 +208,31 @@ static int terrain_emit_tris(int ntop, const int* ring, int nring,
             const int b = (j + 1) * TERRAIN_GRID + i;
             const int cc = (j + 1) * TERRAIN_GRID + i + 1;
             const int d = j * TERRAIN_GRID + i + 1;
+            const int va = vmap ? vmap[a] : a;
+            const int vb = vmap ? vmap[b] : b;
+            const int vc = vmap ? vmap[cc] : cc;
+            const int vd = vmap ? vmap[d] : d;
             const int s = (slot > 0 && (inside == NULL
                            || (inside[a] && inside[b] && inside[cc] && inside[d]))) ? slot : 0;
-            if (gmb_3d_scene_push_triangle_tex(a, b, cc, s) != GMB_3D_OK)
+            if (gmb_3d_scene_push_triangle_tex(va, vb, vc, s) != GMB_3D_OK)
                 return GMB_3D_E_NOMEM;
-            if (gmb_3d_scene_push_triangle_tex(a, cc, d, s) != GMB_3D_OK)
+            if (gmb_3d_scene_push_triangle_tex(va, vc, vd, s) != GMB_3D_OK)
                 return GMB_3D_E_NOMEM;
         }
     }
     for (int r = 0; r < nring; r++)
     {
         const int r2 = (r + 1 == nring) ? 0 : r + 1;
+        const int ta = vmap ? vmap[ring[r]] : ring[r];
+        const int tb = vmap ? vmap[ring[r2]] : ring[r2];
         const int s = (slot > 0 && (inside == NULL || (inside[ring[r]] && inside[ring[r2]])))
                     ? slot : 0;
-        if (gmb_3d_scene_push_triangle_tex(ring[r], ring[r2], ntop + r2, s) != GMB_3D_OK)
+        if (gmb_3d_scene_push_triangle_tex(ta, tb, ring_base + r2, s) != GMB_3D_OK)
             return GMB_3D_E_NOMEM;
-        if (gmb_3d_scene_push_triangle_tex(ring[r], ntop + r2, ntop + r, s) != GMB_3D_OK)
+        if (gmb_3d_scene_push_triangle_tex(ta, ring_base + r2, ring_base + r, s) != GMB_3D_OK)
             return GMB_3D_E_NOMEM;
     }
+    (void)ntop;
     return GMB_3D_OK;
 }
 
@@ -248,13 +262,15 @@ static int terrain_tile_inside(int lod, int x, int y, unsigned char* inside)
 }
 
 /* Triangoli del tile con lo SLOT per cella (P11.1b): una sola sede, la chiamano
- * la costruzione e la ricopiatura, così lo slot non può divergere fra le due. */
-static int terrain_emit_tile(int ntop, const terrain_key_t* k,
-                             const int* ring, int nring)
+ * la costruzione e la ricopiatura, così lo slot non può divergere fra le due.
+ * P11.3: `vmap`/`ring_base` sono la mappa dei vertici dell'oggetto. */
+static int terrain_emit_tile(const terrain_key_t* k, const int* ring, int nring,
+                             const int* vmap, int ring_base)
 {
     unsigned char inside[TERRAIN_GRID * TERRAIN_GRID];
     const unsigned char* inb = terrain_tile_inside(k->lod, k->x, k->y, inside) ? inside : NULL;
-    return terrain_emit_tris(ntop, ring, nring, inb, g_terrain.img_slot);
+    return terrain_emit_tris(TERRAIN_GRID * TERRAIN_GRID, ring, nring, vmap, ring_base,
+                             inb, g_terrain.img_slot);
 }
 
 /* P11.1 — UV GEOREFERENZIATE del nodo. Con un CAMPO dichiarato (`SCENE TERRAIN
@@ -278,13 +294,14 @@ static void terrain_uv(double lon, double lat, int i, int j,
 }
 
 /* Registra la forma del tile nello stato: run di vertici/triangoli nella scena,
- * passo di morph e centro (OBJPOS). Una sola sede, usata dalla costruzione e
- * dalla ricopiatura. */
+ * passo di morph e centro (OBJPOS). Una sola sede, usata dalla costruzione,
+ * dalla ricopiatura e dal gruppo stitched (P11.3). */
 static void terrain_record_tile(int slot, const terrain_key_t* k, int obj,
-                                double cx, double cy, double cz)
+                                double cx, double cy, double cz,
+                                int nv, int nt, int first_vert, int first_tri,
+                                int shared, int ring_start)
 {
     terrain_tile_t* tl = &g_terrain.tile[slot];
-    const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
     tl->used = 1;
     tl->pinned = k->pinned;
     tl->lod = k->lod;
@@ -292,22 +309,48 @@ static void terrain_record_tile(int slot, const terrain_key_t* k, int obj,
     tl->y = k->y;
     tl->obj = obj;
     tl->morph = k->morph;
-    tl->nv = g->obj[obj].nvert;
-    tl->nt = g->obj[obj].ntri;
-    tl->first_vert = g->obj[obj].first_vert;
-    tl->first_tri = g->obj[obj].first_tri;
+    tl->nv = nv;
+    tl->nt = nt;
+    tl->first_vert = first_vert;
+    tl->first_tri = first_tri;
+    tl->shared = shared;
+    tl->ring_start = ring_start;
     tl->cx = (float)cx;
     tl->cy = (float)cy;
     tl->cz = (float)cz;
 }
 
-/* Costruisce il tile nello slot dato: 33×33 vertici campionati dal CAMPO, quote
- * per nodo, ENU con l'ellissoide, un oggetto mesh per tile. La scena è la
- * facciata di sempre: `gmb_scene_object_flags` + i push di VERTEX/QUAD.
- * ATOMICO: la riserva di vertici/triangoli avviene prima di scrivere. La
- * geometria precedente è già stata tolta dal chiamante (`terrain_rebuild`),
- * quindi qui non si taglia niente. */
-static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
+/* P11.3 — riquadro delle UV georeferenziate (P11.1a/P11.1b): box dichiarato o
+ * extent del campo; NULL = UV locali del tile. Una sola sede, usata dal tile
+ * singolo e dal gruppo stitched. */
+static const double* terrain_uv_box(double* uvbox)
+{
+    if (g_terrain.have_img_box)
+    {
+        uvbox[0] = g_terrain.img_box[0];
+        uvbox[1] = g_terrain.img_box[1];
+        uvbox[2] = g_terrain.img_box[2];
+        uvbox[3] = g_terrain.img_box[3];
+        return uvbox;
+    }
+    if (g_terrain.field != NULL
+        && g_terrain.field->max_lon > g_terrain.field->min_lon
+        && g_terrain.field->max_lat > g_terrain.field->min_lat)
+    {
+        uvbox[0] = g_terrain.field->min_lon;
+        uvbox[1] = g_terrain.field->min_lat;
+        uvbox[2] = g_terrain.field->max_lon;
+        uvbox[3] = g_terrain.field->max_lat;
+        return uvbox;
+    }
+    return NULL;
+}
+
+/* Valori che servono a costruire un tile: campo/ancora presenti, extent valido,
+ * quote morfate ed ENU dei nodi, centro. Una sola sede per il tile singolo e per
+ * il gruppo stitched (P11.3). */
+static int terrain_tile_prep(const terrain_key_t* k, double* own,
+                             geo_vec3* enu, geo_vec3* c)
 {
     if (g_terrain.field == NULL && !gmb_terrain_src_active())
     {
@@ -325,51 +368,39 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
         gmb_3d_set_error("SCENE TERRAIN TILE: lod 0..22 e x, y in 0..2^lod-1");
         return GMB_3D_E_ARG;
     }
-
-    /* Riquadro delle UV georeferenziate (P11.1a): l'extent del campo. P11.1b: se
-     * l'immagine ha un BOX dichiarato, è quello il riquadro (l'immagine copre la
-     * finestra dichiarata, non tutto il campo). Un extent degenere non è un
-     * riquadro: si torna alle UV locali. */
-    double uvbox[4] = { 0.0, 0.0, 0.0, 0.0 };
-    const double* uvb = NULL;
-    if (g_terrain.have_img_box)
-    {
-        uvbox[0] = g_terrain.img_box[0];
-        uvbox[1] = g_terrain.img_box[1];
-        uvbox[2] = g_terrain.img_box[2];
-        uvbox[3] = g_terrain.img_box[3];
-        uvb = uvbox;
-    }
-    else if (g_terrain.field != NULL
-        && g_terrain.field->max_lon > g_terrain.field->min_lon
-        && g_terrain.field->max_lat > g_terrain.field->min_lat)
-    {
-        uvbox[0] = g_terrain.field->min_lon;
-        uvbox[1] = g_terrain.field->min_lat;
-        uvbox[2] = g_terrain.field->max_lon;
-        uvbox[3] = g_terrain.field->max_lat;
-        uvb = uvbox;
-    }
-
-    /* Quote MORFATE dei nodi e ENU con l'ellissoide: il passo 0..8 viene dalla
-     * chiave (0 = forma del genitore, 8 = quota propria), il delta `dz` dal
-     * kernel di mesh. Fuori dall'extent del campo la quota è 0: il campo non
-     * inventa un'altezza, come `GEO.TERRAINZ`. */
-    double own[TERRAIN_GRID * TERRAIN_GRID];
     double zm[TERRAIN_GRID * TERRAIN_GRID];
-    geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
-    geo_vec3 c;
     if (terrain_tile_own(k->lod, k->x, k->y, own) != 0)
     {
         gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
         return GMB_3D_E_ARG;
     }
     terrain_morph_grid(own, k->morph, zm);
-    if (terrain_grid_enu(k->lod, k->x, k->y, zm, enu, &c) != 0)
+    if (terrain_grid_enu(k->lod, k->x, k->y, zm, enu, c) != 0)
     {
         gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
         return GMB_3D_E_ARG;
     }
+    return GMB_3D_OK;
+}
+
+/* Costruisce il tile nello slot dato: 33×33 vertici campionati dal CAMPO, quote
+ * per nodo, ENU con l'ellissoide, un oggetto mesh per tile. La scena è la
+ * facciata di sempre: `gmb_scene_object_flags` + i push di VERTEX/QUAD.
+ * ATOMICO: la riserva di vertici/triangoli avviene prima di scrivere. La
+ * geometria precedente è già stata tolta dal chiamante (`terrain_rebuild`),
+ * quindi qui non si taglia niente. */
+static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
+{
+    double own[TERRAIN_GRID * TERRAIN_GRID];
+    geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
+    geo_vec3 c;
+    const int prc = terrain_tile_prep(k, own, enu, &c);
+    if (prc != GMB_3D_OK) return prc;
+    double lon_w, lon_e, lat_n, lat_s;
+    if (terrain_tile_extent(k->lod, k->x, k->y, &lon_w, &lon_e, &lat_n, &lat_s) != 0)
+        return GMB_3D_E_ARG;
+    double uvbox[4];
+    const double* uvb = terrain_uv_box(uvbox);
 
     /* Un oggetto per tile: tinta del terreno, luce piena, nessun flag di
      * materiale. `gmb_scene_object_flags` lo rende l'oggetto CORRENTE. */
@@ -386,8 +417,8 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
     {
         for (int i = 0; i < TERRAIN_GRID; i++)
         {
-            const int k = j * TERRAIN_GRID + i;
-            const geo_vec3* v = &enu[k];
+            const int kk = j * TERRAIN_GRID + i;
+            const geo_vec3* v = &enu[kk];
             const double lon = lon_w + (lon_e - lon_w)
                              * (double)i / (double)TERRAIN_GRID_CELLS;
             const double lat = lat_s + (lat_n - lat_s)
@@ -395,9 +426,9 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
             double uu, vv;
             terrain_uv(lon, lat, i, j, uvb, &uu, &vv);
             if (gmb_scene_vertex_n(v->x - c.x, v->z - c.z, v->y - c.y, uu, vv,
-                                   (double)nrm[(size_t)k * 3u + 0],
-                                   (double)nrm[(size_t)k * 3u + 1],
-                                   (double)nrm[(size_t)k * 3u + 2])
+                                   (double)nrm[(size_t)kk * 3u + 0],
+                                   (double)nrm[(size_t)kk * 3u + 1],
+                                   (double)nrm[(size_t)kk * 3u + 2])
                 != GMB_3D_OK)
                 return GMB_3D_E_NOMEM;
         }
@@ -433,13 +464,16 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
                 return GMB_3D_E_NOMEM;
         }
     }
-    if (terrain_emit_tile(ntop, k, ring, nring) != GMB_3D_OK)
+    if (terrain_emit_tile(k, ring, nring, NULL, ntop) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
 
     /* Posizione dell'oggetto = centro del tile in ENU (i vertici sono relativi). */
     if (gmb_scene_objpos(c.x, c.z, c.y, 0.0) != GMB_3D_OK) return GMB_3D_E_ARG;
 
-    terrain_record_tile(slot, k, obj, c.x, c.z, c.y);
+    const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+    terrain_record_tile(slot, k, obj, c.x, c.z, c.y,
+                        g->obj[obj].nvert, g->obj[obj].ntri,
+                        g->obj[obj].first_vert, g->obj[obj].first_tri, 0, ntop);
     memcpy(g_terrain.tile[slot].h, own, sizeof own);
     gmb_3d_set_error("");
     return GMB_3D_OK;
@@ -471,12 +505,15 @@ static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
     if (terrain_skirt_on())
         nring = gmb_terrain_skirt_ring(TERRAIN_GRID, ring,
                                        (int)(sizeof ring / sizeof ring[0]));
-    if (terrain_emit_tile(ntop, k, ring, nring) != GMB_3D_OK)
+    if (terrain_emit_tile(k, ring, nring, NULL, ntop) != GMB_3D_OK)
         return GMB_3D_E_NOMEM;
     if (gmb_scene_objpos(g_snap.cx[from], g_snap.cy[from], g_snap.cz[from], 0.0)
         != GMB_3D_OK)
         return GMB_3D_E_ARG;
-    terrain_record_tile(slot, k, obj, g_snap.cx[from], g_snap.cy[from], g_snap.cz[from]);
+    const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+    terrain_record_tile(slot, k, obj, g_snap.cx[from], g_snap.cy[from], g_snap.cz[from],
+                        g->obj[obj].nvert, g->obj[obj].ntri,
+                        g->obj[obj].first_vert, g->obj[obj].first_tri, 0, ntop);
     memcpy(g_terrain.tile[slot].h, g_snap.h[from], sizeof g_terrain.tile[slot].h);
     gmb_3d_set_error("");
     return GMB_3D_OK;
@@ -491,6 +528,9 @@ int64_t terrain_update_verts(int slot, int morph)
     terrain_tile_t* tl = &g_terrain.tile[slot];
     gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
     if (!tl->used || tl->obj < 0 || tl->obj >= g->nobj) return GMB_3D_E_ARG;
+    /* P11.3: un tile in un gruppo condiviso non ha un blocco contiguo suo (i
+     * vertici di bordo appartengono al gruppo): si ricostruisce la coda. */
+    if (tl->shared) return GMB_3D_E_ARG;
     if (tl->nv != terrain_tile_verts() || tl->nv <= 0) return GMB_3D_E_ARG;
     double zm[TERRAIN_GRID * TERRAIN_GRID];
     geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
@@ -570,9 +610,24 @@ int64_t terrain_update_verts(int slot, int morph)
     return GMB_3D_OK;
 }
 
+/* Copia un vertice della scena in una riga da 8 float dello snapshot. */
+static void terrain_snap_vertex(float* d, const gmb_3d_scene_geom_t* g, int v)
+{
+    d[0] = g->pos[(size_t)v * 3u + 0];
+    d[1] = g->pos[(size_t)v * 3u + 1];
+    d[2] = g->pos[(size_t)v * 3u + 2];
+    d[3] = g->uv[(size_t)v * 2u + 0];
+    d[4] = g->uv[(size_t)v * 2u + 1];
+    d[5] = g->nrm ? g->nrm[(size_t)v * 3u + 0] : 0.0f;
+    d[6] = g->nrm ? g->nrm[(size_t)v * 3u + 1] : 1.0f;
+    d[7] = g->nrm ? g->nrm[(size_t)v * 3u + 2] : 0.0f;
+}
+
 /* Fotografa la coda costruita PRIMA di tagliarla. Se la memoria non basta non
  * si ricopia niente e la ricostruzione ricampiona: è un'ottimizzazione, non una
- * condizione di correttezza. */
+ * condizione di correttezza. P11.3: ogni tile si legge dal suo oggetto — blocco
+ * contiguo per il tile singolo, mappa `vidx` + `ring_start` per un gruppo
+ * condiviso — e si riscrive come blocco per tile da 1217 vertici. */
 static void terrain_snapshot_take(void)
 {
     g_snap.n = 0;
@@ -581,44 +636,59 @@ static void terrain_snapshot_take(void)
     const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
     if (!g_terrain.have_base || g_terrain.nresident <= 0 || g_terrain.built_verts <= 0)
         return;
-    const int tail = g->nv - g_terrain.base_nv;
-    if (tail <= 0) return;
-    if (g_snap.cap < tail)
+    const int chunk = g_terrain.built_verts;
+    const int ntop = TERRAIN_GRID * TERRAIN_GRID;
+    if (chunk < ntop || chunk > ntop + 4 * TERRAIN_GRID_CELLS) return;
+    const int need = g_terrain.nresident * chunk;
+    if (g_snap.cap < need)
     {
-        float* p = (float*)realloc(g_snap.verts, (size_t)tail * 8u * sizeof(float));
+        float* p = (float*)realloc(g_snap.verts, (size_t)need * 8u * sizeof(float));
         if (p == NULL)
         {
             g_snap.cap = 0;
             return;
         }
         g_snap.verts = p;
-        g_snap.cap = tail;
+        g_snap.cap = need;
     }
-    for (int k = 0; k < tail; k++)
-    {
-        const int v = g_terrain.base_nv + k;
-        float* d = g_snap.verts + (size_t)k * 8u;
-        d[0] = g->pos[(size_t)v * 3u + 0];
-        d[1] = g->pos[(size_t)v * 3u + 1];
-        d[2] = g->pos[(size_t)v * 3u + 2];
-        d[3] = g->uv[(size_t)v * 2u + 0];
-        d[4] = g->uv[(size_t)v * 2u + 1];
-        d[5] = g->nrm ? g->nrm[(size_t)v * 3u + 0] : 0.0f;
-        d[6] = g->nrm ? g->nrm[(size_t)v * 3u + 1] : 1.0f;
-        d[7] = g->nrm ? g->nrm[(size_t)v * 3u + 2] : 0.0f;
-    }
-    g_snap.n = tail;
-    g_snap.chunk = g_terrain.built_verts;
-    g_snap.ntiles = g_terrain.nresident;
+    const int ring_n = chunk - ntop;
     for (int i = 0; i < g_terrain.nresident; i++)
     {
+        const terrain_tile_t* tl = &g_terrain.tile[i];
+        if (!tl->used || tl->obj < 0 || tl->obj >= g->nobj) return;
+        const gmb_scene_obj_t* o = &g->obj[tl->obj];
+        float* dst = g_snap.verts + (size_t)i * (size_t)chunk * 8u;
+        if (!tl->shared)
+        {
+            if (o->nvert != chunk || o->first_vert + chunk > g->nv) return;
+            for (int k = 0; k < chunk; k++)
+                terrain_snap_vertex(dst + (size_t)k * 8u, g, o->first_vert + k);
+        }
+        else
+        {
+            for (int k = 0; k < ntop; k++)
+            {
+                const int v = o->first_vert + tl->vidx[k];
+                if (v < 0 || v >= g->nv) return;
+                terrain_snap_vertex(dst + (size_t)k * 8u, g, v);
+            }
+            for (int r = 0; r < ring_n; r++)
+            {
+                const int v = o->first_vert + tl->ring_start + r;
+                if (v < 0 || v >= g->nv) return;
+                terrain_snap_vertex(dst + (size_t)(ntop + r) * 8u, g, v);
+            }
+        }
         g_snap.keys[i] = g_terrain.resident[i];
-        g_snap.morph[i] = g_terrain.tile[i].morph;
-        g_snap.cx[i] = g_terrain.tile[i].cx;
-        g_snap.cy[i] = g_terrain.tile[i].cy;
-        g_snap.cz[i] = g_terrain.tile[i].cz;
-        memcpy(g_snap.h[i], g_terrain.tile[i].h, sizeof g_snap.h[i]);
+        g_snap.morph[i] = tl->morph;
+        g_snap.cx[i] = tl->cx;
+        g_snap.cy[i] = tl->cy;
+        g_snap.cz[i] = tl->cz;
+        memcpy(g_snap.h[i], tl->h, sizeof g_snap.h[i]);
     }
+    g_snap.n = need;
+    g_snap.chunk = chunk;
+    g_snap.ntiles = g_terrain.nresident;
 }
 
 /* Indice del tile uguale nello snapshot (stessa terna, stesso passo e stessa
@@ -632,10 +702,283 @@ static int terrain_snapshot_find(const terrain_key_t* k)
     return -1;
 }
 
+/* ── P11.3: stitching a indici condivisi ───────────────────────────────────
+ *
+ * Due tile adiacenti dello stesso passo di morph hanno la STESSA linea di
+ * bordo (stessa lon/lat → stesso ENU). Invece di duplicare i 33 nodi di quel
+ * lato, i tile adiacenti dello stesso passo vivono in UN oggetto (`gruppo`) e
+ * il nodo di bordo è UN vertice solo, referenziato da entrambi i triangoli.
+ * La proprietà di ogni nodo condiviso è del tile con (x, y) più piccolo: gli
+ * altri lo puntano tramite `vidx`. I vertici di skirt restano per tile (sono
+ * abbassati e hanno una propria ring), i triangoli non cambiano. Il culling
+ * resta per oggetto: un gruppo è un oggetto mesh normale. */
+
+/* Indice della chiave esatta (lod, x, y) in `keys` (ordinate per terna), −1. */
+static int terrain_key_find_at(const terrain_key_t* keys, int n, int lod, int x, int y)
+{
+    int lo = 0, hi = n;
+    while (lo < hi)
+    {
+        const int mid = (lo + hi) / 2;
+        const terrain_key_t* m = &keys[mid];
+        int c;
+        if (m->lod != lod) c = m->lod < lod ? -1 : 1;
+        else if (m->x != x) c = m->x < x ? -1 : 1;
+        else if (m->y != y) c = m->y < y ? -1 : 1;
+        else c = 0;
+        if (c == 0) return mid;
+        if (c < 0) lo = mid + 1; else hi = mid;
+    }
+    return -1;
+}
+
+static int terrain_uf_find(int* p, int a)
+{
+    while (p[a] != a)
+    {
+        p[a] = p[p[a]];
+        a = p[a];
+    }
+    return a;
+}
+
+/* 1 = due tile PINNATI si toccano lungo un lato e hanno lo stesso passo di
+ * morph. Solo i pinnati entrano nei gruppi condivisi: la selezione automatica
+ * ha un passo di morph PER TILE che cambia in place (P10.4), e i suoi tile
+ * restano un oggetto per tile. */
+static int terrain_keys_adjacent(const terrain_key_t* a, const terrain_key_t* b)
+{
+    if (!a->pinned || !b->pinned) return 0;
+    if (a->lod != b->lod || a->morph != b->morph) return 0;
+    if (a->x == b->x && (a->y + 1 == b->y || b->y + 1 == a->y)) return 1;
+    if (a->y == b->y && (a->x + 1 == b->x || b->x + 1 == a->x)) return 1;
+    return 0;
+}
+
+/* Tile proprietario del nodo (i, j) del tile `kidx`: il più piccolo per (x, y)
+ * fra i tile del gruppo che contengono quel punto. Restituisce l'indice della
+ * chiave (pari a `kidx` se il nodo è del tile stesso) e le coordinate del nodo
+ * nel tile proprietario. */
+static int terrain_group_owner(const terrain_key_t* keys, int n, int* root, int r,
+                               const terrain_key_t* k, int kidx, int i, int j,
+                               int* out_i, int* out_j)
+{
+    int best = -1, best_x = 0, best_y = 0;
+    for (int ax = 0; ax < 2; ax++)
+    {
+        int tx;
+        if (ax == 0) tx = k->x;
+        else if (i == 0) tx = k->x - 1;
+        else if (i == TERRAIN_GRID_CELLS) tx = k->x + 1;
+        else continue;
+        for (int ay = 0; ay < 2; ay++)
+        {
+            int ty;
+            /* `y` del tile cresce verso SUD; la riga `j` della griglia verso NORD:
+             * il bordo sud (`j = 0`) si tocca con il vicino `y + 1`, il nord
+             * (`j = 32`) con il vicino `y − 1`. */
+            if (ay == 0) ty = k->y;
+            else if (j == 0) ty = k->y + 1;
+            else if (j == TERRAIN_GRID_CELLS) ty = k->y - 1;
+            else continue;
+            int ki = kidx;
+            if (tx != k->x || ty != k->y)
+            {
+                ki = terrain_key_find_at(keys, n, k->lod, tx, ty);
+                if (ki < 0 || terrain_uf_find(root, ki) != r) continue;
+            }
+            if (best < 0 || tx < best_x || (tx == best_x && ty < best_y))
+            {
+                best = ki;
+                best_x = tx;
+                best_y = ty;
+            }
+        }
+    }
+    *out_i = (k->x * TERRAIN_GRID_CELLS + i) - keys[best].x * TERRAIN_GRID_CELLS;
+    const int gs = k->y * TERRAIN_GRID_CELLS + (TERRAIN_GRID - 1 - j);
+    *out_j = TERRAIN_GRID - 1 - (gs - keys[best].y * TERRAIN_GRID_CELLS);
+    return best;
+}
+
+/* Costruisce (o ricopia dallo snapshot) un GRUPPO di tile adiacenti in un solo
+ * oggetto, con i vertici di bordo condivisi (m > 1). `grp` elenca gli indici
+ * delle chiavi in ordine — i proprietari vengono prima dei vicini che li
+ * puntano. L'origine dell'oggetto è il centro geografico del primo tile a quota
+ * 0: per un tile solo vale il percorso di sempre (bit-identico). */
+static int64_t terrain_emit_group(const terrain_key_t* keys, int n, int* root, int r,
+                                  const int* grp, int m)
+{
+    const terrain_key_t* k0 = &keys[grp[0]];
+    double lon_w, lon_e, lat_n, lat_s;
+    if (terrain_tile_extent(k0->lod, k0->x, k0->y, &lon_w, &lon_e, &lat_n, &lat_s) != 0)
+    {
+        gmb_3d_set_error("SCENE TERRAIN TILE: lod 0..22 e x, y in 0..2^lod-1");
+        return GMB_3D_E_ARG;
+    }
+    geo_vec3 org;
+    if (terrain_enu(&g_terrain.frame, (lon_w + lon_e) * 0.5,
+                    (lat_n + lat_s) * 0.5, 0.0, &org) != 0)
+    {
+        gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
+        return GMB_3D_E_ARG;
+    }
+    if (gmb_scene_object_flags(150, 165, 120, 0, 255) != GMB_3D_OK)
+        return GMB_3D_E_NOMEM;
+    const int obj = gmb_3d_scene_geom()->nobj - 1;
+    if (gmb_scene_objpos(org.x, org.z, org.y, 0.0) != GMB_3D_OK)
+        return GMB_3D_E_ARG;
+    const int ntop = TERRAIN_GRID * TERRAIN_GRID;
+    int vcount = 0;
+    int tcount = 0;
+    for (int t = 0; t < m; t++)
+    {
+        const int slot = grp[t];
+        const terrain_key_t* k = &keys[slot];
+        terrain_tile_t* tl = &g_terrain.tile[slot];
+        const int from = terrain_snapshot_find(k);
+        const int tile_vstart = vcount;
+        const int tile_tstart = tcount;
+        int ring[4 * TERRAIN_GRID_CELLS];
+        int nring = 0;
+        if (terrain_skirt_on())
+            nring = gmb_terrain_skirt_ring(TERRAIN_GRID, ring,
+                                           (int)(sizeof ring / sizeof ring[0]));
+        const int tile_nt = TERRAIN_GRID_CELLS * TERRAIN_GRID_CELLS * 2 + nring * 2;
+        if (from >= 0)
+        {
+            const float* block = g_snap.verts
+                               + (size_t)from * (size_t)g_snap.chunk * 8u;
+            const double cx = g_snap.cx[from];
+            const double cy = g_snap.cy[from];
+            const double cz = g_snap.cz[from];
+            for (int j = 0; j < TERRAIN_GRID; j++)
+                for (int i = 0; i < TERRAIN_GRID; i++)
+                {
+                    const int kk = j * TERRAIN_GRID + i;
+                    int oi = 0, oj = 0;
+                    const int owner = terrain_group_owner(keys, n, root, r, k, slot,
+                                                          i, j, &oi, &oj);
+                    if (owner == slot)
+                    {
+                        const float* v = block + (size_t)kk * 8u;
+                        tl->vidx[kk] = vcount;
+                        if (gmb_scene_vertex_n((double)v[0] + cx - (double)org.x,
+                                               (double)v[1] + cy - (double)org.z,
+                                               (double)v[2] + cz - (double)org.y,
+                                               v[3], v[4], v[5], v[6], v[7])
+                            != GMB_3D_OK)
+                            return GMB_3D_E_NOMEM;
+                        vcount++;
+                    }
+                    else
+                    {
+                        tl->vidx[kk] = g_terrain.tile[owner].vidx[oj * TERRAIN_GRID + oi];
+                    }
+                }
+            tl->ring_start = vcount;
+            for (int rr = 0; rr < nring; rr++)
+            {
+                const float* v = block + (size_t)(ntop + rr) * 8u;
+                if (gmb_scene_vertex_n((double)v[0] + cx - (double)org.x,
+                                       (double)v[1] + cy - (double)org.z,
+                                       (double)v[2] + cz - (double)org.y,
+                                       v[3], v[4], v[5], v[6], v[7]) != GMB_3D_OK)
+                    return GMB_3D_E_NOMEM;
+                vcount++;
+            }
+            if (terrain_emit_tile(k, ring, nring, tl->vidx, tl->ring_start) != GMB_3D_OK)
+                return GMB_3D_E_NOMEM;
+            tcount += tile_nt;
+            const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+            terrain_record_tile(slot, k, obj, org.x, org.z, org.y, terrain_tile_verts(), tile_nt,
+                                g->obj[obj].first_vert + tile_vstart,
+                                g->obj[obj].first_tri + tile_tstart, 1, tl->ring_start);
+            memcpy(tl->h, g_snap.h[from], sizeof tl->h);
+        }
+        else
+        {
+            double own[TERRAIN_GRID * TERRAIN_GRID];
+            geo_vec3 enu[TERRAIN_GRID * TERRAIN_GRID];
+            geo_vec3 c;
+            const int prc = terrain_tile_prep(k, own, enu, &c);
+            if (prc != GMB_3D_OK) return prc;
+            double lw, le, ln, ls;
+            if (terrain_tile_extent(k->lod, k->x, k->y, &lw, &le, &ln, &ls) != 0)
+                return GMB_3D_E_ARG;
+            double uvbox[4];
+            const double* uvb = terrain_uv_box(uvbox);
+            float nrm[TERRAIN_GRID * TERRAIN_GRID * 3];
+            terrain_grid_normals(enu, nrm);
+            for (int j = 0; j < TERRAIN_GRID; j++)
+                for (int i = 0; i < TERRAIN_GRID; i++)
+                {
+                    const int kk = j * TERRAIN_GRID + i;
+                    int oi = 0, oj = 0;
+                    const int owner = terrain_group_owner(keys, n, root, r, k, slot,
+                                                          i, j, &oi, &oj);
+                    if (owner != slot)
+                    {
+                        tl->vidx[kk] = g_terrain.tile[owner].vidx[oj * TERRAIN_GRID + oi];
+                        continue;
+                    }
+                    const geo_vec3* v = &enu[kk];
+                    const double lon = lw + (le - lw)
+                                     * (double)i / (double)TERRAIN_GRID_CELLS;
+                    const double lat = ls + (ln - ls)
+                                     * (double)j / (double)TERRAIN_GRID_CELLS;
+                    double uu, vv;
+                    terrain_uv(lon, lat, i, j, uvb, &uu, &vv);
+                    tl->vidx[kk] = vcount;
+                    if (gmb_scene_vertex_n(v->x - org.x, v->z - org.z, v->y - org.y,
+                                           uu, vv,
+                                           (double)nrm[(size_t)kk * 3u + 0],
+                                           (double)nrm[(size_t)kk * 3u + 1],
+                                           (double)nrm[(size_t)kk * 3u + 2])
+                        != GMB_3D_OK)
+                        return GMB_3D_E_NOMEM;
+                    vcount++;
+                }
+            tl->ring_start = vcount;
+            for (int rr = 0; rr < nring; rr++)
+            {
+                const int idx = ring[rr];
+                const geo_vec3* v = &enu[idx];
+                const int si = idx % TERRAIN_GRID;
+                const int sj = idx / TERRAIN_GRID;
+                const double slon = lw + (le - lw)
+                                  * (double)si / (double)TERRAIN_GRID_CELLS;
+                const double slat = ls + (ln - ls)
+                                  * (double)sj / (double)TERRAIN_GRID_CELLS;
+                double su, sv;
+                terrain_uv(slon, slat, si, sj, uvb, &su, &sv);
+                if (gmb_scene_vertex_n(v->x - org.x, v->z - org.z - g_terrain.skirt,
+                                       v->y - org.y, su, sv,
+                                       (double)nrm[(size_t)idx * 3u + 0],
+                                       (double)nrm[(size_t)idx * 3u + 1],
+                                       (double)nrm[(size_t)idx * 3u + 2])
+                    != GMB_3D_OK)
+                    return GMB_3D_E_NOMEM;
+                vcount++;
+            }
+            if (terrain_emit_tile(k, ring, nring, tl->vidx, tl->ring_start) != GMB_3D_OK)
+                return GMB_3D_E_NOMEM;
+            tcount += tile_nt;
+            const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+            terrain_record_tile(slot, k, obj, org.x, org.z, org.y, terrain_tile_verts(), tile_nt,
+                                g->obj[obj].first_vert + tile_vstart,
+                                g->obj[obj].first_tri + tile_tstart, 1, tl->ring_start);
+            memcpy(tl->h, own, sizeof own);
+        }
+    }
+    return GMB_3D_OK;
+}
+
 /* Ricostruisce la coda geometrica della scena: taglia alla base e accoda i tile
  * nell'ordine dato. Su errore la scena torna alla base (nessun tile a metà).
  * P10.4: i tile che restano si RICOPIANO dallo snapshot (nessun ricampionamento,
- * nessuna ricostruzione di una geometria che è già giusta). */
+ * nessuna ricostruzione di una geometria che è già giusta). P11.3: i tile
+ * adiacenti dello stesso passo formano un gruppo condiviso (un oggetto). */
 int64_t terrain_rebuild(const terrain_key_t* keys, int n)
 {
     if (n > GMB_3D_TERRAIN_TILE_SLOTS)
@@ -666,20 +1009,51 @@ int64_t terrain_rebuild(const terrain_key_t* keys, int n)
     memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
     g_terrain.ntiles = 0;
     g_terrain.nresident = 0;
+    int parent[GMB_3D_TERRAIN_TILE_SLOTS];
+    for (int i = 0; i < n; i++) parent[i] = i;
     for (int i = 0; i < n; i++)
+        for (int j = i + 1; j < n; j++)
+            if (terrain_keys_adjacent(&keys[i], &keys[j]))
+            {
+                const int ri = terrain_uf_find(parent, i);
+                const int rj = terrain_uf_find(parent, j);
+                if (ri != rj) parent[rj] = ri;
+            }
+    unsigned char done[GMB_3D_TERRAIN_TILE_SLOTS];
+    memset(done, 0, sizeof done);
+    int grp[GMB_3D_TERRAIN_TILE_SLOTS];
+    int64_t rc = GMB_3D_OK;
+    for (int i = 0; i < n && rc == GMB_3D_OK; i++)
     {
-        const int from = terrain_snapshot_find(&keys[i]);
-        const int64_t rc = from >= 0 ? terrain_copy_tile(i, &keys[i], from)
-                                     : terrain_build_tile(i, &keys[i]);
-        if (rc != GMB_3D_OK)
+        if (done[i]) continue;
+        const int r = terrain_uf_find(parent, i);
+        int m = 0;
+        for (int j = i; j < n; j++)
+            if (!done[j] && terrain_uf_find(parent, j) == r)
+            {
+                done[j] = 1;
+                grp[m++] = j;
+            }
+        if (m == 1)
         {
-            gmb_3d_scene_truncate(g_terrain.base_nv, g_terrain.base_nt, g_terrain.base_nobj);
-            memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
-            g_terrain.ntiles = 0;
-            g_snap.n = 0;
-            return rc;
+            const int from = terrain_snapshot_find(&keys[i]);
+            rc = from >= 0 ? terrain_copy_tile(i, &keys[i], from)
+                           : terrain_build_tile(i, &keys[i]);
         }
-        g_terrain.resident[i] = keys[i];
+        else
+        {
+            rc = terrain_emit_group(keys, n, parent, r, grp, m);
+        }
+        for (int t = 0; t < m; t++) g_terrain.resident[grp[t]] = keys[grp[t]];
+    }
+    if (rc != GMB_3D_OK)
+    {
+        gmb_3d_scene_truncate(g_terrain.base_nv, g_terrain.base_nt, g_terrain.base_nobj);
+        memset(g_terrain.tile, 0, sizeof(g_terrain.tile));
+        g_terrain.ntiles = 0;
+        g_terrain.nresident = 0;
+        g_snap.n = 0;
+        return rc;
     }
     g_terrain.nresident = n;
     g_terrain.ntiles = n;

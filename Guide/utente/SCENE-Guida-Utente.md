@@ -1547,6 +1547,14 @@ Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_
   campo in quei comandi resta. Provato da
   `shared/minitests/3d/scene_terrain_image.bas` (box sulla metà ovest: il tile ovest cambia, quello
   est no; `IMAGE ""` riporta l'hash di prima).
+* **Stitching a indici condivisi** (`P11.3`): i tile **pinnati** adiacenti (stesso `lod`, lato
+  in comune) e dello stesso passo di morph formano un solo oggetto della scena e condividono i
+  33 nodi del lato: un vertice di bordo è uno solo, quindi `SCENE.VERTS()` scende di 33 vertici
+  per ogni lato condiviso (quattro tile in fila: 4×1217 − 3×33 = 4769 invece di 4868). I
+  triangoli non cambiano (`SCENE.TERRAINTRIS()` resta 2304 per tile, 2048 con `SKIRT 0`) e un
+  frame con un tile pinnato resta identico a prima. I vertici di skirt restano per tile; i tile
+  della selezione automatica restano un oggetto per tile (il loro passo di morph cambia in
+  place). Provato da `shared/minitests/3d/scene_terrain_stitch.bas`.
 
 ```basic
 IMPORT SCENE

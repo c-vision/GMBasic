@@ -70,6 +70,13 @@ typedef struct terrain_tile {
     int morph;            /* passo di morph con cui è costruito */
     int first_vert, nv;   /* run dei vertici nella scena */
     int first_tri, nt;    /* run dei triangoli */
+    /* P11.3 — stitching: i tile adiacenti dello stesso passo convivono in UN
+     * oggetto (`shared`), con i vertici di bordo condivisi. In quel caso il run
+     * del tile non è contiguo: `vidx[k]` dà l'indice (relativo all'oggetto) del
+     * nodo k della griglia e `ring_start` quello del primo vertice di skirt. */
+    int shared;
+    int ring_start;
+    int vidx[TERRAIN_GRID * TERRAIN_GRID];
     float cx, cy, cz;     /* OBJPOS (scene x,y,z), per ricopiare il blocco */
     /* P10.5: le quote PROPRIE del tile (33×33, riga `j` verso nord). Dal campo
      * o dalla sorgente (decodifica): da qui in poi mesh, morph e
@@ -202,6 +209,8 @@ int64_t terrain_rebuild(const terrain_key_t* keys, int n);
 
 /* Riscrive in place i vertici di un tile al passo di morph dato. */
 int64_t terrain_update_verts(int slot, int morph);
+/* Vertici per tile nella forma corrente (1089 + 128 se la skirt è accesa). */
+int terrain_tile_verts_expected(void);
 
 /* ── helper della selezione (definiti in gmb_3d_terrain_select.c) ────────── */
 
