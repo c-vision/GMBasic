@@ -5,7 +5,9 @@
 '  - ANY              → resta NIL (dinamico: NIL è un valore legittimo).
 ' Prima PCode/VM-C conservavano il sentinella NIL in una variabile numerica:
 ' `b = NIL : b = 0` era falso solo su PCode/VM-C (vero su IL/C99).
-' EXPECT: u= 0|dn= 0 |d0=-1|an= 0 |a0=-1|bc=-1 |bb=-1|s=[]|sn= 0|on=-1 |o0= 0|bt= 0
+' Uguaglianza con NIL (canone PCode/VM-C/DynamicEquals): NIL = NIL e NIL = "" veri,
+' NIL = 0/altro falso. Prima IL/C99 davano NIL = 0 vero (ToDouble(null)=0).
+' EXPECT: u= 0|dn= 0 |d0=-1|an= 0 |a0=-1|bc=-1 |bb=-1|s=[]|sn= 0|on=-1 |o0= 0|oes=-1 |oen=-1|bt= 0
 SUB Main()
     DIM n AS DOUBLE
     PRINT "u="; (n IS NIL)
@@ -28,6 +30,7 @@ SUB Main()
     DIM oa AS ANY
     oa = NIL
     PRINT "on="; (oa IS NIL); "|o0="; (oa = 0)
+    PRINT "oes="; (oa = ""); "|oen="; (oa = NIL)
 
     DIM bt AS BIT
     bt = NIL

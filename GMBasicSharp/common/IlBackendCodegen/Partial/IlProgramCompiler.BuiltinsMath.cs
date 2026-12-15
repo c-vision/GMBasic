@@ -498,9 +498,15 @@ public sealed partial class IlProgramCompiler
             else if (expr.Op.Kind is TokenKind.Equal or TokenKind.ExactlyEqual or TokenKind.NotEqual
                      && (NormalizeInferredType(leftType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType
                          || NormalizeInferredType(rightType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType)
-                     // Un lato NON numerico (es. BIT, DATE): non passa di qui — la semantica NIL
-                     // non vale e la conversione ToDouble del lato BIT applicherebbe `mul -1`.
-                     && IlConversion.IsNumeric(leftType) && IlConversion.IsNumeric(rightType))
+                     // Ogni lato è NUMERICO oppure DINAMICO (ANY/JSON/Nullable/Unresolved):
+                     // `oa = 0` con oa AS ANY (AnyType non è "numerico" per IsNumeric) deve
+                     // passare da DynamicEquals, altrimenti cadeva in DynamicCompare/ToDouble
+                     // che tratta NIL come 0 → `oa = 0` vero contro il canone PCode/VM-C (falso).
+                     // Un lato NON numerico e NON dinamico (es. DATE, STRINGA) resta fuori.
+                     && (IlConversion.IsNumeric(leftType)
+                         || NormalizeInferredType(leftType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType)
+                     && (IlConversion.IsNumeric(rightType)
+                         || NormalizeInferredType(rightType) is AnyType or Basic.JsonType or NullableType or UnresolvedQualifiedType))
             {
                 // Semantica NIL (parità PCodeVM/Clipper, golden ClipperSyntax): NIL==NIL è
                 // vero, NIL==<qualsiasi valore> è falso (ToDouble(null)=0 avrebbe detto

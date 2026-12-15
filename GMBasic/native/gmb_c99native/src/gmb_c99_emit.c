@@ -7612,8 +7612,21 @@ void emit_str_operand(ctx_t* c, gmb_expr_t* a) {
  * RDD/getter dinamico) passa invariato; una stringa o un numero vanno BOXATI nel gmb_val_t
  * corrispondente — così il confronto è type-aware a runtime (string ordinale se uno è
  * stringa, altrimenti numerico), parità IL DynamicCompare/PCodeVM/Clipper. */
+/* True se l'espressione è un VALORE BOXED (gmb_val_t) dinamico: TY_VAL oppure una
+ * variabile scalare ANY/VARIANT/OBJECT (boxed_val=1, type=TY_NUM: vedi emit_dim). */
+static int expr_is_boxed_val(ctx_t* c, gmb_expr_t* e) {
+    if (!e) return 0;
+    if (etype(c, e) == TY_VAL) return 1;
+    if (e->kind == GMB_EXPR_VAR && e->var) {
+        var_t* v = lookup_var(c, e->var);
+        if (v && v->boxed_val && !v->gkind && !v->vclass[0] && !v->stats_val
+            && !v->boxed_md && !v->is_array) return 1;
+    }
+    return 0;
+}
+
 static void emit_val_operand(ctx_t* c, gmb_expr_t* a) {
-    if (a && etype(c, a) == TY_VAL) { emit_expr(c, a); }
+    if (a && expr_is_boxed_val(c, a)) { emit_expr(c, a); }
     else if (a && etype(c, a) == TY_STR) {
         sb_put(&c->out, "gmb_make_val_string(("); emit_str_operand(c, a); sb_put(&c->out, ").data)");
     } else {
@@ -17711,6 +17724,19 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             if (other) emit_val_operand(c, other);
             else sb_put(&c->out, "gmb_val_nil()");
             sb_put(&c->out, op[0] == '<' ? ") ? 0.0 : -1.0)" : ") ? -1.0 : 0.0)");
+        } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
+                   && (expr_is_boxed_val(c, e->left) || expr_is_boxed_val(c, e->right))
+                   && ls != TY_STR && rs != TY_STR) {
+            /* Uguaglianza con un operando DINAMICO (ANY/JSON/val boxed): gmb_val_equals_dyn
+             * ha la semantica NIL del canone (NIL = NIL e NIL = "" veri, NIL = 0/altro
+             * falso) e confronto numerico/ordinate per il resto. Prima il ramo generico
+             * emetteva `gmb_val_to_double(oa) == 0` → NIL = 0 vero (divergenza da PCode/
+             * VM-C, canon nil_numeric_assign). Il caso con TY_STR resta al ramo stringa. */
+            sb_put(&c->out, "(gmb_val_equals_dyn(");
+            emit_val_operand(c, e->left);
+            sb_put(&c->out, ", ");
+            emit_val_operand(c, e->right);
+            sb_put(&c->out, strcmp(op, "<>") == 0 ? ") ? 0.0 : -1.0)" : ") ? -1.0 : 0.0)");
         } else if ((strcmp(op, "=") == 0 || strcmp(op, "<>") == 0)
                    && (ls == TY_STR || rs == TY_STR) && ls != TY_NUM && rs != TY_NUM) {
             /* confronto stringhe (TY_VAL incluso: getter RDD dinamico) → -1.0 (vero) / 0.0,

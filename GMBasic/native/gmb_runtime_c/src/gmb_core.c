@@ -489,6 +489,25 @@ gmb_bool_t gmb_val_equals(gmb_val_t a, gmb_val_t b) {
  * numericamente (gmb_val_to_double). Serve ai relazionali < <= > >= quando un operando è un
  * gmb_val_t (campo nudo DBF, val dinamico): senza, il C confrontava la STRUCT raw (bug
  * `BALANCE > 50` → sempre falso). */
+/* Uguaglianza di VALORE per un operando DINAMICO (ANY/JSON/val boxed): canone
+ * IlRuntime.DynamicEquals / PCode OP_CMP_EQ:
+ *   - NIL = NIL vero; NIL = "" vero; NIL = qualsiasi altro valore FALSO (prima NIL = 0
+ *     risultava vero perché gmb_val_to_double(NIL) = 0.0);
+ *   - due STRINGHE → confronto ordinale;
+ *   - altrimenti confronto NUMERICO (coercizione unica gmb_val_to_double, misto
+ *     stringa/numero come PCode NumOf). */
+gmb_bool_t gmb_val_equals_dyn(gmb_val_t a, gmb_val_t b) {
+    if (a.kind == GMB_TYPE_NIL || b.kind == GMB_TYPE_NIL) {
+        if (a.kind == GMB_TYPE_NIL && b.kind == GMB_TYPE_NIL) return 1;
+        gmb_val_t other = a.kind == GMB_TYPE_NIL ? b : a;
+        return other.kind == GMB_TYPE_STRING
+               && (!other.v_string.data || other.v_string.data[0] == '\0');
+    }
+    if (a.kind == GMB_TYPE_STRING && b.kind == GMB_TYPE_STRING)
+        return gmb_string_equals(a.v_string, b.v_string);
+    return gmb_val_to_double(a) == gmb_val_to_double(b);
+}
+
 int gmb_val_is_nil(gmb_val_t v) { return v.kind == GMB_TYPE_NIL; }
 
 gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b) {

@@ -173,6 +173,10 @@ gmb_int_t gmb_val_compare(gmb_val_t a, gmb_val_t b);
 gmb_val_t gmb_val_add(gmb_val_t a, gmb_val_t b);
 /* 1 se il valore e' NIL (kind), indipendentemente dal tipo statico dell'operando. */
 int gmb_val_is_nil(gmb_val_t v);
+/* Uguaglianza di VALORE con semantica NIL per operando DINAMICO (ANY/JSON/val boxed):
+ * NIL = NIL e NIL = "" veri; NIL = 0/altro falso; due stringhe → ordinale; altrimenti
+ * numerico. Speculare a IlRuntime.DynamicEquals / PCode OP_CMP_EQ. */
+gmb_bool_t gmb_val_equals_dyn(gmb_val_t a, gmb_val_t b);
 gmb_val_t gmb_make_val_int(gmb_int_t i);
 gmb_val_t gmb_make_val_double(gmb_double_t d);
 /* Numerico con SCALA (cifre decimali): reso con `scale` decimali (PRINT "100.00",
