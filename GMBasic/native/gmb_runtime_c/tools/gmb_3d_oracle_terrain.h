@@ -20,7 +20,7 @@ int p10_scene_terrain_morph(gmb_3d_target_t* t);    /* MORPHFACTOR 0: forma del 
 
 /* Banco del terreno (`--bench-terrain N`): costruisce N tile e cronometra
  * costruzione e frame. Stampa una riga `TERRAIN …`; 0 = ok. */
-int p10_bench_terrain(int ntiles, int frames, int w, int h);
+int p10_bench_terrain(int ntiles, int frames, int w, int h, int shadow);
 
 #ifdef __cplusplus
 }

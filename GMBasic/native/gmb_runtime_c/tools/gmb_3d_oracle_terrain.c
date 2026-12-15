@@ -143,7 +143,7 @@ static double terrain_now_ms(void)
  * sceglie per la camera (`RENDER` la ricalcola): il tempo di costruzione misura i
  * soli `ntiles` pinnati, `pinned_tris` sono i loro triangoli e `auto_tris` quelli
  * scelti dalla selezione. */
-int p10_bench_terrain(int ntiles, int frames, int w, int h)
+int p10_bench_terrain(int ntiles, int frames, int w, int h, int shadow)
 {
     enum { MAX_FRAMES = 600 };
     double ms[MAX_FRAMES], sorted[MAX_FRAMES];
@@ -174,6 +174,7 @@ int p10_bench_terrain(int ntiles, int frames, int w, int h)
                                  TERRAIN_LAT_N - TERRAIN_DLAT * 0.5, 0.0) != GMB_3D_OK)
         return 2;
     if (gmb_scene_terrain_morph(0) != GMB_3D_OK) return 2;   /* quota propria: nessun morph */
+    if (gmb_scene_terrain_shadow(shadow ? 1 : 0) != GMB_3D_OK) return 2;   /* P11.4: ombra del rilievo */
     if (gmb_scene_light(0.4, 0.9, 0.2, 235) != GMB_3D_OK) return 2;
     if (gmb_scene_camera(0.0, 1500.0, -1600.0, 0.0, -30.0) != GMB_3D_OK) return 2;
 
@@ -213,9 +214,9 @@ int p10_bench_terrain(int ntiles, int frames, int w, int h)
         while (j >= 0 && sorted[j] > v) { sorted[j + 1] = sorted[j]; j--; }
         sorted[j + 1] = v;
     }
-    printf("TERRAIN tiles=%d pinned_tris=%ld auto_tris=%ld "
+    printf("TERRAIN tiles=%d pinned_tris=%ld auto_tris=%ld shadow=%d "
            "build_ms=%.2f tile_s=%.1f frame_min=%.2f frame_med=%.2f drawn=%ld\n",
-           ntiles, pinned, auto_tris, build / (double)ntiles,
+           ntiles, pinned, auto_tris, shadow ? 1 : 0, build / (double)ntiles,
            build > 0.0 ? 1000.0 * (double)ntiles / build : 0.0,
            sorted[0], sorted[frames / 2], (long)gmb_scene_drawn());
     return gmb_scene_drawn() > 0 ? 0 : 1;   /* un banco che non disegna non è un banco */

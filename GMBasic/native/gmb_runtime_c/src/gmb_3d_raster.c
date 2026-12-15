@@ -27,6 +27,7 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
                       const gmb_3d_env_t* env,
                       const float s[3][2], const float iw[3], const float uv[3][2],
                       const float wp[3][3], const float nm[3][3], int has_nm,
+                      const float shade[3], int has_shade,
                       gmb_3d_draw_stats_t* st)
 {
     float area = gmb3d_edge(s[0][0], s[0][1], s[1][0], s[1][1], s[2][0], s[2][1]);
@@ -96,6 +97,15 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
             nmz[k] = nm[k][2] * iw[k];
         }
     }
+    /* P11.4 — ombra del rilievo: un fattore per vertice, interpolato come i
+     * colori (prospettico). Senza banda `shade` (scena o mesh senza ombra) il
+     * percorso resta quello di sempre. */
+    const int use_sh = (env != NULL && has_shade);
+    float shx[3];
+    if (use_sh)
+    {
+        for (int k = 0; k < 3; k++) shx[k] = shade[k] * iw[k];
+    }
 
     for (int y = miny; y <= maxy; y++)
     {
@@ -156,7 +166,14 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
                     n[0] = (b0 * nmx[0] + b1 * nmx[1] + b2 * nmx[2]) * d;
                     n[1] = (b0 * nmy[0] + b1 * nmy[1] + b2 * nmy[2]) * d;
                     n[2] = (b0 * nmz[0] + b1 * nmz[1] + b2 * nmz[2]) * d;
-                    lv = (int)gmb_3d_light_eval_n(env, wx, wy, wz, n, mat->light, d);
+                    if (use_sh)
+                    {
+                        const float shd = (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d;
+                        lv = (int)gmb_3d_light_eval_n_shadow(env, wx, wy, wz, n,
+                                                             mat->light, d, shd);
+                    }
+                    else
+                        lv = (int)gmb_3d_light_eval_n(env, wx, wy, wz, n, mat->light, d);
                 }
                 else
                     lv = (int)gmb_3d_light_eval(env, wx, wy, wz, mat->light, d);

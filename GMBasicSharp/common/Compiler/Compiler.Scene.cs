@@ -95,6 +95,8 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainImage => SysCall.SCENE_TERRAIN_IMAGE,
         // P11.2 — finestra della riancoratura dell'origine ENU.
         TokenKind.SceneTerrainReanchor => SysCall.SCENE_TERRAIN_REANCHOR,
+        // P11.4 — ombra del rilievo.
+        TokenKind.SceneTerrainShadow => SysCall.SCENE_TERRAIN_SHADOW,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

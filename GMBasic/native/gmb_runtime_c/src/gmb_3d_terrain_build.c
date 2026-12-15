@@ -320,6 +320,40 @@ static void terrain_record_tile(int slot, const terrain_key_t* k, int obj,
     tl->cz = (float)cz;
 }
 
+/* P11.4 — banda d'ombra del tile: un byte per vertice (255 = in luce, 0 = in
+ * ombra). I nodi leggono la griglia calcolata dal campo, l'anello delle skirt
+ * prende l'ombra del nodo da cui scende. Con SHADOW spenta non tocca niente: i
+ * vertici appena spinti hanno già 255 (o la banda non esiste affatto). */
+static void terrain_shade_write(const terrain_key_t* k, int slot, const double* own)
+{
+    if (!g_terrain.shadow_on) return;
+    const gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+    const terrain_tile_t* tl = &g_terrain.tile[slot];
+    if (tl->obj < 0 || tl->obj >= g->nobj) return;
+    unsigned char sh[TERRAIN_GRID * TERRAIN_GRID];
+    terrain_shadow_grid(k->lod, k->x, k->y, own, sh);
+    unsigned char* band = gmb_3d_scene_shade_buf();
+    if (band == NULL) return;
+    const int base = g->obj[tl->obj].first_vert;
+    const int ntop = TERRAIN_GRID * TERRAIN_GRID;
+    for (int kk = 0; kk < ntop; kk++)
+    {
+        const int v = base + (tl->shared ? tl->vidx[kk] : kk);
+        if (v >= 0 && v < g->nv) band[v] = sh[kk];
+    }
+    if (terrain_skirt_on())
+    {
+        int ring[4 * TERRAIN_GRID_CELLS];
+        const int nring = gmb_terrain_skirt_ring(TERRAIN_GRID, ring,
+                                                (int)(sizeof ring / sizeof ring[0]));
+        for (int r = 0; r < nring; r++)
+        {
+            const int v = base + tl->ring_start + r;
+            if (v >= 0 && v < g->nv) band[v] = sh[ring[r]];
+        }
+    }
+}
+
 /* P11.3 — riquadro delle UV georeferenziate (P11.1a/P11.1b): box dichiarato o
  * extent del campo; NULL = UV locali del tile. Una sola sede, usata dal tile
  * singolo e dal gruppo stitched. */
@@ -475,6 +509,7 @@ static int64_t terrain_build_tile(int slot, const terrain_key_t* k)
                         g->obj[obj].nvert, g->obj[obj].ntri,
                         g->obj[obj].first_vert, g->obj[obj].first_tri, 0, ntop);
     memcpy(g_terrain.tile[slot].h, own, sizeof own);
+    terrain_shade_write(k, slot, g_terrain.tile[slot].h);
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -515,6 +550,7 @@ static int64_t terrain_copy_tile(int slot, const terrain_key_t* k, int from)
                         g->obj[obj].nvert, g->obj[obj].ntri,
                         g->obj[obj].first_vert, g->obj[obj].first_tri, 0, ntop);
     memcpy(g_terrain.tile[slot].h, g_snap.h[from], sizeof g_terrain.tile[slot].h);
+    terrain_shade_write(k, slot, g_terrain.tile[slot].h);
     gmb_3d_set_error("");
     return GMB_3D_OK;
 }
@@ -895,6 +931,7 @@ static int64_t terrain_emit_group(const terrain_key_t* keys, int n, int* root, i
                                 g->obj[obj].first_vert + tile_vstart,
                                 g->obj[obj].first_tri + tile_tstart, 1, tl->ring_start);
             memcpy(tl->h, g_snap.h[from], sizeof tl->h);
+            terrain_shade_write(k, slot, tl->h);
         }
         else
         {
@@ -969,6 +1006,7 @@ static int64_t terrain_emit_group(const terrain_key_t* keys, int n, int* root, i
                                 g->obj[obj].first_vert + tile_vstart,
                                 g->obj[obj].first_tri + tile_tstart, 1, tl->ring_start);
             memcpy(tl->h, own, sizeof own);
+            terrain_shade_write(k, slot, tl->h);
         }
     }
     return GMB_3D_OK;

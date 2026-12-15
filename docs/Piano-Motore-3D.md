@@ -1769,6 +1769,7 @@ secondo rasterizzatore.
 | `SCENE TERRAIN UPDATE` | — | ricalcola la selezione sulla camera corrente (`RENDER` lo fa da sé) |
 | `SCENE TERRAIN IMAGE` | `file$ [, west, south, east, north]` | l'immagine del terreno in uno slot del banco fuori da quello corrente; box omesso = extent del campo, `""` la toglie |
 | `SCENE TERRAIN REANCHOR` | `km` | finestra della riancoratura dell'origine ENU (`0` = spenta, default) |
+| `SCENE TERRAIN SHADOW` | `on\|off` | ombra del rilievo: il terreno fa ombra a sé stesso (default off) |
 
 | Lettura | Ritorno |
 |---|---|
@@ -2009,7 +2010,7 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 | P11.1b | **Comando esplicito dell'immagine** — **consegnato 2026-12-14**: box geografico dichiarato e slot riservato, così la texture del terreno non dipende dalla texture corrente della scena | `SCENE TERRAIN IMAGE "<file.png>" [, west, south, east, north]` (box omesso = extent del campo), `IMAGE ""` la toglie; lettura `SCENE.TERRAINTEX` = slot in uso (`0` = nessuna) | `gmb_3d_terrain.c` (stato, comando, lettura) + UV dal box dichiarato; PNG da `png_decode` | MiniTest `3d/scene_terrain_image.bas` → `tex0= 1\|tex= 1\|westdiff= 1\|eastsame= 1\|off= 0\|restore= 1\|all= 1\|restore2= 1\|gridtex= 1\|gridpx= 1\|gridgone= 0\|resetkeep= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
 | P11.2 | **Ri-ancoraggio dell'origine ENU** — **consegnato 2026-12-14**: quando la camera esce dalla finestra l'origine si sposta sul punto della vista e i tile si ricostruiscono una volta | `SCENE TERRAIN REANCHOR km` (0 = spenta, default) e lettura `SCENE.TERRAINANCHORS()` = riancoraggi dall'ultimo campo | `gmb_scene_terrain_origin` come unica ricostruzione (la via nuova la chiama, non la copia); la camera si rilegge nel frame nuovo (ENU → ECEF → ENU), non si trasla | MiniTest `3d/scene_terrain_reanchor.bas` → `inwin= 0\|moved= 1\|coherent= 1\|tex= 1\|moved2= 2\|coherent2= 1\|offx= 1\|offn= 2\|reset= 0\|render= 1\|lineanch= 1\|linex= 1\|linetiles= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi | 1 blocco |
 | P11.3 | **Stitching a indici condivisi** — **consegnato 2026-12-15**: i tile pinnati adiacenti dello stesso passo formano un solo oggetto con i 33 nodi del lato condivisi (un vertice solo) | nessuna (solo motore) | `terrain_rebuild` + `terrain_emit_tris` in `gmb_3d_terrain_build.c` (gruppi `terrain_emit_group`); snapshot per tile (P10.4), morph in place per i tile isolati | MiniTest `3d/scene_terrain_stitch.bas` → `t2= 2\|v2= 2434\|tr2= 4608\|t3= 3\|v3= 3585\|t4= 4\|v4= 4769\|tr4= 9216\|s0= 4\|sv0= 4257\|str= 8192\|draw= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 1 blocco |
-| P11.4 | **Ombra del rilievo**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | Con `LIGHT` a 45° un crinale proietta ombra: due `SCENE.PIXEL` (davanti e dietro il crinale) con una differenza di luminosità dichiarata, `SHADOW off` → frame identico a prima; misura ms/frame nel banco | 2 blocchi |
+| P11.4 | **Ombra del rilievo** — **consegnato 2026-12-15**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | MiniTest `3d/scene_terrain_shadow.bas` → `offsame= 1\|diff= 1\|litkeep= 1\|dark= 1\|litgt= 1\|on= 7503195\|dark= 1776917\|back= 1\|off= 7503195\|offdark= 7503195` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; banco `--shadow`: build 0,25→0,73 ms/tile (8 tile), frame mediano 3,72→3,73 / 13,95→13,97 / 26,83→26,96 ms | 2 blocchi |
 | P11.5 | **Acqua**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | solo motore: piano + triangoli nella coda, nessun rasterizzatore nuovo | `SCENE.PIXEL` sopra/sotto il pelo e caso di quota fuori dal rilievo (errore catturabile); `WORLD TICK` non cambia i conteggi; frame a due istanti con `TIME` forzato è riproducibile (hash uguale) | 2 blocchi |
 | P11.6 | **Normal map / dettaglio**: un secondo canale di immagine che sposta la normale per pixel e una texture di dettaglio ripetuta | `SCENE TERRAIN DETAIL "<png>" [, metri]` | `gmb_3d_terrain_build.c` (UV2) + il campionamento in `gmb_3d_light_eval` | MiniTest con una normal map a pendenza nota: il fattore di luce cambia del valore atteso; `DETAIL ""` → frame identico a prima | 2 blocchi |
 | P11.7 | **Scrittura delle quote nella sorgente**: salvare il rilievo modificato (`NODE`/`HEIGHTFIELD`) in un tile XYZ/TMS, in modo atomico e con l'encoding corrente | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | `gmb_3d_terrain_src.c` (scrittura `tmp`+`rename`, CRC aggiornato) | Scrittura in una cartella temporanea e rilettura con `SOURCE` nello stesso test: quote identiche a quelle scritte, tile `nocache` = 0 alla seconda lettura, file troncato → errore esplicito | 1 blocco |
@@ -2113,6 +2114,38 @@ Superficie: nessuna. Misurato: `scene_terrain_stitch.bas` →
 (2 tile non adiacenti, poi 3 e 4 in fila: 3×33 vertici di bordo in meno; `SKIRT 0`),
 su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi,
 `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**. Guida: capitolo 4 di
+`SCENE-Guida-Utente.md`.
+
+**P11.4 — consegnato 2026-12-15.** L'ombra del rilievo vive in u
+`gmb_3d_terrain_shade.c` (`terrain_shadow_grid`, in `gmb_3d_terrain_internal.h`): per ognuno
+dei 33×33 nodi del tile lancia 128 passi da 31,25 m (4 km) verso la luce dal campo via
+`geo_terrain_sample`, con epsilon 0,5 m; la direzione è quella di `SCENE LIGHT` letta da
+`gmb_3d_scene_light_dir_get`, convertita da scena (x est, y alto, z nord) a ENU (est, nord,
+alto). Con il sole allo zenit, sotto l'orizzonte, senza campo o con `SHADOW off` i nodi
+restano a 255. La banda d'ombra è **un byte per vertice** in `gmb_3d_scene_geom_t.shade`
+(255 = in luce, 0 = ombra), allocata pigramente al primo uso come i buffer M-SKIN
+(`gmb_3d_scene_shade_touch`/`gmb_3d_scene_shade_buf`), cresce con `reserve_verts` e segue i
+vertici come le normali; `terrain_shade_write` la scrive per i tile costruiti, per la
+copia dallo snapshot e per i gruppi stitched (lo skirt eredita il nodo). Il vertice porta
+il valore nel clip prospettico (`sh` di `gmb_3d_vclip`) fino al raster; il nucleo luce
+**abbassa solo il termine direzionale** (`f = amb + (1 − amb)·ndl·shade`): con `shade = 1`
+la formula è bit-identica a prima. Nessuna allocazione per frame. Superficie: syscall in
+coda `SCENE_TERRAIN_SHADOW = 608`, `TokenKind.SceneTerrainShadow` (`GMB_TOK_COUNT 2832 → 2833`),
+flag nella lista ON/OFF (ora dieci verbi, lock `3d/scene_terrain_shadow.bas` con `on` e `off`),
+emitter C99, VM/C, IL, PCode e FFI `Scene3DNative.TerrainShadow`. `SHADOW` marca `dirty`
+(ricostruzione al prossimo `UPDATE`/`RENDER`), `SCENE LIGHT` chiama
+`gmb_3d_terrain_shadow_light_changed()` (ricostruzione se il flag è acceso), `SCENE RESET` e
+`TERRAIN RESET` lo spengono, `TERRAIN GRID` lo conserva come morph e skirt.
+Misurato: `scene_terrain_shadow.bas` →
+`offsame= 1|diff= 1|litkeep= 1|dark= 1|litgt= 1|on= 7503195|dark= 1776917|back= 1|off= 7503195|offdark= 7503195`
+(su 4 gambe, parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi; sample
+`terrain_field.bas` → `shadow_on= 1|shadow_back= 1`.
+Per tenere `gmb_3d_cmd.c` sotto il valore registrato in `file_size_baseline.txt` la facciata
+`WORLD` è stata estratta in `gmb_3d_world_cmd.c` (stesso codice, nessuna seconda copia).
+Banco misurato (`tools/sh/bench_3d.sh --terrain 2 --frames 20`, poi 8 tile a 320×180): off → on
+build 0,11 → 0,19 ms/tile (2 tile) e 0,25 → 0,73 ms/tile (8 tile); il frame mediano resta
+3,72 → 3,73 ms (320×180), 13,95 → 13,97 ms (640×360), 26,83 → 26,96 ms (960×540): il costo
+dell'ombra è tutto alla costruzione, nessuna allocazione per frame. Guida: capitolo 4 di
 `SCENE-Guida-Utente.md`.
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un

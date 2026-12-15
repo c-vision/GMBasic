@@ -54,6 +54,8 @@ public static partial class IlRuntime
         => CommonLib.Scene3DNative.TerrainImage(path, haveBox, west, south, east, north);
     // P11.2 — finestra della riancoratura dell'origine ENU (km, 0 = spenta).
     public static void SceneTerrainReanchor(double km) => CommonLib.Scene3DNative.TerrainReanchor(km);
+    // P11.4 — ombra del rilievo: flag on|off.
+    public static void SceneTerrainShadow(long on) => CommonLib.Scene3DNative.TerrainShadow(on);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

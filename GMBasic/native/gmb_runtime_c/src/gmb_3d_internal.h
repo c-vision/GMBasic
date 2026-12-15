@@ -63,7 +63,15 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
                const gmb_3d_env_t* env,
                const float s[3][2], const float iw[3], const float uv[3][2],
                const float wp[3][3], const float nm[3][3], int has_nm,
+               const float shade[3], int has_shade,
                gmb_3d_draw_stats_t* st);
+
+/* P11.4 — come `gmb_3d_light_eval_n`, con l'OMBRA del rilievo in `shade`
+ * (0 = in ombra, 1 = in luce): riduce il solo termine direzionale. `shade = 1`
+ * dà esattamente la formula di prima, byte per byte. */
+unsigned char gmb_3d_light_eval_n_shadow(const gmb_3d_env_t* env, float x, float y, float z,
+                                         const float n[3], unsigned char base, float dist,
+                                         float shade);
 
 /* Overlay SCENE DEBUG 0..3: il modo lo scrive la facciata (gmb_3d_frame.c), il
  * raster lo legge per i bordi dei triangoli disegnati; la penna sta nel frame. */
@@ -226,6 +234,10 @@ typedef struct gmb_3d_scene_geom {
     float* line;            /* P8/M-LINE: 6 float per segmento (x1,y1,z1,x2,y2,z2) */
     int* line_next;         /* P8/M-LINE: catena dei segmenti PER OGGETTO (-1 = fine) */
     float* sk_pos;          /* M-SKIN: posizioni skinnate (scratch), NULL se nessun peso */
+    /* P11.4: banda d'OMBRA del terreno per vertice (un byte, 255 = in luce,
+     * 0 = in ombra del rilievo). Nasce al primo uso (come i buffer M-SKIN): le
+     * scene che non accendono `SCENE TERRAIN SHADOW` non la pagano. */
+    unsigned char* shade;
     gmb_3d_skin_t* skin;    /* M-SKIN: due influenze per vertice, NULL se nessun peso */
     int* idx;
     unsigned char* light;
@@ -253,6 +265,11 @@ void gmb_3d_scene_geom_clear(void);          /* contatori a zero, capacità cons
  * accorcia da qui. `cur` torna all'ultimo oggetto rimasto. */
 void gmb_3d_scene_truncate(int nv, int nt, int nobj);
 int  gmb_3d_scene_reserve_verts(int need);
+/* P11.4: la banda d'ombra per vertice. `touch` la alloca (255 = in luce) se
+ * manca; `buf` la alloca e la ritorna (NULL = memoria esaurita). Cresce con i
+ * vertici come gli altri buffer, quindi il frame non alloca. */
+int  gmb_3d_scene_shade_touch(void);
+unsigned char* gmb_3d_scene_shade_buf(void);
 /* M-SKIN: i buffer dei pesi nascono al PRIMO WEIGHT (le scene senza skinning non
  * li pagano) e crescono con i vertici; azzerare le prime `nvert` voci le riporta a
  * «nessuna influenza» senza liberare niente. */
@@ -350,5 +367,12 @@ char* gmb_3d_read_file_bytes(const char* path, size_t* len_out);
  * stata tolta, quindi residenti, pin e base della coda non valgono più (il campo
  * e l'ancora restano: sono geografia, come la texture è materiale). */
 void gmb_3d_terrain_scene_cleared(void);
+/* P11.4 — direzione (vettore VERSO la luce, coordinate di SCENA) della luce
+ * direzionale corrente; 1 = luce accesa con livello > 0, 0 = spenta. La ombra
+ * del terreno si calcola da questa direzione. */
+int  gmb_3d_scene_light_dir_get(float dir[3]);
+/* P11.4 — una SCENE LIGHT nuova cambia le ombre: se `SHADOW` è acceso il
+ * terreno si ricostruisce al prossimo UPDATE/RENDER. */
+void gmb_3d_terrain_shadow_light_changed(void);
 
 #endif /* GMB_3D_INTERNAL_H */

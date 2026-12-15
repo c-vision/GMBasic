@@ -325,6 +325,8 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "IMAGE",       GMB_TOK_SceneTerrainImage       },
         /* P11.2: la finestra della riancoratura dell'origine ENU. */
         { "REANCHOR",    GMB_TOK_SceneTerrainReanchor    },
+        /* P11.4: l'ombra del rilievo (raggi sul campo dalla luce). */
+        { "SHADOW",      GMB_TOK_SceneTerrainShadow      },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;
@@ -519,16 +521,17 @@ gmb_stmt_t* gmb_p_parse_domain_stmt_ov(gmb_parser_t* p, int line, const char* ov
             || s->act_tk == (int)GMB_TOK_ScenePick || s->act_tk == (int)GMB_TOK_SceneObjShow
             || s->act_tk == (int)GMB_TOK_SceneThingTrans
             || s->act_tk == (int)GMB_TOK_SceneTerrainMorph
-            /* SCENE ON|OFF — la lista COMPLETA dei nove verbi del dominio (la stessa
+            /* SCENE ON|OFF — la lista COMPLETA dei dieci verbi del dominio (la stessa
              * del parser C#, dove `SceneFlagArg`/`SceneObjectFlagArgs` fanno lo stesso
              * lavoro): SMOOTH, ALPHA, TWOSIDED, AA, PICK, OBJSHOW o, THING TRANS n,
-             * TERRAIN MORPH, TERRAIN OFFLINE. `LAMP`, `FOG d`, `FAR d` e `PRESENT` non
+             * TERRAIN MORPH, TERRAIN OFFLINE, TERRAIN SHADOW. `LAMP`, `FOG d`, `FAR d` e `PRESENT` non
              * hanno un flag (argomenti numerici o nessun argomento): niente da convertire.
              * Chi manca da qui non da' errore: `on` diventa la VAR "on" (0) e il flag
              * non si accende MAI — successe con SceneTerrainOffline in P10.7, e `OFF`
              * non lo rivelerebbe (0 e' anche il valore corretto). Il lock e' il MiniTest
              * shared/minitests/3d/scene_flags_onoff.bas, che accende OGNI verbo con `on`. */
-            || s->act_tk == (int)GMB_TOK_SceneTerrainOffline) {
+            || s->act_tk == (int)GMB_TOK_SceneTerrainOffline
+            || s->act_tk == (int)GMB_TOK_SceneTerrainShadow) {
             const gmb_token_t* ft = gmb_p_cur(p);
             if (ft && (ft->kind == GMB_TOK_On || ft->kind == GMB_TOK_Off)) {
                 gmb_expr_t* fe = gmb_expr_num(ft->kind == GMB_TOK_On ? 1.0 : 0.0, line);

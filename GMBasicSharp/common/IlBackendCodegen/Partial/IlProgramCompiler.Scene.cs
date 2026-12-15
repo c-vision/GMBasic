@@ -216,6 +216,13 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainReanchor)));
                 return;
 
+            // P11.4 — ombra del rilievo: flag on|off (0/1).
+            case TokenKind.SceneTerrainShadow:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN SHADOW on|off");
+                EmitInt64Argument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainShadow)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

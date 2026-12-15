@@ -266,4 +266,40 @@ SUB Main()
   ' RESET porta campo e tile a zero: la geometria del terreno esce dalla scena.
   SCENE TERRAIN RESET
   PRINT "zero="; SCENE.TERRAINTILES(); "/"; SCENE.TRIS()
+
+  ' ── P11.4: ombra del rilievo ───────────────────────────────────────────────
+  ' Una cresta nord-sud alta 300 m sul tile 8704/4608, luce a 45° da est: il
+  ' raggio verso il sole scende sul lato ovest e la cresta lo ferma (raggi sul
+  ' campo). Accesa l'ombra l'hash del frame cambia; spenta torna a quello di prima.
+  SCENE RESET
+  SCENE VIEW 96, 64, 30, 8000
+  SCENE TERRAIN RESET
+  SCENE TERRAIN GRID 33, LON_OVEST, LAT_NORD - EXT_LAT, LON_OVEST + EXT_LON / 2, LAT_NORD
+  FOR j = 0 TO 32
+    FOR i = 0 TO 32
+      IF i = 16 THEN
+        SCENE TERRAIN NODE i, j, 300
+      ELSE
+        SCENE TERRAIN NODE i, j, 0
+      END IF
+    NEXT i
+  NEXT j
+  SCENE TERRAIN ORIGIN LON_OVEST + EXT_LON / 4, LAT_NORD - EXT_LAT / 2, 0
+  SCENE TERRAIN SKIRT 0
+  SCENE LIGHT 0.7071067811865476, 0.7071067811865476, 0, 255
+  SCENE TERRAIN SHADOW off
+  SCENE TERRAIN TILE 14, 8704, 4608
+  SCENE CAMERA 0, 1500, 0, 0, -88
+  SCENE RENDER
+  h = SCENE.HASH()
+  SCENE TERRAIN SHADOW on
+  SCENE RENDER
+  r = 0
+  IF SCENE.HASH() <> h THEN r = 1
+  PRINT "shadow_on="; r
+  SCENE TERRAIN SHADOW off
+  SCENE RENDER
+  r = 0
+  IF SCENE.HASH() = h THEN r = 1
+  PRINT "shadow_back="; r
 END SUB

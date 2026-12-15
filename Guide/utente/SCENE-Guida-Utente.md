@@ -1503,6 +1503,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Comando | `SCENE TERRAIN PROFILE mode [, maxlod]` | griglia della piramide (`0` geodetico, `1` Mercatore) e tetto della discesa |
 | Comando | `SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]` | l'immagine del terreno in uno slot del banco fuori da quello corrente; box omesso = extent del campo |
 | Comando | `SCENE TERRAIN REANCHOR km` | finestra della riancoratura dell'origine ENU (`0` = spenta, default) |
+| Comando | `SCENE TERRAIN SHADOW on\|off` | ombra del rilievo: il terreno fa ombra a sé stesso (default **off**) |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
 | Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
 | Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
@@ -1595,6 +1596,17 @@ può tagliare, quindi i tile non si ricostruiscono) e con `REANCHOR 0`. La fines
 per un'ancora scelta a mano: se `SCENE TERRAIN ORIGIN` è più lontano di `km` dalla camera, il
 primo `UPDATE` o `RENDER` lo sposta.
 
+**Ombra del rilievo (P11.4).** `SCENE TERRAIN SHADOW on` fa **ombrare il terreno da sé
+stesso**: alla costruzione del tile ogni nodo della griglia lancia raggi verso la luce sul
+campo delle quote, con la direzione della `SCENE LIGHT` corrente (un sole basso o sotto
+l'orizzonte non produce ombre). Il risultato è un valore di luce per vertice, interpolato
+sul triangolo: il lato a valle di un crinale si scurisce, il lato in luce non cambia. Acceso
+il flag, i tile si ricostruiscono al primo `UPDATE` o `RENDER`; se cambia la direzione
+della luce con il flag acceso, la ricostruzione segue al primo `RENDER`. Il costo è tutto
+alla costruzione (nessuna allocazione per frame). Con `SHADOW off` — il default — i vertici
+non vengono toccati e il frame è **identico** a prima. `SCENE TERRAIN GRID` conserva il
+flag come morph e skirt; `SCENE RESET` e `SCENE TERRAIN RESET` lo riportano a spento.
+
 ### 4.3 Default, `RESET` e costi
 
 | Voce | Default | `SCENE RESET` | `SCENE TERRAIN RESET` |
@@ -1603,12 +1615,13 @@ primo `UPDATE` o `RENDER` lo sposta.
 | tile e sorgente | nessuna | restano | liberati |
 | morphing / fattore / skirt | `on` / automatico / `2` | **tornano ai default** | tornano ai default |
 | finestra di riancoratura | spenta (`0`) | **resta** | torna a `0` |
+| ombra del rilievo | spenta (`SHADOW off`) | torna spenta | torna spenta |
 | `SSE` / `RESIDENT` | `8` / `64` | **restano** | tornano ai default |
 | `PROFILE` | geodetico, `maxlod 18` | torna ai default | torna ai default |
 | immagine del terreno | nessuna | **resta** | liberata (lo slot torna libero) |
 
 Il reset del terreno è **`SCENE TERRAIN RESET`**. `SCENE TERRAIN GRID` ricostruisce il campo ma
-**conserva le opzioni della scena**: `SSE`, `RESIDENT`, `MORPH`, `MORPHFACTOR`, `SKIRT` e l'**immagine
+**conserva le opzioni della scena**: `SSE`, `RESIDENT`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SHADOW` e l'**immagine
 del terreno** (`SCENE.TERRAINTEX()` non cambia), come una camera nuova non cambia la texture della
 scena. La tolgono solo `IMAGE ""` e `SCENE TERRAIN RESET`, che liberano lo slot.
 
@@ -1652,12 +1665,13 @@ Il terreno ha quattro guide di dettaglio:
 MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
 `scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`,
-`scene_terrain_reanchor.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+`scene_terrain_reanchor.bas`, `scene_terrain_shadow.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
 lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
 DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
 `shared/minitests/3d/golden/`
 (`terrain_tile`, `terrain_skirt0`, `terrain_morph`) e le verifica `tools/sh/check_3d_oracle.sh`;
-il banco dei tempi è `tools/sh/bench_3d.sh --terrain N`.
+il banco dei tempi è `tools/sh/bench_3d.sh --terrain N` (con `--shadow` per
+l'ombra del rilievo).
 
 ---
 

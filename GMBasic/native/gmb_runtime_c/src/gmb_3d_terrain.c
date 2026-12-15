@@ -164,6 +164,7 @@ void gmb_3d_terrain_scene_cleared(void)
     g_terrain.morph_on = 1;
     g_terrain.morph_forced = -1.0;
     g_terrain.skirt = TERRAIN_SKIRT_DEFAULT;
+    g_terrain.shadow_on = 0;     /* P11.4: l'ombra del rilievo torna spenta */
     /* Anche la griglia della piramide torna al default (geodetico, maxlod 18):
      * `have_prof` a 0 la fa rinascere al primo uso. */
     g_terrain.have_prof = 0;
@@ -265,6 +266,7 @@ int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
     const int morph_keep = g_terrain.morph_on;
     const double forced_keep = g_terrain.morph_forced;
     const double skirt_keep = g_terrain.skirt;
+    const int shadow_keep = g_terrain.shadow_on;
     const double reanchor_keep = g_terrain.reanchor_m;
     (void)terrain_reset_impl(0);   /* il campo nuovo non butta l'immagine */
     /* P11.2: il campo nuovo conserva anche la finestra di riancoratura (è
@@ -276,6 +278,7 @@ int64_t gmb_scene_terrain_grid(int64_t n, double min_lon, double min_lat,
     g_terrain.morph_on = morph_keep;
     g_terrain.morph_forced = forced_keep;
     g_terrain.skirt = skirt_keep;
+    g_terrain.shadow_on = shadow_keep;   /* P11.4: GRID conserva l'ombra come morph/skirt */
     g_terrain.zmin = g_terrain.zmax = 0.0;
     /* Origine di default: il centro dell'extent a quota 0. `SCENE TERRAIN ORIGIN`
      * la sposta su un punto dichiarato; senza ancora nessuna lettura ENU ha senso. */
@@ -377,6 +380,26 @@ int64_t gmb_scene_terrain_reanchor(double km)
 int64_t gmb_scene_terrain_anchors(void)
 {
     return (int64_t)g_terrain.nanchors;
+}
+
+/* `SCENE TERRAIN SHADOW on|off`: ombra del rilievo (P11.4, default spenta).
+ * Accenderla o spegnerla cambia la banda per vertice: i tile si ricostruiscono
+ * al prossimo UPDATE/RENDER (`dirty`), e con la luce cambiata vale lo stesso. */
+int64_t gmb_scene_terrain_shadow(int64_t on)
+{
+    const int v = (on != 0);
+    if (v != g_terrain.shadow_on)
+    {
+        g_terrain.shadow_on = v;
+        g_terrain.dirty = 1;
+    }
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+void gmb_3d_terrain_shadow_light_changed(void)
+{
+    if (g_terrain.shadow_on) g_terrain.dirty = 1;
 }
 
 /* P11.2 — la camera è uscita dalla finestra? Allora l'origine si sposta sul

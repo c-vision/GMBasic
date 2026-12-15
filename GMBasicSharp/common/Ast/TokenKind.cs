@@ -2709,4 +2709,6 @@ public enum TokenKind
     SceneTerrainImage,       // SCENE TERRAIN IMAGE "file.png" [, west, south, east, north]
     // P11.2 — riancoratura dell'origine ENU quando la camera esce dalla finestra.
     SceneTerrainReanchor,    // SCENE TERRAIN REANCHOR km — finestra in km (0 = spenta)
+    // P11.4 — ombra del rilievo: il terreno fa ombra a sé stesso.
+    SceneTerrainShadow,      // SCENE TERRAIN SHADOW on|off — ombra del rilievo
 }

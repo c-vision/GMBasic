@@ -28,111 +28,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static gmb_3d_world_t* g_world = NULL;
-
-static int no_world(void)
-{
-    gmb_3d_set_error("WORLD: nessun mondo caricato (usa WORLD LOAD)");
-    return GMB_3D_E_ARG;
-}
-
-/* --- comandi ------------------------------------------------------------- */
-
-int gmb_world_load(const char* path)
-{
-    gmb_3d_world_t* w = NULL;
-    int rc = gmb_3d_world_load(path, &w);
-    if (rc != GMB_3D_OK) return rc;   /* load atomico: il mondo precedente resta */
-    if (g_world) gmb_3d_world_free(g_world);
-    g_world = w;
-    return GMB_3D_OK;
-}
-
-void gmb_world_free(void)
-{
-    if (!g_world) return;
-    gmb_3d_world_free(g_world);
-    g_world = NULL;
-}
-
-int gmb_world_tick(double seconds)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_tick(g_world, seconds);
-}
-
-int gmb_world_secmove(int sec, double speed, double floor_z)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_secmove(g_world, sec, (float)speed, (float)floor_z);
-}
-
-int gmb_world_secmove_ceil(int sec, double speed, double floor_z, double ceil_z)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_secmove_ceil(g_world, sec, (float)speed, (float)floor_z, (float)ceil_z);
-}
-
-/* HEIGHT: ferma il mover del settore (le quote si leggono con WORLD.FLOOR/CEIL). */
-int gmb_world_height(int sec)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_sector_height(g_world, sec, NULL, NULL);
-}
-
-int gmb_world_anim(int sec, int first, int count, double fps)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_anim(g_world, sec, first, count, (float)fps);
-}
-
-int gmb_world_scroll(int sec, int what, double u_per_s, double v_per_s)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_scroll(g_world, sec, what, (float)u_per_s, (float)v_per_s);
-}
-
-int gmb_world_lightfx(int sec, int mode, double amount, double rate)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_lightfx(g_world, sec, mode, (float)amount, (float)rate);
-}
-
-int gmb_world_lamp(double x, double y, double z, double radius, double level)
-{
-    if (!g_world) return no_world();
-    return gmb_3d_lamp(g_world, (float)x, (float)y, (float)z, (float)radius, (float)level);
-}
-
-/* --- letture (non toccano il mondo) -------------------------------------- */
-
-double gmb_world_moving(int sec)
-{
-    return g_world ? (double)gmb_3d_moving(g_world, sec) : -1.0;
-}
-
-double gmb_world_lightnow(int sec)
-{
-    return g_world ? (double)gmb_3d_light_now(g_world, sec) : 0.0;
-}
-
-double gmb_world_time(void)
-{
-    return g_world ? gmb_3d_time(g_world) : 0.0;
-}
-
-double gmb_world_floor(int sec)
-{
-    float f = 0.0f;
-    return (g_world && gmb_3d_sector_z(g_world, sec, &f, NULL) == GMB_3D_OK) ? (double)f : 0.0;
-}
-
-double gmb_world_ceil(int sec)
-{
-    float c = 0.0f;
-    return (g_world && gmb_3d_sector_z(g_world, sec, NULL, &c) == GMB_3D_OK) ? (double)c : 0.0;
-}
-
 /* ═══ SCENE — superficie del renderer mesh (P3) ═════════════════════════════
  *
  * Un solo stato di scena per processo, come WORLD (§2.0: il BASIC non maneggia
@@ -359,6 +254,9 @@ static int g_scene_push_vert_ex(float x, float y, float z, float u, float v, con
         g_scene.nrm[g_scene.nv * 3 + 1] = n[1];
         g_scene.nrm[g_scene.nv * 3 + 2] = n[2];
     }
+    /* P11.4: un vertice nuovo nasce in luce; solo il terreno con SHADOW acceso
+     * riscrive la sua voce nella banda d'ombra. */
+    if (g_scene.shade != NULL) g_scene.shade[g_scene.nv] = 255;
     g_scene.nv++;
     o->nvert++;
     return GMB_3D_OK;
@@ -800,6 +698,17 @@ int64_t gmb_3d_scene_load_texture_slot(int slot, const char* path)
     return srv;
 }
 
+/* P11.4 — direzione (vettore VERSO la luce) della direzionale corrente, in
+ * coordinate di SCENA: la legge l'ombra del terreno per lanciare i raggi. */
+int gmb_3d_scene_light_dir_get(float dir[3])
+{
+    if (!g_scene_lit || g_scene_light_level <= 0) return 0;
+    dir[0] = (float)g_scene_light_dir[0];
+    dir[1] = (float)g_scene_light_dir[1];
+    dir[2] = (float)g_scene_light_dir[2];
+    return 1;
+}
+
 /* SCENE LIGHT dx, dy, dz, livello: direzione unitaria verso la luce + livello 0..255.
  * La direzione viene normalizzata qui; una direzione nulla è un errore esplicito (non
  * un "luce da nessuna parte" che spegnerebbe la scena in silenzio). */
@@ -816,6 +725,9 @@ int64_t gmb_scene_light(double dx, double dy, double dz, int64_t level)
     g_scene_light_dir[2] = dz / len;
     g_scene_light_level = g_scene_clampi(level);
     g_scene_lit = 1;
+    /* P11.4: l'ombra del rilievo dipende dalla direzione della luce: se è
+     * accesa, il prossimo UPDATE/RENDER ricostruisce la banda. */
+    gmb_3d_terrain_shadow_light_changed();
     return GMB_3D_OK;
 }
 
@@ -1381,6 +1293,9 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     m.pos = pos + (size_t)g->first_vert * 3;
     m.uv = g_scene.uv + (size_t)g->first_vert * 2;
     m.nv = g->nvert;
+    /* P11.4: la banda d'ombra del terreno segue i vertici come le normali. NULL
+     * (nessuna scena con SHADOW) = percorso di sempre. */
+    m.shade = g_scene.shade ? g_scene.shade + (size_t)g->first_vert : NULL;
     /* La geometria e' nello spazio dell'OGGETTO: la luce per pixel la porta nel
      * mondo con lo stesso modello che ha composto mvp, altrimenti un oggetto
      * spostato con OBJPOS verrebbe illuminato all'origine del suo mesh. */

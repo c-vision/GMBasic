@@ -115,6 +115,8 @@ typedef struct terrain_state {
     int      morph_on;             /* 1 = morphing attivo (default) */
     double   morph_forced;         /* < 0 = automatico dall'SSE, 0..1 = forzato */
     double   skirt;                /* metri sotto il bordo (default 2, 0 = spenta) */
+    /* P11.4 — ombra del rilievo (SCENE TERRAIN SHADOW, default spenta). */
+    int      shadow_on;
     /* P11.1b — l'immagine del terreno: lo slot del banco (`SCENE TERRAIN
      * IMAGE`, 0 = nessuna) e il BOX geografico che copre. `have_img_box` a 0
      * vuol dire «extent del campo», il default di P11.1a. */
@@ -211,6 +213,12 @@ int64_t terrain_rebuild(const terrain_key_t* keys, int n);
 int64_t terrain_update_verts(int slot, int morph);
 /* Vertici per tile nella forma corrente (1089 + 128 se la skirt è accesa). */
 int terrain_tile_verts_expected(void);
+
+/* ── ombra del rilievo (definita in gmb_3d_terrain_shade.c) ───────────────
+ * Riempie `out[33×33]` con 255 (in luce) o 0 (in ombra) per i nodi del tile,
+ * lanciando raggi sul campo dalla direzione della luce corrente. `own` sono le
+ * quote proprie dei nodi. Ombra spenta o senza campo: tutto 255. */
+void terrain_shadow_grid(int lod, int x, int y, const double* own, unsigned char* out);
 
 /* ── helper della selezione (definiti in gmb_3d_terrain_select.c) ────────── */
 

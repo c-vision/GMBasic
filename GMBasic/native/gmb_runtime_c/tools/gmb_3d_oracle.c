@@ -303,6 +303,7 @@ static int scene_mesh_cube(gmb_3d_target_t* t)
     gmb_3d_mesh_t m;
     m.pos = CUBE_POS; m.uv = CUBE_UV; m.nv = 24; m.idx = CUBE_IDX; m.nt = 12; m.nrm = NULL;
     m.xform = NULL;   /* vertici gia' nel mondo */
+    m.shade = NULL;
     gmb_3d_draw_stats_t st;
     int rc = gmb_3d_mesh_draw(t, mvp, &m, &mat, &st);
     gm_tex_free(&tex);
@@ -454,6 +455,7 @@ static gmb_3d_mesh_t p4_mesh(const p4_quad_t* q)
     m.pos = q->pos; m.uv = q->uv; m.nv = 4; m.idx = q->idx; m.nt = 2;
     m.nrm = NULL;
     m.xform = NULL;   /* p4_quad_t dichiara gia' posizioni mondo */
+    m.shade = NULL;
     return m;
 }
 
@@ -3837,7 +3839,7 @@ static void usage(void)
            "     gmb_3d_oracle --keycheck\n"
            "     gmb_3d_oracle --lodcheck\n"
            "     gmb_3d_oracle --bench-scene [--objects N | --tris N] [--size WxH] [--frames N]\n"
-           "     gmb_3d_oracle --bench-terrain N [--size WxH] [--frames N]\n"
+           "     gmb_3d_oracle --bench-terrain N [--shadow] [--size WxH] [--frames N]\n"
            "     gmb_3d_oracle --bench-lit [--objects N | --tris N] [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --bench-tex [--size WxH] [--frames N] [--rounds R]\n"
            "     gmb_3d_oracle --bench-key [--objects N] [--keys K] [--rounds R]\n"
@@ -3859,7 +3861,8 @@ static void usage(void)
            "  --bench-scene = N oggetti (default 500) a --size (default 640x360)\n"
            "  --bench-terrain N = N tile lod 14 PINNATI in fila (+ selezione automatica):\n"
            "                      ms di costruzione, tile/s e frame; i triangoli dei\n"
-           "                      pinnati e quelli della selezione sono separati (P10.8)\n"
+           "                      pinnati e quelli della selezione sono separati (P10.8);\n"
+           "                      --shadow accende l'ombra del rilievo (P11.4)\n"
            "  --bench-lit = banco appaiato della luce per pixel: la stessa scena senza lampade\n"
            "                (A) e con una puntiforme + una spot (B), a giri alterni; il delta\n"
            "                B-A e' quanto pesa il blocco luce (--rounds, default 5)\n"
@@ -4191,6 +4194,7 @@ int main(int argc, char** argv)
     const char* meshdir = NULL;
     int tris_target = 0;   /* --tris N: 0 = griglia storica a oggetti */
     int bench_terrain = 0; /* --bench-terrain N: N tile in fila (P10.8) */
+    int bench_shadow = 0;  /* --shadow: ombra del rilievo nel banco terreno (P11.4) */
 
     for (int i = 1; i < argc; i++)
     {
@@ -4225,6 +4229,7 @@ int main(int argc, char** argv)
         else if (!strcmp(argv[i], "--scissorbless") && i + 1 < argc) { scissorbless = 1; dir = argv[++i]; }
         else if (!strcmp(argv[i], "--bench-scene")) bench_scene = 1;
         else if (!strcmp(argv[i], "--bench-terrain") && i + 1 < argc) bench_terrain = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--shadow")) bench_shadow = 1;
         else if (!strcmp(argv[i], "--bench-lit")) bench_lit = 1;
         else if (!strcmp(argv[i], "--bench-tex")) bench_tex = 1;
         else if (!strcmp(argv[i], "--bench-split")) bench_split = 1;
@@ -4267,7 +4272,7 @@ int main(int argc, char** argv)
         }
         return p5_split_bench((tris_target + 11) / 12, bw, bh, frames, rounds);
     }
-    if (bench_terrain > 0) return p10_bench_terrain(bench_terrain, frames, bw, bh);
+    if (bench_terrain > 0) return p10_bench_terrain(bench_terrain, frames, bw, bh, bench_shadow);
     if (bench_tex) return p3_tex_bench(bw, bh, frames, rounds);
     if (bench_lit)
     {

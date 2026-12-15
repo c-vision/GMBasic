@@ -707,6 +707,12 @@ public static class Scene3DNative
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_anchors", CallingConvention = CallingConvention.Cdecl)]
     public static extern long TerrainAnchors();
 
+    // P11.4 — ombra del rilievo: il terreno fa ombra a sé stesso (raggi sul campo).
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_shadow", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainShadowRaw(long on);
+    public static long TerrainShadow(long on)
+    { var rc = TerrainShadowRaw(on); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

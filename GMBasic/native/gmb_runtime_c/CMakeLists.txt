@@ -957,6 +957,7 @@ endif()
 # implementazione, nessun doppio stato.
 add_library(gmb_3d SHARED
     src/gmb_3d_cmd.c
+    src/gmb_3d_world_cmd.c   # P11.4: facciata WORLD estratta da gmb_3d_cmd.c (gate dimensioni)
     src/gmb_3d_scene.c
     src/gmb_3d_scene_actor.c
     src/gmb_3d_scene_buf.c
@@ -1000,6 +1001,8 @@ add_library(gmb_3d SHARED
     # P10.4: lo spazio MESH del terreno (morph `dz`/passo, anello delle skirts):
     # formule pure, nessuna geografia, nessuno stato — una copia sola.
     src/gmb_3d_terrain_mesh.c
+    # P11.4 — ombra del rilievo: raggi sul campo lungo la luce, un byte per nodo.
+    src/gmb_3d_terrain_shade.c
     # P10.5/P10.6: lettori MBTiles/TMS/XYZ e cache su disco (blob, CRC, negativa,
     # LRU): dominio con stato proprio, separato dal dispatcher del terreno.
     src/gmb_3d_terrain_src.c

@@ -352,7 +352,9 @@ internal sealed partial class PCodeProcessor
             // resta un errore catturabile da TRY/ON ERROR.
             || code == (ushort)SysCall.SCENE_TERRAIN_IMAGE
             // P11.2 (607): la riancoratura — km fuori scala resta catturabile.
-            || code == (ushort)SysCall.SCENE_TERRAIN_REANCHOR)
+            || code == (ushort)SysCall.SCENE_TERRAIN_REANCHOR
+            // P11.4 (608): l'ombra del rilievo — un rifiuto resta catturabile.
+            || code == (ushort)SysCall.SCENE_TERRAIN_SHADOW)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1324,6 +1326,13 @@ internal sealed partial class PCodeProcessor
             {
                 var km = PopNum(task);
                 CommonLib.Scene3DNative.TerrainReanchor(km);
+                break;
+            }
+            // P11.4 — ombra del rilievo (flag on|off).
+            case SysCall.SCENE_TERRAIN_SHADOW:
+            {
+                var on = PopInt(task);
+                CommonLib.Scene3DNative.TerrainShadow(on);
                 break;
             }
             // P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline.

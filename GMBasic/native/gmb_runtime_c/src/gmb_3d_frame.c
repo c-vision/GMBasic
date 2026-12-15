@@ -336,7 +336,7 @@ const char* gmb_3d_last_error(void)
  * fosse all'origine del suo mesh, cioe' nel punto sbagliato del mondo.
  * nx,ny,nz = normale MONDO del vertice, opzionale (M-LIGHT-N): resta 0 quando la
  * mesh non ne dichiara; in quel caso non entra in nessun calcolo. */
-typedef struct gmb_3d_vclip { float x, y, z, w, u, v, wx, wy, wz, nx, ny, nz; } gmb_3d_vclip;
+typedef struct gmb_3d_vclip { float x, y, z, w, u, v, wx, wy, wz, nx, ny, nz, sh; } gmb_3d_vclip;
 
 #define GMB3D_CLIP_MAX 12
 
@@ -395,6 +395,7 @@ static int gmb3d_clip_plane(const gmb_3d_vclip* in, int n, int plane, gmb_3d_vcl
             m.nx = a->nx + k * (b->nx - a->nx);
             m.ny = a->ny + k * (b->ny - a->ny);
             m.nz = a->nz + k * (b->nz - a->nz);
+            m.sh = a->sh + k * (b->sh - a->sh);
             out[on++] = m;
         }
     }
@@ -649,6 +650,7 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
 
     const int has_uv = (m->uv != NULL);
     const int has_nm = (m->nrm != NULL);   /* M-LIGHT-N: assente = percorso P4 identico */
+    const int has_sh = (m->shade != NULL);  /* P11.4: ombra del rilievo per vertice */
     const float* xf = m->xform;            /* oggetto->mondo per la luce, NULL = identita' */
 
     /* SSAA 2x: si disegna nel target doppio, inizializzato col colore e con la
@@ -718,6 +720,7 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
             o->nx = has_nm ? m->nrm[(size_t)ii[k] * 3 + 0] : 0.0f;
             o->ny = has_nm ? m->nrm[(size_t)ii[k] * 3 + 1] : 0.0f;
             o->nz = has_nm ? m->nrm[(size_t)ii[k] * 3 + 2] : 0.0f;
+            o->sh = has_sh ? (float)m->shade[ii[k]] * (1.0f / 255.0f) : 1.0f;
         }
 
         /* Via rapida, ed è il caso normale: col triangolo tutto dentro i sei
@@ -780,10 +783,11 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
             float tnm[3][3] = { { nm[0][0], nm[0][1], nm[0][2] },
                                 { nm[k][0], nm[k][1], nm[k][2] },
                                 { nm[k + 1][0], nm[k + 1][1], nm[k + 1][2] } };
+            float tsh[3] = { poly[0].sh, poly[k].sh, poly[k + 1].sh };
             float a2 = gmb3d_edge(s[0][0], s[0][1], s[1][0], s[1][1], s[2][0], s[2][1]);
             if (a2 == 0.0f) continue;
             if (!mat->two_sided && a2 < 0.0f) { stats->tris_culled++; continue; }  /* back-face */
-            gmb3d_tri(dt, mat, env, s, tiw, tuv, twp, tnm, has_nm, stats);
+            gmb3d_tri(dt, mat, env, s, tiw, tuv, twp, tnm, has_nm, tsh, has_sh, stats);
             stats->tris_drawn++;
 
             /* SCENE DEBUG 3: un segmento per vertice lungo la normale (mezze unità
@@ -866,7 +870,8 @@ void gmb_3d_env_prepare(gmb_3d_env_t* env)
  * niente prodotto scalare), quindi gli stessi byte. Con `n`, ogni lampada conta
  * solo su una superficie che la guarda: f *= max(0, N.L), L verso la lampada. */
 static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y, float z,
-                                      const float n[3], unsigned char base, float dist)
+                                      const float n[3], unsigned char base, float dist,
+                                      float shade)
 {
     int lv = (int)base;
     if (env == NULL) return (unsigned char)lv;
@@ -940,8 +945,12 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
         const float amb = 0.18f;
         float ndl = nx * env->dir[0] + ny * env->dir[1] + nz * env->dir[2];
         if (ndl < 0.0f) ndl = 0.0f;
+        /* P11.4: l'ombra del rilievo attenua il solo termine direzionale. Con
+         * `shade = 1` (nessuna ombra) la formula è identica a prima, bit per bit. */
+        if (shade < 0.0f) shade = 0.0f;
+        else if (shade > 1.0f) shade = 1.0f;
         const float k = (float)env->dir_level * (1.0f / 255.0f);
-        const float f = amb + (1.0f - amb) * ndl;
+        const float f = amb + (1.0f - amb) * ndl * shade;
         lv = (int)((float)lv * (1.0f - k + k * f) + 0.5f);
     }
 
@@ -967,13 +976,20 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
 unsigned char gmb_3d_light_eval(const gmb_3d_env_t* env, float x, float y, float z,
                                 unsigned char base, float dist)
 {
-    return gmb3d_light_core(env, x, y, z, NULL, base, dist);
+    return gmb3d_light_core(env, x, y, z, NULL, base, dist, 1.0f);
 }
 
 unsigned char gmb_3d_light_eval_n(const gmb_3d_env_t* env, float x, float y, float z,
                                   const float n[3], unsigned char base, float dist)
 {
-    return gmb3d_light_core(env, x, y, z, n, base, dist);
+    return gmb3d_light_core(env, x, y, z, n, base, dist, 1.0f);
+}
+
+unsigned char gmb_3d_light_eval_n_shadow(const gmb_3d_env_t* env, float x, float y, float z,
+                                         const float n[3], unsigned char base, float dist,
+                                         float shade)
+{
+    return gmb3d_light_core(env, x, y, z, n, base, dist, shade);
 }
 
 /* Cielo per angolo: ogni pixel non coperto (depth 0) prende il texel della
@@ -1101,7 +1117,7 @@ int gmb_3d_thing_draw(gmb_3d_target_t* t, const float* view, const float* proj,
     const int idx[6] = { 0, 1, 2, 0, 2, 3 };
 
     gmb_3d_mesh_t m;
-    m.pos = pos; m.uv = uv; m.nv = 4; m.idx = idx; m.nt = 2; m.nrm = NULL; m.xform = NULL;
+    m.pos = pos; m.uv = uv; m.nv = 4; m.idx = idx; m.nt = 2; m.nrm = NULL; m.xform = NULL; m.shade = NULL;
 
     gmb_3d_material_t mat;
     memset(&mat, 0, sizeof(mat));
