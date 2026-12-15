@@ -457,10 +457,16 @@ public sealed partial class Compiler
         VisitExpression(expr.Right);
 
         // NOT (keyword) = negazione LOGICA: (right == 0) → -1/0, su qualunque tipo.
+        // Canone DOUBLE/N (IL: InferType(Not) = DoubleType; PCode e C99Native: double).
+        // Dopo OP_CMP_EQ si forza il tipo NUMERICO con `* 1.0`: la VM/C spinge il risultato
+        // di un confronto come BOOL (TYPENAME "BIT"/VALTYPE "L"), mentre il NOT deve restare
+        // un numero come sulle altre gambe. Il valore resta -1/0 (nessun cambio semantico).
         if (expr.Op.Kind == TokenKind.Not)
         {
             EmitConstant(0.0);
             EmitByte((byte)OpCode.OP_CMP_EQ);
+            EmitConstant(1.0);
+            EmitByte((byte)OpCode.OP_MULTIPLY);
             return;
         }
 
