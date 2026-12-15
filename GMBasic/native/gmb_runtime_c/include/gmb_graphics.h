@@ -79,6 +79,14 @@ int  gmb_gfx_height(void);
 void gmb_gfx_color(int fg, int bg);
 /* PALETTE index, r, g, b: ridefinisce un colore della palette. */
 void gmb_gfx_palette(int index, int r, int g, int b);
+/* Colore BASIC → ARGB 0xAARRGGBB (stessa convenzione di IGraphicsService.Color /
+ * GfxWindowCanvas.GfxResolveColor, usata da COLOR sulle finestre PIXEL):
+ *   value con flag 0x40000000 → RGB diretto (alpha pieno)
+ *   value 0..255              → indice palette della palette attiva (alpha pieno)
+ *   altro                     → ARGB diretto (se alpha 0 e RGB != 0 → alpha pieno)
+ * La variante rgba() prende i canali [r,g,b] o [r,g,b,a] (alpha default 255). */
+uint32_t gmb_gfx_resolve_color_argb(uint32_t value);
+uint32_t gmb_gfx_resolve_color_rgba(const double* vals, int n, uint32_t fallback);
 /* CLS [color]: pulisce la pagina attiva (default sfondo). */
 void gmb_gfx_cls(int color);
 int  gmb_gfx_fg(void);
@@ -345,6 +353,9 @@ void gmb_gfx_image_puts_n(const int* sprites, int sprites_len, const float* posi
 void gmb_gfx_sprite_get_pixels(int src_id, int dst_id);
 int  gmb_gfx_sprite_pixels_to_array(int src_id, int* out, int max);
 int  gmb_gfx_collide(int id1, int id2);
+/* COLLIDE(id) → id di tutti gli sprite visibili in collisione con `id` (AABB, stesso
+ * predicato di gmb_gfx_collide). Scrive fino a `max` id in out[] e ritorna il totale. */
+int  gmb_gfx_collide_all(int id, int* out, int max);
 /* COLLIDE per pixel OPACO: -1 se i due sprite hanno almeno un pixel VISIBILE in comune, 0
  * altrimenti. `gmb_gfx_collide` resta il test AABB (contratto delle 4 gambe); questa variante
  * usa la geometria di gmb_gfx_draw_texture (centro, scala, rotazione o matrice) e la soglia di

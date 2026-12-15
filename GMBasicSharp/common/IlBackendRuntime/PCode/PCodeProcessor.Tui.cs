@@ -121,11 +121,11 @@ internal sealed partial class PCodeProcessor
 
     /// <summary>GfxWindowManager lazy per le finestre PIXEL (Fase W-Pixel). Work area =
     /// risoluzione logica dello schermo grafico corrente.</summary>
-    private CommonGraphics.Graphics.GfxWindowManager EnsureGfxWindows()
+    private CommonLib.Graphics.GfxWindowManager EnsureGfxWindows()
     {
         if (_gfxWindows == null)
         {
-            _gfxWindows = new CommonGraphics.Graphics.GfxWindowManager();
+            _gfxWindows = new CommonLib.Graphics.GfxWindowManager();
             try
             {
                 var gm = PCodeGraphics.Instance;
@@ -140,7 +140,7 @@ internal sealed partial class PCodeProcessor
     /// <summary>Come <see cref="EnsureGfxWindows"/> ma senza creare (solo se già esistente):
     /// per syscall che devono agire sul compositor pixel PRESENTE ma non devono
     /// materializzarlo in un contesto in cui lo schermo grafico non è attivo.</summary>
-    private CommonGraphics.Graphics.GfxWindowManager? EnsureGfxWindowsNoCreate() => _gfxWindows;
+    private CommonLib.Graphics.GfxWindowManager? EnsureGfxWindowsNoCreate() => _gfxWindows;
 
     /// <summary>Rende le finestre pixel sul buffer della pagina grafica. Il render DEVE
     /// girare sul main thread SDL: accoda via GPM (come il TUI con RenderTui).</summary>
@@ -175,7 +175,7 @@ internal sealed partial class PCodeProcessor
 
     /// <summary>Finestra PIXEL attiva (viewport corrente) o null — porting di
     /// IlRuntime.ActivePixelWindow(), vedi nota su ActiveWindowObjPCode().</summary>
-    private CommonGraphics.Graphics.PixelWindow? ActivePixelWindowPCode()
+    private CommonLib.Graphics.PixelWindow? ActivePixelWindowPCode()
     {
         try
         {

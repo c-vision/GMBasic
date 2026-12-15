@@ -12,6 +12,7 @@ int main(void)
 {
     char key[64];
     int type = 0, x = 0, y = 0, button = 0, wheel = 0;
+    int wkind = 0, ww = 0, wh = 0;
 
     gmb_gfx_input_reset();
 
@@ -65,11 +66,26 @@ int main(void)
     CHECK(gmb_gfx_input_take_ctrl_c() == 1, "ctrl-c presente");
     CHECK(gmb_gfx_input_take_ctrl_c() == 0, "ctrl-c consumato");
 
+    /* Eventi finestra/testo (Close=0, Resize=1, Quit=2, Paste=8): FIFO, capacita' 64, reset. */
+    gmb_gfx_input_push_window(0, 640, 480);
+    gmb_gfx_input_push_window(1, 800, 600);
+    gmb_gfx_input_push_window(8, 0, 0);
+    CHECK(gmb_gfx_input_poll_window(&wkind, &ww, &wh) == 1 && wkind == 0 && ww == 640 && wh == 480, "window close");
+    CHECK(gmb_gfx_input_poll_window(&wkind, &ww, &wh) == 1 && wkind == 1 && ww == 800 && wh == 600, "window resize");
+    CHECK(gmb_gfx_input_poll_window(&wkind, &ww, &wh) == 1 && wkind == 8, "window paste");
+    CHECK(gmb_gfx_input_poll_window(&wkind, &ww, &wh) == 0, "coda finestra vuota");
+    for (int i = 0; i < 100; i++) gmb_gfx_input_push_window(1, i, i);
+    int wn = 0;
+    while (gmb_gfx_input_poll_window(&wkind, &ww, &wh)) wn++;
+    CHECK(wn == 64, "capacita' coda finestra = 64");
+
     /* Reset completo. */
     gmb_gfx_input_push_key("z");
+    gmb_gfx_input_push_window(0, 1, 2);
     gmb_gfx_input_set_ctrl_c();
     gmb_gfx_input_reset();
     CHECK(gmb_gfx_input_poll_key(key, sizeof(key)) == 0, "reset tasti");
+    CHECK(gmb_gfx_input_poll_window(&wkind, &ww, &wh) == 0, "reset finestra");
     CHECK(gmb_gfx_input_take_ctrl_c() == 0, "reset ctrl-c");
 
     /* ---- Touch / long-press ---------------------------------------------- */

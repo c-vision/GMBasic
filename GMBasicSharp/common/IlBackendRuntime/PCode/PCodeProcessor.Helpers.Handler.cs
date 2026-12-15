@@ -451,18 +451,15 @@ internal sealed partial class PCodeProcessor
 
     private void ExecuteAudioCmd(byte subCode, object?[] args)
     {
-        // Audio reale via AudioManager (SDL2_mixer). SOUND/PLAY/FILTER sono stati
-        // collegati 2026-08-07 (prima: EmitExprAndPop nel compiler → no-op silenzioso).
+        // Audio reale via IAudioService (motore C: gmb_audio_*, SDL_mixer). SOUND/PLAY/FILTER
+        // passano dall'unico servizio dell'host (parità IL/VM-C/C99).
         try
         {
-            var audio = _audioManager ??= new CommonGraphics.AudioManager();
+            var audio = _runtime.Audio;
             switch ((AudioSubOpCode)subCode)
             {
                 case AudioSubOpCode.SOUND:
                     // args: [voice, freq, dur, vol?, wave?, att?, dec?, sus?, rel?, pw?]
-                    // NB: il VOICE (args[0]) era ignorato → SoundAsync usava sempre voice 0 →
-                    // le voci si sovrapponevano/interrompevano (niente polifonia). Ora passa
-                    // TUTTI i parametri a SoundOnVoiceAsync (voice + waveform + ADSR + pw).
                     if (args.Length >= 3)
                     {
                         var voice = (int)SafeDouble(args[0] ?? 0.0);
@@ -475,8 +472,7 @@ internal sealed partial class PCodeProcessor
                         var sus = args.Length > 7 && args[7] != null ? SafeDouble(args[7]) : -1;
                         var rel = args.Length > 8 && args[8] != null ? SafeDouble(args[8]) : -1;
                         var pw = args.Length > 9 && args[9] != null ? (int)SafeDouble(args[9]) : 25;
-                        // Fire-and-forget: Sound() usa .Wait() sincrono che bloccherebbe il task VM.
-                        _ = audio.SoundOnVoiceAsync(voice, freq, Math.Max(dur, 0.001),
+                        audio.SoundOnVoice(voice, freq, Math.Max(dur, 0.001),
                             Math.Clamp(vol, 0, 100), wave, att, dec, sus, rel, pw);
                     }
                     break;
@@ -485,16 +481,14 @@ internal sealed partial class PCodeProcessor
                     if (args.Length >= 2 && args[1] is not null)
                     {
                         var action = (int)SafeDouble(args[0]);
-                        if (action == 4) // LOOP: [code, music, channel, times]
-                            _ = audio.PlayLoopAsync("", args[1]?.ToString() ?? "", args.Length > 3 && args[3] != null ? (int)SafeDouble(args[3]) : -1);
-                        else
-                            audio.Play(args[1]?.ToString() ?? "");
+                        var music = args[1]?.ToString() ?? "";
+                        audio.Play(music);
                     }
                     break;
                 case AudioSubOpCode.FILTER:
                     // args: [voice, type, cutoff, resonance]
                     if (args.Length >= 4)
-                        audio.SetVoiceFilter((int)SafeDouble(args[0]), (int)SafeDouble(args[1]),
+                        audio.SetFilter((int)SafeDouble(args[0]), (int)SafeDouble(args[1]),
                             SafeDouble(args[2]), SafeDouble(args[3]));
                     break;
             }

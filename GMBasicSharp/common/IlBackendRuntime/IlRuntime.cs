@@ -257,12 +257,6 @@ public static partial class IlRuntime
         // dlopen di libgmb_gfx + SDL, ~8 MB) solo per controllarne il tipo: era questo a
         // caricare il motore grafico all'avvio di OGNI programma, anche un `PRINT`.
         // Si guarda solo un servizio GIÀ creato (esplicito dal costruttore o da un comando grafico).
-        var createdGraphics = (host as Runtime.HeadlessRuntimeHost)?.CreatedGraphics;
-        if (createdGraphics is not null and not NullGraphicsService)
-        {
-            SubscribeGuiWindowEvents();
-            SubscribeGuiMouseEvents();
-        }
     }
 
     /// <summary>Cabla i servizi SDL reali PRIMA che un HeadlessRuntimeHost venga costruito.
@@ -275,31 +269,15 @@ public static partial class IlRuntime
     /// altro fix (orientamento, COLOR, ecc.).</summary>
     public static void PrepareGraphicsHost()
     {
-        // Motore grafico unico C di DEFAULT (GMB_GFX_C=0 per il vecchio motore C#).
-        // Factory, non istanze: la creazione avviene al PRIMO comando grafico/audio.
-        if (Basic.Runtime.CGfxGraphicsService.UseCGraphics)
-        {
-            HeadlessRuntimeHost.GraphicsFactory ??= static () => new Basic.Runtime.CGfxGraphicsService();
-            HeadlessRuntimeHost.ClipboardFactory ??= static () => new Basic.Runtime.CGfxClipboardService();
-            HeadlessRuntimeHost.AudioFactory ??= static () => new Basic.Runtime.CGfxAudioService();
-        }
-        else
-        {
-            HeadlessRuntimeHost.GraphicsFactory ??= static () => new CommonGraphics.Graphics.SdlGraphicsService();
-            HeadlessRuntimeHost.AudioFactory ??= static () => new CommonGraphics.SdlAudioService();
-        }
+        // Motore grafico unico C: factory, non istanze — la creazione avviene al PRIMO
+        // comando grafico/audio. Il vecchio motore C# (CommonGraphics) è deprecato.
+        HeadlessRuntimeHost.GraphicsFactory ??= static () => new Basic.Runtime.CGfxGraphicsService();
+        HeadlessRuntimeHost.ClipboardFactory ??= static () => new Basic.Runtime.CGfxClipboardService();
+        HeadlessRuntimeHost.AudioFactory ??= static () => new Basic.Runtime.CGfxAudioService();
 
         // Bridge grafico C: le matrici (handle MATRIX) vivono qui; il servizio C le risolve
         // via hook (BRT non può referenziare IlBackendRuntime).
         CGfxGraphicsService.MatrixResolver = GetMatrix2x3;
-        // Eventi GUI (ON KEY/ON MOUSE) cablati QUANDO nasce la finestra, non all'avvio:
-        // creare il servizio per controllarne il tipo costava dlopen di gfx+SDL in ogni run.
-        HeadlessRuntimeHost.GraphicsCreated = static g =>
-        {
-            if (g is NullGraphicsService) return;
-            SubscribeGuiWindowEvents();
-            SubscribeGuiMouseEvents();
-        };
     }
 
     /// <summary>Esegue il driver GPM su un thread in background mentre QUESTO thread (quello
@@ -310,33 +288,6 @@ public static partial class IlRuntime
     /// venivano MAI processati nell'eseguibile standalone, perché nessuno pompava la coda
     /// sul main thread — unico motivo per cui funzionava nei runner di test (che pompano
     /// loro stessi in un game loop esterno dedicato).</summary>
-
-    /// <summary>Sottoscrive UNA volta gli eventi finestra GUI (SDL) e li inoltra al
-    /// EventDispatcher unificato (ON WINDOW). Il backend IL referenzia CommonGraphics
-    /// (a differenza di BRT), quindi può sottoscrivere GraphicsManager direttamente.
-    /// Kind (WindowEventKind): Close=0, Resize=1, Quit=2, Move=3, Focus=4, Minimize=5,
-    /// Restore=6, Open=7, Paste=8.</summary>
-    private static bool _guiWindowEventsSubscribed;
-    private static void SubscribeGuiWindowEvents()
-    {
-        if (_guiWindowEventsSubscribed) return;
-        _guiWindowEventsSubscribed = true;
-        try
-        {
-            var g = CommonGraphics.Graphics.GraphicsManager.Instance;
-            // Handle 0 = finestra SDL (le finestre virtuali hanno id 1..N): `ON WINDOW ... OF 0`
-            // intercetta gli eventi dello schermo grafico.
-            g.WindowCloseRequested += () =>
-            {
-                try { CommonLib.App.EventDispatcher.Instance.DispatchWindow(0, 0); } catch { }
-            };
-            g.WindowResized += () =>
-            {
-                try { CommonLib.App.EventDispatcher.Instance.DispatchWindow(1, 0); } catch { }
-            };
-        }
-        catch { }
-    }
 
     public static void BeginData(object?[] values)
     {
@@ -8325,21 +8276,11 @@ public static double TextWidth(string s)
         /* Sorgente UNICA: metrica LOGICA del motore C (stessa di VM/C e C99). Prima, con
          * GraphicsManager (SDL C#) o host Null, IL/PCode davano 25/19 o 24/16 contro 21/16
          * della VM/C. Vale anche senza host grafico attivo. */
-        try { if (Basic.Runtime.CGfxGraphicsService.UseCGraphics) return Basic.Runtime.CGfxGraphicsService.TextWidthLogical(s); } catch { }
-        if (IsGraphicScreenOn)
-        {
-            try { return CommonGraphics.Graphics.GraphicsManager.Instance.TextWidthInternal(s ?? ""); } catch { }
-        }
-        return Current.Graphics?.TextWidth(s) ?? (s?.Length ?? 0) * 8;
+        return Basic.Runtime.CGfxGraphicsService.TextWidthLogical(s);
     }
     public static double TextHeight()
     {
-        try { if (Basic.Runtime.CGfxGraphicsService.UseCGraphics) return Basic.Runtime.CGfxGraphicsService.TextHeightLogical(); } catch { }
-        if (IsGraphicScreenOn)
-        {
-            try { return CommonGraphics.Graphics.GraphicsManager.Instance.TextHeightInternal(); } catch { }
-        }
-        return Current.Graphics?.TextHeight() ?? 16;
+        return Basic.Runtime.CGfxGraphicsService.TextHeightLogical();
     }
 
     // --- Categoria 6: COLL/STR (funzioni lista/dict — semantica = case VM) ---
@@ -8746,15 +8687,12 @@ public static double TextWidth(string s)
                 return Basic.Runtime.CGfxGraphicsService.CurrentModeDirect();
         }
         catch { }
-        try { return CommonGraphics.Graphics.GraphicsManager.Instance.CurrentScreenMode; }
-        catch { return 0.0; }
+        return 0.0;
     }
     public static double Point(double x, double y)
     {
-        // POINT(x,y) → indice colore del pixel. In modalità motore C (GMB_GFX_C) legge la
-        // pagina software C direttamente (CPU-only): parità con C99Native/VM-C.
+        // POINT(x,y) → indice colore del pixel: pagina software del motore C.
         try { if (Current.Graphics is Basic.Runtime.CGfxGraphicsService cg) return cg.PointDirect((int)x, (int)y); } catch { }
-        try { return CommonGraphics.Graphics.GraphicsManager.Instance.PointValue((int)x, (int)y); } catch { }
         try { return Current.Graphics.Point((int)x, (int)y); } catch { return -1.0; }
     }
 
@@ -13417,7 +13355,7 @@ public static double TextWidth(string s)
             if (pw.Lines.Count == 0) pw.Lines.Add("");
             pw.CursorLine = Math.Min(targetLine, pw.Lines.Count - 1);
             if (pw.CursorLine < pw.ScrollOffset) pw.ScrollOffset = pw.CursorLine;
-            var rows = Math.Max(1, cr.h / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharHeight()));
+            var rows = Math.Max(1, cr.h / Math.Max(1, CommonLib.Graphics.GfxWindowManager.CharHeight()));
             if (pw.CursorLine >= pw.ScrollOffset + rows) pw.ScrollOffset = pw.CursorLine - rows + 1;
             RenderPixelWindows();
             return;
@@ -13457,9 +13395,8 @@ public static double TextWidth(string s)
         {
             try
             {
-                var gm2 = CommonGraphics.Graphics.GraphicsManager.Instance;
-                if (fg != null) pw.FgColor = pw.TitleColor = gm2.GfxResolveColor(fg, pw.FgColor);
-                if (bg != null) pw.BodyColor = gm2.GfxResolveColor(bg, pw.BodyColor);
+                if (fg != null) pw.FgColor = pw.TitleColor = CGfxGraphicsService.ResolveColorNative(fg, pw.FgColor);
+                if (bg != null) pw.BodyColor = CGfxGraphicsService.ResolveColorNative(bg, pw.BodyColor);
                 RenderPixelWindows();
             }
             catch { }
@@ -16229,11 +16166,11 @@ public static double TextWidth(string s)
     /// <summary>Editing da tastiera sul buffer di una finestra PIXEL (frecce, Enter,
     /// Backspace, caratteri stampabili, Home/End). Replica la semantica di
     /// WindowManager.HandleEditKey ma sul PixelWindow.</summary>
-    private static void ProcessEditKeyPixel(CommonGraphics.Graphics.PixelWindow pw, int key)
+    private static void ProcessEditKeyPixel(CommonLib.Graphics.PixelWindow pw, int key)
     {
         var cr = pw.ClientRect;
-        var rows = Math.Max(1, cr.h / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharHeight()));
-        var cols = Math.Max(1, cr.w / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharWidth()));
+        var rows = Math.Max(1, cr.h / Math.Max(1, CommonLib.Graphics.GfxWindowManager.CharHeight()));
+        var cols = Math.Max(1, cr.w / Math.Max(1, CommonLib.Graphics.GfxWindowManager.CharWidth()));
         switch (key)
         {
             case CommonLib.Consoles.Tui.KeyConstants.K_UP:
@@ -16847,7 +16784,7 @@ public static double TextWidth(string s)
             try
             {
                 var cr = pw.ClientRect;
-                var rows = Math.Max(1, cr.h / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharHeight()));
+                var rows = Math.Max(1, cr.h / Math.Max(1, CommonLib.Graphics.GfxWindowManager.CharHeight()));
                 pw.SayAt(Math.Max(0, rows - 1), 0, text ?? "");
                 RenderPixelWindows();
             }
@@ -17236,7 +17173,7 @@ public static double TextWidth(string s)
             try
             {
                 var cr = pw.ClientRect;
-                var rows = Math.Max(1, cr.h / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharHeight()));
+                var rows = Math.Max(1, cr.h / Math.Max(1, CommonLib.Graphics.GfxWindowManager.CharHeight()));
                 var max = Math.Max(0, pw.Lines.Count - rows);
                 pw.ScrollOffset = Math.Clamp(pw.ScrollOffset + count, 0, max);
                 RenderPixelWindows();
@@ -17294,7 +17231,7 @@ public static double TextWidth(string s)
     // grafica, oppure — headless/test — griglia console reale via Get/PutScreen
     // (parità PCode _consoleScreens; niente escape su stdout in harness).
     private static readonly System.Collections.Generic.Dictionary<string, CommonLib.Consoles.Tui.ManagedWindow> _windowSnapshots = new();
-    private static readonly System.Collections.Generic.Dictionary<string, CommonGraphics.Graphics.PixelWindow> _pixelWindowSnapshots = new();
+    private static readonly System.Collections.Generic.Dictionary<string, CommonLib.Graphics.PixelWindow> _pixelWindowSnapshots = new();
     private static readonly System.Collections.Generic.Dictionary<string, CommonLib.Screens.ScreenCell[,]> _consoleScreens = new(System.StringComparer.OrdinalIgnoreCase);
 
     public static void SaveScreenBuffer(string name)
@@ -17573,13 +17510,9 @@ public static double TextWidth(string s)
         try
         {
             if (Current.Graphics is Basic.Runtime.CGfxGraphicsService)
-            {
                 Basic.Runtime.CGfxInputService.ShowCursor(enabled);
-                return;
-            }
         }
         catch { }
-        try { CommonGraphics.Graphics.GraphicsManager.Instance.MouseShow_GPM(enabled, (_r, _e) => { }); } catch { }
     }
 
     /// <summary>MOUSE SET POS x,y — sposta il cursore SDL quando lo schermo grafico è attivo
@@ -17590,13 +17523,9 @@ public static double TextWidth(string s)
         try
         {
             if (Current.Graphics is Basic.Runtime.CGfxGraphicsService)
-            {
                 Basic.Runtime.CGfxInputService.WarpMouse(x, y);
-                return;
-            }
         }
         catch { }
-        try { CommonGraphics.Graphics.GraphicsManager.Instance.MouseSetPos_GPM(x, y, (_r, _e) => { }); } catch { }
     }
 
     /// <summary>MOUSE SHOW visible — mostra/nasconde il cursore SDL (schermo grafico attivo).</summary>
@@ -17606,13 +17535,9 @@ public static double TextWidth(string s)
         try
         {
             if (Current.Graphics is Basic.Runtime.CGfxGraphicsService)
-            {
                 Basic.Runtime.CGfxInputService.ShowCursor(visible);
-                return;
-            }
         }
         catch { }
-        try { CommonGraphics.Graphics.GraphicsManager.Instance.MouseShow_GPM(visible, (_r, _e) => { }); } catch { }
     }
 
     /// <summary>MOUSE CURSOR cursorId — imposta il tipo di cursore SDL (schermo grafico
@@ -17623,13 +17548,9 @@ public static double TextWidth(string s)
         try
         {
             if (Current.Graphics is Basic.Runtime.CGfxGraphicsService)
-            {
                 Basic.Runtime.CGfxInputService.SetCursor(cursorId);
-                return;
-            }
         }
         catch { }
-        try { CommonGraphics.Graphics.GraphicsManager.Instance.MouseCursor_GPM(cursorId, (_r, _e) => { }); } catch { }
     }
 
     /// <summary>MOUSE LIMIT x1,y1,x2,y2 — limita il rettangolo di movimento del cursore SDL
@@ -17645,11 +17566,9 @@ public static double TextWidth(string s)
                     Basic.Runtime.CGfxInputService.MouseLimit(x1.Value, y1.Value, x2.Value, y2.Value);
                 else
                     Basic.Runtime.CGfxInputService.MouseLimit(0, 0, 0, 0);
-                return;
             }
         }
         catch { }
-        try { CommonGraphics.Graphics.GraphicsManager.Instance.MouseLimit_GPM(x1, y1, x2, y2, (_r, _e) => { }); } catch { }
     }
 
     /// <summary>MOUSE WAIT — punto di sync: attende brevemente (polling eventi SDL) quando lo
@@ -17657,7 +17576,7 @@ public static double TextWidth(string s)
     public static void MouseWait()
     {
         if (!IsGraphicScreenOn) return;
-        try { CommonGraphics.Graphics.GraphicsManager.Instance.MouseWait_GPM((_r, _e) => { }); } catch { }
+        try { if (Current.Graphics is CGfxGraphicsService cg) cg.SyncBarrier(); } catch { }
     }
 
     // ── MOUSE POLIMORFICO (TUI / screen grafico / SDLConsole) ──
@@ -17672,7 +17591,6 @@ public static double TextWidth(string s)
     private static bool[] _guiMouseDown = new bool[3];
     private static bool _guiMousePresent;
     private static int _guiMouseWheel;
-    private static bool _guiMouseSubscribed;
 
     private static bool IsGraphicScreenOn
     {
@@ -17683,29 +17601,10 @@ public static double TextWidth(string s)
             // inizializza (SDL reale) al primo accesso, indipendentemente dall'host corrente.
             // Vedi il commento in SetCurrent per l'hang che questo causava.
             try { if (Current.Graphics is NullGraphicsService) return false; } catch { return false; }
-            // Motore C (F2): lo screen grafico vive in gmb_graphics, non nel GraphicsManager C#.
+            // Lo screen grafico vive in gmb_graphics (motore C unico).
             try { if (Current.Graphics is Basic.Runtime.CGfxGraphicsService) return Basic.Runtime.CGfxGraphicsService.IsScreenOnC; } catch { }
-            try { return CommonGraphics.Graphics.GraphicsManager.Instance.IsScreenOn; }
-            catch { return false; }
+            return false;
         }
-    }
-
-    /// <summary>Sottoscrive una sola volta gli eventi mouse SDL: aggiorna lo stato GUI
-    /// (_guiMouse* in pixel + ClipperGlobal.State per i booleani/ON MOUSE). Chiamata dal
-    /// primo uso di una funzione MOUSE o da ON MOUSE (best-effort).</summary>
-    private static void SubscribeGuiMouseEvents()
-    {
-        if (_guiMouseSubscribed) return;
-        _guiMouseSubscribed = true;
-        try
-        {
-            var mgr = CommonGraphics.Consoles.SdlManager.Instance;
-            mgr.MouseButtonEvent += e => ApplyGuiMouseButton(
-                e.type == SDL2.SDL.SDL_EventType.SDL_MOUSEBUTTONDOWN, e.button.button, e.button.x, e.button.y);
-            mgr.MouseMotionEvent += e => ApplyGuiMouseMotion(e.motion.x, e.motion.y);
-            mgr.MouseWheelEvent += e => ApplyGuiMouseWheel(e.wheel.y);
-        }
-        catch { /* niente SDL: solo TUI */ }
     }
 
     /// <summary>Applica un evento bottone mouse (unica sorgente per SDL C#, motore C e test).
@@ -17778,6 +17677,18 @@ public static double TextWidth(string s)
         try { Basic.Runtime.CGfxGraphicsService.InputDrain = DrainCGfxInput; } catch { }
     }
 
+    /// <summary>Eventi finestra/testo dal motore C (Close/Resize/Quit/Paste) → EventDispatcher
+    /// unificato (ON WINDOW ... OF 0). Sostituisce la sottoscrizione a SdlManager C#.</summary>
+    public static void DispatchCGfxWindowEvents()
+    {
+        try
+        {
+            while (Basic.Runtime.CGfxInputService.TryPollWindow(out var kind, out _, out _))
+                CommonLib.App.EventDispatcher.Instance.DispatchWindow(kind, 0);
+        }
+        catch { }
+    }
+
     /// <summary>Drena l'input del motore C (SOLO main thread, dopo la pump grafica):
     /// tasti → QueueInkey (park/wake/ON KEY invariati), mouse → stato+dispatch,
     /// Ctrl+C → tasto se intercettato, altrimenti abort (parità IlSdlInput).</summary>
@@ -17792,6 +17703,7 @@ public static double TextWidth(string s)
             }
             while (Basic.Runtime.CGfxInputService.TryPollMouse(out var t, out var x, out var y, out var b, out var w))
                 OnCGfxMouseEvent(t, x, y, b, w);
+            DispatchCGfxWindowEvents();
             if (Basic.Runtime.CGfxInputService.TakeCtrlC())
             {
                 if (IsCtrlCIntercepted()) QueueInkey("\x03");
@@ -17830,16 +17742,7 @@ public static double TextWidth(string s)
             bool gfx;
             try { gfx = g.IsAvailable; } catch { gfx = false; }
             int cellW, cellH;
-            if (gfx)
-            {
-                try
-                {
-                    var gm = CommonGraphics.Graphics.GraphicsManager.Instance;
-                    cellW = Math.Max(1, gm.CharCellWidth);
-                    cellH = Math.Max(1, gm.CharCellHeight);
-                }
-                catch { cellW = 8; cellH = 16; }
-            }
+            if (gfx) { cellW = GraphCellW(); cellH = GraphCellH(); }
             else { cellW = 1; cellH = 1; }
             var cx = x / cellW;
             var cy = y / cellH;
@@ -17978,13 +17881,13 @@ public static double TextWidth(string s)
     /// <summary>Larghezza cella font corrente (fallback 8x16 sotto test).</summary>
     private static int GraphCellW()
     {
-        try { var m = CommonGraphics.Graphics.GraphicsManager.Instance; return Math.Max(1, m.CharCellWidth); } catch { return 8; }
+        try { return Math.Max(1, (int)Basic.Runtime.CGfxGraphicsService.TextWidthLogical("M")); } catch { return 8; }
     }
 
     /// <summary>Altezza cella font corrente (fallback 8x16 sotto test).</summary>
     private static int GraphCellH()
     {
-        try { var m = CommonGraphics.Graphics.GraphicsManager.Instance; return Math.Max(1, m.CharCellHeight); } catch { return 16; }
+        try { return Math.Max(1, (int)Basic.Runtime.CGfxGraphicsService.TextHeightLogical()); } catch { return 16; }
     }
 
     // ── Audio ─────────────────────────────────────────────────────────
@@ -18108,20 +18011,19 @@ public static double TextWidth(string s)
     /// WindowManager): finestre multiple con z-order, focus, snap/tile, drag/resize.
     /// <summary>WindowManager delle finestre PIXEL (Fase W-Pixel). Solo con schermo grafico
     /// attivo. Work area = risoluzione logica dello schermo corrente.</summary>
-    private static CommonGraphics.Graphics.GfxWindowManager? _gfxWindows;
+    private static CommonLib.Graphics.GfxWindowManager? _gfxWindows;
 
-    private static CommonGraphics.Graphics.GfxWindowManager PixelWindows
+    private static CommonLib.Graphics.GfxWindowManager PixelWindows
     {
         get
         {
             if (_gfxWindows == null)
             {
-                _gfxWindows = new CommonGraphics.Graphics.GfxWindowManager();
+                _gfxWindows = new CommonLib.Graphics.GfxWindowManager();
                 try
                 {
-                    var gm = CommonGraphics.Graphics.GraphicsManager.Instance;
-                    _gfxWindows.ScreenW = gm.ScreenWidth;
-                    _gfxWindows.ScreenH = gm.ScreenHeight;
+                    _gfxWindows.ScreenW = CGfxGraphicsService.ScreenWidthNative();
+                    _gfxWindows.ScreenH = CGfxGraphicsService.ScreenHeightNative();
                 }
                 catch { }
             }
@@ -18135,15 +18037,16 @@ public static double TextWidth(string s)
     {
         try
         {
-            var gm = CommonGraphics.Graphics.GraphicsManager.Instance;
-            if (gm is not CommonGraphics.Graphics.GraphicsManager) return;
             var mgr = _gfxWindows;
             // NON saltare il render quando Windows.Count è 0: è esattamente il caso in cui
             // serve un render (l'ultima finestra è appena stata chiusa) per ripristinare lo
             // sfondo — saltarlo lasciava i vecchi pixel della finestra chiusa impressi per
             // sempre (nessun altro trigger li avrebbe mai ripuliti).
             if (mgr is null) return;
-            gm.EnqueueGpmOperation(() => { try { mgr.Render(); } catch { } return null; }, (_r, _e) => { });
+            if (Current.Graphics is CGfxGraphicsService cg)
+                cg.RunGpm(() => { try { mgr.Render(); } catch { } }, (_r, _e) => { });
+            else
+                mgr.Render();
         }
         catch { }
     }
@@ -18385,7 +18288,7 @@ public static double TextWidth(string s)
     }
 
     /// <summary>Finestra pixel per nome, o null. Solo se lo schermo grafico è attivo.</summary>
-    private static CommonGraphics.Graphics.PixelWindow? PixelWindowByName(string name)
+    private static CommonLib.Graphics.PixelWindow? PixelWindowByName(string name)
     {
         if (string.IsNullOrEmpty(name)) return null;
         return _gfxWindows?.Find(name);
@@ -18561,7 +18464,7 @@ public static double TextWidth(string s)
 
     /// <summary>Ritorna la finestra PIXEL attiva (viewport corrente su schermo grafico),
     /// o null se nessuna finestra pixel è selezionata / lo schermo grafico non è attivo.</summary>
-    private static CommonGraphics.Graphics.PixelWindow? ActivePixelWindow()
+    private static CommonLib.Graphics.PixelWindow? ActivePixelWindow()
     {
         try
         {

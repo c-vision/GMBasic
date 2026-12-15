@@ -7,6 +7,11 @@ public interface IAudioService
 {
     /// <summary>SOUND freq, dur [, volume]: beep su un voice (o master).</summary>
     void Sound(double frequency, double duration, int volume);
+    /// <summary>SOUND ON voice, freq, dur, vol, wave, att, dec, sus, rel, pw (sintesi
+    /// completa del motore audio C); default: beep semplice.</summary>
+    void SoundOnVoice(int voice, double frequency, double duration, double volume,
+        int waveform, double attack, double decay, double sustain, double release, int pulseWidth)
+        => Sound(frequency, duration, (int)volume);
     /// <summary>SETFILTER voice, type, cutoff, resonance (0=Off,1=LowPass,2=HighPass,3=BandPass).</summary>
     void SetFilter(int voice, int type, double cutoff, double resonance);
     /// <summary>SOUND LOAD "file" AS #handle → handle (0 se fallisce).</summary>

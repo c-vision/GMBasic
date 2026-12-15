@@ -1,12 +1,11 @@
-// FILE: CommonGraphics/Graphics/GfxWmNative.cs
+// FILE: CommonLib/Graphics/GfxWmNative.cs
 //
 // P/Invoke verso il window manager PIXEL del runtime C (gmb_tui_windowstmt.c +
-// gmb_tui_windowmanager.c). La versione C# del compositor (GfxWindowManager, 777 righe con
-// stato proprio) è archiviata in GMBasicMonoRepo-Deprecated/CommonGraphics/Graphics/.
+// gmb_tui_windowmanager.c). Il vecchio motore C# (CommonGraphics) è in deprecated/.
 using System;
 using System.Runtime.InteropServices;
 
-namespace CommonGraphics.Graphics;
+namespace CommonLib.Graphics;
 
 internal static class GfxWmNative
 {
@@ -111,6 +110,10 @@ internal static class GfxWmNative
 
     public static void SetTitle(string name, string title)
     { var n = A(name); var t = A(title); try { gmb_winstmt_set_title(n, t); } finally { F(n); F(t); } }
+
+    // Metriche del font corrente (cella): unica sorgente, il motore C.
+    [DllImport(Lib)] public static extern int gmb_gfx_text_width_logical(string? text);
+    [DllImport(Lib)] public static extern int gmb_gfx_text_height_logical();
 
     public static int GetInt(IntPtr w, int f) => gmb_managed_window_get_int(w, f);
     public static void SetInt(IntPtr w, int f, int v) => gmb_managed_window_set_int(w, f, v);

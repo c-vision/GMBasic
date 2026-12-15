@@ -123,25 +123,11 @@ public static class PCodeVmRunner
             return;
         }
 
-        // Motore grafico unico C di DEFAULT (GMB_GFX_C=0 per il vecchio motore C#).
-        var useCGfx = CGfxGraphicsService.UseCGraphics;
+        // Motore grafico unico C (pump SDL sul thread main).
         var quitRequested = false;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        if (useCGfx)
-        {
-            try { CGfxGraphicsService.MainThreadStart(); } catch { /* ignore */ }
-        }
-        else
-        {
-            try { CommonGraphics.Graphics.GraphicsManager.Instance.InitializeOnMainThread(); } catch { /* ignore */ }
-            try
-            {
-                CommonGraphics.Consoles.SdlManager.Instance.QuitRequested += _ => quitRequested = true;
-                CommonGraphics.Graphics.GraphicsManager.Instance.WindowCloseRequested += () => quitRequested = true;
-            }
-            catch { /* ignore */ }
-        }
+        try { CGfxGraphicsService.MainThreadStart(); } catch { /* ignore */ }
 
         Exception? vmException = null;
         var vmThread = new Thread(() =>
@@ -156,17 +142,9 @@ public static class PCodeVmRunner
         {
             try
             {
-                if (useCGfx)
-                {
-                    CGfxGraphicsService.MainThreadTick();
-                    if (CGfxGraphicsService.MainThreadShouldQuit()) { quitRequested = true; linked.Cancel(); }
-                    DrainCGfxInputPCode(host, linked);
-                }
-                else
-                {
-                    CommonGraphics.Consoles.SdlManager.Instance.PollEvents();
-                    CommonGraphics.Graphics.GraphicsManager.Instance.Present();
-                }
+                CGfxGraphicsService.MainThreadTick();
+                if (CGfxGraphicsService.MainThreadShouldQuit()) { quitRequested = true; linked.Cancel(); }
+                DrainCGfxInputPCode(host, linked);
                 // TRAY: il pump della coda va fatto SUL MAIN THREAD (Cocoa/NSStatusItem);
                 // qui il BASIC gira sul thread del driver. Solo se il programma usa TRAY.
                 if (vm.UsesTray) { try { TrayUtils.Poll(); } catch { /* lib assente */ } }
@@ -180,17 +158,9 @@ public static class PCodeVmRunner
         // eseguito (es. render finale) — dare tempo al Present di eseguirli prima di uscire.
         try
         {
-            if (useCGfx)
-            {
-                CGfxGraphicsService.MainThreadTick();
-                DrainCGfxInputPCode(host, linked);
-                CGfxGraphicsService.MainThreadStop();
-            }
-            else
-            {
-                CommonGraphics.Consoles.SdlManager.Instance.PollEvents();
-                CommonGraphics.Graphics.GraphicsManager.Instance.Present();
-            }
+            CGfxGraphicsService.MainThreadTick();
+            DrainCGfxInputPCode(host, linked);
+            CGfxGraphicsService.MainThreadStop();
         }
         catch { /* ignore */ }
 
@@ -207,7 +177,11 @@ public static class PCodeVmRunner
             while (CGfxInputService.TryPollKey(out var k))
                 foreach (var ch in k) host.Keyboard.SendKey(ch);
             while (CGfxInputService.TryPollMouse(out var t, out var x, out var y, out var b, out var w))
+            {
                 IlRuntime.OnCGfxMouseEvent(t, x, y, b, w);
+                PCodeProcessor.OnCGfxMouseEventPCode(t, x, y);
+            }
+            IlRuntime.DispatchCGfxWindowEvents();
             if (CGfxInputService.TakeCtrlC()) { linked.Cancel(); }
         }
         catch { /* ignore */ }

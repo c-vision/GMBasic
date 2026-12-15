@@ -12,6 +12,8 @@ public sealed class CGfxAudioService : IAudioService
     private const string Lib = CGfxNative.Lib;
 
     [DllImport(Lib)] private static extern void gmb_audio_sound(int frequency, double duration, int volume);
+    [DllImport(Lib)] private static extern void gmb_audio_sound_voice(double voice, double frequency, double duration, double volume,
+        double waveform, double attack, double decay, double sustain, double release, double pulse_width);
     [DllImport(Lib)] private static extern void gmb_audio_play_mml(string mml);
     [DllImport(Lib)] private static extern int gmb_audio_load_sound(string path);
     [DllImport(Lib)] private static extern void gmb_audio_play_sound(int handle, int channel, int loops);
@@ -24,6 +26,17 @@ public sealed class CGfxAudioService : IAudioService
     public void Sound(double frequency, double duration, int volume)
     {
         try { gmb_audio_sound((int)frequency, duration, volume); } catch { }
+    }
+
+    public void SoundOnVoice(int voice, double frequency, double duration, double volume,
+        int waveform, double attack, double decay, double sustain, double release, int pulseWidth)
+    {
+        try
+        {
+            gmb_audio_sound_voice(voice, frequency, duration, volume,
+                waveform, attack, decay, sustain, release, pulseWidth);
+        }
+        catch { }
     }
 
     public void SetFilter(int voice, int type, double cutoff, double resonance)

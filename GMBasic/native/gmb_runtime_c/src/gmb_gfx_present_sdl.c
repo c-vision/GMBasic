@@ -222,6 +222,9 @@ static void process_input_event(const SDL_Event* ev)
             const char* text = ev->text.text;
             if (text && text[0] && text[0] != '\x03') {
                 gmb_gfx_input_push_key(text);
+                /* Paste/IME multi-carattere: evento finestra kind 8 (parità SdlManager). */
+                size_t n = strlen(text);
+                if (n > 1) gmb_gfx_input_push_window(8, 0, 0);
             }
             break;
         }
@@ -487,11 +490,19 @@ void gmb_gfx_present_tick(void)
     SDL_Event ev;
     while (SDL_PollEvent(&ev))
     {
-        if (ev.type == SDL_QUIT) g_quit_requested = 1;
+        if (ev.type == SDL_QUIT) { g_quit_requested = 1; gmb_gfx_input_push_window(2, 0, 0); }
         if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_CLOSE)
+        {
             g_quit_requested = 1;
+            gmb_gfx_input_push_window(0, ev.window.data1, ev.window.data2);
+        }
+        if (ev.type == SDL_WINDOWEVENT && ev.window.event == SDL_WINDOWEVENT_RESIZED)
+        {
+            gmb_gfx_resize_screen(ev.window.data1, ev.window.data2);   /* desktop resizable */
+            gmb_gfx_input_push_window(1, ev.window.data1, ev.window.data2);
+        }
         if (ev.type == SDL_WINDOWEVENT &&
-            (ev.window.event == SDL_WINDOWEVENT_RESIZED || ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED))
+            ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED)
             gmb_gfx_resize_screen(ev.window.data1, ev.window.data2);   /* desktop resizable */
         process_input_event(&ev);
     }

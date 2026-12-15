@@ -5,6 +5,48 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
+## graphics/commongraphics/ — motore grafico/SDL gestito CommonGraphics (42 file, 39 `.cs` / 12.983 righe)
+
+`CommonGraphics` era il motore grafico, console SDL, audio, font, tastiera e Vulkan gestito
+(`GraphicsManager` partial + `SdlGraphicsService`, `AudioManager`/`SdlAudioService`,
+`SdlConsole`/`SdlManager`/`SdlRenderer`/`SdlContext`, `Fonts`, `Screens`, `Keyboard`,
+`Vulkan`, `Clipboard`, shader); era anche il fallback del vecchio `GMB_GFX_C=0`. Il motore
+C unico (`libgmb_gfx`: `gmb_graphics*`, `gmb_gfx_input/present`, `gmb_tui_*`,
+`gmb_gfx_vulkan`, `gmb_audio*`, `gmb_sdl_*`) è il default dal 2026-10 e copre tutte le
+funzioni usate dai 4 backend.
+
+Migrazione 2026-12-15:
+- façade C-backed ancora vive spostate in `common/CommonLib/Graphics/`:
+  `GfxWindowManager.cs` (`PixelWindow`/`GfxWindowManager`, P/Invoke `gmb_window_manager_*`,
+  `gmb_winstmt_*`, `gmb_managed_window_*`; `CharWidth/Height` dalle metriche testo C) e
+  `GfxWmNative.cs`; `CommonLib/Consoles/Terminal/{EscapeSequences,ITerminalBuffer}.cs`
+  (consumatori morti di `SdlConsole`) spostati qui in `Terminal/`;
+- C runtime: `gmb_gfx_resolve_color_argb/rgba` (COLOR finestre PIXEL),
+  `gmb_gfx_collide_all` (COLLIDE(id) come VM-C), `gmb_gfx_collide_batch` usato da
+  `CGfxGraphicsService`, coda eventi finestra `gmb_gfx_input_push_window/poll_window`
+  (Close=0, Resize=1, Quit=2, Paste=8) alimentata dalla pump SDL e drenata in
+  `CGfxInputService` → `IlRuntime.DispatchCGfxWindowEvents` (`ON WINDOW ... OF 0`);
+- `IlRuntime`/PCode: rimosso il fallback `SdlGraphicsService`/`GraphicsManager`/`SdlManager`
+  e l'env `GMB_GFX_C`; `PrepareGraphicsHost` usa sempre i servizi C; `PCodeGraphics` usa
+  sempre `CGfxGraphicsService` (CHART.SAVE via `gmb_gfx_chart_save`, matrici 3D no-op come
+  IL, `COLLIDE(id)`/`COLLIDEBATCH`/`COLORE` dal runtime C); audio PCode via `IAudioService`
+  (`CGfxAudioService.SoundOnVoice` → `gmb_audio_sound_voice`); mouse delle finestre PCode
+  instradato dal drain C (`PCodeProcessor.OnCGfxMouseEventPCode`); pixel window
+  `CommonLib.Graphics`;
+- rimossi `CommonGraphics.csproj` da `GMBasicSharp.slnx` e i `ProjectReference` da
+  `CompilerCli`, `Executor`, `IlBackendCodegen`, `IlBackendRuntime` e `Freshness` del
+  runner IL.
+
+Verifica: build C# verde (`CommonLib`, `CompilerCli`, `Executor`, `test_ilrun`,
+`IlBackend.Tests`); selfcheck C `gmb_gfx_input_selfcheck` (OK), `gmb_gfx_draw_selfcheck`
+(39 check), `gmb_gfx_collide_pixels_selfcheck` (30 check) verdi; MiniTest mirati 4 gambe
+(`graphics/graphics_all`, `graphics/collections`, `graphics/sprite_collide_parity`,
+`graphics/gfx_surface_parity`, `graphics/canvas_core`, `graphics/headless_nonblocking`,
+`graphics/chart_config`, `graphics/chart_draw`, `graphics/chart_financial`,
+`graphics/coord_space`, `tui/window_parity`, `tui/mouse_parity`,
+`windows/window_events_matrix`, `audio/sound_play`, `audio/sound_then_assign`,
+`chart/chart_all`, `joy/basic`, `mouse/mouse_all`, `fonts/fonts_all`) verdi.
+
 ## ui/clipperlib/ — emulatore Clipper/TUI gestito (79 file, 15.692 righe)
 
 `ClipperLib` era l'emulatore console xBase/Clipper e il toolkit widget gestiti (App,

@@ -155,6 +155,17 @@ int main(void)
     CHECK(strstr(gmb_gfx_draw_error(), "risolutore") != NULL,
           "senza risolutore registrato: errore esplicito (mai muto)");
 
+    /* ---- 11. risoluzione colore BASIC → ARGB (finestre PIXEL: COLOR) ---- */
+    CHECK(gmb_gfx_resolve_color_argb(1u) == 0xFFFF0000u, "colore: indice palette 1 = rosso");
+    CHECK(gmb_gfx_resolve_color_argb(0x40001234u) == 0xFF001234u, "colore: flag RGB diretto");
+    CHECK(gmb_gfx_resolve_color_argb(0x80123456u) == 0x80123456u, "colore: ARGB diretto conserva alpha");
+    CHECK(gmb_gfx_resolve_color_argb(0x00123456u) == 0xFF123456u, "colore: ARGB con alpha 0 → alpha pieno");
+    double rgba4[4] = { 10, 20, 30, 128 };
+    double rgba3[3] = { 1, 2, 3 };
+    CHECK(gmb_gfx_resolve_color_rgba(rgba4, 4, 0u) == 0x800A141Eu, "colore: rgba con alpha");
+    CHECK(gmb_gfx_resolve_color_rgba(rgba3, 3, 0u) == 0xFF010203u, "colore: rgba senza alpha → 255");
+    CHECK(gmb_gfx_resolve_color_rgba(rgba3, 0, 0xFFABCDEFu) == 0xFFABCDEFu, "colore: rgba vuoto → fallback");
+
     gmb_gfx_canvas_use(0);
     printf("gmb_gfx_draw_selfcheck: %d check, %d fail\n", g_checks, g_fails);
     return g_fails ? 1 : 0;
