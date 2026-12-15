@@ -307,5 +307,47 @@ public class NumericsCBackedTests
         AssertClose((7 + Math.Sqrt(5)) / 2, ev[1], 1e-8);
         Assert.Equal(2, evec.Rows);
         Assert.Equal(2, evec.Cols);
+
+        // Core aritmetico C: add/sub/scale/mul/transpose/det/inverse e operazioni vettore.
+        var b2 = new CommonLib.SimdMatrix([1.0, 0, 0, 1], 2, 2);
+        var sum = a + b2;
+        AssertClose(5.0, sum[0, 0]);
+        AssertClose(4.0, sum[1, 1]);
+        var diff = a - b2;
+        AssertClose(3.0, diff[0, 0]);
+        AssertClose(2.0, diff[1, 1]);
+        var scaled = a * 2.0;
+        AssertClose(8.0, scaled[0, 0]);
+        AssertClose(6.0, scaled[1, 1]);
+        var prod = a * a;
+        AssertClose(17.0, prod[0, 0]);
+        AssertClose(7.0, prod[0, 1]);
+        var tr = a.Transpose();
+        AssertClose(1.0, tr[0, 1]);
+        AssertClose(1.0, tr[1, 0]);
+        Assert.Equal([5.0, 4.0], b2.Multiply([5.0, 4.0]));
+        Assert.Equal([5.0, 4.0], b2.MultiplyFromLeft([5.0, 4.0]));
+        AssertClose(11.0, a.Determinant());
+        var inv = a.Inverse();
+        var eye = a * inv;
+        AssertClose(1.0, eye[0, 0], 1e-9);
+        AssertClose(0.0, eye[0, 1], 1e-9);
+        AssertClose(0.0, eye[1, 0], 1e-9);
+        AssertClose(1.0, eye[1, 1], 1e-9);
+
+        Assert.True(a.IsSymmetric());
+        Assert.False(new CommonLib.SimdMatrix([1.0, 2, 3, 4], 2, 2).IsSymmetric());
+        Assert.True(b2.IsOrthogonal());
+        Assert.True(new CommonLib.SimdMatrix([1.0, 2, 0, 4], 2, 2).IsUpperTriangular());
+        Assert.True(new CommonLib.SimdMatrix([1.0, 0, 3, 4], 2, 2).IsLowerTriangular());
+        AssertClose(6.0, m.Max());
+        AssertClose(1.0, m.Min());
+        Assert.Equal((1, 2), m.ArgMax());
+        Assert.Equal((0, 0), m.ArgMin());
+        Assert.Equal([false, false, true, true, true, true], m.Mask(2.5));
+        var gt = m.GreaterThan(2.5);
+        Assert.True(gt[0, 2]);
+        Assert.False(gt[0, 1]);
+        Assert.True(gt[1, 1]);
     }
 }

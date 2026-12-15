@@ -55,8 +55,13 @@ portfolio/rolling). Migrate anche le parti numeriche di `SimdMatrix.*`: decompos
 (kernel C `gmb_matrix_*`), norme (`gmb_matrix_frobenius_norm/one_norm/infinity_norm`),
 riduzioni righe/colonne (`gmb_matrix_*_alloc`), slice/reshape/concat e broadcasting
 (`gmb_matrix_slice/reshape/concat_rows/concat_cols/add_row_vector/add_col_vector`) tramite
-`gmb_matrix_flat`; restano in C# il core aritmetico di `SimdMatrix.cs`, properties con
-tolleranza, serializzazione e utility `Map/Clamp/Fill`.
+`gmb_matrix_flat`. Migrati anche il core aritmetico (`+`, `-`, scalare, prodotto,
+prodotto vettoriale, trasposta, determinante, inversa), `Properties` (`IsSymmetric/
+IsOrthogonal/IsUpperTriangular/IsLowerTriangular` con tolleranza → nuovo `gmb_matrix_extra.c`:
+`gmb_matrix_add_new/sub_new/scale_new` e `gmb_matrix_is_*_tol`) e `Utils`
+(`Max/Min/ArgMax/ArgMin/Mask/GreaterThan` via `gmb_matrix_max_value/min_value/argmax_alloc/
+argmin_alloc/above_mask_alloc`); restano in C# solo rappresentazione, `Map/Clamp/Fill`,
+`Equals/Swap` e serializzazione.
 
 ## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
 

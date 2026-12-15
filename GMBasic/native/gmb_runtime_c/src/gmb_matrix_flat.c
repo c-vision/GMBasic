@@ -73,3 +73,10 @@ int gmb_matrix_solve_lin(int64_t n, const double* a, const double* b, double* x,
     free(ac); free(bc);
     return ok;
 }
+
+/* Ancora il link della dylib con gmb_matrix_extra.o (gmb_runtime è statica: un oggetto
+ * non referenziato verrebbe scartato dal linker e i suoi simboli non sarebbero esportati). */
+int64_t gmb_matrix_flat_extra_anchor(int64_t h)
+{
+    return gmb_matrix_add_new(h, h);
+}

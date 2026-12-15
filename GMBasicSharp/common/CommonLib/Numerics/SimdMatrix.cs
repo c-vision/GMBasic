@@ -1,7 +1,6 @@
 // FILE: StdLib.SimdMatrix.cs
 // ReSharper disable CheckNamespace
 
-using System.Numerics;
 // ReSharper disable MemberCanBePrivate.Global
 
 namespace CommonLib;
@@ -149,21 +148,10 @@ public partial class SimdMatrix
     {
         if (a.Rows != b.Rows || a.Cols != b.Cols)
             throw new ArgumentException("Dimension mismatch");
-        var res = new SimdMatrix(a.Rows, a.Cols);
-        var len = a._data.Length;
-        var simdLen = Vector<double>.Count;
-        var i = 0;
-        // SIMD: somma blocchi contigui di double
-        for (; i <= len - simdLen; i += simdLen)
-        {
-            var va = new Vector<double>(a._data, i);
-            var vb = new Vector<double>(b._data, i);
-            (va + vb).CopyTo(res._data, i);
-        }
-        // Somma scalare per la coda rimanente
-        for (; i < len; i++)
-            res._data[i] = a._data[i] + b._data[i];
-        return res;
+        return MatrixNativeKernels.TryAdd(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols,
+                out var flat, out var rows, out var cols)
+            ? new SimdMatrix(flat, rows, cols)
+            : throw new NotSupportedException("SIMDMATRIX.ADD: kernel C non disponibile (libgmb_matrix_flat).");
     }
 
     /// <summary>
@@ -178,21 +166,10 @@ public partial class SimdMatrix
     {
         if (a.Rows != b.Rows || a.Cols != b.Cols)
             throw new ArgumentException("Dimension mismatch");
-        var res = new SimdMatrix(a.Rows, a.Cols);
-        var len = a._data.Length;
-        var simdLen = Vector<double>.Count;
-        var i = 0;
-        // SIMD: sottrai blocchi contigui di double
-        for (; i <= len - simdLen; i += simdLen)
-        {
-            var va = new Vector<double>(a._data, i);
-            var vb = new Vector<double>(b._data, i);
-            (va - vb).CopyTo(res._data, i);
-        }
-        // Sottrazione scalare per la coda rimanente
-        for (; i < len; i++)
-            res._data[i] = a._data[i] - b._data[i];
-        return res;
+        return MatrixNativeKernels.TrySub(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols,
+                out var flat, out var rows, out var cols)
+            ? new SimdMatrix(flat, rows, cols)
+            : throw new NotSupportedException("SIMDMATRIX.SUB: kernel C non disponibile (libgmb_matrix_flat).");
     }
 
     /// <summary>
@@ -203,23 +180,9 @@ public partial class SimdMatrix
     /// <param name="scalar">Valore scalare.</param>
     /// <returns>Nuova matrice moltiplicata per lo scalare.</returns>
     public static SimdMatrix operator *(SimdMatrix a, double scalar)
-    {
-        var res = new SimdMatrix(a.Rows, a.Cols);
-        var len = a._data.Length;
-        var simdLen = Vector<double>.Count;
-        var vscal = new Vector<double>(scalar);
-        var i = 0;
-        // SIMD: moltiplica blocchi contigui per scalare
-        for (; i <= len - simdLen; i += simdLen)
-        {
-            var va = new Vector<double>(a._data, i);
-            (va * vscal).CopyTo(res._data, i);
-        }
-        // Moltiplicazione scalare per la coda rimanente
-        for (; i < len; i++)
-            res._data[i] = a._data[i] * scalar;
-        return res;
-    }
+        => MatrixNativeKernels.TryScale(a._data, a.Rows, a.Cols, scalar, out var flat, out var rows, out var cols)
+            ? new SimdMatrix(flat, rows, cols)
+            : throw new NotSupportedException("SIMDMATRIX.SCALE: kernel C non disponibile (libgmb_matrix_flat).");
 
     /// <summary>
     /// Moltiplicazione di una matrice per uno scalare (SIMD ottimizzato, ordine invertito).
@@ -241,47 +204,10 @@ public partial class SimdMatrix
     {
         if (a.Cols != b.Rows)
             throw new ArgumentException("Dimension mismatch for matrix multiplication");
-        int m = a.Rows, n = a.Cols, p = b.Cols;
-        var res = new SimdMatrix(m, p);
-
-        var simdLen = Vector<double>.Count;
-        var ad = a._data;
-        var bd = b._data;
-        var rd = res._data;
-
-        var temp = new double[simdLen];
-
-        for (var i = 0; i < m; i++)
-        {
-            var ai = i * n;
-            var ri = i * p;
-            for (var j = 0; j < p; j++)
-            {
-                double sum = 0;
-                var k = 0;
-                if (simdLen > 1)
-                {
-                    var vsum = Vector<double>.Zero;
-                    // SIMD: prodotto e somma di blocchi della riga di A × colonna di B
-                    for (; k <= n - simdLen; k += simdLen)
-                    {
-                        var va = new Vector<double>(ad, ai + k);
-                        // Gather manuale per la colonna di B (non contigua in memoria)
-                        for (var t = 0; t < simdLen; t++)
-                            temp[t] = bd[(k + t) * p + j];
-                        var vb = new Vector<double>(temp);
-                        vsum += va * vb;
-                    }
-                    for (var t = 0; t < simdLen; t++)
-                        sum += vsum[t];
-                }
-                // Resto scalare
-                for (; k < n; k++)
-                    sum += ad[ai + k] * bd[k * p + j];
-                rd[ri + j] = sum;
-            }
-        }
-        return res;
+        return MatrixNativeKernels.TryMultiply(a._data, a.Rows, a.Cols, b._data, b.Rows, b.Cols,
+                out var flat, out var rows, out var cols)
+            ? new SimdMatrix(flat, rows, cols)
+            : throw new NotSupportedException("SIMDMATRIX.MULTIPLY: kernel C non disponibile (libgmb_matrix_flat).");
     }
 
     /// <summary>
@@ -302,32 +228,8 @@ public partial class SimdMatrix
     {
         if (Cols != vector.Length)
             throw new ArgumentException("Dimension mismatch for matrix-vector multiplication");
-        var result = new double[Rows];
-        var simdLen = Vector<double>.Count;
-        for (var i = 0; i < Rows; i++)
-        {
-            double sum = 0;
-            var j = 0;
-            var rowStart = i * Cols;
-            if (simdLen > 1)
-            {
-                var vsum = Vector<double>.Zero;
-                // SIMD: moltiplica blocchi contigui della riga di matrice × blocchi di vettore
-                for (; j <= Cols - simdLen; j += simdLen)
-                {
-                    var va = new Vector<double>(_data, rowStart + j);
-                    var vb = new Vector<double>(vector, j);
-                    vsum += va * vb;
-                }
-                for (var t = 0; t < simdLen; t++)
-                    sum += vsum[t];
-            }
-            // Resto scalare
-            for (; j < Cols; j++)
-                sum += _data[rowStart + j] * vector[j];
-            result[i] = sum;
-        }
-        return result;
+        return MatrixNativeKernels.TryMultiplyVector(_data, Rows, Cols, vector, out var result) ? result
+            : throw new NotSupportedException("SIMDMATRIX.MULTIPLYVECTOR: kernel C non disponibile (libgmb_matrix_flat).");
     }
 
     /// <summary>
@@ -340,16 +242,8 @@ public partial class SimdMatrix
     {
         if (Rows != vector.Length)
             throw new ArgumentException("Dimension mismatch for vector-matrix multiplication");
-        var result = new double[Cols];
-        // Non si può usare SIMD efficientemente sulle colonne (dati non contigui)
-        for (var j = 0; j < Cols; j++)
-        {
-            double sum = 0;
-            for (var i = 0; i < Rows; i++)
-                sum += vector[i] * this[i, j];
-            result[j] = sum;
-        }
-        return result;
+        return MatrixNativeKernels.TryMultiplyLeftVector(_data, Rows, Cols, vector, out var result) ? result
+            : throw new NotSupportedException("SIMDMATRIX.MULTIPLYLEFTVECTOR: kernel C non disponibile (libgmb_matrix_flat).");
     }
 
     /// <summary>
@@ -363,13 +257,9 @@ public partial class SimdMatrix
     /// </code>
     /// </example>
     public SimdMatrix Transpose()
-    {
-        var res = new SimdMatrix(Cols, Rows);
-        for (var i = 0; i < Rows; i++)
-        for (var j = 0; j < Cols; j++)
-            res._data[j * Rows + i] = _data[i * Cols + j];
-        return res;
-    }
+        => MatrixNativeKernels.TryTranspose(_data, Rows, Cols, out var flat, out var rows, out var cols)
+            ? new SimdMatrix(flat, rows, cols)
+            : throw new NotSupportedException("SIMDMATRIX.TRANSPOSE: kernel C non disponibile (libgmb_matrix_flat).");
 
     /// <summary>
     /// Calcola il determinante della matrice quadrata usando decomposizione LU (senza pivoting).
@@ -385,22 +275,8 @@ public partial class SimdMatrix
     public double Determinant()
     {
         if (Rows != Cols) throw new InvalidOperationException("Matrix must be square");
-        var n = Rows;
-        var mat = (double[])_data.Clone();
-        var det = 1.0;
-        for (var i = 0; i < n; i++)
-        {
-            var pivot = i * n + i;
-            if (Math.Abs(mat[pivot]) < 1e-16) return 0.0;
-            det *= mat[pivot];
-            for (var j = i + 1; j < n; j++)
-            {
-                var f = mat[j * n + i] / mat[pivot];
-                for (var k = i; k < n; k++)
-                    mat[j * n + k] -= f * mat[i * n + k];
-            }
-        }
-        return det;
+        return MatrixNativeKernels.TryDeterminantFlat(_data, Rows, Cols, out var det) ? det
+            : throw new NotSupportedException("SIMDMATRIX.DETERMINANT: kernel C non disponibile (libgmb_matrix_flat).");
     }
 
     /// <summary>
@@ -417,36 +293,9 @@ public partial class SimdMatrix
     public SimdMatrix Inverse()
     {
         if (Rows != Cols) throw new InvalidOperationException("Matrix must be square");
-        var n = Rows;
-        var mat = new double[n, 2 * n];
-        // Copy data and append identity
-        for (var i = 0; i < n; i++)
-        for (var j = 0; j < n; j++)
-            mat[i, j] = this[i, j];
-        for (var i = 0; i < n; i++)
-            mat[i, n + i] = 1.0;
-
-        // Gauss-Jordan
-        for (var i = 0; i < n; i++)
-        {
-            var pivot = mat[i, i];
-            if (Math.Abs(pivot) < 1e-16) throw new InvalidOperationException("Matrix is singular");
-            for (var j = 0; j < 2 * n; j++)
-                mat[i, j] /= pivot;
-            for (var k = 0; k < n; k++)
-            {
-                if (k == i) continue;
-                var factor = mat[k, i];
-                for (var j = 0; j < 2 * n; j++)
-                    mat[k, j] -= factor * mat[i, j];
-            }
-        }
-        // Extract inverse
-        var res = new SimdMatrix(n, n);
-        for (var i = 0; i < n; i++)
-        for (var j = 0; j < n; j++)
-            res[i, j] = mat[i, n + j];
-        return res;
+        if (!MatrixNativeKernels.TryInverse(_data, Rows, Cols, out var flat, out var rows, out var cols))
+            throw new InvalidOperationException("Matrix is singular");
+        return new SimdMatrix(flat, rows, cols);
     }
 
     /// <summary>

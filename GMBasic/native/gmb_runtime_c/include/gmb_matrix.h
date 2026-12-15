@@ -201,6 +201,14 @@ int64_t gmb_matrix_null_space(int64_t a);
 int64_t gmb_matrix_lu_solve(int64_t a, int64_t b);
 int64_t gmb_matrix_kronecker(int64_t a, int64_t b);
 int64_t gmb_matrix_block_diag(const int64_t* handles, int count);
+/* Operazioni elementwise e proprietà con tolleranza (SimdMatrix via gmb_matrix_flat). */
+int64_t gmb_matrix_add_new(int64_t a, int64_t b);
+int64_t gmb_matrix_sub_new(int64_t a, int64_t b);
+int64_t gmb_matrix_scale_new(int64_t a, double s);
+int gmb_matrix_is_symmetric_tol(int64_t a, double tol);
+int gmb_matrix_is_orthogonal_tol(int64_t a, double tol);
+int gmb_matrix_is_upper_triangular_tol(int64_t a, double tol);
+int gmb_matrix_is_lower_triangular_tol(int64_t a, double tol);
 int64_t gmb_matrix_diag_of_product(int64_t a, int64_t b);
 
 #ifdef __cplusplus

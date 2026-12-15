@@ -180,6 +180,40 @@ internal static class MatrixNativeKernels
     private static extern long NativeAddRowVector(long h, double[] v, int vlen);
     [DllImport(Lib, EntryPoint = "gmb_matrix_add_col_vector", CallingConvention = CallingConvention.Cdecl)]
     private static extern long NativeAddColVector(long h, double[] v, int vlen);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_add_new", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeAddNew(long a, long b);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_sub_new", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeSubNew(long a, long b);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_scale_new", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeScaleNew(long h, double s);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_multiply", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeMultiply(long a, long b);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_transpose", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeTranspose(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_inverse", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long NativeInverse(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_multiply_vector_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeMultiplyVectorAlloc(long h, double[] v, int vlen, out long outn);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_multiply_left_vector_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeMultiplyLeftVectorAlloc(double[] v, int vlen, long h, out long outn);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_max_value", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMaxValue(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_min_value", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMinValue(long h);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_argmax_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeArgMaxAlloc(long h, out long outn);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_argmin_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeArgMinAlloc(long h, out long outn);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_above_mask_alloc", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeAboveMaskAlloc(long h, double threshold, out long outn);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_is_symmetric_tol", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeIsSymmetricTol(long h, double tol);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_is_orthogonal_tol", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeIsOrthogonalTol(long h, double tol);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_is_upper_triangular_tol", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeIsUpperTriangularTol(long h, double tol);
+    [DllImport(Lib, EntryPoint = "gmb_matrix_is_lower_triangular_tol", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeIsLowerTriangularTol(long h, double tol);
     [DllImport(Lib, EntryPoint = "gmb_matrix_nuclear_norm", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeNuclearNorm(long h);
     [DllImport(Lib, EntryPoint = "gmb_matrix_signm", CallingConvention = CallingConvention.Cdecl)]
@@ -908,5 +942,160 @@ internal static class MatrixNativeKernels
             for (var j = 0; j < cols; j++) arr[i, j] = flat[i * cols + j];
         return TryDecompose(DenseMatrix.Build.DenseOfArray(arr), kind, out result);
     }
+
+    private static bool TryBinaryFlatTransform(double[] a, int ar, int ac, double[] b, int br, int bc,
+        Func<long, long, long> op, out double[] result, out int outRows, out int outCols)
+    {
+        result = []; outRows = 0; outCols = 0;
+        if (!TryToNativeFlat(a, ar, ac, out var ha)) return false;
+        try
+        {
+            if (!TryToNativeFlat(b, br, bc, out var hb)) return false;
+            try
+            {
+                var r = op(ha, hb);
+                if (r <= 0) return false;
+                try
+                {
+                    var f = ReadFlat(r, out outRows, out outCols);
+                    if (f is null) return false;
+                    result = f;
+                    return true;
+                }
+                finally { MatrixFree(r); }
+            }
+            finally { MatrixFree(hb); }
+        }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally { MatrixFree(ha); }
+    }
+
+    internal static bool TryAdd(double[] a, int ar, int ac, double[] b, int br, int bc,
+        out double[] result, out int outRows, out int outCols)
+        => TryBinaryFlatTransform(a, ar, ac, b, br, bc, NativeAddNew, out result, out outRows, out outCols);
+
+    internal static bool TrySub(double[] a, int ar, int ac, double[] b, int br, int bc,
+        out double[] result, out int outRows, out int outCols)
+        => TryBinaryFlatTransform(a, ar, ac, b, br, bc, NativeSubNew, out result, out outRows, out outCols);
+
+    internal static bool TryMultiply(double[] a, int ar, int ac, double[] b, int br, int bc,
+        out double[] result, out int outRows, out int outCols)
+        => TryBinaryFlatTransform(a, ar, ac, b, br, bc, NativeMultiply, out result, out outRows, out outCols);
+
+    internal static bool TryScale(double[] flat, int rows, int cols, double scalar,
+        out double[] result, out int outRows, out int outCols)
+        => TryFlatTransform(flat, rows, cols, h => NativeScaleNew(h, scalar), out result, out outRows, out outCols);
+
+    internal static bool TryTranspose(double[] flat, int rows, int cols,
+        out double[] result, out int outRows, out int outCols)
+        => TryFlatTransform(flat, rows, cols, NativeTranspose, out result, out outRows, out outCols);
+
+    internal static bool TryInverse(double[] flat, int rows, int cols,
+        out double[] result, out int outRows, out int outCols)
+        => TryFlatTransform(flat, rows, cols, NativeInverse, out result, out outRows, out outCols);
+
+    internal static bool TryDeterminantFlat(double[] flat, int rows, int cols, out double result)
+        => TryScalarFlat(flat, rows, cols, NativeDeterminant, out result);
+
+    private static bool TryVectorProduct(double[] flat, int rows, int cols, double[] vector, bool left,
+        out double[] result)
+    {
+        result = [];
+        if (!TryToNativeFlat(flat, rows, cols, out var h)) return false;
+        try
+        {
+            var p = left
+                ? NativeMultiplyLeftVectorAlloc(vector, vector.Length, h, out var n)
+                : NativeMultiplyVectorAlloc(h, vector, vector.Length, out n);
+            if (p == IntPtr.Zero || n <= 0) return false;
+            try
+            {
+                var arr = new double[n];
+                Marshal.Copy(p, arr, 0, (int)n);
+                result = arr;
+                return true;
+            }
+            finally { try { libc_free(p); } catch { /* piattaforma senza libc: buffer perso, non fatale */ } }
+        }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally { MatrixFree(h); }
+    }
+
+    internal static bool TryMultiplyVector(double[] flat, int rows, int cols, double[] vector, out double[] result)
+        => TryVectorProduct(flat, rows, cols, vector, left: false, out result);
+
+    internal static bool TryMultiplyLeftVector(double[] flat, int rows, int cols, double[] vector, out double[] result)
+        => TryVectorProduct(flat, rows, cols, vector, left: true, out result);
+
+    internal static bool TryMax(double[] flat, int rows, int cols, out double result)
+        => TryScalarFlat(flat, rows, cols, NativeMaxValue, out result);
+
+    internal static bool TryMin(double[] flat, int rows, int cols, out double result)
+        => TryScalarFlat(flat, rows, cols, NativeMinValue, out result);
+
+    internal static bool TryArgMax(double[] flat, int rows, int cols, out int row, out int col)
+    {
+        row = col = 0;
+        if (!TryAllocVector(flat, rows, cols, NativeArgMaxAlloc, out var v) || v.Length < 2) return false;
+        row = (int)v[0]; col = (int)v[1];
+        return true;
+    }
+
+    internal static bool TryArgMin(double[] flat, int rows, int cols, out int row, out int col)
+    {
+        row = col = 0;
+        if (!TryAllocVector(flat, rows, cols, NativeArgMinAlloc, out var v) || v.Length < 2) return false;
+        row = (int)v[0]; col = (int)v[1];
+        return true;
+    }
+
+    internal static bool TryMask(double[] flat, int rows, int cols, double threshold, out bool[] result)
+    {
+        result = [];
+        if (!TryToNativeFlat(flat, rows, cols, out var h)) return false;
+        try
+        {
+            var p = NativeAboveMaskAlloc(h, threshold, out var n);
+            if (p == IntPtr.Zero || n <= 0) return false;
+            try
+            {
+                var bytes = new byte[n];
+                Marshal.Copy(p, bytes, 0, (int)n);
+                var mask = new bool[n];
+                for (var i = 0; i < n; i++) mask[i] = bytes[i] != 0;
+                result = mask;
+                return true;
+            }
+            finally { try { libc_free(p); } catch { /* piattaforma senza libc: buffer perso, non fatale */ } }
+        }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally { MatrixFree(h); }
+    }
+
+    private static bool TryProperty(double[] flat, int rows, int cols, double tol, Func<long, double, int> op, out bool result)
+    {
+        result = false;
+        if (!TryToNativeFlat(flat, rows, cols, out var h)) return false;
+        try { result = op(h, tol) != 0; return true; }
+        catch (DllNotFoundException) { MarkUnavailable(); return false; }
+        catch (EntryPointNotFoundException) { MarkUnavailable(); return false; }
+        catch (BadImageFormatException) { MarkUnavailable(); return false; }
+        finally { MatrixFree(h); }
+    }
+
+    internal static bool TryIsSymmetric(double[] flat, int rows, int cols, double tol, out bool result)
+        => TryProperty(flat, rows, cols, tol, NativeIsSymmetricTol, out result);
+    internal static bool TryIsOrthogonal(double[] flat, int rows, int cols, double tol, out bool result)
+        => TryProperty(flat, rows, cols, tol, NativeIsOrthogonalTol, out result);
+    internal static bool TryIsUpperTriangular(double[] flat, int rows, int cols, double tol, out bool result)
+        => TryProperty(flat, rows, cols, tol, NativeIsUpperTriangularTol, out result);
+    internal static bool TryIsLowerTriangular(double[] flat, int rows, int cols, double tol, out bool result)
+        => TryProperty(flat, rows, cols, tol, NativeIsLowerTriangularTol, out result);
 
 }
