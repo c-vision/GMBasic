@@ -940,7 +940,8 @@ double gmb_terrain_src_stat(const char* key)
  * Tutto avviene in due passi: prima si valida e si proietta nell'array
  * temporaneo, poi si riserva e si accoda; un errore lascia la scena intatta.
  * Point = un segmento nullo (un punto); LineString = N-1 segmenti; Polygon =
- * gli anelli chiusi (ogni anello N segmenti, l'ultimo torna al primo). */
+ * gli anelli chiusi (N-1 segmenti se l'ultimo punto ripete il primo, altrimenti N
+ * con il lato di chiusura). */
 
 static int vec_fail(int rc, const char* fmt, ...)
 {
@@ -1013,6 +1014,25 @@ static int vec_pos(gmb_val_t pos, double out[3])
     return GMB_3D_OK;
 }
 
+/* Proietta una catena di punti e accoda i segmenti tra punti consecutivi.
+ * Restituisce il primo e l'ultimo punto proiettati. */
+static int vec_chain(vec_segs_t* b, gmb_val_t pts, int n, double first[3], double last[3])
+{
+    int rc = vec_pos(gmb_val_index(pts, gmb_make_val_int(0)), first);
+    if (rc != GMB_3D_OK) return rc;
+    memcpy(last, first, sizeof(double) * 3u);
+    for (int i = 1; i < n; i++)
+    {
+        double cur[3];
+        rc = vec_pos(gmb_val_index(pts, gmb_make_val_int(i)), cur);
+        if (rc != GMB_3D_OK) return rc;
+        rc = vec_add(b, last, cur);
+        if (rc != GMB_3D_OK) return rc;
+        memcpy(last, cur, sizeof(double) * 3u);
+    }
+    return GMB_3D_OK;
+}
+
 static int vec_ring(vec_segs_t* b, gmb_val_t ring, int fi)
 {
     if (!vec_is_list(ring))
@@ -1020,21 +1040,12 @@ static int vec_ring(vec_segs_t* b, gmb_val_t ring, int fi)
     const int nr = (int)gmb_val_length(ring);
     if (nr < 3)
         return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: anello con meno di 3 punti", fi);
-    double first[3], prev[3], cur[3];
-    int rc = vec_pos(gmb_val_index(ring, gmb_make_val_int(0)), first);
+    double first[3], last[3];
+    int rc = vec_chain(b, ring, nr, first, last);
     if (rc != GMB_3D_OK) return rc;
-    memcpy(prev, first, sizeof(prev));
-    for (int i = 1; i < nr; i++)
-    {
-        rc = vec_pos(gmb_val_index(ring, gmb_make_val_int(i)), cur);
-        if (rc != GMB_3D_OK) return rc;
-        rc = vec_add(b, prev, cur);
-        if (rc != GMB_3D_OK) return rc;
-        memcpy(prev, cur, sizeof(prev));
-    }
     /* Anello standard già chiuso (ultimo = primo): niente segmento nullo in coda. */
-    if (!(prev[0] == first[0] && prev[1] == first[1] && prev[2] == first[2]))
-        return vec_add(b, prev, first);
+    if (!(last[0] == first[0] && last[1] == first[1] && last[2] == first[2]))
+        return vec_add(b, last, first);
     return GMB_3D_OK;
 }
 
@@ -1061,18 +1072,8 @@ static int vec_geometry(vec_segs_t* b, gmb_val_t geom, int fi)
         const int n = (int)gmb_val_length(coords);
         if (n < 2)
             return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: LineString con meno di 2 punti", fi);
-        double prev[3], cur[3];
-        int rc = vec_pos(gmb_val_index(coords, gmb_make_val_int(0)), prev);
-        if (rc != GMB_3D_OK) return rc;
-        for (int i = 1; i < n; i++)
-        {
-            rc = vec_pos(gmb_val_index(coords, gmb_make_val_int(i)), cur);
-            if (rc != GMB_3D_OK) return rc;
-            rc = vec_add(b, prev, cur);
-            if (rc != GMB_3D_OK) return rc;
-            memcpy(prev, cur, sizeof(prev));
-        }
-        return GMB_3D_OK;
+        double first[3], last[3];
+        return vec_chain(b, coords, n, first, last);
     }
     if (strcmp(type, "Polygon") == 0)
     {
