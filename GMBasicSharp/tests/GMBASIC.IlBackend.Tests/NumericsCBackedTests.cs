@@ -1,0 +1,93 @@
+// FILE: tests/GMBASIC.IlBackend.Tests/NumericsCBackedTests.cs
+// Verifica i kernel di CommonLib.Numerics portati sul runtime C via gmb_analysis_flat:
+// Math scalare, Bo/gambler/ATE, Boost e RNG deterministico di Simulation.
+using Xunit;
+
+namespace Basic.IlBackend.Tests;
+
+public class NumericsCBackedTests
+{
+    private static void AssertClose(double expected, double actual, double tol = 1e-12)
+        => Assert.True(Math.Abs(expected - actual) <= tol, $"atteso {expected}, ottenuto {actual}");
+
+    [Fact]
+    public void Math_Scalar_Kernels_Match_Formulas()
+    {
+        AssertClose(3.0, CommonLib.Numerics.Sqr(9.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Sqr(-1.0));
+        AssertClose(-3.0, CommonLib.Numerics.Fix(-3.9));
+        AssertClose(5.0, CommonLib.Numerics.Hypot(3.0, 4.0));
+        AssertClose(5.0, CommonLib.Numerics.Dist2d(0, 0, 3, 4));
+        AssertClose(Math.Sqrt(3.0), CommonLib.Numerics.Dist3d(0, 0, 0, 1, 1, 1));
+        AssertClose(5.0, CommonLib.Numerics.PolarX(5.0, 0.0));
+        AssertClose(5.0, CommonLib.Numerics.PolarY(5.0, 90.0));
+        AssertClose(45.0, CommonLib.Numerics.Angle2d(0, 0, 1, 1));
+        AssertClose(60.0, CommonLib.Numerics.Perm(5, 3));
+        AssertClose(10.0, CommonLib.Numerics.Comb(5, 2));
+        Assert.Equal(1UL, CommonLib.Numerics.Factorial(0));
+        Assert.Equal(3628800UL, CommonLib.Numerics.Factorial(10));
+        Assert.Throws<OverflowException>(() => CommonLib.Numerics.Factorial(21));
+    }
+
+    [Fact]
+    public void Bo_Gambler_Ate_Use_C_Kernels()
+    {
+        // EI con sd=0: max(mu-best-xi, 0); PI con sd=0: indicatore.
+        AssertClose(0.5, CommonLib.Numerics.BoEi(1.5, 0.0, 1.0, 0.0));
+        AssertClose(0.0, CommonLib.Numerics.BoPi(0.5, 0.0, 1.0, 0.0));
+        AssertClose(1.0, CommonLib.Numerics.BoPi(1.5, 0.0, 1.0, 0.0));
+        AssertClose(1.0 + 2.0 * 0.5, CommonLib.Numerics.BoUcb(1.0, 2.0, 0.5));
+        AssertClose(0.5, CommonLib.Numerics.GamblerRuinProb(5, 10, 0.5));
+        AssertClose(25.0, CommonLib.Numerics.GamblerRuinDuration(5, 10, 0.5));
+        Assert.True(double.IsNaN(CommonLib.Numerics.GamblerRuinProb(5, 10, 1.5)));
+
+        // ATE IPW: t=[1,0], y=[10,0], ps=[0.5,0.5] → (10/0.5 - 0/0.5)/2 = 10.
+        AssertClose(10.0, CommonLib.Numerics.AteIpw([1.0, 0.0], [10.0, 0.0], [0.5, 0.5]));
+        // ATE matching: coppia (t=1,y=10) con (t=0,y=0) → att=10, atc=10, media 10.
+        AssertClose(10.0, CommonLib.Numerics.AteMatching([1.0, 0.0], [10.0, 0.0], [0.2, 0.8]));
+    }
+
+    [Fact]
+    public void Boost_Train_Predict_Score_On_Linear_Signal()
+    {
+        var X = new double[20][];
+        var y = new double[20];
+        for (var i = 0; i < 20; i++)
+        {
+            X[i] = [i * 0.1];
+            y[i] = 2.0 * X[i][0] + 1.0;
+        }
+        var model = CommonLib.Numerics.BoostFit(X, y, 0, 10, 0.2, 2);
+        Assert.True(model.Length >= 4);
+        Assert.True(CommonLib.Numerics.BoostPredict(model, [1.5]) > 2.0);
+        Assert.True(CommonLib.Numerics.BoostScore(model, X, y) > 0.9);
+        Assert.Empty(CommonLib.Numerics.BoostFit(X, y, 99, 10, 0.1, 2));
+    }
+
+    [Fact]
+    public void Simulation_Rng_And_Callback_Orchestration()
+    {
+        CommonLib.Numerics.SimSeed(12345);
+        var a1 = CommonLib.Numerics.SimUniform();
+        var a2 = CommonLib.Numerics.SimNormal();
+        CommonLib.Numerics.SimSeed(12345);
+        AssertClose(a1, CommonLib.Numerics.SimUniform());
+        AssertClose(a2, CommonLib.Numerics.SimNormal());
+        CommonLib.Numerics.SimSeed(999);
+        Assert.NotEqual(a1, CommonLib.Numerics.SimUniform());
+        Assert.True(double.IsNaN(CommonLib.Numerics.SimExponential(0)));
+        CommonLib.Numerics.SimSeed(7);
+        var b = CommonLib.Numerics.SimBinomial(10, 0.5);
+        Assert.InRange(b, 0.0, 10.0);
+
+        // ParticleFilter/Tpe orchestrano sopra lo stesso RNG C.
+        var obs = new[] { 1.0, 1.2, 0.9, 1.1, 1.0 };
+        var pf = CommonLib.Numerics.ParticleFilter(obs, 0.9, 0.1, 0.1, 50, 12345);
+        Assert.Equal(obs.Length, pf.Mean.Length);
+        Assert.Equal(obs.Length, pf.Variance.Length);
+        Assert.All(pf.Mean, v => Assert.True(double.IsFinite(v)));
+        var tpe = CommonLib.Numerics.Tpe(x => (x[0] - 0.5) * (x[0] - 0.5), [0.0], [1.0], 5, 4, 1.0);
+        Assert.Equal(2, tpe.Length);
+        Assert.True(double.IsFinite(tpe[1]));
+    }
+}

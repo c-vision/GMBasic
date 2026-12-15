@@ -19,6 +19,23 @@ Rimosso il `ProjectReference` da `AI.csproj` e il progetto da `GMBasicSharp.slnx
 `SelfTest.cs` (non referenziato) archiviato qui; i test del bridge sono in
 `AI.Tests/ChatTranscriptsJinjaTests.cs`.
 
+## commonlib/numerics/ — kernel numerici C# sostituiti dal runtime C (3 file, 586 righe)
+
+Implementazioni managed sostituite dai kernel condivisi in `gmb_analysis_flat` (P/Invoke
+`gmb_anf_*`), stessi valori sulle 4 gambe:
+- `FFT.cs`: FFT/IFFT/Piatto su MathNet → `gmb_fft_matrix`/`gmb_fft_complex_matrix` e
+  `gmb_fftfreq`/`gmb_fftshift`/`gmb_ifftshift`; bridge `FftNative.cs`.
+- `VectorMetrics.cs`: distanze L1/L∞/coseno/Minkowski → `gmb_vector_*_flat` (in
+  `gmb_matrix.c`, wrappers `gmb_anf_vector_*`); bridge `VectorMetricsNative.cs`.
+- `Boost.cs`: training/predizione/score gradient boosting → `gmb_mv_boost_*`; bridge
+  `BoBoostNative.cs`.
+Inoltre sono stati spostati sul C senza copia archiviata (solo orchestrazione managed):
+`Bo.cs` (`gmb_mv_bo_*`/`gmb_mv_gambler_*`/`gmb_mv_ate_*`, resta solo `BoNext` sopra
+`GpRegress` C-backed), `Simulation.cs` (RNG SplitMix64 `gmb_sim_*`; restano `Tpe` e
+`ParticleFilter` come orchestrazione sullo stesso RNG C), `Math.cs` (scalari
+`gmb_sqr/fix/fact/perm/comb/hypot/dist2d/dist3d/polarx/polary/angle2d`). Bridge in
+`MathNative.cs` e `SimulationNative.cs`.
+
 ## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
 
 Spostate dopo la deprecazione di CommonGraphics (erano referenziate solo da codice

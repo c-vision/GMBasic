@@ -10,6 +10,8 @@
 #define GMB_ANALYSIS_FLAT_H
 
 #include "gmb_runtime.h"
+#include <stdint.h>
+typedef uint64_t gmb_uint64_t;
 
 #ifdef __cplusplus
 extern "C" {
@@ -34,6 +36,57 @@ double  gmb_anf_rsquared_test(const double* data, int n);
 double* gmb_anf_welch(const double* x, int n, int nperseg, double fs, int* out_rows);
 double* gmb_anf_rfft(const double* x, int n, gmb_int_t* outn);
 double* gmb_anf_irfft(const double* re, const double* im, int m, gmb_int_t* outn);
+
+/* ── FFT discreta (gmb_fft_matrix / gmb_fft_complex_matrix / gmb_fftfreq/shift) ─────────── *
+ * Buffer piatti: `out` = n righe × 2 (re, im) con la stessa scala MathNet 1/sqrt(N) delle
+ * gambe C. Ritorna 1 (FFT) oppure n (freq/shift) = ok, 0 = input non valido/buffer piccolo. */
+int gmb_anf_fft(const double* x, int n, int inverse, double* out, int out_cap);
+int gmb_anf_fft_complex(const double* re, const double* im, int n, int inverse, double* out, int out_cap);
+int gmb_anf_fftfreq(int n, double d, double* out, int out_cap);
+int gmb_anf_fftshift(const double* arr, int n, double* out, int out_cap);
+int gmb_anf_ifftshift(const double* arr, int n, double* out, int out_cap);
+
+/* ── Metriche vettoriali (gmb_vector_*_flat) ─────────────────────────────────────────────── */
+double gmb_anf_vector_manhattan(const double* a, const double* b, int n);
+double gmb_anf_vector_chebyshev(const double* a, const double* b, int n);
+double gmb_anf_vector_cosine(const double* a, const double* b, int n);
+double gmb_anf_vector_minkowski(const double* a, const double* b, int n, double p);
+
+/* ── Math scalare (CommonLib.Numerics.Math) ──────────────────────────────────────────────── */
+double gmb_anf_sqr(double v);
+double gmb_anf_fix(double v);
+double gmb_anf_fact(double v);
+double gmb_anf_perm(double n, double k);
+double gmb_anf_comb(double n, double k);
+double gmb_anf_hypot(double x, double y);
+double gmb_anf_dist2d(double x1, double y1, double x2, double y2);
+double gmb_anf_dist3d(double x1, double y1, double z1, double x2, double y2, double z2);
+double gmb_anf_polarx(double radius, double angle_deg);
+double gmb_anf_polary(double radius, double angle_deg);
+double gmb_anf_angle2d(double x1, double y1, double x2, double y2);
+
+/* ── Bayesian optimization / gambler / causal inference (CommonLib.Numerics.Bo) ─────────── */
+double gmb_anf_bo_ei(double mu, double sd, double best, double xi);
+double gmb_anf_bo_pi(double mu, double sd, double best, double xi);
+double gmb_anf_bo_ucb(double mu, double sd, double kappa);
+double gmb_anf_gambler_prob(double i, double n, double p);
+double gmb_anf_gambler_duration(double i, double n, double p);
+double gmb_anf_ate_ipw(const double* t, const double* y, const double* ps, int n);
+double gmb_anf_ate_matching(const double* t, const double* y, const double* ps, int n);
+
+/* ── Gradient boosting (CommonLib.Numerics.Boost) ────────────────────────────────────────── */
+double* gmb_anf_boost_fit(const double* X, int n, int p, const double* y,
+                          int engine, int n_est, double lr, int max_depth, gmb_int_t* outn);
+double gmb_anf_boost_predict(const double* model, int mlen, const double* x);
+double gmb_anf_boost_score(const double* model, int mlen, const double* X, int n, int p, const double* y);
+
+/* ── RNG deterministico (CommonLib.Numerics.Simulation) ─────────────────────────────────── */
+void gmb_anf_sim_seed(gmb_uint64_t seed);
+double gmb_anf_sim_uniform(void);
+double gmb_anf_sim_normal(void);
+double gmb_anf_sim_exponential(double rate);
+double gmb_anf_sim_bernoulli(double p);
+double gmb_anf_sim_binomial(double n, double p);
 
 /* ── Descrittive (gmb_math.c) ─────────────────────────────────────────────────────────────── */
 double  gmb_anf_mean(const double* a, int n);

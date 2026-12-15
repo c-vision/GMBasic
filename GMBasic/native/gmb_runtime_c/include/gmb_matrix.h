@@ -75,6 +75,11 @@ double gmb_vector_manhattan(int64_t a, int64_t b);
 double gmb_vector_chebyshev(int64_t a, int64_t b);
 double gmb_vector_cosine(int64_t a, int64_t b);
 double gmb_vector_minkowski(int64_t a, int64_t b, double p);
+/* Varianti FLAT (P/Invoke dei backend managed: CommonLib.Numerics.VectorMetrics). */
+double gmb_vector_manhattan_flat(const double* a, const double* b, int n);
+double gmb_vector_chebyshev_flat(const double* a, const double* b, int n);
+double gmb_vector_cosine_flat(const double* a, const double* b, int n);
+double gmb_vector_minkowski_flat(const double* a, const double* b, int n, double p);
 int64_t gmb_vector_op(int64_t ah, int64_t bh, double s, double t, int op);
 double gmb_vector_angle_h(int64_t ah, int64_t bh);
 double gmb_vector_distance_h(int64_t ah, int64_t bh);

@@ -50,7 +50,7 @@ public static partial class Numerics
     {
         if (value < 0)
             throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di SQR non può essere negativo.");
-        return Math.Sqrt(value);
+        return MathNative.Sqr(value);
     }
 
     /// <summary>
@@ -135,7 +135,7 @@ public static partial class Numerics
     /// <param name="value">Valore double da troncare.</param>
     /// <returns>La parte intera di value come double.</returns>
     /// <example>double result = Numerics.Fix(3.9); // restituisce 3.0</example>
-    public static double Fix(double value) => Math.Truncate(value);
+    public static double Fix(double value) => MathNative.Fix(value);
 
     /// <summary>
     /// Restituisce il numero di elementi in una lista di sola lettura.
@@ -251,10 +251,7 @@ public static partial class Numerics
         if (n < 0) throw new ArgumentOutOfRangeException(nameof(n), "L'argomento non può essere negativo.");
         if (n > 20) throw new OverflowException("Overflow: l'argomento massimo è 20.");
         if (n == 0) return 1UL;
-        var result = 1UL;
-        for (var i = 2; i <= n; i++)
-            result *= (ulong)i;
-        return result;
+        return (ulong)MathNative.Fact(n);
     }
 
     /// <summary>
@@ -271,9 +268,7 @@ public static partial class Numerics
             throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
         if (n > 170) return double.PositiveInfinity;
         if (k == 0) return 1.0;
-        var result = 1.0;
-        for (var i = 0; i < k; i++) result *= (n - i);
-        return result;
+        return MathNative.Perm(n, k);
     }
 
     /// <summary>
@@ -290,10 +285,7 @@ public static partial class Numerics
         if (n < 0 || k < 0 || k > n)
             throw new ArgumentException("Argomenti non validi: n, k devono essere non negativi e k <= n.");
         if (k == 0 || k == n) return 1.0;
-        if (k > n / 2) k = n - k;
-        var result = 1.0;
-        for (var i = 1; i <= k; i++) result = result * (n - i + 1) / i;
-        return result;
+        return MathNative.Comb(n, k);
     }
 
     /// <summary>
@@ -303,7 +295,7 @@ public static partial class Numerics
     /// <param name="y">Secondo cateto.</param>
     /// <returns>L'ipotenusa sqrt(x² + y²).</returns>
     /// <example>double result = Numerics.Hypot(3.0, 4.0); // restituisce 5.0</example>
-    public static double Hypot(double x, double y) => Math.Sqrt(x * x + y * y);
+    public static double Hypot(double x, double y) => MathNative.Hypot(x, y);
 
     /// <summary>
     /// Calcola la distanza euclidea tra due punti nello spazio bidimensionale.
@@ -315,11 +307,7 @@ public static partial class Numerics
     /// <returns>La distanza euclidea tra i due punti.</returns>
     /// <example>double result = Numerics.Dist2d(0, 0, 3, 4); // restituisce 5.0</example>
     public static double Dist2d(double x1, double y1, double x2, double y2)
-    {
-        var dx = x2 - x1;
-        var dy = y2 - y1;
-        return Math.Sqrt(dx * dx + dy * dy);
-    }
+        => MathNative.Dist2d(x1, y1, x2, y2);
 
     /// <summary>
     /// Calcola la distanza euclidea tra due punti nello spazio tridimensionale.
@@ -333,12 +321,7 @@ public static partial class Numerics
     /// <returns>La distanza euclidea tra i due punti.</returns>
     /// <example>double result = Numerics.Dist3d(0, 0, 0, 1, 1, 1); // restituisce circa 1.732</example>
     public static double Dist3d(double x1, double y1, double z1, double x2, double y2, double z2)
-    {
-        var dx = x2 - x1;
-        var dy = y2 - y1;
-        var dz = z2 - z1;
-        return Math.Sqrt(dx * dx + dy * dy + dz * dz);
-    }
+        => MathNative.Dist3d(x1, y1, z1, x2, y2, z2);
 
     /// <summary>
     /// Calcola la coordinata X (orizzontale) dalle coordinate polari (raggio, angolo).
@@ -348,10 +331,7 @@ public static partial class Numerics
     /// <returns>La coordinata X = raggio * cos(angolo).</returns>
     /// <example>double result = Numerics.PolarX(5.0, 0.0); // restituisce 5.0</example>
     public static double PolarX(double radius, double angleDegrees)
-    {
-        var angleRad = angleDegrees * (Math.PI / 180.0);
-        return radius * Math.Cos(angleRad);
-    }
+        => MathNative.PolarX(radius, angleDegrees);
 
     /// <summary>
     /// Calcola la coordinata Y (verticale) dalle coordinate polari (raggio, angolo).
@@ -361,10 +341,7 @@ public static partial class Numerics
     /// <returns>La coordinata Y = raggio * sin(angolo).</returns>
     /// <example>double result = Numerics.PolarY(5.0, 90.0); // restituisce 5.0</example>
     public static double PolarY(double radius, double angleDegrees)
-    {
-        var angleRad = angleDegrees * (Math.PI / 180.0);
-        return radius * Math.Sin(angleRad);
-    }
+        => MathNative.PolarY(radius, angleDegrees);
 
     /// <summary>
     /// Calcola l'angolo in gradi tra due punti nel piano bidimensionale, utilizzando Atan2.
@@ -376,12 +353,7 @@ public static partial class Numerics
     /// <returns>L'angolo in gradi tra i due punti, misurato dall'asse X positivo.</returns>
     /// <example>double result = Numerics.Angle2d(0, 0, 1, 1); // restituisce 45.0</example>
     public static double Angle2d(double x1, double y1, double x2, double y2)
-    {
-        var dx = x2 - x1;
-        var dy = y2 - y1;
-        var angleRad = Math.Atan2(dy, dx);
-        return angleRad * (180.0 / Math.PI);
-    }
+        => MathNative.Angle2d(x1, y1, x2, y2);
 
     /// <summary>
     /// Calcola l'inverso moltiplicativo modulare di 'a' modulo 'n' per interi long.

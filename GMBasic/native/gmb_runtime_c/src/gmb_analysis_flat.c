@@ -66,3 +66,122 @@ double gmb_anf_rsquared_test(const double* data, int n) { return gmb_fit_rsquare
 double* gmb_anf_welch(const double* x, int n, int nperseg, double fs, int* out_rows) { return gmb_welch(x, n, nperseg, fs, out_rows); }
 double* gmb_anf_rfft(const double* x, int n, gmb_int_t* outn) { return gmb_rfft(x, n, outn); }
 double* gmb_anf_irfft(const double* re, const double* im, int m, gmb_int_t* outn) { return gmb_irfft(re, im, m, outn); }
+
+/* ── FFT discreta (gmb_fft_matrix / gmb_fft_complex_matrix): buffer piatti ────────────────── */
+
+static int gmb_anf_fft_copy(gmb_double_t** m, int n, double* out)
+{
+    if (!m) return 0;
+    for (int i = 0; i < n; i++)
+    {
+        out[2 * i] = m[i] ? m[i][0] : 0.0;
+        out[2 * i + 1] = m[i] ? m[i][1] : 0.0;
+        free(m[i]);
+    }
+    free(m);
+    return 1;
+}
+
+int gmb_anf_fft(const double* x, int n, int inverse, double* out, int out_cap)
+{
+    if (!x || !out || n <= 0 || out_cap < 2 * n) return 0;
+    return gmb_anf_fft_copy(gmb_fft_matrix(x, n, inverse), n, out);
+}
+
+int gmb_anf_fft_complex(const double* re, const double* im, int n, int inverse, double* out, int out_cap)
+{
+    if (!re || !out || n <= 0 || out_cap < 2 * n) return 0;
+    return gmb_anf_fft_copy(gmb_fft_complex_matrix(re, im, n, inverse), n, out);
+}
+
+int gmb_anf_fftfreq(int n, double d, double* out, int out_cap)
+{
+    if (!out || n <= 0 || out_cap < n) return 0;
+    gmb_int_t k = 0;
+    double* r = gmb_fftfreq(n, d, &k);
+    if (!r) return 0;
+    int ok = ((int)k == n);
+    if (ok) for (int i = 0; i < n; i++) out[i] = r[i];
+    free(r);
+    return ok ? n : 0;
+}
+
+int gmb_anf_fftshift(const double* arr, int n, double* out, int out_cap)
+{
+    if (!arr || !out || n <= 0 || out_cap < n) return 0;
+    if (n == 1) { out[0] = arr[0]; return 1; }
+    gmb_int_t k = 0;
+    double* r = gmb_fftshift(arr, n, &k);
+    if (!r) return 0;
+    int ok = ((int)k == n);
+    if (ok) for (int i = 0; i < n; i++) out[i] = r[i];
+    free(r);
+    return ok ? n : 0;
+}
+
+int gmb_anf_ifftshift(const double* arr, int n, double* out, int out_cap)
+{
+    if (!arr || !out || n <= 0 || out_cap < n) return 0;
+    if (n == 1) { out[0] = arr[0]; return 1; }
+    gmb_int_t k = 0;
+    double* r = gmb_ifftshift(arr, n, &k);
+    if (!r) return 0;
+    int ok = ((int)k == n);
+    if (ok) for (int i = 0; i < n; i++) out[i] = r[i];
+    free(r);
+    return ok ? n : 0;
+}
+
+/* ── Metriche vettoriali ──────────────────────────────────────────────────────────────────── */
+
+double gmb_anf_vector_manhattan(const double* a, const double* b, int n) { return gmb_vector_manhattan_flat(a, b, n); }
+double gmb_anf_vector_chebyshev(const double* a, const double* b, int n) { return gmb_vector_chebyshev_flat(a, b, n); }
+double gmb_anf_vector_cosine(const double* a, const double* b, int n) { return gmb_vector_cosine_flat(a, b, n); }
+double gmb_anf_vector_minkowski(const double* a, const double* b, int n, double p) { return gmb_vector_minkowski_flat(a, b, n, p); }
+
+/* ── Math scalare ─────────────────────────────────────────────────────────────────────────── */
+
+double gmb_anf_sqr(double v) { return gmb_sqr(v); }
+double gmb_anf_fix(double v) { return gmb_fix(v); }
+double gmb_anf_fact(double v) { return gmb_fact(v); }
+double gmb_anf_perm(double n, double k) { return gmb_perm(n, k); }
+double gmb_anf_comb(double n, double k) { return gmb_comb(n, k); }
+double gmb_anf_hypot(double x, double y) { return gmb_hypot(x, y); }
+double gmb_anf_dist2d(double x1, double y1, double x2, double y2) { return gmb_dist2d(x1, y1, x2, y2); }
+double gmb_anf_dist3d(double x1, double y1, double z1, double x2, double y2, double z2) { return gmb_dist3d(x1, y1, z1, x2, y2, z2); }
+double gmb_anf_polarx(double radius, double angle_deg) { return gmb_polarx(radius, angle_deg); }
+double gmb_anf_polary(double radius, double angle_deg) { return gmb_polary(radius, angle_deg); }
+double gmb_anf_angle2d(double x1, double y1, double x2, double y2) { return gmb_angle2d(x1, y1, x2, y2); }
+
+/* ── Bayesian optimization / gambler / causal inference ──────────────────────────────────── */
+
+double gmb_anf_bo_ei(double mu, double sd, double best, double xi) { return gmb_mv_bo_ei(mu, sd, best, xi); }
+double gmb_anf_bo_pi(double mu, double sd, double best, double xi) { return gmb_mv_bo_pi(mu, sd, best, xi); }
+double gmb_anf_bo_ucb(double mu, double sd, double kappa) { return gmb_mv_bo_ucb(mu, sd, kappa); }
+double gmb_anf_gambler_prob(double i, double n, double p) { return gmb_mv_gambler_prob(i, n, p); }
+double gmb_anf_gambler_duration(double i, double n, double p) { return gmb_mv_gambler_duration(i, n, p); }
+double gmb_anf_ate_ipw(const double* t, const double* y, const double* ps, int n) { return gmb_mv_ate_ipw(t, y, ps, n); }
+double gmb_anf_ate_matching(const double* t, const double* y, const double* ps, int n) { return gmb_mv_ate_matching(t, y, ps, n); }
+
+/* ── Gradient boosting ───────────────────────────────────────────────────────────────────── */
+
+double* gmb_anf_boost_fit(const double* X, int n, int p, const double* y,
+                          int engine, int n_est, double lr, int max_depth, gmb_int_t* outn) {
+    int k = 0;
+    double* r = gmb_mv_boost_fit_alloc(X, n, p, y, engine, n_est, lr, max_depth, &k);
+    if (outn) *outn = (gmb_int_t)k;
+    return r;
+}
+double gmb_anf_boost_predict(const double* model, int mlen, const double* x) { return gmb_mv_boost_predict(model, mlen, x); }
+double gmb_anf_boost_score(const double* model, int mlen, const double* X, int n, int p, const double* y) {
+    return gmb_mv_boost_score(model, mlen, X, n, p, y);
+}
+
+/* ── RNG deterministico ──────────────────────────────────────────────────────────────────── */
+
+void gmb_anf_sim_seed(gmb_uint64_t seed) { gmb_sim_seed((uint64_t)seed); }
+double gmb_anf_sim_uniform(void) { return gmb_sim_uniform(); }
+double gmb_anf_sim_normal(void) { return gmb_sim_normal(); }
+double gmb_anf_sim_exponential(double rate) { return gmb_sim_exponential(rate); }
+double gmb_anf_sim_bernoulli(double p) { return gmb_sim_bernoulli(p); }
+double gmb_anf_sim_binomial(double n, double p) { return gmb_sim_binomial(n, p); }
