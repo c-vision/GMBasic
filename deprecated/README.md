@@ -5,6 +5,28 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
+## ai/jinja/ — motore Jinja C# (3 file, 1.165 righe)
+
+`GmBasic.Jinja` era il motore Jinja2 gestito usato da `ChatTranscripts` per renderizzare i
+`chat_template` dei modelli MLX/GGUF. Il motore è nel runtime C condiviso (`LLMJinja` di
+LLMEnv, già usato da VM/C e C99Native; `gmb_chat_template_build` in `libgmb_bsp`).
+La migrazione (2026-12-15) aggiunge `gmb_chat_template_render_messages` in
+`gmb_chat_template.c/h` (render di un template con `messages=[{role,content}]`,
+`add_generation_prompt`, `bos_token`, `eos_token`) e il bridge `JinjaNative` in
+`common/AI/Providers/JinjaNative.cs` (P/Invoke `gmb_bsp`, resolver `AiNativeResolver`);
+`ChatTranscripts` usa `JinjaNative` e lancia `JinjaRenderException` in caso di errore.
+Rimosso il `ProjectReference` da `AI.csproj` e il progetto da `GMBasicSharp.slnx`.
+`SelfTest.cs` (non referenziato) archiviato qui; i test del bridge sono in
+`AI.Tests/ChatTranscriptsJinjaTests.cs`.
+
+## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
+
+Spostate dopo la deprecazione di CommonGraphics (erano referenziate solo da codice
+archiviato lì): `AudioUtils.cs` (envelope/MIDI, ora in `gmb_audio.c`), `GraphicsUtils.cs`
+(conversioni RGB), `Numerics/NumericalGradientObjective.cs` (gradiente numerico, ora in
+`gmb_math.c`), `Screens/DisplayModeInfo.cs` (record display mode). Zero riferimenti nel
+codice compilato.
+
 ## graphics/commongraphics/ — motore grafico/SDL gestito CommonGraphics (42 file, 39 `.cs` / 12.983 righe)
 
 `CommonGraphics` era il motore grafico, console SDL, audio, font, tastiera e Vulkan gestito

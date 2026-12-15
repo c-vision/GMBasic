@@ -25,9 +25,6 @@
   <Folder Name="/common/IlBackendCodegen/">
     <Project Path="common/IlBackendCodegen/genrunner/genrunner.csproj" />
   </Folder>
-  <Folder Name="/common/Jinja/">
-    <Project Path="common/Jinja/GmBasic.Jinja.csproj" />
-  </Folder>
   <Folder Name="/modules/">
     <Project Path="modules/Database/Database.csproj" />
   </Folder>
