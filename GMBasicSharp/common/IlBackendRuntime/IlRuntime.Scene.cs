@@ -60,6 +60,8 @@ public static partial class IlRuntime
     public static void SceneTerrainWater(double z, long color) => CommonLib.Scene3DNative.TerrainWater(z, color);
     // P11.6 — normal map / dettaglio: PNG e periodo facoltativo (-1 = 64 m).
     public static void SceneTerrainDetail(string path, double metres) => CommonLib.Scene3DNative.TerrainDetail(path, metres);
+    // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path vuoto = sorgente.
+    public static void SceneTerrainBaketile(long lod, long x, long y, string path) => CommonLib.Scene3DNative.TerrainBakeTile(lod, x, y, path);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

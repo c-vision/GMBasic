@@ -243,6 +243,18 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainDetail)));
                 return;
 
+            // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo ("" = sorgente).
+            case TokenKind.SceneTerrainBaketile:
+                if (a.Length < 3 || a.Length > 4)
+                    throw new NotSupportedException(
+                        $"Backend IL: SCENE TERRAIN BAKETILE lod, x, y [, path$] — ricevuti {a.Length} argomenti.");
+                EmitInt64Argument(a[0]);
+                EmitInt64Argument(a[1]);
+                EmitInt64Argument(a[2]);
+                if (a.Length == 4) EmitStringArgument(a[3]); else _il.Emit(OpCodes.Ldstr, "");
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainBaketile)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

@@ -2013,7 +2013,7 @@ un gate rosso, e nessuno sweep: si esegue il file toccato.
 | P11.4 | **Ombra del rilievo** — **consegnato 2026-12-15**: il terreno fa ombra a sé stesso (raggi sul campo dalla direzione della luce, risultati in una banda per vertice, nessuna allocazione per frame) | `SCENE TERRAIN SHADOW on\|off` (default off) | nuovo `gmb_3d_terrain_shade.c` sul campo (`geo_terrain_sample`) + termini in `gmb_3d_light_eval` | MiniTest `3d/scene_terrain_shadow.bas` → `offsame= 1\|diff= 1\|litkeep= 1\|dark= 1\|litgt= 1\|on= 7503195\|dark= 1776917\|back= 1\|off= 7503195\|offdark= 7503195` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; banco `--shadow`: build 0,25→0,73 ms/tile (8 tile), frame mediano 3,72→3,73 / 13,95→13,97 / 26,83→26,96 ms | 2 blocchi |
 | P11.5 | **Acqua** — **consegnato 2026-12-15**: un piano d'acqua a una quota dichiarata, con colore per profondità e onda deterministica nel tempo | `SCENE TERRAIN WATER z [, colore]` e `WATER 0` per spegnerla | nuovo `gmb_3d_terrain_water.c`: piano 33×33 in coda (1089 vertici, 2048 triangoli), texture 128×1 per profondità, onda in place al tempo di scena; nessun rasterizzatore nuovo | MiniTest `3d/scene_terrain_water.bas` → `abovekeep= 1\|diff= 1\|shallowdeep= 1\|shallowgt= 1\|deepdiff= 1\|v= 2178\|t= 4096\|shallow= 7446469\|deep= 1854329\|same1= 1\|timediff= 1\|timeback= 1\|tick= 1\|bad= 2\|offsame= 1\|offhash= 1\|offcount= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
 | P11.6 | **Normal map / dettaglio** — **consegnato 2026-12-15**: una seconda immagine ripetuta sposta la normale per pixel (piano tangente T=est, B=nord, N=vertice) e una mappa piatta lascia il frame identico | `SCENE TERRAIN DETAIL "<png>" [, metri]` (default 64 m, `DETAIL ""` la toglie) | banda UV2 pigra in `gmb_3d_scene_buf.c`; UV2 in metri nel nodo da `gmb_3d_terrain_build.c` (tile, copia, gruppo stitched); clip di u2/v2 in `gmb_3d_frame.c` e campionamento in `gmb_3d_light_eval_n_detail`; raster in `gmb_3d_raster.c` | MiniTest `3d/scene_terrain_detail.bas` → `base= 1776917\|flatkeep= 1\|diff= 1\|bright= 1\|slope= 7503195\|expected= 1\|perioddiff= 1\|bad= 2\|offhash= 1\|offpix= 1\|ondiff= 1\|gridkeep= 1` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 2 blocchi |
-| P11.7 | **Scrittura delle quote nella sorgente**: salvare il rilievo modificato (`NODE`/`HEIGHTFIELD`) in un tile XYZ/TMS, in modo atomico e con l'encoding corrente | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | `gmb_3d_terrain_src.c` (scrittura `tmp`+`rename`, CRC aggiornato) | Scrittura in una cartella temporanea e rilettura con `SOURCE` nello stesso test: quote identiche a quelle scritte, tile `nocache` = 0 alla seconda lettura, file troncato → errore esplicito | 1 blocco |
+| P11.7 | **Scrittura delle quote nella sorgente** — **consegnato 2026-12-15**: il rilievo del campo (`GRID` + `NODE`/`HEIGHTFIELD`) si salva in un tile XYZ/TMS come PNG dell'encoding corrente, atomico (`tmp`+`rename`) e con la cache aggiornata (blob + sidecar, CRC nuovo); un PNG troncato in sorgente è un errore esplicito | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` (`path$` omesso = percorso della `SOURCE` xyz/tms) | `gmb_terrain_src_baketile` in `gmb_3d_terrain_src.c` (encoding 0/1/2, scrittura atomica, cache/CRC); `gmb_scene_terrain_baketile` in `gmb_3d_terrain.c` (campiona il campo 33×33); decodifica fallita esplicita in `gmb_terrain_src_heights` | MiniTest `3d/scene_terrain_baketile.bas` → `z1= 260\|z2= 220\|file= 1\|hit= 1\|miss= 0\|z3= 300\|hits2= 1\|miss2= 0\|crchit= 1\|same= 1\|tms= 300\|tmsflip= 1\|expl= 300\|gray= 300\|gray2= 220\|terr= 300\|terr2= 220\|bad= 2\|bad= 4\|bad= 6\|bad= 8` su 4 gambe, A/B `cc` + `tools/sh/zcc` verdi, `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`** | 1 blocco |
 | P11.8 | **Ondulazione del geoide (EGM96)**: quota ortometrica oltre l'ellissoide | `SCENE TERRAIN GEOID on\|off`, default off | tabella del geoide vendorizzata o modello a basso ordine, **dichiarato** (niente file esterni a runtime) | Differenza misurata fra `on` e `off` su un punto noto (entro la tolleranza dichiarata dal modello); nessuna rete nel test | 2 blocchi, **solo se serve**: senza una sorgente di quote ortometriche la voce non ha un caso d'uso |
 | P11.9 | **Tile vettoriali**: feature (punti, linee, poligoni) lette da un tile e proiettate sul rilievo | `SCENE TERRAIN VECTOR "<file.json>"` | lettore JSON (cJSON, già nel runtime) + `SCENE LINE` (che già esiste) | MiniTest con due feature: `SCENE.LINES` cresce di 2, quote ai vertici = `TERRAINZ`, file sbagliato → errore catturabile | 3 blocchi |
 
@@ -2192,6 +2192,29 @@ e `terrain_normal_east.png` in `shared/minitests/3d/` (e la mappa inclinata in
 su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi,
 `check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; sample `terrain_field.bas` →
 `detail_on= 1|detail_off= 1`.
+
+**P11.7 — consegnato 2026-12-15.** `SCENE TERRAIN BAKETILE lod, x, y [, path$]`
+salva il **rilievo del campo** (`GRID` + `NODE`/`HEIGHTFIELD`) in un tile XYZ/TMS. La
+funzione `gmb_scene_terrain_baketile` in `gmb_3d_terrain.c` valida `lod/x/y`, esige un
+campo e campiona i 33×33 nodi; `gmb_terrain_src_baketile` in `gmb_3d_terrain_src.c`
+codifica i pixel con l'encoding corrente (`0` grigio × scala, `1` terrarium, `2`
+terrain-rgb, arrotondamento al passo e clamp), riga 0 = nord, e scrive il PNG su
+`<file>.tmp.<pid>` con `save_png_rgb24` + `rename` (crea le cartelle mancanti). Senza
+`path$` la destinazione viene dalla `SOURCE` `xyz`/`tms` (template o cartella, `flipY`
+per TMS); HTTP/MBTiles richiedono `path$` esplicito. Con la cache accesa aggiorna
+blob e sidecar `.k` (CRC nuovo) e toglie la negativa `.none`, quindi la lettura
+successiva è un **hit** con le quote nuove; la coda dei tile si ricostruisce al
+prossimo `UPDATE`/`RENDER`. In `gmb_terrain_src_heights` un PNG presente ma
+illeggibile (troncato/corrotto) ora imposta `SCENE TERRAIN SOURCE: PNG non
+decodificabile o troncato` e fallisce, invece di trattarlo come tile assente; il
+messaggio arriva a `TILE`/`UPDATE` e si cattura con `TRY`. Superficie: syscall in coda
+`SCENE_TERRAIN_BAKETILE = 611`, `TokenKind.SceneTerrainBaketile` (`GMB_TOK_COUNT
+2835 → 2836`), emitter C99, VM/C (lista catturabile), IL, PCode e FFI
+`Scene3DNative.TerrainBakeTile`. Misurato: `scene_terrain_baketile.bas` →
+`z1= 260|z2= 220|file= 1|hit= 1|miss= 0|z3= 300|hits2= 1|miss2= 0|crchit= 1|same= 1|tms= 300|tmsflip= 1|expl= 300|gray= 300|gray2= 220|terr= 300|terr2= 220|bad= 2|bad= 4|bad= 6|bad= 8`
+su **quattro** gambe (parità gestita `Superato!`), A/B `cc` e `tools/sh/zcc` verdi,
+`check_3d_oracle.sh` exit 0 con le **23 golden `diff=0`**; sample `terrain_field.bas` →
+`baked= 260|bakehit= 1|bakemiss= 0`.
 
 **Voci chiuse senza lavoro.** *Cache compressa*: non si fa — il blob è già un PNG (o un
 blob MBTiles) e la cache non lo ricomprime; una seconda compressione costerebbe CPU per

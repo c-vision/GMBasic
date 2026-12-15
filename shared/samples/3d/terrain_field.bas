@@ -335,4 +335,30 @@ SUB Main()
   r = 0
   IF SCENE.HASH() = h THEN r = 1
   PRINT "detail_off="; r
+
+  ' ── P11.7: scrittura delle quote nella sorgente ────────────────────────────
+  ' Il campo 33×33 copre il tile 8704/4608: `BAKETILE` lo scrive come PNG
+  ' terrain-rgb nel percorso della sorgente XYZ e aggiorna la cache (blob e CRC).
+  ' La rilettura dallo stesso tile restituisce la quota scritta ed è un hit.
+  SCENE TERRAIN RESET
+  SCENE VIEW 96, 64, 60, 8000
+  SCENE TERRAIN GRID 33, LON_OVEST, LAT_NORD - EXT_LAT, LON_OVEST + EXT_LON / 2, LAT_NORD
+  FOR j = 0 TO 32
+    FOR i = 0 TO 32
+      SCENE TERRAIN NODE i, j, 100 + 10 * j + 40 * (i MOD 2)
+    NEXT i
+  NEXT j
+  SCENE TERRAIN ORIGIN LON_OVEST + EXT_LON / 4, LAT_NORD - EXT_LAT / 2, 0
+  SCENE TERRAIN MORPH off
+  SCENE TERRAIN CACHE "bin/terrain_bake_cache", 0
+  SCENE TERRAIN CACHE "bin/terrain_bake_cache", 8
+  SCENE TERRAIN ENCODING 2
+  SCENE TERRAIN SOURCE "xyz", "bin/terrain_bake_xyz"
+  SCENE TERRAIN BAKETILE 14, 8704, 4608
+  SCENE TERRAIN TILE 14, 8704, 4608
+  h = LON_OVEST + 0.0006866455078125 * 8
+  d = LAT_NORD - EXT_LAT + 0.00034332275390625 * 16
+  PRINT "baked="; SCENE.TERRAINMORPHZ(h, d)
+  PRINT "bakehit="; SCENE.STATS("terrain_hit")
+  PRINT "bakemiss="; SCENE.STATS("terrain_miss")
 END SUB

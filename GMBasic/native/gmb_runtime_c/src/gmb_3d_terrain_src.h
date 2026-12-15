@@ -55,6 +55,15 @@ int     gmb_terrain_src_heights(int lod, int x, int y, double* h, int n,
                                 double lon_w, double lon_e,
                                 double lat_n, double lat_s);
 
+/* P11.7 — `SCENE TERRAIN BAKETILE`: scrive le quote `h` (n×n, riga j verso
+ * nord) nel tile XYZ/TMS `(lod, x, y)` come PNG con l'encoding corrente, atomico
+ * (`tmp` + `rename`). `path` NULL/vuoto = percorso dalla sorgente xyz/tms
+ * configurata; altrimenti è il file di destinazione. Se la cache è accesa
+ * aggiorna blob e sidecar (CRC nuovo). 0 = OK, GMB_3D_E_* = errore con
+ * messaggio già impostato. */
+int64_t gmb_terrain_src_baketile(int lod, int x, int y, const char* path,
+                                 const double* h, int n);
+
 /* Contatori per `SCENE.STATS`: hit/miss/bytes (le negative sono `notfound`). */
 double  gmb_terrain_src_stat(const char* key);
 

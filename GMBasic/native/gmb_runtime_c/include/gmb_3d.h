@@ -644,6 +644,14 @@ int64_t gmb_scene_terrain_water(double z, int64_t color);
  * periodo `metri` (default 64) che sposta la normale per pixel. `DETAIL ""` la
  * toglie e libera lo slot. */
 int64_t gmb_scene_terrain_detail(const char* path, double metres);
+
+/* P11.7 — `SCENE TERRAIN BAKETILE lod, x, y [, path$]`: salva il rilievo del
+ * campo in un tile XYZ/TMS con l'encoding corrente, atomico (`tmp`+`rename`) e
+ * con blob/sidecar della cache aggiornati (CRC nuovo). `path` vuoto/NULL = il
+ * percorso della sorgente xyz/tms configurata; un errore lascia il file di
+ * prima e la scena come sta. */
+int64_t gmb_scene_terrain_baketile(int64_t lod, int64_t x, int64_t y,
+                                   const char* path);
 /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
  * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
  * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e

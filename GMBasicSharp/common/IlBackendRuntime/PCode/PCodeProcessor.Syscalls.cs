@@ -358,7 +358,9 @@ internal sealed partial class PCodeProcessor
             // P11.5 (609): l'acqua del terreno — quota fuori rilievo catturabile.
             || code == (ushort)SysCall.SCENE_TERRAIN_WATER
             // P11.6 (610): normal map / dettaglio — PNG o metri non validi catturabili.
-            || code == (ushort)SysCall.SCENE_TERRAIN_DETAIL)
+            || code == (ushort)SysCall.SCENE_TERRAIN_DETAIL
+            // P11.7 (611): scrittura del tile — campo mancante o I/O catturabili.
+            || code == (ushort)SysCall.SCENE_TERRAIN_BAKETILE)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1355,6 +1357,15 @@ internal sealed partial class PCodeProcessor
                 if (argCount >= 2) metres = PopNum(task);
                 var path = PopF(task) as string ?? "";
                 CommonLib.Scene3DNative.TerrainDetail(path, metres);
+                break;
+            }
+            // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo.
+            case SysCall.SCENE_TERRAIN_BAKETILE:
+            {
+                string path = "";
+                if (argCount >= 4) path = PopF(task) as string ?? "";
+                var y = PopInt(task); var x = PopInt(task); var lod = PopInt(task);
+                CommonLib.Scene3DNative.TerrainBakeTile(lod, x, y, path);
                 break;
             }
             // P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline.

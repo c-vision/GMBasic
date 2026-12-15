@@ -189,6 +189,9 @@ public sealed partial class Parser
             // P11.6 — normal map / dettaglio: PNG e periodo facoltativo in metri.
             TokenKind.SceneTerrainDetail => SceneCmd(command, SceneArgs(parser, 1, 2,
                 "SCENE TERRAIN DETAIL \"file.png\" [, metri]")),
+            // P11.7 — scrittura del rilievo in un tile XYZ/TMS, con path facoltativo.
+            TokenKind.SceneTerrainBaketile => SceneCmd(command, SceneArgs(parser, 3, 4,
+                "SCENE TERRAIN BAKETILE lod, x, y [, path$]")),
             // Resti di P10 — griglia della piramide e campo n×n in un colpo. Il secondo
             // argomento di HEIGHTFIELD è il VETTORE delle quote (`z()`), non un valore.
             TokenKind.SceneTerrainProfile => SceneCmd(command, SceneArgs(parser, 1, 2,
@@ -330,6 +333,7 @@ public sealed partial class Parser
         "SHADOW" => TokenKind.SceneTerrainShadow,
         "WATER" => TokenKind.SceneTerrainWater,
         "DETAIL" => TokenKind.SceneTerrainDetail,
+        "BAKETILE" => TokenKind.SceneTerrainBaketile,
         _ => TokenKind.Unknown
     };
 

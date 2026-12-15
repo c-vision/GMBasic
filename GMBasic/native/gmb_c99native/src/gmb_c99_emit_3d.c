@@ -576,6 +576,32 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         sb_printf(&c->out, "), %d);\n", s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrainBaketile)
+    {
+        /* P11.7: salva il rilievo del campo nel tile XYZ/TMS (path facoltativo). */
+        if (n != 3 && n != 4)
+        {
+            c99_fail(c, s->line, "SCENE TERRAIN BAKETILE lod, x, y [, path$]");
+            return;
+        }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_baketile(");
+        emit_expr(c, a[0]);
+        sb_put(&c->out, ", ");
+        emit_expr(c, a[1]);
+        sb_put(&c->out, ", ");
+        emit_expr(c, a[2]);
+        sb_put(&c->out, ", ");
+        if (n == 4)
+        {
+            sb_put(&c->out, "(");
+            emit_str_operand(c, a[3]);
+            sb_put(&c->out, ").data");
+        }
+        else sb_put(&c->out, "NULL");
+        sb_printf(&c->out, "), %d);\n", s->line);
+        return;
+    }
     /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ, codifica, cache e offline. Le due
      * stringhe di SOURCE e la cartella di CACHE passano da `emit_str_operand`
      * (gmb_string_t → `.data`), come SCENE LOAD. */

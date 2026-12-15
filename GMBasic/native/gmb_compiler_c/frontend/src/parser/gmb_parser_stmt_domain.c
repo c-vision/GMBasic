@@ -331,6 +331,8 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "WATER",       GMB_TOK_SceneTerrainWater       },
         /* P11.6: normal map / dettaglio (PNG e periodo facoltativo). */
         { "DETAIL",      GMB_TOK_SceneTerrainDetail      },
+        /* P11.7: scrittura del rilievo in un tile XYZ/TMS (path facoltativo). */
+        { "BAKETILE",    GMB_TOK_SceneTerrainBaketile    },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

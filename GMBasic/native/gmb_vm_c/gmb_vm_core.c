@@ -6391,6 +6391,21 @@ static void vm_sys_scene_terrain_detail(gmb_vm_t* vm, gmb_task_t* task, int code
         (void)gmb_scene_terrain_detail(path, n >= 2 ? vm_world_num(&a[1]) : -1.0);
     gmb_obj_release(a[0].ref);
 }
+/* P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo ("" =
+ * percorso dalla sorgente configurata). */
+static void vm_sys_scene_terrain_baketile(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[4];
+    int n = argc > 4 ? 4 : argc;
+    if (n < 3) return;
+    vm_pop_args_ordered(task, a, n);
+    const char* path = NULL;
+    if (n >= 4) path = vm_scene_str(&a[3]);
+    (void)gmb_scene_terrain_baketile((int64_t)vm_world_num(&a[0]),
+                                     (int64_t)vm_world_num(&a[1]),
+                                     (int64_t)vm_world_num(&a[2]), path);
+    if (n >= 4) gmb_obj_release(a[3].ref);
+}
 /* SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore (wireframe, frustum,
  * normali). Lo stato e il disegno vivono nel modulo 3D. */
 static void vm_sys_scene_debug(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8681,6 +8696,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_SHADOW, vm_sys_scene_terrain_shadow },
     { GMB_SC_SCENE_TERRAIN_WATER, vm_sys_scene_terrain_water },
     { GMB_SC_SCENE_TERRAIN_DETAIL, vm_sys_scene_terrain_detail },
+    { GMB_SC_SCENE_TERRAIN_BAKETILE, vm_sys_scene_terrain_baketile },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9184,7 +9200,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P11.5 (609): acqua del terreno, in coda. */
                                 || code == GMB_SC_SCENE_TERRAIN_WATER
                                 /* P11.6 (610): dettaglio/normal map, in coda. */
-                                || code == GMB_SC_SCENE_TERRAIN_DETAIL;
+                                || code == GMB_SC_SCENE_TERRAIN_DETAIL
+                                /* P11.7 (611): scrittura del tile, in coda. */
+                                || code == GMB_SC_SCENE_TERRAIN_BAKETILE;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

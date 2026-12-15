@@ -101,6 +101,8 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainWater => SysCall.SCENE_TERRAIN_WATER,
         // P11.6 — normal map / dettaglio del terreno.
         TokenKind.SceneTerrainDetail => SysCall.SCENE_TERRAIN_DETAIL,
+        // P11.7 — scrittura del rilievo in un tile XYZ/TMS.
+        TokenKind.SceneTerrainBaketile => SysCall.SCENE_TERRAIN_BAKETILE,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

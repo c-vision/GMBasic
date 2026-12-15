@@ -2715,4 +2715,6 @@ public enum TokenKind
     SceneTerrainWater,       // SCENE TERRAIN WATER z [, colore] — acqua e onda
     // P11.6 — normal map / dettaglio: PNG ripetuto con periodo in metri.
     SceneTerrainDetail,      // SCENE TERRAIN DETAIL "file.png" [, metri]
+    // P11.7 — scrittura del rilievo in un tile XYZ/TMS (path facoltativo).
+    SceneTerrainBaketile,    // SCENE TERRAIN BAKETILE lod, x, y [, path$]
 }

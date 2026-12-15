@@ -760,6 +760,8 @@ public enum SysCall : ushort
     SCENE_TERRAIN_WATER = 609,        // (z, colore)                      → gmb_scene_terrain_water
     // P11.6 — normal map / dettaglio: file$ e periodo facoltativo (-1 = default).
     SCENE_TERRAIN_DETAIL = 610,       // (file$, metri)                   → gmb_scene_terrain_detail
+    // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo ("" = sorgente).
+    SCENE_TERRAIN_BAKETILE = 611,     // (lod, x, y, path$)               → gmb_scene_terrain_baketile
 }
 
 /// <summary>

@@ -417,9 +417,11 @@ static int terrain_tile_prep(const terrain_key_t* k, double* own,
         return GMB_3D_E_ARG;
     }
     double zm[TERRAIN_GRID * TERRAIN_GRID];
+    gmb_3d_set_error("");   /* il messaggio specifico della lettura non si perde */
     if (terrain_tile_own(k->lod, k->x, k->y, own) != 0)
     {
-        gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
+        if (gmb_3d_last_error()[0] == '\0')
+            gmb_3d_set_error("SCENE TERRAIN TILE: quota non calcolata");
         return GMB_3D_E_ARG;
     }
     terrain_morph_grid(own, k->morph, zm);

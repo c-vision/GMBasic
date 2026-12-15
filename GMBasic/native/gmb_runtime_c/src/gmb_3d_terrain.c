@@ -838,6 +838,52 @@ int64_t gmb_scene_terrain_detail(const char* path, double metres)
     return GMB_3D_OK;
 }
 
+/* P11.7 — `SCENE TERRAIN BAKETILE lod, x, y [, path$]`: salva il rilievo
+ * modificato del CAMPO (NODE/HEIGHTFIELD) in un tile XYZ/TMS con l'encoding
+ * corrente. La scrittura atomica (`tmp`+`rename`), il PNG e l'aggiornamento
+ * della cache stanno in `gmb_3d_terrain_src.c`; qui si campiona il campo sui
+ * 33×33 nodi del tile e si rivalida la coda al prossimo UPDATE. */
+int64_t gmb_scene_terrain_baketile(int64_t lod, int64_t x, int64_t y,
+                                   const char* path)
+{
+    const int64_t v[3] = { lod, x, y };
+    for (int k = 0; k < 3; k++)
+    {
+        if (v[k] < 0 || v[k] > (int64_t)1 << TERRAIN_MAX_LOD)
+        {
+            gmb_3d_set_error("SCENE TERRAIN BAKETILE: lod 0..22 e x, y in 0..2^lod-1");
+            return GMB_3D_E_ARG;
+        }
+    }
+    double lon_w, lon_e, lat_n, lat_s;
+    if (terrain_tile_extent((int)lod, (int)x, (int)y, &lon_w, &lon_e, &lat_n, &lat_s) != 0)
+    {
+        gmb_3d_set_error("SCENE TERRAIN BAKETILE: lod 0..22 e x, y in 0..2^lod-1");
+        return GMB_3D_E_ARG;
+    }
+    if (g_terrain.field == NULL)
+    {
+        gmb_3d_set_error("SCENE TERRAIN BAKETILE: serve un campo (SCENE TERRAIN GRID prima)");
+        return GMB_3D_E_ARG;
+    }
+    double own[TERRAIN_GRID * TERRAIN_GRID];
+    for (int j = 0; j < TERRAIN_GRID; j++)
+    {
+        const double lat = lat_s + (lat_n - lat_s)
+                         * (double)j / (double)TERRAIN_GRID_CELLS;
+        for (int i = 0; i < TERRAIN_GRID; i++)
+        {
+            const double lon = lon_w + (lon_e - lon_w)
+                             * (double)i / (double)TERRAIN_GRID_CELLS;
+            own[j * TERRAIN_GRID + i] = gmb_scene_terrain_z(lon, lat);
+        }
+    }
+    const int64_t rc = gmb_terrain_src_baketile((int)lod, (int)x, (int)y, path,
+                                                own, TERRAIN_GRID);
+    if (rc == GMB_3D_OK) terrain_invalidate_snapshot();
+    return rc;
+}
+
 /* P11.6 — pixel e dimensioni della normal map corrente per il raster. */
 int gmb_3d_terrain_detail_tex(const unsigned char** px, int* w, int* h)
 {

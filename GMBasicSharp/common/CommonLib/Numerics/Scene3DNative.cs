@@ -726,6 +726,13 @@ public static class Scene3DNative
     public static long TerrainDetail(string path, double metres)
     { var rc = TerrainDetailRaw(path, metres); Check(rc); return rc; }
 
+    // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path vuoto = sorgente corrente.
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_baketile", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainBakeTileRaw(long lod, long x, long y,
+                                                  [MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+    public static long TerrainBakeTile(long lod, long x, long y, string path)
+    { var rc = TerrainBakeTileRaw(lod, x, y, path ?? ""); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

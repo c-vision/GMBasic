@@ -21,6 +21,7 @@
 
 #include <ctype.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -765,7 +766,10 @@ int gmb_terrain_src_heights(int lod, int x, int y, double* h, int n,
     if (dec != 0 || px == NULL || w <= 0 || hgt <= 0)
     {
         free(px);
-        return 1;
+        /* P11.7: un blob presente ma illeggibile (PNG troncato o corrotto) è
+         * un errore ESPLICITO, non un buco silenzioso come il tile assente. */
+        gmb_3d_set_error("SCENE TERRAIN SOURCE: PNG non decodificabile o troncato");
+        return -1;
     }
 
     const double lon_span = lon_e - lon_w;
@@ -785,6 +789,142 @@ int gmb_terrain_src_heights(int lod, int x, int y, double* h, int n,
     }
     free(px);
     return 0;
+}
+
+/* P11.7 — valore di quota → pixel RGB secondo l'encoding corrente. La
+ * decodifica è `src_pixel_z`: qui si applica l'inverso, con arrotondamento al
+ * passo dell'encoding e clamp ai limiti rappresentabili. */
+static uint32_t src_encode_z(double z)
+{
+    int r = 0, g = 0, b = 0;
+    if (g_src.encoding == 0)
+    {
+        const double s = g_src.scale > 0.0 ? g_src.scale : 1.0;
+        double v = z / s;
+        if (!(v > 0.0)) v = 0.0;
+        if (v > 255.0) v = 255.0;
+        r = g = b = (int)(v + 0.5);
+        if (r > 255) r = g = b = 255;
+    }
+    else
+    {
+        const double off = g_src.encoding == 1 ? 32768.0 : 10000.0;
+        const double mul = g_src.encoding == 1 ? 256.0 : 10.0;
+        double q = (z + off) * mul;
+        if (!(q > 0.0)) q = 0.0;
+        if (q > 16777215.0) q = 16777215.0;
+        uint32_t u = (uint32_t)(q + 0.5);
+        if (u > 16777215u) u = 16777215u;
+        r = (int)((u >> 16) & 0xFFu);
+        g = (int)((u >> 8) & 0xFFu);
+        b = (int)(u & 0xFFu);
+    }
+    return 0xFF000000u | ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b;
+}
+
+int64_t gmb_terrain_src_baketile(int lod, int x, int y, const char* path,
+                                 const double* h, int n)
+{
+    if (h == NULL || n < 2)
+    {
+        gmb_3d_set_error("SCENE TERRAIN BAKETILE: quote non valide");
+        return GMB_3D_E_ARG;
+    }
+    char dest[SRC_PATH_MAX];
+    if (path != NULL && *path != '\0')
+    {
+        if (strlen(path) >= SRC_PATH_MAX)
+        {
+            gmb_3d_set_error("SCENE TERRAIN BAKETILE: percorso troppo lungo");
+            return GMB_3D_E_ARG;
+        }
+        src_copy(dest, sizeof(dest), path);
+    }
+    else
+    {
+        if (!gmb_terrain_src_active())
+        {
+            gmb_3d_set_error("SCENE TERRAIN BAKETILE: serve SOURCE xyz|tms o un path");
+            return GMB_3D_E_ARG;
+        }
+        if (g_src.kind != GMB_TERRAIN_SRC_XYZ && g_src.kind != GMB_TERRAIN_SRC_TMS)
+        {
+            gmb_3d_set_error("SCENE TERRAIN BAKETILE: sorgente xyz|tms (o path esplicito)");
+            return GMB_3D_E_ARG;
+        }
+        if (src_is_http(g_src.path))
+        {
+            gmb_3d_set_error("SCENE TERRAIN BAKETILE: sorgente HTTP non scrivibile (serve un path)");
+            return GMB_3D_E_ARG;
+        }
+        char tpl[SRC_PATH_MAX];
+        src_template(tpl, sizeof(tpl));
+        src_expand(tpl, lod, x, y, dest, sizeof(dest));
+    }
+    uint32_t* px = (uint32_t*)malloc(sizeof(uint32_t) * (size_t)n * (size_t)n);
+    if (px == NULL)
+    {
+        gmb_3d_set_error("SCENE TERRAIN BAKETILE: memoria per il tile");
+        return GMB_3D_E_NOMEM;
+    }
+    for (int row = 0; row < n; row++)
+    {
+        /* Riga 0 del PNG = NORD; la griglia ha j=0 a SUD. */
+        const int j = n - 1 - row;
+        for (int col = 0; col < n; col++)
+        {
+            const double z = h[j * n + col];
+            if (!isfinite(z))
+            {
+                free(px);
+                gmb_3d_set_error("SCENE TERRAIN BAKETILE: quota non finita");
+                return GMB_3D_E_ARG;
+            }
+            px[row * n + col] = src_encode_z(z);
+        }
+    }
+    char tmp[SRC_PATH_MAX + 32];
+    snprintf(tmp, sizeof(tmp), "%s.tmp.%ld", dest, (long)getpid());
+    src_mkdirs_for(dest);
+    if (save_png_rgb24(tmp, px, n, n) != 0)
+    {
+        free(px);
+        remove(tmp);
+        gmb_3d_set_error("SCENE TERRAIN BAKETILE: scrittura del PNG fallita");
+        return GMB_3D_E_IO;
+    }
+    free(px);
+    if (rename(tmp, dest) != 0)
+    {
+        remove(tmp);
+        gmb_3d_set_error("SCENE TERRAIN BAKETILE: rename del tile fallito");
+        return GMB_3D_E_IO;
+    }
+    size_t blen = 0;
+    unsigned char* bytes = src_read_file(dest, &blen);
+    if (bytes == NULL)
+    {
+        gmb_3d_set_error("SCENE TERRAIN BAKETILE: tile scritto ma non rileggibile");
+        return GMB_3D_E_IO;
+    }
+    /* P11.7 — la cache è la stessa del lettore: blob + sidecar con il CRC NUOVO,
+     * così la prossima lettura è un hit (e il CRC vecchio non la scarta). */
+    if (src_cache_on() && gmb_terrain_src_active())
+    {
+        char blob[SRC_PATH_MAX], side[SRC_PATH_MAX + 4], none[SRC_PATH_MAX + 8];
+        src_cache_paths(lod, x, y, blob, sizeof(blob), side, sizeof(side), none, sizeof(none));
+        const unsigned long old = src_size_of(blob);
+        if (src_write_atomic(blob, bytes, blen) == 0)
+        {
+            src_side_write(side, blen, src_crc32(bytes, blen), (long)src_now());
+            remove(none);
+            if (old == 0) g_src.bytes += (double)blen + 24.0;
+            else g_src.bytes += (double)blen - (double)old;
+        }
+    }
+    free(bytes);
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
 }
 
 double gmb_terrain_src_stat(const char* key)

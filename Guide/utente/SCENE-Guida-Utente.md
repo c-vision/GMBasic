@@ -68,7 +68,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE PRESENT` | copia il target 3D nella pagina 2D corrente |
 | Comando | `SCENE SAVE path$` | salva il frame corrente in PNG |
 | Comando | `SCENE SOUND n, freq, dur, x, y, z, dist, vol` | sorgente audio posizionale nello slot `n` (`1..16`): il listener è la camera |
-| Comando | `SCENE TERRAIN <verbo> …` | terreno georeferenziato: `RESET`, `GRID`, `NODE`, `ORIGIN`, `TILE`, `SSE`, `RESIDENT`, `UPDATE`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`, `PROFILE`, `HEIGHTFIELD`, `IMAGE`, `SHADOW`, `WATER`, `DETAIL` (capitolo 4) |
+| Comando | `SCENE TERRAIN <verbo> …` | terreno georeferenziato: `RESET`, `GRID`, `NODE`, `ORIGIN`, `TILE`, `SSE`, `RESIDENT`, `UPDATE`, `MORPH`, `MORPHFACTOR`, `SKIRT`, `SOURCE`, `ENCODING`, `CACHE`, `OFFLINE`, `PROFILE`, `HEIGHTFIELD`, `IMAGE`, `SHADOW`, `WATER`, `DETAIL`, `BAKETILE` (capitolo 4) |
 | Funzione | `SCENE.VERTS()` | vertici dichiarati |
 | Funzione | `SCENE.TRIS()` | triangoli dichiarati |
 | Funzione | `SCENE.TEXSLOTS()` | slot del banco texture ancora liberi (`0…8`) |
@@ -1506,6 +1506,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Comando | `SCENE TERRAIN SHADOW on\|off` | ombra del rilievo: il terreno fa ombra a sé stesso (default **off**) |
 | Comando | `SCENE TERRAIN WATER z [, colore]` | piano d'acqua a quota `z` con colore per profondità e onda deterministicamente nel tempo (`WATER 0` lo spegne) |
 | Comando | `SCENE TERRAIN DETAIL "file.png" [, metri]` | normal map ripetuta con periodo `metri` (default `64`) che sposta la normale per pixel (`DETAIL ""` la toglie) |
+| Comando | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | salva le quote del campo nel tile XYZ/TMS `(lod, x, y)` con l'encoding corrente, atomico e con la cache aggiornata |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
 | Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
 | Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
@@ -1638,6 +1639,19 @@ fattore di luce del valore atteso. `DETAIL ""` toglie la mappa, libera lo slot e
 il frame **identico** a prima; `SCENE TERRAIN GRID` la conserva come l'immagine, `SCENE
 RESET` e `SCENE CLEAR` la conservano, `SCENE TERRAIN RESET` la toglie.
 
+**Scrittura delle quote nella sorgente (P11.7).** `SCENE TERRAIN BAKETILE lod, x, y
+[, path$]` salva il **rilievo del campo** (`GRID` + `NODE`/`HEIGHTFIELD`) in un tile
+XYZ/TMS con l'encoding corrente (`ENCODING 0/1/2`), campionando i 33×33 nodi del
+tile. Senza `path$` la destinazione esce dalla `SOURCE` xyz/tms configurata (cartella o
+template, con `flipY` per TMS; la sorgente HTTP e MBTiles non si scrivono in questo
+modo); con `path$` si scrive nel file indicato. Il file nasce da `tmp` + `rename`
+(atomico) e, se la cache è accesa, il blob e il sidecar `.k` si aggiornano con il
+CRC nuovo: la lettura successiva del tile è un **hit** e vede le quote nuove. La
+scrittura non cambia le opzioni della scena; la coda dei tile si ricostruisce al
+prossimo `UPDATE`/`RENDER`. Un PNG troncato o corrotto presente nella sorgente è un
+errore esplicito, non un buco silenzioso. Provato da
+`shared/minitests/3d/scene_terrain_baketile.bas`.
+
 ### 4.3 Default, `RESET` e costi
 
 | Voce | Default | `SCENE RESET` | `SCENE TERRAIN RESET` |
@@ -1684,6 +1698,8 @@ Tutti catturabili con `TRY`/`ON ERROR`; la scena resta quella di prima.
 | `REANCHOR` fuori scala | `SCENE TERRAIN REANCHOR: chilometri tra 0 e 20000` |
 | `WATER` con quota fuori dal rilievo o colore non valido | `SCENE TERRAIN WATER: quota fuori dal rilievo (0.000..300.000)` / `SCENE TERRAIN WATER: colore tra 0 e 16777215` |
 | `DETAIL` con periodo non valido o banco pieno | `SCENE TERRAIN DETAIL: metri tra 0 e 100000` / `SCENE TERRAIN DETAIL: nessuno slot libero nel banco texture` |
+| `BAKETILE` senza campo, senza `SOURCE`/`path$` o con coordinate fuori piramide | `SCENE TERRAIN BAKETILE: serve un campo (SCENE TERRAIN GRID prima)` / `SCENE TERRAIN BAKETILE: serve SOURCE xyz|tms o un path` / `SCENE TERRAIN BAKETILE: lod 0..22 e x, y in 0..2^lod-1` |
+| PNG troncato o corrotto in una sorgente | `SCENE TERRAIN SOURCE: PNG non decodificabile o troncato` |
 
 Un **tile assente** non è un errore: la griglia resta a 0 e il terreno buca, così il difetto si
 vede invece di fermare il programma.
@@ -1703,7 +1719,7 @@ MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
 `scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`,
 `scene_terrain_reanchor.bas`, `scene_terrain_shadow.bas`, `scene_terrain_water.bas`,
-`scene_terrain_detail.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+`scene_terrain_detail.bas`, `scene_terrain_baketile.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
 lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
 DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
 `shared/minitests/3d/golden/`
