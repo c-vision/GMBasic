@@ -6285,6 +6285,17 @@ static const char* vm_scene_str(const gmb_stack_entry_t* e) {
     return (e->type == 2 && e->ref && e->ref->kind == GMB_OBJ_STRING)
         ? ((gmb_obj_string_t*)e->ref)->data : NULL;
 }
+/* P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo. */
+static void vm_sys_scene_terrain_vector(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    if (n < 1) return;
+    vm_pop_args_ordered(task, a, n);
+    const char* path = vm_scene_str(&a[0]);
+    if (path != NULL) (void)gmb_scene_terrain_vector(path);
+    gmb_obj_release(a[0].ref);
+}
 static void vm_sys_scene_terrain_source(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code;
     gmb_stack_entry_t a[2];
@@ -8706,6 +8717,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_DETAIL, vm_sys_scene_terrain_detail },
     { GMB_SC_SCENE_TERRAIN_BAKETILE, vm_sys_scene_terrain_baketile },
     { GMB_SC_SCENE_TERRAIN_GEOID, vm_sys_scene_terrain_geoid },
+    { GMB_SC_SCENE_TERRAIN_VECTOR, vm_sys_scene_terrain_vector },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9213,7 +9225,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P11.7 (611): scrittura del tile, in coda. */
                                 || code == GMB_SC_SCENE_TERRAIN_BAKETILE
                                 /* P11.8 (612): geoid undulation, in coda. */
-                                || code == GMB_SC_SCENE_TERRAIN_GEOID;
+                                || code == GMB_SC_SCENE_TERRAIN_GEOID
+                                /* P11.9 (613): tile vettoriali, in coda. */
+                                || code == GMB_SC_SCENE_TERRAIN_VECTOR;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

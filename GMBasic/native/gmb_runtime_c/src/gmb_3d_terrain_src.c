@@ -15,13 +15,16 @@
  * (SQLite, filesystem, contatori) e stanno meglio separati.
  */
 #include "gmb_3d_terrain_src.h"
+#include "gmb_3d_terrain_internal.h"
 #include "gmb_3d_internal.h"
 #include "gmb_graphics_internal.h"
 #include "gmb_fetch.h"   /* P10.7: trasporto HTTP `gmb_fetch_curl` per le sorgenti remote */
+#include "gmb_runtime.h" /* P11.9: parser JSON condiviso */
 
 #include <ctype.h>
 #include <dirent.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -927,4 +930,250 @@ double gmb_terrain_src_stat(const char* key)
     if (strcmp(key, "bytes") == 0) return g_src.bytes;
     if (strcmp(key, "notfound") == 0) return (double)g_src.notfound;
     return -1.0;
+}
+
+/* ── P11.9 — tile vettoriali: GeoJSON (FeatureCollection) → SCENE LINE ──────
+ *
+ * Un file JSON con `features` (Point, LineString, Polygon) si proietta sul
+ * rilievo del campo (quota = TERRAINZ; con GEOID on si somma N come ai vertici
+ * dei tile) e diventa un NUOVO oggetto di soli segmenti, colore #FFDC40.
+ * Tutto avviene in due passi: prima si valida e si proietta nell'array
+ * temporaneo, poi si riserva e si accoda; un errore lascia la scena intatta.
+ * Point = un segmento nullo (un punto); LineString = N-1 segmenti; Polygon =
+ * gli anelli chiusi (ogni anello N segmenti, l'ultimo torna al primo). */
+
+static int vec_fail(int rc, const char* fmt, ...)
+{
+    char msg[192];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(msg, sizeof(msg), fmt, ap);
+    va_end(ap);
+    gmb_3d_set_error(msg);
+    return rc;
+}
+
+typedef struct vec_segs {
+    double* seg;            /* 6 double per segmento (x1,y1,z1,x2,y2,z2) */
+    int n, cap;
+} vec_segs_t;
+
+static int vec_add(vec_segs_t* b, const double a[3], const double c[3])
+{
+    if (b->n >= GMB_SCENE_LINES_MAX)
+        return vec_fail(GMB_3D_E_ARG, "SCENE TERRAIN VECTOR: troppi segmenti (limite %d)", GMB_SCENE_LINES_MAX);
+    if (b->n >= b->cap)
+    {
+        int cap = b->cap ? b->cap * 2 : 64;
+        if (cap > GMB_SCENE_LINES_MAX) cap = GMB_SCENE_LINES_MAX;
+        double* p = (double*)realloc(b->seg, sizeof(double) * 6u * (size_t)cap);
+        if (p == NULL) return vec_fail(GMB_3D_E_NOMEM, "SCENE TERRAIN VECTOR: memoria esaurita");
+        b->seg = p;
+        b->cap = cap;
+    }
+    double* d = b->seg + (size_t)b->n * 6u;
+    memcpy(d, a, 3u * sizeof(double));
+    memcpy(d + 3, c, 3u * sizeof(double));
+    b->n++;
+    return GMB_3D_OK;
+}
+
+/* Il parser JSON condiviso boxa gli array come OBJECT con type_name `list`. */
+static int vec_is_list(gmb_val_t v)
+{
+    if (v.kind != GMB_TYPE_OBJECT) return 0;
+    const char* t = gmb_obj_type(v);
+    return t != NULL && strstr(t, "list") != NULL;
+}
+
+static int vec_pos(gmb_val_t pos, double out[3])
+{
+    if (!vec_is_list(pos) || gmb_val_length(pos) < 2)
+        return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: coordinates non valide (coppia lon, lat attesa)");
+    gmb_val_t vx = gmb_val_index(pos, gmb_make_val_int(0));
+    gmb_val_t vy = gmb_val_index(pos, gmb_make_val_int(1));
+    if ((vx.kind != GMB_TYPE_INT && vx.kind != GMB_TYPE_DOUBLE)
+        || (vy.kind != GMB_TYPE_INT && vy.kind != GMB_TYPE_DOUBLE))
+        return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: coordinata non numerica");
+    const double lon = gmb_val_to_double(vx);
+    const double lat = gmb_val_to_double(vy);
+    if (!isfinite(lon) || !isfinite(lat) || lon < -180.0 || lon > 180.0 || lat < -90.0 || lat > 90.0)
+        return vec_fail(GMB_3D_E_ARG, "SCENE TERRAIN VECTOR: coordinata non valida (lon -180..180, lat -90..90)");
+    double z = 0.0;
+    if (geo_terrain_sample(g_terrain.field, lon, lat, &z) != 1)
+        return vec_fail(GMB_3D_E_ARG, "SCENE TERRAIN VECTOR: punto fuori dal campo (%g, %g)", lon, lat);
+    if (g_terrain.geoid_on) z += gmb_scene_geoid_n(lon, lat);
+    geo_vec3 p;
+    if (terrain_enu(&g_terrain.frame, lon, lat, z, &p) != 0)
+        return vec_fail(GMB_3D_E_ARG, "SCENE TERRAIN VECTOR: proiezione non riuscita");
+    /* Scena: x = est, y = alto, z = nord. */
+    out[0] = p.x;
+    out[1] = p.z;
+    out[2] = p.y;
+    return GMB_3D_OK;
+}
+
+static int vec_ring(vec_segs_t* b, gmb_val_t ring, int fi)
+{
+    if (!vec_is_list(ring))
+        return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: anello non valido", fi);
+    const int nr = (int)gmb_val_length(ring);
+    if (nr < 3)
+        return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: anello con meno di 3 punti", fi);
+    double first[3], prev[3], cur[3];
+    int rc = vec_pos(gmb_val_index(ring, gmb_make_val_int(0)), first);
+    if (rc != GMB_3D_OK) return rc;
+    memcpy(prev, first, sizeof(prev));
+    for (int i = 1; i < nr; i++)
+    {
+        rc = vec_pos(gmb_val_index(ring, gmb_make_val_int(i)), cur);
+        if (rc != GMB_3D_OK) return rc;
+        rc = vec_add(b, prev, cur);
+        if (rc != GMB_3D_OK) return rc;
+        memcpy(prev, cur, sizeof(prev));
+    }
+    /* Anello standard già chiuso (ultimo = primo): niente segmento nullo in coda. */
+    if (!(prev[0] == first[0] && prev[1] == first[1] && prev[2] == first[2]))
+        return vec_add(b, prev, first);
+    return GMB_3D_OK;
+}
+
+static int vec_geometry(vec_segs_t* b, gmb_val_t geom, int fi)
+{
+    gmb_val_t tv = gmb_val_dict_get(geom, "type");
+    if (tv.kind != GMB_TYPE_STRING || tv.v_string.data == NULL)
+        return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: geometry.type mancante", fi);
+    const char* type = tv.v_string.data;
+    gmb_val_t coords = gmb_val_dict_get(geom, "coordinates");
+    if (strcmp(type, "Point") == 0)
+    {
+        if (!vec_is_list(coords))
+            return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: coordinates non valide", fi);
+        double p[3];
+        int rc = vec_pos(coords, p);
+        if (rc != GMB_3D_OK) return rc;
+        return vec_add(b, p, p);
+    }
+    if (strcmp(type, "LineString") == 0)
+    {
+        if (!vec_is_list(coords))
+            return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: coordinates non valide", fi);
+        const int n = (int)gmb_val_length(coords);
+        if (n < 2)
+            return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: LineString con meno di 2 punti", fi);
+        double prev[3], cur[3];
+        int rc = vec_pos(gmb_val_index(coords, gmb_make_val_int(0)), prev);
+        if (rc != GMB_3D_OK) return rc;
+        for (int i = 1; i < n; i++)
+        {
+            rc = vec_pos(gmb_val_index(coords, gmb_make_val_int(i)), cur);
+            if (rc != GMB_3D_OK) return rc;
+            rc = vec_add(b, prev, cur);
+            if (rc != GMB_3D_OK) return rc;
+            memcpy(prev, cur, sizeof(prev));
+        }
+        return GMB_3D_OK;
+    }
+    if (strcmp(type, "Polygon") == 0)
+    {
+        if (!vec_is_list(coords) || gmb_val_length(coords) == 0)
+            return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: coordinates non valide", fi);
+        gmb_val_t first = gmb_val_index(coords, gmb_make_val_int(0));
+        /* Polygon GeoJSON: array di anelli. Si accetta anche il solo anello. */
+        const int nested = vec_is_list(first) && gmb_val_length(first) > 0
+                          && vec_is_list(gmb_val_index(first, gmb_make_val_int(0)));
+        if (!nested) return vec_ring(b, coords, fi);
+        const int nr = (int)gmb_val_length(coords);
+        for (int i = 0; i < nr; i++)
+        {
+            int rc = vec_ring(b, gmb_val_index(coords, gmb_make_val_int(i)), fi);
+            if (rc != GMB_3D_OK) return rc;
+        }
+        return GMB_3D_OK;
+    }
+    return vec_fail(GMB_3D_E_SCHEMA,
+                    "SCENE TERRAIN VECTOR: geometry.type non supportato \"%s\" (Point, LineString, Polygon)", type);
+}
+
+int64_t gmb_scene_terrain_vector(const char* path)
+{
+    if (path == NULL || *path == '\0')
+        return vec_fail(GMB_3D_E_ARG, "SCENE TERRAIN VECTOR: manca il percorso del file");
+    if (g_terrain.field == NULL || !g_terrain.have_origin)
+        return vec_fail(GMB_3D_E_ARG, "SCENE TERRAIN VECTOR: serve un campo (SCENE TERRAIN GRID prima)");
+    size_t flen = 0;
+    char* text = gmb_3d_read_file_bytes(path, &flen);
+    if (text == NULL || flen == 0)
+    {
+        free(text);
+        return vec_fail(GMB_3D_E_IO, "SCENE TERRAIN VECTOR: file non leggibile");
+    }
+    char jerr[160];
+    if (gmb_json_validate(text, jerr, (int)sizeof(jerr)) != 0)
+    {
+        free(text);
+        return vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: JSON non valido");
+    }
+    gmb_val_t root = gmb_json_parse(text);
+    free(text);
+    vec_segs_t b;
+    memset(&b, 0, sizeof(b));
+    int rc = GMB_3D_OK;
+    if (root.kind != GMB_TYPE_OBJECT)
+        rc = vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: documento JSON non valido (oggetto atteso)");
+    else
+    {
+        gmb_val_t feats = gmb_val_dict_get(root, "features");
+        if (!vec_is_list(feats))
+            rc = vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: features: atteso un array");
+        else
+        {
+            const int nf = (int)gmb_val_length(feats);
+            for (int fi = 0; fi < nf && rc == GMB_3D_OK; fi++)
+            {
+                gmb_val_t ft = gmb_val_index(feats, gmb_make_val_int(fi));
+                if (ft.kind != GMB_TYPE_OBJECT)
+                {
+                    rc = vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: oggetto atteso", fi);
+                    break;
+                }
+                gmb_val_t geom = gmb_val_dict_get(ft, "geometry");
+                if (geom.kind != GMB_TYPE_OBJECT)
+                {
+                    rc = vec_fail(GMB_3D_E_SCHEMA, "SCENE TERRAIN VECTOR: feature %d: geometry mancante", fi);
+                    break;
+                }
+                rc = vec_geometry(&b, geom, fi);
+            }
+        }
+    }
+    if (rc == GMB_3D_OK && b.n > 0)
+    {
+        gmb_3d_scene_geom_t* g = gmb_3d_scene_geom();
+        if (b.n > GMB_SCENE_LINES_MAX - g->nl || g->nobj + 1 > GMB_SCENE_OBJS_MAX)
+            rc = vec_fail(GMB_3D_E_ARG, "SCENE TERRAIN VECTOR: limite di geometria della scena");
+        else if (gmb_3d_scene_reserve_objs(g->nobj + 1) != GMB_3D_OK
+                 || gmb_3d_scene_reserve_lines(g->nl + b.n) != GMB_3D_OK)
+            rc = vec_fail(GMB_3D_E_NOMEM, "SCENE TERRAIN VECTOR: memoria esaurita");
+        else
+        {
+            const int save_cur = g->cur;
+            if (gmb_scene_object_flags(255, 220, 64, 0, 255) != GMB_3D_OK)
+                rc = GMB_3D_E_ARG;
+            else
+            {
+                const int oi = g->cur;
+                for (int i = 0; i < b.n && rc == GMB_3D_OK; i++)
+                {
+                    const double* s = b.seg + (size_t)i * 6u;
+                    rc = (int)gmb_scene_line_o(oi + 1, s[0], s[1], s[2], s[3], s[4], s[5]);
+                }
+                g->cur = save_cur;   /* il comando non cambia l'oggetto corrente */
+            }
+        }
+    }
+    free(b.seg);
+    gmb_val_release(root);
+    if (rc == GMB_3D_OK) gmb_3d_set_error("");
+    return (int64_t)rc;
 }

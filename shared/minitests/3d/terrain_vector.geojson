@@ -1,0 +1,24 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "punto"},
+      "geometry": {
+        "type": "Point",
+        "coordinates": [11.261986328125, 39.3695068359375]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"name": "linea"},
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [11.260986328125, 39.3685068359375],
+          [11.260986328125, 39.3705068359375]
+        ]
+      }
+    }
+  ]
+}

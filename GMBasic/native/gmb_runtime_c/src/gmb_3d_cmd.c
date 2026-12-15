@@ -1630,6 +1630,7 @@ int64_t gmb_scene_verts(void)  { return (int64_t)g_scene.nv; }
  * Lettura, non comando: la scena non cambia. */
 int64_t gmb_scene_texslots(void) { return (int64_t)gmb_3d_scene_texture_slots_free(); }
 int64_t gmb_scene_tris(void)   { return (int64_t)g_scene.nt; }
+int64_t gmb_scene_lines(void)  { return (int64_t)g_scene.nl; }
 int64_t gmb_scene_drawn(void)  { return (int64_t)g_scene_stats.tris_drawn; }
 int64_t gmb_scene_culled(void) { return (int64_t)g_scene_stats.tris_culled; }
 int64_t gmb_scene_pixels(void) { return (int64_t)g_scene_stats.pixels; }

@@ -739,6 +739,12 @@ public static class Scene3DNative
     public static long TerrainGeoid(long on)
     { var rc = TerrainGeoidRaw(on); Check(rc); return rc; }
 
+    // P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo del campo.
+    [DllImport(Lib, EntryPoint = "gmb_scene_terrain_vector", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long TerrainVectorRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string path);
+    public static long TerrainVector(string path)
+    { var rc = TerrainVectorRaw(path ?? ""); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

@@ -1508,6 +1508,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Comando | `SCENE TERRAIN DETAIL "file.png" [, metri]` | normal map ripetuta con periodo `metri` (default `64`) che sposta la normale per pixel (`DETAIL ""` la toglie) |
 | Comando | `SCENE TERRAIN BAKETILE lod, x, y [, path$]` | salva le quote del campo nel tile XYZ/TMS `(lod, x, y)` con l'encoding corrente, atomico e con la cache aggiornata |
 | Comando | `SCENE TERRAIN GEOID on\|off` | quota ortometrica oltre l'ellissoide: somma l'ondulazione del geoide EGM96 a basso ordine (default **off**) |
+| Comando | `SCENE TERRAIN VECTOR "file.json"` | legge un GeoJSON (`Point`, `LineString`, `Polygon`) e accoda i segmenti proiettati sul rilievo in un nuovo oggetto giallo `#FFDC40` |
 | Funzione | `SCENE.TERRAINZ(lon, lat)` | quota del campo (bilineare), `0` fuori dall'extent |
 | Funzione | `SCENE.TERRAINMORPHZ(lon, lat)` | quota della superficie che la scena **disegna** nel punto |
 | Funzione | `SCENE.TERRAINZENU(e, n)` | quota del campo nel punto ENU della scena |
@@ -1517,6 +1518,7 @@ parametri e gli stessi risultati: lo stato e i calcoli vivono nel runtime C. Ser
 | Funzione | `SCENE.TERRAINTRIS()` | triangoli del terreno nella scena |
 | Funzione | `SCENE.TERRAINTEX()` | slot del banco con l'immagine del terreno, `0` = nessuna |
 | Funzione | `SCENE.TERRAINANCHORS()` | riancoraggi automatici dell'origine dall'ultimo campo |
+| Funzione | `SCENE.LINES()` | segmenti della scena (`SCENE LINE` e tile vettoriali), non contano in `VERTS`/`TRIS` |
 
 Le letture della cache sono chiavi di `SCENE.STATS`: `"terrain_hit"`, `"terrain_miss"`,
 `"terrain_bytes"`.
@@ -1666,6 +1668,22 @@ cambio di flag ricostruisce i tile al prossimo `UPDATE`/`RENDER`; `SCENE RESET` 
 `SCENE TERRAIN RESET` lo riportano a spento. Un argomento diverso da `on`/`off` è un
 errore catturabile. Provato da `shared/minitests/3d/scene_terrain_geoid.bas`.
 
+**Tile vettoriali (P11.9).** `SCENE TERRAIN VECTOR "file.json"` legge un GeoJSON
+`FeatureCollection`: `features[].geometry` con `Point` (un punto, segmento nullo),
+`LineString` (`N−1` segmenti) e `Polygon` (anelli chiusi, un segmento per lato; la
+chiusura già presente non aggiunge un segmento nullo). Ogni coordinata `[lon, lat]`
+è proiettata sul rilievo del campo (quota `SCENE.TERRAINZ`; con `GEOID on` si somma
+`N` come ai vertici dei tile) e i segmenti vanno in un **nuovo oggetto** di colore
+`#FFDC40` (luce piena), senza cambiare l'oggetto corrente. I segmenti non aggiungono
+vertici né triangoli: `SCENE.LINES()` (alias `SCENE.STATS("lines")`) cresce del
+numero di segmenti, `SCENE.VERTS()`/`TRIS()` restano. La lettura e la proiezione sono
+**atomiche**: file illeggibile, JSON non valido, `features` mancante, tipo non
+supportato, coordinate fuori dai limiti o fuori dal campo sono errori BASIC
+catturabili e la scena resta com'era. Il comando chiede un campo (`GRID`) e un'ancora;
+come `SCENE LINE`, i segmenti impediscono i tagli/ricostruzioni della coda del terreno
+(`TERRAIN RESET`, `GRID`, `ORIGIN`, riancoraggio), quindi va chiamato dopo aver
+costruito i tile. Provato da `shared/minitests/3d/scene_terrain_vector.bas`.
+
 ### 4.3 Default, `RESET` e costi
 
 | Voce | Default | `SCENE RESET` | `SCENE TERRAIN RESET` |
@@ -1716,6 +1734,8 @@ Tutti catturabili con `TRY`/`ON ERROR`; la scena resta quella di prima.
 | `BAKETILE` senza campo, senza `SOURCE`/`path$` o con coordinate fuori piramide | `SCENE TERRAIN BAKETILE: serve un campo (SCENE TERRAIN GRID prima)` / `SCENE TERRAIN BAKETILE: serve SOURCE xyz|tms o un path` / `SCENE TERRAIN BAKETILE: lod 0..22 e x, y in 0..2^lod-1` |
 | PNG troncato o corrotto in una sorgente | `SCENE TERRAIN SOURCE: PNG non decodificabile o troncato` |
 | `GEOID` con argomento diverso da `on`/`off` | `SCENE TERRAIN GEOID: on|off` |
+| `VECTOR` senza campo, con file illeggibile o JSON non valido | `SCENE TERRAIN VECTOR: serve un campo (SCENE TERRAIN GRID prima)` / `SCENE TERRAIN VECTOR: file non leggibile` / `SCENE TERRAIN VECTOR: JSON non valido` |
+| `VECTOR` con GeoJSON non valido, tipo sconosciuto o punto fuori dal campo | `SCENE TERRAIN VECTOR: features: atteso un array` / `SCENE TERRAIN VECTOR: geometry.type non supportato "..." (Point, LineString, Polygon)` / `SCENE TERRAIN VECTOR: punto fuori dal campo (lon, lat)` |
 
 Un **tile assente** non è un errore: la griglia resta a 0 e il terreno buca, così il difetto si
 vede invece di fermare il programma.
@@ -1735,7 +1755,8 @@ MiniTest: `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`,
 `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`,
 `scene_terrain_http.bas`, `scene_terrain_drape.bas`, `scene_terrain_image.bas`,
 `scene_terrain_reanchor.bas`, `scene_terrain_shadow.bas`, `scene_terrain_water.bas`,
-`scene_terrain_detail.bas`, `scene_terrain_baketile.bas`, `scene_terrain_geoid.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
+`scene_terrain_detail.bas`, `scene_terrain_baketile.bas`, `scene_terrain_geoid.bas`,
+`scene_terrain_vector.bas`. Sample: `shared/samples/3d/terrain_field.bas` (campo, selezione, morph,
 lettori, HTTP locale) e `shared/samples/3d/TerrainWalk.bas` (cinque posizioni da ovest a est sul
 DEM, con l'occhio alla quota del punto da `SCENE.TERRAINZENU`). Le golden del terreno sono in
 `shared/minitests/3d/golden/`

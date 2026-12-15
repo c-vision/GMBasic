@@ -765,6 +765,9 @@ public enum SysCall : ushort
     // P11.8 — ondulazione del geoide: flag ON/OFF. In coda: nessun codice esistente si
     // rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_TERRAIN_GEOID = 612,        // (on)                             → gmb_scene_terrain_geoid
+    // P11.9 — tile vettoriali: file GeoJSON proiettato sul rilievo. In coda: nessun
+    // codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_TERRAIN_VECTOR = 613,       // (path$)                          → gmb_scene_terrain_vector
 }
 
 /// <summary>

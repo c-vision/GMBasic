@@ -393,4 +393,25 @@ SUB Main()
   r = 0
   IF ABS(SCENE.TERRAINMORPHZ(LON_OVEST + EXT_LON / 4, LAT_NORD - EXT_LAT / 2) = h) THEN r = 1
   PRINT "geoid_off="; r
+
+  ' ── P11.9: tile vettoriali ────────────────────────────────────────────────
+  ' I due GeoJSON dei MiniTest: il primo ha Point + LineString (2 segmenti),
+  ' il secondo un Polygon chiuso (3 segmenti). Ogni vertice è proiettato sul
+  ' rilievo del campo (quota TERRAINZ) e accodato come `SCENE LINE` in un nuovo
+  ' oggetto; un file malformato è un errore catturabile.
+  PRINT "vector0="; SCENE.LINES()
+  SCENE TERRAIN VECTOR "../../minitests/3d/terrain_vector.geojson"
+  PRINT "vector1="; SCENE.LINES()
+  SCENE TERRAIN VECTOR "../../minitests/3d/terrain_vector_polygon.geojson"
+  PRINT "vector2="; SCENE.LINES()
+  SCENE RENDER
+  r = 0
+  IF SCENE.PIXELS() > 0 THEN r = 1
+  PRINT "vector_draw="; r
+  TRY
+    SCENE TERRAIN VECTOR "../../minitests/3d/terrain_vector_bad.geojson"
+    PRINT "vector_bad= 1"
+  CATCH
+    PRINT "vector_bad= 2"
+  END TRY
 END SUB

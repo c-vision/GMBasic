@@ -1,0 +1,20 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"name": "poligono"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [11.252, 39.373],
+            [11.258, 39.373],
+            [11.258, 39.368],
+            [11.252, 39.373]
+          ]
+        ]
+      }
+    }
+  ]
+}

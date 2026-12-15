@@ -64,6 +64,8 @@ public static partial class IlRuntime
     public static void SceneTerrainBaketile(long lod, long x, long y, string path) => CommonLib.Scene3DNative.TerrainBakeTile(lod, x, y, path);
     // P11.8 — ondulazione del geoide: flag on|off.
     public static void SceneTerrainGeoid(long on) => CommonLib.Scene3DNative.TerrainGeoid(on);
+    // P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo.
+    public static void SceneTerrainVector(string path) => CommonLib.Scene3DNative.TerrainVector(path);
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

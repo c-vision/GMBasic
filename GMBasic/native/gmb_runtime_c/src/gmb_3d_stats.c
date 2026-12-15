@@ -70,6 +70,7 @@ double gmb_scene_stats(const char* name)
     /* Ogni chiave è la lettura che già esiste (M-STATS): nessun secondo calcolo
      * da tenere allineato a quello che SCENE.TRIS/DRAWN/CULLED/PIXELS mostrano. */
     if (stats_key_is(name, "tris"))        return (double)gmb_scene_tris();
+    if (stats_key_is(name, "lines"))       return (double)gmb_scene_lines();
     if (stats_key_is(name, "draw"))        return (double)gmb_scene_drawn();
     if (stats_key_is(name, "culled"))      return (double)gmb_scene_culled();
     if (stats_key_is(name, "pixels"))      return (double)gmb_scene_pixels();

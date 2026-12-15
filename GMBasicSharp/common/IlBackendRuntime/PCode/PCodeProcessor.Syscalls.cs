@@ -362,7 +362,9 @@ internal sealed partial class PCodeProcessor
             // P11.7 (611): scrittura del tile — campo mancante o I/O catturabili.
             || code == (ushort)SysCall.SCENE_TERRAIN_BAKETILE
             // P11.8 (612): ondulazione del geoide — argomento non valido catturabile.
-            || code == (ushort)SysCall.SCENE_TERRAIN_GEOID)
+            || code == (ushort)SysCall.SCENE_TERRAIN_GEOID
+            // P11.9 (613): tile vettoriali — file/JSON/geometria catturabili.
+            || code == (ushort)SysCall.SCENE_TERRAIN_VECTOR)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1366,6 +1368,13 @@ internal sealed partial class PCodeProcessor
             {
                 var on = PopInt(task);
                 CommonLib.Scene3DNative.TerrainGeoid(on);
+                break;
+            }
+            // P11.9 — tile vettoriali: file GeoJSON proiettato sul rilievo.
+            case SysCall.SCENE_TERRAIN_VECTOR:
+            {
+                var path = PopF(task) as string ?? "";
+                CommonLib.Scene3DNative.TerrainVector(path);
                 break;
             }
             // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo.

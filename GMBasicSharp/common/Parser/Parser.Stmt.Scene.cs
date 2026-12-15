@@ -195,6 +195,9 @@ public sealed partial class Parser
             // P11.8 — ondulazione del geoide: un flag, spento di default.
             TokenKind.SceneTerrainGeoid => SceneCmd(command, SceneFlagArg(parser,
                 "SCENE TERRAIN GEOID on|off")),
+            // P11.9 — tile vettoriali: un file GeoJSON proiettato sul rilievo.
+            TokenKind.SceneTerrainVector => SceneCmd(command, SceneArgs(parser, 1, 1,
+                "SCENE TERRAIN VECTOR \"file.json\"")),
             // Resti di P10 — griglia della piramide e campo n×n in un colpo. Il secondo
             // argomento di HEIGHTFIELD è il VETTORE delle quote (`z()`), non un valore.
             TokenKind.SceneTerrainProfile => SceneCmd(command, SceneArgs(parser, 1, 2,
@@ -338,6 +341,7 @@ public sealed partial class Parser
         "DETAIL" => TokenKind.SceneTerrainDetail,
         "BAKETILE" => TokenKind.SceneTerrainBaketile,
         "GEOID" => TokenKind.SceneTerrainGeoid,
+        "VECTOR" => TokenKind.SceneTerrainVector,
         _ => TokenKind.Unknown
     };
 

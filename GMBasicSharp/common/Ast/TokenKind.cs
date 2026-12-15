@@ -2719,4 +2719,6 @@ public enum TokenKind
     SceneTerrainBaketile,    // SCENE TERRAIN BAKETILE lod, x, y [, path$]
     // P11.8 — ondulazione del geoide: quota ortometrica oltre l'ellissoide.
     SceneTerrainGeoid,       // SCENE TERRAIN GEOID on|off
+    // P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo.
+    SceneTerrainVector,      // SCENE TERRAIN VECTOR "file.json"
 }

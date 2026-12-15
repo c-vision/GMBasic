@@ -105,6 +105,8 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainBaketile => SysCall.SCENE_TERRAIN_BAKETILE,
         // P11.8 — ondulazione del geoide.
         TokenKind.SceneTerrainGeoid => SysCall.SCENE_TERRAIN_GEOID,
+        // P11.9 — tile vettoriali.
+        TokenKind.SceneTerrainVector => SysCall.SCENE_TERRAIN_VECTOR,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

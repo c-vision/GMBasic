@@ -583,6 +583,16 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         sb_printf(&c->out, "), %d);\n", s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneTerrainVector)
+    {
+        /* P11.9: tile vettoriali — GeoJSON proiettato sul rilievo. */
+        if (n != 1) { c99_fail(c, s->line, "SCENE TERRAIN VECTOR \"file.json\""); return; }
+        ind(c);
+        sb_put(&c->out, "gmb_scene_checked(gmb_scene_terrain_vector((");
+        emit_str_operand(c, a[0]);
+        sb_printf(&c->out, ").data), %d);\n", s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneTerrainBaketile)
     {
         /* P11.7: salva il rilievo del campo nel tile XYZ/TMS (path facoltativo). */

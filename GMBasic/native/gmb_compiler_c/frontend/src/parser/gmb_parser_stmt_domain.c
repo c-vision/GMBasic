@@ -335,6 +335,8 @@ static int gmb_p_scene_terrain_subtk(const char* v)
         { "BAKETILE",    GMB_TOK_SceneTerrainBaketile    },
         /* P11.8: ondulazione del geoide (flag on|off). */
         { "GEOID",       GMB_TOK_SceneTerrainGeoid       },
+        /* P11.9: tile vettoriali (GeoJSON proiettato sul rilievo). */
+        { "VECTOR",      GMB_TOK_SceneTerrainVector      },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

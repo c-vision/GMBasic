@@ -658,6 +658,11 @@ int64_t gmb_scene_terrain_baketile(int64_t lod, int64_t x, int64_t y,
  * (tolleranza ±15 m, nessun file esterno né rete). `TERRAINZ` resta la quota
  * del campo; `TERRAINMORPHZ` e la geometria sono ellissoidali. */
 int64_t gmb_scene_terrain_geoid(int64_t on);
+/* P11.9 — `SCENE TERRAIN VECTOR "file.json"`: legge un GeoJSON
+ * (FeatureCollection con Point, LineString, Polygon), proietta ogni vertice
+ * sul rilievo (quota = TERRAINZ, più N con GEOID on) e accoda i segmenti a un
+ * nuovo oggetto di scena (colore #FFDC40). Atomico: un errore non tocca la scena. */
+int64_t gmb_scene_terrain_vector(const char* path);
 /* P10.5/P10.6 — lettori MBTiles/TMS/XYZ e cache su disco: `SOURCE kind$, path$`
  * (`mbtiles` | `tms` | `xyz`), `ENCODING k [, scale]` (0 grigio×scale, 1
  * terrarium, 2 terrain-rgb), `CACHE dir$ [, MB]` (0 = spenta e svuotata) e
@@ -907,6 +912,9 @@ int64_t gmb_scene_verts(void);                       /* geometria dichiarata */
  * nessun effetto: dice se un altro modello ci sta prima di provare a caricarlo. */
 int64_t gmb_scene_texslots(void);
 int64_t gmb_scene_tris(void);
+/* P11.9 — segmenti dichiarati nella scena (SCENE.LINES): `SCENE LINE` e i
+ * tile vettoriali. Sono geometria a parte, non contano in VERTS/TRIS. */
+int64_t gmb_scene_lines(void);
 int64_t gmb_scene_drawn(void);                       /* triangoli rasterizzati */
 int64_t gmb_scene_culled(void);
 int64_t gmb_scene_pixels(void);

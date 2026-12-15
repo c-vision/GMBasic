@@ -22,6 +22,9 @@ NAMESPACE SCENE
 ' ── contatori del frame ──────────────────────────────────────────────────────
 PUBLIC DECLARE FUNCTION VERTS LIB "gmb_3d" ALIAS "gmb_scene_verts" () AS LONG
 PUBLIC DECLARE FUNCTION TRIS LIB "gmb_3d" ALIAS "gmb_scene_tris" () AS LONG
+' Segmenti della scena (P11.9): `SCENE LINE` e tile vettoriali; non contano in
+' VERTS/TRIS.
+PUBLIC DECLARE FUNCTION LINES LIB "gmb_3d" ALIAS "gmb_scene_lines" () AS LONG
 PUBLIC DECLARE FUNCTION DRAWN LIB "gmb_3d" ALIAS "gmb_scene_drawn" () AS LONG
 PUBLIC DECLARE FUNCTION CULLED LIB "gmb_3d" ALIAS "gmb_scene_culled" () AS LONG
 PUBLIC DECLARE FUNCTION PIXELS LIB "gmb_3d" ALIAS "gmb_scene_pixels" () AS LONG

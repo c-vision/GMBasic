@@ -262,6 +262,13 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainGeoid)));
                 return;
 
+            // P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo.
+            case TokenKind.SceneTerrainVector:
+                RequireSceneArgs(stmt, 1, "SCENE TERRAIN VECTOR \"file.json\"");
+                EmitStringArgument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainVector)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa
