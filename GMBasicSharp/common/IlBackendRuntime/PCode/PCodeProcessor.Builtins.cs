@@ -494,17 +494,17 @@ if (args.Length > 0) { try { var sizes = new List<int>(); foreach (var a in args
                     if (args.Length > 0)
                     {
                         var txt = args[0]?.ToString() ?? "";
-                        ClipperLib.Clipper.ClipperSet.Message(txt);
+                        CommonLib.Consoles.Tui.TuiClipper.Message(txt);
                         // Rendering: disegna il messaggio nel buffer alla riga di SET MESSAGE.
-                        var stM = ClipperLib.Clipper.ClipperGlobal.State;
+                        var stM = CommonLib.Consoles.Tui.TuiClipper.State;
                         if (stM.MessageRow.HasValue && stM.RenderHook != null)
                         {
-                            ClipperLib.Clipper.ClipperScrn.Prompt(stM.MessageRow.Value, 0, txt);
+                            CommonLib.Consoles.Tui.TuiClipper.Prompt(stM.MessageRow.Value, 0, txt);
                             stM.RenderHook(stM.Buffer);
                         }
                         return txt;
                     }
-                    return ClipperLib.Clipper.ClipperSet.Message();
+                    return CommonLib.Consoles.Tui.TuiClipper.Message();
                 }
                 catch { return ""; }
         },

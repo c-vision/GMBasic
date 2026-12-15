@@ -33,10 +33,10 @@ SUB Main()
     CONTROL GETS "doc", "text" INTO txt
     IF LEFT$(txt, 1) <> "#" AND INSTR(txt, "Titolo") > 0 THEN PRINT "md-head=yes" ELSE PRINT "md-head=no ["; txt; "]"
 
-    ' la citazione porta il rientro `│`
+    ' la citazione porta il rientro `│` (U+2502; CHR$ ora è un code point, non il byte UTF-8)
     CONTROL SET "doc", "index", 2
     CONTROL GETS "doc", "text" INTO txt
-    IF INSTR(txt, "citazione") > 0 AND INSTR(txt, CHR$(226)) > 0 THEN PRINT "md-quote=yes" ELSE PRINT "md-quote=no ["; txt; "]"
+    IF INSTR(txt, "citazione") > 0 AND INSTR(txt, "│") > 0 THEN PRINT "md-quote=yes" ELSE PRINT "md-quote=no ["; txt; "]"
 
     ' nessun '#' o '>' grezzo fuori dal blocco codice (riga 2..3 della lista)
     txt = ""

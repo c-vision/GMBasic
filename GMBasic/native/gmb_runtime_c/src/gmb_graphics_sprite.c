@@ -345,6 +345,21 @@ int gmb_gfx_collide(int id1, int id2)
     return 0;
 }
 
+int gmb_gfx_collide_all(int id, int* out, int max)
+{
+    int n = 0;
+    for (int other = 1; other < 4096; other++)
+    {
+        if (other == id) continue;
+        if (gmb_gfx_collide(id, other))
+        {
+            if (out && n < max) out[n] = other;
+            n++;
+        }
+    }
+    return n;
+}
+
 /* ================== Collisione per pixel OPACO ==================
  * `gmb_gfx_collide` qui sopra e' il test AABB ed e' il contratto delle 4 gambe (IL/PCode/VM-C/
  * C99Native): resta invariato. Questa variante serve al caso che l'AABB sbaglia — due sprite

@@ -2,16 +2,16 @@
 // Chat template per i provider LLM embedded (MLX).
 // PRIMARIO (automatico, 2026-09-19): `ResolveFromDir(modelDir)` carica il `chat_template` REALE
 // del modello — da `tokenizer_config.json` (chiave `chat_template`) o dal file `chat_template.jinja`
-// — e lo rende col motore Jinja in-repo (`common/Jinja`, esteso per coprire i template reali:
-// macro/namespace/filtri/metodi). Cosi' OGNI modello funziona senza scrivere tabelle per-modello.
-// FALLBACK: se il modello non ha template o l'engine non lo rende (JinjaError), si usa la tabella
-// scritta a mano per `model_type` (`ByModelType`: llama/mixtral/deepseek_v4) e, in ultima istanza,
-// ChatML. Estratto da MlxLlmCompleter (FASE 1b.5), 
+// — e lo rende col motore Jinja C del runtime condiviso (LLMJinja in libgmb_bsp, via
+// JinjaNative; il vecchio engine C# `common/Jinja` è deprecato). Così OGNI modello funziona
+// senza scrivere tabelle per-modello.
+// FALLBACK: se il modello non ha template o l'engine non lo rende (JinjaRenderException), si usa
+// la tabella scritta a mano per `model_type` (`ByModelType`: llama/mixtral/deepseek_v4) e, in
+// ultima istanza, ChatML. Estratto da MlxLlmCompleter (FASE 1b.5),
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.Json;
-using GmBasic.Jinja;
 
 namespace Basic.Providers;
 
@@ -61,7 +61,7 @@ internal static class ChatTranscripts
     /// <c>chat_template</c> in <c>tokenizer_config.json</c> (stringa, o prima stringa di una
     /// lista), poi il file <c>chat_template.jinja</c>. Il template viene renderizzato con
     /// <see cref="Jinja"/> e validato eager su un turno minimo: qualunque
-    /// <see cref="JinjaError"/> o errore di I/O restituisce <c>null</c>, cosi' il chiamante
+    /// <see cref="JinjaRenderException"/> o errore di I/O restituisce <c>null</c>, cosi' il chiamante
     /// degrada a <see cref="Resolve"/> (tabella scritta a mano), mai un crash al primo render.
     /// <c>tools</c> non viene passato di proposito (i template lo gestiscono con
     /// <c>default</c>/<c>if</c>).</summary>
@@ -74,22 +74,7 @@ internal static class ChatTranscripts
             string? eos = ReadTokenString(modelDir, "eos_token");
             string? bos = ReadTokenString(modelDir, "bos_token");
             Builder builder = (messages, addAssistantOpener) =>
-            {
-                var vars = new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["messages"] = messages
-                        .Select(m => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
-                        {
-                            ["role"] = m.Role,
-                            ["content"] = m.Content,
-                        })
-                        .ToList(),
-                    ["add_generation_prompt"] = addAssistantOpener,
-                    ["bos_token"] = bos ?? "",
-                    ["eos_token"] = eos ?? "",
-                };
-                return Jinja.Render(tpl, vars);
-            };
+                JinjaNative.Render(tpl, messages, addAssistantOpener, bos ?? "", eos ?? "");
             // Validazione EAGER su ENTRAMBI i render del path a sessione: [system, user] (turno
             // normale) e [system] (primo append). Alcuni template (es. qwen3_5) sollevano
             // "No user query found" sul render system-only: in quel caso si RIFIUTA il template
@@ -99,7 +84,7 @@ internal static class ChatTranscripts
             builder(new List<(string Role, string Content)> { ("system", "SYS") }, false);
             return new Template(builder, eos ?? "");
         }
-        catch (JinjaError) { return null; }
+        catch (JinjaRenderException) { return null; }
         catch { return null; }
     }
 
@@ -118,29 +103,14 @@ internal static class ChatTranscripts
             var eos = eosToken ?? "";
             var bos = bosToken ?? "";
             Builder builder = (messages, addAssistantOpener) =>
-            {
-                var vars = new Dictionary<string, object?>(StringComparer.Ordinal)
-                {
-                    ["messages"] = messages
-                        .Select(m => (object?)new Dictionary<string, object?>(StringComparer.Ordinal)
-                        {
-                            ["role"] = m.Role,
-                            ["content"] = m.Content,
-                        })
-                        .ToList(),
-                    ["add_generation_prompt"] = addAssistantOpener,
-                    ["bos_token"] = bos,
-                    ["eos_token"] = eos,
-                };
-                return Jinja.Render(tpl, vars);
-            };
+                JinjaNative.Render(tpl, messages, addAssistantOpener, bos, eos);
             // Validazione eager (come ResolveFromDir): se il template non rende su un turno
             // minimo, si rifiuta e il chiamante usa il fallback.
             builder(new List<(string Role, string Content)> { ("user", "Ciao") }, true);
             builder(new List<(string Role, string Content)> { ("system", "SYS") }, false);
             return new Template(builder, eos);
         }
-        catch (JinjaError) { return null; }
+        catch (JinjaRenderException) { return null; }
         catch { return null; }
     }
 

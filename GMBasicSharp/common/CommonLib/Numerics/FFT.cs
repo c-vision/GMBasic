@@ -1,13 +1,14 @@
 // FILE: StdLib.Numerics.FFT.cs
 // ReSharper disable CheckNamespace
 
-using MathNet.Numerics.IntegralTransforms;
 using System.Numerics;
 
 namespace CommonLib;
 
 /// <summary>
 /// Fornisce funzioni per la Trasformata Veloce di Fourier (FFT) e la sua inversa (IFFT).
+/// Il calcolo vive SOLO nel runtime C (`gmb_fft_matrix`/`gmb_fft_complex_matrix`, wrapper
+/// `gmb_anf_*` in `gmb_analysis_flat`): una sola sorgente condivisa con VM/C e C99Native.
 /// Contiene i seguenti metodi:
 /// <list type="bullet">
 ///   <item><description><c>Fft(double[] data)</c> — FFT di un array di valori reali.</description></item>
@@ -30,9 +31,7 @@ public static partial class Numerics
     public static object[,] Fft(double[] data)
     {
         if (data.Length == 0) return new object[0, 2];
-        var complexData = data.Select(d => new Complex(d, 0)).ToArray();
-        Fourier.Forward(complexData, FourierOptions.Default);
-        return ComplexArrayToObjectMatrix(complexData);
+        return FlatToObjectMatrix(FftNative.Fft(data, false), data.Length);
     }
 
     /// <summary>
@@ -43,7 +42,6 @@ public static partial class Numerics
     /// <returns>Matrice object[n,2] con parte reale e immaginaria per ogni componente frequenziale.</returns>
     /// <exception cref="ArgumentNullException">Se real è null.</exception>
     /// <exception cref="ArgumentException">Se gli array hanno lunghezza diversa, o contengono valori NaN/Infinity.</exception>
-    /// <exception cref="InvalidOperationException">Se la FFT fallisce.</exception>
     /// <example>var result = Numerics.Fft(new double[] {1.0, 0.0, -1.0, 0.0}, null);</example>
     public static object[,] Fft(double[] real, double[]? imag)
     {
@@ -53,24 +51,8 @@ public static partial class Numerics
             return new object[0, 2];
         if (imag != null && imag.Length != real.Length)
             throw new ArgumentException("Gli array real e imag devono avere la stessa lunghezza.");
-        var complexData = new Complex[real.Length];
-        for (var i = 0; i < real.Length; i++)
-        {
-            var r = real[i];
-            var im = imag != null ? imag[i] : 0.0;
-            if (double.IsNaN(r) || double.IsInfinity(r) || double.IsNaN(im) || double.IsInfinity(im))
-                throw new ArgumentException($"Valore non valido in posizione {i}: ({r}, {im})");
-            complexData[i] = new Complex(r, im);
-        }
-        try
-        {
-            Fourier.Forward(complexData, FourierOptions.Default);
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException("Errore durante l'esecuzione della FFT.", ex);
-        }
-        return ComplexArrayToObjectMatrix(complexData);
+        ValidateFinite(real, imag);
+        return FlatToObjectMatrix(FftNative.Fft(real, imag, false), real.Length);
     }
 
     /// <summary>
@@ -80,7 +62,6 @@ public static partial class Numerics
     /// <returns>Matrice object[n,2] con parte reale e immaginaria nel dominio del tempo.</returns>
     /// <exception cref="ArgumentNullException">Se data è null.</exception>
     /// <exception cref="ArgumentException">Se l'array contiene valori NaN/Infinity.</exception>
-    /// <exception cref="InvalidOperationException">Se la FFT inversa fallisce.</exception>
     /// <example>var result = Numerics.Ifft(new double[] {4.0, 0.0, 0.0, 0.0});</example>
     public static object[,] Ifft(double[] data)
     {
@@ -88,23 +69,8 @@ public static partial class Numerics
             throw new ArgumentNullException(nameof(data));
         if (data.Length == 0)
             return new object[0, 2];
-        var complexData = new Complex[data.Length];
-        for (var i = 0; i < data.Length; i++)
-        {
-            var v = data[i];
-            if (double.IsNaN(v) || double.IsInfinity(v))
-                throw new ArgumentException($"Valore non valido in posizione {i}: {v}", nameof(data));
-            complexData[i] = new Complex(v, 0.0);
-        }
-        try
-        {
-            Fourier.Inverse(complexData, FourierOptions.Default);
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException("Errore durante l'esecuzione della FFT inversa.", ex);
-        }
-        return ComplexArrayToObjectMatrix(complexData);
+        ValidateFinite(data, null);
+        return FlatToObjectMatrix(FftNative.Fft(data, true), data.Length);
     }
 
     /// <summary>
@@ -115,7 +81,6 @@ public static partial class Numerics
     /// <returns>Matrice object[n,2] con parte reale e immaginaria nel dominio del tempo.</returns>
     /// <exception cref="ArgumentNullException">Se real è null.</exception>
     /// <exception cref="ArgumentException">Se gli array hanno lunghezza diversa, o contengono valori NaN/Infinity.</exception>
-    /// <exception cref="InvalidOperationException">Se la FFT inversa fallisce.</exception>
     /// <example>var result = Numerics.Ifft(new double[] {4.0, 0.0, 0.0, 0.0}, null);</example>
     public static object[,] Ifft(double[] real, double[]? imag)
     {
@@ -125,24 +90,8 @@ public static partial class Numerics
             return new object[0, 2];
         if (imag != null && imag.Length != real.Length)
             throw new ArgumentException("Gli array real e imag devono avere la stessa lunghezza.");
-        var complexData = new Complex[real.Length];
-        for (var i = 0; i < real.Length; i++)
-        {
-            var r = real[i];
-            var im = imag != null ? imag[i] : 0.0;
-            if (double.IsNaN(r) || double.IsInfinity(r) || double.IsNaN(im) || double.IsInfinity(im))
-                throw new ArgumentException($"Valore non valido in posizione {i}: ({r}, {im})");
-            complexData[i] = new Complex(r, im);
-        }
-        try
-        {
-            Fourier.Inverse(complexData, FourierOptions.Default);
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException("Errore durante l'esecuzione della FFT inversa.", ex);
-        }
-        return ComplexArrayToObjectMatrix(complexData);
+        ValidateFinite(real, imag);
+        return FlatToObjectMatrix(FftNative.Fft(real, imag, true), real.Length);
     }
 
     /// <summary>
@@ -153,11 +102,7 @@ public static partial class Numerics
     {
         if (n <= 0) return Array.Empty<double>();
         if (d == 0) throw new ArgumentException("d non può essere 0.");
-        var res = new double[n];
-        var pos = n - n / 2; // frequenze non negative incl. 0: pari n/2, dispari (n+1)/2
-        for (var i = 0; i < pos; i++) res[i] = i / (n * d);
-        for (var i = pos; i < n; i++) res[i] = (i - n) / (n * d);
-        return res;
+        return FftNative.FftFreq(n, d);
     }
 
     /// <summary>Sposta la frequenza zero al centro dello spettro (scipy.fft.fftshift =
@@ -166,10 +111,7 @@ public static partial class Numerics
     {
         if (arr == null) throw new ArgumentNullException(nameof(arr));
         if (arr.Length < 2) return (double[])arr.Clone();
-        var shift = arr.Length - arr.Length / 2;
-        var res = new double[arr.Length];
-        for (var i = 0; i < arr.Length; i++) res[i] = arr[(i + shift) % arr.Length];
-        return res;
+        return FftNative.Shift(arr, false);
     }
 
     /// <summary>Inverso di FftShift (scipy.fft.ifftshift = np.roll(x, -(n//2))).</summary>
@@ -177,25 +119,28 @@ public static partial class Numerics
     {
         if (arr == null) throw new ArgumentNullException(nameof(arr));
         if (arr.Length < 2) return (double[])arr.Clone();
-        var shift = arr.Length / 2;
-        var res = new double[arr.Length];
-        for (var i = 0; i < arr.Length; i++) res[i] = arr[(i + shift) % arr.Length];
-        return res;
+        return FftNative.Shift(arr, true);
     }
 
-    /// <summary>
-    /// Converte un array di numeri complessi in una matrice bidimensionale object[,].
-    /// Ogni riga contiene [parte reale, parte immaginaria].
-    /// </summary>
-    /// <param name="complexData">Array di numeri complessi da convertire.</param>
-    /// <returns>Matrice object[n,2] dove [i,0] = Real, [i,1] = Imaginary.</returns>
-    private static object[,] ComplexArrayToObjectMatrix(Complex[] complexData)
+    private static void ValidateFinite(double[] real, double[]? imag)
     {
-        var result = new object[complexData.Length, 2];
-        for (var i = 0; i < complexData.Length; i++)
+        for (var i = 0; i < real.Length; i++)
         {
-            result[i, 0] = complexData[i].Real;
-            result[i, 1] = complexData[i].Imaginary;
+            var r = real[i];
+            var im = imag != null ? imag[i] : 0.0;
+            if (double.IsNaN(r) || double.IsInfinity(r) || double.IsNaN(im) || double.IsInfinity(im))
+                throw new ArgumentException($"Valore non valido in posizione {i}: ({r}, {im})");
+        }
+    }
+
+    /// <summary>Converte il risultato piatto n×2 del kernel C in object[n,2] ([re, im]).</summary>
+    private static object[,] FlatToObjectMatrix(double[] flat, int n)
+    {
+        var result = new object[n, 2];
+        for (var i = 0; i < n; i++)
+        {
+            result[i, 0] = flat[2 * i];
+            result[i, 1] = flat[2 * i + 1];
         }
         return result;
     }
@@ -208,7 +153,6 @@ public static partial class Numerics
     /// <returns>Matrice object[n,2] con parte reale e immaginaria del risultato.</returns>
     /// <exception cref="ArgumentNullException">Se complexData è null.</exception>
     /// <exception cref="ArgumentException">Se l'array contiene valori NaN/Infinity.</exception>
-    /// <exception cref="InvalidOperationException">Se la trasformata fallisce.</exception>
     /// <example>var data = new[] { new Complex(1,0), new Complex(0,0), new Complex(-1,0), new Complex(0,0) };
     /// var result = Numerics.Fft(data, inverse: false);</example>
     public static object[,] Fft(Complex[] complexData, bool inverse = false)
@@ -217,26 +161,17 @@ public static partial class Numerics
             throw new ArgumentNullException(nameof(complexData));
         if (complexData.Length == 0)
             return new object[0, 2];
-        var dataCopy = new Complex[complexData.Length];
+        var re = new double[complexData.Length];
+        var im = new double[complexData.Length];
         for (var i = 0; i < complexData.Length; i++)
         {
             var z = complexData[i];
             if (double.IsNaN(z.Real) || double.IsInfinity(z.Real) || double.IsNaN(z.Imaginary) ||
                 double.IsInfinity(z.Imaginary))
                 throw new ArgumentException($"Valore non valido in posizione {i}: ({z.Real}, {z.Imaginary})");
-            dataCopy[i] = z;
+            re[i] = z.Real;
+            im[i] = z.Imaginary;
         }
-        try
-        {
-            if (!inverse)
-                Fourier.Forward(dataCopy, FourierOptions.Default);
-            else
-                Fourier.Inverse(dataCopy, FourierOptions.Default);
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException("Errore durante l'esecuzione della FFT.", ex);
-        }
-        return ComplexArrayToObjectMatrix(dataCopy);
+        return FlatToObjectMatrix(FftNative.Fft(re, im, inverse), complexData.Length);
     }
 }

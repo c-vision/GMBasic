@@ -1,4 +1,4 @@
-// FILE: CommonGraphics.Graphics.GfxWindowManager.cs
+// FILE: CommonLib.Graphics.GfxWindowManager.cs
 //
 // Window manager PIXEL — <b>proxy P/Invoke</b> sul runtime C.
 //
@@ -11,10 +11,7 @@
 // La geometria è in PIXEL LOGICI (title 24, padding client 6, pulsanti a destra, bordo
 // resize 4 px) come nel vecchio compositor: le API C espongono esattamente questi valori.
 
-using Basic;
-using SDL2;
-
-namespace CommonGraphics.Graphics;
+namespace CommonLib.Graphics;
 
 /// <summary>Stato di una finestra pixel.</summary>
 public enum GfxWindowState
@@ -441,14 +438,14 @@ public sealed class GfxWindowManager
     /// <summary>Larghezza carattere corrente (per layout colonne nel client area).</summary>
     public static int CharWidth()
     {
-        try { return (int)GraphicsManager.Instance.TextWidthInternal(" "); }
+        try { var w = GfxWmNative.gmb_gfx_text_width_logical("M"); return w > 0 ? w : 8; }
         catch { return 8; }
     }
 
     /// <summary>Altezza riga corrente (per layout righe nel client area).</summary>
     public static int CharHeight()
     {
-        try { return (int)GraphicsManager.Instance.TextHeightInternal(); }
+        try { var h = GfxWmNative.gmb_gfx_text_height_logical(); return h > 0 ? h : 16; }
         catch { return 16; }
     }
 }

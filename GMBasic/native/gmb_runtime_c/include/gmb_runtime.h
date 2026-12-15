@@ -1375,6 +1375,8 @@ double* gmb_signal_correlate(const double* x, gmb_int_t nx, const double* k, gmb
 double* gmb_signal_window(gmb_int_t n, int kind, gmb_int_t* outn);
 /* --- Nuclei scipy.integrate/interpolate/fft (2026-08-25) --- */
 double gmb_quad_gk(double (*f)(double, void*), void* ctx, double a, double b);
+double gmb_quad_gk_tol(double (*f)(double, void*), void* ctx, double a, double b, double tol);
+double gmb_quad_gk_error(double (*f)(double, void*), void* ctx, double a, double b, double tol);
 double gmb_simpson_ctx(double (*f)(double, void*), void* ctx, double a, double b, int n);
 double gmb_trapezoid(const double* y, const double* x, int n);
 double* gmb_cumtrapezoid(const double* y, const double* x, int n, gmb_int_t* outn);
@@ -1721,6 +1723,9 @@ void gmb_fft(double* re, double* im, int n, int inverse);
 gmb_double_t** gmb_fft_matrix(const double* x, int n, int inverse);
 void gmb_holt_winters(const double* y, int n, double alpha, double beta, double gamma, int period,
                       double* fitted_out, int fitted_n, double* mse_out);
+void gmb_holt_winters_forecast(const double* y, int n, double alpha, double beta, double gamma, int period,
+                               double* fitted_out, int fitted_n, double* mse_out,
+                               double* forecast_out, int horizon);
 void gmb_adf_test(const double* y, int n, double* statistic, double* pvalue);
 void gmb_kmeans(const double* data, int n, int k, double* centroids_out);
 /* ARIMA(p,d,q) Hannan-Rissanen (canone CommonLib.Numerics.ArimaFit): ar_c[0..p), ma_c[0..q),

@@ -147,6 +147,18 @@ int main(void)
               "per-pixel: matrice 2x = buco 8x8, blocco dentro");
     }
 
+    /* ---- 8. COLLIDE(id): elenco degli id in collisione AABB ---- */
+    {
+        int ids[8];
+        gmb_gfx_sprite_set_position(1, 100, 100);
+        gmb_gfx_sprite_set_position(2, 100, 100);
+        int n = gmb_gfx_collide_all(1, ids, 8);
+        CHECK(n == 1 && ids[0] == 2, "collide_all: unico sprite in collisione");
+        CHECK(gmb_gfx_collide_all(1, NULL, 0) == 1, "collide_all: conteggio con buffer nullo");
+        gmb_gfx_sprite_set_position(2, 400, 400);
+        CHECK(gmb_gfx_collide_all(1, ids, 8) == 0, "collide_all: lontani = nessun id");
+    }
+
     /* Sprite non usati dal test restano vivi e non interferiscono. */
     CHECK(gmb_gfx_sprite_count() == 6, "nessuno sprite liberato per errore");
 

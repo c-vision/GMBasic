@@ -18569,8 +18569,6 @@ static void emit_sprite_domain(ctx_t* c, gmb_stmt_t* s) {
         sb_put(&c->out, "/* SPRITE SET MATRIX: no-op (matrice non mappata; parita' emitter C#) */\n");
         return;
     }
-    c99_fail(c, s->line, "SPRITE %s: azione non supportata dall'emitter nativo",
-             s->mutex_action ? s->mutex_action : "?");
     /* P7 blocco 3 — SPRITE SIZE id, w, h: rende l'id la TESTA di un blocco w×h. Il motore
      * (`gmb_gfx_sprite_set_size`) rifiuta dimensioni fuori 1..8 / w*h>64, una testa
      * inesistente e l'invasione di un altro gruppo: errore BASIC catturabile (ERR 5), mai
@@ -18615,6 +18613,8 @@ static void emit_sprite_domain(ctx_t* c, gmb_stmt_t* s) {
         sb_printf(&c->out, ")) != 0) gmb_raise_error(5, \"SPRITE MOVETO: sprite inesistente\", %d);\n", s->line);
         return;
     }
+    c99_fail(c, s->line, "SPRITE %s: azione non supportata dall'emitter nativo",
+             s->mutex_action ? s->mutex_action : "?");
 }
 
 /* ─────────────────────────── emissione stmt ─────────────────────────── */

@@ -5,6 +5,146 @@ Non è referenziato da nessun progetto, non entra in nessuna build e non va riut
 se serve una funzionalità, la si riprende dal motore C (fonte unica) o si riscrive qui
 il minimo indispensabile.
 
+## ai/jinja/ — motore Jinja C# (3 file, 1.165 righe)
+
+`GmBasic.Jinja` era il motore Jinja2 gestito usato da `ChatTranscripts` per renderizzare i
+`chat_template` dei modelli MLX/GGUF. Il motore è nel runtime C condiviso (`LLMJinja` di
+LLMEnv, già usato da VM/C e C99Native; `gmb_chat_template_build` in `libgmb_bsp`).
+La migrazione (2026-12-15) aggiunge `gmb_chat_template_render_messages` in
+`gmb_chat_template.c/h` (render di un template con `messages=[{role,content}]`,
+`add_generation_prompt`, `bos_token`, `eos_token`) e il bridge `JinjaNative` in
+`common/AI/Providers/JinjaNative.cs` (P/Invoke `gmb_bsp`, resolver `AiNativeResolver`);
+`ChatTranscripts` usa `JinjaNative` e lancia `JinjaRenderException` in caso di errore.
+Rimosso il `ProjectReference` da `AI.csproj` e il progetto da `GMBasicSharp.slnx`.
+`SelfTest.cs` (non referenziato) archiviato qui; i test del bridge sono in
+`AI.Tests/ChatTranscriptsJinjaTests.cs`.
+
+## commonlib/numerics/ — kernel numerici C# sostituiti dal runtime C (8 file, 1.350 righe)
+
+Implementazioni managed sostituite dai kernel condivisi in `gmb_analysis_flat` /
+`gmb_matrix_flat` (P/Invoke `gmb_anf_*` / `gmb_matrix_*`), stessi valori sulle 4 gambe:
+- `FFT.cs`: FFT/IFFT/Piatto su MathNet → `gmb_fft_matrix`/`gmb_fft_complex_matrix` e
+  `gmb_fftfreq`/`gmb_fftshift`/`gmb_ifftshift`; bridge `FftNative.cs`.
+- `VectorMetrics.cs`: distanze L1/L∞/coseno/Minkowski → `gmb_vector_*_flat` (in
+  `gmb_vector_metrics.c`, wrappers `gmb_anf_vector_*`); bridge `VectorMetricsNative.cs`.
+- `Boost.cs`: training/predizione/score gradient boosting → `gmb_mv_boost_*`; bridge
+  `BoBoostNative.cs`.
+- `Integrate.cs`: quadratura Gauss-Kronrod/Simpson/trapezoid, RK4 e RK45 adattivo →
+  `gmb_integrate.c` (`gmb_quad_gk_tol`, `gmb_quad_gk_error`, `gmb_simpson_ctx`,
+  `gmb_trapezoid`, `gmb_cumtrapezoid`, `gmb_solve_ode_ctx`, `gmb_solve_ivp_rk45`) via
+  wrappers `gmb_anf_*`; bridge `IntegrateNative.cs`.
+- `LinAlg.cs`: determinante/rango/traccia/norma/pseudoinversa/spazio nullo/Kronecker/
+  block-diag/solve e dot/norm vettoriali → `gmb_matrix_*`/`gmb_vector_*_flat` tramite
+  `MatrixNativeKernels` e `VectorMetricsNative`.
+- `MatrixFuncs.cs`: `expm/kron/sqrtm/logm/hessenberg` → `gmb_matrix_*` tramite
+  `MatrixNativeKernels` (nessun fallback MathNet).
+- `Simulation.cs`: RNG SplitMix64, `Tpe` (`gmb_sim_tpe_ctx`, callback C#→C con rilancio
+  eccezioni) e `ParticleFilter` (`gmb_sim_particle_filter`, dict letto dal bridge
+  `gmb_anf_sim_particle_filter`) tutti nel runtime C; bridge `SimulationNative.cs`.
+- `Bo.cs`: `BoEi/BoPi/BoUcb/GamblerRuin/Ate*` e `BoNext` (`gmb_mv_bo_next` via
+  `gmb_anf_bo_next`) nel runtime C; bridge `BoBoostNative.cs`.
+Inoltre sono stati spostati sul C senza copia archiviata (solo wrapper/guardie):
+`Math.cs` (scalari `gmb_sqr/fix/fact/perm/comb/hypot/dist2d/dist3d/polarx/polary/angle2d`,
+bridge `MathNative.cs`), `Analysis.cs` (`AdfTest` via `gmb_adf_test`, `ArimaFit` via
+`gmb_arima_fit`; bridge `AnalysisNative.cs`) e `Advanced.cs` (`Anova` via
+`gmb_analysis_anova`, `HoltWintersFit` via `gmb_holt_winters_forecast`, `PCA` via
+`gmb_analysis_pca` resa dinamica oltre le 8 colonne, `CholeskySolve` via
+`gmb_cholesky_solve` resa dinamica oltre 64; restano `KMeansCluster` e le utility
+portfolio/rolling). Migrate anche le parti numeriche di `SimdMatrix.*`: decomposizioni
+`LU/QR/Cholesky/SVD/Eigen` via `NativeDecomposition`/`MatrixNativeKernels.TryDecomposeFlat`
+(kernel C `gmb_matrix_*`), norme (`gmb_matrix_frobenius_norm/one_norm/infinity_norm`),
+riduzioni righe/colonne (`gmb_matrix_*_alloc`), slice/reshape/concat e broadcasting
+(`gmb_matrix_slice/reshape/concat_rows/concat_cols/add_row_vector/add_col_vector`) tramite
+`gmb_matrix_flat`. Migrati anche il core aritmetico (`+`, `-`, scalare, prodotto,
+prodotto vettoriale, trasposta, determinante, inversa), `Properties` (`IsSymmetric/
+IsOrthogonal/IsUpperTriangular/IsLowerTriangular` con tolleranza → nuovo `gmb_matrix_extra.c`:
+`gmb_matrix_add_new/sub_new/scale_new` e `gmb_matrix_is_*_tol`) e `Utils`
+(`Max/Min/ArgMax/ArgMin/Mask/GreaterThan` via `gmb_matrix_max_value/min_value/argmax_alloc/
+argmin_alloc/above_mask_alloc`); restano in C# solo rappresentazione, `Map/Clamp/Fill`,
+`Equals/Swap` e serializzazione.
+
+## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
+
+Spostate dopo la deprecazione di CommonGraphics (erano referenziate solo da codice
+archiviato lì): `AudioUtils.cs` (envelope/MIDI, ora in `gmb_audio.c`), `GraphicsUtils.cs`
+(conversioni RGB), `Numerics/NumericalGradientObjective.cs` (gradiente numerico, ora in
+`gmb_math.c`), `Screens/DisplayModeInfo.cs` (record display mode). Zero riferimenti nel
+codice compilato.
+
+## graphics/commongraphics/ — motore grafico/SDL gestito CommonGraphics (42 file, 39 `.cs` / 12.983 righe)
+
+`CommonGraphics` era il motore grafico, console SDL, audio, font, tastiera e Vulkan gestito
+(`GraphicsManager` partial + `SdlGraphicsService`, `AudioManager`/`SdlAudioService`,
+`SdlConsole`/`SdlManager`/`SdlRenderer`/`SdlContext`, `Fonts`, `Screens`, `Keyboard`,
+`Vulkan`, `Clipboard`, shader); era anche il fallback del vecchio `GMB_GFX_C=0`. Il motore
+C unico (`libgmb_gfx`: `gmb_graphics*`, `gmb_gfx_input/present`, `gmb_tui_*`,
+`gmb_gfx_vulkan`, `gmb_audio*`, `gmb_sdl_*`) è il default dal 2026-10 e copre tutte le
+funzioni usate dai 4 backend.
+
+Migrazione 2026-12-15:
+- façade C-backed ancora vive spostate in `common/CommonLib/Graphics/`:
+  `GfxWindowManager.cs` (`PixelWindow`/`GfxWindowManager`, P/Invoke `gmb_window_manager_*`,
+  `gmb_winstmt_*`, `gmb_managed_window_*`; `CharWidth/Height` dalle metriche testo C) e
+  `GfxWmNative.cs`; `CommonLib/Consoles/Terminal/{EscapeSequences,ITerminalBuffer}.cs`
+  (consumatori morti di `SdlConsole`) spostati qui in `Terminal/`;
+- C runtime: `gmb_gfx_resolve_color_argb/rgba` (COLOR finestre PIXEL),
+  `gmb_gfx_collide_all` (COLLIDE(id) come VM-C), `gmb_gfx_collide_batch` usato da
+  `CGfxGraphicsService`, coda eventi finestra `gmb_gfx_input_push_window/poll_window`
+  (Close=0, Resize=1, Quit=2, Paste=8) alimentata dalla pump SDL e drenata in
+  `CGfxInputService` → `IlRuntime.DispatchCGfxWindowEvents` (`ON WINDOW ... OF 0`);
+- `IlRuntime`/PCode: rimosso il fallback `SdlGraphicsService`/`GraphicsManager`/`SdlManager`
+  e l'env `GMB_GFX_C`; `PrepareGraphicsHost` usa sempre i servizi C; `PCodeGraphics` usa
+  sempre `CGfxGraphicsService` (CHART.SAVE via `gmb_gfx_chart_save`, matrici 3D no-op come
+  IL, `COLLIDE(id)`/`COLLIDEBATCH`/`COLORE` dal runtime C); audio PCode via `IAudioService`
+  (`CGfxAudioService.SoundOnVoice` → `gmb_audio_sound_voice`); mouse delle finestre PCode
+  instradato dal drain C (`PCodeProcessor.OnCGfxMouseEventPCode`); pixel window
+  `CommonLib.Graphics`;
+- rimossi `CommonGraphics.csproj` da `GMBasicSharp.slnx` e i `ProjectReference` da
+  `CompilerCli`, `Executor`, `IlBackendCodegen`, `IlBackendRuntime` e `Freshness` del
+  runner IL.
+
+Verifica: build C# verde (`CommonLib`, `CompilerCli`, `Executor`, `test_ilrun`,
+`IlBackend.Tests`); selfcheck C `gmb_gfx_input_selfcheck` (OK), `gmb_gfx_draw_selfcheck`
+(39 check), `gmb_gfx_collide_pixels_selfcheck` (30 check) verdi; MiniTest mirati 4 gambe
+(`graphics/graphics_all`, `graphics/collections`, `graphics/sprite_collide_parity`,
+`graphics/gfx_surface_parity`, `graphics/canvas_core`, `graphics/headless_nonblocking`,
+`graphics/chart_config`, `graphics/chart_draw`, `graphics/chart_financial`,
+`graphics/coord_space`, `tui/window_parity`, `tui/mouse_parity`,
+`windows/window_events_matrix`, `audio/sound_play`, `audio/sound_then_assign`,
+`chart/chart_all`, `joy/basic`, `mouse/mouse_all`, `fonts/fonts_all`) verdi.
+
+## ui/clipperlib/ — emulatore Clipper/TUI gestito (79 file, 15.692 righe)
+
+`ClipperLib` era l'emulatore console xBase/Clipper e il toolkit widget gestiti (App,
+Clipper, Controls, Inputs; 78 `.cs` + `ClipperLib.csproj`), usato dai backend gestiti
+(IL/PCode) per TUI, finestre, prompt/messaggi e costanti tasto/mouse.
+
+Il motore è nel runtime C (`gmb_tui*.c` 147 export, `gmb_tui_windowstmt.c` 46,
+`gmb_tui_clipper.c` 165, `gmb_tui_drawapi`, `gmb_window_manager_*`): VM/C e C99Native lo
+usavano già; IL e PCode hanno poi deleghato i widget a `UiAdd*`→C e le finestre a
+`gmb_window_manager_*`. La migrazione (2026-12-15) ha spostato in
+`common/CommonLib/Consoles/Tui/` le sole façade ancora vive, tutte C-backed:
+- `TuiWindowManager.cs` — `WindowManager`, `ManagedWindow`, `TileGrid` (P/Invoke
+  `gmb_window_manager_*`/`gmb_managed_window_*` via `ClipperWmNative`), `FrameStyle`,
+  `WindowState`, `SnapZone`;
+- `TuiTheme.cs`, `TuiControlStyle.cs` — proxy C (`gmb_theme_named`/`gmb_ui_*`) via `NativeTheme`;
+- `TuiPrimitives.cs` — `ScreenRect`, `KeyConstants`, `KeyModifiers`, `UiEvent`/`UiKey`/`UiMouse`,
+  `MouseAction`, `TuiKeyMapper` (stessi valori `GMB_K_*` del C);
+- `TuiClipperState.cs` — stato minimo di render (`Buffer`, `RenderHook`, messaggio/prompt)
+  e `TuiWidgetPainter` (`gmb_tui_draw_control`).
+
+Rimosso il `ProjectReference` da `IlBackendRuntime.csproj` e da `GMBasicSharp.slnx`, tolta la
+voce dal `Freshness` del runner IL. Nessun riferimento residuo nel codice compilato
+(solo commenti storici).
+
+Verifica (2026-12-15): sweep `tui/`, `controls/`, `console/`, `windows/`, `ui/`, `clipper/`
+— C99Native 160 PASS / 0 FAIL / 8 SKIP (gli 8 interattivi esclusi per progetto); parità
+gestita 120/124 file verdi. I 4 fallimenti residui (`console/input_order_parity` timeout IL,
+`controls/layout_anim` VMC, `controls/ui_golden` PCode, `controls/ui_inspector` PCode) sono
+pre-esistenti e identici su `origin/main` (`eedef39f`). `controls/ui_textview.bas` aveva
+l'oracolo sul byte UTF-8 `CHR$(226)` invece del carattere `│` (U+2502): corretto l'assert,
+PASS su `cc` e `zcc` (A/B).
+
 ## ai/knowledge/ — wrapper BrainVault builder morto (1 file, 47 righe)
 
 `BrainVaultBuilder` era il wrapper `BuildBrainVault`/`BuildFromCommandsTxt` attorno a

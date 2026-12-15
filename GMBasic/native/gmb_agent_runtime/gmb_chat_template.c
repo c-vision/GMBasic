@@ -222,6 +222,43 @@ static char* gguf_chat_template(const char* path, char** bos, char** eos) {
 }
 
 /* ================= build ================= */
+char* gmb_chat_template_render_messages(const char* tpl,
+                                        const char* const* roles,
+                                        const char* const* contents,
+                                        int n, int add_generation_prompt,
+                                        const char* bos, const char* eos,
+                                        char* err, size_t errcap)
+{
+    if (err && errcap) err[0] = 0;
+    if (!tpl || !*tpl) {
+        if (err) snprintf(err, errcap, "template vuoto");
+        return NULL;
+    }
+    if (n < 0) n = 0;
+    llmjinja_val* vars = llmjinja_obj();
+    llmjinja_val* msgs = llmjinja_arr();
+    for (int i = 0; i < n; i++) {
+        llmjinja_val* m = llmjinja_obj();
+        llmjinja_obj_set(m, "role", llmjinja_str(roles && roles[i] ? roles[i] : ""));
+        llmjinja_obj_set(m, "content", llmjinja_str(contents && contents[i] ? contents[i] : ""));
+        llmjinja_arr_push(msgs, m);
+    }
+    llmjinja_obj_set(vars, "messages", msgs);
+    llmjinja_obj_set(vars, "add_generation_prompt", llmjinja_bool(add_generation_prompt ? 1 : 0));
+    llmjinja_obj_set(vars, "bos_token", llmjinja_str(bos ? bos : ""));
+    llmjinja_obj_set(vars, "eos_token", llmjinja_str(eos ? eos : ""));
+    char jerr[256] = "";
+    char* rendered = llmjinja_render(tpl, vars, jerr, sizeof jerr);
+    llmjinja_val_free(vars);
+    if (!rendered) {
+        if (err) snprintf(err, errcap, "%s", jerr[0] ? jerr : "render fallito");
+        return NULL;
+    }
+    return rendered;
+}
+
+void gmb_chat_template_free(char* s) { free(s); }
+
 int gmb_chat_template_build(const char* model_dir, const char* system, const char* transcript,
                             char* out, size_t cap, char* err, size_t errcap) {
     if (err && errcap) err[0] = 0;

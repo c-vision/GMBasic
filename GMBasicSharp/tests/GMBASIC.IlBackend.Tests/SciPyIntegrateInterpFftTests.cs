@@ -67,6 +67,46 @@ public class SciPyIntegrateInterpFftTests
     }
 
     [Fact]
+    public void Fft_And_Ifft_Use_C_Kernel_Symmetric_Scaling()
+    {
+        // {1,0,-1,0}: DFT standard [0,2,0,2] con scala MathNet 1/sqrt(4)=0.5 → [0,1,0,1].
+        var f = CommonLib.Numerics.Fft([1.0, 0.0, -1.0, 0.0]);
+        Assert.Equal(4, f.GetLength(0));
+        Assert.Equal(2, f.GetLength(1));
+        Assert.Equal(0.0, (double)f[0, 0], 12);
+        Assert.Equal(0.0, (double)f[0, 1], 12);
+        Assert.Equal(1.0, (double)f[1, 0], 12);
+        Assert.Equal(0.0, (double)f[1, 1], 12);
+        Assert.Equal(0.0, (double)f[2, 0], 12);
+        Assert.Equal(1.0, (double)f[3, 0], 12);
+        Assert.Equal(0.0, (double)f[3, 1], 12);
+
+        var im = new[] { (double)f[0, 1], (double)f[1, 1], (double)f[2, 1], (double)f[3, 1] };
+        var re = new[] { (double)f[0, 0], (double)f[1, 0], (double)f[2, 0], (double)f[3, 0] };
+        var back = CommonLib.Numerics.Ifft(re, im);
+        AssertArr([1, 0, -1, 0], [.. Enumerable.Range(0, 4).Select(i => (double)back[i, 0])]);
+    }
+
+    [Fact]
+    public void Fft_Complex_Overload_Matches_ReIm_And_Guards()
+    {
+        var z = new[] { new System.Numerics.Complex(1, 0), new System.Numerics.Complex(0, 0),
+                        new System.Numerics.Complex(-1, 0), new System.Numerics.Complex(0, 0) };
+        var a = CommonLib.Numerics.Fft(z, inverse: false);
+        var b = CommonLib.Numerics.Fft([1.0, 0.0, -1.0, 0.0], null);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.Equal((double)b[i, 0], (double)a[i, 0], 12);
+            Assert.Equal((double)b[i, 1], (double)a[i, 1], 12);
+        }
+        Assert.Empty(CommonLib.Numerics.Fft(Array.Empty<double>()));
+        Assert.Throws<ArgumentNullException>(() => CommonLib.Numerics.Fft((double[])null!, null));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Fft([1.0, double.NaN], null));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.FftFreq(4, 0));
+        Assert.Equal(new[] { 5.0 }, CommonLib.Numerics.FftShift([5.0]));
+    }
+
+    [Fact]
     public void FftFreq_Matches_SciPy()
     {
         AssertArr([0, 1.0 / 6, 1.0 / 3, -0.5, -1.0 / 3, -1.0 / 6], CommonLib.Numerics.FftFreq(6));

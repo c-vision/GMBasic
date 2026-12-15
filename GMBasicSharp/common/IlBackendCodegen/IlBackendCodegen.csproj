@@ -14,7 +14,6 @@
     <ProjectReference Include="..\Compilation\Compilation.csproj" />
     <ProjectReference Include="..\BRT\BRT.csproj" />
     <ProjectReference Include="..\CommonLib\CommonLib.csproj" />
-    <ProjectReference Include="..\CommonGraphics\CommonGraphics.csproj" />
     <ProjectReference Include="..\Parser\Parser.csproj" />
     <ProjectReference Include="..\Lexer\Lexer.csproj" />
     <ProjectReference Include="..\StdLib\StdLib.csproj" />

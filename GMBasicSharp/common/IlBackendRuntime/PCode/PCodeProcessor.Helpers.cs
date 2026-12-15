@@ -422,47 +422,6 @@ internal sealed partial class PCodeProcessor
     }
 
     /// <summary>
-    /// Sottoscrive una sola volta (per l'intera vita di questo PCodeProcessor) gli eventi
-    /// WindowResized/WindowCloseRequested di GraphicsManager — un singleton di processo che
-    /// vive più a lungo di un singolo run BASIC, per questo la sottoscrizione va fatta con
-    /// guardia (vedi _windowEventsSubscribed) invece che nel costruttore. Nota: non esiste
-    /// un hook di Dispose/Shutdown su PCodeProcessor per una disiscrizione esplicita a fine
-    /// run — stesso limite architetturale già accettato altrove in questo file (nessuna
-    /// pulizia esplicita), accettabile perché la sottoscrizione è al più UNA per run.
-    /// </summary>
-    private void EnsureWindowEventsSubscribed()
-    {
-        if (_windowEventsSubscribed) return;
-        _windowEventsSubscribed = true;
-        // ON WINDOW POLIMORFICO (TUI + GUI): un solo canale — SdlManager.WindowEvent riceve gli
-        // eventi di QUALUNQUE finestra SDL (la console TUI e lo screen grafico). Se lo screen
-        // grafico è attivo gli eventi arrivano da lì, altrimenti dalla finestra della console.
-        // Le lambda registrate da RegisterWindow vengono invocate qui (spawn del task handler).
-        try
-        {
-            var mgr = CommonGraphics.Consoles.SdlManager.Instance;
-            mgr.WindowEvent += e =>
-            {
-                // WindowEventKind (Ast/Graphics.cs): Close=0, Resize=1, Quit=2, ...
-                if (e.window.windowEvent == SDL2.SDL.SDL_WindowEventID.SDL_WINDOWEVENT_RESIZED)
-                    CommonLib.App.EventDispatcher.Instance.DispatchWindow(1, 0); // Resize (handle 0 = finestra SDL)
-                else if (e.window.windowEvent == SDL2.SDL.SDL_WindowEventID.SDL_WINDOWEVENT_CLOSE)
-                    CommonLib.App.EventDispatcher.Instance.DispatchWindow(0, 0); // Close (handle 0 = finestra SDL)
-            };
-            mgr.TextInputEvent += e =>
-            {
-                // Paste (SDL_TEXTINPUT con testo — SDL genera SDL_TEXTINPUT per paste/IME).
-                // Il paste incolla testo multi-carattere: segnala l'evento Paste (kind 8).
-                string txt;
-                unsafe { txt = System.Text.Encoding.UTF8.GetString(new ReadOnlySpan<byte>(e.text.text, 32)); }
-                if (txt.TrimEnd('\0').Length > 1)
-                    CommonLib.App.EventDispatcher.Instance.DispatchWindow(8, 0);
-            };
-        }
-        catch { }
-    }
-
-    /// <summary>
     /// Invocato (da un thread SDL, non da un worker della VM) quando un evento finestra
     /// registrato via ON WINDOW ... CALL si verifica. Spawna un task INDIPENDENTE che parte
     /// dall'indirizzo dell'handler — stesso schema di LaunchGoTask/GO SUB, scelto perché

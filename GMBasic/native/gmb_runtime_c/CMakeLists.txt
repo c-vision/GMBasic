@@ -311,6 +311,7 @@ set(GMB_ALL_SRCS
     src/gmb_filters.c
     src/gmb_stats.c
     src/gmb_ode.c
+    src/gmb_integrate.c
     src/gmb_interp.c
     src/gmb_network.c
     src/gmb_ws_client.c
@@ -318,6 +319,8 @@ set(GMB_ALL_SRCS
     src/gmb_http2.c
     src/gmb_validation.c
     src/gmb_matrix.c
+    src/gmb_matrix_extra.c
+    src/gmb_vector_metrics.c
     src/gmb_matrix_value.c
     src/gmb_matrix_bridge.c
     src/gmb_finance.c

@@ -518,7 +518,7 @@ internal sealed partial class PCodeProcessor
                     if (locPw.Lines.Count == 0) locPw.Lines.Add("");
                     locPw.CursorLine = Math.Min(locTargetLine, locPw.Lines.Count - 1);
                     if (locPw.CursorLine < locPw.ScrollOffset) locPw.ScrollOffset = locPw.CursorLine;
-                    var locRows = Math.Max(1, locCr.h / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharHeight()));
+                    var locRows = Math.Max(1, locCr.h / Math.Max(1, CommonLib.Graphics.GfxWindowManager.CharHeight()));
                     if (locPw.CursorLine >= locPw.ScrollOffset + locRows) locPw.ScrollOffset = locPw.CursorLine - locRows + 1;
                     RenderPixelWindowsForPCode();
                     break;
@@ -954,40 +954,30 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.SOUND_LOAD:
             {
-                // (filePath) → handle (AudioManager.LoadAudioFile); assegna al target.
+                // (filePath) → handle (IAudioService.LoadSound, motore C gmb_audio_load_sound).
                 // Caricare un file audio da disco può essere lento → blocking pool (mai sul worker).
                 var path = PopString(task) ?? "";
-                var audio = _audioManager ??= new CommonGraphics.AudioManager();
+                var audio = _runtime.Audio;
                 ParkBlocking(task,
-                    () => { try { return (object?)(double)audio.LoadAudioFile(path); } catch { return (object?)-1.0; } },
+                    () => { try { return (object?)(double)audio.LoadSound(path); } catch { return (object?)-1.0; } },
                     result => task.PushRef(result));
                 break;
             }
             case SysCall.SOUND_PLAY_FILE:
             {
-                // (handle, channel?, loops?) → AudioManager.PlayAudioFile
+                // (handle, channel?, loops?) → IAudioService.PlaySound (motore C).
                 var loops = PopOptInt(task);
                 var channel = PopOptInt(task);
                 var handle = PopInt(task);
-                try
-                {
-                    var audio = _audioManager ??= new CommonGraphics.AudioManager();
-                    _ = Task.Run(() => audio.PlayAudioFile(handle)); // non bloccare il task VM
-                }
-                catch { }
+                try { _runtime.Audio.PlaySound(handle, channel ?? 0, loops ?? 0); } catch { }
                 break;
             }
             case SysCall.SOUND_VOLUME:
             {
-                // (volume, channel?) → AudioManager.SetMasterVolume
+                // (volume, channel?) → IAudioService.SetVolume (motore C).
                 var channel = PopOptInt(task);
                 var volume = PopInt(task);
-                try
-                {
-                    var audio = _audioManager ??= new CommonGraphics.AudioManager();
-                    audio.SetMasterVolume(Math.Clamp(volume, 0, 100));
-                }
-                catch { }
+                try { _runtime.Audio.SetVolume(Math.Clamp(volume, 0, 100), channel); } catch { }
                 break;
             }
             case SysCall.MOUSE_ENABLE:
@@ -1093,21 +1083,13 @@ internal sealed partial class PCodeProcessor
                 var h = raw.Length > (isSave ? 3 : 2) ? (int)SafeDouble(raw[isSave ? 3 : 2]) : 300;
                 if (!isSave)
                 {
-                    // SHOW: gmb_gfx_chart_show (parity IL → ChartShow). Il render PNG (byte[])
-                    // è solo backend C#; SAVE ha il suo path.
+                    // SHOW: gmb_gfx_chart_show (parity IL → ChartShow).
                     ParkGraphics(task, cb => PCodeGraphics.Instance.ChartShow_GPM(handle, w, h, cb));
                     return;
                 }
-                ParkGraphics(task,
-                    cb => PCodeGraphics.Instance.ChartRender_GPM(handle, w, h, cb),
-                    result =>
-                    {
-                        if (isSave && result is byte[] png && raw.Length > 1 && raw[1] is not null)
-                        {
-                            try { System.IO.File.WriteAllBytes(raw[1]?.ToString() ?? "chart.png", png); }
-                            catch { }
-                        }
-                    });
+                // SAVE: gmb_gfx_chart_save (parity IL → IGraphicsService.ChartSave).
+                var path = raw.Length > 1 && raw[1] is not null ? raw[1]!.ToString() ?? "chart.png" : "chart.png";
+                ParkGraphics(task, cb => PCodeGraphics.Instance.ChartSave_GPM(handle, path, cb));
                 return;
             }
             case SysCall.ADD_HANDLER:
@@ -7060,7 +7042,7 @@ internal sealed partial class PCodeProcessor
                 EnsureTuiWindows();
                 try
                 {
-                    var r = new ClipperLib.Clipper.ScreenRect((int)left, (int)top, (int)(right - left), (int)(bottom - top));
+                    var r = new CommonLib.Consoles.Tui.ScreenRect((int)left, (int)top, (int)(right - left), (int)(bottom - top));
                     // Re-DEFINE: la finestra con lo stesso titolo/nome si aggiorna, non si duplica
                     // (parità runtime C, C99Native e VM/C).
                     if (_tuiWindows!.FindByTitle(title) is int eid && _tuiWindows.Get(eid) is { } ew)
@@ -7113,7 +7095,7 @@ internal sealed partial class PCodeProcessor
                 if (_gfxWindows?.Find(name) is { } pw)
                 {
                     var cr = pw.ClientRect;
-                    var rows = Math.Max(1, cr.h / Math.Max(1, CommonGraphics.Graphics.GfxWindowManager.CharHeight()));
+                    var rows = Math.Max(1, cr.h / Math.Max(1, CommonLib.Graphics.GfxWindowManager.CharHeight()));
                     var max = Math.Max(0, pw.Lines.Count - rows);
                     pw.ScrollOffset = Math.Clamp(pw.ScrollOffset + delta, 0, max);
                     RenderPixelWindowsForPCode();
@@ -7156,10 +7138,10 @@ internal sealed partial class PCodeProcessor
             case SysCall.WINDOW_THEME:
             {
                 var themeName = task.PopRef()?.ToString() ?? "turbovision";
-                var theme = ClipperLib.Controls.Theme.Named(themeName);
+                var theme = CommonLib.Consoles.Tui.Theme.Named(themeName);
                 Basic.IlBackend.IlRuntime.Current.Graphics.ClipperSetThemeName(themeName);
                 Basic.IlBackend.IlRuntime.Current.Graphics.ClipperSetFgBg(theme.Text, theme.DesktopBg);
-                ClipperLib.Controls.ControlStyle.SetTheme(theme);
+                CommonLib.Consoles.Tui.ControlStyle.SetTheme(theme);
                 RenderTuiWindowsForPCode();
                 break;
             }
@@ -7190,7 +7172,7 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.WINDOW_FRAME:
             {
-                var style = (ClipperLib.Controls.FrameStyle)PopInt(task);
+                var style = (CommonLib.Consoles.Tui.FrameStyle)PopInt(task);
                 var name = task.PopRef()?.ToString() ?? "";
                 if (!string.IsNullOrEmpty(name))
                 {
@@ -7550,7 +7532,6 @@ internal sealed partial class PCodeProcessor
                     var targetAddr = Convert.ToInt32(targetRaw);
                     var globals2 = task.Globals;
                     CommonLib.App.EventDispatcher.Instance.RegisterWindow(eventKind, windowHandle, () => FireWindowEvent(targetAddr, globals2));
-                    EnsureWindowEventsSubscribed();
                 }
                 break;
             }

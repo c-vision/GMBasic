@@ -41,6 +41,7 @@ public class MiniTestsParityTests
         // successivi PRINT/UserControl finivano sul buffer grafico non pompato → output vuoto).
         try { Basic.IlBackend.Gpm.IlGpmV2Driver.ResetSharedPoller(); } catch { }
         try { Basic.Runtime.CGfxGraphicsService.ForceScreenOff(); } catch { }
+        try { Basic.Runtime.CGfxGraphicsService.TextScreenOpNative(2, 0, 0, ""); } catch { }
         try { Basic.IlBackend.IlRuntime.FormReset(); } catch { }
         // Aree DBF/ISAM e mappe alias statiche: un programma che non chiude le sue aree (alias `C`,
         // `A`…) altrimenti le lascia risolvere al programma successivo (isam_all dopo dbf_select).

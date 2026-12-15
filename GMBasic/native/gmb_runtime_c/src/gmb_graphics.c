@@ -113,6 +113,31 @@ uint32_t resolve_color(int color)
     return palette_rgb(color);
 }
 
+uint32_t gmb_gfx_resolve_color_argb(uint32_t value)
+{
+    if ((value & 0x40000000u) != 0)
+        return 0xFF000000u | (value & 0x00FFFFFFu);
+    if (value <= 255u)
+        return 0xFF000000u | (resolve_color((int)value) & 0x00FFFFFFu);
+    uint32_t argb = value;
+    if (((argb >> 24) & 0xFFu) == 0 && (argb & 0x00FFFFFFu) != 0)
+        argb |= 0xFF000000u;
+    return argb;
+}
+
+uint32_t gmb_gfx_resolve_color_rgba(const double* vals, int n, uint32_t fallback)
+{
+    if (!vals || n <= 0) return fallback;
+    double r = vals[0], g = n > 1 ? vals[1] : 0, b = n > 2 ? vals[2] : 0;
+    double a = n >= 4 ? vals[3] : 255.0;
+    if (!(r > 0)) r = 0; else if (r > 255) r = 255;
+    if (!(g > 0)) g = 0; else if (g > 255) g = 255;
+    if (!(b > 0)) b = 0; else if (b > 255) b = 255;
+    if (!(a > 0)) a = 0; else if (a > 255) a = 255;
+    return ((uint32_t)(unsigned char)a << 24) | ((uint32_t)(unsigned char)r << 16)
+         | ((uint32_t)(unsigned char)g << 8) | (uint32_t)(unsigned char)b;
+}
+
 /* ============================ Framebuffer ============================ */
 
 static void free_pages(void)

@@ -1,0 +1,353 @@
+// FILE: tests/GMBASIC.IlBackend.Tests/NumericsCBackedTests.cs
+// Verifica i kernel di CommonLib.Numerics portati sul runtime C via gmb_analysis_flat /
+// gmb_matrix_flat: Math scalare, Bo/gambler/ATE, Boost, RNG di Simulation, integrazione/ODE
+// e algebra lineare.
+using MathNet.Numerics.LinearAlgebra.Double;
+using Xunit;
+
+namespace Basic.IlBackend.Tests;
+
+public class NumericsCBackedTests
+{
+    private static void AssertClose(double expected, double actual, double tol = 1e-12)
+        => Assert.True(Math.Abs(expected - actual) <= tol, $"atteso {expected}, ottenuto {actual}");
+
+    [Fact]
+    public void Math_Scalar_Kernels_Match_Formulas()
+    {
+        AssertClose(3.0, CommonLib.Numerics.Sqr(9.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Sqr(-1.0));
+        AssertClose(-3.0, CommonLib.Numerics.Fix(-3.9));
+        AssertClose(5.0, CommonLib.Numerics.Hypot(3.0, 4.0));
+        AssertClose(5.0, CommonLib.Numerics.Dist2d(0, 0, 3, 4));
+        AssertClose(Math.Sqrt(3.0), CommonLib.Numerics.Dist3d(0, 0, 0, 1, 1, 1));
+        AssertClose(5.0, CommonLib.Numerics.PolarX(5.0, 0.0));
+        AssertClose(5.0, CommonLib.Numerics.PolarY(5.0, 90.0));
+        AssertClose(45.0, CommonLib.Numerics.Angle2d(0, 0, 1, 1));
+        AssertClose(60.0, CommonLib.Numerics.Perm(5, 3));
+        AssertClose(10.0, CommonLib.Numerics.Comb(5, 2));
+        Assert.Equal(1UL, CommonLib.Numerics.Factorial(0));
+        Assert.Equal(3628800UL, CommonLib.Numerics.Factorial(10));
+        Assert.Throws<OverflowException>(() => CommonLib.Numerics.Factorial(21));
+    }
+
+    [Fact]
+    public void Bo_Gambler_Ate_Use_C_Kernels()
+    {
+        // EI con sd=0: max(mu-best-xi, 0); PI con sd=0: indicatore.
+        AssertClose(0.5, CommonLib.Numerics.BoEi(1.5, 0.0, 1.0, 0.0));
+        AssertClose(0.0, CommonLib.Numerics.BoPi(0.5, 0.0, 1.0, 0.0));
+        AssertClose(1.0, CommonLib.Numerics.BoPi(1.5, 0.0, 1.0, 0.0));
+        AssertClose(1.0 + 2.0 * 0.5, CommonLib.Numerics.BoUcb(1.0, 2.0, 0.5));
+        AssertClose(0.5, CommonLib.Numerics.GamblerRuinProb(5, 10, 0.5));
+        AssertClose(25.0, CommonLib.Numerics.GamblerRuinDuration(5, 10, 0.5));
+        Assert.True(double.IsNaN(CommonLib.Numerics.GamblerRuinProb(5, 10, 1.5)));
+
+        // ATE IPW: t=[1,0], y=[10,0], ps=[0.5,0.5] → (10/0.5 - 0/0.5)/2 = 10.
+        AssertClose(10.0, CommonLib.Numerics.AteIpw([1.0, 0.0], [10.0, 0.0], [0.5, 0.5]));
+        // ATE matching: coppia (t=1,y=10) con (t=0,y=0) → att=10, atc=10, media 10.
+        AssertClose(10.0, CommonLib.Numerics.AteMatching([1.0, 0.0], [10.0, 0.0], [0.2, 0.8]));
+    }
+
+    [Fact]
+    public void Boost_Train_Predict_Score_On_Linear_Signal()
+    {
+        var X = new double[20][];
+        var y = new double[20];
+        for (var i = 0; i < 20; i++)
+        {
+            X[i] = [i * 0.1];
+            y[i] = 2.0 * X[i][0] + 1.0;
+        }
+        var model = CommonLib.Numerics.BoostFit(X, y, 0, 10, 0.2, 2);
+        Assert.True(model.Length >= 4);
+        Assert.True(CommonLib.Numerics.BoostPredict(model, [1.5]) > 2.0);
+        Assert.True(CommonLib.Numerics.BoostScore(model, X, y) > 0.9);
+        Assert.Empty(CommonLib.Numerics.BoostFit(X, y, 99, 10, 0.1, 2));
+    }
+
+    [Fact]
+    public void Simulation_Rng_And_Callback_Orchestration()
+    {
+        CommonLib.Numerics.SimSeed(12345);
+        var a1 = CommonLib.Numerics.SimUniform();
+        var a2 = CommonLib.Numerics.SimNormal();
+        CommonLib.Numerics.SimSeed(12345);
+        AssertClose(a1, CommonLib.Numerics.SimUniform());
+        AssertClose(a2, CommonLib.Numerics.SimNormal());
+        CommonLib.Numerics.SimSeed(999);
+        Assert.NotEqual(a1, CommonLib.Numerics.SimUniform());
+        Assert.True(double.IsNaN(CommonLib.Numerics.SimExponential(0)));
+        CommonLib.Numerics.SimSeed(7);
+        var b = CommonLib.Numerics.SimBinomial(10, 0.5);
+        Assert.InRange(b, 0.0, 10.0);
+
+        // ParticleFilter/Tpe orchestrano sopra lo stesso RNG C.
+        var obs = new[] { 1.0, 1.2, 0.9, 1.1, 1.0 };
+        var pf = CommonLib.Numerics.ParticleFilter(obs, 0.9, 0.1, 0.1, 50, 12345);
+        Assert.Equal(obs.Length, pf.Mean.Length);
+        Assert.Equal(obs.Length, pf.Variance.Length);
+        Assert.All(pf.Mean, v => Assert.True(double.IsFinite(v)));
+        var tpe = CommonLib.Numerics.Tpe(x => (x[0] - 0.5) * (x[0] - 0.5), [0.0], [1.0], 5, 4, 1.0);
+        Assert.Equal(2, tpe.Length);
+        Assert.True(double.IsFinite(tpe[1]));
+    }
+
+    [Fact]
+    public void Integrate_Callbacks_And_Tolerance_Use_C_Kernel()
+    {
+        AssertClose(1.0 / 3.0, CommonLib.Numerics.IntegrateQuad(x => x * x, 0, 1, 1e-15), 1e-12);
+        Assert.True(CommonLib.Numerics.IntegrateQuadError(x => x * x, 0, 1) >= 0);
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.IntegrateQuad(_ => throw new InvalidOperationException("boom"), 0, 1));
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.IntegrateSimpson(_ => throw new InvalidOperationException("boom"), 0, 1));
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.SolveOde((_, _) => throw new InvalidOperationException("boom"), 1, 0, 1, 4));
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.SolveIvpk45((_, _) => throw new InvalidOperationException("boom"), [1.0], 0, 1));
+    }
+
+    [Fact]
+    public void LinAlg_Kernels_Use_C_Runtime()
+    {
+        var a = DenseMatrix.OfArray(new double[,] { { 4, 1 }, { 1, 3 } });
+        AssertClose(11, CommonLib.Numerics.MatrixDeterminant(a));
+        Assert.Equal(2, CommonLib.Numerics.MatrixRank(a));
+        AssertClose(7, CommonLib.Numerics.MatrixTrace(a));
+        AssertClose((7 + Math.Sqrt(5)) / 2, CommonLib.Numerics.MatrixNorm(a), 1e-9);
+
+        var pinv = CommonLib.Numerics.PseudoInverse(a);
+        var ident = a * pinv;
+        AssertClose(1, ident[0, 0], 1e-9);
+        AssertClose(0, ident[0, 1], 1e-9);
+        AssertClose(1, ident[1, 1], 1e-9);
+
+        var singular = DenseMatrix.OfArray(new double[,] { { 1, 2 }, { 2, 4 } });
+        var ns = CommonLib.Numerics.NullSpace(singular);
+        Assert.Equal(1, ns.ColumnCount);
+        AssertClose(1, ns.Column(0).L2Norm(), 1e-9);
+        var prod = singular * ns;
+        AssertClose(0, prod[0, 0], 1e-9);
+        AssertClose(0, prod[1, 0], 1e-9);
+
+        var kron = CommonLib.Numerics.Kronecker(a, DenseMatrix.CreateIdentity(2));
+        Assert.Equal(4, kron.RowCount);
+        AssertClose(4, kron[0, 0]);
+        AssertClose(3, kron[3, 3]);
+
+        var bd = CommonLib.Numerics.BlockDiag(a, a);
+        Assert.Equal(4, bd.RowCount);
+        AssertClose(4, bd[0, 0]);
+        AssertClose(4, bd[2, 2]);
+        AssertClose(0, bd[0, 2]);
+        AssertClose(0, bd[2, 0]);
+
+        var b = DenseVector.OfArray(new double[] { 5, 4 });
+        var x = CommonLib.Numerics.LuSolve(a, b);
+        var ax = a * x;
+        AssertClose(5, ax[0], 1e-9);
+        AssertClose(4, ax[1], 1e-9);
+        AssertClose(32, CommonLib.Numerics.VectorDotProduct(
+            DenseVector.OfArray(new double[] { 1, 2, 3 }), DenseVector.OfArray(new double[] { 4, 5, 6 })));
+        AssertClose(5, CommonLib.Numerics.VectorNorm(DenseVector.OfArray(new double[] { 3, 4 })));
+    }
+
+    [Fact]
+    public void Simulation_Tpe_ParticleFilter_BoNext_Use_C_Kernels()
+    {
+        var obs = new double[20];
+        for (var i = 0; i < obs.Length; i++)
+            obs[i] = 1.0 + 0.5 * Math.Sin(i * 0.4) + 0.1 * Math.Cos(i * 1.3);
+        var pf = CommonLib.Numerics.ParticleFilter(obs, 0.9, 0.1, 0.1, 200, 12345);
+        Assert.Equal(20, pf.Mean.Length);
+        AssertClose(1.091250556210174, pf.Mean[0], 1e-12);
+        var pf2 = CommonLib.Numerics.ParticleFilter(obs, 0.9, 0.1, 0.1, 200, 12345);
+        for (var i = 0; i < pf.Mean.Length; i++)
+            AssertClose(pf.Mean[i], pf2.Mean[i], 1e-15);
+
+        // TPE: out(0)=x0, out(1)=x1, out(2)=f; stesso seed → stesso risultato.
+        var lo = new[] { -5.0, -5.0 };
+        var hi = new[] { 5.0, 5.0 };
+        var tpe = CommonLib.Numerics.Tpe(
+            x => (x[0] - 1.5) * (x[0] - 1.5) + (x[1] + 0.5) * (x[1] + 0.5),
+            lo, hi, 20, 8, 12345);
+        Assert.Equal(3, tpe.Length);
+        Assert.All(tpe, v => Assert.True(double.IsFinite(v)));
+        var tpe2 = CommonLib.Numerics.Tpe(
+            x => (x[0] - 1.5) * (x[0] - 1.5) + (x[1] + 0.5) * (x[1] + 0.5),
+            lo, hi, 20, 8, 12345);
+        Assert.Equal(tpe, tpe2);
+
+        Assert.Throws<InvalidOperationException>(() =>
+            CommonLib.Numerics.Tpe(_ => throw new InvalidOperationException("boom"), lo, hi, 5, 4, 1.0));
+
+        var x = new[] { -2.0, -1.0, 0.0, 1.0, 2.0 };
+        var y = new[] { 4.0, 1.0, 0.0, 1.0, 4.0 };
+        var cand = new[] { -0.5, 0.5, 1.5 };
+        var bn = CommonLib.Numerics.BoNext(x, y, cand, 1.0, 0.01, 2.0);
+        Assert.InRange(bn.Index, 0, cand.Length - 1);
+        Assert.True(double.IsFinite(bn.Value));
+        Assert.Equal((-1, double.NaN), CommonLib.Numerics.BoNext([1.0], y, cand, 1.0, 0.01, 2.0));
+    }
+
+    [Fact]
+    public void Analysis_Adf_Arima_Anova_Use_C_Kernels()
+    {
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.AdfTest([1.0, 2.0, 3.0]));
+        var series = new double[50];
+        for (var i = 0; i < series.Length; i++) series[i] = i;
+        var (stat, pval) = CommonLib.Numerics.AdfTest(series);
+        Assert.True(double.IsFinite(stat));
+        Assert.InRange(pval, 0.0, 1.0);
+
+        var s = new[] { 1.0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 9, 8, 7, 6, 5 };
+        var (ar, ma, aic, fitted) = CommonLib.Numerics.ArimaFit(s, 1, 1, 1);
+        Assert.Single(ar);
+        Assert.Single(ma);
+        Assert.True(double.IsFinite(aic));
+        Assert.Equal(s.Length - 1, fitted.Length);
+        Assert.True(fitted.Any(v => v != 0));
+
+        var (f, p, ssb, ssw) = CommonLib.Numerics.Anova([[2, 3, 4, 5], [4, 5, 6, 7]]);
+        Assert.Equal(4.8, f, 13);
+        Assert.Equal(0.07098765432098765, p, 13);
+        Assert.Equal(8.0, ssb, 13);
+        Assert.Equal(10.0, ssw, 13);
+    }
+
+    [Fact]
+    public void Advanced_HoltWinters_PCA_Cholesky_Use_C_Kernels()
+    {
+        // Serie lineare, period=1, alpha=1/beta=0/gamma=0: fit in-sample esatto e forecast lineare.
+        var (fitted, forecast, mse) = CommonLib.Numerics.HoltWintersFit(
+            [1.0, 2.0, 3.0, 4.0], 1, 1.0, 0.0, 0.0, horizon: 2);
+        Assert.Equal(4, fitted.Length);
+        Assert.Equal(0.0, fitted[0]);
+        AssertClose(2.0, fitted[1]);
+        AssertClose(3.0, fitted[2]);
+        AssertClose(4.0, fitted[3]);
+        Assert.Equal(2, forecast.Length);
+        AssertClose(5.0, forecast[0]);
+        AssertClose(6.0, forecast[1]);
+        AssertClose(0.0, mse);
+
+        // PCA dinamica su 10 colonne (oltre il vecchio limite fisso 8 del kernel C).
+        var data = new double[5, 10];
+        for (var i = 0; i < 5; i++)
+            for (var j = 0; j < 10; j++)
+                data[i, j] = (i + 1) * (j + 1) + 0.01 * i * j;
+        var (ev, evec) = CommonLib.Numerics.PCA(data);
+        Assert.Equal(10, ev.Length);
+        Assert.Equal(10, evec.GetLength(0));
+        Assert.Equal(10, evec.GetLength(1));
+        Assert.All(ev, v => Assert.True(double.IsFinite(v)));
+
+        // Cholesky: A SPD [[4,1],[1,3]], b=[5,4] → x=[1,1].
+        var x = CommonLib.Numerics.CholeskySolve(new double[,] { { 4, 1 }, { 1, 3 } }, [5.0, 4.0]);
+        Assert.NotNull(x);
+        AssertClose(1.0, x![0]);
+        AssertClose(1.0, x[1]);
+        Assert.Null(CommonLib.Numerics.CholeskySolve(new double[,] { { 1, 2 }, { 2, 1 } }, [1.0, 1.0]));
+    }
+
+    [Fact]
+    public void SimdMatrix_Operations_And_Decompositions_Use_C_Runtime()
+    {
+        var m = new CommonLib.SimdMatrix([1.0, 2, 3, 4, 5, 6], 2, 3);
+        AssertClose(Math.Sqrt(91.0), m.FrobeniusNorm());
+        AssertClose(9.0, m.OneNorm());
+        AssertClose(15.0, m.InfinityNorm());
+        Assert.Equal([6.0, 15.0], m.RowSums());
+        Assert.Equal([5.0, 7.0, 9.0], m.ColSums());
+        Assert.Equal([2.0, 5.0], m.RowMeans());
+        Assert.Equal([2.5, 3.5, 4.5], m.ColMeans());
+        AssertClose(2.0 / 3.0, m.RowVariances()[0]);
+        AssertClose(2.25, m.ColVariances()[0]);
+
+        var sl = m.Slice(0, 2, 1, 3);
+        Assert.Equal(2, sl.Rows);
+        Assert.Equal(2, sl.Cols);
+        AssertClose(2.0, sl[0, 0]);
+        AssertClose(6.0, sl[1, 1]);
+        var rs = m.Reshape(3, 2);
+        Assert.Equal(3, rs.Rows);
+        AssertClose(4.0, rs[1, 1]);
+        var cc = CommonLib.SimdMatrix.ConcatCols(m, m);
+        Assert.Equal(6, cc.Cols);
+        AssertClose(1.0, cc[0, 3]);
+        var cr = CommonLib.SimdMatrix.ConcatRows(m, m);
+        Assert.Equal(4, cr.Rows);
+        AssertClose(1.0, cr[2, 0]);
+        AssertClose(6.0, cr[3, 2]);
+        var rv = m.AddRowVector([10.0, 20.0, 30.0]);
+        AssertClose(11.0, rv[0, 0]);
+        AssertClose(36.0, rv[1, 2]);
+        var cv = m.AddColVector([10.0, 20.0]);
+        AssertClose(24.0, cv[1, 0]);
+
+        var a = new CommonLib.SimdMatrix([4.0, 1, 1, 3], 2, 2);
+        var chol = a.Cholesky();
+        AssertClose(2.0, chol[0, 0]);
+        AssertClose(0.5, chol[1, 0]);
+        AssertClose(Math.Sqrt(2.75), chol[1, 1]);
+        var (luL, luU) = a.LU();
+        Assert.Equal(2, luL.Rows);
+        Assert.Equal(2, luU.Rows);
+        var (qrQ, qrR) = a.QR();
+        Assert.Equal(2, qrQ.Rows);
+        Assert.Equal(2, qrR.Rows);
+        var (su, ss, svt) = a.SVD();
+        var rec = (su * ss) * svt;
+        for (var i = 0; i < 2; i++)
+            for (var j = 0; j < 2; j++)
+                AssertClose(a[i, j], rec[i, j], 1e-8);
+        var (ev, evec) = a.Eigen();
+        AssertClose((7 - Math.Sqrt(5)) / 2, ev[0], 1e-8);
+        AssertClose((7 + Math.Sqrt(5)) / 2, ev[1], 1e-8);
+        Assert.Equal(2, evec.Rows);
+        Assert.Equal(2, evec.Cols);
+
+        // Core aritmetico C: add/sub/scale/mul/transpose/det/inverse e operazioni vettore.
+        var b2 = new CommonLib.SimdMatrix([1.0, 0, 0, 1], 2, 2);
+        var sum = a + b2;
+        AssertClose(5.0, sum[0, 0]);
+        AssertClose(4.0, sum[1, 1]);
+        var diff = a - b2;
+        AssertClose(3.0, diff[0, 0]);
+        AssertClose(2.0, diff[1, 1]);
+        var scaled = a * 2.0;
+        AssertClose(8.0, scaled[0, 0]);
+        AssertClose(6.0, scaled[1, 1]);
+        var prod = a * a;
+        AssertClose(17.0, prod[0, 0]);
+        AssertClose(7.0, prod[0, 1]);
+        var tr = a.Transpose();
+        AssertClose(1.0, tr[0, 1]);
+        AssertClose(1.0, tr[1, 0]);
+        Assert.Equal([5.0, 4.0], b2.Multiply([5.0, 4.0]));
+        Assert.Equal([5.0, 4.0], b2.MultiplyFromLeft([5.0, 4.0]));
+        AssertClose(11.0, a.Determinant());
+        var inv = a.Inverse();
+        var eye = a * inv;
+        AssertClose(1.0, eye[0, 0], 1e-9);
+        AssertClose(0.0, eye[0, 1], 1e-9);
+        AssertClose(0.0, eye[1, 0], 1e-9);
+        AssertClose(1.0, eye[1, 1], 1e-9);
+
+        Assert.True(a.IsSymmetric());
+        Assert.False(new CommonLib.SimdMatrix([1.0, 2, 3, 4], 2, 2).IsSymmetric());
+        Assert.True(b2.IsOrthogonal());
+        Assert.True(new CommonLib.SimdMatrix([1.0, 2, 0, 4], 2, 2).IsUpperTriangular());
+        Assert.True(new CommonLib.SimdMatrix([1.0, 0, 3, 4], 2, 2).IsLowerTriangular());
+        AssertClose(6.0, m.Max());
+        AssertClose(1.0, m.Min());
+        Assert.Equal((1, 2), m.ArgMax());
+        Assert.Equal((0, 0), m.ArgMin());
+        Assert.Equal([false, false, true, true, true, true], m.Mask(2.5));
+        var gt = m.GreaterThan(2.5);
+        Assert.True(gt[0, 2]);
+        Assert.False(gt[0, 1]);
+        Assert.True(gt[1, 1]);
+    }
+}

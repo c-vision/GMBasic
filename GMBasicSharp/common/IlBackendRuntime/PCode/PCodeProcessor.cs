@@ -104,14 +104,6 @@ internal sealed partial class PCodeProcessor
     public object? GetDynamicScope(string name) => _dynamicScope.TryGetValue(name, out var v) ? v : null;
 
 
-    /// <summary>
-    /// True dopo la prima sottoscrizione a GraphicsManager.Instance.WindowResized/
-    /// WindowCloseRequested — GraphicsManager e' un singleton di processo, quindi la
-    /// sottoscrizione va fatta una sola volta per evitare handler duplicati se ON WINDOW
-    /// viene eseguito più volte nello stesso programma.
-    /// </summary>
-    private bool _windowEventsSubscribed;
-
     // Database engines
     private sealed class IsamWorkArea
     {
@@ -207,7 +199,7 @@ internal sealed partial class PCodeProcessor
     private readonly IReadOnlyDictionary<int, TryRegionMetadata> _tryRegions;
     private System.Collections.Generic.Stack<object?>? _vmStack;
     // Island bridge
-    private ClipperLib.Controls.WindowManager? _tuiWindows;
+    private CommonLib.Consoles.Tui.WindowManager? _tuiWindows;
 
     /// <summary>PALETTE dei comandi: nome della PROCEDURA (del chunk) che esegue le azioni
     /// scelte — quella di `PALETTE RUN CALL &lt;sub&gt;`, risolta dal linker in una costante
@@ -217,13 +209,11 @@ internal sealed partial class PCodeProcessor
 
     private bool _tuiWindowEventsSubscribed;
     // Finestre PIXEL (Fase W-Pixel) — solo con schermo grafico attivo
-    private CommonGraphics.Graphics.GfxWindowManager? _gfxWindows;
+    private CommonLib.Graphics.GfxWindowManager? _gfxWindows;
     // Memory Mapped Files (IO.MEMORYMAP suite): UNICA implementazione in
     // IlRuntime.MemoryMap/MemoryMapClose (registry condiviso con la gamba IL) —
     // qui nessun dizionario locale (prima ce n'era uno mai popolato: i comandi
     // MMAPPOKE/MMAPWRITEBYTES no-op e i CLOSE senza dispose).
-    // Audio (SOUND/PLAY/FILTER) — AudioManager per-run (SDL2_mixer via CommonGraphics)
-    private CommonGraphics.AudioManager? _audioManager;
     // Eventi generici (ADD/REMOVE HANDLER + RAISE EVENT): nomeEvento → procedure handler
     private System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<string>>? _eventHandlers;
     /// <summary>Collisioni del SYNC precedente (salvate dalla callback del game loop, main
@@ -252,7 +242,7 @@ internal sealed partial class PCodeProcessor
     private void EnsureTuiWindows()
     {
         if (_tuiWindows != null) return;
-        _tuiWindows = new ClipperLib.Controls.WindowManager(new ClipperLib.Clipper.ScreenRect(0, 0, 80, 24));
+        _tuiWindows = new CommonLib.Consoles.Tui.WindowManager(new CommonLib.Consoles.Tui.ScreenRect(0, 0, 80, 24));
         try { _tuiWindows.ClipboardService = _runtime.Clipboard; } catch { }
         if (_tuiWindowEventsSubscribed) return;
         _tuiWindowEventsSubscribed = true;
@@ -308,63 +298,36 @@ internal sealed partial class PCodeProcessor
             catch { cellW = 8; cellH = 16; }
             var cx = x / cellW;
             var cy = y / cellH;
-            ClipperLib.Clipper.MouseAction ma = kind switch
+            CommonLib.Consoles.Tui.MouseAction ma = kind switch
             {
-                0 => ClipperLib.Clipper.MouseAction.Click(cx, cy),
-                1 => ClipperLib.Clipper.MouseAction.Release(cx, cy),
-                _ => ClipperLib.Clipper.MouseAction.Drag(cx, cy),
+                0 => CommonLib.Consoles.Tui.MouseAction.Click(cx, cy),
+                1 => CommonLib.Consoles.Tui.MouseAction.Release(cx, cy),
+                _ => CommonLib.Consoles.Tui.MouseAction.Drag(cx, cy),
             };
-            wm.HandleEvent(new ClipperLib.Clipper.UiMouse(ma));
+            wm.HandleEvent(new CommonLib.Consoles.Tui.UiMouse(ma));
             RenderTuiWindowsForPCode();
         }
         catch { }
     }
     public static DebugServer? DebugServer;
 
-    /// <summary>
-    /// Sottoscrive una sola volta gli eventi mouse SDL (SdlManager — mouse GUI) e li inoltra
-    /// al EventDispatcher unificato (ON MOUSE). Gli eventi arrivano da un thread SDL:
-    /// DispatchMouse spawna il task dell'handler (thread-safe, come FireWindowEvent).
-    /// </summary>
-    private void SubscribeGuiMouseEvents()
+    // Processor attivo per il routing mouse delle finestre PCode (il drain C della pump
+    // chiama OnCGfxMouseEventPCode dopo IlRuntime.OnCGfxMouseEvent).
+    private static PCodeProcessor? _activeInput;
+
+    /// <summary>Instrada un evento mouse del motore C (type 1=move,2=down,3=up,4=wheel)
+    /// alle finestre TUI/PIXEL di questa PCodeVM (EventDispatcher/form già gestiti da
+    /// IlRuntime.OnCGfxMouseEvent).</summary>
+    internal static void OnCGfxMouseEventPCode(int type, int x, int y)
     {
-        if (_mouseSubscribed) return;
-        _mouseSubscribed = true;
-        try
+        var p = _activeInput;
+        if (p is null) return;
+        switch (type)
         {
-            var mgr = CommonGraphics.Consoles.SdlManager.Instance;
-            mgr.MouseButtonEvent += e =>
-            {
-                int kind = e.type == SDL2.SDL.SDL_EventType.SDL_MOUSEBUTTONDOWN ? 2 : 3; // Down/Up
-                int x = e.button.x, y = e.button.y;
-                int b = e.button.button switch { 2 => 1, 3 => 2, _ => 0 };
-                // Stato mouse → runtime C (`gmb_clipper_mouse_update_simple`): kind GMB_MA_*
-                // (0=CLICK, 2=RIGHTCLICK, 3=MIDDLECLICK, 9=RELEASE). Le letture MOUSE.* passano
-                // da IlRuntime.MouseX() → bridge C, quindi lo stato C# non è più la sorgente.
-                try { Basic.IlBackend.IlRuntime.Current.Graphics.ClipperMouseUpdateEvent(kind == 2 ? (b == 1 ? 2 : b == 2 ? 3 : 0) : 9, x, y); } catch { }
-                CommonLib.App.EventDispatcher.Instance.DispatchMouse(kind, x, y);
-                // Instrada il click alle finestre gestite (TUI e PIXEL).
-                RouteGuiMousePCode(kind == 2 ? 0 : 1, x, y);
-            };
-            mgr.MouseMotionEvent += e =>
-            {
-                // Movimento → runtime C (kind 11 = GMB_MA_MOVE; coordinate pixel GUI).
-                try { Basic.IlBackend.IlRuntime.Current.Graphics.ClipperMouseUpdateEvent(11, e.motion.x, e.motion.y); } catch { }
-                CommonLib.App.EventDispatcher.Instance.DispatchMouse(4, e.motion.x, e.motion.y); // Move
-                if (_pcodeMouseDown) RouteGuiMousePCode(2, e.motion.x, e.motion.y);
-            };
-            mgr.MouseWheelEvent += e =>
-            {
-                try
-                {
-                    // Rotella → runtime C (5=GMB_MA_SCROLLUP, 6=GMB_MA_SCROLLDOWN).
-                    Basic.IlBackend.IlRuntime.Current.Graphics.ClipperMouseUpdateEvent(e.wheel.y > 0 ? 5 : 6, Basic.IlBackend.IlRuntime.Current.Graphics.ClipperMouseX(), Basic.IlBackend.IlRuntime.Current.Graphics.ClipperMouseY());
-                    CommonLib.App.EventDispatcher.Instance.DispatchMouse(e.wheel.y > 0 ? 5 : 6, Basic.IlBackend.IlRuntime.Current.Graphics.ClipperMouseX(), Basic.IlBackend.IlRuntime.Current.Graphics.ClipperMouseY());
-                }
-                catch { }
-            };
+            case 2: p.RouteGuiMousePCode(0, x, y); break;
+            case 3: p.RouteGuiMousePCode(1, x, y); break;
+            case 1: if (_pcodeMouseDown) p.RouteGuiMousePCode(2, x, y); break;
         }
-        catch { }
     }
 
     /// <summary>
@@ -414,7 +377,7 @@ internal sealed partial class PCodeProcessor
 
     public PCodeProcessor(IRuntimeHost runtime, CompiledChunk chunk, PCodeScheduler? scheduler = null, object? consoleLock = null, PCodeVm? vm = null)
     {
-        SubscribeGuiMouseEvents();
+        _activeInput = this;
         SubscribeBreakEvent();
         _runtime = runtime;
         _chunkFormatVersion = chunk.FormatVersion;

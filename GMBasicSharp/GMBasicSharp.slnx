@@ -4,8 +4,6 @@
     <Project Path="common/Ast/Ast.csproj" />
     <Project Path="common/BackendSupport/BackendSupport.csproj" />
     <Project Path="common/BRT/BRT.csproj" />
-    <Project Path="common/ClipperLib/ClipperLib.csproj" />
-    <Project Path="common/CommonGraphics/CommonGraphics.csproj" />
     <Project Path="common/CommonLib/CommonLib.csproj" />
     <Project Path="common/Compilation/Compilation.csproj" />
     <Project Path="common/Compiler/Compiler.csproj" />
@@ -26,9 +24,6 @@
   </Folder>
   <Folder Name="/common/IlBackendCodegen/">
     <Project Path="common/IlBackendCodegen/genrunner/genrunner.csproj" />
-  </Folder>
-  <Folder Name="/common/Jinja/">
-    <Project Path="common/Jinja/GmBasic.Jinja.csproj" />
   </Folder>
   <Folder Name="/modules/">
     <Project Path="modules/Database/Database.csproj" />

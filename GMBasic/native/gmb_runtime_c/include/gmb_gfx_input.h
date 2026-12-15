@@ -104,6 +104,12 @@ int gmb_gfx_input_poll_key(char* out, int maxlen);
 /* Poll eventi mouse (main thread): 1 = letto. wheel vale solo per WHEEL. */
 int gmb_gfx_input_poll_mouse(int* type, int* x, int* y, int* button, int* wheel);
 
+/* Eventi finestra/testo (ON WINDOW ... OF 0): kind = EventDispatcher WindowEventKind
+ * (0 Close, 1 Resize, 2 Quit, 8 Paste). La pump SDL li accoda qui; il bridge C# li
+ * drena e li consegna all'EventDispatcher unificato (prima via SdlManager C#). */
+void gmb_gfx_input_push_window(int kind, int w, int h);
+int  gmb_gfx_input_poll_window(int* kind, int* w, int* h);
+
 /* Ctrl+C premuto dall'ultimo poll (consuma il flag). 1 = premuto. */
 int gmb_gfx_input_take_ctrl_c(void);
 /* Segnala Ctrl+C (usato dalla pump SDL; esposto per i test). */

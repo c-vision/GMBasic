@@ -360,19 +360,19 @@ new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.CollideBatch, "COLLIDE
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteGroupCols, "SPRITEGROUPCOLS"),
             [
                 new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
-            ], new LongType(), TokenKind.SpriteGroupCols),
+            ], new DoubleType(), TokenKind.SpriteGroupCols),
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteGroupRows, "SPRITEGROUPROWS"),
             [
                 new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
-            ], new LongType(), TokenKind.SpriteGroupRows),
+            ], new DoubleType(), TokenKind.SpriteGroupRows),
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpritePathActive, "SPRITEPATHACTIVE"),
             [
                 new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
-            ], new LongType(), TokenKind.SpritePathActive),
+            ], new DoubleType(), TokenKind.SpritePathActive),
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.SpriteMoving, "SPRITEMOVING"),
             [
                 new Parameter(-1, T(TokenKind.Identifier, "id"), new IntegerType(), noFlags, null, false)
-            ], new LongType(), TokenKind.SpriteMoving),
+            ], new DoubleType(), TokenKind.SpriteMoving),
 
             new NativeProcedureDefinition(-1, publicFlag, T(TokenKind.Rgb, "RGB"),
             [
