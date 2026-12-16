@@ -3365,6 +3365,28 @@ public sealed partial class Compiler
         }
     }
 
+    /// <summary>True se l'espressione ha un TIPO STATICO numerico scalare (vedi
+    /// <see cref="CompilerInferExpressionType"/>): il canone TYPENAME è "DOUBLE" su tutte le
+    /// gambe. Esclude le variabili late-binding (campo DBF nudo: SymbolId&lt;0 e nome non
+    /// dichiarato) e ANY/varianti, il cui nome è quello del VALORE a runtime.</summary>
+    private bool PCodeExprIsStaticNumeric(Expr e)
+    {
+        switch (e)
+        {
+            case GroupingExpr g:
+                return PCodeExprIsStaticNumeric(g.Expression);
+            case VariableExpr v:
+                if (v.SymbolId < 0 && !IsRealVariableReference(v.NameCleaned.Lexeme)) return false;
+                break;
+            case ArrayAccessExpr a:
+                if (!IsRealVariableReference(a.NameCleaned.Lexeme)) return false;
+                break;
+        }
+        return CompilerInferExpressionType(e) is DoubleType or SingleType or IntegerType
+            or UIntegerType or LongType or ByteType or SByteType or QuadType or UQuadType
+            or CurrencyType;
+    }
+
     private void VisitBuiltinFunctionCallExpression(BuiltinFunctionCallExpr expr)
     {
         /* TRAY: la coda comandi va DRENATA sul main thread del host (il BASIC gira sui
@@ -3527,6 +3549,24 @@ public sealed partial class Compiler
             VisitExpression(expr.Args[0]);
             EmitByte((byte)OpCode.OP_POP);
             EmitConstant(builtInFunc == BuiltInFunction.TYPENAME ? "BIT" : "L");
+            return;
+        }
+
+        // TYPENAME di un valore con TIPO STATICO numerico (DIM AS CURRENCY/INTEGER/LONG/BYTE/
+        // SBYTE/QUAD/…, elemento di un array tipizzato, ritorno di una FUNCTION AS CURRENCY):
+        // canone "DOUBLE" (tutte le gambe rappresentano i numerici come double — vedi
+        // IlRuntime.TypeInfo). Il P-Code conserva un decimal per CURRENCY e TypeInfo diceva
+        // "CURRENCY" mentre VM-C/C99 (che eseguono lo STESSO bytecode su un valore double)
+        // dicevano "DOUBLE"; con il tipo statico qui la risposta è identica su tutte e quattro.
+        // Le variabili VARIANTI, i campi DBF NUDI (SymbolId<0, late-binding) e ANY NON si
+        // piegano: il nome è quello del KIND del valore a runtime (un campo DBF Y resta
+        // CURRENCY, canone dbf/bare_currency_y_print_str.bas).
+        if (found && builtInFunc == BuiltInFunction.TYPENAME && expr.Args.Length == 1
+            && PCodeExprIsStaticNumeric(expr.Args[0]))
+        {
+            VisitExpression(expr.Args[0]);
+            EmitByte((byte)OpCode.OP_POP);
+            EmitConstant("DOUBLE");
             return;
         }
 

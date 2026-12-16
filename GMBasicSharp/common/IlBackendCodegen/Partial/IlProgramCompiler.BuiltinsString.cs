@@ -726,9 +726,35 @@ public sealed partial class IlProgramCompiler
                 return;
             }
         }
+        /* Tipo STATICO numerico (DIM AS CURRENCY/INTEGER/LONG/BYTE/SBYTE/QUAD/…, elemento
+         * di un array tipizzato, ritorno di una FUNCTION AS CURRENCY): TYPENAME = "DOUBLE",
+         * come PCode/VM-C/C99Native. Tutte le quattro gambe rappresentano i numerici come
+         * double (`IlRuntime.TypeInfo` è già DOUBLE per gli interi dal 2026-11-04): qui l'IL
+         * boxava il tipo CLR e rispondeva CURRENCY (decimal), LONG (int64/long),
+         * BYTE/…, mentre le altre gambe dicevano DOUBLE. Il campo DBF NUDO (SymbolId<0,
+         * late-binding) resta invece al nome del KIND del valore: un campo Y è CURRENCY su
+         * tutte e quattro (canone dbf/bare_currency_y_print_str.bas). L'argomento viene
+         * comunque VALUTATO (effetti collaterali) e scartato. */
+        if (IsTypeNameNumericScalar(NormalizeInferredType(InferType(arg)))
+            && !(arg is VariableExpr lateBinding && lateBinding.SymbolId < 0))
+        {
+            EmitCryptoObjectArgument(arg);
+            _il.Emit(OpCodes.Pop);
+            _il.Emit(OpCodes.Ldstr, "DOUBLE");
+            return;
+        }
         EmitCryptoObjectArgument(arg);
         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.TypeName)));
     }
+
+    /// <summary>Tipi NUMERICI scalari che <c>TYPENAME</c>/<c>TYPEINFO</c> riportano come
+    /// "DOUBLE": il runtime delle quattro gambe li rappresenta come double (canone
+    /// <c>misc/typename.bas</c> e scelta già presa da <see cref="IlRuntime.TypeInfo"/> per gli
+    /// interi). Restano fuori BIT (BIT), DATA/ORA (DATETIME), STRING, UDT, collezioni e
+    /// ANY/varianti (il cui nome è quello del VALORE a runtime).</summary>
+    private static bool IsTypeNameNumericScalar(DataType t) => t
+        is DoubleType or SingleType or IntegerType or UIntegerType or LongType
+        or ByteType or SByteType or QuadType or UQuadType or CurrencyType;
 
     /// <summary>SIZEOF(Tipo|var): dimensione in byte del TIPO STATICO dell'argomento, calcolata
     /// a compile-time da <see cref="TypeLayout"/> (canone unico condiviso con col
