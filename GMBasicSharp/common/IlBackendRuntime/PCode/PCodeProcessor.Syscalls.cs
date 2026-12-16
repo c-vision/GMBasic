@@ -1821,9 +1821,19 @@ internal sealed partial class PCodeProcessor
                 break;
             case SysCall.SCENE_LIGHT:
             {
-                var level = PopNum(task); var dz = PopNum(task);
-                var dy = PopNum(task); var dx = PopNum(task);
-                CommonLib.Scene3DNative.Light(dx, dy, dz, (long)level);
+                if (argCount >= 7)
+                {
+                    var b = PopNum(task); var g = PopNum(task); var r = PopNum(task);
+                    var level = PopNum(task); var dz = PopNum(task);
+                    var dy = PopNum(task); var dx = PopNum(task);
+                    CommonLib.Scene3DNative.LightColor(dx, dy, dz, (long)level, r, g, b);
+                }
+                else
+                {
+                    var level = PopNum(task); var dz = PopNum(task);
+                    var dy = PopNum(task); var dx = PopNum(task);
+                    CommonLib.Scene3DNative.Light(dx, dy, dz, (long)level);
+                }
                 break;
             }
             case SysCall.SCENE_SAVE:

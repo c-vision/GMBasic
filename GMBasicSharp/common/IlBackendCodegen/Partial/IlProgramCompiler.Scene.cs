@@ -454,6 +454,15 @@ public sealed partial class IlProgramCompiler
             }
 
             case TokenKind.SceneLight:
+                if (a.Length == 7)
+                {
+                    // M-LIGHT-COLOR: direzionale con il colore della luce (r, g, b).
+                    for (int i = 0; i < 3; i++) EmitDoubleArgument(a[i]);
+                    EmitInt64Argument(a[3]);
+                    for (int i = 4; i < 7; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneLightColor)));
+                    return;
+                }
                 RequireSceneArgs(stmt, 4, "SCENE LIGHT dx, dy, dz, livello");
                 for (int i = 0; i < 3; i++) EmitDoubleArgument(a[i]);
                 EmitInt64Argument(a[3]);

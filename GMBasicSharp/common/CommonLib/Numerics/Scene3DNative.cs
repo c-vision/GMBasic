@@ -276,6 +276,14 @@ public static class Scene3DNative
     public static long Light(double dx, double dy, double dz, long level)
     { var rc = LightRaw(dx, dy, dz, level); Check(rc); return rc; }
 
+    // SCENE LIGHT dx, dy, dz, livello, r, g, b: direzionale colorata (M-LIGHT-COLOR).
+    [DllImport(Lib, EntryPoint = "gmb_scene_light_color", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long LightColorRaw(double dx, double dy, double dz, long level,
+                                             double r, double g, double b);
+    public static long LightColor(double dx, double dy, double dz, long level,
+                                  double r, double g, double b)
+    { var rc = LightColorRaw(dx, dy, dz, level, r, g, b); Check(rc); return rc; }
+
     // Flag di materiale: espongono bilinear/masked/two_sided già presenti nel kernel.
     [DllImport(Lib, EntryPoint = "gmb_scene_smooth", CallingConvention = CallingConvention.Cdecl)]
     private static extern long SmoothRaw(long on);

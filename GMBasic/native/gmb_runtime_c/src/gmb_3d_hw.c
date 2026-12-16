@@ -706,26 +706,51 @@ void gmb_3d_hw_tri(const gmb_3d_vclip* a, const gmb_3d_vclip* b, const gmb_3d_vc
     for (int j = 0; j < 3; j++)
     {
         const gmb_3d_vclip* p = v[j];
-        int lv = (int)mat->light;
-        if (env != NULL)
+        int cr, cg, cb;
+        if (mat->light_rgb)   /* M-LIGHT-COLOR: luce a tre canali, stessa formula del raster */
         {
-            float pos[3] = { p->wx, p->wy, p->wz };
-            if (has_nm)
+            unsigned char base[3] = { mat->light_r, mat->light_g, mat->light_b };
+            unsigned char lo[3] = { base[0], base[1], base[2] };
+            if (env != NULL)
             {
-                float n[3] = { p->nx, p->ny, p->nz };
-                lv = (int)(has_sh ? gmb_3d_light_eval_n_shadow(env, pos[0], pos[1], pos[2],
-                                                               n, mat->light, p->w, p->sh)
-                                   : gmb_3d_light_eval_n(env, pos[0], pos[1], pos[2],
-                                                         n, mat->light, p->w));
+                float pos[3] = { p->wx, p->wy, p->wz };
+                if (has_nm)
+                {
+                    float n[3] = { p->nx, p->ny, p->nz };
+                    gmb_3d_light_eval_rgb(env, pos[0], pos[1], pos[2], n, base, p->w,
+                                          has_sh ? p->sh : 1.0f, lo);
+                }
+                else
+                    gmb_3d_light_eval_rgb(env, pos[0], pos[1], pos[2], NULL, base, p->w,
+                                          has_sh ? p->sh : 1.0f, lo);
             }
-            else
-            {
-                lv = (int)gmb_3d_light_eval(env, pos[0], pos[1], pos[2], mat->light, p->w);
-            }
+            cr = ((int)mat->tint_r * (int)lo[0]) / 255;
+            cg = ((int)mat->tint_g * (int)lo[1]) / 255;
+            cb = ((int)mat->tint_b * (int)lo[2]) / 255;
         }
-        int cr = ((int)mat->tint_r * lv) / 255;
-        int cg = ((int)mat->tint_g * lv) / 255;
-        int cb = ((int)mat->tint_b * lv) / 255;
+        else
+        {
+            int lv = (int)mat->light;
+            if (env != NULL)
+            {
+                float pos[3] = { p->wx, p->wy, p->wz };
+                if (has_nm)
+                {
+                    float n[3] = { p->nx, p->ny, p->nz };
+                    lv = (int)(has_sh ? gmb_3d_light_eval_n_shadow(env, pos[0], pos[1], pos[2],
+                                                                   n, mat->light, p->w, p->sh)
+                                       : gmb_3d_light_eval_n(env, pos[0], pos[1], pos[2],
+                                                             n, mat->light, p->w));
+                }
+                else
+                {
+                    lv = (int)gmb_3d_light_eval(env, pos[0], pos[1], pos[2], mat->light, p->w);
+                }
+            }
+            cr = ((int)mat->tint_r * lv) / 255;
+            cg = ((int)mat->tint_g * lv) / 255;
+            cb = ((int)mat->tint_b * lv) / 255;
+        }
         float* o = &s_vbuf[(size_t)s_vn * HW_FLOATS_PER_VERT];
         o[0] = p->x; o[1] = p->y; o[2] = p->z; o[3] = p->w;
         o[4] = p->u; o[5] = p->v;

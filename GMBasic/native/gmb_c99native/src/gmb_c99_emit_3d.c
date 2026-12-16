@@ -745,7 +745,9 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     }
     if (tk == GMB_TOK_SceneLight)
     {
-        if (n != 4) { c99_fail(c, s->line, "SCENE LIGHT dx, dy, dz, livello"); return; }
+        /* 4 argomenti = direzionale neutra; 7 = con il colore (M-LIGHT-COLOR). */
+        if (n == 7) { wscene(c, "gmb_scene_light_color", a, 7, s->line); return; }
+        if (n != 4) { c99_fail(c, s->line, "SCENE LIGHT dx, dy, dz, livello [, r, g, b]"); return; }
         wscene(c, "gmb_scene_light", a, 4, s->line);
         return;
     }

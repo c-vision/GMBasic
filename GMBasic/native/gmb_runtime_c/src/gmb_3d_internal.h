@@ -83,6 +83,26 @@ unsigned char gmb_3d_light_eval_n_shadow(const gmb_3d_env_t* env, float x, float
                                          const float n[3], unsigned char base, float dist,
                                          float shade);
 
+/* M-LIGHT-COLOR — nucleo RGB: stessa sequenza del nucleo scalare (lampade,
+ * direzionale per pixel con colore per canale, fog, color map). `base` e' la
+ * luce base a tre canali; `shade` 1 = nessuna ombra. */
+void gmb_3d_light_eval_rgb(const gmb_3d_env_t* env, float x, float y, float z,
+                           const float n[3], const unsigned char base[3], float dist,
+                           float shade, unsigned char out[3]);
+void gmb_3d_light_eval_rgb_detail(const gmb_3d_env_t* env, float x, float y, float z,
+                                  const float n[3], const unsigned char base[3], float dist,
+                                  float shade, const unsigned char* dtex,
+                                  int dw, int dh, int bilinear, float du, float dv,
+                                  unsigned char out[3]);
+/* M-LIGHT-COLOR — luce per faccia (oggetti senza normali) e tonemap del frame. */
+void gmb_3d_light_faces(const float* model, const float* pos, const int* idx,
+                        int ntri, int first_vert, int first_tri,
+                        const double dir[3], int level,
+                        int colored, int lr, int lg, int lb,
+                        unsigned char* lit_tri, unsigned char* lit_rgb);
+int  gmb_3d_tone_active(void);
+void gmb_3d_tone_apply(uint32_t* px, int w, int h);
+
 /* Overlay SCENE DEBUG 0..3: il modo lo scrive la facciata (gmb_3d_frame.c), il
  * raster lo legge per i bordi dei triangoli disegnati; la penna sta nel frame. */
 extern int g_debug_mode;
@@ -256,6 +276,9 @@ typedef struct gmb_3d_scene_geom {
     int* idx;
     unsigned char* light;
     unsigned char* lit_tri;
+    /* M-LIGHT-COLOR: luce RGB per triangolo (3 byte), pigra come shade/uv2: le
+     * scene senza colore non la allocano e `STATS("bytes")` non cambia. */
+    unsigned char* lit_rgb;
     /* P8/GLTF-MULTI: slot della texture di OGNI triangolo (0 = la texture
      * dell'oggetto). Un modello glTF con più materiali testurizzati è UN oggetto
      * che disegna run di triangoli con texture diverse: trasformazione, tinta e
@@ -293,6 +316,7 @@ float* gmb_3d_scene_uv2_buf(void);
  * «nessuna influenza» senza liberare niente. */
 int  gmb_3d_scene_skin_touch(void);
 void gmb_3d_scene_skin_clear(int nvert);
+int  gmb_3d_scene_litrgb_touch(void);
 int  gmb_3d_scene_reserve_tris(int need);
 int  gmb_3d_scene_reserve_lines(int need);
 int  gmb_3d_scene_reserve_objs(int need);

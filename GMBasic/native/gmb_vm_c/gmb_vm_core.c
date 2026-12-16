@@ -7071,10 +7071,15 @@ static void vm_sys_scene_lift(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
 
 static void vm_sys_scene_light(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code;
-    gmb_stack_entry_t a[4];
-    int n = argc > 4 ? 4 : argc;
+    gmb_stack_entry_t a[7];
+    int n = argc > 7 ? 7 : argc;
     vm_pop_args_ordered(task, a, n);
-    if (n >= 4)
+    if (n >= 7)
+        (void)gmb_scene_light_color(vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                    vm_world_num(&a[2]), (int64_t)vm_world_num(&a[3]),
+                                    vm_world_num(&a[4]), vm_world_num(&a[5]),
+                                    vm_world_num(&a[6]));
+    else if (n >= 4)
         (void)gmb_scene_light(vm_world_num(&a[0]), vm_world_num(&a[1]),
                               vm_world_num(&a[2]), (int64_t)vm_world_num(&a[3]));
 }

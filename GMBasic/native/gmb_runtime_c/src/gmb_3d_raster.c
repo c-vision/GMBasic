@@ -165,46 +165,87 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
                 cb = mat->tint_b;
             }
             /* Luce per pixel: base dell'oggetto + lampade, poi fog (M-LIGHT/M-FOG).
-             * Senza ambiente la formula e' quella di P3, byte per byte. */
-            int lv = mat->light;
-            if (env != NULL)
+             * Senza ambiente la formula e' quella di P3, byte per byte.
+             * M-LIGHT-COLOR: con `mat->light_rgb` la stessa luce si porta sui tre
+             * canali (colore della direzionale compreso); altrimenti resta il
+             * percorso scalare di sempre. */
+            if (mat->light_rgb)
             {
-                float wx = (b0 * wpx[0] + b1 * wpx[1] + b2 * wpx[2]) * d;
-                float wy = (b0 * wpy[0] + b1 * wpy[1] + b2 * wpy[2]) * d;
-                float wz = (b0 * wpz[0] + b1 * wpz[1] + b2 * wpz[2]) * d;
-                if (has_nm)   /* M-LIGHT-N: normale interpolata, poi normalizzata nel nucleo */
+                unsigned char base[3] = { mat->light_r, mat->light_g, mat->light_b };
+                unsigned char lo[3] = { base[0], base[1], base[2] };
+                if (env != NULL)
                 {
-                    float n[3];
-                    n[0] = (b0 * nmx[0] + b1 * nmx[1] + b2 * nmx[2]) * d;
-                    n[1] = (b0 * nmy[0] + b1 * nmy[1] + b2 * nmy[2]) * d;
-                    n[2] = (b0 * nmz[0] + b1 * nmz[1] + b2 * nmz[2]) * d;
-                    if (use_det)
+                    float wx = (b0 * wpx[0] + b1 * wpx[1] + b2 * wpx[2]) * d;
+                    float wy = (b0 * wpy[0] + b1 * wpy[1] + b2 * wpy[2]) * d;
+                    float wz = (b0 * wpz[0] + b1 * wpz[1] + b2 * wpz[2]) * d;
+                    const float shd = use_sh
+                        ? (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d : 1.0f;
+                    if (has_nm)
                     {
-                        const float shd = use_sh
-                            ? (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d : 1.0f;
-                        const float du = (b0 * d2x[0] + b1 * d2x[1] + b2 * d2x[2]) * d;
-                        const float dv = (b0 * d2y[0] + b1 * d2y[1] + b2 * d2y[2]) * d;
-                        lv = (int)gmb_3d_light_eval_n_detail(env, wx, wy, wz, n,
-                                mat->light, d, shd, mat->detail, mat->detail_w,
-                                mat->detail_h, mat->bilinear, du, dv);
-                    }
-                    else if (use_sh)
-                    {
-                        const float shd = (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d;
-                        lv = (int)gmb_3d_light_eval_n_shadow(env, wx, wy, wz, n,
-                                                             mat->light, d, shd);
+                        float n[3];
+                        n[0] = (b0 * nmx[0] + b1 * nmx[1] + b2 * nmx[2]) * d;
+                        n[1] = (b0 * nmy[0] + b1 * nmy[1] + b2 * nmy[2]) * d;
+                        n[2] = (b0 * nmz[0] + b1 * nmz[1] + b2 * nmz[2]) * d;
+                        if (use_det)
+                        {
+                            const float du = (b0 * d2x[0] + b1 * d2x[1] + b2 * d2x[2]) * d;
+                            const float dv = (b0 * d2y[0] + b1 * d2y[1] + b2 * d2y[2]) * d;
+                            gmb_3d_light_eval_rgb_detail(env, wx, wy, wz, n, base, d, shd,
+                                    mat->detail, mat->detail_w, mat->detail_h,
+                                    mat->bilinear, du, dv, lo);
+                        }
+                        else
+                            gmb_3d_light_eval_rgb(env, wx, wy, wz, n, base, d, shd, lo);
                     }
                     else
-                        lv = (int)gmb_3d_light_eval_n(env, wx, wy, wz, n, mat->light, d);
+                        gmb_3d_light_eval_rgb(env, wx, wy, wz, NULL, base, d, shd, lo);
                 }
-                else
-                    lv = (int)gmb_3d_light_eval(env, wx, wy, wz, mat->light, d);
+                cr = (cr * (int)lo[0]) / 255;
+                cg = (cg * (int)lo[1]) / 255;
+                cb = (cb * (int)lo[2]) / 255;
             }
-            if (lv != 255)
+            else
             {
-                cr = (cr * lv) / 255;
-                cg = (cg * lv) / 255;
-                cb = (cb * lv) / 255;
+                int lv = mat->light;
+                if (env != NULL)
+                {
+                    float wx = (b0 * wpx[0] + b1 * wpx[1] + b2 * wpx[2]) * d;
+                    float wy = (b0 * wpy[0] + b1 * wpy[1] + b2 * wpy[2]) * d;
+                    float wz = (b0 * wpz[0] + b1 * wpz[1] + b2 * wpz[2]) * d;
+                    if (has_nm)   /* M-LIGHT-N: normale interpolata, poi normalizzata nel nucleo */
+                    {
+                        float n[3];
+                        n[0] = (b0 * nmx[0] + b1 * nmx[1] + b2 * nmx[2]) * d;
+                        n[1] = (b0 * nmy[0] + b1 * nmy[1] + b2 * nmy[2]) * d;
+                        n[2] = (b0 * nmz[0] + b1 * nmz[1] + b2 * nmz[2]) * d;
+                        if (use_det)
+                        {
+                            const float shd = use_sh
+                                ? (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d : 1.0f;
+                            const float du = (b0 * d2x[0] + b1 * d2x[1] + b2 * d2x[2]) * d;
+                            const float dv = (b0 * d2y[0] + b1 * d2y[1] + b2 * d2y[2]) * d;
+                            lv = (int)gmb_3d_light_eval_n_detail(env, wx, wy, wz, n,
+                                    mat->light, d, shd, mat->detail, mat->detail_w,
+                                    mat->detail_h, mat->bilinear, du, dv);
+                        }
+                        else if (use_sh)
+                        {
+                            const float shd = (b0 * shx[0] + b1 * shx[1] + b2 * shx[2]) * d;
+                            lv = (int)gmb_3d_light_eval_n_shadow(env, wx, wy, wz, n,
+                                                                 mat->light, d, shd);
+                        }
+                        else
+                            lv = (int)gmb_3d_light_eval_n(env, wx, wy, wz, n, mat->light, d);
+                    }
+                    else
+                        lv = (int)gmb_3d_light_eval(env, wx, wy, wz, mat->light, d);
+                }
+                if (lv != 255)
+                {
+                    cr = (cr * lv) / 255;
+                    cg = (cg * lv) / 255;
+                    cb = (cb * lv) / 255;
+                }
             }
             /* Traslucido (M-PALALPHA): alpha 255 = meta' e meta', alpha < 255 = quella
              * frazione, alpha 0 = niente. Masked e opachi non arrivano qui col blend. */

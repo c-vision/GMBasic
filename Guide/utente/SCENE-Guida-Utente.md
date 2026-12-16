@@ -495,6 +495,58 @@ illuminato e in ombra: `16777215`, `16777215`, `2631720`) e
 `6316128`, e la normale interpolata fra i due estremi). Sample:
 `shared/samples/3d/LightFaces.bas` (il sole gira attorno a torri e pilastri).
 
+### `SCENE LIGHT dx, dy, dz, livello, r, g, b` — luce colorata
+
+La **stessa** luce direzionale con il colore: sette argomenti invece di quattro, la forma la
+decide il numero di argomenti (`SCENE LIGHT` non è un verbo nuovo).
+
+| parametro | significato |
+|---|---|
+| `r, g, b` | colore della luce, `0…255` per canale (clampato e arrotondato all'intero più vicino); `NaN`/`Inf` sono un errore esplicito `SCENE LIGHT: colore non finito` |
+
+Il colore pesa **solo sulla direzionale**; le lampade restano additive neutre e l'ambiente di
+`40` resta neutro. Per una faccia senza normali, con `cos` il coseno quantizzato `0…255` di
+sempre: `dcol = livello * col / 255` e `luce_c = round(40 + (dcol - 40) * cos / 255)` per ogni
+canale. Con le normali di vertice: `luce_c = round(base_c * (1 - k + k * f * col / 255))`, dove
+`f` è il termine di Lambert di prima.
+
+Un `SCENE LIGHT` a **quattro** argomenti riporta il colore a bianco (`255, 255, 255`), cioè al
+percorso scalare di sempre: senza colore i byte del frame non cambiano. La luce colorata è
+**stato del materiale**: sopravvive a `SCENE RESET`, come le altre forme di `LIGHT`.
+
+```basic
+SCENE LIGHT 0.4, 0.9, 0.2, 235, 255, 180, 90    ' sole arancione
+SCENE LIGHT 0.4, 0.9, 0.2, 235                  ' torna bianco
+```
+
+MiniTest: `shared/minitests/3d/scene_light_color.bas` (colore bianco a 7 argomenti `16777215`,
+colore `255,128,0` su faccia rivolta `16744448`, normali di vertice con `0,255,64` `65344`,
+faccia di taglio in ambiente neutro `2631720`, luce colorata che sopravvive a `RESET`
+`16711680`). Sample: `shared/samples/3d/ColorLightTone.bas`.
+
+### Tonemap del frame: `AI SET OPTION "scene.tone", "1"`
+
+Il tonemap è un'**opzione del registro** (`AI SET OPTION`, come `scene.no_gpu`), non una parola
+chiave nuova e non una variabile d'ambiente. È spento di default: `""`, `0`, `off`, `false`,
+`no` lo spengono, qualunque altro valore lo accende. Viene letto a ogni `SCENE RENDER`.
+
+È un Reinhard con **esposizione 2** sul frame intero: `out = round(255 * x / (1 + x))` con
+`x = 2c / 255`, cioè `(1022 * c + 255) / (510 + 4 * c)` in aritmetica intera. Il bianco `255`
+diventa `170` (`0xAA`), i mezzi toni si comprimono senza scattare, il nero resta nero.
+Il passaggio avviene **dopo** il readback del renderer hardware e **prima** di `HASH`, `SAVE`,
+`PIXEL` e dell'overlay `DEBUG`: software e hardware danno gli stessi byte.
+
+```basic
+AI SET OPTION "scene.tone", "1"    ' tonemap acceso
+SCENE RENDER
+AI SET OPTION "scene.tone", ""     ' tonemap spento
+```
+
+MiniTest: `shared/minitests/3d/scene_light_color.bas` (bianco `0xFFAA` → `11184810`, rosso
+`0xAA0000` → `11141120`, fondo `0x1B273E` → `1779518`; spento torna `16777215`). Chi scrive la
+voce nel test deve svuotarla alla fine: il registro è persistito in `app.settings.json` come
+`scene.no_gpu`.
+
 ### `SCENE LAMP n, x, y, z, raggio, quantità`
 
 Accende una **lampada puntiforme**. `n` è lo slot `0…7` (otto lampade per scena, come

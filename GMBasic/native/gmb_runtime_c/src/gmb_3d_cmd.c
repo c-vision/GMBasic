@@ -119,6 +119,9 @@ static float   g_scene_yaw = 0.0f, g_scene_pitch = 0.0f;
 static int      g_scene_lit = 0;
 static double   g_scene_light_dir[3] = { 0.0, 1.0, 0.0 };
 static int      g_scene_light_level = 255;
+/* M-LIGHT-COLOR: colore della direzionale 0..255 per canale. 255,255,255 è il
+ * bianco (percorso di sempre); la forma a 4 argomenti lo riporta a bianco. */
+static int      g_scene_light_r = 255, g_scene_light_g = 255, g_scene_light_b = 255;
 /* `g_scene.lit_tri`: luce calcolata per triangolo quando LIGHT è attiva. */
 
 /* Flag di MATERIALE (idea #5): il kernel li ha già in `gmb_3d_material_t` (bilinear,
@@ -724,12 +727,40 @@ int64_t gmb_scene_light(double dx, double dy, double dz, int64_t level)
     g_scene_light_dir[1] = dy / len;
     g_scene_light_dir[2] = dz / len;
     g_scene_light_level = g_scene_clampi(level);
+    g_scene_light_r = g_scene_light_g = g_scene_light_b = 255;   /* forma neutra */
     g_scene_lit = 1;
     /* P11.4: l'ombra del rilievo dipende dalla direzione della luce: se è
      * accesa, il prossimo UPDATE/RENDER ricostruisce la banda. */
     gmb_3d_terrain_shadow_light_changed();
     return GMB_3D_OK;
 }
+
+/* SCENE LIGHT dx, dy, dz, livello, r, g, b: la stessa direzionale con il colore
+ * della luce (0..255 per canale, clampato). Il colore pesa solo sulla parte
+ * direzionale: le lampade restano additive neutre. La banda RGB dei triangoli
+ * si riserva QUI, alla dichiarazione, non nel frame (R4). */
+int64_t gmb_scene_light_color(double dx, double dy, double dz, int64_t level,
+                              double r, double g, double b)
+{
+    int frc = g_scene_finite("SCENE LIGHT: colore non finito", r);
+    if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE LIGHT: colore non finito", g);
+    if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE LIGHT: colore non finito", b);
+    if (frc != GMB_3D_OK) return frc;
+    const int cr = g_scene_clampi((int64_t)(r + 0.5));
+    const int cg = g_scene_clampi((int64_t)(g + 0.5));
+    const int cb = g_scene_clampi((int64_t)(b + 0.5));
+    if (cr != 255 || cg != 255 || cb != 255)
+    {
+        if (gmb_3d_scene_litrgb_touch() != GMB_3D_OK) return GMB_3D_E_ARG;
+    }
+    const int64_t rc = gmb_scene_light(dx, dy, dz, level);
+    if (rc != GMB_3D_OK) return rc;
+    g_scene_light_r = cr;
+    g_scene_light_g = cg;
+    g_scene_light_b = cb;
+    return GMB_3D_OK;
+}
+
 
 /* SCENE SMOOTH|ALPHA|TWOSIDED on|off: i tre flag del materiale del kernel. ON = 1.
  * Nessuna logica qui: il rasterizzatore legge già `gmb_3d_material_t`. */
@@ -1251,44 +1282,15 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
      * M-LIGHT-D: se l'oggetto ha le NORMALI DI VERTICE la direzionale la applica
      * il kernel per pixel (normale interpolata: nessun gradino di faccia), quindi
      * qui non si calcola — una seconda ombreggiatura per faccia la sommerebbe. */
+    /* M-LIGHT-COLOR: la direzionale colorata viaggia per canale anche sulle facce
+     * senza normali; il colore si applica qui (dentro la luce per faccia), mentre
+     * le mesh con normali lo ricevono dal nucleo RGB nel rasterizzatore. */
+    const int colored = (g_scene_lit && g_scene_env.dir_colored) ? 1 : 0;
     if (g_scene_lit && !g->has_nrm)
-    {
-        for (int t = 0; t < g->ntri; t++)
-        {
-            const float* pa = pos + (size_t)(g->first_vert + g_scene.idx[(size_t)(g->first_tri + t) * 3 + 0]) * 3;
-            const float* pb = pos + (size_t)(g->first_vert + g_scene.idx[(size_t)(g->first_tri + t) * 3 + 1]) * 3;
-            const float* pc = pos + (size_t)(g->first_vert + g_scene.idx[(size_t)(g->first_tri + t) * 3 + 2]) * 3;
-            double ax = (double)model[0] * pa[0] + (double)model[4] * pa[1] + (double)model[8]  * pa[2] + (double)model[12];
-            double ay = (double)model[1] * pa[0] + (double)model[5] * pa[1] + (double)model[9]  * pa[2] + (double)model[13];
-            double az = (double)model[2] * pa[0] + (double)model[6] * pa[1] + (double)model[10] * pa[2] + (double)model[14];
-            double bx = (double)model[0] * pb[0] + (double)model[4] * pb[1] + (double)model[8]  * pb[2] + (double)model[12];
-            double by = (double)model[1] * pb[0] + (double)model[5] * pb[1] + (double)model[9]  * pb[2] + (double)model[13];
-            double bz = (double)model[2] * pb[0] + (double)model[6] * pb[1] + (double)model[10] * pb[2] + (double)model[14];
-            double cx = (double)model[0] * pc[0] + (double)model[4] * pc[1] + (double)model[8]  * pc[2] + (double)model[12];
-            double cy = (double)model[1] * pc[0] + (double)model[5] * pc[1] + (double)model[9]  * pc[2] + (double)model[13];
-            double cz = (double)model[2] * pc[0] + (double)model[6] * pc[1] + (double)model[10] * pc[2] + (double)model[14];
-            double e1x = bx - ax, e1y = by - ay, e1z = bz - az;
-            double e2x = cx - ax, e2y = cy - ay, e2z = cz - az;
-            double nx = e1y * e2z - e1z * e2y;
-            double ny = e1z * e2x - e1x * e2z;
-            double nz = e1x * e2y - e1y * e2x;
-            double nl = sqrt(nx * nx + ny * ny + nz * nz);
-            int q = 0;                       /* coseno quantizzato 0..255 */
-            if (nl > 1e-12)
-            {
-                double dot = (nx * g_scene_light_dir[0] + ny * g_scene_light_dir[1]
-                              + nz * g_scene_light_dir[2]) / nl;
-                if (dot > 0.0)
-                {
-                    q = (int)(dot * 255.0 + 0.5);
-                    if (q > 255) q = 255;
-                }
-            }
-            int l = GMB_SCENE_AMBIENT + ((g_scene_light_level - GMB_SCENE_AMBIENT) * q) / 255;
-            if (l < 0) l = 0; else if (l > 255) l = 255;
-            g_scene.lit_tri[t] = (unsigned char)l;
-        }
-    }
+        gmb_3d_light_faces(model, pos, g_scene.idx, g->ntri, g->first_vert, g->first_tri,
+                           g_scene_light_dir, g_scene_light_level, colored,
+                           g_scene_light_r, g_scene_light_g, g_scene_light_b,
+                           g_scene.lit_tri, g_scene.lit_rgb);
 
     gmb_3d_mesh_t m;
     m.pos = pos + (size_t)g->first_vert * 3;
@@ -1372,7 +1374,9 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     /* M-LIGHT-D: con le normali di vertice la tabella per faccia NON si usa (non
      * è nemmeno calcolata): la direzionale la applica il kernel per pixel. Se la
      * si desse comunque al batching, i run leggerebbero valori vecchi. */
-    const unsigned char* lights = (g_scene_lit && !g->has_nrm) ? g_scene.lit_tri : NULL;
+    const int use_rgb = colored;
+    const unsigned char* lights = (g_scene_lit && !g->has_nrm && !colored) ? g_scene.lit_tri : NULL;
+    const unsigned char* lights_rgb = (g_scene_lit && !g->has_nrm && colored) ? g_scene.lit_rgb : NULL;
     /* P8/GLTF-MULTI: la texture può cambiare DENTRO l'oggetto. `tri_tex[t]` è lo
      * slot del triangolo (0 = texture dell'oggetto), quindi il run si spezza
      * anche quando cambia la texture: un modello con più materiali testurizzati
@@ -1381,14 +1385,42 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     int start = 0;
     while (start < g->ntri)
     {
-        unsigned char light = lights ? lights[start] : mlight;
+        unsigned char l3[3];
+        if (lights_rgb)
+        {
+            l3[0] = lights_rgb[(size_t)start * 3u + 0u];
+            l3[1] = lights_rgb[(size_t)start * 3u + 1u];
+            l3[2] = lights_rgb[(size_t)start * 3u + 2u];
+        }
+        else if (lights)
+            l3[0] = l3[1] = l3[2] = lights[start];
+        else
+            l3[0] = l3[1] = l3[2] = mlight;
         int tex = ttex ? ttex[g->first_tri + start] : 0;
         int n = 1;
-        while (start + n < g->ntri
-               && (lights ? lights[start + n] : mlight) == light
-               && (ttex ? ttex[g->first_tri + start + n] : 0) == tex) n++;
+        while (start + n < g->ntri)
+        {
+            unsigned char o3[3];
+            if (lights_rgb)
+            {
+                o3[0] = lights_rgb[(size_t)(start + n) * 3u + 0u];
+                o3[1] = lights_rgb[(size_t)(start + n) * 3u + 1u];
+                o3[2] = lights_rgb[(size_t)(start + n) * 3u + 2u];
+            }
+            else if (lights)
+                o3[0] = o3[1] = o3[2] = lights[start + n];
+            else
+                o3[0] = o3[1] = o3[2] = mlight;
+            if (o3[0] != l3[0] || o3[1] != l3[1] || o3[2] != l3[2]) break;
+            if ((ttex ? ttex[g->first_tri + start + n] : 0) != tex) break;
+            n++;
+        }
 
-        mat.light = light;
+        mat.light = l3[0];
+        mat.light_rgb = (unsigned char)use_rgb;
+        mat.light_r = l3[0];
+        mat.light_g = l3[1];
+        mat.light_b = l3[2];
         mat.rgba = obj_tex;
         mat.tw = obj_tex_w;
         mat.th = obj_tex_h;
@@ -1488,6 +1520,13 @@ int64_t gmb_scene_render(void)
     g_scene_env.dir[0] = (float)g_scene_light_dir[0];
     g_scene_env.dir[1] = (float)g_scene_light_dir[1];
     g_scene_env.dir[2] = (float)g_scene_light_dir[2];
+    /* M-LIGHT-COLOR: il colore della direzionale entra nell'ambiente solo se non
+     * e' bianco; a 0 il percorso scalare resta quello di sempre. */
+    g_scene_env.dir_colored = (g_scene_lit && (g_scene_light_r != 255
+        || g_scene_light_g != 255 || g_scene_light_b != 255)) ? 1u : 0u;
+    g_scene_env.dir_r = (unsigned char)g_scene_light_r;
+    g_scene_env.dir_g = (unsigned char)g_scene_light_g;
+    g_scene_env.dir_b = (unsigned char)g_scene_light_b;
 
     /* M-ORDER: cielo -> opachi/masked -> thing da lontano a vicino ->
      * traslucidi da lontano a vicino. */
@@ -1612,6 +1651,12 @@ int64_t gmb_scene_render(void)
         rc = gmb_3d_hw_end(&g_scene_target);
         if (rc != GMB_3D_OK) return rc;
     }
+
+    /* M-TONE: tonemap Reinhard con esposizione 2 sul frame intero (dopo il
+     * readback cosi' software e hardware danno gli stessi byte; l'overlay DEBUG
+     * resta fuori). La formula e il flag stanno in gmb_3d_light.c. */
+    if (gmb_3d_tone_active())
+        gmb_3d_tone_apply(g_scene_target.argb, g_scene_target.w, g_scene_target.h);
 
     /* SCENE DEBUG 2+: spigoli del tronco di vista, disegnati DOPO la scena (overlay
      * sempre visibile: niente depth test). L'hash qui sotto li include, così un test

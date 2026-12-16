@@ -143,6 +143,13 @@ typedef struct gmb_3d_material {
      * l'UV2 del vertice. NULL = percorso di sempre, byte identici. */
     const unsigned char* detail;
     int detail_w, detail_h;
+    /* M-LIGHT-COLOR — luce COLORATA: con `light_rgb` = 1 la luce base e' il
+     * triplo (light_r, light_g, light_b) invece del solo scalare `light`. Per le
+     * facce senza normali i tre byte arrivano gia' con il colore della direzionale
+     * (`SCENE LIGHT ..., r, g, b`); per le mesh con normali il nucleo RGB applica
+     * il colore della direzionale per canale. 0 = percorso scalare di sempre. */
+    unsigned char light_rgb;
+    unsigned char light_r, light_g, light_b;
 } gmb_3d_material_t;
 
 /* Mesh indicizzata, vertici in coordinate MONDO: pos nv*3, uv nv*2 (NULL quando
@@ -270,6 +277,11 @@ typedef struct gmb_3d_env {
      * non si applica qui: la calcola `SCENE LIGHT` per triangolo in gmb_3d_cmd.c. */
     float dir[3];
     int   dir_level;
+    /* M-LIGHT-COLOR — colore della direzionale 0..255 per canale. Si legge solo
+     * se `dir_colored` = 1 (colore diverso dal bianco): a 0 il percorso resta
+     * quello scalare di sempre. */
+    unsigned char dir_colored;
+    unsigned char dir_r, dir_g, dir_b;
     /* 1 = i derivati sono validi per QUESTO ambiente: `inv_fog` e quelli di tutte
      * le lampade. Lo mette gmb_3d_env_prepare. A 0 il nucleo ne prepara una copia
      * locale, quindi un ambiente riempito a mano resta corretto; chi lo modifica
@@ -807,6 +819,11 @@ int64_t gmb_scene_camera(double x, double y, double z,
  * ambiente(40)→livello è intera: stessi byte su tutte le gambe. Con LIGHT attiva la
  * luce per faccia sostituisce la tabella fissa delle 6 facce del cubo. */
 int64_t gmb_scene_light(double dx, double dy, double dz, int64_t level);
+/* SCENE LIGHT dx, dy, dz, livello, r, g, b: la stessa direzionale con il colore
+ * della luce (0..255 per canale, clampato). La forma a 4 argomenti riporta il
+ * colore a bianco (255,255,255): comportamento di sempre. */
+int64_t gmb_scene_light_color(double dx, double dy, double dz, int64_t level,
+                              double r, double g, double b);
 /* SCENE LAMP n, x, y, z, radius, amount [, dx, dy, dz, angle]: lampada 0..7.
  * Senza direzione e' puntiforme; con la direzione (puntata) e `angle` in gradi
  * (semiangolo del cono) e' uno spot: pieno sull'asse, zero al bordo (M-LIGHT).

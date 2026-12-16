@@ -193,6 +193,20 @@ float* gmb_3d_scene_uv2_buf(void)
     return gmb_3d_scene_uv2_touch() == GMB_3D_OK ? g_geom.uv2 : NULL;
 }
 
+/* M-LIGHT-COLOR — luce RGB per triangolo: tre byte, allocata al primo
+ * `SCENE LIGHT` colorato (come shade/uv2: una scena senza colore non la paga). */
+int gmb_3d_scene_litrgb_touch(void)
+{
+    if (g_geom.lit_rgb != NULL) return GMB_3D_OK;
+    if (g_geom.cap_t <= 0 && gmb_3d_scene_reserve_tris(GMB_SCENE_TRIS_INIT) != GMB_3D_OK)
+        return GMB_3D_E_ARG;
+    unsigned char* p = (unsigned char*)malloc((size_t)g_geom.cap_t * 3u);
+    if (p == NULL) return buf_fail();
+    g_geom.lit_rgb = p;
+    gmb_3d_note_alloc(1);
+    return GMB_3D_OK;
+}
+
 int gmb_3d_scene_reserve_tris(int need)
 {
     if (need <= g_geom.cap_t) return GMB_3D_OK;
@@ -208,9 +222,14 @@ int gmb_3d_scene_reserve_tris(int need)
     unsigned char* lit = (unsigned char*)malloc(c * sizeof(unsigned char));
     /* P8/GLTF-MULTI: slot della texture per triangolo (0 = quella dell'oggetto). */
     unsigned char* ttex = (unsigned char*)malloc(c * sizeof(unsigned char));
-    if (idx == NULL || light == NULL || lit == NULL || ttex == NULL)
+    /* M-LIGHT-COLOR: se la luce colorata e' gia' stata accesa, anche la banda
+     * RGB cresce con i triangoli (tre byte per triangolo). */
+    const int want_rgb = (g_geom.lit_rgb != NULL);
+    unsigned char* lrgb = want_rgb ? (unsigned char*)malloc(c * 3u) : NULL;
+    if (idx == NULL || light == NULL || lit == NULL || ttex == NULL
+        || (want_rgb && lrgb == NULL))
     {
-        free(idx); free(light); free(lit); free(ttex);
+        free(idx); free(light); free(lit); free(ttex); free(lrgb);
         return buf_fail();
     }
     if (used > 0)
@@ -219,11 +238,14 @@ int gmb_3d_scene_reserve_tris(int need)
         memcpy(light, g_geom.light,  used * sizeof(unsigned char));
         memcpy(lit,   g_geom.lit_tri, used * sizeof(unsigned char));
         memcpy(ttex,  g_geom.tri_tex, used * sizeof(unsigned char));
+        if (want_rgb) memcpy(lrgb, g_geom.lit_rgb, used * 3u);
     }
     free(g_geom.idx); free(g_geom.light); free(g_geom.lit_tri); free(g_geom.tri_tex);
+    free(g_geom.lit_rgb);
     g_geom.idx = idx; g_geom.light = light; g_geom.lit_tri = lit; g_geom.tri_tex = ttex;
+    g_geom.lit_rgb = lrgb;
     g_geom.cap_t = cap;
-    gmb_3d_note_alloc(4);   /* indici, luce dichiarata, luce calcolata, texture per triangolo */
+    gmb_3d_note_alloc(4u + (want_rgb ? 1u : 0u));   /* indici, luce dichiarata, luce calcolata, texture, RGB opzionale */
     return GMB_3D_OK;
 }
 
@@ -349,6 +371,8 @@ double gmb_3d_scene_bytes(void)
     /* P11.6: due float per vertice quando la banda UV2 del dettaglio esiste. */
     if (g_geom.uv2 != NULL) v += (size_t)g_geom.cap_v * 2u * sizeof(float);
     size_t t = (size_t)g_geom.cap_t * (3u * sizeof(int) + 3u);
+    /* M-LIGHT-COLOR: tre byte per triangolo solo se la banda RGB esiste. */
+    if (g_geom.lit_rgb != NULL) t += (size_t)g_geom.cap_t * 3u;
     /* P8/M-LINE: sei float per segmento riservato, più l'indice della catena. */
     size_t l = (size_t)g_geom.cap_l * (6u * sizeof(float) + sizeof(int));
     size_t o = (size_t)g_geom.cap_o * (sizeof(gmb_scene_obj_t) + sizeof(int) + sizeof(float)

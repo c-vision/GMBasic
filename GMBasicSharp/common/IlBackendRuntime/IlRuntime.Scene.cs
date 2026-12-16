@@ -146,6 +146,11 @@ public static partial class IlRuntime
     public static void SceneLight(double dx, double dy, double dz, long level)
         => CommonLib.Scene3DNative.Light(dx, dy, dz, level);
 
+    // SCENE LIGHT dx, dy, dz, livello, r, g, b: direzionale con il colore della luce.
+    public static void SceneLightColor(double dx, double dy, double dz, long level,
+                                       double r, double g, double b)
+        => CommonLib.Scene3DNative.LightColor(dx, dy, dz, level, r, g, b);
+
     // Flag di materiale (idea #5).
     public static void SceneSmooth(long on) => CommonLib.Scene3DNative.Smooth(on);
     public static void SceneAa(long on) => CommonLib.Scene3DNative.Aa(on);

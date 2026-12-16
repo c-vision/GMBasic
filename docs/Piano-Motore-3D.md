@@ -1,7 +1,7 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
 > **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione e **P10** (terrain georeferenziato), che è un piano autonomo con le proprie accettazioni, **chiuso il 2026-12-13** (P10.1–P10.9 consegnati, verifica in §P10.9). Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 è chiuso (2026-11-27, nove blocchi)**: culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli), **raggi** (`SHOOT`/`USE`/`SEES`), **statistiche** (`SCENE.STATS`), keyframe TRS, LOD, instancing, skinning a 64 ossa e **piste di chiavi degli ossi** (`SCENE ANIM`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `shared/samples/3d/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è chiuso (blocchi 1–9, l'ultimo `INPUT` a campi)**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 è chiuso**: gli otto blocchi hanno il motore C e il blocco 8 (superficie BASIC dei layer) è consegnato il 2026-11-29; il **blocco 2 è chiuso** il 2026-11-30 (`COLLIDEPIXELS`), il **blocco 3 è chiuso** il 2026-11-30 (`SPRITE SIZE/PATH/MOVETO` + le sei letture, con MiniTest/sample/guida a quattro gambe), il **blocco 4 è chiuso** lo stesso giorno (`TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture, con MiniTest/sample/guida a quattro gambe) e il **blocco 5 è chiuso** il 2026-12-01 (`PRINT USING`, `DESIGN` e `PEEK`/`POKE` a parità quattro gambe, con MiniTest, sample e guida); il **blocco 6 (`S`/`A`/`X`) è chiuso** il 2026-11-29 con `X<var$>` su tutte e quattro le gambe.
-> **P11 — chiuso (2026-12-15)**: il perimetro che P10 ha lasciato fuori di proposito (immagine ortorettificata, ri-ancoraggio ENU, stitching, ombra del rilievo, acqua, dettaglio, scrittura delle quote, geoide, tile vettoriali) è in blocchi numerati con la loro accettazione misurabile, in §P11, e l'ultimo blocco (P11.9) è consegnato il 2026-12-15. **`PH` (hardware con parità) è consegnato il 2026-12-15**, fuori numerazione: renderer OpenGL 3.2 core offscreen caricato a runtime su macOS, `SCENE HARDWARE|SOFTWARE`, `SCENE.HWAVAIL`/`SCENE.RENDERER`, gate `check_3d_renderers.sh` con 10 scene (media max 0,90/255, pixel diversi max 1%) e SKIP dichiarato senza GPU.
+> **P11 — chiuso (2026-12-15)**: il perimetro che P10 ha lasciato fuori di proposito (immagine ortorettificata, ri-ancoraggio ENU, stitching, ombra del rilievo, acqua, dettaglio, scrittura delle quote, geoide, tile vettoriali) è in blocchi numerati con la loro accettazione misurabile, in §P11, e l'ultimo blocco (P11.9) è consegnato il 2026-12-15. **`PH` (hardware con parità) è consegnato il 2026-12-15**, fuori numerazione: renderer OpenGL 3.2 core offscreen caricato a runtime su macOS, `SCENE HARDWARE|SOFTWARE`, `SCENE.HWAVAIL`/`SCENE.RENDERER`, gate `check_3d_renderers.sh` con 10 scene (media max 0,90/255, pixel diversi max 1%) e SKIP dichiarato senza GPU. **Luci colorate + tonemap (fuori numerazione, oltre Engine1999) sono consegnati il 2026-12-16**: `SCENE LIGHT dx, dy, dz, livello [, r, g, b]` e opzione `scene.tone` (Reinhard esposto 2) con MiniTest `scene_light_color.bas`, sample `ColorLightTone.bas`, guida e specifica `M-LIGHT-COLOR`/`M-TONE`.
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -207,7 +207,7 @@ Funzioni: `SCENE.X/Y/Z/EYE/YAW/PITCH/LIFT/HIT/FLOORZ/FLOORAT/CEILAT/TON/TX/TY/TZ
 | Keyframe TRS | `SCENE KEY o, t, x,y,z,yaw,pitch,roll` + `SCENE TIME t` | animazioni dichiarative — **consegnato** 2026-11-27 (M-KEY, `P5-KEY ok=49`, `scene_key.bas` su quattro gambe) |
 | LOD + culling spaziale | `SCENE LOD o, dist, mesh` (culling interno) | Engine1999: "no spatial culling" — **consegnato** 2026-11-27 (M-LOD, `P5-LOD ok=35`, `scene_lod.bas` su quattro gambe) |
 | Instancing per materiale | `SCENE INSTANCE o, src` | geometria e materiale (flag, luce base) dichiarati una volta e condivisi da N oggetti, trasformazione e tinta proprie — **consegnato** 2026-11-27 (M-INST, `P5-INST ok=92`, `scene_instance.bas` su quattro gambe) |
-| Luci colorate + tonemap | `SCENE LIGHT color`, opzione `tone` | là solo additive neutre |
+| Luci colorate + tonemap | `SCENE LIGHT dx, dy, dz, livello [, r, g, b]`, opzione `scene.tone` | là solo additive neutre — **consegnato** 2026-12-16 (M-LIGHT-COLOR/M-TONE, `scene_light_color.bas` + `ColorLightTone.bas` su quattro gambe, tonemap `scene.tone` Reinhard esposto 2) |
 | Ombre (shadow map low-res, PCF-lite) | `SCENE SHADOWS 0..2` | assente |
 | Tilt vero | `WORLD CAMERA … roll` | là shear ~30° |
 | Buchi tra piani | `WORLD PORTALHOLE` | là non fatto |
@@ -219,7 +219,7 @@ Funzioni: `SCENE.X/Y/Z/EYE/YAW/PITCH/LIFT/HIT/FLOORZ/FLOORAT/CEILAT/TON/TX/TY/TZ
 | Debug | `SCENE DEBUG 0..3` (wireframe, frustum, normali) | overlay cumulativo nel rasterizzatore: modi 0 spento / 1 wireframe dei triangoli disegnati / 2 + frustum / 3 + normali; non scrive la profondità, non conta nelle statistiche, `0` riporta al frame identico — **consegnato** 2026-12-01 (M-DEBUG, `scene_debug.bas` su quattro gambe) |
 | Statistiche | `SCENE.STATS("tris"|"draw"|"culled"|"pixels"|"objs"|"bytes"|"allocs"|"renders"|"renders_max")` | misure, non impressioni; il tempo (`ms`) si misura fuori (`bench_3d.sh`), non nel frame (`M-STATS-MS`) |
 
-> Le righe di questa tabella senza «consegnato» (luci colorate + tonemap, ombre, tilt vero,
+> Le righe di questa tabella senza «consegnato» (ombre, tilt vero,
 > `WORLD PORTALHOLE`, terrain, particelle, post-FX) sono **extra oltre Engine1999**
 > elencati per completezza, **non** voci di accettazione di P0–P9: non sono consegnate e non
 > bloccano la chiusura del piano. Il terrain fa eccezione: ha un piano autonomo in **P10**, con
@@ -2303,8 +2303,8 @@ MiniTest headless restano software; `SCENE HARDWARE` esplicito usa CGL anche hea
 errore catturabile se GPU/OpenGL manca (`SCENE HARDWARE: renderer hardware non disponibile`);
 la scelta sopravvive a `RESET`/`CLEAR`. I due comandi hanno TokenKind dedicati (`SceneHardware`,
 `SceneSoftware`), syscall VM/C `614`/`615`, mapping C#/IL/PCode e FFI in `scene.inc` +
-`Scene3DNative.cs`; i file runtime toccati restano sotto soglia (`gmb_3d_cmd.c` **1784**,
-`gmb_3d_frame.c` **1190**, `gmb_3d_line.c` **146**).
+`Scene3DNative.cs`; i file runtime toccati restano in soglia (`gmb_3d_cmd.c` **1829** con
+baseline aggiornata, `gmb_3d_frame.c` **975**, `gmb_3d_light.c` **434**, `gmb_3d_line.c` **146**).
 
 Ramo senza GPU (`HWAVAIL=0`) verificabile in modo ripetibile anche su macchina con GPU: la voce
 `scene.no_gpu` del registro opzioni (`AI SET OPTION "scene.no_gpu", "1"`, mai una variabile
@@ -2327,6 +2327,37 @@ exit 0 con le **23 golden `diff=0`**; `gen_c_tokenkind --check` e `check_enum_id
 dichiarati: in hardware `PICK`, contatore `pixels` di `STATS`/`PIXELS`, normal map di dettaglio,
 `DEBUG` wireframe/normali e `AA` restano software o non si applicano; l'overlay del frustum resta
 software dopo il readback.
+
+---
+
+### Luci colorate + tonemap — **consegnato il 2026-12-16** (extra oltre Engine1999, fuori numerazione)
+
+* **Luce colorata (`M-LIGHT-COLOR`)**: `SCENE LIGHT dx, dy, dz, livello [, r, g, b]` — stessa
+  syscall `SCENE_LIGHT` con due arità (`4`/`7`, nessun TokenKind nuovo); con 7 argomenti il colore
+  `0…255` per canale (clampato e arrotondato; `NaN`/`Inf` → errore `SCENE LIGHT: colore non finito`)
+  pesa solo sul termine direzionale; le lampade restano additive neutre e l'ambiente di `40`
+  resta neutro. La forma a 4 argomenti riporta il colore a bianco. Per faccia:
+  `dcol = livello·col/255`, `luce_c = round(40 + (dcol−40)·cos/255)` in `gmb_3d_scene.lit_rgb`
+  (3 byte/triangolo allocati pigramente, `STATS("bytes")` invariato senza colore); con normali di
+  vertice: `luce_c = round(lv_c·(1−k+k·f·col/255))`. Stato di materiale che sopravvive a `RESET`.
+* **Tonemap (`M-TONE`)**: opzione del registro `scene.tone` via `AI SET OPTION "scene.tone", "1"`
+  (nessuna variabile d'ambiente; `""`/`0`/`off`/`false`/`no` spento, letto a ogni `RENDER`):
+  Reinhard esposto 2 sul frame intero, `out = (1022c + 255)/(510 + 4c)` (bianco 255→170), dopo
+  il readback hardware e prima di `DEBUG`/`HASH`/`SAVE`/`PIXEL`. Software e hardware danno gli
+  stessi byte.
+* **File**: luce spostata da `gmb_3d_frame.c` a `src/gmb_3d_light.c` (**434 righe**: nucleo
+  scalare invariato byte-per-byte + nucleo RGB, facce, tonemap); `gmb_3d_cmd.c` **1829** (baseline
+  da 1809 a 1829); `gmb_3d_raster.c` e `gmb_3d_hw.c` con ramo RGB; `gmb_3d_scene_buf.c` con
+  `lit_rgb` pigra; superficie sulle 4 gambe (`gmb_c99_emit_3d.c`, parser C#,
+  `IlProgramCompiler.Scene.cs`, `IlRuntime.Scene.cs`, `Scene3DNative.LightColor`,
+  `PCodeProcessor.Syscalls.cs`, `gmb_vm_core.c` `vm_sys_scene_light`).
+* **Verifica**: MiniTest `3d/scene_light_color.bas` →
+  `white7= 16777215|col= 16744448|face= 65344|amb= 2631720|hdiff= 1|toned= 11184810|tonered= 11141120|tonebg= 1779518|off= 16777215|keep= 16711680|neutral= 16777215`
+  (C99Native con `cc` e `tools/sh/zcc`, parità `il == pcode == vmc == c99n`); sample
+  `shared/samples/3d/ColorLightTone.bas` su quattro gambe; confronto hardware/software esatto
+  (media 0,00/255, 0 pixel oltre soglia) su facce colorate, normali colorate e tonemap;
+  regressione `scene_light`, `scene_light_pixel`, `scene_lamp_point_spot`, `scene_colormap`,
+  `scene_stats` PASS. Guida `Guide/utente/SCENE-Guida-Utente.md` (§ luce colorata e tonemap).
 
 ---
 
@@ -2358,7 +2389,7 @@ software dopo il readback.
 | `src/gmb_3d_mesh3.c` | ~600 | attributi, materiali, upload texture |
 | `src/gmb_3d_sector.c` | ~400 | binding su `gm_gfx_sector` |
 | `src/gmb_3d_collide.c` | ~600 | move/shoot/use/sees |
-| `src/gmb_3d_light.c` | ~300 | binding su `gm_gfx_light` |
+| `src/gmb_3d_light.c` | **434 misurate** (2026-12-16) | luce direzionale e lampade (scalare invariato), nucleo RGB, luce per faccia (`lit_rgb`), tonemap `scene.tone` — **fatto in P4/LIGHT-COLOR** |
 | `src/gmb_3d_anim.c` | ~300 | binding su `gm_gfx_anim` |
 | `src/gmb_3d_io.c` | ~700 | JSON (cJSON) world/scene, OBJ/GLB |
 | `src/gmb_3d_audio.c` | ~300 | audio posizionale |

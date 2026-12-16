@@ -127,7 +127,9 @@ public sealed partial class Parser
             TokenKind.SceneObjShow => SceneCmd(command, SceneObjectFlagArgs(parser, "SCENE OBJSHOW o, on|off")),
             TokenKind.SceneObjLight => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE OBJLIGHT o, livello")),
             TokenKind.SceneCamera => SceneCmd(command, SceneArgs(parser, 5, 5, "SCENE CAMERA x, y, z, yaw, pitch")),
-            TokenKind.SceneLight => SceneCmd(command, SceneArgs(parser, 4, 4, "SCENE LIGHT dx, dy, dz, livello")),
+            // 4 argomenti = direzionale neutra; 7 = con il colore della luce (r, g, b).
+            TokenKind.SceneLight => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE LIGHT dx, dy, dz, livello [, r, g, b]", 4, 7)),
             // I tre flag di materiale hanno la stessa forma (un ON/OFF): una sola riga.
             TokenKind.SceneSmooth or TokenKind.SceneAlpha or TokenKind.SceneTwoSided
                 or TokenKind.SceneAa
