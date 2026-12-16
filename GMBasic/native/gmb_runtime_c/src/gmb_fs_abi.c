@@ -19,6 +19,7 @@
 #  include <windows.h>
 #else
 #  include <unistd.h>
+#  include <strings.h>
 #endif
 
 static int fs_all_space(const char* s)
@@ -430,4 +431,73 @@ int gmb_fsabi_create_empty_file(const char* path)
     if (!f) return 2;
     fclose(f);
     return 0;
+}
+
+int gmb_fsabi_same_path(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    char na[4096], nb[4096];
+    gmb_fsabi_normalize(a, na, sizeof(na));
+    gmb_fsabi_normalize(b, nb, sizeof(nb));
+    if (!na[0] || !nb[0]) return 0;
+#if defined(_WIN32) || defined(_WIN64)
+    return _stricmp(na, nb) == 0 ? 1 : 0;
+#else
+    return strcasecmp(na, nb) == 0 ? 1 : 0;
+#endif
+}
+
+int gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len)
+{
+    if (!dst || !*dst || (!content && len > 0)) return -1;
+    if (fs_isfile(dst))
+    {
+        FILE* f = fopen(dst, "rb");
+        if (f)
+        {
+            int same = 1;
+            char buf[4096];
+            size_t total = 0, n;
+            while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
+            {
+                if (total + n > len || memcmp(buf, content + total, n) != 0) { same = 0; break; }
+                total += n;
+            }
+            if (fclose(f) != 0) same = 0;
+            if (same && total == len) return 0;
+        }
+    }
+    char dir[4096];
+    fs_dirname(dst, dir, sizeof(dir));
+    if (dir[0] && !fs_isdir(dir))
+    {
+        if (!gmb_fs_mkdir_p(dir)) return -1;
+    }
+    FILE* out = fopen(dst, "wb");
+    if (!out) return -1;
+    size_t wr = len ? fwrite(content, 1, len, out) : 0;
+    int rc = (wr == len) ? 1 : -1;
+    if (fclose(out) != 0) rc = -1;
+    return rc;
+}
+
+int gmb_fsabi_copy_if_newer(const char* src, const char* dst)
+{
+    if (!src || !*src || !dst || !*dst) return -1;
+    struct stat ss;
+    if (stat(src, &ss) != 0 || !S_ISREG(ss.st_mode)) return 0;
+    char dir[4096];
+    fs_dirname(dst, dir, sizeof(dir));
+    if (dir[0] && !fs_isdir(dir))
+    {
+        if (!gmb_fs_mkdir_p(dir)) return -1;
+    }
+    struct stat ds;
+    if (stat(dst, &ds) == 0)
+    {
+        if (!S_ISREG(ds.st_mode)) return -1;
+        if (ds.st_size == ss.st_size && ds.st_mtime >= ss.st_mtime) return 0;
+    }
+    int rc = fs_copy_one(src, dst);
+    return rc == 0 ? 1 : -1;
 }

@@ -113,4 +113,13 @@ internal static class FileSystemUtilsNative
     internal static bool FileExists(string path) => p_file_exists(path) != 0;
     internal static bool DirExists(string path) => p_dir_exists(path) != 0;
     internal static int CreateEmptyFile(string path) => p_create_empty_file(path);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_same_path", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_same_path([MarshalAs(UnmanagedType.LPUTF8Str)] string a, [MarshalAs(UnmanagedType.LPUTF8Str)] string b);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_write_if_changed", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_write_if_changed([MarshalAs(UnmanagedType.LPUTF8Str)] string dst, byte[] content, nuint len);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_if_newer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_copy_if_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+    internal static bool SamePath(string a, string b) => p_same_path(a, b) != 0;
+    internal static int WriteIfChanged(string dst, byte[] content) => p_write_if_changed(dst, content, (nuint)content.Length);
+    internal static int CopyIfNewer(string src, string dst) => p_copy_if_newer(src, dst);
 }

@@ -746,3 +746,13 @@ locale → dir eseguibile → `Assets/Config`) vivono in `gmb_settings_abi.c`
 (`System.Text.Json` sui record) e la fusione dei modelli in `Merge`. Originale in
 `deprecated/commonlib/settings/SettingsLoader.cs`.
 Verifica: nuovo `SettingsLoaderCBackedTests` 2/2; build standard verdi.
+
+## commonlib/bundle/ — ProgramBundle helper IO sul runtime C (1 file, 334 righe)
+
+`ProgramBundle.cs`: `SamePath`, `WriteIfChanged` (confronto contenuto + scrittura) e
+`CopyIfNewer` (confronto size/mtime + copia con creazione cartelle) delegano a
+`gmb_fsabi_same_path`, `gmb_fsabi_write_if_changed` e `gmb_fsabi_copy_if_newer` in
+`gmb_fs_abi.c` via `FileSystemUtilsNative.cs`. Restano host adapter la selezione delle
+sezioni runtime/merge JSON (`System.Text.Json`), la lettura di `app.settings.json` e
+l'enumerazione cartelle in `CopyDeclared`. Originale in `deprecated/commonlib/bundle/ProgramBundle.cs`.
+Verifica: nuovo `ProgramBundleCBackedTests` 1/1; build standard verdi.

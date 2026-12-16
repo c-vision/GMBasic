@@ -293,19 +293,15 @@ public static class ProgramBundle
     }
 
     private static bool SamePath(string a, string b)
-    {
-        try { return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase); }
-        catch { return false; }
-    }
+        => FileSystemUtilsNative.SamePath(a, b);
 
     private static void WriteIfChanged(string dst, string content, List<string> written, Action<string>? log)
     {
         try
         {
-            if (File.Exists(dst) && File.ReadAllText(dst) == content) return;   // già aggiornato
-            var d = Path.GetDirectoryName(dst);
-            if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d);
-            File.WriteAllText(dst, content);
+            var rc = FileSystemUtilsNative.WriteIfChanged(dst, System.Text.Encoding.UTF8.GetBytes(content));
+            if (rc < 0) { log?.Invoke($"[bundle] non scritto {dst}"); return; }
+            if (rc == 0) return;
             written.Add(dst);
             log?.Invoke($"[bundle] {Path.GetFileName(dst)}");
         }
@@ -316,16 +312,9 @@ public static class ProgramBundle
     {
         try
         {
-            if (!File.Exists(src)) return;
-            var d = Path.GetDirectoryName(dst);
-            if (!string.IsNullOrEmpty(d)) Directory.CreateDirectory(d);
-            var si = new FileInfo(src);
-            if (File.Exists(dst))
-            {
-                var di = new FileInfo(dst);
-                if (di.Length == si.Length && di.LastWriteTimeUtc >= si.LastWriteTimeUtc) return;
-            }
-            File.Copy(src, dst, overwrite: true);
+            var rc = FileSystemUtilsNative.CopyIfNewer(src, dst);
+            if (rc < 0) { log?.Invoke($"[bundle] non copiato {src}"); return; }
+            if (rc == 0) return;
             written.Add(dst);
             log?.Invoke($"[bundle] {Path.GetFileName(dst)}");
         }
