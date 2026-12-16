@@ -17743,8 +17743,16 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
              * PCode/VM-C/IL, e gestisce anche gli operandi dinamici/val. */
             sb_put(&c->out, "(-("); emit_num_operand(c, e->left); sb_put(&c->out, "))");
         } else if (op_is(e->op, "NOT")) {
-            /* NOT (keyword) = negazione LOGICA su qualunque tipo: (x==0) ? -1 : 0. */
-            sb_put(&c->out, "((("); emit_expr(c, e->left); sb_put(&c->out, ")==0 ? -1.0 : 0.0))");
+            /* NOT (keyword) = negazione LOGICA su qualunque tipo: (x==0) ? -1 : 0.
+             * L'operando va in contesto NUMERICO (`emit_num_operand`, non `emit_expr`):
+             * su una STRINGA `emit_expr` produceva `(gmb_string_t)==0`, che il C rifiuta
+             * ("invalid operands to binary expression ('gmb_string_t' and 'int')").
+             * Il canone delle 4 gambe è la COERCIZIONE NUMERICA, non la verità testuale:
+             * `NOT "abc"` = -1 (gmb_string_to_double("abc")=0 → NOT 0), `NOT "5"` = 0 —
+             * è ciò che fanno IL (`ToDouble`), PCode e VM-C (probe b1j). `emit_num_operand`
+             * avvolge la stringa in `gmb_string_to_double` e il val boxato in
+             * `gmb_val_to_double`, lasciando identici i numerici. */
+            sb_put(&c->out, "((("); emit_num_operand(c, e->left); sb_put(&c->out, ")==0 ? -1.0 : 0.0))");
         } else if (op_is(e->op, "!")) {
             /* ! = NOT BITWISE: ~(long long)x. `emit_num_operand` sballa il lato dinamico
              * (ANY/gmb_val_t) o stringa: `emit_expr` su un gmb_val_t produceva
