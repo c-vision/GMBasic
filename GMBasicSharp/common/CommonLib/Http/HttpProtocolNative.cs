@@ -110,4 +110,18 @@ internal static class HttpProtocolNative
 
     [DllImport(Lib, EntryPoint = "gmb_http_gzip_fast", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr GzipFast(byte[] body, nuint len, out nuint outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_headers_parse", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int HeadersParse([MarshalAs(UnmanagedType.LPUTF8Str)] string? raw,
+        out IntPtr names, out IntPtr values, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_headers_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void HeadersFree(IntPtr names, IntPtr values, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_extract_set_cookies", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ExtractSetCookies([MarshalAs(UnmanagedType.LPUTF8Str)] string? raw,
+        out IntPtr values, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_strings_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void StringsFree(IntPtr values, int count);
 }

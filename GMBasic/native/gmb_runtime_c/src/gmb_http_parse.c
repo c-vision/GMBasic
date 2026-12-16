@@ -821,3 +821,123 @@ unsigned char* gmb_http_gzip_fast(const unsigned char* body, size_t len, size_t*
     if (!body) { if (len) return NULL; body = &empty; }
     return gmb_compress_data("gzip", body, len, out_len);
 }
+
+int gmb_http_headers_parse(const char* raw, char*** names_out, char*** vals_out, int* n_out)
+{
+    if (names_out) *names_out = NULL;
+    if (vals_out) *vals_out = NULL;
+    if (n_out) *n_out = 0;
+    if (!raw) return 0;
+    char** names = NULL; char** vals = NULL; int n = 0, cap = 0;
+    const char* p = raw;
+    while (*p) {
+        const char* nl = strchr(p, '\n');
+        const char* end = nl ? nl : p + strlen(p);
+        const char* e = end;
+        while (e > p && (e[-1] == '\r' || e[-1] == ' ' || e[-1] == '\t')) e--;
+        const char* colon = (const char*)memchr(p, ':', (size_t)(e - p));
+        if (colon && colon > p) {
+            const char* ns = p; const char* ne = colon;
+            while (ns < ne && isspace((unsigned char)*ns)) ns++;
+            while (ne > ns && isspace((unsigned char)ne[-1])) ne--;
+            const char* vs = colon + 1;
+            while (vs < e && isspace((unsigned char)*vs)) vs++;
+            const char* ve = e;
+            while (ve > vs && isspace((unsigned char)ve[-1])) ve--;
+            if (ns < ne) {
+                int found = -1;
+                for (int i = 0; i < n; i++) {
+                    size_t klen = strlen(names[i]);
+                    if (klen == (size_t)(ne - ns) && strncasecmp(names[i], ns, klen) == 0) { found = i; break; }
+                }
+                if (found >= 0) {
+                    size_t oldl = strlen(vals[found]);
+                    size_t vl = (size_t)(ve - vs);
+                    char* nv = (char*)malloc(oldl + 2 + vl + 1);
+                    if (nv) {
+                        memcpy(nv, vals[found], oldl);
+                        nv[oldl] = ','; nv[oldl + 1] = ' ';
+                        memcpy(nv + oldl + 2, vs, vl);
+                        nv[oldl + 2 + vl] = '\0';
+                        free(vals[found]);
+                        vals[found] = nv;
+                    }
+                } else {
+                    if (n >= cap) {
+                        int nc = cap ? cap * 2 : 8;
+                        char** nn = (char**)realloc(names, (size_t)nc * sizeof(char*));
+                        char** nv = (char**)realloc(vals, (size_t)nc * sizeof(char*));
+                        if (!nn || !nv) { free(nn ? nn : names); free(nv ? nv : vals); return -1; }
+                        names = nn; vals = nv; cap = nc;
+                    }
+                    names[n] = hp_strndup(ns, (size_t)(ne - ns));
+                    vals[n] = hp_strndup(vs, (size_t)(ve - vs));
+                    if (!names[n] || !vals[n]) return -1;
+                    n++;
+                }
+            }
+        }
+        if (!nl) break;
+        p = nl + 1;
+    }
+    if (names_out) *names_out = names; else { for (int i = 0; i < n; i++) free(names[i]); free(names); }
+    if (vals_out) *vals_out = vals; else { for (int i = 0; i < n; i++) free(vals[i]); free(vals); }
+    if (n_out) *n_out = n;
+    return 0;
+}
+
+void gmb_http_headers_free(char** names, char** vals, int n)
+{
+    for (int i = 0; i < n; i++) { free(names ? names[i] : NULL); free(vals ? vals[i] : NULL); }
+    free(names);
+    free(vals);
+}
+
+int gmb_http_extract_set_cookies(const char* raw, char*** vals_out, int* n_out)
+{
+    if (vals_out) *vals_out = NULL;
+    if (n_out) *n_out = 0;
+    if (!raw) return 0;
+    char** vals = NULL; int n = 0, cap = 0;
+    const char* p = raw;
+    while (*p) {
+        const char* nl = strchr(p, '\n');
+        const char* end = nl ? nl : p + strlen(p);
+        const char* e = end;
+        while (e > p && (e[-1] == '\r' || e[-1] == ' ' || e[-1] == '\t')) e--;
+        const char* colon = (const char*)memchr(p, ':', (size_t)(e - p));
+        if (colon && colon > p) {
+            const char* ns = p; const char* ne = colon;
+            while (ns < ne && isspace((unsigned char)*ns)) ns++;
+            while (ne > ns && isspace((unsigned char)ne[-1])) ne--;
+            if ((size_t)(ne - ns) == 10 && strncasecmp(ns, "Set-Cookie", 10) == 0) {
+                const char* vs = colon + 1;
+                while (vs < e && isspace((unsigned char)*vs)) vs++;
+                const char* ve = e;
+                while (ve > vs && isspace((unsigned char)ve[-1])) ve--;
+                if (vs < ve) {
+                    if (n >= cap) {
+                        int nc = cap ? cap * 2 : 4;
+                        char** nv = (char**)realloc(vals, (size_t)nc * sizeof(char*));
+                        if (!nv) break;
+                        vals = nv; cap = nc;
+                    }
+                    vals[n] = hp_strndup(vs, (size_t)(ve - vs));
+                    if (!vals[n]) break;
+                    n++;
+                }
+            }
+        }
+        if (!nl) break;
+        p = nl + 1;
+    }
+    if (vals_out) *vals_out = vals; else { for (int i = 0; i < n; i++) free(vals[i]); free(vals); }
+    if (n_out) *n_out = n;
+    return 0;
+}
+
+void gmb_http_strings_free(char** vals, int n)
+{
+    for (int i = 0; i < n; i++) free(vals ? vals[i] : NULL);
+    free(vals);
+}

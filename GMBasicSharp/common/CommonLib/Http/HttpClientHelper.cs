@@ -231,42 +231,36 @@ public sealed class HttpClientHelper
     private static JsonObject ParseHeaders(string raw)
     {
         var headers = new JsonObject();
-        var grouped = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-        var order = new List<string>();
-        foreach (var line in raw.Split('\n'))
+        if (HttpProtocolNative.HeadersParse(raw, out var namesPtr, out var valuesPtr, out var n) != 0)
+            return headers;
+        try
         {
-            var l = line.TrimEnd('\r');
-            if (l.Length == 0) continue;
-            var colon = l.IndexOf(':');
-            if (colon <= 0) continue;
-            var name = l[..colon].Trim();
-            var value = l[(colon + 1)..].Trim();
-            if (!grouped.TryGetValue(name, out var values))
+            for (var i = 0; i < n; i++)
             {
-                values = [];
-                grouped[name] = values;
-                order.Add(name);
+                var np = Marshal.ReadIntPtr(namesPtr, i * IntPtr.Size);
+                var vp = Marshal.ReadIntPtr(valuesPtr, i * IntPtr.Size);
+                var name = np == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(np) ?? "";
+                var value = vp == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(vp) ?? "";
+                headers[name] = value;
             }
-            values.Add(value);
         }
-        foreach (var name in order)
-            headers[name] = string.Join(", ", grouped[name]);
+        finally { HttpProtocolNative.HeadersFree(namesPtr, valuesPtr, n); }
         return headers;
     }
 
     private static void CaptureCookies(CookieContainer jar, Uri uri, string raw)
     {
-        foreach (var line in raw.Split('\n'))
+        if (HttpProtocolNative.ExtractSetCookies(raw, out var valsPtr, out var n) != 0) return;
+        try
         {
-            var l = line.TrimEnd('\r');
-            if (l.Length == 0) continue;
-            var colon = l.IndexOf(':');
-            if (colon <= 0) continue;
-            var name = l[..colon].Trim();
-            if (!name.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)) continue;
-            var value = l[(colon + 1)..].Trim();
-            if (value.Length == 0) continue;
-            try { jar.SetCookies(uri, value); } catch { /* malformed Set-Cookie: ignora */ }
+            for (var i = 0; i < n; i++)
+            {
+                var vp = Marshal.ReadIntPtr(valsPtr, i * IntPtr.Size);
+                var value = vp == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(vp) ?? "";
+                if (value.Length == 0) continue;
+                try { jar.SetCookies(uri, value); } catch { /* malformed Set-Cookie: ignora */ }
+            }
         }
+        finally { HttpProtocolNative.StringsFree(valsPtr, n); }
     }
 }

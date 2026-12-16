@@ -400,7 +400,10 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
   `gmb_net_http_request_url` in `gmb_network.c`, che restituisce anche l'URL effettivo dopo
   i redirect). `FetchResult`/`HttpOptions`/`CookieJar` restano l'API pubblica CommonLib, con
   `CookieContainer` per istanza e cattura dei `Set-Cookie`; `PerformRequestAsync` esegue la
-  chiamata C su `Task.Run` per non bloccare il GPM.
+  chiamata C su `Task.Run` per non bloccare il GPM. Parsing/raggruppamento header risposta e
+  estrazione `Set-Cookie` → `gmb_http_headers_parse`/`gmb_http_extract_set_cookies`
+  (`gmb_http_parse.c`, wrapper `HttpProtocolNative`); `CookieContainer` resta il parser
+  delle attribuzioni cookie richiesto dall'API pubblica.
 - `HttpRange.cs` (122): parse `Range` → `gmb_http_parse_range` (fix C condiviso: multi-range
   rifiutato come da contratto; `ReadSlice` resta I/O managed).
 - `HttpCompression.cs` (87): negoziazione `Accept-Encoding` e compressione br/gzip →

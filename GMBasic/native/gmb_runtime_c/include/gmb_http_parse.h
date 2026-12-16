@@ -84,6 +84,12 @@ int   gmb_http_etag_matches(const char* if_none_match, const char* etag);
 int   gmb_http_accepts_gzip(const char* accept_encoding);
 unsigned char* gmb_http_gzip_fast(const unsigned char* body, size_t len, size_t* out_len);
 
+/* Header di risposta: parsing/raggruppamento case-insensitive e estrazione Set-Cookie. */
+int  gmb_http_headers_parse(const char* raw, char*** names_out, char*** vals_out, int* n_out);
+void gmb_http_headers_free(char** names, char** vals, int n);
+int  gmb_http_extract_set_cookies(const char* raw, char*** vals_out, int* n_out);
+void gmb_http_strings_free(char** vals, int n);
+
 #ifdef __cplusplus
 }
 #endif
