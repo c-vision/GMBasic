@@ -642,3 +642,13 @@ Verifica: nuovo `TuiPrimitivesCBackedTests` 2/2; build standard verdi.
 In managed resta solo la chiave d'identità C# (identity hash o hash per valore).
 Originale in `deprecated/commonlib/udt/UdtUtils.cs`.
 Verifica: nuovo `UdtUtilsCBackedTests` 1/1; build standard verdi.
+
+## commonlib/tui/ — ControlStyle sul runtime C condiviso (1 file, 178 righe)
+
+`TuiControlStyle.cs` (`ControlStyle`: Default/FromTheme/Clone/WithColors/WithFocusColors/
+WithErrorColors/WithSelectedColors/WithFill/Effective) delega agli kernel C
+`gmb_control_style_*` (`gmb_tui_style.c`, esportati da `gmb_runtime_core`) tramite
+`ControlStyleNative.cs` (struct `CStyle` specchio del layout C); restano l'API pubblica C#
+con `CellColor?`, il mapping `Theme`→`CTheme` e la proprietà `Explicit`. Originale in
+`deprecated/commonlib/tui/TuiControlStyle.cs`.
+Verifica: nuovo `ControlStyleCBackedTests` 2/2; build standard verdi.

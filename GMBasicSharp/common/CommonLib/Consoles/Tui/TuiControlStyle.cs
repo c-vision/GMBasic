@@ -1,3 +1,9 @@
+// FILE: CommonLib.Consoles.Tui.TuiControlStyle.cs
+// Visual style dei controlli TUI: colori, ruoli, default/from_theme, clone, With* ed
+// Effective vivono nel runtime C condiviso (`gmb_tui_style.c` → `ControlStyleNative.cs`).
+// Qui restano l'API pubblica C# (CellColor? nullable, Theme/ActiveTheme) e il mapping
+// dei tipi host.
+
 using CommonLib.Screens;
 
 namespace CommonLib.Consoles.Tui;
@@ -12,55 +18,106 @@ namespace CommonLib.Consoles.Tui;
 /// </summary>
 public class ControlStyle
 {
-    private CellColor? _fg, _bg, _fgFocus, _bgFocus, _fgError, _bgError, _selFg, _selBg;
+    private ControlStyleNative.CStyle _c;
 
-    // I setter marcano il colore come ESPLICITO (oggetto inizializzato a mano o With*):
-    // solo in quel caso il render nativo lo applica. Gli stili derivati dal tema
-    // (Default/FromTheme) azzerano il flag: decide il runtime C.
-    public CellColor? Fg
+    public ControlStyle()
     {
-        get => _fg;
-        set { _fg = value; if (value != null) Explicit = true; }
+        ControlStyleNative.Init(ref _c);
     }
-    public CellColor? Bg
-    {
-        get => _bg;
-        set { _bg = value; if (value != null) Explicit = true; }
-    }
-    public CellColor? FgFocus
-    {
-        get => _fgFocus;
-        set { _fgFocus = value; if (value != null) Explicit = true; }
-    }
-    public CellColor? BgFocus
-    {
-        get => _bgFocus;
-        set { _bgFocus = value; if (value != null) Explicit = true; }
-    }
-    public CellColor? FgError
-    {
-        get => _fgError;
-        set { _fgError = value; if (value != null) Explicit = true; }
-    }
-    public CellColor? BgError
-    {
-        get => _bgError;
-        set { _bgError = value; if (value != null) Explicit = true; }
-    }
-    public CellColor? SelFg
-    {
-        get => _selFg;
-        set { _selFg = value; if (value != null) Explicit = true; }
-    }
-    public CellColor? SelBg
-    {
-        get => _selBg;
-        set { _selBg = value; if (value != null) Explicit = true; }
-    }
-    public char FillChar { get; set; } = ' ';
 
-    /// <summary>True se il chiamante ha impostato colori ESPLICITI (WithColors/...).
-    /// In quel caso il render nativo li applica; altrimenti decide il tema del runtime C.</summary>
+    private ControlStyle(ControlStyleNative.CStyle c)
+    {
+        _c = c;
+    }
+
+    private static ControlStyleNative.CColor ToC(CellColor c) => new()
+    {
+        r = c.R, g = c.G, b = c.B, is_default = (byte)(c.IsDefault ? 1 : 0)
+    };
+
+    private static CellColor FromC(ControlStyleNative.CColor c) => new()
+    {
+        R = c.r, G = c.g, B = c.b, IsDefault = c.is_default != 0
+    };
+
+    private static NativeTheme.CColor ToThemeC(CellColor c) => new()
+    {
+        r = c.R, g = c.G, b = c.B, is_default = c.IsDefault
+    };
+
+    private static uint GetField(ControlStyle s, int field) => field switch
+    {
+        0 => s._c.has_fg, 1 => s._c.has_bg, 2 => s._c.has_fg_focus, 3 => s._c.has_bg_focus,
+        4 => s._c.has_fg_error, 5 => s._c.has_bg_error, 6 => s._c.has_sel_fg, 7 => s._c.has_sel_bg,
+        _ => 0
+    };
+
+    private static void SetField(ControlStyle s, int field, bool has)
+    {
+        byte v = (byte)(has ? 1 : 0);
+        switch (field)
+        {
+            case 0: s._c.has_fg = v; break;
+            case 1: s._c.has_bg = v; break;
+            case 2: s._c.has_fg_focus = v; break;
+            case 3: s._c.has_bg_focus = v; break;
+            case 4: s._c.has_fg_error = v; break;
+            case 5: s._c.has_bg_error = v; break;
+            case 6: s._c.has_sel_fg = v; break;
+            case 7: s._c.has_sel_bg = v; break;
+        }
+    }
+
+    private ControlStyleNative.CColor GetColor(int field) => field switch
+    {
+        0 => _c.fg, 1 => _c.bg, 2 => _c.fg_focus, 3 => _c.bg_focus,
+        4 => _c.fg_error, 5 => _c.bg_error, 6 => _c.sel_fg, 7 => _c.sel_bg,
+        _ => default
+    };
+
+    private void SetColor(int field, ControlStyleNative.CColor c)
+    {
+        switch (field)
+        {
+            case 0: _c.fg = c; break;
+            case 1: _c.bg = c; break;
+            case 2: _c.fg_focus = c; break;
+            case 3: _c.bg_focus = c; break;
+            case 4: _c.fg_error = c; break;
+            case 5: _c.bg_error = c; break;
+            case 6: _c.sel_fg = c; break;
+            case 7: _c.sel_bg = c; break;
+        }
+    }
+
+    private CellColor? GetColorProp(int field)
+        => GetField(this, field) != 0 ? FromC(GetColor(field)) : null;
+
+    private void SetColorProp(int field, CellColor? value)
+    {
+        if (value is { } c)
+        {
+            SetColor(field, ToC(c));
+            SetField(this, field, true);
+            Explicit = true;
+        }
+        else
+        {
+            SetField(this, field, false);
+        }
+    }
+
+    public CellColor? Fg { get => GetColorProp(0); set => SetColorProp(0, value); }
+    public CellColor? Bg { get => GetColorProp(1); set => SetColorProp(1, value); }
+    public CellColor? FgFocus { get => GetColorProp(2); set => SetColorProp(2, value); }
+    public CellColor? BgFocus { get => GetColorProp(3); set => SetColorProp(3, value); }
+    public CellColor? FgError { get => GetColorProp(4); set => SetColorProp(4, value); }
+    public CellColor? BgError { get => GetColorProp(5); set => SetColorProp(5, value); }
+    public CellColor? SelFg { get => GetColorProp(6); set => SetColorProp(6, value); }
+    public CellColor? SelBg { get => GetColorProp(7); set => SetColorProp(7, value); }
+    public char FillChar { get => (char)_c.fill_char; set => _c.fill_char = (byte)value; }
+
+    /// <summary>True se il chiamante ha impostato colori ESPLICITI (WithColors/...).</summary>
     public bool Explicit { get; private set; }
 
     /// <summary>Tema globale attivo (letto dal runtime C).</summary>
@@ -71,108 +128,68 @@ public class ControlStyle
 
     public static ControlStyle Default()
     {
-        ControlStyle s;
-        if (NativeTheme.gmb_ui_theme_is_set() == 0)
-            s = new()
-            {
-                Fg = new CellColor { R = 200, G = 208, B = 220 },
-                Bg = CellColor.Blue,
-                FgFocus = CellColor.Black,
-                BgFocus = CellColor.Yellow,
-                FgError = CellColor.White,
-                BgError = CellColor.Red,
-                SelFg = CellColor.Black,
-                SelBg = CellColor.Cyan,
-                FillChar = ' '
-            };
-        else
-            s = FromTheme(ActiveTheme);
-        s.Explicit = false;   /* derivato dal tema: decide il runtime C */
+        var s = new ControlStyle(ControlStyleNative.Default());
+        s.Explicit = false;
         return s;
     }
 
     /// <summary>Build a ControlStyle from a Theme palette (so themes apply to controls).</summary>
     public static ControlStyle FromTheme(Theme t)
     {
-        var s = new ControlStyle
+        var ct = new NativeTheme.CTheme
         {
-            Fg = t.Text,
-            Bg = t.WindowBg,
-            FgFocus = t.WindowBg,
-            BgFocus = t.Accent,
-            FgError = CellColor.White,
-            BgError = CellColor.Red,
-            SelFg = t.WindowBg,
-            SelBg = t.ActiveBg,
-            FillChar = ' '
+            desktop_bg = ToThemeC(t.DesktopBg), window_bg = ToThemeC(t.WindowBg),
+            title_focus = ToThemeC(t.TitleFocus), title_blur = ToThemeC(t.TitleBlur),
+            title_fg = ToThemeC(t.TitleFg), border = ToThemeC(t.Border),
+            ctrl_fg = ToThemeC(t.CtrlFg), close_fg = ToThemeC(t.CloseFg),
+            text = ToThemeC(t.Text), dim = ToThemeC(t.Dim), accent = ToThemeC(t.Accent),
+            active_bg = ToThemeC(t.ActiveBg), shadow = ToThemeC(t.Shadow),
         };
+        var s = new ControlStyle(ControlStyleNative.FromTheme(ref ct));
         s.Explicit = false;
         return s;
     }
 
     public ControlStyle Clone()
     {
-        var s = new ControlStyle
-        {
-            Fg = Fg, Bg = Bg,
-            FgFocus = FgFocus, BgFocus = BgFocus,
-            FgError = FgError, BgError = BgError,
-            SelFg = SelFg, SelBg = SelBg,
-            FillChar = FillChar
-        };
-        s.Explicit = Explicit;
+        var s = new ControlStyle(_c) { Explicit = Explicit };
         return s;
     }
 
     public ControlStyle WithColors(CellColor fg, CellColor bg)
     {
-        Fg = fg; Bg = bg; Explicit = true; return this;
+        ControlStyleNative.WithColors(ref _c, ToC(fg), ToC(bg));
+        Explicit = true; return this;
     }
 
     public ControlStyle WithFocusColors(CellColor fg, CellColor bg)
     {
-        FgFocus = fg; BgFocus = bg; Explicit = true; return this;
+        ControlStyleNative.WithFocusColors(ref _c, ToC(fg), ToC(bg));
+        Explicit = true; return this;
     }
 
     public ControlStyle WithErrorColors(CellColor fg, CellColor bg)
     {
-        FgError = fg; BgError = bg; Explicit = true; return this;
+        ControlStyleNative.WithErrorColors(ref _c, ToC(fg), ToC(bg));
+        Explicit = true; return this;
     }
 
     public ControlStyle WithSelectedColors(CellColor fg, CellColor bg)
     {
-        SelFg = fg; SelBg = bg; Explicit = true; return this;
+        ControlStyleNative.WithSelectedColors(ref _c, ToC(fg), ToC(bg));
+        Explicit = true; return this;
     }
 
     public ControlStyle WithFill(char fill)
     {
-        FillChar = fill; return this;
+        ControlStyleNative.WithFill(ref _c, (byte)fill);
+        return this;
     }
 
     /// <summary>Resolve the (fg, bg) pair for the given state.</summary>
     public (CellColor fg, CellColor bg) Effective(bool focused = false, bool error = false, bool selected = false)
     {
-        CellColor fg, bg;
-        if (error)
-        {
-            fg = FgError ?? Fg ?? new CellColor { R = 200, G = 208, B = 220 };
-            bg = BgError ?? Bg ?? CellColor.Blue;
-        }
-        else if (selected)
-        {
-            fg = SelFg ?? Fg ?? new CellColor { R = 200, G = 208, B = 220 };
-            bg = SelBg ?? Bg ?? CellColor.Blue;
-        }
-        else if (focused)
-        {
-            fg = FgFocus ?? Fg ?? new CellColor { R = 200, G = 208, B = 220 };
-            bg = BgFocus ?? Bg ?? CellColor.Blue;
-        }
-        else
-        {
-            fg = Fg ?? new CellColor { R = 200, G = 208, B = 220 };
-            bg = Bg ?? CellColor.Blue;
-        }
-        return (fg, bg);
+        ControlStyleNative.Effective(ref _c, focused, error, selected, out var fg, out var bg);
+        return (FromC(fg), FromC(bg));
     }
 }
