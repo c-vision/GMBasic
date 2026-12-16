@@ -1,17 +1,10 @@
 // FILE: CommonLib.Http.HttpServerCertificate.cs
-// Caricamento del certificato del server TLS: UNA implementazione per le gambe managed
-// (PCode e IL), che prima accettavano SOLO .pfx/PKCS#12 mentre le gambe native (VM/C,
-// C99Native, OpenSSL) accettano anche il PEM (certificato + chiave privata). Risultato del
-// difetto: con `CertificatePath = "cert.pem"` il server PCode moriva con "ASN1 corrupted data"
-// e quello IL restava addirittura *plain* — un client TLS non connetteva.
-//
-// Regole:
-//   - .pfx/.p12 (o estensione sconosciuta) → loader PKCS#12 (percorso storico);
-//   - .pem/.crt/.cer con CERTIFICATO e CHIAVE nello stesso file → CreateFromPemFile(path);
-//   - altrimenti si cerca la chiave accanto: `<stem>-key.pem`, `<stem>.key`, `key.pem`.
+// Certificato server TLS: la risoluzione PEM/PKCS#12 (file unico, chiave accanto, fallback
+// PKCS#12) vive nel runtime C condiviso (`gmb_http_cert_resolve`, usata anche dal server C).
+// Qui resta solo la costruzione dell'oggetto X509Certificate2 per SslStream.
 
 using System;
-using System.IO;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography.X509Certificates;
 
 namespace CommonLib.Http;
@@ -22,31 +15,29 @@ public static class HttpServerCertificate
     /// <summary>Ritorna il certificato o null se il file non è leggibile/non è un certificato.</summary>
     public static X509Certificate2? Load(string? path, string? password)
     {
-        if (string.IsNullOrEmpty(path) || !File.Exists(path)) return null;
+        if (string.IsNullOrEmpty(path)) return null;
         try
         {
-            var isPem = path.EndsWith(".pem", StringComparison.OrdinalIgnoreCase)
-                        || path.EndsWith(".crt", StringComparison.OrdinalIgnoreCase)
-                        || path.EndsWith(".cer", StringComparison.OrdinalIgnoreCase);
-
-            if (!isPem) return LoadPkcs12(path, password);
-
-            var text = File.ReadAllText(path);
-            if (text.Contains("BEGIN CERTIFICATE") && text.Contains("PRIVATE KEY"))
-                return X509Certificate2.CreateFromPemFile(path);
-
-            // certificato e chiave in due file: si cerca la chiave accanto
-            var dir = Path.GetDirectoryName(path);
-            if (string.IsNullOrEmpty(dir)) dir = ".";
-            var stem = Path.GetFileNameWithoutExtension(path);
-            foreach (var candidate in new[] { stem + "-key.pem", stem + ".key", stem + "-key", "key.pem", "privkey.pem" })
+            if (HttpProtocolNative.CertResolve(path, out var isPem, out var certPtr, out var keyPtr) != 0)
+                return null;
+            try
             {
-                var keyPath = Path.Combine(dir, candidate);
-                if (File.Exists(keyPath)) return X509Certificate2.CreateFromPemFile(path, keyPath);
+                var certPath = certPtr == IntPtr.Zero
+                    ? path : Marshal.PtrToStringUTF8(certPtr) ?? path;
+                if (isPem != 0)
+                {
+                    var keyPath = keyPtr == IntPtr.Zero ? null : Marshal.PtrToStringUTF8(keyPtr);
+                    return string.IsNullOrEmpty(keyPath)
+                        ? X509Certificate2.CreateFromPemFile(certPath)
+                        : X509Certificate2.CreateFromPemFile(certPath, keyPath);
+                }
+                return LoadPkcs12(certPath, password);
             }
-
-            // ultimo tentativo: potrebbe essere un PKCS#12 con estensione .pem
-            return LoadPkcs12(path, password);
+            finally
+            {
+                if (certPtr != IntPtr.Zero) HttpProtocolNative.WireFree(certPtr);
+                if (keyPtr != IntPtr.Zero) HttpProtocolNative.WireFree(keyPtr);
+            }
         }
         catch
         {

@@ -76,4 +76,25 @@ internal static class HttpProtocolNative
     internal static extern void MultipartFreeBin(IntPtr fieldNames, IntPtr fieldValues, IntPtr fieldValueLens, int fieldCount,
         IntPtr fileNames, IntPtr fileFileNames, IntPtr fileTypes,
         IntPtr fileData, IntPtr fileDataLens, int fileCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_reason_phrase", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr ReasonPhrase(int status);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_is_framing_header", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int IsFramingHeader([MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_build_chunked_head", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr BuildChunkedHead(int status,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? contentType,
+        IntPtr[] names, IntPtr[] values, int count, int keepAlive);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_format_chunk_prefix", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int FormatChunkPrefix(nuint count, [Out] byte[] outBuf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void WireFree(IntPtr p);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_cert_resolve", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CertResolve([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        out int isPem, out IntPtr certPath, out IntPtr keyPath);
 }

@@ -1244,10 +1244,17 @@ static SSL_CTX* ssl_client_ctx(void)
 static int ssl_load_cert(SSL_CTX* ctx, const char* path, const char* password)
 {
     if (!path) return -1;
-    /* prova PEM prima */
-    if (SSL_CTX_use_certificate_chain_file(ctx, path) == 1 &&
-        SSL_CTX_use_PrivateKey_file(ctx, path, SSL_FILETYPE_PEM) == 1)
-        return 0;
+    int is_pem = 0;
+    char* cert_path = NULL; char* key_path = NULL;
+    if (gmb_http_cert_resolve(path, &is_pem, &cert_path, &key_path) != 0) return -1;
+    if (is_pem) {
+        int ok_c = SSL_CTX_use_certificate_chain_file(ctx, cert_path) == 1;
+        int ok_k = SSL_CTX_use_PrivateKey_file(ctx, key_path ? key_path : cert_path, SSL_FILETYPE_PEM) == 1;
+        free(cert_path); free(key_path);
+        if (ok_c && ok_k) return 0;
+    } else {
+        free(cert_path); free(key_path);
+    }
     /* fallback: PKCS#12 (PFX) — i sample usano server.pfx */
     FILE* f = fopen(path, "rb");
     if (!f) return -1;
@@ -4690,6 +4697,7 @@ const char* gmb_http_reason_phrase(int status)
         case 409: return "Conflict";
         case 413: return "Payload Too Large";
         case 416: return "Range Not Satisfiable";
+        case 418: return "I'm a teapot";
         case 429: return "Too Many Requests";
         case 500: return "Internal Server Error";
         case 501: return "Not Implemented";

@@ -10,6 +10,8 @@
 #include <string.h>
 #include <strings.h>
 
+const char* gmb_http_reason_phrase(int status);
+
 /* ---------------------------------------------------------------- helpers */
 static char* hp_strndup(const char* s, size_t n)
 {
@@ -601,5 +603,168 @@ int gmb_http_multipart_parse_bin(const unsigned char* body, size_t body_len,
     if (out_fd) *out_fd = fd; else { for (int i = 0; i < nfl; i++) free(fd[i]); free(fd); }
     if (out_fdl) *out_fdl = fdl; else free(fdl);
     if (out_nfl) *out_nfl = nfl;
+    return 0;
+}
+
+/* ---------------------------------------------------------------- streaming / cert */
+int gmb_http_is_framing_header(const char* name)
+{
+    return hp_ci_eq(name, "Content-Length") || hp_ci_eq(name, "Transfer-Encoding")
+        || hp_ci_eq(name, "Connection") || hp_ci_eq(name, "Content-Type")
+        || hp_ci_eq(name, "Cache-Control");
+}
+
+void gmb_http_free(void* p) { free(p); }
+
+typedef struct { char* p; size_t n, cap; } hp_buf_t;
+
+static int hp_buf_addn(hp_buf_t* b, const char* s, size_t n)
+{
+    if (b->n + n + 1 > b->cap) {
+        size_t nc = b->cap ? b->cap * 2 : 256;
+        while (nc < b->n + n + 1) nc *= 2;
+        char* np = (char*)realloc(b->p, nc);
+        if (!np) return 0;
+        b->p = np; b->cap = nc;
+    }
+    if (n) memcpy(b->p + b->n, s, n);
+    b->n += n;
+    b->p[b->n] = '\0';
+    return 1;
+}
+
+static int hp_buf_add(hp_buf_t* b, const char* s)
+{
+    return hp_buf_addn(b, s ? s : "", s ? strlen(s) : 0);
+}
+
+char* gmb_http_build_chunked_head(int status, const char* content_type,
+                                  const char* const* names, const char* const* values,
+                                  int count, int keep_alive)
+{
+    char num[32];
+    snprintf(num, sizeof num, "%d", status);
+    hp_buf_t b; memset(&b, 0, sizeof b);
+    if (!hp_buf_add(&b, "HTTP/1.1 ") || !hp_buf_add(&b, num) || !hp_buf_add(&b, " ")
+        || !hp_buf_add(&b, gmb_http_reason_phrase(status)) || !hp_buf_add(&b, "\r\n"))
+        { free(b.p); return NULL; }
+    if (!hp_buf_add(&b, "Content-Type: ") || !hp_buf_add(&b, content_type)
+        || !hp_buf_add(&b, "\r\n")) { free(b.p); return NULL; }
+    for (int i = 0; i < count && names && values; i++) {
+        if (!names[i] || gmb_http_is_framing_header(names[i])) continue;
+        if (!hp_buf_add(&b, names[i]) || !hp_buf_add(&b, ": ")
+            || !hp_buf_add(&b, values[i] ? values[i] : "") || !hp_buf_add(&b, "\r\n"))
+            { free(b.p); return NULL; }
+    }
+    if (!hp_buf_add(&b, "Transfer-Encoding: chunked\r\n"
+                        "Cache-Control: no-store\r\nConnection: ")
+        || !hp_buf_add(&b, keep_alive ? "keep-alive" : "close") || !hp_buf_add(&b, "\r\n\r\n"))
+        { free(b.p); return NULL; }
+    return b.p;
+}
+
+int gmb_http_format_chunk_prefix(size_t count, char* out, size_t cap)
+{
+    static const char hexd[] = "0123456789abcdef";
+    char tmp[32];
+    int t = 0;
+    if (count == 0) tmp[t++] = '0';
+    else {
+        char rev[32]; int r = 0;
+        size_t x = count;
+        while (x > 0 && r < (int)sizeof rev) { rev[r++] = hexd[x & 0xF]; x >>= 4; }
+        while (r > 0) tmp[t++] = rev[--r];
+    }
+    tmp[t++] = '\r'; tmp[t++] = '\n';
+    if (!out || cap <= (size_t)t) return 0;
+    memcpy(out, tmp, (size_t)t);
+    out[t] = '\0';
+    return t;
+}
+
+static int hp_ends_with_ci(const char* s, const char* suf)
+{
+    if (!s || !suf) return 0;
+    size_t sl = strlen(s), fl = strlen(suf);
+    if (fl > sl) return 0;
+    return strncasecmp(s + sl - fl, suf, fl) == 0;
+}
+
+static int hp_file_contains_both(const char* path, const char* a, const char* b)
+{
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    char buf[8192];
+    char acc[8192 + 128];
+    size_t have = 0;
+    int found_a = 0, found_b = 0;
+    while (1) {
+        size_t r = fread(buf, 1, sizeof buf, f);
+        if (r == 0) break;
+        if (have > 64) {
+            memmove(acc, acc + have - 64, 64);
+            have = 64;
+        }
+        memcpy(acc + have, buf, r);
+        have += r;
+        acc[have] = '\0';
+        if (!found_a && strstr(acc, a)) found_a = 1;
+        if (!found_b && strstr(acc, b)) found_b = 1;
+        if (found_a && found_b) break;
+    }
+    fclose(f);
+    return found_a && found_b;
+}
+
+int gmb_http_cert_resolve(const char* path, int* out_is_pem,
+                          char** out_cert_path, char** out_key_path)
+{
+    if (out_is_pem) *out_is_pem = 0;
+    if (out_cert_path) *out_cert_path = NULL;
+    if (out_key_path) *out_key_path = NULL;
+    if (!path || !*path) return -1;
+    FILE* probe = fopen(path, "rb");
+    if (!probe) return -1;
+    fclose(probe);
+    int is_pem = hp_ends_with_ci(path, ".pem") || hp_ends_with_ci(path, ".crt")
+              || hp_ends_with_ci(path, ".cer");
+    if (!is_pem) {
+        if (out_cert_path) *out_cert_path = hp_strndup(path, strlen(path));
+        return 0;
+    }
+    if (hp_file_contains_both(path, "BEGIN CERTIFICATE", "PRIVATE KEY")) {
+        if (out_is_pem) *out_is_pem = 1;
+        if (out_cert_path) *out_cert_path = hp_strndup(path, strlen(path));
+        return 0;
+    }
+    const char* slash = NULL;
+    for (const char* p = path; *p; p++) if (*p == '/' || *p == '\\') slash = p;
+    size_t dlen = slash ? (size_t)(slash - path) : 0;
+    const char* base = slash ? slash + 1 : path;
+    const char* dot = strrchr(base, '.');
+    size_t stemlen = dot ? (size_t)(dot - base) : strlen(base);
+    const char* suf[5] = { "-key.pem", ".key", "-key", "key.pem", "privkey.pem" };
+    for (int i = 0; i < 5; i++) {
+        size_t name_special = (i == 3 || i == 4) ? 0 : stemlen;
+        const char* prefix = (i == 3 || i == 4) ? "" : base;
+        size_t total = dlen + (dlen ? 1 : 0) + name_special + strlen(suf[i]) + 1;
+        char* cand = (char*)malloc(total);
+        if (!cand) return -1;
+        size_t w = 0;
+        if (dlen) { memcpy(cand, path, dlen); w = dlen; cand[w++] = '/'; }
+        if (name_special) { memcpy(cand + w, prefix, name_special); w += name_special; }
+        memcpy(cand + w, suf[i], strlen(suf[i]) + 1);
+        FILE* kf = fopen(cand, "rb");
+        if (kf) {
+            fclose(kf);
+            if (out_is_pem) *out_is_pem = 1;
+            if (out_cert_path) *out_cert_path = hp_strndup(path, strlen(path));
+            if (out_key_path) *out_key_path = cand; else free(cand);
+            return 0;
+        }
+        free(cand);
+    }
+    /* ultimo tentativo: PKCS#12 con estensione .pem */
+    if (out_cert_path) *out_cert_path = hp_strndup(path, strlen(path));
     return 0;
 }

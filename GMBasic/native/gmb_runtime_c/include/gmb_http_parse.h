@@ -64,6 +64,20 @@ void gmb_http_multipart_free_bin(char** fn, char** fv, size_t* fvl, int nf,
                                  char** fln, char** ffn, char** ft,
                                  unsigned char** fd, size_t* fdl, int nfl);
 
+/* Streaming HTTP: classificazione header di framing, testa chunked, prefisso chunk,
+ * frase di stato (gmb_http_reason_phrase in gmb_network.c) e free degli heap C. */
+int  gmb_http_is_framing_header(const char* name);
+char* gmb_http_build_chunked_head(int status, const char* content_type,
+                                  const char* const* names, const char* const* values,
+                                  int count, int keep_alive);
+int  gmb_http_format_chunk_prefix(size_t count, char* out, size_t cap);
+void gmb_http_free(void* p);
+
+/* Risoluzione certificato server TLS (PEM con chiave nello stesso file o accanto, oppure
+ * PKCS#12). out_is_pem=1 → cert_path/key_path; 0 → PKCS#12 su cert_path. Ritorna 0 ok. */
+int  gmb_http_cert_resolve(const char* path, int* out_is_pem,
+                           char** out_cert_path, char** out_key_path);
+
 #ifdef __cplusplus
 }
 #endif
