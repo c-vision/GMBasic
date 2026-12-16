@@ -1,42 +1,27 @@
 // FILE: CommonLib.UdtUtils.cs
-
-namespace CommonLib;
+// Utility UDT sul runtime C condiviso: il registro handle VARPTR/STRPTR e il calcolo
+// dell'allineamento vivono in `gmb_udt_abi.c` (gmb_runtime_core). Qui resta solo la
+// chiave d'identità del tipo/oggetto C# (identity hash dei riferimenti / hash per
+// contenuto dei value type), che è adattamento host.
 
 using System.Runtime.CompilerServices;
+
+namespace CommonLib;
 
 /// <summary>Utility per User-Defined Types (UDT).</summary>
 public static class UdtUtils
 {
-    private static long _varPtrCounter = 0x100000;
-    private static readonly Dictionary<int, long> _addresses = new();
-
-    /// <summary>Token opaco di identità per VARPTR/STRPTR (canone 2026-09-30: mai 0, non
-    /// dereferenziabile). Tipi valore → chiave per CONTENUTO (su IL ogni chiamata re-boxa e
-    /// l'identità sarebbe instabile fra chiamate); riferimenti → identità dell'oggetto
-    /// (stabile finché è vivo). Stesso spazio handle della VM/C (da 0x100000).</summary>
+    /// <summary>Token opaco di identità per VARPTR/STRPTR (mai 0, non dereferenziabile):
+    /// value type per contenuto, riferimenti per identità dell'oggetto; spazio handle C.</summary>
     public static long VarPtr(object? value)
     {
         if (value == null) return 0;
         var t = value.GetType();
-        int hash = t.IsValueType ? HashCode.Combine(t, value) : RuntimeHelpers.GetHashCode(value);
-        if (_addresses.TryGetValue(hash, out long addr)) return addr;
-        addr = Interlocked.Increment(ref _varPtrCounter);
-        _addresses[hash] = addr;
-        return addr;
+        long key = t.IsValueType ? HashCode.Combine(t, value) : RuntimeHelpers.GetHashCode(value);
+        return UdtUtilsNative.VarPtr(key);
     }
 
-    /// <summary>Calcola l'allineamento in byte per un tipo UDT.</summary>
-    /// <param name="fieldSizes">Array delle dimensioni in byte di ciascun campo.</param>
-    /// <returns>Allineamento massimo richiesto (1, 2, 4, o 8).</returns>
+    /// <summary>Calcola l'allineamento in byte per un tipo UDT (1, 2, 4 o 8).</summary>
     public static int UdtAligned(params int[] fieldSizes)
-    {
-        int maxAlign = 1;
-        foreach (int size in fieldSizes)
-        {
-            if (size >= 8) maxAlign = Math.Max(maxAlign, 8);
-            else if (size >= 4) maxAlign = Math.Max(maxAlign, 4);
-            else if (size >= 2) maxAlign = Math.Max(maxAlign, 2);
-        }
-        return maxAlign;
-    }
+        => UdtUtilsNative.Aligned(fieldSizes, fieldSizes?.Length ?? 0);
 }

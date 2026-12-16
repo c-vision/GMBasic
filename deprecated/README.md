@@ -633,3 +633,12 @@ Verifica: nuovo `GmbEnvCBackedTests` 1/1; build standard verdi.
   duplicato (ora `GetDefault(Text)` dal C). Originali in `deprecated/commonlib/tui/` e
   `deprecated/commonlib/screens/`.
 Verifica: nuovo `TuiPrimitivesCBackedTests` 2/2; build standard verdi.
+
+## commonlib/udt/ — UdtUtils sul runtime C condiviso (1 file, 42 righe)
+
+`UdtUtils.cs`: il registro handle VARPTR/STRPTR (stesso spazio handle della VM/C,
+>= 0x100000, thread-safe) e il calcolo dell'allineamento UDT vivono in `gmb_udt_abi.c`
+(`gmb_udt_varptr`, `gmb_udt_aligned`) in `gmb_runtime_core`, via `UdtUtilsNative.cs`.
+In managed resta solo la chiave d'identità C# (identity hash o hash per valore).
+Originale in `deprecated/commonlib/udt/UdtUtils.cs`.
+Verifica: nuovo `UdtUtilsCBackedTests` 1/1; build standard verdi.
