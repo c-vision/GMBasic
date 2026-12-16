@@ -2721,4 +2721,7 @@ public enum TokenKind
     SceneTerrainGeoid,       // SCENE TERRAIN GEOID on|off
     // P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo.
     SceneTerrainVector,      // SCENE TERRAIN VECTOR "file.json"
+    // PH — renderer hardware: scelta esplicita (default auto).
+    SceneHardware,           // SCENE HARDWARE
+    SceneSoftware,           // SCENE SOFTWARE
 }

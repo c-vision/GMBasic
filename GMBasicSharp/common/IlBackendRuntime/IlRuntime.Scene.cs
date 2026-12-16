@@ -66,6 +66,9 @@ public static partial class IlRuntime
     public static void SceneTerrainGeoid(long on) => CommonLib.Scene3DNative.TerrainGeoid(on);
     // P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo.
     public static void SceneTerrainVector(string path) => CommonLib.Scene3DNative.TerrainVector(path);
+    // PH — renderer hardware: scelta esplicita (default auto).
+    public static void SceneHardware() => CommonLib.Scene3DNative.Hardware();
+    public static void SceneSoftware() => CommonLib.Scene3DNative.Software();
 
     // SCENE VIEW x, y, w, h, fov: stessa vista, la copia di PRESENT atterra in (x, y).
     public static void SceneViewAt(long x, long y, long w, long h, double fovDeg)

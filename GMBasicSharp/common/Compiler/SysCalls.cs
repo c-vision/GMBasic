@@ -768,6 +768,10 @@ public enum SysCall : ushort
     // P11.9 — tile vettoriali: file GeoJSON proiettato sul rilievo. In coda: nessun
     // codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_TERRAIN_VECTOR = 613,       // (path$)                          → gmb_scene_terrain_vector
+    // PH — renderer hardware: scelta del renderer (default auto). In coda: nessun
+    // codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_HARDWARE = 614,             // ()                               → gmb_scene_hardware
+    SCENE_SOFTWARE = 615,             // ()                               → gmb_scene_software
 }
 
 /// <summary>

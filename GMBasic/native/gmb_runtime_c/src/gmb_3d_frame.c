@@ -336,9 +336,6 @@ const char* gmb_3d_last_error(void)
  * fosse all'origine del suo mesh, cioe' nel punto sbagliato del mondo.
  * nx,ny,nz = normale MONDO del vertice, opzionale (M-LIGHT-N): resta 0 quando la
  * mesh non ne dichiara; in quel caso non entra in nessun calcolo. */
-typedef struct gmb_3d_vclip { float x, y, z, w, u, v, u2, v2, wx, wy, wz, nx, ny, nz, sh; } gmb_3d_vclip;
-
-#define GMB3D_CLIP_MAX 12
 
 static float gmb3d_plane_d(const gmb_3d_vclip* v, int plane)
 {
@@ -659,7 +656,10 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
     /* SSAA 2x: si disegna nel target doppio, inizializzato col colore e con la
      * profondita' gia' presenti (il pass di settori resta rispettato). */
     gmb_3d_target_t* dt = t;
-    const int ss = (mat->aa != 0);
+    /* PH: in hardware il DISEGNO va in GL (pipeline depth), non nel target
+     * software; l'SSAA 2x resta del renderer software e qui non si applica. */
+    const int hw = gmb_3d_hw_frame_active();
+    const int ss = (mat->aa != 0) && !hw;
     if (ss)
     {
         if (gmb_3d_target_alloc(&g_ss_target, t->w * 2, t->h * 2) != GMB_3D_OK)
@@ -795,13 +795,16 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
             float a2 = gmb3d_edge(s[0][0], s[0][1], s[1][0], s[1][1], s[2][0], s[2][1]);
             if (a2 == 0.0f) continue;
             if (!mat->two_sided && a2 < 0.0f) { stats->tris_culled++; continue; }  /* back-face */
-            gmb3d_tri(dt, mat, env, s, tiw, tuv, tuv2, has_uv2, twp, tnm, has_nm, tsh, has_sh, stats);
+            if (hw)
+                gmb_3d_hw_tri(&poly[0], &poly[k], &poly[k + 1], mat, env, has_nm, has_sh);
+            else
+                gmb3d_tri(dt, mat, env, s, tiw, tuv, tuv2, has_uv2, twp, tnm, has_nm, tsh, has_sh, stats);
             stats->tris_drawn++;
 
             /* SCENE DEBUG 3: un segmento per vertice lungo la normale (mezze unità
              * del mondo). Sempre visibile: serve a vedere SE la normale punta nel
              * verso giusto, non a misurare l'occlusione. */
-            if (g_debug_mode >= 3 && has_nm)
+            if (g_debug_mode >= 3 && has_nm && !hw)
             {
                 for (int k2 = 0; k2 < 3; k2++)
                 {

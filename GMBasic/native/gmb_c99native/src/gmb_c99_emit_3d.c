@@ -177,6 +177,20 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_clear", a, 0, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneHardware || tk == GMB_TOK_SceneSoftware)
+    {
+        /* PH: scelta del renderer (default auto); zero argomenti. */
+        if (n > 0)
+        {
+            c99_fail(c, s->line, tk == GMB_TOK_SceneHardware
+                     ? "SCENE HARDWARE non accetta argomenti"
+                     : "SCENE SOFTWARE non accetta argomenti");
+            return;
+        }
+        wscene(c, tk == GMB_TOK_SceneHardware ? "gmb_scene_hardware" : "gmb_scene_software",
+               a, 0, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneView)
     {
         /* Tre forme, un verbo (§4.2): 3 = target e fov; 4 = in più il far del tronco;

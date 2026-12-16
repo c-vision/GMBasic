@@ -884,6 +884,12 @@ int64_t gmb_scene_twosided(int64_t on);
  * non sono antialiasati (nessun bordo geometrico: texture bilineare). Lo stato di
  * scena sopravvive a RESET. */
 int64_t gmb_scene_aa(int64_t on);
+/* PH — renderer hardware: SCENE HARDWARE|SOFTWARE (default auto), letture
+ * SCENE.HWAVAIL() e SCENE.RENDERER() (0 = software, 1 = hardware). */
+int64_t gmb_scene_hardware(void);
+int64_t gmb_scene_software(void);
+int64_t gmb_scene_hw_avail(void);
+int64_t gmb_scene_renderer(void);
 /* SCENE PRESENT: porta il TARGET 3D nella pagina 2D corrente (canvas attivo, altrimenti
  * pagina dello schermo), copia 1:1 dall'angolo in alto a sinistra senza scalatura. È
  * l'unico ponte verso la finestra: il present vero (SDL) resta al pump sul MAIN thread,

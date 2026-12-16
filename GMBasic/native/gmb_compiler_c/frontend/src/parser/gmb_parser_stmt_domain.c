@@ -283,6 +283,8 @@ static int gmb_p_scene_verb_tk(const char* v)
         /* P10 — terreno georeferenziato: base della coppia `SCENE TERRAIN <verbo>`. */
         { "TERRAIN", GMB_TOK_SceneTerrain },
         { "OBJSHOW", GMB_TOK_SceneObjShow }, { "OBJLIGHT", GMB_TOK_SceneObjLight },
+        /* PH: scelta del renderer (default auto). */
+        { "HARDWARE", GMB_TOK_SceneHardware }, { "SOFTWARE", GMB_TOK_SceneSoftware },
     };
     for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
         if (strcasecmp(v, map[i].word) == 0) return (int)map[i].tk;

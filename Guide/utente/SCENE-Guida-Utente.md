@@ -60,6 +60,8 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE ALPHA on\|off` | alpha-test: i texel trasparenti si scartano o si disegnano |
 | Comando | `SCENE TWOSIDED on\|off` | facce visibili da entrambi i lati (niente back-face cull) |
 | Comando | `SCENE PICK on\|off` | buffer di id per pixel per `SCENE.PICK` (additivo, default off) |
+| Comando | `SCENE SOFTWARE` | sceglie il renderer software (sempre disponibile) |
+| Comando | `SCENE HARDWARE` | sceglie il renderer hardware OpenGL (errore catturabile se GPU/OpenGL assente) |
 | Comando | `SCENE KEY o, t, x, y, z, yaw, pitch, roll` | keyframe TRS dell'oggetto al tempo `t` (secondi) |
 | Comando | `SCENE TIME t` | tempo di scena: quello che `RENDER` usa per campionare le chiavi |
 | Comando | `SCENE LOD o, dist, mesh` | oltre `dist` l'oggetto `o` disegna la geometria dell'oggetto `mesh` (il culling guarda quella disegnata) |
@@ -76,6 +78,8 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Funzione | `SCENE.CULLED()` | triangoli scartati (fuori frustum o back-face) |
 | Funzione | `SCENE.PIXELS()` | pixel passati dal depth test nell'ultimo `RENDER` |
 | Funzione | `SCENE.HASH()` | FNV-1a del frame (stesso frame ⇒ stesso numero) |
+| Funzione | `SCENE.HWAVAIL()` | `1` se il renderer hardware è caricabile, `0` altrimenti |
+| Funzione | `SCENE.RENDERER()` | renderer effettivo: `0` software, `1` hardware |
 | Funzione | `SCENE.PIXEL(x, y)` | colore `0x00RRGGBB` del target, `−1` fuori dai limiti |
 | Funzione | `SCENE.PICK(x, y)` | id dell'oggetto nel pixel: `0` fondo, `1..256` oggetto, `−1` senza target o fuori, `−2` buffer spento |
 | Funzione | `SCENE.X()` / `SCENE.Y()` / `SCENE.Z()` | posizione dell'occhio (mondo) |
@@ -731,6 +735,50 @@ Le sentinelle sono **due** e dicono cose diverse: `−2` = hai acceso la lettura
 
 MiniTest: `shared/minitests/3d/scene_pick.bas` (nessun target `−1`, pick spento `−2`,
 occlusione, fondo `0` e fuori target `−1`, identico su C99Native, IL, PCode e VM/C).
+
+### `SCENE SOFTWARE` · `SCENE HARDWARE`
+
+Sceglie il **renderer** della scena (Piano-Motore-3D §PH). Esistono due percorsi:
+
+* **software** (il riferimento): il rasterizzatore deterministico in `gmb_3d_frame.c`, sempre
+  disponibile, base di golden, hash e MiniTest;
+* **hardware** (livello 2): OpenGL 3.2 core **offscreen** su macOS, con contesto CGL e funzioni GL
+  caricate a runtime (`gmb_3d_hw.c`), FBO RGBA8 + depth24, triangoli già clippati e luci per
+  vertice, texture/masked/translucente/tinta, linee `GL_LINES` con lo stesso clip e bias del
+  raster software, readback RGBA→ARGB prima di `HASH`/`SAVE`/`PRESENT`. Fuori da macOS
+  `SCENE.HWAVAIL()` vale `0` e il renderer resta software.
+
+Il default è **auto**: l'hardware si usa solo se `SCENE.HWAVAIL() = 1` **e** il video è reale
+(finestra/present attivo); in headless (MiniTest, strumenti, CI) auto resta software.
+`SCENE HARDWARE` esplicito forza il percorso hardware anche headless; se GPU/OpenGL non è
+caricabile il comando è un **errore BASIC catturabile** (`TRY`) e il renderer non cambia.
+`SCENE SOFTWARE` forza il software e riporta sempre `SCENE.RENDERER() = 0`. La scelta
+**sopravvive a `SCENE RESET`** e `CLEAR` finché non cambia.
+
+```basic
+PRINT SCENE.HWAVAIL()        ' 1 su GPU/OpenGL disponibile, 0 altrove
+SCENE SOFTWARE
+SCENE RENDER
+PRINT SCENE.RENDERER()       ' 0
+IF SCENE.HWAVAIL() = 1 THEN
+  SCENE HARDWARE
+  SCENE RENDER
+  PRINT SCENE.RENDERER()     ' 1
+END IF
+```
+
+**Parità misurata (gate `tools/sh/check_3d_renderers.sh`, 10 scene 64×48)**: 9 scene a scarto
+medio 0,00–0,04/255 con 0 pixel oltre soglia, la scena con `SCENE LINE` a media 0,90/255 e 1%
+di pixel diversi (limiti PH: media ≤ 2/255, pixel diversi ≤ 2%). Con `SCENE.HWAVAIL() = 0` il gate
+stampa **SKIP dichiarato**, non un verde finto.
+
+**Limiti dichiarati del renderer hardware**: `SCENE PICK` (buffer di id), il contatore `pixels`
+di `SCENE.PIXELS()`/`SCENE.STATS("pixels")`, la normal map di dettaglio del terreno, l'overlay
+`SCENE DEBUG` wireframe/normali e `AA` restano del renderer software o non si applicano in
+hardware; l'overlay del frustum (`DEBUG 2+`) è disegnato in software dopo il readback. Per
+questi usi scegliere `SCENE SOFTWARE`.
+
+MiniTest: `shared/minitests/3d/scene_renderer.bas`. Sample: `shared/samples/3d/RendererBackend.bas`.
 
 ### `SCENE RENDER`
 
@@ -1803,6 +1851,7 @@ non un comando a metà.
 | `RENDER`/`SAVE`/`PRESENT` | target creato da `VIEW`/`RENDER` | `SCENE RENDER: nessun target (SCENE VIEW prima)` |
 | `OBJECT` | massimo 256 oggetti per scena | `SCENE OBJECT: massimo 256 oggetti per scena` |
 | `SOUND` | slot `1..16`; `freq` 1..20000 Hz; `dur` 0..30 s (escluso 0); posizione finita; `dist` ≥ 0; `vol` 0..100 | `SCENE SOUND: …` |
+| `HARDWARE` | GPU/OpenGL caricabile a runtime (`SCENE.HWAVAIL() = 1`) | `SCENE HARDWARE: renderer hardware non disponibile` |
 
 I colori di `OBJECT` e i livelli di `LIGHT`/`LAMP` restano **clampati** 0..255 (comportamento
 documentato, non un errore).
@@ -1898,10 +1947,11 @@ verbo diverso:
 | `SCENE THING POS\|MOVE\|TEX\|OFF\|LIGHT\|TRANS` | sei verbi su una parola chiave `THING` | la **seconda parola** del verbo, riconosciuta solo se non è seguita da una virgola |
 
 Le **letture** non sono mai polimorfiche: `SCENE.PIXEL`, `SCENE.PICK`, `SCENE.STATS` e le quote
-tornano un numero con la stessa sentinella su tutte le gambe. Il resto della superficie 3D è
+tornano un numero con la stessa sentinella su tutte le gambe. Il renderer **software** resta
 **headless e deterministico**: nessun comando 3D dipende da driver, finestra o GPU, e l'unico
 confine con il 2D è `PRESENT` (più l'ingresso dei file: `TEXTURE`, `LOAD`, risolti rispetto alla
-cartella del programma).
+cartella del programma). Il renderer **hardware** è opt-in con `SCENE HARDWARE` (o auto con
+video reale) e la sua disponibilità si legge da `SCENE.HWAVAIL()`.
 
 ---
 
@@ -1910,15 +1960,18 @@ cartella del programma).
 La superficie `SCENE` copre oggi tutti i verbi e le letture elencati in §1 (P3 + P4 + la
 superficie interattiva di P5 + l'audio posizionale di P6 + SCENE v2, cioè indirizzamento per
 oggetto, forme a id esplicito, banco texture, verbi per-thing e letture `SCENE.OBJ*` + il terreno
-georeferenziato di P10, capitolo 4). Mancano, e
-arriveranno con le fasi successive del piano:
+georeferenziato di P10, capitolo 4, e il renderer hardware di PH con `SCENE SOFTWARE`/`HARDWARE`).
+Mancano, e arriveranno con le fasi successive del piano:
 
-* `WORLD`, `SOFTWARE`/`HARDWARE`;
+* `WORLD`;
 * la forma `OBJECT o, flags, luce` (sarebbe indistinguibile dalla tinta a tre argomenti: per la
   luce c'è `OBJLIGHT`);
 * il present **a video** e il tetto dei frame: `SCENE PRESENT` porta il target nella pagina 2D
   (canvas o `SCREEN`), e la finestra la mostra il pump SDL al tick successivo; il controllo del
-  frame rate resta fuori dal dominio.
+  frame rate resta fuori dal dominio;
+* nel **renderer hardware**: `PICK`, il contatore `pixels` di `STATS`/`PIXELS`, la normal map del
+  terreno, l'overlay `DEBUG` wireframe/normali e `AA` restano software o non si applicano (vedi
+  `SCENE SOFTWARE` · `SCENE HARDWARE`).
 
 MiniTest che bloccano i numeri: `shared/minitests/3d/scene_mesh.bas`,
 `scene_texture_file.bas`, `scene_light.bas`, `scene_material_flags.bas`, `scene_present.bas` per
@@ -1930,9 +1983,9 @@ la P3, `scene_lamp_point_spot.bas`, `scene_fog.bas`, `scene_far.bas`, `scene_sky
 salto, accovacciato) per la superficie interattiva, `scene_obj_addr.bas` (`CLEAR`, `FACE`,
 `OBJPOS o`, `OBJSHOW`, `OBJLIGHT`), `scene_thing_opts.bas` (`TEXTURE n, …`, i sei verbi per-thing,
 slot e id inesistenti in `TRY`) e `scene_obj_reads.bas` (forme a id esplicito e letture `OBJ*`,
-sentinelle comprese) per SCENE v2 — tutti con gli stessi valori su C99Native, IL, PCode e VM/C.
+sentinelle comprese) per SCENE v2 e `scene_renderer.bas` per PH — tutti con gli stessi valori su C99Native, IL, PCode e VM/C.
 Sample: `shared/samples/3d/MeshBasics.bas`, `TextureFile.bas`, `LightFaces.bas`, `MaterialFlags.bas`,
-`PresentLoop.bas`, `Walk.bas`, `SceneObjects.bas`, `SceneThings.bas`.
+`PresentLoop.bas`, `Walk.bas`, `SceneObjects.bas`, `SceneThings.bas`, `RendererBackend.bas`.
 
 ### Ciclo di gioco: pad, mouse-look, salto, accovacciato
 

@@ -99,6 +99,15 @@ int gmb_3d_line_draw(gmb_3d_target_t* t, const float* mvp,
     float a2[4], b2[4];
     if (!line_clip(ca, cb, a2, b2)) return GMB_3D_OK;   /* fuori dal frustum */
 
+    /* PH: in hardware il segmento va a GL_LINES con lo stesso clip e lo
+     * stesso bias di profondita' del DDA; PIXELS resta del software (0). */
+    if (gmb_3d_hw_frame_active())
+    {
+        gmb_3d_hw_line(a2, b2, r, g, b, light);
+        gmb_3d_set_error("");
+        return GMB_3D_OK;
+    }
+
     float iwa = 1.0f / a2[3], iwb = 1.0f / b2[3];
     float ax = (a2[0] * iwa * 0.5f + 0.5f) * (float)(t->w - 1);
     float ay = (0.5f - a2[1] * iwa * 0.5f) * (float)(t->h - 1);

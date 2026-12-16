@@ -97,6 +97,9 @@ public sealed partial class Parser
         {
             TokenKind.SceneReset => SceneCmd(command, SceneNoArgs(parser, "SCENE RESET non accetta argomenti")),
             TokenKind.SceneClear => SceneCmd(command, SceneNoArgs(parser, "SCENE CLEAR non accetta argomenti")),
+            // PH — scelta del renderer hardware/software (default auto): zero argomenti.
+            TokenKind.SceneHardware => SceneCmd(command, SceneNoArgs(parser, "SCENE HARDWARE non accetta argomenti")),
+            TokenKind.SceneSoftware => SceneCmd(command, SceneNoArgs(parser, "SCENE SOFTWARE non accetta argomenti")),
             // VIEW: 3 = target e fov; 4 = in più il far del tronco; 5 = in più l'origine
             // (x, y) nella pagina 2D (scissor).
             TokenKind.SceneView => SceneCmd(command, SceneArgsOneOf(parser,
@@ -260,6 +263,8 @@ public sealed partial class Parser
     {
         "RESET" => TokenKind.SceneReset,
         "CLEAR" => TokenKind.SceneClear,
+        "HARDWARE" => TokenKind.SceneHardware,
+        "SOFTWARE" => TokenKind.SceneSoftware,
         "FACE" => TokenKind.SceneFace,
         "OBJSHOW" => TokenKind.SceneObjShow,
         "OBJLIGHT" => TokenKind.SceneObjLight,

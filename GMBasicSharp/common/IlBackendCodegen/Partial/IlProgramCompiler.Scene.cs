@@ -269,6 +269,17 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneTerrainVector)));
                 return;
 
+            // PH — renderer hardware: scelta esplicita (default auto), zero argomenti.
+            case TokenKind.SceneHardware:
+                RequireSceneArgs(stmt, 0, "SCENE HARDWARE non accetta argomenti");
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneHardware)));
+                return;
+
+            case TokenKind.SceneSoftware:
+                RequireSceneArgs(stmt, 0, "SCENE SOFTWARE non accetta argomenti");
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneSoftware)));
+                return;
+
             case TokenKind.SceneTexture:
                 // Due forme, un verbo: numero = scacchiera procedurale, stringa = PNG su disco.
                 // La scelta e' nel TIPO dell'espressione (stessa regola del frontend C, che usa

@@ -10,6 +10,7 @@
 '
 ' Nomi e arità storici:
 '   VERTS TRIS DRAWN CULLED PIXELS HASH TEXSLOTS
+'   HWAVAIL RENDERER (PH: disponibilita' hardware e renderer effettivo 0/1)
 '   PIXEL(x,y) PICK(x,y)
 '   X Y Z EYE YAW PITCH HIT
 '   FLOORAT(x,y,z) CEILAT(x,y,z) ZONE(x,y,z) ZONETAG(id)
@@ -32,6 +33,12 @@ PUBLIC DECLARE FUNCTION HASH LIB "gmb_3d" ALIAS "gmb_scene_hash" () AS LONG
 ' Slot del banco texture ancora liberi (0..8): due LOAD della stessa immagine ne
 ' occupano una sola, quindi il programma vede il banco pieno molto più tardi.
 PUBLIC DECLARE FUNCTION TEXSLOTS LIB "gmb_3d" ALIAS "gmb_scene_texslots" () AS LONG
+' PH — renderer hardware: HWAVAIL() = 1 se GPU/OpenGL e' caricabile a runtime;
+' RENDERER() = 1 se il frame corrente usa l'hardware, 0 se software (auto:
+' hardware solo con video reale; SCENE HARDWARE|SOFTWARE sceglie esplicitamente e
+' sopravvive a RESET).
+PUBLIC DECLARE FUNCTION HWAVAIL LIB "gmb_3d" ALIAS "gmb_scene_hw_avail" () AS LONG
+PUBLIC DECLARE FUNCTION RENDERER LIB "gmb_3d" ALIAS "gmb_scene_renderer" () AS LONG
 
 ' ── terreno georeferenziato (P10) ───────────────────────────────────────────
 ' Quota bilineare sul campo in memoria (0 fuori dall'extent, come GEO.TERRAINZ),

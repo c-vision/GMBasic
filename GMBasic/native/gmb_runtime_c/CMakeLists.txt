@@ -967,6 +967,7 @@ add_library(gmb_3d SHARED
     src/gmb_3d_scene_buf.c
     src/gmb_3d_scene_tex.c
     src/gmb_3d_line.c      # P8/M-LINE: segmenti di SCENE LINE (wireframe vero)
+    src/gmb_3d_hw.c       # PH: renderer hardware OpenGL offscreen (dlopen/dlsym, nessun link nuovo)
     src/gmb_3d_scene_obj.c   # SCENE v2: verbi per-thing, forme a oggetto esplicito, letture OBJ*
     src/gmb_3d_ray.c
     src/gmb_3d_stats.c

@@ -1,7 +1,7 @@
 # Piano — Motore 3D di GMBasic (parità Engine1999 e oltre)
 
 > **Stato**: piano di lavoro. **P0–P4 sono chiusi e le quattro gambe li eseguono**: target 3D e cattura headless nel runtime (`include/gmb_3d.h`, `src/gmb_3d_frame.c`), renderer a settori (`shared/libs/graphics/src/gm_gfx_sector.c`), tempo (`src/gmb_3d_time.c`), collisione, **rasterizzatore mesh** (`gmb_3d_mesh_draw`: clip, z-buffer, UV prospettici), oracolo `tools/gmb_3d_oracle.c` con **18 golden** per RID, la mappa demo di P2 e il dominio `SCENE` agganciato al linguaggio su tutte e quattro le gambe. **P4 è chiuso (2026-11-25)**: luce **per pixel** con **lampade point/spot**, **fog**, **FAR**, **SKY**, **COLORMAP** a 32 livelli e **THING**, con l'ordine sky → opachi → thing → traslucidi; 6 MiniTest e 6 golden nuove, stessi valori su tutte e quattro le gambe. Documento di riferimento per le fasi **P0–P9**, che si eseguono in quest'ordine, più `PH` (hardware) fuori numerazione e **P10** (terrain georeferenziato), che è un piano autonomo con le proprie accettazioni, **chiuso il 2026-12-13** (P10.1–P10.9 consegnati, verifica in §P10.9). Il **ponte C#** dei comandi 3D è chiuso: i 20 MiniTest del dominio `WORLD` girano su C99Native, IL, PCode e VM/C. **P5 è chiuso (2026-11-27, nove blocchi)**: culling per oggetto, superficie interattiva, buffer a capacità dinamica (200k triangoli), **raggi** (`SHOOT`/`USE`/`SEES`), **statistiche** (`SCENE.STATS`), keyframe TRS, LOD, instancing, skinning a 64 ossa e **piste di chiavi degli ossi** (`SCENE ANIM`). **P6 è chiuso (2026-11-28)**: audio posizionale (`SCENE SOUND`) e il controllore in prima persona — pad, mouse-look, salto, accovacciato — con `shared/samples/3d/Walk.bas` e `shared/minitests/3d/scene_walk.bas` identici su quattro gambe. **P7 è chiuso (blocchi 1–9, l'ultimo `INPUT` a campi)**: il blocco 1 (layer 2D con palette propria, priorità, backdrop e composizione) è consegnato il 2026-11-28 con il selfcheck `P7-LAYERS ok=65 fail=0`; l'**audit di §5** dello stesso giorno (14 righe, ognuna con prova `file:riga`) ha ridato l'ordine ai blocchi: prima la **collisione per pixel opaco**, la superficie BASIC dei layer per ultima. Il **blocco 2** (collisione per pixel opaco, `P7-COLLIDE-PIXELS ok=27 fail=0`) è consegnato il 2026-11-28; il **blocco 3** (gruppi di sprite, path e `MOVETO` a tick, `P7-SPRITE-GROUPS ok=97 fail=0` + `P7-SPRITE-PATH ok=90 fail=0`) è consegnato lo stesso giorno; il **blocco 4** (schermo di testo 80×25 a celle 8×12, `P7-TEXTSCREEN ok=82 fail=0`) è consegnato il 2026-11-28; il **blocco 5** (`PRINT USING`, `DESIGN` da righe ASCII e `PEEK`/`POKE` di memoria virtuale: `P7-PRINT-USING ok=39`, `P7-DESIGN ok=36`, `P7-PEEK ok=23`) è consegnato lo stesso giorno, e `PRINT USING` è poi stato collegato al linguaggio su C99Native; nello stesso giorno la **composizione è stata assegnata alle pagine** (i layer scrivono in pagina con `gmb_layers_blit_page`) e il modulo è passato in `src/gmb_graphics_layers.c`; **P8 (tooling) è chiuso il 2026-11-29** — `obj2gmbscene.bas`, i gate degli asset e dei renderer, `SCENE LOAD "file" [, o]` (OBJ / `gmb-3d` mesh / GLB) e l'ispettore `gltfdump`. **P9 (guide e release) è consegnata il 2026-11-29**: la guida `Guide/utente/WORLD-Guida-Utente.md` (prima mancante del tutto), la sezione `SCENE AA on|off` e il polimorfismo 3D nella guida `SCENE`, e `docs/Migrazione-Engine1999.md` con le divergenze dichiarate (§P9 per il dettaglio), con le **schede tool chiuse** — `tools_docs.sh --check` sul vault vero è **verde** (exit 0, 165 schede, 0 divergenti, 0 assenti) — e `check_minitests.sh` **eseguito** il 2026-11-29: `2520 file, 2479 eseguiti — PASS 2476 · CC-FAIL 0 · DRIVER-FAIL 3`, gate **FAIL** per 3 regressioni che stanno nel lavoro **non committato** di un'altra sessione sull'emitter C (§P9). **P7 è chiuso**: gli otto blocchi hanno il motore C e il blocco 8 (superficie BASIC dei layer) è consegnato il 2026-11-29; il **blocco 2 è chiuso** il 2026-11-30 (`COLLIDEPIXELS`), il **blocco 3 è chiuso** il 2026-11-30 (`SPRITE SIZE/PATH/MOVETO` + le sei letture, con MiniTest/sample/guida a quattro gambe), il **blocco 4 è chiuso** lo stesso giorno (`TEXTSCREEN ON/OFF/CLEAR/PEN/LOCATE/WRITE/SCROLL/RENDER` + le otto letture, con MiniTest/sample/guida a quattro gambe) e il **blocco 5 è chiuso** il 2026-12-01 (`PRINT USING`, `DESIGN` e `PEEK`/`POKE` a parità quattro gambe, con MiniTest, sample e guida); il **blocco 6 (`S`/`A`/`X`) è chiuso** il 2026-11-29 con `X<var$>` su tutte e quattro le gambe.
-> **P11 — chiuso (2026-12-15)**: il perimetro che P10 ha lasciato fuori di proposito (immagine ortorettificata, ri-ancoraggio ENU, stitching, ombra del rilievo, acqua, dettaglio, scrittura delle quote, geoide, tile vettoriali) è in blocchi numerati con la loro accettazione misurabile, in §P11, e l'ultimo blocco (P11.9) è consegnato il 2026-12-15. `PH` (hardware) resta fuori numerazione.
+> **P11 — chiuso (2026-12-15)**: il perimetro che P10 ha lasciato fuori di proposito (immagine ortorettificata, ri-ancoraggio ENU, stitching, ombra del rilievo, acqua, dettaglio, scrittura delle quote, geoide, tile vettoriali) è in blocchi numerati con la loro accettazione misurabile, in §P11, e l'ultimo blocco (P11.9) è consegnato il 2026-12-15. **`PH` (hardware con parità) è consegnato il 2026-12-15**, fuori numerazione: renderer OpenGL 3.2 core offscreen caricato a runtime su macOS, `SCENE HARDWARE|SOFTWARE`, `SCENE.HWAVAIL`/`SCENE.RENDERER`, gate `check_3d_renderers.sh` con 10 scene (media max 0,90/255, pixel diversi max 1%) e SKIP dichiarato senza GPU.
 > **Base**: SDL2 (present di GMBasic) + `shared/libs/graphics` (vendored da `gmbsuite`) + `native/gmb_runtime_c`.
 > **Riferimento esterno**: [`ekkehard-morgenstern/Engine1999`](https://github.com/ekkehard-morgenstern/Engine1999) — engine SDL2 in C, **GPL-3.0**, con due renderer 3D.
 > **Regola di licenza**: di Engine1999 si replica il *comportamento*, mai il codice.
@@ -2287,6 +2287,39 @@ Sta in fondo di proposito: non compare nella sequenza P0–P9 e non è un requis
 * `SCENE HARDWARE|SOFTWARE`, default `auto`, `SCENE.HWAVAIL`.
 * **Gate**: `tools/sh/check_3d_renderers.sh` confronta 10 scene: media ≤2/255, pixel diversi ≤2% (bordi); GPU assente = **SKIP dichiarato**, non verde finto.
 * **Accettazione**: parità nei limiti; nessun crash senza GPU; `SCENE.RENDERER` coerente.
+
+**Consegnato il 2026-12-15.** Livello 2 su macOS: `src/gmb_3d_hw.c` (**767 righe**) crea
+un contesto OpenGL 3.2 core **offscreen** con CGL e carica le funzioni GL/CGL a runtime con
+`dlopen`/`dlsym` da `OpenGL.framework` (nessun framework in più nel link); fuori da macOS
+`gmb_3d_hw_available()` torna 0 e il renderer resta software. Pipeline: FBO RGBA8 + depth24,
+fondo e cielo software come texture fullscreen, triangoli già clippati/cullati da
+`gmb_3d_mesh_draw_env` con luce per vertice (`gmb_3d_light_eval`/`_n`/`_n_shadow`), texture
+nearest/bilineare, masked, traslucente e tinta; segmenti `SCENE LINE` in `GL_LINES` con lo
+stesso clip e bias (`d*1.02+0.02`); readback RGBA→ARGB prima di `HASH`/`SAVE`/`PRESENT`.
+
+Superficie: `SCENE SOFTWARE|HARDWARE` (zero argomenti) e letture `SCENE.HWAVAIL()` /
+`SCENE.RENDERER()`; default `auto` = hardware solo con `HWAVAIL=1` **e** video reale, quindi i
+MiniTest headless restano software; `SCENE HARDWARE` esplicito usa CGL anche headless ed è un
+errore catturabile se GPU/OpenGL manca (`SCENE HARDWARE: renderer hardware non disponibile`);
+la scelta sopravvive a `RESET`/`CLEAR`. I due comandi hanno TokenKind dedicati (`SceneHardware`,
+`SceneSoftware`), syscall VM/C `614`/`615`, mapping C#/IL/PCode e FFI in `scene.inc` +
+`Scene3DNative.cs`; i file runtime toccati restano sotto soglia (`gmb_3d_cmd.c` **1784**,
+`gmb_3d_frame.c` **1190**, `gmb_3d_line.c` **146**).
+
+Gate: `tools/basic/check_3d_renderers.bas` confronta **10 scene 64×48** SOFTWARE/HARDWARE con
+`SCENE.PIXEL` e `tools/sh/check_3d_renderers.sh` pretende media ≤ 2/255 e pixel diversi ≤ 2%
+(con `DRAWN > 0` per scena). Misura del 2026-12-15: 9 scene a media **0,00–0,04/255** con 0 pixel
+oltre soglia, scena con `SCENE LINE` a media **0,90/255** e **1%** di pixel diversi; `HWAVAIL=0`
+= SKIP dichiarato con i criteri invariati. MiniTest `3d/scene_renderer.bas` →
+`avok= 1|auto= 0|sw= 1|hw= 1|par= 1|res= 1|back= 1`; sample
+`shared/samples/3d/RendererBackend.bas`; guida `Guide/utente/SCENE-Guida-Utente.md`
+(§ `SCENE SOFTWARE` · `SCENE HARDWARE`) e specifica `M-HW-*`. Verifica eseguita: MiniTest
+`scene_renderer` PASS su C99Native con `cc` e `tools/sh/zcc` e parità `il == pcode == vmc == c99n`;
+sample `RendererBackend` PASS su quattro gambe; `check_3d_renderers.sh` exit 0; `check_3d_oracle.sh`
+exit 0 con le **23 golden `diff=0`**; `gen_c_tokenkind --check` e `check_enum_ids` verdi. Limiti
+dichiarati: in hardware `PICK`, contatore `pixels` di `STATS`/`PIXELS`, normal map di dettaglio,
+`DEBUG` wireframe/normali e `AA` restano software o non si applicano; l'overlay del frustum resta
+software dopo il readback.
 
 ---
 

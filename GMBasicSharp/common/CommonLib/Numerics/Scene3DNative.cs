@@ -745,6 +745,24 @@ public static class Scene3DNative
     public static long TerrainVector(string path)
     { var rc = TerrainVectorRaw(path ?? ""); Check(rc); return rc; }
 
+    // PH — renderer hardware: SCENE HARDWARE|SOFTWARE (default auto), letture
+    // HWAVAIL/RENDERER. HARDWARE senza GPU/OpenGL e' un errore BASIC catturabile.
+    [DllImport(Lib, EntryPoint = "gmb_scene_hardware", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long HardwareRaw();
+    public static long Hardware()
+    { var rc = HardwareRaw(); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_software", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long SoftwareRaw();
+    public static long Software()
+    { var rc = SoftwareRaw(); Check(rc); return rc; }
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_hw_avail", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long HwAvail();
+
+    [DllImport(Lib, EntryPoint = "gmb_scene_renderer", CallingConvention = CallingConvention.Cdecl)]
+    public static extern long Renderer();
+
     [DllImport(Lib, EntryPoint = "gmb_scene_terrain_morphz", CallingConvention = CallingConvention.Cdecl)]
     public static extern double TerrainMorphZ(double lon, double lat);
 

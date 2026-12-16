@@ -107,6 +107,9 @@ public sealed partial class Compiler
         TokenKind.SceneTerrainGeoid => SysCall.SCENE_TERRAIN_GEOID,
         // P11.9 — tile vettoriali.
         TokenKind.SceneTerrainVector => SysCall.SCENE_TERRAIN_VECTOR,
+        // PH — renderer hardware: scelta esplicita (default auto).
+        TokenKind.SceneHardware => SysCall.SCENE_HARDWARE,
+        TokenKind.SceneSoftware => SysCall.SCENE_SOFTWARE,
         TokenKind.ScenePick => SysCall.SCENE_PICK,
         // P5: superficie interattiva.
         TokenKind.SceneZone => SysCall.SCENE_ZONE,

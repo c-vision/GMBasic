@@ -184,6 +184,23 @@ Verifica: `shared/minitests/3d/scene_pick.bas` (nessun target `−1`, pick spent
 occlusione `1` invece del lontano `2`, fondo `0`, fuori target `−1`, colore invariato) con gli
 **stessi valori** su C99Native, IL, PCode e VM/C.
 
+#### Renderer hardware con parità: PH (2026-12-15)
+
+| ID | Superficie BASIC | Comportamento implementato |
+|---|---|---|
+| `M-HW-AVAIL` | `SCENE.HWAVAIL()` | `1` se il renderer hardware è caricabile a runtime (su macOS: contesto OpenGL 3.2 core CGL offscreen, funzioni GL/CGL caricate con `dlopen`/`dlsym` da `OpenGL.framework`), `0` altrove o senza GPU. La sonda è in cache; la lettura non alza errori |
+| `M-HW-SELECT` | `SCENE SOFTWARE`, `SCENE HARDWARE` | `SOFTWARE` sceglie il raster software (`RENDERER=0`, sempre valido); `HARDWARE` sceglie il renderer hardware (`RENDERER=1`) solo se `HWAVAIL=1`, altrimenti è un errore BASIC catturabile (`SCENE HARDWARE: renderer hardware non disponibile`) e lo stato non cambia. La scelta sopravvive a `RESET`/`CLEAR` finché non viene cambiata |
+| `M-HW-AUTO` | default `auto` | hardware solo se `HWAVAIL=1` **e** `gmb_gfx_present_video_is_real()` è vero (finestra/present reale); in headless (MiniTest, strumenti, CI) auto resta software. `SCENE HARDWARE` esplicito usa il percorso hardware anche headless (e fallisce catturabile senza GPU) |
+| `M-HW-RENDERER` | `SCENE.RENDERER()` | renderer effettivo del prossimo/ultimo frame: `0` software, `1` hardware; coerente con la scelta esplicita e con `auto` |
+| `M-HW-PIPE` | pipeline hardware | FBO RGBA8 + depth24 della dimensione del target; fondo e cielo (già disegnati in software) come texture fullscreen; i triangoli arrivano **già clippati/cullati** da `gmb_3d_mesh_draw_env` e sono disegnati con pipeline depth, luce per vertice (`gmb_3d_light_eval`/`_n`/`_n_shadow`), texture nearest/bilineare, masked, traslucente e tinta; i segmenti di `SCENE LINE` passano da `GL_LINES` con lo stesso clip e bias di profondità (`d*1.02+0.02`); readback RGBA→ARGB con righe rovesciate prima di `HASH`/`SAVE`/`PRESENT` |
+| `M-HW-PARITY` | confronto PH | `tools/basic/check_3d_renderers.bas` disegna **10 scene** 64×48 con `SCENE SOFTWARE` e `SCENE HARDWARE` e confronta i pixel RGB via `SCENE.PIXEL`: media ≤ 2/255 (`meanx100 ≤ 200`) e pixel con almeno un canale a scarto > 2 ≤ 2% (`diffx100 ≤ 200`). Misurato 2026-12-15: 9 scene a media 0,00–0,04/255 con 0 pixel oltre soglia, scena con linee a media 0,90/255 e 1% pixel; tutte con `DRAWN > 0`. `HWAVAIL=0` = **SKIP dichiarato**, non verde finto |
+| `M-HW-LIMITS` | limiti dichiarati | in hardware `SCENE PICK` (buffer di id), il contatore `pixels` di `SCENE.PIXELS()`/`STATS`, la normal map di dettaglio, l'overlay `DEBUG` wireframe/normali e `AA` restano del renderer software o non si applicano; l'overlay del frustum (`DEBUG 2+`) è disegnato in software dopo il readback |
+| `M-HW-TEST` | verifica | MiniTest `shared/minitests/3d/scene_renderer.bas` (branch su `HWAVAIL`, selezione/errore catturabile/`RESET`/hash software/parità) e sample `shared/samples/3d/RendererBackend.bas`; gate `tools/sh/check_3d_renderers.sh` (inventario, confronto 10 scene, SKIP dichiarato senza GPU, parità software 4 gambe) |
+
+Verifica: MiniTest `3d/scene_renderer.bas` → `avok= 1|auto= 0|sw= 1|hw= 1|par= 1|res= 1|back= 1`
+su C99Native (A/B `cc` + `tools/sh/zcc`), IL, PCode e VM/C; sample `RendererBackend.bas` identico
+sulle quattro gambe; gate `check_3d_renderers.sh` exit 0.
+
 #### Raggi: `SHOOT` / `USE` / `SEES` (P5, 2026-11-27)
 
 | ID | Superficie BASIC | Comportamento implementato |
@@ -418,7 +435,7 @@ pad e mouse veri), pari su quattro gambe.
 | `C-DIVERGE-AXES` | Assi del mondo | z-up: altezza in `z`, piano (x, y) | **`SCENE` (mesh) è y-up**: altezza in `y`, piano (x, z), fronte a `yaw` 0 = `+z`, destra = `+x`; `ZONE` ha `y1/y2` in altezza e `x1/x2`, `z1/z2` sul piano (coerente con P3/P4, campioni e golden). **`WORLD` (settori) tiene invece la convenzione del riferimento**: piano (x, y), quota in `z`, come `WORLD.FLOORZ`/`CEILZ` e il documento `demo.gmbscene`; la camera arriva al renderer senza scambi di asse (`src/gmb_3d_sector.c:29`) |
 | `C-DIVERGE-JSON` | Formato mondo | due dialetti: `world-model` (settori) e `e99-mesh-world` (mesh) | **un solo schema** `gmb-3d` v1: un documento per file, `kind: "sectors" \| "mesh"` **obbligatorio**, estensione convenzionale `.gmbscene` (`F-SCHEMA`, deciso in **§12.1**) |
 | `C-DIVERGE-SEES` | Sentinella di `SEES` | `−1` = **vede** (invertita rispetto a tutto il resto) | `1` = vede, `0` = non vede, `−1` = **thing inesistente**: `−1` significa "assente" in tutta la superficie (specifica §12.3; la conversione degli script presi dal riferimento va in guida, P9) |
-| `C-DIVERGE-HW` | Hardware | GL 2 caricato a runtime, con parità misurata (media < 1,2/255) | stesso approccio, **rinviato** e solo con parità misurata (fase `PH`) |
+| `C-DIVERGE-HW` | Hardware | GL 2 caricato a runtime, con parità misurata (media < 1,2/255) | **consegnato in PH (2026-12-15)**: GL 3.2 core offscreen caricato a runtime su macOS (CGL + `dlsym`), parità misurata su 10 scene (media max 0,90/255, pixel diversi max 1%); altrove `HWAVAIL=0` e gate SKIP dichiarato (`M-HW-*`) |
 | `C-DIVERGE-P4SURF` | Superficie `SCENE` di P4 | `SKY tex [, repeat [, shift]]`, `THING n,x,y,z,tex,w,h`, `OBJECT o,flags,light`, `VIEW x,y,w,h,scale` | `SKY repeat, shift` (texture corrente, argomenti obbligatori), `THING n,x,y,z,w,h` (texture corrente), `OBJECT r,g,b,flags,luce`, `VIEW w,h,fov`; `LAMP` è un verbo a 6/10 argomenti |
 | `C-SAME-COLORMAP` | Luce | **32 livelli** di luce in fixed point; traslucenza = media per canale | **stessa meccanica, non identico** (target ARGB, §11): il *banding* a 32 livelli resta, le tabelle `256×256` no |
 | `C-SAME-CONSOLE` | Test headless | l'host console esegue il mondo **ma non disegna** | identico: `RENDER` in **null mode** per i MiniTest (`T-NULL`) |
@@ -455,7 +472,7 @@ pad e mouse veri), pari su quattro gambe.
 | `T-*` | MiniTest di replay: stesso input + stesso seed → stessa sequenza di posizioni e di frame | `time_replay.bas` |
 | `G-*` | MiniTest numerici (bilineare, confini, selezione, morph, lettori, cache, profilo) + **golden per RID** per le due invarianti di cucitura: `terrain_tile`/`terrain_skirt0` (coppia che differisce solo per `SKIRT`) e `terrain_morph` | `shared/minitests/3d/scene_terrain.bas`, `scene_terrain_select.bas`, `scene_terrain_morph.bas`, `scene_terrain_source.bas`, `scene_terrain_profile.bas`, `scene_terrain_http.bas`, `scene_terrain_drape.bas` (UV georeferenziate, P11.1), `scene_terrain_shadow.bas` (P11.4), `scene_terrain_water.bas` (P11.5), `scene_terrain_detail.bas` (P11.6), `scene_terrain_baketile.bas` (P11.7), `scene_terrain_geoid.bas` (P11.8), `scene_terrain_vector.bas` (P11.9); golden in `shared/minitests/3d/golden/`; gate `tools/sh/check_3d_oracle.sh`; tempi `tools/sh/bench_3d.sh --terrain N` |
 | `F-*` | Round-trip `LOAD → SAVE → LOAD` identico + rifiuto di versioni future | `format_roundtrip.bas` |
-| Parità software/hardware | 10 scene, media ≤ 2/255, pixel diversi ≤ 2 %, **golden per RID** | `tools/sh/check_3d_renderers.sh` |
+| Parità software/hardware | 10 scene (`tools/basic/check_3d_renderers.bas`): media ≤ 2/255, pixel diversi ≤ 2 %; `HWAVAIL=0` = SKIP dichiarato; **golden per RID** sul software | `tools/sh/check_3d_renderers.sh` |
 
 **Regola delle golden**: una golden vale **per RID** (arm64/x64, `cc`/`zcc` possono divergere nei float). Se una scena non è riproducibile fuori dal RID che l'ha generata, si dichiara e si tiene solo come riferimento visivo — non come gate.
 
@@ -493,7 +510,8 @@ pad e mouse veri), pari su quattro gambe.
 |---|---|---|
 | `gmb_3d_world.c` | settori, pareti, flag, thing, query `WORLD.*` | `W-*` |
 | `gmb_3d_scene.c` | **esiste dal 2026-11-26 (P5)**: matrici del renderer (`gmb_3d_m4_*`) e culling per oggetto (`gmb_3d_frustum_planes`, `gmb_3d_object_outside`); nessuno stato, così la facciata dei comandi resta sotto le 1200 righe (§0quater) | `M-CULL` |
-| `gmb_3d_cmd.c` | **esiste dal 2026-11-24 (P3), esteso in P4**: facciata `gmb_scene_*` (accumulo geometria, camera, materiale, 8 lampade, fog/FAR, sky, colormap, thing, `OBJECT` con flag e luce), render ordinato cielo→opachi→thing→traslucidi; nessuna formula duplicata (la luce è `gmb_3d_light_eval` in `gmb_3d_frame.c`) | `M-*`, `C-SAME-COLORMAP` |
+| `gmb_3d_cmd.c` | **esiste dal 2026-11-24 (P3), esteso in P4 e PH**: facciata `gmb_scene_*` (accumulo geometria, camera, materiale, 8 lampade, fog/FAR, sky, colormap, thing, `OBJECT` con flag e luce), render ordinato cielo→opachi→thing→traslucidi, scelta renderer (`SOFTWARE`/`HARDWARE`, `HWAVAIL`, `RENDERER`) e aggancio hardware dopo il cielo/prima dell'overlay; nessuna formula duplicata (la luce è `gmb_3d_light_eval` in `gmb_3d_frame.c`) | `M-*`, `M-HW-*`, `C-SAME-COLORMAP` |
+| `gmb_3d_hw.c` | **esiste dal 2026-12-15 (PH)**: renderer hardware OpenGL 3.2 core offscreen (CGL + `dlopen`/`dlsym` da `OpenGL.framework`, nessun link nuovo), FBO RGBA8+depth24, batch triangoli/linee, luci per vertice, texture/masked/traslucente/tinta, readback ARGB; sonda `HWAVAIL`, scelta `auto`/software/hardware, stub `available=0` altrove | `M-HW-*` |
 | `gmb_3d_frame.c` | vedere/clip, target (pagina o canvas), null mode, present; **esiste dal 2026-11-19 (P1)**: `gmb_3d_target_*`, cattura headless, guardie di render, `alloc_count` — nessun header SDL, nessuna dipendenza `gm_*` | `C-CAPTURE`, `C-LAYER`, `T-NULL`, `R3`, `R5` |
 | `gmb_3d_scene.c` | oggetti, thing, lampade, zone, query `SCENE.*` | `M-*` |
 | `gmb_3d_pick.c` | **esiste dal 2026-11-26 (P5)**: flag `SCENE PICK`, aggancio del buffer di id a VIEW/RENDER, lettura `SCENE.PICK(x, y)` con le sentinelle `−1` (assente/fuori) e `−2` (buffer spento); nessuna formula duplicata (l'id lo scrive il raster in `gmb_3d_frame.c`) | `M-PICK*` |

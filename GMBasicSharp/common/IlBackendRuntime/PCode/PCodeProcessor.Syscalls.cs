@@ -364,7 +364,10 @@ internal sealed partial class PCodeProcessor
             // P11.8 (612): ondulazione del geoide — argomento non valido catturabile.
             || code == (ushort)SysCall.SCENE_TERRAIN_GEOID
             // P11.9 (613): tile vettoriali — file/JSON/geometria catturabili.
-            || code == (ushort)SysCall.SCENE_TERRAIN_VECTOR)
+            || code == (ushort)SysCall.SCENE_TERRAIN_VECTOR
+            // PH (614/615): scelta del renderer — HARDWARE senza GPU catturabile.
+            || code == (ushort)SysCall.SCENE_HARDWARE
+            || code == (ushort)SysCall.SCENE_SOFTWARE)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1359,6 +1362,13 @@ internal sealed partial class PCodeProcessor
                 CommonLib.Scene3DNative.TerrainVector(path);
                 break;
             }
+            // PH — scelta del renderer (default auto).
+            case SysCall.SCENE_HARDWARE:
+                CommonLib.Scene3DNative.Hardware();
+                break;
+            case SysCall.SCENE_SOFTWARE:
+                CommonLib.Scene3DNative.Software();
+                break;
             // P11.7 — scrittura del rilievo in un tile XYZ/TMS: path facoltativo.
             case SysCall.SCENE_TERRAIN_BAKETILE:
             {

@@ -6323,6 +6323,16 @@ static const char* vm_scene_str(const gmb_stack_entry_t* e) {
     return (e->type == 2 && e->ref && e->ref->kind == GMB_OBJ_STRING)
         ? ((gmb_obj_string_t*)e->ref)->data : NULL;
 }
+/* PH — scelta del renderer (default auto): errore catturabile se HARDWARE
+ * non trova GPU/OpenGL (messaggio canonico in gmb_3d_last_error). */
+static void vm_sys_scene_hardware(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)task; (void)code; (void)argc;
+    (void)gmb_scene_hardware();
+}
+static void vm_sys_scene_software(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)task; (void)code; (void)argc;
+    (void)gmb_scene_software();
+}
 /* P11.9 — tile vettoriali: GeoJSON proiettato sul rilievo. */
 static void vm_sys_scene_terrain_vector(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code;
@@ -8756,6 +8766,9 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_TERRAIN_BAKETILE, vm_sys_scene_terrain_baketile },
     { GMB_SC_SCENE_TERRAIN_GEOID, vm_sys_scene_terrain_geoid },
     { GMB_SC_SCENE_TERRAIN_VECTOR, vm_sys_scene_terrain_vector },
+    /* PH: scelta del renderer hardware/software. */
+    { GMB_SC_SCENE_HARDWARE, vm_sys_scene_hardware },
+    { GMB_SC_SCENE_SOFTWARE, vm_sys_scene_software },
     { GMB_SC_SCENE_TEXTURE, vm_sys_scene_texture },
     { GMB_SC_SCENE_OBJECT, vm_sys_scene_object },
     { GMB_SC_SCENE_VERTEX, vm_sys_scene_vertex },
@@ -9265,7 +9278,10 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 /* P11.8 (612): geoid undulation, in coda. */
                                 || code == GMB_SC_SCENE_TERRAIN_GEOID
                                 /* P11.9 (613): tile vettoriali, in coda. */
-                                || code == GMB_SC_SCENE_TERRAIN_VECTOR;
+                                || code == GMB_SC_SCENE_TERRAIN_VECTOR
+                                /* PH (614/615): scelta del renderer, in coda. */
+                                || code == GMB_SC_SCENE_HARDWARE
+                                || code == GMB_SC_SCENE_SOFTWARE;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

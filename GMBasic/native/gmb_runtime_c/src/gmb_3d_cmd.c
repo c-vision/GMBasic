@@ -1429,6 +1429,10 @@ int64_t gmb_scene_render(void)
 {
     if (g_scene_target.argb == NULL)
         return g_scene_err("SCENE RENDER: nessun target (SCENE VIEW prima)");
+    /* PH: un frame hardware lasciato aperto da un errore precedente si chiude
+     * qui, cosi' il renderer scelto vale per QUESTO frame. */
+    if (gmb_3d_hw_frame_active()) gmb_3d_hw_abort();
+    int hw_on = 0;
     /* P10.3: la selezione del terreno si ricalcola sulla camera di QUESTO frame,
      * PRIMA del controllo «scena vuota»: un terreno è geometria come le altre, e
      * un frame che non disegna niente d'altro deve poter disegnare il suo campo. */
@@ -1492,6 +1496,15 @@ int64_t gmb_scene_render(void)
         rc = gmb_3d_sky_fill(&g_scene_target, g_scene_sky, g_scene_sky_w, g_scene_sky_h,
                              g_scene_yaw, g_scene_pitch, (float)g_scene_fov,
                              g_scene_sky_repeat, g_scene_sky_shift);
+        if (rc != GMB_3D_OK) return rc;
+    }
+
+    /* PH: fondo e cielo sono gia' nel target; il renderer hardware li prende
+     * come texture di fondo e disegna sopra la geometria con pipeline depth. */
+    hw_on = gmb_3d_hw_effective();
+    if (hw_on)
+    {
+        rc = gmb_3d_hw_begin(&g_scene_target, proj);
         if (rc != GMB_3D_OK) return rc;
     }
 
@@ -1592,6 +1605,14 @@ int64_t gmb_scene_render(void)
         }
     }
 
+    /* PH: readback del frame hardware nel target ARGB prima dell'overlay e
+     * dell'hash: da qui in poi il frame e' lo stesso del renderer software. */
+    if (hw_on)
+    {
+        rc = gmb_3d_hw_end(&g_scene_target);
+        if (rc != GMB_3D_OK) return rc;
+    }
+
     /* SCENE DEBUG 2+: spigoli del tronco di vista, disegnati DOPO la scena (overlay
      * sempre visibile: niente depth test). L'hash qui sotto li include, così un test
      * può provare che il modo è cambiato senza guardare i pixel a mano. */
@@ -1635,6 +1656,27 @@ int64_t gmb_scene_drawn(void)  { return (int64_t)g_scene_stats.tris_drawn; }
 int64_t gmb_scene_culled(void) { return (int64_t)g_scene_stats.tris_culled; }
 int64_t gmb_scene_pixels(void) { return (int64_t)g_scene_stats.pixels; }
 int64_t gmb_scene_hash(void)   { return (int64_t)(g_scene_hash & 0xFFFFFFFFull); }
+
+/* PH — renderer hardware: disponibilita', scelta (sopravvive a RESET) e
+ * lettura del renderer effettivo (0 software, 1 hardware). */
+int64_t gmb_scene_hw_avail(void) { return gmb_3d_hw_available() ? 1 : 0; }
+int64_t gmb_scene_renderer(void) { return gmb_3d_hw_effective() ? 1 : 0; }
+
+int64_t gmb_scene_hardware(void)
+{
+    if (!gmb_3d_hw_available())
+        return g_scene_err("SCENE HARDWARE: renderer hardware non disponibile");
+    gmb_3d_hw_set_mode(1);
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+int64_t gmb_scene_software(void)
+{
+    gmb_3d_hw_set_mode(0);
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
 
 /* SCENE PRESENT: copia il TARGET 3D nella pagina 2D corrente (il canvas attivo, se
  * c'è; altrimenti la pagina dello schermo). È il ponte che rende il 3D usabile

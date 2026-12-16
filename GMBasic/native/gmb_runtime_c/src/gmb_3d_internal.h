@@ -399,4 +399,28 @@ void gmb_3d_terrain_water_tick(void);
  * raster la campiona con l'UV2 dei vertici del terreno. */
 int gmb_3d_terrain_detail_tex(const unsigned char** px, int* w, int* h);
 
+/* ── PH — renderer hardware (gmb_3d_hw.c) ───────────────────────────────────
+ * Il vertice clippato del rasterizzatore vive qui perche' lo passano al
+ * renderer hardware sia `gmb_3d_mesh_draw_env` (gmb_3d_frame.c) sia il
+ * modulo GL: una sola forma, nessuna copia. */
+typedef struct gmb_3d_vclip {
+    float x, y, z, w, u, v, u2, v2, wx, wy, wz, nx, ny, nz, sh;
+} gmb_3d_vclip;
+#define GMB3D_CLIP_MAX 12
+
+int  gmb_3d_hw_available(void);          /* 1 = GPU/OpenGL caricabile a runtime */
+void gmb_3d_hw_set_mode(int mode);       /* 0 software, 1 hardware, -1 auto */
+int  gmb_3d_hw_mode(void);
+int  gmb_3d_hw_effective(void);          /* renderer scelto ora: 1 hardware, 0 software */
+int  gmb_3d_hw_frame_active(void);
+int  gmb_3d_hw_begin(gmb_3d_target_t* t, const float* proj);
+int  gmb_3d_hw_end(gmb_3d_target_t* t);
+void gmb_3d_hw_abort(void);
+void gmb_3d_hw_tri(const gmb_3d_vclip* a, const gmb_3d_vclip* b, const gmb_3d_vclip* c,
+                   const gmb_3d_material_t* mat, const gmb_3d_env_t* env,
+                   int has_nm, int has_sh);
+void gmb_3d_hw_line(const float a[4], const float b[4],
+                    unsigned char r, unsigned char g, unsigned char bcol,
+                    unsigned char light);
+
 #endif /* GMB_3D_INTERNAL_H */
