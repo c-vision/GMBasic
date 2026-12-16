@@ -589,6 +589,17 @@ internal sealed partial class PCodeProcessor
             double d => d.ToString("G15", System.Globalization.CultureInfo.InvariantCulture),
             float f => f.ToString("G9", System.Globalization.CultureInfo.InvariantCulture),
             bool b => b ? "-1" : "0",
+            /* Dizionario ANNIDATO (dentro un dict/lista): `[[k, v], ...]` con ricorsione sui
+             * VALORI — parità IL PrintFormatValueCore/JsonValueToString, VM/C e C99Native
+             * gmb_val_to_display. Prima cadeva su IEnumerable → KeyValuePair.ToString():
+             * funzionava per i valori scalari ma per una LISTA annidata stampava
+             * "System.Collections.Generic.List`1[System.Object]" (probe JSON nested). */
+            System.Collections.IDictionary dictVal => "[" + string.Join(", ", dictVal.Cast<object>().Select(x => {
+                if (x is System.Collections.DictionaryEntry de4) return "[" + (de4.Key?.ToString() ?? "") + ", " + FormatPrintValueCompact(de4.Value) + "]";
+                if (x is System.Collections.Generic.KeyValuePair<object, object?> kvp) return "[" + (kvp.Key?.ToString() ?? "") + ", " + FormatPrintValueCompact(kvp.Value) + "]";
+                if (x is System.Collections.Generic.KeyValuePair<string, object?> kvps) return "[" + (kvps.Key?.ToString() ?? "") + ", " + FormatPrintValueCompact(kvps.Value) + "]";
+                return x?.ToString() ?? "";
+            })) + "]",
             System.Collections.DictionaryEntry de2 => "[[Key, " + (de2.Key?.ToString() ?? "") + "], [Value, " + FormatPrintValueCompact(de2.Value) + "]]",
             Array arrVal => "[" + string.Join(", ", arrVal.Cast<object>().Select(FormatPrintValueCompact)) + "]",
             System.Collections.IEnumerable en => "[" + string.Join(", ", en.Cast<object?>().Select(FormatPrintValueCompact)) + "]",

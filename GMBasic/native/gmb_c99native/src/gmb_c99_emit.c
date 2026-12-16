@@ -12166,6 +12166,25 @@ static int expr_is_bool_literal(ctx_t* c, const gmb_expr_t* e) {
 }
 
 /* valore collezione (add/enqueue/contains…) secondo l'elemento della variabile */
+/* Tipo-contenitore della variabile/espressione argomento (non coll_handle, già gmb_val_t):
+ * 1 = LIST/QUEUE/STACK/SET (gmb_list_t), 2 = DICT/SORTED (gmb_dict_t), 0 = altro. Serve a
+ * `emit_make_val` per BOXARE correttamente un contenitore annidato in un contenitore ANY
+ * (`d("inner") = l`, `l2.Add(l)`): prima emetteva `gmb_make_val_double((l))` → errore cc
+ * "passing 'gmb_list_t' to parameter of type 'gmb_double_t'". */
+static int expr_coll_box_kind(ctx_t* c, gmb_expr_t* e) {
+    if (!e) return 0;
+    if (e->kind == GMB_EXPR_VAR && e->var) {
+        var_t* v = lookup_var(c, e->var);
+        if (v && v->gkind && !v->coll_handle) {
+            if (gk_is_list(v->gkind)) return 1;
+            if (gk_is_dict(v->gkind)) return 2;
+        }
+        return 0;
+    }
+    if (expr_is_coll_list_value(c, e)) return 1;
+    return 0;
+}
+
 static void emit_make_val(ctx_t* c, const var_t* v, gmb_expr_t* arg) {
     if (v && v->elem_any) {
         /* LIST OF ANY: elemento dinamico — boxa secondo il TIPO dell'argomento (parità
@@ -12176,6 +12195,23 @@ static void emit_make_val(ctx_t* c, const var_t* v, gmb_expr_t* arg) {
             emit_str_operand(c, arg);
             sb_put(&c->out, ").data)");
             return;
+        }
+        /* Contenitore ANNIDATO (gmb_list_t/gmb_dict_t): boxalo con gmb_make_val_list/dict
+         * (parità IL/PCode/VM-C: l'elemento di List<object>/DICT ANY conserva il contenitore). */
+        {
+            int ck = expr_coll_box_kind(c, arg);
+            if (ck == 1) {
+                sb_put(&c->out, "gmb_make_val_list(");
+                emit_expr(c, arg);
+                sb_put(&c->out, ")");
+                return;
+            }
+            if (ck == 2) {
+                sb_put(&c->out, "gmb_make_val_dict(");
+                emit_expr(c, arg);
+                sb_put(&c->out, ")");
+                return;
+            }
         }
         if (gmb_expr_is_datetime(c, arg)) {
             sb_put(&c->out, "gmb_make_val_datetime((gmb_double_t)(");

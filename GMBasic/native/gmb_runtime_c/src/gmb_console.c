@@ -511,6 +511,13 @@ snprintf(ebuf, sizeof(ebuf), "%.15g", d);
                         print_buf_add(&ob, &oc, &ol, e.v_bool ? "-1" : "0");
                     } else if (e.kind == GMB_TYPE_STRING && e.v_string.data) {
                         print_buf_add(&ob, &oc, &ol, e.v_string.data);
+                    } else if (e.kind == GMB_TYPE_OBJECT || e.kind == GMB_TYPE_ARRAY) {
+                        /* Elemento ANNIDATO (lista/dict dentro una lista JSON): resa compatta
+                         * ricorsiva via gmb_val_to_display ([[k, v]] / [e, ...]) — parità
+                         * IL/PCode/VM-C. Prima cadeva su "0" (`objs=[0, 0]`). */
+                        gmb_string_t ds = gmb_val_to_display(e);
+                        if (ds.data) print_buf_add(&ob, &oc, &ol, ds.data);
+                        gmb_string_free(&ds);
                     } else { print_buf_add(&ob, &oc, &ol, "0"); }
                 }
                 print_buf_add(&ob, &oc, &ol, "]");

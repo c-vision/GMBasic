@@ -3438,6 +3438,19 @@ void gmb_format_value(char* buf, size_t cap, gmb_stack_entry_t e)
                     memcpy(buf + o, v.v_string.data, sl); o += sl;
                     continue;
                 }
+                /* Valore ANNIDATO (lista/dict/collezione): resa compatta ricorsiva via
+                 * gmb_val_to_display del runtime condiviso (`[[k, v], ...]` / `[e, ...]`),
+                 * parità PCode/C99Native. Prima cadeva nel ramo scalare → "0". */
+                if (v.kind == GMB_TYPE_OBJECT || v.kind == GMB_TYPE_ARRAY) {
+                    gmb_string_t disp = gmb_val_to_display(v);
+                    const char* ds = disp.data ? disp.data : "";
+                    size_t dl = strlen(ds);
+                    size_t room = (o + 2 < cap) ? (cap - 2 - o) : 0;
+                    if (dl > room) dl = room;
+                    memcpy(buf + o, ds, dl); o += dl;
+                    gmb_string_free(&disp);
+                    continue;
+                }
                 char tmpb[64];
                 if (v.kind == GMB_TYPE_DOUBLE) {
                     double d = v.v_double;
@@ -3492,6 +3505,21 @@ void gmb_format_value(char* buf, size_t cap, gmb_stack_entry_t e)
                     buf[o++] = ']';
                     continue;
                 }
+                else if (v.kind == GMB_TYPE_OBJECT || v.kind == GMB_TYPE_ARRAY) {
+                    /* Valore ANNIDATO (lista/dict/JSON): resa compatta ricorsiva via
+                     * gmb_val_to_display (parità PCode/C99Native). Prima: fallback "" → il
+                     * valore annidato spariva (`[[b, ]]`). */
+                    gmb_string_t disp = gmb_val_to_display(v);
+                    const char* ds = disp.data ? disp.data : "";
+                    size_t dl = strlen(ds);
+                    size_t room = (o + 2 < cap) ? (cap - 2 - o) : 0;
+                    if (dl > room) dl = room;
+                    memcpy(buf + o, ds, dl); o += dl;
+                    gmb_string_free(&disp);
+                    if (o + 1 >= cap) break;
+                    buf[o++] = ']';
+                    continue;
+                }
                 else snprintf(tmp, sizeof(tmp), "");
                 size_t tl = strlen(tmp);
                 if (o + tl >= cap - 2) tl = (cap - 2) > o ? (cap - 2 - o) : 0;
@@ -3530,6 +3558,16 @@ void gmb_format_value(char* buf, size_t cap, gmb_stack_entry_t e)
                     size_t room = (o + 2 < cap) ? (cap - 2 - o) : 0;
                     if (sl > room) sl = room;
                     memcpy(buf + o, v.v_string.data, sl); o += sl;
+                    continue;
+                }
+                else if (v.kind == GMB_TYPE_OBJECT || v.kind == GMB_TYPE_ARRAY) {
+                    gmb_string_t disp = gmb_val_to_display(v);
+                    const char* ds = disp.data ? disp.data : "";
+                    size_t dl = strlen(ds);
+                    size_t room = (o + 2 < cap) ? (cap - 2 - o) : 0;
+                    if (dl > room) dl = room;
+                    memcpy(buf + o, ds, dl); o += dl;
+                    gmb_string_free(&disp);
                     continue;
                 }
                 else snprintf(tmp, sizeof(tmp), "0");

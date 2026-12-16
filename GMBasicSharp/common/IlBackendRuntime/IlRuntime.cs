@@ -21566,6 +21566,17 @@ public static double TextWidth(string s)
         double d => d.ToString("G15", System.Globalization.CultureInfo.InvariantCulture),
         string s => s,
         bool b => b ? "-1" : "0",
+        // Collezioni ANNIDATE (valore di un dict JSON o di una lista): resa compatta
+        // ricorsiva `[[k, v], ...]` / `[e1, e2, ...]`, parità PCode FormatPrintValueCompact
+        // e C99Native gmb_val_to_display. Prima cadevano sul default `value.ToString()` CLR
+        // ("System.Collections.Generic.List`1[System.Object]") — divergenza su
+        // PRINT/JSON.EXTRACT di un oggetto con array dentro. Il dict va prima di IEnumerable
+        // (un IDictionary è IEnumerable); il caso string l'ha già preso qui sopra.
+        System.Collections.IDictionary d =>
+            "[" + string.Join(", ", d.Keys.Cast<object?>().Select(k =>
+                "[" + JsonValueToString(k) + ", " + JsonValueToString(d[k!]) + "]")) + "]",
+        System.Collections.IEnumerable en =>
+            "[" + string.Join(", ", en.Cast<object?>().Select(JsonValueToString)) + "]",
         // Scalari dinamici (CURRENCY/decimal, int, …): sempre INVARIANT — con la cultura
         // locale un Saldo 170.75 diventava "170,75" in `+ Saldo` (divergenza da VM/C).
         System.IFormattable f => f.ToString(null, System.Globalization.CultureInfo.InvariantCulture) ?? "",
