@@ -59,12 +59,7 @@ public static class FileSystemUtils
     /// <param name="path">The path to normalize.</param>
     /// <returns>The normalized absolute path, or <see cref="string.Empty"/> if the input is null or whitespace.</returns>
     public static string CoreNormalizePath(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-            return string.Empty;
-        var fullPath = Path.GetFullPath(path);
-        return fullPath.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
-    }
+        => FileSystemUtilsNative.Normalize(path);
 
     /// <summary>
     /// Resolves a file path by searching a default directory and a list of fallback search paths.
@@ -78,18 +73,8 @@ public static class FileSystemUtils
     {
         if (string.IsNullOrWhiteSpace(fileName))
             return string.Empty;
-        if (Path.IsPathRooted(fileName))
-            return fileName;
-        var fullPath = Path.Combine(defaultDirectory, fileName);
-        if (File.Exists(fullPath))
-            return fullPath;
-        foreach (var searchPath in searchPaths)
-        {
-            fullPath = Path.Combine(searchPath, fileName);
-            if (File.Exists(fullPath))
-                return fullPath;
-        }
-        return Path.Combine(defaultDirectory, fileName);
+        var joined = searchPaths is { Count: > 0 } ? string.Join('\n', searchPaths) : "";
+        return FileSystemUtilsNative.ResolveFile(fileName, defaultDirectory ?? "", joined);
     }
 
     // ========================================================================
@@ -100,7 +85,7 @@ public static class FileSystemUtils
     /// Returns the current working directory.
     /// </summary>
     /// <returns>The absolute path of the current working directory.</returns>
-    public static string CoreCwd() => Directory.GetCurrentDirectory();
+    public static string CoreCwd() => FileSystemUtilsNative.Cwd();
 
     /// <summary>
     /// Sets the current working directory to the specified path.
@@ -108,20 +93,7 @@ public static class FileSystemUtils
     /// <param name="path">The directory path to set as current.</param>
     /// <returns><c>true</c> if the directory was set successfully; <c>false</c> if the directory does not exist or an error occurred.</returns>
     public static bool CoreSetCurrentDirectory(string path)
-    {
-        try
-        {
-            if (!Directory.Exists(path))
-                return false;
-            
-            Directory.SetCurrentDirectory(path);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
+        => FileSystemUtilsNative.SetCwd(path);
     
     /// <summary>
     /// Returns the application base directory, with any trailing separator trimmed.
@@ -149,14 +121,7 @@ public static class FileSystemUtils
     /// </summary>
     /// <returns>The project root directory path.</returns>
     public static string CoreProjectPath()
-    {
-        var appPath = CoreAppPath();
-        if (!appPath.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")) return appPath;
-        var parent = Directory.GetParent(appPath)?.Parent?.Parent?.FullName;
-        if (parent != null && Directory.Exists(parent))
-            return parent;
-        return appPath;
-    }
+        => FileSystemUtilsNative.ProjectPath(CoreAppPath());
     
     /// <summary>
     /// Returns the full path to a folder inside the project root directory.
@@ -299,17 +264,7 @@ public static class FileSystemUtils
         var currentDir = CoreSourceCodeDirectory();
         if (string.IsNullOrWhiteSpace(currentDir))
             return string.Empty;
-        var directory = new DirectoryInfo(currentDir);
-        while (directory != null)
-        {
-            if (directory.GetFiles("*.csproj").Length > 0 || 
-                directory.GetFiles("*.sln").Length > 0)
-            {
-                return directory.FullName;
-            }
-            directory = directory.Parent;
-        }
-        return currentDir;
+        return FileSystemUtilsNative.SourceProjectRoot(currentDir);
     }
     
     // ========================================================================
@@ -334,9 +289,11 @@ public static class FileSystemUtils
     /// <exception cref="DirectoryNotFoundException">Thrown if the directory does not exist.</exception>
     public static void CoreDeleteDirectory(string path, bool recursive = false)
     {
-        if (!Directory.Exists(path))
+        var rc = FileSystemUtilsNative.DeleteDir(path, recursive);
+        if (rc == 1)
             throw new DirectoryNotFoundException($"Directory non trovata: {path}");
-        Directory.Delete(path, recursive);
+        if (rc != 0)
+            throw new IOException($"Impossibile eliminare la directory: {path}");
     }
 
     /// <summary>
@@ -347,9 +304,11 @@ public static class FileSystemUtils
     /// <exception cref="DirectoryNotFoundException">Thrown if the source directory does not exist.</exception>
     public static void CoreMoveDirectory(string src, string dest)
     {
-        if (!Directory.Exists(src))
+        var rc = FileSystemUtilsNative.MoveDir(src, dest);
+        if (rc == 1)
             throw new DirectoryNotFoundException($"Directory non trovata: {src}");
-        Directory.Move(src, dest);
+        if (rc != 0)
+            throw new IOException($"Impossibile spostare la directory: {src} -> {dest}");
     }
 
     /// <summary>
@@ -362,25 +321,13 @@ public static class FileSystemUtils
     /// <exception cref="DirectoryNotFoundException">Thrown if the source directory does not exist.</exception>
     public static void CoreDirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs, bool overwrite)
     {
-        var dir = new DirectoryInfo(sourceDirName);
-        if (!dir.Exists)
-            throw new DirectoryNotFoundException(
-                $"La directory sorgente non esiste: {sourceDirName}");
-
-        Directory.CreateDirectory(destDirName);
-        foreach (var file in dir.GetFiles())
-        {
-            var tempPath = Path.Combine(destDirName, file.Name);
-            file.CopyTo(tempPath, overwrite);
-        }
-        if (!copySubDirs) return;
-        {
-            foreach (var subdir in dir.GetDirectories())
-            {
-                var tempPath = Path.Combine(destDirName, subdir.Name);
-                CoreDirectoryCopy(subdir.FullName, tempPath, copySubDirs, overwrite);
-            }
-        }
+        var rc = FileSystemUtilsNative.CopyDir(sourceDirName, destDirName, copySubDirs, overwrite);
+        if (rc == 1)
+            throw new DirectoryNotFoundException($"La directory sorgente non esiste: {sourceDirName}");
+        if (rc == 3)
+            throw new IOException($"File già esistente nella destinazione: {destDirName}");
+        if (rc != 0)
+            throw new IOException($"Impossibile copiare la directory: {sourceDirName} -> {destDirName}");
     }
 
     /// <summary>
@@ -390,14 +337,7 @@ public static class FileSystemUtils
     /// <param name="includeSubdirectories">If <c>true</c>, includes the size of all subdirectories recursively.</param>
     /// <returns>The total size in bytes. Returns 0 if the directory does not exist.</returns>
     public static long CoreDirectorySize(DirectoryInfo directory, bool includeSubdirectories)
-    {
-        if (!directory.Exists)
-            return 0;
-        var totalSize = directory.GetFiles().Sum(file => file.Length);
-        if (includeSubdirectories)
-            totalSize += directory.GetDirectories().Sum(dir => CoreDirectorySize(dir, true));
-        return totalSize;
-    }
+        => FileSystemUtilsNative.DirSize(directory.FullName, includeSubdirectories);
     
     // ========================================================================
     // SEZIONE 6: Ricerca e Filtraggio File
@@ -483,9 +423,11 @@ public static class FileSystemUtils
     /// <exception cref="FileNotFoundException">Thrown if the file does not exist.</exception>
     public static void CoreDeleteFile(string path)
     {
-        if (!File.Exists(path))
+        var rc = FileSystemUtilsNative.DeleteFile(path);
+        if (rc == 1)
             throw new FileNotFoundException($"File non trovato: {path}");
-        File.Delete(path);
+        if (rc != 0)
+            throw new IOException($"Impossibile eliminare il file: {path}");
     }
 
     /// <summary>
@@ -496,9 +438,11 @@ public static class FileSystemUtils
     /// <exception cref="FileNotFoundException">Thrown if the source file does not exist.</exception>
     public static void CoreMoveFile(string src, string dest)
     {
-        if (!File.Exists(src))
+        var rc = FileSystemUtilsNative.MoveFile(src, dest);
+        if (rc == 1)
             throw new FileNotFoundException($"File non trovato: {src}");
-        File.Move(src, dest, overwrite: true);
+        if (rc != 0)
+            throw new IOException($"Impossibile spostare il file: {src} -> {dest}");
     }
 
     /// <summary>
@@ -507,8 +451,16 @@ public static class FileSystemUtils
     /// <param name="src">The source file path.</param>
     /// <param name="dest">The destination file path.</param>
     /// <param name="overwrite">If <c>true</c>, overwrites an existing destination file.</param>
-    public static void CoreCopyFile(string src, string dest, bool overwrite = false) => 
-        File.Copy(src, dest, overwrite);
+    public static void CoreCopyFile(string src, string dest, bool overwrite = false)
+    {
+        var rc = FileSystemUtilsNative.CopyFile(src, dest, overwrite);
+        if (rc == 1)
+            throw new FileNotFoundException($"File non trovato: {src}");
+        if (rc == 3)
+            throw new IOException($"File già esistente: {dest}");
+        if (rc != 0)
+            throw new IOException($"Impossibile copiare il file: {src} -> {dest}");
+    }
 
     // ========================================================================
     // SEZIONE 8: Analisi Contenuto File
@@ -526,7 +478,7 @@ public static class FileSystemUtils
     /// </summary>
     /// <param name="file">The <see cref="FileInfo"/> representing the file.</param>
     /// <returns>The number of lines, or 0 if the file does not exist.</returns>
-    public static int CoreCountLines(FileInfo file) => !file.Exists ? 0 : File.ReadAllLines(file.FullName).Length;
+    public static int CoreCountLines(FileInfo file) => !file.Exists ? 0 : FileSystemUtilsNative.CountLines(file.FullName);
 
     /// <summary>
     /// Counts the lines in the specified file that match the given predicate.
@@ -555,21 +507,21 @@ public static class FileSystemUtils
     /// </summary>
     /// <param name="filePath">The path to the file.</param>
     /// <returns>The file size in bytes, or 0 if the file does not exist.</returns>
-    public static long CoreGetFileSize(string filePath) => !File.Exists(filePath) ? 0 : new FileInfo(filePath).Length;
+    public static long CoreGetFileSize(string filePath) => FileSystemUtilsNative.FileSize(filePath);
 
     /// <summary>
     /// Determines whether the specified file exists.
     /// </summary>
     /// <param name="filePath">The path to the file.</param>
     /// <returns><c>true</c> if the file exists; otherwise <c>false</c>.</returns>
-    public static bool CoreFileExists(string filePath) => File.Exists(filePath);
+    public static bool CoreFileExists(string filePath) => FileSystemUtilsNative.FileExists(filePath);
 
     /// <summary>
     /// Determines whether the specified directory exists.
     /// </summary>
     /// <param name="directoryPath">The path to the directory.</param>
     /// <returns><c>true</c> if the directory exists; otherwise <c>false</c>.</returns>
-    public static bool CoreDirectoryExists(string directoryPath) => Directory.Exists(directoryPath);
+    public static bool CoreDirectoryExists(string directoryPath) => FileSystemUtilsNative.DirExists(directoryPath);
 
     /// <summary>
     /// Returns the last write time of the specified file.
@@ -727,9 +679,7 @@ public static class FileSystemUtils
     /// <param name="filePath">The path of the file to create.</param>
     public static void CoreCreateEmptyFile(string filePath)
     {
-        var directory = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrEmpty(directory) && !Directory.Exists(directory))
-            Directory.CreateDirectory(directory);
-        File.Create(filePath).Dispose();
+        if (FileSystemUtilsNative.CreateEmptyFile(filePath) != 0)
+            throw new IOException($"Impossibile creare il file: {filePath}");
     }
 }

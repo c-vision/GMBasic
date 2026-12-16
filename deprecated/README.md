@@ -684,3 +684,14 @@ l'API pubblica, il modello `PathSettings` (valori raw dal C) e i semplici join h
 per rompere il ciclo chicken-and-egg con `gmb_runtime_core`. Originale in
 `deprecated/commonlib/paths/GmbiPaths.cs`.
 Verifica: `GmbiPathsPackagesTests` 4/4 + nuovo `GmbiPathsCBackedTests` 1/1; test AI su paths 36/36; build standard verdi.
+
+## commonlib/fsutils/ — FileSystemUtils sul runtime C condiviso (1 file, 735 righe)
+
+`FileSystemUtils.cs`: normalizzazione/risoluzione percorsi, `cwd`/`chdir`, project path e
+source project root, copia/move/delete di directory e file, dimensione directory, conteggio
+righe, esistenza, dimensione file e creazione file vuoto vivono in `gmb_fs_abi.c`
+(`gmb_runtime_core`) tramite `FileSystemUtilsNative.cs`. Restano in managed le API .NET
+(`FileInfo`/`DirectoryInfo`/`DateTime`), gli overload con predicato, i percorsi speciali
+host e le enumerazioni `System.IO`/`Path` (adattatore host). Originale in
+`deprecated/commonlib/FileSystemUtils.cs`.
+Verifica: nuovo `FileSystemUtilsCBackedTests` 3/3; build standard verdi.

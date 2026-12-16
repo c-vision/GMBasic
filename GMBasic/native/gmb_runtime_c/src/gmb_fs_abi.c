@@ -1,0 +1,433 @@
+/* ============================================================================
+ * gmb_fs_abi.c — operazioni filesystem di CommonLib.FileSystemUtils sul
+ * runtime C condiviso.
+ * ============================================================================ */
+#include "gmb_fs_abi.h"
+#include "gmb_runtime.h"
+#include "gmb_fsutil.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <dirent.h>
+#include "gmb_compat_win.h"
+
+#if defined(_WIN32) || defined(_WIN64)
+#  include <direct.h>
+#  include <windows.h>
+#else
+#  include <unistd.h>
+#endif
+
+static int fs_all_space(const char* s)
+{
+    if (!s) return 1;
+    for (const char* p = s; *p; p++)
+        if (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n' && *p != '\v' && *p != '\f') return 0;
+    return 1;
+}
+
+static void fs_join(const char* a, const char* b, char* out, size_t cap)
+{
+    if (!out || !cap) return;
+    if (!a || !*a) { snprintf(out, cap, "%s", b ? b : ""); return; }
+    if (b && b[0] == '/') { snprintf(out, cap, "%s", b); return; }
+#if defined(_WIN32) || defined(_WIN64)
+    if (b && b[0] == '\\') { snprintf(out, cap, "%s", b); return; }
+#endif
+    size_t al = strlen(a);
+    while (al > 1 && (a[al - 1] == '/' || a[al - 1] == '\\')) al--;
+    if (b && *b) snprintf(out, cap, "%.*s/%s", (int)al, a, b);
+    else snprintf(out, cap, "%.*s", (int)al, a);
+}
+
+static void fs_dirname(const char* in, char* out, size_t cap)
+{
+    if (!out || !cap) return;
+    if (!in || !*in) { out[0] = '\0'; return; }
+    char tmp[4096];
+    snprintf(tmp, sizeof(tmp), "%s", in);
+    size_t n = strlen(tmp);
+    while (n > 1 && (tmp[n - 1] == '/' || tmp[n - 1] == '\\')) tmp[--n] = '\0';
+    char* slash = strrchr(tmp, '/');
+#if defined(_WIN32) || defined(_WIN64)
+    char* bs = strrchr(tmp, '\\');
+    if (bs && (!slash || bs > slash)) slash = bs;
+#endif
+    if (!slash) { out[0] = '\0'; return; }
+    if (slash == tmp) { snprintf(out, cap, "/"); return; }
+    *slash = '\0';
+    snprintf(out, cap, "%s", tmp);
+}
+
+static int fs_isdir(const char* p)
+{
+    struct stat st;
+    return p && *p && stat(p, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static int fs_isfile(const char* p)
+{
+    struct stat st;
+    return p && *p && stat(p, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+/* 0 ok, 2 errore */
+static int fs_rmtree_err(const char* path)
+{
+    struct stat st;
+    if (lstat(path, &st) != 0) return 2;
+    if (!S_ISDIR(st.st_mode)) return remove(path) == 0 ? 0 : 2;
+    DIR* d = opendir(path);
+    if (!d) return 2;
+    int rc = 0;
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char child[4096];
+        snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+        if (fs_rmtree_err(child) != 0) rc = 2;
+    }
+    closedir(d);
+#if defined(_WIN32) || defined(_WIN64)
+    if (_rmdir(path) != 0) rc = 2;
+#else
+    if (rmdir(path) != 0) rc = 2;
+#endif
+    return rc;
+}
+
+static int fs_copy_one(const char* src, const char* dst)
+{
+    FILE* fi = fopen(src, "rb");
+    if (!fi) return 2;
+    FILE* fo = fopen(dst, "wb");
+    if (!fo) { fclose(fi); return 2; }
+    char buf[8192];
+    size_t n;
+    int rc = 0;
+    while ((n = fread(buf, 1, sizeof(buf), fi)) > 0)
+    {
+        if (fwrite(buf, 1, n, fo) != n) { rc = 2; break; }
+    }
+    if (ferror(fi)) rc = 2;
+    fclose(fi);
+    if (fclose(fo) != 0) rc = 2;
+    return rc;
+}
+
+int gmb_fsabi_normalize(const char* path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (fs_all_space(path)) return 1;
+#if defined(_WIN32) || defined(_WIN64)
+    char full[4096];
+    if (_fullpath(full, path, sizeof(full))) snprintf(out, cap, "%s", full);
+    else snprintf(out, cap, "%s", path);
+    for (char* p = out; *p; p++) if (*p == '/') *p = '\\';
+    return 1;
+#else
+    gmb_string_t in = gmb_string_alloc(path);
+    gmb_string_t norm = gmb_fs_normalize_path(in);
+    if (norm.data) snprintf(out, cap, "%s", norm.data);
+    free(norm.data);
+    free(in.data);
+    return 1;
+#endif
+}
+
+int gmb_fsabi_resolve_file(const char* fileName, const char* default_dir,
+                           const char* search_joined, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (fs_all_space(fileName)) return 1;
+#if defined(_WIN32) || defined(_WIN64)
+    int rooted = fileName[0] == '/' || fileName[0] == '\\' ||
+        (((fileName[0] >= 'A' && fileName[0] <= 'Z') || (fileName[0] >= 'a' && fileName[0] <= 'z')) && fileName[1] == ':');
+#else
+    int rooted = fileName[0] == '/';
+#endif
+    if (rooted) { snprintf(out, cap, "%s", fileName); return 1; }
+    char full[4096];
+    fs_join(default_dir ? default_dir : "", fileName, full, sizeof(full));
+    if (fs_isfile(full)) { snprintf(out, cap, "%s", full); return 1; }
+    if (search_joined && *search_joined)
+    {
+        const char* p = search_joined;
+        while (*p)
+        {
+            const char* end = strchr(p, '\n');
+            size_t len = end ? (size_t)(end - p) : strlen(p);
+            char sp[4096];
+            if (len >= sizeof(sp)) len = sizeof(sp) - 1;
+            memcpy(sp, p, len);
+            sp[len] = '\0';
+            fs_join(sp, fileName, full, sizeof(full));
+            if (fs_isfile(full)) { snprintf(out, cap, "%s", full); return 1; }
+            if (!end) break;
+            p = end + 1;
+        }
+    }
+    fs_join(default_dir ? default_dir : "", fileName, full, sizeof(full));
+    snprintf(out, cap, "%s", full);
+    return 1;
+}
+
+int gmb_fsabi_cwd(char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+#if defined(_WIN32) || defined(_WIN64)
+    if (!_getcwd(out, (int)cap)) out[0] = '\0';
+#else
+    if (!getcwd(out, cap)) out[0] = '\0';
+#endif
+    return out[0] ? 1 : 0;
+}
+
+int gmb_fsabi_set_cwd(const char* path)
+{
+    if (!path || !*path || !fs_isdir(path)) return 0;
+#if defined(_WIN32) || defined(_WIN64)
+    return _chdir(path) == 0 ? 1 : 0;
+#else
+    return chdir(path) == 0 ? 1 : 0;
+#endif
+}
+
+int gmb_fsabi_project_path(const char* app_path, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!app_path || !*app_path) return 0;
+    char app[4096];
+    snprintf(app, sizeof(app), "%s", app_path);
+    size_t n = strlen(app);
+    while (n > 1 && (app[n - 1] == '/' || app[n - 1] == '\\')) app[--n] = '\0';
+    const char* binmark = "/bin/";
+#if defined(_WIN32) || defined(_WIN64)
+    binmark = "\\bin\\";
+#endif
+    if (!strstr(app, binmark)) { snprintf(out, cap, "%s", app); return 1; }
+    char p1[4096], p2[4096], p3[4096];
+    fs_dirname(app, p1, sizeof(p1));
+    fs_dirname(p1, p2, sizeof(p2));
+    fs_dirname(p2, p3, sizeof(p3));
+    if (p3[0] && fs_isdir(p3)) snprintf(out, cap, "%s", p3);
+    else snprintf(out, cap, "%s", app);
+    return 1;
+}
+
+static int fs_name_matches(const char* name)
+{
+    size_t n = strlen(name);
+    const char* ext[2] = { ".csproj", ".sln" };
+    for (int k = 0; k < 2; k++)
+    {
+        size_t el = strlen(ext[k]);
+        if (n >= el && !strcmp(name + n - el, ext[k])) return 1;
+    }
+    return 0;
+}
+
+int gmb_fsabi_source_project_root(const char* start_dir, char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    if (!start_dir || !*start_dir) return 0;
+    char cur[4096];
+    snprintf(cur, sizeof(cur), "%s", start_dir);
+    size_t n = strlen(cur);
+    while (n > 1 && (cur[n - 1] == '/' || cur[n - 1] == '\\')) cur[--n] = '\0';
+    while (cur[0])
+    {
+        DIR* d = opendir(cur);
+        if (d)
+        {
+            int found = 0;
+            struct dirent* e;
+            while ((e = readdir(d)) != NULL)
+            {
+                if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+                if (fs_name_matches(e->d_name)) { found = 1; break; }
+            }
+            closedir(d);
+            if (found) { snprintf(out, cap, "%s", cur); return 1; }
+        }
+        char parent[4096];
+        fs_dirname(cur, parent, sizeof(parent));
+        if (!parent[0] || !strcmp(parent, cur)) break;
+        snprintf(cur, sizeof(cur), "%s", parent);
+    }
+    snprintf(out, cap, "%s", start_dir);
+    return 1;
+}
+
+int gmb_fsabi_delete_dir(const char* path, int recursive)
+{
+    if (!path || !*path || !fs_isdir(path)) return 1;
+    if (recursive) return fs_rmtree_err(path);
+#if defined(_WIN32) || defined(_WIN64)
+    return _rmdir(path) == 0 ? 0 : 2;
+#else
+    return rmdir(path) == 0 ? 0 : 2;
+#endif
+}
+
+int gmb_fsabi_move_dir(const char* src, const char* dst)
+{
+    if (!src || !dst || !*src || !*dst) return 1;
+    if (!fs_isdir(src)) return 1;
+    return rename(src, dst) == 0 ? 0 : 2;
+}
+
+static int fs_copy_dir_rec(const char* src, const char* dst, int copy_subdirs, int overwrite)
+{
+    if (!gmb_fs_mkdir_p(dst)) return 2;
+    DIR* d = opendir(src);
+    if (!d) return 2;
+    int rc = 0;
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL && rc == 0)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char s[4096], t[4096];
+        snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
+        snprintf(t, sizeof(t), "%s/%s", dst, e->d_name);
+        struct stat st;
+        if (stat(s, &st) != 0) { rc = 2; break; }
+        if (S_ISDIR(st.st_mode))
+        {
+            if (copy_subdirs) rc = fs_copy_dir_rec(s, t, copy_subdirs, overwrite);
+        }
+        else
+        {
+            if (!overwrite && fs_isfile(t)) { rc = 3; break; }
+            rc = fs_copy_one(s, t);
+        }
+    }
+    closedir(d);
+    return rc;
+}
+
+int gmb_fsabi_copy_dir(const char* src, const char* dst, int copy_subdirs, int overwrite)
+{
+    if (!src || !dst || !*src || !*dst) return 1;
+    if (!fs_isdir(src)) return 1;
+    return fs_copy_dir_rec(src, dst, copy_subdirs ? 1 : 0, overwrite ? 1 : 0);
+}
+
+static long long fs_dir_size_rec(const char* path, int recursive)
+{
+    DIR* d = opendir(path);
+    if (!d) return 0;
+    long long total = 0;
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char child[4096];
+        snprintf(child, sizeof(child), "%s/%s", path, e->d_name);
+        struct stat st;
+        if (stat(child, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode))
+        {
+            if (recursive) total += fs_dir_size_rec(child, recursive);
+        }
+        else total += (long long)st.st_size;
+    }
+    closedir(d);
+    return total;
+}
+
+long long gmb_fsabi_dir_size(const char* path, int recursive)
+{
+    if (!path || !*path || !fs_isdir(path)) return 0;
+    return fs_dir_size_rec(path, recursive ? 1 : 0);
+}
+
+int gmb_fsabi_delete_file(const char* path)
+{
+    if (!path || !*path || !fs_isfile(path)) return 1;
+    return remove(path) == 0 ? 0 : 2;
+}
+
+int gmb_fsabi_move_file(const char* src, const char* dst)
+{
+    if (!src || !dst || !*src || !*dst) return 1;
+    if (!fs_isfile(src)) return 1;
+#if defined(_WIN32) || defined(_WIN64)
+    if (!MoveFileExA(src, dst, MOVEFILE_REPLACE_EXISTING)) return 2;
+    return 0;
+#else
+    return rename(src, dst) == 0 ? 0 : 2;
+#endif
+}
+
+int gmb_fsabi_copy_file(const char* src, const char* dst, int overwrite)
+{
+    if (!src || !dst || !*src || !*dst) return 1;
+    if (!fs_isfile(src)) return 1;
+    if (!overwrite && (fs_isfile(dst) || fs_isdir(dst))) return 3;
+    return fs_copy_one(src, dst);
+}
+
+int gmb_fsabi_count_lines(const char* path)
+{
+    if (!path || !*path || !fs_isfile(path)) return 0;
+    FILE* f = fopen(path, "rb");
+    if (!f) return 0;
+    int lines = 0;
+    int last = 0;
+    int any = 0;
+    int prev_cr = 0;
+    int c;
+    while ((c = fgetc(f)) != EOF)
+    {
+        any = 1;
+        if (c == '\n')
+        {
+            if (!prev_cr) lines++;
+            prev_cr = 0;
+        }
+        else if (c == '\r')
+        {
+            lines++;
+            prev_cr = 1;
+        }
+        else prev_cr = 0;
+        last = c;
+    }
+    fclose(f);
+    if (any && last != '\n' && last != '\r') lines++;
+    return lines;
+}
+
+long long gmb_fsabi_file_size(const char* path)
+{
+    struct stat st;
+    if (!path || !*path || stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
+    return (long long)st.st_size;
+}
+
+int gmb_fsabi_file_exists(const char* path) { return fs_isfile(path); }
+int gmb_fsabi_dir_exists(const char* path) { return fs_isdir(path); }
+
+int gmb_fsabi_create_empty_file(const char* path)
+{
+    if (!path || !*path) return 2;
+    char dir[4096];
+    fs_dirname(path, dir, sizeof(dir));
+    if (dir[0] && !fs_isdir(dir))
+    {
+        if (!gmb_fs_mkdir_p(dir)) return 2;
+    }
+    FILE* f = fopen(path, "wb");
+    if (!f) return 2;
+    fclose(f);
+    return 0;
+}

@@ -1,0 +1,39 @@
+/* ============================================================================
+ * gmb_fs_abi.h — ABI piatta per CommonLib.FileSystemUtils (host C#):
+ * normalizzazione/risoluzione percorsi, copia/delete directory, dimensione,
+ * conteggio righe, operazioni file e root del progetto sorgente.
+ * ============================================================================ */
+#ifndef GMB_FS_ABI_H
+#define GMB_FS_ABI_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int       gmb_fsabi_normalize(const char* path, char* out, size_t cap);
+int       gmb_fsabi_resolve_file(const char* fileName, const char* default_dir,
+                                 const char* search_joined, char* out, size_t cap);
+int       gmb_fsabi_cwd(char* out, size_t cap);
+int       gmb_fsabi_set_cwd(const char* path);
+int       gmb_fsabi_project_path(const char* app_path, char* out, size_t cap);
+int       gmb_fsabi_source_project_root(const char* start_dir, char* out, size_t cap);
+int       gmb_fsabi_delete_dir(const char* path, int recursive);
+int       gmb_fsabi_move_dir(const char* src, const char* dst);
+int       gmb_fsabi_copy_dir(const char* src, const char* dst, int copy_subdirs, int overwrite);
+long long gmb_fsabi_dir_size(const char* path, int recursive);
+int       gmb_fsabi_delete_file(const char* path);
+int       gmb_fsabi_move_file(const char* src, const char* dst);
+int       gmb_fsabi_copy_file(const char* src, const char* dst, int overwrite);
+int       gmb_fsabi_count_lines(const char* path);
+long long gmb_fsabi_file_size(const char* path);
+int       gmb_fsabi_file_exists(const char* path);
+int       gmb_fsabi_dir_exists(const char* path);
+int       gmb_fsabi_create_empty_file(const char* path);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GMB_FS_ABI_H */
