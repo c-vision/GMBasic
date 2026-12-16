@@ -393,7 +393,7 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
 `collections/*` (mappe, timeline, cache, heap, set, graph, default, typed) e
 `graph/functions`, `graph/graph_container_helpers` verdi su IL/PCode (output identico).
 
-## commonlib/http/ — client HTTP e utility C# sostituite dal runtime C (6 file, 734 righe)
+## commonlib/http/ — client HTTP, utility e parser C# sostituiti dal runtime C (8 file, 1.044 righe)
 
 - `HttpClientHelper.cs` (324): client HTTP su `System.Net.Http.HttpClient`/`SocketsHttpHandler`
   → wrapper P/Invoke della lib piatta `gmb_network_flat` (`gmb_ntf_request` →
@@ -413,8 +413,16 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
   `gmb_upload_safe_name`.
 - `BrowserPresets.cs` (66): tabella preset browser rimossa dal managed → wrapper di
   `gmb_net_preset_headers` (tabella unica C usata dal client).
+- `RequestParser.cs` (209): parser HTTP/1.1 incrementale (request line, header, query, body
+  Content-Length) → `gmb_http_parser_*` in `gmb_http_parse.c` (esportato da
+  `gmb_runtime_core`), wrapper `HttpProtocolNative.cs`.
+- `RequestBodyParser.cs` (101): form-urlencoded e multipart/form-data → parser unico C
+  `gmb_http_form_parse_body` / `gmb_http_multipart_parse_bin` (file con lunghezza binaria
+  esplicita, anche NUL); `gmb_network.c` e i backend C delegano allo stesso parser. Rimossa
+  la dipendenza managed `HttpMultipartParser` da `CommonLib.csproj`.
 Verifica: `HttpClientCBackedTests` 4/4; nuovi `HttpUtilsCBackedTests` 3/3; `HttpSecurityTests`
-6/6; `FileUploadTests` 3/3; `IlHttpFetchTests`/`HttpGpmTests` verdi.
+6/6; `FileUploadTests` 3/3; `IlHttpFetchTests`/`HttpGpmTests` verdi; `HttpParserCBackedTests`
+3/3 + `HttpSessions*`/`IlHttpFetchTests`/`HttpUtils*`/`HttpClient*` 15/15.
 
 ## commonlib/mouse/ — MouseInput C# sostituito dal kernel C (1 file, 180 righe)
 

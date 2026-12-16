@@ -1,0 +1,79 @@
+// FILE: CommonLib.Http.HttpProtocolNative.cs
+// Bridge P/Invoke al parser HTTP/1.1 e ai body parser del runtime C condiviso
+// (`gmb_http_parse.c`, esportato da `gmb_runtime_core`). Qui solo marshalling.
+
+using System;
+using System.Runtime.InteropServices;
+
+namespace CommonLib.Http;
+
+internal static class HttpProtocolNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static HttpProtocolNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(HttpProtocolNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct ParsedRequest
+    {
+        public IntPtr Method;
+        public IntPtr Path;
+        public IntPtr QueryString;
+        public IntPtr QueryKeys;
+        public IntPtr QueryVals;
+        public int QueryCount;
+        public IntPtr HeaderNames;
+        public IntPtr HeaderValues;
+        public int HeaderCount;
+        public IntPtr Body;
+        public nuint BodyLen;
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_http_parser_new", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr ParserNew();
+
+    [DllImport(Lib, EntryPoint = "gmb_http_parser_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ParserFree(IntPtr parser);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_parser_reset", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ParserReset(IntPtr parser);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_parser_state", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ParserState(IntPtr parser);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_parser_feed", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ParserFeed(IntPtr parser, byte[] data, nuint len, out nuint consumed);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_parser_take", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ParserTake(IntPtr parser, out ParsedRequest request);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_parsed_request_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ParsedRequestFree(ref ParsedRequest request);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_form_parse_body", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int FormParseBody([MarshalAs(UnmanagedType.LPUTF8Str)] string? body,
+        out IntPtr keys, out IntPtr vals, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_form_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FormFree(IntPtr keys, IntPtr vals, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_multipart_parse_bin", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int MultipartParseBin(byte[] body, nuint bodyLen,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? contentType,
+        out IntPtr fieldNames, out IntPtr fieldValues, out IntPtr fieldValueLens, out int fieldCount,
+        out IntPtr fileNames, out IntPtr fileFileNames, out IntPtr fileTypes,
+        out IntPtr fileData, out IntPtr fileDataLens, out int fileCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_multipart_free_bin", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void MultipartFreeBin(IntPtr fieldNames, IntPtr fieldValues, IntPtr fieldValueLens, int fieldCount,
+        IntPtr fileNames, IntPtr fileFileNames, IntPtr fileTypes,
+        IntPtr fileData, IntPtr fileDataLens, int fileCount);
+}

@@ -1,0 +1,71 @@
+/* ============================================================================
+ * gmb_http_parse.h — parser HTTP/1.1 incrementale e body parser condivisi.
+ * Sorgente unica C per i backend managed (CommonLib.Http.RequestParser /
+ * RequestBodyParser) e per il runtime condiviso (§0bis).
+ * ============================================================================ */
+#ifndef GMB_HTTP_PARSE_H
+#define GMB_HTTP_PARSE_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Stati (parità CommonLib.Http.ParsingState). */
+#define GMB_HTTP_STATE_REQUEST_LINE 0
+#define GMB_HTTP_STATE_HEADERS 1
+#define GMB_HTTP_STATE_BODY 2
+#define GMB_HTTP_STATE_COMPLETE 3
+#define GMB_HTTP_STATE_INVALID 4
+
+typedef struct gmb_http_parser gmb_http_parser_t;
+
+typedef struct gmb_http_parsed_request {
+    char* method;
+    char* path;
+    char* query_string;
+    char** query_keys;
+    char** query_vals;
+    int query_count;
+    char** header_names;
+    char** header_values;
+    int header_count;
+    unsigned char* body;
+    size_t body_len;
+} gmb_http_parsed_request_t;
+
+gmb_http_parser_t* gmb_http_parser_new(void);
+void gmb_http_parser_free(gmb_http_parser_t* p);
+void gmb_http_parser_reset(gmb_http_parser_t* p);
+int  gmb_http_parser_state(const gmb_http_parser_t* p);
+/* Feed dei byte dal buffer di rete. Ritorna 1 = richiesta completa,
+ * 0 = servono altri dati, -1 = malformata. *consumed = byte consumati. */
+int  gmb_http_parser_feed(gmb_http_parser_t* p, const unsigned char* data,
+                          size_t len, size_t* consumed);
+/* Estrae la richiesta completa e resetta il parser (keep-alive). 1 = ok. */
+int  gmb_http_parser_take(gmb_http_parser_t* p, gmb_http_parsed_request_t* out);
+void gmb_http_parsed_request_free(gmb_http_parsed_request_t* req);
+
+/* Form URL-encoded (application/x-www-form-urlencoded): coppie URL-decodificate
+ * (anche '+' -> spazio). Le coppie senza '=' sono ignorate; body vuoto = 0 coppie.
+ * Ritorna 0 ok. Liberare con gmb_http_form_free. */
+int  gmb_http_form_parse_body(const char* body, char*** keys_out, char*** vals_out, int* n_out);
+
+/* Multipart/form-data con lunghezze esplicite (i file possono contenere NUL).
+ * Ritorna 0 se parsato, -1 se Content-Type non multipart o malformato.
+ * Le stringhe sono malloc; i file hanno data malloc + lunghezza. */
+int  gmb_http_multipart_parse_bin(const unsigned char* body, size_t body_len,
+                                  const char* content_type,
+                                  char*** out_fn, char*** out_fv, size_t** out_fvl, int* out_nf,
+                                  char*** out_fln, char*** out_ffn, char*** out_ft,
+                                  unsigned char*** out_fd, size_t** out_fdl, int* out_nfl);
+void gmb_http_multipart_free_bin(char** fn, char** fv, size_t* fvl, int nf,
+                                 char** fln, char** ffn, char** ft,
+                                 unsigned char** fd, size_t* fdl, int nfl);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GMB_HTTP_PARSE_H */

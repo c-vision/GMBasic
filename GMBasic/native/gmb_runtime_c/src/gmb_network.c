@@ -6,6 +6,7 @@
 #include "gmb_bsp.h"
 #include "gmb_compress.h"   /* gzip della risposta (file statici e pagine BSP) */
 #include "gmb_http2.h"       /* HTTP/2 (h2c + ALPN): framing e HPACK in gmb_http2.c/gmb_hpack.c */
+#include "gmb_http_parse.h"
 #include "gmb_commonlib.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -5896,19 +5897,8 @@ void gmb_http_server_stop(int64_t server)
     /* non joiniamo il thread (il BASIC può riavviare); il thread muore al prossimo accept fallito */
 }
 
-/* ============================================================================
- * Multipart/form-data parser (§ HttpMultiPart)
- * Parsa il body multipart e riempie array di stringhe C plain (il chiamante
- * costruisce gli oggetti VM). Ritorna 0 se parsato, -1 se Content-Type non è
- * multipart/form-data o il boundary manca. Liberare con gmb_net_multipart_free.
- * ============================================================================ */
-
-/* ============================================================================
- * Multipart/form-data parser (§ HttpMultiPart)
- * Parsa il body multipart e riempie array di stringhe C plain (il chiamante
- * costruisce gli oggetti VM). Ritorna 0 se parsato, -1 se Content-Type non è
- * multipart/form-data o il boundary manca. Liberare con gmb_net_multipart_free.
- * ============================================================================ */
+/* Multipart/form-data: parser unico in gmb_http_parse.c. Qui restano le ABI storiche
+ * con stringhe C (char*) per VM/C e C99Native. */
 void gmb_net_multipart_free(char** names, char** vals, char** files, int n)
 {
     for (int i = 0; i < n; i++) { free(names[i]); free(vals[i]); if (files) free(files[i]); }
@@ -5919,92 +5909,18 @@ int gmb_net_http_parse_multipart(const char* body, const char* content_type,
                                  char*** out_fn, char*** out_fv, int* out_nf,
                                  char*** out_fln, char*** out_ffn, char*** out_ft, char*** out_fd, int* out_nfl)
 {
-    if (!body || !content_type || strncasecmp(content_type, "multipart/form-data", 19) != 0) return -1;
-    const char* bi = strcasestr(content_type, "boundary=");
-    if (!bi) return -1;
-    bi += 9;
-    while (*bi == ' ') bi++;
-    char boundary[256];
-    size_t bl = 0;
-    if (*bi == '"') { bi++; while (*bi && *bi != '"' && bl < sizeof(boundary)-1) boundary[bl++] = *bi++; }
-    else while (*bi && *bi != ';' && *bi != '\r' && *bi != '\n' && *bi != ' ' && bl < sizeof(boundary)-1) boundary[bl++] = *bi++;
-    boundary[bl] = '\0';
-    if (bl == 0) return -1;
-
-    char** fn = NULL; char** fv = NULL; int nf = 0;
-    char** fln = NULL; char** ffn = NULL; char** ft = NULL; char** fd = NULL; int nfl = 0;
-
-    const char* p = body;
-    while (p && *p)
-    {
-        const char* d = strstr(p, "--");
-        if (!d) break;
-        if (strncmp(d + 2, boundary, bl) != 0) break;
-        const char* ps = d + 2 + bl;
-        if (strncmp(ps, "--", 2) == 0) break;
-        if (*ps == '\r') ps++;
-        if (*ps == '\n') ps++;
-        if (!*ps) break;
-
-        const char* he = strstr(ps, "\r\n\r\n");
-        const char* bs = NULL;
-        if (he) bs = he + 4;
-        else { const char* alt = strstr(ps, "\n\n"); if (!alt) break; bs = alt + 2; }
-
-        size_t hlen = (size_t)(bs - ps);
-        char* hbuf = (char*)malloc(hlen + 1);
-        if (!hbuf) break;
-        memcpy(hbuf, ps, hlen); hbuf[hlen] = '\0';
-
-        char dispName[512] = {0}, fileName[1024] = {0}, fileType[128] = {0};
-        int isFile = 0;
-        const char* cd = strcasestr(hbuf, "Content-Disposition:");
-        if (cd)
-        {
-            const char* nm = strcasestr(cd, "name=");
-            if (nm) { nm += 5; while (*nm==' ') nm++; size_t di=0; if (*nm=='"'){nm++;while(*nm&&*nm!='"'&&di<sizeof(dispName)-1)dispName[di++]=*nm++;} else while(*nm&&*nm!=';'&&*nm!='\r'&&di<sizeof(dispName)-1)dispName[di++]=*nm++; }
-            const char* fm = strcasestr(cd, "filename=");
-            if (fm) { isFile=1; fm+=9; while(*fm==' ')fm++; size_t fi=0; if(*fm=='"'){fm++;while(*fm&&*fm!='"'&&fi<sizeof(fileName)-1)fileName[fi++]=*fm++;} else while(*fm&&*fm!=';'&&*fm!='\r'&&fi<sizeof(fileName)-1)fileName[fi++]=*fm++; }
-        }
-        const char* ct = strcasestr(hbuf, "Content-Type:");
-        if (ct) { ct+=13; while(*ct==' ')ct++; size_t ci=0; while(*ct&&*ct!='\r'&&*ct!='\n'&&ci<sizeof(fileType)-1)fileType[ci++]=*ct++; }
-        free(hbuf);
-
-        const char* endP = strstr(bs, "--");
-        if (!endP) break;
-        if (strncmp(endP + 2, boundary, bl) != 0) break;
-        size_t bLen = (size_t)(endP - bs);
-        while (bLen > 0 && (bs[bLen-1]=='\n' || bs[bLen-1]=='\r')) bLen--;
-        char* partBody = (char*)malloc(bLen + 1);
-        if (!partBody) break;
-        memcpy(partBody, bs, bLen); partBody[bLen] = '\0';
-
-        if (isFile)
-        {
-            int i = nfl;
-            fln = (char**)realloc(fln, (nfl + 1) * sizeof(char*));
-            ffn = (char**)realloc(ffn, (nfl + 1) * sizeof(char*));
-            ft  = (char**)realloc(ft,  (nfl + 1) * sizeof(char*));
-            fd  = (char**)realloc(fd,  (nfl + 1) * sizeof(char*));
-            if (!fln || !ffn || !ft || !fd) { free(partBody); break; }
-            fln[i] = strdup(dispName); ffn[i] = strdup(fileName);
-            ft[i] = strdup(fileType);  fd[i] = partBody;
-            nfl++;
-        }
-        else
-        {
-            int i = nf;
-            fn = (char**)realloc(fn, (nf + 1) * sizeof(char*));
-            fv = (char**)realloc(fv, (nf + 1) * sizeof(char*));
-            if (!fn || !fv) { free(partBody); break; }
-            fn[i] = strdup(dispName); fv[i] = partBody;
-            nf++;
-        }
-        p = endP;
-    }
-
+    char** fn = NULL; char** fv = NULL; size_t* fvl = NULL; int nf = 0;
+    char** fln = NULL; char** ffn = NULL; char** ft = NULL;
+    unsigned char** fd = NULL; size_t* fdl = NULL; int nfl = 0;
+    const unsigned char* b = (const unsigned char*)(body ? body : "");
+    size_t blen = body ? strlen(body) : 0;
+    if (gmb_http_multipart_parse_bin(b, blen, content_type,
+            &fn, &fv, &fvl, &nf, &fln, &ffn, &ft, &fd, &fdl, &nfl) != 0)
+        return -1;
+    free(fvl); free(fdl);
     *out_fn = fn; *out_fv = fv; *out_nf = nf;
-    *out_fln = fln; *out_ffn = ffn; *out_ft = ft; *out_fd = fd; *out_nfl = nfl;
+    *out_fln = fln; *out_ffn = ffn; *out_ft = ft;
+    *out_fd = (char**)fd; *out_nfl = nfl;
     return 0;
 }
 
@@ -6058,30 +5974,9 @@ gmb_val_t gmb_http_req_parse_multipart(gmb_val_t req)
     return result;
 }
 
-/* --- URL-decode form (application/x-www-form-urlencoded) --------------------------------
- * Self-contained (bsp_url_decode è static in gmb_bsp.c): '+' → spazio, %XX → byte. */
-static void gmb_form_url_decode(char* s)
-{
-    if (!s) return;
-    char* w = s;
-    for (char* r = s; *r; r++) {
-        if (*r == '+') { *w++ = ' '; }
-        else if (*r == '%' && r[1] && r[2]) {
-            int hi = r[1], lo = r[2];
-            int hv = (hi >= '0' && hi <= '9') ? hi - '0' : (hi >= 'a' && hi <= 'f') ? hi - 'a' + 10 : (hi >= 'A' && hi <= 'F') ? hi - 'A' + 10 : -1;
-            int lv = (lo >= '0' && lo <= '9') ? lo - '0' : (lo >= 'a' && lo <= 'f') ? lo - 'a' + 10 : (lo >= 'A' && lo <= 'F') ? lo - 'A' + 10 : -1;
-            if (hv >= 0 && lv >= 0) { *w++ = (char)((hv << 4) | lv); r += 2; }
-            else { *w++ = *r; }
-        }
-        else { *w++ = *r; }
-    }
-    *w = 0;
-}
-
-/* Parser form-urlencoded MODEL-AGNOSTICO (§0bis): dal body + Content-Type produce gli array
- * di chiavi/valori (stringhe URL-decodificate, malloc'd) che ogni VM converte nel PROPRIO
- * modello oggetti (C99: gmb_val_t boxato qui sotto; VM/C: gmb_obj_shared_val_t). Ritorna 0
- * se Content-Type è form-urlencoded (anche body vuoto → n=0), -1 altrimenti. */
+/* --- form-urlencoded: parser unico in gmb_http_parse.c -------------------------------- */
+/* Parser form-urlencoded MODEL-AGNOSTICO (§0bis): gate sul Content-Type e coppie
+ * URL-decodificate (malloc). Delega al parser condiviso gmb_http_form_parse_body. */
 int gmb_http_form_parse(const char* body, const char* ct, char*** keys_out, char*** vals_out, int* n_out)
 {
     if (keys_out) *keys_out = NULL;
@@ -6089,44 +5984,7 @@ int gmb_http_form_parse(const char* body, const char* ct, char*** keys_out, char
     if (n_out) *n_out = 0;
     if (!ct || !strcasestr(ct, "application/x-www-form-urlencoded"))
         return -1;
-    if (!body || !*body)
-        return 0;
-    char** keys = NULL; char** vals = NULL; int n = 0, cap = 0;
-    const char* p = body;
-    while (*p)
-    {
-        const char* amp = strchr(p, '&');
-        size_t seglen = amp ? (size_t)(amp - p) : strlen(p);
-        if (seglen > 0)
-        {
-            char* seg = (char*)malloc(seglen + 1);
-            if (seg)
-            {
-                memcpy(seg, p, seglen); seg[seglen] = 0;
-                char* eq = strchr(seg, '=');
-                if (eq) { *eq = 0; gmb_form_url_decode(seg); gmb_form_url_decode(eq + 1); }
-                else gmb_form_url_decode(seg);
-                if (n >= cap)
-                {
-                    int nc = cap ? cap * 2 : 8;
-                    char** nk = (char**)realloc(keys, (size_t)nc * sizeof(char*));
-                    char** nv = (char**)realloc(vals, (size_t)nc * sizeof(char*));
-                    if (!nk || !nv) { free(seg); break; }
-                    keys = nk; vals = nv; cap = nc;
-                }
-                keys[n] = strdup(seg);
-                vals[n] = strdup(eq ? (eq + 1) : "");
-                n++;
-                free(seg);
-            }
-        }
-        if (!amp) break;
-        p = amp + 1;
-    }
-    if (keys_out) *keys_out = keys; else { for (int i=0;i<n;i++) free(keys[i]); free(keys); }
-    if (vals_out) *vals_out = vals; else { for (int i=0;i<n;i++) free(vals[i]); free(vals); }
-    if (n_out) *n_out = n;
-    return 0;
+    return gmb_http_form_parse_body(body, keys_out, vals_out, n_out);
 }
 
 /* Libera gli array di gmb_http_form_parse. */

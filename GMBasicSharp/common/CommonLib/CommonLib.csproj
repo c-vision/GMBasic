@@ -16,7 +16,6 @@
         <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
         <PackageReference Include="MathNet.Numerics" Version="5.0.0" />
         <PackageReference Include="QLNet" Version="1.13.1" />
-        <PackageReference Include="HttpMultipartParser" Version="9.1.0" />
     </ItemGroup>
 
     <ItemGroup>
