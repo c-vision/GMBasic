@@ -212,6 +212,7 @@ set(GMB_ALL_SRCS
     src/gmb_ide_cmd.c   # registro comandi IDE ("tutto è un comando"): GUI/TUI/LSP
     src/gmb_ide_search.c   # ricerca/sostituzione nel testo: logica UNA, host vari
     src/gmb_ide_indent.c   # rientro BASIC (auto-indent, Tab): logica UNA, host vari
+    src/gmb_ide_file.c     # encoding/BOM/fine riga/righe vuote finali: logica UNA, host vari
     src/gmb_form.c
     src/gmb_form_decl.c   # P7 blocco 7: UI dichiarativa (descrizione YAML -> controlli del form)
     src/gmb_widget_model.c
@@ -1426,7 +1427,7 @@ add_library(gmb_gfx SHARED
     src/gmb_audio_mix.c
     src/gmb_joy.c)
 # Moduli TUI aggiunti al dylib gmb_gfx: il managed (CGfx) li chiama (pixel E tui, stessa pipeline).
-target_sources(gmb_gfx PRIVATE ${GMB_TUI_MODULES} src/gmb_tui.c src/gmb_tui_flex.c src/gmb_tui_repl.c src/gmb_ide.c src/gmb_ide_cmd.c src/gmb_ide_search.c src/gmb_ide_indent.c)
+target_sources(gmb_gfx PRIVATE ${GMB_TUI_MODULES} src/gmb_tui.c src/gmb_tui_flex.c src/gmb_tui_repl.c src/gmb_ide.c src/gmb_ide_cmd.c src/gmb_ide_search.c src/gmb_ide_indent.c src/gmb_ide_file.c)
 # READ unificato esportato nel dylib per il P/Invoke dei backend gestiti (C#→C):
 # senza questo il linker statico non estrae gmb_read_* e il P/Invoke fallisce silenziosamente.
 target_sources(gmb_gfx PRIVATE src/gmb_read.c)
@@ -1794,6 +1795,12 @@ add_executable(gmb_ide_indent_selfcheck tests/gmb_ide_indent_selfcheck.c)
 target_link_libraries(gmb_ide_indent_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_ide_indent_selfcheck PRIVATE include)
 add_test(NAME gmb_ide_indent_selfcheck COMMAND gmb_ide_indent_selfcheck)
+
+# File dei sorgenti: encoding/BOM, fine riga (CRLF/LF/CR), righe vuote finali.
+add_executable(gmb_ide_file_selfcheck tests/gmb_ide_file_selfcheck.c)
+target_link_libraries(gmb_ide_file_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_ide_file_selfcheck PRIVATE include)
+add_test(NAME gmb_ide_file_selfcheck COMMAND gmb_ide_file_selfcheck)
 
 # P7 blocco 7 — UI dichiarativa: descrizione YAML -> controlli del form.
 add_executable(gmb_form_decl_selfcheck tests/gmb_form_decl_selfcheck.c)
