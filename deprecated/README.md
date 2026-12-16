@@ -393,7 +393,7 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
 `collections/*` (mappe, timeline, cache, heap, set, graph, default, typed) e
 `graph/functions`, `graph/graph_container_helpers` verdi su IL/PCode (output identico).
 
-## commonlib/http/ — client HTTP, utility e parser C# sostituiti dal runtime C (11 file, 1.392 righe)
+## commonlib/http/ — client HTTP, utility e parser C# sostituiti dal runtime C (12 file, 1.920 righe)
 
 - `HttpClientHelper.cs` (324): client HTTP su `System.Net.Http.HttpClient`/`SocketsHttpHandler`
   → wrapper P/Invoke della lib piatta `gmb_network_flat` (`gmb_ntf_request` →
@@ -431,11 +431,16 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
   estrazione `.zip/.tar.gz/.tgz/.tar/.gz`/file singolo via `gmb_archive_extract`
   (nuovo `gmb_archive.c`, ZIP/TAR/GZIP con path-safe). Resta in C# solo l'orchestrazione
   del temp di `FetchArchiveAsync`.
+- `BspCompiler.cs` (528): compilatore completo `.bsp` (direttive/IMPORT/MODEL/AUTHORIZE,
+  layout/sezioni/partial, `@RenderSection`, `@Html.Encode/Raw`, `@Model.Prop`, anti-XSS,
+  `RENDERBODY/RENDERCOMPONENT`, stringhe BASIC con `CHR$(34)`) → `gmb_bsp_compile_page`
+  in `gmb_bsp_page.c` (nuovo file C, esportato da `gmb_runtime_core`), wrapper `BspNative.cs`.
 Verifica: `HttpClientCBackedTests` 4/4; nuovi `HttpUtilsCBackedTests` 3/3; `HttpSecurityTests`
 6/6; `FileUploadTests` 3/3; `IlHttpFetchTests`/`HttpGpmTests` verdi; `HttpParserCBackedTests`
 3/3 + `HttpSessions*`/`IlHttpFetchTests`/`HttpUtils*`/`HttpClient*` 15/15; nuovi
 `HttpStreamCBackedTests` 2/2 + `HttpTlsServerTests`/`HttpSessionsServerTests` 5/5; nuovi
-`ArchiveFetcherCBackedTests` 3/3 (SHA-256, zip/tar.gz/gz/file, download HTTP locale).
+`ArchiveFetcherCBackedTests` 3/3 (SHA-256, zip/tar.gz/gz/file, download HTTP locale);
+`BspAntiXssCompilationTests` + sezioni/partial/Model e pagine Security/MVC 13/13.
 
 ## commonlib/mouse/ — MouseInput C# sostituito dal kernel C (1 file, 180 righe)
 

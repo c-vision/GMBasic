@@ -17,6 +17,11 @@ extern "C" {
  * *out_bas è malloc (caller free). */
 int gmb_bsp_compile_full(const char* src, char** out_bas);
 
+/* Compilatore completo di pagina .bsp (parità CommonLib.Http.BspCompiler): direttive,
+ * layout/sezioni/partial, @Model/@Html.*, anti-XSS e RENDERBODY/COMPONENT. *out_bas è
+ * malloc (free). Ritorna 0 su successo. */
+int gmb_bsp_compile_page(const char* src, const char* page_path, int emit_preamble, char** out_bas);
+
 /* Equivalente nativo di TryServeBspPage: path URL `.bsp` sotto dir, servito dal
  * motore BSP COMPLETO (chunk A1 + VM/C via libgmb_bsp). `host` (header HTTP Host
  * della richiesta, o NULL) è seminato come REQ.Headers["Host"] così le pagine

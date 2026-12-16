@@ -225,6 +225,7 @@ set(GMB_ALL_SRCS
     src/gmb_dscope.c
     src/gmb_bsp.c
     src/gmb_bsp_compile.c
+    src/gmb_bsp_page.c
     src/gmb_bsp_gateway.c
     src/gmb_state_hook.c   # hook opzionale di stato (agenti/team/workflow/memoria) per la VM/C ospitata
     src/gmb_list.c
