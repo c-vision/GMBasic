@@ -38,19 +38,29 @@ static uint32_t png_crc_update(uint32_t c, const unsigned char* data, size_t len
     return c;
 }
 
+static unsigned char* png_build_chunk(const char* type, const unsigned char* data,
+                                     uint32_t clen, size_t* out_len)
+{
+    size_t total = 12 + (size_t)clen;
+    unsigned char* c = (unsigned char*)malloc(total);
+    if (!c) return NULL;
+    write_u32be(c, clen);
+    memcpy(c + 4, type, 4);
+    if (clen > 0 && data) memcpy(c + 8, data, clen);
+    uint32_t crc = png_crc_update(0xFFFFFFFFu, (const unsigned char*)type, 4);
+    if (clen > 0 && data) crc = png_crc_update(crc, data, clen);
+    write_u32be(c + 8 + clen, crc ^ 0xFFFFFFFFu);
+    if (out_len) *out_len = total;
+    return c;
+}
+
 static void write_png_chunk(FILE* f, const char* type, const unsigned char* data, uint32_t clen)
 {
-    unsigned char hdr[8];
-    write_u32be(hdr, clen);
-    memcpy(hdr + 4, type, 4);
-    fwrite(hdr, 1, 8, f);
-    fwrite(data, 1, clen, f);
-    uint32_t c = png_crc_update(0xFFFFFFFFu, (const unsigned char*)type, 4);
-    if (clen > 0) c = png_crc_update(c, data, clen);
-    uint32_t crc = c ^ 0xFFFFFFFFu;
-    unsigned char crcb[4];
-    write_u32be(crcb, crc);
-    fwrite(crcb, 1, 4, f);
+    size_t n = 0;
+    unsigned char* c = png_build_chunk(type, data, clen, &n);
+    if (!c) return;
+    fwrite(c, 1, n, f);
+    free(c);
 }
 
 /* F3 multimodale (2026-09-11): non più static — condiviso con gmb_image.c (§0bis). */
@@ -95,6 +105,61 @@ int save_png_rgb24(const char* path, const uint32_t* px, int w, int h)
     return 0;
 #else
     (void)path; (void)px; (void)w; (void)h;
+    return -1;
+#endif
+}
+
+/* PNG RGBA (color type 6, 8-bit) in MEMORIA: usato da CommonLib.ImageUtils (§0bis).
+ * Stessi chunk/CRC del salvataggio file; *out malloc (free dal chiamante). */
+int png_encode_rgba_bytes_mem(const unsigned char* rgba, int w, int h,
+                              unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!rgba || !out || !out_len || w <= 0 || h <= 0) return -1;
+#ifdef GMB_GFX_HAVE_ZLIB
+    unsigned char sig[8] = {137,80,78,71,13,10,26,10};
+    unsigned char ihdr[13];
+    write_u32be(ihdr, (uint32_t)w);
+    write_u32be(ihdr + 4, (uint32_t)h);
+    ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+
+    size_t stride = (size_t)w * 4 + 1;
+    size_t raw_len = stride * (size_t)h;
+    unsigned char* raw = (unsigned char*)malloc(raw_len);
+    if (!raw) return -1;
+    for (int y = 0; y < h; y++)
+    {
+        raw[(size_t)y * stride] = 0;
+        memcpy(raw + (size_t)y * stride + 1, rgba + (size_t)y * w * 4, (size_t)w * 4);
+    }
+    uLongf clen = compressBound((uLong)raw_len);
+    unsigned char* comp = (unsigned char*)malloc(clen ? (size_t)clen : 1);
+    if (!comp) { free(raw); return -1; }
+    if (compress2(comp, &clen, raw, (uLong)raw_len, Z_BEST_SPEED) != Z_OK)
+    { free(comp); free(raw); return -1; }
+    free(raw);
+
+    size_t c_ihdr = 0, c_idat = 0, c_iend = 0;
+    unsigned char* b_ihdr = png_build_chunk("IHDR", ihdr, 13, &c_ihdr);
+    unsigned char* b_idat = png_build_chunk("IDAT", comp, (uint32_t)clen, &c_idat);
+    unsigned char* b_iend = png_build_chunk("IEND", NULL, 0, &c_iend);
+    free(comp);
+    if (!b_ihdr || !b_idat || !b_iend) { free(b_ihdr); free(b_idat); free(b_iend); return -1; }
+    size_t total = 8 + c_ihdr + c_idat + c_iend;
+    unsigned char* buf = (unsigned char*)malloc(total);
+    if (!buf) { free(b_ihdr); free(b_idat); free(b_iend); return -1; }
+    size_t off = 0;
+    memcpy(buf + off, sig, 8); off += 8;
+    memcpy(buf + off, b_ihdr, c_ihdr); off += c_ihdr;
+    memcpy(buf + off, b_idat, c_idat); off += c_idat;
+    memcpy(buf + off, b_iend, c_iend); off += c_iend;
+    free(b_ihdr); free(b_idat); free(b_iend);
+    *out = buf;
+    *out_len = total;
+    return 0;
+#else
+    (void)rgba; (void)w; (void)h;
     return -1;
 #endif
 }

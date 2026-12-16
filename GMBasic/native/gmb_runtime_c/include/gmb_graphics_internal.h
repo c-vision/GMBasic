@@ -106,6 +106,8 @@ int png_decode(const unsigned char* data, size_t len, uint32_t** out_px, int* ou
 /* Registra una texture RGBA gia' decodificata (proprieta' trasferita al runtime). */
 int gmb_gfx_register_rgba(uint32_t* px, int w, int h);
 int save_png_rgb24(const char* path, const uint32_t* px, int w, int h);
+int png_encode_rgba_bytes_mem(const unsigned char* rgba, int w, int h,
+                              unsigned char** out, size_t* out_len);
 
 /* Rotazione/scala EFFETTIVE di uno sprite: matrice affine 2x3 decomposta (rot = atan2(b,a),
  * scale = |(a,b)|/|(c,d)|), altrimenti rotazione/scala esplicite. Unica sede della

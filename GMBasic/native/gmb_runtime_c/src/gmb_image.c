@@ -255,3 +255,134 @@ const char* gmb_image_classify(const char* path, const char* labels)
         labels && labels[0] ? labels : "(nessuna etichetta fornita)");
     return gmb_ai_analyze_image(path, prompt);
 }
+
+/* ── API in-memory RGBA per CommonLib.ImageUtils (§0bis) ─────────────────── */
+#include "gmb_media.h"
+
+void gmb_media_free(void* p) { free(p); }
+
+static int img_argb_to_rgba(uint32_t* px, int w, int h, unsigned char** out_rgba)
+{
+    *out_rgba = NULL;
+    if (!px || w <= 0 || h <= 0) return img_fail("[AI Image: decode PNG fallito]");
+    size_t n = (size_t)w * (size_t)h;
+    if (n > (size_t)-1 / 4) { free(px); return img_fail("[AI Image: dimensioni eccessive]"); }
+    unsigned char* out = (unsigned char*)malloc(n * 4);
+    if (!out) { free(px); return img_fail("[AI Image: memoria]"); }
+    for (size_t i = 0; i < n; i++) {
+        uint32_t c = px[i];
+        out[i * 4 + 0] = (unsigned char)((c >> 16) & 0xFF);
+        out[i * 4 + 1] = (unsigned char)((c >> 8) & 0xFF);
+        out[i * 4 + 2] = (unsigned char)(c & 0xFF);
+        out[i * 4 + 3] = (unsigned char)((c >> 24) & 0xFF);
+    }
+    free(px);
+    *out_rgba = out;
+    return 1;
+}
+
+int gmb_image_read_png_rgba(const char* path, unsigned char** out_rgba, int* out_w, int* out_h)
+{
+    if (out_rgba) *out_rgba = NULL;
+    if (out_w) *out_w = 0;
+    if (out_h) *out_h = 0;
+    uint32_t* px = NULL;
+    int w = 0, h = 0;
+    if (!img_load_png(path, &px, &w, &h)) return 0;
+    unsigned char* rgba = NULL;
+    int ok = img_argb_to_rgba(px, w, h, &rgba);
+    if (!ok) return 0;
+    if (out_rgba) *out_rgba = rgba; else free(rgba);
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = h;
+    return 1;
+}
+
+int gmb_image_encode_png_rgba(const unsigned char* rgba, size_t rgba_len, int w, int h,
+                              unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!rgba || !out || !out_len || w <= 0 || h <= 0 || w > GMB_IMAGE_MAX_DIM || h > GMB_IMAGE_MAX_DIM)
+        return img_fail("[AI Image: dimensioni non valide]");
+    if (rgba_len < (size_t)w * (size_t)h * 4) return img_fail("[AI Image: buffer RGBA non valido]");
+    if (png_encode_rgba_bytes_mem(rgba, w, h, out, out_len) != 0)
+        return img_fail("[AI Image: encode PNG fallito]");
+    return 1;
+}
+
+int gmb_image_resize_rgba(const unsigned char* src, size_t src_len,
+                          int sw, int sh, int dw, int dh, unsigned char** out)
+{
+    if (out) *out = NULL;
+    if (!src || !out || sw <= 0 || sh <= 0 || dw <= 0 || dh <= 0
+        || dw > GMB_IMAGE_MAX_DIM || dh > GMB_IMAGE_MAX_DIM)
+        return img_fail("[AI Image: dimensioni non valide]");
+    if (src_len < (size_t)sw * (size_t)sh * 4) return img_fail("[AI Image: buffer RGBA non valido]");
+    size_t n = (size_t)dw * (size_t)dh;
+    if (n > (size_t)-1 / 4) return img_fail("[AI Image: dimensioni eccessive]");
+    unsigned char* dst = (unsigned char*)malloc(n * 4);
+    if (!dst) return img_fail("[AI Image: memoria]");
+    for (int y = 0; y < dh; y++) {
+        int sy = (int)((long long)y * sh / dh);
+        if (sy >= sh) sy = sh - 1;
+        for (int x = 0; x < dw; x++) {
+            int sx = (int)((long long)x * sw / dw);
+            if (sx >= sw) sx = sw - 1;
+            memcpy(dst + ((size_t)y * dw + x) * 4, src + ((size_t)sy * sw + sx) * 4, 4);
+        }
+    }
+    *out = dst;
+    return 1;
+}
+
+int gmb_image_crop_rgba(const unsigned char* src, size_t src_len,
+                        int sw, int sh, int x, int y, int w, int h,
+                        unsigned char** out, int* out_w, int* out_h)
+{
+    if (out) *out = NULL;
+    if (out_w) *out_w = 0;
+    if (out_h) *out_h = 0;
+    if (!src || !out || sw <= 0 || sh <= 0) return img_fail("[AI Image: dimensioni non valide]");
+    if (src_len < (size_t)sw * (size_t)sh * 4) return img_fail("[AI Image: buffer RGBA non valido]");
+    if (x < 0) { w += x; x = 0; }
+    if (y < 0) { h += y; y = 0; }
+    if (x >= sw || y >= sh || w <= 0 || h <= 0) return img_fail("[AI Image: rettangolo fuori immagine]");
+    if (x + w > sw) w = sw - x;
+    if (y + h > sh) h = sh - y;
+    if (w <= 0 || h <= 0) return img_fail("[AI Image: rettangolo fuori immagine]");
+    unsigned char* dst = (unsigned char*)malloc((size_t)w * (size_t)h * 4);
+    if (!dst) return img_fail("[AI Image: memoria]");
+    for (int dy = 0; dy < h; dy++)
+        memcpy(dst + (size_t)dy * w * 4,
+               src + ((size_t)(y + dy) * sw + x) * 4, (size_t)w * 4);
+    *out = dst;
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = h;
+    return 1;
+}
+
+int gmb_image_embed_rgba(const unsigned char* rgba, size_t rgba_len, int w, int h, double* out64)
+{
+    const int G = 8;
+    if (!rgba || !out64 || w <= 0 || h <= 0) return 0;
+    if (rgba_len < (size_t)w * (size_t)h * 4) return 0;
+    for (int gy = 0; gy < G; gy++) {
+        int sy = (int)(((double)gy + 0.5) * h / G);
+        if (sy >= h) sy = h - 1;
+        if (sy < 0) sy = 0;
+        for (int gx = 0; gx < G; gx++) {
+            int sx = (int)(((double)gx + 0.5) * w / G);
+            if (sx >= w) sx = w - 1;
+            if (sx < 0) sx = 0;
+            const unsigned char* p = rgba + ((size_t)sy * w + sx) * 4;
+            int r = p[0], g = p[1], b = p[2];
+            out64[gy * G + gx] = (double)((r * 299 + g * 587 + b * 114) / 1000);
+        }
+    }
+    double n = 0.0;
+    for (int i = 0; i < G * G; i++) n += out64[i] * out64[i];
+    n = sqrt(n);
+    if (n > 1e-12) for (int i = 0; i < G * G; i++) out64[i] /= n;
+    return 1;
+}

@@ -506,3 +506,13 @@ Verifica: nuovo `CompressionCBackedTests` 2/2 (round-trip tutti i codec + ZIP).
   `gmb_mem_available_bytes`/`gmb_mem_total_bytes` (`gmb_sysinfo.c`), via
   `SystemMemoryNative.cs`; originale in `deprecated/commonlib/memory/SystemMemory.cs`.
 Verifica: nuovo `ClipboardMemoryCBackedTests` 2/2.
+
+## commonlib/media/ — ImageUtils e VideoUtils sul runtime C condiviso (2 file, 429 righe)
+
+- `ImageUtils.cs` (282): codec PNG RGBA in-memory, resize/crop nearest e embedding
+  percettivo → nuove API `gmb_image_*_rgba` in `gmb_image.c` + encoder
+  `png_encode_rgba_bytes_mem` in `gmb_graphics_screenshot.c`, wrapper `MediaNative.cs`.
+- `VideoUtils.cs` (147): info Y4M e frame RGBA in-memory → `gmb_video_info_ints`/
+  `gmb_video_frame_rgba` in `gmb_video.c` (helper `video_load_frame_px` condiviso con
+  `gmb_video_frame`).
+Originali in `deprecated/commonlib/media/`. Verifica: nuovo `MediaCBackedTests` 2/2.

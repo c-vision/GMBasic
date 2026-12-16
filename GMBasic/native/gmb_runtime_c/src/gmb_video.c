@@ -141,29 +141,57 @@ const char* gmb_video_info_str(const char* path)
     return buf;
 }
 
+static int video_load_frame_px(const char* path, int index, uint32_t** out_px, int* out_w, int* out_h);
+
 int gmb_video_frame(const char* path, int index, const char* output)
+{
+    uint32_t* px = NULL;
+    int w = 0, h = 0, rc;
+    if (!path || !path[0] || !output || !output[0]) return vid_fail("[AI Video: argomenti non validi]");
+    if (index < 0) return vid_fail("[AI Video: indice frame negativo]");
+    if (!video_load_frame_px(path, index, &px, &w, &h)) return 0;
+    rc = save_png_rgb24(output, px, w, h);
+    free(px);
+    if (rc != 0) return vid_fail("[AI Video: scrittura output fallita]");
+    return 1;
+}
+
+/* ── API in-memory RGBA per CommonLib.VideoUtils (§0bis) ─────────────────── */
+#include "gmb_media.h"
+
+int gmb_video_info_ints(const char* path, int* w, int* h, int* fps, int* frames)
+{
+    char buf[128];
+    if (!path || !path[0]) return vid_fail("[AI Video: file not found]");
+    if (!gmb_video_info(path, buf, (int)sizeof buf)) return 0;
+    int iw = 0, ih = 0, ifps = 0, ifr = 0;
+    if (sscanf(buf, "%d,%d,%d,%d", &iw, &ih, &ifps, &ifr) != 4) return 0;
+    if (w) *w = iw;
+    if (h) *h = ih;
+    if (fps) *fps = ifps;
+    if (frames) *frames = ifr;
+    return 1;
+}
+
+static int video_load_frame_px(const char* path, int index, uint32_t** out_px, int* out_w, int* out_h)
 {
     FILE* f;
     int w = 0, h = 0, fn = 0, fd = 0, i = 0;
     size_t fsz;
     unsigned char* frm = NULL;
     uint32_t* px = NULL;
-    int rc;
-    if (!path || !path[0] || !output || !output[0]) return vid_fail("[AI Video: argomenti non validi]");
+    if (!path || !path[0]) return vid_fail("[AI Video: file not found]");
     if (index < 0) return vid_fail("[AI Video: indice frame negativo]");
-    /* Ordine: esistenza PRIMA del formato (parità IL, vedi gmb_video_info). */
     f = fopen(path, "rb");
     if (!f) return vid_fail("[AI Video: file not found]");
-    if (!has_ext(path, ".y4m")) { fclose(f); return vid_fail("[AI Video: formato non supportato (Y4M nativo; altri formati richiedono ffmpeg)"); }
+    if (!has_ext(path, ".y4m")) { fclose(f); return vid_fail("[AI Video: formato non supportato (Y4M nativo; altri formati richiedono ffmpeg)]"); }
     if (!y4m_header(f, &w, &h, &fn, &fd)) { fclose(f); return vid_fail("[AI Video: header Y4M non valido]"); }
     fsz = y4m_frame_size(w, h);
     {
         char line[64];
         int found = 0;
-        while (read_line(f, line, sizeof(line)))
-        {
-            if (strncmp(line, "FRAME", 5) == 0)
-            {
+        while (read_line(f, line, sizeof(line))) {
+            if (strncmp(line, "FRAME", 5) == 0) {
                 if (i == index) { found = 1; break; }
                 i++;
                 if (fseek(f, (long)fsz, SEEK_CUR) != 0) break;
@@ -179,8 +207,35 @@ int gmb_video_frame(const char* path, int index, const char* output)
     if (!px) { free(frm); return vid_fail("[AI Video: memoria]"); }
     yuv420_to_argb(frm, w, h, px);
     free(frm);
-    rc = save_png_rgb24(output, px, w, h);
+    *out_px = px;
+    *out_w = w;
+    *out_h = h;
+    return 1;
+}
+
+int gmb_video_frame_rgba(const char* path, int index,
+                         unsigned char** out_rgba, int* out_w, int* out_h)
+{
+    if (out_rgba) *out_rgba = NULL;
+    if (out_w) *out_w = 0;
+    if (out_h) *out_h = 0;
+    if (index < 0) return vid_fail("[AI Video: indice frame negativo]");
+    uint32_t* px = NULL;
+    int w = 0, h = 0;
+    if (!video_load_frame_px(path, index, &px, &w, &h)) return 0;
+    size_t n = (size_t)w * (size_t)h;
+    unsigned char* rgba = (unsigned char*)malloc(n * 4);
+    if (!rgba) { free(px); return vid_fail("[AI Video: memoria]"); }
+    for (size_t i = 0; i < n; i++) {
+        uint32_t c = px[i];
+        rgba[i * 4 + 0] = (unsigned char)((c >> 16) & 0xFF);
+        rgba[i * 4 + 1] = (unsigned char)((c >> 8) & 0xFF);
+        rgba[i * 4 + 2] = (unsigned char)(c & 0xFF);
+        rgba[i * 4 + 3] = 255;
+    }
     free(px);
-    if (rc != 0) return vid_fail("[AI Video: scrittura output fallita]");
+    if (out_rgba) *out_rgba = rgba; else free(rgba);
+    if (out_w) *out_w = w;
+    if (out_h) *out_h = h;
     return 1;
 }
