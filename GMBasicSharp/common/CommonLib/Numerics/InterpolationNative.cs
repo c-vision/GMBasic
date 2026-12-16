@@ -29,6 +29,10 @@ internal static class InterpolationNative
     internal static extern double Pchip(double[] x, double[] y, int n, double targetX);
     [DllImport(Lib, EntryPoint = "gmb_ipf_cubic_spline", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double CubicSpline(double[] x, double[] y, int n, double targetX);
+    [DllImport(Lib, EntryPoint = "gmb_ipf_validate", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Validate(double[]? x, double[]? y, int nx, int ny, int minCount, int checkOrder);
+    [DllImport(Lib, EntryPoint = "gmb_ipf_clamp_bounds", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ClampBounds(double[] x, double[] y, int n, double targetX, out double value);
     [DllImport(Lib, EntryPoint = "gmb_ipf_splev", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeSplev(double[] spline, int slen, double[] xq, int nq, out long outn);
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]

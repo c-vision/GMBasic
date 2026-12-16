@@ -726,3 +726,13 @@ usata da `Write` nel percorso Console diretta e testabile via `RenderAnsiFrame`.
 Restano host adapter la scelta della console attiva, `IConsole.Put`/`Present` e la scrittura
 su `System.Console`/`PositionCursor`. Originale in `deprecated/commonlib/tui/ConsoleRenderer.cs`.
 Verifica: nuovo `ConsoleRendererCBackedTests` 2/2; build standard verdi.
+
+## commonlib/numerics/ — Interpolation.cs sul runtime C condiviso (1 file, 250 righe)
+
+`Interpolation.cs`: i kernel di interpolazione erano già C; ora anche validazione input
+(null/lunghezze/minimo punti/ordinamento stretto/duplicati) e clamp ai bordi delegano a
+`gmb_ipf_validate` e `gmb_ipf_clamp_bounds` in `gmb_interp_flat.c` via
+`InterpolationNative.cs`. Restano in managed le eccezioni tipate, la selezione del metodo
+in `InterpolateGeneric` e la chiamata al delegate in `InterpolateClamp`. Originale in
+`deprecated/commonlib/numerics/Interpolation.cs`.
+Verifica: `NumericsCBackedTests`+`SciPyIntegrateInterpFftTests` 24/24; build standard verdi.

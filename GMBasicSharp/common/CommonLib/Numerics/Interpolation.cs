@@ -24,11 +24,7 @@ public static partial class Numerics
     /// </example>
     public static double InterpolateLinear(double[] xPoints, double[] yPoints, double targetX)
     {
-        ValidateInterpolationInputs(xPoints, yPoints, minCount: 2);
-        if (!IsSortedAscending(xPoints))
-            throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
-        if (HasDuplicates(xPoints))
-            throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+        ValidateInterpolationInputs(xPoints, yPoints, minCount: 2, checkOrder: true);
         return InterpolationNative.Linear(xPoints, yPoints, xPoints.Length, targetX);
     }
 
@@ -50,11 +46,7 @@ public static partial class Numerics
     /// </example>
     public static double InterpolateSpline(double[] xPoints, double[] yPoints, double targetX)
     {
-        ValidateInterpolationInputs(xPoints, yPoints, minCount: 3);
-        if (!IsSortedAscending(xPoints))
-            throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
-        if (HasDuplicates(xPoints))
-            throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+        ValidateInterpolationInputs(xPoints, yPoints, minCount: 3, checkOrder: true);
         return InterpolationNative.Akima(xPoints, yPoints, xPoints.Length, targetX);
     }
 
@@ -95,11 +87,7 @@ public static partial class Numerics
     /// </example>
     public static double InterpolatePchip(double[] xPoints, double[] yPoints, double targetX)
     {
-        ValidateInterpolationInputs(xPoints, yPoints, minCount: 3);
-        if (!IsSortedAscending(xPoints))
-            throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
-        if (HasDuplicates(xPoints))
-            throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+        ValidateInterpolationInputs(xPoints, yPoints, minCount: 3, checkOrder: true);
         return InterpolationNative.Pchip(xPoints, yPoints, xPoints.Length, targetX);
     }
 
@@ -122,11 +110,7 @@ public static partial class Numerics
     /// </example>
     public static double InterpolateStep(double[] xPoints, double[] yPoints, double targetX)
     {
-        ValidateInterpolationInputs(xPoints, yPoints, minCount: 2);
-        if (!IsSortedAscending(xPoints))
-            throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
-        if (HasDuplicates(xPoints))
-            throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+        ValidateInterpolationInputs(xPoints, yPoints, minCount: 2, checkOrder: true);
         return InterpolationNative.Step(xPoints, yPoints, xPoints.Length, targetX);
     }
 
@@ -148,8 +132,9 @@ public static partial class Numerics
         Func<double[], double[], double, double> interpolationFunc)
     {
         ValidateInterpolationInputs(xPoints, yPoints, minCount: 2);
-        if (targetX < xPoints[0]) return yPoints[0];
-        return targetX > xPoints[^1] ? yPoints[^1] : interpolationFunc(xPoints, yPoints, targetX);
+        return InterpolationNative.ClampBounds(xPoints, yPoints, xPoints.Length, targetX, out var clamped) != 0
+            ? clamped
+            : interpolationFunc(xPoints, yPoints, targetX);
     }
 
     /// <summary>
@@ -189,11 +174,7 @@ public static partial class Numerics
     /// </summary>
     public static double InterpolateCubicSpline(double[] x, double[] y, double targetX)
     {
-        ValidateInterpolationInputs(x, y, minCount: 3);
-        if (!IsSortedAscending(x))
-            throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
-        if (HasDuplicates(x))
-            throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+        ValidateInterpolationInputs(x, y, minCount: 3, checkOrder: true);
         return InterpolationNative.CubicSpline(x, y, x.Length, targetX);
     }
 
@@ -209,42 +190,17 @@ public static partial class Numerics
     /// <param name="minCount">Numero minimo di punti richiesto.</param>
     /// <exception cref="ArgumentNullException">Se <paramref name="x"/> o <paramref name="y"/> è null.</exception>
     /// <exception cref="ArgumentException">Se gli array hanno lunghezza diversa o sono troppo corti.</exception>
-    private static void ValidateInterpolationInputs(double[] x, double[] y, int minCount)
+    private static void ValidateInterpolationInputs(double[] x, double[] y, int minCount, bool checkOrder = false)
     {
-        if (x == null)
-            throw new ArgumentNullException(nameof(x), "L'array dei punti X non può essere null.");
-        if (y == null)
-            throw new ArgumentNullException(nameof(y), "L'array dei punti Y non può essere null.");
-        if (x.Length != y.Length)
-            throw new ArgumentException("Gli array di punti X e Y devono avere la stessa lunghezza.");
-        if (x.Length < minCount)
-            throw new ArgumentException($"Servono almeno {minCount} punti per questo tipo di interpolazione.");
-    }
-
-    /// <summary>
-    /// Verifica che l'array sia ordinato in senso strettamente crescente.
-    /// </summary>
-    /// <param name="arr">Array da verificare.</param>
-    /// <returns><c>true</c> se l'array è strettamente crescente, altrimenti <c>false</c>.</returns>
-    private static bool IsSortedAscending(double[] arr)
-    {
-        for (var i = 1; i < arr.Length; i++)
-            if (arr[i] <= arr[i - 1])
-                return false;
-        return true;
-    }
-
-    /// <summary>
-    /// Verifica se l'array contiene valori duplicati.
-    /// </summary>
-    /// <param name="arr">Array da verificare.</param>
-    /// <returns><c>true</c> se sono presenti duplicati, altrimenti <c>false</c>.</returns>
-    private static bool HasDuplicates(double[] arr)
-    {
-        var set = new HashSet<double>();
-        foreach (var x in arr)
-            if (!set.Add(x))
-                return true;
-        return false;
+        var code = InterpolationNative.Validate(x, y, x?.Length ?? 0, y?.Length ?? 0, minCount, checkOrder ? 1 : 0);
+        switch (code)
+        {
+            case 1: throw new ArgumentNullException(nameof(x), "L'array dei punti X non può essere null.");
+            case 2: throw new ArgumentNullException(nameof(y), "L'array dei punti Y non può essere null.");
+            case 3: throw new ArgumentException("Gli array di punti X e Y devono avere la stessa lunghezza.");
+            case 4: throw new ArgumentException($"Servono almeno {minCount} punti per questo tipo di interpolazione.");
+            case 5: throw new ArgumentException("L'array xPoints deve essere ordinato in modo crescente.");
+            case 6: throw new ArgumentException("L'array xPoints non deve contenere duplicati.");
+        }
     }
 }

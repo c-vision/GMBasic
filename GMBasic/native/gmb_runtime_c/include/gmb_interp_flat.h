@@ -22,6 +22,12 @@ double gmb_ipf_pchip(const double* x, const double* y, int n, double tx);
 double gmb_ipf_cubic_spline(const double* x, const double* y, int n, double tx);
 gmb_double_t* gmb_ipf_splev(const gmb_double_t* spline, int slen, const gmb_double_t* xq, int nq, gmb_int_t* outn);
 
+/* Validazione input interpolazione: 0 ok; 1 x null; 2 y null; 3 lunghezze diverse;
+ * 4 punti insufficienti; 5 x non strettamente crescente; 6 duplicati in x. */
+int gmb_ipf_validate(const double* x, const double* y, int nx, int ny, int min_count, int check_order);
+/* Clamp ai bordi: ritorna 1 e scrive out_val se tx < x[0] o > x[n-1], altrimenti 0. */
+int gmb_ipf_clamp_bounds(const double* x, const double* y, int n, double tx, double* out_val);
+
 #ifdef __cplusplus
 }
 #endif

@@ -465,4 +465,24 @@ public class NumericsCBackedTests
         Assert.Throws<ArgumentException>(() =>
             CommonLib.Numerics.SubtractRowVector(m, Vector.Build.DenseOfArray([1.0])));
     }
+
+    [Fact]
+    public void Interpolation_Validation_And_Clamp_Use_C()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.InterpolateLinear([0.0, 2.0, 1.0], [0.0, 1.0, 2.0], 0.5));
+        Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.InterpolateLinear([0.0, 1.0, 1.0], [0.0, 1.0, 2.0], 0.5));
+        Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.InterpolateLinear([0.0], [0.0], 0.5));
+        Assert.Throws<ArgumentNullException>(() =>
+            CommonLib.Numerics.InterpolateLinear(null!, [0.0, 1.0], 0.5));
+        AssertClose(15.0, CommonLib.Numerics.InterpolateClamp([0.0, 1.0], [10.0, 20.0], 0.5,
+            CommonLib.Numerics.InterpolateLinear));
+        AssertClose(10.0, CommonLib.Numerics.InterpolateClamp([0.0, 1.0], [10.0, 20.0], -1.0,
+            CommonLib.Numerics.InterpolateLinear));
+        AssertClose(20.0, CommonLib.Numerics.InterpolateClamp([0.0, 1.0], [10.0, 20.0], 2.0,
+            CommonLib.Numerics.InterpolateLinear));
+        AssertClose(15.0, CommonLib.Numerics.InterpolateGeneric("linear", [0.0, 1.0], [10.0, 20.0], 0.5));
+    }
 }
