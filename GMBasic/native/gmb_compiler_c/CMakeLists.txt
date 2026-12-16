@@ -92,9 +92,12 @@ gmb_exe_relocatable(gmb)   # in <root>/bin, accanto a gmbnative che il CLI lanci
 # Prima viveva dentro la REPL (flag --lsp) e la costringeva a linkare il front-end.
 add_executable(gmblsp
                "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/main.c"
-               "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/gmb_lsp.c")
+               "${CMAKE_CURRENT_SOURCE_DIR}/../lsp/gmb_lsp.c"
+               "${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_ide.c"
+               "${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_ide_cmd.c")
 target_link_libraries(gmblsp PRIVATE gmb_compiler_c)
-target_include_directories(gmblsp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/frontend/include")
+target_include_directories(gmblsp PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/frontend/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include")
 target_compile_options(gmblsp PRIVATE -Wall -Wextra)
 gmb_exe_relocatable(gmblsp)
 

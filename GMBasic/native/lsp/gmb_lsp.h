@@ -1,8 +1,8 @@
-/* native/repl/gmb_lsp.h — Language Server (LSP) per GMBASIC, in C (modalità --lsp).
+/* native/lsp/gmb_lsp.h — Language Server (LSP) per GMBASIC, in C (tool `gmblsp`).
  * Trasporto JSON-RPC su stdio (Content-Length framing) + ciclo di vita LSP.
- * La diagnostica/simboli si agganceranno a gmb_lexer/gmb_parser (Fase A-D del
- * C-Compiler-Autonomo-Plan) quando saranno pronti; qui il server è già funzionante
- * (initialize/capabilities/shutdown/exit, didOpen/didChange con diagnostica vuota).
+ * Condivide il modello documento con GUI/TUI (gmb_ide), il catalogo comandi
+ * (gmb_ide_cmd: `gmb/commands` + workspace/executeCommand) e il lexer C
+ * (gmb_lexer) per i diagnostici.
  */
 #ifndef GMB_LSP_H
 #define GMB_LSP_H

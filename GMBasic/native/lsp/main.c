@@ -19,7 +19,9 @@ int main(int argc, char** argv)
     }
     if (argc >= 2 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h") || !strcmp(argv[1], "-help"))) {
         printf("uso: gmblsp   — language server LSP/JSON-RPC su stdio\n"
-               "  (Content-Length framing; initialize/didOpen/didChange/completion/hover)\n"
+               "  (Content-Length framing; initialize/didOpen/didChange, completion, hover,\n"
+               "   definition, references, documentSymbol, rename, diagnostics,\n"
+               "   gmb/commands + workspace/executeCommand dei comandi di testo)\n"
                "Client: IDE GMBasic, VS Code o qualunque editor LSP.\n");
         return 0;
     }
