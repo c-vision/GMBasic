@@ -1240,7 +1240,17 @@ gmb_string_t gmb_format(gmb_double_t value, gmb_string_t format);
 #define GMB_FMT_NUM  0
 #define GMB_FMT_STR  1
 #define GMB_FMT_DATE 2
+#define GMB_FMT_BOOL 3
 gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gmb_string_t value_str);
+
+/* ABI piatta per i bridge P/Invoke (CommonLib.FormatUtils / FormatNative.cs):
+ * gmb_fmt_value_alloc ritorna una stringa mallocata da liberare con gmb_fmt_free.
+ * kind: GMB_FMT_NUM/STR/DATE/BOOL. */
+char* gmb_fmt_value_alloc(gmb_double_t value, const char* format, int kind, const char* value_str);
+void  gmb_fmt_free(void* p);
+int   gmb_fmt_contains_datetime_tokens(const char* fmt);
+int   gmb_fmt_is_boolean_format(const char* fmt);
+char* gmb_fmt_next_datetime_token(const char* fmt, int start);
 
 /* --- Builtin matematiche (Numerics C#) --- */
 gmb_double_t gmb_round(gmb_double_t value, gmb_int_t digits);

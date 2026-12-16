@@ -525,3 +525,16 @@ Originali in `deprecated/commonlib/media/`. Verifica: nuovo `MediaCBackedTests` 
 restano managed l'API pubblica e `PaletteConverter` JSON. Originale in
 `deprecated/commonlib/screens/PaletteManager.cs`.
 Verifica: nuovo `PaletteManagerCBackedTests` 1/1.
+
+## commonlib/format/ — FormatUtils sul runtime C condiviso (1 file, 638 righe)
+
+`FormatUtils.cs`: maschere numeriche, token data/ora, sezioni, specificatori standard e
+formattazione booleana passano al kernel C gia' presente `gmb_format.c`
+(`gmb_fmt_value`, con nuovo kind `GMB_FMT_BOOL`, export piatti `gmb_fmt_value_alloc`/
+`gmb_fmt_contains_datetime_tokens`/`gmb_fmt_is_boolean_format`/`gmb_fmt_next_datetime_token`)
+tramite `FormatNative.cs`; in managed resta solo lo smistamento per tipo C# e l'API pubblica
+(converter `DateOnly/TimeOnly/TimeSpan` -> seriale). Originale in
+`deprecated/commonlib/format/FormatUtils.cs`.
+Verifica: nuovo `FormatCBackedTests` 3/3; MiniTest FORMAT (sections, standard specifiers,
+datetime canon, format_datetime, negative sign, numeric rounding, trailing literal) verdi su
+IL/PCode con output identico all'oracolo.

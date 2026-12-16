@@ -496,6 +496,35 @@ gmb_string_t gmb_format(gmb_double_t value, gmb_string_t format) {
     return gmb_fmt_value(value, format, GMB_FMT_NUM, (gmb_string_t){ NULL, 0, 1 });
 }
 
+/* --- Vero se il formato contiene token data/ora (fuori da literal/escape) --- */
+int gmb_fmt_contains_datetime_tokens(const char* fmt) {
+    if (!fmt) return 0;
+    int in_q = 0; char qc = 0;
+    for (const char* p = fmt; *p; p++) {
+        char c = *p;
+        if (c == '\\') { if (p[1]) p++; continue; }
+        if (c == '"' || c == '\'') { if (!in_q) { in_q = 1; qc = c; } else if (qc == c) in_q = 0; continue; }
+        if (!in_q && (c == 'y' || c == 'M' || c == 'd' || c == 'H' || c == 'h' || c == 'm' || c == 'n' || c == 's' || c == 't')) return 1;
+    }
+    return 0;
+}
+
+int gmb_fmt_is_boolean_format(const char* fmt) {
+    return fmt && strchr(fmt, ';') != NULL;
+}
+
+char* gmb_fmt_next_datetime_token(const char* fmt, int start) {
+    if (!fmt || start < 0 || (size_t)start >= strlen(fmt)) return strdup("");
+    char first = fmt[start];
+    size_t len = 1;
+    while (fmt[start + (int)len] == first) len++;
+    char* out = (char*)malloc(len + 1);
+    if (!out) return strdup("");
+    memcpy(out, fmt + start, len);
+    out[len] = 0;
+    return out;
+}
+
 gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gmb_string_t value_str) {
     const char* fmt = format.data ? format.data : "";
 
@@ -506,6 +535,34 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
      *    token data/ora non hanno significato su un testo: si restituisce il testo. */
     if (kind == GMB_FMT_STR)
         return gmb_string_alloc(value_str.data ? value_str.data : "");
+
+    /* 0b. BOOL (FormatUtils.FormatBoolean): split semplice su ';' (prima sezione =
+     *     vero, seconda = falso; senza ';' il falso dà stringa vuota) e testo plain
+     *     (senza apici/escape), spazi rispettati. */
+    if (kind == GMB_FMT_BOOL) {
+        const char* p1 = strchr(fmt, ';');
+        const char* sec;
+        size_t len;
+        if (value != 0) {
+            sec = fmt;
+            len = p1 ? (size_t)(p1 - fmt) : strlen(fmt);
+        } else if (p1) {
+            const char* p2 = strchr(p1 + 1, ';');
+            sec = p1 + 1;
+            len = p2 ? (size_t)(p2 - sec) : strlen(sec);
+        } else {
+            return gmb_string_alloc("");
+        }
+        char* tmp = (char*)malloc(len + 1);
+        if (!tmp) return gmb_string_alloc("");
+        memcpy(tmp, sec, len);
+        tmp[len] = 0;
+        char* plain = gmb_fmt_plain(tmp);
+        free(tmp);
+        gmb_string_t res = gmb_string_alloc(plain ? plain : "");
+        free(plain);
+        return res;
+    }
 
     if (!fmt[0]) return gmb_double_to_string(value);
 
@@ -586,15 +643,7 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
     }
 
     /* 5. token data/ora */
-    int has_dt = 0;
-    int in_q = 0; char qc = 0;
-    for (const char* p = fmt; *p; p++) {
-        char c = *p;
-        if (c == '\\') { p++; continue; }
-        if (c == '"' || c == '\'') { if (!in_q) { in_q = 1; qc = c; } else if (qc == c) in_q = 0; continue; }
-        if (!in_q && (c == 'y' || c == 'M' || c == 'd' || c == 'H' || c == 'h' || c == 'm' || c == 'n' || c == 's' || c == 't')) { has_dt = 1; break; }
-    }
-    if (has_dt) {
+    if (gmb_fmt_contains_datetime_tokens(fmt)) {
         char* r = gmb_fmt_datetime(value, fmt);
         gmb_string_t res = gmb_string_alloc(r ? r : "");
         free(r);
@@ -609,6 +658,22 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
         return res;
     }
 }
+
+/* ============================================================================
+ * ABI piatta per i bridge P/Invoke (CommonLib.FormatNative.cs).
+ * ============================================================================ */
+char* gmb_fmt_value_alloc(gmb_double_t value, const char* format, int kind, const char* value_str) {
+    gmb_string_t f = gmb_string_alloc(format ? format : "");
+    gmb_string_t vs = gmb_string_alloc(value_str ? value_str : "");
+    gmb_string_t r = gmb_fmt_value(value, f, kind, vs);
+    char* out = strdup(r.data ? r.data : "");
+    gmb_string_free(&f);
+    gmb_string_free(&vs);
+    gmb_string_free(&r);
+    return out;
+}
+
+void gmb_fmt_free(void* p) { free(p); }
 
 /* ============================================================================
  * gmb_csv_value — appende UN valore (quotato stile CSV) al buffer in *pos.
