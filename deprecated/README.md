@@ -349,7 +349,7 @@ non è referenziato e non entra nella build.
 
 Ripristino: `git log --follow -- <file>` (la storia è conservata dal `git mv`).
 
-## commonlib/collections/ — collezioni CommonLib sostituite dal runtime C (6 file, 1.313 righe)
+## commonlib/collections/ — collezioni CommonLib sostituite dal runtime C (13 file, 4.212 righe)
 
 Implementazioni managed storiche archiviate (le classi pubbliche CommonLib restano vive come
 wrapper P/Invoke sulla lib piatta `gmb_collections_flat`, stessa sorgente delle gambe C):
@@ -371,8 +371,24 @@ wrapper P/Invoke sulla lib piatta `gmb_collections_flat`, stessa sorgente delle 
 - `CircularQueue.cs` (181): buffer circolare (capacità, overflow, ordine, dequeue/peek) →
   typeCode 20 (`gmb_coll_enqueue/dequeue/peek/at`), wrapper `gmb_colf_ring_*`; i valori
   generici T sono mappati a token double nel bridge C#.
-Bridge C#: `GMBasicSharp/common/CommonLib/Collections/CollectionsNative.cs`.
-Verifica: `CollectionsCBackedTests` 6/6; MiniTest `collections/hll`,
-`bag_heap_trie_surface`, `graph_ring_sparse_surface`, `default_surface`,
-`typed_containers_parity`, `typed_container_reassign_parity`, `ringbuffer_capacity`,
-`empty_queue_stack`, `queue_stack_surface`, `doubly_circular_surface` verdi su IL/PCode.
+- `BinaryHeap.cs` (225): heap binario con comparatore callback →
+  `gmb_heap.c` (`gmb_heap_*` token double + `gmb_heap_cmp_fn`), wrapper `gmb_colf_heap_*`.
+- `OrderedSet.cs` (41): insieme ordinato su `object?` → typeCode 3, wrapper
+  `gmb_colf_set_*`; indice managed per l'uguaglianza di `object?`.
+- `Timeline.cs` (171): timeline ordinata per chiave `DateTimeOffset` (UTC ticks) →
+  typeCode 18 con chiavi int64 (ordinamento esatto anche oltre 2^53), wrapper
+  `gmb_colf_timeline_*`.
+- `Cache.cs` (245): TTL, scadenza, capacity FIFO e pulizia nel kernel C typeCode 16
+  (`gmb_coll_cache_set/cleanup/capacity`), wrapper `gmb_colf_cache_*`; timer managed solo
+  per invocare la pulizia.
+- `RedBlackTree.cs` (599) e `BPlusTree.cs` (649): mappe ordinate su kernel C typeCode 9/26
+  con comparatore `IComparer<TKey>` callback (`gmb_coll_set_key_cmp`), wrapper
+  `gmb_colf_map_*` e `NativeMap<TKey,TValue>` condiviso.
+- `Graph.cs` (969): tutti gli algoritmi sul grafo C (`gmb_graph.c` + `gmb_graph_alg.c`,
+  inclusi Floyd-Warshall, closeness e A* con euristica callback), wrapper
+  `gmb_colf_graph_*`; id stringa interno ↔ TNode.
+Bridge C#: `GMBasicSharp/common/CommonLib/Collections/CollectionsNative.cs`,
+`NativeCallbacks.cs`, `NativeMap.cs`.
+Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16; MiniTest
+`collections/*` (mappe, timeline, cache, heap, set, graph, default, typed) e
+`graph/functions`, `graph/graph_container_helpers` verdi su IL/PCode (output identico).

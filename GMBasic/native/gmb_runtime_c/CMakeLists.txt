@@ -402,6 +402,7 @@ set(GMB_ALL_SRCS
     src/gmb_graph_export.c
     src/gmb_dag.c
     src/gmb_collections.c
+    src/gmb_heap.c         # heap binario generico (BinaryHeap<T> managed)
     src/gmb_hll.c          # HyperLogLog (stima cardinalità) — runtime condiviso (§0bis)
     # FFI moduli nativi (gmb_ffi.h/.c — marshalling copy-in/copy-out per pacchetti)
     src/gmb_ffi.c

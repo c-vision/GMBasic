@@ -56,7 +56,6 @@ const char* gmb_collection_type_name(int type_code)
         default: return "OBJECT";
     }
 }
-
 const char* gmb_collection_valtype_letter(int type_code)
 {
     switch (type_code)
@@ -70,7 +69,6 @@ const char* gmb_collection_valtype_letter(int type_code)
         default: return "O";
     }
 }
-
 /* ---- OWNERSHIP dei valori ----
  * Le collezioni POSSIEDONO i gmb_val_t OBJECT contati (release_fn != NULL: oggetti heap della VM)
  * che contengono — chiave e valore dei nodi, slot vivi del ring, valore delle entry della cache:
@@ -103,6 +101,9 @@ typedef struct gmb_collection {
     struct gmb_coll_cache_entry* cache;
     /* HLL(28): sketch HyperLogLog (runtime condiviso, gmb_hll.c). */
     gmb_hll_t* hll;
+    /* Comparatore chiave opzionale (mappe managed con IComparer<TKey>). */
+    gmb_coll_key_cmp_fn key_cmp;
+    void* key_cmp_ctx;
 } gmb_collection_t;
 
 /* Trie node: figli ordinati per byte (semantica CommonLib.Trie: qualsiasi char, case-sensitive) */
@@ -141,7 +142,6 @@ void gmb_collections_init(void)
     g_registry_count = 0;
     g_ready = 1;
 }
-
 void gmb_collections_shutdown(void)
 {
     if (!g_ready) return;
@@ -150,7 +150,6 @@ void gmb_collections_shutdown(void)
     g_registry_count = 0;
     g_ready = 0;
 }
-
 int64_t gmb_collections_create(int type_code)
 {
     if (!g_ready) gmb_collections_init();
@@ -192,13 +191,11 @@ int64_t gmb_collections_create(int type_code)
     gmb_coll_unlock(&g_lock);
     return slot + 1;
 }
-
 static gmb_collection_t* coll_get(int64_t h)
 {
     if (h <= 0 || h > GMB_COLL_MAX) return NULL;
     return g_registry[(int)(h - 1)];
 }
-
 /* ---- Costruttori: applica gli argomenti del costruttore BASIC ---- */
 void gmb_coll_apply_ctor(int64_t h, gmb_val_t* args, int n_args)
 {
@@ -302,7 +299,6 @@ void gmb_coll_apply_ctor(int64_t h, gmb_val_t* args, int n_args)
     }
     /* 26 BPlusTree(order): lista semplice, l'ordine non cambia la semantica osservabile */
 }
-
 static void coll_item_free(gmb_coll_item_t* it)
 {
     while (it)
@@ -314,7 +310,6 @@ static void coll_item_free(gmb_coll_item_t* it)
         it = nx;
     }
 }
-
 void gmb_collections_free(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -333,7 +328,6 @@ void gmb_collections_free(int64_t h)
     free(c);
     g_registry[(int)(h - 1)] = NULL;
 }
-
 /* ---- helper item push ---- */
 static gmb_coll_item_t* item_new(gmb_val_t v)
 {
@@ -343,7 +337,6 @@ static gmb_coll_item_t* item_new(gmb_val_t v)
     gmb_val_retain(v);
     return it;
 }
-
 /* ---- Add (testa) / AddLast (coda) ---- */
 int gmb_coll_add_first(int64_t h, gmb_val_t v)
 {
@@ -357,7 +350,6 @@ int gmb_coll_add_first(int64_t h, gmb_val_t v)
     c->count++;
     return 0;
 }
-
 int gmb_coll_add_last(int64_t h, gmb_val_t v)
 {
     gmb_collection_t* c = coll_get(h);
@@ -370,7 +362,6 @@ int gmb_coll_add_last(int64_t h, gmb_val_t v)
     c->count++;
     return 0;
 }
-
 /* Inserimento per INDICE su una lista concatenata (LINKEDLIST/DOUBLY): AddAfter(i,v) * inserisce dopo la posizione i (0-based), AddBefore prima. RingBuffer non supportato
  * (uso Enqueue). Restituisce 0/-1. */
 int gmb_coll_insert_at(int64_t h, int64_t idx, gmb_val_t v)
@@ -400,7 +391,6 @@ int gmb_coll_insert_at(int64_t h, int64_t idx, gmb_val_t v)
     c->count++;
     return 0;
 }
-
 int gmb_coll_add(int64_t h, gmb_val_t v)
 {
     /* Bag: conta duplicati (count++). LinkedList: AddLast. Heap: push. SparseSet: Add. */
@@ -428,7 +418,6 @@ int gmb_coll_add(int64_t h, gmb_val_t v)
     }
     return gmb_coll_add_last(h, v);
 }
-
 /* ---- Contains / Remove (per valore) ---- */
 static int val_equal(gmb_val_t a, gmb_val_t b)
 {
@@ -439,7 +428,6 @@ static int val_equal(gmb_val_t a, gmb_val_t b)
         return strcmp(a.v_string.data, b.v_string.data) == 0;
     return 0;
 }
-
 int gmb_coll_contains(int64_t h, gmb_val_t v)
 {
     gmb_collection_t* c = coll_get(h);
@@ -448,7 +436,6 @@ int gmb_coll_contains(int64_t h, gmb_val_t v)
         if (val_equal(it->v, v)) return -1;
     return 0;
 }
-
 int gmb_coll_remove(int64_t h, gmb_val_t v)
 {
     gmb_collection_t* c = coll_get(h);
@@ -473,7 +460,6 @@ int gmb_coll_remove(int64_t h, gmb_val_t v)
     }
     return 0;
 }
-
 void gmb_coll_clear(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -490,7 +476,6 @@ void gmb_coll_clear(int64_t h)
     }
     if (c->bit) { memset(c->bit, 0, (size_t)(c->bit_n + 1) * sizeof(double)); }
 }
-
 int64_t gmb_coll_count(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -500,14 +485,12 @@ int64_t gmb_coll_count(int64_t h)
     if (c->type_code == 20) return c->ring_len;
     return c->count;
 }
-
 int64_t gmb_coll_capacity(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
     if (!c) return 0;
     return c->capacity;
 }
-
 /* ---- RingBuffer (20): Enqueue/Dequeue/Peek ciclico ----
  * Semantica CommonLib CircularQueue: buffer a dimensione FISSA; quando pieno,
  * Enqueue SOVRASCRIVE l'elemento più vecchio (avanzando la testa) — NON espande. */
@@ -526,7 +509,6 @@ int gmb_coll_enqueue(int64_t h, gmb_val_t v)
         c->ring_len++;
     return 0;
 }
-
 gmb_val_t gmb_coll_dequeue(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -552,7 +534,6 @@ gmb_val_t gmb_coll_dequeue(int64_t h)
     c->ring_len--;
     return v;
 }
-
 gmb_val_t gmb_coll_peek(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -563,7 +544,6 @@ gmb_val_t gmb_coll_peek(int64_t h)
     if (c->ring_len == 0) return nil;
     return c->ring[c->ring_head];
 }
-
 /* ---- ToArray ---- */
 gmb_val_t* gmb_coll_to_array(int64_t h, int* out_len)
 {
@@ -587,7 +567,6 @@ gmb_val_t* gmb_coll_to_array(int64_t h, int* out_len)
     }
     return arr;
 }
-
 /* ---- Set algebra su HashSet (typeCode 3): Union/Intersect/Except/SymmetricExcept ----
  * Ritorna un NUOVO handle HashSet; op: 0=union, 1=intersect, 2=except, 3=symmetric. */
 int64_t gmb_collection_set_op(int64_t ha, int64_t hb, int op)
@@ -614,7 +593,6 @@ int64_t gmb_collection_set_op(int64_t ha, int64_t hb, int op)
     free(va); free(vb);
     return out;
 }
-
 /* ---- Accesso POSIZIONALE (FOR EACH/comprehension: UBOUND + indice) ----
  * Per le map-like (6/7/8/9/26/18/19) l'elemento è la COPPIA {Key, Value} come dict
  * (stessa forma del KVP del dispatcher VM/C per le dict); per le altre è il valore.
@@ -666,7 +644,6 @@ gmb_val_t gmb_coll_at(int64_t h, int64_t idx)
         }
     }
 }
-
 /* ---- Accesso sequenziale: First/Last/RemoveLast/IndexOf ---- */
 gmb_val_t gmb_coll_first(int64_t h)
 {
@@ -677,7 +654,6 @@ gmb_val_t gmb_coll_first(int64_t h)
     if (c->head) return c->head->v;
     return nil;
 }
-
 gmb_val_t gmb_coll_last(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -687,7 +663,6 @@ gmb_val_t gmb_coll_last(int64_t h)
     if (c->tail) return c->tail->v;
     return nil;
 }
-
 gmb_val_t gmb_coll_remove_last(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -714,7 +689,6 @@ gmb_val_t gmb_coll_remove_last(int64_t h)
     c->count--;
     return v;
 }
-
 int gmb_coll_index_of(int64_t h, gmb_val_t v)
 {
     gmb_collection_t* c = coll_get(h);
@@ -724,7 +698,6 @@ int gmb_coll_index_of(int64_t h, gmb_val_t v)
         if (val_equal(it->v, v)) return i;
     return -1;
 }
-
 /* ---- Sorting / reversal (valori numerici e stringhe) ---- */
 static int coll_val_less(gmb_val_t a, gmb_val_t b)
 {
@@ -738,7 +711,6 @@ static int coll_val_less(gmb_val_t a, gmb_val_t b)
         return strcmp(a.v_string.data, b.v_string.data) < 0;
     return 0;
 }
-
 void gmb_coll_sort(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -760,7 +732,6 @@ void gmb_coll_sort(int64_t h)
     for (gmb_coll_item_t* it = c->head; it; it = it->next) it->v = arr[k++];
     free(arr);
 }
-
 void gmb_coll_reverse(int64_t h)
 {
     gmb_collection_t* c = coll_get(h);
@@ -777,7 +748,6 @@ void gmb_coll_reverse(int64_t h)
     }
     c->head = prev;
 }
-
 /* ---- Circular (13): cursore per Current/Rotate ---- */
 gmb_val_t gmb_coll_current(int64_t h)
 {
@@ -788,7 +758,6 @@ gmb_val_t gmb_coll_current(int64_t h)
     /* il cursore è il nodo in testa; Rotate sposta il cursore */
     return c->head->v;
 }
-
 void gmb_coll_rotate(int64_t h, int n)
 {
     gmb_collection_t* c = coll_get(h);
@@ -804,7 +773,6 @@ void gmb_coll_rotate(int64_t h, int n)
         c->tail = it;
     }
 }
-
 /* ---- Bag (15): UniqueItems = valori distinti ---- */
 gmb_val_t* gmb_coll_bag_unique_items(int64_t h, int* out_len)
 {
@@ -826,27 +794,23 @@ gmb_val_t* gmb_coll_bag_unique_items(int64_t h, int* out_len)
     *out_len = k;
     return arr;
 }
-
 /* ---- Trie (11): albero di prefissi a byte ordinati (CommonLib.Trie) ---- */
 static gmb_trie_node_t* trie_node_new(void)
 {
     return (gmb_trie_node_t*)calloc(1, sizeof(gmb_trie_node_t));
 }
-
 static void trie_free_node(gmb_trie_node_t* n)
 {
     if (!n) return;
     for (int i = 0; i < n->nchild; i++) trie_free_node(n->kid[i]);
     free(n->ch); free(n->kid); free(n);
 }
-
 static gmb_trie_node_t* trie_find_child(gmb_trie_node_t* n, unsigned char ch)
 {
     for (int i = 0; i < n->nchild; i++)
         if (n->ch[i] == ch) return n->kid[i];
     return NULL;
 }
-
 static gmb_trie_node_t* trie_get_or_add_child(gmb_trie_node_t* n, unsigned char ch)
 {
     int pos = 0;
@@ -869,7 +833,6 @@ static gmb_trie_node_t* trie_get_or_add_child(gmb_trie_node_t* n, unsigned char 
     n->ch[pos] = ch; n->kid[pos] = kid; n->nchild++;
     return kid;
 }
-
 static int trie_insert(gmb_collection_t* c, const char* s)
 {
     if (!c || !s || c->type_code != 11) return 0;
@@ -885,20 +848,17 @@ static int trie_insert(gmb_collection_t* c, const char* s)
     n->is_word = 1;
     return is_new;
 }
-
 static gmb_trie_node_t* trie_seek(gmb_trie_node_t* n, const char* s)
 {
     for (const unsigned char* p = (const unsigned char*)s; p && *p && n; p++)
         n = trie_find_child(n, *p);
     return n;
 }
-
 static void trie_mirror_word(gmb_collection_t* c, const char* s)
 {
     trie_insert(c, s);
     /* NB: nessun c->count++ — il conteggio lo possiede la lista companion (Add/ctor). */
 }
-
 int gmb_coll_trie_add(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
@@ -914,7 +874,6 @@ int gmb_coll_trie_add(int64_t h, const char* s)
     }
     return 0;
 }
-
 int gmb_coll_trie_contains(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
@@ -922,14 +881,12 @@ int gmb_coll_trie_contains(int64_t h, const char* s)
     gmb_trie_node_t* n = trie_seek(c->trie, s);
     return (n && n->is_word) ? -1 : 0;
 }
-
 int gmb_coll_trie_startswith(int64_t h, const char* prefix)
 {
     gmb_collection_t* c = coll_get(h);
     if (!c || !prefix || c->type_code != 11 || !c->trie) return 0;
     return trie_seek(c->trie, prefix) ? -1 : 0;
 }
-
 int gmb_coll_trie_remove(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
@@ -944,7 +901,6 @@ int gmb_coll_trie_remove(int64_t h, const char* s)
     }
     return 0;
 }
-
 /* ---- Trie: FindAllWordsWithPrefix (FindAll) — ordine DFS alfabetico, prefix "" = tutte ---- */
 static void trie_collect(gmb_trie_node_t* n, char** bufp, int* bufc, int depth,
                          char*** out, int* nout, int* cap)
@@ -977,7 +933,6 @@ static void trie_collect(gmb_trie_node_t* n, char** bufp, int* bufc, int depth,
         buf = *bufp;
     }
 }
-
 char** gmb_coll_trie_find_all(int64_t h, const char* prefix, int* out_len)
 {
     *out_len = 0;
@@ -1092,6 +1047,7 @@ static gmb_val_t kv_norm_key(gmb_val_t k)
 static int kv_key_less(gmb_val_t a, gmb_val_t b)
 {
     a = kv_norm_key(a); b = kv_norm_key(b);
+    if (a.kind == GMB_TYPE_INT && b.kind == GMB_TYPE_INT) return a.v_int < b.v_int;
     if ((a.kind == GMB_TYPE_DOUBLE || a.kind == GMB_TYPE_INT) &&
         (b.kind == GMB_TYPE_DOUBLE || b.kind == GMB_TYPE_INT))
     {
@@ -1107,6 +1063,7 @@ static int kv_key_less(gmb_val_t a, gmb_val_t b)
 static int kv_key_equals(gmb_val_t a, gmb_val_t b)
 {
     a = kv_norm_key(a); b = kv_norm_key(b);
+    if (a.kind == GMB_TYPE_INT && b.kind == GMB_TYPE_INT) return a.v_int == b.v_int;
     if ((a.kind == GMB_TYPE_DOUBLE || a.kind == GMB_TYPE_INT) &&
         (b.kind == GMB_TYPE_DOUBLE || b.kind == GMB_TYPE_INT))
     {
@@ -1121,11 +1078,45 @@ static int kv_key_equals(gmb_val_t a, gmb_val_t b)
 
 static int coll_is_map(int tc) { return tc == 7 || tc == 8 || tc == 9 || tc == 26 || tc == 18 || tc == 19; }
 
+static double coll_key_token(gmb_val_t v)
+{
+    return v.kind == GMB_TYPE_DOUBLE ? v.v_double : (v.kind == GMB_TYPE_INT ? (double)v.v_int : 0.0);
+}
+static int coll_key_less(gmb_collection_t* c, gmb_val_t a, gmb_val_t b)
+{
+    if (c && c->key_cmp) return c->key_cmp(c->key_cmp_ctx, coll_key_token(a), coll_key_token(b)) < 0;
+    return kv_key_less(a, b);
+}
+static int coll_key_equals(gmb_collection_t* c, gmb_val_t a, gmb_val_t b)
+{
+    if (c && c->key_cmp) return c->key_cmp(c->key_cmp_ctx, coll_key_token(a), coll_key_token(b)) == 0;
+    return kv_key_equals(a, b);
+}
+
 static gmb_coll_item_t* kv_find(gmb_collection_t* c, gmb_val_t key)
 {
     for (gmb_coll_item_t* it = c->head; it; it = it->next)
-        if (kv_key_equals(it->key, key)) return it;
+        if (coll_key_equals(c, it->key, key)) return it;
     return NULL;
+}
+
+void gmb_coll_set_key_cmp(int64_t h, gmb_coll_key_cmp_fn cmp, void* ctx)
+{
+    gmb_collection_t* c = coll_get(h);
+    if (!c) return;
+    c->key_cmp = cmp;
+    c->key_cmp_ctx = ctx;
+}
+
+int gmb_coll_kv_find_entry(int64_t h, gmb_val_t key, gmb_val_t* out_key, gmb_val_t* out_val)
+{
+    gmb_collection_t* c = coll_get(h);
+    if (!c) return 0;
+    gmb_coll_item_t* it = kv_find(c, kv_norm_key(key));
+    if (!it) return 0;
+    if (out_key) *out_key = it->key;
+    if (out_val) *out_val = it->v;
+    return 1;
 }
 
 int gmb_coll_kv_set(int64_t h, gmb_val_t key, gmb_val_t v)
@@ -1148,7 +1139,7 @@ int gmb_coll_kv_set(int64_t h, gmb_val_t key, gmb_val_t v)
     n->v = v;
     gmb_val_retain(key);
     gmb_val_retain(v);
-    if (!c->head || kv_key_less(key, c->head->key))
+    if (!c->head || coll_key_less(c, key, c->head->key))
     {
         n->next = c->head;
         c->head = n;
@@ -1157,7 +1148,7 @@ int gmb_coll_kv_set(int64_t h, gmb_val_t key, gmb_val_t v)
     else
     {
         gmb_coll_item_t* p = c->head;
-        while (p->next && !kv_key_less(key, p->next->key)) p = p->next;
+        while (p->next && !coll_key_less(c, key, p->next->key)) p = p->next;
         n->next = p->next;
         p->next = n;
         if (!n->next) c->tail = n;
@@ -1201,7 +1192,7 @@ int gmb_coll_kv_remove(int64_t h, gmb_val_t key)
     gmb_coll_item_t* it = c->head;
     while (it)
     {
-        if (kv_key_equals(it->key, key))
+        if (coll_key_equals(c, it->key, key))
         {
             if (prev) prev->next = it->next;
             else c->head = it->next;
@@ -1530,6 +1521,11 @@ static double cache_now_epoch(void)
     return (double)t;
 }
 
+static double cache_expiry(double ttl_seconds)
+{
+    return ttl_seconds > 0 ? cache_now_epoch() + ttl_seconds : (ttl_seconds < 0 ? -1.0 : 0.0);
+}
+
 void gmb_coll_cache_set(int64_t h, const char* key, gmb_val_t v, double ttl_seconds)
 {
     gmb_collection_t* c = coll_get(h);
@@ -1542,16 +1538,23 @@ void gmb_coll_cache_set(int64_t h, const char* key, gmb_val_t v, double ttl_seco
             gmb_val_t old = e->value;
             e->value = v;
             gmb_val_release(old);
-            e->expires = ttl_seconds > 0 ? cache_now_epoch() + ttl_seconds : 0;
+            e->expires = cache_expiry(ttl_seconds);
             return;
         }
+    }
+    if (c->capacity > 0 && c->count >= c->capacity && c->cache)
+    {
+        gmb_coll_cache_entry_t* old = c->cache;
+        c->cache = old->next;
+        free(old->key); gmb_val_release(old->value); free(old);
+        if (c->count > 0) c->count--;
     }
     gmb_coll_cache_entry_t* e = (gmb_coll_cache_entry_t*)calloc(1, sizeof(gmb_coll_cache_entry_t));
     if (!e) return;
     e->key = strdup(key);
     e->value = v;
     gmb_val_retain(v);
-    e->expires = ttl_seconds > 0 ? cache_now_epoch() + ttl_seconds : 0;
+    e->expires = cache_expiry(ttl_seconds);
     /* In CODA: l'ordine di inserimento è quello delle chiavi (parità P-Code: il Cache è un
      * dizionario, `Keys()`/`Values()` seguono l'ordine di inserimento). Con l'inserimento in
      * testa `Cache.Keys()` usciva invertito ([key2, key1] invece di [key1, key2]). */
@@ -1567,7 +1570,33 @@ void gmb_coll_cache_set(int64_t h, const char* key, gmb_val_t v, double ttl_seco
 
 static int cache_entry_valid(gmb_coll_cache_entry_t* e)
 {
-    return e->expires == 0 || cache_now_epoch() <= e->expires;
+    return e->expires == 0 || (e->expires > 0 && cache_now_epoch() <= e->expires);
+}
+
+void gmb_coll_cache_set_capacity(int64_t h, int capacity)
+{
+    gmb_collection_t* c = coll_get(h);
+    if (c && c->type_code == 16) c->capacity = capacity > 0 ? capacity : 0;
+}
+
+void gmb_coll_cache_cleanup(int64_t h)
+{
+    gmb_collection_t* c = coll_get(h);
+    if (!c || c->type_code != 16) return;
+    gmb_coll_cache_entry_t* prev = NULL;
+    gmb_coll_cache_entry_t* e = c->cache;
+    while (e)
+    {
+        gmb_coll_cache_entry_t* nx = e->next;
+        if (!cache_entry_valid(e))
+        {
+            if (prev) prev->next = nx; else c->cache = nx;
+            free(e->key); gmb_val_release(e->value); free(e);
+            if (c->count > 0) c->count--;
+        }
+        else prev = e;
+        e = nx;
+    }
 }
 
 gmb_val_t gmb_coll_cache_get(int64_t h, const char* key)

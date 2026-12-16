@@ -133,6 +133,19 @@ double gmb_graph_maxflow(int64_t h, const char* source, const char* sink);
  * Ritorna {nodo, community} per TUTTI i nodi; out_len = numero nodi. Liberare con free(). */
 gmb_graph_comp_t* gmb_graph_louvain(int64_t h, double resolution, int* out_len);
 
+/* Closeness centrality (BFS su archi uscenti, come Graph<TNode>.ClosenessCentrality). */
+double gmb_graph_closeness(int64_t h, const char* node);
+
+/* Floyd-Warshall: riempie out (n*n row-major, ordine gmb_graph_nodes) e ritorna n
+ * (0 se vuoto, -1 se cap insufficiente). */
+int gmb_graph_floyd_fill(int64_t h, double* out, int cap);
+
+/* A* con callback di euristica C#→C (NULL = euristica 0). Ritorna path (stringhe
+ * borrowed dal grafo) o NULL; liberare solo l'array con free(). */
+char** gmb_graph_astar_cb(int64_t h, const char* from, const char* to,
+                          double (*heur)(void* ctx, const char* node, const char* target),
+                          void* ctx, int* out_len);
+
 /* ---- Val-boxed (C99Native/C99: i membri GRAPH che ritornano collezioni) ----
  * Un'unica sorgente (§0bis): costruiscono gmb_val_t (lista di stringhe per BFS/DFS/
  * Nodes; lista di dict {node,weight} per Neighbors; lista di dict {node,dist} per

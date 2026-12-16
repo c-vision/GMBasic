@@ -1,41 +1,86 @@
 // FILE: CommonLib/Collections/OrderedSet.cs
-// HASHSET lato MANAGED: insieme a ORDINE DI INSERIMENTO.
-//
-// Perché: su IL/PCode un HASHSET è un HashSet<T>/HashSet<object?>, la cui
-// enumerazione è per bucket/hash e NON stabile (dopo una Remove un nuovo Add può
-// occupare uno slot libero e cambiare l'ordine). C99 e VM/C memorizzano i set in
-// liste ordinate per inserimento, quindi i risultati di Union/Intersect/Except
-// uscivano in ordini diversi fra le gambe ([2,9,3] vs [9,3,2]).
-// Questa classe dà al PCode un contenitore con la STESSA semantica di ordine del
-// runtime C, conservando il nome BASIC "HASHSET`1" (mappato in TypeNameOf).
+// OrderedSet — insieme unico in ordine di inserimento sopra il kernel condiviso C
+// typeCode 3 (`gmb_coll_add/remove/contains/at`). Ordine e storage vivono in C; qui
+// restano l'API e l'indice managed per l'uguaglianza di object?.
 
+using System;
 using System.Collections;
 using System.Collections.Generic;
 
 namespace CommonLib.Collections;
 
-/// <summary>Insieme (elementi unici) in ordine di inserimento, su object?.</summary>
 public sealed class OrderedSet : IEnumerable<object?>
 {
-    private readonly List<object?> _items = new();
+    private static readonly object NullKey = new();
+    private readonly long _handle;
+    private readonly Dictionary<object, double> _index = new();
+    private readonly Dictionary<double, object?> _values = new();
+    private long _nextToken = 1;
 
-    public int Count => _items.Count;
+    public OrderedSet()
+    {
+        _handle = CollectionsNative.SetCreate();
+        if (_handle < 0)
+            throw new InvalidOperationException("OrderedSet: il runtime C non ha allocato l'insieme.");
+    }
+
+    ~OrderedSet()
+    {
+        if (_handle != 0) CollectionsNative.SetFree(_handle);
+    }
+
+    public int Count => _handle == 0 ? 0 : CollectionsNative.SetCount(_handle);
+
+    private static object KeyOf(object? value) => value ?? NullKey;
 
     public bool Add(object? value)
     {
-        if (_items.Contains(value)) return false;
-        _items.Add(value);
+        var key = KeyOf(value);
+        if (_index.ContainsKey(key)) return false;
+        var token = (double)_nextToken++;
+        if (CollectionsNative.SetAdd(_handle, token) == 0) return false;
+        _index[key] = token;
+        _values[token] = value;
         return true;
     }
 
-    public bool Contains(object? value) => _items.Contains(value);
+    public bool Contains(object? value)
+    {
+        if (!_index.TryGetValue(KeyOf(value), out var token)) return false;
+        return CollectionsNative.SetContains(_handle, token) != 0;
+    }
 
-    public bool Remove(object? value) => _items.Remove(value);
+    public bool Remove(object? value)
+    {
+        var key = KeyOf(value);
+        if (!_index.TryGetValue(key, out var token)) return false;
+        if (CollectionsNative.SetRemove(_handle, token) == 0) return false;
+        _index.Remove(key);
+        _values.Remove(token);
+        return true;
+    }
 
-    public void Clear() => _items.Clear();
+    public void Clear()
+    {
+        CollectionsNative.SetClear(_handle);
+        _index.Clear();
+        _values.Clear();
+        _nextToken = 1;
+    }
 
-    public List<object?> ToList() => new(_items);
+    public List<object?> ToList()
+    {
+        var n = Count;
+        var result = new List<object?>(Math.Max(0, n));
+        if (n <= 0) return result;
+        var tokens = new double[n];
+        var got = CollectionsNative.SetTokens(_handle, tokens, tokens.Length);
+        for (var i = 0; i < got; i++)
+            if (_values.TryGetValue(tokens[i], out var v)) result.Add(v);
+        return result;
+    }
 
-    public IEnumerator<object?> GetEnumerator() => _items.GetEnumerator();
+    public IEnumerator<object?> GetEnumerator() => ToList().GetEnumerator();
+
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }

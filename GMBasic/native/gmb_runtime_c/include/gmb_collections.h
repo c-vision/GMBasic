@@ -113,6 +113,10 @@ int gmb_coll_kv_contains(int64_t h, gmb_val_t key);
 /* ContainsValue delle mappe a handle: -1 se esiste una voce con quel VALORE (O(n)). */
 int gmb_coll_kv_contains_value(int64_t h, gmb_val_t v);
 int gmb_coll_kv_remove(int64_t h, gmb_val_t key);
+/* Comparatore chiave per-mappa (token double) e lookup della voce (chiave/valore canonici). */
+typedef int (*gmb_coll_key_cmp_fn)(void* ctx, double a, double b);
+void gmb_coll_set_key_cmp(int64_t h, gmb_coll_key_cmp_fn cmp, void* ctx);
+int gmb_coll_kv_find_entry(int64_t h, gmb_val_t key, gmb_val_t* out_key, gmb_val_t* out_val);
 gmb_val_t gmb_coll_kv_min_key(int64_t h);
 gmb_val_t gmb_coll_kv_min_value(int64_t h);
 gmb_val_t gmb_coll_kv_max_key(int64_t h);
@@ -145,6 +149,8 @@ gmb_val_t gmb_coll_heap_extract(int64_t h);
 
 /* Cache (16): chiave-valore con TTL opzionale (CommonLib: ttl<=0 = mai scadere) */
 void gmb_coll_cache_set(int64_t h, const char* key, gmb_val_t v, double ttl_seconds);
+void gmb_coll_cache_set_capacity(int64_t h, int capacity);
+void gmb_coll_cache_cleanup(int64_t h);
 gmb_val_t gmb_coll_cache_get(int64_t h, const char* key);
 int gmb_coll_cache_contains(int64_t h, const char* key);
 /* ContainsValue su CACHE: -1 se una voce valida ha quel valore (O(n)). */

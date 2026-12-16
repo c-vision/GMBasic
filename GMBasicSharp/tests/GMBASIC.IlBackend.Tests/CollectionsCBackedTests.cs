@@ -169,4 +169,200 @@ public class CollectionsCBackedTests
         Assert.Null(nullable.Peek());
         Assert.Single(nullable);
     }
+
+    [Fact]
+    public void BinaryHeap_Uses_C_Kernel()
+    {
+        var min = new CommonLib.Collections.BinaryHeap<double>(Comparer<double>.Default);
+        min.Add(30); min.Add(10); min.Add(20);
+        Assert.Equal(3, min.Count);
+        Assert.Equal(10.0, min.Peek());
+        Assert.Equal([10.0, 30.0, 20.0], min.ToArray());
+        Assert.Equal(10.0, min.Extract());
+        Assert.Equal([20.0, 30.0], min.ToArray());
+        Assert.Equal(20.0, min.Peek());
+        Assert.Throws<InvalidOperationException>(() => new CommonLib.Collections.BinaryHeap<double>(
+            Comparer<double>.Default).Peek());
+        Assert.Throws<InvalidOperationException>(() => new CommonLib.Collections.BinaryHeap<double>(
+            Comparer<double>.Default).Extract());
+
+        var max = new CommonLib.Collections.BinaryHeap<double>(
+            Comparer<double>.Create((a, b) => b.CompareTo(a)));
+        max.Add(1); max.Add(5); max.Add(3);
+        Assert.Equal(5.0, max.Peek());
+        Assert.Equal(5.0, max.Extract());
+        Assert.Equal(3.0, max.Peek());
+
+        var byLength = new CommonLib.Collections.BinaryHeap<string>(
+            Comparer<string>.Create((a, b) => a.Length.CompareTo(b.Length)));
+        byLength.Add("bbb"); byLength.Add("a"); byLength.Add("cc");
+        Assert.Equal("a", byLength.Peek());
+        byLength.Clear();
+        Assert.Equal(0, byLength.Count);
+    }
+
+    [Fact]
+    public void OrderedSet_Uses_C_Kernel()
+    {
+        var set = new CommonLib.Collections.OrderedSet();
+        Assert.True(set.Add("b"));
+        Assert.False(set.Add("b"));
+        Assert.True(set.Add("a"));
+        Assert.True(set.Add(null));
+        Assert.True(set.Add(1));
+        Assert.True(set.Add(1.0));
+        Assert.Equal(5, set.Count);
+        Assert.Equal(["b", "a", null, 1, 1.0], set.ToList());
+        Assert.True(set.Contains("a"));
+        Assert.True(set.Contains(null));
+        Assert.False(set.Contains("z"));
+        Assert.True(set.Remove("a"));
+        Assert.False(set.Remove("a"));
+        Assert.Equal(["b", null, 1, 1.0], set.ToList());
+        set.Clear();
+        Assert.Equal(0, set.Count);
+        Assert.Empty(set.ToList());
+    }
+
+    [Fact]
+    public void Timeline_Uses_C_Kernel()
+    {
+        var t = new CommonLib.Collections.Timeline<string>();
+        var d1 = new DateTimeOffset(2023, 1, 10, 0, 0, 0, TimeSpan.FromHours(2));
+        var d2 = new DateTimeOffset(2023, 1, 20, 0, 0, 0, TimeSpan.Zero);
+        t.Add(d2, "B");
+        t.Add(d1, "A");
+        Assert.Equal(2, t.Count);
+        Assert.True(t.Contains(d1));
+        Assert.True(t.TryGetValue(d2, out var v2));
+        Assert.Equal("B", v2);
+        Assert.Equal("A", t.First().Value);
+        Assert.Equal(d1, t.First().Key);
+        Assert.Equal("B", t.Last().Value);
+        t.Add(d1, "C");
+        Assert.Equal(2, t.Count);
+        Assert.Equal("C", t.First().Value);
+        var range = t.GetRange(new DateTimeOffset(2023, 1, 1, 0, 0, 0, TimeSpan.Zero),
+            new DateTimeOffset(2023, 1, 31, 0, 0, 0, TimeSpan.Zero)).ToList();
+        Assert.Equal(2, range.Count);
+        Assert.Equal("C", range[0].Value);
+        Assert.Equal("B", range[1].Value);
+        Assert.True(t.Remove(d1));
+        Assert.False(t.Remove(d1));
+        Assert.Equal(1, t.Count);
+        t.Clear();
+        Assert.Equal(0, t.Count);
+        Assert.Throws<InvalidOperationException>(() => t.First());
+    }
+
+    [Fact]
+    public void Cache_Uses_C_Kernel()
+    {
+        var c = new CommonLib.Collections.Cache<string, int>(capacity: 2);
+        c.Set("k1", 1);
+        c.Set("k2", 2);
+        Assert.Equal(2, c.Count);
+        c.Set("k3", 3);
+        Assert.Equal(2, c.Count);
+        Assert.False(c.TryGetValue("k1", out _));
+        Assert.True(c.TryGetValue("k2", out var v2));
+        Assert.Equal(2, v2);
+        Assert.True(c.TryGetValue("k3", out var v3));
+        Assert.Equal(3, v3);
+        c.Set("expired", 9, TimeSpan.Zero);
+        Assert.False(c.TryGetValue("expired", out _));
+        Assert.False(c.Remove("k2"));
+        Assert.True(c.Remove("k3"));
+        Assert.False(c.TryGetValue("k3", out _));
+        Assert.Empty(c.ToList());
+        c.Dispose();
+        c.Clear();
+        Assert.Equal(0, c.Count);
+    }
+
+    [Fact]
+    public void RedBlackTree_Uses_C_Kernel()
+    {
+        var t = new CommonLib.Collections.RedBlackTree<int, string>();
+        Assert.False(((CommonLib.Collections.IKeyValueIndexable)t).TryGetMin(out _, out _));
+        t.Add(2, "due");
+        t.Add(1, "uno");
+        t.Add(3, "tre");
+        t.Add(2, "DUE");
+        Assert.Equal(3, t.Count);
+        Assert.True(t.ContainsKey(2));
+        Assert.True(t.TryGetValue(2, out var v));
+        Assert.Equal("DUE", v);
+        Assert.False(t.TryGetValue(9, out _));
+        Assert.Equal([1, 2, 3], t.InOrderTraversal().Select(kv => kv.Key).ToArray());
+        var kvi = (CommonLib.Collections.IKeyValueIndexable)t;
+        Assert.True(kvi.TryGetMin(out var minKey, out var minVal));
+        Assert.Equal(1, minKey);
+        Assert.Equal("uno", minVal);
+        Assert.True(kvi.TryGetMax(out var maxKey, out var maxVal));
+        Assert.Equal(3, maxKey);
+        Assert.Equal("tre", maxVal);
+        Assert.True(t.Remove(2));
+        Assert.False(t.Remove(2));
+        Assert.Equal([1, 3], t.InOrderTraversal().Select(kv => kv.Key).ToArray());
+        t.Clear();
+        Assert.Equal(0, t.Count);
+    }
+
+    [Fact]
+    public void BPlusTree_Uses_C_Kernel()
+    {
+        Assert.Throws<ArgumentException>(() => new CommonLib.Collections.BPlusTree<string, int>(2));
+        var t = new CommonLib.Collections.BPlusTree<string, int>(3);
+        t.Add("zulu", 30);
+        t.Add("alpha", 10);
+        t.Add("bravo", 20);
+        t.Add("bravo", 25);
+        Assert.Equal(3, t.Count);
+        Assert.True(t.TryGetMin(out var minKey, out var minVal));
+        Assert.Equal("alpha", minKey);
+        Assert.Equal(10, minVal);
+        Assert.True(t.TryGetMax(out var maxKey, out var maxVal));
+        Assert.Equal("zulu", maxKey);
+        Assert.Equal(30, maxVal);
+        Assert.True(t.TryGetValue("bravo", out var bv));
+        Assert.Equal(25, bv);
+        Assert.Equal(["alpha", "bravo", "zulu"], t.Select(kv => kv.Key).ToArray());
+        Assert.True(t.Delete("bravo"));
+        Assert.False(t.Delete("bravo"));
+        Assert.Equal(2, t.Count);
+        t.Clear();
+        Assert.Equal(0, t.Count);
+
+        var ci = new CommonLib.Collections.BPlusTree<string, int>(3, StringComparer.OrdinalIgnoreCase);
+        ci.Add("A", 1);
+        ci.Add("a", 2);
+        Assert.Equal(1, ci.Count);
+        Assert.True(ci.TryGetValue("a", out var cv));
+        Assert.Equal(2, cv);
+        Assert.True(ci.TryGetMin(out var ck, out _));
+        Assert.Equal("A", ck);
+    }
+
+    [Fact]
+    public void Graph_Uses_C_Kernel_And_Heuristic()
+    {
+        var g = new CommonLib.Collections.Graph<string>();
+        foreach (var n in new[] { "a", "b", "c", "d", "e" }) g.AddNode(n);
+        g.AddEdge("a", "b", 1); g.AddEdge("a", "c", 2);
+        g.AddEdge("b", "d", 3); g.AddEdge("c", "d", 1); g.AddEdge("d", "e", 2);
+        Assert.Equal(["a", "b", "d", "e"], g.ShortestPath("a", "e"));
+        Assert.Equal(["a", "c", "d", "e"], g.DijkstraPath("a", "e"));
+        Assert.Equal(["a", "c", "d", "e"], g.AStar("a", "e", (_, _) => 0));
+        Assert.Equal(5.0, g.FloydWarshall()["a"]["e"]);
+        Assert.Equal(5.0, g.Diameter());
+        Assert.Equal(3.0, g.Eccentricity("a"));
+        Assert.True(g.HasCycle() is false);
+        var dj = g.Dijkstra("a");
+        Assert.Equal(0.0, dj["a"]);
+        Assert.Equal(5.0, dj["e"]);
+        var (bf, neg) = g.BellmanFord("a");
+        Assert.False(neg);
+        Assert.Equal(5.0, bf["e"]);
+    }
 }

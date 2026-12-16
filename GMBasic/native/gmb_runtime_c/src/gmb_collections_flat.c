@@ -245,3 +245,581 @@ int gmb_colf_ring_get(int64_t h, int idx, double* out_token)
 
 int gmb_colf_ring_count(int64_t h) { return (int)gmb_coll_count(h); }
 int gmb_colf_ring_capacity(int64_t h) { return (int)gmb_coll_capacity(h); }
+
+/* ── helper token ────────────────────────────────────────────────────────── */
+
+static int colf_to_double(gmb_val_t v, double* out)
+{
+    if (v.kind == GMB_TYPE_DOUBLE) { *out = v.v_double; return 1; }
+    if (v.kind == GMB_TYPE_INT) { *out = (double)v.v_int; return 1; }
+    return 0;
+}
+
+static int colf_to_i64(gmb_val_t v, int64_t* out)
+{
+    if (v.kind == GMB_TYPE_INT) { *out = v.v_int; return 1; }
+    if (v.kind == GMB_TYPE_DOUBLE) { *out = (int64_t)v.v_double; return 1; }
+    return 0;
+}
+
+/* ── BinaryHeap ──────────────────────────────────────────────────────────── */
+
+void* gmb_colf_heap_new(gmb_heap_cmp_fn cmp, void* ctx) { return gmb_heap_new(cmp, ctx); }
+void  gmb_colf_heap_free(void* h) { gmb_heap_free((gmb_heap_t*)h); }
+void  gmb_colf_heap_clear(void* h) { gmb_heap_clear((gmb_heap_t*)h); }
+int   gmb_colf_heap_count(void* h) { return gmb_heap_count((const gmb_heap_t*)h); }
+int   gmb_colf_heap_add(void* h, double token) { return gmb_heap_add((gmb_heap_t*)h, token); }
+int   gmb_colf_heap_peek(void* h, double* out) { return gmb_heap_peek((const gmb_heap_t*)h, out); }
+int   gmb_colf_heap_extract(void* h, double* out) { return gmb_heap_extract((gmb_heap_t*)h, out); }
+int   gmb_colf_heap_to_array(void* h, double* out, int cap)
+{
+    return gmb_heap_to_array((const gmb_heap_t*)h, out, cap);
+}
+
+/* ── Map-like generiche ─────────────────────────────────────────────────── */
+
+int64_t gmb_colf_map_create(int type_code) { return gmb_collections_create(type_code); }
+void    gmb_colf_map_free(int64_t h) { gmb_collections_free(h); }
+void    gmb_colf_map_set_key_cmp(int64_t h, gmb_coll_key_cmp_fn cmp, void* ctx)
+{
+    gmb_coll_set_key_cmp(h, cmp, ctx);
+}
+void    gmb_colf_map_clear(int64_t h) { gmb_coll_clear(h); }
+int     gmb_colf_map_count(int64_t h) { return (int)gmb_coll_count(h); }
+
+int gmb_colf_map_find(int64_t h, double key_token, double* out_key, double* out_val)
+{
+    gmb_val_t k = gmb_make_val_double(key_token), ok, ov;
+    if (!gmb_coll_kv_find_entry(h, k, &ok, &ov)) return 0;
+    if (!colf_to_double(ok, out_key) || !colf_to_double(ov, out_val)) return 0;
+    return 1;
+}
+
+int gmb_colf_map_set(int64_t h, double key_token, double val_token)
+{
+    return gmb_coll_kv_set(h, gmb_make_val_double(key_token),
+                           gmb_make_val_double(val_token)) == 0;
+}
+
+int gmb_colf_map_remove(int64_t h, double key_token)
+{
+    return gmb_coll_kv_remove(h, gmb_make_val_double(key_token)) != 0;
+}
+
+int gmb_colf_map_min(int64_t h, double* out_key, double* out_val)
+{
+    return colf_to_double(gmb_coll_kv_min_key(h), out_key)
+        && colf_to_double(gmb_coll_kv_min_value(h), out_val);
+}
+
+int gmb_colf_map_max(int64_t h, double* out_key, double* out_val)
+{
+    return colf_to_double(gmb_coll_kv_max_key(h), out_key)
+        && colf_to_double(gmb_coll_kv_max_value(h), out_val);
+}
+
+int gmb_colf_map_pairs(int64_t h, double* out_keys, double* out_vals, int cap)
+{
+    int n = 0;
+    gmb_val_t* arr = gmb_coll_kv_pairs(h, &n);
+    if (!arr) return 0;
+    int cnt = 0;
+    for (int i = 0; i + 1 < n && cnt < cap; i += 2)
+    {
+        double k, v;
+        if (!colf_to_double(arr[i], &k) || !colf_to_double(arr[i + 1], &v)) continue;
+        if (out_keys) out_keys[cnt] = k;
+        if (out_vals) out_vals[cnt] = v;
+        cnt++;
+    }
+    free(arr);
+    return cnt;
+}
+
+/* ── Cache ───────────────────────────────────────────────────────────────── */
+
+int64_t gmb_colf_cache_create(int capacity)
+{
+    int64_t h = gmb_collections_create(16);
+    if (h < 0) return h;
+    if (capacity > 0) gmb_coll_cache_set_capacity(h, capacity);
+    return h;
+}
+void gmb_colf_cache_free(int64_t h) { gmb_collections_free(h); }
+void gmb_colf_cache_set_capacity(int64_t h, int capacity)
+{
+    gmb_coll_cache_set_capacity(h, capacity);
+}
+void gmb_colf_cache_set(int64_t h, const char* key, double val_token, double ttl_seconds)
+{
+    gmb_coll_cache_set(h, key, gmb_make_val_double(val_token), ttl_seconds);
+}
+int gmb_colf_cache_get(int64_t h, const char* key, double* out_val)
+{
+    return colf_to_double(gmb_coll_cache_get(h, key), out_val);
+}
+int gmb_colf_cache_contains(int64_t h, const char* key)
+{
+    return gmb_coll_cache_contains(h, key) != 0;
+}
+int gmb_colf_cache_remove(int64_t h, const char* key)
+{
+    return gmb_coll_cache_remove(h, key) != 0;
+}
+void gmb_colf_cache_clear(int64_t h) { gmb_coll_cache_clear(h); }
+void gmb_colf_cache_cleanup(int64_t h) { gmb_coll_cache_cleanup(h); }
+int  gmb_colf_cache_count(int64_t h) { return (int)gmb_coll_count(h); }
+char** gmb_colf_cache_keys(int64_t h, int* out_len)
+{
+    return gmb_coll_cache_keys(h, out_len);
+}
+
+/* ── Timeline ────────────────────────────────────────────────────────────── */
+
+int64_t gmb_colf_timeline_create(void) { return gmb_collections_create(18); }
+void    gmb_colf_timeline_free(int64_t h) { gmb_collections_free(h); }
+void    gmb_colf_timeline_clear(int64_t h) { gmb_coll_clear(h); }
+int     gmb_colf_timeline_count(int64_t h) { return (int)gmb_coll_count(h); }
+
+int gmb_colf_timeline_add(int64_t h, int64_t key, double val_token)
+{
+    return gmb_coll_kv_set(h, gmb_make_val_int(key),
+                           gmb_make_val_double(val_token)) == 0;
+}
+int gmb_colf_timeline_get(int64_t h, int64_t key, double* out_val)
+{
+    gmb_val_t ok, ov;
+    if (!gmb_coll_kv_find_entry(h, gmb_make_val_int(key), &ok, &ov)) return 0;
+    return colf_to_double(ov, out_val);
+}
+int gmb_colf_timeline_contains(int64_t h, int64_t key)
+{
+    return gmb_coll_kv_contains(h, gmb_make_val_int(key)) != 0;
+}
+int gmb_colf_timeline_remove(int64_t h, int64_t key)
+{
+    return gmb_coll_kv_remove(h, gmb_make_val_int(key)) != 0;
+}
+int gmb_colf_timeline_min(int64_t h, int64_t* out_key, double* out_val)
+{
+    return colf_to_i64(gmb_coll_kv_min_key(h), out_key)
+        && colf_to_double(gmb_coll_kv_min_value(h), out_val);
+}
+int gmb_colf_timeline_max(int64_t h, int64_t* out_key, double* out_val)
+{
+    return colf_to_i64(gmb_coll_kv_max_key(h), out_key)
+        && colf_to_double(gmb_coll_kv_max_value(h), out_val);
+}
+int gmb_colf_timeline_pairs(int64_t h, int64_t lo, int64_t hi,
+                            int64_t* out_keys, double* out_vals, int cap)
+{
+    int n = 0;
+    gmb_val_t* arr = gmb_coll_kv_pairs(h, &n);
+    if (!arr) return 0;
+    int cnt = 0;
+    for (int i = 0; i + 1 < n && cnt < cap; i += 2)
+    {
+        int64_t k;
+        double v;
+        if (!colf_to_i64(arr[i], &k) || !colf_to_double(arr[i + 1], &v)) continue;
+        if (k < lo || k > hi) continue;
+        if (out_keys) out_keys[cnt] = k;
+        if (out_vals) out_vals[cnt] = v;
+        cnt++;
+    }
+    free(arr);
+    return cnt;
+}
+
+/* ── OrderedSet ──────────────────────────────────────────────────────────── */
+
+int64_t gmb_colf_set_create(void) { return gmb_collections_create(3); }
+void    gmb_colf_set_free(int64_t h) { gmb_collections_free(h); }
+void    gmb_colf_set_clear(int64_t h) { gmb_coll_clear(h); }
+int     gmb_colf_set_count(int64_t h) { return (int)gmb_coll_count(h); }
+int     gmb_colf_set_add(int64_t h, double token)
+{
+    return gmb_coll_add(h, gmb_make_val_double(token)) == 0;
+}
+int gmb_colf_set_contains(int64_t h, double token)
+{
+    return gmb_coll_contains(h, gmb_make_val_double(token)) != 0;
+}
+int gmb_colf_set_remove(int64_t h, double token)
+{
+    return gmb_coll_remove(h, gmb_make_val_double(token)) != 0;
+}
+int gmb_colf_set_tokens(int64_t h, double* out, int cap)
+{
+    int n = 0;
+    gmb_val_t* arr = gmb_coll_to_array(h, &n);
+    if (!arr) return 0;
+    int cnt = 0;
+    for (int i = 0; i < n && cnt < cap; i++)
+    {
+        double t;
+        if (colf_to_double(arr[i], &t)) out[cnt++] = t;
+    }
+    free(arr);
+    return cnt;
+}
+
+/* ── Graph ───────────────────────────────────────────────────────────────── */
+
+static char** colf_copy_strs(char** src, int n)
+{
+    if (!src || n <= 0) { free(src); return NULL; }
+    char** out = (char**)calloc((size_t)n, sizeof(char*));
+    if (!out) { free(src); return NULL; }
+    for (int i = 0; i < n; i++) out[i] = strdup(src[i] ? src[i] : "");
+    free(src);
+    return out;
+}
+
+int64_t gmb_colf_graph_create(void) { return gmb_graph_create(); }
+void    gmb_colf_graph_free(int64_t h) { gmb_graph_free(h); }
+int     gmb_colf_graph_node_count(int64_t h) { return gmb_graph_node_count(h); }
+
+int gmb_colf_graph_add_node(int64_t h, const char* node)
+{
+    return gmb_graph_add_node(h, node) == -1 ? 1 : 0;
+}
+int gmb_colf_graph_add_edge(int64_t h, const char* from, const char* to, double weight)
+{
+    return gmb_graph_add_edge(h, from, to, weight) == 0 ? 1 : 0;
+}
+int gmb_colf_graph_remove_node(int64_t h, const char* node)
+{
+    return gmb_graph_remove_node(h, node) != 0 ? 1 : 0;
+}
+int gmb_colf_graph_remove_edge(int64_t h, const char* from, const char* to)
+{
+    return gmb_graph_remove_edge(h, from, to) != 0 ? 1 : 0;
+}
+int gmb_colf_graph_has_node(int64_t h, const char* node)
+{
+    return gmb_graph_has_node(h, node) != 0 ? 1 : 0;
+}
+int gmb_colf_graph_has_edge(int64_t h, const char* from, const char* to)
+{
+    return gmb_graph_has_edge(h, from, to) != 0 ? 1 : 0;
+}
+int gmb_colf_graph_get_edge_weight(int64_t h, const char* from, const char* to, double* weight)
+{
+    return gmb_graph_get_edge_weight(h, from, to, weight) != 0 ? 1 : 0;
+}
+int gmb_colf_graph_get_indegree(int64_t h, const char* node)
+{
+    return gmb_graph_get_indegree(h, node);
+}
+int gmb_colf_graph_get_outdegree(int64_t h, const char* node)
+{
+    return gmb_graph_get_outdegree(h, node);
+}
+int gmb_colf_graph_get_degree(int64_t h, const char* node)
+{
+    return gmb_graph_get_degree(h, node);
+}
+
+char** gmb_colf_graph_nodes(int64_t h, int* out_len)
+{
+    int n = 0;
+    char** src = gmb_graph_nodes(h, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+char** gmb_colf_graph_bfs(int64_t h, const char* start, int* out_len)
+{
+    int n = 0;
+    char** src = gmb_graph_bfs(h, start, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+char** gmb_colf_graph_dfs(int64_t h, const char* start, int* out_len)
+{
+    int n = 0;
+    char** src = gmb_graph_dfs(h, start, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+char** gmb_colf_graph_shortest_path(int64_t h, const char* from, const char* to, int* out_len)
+{
+    int n = 0;
+    char** src = gmb_graph_shortest_path(h, from, to, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+char** gmb_colf_graph_dijkstra_path(int64_t h, const char* from, const char* to, int* out_len)
+{
+    int n = 0;
+    char** src = gmb_graph_dijkstra_path(h, from, to, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+char** gmb_colf_graph_find_path(int64_t h, const char* from, const char* to,
+                                const char* strategy, int* out_len)
+{
+    int n = 0;
+    char** src = gmb_graph_find_path(h, from, to, strategy, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+char** gmb_colf_graph_astar(int64_t h, const char* from, const char* to,
+                            void* heur, void* ctx, int* out_len)
+{
+    int n = 0;
+    char** src = heur
+        ? gmb_graph_astar_cb(h, from, to,
+            (double (*)(void*, const char*, const char*))heur, ctx, &n)
+        : gmb_graph_dijkstra_path(h, from, to, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+gmb_colf_graph_named_t* gmb_colf_graph_neighbors(int64_t h, const char* node, int* out_len)
+{
+    int n = 0;
+    gmb_graph_edge_t* src = gmb_graph_neighbors(h, node, &n);
+    gmb_colf_graph_named_t* out = NULL;
+    if (src && n > 0)
+    {
+        out = (gmb_colf_graph_named_t*)calloc((size_t)n, sizeof(gmb_colf_graph_named_t));
+        for (int i = 0; i < n && out; i++)
+        {
+            out[i].node = strdup(src[i].node ? src[i].node : "");
+            out[i].value = src[i].weight;
+        }
+    }
+    if (out_len) *out_len = out ? n : 0;
+    free(src);
+    return out;
+}
+
+gmb_colf_graph_named_t* gmb_colf_graph_dijkstra(int64_t h, const char* start, int* out_len)
+{
+    int n = 0;
+    gmb_graph_dist_t* src = gmb_graph_dijkstra(h, start, &n);
+    gmb_colf_graph_named_t* out = NULL;
+    if (src && n > 0)
+    {
+        out = (gmb_colf_graph_named_t*)calloc((size_t)n, sizeof(gmb_colf_graph_named_t));
+        for (int i = 0; i < n && out; i++)
+        {
+            out[i].node = strdup(src[i].node ? src[i].node : "");
+            out[i].value = src[i].dist;
+        }
+    }
+    free(src);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+gmb_colf_graph_named_t* gmb_colf_graph_pagerank(int64_t h, double damping, int iterations, int* out_len)
+{
+    int n = 0;
+    gmb_graph_pagerank_t* src = gmb_graph_pagerank(h, damping, iterations, &n);
+    gmb_colf_graph_named_t* out = NULL;
+    if (src && n > 0)
+    {
+        out = (gmb_colf_graph_named_t*)calloc((size_t)n, sizeof(gmb_colf_graph_named_t));
+        for (int i = 0; i < n && out; i++)
+        {
+            out[i].node = strdup(src[i].node ? src[i].node : "");
+            out[i].value = src[i].rank;
+        }
+    }
+    free(src);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+gmb_colf_graph_named_t* gmb_colf_graph_bellman(int64_t h, const char* start,
+                                               int* has_neg_cycle, int* out_len)
+{
+    int n = 0, neg = 0;
+    gmb_graph_bellman_t* src = gmb_graph_bellman_ford(h, start, &neg, &n);
+    gmb_colf_graph_named_t* out = NULL;
+    if (src && n > 0)
+    {
+        out = (gmb_colf_graph_named_t*)calloc((size_t)n, sizeof(gmb_colf_graph_named_t));
+        for (int i = 0; i < n && out; i++)
+        {
+            out[i].node = strdup(src[i].node ? src[i].node : "");
+            out[i].value = src[i].dist;
+        }
+    }
+    if (has_neg_cycle) *has_neg_cycle = neg;
+    free(src);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+gmb_colf_graph_named_t* gmb_colf_graph_betweenness(int64_t h, int* out_len)
+{
+    int n = 0;
+    gmb_graph_centrality_t* src = gmb_graph_betweenness(h, &n);
+    gmb_colf_graph_named_t* out = NULL;
+    if (src && n > 0)
+    {
+        out = (gmb_colf_graph_named_t*)calloc((size_t)n, sizeof(gmb_colf_graph_named_t));
+        for (int i = 0; i < n && out; i++)
+        {
+            out[i].node = strdup(src[i].node ? src[i].node : "");
+            out[i].value = src[i].value;
+        }
+    }
+    free(src);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+static gmb_colf_graph_comp_t* colf_copy_comps(gmb_graph_comp_t* src, int n)
+{
+    gmb_colf_graph_comp_t* out = NULL;
+    if (src && n > 0)
+    {
+        out = (gmb_colf_graph_comp_t*)calloc((size_t)n, sizeof(gmb_colf_graph_comp_t));
+        for (int i = 0; i < n && out; i++)
+        {
+            out[i].node = strdup(src[i].node ? src[i].node : "");
+            out[i].component = src[i].component;
+        }
+    }
+    free(src);
+    return out;
+}
+
+gmb_colf_graph_comp_t* gmb_colf_graph_connected_components(int64_t h, int* out_len)
+{
+    int n = 0;
+    gmb_graph_comp_t* src = gmb_graph_connected_components(h, &n);
+    gmb_colf_graph_comp_t* out = colf_copy_comps(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+gmb_colf_graph_comp_t* gmb_colf_graph_louvain(int64_t h, double resolution, int* out_len)
+{
+    int n = 0;
+    gmb_graph_comp_t* src = gmb_graph_louvain(h, resolution, &n);
+    gmb_colf_graph_comp_t* out = colf_copy_comps(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+char*** gmb_colf_graph_scc(int64_t h, int* out_count)
+{
+    int count = 0;
+    char*** src = gmb_graph_scc(h, &count);
+    if (!src || count <= 0) { gmb_graph_free_str_array_array(src, count); if (out_count) *out_count = 0; return NULL; }
+    char*** out = (char***)calloc((size_t)count, sizeof(char**));
+    if (!out) { gmb_graph_free_str_array_array(src, count); if (out_count) *out_count = 0; return NULL; }
+    for (int i = 0; i < count; i++)
+    {
+        int len = 0;
+        while (src[i][len]) len++;
+        out[i] = (char**)calloc((size_t)(len + 1), sizeof(char*));
+        if (!out[i]) continue;
+        for (int j = 0; j < len; j++) out[i][j] = strdup(src[i][j] ? src[i][j] : "");
+    }
+    gmb_graph_free_str_array_array(src, count);
+    if (out_count) *out_count = count;
+    return out;
+}
+
+char** gmb_colf_graph_toposort(int64_t h, int* out_len)
+{
+    int n = 0;
+    char** src = gmb_graph_toposort(h, &n);
+    char** out = colf_copy_strs(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+int gmb_colf_graph_has_cycle(int64_t h) { return gmb_graph_has_cycle(h) != 0 ? 1 : 0; }
+int gmb_colf_graph_is_bipartite(int64_t h) { return gmb_graph_is_bipartite(h) != 0 ? 1 : 0; }
+double gmb_colf_graph_closeness(int64_t h, const char* node) { return gmb_graph_closeness(h, node); }
+double gmb_colf_graph_diameter(int64_t h) { return gmb_graph_diameter(h); }
+double gmb_colf_graph_eccentricity(int64_t h, const char* node) { return gmb_graph_eccentricity(h, node); }
+double gmb_colf_graph_clustering(int64_t h, const char* node) { return gmb_graph_clustering_coefficient(h, node); }
+double gmb_colf_graph_maxflow(int64_t h, const char* source, const char* sink)
+{
+    return gmb_graph_maxflow(h, source, sink);
+}
+
+static gmb_colf_graph_edge_t* colf_copy_edges(gmb_graph_edge_full_t* src, int n)
+{
+    if (!src || n <= 0) { free(src); return NULL; }
+    gmb_colf_graph_edge_t* out =
+        (gmb_colf_graph_edge_t*)calloc((size_t)n, sizeof(gmb_colf_graph_edge_t));
+    if (!out) { free(src); return NULL; }
+    for (int i = 0; i < n; i++)
+    {
+        out[i].from = strdup(src[i].from ? src[i].from : "");
+        out[i].to = strdup(src[i].to ? src[i].to : "");
+        out[i].weight = src[i].weight;
+    }
+    free(src);
+    return out;
+}
+
+gmb_colf_graph_edge_t* gmb_colf_graph_edges(int64_t h, int* out_len)
+{
+    int n = 0;
+    gmb_graph_edge_full_t* src = gmb_graph_edge_list(h, &n);
+    gmb_colf_graph_edge_t* out = colf_copy_edges(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+gmb_colf_graph_edge_t* gmb_colf_graph_mst(int64_t h, int* out_len)
+{
+    int n = 0;
+    gmb_graph_edge_full_t* src = gmb_graph_mst(h, &n);
+    gmb_colf_graph_edge_t* out = colf_copy_edges(src, n);
+    if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+int gmb_colf_graph_floyd(int64_t h, double* out, int cap)
+{
+    return gmb_graph_floyd_fill(h, out, cap);
+}
+
+void gmb_colf_graph_free_named(gmb_colf_graph_named_t* arr, int n)
+{
+    if (!arr) return;
+    for (int i = 0; i < n; i++) free(arr[i].node);
+    free(arr);
+}
+void gmb_colf_graph_free_comps(gmb_colf_graph_comp_t* arr, int n)
+{
+    if (!arr) return;
+    for (int i = 0; i < n; i++) free(arr[i].node);
+    free(arr);
+}
+void gmb_colf_graph_free_edges(gmb_colf_graph_edge_t* arr, int n)
+{
+    if (!arr) return;
+    for (int i = 0; i < n; i++) { free(arr[i].from); free(arr[i].to); }
+    free(arr);
+}
+void gmb_colf_graph_free_scc(char*** arr, int count)
+{
+    if (!arr) return;
+    for (int i = 0; i < count; i++)
+    {
+        char** g = arr[i];
+        if (!g) continue;
+        for (int j = 0; g[j]; j++) free(g[j]);
+        free(g);
+    }
+    free(arr);
+}
