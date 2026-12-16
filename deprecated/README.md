@@ -716,3 +716,13 @@ che operano su tipi .NET (decimal, `IReadOnlyList<object?>`, `BigInteger`) e le 
 dominio/overflow. Originali in `deprecated/commonlib/numerics/Numerics.cs` e
 `deprecated/commonlib/numerics/Math.cs`.
 Verifica: `NumericsCBackedTests` 14/14 (nuovo test della facciata scalare); build standard verdi.
+
+## commonlib/tui/ — ConsoleRenderer sul runtime C condiviso (1 file, 126 righe)
+
+`ConsoleRenderer.cs`: costruzione del frame ANSI (home, posizionamento per riga, SGR
+differenziale fg/bg, clipping a terminale, padding, pulizia righe sotto e reset finale)
+delegata a `gmb_screen_render_ansi_frame` in `gmb_screen_buffer.c` (lib `gmb_screen`),
+usata da `Write` nel percorso Console diretta e testabile via `RenderAnsiFrame`.
+Restano host adapter la scelta della console attiva, `IConsole.Put`/`Present` e la scrittura
+su `System.Console`/`PositionCursor`. Originale in `deprecated/commonlib/tui/ConsoleRenderer.cs`.
+Verifica: nuovo `ConsoleRendererCBackedTests` 2/2; build standard verdi.

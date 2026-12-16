@@ -1,18 +1,50 @@
-using CommonLib.Screens;
+// FILE: CommonLib.Consoles.Tui.ConsoleRenderer.cs
+// Facciata host: la costruzione del frame ANSI (SGR differenziale fg/bg, clipping, padding,
+// pulizia righe) vive nel runtime C (`gmb_screen_render_ansi_frame` in `gmb_screen_buffer.c`,
+// lib `gmb_screen`); qui restano selezione console attiva, IConsole.Put/Present e scrittura.
+using System;
+using System.Runtime.InteropServices;
 using System.Text;
+using CommonLib.Screens;
 
 namespace CommonLib.Consoles.Tui;
 
 public static class ConsoleRenderer
 {
-    private static readonly StringBuilder Sb = new();
+    private const string Lib = "gmb_screen";
+
+    static ConsoleRenderer()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(ConsoleRenderer).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_screen_render_ansi_frame", CallingConvention = CallingConvention.Cdecl)]
+    private static extern nuint RenderAnsiFrameNative(IntPtr buffer, int termW, int termH, byte[] outBuf, nuint cap);
+
+    /// <summary>Frame ANSI completo per la Console diretta (home, righe, SGR, padding, reset).</summary>
+    public static string RenderAnsiFrame(ScreenBuffer buf, int termW, int termH)
+    {
+        var cap = Math.Max(4096, termW * Math.Max(1, termH) * 24 + 1024);
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            var outBuf = new byte[cap];
+            var len = RenderAnsiFrameNative(buf.Handle, termW, termH, outBuf, (nuint)outBuf.Length);
+            if (len > 0) return Encoding.UTF8.GetString(outBuf, 0, (int)len);
+            cap *= 2;
+        }
+        return string.Empty;
+    }
 
     public static void Write(ScreenBuffer buf)
     {
         /* I frame TUI sono INTERFACCIA, non output del programma: se lo stdout del processo è
          * REDIRETTO (file, pipe, harness) NON si scrivono sul canale dati. Stessa regola del
-         * runtime C (`gmb_tui_console_out`: terminale → frame; altrimenti /dev/tty o niente).
-         * Senza, `prog > out.txt` si ritrovava i bordi della finestra dentro out.txt. */
+         * runtime C (`gmb_tui_console_out`: terminale → frame; altrimenti /dev/tty o niente). */
         if (ActiveConsoleIO.Console is null && Console.IsOutputRedirected) return;
         // Console attiva (Sdl/Standard/System): copia le celle nel buffer della console e
         // presenta — NIENTE ANSI su System.Console (la console non è fissa).
@@ -37,58 +69,8 @@ public static class ConsoleRenderer
         catch { termH = -1; termW = -1; }
         if (termH <= 0) termH = buf.Height;
         if (termW <= 0) termW = buf.Width;
-        var h = Math.Min(buf.Height, termH);
-        var w = Math.Min(buf.Width, termW);
-        try { Console.SetCursorPosition(0, 0); } catch { }
-        var prevFg = CellColor.Default;
-        var prevBg = CellColor.Default;
-        for (var y = 0; y < h; y++)
-        {
-            try { Console.SetCursorPosition(0, y); } catch { continue; }
-            Sb.Clear();
-            for (var x = 0; x < w; x++)
-            {
-                var cell = buf.Cells[y, x];
-                var fg = cell.ForegroundRgb ?? CellColor.White;
-                var bg = cell.BackgroundRgb ?? CellColor.Black;
-                if (!fg.Equals(prevFg))
-                {
-                    Sb.Append(AnsiFg(fg));
-                    prevFg = fg;
-                }
-                if (!bg.Equals(prevBg))
-                {
-                    Sb.Append(AnsiBg(bg));
-                    prevBg = bg;
-                }
-                Sb.Append(cell.Character == '\0' ? ' ' : cell.Character);
-            }
-            if (w < termW)
-            {
-                if (!prevBg.IsDefault)
-                {
-                    Sb.Append("\x1b[49m");
-                    prevBg = CellColor.Default;
-                }
-                if (!prevFg.IsDefault)
-                {
-                    Sb.Append("\x1b[39m");
-                    prevFg = CellColor.Default;
-                }
-                Sb.Append(' ', termW - w);
-            }
-            try { Console.Write(Sb.ToString()); } catch { }
-        }
-        for (var y = h; y < termH; y++)
-        {
-            try
-            {
-                Console.SetCursorPosition(0, y);
-                Console.Write("\x1b[0m" + new string(' ', termW));
-            }
-            catch { }
-        }
-        try { Console.Write("\x1b[0m"); } catch { }
+        var frame = RenderAnsiFrame(buf, termW, termH);
+        try { if (frame.Length > 0) Console.Write(frame); } catch { }
     }
 
     /// <summary>
@@ -117,10 +99,4 @@ public static class ConsoleRenderer
         }
         catch { }
     }
-
-    private static string AnsiFg(CellColor c) =>
-        c.IsDefault ? "\x1b[39m" : $"\x1b[38;2;{c.R};{c.G};{c.B}m";
-
-    private static string AnsiBg(CellColor c) =>
-        c.IsDefault ? "\x1b[49m" : $"\x1b[48;2;{c.R};{c.G};{c.B}m";
 }

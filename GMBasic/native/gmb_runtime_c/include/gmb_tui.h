@@ -205,6 +205,11 @@ void gmb_screen_get_cell(const gmb_screen_buffer_t* b, int x, int y, int* out);
 void gmb_screen_set_cell(gmb_screen_buffer_t* b, int x, int y, int ch, int attrs,
                          int fg_r, int fg_g, int fg_b, int fg_def,
                          int bg_r, int bg_g, int bg_b, int bg_def);
+/* Frame ANSI completo per ConsoleRenderer.Write (percorso Console diretta): home,
+ * posizionamento per riga, SGR differenziale fg/bg, clipping a term_w/term_h, padding
+ * a term_w, pulizia righe sotto e reset finale. Ritorna len (0 se cap insufficiente). */
+size_t gmb_screen_render_ansi_frame(const gmb_screen_buffer_t* b, int term_w, int term_h,
+                                    char* out, size_t out_cap);
 
 /* ---------------------------------------------------------------------------
  * ConsoleRenderer — rende un ScreenBuffer in una stringa ANSI (headless).

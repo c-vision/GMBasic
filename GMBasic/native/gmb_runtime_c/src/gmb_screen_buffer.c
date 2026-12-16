@@ -265,6 +265,94 @@ void gmb_screen_set_cell(gmb_screen_buffer_t* b, int x, int y, int ch, int attrs
     c->fg_palette = -1; c->bg_palette = -1;
 }
 
+/* ── ConsoleRenderer.Write: frame ANSI completo (stessa logica del C#) ─────────────────── */
+typedef struct { char* out; size_t cap; size_t len; int ok; } cr_buf_t;
+
+static void cr_put(cr_buf_t* w, const char* s, size_t n)
+{
+    if (!w->ok) return;
+    if (w->len + n >= w->cap) { w->ok = 0; return; }
+    memcpy(w->out + w->len, s, n);
+    w->len += n;
+}
+static void cr_puts(cr_buf_t* w, const char* s) { cr_put(w, s, strlen(s)); }
+static void cr_putc(cr_buf_t* w, char c) { cr_put(w, &c, 1); }
+static void cr_spaces(cr_buf_t* w, int n) { while (n-- > 0) cr_putc(w, ' '); }
+static void cr_put_utf8(cr_buf_t* w, uint32_t ch)
+{
+    if (ch == 0) ch = ' ';
+    if (ch < 0x80) cr_putc(w, (char)ch);
+    else if (ch <= 0x7FF) {
+        char b[2] = { (char)(0xC0 | (ch >> 6)), (char)(0x80 | (ch & 0x3F)) };
+        cr_put(w, b, 2);
+    } else if (ch <= 0xFFFF) {
+        char b[3] = { (char)(0xE0 | (ch >> 12)), (char)(0x80 | ((ch >> 6) & 0x3F)), (char)(0x80 | (ch & 0x3F)) };
+        cr_put(w, b, 3);
+    } else {
+        char b[4] = { (char)(0xF0 | (ch >> 18)), (char)(0x80 | ((ch >> 12) & 0x3F)),
+                      (char)(0x80 | ((ch >> 6) & 0x3F)), (char)(0x80 | (ch & 0x3F)) };
+        cr_put(w, b, 4);
+    }
+}
+static void cr_ansi_fg(cr_buf_t* w, gmb_cell_color_t c)
+{
+    if (c.is_default) { cr_puts(w, "\x1b[39m"); return; }
+    char b[32]; snprintf(b, sizeof(b), "\x1b[38;2;%u;%u;%um", (unsigned)c.r, (unsigned)c.g, (unsigned)c.b);
+    cr_puts(w, b);
+}
+static void cr_ansi_bg(cr_buf_t* w, gmb_cell_color_t c)
+{
+    if (c.is_default) { cr_puts(w, "\x1b[49m"); return; }
+    char b[32]; snprintf(b, sizeof(b), "\x1b[48;2;%u;%u;%um", (unsigned)c.r, (unsigned)c.g, (unsigned)c.b);
+    cr_puts(w, b);
+}
+
+size_t gmb_screen_render_ansi_frame(const gmb_screen_buffer_t* b, int term_w, int term_h,
+                                    char* out, size_t out_cap)
+{
+    if (!b || !out || out_cap == 0) return 0;
+    if (term_w <= 0) term_w = b->width;
+    if (term_h <= 0) term_h = b->height;
+    int h = b->height < term_h ? b->height : term_h;
+    int w = b->width < term_w ? b->width : term_w;
+    cr_buf_t wbuf = { out, out_cap, 0, 1 };
+    cr_puts(&wbuf, "\x1b[1;1H");
+    gmb_cell_color_t prev_fg = GMB_CELLCOLOR_DEFAULT;
+    gmb_cell_color_t prev_bg = GMB_CELLCOLOR_DEFAULT;
+    char mov[32];
+    for (int y = 0; y < h; y++)
+    {
+        snprintf(mov, sizeof(mov), "\x1b[%d;1H", y + 1);
+        cr_puts(&wbuf, mov);
+        for (int x = 0; x < w; x++)
+        {
+            const gmb_screen_cell_t* c = &b->cells[(size_t)y * b->width + x];
+            gmb_cell_color_t fg = c->fg_rgb;
+            gmb_cell_color_t bg = c->bg_rgb;
+            if (!gmb_cellcolor_eq(fg, prev_fg)) { cr_ansi_fg(&wbuf, fg); prev_fg = fg; }
+            if (!gmb_cellcolor_eq(bg, prev_bg)) { cr_ansi_bg(&wbuf, bg); prev_bg = bg; }
+            cr_put_utf8(&wbuf, c->character);
+        }
+        if (w < term_w)
+        {
+            if (!prev_bg.is_default) { cr_puts(&wbuf, "\x1b[49m"); prev_bg = GMB_CELLCOLOR_DEFAULT; }
+            if (!prev_fg.is_default) { cr_puts(&wbuf, "\x1b[39m"); prev_fg = GMB_CELLCOLOR_DEFAULT; }
+            cr_spaces(&wbuf, term_w - w);
+        }
+    }
+    for (int y = h; y < term_h; y++)
+    {
+        snprintf(mov, sizeof(mov), "\x1b[%d;1H", y + 1);
+        cr_puts(&wbuf, mov);
+        cr_puts(&wbuf, "\x1b[0m");
+        cr_spaces(&wbuf, term_w);
+    }
+    cr_puts(&wbuf, "\x1b[0m");
+    if (!wbuf.ok) return 0;
+    out[wbuf.len] = '\0';
+    return wbuf.len;
+}
+
 /* ============================================================================
  * GridLayout — suddivisione rettangolare (specchio GridLayout.cs, puro).
  * ============================================================================ */
