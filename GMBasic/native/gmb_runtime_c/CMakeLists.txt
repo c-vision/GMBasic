@@ -954,6 +954,25 @@ else()
     target_link_options(gmb_dist_flat PRIVATE -Wl,--allow-shlib-undefined)
 endif()
 
+# ── COLLECTIONS FLAT: collezioni CommonLib non generiche (HLL/Trie/SparseSet) ─────────────────
+# `CommonLib/Collections/HyperLogLog.cs`, `Trie.cs`, `SparseSet.cs` erano specchi managed dei
+# kernel del runtime C (`gmb_hll_*`, `gmb_coll_trie_*`, `gmb_sparseset_*`). Questa lib espone
+# l'ABI piatta per il P/Invoke C#→C: una sola sorgente condivisa con VM/C e C99Native (§0bis).
+add_library(gmb_collections_flat SHARED
+    src/gmb_collections_flat.c
+)
+target_include_directories(gmb_collections_flat PUBLIC include)
+target_link_libraries(gmb_collections_flat PRIVATE gmb_runtime)
+set_target_properties(gmb_collections_flat PROPERTIES
+    OUTPUT_NAME gmb_collections_flat
+    C_VISIBILITY_PRESET default
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
+if(APPLE)
+    target_link_options(gmb_collections_flat PRIVATE -Wl,-undefined,dynamic_lookup)
+else()
+    target_link_options(gmb_collections_flat PRIVATE -Wl,--allow-shlib-undefined)
+endif()
+
 # ── 3D WORLD: facciata `gmb_world_*` per i backend MANAGED (P/Invoke C#→C) ────────────────────
 # Il mondo 3D vive SOLO nel runtime C (gmb_3d_*, §0bis): IL/PCodeVM/VM-C non ne hanno una
 # copia e non devono averla. Questa lib espone la facciata di gmb_3d_cmd.c agli host C# (dotnet)

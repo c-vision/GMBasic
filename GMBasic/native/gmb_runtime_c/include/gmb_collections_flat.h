@@ -1,0 +1,64 @@
+/* ============================================================================
+ * gmb_collections_flat.h — ABI piatta per le collezioni CommonLib non generiche
+ * usate dai backend managed (IL/PCodeVM). Inoltro puro ai kernel condivisi:
+ *   - HyperLogLog → gmb_hll_* (gmb_hll.c)
+ *   - SparseSet   → gmb_sparseset_* (gmb_collections_extra.c)
+ *   - Trie        → gmb_collections_create(11)/gmb_coll_trie_* (gmb_collections.c)
+ * ========================================================================== */
+#ifndef GMB_COLLECTIONS_FLAT_H
+#define GMB_COLLECTIONS_FLAT_H
+
+#include <stdint.h>
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* ── HyperLogLog (handle raw gmb_hll_t*) ─────────────────────────────────── */
+void*    gmb_colf_hll_new(int p);
+void     gmb_colf_hll_free(void* h);
+void     gmb_colf_hll_clear(void* h);
+int      gmb_colf_hll_precision(void* h);
+double   gmb_colf_hll_count(void* h);
+double   gmb_colf_hll_error(void* h);
+int      gmb_colf_hll_merge(void* dst, void* src);
+uint64_t gmb_colf_hll_hash_bytes(const void* data, size_t len);
+uint64_t gmb_colf_hll_hash_nil(void);
+uint64_t gmb_colf_hll_hash_bool(int b);
+uint64_t gmb_colf_hll_hash_double(double d);
+uint64_t gmb_colf_hll_hash_string(const void* data, size_t len);
+uint64_t gmb_colf_hll_hash_other(const void* json, size_t len);
+void     gmb_colf_hll_add_hash(void* h, uint64_t hash);
+int      gmb_colf_hll_serialize(void* h, char* out, size_t cap);
+void*    gmb_colf_hll_deserialize(const char* data, size_t len);
+
+/* ── SparseSet ───────────────────────────────────────────────────────────── */
+int64_t gmb_colf_sparseset_create(int max_value, int capacity);
+void    gmb_colf_sparseset_free(int64_t h);
+int     gmb_colf_sparseset_add(int64_t h, int value);
+int     gmb_colf_sparseset_remove(int64_t h, int value);
+int     gmb_colf_sparseset_contains(int64_t h, int value);
+void    gmb_colf_sparseset_clear(int64_t h);
+int     gmb_colf_sparseset_count(int64_t h);
+int     gmb_colf_sparseset_capacity(int64_t h);
+int     gmb_colf_sparseset_to_array(int64_t h, int* out, int cap);
+
+/* ── Trie ────────────────────────────────────────────────────────────────── */
+int64_t gmb_colf_trie_create(void);
+void    gmb_colf_trie_free(int64_t h);
+int     gmb_colf_trie_add(int64_t h, const char* s);
+int     gmb_colf_trie_remove(int64_t h, const char* s);
+int     gmb_colf_trie_contains(int64_t h, const char* s);
+int     gmb_colf_trie_startswith(int64_t h, const char* prefix);
+void    gmb_colf_trie_clear(int64_t h);
+int     gmb_colf_trie_count(int64_t h);
+char**  gmb_colf_trie_words(int64_t h, int* out_len);
+char**  gmb_colf_trie_find_all(int64_t h, const char* prefix, int* out_len);
+void    gmb_colf_free_strings(char** arr, int n);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GMB_COLLECTIONS_FLAT_H */

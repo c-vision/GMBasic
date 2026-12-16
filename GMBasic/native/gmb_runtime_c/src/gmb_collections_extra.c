@@ -369,6 +369,13 @@ int gmb_sparseset_count(int64_t h)
     return ((sparseset_t*)e->data)->count;
 }
 
+int gmb_sparseset_capacity(int64_t h)
+{
+    gmb_cx_entry_t* e = cx_get(h);
+    if (!e || e->kind != 2) return 0;
+    return ((sparseset_t*)e->data)->capacity;
+}
+
 int gmb_sparseset_to_array(int64_t h, int* out, int cap)
 {
     gmb_cx_entry_t* e = cx_get(h);
