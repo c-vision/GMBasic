@@ -14177,10 +14177,21 @@ public static double TextWidth(string s)
             case string: return "STRING";
             case bool: return "BIT";
             case double: return "DOUBLE";
-            case float: return "SINGLE";
+            /* OGNI scalare NUMERICO è "DOUBLE" (2026-12-16): il runtime delle quattro gambe lo
+             * rappresenta come double (PCode/VM-C/C99 non hanno tipi interi a runtime) e la
+             * guida TYPEINFO dice "i numerici sono DOUBLE". Prima i box dei tipi stretti
+             * uscivano col nome CLR (SINGLE/BYTE/SBYTE/UINTEGER/ULONG) e divergivano dalle
+             * altre gambe. `decimal` resta CURRENCY: è il KIND del campo DBF nudo Y, che su
+             * tutte e quattro le gambe resta "CURRENCY" (canone system_typeinfo.bas). */
+            case float: return "DOUBLE";
             // INTEGER?/INTEGER boxati come interi a 16/32 bit: il runtime PCode/VM-C non li
             // distingue da un DOUBLE → parità "DOUBLE" (prima "INT16"/"LONG").
             case short: return "DOUBLE";
+            case byte: return "DOUBLE";
+            case sbyte: return "DOUBLE";
+            case ushort: return "DOUBLE";
+            case uint: return "DOUBLE";
+            case ulong: return "DOUBLE";
             /* INTERI a 32/64 bit: anche il runtime PCode/VM-C/C99 li rappresenta come DOUBLE e
              * TYPEINFO deve dire la stessa cosa (2026-11-04: IL rispondeva "LONG"/"QUAD" e
              * `system_typeinfo.bas` divergeva su 4 gambe). */

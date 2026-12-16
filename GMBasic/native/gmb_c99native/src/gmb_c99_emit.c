@@ -4691,10 +4691,11 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
              * data/ora (IL/PCode/VM-C lo fanno; il C99 stampava il seriale e LEN=17). */
             if (!s->array_size && s->dim_init && gmb_expr_is_datetime(c, s->dim_init))
                 v->is_datetime = 1;
-            /* `DIM a(...) AS DATETIME`: gli ELEMENTI sono date anche se la rappresentazione C
-             * è double* (il tipo statico non è nel valore): PRINT/TYPENAME/VALTYPE di a(i)
-             * devono comportarsi come IL/PCode/VM-C, non come un DOUBLE. */
-            if (s->dim_type && strcasecmp(s->dim_type, "DATETIME") == 0)
+            /* `DIM a(...) AS DATETIME` (e DATA/TIME, lo stesso KIND): gli ELEMENTI sono date anche se la
+             * rappresentazione C è double* (il tipo statico non è nel valore): PRINT/TYPENAME/
+             * VALTYPE di a(i) devono comportarsi come IL/PCode/VM-C, non come un DOUBLE. */
+            if (s->dim_type && (strcasecmp(s->dim_type, "DATETIME") == 0
+                || strcasecmp(s->dim_type, "DATE") == 0 || strcasecmp(s->dim_type, "TIME") == 0))
                 v->elem_datetime = 1;
             /* `DIM a(...) AS BIT/BOOLEAN`: gli ELEMENTI sono booleani → TYPENAME "BIT" e
              * VALTYPE "L" (parità IL/PCode/VM-C), anche se la rappresentazione C è double*. */
@@ -9820,6 +9821,23 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
     /* (SQRT è alias di Sqr nel lexer → DispatchToken Sqr, gestito dalle primitive.) */
     /* TYPEINFO(x) → nome del tipo statico dell'argomento (STRING/DOUBLE/...). */
     if (tk == GMB_TOK_TypeInfo && nargs >= 1) {
+        /* DATETIME (variabile dichiarata, elemento di array DATE/DATETIME, NOW/TODAY/…):
+         * "DATETIME" come IL/PCode/VM-C. In C la data è un gmb_double_t → "DOUBLE". */
+        if (gmb_expr_is_datetime(c, args[0])) { sb_put(&c->out, "gmb_string_alloc(\"DATETIME\")"); return 1; }
+        /* Confronto (`a > b`, …) o `IS <tipo>`: valore LOGICO → "BIT" (parità IL/PCode/VM-C). */
+        if (gmb_expr_yields_bit(args[0])) { sb_put(&c->out, "gmb_string_alloc(\"BIT\")"); return 1; }
+        /* Variabile `DIM x AS BIT` ed ELEMENTO di array BIT: "BIT" (parità IL/PCode/VM-C).
+         * In C sono double → senza questo ramo "DOUBLE". Stessa regola del TYPENAME. */
+        if (args[0]->kind == GMB_EXPR_VAR && args[0]->var) {
+            var_t* btv = lookup_var(c, args[0]->var);
+            if (btv && btv->is_bit && !btv->is_array) { sb_put(&c->out, "gmb_string_alloc(\"BIT\")"); return 1; }
+        }
+        if (args[0]->kind == GMB_EXPR_CALL && args[0]->var && args[0]->nargs >= 1
+            && !strchr(args[0]->var, '.')) {
+            var_t* bev = lookup_var(c, args[0]->var);
+            if (bev && (bev->is_array || (bev->gkind && (gk_is_list(bev->gkind) || gk_is_dict(bev->gkind))))
+                && bev->elem_bit) { sb_put(&c->out, "gmb_string_alloc(\"BIT\")"); return 1; }
+        }
         /* UDT/classe → nome del TYPE (parità IlRuntime.TypeInfo). */
         if (args[0]->kind == GMB_EXPR_VAR && args[0]->var) {
             var_t* _v = lookup_var(c, args[0]->var);
@@ -9855,6 +9873,19 @@ static int emit_builtin(ctx_t* c, const char* name, const char* ns, gmb_tokenkin
             if (tv && tv->is_array) {
                 /* Array (T[]): TypeInfo lo tratta come lista → "LIST OF <elem>". */
                 sb_printf(&c->out, "gmb_string_alloc(\"LIST OF %s\")", tv->type == TY_STR ? "STRING" : "DOUBLE");
+                return 1;
+            }
+        }
+        /* Variabile VARIANTE (DIM AS ANY / implicita boxed): il nome del tipo è quello del
+         * VALORE a runtime (parità IL/PCode/VM-C: `DIM a AS ANY : a = (3>2)` → "BIT").
+         * Stesso ramo del TYPENAME (gmb_val_typename → qui gmb_typeinfo_val). */
+        if (args[0]->kind == GMB_EXPR_VAR && args[0]->var) {
+            var_t* tiv = lookup_var(c, args[0]->var);
+            if (tiv && tiv->boxed_val && !tiv->gkind && !tiv->vclass[0] && !tiv->is_array
+                && !tiv->nullable && !tiv->rgba_obj && !tiv->regex_obj) {
+                sb_put(&c->out, "gmb_typeinfo_val(");
+                emit_ident(c, tiv->name);
+                sb_put(&c->out, ")");
                 return 1;
             }
         }
@@ -22400,6 +22431,10 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                 else if (etype(c, s->value) == TY_STR) { sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data)"); }
                 /* TRUE/FALSE: box BOOL (BIT -1/0), non numerico (parità IL/PCode/VM-C). */
                 else if (expr_is_bool_literal(c, s->value)) { sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, "))"); }
+                /* Confronto (`a > b`, …) o `IS <tipo>`: box BOOL (BIT), non numerico — canone
+                 * any_scalar_kind (ANY boxa secondo il TIPO dell'argomento) e `ti2` /
+                 * bits/typename_valtype_cmp.bas: TYPEINFO diceva "DOUBLE". */
+                else if (gmb_expr_yields_bit(s->value)) { sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, "))"); }
                 else { sb_put(&c->out, "gmb_make_val_double((gmb_double_t)("); emit_expr(c, s->value); sb_put(&c->out, "))"); }
                 sb_put(&c->out, ";\n");
                 { res_guard_end(c, res_guard); return; }
@@ -22802,6 +22837,9 @@ static void st_let_assign(ctx_t* c, gmb_stmt_t* s) {
                 if (etype(c, s->value) == TY_STR) {
                     sb_put(&c->out, "gmb_make_val_string(("); emit_expr(c, s->value); sb_put(&c->out, ").data)");
                 } else if (expr_is_bool_literal(c, s->value)) {
+                    sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, "))");
+                } else if (gmb_expr_yields_bit(s->value)) {
+                    /* Confronto/IS → BOOL boxed (BIT), non numerico (canone any_scalar_kind). */
                     sb_put(&c->out, "gmb_make_val_bool(("); emit_expr(c, s->value); sb_put(&c->out, "))");
                 } else if (gmb_expr_is_datetime(c, s->value)) {
                     sb_put(&c->out, "gmb_make_val_datetime((double)("); emit_expr(c, s->value); sb_put(&c->out, "))");

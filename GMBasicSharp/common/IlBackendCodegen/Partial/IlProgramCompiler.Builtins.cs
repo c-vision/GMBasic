@@ -233,7 +233,7 @@ public sealed partial class IlProgramCompiler
             case TokenKind.CellStr: EmitCellCall(expr); break;
             case TokenKind.VarPtr:
             case TokenKind.StrPtr: EmitObjectArgCall(expr, IlRuntimeVarPtrMethod); break;
-            case TokenKind.TypeInfo: EmitObjectArgCall(expr, IlRuntimeTypeInfoMethod); break;
+            case TokenKind.TypeInfo: EmitTypeInfoCall(expr); break;
             case TokenKind.TypeInfoHas: EmitObjectArgCall(expr, IlRuntimeTypeInfoHasMethod); break;
             case TokenKind.MethodInfo: EmitMethodInfoCall(expr, IlRuntimeMethodInfoMethod); break;
             case TokenKind.PropertyInfo: EmitMethodInfoCall(expr, IlRuntimePropertyInfoMethod); break;

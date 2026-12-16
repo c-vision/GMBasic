@@ -747,6 +747,43 @@ public sealed partial class IlProgramCompiler
         _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.TypeName)));
     }
 
+    /// <summary>TYPEINFO(v) (namespace SYSTEM). Stessa regola di <see cref="EmitTypeNameCall"/>
+    /// per gli SCALARI: un valore con tipo statico NUMERICO è "DOUBLE", DATETIME/DATE/TIME è
+    /// "DATETIME", BIT è "BIT" — il box CLR non c'entra. Prima la risposta veniva dal runtime
+    /// (byte → "BYTE", sbyte → "SBYTE", `DIM c AS CURRENCY` → "CURRENCY", `DIM b AS BIT` →
+    /// "BIT" ma `DIM d AS DATE` → "DATETIME" solo perché il box era DateTime) mentre VM-C/C99,
+    /// dove ogni numerico e ogni data sono un double, dicevano "DOUBLE": divergenza 4 gambe.
+    /// Restano al runtime (nessun fold): variabili VARIANTI/ANY, campo DBF nudo (SymbolId&lt;0),
+    /// collezioni, array, UDT, NIL e le espressioni non statiche.</summary>
+    private void EmitTypeInfoCall(BuiltinFunctionCallExpr expr)
+    {
+        if (expr.Args.Length != 1)
+            throw new NotSupportedException($"Backend IL: {expr.OriginalToken.Lexeme} richiede 1 argomento.");
+        var arg = expr.Args[0];
+        var folded = TypeInfoStaticName(arg);
+        if (folded != null)
+        {
+            EmitObjectArgCall(expr, IlRuntimeTypeInfoMethod);
+            _il.Emit(OpCodes.Pop);
+            _il.Emit(OpCodes.Ldstr, folded);
+            return;
+        }
+        EmitObjectArgCall(expr, IlRuntimeTypeInfoMethod);
+    }
+
+    /// <summary>Nome TYPEINFO per un argomento con tipo STATICO scalare, oppure null quando la
+    /// risposta dipende dal VALORE (varianti, late-binding, collezioni, array, UDT, NIL).</summary>
+    private string? TypeInfoStaticName(Expr arg)
+    {
+        // Late-binding: un campo DBF nudo si risolve a runtime dallo schema del record.
+        if (arg is VariableExpr lb && lb.SymbolId < 0) return null;
+        var t = NormalizeInferredType(InferType(arg));
+        if (IsTypeNameNumericScalar(t)) return "DOUBLE";
+        if (t is DateType or DateTimeType or TimeType) return "DATETIME";
+        if (t is BitType) return "BIT";
+        return null;
+    }
+
     /// <summary>Tipi NUMERICI scalari che <c>TYPENAME</c>/<c>TYPEINFO</c> riportano come
     /// "DOUBLE": il runtime delle quattro gambe li rappresenta come double (canone
     /// <c>misc/typename.bas</c> e scelta già presa da <see cref="IlRuntime.TypeInfo"/> per gli

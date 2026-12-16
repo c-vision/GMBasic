@@ -3387,6 +3387,27 @@ public sealed partial class Compiler
             or CurrencyType;
     }
 
+    /// <summary>Nome STATICO di <c>SYSTEM.TYPEINFO(arg)</c> per uno scalare, oppure null quando
+    /// la risposta dipende dal VALORE a runtime (varianti/ANY, campo DBF nudo, collezioni,
+    /// array, UDT, NIL, espressioni non statiche). Canone 2026-12-16: ogni numerico →
+    /// "DOUBLE", data/ora → "DATETIME", logico → "BIT" (vedi
+    /// <see cref="PCodeExprIsStaticNumeric"/> e <see cref="PCodeExprIsBit"/>).</summary>
+    private string? PCodeTypeInfoStaticName(Expr e)
+    {
+        switch (e)
+        {
+            case GroupingExpr g:
+                return PCodeTypeInfoStaticName(g.Expression);
+            case VariableExpr v when v.SymbolId < 0 && !IsRealVariableReference(v.NameCleaned.Lexeme):
+                return null;
+        }
+        if (PCodeExprIsStaticNumeric(e)) return "DOUBLE";
+        var t = CompilerInferExpressionType(e);
+        if (t is DateType or DateTimeType or TimeType) return "DATETIME";
+        if (t is BitType) return "BIT";
+        return null;
+    }
+
     private void VisitBuiltinFunctionCallExpression(BuiltinFunctionCallExpr expr)
     {
         /* TRAY: la coda comandi va DRENATA sul main thread del host (il BASIC gira sui
@@ -3568,6 +3589,24 @@ public sealed partial class Compiler
             EmitByte((byte)OpCode.OP_POP);
             EmitConstant("DOUBLE");
             return;
+        }
+
+        // TYPEINFO di un argomento con TIPO STATICO scalare (namespace SYSTEM): stesso canone
+        // del TYPENAME sopra, più DATETIME. Il valore runtime non distingue `DIM c AS CURRENCY`
+        // (il PCode conserva un decimal) da un double, né `DIM d AS DATE` (seriale) da un
+        // numero, né un elemento di array BIT da un double: VM-C/C99, che eseguono lo STESSO
+        // bytecode su un double, rispondevano "DOUBLE" e le gambe divergevano. Varianti/ANY,
+        // campo DBF nudo (SymbolId<0) e collezioni restano al runtime (`PCodeTypeInfoRuntime`).
+        if (found && builtInFunc == BuiltInFunction.TYPEINFO && expr.Args.Length == 1)
+        {
+            var staticName = PCodeTypeInfoStaticName(expr.Args[0]);
+            if (staticName != null)
+            {
+                VisitExpression(expr.Args[0]);
+                EmitByte((byte)OpCode.OP_POP);
+                EmitConstant(staticName);
+                return;
+            }
         }
 
         // 1. Compila tutti gli argomenti. Pre-eval NEW to avoid stack corruption from constructor yield
