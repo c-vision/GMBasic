@@ -316,6 +316,7 @@ int gmb_3d_portalhole(gmb_3d_world_t* w, int sec_a, int sec_b,
     for (int i = 0; i < w->sw.nholes; i++)
     {
         const gm_sector_hole* h = &w->sw.holes[i];
+        /* Stesso piano: buco con lo stesso settore basso o lo stesso alto. */
         if (h->a != a && h->b != b) continue;
         if (!(x1 <= h->x0 || h->x1 <= x0 || y1 <= h->y0 || h->y1 <= y0))
             return bad("portalhole: buco sovrapposto a un altro");

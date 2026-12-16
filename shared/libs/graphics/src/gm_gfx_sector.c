@@ -133,6 +133,18 @@ static int hole_at(const gm_sector_world *w, int sec, int is_floor,
     return 0;
 }
 
+/* Dipinge un punto di pavimento o soffitto: texture ancorata a x,y più SCROLL,
+ * luce del settore e pixel con la profondità data. */
+static void paint_plane(sec_ctx *c, int x, int y, const gm_sector *s, const gm_tex *t,
+                        gm_real wx, gm_real wy, gm_real z, gm_real depth)
+{
+    int r = 40, g = 44, b = 52;
+    if (t)
+        texel(t, (int)floor(wx + s->scroll_x), (int)floor(wy + s->scroll_y), &r, &g, &b);
+    shade(c, s->light, wx, wy, z, &r, &g, &b);
+    pixel(c, x, y, r, g, b, depth);
+}
+
 /* Traccia il raggio 3D (stessa direzione della colonna: dx,dy orizzontali e
  * dzs = pendenza verticale per unità di profondità) dentro il settore `sec`
  * oltre `entry`, attraverso un buco o un portale. Disegna il primo ostacolo
@@ -185,8 +197,7 @@ static void trace3d(sec_ctx *c, int x, int y, gm_real dx, gm_real dy, gm_real dz
     {
         const gm_sector_wall *wl = &c->w->walls[bw];
         gm_real z = c->ez + dzs * best;
-        if (wl->to >= 0 && wl->to < c->w->nsectors &&
-            z >= wl->bottom - SEC_EPS && z <= wl->top + SEC_EPS)
+        if (wl->to >= 0 && wl->to < c->w->nsectors)
         {
             trace3d(c, x, y, dx, dy, dzs, wl->to, best, left - 1);
             return;
@@ -210,10 +221,7 @@ static void trace3d(sec_ctx *c, int x, int y, gm_real dx, gm_real dy, gm_real dz
     }
     int tex = (kind == 2) ? s->tex_floor : s->tex_ceil;
     const gm_tex *t = (tex >= 0 && tex < c->w->ntex) ? &c->w->tex[tex] : NULL;
-    int r = 40, g = 44, b = 52;
-    if (t) texel(t, (int)floor(wx + s->scroll_x), (int)floor(wy + s->scroll_y), &r, &g, &b);
-    shade(c, s->light, wx, wy, z, &r, &g, &b);
-    pixel(c, x, y, r, g, b, best);
+    paint_plane(c, x, y, s, t, wx, wy, z, best);
 }
 
 /* Pavimento (is_floor) o soffitto del settore, per pixel: a ogni riga si ricava
@@ -245,11 +253,7 @@ static void fill_plane(sec_ctx *c, int x, gm_real dx, gm_real dy, int y0, int y1
                 continue;
             }
         }
-        int r = 40, g = 44, b = 52;
-        if (t)
-            texel(t, (int)floor(wx + s->scroll_x), (int)floor(wy + s->scroll_y), &r, &g, &b);
-        shade(c, s->light, wx, wy, z, &r, &g, &b);
-        pixel(c, x, y, r, g, b, d);
+        paint_plane(c, x, y, s, t, wx, wy, z, d);
     }
 }
 
