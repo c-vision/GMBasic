@@ -3139,6 +3139,7 @@ void  gmb_paths_graphs_dir(char* out, size_t cap);            /* shared/graphs n
 void  gmb_paths_brains_dir(char* out, size_t cap);             /* default <root>/brains */
 void  gmb_paths_brains_exports_dir(char* out, size_t cap);     /* default <root>/brains-exports */
 void  gmb_paths_brains_cache_dir(char* out, size_t cap);       /* cache cervelli on-demand: ~/.gmbasic/brains */
+void  gmb_paths_user_root(const char* name, char* out, size_t cap); /* ~/.gmbasic/<name> (file utente: keymap IDE, ...) */
 int   gmb_paths_brains_manifest(char* out, size_t cap);        /* brains-manifest.json: 1 se esiste */
 /* File condiviso del compilatore: `shared/settings/<name>` (seed di provider, manifest). */
 int   gmb_paths_shared_settings_file(const char* name, char* out, size_t cap);

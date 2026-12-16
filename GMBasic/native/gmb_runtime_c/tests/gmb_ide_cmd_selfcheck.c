@@ -323,6 +323,32 @@ int main(void)
         check(strstr(gmb_idef_cmdfilter("outline", ""), "view.outline\t") != NULL, "ffi cmdfilter");
     }
 
+    /* ---- catalogo in sola lettura per la palette dell'host TUI + keymap file ---- */
+    {
+        int n = gmb_idef_cmdcount();
+        check(n == gmb_ide_cmd_count(), "catalogo: cmdcount = comandi del catalogo");
+        check(n > 0 && strncmp(gmb_idef_cmdat(0), "file.new\t", 9) == 0,
+              "catalogo: cmdat(0) = id+tab del primo comando");
+        /* 4 campi separati da TAB: id, titolo breve, tasto, categoria */
+        {
+            const char* row = gmb_idef_cmdat(3);   /* file.save */
+            int tabs = 0;
+            for (const char* p = row; *p; p++) if (*p == '\t') tabs++;
+            check(tabs == 3, "catalogo: cmdat ha 4 campi (3 TAB)");
+            check(strncmp(row, "file.save\t", 10) == 0, "catalogo: cmdat(3) = file.save");
+            check(strstr(row, "\tcmd+s\t") != NULL, "catalogo: cmdat riporta il tasto");
+            check(strstr(row, "\tFile") != NULL, "catalogo: cmdat riporta la categoria");
+        }
+        check_str(gmb_idef_cmdat(-1), "", "catalogo: cmdat(-1) vuoto");
+        check_str(gmb_idef_cmdat(n), "", "catalogo: cmdat(n) vuoto");
+
+        /* keymap: percorso utente, file assente = -1, comandi di testo */
+        check(gmb_idef_keymappath()[0] != 0, "keymap: percorso utente non vuoto");
+        check(gmb_idef_keyloadfile("/nonexistent-gmb-xyz.json") == -1, "keymap: file assente = -1");
+        check(gmb_idef_cmdistext("edit.toggleComment") == 1, "cmdistext: comando di testo");
+        check(gmb_idef_cmdistext("file.save") == 0, "cmdistext: comando host");
+    }
+
     if (g_fail) { printf("IDE-CMD-SELFCHECK-FAIL %d\n", g_fail); return 1; }
     printf("IDE-CMD-SELFCHECK-OK cmds=%d\n", gmb_ide_cmd_count());
     return 0;

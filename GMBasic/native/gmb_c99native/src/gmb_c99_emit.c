@@ -16177,7 +16177,13 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
      * C# (un builtin registrato vince; l'import si usa solo se il nome non è più builtin —
      * caso TSOUTLIERS/TSROLLMINMAX migrati a FFI). Senza: `ABS(0)` dopo IMPORT TORCH
      * chiamava TORCH.ABS (handle→handle) e rendeva -1 solo su C99. */
-    if (fn && (!ns || !ns[0]) && name && gmb_fn_tok(name) != GMB_TOK_Unknown) fn = NULL;
+    /* Vale SOLO per le keyword HARD del lexer (ABS, SUM, ...: builtin globali). Una
+     * funzione del registry con NAMESPACE (AI.SetStatus, ...) non si chiama nuda: un
+     * SUB/FUNCTION utente omonimo VINCE (parità col C#: `SetStatus` è un Identifier, il
+     * parser non lo risolve al builtin). Senza questo, `SUB SetStatus(m AS STRING)` e la
+     * sua chiamata cadevano in `AI.SETSTATUS` → "attesi (name, status)". */
+    if (fn && (!ns || !ns[0]) && name && gmb_fn_tok(name) != GMB_TOK_Unknown
+        && gmb_keyword_tok(name) != (int)GMB_TOK_Identifier) fn = NULL;
     /* Con qualifica ns NON VUOTA vale solo un simbolo dello STESSO namespace: find_fn_arity
      * ricade su qualunque ns (preferenza, non filtro) e quindi lasciava vincere le DECLARE
      * di un altro namespace omonime (statsx.inc NORMALCDF C-order su STATS.NORMALCDF

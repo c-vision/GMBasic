@@ -3,6 +3,7 @@
 #include "gmb_parser_internal.h"
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 static char* read_name(gmb_parser_t* p)
 {
@@ -192,7 +193,16 @@ gmb_stmt_t* gmb_p_parse_lineinput(gmb_parser_t* p, int line)
         gmb_p_match(p, GMB_TOK_Comma);
     }
     const gmb_token_t* v = gmb_p_cur(p);
-    if (v && v->kind == GMB_TOK_Identifier) {
+    /* Nome-like, anche una KEYWORD usata come nome: `LINE INPUT #1, line` — LINE è un
+     * TokenKind, e il C# lo accetta (ParseTarget → IsValidNameToken ammette le keyword
+     * non strutturali). Prima si richiedeva GMB_TOK_Identifier: la variabile non veniva
+     * consumata e restava un token inatteso ("espressione non valida") — divergenza
+     * C99Native/VM-C vs IL/PCode. Stesso criterio del DIM (`Scale`, `X`, `To`). */
+    bool name_like = v && v->lexeme && v->length > 0
+        && (v->lexeme[0] == '_' || isalpha((unsigned char)v->lexeme[0]))
+        && v->kind != GMB_TOK_Newline && v->kind != GMB_TOK_Eof
+        && v->kind != GMB_TOK_Colon && v->kind != GMB_TOK_Comma;
+    if (name_like) {
         s->read_vars = (char**)malloc(sizeof(char*));
         s->read_vars[0] = (char*)malloc((size_t)v->length + 1);
         memcpy(s->read_vars[0], v->lexeme, (size_t)v->length); s->read_vars[0][v->length] = 0;

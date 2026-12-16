@@ -319,7 +319,11 @@ int emit_control_stmt(ctx_t* c, gmb_stmt_t* s)
             if (na >= 4) emit_str_operand(c, a[3]); else sb_put(&c->out, "gmb_string_alloc(\"\")");
             sb_put(&c->out, ").data");
             if (na >= 5) { sb_put(&c->out, ", ("); emit_str_operand(c, a[4]); sb_put(&c->out, ").data"); }
-            sb_put(&c->out, "); }\n");
+            /* «il programma usa la palette»: il frame live la disegna e ne pompa le azioni.
+             * È ciò che fa `gmb_palette_command_n("ADD", …)` nelle gambe managed: senza
+             * questo `wire`, su C99Native l'overlay non veniva né disegnato né pompato
+             * (TEXT/TUI compresa) — divergenza ADD tra le gambe. */
+            sb_put(&c->out, "); extern void gmb_ui_palette_wire(int); gmb_ui_palette_wire(1); }\n");
             return 1;
         }
         if (!strcasecmp(sub, "CLEAR")) { sb_put(&c->out, "{ extern void gmb_palette_clear(void); gmb_palette_clear(); }\n"); return 1; }

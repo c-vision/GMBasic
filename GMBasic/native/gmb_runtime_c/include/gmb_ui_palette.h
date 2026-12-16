@@ -31,7 +31,7 @@
 extern "C" {
 #endif
 
-#define GMB_PALETTE_MAX       64
+#define GMB_PALETTE_MAX       96   /* > catalogo IDE (65): nessun comando troncato */
 #define GMB_PALETTE_ROW_MAX   96   /* caratteri di una riga dell'elenco */
 #define GMB_PALETTE_QUERY_MAX 64
 #define GMB_PALETTE_MAXROWS   12

@@ -693,6 +693,11 @@ static void pr_user_root(const char* name, char* out, size_t cap)
     else snprintf(out, cap, "%s", "");
 }
 
+/* Accesso PUBBLICO alla radice utente (per gli host che risolvono un proprio file lì,
+ * es. la keymap dell'IDE TUI: ~/.gmbasic/ide-keybindings.json). Riusa pr_user_root, così
+ * la regola «~/.gmbasic/<nome>» resta UNA sola. */
+void gmb_paths_user_root(const char* name, char* out, size_t cap) { pr_user_root(name, out, cap); }
+
 /* Radice dei pesi IMPOSTATA DAL REGISTRO OPZIONI (`path.models_root`).
  * La freccia e' `gmb_opts.c` (registro) -> `gmb_paths.c` (risolutore), MAI il contrario:
  * `gmb_opts.c` chiama gia' `gmb_paths_app_settings`, quindi un riferimento inverso chiude un

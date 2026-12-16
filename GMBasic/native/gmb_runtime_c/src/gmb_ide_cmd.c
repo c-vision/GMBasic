@@ -5,6 +5,7 @@
  * comandi di testo puri (nessuno stato, testabili senza UI).
  * ============================================================================ */
 #include "gmb_ide_cmd.h"
+#include "gmb_runtime.h"      /* gmb_paths_* per il percorso della keymap utente */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1043,5 +1044,67 @@ const char* gmb_idef_keybindlist(void)
         g_cmd_buf[w++] = '\n';
         g_cmd_buf[w] = 0;
     }
+    return g_cmd_buf;
+}
+
+/* ============================================================================
+ * Host TUI: keymap utente, comandi di testo, command palette.
+ * ============================================================================ */
+
+/* "Categoria: Nome" → "Categoria" (vuota se manca il separatore). */
+static void category_of(const char* title, char* out, size_t cap)
+{
+    if (!out || cap == 0) return;
+    const char* p = title ? strstr(title, ": ") : NULL;
+    size_t n = p ? (size_t)(p - title) : 0;
+    if (n >= cap) n = cap - 1;
+    memcpy(out, title ? title : "", n);
+    out[n] = 0;
+}
+
+int gmb_idef_cmdistext(const char* id) { return gmb_ide_cmd_is_text(id) ? 1 : 0; }
+
+const char* gmb_idef_keymappath(void)
+{
+    static char buf[2400];
+    gmb_paths_user_root("ide-keybindings.json", buf, sizeof buf);
+    return buf;
+}
+
+int gmb_idef_keyloadfile(const char* path)
+{
+    char resolved[2400];
+    if (!path || !*path) snprintf(resolved, sizeof resolved, "%s", gmb_idef_keymappath());
+    else                  snprintf(resolved, sizeof resolved, "%s", path);
+    if (!resolved[0]) return -1;
+    FILE* f = fopen(resolved, "rb");
+    if (!f) return -1;
+    static char text[1 << 16];
+    size_t n = fread(text, 1, sizeof text - 1, f);
+    fclose(f);
+    text[n] = 0;
+    return gmb_ide_keybind_load(text, g_keybind_err, (int)sizeof(g_keybind_err));
+}
+
+/* ---- catalogo in SOLA LETTURA per gli host che non possono chiamare il C
+ * direttamente (TUI in BASIC) ----
+ * La palette comandi è un OVERLAY del runtime e va pilotata dalla copia STATICA del
+ * runtime (la stessa del frame TUI): il BASIC la popola con `PALETTE ADD` e la apre con
+ * `PALETTE OPEN`. Qui si espone solo il CATALOGO: l'host fa il loop, legge un comando per
+ * riga e lo registra. NON si espongono funzioni che TOCCHEREBBERO la palette: la dylib
+ * FFI (`gmb_gfx`) ha una SUA copia degli stati globali del runtime, quindi una scrittura
+ * da lì non è visibile al frame TUI (e viceversa). */
+int gmb_idef_cmdcount(void) { return GMB_IDE_NCMDS; }
+
+/* Comando i-esimo come "id\ttitolo breve\ttasto\tcategoria" (il TAB separa i campi,
+ * `PALETTE ADD` li vuole già divisi). "" se l'indice è fuori range. */
+const char* gmb_idef_cmdat(int i)
+{
+    const gmb_ide_cmd_t* c = gmb_ide_cmd_at(i);
+    if (!c) { g_cmd_buf[0] = 0; return g_cmd_buf; }
+    char cat[40];
+    category_of(c->title, cat, sizeof cat);
+    snprintf(g_cmd_buf, sizeof g_cmd_buf, "%s\t%s\t%s\t%s",
+             c->id, short_title(c->title), gmb_ide_key_for(c->id), cat);
     return g_cmd_buf;
 }

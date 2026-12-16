@@ -156,6 +156,25 @@ int         gmb_idef_keyload(const char* text);
 const char* gmb_idef_keyloaderr(void);
 const char* gmb_idef_keybindlist(void);
 
+/* Percorso del file keymap dell'utente (`~/.gmbasic/ide-keybindings.json`), "" se non
+ * risolvibile. `gmb_idef_keyloadfile(path)` legge il file (path vuoto = questo percorso)
+ * e lo carica con `gmb_idef_keyload`; -1 se il file manca/illeggibile. */
+const char* gmb_idef_keymappath(void);
+int         gmb_idef_keyloadfile(const char* path);
+
+/* true se `id` è un comando di TESTO puro (gmb_ide_cmd_is_text): l'host lo applica al
+ * proprio buffer con `gmb_idef_cmdinvoke`, che ne restituisce il nuovo testo. */
+int         gmb_idef_cmdistext(const char* id);
+
+/* Catalogo in SOLA LETTURA per gli host che non possono chiamare il C direttamente
+ * (TUI in BASIC). `gmb_idef_cmdcount` = numero di comandi; `gmb_idef_cmdat(i)` =
+ * "id\ttitolo breve\ttasto\tcategoria" (TAB tra i campi, "" fuori range). L'host li
+ * registra nella palette con i comandi BASIC `PALETTE ADD` e la apre con `PALETTE OPEN`:
+ * la palette è un OVERLAY del runtime STATICO (quello del frame TUI) e pilotarla dalla
+ * copia FFI della dylib non avrebbe effetto. */
+int         gmb_idef_cmdcount(void);
+const char* gmb_idef_cmdat(int i);
+
 #ifdef __cplusplus
 }
 #endif
