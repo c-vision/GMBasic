@@ -173,7 +173,13 @@ gmb_int_t gmb_str_instr(gmb_string_t s, gmb_string_t sub, gmb_int_t start) {
     gmb_int_t units;
     if (!s.data || !sub.data || start < 1) return 0;
     units = gmb_chars_len(s.data);
-    if (start - 1 > units) return 0;
+    /* Canone = StringUtils.Instr managed (IL/PCode): `start >= chars` (0-based) → 0.
+     * Prima qui c'era `start - 1 > units` (off-by-one): con SORGENTE VUOTA e needle
+     * vuoto, o con start == chars+1 e needle vuoto, restituiva 1 mentre IL/PCode
+     * danno 0. `INSTR("", "")` era 0 su IL/PCode e 1 su VM-C/C99Native (divergenza
+     * 2-vs-2). Con `>=` i due lati coincidono in tutti i casi (start==chars → 0,
+     * start<chars → ricerca normale). */
+    if (start - 1 >= units) return 0;
     /* `start` è un indice in UNITÀ UTF-16 (come C#): si converte in offset di byte e si
      * riconverte in unità la posizione trovata (prima erano tutti byte). */
     off = gmb_chars_to_byte(s.data, start - 1);
