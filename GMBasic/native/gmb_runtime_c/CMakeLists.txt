@@ -290,6 +290,7 @@ set(GMB_ALL_SRCS
     src/gmb_ini_abi.c
     src/gmb_conv_abi.c
     src/gmb_udt_abi.c
+    src/gmb_crypto_abi.c
     src/gmb_print_using.c
     src/gmb_peek.c
     # SemVer 2.0 + range matching — riferimento C del Package Manager (§"backend di riferimento è C")

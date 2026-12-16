@@ -1,0 +1,133 @@
+// FILE: CommonLib.CryptoNative.cs
+// Bridge P/Invoke ai kernel crittografici del runtime C condiviso (`gmb_crypto.c`,
+// `gmb_aes.c`, `gmb_encoding.c`, `gmb_crypto_abi.c`, esportati da `gmb_runtime_core`).
+
+using System;
+using System.Runtime.InteropServices;
+
+namespace CommonLib;
+
+internal static class CryptoNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static CryptoNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(CryptoNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_abi_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Free(IntPtr p);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_abi_random", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Random([Out] byte[] buf, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_abi_ct_eq", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ConstantTimeEqual(byte[] a, byte[] b, nuint n);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_abi_b64_valid", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Base64Valid([MarshalAs(UnmanagedType.LPUTF8Str)] string? s);
+
+    [DllImport(Lib, EntryPoint = "gmb_md5", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Md5(byte[] data, nuint len, byte[] out16);
+
+    [DllImport(Lib, EntryPoint = "gmb_sha1", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Sha1(byte[] data, nuint len, byte[] out20);
+
+    [DllImport(Lib, EntryPoint = "gmb_sha256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Sha256(byte[] data, nuint len, byte[] out32);
+
+    [DllImport(Lib, EntryPoint = "gmb_sha512", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Sha512(byte[] data, nuint len, byte[] out64);
+
+    [DllImport(Lib, EntryPoint = "gmb_ripemd160", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Ripemd160(byte[] data, nuint len, byte[] out20);
+
+    [DllImport(Lib, EntryPoint = "gmb_keccak256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Keccak256(byte[] data, nuint len, byte[] out32);
+
+    [DllImport(Lib, EntryPoint = "gmb_blake2b256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Blake2b256(byte[] data, nuint len, byte[] out32);
+
+    [DllImport(Lib, EntryPoint = "gmb_hmac_sha256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void HmacSha256(byte[] key, nuint keyLen, byte[] msg, nuint msgLen, byte[] out32);
+
+    [DllImport(Lib, EntryPoint = "gmb_hmac_sha384", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void HmacSha384(byte[] key, nuint keyLen, byte[] msg, nuint msgLen, byte[] out48);
+
+    [DllImport(Lib, EntryPoint = "gmb_hmac_sha512", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void HmacSha512(byte[] key, nuint keyLen, byte[] msg, nuint msgLen, byte[] out64);
+
+    [DllImport(Lib, EntryPoint = "gmb_pbkdf2_sha256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Pbkdf2Sha256(byte[] password, nuint pwLen, byte[] salt, nuint saltLen,
+        uint iterations, byte[] outKey, nuint dkLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_aes_encrypt_password", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr AesEncryptPassword(byte[] data, nuint len,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string password, out nuint outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_aes_decrypt_password", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr AesDecryptPassword(byte[] data, nuint len,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string password, out nuint outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_password_hash", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr PasswordHash([MarshalAs(UnmanagedType.LPUTF8Str)] string? password);
+
+    [DllImport(Lib, EntryPoint = "gmb_password_verify", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int PasswordVerify([MarshalAs(UnmanagedType.LPUTF8Str)] string? password,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? stored);
+
+    [DllImport(Lib, EntryPoint = "gmb_chacha20_xor", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void ChaCha20Xor(byte[] key, byte[] nonce, byte[] input, nuint len, byte[] output);
+
+    [DllImport(Lib, EntryPoint = "gmb_chacha20poly1305_encrypt", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ChaCha20Poly1305Encrypt(byte[] key, byte[] nonce, byte[]? aad, nuint aadLen,
+        byte[] pt, nuint ptLen, byte[] ct, byte[] tag);
+
+    [DllImport(Lib, EntryPoint = "gmb_chacha20poly1305_decrypt", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ChaCha20Poly1305Decrypt(byte[] key, byte[] nonce, byte[]? aad, nuint aadLen,
+        byte[] ct, nuint ctLen, byte[] tag, byte[] pt);
+
+    [DllImport(Lib, EntryPoint = "gmb_base64_encode", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr Base64Encode(byte[] data, nuint len);
+
+    [DllImport(Lib, EntryPoint = "gmb_base64_decode", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr Base64Decode([MarshalAs(UnmanagedType.LPUTF8Str)] string input, out nuint len);
+
+    [DllImport(Lib, EntryPoint = "gmb_base64url_encode", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr Base64UrlEncode(byte[] data, nuint len);
+
+    [DllImport(Lib, EntryPoint = "gmb_base64url_decode", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr Base64UrlDecode([MarshalAs(UnmanagedType.LPUTF8Str)] string input, out nuint len);
+
+    [DllImport(Lib, EntryPoint = "gmb_hex_encode_string", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr HexEncode(byte[] data, nuint len);
+
+    [DllImport(Lib, EntryPoint = "gmb_hex_decode", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr HexDecode([MarshalAs(UnmanagedType.LPUTF8Str)] string input, out nuint len);
+
+    internal static string TakeString(IntPtr p)
+    {
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { Free(p); }
+    }
+
+    internal static byte[] TakeBytes(IntPtr p, nuint len)
+    {
+        if (p == IntPtr.Zero) return Array.Empty<byte>();
+        try
+        {
+            var n = checked((int)len);
+            var outv = new byte[n];
+            if (n > 0) Marshal.Copy(p, outv, 0, n);
+            return outv;
+        }
+        finally { Free(p); }
+    }
+}

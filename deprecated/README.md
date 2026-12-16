@@ -652,3 +652,14 @@ WithErrorColors/WithSelectedColors/WithFill/Effective) delega agli kernel C
 con `CellColor?`, il mapping `Theme`→`CTheme` e la proprietà `Explicit`. Originale in
 `deprecated/commonlib/tui/TuiControlStyle.cs`.
 Verifica: nuovo `ControlStyleCBackedTests` 2/2; build standard verdi.
+
+## commonlib/crypto/ — CryptoUtils sul runtime C condiviso (1 file, 414 righe)
+
+`CryptoUtils.cs`: hashing (MD5/SHA1/SHA256/SHA512/RIPEMD160/Keccak256/Blake2b-256),
+HMAC (SHA256/384/512), AES-GCM con password, PBKDF2, random sicuro, Base64/Base64URL/Hex,
+ChaCha20/Poly1305 e password hash/verify vivono nel runtime C condiviso (`gmb_runtime_core`)
+tramite `CryptoNative.cs` (`gmb_crypto_abi.c`, `gmb_crypto.c`, `gmb_aes.c`, `gmb_encoding.c`).
+Restano in managed l'API pubblica, gli hash non ancora nel C (SHA224/SHA384/SHA3, via
+BouncyCastle), HMAC SHA1/MD5 e l'adattatore chiavi asimmetriche BouncyCastle/`AsymmetricKeyParameter`.
+Originale in `deprecated/commonlib/crypto/CryptoUtils.cs`.
+Verifica: nuovo `CryptoCBackedTests` 3/3; `ProvenanceManagerTests`+`AgentIdentityTests` 15/15; build standard verdi.

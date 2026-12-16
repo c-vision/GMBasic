@@ -47,6 +47,10 @@ static void gmb_random_bytes(void* out, size_t n) {
 }
 #endif
 
+/* ABI pubblica per i bridge C# (CryptoNative.cs): sorgente casuale sicura (stesso
+ * generatore di password_hash / encoding). */
+void gmb_secure_random_bytes(void* out, size_t n) { gmb_random_bytes(out, n); }
+
 /* ------------------------- Hex ------------------------- */
 
 void gmb_hex_encode(const uint8_t* data, size_t len, char* out) {

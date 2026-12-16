@@ -141,6 +141,9 @@ char* gmb_base58_encode(const uint8_t* data, size_t len);
 // Base58 decode: restituisce array allocato, len_out = numero di byte.
 uint8_t* gmb_base58_decode(const char* input, size_t* len_out);
 
+// Sorgente casuale sicura (stesso generatore di password_hash/encoding) e helper ABI C#.
+void gmb_secure_random_bytes(void* out, size_t n);
+
 // Base64 encode: restituisce stringa allocata.
 char* gmb_base64_encode(const uint8_t* data, size_t len);
 
