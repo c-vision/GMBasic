@@ -705,3 +705,14 @@ stessa formula di MathNet) e `gmb_anf_subtract_row_vector` in `gmb_analysis_flat
 `AnalysisNative.cs`. Restano validazioni e conversione verso i tipi MathNet pubblici.
 Originale in `deprecated/commonlib/numerics/Advanced.cs`.
 Verifica: `NumericsCBackedTests` 13/13 (nuovo test ACF e SubtractRowVector); build standard verdi.
+
+## commonlib/numerics/ — Numerics.cs e Math.cs sul runtime C condiviso (2 file, 787 righe)
+
+`Numerics.cs` (operazioni scalari: aritmetica, confronto, clamp, arrotondamenti, funzioni
+trigonometriche/log/exp, min/max, conversioni angolo, GCD/LCM, somma/media e fattoriale
+double) e `Math.cs` (`Asin`, `Acos`, `ComputeModMulInverse(long)`) delegano ai wrapper
+`gmb_anf_*` in `gmb_analysis_flat.c` tramite `MathNative.cs`. Restano in managed i metodi
+che operano su tipi .NET (decimal, `IReadOnlyList<object?>`, `BigInteger`) e le guardie di
+dominio/overflow. Originali in `deprecated/commonlib/numerics/Numerics.cs` e
+`deprecated/commonlib/numerics/Math.cs`.
+Verifica: `NumericsCBackedTests` 14/14 (nuovo test della facciata scalare); build standard verdi.

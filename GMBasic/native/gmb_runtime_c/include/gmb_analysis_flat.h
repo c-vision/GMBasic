@@ -175,6 +175,43 @@ double* gmb_anf_autocorrelation(const double* x, int n, int max_lag, int* out_le
 int     gmb_anf_subtract_row_vector(const double* matrix, int rows, int cols,
                                     const double* vec, double* out);
 
+/* ── Scalari (CommonLib.Numerics.cs / Math.cs) ──────────────────────────────────────────── */
+double    gmb_anf_add(double a, double b);
+double    gmb_anf_sub(double a, double b);
+double    gmb_anf_mul(double a, double b);
+double    gmb_anf_div(double a, double b);
+double    gmb_anf_mod(double a, double b);
+double    gmb_anf_pow(double a, double b);
+double    gmb_anf_neg(double a);
+int       gmb_anf_cmp(double a, double b);
+int       gmb_anf_is_zero(double v);
+double    gmb_anf_clamp_scalar(double v, double lo, double hi);
+long long gmb_anf_floor_i(double v);
+long long gmb_anf_ceiling_i(double v);
+long long gmb_anf_round_i(double v);
+long long gmb_anf_truncate_i(double v);
+double    gmb_anf_abs(double v);
+double    gmb_anf_sqrt(double v);
+double    gmb_anf_sin(double v);
+double    gmb_anf_cos(double v);
+double    gmb_anf_tan(double v);
+double    gmb_anf_atan2(double y, double x);
+double    gmb_anf_asin(double v);
+double    gmb_anf_acos(double v);
+double    gmb_anf_log(double v);
+double    gmb_anf_log10(double v);
+double    gmb_anf_exp(double v);
+double    gmb_anf_min_scalar(double a, double b);
+double    gmb_anf_max_scalar(double a, double b);
+double    gmb_anf_deg2rad(double deg);
+double    gmb_anf_rad2deg(double rad);
+long long gmb_anf_gcd_ll(long long a, long long b);
+long long gmb_anf_lcm_ll(long long a, long long b);
+long long gmb_anf_mod_mul_inverse(long long a, long long n, int* ok);
+double    gmb_anf_sum_d(const double* a, int n);
+double    gmb_anf_average_d(const double* a, int n);
+double    gmb_anf_factorial_ld(long long n);
+
 #ifdef __cplusplus
 }
 #endif

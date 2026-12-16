@@ -2,6 +2,7 @@
  *
  * Nessuna formula qui: solo inoltro (una sola implementazione: gmb_math.c). */
 #include "gmb_analysis_flat.h"
+#include <math.h>
 
 double gmb_anf_euclidean_distance_squared(const double* a, const double* b, int n) {
     return gmb_euclidean_distance_squared(a, b, n);
@@ -419,4 +420,70 @@ int gmb_anf_subtract_row_vector(const double* matrix, int rows, int cols,
         for (int c = 0; c < cols; c++)
             out[r * cols + c] = matrix[r * cols + c] - vec[c];
     return 1;
+}
+
+/* ── Scalari (CommonLib.Numerics.cs / Math.cs) ──────────────────────────────────────────── */
+double gmb_anf_add(double a, double b) { return a + b; }
+double gmb_anf_sub(double a, double b) { return a - b; }
+double gmb_anf_mul(double a, double b) { return a * b; }
+double gmb_anf_div(double a, double b) { return b != 0.0 ? a / b : 0.0; }
+double gmb_anf_mod(double a, double b) { return b != 0.0 ? fmod(a, b) : 0.0; }
+double gmb_anf_pow(double a, double b) { return pow(a, b); }
+double gmb_anf_neg(double a) { return -a; }
+int gmb_anf_cmp(double a, double b) { return a < b ? -1 : a > b ? 1 : 0; }
+int gmb_anf_is_zero(double v) { return fabs(v) < 1e-15 ? 1 : 0; }
+double gmb_anf_clamp_scalar(double v, double lo, double hi) { return v < lo ? lo : v > hi ? hi : v; }
+long long gmb_anf_floor_i(double v) { return (long long)floor(v); }
+long long gmb_anf_ceiling_i(double v) { return (long long)ceil(v); }
+long long gmb_anf_round_i(double v) { return (long long)nearbyint(v); }
+long long gmb_anf_truncate_i(double v) { return (long long)trunc(v); }
+double gmb_anf_abs(double v) { return fabs(v); }
+double gmb_anf_sqrt(double v) { return sqrt(v); }
+double gmb_anf_sin(double v) { return sin(v); }
+double gmb_anf_cos(double v) { return cos(v); }
+double gmb_anf_tan(double v) { return tan(v); }
+double gmb_anf_atan2(double y, double x) { return atan2(y, x); }
+double gmb_anf_asin(double v) { return asin(v); }
+double gmb_anf_acos(double v) { return acos(v); }
+double gmb_anf_log(double v) { return log(v); }
+double gmb_anf_log10(double v) { return log10(v); }
+double gmb_anf_exp(double v) { return exp(v); }
+double gmb_anf_min_scalar(double a, double b) { return a < b ? a : b; }
+double gmb_anf_max_scalar(double a, double b) { return a > b ? a : b; }
+double gmb_anf_deg2rad(double deg) { return deg * 3.14159265358979323846 / 180.0; }
+double gmb_anf_rad2deg(double rad) { return rad * 180.0 / 3.14159265358979323846; }
+long long gmb_anf_gcd_ll(long long a, long long b) {
+    if (a < 0) a = -a;
+    if (b < 0) b = -b;
+    while (b != 0) { long long t = b; b = a % b; a = t; }
+    return a;
+}
+long long gmb_anf_lcm_ll(long long a, long long b) {
+    if (a == 0 || b == 0) return 0;
+    long long aa = a < 0 ? -a : a, bb = b < 0 ? -b : b;
+    return aa / gmb_anf_gcd_ll(a, b) * bb;
+}
+long long gmb_anf_mod_mul_inverse(long long a, long long n, int* ok) {
+    if (ok) *ok = 0;
+    long long s = 0, bez_a = 1, r = n, gcd = a;
+    while (r != 0) {
+        long long q = gcd / r;
+        long long t = gcd; gcd = r; r = t - q * r;
+        t = bez_a; bez_a = s; s = t - q * s;
+    }
+    if (gcd != 1) return 0;
+    long long inv = bez_a;
+    if (inv < 0) inv += n;
+    if (ok) *ok = 1;
+    return inv;
+}
+double gmb_anf_sum_d(const double* a, int n) { return (a && n > 0) ? gmb_sum_arr(a, n) : 0.0; }
+double gmb_anf_average_d(const double* a, int n) {
+    return (a && n > 0) ? gmb_sum_arr(a, n) / (double)n : 0.0;
+}
+double gmb_anf_factorial_ld(long long n) {
+    if (n < 0) return 0.0;
+    double r = 1.0;
+    for (long long i = 2; i <= n; i++) r *= (double)i;
+    return r;
 }

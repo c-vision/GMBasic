@@ -65,7 +65,7 @@ public static partial class Numerics
     {
         if (value is < -1 or > 1)
             throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di ASIN deve essere tra -1 e 1.");
-        return Math.Asin(value);
+        return MathNative.Asin(value);
     }
 
     /// <summary>
@@ -80,7 +80,7 @@ public static partial class Numerics
     {
         if (value is < -1 or > 1)
             throw new ArgumentOutOfRangeException(nameof(value), "L'argomento di ACOS deve essere tra -1 e 1.");
-        return Math.Acos(value);
+        return MathNative.Acos(value);
     }
 
     /// <summary>
@@ -366,11 +366,9 @@ public static partial class Numerics
     /// <example>long result = Numerics.ComputeModMulInverse(3, 7); // restituisce 5 (3*5=15≡1 mod7)</example>
     public static long ComputeModMulInverse(long a, long n)
     {
-        var eea = ComputeGcd(a, n);
-        if (eea.Gcd != 1)
+        var inverse = MathNative.ModMulInverse(a, n, out var ok);
+        if (ok == 0)
             throw new ArithmeticException($"{a} is not invertible in Z/{n}Z.");
-        var inverse = eea.BezoutA;
-        if (inverse < 0) inverse += n;
         return inverse;
     }
 
@@ -391,35 +389,6 @@ public static partial class Numerics
         var inverse = eea.BezoutA;
         if (inverse < 0) inverse += n;
         return inverse;
-    }
-
-    /// <summary>
-    /// Calcola il massimo comune divisore (MCD) esteso di due interi long (algoritmo di Euclide esteso).
-    /// Restituisce i coefficienti di Bézout e il MCD.
-    /// </summary>
-    /// <param name="a">Primo intero.</param>
-    /// <param name="b">Secondo intero.</param>
-    /// <returns>Una tupla (BezoutA, BezoutB, Gcd) dove BezoutA * a + BezoutB * b = Gcd.</returns>
-    private static (long BezoutA, long BezoutB, long Gcd) ComputeGcd(long a, long b)
-    {
-        var s = 0L;
-        var bezoutOfA = 1L;
-        var r = b;
-        var gcd = a;
-        var bezoutOfB = 0L;
-        while (r != 0)
-        {
-            var quotient = gcd / r;
-            var tmp = gcd;
-            gcd = r;
-            r = tmp - quotient * r;
-            tmp = bezoutOfA;
-            bezoutOfA = s;
-            s = tmp - quotient * s;
-        }
-        if (b != 0)
-            bezoutOfB = (gcd - bezoutOfA * a) / b;
-        return (bezoutOfA, bezoutOfB, gcd);
     }
 
     /// <summary>

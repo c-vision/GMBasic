@@ -395,6 +395,55 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Numerics_Scalar_Facade_Delegates_To_C()
+    {
+        AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));
+        AssertClose(-1.0, CommonLib.Numerics.Sub(2.0, 3.0));
+        AssertClose(6.0, CommonLib.Numerics.Mul(2.0, 3.0));
+        AssertClose(1.5, CommonLib.Numerics.Div(3.0, 2.0));
+        AssertClose(0.0, CommonLib.Numerics.Div(3.0, 0.0));
+        AssertClose(1.0, CommonLib.Numerics.Mod(10.0, 3.0));
+        AssertClose(0.0, CommonLib.Numerics.Mod(10.0, 0.0));
+        AssertClose(8.0, CommonLib.Numerics.Pow(2.0, 3.0));
+        AssertClose(-2.0, CommonLib.Numerics.Neg(2.0));
+        Assert.Equal(-1, CommonLib.Numerics.Compare(1.0, 2.0));
+        Assert.Equal(0, CommonLib.Numerics.Compare(2.0, 2.0));
+        Assert.True(CommonLib.Numerics.IsZero(1e-16));
+        Assert.False(CommonLib.Numerics.IsZero(1e-14));
+        AssertClose(10.0, CommonLib.Numerics.Clamp(15.0, 0.0, 10.0));
+        Assert.Equal(3L, CommonLib.Numerics.Floor(3.9));
+        Assert.Equal(4L, CommonLib.Numerics.Ceiling(3.1));
+        Assert.Equal(4L, CommonLib.Numerics.Round(3.5));
+        Assert.Equal(2L, CommonLib.Numerics.Round(2.5));
+        Assert.Equal(3L, CommonLib.Numerics.Truncate(3.9));
+        AssertClose(2.0, CommonLib.Numerics.Abs(-2.0));
+        AssertClose(3.0, CommonLib.Numerics.Sqrt(9.0));
+        AssertClose(Math.Sin(0.5), CommonLib.Numerics.Sin(0.5));
+        AssertClose(Math.Cos(0.5), CommonLib.Numerics.Cos(0.5));
+        AssertClose(Math.Tan(0.5), CommonLib.Numerics.Tan(0.5));
+        AssertClose(Math.Atan2(1.0, 2.0), CommonLib.Numerics.Atan2(1.0, 2.0));
+        AssertClose(Math.Asin(0.5), CommonLib.Numerics.Asin(0.5));
+        AssertClose(Math.Acos(0.5), CommonLib.Numerics.Acos(0.5));
+        AssertClose(Math.Log(2.0), CommonLib.Numerics.Log(2.0));
+        AssertClose(Math.Log10(100.0), CommonLib.Numerics.Log10(100.0));
+        AssertClose(Math.Exp(1.0), CommonLib.Numerics.Exp(1.0));
+        AssertClose(2.0, CommonLib.Numerics.Min(2.0, 3.0));
+        AssertClose(3.0, CommonLib.Numerics.Max(2.0, 3.0));
+        AssertClose(Math.PI, CommonLib.Numerics.DegreesToRadians(180.0));
+        AssertClose(180.0, CommonLib.Numerics.RadiansToDegrees(Math.PI));
+        Assert.Equal(6L, CommonLib.Numerics.GreatestCommonDivisor(12, 18));
+        Assert.Equal(24L, CommonLib.Numerics.LeastCommonMultiple(6, 8));
+        Assert.Equal(0L, CommonLib.Numerics.LeastCommonMultiple(0, 8));
+        Assert.Equal(5L, CommonLib.Numerics.ComputeModMulInverse(3, 7));
+        Assert.Throws<ArithmeticException>(() => CommonLib.Numerics.ComputeModMulInverse(2, 4));
+        AssertClose(2.0, CommonLib.Numerics.Average([1.0, 2.0, 3.0]));
+        AssertClose(0.0, CommonLib.Numerics.Average([]));
+        AssertClose(6.0, CommonLib.Numerics.Sum([1.0, 2.0, 3.0]));
+        AssertClose(120.0, CommonLib.Numerics.Factorial(5L));
+        AssertClose(0.0, CommonLib.Numerics.Factorial(-1L));
+    }
+
+    [Fact]
     public void Advanced_AutoCorrelation_And_SubtractRowVector_Use_C_Kernels()
     {
         var acf = CommonLib.Numerics.AutoCorrelation([1.0, 2.0, 4.0, 7.0, 11.0, 16.0, 22.0], 3);
