@@ -415,3 +415,18 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
   `gmb_net_preset_headers` (tabella unica C usata dal client).
 Verifica: `HttpClientCBackedTests` 4/4; nuovi `HttpUtilsCBackedTests` 3/3; `HttpSecurityTests`
 6/6; `FileUploadTests` 3/3; `IlHttpFetchTests`/`HttpGpmTests` verdi.
+
+## commonlib/mouse/ — MouseInput C# sostituito dal kernel C (1 file, 180 righe)
+
+`MouseInput.cs` gestiva in managed stato, parser SGR, coda `ConcurrentQueue`, limiti e
+sequenze ANSI. Il kernel condiviso esisteva già in `gmb_mouse_input.c` / `gmb_mouse_input.h`
+(compilato in `gmb_runtime_core`): `MouseInput` è ora un wrapper P/Invoke tramite
+`Mouse/MouseNative.cs`; resta in C# solo il thread di trasporto che legge stdin e chiama
+`gmb_mouse_input_process`, con un lock sul bridge per la thread-safety della vecchia coda
+concorrente. Verifica: nuovo `MouseInputCBackedTests`; build standard verdi.
+
+## commonlib/text/ — RegexWrapper C# senza riferimenti (1 file, 103 righe)
+
+`RegexWrapper.cs` (`CommonLib.Text.RegexWrapper`/`RegexMatchWrapper`) non era referenziato da
+alcun file del repository: la regex viva è `Basic.RegexNative.RegexWrapper` (PCRE2 via
+`gmb_regex_*`, condivisa con le gambe C). Archiviato come codice morto.
