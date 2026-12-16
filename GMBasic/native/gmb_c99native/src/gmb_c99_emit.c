@@ -23888,7 +23888,16 @@ static void st_dim(ctx_t* c, gmb_stmt_t* s) {
                     sb_put(&c->out, ") + 1)");
                 }
                 sb_put(&c->out, ";\n");
-                snprintf(v->dim_expr, sizeof(v->dim_expr), "%s_count", v->name);
+                /* Il contatore è DICHIARATO col nome C sanificato (emit_ident sopra: `q$` →
+                 * `q`), quindi dim_expr deve usare la STESSA sanificazione. Prima si componeva
+                 * dal nome BASIC grezzo: per `DIM q$(2)` la dichiarazione era `q_count` ma il
+                 * REDIM/len emettevano `q$_count` → C invalido ("use of undeclared identifier
+                 * 'q$_count'"). */
+                {
+                    char _cn[160];
+                    sb_ident_to(_cn, v->name);
+                    snprintf(v->dim_expr, sizeof(v->dim_expr), "%s_count", _cn);
+                }
             }
             ind(c); sb_put(&c->out, "{\n");
             c->indent++;

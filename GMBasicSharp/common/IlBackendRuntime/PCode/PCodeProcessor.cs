@@ -5259,6 +5259,13 @@ internal sealed partial class PCodeProcessor
                 System.Collections.IDictionary? redimUdtDesc = null;
                 if (udtDescIdx < _constants.Count && _constants[udtDescIdx] is System.Collections.IDictionary rDesc && rDesc.Contains("FieldNames"))
                     redimUdtDesc = rDesc;
+                // Sentinella 65534 (vedi Compiler.Arrays.cs): elemento STRINGA. I nuovi slot
+                // valgono "" come li inizializza il DIM (AFILL ""); senza, restavano 0.0, che
+                // in lettura/stampa dà " 0 " invece di "" (divergenza da IL/C99/VM-C).
+                var redimStrElem = udtDescIdx == 65534;
+                object? redimFill = redimUdtDesc != null
+                    ? MakeDefaultUdtInstance(redimUdtDesc)
+                    : (redimStrElem ? string.Empty : 0.0);
                 var lengths = new int[numDims];
                 for (var i = numDims - 1; i >= 0; i--)
                     lengths[i] = PopInt(task);
@@ -5282,15 +5289,16 @@ internal sealed partial class PCodeProcessor
                     var newLb = newArr.GetLowerBound(0);
                     for (var i = 0; i < copyCount; i++)
                         newArr.SetValue(oldA.GetValue(oldLb + i), newLb + i);
-                    // Fill remaining elements with default UDT instance or 0.0
+                    // Fill remaining elements with the element default (UDT instance,
+                    // "" per gli array di stringhe, 0.0 per i numerici)
                     for (var i = copyCount; i < newArr.Length; i++)
-                        newArr.SetValue(redimUdtDesc != null ? MakeDefaultUdtInstance(redimUdtDesc) : 0.0, newLb + i);
+                        newArr.SetValue(redimUdtDesc != null ? MakeDefaultUdtInstance(redimUdtDesc) : redimFill, newLb + i);
                 }
                 else
                 {
                     // Initialize all elements
                     for (var i = 0; i < newArr.Length; i++)
-                        newArr.SetValue(redimUdtDesc != null ? MakeDefaultUdtInstance(redimUdtDesc) : 0.0, i);
+                        newArr.SetValue(redimUdtDesc != null ? MakeDefaultUdtInstance(redimUdtDesc) : redimFill, i);
                 }
                 task.PushRef(newArr);
                 return true;

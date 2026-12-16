@@ -12574,23 +12574,18 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     /* redim: runtime condiviso — preserve copia min(old,new), altrimenti azzera */
                     int preserve = (op == OP_REDIM_PRESERVE);
                     size_t oldCount = arr->list->count;
-                    /* Tipo elemento PRIMA del resize (il resize azzera gli slot): un array
-                     * numerico va riempito con 0, non nil — parity IL (newarr tipizzato è
-                     * zero-inizializzato). Senza questo, PRINT di un elemento REDIM stampava
-                     * vuoto dove IL/PCode stampano 0 (ArraysRedim.bas).
-                     * Si cerca il PRIMO elemento NON-NIL, non solo l'indice 0: un array
-                     * dinamico `DIM a() AS INTEGER` dopo il primo REDIM ha gli slot 0..n-1
-                     * ancora NIL (nessuno li ha assegnati) e il primo assegnato può essere
-                     * un indice qualsiasi — con il solo items[0] l'array risultava non
-                     * numerico e `REDIM PRESERVE a(5)` lasciava il nuovo slot NIL (PRINT
-                     * vuoto invece di 0, divergenza da IL/PCode/C99Native). */
-                    int numeric_elem = 0;
-                    for (size_t i = 0; i < oldCount; i++) {
-                        gmb_type_kind_t k0 = arr->list->items[i].kind;
-                        if (k0 == GMB_TYPE_NIL) continue;
-                        numeric_elem = (k0 == GMB_TYPE_INT || k0 == GMB_TYPE_DOUBLE);
-                        break;
-                    }
+                    /* Tipo elemento dal compilatore (operando udtDescIdx, formato invariato):
+                     *   65535 = NUMERICO/ignoto → i nuovi slot valgono 0.0 (parity IL: newarr
+                     *           tipizzato è zero-inizializzato; senza, PRINT stampava vuoto
+                     *           dove IL/PCode stampano 0 — ArraysRedim.bas)
+                     *   65534 = STRINGA → i nuovi slot restano NIL (si stampano "")
+                     *   <65535 = UDT → istanze di default (ramo più sotto)
+                     * Prima si indovinava dal PRIMO valore NON-NIL: ma un array dinamico
+                     * `DIM a() AS INTEGER` appena REDIMensionato ha tutti gli slot NIL →
+                     * veniva classificato non-numerico e restava "" invece di 0, mentre
+                     * `DIM d() AS STRING` (tutti NIL) doveva restare "": un value-scan non
+                     * può distinguerli — serve il tipo dichiarato. */
+                    int numeric_elem = (udtDescIdx == 65535);
                     gmb_list_resize(arr->list, total, preserve);
                     if (numeric_elem) {
                         for (size_t i = 0; i < arr->list->count; i++)
@@ -12624,7 +12619,7 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                      * sempre vuoto anche dopo il fix del 2026-09-02 per le istanze scalari.
                      * Sostituisce ogni slot NUOVO (quelli preesistenti in PRESERVE restano
                      * intatti) con un'istanza di default vera (vm_make_default_instance). */
-                    if (udtDescIdx < 65535)
+                    if (udtDescIdx < 65534)   /* 65534 = STRINGA, non un descrittore UDT */
                     {
                         size_t newFrom = preserve ? oldCount : 0;
                         for (size_t i = newFrom; i < (size_t)total; i++)

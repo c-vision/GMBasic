@@ -5044,6 +5044,11 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
              * veniva ignorato e "v" diventava sempre una lista vuota. */
             cc_byte(c, GMB_OP_MK_ARRAY); cc_u16(c, 0);
             cc_store_dim_target(c, s->dim_var, s->line);
+            /* Registra il TIPO ELEMENTO anche per l'array dinamico vuoto (`DIM d() AS
+             * STRING`): senza, un successivo REDIM non sa se i nuovi slot devono valere ""
+             * o 0.0 e li riempie di 0 (divergenza da IL/C99). Stesso registro vt_* usato
+             * dal ramo array_size sotto (cc_var_udt_get al REDIM). */
+            if (s->dim_type) cc_var_udt_set(c, s->dim_var, s->dim_type);
             break;
         }
         if (s->array_size) {
@@ -7511,10 +7516,22 @@ static void cc_stmt(gmb_cc_t* c, const gmb_stmt_t* s)
         else cc_byte(c, GMB_OP_PUSH_NIL);
         if (c->error) return;
         {
+            /* Sentinelle nell'operando udtDescIdx (formato invariato): 65535 = elemento
+             * NUMERICO/ignoto (nuovi slot 0.0), 65534 = elemento STRINGA (nuovi slot ""),
+             * <65535 = indice costante-descrittore UDT. Il tipo elemento si fissa al DIM
+             * (vt_*): senza il 65534 un array di stringhe REDIMensionato riempiva i nuovi
+             * slot di 0.0 e PRINT dava " 0 " invece di "" (divergenza da IL/C99); senza il
+             * 65535 l'euristica sul primo elemento non distingue `DIM a() AS INTEGER`
+             * (tutti NIL → deve dare 0) da `DIM d() AS STRING` (tutti NIL → deve dare ""). */
             int rudt_desc = 65535;
             const char* ret = s->dim_var ? cc_var_udt_get(c, s->dim_var) : NULL;
             int rui = (ret && !ret[0]) ? -1 : (ret ? cc_udt_find(c, ret) : -1);
             if (rui >= 0) rudt_desc = cc_udt_desc_const_idx(c, &c->udts[rui]);
+            else if ((ret && strcasecmp(ret, "STRING") == 0)
+                     || (!ret && s->dim_var && s->dim_var[0]
+                         && s->dim_var[strlen(s->dim_var) - 1] == '$'
+                         && strchr(s->dim_var, '.') == NULL))
+                rudt_desc = 65534;   /* elemento STRINGA → "" */
             cc_byte(c, GMB_OP_REDIM);
             cc_byte(c, 1);   /* numDims */
             cc_u16(c, (uint16_t)rudt_desc);

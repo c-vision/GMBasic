@@ -65,7 +65,16 @@ public sealed partial class Compiler
         foreach (var dim in stmt.Dimensions)
             VisitExpression(dim);
 
-        // Emit class descriptor for UDT arrays so REDIM creates __class__-tagged dicts
+        // Emit class descriptor for UDT arrays so REDIM creates __class__-tagged dicts.
+        // Sentinelle nell'operando udtDescIdx (formato OP_REDIM invariato, l'operando è
+        // comunque "non un indice UDT" per i primitivi):
+        //   65535 = elemento NUMERICO/ignoto  → i nuovi slot valgono 0.0
+        //   65534 = elemento STRINGA          → i nuovi slot valgono "" (non "0")
+        //   < 65535 = indice della costante-descrittore UDT → istanze di default
+        // Senza il 65534 il REDIM di un array-STRINGA riempiva i nuovi slot con 0.0, che
+        // in lettura/stampa diventa " 0 " invece di "" (IL/C99 stampano ""), una
+        // divergenza visibile in `REDIM s(n)` su un array di stringhe. Il tipo elemento
+        // si fissa al DIM: il REDIM non lo ridefinisce.
         ushort udtDescIdx = ushort.MaxValue;
         var arrType = InferExpressionTypeFromTarget(stmt.ArrayTarget);
         if (arrType is ArrayType redimArrType && redimArrType.ElementType is UserDefinedType redimUdtType)
@@ -73,6 +82,10 @@ public sealed partial class Compiler
             var descKey = redimUdtType.Name.Lexeme + "#" + redimUdtType.SymbolId;
             if (_compiledClassDescriptors.TryGetValue(descKey, out var udtDesc))
                 udtDescIdx = (ushort)AddConstant(udtDesc);
+        }
+        else if (arrType is ArrayType { ElementType: StringType })
+        {
+            udtDescIdx = 65534;
         }
 
         var opCode = stmt.Preserve is not null ? OpCode.OP_REDIM_PRESERVE : OpCode.OP_REDIM;
