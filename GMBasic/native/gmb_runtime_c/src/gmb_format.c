@@ -398,10 +398,25 @@ static char* gmb_fmt_plain(const char* s) {
     return out;
 }
 
+/* Vero se `fmt` è uno SPECIFICATORE STANDARD a una lettera con precisione opzionale
+ * (`N0`, `C2`, `E3`, `G`, `P1`, `F2`, `D4`, `X8`): una LETTERA di [NnCcEeGgPpFfDdXx]
+ * seguita SOLO da cifre. .NET tratta questa forma come specificatore standard, MAI come
+ * formato custom, e DEVE vincere sul ramo custom (che altrimenti cattura `N0`/`F0`/`P0`
+ * perché contengono la cifra `0` → "N" + intero: bug FORMAT-Specificatori-Standard
+ * 2026-12-13). Una maschera custom vera (`#,##0.00`, `0.00`, `000`) NON è in questa forma. */
+static int gmb_fmt_is_standard_spec(const char* fmt) {
+    if (!fmt || !fmt[0]) return 0;
+    char c0 = fmt[0];
+    if (!strchr("NnCcEeGgPpFfDdXx", c0)) return 0;
+    for (const char* p = fmt + 1; *p; p++)
+        if (*p < '0' || *p > '9') return 0;
+    return 1;
+}
+
 /* --- Standard numeric .NET (G/F/E/N/D/X/C/P) --- */
 static char* gmb_fmt_standard(double value, const char* fmt) {
     char spec = fmt[0];
-    int dec = 0;
+    int dec = -1;
     if (fmt[1]) { char* end = NULL; dec = (int)strtol(fmt + 1, &end, 10); if (end == fmt + 1) dec = -1; }
     char buf[128];
     switch (spec) {
@@ -447,7 +462,10 @@ static char* gmb_fmt_standard(double value, const char* fmt) {
             break;
         case 'P': case 'p':
             if (dec < 0) dec = 2;
-            { snprintf(buf, sizeof(buf), "%%.%df%%", dec); char tmp[128]; snprintf(tmp, sizeof(tmp), buf, value * 100.0); snprintf(buf, sizeof(buf), "%s", tmp); }
+            /* Il '%' finale va APPESO separatamente: costruire la fmt con `%%.`…`f%%`
+             * produce `%.{dec}f%` e il '%' finale isolato è una conversione INCOMPLETA che
+             * glibc consuma senza stampare (`FORMAT(0.75,"P0")` dava "75" invece di "75%"). */
+            { snprintf(buf, sizeof(buf), "%%.%df", dec); char tmp[128]; snprintf(tmp, sizeof(tmp), buf, value * 100.0); snprintf(buf, sizeof(buf), "%s%%", tmp); }
             break;
         default:
             snprintf(buf, sizeof(buf), "%g", value);
@@ -469,9 +487,10 @@ static int gmb_fmt_pick_section(double value, int n, int numeric) {
  * gmb_format(value, format) — replicazione BuiltInFunction.FORMAT (C#).
  * 1. fmt termina con '%' → (val*100).ToString("F" + dec) + "%"
  * 2. fmt contiene ';' → sezioni (testuali = booleani; numeriche = segno)
- * 3. fmt contiene # o 0 → custom numeric .NET (con fix "+..." → sezioni)
- * 4. fmt contiene token data → data format (value = OADate)
- * 5. altrimenti → val.ToString(fmt) standard .NET
+ * 3. fmt è uno specificatore standard (lettera + cifre, es. "N0"/"C2"/"E3") → gmb_fmt_standard
+ * 4. fmt contiene # o 0 → custom numeric .NET (con fix "+..." → sezioni)
+ * 5. fmt contiene token data → data format (value = OADate)
+ * 6. altrimenti → gmb_fmt_standard (specificatore standard .NET)
  * ============================================================================ */
 gmb_string_t gmb_format(gmb_double_t value, gmb_string_t format) {
     return gmb_fmt_value(value, format, GMB_FMT_NUM, (gmb_string_t){ NULL, 0, 1 });
@@ -530,7 +549,17 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
         return res;
     }
 
-    /* 3. custom numeric (contiene # o 0) */
+    /* 3. STANDARD numeric specifier (`N0`, `C2`, `E3`, `G`, `P1`, `F2`, `D4`, `X8`): .NET
+       li tratta come specificatore, MAI come custom. DEVE precedere il ramo custom sotto,
+       che altrimenti cattura `N0`/`C0`/`E0`/`G0`/`P0`/`F0` (contengono '0') → "N"+intero. */
+    if (gmb_fmt_is_standard_spec(fmt)) {
+        char* r = gmb_fmt_standard(value, fmt);
+        gmb_string_t res = gmb_string_alloc(r ? r : "");
+        free(r);
+        return res;
+    }
+
+    /* 4. custom numeric (contiene # o 0) */
     if (strchr(fmt, '#') || strchr(fmt, '0')) {
         /* Il '+' iniziale e' un PLACEHOLDER .NET ignorato (".NET: (+#,##0.00) 1234.5 ->
          * +1,234.50"): NON si riscrive in sezioni pos;neg;pos — quel rewrite (non .NET)
@@ -556,7 +585,7 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
         return res;
     }
 
-    /* 4. token data/ora */
+    /* 5. token data/ora */
     int has_dt = 0;
     int in_q = 0; char qc = 0;
     for (const char* p = fmt; *p; p++) {
@@ -572,7 +601,7 @@ gmb_string_t gmb_fmt_value(gmb_double_t value, gmb_string_t format, int kind, gm
         return res;
     }
 
-    /* 5. fallback: standard numeric .NET */
+    /* 6. fallback: standard numeric .NET */
     {
         char* r = gmb_fmt_standard(value, fmt);
         gmb_string_t res = gmb_string_alloc(r ? r : "");

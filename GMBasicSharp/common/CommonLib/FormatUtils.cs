@@ -160,16 +160,14 @@ public static class FormatUtils
             return FormatNumeric(percentValue, numFormat) + "%";
         }
 
-        /* SPECIFICATORE STANDARD .NET (`X`, `x`, `D`, `d`, `F`, `f`, con precisione opzionale):
-         * `255:X` → "FF", `1.5:F3` → "1.500". Senza questo ramo il carattere finiva nel
-         * gestore CUSTOM come LETTERALE (`{255:X}` stampava "X": IL contro "FF" di PCode/
-         * VM-C/C99, che usano gmb_format → gmb_fmt_standard). Solo gli specificatori in cui le
-         * due implementazioni coincidono: C/c e P/p dipendono dalla cultura (.NET usa il
-         * simbolo ¤ e lo spazio prima di %), G/g differiscono per le cifre significative. */
-        if (IsStandardIntegerOrFixedSpec(format))
-            return format[0] is 'X' or 'x' or 'D' or 'd'
-                ? ((long)Math.Truncate(number)).ToString(format, CultureInfo.InvariantCulture)
-                : number.ToString(format, CultureInfo.InvariantCulture);
+        /* SPECIFICATORE STANDARD (`N`,`C`,`E`,`G`,`P`,`F`,`D`,`X` con precisione opzionale):
+         * una LETTERA seguita SOLO da cifre. Replica FEDELE di `gmb_fmt_standard`
+         * (gmb_format.c) — le 4 gambe devono coincidere (canone: runtime C come unica
+         * fonte, AGENTS §0bis). Vedi Bugs/(open) - FORMAT-Specificatori-Standard-Divergenti.
+         * DEVE precedere il ramo custom: `N0`/`F0`/`P0` contengono la cifra `0` e senza
+         * questo ramo finivano in FormatNumericDirect come letterale ("N0"). */
+        if (IsStandardNumericSpec(format))
+            return FormatStandardSpec(number, format);
 
         if (format.Contains("E+", StringComparison.OrdinalIgnoreCase) || format.Contains("E-", StringComparison.OrdinalIgnoreCase))
             return FormatScientificDirect(number, format);
@@ -177,16 +175,174 @@ public static class FormatUtils
         return FormatNumericDirect(number, format);
     }
 
-    /// <summary>Vero per uno specificatore standard .NET a una lettera con precisione
-    /// numerica opzionale, limitato a quelli con semantica identica al runtime C
-    /// (<c>X x D d F f</c>).</summary>
-    private static bool IsStandardIntegerOrFixedSpec(string format)
+    /// <summary>Vero per uno specificatore standard a una lettera (<c>N C E G P F D X</c>,
+    /// maiuscole o minuscole) con precisione numerica opzionale. Forma accettata da .NET
+    /// come specificatore standard, mai come formato custom. Mirror di
+    /// <c>gmb_fmt_is_standard_spec</c> in gmb_format.c.</summary>
+    private static bool IsStandardNumericSpec(string format)
     {
-        if (string.IsNullOrEmpty(format) || format.Length > 5) return false;
-        if (!"XxDdFf".Contains(format[0])) return false;
+        if (string.IsNullOrEmpty(format)) return false;
+        if (!"NnCcEeGgPpFfDdXx".Contains(format[0])) return false;
         for (var i = 1; i < format.Length; i++)
             if (!char.IsDigit(format[i])) return false;
         return true;
+    }
+
+    /// <summary>Replica fedele di <c>gmb_fmt_standard</c> (gmb_format.c): specificatori
+    /// standard .NET con la semantica del runtime C (fonte unica condivisa dalle 4 gambe).
+    /// G=glibc %g, F=%f (default 2), N=half-away + separatore migliaia, E=%E 2 cifre
+    /// esponente (default 6), D=intero zero-pad, X=hex zero-pad, C="$"+fixed (default 2),
+    /// P=fixed su value*100 + "%" (default 2). Arrotondamento half-away (gmb_fmt_round).</summary>
+    private static string FormatStandardSpec(double value, string format)
+    {
+        var spec = format[0];
+        var dec = -1;
+        if (format.Length > 1) dec = int.Parse(format[1..], CultureInfo.InvariantCulture);
+        switch (spec)
+        {
+            case 'G':
+            case 'g':
+                return CPrintfGeneral(value, dec);
+            case 'F':
+            case 'f':
+                if (dec < 0) dec = 2;
+                return CPrintfFixed(value, dec);
+            case 'N':
+            case 'n':
+            {
+                if (dec < 0) dec = 2;
+                var r = HalfAwayRound(value, dec);
+                var ip = (long)Math.Floor(Math.Abs(r));
+                var ipb = GroupThousandsInt(ip.ToString(CultureInfo.InvariantCulture));
+                var dp = Math.Abs(r) - Math.Floor(Math.Abs(r));
+                var frac = (long)Math.Round(dp * Math.Pow(10.0, dec), MidpointRounding.AwayFromZero);
+                var pow = (long)Math.Pow(10.0, dec);
+                if (frac >= pow) { ip++; frac = 0; ipb = GroupThousandsInt(ip.ToString(CultureInfo.InvariantCulture)); }
+                var sign = r < 0 ? "-" : "";
+                return dec > 0
+                    ? $"{sign}{ipb}.{frac.ToString(CultureInfo.InvariantCulture).PadLeft(dec, '0')}"
+                    : $"{sign}{ipb}";
+            }
+            case 'E':
+            case 'e':
+                if (dec < 0) dec = 6;
+                return CPrintfExponent(value, dec, spec);
+            case 'D':
+            case 'd':
+            {
+                var iv = (long)value;
+                var neg = iv < 0;
+                var s = Math.Abs(iv).ToString(CultureInfo.InvariantCulture);
+                if (dec >= 0) s = s.PadLeft(dec, '0');
+                return neg ? "-" + s : s;
+            }
+            case 'X':
+            case 'x':
+            {
+                var s = ((long)value).ToString(spec == 'X' ? "X" : "x", CultureInfo.InvariantCulture);
+                if (dec > 0 && dec > s.Length) s = s.PadLeft(dec, '0');
+                return s;
+            }
+            case 'C':
+            case 'c':
+                if (dec < 0) dec = 2;
+                return "$" + CPrintfFixed(value, dec);
+            case 'P':
+            case 'p':
+                if (dec < 0) dec = 2;
+                return CPrintfFixed(value * 100.0, dec) + "%";
+        }
+        return value.ToString(CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>gmb_fmt_round: <c>floor(v*p + 0.5)/p</c> (half-away da zero sui positivi).</summary>
+    private static double HalfAwayRound(double v, int dec)
+    {
+        var p = Math.Pow(10.0, dec);
+        return Math.Floor(v * p + 0.5) / p;
+    }
+
+    /// <summary>Raggruppamento migliaia con ',' (gmb_fmt_intpart con use_sep).</summary>
+    private static string GroupThousandsInt(string digits)
+    {
+        var sb = new StringBuilder();
+        for (var i = 0; i < digits.Length; i++)
+        {
+            if (i > 0 && (digits.Length - i) % 3 == 0) sb.Append(',');
+            sb.Append(digits[i]);
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>glibc <c>%.{dec}f</c>: fixed con arrotondamento half-to-even (banchiere),
+    /// come tipografico del C runtime. Il segno '-' è quello del valore.</summary>
+    private static string CPrintfFixed(double value, int dec)
+    {
+        if (double.IsNaN(value)) return "nan";
+        if (double.IsInfinity(value)) return value < 0 ? "-inf" : "inf";
+        var rounded = RoundHalfEven(value, dec);
+        var neg = rounded < 0 || (rounded == 0 && double.IsNegative(rounded));
+        var absv = Math.Abs(rounded);
+        var s = absv.ToString("F" + dec, CultureInfo.InvariantCulture);
+        // ToString("F") già half-away in .NET: correggere i casi di parità non è banale;
+        // l'arrotondamento half-even è applicato sopra in RoundHalfEven.
+        return neg ? "-" + s : s;
+    }
+
+    /// <summary>Arrotonda a `dec` decimali con la regola half-to-even (glibc).</summary>
+    private static double RoundHalfEven(double value, int dec)
+    {
+        // Moltiplica, arrotonda half-even, dividi — nella stessa aritmetica del C (double).
+        var p = Math.Pow(10.0, dec);
+        return Math.Round(value * p, MidpointRounding.ToEven) / p;
+    }
+
+    /// <summary>glibc <c>%g</c>/<c>%.{dec}g</c>: notazione compatta (rimuove zeri finali).</summary>
+    private static string CPrintfGeneral(double value, int prec)
+    {
+        if (double.IsNaN(value)) return "nan";
+        if (double.IsInfinity(value)) return value < 0 ? "-inf" : "inf";
+        if (prec < 0) prec = 6;
+        if (prec == 0) prec = 1;
+        if (value == 0) return "0";
+        var exp = (int)Math.Floor(Math.Log10(Math.Abs(value)));
+        if (exp < -4 || exp >= prec)
+            return CPrintfExponent(value, prec - 1, 'g');
+        // %g fixed: il numero di decimali è prec - 1 - exp (cifre SIGNIFICATIVE totali).
+        return CPrintfFixedTrimmed(value, prec - 1 - exp);
+    }
+
+    /// <summary>%g in notazione fixed: `%.{dec}f` con zeri finali rimossi (e '.' nudo).</summary>
+    private static string CPrintfFixedTrimmed(double value, int dec)
+    {
+        if (dec < 0) dec = 0;
+        var s = CPrintfFixed(value, dec).TrimEnd('0');
+        // il '.' finale non è mai lasciato da %g
+        if (s.EndsWith(".", StringComparison.Ordinal)) s = s[..^1];
+        return s;
+    }
+
+    /// <summary>glibc <c>%.{dec}E</c> (o <c>%g</c> scientifico): mantissa + esponente a
+    /// MINIMO 2 cifre, caso 'E' maiuscolo o 'e' minuscolo secondo `spec`.</summary>
+    private static string CPrintfExponent(double value, int dec, char spec)
+    {
+        if (double.IsNaN(value)) return "nan";
+        if (double.IsInfinity(value)) return value < 0 ? "-inf" : "inf";
+        if (value == 0)
+            return dec > 0
+                ? "0" + "." + new string('0', dec) + (spec == 'E' ? "E+00" : "e+00")
+                : "0" + (spec == 'E' ? "E+00" : "e+00");
+        var exp = (int)Math.Floor(Math.Log10(Math.Abs(value)));
+        var mantissa = value / Math.Pow(10.0, exp);
+        // normalizza: l'arrotondamento della mantissa può portare a 10.0 → riaggiusta
+        var m = HalfAwayRound(mantissa, dec);
+        if (Math.Abs(m) >= 10.0) { m /= 10.0; exp++; }
+        var neg = m < 0;
+        var ms = Math.Abs(m).ToString("F" + dec, CultureInfo.InvariantCulture);
+        var eSign = exp < 0 ? "-" : "+";
+        var eAbs = Math.Abs(exp).ToString(CultureInfo.InvariantCulture).PadLeft(2, '0');
+        var eb = (spec == 'E' ? "E" : "e") + eSign + eAbs;
+        return (neg ? "-" : "") + ms + eb;
     }
     
     /// <summary>
