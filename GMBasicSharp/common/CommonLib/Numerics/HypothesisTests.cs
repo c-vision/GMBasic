@@ -1,8 +1,5 @@
 // FILE: CommonLib.Numerics.HypothesisTests.cs
 
-using MathNet.Numerics;
-using MathNet.Numerics.Distributions;
-
 namespace CommonLib;
 
 /// <summary>
@@ -129,11 +126,7 @@ public static partial class Numerics
             throw new ArgumentOutOfRangeException(
                 nameof(populationStandardDeviation),
                 "La deviazione standard della popolazione deve essere positiva.");
-
-        var statistic = (sample.Average() - populationMean) /
-                        (populationStandardDeviation / Math.Sqrt(sample.Length));
-        var pValue = 2d * (1d - Normal.CDF(0d, 1d, Math.Abs(statistic)));
-        return new StatisticalTestResult(statistic, pValue, double.NaN);
+        return HypothesisNative.ZTest(sample, populationMean, populationStandardDeviation);
     }
 
     /// <summary>
@@ -179,85 +172,6 @@ public static partial class Numerics
     }
 
     /// <summary>
-    /// Statistica Z del test D'Agostino sull'asimmetria (scipy.stats.skewtest). Condivisa da
-    /// <see cref="NormalityTest"/> e dal test SKEWTEST standalone: STESSA formula, MAI due
-    /// implementazioni divergenti (una precisa qui, una approssimata altrove — bug reale:
-    /// STATS.SKEWTEST usava `skew/sqrt(6/n)`, un'approssimazione grezza che non replicava
-    /// scipy).
-    /// </summary>
-    private static double SkewTestZ(double[] sample)
-    {
-        var count = (double)sample.Length;
-        var mean = sample.Average();
-        var secondMoment = sample.Average(value => Math.Pow(value - mean, 2));
-        if (secondMoment == 0d)
-        {
-            // Campione costante (varianza nulla): skewness non definita, ma scipy applica
-            // comunque la sostituzione y=1 sotto (skewY sarebbe 0/0 qui) — replica diretta
-            // del ramo "campione perfettamente simmetrico" per coerenza, nessun campione
-            // reale con varianza nulla arriva qui in pratica (STATS.NORMALTEST già
-            // intercetta questo caso separatamente).
-            secondMoment = 1d;
-        }
-        var thirdMoment = sample.Average(value => Math.Pow(value - mean, 3));
-        var skewness = thirdMoment / Math.Pow(secondMoment, 1.5d);
-        var skewY = skewness * Math.Sqrt((count + 1d) * (count + 3d) / (6d * (count - 2d)));
-        // scipy.stats.skewtest: un campione perfettamente simmetrico (skewY == 0) NON dà
-        // Z=0 — la trasformata sostituisce y=1 prima dell'asinh (`np.where(y == 0, 1, y)`
-        // nel sorgente scipy), verificato dal vivo contro scipy.stats.skewtest/normaltest
-        // (z=1..20: scipy dà Z≈1.0403, non 0). Senza questa sostituzione un campione
-        // simmetrico risultava "più normale del reale".
-        if (skewY == 0d) skewY = 1d;
-        var beta2 = 3d * (count * count + 27d * count - 70d) * (count + 1d) * (count + 3d) /
-                    ((count - 2d) * (count + 5d) * (count + 7d) * (count + 9d));
-        var wSquared = -1d + Math.Sqrt(2d * (beta2 - 1d));
-        var delta = 1d / Math.Sqrt(0.5d * Math.Log(wSquared));
-        var alpha = Math.Sqrt(2d / (wSquared - 1d));
-        return delta * Math.Asinh(skewY / alpha);
-    }
-
-    /// <summary>
-    /// Statistica Z del test sulla curtosi (scipy.stats.kurtosistest). Condivisa da
-    /// <see cref="NormalityTest"/> e dal test KURTOSISTEST standalone (stesso motivo di
-    /// <see cref="SkewTestZ"/>: un'unica implementazione precisa).
-    /// </summary>
-    private static double KurtosisTestZ(double[] sample)
-    {
-        var count = (double)sample.Length;
-        var mean = sample.Average();
-        var secondMoment = sample.Average(value => Math.Pow(value - mean, 2));
-        if (secondMoment == 0d) return double.NaN;
-        var fourthMoment = sample.Average(value => Math.Pow(value - mean, 4));
-        var kurtosis = fourthMoment / (secondMoment * secondMoment);
-        var expected = 3d * (count - 1d) / (count + 1d);
-        var variance = 24d * count * (count - 2d) * (count - 3d) /
-                       (Math.Pow(count + 1d, 2d) * (count + 3d) * (count + 5d));
-        var standardized = (kurtosis - expected) / Math.Sqrt(variance);
-        var rootBeta = 6d * (count * count - 5d * count + 2d) / ((count + 7d) * (count + 9d)) *
-                       Math.Sqrt(6d * (count + 3d) * (count + 5d) /
-                                 (count * (count - 2d) * (count - 3d)));
-        var a = 6d + 8d / rootBeta * (2d / rootBeta + Math.Sqrt(1d + 4d / (rootBeta * rootBeta)));
-        var denominator = 1d + standardized * Math.Sqrt(2d / (a - 4d));
-        var cubeRoot = Math.CopySign(
-            Math.Pow((1d - 2d / a) / Math.Abs(denominator), 1d / 3d), denominator);
-        return (1d - 2d / (9d * a) - cubeRoot) / Math.Sqrt(2d / (9d * a));
-    }
-
-    /// <summary>
-    /// Valuta un polinomio con coefficienti ordinati dal termine costante al grado massimo.
-    /// </summary>
-    /// <param name="coefficients">Coefficienti del polinomio in ordine crescente.</param>
-    /// <param name="value">Valore nel quale valutare il polinomio.</param>
-    /// <returns>Valore del polinomio calcolato con lo schema di Horner.</returns>
-    private static double EvaluatePolynomial(ReadOnlySpan<double> coefficients, double value)
-    {
-        var result = 0d;
-        for (var index = coefficients.Length - 1; index >= 0; index--)
-            result = result * value + coefficients[index];
-        return result;
-    }
-
-    /// <summary>
     /// Valida la dimensione minima e la finitezza di un campione numerico.
     /// </summary>
     /// <param name="sample">Campione da validare.</param>
@@ -274,93 +188,4 @@ public static partial class Numerics
             throw new ArgumentException("Il campione contiene valori non finiti.", parameterName);
     }
 
-    /// <summary>
-    /// Calcola la varianza campionaria corretta rispetto a una media già nota.
-    /// </summary>
-    /// <param name="sample">Campione con almeno due osservazioni.</param>
-    /// <param name="mean">Media aritmetica del campione.</param>
-    /// <returns>Varianza con correzione di Bessel.</returns>
-    private static double SampleVariance(double[] sample, double mean)
-    {
-        var sum = 0d;
-        foreach (var value in sample)
-        {
-            var difference = value - mean;
-            sum += difference * difference;
-        }
-
-        return sum / (sample.Length - 1d);
-    }
-
-    /// <summary>
-    /// Costruisce un risultato t di Student a due code da differenza e errore standard.
-    /// </summary>
-    /// <param name="difference">Differenza osservata rispetto all'ipotesi nulla.</param>
-    /// <param name="standardError">Errore standard della differenza.</param>
-    /// <param name="degreesOfFreedom">Gradi di libertà positivi.</param>
-    /// <returns>Risultato con statistica t e p-value a due code.</returns>
-    private static StatisticalTestResult StudentResult(
-        double difference,
-        double standardError,
-        double degreesOfFreedom)
-    {
-        var statistic = standardError == 0d
-            ? difference == 0d ? double.NaN : Math.CopySign(double.PositiveInfinity, difference)
-            : difference / standardError;
-        var pValue = double.IsNaN(statistic)
-            ? double.NaN
-            : 2d * (1d - StudentT.CDF(0d, 1d, degreesOfFreedom, Math.Abs(statistic)));
-        return new StatisticalTestResult(statistic, pValue, degreesOfFreedom);
-    }
-
-    /// <summary>
-    /// Calcola la probabilità ipergeometrica di una cella con margini fissi.
-    /// </summary>
-    /// <param name="value">Valore della cella superiore sinistra.</param>
-    /// <param name="firstRow">Totale della prima riga.</param>
-    /// <param name="firstColumn">Totale della prima colonna.</param>
-    /// <param name="total">Totale complessivo della tabella.</param>
-    /// <returns>Probabilità esatta della tabella.</returns>
-    private static double HypergeometricProbability(int value, int firstRow, int firstColumn, int total)
-    {
-        var logarithm = SpecialFunctions.BinomialLn(firstColumn, value) +
-                        SpecialFunctions.BinomialLn(total - firstColumn, firstRow - value) -
-                        SpecialFunctions.BinomialLn(total, firstRow);
-        return Math.Exp(logarithm);
-    }
-
-    /// <summary>
-    /// Calcola la probabilità che la distanza empirica KS resti strettamente sotto la soglia osservata.
-    /// </summary>
-    /// <param name="firstCount">Dimensione del primo campione.</param>
-    /// <param name="secondCount">Dimensione del secondo campione.</param>
-    /// <param name="statistic">Distanza KS osservata.</param>
-    /// <returns>Probabilità cumulativa interna alla banda KS.</returns>
-    private static double KolmogorovSmirnovInsideProbability(
-        int firstCount,
-        int secondCount,
-        double statistic)
-    {
-        var probabilities = new double[firstCount + 1, secondCount + 1];
-        probabilities[0, 0] = 1d;
-        for (var firstIndex = 0; firstIndex <= firstCount; firstIndex++)
-        {
-            for (var secondIndex = 0; secondIndex <= secondCount; secondIndex++)
-            {
-                if (firstIndex == 0 && secondIndex == 0) continue;
-                var distance = Math.Abs(
-                    (double)firstIndex / firstCount - (double)secondIndex / secondCount);
-                if (distance >= statistic - 1e-15) continue;
-                var visited = firstIndex + secondIndex;
-                var probability = 0d;
-                if (firstIndex > 0)
-                    probability += probabilities[firstIndex - 1, secondIndex] * firstIndex / visited;
-                if (secondIndex > 0)
-                    probability += probabilities[firstIndex, secondIndex - 1] * secondIndex / visited;
-                probabilities[firstIndex, secondIndex] = probability;
-            }
-        }
-
-        return probabilities[firstCount, secondCount];
-    }
 }

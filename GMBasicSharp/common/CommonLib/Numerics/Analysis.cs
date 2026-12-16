@@ -39,44 +39,10 @@ public static partial class Numerics
     {
         if (k <= 0) throw new ArgumentException("k deve essere positivo.");
         if (data.Length < k) throw new ArgumentException("Numero di punti insufficiente per k cluster.");
-
-        var rng = seed.HasValue ? new Random(seed.Value) : new Random();
-        var centroids = Enumerable.Range(0, data.Length).OrderBy(_ => rng.Next()).Take(k)
-            .Select(i => data[i]).ToArray();
-
-        var assignments = new int[data.Length];
-        for (var iter = 0; iter < maxIterations; iter++)
-        {
-            var changed = false;
-            for (var i = 0; i < data.Length; i++)
-            {
-                var best = 0;
-                var bestDist = Math.Abs(data[i] - centroids[0]);
-                for (var c = 1; c < k; c++)
-                {
-                    var dist = Math.Abs(data[i] - centroids[c]);
-                    if (dist >= bestDist) continue;
-                    bestDist = dist;
-                    best = c;
-                }
-                if (assignments[i] == best) continue;
-                assignments[i] = best;
-                changed = true;
-            }
-
-            var sums = new double[k];
-            var counts = new int[k];
-            for (var i = 0; i < data.Length; i++)
-            {
-                sums[assignments[i]] += data[i];
-                counts[assignments[i]]++;
-            }
-            for (var c = 0; c < k; c++)
-                if (counts[c] > 0) centroids[c] = sums[c] / counts[c];
-
-            if (!changed) break;
-        }
-
+        // Il kernel C usa l'inizializzazione deterministica canonica (gmb_kmeans), la stessa
+        // delle gambe C; `seed` resta nella firma storica ma non serve più (nessun RNG managed).
+        _ = seed;
+        var centroids = AnalysisNative.KMeans(data, k, maxIterations);
         Array.Sort(centroids);
         return centroids;
     }

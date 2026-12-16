@@ -290,6 +290,42 @@ int gmb_anf_cholesky_solve(const double* a, const double* b, int n, double* x) {
     return gmb_cholesky_solve(a, b, n, x);
 }
 
+/* ── Utility Analysis/Advanced ───────────────────────────────────────────────────────────── */
+
+int gmb_anf_rolling_regression(const double* x, const double* y, int n, int window,
+                               double* out_slopes, int out_cap) {
+    if (!x || !y || !out_slopes || n <= 0 || window < 1 || window > n || out_cap < n) return 0;
+    gmb_int_t k = 0;
+    double* r = gmb_ts_rolling_regression((double*)x, (double*)y, n, window, &k);
+    if (!r) return 0;
+    int pairs = (int)(k / 2);
+    int ok = (pairs == n - window + 1);
+    if (ok) for (int j = 0; j < pairs; j++) out_slopes[window - 1 + j] = r[2 * j];
+    free(r);
+    return ok ? pairs : 0;
+}
+
+int gmb_anf_outliers(const double* data, int n, double threshold, double* out_idx, int out_cap) {
+    if (!data || !out_idx || n < 3 || out_cap < n) return 0;
+    gmb_int_t k = 0;
+    double* r = gmb_ts_outliers((double*)data, n, threshold, &k);
+    if (!r) return 0;
+    int cnt = (int)k;
+    if (cnt > out_cap) cnt = out_cap;
+    for (int i = 0; i < cnt; i++) out_idx[i] = r[i];
+    free(r);
+    return cnt;
+}
+
+double gmb_anf_max_drawdown(const double* r, int n) { return gmb_max_drawdown(r, n); }
+double gmb_anf_conditional_var(const double* r, int n, double confidence) { return gmb_conditional_var(r, n, confidence); }
+
+int gmb_anf_kmeans(const double* data, int n, int k, int max_iter, double* centroids, int cap) {
+    if (!data || !centroids || n <= 0 || k <= 0 || k > n || cap < k) return 0;
+    gmb_kmeans_max(data, n, k, max_iter, centroids);
+    return 1;
+}
+
 /* ── Integrazione / ODE ──────────────────────────────────────────────────────────────────── */
 
 double gmb_anf_quad(gmb_anf_fn_dd_t f, void* ctx, double a, double b, double tol) {
@@ -336,3 +372,18 @@ double* gmb_anf_solve_ivp(gmb_anf_fn_ode_t f, void* ctx, const double* y0, int y
 
 double gmb_anf_vector_dot(const double* a, int alen, const double* b, int blen) { return gmb_vector_dot_flat(a, alen, b, blen); }
 double gmb_anf_vector_norm(const double* a, int alen) { return gmb_vector_norm_flat(a, alen); }
+
+/* ── Distribuzioni multivariate e copule ────────────────────────────────────────────────── */
+
+double gmb_anf_mv_gauss_logpdf(int d, const double* x, const double* loc, const double* cov) {
+    return gmb_mv_gauss_logpdf(d, x, loc, cov);
+}
+double gmb_anf_mv_gauss_pdf(int d, const double* x, const double* loc, const double* cov) {
+    return gmb_mv_gauss_pdf(d, x, loc, cov);
+}
+double gmb_anf_mv_student_pdf(int d, const double* x, const double* loc, const double* cov, double nu) {
+    return gmb_mv_student_pdf(d, x, loc, cov, nu);
+}
+double gmb_anf_copula_clayton_cdf(double u, double v, double theta) { return gmb_copula_clayton_cdf(u, v, theta); }
+double gmb_anf_copula_gumbel_cdf(double u, double v, double theta) { return gmb_copula_gumbel_cdf(u, v, theta); }
+double gmb_anf_copula_frank_cdf(double u, double v, double theta) { return gmb_copula_frank_cdf(u, v, theta); }

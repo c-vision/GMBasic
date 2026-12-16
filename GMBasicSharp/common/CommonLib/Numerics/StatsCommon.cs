@@ -4,10 +4,6 @@
 // normalità (skewtest/kurtosistest/jarque_bera), descrittive (mode/moment/iqr/describe).
 // Reference: scipy.stats 1.18.
 
-using MathNet.Numerics;
-using MathNet.Numerics.Distributions;
-using MathNet.Numerics.Statistics;
-
 namespace CommonLib;
 
 public static partial class Numerics
@@ -28,14 +24,6 @@ public static partial class Numerics
         var n = Math.Min(x.Length, y.Length);
         if (n < 2) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.PearsonR(x, y);
-    }
-
-    private static double PearsonPValue(double r, int n)
-    {
-        if (Math.Abs(r) >= 1.0) return 0.0;
-        double t = r * Math.Sqrt((n - 2) / (1 - r * r));
-        var df = n - 2;
-        return 2.0 * StudentT.CDF(0.0, 1.0, df, -Math.Abs(t));
     }
 
     /// <summary>scipy.stats.spearmanr — correlazione per ranghi di Spearman e p-value.</summary>

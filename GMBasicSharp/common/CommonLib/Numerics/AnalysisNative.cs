@@ -125,6 +125,42 @@ internal static class AnalysisNative
     [DllImport(Lib, EntryPoint = "gmb_anf_cholesky_solve", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCholeskySolve(double[] a, double[] b, int n, [Out] double[] x);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_rolling_regression", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeRollingRegression(double[] x, double[] y, int n, int window,
+        [Out] double[] outSlopes, int outCap);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_outliers", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeOutliers(double[] data, int n, double threshold,
+        [Out] double[] outIdx, int outCap);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_max_drawdown", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMaxDrawdown(double[] r, int n);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_conditional_var", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeConditionalVaR(double[] r, int n, double confidence);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_kmeans", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeKMeans(double[] data, int n, int k, int maxIter,
+        [Out] double[] centroids, int cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_mv_gauss_logpdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMvGaussLogPdf(int d, double[] x, double[] loc, double[] cov);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_mv_gauss_pdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMvGaussPdf(int d, double[] x, double[] loc, double[] cov);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_mv_student_pdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMvStudentPdf(int d, double[] x, double[] loc, double[] cov, double nu);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_copula_clayton_cdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeCopulaClayton(double u, double v, double theta);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_copula_gumbel_cdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeCopulaGumbel(double u, double v, double theta);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_copula_frank_cdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeCopulaFrank(double u, double v, double theta);
+
     /* i buffer dei risultati sono allocati dal runtime: vanno liberati con `free` */
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
@@ -269,4 +305,51 @@ internal static class AnalysisNative
         var x = new double[n];
         return NativeCholeskySolve(flat, b, n, x) != 0 ? x : null;
     }
+
+    internal static double[] RollingRegression(double[] x, double[] y, int window)
+    {
+        var n = Math.Min(x.Length, y.Length);
+        var slopes = new double[n];
+        if (n <= 0 || window < 1 || window > n) return slopes;
+        var got = NativeRollingRegression(x, y, n, window, slopes, n);
+        if (got != n - window + 1)
+            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto la rolling regression.");
+        return slopes;
+    }
+
+    internal static double[] Outliers(double[] data, double threshold)
+    {
+        if (data.Length < 3) return Array.Empty<double>();
+        var idx = new double[data.Length];
+        var cnt = NativeOutliers(data, data.Length, threshold, idx, idx.Length);
+        if (cnt <= 0) return Array.Empty<double>();
+        Array.Resize(ref idx, cnt);
+        return idx;
+    }
+
+    internal static double MaxDrawdown(double[] r) => NativeMaxDrawdown(r, r.Length);
+
+    internal static double ConditionalVaR(double[] r, double confidence)
+        => NativeConditionalVaR(r, r.Length, confidence);
+
+    internal static double[] KMeans(double[] data, int k, int maxIterations)
+    {
+        var centroids = new double[k];
+        if (NativeKMeans(data, data.Length, k, maxIterations, centroids, k) == 0)
+            throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto K-means.");
+        return centroids;
+    }
+
+    internal static double MvGaussLogPdf(double[] x, double[] loc, double[] cov)
+        => NativeMvGaussLogPdf(x.Length, x, loc, cov);
+
+    internal static double MvGaussPdf(double[] x, double[] loc, double[] cov)
+        => NativeMvGaussPdf(x.Length, x, loc, cov);
+
+    internal static double MvStudentPdf(double[] x, double[] loc, double[] cov, double nu)
+        => NativeMvStudentPdf(x.Length, x, loc, cov, nu);
+
+    internal static double CopulaClaytonCdf(double u, double v, double theta) => NativeCopulaClayton(u, v, theta);
+    internal static double CopulaGumbelCdf(double u, double v, double theta) => NativeCopulaGumbel(u, v, theta);
+    internal static double CopulaFrankCdf(double u, double v, double theta) => NativeCopulaFrank(u, v, theta);
 }

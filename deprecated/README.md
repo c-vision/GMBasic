@@ -61,7 +61,17 @@ IsOrthogonal/IsUpperTriangular/IsLowerTriangular` con tolleranza → nuovo `gmb_
 `gmb_matrix_add_new/sub_new/scale_new` e `gmb_matrix_is_*_tol`) e `Utils`
 (`Max/Min/ArgMax/ArgMin/Mask/GreaterThan` via `gmb_matrix_max_value/min_value/argmax_alloc/
 argmin_alloc/above_mask_alloc`); restano in C# solo rappresentazione, `Map/Clamp/Fill`,
-`Equals/Swap` e serializzazione.
+`Equals/Swap` e serializzazione. In `Advanced.cs`/`Analysis.cs` usano ora il runtime C:
+`Outliers` (indici via `gmb_ts_outliers`, allineato a VM/C/C99), `RollingRegression`
+(`gmb_ts_rolling_regression`), `KMeansCluster` (`gmb_kmeans_max` deterministico, ordinato),
+`MaxDrawdown`/`ConditionalVaR` (`gmb_analysis_extra.c`), `MaxReturn` (via `gmb_anf_max`);
+restano `AutoCorrelation` (MathNet, non usata dal runtime) e `SubtractRowVector` come
+orchestrazione. In `Stats.cs`/`StatsCommon.cs`/`HypothesisTests.cs`: `MvGaussLogPdf/Pdf`,
+`MvStudentPdf`, `CopulaClayton/Gumbel/FrankCdf` → kernel C `gmb_mv_*`/`gmb_copula_*`;
+`ZTestOneSample` → `gmb_stf_ztest`; rimossi gli helper privati managed morti
+(`SkewTestZ`, `KurtosisTestZ`, `NcTTilde`, `PearsonPValue`, `MvPrepare`, `StudentResult`,
+`HypergeometricProbability`, `KolmogorovSmirnovInsideProbability`, `EvaluatePolynomial`,
+`SampleVariance`) e gli `using MathNet` residui in quei file.
 
 ## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
 

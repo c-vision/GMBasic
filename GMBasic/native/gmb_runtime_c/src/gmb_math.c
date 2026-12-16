@@ -1802,14 +1802,15 @@ void gmb_adf_test(const double* y, int n, double* statistic, double* pvalue)
 }
 
 /* K-means 1D */
-void gmb_kmeans(const double* data, int n, int k, double* centroids_out)
+static void gmb_kmeans_impl(const double* data, int n, int k, int max_iter, double* centroids_out)
 {
     if (k <= 0) k = 1;
     if (k > n) k = n;
+    if (max_iter < 1) max_iter = 1;
     for (int j = 0; j < k; j++) centroids_out[j] = data[(j * n) / k];
     double* assign = (double*)malloc(n * sizeof(double));
     if (!assign) return;
-    for (int iter = 0; iter < 100; iter++)
+    for (int iter = 0; iter < max_iter; iter++)
     {
         for (int i = 0; i < n; i++)
         {
@@ -1827,6 +1828,16 @@ void gmb_kmeans(const double* data, int n, int k, double* centroids_out)
         if (!moved) break;
     }
     free(assign);
+}
+
+void gmb_kmeans(const double* data, int n, int k, double* centroids_out)
+{
+    gmb_kmeans_impl(data, n, k, 100, centroids_out);
+}
+
+void gmb_kmeans_max(const double* data, int n, int k, int max_iter, double* centroids_out)
+{
+    gmb_kmeans_impl(data, n, k, max_iter, centroids_out);
 }
 
 /* ARIMA(p,d,q) Hannan-Rissanen — canone CommonLib.Numerics.ArimaFit (Analysis.cs):
