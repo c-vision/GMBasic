@@ -57,6 +57,20 @@ char**  gmb_colf_trie_words(int64_t h, int* out_len);
 char**  gmb_colf_trie_find_all(int64_t h, const char* prefix, int* out_len);
 void    gmb_colf_free_strings(char** arr, int n);
 
+/* ── BinaryIndexedTree (typeCode 10) ─────────────────────────────────────── */
+int64_t gmb_colf_bitree_create(const double* vals, int n);
+void    gmb_colf_bitree_free(int64_t h);
+void    gmb_colf_bitree_update(int64_t h, int idx, double delta);
+double  gmb_colf_bitree_query(int64_t h, int idx);
+double  gmb_colf_bitree_query_range(int64_t h, int lo, int hi);
+
+/* ── ConsistentHash (typeCode 19 / gmb_hashring_*) ───────────────────────── */
+int64_t     gmb_colf_hashring_create(int replicas);
+void        gmb_colf_hashring_free(int64_t h);
+int         gmb_colf_hashring_add_node(int64_t h, const char* node);
+int         gmb_colf_hashring_remove_node(int64_t h, const char* node);
+const char* gmb_colf_hashring_get_node(int64_t h, const char* key);
+
 #ifdef __cplusplus
 }
 #endif

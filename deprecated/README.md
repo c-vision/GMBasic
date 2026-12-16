@@ -349,10 +349,10 @@ non è referenziato e non entra nella build.
 
 Ripristino: `git log --follow -- <file>` (la storia è conservata dal `git mv`).
 
-## commonlib/collections/ — collezioni non generiche C# sostituite dal runtime C (3 file, 750 righe)
+## commonlib/collections/ — collezioni CommonLib sostituite dal runtime C (5 file, 1.132 righe)
 
 Implementazioni managed storiche archiviate (le classi pubbliche CommonLib restano vive come
-wrapper P/Invoke sulla nuova lib piatta `gmb_collections_flat`, stessa sorgente delle gambe C):
+wrapper P/Invoke sulla lib piatta `gmb_collections_flat`, stessa sorgente delle gambe C):
 - `HyperLogLog.cs` (289): sketch HLL, xxHash64, payload canonico e serializzazione →
   `gmb_hll_*` (`gmb_hll.c`), wrapper `gmb_colf_hll_*`.
 - `Trie.cs` (286): albero di prefissi + lista companion in ordine di inserimento →
@@ -362,7 +362,13 @@ wrapper P/Invoke sulla nuova lib piatta `gmb_collections_flat`, stessa sorgente 
 - `SparseSet.cs` (175): dense/sparse set → `gmb_sparseset_*`
   (`gmb_collections_extra.c`), wrapper `gmb_colf_sparseset_*`; aggiunto
   `gmb_sparseset_capacity` per `Capacity`.
+- `BinaryIndexedTree.cs` (158): Fenwick `Query/QueryRange/Update` → typeCode 10
+  (`gmb_coll_bitree_*`), wrapper `gmb_colf_bitree_*` (valori double, costruzione con
+  update sequenziali come il managed).
+- `ConsistentHash.cs` (224): anello, repliche virtuali, MurmurHash2 e ricerca binaria →
+  `gmb_hashring_*` (`gmb_collections_extra.c`), wrapper `gmb_colf_hashring_*`; rimossa la
+  copia managed `MurmurHash2`.
 Bridge C#: `GMBasicSharp/common/CommonLib/Collections/CollectionsNative.cs`.
-Verifica: `CollectionsCBackedTests` 3/3; MiniTest `collections/hll`,
+Verifica: `CollectionsCBackedTests` 5/5; MiniTest `collections/hll`,
 `bag_heap_trie_surface`, `graph_ring_sparse_surface`, `default_surface`,
 `typed_containers_parity`, `typed_container_reassign_parity` verdi su IL/PCode.

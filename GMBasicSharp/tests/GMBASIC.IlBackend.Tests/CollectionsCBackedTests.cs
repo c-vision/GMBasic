@@ -111,4 +111,36 @@ public class CollectionsCBackedTests
         s.Clear();
         Assert.Equal(0, s.Count);
     }
+
+    [Fact]
+    public void BinaryIndexedTree_Uses_C_Kernel()
+    {
+        var bit = new CommonLib.Collections.BinaryIndexedTree<double>([1.0, 2.0, 3.0, 4.0, 5.0]);
+        Assert.Equal(5, bit.Count);
+        Assert.Equal(6.0, bit.Query(2));
+        Assert.Equal(9.0, bit.QueryRange(1, 3));
+        bit.Update(1, 10.0);
+        Assert.Equal(19.0, bit.QueryRange(1, 3));
+        Assert.Equal(0.0, bit.Query(-1));
+        Assert.Equal(0.0, bit.Query(5));
+        Assert.Equal(0.0, bit.QueryRange(3, 1));
+        var empty = new CommonLib.Collections.BinaryIndexedTree<double>([]);
+        Assert.Equal(0, empty.Count);
+        Assert.Equal(0.0, empty.Query(0));
+    }
+
+    [Fact]
+    public void ConsistentHash_Uses_C_Kernel()
+    {
+        var ring = new CommonLib.Collections.ConsistentHash<string>(
+            ["s1", "s2", "s3"], 100);
+        Assert.Equal("s3", ring.GetNode("user:123"));
+        ring.AddNode("s4");
+        Assert.Equal("s3", ring.GetNode("user:123"));
+        ring.RemoveNode("s4");
+        Assert.Equal("s3", ring.GetNode("user:123"));
+        Assert.Throws<ArgumentException>(() => ring.RemoveNode("s4"));
+        Assert.Throws<InvalidOperationException>(() =>
+            new CommonLib.Collections.ConsistentHash<string>([], 100).GetNode("x"));
+    }
 }

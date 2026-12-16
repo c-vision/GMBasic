@@ -135,6 +135,38 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_free_strings", CallingConvention = CallingConvention.Cdecl)]
     private static extern void FreeStrings(IntPtr arr, int n);
 
+    // ── BinaryIndexedTree ──────────────────────────────────────────────────
+    [DllImport(Lib, EntryPoint = "gmb_colf_bitree_create", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern long BitreeCreate([In] double[]? vals, int n);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_bitree_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void BitreeFree(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_bitree_update", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void BitreeUpdate(long h, int idx, double delta);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_bitree_query", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double BitreeQuery(long h, int idx);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_bitree_query_range", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double BitreeQueryRange(long h, int lo, int hi);
+
+    // ── ConsistentHash ─────────────────────────────────────────────────────
+    [DllImport(Lib, EntryPoint = "gmb_colf_hashring_create", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern long HashRingCreate(int replicas);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_hashring_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void HashRingFree(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_hashring_add_node", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int HashRingAddNode(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string node);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_hashring_remove_node", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int HashRingRemoveNode(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string node);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_hashring_get_node", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr HashRingGetNode(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string key);
+
     private static string[] TakeStrings(IntPtr arr, int n)
     {
         if (arr == IntPtr.Zero || n <= 0)

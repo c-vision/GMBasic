@@ -147,3 +147,57 @@ void gmb_colf_free_strings(char** arr, int n)
     for (int i = 0; i < n; i++) free(arr[i]);
     free(arr);
 }
+
+/* ── BinaryIndexedTree ───────────────────────────────────────────────────── */
+
+int64_t gmb_colf_bitree_create(const double* vals, int n)
+{
+    int64_t h = gmb_collections_create(10);
+    if (h < 0) return h;
+    /* Come CommonLib: costruzione con Update sequenziali (stesso ordine di arrotondamento). */
+    gmb_coll_bitree_init(h, NULL, n);
+    for (int i = 0; i < n; i++)
+        gmb_coll_bitree_update(h, i, vals ? vals[i] : 0.0);
+    return h;
+}
+
+void gmb_colf_bitree_free(int64_t h) { gmb_collections_free(h); }
+
+void gmb_colf_bitree_update(int64_t h, int idx, double delta)
+{
+    gmb_coll_bitree_update(h, idx, delta);
+}
+
+double gmb_colf_bitree_query(int64_t h, int idx)
+{
+    return gmb_coll_bitree_query(h, idx);
+}
+
+double gmb_colf_bitree_query_range(int64_t h, int lo, int hi)
+{
+    return gmb_coll_bitree_query_range(h, lo, hi);
+}
+
+/* ── ConsistentHash ──────────────────────────────────────────────────────── */
+
+int64_t gmb_colf_hashring_create(int replicas)
+{
+    return gmb_hashring_create(replicas);
+}
+
+void gmb_colf_hashring_free(int64_t h) { gmb_hashring_free(h); }
+
+int gmb_colf_hashring_add_node(int64_t h, const char* node)
+{
+    return gmb_hashring_add_node(h, node);
+}
+
+int gmb_colf_hashring_remove_node(int64_t h, const char* node)
+{
+    return gmb_hashring_remove_node(h, node);
+}
+
+const char* gmb_colf_hashring_get_node(int64_t h, const char* key)
+{
+    return gmb_hashring_get_node(h, key);
+}
