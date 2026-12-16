@@ -162,6 +162,14 @@ double gmb_anf_rmt_tightness(double observed, double bound);
 void   gmb_anf_svm_fit(const double* x, const double* y, int n, int d, int k, double c, int max_iter, double* w);
 int    gmb_anf_svm_predict(const double* w, const double* x, int d, int k);
 
+/* ── Distribuzioni multivariate e copule (CommonLib.Numerics.Stats) ──────────────────────── */
+double gmb_anf_mv_gauss_logpdf(int d, const double* x, const double* loc, const double* cov);
+double gmb_anf_mv_gauss_pdf(int d, const double* x, const double* loc, const double* cov);
+double gmb_anf_mv_student_pdf(int d, const double* x, const double* loc, const double* cov, double nu);
+double gmb_anf_copula_clayton_cdf(double u, double v, double theta);
+double gmb_anf_copula_gumbel_cdf(double u, double v, double theta);
+double gmb_anf_copula_frank_cdf(double u, double v, double theta);
+
 #ifdef __cplusplus
 }
 #endif

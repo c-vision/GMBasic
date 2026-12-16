@@ -1,8 +1,6 @@
 // FILE: StdLib.Numerics.Stats.cs
 // ReSharper disable CheckNamespace
 
-using MathNet.Numerics.Distributions;
-using MathNet.Numerics.Statistics;
 // ReSharper disable InconsistentNaming
 
 namespace CommonLib;
@@ -420,25 +418,6 @@ public static partial class Numerics
 
     public static double NcFSf(double d1, double d2, double nc, double x) => StatsDistNative.NcFSf(d1, d2, nc, x);
 
-    private static double NcTTilde(double df, double mu, double x)
-    {
-        var phi = 0.5 * SpecialErfc(mu / Math.Sqrt(2.0));
-        var half = 0.5 * mu * mu;
-        var y = (x * x) / (x * x + df);
-        var powr = Math.Exp(-half);
-        double sum = 0.0;
-        for (var j = 0; j < 400; j++)
-        {
-            var pj = powr / Math.Exp(SpecialLGamma(j + 1.0));
-            var qj = mu / (Math.Sqrt(2.0) * Math.Exp(SpecialLGamma(j + 1.5))) * powr;
-            sum += pj * SpecialBetaInc(j + 0.5, df / 2.0, y)
-                 + qj * SpecialBetaInc(j + 1.0, df / 2.0, y);
-            if (j > half && Math.Abs(pj) + Math.Abs(qj) < 1e-18) break;
-            powr *= half;
-        }
-        return phi + 0.5 * sum;
-    }
-
     public static double NcTCdf(double df, double nc, double x)
     {
         if (df <= 0) return double.NaN;
@@ -569,74 +548,36 @@ public static partial class Numerics
         return AnalysisNative.RmtPrincipalAngle(u, v);
     }
 
-    private static bool MvPrepare(double[] x, double[] loc, double[] cov, out double halfLogdet, out double q)
-    {
-        halfLogdet = 0; q = 0;
-        var d = x.Length;
-        if (d <= 0 || loc.Length < d || cov.Length < d * d) return false;
-        var L = new double[d, d];
-        var y = new double[d];
-        for (var i = 0; i < d; i++)
-            for (var j = 0; j <= i; j++)
-            {
-                var s = cov[i * d + j];
-                for (var k = 0; k < j; k++) s -= L[i, k] * L[j, k];
-                if (i == j) { if (s <= 0) return false; L[i, j] = Math.Sqrt(s); }
-                else L[i, j] = s / L[j, j];
-            }
-        for (var i = 0; i < d; i++) halfLogdet += Math.Log(L[i, i]);
-        for (var i = 0; i < d; i++)
-        {
-            var s = x[i] - loc[i];
-            for (var j = 0; j < i; j++) s -= L[i, j] * y[j];
-            y[i] = s / L[i, i];
-        }
-        for (var i = 0; i < d; i++) q += y[i] * y[i];
-        return true;
-    }
-
-
     public static double MvGaussLogPdf(double[] x, double[] loc, double[] cov)
     {
-        if (!MvPrepare(x, loc, cov, out var hl, out var q)) return double.NaN;
-        return -0.5 * q - hl - 0.5 * x.Length * Math.Log(2.0 * Math.PI);
+        var d = x.Length;
+        if (d <= 0 || loc.Length < d || cov.Length < d * d) return double.NaN;
+        return AnalysisNative.MvGaussLogPdf(x, loc, cov);
     }
 
-    public static double MvGaussPdf(double[] x, double[] loc, double[] cov) => Math.Exp(MvGaussLogPdf(x, loc, cov));
+    public static double MvGaussPdf(double[] x, double[] loc, double[] cov)
+    {
+        var d = x.Length;
+        if (d <= 0 || loc.Length < d || cov.Length < d * d) return double.NaN;
+        return AnalysisNative.MvGaussPdf(x, loc, cov);
+    }
 
     public static double MvStudentPdf(double[] x, double[] loc, double[] cov, double nu)
     {
         if (nu <= 0) return double.NaN;
-        if (double.IsInfinity(nu)) return MvGaussPdf(x, loc, cov);
-        if (!MvPrepare(x, loc, cov, out var hl, out var q)) return double.NaN;
         var d = x.Length;
-        var lognorm = SpecialLGamma(0.5 * (nu + d)) - SpecialLGamma(0.5 * nu) - 0.5 * d * Math.Log(nu * Math.PI);
-        return Math.Exp(lognorm - hl - 0.5 * (nu + d) * Math.Log(1.0 + q / nu));
+        if (d <= 0 || loc.Length < d || cov.Length < d * d) return double.NaN;
+        return AnalysisNative.MvStudentPdf(x, loc, cov, nu);
     }
 
     public static double CopulaClaytonCdf(double u, double v, double theta)
-    {
-        if (theta <= 0 || u <= 0 || u >= 1 || v <= 0 || v >= 1) return double.NaN;
-        var x = Math.Pow(u, -theta) + Math.Pow(v, -theta) - 1.0;
-        return x > 0 ? Math.Pow(x, -1.0 / theta) : 0.0;
-    }
+        => AnalysisNative.CopulaClaytonCdf(u, v, theta);
 
     public static double CopulaGumbelCdf(double u, double v, double theta)
-    {
-        if (theta < 1 || u <= 0 || u >= 1 || v <= 0 || v >= 1) return double.NaN;
-        var a = Math.Pow(-Math.Log(u), theta);
-        var b = Math.Pow(-Math.Log(v), theta);
-        return Math.Exp(-Math.Pow(a + b, 1.0 / theta));
-    }
+        => AnalysisNative.CopulaGumbelCdf(u, v, theta);
 
     public static double CopulaFrankCdf(double u, double v, double theta)
-    {
-        if (theta <= 0 || u <= 0 || u >= 1 || v <= 0 || v >= 1) return double.NaN;
-        var a = Math.Exp(-theta * u);
-        var b = Math.Exp(-theta * v);
-        var e = Math.Exp(-theta);
-        return -Math.Log(1.0 + (a - 1.0) * (b - 1.0) / (e - 1.0)) / theta;
-    }
+        => AnalysisNative.CopulaFrankCdf(u, v, theta);
 
     /// <summary>
     /// Calcola la funzione di densità di probabilità (PDF) della distribuzione Beta.

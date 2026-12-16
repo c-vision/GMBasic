@@ -143,6 +143,24 @@ internal static class AnalysisNative
     private static extern int NativeKMeans(double[] data, int n, int k, int maxIter,
         [Out] double[] centroids, int cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_mv_gauss_logpdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMvGaussLogPdf(int d, double[] x, double[] loc, double[] cov);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_mv_gauss_pdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMvGaussPdf(int d, double[] x, double[] loc, double[] cov);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_mv_student_pdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeMvStudentPdf(int d, double[] x, double[] loc, double[] cov, double nu);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_copula_clayton_cdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeCopulaClayton(double u, double v, double theta);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_copula_gumbel_cdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeCopulaGumbel(double u, double v, double theta);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_copula_frank_cdf", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativeCopulaFrank(double u, double v, double theta);
+
     /* i buffer dei risultati sono allocati dal runtime: vanno liberati con `free` */
     [DllImport("libc", EntryPoint = "free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void libc_free(IntPtr p);
@@ -321,4 +339,17 @@ internal static class AnalysisNative
             throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto K-means.");
         return centroids;
     }
+
+    internal static double MvGaussLogPdf(double[] x, double[] loc, double[] cov)
+        => NativeMvGaussLogPdf(x.Length, x, loc, cov);
+
+    internal static double MvGaussPdf(double[] x, double[] loc, double[] cov)
+        => NativeMvGaussPdf(x.Length, x, loc, cov);
+
+    internal static double MvStudentPdf(double[] x, double[] loc, double[] cov, double nu)
+        => NativeMvStudentPdf(x.Length, x, loc, cov, nu);
+
+    internal static double CopulaClaytonCdf(double u, double v, double theta) => NativeCopulaClayton(u, v, theta);
+    internal static double CopulaGumbelCdf(double u, double v, double theta) => NativeCopulaGumbel(u, v, theta);
+    internal static double CopulaFrankCdf(double u, double v, double theta) => NativeCopulaFrank(u, v, theta);
 }

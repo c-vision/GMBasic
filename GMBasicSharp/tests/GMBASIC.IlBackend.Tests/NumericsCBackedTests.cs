@@ -376,4 +376,21 @@ public class NumericsCBackedTests
         var centroids = CommonLib.Numerics.KMeansCluster([10.0, 11.0, 1.0, 2.0], 2, seed: 42);
         Assert.Equal([1.5, 10.5], centroids);
     }
+
+    [Fact]
+    public void Stats_Mv_Copula_ZTest_Use_C_Kernels()
+    {
+        var logpdf = CommonLib.Numerics.MvGaussLogPdf([0.0], [0.0], [1.0]);
+        AssertClose(-0.5 * Math.Log(2.0 * Math.PI), logpdf, 1e-12);
+        AssertClose(Math.Exp(logpdf), CommonLib.Numerics.MvGaussPdf([0.0], [0.0], [1.0]), 1e-12);
+        AssertClose(Math.Exp(logpdf),
+            CommonLib.Numerics.MvStudentPdf([0.0], [0.0], [1.0], double.PositiveInfinity), 1e-12);
+        AssertClose(1.0 / Math.Sqrt(7.0), CommonLib.Numerics.CopulaClaytonCdf(0.5, 0.5, 2.0), 1e-12);
+        Assert.True(double.IsNaN(CommonLib.Numerics.CopulaGumbelCdf(0.5, 0.5, 0.5)));
+
+        var z = CommonLib.Numerics.ZTestOneSample([1.0, 2.0, 3.0, 4.0], 0.0, 1.0);
+        AssertClose(5.0, z.Statistic, 1e-12);
+        AssertClose(5.733031438470704e-07, z.PValue, 1e-15);
+        Assert.True(double.IsNaN(z.DegreesOfFreedom));
+    }
 }

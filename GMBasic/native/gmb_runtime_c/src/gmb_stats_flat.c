@@ -149,6 +149,11 @@ int gmb_stf_normaltest(const double* x, int n, double* stat, double* p, double* 
     return stf_take(gmb_normaltest(xv), stat, p, df);
 }
 
+int gmb_stf_ztest(const double* x, int n, double mu, double sigma, double* stat, double* p, double* df) {
+    gmb_val_t xv = stf_list(x, n);
+    return stf_take(gmb_ztest(xv, gmb_make_val_double(mu), gmb_make_val_double(sigma)), stat, p, df);
+}
+
 /* Copia una lista del dict in un buffer C (capacità `cap`); ritorna gli elementi copiati. */
 static int stf_copy_list(gmb_dict_t d, const char* key, double* out, int cap) {
     gmb_list_t l = gmb_val_as_list(gmb_dict_get(d, key));

@@ -372,3 +372,18 @@ double* gmb_anf_solve_ivp(gmb_anf_fn_ode_t f, void* ctx, const double* y0, int y
 
 double gmb_anf_vector_dot(const double* a, int alen, const double* b, int blen) { return gmb_vector_dot_flat(a, alen, b, blen); }
 double gmb_anf_vector_norm(const double* a, int alen) { return gmb_vector_norm_flat(a, alen); }
+
+/* ── Distribuzioni multivariate e copule ────────────────────────────────────────────────── */
+
+double gmb_anf_mv_gauss_logpdf(int d, const double* x, const double* loc, const double* cov) {
+    return gmb_mv_gauss_logpdf(d, x, loc, cov);
+}
+double gmb_anf_mv_gauss_pdf(int d, const double* x, const double* loc, const double* cov) {
+    return gmb_mv_gauss_pdf(d, x, loc, cov);
+}
+double gmb_anf_mv_student_pdf(int d, const double* x, const double* loc, const double* cov, double nu) {
+    return gmb_mv_student_pdf(d, x, loc, cov, nu);
+}
+double gmb_anf_copula_clayton_cdf(double u, double v, double theta) { return gmb_copula_clayton_cdf(u, v, theta); }
+double gmb_anf_copula_gumbel_cdf(double u, double v, double theta) { return gmb_copula_gumbel_cdf(u, v, theta); }
+double gmb_anf_copula_frank_cdf(double u, double v, double theta) { return gmb_copula_frank_cdf(u, v, theta); }

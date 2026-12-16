@@ -93,6 +93,10 @@ internal static class HypothesisNative
         out double nobs, out double vmin, out double vmax, out double mean,
         out double variance, out double skewness, out double kurtosis);
 
+    [DllImport(Lib, EntryPoint = "gmb_stf_ztest", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeZTest(double[] x, int n, double mu, double sigma,
+        out double stat, out double p, out double df);
+
     private static StatisticalTestResult Result(int ok, double stat, double p, double df)
     {
         if (ok == 0)
@@ -179,6 +183,13 @@ internal static class HypothesisNative
         var ok = NativeGmmEm1d(x, x.Length, k, iters, mu, variance, weight);
         if (ok == 0) throw new InvalidOperationException("STATS: il kernel C ha rifiutato l'input di GMM EM 1D.");
         return (mu, variance, weight);
+    }
+
+    internal static StatisticalTestResult ZTest(double[] x, double mu, double sigma)
+    {
+        var ok = NativeZTest(x, x.Length, mu, sigma, out var stat, out var p, out _);
+        var res = Result(ok, stat, p, double.NaN);
+        return res;
     }
 
     internal static StatisticalTestResult NormalityTest(double[] x)

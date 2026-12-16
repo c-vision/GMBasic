@@ -66,7 +66,12 @@ argmin_alloc/above_mask_alloc`); restano in C# solo rappresentazione, `Map/Clamp
 (`gmb_ts_rolling_regression`), `KMeansCluster` (`gmb_kmeans_max` deterministico, ordinato),
 `MaxDrawdown`/`ConditionalVaR` (`gmb_analysis_extra.c`), `MaxReturn` (via `gmb_anf_max`);
 restano `AutoCorrelation` (MathNet, non usata dal runtime) e `SubtractRowVector` come
-orchestrazione.
+orchestrazione. In `Stats.cs`/`StatsCommon.cs`/`HypothesisTests.cs`: `MvGaussLogPdf/Pdf`,
+`MvStudentPdf`, `CopulaClayton/Gumbel/FrankCdf` → kernel C `gmb_mv_*`/`gmb_copula_*`;
+`ZTestOneSample` → `gmb_stf_ztest`; rimossi gli helper privati managed morti
+(`SkewTestZ`, `KurtosisTestZ`, `NcTTilde`, `PearsonPValue`, `MvPrepare`, `StudentResult`,
+`HypergeometricProbability`, `KolmogorovSmirnovInsideProbability`, `EvaluatePolynomial`,
+`SampleVariance`) e gli `using MathNet` residui in quei file.
 
 ## commonlib/ — utility CommonLib senza riferimenti (4 file, 204 righe)
 
