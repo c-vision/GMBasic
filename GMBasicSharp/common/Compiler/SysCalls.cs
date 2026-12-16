@@ -569,7 +569,7 @@ public enum SysCall : ushort
     // P4 (motore 3D): lampade, fog, FAR, cielo, colormap a 32 livelli, thing, flag di oggetto.
     SCENE_LAMP = 499,       // (n, x, y, z, raggio, quantità)          → gmb_scene_lamp
     SCENE_LAMP_SPOT = 500,  // (n, x, y, z, raggio, quantità, dx, dy, dz, angolo) → gmb_scene_lamp_spot
-    SCENE_FOG = 501,        // (distanza)                              → gmb_scene_fog
+    SCENE_FOG = 501,        // (distanza) | (distanza, r, g, b)        → gmb_scene_fog / gmb_scene_fog_color
     SCENE_FAR = 502,        // (distanza)                              → gmb_scene_far
     SCENE_SKY = 503,        // (repeat, shift)                         → gmb_scene_sky
     SCENE_COLORMAP = 504,   // ()                                      → gmb_scene_colormap

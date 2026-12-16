@@ -118,22 +118,15 @@ static int gmb3d_normalize_n(const float n[3], float* nx, float* ny, float* nz)
 }
 
 /* Fog e color map: UNA formula per il nucleo scalare e per ogni canale RGB.
- * M-FOG-COLOR: `fogc` e' il colore d'arrivo del canale; la forma a 1 argomento
- * (fogc = 0) resta esattamente `lv*k + 0.5`. */
+ * `fogc` e' il colore d'arrivo del canale; la forma a 1 argomento (fogc = 0)
+ * resta `lv*k + 0.5`. Con lv e fogc in 0..255 e k in 0..1 il risultato arrotondato
+ * sta gia' in 0..255: il clamp non serve. */
 static int gmb3d_fog_apply_c(int lv, int fogc, const gmb_3d_env_t* env, float dist)
 {
     float k = 1.0f - dist * env->inv_fog;
     if (k < 0.0f) k = 0.0f;
     if (k > 1.0f) k = 1.0f;
-    if (fogc == 0) return (int)((float)lv * k + 0.5f);
-    int v = (int)((float)lv * k + (float)fogc * (1.0f - k) + 0.5f);
-    if (v < 0) v = 0; else if (v > 255) v = 255;
-    return v;
-}
-
-static int gmb3d_fog_apply(int lv, const gmb_3d_env_t* env, float dist)
-{
-    return gmb3d_fog_apply_c(lv, 0, env, dist);
+    return (int)((float)lv * k + (float)fogc * (1.0f - k) + 0.5f);
 }
 
 static int gmb3d_colormap_apply(int lv)
@@ -197,7 +190,7 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
     if (lv > 255) lv = 255;
 
     if (env->fog > 0.0f)                              /* buio alla distanza fog */
-        lv = gmb3d_fog_apply(lv, env, dist);
+        lv = gmb3d_fog_apply_c(lv, 0, env, dist);
     if (env->colormap)                                /* 32 livelli (C-SAME-COLORMAP) */
         lv = gmb3d_colormap_apply(lv);
     return (unsigned char)lv;
@@ -260,15 +253,12 @@ static void gmb3d_light_core_rgb(const gmb_3d_env_t* env, float x, float y, floa
 
     if (env->fog > 0.0f)
     {
-        if (env->fog_colored)
-        {
-            const int fc[3] = { env->fog_r, env->fog_g, env->fog_b };
-            for (int c = 0; c < 3; c++) lv[c] = gmb3d_fog_apply_c(lv[c], fc[c], env, dist);
-        }
-        else
-        {
-            for (int c = 0; c < 3; c++) lv[c] = gmb3d_fog_apply(lv[c], env, dist);
-        }
+        const int fc[3] = {
+            env->fog_colored ? (int)env->fog_r : 0,
+            env->fog_colored ? (int)env->fog_g : 0,
+            env->fog_colored ? (int)env->fog_b : 0
+        };
+        for (int c = 0; c < 3; c++) lv[c] = gmb3d_fog_apply_c(lv[c], fc[c], env, dist);
     }
     if (env->colormap)
         for (int c = 0; c < 3; c++) lv[c] = gmb3d_colormap_apply(lv[c]);

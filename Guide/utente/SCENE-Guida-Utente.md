@@ -735,6 +735,12 @@ scelto: alla distanza `d` il pixel è `r, g, b` (non il colore del fondo). La fo
 riporta il colore a nero; `SCENE RESET` azzera distanza e colore. Un comando rifiutato non
 cambia lo stato della nebbia.
 
+**Software e hardware non sono byte-identici.** Il raster software calcola la luce e applica il
+fog **per pixel**, nel punto interpolato del triangolo; il renderer hardware li valuta **per
+vertice** e interpola il risultato sulla faccia. I due percorsi usano lo stesso nucleo RGB per
+canale, ma la parità byte-per-byte col raster non è garantita su triangoli grandi (la fusione
+verso `r, g, b` varia lungo la faccia) o con texture (campionamento e filtraggio differiscono).
+
 ```basic
 SCENE FOG 40, 180, 200, 220   ' foschia azzurra: alla distanza 40 il pixel tende a (180,200,220)
 ```
@@ -929,10 +935,11 @@ Sceglie il **renderer** della scena (Piano-Motore-3D §PH). Esistono due percors
 * **software** (il riferimento): il rasterizzatore deterministico in `gmb_3d_frame.c`, sempre
   disponibile, base di golden, hash e MiniTest;
 * **hardware** (livello 2): OpenGL 3.2 core **offscreen** su macOS, con contesto CGL e funzioni GL
-  caricate a runtime (`gmb_3d_hw.c`), FBO RGBA8 + depth24, triangoli già clippati e luci per
-  vertice, texture/masked/translucente/tinta, linee `GL_LINES` con lo stesso clip e bias del
-  raster software, readback RGBA→ARGB prima di `HASH`/`SAVE`/`PRESENT`. Fuori da macOS
-  `SCENE.HWAVAIL()` vale `0` e il renderer resta software.
+  caricate a runtime (`gmb_3d_hw.c`), FBO RGBA8 + depth24, triangoli già clippati, luce e fog **per
+  vertice** (non per pixel), texture/masked/translucente/tinta, linee `GL_LINES` con lo stesso clip
+  e bias del raster software, readback RGBA→ARGB prima di `HASH`/`SAVE`/`PRESENT`. Fuori da macOS
+  `SCENE.HWAVAIL()` vale `0` e il renderer resta software. La parità byte-per-byte col raster
+  software non è garantita su triangoli grandi o con texture (vedi `SCENE FOG` e `M-HW-PARITY`).
 
 Il default è **auto**: l'hardware si usa solo se `SCENE.HWAVAIL() = 1` **e** il video è reale
 (finestra/present attivo); in headless (MiniTest, strumenti, CI) auto resta software.

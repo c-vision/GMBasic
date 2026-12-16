@@ -300,6 +300,15 @@ static int g_scene_clampi(int64_t v)
     return (v < 0) ? 0 : (v > 255 ? 255 : (int)v);
 }
 
+/* Canale di colore 0..255: il clamp viene PRIMA del cast, così un double finito
+ * enorme (es. 1e30) non arriva mai a un cast intero fuori range (UB in C). */
+static int g_scene_color_byte(double v)
+{
+    if (v <= 0.0) return 0;
+    if (v >= 255.0) return 255;
+    return g_scene_clampi((int64_t)(v + 0.5));
+}
+
 /* --- comandi -------------------------------------------------------------- */
 
 int64_t gmb_scene_reset(void)
@@ -892,9 +901,9 @@ int64_t gmb_scene_fog_color(double d, double r, double g, double b)
     if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE FOG: colore non finito", b);
     if (frc != GMB_3D_OK) return frc;
     return scene_fog_set(d, 1,
-                         g_scene_clampi((int64_t)(r + 0.5)),
-                         g_scene_clampi((int64_t)(g + 0.5)),
-                         g_scene_clampi((int64_t)(b + 0.5)));
+                         g_scene_color_byte(r),
+                         g_scene_color_byte(g),
+                         g_scene_color_byte(b));
 }
 
 int64_t gmb_scene_far(double d)
