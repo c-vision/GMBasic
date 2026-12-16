@@ -2599,6 +2599,7 @@ char* gmb_url_encode(const char* input);
 char* gmb_js_encode(const char* input);
 char* gmb_upload_safe_name(const char* input);
 const char* gmb_upload_detect_type(const uint8_t* data, size_t len);
+int gmb_upload_allowed_extension(const char* file_name, const char* const* allowed, int count);
 /* Session store nativo (HTTP.SESSIONCREATE / GMBSESSION). */
 char* gmb_session_create(const char* user, const char* role);
 int gmb_session_verify(const char* id);

@@ -515,7 +515,6 @@ static int64_t net_alloc(gmb_net_sock_t sock, int is_udp, int is_listener)
     close(sock);
     return -1;
 }
-
 /* valorizza la porta locale dell'handle (getsockname) */
 static void net_update_local_port(gmb_net_handle_t* h)
 {
@@ -531,14 +530,12 @@ static void net_update_local_port(gmb_net_handle_t* h)
         h->local_port = ntohs(sa.sin_port);
 #endif
 }
-
 static gmb_net_handle_t* net_get(int64_t handle)
 {
     if (handle <= 0 || handle >= GMB_NET_MAX_HANDLES) return NULL;
     gmb_net_handle_t* h = &g_handles[handle];
     return h->in_use ? h : NULL;
 }
-
 static void net_release(int64_t handle)
 {
     void* wake_list[GMB_NET_MAX_WAITERS];
@@ -567,7 +564,6 @@ static void net_release(int64_t handle)
     for (int i = 0; i < nw; i++)
         if (wake && wake_list[i]) wake(wctx, wake_list[i]);
 }
-
 /* V7c: generation token corrente dell'handle (0 = handle non valido/chiuso). Il
  * backend parcheggiato la confronta al retry per rilevare il riuso dello slot. */
 uint32_t gmb_net_handle_gen(int64_t handle)
@@ -579,14 +575,12 @@ uint32_t gmb_net_handle_gen(int64_t handle)
     gmb_net_unlock(&g_net_lock);
     return g;
 }
-
 int gmb_net_handle_fd(int64_t handle)
 {
     gmb_net_handle_t* h = net_get(handle);
     if (!h) return -1;
     return (int)h->sock;
 }
-
 int64_t gmb_net_tcp_listen(const char* host, int port)
 {
     gmb_net_sock_t sock = socket(AF_INET, SOCK_STREAM, 0);
@@ -609,7 +603,6 @@ int64_t gmb_net_tcp_listen(const char* host, int port)
     }
     return h;
 }
-
 int64_t gmb_net_tcp_connect(const char* host, int port)
 {
     struct addrinfo hints, *res = NULL;
@@ -649,7 +642,6 @@ int64_t gmb_net_tcp_connect(const char* host, int port)
     }
     return h;
 }
-
 /* §16: connect non-bloccante da un indirizzo GIÀ risolto (corpo condiviso con
  * connect_start; il VM/C lo usa dopo la risoluzione DNS asincrona nel pool).
  * Ritorna handle>0 e imposta *pending: 0 = connesso subito, 1 = in corso
@@ -688,7 +680,6 @@ int64_t gmb_net_tcp_connect_addr(const uint8_t* sa, int sa_len, int* pending)
     }
     return h;
 }
-
 /* V7b: connect non-bloccante con risoluzione DNS SINCRONA (usato dal backend C99
  * coi green-thread e come fallback del VM/C a pool DNS pieno). Il VM/C preferisce
  * il path §16 (gmb_net_dns_resolve_start + gmb_net_tcp_connect_addr).
@@ -707,7 +698,6 @@ int64_t gmb_net_tcp_connect_start(const char* host, int port, int* pending)
     freeaddrinfo(res);
     return h;
 }
-
 /* V7b: completa il connect non-bloccante (dopo il park su POLLOUT).
  * Ritorna 0 = connesso, -1 = fallito (SO_ERROR). */
 int gmb_net_connect_finish(int64_t handle)
@@ -721,7 +711,6 @@ int gmb_net_connect_finish(int64_t handle)
     net_update_local_port(h);
     return 0;
 }
-
 /* ============================================================================
  * §16: pool DNS asincrono. getaddrinfo è bloccante e congelerebbe i worker
  * cooperativi della VM/C: ogni job gira su un thread dedicato (detached) e
@@ -733,7 +722,6 @@ int gmb_net_connect_finish(int64_t handle)
  * sincrono (gmb_net_tcp_connect_start).
  * ============================================================================ */
 #define GMB_DNS_MAX_JOBS 16
-
 typedef struct {
     int64_t id;                 /* monotono, mai riusato */
     char host[256];
@@ -747,14 +735,11 @@ typedef struct {
     socklen_t addr_len;
     int rfd, wfd;               /* pipe di completamento (rfd parcheggiabile) */
 } gmb_dns_job_t;
-
 static gmb_dns_job_t g_dns_jobs[GMB_DNS_MAX_JOBS];
 static gmb_net_lock_t g_dns_lock;
 static int64_t g_dns_next_id = 1;
 static int g_dns_active = 0;
-
 #if !defined(_WIN32) && !defined(_WIN64)
-
 /* Chiamato SEMPRE sotto g_dns_lock. */
 static void dns_release_locked(gmb_dns_job_t* j)
 {
@@ -763,7 +748,6 @@ static void dns_release_locked(gmb_dns_job_t* j)
     j->in_use = 0;
     g_dns_active--;
 }
-
 static void* gmb_dns_worker(void* arg)
 {
     pthread_detach(pthread_self());
@@ -794,9 +778,7 @@ static void* gmb_dns_worker(void* arg)
     if (!abandoned) { char b = 1; ssize_t wr = write(wfd, &b, 1); (void)wr; }
     return NULL;
 }
-
 #endif /* !_WIN32 */
-
 /* Avvia la risoluzione asincrona di host:port. Ritorna l'id del job (>0) o -1
  * (pool pieno/host nullo/piattaforma senza pipe → il chiamante usa il path
  * sincrono). */
@@ -836,7 +818,6 @@ int64_t gmb_net_dns_resolve_start(const char* host, int port)
     return id;
 #endif
 }
-
 /* Ritorna l'fd parcheggiabile (POLLIN) del job, o -1. */
 int gmb_net_dns_job_fd(int64_t id)
 {
@@ -853,7 +834,6 @@ int gmb_net_dns_job_fd(int64_t id)
     return fd;
 #endif
 }
-
 /* Consuma un job COMPLETATO (il byte nella pipe ha già svegliato il chiamante).
  * out_sa/out_len: sockaddr risolto (buffer del chiamante). Ritorna 0 = risolto,
  * -1 = fallito/job sconosciuto/non ancora done. Libera lo slot in ogni caso. */
@@ -888,7 +868,6 @@ int gmb_net_dns_resolve_finish(int64_t id, uint8_t* out_sa, int sa_cap, int* out
     return -1;
 #endif
 }
-
 /* Abbandona un job (timeout del connect / task liberato col job in volo). Se il
  * worker è ancora in volo lo slot resta in_use e viene liberato dal worker al
  * completamento (nessun write sulla pipe). Sicuro su id mai riusati. */
@@ -912,7 +891,6 @@ void gmb_net_dns_cancel(int64_t id)
     gmb_net_unlock(&g_dns_lock);
 #endif
 }
-
 int64_t gmb_net_tcp_accept(int64_t listener)
 {
     gmb_net_handle_t* h = net_get(listener);
@@ -937,7 +915,6 @@ int64_t gmb_net_tcp_accept(int64_t listener)
     }
     return ch;
 }
-
 int gmb_net_tcp_send(int64_t handle, const uint8_t* data, size_t len)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -955,7 +932,6 @@ int gmb_net_tcp_send(int64_t handle, const uint8_t* data, size_t len)
     }
     return sent;
 }
-
 int gmb_net_tcp_recv(int64_t handle, uint8_t* buf, size_t len)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -963,7 +939,6 @@ int gmb_net_tcp_recv(int64_t handle, uint8_t* buf, size_t len)
     int n = (int)recv(h->sock, buf, len, 0);
     return n; /* 0 = chiuso, -1 = EAGAIN (non disponibile) */
 }
-
 /* NET.PEEK(handle, n): sbircia fino a n byte SENZA rimuoverli dal buffer (MSG_PEEK). */
 int gmb_net_tcp_peek(int64_t handle, uint8_t* buf, size_t len)
 {
@@ -972,7 +947,6 @@ int gmb_net_tcp_peek(int64_t handle, uint8_t* buf, size_t len)
     int n = (int)recv(h->sock, buf, len, MSG_PEEK);
     return n;
 }
-
 /* gmb_net_tcp_peek_str: NET.PEEK(handle, numBytes) → stringa (parità IL IlRuntime.TcpPeek).
  * Handle invalido → stringa vuota. */
 gmb_string_t gmb_net_tcp_peek_str(int64_t handle, int len)
@@ -988,12 +962,10 @@ gmb_string_t gmb_net_tcp_peek_str(int64_t handle, int len)
     free(buf);
     return s;
 }
-
 void gmb_net_tcp_close(int64_t handle)
 {
     net_release(handle);
 }
-
 int64_t gmb_net_udp_open(int port)
 {
     gmb_net_sock_t sock = socket(AF_INET, SOCK_DGRAM, 0);
@@ -1017,7 +989,6 @@ int64_t gmb_net_udp_open(int port)
     }
     return h;
 }
-
 int gmb_net_udp_send(int64_t handle, const char* host, int port, const uint8_t* data, size_t len)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -1032,7 +1003,6 @@ int gmb_net_udp_send(int64_t handle, const char* host, int port, const uint8_t* 
     if (h->local_port == 0) net_update_local_port(h);
     return r;
 }
-
 int gmb_net_udp_recv(int64_t handle, uint8_t* buf, size_t len, char* from_host, int from_host_cap, int* from_port)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -1056,12 +1026,10 @@ int gmb_net_udp_recv(int64_t handle, uint8_t* buf, size_t len, char* from_host, 
     }
     return n;
 }
-
 void gmb_net_udp_close(int64_t handle)
 {
     net_release(handle);
 }
-
 /* ============================================================================
  * Introspezione (funzioni NET: CONN/REMOTEIP/REMOTEPORT/LOCALPORT/LOCALHOST/GETHOSTIP)
  * ============================================================================ */
@@ -1072,7 +1040,6 @@ int gmb_net_conn(int64_t handle)
     /* il listener "esiste" (CONN su listener → 1? PCodeVM: handle attivo) */
     return 1;
 }
-
 /* RECV(handle): byte disponibili da leggere (ioctl FIONREAD) — parità C# TcpRecv avail. */
 int gmb_net_tcp_available(int64_t handle)
 {
@@ -1088,7 +1055,6 @@ int gmb_net_tcp_available(int64_t handle)
     return n > 0 ? n : 0;
 #endif
 }
-
 int gmb_net_remote_ip(int64_t handle, char* out, int cap)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -1122,7 +1088,6 @@ int gmb_net_remote_ip(int64_t handle, char* out, int cap)
 #endif
     return -1;
 }
-
 int gmb_net_remote_port(int64_t handle)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -1140,7 +1105,6 @@ int gmb_net_remote_port(int64_t handle)
 #endif
     return 0;
 }
-
 int gmb_net_local_port(int64_t handle)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -1148,7 +1112,6 @@ int gmb_net_local_port(int64_t handle)
     if (h->local_port == 0) net_update_local_port(h);
     return h->local_port;
 }
-
 int gmb_net_local_host(char* out, int cap)
 {
     if (!out || cap <= 0) return -1;
@@ -1164,7 +1127,6 @@ int gmb_net_local_host(char* out, int cap)
     out[n] = '\0';
     return 0;
 }
-
 /* GETHOSTIP(host): risolve l'host in IP stringa (parità syscall VM/C 561). */
 int gmb_net_resolve_host(const char* host, char* out, int cap)
 {
@@ -1182,7 +1144,6 @@ int gmb_net_resolve_host(const char* host, char* out, int cap)
     }
     return -1;
 }
-
 int gmb_net_get_host_ip(const char* hostname, char* out, int cap)
 {
     if (!hostname || !out || cap <= 0) return -1;
@@ -1196,7 +1157,6 @@ int gmb_net_get_host_ip(const char* hostname, char* out, int cap)
     freeaddrinfo(res);
     return 0;
 }
-
 int gmb_net_tcp_shutdown(int64_t handle, const char* mode)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -1209,7 +1169,6 @@ int gmb_net_tcp_shutdown(int64_t handle, const char* mode)
     }
     return shutdown(h->sock, how);
 }
-
 int gmb_net_tcp_setopt(int64_t handle, const char* name, const char* value)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -1228,7 +1187,6 @@ int gmb_net_tcp_setopt(int64_t handle, const char* name, const char* value)
         return gmb_net_setsockopt(h->sock, SOL_SOCKET, SO_KEEPALIVE, &on, sizeof(on));
     return -1;
 }
-
 /* ============================================================================
  * SSL/TLS (OpenSSL libssl). Client: skip validazione certificato (coerente con
  * SslConnect C#). Listener: carica cert PFX/P12 o PEM.
@@ -1997,6 +1955,20 @@ static const gmb_net_hdr_pair* gmb_net_preset_table(const char* preset, int* cou
     return NULL;
 }
 
+int gmb_net_preset_headers(const char* preset, const char** names, const char** values, int cap)
+{
+    int n = 0;
+    const gmb_net_hdr_pair* t = gmb_net_preset_table(preset, &n);
+    if (!t || cap <= 0) return 0;
+    int k = n < cap ? n : cap;
+    for (int i = 0; i < k; i++)
+    {
+        if (names) names[i] = t[i].name;
+        if (values) values[i] = t[i].value;
+    }
+    return k;
+}
+
 /* base64 RFC 4648 (padding incluso) — unica sorgente per l'header Basic sia del
    percorso curl sia del pinned. Ritorna stringa malloc NUL-terminata. */
 static char* gmb_net_b64_encode(const uint8_t* raw, size_t len)
@@ -2242,7 +2214,7 @@ int gmb_http_parse_range(const char* header, long long total, long long* start, 
         if (*p < '0' || *p > '9') return 0;
         e = strtoll(p, &q, 10);
         while (*q == ' ') q++;
-        if (*q && *q != ',') return 0;          /* multi-range: corpo intero */
+        if (*q) return 0;                       /* multi-range/malformato: corpo intero */
         if (e <= 0) return 0;
         if (e > total) e = total;
         *start = total - e;
@@ -2257,13 +2229,13 @@ int gmb_http_parse_range(const char* header, long long total, long long* start, 
     {
         e = strtoll(p, &q, 10);
         while (*q == ' ') q++;
-        if (*q && *q != ',') return 0;          /* multi-range: corpo intero */
+        if (*q) return 0;                       /* multi-range/malformato: corpo intero */
         if (e < s) return 0;                    /* malformato: corpo intero */
     }
     else
     {
         while (*p == ' ') p++;
-        if (*p && *p != ',') return 0;
+        if (*p) return 0;
         e = total - 1;                          /* "bytes=100-" → fino alla fine */
     }
     if (s >= total) return -1;                  /* non soddisfacibile → 416 */
@@ -3901,7 +3873,7 @@ static int http_ip_in_list(const char* csv, uint32_t ip)
     return 0;
 }
 
-static int http_ip_allowed(const char* ip, const char* allowed_csv, const char* blocked_csv)
+int gmb_http_ip_allowed(const char* ip, const char* allowed_csv, const char* blocked_csv)
 {
     uint32_t a = 0;
     if (!http_ip4_parse(ip, &a)) return 1; /* IP non risolvibile → fail-open sul parse */
@@ -3929,6 +3901,14 @@ static const char* const http_sec_headers[][2] = {
     { "X-Permitted-Cross-Domain-Policies", "none" },
 };
 #define GMB_HTTP_SEC_HEADERS_COUNT (sizeof(http_sec_headers) / sizeof(http_sec_headers[0]))
+
+int gmb_http_security_header(int idx, const char** name, const char** value)
+{
+    if (idx < 0 || (size_t)idx >= GMB_HTTP_SEC_HEADERS_COUNT) return 0;
+    if (name) *name = http_sec_headers[idx][0];
+    if (value) *value = http_sec_headers[idx][1];
+    return 1;
+}
 
 /* True se `extra` (righe "Nome: Valore\r\n") contiene gia' l'header `name` (case-insensitive). */
 static int http_extra_has(const char* extra, const char* name)
@@ -4329,18 +4309,18 @@ static const char* http_req_header(const gmb_http_request_t* req, const char* na
 }
 
 /* Il Content-Type merita compressione? (testo/JSON/SVG/JS/XML — non immagini/archivi) */
-static int http_ctype_is_compressible(const char* ct)
+int gmb_http_ctype_is_compressible(const char* ct)
 {
     if (!ct) return 0;
-    return strncmp(ct, "text/", 5) == 0 || strstr(ct, "json") || strstr(ct, "javascript")
-        || strstr(ct, "svg") || strstr(ct, "xml");
+    return strncasecmp(ct, "text/", 5) == 0 || strcasestr(ct, "json") || strcasestr(ct, "javascript")
+        || strcasestr(ct, "svg") || strcasestr(ct, "xml");
 }
 
 /* NEGOZIAZIONE della codifica: "br" (brotli, migliore sul testo) se il client la offre,
  * altrimenti "gzip"; NULL = risposta non compressa. Rispetta il rifiuto esplicito (q=0) e il
  * wildcard "*". Prima si guardava solo "gzip" con strstr: `Accept-Encoding: br` restava senza
  * compressione e un `gzip;q=0` (rifiuto) veniva comunque compresso. */
-static const char* http_pick_encoding(const char* accept_encoding)
+const char* gmb_http_pick_encoding(const char* accept_encoding)
 {
     const char* p;
     int br = 0, gzip = 0, star = 0;
@@ -4390,15 +4370,25 @@ static const char* http_pick_encoding(const char* accept_encoding)
 /* Comprime con l'algoritmo scelto se il corpo è abbastanza grande da guadagnarci.
  * Ritorna il buffer (malloc, da liberare) e la lunghezza, oppure NULL = invia l'originale.
  * Soglia 1 KB come le gambe managed. */
+unsigned char* gmb_http_compress_body(const char* algo, const unsigned char* body,
+                                      size_t len, size_t* out_len)
+{
+    static const unsigned char empty = 0;
+    if (out_len) *out_len = 0;
+    if (!algo) return NULL;
+    if (!body) { if (len) return NULL; body = &empty; }
+    if (strcmp(algo, "br") == 0)
+        /* qualità 5: la 11 (default) costa ~13x gzip su una pagina, inutile in linea */
+        return gmb_brotli_compress_q(body, len, out_len, 5);
+    return gmb_compress_data("gzip", body, len, out_len);
+}
+
 static unsigned char* http_encode_body(const char* algo, const char* body,
                                        size_t len, size_t* out_len)
 {
-    *out_len = 0;
+    if (out_len) *out_len = 0;
     if (!algo || !body || len < 1024) return NULL;
-    if (strcmp(algo, "br") == 0)
-        /* qualità 5: la 11 (default) costa ~13x gzip su una pagina, inutile in linea */
-        return gmb_brotli_compress_q((const unsigned char*)body, len, out_len, 5);
-    return gmb_compress_data("gzip", (const unsigned char*)body, len, out_len);
+    return gmb_http_compress_body(algo, (const unsigned char*)body, len, out_len);
 }
 
 /* ── File statici: 200 (intero) o 206 (Range) ─────────────────────────────────
@@ -4518,9 +4508,9 @@ static int http_file_plan(const gmb_http_request_t* req, const char* fpath, http
 
     /* compressione negoziata (br preferito, poi gzip): mai con Range (la fetta è già piccola
      * e Content-Range vale sul contenuto NON compresso) né sotto 1 KB. */
-    if (http_ctype_is_compressible(p->ctype) && total >= 1024)
+    if (gmb_http_ctype_is_compressible(p->ctype) && total >= 1024)
     {
-        const char* enc = http_pick_encoding(http_req_header(req, "Accept-Encoding"));
+        const char* enc = gmb_http_pick_encoding(http_req_header(req, "Accept-Encoding"));
         if (enc)
         {
             char* whole = (char*)malloc((size_t)total + 1);
@@ -5282,7 +5272,7 @@ request_start:
     if (!http_client_ip(client, client_ip, sizeof(client_ip))) client_ip[0] = 0;
 
     /* IP allow/block (HTTP CONFIG SecurityHeaders/AllowedIPs/BlockedIPs — parità IL/PCode) */
-    if (!http_ip_allowed(client_ip, s->allowed_ip, s->blocked_ip))
+    if (!gmb_http_ip_allowed(client_ip, s->allowed_ip, s->blocked_ip))
     {
         const char* forbidden = "HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
         http_io_send(client, ssl, forbidden, strlen(forbidden));
@@ -5716,7 +5706,7 @@ request_start:
                 unsigned char* gz = NULL;
                 int is_head_req = (strcasecmp(method, "HEAD") == 0);
                 const char* enc = (bsp_html && olen >= 1024)
-                    ? http_pick_encoding(http_req_header(&req, "Accept-Encoding")) : NULL;
+                    ? gmb_http_pick_encoding(http_req_header(&req, "Accept-Encoding")) : NULL;
                 if (enc) gz = http_encode_body(enc, bsp_html, olen, &gzlen);
                 if (gz && gzlen > 0 && gzlen < olen)
                 {
@@ -6097,7 +6087,7 @@ int gmb_http_form_parse(const char* body, const char* ct, char*** keys_out, char
     if (keys_out) *keys_out = NULL;
     if (vals_out) *vals_out = NULL;
     if (n_out) *n_out = 0;
-    if (!ct || !strstr(ct, "application/x-www-form-urlencoded"))
+    if (!ct || !strcasestr(ct, "application/x-www-form-urlencoded"))
         return -1;
     if (!body || !*body)
         return 0;

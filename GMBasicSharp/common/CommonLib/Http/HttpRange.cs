@@ -1,11 +1,6 @@
 // FILE: CommonLib.Http.HttpRange.cs
-// Range HTTP (RFC 9110 §14) per le gambe MANAGED (PCode e IL): equivalente esatto di
-// gmb_http_parse_range del runtime C (§0bis — il protocollo è uno, le implementazioni due:
-// C per le gambe native, questa per quelle managed).
-//
-// Perché serve: senza Range un client non può riprendere un download interrotto né cercare
-// dentro un video. Il server deve mandare solo la fetta richiesta con 206 + Content-Range,
-// dichiarare Accept-Ranges: bytes e rispondere 416 quando la fetta è fuori dal file.
+// Range HTTP (RFC 9110 §14): il parse è delegato a gmb_http_parse_range del runtime C
+// condiviso (§0bis). ReadSlice resta I/O managed (nessuna logica di protocollo duplicata).
 
 using System;
 using System.IO;
@@ -36,52 +31,10 @@ public static class HttpRange
         start = 0;
         end = 0;
         if (string.IsNullOrEmpty(header) || total <= 0) return HttpRangeKind.None;
-
-        var p = header.AsSpan().TrimStart(" \t");
-        if (p.Length < 5 || !p[..5].Equals("bytes", StringComparison.OrdinalIgnoreCase)) return HttpRangeKind.None;
-        p = p[5..].TrimStart(" \t=");
-
-        // Suffisso: gli ULTIMI n byte ("bytes=-50").
-        if (p.Length > 0 && p[0] == '-')
-        {
-            p = p[1..];
-            if (p.Length == 0 || !char.IsAsciiDigit(p[0])) return HttpRangeKind.None;
-            var (n, okN) = ReadLong(p, out var restN);
-            restN = restN.TrimStart(" ");
-            if (!okN || (restN.Length > 0 && restN[0] != ',')) return HttpRangeKind.None;
-            if (n <= 0) return HttpRangeKind.None;
-            if (n > total) n = total;
-            start = total - n;
-            end = total - 1;
-            return HttpRangeKind.Valid;
-        }
-
-        if (p.Length == 0 || !char.IsAsciiDigit(p[0])) return HttpRangeKind.None;
-        var (s, okS) = ReadLong(p, out var rest);
-        if (!okS || rest.Length == 0 || rest[0] != '-') return HttpRangeKind.None;
-        rest = rest[1..];
-
-        long e;
-        if (rest.Length > 0 && char.IsAsciiDigit(rest[0]))
-        {
-            var (parsed, okE) = ReadLong(rest, out var restE);
-            restE = restE.TrimStart(" ");
-            if (!okE || (restE.Length > 0 && restE[0] != ',')) return HttpRangeKind.None;
-            if (parsed < s) return HttpRangeKind.None;
-            e = parsed;
-        }
-        else
-        {
-            rest = rest.TrimStart(" ");
-            if (rest.Length > 0 && rest[0] != ',') return HttpRangeKind.None;
-            e = total - 1;
-        }
-
-        if (s >= total) return HttpRangeKind.Unsatisfiable;
-        if (e >= total) e = total - 1;
-        start = s;
-        end = e;
-        return HttpRangeKind.Valid;
+        var rc = HttpNative.ParseRange(header, total, out start, out end);
+        return rc > 0 ? HttpRangeKind.Valid
+             : rc < 0 ? HttpRangeKind.Unsatisfiable
+             : HttpRangeKind.None;
     }
 
     /// <summary>Legge solo la fetta richiesta (nessuna copia del file intero in memoria).</summary>
@@ -102,21 +55,5 @@ public static class HttpRange
         var trimmed = new byte[read];
         Array.Copy(buffer, trimmed, read);
         return trimmed;
-    }
-
-    private static (long value, bool ok) ReadLong(ReadOnlySpan<char> text, out ReadOnlySpan<char> rest)
-    {
-        var i = 0;
-        long value = 0;
-        while (i < text.Length && char.IsAsciiDigit(text[i]))
-        {
-            // Saturazione: un numero enorme non deve andare in overflow (diventerebbe un range
-            // "negativo" o un 416 sbagliato).
-            if (value > (long.MaxValue - 9) / 10) { i++; continue; }
-            value = value * 10 + (text[i] - '0');
-            i++;
-        }
-        rest = text[i..];
-        return (value, i > 0);
     }
 }

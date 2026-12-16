@@ -447,6 +447,16 @@ const char* gmb_http_reason_phrase(int status);
  * Forme supportate: "bytes=0-99", "bytes=100-", "bytes=-50" (ultimi 50 byte). */
 int gmb_http_parse_range(const char* header, long long total, long long* start, long long* end);
 
+/* Helper HTTP condivisi con i backend managed (CommonLib.Http.HttpRange/HttpSecurity/
+ * HttpCompression/FileUpload/BrowserPresets). Sorgente unica C. */
+int  gmb_http_ctype_is_compressible(const char* ct);
+const char* gmb_http_pick_encoding(const char* accept_encoding);
+unsigned char* gmb_http_compress_body(const char* algo, const unsigned char* body,
+                                      size_t len, size_t* out_len);
+int  gmb_http_ip_allowed(const char* ip, const char* allowed_csv, const char* blocked_csv);
+int  gmb_http_security_header(int idx, const char** name, const char** value);
+int  gmb_net_preset_headers(const char* preset, const char** names, const char** values, int cap);
+
 /* ── Streaming (chunked) di una risposta HTTP ─────────────────────────────────
  * Una risposta può essere inviata PROGRESSIVAMENTE (SSE, pagine lunghe, progressbar)
  * invece che bufferizzata a fine handler. Il server alloca un sink per connessione e lo

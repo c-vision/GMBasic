@@ -55,4 +55,40 @@ internal static class HttpNative
 
     [DllImport(Lib, EntryPoint = "gmb_ntf_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr p);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_parse_range", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ParseRange([MarshalAs(UnmanagedType.LPUTF8Str)] string? header,
+        long total, out long start, out long end);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_pick_encoding", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr PickEncoding([MarshalAs(UnmanagedType.LPUTF8Str)] string? acceptEncoding);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_is_compressible", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int IsCompressible([MarshalAs(UnmanagedType.LPUTF8Str)] string? contentType);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_encode_body", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int EncodeBody([MarshalAs(UnmanagedType.LPUTF8Str)] string? algo,
+        byte[] data, ulong len, out IntPtr outData, out ulong outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_ip_allowed", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int IpAllowed([MarshalAs(UnmanagedType.LPUTF8Str)] string? ip,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? allowed,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? blocked);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_security_header", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SecurityHeader(int idx, out IntPtr name, out IntPtr value);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_preset_headers", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int PresetHeaders([MarshalAs(UnmanagedType.LPUTF8Str)] string? preset,
+        [Out] IntPtr[] names, [Out] IntPtr[] values, int cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_upload_allowed_extension", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int UploadAllowedExtension(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? fileName, IntPtr allowed, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_upload_detect_type", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr UploadDetectType(byte[] data, ulong len);
+
+    [DllImport(Lib, EntryPoint = "gmb_ntf_upload_safe_name", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr UploadSafeName([MarshalAs(UnmanagedType.LPUTF8Str)] string? input);
 }

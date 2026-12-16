@@ -462,6 +462,36 @@ char* gmb_upload_safe_name(const char* input) {
 static int gmb_upload_starts(const uint8_t* d, size_t l, const uint8_t* m, size_t ml)
 { return l >= ml && memcmp(d, m, ml) == 0; }
 
+int gmb_upload_allowed_extension(const char* file_name, const char* const* allowed, int count)
+{
+    if (!file_name || !allowed) return 0;
+    const char* slash = NULL;
+    for (const char* p = file_name; *p; p++)
+        if (*p == '/' || *p == '\\') slash = p;
+    const char* dot = strrchr(file_name, '.');
+    if (!dot || (slash && dot < slash) || !dot[1]) return 0;
+    const char* ext = dot + 1;
+    for (int i = 0; i < count; i++)
+    {
+        const char* e = allowed[i];
+        if (!e) continue;
+        while (*e == '.') e++;
+        size_t el = strlen(ext), al = strlen(e);
+        if (el != al) continue;
+        size_t k = 0;
+        while (k < el)
+        {
+            char a = ext[k], b = e[k];
+            if (a >= 'A' && a <= 'Z') a = (char)(a - 'A' + 'a');
+            if (b >= 'A' && b <= 'Z') b = (char)(b - 'A' + 'a');
+            if (a != b) break;
+            k++;
+        }
+        if (k == el) return 1;
+    }
+    return 0;
+}
+
 const char* gmb_upload_detect_type(const uint8_t* data, size_t len) {
     if (!data || len == 0) return "";
     static const uint8_t png[] = {0x89,0x50,0x4E,0x47,0x0D,0x0A,0x1A,0x0A};

@@ -133,6 +133,7 @@ char* gmb_js_encode(const char* input);
 // Upload security (parità CommonLib.Http.FileUpload): nome file sicuro + magic-number.
 char* gmb_upload_safe_name(const char* input);
 const char* gmb_upload_detect_type(const uint8_t* data, size_t len);
+int gmb_upload_allowed_extension(const char* file_name, const char* const* allowed, int count);
 
 // Base58 encode (alfabeto Bitcoin): restituisce stringa allocata.
 char* gmb_base58_encode(const uint8_t* data, size_t len);

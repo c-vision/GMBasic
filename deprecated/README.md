@@ -393,16 +393,25 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
 `collections/*` (mappe, timeline, cache, heap, set, graph, default, typed) e
 `graph/functions`, `graph/graph_container_helpers` verdi su IL/PCode (output identico).
 
-## commonlib/http/ — client HTTP C# sostituito dal client condiviso C (1 file, 324 righe)
+## commonlib/http/ — client HTTP e utility C# sostituite dal runtime C (6 file, 734 righe)
 
-`HttpClientHelper.cs` usava `System.Net.Http.HttpClient`/`SocketsHttpHandler` mentre le gambe
-VM/C e C99Native usano `gmb_net_http_request` (stesse `HttpOptions`: metodo, body, header,
-preset browser, Basic/Bearer, proxy, certificato client, redirect, TLS insicuro/pin, cookie).
-Il client è ora un wrapper P/Invoke della nuova lib piatta `gmb_network_flat`
-(`gmb_ntf_request` → `gmb_net_http_request_url` in `gmb_network.c`, che restituisce anche
-l'URL effettivo dopo i redirect); `FetchResult`/`HttpOptions`/`CookieJar` restano l'API
-pubblica CommonLib, con `CookieContainer` per istanza e cattura dei `Set-Cookie` dalla
-risposta; `PerformRequestAsync` esegue la chiamata C su `Task.Run` per non bloccare il GPM.
-Verifica: nuovi `HttpClientCBackedTests` 4/4 (header, redirect+Url effettivo, POST/auth/body/
-preset, cookie jar, errore di rete); `IlHttpFetchTests` e `HttpGpmTests` verdi (10/10 col
-gruppo HTTP).
+- `HttpClientHelper.cs` (324): client HTTP su `System.Net.Http.HttpClient`/`SocketsHttpHandler`
+  → wrapper P/Invoke della lib piatta `gmb_network_flat` (`gmb_ntf_request` →
+  `gmb_net_http_request_url` in `gmb_network.c`, che restituisce anche l'URL effettivo dopo
+  i redirect). `FetchResult`/`HttpOptions`/`CookieJar` restano l'API pubblica CommonLib, con
+  `CookieContainer` per istanza e cattura dei `Set-Cookie`; `PerformRequestAsync` esegue la
+  chiamata C su `Task.Run` per non bloccare il GPM.
+- `HttpRange.cs` (122): parse `Range` → `gmb_http_parse_range` (fix C condiviso: multi-range
+  rifiutato come da contratto; `ReadSlice` resta I/O managed).
+- `HttpCompression.cs` (87): negoziazione `Accept-Encoding` e compressione br/gzip →
+  `gmb_http_pick_encoding`/`gmb_http_ctype_is_compressible`/`gmb_http_compress_body`
+  (queste ultime esposte dal server C condiviso, qualità brotli 5 come il server).
+- `HttpSecurity.cs` (72): header di sicurezza e IP allow/block CIDR →
+  `gmb_http_security_header`/`gmb_http_ip_allowed` (tabella unica C).
+- `FileUpload.cs` (63): whitelist estensione, Magic sniff, nome sicuro →
+  `gmb_upload_allowed_extension` (nuovo, in `gmb_encoding.c`), `gmb_upload_detect_type`,
+  `gmb_upload_safe_name`.
+- `BrowserPresets.cs` (66): tabella preset browser rimossa dal managed → wrapper di
+  `gmb_net_preset_headers` (tabella unica C usata dal client).
+Verifica: `HttpClientCBackedTests` 4/4; nuovi `HttpUtilsCBackedTests` 3/3; `HttpSecurityTests`
+6/6; `FileUploadTests` 3/3; `IlHttpFetchTests`/`HttpGpmTests` verdi.

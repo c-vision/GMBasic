@@ -45,3 +45,63 @@ int gmb_ntf_request(const char* url, const gmb_ntf_options_t* o,
 }
 
 void gmb_ntf_free(void* p) { free(p); }
+
+int gmb_ntf_parse_range(const char* header, int64_t total, int64_t* start, int64_t* end)
+{
+    long long s = start ? *start : 0, e = end ? *end : 0;
+    int rc = gmb_http_parse_range(header, (long long)total, &s, &e);
+    if (start) *start = (int64_t)s;
+    if (end) *end = (int64_t)e;
+    return rc;
+}
+
+const char* gmb_ntf_pick_encoding(const char* accept_encoding)
+{
+    return gmb_http_pick_encoding(accept_encoding);
+}
+
+int gmb_ntf_is_compressible(const char* content_type)
+{
+    return gmb_http_ctype_is_compressible(content_type);
+}
+
+int gmb_ntf_encode_body(const char* algo, const void* data, uint64_t len,
+                        void** out_data, uint64_t* out_len)
+{
+    size_t n = 0;
+    unsigned char* p = gmb_http_compress_body(algo, (const unsigned char*)data,
+                                              (size_t)len, &n);
+    if (out_data) *out_data = p; else free(p);
+    if (out_len) *out_len = (uint64_t)n;
+    return p ? 1 : 0;
+}
+
+int gmb_ntf_ip_allowed(const char* ip, const char* allowed, const char* blocked)
+{
+    return gmb_http_ip_allowed(ip, allowed, blocked);
+}
+
+int gmb_ntf_security_header(int idx, const char** name, const char** value)
+{
+    return gmb_http_security_header(idx, name, value);
+}
+
+int gmb_ntf_preset_headers(const char* preset, const char** names, const char** values, int cap)
+{
+    return gmb_net_preset_headers(preset, names, values, cap);
+}
+
+int gmb_ntf_upload_allowed_extension(const char* file_name, const char* const* allowed, int count)
+{
+    return gmb_upload_allowed_extension(file_name, allowed, count);
+}
+
+const char* gmb_ntf_upload_detect_type(const void* data, uint64_t len)
+{
+    return gmb_upload_detect_type((const uint8_t*)data, (size_t)len);
+}
+
+char* gmb_ntf_upload_safe_name(const char* input)
+{
+    return gmb_upload_safe_name(input);
+}
