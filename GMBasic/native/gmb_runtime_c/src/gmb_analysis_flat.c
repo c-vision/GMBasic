@@ -387,3 +387,36 @@ double gmb_anf_mv_student_pdf(int d, const double* x, const double* loc, const d
 double gmb_anf_copula_clayton_cdf(double u, double v, double theta) { return gmb_copula_clayton_cdf(u, v, theta); }
 double gmb_anf_copula_gumbel_cdf(double u, double v, double theta) { return gmb_copula_gumbel_cdf(u, v, theta); }
 double gmb_anf_copula_frank_cdf(double u, double v, double theta) { return gmb_copula_frank_cdf(u, v, theta); }
+
+/* ── Advanced: ACF 0..maxLag e centratura per vettore riga ─────────────────────────────── */
+double* gmb_anf_autocorrelation(const double* x, int n, int max_lag, int* out_len) {
+    if (out_len) *out_len = 0;
+    if (!x || n < 1 || max_lag < 0) return NULL;
+    if (max_lag > n - 1) max_lag = n - 1;
+    double* out = (double*)calloc((size_t)max_lag + 1, sizeof(double));
+    if (!out) return NULL;
+    out[0] = 1.0;
+    double mean = 0.0;
+    for (int i = 0; i < n; i++) mean += x[i];
+    mean /= (double)n;
+    double den = 0.0;
+    for (int i = 0; i < n; i++) { double d = x[i] - mean; den += d * d; }
+    if (den != 0.0) {
+        for (int lag = 1; lag <= max_lag; lag++) {
+            double num = 0.0;
+            for (int i = lag; i < n; i++) num += (x[i] - mean) * (x[i - lag] - mean);
+            out[lag] = num / den;
+        }
+    }
+    if (out_len) *out_len = max_lag + 1;
+    return out;
+}
+
+int gmb_anf_subtract_row_vector(const double* matrix, int rows, int cols,
+                                const double* vec, double* out) {
+    if (!matrix || !vec || !out || rows < 0 || cols < 0) return 0;
+    for (int r = 0; r < rows; r++)
+        for (int c = 0; c < cols; c++)
+            out[r * cols + c] = matrix[r * cols + c] - vec[c];
+    return 1;
+}

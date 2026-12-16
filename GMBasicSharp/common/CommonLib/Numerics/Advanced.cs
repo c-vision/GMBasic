@@ -71,7 +71,7 @@ public static partial class Numerics
     public static double[] AutoCorrelation(double[] series, int maxLag)
     {
         if (series.Length <= 1 || maxLag < 0) return [];
-        return MathNet.Numerics.Statistics.Correlation.Auto(series, Math.Min(maxLag, series.Length - 1));
+        return AnalysisNative.Autocorrelation(series, Math.Min(maxLag, series.Length - 1));
     }
 
     /// <summary>
@@ -129,14 +129,19 @@ public static partial class Numerics
             throw new ArgumentException(
                 "Il numero di colonne della matrice deve corrispondere alla lunghezza del vettore da sottrarre.");
         }
-        var result = Matrix<double>.Build.Dense(matrix.RowCount, matrix.ColumnCount);
-        for (var r = 0; r < matrix.RowCount; r++)
-        {
-            for (var c = 0; c < matrix.ColumnCount; c++)
-            {
-                result[r, c] = matrix[r, c] - rowVector[c];
-            }
-        }
+        var rows = matrix.RowCount;
+        var cols = matrix.ColumnCount;
+        var flat = new double[rows * cols];
+        for (var r = 0; r < rows; r++)
+            for (var c = 0; c < cols; c++)
+                flat[r * cols + c] = matrix[r, c];
+        var vec = new double[cols];
+        for (var c = 0; c < cols; c++) vec[c] = rowVector[c];
+        var outFlat = AnalysisNative.SubtractRowVector(flat, rows, cols, vec);
+        var result = Matrix<double>.Build.Dense(rows, cols);
+        for (var r = 0; r < rows; r++)
+            for (var c = 0; c < cols; c++)
+                result[r, c] = outFlat[r * cols + c];
         return result;
     }
 

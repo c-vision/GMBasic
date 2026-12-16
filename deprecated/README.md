@@ -695,3 +695,13 @@ righe, esistenza, dimensione file e creazione file vuoto vivono in `gmb_fs_abi.c
 host e le enumerazioni `System.IO`/`Path` (adattatore host). Originale in
 `deprecated/commonlib/FileSystemUtils.cs`.
 Verifica: nuovo `FileSystemUtilsCBackedTests` 3/3; build standard verdi.
+
+## commonlib/numerics/ — Advanced.cs sul runtime C condiviso (1 file, 214 righe)
+
+`Advanced.cs`: dopo le migrazioni precedenti restavano due algoritmi managed:
+`AutoCorrelation` (MathNet `Correlation.Auto`) e `SubtractRowVector` (cicli sulla matrice).
+Ora delegano a `gmb_anf_autocorrelation` (ACF lag 0..maxLag con media globale e lag 0 = 1,
+stessa formula di MathNet) e `gmb_anf_subtract_row_vector` in `gmb_analysis_flat.c`, via
+`AnalysisNative.cs`. Restano validazioni e conversione verso i tipi MathNet pubblici.
+Originale in `deprecated/commonlib/numerics/Advanced.cs`.
+Verifica: `NumericsCBackedTests` 13/13 (nuovo test ACF e SubtractRowVector); build standard verdi.

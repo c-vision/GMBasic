@@ -170,6 +170,11 @@ double gmb_anf_copula_clayton_cdf(double u, double v, double theta);
 double gmb_anf_copula_gumbel_cdf(double u, double v, double theta);
 double gmb_anf_copula_frank_cdf(double u, double v, double theta);
 
+/* ── Advanced: ACF (lag 0..max_lag) e subtract row vector ──────────────────────────────── */
+double* gmb_anf_autocorrelation(const double* x, int n, int max_lag, int* out_len);
+int     gmb_anf_subtract_row_vector(const double* matrix, int rows, int cols,
+                                    const double* vec, double* out);
+
 #ifdef __cplusplus
 }
 #endif

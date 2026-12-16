@@ -393,4 +393,27 @@ public class NumericsCBackedTests
         AssertClose(5.733031438470704e-07, z.PValue, 1e-15);
         Assert.True(double.IsNaN(z.DegreesOfFreedom));
     }
+
+    [Fact]
+    public void Advanced_AutoCorrelation_And_SubtractRowVector_Use_C_Kernels()
+    {
+        var acf = CommonLib.Numerics.AutoCorrelation([1.0, 2.0, 4.0, 7.0, 11.0, 16.0, 22.0], 3);
+        Assert.Equal(4, acf.Length);
+        AssertClose(1.0, acf[0]);
+        AssertClose(202.0 / 364.0, acf[1]);
+        AssertClose(56.0 / 364.0, acf[2]);
+        AssertClose(-59.0 / 364.0, acf[3]);
+        Assert.Equal([1.0], CommonLib.Numerics.AutoCorrelation([1.0, 2.0, 3.0], 0));
+        Assert.Empty(CommonLib.Numerics.AutoCorrelation([1.0], 2));
+        Assert.Empty(CommonLib.Numerics.AutoCorrelation([1.0, 2.0], -1));
+
+        var m = Matrix.Build.DenseOfArray(new[,] { { 1.0, 2.0 }, { 3.0, 4.0 } });
+        var r = CommonLib.Numerics.SubtractRowVector(m, Vector.Build.DenseOfArray([1.0, 1.0]));
+        AssertClose(0.0, r[0, 0]);
+        AssertClose(1.0, r[0, 1]);
+        AssertClose(2.0, r[1, 0]);
+        AssertClose(3.0, r[1, 1]);
+        Assert.Throws<ArgumentException>(() =>
+            CommonLib.Numerics.SubtractRowVector(m, Vector.Build.DenseOfArray([1.0])));
+    }
 }

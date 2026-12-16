@@ -113,6 +113,13 @@ internal static class AnalysisNative
     private static extern int NativeAnova(double[] groups, int[] sizes, int k,
         out double f, out double p, out double ssb, out double ssw);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_autocorrelation", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeAutocorrelation(double[] x, int n, int maxLag, out long outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_anf_subtract_row_vector", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeSubtractRowVector(double[] matrix, int rows, int cols,
+        double[] vec, double[] outFlat);
+
     [DllImport(Lib, EntryPoint = "gmb_anf_holt_winters", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeHoltWinters(double[] y, int n, double alpha, double beta,
         double gamma, int period, [Out] double[] fitted, int fittedN, out double mse,
@@ -261,6 +268,17 @@ internal static class AnalysisNative
         if (NativeAnova(groups, sizes, k, out var f, out var p, out var ssb, out var ssw) == 0)
             throw new InvalidOperationException("ANALYSIS: il kernel C non ha prodotto ANOVA.");
         return (f, p, ssb, ssw);
+    }
+
+    internal static double[] Autocorrelation(double[] x, int maxLag)
+        => Take(NativeAutocorrelation(x, x.Length, maxLag, out var len), len, "l'autocorrelazione");
+
+    internal static double[] SubtractRowVector(double[] matrix, int rows, int cols, double[] vec)
+    {
+        var outFlat = new double[rows * cols];
+        if (NativeSubtractRowVector(matrix, rows, cols, vec, outFlat) == 0)
+            throw new InvalidOperationException("ANALYSIS: il kernel C non ha sottratto il vettore riga.");
+        return outFlat;
     }
 
     internal static (double[] Fitted, double[] Forecast, double Mse) HoltWinters(double[] series,
