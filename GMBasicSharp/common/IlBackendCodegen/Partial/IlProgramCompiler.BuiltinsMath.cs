@@ -657,6 +657,18 @@ public sealed partial class IlProgramCompiler
             EmitComparisonNumericSide(expr.Left, leftType);
             EmitComparisonNumericSide(expr.Right, rightType);
         }
+        else if (NormalizeInferredType(leftType) is StringType || NormalizeInferredType(rightType) is StringType)
+        {
+            // Aritmetica con un operando STRINGA (`"5" * 2`, `"10" - 3`, `"5" ^ 2`):
+            // la stringa si converte a NUMERO (ToDouble: parsing invariant, non numerica → 0),
+            // parità PCode/C99Native/VM-C. Prima EmitExpression lasciava il RIFERIMENTO
+            // stringa sullo stack e `mul`/`sub` su un riferimento = garbage (o InvalidProgram):
+            // `"5" * 2` dava un numero enorme da indirizzo reinterpretato.
+            EmitObjectBoxedArgument(expr.Left);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
+            EmitObjectBoxedArgument(expr.Right);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
+        }
         else
         {
             // Aritmetica con operandi NON numerici e NON dinamici: se uno è una data (o il
@@ -1086,6 +1098,18 @@ public sealed partial class IlProgramCompiler
              * (`DIM T : IF !T`). I consumatori tipizzati lo de-boxano via ToDouble. */
             if (NormalizeInferredType(InferType(expr)) is AnyType)
                 _il.Emit(OpCodes.Box, _types.Double);
+            return;
+        }
+
+        /* `-"5"`: unario meno su una STRINGA numerica → -5 (ToDouble: parsing invariant),
+         * parità PCode/C99Native/VM-C. Prima EmitExpression lasciava il RIFERIMENTO
+         * stringa sullo stack e `neg` su un riferimento = InvalidProgram (eccezione a
+         * runtime su IL: `-"5"` lanciava). */
+        if (expr.Op.Kind == TokenKind.Minus && NormalizeInferredType(InferType(expr.Right)) is StringType)
+        {
+            EmitObjectBoxedArgument(expr.Right);
+            _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.ToDouble), typeof(object)));
+            _il.Emit(OpCodes.Neg);
             return;
         }
 

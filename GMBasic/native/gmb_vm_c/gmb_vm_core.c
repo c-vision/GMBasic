@@ -2497,6 +2497,24 @@ static bool vm_truthy_entry(gmb_stack_entry_t e)
     { bool r = e.type == 2 && e.ref != NULL; if (e.ref) gmb_obj_release(e.ref); return r; }
 }
 
+/* Valore NUMERICO di uno stack entry in un contesto aritmetico: numero diretto;
+ * stringa → parsata (CoerceNumForCompare, come OP_CMP_EQ/relazionale); il resto 0.0.
+ * NON rilascia il ref (lo fa il chiamante, che possiede il retain del pop).
+ * Serve a `"5" * 2` = 10 e `-"5"` = -5, parità PCode/C99Native: prima un operando
+ * stringa in aritmetica valeva 0.0 (gmb_task_pop_num) e `"5" * 2` dava 0. */
+static double vm_entry_to_num(gmb_stack_entry_t e)
+{
+    if (e.type == 1) return e.num;
+    if (e.type == 2 && e.ref && e.ref->kind == GMB_OBJ_STRING && ((gmb_obj_string_t*)e.ref)->data)
+    {
+        const char* d = ((gmb_obj_string_t*)e.ref)->data;
+        char* endp = NULL;
+        double dv = strtod(d, &endp);
+        return (endp != d) ? dv : 0.0;
+    }
+    return 0.0;
+}
+
 /* Istanza CLASS/UDT "di default" (nessun costruttore chiamato): __class__ = descriptor
  * materializzato, campi inizializzati per NOME via FieldNames/FieldTypes (0.0 numerici, ""
  * stringhe — stesso schema di OP_NEW_CLASS_INSTANCE/OP_NEW_UDT_INSTANCE sotto, estratto qui
@@ -12200,8 +12218,12 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                         break;
                     }
                 }
-                double b = gmb_task_pop_num(task);
-                double a = gmb_task_pop_num(task);
+                gmb_stack_entry_t be = gmb_task_pop(task);
+                gmb_stack_entry_t ae = gmb_task_pop(task);
+                double b = vm_entry_to_num(be);
+                double a = vm_entry_to_num(ae);
+                if (ae.type == 2 && ae.ref) gmb_obj_release(ae.ref);
+                if (be.type == 2 && be.ref) gmb_obj_release(be.ref);
                 /* Divisione / divisione intera `\` / MOD con divisore 0 → ERR 11 "Division by zero",
                  * catturabile con lo schema a 3 livelli (TRY/CATCH → ON ERROR → fatale), come
                  * IL/PCode/C99Native. Prima qui c'era `b != 0 ? … : 0`: la VM restituiva 0 in
@@ -12233,7 +12255,13 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                 push_num_entry(task, r, GMB_BT_NUMBER);
                 break;
             }
-            case OP_NEGATE: { double a = gmb_task_pop_num(task); push_num_entry(task, -a, GMB_BT_NUMBER); break; }
+            case OP_NEGATE: {
+                /* `-"5"` = -5 (stringa parsata), parità PCode/C99Native: prima
+                 * gmb_task_pop_num dava 0.0 per una stringa → -0. */
+                gmb_stack_entry_t ne = gmb_task_pop(task);
+                double a = vm_entry_to_num(ne);
+                if (ne.type == 2 && ne.ref) gmb_obj_release(ne.ref);
+                push_num_entry(task, -a, GMB_BT_NUMBER); break; }
             case OP_NOT:
             {
                 double a = gmb_task_pop_num(task);
@@ -12304,7 +12332,10 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                      * IL, C99Native — bug 2026-10-01). Prima cadeva
                      * nel ramo numerico (stringa→0.0): "a"<"b" era falso e
                      * "b"<="a" era vero. Misto stringa/numero: coercizione
-                     * numerica invariata (status quo). */
+                     * NUMERICA con la stringa PARSATA (CoerceNumForCompare, come il ramo
+                     * OP_CMP_EQ): prima una stringa in posizione mista valeva 0.0 e
+                     * "10" < 9 dava VERO (stringa trattata come 0), mentre IL/PCode/C99Native
+                     * danno 10 < 9 = falso. Divergenza su "10" < 9 / "10" > 9. */
                     gmb_string_t vsa, vsb;
                     int both_str = 0;
                     if (a.type == 2 && a.ref && a.ref->kind == GMB_OBJ_STRING &&
@@ -12331,6 +12362,10 @@ int gmb_vm_tick(gmb_vm_t* vm, gmb_task_t* task)
                     {
                         double da = a.type == 1 ? a.num : 0.0;
                         double db = b.type == 1 ? b.num : 0.0;
+                        if (a.type == 2 && a.ref && a.ref->kind == GMB_OBJ_STRING && ((gmb_obj_string_t*)a.ref)->data)
+                        { char* end = NULL; da = strtod(((gmb_obj_string_t*)a.ref)->data, &end); if (end == ((gmb_obj_string_t*)a.ref)->data) da = 0.0; }
+                        if (b.type == 2 && b.ref && b.ref->kind == GMB_OBJ_STRING && ((gmb_obj_string_t*)b.ref)->data)
+                        { char* end = NULL; db = strtod(((gmb_obj_string_t*)b.ref)->data, &end); if (end == ((gmb_obj_string_t*)b.ref)->data) db = 0.0; }
                         switch (op)
                         {
                             case OP_CMP_LT: r = da < db; break;

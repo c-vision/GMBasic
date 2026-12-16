@@ -17736,7 +17736,12 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
             }
         }
         if (op_is(e->op, "-")) {
-            sb_put(&c->out, "(-("); emit_expr(c, e->left); sb_put(&c->out, "))");
+            /* Unario meno: l'operando va in contesto NUMERICO. Con `emit_expr` una
+             * STRINGA numerica (`-"5"`) restava grezza → `-(gmb_string_alloc("5"))`
+             * = C invalido ("invalid argument type 'gmb_string_t' to unary expression").
+             * `emit_num_operand` la converte via gmb_string_to_double (= -5), parità
+             * PCode/VM-C/IL, e gestisce anche gli operandi dinamici/val. */
+            sb_put(&c->out, "(-("); emit_num_operand(c, e->left); sb_put(&c->out, "))");
         } else if (op_is(e->op, "NOT")) {
             /* NOT (keyword) = negazione LOGICA su qualunque tipo: (x==0) ? -1 : 0. */
             sb_put(&c->out, "((("); emit_expr(c, e->left); sb_put(&c->out, ")==0 ? -1.0 : 0.0))");

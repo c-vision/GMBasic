@@ -320,8 +320,12 @@ public sealed partial class IlProgramCompiler
         // restituiva BitType e il consumatore (PRINT/box) lo trattava come Boolean:
         // `box Boolean` su un double = IL invalido. Il codegen (EmitUnaryExpression) applica
         // il Neg al valore BASIC -1/0, quindi il risultato è double.
+        // Anche `-"5"` (operando STRINGA numerica): EmitUnaryExpression converte via ToDouble
+        // e applica Neg, quindi il risultato è NUMERICO; senza questa regola l'inferenza
+        // propagava StringType e il consumatore trattava il double come stringa = IL invalido.
         UnaryExpr u when u.Op.Kind == TokenKind.Minus
-            && NormalizeInferredType(InferType(u.Right)) is BitType => new DoubleType(),
+            && (NormalizeInferredType(InferType(u.Right)) is BitType
+                || NormalizeInferredType(InferType(u.Right)) is StringType) => new DoubleType(),
         UnaryExpr u => InferType(u.Right),
         BinaryExpr b when b.Op.Kind == TokenKind.Plus &&
                            (InferType(b.Left) is StringType || InferType(b.Right) is StringType)
