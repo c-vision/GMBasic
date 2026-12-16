@@ -44,6 +44,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag$]` | dichiara un volume nominato sul piano |
 | Comando | `SCENE LIGHT dx, dy, dz, livello` | luce direzionale: normale di faccia, o per pixel se la mesh ha normali di vertice |
 | Comando | `SCENE SHADOWS 0..2` | ombre della direzionale: 0 spento, 1 mappa dura, 2 PCF 2×2 |
+| Comando | `SCENE FX 0..3` | post-effect sul frame: 0 spento, 1 vignette, 2 FXAA-lite, 3 entrambi |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità` | lampada puntiforme (point), attenuazione lineare nel raggio |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità, dx, dy, dz, angolo` | lampada a cono (spot), semiangolo in gradi |
 | Comando | `SCENE FOG d` | buio lineare alla distanza `d` |
@@ -585,6 +586,44 @@ MiniTest: `shared/minitests/3d/scene_shadows.bas` (faccia in luce `212` / in omb
 normali `213` / `46`, PCF con pixel intermedio e hash diverso dalla mappa dura, ritorno a
 spento con hash di partenza, sopravvivenza a `RESET`, errore catturabile sul modo 3). Sample:
 `shared/samples/3d/ShadowMap.bas`.
+
+### `SCENE FX 0..3` — post-effect sul frame
+
+Applica un **post-effect a stampo** al frame finito, dopo il readback hardware e il tonemap e
+prima dell'overlay `DEBUG`: `SCENE.PIXEL`, `SCENE.HASH` e `SCENE SAVE` vedono il frame
+elaborato, e software e hardware danno gli stessi byte.
+
+| Modo | Effetto |
+|---|---|
+| `0` | spento (default): nessuna modifica, byte del frame identici a prima |
+| `1` | **vignette**: scurisce verso i bordi, il centro resta invariato |
+| `2` | **FXAA-lite**: media a 5 punti sui pixel di bordo |
+| `3` | entrambi: prima vignette, poi FXAA-lite |
+
+La **vignette** usa la distanza quadratica dal centro normalizzata sul semi-diagonale:
+`f = 255 − 150·d2/maxd` (intera), poi canale `round(c·f/255)`; agli angoli `f = 105`, al
+centro `255`. L'**FXAA-lite** calcola la luma `(77R + 150G + 29B) >> 8`: se il contrasto con
+almeno un vicino ortogonale è almeno `24`, sostituisce il pixel con la media di centro (peso
+2) e quattro vicini (peso 1); le aree piatte restano identiche. I vicini ai bordi del frame
+si limitano al bordo. `SCENE FX` è uno stato del modulo 3D e **sopravvive a `SCENE
+RESET`/`CLEAR`** (come `SHADOWS`, `DEBUG` e `PICK`); spegnerlo è compito di `SCENE FX 0`.
+Un modo fuori `0..3` è un errore esplicito
+`SCENE FX: modo 0..3 (0 spento, 1 vignette, 2 FXAA, 3 entrambi)`.
+
+```basic
+SCENE FX 1                             ' vignette
+SCENE RENDER
+SCENE FX 2                             ' FXAA-lite
+SCENE RENDER
+SCENE FX 3                             ' entrambi
+SCENE RENDER
+SCENE FX 0                             ' di nuovo spento
+```
+
+MiniTest: `shared/minitests/3d/scene_fx.bas` (angolo scurito, centro invariato, pixel del
+bordo fusi da FXAA-lite, aree piatte invariate, hash distinti, sopravvivenza a `RESET`,
+errore catturabile sul modo 4, ritorno a spento con hash di partenza). Sample:
+`shared/samples/3d/PostFX.bas`.
 
 ### `SCENE LAMP n, x, y, z, raggio, quantità`
 
@@ -1945,6 +1984,7 @@ non un comando a metà.
 | `CAMERA` | `pitch` tra −89 e 89 | `SCENE CAMERA: pitch tra -89 e 89 gradi` |
 | `LIGHT` | direzione non nulla e finita | `SCENE LIGHT: direzione nulla` / `… non finita` |
 | `SHADOWS` | modo `0..2` | `SCENE SHADOWS: modo 0..2 (0 spento, 1 dura, 2 PCF)` |
+| `FX` | modo `0..3` | `SCENE FX: modo 0..3 (0 spento, 1 vignette, 2 FXAA, 3 entrambi)` |
 | `LAMP` | slot 0..7; raggio ≥ 0 e finito | `SCENE LAMP: lo slot deve essere tra 0 e 7` |
 | `LAMP` (spot) | direzione non nulla; angolo 0..90 | `SCENE LAMP SPOT: …` |
 | `FOG`/`FAR` | distanza ≥ 0 e finita | `SCENE FOG: distanza non negativa e finita` |

@@ -1674,6 +1674,9 @@ int64_t gmb_scene_render(void)
     if (gmb_3d_tone_active())
         gmb_3d_tone_apply(g_scene_target.argb, g_scene_target.w, g_scene_target.h);
 
+    /* M-FX: post-effect (vignette/FXAA) sul frame finito, prima di DEBUG/hash. */
+    gmb_3d_fx_apply(g_scene_target.argb, g_scene_target.w, g_scene_target.h);
+
     /* SCENE DEBUG 2+: spigoli del tronco di vista, disegnati DOPO la scena (overlay
      * sempre visibile: niente depth test). L'hash qui sotto li include, così un test
      * può provare che il modo è cambiato senza guardare i pixel a mano. */

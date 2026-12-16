@@ -6535,6 +6535,14 @@ static void vm_sys_scene_shadows(gmb_vm_t* vm, gmb_task_t* task, int code, int a
     vm_pop_args_ordered(task, a, n);
     if (n >= 1) (void)gmb_scene_shadows((int64_t)vm_world_num(&a[0]));
 }
+/* SCENE FX 0..3: post-effect sul frame (vignette, FXAA-lite). */
+static void vm_sys_scene_fx(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[1];
+    int n = argc > 1 ? 1 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 1) (void)gmb_scene_fx((int64_t)vm_world_num(&a[0]));
+}
 /* SCENE VIEW w, h, fov, far (P10): stessa vista, con il far del tronco dichiarato
  * (default 300). Il far decide solo il clip di profondità e i piani del frustum. */
 static void vm_sys_scene_view_far(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
@@ -8797,6 +8805,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_SCENE_VIEW_FAR, vm_sys_scene_view_far },
     { GMB_SC_SCENE_DEBUG, vm_sys_scene_debug },
     { GMB_SC_SCENE_SHADOWS, vm_sys_scene_shadows },
+    { GMB_SC_SCENE_FX, vm_sys_scene_fx },
     /* P10 — terreno georeferenziato (gmb_3d_terrain.c). */
     { GMB_SC_SCENE_TERRAIN_RESET, vm_sys_scene_terrain_reset },
     { GMB_SC_SCENE_TERRAIN_GRID, vm_sys_scene_terrain_grid },
@@ -9342,7 +9351,9 @@ void gmb_vm_exec_syscall(gmb_vm_t* vm, gmb_task_t* task, int code, int argc)
                                 || code == GMB_SC_SCENE_HARDWARE
                                 || code == GMB_SC_SCENE_SOFTWARE
                                 /* M-SHADOWS (616): ombre della direzionale, in coda. */
-                                || code == GMB_SC_SCENE_SHADOWS;
+                                || code == GMB_SC_SCENE_SHADOWS
+                                /* M-FX (617): post-effect sul frame, in coda. */
+                                || code == GMB_SC_SCENE_FX;
             if (scene_call) gmb_scene_clear_error();
             VM_SYS_TBL[_t].fn(vm, task, code, argc);
             if (scene_call && task->pending_exception == NULL)

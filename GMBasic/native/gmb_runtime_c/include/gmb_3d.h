@@ -538,6 +538,9 @@ int64_t gmb_scene_debug(int64_t mode);
 /* SCENE SHADOWS 0..2 — ombre della luce direzionale: 0 spento (default),
  * 1 mappa d'ombra dura, 2 PCF 2×2. Impostazione di resa, sopravvive a RESET. */
 int64_t gmb_scene_shadows(int64_t mode);
+/* SCENE FX 0..3 — post-effect sul frame: 0 spento (default), 1 vignette,
+ * 2 FXAA-lite, 3 entrambi. Impostazione di resa, sopravvive a RESET. */
+int64_t gmb_scene_fx(int64_t mode);
 void gmb_3d_debug_set(int mode);
 int  gmb_3d_debug_mode(void);
 /* Spigoli del tronco di vista (near 0.1, far di visualizzazione 20), proiettati con la

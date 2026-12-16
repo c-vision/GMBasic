@@ -775,6 +775,9 @@ public enum SysCall : ushort
     // M-SHADOWS — ombre della direzionale: 0 spento, 1 mappa dura, 2 PCF 2×2.
     // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_SHADOWS = 616,              // (modo 0..2)                      → gmb_scene_shadows
+    // M-FX — post-effect sul frame: 0 spento, 1 vignette, 2 FXAA-lite, 3 entrambi.
+    // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_FX = 617,                   // (modo 0..3)                      → gmb_scene_fx
 }
 
 /// <summary>

@@ -101,6 +101,12 @@ public static class Scene3DNative
     private static extern long ShadowsRaw(long mode);
     public static long Shadows(long mode) { var rc = ShadowsRaw(mode); Check(rc); return rc; }
 
+    // SCENE FX 0..3: post-effect sul frame (0 spento, 1 vignette, 2 FXAA-lite,
+    // 3 entrambi). Stato nel modulo 3D, non nella gamba.
+    [DllImport(Lib, EntryPoint = "gmb_scene_fx", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long FxRaw(long mode);
+    public static long Fx(long mode) { var rc = FxRaw(mode); Check(rc); return rc; }
+
     /// <summary>SCENE VIEW w, h, fov, far — far del tronco dichiarato (default 300).</summary>
     [DllImport(Lib, EntryPoint = "gmb_scene_view_far", CallingConvention = CallingConvention.Cdecl)]
     public static extern long ViewFar(long w, long h, double fovDeg, double farPlane);

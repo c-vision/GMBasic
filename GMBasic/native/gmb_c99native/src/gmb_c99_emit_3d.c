@@ -465,6 +465,13 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_shadows", a, 1, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneFx)
+    {
+        /* Post-effect sul frame: 0 spento, 1 vignette, 2 FXAA-lite, 3 entrambi. */
+        if (n != 1) { c99_fail(c, s->line, "SCENE FX 0..3"); return; }
+        wscene(c, "gmb_scene_fx", a, 1, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneTerrain)
     {
         /* `SCENE TERRAIN` senza un verbo riconosciuto: la forma non esiste (§P10.2). */

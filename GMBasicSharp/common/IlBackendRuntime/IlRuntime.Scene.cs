@@ -16,6 +16,8 @@ public static partial class IlRuntime
     public static void SceneDebug(long mode) => CommonLib.Scene3DNative.Debug(mode);
     // SCENE SHADOWS 0..2: ombre della direzionale (0 spento, 1 dura, 2 PCF 2×2).
     public static void SceneShadows(long mode) => CommonLib.Scene3DNative.Shadows(mode);
+    // SCENE FX 0..3: post-effect sul frame (vignette, FXAA-lite).
+    public static void SceneFx(long mode) => CommonLib.Scene3DNative.Fx(mode);
 
     // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile (sotto-verbi di SCENE).
     public static void SceneTerrainReset() => CommonLib.Scene3DNative.TerrainReset();

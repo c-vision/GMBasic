@@ -110,15 +110,19 @@ void gmb_3d_tone_apply(uint32_t* px, int w, int h);
  * ricostruisce a ogni RENDER quando il modo > 0 e la direzionale è accesa. Il
  * nucleo luce legge `env->shadow` e attenua il solo termine direzionale. */
 #define GMB3D_SHADOW_RES 64
-typedef struct gmb_3d_shadow {
+struct gmb_3d_shadow {
     int   mode;                        /* 0 spento, 1 dura, 2 PCF 2×2 */
     float light_vp[16];                /* mondo -> clip della luce (ortografica) */
     float depth[GMB3D_SHADOW_RES * GMB3D_SHADOW_RES];   /* 0..1, 1 = vuoto */
-} gmb_3d_shadow_t;
+};
 void  gmb_3d_shadow_set(int mode);
 int   gmb_3d_shadow_get(void);
 const gmb_3d_shadow_t* gmb_3d_shadow_prepare(const float dir[3], int level);
 float gmb_3d_shadow_factor(const gmb_3d_shadow_t* s, float x, float y, float z);
+
+/* SCENE FX 0..3 — post-effect a stampo sul frame (gmb_3d_fx.c): vignette e
+ * FXAA-lite. Lo stato vive nel modulo; APPLY non fa nulla a modo 0. */
+void gmb_3d_fx_apply(uint32_t* px, int w, int h);
 
 /* Overlay SCENE DEBUG 0..3: il modo lo scrive la facciata (gmb_3d_frame.c), il
  * raster lo legge per i bordi dei triangoli disegnati; la penna sta nel frame. */

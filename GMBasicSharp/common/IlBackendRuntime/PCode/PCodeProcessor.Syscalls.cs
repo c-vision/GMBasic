@@ -369,7 +369,9 @@ internal sealed partial class PCodeProcessor
             || code == (ushort)SysCall.SCENE_HARDWARE
             || code == (ushort)SysCall.SCENE_SOFTWARE
             // M-SHADOWS (616): modo fuori 0..2 catturabile.
-            || code == (ushort)SysCall.SCENE_SHADOWS)
+            || code == (ushort)SysCall.SCENE_SHADOWS
+            // M-FX (617): modo fuori 0..3 catturabile.
+            || code == (ushort)SysCall.SCENE_FX)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1256,6 +1258,10 @@ internal sealed partial class PCodeProcessor
             // SCENE SHADOWS 0..2: ombre della direzionale (mappa dura o PCF 2×2).
             case SysCall.SCENE_SHADOWS:
                 CommonLib.Scene3DNative.Shadows(PopInt(task));
+                break;
+            // SCENE FX 0..3: post-effect sul frame (vignette, FXAA-lite).
+            case SysCall.SCENE_FX:
+                CommonLib.Scene3DNative.Fx(PopInt(task));
                 break;
             // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile.
             case SysCall.SCENE_TERRAIN_RESET:
