@@ -290,6 +290,13 @@ public static class Scene3DNative
     public static long Camera(double x, double y, double z, double yawDeg, double pitchDeg)
     { var rc = CameraRaw(x, y, z, yawDeg, pitchDeg); Check(rc); return rc; }
 
+    // SCENE CAMERA x, y, z, yaw, pitch, roll: tilt vero (M-TILT).
+    [DllImport(Lib, EntryPoint = "gmb_scene_camera_roll", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long CameraRollRaw(double x, double y, double z, double yawDeg, double pitchDeg,
+                                             double rollDeg);
+    public static long CameraRoll(double x, double y, double z, double yawDeg, double pitchDeg, double rollDeg)
+    { var rc = CameraRollRaw(x, y, z, yawDeg, pitchDeg, rollDeg); Check(rc); return rc; }
+
     // SCENE LIGHT dx, dy, dz, livello: luce direzionale per faccia (normale calcolata nel
     // runtime C, in aritmetica intera dopo la quantizzazione del coseno).
     [DllImport(Lib, EntryPoint = "gmb_scene_light", CallingConvention = CallingConvention.Cdecl)]

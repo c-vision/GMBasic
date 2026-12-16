@@ -6815,10 +6815,13 @@ static void vm_sys_scene_thing_move(gmb_vm_t* vm, gmb_task_t* task, int code, in
 }
 static void vm_sys_scene_camera(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm; (void)code;
-    gmb_stack_entry_t a[5];
-    int n = argc > 5 ? 5 : argc;
+    gmb_stack_entry_t a[6];
+    int n = argc > 6 ? 6 : argc;
     vm_pop_args_ordered(task, a, n);
-    if (n >= 5)
+    if (n >= 6)
+        (void)gmb_scene_camera_roll(vm_world_num(&a[0]), vm_world_num(&a[1]), vm_world_num(&a[2]),
+                                    vm_world_num(&a[3]), vm_world_num(&a[4]), vm_world_num(&a[5]));
+    else if (n >= 5)
         (void)gmb_scene_camera(vm_world_num(&a[0]), vm_world_num(&a[1]), vm_world_num(&a[2]),
                                vm_world_num(&a[3]), vm_world_num(&a[4]));
 }

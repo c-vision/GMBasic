@@ -66,6 +66,30 @@ void gmb_3d_m4_look_at(float* m, const float eye[3], const float at[3], const fl
     m[15] = 1.0f;
 }
 
+/* Vista dalla camera SCENE (yaw/pitch/roll in gradi). Con roll = 0 produce gli
+ * stessi bit di gmb_3d_m4_look_at con la terna storica; con roll diverso ruota
+ * gli assi destro/alto attorno alla direzione di vista (tilt vero, M-TILT). */
+void gmb_3d_m4_view_roll(float* m, const float eye[3], float yaw_deg, float pitch_deg,
+                         float roll_deg)
+{
+    float yr = yaw_deg * (float)(SC_PI / 180.0);
+    float pr = pitch_deg * (float)(SC_PI / 180.0);
+    float cp = cosf(pr);
+    float fwd[3] = { sinf(yr) * cp, sinf(pr), cosf(yr) * cp };
+    const float up[3] = { 0.0f, 1.0f, 0.0f };
+    float at[3] = { eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2] };
+    gmb_3d_m4_look_at(m, eye, at, up);
+    if (roll_deg == 0.0f) return;
+    float rr = roll_deg * (float)(SC_PI / 180.0);
+    float cr = cosf(rr), sr = sinf(rr);
+    for (int c = 0; c < 4; c++)
+    {
+        float r0 = m[c * 4 + 0], r1 = m[c * 4 + 1];
+        m[c * 4 + 0] = r0 * cr + r1 * sr;
+        m[c * 4 + 1] = -r0 * sr + r1 * cr;
+    }
+}
+
 /* Modello di un oggetto: traslazione * rotazione attorno a Y. */
 void gmb_3d_m4_model(float* m, float x, float y, float z, float yaw_deg)
 {

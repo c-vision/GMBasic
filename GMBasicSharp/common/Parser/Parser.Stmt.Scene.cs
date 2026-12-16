@@ -126,7 +126,8 @@ public sealed partial class Parser
             // SCENE v2: visibilità e luce base di un oggetto esplicito.
             TokenKind.SceneObjShow => SceneCmd(command, SceneObjectFlagArgs(parser, "SCENE OBJSHOW o, on|off")),
             TokenKind.SceneObjLight => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE OBJLIGHT o, livello")),
-            TokenKind.SceneCamera => SceneCmd(command, SceneArgs(parser, 5, 5, "SCENE CAMERA x, y, z, yaw, pitch")),
+            TokenKind.SceneCamera => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE CAMERA x, y, z, yaw, pitch [, roll]", 5, 6)),
             // 4 argomenti = direzionale neutra; 7 = con il colore della luce (r, g, b).
             TokenKind.SceneLight => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE LIGHT dx, dy, dz, livello [, r, g, b]", 4, 7)),

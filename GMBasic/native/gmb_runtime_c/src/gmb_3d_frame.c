@@ -835,9 +835,9 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
  * camera, quello verticale dal pitch e dalla riga; `repeat`/`shift` fanno
  * scorrere la picture attorno ai 360 (M-SKY). Non scrive la profondita': il cielo
  * e' dietro tutto e non deve mai vincere un depth test. */
-int gmb_3d_sky_fill(gmb_3d_target_t* t, const unsigned char* rgba, int tw, int th,
-                    float yaw_deg, float pitch_deg, float fov_deg,
-                    float repeat, float shift)
+int gmb_3d_sky_fill_roll(gmb_3d_target_t* t, const unsigned char* rgba, int tw, int th,
+                         float yaw_deg, float pitch_deg, float fov_deg,
+                         float repeat, float shift, float roll_deg)
 {
     if (t == NULL || t->argb == NULL || t->depth == NULL || t->w <= 0 || t->h <= 0)
     {
@@ -868,34 +868,77 @@ int gmb_3d_sky_fill(gmb_3d_target_t* t, const unsigned char* rgba, int tw, int t
     float yaw = yaw_deg * (pi / 180.0f);
     float pitch = pitch_deg * (pi / 180.0f);
 
-    for (int y = 0; y < t->h; y++)
+    if (roll_deg == 0.0f)
     {
-        float v = ((float)y + 0.5f) / (float)t->h * 2.0f - 1.0f;
-        float elev = pitch - atanf(v * tf);
-        float sv = 0.5f - elev / pi;
-        int ty = (int)(sv * (float)th);
-        if (ty < 0) ty = 0;
-        if (ty >= th) ty = th - 1;
-        for (int x = 0; x < t->w; x++)
+        for (int y = 0; y < t->h; y++)
         {
-            size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
-            if (t->depth[idx] != 0.0f) continue;       /* gia' disegnato */
-            float u = ((float)x + 0.5f) / (float)t->w * 2.0f - 1.0f;
-            /* Con forward +z la destra dello schermo e' -x: l'angolo cresce verso
-             * sinistra, quindi il segno e' NEGATO (lo blocca il check dell'oracolo:
-             * la meta' sinistra della picture cade a sinistra). */
-            float ang = yaw - atanf(u * tf * aspect);
-            float su = (ang / (2.0f * pi)) * repeat + shift;
-            su = su - floorf(su);
-            int tx = (int)(su * (float)tw);
-            if (tx < 0) tx = 0;
-            if (tx >= tw) tx = tw - 1;
-            const unsigned char* p = rgba + ((size_t)ty * (size_t)tw + (size_t)tx) * 4u;
-            t->argb[idx] = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[2];
+            float v = ((float)y + 0.5f) / (float)t->h * 2.0f - 1.0f;
+            float elev = pitch - atanf(v * tf);
+            float sv = 0.5f - elev / pi;
+            int ty = (int)(sv * (float)th);
+            if (ty < 0) ty = 0;
+            if (ty >= th) ty = th - 1;
+            for (int x = 0; x < t->w; x++)
+            {
+                size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
+                if (t->depth[idx] != 0.0f) continue;       /* gia' disegnato */
+                float u = ((float)x + 0.5f) / (float)t->w * 2.0f - 1.0f;
+                /* Con forward +z la destra dello schermo e' -x: l'angolo cresce verso
+                 * sinistra, quindi il segno e' NEGATO (lo blocca il check dell'oracolo:
+                 * la meta' sinistra della picture cade a sinistra). */
+                float ang = yaw - atanf(u * tf * aspect);
+                float su = (ang / (2.0f * pi)) * repeat + shift;
+                su = su - floorf(su);
+                int tx = (int)(su * (float)tw);
+                if (tx < 0) tx = 0;
+                if (tx >= tw) tx = tw - 1;
+                const unsigned char* p = rgba + ((size_t)ty * (size_t)tw + (size_t)tx) * 4u;
+                t->argb[idx] = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[2];
+            }
+        }
+    }
+    else
+    {
+        /* Tilt vero (M-TILT): la rotazione della camera attorno allo sguardo ruota
+         * le coordinate dello schermo prima di campionare il cielo. */
+        float rr = roll_deg * (pi / 180.0f);
+        float cr = cosf(rr), sr = sinf(rr);
+        for (int y = 0; y < t->h; y++)
+        {
+            float v = ((float)y + 0.5f) / (float)t->h * 2.0f - 1.0f;
+            for (int x = 0; x < t->w; x++)
+            {
+                size_t idx = (size_t)y * (size_t)t->w + (size_t)x;
+                if (t->depth[idx] != 0.0f) continue;
+                float u = ((float)x + 0.5f) / (float)t->w * 2.0f - 1.0f;
+                float ru = u * cr - v * sr;
+                float rv = u * sr + v * cr;
+                float elev = pitch - atanf(rv * tf);
+                float sv = 0.5f - elev / pi;
+                int ty = (int)(sv * (float)th);
+                if (ty < 0) ty = 0;
+                if (ty >= th) ty = th - 1;
+                float ang = yaw - atanf(ru * tf * aspect);
+                float su = (ang / (2.0f * pi)) * repeat + shift;
+                su = su - floorf(su);
+                int tx = (int)(su * (float)tw);
+                if (tx < 0) tx = 0;
+                if (tx >= tw) tx = tw - 1;
+                const unsigned char* p = rgba + ((size_t)ty * (size_t)tw + (size_t)tx) * 4u;
+                t->argb[idx] = ((uint32_t)p[0] << 16) | ((uint32_t)p[1] << 8) | (uint32_t)p[2];
+            }
         }
     }
     set_err("");
     return GMB_3D_OK;
+}
+
+int gmb_3d_sky_fill(gmb_3d_target_t* t, const unsigned char* rgba, int tw, int th,
+                    float yaw_deg, float pitch_deg, float fov_deg,
+                    float repeat, float shift)
+{
+    return gmb_3d_sky_fill_roll(t, rgba, tw, th, yaw_deg, pitch_deg, fov_deg,
+                                 repeat, shift, 0.0f);
 }
 
 static void gmb3d_m4_mul(float* out, const float* a, const float* b)   /* out = a*b */

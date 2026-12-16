@@ -339,6 +339,11 @@ int gmb_3d_mesh_draw_env(gmb_3d_target_t* t, const float* mvp,
 int gmb_3d_sky_fill(gmb_3d_target_t* t, const unsigned char* rgba, int tw, int th,
                     float yaw_deg, float pitch_deg, float fov_deg,
                     float repeat, float shift);
+/* Come gmb_3d_sky_fill, con il roll della camera in gradi (M-TILT): ruota le
+ * coordinate dello schermo attorno al centro prima di campionare il cielo. */
+int gmb_3d_sky_fill_roll(gmb_3d_target_t* t, const unsigned char* rgba, int tw, int th,
+                         float yaw_deg, float pitch_deg, float fov_deg,
+                         float repeat, float shift, float roll_deg);
 
 /* Thing (M-THINGS): billboard verticale con la base in (x,y,z), sempre rivolto
  * all'osservatore, disegnato con depth test. `eye` e' la posizione della camera.
@@ -832,6 +837,11 @@ int64_t gmb_scene_load(const char* path);
 int64_t gmb_scene_load_obj(const char* path, int64_t o);
 int64_t gmb_scene_camera(double x, double y, double z,
                          double yaw_deg, double pitch_deg);
+/* SCENE CAMERA x, y, z, yaw, pitch, roll: come gmb_scene_camera ma con il tilt
+ * (roll in gradi attorno alla direzione di vista; M-TILT). La forma a 5
+ * argomenti riporta il roll a 0. */
+int64_t gmb_scene_camera_roll(double x, double y, double z,
+                              double yaw_deg, double pitch_deg, double roll_deg);
 /* SCENE LIGHT dx, dy, dz, livello: luce direzionale per faccia. (dx,dy,dz) punta VERSO
  * la luce (normalizzata qui; nulla = errore), `livello` 0..255 è la luce sulle facce
  * rivolte alla sorgente. Il coseno si quantizza in un intero 0..255 e la miscela

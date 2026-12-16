@@ -446,6 +446,13 @@ public sealed partial class IlProgramCompiler
                 return;
 
             case TokenKind.SceneCamera:
+                if (a.Length == 6)
+                {
+                    // M-TILT: camera con roll attorno alla direzione di vista.
+                    for (int i = 0; i < 6; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneCameraRoll)));
+                    return;
+                }
                 RequireSceneArgs(stmt, 5, "SCENE CAMERA x, y, z, yaw, pitch");
                 for (int i = 0; i < 5; i++) EmitDoubleArgument(a[i]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneCamera)));

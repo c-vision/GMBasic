@@ -147,6 +147,8 @@ void dbg_line(gmb_3d_target_t* t, float x0, float y0, float d0,
 void gmb_3d_m4_mul(float* out, const float* a, const float* b);            /* out = a*b */
 void gmb_3d_m4_perspective(float* m, float fovy, float aspect, float zn, float zf);
 void gmb_3d_m4_look_at(float* m, const float eye[3], const float at[3], const float up[3]);
+void gmb_3d_m4_view_roll(float* m, const float eye[3], float yaw_deg, float pitch_deg,
+                         float roll_deg);
 void gmb_3d_m4_model(float* m, float x, float y, float z, float yaw_deg);
 /* Come sopra, più pitch e roll (gradi, ordine Y→X→Z). Con pitch = roll = 0
  * chiama gmb_3d_m4_model: le scene senza chiavi restano bit-identiche. */
@@ -363,7 +365,7 @@ void gmb_3d_scene_camera_set(float x, float y, float z, float yaw, float pitch);
  * questa facciata (la selezione del terreno, gmb_3d_terrain.c): eye/yaw/pitch sono
  * gli stessi di `gmb_3d_scene_camera_get`, fov/w/h/far quelli di SCENE VIEW.
  * `w`/`h` sono 0 finché VIEW non ha allocato il target. Unica copia (§0bis). */
-void gmb_3d_scene_view_params(float eye[3], float* yaw, float* pitch,
+void gmb_3d_scene_view_params(float eye[3], float* yaw, float* pitch, float* roll,
                               double* fov_deg, int* w, int* h, double* far_plane);
 /* P6/M-SND (gmb_3d_audio.c): sorgenti posizionali. RESET le azzera con il resto
  * della scena; RENDER ricalcola gain e pan dalla camera (listener) una volta per

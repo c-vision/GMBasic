@@ -139,7 +139,7 @@ static int wns_is_world(const char* name, const char* ns)
  *   SCENE QUAD a, b, c, d                    ' due triangoli sui vertici dichiarati
  *   SCENE BOX x0, y0, z0, x1, y1, z1         ' 24 vertici, 12 triangoli, UV per faccia
  *   SCENE OBJPOS x, y, z, yaw                ' posizione/rotazione dell'oggetto corrente
- *   SCENE CAMERA x, y, z, yaw, pitch         ' yaw 0 = +z, pitch < 0 = in basso
+ *   SCENE CAMERA x, y, z, yaw, pitch [, roll] ' yaw 0 = +z, pitch < 0 = in basso; roll = tilt
  *   SCENE LIGHT dx, dy, dz, livello           ' luce direzionale, normale di faccia (idea #4)
  *   SCENE SMOOTH|ALPHA|TWOSIDED on|off        ' flag di materiale del kernel (idea #5)
  *   SCENE PRESENT                             ' target 3D → pagina 2D corrente (idea #2)
@@ -432,8 +432,9 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     }
     if (tk == GMB_TOK_SceneCamera)
     {
-        if (n != 5) { c99_fail(c, s->line, "SCENE CAMERA x, y, z, yaw, pitch"); return; }
-        wscene(c, "gmb_scene_camera", a, 5, s->line);
+        if (n == 5) { wscene(c, "gmb_scene_camera", a, 5, s->line); return; }
+        if (n == 6) { wscene(c, "gmb_scene_camera_roll", a, 6, s->line); return; }
+        c99_fail(c, s->line, "SCENE CAMERA x, y, z, yaw, pitch [, roll]");
         return;
     }
     if (tk == GMB_TOK_SceneSmooth || tk == GMB_TOK_SceneAlpha || tk == GMB_TOK_SceneTwoSided

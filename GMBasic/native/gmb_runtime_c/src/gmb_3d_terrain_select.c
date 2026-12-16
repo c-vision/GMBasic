@@ -308,10 +308,10 @@ int64_t gmb_scene_terrain_update(void)
 {
     if (!g_terrain.have_origin) return GMB_3D_OK;
 
-    float eye[3], yaw = 0.0f, pitch = 0.0f;
+    float eye[3], yaw = 0.0f, pitch = 0.0f, roll = 0.0f;
     double fov_deg = 60.0, far_plane = 300.0;
     int w = 0, h = 0;
-    gmb_3d_scene_view_params(eye, &yaw, &pitch, &fov_deg, &w, &h, &far_plane);
+    gmb_3d_scene_view_params(eye, &yaw, &pitch, &roll, &fov_deg, &w, &h, &far_plane);
     if (w <= 0 || h <= 0)
     {
         gmb_3d_set_error("SCENE TERRAIN UPDATE: serve una vista (SCENE VIEW)");
@@ -321,19 +321,13 @@ int64_t gmb_scene_terrain_update(void)
      * camera si rilegge nel frame nuovo — senza, la selezione userebbe le
      * coordinate vecchie su un frame appena cambiato. */
     if (terrain_reanchor_if_far(eye, &yaw, &pitch))
-        gmb_3d_scene_view_params(eye, &yaw, &pitch, &fov_deg, &w, &h, &far_plane);
+        gmb_3d_scene_view_params(eye, &yaw, &pitch, &roll, &fov_deg, &w, &h, &far_plane);
 
     /* Stesse matrici di RENDER, dalla stessa camera: la selezione e il frame non
      * possono vedere due tronchi diversi. */
     const double k = 3.14159265358979 / 180.0;
-    const float yr = (float)((double)yaw * k);
-    const float pr = (float)((double)pitch * k);
-    const float cp = cosf(pr);
-    const float fwd[3] = { sinf(yr) * cp, sinf(pr), cosf(yr) * cp };
-    const float up[3] = { 0.0f, 1.0f, 0.0f };
-    const float at[3] = { eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2] };
     float view[16], proj[16], vp[16];
-    gmb_3d_m4_look_at(view, eye, at, up);
+    gmb_3d_m4_view_roll(view, eye, yaw, pitch, roll);
     gmb_3d_m4_perspective(proj, (float)(fov_deg * k), (float)w / (float)h,
                           0.1f, (float)far_plane);
     gmb_3d_m4_mul(vp, proj, view);

@@ -36,7 +36,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE OBJPOS o, x, y, z, yaw` | posizione e rotazione dell'oggetto **`o`** (stessa forma, un argomento in più) |
 | Comando | `SCENE OBJSHOW o, on\|off` | `off` toglie l'oggetto `o` dal **disegno**, senza toccarne la geometria |
 | Comando | `SCENE OBJLIGHT o, livello` | luce base `0…255` dell'oggetto `o` (il `luce` di `OBJECT`) |
-| Comando | `SCENE CAMERA x, y, z, yaw, pitch` | posizione (dell'**occhio**) e orientamento dell'osservatore |
+| Comando | `SCENE CAMERA x, y, z, yaw, pitch [, roll]` | posizione (dell'**occhio**) e orientamento dell'osservatore, con tilt facoltativo |
 | Comando | `SCENE PLAYER raggio, altezza, occhio, step` | misure della capsula del corpo |
 | Comando | `SCENE MOVE avanti, destra` | sposta il corpo con collisione, scivolamento e gradini |
 | Comando | `SCENE TURN dyaw [, dpitch]` | ruota lo sguardo, in gradi |
@@ -401,15 +401,25 @@ Il sample stampa le misure della sua scena (due casse da 12 triangoli più una f
 `rebuilt= 12`, `objs2= 1`. Valori identici sulle quattro gambe (`parity4 --gfx`: C99Native, IL,
 PCode, VM/C).
 
-### `SCENE CAMERA x, y, z, yaw, pitch`
+### `SCENE CAMERA x, y, z, yaw, pitch [, roll]`
 
 `yaw` in **gradi**: `0` guarda verso `+z`, `90` verso `+x`. `pitch` in **gradi**, negativo =
 guarda in basso; il valore deve stare in `−89 … +89` (oltre, il comando è rifiutato e la camera
 resta quella di prima).
 
+`roll` è il **tilt vero** in gradi attorno alla direzione di vista (facoltativo, default `0`):
+un roll positivo ruota la scena in senso orario attorno al centro dello schermo, uno negativo in
+senso antiorario. La rotazione è rigida (le verticali si inclinano davvero, non è uno shear) e
+vale per geometria, particelle, thing, cielo, pick, debug e selezione del terreno. La forma a
+cinque argomenti riporta il roll a `0`; `TURN`, `MOVE` e `LIFT` conservano il roll, `SCENE RESET`
+lo azzera. Un roll non finito è un errore catturabile (`SCENE CAMERA: coordinate non finite`) e
+lascia la camera com'era.
+
 `CAMERA` posiziona l'**occhio**, come in P3: i **piedi** stanno `EYE` sotto, e sono loro a
 collidere. `SCENE.X/Y/Z` leggono l'occhio (quindi sono coerenti con quello che hai scritto in
 `CAMERA`), `SCENE.EYE` è l'altezza dell'occhio sui piedi.
+
+MiniTest: `shared/minitests/3d/scene_camera_roll.bas`. Sample: `shared/samples/3d/CameraRoll.bas`.
 
 ### `SCENE PLAYER raggio, altezza, occhio, step`
 
@@ -1999,8 +2009,8 @@ con lo **stesso exit code** (`6` a runtime; `2` per arità sbagliata, che è un 
 compilazione).
 
 **Arità esatta.** Ogni verbo accetta solo le forme dichiarate: `OBJECT` 1, 2, 3 o 5 argomenti,
-`VERTEX` 5, 6, 8 o 9, `BOX` 6 o 7, `TEXTURE` 1 o 2, `LAMP` 6 o 10, i verbi per-thing il loro
-numero fisso, gli altri un numero fisso. Le forme intermedie (`OBJECT` a 4, `BOX` a 5, `VERTEX` a
+`VERTEX` 5, 6, 8 o 9, `BOX` 6 o 7, `TEXTURE` 1 o 2, `LAMP` 6 o 10, `CAMERA` 5 o 6, i verbi
+per-thing il loro numero fisso, gli altri un numero fisso. Le forme intermedie (`OBJECT` a 4, `BOX` a 5, `VERTEX` a
 7, `LAMP` a 7-9) e gli argomenti in più sono un errore di compilazione con il testo della forma,
 non un comando a metà.
 
@@ -2011,12 +2021,12 @@ non un comando a metà.
 | `VIEW` | `w`,`h` 1..8192; `x`,`y` 0..8192 (forma a 5); `fov` 1..179 e finito | `SCENE VIEW: …` |
 | `TEXTURE` | celle 1..64; PNG leggibile, max 4096 per lato | `SCENE TEXTURE: …` |
 | `TEXTURE` (slot) | slot `1…8`; sorgente come sopra | `SCENE TEXTURE: slot tra 1 e 8` |
-| `VERTEX`/`BOX`/`OBJPOS`/`CAMERA` | coordinate finite; serve un oggetto corrente | `SCENE …: coordinate non finite` / `… serve un oggetto corrente` |
+| `VERTEX`/`BOX`/`OBJPOS`/`CAMERA` | coordinate e roll finiti; serve un oggetto corrente | `SCENE …: coordinate non finite` / `… serve un oggetto corrente` |
 | `VERTEX`/`BOX` (id esplicito) | `o` in `1…nobj` | `SCENE VERTEX: oggetto inesistente (1..nobj)` |
 | `OBJECT o` | `o` in `1…nobj` | `SCENE OBJECT: oggetto inesistente (1..nobj)` |
 | `THING POS/MOVE/TEX/OFF/LIGHT/TRANS` | thing dichiarato, slot texture `0…8`, valori finiti | `SCENE THING: thing non dichiarato (SCENE THING n, x, y, z, w, h prima)` |
 | `QUAD` | indici dentro i vertici dell'oggetto | `SCENE QUAD: indice di vertice fuori range` |
-| `CAMERA` | `pitch` tra −89 e 89 | `SCENE CAMERA: pitch tra -89 e 89 gradi` |
+| `CAMERA` | `pitch` tra −89 e 89; `roll` finito | `SCENE CAMERA: pitch tra -89 e 89 gradi` / `SCENE CAMERA: coordinate non finite` |
 | `LIGHT` | direzione non nulla e finita | `SCENE LIGHT: direzione nulla` / `… non finita` |
 | `SHADOWS` | modo `0..2` | `SCENE SHADOWS: modo 0..2 (0 spento, 1 dura, 2 PCF)` |
 | `FX` | modo `0..3` | `SCENE FX: modo 0..3 (0 spento, 1 vignette, 2 FXAA, 3 entrambi)` |

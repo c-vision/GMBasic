@@ -1653,9 +1653,18 @@ internal sealed partial class PCodeProcessor
             }
             case SysCall.SCENE_CAMERA:
             {
-                var pitch = PopNum(task); var yaw = PopNum(task); var z = PopNum(task);
-                var y = PopNum(task); var x = PopNum(task);
-                CommonLib.Scene3DNative.Camera(x, y, z, yaw, pitch);
+                if (argCount >= 6)
+                {
+                    var roll = PopNum(task); var pitch = PopNum(task); var yaw = PopNum(task);
+                    var z = PopNum(task); var y = PopNum(task); var x = PopNum(task);
+                    CommonLib.Scene3DNative.CameraRoll(x, y, z, yaw, pitch, roll);
+                }
+                else
+                {
+                    var pitch = PopNum(task); var yaw = PopNum(task); var z = PopNum(task);
+                    var y = PopNum(task); var x = PopNum(task);
+                    CommonLib.Scene3DNative.Camera(x, y, z, yaw, pitch);
+                }
                 break;
             }
             case SysCall.SCENE_RENDER:

@@ -101,7 +101,7 @@ static double  g_scene_proj_far = 300.0;
 static int     g_scene_view_dx = 0;
 static int     g_scene_view_dy = 0;
 static float   g_scene_eye[3] = { 0.0f, 1.5f, 6.0f };
-static float   g_scene_yaw = 0.0f, g_scene_pitch = 0.0f;
+static float   g_scene_yaw = 0.0f, g_scene_pitch = 0.0f, g_scene_roll = 0.0f;
 /* Buffer della geometria: puntatori e capacità stanno in `g_scene` (vedi sopra). */
 
 /* Luce direzionale per faccia (idea #4). `SCENE LIGHT dx, dy, dz, livello` imposta la
@@ -324,6 +324,7 @@ int64_t gmb_scene_reset(void)
     g_scene_eye[0] = 0.0f; g_scene_eye[1] = 1.5f; g_scene_eye[2] = 6.0f;
     g_scene_yaw = 0.0f;
     g_scene_pitch = 0.0f;
+    g_scene_roll = 0.0f;
     gmb_3d_actor_reset();   /* corpo ai default M-PLAYER, zone azzerate */
     g_scene_fov = 60.0;
     g_scene_proj_far = 300.0;
@@ -1213,14 +1214,22 @@ int64_t gmb_scene_objpos(double x, double y, double z, double yaw_deg)
     return GMB_3D_OK;
 }
 
-int64_t gmb_scene_camera(double x, double y, double z, double yaw_deg, double pitch_deg)
+int64_t gmb_scene_camera_roll(double x, double y, double z, double yaw_deg, double pitch_deg,
+                              double roll_deg)
 {
-    if (!isfinite(x) || !isfinite(y) || !isfinite(z) || !isfinite(yaw_deg) || !isfinite(pitch_deg))
+    if (!isfinite(x) || !isfinite(y) || !isfinite(z) || !isfinite(yaw_deg) || !isfinite(pitch_deg)
+        || !isfinite(roll_deg))
         return g_scene_err("SCENE CAMERA: coordinate non finite");
     if (pitch_deg <= -89.0 || pitch_deg >= 89.0)
         return g_scene_err("SCENE CAMERA: pitch tra -89 e 89 gradi");
     gmb_3d_scene_camera_set((float)x, (float)y, (float)z, (float)yaw_deg, (float)pitch_deg);
+    g_scene_roll = (float)roll_deg;
     return GMB_3D_OK;
+}
+
+int64_t gmb_scene_camera(double x, double y, double z, double yaw_deg, double pitch_deg)
+{
+    return gmb_scene_camera_roll(x, y, z, yaw_deg, pitch_deg, 0.0);
 }
 /* --- camera condivisa con la superficie interattiva ----------------------
  * UNA sola camera (P3): l'actor la legge per MOVE/TURN/LIFT e le letture
@@ -1240,12 +1249,13 @@ void gmb_3d_scene_camera_set(float x, float y, float z, float yaw, float pitch)
 /* Camera + vista in una lettura sola: la selezione del terreno ricostruisce il
  * tronco dalle STESSE grandezze con cui RENDER lo costruisce (fov, dimensioni del
  * target e far dichiarato da SCENE VIEW), quindi non esistono due tronchi. */
-void gmb_3d_scene_view_params(float eye[3], float* yaw, float* pitch,
+void gmb_3d_scene_view_params(float eye[3], float* yaw, float* pitch, float* roll,
                               double* fov_deg, int* w, int* h, double* far_plane)
 {
     if (eye) { eye[0] = g_scene_eye[0]; eye[1] = g_scene_eye[1]; eye[2] = g_scene_eye[2]; }
     if (yaw) *yaw = g_scene_yaw;
     if (pitch) *pitch = g_scene_pitch;
+    if (roll) *roll = g_scene_roll;
     if (fov_deg) *fov_deg = g_scene_fov;
     if (w) *w = g_scene_target.w;
     if (h) *h = g_scene_target.h;
@@ -1510,14 +1520,8 @@ int64_t gmb_scene_render(void)
         if (rc != GMB_3D_OK) return rc;
     }
 
-    float yr = g_scene_yaw * (float)(GMB_SCENE_PI / 180.0);
-    float pr = g_scene_pitch * (float)(GMB_SCENE_PI / 180.0);
-    float cp = cosf(pr);
-    float fwd[3] = { sinf(yr) * cp, sinf(pr), cosf(yr) * cp };
-    const float up[3] = { 0.0f, 1.0f, 0.0f };
-    float at[3] = { g_scene_eye[0] + fwd[0], g_scene_eye[1] + fwd[1], g_scene_eye[2] + fwd[2] };
     float view[16], proj[16], vp[16];
-    gmb_3d_m4_look_at(view, g_scene_eye, at, up);
+    gmb_3d_m4_view_roll(view, g_scene_eye, g_scene_yaw, g_scene_pitch, g_scene_roll);
     gmb_3d_m4_perspective(proj, (float)(g_scene_fov * (GMB_SCENE_PI / 180.0)),
                           (float)g_scene_target.w / (float)g_scene_target.h, 0.1f,
                           (float)g_scene_proj_far);
@@ -1551,9 +1555,9 @@ int64_t gmb_scene_render(void)
      * traslucidi da lontano a vicino. */
     if (g_scene_sky != NULL)
     {
-        rc = gmb_3d_sky_fill(&g_scene_target, g_scene_sky, g_scene_sky_w, g_scene_sky_h,
-                             g_scene_yaw, g_scene_pitch, (float)g_scene_fov,
-                             g_scene_sky_repeat, g_scene_sky_shift);
+        rc = gmb_3d_sky_fill_roll(&g_scene_target, g_scene_sky, g_scene_sky_w, g_scene_sky_h,
+                                  g_scene_yaw, g_scene_pitch, (float)g_scene_fov,
+                                  g_scene_sky_repeat, g_scene_sky_shift, g_scene_roll);
         if (rc != GMB_3D_OK) return rc;
     }
 
@@ -1689,8 +1693,14 @@ int64_t gmb_scene_render(void)
      * sempre visibile: niente depth test). L'hash qui sotto li include, così un test
      * può provare che il modo è cambiato senza guardare i pixel a mano. */
     if (gmb_3d_debug_mode() >= 2)
+    {
+        float yr = g_scene_yaw * (float)(GMB_SCENE_PI / 180.0);
+        float pr = g_scene_pitch * (float)(GMB_SCENE_PI / 180.0);
+        float cp = cosf(pr);
+        float fwd[3] = { sinf(yr) * cp, sinf(pr), cosf(yr) * cp };
         gmb_3d_debug_frustum(&g_scene_target, g_scene_eye, fwd, g_scene_fov,
                              (float)g_scene_target.w / (float)g_scene_target.h);
+    }
 
     /* FNV-1a del frame: due render identici devono dare lo stesso numero. */
     uint64_t h = 1469598103934665603ull;

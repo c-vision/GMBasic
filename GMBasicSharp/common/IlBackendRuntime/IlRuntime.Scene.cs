@@ -150,6 +150,11 @@ public static partial class IlRuntime
     public static void SceneCamera(double x, double y, double z, double yawDeg, double pitchDeg)
         => CommonLib.Scene3DNative.Camera(x, y, z, yawDeg, pitchDeg);
 
+    // SCENE CAMERA x, y, z, yaw, pitch, roll: tilt vero (M-TILT).
+    public static void SceneCameraRoll(double x, double y, double z, double yawDeg, double pitchDeg,
+                                       double rollDeg)
+        => CommonLib.Scene3DNative.CameraRoll(x, y, z, yawDeg, pitchDeg, rollDeg);
+
     // SCENE LIGHT dx, dy, dz, livello: luce direzionale per faccia.
     public static void SceneLight(double dx, double dy, double dz, long level)
         => CommonLib.Scene3DNative.Light(dx, dy, dz, level);
