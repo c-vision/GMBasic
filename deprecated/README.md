@@ -563,3 +563,20 @@ l'associazione `Stream → LEN` e l'I/O su `System.IO.Stream` di Put/Get. Origin
 `deprecated/commonlib/io/RandomRecordCodec.cs`.
 Verifica: nuovo `RandomRecordCodecCBackedTests` 3/3; MiniTest io/random_udt_record e
 random_udt_record_toolong verdi su IL/PCode con output identico all'oracolo.
+
+## commonlib/datetime/ — DateUtils sul runtime C condiviso (1 file, 304 righe)
+
+`DateUtils.cs` (DATEADD/DATEDIFF/DATEVALUE/CTOD/CDOW/CMONTH/DTOC/EOMONTH/ISOWEEK/
+DAYSINMONTH/ISLEAPYEAR/FIRSTDAYOFMONTH/UNIX/DATEFROMUNIX/clock) delega ai kernel C
+`gmb_dt_*` di `gmb_datetime.c` tramite la nuova ABI piatta `gmb_datetime_abi.c`
+(`gmb_dt_abi_datevalue/stod/dateserial/timeserial/dateadd/datediff/ctod/cdow/cmonth/dtoc/
+dtos/date_string/time_string/free`) e `DateUtilsNative.cs`; aggiunte in `gmb_datetime.c` le
+varianti checked (`gmb_dt_datevalue_checked`, `gmb_dt_stod_checked`,
+`gmb_dt_dateserial_checked`, `gmb_dt_timeserial_checked`) e il wrapper `dateadd/datediff`
+valida l'intervallo con `gmb_dt_interval_valid` prima di chiamare il kernel (niente errore
+runtime su input non valido: il managed lancia l'eccezione attesa). In managed restano l'API
+pubblica e la conversione OADate ↔ DateTime/DateOnly/TimeOnly. Originale in
+`deprecated/commonlib/datetime/DateUtils.cs`.
+Verifica: nuovo `DateUtilsCBackedTests` 2/2; MiniTest datetime (dateadd, datediff, dateedge,
+dateserial, ctod, dtoc, dtos_stod, cdow_cmonth, isoweek, eomonth, unixts, date_time_canon,
+time_hms, time_now, ymd/ymd2/ymd3) verdi su IL/PCode con output identico all'oracolo.

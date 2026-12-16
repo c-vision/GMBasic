@@ -1166,6 +1166,12 @@ gmb_string_t gmb_str_bin(gmb_int_t n);
 
 /* --- Builtin data/ora (DateUtils/TimerUtils C#) — date in formato OADate (1899-12-30 = 0) --- */
 gmb_double_t gmb_dt_datevalue(gmb_string_t s);
+/* Varianti checked per P/Invoke/ABI piatta: ritornano 1 se il parsing/validazione ha
+ * successo e scrivono l'OADate in *out. */
+int gmb_dt_datevalue_checked(const char* s, double* out);
+int gmb_dt_stod_checked(const char* s, double* out);
+int gmb_dt_dateserial_checked(int y, int m, int d, double* out);
+int gmb_dt_timeserial_checked(int h, int mi, int s, double* out);
 gmb_double_t gmb_val_to_oadate(gmb_val_t v);
 /* Getter RDD tipizzati (gmb_val_t): numero se la cella è numerica, altrimenti stringa —
  * per l'assegnazione `v = RDD.GETFIELD(...)` senza "double = string" (parità IL/VM-C). */

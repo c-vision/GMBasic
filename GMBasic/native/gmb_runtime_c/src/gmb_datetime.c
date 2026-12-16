@@ -44,24 +44,37 @@ static void gmb_dt_civil_from_days(gmb_int_t z, int* y, int* m, int* d) {
 }
 
 /* Parsing data → OADate (giorni dal 1899-12-30). Formati invariant: YYYY-MM-DD, MM/DD/YYYY. */
-static gmb_double_t gmb_dt_parse_oa(const char* s) {
+static gmb_double_t gmb_dt_parse_oa_ex(const char* s, int* ok) {
+    if (ok) *ok = 0;
     if (!s) return 0;
     int a=0, b=0, c=0;
     if (sscanf(s, "%d-%d-%d", &a, &b, &c) == 3) {
         if (b < 1 || b > 12 || c < 1 || c > gmb_dt_days_in_month(a, b)) return 0;
+        if (ok) *ok = 1;
         return (gmb_double_t)(gmb_dt_days_from_civil(a, b, c) + 25569);
     }
     if (sscanf(s, "%d/%d/%d", &a, &b, &c) == 3) {
         /* invariant: MM/DD/YYYY */
         if (a < 1 || a > 12 || b < 1 || b > gmb_dt_days_in_month(c, a)) return 0;
+        if (ok) *ok = 1;
         return (gmb_double_t)(gmb_dt_days_from_civil(c, a, b) + 25569);
     }
     return 0;
+}
+static gmb_double_t gmb_dt_parse_oa(const char* s) {
+    return gmb_dt_parse_oa_ex(s, NULL);
 }
 
 /* DATEVALUE("YYYY-MM-DD") → OADate. */
 gmb_double_t gmb_dt_datevalue(gmb_string_t s) {
     return gmb_dt_parse_oa(s.data ? s.data : "");
+}
+
+int gmb_dt_datevalue_checked(const char* s, double* out) {
+    int ok = 0;
+    double v = gmb_dt_parse_oa_ex(s, &ok);
+    if (ok && out) *out = v;
+    return ok;
 }
 
 /* Conversione di un gmb_val_t DINAMICO (campo JSON) verso un campo/var DATE (OADate):
@@ -124,6 +137,23 @@ gmb_double_t gmb_dt_stod(gmb_string_t s) {
             return (gmb_double_t)(gmb_dt_days_from_civil(y, mo, d) + 25569);
     }
     return gmb_dt_parse_oa(p);
+}
+
+/* STOD STRETTO (DateUtils.CoreStod): esattamente 8 cifre, niente spazi, data valida. */
+int gmb_dt_stod_checked(const char* s, double* out) {
+    if (!s) return 0;
+    int digits = 0;
+    for (const char* q = s; *q; q++) {
+        if (*q < '0' || *q > '9') return 0;
+        digits++;
+    }
+    if (digits != 8) return 0;
+    int y = (s[0]-'0')*1000 + (s[1]-'0')*100 + (s[2]-'0')*10 + (s[3]-'0');
+    int mo = (s[4]-'0')*10 + (s[5]-'0');
+    int d = (s[6]-'0')*10 + (s[7]-'0');
+    if (mo < 1 || mo > 12 || d < 1 || d > gmb_dt_days_in_month(y, mo)) return 0;
+    if (out) *out = (gmb_double_t)(gmb_dt_days_from_civil(y, mo, d) + 25569);
+    return 1;
 }
 
 /* gmb_date_format — formattazione di una data civile secondo SET DATE FORMAT.
@@ -504,6 +534,12 @@ gmb_double_t gmb_dt_dateserial(int y, int m, int d) {
     return (gmb_double_t)(gmb_dt_days_from_civil(y, m, d) + 25569);
 }
 
+int gmb_dt_dateserial_checked(int y, int m, int d, double* out) {
+    if (y < 1 || y > 9999 || m < 1 || m > 12 || d < 1 || d > gmb_dt_days_in_month(y, m)) return 0;
+    if (out) *out = (gmb_double_t)(gmb_dt_days_from_civil(y, m, d) + 25569);
+    return 1;
+}
+
 /* YEAR(oadate) / MONTH / DAY: componenti della data. */
 gmb_int_t gmb_dt_year(gmb_double_t oa) {
     int y,m,d; gmb_dt_civil_from_days((gmb_int_t)floor(oa) - 25569, &y, &m, &d);
@@ -535,6 +571,12 @@ gmb_int_t gmb_dt_second(gmb_double_t oa) {
 /* TIMESERIAL(h, m, s) → frazione di giorno. */
 gmb_double_t gmb_dt_timeserial(int h, int mi, int s) {
     return (h * 3600.0 + mi * 60.0 + s) / 86400.0;
+}
+
+int gmb_dt_timeserial_checked(int h, int mi, int s, double* out) {
+    if (h < 0 || h > 23 || mi < 0 || mi > 59 || s < 0 || s > 59) return 0;
+    if (out) *out = (h * 3600.0 + mi * 60.0 + s) / 86400.0;
+    return 1;
 }
 
 /* DAYSINMONTH(oadate): giorni nel mese. */
