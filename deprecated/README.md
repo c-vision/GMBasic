@@ -756,3 +756,12 @@ Verifica: nuovo `SettingsLoaderCBackedTests` 2/2; build standard verdi.
 sezioni runtime/merge JSON (`System.Text.Json`), la lettura di `app.settings.json` e
 l'enumerazione cartelle in `CopyDeclared`. Originale in `deprecated/commonlib/bundle/ProgramBundle.cs`.
 Verifica: nuovo `ProgramBundleCBackedTests` 1/1; build standard verdi.
+
+## commonlib/ — ArrayUtils sul runtime C condiviso (1 file, 176 righe)
+
+`ArrayUtils.cs`: gli algoritmi (Fisher-Yates shuffle con random sicuro C, reverse, binary
+search, join UTF-8, chunk, flatten DFS iterativo, pad, zip) vivono in `gmb_arrayutils_abi.c`
+(`gmb_runtime_core`) tramite `ArrayUtilsNative.cs`. Il managed fornisce solo i callback
+statici di accesso all'`Array` .NET (get/set/compare/len/write, nodi per flatten) e le
+validazioni/eccezioni. Originale in `deprecated/commonlib/ArrayUtils.cs`.
+Verifica: nuovo `ArrayUtilsCBackedTests` 2/2; build standard verdi.
