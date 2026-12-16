@@ -64,6 +64,12 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneDebug)));
                 return;
 
+            case TokenKind.SceneShadows:
+                RequireSceneArgs(stmt, 1, "SCENE SHADOWS 0..2");
+                EmitInt64Argument(a[0]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneShadows)));
+                return;
+
             // P10 — terreno georeferenziato (piano §P10.2).
             case TokenKind.SceneTerrainReset:
                 RequireSceneArgs(stmt, 0, "SCENE TERRAIN RESET");

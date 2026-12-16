@@ -109,12 +109,12 @@ static float   g_scene_yaw = 0.0f, g_scene_pitch = 0.0f;
  * ogni RENDER dalle posizioni MONDO (dopo il modello), quindi anche un cubo ruotato si
  * illumina come è davvero. Aritmetica: normale e prodotto scalare in double (la
  * geometria è in virgola), ma il coseno viene quantizzato UNA volta in un intero 0..255
- * e da lì la miscela ambiente→luce è intera: `amb + (livello - amb) * q / 255`. La sede
- * è questa sola, quindi le quattro gambe danno gli stessi byte.
+ * e da lì la miscela ambiente→luce è intera: `amb + (livello - amb) * q / 255`. Il
+ * calcolo sta in `gmb_3d_light.c` (una sola sede), quindi le quattro gambe danno gli
+ * stessi byte.
  *
  * Con LIGHT attiva la luce calcolata SOSTITUISCE la tabella fissa delle 6 facce del cubo
  * (che è una stilizzazione); senza LIGHT tutto resta com'era, hash compresi. */
-#define GMB_SCENE_AMBIENT 40
 
 static int      g_scene_lit = 0;
 static double   g_scene_light_dir[3] = { 0.0, 1.0, 0.0 };
@@ -393,6 +393,18 @@ void gmb_scene_view_origin(int* x, int* y)
 {
     if (x) *x = g_scene_view_dx;
     if (y) *y = g_scene_view_dy;
+}
+
+/* SCENE SHADOWS 0..2 — ombre della luce direzionale (M-SHADOWS). Lo stato e la
+ * mappa vivono in `gmb_3d_shadow.c`: qui solo superficie e validazione. È
+ * un'impostazione di resa, quindi sopravvive a RESET come DEBUG/AA/PICK. */
+int64_t gmb_scene_shadows(int64_t mode)
+{
+    if (mode < 0 || mode > 2)
+        return g_scene_err("SCENE SHADOWS: modo 0..2 (0 spento, 1 dura, 2 PCF)");
+    gmb_3d_shadow_set((int)mode);
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
 }
 
 /* SCENE DEBUG 0..3 — overlay diagnostico (P3 §4.3). Lo stato e il disegno vivono nel
@@ -712,10 +724,12 @@ int gmb_3d_scene_light_dir_get(float dir[3])
     return 1;
 }
 
-/* SCENE LIGHT dx, dy, dz, livello: direzione unitaria verso la luce + livello 0..255.
- * La direzione viene normalizzata qui; una direzione nulla è un errore esplicito (non
- * un "luce da nessuna parte" che spegnerebbe la scena in silenzio). */
-int64_t gmb_scene_light(double dx, double dy, double dz, int64_t level)
+/* Mette la direzionale: valida e normalizza la direzione, riserva la banda RGB
+ * (se il colore non è bianco) e solo dopo cambia lo stato, così un comando che
+ * fallisce non lascia effetti. Una direzione nulla è un errore esplicito (non un
+ * "luce da nessuna parte" che spegnerebbe la scena in silenzio). */
+static int64_t scene_light_set(double dx, double dy, double dz, int64_t level,
+                               int cr, int cg, int cb)
 {
     int frc = g_scene_finite("SCENE LIGHT: direzione non finita", dx);
     if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE LIGHT: direzione non finita", dy);
@@ -723,16 +737,27 @@ int64_t gmb_scene_light(double dx, double dy, double dz, int64_t level)
     if (frc != GMB_3D_OK) return frc;
     double len = sqrt(dx * dx + dy * dy + dz * dz);
     if (!(len > 1e-9)) return g_scene_err("SCENE LIGHT: direzione nulla");
-    g_scene_light_dir[0] = dx / len;
-    g_scene_light_dir[1] = dy / len;
-    g_scene_light_dir[2] = dz / len;
+    if (cr != 255 || cg != 255 || cb != 255)
+    {
+        int64_t trc = gmb_3d_scene_litrgb_touch();
+        if (trc != GMB_3D_OK) return trc;
+    }
+    g_scene_light_dir[0] = dx / len; g_scene_light_dir[1] = dy / len; g_scene_light_dir[2] = dz / len;
     g_scene_light_level = g_scene_clampi(level);
-    g_scene_light_r = g_scene_light_g = g_scene_light_b = 255;   /* forma neutra */
+    g_scene_light_r = cr;
+    g_scene_light_g = cg;
+    g_scene_light_b = cb;
     g_scene_lit = 1;
     /* P11.4: l'ombra del rilievo dipende dalla direzione della luce: se è
      * accesa, il prossimo UPDATE/RENDER ricostruisce la banda. */
     gmb_3d_terrain_shadow_light_changed();
     return GMB_3D_OK;
+}
+
+/* SCENE LIGHT dx, dy, dz, livello: direzione unitaria verso la luce + livello 0..255. */
+int64_t gmb_scene_light(double dx, double dy, double dz, int64_t level)
+{
+    return scene_light_set(dx, dy, dz, level, 255, 255, 255);   /* forma neutra */
 }
 
 /* SCENE LIGHT dx, dy, dz, livello, r, g, b: la stessa direzionale con il colore
@@ -746,19 +771,10 @@ int64_t gmb_scene_light_color(double dx, double dy, double dz, int64_t level,
     if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE LIGHT: colore non finito", g);
     if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE LIGHT: colore non finito", b);
     if (frc != GMB_3D_OK) return frc;
-    const int cr = g_scene_clampi((int64_t)(r + 0.5));
-    const int cg = g_scene_clampi((int64_t)(g + 0.5));
-    const int cb = g_scene_clampi((int64_t)(b + 0.5));
-    if (cr != 255 || cg != 255 || cb != 255)
-    {
-        if (gmb_3d_scene_litrgb_touch() != GMB_3D_OK) return GMB_3D_E_ARG;
-    }
-    const int64_t rc = gmb_scene_light(dx, dy, dz, level);
-    if (rc != GMB_3D_OK) return rc;
-    g_scene_light_r = cr;
-    g_scene_light_g = cg;
-    g_scene_light_b = cb;
-    return GMB_3D_OK;
+    return scene_light_set(dx, dy, dz, level,
+                           g_scene_clampi((int64_t)(r + 0.5)),
+                           g_scene_clampi((int64_t)(g + 0.5)),
+                           g_scene_clampi((int64_t)(b + 0.5)));
 }
 
 
@@ -1240,6 +1256,22 @@ void gmb_3d_scene_view_params(float eye[3], float* yaw, float* pitch,
 
 /* --- disegno -------------------------------------------------------------- */
 
+/* I tre byte di luce del triangolo `t` del run: RGB per faccia (M-LIGHT-COLOR),
+ * scalare per faccia (M-LIGHT), o luce dell'oggetto. */
+static void scene_tri_light(const unsigned char* lit, const unsigned char* lrgb,
+                            unsigned char objlight, int t, unsigned char out[3])
+{
+    if (lrgb != NULL)
+    {
+        out[0] = lrgb[(size_t)t * 3u + 0u];
+        out[1] = lrgb[(size_t)t * 3u + 1u];
+        out[2] = lrgb[(size_t)t * 3u + 2u];
+        return;
+    }
+    const unsigned char l = (lit != NULL) ? lit[t] : objlight;
+    out[0] = out[1] = out[2] = l;
+}
+
 /* Disegna UN oggetto con il suo modello, la sua luce base e i suoi flag
  * (M-FLAGS). Estratto da gmb_scene_render perché i pass sono due — opachi e
  * traslucidi — e devono usare la stessa strada: una sola implementazione. */
@@ -1290,7 +1322,7 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
         gmb_3d_light_faces(model, pos, g_scene.idx, g->ntri, g->first_vert, g->first_tri,
                            g_scene_light_dir, g_scene_light_level, colored,
                            g_scene_light_r, g_scene_light_g, g_scene_light_b,
-                           g_scene.lit_tri, g_scene.lit_rgb);
+                           g_scene_env.shadow, g_scene.lit_tri, g_scene.lit_rgb);
 
     gmb_3d_mesh_t m;
     m.pos = pos + (size_t)g->first_vert * 3;
@@ -1374,7 +1406,6 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     /* M-LIGHT-D: con le normali di vertice la tabella per faccia NON si usa (non
      * è nemmeno calcolata): la direzionale la applica il kernel per pixel. Se la
      * si desse comunque al batching, i run leggerebbero valori vecchi. */
-    const int use_rgb = colored;
     const unsigned char* lights = (g_scene_lit && !g->has_nrm && !colored) ? g_scene.lit_tri : NULL;
     const unsigned char* lights_rgb = (g_scene_lit && !g->has_nrm && colored) ? g_scene.lit_rgb : NULL;
     /* P8/GLTF-MULTI: la texture può cambiare DENTRO l'oggetto. `tri_tex[t]` è lo
@@ -1385,39 +1416,20 @@ static int scene_draw_object(int oi, const float* vp, const float planes[6][4],
     int start = 0;
     while (start < g->ntri)
     {
-        unsigned char l3[3];
-        if (lights_rgb)
-        {
-            l3[0] = lights_rgb[(size_t)start * 3u + 0u];
-            l3[1] = lights_rgb[(size_t)start * 3u + 1u];
-            l3[2] = lights_rgb[(size_t)start * 3u + 2u];
-        }
-        else if (lights)
-            l3[0] = l3[1] = l3[2] = lights[start];
-        else
-            l3[0] = l3[1] = l3[2] = mlight;
+        unsigned char l3[3], o3[3];
+        scene_tri_light(lights, lights_rgb, mlight, start, l3);
         int tex = ttex ? ttex[g->first_tri + start] : 0;
         int n = 1;
         while (start + n < g->ntri)
         {
-            unsigned char o3[3];
-            if (lights_rgb)
-            {
-                o3[0] = lights_rgb[(size_t)(start + n) * 3u + 0u];
-                o3[1] = lights_rgb[(size_t)(start + n) * 3u + 1u];
-                o3[2] = lights_rgb[(size_t)(start + n) * 3u + 2u];
-            }
-            else if (lights)
-                o3[0] = o3[1] = o3[2] = lights[start + n];
-            else
-                o3[0] = o3[1] = o3[2] = mlight;
+            scene_tri_light(lights, lights_rgb, mlight, start + n, o3);
             if (o3[0] != l3[0] || o3[1] != l3[1] || o3[2] != l3[2]) break;
             if ((ttex ? ttex[g->first_tri + start + n] : 0) != tex) break;
             n++;
         }
 
         mat.light = l3[0];
-        mat.light_rgb = (unsigned char)use_rgb;
+        mat.light_rgb = (unsigned char)colored;
         mat.light_r = l3[0];
         mat.light_g = l3[1];
         mat.light_b = l3[2];
@@ -1527,6 +1539,10 @@ int64_t gmb_scene_render(void)
     g_scene_env.dir_r = (unsigned char)g_scene_light_r;
     g_scene_env.dir_g = (unsigned char)g_scene_light_g;
     g_scene_env.dir_b = (unsigned char)g_scene_light_b;
+    /* M-SHADOWS: se accese, la mappa si ricostruisce qui (geometria già
+     * campionata da KEY/skinning/terreno) e viaggia in env->shadow; spenta o
+     * senzaluce -> NULL e il percorso resta byte per byte quello di prima. */
+    g_scene_env.shadow = gmb_3d_shadow_prepare(g_scene_env.dir, g_scene_env.dir_level);
 
     /* M-ORDER: cielo -> opachi/masked -> thing da lontano a vicino ->
      * traslucidi da lontano a vicino. */

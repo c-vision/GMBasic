@@ -367,7 +367,9 @@ internal sealed partial class PCodeProcessor
             || code == (ushort)SysCall.SCENE_TERRAIN_VECTOR
             // PH (614/615): scelta del renderer — HARDWARE senza GPU catturabile.
             || code == (ushort)SysCall.SCENE_HARDWARE
-            || code == (ushort)SysCall.SCENE_SOFTWARE)
+            || code == (ushort)SysCall.SCENE_SOFTWARE
+            // M-SHADOWS (616): modo fuori 0..2 catturabile.
+            || code == (ushort)SysCall.SCENE_SHADOWS)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1250,6 +1252,10 @@ internal sealed partial class PCodeProcessor
             // SCENE DEBUG 0..3: overlay diagnostico del rasterizzatore.
             case SysCall.SCENE_DEBUG:
                 CommonLib.Scene3DNative.Debug(PopInt(task));
+                break;
+            // SCENE SHADOWS 0..2: ombre della direzionale (mappa dura o PCF 2×2).
+            case SysCall.SCENE_SHADOWS:
+                CommonLib.Scene3DNative.Shadows(PopInt(task));
                 break;
             // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile.
             case SysCall.SCENE_TERRAIN_RESET:

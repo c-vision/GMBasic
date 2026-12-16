@@ -772,6 +772,9 @@ public enum SysCall : ushort
     // codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_HARDWARE = 614,             // ()                               → gmb_scene_hardware
     SCENE_SOFTWARE = 615,             // ()                               → gmb_scene_software
+    // M-SHADOWS — ombre della direzionale: 0 spento, 1 mappa dura, 2 PCF 2×2.
+    // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_SHADOWS = 616,              // (modo 0..2)                      → gmb_scene_shadows
 }
 
 /// <summary>

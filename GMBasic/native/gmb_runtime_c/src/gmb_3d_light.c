@@ -117,6 +117,23 @@ static int gmb3d_normalize_n(const float n[3], float* nx, float* ny, float* nz)
     return 1;
 }
 
+/* Fog e color map: UNA formula per il nucleo scalare e per ogni canale RGB. */
+static int gmb3d_fog_apply(int lv, const gmb_3d_env_t* env, float dist)
+{
+    float k = 1.0f - dist * env->inv_fog;
+    if (k < 0.0f) k = 0.0f;
+    if (k > 1.0f) k = 1.0f;
+    return (int)((float)lv * k + 0.5f);
+}
+
+static int gmb3d_colormap_apply(int lv)
+{
+    int q = (lv * 31 + 127) / 255;
+    if (q < 0) q = 0;
+    if (q > 31) q = 31;
+    return q * 255 / 31;
+}
+
 /* Nucleo UNICO di M-LIGHT/M-LIGHT-N. `n` NULL = nessun orientamento: e' il
  * percorso di P4, con le stesse operazioni di prima (niente normalizzazione,
  * niente prodotto scalare), quindi gli stessi byte. Con `n`, ogni lampada conta
@@ -156,6 +173,10 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
         if (ndl < 0.0f) ndl = 0.0f;
         /* P11.4: l'ombra del rilievo attenua il solo termine direzionale. Con
          * `shade = 1` (nessuna ombra) la formula è identica a prima, bit per bit. */
+        /* M-SHADOWS: la mappa d'ombra della direzionale si moltiplica allo
+         * stesso fattore; senza mappa (NULL) non si tocca nulla. */
+        if (env->shadow != NULL)
+            shade *= gmb_3d_shadow_factor(env->shadow, x, y, z);
         if (shade < 0.0f) shade = 0.0f;
         else if (shade > 1.0f) shade = 1.0f;
         const float k = (float)env->dir_level * (1.0f / 255.0f);
@@ -166,19 +187,9 @@ static unsigned char gmb3d_light_core(const gmb_3d_env_t* env, float x, float y,
     if (lv > 255) lv = 255;
 
     if (env->fog > 0.0f)                              /* buio alla distanza fog */
-    {
-        float k = 1.0f - dist * env->inv_fog;
-        if (k < 0.0f) k = 0.0f;
-        if (k > 1.0f) k = 1.0f;
-        lv = (int)((float)lv * k + 0.5f);
-    }
+        lv = gmb3d_fog_apply(lv, env, dist);
     if (env->colormap)                                /* 32 livelli (C-SAME-COLORMAP) */
-    {
-        int q = (lv * 31 + 127) / 255;
-        if (q < 0) q = 0;
-        if (q > 31) q = 31;
-        lv = q * 255 / 31;
-    }
+        lv = gmb3d_colormap_apply(lv);
     return (unsigned char)lv;
 }
 
@@ -219,6 +230,8 @@ static void gmb3d_light_core_rgb(const gmb_3d_env_t* env, float x, float y, floa
         const float amb = 0.18f;
         float ndl = nx * env->dir[0] + ny * env->dir[1] + nz * env->dir[2];
         if (ndl < 0.0f) ndl = 0.0f;
+        if (env->shadow != NULL)
+            shade *= gmb_3d_shadow_factor(env->shadow, x, y, z);
         if (shade < 0.0f) shade = 0.0f;
         else if (shade > 1.0f) shade = 1.0f;
         const float k = (float)env->dir_level * (1.0f / 255.0f);
@@ -236,26 +249,10 @@ static void gmb3d_light_core_rgb(const gmb_3d_env_t* env, float x, float y, floa
         if (lv[c] > 255) lv[c] = 255;
 
     if (env->fog > 0.0f)
-    {
-        float k = 1.0f - dist * env->inv_fog;
-        if (k < 0.0f) k = 0.0f;
-        if (k > 1.0f) k = 1.0f;
-        for (int c = 0; c < 3; c++)
-            lv[c] = (int)((float)lv[c] * k + 0.5f);
-    }
+        for (int c = 0; c < 3; c++) lv[c] = gmb3d_fog_apply(lv[c], env, dist);
     if (env->colormap)
-    {
-        for (int c = 0; c < 3; c++)
-        {
-            int q = (lv[c] * 31 + 127) / 255;
-            if (q < 0) q = 0;
-            if (q > 31) q = 31;
-            lv[c] = q * 255 / 31;
-        }
-    }
-    out[0] = (unsigned char)(lv[0] < 0 ? 0 : lv[0]);
-    out[1] = (unsigned char)(lv[1] < 0 ? 0 : lv[1]);
-    out[2] = (unsigned char)(lv[2] < 0 ? 0 : lv[2]);
+        for (int c = 0; c < 3; c++) lv[c] = gmb3d_colormap_apply(lv[c]);
+    for (int c = 0; c < 3; c++) out[c] = (unsigned char)lv[c];
 }
 
 unsigned char gmb_3d_light_eval(const gmb_3d_env_t* env, float x, float y, float z,
@@ -293,9 +290,13 @@ void gmb_3d_light_faces(const float* model, const float* pos, const int* idx,
                         int ntri, int first_vert, int first_tri,
                         const double dir[3], int level,
                         int colored, int lr, int lg, int lb,
+                        const gmb_3d_shadow_t* shadow,
                         unsigned char* lit_tri, unsigned char* lit_rgb)
 {
     const int cols[3] = { lr, lg, lb };
+    double dcol[3] = { 0.0, 0.0, 0.0 };
+    if (colored)
+        for (int c = 0; c < 3; c++) dcol[c] = (double)level * (double)cols[c] / 255.0;
     for (int t = 0; t < ntri; t++)
     {
         const float* pa = pos + (size_t)(first_vert + idx[(size_t)(first_tri + t) * 3 + 0]) * 3;
@@ -326,6 +327,17 @@ void gmb_3d_light_faces(const float* model, const float* pos, const int* idx,
                 if (q > 255) q = 255;
             }
         }
+        /* M-SHADOWS: ombra al centro della faccia (un campione o PCF 2×2).
+         * Attenua il solo termine direzionale: q scala di `shade`, così in
+         * ombra la faccia resta all'ambiente. Senza mappa q non cambia. */
+        if (shadow != NULL && q > 0)
+        {
+            const float sf = gmb_3d_shadow_factor(shadow,
+                (float)((ax + bx + cx) / 3.0), (float)((ay + by + cy) / 3.0),
+                (float)((az + bz + cz) / 3.0));
+            q = (int)((double)q * (double)sf + 0.5);
+            if (q < 0) q = 0; else if (q > 255) q = 255;
+        }
         if (!colored)
         {
             int l = GMB3D_FACE_AMBIENT + ((level - GMB3D_FACE_AMBIENT) * q) / 255;
@@ -336,8 +348,7 @@ void gmb_3d_light_faces(const float* model, const float* pos, const int* idx,
         {
             for (int c = 0; c < 3; c++)
             {
-                double dcol = (double)level * (double)cols[c] / 255.0;
-                int l = (int)(GMB3D_FACE_AMBIENT + (dcol - GMB3D_FACE_AMBIENT) * (double)q / 255.0 + 0.5);
+                int l = (int)(GMB3D_FACE_AMBIENT + (dcol[c] - GMB3D_FACE_AMBIENT) * (double)q / 255.0 + 0.5);
                 if (l < 0) l = 0; else if (l > 255) l = 255;
                 lit_rgb[(size_t)t * 3u + (size_t)c] = (unsigned char)l;
             }

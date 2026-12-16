@@ -94,14 +94,31 @@ void gmb_3d_light_eval_rgb_detail(const gmb_3d_env_t* env, float x, float y, flo
                                   float shade, const unsigned char* dtex,
                                   int dw, int dh, int bilinear, float du, float dv,
                                   unsigned char out[3]);
-/* M-LIGHT-COLOR — luce per faccia (oggetti senza normali) e tonemap del frame. */
+/* M-LIGHT-COLOR — luce per faccia (oggetti senza normali) e tonemap del frame.
+ * `shadow` = mappa d'ombra della direzionale (M-SHADOWS): NULL = spente. */
 void gmb_3d_light_faces(const float* model, const float* pos, const int* idx,
                         int ntri, int first_vert, int first_tri,
                         const double dir[3], int level,
                         int colored, int lr, int lg, int lb,
+                        const gmb_3d_shadow_t* shadow,
                         unsigned char* lit_tri, unsigned char* lit_rgb);
 int  gmb_3d_tone_active(void);
 void gmb_3d_tone_apply(uint32_t* px, int w, int h);
+
+/* ── SCENE SHADOWS — mappa d'ombra della direzionale (gmb_3d_shadow.c) ─────
+ * La mappa vive in un solo stato del modulo (64×64, nessuna allocazione): si
+ * ricostruisce a ogni RENDER quando il modo > 0 e la direzionale è accesa. Il
+ * nucleo luce legge `env->shadow` e attenua il solo termine direzionale. */
+#define GMB3D_SHADOW_RES 64
+typedef struct gmb_3d_shadow {
+    int   mode;                        /* 0 spento, 1 dura, 2 PCF 2×2 */
+    float light_vp[16];                /* mondo -> clip della luce (ortografica) */
+    float depth[GMB3D_SHADOW_RES * GMB3D_SHADOW_RES];   /* 0..1, 1 = vuoto */
+} gmb_3d_shadow_t;
+void  gmb_3d_shadow_set(int mode);
+int   gmb_3d_shadow_get(void);
+const gmb_3d_shadow_t* gmb_3d_shadow_prepare(const float dir[3], int level);
+float gmb_3d_shadow_factor(const gmb_3d_shadow_t* s, float x, float y, float z);
 
 /* Overlay SCENE DEBUG 0..3: il modo lo scrive la facciata (gmb_3d_frame.c), il
  * raster lo legge per i bordi dei triangoli disegnati; la penna sta nel frame. */

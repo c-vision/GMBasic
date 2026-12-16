@@ -14,6 +14,8 @@ public static partial class IlRuntime
         => CommonLib.Scene3DNative.ViewFar(w, h, fovDeg, farPlane);
     // SCENE DEBUG 0..3: overlay diagnostico (wireframe, frustum, normali).
     public static void SceneDebug(long mode) => CommonLib.Scene3DNative.Debug(mode);
+    // SCENE SHADOWS 0..2: ombre della direzionale (0 spento, 1 dura, 2 PCF 2×2).
+    public static void SceneShadows(long mode) => CommonLib.Scene3DNative.Shadows(mode);
 
     // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile (sotto-verbi di SCENE).
     public static void SceneTerrainReset() => CommonLib.Scene3DNative.TerrainReset();

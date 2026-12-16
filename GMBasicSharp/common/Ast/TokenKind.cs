@@ -2724,4 +2724,6 @@ public enum TokenKind
     // PH — renderer hardware: scelta esplicita (default auto).
     SceneHardware,           // SCENE HARDWARE
     SceneSoftware,           // SCENE SOFTWARE
+    // M-SHADOWS — ombre della luce direzionale (mappa 64×64, PCF 2×2).
+    SceneShadows,            // SCENE SHADOWS 0..2
 }

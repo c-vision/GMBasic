@@ -138,6 +138,8 @@ public sealed partial class Parser
             TokenKind.ScenePick => SceneCmd(command, SceneFlagArg(parser, "SCENE PICK on|off")),
             // Overlay diagnostico: 0 spento, 1 wireframe, 2 +frustum, 3 +normali.
             TokenKind.SceneDebug => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE DEBUG 0..3")),
+            // Ombre della direzionale: 0 spento, 1 mappa dura, 2 PCF 2×2.
+            TokenKind.SceneShadows => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE SHADOWS 0..2")),
             // P4: lampada puntiforme (6 argomenti) o spot (10), fog, FAR, cielo,
             // colormap a 32 livelli e thing.
             TokenKind.SceneLamp => SceneCmd(command, SceneArgsOneOf(parser,
@@ -292,6 +294,7 @@ public sealed partial class Parser
         "TERRAIN" => TokenKind.SceneTerrain,
         "AA" => TokenKind.SceneAa,
         "DEBUG" => TokenKind.SceneDebug,
+        "SHADOWS" => TokenKind.SceneShadows,
         "PICK" => TokenKind.ScenePick,
         "ZONE" => TokenKind.SceneZone,
         "PLAYER" => TokenKind.ScenePlayer,

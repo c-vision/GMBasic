@@ -69,6 +69,8 @@ public sealed partial class Compiler
         TokenKind.SceneThingMove => SysCall.SCENE_THING_MOVE,
         TokenKind.SceneAa => SysCall.SCENE_AA,
         TokenKind.SceneDebug => SysCall.SCENE_DEBUG,
+        // M-SHADOWS: ombre della direzionale (0 spento, 1 dura, 2 PCF 2×2).
+        TokenKind.SceneShadows => SysCall.SCENE_SHADOWS,
         // P10 — terreno georeferenziato (piano §P10.2).
         TokenKind.SceneTerrainReset => SysCall.SCENE_TERRAIN_RESET,
         TokenKind.SceneTerrainGrid => SysCall.SCENE_TERRAIN_GRID,

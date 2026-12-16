@@ -43,6 +43,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE LIFT dy` | alza o abbassa il corpo di `dy` |
 | Comando | `SCENE ZONE id, x1, y1, x2, y2, z1, z2 [, tag$]` | dichiara un volume nominato sul piano |
 | Comando | `SCENE LIGHT dx, dy, dz, livello` | luce direzionale: normale di faccia, o per pixel se la mesh ha normali di vertice |
+| Comando | `SCENE SHADOWS 0..2` | ombre della direzionale: 0 spento, 1 mappa dura, 2 PCF 2×2 |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità` | lampada puntiforme (point), attenuazione lineare nel raggio |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità, dx, dy, dz, angolo` | lampada a cono (spot), semiangolo in gradi |
 | Comando | `SCENE FOG d` | buio lineare alla distanza `d` |
@@ -543,9 +544,47 @@ AI SET OPTION "scene.tone", ""     ' tonemap spento
 ```
 
 MiniTest: `shared/minitests/3d/scene_light_color.bas` (bianco `0xFFAA` → `11184810`, rosso
-`0xAA0000` → `11141120`, fondo `0x1B273E` → `1779518`; spento torna `16777215`). Chi scrive la
-voce nel test deve svuotarla alla fine: il registro è persistito in `app.settings.json` come
-`scene.no_gpu`.
+`0xAA0000` → `11141120`, fondo `0x1B273E` → `1779518`; spento torna `16777215` e l'hash torna
+uguale a quello senza tonemap). Chi scrive la voce nel test deve svuotarla alla fine: il
+registro è persistito in `app.settings.json` come `scene.no_gpu`.
+
+### `SCENE SHADOWS 0..2` — ombre della direzionale
+
+Accende le **ombre** della luce direzionale (`SCENE LIGHT`): a ogni `SCENE RENDER` il motore
+costruisce una mappa di profondità **ortografica 64×64** lungo la direzione della luce, che
+copre l'AABB mondo della geometria effettivamente disegnata (LOD, instancing e skinning
+compresi). L'ombra attenua **solo il termine direzionale**: l'ambiente resta (40 per faccia,
+18% con normali di vertice). Senza `SCENE LIGHT` acceso o senza geometria non c'è mappa e il
+frame non cambia.
+
+| Modo | Effetto |
+|---|---|
+| `0` | spento (default): nessuna mappa, byte del frame identici a prima |
+| `1` | mappa dura: un campione per punto |
+| `2` | PCF 2×2: media di quattro texel vicini, bordo morbido di un texel |
+
+Per faccia il coseno `q` (0…255) si scala del fattore dell'ombra al centro della faccia: in
+ombra `q = 0` e resta l'ambiente `40`. Con le normali di vertice il fattore scala `shade` nel
+nucleo per pixel: in ombra `shade = 0`, quindi `f = 0.18` e la luce scende al 18% della base.
+Il confronto in profondità usa un bias costante di `0.02` (profondità normalizzata) per non
+auto-ombreggiare il ricevente. `SCENE SHADOWS` è uno stato del modulo 3D e **sopravvive a
+`SCENE RESET`/`CLEAR`** (come `DEBUG`, `AA` e `PICK`); spegnerlo è compito di
+`SCENE SHADOWS 0`. Un modo fuori `0..2` è un errore esplicito
+`SCENE SHADOWS: modo 0..2 (0 spento, 1 dura, 2 PCF)`.
+
+```basic
+SCENE LIGHT 0, 0.6, -0.8, 255
+SCENE SHADOWS 1                      ' mappa dura
+SCENE RENDER
+SCENE SHADOWS 2                      ' PCF 2×2
+SCENE RENDER
+SCENE SHADOWS 0                      ' di nuovo spente
+```
+
+MiniTest: `shared/minitests/3d/scene_shadows.bas` (faccia in luce `212` / in ombra `40`,
+normali `213` / `46`, PCF con pixel intermedio e hash diverso dalla mappa dura, ritorno a
+spento con hash di partenza, sopravvivenza a `RESET`, errore catturabile sul modo 3). Sample:
+`shared/samples/3d/ShadowMap.bas`.
 
 ### `SCENE LAMP n, x, y, z, raggio, quantità`
 
@@ -1905,6 +1944,7 @@ non un comando a metà.
 | `QUAD` | indici dentro i vertici dell'oggetto | `SCENE QUAD: indice di vertice fuori range` |
 | `CAMERA` | `pitch` tra −89 e 89 | `SCENE CAMERA: pitch tra -89 e 89 gradi` |
 | `LIGHT` | direzione non nulla e finita | `SCENE LIGHT: direzione nulla` / `… non finita` |
+| `SHADOWS` | modo `0..2` | `SCENE SHADOWS: modo 0..2 (0 spento, 1 dura, 2 PCF)` |
 | `LAMP` | slot 0..7; raggio ≥ 0 e finito | `SCENE LAMP: lo slot deve essere tra 0 e 7` |
 | `LAMP` (spot) | direzione non nulla; angolo 0..90 | `SCENE LAMP SPOT: …` |
 | `FOG`/`FAR` | distanza ≥ 0 e finita | `SCENE FOG: distanza non negativa e finita` |

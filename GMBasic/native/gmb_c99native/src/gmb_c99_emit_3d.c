@@ -458,6 +458,13 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_debug", a, 1, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneShadows)
+    {
+        /* Ombre della direzionale: 0 spento, 1 mappa dura, 2 PCF 2×2. */
+        if (n != 1) { c99_fail(c, s->line, "SCENE SHADOWS 0..2"); return; }
+        wscene(c, "gmb_scene_shadows", a, 1, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneTerrain)
     {
         /* `SCENE TERRAIN` senza un verbo riconosciuto: la forma non esiste (§P10.2). */

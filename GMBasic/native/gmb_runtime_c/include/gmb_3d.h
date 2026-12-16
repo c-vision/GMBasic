@@ -258,6 +258,10 @@ typedef struct gmb_3d_lamp {
     float inv_1mch;      /* 1/(1-cos_half) (0 = cono degenere) */
 } gmb_3d_lamp_t;
 
+/* SCENE SHADOWS — mappa d'ombra della direzionale (gmb_3d_shadow.c). Opaca:
+ * la forma vive in gmb_3d_internal.h. */
+typedef struct gmb_3d_shadow gmb_3d_shadow_t;
+
 /* Ambiente di una scena (P4). `fog` = distanza a cui si arriva al buio (0 =
  * spento, M-FOG), `far` = oltre questa distanza i triangoli si saltano (0 =
  * spento), `colormap` = luce quantizzata a 32 livelli (C-SAME-COLORMAP). */
@@ -282,6 +286,10 @@ typedef struct gmb_3d_env {
      * quello scalare di sempre. */
     unsigned char dir_colored;
     unsigned char dir_r, dir_g, dir_b;
+    /* SCENE SHADOWS (M-SHADOWS): mappa d'ombra della direzionale, NULL = ombre
+     * spente. Il nucleo luce attenua il solo termine direzionale dove il punto
+     * è coperto; con NULL la formula resta quella di sempre, byte per byte. */
+    const gmb_3d_shadow_t* shadow;
     /* 1 = i derivati sono validi per QUESTO ambiente: `inv_fog` e quelli di tutte
      * le lampade. Lo mette gmb_3d_env_prepare. A 0 il nucleo ne prepara una copia
      * locale, quindi un ambiente riempito a mano resta corretto; chi lo modifica
@@ -527,6 +535,9 @@ void gmb_scene_view_origin(int* x, int* y);
  * difetto (buco, back-face sbagliata, clip, winding) si vede nel frame invece di essere
  * dedotto dai contatori. Colore: verde wireframe, ciano frustum, magenta normali. */
 int64_t gmb_scene_debug(int64_t mode);
+/* SCENE SHADOWS 0..2 — ombre della luce direzionale: 0 spento (default),
+ * 1 mappa d'ombra dura, 2 PCF 2×2. Impostazione di resa, sopravvive a RESET. */
+int64_t gmb_scene_shadows(int64_t mode);
 void gmb_3d_debug_set(int mode);
 int  gmb_3d_debug_mode(void);
 /* Spigoli del tronco di vista (near 0.1, far di visualizzazione 20), proiettati con la

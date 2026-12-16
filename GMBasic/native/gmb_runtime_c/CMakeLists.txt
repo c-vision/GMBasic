@@ -1027,6 +1027,7 @@ add_library(gmb_3d SHARED
     # che ora non le contiene più). Comandi e FFI devono condividere lo stesso stato.
     src/gmb_3d_frame.c
     src/gmb_3d_light.c
+    src/gmb_3d_shadow.c    # M-SHADOWS: mappa d'ombra della direzionale (64×64, PCF 2×2)
     src/gmb_3d_raster.c
     src/gmb_3d_io.c
     src/gmb_3d_mesh_io.c   # SCENE LOAD: carrier OBJ / gmbscene kind:mesh / GLB (P8)
