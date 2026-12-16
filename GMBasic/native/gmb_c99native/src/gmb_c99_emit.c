@@ -3042,6 +3042,30 @@ static int imap_type_of(ctx_t* c, const char* name) {
     return -1;
 }
 
+/* Tipo del risultato di `_ternary_(cond, vero, falso)`: STRING solo se entrambi i rami
+ * sono stringa; dinamico se entrambi sono gmb_val_t; altrimenti DOUBLE (rami eterogenei →
+ * numerico, come InferType/TernaryExpr del C#). */
+static int ternary_result_type(ctx_t* c, gmb_expr_t** args, int nargs) {
+    if (!args || nargs != 3) return TY_NUM;
+    int t1 = etype(c, args[1]);
+    int t2 = etype(c, args[2]);
+    if (t1 == TY_STR && t2 == TY_STR) return TY_STR;
+    if (t1 == TY_VAL && t2 == TY_VAL) return TY_VAL;
+    return TY_NUM;
+}
+
+/* Tipo del risultato di `_coalesce_(a, b)`: STRING se almeno un lato è stringa,
+ * dinamico se entrambi sono gmb_val_t, altrimenti DOUBLE. Caso tipico `NIL ?? x`: il
+ * ramo sinistro è TY_VAL (gmb_val_nil) e il risultato segue il destro. */
+static int coalesce_result_type(ctx_t* c, gmb_expr_t** args, int nargs) {
+    if (!args || nargs != 2) return TY_NUM;
+    int t0 = etype(c, args[0]);
+    int t1 = etype(c, args[1]);
+    if (t0 == TY_STR || t1 == TY_STR) return TY_STR;
+    if (t0 == TY_VAL && t1 == TY_VAL) return TY_VAL;
+    return TY_NUM;
+}
+
 int etype(ctx_t* c, gmb_expr_t* e) {
     /* Membro LISTA di un dict dinamico (`tb.rows`/`tb.headers` delle tabelle
      * CONVERT.TABLES): DINAMICO. Va deciso PRESTO: nel pre-pass di registrazione il loop
@@ -3183,6 +3207,14 @@ int etype(ctx_t* c, gmb_expr_t* e) {
     }
 
     if (!e) return TY_NUM;
+    /* Ternario (parser → `_ternary_(cond, vero, falso)`): il tipo segue i due rami. */
+    if (e->kind == GMB_EXPR_CALL && e->var && strcmp(e->var, "_ternary_") == 0 && e->nargs == 3)
+        return ternary_result_type(c, e->args, e->nargs);
+    /* Coalescing (parser → `_coalesce_(a, b)`): STRING se un lato è stringa, TY_VAL se
+     * entrambi dinamici, altrimenti DOUBLE. Senza, `NIL ?? "fb"` ricadeva su TY_NUM e il
+     * C emetteva un cast double su un gmb_val_t/gmb_string_t (non compilabile). */
+    if (e->kind == GMB_EXPR_CALL && e->var && strcmp(e->var, "_coalesce_") == 0 && e->nargs == 2)
+        return coalesce_result_type(c, e->args, e->nargs);
     /* Qualificato JSON: il nome nudo collide con una SUB utente (arch_registry.Extract)
      * e find_fn lo tipava VOID -> TY_NUM. Token+namespace sono la chiave. */
     if (e->kind == GMB_EXPR_CALL && e->ns && strcasecmp(e->ns, "JSON") == 0
@@ -14678,18 +14710,70 @@ static void emit_call(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_
     /* `a ?? b` (parser → _coalesce_(a,b)): se a è NIL usa b. Su numerico il NIL è il
      * NaN-sentinella degli accessi safe (IS NIL usa lo stesso test, parità gambe). */
     if (name && strcasecmp(name, "_coalesce_") == 0 && nargs == 2) {
-        if (etype(c, args[0]) == TY_STR) {
+        int rt = coalesce_result_type(c, args, nargs);
+        int t0 = etype(c, args[0]);
+        if (rt == TY_STR && t0 == TY_STR) {
             sb_put(&c->out, "({ gmb_string_t _co = (");
             emit_expr(c, args[0]);
             sb_put(&c->out, "); (_co.data == NULL) ? (");
-            emit_expr(c, args[1]);
+            emit_str_operand(c, args[1]);
             sb_put(&c->out, ") : _co; })");
+        } else if (rt == TY_STR && t0 == TY_VAL) {
+            /* NIL/dinamico a sinistra: il NIL è kind==GMB_TYPE_NIL, non una stringa vuota. */
+            sb_put(&c->out, "({ gmb_val_t _cv = (");
+            emit_expr(c, args[0]);
+            sb_put(&c->out, "); gmb_val_is_nil(_cv) ? (");
+            emit_str_operand(c, args[1]);
+            sb_put(&c->out, ") : gmb_val_to_string_or_empty(_cv); })");
+        } else if (rt == TY_STR) {
+            /* sinistra numerica (certamente non-NIL): testo del valore. */
+            emit_str_operand(c, args[0]);
+        } else if (rt == TY_VAL) {
+            sb_put(&c->out, "({ gmb_val_t _cv = (");
+            emit_expr(c, args[0]);
+            sb_put(&c->out, "); gmb_val_is_nil(_cv) ? (");
+            emit_expr(c, args[1]);
+            sb_put(&c->out, ") : _cv; })");
+        } else if (t0 == TY_VAL) {
+            sb_put(&c->out, "({ gmb_val_t _cv = (");
+            emit_expr(c, args[0]);
+            sb_put(&c->out, "); gmb_val_is_nil(_cv) ? (gmb_double_t)(");
+            emit_num_operand(c, args[1]);
+            sb_put(&c->out, ") : gmb_val_to_double(_cv); })");
         } else {
             sb_put(&c->out, "({ gmb_double_t _co = (gmb_double_t)(");
-            emit_expr(c, args[0]);
+            emit_num_operand(c, args[0]);
             sb_put(&c->out, "); isnan(_co) ? (gmb_double_t)(");
-            emit_expr(c, args[1]);
+            emit_num_operand(c, args[1]);
             sb_put(&c->out, ") : _co; })");
+        }
+        return;
+    }
+    /* `cond ? vero : falso` (parser → _ternary_(cond, vero, falso)): ternario C con
+     * short-circuit; il tipo del risultato viene da ternary_result_type (stessa regola
+     * usata da etype). Rami numerici → gmb_double_t; stringa → gmb_string_t; dinamici
+     * (gmb_val_t) → gmb_val_t. */
+    if (name && strcasecmp(name, "_ternary_") == 0 && nargs == 3) {
+        int rt = ternary_result_type(c, args, nargs);
+        sb_put(&c->out, "(");
+        emit_truth_operand(c, args[0]);
+        sb_put(&c->out, " ? (");
+        if (rt == TY_STR) {
+            emit_str_operand(c, args[1]);
+            sb_put(&c->out, ") : (");
+            emit_str_operand(c, args[2]);
+            sb_put(&c->out, "))");
+        } else if (rt == TY_VAL) {
+            emit_expr(c, args[1]);
+            sb_put(&c->out, ") : (");
+            emit_expr(c, args[2]);
+            sb_put(&c->out, "))");
+        } else {
+            sb_put(&c->out, "gmb_double_t)(");
+            emit_num_operand(c, args[1]);
+            sb_put(&c->out, ") : (gmb_double_t)(");
+            emit_num_operand(c, args[2]);
+            sb_put(&c->out, "))");
         }
         return;
     }

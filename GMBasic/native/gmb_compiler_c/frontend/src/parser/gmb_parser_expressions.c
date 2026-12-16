@@ -112,6 +112,8 @@ gmb_expr_t* gmb_p_parse_not(gmb_parser_t* p);
 gmb_expr_t* gmb_p_parse_and(gmb_parser_t* p);
 gmb_expr_t* gmb_p_parse_xor(gmb_parser_t* p);
 gmb_expr_t* gmb_p_parse_or(gmb_parser_t* p);
+gmb_expr_t* gmb_p_parse_coalesce(gmb_parser_t* p);
+gmb_expr_t* gmb_p_parse_ternary(gmb_parser_t* p);
 
 /* .AND. / .OR. / .NOT. (Clipper): Dot + keyword + Dot */
 static bool gmb_p_is_dot_op(gmb_parser_t* p, const char* kw)
@@ -384,21 +386,51 @@ gmb_expr_t* gmb_p_parse_expr(gmb_parser_t* p)
         args[0] = gmb_expr_var(nm, ln); args[1] = rhs;
         return gmb_expr_call("_assign_", args, 2, ln);
     }
-    {
-        gmb_expr_t* e = gmb_p_parse_or(p);
-        /* `a ?? b` — coalescing: se a è NIL usa b (right-assoc). Prima il token era
-         * lessato (GMB_TOK_QuestionMarkQuestion) ma NESSUN punto del parser lo consumava:
-         * `x = d[k]? ?? -1` ignorava il fallback (CollectionsSafeAccess). */
-        while (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_QuestionMarkQuestion) {
-            int ln = gmb_p_cur(p)->line;
-            gmb_p_adv(p);
-            gmb_expr_t* r = gmb_p_parse_expr(p);
-            gmb_expr_t** ca = (gmb_expr_t**)malloc(2 * sizeof(gmb_expr_t*));
-            ca[0] = e; ca[1] = r;
-            e = gmb_expr_call("_coalesce_", ca, 2, ln);
-        }
-        return e;
+    return gmb_p_parse_ternary(p);
+}
+
+/* `a ?? b` — coalescing: se a è NIL usa b (right-assoc; precedenza sopra il ternario).
+ * Prima il token era lessato (GMB_TOK_QuestionMarkQuestion) ma NESSUN punto del parser lo
+ * consumava: `x = d[k]? ?? -1` ignorava il fallback (CollectionsSafeAccess). */
+gmb_expr_t* gmb_p_parse_coalesce(gmb_parser_t* p)
+{
+    gmb_expr_t* e = gmb_p_parse_or(p);
+    if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_QuestionMarkQuestion) {
+        int ln = gmb_p_cur(p)->line;
+        gmb_p_adv(p);
+        gmb_expr_t* r = gmb_p_parse_coalesce(p);
+        gmb_expr_t** ca = (gmb_expr_t**)malloc(2 * sizeof(gmb_expr_t*));
+        ca[0] = e; ca[1] = r;
+        return gmb_expr_call("_coalesce_", ca, 2, ln);
     }
+    return e;
+}
+
+/* `cond ? a : b` — operatore ternario (right-assoc; precedenza sopra coalescing, sotto
+ * l'assegnazione inline `:=`, come Parser.Expressions.cs ParseTernary). Il `?` residuo a
+ * questo livello è il ternario: il `?` di null-conditional è già consumato nel postfix
+ * (`?.`, `?[`, `x()?`); la guardia su `.`/`(`/`[` copre i casi non ancora consumati. */
+gmb_expr_t* gmb_p_parse_ternary(gmb_parser_t* p)
+{
+    gmb_expr_t* e = gmb_p_parse_coalesce(p);
+    if (gmb_p_cur(p) && gmb_p_cur(p)->kind == GMB_TOK_QuestionMark) {
+        const gmb_token_t* nx = gmb_p_peek(p, 1);
+        if (nx && (nx->kind == GMB_TOK_Dot || nx->kind == GMB_TOK_LeftParen
+                   || nx->kind == GMB_TOK_LeftBracket))
+            return e;
+        int ln = gmb_p_cur(p)->line;
+        gmb_p_adv(p);
+        gmb_expr_t* et = gmb_p_parse_ternary(p);
+        if (!gmb_p_match(p, GMB_TOK_Colon)) {
+            gmb_p_set_err(p, "operatore ternario: atteso ':' dopo il ramo vero", ln);
+            return e;
+        }
+        gmb_expr_t* ef = gmb_p_parse_ternary(p);
+        gmb_expr_t** ca = (gmb_expr_t**)malloc(3 * sizeof(gmb_expr_t*));
+        ca[0] = e; ca[1] = et; ca[2] = ef;
+        return gmb_expr_call("_ternary_", ca, 3, ln);
+    }
+    return e;
 }
 
 gmb_expr_t* gmb_p_parse_or(gmb_parser_t* p)
