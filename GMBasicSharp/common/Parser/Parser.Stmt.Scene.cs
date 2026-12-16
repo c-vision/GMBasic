@@ -150,7 +150,9 @@ public sealed partial class Parser
             // colormap a 32 livelli e thing.
             TokenKind.SceneLamp => SceneCmd(command, SceneArgsOneOf(parser,
                 "SCENE LAMP n, x, y, z, raggio, quantità [, dx, dy, dz, angolo]", 6, 10)),
-            TokenKind.SceneFog => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE FOG distanza")),
+            // 1 argomento = nebbia nera; 4 = nebbia colorata (r, g, b).
+            TokenKind.SceneFog => SceneCmd(command, SceneArgsOneOf(parser,
+                "SCENE FOG distanza [, r, g, b]", 1, 4)),
             TokenKind.SceneFar => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE FAR distanza")),
             TokenKind.SceneSky => SceneCmd(command, SceneArgs(parser, 2, 2, "SCENE SKY repeat, shift")),
             TokenKind.SceneColormap => SceneCmd(command, SceneNoArgs(parser, "SCENE COLORMAP non accetta argomenti")),

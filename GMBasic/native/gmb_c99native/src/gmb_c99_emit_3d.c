@@ -795,7 +795,9 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
     }
     if (tk == GMB_TOK_SceneFog)
     {
-        if (n != 1) { c99_fail(c, s->line, "SCENE FOG distanza"); return; }
+        /* 1 argomento = nebbia nera; 4 = nebbia colorata (M-FOG-COLOR). */
+        if (n == 4) { wscene(c, "gmb_scene_fog_color", a, 4, s->line); return; }
+        if (n != 1) { c99_fail(c, s->line, "SCENE FOG distanza [, r, g, b]"); return; }
         wscene(c, "gmb_scene_fog", a, 1, s->line);
         return;
     }

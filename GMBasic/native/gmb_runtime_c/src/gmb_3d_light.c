@@ -117,13 +117,23 @@ static int gmb3d_normalize_n(const float n[3], float* nx, float* ny, float* nz)
     return 1;
 }
 
-/* Fog e color map: UNA formula per il nucleo scalare e per ogni canale RGB. */
-static int gmb3d_fog_apply(int lv, const gmb_3d_env_t* env, float dist)
+/* Fog e color map: UNA formula per il nucleo scalare e per ogni canale RGB.
+ * M-FOG-COLOR: `fogc` e' il colore d'arrivo del canale; la forma a 1 argomento
+ * (fogc = 0) resta esattamente `lv*k + 0.5`. */
+static int gmb3d_fog_apply_c(int lv, int fogc, const gmb_3d_env_t* env, float dist)
 {
     float k = 1.0f - dist * env->inv_fog;
     if (k < 0.0f) k = 0.0f;
     if (k > 1.0f) k = 1.0f;
-    return (int)((float)lv * k + 0.5f);
+    if (fogc == 0) return (int)((float)lv * k + 0.5f);
+    int v = (int)((float)lv * k + (float)fogc * (1.0f - k) + 0.5f);
+    if (v < 0) v = 0; else if (v > 255) v = 255;
+    return v;
+}
+
+static int gmb3d_fog_apply(int lv, const gmb_3d_env_t* env, float dist)
+{
+    return gmb3d_fog_apply_c(lv, 0, env, dist);
 }
 
 static int gmb3d_colormap_apply(int lv)
@@ -249,7 +259,17 @@ static void gmb3d_light_core_rgb(const gmb_3d_env_t* env, float x, float y, floa
         if (lv[c] > 255) lv[c] = 255;
 
     if (env->fog > 0.0f)
-        for (int c = 0; c < 3; c++) lv[c] = gmb3d_fog_apply(lv[c], env, dist);
+    {
+        if (env->fog_colored)
+        {
+            const int fc[3] = { env->fog_r, env->fog_g, env->fog_b };
+            for (int c = 0; c < 3; c++) lv[c] = gmb3d_fog_apply_c(lv[c], fc[c], env, dist);
+        }
+        else
+        {
+            for (int c = 0; c < 3; c++) lv[c] = gmb3d_fog_apply(lv[c], env, dist);
+        }
+    }
     if (env->colormap)
         for (int c = 0; c < 3; c++) lv[c] = gmb3d_colormap_apply(lv[c]);
     for (int c = 0; c < 3; c++) out[c] = (unsigned char)lv[c];

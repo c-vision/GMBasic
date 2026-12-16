@@ -651,7 +651,13 @@ public sealed partial class IlProgramCompiler
                 return;
 
             case TokenKind.SceneFog:
-                RequireSceneArgs(stmt, 1, "SCENE FOG distanza");
+                if (a.Length == 4)
+                {
+                    for (int i = 0; i < 4; i++) EmitDoubleArgument(a[i]);
+                    _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneFogColor)));
+                    return;
+                }
+                RequireSceneArgs(stmt, 1, "SCENE FOG distanza [, r, g, b]");
                 EmitDoubleArgument(a[0]);
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneFog)));
                 return;

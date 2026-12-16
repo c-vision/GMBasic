@@ -167,11 +167,15 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
             /* Luce per pixel: base dell'oggetto + lampade, poi fog (M-LIGHT/M-FOG).
              * Senza ambiente la formula e' quella di P3, byte per byte.
              * M-LIGHT-COLOR: con `mat->light_rgb` la stessa luce si porta sui tre
-             * canali (colore della direzionale compreso); altrimenti resta il
+             * canali (colore della direzionale compreso); M-FOG-COLOR: con nebbia
+             * colorata lo stesso nucleo RGB fonde i canali verso il colore, quindi
+             * si usa anche per i materiali senza `light_rgb`; altrimenti resta il
              * percorso scalare di sempre. */
-            if (mat->light_rgb)
+            if (mat->light_rgb || (env != NULL && env->fog_colored))
             {
                 unsigned char base[3] = { mat->light_r, mat->light_g, mat->light_b };
+                if (!mat->light_rgb)
+                    base[0] = base[1] = base[2] = mat->light;
                 unsigned char lo[3] = { base[0], base[1], base[2] };
                 if (env != NULL)
                 {

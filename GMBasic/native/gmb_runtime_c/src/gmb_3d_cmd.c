@@ -864,14 +864,37 @@ int64_t gmb_scene_lamp_spot(int64_t n, double x, double y, double z, double radi
 }
 
 /* SCENE FOG d: buio alla distanza d (0 = spento). SCENE FAR d: oltre d il
- * triangolo si salta (0 = spento). Distanze negative = errore esplicito. */
-int64_t gmb_scene_fog(double d)
+ * triangolo si salta (0 = spento). Distanze negative = errore esplicito.
+ * M-FOG-COLOR: con 4 argomenti la nebbia si fonde verso il colore (r,g,b).
+ * Un comando fallito non cambia lo stato: si valida prima di scrivere. */
+static int64_t scene_fog_set(double d, int colored, int cr, int cg, int cb)
 {
     if (!isfinite(d) || !(d >= 0.0))
         return g_scene_err("SCENE FOG: distanza non negativa e finita");
     g_scene_env.fog = (float)d;
+    g_scene_env.fog_colored = (unsigned char)colored;
+    g_scene_env.fog_r = (unsigned char)cr;
+    g_scene_env.fog_g = (unsigned char)cg;
+    g_scene_env.fog_b = (unsigned char)cb;
     gmb_3d_env_prepare(&g_scene_env);   /* inv_fog: fog cambiata, ricalcola */
     return GMB_3D_OK;
+}
+
+int64_t gmb_scene_fog(double d)
+{
+    return scene_fog_set(d, 0, 0, 0, 0);   /* forma di sempre: nebbia nera */
+}
+
+int64_t gmb_scene_fog_color(double d, double r, double g, double b)
+{
+    int frc = g_scene_finite("SCENE FOG: colore non finito", r);
+    if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE FOG: colore non finito", g);
+    if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE FOG: colore non finito", b);
+    if (frc != GMB_3D_OK) return frc;
+    return scene_fog_set(d, 1,
+                         g_scene_clampi((int64_t)(r + 0.5)),
+                         g_scene_clampi((int64_t)(g + 0.5)),
+                         g_scene_clampi((int64_t)(b + 0.5)));
 }
 
 int64_t gmb_scene_far(double d)

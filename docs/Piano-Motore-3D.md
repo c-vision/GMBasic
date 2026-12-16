@@ -446,7 +446,7 @@ aggiunge:
 |---|---|---|
 | Lampada point (8 slot) | `SCENE LAMP n, x, y, z, raggio, quantità` | `gmb_scene_lamp` → `gmb_3d_env_t.lamps[]` |
 | Lampada spot (cono) | `SCENE LAMP n, x, y, z, raggio, quantità, dx, dy, dz, angolo` | `gmb_scene_lamp_spot` |
-| Fog lineare | `SCENE FOG d` | `gmb_scene_fog` → `env.fog` |
+| Fog lineare | `SCENE FOG d [, r, g, b]` | `gmb_scene_fog`/`gmb_scene_fog_color` → `env.fog`, `env.fog_colored`, `env.fog_r/g/b` |
 | Taglio di distanza | `SCENE FAR d` | `gmb_scene_far` → `env.far` |
 | Cielo per angolo | `SCENE SKY repeat, shift` | `gmb_scene_sky` + `gmb_3d_sky_fill` |
 | Rampa a 32 livelli | `SCENE COLORMAP` | `gmb_scene_colormap` → `env.colormap` |
@@ -2403,6 +2403,13 @@ software dopo il readback.
 * **Modello**: `gm_sector_hole { a, b, x0, y0, x1, y1 }` in `gm_sector_world.holes[64]`/`nholes` (`gm_gfx_sector.h`). In `gm_gfx_sector.c`, solo se `nholes > 0`, il punto di piano dentro un buco chiama `trace3d` (raggio 3D con `dzs = (hy − (y + 0.5)) / scale`, profondità `lam`), che trova il primo ostacolo tra pareti/piani, prosegue attraverso buchi e portali (max 64 hop) e riusa `shade`/`texel`/`pixel`; con `nholes = 0` l'immagine è byte-identica a prima. `WORLD LOAD` azzera i buchi del nuovo mondo, `WORLD CLOSE` li libera.
 * **File**: `shared/libs/graphics/include/gm_gfx_sector.h` + `src/gm_gfx_sector.c` **483**; `src/gmb_3d_time.c` **338** (`gmb_3d_portalhole`/`gmb_3d_holes`); `src/gmb_3d_world_cmd.c` **124** (facciate `gmb_world_portalhole`/`gmb_world_holes`); `include/gmb_3d.h`; `tools/gmb_3d_oracle_world.c` **792** (`w_hole_checks`, documento `stacked.gmbscene`); `tools/gmb_3d_oracle.c`; superficie sulle 4 gambe (`TokenKind.PortalHole`/`Holes`, `gmb_c99_emit_3d.c` **1106**, parser/compiler C#, `IlProgramCompiler.World.cs`/`Builtins.cs`, `IlRuntime.World.cs`, `World3DNative.PortalHole`/`Holes`, `PCodeProcessor.Syscalls.cs`/`Builtins.World.cs`, `gmb_vm_core.c` `vm_sys_world_portalhole`, `gmb_builtin.c` `gmb_bf_world_holes`, `gmb_syscall_codes.h` `GMB_SC_WORLD_PORTALHOLE 619`, `shared/include/world.inc` `HOLES`).
 * **Verifica**: MiniTest `3d/world_portalhole.bas` → `h0= 0|h1= 0|a0= 1|a1= 1|h2= 0|bad= 1|ov= 1|re= 0|up= 1` (C99Native con `cc` e `tools/sh/zcc`, parità `il == pcode == vmc == c99n`); sample `shared/samples/3d/PortalHole.bas` su quattro gambe; `check_3d_oracle.sh` con `P1-SELFTEST ok=166 fail=0`, 23 golden `diff=0` e `w_hole_checks`; guida `Guide/utente/WORLD-Guida-Utente.md` (§ `WORLD PORTALHOLE`) e specifica `W-PORTALHOLE`.
+
+### Nebbia colorata (`M-FOG-COLOR`) — **consegnato il 2026-12-16** (extra oltre Engine1999, fuori numerazione)
+
+* **Comando**: `SCENE FOG d, r, g, b` — stessa syscall `SCENE_FOG` con due arità (`1`/`4`, nessun TokenKind nuovo); la forma a 1 argomento resta la nebbia nera di sempre, la forma a 4 fonde ogni canale verso il colore `0…255` (arrotondato e clampato; `NaN`/`Inf` → errore `SCENE FOG: colore non finito`). `d` resta validata come prima (`SCENE FOG: distanza non negativa e finita`); un comando rifiutato non cambia lo stato; la forma a 1 argomento riporta il colore a nero e `RESET` azzera distanza e colore.
+* **Modello**: `env.fog_colored`/`env.fog_r/g/b` in `gmb_3d_env_t`; nel nucleo RGB (`gmb3d_light_core_rgb`) `lv_c = round(lv_c·k + fog_c·(1−k))` con `k = 1 − dist·inv_fog`, clampato `0…255`; con colore nero (1 argomento) la formula scalare e i byte restano quelli di prima. Raster e hardware usano il nucleo RGB anche per i materiali senza `light_rgb` quando `fog_colored` è attivo, quindi software e hardware coincidono.
+* **File**: `gmb_3d_cmd.c` **1889** (baseline 1866→1889, `scene_fog_set`, `gmb_scene_fog`, `gmb_scene_fog_color`); `gmb_3d_light.c` **468** (`gmb3d_fog_apply_c`, ramo colorato nel nucleo RGB); `gmb_3d_raster.c` e `gmb_3d_hw.c` (ramo RGB quando `env->fog_colored`); `include/gmb_3d.h`; superficie sulle 4 gambe (`gmb_c99_emit_3d.c`, parser/compiler C#, `IlProgramCompiler.Scene.cs`, `IlRuntime.Scene.cs`, `Scene3DNative.FogColor`, `PCodeProcessor.Syscalls.cs`, `gmb_vm_core.c` `vm_sys_scene_dist`).
+* **Verifica**: MiniTest `3d/scene_fog_color.bas` → `black= 8421504|red= 16744576|clamp= 16744640|explicit= 16744640|full= 660510|back= 8421504|neutral= 16777215|err= 2  errkeep= 16744576` (C99Native con `cc` e `tools/sh/zcc`, parità `il == pcode == vmc == c99n`); sample `shared/samples/3d/FogColor.bas` su quattro gambe; `check_3d_oracle.sh` con le 23 golden `diff=0`; `check_scene_negatives.sh` con le nuove righe FOG; guida `Guide/utente/SCENE-Guida-Utente.md` (§ `SCENE FOG`) e specifica `M-FOG-COLOR`.
 
 ---
 

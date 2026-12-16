@@ -79,7 +79,9 @@ CASES=(
   'arity~AA-zero~SCENE AA~SCENE SMOOTH|ALPHA|TWOSIDED|AA on|off~2'
   'arity~LAMP-5~SCENE LAMP 0, 0,0,0, 1~SCENE LAMP n, x, y, z, raggio, quantità [, dx, dy, dz, angolo]~2'
   'arity~LAMP-7~SCENE LAMP 0, 0,0,0, 1, 1, 0~SCENE LAMP n, x, y, z, raggio, quantità [, dx, dy, dz, angolo]~2'
-  'arity~FOG-zero~SCENE FOG~SCENE FOG distanza~2'
+  'arity~FOG-zero~SCENE FOG~SCENE FOG distanza [, r, g, b]~2'
+  'arity~FOG-2~SCENE FOG 6, 255~SCENE FOG distanza [, r, g, b]~2'
+  'arity~FOG-5~SCENE FOG 6, 255, 0, 0, 0~SCENE FOG distanza [, r, g, b]~2'
   'arity~FAR-zero~SCENE FAR~SCENE FAR distanza~2'
   'arity~SKY-meno~SCENE SKY 1~SCENE SKY repeat, shift~2'
   'arity~COLORMAP-extra~SCENE COLORMAP 1~SCENE COLORMAP non accetta argomenti~2'
@@ -121,6 +123,8 @@ CASES=(
   'value~SAVE-noframe~SCENE SAVE "x.png"~SCENE SAVE: nessun frame (manca VIEW o RENDER)~6'
   'value~PRESENT-noframe~SCENE PRESENT~SCENE PRESENT: nessun frame (manca VIEW o RENDER)~6'
   'value~FOG-nan~SCENE FOG (1e308*10 - 1e308*10)~SCENE FOG: distanza non negativa e finita~6'
+  'value~FOG-col-nan~SCENE FOG 6, 255, (1e308*10 - 1e308*10), 0~SCENE FOG: colore non finito~6'
+  'value~FOG-col-inf~SCENE FOG 6, 255, 0, 1e308*10~SCENE FOG: colore non finito~6'
 
   # ── VALORI DI RITORNO: SCENE.PICK risponde un numero invece di sollevare, quindi il
   # difetto da fermare non è un messaggio ma una SENTINELLA SBAGLIATA. Le due sentinelle

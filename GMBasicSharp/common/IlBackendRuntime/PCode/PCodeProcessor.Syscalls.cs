@@ -1814,7 +1814,13 @@ internal sealed partial class PCodeProcessor
                 break;
             }
             case SysCall.SCENE_FOG:
-                CommonLib.Scene3DNative.Fog(PopNum(task));
+                if (argCount >= 4)
+                {
+                    var b = PopNum(task); var g = PopNum(task); var r = PopNum(task);
+                    var d = PopNum(task);
+                    CommonLib.Scene3DNative.FogColor(d, r, g, b);
+                }
+                else CommonLib.Scene3DNative.Fog(PopNum(task));
                 break;
             case SysCall.SCENE_FAR:
                 CommonLib.Scene3DNative.Far(PopNum(task));

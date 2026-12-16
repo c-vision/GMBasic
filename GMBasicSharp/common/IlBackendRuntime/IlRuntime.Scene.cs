@@ -180,6 +180,8 @@ public static partial class IlRuntime
                                      double dx, double dy, double dz, double angle)
         => CommonLib.Scene3DNative.LampSpot(n, x, y, z, radius, amount, dx, dy, dz, angle);
     public static void SceneFog(double d) => CommonLib.Scene3DNative.Fog(d);
+    public static void SceneFogColor(double d, double r, double g, double b)
+        => CommonLib.Scene3DNative.FogColor(d, r, g, b);
     public static void SceneFar(double d) => CommonLib.Scene3DNative.Far(d);
     public static void SceneSky(double repeat, double shift) => CommonLib.Scene3DNative.Sky(repeat, shift);
     public static void SceneColorMap() => CommonLib.Scene3DNative.ColorMap();

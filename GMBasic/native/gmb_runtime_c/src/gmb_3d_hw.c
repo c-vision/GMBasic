@@ -707,9 +707,11 @@ void gmb_3d_hw_tri(const gmb_3d_vclip* a, const gmb_3d_vclip* b, const gmb_3d_vc
     {
         const gmb_3d_vclip* p = v[j];
         int cr, cg, cb;
-        if (mat->light_rgb)   /* M-LIGHT-COLOR: luce a tre canali, stessa formula del raster */
+        if (mat->light_rgb || (env != NULL && env->fog_colored))   /* M-LIGHT-COLOR/M-FOG-COLOR: luce a tre canali, stessa formula del raster */
         {
             unsigned char base[3] = { mat->light_r, mat->light_g, mat->light_b };
+            if (!mat->light_rgb)
+                base[0] = base[1] = base[2] = mat->light;
             unsigned char lo[3] = { base[0], base[1], base[2] };
             if (env != NULL)
             {

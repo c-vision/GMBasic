@@ -296,6 +296,11 @@ typedef struct gmb_3d_env {
      * dopo averlo preparato lo richiami (o azzeri questo byte) per non leggere
      * derivati vecchi. */
     unsigned char prep;
+    /* M-FOG-COLOR — nebbia colorata (SCENE FOG d, r, g, b): con `fog_colored` = 1
+     * il canale c si fonde verso `fog_c`: lv_c = round(lv_c*k + fog_c*(1-k)).
+     * A 0 resta la forma a 1 argomento (nero), byte per byte. */
+    unsigned char fog_colored;
+    unsigned char fog_r, fog_g, fog_b;
 } gmb_3d_env_t;
 
 /* Azzera l'ambiente (fog/far spenti, nessuna lampada, colormap continua). */
@@ -877,6 +882,10 @@ int64_t gmb_scene_lamp_spot(int64_t n, double x, double y, double z, double radi
 /* SCENE FOG d: buio alla distanza d (0 = spento). SCENE FAR d: oltre d i
  * triangoli si saltano (0 = spento). SCENE COLORMAP: luce a 32 livelli. */
 int64_t gmb_scene_fog(double d);
+/* SCENE FOG d, r, g, b: la stessa nebbia lineare ma si fonde verso il colore
+ * (0..255 per canale, clampato e arrotondato; NaN/Inf = errore esplicito).
+ * La forma a 1 argomento riporta il colore a nero. */
+int64_t gmb_scene_fog_color(double d, double r, double g, double b);
 int64_t gmb_scene_far(double d);
 int64_t gmb_scene_colormap(void);
 /* SCENE SKY [repeat [, shift]]: cielo per angolo con la texture corrente (M-SKY).

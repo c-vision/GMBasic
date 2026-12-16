@@ -48,7 +48,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE PARTICLE n, x, y, z, size, r, g, b` | particella billboard colorata nello slot `n` (0..63) |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità` | lampada puntiforme (point), attenuazione lineare nel raggio |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità, dx, dy, dz, angolo` | lampada a cono (spot), semiangolo in gradi |
-| Comando | `SCENE FOG d` | buio lineare alla distanza `d` |
+| Comando | `SCENE FOG d [, r, g, b]` | nebbia lineare alla distanza `d` (nero; con `r, g, b` si fonde verso il colore) |
 | Comando | `SCENE FAR d` | oltre `d` la geometria si salta |
 | Comando | `SCENE SKY repeat, shift` | cielo per angolo, con la texture corrente |
 | Comando | `SCENE COLORMAP` | luce quantizzata a 32 livelli |
@@ -718,21 +718,32 @@ SCENE LAMP 0, 0, 2, -1, 6, 255, 0, 0, 1, 25   ' riflettore dal davanti, cono str
 MiniTest: `shared/minitests/3d/scene_lamp_point_spot.bas` — con lo stesso raggio la puntiforme
 illuminerebbe anche l'angolo; lo spot lo lascia a `2631720` (solo ambiente).
 
-### `SCENE FOG d` · `SCENE FAR d`
+### `SCENE FOG d [, r, g, b]` · `SCENE FAR d`
 
 Due limiti di distanza, entrambi **lineari** e indipendenti:
 
 | comando | effetto | `0` |
 |---|---|---|
 | `SCENE FOG d` | la luce si moltiplica per `1 − distanza/d`: alla distanza `d` il pixel è nero | spegne il fog |
+| `SCENE FOG d, r, g, b` | come sopra, ma ogni canale si fonde verso il colore `r, g, b` (`0…255`): `lv_c = round(lv_c·k + fog_c·(1−k))`, `k = 1 − distanza/d` | spegne il fog |
 | `SCENE FAR d` | i triangoli la cui distanza media supera `d` sono **saltati** (contano in `CULLED()`) | spegne il limite |
 
-`d` negativa è un errore esplicito. Il fog agisce sulla **luce** (un oggetto in ombra resta nero),
-non è una nebbia colorata: il colore del fondo non viene miscelato.
+`d` negativa o non finita e colori non finiti sono errori espliciti (`SCENE FOG: distanza non
+negativa e finita`, `SCENE FOG: colore non finito`); i colori si arrotondano e si limitano a `0…255`.
+Con 4 argomenti la nebbia colorata agisce sulla **luce** come quella nera, ma verso il colore
+scelto: alla distanza `d` il pixel è `r, g, b` (non il colore del fondo). La forma a 1 argomento
+riporta il colore a nero; `SCENE RESET` azzera distanza e colore. Un comando rifiutato non
+cambia lo stato della nebbia.
 
-MiniTest: `shared/minitests/3d/scene_fog.bas` (`8421504` = `0x808080` a metà distanza, `0` oltre)
-e `shared/minitests/3d/scene_far.bas` (geometria oltre il limite: fondo `988969` e `DRAWN() = 0`,
-poi di nuovo `16711680` alzando `FAR`).
+```basic
+SCENE FOG 40, 180, 200, 220   ' foschia azzurra: alla distanza 40 il pixel tende a (180,200,220)
+```
+
+MiniTest: `shared/minitests/3d/scene_fog.bas` (`8421504` = `0x808080` a metà distanza, `0` oltre),
+`shared/minitests/3d/scene_fog_color.bas` (nero, rosso a metà distanza `16744576`, clamp,
+colore pieno `660510`, ritorno a nero, `RESET`, errore colore non finito) e
+`shared/minitests/3d/scene_far.bas` (geometria oltre il limite: fondo `988969` e `DRAWN() = 0`,
+poi di nuovo `16711680` alzando `FAR`). Sample: `shared/samples/3d/FogColor.bas`.
 
 ### `SCENE SKY repeat, shift`
 

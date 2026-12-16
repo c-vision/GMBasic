@@ -351,6 +351,11 @@ public static class Scene3DNative
     private static extern long FogRaw(double d);
     public static long Fog(double d) { var rc = FogRaw(d); Check(rc); return rc; }
 
+    [DllImport(Lib, EntryPoint = "gmb_scene_fog_color", CallingConvention = CallingConvention.Cdecl)]
+    private static extern long FogColorRaw(double d, double r, double g, double b);
+    public static long FogColor(double d, double r, double g, double b)
+    { var rc = FogColorRaw(d, r, g, b); Check(rc); return rc; }
+
     [DllImport(Lib, EntryPoint = "gmb_scene_far", CallingConvention = CallingConvention.Cdecl)]
     private static extern long FarRaw(double d);
     public static long Far(double d) { var rc = FarRaw(d); Check(rc); return rc; }

@@ -21,7 +21,7 @@
 # il numero qui è il working tree, perché è quello che il gate misura. Quando quel
 # lavoro viene ridotto o committato, la voce si aggiorna con lui.
 
-native/gmb_runtime_c/src/gmb_3d_cmd.c 1866
+native/gmb_runtime_c/src/gmb_3d_cmd.c 1889
 native/gmb_runtime_c/src/gmb_3d_mesh_io.c 1576
 native/gmb_runtime_c/src/gmb_agent_http.c 1247
 native/gmb_runtime_c/src/gmb_ai.c 2775
