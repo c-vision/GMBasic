@@ -349,7 +349,7 @@ non è referenziato e non entra nella build.
 
 Ripristino: `git log --follow -- <file>` (la storia è conservata dal `git mv`).
 
-## commonlib/collections/ — collezioni CommonLib sostituite dal runtime C (5 file, 1.132 righe)
+## commonlib/collections/ — collezioni CommonLib sostituite dal runtime C (6 file, 1.313 righe)
 
 Implementazioni managed storiche archiviate (le classi pubbliche CommonLib restano vive come
 wrapper P/Invoke sulla lib piatta `gmb_collections_flat`, stessa sorgente delle gambe C):
@@ -368,7 +368,11 @@ wrapper P/Invoke sulla lib piatta `gmb_collections_flat`, stessa sorgente delle 
 - `ConsistentHash.cs` (224): anello, repliche virtuali, MurmurHash2 e ricerca binaria →
   `gmb_hashring_*` (`gmb_collections_extra.c`), wrapper `gmb_colf_hashring_*`; rimossa la
   copia managed `MurmurHash2`.
+- `CircularQueue.cs` (181): buffer circolare (capacità, overflow, ordine, dequeue/peek) →
+  typeCode 20 (`gmb_coll_enqueue/dequeue/peek/at`), wrapper `gmb_colf_ring_*`; i valori
+  generici T sono mappati a token double nel bridge C#.
 Bridge C#: `GMBasicSharp/common/CommonLib/Collections/CollectionsNative.cs`.
-Verifica: `CollectionsCBackedTests` 5/5; MiniTest `collections/hll`,
+Verifica: `CollectionsCBackedTests` 6/6; MiniTest `collections/hll`,
 `bag_heap_trie_surface`, `graph_ring_sparse_surface`, `default_surface`,
-`typed_containers_parity`, `typed_container_reassign_parity` verdi su IL/PCode.
+`typed_containers_parity`, `typed_container_reassign_parity`, `ringbuffer_capacity`,
+`empty_queue_stack`, `queue_stack_surface`, `doubly_circular_surface` verdi su IL/PCode.

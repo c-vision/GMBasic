@@ -143,4 +143,30 @@ public class CollectionsCBackedTests
         Assert.Throws<InvalidOperationException>(() =>
             new CommonLib.Collections.ConsistentHash<string>([], 100).GetNode("x"));
     }
+
+    [Fact]
+    public void CircularQueue_Uses_C_Kernel()
+    {
+        Assert.Throws<ArgumentException>(() => new CommonLib.Collections.CircularQueue<int>(0));
+        var q = new CommonLib.Collections.CircularQueue<string>(3);
+        Assert.Equal(3, q.Capacity);
+        Assert.Equal(0, q.Count);
+        q.Enqueue("A"); q.Enqueue("B"); q.Enqueue("C");
+        Assert.Equal(3, q.Count);
+        Assert.Equal("A", q.Peek());
+        q.Enqueue("D");
+        Assert.Equal(["B", "C", "D"], q.ToArray());
+        Assert.Equal("B", q.Dequeue());
+        Assert.Equal(2, q.Count);
+        Assert.Equal(["C", "D"], q.ToArray());
+        q.Clear();
+        Assert.Equal(0, q.Count);
+        Assert.Throws<InvalidOperationException>(() => q.Dequeue());
+        Assert.Throws<InvalidOperationException>(() => q.Peek());
+
+        var nullable = new CommonLib.Collections.CircularQueue<object?>(2);
+        nullable.Enqueue(null);
+        Assert.Null(nullable.Peek());
+        Assert.Single(nullable);
+    }
 }

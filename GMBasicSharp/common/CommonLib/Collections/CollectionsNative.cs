@@ -167,6 +167,34 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_hashring_get_node", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr HashRingGetNode(long h, [MarshalAs(UnmanagedType.LPUTF8Str)] string key);
 
+    // ── CircularQueue / RingBuffer ─────────────────────────────────────────
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_create", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern long RingCreate(int capacity);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void RingFree(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_clear", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void RingClear(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_enqueue", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingEnqueue(long h, double token);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_dequeue", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingDequeue(long h, out double token);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_peek", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingPeek(long h, out double token);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_get", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingGet(long h, int idx, out double token);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_count", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingCount(long h);
+
+    [DllImport(Lib, EntryPoint = "gmb_colf_ring_capacity", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RingCapacity(long h);
+
     private static string[] TakeStrings(IntPtr arr, int n)
     {
         if (arr == IntPtr.Zero || n <= 0)
