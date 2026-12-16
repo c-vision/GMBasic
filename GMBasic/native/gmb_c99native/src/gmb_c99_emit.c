@@ -5543,6 +5543,27 @@ if (s->dim_var) {            int ty = suffix_type(s->dim_var);
                      * boxare secondo il TIPO del RHS (parità IL/PCode/VM-C) invece di passare
                      * il valore nudo a gmb_dict_set (C non compilabile). */
                     if ((gk_is_list(v->gkind) || gk_is_dict(v->gkind)) && s->dim_elem_any) v->elem_any = 1;
+                    /* Contenitore GENERICO senza type-arg (`DIM d AS DICT`, `DIM l AS LIST`,
+                     * `DIM t AS TREE`, `DIM q AS QUEUE`, `DIM s AS HASHSET`): il canon C#
+                     * (Parser.Expressions.Literals ParseSingleTypeCollection/
+                     * ParseKeyValueCollection) lo rende `<ANY>` / `<ANY, ANY>`. Senza questa
+                     * regola C99Native lo tipizzava NUMERICO e `d("k") = "s"` / `l.Add("s")`
+                     * fallivano con "type mismatch (numero atteso)" mentre IL/PCode/VM-C
+                     * accettavano qualunque valore. Sono esclusi i tipi a semantica propria
+                     * (Trie/Graph con elem_str forzato, SparseSet/Timeline/RingBuffer/Heap/
+                     * BITree/HashRing/linked-list) che NON sono contenitori <ANY> generici. */
+                    if ((gk_is_list(v->gkind) || gk_is_dict(v->gkind))
+                        && !s->dim_elem_str && !s->dim_elem_any && !s->dim_elem_class
+                        && !s->dim_elem_type
+                        && (v->coll_type_code == 1 || v->coll_type_code == 2
+                            || v->coll_type_code == 3 || v->coll_type_code == 4
+                            || v->coll_type_code == 5 || v->coll_type_code == 6
+                            || v->coll_type_code == 7 || v->coll_type_code == 8
+                            || v->coll_type_code == 9 || v->coll_type_code == 16
+                            || v->coll_type_code == 26)) {
+                        v->elem_any = 1;
+                        if (gk_is_dict(v->gkind)) v->elem_boxed = 1;
+                    }
                     if (gk_is_dict(v->gkind) && s->dim_key_num) v->key_num = 1;
                     if (s->dim_elem_class) {
                         /* DATETIME/DATE come ELEMENTO di lista: il C li rappresenta come double
