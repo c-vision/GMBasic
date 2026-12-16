@@ -302,6 +302,7 @@ set(GMB_ALL_SRCS
     src/gmb_joy.c
     src/gmb_screens_extra.c
     src/gmb_screen_config.c
+    src/gmb_color_palette.c
     src/gmb_sdl_console.c
     src/gmb_iconsole.c
     src/gmb_sdl_manager.c

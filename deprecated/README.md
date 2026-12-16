@@ -516,3 +516,12 @@ Verifica: nuovo `ClipboardMemoryCBackedTests` 2/2.
   `gmb_video_frame_rgba` in `gmb_video.c` (helper `video_load_frame_px` condiviso con
   `gmb_video_frame`).
 Originali in `deprecated/commonlib/media/`. Verifica: nuovo `MediaCBackedTests` 2/2.
+
+## commonlib/screens/ — PaletteManager sul runtime C condiviso (1 file, 119 righe)
+
+`PaletteManager.cs` (registro built-in VGA16/VGA256/C64/C64CRT/C64Classic + 21 palette named
++ palette custom) usa il nuovo registro C thread-safe `gmb_color_palette_*`
+(`gmb_color_palette.c`, esportato da `gmb_runtime_core`) tramite `PaletteNative.cs`;
+restano managed l'API pubblica e `PaletteConverter` JSON. Originale in
+`deprecated/commonlib/screens/PaletteManager.cs`.
+Verifica: nuovo `PaletteManagerCBackedTests` 1/1.

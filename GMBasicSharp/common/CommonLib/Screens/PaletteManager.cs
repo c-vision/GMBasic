@@ -1,93 +1,70 @@
 // FILE: CommonLib.Screens.PaletteManager.cs
+// Registro palette condiviso: il catalogo (built-in, 21 named, custom) vive nel runtime C
+// (`gmb_palette.c`, via PaletteNative). Qui restano API pubblica e converter JSON.
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-/* 
- * PaletteManager.cs: registro centralizzato per la gestione delle palette di colori
- * 
- * FUNZIONI:
- * - RegisterPalette(name, data): registra una nuova palette
- * - GetPalette(name): recupera una palette per nome
- * - TryGetPalette(name, out palette): tentativo di recupero senza eccezioni
- * 
- * CLASSI:
- * - PaletteConverter: converter JSON personalizzato per palette
- */
-
 namespace CommonLib.Screens;
 
-/// <summary>
-/// Fornisce un registro centralizzato e statico per la gestione delle palette di colori.
-/// Inizializzato una sola volta con le palette predefinite (VGA16, VGA256, C64, C64CRT, C64Classic)
-/// e può essere esteso con palette personalizzate caricate dai file di configurazione.
-/// Thread-safe per le letture grazie a Dictionary&lt;,&gt; di .NET Core.
-/// Usato da PaletteConverter per la deserializzazione JSON delle configurazioni schermo.
-/// </summary>
+/// <summary>Registro centralizzato e thread-safe delle palette di colori (runtime C).</summary>
 public static class PaletteManager
 {
-    /// <summary>Registro interno che mappa nomi (case-insensitive) a definizioni di palette (byte[][] RGB).</summary>
-    private static readonly Dictionary<string, byte[][]> Palettes;
-
-    /// <summary>
-    /// Costruttore statico: registra tutte le palette predefinite dal factory method Palettes.
-    /// Eseguito una sola volta all'accesso alla classe.
-    /// </summary>
-    static PaletteManager()
-    {
-        Palettes = new Dictionary<string, byte[][]>(StringComparer.OrdinalIgnoreCase);
-
-        // Registra tutte le palette predefinite
-        RegisterPalette("VGA16", ScreenConfig.Palettes.GetVGA16Palette());
-        RegisterPalette("VGA256", ScreenConfig.Palettes.GetVGA256Palette());
-        RegisterPalette("C64", ScreenConfig.Palettes.GetC64Palette());
-        RegisterPalette("C64CRT", ScreenConfig.Palettes.GetC64CrtPalette());
-        RegisterPalette("C64Classic", ScreenConfig.Palettes.GetC64ClassicPalette());
-
-        // Registra tutte le NamedPalette
-        foreach (var np in ScreenConfig.Palettes.GetAllNamedPalettes())
-            RegisterPalette(np.Name, np.ToRgbArray());
-    }
-
     /// <summary>Registra una nuova palette (o aggiorna una esistente) nel registro globale.</summary>
-    /// <param name="name">Nome univoco (case-insensitive) della palette.</param>
-    /// <param name="data">Array RGB byte[][] che definisce i colori della palette.</param>
     public static void RegisterPalette(string name, byte[][] data)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name, nameof(name));
         ArgumentNullException.ThrowIfNull(data, nameof(data));
-        Palettes[name] = data;
+        var flat = new byte[data.Length * 3];
+        for (var i = 0; i < data.Length; i++)
+        {
+            var c = data[i];
+            if (c is null || c.Length == 0) continue;
+            flat[i * 3] = c[0];
+            flat[i * 3 + 1] = c.Length > 1 ? c[1] : (byte)0;
+            flat[i * 3 + 2] = c.Length > 2 ? c[2] : (byte)0;
+        }
+        if (PaletteNative.Register(name, flat, data.Length) == 0)
+            throw new InvalidOperationException($"Registrazione palette fallita: '{name}'");
     }
 
-    /// <summary>Recupera una palette dal registro per nome.</summary>
-    /// <param name="name">Nome (case-insensitive) della palette.</param>
-    /// <returns>Array RGB byte[][] della palette.</returns>
-    /// <exception cref="KeyNotFoundException">Se nessuna palette con quel nome è registrata.</exception>
+    /// <summary>Recupera una palette dal registro per nome (case-insensitive).</summary>
     public static byte[][] GetPalette(string name)
     {
-        if (Palettes.TryGetValue(name, out var palette))
-            return palette;
+        ArgumentNullException.ThrowIfNull(name);
+        if (TryRead(name, out var palette)) return palette!;
         throw new KeyNotFoundException($"Nessuna palette con nome '{name}' è stata trovata nel registro.");
     }
 
     /// <summary>Tentativo di recupero palette senza eccezioni.</summary>
-    /// <param name="name">Nome della palette.</param>
-    /// <param name="palette">La palette se trovata, null altrimenti.</param>
-    /// <returns>True se trovata, false altrimenti.</returns>
     public static bool TryGetPalette(string name, out byte[][]? palette)
     {
-        return Palettes.TryGetValue(name, out palette);
+        if (name is null) { palette = null; return false; }
+        return TryRead(name, out palette);
+    }
+
+    private static bool TryRead(string name, out byte[][]? palette)
+    {
+        palette = null;
+        var n = PaletteNative.Count(name);
+        if (n < 0) return false;
+        var flat = new byte[n * 3];
+        if (n > 0) PaletteNative.Get(name, flat, n);
+        var result = new byte[n][];
+        for (var i = 0; i < n; i++)
+            result[i] = [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]];
+        palette = result;
+        return true;
     }
 }
 
 /// <summary>
 /// Converter JSON personalizzato per deserializzare la proprietà Palette di ScreenConfig.
 /// Supporta due formati: nome di palette registrata (es. "VGA16") o array di byte inline.
-/// In caso di errore, restituisce la palette VGA16 come fallback silenzioso.
+/// In caso di errore, restituisce la palette Console come fallback silenzioso.
 /// </summary>
 public sealed class PaletteConverter : JsonConverter<byte[][]>
 {
-    /// <summary>Legge una palette dal JSON: nome (stringa) o definizione inline (array byte[][]).</summary>
     public override byte[][]? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.String)
@@ -111,7 +88,6 @@ public sealed class PaletteConverter : JsonConverter<byte[][]>
         }
     }
 
-    /// <summary>Serializza la palette come array di byte nel JSON.</summary>
     public override void Write(Utf8JsonWriter writer, byte[][] value, JsonSerializerOptions options)
     {
         JsonSerializer.Serialize(writer, value, options);
