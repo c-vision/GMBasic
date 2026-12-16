@@ -57,6 +57,31 @@ char**  gmb_colf_trie_words(int64_t h, int* out_len);
 char**  gmb_colf_trie_find_all(int64_t h, const char* prefix, int* out_len);
 void    gmb_colf_free_strings(char** arr, int n);
 
+/* ── BinaryIndexedTree (typeCode 10) ─────────────────────────────────────── */
+int64_t gmb_colf_bitree_create(const double* vals, int n);
+void    gmb_colf_bitree_free(int64_t h);
+void    gmb_colf_bitree_update(int64_t h, int idx, double delta);
+double  gmb_colf_bitree_query(int64_t h, int idx);
+double  gmb_colf_bitree_query_range(int64_t h, int lo, int hi);
+
+/* ── ConsistentHash (typeCode 19 / gmb_hashring_*) ───────────────────────── */
+int64_t     gmb_colf_hashring_create(int replicas);
+void        gmb_colf_hashring_free(int64_t h);
+int         gmb_colf_hashring_add_node(int64_t h, const char* node);
+int         gmb_colf_hashring_remove_node(int64_t h, const char* node);
+const char* gmb_colf_hashring_get_node(int64_t h, const char* key);
+
+/* ── CircularQueue / RingBuffer (typeCode 20) — valori = token double ─────── */
+int64_t gmb_colf_ring_create(int capacity);
+void    gmb_colf_ring_free(int64_t h);
+void    gmb_colf_ring_clear(int64_t h);
+int     gmb_colf_ring_enqueue(int64_t h, double token);
+int     gmb_colf_ring_dequeue(int64_t h, double* out_token);
+int     gmb_colf_ring_peek(int64_t h, double* out_token);
+int     gmb_colf_ring_get(int64_t h, int idx, double* out_token);
+int     gmb_colf_ring_count(int64_t h);
+int     gmb_colf_ring_capacity(int64_t h);
+
 #ifdef __cplusplus
 }
 #endif

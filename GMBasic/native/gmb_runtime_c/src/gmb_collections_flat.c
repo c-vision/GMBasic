@@ -147,3 +147,101 @@ void gmb_colf_free_strings(char** arr, int n)
     for (int i = 0; i < n; i++) free(arr[i]);
     free(arr);
 }
+
+/* ── BinaryIndexedTree ───────────────────────────────────────────────────── */
+
+int64_t gmb_colf_bitree_create(const double* vals, int n)
+{
+    int64_t h = gmb_collections_create(10);
+    if (h < 0) return h;
+    /* Come CommonLib: costruzione con Update sequenziali (stesso ordine di arrotondamento). */
+    gmb_coll_bitree_init(h, NULL, n);
+    for (int i = 0; i < n; i++)
+        gmb_coll_bitree_update(h, i, vals ? vals[i] : 0.0);
+    return h;
+}
+
+void gmb_colf_bitree_free(int64_t h) { gmb_collections_free(h); }
+
+void gmb_colf_bitree_update(int64_t h, int idx, double delta)
+{
+    gmb_coll_bitree_update(h, idx, delta);
+}
+
+double gmb_colf_bitree_query(int64_t h, int idx)
+{
+    return gmb_coll_bitree_query(h, idx);
+}
+
+double gmb_colf_bitree_query_range(int64_t h, int lo, int hi)
+{
+    return gmb_coll_bitree_query_range(h, lo, hi);
+}
+
+/* ── ConsistentHash ──────────────────────────────────────────────────────── */
+
+int64_t gmb_colf_hashring_create(int replicas)
+{
+    return gmb_hashring_create(replicas);
+}
+
+void gmb_colf_hashring_free(int64_t h) { gmb_hashring_free(h); }
+
+int gmb_colf_hashring_add_node(int64_t h, const char* node)
+{
+    return gmb_hashring_add_node(h, node);
+}
+
+int gmb_colf_hashring_remove_node(int64_t h, const char* node)
+{
+    return gmb_hashring_remove_node(h, node);
+}
+
+const char* gmb_colf_hashring_get_node(int64_t h, const char* key)
+{
+    return gmb_hashring_get_node(h, key);
+}
+
+/* ── CircularQueue (typeCode 20) ─────────────────────────────────────────── */
+
+int64_t gmb_colf_ring_create(int capacity)
+{
+    int64_t h = gmb_collections_create(20);
+    if (h < 0) return h;
+    gmb_val_t cap = gmb_make_val_double((double)capacity);
+    gmb_coll_apply_ctor(h, &cap, 1);
+    return h;
+}
+
+void gmb_colf_ring_free(int64_t h) { gmb_collections_free(h); }
+void gmb_colf_ring_clear(int64_t h) { gmb_coll_clear(h); }
+
+int gmb_colf_ring_enqueue(int64_t h, double token)
+{
+    return gmb_coll_enqueue(h, gmb_make_val_double(token));
+}
+
+static int gmb_colf_ring_take_val(gmb_val_t v, double* out_token)
+{
+    if (v.kind != GMB_TYPE_DOUBLE && v.kind != GMB_TYPE_INT) return 0;
+    *out_token = (v.kind == GMB_TYPE_DOUBLE) ? v.v_double : (double)v.v_int;
+    return 1;
+}
+
+int gmb_colf_ring_dequeue(int64_t h, double* out_token)
+{
+    return gmb_colf_ring_take_val(gmb_coll_dequeue(h), out_token);
+}
+
+int gmb_colf_ring_peek(int64_t h, double* out_token)
+{
+    return gmb_colf_ring_take_val(gmb_coll_peek(h), out_token);
+}
+
+int gmb_colf_ring_get(int64_t h, int idx, double* out_token)
+{
+    return gmb_colf_ring_take_val(gmb_coll_at(h, idx), out_token);
+}
+
+int gmb_colf_ring_count(int64_t h) { return (int)gmb_coll_count(h); }
+int gmb_colf_ring_capacity(int64_t h) { return (int)gmb_coll_capacity(h); }
