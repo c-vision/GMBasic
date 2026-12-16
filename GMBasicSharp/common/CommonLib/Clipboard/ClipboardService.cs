@@ -1,18 +1,22 @@
 // FILE: Basic.Runtime.Services.ClipboardService.cs
+// ClipboardService di base: delega al buffer clipboard del runtime C condiviso
+// (`gmb_clipboard_*`), la stessa sorgente delle gambe BASIC.
+
+using System.Text;
 
 namespace CommonLib.Clipboard;
 
-/// <summary>ClipboardService di base (in-memory fallback).</summary>
+/// <summary>ClipboardService di base (in-memory fallback sul runtime C condiviso).</summary>
 public class ClipboardService : IClipboardService
 {
-    private string? _text;
-
-    public string? GetText() => _text;
-
-    public void SetText(string? text)
+    public string? GetText()
     {
-        _text = text;
+        var buf = new byte[65536];
+        var n = ClipboardNative.GetBuf(buf, buf.Length);
+        return n <= 0 ? null : Encoding.UTF8.GetString(buf, 0, n);
     }
 
-    public void Clear() => _text = null;
+    public void SetText(string? text) => ClipboardNative.Set(text ?? string.Empty);
+
+    public void Clear() => ClipboardNative.Clear();
 }

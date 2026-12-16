@@ -495,3 +495,14 @@ BouncyCastle (bzip2) e `System.IO.Compression.ZipFile`; ora è un wrapper di
 Supporta GZIP/DEFLATE/BROTLI/ZLIB/BZIP2/ZSTD/LZ4/XZ, `CompressString`/`DecompressString` e
 ZIP create/extract/list; `NativeCompress` espone le ABI binarie e ZIP.
 Verifica: nuovo `CompressionCBackedTests` 2/2 (round-trip tutti i codec + ZIP).
+
+## commonlib/clipboard/ e commonlib/memory/ — ClipboardService e SystemMemory sul runtime C
+
+- `ClipboardService.cs` (18): fallback in-memory → wrapper `gmb_clipboard_get_buf`/
+  `gmb_clipboard_set`/`gmb_clipboard_clear` (`gmb_console.c`, esportati da
+  `gmb_runtime_core`), via `ClipboardNative.cs`; originale in
+  `deprecated/commonlib/clipboard/ClipboardService.cs`.
+- `SystemMemory.cs` (138): query memoria di sistema (macOS/Linux/Windows) → wrapper
+  `gmb_mem_available_bytes`/`gmb_mem_total_bytes` (`gmb_sysinfo.c`), via
+  `SystemMemoryNative.cs`; originale in `deprecated/commonlib/memory/SystemMemory.cs`.
+Verifica: nuovo `ClipboardMemoryCBackedTests` 2/2.
