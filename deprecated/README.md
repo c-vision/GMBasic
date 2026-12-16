@@ -663,3 +663,13 @@ Restano in managed l'API pubblica, gli hash non ancora nel C (SHA224/SHA384/SHA3
 BouncyCastle), HMAC SHA1/MD5 e l'adattatore chiavi asimmetriche BouncyCastle/`AsymmetricKeyParameter`.
 Originale in `deprecated/commonlib/crypto/CryptoUtils.cs`.
 Verifica: nuovo `CryptoCBackedTests` 3/3; `ProvenanceManagerTests`+`AgentIdentityTests` 15/15; build standard verdi.
+
+## commonlib/env/ — EnvFile sul runtime C condiviso (1 file, 127 righe)
+
+`EnvFile.cs`: parsing dotenv (commenti, trim, quote singole/doppie) e aggiornamento
+in-place del file (`key=value`, preservando le altre righe) vivono in `gmb_envfile_abi.c`
+(`gmb_envfile_parse_file`, `gmb_envfile_set_value`) in `gmb_runtime_core`, via `EnvFileNative.cs`.
+Restano in managed l'API pubblica, gli override di test e il mapping verso
+`Environment.Get/SetEnvironmentVariable` (stato host del processo). Originale in
+`deprecated/commonlib/env/EnvFile.cs`.
+Verifica: nuovo `EnvFileCBackedTests` 1/1; build standard verdi.

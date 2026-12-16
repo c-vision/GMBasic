@@ -68,7 +68,7 @@ public static class EnvFile
             if (!File.Exists(file)) return;
             try
             {
-                foreach (var (key, value) in ParseLines(File.ReadAllLines(file)))
+                foreach (var (key, value) in EnvFileNative.Parse(file))
                 {
                     if (Environment.GetEnvironmentVariable(key) is null)
                         Environment.SetEnvironmentVariable(key, value);
@@ -94,34 +94,11 @@ public static class EnvFile
         var file = path ?? DefaultPath;
         lock (Lock)
         {
-            var lines = File.Exists(file) ? new List<string>(File.ReadAllLines(file)) : [];
-            var prefix = key + "=";
-            var idx = lines.FindIndex(l => l.StartsWith(prefix, StringComparison.Ordinal));
-            var line = key + "=" + value;
-            if (idx >= 0) lines[idx] = line; else lines.Add(line);
-
             var dir = Path.GetDirectoryName(file);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(file, string.Join('\n', lines) + '\n', Encoding.UTF8);
-
+            if (EnvFileNative.SetValue(file, key, value) != 0)
+                throw new IOException($"Impossibile aggiornare il file .env: {file}");
             Environment.SetEnvironmentVariable(key, value);
-        }
-    }
-
-    private static IEnumerable<(string Key, string Value)> ParseLines(IEnumerable<string> lines)
-    {
-        foreach (var raw in lines)
-        {
-            var line = raw.Trim();
-            if (line.Length == 0 || line[0] == '#') continue;
-            var eq = line.IndexOf('=');
-            if (eq <= 0) continue;
-            var key = line[..eq].Trim();
-            var value = line[(eq + 1)..].Trim();
-            if (value.Length >= 2 &&
-                ((value[0] == '"' && value[^1] == '"') || (value[0] == '\'' && value[^1] == '\'')))
-                value = value[1..^1];
-            yield return (key, value);
         }
     }
 }
