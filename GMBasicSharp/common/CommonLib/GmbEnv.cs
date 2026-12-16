@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 
@@ -82,62 +81,36 @@ public static class GmbEnv
 
     /* Lettura INDIPENDENTE dei settings condivisi (stessa gerarchia del C, senza dipendere
      * dalla lib nativa): sezione `engine` di system.settings.json (dir eseguibile) poi
-     * app.settings.json (CWD), con l'app che sovrascrive. Cache al primo accesso. */
-    private static Dictionary<string, string>? _cache;
+     * app.settings.json (CWD), con l'app che sovrascrive. Parsing e navigazione JSONC
+     * (commenti inclusi) sono del runtime C (`gmb_ini_read_value`): qui resta solo l'ordine
+     * di precedenza tra i 4 file. */
+    private const string NoKeySentinel = "\u0001__GMB_NO_KEY__\u0001";
 
     private static bool TrySettings(string name, out string value)
     {
-        _cache ??= LoadMerged();
-        return _cache.TryGetValue(name, out value!);
-    }
-
-    private static Dictionary<string, string> LoadMerged()
-    {
-        var d = new Dictionary<string, string>(StringComparer.Ordinal);
-        MergeEngine(d, Path.Combine(AppContext.BaseDirectory, "system.settings.json")); // dir eseguibile
-        MergeEngine(d, "system.settings.json");   // copia locale (dir app), se presente
-        MergeEngine(d, "app.settings.json");      // override applicazione (CWD)
-        // Un COMPILATO distribuito si lancia da qualunque cartella: porta l'override accanto a sé.
-        MergeEngine(d, Path.Combine(AppContext.BaseDirectory, "app.settings.json"));
-        return d;
-    }
-
-    private static void MergeEngine(Dictionary<string, string> d, string file)
-    {
-        string js;
-        try
+        value = "";
+        if (string.IsNullOrEmpty(name)) return false;
+        var files = new[]
         {
-            if (!File.Exists(file)) return;
-            js = File.ReadAllText(file);
-        }
-        catch { return; }
-        int e = js.IndexOf("\"engine\"", StringComparison.Ordinal);
-        if (e < 0) return;
-        int ob = js.IndexOf('{', e); if (ob < 0) return;
-        int oe = js.IndexOf('}', ob); if (oe < 0) return;
-        int i = ob + 1;
-        while (i < oe)
+            Path.Combine(AppContext.BaseDirectory, "app.settings.json"), // override accanto all'eseguibile (vince)
+            "app.settings.json",                                         // override applicazione (CWD)
+            "system.settings.json",                                      // copia locale (dir app)
+            Path.Combine(AppContext.BaseDirectory, "system.settings.json") // dir eseguibile
+        };
+        foreach (var file in files)
         {
-            int ks = js.IndexOf('"', i); if (ks < 0 || ks >= oe) break;
-            int ke = js.IndexOf('"', ks + 1); if (ke < 0) break;
-            int c = js.IndexOf(':', ke); if (c < 0) break;
-            string key = js.Substring(ks + 1, ke - ks - 1);
-            int vs = js.IndexOf('"', c);
-            string val;
-            if (vs >= 0 && vs < oe)
+            try
             {
-                int ve = js.IndexOf('"', vs + 1); if (ve < 0) break;
-                val = js.Substring(vs + 1, ve - vs - 1);
-                i = ve + 1;
+                if (!File.Exists(file)) continue;
+                var p = CommonLib.FileReadWriteNative.ReadValue(file, "engine", name, NoKeySentinel);
+                if (p == IntPtr.Zero) continue;
+                string v;
+                try { v = Marshal.PtrToStringUTF8(p) ?? NoKeySentinel; }
+                finally { CommonLib.FileReadWriteNative.Free(p); }
+                if (!string.Equals(v, NoKeySentinel, StringComparison.Ordinal)) { value = v; return true; }
             }
-            else
-            {
-                int ve = c + 1;
-                while (ve < oe && js[ve] != ',' && js[ve] != '}' && !char.IsWhiteSpace(js[ve])) ve++;
-                val = js.Substring(c + 1, ve - c - 1).Trim();
-                i = ve;
-            }
-            d[key] = val;
+            catch { /* file malformato: si prosegue col successivo */ }
         }
+        return false;
     }
 }

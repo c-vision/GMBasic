@@ -610,3 +610,12 @@ Verifica: nuovo `ConversionCBackedTests` 3/3; MiniTest (cstr_numeric_format,
 str_exponent_format, str_num_coercion, str_cstr_leading_space, str_val_member, val_two_dots,
 input_hash_num_prefix, line_input_val_prefix, str_format, str_len) verdi su IL/PCode con
 output identico all'oracolo.
+
+## commonlib/providers/ — GmbEnv fallback settings sul runtime C (1 file, 143 righe)
+
+`GmbEnv.cs`: il fallback `TrySettings` non ri-parsa più a mano la sezione `engine` di
+`system.settings.json`/`app.settings.json`: usa `FileReadWriteNative.ReadValue`
+(`gmb_ini_read_value` in `gmb_file.c`, parser JSONC/INI condiviso) sui 4 file con la stessa
+precedenza (app accanto all'eseguibile → app CWD → system CWD → system eseguibile) e
+`gmb_opt_env`/env per il resto. Originale in `deprecated/commonlib/providers/GmbEnv.cs`.
+Verifica: nuovo `GmbEnvCBackedTests` 1/1; build standard verdi.
