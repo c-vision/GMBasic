@@ -259,6 +259,11 @@ typedef struct {
 int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
                          int* out_status, char** out_body, size_t* out_body_len,
                          char** out_error, char** out_headers);
+/* Come sopra, restituendo anche l'URL effettivo finale (dopo redirect) in out_url
+ * (malloc, caller free; NULL su errore). */
+int gmb_net_http_request_url(const char* url, const gmb_net_http_options_t* opts,
+                             int* out_status, char** out_body, size_t* out_body_len,
+                             char** out_error, char** out_headers, char** out_url);
 
 /* Scarica un URL su file in STREAMING (libcurl), scrivendo una barra di avanzamento
  * su stderr se show_progress!=0. La barra è disegnata INTERAMENTE dal C (nessuna

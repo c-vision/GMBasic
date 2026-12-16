@@ -392,3 +392,17 @@ Bridge C#: `GMBasicSharp/common/CommonLib/Collections/CollectionsNative.cs`,
 Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16; MiniTest
 `collections/*` (mappe, timeline, cache, heap, set, graph, default, typed) e
 `graph/functions`, `graph/graph_container_helpers` verdi su IL/PCode (output identico).
+
+## commonlib/http/ — client HTTP C# sostituito dal client condiviso C (1 file, 324 righe)
+
+`HttpClientHelper.cs` usava `System.Net.Http.HttpClient`/`SocketsHttpHandler` mentre le gambe
+VM/C e C99Native usano `gmb_net_http_request` (stesse `HttpOptions`: metodo, body, header,
+preset browser, Basic/Bearer, proxy, certificato client, redirect, TLS insicuro/pin, cookie).
+Il client è ora un wrapper P/Invoke della nuova lib piatta `gmb_network_flat`
+(`gmb_ntf_request` → `gmb_net_http_request_url` in `gmb_network.c`, che restituisce anche
+l'URL effettivo dopo i redirect); `FetchResult`/`HttpOptions`/`CookieJar` restano l'API
+pubblica CommonLib, con `CookieContainer` per istanza e cattura dei `Set-Cookie` dalla
+risposta; `PerformRequestAsync` esegue la chiamata C su `Task.Run` per non bloccare il GPM.
+Verifica: nuovi `HttpClientCBackedTests` 4/4 (header, redirect+Url effettivo, POST/auth/body/
+preset, cookie jar, errore di rete); `IlHttpFetchTests` e `HttpGpmTests` verdi (10/10 col
+gruppo HTTP).

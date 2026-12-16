@@ -67,7 +67,6 @@ static int set_nonblocking(gmb_net_sock_t sock)
     return fcntl(sock, F_SETFL, fl | O_NONBLOCK);
 }
 #endif
-
 static int gmb_net_setsockopt(gmb_net_sock_t sock, int level, int optname, const void* optval, socklen_t optlen)
 {
 #if defined(_WIN32) || defined(_WIN64)
@@ -76,9 +75,7 @@ static int gmb_net_setsockopt(gmb_net_sock_t sock, int level, int optname, const
     return setsockopt(sock, level, optname, optval, optlen);
 #endif
 }
-
 #define GMB_NET_MAX_HANDLES 256
-
 typedef struct {
     gmb_net_sock_t sock;    /* file descriptor */
     int is_udp;
@@ -99,33 +96,26 @@ typedef struct {
      * invece di operare sul socket nuovo. */
     uint32_t gen;
 } gmb_net_handle_t;
-
 static gmb_net_handle_t g_handles[GMB_NET_MAX_HANDLES];
 static uint32_t g_handle_gen = 0;   /* V7c: contatore generation token (monotono) */
 static gmb_net_lock_t g_net_lock;
-
 static int64_t gmb_now_ms_net(void); /* forward: definita più sotto (timebase watcher) */
-
 /* ============================================================================
  * Session store nativo (HTTP.SESSIONCREATE + GMBSESSION), 2026-09-02.
  * In-memory, sliding 30 min, thread-safe (spinlock). Layout minimale: id, user, role.
  * ============================================================================ */
 #define GMB_SESS_MAX 512
 #define GMB_SESS_TTL_MS (30ll * 60ll * 1000ll)
-
 typedef struct {
     char id[40];
     char user[96];
     char role[64];
     int64_t last_ms;
 } gmb_sess_t;
-
 static gmb_sess_t g_sessions[GMB_SESS_MAX];
 static gmb_net_lock_t g_sessions_lock;
 static uint64_t g_sess_seq = 0;
-
 static int64_t gmb_c99_now_ms(void) { return (int64_t)(gmb_now_ms_net()); }
-
 static void gmb_sess_gen_id(char out[40])
 {
     uint64_t seq = ++g_sess_seq;
@@ -139,7 +129,6 @@ static void gmb_sess_gen_id(char out[40])
     char* hex = gmb_hex_encode_string(h, 32);
     if (hex) { snprintf(out, 40, "%s", hex); free(hex); } else { snprintf(out, 40, "sess%llu", (unsigned long long)seq); }
 }
-
 /* Crea una sessione per (user, role): ritorna il cookie GMBSESSION allocato. */
 char* gmb_session_create(const char* user, const char* role)
 {
@@ -167,7 +156,6 @@ char* gmb_session_create(const char* user, const char* role)
     gmb_net_unlock(&g_sessions_lock);
     return out;
 }
-
 /* True se la sessione esiste ed è valida (sliding: aggiorna last_ms). */
 int gmb_session_verify(const char* id)
 {
@@ -184,7 +172,6 @@ int gmb_session_verify(const char* id)
     gmb_net_unlock(&g_sessions_lock);
     return ok;
 }
-
 /* Copia il ruolo (e l'utente) della sessione, se valida. Ritorna 1 su successo. */
 int gmb_session_get(const char* id, char* user_out, size_t user_cap, char* role_out, size_t role_cap)
 {
@@ -207,7 +194,6 @@ int gmb_session_get(const char* id, char* user_out, size_t user_cap, char* role_
     gmb_net_unlock(&g_sessions_lock);
     return ok;
 }
-
 /* ============================================================================
  * Hook di blocco astratti + network-watcher (runtime neutro rispetto alla GPM).
  * Il backend GPM (VM/C: nessun hook; C99: coroutine green-thread) registra
@@ -215,7 +201,6 @@ int gmb_session_get(const char* id, char* user_out, size_t user_cap, char* role_
  * timeout, chiama wake_fn(waiter) → il backend riaccoda il task parcheggiato.
  * ============================================================================ */
 #define GMB_NET_MAX_WAITERS 512
-
 typedef struct {
     int fd;
     void* waiter;             /* opacoptrin del task parcheggiato (mai interpretato qui) */
@@ -224,7 +209,6 @@ typedef struct {
     uint32_t gen;             /* V7c: generation token dell'handle al park (0 = nessuno) */
     int in_use;
 } gmb_net_waiter_t;
-
 static gmb_net_block_fn g_block_hook = NULL;
 static gmb_net_wake_fn g_wake_hook = NULL;
 static void* g_block_ctx = NULL;
@@ -232,10 +216,8 @@ static gmb_net_waiter_t g_waiters[GMB_NET_MAX_WAITERS];
 static gmb_net_lock_t g_waiters_lock;
 static gmb_net_thread_t g_watcher_thread;
 static volatile int g_watcher_running = 0;
-
 static int64_t gmb_now_ms_net(void);
 static gmb_net_handle_t* net_get(int64_t handle);
-
 /* confronto stringhe case-insensitive portatile (strcasecmp/_stricmp) */
 static int gmb_net_ieq(const char* a, const char* b)
 {
@@ -249,7 +231,6 @@ static int gmb_net_ieq(const char* a, const char* b)
     }
     return *a == '\0' && *b == '\0';
 }
-
 void gmb_net_set_block_hooks(gmb_net_block_fn block, gmb_net_wake_fn wake, void* ctx)
 {
     gmb_net_lock(&g_net_lock);
@@ -258,7 +239,6 @@ void gmb_net_set_block_hooks(gmb_net_block_fn block, gmb_net_wake_fn wake, void*
     g_block_ctx = ctx;
     gmb_net_unlock(&g_net_lock);
 }
-
 /* API esposte al backend: registra il task corrente (waiter opaco) in attesa su fd.
    Il network-watcher lo sveglia a fd pronto o timeout via wake_fn. */
 int gmb_net_waiter_register_gen(int fd, void* waiter, int64_t timeout_ms, short events, uint32_t gen)
@@ -281,17 +261,14 @@ int gmb_net_waiter_register_gen(int fd, void* waiter, int64_t timeout_ms, short 
     gmb_net_unlock(&g_waiters_lock);
     return -1;
 }
-
 int gmb_net_waiter_register_ev(int fd, void* waiter, int64_t timeout_ms, short events)
 {
     return gmb_net_waiter_register_gen(fd, waiter, timeout_ms, events, 0);
 }
-
 int gmb_net_waiter_register(int fd, void* waiter, int64_t timeout_ms)
 {
     return gmb_net_waiter_register_ev(fd, waiter, timeout_ms, 0);
 }
-
 /* Numero di task parcheggiati su I/O di rete (registry fd->waiter, incl. pipe DNS e connect
    POLLOUT). Serve al watchdog anti-deadlock del backend: un task qui dentro NON e' bloccato
    per sempre, il network-watcher lo sveglia a fd pronto o timeout. */
@@ -304,7 +281,6 @@ int gmb_net_waiter_count(void)
     gmb_net_unlock(&g_waiters_lock);
     return n;
 }
-
 void gmb_net_waiter_unregister(int fd, void* waiter)
 {
     gmb_net_lock(&g_waiters_lock);
@@ -319,7 +295,6 @@ void gmb_net_waiter_unregister(int fd, void* waiter)
     }
     gmb_net_unlock(&g_waiters_lock);
 }
-
 /* V7c (wake-on-close): rimuove TUTTI i waiter su fd e li raccoglie in out (max cap)
    perché il chiamante li svegli dopo il close. Ritorna il numero raccolto. Un handle
    chiuso mentre un task è parcheggiato non deve lasciarlo attendere fino al timeout:
@@ -339,7 +314,6 @@ int gmb_net_waiter_take_fd(int fd, void** out, int cap)
     gmb_net_unlock(&g_waiters_lock);
     return n;
 }
-
 static int64_t gmb_now_ms_net(void)
 {
 #if defined(_WIN32) || defined(_WIN64)
@@ -350,7 +324,6 @@ static int64_t gmb_now_ms_net(void)
     return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 #endif
 }
-
 /* network-watcher: poll su tutti i fd in attesa; a pronto/timeout sveglia il backend */
 static void* gmb_net_watcher(void* arg)
 {
@@ -376,7 +349,6 @@ static void* gmb_net_watcher(void* arg)
                 earliest = g_waiters[i].timeout_at_ms;
         }
         gmb_net_unlock(&g_waiters_lock);
-
         int timeout_ms = 250;
         if (earliest > 0)
         {
@@ -420,7 +392,6 @@ static void* gmb_net_watcher(void* arg)
     }
     return NULL;
 }
-
 int gmb_net_wait_fd(int fd, int64_t timeout_ms)
 {
     gmb_net_lock(&g_net_lock);
@@ -428,7 +399,6 @@ int gmb_net_wait_fd(int fd, int64_t timeout_ms)
     gmb_net_block_fn block = g_block_hook;
     void* ctx = g_block_ctx;
     gmb_net_unlock(&g_net_lock);
-
     if (!has_hooks)
     {
         /* VM/C (o runtime senza GPM C99): poll non-bloccante con timeout.
@@ -443,7 +413,6 @@ int gmb_net_wait_fd(int fd, int64_t timeout_ms)
         if (rc == 0) return 0;
         return 1;
     }
-
     /* backend con hook: il block_fn C99 registra il task corrente nel registry
        (gmb_net_waiter_register) e poi parcheggia la coroutine (gmb_block).
        Al resume, il fd è stato rimosso dal watcher: torna pronto. */
@@ -451,7 +420,6 @@ int gmb_net_wait_fd(int fd, int64_t timeout_ms)
     gmb_net_waiter_unregister(fd, NULL);
     return 1;
 }
-
 int gmb_net_tcp_recv_block(int64_t handle, uint8_t* buf, size_t len, int64_t timeout_ms)
 {
     gmb_net_handle_t* h = net_get(handle);
@@ -477,7 +445,6 @@ int gmb_net_tcp_recv_block(int64_t handle, uint8_t* buf, size_t len, int64_t tim
         /* fd pronto: riprova la recv */
     }
 }
-
 void gmb_net_init(void)
 {
 #if defined(_WIN32) || defined(_WIN64)
@@ -504,7 +471,6 @@ void gmb_net_init(void)
         gmb_net_thread_create(&g_watcher_thread, gmb_net_watcher, NULL);
     }
 }
-
 void gmb_net_shutdown(void)
 {
     if (g_watcher_running)
@@ -523,7 +489,6 @@ void gmb_net_shutdown(void)
     }
     gmb_net_unlock(&g_net_lock);
 }
-
 static int64_t net_alloc(gmb_net_sock_t sock, int is_udp, int is_listener)
 {
     gmb_net_lock(&g_net_lock);
@@ -2439,7 +2404,7 @@ static int gmb_net_peer_cert_sha256(int64_t h, char* out, size_t out_cap)
 
 static int gmb_net_https_pinned(const char* url, const gmb_net_http_options_t* opts,
                                 int* out_status, char** out_body, size_t* out_body_len,
-                                char** out_error, char** out_headers)
+                                char** out_error, char** out_headers, char** out_url)
 {
     char cur[2048];
     snprintf(cur, sizeof(cur), "%s", url);
@@ -2670,15 +2635,17 @@ static int gmb_net_https_pinned(const char* url, const gmb_net_http_options_t* o
         if (out_body_len) *out_body_len = blen;
         if (out_headers) *out_headers = hdrblock;
         else free(hdrblock);
+        if (out_url) *out_url = strdup(cur);
         return 0;
     }
 }
 #endif /* GMB_HAS_SSL (pinned path) */
 
-int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
-                         int* out_status, char** out_body, size_t* out_body_len,
-                         char** out_error, char** out_headers)
+static int gmb_net_http_request_impl(const char* url, const gmb_net_http_options_t* opts,
+                                     int* out_status, char** out_body, size_t* out_body_len,
+                                     char** out_error, char** out_headers, char** out_url)
 {
+    if (out_url) *out_url = NULL;
     /* HTTPS con una DECISIONE DI FIDUCIA non-standard (pin SHA-256 oppure
        AllowInsecureSSL): usa il percorso OpenSSL del runtime, non curl. Motivo:
        su macOS il curl di sistema è SecureTransport e ignora CURLOPT_SSL_VERIFYPEER=0
@@ -2694,7 +2661,7 @@ int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
         if (out_body_len) *out_body_len = 0;
         if (out_error) *out_error = NULL;
         if (out_headers) *out_headers = NULL;
-        return gmb_net_https_pinned(url, opts, out_status, out_body, out_body_len, out_error, out_headers);
+        return gmb_net_https_pinned(url, opts, out_status, out_body, out_body_len, out_error, out_headers, out_url);
 #else
         if (opts->pinned_cert_sha256 && *opts->pinned_cert_sha256)
         {
@@ -2921,6 +2888,13 @@ int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
 
     long status = 0;
     curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    char* final_url = NULL;
+    if (out_url)
+    {
+        char* eff = NULL;
+        curl_easy_getinfo(c, CURLINFO_EFFECTIVE_URL, &eff);
+        final_url = strdup(eff && *eff ? eff : url);
+    }
 
     if (headers) curl_slist_free_all(headers);
     /* headers e preset_headers sono la STESSA lista quando il preset è applicato
@@ -2932,6 +2906,7 @@ int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
         if (out_error) *out_error = strdup(curl_easy_strerror(rc));
         free(body_out.buf);
         free(headers_out);
+        free(final_url);
         return -1;
     }
 
@@ -2940,7 +2915,25 @@ int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
     if (out_body_len) *out_body_len = body_out.len;
     if (out_headers) *out_headers = headers_out;
     else free(headers_out);
+    if (out_url) *out_url = final_url;
+    else free(final_url);
     return 0;
+}
+
+int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
+                         int* out_status, char** out_body, size_t* out_body_len,
+                         char** out_error, char** out_headers)
+{
+    return gmb_net_http_request_impl(url, opts, out_status, out_body, out_body_len,
+                                     out_error, out_headers, NULL);
+}
+
+int gmb_net_http_request_url(const char* url, const gmb_net_http_options_t* opts,
+                             int* out_status, char** out_body, size_t* out_body_len,
+                             char** out_error, char** out_headers, char** out_url)
+{
+    return gmb_net_http_request_impl(url, opts, out_status, out_body, out_body_len,
+                                     out_error, out_headers, out_url);
 }
 
 /* --- download in streaming (libcurl) con barra di avanzamento disegnata dal C --- */
@@ -3104,6 +3097,13 @@ int gmb_net_http_request(const char* url, const gmb_net_http_options_t* opts,
     if (out_headers) *out_headers = NULL;
     if (out_error) *out_error = strdup("HTTP client non disponibile: runtime compilato senza libcurl");
     return -1;
+}
+int gmb_net_http_request_url(const char* url, const gmb_net_http_options_t* opts,
+                             int* out_status, char** out_body, size_t* out_body_len,
+                             char** out_error, char** out_headers, char** out_url)
+{
+    if (out_url) *out_url = NULL;
+    return gmb_net_http_request(url, opts, out_status, out_body, out_body_len, out_error, out_headers);
 }
 #endif
 /* ============================================================================

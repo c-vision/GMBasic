@@ -955,6 +955,25 @@ else()
     target_link_options(gmb_dist_flat PRIVATE -Wl,--allow-shlib-undefined)
 endif()
 
+# ── NETWORK FLAT: client HTTP del runtime C per i backend MANAGED (P/Invoke C#→C) ───────────
+# `CommonLib/Http/HttpClientHelper.cs` usava System.Net.Http mentre VM/C e C99Native usano
+# gmb_net_http_request (stesse HttpOptions/cookie/TLS/redirect). Questa lib espone l'ABI
+# piatta; una sola sorgente condivisa.
+add_library(gmb_network_flat SHARED
+    src/gmb_network_flat.c
+)
+target_include_directories(gmb_network_flat PUBLIC include)
+target_link_libraries(gmb_network_flat PRIVATE gmb_runtime gmb_runtime_deps)
+set_target_properties(gmb_network_flat PROPERTIES
+    OUTPUT_NAME gmb_network_flat
+    C_VISIBILITY_PRESET default
+    LIBRARY_OUTPUT_DIRECTORY "${GMB_LIBS_OUT}")
+if(APPLE)
+    target_link_options(gmb_network_flat PRIVATE -Wl,-undefined,dynamic_lookup)
+else()
+    target_link_options(gmb_network_flat PRIVATE -Wl,--allow-shlib-undefined)
+endif()
+
 # ── COLLECTIONS FLAT: collezioni CommonLib non generiche (HLL/Trie/SparseSet) ─────────────────
 # `CommonLib/Collections/HyperLogLog.cs`, `Trie.cs`, `SparseSet.cs` erano specchi managed dei
 # kernel del runtime C (`gmb_hll_*`, `gmb_coll_trie_*`, `gmb_sparseset_*`). Questa lib espone
