@@ -425,8 +425,20 @@ sequenze ANSI. Il kernel condiviso esisteva già in `gmb_mouse_input.c` / `gmb_m
 `gmb_mouse_input_process`, con un lock sul bridge per la thread-safety della vecchia coda
 concorrente. Verifica: nuovo `MouseInputCBackedTests`; build standard verdi.
 
-## commonlib/text/ — RegexWrapper C# senza riferimenti (1 file, 103 righe)
+## commonlib/text/ — RegexWrapper morto e WebEncoding sul runtime C (2 file, 171 righe)
 
-`RegexWrapper.cs` (`CommonLib.Text.RegexWrapper`/`RegexMatchWrapper`) non era referenziato da
-alcun file del repository: la regex viva è `Basic.RegexNative.RegexWrapper` (PCRE2 via
-`gmb_regex_*`, condivisa con le gambe C). Archiviato come codice morto.
+- `RegexWrapper.cs` (103): `CommonLib.Text.RegexWrapper`/`RegexMatchWrapper` non era
+  referenziato da alcun file del repository; la regex viva è `Basic.RegexNative.RegexWrapper`
+  (PCRE2 via `gmb_regex_*`, condivisa con le gambe C). Archiviato come codice morto.
+- `WebEncoding.cs` (68): `CoreHtmlEncode`/`CoreUrlEncode`/`CoreJsEncode` erano l'ultima copia
+  managed degli encoder; ora wrappano `gmb_html_encode`/`gmb_url_encode`/`gmb_js_encode`
+  (`gmb_encoding.c`, esportati da `gmb_runtime_core`) tramite `WebEncodingNative.cs`.
+  Verifica: nuovo `WebEncodingCBackedTests`; test `Strings_HtmlEncode`/`UrlEncode`/`JsEncode`
+  verdi.
+
+## commonlib/validation/ — SecurityValidation sul runtime C (1 file, 62 righe)
+
+`SecurityValidation.cs` (`IsRequired`/`IsEmail`/`IsUrl`/`IsCreditCard`/`IsLengthBetween`)
+delegava a una copia managed delle regole già in `gmb_validation.c`: ora è un wrapper
+P/Invoke tramite `SecurityValidationNative.cs` su `gmb_validation_*` in `gmb_runtime_core`.
+Verifica: `SecurityValidationTests` 21/21 verdi.
