@@ -37,61 +37,19 @@ public static class SettingsLoader
     /// </summary>
     public static EffectiveSettings Load(string projectRootDirectory, string? systemSettingsPath = null)
     {
-        if (File.Exists(projectRootDirectory))
-            projectRootDirectory = Path.GetDirectoryName(Path.GetFullPath(projectRootDirectory))
-                                    ?? projectRootDirectory;
-
-        var systemSettings = LoadSystem(projectRootDirectory, systemSettingsPath);
-        var appSettings = LoadApp(FindAppSettings(projectRootDirectory));
+        var projectDir = SettingsLoaderNative.ProjectDir(projectRootDirectory);
+        var systemSettings = LoadSystem(projectDir, systemSettingsPath);
+        var appSettings = LoadApp(SettingsLoaderNative.FindApp(projectDir));
         return Merge(systemSettings, appSettings);
-    }
-
-    /// <summary>
-    /// `app.settings.json` del progetto: nella cartella indicata o RISALENDO (project-file
-    /// discovery). Allineato al resolver C (`gmb_inc_resolve.c`): un programma in una
-    /// sottocartella del progetto (es. samples/Modules/FolderResolution/chain/Chain.bas)
-    /// deve vedere le impostazioni del progetto, altrimenti importFolders/searchFolders/
-    /// importFiles dichiarati lì non valgono e l'IMPORT di un modulo locale fallisce solo
-    /// su IL/PCode/VM-C (divergenza trovata col gate C-first).
-    /// </summary>
-    private static string FindAppSettings(string projectRootDirectory)
-    {
-        string start;
-        try { start = Path.GetFullPath(projectRootDirectory); }
-        catch { return Path.Combine(projectRootDirectory, "app.settings.json"); }
-        var dir = new DirectoryInfo(start);
-        while (dir is not null)
-        {
-            var candidate = Path.Combine(dir.FullName, "app.settings.json");
-            if (File.Exists(candidate)) return candidate;
-            dir = dir.Parent;
-        }
-        return Path.Combine(projectRootDirectory, "app.settings.json");
     }
 
     /// <summary>Carica `system.settings.json` (esplicito → copia locale → dir dell'eseguibile).</summary>
     public static SystemSettings LoadSystem(string projectRootDirectory, string? explicitPath = null)
     {
-        string systemSettingsPath;
-        if (!string.IsNullOrWhiteSpace(explicitPath) && File.Exists(explicitPath))
-        {
-            systemSettingsPath = explicitPath;
-        }
-        else
-        {
-            // 1) copia LOCALE del progetto (sostituisce quella del compilatore).
-            systemSettingsPath = Path.Combine(projectRootDirectory, "system.settings.json");
-            if (!File.Exists(systemSettingsPath))
-            {
-                // 2) dir del compilatore/interprete (distribuzione).
-                var executablePath = FileSystemUtils.CoreAppPath();
-                systemSettingsPath = Path.Combine(executablePath, "system.settings.json");
-                if (!File.Exists(systemSettingsPath))
-                    systemSettingsPath = Path.Combine(executablePath, "Assets", "Config", "system.settings.json");
-            }
-            if (!File.Exists(systemSettingsPath))
-                return new SystemSettings();
-        }
+        var systemSettingsPath = SettingsLoaderNative.LocateSystem(projectRootDirectory, explicitPath,
+            FileSystemUtils.CoreAppPath());
+        if (string.IsNullOrEmpty(systemSettingsPath))
+            return new SystemSettings();
 
         try
         {

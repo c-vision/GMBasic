@@ -736,3 +736,13 @@ Verifica: nuovo `ConsoleRendererCBackedTests` 2/2; build standard verdi.
 in `InterpolateGeneric` e la chiamata al delegate in `InterpolateClamp`. Originale in
 `deprecated/commonlib/numerics/Interpolation.cs`.
 Verifica: `NumericsCBackedTests`+`SciPyIntegrateInterpFftTests` 24/24; build standard verdi.
+
+## commonlib/settings/ — SettingsLoader discovery sul runtime C (1 file, 208 righe)
+
+`SettingsLoader.cs`: normalizzazione del project dir (file → directory), discovery di
+`app.settings.json` risalendo le cartelle e scelta di `system.settings.json` (esplicito →
+locale → dir eseguibile → `Assets/Config`) vivono in `gmb_settings_abi.c`
+(`gmb_runtime_core`) via `SettingsLoaderNative.cs`. Restano host adapter la lettura JSON
+(`System.Text.Json` sui record) e la fusione dei modelli in `Merge`. Originale in
+`deprecated/commonlib/settings/SettingsLoader.cs`.
+Verifica: nuovo `SettingsLoaderCBackedTests` 2/2; build standard verdi.
