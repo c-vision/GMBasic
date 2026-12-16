@@ -40,7 +40,7 @@ static unsigned char particle_color(double v)
 {
     if (v <= 0.0) return 0;
     if (v >= 255.0) return 255;
-    return (unsigned char)(int)(v + 0.5);
+    return (unsigned char)(v + 0.5);
 }
 
 int64_t gmb_scene_particle(int64_t n, double x, double y, double z, double size,

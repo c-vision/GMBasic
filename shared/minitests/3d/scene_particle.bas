@@ -79,14 +79,12 @@ SUB Main()
   SCENE VIEW 32, 32, 60
   SCENE CAMERA 0, 0, -6, 0, 0
   SCENE PARTICLE 0, 0, 0, 0, 2, 255, 0, 0
-  r = 0
   TRY
     SCENE PARTICLE 64, 0, 0, 0, 2, 0, 255, 0
     r = 1
   CATCH
     r = 2
   END TRY
-  r2 = 0
   TRY
     SCENE PARTICLE 0, 0, 0, 0, 0, 0, 255, 0
     r2 = 1
