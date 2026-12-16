@@ -1,0 +1,632 @@
+/* ============================================================================
+ * gmb_ide_cmd.c — Registro dei comandi dell'IDE (gmb_ide_cmd.h).
+ *
+ * Catalogo unico per GUI/TUI/LSP + dispatch verso gli handler dell'host +
+ * comandi di testo puri (nessuno stato, testabili senza UI).
+ * ============================================================================ */
+#include "gmb_ide_cmd.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <ctype.h>
+
+/* ============================================================================
+ * Catalogo. Gli id sono stabili: sono la chiave che l'utente lega a un tasto,
+ * quindi non si rinominano (se ne aggiunge uno nuovo e si ritira il vecchio).
+ * ============================================================================ */
+static const gmb_ide_cmd_t kCmds[] = {
+    /* ---- File ---- */
+    { "file.new",              "File: New",                      "cmd+n",         "",              GMB_IDE_CMD_APP,    "Nuovo documento" },
+    { "file.open",             "File: Open...",                  "cmd+o",         "",              GMB_IDE_CMD_APP,    "Apre un sorgente .bas/.inc" },
+    { "file.openProject",      "File: Open Project...",          "",              "",              GMB_IDE_CMD_APP,    "Apre un progetto (.gmbide.json)" },
+    { "file.save",             "File: Save",                     "cmd+s",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Salva il documento attivo" },
+    { "file.saveAs",           "File: Save As...",               "cmd+shift+s",   "editor_focus",  GMB_IDE_CMD_TEXT,   "Salva con un altro nome" },
+    { "file.saveAll",          "File: Save All",                 "",              "project_open",  GMB_IDE_CMD_APP,    "Salva tutti i documenti modificati" },
+    { "file.close",            "File: Close",                    "cmd+w",         "",              GMB_IDE_CMD_WINDOW, "Chiude il documento attivo" },
+    { "file.exit",             "File: Exit",                     "cmd+q",         "",              GMB_IDE_CMD_APP,    "Esce dall'IDE" },
+
+    /* ---- Edit ---- */
+    { "edit.undo",             "Edit: Undo",                     "cmd+z",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Annulla l'ultima modifica" },
+    { "edit.redo",             "Edit: Redo",                     "cmd+shift+z",   "editor_focus",  GMB_IDE_CMD_TEXT,   "Ripete la modifica annullata" },
+    { "edit.cut",              "Edit: Cut",                      "cmd+x",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Taglia la selezione" },
+    { "edit.copy",             "Edit: Copy",                     "cmd+c",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Copia la selezione" },
+    { "edit.paste",            "Edit: Paste",                    "cmd+v",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Incolla" },
+    { "edit.selectAll",        "Edit: Select All",               "cmd+a",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Seleziona tutto" },
+    { "edit.complete",         "Edit: Complete Word",            "ctrl+space",    "editor_focus",  GMB_IDE_CMD_TEXT,   "Completion dal modello gmb_ide" },
+    { "edit.gotoDefinition",   "Edit: Go to Definition",         "f12",           "editor_focus",  GMB_IDE_CMD_TEXT,   "Salta alla definizione del simbolo" },
+    { "edit.references",       "Edit: Find References",          "shift+f12",     "editor_focus",  GMB_IDE_CMD_TEXT,   "Elenca gli usi del simbolo" },
+    { "edit.rename",           "Edit: Rename Symbol",            "f2",            "editor_focus",  GMB_IDE_CMD_TEXT,   "Rinomina il simbolo (args: from,to)" },
+    { "edit.snippet",          "Edit: Insert Snippet...",        "",              "editor_focus",  GMB_IDE_CMD_TEXT,   "Inserisce uno snippet (args: kind)" },
+    { "edit.toggleComment",    "Edit: Toggle Comment",           "cmd+/",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Commenta o de-commenta le righe" },
+    { "edit.indent",           "Edit: Indent",                   "cmd+]",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Aumenta l'indentazione (args: tab)" },
+    { "edit.outdent",          "Edit: Outdent",                  "cmd+[",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Riduce l'indentazione (args: tab)" },
+    { "edit.trimTrailing",     "Edit: Trim Trailing Whitespace", "",              "editor_focus",  GMB_IDE_CMD_TEXT,   "Toglie spazi in coda alle righe" },
+    { "edit.duplicateLine",    "Edit: Duplicate Lines",          "cmd+d",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Duplica il blocco selezionato" },
+    { "edit.deleteLine",       "Edit: Delete Lines",             "cmd+shift+k",   "editor_focus",  GMB_IDE_CMD_TEXT,   "Cancella le righe selezionate" },
+    { "edit.moveLineUp",       "Edit: Move Lines Up",            "alt+up",        "editor_focus",  GMB_IDE_CMD_TEXT,   "Sposta il blocco su di una riga" },
+    { "edit.moveLineDown",     "Edit: Move Lines Down",          "alt+down",      "editor_focus",  GMB_IDE_CMD_TEXT,   "Sposta il blocco giu' di una riga" },
+    { "edit.transformUpper",   "Edit: To Upper Case",            "",              "editor_focus",  GMB_IDE_CMD_TEXT,   "Maiuscole nel blocco selezionato" },
+    { "edit.transformLower",   "Edit: To Lower Case",            "",              "editor_focus",  GMB_IDE_CMD_TEXT,   "Minuscole nel blocco selezionato" },
+    { "edit.sortLines",        "Edit: Sort Lines",               "",              "editor_focus",  GMB_IDE_CMD_TEXT,   "Ordina le righe (senza distinzione di caso)" },
+    { "edit.joinLines",        "Edit: Join Lines",               "",              "editor_focus",  GMB_IDE_CMD_TEXT,   "Unisce le righe in una sola" },
+
+    /* ---- View ---- */
+    { "view.outline",          "View: Toggle Outline",           "",              "",              GMB_IDE_CMD_WINDOW, "Mostra/nasconde l'outline dei simboli" },
+    { "view.lineNumbers",      "View: Toggle Line Numbers",      "",              "",              GMB_IDE_CMD_WINDOW, "Mostra/nasconde i numeri di riga" },
+    { "view.outputPanel",      "View: Toggle Output Panel",      "f4",            "",              GMB_IDE_CMD_WINDOW, "Pannello di output" },
+    { "view.watchPanel",       "View: Toggle Watch Panel",       "",              "",              GMB_IDE_CMD_WINDOW, "Pannello watch del debug" },
+    { "view.callStackPanel",   "View: Toggle Call Stack",        "",              "",              GMB_IDE_CMD_WINDOW, "Pannello call stack" },
+    { "view.problemsPanel",    "View: Toggle Problems",          "",              "",              GMB_IDE_CMD_WINDOW, "Pannello errori/warning" },
+    { "view.theme",            "View: Select Theme...",          "",              "",              GMB_IDE_CMD_WINDOW, "Cambia tema dell'IDE" },
+    { "view.fullScreen",       "View: Toggle Full Screen",       "ctrl+cmd+f",    "",              GMB_IDE_CMD_WINDOW, "Schermo intero" },
+
+    /* ---- Search ---- */
+    { "search.find",           "Search: Find...",                "cmd+f",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Cerca nel documento" },
+    { "search.findNext",       "Search: Find Next",              "cmd+g",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Occorrenza successiva" },
+    { "search.findPrev",       "Search: Find Previous",          "cmd+shift+g",   "editor_focus",  GMB_IDE_CMD_TEXT,   "Occorrenza precedente" },
+    { "search.replace",        "Search: Replace...",             "cmd+h",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Cerca e sostituisci" },
+    { "search.gotoLine",       "Search: Go to Line...",          "cmd+l",         "editor_focus",  GMB_IDE_CMD_TEXT,   "Salta a una riga" },
+    { "search.findInFiles",    "Search: Find in Files...",       "cmd+shift+f",   "project_open",  GMB_IDE_CMD_APP,    "Cerca in tutto il progetto" },
+
+    /* ---- Run / Build ---- */
+    { "run.start",             "Run: Start",                     "f5",            "project_open",  GMB_IDE_CMD_APP,    "Compila ed esegue il progetto" },
+    { "run.restart",           "Run: Restart",                   "cmd+shift+f5",  "project_open",  GMB_IDE_CMD_APP,    "Riavvia l'esecuzione" },
+    { "run.continue",          "Run: Continue",                  "f5",            "debug_paused",  GMB_IDE_CMD_APP,    "Riprende dopo una pausa" },
+    { "run.makeExe",           "Run: Make Executable",           "f7",            "project_open",  GMB_IDE_CMD_APP,    "Produce l'eseguibile (C99Native)" },
+    { "run.makeLib",           "Run: Make Library",              "",              "project_open",  GMB_IDE_CMD_APP,    "Produce una libreria (senza Main)" },
+    { "build.build",           "Build: Build",                   "",              "project_open",  GMB_IDE_CMD_APP,    "Compila (gmb check/build)" },
+    { "build.rebuild",         "Build: Rebuild",                 "",              "project_open",  GMB_IDE_CMD_APP,    "Ricompila da zero" },
+    { "build.clean",           "Build: Clean",                   "",              "project_open",  GMB_IDE_CMD_APP,    "Pulisce gli artefatti" },
+    { "build.errorList",       "Build: Error List",              "",              "project_open",  GMB_IDE_CMD_APP,    "Errori e warning dell'ultima build" },
+
+    /* ---- Debug ---- */
+    { "debug.toggleBreakpoint", "Debug: Toggle Breakpoint",      "f9",            "editor_focus",  GMB_IDE_CMD_TEXT,   "Breakpoint sulla riga corrente" },
+    { "debug.clearBreakpoints", "Debug: Clear All Breakpoints",  "",              "project_open",  GMB_IDE_CMD_APP,    "Rimuove tutti i breakpoint" },
+    { "debug.stepInto",        "Debug: Step Into",               "f8",            "debug_active",  GMB_IDE_CMD_APP,    "Entra nella routine" },
+    { "debug.stepOver",        "Debug: Step Over",               "f10",           "debug_active",  GMB_IDE_CMD_APP,    "Esegue la riga senza entrare" },
+    { "debug.stepOut",         "Debug: Step Out",                "shift+f10",     "debug_active",  GMB_IDE_CMD_APP,    "Esce dalla routine corrente" },
+    { "debug.runToCursor",     "Debug: Run to Cursor",           "",              "editor_focus",  GMB_IDE_CMD_TEXT,   "Esegue fino alla riga del cursore" },
+    { "debug.addWatch",        "Debug: Add Watch...",            "",              "debug_active",  GMB_IDE_CMD_APP,    "Aggiunge un'espressione al watch" },
+    { "debug.clearWatches",    "Debug: Delete All Watches",      "",              "debug_active",  GMB_IDE_CMD_APP,    "Svuota il watch" },
+
+    /* ---- Tools / Help ---- */
+    { "tools.terminal",        "Tools: Terminal",                "",              "",              GMB_IDE_CMD_APP,    "Terminale integrato" },
+    { "tools.options",         "Tools: Options...",              "",              "",              GMB_IDE_CMD_APP,    "Impostazioni dell'IDE" },
+    { "help.about",            "Help: About GMBasicIDE",         "",              "",              GMB_IDE_CMD_APP,    "Versione e informazioni" },
+};
+#define GMB_IDE_NCMDS ((int)(sizeof(kCmds) / sizeof(kCmds[0])))
+
+int gmb_ide_cmd_count(void) { return GMB_IDE_NCMDS; }
+const gmb_ide_cmd_t* gmb_ide_cmd_at(int i) { return (i >= 0 && i < GMB_IDE_NCMDS) ? &kCmds[i] : NULL; }
+
+const gmb_ide_cmd_t* gmb_ide_cmd_find(const char* id)
+{
+    if (!id || !*id) return NULL;
+    for (int i = 0; i < GMB_IDE_NCMDS; i++)
+        if (!strcmp(kCmds[i].id, id)) return &kCmds[i];
+    return NULL;
+}
+
+/* titolo senza "Categoria: " (è quello che mostra la palette e il menu). */
+static const char* short_title(const char* title)
+{
+    const char* p = title ? strstr(title, ": ") : NULL;
+    return p ? p + 2 : (title ? title : "");
+}
+
+/* ============================================================================
+ * Clausole `when`
+ * ============================================================================ */
+static bool key_present(const char* keys, const char* key, size_t klen)
+{
+    if (!keys) return false;
+    const char* p = keys;
+    while (*p)
+    {
+        while (*p == ' ') p++;
+        const char* s = p;
+        while (*p && *p != ' ') p++;
+        if ((size_t)(p - s) == klen && !strncmp(s, key, klen)) return true;
+    }
+    return false;
+}
+
+bool gmb_ide_cmd_when_ok(const char* when, const char* when_keys)
+{
+    if (!when || !*when) return true;
+    const char* p = when;
+    while (*p)
+    {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        bool neg = (*p == '!');
+        if (neg) p++;
+        const char* s = p;
+        while (*p && *p != ' ') p++;
+        size_t n = (size_t)(p - s);
+        if (n == 0) continue;
+        bool present = key_present(when_keys, s, n);
+        if (neg ? present : !present) return false;
+    }
+    return true;
+}
+
+/* ============================================================================
+ * Fuzzy match (sottosequenza, senza distinzione di caso).
+ * Punteggio: 0 = nessun match. Bonus per caratteri consecutivi e per inizio
+ * parola; penalità per i caratteri saltati. Ordine di grandezza stabile.
+ * ============================================================================ */
+int gmb_ide_cmd_fuzzy_score(const char* pattern, const char* text)
+{
+    if (!pattern || !*pattern) return 1;
+    if (!text || !*text) return 0;
+    int score = 0, pi = 0, ti = 0, prev = -2;
+    int plen = (int)strlen(pattern);
+    for (; text[ti] && pi < plen; ti++)
+    {
+        int pc = tolower((unsigned char)pattern[pi]);
+        int tc = tolower((unsigned char)text[ti]);
+        if (pc != tc) continue;
+        score += 10;
+        if (ti == prev + 1) score += 8;                       /* consecutivo */
+        if (ti == 0) score += 12;                             /* inizio stringa */
+        else
+        {
+            char b = text[ti - 1];
+            if (b == ' ' || b == '.' || b == ':' || b == '_' || b == '-' || b == '/')
+                score += 6;                                   /* inizio parola */
+        }
+        prev = ti;
+        pi++;
+    }
+    if (pi < plen) return 0;                                  /* pattern non consumato */
+    score -= (int)strlen(text) - plen;                        /* penalità lunghezza */
+    return score > 0 ? score : 1;
+}
+
+/* ============================================================================
+ * Filtro per la palette
+ * ============================================================================ */
+int gmb_ide_cmd_filter(const char* query, const char* when_keys, char* out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+
+    int idx[GMB_IDE_NCMDS];
+    int score[GMB_IDE_NCMDS];
+    int n = 0;
+    for (int i = 0; i < GMB_IDE_NCMDS; i++)
+    {
+        const char* t = short_title(kCmds[i].title);
+        int s = gmb_ide_cmd_fuzzy_score(query, t);
+        if (s == 0)
+        {
+            /* seconda possibilità: sull'id (chi cerca "debug.step" trova i comandi) */
+            s = gmb_ide_cmd_fuzzy_score(query, kCmds[i].id);
+            if (s > 0) s -= 4;
+        }
+        if (s <= 0) continue;
+        /* inserimento ordinato: punteggio desc, poi titolo asc */
+        int j = n++;
+        while (j > 0)
+        {
+            int p = j - 1;
+            bool better = score[p] < s;
+            if (score[p] == s && strcasecmp(short_title(kCmds[idx[p]].title), t) > 0) better = true;
+            if (!better) break;
+            idx[j] = idx[p]; score[j] = score[p];
+            j = p;
+        }
+        idx[j] = i; score[j] = s;
+    }
+
+    int w = 0;
+    for (int i = 0; i < n; i++)
+    {
+        const gmb_ide_cmd_t* c = &kCmds[idx[i]];
+        char line[256];
+        int len = snprintf(line, sizeof(line), "%s\t%s\t%s\t%d\n",
+                           c->id, short_title(c->title), c->keys,
+                           gmb_ide_cmd_when_ok(c->when, when_keys) ? 1 : 0);
+        if (len <= 0 || w + len + 1 > cap) break;
+        memcpy(out + w, line, (size_t)len);
+        w += len;
+    }
+    out[w] = 0;
+    return n;
+}
+
+/* ============================================================================
+ * Handler dell'host
+ * ============================================================================ */
+static struct { const char* id; gmb_ide_cmd_fn fn; void* ctx; } g_handlers[GMB_IDE_CMD_MAX_HANDLERS];
+static int g_handler_count;
+
+int gmb_ide_cmd_set_handler(const char* id, gmb_ide_cmd_fn fn, void* ctx)
+{
+    if (!id || !*id) return -1;
+    for (int i = 0; i < g_handler_count; i++)
+        if (!strcmp(g_handlers[i].id, id)) { g_handlers[i].fn = fn; g_handlers[i].ctx = ctx; return 0; }
+    if (g_handler_count >= GMB_IDE_CMD_MAX_HANDLERS) return -1;
+    g_handlers[g_handler_count].id = id;
+    g_handlers[g_handler_count].fn = fn;
+    g_handlers[g_handler_count].ctx = ctx;
+    g_handler_count++;
+    return 0;
+}
+
+/* ============================================================================
+ * Comandi di testo puri
+ * ============================================================================ */
+typedef struct {
+    char* v[GMB_IDE_MAX_LINES];
+    int   n;
+    int   trailing;   /* il testo in ingresso finiva con '\n' */
+} cmd_lines_t;
+
+static char* dup_str(const char* s)
+{
+    size_t n = strlen(s) + 1;
+    char* p = (char*)malloc(n);
+    if (p) memcpy(p, s, n);
+    return p;
+}
+
+static void lines_free(cmd_lines_t* L)
+{
+    for (int i = 0; i < L->n; i++) free(L->v[i]);
+    L->n = 0;
+}
+
+static int lines_from_text(const char* text, cmd_lines_t* L)
+{
+    memset(L, 0, sizeof(*L));
+    const char* p = text ? text : "";
+    L->trailing = 0;
+    while (L->n < GMB_IDE_MAX_LINES)
+    {
+        const char* e = p;
+        while (*e && *e != '\n') e++;
+        size_t n = (size_t)(e - p);
+        if (n && p[n - 1] == '\r') n--;
+        char* line = (char*)malloc(n + 1);
+        if (!line) return -1;
+        memcpy(line, p, n); line[n] = 0;
+        L->v[L->n++] = line;
+        if (!*e) break;
+        p = e + 1;
+        if (!*p) { L->trailing = 1; break; }
+    }
+    if (L->n == 0) { L->v[0] = dup_str(""); L->n = 1; }
+    return 0;
+}
+
+static int lines_join(const cmd_lines_t* L, char* out, int cap)
+{
+    int w = 0;
+    for (int i = 0; i < L->n; i++)
+    {
+        int n = (int)strlen(L->v[i]);
+        int need = n + ((i + 1 < L->n || L->trailing) ? 1 : 0);
+        if (w + need + 1 > cap) { out[0] = 0; return -1; }   /* mai troncare un buffer */
+        memcpy(out + w, L->v[i], (size_t)n); w += n;
+        if (i + 1 < L->n || L->trailing) out[w++] = '\n';
+    }
+    out[w] = 0;
+    return w;
+}
+
+/* args: "chiave=valore;chiave=valore" (chiavi senza distinzione di caso). */
+static int arg_get(const char* args, const char* key, char* out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+    if (!args || !key) return 0;
+    const char* p = args;
+    while (*p)
+    {
+        while (*p == ' ' || *p == ';') p++;
+        if (!*p) break;
+        const char* k = p;
+        while (*p && *p != '=' && *p != ';') p++;
+        size_t klen = (size_t)(p - k);
+        while (klen && k[klen - 1] == ' ') klen--;
+        if (*p != '=') continue;
+        p++;
+        const char* v = p;
+        while (*p && *p != ';') p++;
+        size_t vlen = (size_t)(p - v);
+        while (vlen && v[vlen - 1] == ' ') vlen--;
+        if (strlen(key) == klen && !strncasecmp(k, key, klen))
+        {
+            if ((int)vlen >= cap) vlen = (size_t)(cap - 1);
+            memcpy(out, v, vlen); out[vlen] = 0;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void range_from_args(const char* args, int n, int* from, int* to)
+{
+    char b[32];
+    *from = 0; *to = n - 1;
+    if (arg_get(args, "from", b, sizeof(b))) *from = atoi(b);
+    if (arg_get(args, "to", b, sizeof(b))) *to = atoi(b);
+    if (*from < 0) *from = 0;
+    if (*from > n - 1) *from = n - 1;
+    if (*to > n - 1) *to = n - 1;
+    if (*to < *from) *to = *from;
+}
+
+static int first_nonspace(const char* s)
+{
+    int i = 0;
+    while (s[i] == ' ' || s[i] == '\t') i++;
+    return i;
+}
+
+static void op_toggle_comment(cmd_lines_t* L, int from, int to)
+{
+    for (int i = from; i <= to && i < L->n; i++)
+    {
+        char* s = L->v[i];
+        int off = first_nonspace(s);
+        if (!s[off]) continue;                        /* riga vuota: non commentare */
+        if (s[off] == '\'')
+        {
+            size_t len = strlen(s);
+            memmove(s + off, s + off + 1, len - (size_t)off);     /* include il NUL */
+            if (s[off] == ' ') memmove(s + off, s + off + 1, strlen(s + off));
+        }
+        else
+        {
+            size_t len = strlen(s);
+            char* out = (char*)malloc(len + 3);
+            if (!out) continue;
+            memcpy(out, s, (size_t)off);
+            out[off] = '\'';
+            out[off + 1] = ' ';
+            memcpy(out + off + 2, s + off, len - (size_t)off + 1);
+            free(s); L->v[i] = out;
+        }
+    }
+}
+
+static void op_indent(cmd_lines_t* L, int from, int to, int tab)
+{
+    if (tab < 1) tab = 1;
+    if (tab > 16) tab = 16;
+    for (int i = from; i <= to && i < L->n; i++)
+    {
+        char* s = L->v[i];
+        if (!*s) continue;                            /* riga vuota: resta vuota */
+        size_t len = strlen(s);
+        char* out = (char*)malloc(len + (size_t)tab + 1);
+        if (!out) continue;
+        memset(out, ' ', (size_t)tab);
+        memcpy(out + tab, s, len + 1);
+        free(s); L->v[i] = out;
+    }
+}
+
+static void op_outdent(cmd_lines_t* L, int from, int to, int tab)
+{
+    if (tab < 1) tab = 1;
+    if (tab > 16) tab = 16;
+    for (int i = from; i <= to && i < L->n; i++)
+    {
+        char* s = L->v[i];
+        int k = 0;
+        while (k < tab && s[k] == ' ') k++;
+        if (k == 0 && s[0] == '\t') k = 1;
+        if (k == 0) continue;
+        memmove(s, s + k, strlen(s + k) + 1);
+    }
+}
+
+static void op_trim_trailing(cmd_lines_t* L, int from, int to)
+{
+    for (int i = from; i <= to && i < L->n; i++)
+    {
+        char* s = L->v[i];
+        size_t len = strlen(s);
+        while (len && (s[len - 1] == ' ' || s[len - 1] == '\t')) s[--len] = 0;
+    }
+}
+
+static void op_duplicate(cmd_lines_t* L, int from, int to)
+{
+    int count = to - from + 1;
+    if (count <= 0) return;
+    if (L->n + count > GMB_IDE_MAX_LINES) count = GMB_IDE_MAX_LINES - L->n;
+    if (count <= 0) return;
+    for (int i = L->n - 1; i > to; i--) L->v[i + count] = L->v[i];
+    for (int i = 0; i < count; i++) L->v[to + 1 + i] = dup_str(L->v[from + i]);
+    L->n += count;
+}
+
+static void op_delete(cmd_lines_t* L, int from, int to)
+{
+    int count = to - from + 1;
+    if (count <= 0) return;
+    for (int i = 0; i < count; i++) free(L->v[from + i]);
+    for (int i = to + 1; i < L->n; i++) L->v[i - count] = L->v[i];
+    L->n -= count;
+    if (L->n <= 0) { L->v[0] = dup_str(""); L->n = 1; }
+}
+
+static void op_move_up(cmd_lines_t* L, int from, int to)
+{
+    if (from <= 0 || to >= L->n) return;
+    char* tmp = L->v[from - 1];
+    for (int i = from - 1; i < to; i++) L->v[i] = L->v[i + 1];
+    L->v[to] = tmp;
+}
+
+static void op_move_down(cmd_lines_t* L, int from, int to)
+{
+    if (to >= L->n - 1) return;
+    char* tmp = L->v[to + 1];
+    for (int i = to + 1; i > from; i--) L->v[i] = L->v[i - 1];
+    L->v[from] = tmp;
+}
+
+static void op_case(cmd_lines_t* L, int from, int to, int upper)
+{
+    for (int i = from; i <= to && i < L->n; i++)
+        for (char* q = L->v[i]; *q; q++)
+            *q = (char)(upper ? toupper((unsigned char)*q) : tolower((unsigned char)*q));
+}
+
+static int cmp_line(const void* a, const void* b)
+{
+    const char* x = *(const char* const*)a;
+    const char* y = *(const char* const*)b;
+    int c = strcasecmp(x, y);
+    return c ? c : strcmp(x, y);
+}
+
+static void op_sort(cmd_lines_t* L, int from, int to)
+{
+    if (to <= from) return;
+    qsort(&L->v[from], (size_t)(to - from + 1), sizeof(char*), cmp_line);
+}
+
+static void op_join(cmd_lines_t* L, int from, int to)
+{
+    if (to <= from) return;
+    size_t total = 0;
+    for (int i = from; i <= to; i++) total += strlen(L->v[i]) + 1;
+    char* out = (char*)malloc(total + 1);
+    if (!out) return;
+    size_t w = 0;
+    bool first = true;
+    for (int i = from; i <= to; i++)
+    {
+        const char* s = L->v[i];
+        while (*s == ' ' || *s == '\t') s++;
+        size_t n = strlen(s);
+        while (n && (s[n - 1] == ' ' || s[n - 1] == '\t')) n--;
+        if (!n) continue;
+        if (!first) out[w++] = ' ';
+        memcpy(out + w, s, n); w += n;
+        first = false;
+    }
+    out[w] = 0;
+    for (int i = from; i <= to; i++) free(L->v[i]);
+    L->v[from] = out;
+    for (int i = to + 1; i < L->n; i++) L->v[i - (to - from)] = L->v[i];
+    L->n -= (to - from);
+}
+
+bool gmb_ide_cmd_is_text(const char* id)
+{
+    static const char* const kText[] = {
+        "edit.toggleComment", "edit.indent", "edit.outdent", "edit.trimTrailing",
+        "edit.duplicateLine", "edit.deleteLine", "edit.moveLineUp", "edit.moveLineDown",
+        "edit.transformUpper", "edit.transformLower", "edit.sortLines", "edit.joinLines"
+    };
+    if (!id) return false;
+    for (int i = 0; i < (int)(sizeof(kText) / sizeof(kText[0])); i++)
+        if (!strcmp(id, kText[i])) return true;
+    return false;
+}
+
+int gmb_ide_cmd_text_apply(const char* id, const char* text, const char* args,
+                           char* out, int cap)
+{
+    if (!id || !out || cap <= 0) return -1;
+    if (!gmb_ide_cmd_is_text(id)) return -1;
+
+    cmd_lines_t L;
+    if (lines_from_text(text, &L) != 0) return -1;
+
+    int from, to;
+    range_from_args(args, L.n, &from, &to);
+    char b[32];
+    int tab = 2;
+    if (arg_get(args, "tab", b, sizeof(b))) tab = atoi(b);
+
+    if      (!strcmp(id, "edit.toggleComment"))  op_toggle_comment(&L, from, to);
+    else if (!strcmp(id, "edit.indent"))         op_indent(&L, from, to, tab);
+    else if (!strcmp(id, "edit.outdent"))        op_outdent(&L, from, to, tab);
+    else if (!strcmp(id, "edit.trimTrailing"))   op_trim_trailing(&L, from, to);
+    else if (!strcmp(id, "edit.duplicateLine"))  op_duplicate(&L, from, to);
+    else if (!strcmp(id, "edit.deleteLine"))     op_delete(&L, from, to);
+    else if (!strcmp(id, "edit.moveLineUp"))     op_move_up(&L, from, to);
+    else if (!strcmp(id, "edit.moveLineDown"))   op_move_down(&L, from, to);
+    else if (!strcmp(id, "edit.transformUpper")) op_case(&L, from, to, 1);
+    else if (!strcmp(id, "edit.transformLower")) op_case(&L, from, to, 0);
+    else if (!strcmp(id, "edit.sortLines"))      op_sort(&L, from, to);
+    else if (!strcmp(id, "edit.joinLines"))      op_join(&L, from, to);
+    else { lines_free(&L); return -1; }
+
+    int w = lines_join(&L, out, cap);
+    lines_free(&L);
+    return w;
+}
+
+/* ============================================================================
+ * Dispatch
+ * ============================================================================ */
+int gmb_ide_cmd_invoke(const char* id, const char* args, char* out, int cap)
+{
+    if (!id || !*id || !out || cap <= 0) return -1;
+    if (!gmb_ide_cmd_find(id)) return -1;
+
+    for (int i = 0; i < g_handler_count; i++)
+        if (!strcmp(g_handlers[i].id, id))
+            return g_handlers[i].fn(g_handlers[i].ctx, args, out, cap);
+
+    if (gmb_ide_cmd_is_text(id))
+    {
+        static char tmp[1 << 20];
+        gmb_ide_t* ide = gmb_ide_static();
+        int idx = gmb_ide_active(ide);
+        if (idx < 0) { out[0] = 0; return -2; }
+        gmb_ide_doc_text(ide, idx, tmp, (int)sizeof(tmp));
+        return gmb_ide_cmd_text_apply(id, tmp, args, out, cap);
+    }
+
+    out[0] = 0;
+    return -2;                                  /* comando dell'host, handler assente */
+}
+
+/* ============================================================================
+ * Wrapper FFI-friendly (DECLARE ... LIB "gmb_gfx")
+ * ============================================================================ */
+static char g_cmd_buf[1 << 18];
+static int  g_cmd_rc;
+
+const char* gmb_idef_cmdlist(void)
+{
+    gmb_ide_cmd_filter("", "", g_cmd_buf, (int)sizeof(g_cmd_buf));
+    return g_cmd_buf;
+}
+
+const char* gmb_idef_cmdfilter(const char* query, const char* when_keys)
+{
+    gmb_ide_cmd_filter(query, when_keys, g_cmd_buf, (int)sizeof(g_cmd_buf));
+    return g_cmd_buf;
+}
+
+const char* gmb_idef_cmdfind(const char* id)
+{
+    const gmb_ide_cmd_t* c = gmb_ide_cmd_find(id);
+    g_cmd_buf[0] = 0;
+    if (c)
+        snprintf(g_cmd_buf, sizeof(g_cmd_buf), "%s\t%s\t%s\t%s\t%d\t%s",
+                 c->id, c->title, c->keys, c->when, c->kind, c->doc);
+    return g_cmd_buf;
+}
+
+const char* gmb_idef_cmdinvoke(const char* id, const char* args)
+{
+    g_cmd_rc = gmb_ide_cmd_invoke(id, args, g_cmd_buf, (int)sizeof(g_cmd_buf));
+    if (g_cmd_rc < 0) g_cmd_buf[0] = 0;
+    return g_cmd_buf;
+}
+
+int gmb_idef_cmdrc(void) { return g_cmd_rc; }
