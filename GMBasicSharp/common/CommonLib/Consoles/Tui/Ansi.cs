@@ -1,4 +1,6 @@
 using CommonLib.Screens;
+using System.Text;
+
 namespace CommonLib.Consoles.Tui;
 
 /// <summary>
@@ -54,20 +56,46 @@ public static class Ansi
     public const string BracketedPasteOn = "\x1b[?2004h";
     public const string BracketedPasteOff = "\x1b[?2004l";
 
-    /// <summary>Foreground SGR for a 24-bit RGB color.</summary>
-    public static string FgRgb(byte r, byte g, byte b) => $"\x1b[38;2;{r};{g};{b}m";
+    private static string Take(byte[] buf, nuint n)
+    {
+        if (n == 0) return string.Empty;
+        return Encoding.ASCII.GetString(buf, 0, (int)Math.Min(n, (nuint)buf.Length));
+    }
 
-    /// <summary>Background SGR for a 24-bit RGB color.</summary>
-    public static string BgRgb(byte r, byte g, byte b) => $"\x1b[48;2;{r};{g};{b}m";
+    /// <summary>Foreground SGR for a 24-bit RGB color (kernel C `gmb_ansi_fgrgb`).</summary>
+    public static string FgRgb(byte r, byte g, byte b)
+    {
+        var buf = new byte[32];
+        return Take(buf, TuiPrimitivesNative.AnsiFgRgb(r, g, b, buf, (nuint)buf.Length));
+    }
 
-    /// <summary>Foreground SGR for an xterm 256-color index.</summary>
-    public static string Fg256(int idx) => $"\x1b[38;5;{idx}m";
+    /// <summary>Background SGR for a 24-bit RGB color (kernel C `gmb_ansi_bgrgb`).</summary>
+    public static string BgRgb(byte r, byte g, byte b)
+    {
+        var buf = new byte[32];
+        return Take(buf, TuiPrimitivesNative.AnsiBgRgb(r, g, b, buf, (nuint)buf.Length));
+    }
 
-    /// <summary>Background SGR for an xterm 256-color index.</summary>
-    public static string Bg256(int idx) => $"\x1b[48;5;{idx}m";
+    /// <summary>Foreground SGR for an xterm 256-color index (kernel C `gmb_ansi_fg256`).</summary>
+    public static string Fg256(int idx)
+    {
+        var buf = new byte[32];
+        return Take(buf, TuiPrimitivesNative.AnsiFg256(idx, buf, (nuint)buf.Length));
+    }
 
-    /// <summary>Cursor to 1-based (col, row).</summary>
-    public static string MoveTo(int col, int row) => $"\x1b[{row};{col}H";
+    /// <summary>Background SGR for an xterm 256-color index (kernel C `gmb_ansi_bg256`).</summary>
+    public static string Bg256(int idx)
+    {
+        var buf = new byte[32];
+        return Take(buf, TuiPrimitivesNative.AnsiBg256(idx, buf, (nuint)buf.Length));
+    }
+
+    /// <summary>Cursor to 1-based (col, row) (kernel C `gmb_ansi_moveto`).</summary>
+    public static string MoveTo(int col, int row)
+    {
+        var buf = new byte[32];
+        return Take(buf, TuiPrimitivesNative.AnsiMoveTo(col, row, buf, (nuint)buf.Length));
+    }
 
     /// <summary>Cursor-home (top-left).</summary>
     public const string Home = "\x1b[H";

@@ -8,7 +8,7 @@ namespace CommonLib.Screens;
 
 public static class NativeScreenConfig
 {
-    private const string Lib = "gmb_gfx";
+    private const string Lib = "gmb_runtime_core";
 
     [StructLayout(LayoutKind.Sequential)]
     public struct Cfg

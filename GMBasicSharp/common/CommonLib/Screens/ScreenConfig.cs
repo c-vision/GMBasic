@@ -168,14 +168,8 @@ public sealed record ScreenConfig
 
         public static byte[][] GetVGA16Palette() { var b = new byte[48]; NativeScreenConfig.gmb_screen_palette_vga16(b); return NativeScreenConfig.Rgb(b, 16); }
 
-        /// <summary>Palette VGA16 GESTITA (stessa tabella di <c>gmb_screen_palette_vga16</c> in
-        /// <c>gmb_screen_config.c</c>): permette alla console testuale di partire senza caricare
-        /// <c>libgmb_gfx</c> (che porta SDL/audio/crypto/compressori).</summary>
-        public static byte[][] Vga16Managed { get; } =
-        [
-            [0,0,0], [0,0,170], [0,170,0], [0,170,170], [170,0,0], [170,0,170], [170,85,0], [170,170,170],
-            [85,85,85], [85,85,255], [85,255,85], [85,255,255], [255,85,85], [255,85,255], [255,255,85], [255,255,255]
-        ];
+        /// <summary>Palette VGA16 dal registro C condiviso (`gmb_color_palette`).</summary>
+        public static byte[][] Vga16Managed => PaletteManager.GetPalette("VGA16");
         public static byte[][] GetVGA256Palette() { var b = new byte[768]; NativeScreenConfig.gmb_screen_palette_vga256(b); return NativeScreenConfig.Rgb(b, 256); }
         public static byte[][] GetC64Palette() { var b = new byte[48]; NativeScreenConfig.gmb_screen_palette_c64(b); return NativeScreenConfig.Rgb(b, 16); }
         public static byte[][] GetC64CrtPalette() { var b = new byte[48]; NativeScreenConfig.gmb_screen_palette_c64_crt(b); return NativeScreenConfig.Rgb(b, 16); }
@@ -189,26 +183,10 @@ public sealed record ScreenConfig
 
     /// <summary>Ottiene una configurazione predefinita per una data modalità schermo.
     /// Ogni modalità ha dimensioni, palette e font ottimali preimpostati.</summary>
-    /// <summary>Configurazione della console TESTUALE interamente gestita: stessi valori di
-    /// <c>GMB_SM_TEXT</c> del runtime C, senza toccare la dylib grafica. Usata da
-    /// <c>ReplEngine.InitConsole</c> quando NON si usa SDL: un programma che stampa non deve
-    /// caricare `libgmb_gfx` (e con essa SDL2/3, mixer+codec audio, crypto/ssl, zstd/brotli/
-    /// lzma/lz4, MoltenVK: ~26 MB).</summary>
-    public static ScreenConfig ManagedTextDefault { get; } = new()
-    {
-        Mode = ScreenMode.Text,
-        CharGridWidth = 100,
-        CharGridHeight = 40,
-        DefaultFgColor = 15,
-        DefaultBgColor = 0,
-        PaletteName = "Console",
-        FontPath = "Fira Code",
-        FontSize = 14,
-        FontHinting = SdlFontHinting.Normal,
-        UseNativeResolutionRendering = true,
-        UseLogicalSizeScaling = true,
-        WindowMode = ScreenWindowMode.Windowed,
-    };
+    /// <summary>Configurazione della console TESTUALE interamente gestita: valore del kernel C
+    /// <c>gmb_screen_config_get_default(GMB_SM_TEXT)</c> via `gmb_runtime_core` (senza caricare
+    /// `libgmb_gfx`/SDL).</summary>
+    public static ScreenConfig ManagedTextDefault => GetDefault(ScreenMode.Text);
 
     public static ScreenConfig GetDefault(ScreenMode m)
     {

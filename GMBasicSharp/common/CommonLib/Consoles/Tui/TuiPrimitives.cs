@@ -83,15 +83,11 @@ public static class KeyConstants
     public const int K_PGDN = 3;
     public const int K_MOUSE_BASE = -1000;
 
-    /// <summary>Decodifica una key code di mouse (x, y, button, pressed).</summary>
+    /// <summary>Decodifica una key code di mouse (x, y, button, pressed) dal kernel C.</summary>
     public static (int x, int y, int button, bool pressed) DecodeMouseKey(int key)
     {
-        var raw = K_MOUSE_BASE - key;
-        var p = raw % 10;
-        var btn = (raw / 10) % 100;
-        var yy = (raw / 1000) % 1000;
-        var xx = raw / 1000000;
-        return (xx, yy, btn, p != 0);
+        TuiPrimitivesNative.KeyDecodeMouse(key, out var x, out var y, out var button, out var pressed);
+        return (x, y, button, pressed);
     }
 
     // I codici F-Key (300..311) stanno SOPRA l'intervallo caratteri stampabili (32..126).

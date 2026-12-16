@@ -619,3 +619,17 @@ output identico all'oracolo.
 precedenza (app accanto all'eseguibile → app CWD → system CWD → system eseguibile) e
 `gmb_opt_env`/env per il resto. Originale in `deprecated/commonlib/providers/GmbEnv.cs`.
 Verifica: nuovo `GmbEnvCBackedTests` 1/1; build standard verdi.
+
+## commonlib/tui/ e screens/ — Ansi/TuiPrimitives/ScreenConfig sul runtime C condiviso
+
+- `Ansi.cs`: `FgRgb`/`BgRgb`/`Fg256`/`Bg256`/`MoveTo` delegano ai kernel C `gmb_ansi_*`
+  (`gmb_screen_buffer.c`) tramite `TuiPrimitivesNative.cs`; restano le costanti escape e i
+  modelli/record/public API.
+- `TuiPrimitives.cs`: `KeyConstants.DecodeMouseKey` usa `gmb_key_decode_mouse` (`gmb_tui.c`);
+  restano geometria/record/eventi/`TuiKeyMapper`.
+- `NativeScreenConfig.cs`/`ScreenConfig.cs`: la libreria P/Invoke passa a `gmb_runtime_core`
+  (gli stessi simboli `gmb_screen_config_*`/`gmb_screen_palette_*`); rimossi la tabella
+  `Vga16Managed` duplicata (ora `PaletteManager` → registro C) e `ManagedTextDefault`
+  duplicato (ora `GetDefault(Text)` dal C). Originali in `deprecated/commonlib/tui/` e
+  `deprecated/commonlib/screens/`.
+Verifica: nuovo `TuiPrimitivesCBackedTests` 2/2; build standard verdi.

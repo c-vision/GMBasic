@@ -1,0 +1,43 @@
+// FILE: CommonLib.Consoles.Tui.TuiPrimitivesNative.cs
+// Bridge P/Invoke ai kernel TUI del runtime C condiviso (`gmb_screen_buffer.c` per ANSI,
+// `gmb_tui.c` per la decodifica key mouse; esportati da `gmb_runtime_core`).
+
+using System;
+using System.Runtime.InteropServices;
+
+namespace CommonLib.Consoles.Tui;
+
+internal static class TuiPrimitivesNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static TuiPrimitivesNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(TuiPrimitivesNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_ansi_fgrgb", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern nuint AnsiFgRgb(byte r, byte g, byte b, byte[] outBuf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_ansi_bgrgb", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern nuint AnsiBgRgb(byte r, byte g, byte b, byte[] outBuf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_ansi_fg256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern nuint AnsiFg256(int idx, byte[] outBuf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_ansi_bg256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern nuint AnsiBg256(int idx, byte[] outBuf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_ansi_moveto", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern nuint AnsiMoveTo(int col, int row, byte[] outBuf, nuint cap);
+
+    [DllImport(Lib, EntryPoint = "gmb_key_decode_mouse", CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    internal static extern bool KeyDecodeMouse(int key, out int x, out int y, out int button,
+        [MarshalAs(UnmanagedType.I1)] out bool pressed);
+}
