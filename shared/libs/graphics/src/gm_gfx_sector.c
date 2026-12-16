@@ -117,13 +117,113 @@ static int project(const sec_ctx *c, gm_real z, gm_real lam)
     return to_i(c->hy - (z - c->ez) * c->scale / lam);
 }
 
+/* Buco del settore `sec` sul piano indicato (pavimento se is_floor, altrimenti
+ * soffitto) che contiene (x,y); scrive il settore collegato in *other. */
+static int hole_at(const gm_sector_world *w, int sec, int is_floor,
+                   gm_real x, gm_real y, int *other)
+{
+    for (int i = 0; i < w->nholes; i++)
+    {
+        const gm_sector_hole *h = &w->holes[i];
+        if (is_floor ? (h->b != sec) : (h->a != sec)) continue;
+        if (x < h->x0 || x > h->x1 || y < h->y0 || y > h->y1) continue;
+        *other = is_floor ? h->a : h->b;
+        return 1;
+    }
+    return 0;
+}
+
+/* Traccia il raggio 3D (stessa direzione della colonna: dx,dy orizzontali e
+ * dzs = pendenza verticale per unità di profondità) dentro il settore `sec`
+ * oltre `entry`, attraverso un buco o un portale. Disegna il primo ostacolo
+ * (parete o piano) e, se è un buco, prosegue nel settore collegato (max 64). */
+static void trace3d(sec_ctx *c, int x, int y, gm_real dx, gm_real dy, gm_real dzs,
+                    int sec, gm_real entry, int left)
+{
+    if (left <= 0) return;
+    const gm_sector *s = &c->w->sectors[sec];
+    gm_real best = SEC_HUGE;
+    int kind = 0, bw = -1;
+    gm_real bu = 0.0, blen = 1.0;
+    for (int i = 0; i < s->nwalls; i++)
+    {
+        const gm_sector_wall *wl = &c->w->walls[s->walls[i]];
+        gm_real ex = wl->x1 - wl->x0, ey = wl->y1 - wl->y0;
+        gm_real den = dx * ey - dy * ex;
+        if (den > -SEC_EPS && den < SEC_EPS) continue;
+        gm_real px = wl->x0 - c->ex, py = wl->y0 - c->ey;
+        gm_real lam = (px * ey - py * ex) / den;
+        gm_real u = (px * dy - py * dx) / den;
+        if (u < 0.0 || u > 1.0) continue;
+        if (lam <= entry + SEC_EPS) continue;
+        gm_real z = c->ez + dzs * lam;
+        if (z < wl->bottom - SEC_EPS || z > wl->top + SEC_EPS) continue;
+        if (lam < best)
+        {
+            best = lam; kind = 1; bw = s->walls[i]; bu = u;
+            blen = sqrt(ex * ex + ey * ey);
+        }
+    }
+    if (fabs(dzs) > SEC_EPS)
+    {
+        gm_real lam = (s->floor_z - c->ez) / dzs;
+        if (lam > entry + SEC_EPS && lam < best)
+        {
+            gm_real wx = c->ex + dx * lam, wy = c->ey + dy * lam;
+            if (gm_sector_contains(c->w, sec, wx, wy)) { best = lam; kind = 2; }
+        }
+        lam = (s->ceil_z - c->ez) / dzs;
+        if (lam > entry + SEC_EPS && lam < best)
+        {
+            gm_real wx = c->ex + dx * lam, wy = c->ey + dy * lam;
+            if (gm_sector_contains(c->w, sec, wx, wy)) { best = lam; kind = 3; }
+        }
+    }
+    if (kind == 0) return;
+
+    if (kind == 1)
+    {
+        const gm_sector_wall *wl = &c->w->walls[bw];
+        gm_real z = c->ez + dzs * best;
+        if (wl->to >= 0 && wl->to < c->w->nsectors &&
+            z >= wl->bottom - SEC_EPS && z <= wl->top + SEC_EPS)
+        {
+            trace3d(c, x, y, dx, dy, dzs, wl->to, best, left - 1);
+            return;
+        }
+        const gm_tex *t = (wl->tex >= 0 && wl->tex < c->w->ntex) ? &c->w->tex[wl->tex] : NULL;
+        int r = 96, g = 96, b = 104;
+        int u = (int)floor(bu * blen + wl->scroll_u);
+        if (t) texel(t, u, (int)floor(z + wl->scroll_v), &r, &g, &b);
+        shade(c, s->light, c->ex + dx * best, c->ey + dy * best, z, &r, &g, &b);
+        pixel(c, x, y, r, g, b, best);
+        return;
+    }
+
+    gm_real z = (kind == 2) ? s->floor_z : s->ceil_z;
+    gm_real wx = c->ex + dx * best, wy = c->ey + dy * best;
+    int other = -1;
+    if (hole_at(c->w, sec, kind == 2, wx, wy, &other))
+    {
+        trace3d(c, x, y, dx, dy, dzs, other, best, left - 1);
+        return;
+    }
+    int tex = (kind == 2) ? s->tex_floor : s->tex_ceil;
+    const gm_tex *t = (tex >= 0 && tex < c->w->ntex) ? &c->w->tex[tex] : NULL;
+    int r = 40, g = 44, b = 52;
+    if (t) texel(t, (int)floor(wx + s->scroll_x), (int)floor(wy + s->scroll_y), &r, &g, &b);
+    shade(c, s->light, wx, wy, z, &r, &g, &b);
+    pixel(c, x, y, r, g, b, best);
+}
+
 /* Pavimento (is_floor) o soffitto del settore, per pixel: a ogni riga si ricava
  * la profondità dal piano e da lì il punto nel mondo, quindi la texture è
  * ancorata alle x,y del mondo (W-ANCHOR) più l'offset di SCROLL. Una riga che
  * guarda il piano dal lato sbagliato (sopra l'orizzonte per un pavimento) non
- * lo vede. */
+ * lo vede. Se il punto cade in un buco del piano, il raggio prosegue in 3D nel
+ * settore collegato (WORLD PORTALHOLE). */
 static void fill_plane(sec_ctx *c, int x, gm_real dx, gm_real dy, int y0, int y1,
-                       const gm_sector *s, int is_floor)
+                       const gm_sector *s, int sec, int is_floor)
 {
     gm_real z = is_floor ? s->floor_z : s->ceil_z;
     int tex = is_floor ? s->tex_floor : s->tex_ceil;
@@ -135,6 +235,16 @@ static void fill_plane(sec_ctx *c, int x, gm_real dx, gm_real dy, int y0, int y1
         if (dz * den >= 0.0) continue;
         gm_real d = fabs(dz * c->scale / den);
         gm_real wx = c->ex + dx * d, wy = c->ey + dy * d;
+        if (c->w->nholes > 0)
+        {
+            int other = -1;
+            if (hole_at(c->w, sec, is_floor, wx, wy, &other))
+            {
+                gm_real dzs = (c->hy - ((gm_real)y + 0.5)) / c->scale;
+                trace3d(c, x, y, dx, dy, dzs, other, d, GM_SECTOR_MAX_HOLES);
+                continue;
+            }
+        }
         int r = 40, g = 44, b = 52;
         if (t)
             texel(t, (int)floor(wx + s->scroll_x), (int)floor(wy + s->scroll_y), &r, &g, &b);
@@ -256,11 +366,11 @@ static void column(sec_ctx *c, int x, gm_real dx, gm_real dy, int sec,
     if (clip_span(&c0, &c1, win_top, win_bot))
     {
         if (s->flags & GM_SECTOR_SKY) fill_sky(c, x, c0, c1, atan2(dy, dx));
-        else fill_plane(c, x, dx, dy, c0, c1, s, 0);
+        else fill_plane(c, x, dx, dy, c0, c1, s, sec, 0);
     }
     int f0 = y_floor + 1, f1 = win_bot;
     if (clip_span(&f0, &f1, win_top, win_bot))
-        fill_plane(c, x, dx, dy, f0, f1, s, 1);
+        fill_plane(c, x, dx, dy, f0, f1, s, sec, 1);
 
     if (h.w->to < 0 || left <= 0)
     {
@@ -298,6 +408,7 @@ gm_status gm_sector_render(const gm_sector_world *w, const gm_sector_camera *cam
     if (!w || !cam || !argb || !depth || w_px <= 0 || h_px <= 0) return GM_ERR_ARG;
     if (!w->sectors || w->nsectors <= 0 || !w->walls || w->ntex < 0) return GM_ERR_ARG;
     if (w->nlamps < 0 || w->nlamps > GM_SECTOR_MAX_LAMPS) return GM_ERR_ARG;
+    if (w->nholes < 0 || w->nholes > GM_SECTOR_MAX_HOLES) return GM_ERR_ARG;
 
     /* Fondo: dove nessuna geometria scrive (mondo non chiuso, W-INV-RAY) resta
      * questo colore, mai nero per caso. */

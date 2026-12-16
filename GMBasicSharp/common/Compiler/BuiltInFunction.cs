@@ -1678,4 +1678,5 @@ MCPSERVERMARKETPLACELIST = 730, MCPSERVERMARKETPLACEGET = 731, MCPLISTTOOLSSERVE
     FIELDMONEY = 3972,      // (testo$, decimali)                → gmb_input_rules_money
     FIELDDATE = 3973,       // (testo$, secolo)                  → gmb_input_rules_date
     FIELDERROR = 3974,      // ()                                → gmb_input_rules_error
+    WORLD_HOLES = 3975,     // (settore)                         → gmb_world_holes
 }

@@ -798,6 +798,8 @@ public sealed partial class Lexer
         { "LIGHTNOW", TokenKind.LightNow },
         { "FLOORZ", TokenKind.FloorZ },
         { "CEILZ", TokenKind.CeilZ },
+        { "PORTALHOLE", TokenKind.PortalHole },
+        { "HOLES", TokenKind.Holes },
         { "PROJECTION", TokenKind.Projection },
         { "ADD", TokenKind.Add },
         { "MUL", TokenKind.Mul },

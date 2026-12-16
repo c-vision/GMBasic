@@ -479,6 +479,15 @@ float gmb_3d_light_now(const gmb_3d_world_t* w, int sector);
  * (W-LIGHT: mai colorata, niente ombre). Fino a GM_SECTOR_MAX_LAMPS per mondo. */
 int gmb_3d_lamp(gmb_3d_world_t* w, float x, float y, float z, float radius, float level);
 
+/* PORTALHOLE: buco rettangolare fra due settori sovrapposti in quota (il
+ * soffitto del basso coincide col pavimento dell'alto). Il rettangolo deve
+ * stare dentro entrambi i poligoni; al massimo GM_SECTOR_MAX_HOLES per mondo,
+ * senza sovrapposizioni sullo stesso piano. HOLES: quanti buchi toccano il
+ * settore (0 se inesistente). */
+int gmb_3d_portalhole(gmb_3d_world_t* w, int sec_a, int sec_b,
+                      float x0, float y0, float x1, float y1);
+int gmb_3d_holes(const gmb_3d_world_t* w, int sector);
+
 /* --- comandi BASIC del dominio WORLD (specifica §2.4) -------------------- */
 
 /* Il BASIC non maneggia handle: c'è UN mondo corrente per processo, come gli
@@ -486,8 +495,9 @@ int gmb_3d_lamp(gmb_3d_world_t* w, float x, float y, float z, float radius, floa
  * `gmb_3d_*` (nessuna logica qui, §0bis): le usano gli emitter dei comandi.
  *
  * Comandi: WORLD LOAD | CLOSE | TICK, SECMOVE, HEIGHT, ANIM, SCROLL, LIGHTFX,
- *          LAMP. Letture: WORLD.MOVING | LIGHTNOW | TIME | FLOORZ | CEILZ
- *          (funzioni: leggono e basta — non fermano un mover: quello è HEIGHT). */
+ *          LAMP, PORTALHOLE. Letture: WORLD.MOVING | LIGHTNOW | TIME | FLOORZ |
+ *          CEILZ | HOLES (funzioni: leggono e basta — non fermano un mover:
+ *          quello è HEIGHT). */
 int    gmb_world_load(const char* path);     /* WORLD LOAD: 0 = OK, <0 errore */
 void   gmb_world_free(void);                 /* WORLD CLOSE */
 int    gmb_world_tick(double seconds);       /* WORLD TICK */
@@ -498,11 +508,13 @@ int    gmb_world_anim(int sector, int first, int count, double fps);
 int    gmb_world_scroll(int sector, int what, double u_per_s, double v_per_s);
 int    gmb_world_lightfx(int sector, int mode, double amount, double rate);
 int    gmb_world_lamp(double x, double y, double z, double radius, double level);
+int    gmb_world_portalhole(int sec_a, double x0, double y0, double x1, double y1, int sec_b);
 double gmb_world_moving(int sector);         /* -1 in moto, 0 fermo */
 double gmb_world_lightnow(int sector);
 double gmb_world_time(void);
 double gmb_world_floor(int sector);
 double gmb_world_ceil(int sector);
+double gmb_world_holes(int sector);
 
 /* --- SCENE: superficie del renderer mesh (P3) ---------------------------
  *

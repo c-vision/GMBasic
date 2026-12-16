@@ -6224,6 +6224,16 @@ static void vm_sys_world_lamp(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
         (void)gmb_world_lamp(vm_world_num(&a[0]), vm_world_num(&a[1]), vm_world_num(&a[2]),
                              vm_world_num(&a[3]), vm_world_num(&a[4]));
 }
+static void vm_sys_world_portalhole(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
+    (void)vm; (void)code;
+    gmb_stack_entry_t a[6];
+    int n = argc > 6 ? 6 : argc;
+    vm_pop_args_ordered(task, a, n);
+    if (n >= 6)
+        (void)gmb_world_portalhole((int)vm_world_num(&a[0]), vm_world_num(&a[1]),
+                                   vm_world_num(&a[2]), vm_world_num(&a[3]),
+                                   vm_world_num(&a[4]), (int)vm_world_num(&a[5]));
+}
 
 /* ── MOTORE 3D / SCENE (2026-11-24, P3) — renderer mesh ──────────────────────────────────
  * Comandi del dominio SCENE. Come per WORLD, la VM/C non ha stato proprio: la scena vive nel
@@ -8812,6 +8822,7 @@ static const vm_sys_row VM_SYS_TBL[] = {
     { GMB_SC_WORLD_SCROLL, vm_sys_world_scroll },
     { GMB_SC_WORLD_LIGHTFX, vm_sys_world_lightfx },
     { GMB_SC_WORLD_LAMP, vm_sys_world_lamp },
+    { GMB_SC_WORLD_PORTALHOLE, vm_sys_world_portalhole },
     /* tempo a passo fisso (2026-11-20): comandi CLOCK → facciata gmb_clock_frame_* */
     /* motore 3D — renderer mesh (2026-11-24, P3): comandi SCENE → facciata gmb_scene_* */
     { GMB_SC_SCENE_RESET, vm_sys_scene_reset },

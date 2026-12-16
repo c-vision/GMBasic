@@ -1,0 +1,24 @@
+{ "format": "gmb-3d", "version": 1, "kind": "sectors",
+  "environment": { "fog": 0, "fogColor": "#101418" },
+
+  "textures": [
+    { "w": 32, "h": 32, "a": "#2a5a2a", "b": "#3a7a3a", "checker": 8 },
+    { "w": 32, "h": 32, "a": "#202028", "b": "#2e2e3a", "checker": 8 },
+    { "w": 32, "h": 32, "a": "#2a3a6a", "b": "#3a4e8a", "checker": 8 },
+    { "w": 32, "h": 32, "a": "#8a8a9a", "b": "#b0b0c0", "checker": 8 }
+  ],
+
+  "sectors": [
+    { "floor": 0, "ceil": 64, "floorTex": 0, "ceilTex": 1, "walls": [
+      { "x0": 0,   "y0": 0,   "x1": 128, "y1": 0,   "to": -1, "tex": 0, "bottom": 0,  "top": 64 },
+      { "x0": 128, "y0": 0,   "x1": 128, "y1": 128, "to": -1, "tex": 0, "bottom": 0,  "top": 64 },
+      { "x0": 128, "y0": 128, "x1": 0,   "y1": 128, "to": -1, "tex": 0, "bottom": 0,  "top": 64 },
+      { "x0": 0,   "y0": 128, "x1": 0,   "y1": 0,   "to": -1, "tex": 0, "bottom": 0,  "top": 64 } ] },
+
+    { "floor": 64, "ceil": 128, "floorTex": 2, "ceilTex": 3, "walls": [
+      { "x0": 0,   "y0": 0,   "x1": 128, "y1": 0,   "to": -1, "tex": 2, "bottom": 64, "top": 128 },
+      { "x0": 128, "y0": 0,   "x1": 128, "y1": 128, "to": -1, "tex": 2, "bottom": 64, "top": 128 },
+      { "x0": 128, "y0": 128, "x1": 0,   "y1": 128, "to": -1, "tex": 2, "bottom": 64, "top": 128 },
+      { "x0": 0,   "y0": 128, "x1": 0,   "y1": 0,   "to": -1, "tex": 2, "bottom": 64, "top": 128 } ] }
+  ]
+}

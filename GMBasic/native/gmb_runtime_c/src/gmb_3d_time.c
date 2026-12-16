@@ -11,7 +11,9 @@
  *    pareti, LIGHTFX calcola la luce del settore per l'ultimo frame: il flicker
  *    usa un PRNG a seed fisso per settore, così è casuale all'occhio e
  *    ripetibile al bit;
- *  - LAMP aggiunge una lampada puntiforme (W-LIGHT): schiarisce e basta.
+ *  - LAMP aggiunge una lampada puntiforme (W-LIGHT): schiarisce e basta;
+ *  - PORTALHOLE apre un buco rettangolare fra due settori sovrapposti in quota
+ *    (soffitto del basso = pavimento dell'alto); HOLES conta i buchi del settore.
  *
  * Nessuna allocazione, nessun accesso a file, nessuna attesa: tutto vive nel
  * mondo e avanza nel task che chiama TICK.
@@ -274,4 +276,63 @@ int gmb_3d_lamp(gmb_3d_world_t* w, float x, float y, float z, float radius, floa
     l->level = level;
     gmb_3d_set_error("");
     return GMB_3D_OK;
+}
+
+int gmb_3d_portalhole(gmb_3d_world_t* w, int sec_a, int sec_b,
+                      float x0, float y0, float x1, float y1)
+{
+    if (!w) return bad("portalhole: mondo mancante");
+    if (sec_a < 0 || sec_a >= w->sw.nsectors || sec_b < 0 || sec_b >= w->sw.nsectors)
+        return bad("portalhole: settore inesistente");
+    if (sec_a == sec_b) return bad("portalhole: i settori devono essere distinti");
+    if (!isfinite(x0) || !isfinite(y0) || !isfinite(x1) || !isfinite(y1))
+        return bad("portalhole: coordinate non finite");
+    if (!(x0 < x1) || !(y0 < y1)) return bad("portalhole: rettangolo non valido");
+
+    const gm_sector* sa = &w->sw.sectors[sec_a];
+    const gm_sector* sb = &w->sw.sectors[sec_b];
+    int a, b;
+    if (fabs(sa->ceil_z - sb->floor_z) <= 1.0e-4)
+    {
+        a = sec_a; b = sec_b;
+    }
+    else if (fabs(sb->ceil_z - sa->floor_z) <= 1.0e-4)
+    {
+        a = sec_b; b = sec_a;
+    }
+    else return bad("portalhole: i settori non sono sovrapposti in quota");
+
+    const gm_real xs[4] = { x0, x1, x1, x0 };
+    const gm_real ys[4] = { y0, y0, y1, y1 };
+    for (int i = 0; i < 4; i++)
+    {
+        if (!gm_sector_contains(&w->sw, a, xs[i], ys[i]) ||
+            !gm_sector_contains(&w->sw, b, xs[i], ys[i]))
+            return bad("portalhole: rettangolo fuori dai settori");
+    }
+
+    if (w->sw.nholes >= GM_SECTOR_MAX_HOLES)
+        return bad("portalhole: massimo 64 buchi per mondo");
+    for (int i = 0; i < w->sw.nholes; i++)
+    {
+        const gm_sector_hole* h = &w->sw.holes[i];
+        if (h->a != a && h->b != b) continue;
+        if (!(x1 <= h->x0 || h->x1 <= x0 || y1 <= h->y0 || h->y1 <= y0))
+            return bad("portalhole: buco sovrapposto a un altro");
+    }
+
+    gm_sector_hole* h = &w->sw.holes[w->sw.nholes++];
+    h->a = a; h->b = b;
+    h->x0 = x0; h->y0 = y0; h->x1 = x1; h->y1 = y1;
+    gmb_3d_set_error("");
+    return GMB_3D_OK;
+}
+
+int gmb_3d_holes(const gmb_3d_world_t* w, int sec)
+{
+    if (!w || sec < 0 || sec >= w->sw.nsectors) return 0;
+    int n = 0;
+    for (int i = 0; i < w->sw.nholes; i++)
+        if (w->sw.holes[i].a == sec || w->sw.holes[i].b == sec) n++;
+    return n;
 }

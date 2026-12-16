@@ -863,6 +863,7 @@ public sealed partial class Compiler
         { TokenKind.Moving, BuiltInFunction.WORLD_MOVING }, { TokenKind.LightNow, BuiltInFunction.WORLD_LIGHTNOW },
         { TokenKind.WorldTime, BuiltInFunction.WORLD_TIME },
         { TokenKind.FloorZ, BuiltInFunction.WORLD_FLOORZ }, { TokenKind.CeilZ, BuiltInFunction.WORLD_CEILZ },
+        { TokenKind.Holes, BuiltInFunction.WORLD_HOLES },
         // SCENE (motore 3D, renderer mesh): letture della scena — stato solo nel runtime C.
         { TokenKind.SceneVerts, BuiltInFunction.SCENE_VERTS }, { TokenKind.SceneTris, BuiltInFunction.SCENE_TRIS },
         { TokenKind.SceneDrawn, BuiltInFunction.SCENE_DRAWN }, { TokenKind.SceneCulled, BuiltInFunction.SCENE_CULLED },

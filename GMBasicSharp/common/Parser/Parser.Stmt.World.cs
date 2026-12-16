@@ -17,6 +17,7 @@ Forme (specifica §2.4 del piano 3D):
    WORLD SCROLL settore, what, u/s, v/s      ' what: 0 = piani, 1 = pareti
    WORLD LIGHTFX settore, modo, amount, rate
    WORLD LAMP x, y, z, raggio, livello
+   WORLD PORTALHOLE settore, x0, y0, x1, y1, to
 
 Ogni verbo porta il PROPRIO TokenKind nel nodo (`Load`, `SecMove`, `Anim`, …): è quello la chiave
 di dispatch in tutti i backend, mai il lessema (§12).
@@ -76,6 +77,11 @@ public sealed partial class Parser
             case TokenKind.Lamp:
                 parser.Advance();
                 return WorldCmd(verb, WorldArgs(parser, 5, 5, "WORLD LAMP x, y, z, raggio, livello"));
+
+            case TokenKind.PortalHole:
+                parser.Advance();
+                return WorldCmd(verb, WorldArgs(parser, 6, 6,
+                    "WORLD PORTALHOLE settore, x0, y0, x1, y1, to"));
 
             default:
                 throw CreateError(verb, $"Sottocomando 'WORLD {verb.Lexeme}' non riconosciuto.");

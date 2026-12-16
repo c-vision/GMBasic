@@ -127,7 +127,7 @@ int w_scene_pitch(gmb_3d_target_t* t) { return shoot_world(t, 0, 64, 64, 0.0, -0
 
 /* --- documenti di prova per il load -------------------------------------- */
 
-static char g_good[1024], g_bad[1024];
+static char g_good[1024], g_bad[1024], g_stack[1024];
 /* Mondi di collisione (W-MOVE): due stanze affacciate sul portale x=128. Le
  * sei varianti cambiano solo quota/soffitto/apertura, cioè i parametri che il
  * movimento deve rispettare. */
@@ -154,6 +154,29 @@ static const char* GOOD_JSON =
 "      { \"x0\": 128, \"y0\": 128, \"x1\": 128, \"y1\": 96, \"to\": -1, \"tex\": 0, \"bottom\": 0, \"top\": 64 },\n"
 "      { \"x0\": 128, \"y0\": 96, \"x1\": 128, \"y1\": 32, \"to\": 0, \"tex\": 0, \"bottom\": 0, \"top\": 48 },\n"
 "      { \"x0\": 128, \"y0\": 32, \"x1\": 128, \"y1\": 0, \"to\": -1, \"tex\": 0, \"bottom\": 0, \"top\": 64 } ] } ] }\n";
+
+/* Mondo a due piani sovrapposti (W-PORTALHOLE): stessa pianta 0..128 × 0..128,
+ * stanza 0 con pavimento 0 e soffitto 64, stanza 1 con pavimento 64 e soffitto
+ * 128. Il buco si apre a runtime con gmb_3d_portalhole. */
+static const char* STACK_JSON =
+"{ \"format\": \"gmb-3d\", \"version\": 1, \"kind\": \"sectors\",\n"
+"  \"textures\": [\n"
+"    { \"w\": 32, \"h\": 32, \"a\": \"#2a5a2a\", \"b\": \"#3a7a3a\", \"checker\": 8 },\n"
+"    { \"w\": 32, \"h\": 32, \"a\": \"#202028\", \"b\": \"#2e2e3a\", \"checker\": 8 },\n"
+"    { \"w\": 32, \"h\": 32, \"a\": \"#2a3a6a\", \"b\": \"#3a4e8a\", \"checker\": 8 },\n"
+"    { \"w\": 32, \"h\": 32, \"a\": \"#8a8a9a\", \"b\": \"#b0b0c0\", \"checker\": 8 } ],\n"
+"  \"sectors\": [\n"
+"    { \"floor\": 0, \"ceil\": 64, \"floorTex\": 0, \"ceilTex\": 1, \"walls\": [\n"
+"      { \"x0\": 0, \"y0\": 0, \"x1\": 128, \"y1\": 0, \"to\": -1, \"tex\": 0, \"bottom\": 0, \"top\": 64 },\n"
+"      { \"x0\": 128, \"y0\": 0, \"x1\": 128, \"y1\": 128, \"to\": -1, \"tex\": 0, \"bottom\": 0, \"top\": 64 },\n"
+"      { \"x0\": 128, \"y0\": 128, \"x1\": 0, \"y1\": 128, \"to\": -1, \"tex\": 0, \"bottom\": 0, \"top\": 64 },\n"
+"      { \"x0\": 0, \"y0\": 128, \"x1\": 0, \"y1\": 0, \"to\": -1, \"tex\": 0, \"bottom\": 0, \"top\": 64 } ] },\n"
+"    { \"floor\": 64, \"ceil\": 128, \"floorTex\": 2, \"ceilTex\": 3, \"walls\": [\n"
+"      { \"x0\": 0, \"y0\": 0, \"x1\": 128, \"y1\": 0, \"to\": -1, \"tex\": 2, \"bottom\": 64, \"top\": 128 },\n"
+"      { \"x0\": 128, \"y0\": 0, \"x1\": 128, \"y1\": 128, \"to\": -1, \"tex\": 2, \"bottom\": 64, \"top\": 128 },\n"
+"      { \"x0\": 128, \"y0\": 128, \"x1\": 0, \"y1\": 128, \"to\": -1, \"tex\": 2, \"bottom\": 64, \"top\": 128 },\n"
+"      { \"x0\": 0, \"y0\": 128, \"x1\": 0, \"y1\": 0, \"to\": -1, \"tex\": 2, \"bottom\": 64, \"top\": 128 } ] }\n"
+"  ] }\n";
 
 /* Mondo invalido: soffitto (0) <= pavimento (0) → W-INV-FLOOR, nominando
  * sectors[0]. */
@@ -204,8 +227,10 @@ void w_prepare(const char* dir)
 {
     snprintf(g_good, sizeof(g_good), "%s/world_good.gmbscene", dir);
     snprintf(g_bad, sizeof(g_bad), "%s/world_bad_floor.gmbscene", dir);
+    snprintf(g_stack, sizeof(g_stack), "%s/world_stacked.gmbscene", dir);
     write_text(g_good, GOOD_JSON);
     write_text(g_bad, BAD_JSON);
+    write_text(g_stack, STACK_JSON);
 
     /* a_ceil, raise, bceil, py0, py1, ptop */
     static const struct { const char* name; double a_ceil, raise, bceil, py0, py1, ptop; }
@@ -392,6 +417,106 @@ void w_collision_checks(int* ok, int* fail)
     }
 
     gmb_3d_world_free(base);
+}
+
+/* --- W-PORTALHOLE: buchi fra piani sovrapposti --------------------------- */
+
+void w_hole_checks(int* ok, int* fail)
+{
+    gmb_3d_world_t* w = load_rooms(g_stack);
+    WCHECK(w != NULL, "W-PORTALHOLE: mondo a due piani caricato");
+    if (!w) return;
+
+    WCHECK(gmb_3d_holes(w, 0) == 0 && gmb_3d_holes(w, 1) == 0,
+           "W-PORTALHOLE: nessun buco prima di dichiararlo");
+    WCHECK(gmb_3d_portalhole(w, 0, 1, 48, 48, 80, 80) == GMB_3D_OK,
+           "W-PORTALHOLE: buco valido fra i due settori");
+    WCHECK(gmb_3d_holes(w, 0) == 1 && gmb_3d_holes(w, 1) == 1 && gmb_3d_holes(w, 2) == 0,
+           "W-PORTALHOLE: HOLES conta i settori toccati");
+
+    WCHECK(gmb_3d_portalhole(w, 0, 0, 48, 48, 80, 80) == GMB_3D_E_ARG,
+           "W-PORTALHOLE: settori uguali rifiutati");
+    WCHECK(gmb_3d_portalhole(w, 0, 1, 48, 48, 80, 80) == GMB_3D_E_ARG,
+           "W-PORTALHOLE: buco sovrapposto rifiutato");
+    WCHECK(gmb_3d_portalhole(w, 0, 1, 80, 48, 48, 80) == GMB_3D_E_ARG,
+           "W-PORTALHOLE: rettangolo invertito rifiutato");
+    WCHECK(gmb_3d_portalhole(w, 0, 1, 120, 48, 140, 80) == GMB_3D_E_ARG,
+           "W-PORTALHOLE: rettangolo fuori dai settori rifiutato");
+    WCHECK(gmb_3d_portalhole(w, 0, 1, 0.0f / 0.0f, 48, 80, 80) == GMB_3D_E_ARG,
+           "W-PORTALHOLE: coordinata non finita rifiutata");
+    WCHECK(gmb_3d_holes(w, 0) == 1, "W-PORTALHOLE: i rifiuti non cambiano il conteggio");
+
+    /* Settori non sovrapposti in quota: le due stanze affiancate di g_rooms[0]. */
+    gmb_3d_world_t* flat = load_rooms(g_rooms[0]);
+    if (flat)
+    {
+        WCHECK(gmb_3d_portalhole(flat, 0, 1, 48, 48, 80, 80) == GMB_3D_E_ARG &&
+               strstr(gmb_3d_last_error(), "sovrapposti") != NULL,
+               "W-PORTALHOLE: settori non sovrapposti in quota rifiutati");
+        gmb_3d_world_free(flat);
+    }
+    else WCHECK(0, "W-PORTALHOLE: mondo affiancato di prova");
+
+    /* Il buco cambia il disegno: dal basso si vede il piano di sopra, dall'alto
+     * si vede il piano di sotto; fuori dal buco i pixel restano quelli di prima. */
+    gmb_3d_target_t t0, t1;
+    memset(&t0, 0, sizeof(t0));
+    memset(&t1, 0, sizeof(t1));
+    if (gmb_3d_target_alloc(&t0, 160, 120) == GMB_3D_OK &&
+        gmb_3d_target_alloc(&t1, 160, 120) == GMB_3D_OK)
+    {
+        gmb_3d_world_t* w0 = load_rooms(g_stack);
+        if (w0)
+        {
+            gmb_3d_camera_t cam;
+            gmb_3d_present_mode_set(GMB_3D_MODE_TARGET);
+            cam.x = 64.0f; cam.y = 64.0f; cam.z = 32.0f;
+            cam.angle = 0.0f; cam.pitch = 1.0f; cam.fov = 1.5707963f; cam.far = 4096.0f;
+            int r0 = gmb_3d_world_render(w0, &cam, &t0);
+            int r1 = gmb_3d_world_render(w, &cam, &t1);
+            int changed = 0, deeper = 0, outside_same = 1;
+            for (int y = 0; y < t0.h; y++)
+                for (int x = 0; x < t0.w; x++)
+                {
+                    size_t i = (size_t)y * (size_t)t0.w + (size_t)x;
+                    if (t0.argb[i] != t1.argb[i]) changed++;
+                    if (t1.depth[i] > t0.depth[i] + 1.0f) deeper++;
+                    if (y > 80 && t0.argb[i] != t1.argb[i]) outside_same = 0;
+                }
+            WCHECK(r0 == GMB_3D_OK && r1 == GMB_3D_OK && changed > 0 && deeper > 0,
+                   "W-PORTALHOLE: dal basso il buco mostra il piano di sopra");
+            WCHECK(outside_same, "W-PORTALHOLE: dal basso, fuori dal buco il disegno è uguale");
+
+            cam.z = 96.0f; cam.pitch = -1.0f;
+            r0 = gmb_3d_world_render(w0, &cam, &t0);
+            r1 = gmb_3d_world_render(w, &cam, &t1);
+            changed = 0; deeper = 0; outside_same = 1;
+            for (int y = 0; y < t0.h; y++)
+                for (int x = 0; x < t0.w; x++)
+                {
+                    size_t i = (size_t)y * (size_t)t0.w + (size_t)x;
+                    if (t0.argb[i] != t1.argb[i]) changed++;
+                    if (t1.depth[i] > t0.depth[i] + 1.0f) deeper++;
+                    if (y < 40 && t0.argb[i] != t1.argb[i]) outside_same = 0;
+                }
+            WCHECK(r0 == GMB_3D_OK && r1 == GMB_3D_OK && changed > 0 && deeper > 0,
+                   "W-PORTALHOLE: dall'alto il buco mostra il piano di sotto");
+            WCHECK(outside_same, "W-PORTALHOLE: dall'alto, fuori dal buco il disegno è uguale");
+            gmb_3d_world_free(w0);
+        }
+        else WCHECK(0, "W-PORTALHOLE: secondo esemplare del mondo a due piani");
+        gmb_3d_target_free(&t0);
+        gmb_3d_target_free(&t1);
+    }
+    else WCHECK(0, "W-PORTALHOLE: target del test");
+
+    /* Un nuovo load azzera i buchi (nuovo mondo). */
+    gmb_3d_world_t* w2 = load_rooms(g_stack);
+    WCHECK(w2 != NULL && gmb_3d_holes(w2, 0) == 0 && gmb_3d_holes(w2, 1) == 0,
+           "W-PORTALHOLE: il load di un nuovo mondo azzera i buchi");
+    if (w2) gmb_3d_world_free(w2);
+
+    gmb_3d_world_free(w);
 }
 
 /* Fuori da un task: stesso loader, strada sincrona (tool e oracolo, T3). */

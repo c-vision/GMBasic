@@ -20,6 +20,7 @@ public sealed partial class Compiler
         TokenKind.Scroll => SysCall.WORLD_SCROLL,
         TokenKind.LightFx => SysCall.WORLD_LIGHTFX,
         TokenKind.Lamp => SysCall.WORLD_LAMP,
+        TokenKind.PortalHole => SysCall.WORLD_PORTALHOLE,
         _ => throw new NotImplementedException($"WORLD: verbo '{kind}' non supportato dalla PCodeVM.")
     };
 

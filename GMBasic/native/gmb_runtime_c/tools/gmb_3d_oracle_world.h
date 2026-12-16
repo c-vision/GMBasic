@@ -31,6 +31,11 @@ void w_world_t3_checks(int* ok, int* fail);
  * w_prepare: va chiamata dopo. */
 void w_collision_checks(int* ok, int* fail);
 
+/* W-PORTALHOLE: buchi fra piani sovrapposti — validazione, conteggio HOLES,
+ * disegno attraverso il buco dal basso e dall'alto, load che azzera. Usa i
+ * documenti di w_prepare: va chiamata dopo. */
+void w_hole_checks(int* ok, int* fail);
+
 /* Mappa demo (--demo): 3 stanze, porta, ascensore, finestra traslucida.
  * La scena la carica e la anima; il bench ne misura il frame time. */
 void w_set_demo_path(const char* path);

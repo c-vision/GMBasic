@@ -559,6 +559,7 @@ public sealed partial class IlProgramCompiler
             case TokenKind.WorldTime: EmitWorldReadNoArg(expr, nameof(IlRuntime.WorldTime)); break;
             case TokenKind.FloorZ: EmitWorldReadSector(expr, nameof(IlRuntime.WorldFloorZ)); break;
             case TokenKind.CeilZ: EmitWorldReadSector(expr, nameof(IlRuntime.WorldCeilZ)); break;
+            case TokenKind.Holes: EmitWorldReadSector(expr, nameof(IlRuntime.WorldHoles)); break;
             // CLOCK (tempo a passo fisso): quattro letture senza argomenti, tutte inoltrate al
             // runtime C. Il tempo vive là: nessuna copia managed (§0bis).
             // SCENE (motore 3D, renderer mesh): letture della scena — stato solo nel runtime C.

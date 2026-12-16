@@ -32,10 +32,14 @@ public static partial class IlRuntime
     public static void WorldLamp(double x, double y, double z, double radius, double level)
         => CommonLib.World3DNative.Lamp(x, y, z, radius, level);
 
+    public static void WorldPortalHole(long secA, double x0, double y0, double x1, double y1, long secB)
+        => CommonLib.World3DNative.PortalHole((int)secA, x0, y0, x1, y1, (int)secB);
+
     // --- letture (funzioni: ritornano un valore) --------------------------------------------
     public static double WorldMoving(long sector) => CommonLib.World3DNative.Moving((int)sector);
     public static double WorldLightNow(long sector) => CommonLib.World3DNative.LightNow((int)sector);
     public static double WorldTime() => CommonLib.World3DNative.Time();
     public static double WorldFloorZ(long sector) => CommonLib.World3DNative.FloorZ((int)sector);
     public static double WorldCeilZ(long sector) => CommonLib.World3DNative.CeilZ((int)sector);
+    public static double WorldHoles(long sector) => CommonLib.World3DNative.Holes((int)sector);
 }

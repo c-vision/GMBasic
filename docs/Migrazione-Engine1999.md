@@ -49,6 +49,7 @@ Guida: [WORLD-Guida-Utente.md](../Guide/utente/WORLD-Guida-Utente.md).
 | `LIGHTFX sec, modo, quantità, rate` | `WORLD LIGHTFX` | ✔ | modi 0 spento / 1 flicker / 2 pulse / 3 strobe; `quantità` clampata `0…1` |
 | `LAMP x, y, z, raggio, livello` | `WORLD LAMP` | ✔ | massimo **8** lampade per mondo; non colorate; non cambiano `WORLD.LIGHTNOW` |
 | `FLOORZ`/`CEILZ`/`MOVING` | `WORLD.FLOORZ`/`CEILZ`/`MOVING` | ✔ | letture qualificate con parentesi; `MOVING` `−1`/`0` per settore |
+| — (buchi fra piani: limite dichiarato del riferimento) | `WORLD PORTALHOLE settore, x0, y0, x1, y1, to`; `WORLD.HOLES(settore)` | ✔+ | extra oltre Engine1999: buco rettangolare tra due settori sovrapposti (stesso piano di contatto), max 64 per mondo; il raggio attraversa il buco e disegna il piano oltre |
 | `SLOPE`, `GHOST`, `THINGTRANS` | — | ✖ | comandi del riferimento non ancora in superficie (specifica, righe `W-*`); la mappa che li usa oggi non si porta |
 | disegno del mondo (ray per colonna) | `gmb_3d_world_render` (C) + golden dell'oracolo | ✖ da BASIC | il dominio BASIC è la **simulazione**; per disegnare da BASIC c'è `SCENE` (mesh) e la superficie 2D per l'HUD |
 | `WORLD CHECK` (verifica mappa) | `WORLD CHECK` **non esiste** | ≠ | la validazione sta **nel load** (ogni invariante è fatale, messaggio che nomina l'elemento); il controllo in blocco è `tools/sh/check_3d_assets.sh` |
@@ -119,7 +120,7 @@ parte sotto «ciò che c'è» gira.
 | Cosa | Perché |
 |---|---|
 | hardware GL 2 con parità | fase `PH`, ultima o mai (`C-DIVERGE-HW`): oggi si misura solo il software |
-| tilt vero, luci **colorate**, sprite multi-angolo, più di 4 traslucidi per colonna | limiti dichiarati del riferimento che non aggiungono nulla al gioco e costano pixel |
+| sprite multi-angolo, più di 4 traslucidi per colonna | limiti dichiarati del riferimento che non aggiungono nulla al gioco e costano pixel |
 | due dialetti JSON | un solo schema v1 (`C-DIVERGE-JSON`) |
 | memoria virtuale indirizzata dal BASIC | `PEEK`/`POKE` lavorano sulla memoria del processo; un indirizzamento virtuale sarebbe un secondo modello di memoria |
 

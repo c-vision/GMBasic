@@ -29,6 +29,7 @@ extern "C" {
 #endif
 
 #define GM_SECTOR_MAX_PORTALS  64   /* portali attraversati da un raggio */
+#define GM_SECTOR_MAX_HOLES    64   /* buchi fra piani sovrapposti (WORLD PORTALHOLE) */
 #define GM_SECTOR_MAX_LAMPS     8   /* lampade per mondo (W-LIGHT) */
 #define GM_SECTOR_SKY           1   /* il soffitto è cielo, mappato per angolo */
 #define GM_SECTOR_W_MOVE_BLOCK  2   /* la parete ferma il movimento (W-FLAGS) */
@@ -63,6 +64,14 @@ typedef struct gm_sector {
     gm_real scroll_x, scroll_y;   /* offset delle x,y del mondo sui piani (SCROLL) */
 } gm_sector;
 
+/* Buco rettangolare fra due settori sovrapposti in quota: `a` è il settore
+ * basso (il buco è nel suo soffitto), `b` quello alto (buco nel pavimento).
+ * Il rettangolo è in pianta, dentro entrambi i poligoni. */
+typedef struct gm_sector_hole {
+    int     a, b;
+    gm_real x0, y0, x1, y1;
+} gm_sector_hole;
+
 typedef struct gm_sector_world {
     gm_sector      *sectors;  int nsectors;
     gm_sector_wall *walls;    int nwalls;
@@ -72,6 +81,8 @@ typedef struct gm_sector_world {
     unsigned int    fog_rgb;
     gm_sector_lamp  lamps[GM_SECTOR_MAX_LAMPS];
     int             nlamps;
+    gm_sector_hole  holes[GM_SECTOR_MAX_HOLES];
+    int             nholes;
 } gm_sector_world;
 
 typedef struct gm_sector_camera {

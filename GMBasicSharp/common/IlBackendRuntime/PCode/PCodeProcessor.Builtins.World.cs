@@ -19,6 +19,7 @@ internal sealed partial class PCodeProcessor
         BuiltInFunction.WORLD_TIME,
         BuiltInFunction.WORLD_FLOORZ,
         BuiltInFunction.WORLD_CEILZ,
+        BuiltInFunction.WORLD_HOLES,
     ];
 
     private object? ExecuteBuiltInWorld(PCodeTask task, BuiltInFunction fn, object?[] args)
@@ -34,6 +35,8 @@ internal sealed partial class PCodeProcessor
             // FLOORZ/CEILZ(settore): quote attuali in sola lettura (non fermano il mover).
             case BuiltInFunction.WORLD_FLOORZ: return CommonLib.World3DNative.FloorZ((int)ToDouble(args, 0));
             case BuiltInFunction.WORLD_CEILZ: return CommonLib.World3DNative.CeilZ((int)ToDouble(args, 0));
+            // HOLES(settore): quanti buchi fra piani toccano il settore.
+            case BuiltInFunction.WORLD_HOLES: return CommonLib.World3DNative.Holes((int)ToDouble(args, 0));
         }
         return null;
     }

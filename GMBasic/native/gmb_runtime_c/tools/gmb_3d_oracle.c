@@ -1358,6 +1358,9 @@ static int run_selftest(const char* dir)
     /* W-MOVE / W-PLAYER / W-EYE-CLAMP: 10 casi di collisione, sul loader vero. */
     w_collision_checks(&ok, &fail);
 
+    /* W-PORTALHOLE: buchi fra piani sovrapposti, validazione e disegno. */
+    w_hole_checks(&ok, &fail);
+
     /* T-* e mappa demo: orologio a passo fisso, mover, animazioni, scroll,
      * luce, lampade, traslucenza. */
     w_time_checks(&ok, &fail);

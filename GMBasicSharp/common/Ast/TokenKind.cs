@@ -2730,4 +2730,7 @@ public enum TokenKind
     SceneFx,                 // SCENE FX 0..3
     // M-PARTICLE — particelle billboard della scena (64 slot).
     SceneParticle,           // SCENE PARTICLE n, x, y, z, size, r, g, b
+    // M-PORTALHOLE — buchi fra piani sovrapposti (WORLD PORTALHOLE / WORLD.HOLES).
+    PortalHole,              // WORLD PORTALHOLE settore, x0, y0, x1, y1, to
+    Holes,                   // WORLD.HOLES(settore)
 }

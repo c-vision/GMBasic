@@ -10,10 +10,11 @@
  *   WORLD SCROLL settore, what, u/s, v/s
  *   WORLD LIGHTFX settore, modo, amount, rate
  *   WORLD LAMP x, y, z, raggio, livello
+ *   WORLD PORTALHOLE settore, x0, y0, x1, y1, to
  *
  * Letture (funzioni, §1: leggono e basta):
  *   WORLD.MOVING(settore) -1 in moto / 0 fermo, WORLD.LIGHTNOW(settore),
- *   WORLD.TIME(), WORLD.FLOORZ(settore), WORLD.CEILZ(settore)
+ *   WORLD.TIME(), WORLD.FLOORZ(settore), WORLD.CEILZ(settore), WORLD.HOLES(settore)
  *
  * Ogni emissione è UNA chiamata alla facciata `gmb_world_*` del runtime
  * (gmb_3d_cmd.c): qui non c'è logica, solo la traduzione dei termini.
@@ -109,6 +110,12 @@ void emit_world_domain(ctx_t* c, gmb_stmt_t* s)
     {
         if (n < 5) { c99_fail(c, s->line, "WORLD LAMP x, y, z, raggio, livello"); return; }
         wcall(c, "gmb_world_lamp", a, 5);
+        return;
+    }
+    if (tk == GMB_TOK_PortalHole)
+    {
+        if (n < 6) { c99_fail(c, s->line, "WORLD PORTALHOLE settore, x0, y0, x1, y1, to"); return; }
+        wcall(c, "gmb_world_portalhole", a, 6);
         return;
     }
     c99_fail(c, s->line, "WORLD: verbo non supportato dall'emitter nativo");
@@ -1084,6 +1091,7 @@ int emit_bf_world(ctx_t* c, const char* name, const char* ns, gmb_tokenkind_t tk
         case GMB_TOK_LightNow: fn = "gmb_world_lightnow"; break;
         case GMB_TOK_FloorZ:   fn = "gmb_world_floor"; break;
         case GMB_TOK_CeilZ:    fn = "gmb_world_ceil"; break;
+        case GMB_TOK_Holes:    fn = "gmb_world_holes"; break;
         case GMB_TOK_WorldTime: fn = "gmb_world_time"; break;
         default: return 0;
     }

@@ -535,6 +535,7 @@ public enum SysCall : ushort
     WORLD_LAMP = 470,       // (x, y, z, raggio, livello)
     WORLD_SECMOVE_CEIL = 471, // (settore, v, pavimento, soffitto): arità diversa da SECMOVE,
                               // quindi syscall separata — l'esecutore non riceve l'argc.
+    WORLD_PORTALHOLE = 619, // (settore, x0, y0, x1, y1, to) → gmb_world_portalhole
 
     // --- TEMPO A PASSO FISSO / CLOCK (2026-11-20): comandi del dominio CLOCK. Stato solo nel
     // runtime C: PCodeProcessor e gmb_vm_core.c inoltrano alla facciata gmb_clock_frame_* (§0bis).

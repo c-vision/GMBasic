@@ -11703,6 +11703,11 @@ static void gmb_bf_world_ceilz(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, 
     (void)vm; (void)task; (void)func_code;
     bout->result = gmb_world_ceil(argc >= 1 ? (int)vm_num(&args[0]) : 0);
 }
+static void gmb_bf_world_holes(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_code, gmb_builtin_out_t* bout, gmb_task_t* task)
+{
+    (void)vm; (void)task; (void)func_code;
+    bout->result = gmb_world_holes(argc >= 1 ? (int)vm_num(&args[0]) : 0);
+}
 
 /* ── MOTORE 3D / SCENE (2026-11-24, P3) — letture del renderer mesh ─────────────────────────
  * Come le gambe C99Native: nessuno stato della scena qui, si chiama la facciata `gmb_scene_*`
@@ -17361,6 +17366,7 @@ static const gmb_bf_impl_t gmb_bf_impl_core[] = {
     { 3905, gmb_bf_world_time },
     { 3906, gmb_bf_world_floorz },
     { 3907, gmb_bf_world_ceilz },
+    { 3975, gmb_bf_world_holes },
     /* TEMPO A PASSO FISSO / CLOCK (2026-11-20): codici di BuiltInFunction (CLOCK_DT..CLOCK_SCALE) */
     { 3908, gmb_bf_clock_dt },
     { 3909, gmb_bf_clock_alpha },

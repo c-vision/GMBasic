@@ -628,6 +628,8 @@ static const gmb_keyword_t gmb_keywords[] = {
     GMB_KEYWORD_ENTRY("LIGHTNOW", LightNow),
     GMB_KEYWORD_ENTRY("FLOORZ", FloorZ),
     GMB_KEYWORD_ENTRY("CEILZ", CeilZ),
+    GMB_KEYWORD_ENTRY("PORTALHOLE", PortalHole),
+    GMB_KEYWORD_ENTRY("HOLES", Holes),
     GMB_KEYWORD_ENTRY("PROJECTION", Projection),
     GMB_KEYWORD_ENTRY("ADD", Add),
     GMB_KEYWORD_ENTRY("MUL", Mul),

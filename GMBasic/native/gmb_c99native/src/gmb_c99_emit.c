@@ -9073,12 +9073,13 @@ static const gmb_bf_row_t gmb_bf_composite[] = {
     { NULL, GMB_TOK_MatrixMaxValue, emit_bf_matrix },
     { NULL, GMB_TOK_MatrixMinValue, emit_bf_matrix },
     { NULL, GMB_TOK_MatrixRowCount, emit_bf_matrix },
-    /* Motore 3D (P2): letture del mondo — WORLD.MOVING/LIGHTNOW/TIME/FLOORZ/CEILZ. */
+    /* Motore 3D (P2): letture del mondo — WORLD.MOVING/LIGHTNOW/TIME/FLOORZ/CEILZ/HOLES. */
     { NULL, GMB_TOK_Moving,   emit_bf_world },
     { NULL, GMB_TOK_LightNow, emit_bf_world },
     { NULL, GMB_TOK_WorldTime, emit_bf_world },
     { NULL, GMB_TOK_FloorZ,   emit_bf_world },
     { NULL, GMB_TOK_CeilZ,    emit_bf_world },
+    { NULL, GMB_TOK_Holes,    emit_bf_world },
     /* Tempo a passo fisso (2026-11-20): letture dell'orologio — CLOCK.DT/ALPHA/FPS/SCALE. */
     { NULL, GMB_TOK_ClockDt,    emit_bf_clock },
     { NULL, GMB_TOK_ClockAlpha, emit_bf_clock },

@@ -40,6 +40,7 @@ una **lettura** è una funzione qualificata **con parentesi**.
 | `WORLD SCROLL` | `settore, what, u/s, v/s` | fa scorrere piani (`what` = 0) o pareti (`what` = 1) |
 | `WORLD LIGHTFX` | `settore, modo, quantità, rate` | effetto di luce dinamica sul settore |
 | `WORLD LAMP` | `x, y, z, raggio, livello` | aggiunge una lampada puntiforme al mondo |
+| `WORLD PORTALHOLE` | `settore, x0, y0, x1, y1, to` | apre un buco rettangolare tra due settori sovrapposti (§3) |
 
 | lettura | torna |
 |---|---|
@@ -48,6 +49,7 @@ una **lettura** è una funzione qualificata **con parentesi**.
 | `WORLD.TIME()` | tempo **simulato** in secondi |
 | `WORLD.FLOORZ(settore)` | quota attuale del pavimento |
 | `WORLD.CEILZ(settore)` | quota attuale del soffitto |
+| `WORLD.HOLES(settore)` | numero di buchi fra piani che toccano il settore (`0` se nessuno) |
 
 Il percorso di `WORLD LOAD` è **relativo alla cartella del programma**, come `TEXTURE` e
 `SCENE LOAD`; il gate `tools/sh/check_3d_assets.sh` verifica che ogni riferimento
@@ -150,6 +152,7 @@ senso orario. Un ordine sbagliato non è un errore di caricamento: specchia l'im
 | picture (texture) | indice in `textures`, fino a 1024×1024 | loader |
 | portali attraversati da un raggio | 64 | renderer |
 | pareti traslucide per colonna | 4 | renderer |
+| buchi fra piani per mondo | 64 | `WORLD PORTALHOLE` |
 
 ---
 
@@ -310,6 +313,27 @@ quella del documento (modulata da `LIGHTFX`).
 WORLD LAMP 40, 40, 50, 90, 0.6
 ```
 
+### `WORLD PORTALHOLE settore, x0, y0, x1, y1, to`
+
+Apre un **buco rettangolare** tra due settori **sovrapposti**: `settore` e `to` sono i due settori
+(anche in ordine inverso: il comando normalizza in basso `a` e alto `b`), `x0, y0, x1, y1` il
+rettangolo nel piano `x, y` (`x0 < x1`, `y0 < y1`). I due settori devono esistere, essere distinti,
+avere lo **stesso piano di contatto** (`b.floor_z == a.ceil_z`, tolleranza `1e-4`) e contenere
+tutti e quattro gli angoli del rettangolo. Un settore può avere più buchi (fino a **64 per mondo**),
+ma due buchi non possono sovrapporsi sullo stesso piano.
+
+Il buco si **vede**: il raggio che attraversa il rettangolo prosegue nel settore sotto (o sopra) e
+disegna ciò che c'è oltre, invece di fermarsi sul piano. Senza buchi il disegno è identico a prima.
+
+```basic
+WORLD PORTALHOLE 0, 16, 16, 48, 48, 1   ' buco tra il settore 0 (sopra) e il settore 1 (sotto)
+PRINT WORLD.HOLES(0); " "; WORLD.HOLES(1) ' 1 1
+```
+
+Errori: settore inesistente o uguale, coordinate non finite, rettangolo vuoto o rovesciato, piani
+non a contatto, angoli fuori da uno dei due settori, limite di 64 buchi, buco sovrapposto a un
+altro sullo stesso piano. Un comando rifiutato non modifica il mondo.
+
 ---
 
 ## 4. Letture
@@ -323,6 +347,7 @@ Tutte sono **funzioni** (parentesi obbligatorie) e **non toccano lo stato**: leg
 | `WORLD.TIME()` | secondi simulati | `0` |
 | `WORLD.FLOORZ(settore)` | quota del pavimento | `0` |
 | `WORLD.CEILZ(settore)` | quota del soffitto | `0` |
+| `WORLD.HOLES(settore)` | numero di buchi fra piani che toccano il settore | `0` |
 
 `MOVING` è **per settore**: ascensori indipendenti sono esattamente questo, e avviarne uno non
 muove gli altri. Le letture delle quote **non** fermano un mover: quello lo fa `WORLD HEIGHT`.
@@ -381,9 +406,10 @@ con gli stessi valori: la simulazione è **una sola**, nel runtime C condiviso (
 
 | pezzo | file |
 |---|---|
-| comandi e letture BASIC (facciata senza logica) | `native/gmb_runtime_c/src/gmb_3d_cmd.c` (`gmb_world_*`) |
+| comandi e letture BASIC (facciata senza logica) | `native/gmb_runtime_c/src/gmb_3d_world_cmd.c` (`gmb_world_*`) |
 | loader del documento, validazione, R11 | `native/gmb_runtime_c/src/gmb_3d_io.c` |
-| orologio, mover, animazioni, scroll, luce, lampade | `native/gmb_runtime_c/src/gmb_3d_time.c` |
+| orologio, mover, animazioni, scroll, luce, lampade, buchi fra piani | `native/gmb_runtime_c/src/gmb_3d_time.c` |
+| renderer a settori e buchi fra piani | `shared/libs/graphics/src/gm_gfx_sector.c` |
 | contratto pubblico | `native/gmb_runtime_c/include/gmb_3d.h` |
 | aggancio al linguaggio | TokenKind `World` + verbi, emitter C99, PCode/IL (`World3DNative`), VM/C (`gmb_vm_core.c`) |
 
@@ -434,9 +460,10 @@ SUB Main()
 END SUB
 ```
 
-Il programma d'accettazione è **`shared/samples/3d/world_demo.bas`**: usa **tutti e nove** i comandi
-e **tutte e cinque** le letture, con valori stampati arrotondati al centesimo (la simulazione è a
-passi fissi, ma i valori intermedi possono avere rumore di `float` nell'ultima cifra).
+Il programma d'accettazione è **`shared/samples/3d/world_demo.bas`**: usa i **nove** comandi e le
+**cinque** letture storiche, con valori stampati arrotondati al centesimo (la simulazione è a passi
+fissi, ma i valori intermedi possono avere rumore di `float` nell'ultima cifra). Il sample
+**`shared/samples/3d/PortalHole.bas`** copre `WORLD PORTALHOLE` e `WORLD.HOLES`.
 
 ---
 
@@ -464,6 +491,7 @@ esito su C99Native, IL, PCode e VM/C:
 | `scroll_world.bas` | `SCROLL` su piani e pareti, senza fermare l'orologio |
 | `lightfx_pulse.bas`, `lightfx_strobe_off.bas` | modi 2 e 3, e modo 0 che spegne l'effetto |
 | `lamp_world.bas` | la lampada si somma e **non** cambia la luce del settore |
+| `world_portalhole.bas` | buco tra due settori sovrapposti: `HOLES` prima/dopo, validazione (settori, piani, angoli, sovrapposizione), reload |
 
 Le invarianti di authoring (§2.1) sono provate dai **5 documenti volutamente rotti** del gate asset
 (versione, `kind`, soffitto ≤ pavimento, `to` fuori range, indice texture fuori range), ognuno dei

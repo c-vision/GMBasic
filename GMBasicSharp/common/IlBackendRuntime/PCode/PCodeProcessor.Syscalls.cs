@@ -1220,6 +1220,13 @@ internal sealed partial class PCodeProcessor
                 CommonLib.World3DNative.Lamp(x, y, z, radius, level);
                 break;
             }
+            case SysCall.WORLD_PORTALHOLE:
+            {
+                var secB = PopInt(task); var y1 = PopNum(task); var x1 = PopNum(task);
+                var y0 = PopNum(task); var x0 = PopNum(task); var secA = PopInt(task);
+                CommonLib.World3DNative.PortalHole(secA, x0, y0, x1, y1, secB);
+                break;
+            }
             // --- TEMPO A PASSO FISSO / CLOCK (2026-11-20): comandi. L'orologio vive SOLO nel
             // runtime C: qui si inoltra alla facciata gmb_clock_frame_* (CommonLib.ClockNative).
             case SysCall.CLOCK_PAUSE:

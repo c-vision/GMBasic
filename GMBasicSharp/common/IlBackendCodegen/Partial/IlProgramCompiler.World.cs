@@ -94,6 +94,17 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.WorldLamp)));
                 return;
 
+            case TokenKind.PortalHole:
+                RequireArgs(stmt, 6, "WORLD PORTALHOLE settore, x0, y0, x1, y1, to");
+                EmitInt64Argument(a[0]);
+                EmitDoubleArgument(a[1]);
+                EmitDoubleArgument(a[2]);
+                EmitDoubleArgument(a[3]);
+                EmitDoubleArgument(a[4]);
+                EmitInt64Argument(a[5]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.WorldPortalHole)));
+                return;
+
             default:
                 throw new NotSupportedException($"Backend IL: comando WORLD '{stmt.Command.Kind}' non supportato.");
         }

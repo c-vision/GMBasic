@@ -83,6 +83,12 @@ int gmb_world_lamp(double x, double y, double z, double radius, double level)
     return gmb_3d_lamp(g_world, (float)x, (float)y, (float)z, (float)radius, (float)level);
 }
 
+int gmb_world_portalhole(int sec_a, double x0, double y0, double x1, double y1, int sec_b)
+{
+    if (!g_world) return no_world();
+    return gmb_3d_portalhole(g_world, sec_a, sec_b, (float)x0, (float)y0, (float)x1, (float)y1);
+}
+
 /* --- letture (non toccano il mondo) -------------------------------------- */
 
 double gmb_world_moving(int sec)
@@ -110,4 +116,9 @@ double gmb_world_ceil(int sec)
 {
     float c = 0.0f;
     return (g_world && gmb_3d_sector_z(g_world, sec, NULL, &c) == GMB_3D_OK) ? (double)c : 0.0;
+}
+
+double gmb_world_holes(int sec)
+{
+    return g_world ? (double)gmb_3d_holes(g_world, sec) : 0.0;
 }

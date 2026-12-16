@@ -52,6 +52,6 @@ native/gmb_runtime_c/src/gmb_tui_clipper.c 2457
 native/gmb_runtime_c/src/gmb_tui_datatypes.c 1306
 native/gmb_runtime_c/src/gmb_tui_tbrowse.c 1917
 native/gmb_runtime_c/src/gmb_tui_windowstmt.c 1210
-native/gmb_c99native/src/gmb_c99_emit.c 43116
+native/gmb_c99native/src/gmb_c99_emit.c 43562
 native/gmb_c99native/src/gmb_c99_emit_builtin.c 9168
 native/gmb_c99native/src/gmb_c99_emit_controls.c 1290

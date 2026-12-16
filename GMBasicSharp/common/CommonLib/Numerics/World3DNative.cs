@@ -7,10 +7,10 @@
 // sorgente). Le gambe gestite chiamano quindi le STESSE funzioni delle gambe C tramite la
 // libreria condivisa `libgmb_3d` (target CMake `gmb_3d`, che compila `gmb_3d_cmd.c`).
 //
-// CONVENZIONE. I comandi (WORLD LOAD|CLOSE|TICK|SECMOVE|HEIGHT|ANIM|SCROLL|LIGHTFX|LAMP) sono
-// COMANDI: non hanno valore di ritorno leggibile dal BASIC (§1), quindi qui il codice di
+// CONVENZIONE. I comandi (WORLD LOAD|CLOSE|TICK|SECMOVE|HEIGHT|ANIM|SCROLL|LIGHTFX|LAMP|PORTALHOLE)
+// sono COMANDI: non hanno valore di ritorno leggibile dal BASIC (§1), quindi qui il codice di
 // ritorno intero viene scartato dal chiamante e gli errori si osservano dallo stato — la stessa
-// regola dei MiniTest sulla gamba nativa. Le letture (WORLD.MOVING|LIGHTNOW|TIME|FLOORZ|CEILZ)
+// regola dei MiniTest sulla gamba nativa. Le letture (WORLD.MOVING|LIGHTNOW|TIME|FLOORZ|CEILZ|HOLES)
 // sono funzioni e ritornano `double`.
 //
 // NESSUNA LIB, NESSUN RISULTATO. Se `libgmb_3d` non è caricabile si propaga l'eccezione del
@@ -56,6 +56,9 @@ public static class World3DNative
     [DllImport(Lib, EntryPoint = "gmb_world_lamp", CallingConvention = CallingConvention.Cdecl)]
     public static extern int Lamp(double x, double y, double z, double radius, double level);
 
+    [DllImport(Lib, EntryPoint = "gmb_world_portalhole", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int PortalHole(int secA, double x0, double y0, double x1, double y1, int secB);
+
     // --- letture (funzioni: ritornano un valore) ------------------------------------------
     [DllImport(Lib, EntryPoint = "gmb_world_moving", CallingConvention = CallingConvention.Cdecl)]
     public static extern double Moving(int sector);
@@ -71,4 +74,7 @@ public static class World3DNative
 
     [DllImport(Lib, EntryPoint = "gmb_world_ceil", CallingConvention = CallingConvention.Cdecl)]
     public static extern double CeilZ(int sector);
+
+    [DllImport(Lib, EntryPoint = "gmb_world_holes", CallingConvention = CallingConvention.Cdecl)]
+    public static extern double Holes(int sector);
 }
