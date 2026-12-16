@@ -15,6 +15,11 @@
 #   2. HARDWARE    `tools/basic/check_3d_renderers.bas` confronta 10 scene SOFTWARE contro
 #                  HARDWARE con `SCENE.PIXEL`: media ≤ 2/255, pixel diversi ≤ 2%. GPU/OpenGL
 #                  assente (`avail= 0`): SKIP dichiarato con i criteri PH, non verde finto.
+#                  SEMPRE: il ramo senza GPU è verificato con `SCENE.HWAVAIL=0` simulato
+#                  dalla voce del registro opzioni `scene.no_gpu` (`AI SET OPTION`, nessuna
+#                  variabile d'ambiente): `sim= 1` pretende errore catturabile di
+#                  SCENE HARDWARE, `RENDERER=0`, render software con DRAWN > 0 e sonda
+#                  reale ripristinata dopo lo svuotamento.
 #   3. SOFTWARE    `parity4 --gfx` sui MiniTest 3D esistenti che toccano il renderer
 #                  (`scene_mesh`: hash del frame e determinismo; `scene_present`: target→pagina
 #                  1:1). Stessi byte su C99Native, IL, PCode e VM/C.
@@ -38,7 +43,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --quick) QUICK=1; shift ;;
     --quiet) QUIET=1; shift ;;
-    -h|--help) sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,33p' "$0"; exit 0 ;;
     *) echo "check_3d_renderers: argomento non riconosciuto: $1" >&2; exit 2 ;;
   esac
 done
@@ -93,14 +98,29 @@ else
     out="$(bash "$REPO/tools/sh/gmb_c99native_run.sh" "$TOOL" renderers "" 2>&1)"; rc=$?
     if [ $rc -ne 0 ]; then
       fail "confronto hardware/software PH (tools/basic/check_3d_renderers.bas): exit $rc — $(printf '%s' "$out" | tail -1)"
-    elif printf '%s\n' "$out" | grep -qx 'avail= 0'; then
-      say ""
-      say "  SKIP hardware (PH): GPU/OpenGL assente (SCENE.HWAVAIL=0) — dichiarato, non verde finto."
-      say "       Critéri di accettazione PH invariati: 10 scene, media ≤ 2/255, pixel diversi ≤ 2%."
-      HW_SUMMARY="SKIP dichiarato (GPU/OpenGL assente)"
-    elif ! printf '%s\n' "$out" | grep -qx 'avail= 1'; then
+    elif ! printf '%s\n' "$out" | grep -Eq '^avail= (0|1)[[:space:]]*$'; then
       fail "confronto hardware/software PH: output senza avail= 0|1"
     else
+      sim_bad=0
+      if printf '%s\n' "$out" | grep -qx 'sim= 1'; then
+        ok "ramo senza GPU simulato · scene.no_gpu=1 → HWAVAIL=0, SCENE HARDWARE catturabile, RENDERER=0, render software"
+      elif printf '%s\n' "$out" | grep -qx 'sim= 0'; then
+        fail "ramo senza GPU simulato (scene.no_gpu=1): sim= 0"
+        sim_bad=1
+      else
+        fail "ramo senza GPU simulato (scene.no_gpu=1): manca sim= 1 nell'output"
+        sim_bad=1
+      fi
+      if printf '%s\n' "$out" | grep -qx 'avail= 0'; then
+        say ""
+        say "  SKIP hardware (PH): GPU/OpenGL assente (SCENE.HWAVAIL=0) — dichiarato, non verde finto."
+        say "       Critéri di accettazione PH invariati: 10 scene, media ≤ 2/255, pixel diversi ≤ 2%."
+        if [ "$sim_bad" = "0" ]; then
+          HW_SUMMARY="SKIP dichiarato (GPU/OpenGL assente; ramo simulato verificato)"
+        else
+          HW_SUMMARY="SKIP dichiarato (GPU/OpenGL assente; simulazione con FAIL)"
+        fi
+      else
       hw_bad=0
       if printf '%s\n' "$out" | grep -q '^hwfail= 1'; then
         fail "confronto PH: SCENE HARDWARE non ha attivato il renderer hardware (SCENE.RENDERER<>1)"
@@ -149,10 +169,13 @@ else
         fail "confronto PH: manca il ritorno esplicito a SCENE SOFTWARE (back= 0)"
         hw_bad=1
       fi
-      if [ "$hw_bad" = "0" ]; then
+      if [ "$sim_bad" != "0" ]; then
+        HW_SUMMARY="confronto hardware con FAIL (ramo senza GPU simulato)"
+      elif [ "$hw_bad" = "0" ]; then
         HW_SUMMARY="confronto 10 scene verde (media ≤ 2/255, pixel diversi ≤ 2%)"
       else
         HW_SUMMARY="confronto 10 scene con FAIL"
+      fi
       fi
     fi
   fi

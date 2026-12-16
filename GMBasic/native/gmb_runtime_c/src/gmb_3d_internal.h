@@ -410,7 +410,6 @@ typedef struct gmb_3d_vclip {
 
 int  gmb_3d_hw_available(void);          /* 1 = GPU/OpenGL caricabile a runtime */
 void gmb_3d_hw_set_mode(int mode);       /* 0 software, 1 hardware, -1 auto */
-int  gmb_3d_hw_mode(void);
 int  gmb_3d_hw_effective(void);          /* renderer scelto ora: 1 hardware, 0 software */
 int  gmb_3d_hw_frame_active(void);
 int  gmb_3d_hw_begin(gmb_3d_target_t* t, const float* proj);

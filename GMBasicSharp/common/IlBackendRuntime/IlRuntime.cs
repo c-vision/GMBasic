@@ -18710,13 +18710,13 @@ public static double TextWidth(string s)
     public static string AiSetOption(string name, string value)
     {
         var rc = Basic.Providers.MlxOptions.Set(name, value);
-        /* Le opzioni di INTERFACCIA (`ui.*`: accessibilità) sono lette dal runtime C a ogni
-         * disegno, e il registro dell'engine (`MlxOptions`) è separato da quello C (`gmb_opt*`):
-         * senza inoltro il set riuscirebbe ma il colore/scala/movimento non cambierebbe su
-         * IL/PCodeVM. L'inoltro vale SOLO per `ui.`: gli altri nomi restano identici a prima. */
-        bool isUi = !string.IsNullOrEmpty(name)
-                    && name.StartsWith("ui.", StringComparison.OrdinalIgnoreCase);
-        bool forwarded = isUi && Basic.Providers.GmbEnv.SetRegistry(name, value);
+        /* Le opzioni di INTERFACCIA (`ui.*`: accessibilità) e del 3D (`scene.*`, PH:
+         * `scene.no_gpu`) sono lette dal runtime C a ogni disegno, e il registro
+         * dell'engine (`MlxOptions`) è separato da quello C (`gmb_opt*`): senza inoltro
+         * il set riuscirebbe ma il colore/scala/movimento o il ramo senza GPU non
+         * cambierebbero su IL/PCodeVM. L'inoltro vale per `ui.` e `scene.`: gli altri
+         * nomi restano identici a prima. */
+        bool forwarded = IsCRegistryOption(name) && Basic.Providers.GmbEnv.SetRegistry(name, value);
         if (rc == 0 || forwarded)
         {
             if (!string.IsNullOrEmpty(name)) _optionsSetByLanguage.TryAdd(name, 1);
@@ -18727,16 +18727,21 @@ public static double TextWidth(string s)
     }
     public static string AiOption(string name)
     {
-        /* Per `ui.*` la verità è il registro C: è LUI che il runtime usa per disegnare, e su
-         * IL/PCodeVM è dove `AiSetOption` inoltra il valore. Così la lettura torna sempre quello
-         * che il programma ha scritto, anche se il registro dell'engine non conosce il nome. */
-        if (!string.IsNullOrEmpty(name) && name.StartsWith("ui.", StringComparison.OrdinalIgnoreCase))
+        /* Per `ui.*` e `scene.*` la verità è il registro C: è LUI che il runtime usa per
+         * disegnare o scegliere il renderer, e su IL/PCodeVM è dove `AiSetOption` inoltra
+         * il valore. Così la lettura torna sempre quello che il programma ha scritto,
+         * anche se il registro dell'engine non conosce il nome. */
+        if (IsCRegistryOption(name))
         {
             var v = Basic.Providers.GmbEnv.GetRegistry(name);
             if (v != null) return v;
         }
         return Basic.Providers.MlxOptions.Get(name);
     }
+    private static bool IsCRegistryOption(string name) =>
+        !string.IsNullOrEmpty(name)
+        && (name.StartsWith("ui.", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("scene.", StringComparison.OrdinalIgnoreCase));
 
     /* NOTA DIAGNOSTICA `debug.memory` (2026-11-14). L'opzione è la SUPERFICIE del registro
      * (§2.1): va accettata e elencata anche qui, e il testo dell'elenco resta identico alle

@@ -2306,12 +2306,19 @@ la scelta sopravvive a `RESET`/`CLEAR`. I due comandi hanno TokenKind dedicati (
 `Scene3DNative.cs`; i file runtime toccati restano sotto soglia (`gmb_3d_cmd.c` **1784**,
 `gmb_3d_frame.c` **1190**, `gmb_3d_line.c` **146**).
 
+Ramo senza GPU (`HWAVAIL=0`) verificabile in modo ripetibile anche su macchina con GPU: la voce
+`scene.no_gpu` del registro opzioni (`AI SET OPTION "scene.no_gpu", "1"`, mai una variabile
+d'ambiente; `""`/`0`/`off` la spegne) forza `gmb_3d_hw_available()` a 0 senza alterare la sonda
+reale in cache, così `SCENE HARDWARE` resta l'errore catturabile, `SCENE.RENDERER()=0` e il render
+software funziona. Gate e MiniTest la usano e stampano `sim= 1`.
+
 Gate: `tools/basic/check_3d_renderers.bas` confronta **10 scene 64×48** SOFTWARE/HARDWARE con
 `SCENE.PIXEL` e `tools/sh/check_3d_renderers.sh` pretende media ≤ 2/255 e pixel diversi ≤ 2%
 (con `DRAWN > 0` per scena). Misura del 2026-12-15: 9 scene a media **0,00–0,04/255** con 0 pixel
 oltre soglia, scena con `SCENE LINE` a media **0,90/255** e **1%** di pixel diversi; `HWAVAIL=0`
-= SKIP dichiarato con i criteri invariati. MiniTest `3d/scene_renderer.bas` →
-`avok= 1|auto= 0|sw= 1|hw= 1|par= 1|res= 1|back= 1`; sample
+= SKIP dichiarato con i criteri invariati, con il ramo simulato verificato sempre (`sim= 1`).
+MiniTest `3d/scene_renderer.bas` →
+`avok= 1|auto= 0|sw= 1|hw= 1|par= 1|res= 1|back= 1|sim= 1`; sample
 `shared/samples/3d/RendererBackend.bas`; guida `Guide/utente/SCENE-Guida-Utente.md`
 (§ `SCENE SOFTWARE` · `SCENE HARDWARE`) e specifica `M-HW-*`. Verifica eseguita: MiniTest
 `scene_renderer` PASS su C99Native con `cc` e `tools/sh/zcc` e parità `il == pcode == vmc == c99n`;

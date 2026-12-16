@@ -1,4 +1,4 @@
-' EXPECT: avok= 1|auto= 0|sw= 1|hw= 1|par= 1|res= 1|back= 1
+' EXPECT: avok= 1|auto= 0|sw= 1|hw= 1|par= 1|res= 1|back= 1|sim= 1
 ' scene_renderer — PH: scelta del renderer (`SCENE SOFTWARE|HARDWARE`), letture
 ' `SCENE.HWAVAIL()`/`SCENE.RENDERER()`, parità software/hardware e persistenza a RESET.
 '
@@ -14,7 +14,13 @@
 '     limiti PH (media ≤ 2/255, pixel diversi ≤ 2%); senza GPU non c'è confronto e la
 '     riga resta 1 (SKIP dichiarato nel doc/test, non un verde finto sulla parità);
 '   * res= 1: la scelta del renderer sopravvive a `SCENE RESET` in entrambi i modi;
-'   * back= 1: tornando a `SCENE SOFTWARE` il RENDER ridà lo stesso HASH software di prima.
+'   * back= 1: tornando a `SCENE SOFTWARE` il RENDER ridà lo stesso HASH software di prima;
+'   * sim= 1: con la voce del registro opzioni `AI SET OPTION "scene.no_gpu", "1"`
+'     (nessuna variabile d'ambiente) il ramo senza GPU è simulato anche dove la GPU
+'     c'è: `HWAVAIL()` torna 0, `SCENE HARDWARE` è un errore catturabile con
+'     `RENDERER=0`, il render software dà lo stesso HASH h0; svuotando la voce
+'     `HWAVAIL()` torna il valore reale `av`.
+IMPORT AI WITH ALIAS
 IMPORT SCENE
 
 CONST W = 24
@@ -61,7 +67,10 @@ SUB Main()
   DIM diff AS LONG
   DIM meanx AS LONG
   DIM diffx AS LONG
+  DIM sim AS LONG
 
+  ' Parte sempre dalla sonda reale: azzera un'eventuale simulazione persistita.
+  AI SET OPTION "scene.no_gpu", ""
   av = SCENE.HWAVAIL()
   IF av = 0 OR av = 1 THEN avok = 1 ELSE avok = 0
   IF SCENE.RENDERER() = 0 THEN auto = 0 ELSE auto = 1
@@ -112,7 +121,6 @@ SUB Main()
     hwok = 0
     TRY
       SCENE HARDWARE
-      hwok = 1
     CATCH e AS ERR
       hwok = 1
     END TRY
@@ -122,6 +130,25 @@ SUB Main()
   SCENE SOFTWARE
   SCENE RENDER
   IF SCENE.RENDERER() = 0 AND SCENE.HASH() = h0 THEN back = 1 ELSE back = 0
+
+  ' Ramo senza GPU (HWAVAIL=0) simulato con la voce del registro opzioni: nessuna
+  ' variabile d'ambiente, stessa superficie su tutte e quattro le gambe.
+  sim = 1
+  AI SET OPTION "scene.no_gpu", "1"
+  IF SCENE.HWAVAIL() <> 0 THEN sim = 0
+  SCENE SOFTWARE
+  SCENE RENDER
+  IF SCENE.RENDERER() <> 0 THEN sim = 0
+  IF SCENE.HASH() <> h0 THEN sim = 0
+  TRY
+    SCENE HARDWARE
+    sim = 0
+  CATCH e AS ERR
+  END TRY
+  IF SCENE.RENDERER() <> 0 THEN sim = 0
+  IF SCENE.HWAVAIL() <> 0 THEN sim = 0
+  AI SET OPTION "scene.no_gpu", ""
+  IF SCENE.HWAVAIL() <> av THEN sim = 0
 
   res = 1
   SCENE SOFTWARE
@@ -142,4 +169,5 @@ SUB Main()
   PRINT "par="; par
   PRINT "res="; res
   PRINT "back="; back
+  PRINT "sim="; sim
 END SUB

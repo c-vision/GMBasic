@@ -6,14 +6,21 @@
 '   * media = somma dei |ΔR|+|ΔG|+|ΔB| / (pixel × 3), stampata ×100;
 '   * diff  = percentuale di pixel con almeno un canale a scarto > 2, stampata ×100.
 ' Il gate pretende media ≤ 2/255 (meanx100 ≤ 200) e pixel diversi ≤ 2% (diffx100 ≤ 200).
-' Se `SCENE.HWAVAIL() = 0` (GPU/OpenGL assente) stampa solo `avail= 0`: il gate dichiara
-' lo SKIP, non un verde finto.
+' Se `SCENE.HWAVAIL() = 0` (GPU/OpenGL assente) stampa `avail= 0` e i dati della
+' simulazione, poi esce: il gate dichiara lo SKIP, non un verde finto.
+'
+' Il ramo senza GPU è verificato SEMPRE, anche dove la GPU c'è, con la voce del
+' registro opzioni `scene.no_gpu` (`AI SET OPTION "scene.no_gpu", "1"`, nessuna
+' variabile d'ambiente): `HWAVAIL()` torna 0, `SCENE HARDWARE` è errore catturabile,
+' `RENDERER()` resta 0 e il render software disegna; svuotando la voce torna `av`.
 '
 ' Uso: bash tools/sh/gmb_c99native_run.sh ../tools/basic/check_3d_renderers.bas renderers ""
-' Output: `avail= 0|1`, una riga `s= N  drawn= D  meanx100= A  diffx100= B` per scena
-'         (se av=1; `drawn > 0` prova che la scena non è solo fondo), `back= 0` dopo il
-'         ritorno esplicito a `SCENE SOFTWARE`. `hwfail= 1` se l'hardware richiesto non entra.
+' Output: `avail= 0|1`, `sim= 0|1` (prova del ramo senza GPU simulato), una riga
+'         `s= N  drawn= D  meanx100= A  diffx100= B` per scena (se av=1; `drawn > 0`
+'         prova che la scena non è solo fondo), `back= 0` dopo il ritorno esplicito a
+'         `SCENE SOFTWARE`. `hwfail= 1` se l'hardware richiesto non entra.
 ' Exit: 0 se il programma completa; 1 solo su errore BASIC.
+IMPORT AI WITH ALIAS
 IMPORT SCENE
 
 CONST W = 64
@@ -148,12 +155,35 @@ SUB Main()
   DIM db AS LONG
   DIM sum AS LONG
   DIM diff AS LONG
+  DIM av AS LONG
+  DIM sim AS LONG
 
-  IF SCENE.HWAVAIL() = 0 THEN
-    PRINT "avail= 0"
-    EXIT SUB
-  END IF
-  PRINT "avail= 1"
+  ' Parte sempre dalla sonda reale: azzera un'eventuale simulazione persistita.
+  AI SET OPTION "scene.no_gpu", ""
+  av = SCENE.HWAVAIL()
+  IF av = 0 THEN PRINT "avail= 0" ELSE PRINT "avail= 1"
+
+  ' Ramo senza GPU (HWAVAIL=0) simulato con la voce del registro opzioni
+  ' `scene.no_gpu` (nessuna variabile d'ambiente), anche dove la GPU c'è.
+  sim = 1
+  AI SET OPTION "scene.no_gpu", "1"
+  IF SCENE.HWAVAIL() <> 0 THEN sim = 0
+  BuildScene(1)
+  SCENE SOFTWARE
+  SCENE RENDER
+  IF SCENE.RENDERER() <> 0 OR SCENE.DRAWN() <= 0 THEN sim = 0
+  TRY
+    SCENE HARDWARE
+    sim = 0
+  CATCH e AS ERR
+  END TRY
+  IF SCENE.RENDERER() <> 0 THEN sim = 0
+  IF SCENE.HWAVAIL() <> 0 THEN sim = 0
+  AI SET OPTION "scene.no_gpu", ""
+  IF SCENE.HWAVAIL() <> av THEN sim = 0
+  IF sim = 0 THEN PRINT "sim= 0" ELSE PRINT "sim= 1"
+
+  IF av = 0 THEN EXIT SUB
   SCENE HARDWARE
   IF SCENE.RENDERER() <> 1 THEN PRINT "hwfail= 1"
   SCENE SOFTWARE

@@ -25,11 +25,22 @@
  * si applicano in hardware. Il renderer scelto sopravvive a SCENE RESET.
  * Nessuna variabile d'ambiente: la scelta passa da SCENE HARDWARE|SOFTWARE e
  * da `gmb_3d_hw_set_mode`.
+ *
+ * Ramo senza GPU (HWAVAIL=0) verificabile anche su macchina con GPU: la voce
+ * `scene.no_gpu` del registro opzioni (`AI SET OPTION "scene.no_gpu", "1"`, mai
+ * una variabile d'ambiente) forza `gmb_3d_hw_available()` a 0 senza toccare la
+ * sonda reale in cache; `""`/`0`/`off`/`false`/`no` la riattivano. Gate e
+ * MiniTest la usano per provare l'errore catturabile di SCENE HARDWARE, il
+ * `RENDERER=0` e il render software.
  */
 #include "gmb_3d_internal.h"
+/* gmb_opt_get: registro opzioni condiviso, definito nel runtime (`gmb_opts.c`)
+ * e risolto a load-time dall'host come gli altri simboli gmb_* della dylib. */
+extern int gmb_opt_get(const char* name, char* out, int cap);
 
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 static int s_mode = -1;       /* -1 auto, 0 software, 1 hardware */
 static int s_avail = -1;      /* -1 non sonda, 0 assente, 1 presente */
@@ -41,11 +52,6 @@ void gmb_3d_hw_set_mode(int mode)
     s_mode = (mode == 0) ? 0 : (mode == 1 ? 1 : -1);
 }
 
-int gmb_3d_hw_mode(void)
-{
-    return s_mode;
-}
-
 /* `auto`: hardware solo dove il video e' reale (finestra/present attivo), cosi'
  * i MiniTest headless restano software e i golden/hash non cambiano. */
 #if defined(__APPLE__)
@@ -53,7 +59,6 @@ int gmb_3d_hw_mode(void)
 #define GL_SILENCE_DEPRECATION
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
-#include <math.h>
 
 static void* s_lib = NULL;
 static int s_loaded = 0;
@@ -62,20 +67,20 @@ static int s_loaded = 0;
     X(CGLChoosePixelFormat) X(CGLDestroyPixelFormat) \
     X(CGLCreateContext) X(CGLDestroyContext) X(CGLSetCurrentContext) \
     X(CGLLockContext) X(CGLUnlockContext) \
-    X(glGetString) X(glGetError) X(glViewport) X(glEnable) X(glDisable) \
+    X(glGetString) X(glViewport) X(glEnable) X(glDisable) \
     X(glDepthFunc) X(glDepthMask) X(glBlendFunc) X(glClear) \
     X(glGenFramebuffers) X(glBindFramebuffer) X(glDeleteFramebuffers) \
     X(glGenRenderbuffers) X(glBindRenderbuffer) X(glRenderbufferStorage) \
     X(glFramebufferRenderbuffer) X(glDeleteRenderbuffers) X(glCheckFramebufferStatus) \
     X(glGenTextures) X(glBindTexture) X(glActiveTexture) X(glTexImage2D) \
-    X(glTexParameteri) X(glDeleteTextures) \
+    X(glTexParameteri) \
     X(glCreateShader) X(glShaderSource) X(glCompileShader) X(glGetShaderiv) \
     X(glDeleteShader) X(glCreateProgram) X(glAttachShader) X(glLinkProgram) \
     X(glGetProgramiv) X(glDeleteProgram) X(glUseProgram) \
     X(glGetUniformLocation) X(glUniform1i) X(glUniform2f) X(glUniform4f) \
     X(glBindAttribLocation) \
-    X(glGenVertexArrays) X(glBindVertexArray) X(glDeleteVertexArrays) \
-    X(glGenBuffers) X(glBindBuffer) X(glBufferData) X(glDeleteBuffers) \
+    X(glGenVertexArrays) X(glBindVertexArray) \
+    X(glGenBuffers) X(glBindBuffer) X(glBufferData) \
     X(glEnableVertexAttribArray) X(glVertexAttribPointer) \
     X(glDrawArrays) X(glFinish) X(glReadPixels)
 
@@ -98,32 +103,57 @@ static int hw_load(void)
     s_loaded = 1;
     return 1;
 }
-#endif /* __APPLE__ */
 
-int gmb_3d_hw_available(void)
+static const CGLPixelFormatAttribute hw_pf_attrs[] = {
+    kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core,
+    kCGLPFAColorSize, (CGLPixelFormatAttribute)24,
+    kCGLPFAAlphaSize, (CGLPixelFormatAttribute)8,
+    kCGLPFADepthSize, (CGLPixelFormatAttribute)24,
+    kCGLPFAAllowOfflineRenderers,
+    (CGLPixelFormatAttribute)0
+};
+
+/* Nuovo contesto CGL offscreen (3.2 core). 1 = creato, 0 = nessuna GPU/formato. */
+static int hw_create_ctx(CGLContextObj* out)
 {
-    if (s_avail >= 0) return s_avail;
-    s_avail = 0;
-#if defined(__APPLE__)
-    if (!hw_load()) return 0;
-    const CGLPixelFormatAttribute attrs[] = {
-        kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core,
-        kCGLPFAColorSize, (CGLPixelFormatAttribute)24,
-        kCGLPFAAlphaSize, (CGLPixelFormatAttribute)8,
-        kCGLPFADepthSize, (CGLPixelFormatAttribute)24,
-        kCGLPFAAllowOfflineRenderers,
-        (CGLPixelFormatAttribute)0
-    };
     CGLPixelFormatObj pf = NULL;
     GLint npix = 0;
     CGLContextObj ctx = NULL;
-    if (p_CGLChoosePixelFormat(attrs, &pf, &npix) != kCGLNoError || pf == NULL || npix <= 0)
+    if (p_CGLChoosePixelFormat(hw_pf_attrs, &pf, &npix) != kCGLNoError || pf == NULL || npix <= 0)
         return 0;
     if (p_CGLCreateContext(pf, NULL, &ctx) != kCGLNoError || ctx == NULL)
     {
         p_CGLDestroyPixelFormat(pf);
         return 0;
     }
+    p_CGLDestroyPixelFormat(pf);
+    *out = ctx;
+    return 1;
+}
+#endif /* __APPLE__ */
+
+/* Simulazione ripetibile di GPU/OpenGL assente: voce del registro opzioni,
+ * nessuna variabile d'ambiente; NON si mette in cache cosi' `AI SET OPTION`
+ * puo' accenderla e spegnerla in mezzo al programma. */
+static int hw_sim_absent(void)
+{
+    char v[64];
+    if (gmb_opt_get("scene.no_gpu", v, (int)sizeof v) != 0) return 0;
+    if (v[0] == '\0' || strcmp(v, "0") == 0) return 0;
+    if (strcasecmp(v, "off") == 0 || strcasecmp(v, "false") == 0
+        || strcasecmp(v, "no") == 0) return 0;
+    return 1;
+}
+
+int gmb_3d_hw_available(void)
+{
+    if (hw_sim_absent()) return 0;
+    if (s_avail >= 0) return s_avail;
+    s_avail = 0;
+#if defined(__APPLE__)
+    if (!hw_load()) return 0;
+    CGLContextObj ctx = NULL;
+    if (!hw_create_ctx(&ctx)) return 0;
     if (p_CGLSetCurrentContext(ctx) == kCGLNoError)
     {
         const GLubyte* ver = p_glGetString(GL_VERSION);
@@ -131,7 +161,6 @@ int gmb_3d_hw_available(void)
         p_CGLSetCurrentContext(NULL);
     }
     p_CGLDestroyContext(ctx);
-    p_CGLDestroyPixelFormat(pf);
 #endif
     return s_avail;
 }
@@ -353,25 +382,8 @@ static int hw_init_ctx(void)
 {
     if (s_ctx != NULL) return 1;
     if (!hw_load()) return 0;
-    const CGLPixelFormatAttribute attrs[] = {
-        kCGLPFAOpenGLProfile, (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core,
-        kCGLPFAColorSize, (CGLPixelFormatAttribute)24,
-        kCGLPFAAlphaSize, (CGLPixelFormatAttribute)8,
-        kCGLPFADepthSize, (CGLPixelFormatAttribute)24,
-        kCGLPFAAllowOfflineRenderers,
-        (CGLPixelFormatAttribute)0
-    };
-    CGLPixelFormatObj pf = NULL;
-    GLint npix = 0;
-    if (p_CGLChoosePixelFormat(attrs, &pf, &npix) != kCGLNoError || pf == NULL || npix <= 0)
-        return 0;
     CGLContextObj ctx = NULL;
-    if (p_CGLCreateContext(pf, NULL, &ctx) != kCGLNoError || ctx == NULL)
-    {
-        p_CGLDestroyPixelFormat(pf);
-        return 0;
-    }
-    p_CGLDestroyPixelFormat(pf);
+    if (!hw_create_ctx(&ctx)) return 0;
     if (p_CGLSetCurrentContext(ctx) != kCGLNoError)
     {
         p_CGLDestroyContext(ctx);
@@ -513,33 +525,37 @@ static void hw_flush_tris(void)
     s_state_valid = 0;
 }
 
+static int hw_fail(const char* msg, int rc)
+{
+    gmb_3d_set_error(msg);
+    return rc;
+}
+
+static void hw_release_current(void)
+{
+    if (s_ctx != NULL && s_locked)
+    {
+        p_CGLSetCurrentContext(NULL);
+        p_CGLUnlockContext(s_ctx);
+    }
+    s_locked = 0;
+}
+
 int gmb_3d_hw_begin(gmb_3d_target_t* t, const float* proj)
 {
     if (t == NULL || t->argb == NULL || t->w <= 0 || t->h <= 0 || proj == NULL)
-    {
-        gmb_3d_set_error("SCENE RENDER: renderer hardware non disponibile");
-        return GMB_3D_E_ARG;
-    }
+        return hw_fail("SCENE RENDER: renderer hardware non disponibile", GMB_3D_E_ARG);
     if (s_ctx == NULL && !hw_init_ctx())
-    {
-        gmb_3d_set_error("SCENE RENDER: renderer hardware non disponibile");
-        return GMB_3D_E_ARG;
-    }
+        return hw_fail("SCENE RENDER: renderer hardware non disponibile", GMB_3D_E_ARG);
     if (p_CGLSetCurrentContext(s_ctx) != kCGLNoError)
-    {
-        gmb_3d_set_error("SCENE RENDER: renderer hardware non disponibile");
-        return GMB_3D_E_ARG;
-    }
+        return hw_fail("SCENE RENDER: renderer hardware non disponibile", GMB_3D_E_ARG);
     p_CGLLockContext(s_ctx);
     s_locked = 1;
     const int W = t->w, H = t->h;
     if (!hw_init_size(W, H))
     {
-        p_CGLSetCurrentContext(NULL);
-        p_CGLUnlockContext(s_ctx);
-        s_locked = 0;
-        gmb_3d_set_error("SCENE RENDER: framebuffer hardware non creabile");
-        return GMB_3D_E_ARG;
+        hw_release_current();
+        return hw_fail("SCENE RENDER: framebuffer hardware non creabile", GMB_3D_E_ARG);
     }
     size_t need = (size_t)W * (size_t)H * 4u;
     if (s_bg_cap < need)
@@ -547,11 +563,8 @@ int gmb_3d_hw_begin(gmb_3d_target_t* t, const float* proj)
         unsigned char* p = (unsigned char*)realloc(s_bg, need);
         if (p == NULL)
         {
-            p_CGLSetCurrentContext(NULL);
-            p_CGLUnlockContext(s_ctx);
-            s_locked = 0;
-            gmb_3d_set_error("SCENE RENDER: memoria per il fondo hardware");
-            return GMB_3D_E_NOMEM;
+            hw_release_current();
+            return hw_fail("SCENE RENDER: memoria per il fondo hardware", GMB_3D_E_NOMEM);
         }
         s_bg = p; s_bg_cap = need;
     }
@@ -560,11 +573,8 @@ int gmb_3d_hw_begin(gmb_3d_target_t* t, const float* proj)
         unsigned char* p = (unsigned char*)realloc(s_read, need);
         if (p == NULL)
         {
-            p_CGLSetCurrentContext(NULL);
-            p_CGLUnlockContext(s_ctx);
-            s_locked = 0;
-            gmb_3d_set_error("SCENE RENDER: memoria per il readback hardware");
-            return GMB_3D_E_NOMEM;
+            hw_release_current();
+            return hw_fail("SCENE RENDER: memoria per il readback hardware", GMB_3D_E_NOMEM);
         }
         s_read = p; s_read_cap = need;
     }
@@ -631,7 +641,7 @@ int gmb_3d_hw_end(gmb_3d_target_t* t)
 {
     if (!s_active)
     {
-        if (s_locked && s_ctx != NULL) { p_CGLSetCurrentContext(NULL); p_CGLUnlockContext(s_ctx); s_locked = 0; }
+        hw_release_current();
         return GMB_3D_OK;
     }
     if (t == NULL || t->argb == NULL || t->w != s_w || t->h != s_h)
@@ -656,12 +666,7 @@ int gmb_3d_hw_end(gmb_3d_target_t* t)
                    | (uint32_t)row[x * 4 + 2];
     }
     s_active = 0;
-    if (s_ctx != NULL)
-    {
-        p_CGLSetCurrentContext(NULL);
-        if (s_locked) p_CGLUnlockContext(s_ctx);
-    }
-    s_locked = 0;
+    hw_release_current();
     return GMB_3D_OK;
 }
 
@@ -670,12 +675,7 @@ void gmb_3d_hw_abort(void)
     s_vn = 0;
     s_state_valid = 0;
     s_active = 0;
-    if (s_ctx != NULL && s_locked)
-    {
-        p_CGLSetCurrentContext(NULL);
-        p_CGLUnlockContext(s_ctx);
-    }
-    s_locked = 0;
+    hw_release_current();
 }
 
 void gmb_3d_hw_tri(const gmb_3d_vclip* a, const gmb_3d_vclip* b, const gmb_3d_vclip* c,
@@ -747,7 +747,7 @@ void gmb_3d_hw_line(const float a[4], const float b[4],
     for (int j = 0; j < 2; j++)
     {
         float* o = &v[j * 7];
-        o[0] = src[j][0]; o[1] = src[j][1]; o[2] = src[j][2]; o[3] = src[j][3];
+        memcpy(o, src[j], 4 * sizeof(float));
         o[4] = (float)(((int)r * light) / 255) / 255.0f;
         o[5] = (float)(((int)g * light) / 255) / 255.0f;
         o[6] = (float)(((int)bcol * light) / 255) / 255.0f;

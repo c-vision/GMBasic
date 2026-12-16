@@ -767,6 +767,16 @@ IF SCENE.HWAVAIL() = 1 THEN
 END IF
 ```
 
+**Ramo senza GPU simulato (verifica ripetibile).** La voce `scene.no_gpu` del registro
+opzioni (`AI SET OPTION "scene.no_gpu", "1"`, **nessuna variabile d'ambiente**) simula
+l'assenza di GPU/OpenGL anche su una macchina che ce l'ha: `SCENE.HWAVAIL()` torna `0`,
+`SCENE HARDWARE` dà l'errore catturabile (`SCENE HARDWARE: renderer hardware non
+disponibile`), `SCENE.RENDERER()` resta `0` e il render software funziona. Con
+`AI SET OPTION "scene.no_gpu", ""` (oppure `0`/`off`/`false`/`no`) la sonda reale torna
+attiva; la voce non altera la sonda messa in cache. Gate (`sim= 1` in
+`tools/sh/check_3d_renderers.sh`) e MiniTest (`3d/scene_renderer.bas`) usano questa voce
+per coprire il ramo `HWAVAIL=0`.
+
 **Parità misurata (gate `tools/sh/check_3d_renderers.sh`, 10 scene 64×48)**: 9 scene a scarto
 medio 0,00–0,04/255 con 0 pixel oltre soglia, la scena con `SCENE LINE` a media 0,90/255 e 1%
 di pixel diversi (limiti PH: media ≤ 2/255, pixel diversi ≤ 2%). Con `SCENE.HWAVAIL() = 0` il gate
