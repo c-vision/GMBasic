@@ -673,3 +673,14 @@ Restano in managed l'API pubblica, gli override di test e il mapping verso
 `Environment.Get/SetEnvironmentVariable` (stato host del processo). Originale in
 `deprecated/commonlib/env/EnvFile.cs`.
 Verifica: nuovo `EnvFileCBackedTests` 1/1; build standard verdi.
+
+## commonlib/paths/ — GmbiPaths sul runtime C condiviso (1 file, 669 righe)
+
+`GmbiPaths.cs`: discovery root, settings condivisi, Resources/Samples, cache libs, packages,
+componenti, espansione `~`/`%VAR%` e override di test vivono in `gmb_paths.c` +
+`gmb_paths_host_abi.c` (`gmb_runtime_core`) tramite `GmbiPathsNative.cs`. Restano in managed
+l'API pubblica, il modello `PathSettings` (valori raw dal C) e i semplici join host.
+`GmbBoot.FindBootLibs` conserva il piccolo bootstrap host `~/.gmbasic/libs` + root discovery
+per rompere il ciclo chicken-and-egg con `gmb_runtime_core`. Originale in
+`deprecated/commonlib/paths/GmbiPaths.cs`.
+Verifica: `GmbiPathsPackagesTests` 4/4 + nuovo `GmbiPathsCBackedTests` 1/1; test AI su paths 36/36; build standard verdi.

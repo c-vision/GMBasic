@@ -92,19 +92,48 @@ public static class GmbBoot
 
     /// <summary>L'UNICA ricerca rimasta nel C#: la boot lib stessa. Ordine:
     /// cache del RID → accanto all'eseguibile (deploy offline) → checkout (sviluppo).</summary>
+    // Bootstrap CHICKEN-AND-EGG: GmbiPaths delega a `gmb_runtime_core`, che si risolve proprio
+    // tramite GmbBoot. Qui si usano solo i default host per trovare `libgmb_boot` stessa.
+    private static string BootstrapLibsCacheRoot()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return string.IsNullOrEmpty(home) ? "" : Path.Combine(home, ".gmbasic", "libs");
+    }
+
+    private static string BootstrapRepoRoot()
+    {
+        var dir = AppContext.BaseDirectory;
+        for (var i = 0; i < 10 && !string.IsNullOrEmpty(dir); i++)
+        {
+            if (File.Exists(Path.Combine(dir, "GMBASIC.sln"))) return dir;
+            if (File.Exists(Path.Combine(dir, "GMBasicSharp.slnx")))
+            {
+                var gm = Path.Combine(Path.GetDirectoryName(dir) ?? dir, "GMBasic");
+                if (Directory.Exists(gm)) return gm;
+            }
+            if (File.Exists(Path.Combine(dir, "native", "gmb_runtime_c", "include", "gmb_runtime.h"))) return dir;
+            if (File.Exists(Path.Combine(dir, "GMBasic", "native", "gmb_runtime_c", "include", "gmb_runtime.h")))
+                return Path.Combine(dir, "GMBasic");
+            dir = Path.GetDirectoryName(dir) ?? "";
+        }
+        return AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+    }
+
     private static List<string> FindBootLibs(out List<string> tried)
     {
         tried = new List<string>();
         var file = OperatingSystem.IsWindows() ? "gmb_boot.dll"
                  : OperatingSystem.IsMacOS() ? "libgmb_boot.dylib" : "libgmb_boot.so";
         var candidates = new List<string>();
+        var cacheRoot = BootstrapLibsCacheRoot();
+        var repoRoot = BootstrapRepoRoot();
 
-        // 1) cache canonica (GmbiPaths.LibsCacheRoot/<rid>) — la stessa che usa il C
-        try { candidates.Add(Path.Combine(GmbiPaths.LibsCacheRoot, LibsResolver.Rid(), file)); } catch { }
+        // 1) cache canonica (`~/.gmbasic/libs/<rid>`) — default host
+        try { candidates.Add(Path.Combine(cacheRoot, LibsResolver.Rid(), file)); } catch { }
         // 2) accanto all'eseguibile (deploy offline: `-all` la copia lì)
         candidates.Add(Path.Combine(AppContext.BaseDirectory, file));
-        // 3) checkout (sviluppo): libs-runtime/<rid> — sparisce in P3, resta come fallback dev
-        try { candidates.Add(Path.Combine(GmbiPaths.RepoRoot, "build", "libs", LibsResolver.Rid(), file)); } catch { }
+        // 3) checkout (sviluppo): build/libs/<rid> — sparisce in P3, resta come fallback dev
+        try { candidates.Add(Path.Combine(repoRoot, "build", "libs", LibsResolver.Rid(), file)); } catch { }
         candidates.Add(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "build", "libs", LibsResolver.Rid(), file));
 
         // SVILUPPO: se la copia in `build/libs/<rid>` è PIÙ NUOVA di quella in cache, va caricata
@@ -115,8 +144,8 @@ public static class GmbBoot
         try
         {
             var rid = LibsResolver.Rid();
-            var cacheP = Path.GetFullPath(Path.Combine(GmbiPaths.LibsCacheRoot, rid, file));
-            var buildP = Path.GetFullPath(Path.Combine(GmbiPaths.RepoRoot, "build", "libs", rid, file));
+            var cacheP = Path.GetFullPath(Path.Combine(cacheRoot, rid, file));
+            var buildP = Path.GetFullPath(Path.Combine(repoRoot, "build", "libs", rid, file));
             if (File.Exists(cacheP) && File.Exists(buildP)
                 && File.GetLastWriteTimeUtc(buildP) > File.GetLastWriteTimeUtc(cacheP))
             {

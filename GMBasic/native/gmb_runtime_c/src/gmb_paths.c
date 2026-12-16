@@ -59,15 +59,17 @@ const char* gmb_rid(void)
  * Internals: cache della root + contenuto del file (senza commenti)
  * ======================================================================== */
 
-static char g_pr_root[1024] = "";
-static char g_pr_settings[1024] = "";
-static char g_pr_json[16384];      /* contenuto system.settings.json (commenti rimossi) */
-static int  g_pr_loaded = 0;
+char g_pr_root[1024] = "";
+char g_pr_settings[1024] = "";
+char g_host_root[2048] = "";   /* root/baseline del HOST C# (GmbiPaths): seed esplicito */
+char g_host_base[2048] = "";   /* AppContext.BaseDirectory del HOST C# */
+char g_pr_json[16384];      /* contenuto system.settings.json (commenti rimossi) */
+int  g_pr_loaded = 0;
 /* `app.settings.json` (sezioni di RUNTIME, unite dal compilatore): i suoi `paths` vincono su
  * quelli globali — un compilato distribuito porta SOLO questo file, non `system.settings.json`. */
-static char g_pr_app_json[16384];
-static size_t g_pr_app_json_len = 0;
-static size_t g_pr_json_len = 0;
+char g_pr_app_json[16384];
+size_t g_pr_app_json_len = 0;
+size_t g_pr_json_len = 0;
 
 /* Rimuove i commenti '//' e a blocchi rispettando le stringhe "...". Scrive in `out`. */
 static void pr_strip_comments(const char* src, char* out, size_t cap)
@@ -224,7 +226,11 @@ static void pr_load(void)
      * L'ESEGUIBILE prima del CWD: un programma BASIC creato OVUNQUE (CWD esterna) risolve
      * comunque la root dell'install GMBasic dal processo host (gmb_vm_host, REPL, ...). */
     const char* envroot = getenv("GMBASIC_ROOT");
-    if (envroot && *envroot)
+    if (g_host_root[0])
+    {
+        snprintf(g_pr_root, sizeof(g_pr_root), "%s", g_host_root);
+    }
+    else if (envroot && *envroot)
     {
         snprintf(g_pr_root, sizeof(g_pr_root), "%s", envroot);
     }
@@ -256,23 +262,32 @@ static void pr_load(void)
     const char* cands[6];
     char e0[2048], e1[2048], c0[2048], c1[2048], c2[2048], c3[2048];
     e0[0] = e1[0] = '\0';
-    {
-        char exe[2048];
-        if (gmb_paths_exe_dir(exe, sizeof exe) && exe[0])
-        {
-            snprintf(e0, sizeof(e0), "%s/system.settings.json", exe);
-            snprintf(e1, sizeof(e1), "%s/config/system.settings.json", exe);
-        }
-    }
-    snprintf(c0, sizeof(c0), "%s/../shared/settings/system.settings.json", g_pr_root);
-    snprintf(c1, sizeof(c1), "%s/config/system.settings.json", g_pr_root);
-    snprintf(c2, sizeof(c2), "%s/Resources/system.settings.json", g_pr_root);
-    snprintf(c3, sizeof(c3), "system.settings.json");
-    cands[0] = e0; cands[1] = e1; cands[2] = c0; cands[3] = c1; cands[4] = c2; cands[5] = c3;
     g_pr_settings[0] = '\0';
-    for (int i = 0; i < 6; i++)
+    if (g_host_root[0] && g_host_base[0])
     {
-        if (access(cands[i], F_OK) == 0) { snprintf(g_pr_settings, sizeof(g_pr_settings), "%s", cands[i]); break; }
+        extern int gmb_paths_host_locate_settings(const char* root, const char* app_base,
+                                                  char* out, size_t cap);
+        gmb_paths_host_locate_settings(g_pr_root, g_host_base, g_pr_settings, sizeof(g_pr_settings));
+    }
+    else
+    {
+        {
+            char exe[2048];
+            if (gmb_paths_exe_dir(exe, sizeof exe) && exe[0])
+            {
+                snprintf(e0, sizeof(e0), "%s/system.settings.json", exe);
+                snprintf(e1, sizeof(e1), "%s/config/system.settings.json", exe);
+            }
+        }
+        snprintf(c0, sizeof(c0), "%s/../shared/settings/system.settings.json", g_pr_root);
+        snprintf(c1, sizeof(c1), "%s/config/system.settings.json", g_pr_root);
+        snprintf(c2, sizeof(c2), "%s/Resources/system.settings.json", g_pr_root);
+        snprintf(c3, sizeof(c3), "system.settings.json");
+        cands[0] = e0; cands[1] = e1; cands[2] = c0; cands[3] = c1; cands[4] = c2; cands[5] = c3;
+        for (int i = 0; i < 6; i++)
+        {
+            if (access(cands[i], F_OK) == 0) { snprintf(g_pr_settings, sizeof(g_pr_settings), "%s", cands[i]); break; }
+        }
     }
 
     /* `app.settings.json`: override dell'applicazione, e nel compilato distribuito è l'UNICO
@@ -311,6 +326,14 @@ static void pr_load(void)
 /* ========================================================================
  * API pubbliche
  * ======================================================================== */
+
+int gmb_paths_raw(const char* key, char* out, size_t cap)
+{
+    if (!key || !out || !cap) return 0;
+    out[0] = '\0';
+    if (!g_pr_loaded) pr_load();
+    return pr_paths_value(key, out, cap);
+}
 
 int gmb_paths_repo_root(char* out, size_t cap)
 {
@@ -465,6 +488,14 @@ int gmb_paths_app_settings(char* out, size_t cap)
 {
     if (!out || cap == 0) return 0;
     out[0] = '\0';
+    if (g_host_root[0] && g_host_base[0])
+    {
+        char p[2600];
+        snprintf(p, sizeof(p), "%s/app.settings.json", g_host_base);
+        if (access(p, F_OK) == 0) { snprintf(out, cap, "%s", p); return 1; }
+        if (access("app.settings.json", F_OK) == 0) { snprintf(out, cap, "%s", "app.settings.json"); return 1; }
+        return 0;
+    }
     if (access("app.settings.json", F_OK) == 0) { snprintf(out, cap, "%s", "app.settings.json"); return 1; }
     char exe[2048];
     if (gmb_paths_exe_dir(exe, sizeof exe) && exe[0])

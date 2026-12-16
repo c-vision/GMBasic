@@ -381,6 +381,7 @@ set(GMB_ALL_SRCS
     src/gmb_connector.c
     # Risoluzione percorsi dati GMBASIC nel MONDO C (config/, rag/, graphs/, build/libs/)
     src/gmb_paths.c
+    src/gmb_paths_host_abi.c
     src/gmb_abi.c
     src/gmb_rdd.c
     src/gmb_rdd_rowbuf.c
@@ -1490,7 +1491,7 @@ set_target_properties(gmb_gfx PROPERTIES
 # gmb_first_use.c: PRIMO USO (librerie di tutti i gruppi + toolchain zig), esposto come
 # `gmbadmin first-use`. Vive qui perché usa SOLO le API di questo target (indice, download,
 # settings, cache) e perché gmbadmin lo linka già: nessuna dipendenza nuova.
-add_library(gmb_boot SHARED src/gmb_boot.c src/gmb_libs_fetch.c src/gmb_paths.c src/gmb_boot_abi_stub.c src/gmb_first_use.c)
+add_library(gmb_boot SHARED src/gmb_boot.c src/gmb_libs_fetch.c src/gmb_paths.c src/gmb_paths_host_abi.c src/gmb_boot_abi_stub.c src/gmb_first_use.c)
 target_include_directories(gmb_boot PRIVATE include src)
 target_link_libraries(gmb_boot PRIVATE ${CMAKE_DL_LIBS})
 if(GMB_CURL_LIB)
@@ -2217,14 +2218,14 @@ target_link_libraries(gmbtheme PRIVATE gmb_runtime)
 gmb_exe_relocatable(gmbtheme)
 
 # Cartella ABI di LLMEnv: settings JSONC (paths.abiDir) + risoluzione alla prima esecuzione. Include il .c: prova anche le statiche.
-add_executable(test_abi_settings tests/test_abi_settings.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c)
+add_executable(test_abi_settings tests/test_abi_settings.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c src/gmb_paths_host_abi.c)
 target_include_directories(test_abi_settings PRIVATE include ${LLMENV}/LLMDesc)
 target_compile_options(test_abi_settings PRIVATE -w)
 add_test(NAME test_abi_settings COMMAND test_abi_settings)
 
 # La cartella ABI presa dall'AMBIENTE (`$LLMDESC_ABI_DIR`) vince sulla scoperta interna e NON
 # finisce nei settings: la prova end-to-end manuale del 2026-11-11 resa permanente e ripetibile.
-add_executable(test_abi_env_precedence tests/test_abi_env_precedence.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c)
+add_executable(test_abi_env_precedence tests/test_abi_env_precedence.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c src/gmb_paths_host_abi.c)
 target_include_directories(test_abi_env_precedence PRIVATE include ${LLMENV}/LLMDesc)
 target_compile_options(test_abi_env_precedence PRIVATE -w)
 add_test(NAME test_abi_env_precedence COMMAND test_abi_env_precedence)
@@ -2232,12 +2233,12 @@ add_test(NAME test_abi_env_precedence COMMAND test_abi_env_precedence)
 # `paths.abiDir` si scrive SOLO in `app.settings.json`: stesso sorgente, due contesti di
 # compilazione — APP (runtime: scrive il file dell'applicazione) e SYSTEM (`gmb_ai_modelio`,
 # `-DGMB_ABI_SCOPE_SYSTEM`: non scrive NULLA, i settings di sistema sono condivisi e versionati).
-add_executable(test_abi_per_app tests/test_abi_per_app.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c)
+add_executable(test_abi_per_app tests/test_abi_per_app.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c src/gmb_paths_host_abi.c)
 target_include_directories(test_abi_per_app PRIVATE include ${LLMENV}/LLMDesc)
 target_compile_options(test_abi_per_app PRIVATE -w)
 add_test(NAME test_abi_per_app COMMAND test_abi_per_app)
 
-add_executable(test_abi_per_app_system tests/test_abi_per_app.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c)
+add_executable(test_abi_per_app_system tests/test_abi_per_app.c ${LLMENV}/LLMDesc/llmdesc.c src/gmb_paths.c src/gmb_paths_host_abi.c)
 target_include_directories(test_abi_per_app_system PRIVATE include ${LLMENV}/LLMDesc)
 target_compile_options(test_abi_per_app_system PRIVATE -w)
 target_compile_definitions(test_abi_per_app_system PRIVATE GMB_ABI_SCOPE_SYSTEM)
