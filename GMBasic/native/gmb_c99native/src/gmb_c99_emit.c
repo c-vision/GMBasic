@@ -7659,6 +7659,27 @@ void emit_str_operand(ctx_t* c, gmb_expr_t* a) {
             return;
         }
     }
+    /* COLLEZIONE (LIST/DICT/HASHSET/QUEUE/...) in contesto STRINGA (`"x" + l`):
+     * resa display compatta `[e, ...]` / `[[k, v], ...]` (gmb_val_to_display), parità
+     * IL CollectionToString/PCode/VM-C. Prima cadeva sul fallback numerico
+     * `gmb_double_to_string(<gmb_list_t>)` → C non compilabile. */
+    if (a && a->kind == GMB_EXPR_VAR && a->var && !strchr(a->var, '.')) {
+        int _ck = gmb_c99_var_coll_kind(c, a->var);
+        if (_ck == 1) {
+            var_t* _lv = lookup_var(c, a->var);
+            sb_put(&c->out, "gmb_val_to_display(gmb_make_val_list(");
+            sb_ident(&c->out, _lv->name);
+            sb_put(&c->out, "))");
+            return;
+        }
+        if (_ck == 2) {
+            var_t* _dv = lookup_var(c, a->var);
+            sb_put(&c->out, "gmb_val_to_display(gmb_make_val_dict(");
+            sb_ident(&c->out, _dv->name);
+            sb_put(&c->out, "))");
+            return;
+        }
+    }
     /* DATETIME in contesto STRINGA (`LEN(NOW)`, concatenazione): il managed rende il valore
      * col formato "dd/MM/yyyy HH:mm:ss"; emettere il seriale OADate grezzo darebbe il NUMERO
      * (o un errore di tipo). Il PRINT ha già il suo ramo dedicato. */
@@ -17806,7 +17827,33 @@ void emit_expr(ctx_t* c, gmb_expr_t* e) {
                 }
             }
         }
-        if (strcmp(op, "+") == 0 && ls == TY_STR && rs == TY_STR) {
+        /* Concat con una COLLEZIONE (`"x" + l` / `l + "x"`): il lato collezione si rende
+         * display compatta `[e, ...]`/`[[k, v], ...]` (gmb_val_to_display), parità
+         * IL CollectionToString/PCode FormatPrintValueCompact/VM-C. Prima finiva in
+         * gmb_double_to_string(<gmb_list_t>) → C non compilabile. NB: la condizione richiede
+         * che UN operando sia DAVVERO una collezione, altrimenti la catena prosegue. */
+        var_t* _cl = (e->left->kind == GMB_EXPR_VAR && e->left->var) ? lookup_var(c, e->left->var) : NULL;
+        var_t* _cr = (e->right->kind == GMB_EXPR_VAR && e->right->var) ? lookup_var(c, e->right->var) : NULL;
+        int _clk = (_cl && !_cl->coll_handle && _cl->gkind) ? (gk_is_list(_cl->gkind) ? 1 : (gk_is_dict(_cl->gkind) ? 2 : 0)) : 0;
+        int _crk = (_cr && !_cr->coll_handle && _cr->gkind) ? (gk_is_list(_cr->gkind) ? 1 : (gk_is_dict(_cr->gkind) ? 2 : 0)) : 0;
+        if (strcmp(op, "+") == 0 && ((_crk && ls == TY_STR) || (_clk && rs == TY_STR))) {
+            if (_crk && ls == TY_STR) {
+                sb_put(&c->out, "gmb_str_concat_owned(");
+                emit_expr(c, e->left);
+                sb_put(&c->out, is_str_temp_expr(c, e->left) ? ", 1, gmb_val_to_display(gmb_make_val_" : ", 0, gmb_val_to_display(gmb_make_val_");
+                sb_put(&c->out, _crk == 1 ? "list(" : "dict(");
+                emit_ident(c, _cr->name);
+                sb_put(&c->out, ")), 1)");
+            } else {
+                sb_put(&c->out, "gmb_str_concat_owned(gmb_val_to_display(gmb_make_val_");
+                sb_put(&c->out, _clk == 1 ? "list(" : "dict(");
+                emit_ident(c, _cl->name);
+                sb_put(&c->out, ")), 1, ");
+                emit_expr(c, e->right);
+                sb_put(&c->out, is_str_temp_expr(c, e->right) ? ", 1)" : ", 0)");
+            }
+        }
+        else if (strcmp(op, "+") == 0 && ls == TY_STR && rs == TY_STR) {
             /* LEAK STRINGHE: un operando TEMPORANEO (letterale, call, concat) è un buffer
              * nuovo che nessun altro possiede → lo si libera subito dopo la concat. Un
              * operando VAR/campo/indice è invece posseduto altrove: NON si tocca. Senza,

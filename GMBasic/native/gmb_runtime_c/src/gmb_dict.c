@@ -1595,6 +1595,15 @@ static void gmb_display_append(gmb_val_t v, char** buf, size_t* cap, size_t* pos
     }
     if (v.kind == GMB_TYPE_INT) n = snprintf(t, sizeof(t), "%lld", (long long)v.v_int);
     else if (v.kind == GMB_TYPE_BOOL) n = snprintf(t, sizeof(t), "%s", v.v_bool ? "-1" : "0");
+    else if (v.kind == GMB_TYPE_DATETIME)
+    {
+        /* DATA/ORA dentro un contenitore/dict: resa canonica dd/mm/yyyy HH:mm:ss
+         * (gmb_dt_datetime_to_string), parità IL/PCode/VM-C. Prima: niente ramo → il
+         * valore spariva (`[[when, ]]`). */
+        gmb_string_t dt = gmb_dt_datetime_to_string(v.v_double);
+        n = snprintf(t, sizeof(t), "%s", dt.data ? dt.data : "");
+        gmb_string_free(&dt);
+    }
     else if (v.kind == GMB_TYPE_DOUBLE)
     {
         double d = v.v_double;

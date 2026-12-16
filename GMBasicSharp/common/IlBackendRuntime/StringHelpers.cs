@@ -53,7 +53,17 @@ public static class StringHelpers
     }
     public static string Str(double value) => CommonLib.StringUtils.Str(value);
     public static double Val(string? value) => CommonLib.ConversionUtils.Val(value);
-    public static string CStr(object? value) => CommonLib.ConversionUtils.CStr(value);
+    /* CSTR di una COLLEZIONE (LIST/DICT/...): resa display compatta `[e, ...]` /
+     * `[[k, v], ...]` (CollectionToString), parità PCode FormatPrintValueCompact/VM-C/
+     * C99Native gmb_val_to_display. Prima cadeva su ConversionUtils.CStr → ToString() CLR
+     * ("System.Collections.Generic.List`1[System.Object]"). Il controllo __err__ resta in
+     * ConversionUtils.CStr (che gestisce il dict ERR prima di questo ramo). */
+    public static string CStr(object? value) =>
+        value is System.Collections.IDictionary d && d.Contains("__err__")
+            ? CommonLib.ConversionUtils.CStr(value)
+            : value is System.Collections.IEnumerable and not string and not byte[]
+                ? IlRuntime.CollectionToString(value)
+                : CommonLib.ConversionUtils.CStr(value);
     public static string Hex(long value) => CommonLib.ConversionUtils.Hex(value);
     public static string Oct(long value) => CommonLib.ConversionUtils.Oct(value);
     public static string Bin(long value) => CommonLib.ConversionUtils.Bin(value);

@@ -1878,6 +1878,28 @@ static int cv_cstr(ctx_t* c, gmb_expr_t** a, int n) {
             }
         }
     }
+    /* COLLEZIONE (LIST/DICT/HASHSET/QUEUE/...): CSTR → resa display compatta
+     * `[e, ...]` / `[[k, v], ...]` (gmb_val_to_display del runtime condiviso), parità
+     * IL CollectionToString/PCode FormatPrintValueCompact/VM-C. Prima cadeva sul
+     * fallback numerico → `gmb_str_basic(<gmb_list_t>)`, C NON compilabile
+     * ("passing 'gmb_list_t' to parameter of incompatible type 'gmb_double_t'"). */
+    if (a[0] && a[0]->kind == GMB_EXPR_VAR && a[0]->var && !strchr(a[0]->var, '.')) {
+        int _ck = gmb_c99_var_coll_kind(c, a[0]->var);
+        if (_ck == 1) {
+            var_t* _lv = lookup_var(c, a[0]->var);
+            sb_put(&c->out, "gmb_val_to_display(gmb_make_val_list(");
+            emit_ident(c, _lv->name);
+            sb_put(&c->out, "))");
+            return 1;
+        }
+        if (_ck == 2) {
+            var_t* _dv = lookup_var(c, a[0]->var);
+            sb_put(&c->out, "gmb_val_to_display(gmb_make_val_dict(");
+            emit_ident(c, _dv->name);
+            sb_put(&c->out, "))");
+            return 1;
+        }
+    }
     { int _t = etype(c, a[0]);
       if (_t == TY_STR) emit_expr(c, a[0]);
       /* TY_VAL (campo nudo DBF/RDD): CSTR del val → gmb_cstr_val (stringa → TESTO del campo). */

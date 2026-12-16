@@ -602,6 +602,12 @@ if (args.Length > 0) { try { var sizes = new List<int>(); foreach (var a in args
                      * separatore decimale VIRGOLA con locale it-IT ("12,34" invece di "12.34",
                      * divergenza IL vs PCode). Riferimento: ConversionUtils.CStr (InvariantCulture). */
                     else if (args[0] is decimal dec) cs = dec.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    /* COLLEZIONE (LIST/DICT/...): resa display compatta `[e, ...]` /
+                     * `[[k, v], ...]` (FormatPrintValueCompact), parità IL/VM-C/C99Native.
+                     * Prima cadeva su ToString() CLR → "System.Collections.Generic.List`1[…]". */
+                    else if (args[0] is System.Collections.IDictionary or System.Collections.IEnumerable
+                             && args[0] is not string && args[0] is not byte[])
+                        cs = FormatPrintValueCompact(args[0]);
                     else cs = args[0]?.ToString() ?? "";
                     /* Spazio iniziale per NUMERI non negativi (parità ConversionUtils.CStr C#/IL):
                      * mancavano decimal (CURRENCY) e i tipi interi lunghi → Saldo/RECSIZE senza

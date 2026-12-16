@@ -511,6 +511,12 @@ snprintf(ebuf, sizeof(ebuf), "%.15g", d);
                         print_buf_add(&ob, &oc, &ol, e.v_bool ? "-1" : "0");
                     } else if (e.kind == GMB_TYPE_STRING && e.v_string.data) {
                         print_buf_add(&ob, &oc, &ol, e.v_string.data);
+                    } else if (e.kind == GMB_TYPE_DATETIME) {
+                        /* DATA/ORA annidata in una lista: resa canonica dd/mm/yyyy HH:mm:ss
+                         * (gmb_dt_datetime_to_string), parità IL/PCode/VM-C. Prima: "0"/vuoto. */
+                        gmb_string_t dt = gmb_dt_datetime_to_string(e.v_double);
+                        if (dt.data) print_buf_add(&ob, &oc, &ol, dt.data);
+                        gmb_string_free(&dt);
                     } else if (e.kind == GMB_TYPE_OBJECT || e.kind == GMB_TYPE_ARRAY) {
                         /* Elemento ANNIDATO (lista/dict dentro una lista JSON): resa compatta
                          * ricorsiva via gmb_val_to_display ([[k, v]] / [e, ...]) — parità

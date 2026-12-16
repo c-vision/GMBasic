@@ -3451,6 +3451,19 @@ void gmb_format_value(char* buf, size_t cap, gmb_stack_entry_t e)
                     gmb_string_free(&disp);
                     continue;
                 }
+                /* DATA/ORA annidata (CTOD/NOW in una lista ANY): resa canonica dd/mm/yyyy
+                 * HH:mm:ss (gmb_dt_datetime_to_string), parità IL/PCode/C99Native. Prima
+                 * cadeva nel ramo scalare → "0". */
+                if (v.kind == GMB_TYPE_DATETIME) {
+                    gmb_string_t dt = gmb_dt_datetime_to_string(v.v_double);
+                    const char* ds = dt.data ? dt.data : "";
+                    size_t dl = strlen(ds);
+                    size_t room = (o + 2 < cap) ? (cap - 2 - o) : 0;
+                    if (dl > room) dl = room;
+                    memcpy(buf + o, ds, dl); o += dl;
+                    gmb_string_free(&dt);
+                    continue;
+                }
                 char tmpb[64];
                 if (v.kind == GMB_TYPE_DOUBLE) {
                     double d = v.v_double;
@@ -3520,6 +3533,13 @@ void gmb_format_value(char* buf, size_t cap, gmb_stack_entry_t e)
                     buf[o++] = ']';
                     continue;
                 }
+                else if (v.kind == GMB_TYPE_DATETIME) {
+                    /* DATA/ORA annidata in un dict: resa canonica dd/mm/yyyy HH:mm:ss
+                     * (gmb_dt_datetime_to_string), parità IL/PCode/C99Native. Prima: "" . */
+                    gmb_string_t dt = gmb_dt_datetime_to_string(v.v_double);
+                    snprintf(tmp, sizeof(tmp), "%s", dt.data ? dt.data : "");
+                    gmb_string_free(&dt);
+                }
                 else snprintf(tmp, sizeof(tmp), "");
                 size_t tl = strlen(tmp);
                 if (o + tl >= cap - 2) tl = (cap - 2) > o ? (cap - 2 - o) : 0;
@@ -3569,6 +3589,12 @@ void gmb_format_value(char* buf, size_t cap, gmb_stack_entry_t e)
                     memcpy(buf + o, ds, dl); o += dl;
                     gmb_string_free(&disp);
                     continue;
+                }
+                else if (v.kind == GMB_TYPE_DATETIME) {
+                    /* DATA/ORA annidata in una collezione: resa canonica. */
+                    gmb_string_t dt = gmb_dt_datetime_to_string(v.v_double);
+                    snprintf(tmp, sizeof(tmp), "%s", dt.data ? dt.data : "");
+                    gmb_string_free(&dt);
                 }
                 else snprintf(tmp, sizeof(tmp), "0");
                 size_t tl = strlen(tmp);

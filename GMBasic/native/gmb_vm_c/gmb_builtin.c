@@ -316,6 +316,21 @@ static void gmb_bf_7(gmb_vm_t* vm, gmb_stack_entry_t* args, int argc, int func_c
                 gmb_obj_string_t* s = gmb_str_cstr(sv);
                 bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING;
             }
+            else if (args[0].type == 2 && args[0].ref
+                     && (args[0].ref->kind == GMB_OBJ_LIST || args[0].ref->kind == GMB_OBJ_DICT
+                         || args[0].ref->kind == GMB_OBJ_COLLECTION))
+            {
+                /* CSTR di una COLLEZIONE (LIST/DICT/HASHSET/QUEUE/STACK/...): resa display
+                 * compatta `[e, ...]` / `[[k, v], ...]` via gmb_format_value (lo STESSO
+                 * formatter di PRINT, canone VM/C), parità IL CollectionToString/PCode
+                 * FormatPrintValueCompact/C99Native. Così CSTR(collezione) == PRINT(collezione).
+                 * Prima cadeva nel ramo numerico finale → " 0" per liste/dict e vuoto per le
+                 * collezioni a handle. Il dict ERR è già gestito sopra (ritorna prima). */
+                char cb[8192];
+                gmb_format_value(cb, sizeof(cb), args[0]);
+                gmb_obj_string_t* s = gmb_str_cstr(cb);
+                bout->is_num = 0; bout->result_ref = (gmb_obj_t*)s; bout->result_ref_bt = GMB_BT_STRING;
+            }
             else if (args[0].basic_type == GMB_BT_BOOL)
             {
                 /* CSTR(booleano) = "True"/"False" (parità ConversionUtils.CStr); il rendering

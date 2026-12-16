@@ -21566,6 +21566,11 @@ public static double TextWidth(string s)
         double d => d.ToString("G15", System.Globalization.CultureInfo.InvariantCulture),
         string s => s,
         bool b => b ? "-1" : "0",
+        // DATA/ORA annidata in una collezione: "dd/MM/yyyy HH:mm:ss" (stesso canone del
+        // DateTime top-level di PrintFormatValueCore e di gmb_dt_datetime_to_string lato C).
+        // Prima cadeva su IFormattable → ToString(invariant) = formato US "M/d/yyyy h:mm:ss"
+        // ("12/14/2026 00:00:00"), divergenza da PCode/VM-C/C99 (14/12/2026 00:00:00).
+        DateTime dt => dt.ToString("dd/MM/yyyy HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
         // Collezioni ANNIDATE (valore di un dict JSON o di una lista): resa compatta
         // ricorsiva `[[k, v], ...]` / `[e1, e2, ...]`, parità PCode FormatPrintValueCompact
         // e C99Native gmb_val_to_display. Prima cadevano sul default `value.ToString()` CLR
@@ -21822,14 +21827,18 @@ public static double TextWidth(string s)
             ? d.Keys.Cast<object?>().Select(k => k?.ToString() ?? "").ToArray()
             : null;
 
-    /// <summary>PRINT di una collezione (LIST/DICT/HASHSET/...): "[a, b, c]" / "{k: v, ...}"
-    /// — prima EmitToString lanciava (ListType non mappato) per un PRINT diretto.</summary>
+    /// <summary>PRINT/CSTR di una collezione (LIST/DICT/HASHSET/...): "[a, b, c]" /
+    /// "[[k, v], ...]" — prima EmitToString lanciava (ListType non mappato) per un PRINT
+    /// diretto. Il DICT usa `[[k, v], ...]` (canone display di PrintFormatValueCore/VM-C/
+    /// PCode/C99Native): prima rendeva `{k: v}`, divergendo dalla concatenazione stringa
+    /// (`"" + dict` dava `{n: 42}` su IL contro `[[n, 42]]` sulle altre 3 gambe).</summary>
     public static string CollectionToString(object? value)
     {
         if (value is null) return "";
         if (value is string) return (string)value;
         if (value is System.Collections.IDictionary dict)
-            return "{" + string.Join(", ", dict.Keys.Cast<object?>().Select(k => JsonValueToString(k) + ": " + JsonValueToString(dict[k!]))) + "}";
+            return "[" + string.Join(", ", dict.Keys.Cast<object?>().Select(k =>
+                "[" + JsonValueToString(k) + ", " + JsonValueToString(dict[k!]) + "]")) + "]";
         if (value is System.Collections.IEnumerable en && value is not byte[])
             return "[" + string.Join(", ", en.Cast<object?>().Select(JsonValueToString)) + "]";
         return JsonValueToString(value);
