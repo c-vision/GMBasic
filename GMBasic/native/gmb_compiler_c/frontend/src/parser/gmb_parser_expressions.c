@@ -923,7 +923,16 @@ gmb_expr_t* gmb_p_parse_primary(gmb_parser_t* p)
         args[0] = src;
         return gmb_expr_call("_macro_", args, 1, line);
     }
-    if (t->kind == GMB_TOK_Number) {
+    if (t->kind == GMB_TOK_Number
+        /* Un numero di riga in POSIZIONE DI OPERANDO è un valore numerico: il lexer marca
+         * come LineNumber le cifre a inizio riga LOGICA, e il ':' (separatore di statement
+         * e — erroneamente — anche il ':' del ternario/dict) riapre una riga logica
+         * (gmb_lexer.c: `at_line_start = (k == GMB_TOK_Colon)`). Così `cond ? a : 2 + 1`
+         * lessa il `2` dopo il ':' come LineNumber: qui va letto come il numero 2 (parità
+         * col front-end C#, che non ha questo artefatto). Prima veniva degradato a una
+         * variabile implicita "2"; ora, con la guardia anti-operatore nel ramo dei nomi,
+         * va gestito esplicitamente come numero. */
+        || t->kind == GMB_TOK_LineNumber) {
         gmb_p_adv(p);
         char buf[64]; int l = t->length < 63 ? t->length : 63;
         memcpy(buf, t->lexeme, (size_t)l); buf[l] = 0;
@@ -1746,7 +1755,32 @@ gmb_expr_t* gmb_p_parse_primary(gmb_parser_t* p)
         gmb_p_set_err(p, "lambda: atteso '=>' o corpo tra graffe", line);
         return gmb_expr_call("_fn_", NULL, 0, line);
     }
-    if (t->kind == GMB_TOK_Identifier || (t->kind >= GMB_TOK_Define)) {
+    /* Token non classificabile come nome (operatore/delimitatore o carattere ignoto): NON è un
+     * atomo di espressione. Parità col front-end C# (IsValidNameToken/ParsePrimaryAtom), che
+     * rifiuta gli operatori e i delimitatori in posizione di operando con "Expected an
+     * expression atom.". Prima questo ramo permissivo accettava QUALUNQUE token con kind
+     * `>= GMB_TOK_Define` (GMB_TOK_Unknown, GMB_TOK_Undef, Eof, Newline… E gli operatori
+     * LessThan/GreaterThan/…): così il secondo '<' di `1 << 10` (che non è un operatore del
+     * linguaggio) diventava una variabile implicita col nome "<", emessa come `_3C` —
+     * C compilabile ma errato, senza alcun errore. */
+    if (t->kind == GMB_TOK_Identifier
+        || (t->kind >= GMB_TOK_Define
+            && t->kind != GMB_TOK_Unknown && t->kind != GMB_TOK_Undef
+            && t->kind != GMB_TOK_Eof && t->kind != GMB_TOK_Newline
+            && t->kind != GMB_TOK_LineNumber
+            && t->kind != GMB_TOK_LeftParen && t->kind != GMB_TOK_RightParen
+            && t->kind != GMB_TOK_LeftBracket && t->kind != GMB_TOK_RightBracket
+            && t->kind != GMB_TOK_LeftBrace && t->kind != GMB_TOK_RightBrace
+            && t->kind != GMB_TOK_Comma && t->kind != GMB_TOK_Semicolon
+            && t->kind != GMB_TOK_Colon && t->kind != GMB_TOK_DictColon
+            && t->kind != GMB_TOK_Dot && t->kind != GMB_TOK_Equal
+            && t->kind != GMB_TOK_Arrow && t->kind != GMB_TOK_FatArrow
+            && t->kind != GMB_TOK_Plus && t->kind != GMB_TOK_Minus
+            && t->kind != GMB_TOK_Divide && t->kind != GMB_TOK_IntegerDivide
+            && t->kind != GMB_TOK_Power && t->kind != GMB_TOK_Hash
+            && t->kind != GMB_TOK_Ampersand && t->kind != GMB_TOK_NotEqual
+            && t->kind != GMB_TOK_LessThan && t->kind != GMB_TOK_LessEqual
+            && t->kind != GMB_TOK_GreaterThan && t->kind != GMB_TOK_GreaterEqual)) {
         /* può essere chiamata di funzione (identifier '('), variabile o member access (a.b) */
         gmb_p_adv(p);
         char name[128]; int l = t->length < 127 ? t->length : 127;
@@ -2233,6 +2267,15 @@ gmb_expr_t* gmb_p_parse_primary(gmb_parser_t* p)
         }
         return gmb_expr_var(name, line);
     }
-    gmb_p_set_err(p, "espressione non valida", t->line);
+    /* Token in posizione di operando che non può iniziare un atomo (operatore/delimitatore
+     * o carattere ignoto): errore esplicito. Parità con il front-end C# ("Expected an
+     * expression atom."). Il messaggio cita il lessema offensivo per rendere riconoscibile
+     * la causa (es. il '+' o il '<' residuo di `+ + 1` / `1 << 10`). */
+    {
+        char mb[96];
+        char ch = (t->length > 0) ? t->lexeme[0] : '?';
+        snprintf(mb, sizeof mb, "espressione non valida: carattere inatteso '%c'", ch);
+        gmb_p_set_err(p, mb, t->line);
+    }
     return NULL;
 }
