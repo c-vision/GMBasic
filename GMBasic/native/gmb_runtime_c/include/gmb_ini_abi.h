@@ -1,0 +1,25 @@
+/* ============================================================================
+ * gmb_ini_abi.h — ABI piatta per CommonLib.FileReadWriteUtils (ReadValue/ReadSection/
+ * ReadSectionObject/WriteValue/WriteSection). I kernel INI/JSONC vivono in gmb_file.c
+ * (gmb_ini_*); qui solo free e due wrapper (dict JSON e write_section da stringhe).
+ * ============================================================================ */
+#ifndef GMB_INI_ABI_H
+#define GMB_INI_ABI_H
+
+#include "gmb_runtime.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void gmb_ini_free(void* p);
+void gmb_ini_free_section(char** lines, int count);
+int  gmb_ini_abi_section_object_json(const char* path, const char* section, char** out_json);
+int  gmb_ini_abi_write_section(const char* path, const char* section,
+                               const char* const* keys, const char* const* values, int count);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GMB_INI_ABI_H */

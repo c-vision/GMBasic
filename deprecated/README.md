@@ -580,3 +580,18 @@ pubblica e la conversione OADate ↔ DateTime/DateOnly/TimeOnly. Originale in
 Verifica: nuovo `DateUtilsCBackedTests` 2/2; MiniTest datetime (dateadd, datediff, dateedge,
 dateserial, ctod, dtoc, dtos_stod, cdow_cmonth, isoweek, eomonth, unixts, date_time_canon,
 time_hms, time_now, ymd/ymd2/ymd3) verdi su IL/PCode con output identico all'oracolo.
+
+## commonlib/io/ — FileReadWriteUtils INI/JSONC sul runtime C condiviso (1 file, 621 righe)
+
+`FileReadWriteUtils.cs`: `ReadValue`, `ReadSection`, `ReadSectionObject`, `WriteValue` e
+`WriteSection` (parsing INI/JSONC, coerzione tipizzata e scrittura a sezioni) non
+reimplementano piu' nulla in managed: delegano ai kernel C `gmb_ini_*` di `gmb_file.c`
+(usati anche da VM/C e C99Native) tramite le nuove funzioni piatte `gmb_ini_abi.c`
+(`gmb_ini_abi_section_object_json` che serializza il dict C in JSON canonico,
+`gmb_ini_abi_write_section`, `gmb_ini_free`, `gmb_ini_free_section`) e
+`FileReadWriteNative.cs`; in managed restano i wrapper `System.IO.File`/`BinaryReader`,
+`SplitCsvLine` e la conversione del JSON C nei tipi managed (`long`/`double`/bool -1/0/
+`string`/dict/list). Originale in `deprecated/commonlib/io/FileReadWriteUtils.cs`.
+Verifica: nuovo `FileReadWriteCBackedTests` 3/3; MiniTest json (readvalue, readsection,
+readsection_json, commands, commands_variants, json_all) verdi su IL/PCode con output
+identico all'oracolo.

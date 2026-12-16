@@ -1,0 +1,97 @@
+// FILE: tests/GMBASIC.IlBackend.Tests/FileReadWriteCBackedTests.cs
+// Verifica gli helper INI/JSONC sul runtime C condiviso (gmb_file.c / gmb_ini_abi.c).
+using System.Globalization;
+using CommonLib;
+using Xunit;
+
+namespace Basic.IlBackend.Tests;
+
+public class FileReadWriteCBackedTests
+{
+    private static string NewDir()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "gmb_frw_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
+    [Fact]
+    public void ReadValue_Ini_And_Json()
+    {
+        var dir = NewDir();
+        try
+        {
+            var ini = Path.Combine(dir, "s.ini");
+            File.WriteAllText(ini, "[sec]\nkey=42\nother=hello\n");
+            Assert.Equal("42", FileReadWriteUtils.ReadValue(ini, "sec", "key", "MISS"));
+            Assert.Equal("MISS", FileReadWriteUtils.ReadValue(ini, "sec", "nope", "MISS"));
+            Assert.Equal("MISS", FileReadWriteUtils.ReadValue(Path.Combine(dir, "no.ini"), "sec", "key", "MISS"));
+            Assert.Equal(2, FileReadWriteUtils.FileError);
+
+            var json = Path.Combine(dir, "app.json");
+            File.WriteAllText(json, "// commento JSONC\n{\"db\":{\"host\":\"db.local\",\"port\":5432}}");
+            Assert.Equal("db.local", FileReadWriteUtils.ReadValue(json, "db", "host", ""));
+            Assert.Equal("5432", FileReadWriteUtils.ReadValue(json, "db", "port", ""));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void ReadSection_And_SectionObject()
+    {
+        var dir = NewDir();
+        try
+        {
+            var ini = Path.Combine(dir, "rs.ini");
+            File.WriteAllText(ini, "[net]\nhost=example.com\nport=8080\nflag=true\nratio=1.5\n");
+            Assert.Contains("host=example.com", FileReadWriteUtils.ReadSection(ini, "net"));
+            var sec = FileReadWriteUtils.ReadSectionObject(ini, "net");
+            Assert.Equal("example.com", sec["host"]);
+            Assert.Equal(8080L, sec["port"]);
+            Assert.Equal(-1.0, sec["flag"]);
+            Assert.Equal(1.5, sec["ratio"]);
+
+            var json = Path.Combine(dir, "rj.json");
+            File.WriteAllText(json, "{\"db\":{\"host\":\"db.local\",\"port\":5432,\"on\":true}}");
+            var jsec = FileReadWriteUtils.ReadSectionObject(json, "db");
+            Assert.Equal("db.local", jsec["host"]);
+            Assert.Equal(5432L, jsec["port"]);
+            Assert.Equal(-1.0, jsec["on"]);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void WriteValue_And_WriteSection()
+    {
+        var dir = NewDir();
+        try
+        {
+            var file = Path.Combine(dir, "app.settings.json");
+            FileReadWriteUtils.WriteValue(file, "SecA", "Key1", "Val1");
+            Assert.Equal("Val1", FileReadWriteUtils.ReadValue(file, "SecA", "Key1", "MISS"));
+            FileReadWriteUtils.WriteValue(file, "SecA", "Key1", "Val2");
+            Assert.Equal("Val2", FileReadWriteUtils.ReadValue(file, "SecA", "Key1", "MISS"));
+
+            var values = new Dictionary<string, object?>
+            {
+                ["Host"] = "h1",
+                ["Timeout"] = 1,
+            };
+            FileReadWriteUtils.WriteSection(file, "SecB", values);
+            var sec = FileReadWriteUtils.ReadSectionObject(file, "SecB");
+            Assert.Equal("h1", sec["Host"]);
+            Assert.Equal(1L, sec["Timeout"]);
+
+            values["Host"] = "h2";
+            values["Timeout"] = 2;
+            FileReadWriteUtils.WriteSection(file, "SecB", values);
+            var sec2 = FileReadWriteUtils.ReadSectionObject(file, "SecB");
+            Assert.Equal("h2", sec2["Host"]);
+            Assert.Equal(2L, sec2["Timeout"]);
+            Assert.Equal("Val2", FileReadWriteUtils.ReadValue(file, "SecA", "Key1", "MISS"));
+            Assert.Equal("x", FileReadWriteUtils.ReadValue(Path.Combine(dir, "missing"), "", "k", "x"));
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

@@ -1,5 +1,6 @@
 // FILE: CommonLib.FileReadWriteUtils.cs
 
+using System.Runtime.InteropServices;
 using System.Text;
 
 /* 
@@ -352,66 +353,45 @@ public static class FileReadWriteUtils
     public static string ReadValue(string file, string section, string key, string defaultValue = "") {
         try {
             if (!File.Exists(file)) { _lastFileError = 2; return defaultValue; }
-            var text = File.ReadAllText(file);
-            if (IsJsonContent(text))
-            {
-                var clean = StripJsonComments(text);
-                var v = ReadJsonValue(clean, section, key);
-                return v ?? defaultValue;
-            }
-            return ReadIniValue(text, section, key, defaultValue);
+            var p = FileReadWriteNative.ReadValue(file, section, key, defaultValue);
+            if (p == IntPtr.Zero) { _lastFileError = 0; return defaultValue; }
+            try { _lastFileError = 0; return Marshal.PtrToStringUTF8(p) ?? defaultValue; }
+            finally { FileReadWriteNative.Free(p); }
         } catch { _lastFileError = 1; return defaultValue; }
     }
     public static string[] ReadSection(string file, string section) {
         try {
             if (!File.Exists(file)) { _lastFileError = 2; return Array.Empty<string>(); }
-            var text = File.ReadAllText(file);
-            if (IsJsonContent(text))
-            {
-                var clean = StripJsonComments(text);
-                var keys = ReadJsonSectionKeys(clean, section);
-                if (keys is not null) { _lastFileError = 0; return keys; }
-            }
-            return ReadIniSection(text, section);
+            var lines = FileReadWriteNative.ReadSection(file, section, out var count);
+            try {
+                var result = new string[count];
+                for (var i = 0; i < count; i++) {
+                    var p = Marshal.ReadIntPtr(lines, i * IntPtr.Size);
+                    result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+                }
+                _lastFileError = 0;
+                return result;
+            } finally { FileReadWriteNative.FreeSection(lines, count); }
         } catch { _lastFileError = 1; return Array.Empty<string>(); }
     }
 
     /// <summary>READSECTION come OGGETTO sezione (parità canone VM/C): ritorna un
-    /// Dictionary&lt;string,object?&gt; chiave→valore della sezione (formato JSON/JSONC o INI),
-    /// così un accesso campo `sezione.Campo` legge il VALORE e `.Count` il numero di chiavi.
-    /// (Il read di <see cref="ReadSection"/> ritorna solo nomi chiave/righe.) Valori INI
-    /// coerced: long → double → bool → string; JSON via parse tipizzato.</summary>
+    /// Dictionary&lt;string,object?&gt; chiave→valore della sezione (formato JSON/JSONC o INI).
+    /// Parsing/coercizione nel runtime C (`gmb_ini_section_to_dict_val`); qui la conversione
+    /// del JSON canonico nei tipi managed (long/double/-1.0/0.0/string/dict/list).</summary>
     public static System.Collections.Generic.Dictionary<string, object?> ReadSectionObject(string file, string section) {
         var result = new System.Collections.Generic.Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
         try {
             if (!File.Exists(file)) { _lastFileError = 2; return result; }
-            var text = File.ReadAllText(file);
-            if (IsJsonContent(text))
-            {
-                var clean = StripJsonComments(text);
-                using var doc = System.Text.Json.JsonDocument.Parse(clean);
-                var target = string.IsNullOrEmpty(section) ? doc.RootElement
-                    : (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
-                        && doc.RootElement.TryGetProperty(section, out var sec)
-                        && sec.ValueKind == System.Text.Json.JsonValueKind.Object ? sec : default);
-                if (target.ValueKind != System.Text.Json.JsonValueKind.Object) { _lastFileError = 1; return result; }
-                foreach (var p in target.EnumerateObject())
-                    result[p.Name] = JsonElementToValue(p.Value);
-                _lastFileError = 0; return result;
-            }
-            // INI: [section] + key=value
-            var lines = text.Replace("\r\n", "\n").Split('\n');
-            bool inSec = string.IsNullOrEmpty(section);
-            foreach (var raw in lines)
-            {
-                var t = raw.Trim();
-                if (t.StartsWith("[") && t.EndsWith("]"))
-                { inSec = t[1..^1].Equals(section, StringComparison.OrdinalIgnoreCase); continue; }
-                if (!inSec || t.Length == 0 || t.StartsWith(";") || t.StartsWith("#")) continue;
-                int eq = t.IndexOf('=');
-                if (eq <= 0) continue;
-                result[t[..eq].Trim()] = CoerceScalar(t[(eq + 1)..].Trim());
-            }
+            if (FileReadWriteNative.SectionObjectJson(file, section, out var p) != 0 || p == IntPtr.Zero)
+            { _lastFileError = 1; return result; }
+            string json;
+            try { json = Marshal.PtrToStringUTF8(p) ?? "{}"; }
+            finally { FileReadWriteNative.Free(p); }
+            using var doc = System.Text.Json.JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object)
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                    result[prop.Name] = JsonElementToValue(prop.Value);
             _lastFileError = 0;
         } catch { _lastFileError = 1; }
         return result;
@@ -438,146 +418,12 @@ public static class FileReadWriteUtils
         }
     }
 
-    private static object? CoerceScalar(string v)
-    {
-        if (v.Length == 0) return "";
-        if (v.Equals("true", StringComparison.OrdinalIgnoreCase)) return -1.0;
-        if (v.Equals("false", StringComparison.OrdinalIgnoreCase)) return 0.0;
-        if (long.TryParse(v, System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture, out var lg)) return lg;
-        if (double.TryParse(v, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out var db)) return db;
-        return v;
-    }
-
-    /// <summary>True se il contenuto (dopo BOM/spazi E rimozione di eventuali commenti JSONC
-    /// iniziali, es. "// FILE: ...") inizia con '{' → JSON.</summary>
-    private static bool IsJsonContent(string text)
-    {
-        if (string.IsNullOrEmpty(text)) return false;
-        var t = StripJsonComments(text).TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
-        return t.StartsWith('{');
-    }
-
-    /// <summary>Rimuove commenti // e /* */ (JSONC) fuori dalle stringhe, per permettere la
-    /// lettura di file come system.settings.json (template con commenti).</summary>
-    internal static string StripJsonComments(string text)
-    {
-        var sb = new StringBuilder(text.Length);
-        var inStr = false;
-        for (var i = 0; i < text.Length; i++)
-        {
-            var c = text[i];
-            if (inStr)
-            {
-                sb.Append(c);
-                if (c == '\\' && i + 1 < text.Length) { sb.Append(text[++i]); continue; }
-                if (c == '"') inStr = false;
-                continue;
-            }
-            if (c == '"') { inStr = true; sb.Append(c); continue; }
-            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
-            { while (i < text.Length && text[i] != '\n') i++; continue; }
-            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
-            { i += 2; while (i + 1 < text.Length && !(text[i] == '*' && text[i + 1] == '/')) i++; i++; continue; }
-            sb.Append(c);
-        }
-        return sb.ToString();
-    }
-
-    private static string? ReadJsonValue(string text, string section, string key)
-    {
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(StripJsonComments(text));
-            var root = doc.RootElement;
-            if (!string.IsNullOrEmpty(section) && root.TryGetProperty(section, out var secObj) && secObj.ValueKind == System.Text.Json.JsonValueKind.Object)
-                return ReadJsonScalar(secObj, key);
-            if (string.IsNullOrEmpty(section))
-                return ReadJsonScalar(root, key);
-            return null;
-        }
-        catch { return null; }
-    }
-
-    private static string? ReadJsonScalar(System.Text.Json.JsonElement obj, string key)
-    {
-        if (obj.ValueKind != System.Text.Json.JsonValueKind.Object || !obj.TryGetProperty(key, out var el)) return null;
-        return el.ValueKind switch
-        {
-            System.Text.Json.JsonValueKind.String => el.GetString(),
-            System.Text.Json.JsonValueKind.Number => el.GetRawText(),
-            System.Text.Json.JsonValueKind.True => "true",
-            System.Text.Json.JsonValueKind.False => "false",
-            System.Text.Json.JsonValueKind.Null => null,
-            _ => null,
-        };
-    }
-
-    /// <summary>Per JSON: ritorna le chiavi di primo livello della sezione (oggetto), o dell'oggetto
-    /// radice se section è vuota; null se la sezione non esiste o non è un oggetto.</summary>
-    private static string[]? ReadJsonSectionKeys(string text, string section)
-    {
-        try
-        {
-            using var doc = System.Text.Json.JsonDocument.Parse(StripJsonComments(text));
-            var root = doc.RootElement;
-            var target = string.IsNullOrEmpty(section) ? root
-                : (root.TryGetProperty(section, out var s) && s.ValueKind == System.Text.Json.JsonValueKind.Object ? s : default);
-            if (target.ValueKind != System.Text.Json.JsonValueKind.Object) return null;
-            var list = new List<string>();
-            foreach (var p in target.EnumerateObject()) list.Add(p.Name);
-            return list.ToArray();
-        }
-        catch { return null; }
-    }
-
-    private static string ReadIniValue(string text, string section, string key, string defaultValue)
-    {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        bool inSec = string.IsNullOrEmpty(section);
-        foreach (var raw in lines) { var t = raw.Trim(); if (t.StartsWith("[") && t.EndsWith("]")) { inSec = t[1..^1].Equals(section, StringComparison.OrdinalIgnoreCase); continue; } if (!inSec) continue; int eq = t.IndexOf('='); if (eq < 0) continue; if (t[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) return t[(eq+1)..].Trim(); }
-        _lastFileError = 0; return defaultValue;
-    }
-
-    private static string[] ReadIniSection(string text, string section)
-    {
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        var r = new List<string>(); bool inSec = string.IsNullOrEmpty(section);
-        foreach (var raw in lines) { var t = raw.Trim(); if (t.StartsWith("[") && t.EndsWith("]")) { inSec = t[1..^1].Equals(section, StringComparison.OrdinalIgnoreCase); continue; } if (!inSec) continue; if (t.Length > 0 && !t.StartsWith(";") && !t.StartsWith("#")) r.Add(t); }
-        _lastFileError = 0; return r.ToArray();
-    }
-
     /// <summary>Scrive (o aggiorna) la coppia key=value nel file di configurazione, in formato
     /// INI compatibile con <see cref="ReadValue"/>: righe `[section]` e `key=value`. Se il file
     /// non esiste lo crea; se la chiave esiste già nella sezione la aggiorna in-place.</summary>
     public static void WriteValue(string file, string section, string key, string value) {
         try {
-            var lines = new List<string>();
-            if (File.Exists(file)) lines.AddRange(File.ReadAllLines(file));
-            var inSec = string.IsNullOrEmpty(section);
-            int secStart = -1, secEnd = lines.Count, keyLine = -1;
-            for (var i = 0; i < lines.Count; i++) {
-                var t = lines[i].Trim();
-                if (t.StartsWith("[") && t.EndsWith("]")) {
-                    if (inSec) { secEnd = i; break; }
-                    if (t[1..^1].Equals(section, StringComparison.OrdinalIgnoreCase)) { inSec = true; secStart = i; }
-                }
-                else if (inSec) {
-                    var eq = t.IndexOf('=');
-                    if (eq > 0 && t[..eq].Trim().Equals(key, StringComparison.OrdinalIgnoreCase)) keyLine = i;
-                }
-            }
-            if (keyLine >= 0) { lines[keyLine] = key + "=" + value; }
-            else {
-                if (secStart < 0 && !string.IsNullOrEmpty(section)) {
-                    if (lines.Count > 0 && lines[^1].Trim().Length > 0) lines.Add("");
-                    lines.Add("[" + section + "]");
-                    secEnd = lines.Count;
-                }
-                lines.Insert(Math.Max(secStart + 1, secEnd == lines.Count ? lines.Count : secEnd), key + "=" + value);
-            }
-            File.WriteAllLines(file, lines, Encoding.UTF8);
+            FileReadWriteNative.WriteValue(file, section, key, value);
             _lastFileError = 0;
         } catch { _lastFileError = 1; }
     }
@@ -588,32 +434,29 @@ public static class FileReadWriteUtils
     /// righe della sezione prima di scrivere le nuove.</summary>
     public static void WriteSection(string file, string section, System.Collections.Generic.IDictionary<string, object?> values) {
         try {
-            var lines = new List<string>();
-            if (File.Exists(file)) lines.AddRange(File.ReadAllLines(file));
-            // Trova l'intervallo della sezione esistente (inizio e fine).
-            var inSec = string.IsNullOrEmpty(section);
-            int secStart = -1, secEnd = lines.Count;
-            for (var i = 0; i < lines.Count; i++) {
-                var t = lines[i].Trim();
-                if (t.StartsWith("[") && t.EndsWith("]")) {
-                    if (inSec) { secEnd = i; break; }
-                    if (t[1..^1].Equals(section, StringComparison.OrdinalIgnoreCase)) { inSec = true; secStart = i; }
+            var n = values?.Count ?? 0;
+            var keys = new IntPtr[n];
+            var vals = new IntPtr[n];
+            var keyBuf = n > 0 ? Marshal.AllocHGlobal(IntPtr.Size * n) : IntPtr.Zero;
+            var valBuf = n > 0 ? Marshal.AllocHGlobal(IntPtr.Size * n) : IntPtr.Zero;
+            try {
+                var i = 0;
+                if (values != null) foreach (var kv in values) {
+                    keys[i] = Marshal.StringToCoTaskMemUTF8(kv.Key ?? "");
+                    vals[i] = Marshal.StringToCoTaskMemUTF8(kv.Value?.ToString() ?? "");
+                    Marshal.WriteIntPtr(keyBuf, i * IntPtr.Size, keys[i]);
+                    Marshal.WriteIntPtr(valBuf, i * IntPtr.Size, vals[i]);
+                    i++;
                 }
+                FileReadWriteNative.WriteSection(file, section, keyBuf, valBuf, n);
+            } finally {
+                for (var i = 0; i < n; i++) {
+                    if (keys[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(keys[i]);
+                    if (vals[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(vals[i]);
+                }
+                if (keyBuf != IntPtr.Zero) Marshal.FreeHGlobal(keyBuf);
+                if (valBuf != IntPtr.Zero) Marshal.FreeHGlobal(valBuf);
             }
-            // Rimuovi le righe della sezione esistente.
-            if (secStart >= 0) lines.RemoveRange(secStart, secEnd - secStart);
-            else if (string.IsNullOrEmpty(section)) secStart = -1;
-            // Costruisci le nuove righe della sezione.
-            var insertIdx = secStart >= 0 ? secStart : (lines.Count > 0 && lines[^1].Trim().Length > 0 ? lines.Count : lines.Count);
-            var newLines = new List<string>();
-            if (!string.IsNullOrEmpty(section)) {
-                if (insertIdx > 0 && lines.Count > 0 && lines[^1].Trim().Length > 0) newLines.Add("");
-                newLines.Add("[" + section + "]");
-            }
-            foreach (var kv in values) newLines.Add(kv.Key + "=" + (kv.Value?.ToString() ?? ""));
-            if (insertIdx < lines.Count) lines.InsertRange(insertIdx, newLines);
-            else lines.AddRange(newLines);
-            File.WriteAllLines(file, lines, Encoding.UTF8);
             _lastFileError = 0;
         } catch { _lastFileError = 1; }
     }
