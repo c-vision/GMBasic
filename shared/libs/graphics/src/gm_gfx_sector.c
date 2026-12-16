@@ -169,7 +169,12 @@ static void trace3d(sec_ctx *c, int x, int y, gm_real dx, gm_real dy, gm_real dz
         if (u < 0.0 || u > 1.0) continue;
         if (lam <= entry + SEC_EPS) continue;
         gm_real z = c->ez + dzs * lam;
-        if (z < wl->bottom - SEC_EPS || z > wl->top + SEC_EPS) continue;
+        /* Un portale copre tutta l'altezza del settore (fuori dall'apertura è
+         * fascia solida); una parete solida vale solo fra bottom e top. */
+        int portal = (wl->to >= 0 && wl->to < c->w->nsectors);
+        gm_real zlo = portal ? s->floor_z : wl->bottom;
+        gm_real zhi = portal ? s->ceil_z : wl->top;
+        if (z < zlo - SEC_EPS || z > zhi + SEC_EPS) continue;
         if (lam < best)
         {
             best = lam; kind = 1; bw = s->walls[i]; bu = u;
@@ -197,7 +202,8 @@ static void trace3d(sec_ctx *c, int x, int y, gm_real dx, gm_real dy, gm_real dz
     {
         const gm_sector_wall *wl = &c->w->walls[bw];
         gm_real z = c->ez + dzs * best;
-        if (wl->to >= 0 && wl->to < c->w->nsectors)
+        if (wl->to >= 0 && wl->to < c->w->nsectors &&
+            z >= wl->bottom - SEC_EPS && z <= wl->top + SEC_EPS)
         {
             trace3d(c, x, y, dx, dy, dzs, wl->to, best, left - 1);
             return;

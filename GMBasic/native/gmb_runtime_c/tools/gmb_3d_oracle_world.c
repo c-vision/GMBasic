@@ -510,6 +510,70 @@ void w_hole_checks(int* ok, int* fail)
     }
     else WCHECK(0, "W-PORTALHOLE: target del test");
 
+    /* Parete con portale parziale colpita FUORI dall'apertura: il raggio 3D che
+     * esce dal buco non deve saltarla, ma disegnare la fascia solida. */
+    {
+        gm_sector hs[3];
+        gm_sector_wall hw[12];
+        int hs0[4] = { 0, 1, 2, 3 }, hs1[4] = { 4, 5, 6, 7 }, hs2[4] = { 8, 9, 10, 11 };
+        memset(hs, 0, sizeof(hs));
+        memset(hw, 0, sizeof(hw));
+        for (int i = 0; i < 12; i++) { hw[i].to = -1; hw[i].tex = -1; }
+        for (int i = 0; i < 3; i++)
+        {
+            hs[i].light = 1.0f;
+            hs[i].tex_floor = -1; hs[i].tex_ceil = -1;
+        }
+        hs[0].floor_z = 0; hs[0].ceil_z = 64; hs[0].walls = hs0; hs[0].nwalls = 4;
+        hs[1].floor_z = 64; hs[1].ceil_z = 128; hs[1].walls = hs1; hs[1].nwalls = 4;
+        hs[2].floor_z = 64; hs[2].ceil_z = 128; hs[2].walls = hs2; hs[2].nwalls = 4;
+        hs[2].light = 0.5f;
+        /* Stanze: 0 e 1 sovrapposte su 0..128, 2 affiancata a destra (128..256). */
+        struct { double x0, y0, x1, y1; } sq0[4] = {
+            { 0, 0, 128, 0 }, { 128, 0, 128, 128 }, { 128, 128, 0, 128 }, { 0, 128, 0, 0 } };
+        for (int i = 0; i < 4; i++)
+        {
+            hw[i].x0 = (gm_real)sq0[i].x0; hw[i].y0 = (gm_real)sq0[i].y0;
+            hw[i].x1 = (gm_real)sq0[i].x1; hw[i].y1 = (gm_real)sq0[i].y1;
+            hw[i].bottom = 0; hw[i].top = 64;
+        }
+        for (int i = 0; i < 4; i++)
+        {
+            hw[4 + i].x0 = (gm_real)sq0[i].x0; hw[4 + i].y0 = (gm_real)sq0[i].y0;
+            hw[4 + i].x1 = (gm_real)sq0[i].x1; hw[4 + i].y1 = (gm_real)sq0[i].y1;
+            hw[4 + i].bottom = 64; hw[4 + i].top = 128;
+            hw[8 + i].x0 = (gm_real)(sq0[i].x0 + 128.0); hw[8 + i].y0 = (gm_real)sq0[i].y0;
+            hw[8 + i].x1 = (gm_real)(sq0[i].x1 + 128.0); hw[8 + i].y1 = (gm_real)sq0[i].y1;
+            hw[8 + i].bottom = 64; hw[8 + i].top = 128;
+        }
+        /* Portale parziale nella parete x=128: apertura 80..110. */
+        hw[5].to = 2; hw[5].bottom = 80; hw[5].top = 110;
+        hw[11].to = 1; hw[11].bottom = 80; hw[11].top = 110;
+        gm_sector_world hworld;
+        memset(&hworld, 0, sizeof(hworld));
+        hworld.sectors = hs; hworld.nsectors = 3;
+        hworld.walls = hw; hworld.nwalls = 12;
+        hworld.tex_sky = -1;
+        hworld.nholes = 1;
+        hworld.holes[0].a = 0; hworld.holes[0].b = 1;
+        hworld.holes[0].x0 = 48; hworld.holes[0].y0 = 48;
+        hworld.holes[0].x1 = 110; hworld.holes[0].y1 = 80;
+
+        static unsigned int hargb[64 * 64];
+        static float hdepth[64 * 64];
+        gm_sector_camera hcam;
+        hcam.x = 8; hcam.y = 64; hcam.z = 32;
+        hcam.angle = 0; hcam.pitch = 0; hcam.fov = 1.5707963f;
+        int hrc = gm_sector_render(&hworld, &hcam, hargb, hdepth, 64, 64);
+        size_t i_below = (size_t)20 * 64 + 32, i_above = (size_t)10 * 64 + 32;
+        WCHECK(hrc == GM_OK && hargb[i_below] == 0x606068u &&
+               hdepth[i_below] > 119.0f && hdepth[i_below] < 121.0f,
+               "W-PORTALHOLE: portale parziale, sotto l'apertura fascia solida");
+        WCHECK(hrc == GM_OK && hargb[i_above] == 0x606068u &&
+               hdepth[i_above] > 119.0f && hdepth[i_above] < 121.0f,
+               "W-PORTALHOLE: portale parziale, sopra l'apertura fascia solida");
+    }
+
     /* Un nuovo load azzera i buchi (nuovo mondo). */
     gmb_3d_world_t* w2 = load_rooms(g_stack);
     WCHECK(w2 != NULL && gmb_3d_holes(w2, 0) == 0 && gmb_3d_holes(w2, 1) == 0,
