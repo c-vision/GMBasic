@@ -840,32 +840,50 @@ gmb_string_t gmb_str_join_list(gmb_val_t* items, int count, const char* sep) {
     return r;
 }
 
-/* PASCAL(s): ToTitleCase senza spazi. */
-gmb_string_t gmb_str_pascal(gmb_string_t s) {
-    gmb_string_t t = gmb_str_title(s);
-    if (!t.data) return t;
-    char* buf = (char*)malloc(t.length + 1);
-    if (!buf) { free(t.data); return gmb_string_alloc(""); }
-    size_t o = 0;
-    for (size_t i = 0; i < t.length; i++) {
-        if (t.data[i] != ' ') buf[o++] = t.data[i];
+/* PASCAL(s): ogni parola (separatori ' ' e '_', vuote ignorate) con iniziale maiuscola,
+ * resto minuscolo, senza separatori (parità StringUtils.Pascal C#; case folding UTF-8). */
+static int gmb_str_is_part_sep(char c) { return c == ' ' || c == '_'; }
+
+static gmb_string_t gmb_str_pascal_impl(gmb_string_t s, int first_lower) {
+    if (!s.data || s.length == 0) return gmb_string_alloc("");
+    /* lower dell'intera stringa (UTF-8), poi uppercase del primo code point di ogni parte */
+    size_t low_n = 0;
+    char* low = gmb_utf8_case(s.data, s.length, 0, &low_n);
+    if (!low) return gmb_string_alloc("");
+    char* buf = (char*)malloc(low_n + 1);
+    if (!buf) { free(low); return gmb_string_alloc(""); }
+    size_t o = 0, i = 0;
+    int part_index = 0;
+    while (i < low_n) {
+        while (i < low_n && gmb_str_is_part_sep(low[i])) i++;
+        if (i >= low_n) break;
+        size_t st = i;
+        while (i < low_n && !gmb_str_is_part_sep(low[i])) i++;
+        size_t pl = i - st;
+        int lower_this = first_lower && part_index == 0;
+        part_index++;
+        if (lower_this || pl == 0) {
+            memcpy(buf + o, low + st, pl); o += pl;
+            continue;
+        }
+        /* lunghezza del primo code point UTF-8 della parte */
+        unsigned char b = (unsigned char)low[st];
+        size_t cp = (b < 0x80) ? 1 : ((b & 0xE0) == 0xC0) ? 2 : ((b & 0xF0) == 0xE0) ? 3 : ((b & 0xF8) == 0xF0) ? 4 : 1;
+        if (cp > pl) cp = pl;
+        size_t up_n = 0;
+        char* up = gmb_utf8_case(low + st, cp, 1, &up_n);
+        if (up) { if (o + up_n <= low_n + 1) { memcpy(buf + o, up, up_n); o += up_n; } free(up); }
+        else { memcpy(buf + o, low + st, cp); o += cp; }
+        if (pl > cp) { memcpy(buf + o, low + st + cp, pl - cp); o += pl - cp; }
     }
     buf[o] = 0;
-    free(t.data);
-    return gmb_string_alloc(buf);
+    gmb_string_t r = gmb_string_alloc(buf);
+    free(buf);
+    free(low);
+    return r;
 }
-
-/* CAMEL(s): come pascal ma prima lettera minuscola. */
-gmb_string_t gmb_str_camel(gmb_string_t s) {
-    gmb_string_t p = gmb_str_pascal(s);
-    if (!p.data || p.length == 0) { if (p.data) free(p.data); return gmb_string_alloc(""); }
-    char* buf = (char*)malloc(p.length + 1);
-    if (!buf) { free(p.data); return gmb_string_alloc(""); }
-    strcpy(buf, p.data);
-    buf[0] = (char)tolower((unsigned char)buf[0]);
-    free(p.data);
-    return gmb_string_alloc(buf);
-}
+gmb_string_t gmb_str_pascal(gmb_string_t s) { return gmb_str_pascal_impl(s, 0); }
+gmb_string_t gmb_str_camel(gmb_string_t s) { return gmb_str_pascal_impl(s, 1); }
 
 /* SNAKE(s)/KEBAB(s): minuscolo, non-alnum → sep, trim sep. */
 static gmb_string_t gmb_str_sepcase(gmb_string_t s, char sep) {

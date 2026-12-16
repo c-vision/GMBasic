@@ -538,3 +538,15 @@ tramite `FormatNative.cs`; in managed resta solo lo smistamento per tipo C# e l'
 Verifica: nuovo `FormatCBackedTests` 3/3; MiniTest FORMAT (sections, standard specifiers,
 datetime canon, format_datetime, negative sign, numeric rounding, trailing literal) verdi su
 IL/PCode con output identico all'oracolo.
+
+## commonlib/text/ — StringUtils sul runtime C condiviso (1 file, 375 righe)
+
+`StringUtils.cs` (LEFT/RIGHT/MID/INSTR/STR/CHARCOUNT/BYTECOUNT/TITLE/SENTENCE/PASCAL/CAMEL/
+REPEAT/DUPLICATE/COUNT/WRAP/PADCENTER) delega ai kernel C `gmb_str_*`/`gmb_string_padc`/
+`gmb_str_basic` (`gmb_strings.c`, `gmb_core.c`) tramite la nuova ABI piatta
+`gmb_string_abi.c` (`gmb_str_abi_*`) e `StringUtilsNative.cs`; aggiornati `gmb_str_pascal`/
+`gmb_str_camel` per separatori `' '`/`'_'` e case folding UTF-8. In managed restano l'API
+pubblica e l'adattamento `decimal`/`char`. Originale in `deprecated/commonlib/text/StringUtils.cs`.
+Verifica: nuovo `StringUtilsCBackedTests` 2/2; MiniTest stringhe (strings_all, left/right/mid/
+len/lenb/instr, pad_parity, pad_utf8_asc, chr_unicode, ucase_lcase_unicode) verdi su IL/PCode
+con output identico all'oracolo.
