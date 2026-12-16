@@ -227,7 +227,7 @@ int gmb_ide_cmd_filter(const char* query, const char* when_keys, char* out, int 
         const gmb_ide_cmd_t* c = &kCmds[idx[i]];
         char line[256];
         int len = snprintf(line, sizeof(line), "%s\t%s\t%s\t%d\n",
-                           c->id, short_title(c->title), c->keys,
+                           c->id, short_title(c->title), gmb_ide_key_for(c->id),
                            gmb_ide_cmd_when_ok(c->when, when_keys) ? 1 : 0);
         if (len <= 0 || w + len + 1 > cap) break;
         memcpy(out + w, line, (size_t)len);
@@ -324,11 +324,188 @@ static int when_clauses(const char* when)
     return n;
 }
 
-const char* gmb_ide_key_lookup(const char* key, const char* when_keys)
-{
-    char norm[64];
-    if (gmb_ide_key_normalize(key, norm, sizeof(norm)) <= 0) return NULL;
+/* ============================================================================
+ * Keymap esterna — legami dell'utente (JSONC minimale), sopra il catalogo
+ * ============================================================================ */
+#define GMB_IDE_KEYBIND_MAX 128
 
+typedef struct {
+    char key[64];      /* forma canonica: ctrl+alt+shift+cmd+<tasto> */
+    char command[96];  /* id del catalogo oppure azione dell'host */
+    char when[96];
+} gmb_ide_binding_t;
+
+static gmb_ide_binding_t g_binds[GMB_IDE_KEYBIND_MAX];
+static int g_bind_count;
+
+/* il comando esiste: id del catalogo oppure azione dell'host */
+static bool command_known(const char* id)
+{
+    static const char* const kHostActions[] = { "palette.commands", "palette.quickOpen" };
+    if (!id || !*id) return false;
+    if (gmb_ide_cmd_find(id)) return true;
+    for (int i = 0; i < (int)(sizeof(kHostActions) / sizeof(kHostActions[0])); i++)
+        if (!strcmp(id, kHostActions[i])) return true;
+    return false;
+}
+
+/* keybind_command_known per gli host: "1"/"0" */
+int gmb_ide_keybind_command_known(const char* id) { return command_known(id) ? 1 : 0; }
+
+/* scrive `out` (cap) la stringa JSON `p` (virgoletta corrente); ritorna dopo la
+ * virgoletta di chiusura, NULL se la stringa non si chiude. */
+static const char* read_json_string(const char* p, char* out, int cap)
+{
+    if (!p || *p != '"' || !out || cap <= 0) return NULL;
+    p++;
+    int n = 0;
+    while (*p && *p != '"')
+    {
+        char c = *p;
+        if (c == '\\' && p[1])
+        {
+            p++;
+            c = *p == 'n' ? ' ' : *p;
+        }
+        if (n < cap - 1) out[n++] = c;
+        p++;
+    }
+    out[n] = 0;
+    return *p == '"' ? p + 1 : NULL;
+}
+
+/* trova "chiave" : "valore" dentro l'oggetto [row,end) e ne scrive il valore */
+static int field_in_row(const char* row, const char* end, const char* key, char* out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+    size_t kl = strlen(key);
+    for (const char* p = row; p && p < end; p++)
+    {
+        if (*p != '"') continue;
+        char name[32];
+        const char* q = read_json_string(p, name, (int)sizeof(name));
+        if (!q) return 0;
+        if (strlen(name) != kl || strncmp(name, key, kl) != 0) { p = q - 1; continue; }
+        while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) q++;
+        if (q >= end || *q != ':') return 0;
+        q++;
+        while (q < end && (*q == ' ' || *q == '\t' || *q == '\r' || *q == '\n')) q++;
+        return read_json_string(q, out, cap) != NULL;
+    }
+    return 0;
+}
+
+/* una riga JSONC = un oggetto { "key": ..., "command": ..., "when": ... } */
+static int parse_row(const char* row, const char* end)
+{
+    char key[128], command[128], when[128];
+    if (!field_in_row(row, end, "key", key, (int)sizeof(key))) return -1;
+    if (!field_in_row(row, end, "command", command, (int)sizeof(command))) return -2;
+    if (!command_known(command)) return -3;
+    field_in_row(row, end, "when", when, (int)sizeof(when));
+    if (g_bind_count >= GMB_IDE_KEYBIND_MAX) return -4;
+    gmb_ide_binding_t* b = &g_binds[g_bind_count];
+    if (gmb_ide_key_normalize(key, b->key, (int)sizeof(b->key)) <= 0) return -5;
+    snprintf(b->command, sizeof(b->command), "%s", command);
+    snprintf(b->when, sizeof(b->when), "%s", when);
+    g_bind_count++;
+    return 0;
+}
+
+int gmb_ide_keybind_load(const char* text, char* errors, int cap)
+{
+    g_bind_count = 0;
+    if (errors && cap > 0) errors[0] = 0;
+    if (!text) return 0;
+
+    int ew = 0, line_no = 1;
+    const char* p = text;
+    while (*p)
+    {
+        if (*p == '\n') { line_no++; p++; continue; }
+        if (p[0] == '/' && p[1] == '/') { while (*p && *p != '\n') p++; continue; }
+        if (p[0] == '/' && p[1] == '*') {
+            p += 2;
+            while (*p && !(p[0] == '*' && p[1] == '/')) { if (*p == '\n') line_no++; p++; }
+            if (*p) p += 2;
+            continue;
+        }
+        if (*p == '"') {                       /* stringa fuori da un oggetto: salta */
+            p++;
+            while (*p && *p != '"') { if (*p == '\\' && p[1]) p++; if (*p == '\n') line_no++; p++; }
+            if (*p) p++;
+            continue;
+        }
+        if (*p != '{') { p++; continue; }
+
+        /* oggetto: trova la '}' di chiusura (rispettando stringhe e annidamenti) */
+        const char* start = p;
+        int depth = 0, in_str = 0, row_line = line_no;
+        const char* q = p;
+        for (; *q; q++)
+        {
+            char c = *q;
+            if (c == '\n') line_no++;
+            if (in_str) {
+                if (c == '\\' && q[1]) { if (q[1] == '\n') line_no++; q++; continue; }
+                if (c == '"') in_str = 0;
+                continue;
+            }
+            if (c == '"') { in_str = 1; continue; }
+            if (c == '{') depth++;
+            else if (c == '}' && --depth == 0) { q++; break; }
+        }
+        const char* end = *q ? q : q;
+        int rc = parse_row(start, end);
+        if (rc != 0 && errors && cap > 0 && ew < cap)
+        {
+            static const char* const kWhy[] = {
+                "", "riga senza \"key\"", "riga senza \"command\"",
+                "comando sconosciuto", "troppe righe (max 128)", "tasto non valido",
+            };
+            int why = -rc;
+            const char* reason = (why > 0 && why <= 5) ? kWhy[why] : "riga non valida";
+            int n = snprintf(errors + ew, (size_t)(cap - ew), "%d|%s\n", row_line, reason);
+            if (n > 0 && ew + n < cap) ew += n;
+        }
+        p = q;
+    }
+    return g_bind_count;
+}
+
+int gmb_ide_keybind_count(void) { return g_bind_count; }
+
+int gmb_ide_keybind_at(int i, char* out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+    if (i < 0 || i >= g_bind_count) return 0;
+    const gmb_ide_binding_t* b = &g_binds[i];
+    return snprintf(out, (size_t)cap, "%s\t%s\t%s", b->key, b->command, b->when);
+}
+
+int gmb_ide_keybind_for(const char* command_id, char* out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+    if (!command_id || !*command_id) return 0;
+    int w = 0, n = 0;
+    for (int i = 0; i < g_bind_count; i++)
+    {
+        const gmb_ide_binding_t* b = &g_binds[i];
+        if (strcmp(b->command, command_id) != 0) continue;
+        int len = snprintf(out + w, (size_t)(cap - w), "%s\t%s\n", b->key, b->when);
+        if (len <= 0 || w + len >= cap) break;
+        w += len;
+        n++;
+    }
+    return n;
+}
+
+/* risoluzione: default del catalogo */
+static const char* lookup_default(const char* norm, const char* when_keys)
+{
     const char* best = NULL;
     int best_spec = -1;
     for (int i = 0; i < GMB_IDE_NCMDS; i++)
@@ -344,10 +521,42 @@ const char* gmb_ide_key_lookup(const char* key, const char* when_keys)
     return best;
 }
 
+const char* gmb_ide_key_lookup_merged(const char* key, const char* when_keys)
+{
+    char norm[64];
+    if (gmb_ide_key_normalize(key, norm, sizeof(norm)) <= 0) return NULL;
+
+    /* il file dell'utente vince: ultima riga compatibile con il contesto */
+    for (int i = g_bind_count - 1; i >= 0; i--)
+    {
+        if (strcmp(g_binds[i].key, norm) != 0) continue;
+        if (!gmb_ide_cmd_when_ok(g_binds[i].when, when_keys)) continue;
+        return g_binds[i].command;
+    }
+    return lookup_default(norm, when_keys);
+}
+
+const char* gmb_ide_key_lookup(const char* key, const char* when_keys)
+{
+    if (g_bind_count > 0) return gmb_ide_key_lookup_merged(key, when_keys);
+
+    char norm[64];
+    if (gmb_ide_key_normalize(key, norm, sizeof(norm)) <= 0) return NULL;
+    return lookup_default(norm, when_keys);
+}
+
 const char* gmb_ide_key_for(const char* id)
 {
+    if (!id || !*id) return "";
+    /* un legame esterno per questo comando vince ed è quello mostrato */
+    for (int i = g_bind_count - 1; i >= 0; i--)
+        if (!strcmp(g_binds[i].command, id)) return g_binds[i].key;
     const gmb_ide_cmd_t* c = gmb_ide_cmd_find(id);
-    return c && c->keys ? c->keys : "";
+    if (!c || !c->keys || !*c->keys) return "";
+    /* se il file ha preso quel tasto per un altro comando, non è più il suo */
+    const char* cur = gmb_ide_key_lookup(c->keys, c->when);
+    if (!cur || strcmp(cur, id) != 0) return "";
+    return c->keys;
 }
 
 int gmb_ide_key_conflicts(char* out, int cap)
@@ -810,5 +1019,29 @@ const char* gmb_idef_keyfor(const char* id)
 const char* gmb_idef_keyconflicts(void)
 {
     gmb_ide_key_conflicts(g_cmd_buf, (int)sizeof(g_cmd_buf));
+    return g_cmd_buf;
+}
+
+static char g_keybind_err[1 << 12];
+
+int gmb_idef_keyload(const char* text)
+{
+    return gmb_ide_keybind_load(text, g_keybind_err, (int)sizeof(g_keybind_err));
+}
+
+const char* gmb_idef_keyloaderr(void) { return g_keybind_err; }
+
+const char* gmb_idef_keybindlist(void)
+{
+    g_cmd_buf[0] = 0;
+    int w = 0;
+    for (int i = 0; i < gmb_ide_keybind_count(); i++)
+    {
+        int len = gmb_ide_keybind_at(i, g_cmd_buf + w, (int)sizeof(g_cmd_buf) - w);
+        if (len <= 0 || w + len + 1 >= (int)sizeof(g_cmd_buf)) break;
+        w += len;
+        g_cmd_buf[w++] = '\n';
+        g_cmd_buf[w] = 0;
+    }
     return g_cmd_buf;
 }

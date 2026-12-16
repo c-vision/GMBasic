@@ -221,7 +221,92 @@ int main(void)
         {
             char tiny[4];
             check(gmb_ide_key_conflicts(tiny, (int)sizeof(tiny)) == 0, "keymap: buffer piccolo non crasha");
+            check(gmb_ide_key_lookup(0, "editor_focus") == NULL, "lookup: tasto NULL = libero");
         }
+    }
+
+    /* ---- keymap esterna (file utente, JSONC) ---- */
+    {
+        static const char* kJson =
+            "// riga di commento (JSONC)\n"
+            "[\n"
+            "  { \"key\": \"cmd+shift+p\", \"command\": \"palette.commands\" },\n"
+            "  { \"key\": \"f5\", \"command\": \"run.continue\", \"when\": \"project_open debug_paused\" },\n"
+            "  { \"key\": \"ctrl+shift+k\", \"command\": \"edit.deleteLine\" },\n"
+            "  { \"key\": \"nope\", \"command\": \"non.esiste\" },\n"
+            "  { \"key\": \"ctrl+e\", \"command\": \"edit.indent\" },\n"
+            "  { \"key\": \"ctrl+e\", \"command\": \"edit.outdent\", \"when\": \"editor_focus\" }\n"
+            "]\n";
+        static const char* kReload =
+            "[ { \"key\": \"cmd+k\", \"command\": \"palette.quickOpen\" } ]\n";
+        char errs[1024], row[256];
+        int n = gmb_ide_keybind_load(kJson, errs, (int)sizeof(errs));
+        check(n == 5, "keymap esterna: 5 righe valide (la sconosciuta è scartata)");
+        check(gmb_ide_keybind_count() == 5, "keymap esterna: conteggio attivo");
+        check(strncmp(errs, "6|", 2) == 0, "keymap esterna: errore riportato con la riga");
+        check(gmb_ide_keybind_command_known("palette.commands") == 1 &&
+              gmb_ide_keybind_command_known("file.save") == 1 &&
+              gmb_ide_keybind_command_known("no.such.command") == 0,
+              "keymap esterna: comandi del catalogo e azioni dell'host riconosciuti");
+        check_id(gmb_ide_key_lookup("cmd+shift+p", ""), "palette.commands",
+                 "keymap esterna: la palette è una riga del file");
+        check_id(gmb_ide_key_lookup("ctrl+shift+k", "editor_focus"), "edit.deleteLine",
+                 "keymap esterna: tasto libero legato dall'utente");
+        check_id(gmb_ide_key_lookup("cmd+s", "editor_focus"), "file.save",
+                 "keymap esterna: il catalogo resta per i tasti non ridefiniti");
+        check_id(gmb_ide_key_lookup("f5", "project_open"), "run.start",
+                 "keymap esterna: F5 fuori dalla pausa resta il catalogo");
+        check_id(gmb_ide_key_lookup("f5", "project_open debug_paused"), "run.continue",
+                 "keymap esterna: F5 in pausa è la riga del file");
+        /* tra due righe: il `when` più specifico vince dal file; l'ultima a parità */
+        check_id(gmb_ide_key_lookup("alt+nope", ""), "", "keymap esterna: tasto sconosciuto = libero");
+        gmb_ide_keybind_load(
+            "[ { \"key\": \"ctrl+e\", \"command\": \"edit.indent\" },\n"
+            "  { \"key\": \"ctrl+e\", \"command\": \"edit.outdent\", \"when\": \"editor_focus\" } ]\n",
+            0, 0);
+        check_id(gmb_ide_key_lookup("ctrl+e", ""), "edit.indent", "keymap esterna: specificità fuori contesto");
+        check_id(gmb_ide_key_lookup("ctrl+e", "editor_focus"), "edit.outdent",
+                 "keymap esterna: la riga specifica vince");
+        gmb_ide_keybind_load(
+            "[ { \"key\": \"ctrl+u\", \"command\": \"edit.indent\" },\n"
+            "  { \"key\": \"ctrl+u\", \"command\": \"edit.outdent\" } ]\n", 0, 0);
+        check_id(gmb_ide_key_lookup("ctrl+u", ""), "edit.outdent",
+                 "keymap esterna: stessa chiave = vince l'ultima riga");
+
+        /* elenco e legami per comando */
+        gmb_ide_keybind_load(kJson, 0, 0);
+        check(gmb_ide_keybind_at(0, row, (int)sizeof(row)) > 0 &&
+              strcmp(row, "shift+cmd+p\tpalette.commands\t") == 0,
+              "keymap esterna: riga canonica");
+        {
+            char dump[512];
+            int m = gmb_ide_keybind_for("edit.deleteLine", dump, (int)sizeof(dump));
+            check(m == 1 && strcmp(dump, "ctrl+shift+k\t\n") == 0, "keymap esterna: legami di un comando");
+            check(gmb_ide_keybind_for("file.save", dump, (int)sizeof(dump)) == 0,
+                  "keymap esterna: comando non legato = nessuna riga");
+        }
+
+        /* ricarica = sostituzione; vuoto = solo catalogo */
+        check(gmb_ide_keybind_load(kReload, 0, 0) == 1, "keymap esterna: ricarica sostituisce");
+        check(gmb_ide_key_lookup("cmd+k", "") != NULL &&
+              strcmp(gmb_ide_key_lookup("cmd+k", ""), "palette.quickOpen") == 0,
+              "keymap esterna: la nuova riga vince");
+        check_id(gmb_ide_key_lookup("cmd+shift+p", ""), "", "keymap esterna: la vecchia riga è sparita");
+        check(gmb_ide_keybind_load(0, 0, 0) == 0 && gmb_ide_keybind_count() == 0,
+              "keymap esterna: vuoto = solo catalogo");
+        check(gmb_ide_keybind_load("garbage\n{ \"key\": \"\" }\n", errs, (int)sizeof(errs)) == 0,
+              "keymap esterna: righe non valide = nessun legame");
+        check(gmb_ide_keybind_load(0, errs, (int)sizeof(errs)) == 0 && errs[0] == 0,
+              "keymap esterna: nessun testo = nessun errore");
+
+        /* wrapper FFI */
+        check(gmb_idef_keyload(kReload) == 1, "FFI keyload");
+        check(gmb_idef_keyloaderr()[0] == 0, "FFI keyloaderr vuoto");
+        check(strcmp(gmb_idef_keylookup("cmd+k", ""), "palette.quickOpen") == 0, "FFI keylookup unito");
+        check(strcmp(gmb_idef_keybindlist(), "cmd+k\tpalette.quickOpen\t\n") == 0, "FFI keybindlist");
+        check(gmb_idef_keyload("") == 0, "FFI keyload vuoto");
+        check(strcmp(gmb_idef_keylookup("cmd+s", "editor_focus"), "file.save") == 0,
+              "FFI keylookup torna al catalogo");
     }
 
     /* ---- wrapper FFI ---- */

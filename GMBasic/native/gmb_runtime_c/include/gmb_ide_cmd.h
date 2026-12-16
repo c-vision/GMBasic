@@ -90,6 +90,37 @@ const char* gmb_ide_key_for(const char* id);
  * Scrive righe "tasto\tid1\tid2\n"; ritorna il numero di tasti ambigui. */
 int gmb_ide_key_conflicts(char* out, int cap);
 
+/* ---- keymap esterna (file utente, JSONC) ----
+ * Formato, una riga per legame (il file vero è JSON, qui è documentato in JSONC):
+ *   // commento
+ *   { "key": "cmd+shift+p", "command": "palette.commands" }
+ *   { "key": "f5", "command": "run.continue", "when": "project_open debug_paused" }
+ * `key` segue `gmb_ide_key_normalize`; `command` è un id del catalogo OPPURE
+ * un'azione dell'host ("palette.commands", "palette.quickOpen"), così anche la
+ * palette stessa è una riga del file. Chiavi note per riga: key, command, when.
+ *
+ * Precedenza: una riga del file vince sul default del catalogo quando il suo
+ * `when` è soddisfatto; tra più righe dello stesso tasto (entrambe compatibili
+ * col contesto) vince l'ULTIMA del file. Una riga non valida (tasto vuoto,
+ * comando sconosciuto) NON si applica e non abbatte il file: finisce in
+ * `load_errors`. */
+
+/* Sostituisce i legami esterni (nulla = torna al solo catalogo); ritorna il
+ * numero di righe valide caricate. `load_errors` riceve le righe scartate
+ * ("riga|motivo\n"), `cap` può essere 0 (solo conteggio). */
+int  gmb_ide_keybind_load(const char* text, char* load_errors, int cap);
+/* Numero di legami esterni attivi. */
+int  gmb_ide_keybind_count(void);
+/* Legame esterno `i` come "key\tcommand\twhen"; "" se fuori range. */
+int  gmb_ide_keybind_at(int i, char* out, int cap);
+/* Legami esterni del comando: righe "key\twhen\n"; ritorna il numero. */
+int  gmb_ide_keybind_for(const char* command_id, char* out, int cap);
+/* 1 se `id` è un comando del catalogo o un'azione dell'host nota. */
+int  gmb_ide_keybind_command_known(const char* id);
+/* Risolve `key` considerando PRIMA i legami esterni, poi il catalogo:
+ * stessa regola di `gmb_ide_key_lookup` (contesto + specificità, file sopra). */
+const char* gmb_ide_key_lookup_merged(const char* key, const char* when_keys);
+
 /* ---- dispatch ---- */
 int  gmb_ide_cmd_set_handler(const char* id, gmb_ide_cmd_fn fn, void* ctx);
 /* Invoca un comando. Se non c'è handler ma è un comando di testo, applica la
@@ -117,6 +148,13 @@ const char* gmb_idef_keynormalize(const char* key);
 const char* gmb_idef_keylookup(const char* key, const char* when_keys);
 const char* gmb_idef_keyfor(const char* id);
 const char* gmb_idef_keyconflicts(void);
+
+/* keymap esterna: `gmb_idef_keyload` ritorna il numero di legami caricati,
+ * gli errori stanno in `gmb_idef_keyloaderr`; `gmb_idef_keylookup` usa il file
+ * quando c'è (risoluzione unita file+catalogo). */
+int         gmb_idef_keyload(const char* text);
+const char* gmb_idef_keyloaderr(void);
+const char* gmb_idef_keybindlist(void);
 
 #ifdef __cplusplus
 }
