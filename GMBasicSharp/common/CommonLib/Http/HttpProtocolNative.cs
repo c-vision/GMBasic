@@ -97,4 +97,17 @@ internal static class HttpProtocolNative
     [DllImport(Lib, EntryPoint = "gmb_http_cert_resolve", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int CertResolve([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
         out int isPem, out IntPtr certPath, out IntPtr keyPath);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_etag_weak", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr EtagWeak(byte[] body, nuint len);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_etag_matches", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int EtagMatches([MarshalAs(UnmanagedType.LPUTF8Str)] string? ifNoneMatch,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? etag);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_accepts_gzip", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int AcceptsGzip([MarshalAs(UnmanagedType.LPUTF8Str)] string? acceptEncoding);
+
+    [DllImport(Lib, EntryPoint = "gmb_http_gzip_fast", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr GzipFast(byte[] body, nuint len, out nuint outLen);
 }

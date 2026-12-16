@@ -4,6 +4,7 @@
  * RequestBodyParser) e per il C condiviso (§0bis).
  * ============================================================================ */
 #include "gmb_http_parse.h"
+#include "gmb_compress.h"
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -767,4 +768,56 @@ int gmb_http_cert_resolve(const char* path, int* out_is_pem,
     /* ultimo tentativo: PKCS#12 con estensione .pem */
     if (out_cert_path) *out_cert_path = hp_strndup(path, strlen(path));
     return 0;
+}
+
+char* gmb_http_etag_weak(const unsigned char* body, size_t len)
+{
+    unsigned long long h = 14695981039346656037ULL;
+    if (body) {
+        for (size_t i = 0; i < len; i++) {
+            h ^= (unsigned long long)body[i];
+            h *= 1099511628211ULL;
+        }
+    }
+    char buf[64];
+    snprintf(buf, sizeof buf, "W/\"%016llx\"", h);
+    return hp_strndup(buf, strlen(buf));
+}
+
+int gmb_http_etag_matches(const char* if_none_match, const char* etag)
+{
+    if (!if_none_match || !etag) return 0;
+    const char* p = if_none_match;
+    int any = 0;
+    while (*p && isspace((unsigned char)*p)) p++;
+    if (!*p) return 0;
+    while (*p) {
+        const char* comma = strchr(p, ',');
+        const char* end = comma ? comma : p + strlen(p);
+        const char* s = p;
+        const char* e = end;
+        while (s < e && isspace((unsigned char)*s)) s++;
+        while (e > s && isspace((unsigned char)e[-1])) e--;
+        if ((size_t)(e - s) == strlen(etag) && strncmp(s, etag, (size_t)(e - s)) == 0) any = 1;
+        if (!comma) break;
+        p = comma + 1;
+    }
+    return any;
+}
+
+int gmb_http_accepts_gzip(const char* accept_encoding)
+{
+    if (!accept_encoding) return 0;
+    const char* p = accept_encoding;
+    while (*p && isspace((unsigned char)*p)) p++;
+    if (!*p) return 0;
+    return strcasestr(accept_encoding, "gzip") != NULL;
+}
+
+unsigned char* gmb_http_gzip_fast(const unsigned char* body, size_t len, size_t* out_len)
+{
+    static const unsigned char empty = 0;
+    if (out_len) *out_len = 0;
+    if (!body) { if (len) return NULL; body = &empty; }
+    return gmb_compress_data("gzip", body, len, out_len);
 }

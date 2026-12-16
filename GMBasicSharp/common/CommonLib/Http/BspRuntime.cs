@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
 
 namespace CommonLib.Http;
 
@@ -168,32 +169,35 @@ public static class BspRuntime
     /// <summary>ETag debole (FNV-1a 64 bit) del corpo: niente dipendenze crypto.</summary>
     public static string ComputeETag(byte[] body)
     {
-        ulong h = 14695981039346656037UL;
-        foreach (var b in body) { h ^= b; h *= 1099511628211UL; }
-        return "W/\"" + h.ToString("x16") + "\"";
+        var data = body ?? [];
+        var p = HttpProtocolNative.EtagWeak(data, (nuint)data.Length);
+        if (p == IntPtr.Zero) return "W/\"0000000000000000\"";
+        try { return Marshal.PtrToStringUTF8(p) ?? "W/\"0000000000000000\""; }
+        finally { HttpProtocolNative.WireFree(p); }
     }
 
     /// <summary>True se l'header If-None-Match del client contiene l'ETag corrente.</summary>
     public static bool ETagMatches(string? ifNoneMatch, string etag)
-    {
-        if (string.IsNullOrWhiteSpace(ifNoneMatch)) return false;
-        foreach (var part in ifNoneMatch.Split(','))
-            if (part.Trim().Equals(etag, StringComparison.Ordinal)) return true;
-        return false;
-    }
+        => HttpProtocolNative.EtagMatches(ifNoneMatch, etag) != 0;
 
     /// <summary>True se il client accetta gzip (Accept-Encoding).</summary>
     public static bool AcceptsGzip(string? acceptEncoding)
-        => !string.IsNullOrWhiteSpace(acceptEncoding) &&
-           acceptEncoding.Contains("gzip", StringComparison.OrdinalIgnoreCase);
+        => HttpProtocolNative.AcceptsGzip(acceptEncoding) != 0;
 
     /// <summary>Comprime in gzip con compressione rapida (la pagina è HTML, non archivio).</summary>
     public static byte[] Gzip(byte[] body)
     {
-        using var ms = new System.IO.MemoryStream(body.Length / 4);
-        using (var gz = new System.IO.Compression.GZipStream(ms, System.IO.Compression.CompressionLevel.Fastest, leaveOpen: true))
-            gz.Write(body, 0, body.Length);
-        return ms.ToArray();
+        var data = body ?? [];
+        var p = HttpProtocolNative.GzipFast(data, (nuint)data.Length, out var len);
+        if (p == IntPtr.Zero)
+            return [];
+        try
+        {
+            var result = new byte[checked((int)len)];
+            if (result.Length > 0) Marshal.Copy(p, result, 0, result.Length);
+            return result;
+        }
+        finally { HttpProtocolNative.WireFree(p); }
     }
 
     /// <summary>Svuota tutta la cache.</summary>

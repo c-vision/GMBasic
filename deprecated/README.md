@@ -393,7 +393,7 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
 `collections/*` (mappe, timeline, cache, heap, set, graph, default, typed) e
 `graph/functions`, `graph/graph_container_helpers` verdi su IL/PCode (output identico).
 
-## commonlib/http/ — client HTTP, utility e parser C# sostituiti dal runtime C (12 file, 1.920 righe)
+## commonlib/http/ — client HTTP, utility e parser C# sostituiti dal runtime C (14 file, 2.327 righe)
 
 - `HttpClientHelper.cs` (324): client HTTP su `System.Net.Http.HttpClient`/`SocketsHttpHandler`
   → wrapper P/Invoke della lib piatta `gmb_network_flat` (`gmb_ntf_request` →
@@ -435,12 +435,26 @@ Verifica: `CollectionsCBackedTests` 13/13; `AI.Tests.GraphAlgorithmsTests` 16/16
   layout/sezioni/partial, `@RenderSection`, `@Html.Encode/Raw`, `@Model.Prop`, anti-XSS,
   `RENDERBODY/RENDERCOMPONENT`, stringhe BASIC con `CHR$(34)`) → `gmb_bsp_compile_page`
   in `gmb_bsp_page.c` (nuovo file C, esportato da `gmb_runtime_core`), wrapper `BspNative.cs`.
+- `BspRuntime.cs` (204): ETag debole FNV-1a, matching `If-None-Match`, gzip e
+  `AcceptsGzip` → `gmb_http_etag_weak`/`gmb_http_etag_matches`/`gmb_http_accepts_gzip`/
+  `gmb_http_gzip_fast` in `gmb_http_parse.c`. La cache dei chunk P-Code (array managed) e la
+  selezione motore restano facciata API managed.
+- `BspSessionManager.cs` (203): ciclo di vita sessioni (id random 32 hex, cookie GMBSESSION,
+  timeout ms, scadenza, destroy, cleanup, snapshot) → `gmb_http_session_store_*` in
+  `gmb_http_session.c`; restano in managed la cache dei `JsonObject` vivi e l'adapter
+  `ISessionPersistence` (SQLite).
 Verifica: `HttpClientCBackedTests` 4/4; nuovi `HttpUtilsCBackedTests` 3/3; `HttpSecurityTests`
 6/6; `FileUploadTests` 3/3; `IlHttpFetchTests`/`HttpGpmTests` verdi; `HttpParserCBackedTests`
 3/3 + `HttpSessions*`/`IlHttpFetchTests`/`HttpUtils*`/`HttpClient*` 15/15; nuovi
 `HttpStreamCBackedTests` 2/2 + `HttpTlsServerTests`/`HttpSessionsServerTests` 5/5; nuovi
 `ArchiveFetcherCBackedTests` 3/3 (SHA-256, zip/tar.gz/gz/file, download HTTP locale);
-`BspAntiXssCompilationTests` + sezioni/partial/Model e pagine Security/MVC 13/13.
+`BspAntiXssCompilationTests` + sezioni/partial/Model e pagine Security/MVC 13/13;
+`BspRuntimeCBackedTests` 1/1; `SessionStoreCBackedTests` + `HttpSessionsTests` +
+`SqliteSessionStorageTests` 5/5.
+**Superficie rimasta managed (API/modelli/bridge):** `HttpConfig`, `HttpOptions`/`HttpHeaders`/
+`CookieJar`, `HttpRequest`, `HttpPostedData` (DTO), `HttpSessions`/`SessionStores` (facade di
+processo), `BspC` (bridge P/Invoke), i bridge `*Native.cs`; nessuna logica di protocollo HTTP
+duplicata.
 
 ## commonlib/mouse/ — MouseInput C# sostituito dal kernel C (1 file, 180 righe)
 

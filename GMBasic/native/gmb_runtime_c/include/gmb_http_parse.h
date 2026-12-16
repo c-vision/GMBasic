@@ -78,6 +78,12 @@ void gmb_http_free(void* p);
 int  gmb_http_cert_resolve(const char* path, int* out_is_pem,
                            char** out_cert_path, char** out_key_path);
 
+/* ETag debole FNV-1a 64 + matching If-None-Match + gzip rapido (BspRuntime). */
+char* gmb_http_etag_weak(const unsigned char* body, size_t len);
+int   gmb_http_etag_matches(const char* if_none_match, const char* etag);
+int   gmb_http_accepts_gzip(const char* accept_encoding);
+unsigned char* gmb_http_gzip_fast(const unsigned char* body, size_t len, size_t* out_len);
+
 #ifdef __cplusplus
 }
 #endif
