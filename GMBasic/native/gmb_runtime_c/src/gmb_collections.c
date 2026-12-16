@@ -105,12 +105,12 @@ typedef struct gmb_collection {
     gmb_hll_t* hll;
 } gmb_collection_t;
 
-/* Trie node */
+/* Trie node: figli ordinati per byte (semantica CommonLib.Trie: qualsiasi char, case-sensitive) */
 typedef struct gmb_trie_node {
-    char c;
     int is_word;
-    struct gmb_trie_node* children[26]; /* solo minuscole a-z semplificato */
-    struct gmb_trie_node* next_sibling;
+    int nchild, cap;
+    unsigned char* ch;
+    struct gmb_trie_node** kid;
 } gmb_trie_node_t;
 
 /* Cache entry */
@@ -124,6 +124,7 @@ typedef struct gmb_coll_cache_entry {
 /* Inserisce una parola nella struttura trie SENZA toccare c->count (il conteggio di un
  * Trie resta quello della lista companion: count/FOR EACH/Contains non cambiano). */
 static void trie_mirror_word(gmb_collection_t* c, const char* s);
+static void trie_free_node(gmb_trie_node_t* n);
 
 /* ---- Registry ---- */
 #define GMB_COLL_MAX 512
@@ -325,20 +326,7 @@ void gmb_collections_free(int64_t h)
         free(c->ring);
     }
     if (c->bit) free(c->bit);
-    if (c->trie)
-    {
-        /* libera ricorsivamente (semplice: stack) */
-        gmb_trie_node_t* stack[1024];
-        int sp = 0;
-        stack[sp++] = c->trie;
-        while (sp > 0)
-        {
-            gmb_trie_node_t* n = stack[--sp];
-            for (int i = 0; i < 26; i++)
-                if (n->children[i] && sp < 1024) stack[sp++] = n->children[i];
-            free(n);
-        }
-    }
+    if (c->trie) trie_free_node(c->trie);
     gmb_coll_cache_entry_t* ce = c->cache;
     while (ce) { gmb_coll_cache_entry_t* nx = ce->next; free(ce->key); gmb_val_release(ce->value); free(ce); ce = nx; }
     if (c->hll) gmb_hll_free(c->hll);
@@ -491,6 +479,7 @@ void gmb_coll_clear(int64_t h)
     gmb_collection_t* c = coll_get(h);
     if (!c) return;
     if (c->type_code == 30 && c->hll) gmb_hll_clear(c->hll);
+    if (c->type_code == 11 && c->trie) { trie_free_node(c->trie); c->trie = NULL; }
     coll_item_free(c->head);
     c->head = c->tail = NULL;
     c->count = 0;
@@ -838,49 +827,75 @@ gmb_val_t* gmb_coll_bag_unique_items(int64_t h, int* out_len)
     return arr;
 }
 
-/* ---- Trie (11): radice come children[0] non usata, tree di nodi ---- */
-static gmb_trie_node_t* trie_node_new(char ch)
+/* ---- Trie (11): albero di prefissi a byte ordinati (CommonLib.Trie) ---- */
+static gmb_trie_node_t* trie_node_new(void)
 {
-    gmb_trie_node_t* n = (gmb_trie_node_t*)calloc(1, sizeof(gmb_trie_node_t));
-    if (n) n->c = ch;
+    return (gmb_trie_node_t*)calloc(1, sizeof(gmb_trie_node_t));
+}
+
+static void trie_free_node(gmb_trie_node_t* n)
+{
+    if (!n) return;
+    for (int i = 0; i < n->nchild; i++) trie_free_node(n->kid[i]);
+    free(n->ch); free(n->kid); free(n);
+}
+
+static gmb_trie_node_t* trie_find_child(gmb_trie_node_t* n, unsigned char ch)
+{
+    for (int i = 0; i < n->nchild; i++)
+        if (n->ch[i] == ch) return n->kid[i];
+    return NULL;
+}
+
+static gmb_trie_node_t* trie_get_or_add_child(gmb_trie_node_t* n, unsigned char ch)
+{
+    int pos = 0;
+    while (pos < n->nchild && n->ch[pos] < ch) pos++;
+    if (pos < n->nchild && n->ch[pos] == ch) return n->kid[pos];
+    if (n->nchild == n->cap)
+    {
+        int nc = n->cap ? n->cap * 2 : 4;
+        unsigned char* nch = (unsigned char*)realloc(n->ch, (size_t)nc);
+        if (!nch) return NULL;
+        n->ch = nch;
+        gmb_trie_node_t** nk = (gmb_trie_node_t**)realloc(n->kid, (size_t)nc * sizeof(*nk));
+        if (!nk) return NULL;
+        n->kid = nk; n->cap = nc;
+    }
+    gmb_trie_node_t* kid = trie_node_new();
+    if (!kid) return NULL;
+    memmove(&n->ch[pos + 1], &n->ch[pos], (size_t)(n->nchild - pos));
+    memmove(&n->kid[pos + 1], &n->kid[pos], (size_t)(n->nchild - pos) * sizeof(*n->kid));
+    n->ch[pos] = ch; n->kid[pos] = kid; n->nchild++;
+    return kid;
+}
+
+static int trie_insert(gmb_collection_t* c, const char* s)
+{
+    if (!c || !s || c->type_code != 11) return 0;
+    if (!c->trie) c->trie = trie_node_new();
+    if (!c->trie) return 0;
+    gmb_trie_node_t* n = c->trie;
+    for (const unsigned char* p = (const unsigned char*)s; *p; p++)
+    {
+        n = trie_get_or_add_child(n, *p);
+        if (!n) return 0;
+    }
+    int is_new = !n->is_word;
+    n->is_word = 1;
+    return is_new;
+}
+
+static gmb_trie_node_t* trie_seek(gmb_trie_node_t* n, const char* s)
+{
+    for (const unsigned char* p = (const unsigned char*)s; p && *p && n; p++)
+        n = trie_find_child(n, *p);
     return n;
-}
-
-static gmb_trie_node_t* trie_find_child(gmb_trie_node_t* n, char ch)
-{
-    for (int i = 0; i < 26; i++)
-        if (n->children[i] && n->children[i]->c == ch) return n->children[i];
-    return NULL;
-}
-
-static gmb_trie_node_t* trie_get_or_add_child(gmb_trie_node_t* n, char ch)
-{
-    gmb_trie_node_t* f = trie_find_child(n, ch);
-    if (f) return f;
-    for (int i = 0; i < 26; i++)
-        if (!n->children[i])
-        {
-            n->children[i] = trie_node_new(ch);
-            return n->children[i];
-        }
-    return NULL;
 }
 
 static void trie_mirror_word(gmb_collection_t* c, const char* s)
 {
-    if (!c || !s || c->type_code != 11) return;
-    if (!c->trie) c->trie = trie_node_new('\0');
-    if (!c->trie) return;
-    gmb_trie_node_t* n = c->trie;
-    for (const char* p = s; *p; p++)
-    {
-        char ch = *p;
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
-        if (ch < 'a' || ch > 'z') continue;
-        n = trie_get_or_add_child(n, ch);
-        if (!n) return;
-    }
-    n->is_word = 1;
+    trie_insert(c, s);
     /* NB: nessun c->count++ — il conteggio lo possiede la lista companion (Add/ctor). */
 }
 
@@ -888,82 +903,40 @@ int gmb_coll_trie_add(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
     if (!c || !s || c->type_code != 11) return 0;
-    if (!c->trie) c->trie = trie_node_new('\0');
-    if (!c->trie) return 0;
-    gmb_trie_node_t* n = c->trie;
-    for (const char* p = s; *p; p++)
+    int is_new = trie_insert(c, s);
+    if (is_new)
     {
-        char ch = *p;
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
-        if (ch < 'a' || ch > 'z') continue; /* ignora non-lettere (semplificato) */
-        n = trie_get_or_add_child(n, ch);
-        if (!n) return 0;
-    }
-    int isNew = !n->is_word;
-    n->is_word = 1;
-    if (isNew)
-    {
-        /* Lista COMPANION (autorità di Count/FOR EACH/ToArray/Contains): senza, Trie.Add
-         * aggiornava solo la struttura → Count=1 ma FOR EACH vuoto (sample
-         * CollectionsModern su VM/C/C99). add_last incrementa anche c->count. */
+        /* Lista COMPANION (autorità di Count/FOR EACH/ToArray/Contains). */
         gmb_val_t wv = gmb_make_val_string_counted(s);
         gmb_coll_add_last(h, wv);
         gmb_val_discard(wv);
+        return -1;
     }
-    return -1;
+    return 0;
 }
 
 int gmb_coll_trie_contains(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
     if (!c || !s || c->type_code != 11 || !c->trie) return 0;
-    gmb_trie_node_t* n = c->trie;
-    for (const char* p = s; *p; p++)
-    {
-        char ch = *p;
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
-        if (ch < 'a' || ch > 'z') continue;
-        n = trie_find_child(n, ch);
-        if (!n) return 0;
-    }
-    return n->is_word ? -1 : 0;
+    gmb_trie_node_t* n = trie_seek(c->trie, s);
+    return (n && n->is_word) ? -1 : 0;
 }
 
 int gmb_coll_trie_startswith(int64_t h, const char* prefix)
 {
     gmb_collection_t* c = coll_get(h);
     if (!c || !prefix || c->type_code != 11 || !c->trie) return 0;
-    gmb_trie_node_t* n = c->trie;
-    for (const char* p = prefix; *p; p++)
-    {
-        char ch = *p;
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
-        if (ch < 'a' || ch > 'z') continue;
-        n = trie_find_child(n, ch);
-        if (!n) return 0;
-    }
-    return -1;
+    return trie_seek(c->trie, prefix) ? -1 : 0;
 }
 
 int gmb_coll_trie_remove(int64_t h, const char* s)
 {
     gmb_collection_t* c = coll_get(h);
     if (!c || !s || c->type_code != 11 || !c->trie) return 0;
-    gmb_trie_node_t* n = c->trie;
-    for (const char* p = s; *p; p++)
-    {
-        char ch = *p;
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
-        if (ch < 'a' || ch > 'z') continue;
-        n = trie_find_child(n, ch);
-        if (!n) return 0;
-    }
-    if (n->is_word) {
+    gmb_trie_node_t* n = trie_seek(c->trie, s);
+    if (n && n->is_word) {
         n->is_word = 0;
-        /* La parola vive anche nella lista di inserimento usata da ToArray/JSON: va tolta
-         * da lì, altrimenti gmb_coll_to_array (che itera la LISTA ma dimensiona su count)
-         * scrive oltre il buffer → parole duplicate/spazzatura (CRM: t.final=[car,cat,car]).
-         * gmb_coll_remove decrementa count; se l'item non c'è si decrementa qui. */
         gmb_val_t sv = gmb_make_val_string(s);
         if (gmb_coll_remove(h, sv) == 0) c->count--;
         gmb_val_release(sv);
@@ -972,27 +945,36 @@ int gmb_coll_trie_remove(int64_t h, const char* s)
     return 0;
 }
 
-/* ---- Trie: FindAllWordsWithPrefix (FindAll) ---- */
-static void trie_collect(gmb_trie_node_t* n, char* buf, int depth, char*** out, int* nout, int* cap)
+/* ---- Trie: FindAllWordsWithPrefix (FindAll) — ordine DFS alfabetico, prefix "" = tutte ---- */
+static void trie_collect(gmb_trie_node_t* n, char** bufp, int* bufc, int depth,
+                         char*** out, int* nout, int* cap)
 {
     if (!n) return;
+    if (depth + 1 >= *bufc)
+    {
+        *bufc = *bufc * 2 + 32;
+        char* nb = (char*)realloc(*bufp, (size_t)*bufc);
+        if (!nb) return;
+        *bufp = nb;
+    }
+    char* buf = *bufp;
     if (n->is_word)
     {
         if (*nout >= *cap)
         {
             *cap = *cap ? *cap * 2 : 8;
-            *out = (char**)realloc(*out, (size_t)(*cap) * sizeof(char*));
+            char** no = (char**)realloc(*out, (size_t)(*cap) * sizeof(char*));
+            if (!no) return;
+            *out = no;
         }
         buf[depth] = '\0';
         (*out)[(*nout)++] = strdup(buf);
     }
-    for (int i = 0; i < 26; i++)
+    for (int i = 0; i < n->nchild; i++)
     {
-        if (n->children[i])
-        {
-            buf[depth] = n->children[i]->c;
-            trie_collect(n->children[i], buf, depth + 1, out, nout, cap);
-        }
+        buf[depth] = (char)n->ch[i];
+        trie_collect(n->kid[i], bufp, bufc, depth + 1, out, nout, cap);
+        buf = *bufp;
     }
 }
 
@@ -1001,33 +983,18 @@ char** gmb_coll_trie_find_all(int64_t h, const char* prefix, int* out_len)
     *out_len = 0;
     gmb_collection_t* c = coll_get(h);
     if (!c || !prefix || c->type_code != 11 || !c->trie) return NULL;
-    gmb_trie_node_t* n = c->trie;
-    int plen = 0;
-    char norm[256];
-    const char* p;
-    for (p = prefix; *p; p++)
-    {
-        char ch = *p;
-        if (ch >= 'A' && ch <= 'Z') ch = (char)(ch - 'A' + 'a');
-        if (ch < 'a' || ch > 'z') continue;
-        n = trie_find_child(n, ch);
-        if (!n) return NULL;
-        norm[plen++] = ch;
-    }
-    if (plen == 0) return NULL;
-    norm[plen] = '\0';
-    char buf[512];
-    memcpy(buf, norm, (size_t)plen);
+    gmb_trie_node_t* n = trie_seek(c->trie, prefix);
+    if (!n) return NULL;
+    int plen = (int)strlen(prefix);
+    int bufc = plen + 64;
+    char* buf = (char*)malloc((size_t)bufc);
+    if (!buf) return NULL;
+    memcpy(buf, prefix, (size_t)plen + 1);
     char** res = NULL;
     int nres = 0, cap = 0;
-    trie_collect(n, buf, plen, &res, &nres, &cap);
-    if (nres > 0)
-    {
-        /* l'ordine DFS per children[26] è alfabetico; la CommonLib usa l'ordine dei figli
-           (Dictionary<char,..>) che qui coincide con a-z per il campione */
-        *out_len = nres;
-        return res;
-    }
+    trie_collect(n, &buf, &bufc, plen, &res, &nres, &cap);
+    free(buf);
+    if (nres > 0) { *out_len = nres; return res; }
     free(res);
     return NULL;
 }

@@ -1275,6 +1275,7 @@ int gmb_sparseset_contains(int64_t h, int value);
 int gmb_sparseset_remove(int64_t h, int value);
 void gmb_sparseset_clear(int64_t h);
 int gmb_sparseset_count(int64_t h);
+int gmb_sparseset_capacity(int64_t h);
 int gmb_sparseset_to_array(int64_t h, int* out, int cap);
 void gmb_sparseset_free(int64_t h);
 int64_t gmb_hashring_create(int replicas);
