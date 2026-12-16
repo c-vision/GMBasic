@@ -72,20 +72,41 @@ static void norm_copy(char* dst, int cap, const char* src)
     dst[n] = '\0';
 }
 
+/* Copia "compattata": minuscole, senza spazi né separatori (` ._-:`). Serve perché
+ * chi cerca scrive la forma dell'ID o del camelCase — `toggleComment`, `toggle
+ * comment`, `edit.toggleComment` — e il titolo è "Edit: Toggle Comment". */
+static void norm_compact(char* dst, int cap, const char* src)
+{
+    int n = 0;
+    for (const char* p = src ? src : ""; *p && n < cap - 1; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (isspace(c) || c == '.' || c == '_' || c == '-' || c == ':') continue;
+        dst[n++] = (char)tolower(c);
+    }
+    dst[n] = '\0';
+}
+
 static int starts_with(const char* s, const char* pre)
 {
     size_t n = strlen(pre);
     return n == 0 || strncmp(s, pre, n) == 0;
 }
 
-/* Pertinenza: 0 = titolo che inizia con la query, 1 = titolo che la contiene,
- * 2 = scorciatoia/categoria/parola che la contiene, 3 = fuori elenco. */
-static int pal_score(const pal_item_t* it, const char* q, char* title_n, char* misc_n)
+/* Pertinenza: 0 = titolo che inizia con la query, 1 = titolo o id che la
+ * contiene, 2 = scorciatoia/categoria/parola che la contiene, 3 = fuori elenco.
+ * Il confronto avviene sia sul testo normalizzato sia sulla forma compattata
+ * (qc/tc/mc/ic, vuoti se la query non ha lettere). */
+static int pal_score(const char* q, const char* qc, const char* title_n,
+                     const char* misc_n, const char* title_c,
+                     const char* misc_c, const char* id_c)
 {
     if (!q[0]) return 0;
     if (starts_with(title_n, q)) return 0;
+    if (qc[0] && starts_with(title_c, qc)) return 0;
     if (strstr(title_n, q)) return 1;
+    if (qc[0] && (strstr(title_c, qc) || strstr(id_c, qc))) return 1;
     if (strstr(misc_n, q)) return 2;
+    if (qc[0] && strstr(misc_c, qc)) return 2;
     return 3;
 }
 
@@ -162,6 +183,8 @@ int gmb_palette_results(int* out, int cap)
     int n = 0;
     int best[3][GMB_PALETTE_MAX];
     int nb[3] = {0, 0, 0};
+    char qc[160];
+    norm_compact(qc, sizeof qc, g_query);
     for (int k = 0; k < n_total; k++) {
         const pal_item_t* it = &g_items[idx[k]];
         char tn[160], misc[96];
@@ -169,7 +192,11 @@ int gmb_palette_results(int* out, int cap)
         char m[96];
         snprintf(m, sizeof m, "%s %s", it->category, it->shortcut);
         norm_copy(misc, sizeof misc, m);
-        int sc = pal_score(it, g_query, tn, misc);
+        char tc[160], mc[96], ic[96];
+        norm_compact(tc, sizeof tc, it->title);
+        norm_compact(mc, sizeof mc, m);
+        norm_compact(ic, sizeof ic, it->id);
+        int sc = pal_score(g_query, qc, tn, misc, tc, mc, ic);
 
         if (sc >= 3) continue;
         /* a pari merito: prima l'ordine di registrazione */

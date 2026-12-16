@@ -113,10 +113,13 @@ int main(void)
     gmb_palette_set_query("chiud");
     gmb_palette_set_selected(0);
     check(gmb_palette_key(13) == 1, "key: Enter consumato");
-    /* niente frame che pompino e nessuno scheduler: il programma esegue subito */
-    check(g_runs == 1, "run: azione eseguita inline senza frame né GPM");
+    /* niente frame che pompino: Enter ACCODA l'azione, la esegue la gamba alla stessa
+     * istruzione (C99Native la preleva con `gmb_palette_run_pending`). */
+    check(gmb_palette_run_pending() == 1, "key: Enter ha accodato l'azione");
+    check(g_runs == 1, "run: azione eseguita senza frame né GPM");
     check(!strcmp(g_ran, "c"), "run: id corretti");
-    check(gmb_palette_is_open() == 0, "run: la palette si chiude");
+    check(gmb_palette_is_open() == 0, "run: eseguita l'azione, l'overlay si chiude");
+    check(gmb_palette_run_pending() == 0, "run: nessuna seconda esecuzione");
 
     /* ESC chiude; tasto fuori dalla palette non viene catturato */
     gmb_palette_open();
@@ -129,9 +132,10 @@ int main(void)
     g_runs = 0;
     gmb_palette_set_query("zzz");
     gmb_palette_key(13);
+    check(gmb_palette_run_pending() == 0, "run: filtro vuoto = niente in coda");
     gmb_palette_pump();
     check(g_runs == 0, "run: nessun match = nessuna azione");
 
-    if (g_fails == 0) printf("gmb_palette_selfcheck: %d controlli, 0 falliti\n", 40);
+    if (g_fails == 0) printf("gmb_palette_selfcheck: %d controlli, 0 falliti\n", 42);
     return g_fails == 0 ? 0 : 1;
 }
