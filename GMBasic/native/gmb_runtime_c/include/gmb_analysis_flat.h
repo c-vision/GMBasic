@@ -111,6 +111,14 @@ int gmb_anf_holt_winters(const double* y, int n, double alpha, double beta, doub
 int gmb_anf_pca(const double* data, int m, int n, double* eigenvals, double* eigenvecs);
 int gmb_anf_cholesky_solve(const double* a, const double* b, int n, double* x);
 
+/* ── Utility Analysis/Advanced (Outliers/RollingRegression/KMeans/MaxDrawdown/CVaR) ─────── */
+int gmb_anf_rolling_regression(const double* x, const double* y, int n, int window,
+                               double* out_slopes, int out_cap);
+int gmb_anf_outliers(const double* data, int n, double threshold, double* out_idx, int out_cap);
+double gmb_anf_max_drawdown(const double* r, int n);
+double gmb_anf_conditional_var(const double* r, int n, double confidence);
+int gmb_anf_kmeans(const double* data, int n, int k, int max_iter, double* centroids, int cap);
+
 /* ── Integrazione / ODE (CommonLib.Numerics.Integrate) ───────────────────────────────────── */
 typedef double (*gmb_anf_fn_dd_t)(double, void*);
 typedef double (*gmb_anf_fn_ode1_t)(double, double, void*);

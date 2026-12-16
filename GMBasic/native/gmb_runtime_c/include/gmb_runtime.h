@@ -1728,6 +1728,9 @@ void gmb_holt_winters_forecast(const double* y, int n, double alpha, double beta
                                double* forecast_out, int horizon);
 void gmb_adf_test(const double* y, int n, double* statistic, double* pvalue);
 void gmb_kmeans(const double* data, int n, int k, double* centroids_out);
+void gmb_kmeans_max(const double* data, int n, int k, int max_iter, double* centroids_out);
+double gmb_max_drawdown(const double* r, int n);
+double gmb_conditional_var(const double* r, int n, double confidence);
 /* ARIMA(p,d,q) Hannan-Rissanen (canone CommonLib.Numerics.ArimaFit): ar_c[0..p), ma_c[0..q),
  * *aic, fitted[0..n-d) (serie differenziata). Ritorna 0 ok, -1 serie troppo corta. */
 int gmb_arima_fit(const double* y, int n, int p, int d, int q,

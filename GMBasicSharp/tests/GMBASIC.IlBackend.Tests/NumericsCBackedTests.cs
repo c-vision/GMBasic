@@ -350,4 +350,30 @@ public class NumericsCBackedTests
         Assert.False(gt[0, 1]);
         Assert.True(gt[1, 1]);
     }
+
+    [Fact]
+    public void Advanced_Utilities_And_KMeans_Use_C_Kernels()
+    {
+        // Outliers: ora restituisce INDICI come gmb_ts_outliers (parità con VM/C/C99).
+        var outIdx = CommonLib.Numerics.Outliers([1.0, 2.0, 3.0, 4.0, 100.0], 1.5);
+        Assert.Equal([4.0], outIdx);
+        Assert.Empty(CommonLib.Numerics.Outliers([1.0, 2.0], 3.0));
+
+        // RollingRegression: y=2x, finestra 2 → slope 2 nelle finestre complete, 0 prima.
+        var slopes = CommonLib.Numerics.RollingRegression([1.0, 2.0, 3.0, 4.0], [2.0, 4.0, 6.0, 8.0], 2);
+        Assert.Equal(4, slopes.Length);
+        AssertClose(0.0, slopes[0]);
+        AssertClose(2.0, slopes[1], 1e-12);
+        AssertClose(2.0, slopes[2], 1e-12);
+        AssertClose(2.0, slopes[3], 1e-12);
+
+        AssertClose(0.75, CommonLib.Numerics.MaxDrawdown([0.1, 0.2, 0.05, 0.3]));
+        AssertClose(2.0, CommonLib.Numerics.MaxReturn([-1.0, 2.0, -0.5]));
+        AssertClose(0.0, CommonLib.Numerics.MaxReturn([]));
+        AssertClose(0.15, CommonLib.Numerics.ConditionalVaR([-0.1, -0.2, 0.1, 0.05], 0.5));
+        AssertClose(0.0, CommonLib.Numerics.ConditionalVaR([]));
+
+        var centroids = CommonLib.Numerics.KMeansCluster([10.0, 11.0, 1.0, 2.0], 2, seed: 42);
+        Assert.Equal([1.5, 10.5], centroids);
+    }
 }

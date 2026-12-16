@@ -142,34 +142,18 @@ public static partial class Numerics
 
 
     // ── Portfolio / Risk ──
-    public static double MaxDrawdown(double[] returns)
-    {
-        double peak = returns[0], maxDD = 0;
-        for (int i = 0; i < returns.Length; i++) {
-            if (returns[i] > peak) peak = returns[i];
-            double dd = (peak - returns[i]) / peak;
-            if (dd > maxDD) maxDD = dd;
-        }
-        return maxDD;
-    }
+    public static double MaxDrawdown(double[] returns) => AnalysisNative.MaxDrawdown(returns);
 
-    public static double MaxReturn(double[] returns) => returns.Length > 0 ? returns.Max() : 0;
+    public static double MaxReturn(double[] returns) => returns.Length > 0 ? AnalysisNative.Max(returns) : 0;
 
     public static double MinSemiVariance(double[] returns, double threshold = 0)
     {
         return AnalysisNative.MinSemiVariance(returns, threshold);
     }
 
-    // ── Outliers (Z-score method) ──
+    // ── Outliers (Z-score method, indici come gmb_ts_outliers) ──
     public static double[] Outliers(double[] data, double threshold = 3.0)
-    {
-        double mean = Mean(data), std = StdDev(data);
-        var result = new List<double>();
-        for (int i = 0; i < data.Length; i++)
-            if (Math.Abs(data[i] - mean) / std > threshold)
-                result.Add(data[i]);
-        return result.ToArray();
-    }
+        => AnalysisNative.Outliers(data, threshold);
 
     // ── Linear Regression ──
     public static (double slope, double intercept, double rSquared) LinearRegression(double[] x, double[] y)
@@ -180,15 +164,7 @@ public static partial class Numerics
 
     // ── Rolling Regression ──
     public static double[] RollingRegression(double[] x, double[] y, int window)
-    {
-        int n = Math.Min(x.Length, y.Length);
-        var slopes = new double[n];
-        for (int i = window - 1; i < n; i++) {
-            var (s, _, _) = LinearRegression(x[(i - window + 1)..(i + 1)], y[(i - window + 1)..(i + 1)]);
-            slopes[i] = s;
-        }
-        return slopes;
-    }
+        => AnalysisNative.RollingRegression(x, y, window);
 
     // ── PCA (kernel C condiviso `gmb_analysis_pca`, dimensione arbitraria) ──
     public static (double[] eigenvalues, double[,] eigenvectors) PCA(double[,] data)
@@ -234,15 +210,5 @@ public static partial class Numerics
     // ── Conditional Value at Risk ──
     /// <summary>Calcola il Conditional VaR (Expected Shortfall).</summary>
     public static double ConditionalVaR(double[] returns, double confidence = 0.95)
-    {
-        if (returns.Length == 0) return 0;
-        var sorted = (double[])returns.Clone();
-        Array.Sort(sorted);
-        int cutoff = (int)((1 - confidence) * sorted.Length);
-        if (cutoff <= 0) cutoff = 1;
-        double sum = 0;
-        for (int i = 0; i < cutoff; i++) sum += sorted[i];
-        double cvar = sum / cutoff;
-        return cvar < 0 ? -cvar : cvar;
-    }
+        => AnalysisNative.ConditionalVaR(returns, confidence);
 }

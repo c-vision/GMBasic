@@ -312,6 +312,7 @@ set(GMB_ALL_SRCS
     src/gmb_stats.c
     src/gmb_ode.c
     src/gmb_integrate.c
+    src/gmb_analysis_extra.c
     src/gmb_interp.c
     src/gmb_network.c
     src/gmb_ws_client.c
