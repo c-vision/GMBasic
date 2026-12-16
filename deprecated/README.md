@@ -595,3 +595,18 @@ reimplementano piu' nulla in managed: delegano ai kernel C `gmb_ini_*` di `gmb_f
 Verifica: nuovo `FileReadWriteCBackedTests` 3/3; MiniTest json (readvalue, readsection,
 readsection_json, commands, commands_variants, json_all) verdi su IL/PCode con output
 identico all'oracolo.
+
+## commonlib/convert/ — ConversionUtils sul runtime C condiviso (1 file, 244 righe)
+
+`ConversionUtils.cs`: `Val` → `gmb_parse_num`; `CStr` numerico → `gmb_str_basic` (G15,
+spazio per >=0, -0→0) e helper interi/unsigned/errore canonico; `Hex`/`Oct`/`Bin` →
+`gmb_str_hex/oct/bin`; `AppendFormattedValue`/`AppendFormattedGfxValue` delegano a
+`gmb_conv_abi.c` (`gmb_conv_fmt_print`/`fmt_gfx`/`fmt_print_int`/`fmt_print_ulong` sopra
+`gmb_exp_upper`) e a `FormatNative` (`gmb_format.c`) per DateTime/DateOnly/TimeOnly;
+restano in managed l'API pubblica, la visita dei grafi .NET (Array/IDictionary/IEnumerable)
+e l'adattamento dei tipi host `float`/`decimal`. Originale in
+`deprecated/commonlib/convert/ConversionUtils.cs`.
+Verifica: nuovo `ConversionCBackedTests` 3/3; MiniTest (cstr_numeric_format,
+str_exponent_format, str_num_coercion, str_cstr_leading_space, str_val_member, val_two_dots,
+input_hash_num_prefix, line_input_val_prefix, str_format, str_len) verdi su IL/PCode con
+output identico all'oracolo.

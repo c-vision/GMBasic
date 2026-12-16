@@ -1,144 +1,75 @@
 // FILE: CommonLib.ConversionUtils.cs
+// Conversioni BASIC VAL / CSTR$ / HEX$ / OCT$ / BIN$ e formattazione scalare PRINT/GFX:
+// il calcolo vive nel runtime C condiviso (`gmb_conv_abi.c` sopra `gmb_parse_num`,
+// `gmb_str_basic`, `gmb_str_hex/oct/bin`, `gmb_exp_upper`; DateTime via `gmb_format.c`).
+// Qui restano l'API pubblica, il dispatch di tipo C# e la visita dei grafi .NET per
+// AppendFormattedValue/AppendFormattedGfxValue (dove i tipi host decimal/float restano
+// adattati in managed).
 
 using System.Globalization;
 using System.Text;
-
-/* 
- * ConversionUtils.cs: utility per conversioni tra tipi BASIC e stringhe numeriche (VAL, CSTR$, HEX$, OCT$, BIN$)
- * 
- * FUNZIONI:
- * - Val(source): estrae un valore numerico dall'inizio di una stringa (VAL)
- * - CStr(value): converte un valore in stringa con formattazione BASIC (CSTR$)
- * - Hex(value): converte un intero in stringa esadecimale (HEX$)
- * - Oct(value): converte un intero in stringa ottale (OCT$)
- * - Bin(value): converte un intero in stringa binaria (BIN$)
- * - ToInteger(arg): converte un argomento generico in Int32
- * - PadOrTruncate(value, length): adatta una stringa a una lunghezza fissa
- * - AppendFormattedValue(sb, value): formatta un valore per output BASIC
- * - AppendFormattedGfxValue(sb, value): formatta un valore per output grafico
- */
 
 namespace CommonLib;
 
 /// <summary>
 /// Utility per conversioni tra tipi BASIC e stringhe numeriche.
-/// Include VAL (estrazione numero da stringa), CSTR (conversione a stringa BASIC),
-/// HEX$, OCT$ e BIN$. Ogni funzione è stateless e thread-safe.
-/// Le convenzioni di formattazione seguono lo standard BASIC storico
-/// (spazio iniziale per numeri positivi in CSTR, formati invariant culture).
 /// </summary>
 public static class ConversionUtils
 {
-    /// <summary>
-    /// Estrae un valore numerico dall'inizio di una stringa, ignorando i caratteri
-    /// non numerici successivi. Ricalca la funzione VAL del BASIC.
-    /// Supporta segno opzionale (+/-), punto decimale e notazione scientifica (Enn, E+nn, E-nn).
-    /// </summary>
-    /// <param name="source">Stringa da cui estrarre il numero.</param>
-    /// <returns>Double parsato, o 0.0 se non viene trovato nessun numero valido.</returns>
-    public static double Val(string? source)
-    {
-        if (string.IsNullOrWhiteSpace(source))
-            return 0.0;
+    private static CultureInfo Inv => CultureInfo.InvariantCulture;
 
-        var span = source.AsSpan().TrimStart();
-        var end = 0;
+    /// <summary>Estrae un valore numerico dall'inizio di una stringa (VAL).</summary>
+    public static double Val(string? source) => ConversionNative.Val(source);
 
-        if (span.Length > 0 && (span[0] == '-' || span[0] == '+'))
-            end = 1;
-
-        while (end < span.Length && char.IsDigit(span[end]))
-            end++;
-
-        /* UN solo punto decimale: il secondo chiude il numero ("1.2.3" → 1.2, il resto è
-         * sporcizia ignorata) come gmb_parse_num nelle gambe C. Prima il ciclo assorbiva
-         * tutti i punti e "1.2.3" dava 0 (TryParse dell'intero tratto falliva). */
-        if (end < span.Length && span[end] == '.')
-        {
-            end++;
-            while (end < span.Length && char.IsDigit(span[end]))
-                end++;
-        }
-
-        /* Esponente scientifico: riconosciuto solo se seguito da cifre (con segno opzionale) —
-         * "1.5e3" → 1500. Prima richiedeva OBBLIGATORIAMENTE il segno dopo E ("1.5e3" → 1.5):
-         * divergenza dalle gambe C (gmb_parse_num) e comportamento non standard. Il canone
-         * (IL/PCode/VM-C/C99) ora accetta Enn, E+nn, E-nn. */
-        if (end < span.Length && char.ToUpperInvariant(span[end]) == 'E')
-        {
-            var exp = end + 1;
-            if (exp < span.Length && (span[exp] == '+' || span[exp] == '-'))
-                exp++;
-            var expDigits = exp;
-            while (expDigits < span.Length && char.IsDigit(span[expDigits]))
-                expDigits++;
-            if (expDigits > exp)
-                end = expDigits;
-        }
-
-        return double.TryParse(span[..end], CultureInfo.InvariantCulture, out var n) ? n : 0.0;
-    }
-
-    /// <summary>
-    /// Converte un valore in stringa con formattazione BASIC: aggiunge uno spazio
-    /// iniziale per i numeri positivi. Usato da CSTR$. I booleani restituiscono
-    /// "True"/"False" senza spazio iniziale.
-    /// </summary>
-    /// <param name="value">Il valore da convertire (numerico, booleano, o altro).</param>
-    /// <returns>Rappresentazione stringa del valore in formato BASIC.</returns>
+    /// <summary>Converte un valore in stringa con formattazione BASIC (CSTR$).</summary>
     public static string CStr(object? value)
     {
-        string result;
-
-        /* OGGETTO ERR (marcatore "__err__" messo da SetErrGlobal): forma canonica
-         * "ERR <n>: <desc>" anche in CSTR/STR, identica a PRINT e alle altre gambe.
-         * Senza, PCode stampava "System.Collections.Generic.Dictionary…". */
         if (value is System.Collections.IDictionary errDict && errDict.Contains("__err__"))
-            return "ERR "
-                 + Convert.ToString(errDict["Number"], CultureInfo.InvariantCulture)
-                 + (errDict["LineNumber"] is { } _el
-                      && Convert.ToDouble(_el, CultureInfo.InvariantCulture) > 0
-                      ? " (riga " + Convert.ToString(_el, CultureInfo.InvariantCulture) + ")" : "")
-                 + ": " + (errDict["Description"]?.ToString() ?? "");
+        {
+            var number = Convert.ToString(errDict["Number"], Inv) ?? string.Empty;
+            var hasLine = errDict["LineNumber"] is { } el
+                && Convert.ToDouble(el, Inv) > 0.0;
+            var line = hasLine ? Convert.ToString(errDict["LineNumber"], Inv) ?? string.Empty : string.Empty;
+            var desc = errDict["Description"]?.ToString() ?? string.Empty;
+            return ConversionNative.CStrErr(number, line, hasLine, desc);
+        }
 
         switch (value)
         {
             case float f:
-                if (f == 0.0f) f = 0.0f;   /* -0.0 -> "0" (parita con PRINT e backend C) */
-                result = f.ToString(CultureInfo.InvariantCulture); break;
+                if (f == 0.0f) f = 0.0f;
+                return f >= 0.0f ? " " + f.ToString(Inv) : f.ToString(Inv);
             case double d:
-                if (d == 0.0) d = 0.0;     /* -0.0 -> "0" (parita con PRINT e backend C) */
-                result = d.ToString("G15", CultureInfo.InvariantCulture); break;
-            case decimal dec: result = dec.ToString(CultureInfo.InvariantCulture); break;
-            case bool b: return b ? "True" : "False";
-            case string s: return s;
-            default: result = value?.ToString() ?? string.Empty; break;
+                return ConversionNative.CStrDouble(d);
+            case decimal dec:
+                return dec >= 0m ? " " + dec.ToString(Inv) : dec.ToString(Inv);
+            case bool b:
+                return b ? "True" : "False";
+            case string s:
+                return s;
+            case sbyte or short or int or long:
+                return ConversionNative.CStrInt(Convert.ToInt64(value, Inv));
+            case byte or ushort or uint or ulong:
+                return ConversionNative.CStrUlong(Convert.ToUInt64(value, Inv));
         }
 
-        /* Spazio iniziale per i numeri non negativi: TEST SUL TIPO, non su
-         * decimal.TryParse(ToString). Il vecchio try-parse falliva per un double oltre il
-         * range Decimal ("1.5E+30") → CSTR(1.5e30) perdeva lo spazio iniziale (divergenza
-         * IL vs PCode/VM-C/C99). */
-        if (value is float nf) return nf >= 0.0f ? " " + result : result;
-        if (value is double nd) return nd >= 0.0 ? " " + result : result;
-        if (value is decimal nm) return nm >= 0m ? " " + result : result;
+        var result = value?.ToString() ?? string.Empty;
         if (value is IConvertible && !value.GetType().IsEnum)
         {
-            try { if (Convert.ToDouble(value, CultureInfo.InvariantCulture) >= 0.0) return " " + result; }
+            try { if (Convert.ToDouble(value, Inv) >= 0.0) return " " + result; }
             catch { /* non numerico: nessuno spazio */ }
         }
-
         return result;
     }
 
     /// <summary>Converte un intero in stringa esadecimale (HEX$).</summary>
-    public static string Hex(long value) => value.ToString("X");
+    public static string Hex(long value) => ConversionNative.Hex(value);
 
     /// <summary>Converte un intero in stringa ottale (OCT$).</summary>
-    public static string Oct(long value) => Convert.ToString(value, 8);
+    public static string Oct(long value) => ConversionNative.Oct(value);
 
     /// <summary>Converte un intero in stringa binaria (BIN$).</summary>
-    public static string Bin(long value) => Convert.ToString(value, 2);
+    public static string Bin(long value) => ConversionNative.Bin(value);
 
     /// <summary>Converte un argomento generico in un intero Int32.</summary>
     public static int ToInteger(object? arg) => Convert.ToInt32(arg);
@@ -158,24 +89,20 @@ public static class ConversionUtils
         switch (value)
         {
             case string s: sb.Append(s); break;
-            case float f:
-                if (f >= 0.0f) sb.Append(' ');
-                sb.Append(f.ToString("G9", CultureInfo.InvariantCulture));
-                sb.Append(' ');
-                break;
-            case double d:
-                if (d >= 0.0) sb.Append(' ');
-                sb.Append(d.ToString("G15", CultureInfo.InvariantCulture));
-                sb.Append(' ');
-                break;
+            case float f: sb.Append(ConversionNative.FmtPrint(f, isSingle: true)); break;
+            case double d: sb.Append(ConversionNative.FmtPrint(d, isSingle: false)); break;
             case decimal dec:
                 if (dec >= 0.0m) sb.Append(' ');
-                sb.Append(dec.ToString("G", CultureInfo.InvariantCulture));
+                sb.Append(dec.ToString("G", Inv));
                 sb.Append(' ');
                 break;
             case bool b: sb.Append(b ? "True" : "False"); break;
-            case char ch:
-                sb.Append(ch);
+            case char ch: sb.Append(ch); break;
+            case sbyte or short or int or long:
+                sb.Append(ConversionNative.FmtPrintInt(Convert.ToInt64(value, Inv)));
+                break;
+            case byte or ushort or uint or ulong:
+                sb.Append(ConversionNative.FmtPrintUlong(Convert.ToUInt64(value, Inv)));
                 break;
             case Array arr:
                 sb.Append('[');
@@ -201,19 +128,19 @@ public static class ConversionUtils
                 break;
             case System.Collections.IEnumerable enumerable:
                 sb.Append('[');
-                first = true;
+                var firstItem = true;
                 foreach (var item in enumerable)
                 {
-                    if (!first) sb.Append(", ");
-                    first = false;
+                    if (!firstItem) sb.Append(", ");
+                    firstItem = false;
                     AppendFormattedValue(sb, item);
                 }
                 sb.Append(']');
                 break;
             case IConvertible conv:
                 if (conv is DateTime) { sb.Append(conv.ToString()); break; }
-                if (Convert.ToDouble(conv) >= 0.0) sb.Append(' ');
-                sb.Append(conv.ToString(CultureInfo.InvariantCulture));
+                if (Convert.ToDouble(conv, Inv) >= 0.0) sb.Append(' ');
+                sb.Append(conv.ToString(Inv));
                 sb.Append(' ');
                 break;
             default:
@@ -222,20 +149,29 @@ public static class ConversionUtils
         }
     }
 
+    /// <summary>Formatta un valore per output grafico appendendolo a uno StringBuilder.</summary>
     public static void AppendFormattedGfxValue(StringBuilder sb, object? value)
     {
         switch (value)
         {
             case string s: sb.Append(s); break;
-            case float f: sb.Append(f.ToString("G9", CultureInfo.InvariantCulture)); break;
-            case double d: sb.Append(d.ToString("G15", CultureInfo.InvariantCulture)); break;
-            case decimal dec: sb.Append(dec.ToString("G", CultureInfo.InvariantCulture)); break;
+            case float f: sb.Append(ConversionNative.FmtGfx(f, isSingle: true)); break;
+            case double d: sb.Append(ConversionNative.FmtGfx(d, isSingle: false)); break;
+            case decimal dec: sb.Append(dec.ToString("G", Inv)); break;
             case bool b: sb.Append(b ? "True" : "False"); break;
-            case DateTime dt: sb.Append(dt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)); break;
-            case DateOnly d: sb.Append(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)); break;
-            case TimeOnly t: sb.Append(t.ToString("HH:mm:ss", CultureInfo.InvariantCulture)); break;
+            case DateTime dt:
+                sb.Append(FormatNative.Value(dt.ToOADate(), "yyyy-MM-dd HH:mm:ss", FormatNative.KindDate));
+                break;
+            case DateOnly dateOnly:
+                sb.Append(FormatNative.Value(dateOnly.ToDateTime(TimeOnly.MinValue).ToOADate(),
+                    "yyyy-MM-dd", FormatNative.KindDate));
+                break;
+            case TimeOnly timeOnly:
+                sb.Append(FormatNative.Value(DateTime.Today.Add(timeOnly.ToTimeSpan()).ToOADate(),
+                    "HH:mm:ss", FormatNative.KindDate));
+                break;
             case TimeSpan ts: sb.Append(ts.ToString()); break;
-            case IConvertible conv: sb.Append(conv.ToString(CultureInfo.InvariantCulture)); break;
+            case IConvertible conv: sb.Append(conv.ToString(Inv)); break;
             default:
                 if (value is not null) sb.Append(value);
                 break;
