@@ -648,10 +648,19 @@ public static partial class Linker
                         switch (symbol.DataType)
                         {
                             case InferredType when finalTarget is VariableTarget vt:
-                                program.Symbols.UpdateSymbolType(targetSymbolId, inferredType);
-                                finalTarget = vt with { ResolvedType = inferredType };
+                                /* Variabile VARIANTE (implicita): un valore LOGICO (BIT) la
+                                 * rende DOUBLE come un numero, NON BIT. Canone delle 4 gambe:
+                                 * il tipo di una variante che riceve un bool e' DOUBLE
+                                 * (probe b1g/b1h; C99Native gia' risponde DOUBLE). `DIM ... AS
+                                 * BIT`/`AS ANY` restano BIT/ANY (declaredExplicitly li esclude
+                                 * piu' sotto). */
+                                var variantType = inferredType is BitType
+                                    ? (DataType)new DoubleType()
+                                    : inferredType;
+                                program.Symbols.UpdateSymbolType(targetSymbolId, variantType);
+                                finalTarget = vt with { ResolvedType = variantType };
                                 Log(
-                                    $"[REWRITE-LET] Variabile '{symbol.OriginalName}' inferita come {inferredType}. SymbolTable aggiornata.",
+                                    $"[REWRITE-LET] Variabile '{symbol.OriginalName}' inferita come {variantType}. SymbolTable aggiornata.",
                                     log);
                                 break;
                             case ArrayType { ElementType: InferredType } arrayType when
@@ -734,7 +743,13 @@ public static partial class Linker
                                  * dichiarato la coerce bool→int64 emette `neg; conv.i8` (-1/0). */
                                 bool isReturnSlot = symbol.DeclarationNode is ProcedureDefinition
                                     && symbol.Flags.HasFlag(SymbolFlags.IsFunction);
-                                if (!declaredExplicitly && !isReturnSlot && symbol.DataType is not InferredType && famCur != 0 && famNew != 0 && famCur != famNew)
+                                /* BIT nella famiglia NUMERICA: una variabile gia' NUMERICA che
+                                 * riceve un valore logico (confronto/`IS`) NON diventa ANY —
+                                 * resta numerica (DOUBLE) e il bool vi entra come -1/0. E' il
+                                 * canone `DIM q : q = TRUE` / `q = (3>2)` → DOUBLE (probe b1h);
+                                 * `DIM ... AS BIT`/`AS ANY` restano BIT/ANY (declaredExplicitly). */
+                                bool bitIntoNumeric = famCur == 1 && famNew == 3;
+                                if (!declaredExplicitly && !isReturnSlot && !bitIntoNumeric && symbol.DataType is not InferredType && famCur != 0 && famNew != 0 && famCur != famNew)
                                 {
                                     program.Symbols.UpdateSymbolType(targetSymbolId, new AnyType());
                                     finalTarget = rewrittenTarget switch

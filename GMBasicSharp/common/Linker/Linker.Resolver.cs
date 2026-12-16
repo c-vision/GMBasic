@@ -4502,11 +4502,10 @@ public static partial class Linker
         }
         if (left is StringExpr sl && right is StringExpr sr && op.Kind == TokenKind.Plus)
             return new StringExpr(sl.Value + sr.Value, sl.Token);
-        if (left is BooleanExpr bl && right is BooleanExpr br)
-        {
-            var result = op.Kind switch { TokenKind.And => bl.Value && br.Value, TokenKind.Or => bl.Value || br.Value, _ => (bool?)null };
-            if (result.HasValue) return new BooleanExpr(result.Value, bl.Token);
-        }
+        /* AND/OR dei letterali NON si piegano: il canone delle 4 gambe e' che AND/OR produca
+         * SEMPRE un DOUBLE (`TRUE AND TRUE` = -1 DOUBLE). Piegare a un `BooleanExpr` faceva
+         * rispondere BIT a IL/PCode, mentre C99Native (che non ripiega) risponde DOUBLE
+         * (probe b1k r1/r2). Il confronto (`TRUE = TRUE`) resta BIT: e' un altro operatore. */
         /* Le identità algebriche/booleane (`x + 0` → x, `x * 1` → x, `x AND TRUE` → x,
          * `s + ""` → s, …) NON vengono applicate: cambierebbero la FORMA dell'espressione, e il
          * canone di SIZEOF è basato sulla forma (una variabile ha un tipo statico misurabile, una

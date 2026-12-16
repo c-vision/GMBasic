@@ -151,6 +151,7 @@ public sealed partial class Compiler
                         else if (_scopeDepth > 0)
                         {
                             AddImplicitLocal(vt.NameCleaned, vt.NameSuffixed);
+                            EmitCoerceForTarget(_locals.Count > 0 ? _locals[^1].Type : null, valueExpr);
                             EmitByte((byte)OpCode.OP_STORE_LOCAL); EmitShort((ushort)(_locals.Count - 1));
                         }
                         else
@@ -1459,6 +1460,17 @@ public sealed partial class Compiler
              * dell'uso). Prima qui si emetteva CLNG/CINT/CBYTE: PCode dava 0 e VM/C 12 (VAL),
              * IL/C99 lasciavano il testo → 4 gambe diverse. */
             if (vt is StringType) return;
+            /* Valore LOGICO (letterale TRUE/FALSE o espressione statica BIT) assegnato a un
+             * target NUMERICO non-BIT: `OP_PUSH_TRUE` spinge un BOOL (non un double); senza
+             * coerce lo slot conteneva un bool → TYPENAME BIT su PCode/VM-C mentre IL/C99Native
+             * dicono DOUBLE (probe b1g/b1h `U = TRUE`). `+ 0.0` promuove il bool a double
+             * -1/0; un target BIT resta BIT (canone bits/typename_valtype_cmp.bas). */
+            if (vt is BitType && targetType is not BitType)
+            {
+                EmitConstant(0.0);
+                EmitByte((byte)OpCode.OP_ADD);
+                return;
+            }
         }
         /* ARROTONDAMENTO half-even come Convert.To* di IL allo store (2.5→2, 3.5→4). */
         if (targetType is LongType or SByteType or ULongType) EmitOneArgBuiltin(BuiltInFunction.CLNG);

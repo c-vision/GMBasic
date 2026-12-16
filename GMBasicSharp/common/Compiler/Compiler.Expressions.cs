@@ -310,10 +310,10 @@ public sealed partial class Compiler
              * sinistra VERA -> -1, altrimenti il VALORE destro (`0 OR 5` = 5). */
             VisitExpression(expr.Left);
             var jumpToEndIfTrue = EmitJump((byte)OpCode.OP_JUMP_IF_TRUE);
-            VisitExpression(expr.Right);
+            EmitAndOrRightValue(expr.Right);
             var skipShortcut = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
             PatchJump(jumpToEndIfTrue);
-            EmitByte((byte)OpCode.OP_PUSH_TRUE);
+            EmitConstant(-1.0);
             PatchJump(skipShortcut);
             return;
         }
@@ -356,10 +356,10 @@ public sealed partial class Compiler
              * `6 AND 3` = 3, `(2<>0) AND 5` = 5 — vedi minitest constructs/expr_operators_*). */
             VisitExpression(expr.Left);
             var jumpToEndIfFalse = EmitJump((byte)OpCode.OP_JUMP_IF_FALSE);
-            VisitExpression(expr.Right);
+            EmitAndOrRightValue(expr.Right);
             var skipShortcut = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
             PatchJump(jumpToEndIfFalse);
-            EmitByte((byte)OpCode.OP_PUSH_FALSE);
+            EmitConstant(0.0);
             PatchJump(skipShortcut);
             return;
         }
@@ -669,6 +669,41 @@ public sealed partial class Compiler
         }
 
         EmitBytes((byte)OpCode.OP_LOAD_ELEMENT, (byte)expr.Indices.Length);
+    }
+
+    /// <summary>
+    /// VALORE del ramo destro di un AND/OR short-circuit. Il canone delle 4 gambe e' che
+    /// AND/OR produca SEMPRE un DOUBLE e che un operando destro TESTO valga la sua VERITA'
+    /// -1/0 (mirror di IL `EmitAndOrBranchValue` e di C99Native `? -1.0 : 0.0` con
+    /// `gmb_val_is_true_textual`):
+    /// <list type="bullet">
+    /// <item>TESTO → verita' testuale -1.0/0.0 (via `OP_JUMP_IF_TRUE` = `PCodeTruthy`);</item>
+    /// <item>BIT (confronto/`IS`) → flag -1/0 portato a DOUBLE con `+ 0.0`;</item>
+    /// <item>numerico → valore grezzo (gia' double sullo stack).</item>
+    /// </list>
+    /// Senza, `(3>2) AND TRUE` restava BIT su PCode (probe b1k) e `1 AND "abc"` restituiva
+    /// la stringa grezza invece di -1 (probe b1e), divergendo da IL/C99Native.
+    /// </summary>
+    private void EmitAndOrRightValue(Expr right)
+    {
+        var type = CompilerInferExpressionType(right);
+        if (type is StringType)
+        {
+            VisitExpression(right);
+            var jumpIfTrue = EmitJump((byte)OpCode.OP_JUMP_IF_TRUE);
+            EmitConstant(0.0);
+            var jumpEnd = EmitJump((byte)OpCode.OP_JUMP_FORWARD);
+            PatchJump(jumpIfTrue);
+            EmitConstant(-1.0);
+            PatchJump(jumpEnd);
+            return;
+        }
+        VisitExpression(right);
+        if (type is BitType)
+        {
+            EmitConstant(0.0);
+            EmitByte((byte)OpCode.OP_ADD);
+        }
     }
 
     /// <summary>

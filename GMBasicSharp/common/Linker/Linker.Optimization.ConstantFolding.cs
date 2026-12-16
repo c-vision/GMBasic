@@ -147,10 +147,12 @@ public static partial class Linker
             {
                 switch (op.Kind)
                 {
-                    case TokenKind.And:
-                        return MakeBoolean(lBool.Value && rBool.Value, pos);
-                    case TokenKind.Or:
-                        return MakeBoolean(lBool.Value || rBool.Value, pos);
+                    /* AND/OR dei letterali NON si piegano: il canone delle 4 gambe e' che
+                     * AND/OR produca SEMPRE un DOUBLE (`TRUE AND TRUE` = -1 DOUBLE). Piegare
+                     * a un `BooleanExpr` faceva rispondere BIT a IL/PCode, mentre C99Native
+                     * (che non ripiega) risponde DOUBLE (probe b1k r1/r2). Equal/NotEqual
+                     * restano piegati: un confronto fra BIT e' BIT (canone di
+                     * bits/typename_valtype_cmp.bas). */
                     case TokenKind.Equal:
                         return MakeBoolean(lBool.Value == rBool.Value, pos);
                     case TokenKind.NotEqual:
