@@ -485,3 +485,13 @@ concorrente. Verifica: nuovo `MouseInputCBackedTests`; build standard verdi.
 delegava a una copia managed delle regole già in `gmb_validation.c`: ora è un wrapper
 P/Invoke tramite `SecurityValidationNative.cs` su `gmb_validation_*` in `gmb_runtime_core`.
 Verifica: `SecurityValidationTests` 21/21 verdi.
+
+## commonlib/compression/ — CompressionUtils C# sostituita dal runtime C (1 file, 238 righe)
+
+`CompressionUtils.cs` usava `System.IO.Compression` (gzip/deflate/brotli/zlib),
+BouncyCastle (bzip2) e `System.IO.Compression.ZipFile`; ora è un wrapper di
+`NativeCompress` → `gmb_compress.c` (`gmb_compress_algo`/`gmb_decompress_algo`,
+`gmb_compress_b64`/`gmb_decompress_b64`, `gmb_zip_create`/`gmb_unzip_files`/`gmb_zip_list`).
+Supporta GZIP/DEFLATE/BROTLI/ZLIB/BZIP2/ZSTD/LZ4/XZ, `CompressString`/`DecompressString` e
+ZIP create/extract/list; `NativeCompress` espone le ABI binarie e ZIP.
+Verifica: nuovo `CompressionCBackedTests` 2/2 (round-trip tutti i codec + ZIP).
