@@ -3,7 +3,7 @@
 ' Le azioni si registrano con PALETTE ADD; PALETTE RUN CALL collega la SUB che le
 ' esegue (riceve l'id dell'azione scelta). L'esecuzione passa dal GPM: con un frame
 ' attivo il tasto accoda e il frame esegue; in un programma lineare esegue subito.
-' EXPECT: add-ok|exec-ok|ran=file.save|next-ok|ran=file.open|filter-ok|run=view.diff|last-ok|ran=file.new|clear-ok|empty-ok
+' EXPECT: add-ok|exec-ok|ran=file.save|next-ok|ran=file.open|filter-ok|run=view.diff|last-ok|ran=file.new|id-ok|run=edit.toggleComment|sep-ok|run=file.save|compact-ok|run=edit.toggleComment|clear-ok|empty-ok
 IMPORT CONTROLS
 
 DIM eseguita AS STRING
@@ -51,6 +51,29 @@ SUB Main()
     PALETTE KEY 13
     PRINT "last-ok"
     PRINT "ran="; eseguita
+
+    ' --- ricerca per id: camelCase, punteggiatura e forma compattata ---------
+    PALETTE ADD "edit.toggleComment", "Edit: Toggle Comment", "Ctrl+/", "Edit"
+    eseguita = ""
+    PALETTE OPEN
+    PALETTE TYPE "toggleComment"
+    PALETTE KEY 13
+    PRINT "id-ok"
+    PRINT "run="; eseguita
+
+    eseguita = ""
+    PALETTE OPEN
+    PALETTE TYPE "file.save"
+    PALETTE KEY 13
+    PRINT "sep-ok"
+    PRINT "run="; eseguita
+
+    eseguita = ""
+    PALETTE OPEN
+    PALETTE TYPE "togglecomment"
+    PALETTE KEY 13
+    PRINT "compact-ok"
+    PRINT "run="; eseguita
 
     PALETTE CLEAR
     PRINT "clear-ok"
