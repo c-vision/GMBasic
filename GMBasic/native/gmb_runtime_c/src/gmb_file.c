@@ -6,6 +6,7 @@
 
 #include "gmb_runtime.h"
 #include "gmb_strbuf.h"
+#include "gmb_record.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
@@ -649,21 +650,9 @@ gmb_int_t gmb_file_put_val(gmb_int_t handle, gmb_val_t v) {
 }
 
 /* --- Record I/O su file RANDOM (PUT/GET #n, rec, <UDT>) -------------------------------------
- * LAYOUT CANONICO (stesso canone di SIZEOF/PACKED TYPE, common/Ast/TypeLayout.cs): campi in
- * ordine di dichiarazione, SENZA padding, little-endian. Un token per campo nel descrittore:
- *   t  BIT                 1 byte (0/1; riletto -1/0)
- *   y  BYTE                1 byte senza segno        Y  SBYTE   1 byte con segno
- *   i  INTEGER             2 byte con segno          I  UINT    2 byte senza segno
- *   f  SINGLE              4 byte (float)
- *   l  LONG/QUAD/ULONG...  8 byte (int64)
- *   d  DOUBLE              8 byte (IEEE 754)
- *   c  CURRENCY            16 byte: int64 (valore * 10000, arrotondato) + 8 byte a zero
- *   sN STRING * N          N+1 byte: testo troncato/riempito a N con spazi + terminatore NUL
- * Il record occupa LEN byte (OPEN ... LEN = n, default 128); il layout dev'essere <= LEN, il resto
- * e' riempito di zeri. PUT #n, rec: offset = (rec-1)*LEN; rec assente (<=0) = posizione corrente.
- * GET oltre la fine del file (o su record parziale) restituisce zeri/stringhe vuote.
- * Unica sorgente per VM/C, C99Native; IL e PCode usano l'implementazione gemella
- * in C# (common/CommonLib/RandomRecordCodec.cs): i byte devono coincidere. */
+ * Il layout canonico (packed LE, token t/y/Y/i/I/f/l/d/c/sN) e il codec vivono in
+ * gmb_record.c (unica sorgente: VM/C, C99Native, IL/PCode via ABI piatta). Qui resta
+ * solo la gestione del file handle (fseek/fread/fwrite) e la traduzione gmb_val_t. */
 #define GMB_RANDOM_DEFAULT_LEN 128
 
 gmb_int_t gmb_file_set_random(gmb_int_t handle, gmb_int_t reclen) {
@@ -676,90 +665,41 @@ gmb_int_t gmb_file_is_random(gmb_int_t handle) {
     return (handle >= 0 && handle < GMB_MAX_FILES && gmb_file_handles[handle] && gmb_file_reclen[handle] > 0) ? -1 : 0;
 }
 
-/* Parse di un token: ritorna la larghezza in byte del campo (0 = descrittore non valido) e
- * avanza *p. *n_out = N per sN. */
-static int gmb_rec_tok(const char** p, int* n_out) {
-    char c = **p;
-    if (!c) return 0;
-    (*p)++;
-    *n_out = 0;
-    switch (c) {
-        case 't': case 'y': case 'Y': return 1;
-        case 'i': case 'I': return 2;
-        case 'f': return 4;
-        case 'l': case 'd': return 8;
-        case 'c': return 16;
-        case 's': {
-            int n = 0;
-            while (**p >= '0' && **p <= '9') { n = n * 10 + (**p - '0'); (*p)++; }
-            *n_out = n;
-            return n + 1;
-        }
-        default: return 0;
-    }
-}
-
 gmb_int_t gmb_file_record_size(const char* desc) {
-    gmb_int_t total = 0;
-    int n;
-    const char* p = desc ? desc : "";
-    for (;;) {
-        int w = gmb_rec_tok(&p, &n);
-        if (w == 0) break;
-        total += w;
-    }
-    return total;
-}
-
-static void gmb_rec_put_le(unsigned char* b, unsigned long long v, int bytes) {
-    for (int i = 0; i < bytes; i++) b[i] = (unsigned char)((v >> (8 * i)) & 0xFF);
-}
-static unsigned long long gmb_rec_get_le(const unsigned char* b, int bytes) {
-    unsigned long long v = 0;
-    for (int i = 0; i < bytes; i++) v |= (unsigned long long)b[i] << (8 * i);
-    return v;
+    return gmb_record_size_tokens(desc);
 }
 
 /* Ritorna 0 ok; -1 handle non RANDOM/non valido; -2 layout > LEN (errore "record troppo grande"). */
 gmb_int_t gmb_file_put_record(gmb_int_t handle, gmb_int_t rec, const char* desc, const gmb_val_t* f, int nf) {
     if (!gmb_file_is_random(handle)) return -1;
     int reclen = gmb_file_reclen[handle];
-    gmb_int_t need = gmb_file_record_size(desc);
+    gmb_int_t need = gmb_record_size_tokens(desc);
     if (need > reclen) return -2;
     unsigned char* buf = (unsigned char*)calloc((size_t)reclen, 1);
     if (!buf) return -1;
-    size_t off = 0;
-    int n, idx = 0;
-    const char* p = desc ? desc : "";
-    char c;
-    while ((c = *p) != 0) {
-        int w = gmb_rec_tok(&p, &n);
-        if (w == 0) break;
-        gmb_val_t v = idx < nf ? f[idx] : gmb_make_val_double(0.0);
-        idx++;
-        switch (c) {
-            case 't': buf[off] = gmb_val_to_double(v) != 0.0 ? 1 : 0; break;
-            case 'y': case 'Y': buf[off] = (unsigned char)((long long)gmb_val_to_double(v) & 0xFF); break;
-            case 'i': case 'I': gmb_rec_put_le(buf + off, (unsigned long long)(long long)gmb_val_to_double(v), 2); break;
-            case 'f': { float fv = (float)gmb_val_to_double(v); unsigned int u; memcpy(&u, &fv, 4); gmb_rec_put_le(buf + off, u, 4); break; }
-            case 'l': gmb_rec_put_le(buf + off, (unsigned long long)(long long)gmb_val_to_double(v), 8); break;
-            case 'd': { double dv = gmb_val_to_double(v); unsigned long long u; memcpy(&u, &dv, 8); gmb_rec_put_le(buf + off, u, 8); break; }
-            case 'c': gmb_rec_put_le(buf + off, (unsigned long long)llround(gmb_val_to_double(v) * 10000.0), 8); break;
-            case 's': {
-                /* gmb_val_to_string su un valore STRING ritorna la STESSA stringa (nessuna copia): si libera
-                 * solo la conversione di un valore non-stringa. */
-                int owned = v.kind != GMB_TYPE_STRING;
-                gmb_string_t s = owned ? gmb_val_to_string(v) : v.v_string;
-                size_t len = s.data ? s.length : 0;
-                if (len > (size_t)n) len = (size_t)n;
-                if (len) memcpy(buf + off, s.data, len);
-                for (size_t k = len; k < (size_t)n; k++) buf[off + k] = ' ';
-                if (owned) gmb_string_free(&s);
-                break;
-            }
+    int nv = nf > 0 ? nf : 1;
+    gmb_record_value_t* vals = (gmb_record_value_t*)calloc((size_t)nv, sizeof(gmb_record_value_t));
+    gmb_string_t* strs = (gmb_string_t*)calloc((size_t)nv, sizeof(gmb_string_t));
+    int* owned = (int*)calloc((size_t)nv, sizeof(int));
+    if (!vals || !strs || !owned) { free(vals); free(strs); free(owned); free(buf); return -1; }
+    for (int i = 0; i < nf; i++) {
+        gmb_val_t v = f[i];
+        double d = gmb_val_to_double(v);
+        vals[i].d = d;
+        vals[i].i = (long long)d;
+        if (v.kind == GMB_TYPE_STRING) {
+            strs[i] = v.v_string;
+            owned[i] = 0;
+        } else {
+            strs[i] = gmb_val_to_string(v);
+            owned[i] = 1;
         }
-        off += (size_t)w;
+        vals[i].s = strs[i].data ? strs[i].data : "";
     }
+    int rc = gmb_record_encode_tokens(desc, vals, nf, buf, reclen);
+    for (int i = 0; i < nf; i++) if (owned[i]) gmb_string_free(&strs[i]);
+    free(vals); free(strs); free(owned);
+    if (rc != 0) { free(buf); return -1; }
     if (rec > 0 && fseek(gmb_file_handles[handle], (long)(rec - 1) * reclen, SEEK_SET) != 0) { free(buf); return -1; }
     else if (rec <= 0) fseek(gmb_file_handles[handle], 0, SEEK_CUR);   /* stdio: cambio read/write richiede un seek */
     size_t wr = fwrite(buf, 1, (size_t)reclen, gmb_file_handles[handle]);
@@ -770,7 +710,7 @@ gmb_int_t gmb_file_put_record(gmb_int_t handle, gmb_int_t rec, const char* desc,
 gmb_int_t gmb_file_get_record(gmb_int_t handle, gmb_int_t rec, const char* desc, gmb_val_t* f, int nf) {
     if (!gmb_file_is_random(handle)) return -1;
     int reclen = gmb_file_reclen[handle];
-    gmb_int_t need = gmb_file_record_size(desc);
+    gmb_int_t need = gmb_record_size_tokens(desc);
     if (need > reclen) return -2;
     unsigned char* buf = (unsigned char*)calloc((size_t)reclen, 1);
     if (!buf) return -1;
@@ -778,44 +718,19 @@ gmb_int_t gmb_file_get_record(gmb_int_t handle, gmb_int_t rec, const char* desc,
     else if (rec <= 0) fseek(gmb_file_handles[handle], 0, SEEK_CUR);
     size_t got = fread(buf, 1, (size_t)reclen, gmb_file_handles[handle]);
     if (got < (size_t)reclen) clearerr(gmb_file_handles[handle]);   /* record oltre EOF: resto a zero */
-    size_t off = 0;
-    int n, idx = 0;
-    const char* p = desc ? desc : "";
-    char c;
-    while ((c = *p) != 0 && idx < nf) {
-        int w = gmb_rec_tok(&p, &n);
-        if (w == 0) break;
-        const unsigned char* b = buf + off;
-        switch (c) {
-            case 't': f[idx] = gmb_make_val_double(b[0] ? -1.0 : 0.0); break;
-            case 'y': f[idx] = gmb_make_val_double((double)b[0]); break;
-            case 'Y': f[idx] = gmb_make_val_double((double)(signed char)b[0]); break;
-            case 'i': f[idx] = gmb_make_val_double((double)(short)gmb_rec_get_le(b, 2)); break;
-            case 'I': f[idx] = gmb_make_val_double((double)(unsigned short)gmb_rec_get_le(b, 2)); break;
-            case 'f': { unsigned int u = (unsigned int)gmb_rec_get_le(b, 4); float fv; memcpy(&fv, &u, 4); f[idx] = gmb_make_val_double((double)fv); break; }
-            case 'l': f[idx] = gmb_make_val_double((double)(long long)gmb_rec_get_le(b, 8)); break;
-            case 'd': { unsigned long long u = gmb_rec_get_le(b, 8); double dv; memcpy(&dv, &u, 8); f[idx] = gmb_make_val_double(dv); break; }
-            case 'c': f[idx] = gmb_make_val_double((double)(long long)gmb_rec_get_le(b, 8) / 10000.0); break;
-            case 's': {
-                /* STRING * N: testo fino al primo NUL, riempito a N con spazi (semantica del campo a
-                 * lunghezza fissa): il chiamante assegna direttamente v_string al campo. */
-                size_t len = 0;
-                while (len < (size_t)n && b[len] != 0) len++;
-                char* pad = (char*)malloc((size_t)n + 1);
-                if (pad) {
-                    if (len) memcpy(pad, b, len);
-                    for (size_t k = len; k < (size_t)n; k++) pad[k] = ' ';
-                    pad[n] = 0;
-                    f[idx] = gmb_make_val_string_counted_n(pad, (size_t)n);
-                    free(pad);
-                } else f[idx] = gmb_make_val_string_counted_n("", 0);
-                break;
-            }
-        }
-        idx++;
-        off += (size_t)w;
-    }
+    gmb_record_out_t* out = NULL;
+    int count = 0;
+    int rc = gmb_record_decode_tokens(desc, buf, reclen, &out, &count);
     free(buf);
+    if (rc != 0) return -1;
+    for (int idx = 0; idx < count && idx < nf; idx++) {
+        if (out[idx].kind == 1) f[idx] = gmb_make_val_double((double)out[idx].i);
+        else if (out[idx].kind == 2) {
+            const char* s = out[idx].s ? out[idx].s : "";
+            f[idx] = gmb_make_val_string_counted_n(s, strlen(s));
+        } else f[idx] = gmb_make_val_double(out[idx].d);
+    }
+    gmb_record_free_out(out, count);
     return 0;
 }
 

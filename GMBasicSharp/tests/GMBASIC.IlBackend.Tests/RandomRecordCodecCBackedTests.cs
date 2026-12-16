@@ -1,0 +1,58 @@
+// FILE: tests/GMBASIC.IlBackend.Tests/RandomRecordCodecCBackedTests.cs
+// Verifica il codec RECORD sul runtime C condiviso (gmb_record.c).
+using CommonLib;
+using Xunit;
+
+namespace Basic.IlBackend.Tests;
+
+public class RandomRecordCodecCBackedTests
+{
+    [Fact]
+    public void Descriptor_And_RecordSize()
+    {
+        var (names, tokens) = RandomRecordCodec.ParseDescriptor("ID:l;Nome:s5;Attivo:t;");
+        Assert.Equal(new[] { "ID", "Nome", "Attivo" }, names);
+        Assert.Equal("ls5t", tokens);
+        Assert.Equal(15, RandomRecordCodec.RecordSize(tokens));
+        Assert.Equal(0, RandomRecordCodec.RecordSize(""));
+    }
+
+    [Fact]
+    public void Encode_Decode_Canonical_Layout()
+    {
+        var buf = RandomRecordCodec.Encode("ls5t", new object?[] { 1234567890123L, "abc", true }, 16);
+        Assert.Equal(16, buf.Length);
+        Assert.Equal(new byte[] { 0xCB, 0x04, 0xFB, 0x71, 0x1F, 0x01, 0x00, 0x00 }, buf[0..8]);
+        Assert.Equal((byte)'a', buf[8]);
+        Assert.Equal((byte)' ', buf[11]);
+        Assert.Equal(0, buf[13]);
+        Assert.Equal(1, buf[14]);
+        Assert.Equal(0, buf[15]);
+
+        var values = RandomRecordCodec.Decode("ls5t", buf);
+        Assert.Equal(3, values.Length);
+        Assert.Equal(1234567890123L, values[0]);
+        Assert.Equal("abc  ", values[1]);
+        Assert.Equal(-1.0, values[2]);
+
+        var money = RandomRecordCodec.Encode("c", new object?[] { 1500.75 }, 16);
+        var back = RandomRecordCodec.Decode("c", money);
+        Assert.Equal(1500.75, back[0]);
+    }
+
+    [Fact]
+    public void Put_Get_Stream_And_Errors()
+    {
+        using var ms = new MemoryStream();
+        Assert.Equal(-1, RandomRecordCodec.Put(ms, 1, "l", new object?[] { 1L }));
+        RandomRecordCodec.MarkRandom(ms, 64);
+        Assert.True(RandomRecordCodec.IsRandom(ms));
+        Assert.Equal(-2, RandomRecordCodec.Put(ms, 1, "s70", new object?[] { "x" }));
+        Assert.Equal(0, RandomRecordCodec.Put(ms, 2, "s5", new object?[] { "Paolo" }));
+        Assert.Equal(0, RandomRecordCodec.Get(ms, 2, "s5", out var vals));
+        Assert.Equal("Paolo", vals[0]);
+        Assert.Equal(0, RandomRecordCodec.Get(ms, 1, "s5", out var empty));
+        Assert.Equal("     ", empty[0]);
+        Assert.Equal(128, ms.Length);
+    }
+}

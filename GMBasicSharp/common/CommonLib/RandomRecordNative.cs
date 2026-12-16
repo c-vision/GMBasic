@@ -1,0 +1,61 @@
+// FILE: CommonLib.RandomRecordNative.cs
+// Bridge P/Invoke al codec RECORD del runtime C condiviso (`gmb_record.c`,
+// esportato da `gmb_runtime_core`). Il layout canonico e l'encode/decode vivono in C.
+
+using System;
+using System.Runtime.InteropServices;
+
+namespace CommonLib;
+
+internal static class RandomRecordNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static RandomRecordNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(RandomRecordNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RecValue
+    {
+        public double D;
+        public long I;
+        public IntPtr S;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct RecOut
+    {
+        public int Kind;
+        public double D;
+        public long I;
+        public IntPtr S;
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_record_size_tokens", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern long RecordSize([MarshalAs(UnmanagedType.LPUTF8Str)] string? tokens);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_encode_tokens", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Encode([MarshalAs(UnmanagedType.LPUTF8Str)] string? tokens,
+        [In] RecValue[]? values, int nvals, [Out] byte[] outBuf, int outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_decode_tokens", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Decode([MarshalAs(UnmanagedType.LPUTF8Str)] string? tokens,
+        [In] byte[] rec, int recLen, out IntPtr outVals, out int outCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_free_out", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FreeOut(IntPtr vals, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_parse_descriptor", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ParseDescriptor([MarshalAs(UnmanagedType.LPUTF8Str)] string? descriptor,
+        out IntPtr names, out IntPtr tokens, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_record_free_descriptor", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FreeDescriptor(IntPtr names, int count, IntPtr tokens);
+}

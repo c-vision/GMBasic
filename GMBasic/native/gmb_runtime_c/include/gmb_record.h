@@ -1,0 +1,51 @@
+/* ============================================================================
+ * gmb_record.h — codec RECORD di file RANDOM (layout canonico packed LE).
+ * Fonte unica per VM/C, C99Native e (via ABI piatta/PInvoke) CommonLib.RandomRecordCodec:
+ *   t BIT(1) y BYTE(1) Y SBYTE(1) i INTEGER(2) I UINT(2) f SINGLE(4)
+ *   l LONG(8) d DOUBLE(8) c CURRENCY(16: int64*10000 + 8 zero) sN STRING*N(N+1)
+ * ============================================================================ */
+#ifndef GMB_RECORD_H
+#define GMB_RECORD_H
+
+#include "gmb_runtime.h"
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct gmb_record_value {
+    double d;           /* valore numerico (t/y/Y/i/I/f/d/c; default per l) */
+    long long i;        /* valore intero esatto per l */
+    const char* s;      /* testo per sN (NULL = "") */
+} gmb_record_value_t;
+
+typedef struct gmb_record_out {
+    int kind;           /* 0=double, 1=long long, 2=string */
+    double d;
+    long long i;
+    char* s;            /* allocata (da liberare con gmb_record_free_out) */
+} gmb_record_out_t;
+
+/* Larghezza in byte del layout descritto dai token. */
+gmb_int_t gmb_record_size_tokens(const char* tokens);
+
+/* Codifica i valori nel buffer (out_len byte, azzerato); 0 ok, -2 layout > out_len. */
+int gmb_record_encode_tokens(const char* tokens, const gmb_record_value_t* vals,
+                             int nvals, unsigned char* out, int out_len);
+
+/* Decodifica il record: alloca *out_vals / *out_count (liberare con gmb_record_free_out). */
+int gmb_record_decode_tokens(const char* tokens, const unsigned char* rec, int rec_len,
+                             gmb_record_out_t** out_vals, int* out_count);
+void gmb_record_free_out(gmb_record_out_t* vals, int count);
+
+/* Scompone il descrittore "nome:token;nome:token" in nomi e token concatenati. */
+int  gmb_record_parse_descriptor(const char* descriptor, char*** out_names,
+                                 char** out_tokens, int* out_count);
+void gmb_record_free_descriptor(char** names, int count, char* tokens);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GMB_RECORD_H */

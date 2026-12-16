@@ -550,3 +550,16 @@ pubblica e l'adattamento `decimal`/`char`. Originale in `deprecated/commonlib/te
 Verifica: nuovo `StringUtilsCBackedTests` 2/2; MiniTest stringhe (strings_all, left/right/mid/
 len/lenb/instr, pad_parity, pad_utf8_asc, chr_unicode, ucase_lcase_unicode) verdi su IL/PCode
 con output identico all'oracolo.
+
+## commonlib/io/ — RandomRecordCodec sul runtime C condiviso (1 file, 210 righe)
+
+`RandomRecordCodec.cs`: layout canonico RECORD (t/y/Y/i/I/f/l/d/c/sN packed little-endian),
+`ParseDescriptor`, `RecordSize`, `Encode` e `Decode` vivono nel nuovo `gmb_record.c`
+(`gmb_record_size_tokens`, `gmb_record_parse_descriptor`, `gmb_record_encode_tokens`,
+`gmb_record_decode_tokens`) esportato da `gmb_runtime_core` e usato anche da
+`gmb_file_put_record`/`gmb_file_get_record` (`gmb_file.c`, rimossi la copia duplicata del
+codec); `RandomRecordCodec` e' wrapper via `RandomRecordNative.cs`, resta managed solo
+l'associazione `Stream → LEN` e l'I/O su `System.IO.Stream` di Put/Get. Originale in
+`deprecated/commonlib/io/RandomRecordCodec.cs`.
+Verifica: nuovo `RandomRecordCodecCBackedTests` 3/3; MiniTest io/random_udt_record e
+random_udt_record_toolong verdi su IL/PCode con output identico all'oracolo.
