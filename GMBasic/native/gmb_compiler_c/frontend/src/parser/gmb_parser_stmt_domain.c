@@ -258,6 +258,8 @@ static int gmb_p_scene_verb_tk(const char* v)
         { "SHADOWS", GMB_TOK_SceneShadows },
         /* M-FX: post-effect sul frame (0 spento, 1 vignette, 2 FXAA, 3 entrambi). */
         { "FX", GMB_TOK_SceneFx },
+        /* M-PARTICLE: particelle billboard (slot, posizione, lato, colore). */
+        { "PARTICLE", GMB_TOK_SceneParticle },
         /* SCENE PICK on|off: buffer di id additivo (lettura SCENE.PICK). */
         { "PICK", GMB_TOK_ScenePick },
         /* P5: superficie interattiva. ZONE è anche lettura (SCENE.ZONE). */

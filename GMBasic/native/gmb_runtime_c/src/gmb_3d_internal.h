@@ -124,6 +124,13 @@ float gmb_3d_shadow_factor(const gmb_3d_shadow_t* s, float x, float y, float z);
  * FXAA-lite. Lo stato vive nel modulo; APPLY non fa nulla a modo 0. */
 void gmb_3d_fx_apply(uint32_t* px, int w, int h);
 
+/* SCENE PARTICLE — particelle billboard (gmb_3d_particle.c): 64 slot, stato
+ * della scena azzerato da RESET/CLEAR; il disegno passa da gmb_3d_mesh_draw_env. */
+void gmb_3d_particle_reset(void);
+int  gmb_3d_particle_any(void);
+int  gmb_3d_particles_draw(gmb_3d_target_t* t, const float* view, const float* proj,
+                           const gmb_3d_env_t* env, gmb_3d_draw_stats_t* stats);
+
 /* Overlay SCENE DEBUG 0..3: il modo lo scrive la facciata (gmb_3d_frame.c), il
  * raster lo legge per i bordi dei triangoli disegnati; la penna sta nel frame. */
 extern int g_debug_mode;

@@ -778,6 +778,9 @@ public enum SysCall : ushort
     // M-FX — post-effect sul frame: 0 spento, 1 vignette, 2 FXAA-lite, 3 entrambi.
     // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
     SCENE_FX = 617,                   // (modo 0..3)                      → gmb_scene_fx
+    // M-PARTICLE — particelle billboard: slot, posizione, lato e colore.
+    // In coda: nessun codice esistente si rinumera. Stesso valore in gmb_syscall_codes.h.
+    SCENE_PARTICLE = 618,             // (n, x, y, z, size, r, g, b)      → gmb_scene_particle
 }
 
 /// <summary>

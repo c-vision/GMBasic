@@ -76,6 +76,14 @@ public sealed partial class IlProgramCompiler
                 _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneFx)));
                 return;
 
+            // M-PARTICLE: slot intero e sette decimali (posizione, lato, colore).
+            case TokenKind.SceneParticle:
+                RequireSceneArgs(stmt, 8, "SCENE PARTICLE n, x, y, z, size, r, g, b");
+                EmitInt64Argument(a[0]);
+                for (int i = 1; i < 8; i++) EmitDoubleArgument(a[i]);
+                _il.Emit(OpCodes.Call, RuntimeMethod(nameof(IlRuntime.SceneParticle)));
+                return;
+
             // P10 — terreno georeferenziato (piano §P10.2).
             case TokenKind.SceneTerrainReset:
                 RequireSceneArgs(stmt, 0, "SCENE TERRAIN RESET");

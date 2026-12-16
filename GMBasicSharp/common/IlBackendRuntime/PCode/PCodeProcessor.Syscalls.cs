@@ -371,7 +371,9 @@ internal sealed partial class PCodeProcessor
             // M-SHADOWS (616): modo fuori 0..2 catturabile.
             || code == (ushort)SysCall.SCENE_SHADOWS
             // M-FX (617): modo fuori 0..3 catturabile.
-            || code == (ushort)SysCall.SCENE_FX)
+            || code == (ushort)SysCall.SCENE_FX
+            // M-PARTICLE (618): argomenti fuori range catturabili.
+            || code == (ushort)SysCall.SCENE_PARTICLE)
         {
             try { ExecuteSyscallInner(task, code, argCount); }
             catch (Basic.BasicException bex) { RaiseBasicError(task, 5.0, bex.Message); }
@@ -1263,6 +1265,15 @@ internal sealed partial class PCodeProcessor
             case SysCall.SCENE_FX:
                 CommonLib.Scene3DNative.Fx(PopInt(task));
                 break;
+            // SCENE PARTICLE n, x, y, z, size, r, g, b (stack al contrario, 8 argomenti).
+            case SysCall.SCENE_PARTICLE:
+            {
+                var b = PopNum(task); var g = PopNum(task); var r = PopNum(task);
+                var size = PopNum(task); var z = PopNum(task); var y = PopNum(task);
+                var x = PopNum(task); var n = (long)PopNum(task);
+                CommonLib.Scene3DNative.Particle(n, x, y, z, size, r, g, b);
+                break;
+            }
             // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile.
             case SysCall.SCENE_TERRAIN_RESET:
                 CommonLib.Scene3DNative.TerrainReset();

@@ -213,7 +213,7 @@ Funzioni: `SCENE.X/Y/Z/EYE/YAW/PITCH/LIFT/HIT/FLOORZ/FLOORAT/CEILAT/TON/TX/TY/TZ
 | Tilt vero | `WORLD CAMERA … roll` | là shear ~30° |
 | Buchi tra piani | `WORLD PORTALHOLE` | là non fatto |
 | Terrain con LOD | `SCENE TERRAIN` (su `gm_mesh_surface`) | riuso `gmbgfx-surface` — **pianificato in P10** (georeferenziato, non solo mesh) |
-| Particelle | `SCENE PARTICLE` | — |
+| Particelle | `SCENE PARTICLE n, x, y, z, size, r, g, b` | particelle billboard colorate (64 slot) — **consegnato** 2026-12-16 (M-PARTICLE, `scene_particle.bas` + `Particles.bas` su quattro gambe) |
 | Audio 3D | `SCENE SOUND n, freq, dur, x,y,z, dist, vol` | attenuazione lineare e pan sul PCM sintetizzato, listener = camera — **consegnato** 2026-11-28 (M-SND*, `P6-SND ok=32`, `scene_sound.bas` su quattro gambe) |
 | Post-FX | `SCENE FX 0..3` (vignette, FXAA-lite) | là assente — **consegnato** 2026-12-16 (M-FX, vignette intera e FXAA-lite, `scene_fx.bas` + `PostFX.bas` su quattro gambe) |
 | IO modelli | `SCENE LOAD obj|glb` | là solo a mano/JSON |
@@ -221,7 +221,7 @@ Funzioni: `SCENE.X/Y/Z/EYE/YAW/PITCH/LIFT/HIT/FLOORZ/FLOORAT/CEILAT/TON/TX/TY/TZ
 | Statistiche | `SCENE.STATS("tris"|"draw"|"culled"|"pixels"|"objs"|"bytes"|"allocs"|"renders"|"renders_max")` | misure, non impressioni; il tempo (`ms`) si misura fuori (`bench_3d.sh`), non nel frame (`M-STATS-MS`) |
 
 > Le righe di questa tabella senza «consegnato» (tilt vero,
-> `WORLD PORTALHOLE`, particelle) sono **extra oltre Engine1999**
+> `WORLD PORTALHOLE`) sono **extra oltre Engine1999**
 > elencati per completezza, **non** voci di accettazione di P0–P9: non sono consegnate e non
 > bloccano la chiusura del piano. Il terrain fa eccezione: ha un piano autonomo in **P10**, con
 > le proprie accettazioni.
@@ -2379,6 +2379,15 @@ software dopo il readback.
   `f0= 2360617477  c= 16777215  k= 988969  e6= 988969  e7= 16777215|f1= 1301435053  c= 16777215  k= 395537  e6= 857124  e7= 15329769|f2= 3812651173  c= 16777215  k= 988969  e6= 3620429  e7= 14145755|f3= 4035557838  c= 16777215  k= 395537  e6= 3291205  e7= 12961481|keep= 1301435053  kc= 395537|err= 2  eh= 1301435053|fz= 2360617477  c= 16777215  k= 988969  e6= 988969  e7= 16777215`
   (C99Native con `cc` e `tools/sh/zcc`, parità `il == pcode == vmc == c99n`); sample `shared/samples/3d/PostFX.bas` su quattro gambe; `check_3d_oracle.sh` con le 23 golden `diff=0`; guida `Guide/utente/SCENE-Guida-Utente.md` (§ `SCENE FX`) e specifica `M-FX`.
 
+### Particelle (billboard) — **consegnato il 2026-12-16** (extra oltre Engine1999, fuori numerazione)
+
+* **Comando**: `SCENE PARTICLE n, x, y, z, size, r, g, b` — particella billboard nello slot `n` (`0..63`, 64 slot; riscrivere lo slot lo sostituisce). Quadrato di lato `size` centrato in `(x, y, z)`, rivolto alla camera (assi destro/alto della vista), colore `0..255` clampato e arrotondato, opaco e con depth test. Errori espliciti: slot fuori `0..63`, posizione/lato/colore non finiti, lato non positivo.
+* **Modello**: `gmb_3d_particles_draw` in `src/gmb_3d_particle.c` (unica fonte, §0bis) costruisce il quad nello spazio mondo e lo disegna con `gmb_3d_mesh_draw_env`: clip, depth test, lampade, fog e color map sono gli stessi di ogni altra mesh, e software e hardware danno gli stessi byte. Disegnata dopo gli oggetti opachi e prima di thing/traslucidi; una scena di sole particelle si disegna; non pickabile. Stato della scena azzerato da `RESET`/`CLEAR`; nessuna allocazione per frame.
+* **File**: nuovo `src/gmb_3d_particle.c` (**127 righe**); `gmb_3d_cmd.c` **1856** (baseline 1848→1856, reset/clear, controllo scena vuota, chiamata in `gmb_scene_render`); `gmb_3d_internal.h`/`include/gmb_3d.h`; superficie sulle 4 gambe (`TokenKind.SceneParticle`, `gmb_tokenkind.h`, parser C, `gmb_c99_emit_3d.c`, parser/compiler C#, `SysCall.SCENE_PARTICLE = 618`, `gmb_syscall_codes.h`, `vm_sys_scene_particle`, `PCodeProcessor.Syscalls.cs`, `IlProgramCompiler.Scene.cs`, `IlRuntime.Scene.cs`, `Scene3DNative.Particle`).
+* **Verifica**: MiniTest `3d/scene_particle.bas` →
+  `p0= 954468504  c= 16711680  k= 988969  e10= 988969  e11= 16711680|p1= 2932350360  c= 65280|p2= 811339544  c= 16711808|occ= 16777215|front= 16711680|reset= 16777215|before= 16711680|clear= 255|err= 2  err2= 2  ec= 16711680`
+  (C99Native con `cc` e `tools/sh/zcc`, parità `il == pcode == vmc == c99n`); sample `shared/samples/3d/Particles.bas` su quattro gambe; guida `Guide/utente/SCENE-Guida-Utente.md` (§ `SCENE PARTICLE`) e specifica `M-PARTICLE`.
+
 ---
 
 ## 7. File: mappa concreta
@@ -2412,6 +2421,7 @@ software dopo il readback.
 | `src/gmb_3d_light.c` | **448 misurate** (2026-12-16) | luce direzionale e lampade (scalare invariato), nucleo RGB, luce per faccia (`lit_rgb`), tonemap `scene.tone`, fattore ombra di `M-SHADOWS` — **fatto in P4/LIGHT-COLOR/M-SHADOWS** |
 | `src/gmb_3d_shadow.c` | **265 misurate** (2026-12-16) | mappa d'ombra 64×64 della direzionale, campionamento duro/PCF 2×2, fattore per punto — **fatto in M-SHADOWS** |
 | `src/gmb_3d_fx.c` | **118 misurate** (2026-12-16) | post-effect sul frame: stato `SCENE FX 0..3`, vignette intera e FXAA-lite a 5 punti — **fatto in M-FX** |
+| `src/gmb_3d_particle.c` | **127 misurate** (2026-12-16) | particelle billboard: 64 slot, quadrato colorato rivolto alla camera, disegno via `gmb_3d_mesh_draw_env` — **fatto in M-PARTICLE** |
 | `src/gmb_3d_anim.c` | ~300 | binding su `gm_gfx_anim` |
 | `src/gmb_3d_io.c` | ~700 | JSON (cJSON) world/scene, OBJ/GLB |
 | `src/gmb_3d_audio.c` | ~300 | audio posizionale |

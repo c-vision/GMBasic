@@ -45,6 +45,7 @@ Il dominio segue la regola del linguaggio: **il comando scrive, la funzione legg
 | Comando | `SCENE LIGHT dx, dy, dz, livello` | luce direzionale: normale di faccia, o per pixel se la mesh ha normali di vertice |
 | Comando | `SCENE SHADOWS 0..2` | ombre della direzionale: 0 spento, 1 mappa dura, 2 PCF 2×2 |
 | Comando | `SCENE FX 0..3` | post-effect sul frame: 0 spento, 1 vignette, 2 FXAA-lite, 3 entrambi |
+| Comando | `SCENE PARTICLE n, x, y, z, size, r, g, b` | particella billboard colorata nello slot `n` (0..63) |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità` | lampada puntiforme (point), attenuazione lineare nel raggio |
 | Comando | `SCENE LAMP n, x, y, z, raggio, quantità, dx, dy, dz, angolo` | lampada a cono (spot), semiangolo in gradi |
 | Comando | `SCENE FOG d` | buio lineare alla distanza `d` |
@@ -624,6 +625,40 @@ MiniTest: `shared/minitests/3d/scene_fx.bas` (angolo scurito, centro invariato, 
 bordo fusi da FXAA-lite, aree piatte invariate, hash distinti, sopravvivenza a `RESET`,
 errore catturabile sul modo 4, ritorno a spento con hash di partenza). Sample:
 `shared/samples/3d/PostFX.bas`.
+
+### `SCENE PARTICLE n, x, y, z, size, r, g, b` — particelle billboard
+
+Dichiara una **particella** nello slot `n`: un quadrato colorato di lato `size` nel mondo,
+centrato in `(x, y, z)`, sempre rivolto alla camera (billboard). Il disegno passa dalla
+stessa pipeline delle mesh: clip, depth test, lampade, fog e color map valgono come per gli
+altri oggetti, e software e hardware danno gli stessi byte. Le particelle sono **contenuto
+della scena**: `SCENE RESET` e `SCENE CLEAR` le azzerano come thing e geometria.
+
+| parametro | significato |
+|---|---|
+| `n` | slot della particella, `0…63` (64 slot); riscrivere lo slot lo sostituisce |
+| `x, y, z` | centro del quadrato nel mondo (`y` è l'altezza) |
+| `size` | lato del quadrato in unità mondo, positivo e finito |
+| `r, g, b` | colore `0…255` per canale (clampato e arrotondato) |
+
+Le particelle sono opache e si disegnano dopo gli oggetti opachi e prima di thing e
+traslucidi: un oggetto traslucido si fonde sopra di loro, mentre il depth test decide chi
+sta davanti. Una scena di sole particelle si disegna senza errore. Non sono pickabili
+(`SCENE.PICK` non le riporta). Errori espliciti: slot fuori `0..63`, posizione non finita,
+lato non positivo o non finito, colore non finito.
+
+```basic
+SCENE PARTICLE 0, 0, 0, 0, 2, 255, 64, 64     ' rossa al centro
+SCENE PARTICLE 1, -2.5, 1.5, 1, 1.2, 64, 200, 255
+SCENE RENDER
+SCENE PARTICLE 0, 0, 0, 0, 3, 0, 128, 255    ' sostituisce lo slot 0
+SCENE RENDER
+```
+
+MiniTest: `shared/minitests/3d/scene_particle.bas` (scena di sole particelle, centro rosso,
+angolo di fondo, bordo del quadrato, riscrittura dello slot, clamp del colore, depth test
+contro un quad, azzeramento con `RESET` e `CLEAR`, errori catturabili su slot 64 e lato 0).
+Sample: `shared/samples/3d/Particles.bas`.
 
 ### `SCENE LAMP n, x, y, z, raggio, quantità`
 
@@ -1985,6 +2020,7 @@ non un comando a metà.
 | `LIGHT` | direzione non nulla e finita | `SCENE LIGHT: direzione nulla` / `… non finita` |
 | `SHADOWS` | modo `0..2` | `SCENE SHADOWS: modo 0..2 (0 spento, 1 dura, 2 PCF)` |
 | `FX` | modo `0..3` | `SCENE FX: modo 0..3 (0 spento, 1 vignette, 2 FXAA, 3 entrambi)` |
+| `PARTICLE` | slot `0..63`; posizione, lato e colore finiti; lato > 0 | `SCENE PARTICLE: lo slot deve essere tra 0 e 63` / `… posizione non finita` / `… dimensione positiva e finita` / `… colore non finito` |
 | `LAMP` | slot 0..7; raggio ≥ 0 e finito | `SCENE LAMP: lo slot deve essere tra 0 e 7` |
 | `LAMP` (spot) | direzione non nulla; angolo 0..90 | `SCENE LAMP SPOT: …` |
 | `FOG`/`FAR` | distanza ≥ 0 e finita | `SCENE FOG: distanza non negativa e finita` |

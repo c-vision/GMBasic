@@ -541,6 +541,11 @@ int64_t gmb_scene_shadows(int64_t mode);
 /* SCENE FX 0..3 — post-effect sul frame: 0 spento (default), 1 vignette,
  * 2 FXAA-lite, 3 entrambi. Impostazione di resa, sopravvive a RESET. */
 int64_t gmb_scene_fx(int64_t mode);
+/* SCENE PARTICLE n, x, y, z, size, r, g, b — particella billboard nello slot
+ * n (0..63): quadrato colorato di lato `size` centrato in (x, y, z), rivolto
+ * alla camera, con depth test. Stato della scena: RESET/CLEAR lo azzerano. */
+int64_t gmb_scene_particle(int64_t n, double x, double y, double z, double size,
+                           double r, double g, double b);
 void gmb_3d_debug_set(int mode);
 int  gmb_3d_debug_mode(void);
 /* Spigoli del tronco di vista (near 0.1, far di visualizzazione 20), proiettati con la

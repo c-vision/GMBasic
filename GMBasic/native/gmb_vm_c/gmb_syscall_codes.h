@@ -604,6 +604,7 @@
 #define GMB_SC_SCENE_SOFTWARE 615
 #define GMB_SC_SCENE_SHADOWS 616
 #define GMB_SC_SCENE_FX 617
+#define GMB_SC_SCENE_PARTICLE 618
 #define GMB_SC_Default 0
 #define GMB_SC_Json 1
 

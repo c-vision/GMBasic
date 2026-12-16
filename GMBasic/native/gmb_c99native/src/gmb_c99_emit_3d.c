@@ -472,6 +472,13 @@ void emit_scene_domain(ctx_t* c, gmb_stmt_t* s)
         wscene(c, "gmb_scene_fx", a, 1, s->line);
         return;
     }
+    if (tk == GMB_TOK_SceneParticle)
+    {
+        /* Particella billboard: slot, posizione, lato e colore. */
+        if (n != 8) { c99_fail(c, s->line, "SCENE PARTICLE n, x, y, z, size, r, g, b"); return; }
+        wscene(c, "gmb_scene_particle", a, 8, s->line);
+        return;
+    }
     if (tk == GMB_TOK_SceneTerrain)
     {
         /* `SCENE TERRAIN` senza un verbo riconosciuto: la forma non esiste (§P10.2). */

@@ -142,6 +142,9 @@ public sealed partial class Parser
             TokenKind.SceneShadows => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE SHADOWS 0..2")),
             // Post-effect sul frame: 0 spento, 1 vignette, 2 FXAA-lite, 3 entrambi.
             TokenKind.SceneFx => SceneCmd(command, SceneArgs(parser, 1, 1, "SCENE FX 0..3")),
+            // Particella billboard: slot, posizione, lato e colore.
+            TokenKind.SceneParticle => SceneCmd(command, SceneArgs(parser, 8, 8,
+                "SCENE PARTICLE n, x, y, z, size, r, g, b")),
             // P4: lampada puntiforme (6 argomenti) o spot (10), fog, FAR, cielo,
             // colormap a 32 livelli e thing.
             TokenKind.SceneLamp => SceneCmd(command, SceneArgsOneOf(parser,
@@ -298,6 +301,7 @@ public sealed partial class Parser
         "DEBUG" => TokenKind.SceneDebug,
         "SHADOWS" => TokenKind.SceneShadows,
         "FX" => TokenKind.SceneFx,
+        "PARTICLE" => TokenKind.SceneParticle,
         "PICK" => TokenKind.ScenePick,
         "ZONE" => TokenKind.SceneZone,
         "PLAYER" => TokenKind.ScenePlayer,

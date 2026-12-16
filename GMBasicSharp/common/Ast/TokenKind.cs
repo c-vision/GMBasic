@@ -2728,4 +2728,6 @@ public enum TokenKind
     SceneShadows,            // SCENE SHADOWS 0..2
     // M-FX — post-effect sul frame (vignette, FXAA-lite).
     SceneFx,                 // SCENE FX 0..3
+    // M-PARTICLE — particelle billboard della scena (64 slot).
+    SceneParticle,           // SCENE PARTICLE n, x, y, z, size, r, g, b
 }

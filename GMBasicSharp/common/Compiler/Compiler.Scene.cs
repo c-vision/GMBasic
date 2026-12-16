@@ -73,6 +73,8 @@ public sealed partial class Compiler
         TokenKind.SceneShadows => SysCall.SCENE_SHADOWS,
         // M-FX: post-effect sul frame (0 spento, 1 vignette, 2 FXAA, 3 entrambi).
         TokenKind.SceneFx => SysCall.SCENE_FX,
+        // M-PARTICLE: particella billboard (slot, posizione, lato, colore).
+        TokenKind.SceneParticle => SysCall.SCENE_PARTICLE,
         // P10 — terreno georeferenziato (piano §P10.2).
         TokenKind.SceneTerrainReset => SysCall.SCENE_TERRAIN_RESET,
         TokenKind.SceneTerrainGrid => SysCall.SCENE_TERRAIN_GRID,

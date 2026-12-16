@@ -18,6 +18,10 @@ public static partial class IlRuntime
     public static void SceneShadows(long mode) => CommonLib.Scene3DNative.Shadows(mode);
     // SCENE FX 0..3: post-effect sul frame (vignette, FXAA-lite).
     public static void SceneFx(long mode) => CommonLib.Scene3DNative.Fx(mode);
+    // SCENE PARTICLE n, x, y, z, size, r, g, b: particella billboard.
+    public static void SceneParticle(long n, double x, double y, double z, double size,
+                                     double r, double g, double b)
+        => CommonLib.Scene3DNative.Particle(n, x, y, z, size, r, g, b);
 
     // P10 — terreno georeferenziato: campo in memoria, ancora ENU, tile (sotto-verbi di SCENE).
     public static void SceneTerrainReset() => CommonLib.Scene3DNative.TerrainReset();

@@ -314,6 +314,7 @@ int64_t gmb_scene_reset(void)
     gmb_3d_ray_reset();
     gmb_3d_stats_reset();   /* renders/renders_max del frame (M-STATS) */
     gmb_3d_key_reset(); gmb_3d_skin_reset(); gmb_3d_sound_reset();   /* M-KEY/M-SKIN/M-SND */
+    gmb_3d_particle_reset();   /* M-PARTICLE: le particelle sono contenuto della scena */
     gmb_3d_terrain_scene_cleared();   /* P10: i tile non sono più nella scena */
     free(g_scene_sky);
     g_scene_sky = NULL;
@@ -1002,6 +1003,7 @@ int64_t gmb_scene_clear(void)
     gmb_3d_ray_reset();                 /* il colpo non può puntare a geometria sparita */
     gmb_3d_key_reset();                 /* le piste nominano oggetti che non ci sono più */
     gmb_3d_skin_reset();                /* pesi e ossa appartengono alla geometria */
+    gmb_3d_particle_reset();            /* M-PARTICLE: particelle della scena */
     gmb_3d_terrain_scene_cleared();     /* P10: i tile erano geometria della scena */
     gmb_3d_set_error("");
     return GMB_3D_OK;
@@ -1491,7 +1493,8 @@ int64_t gmb_scene_render(void)
     gmb_3d_terrain_water_tick();   /* P11.5: onda dell'acqua al tempo di scena */
     /* Una scena può essere fatta di solo cielo o di soli thing: il render non
      * deve pretendere una mesh (M-ORDER/M-SKY/M-THINGS). */
-    if (g_scene.nobj <= 0 && g_scene.nt <= 0 && g_scene.nl <= 0 && g_scene_sky == NULL)
+    if (g_scene.nobj <= 0 && g_scene.nt <= 0 && g_scene.nl <= 0 && g_scene_sky == NULL
+        && !gmb_3d_particle_any())
     {
         int have_thing = 0;
         for (int i = 0; i < GMB_SCENE_MAX_THINGS; i++)
@@ -1570,6 +1573,11 @@ int64_t gmb_scene_render(void)
         rc = scene_draw_object(oi, vp, planes, &g_scene_env);
         if (rc != GMB_3D_OK) return rc;
     }
+
+    /* M-PARTICLE: particelle billboard opache, dopo gli oggetti opachi e prima
+     * di thing/traslucidi (così chi è traslucido si fonde sopra di loro). */
+    rc = gmb_3d_particles_draw(&g_scene_target, view, proj, &g_scene_env, &g_scene_stats);
+    if (rc != GMB_3D_OK) return rc;
 
     /* Thing: da lontano a vicino, con depth test (M-THINGS). Ognuno usa la sua
      * texture (THING TEX) oppure la corrente; senza picture si salta. */
