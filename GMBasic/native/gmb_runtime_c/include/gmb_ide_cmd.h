@@ -71,6 +71,25 @@ int  gmb_ide_cmd_fuzzy_score(const char* pattern, const char* text);
  * Ritorna il numero di comandi scritti. */
 int  gmb_ide_cmd_filter(const char* query, const char* when_keys, char* out, int cap);
 
+/* ---- keymap (derivata dal catalogo: `keys` è l'UNICA sorgente) ----
+ * Nessun host tiene una tabella di tasti propria: la chiave è `keys` nel
+ * catalogo, quindi una scorciatoia si cambia in un punto solo e GUI/TUI/LSP
+ * restano d'accordo. */
+/* Forma canonica "ctrl+alt+shift+cmd+<tasto>": minuscole, sinonimi risolti
+ * (command/meta -> cmd, option -> alt, control -> ctrl, escape -> esc, ...),
+ * ordine dei modificatori fisso. Ritorna la lunghezza scritta, -1 se il buffer
+ * è troppo piccolo, 0 se non c'è alcun tasto. */
+int gmb_ide_key_normalize(const char* key, char* out, int cap);
+/* Id del comando legato a `key` nel contesto `when_keys`, NULL se libero.
+ * Se più comandi condividono il tasto vince quello con il `when` più
+ * specifico (più clausole); a parità, l'ordine del catalogo. */
+const char* gmb_ide_key_lookup(const char* key, const char* when_keys);
+/* Tasto (testo di visualizzazione) di un comando; "" se non ne ha. */
+const char* gmb_ide_key_for(const char* id);
+/* Ambiguità reali: stesso tasto su più comandi con lo STESSO `when`.
+ * Scrive righe "tasto\tid1\tid2\n"; ritorna il numero di tasti ambigui. */
+int gmb_ide_key_conflicts(char* out, int cap);
+
 /* ---- dispatch ---- */
 int  gmb_ide_cmd_set_handler(const char* id, gmb_ide_cmd_fn fn, void* ctx);
 /* Invoca un comando. Se non c'è handler ma è un comando di testo, applica la
@@ -90,6 +109,14 @@ const char* gmb_idef_cmdfilter(const char* query, const char* when_keys);
 const char* gmb_idef_cmdfind(const char* id);
 const char* gmb_idef_cmdinvoke(const char* id, const char* args);
 int         gmb_idef_cmdrc(void);   /* codice dell'ultima gmb_idef_cmdinvoke */
+
+/* keymap e fuzzy per gli host che non possono chiamare il C direttamente
+ * (TUI in BASIC): stessi buffer statici, validi fino alla chiamata successiva. */
+int         gmb_idef_fuzzy(const char* pattern, const char* text);
+const char* gmb_idef_keynormalize(const char* key);
+const char* gmb_idef_keylookup(const char* key, const char* when_keys);
+const char* gmb_idef_keyfor(const char* id);
+const char* gmb_idef_keyconflicts(void);
 
 #ifdef __cplusplus
 }

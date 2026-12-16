@@ -70,9 +70,9 @@ static const gmb_ide_cmd_t kCmds[] = {
     { "search.findInFiles",    "Search: Find in Files...",       "cmd+shift+f",   "project_open",  GMB_IDE_CMD_APP,    "Cerca in tutto il progetto" },
 
     /* ---- Run / Build ---- */
-    { "run.start",             "Run: Start",                     "f5",            "project_open",  GMB_IDE_CMD_APP,    "Compila ed esegue il progetto" },
+    { "run.start",             "Run: Start",                     "f5",            "project_open !debug_paused", GMB_IDE_CMD_APP, "Compila ed esegue il progetto" },
     { "run.restart",           "Run: Restart",                   "cmd+shift+f5",  "project_open",  GMB_IDE_CMD_APP,    "Riavvia l'esecuzione" },
-    { "run.continue",          "Run: Continue",                  "f5",            "debug_paused",  GMB_IDE_CMD_APP,    "Riprende dopo una pausa" },
+    { "run.continue",          "Run: Continue",                  "f5",            "project_open debug_paused", GMB_IDE_CMD_APP, "Riprende dopo una pausa" },
     { "run.makeExe",           "Run: Make Executable",           "f7",            "project_open",  GMB_IDE_CMD_APP,    "Produce l'eseguibile (C99Native)" },
     { "run.makeLib",           "Run: Make Library",              "",              "project_open",  GMB_IDE_CMD_APP,    "Produce una libreria (senza Main)" },
     { "build.build",           "Build: Build",                   "",              "project_open",  GMB_IDE_CMD_APP,    "Compila (gmb check/build)" },
@@ -235,6 +235,158 @@ int gmb_ide_cmd_filter(const char* query, const char* when_keys, char* out, int 
     }
     out[w] = 0;
     return n;
+}
+
+/* ============================================================================
+ * Keymap — derivata dal catalogo (`keys` è l'unica sorgente)
+ * ============================================================================ */
+static void put_tok(char* out, int cap, int* w, const char* tok)
+{
+    int n = (int)strlen(tok);
+    if (*w + n + 1 > cap) { *w = -1; return; }
+    if (*w > 0) out[(*w)++] = '+';
+    if (*w + n + 1 > cap) { *w = -1; return; }
+    memcpy(out + *w, tok, (size_t)n);
+    *w += n;
+    out[*w] = 0;
+}
+
+/* nome canonico di un tasto non modificatore ("" se sconosciuto) */
+static void canon_key_name(const char* tok, char* out, size_t cap)
+{
+    static const struct { const char* from; const char* to; } kAlias[] = {
+        { "escape", "esc" },   { "return", "enter" },  { "spacebar", "space" },
+        { "del", "delete" },   { "pgup", "pageup" },   { "pgdn", "pagedown" },
+        { "uparrow", "up" },   { "downarrow", "down" },{ "leftarrow", "left" },
+        { "rightarrow", "right" }, { "ins", "insert" }, { "plus", "+" },
+    };
+    for (int i = 0; i < (int)(sizeof(kAlias) / sizeof(kAlias[0])); i++)
+        if (!strcmp(tok, kAlias[i].from)) { snprintf(out, cap, "%s", kAlias[i].to); return; }
+    snprintf(out, cap, "%s", tok);
+}
+
+int gmb_ide_key_normalize(const char* key, char* out, int cap)
+{
+    if (!out || cap <= 0) return -1;
+    out[0] = 0;
+    if (!key) return 0;
+
+    int ctrl = 0, alt = 0, shift = 0, cmd = 0;
+    char last[32] = "";
+    const char* p = key;
+    while (*p)
+    {
+        const char* s = p;
+        while (*p && *p != '+') p++;
+        size_t n = (size_t)(p - s);
+        if (*p == '+') p++;
+
+        char tok[32];
+        size_t k = 0;
+        for (; k < n && k + 1 < sizeof(tok); k++) tok[k] = (char)tolower((unsigned char)s[k]);
+        tok[k] = 0;
+        /* spazi ai bordi ("Cmd + P") */
+        char* b = tok;
+        while (*b == ' ') b++;
+        size_t bl = strlen(b);
+        while (bl && b[bl - 1] == ' ') b[--bl] = 0;
+
+        if (!*b) { if (n == 0) snprintf(last, sizeof(last), "+"); continue; }  /* "cmd++" = tasto + */
+        if (!strcmp(b, "ctrl") || !strcmp(b, "control") || !strcmp(b, "ctl")) ctrl = 1;
+        else if (!strcmp(b, "alt") || !strcmp(b, "option") || !strcmp(b, "opt")) alt = 1;
+        else if (!strcmp(b, "shift")) shift = 1;
+        else if (!strcmp(b, "cmd") || !strcmp(b, "command") || !strcmp(b, "meta") ||
+                 !strcmp(b, "super")) cmd = 1;
+        else canon_key_name(b, last, sizeof(last));
+    }
+
+    int w = 0;
+    if (ctrl)  put_tok(out, cap, &w, "ctrl");
+    if (alt)   put_tok(out, cap, &w, "alt");
+    if (shift) put_tok(out, cap, &w, "shift");
+    if (cmd)   put_tok(out, cap, &w, "cmd");
+    if (last[0]) put_tok(out, cap, &w, last);
+    if (w < 0) { out[0] = 0; return -1; }
+    return w;
+}
+
+static int when_clauses(const char* when)
+{
+    int n = 0;
+    if (!when) return 0;
+    for (const char* p = when; *p; )
+    {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        while (*p && *p != ' ') p++;
+        n++;
+    }
+    return n;
+}
+
+const char* gmb_ide_key_lookup(const char* key, const char* when_keys)
+{
+    char norm[64];
+    if (gmb_ide_key_normalize(key, norm, sizeof(norm)) <= 0) return NULL;
+
+    const char* best = NULL;
+    int best_spec = -1;
+    for (int i = 0; i < GMB_IDE_NCMDS; i++)
+    {
+        if (!kCmds[i].keys || !*kCmds[i].keys) continue;
+        char kn[64];
+        if (gmb_ide_key_normalize(kCmds[i].keys, kn, sizeof(kn)) <= 0) continue;
+        if (strcmp(kn, norm) != 0) continue;
+        if (!gmb_ide_cmd_when_ok(kCmds[i].when, when_keys)) continue;
+        int spec = when_clauses(kCmds[i].when);
+        if (spec > best_spec) { best_spec = spec; best = kCmds[i].id; }
+    }
+    return best;
+}
+
+const char* gmb_ide_key_for(const char* id)
+{
+    const gmb_ide_cmd_t* c = gmb_ide_cmd_find(id);
+    return c && c->keys ? c->keys : "";
+}
+
+int gmb_ide_key_conflicts(char* out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = 0;
+
+    int found = 0, w = 0;
+    for (int i = 0; i < GMB_IDE_NCMDS; i++)
+    {
+        if (!kCmds[i].keys || !*kCmds[i].keys) continue;
+        char a[64];
+        if (gmb_ide_key_normalize(kCmds[i].keys, a, sizeof(a)) <= 0) continue;
+
+        /* stesso tasto E stesso contesto = ambiguita' reale (quale dei due?) */
+        int dup[8], ndup = 0;
+        for (int j = i + 1; j < GMB_IDE_NCMDS && ndup < 8; j++)
+        {
+            if (!kCmds[j].keys || !*kCmds[j].keys) continue;
+            if (strcmp(kCmds[i].when, kCmds[j].when) != 0) continue;
+            char b[64];
+            if (gmb_ide_key_normalize(kCmds[j].keys, b, sizeof(b)) <= 0) continue;
+            if (strcmp(a, b) == 0) dup[ndup++] = j;
+        }
+        if (!ndup) continue;
+
+        char line[512];
+        int len = snprintf(line, sizeof(line), "%s\t%s", a, kCmds[i].id);
+        for (int k = 0; k < ndup && len > 0 && len < (int)sizeof(line); k++)
+            len += snprintf(line + len, sizeof(line) - (size_t)len, "\t%s", kCmds[dup[k]].id);
+        if (len <= 0 || len >= (int)sizeof(line)) continue;
+        if (w + len + 2 > cap) break;
+        memcpy(out + w, line, (size_t)len);
+        w += len;
+        out[w++] = '\n';
+        out[w] = 0;
+        found++;
+    }
+    return found;
 }
 
 /* ============================================================================
@@ -630,3 +782,33 @@ const char* gmb_idef_cmdinvoke(const char* id, const char* args)
 }
 
 int gmb_idef_cmdrc(void) { return g_cmd_rc; }
+
+int gmb_idef_fuzzy(const char* pattern, const char* text)
+{
+    return gmb_ide_cmd_fuzzy_score(pattern, text);
+}
+
+const char* gmb_idef_keynormalize(const char* key)
+{
+    gmb_ide_key_normalize(key, g_cmd_buf, (int)sizeof(g_cmd_buf));
+    return g_cmd_buf;
+}
+
+const char* gmb_idef_keylookup(const char* key, const char* when_keys)
+{
+    const char* id = gmb_ide_key_lookup(key, when_keys);
+    snprintf(g_cmd_buf, sizeof(g_cmd_buf), "%s", id ? id : "");
+    return g_cmd_buf;
+}
+
+const char* gmb_idef_keyfor(const char* id)
+{
+    snprintf(g_cmd_buf, sizeof(g_cmd_buf), "%s", gmb_ide_key_for(id));
+    return g_cmd_buf;
+}
+
+const char* gmb_idef_keyconflicts(void)
+{
+    gmb_ide_key_conflicts(g_cmd_buf, (int)sizeof(g_cmd_buf));
+    return g_cmd_buf;
+}

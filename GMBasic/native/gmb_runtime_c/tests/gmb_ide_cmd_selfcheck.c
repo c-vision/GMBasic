@@ -22,6 +22,13 @@ static void check_str(const char* got, const char* want, const char* what)
     }
 }
 
+/* confronto di un id che puo' essere NULL (nessun comando legato) */
+static void check_id(const char* got, const char* want, const char* what)
+{
+    if (!got) got = "";
+    check_str(got, want, what);
+}
+
 /* applica un comando di testo e confronta il risultato */
 static void text_case(const char* id, const char* in, const char* args,
                       const char* want, const char* what)
@@ -174,6 +181,47 @@ int main(void)
         check(gmb_ide_cmd_invoke("edit.indent", "tab=2", out, (int)sizeof(out)) == 8,
               "invoke indent sul doc attivo");
         check_str(out, "  x\n  y\n", "invoke indent: output");
+    }
+
+    /* ---- keymap (derivata dal catalogo) ---- */
+    {
+        char k[64];
+        check(gmb_ide_key_normalize("Cmd+Shift+P", k, (int)sizeof(k)) > 0, "normalize ritorna lunghezza");
+        check_str(k, "shift+cmd+p", "normalize: ordine canonico e minuscole");
+        gmb_ide_key_normalize("shift+cmd+p", k, (int)sizeof(k));
+        check_str(k, "shift+cmd+p", "normalize: gia' canonico");
+        gmb_ide_key_normalize("command+option+control+x", k, (int)sizeof(k));
+        check_str(k, "ctrl+alt+cmd+x", "normalize: sinonimi macOS");
+        gmb_ide_key_normalize("F5", k, (int)sizeof(k));
+        check_str(k, "f5", "normalize: tasto singolo");
+        gmb_ide_key_normalize("escape", k, (int)sizeof(k));
+        check_str(k, "esc", "normalize: alias escape");
+        check(gmb_ide_key_normalize("", k, (int)sizeof(k)) == 0, "normalize: vuoto = 0");
+        check(gmb_ide_key_normalize("cmd+p", k, 4) == -1, "normalize: buffer piccolo = -1");
+
+        /* F5: start senza debug, continue in pausa */
+        check_id(gmb_ide_key_lookup("f5", "project_open"), "run.start", "keymap: f5 -> run.start");
+        check_id(gmb_ide_key_lookup("F5", "project_open debug_paused"), "run.continue",
+                 "keymap: f5 -> run.continue in pausa");
+        check_id(gmb_ide_key_lookup("f5", ""), "", "keymap: f5 senza progetto = libero");
+        check_id(gmb_ide_key_lookup("Cmd+Shift+P", ""), "", "keymap: cmd+shift+p libero (palette)");
+        check_id(gmb_ide_key_lookup("ctrl+space", "editor_focus"), "edit.complete",
+                 "keymap: ctrl+space -> edit.complete");
+        check_id(gmb_ide_key_lookup("nonesiste", ""), "", "keymap: tasto sconosciuto = libero");
+        check_str(gmb_ide_key_for("file.save"), "cmd+s", "keyfor: file.save");
+        check_str(gmb_ide_key_for("nope.nope"), "", "keyfor: sconosciuto");
+        /* il catalogo non ha ambiguita': stesso tasto + stesso when */
+        {
+            char conf[4096];
+            int n = gmb_ide_key_conflicts(conf, (int)sizeof(conf));
+            if (n != 0) printf("  conflitti:\n%s", conf);
+            check(n == 0, "keymap: nessun conflitto nel catalogo");
+        }
+        /* buffer piccolo: non scrive fuori e non crasha */
+        {
+            char tiny[4];
+            check(gmb_ide_key_conflicts(tiny, (int)sizeof(tiny)) == 0, "keymap: buffer piccolo non crasha");
+        }
     }
 
     /* ---- wrapper FFI ---- */
