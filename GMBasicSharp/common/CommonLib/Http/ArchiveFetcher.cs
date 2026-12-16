@@ -1,15 +1,10 @@
-// CommonLib/Http/ArchiveFetcher.cs — Fase 3: helper UNICO per scaricare, verificare (sha256)
-// ed estrarre archivi (.zip/.tar.gz/.tgz/.tar/.gz). Prima questa logica era duplicata in
-// FetchLibsLib/FetchChromiumLib/FetchObscuraLib (AI/ModelDownload) e in
-// PackageManager.EnsureSourceAsync (sorgente GitHub release dei pacchetti).
-//
-// Chi lo usa:
-//   - FetchLibsLib / FetchChromiumLib / FetchObscuraLib  (gmb setup, bundle da GMBasicModules)
-//   - Parser.PackageManager.EnsureSourceAsync             (source: github-release dei pacchetti)
+// FILE: CommonLib.Http.ArchiveFetcher.cs
+// Download + verifica sha256 + estrazione archivi: tutte le operazioni di protocollo/IO
+// vivono nel runtime C condiviso (`gmb_archive_*` / `gmb_fetch_*`). Qui resta l'API pubblica
+// e l'orchestrazione della cartella temporanea per FetchArchiveAsync.
 
-using System.Formats.Tar;
-using System.IO.Compression;
-using System.Security.Cryptography;
+using System.Net.Http;
+using System.Text;
 
 namespace CommonLib;
 
@@ -20,21 +15,26 @@ public static class ArchiveFetcher
     public static async Task<string> DownloadAsync(HttpClient http, string url, string destFile,
         Action<long, long>? progress = null, CancellationToken ct = default)
     {
-        using var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
-        var total = resp.Content.Headers.ContentLength ?? -1;
-        await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await using var dst = File.Create(destFile);
-        var buffer = new byte[81920];
-        long done = 0;
-        int read;
-        while ((read = await src.ReadAsync(buffer, ct).ConfigureAwait(false)) > 0)
-        {
-            await dst.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
-            done += read;
-            progress?.Invoke(done, total >= 0 ? total : done);
-        }
+        _ = http; // API storica: il trasporto è il client HTTP C condiviso
+        await Task.Run(() => DownloadSync(url, destFile, progress, ct), ct).ConfigureAwait(false);
         return destFile;
+    }
+
+    private static void DownloadSync(string url, string destFile, Action<long, long>? progress, CancellationToken ct)
+    {
+        ArchiveNative.ProgressFn? p = progress is null
+            ? null
+            : (_, done, total, _, _) => progress(done, total >= 0 ? total : done);
+        ArchiveNative.CancelFn cancel = _ => ct.IsCancellationRequested ? 1 : 0;
+        var err = new byte[512];
+        var rc = ArchiveNative.Download(url, destFile, p, IntPtr.Zero, cancel, IntPtr.Zero,
+            err, (nuint)err.Length);
+        GC.KeepAlive(p);
+        GC.KeepAlive(cancel);
+        if (rc == 0) return;
+        if (ct.IsCancellationRequested) throw new OperationCanceledException(ct);
+        var msg = ReadCString(err);
+        throw new HttpRequestException(string.IsNullOrEmpty(msg) ? "HTTP download failed" : msg);
     }
 
     /// <summary>True se il file esiste, è non vuoto e il suo sha256 coincide con <paramref name="expectedSha"/>
@@ -42,36 +42,15 @@ public static class ArchiveFetcher
     public static bool VerifySha256(string path, string? expectedSha)
     {
         if (string.IsNullOrEmpty(expectedSha)) return true;
-        using var sha = SHA256.Create();
-        using var fs = File.OpenRead(path);
-        var hash = Convert.ToHexString(sha.ComputeHash(fs)).ToLowerInvariant();
-        return hash.Equals(expectedSha.Trim().ToLowerInvariant(), StringComparison.Ordinal);
+        return ArchiveNative.FetchVerifyFile(path, expectedSha.Trim(), 0) != 0;
     }
 
     /// <summary>Estrae un archivio in destDir. Formati: .zip, .tar.gz/.tgz, .tar, .gz (singolo file).
     /// Un formato non riconosciuto è trattato come file singolo (copiato in destDir).</summary>
     public static void Extract(string archivePath, string destDir)
     {
-        Directory.CreateDirectory(destDir);
-        var name = archivePath.ToLowerInvariant();
-        if (name.EndsWith(".zip"))
-            ZipFile.ExtractToDirectory(archivePath, destDir, overwriteFiles: true);
-        else if (name.EndsWith(".tar.gz") || name.EndsWith(".tgz"))
-        {
-            using var gz = new GZipStream(File.OpenRead(archivePath), CompressionMode.Decompress);
-            TarFile.ExtractToDirectory(gz, destDir, overwriteFiles: true);
-        }
-        else if (name.EndsWith(".tar"))
-            TarFile.ExtractToDirectory(archivePath, destDir, overwriteFiles: true);
-        else if (name.EndsWith(".gz"))
-        {
-            using var gz = new GZipStream(File.OpenRead(archivePath), CompressionMode.Decompress);
-            using var outFs = File.Create(Path.Combine(destDir, Path.GetFileNameWithoutExtension(archivePath)));
-            gz.CopyTo(outFs);
-        }
-        else
-            // Non è un archivio: file singolo (es. eseguibile) copiato nella cache.
-            File.Copy(archivePath, Path.Combine(destDir, Path.GetFileName(archivePath)), overwrite: true);
+        if (ArchiveNative.Extract(archivePath, destDir) != 0)
+            throw new IOException($"Estrazione archivio fallita: {archivePath}");
     }
 
     /// <summary>
@@ -100,5 +79,12 @@ public static class ArchiveFetcher
         {
             try { Directory.Delete(tmp, recursive: true); } catch { }
         }
+    }
+
+    private static string ReadCString(byte[] buf)
+    {
+        var n = Array.IndexOf(buf, (byte)0);
+        if (n < 0) n = buf.Length;
+        return n == 0 ? string.Empty : Encoding.UTF8.GetString(buf, 0, n);
     }
 }

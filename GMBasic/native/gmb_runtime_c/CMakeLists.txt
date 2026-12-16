@@ -316,6 +316,7 @@ set(GMB_ALL_SRCS
     src/gmb_interp.c
     src/gmb_network.c
     src/gmb_http_parse.c
+    src/gmb_archive.c
     src/gmb_ws_client.c
     src/gmb_hpack.c
     src/gmb_http2.c
