@@ -245,6 +245,23 @@ long long gmb_code_area_goto_line(int i, int line)
     return ca->cursor_line;
 }
 
+/* Come `gmb_code_area_goto_line` ma posiziona anche la COLONNA (0-based): è quello che
+ * serve a "trova" per mettere il cursore esattamente sull'occorrenza. */
+long long gmb_code_area_goto_pos(int i, int line, int col)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (!c || c->ctrl_kind != GMB_CK_CODEAREA) return -1;
+    gmb_code_area_t* ca = (gmb_code_area_t*)c;
+    if (line < 0) line = 0;
+    if (line >= ca->lines_count) line = ca->lines_count > 0 ? ca->lines_count - 1 : 0;
+    if (col < 0) col = 0;
+    ca->cursor_line = line; ca->cursor_col = col;
+    if (line < ca->scroll_offset) ca->scroll_offset = line;
+    if (line >= ca->scroll_offset + c->height) ca->scroll_offset = line - c->height + 1;
+    if (ca->scroll_offset < 0) ca->scroll_offset = 0;
+    return ca->cursor_line;
+}
+
 /* Posizione (cella) del cursore di un CodeArea registrato: utile per il caret della console.
  * Ritorna 1 se il controllo e' un CodeArea (row/col = coordinate 0-based nel buffer). */
 int gmb_tui_control_cursor(int i, int* row, int* col)

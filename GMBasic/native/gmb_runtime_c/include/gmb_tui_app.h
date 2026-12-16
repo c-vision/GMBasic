@@ -179,6 +179,7 @@ const char* gmb_tui_control_text_ptr(int i);                 /* CodeArea: righe 
 void gmb_tui_control_set_text(int i, const char* text);      /* split su '\n' -> righe CodeArea / voci ListBox */
 void gmb_tui_control_set_errors(int i, const char* lines_1based); /* squiggle: righe 1-based, sep '|' o ';' */
 long long gmb_code_area_goto_line(int i, int line);               /* riga cursore CodeArea (0-based), -1 se non CodeArea */
+long long gmb_code_area_goto_pos(int i, int line, int col);       /* riga+colonna cursore (0-based), -1 se non CodeArea */
 long long gmb_tui_code_cursor_line(int i);                        /* riga cursore CodeArea (0-based), -1 se non CodeArea */
 long long gmb_tui_code_line_count(int i);                         /* numero righe CodeArea, -1 se non CodeArea */
 long long gmb_tui_code_insert(int i, const char* text);           /* inserisce testo alla posizione del cursore */
