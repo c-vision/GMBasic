@@ -3,6 +3,7 @@
 #include "gmb_parser_internal.h"
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
 
 static char* read_name(gmb_parser_t* p)
 {
@@ -99,6 +100,19 @@ gmb_stmt_t* gmb_p_parse_redim(gmb_parser_t* p, int line)
         s->dim_init = gmb_p_parse_expr(p);
         while (!gmb_p_at_end(p) && !gmb_p_check(p, GMB_TOK_Newline) && !gmb_p_check(p, GMB_TOK_Colon)) gmb_p_adv(p);
         return s;
+    }
+    /* `REDIM ... AS <tipo>` NON esiste: il tipo dell'array si fissa al DIM. IL/PCode/VM-C
+     * lo rifiutano ("Token 'AS' inatteso all'inizio di un'istruzione"); qui il catch-all
+     * sotto lo inghiottiva e C99Native accettava in silenzio (probe rd2). Allineato: stesso
+     * errore, cosi' il programma non compila su nessuna gamba. */
+    if (gmb_p_check(p, GMB_TOK_As)) {
+        char msg[128];
+        const gmb_token_t* at = gmb_p_cur(p);
+        snprintf(msg, sizeof msg,
+                 "Token '%.*s' inatteso all'inizio di un'istruzione.",
+                 at->length, at->lexeme);
+        gmb_p_set_err(p, msg, at->line);
+        return NULL;
     }
     /* membri (REDIM a.b(i)) — consuma fino a fine riga */
     while (!gmb_p_at_end(p) && !gmb_p_check(p, GMB_TOK_Newline) && !gmb_p_check(p, GMB_TOK_Colon)) {
