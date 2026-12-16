@@ -305,6 +305,13 @@ long long gmb_tui_code_insert(int i, const char* text)
     return 1;
 }
 
+/* Auto-indent BASIC del CodeArea i (0 = off, >0 = spazi per livello). */
+void gmb_tui_code_set_auto_indent(int i, int unit)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (c && c->ctrl_kind == GMB_CK_CODEAREA) gmb_code_area_set_auto_indent((gmb_code_area_t*)c, unit);
+}
+
 /* FFI per l'IDE: testo della riga n (0-based). Puntatore INTERNO (l'FFI legge la stringa). */
 const char* gmb_tui_code_line_text(int i, int n)
 {

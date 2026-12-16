@@ -1813,6 +1813,7 @@ typedef struct gmb_code_area {
     int keyword_count;
     gmb_cell_color_t keyword_color;
     gmb_cell_color_t gutter_color;
+    int auto_indent;                    /* 0 = off; >0 = spazi per livello (Return/Tab rientrano) */
 } gmb_code_area_t;
 void gmb_code_area_init(gmb_code_area_t* ca, int x, int y, int w, int h);
 void gmb_code_area_set_lines(gmb_code_area_t* ca, const char* const* lines, int n);
@@ -1822,6 +1823,9 @@ void gmb_code_area_set_error(gmb_code_area_t* ca, int line, bool on);
 void gmb_code_area_clear_errors(gmb_code_area_t* ca);
 void gmb_code_area_set_exec_line(gmb_code_area_t* ca, int line);
 void gmb_code_area_add_keyword(gmb_code_area_t* ca, const char* kw);
+/* Auto-indent BASIC (0 = off, >0 = spazi per livello): Return e Tab rientrano il
+ * blocco usando la regola condivisa di gmb_ide_indent.h. */
+void gmb_code_area_set_auto_indent(gmb_code_area_t* ca, int unit);
 int  gmb_code_area_gutter(const gmb_code_area_t* ca);
 int  gmb_code_area_cursor_line(const gmb_code_area_t* ca);
 typedef struct gmb_text_selection {

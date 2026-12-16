@@ -6,6 +6,7 @@
 #include "gmb_tui_widgets.h"
 #include "gmb_form.h"
 #include "gmb_graphics.h"
+#include "gmb_ide_indent.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -180,16 +181,63 @@ static bool codearea_key(void* u, gmb_control_t* c, int key){
                 }
             }
             break;
-        case GMB_K_ENTER: /* spezza la riga al cursore */
+        case GMB_K_ENTER: /* spezza la riga al cursore (con auto-indent se acceso) */
             if (ca->lines_count < GMB_CODE_MAX_LINES)
             {
+                int unit = ca->auto_indent;
+                if (unit > 0)
+                {
+                    /* la riga corrente, se comincia con un chiudente, rientra prima dello split */
+                    int want = gmb_ide_indent_for_line(cur, unit);
+                    if (want >= 0)
+                    {
+                        const char* body = cur;
+                        while (*body == ' ' || *body == '\t') body++;
+                        int old_ws = (int)(body - cur);
+                        int body_len = ll - old_ws;
+                        if (want + body_len < GMB_CODE_MAX_COLS)
+                        {
+                            memmove(cur + want, body, (size_t)body_len + 1);
+                            memset(cur, ' ', (size_t)want);
+                            if (ca->cursor_col >= old_ws) ca->cursor_col = want + (ca->cursor_col - old_ws);
+                            else ca->cursor_col = want;
+                            ll = (int)strlen(cur);
+                        }
+                    }
+                }
                 for (int i = ca->lines_count; i > ca->cursor_line + 1; i--) strcpy(ca->lines[i], ca->lines[i - 1]);
                 strncpy(ca->lines[ca->cursor_line + 1], cur + ca->cursor_col, GMB_CODE_MAX_COLS - 1);
                 ca->lines[ca->cursor_line + 1][GMB_CODE_MAX_COLS - 1] = '\0';
                 cur[ca->cursor_col] = '\0';
                 ca->lines_count++; ca->cursor_line++; ca->cursor_col = 0;
+                if (unit > 0)
+                {
+                    int ind = gmb_ide_indent_after(cur, unit);
+                    char* nxt = ca->lines[ca->cursor_line];
+                    int rl = (int)strlen(nxt);
+                    if (ind > GMB_CODE_MAX_COLS - 1) ind = GMB_CODE_MAX_COLS - 1;
+                    if (ind + rl < GMB_CODE_MAX_COLS)
+                    {
+                        memmove(nxt + ind, nxt, (size_t)rl + 1);
+                        memset(nxt, ' ', (size_t)ind);
+                        ca->cursor_col = ind;
+                    }
+                }
             }
             break;
+        case GMB_K_TAB: /* con auto-indent: rientra la riga corrente di un livello */
+            if (ca->auto_indent > 0)
+            {
+                int unit = ca->auto_indent;
+                if (ll + unit < GMB_CODE_MAX_COLS)
+                {
+                    memmove(cur + unit, cur, (size_t)ll + 1);
+                    memset(cur, ' ', (size_t)unit);
+                    ca->cursor_col += unit;
+                }
+                break;
+            }
+            return false;
         default:
             if (key >= 32 && key <= 126) /* inserisci il carattere digitato */
             {
@@ -286,6 +334,12 @@ void gmb_code_area_add_keyword(gmb_code_area_t* ca, const char* kw)
 {
     if (!kw || ca->keyword_count >= GMB_CODE_MAX_KW) return;
     snprintf(ca->keywords[ca->keyword_count++], 32, "%s", kw);
+}
+
+void gmb_code_area_set_auto_indent(gmb_code_area_t* ca, int unit)
+{
+    if (!ca) return;
+    ca->auto_indent = unit > 0 ? unit : 0;
 }
 int gmb_code_area_gutter(const gmb_code_area_t* ca) { return gmb_codearea_gutter_width(ca->lines_count); }
 int gmb_code_area_cursor_line(const gmb_code_area_t* ca) { return ca ? ca->cursor_line : -1; }

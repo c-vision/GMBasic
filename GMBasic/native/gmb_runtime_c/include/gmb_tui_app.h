@@ -183,6 +183,7 @@ long long gmb_code_area_goto_pos(int i, int line, int col);       /* riga+colonn
 long long gmb_tui_code_cursor_line(int i);                        /* riga cursore CodeArea (0-based), -1 se non CodeArea */
 long long gmb_tui_code_line_count(int i);                         /* numero righe CodeArea, -1 se non CodeArea */
 long long gmb_tui_code_insert(int i, const char* text);           /* inserisce testo alla posizione del cursore */
+void gmb_tui_code_set_auto_indent(int i, int unit);                /* CodeArea: auto-indent BASIC (0 = off) */
 const char* gmb_tui_code_line_text(int i, int n);                 /* testo della riga n (0-based) */
 long long gmb_tui_code_delete_line(int i, int n);                 /* cancella la riga n */
 long long gmb_tui_code_find(int i, const char* needle, int from); /* prima riga >= from contenente needle, o -1 */
