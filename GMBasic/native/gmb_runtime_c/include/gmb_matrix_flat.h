@@ -38,6 +38,13 @@ int  gmb_mxf_equal_tol(const double* a, const double* b, int len, double epsilon
 void gmb_mxf_swap_rows(double* data, int rows, int cols, int ra, int rb);
 void gmb_mxf_swap_cols(double* data, int rows, int cols, int ca, int cb);
 
+/* Serializzazione SimdMatrix (CSV/JSON) e load da file. */
+char* gmb_mxf_to_csv(const double* data, int rows, int cols, const char* sep);
+char* gmb_mxf_to_json(const double* data, int rows, int cols);
+int   gmb_mxf_load_csv(const char* path, const char* sep, double** out, int* rows, int* cols);
+int   gmb_mxf_load_json(const char* path, double** out, int* rows, int* cols);
+void  gmb_mxf_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif

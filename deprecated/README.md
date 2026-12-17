@@ -859,3 +859,13 @@ per ogni file, lista destinazioni copiate separata da `\n`). Restano host adapte
 `app.settings.json`, merge sezioni runtime e scrittura config. Originale già in
 `deprecated/commonlib/bundle/ProgramBundle.cs`.
 Verifica: `ProgramBundleCBackedTests` 2/2; build standard verdi.
+
+## commonlib/numerics/ — SimdMatrix serializzazione CSV/JSON sul kernel C
+
+`SimdMatrix.Serialization.cs`: `ToCsv`, `ToJson`, `LoadCsv` e `LoadJson` delegano a
+`gmb_mxf_to_csv`, `gmb_mxf_to_json`, `gmb_mxf_load_csv` e `gmb_mxf_load_json` in
+`gmb_matrix_flat.c` (lib `gmb_matrix_flat`), con formattazione double shortest-round-trip
+equivalente a `double.ToString(InvariantCulture)` (`-0`, `NaN`, `Infinity`, soglia
+scientifica `E±NN`). Restano host adapter `File.WriteAllText`/`File.Exists` e la
+costruzione `SimdMatrix`. Originale in `deprecated/commonlib/numerics/SimdMatrix.Serialization.cs`.
+Verifica: nuovo `SimdMatrixSerializationCBackedTests` 1/1; build standard verdi.

@@ -43,6 +43,18 @@ internal static class MatrixNativeKernels
     private static extern void NativeSwapRows(double[] data, int rows, int cols, int ra, int rb);
     [DllImport(Lib, EntryPoint = "gmb_mxf_swap_cols", CallingConvention = CallingConvention.Cdecl)]
     private static extern void NativeSwapCols(double[] data, int rows, int cols, int ca, int cb);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_to_csv", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeToCsv(double[] data, int rows, int cols, [MarshalAs(UnmanagedType.LPUTF8Str)] string sep);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_to_json", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeToJson(double[] data, int rows, int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_load_csv", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeLoadCsv([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string sep, out IntPtr data, out int rows, out int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_load_json", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeLoadJson([MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        out IntPtr data, out int rows, out int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeSerFree(IntPtr p);
 
     internal static void Identity(double[] flat, int rows, int cols) => NativeIdentity(flat, rows, cols);
     internal static bool EqualTol(double[] a, double[] b, double epsilon)
@@ -51,6 +63,50 @@ internal static class MatrixNativeKernels
         => NativeSwapRows(flat, rows, cols, ra, rb);
     internal static void SwapCols(double[] flat, int rows, int cols, int ca, int cb)
         => NativeSwapCols(flat, rows, cols, ca, cb);
+
+    internal static string ToCsv(double[] flat, int rows, int cols, string sep)
+    {
+        var p = NativeToCsv(flat, rows, cols, sep);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { NativeSerFree(p); }
+    }
+
+    internal static string ToJson(double[] flat, int rows, int cols)
+    {
+        var p = NativeToJson(flat, rows, cols);
+        if (p == IntPtr.Zero) return "[]";
+        try { return Marshal.PtrToStringUTF8(p) ?? "[]"; }
+        finally { NativeSerFree(p); }
+    }
+
+    internal static bool TryLoadCsv(string path, string sep, out double[] flat, out int rows, out int cols)
+    {
+        flat = Array.Empty<double>(); rows = 0; cols = 0;
+        if (NativeLoadCsv(path, sep, out var p, out rows, out cols) == 0 || p == IntPtr.Zero) return false;
+        try
+        {
+            if (rows <= 0 || cols <= 0) return false;
+            flat = new double[rows * cols];
+            Marshal.Copy(p, flat, 0, flat.Length);
+            return true;
+        }
+        finally { NativeSerFree(p); }
+    }
+
+    internal static bool TryLoadJson(string path, out double[] flat, out int rows, out int cols)
+    {
+        flat = Array.Empty<double>(); rows = 0; cols = 0;
+        if (NativeLoadJson(path, out var p, out rows, out cols) == 0 || p == IntPtr.Zero) return false;
+        try
+        {
+            if (rows <= 0 || cols <= 0) return false;
+            flat = new double[rows * cols];
+            Marshal.Copy(p, flat, 0, flat.Length);
+            return true;
+        }
+        finally { NativeSerFree(p); }
+    }
 
     /// <summary>
     /// Risolve A·x = b (A n×n row-major) con l'UNICO solver del runtime (`gmb_solve_lin_tol`,
