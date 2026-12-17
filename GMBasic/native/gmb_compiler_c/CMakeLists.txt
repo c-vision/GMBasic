@@ -66,7 +66,7 @@ target_include_directories(gmb_compiler_c PUBLIC
 add_executable(gmbnative "${CMAKE_CURRENT_SOURCE_DIR}/../gmb_c99native/driver/gmb_c99native_driver.c")
 target_link_libraries(gmbnative PRIVATE gmb_compiler_c)
 target_compile_options(gmbnative PRIVATE -Wall -Wextra)
-target_sources(gmbnative PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_opts.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_paths.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_abi.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_first_use_spawn.c)   # ponte registro->env (gmb_opt_env) + primo uso (delega a gmbadmin)
+target_sources(gmbnative PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_opts.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_paths.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_paths_host_abi.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_abi.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_first_use_spawn.c)   # ponte registro->env (gmb_opt_env) + primo uso (delega a gmbadmin)
 target_include_directories(gmbnative PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
 # Ricetta unica (native/cmake/GmbRid.cmake): il tool nasce in <root>/bin + rpath relativo.
 gmb_exe_relocatable(gmbnative)
@@ -110,7 +110,7 @@ target_include_directories(gmbchunk PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../gmb_
     "${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src")
 target_link_libraries(gmbchunk PRIVATE gmb_compiler_c "-lc++" m pthread)
 target_compile_options(gmbchunk PRIVATE -Wall -Wextra)
-target_sources(gmbchunk PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_opts.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_paths.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_abi.c)   # ponte registro->env (gmb_opt_env)
+target_sources(gmbchunk PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_opts.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_paths.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_paths_host_abi.c ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/src/gmb_abi.c)   # ponte registro->env (gmb_opt_env)
 target_include_directories(gmbchunk PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../gmb_runtime_c/include)
 gmb_exe_relocatable(gmbchunk)
 
@@ -155,6 +155,7 @@ add_library(gmb_ai_modelio SHARED
     src/model/gmb_modelio_shim.c
     ../gmb_runtime_c/src/gmb_abi.c
     ../gmb_runtime_c/src/gmb_paths.c
+    ../gmb_runtime_c/src/gmb_paths_host_abi.c
     ${LLMENV}/LLMDesc/llmdesc.c
     ${LLMENV}/LLMEngine/plugin/llmengine_plugin.c
     src/model/gmb_model_quantize.c

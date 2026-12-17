@@ -216,14 +216,14 @@ Funzioni: `SCENE.X/Y/Z/EYE/YAW/PITCH/LIFT/HIT/FLOORZ/FLOORAT/CEILAT/TON/TX/TY/TZ
 | Particelle | `SCENE PARTICLE n, x, y, z, size, r, g, b` | particelle billboard colorate (64 slot) — **consegnato** 2026-12-16 (M-PARTICLE, `scene_particle.bas` + `Particles.bas` su quattro gambe) |
 | Audio 3D | `SCENE SOUND n, freq, dur, x,y,z, dist, vol` | attenuazione lineare e pan sul PCM sintetizzato, listener = camera — **consegnato** 2026-11-28 (M-SND*, `P6-SND ok=32`, `scene_sound.bas` su quattro gambe) |
 | Post-FX | `SCENE FX 0..3` (vignette, FXAA-lite) | là assente — **consegnato** 2026-12-16 (M-FX, vignette intera e FXAA-lite, `scene_fx.bas` + `PostFX.bas` su quattro gambe) |
-| IO modelli | `SCENE LOAD obj|glb` | là solo a mano/JSON |
+| IO modelli | `SCENE LOAD obj|glb` | là solo a mano/JSON — **consegnato** in **P8** (2026-11-29, M-MESH: OBJ, GLB/glTF e documento `gmb-3d` `kind:"mesh"`, MiniTest `scene_load.bas` e sample `mesh_load.bas` su quattro gambe) |
 | Debug | `SCENE DEBUG 0..3` (wireframe, frustum, normali) | overlay cumulativo nel rasterizzatore: modi 0 spento / 1 wireframe dei triangoli disegnati / 2 + frustum / 3 + normali; non scrive la profondità, non conta nelle statistiche, `0` riporta al frame identico — **consegnato** 2026-12-01 (M-DEBUG, `scene_debug.bas` su quattro gambe) |
-| Statistiche | `SCENE.STATS("tris"|"draw"|"culled"|"pixels"|"objs"|"bytes"|"allocs"|"renders"|"renders_max")` | misure, non impressioni; il tempo (`ms`) si misura fuori (`bench_3d.sh`), non nel frame (`M-STATS-MS`) |
+| Statistiche | `SCENE.STATS("tris"|"draw"|"culled"|"pixels"|"objs"|"bytes"|"allocs"|"renders"|"renders_max")` | misure, non impressioni; il tempo (`ms`) si misura fuori (`bench_3d.sh`), non nel frame (`M-STATS-MS`) — **consegnato** in **P5** (2026-11-27, M-STATS, `P5-STATS ok=22`, MiniTest `scene_stats.bas` su quattro gambe) |
 
-> Le righe di questa tabella senza «consegnato» (IO modelli, Statistiche) sono **extra oltre Engine1999**
-> elencati per completezza, **non** voci di accettazione di P0–P9: non sono consegnate e non
-> bloccano la chiusura del piano. Il terrain fa eccezione: ha un piano autonomo in **P10**, con
-> le proprie accettazioni.
+> Le righe di questa tabella sono **extra oltre Engine1999**, elencate per completezza, **non** voci
+> di accettazione di P0–P9: IO modelli e Statistiche sono consegnate (IO modelli in **P8**,
+> Statistiche in **P5**). Il terrain fa eccezione: ha un piano autonomo in **P10**, con le proprie
+> accettazioni.
 
 ---
 
@@ -2409,7 +2409,7 @@ software dopo il readback.
 * **Comando**: `SCENE FOG d, r, g, b` — stessa syscall `SCENE_FOG` con due arità (`1`/`4`, nessun TokenKind nuovo); la forma a 1 argomento resta la nebbia nera di sempre, la forma a 4 fonde ogni canale verso il colore `0…255` (arrotondato e clampato; `NaN`/`Inf` → errore `SCENE FOG: colore non finito`). `d` resta validata come prima (`SCENE FOG: distanza non negativa e finita`); un comando rifiutato non cambia lo stato; la forma a 1 argomento riporta il colore a nero e `RESET` azzera distanza e colore.
 * **Modello**: `env.fog_colored`/`env.fog_r/g/b` in `gmb_3d_env_t`; nel nucleo RGB (`gmb3d_light_core_rgb`) `lv_c = round(lv_c·k + fog_c·(1−k))` con `k = 1 − dist·inv_fog`, clampato `0…255`; con colore nero (1 argomento) la formula scalare e i byte restano quelli di prima. Raster e hardware usano il nucleo RGB anche per i materiali senza `light_rgb` quando la nebbia colorata è attiva (`fog_colored` e `fog > 0`), ma il raster software calcola luce e fog **per pixel** e l'hardware **per vertice** (interpolato sulla faccia): la parità byte-per-byte col raster non è garantita su triangoli grandi o con texture (vedi `M-HW-PARITY`).
 * **File**: `gmb_3d_cmd.c` **1898** (baseline 1866→1889→1898, `scene_fog_set`, `gmb_scene_fog`, `gmb_scene_fog_color`); `gmb_3d_light.c` **458** (`gmb3d_fog_apply_c`, ramo colorato nel nucleo RGB); `gmb_3d_raster.c` e `gmb_3d_hw.c` (ramo RGB quando `env->fog_colored && env->fog > 0`); `include/gmb_3d.h`; superficie sulle 4 gambe (`gmb_c99_emit_3d.c`, parser/compiler C#, `IlProgramCompiler.Scene.cs`, `IlRuntime.Scene.cs`, `Scene3DNative.FogColor`, `PCodeProcessor.Syscalls.cs`, `gmb_vm_core.c` `vm_sys_scene_dist`).
-* **Verifica**: MiniTest `3d/scene_fog_color.bas` → `black= 8421504|red= 16744576|clamp= 16744640|explicit= 16744640|full= 660510|zero= 16777215|frac= 726047|big= 16711935|back= 8421504|neutral= 16777215|err= 2  errkeep= 16744576|derr= 2|derrkeep= 16744576` (C99Native con `cc` e `tools/sh/zcc`, gate A/B `cc == zcc`; gamba VM/C non verificata per un errore di link esterno: `_gmb_paths_host_locate_settings` in `libgmb_ai_modelio.dylib`); sample `shared/samples/3d/FogColor.bas` su IL, PCode e C99Native (VM/C non verificata per lo stesso errore); `check_3d_oracle.sh` con le 23 golden `diff=0`; `check_scene_negatives.sh` con le nuove righe FOG; guida `Guide/utente/SCENE-Guida-Utente.md` (§ `SCENE FOG`) e specifica `M-FOG-COLOR`.
+* **Verifica**: MiniTest `3d/scene_fog_color.bas` → `black= 8421504|red= 16744576|clamp= 16744640|explicit= 16744640|full= 660510|zero= 16777215|frac= 726047|big= 16711935|back= 8421504|neutral= 16777215|err= 2  errkeep= 16744576|derr= 2|derrkeep= 16744576` (C99Native con `cc` e `tools/sh/zcc`, gate A/B `cc == zcc`; gamba VM/C verificata il 2026-12-17 dopo la correzione del link, parità `vmc == c99n`); sample `shared/samples/3d/FogColor.bas` su IL, PCode e C99Native (VM/C non rieseguita su questo sample); `check_3d_oracle.sh` con le 23 golden `diff=0`; `check_scene_negatives.sh` con le nuove righe FOG; guida `Guide/utente/SCENE-Guida-Utente.md` (§ `SCENE FOG`) e specifica `M-FOG-COLOR`.
 
 ---
 
