@@ -13,6 +13,7 @@
 
 #ifdef HAVE_OPENSSL
 #include <openssl/bio.h>
+#include <openssl/bn.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
@@ -1393,4 +1394,37 @@ int gmb_crypto_sign_pem(const char* k, const char* a, const unsigned char* d, si
 int gmb_crypto_verify_pem(const char* k, const char* a, const unsigned char* d, size_t n, const unsigned char* s, size_t sn) { (void)k;(void)a;(void)d;(void)n;(void)s;(void)sn; return 0; }
 int gmb_crypto_rsa_oaep_encrypt_pem(const char* k, const unsigned char* d, size_t n, unsigned char** o, size_t* on) { (void)k;(void)d;(void)n;(void)o;(void)on; return 0; }
 int gmb_crypto_rsa_oaep_decrypt_pem(const char* k, const unsigned char* d, size_t n, unsigned char** o, size_t* on) { (void)k;(void)d;(void)n;(void)o;(void)on; return 0; }
+#endif
+
+/* Inverso modulare BigInteger (decimale) via OpenSSL BIGNUM (CommonLib.Numerics). */
+#ifdef HAVE_OPENSSL
+int gmb_crypto_bn_mod_inverse(const char* a_dec, const char* n_dec, char** out_dec)
+{
+    if (out_dec) *out_dec = NULL;
+    if (!a_dec || !n_dec || !out_dec) return 0;
+    BIGNUM* a = NULL;
+    BIGNUM* n = BN_new();
+    if (!n) return 0;
+    if (BN_dec2bn(&a, a_dec) == 0 || BN_dec2bn(&n, n_dec) == 0)
+    {
+        BN_free(a); BN_free(n);
+        return 0;
+    }
+    BN_CTX* ctx = BN_CTX_new();
+    BIGNUM* inv = ctx ? BN_mod_inverse(NULL, a, n, ctx) : NULL;
+    if (ctx) BN_CTX_free(ctx);
+    BN_free(a); BN_free(n);
+    if (!inv) return 0;
+    char* s = BN_bn2dec(inv);
+    BN_free(inv);
+    if (!s) return 0;
+    char* out = strdup(s);
+    OPENSSL_free(s);
+    if (!out) return 0;
+    *out_dec = out;
+    return 1;
+}
+#else
+int gmb_crypto_bn_mod_inverse(const char* a_dec, const char* n_dec, char** out_dec)
+{ (void)a_dec; (void)n_dec; if (out_dec) *out_dec = NULL; return 0; }
 #endif

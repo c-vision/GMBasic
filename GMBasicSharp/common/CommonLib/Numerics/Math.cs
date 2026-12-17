@@ -383,40 +383,10 @@ public static partial class Numerics
     /// <example>BigInteger result = Numerics.ComputeModMulInverse(BigInteger.Parse("3"), BigInteger.Parse("7")); // restituisce 5</example>
     public static BigInteger ComputeModMulInverse(BigInteger a, BigInteger n)
     {
-        var eea = ComputeGcd(a, n);
-        if (eea.Gcd != 1)
+        var dec = CryptoNative.ModInverseDecimal(
+            a.ToString(CultureInfo.InvariantCulture), n.ToString(CultureInfo.InvariantCulture), out var ok);
+        if (!ok || dec is null)
             throw new ArithmeticException($"{a} is not invertible in Z/{n}Z.");
-        var inverse = eea.BezoutA;
-        if (inverse < 0) inverse += n;
-        return inverse;
-    }
-
-    /// <summary>
-    /// Calcola il massimo comune divisore (MCD) esteso di due BigInteger (algoritmo di Euclide esteso).
-    /// Restituisce i coefficienti di Bézout e il MCD.
-    /// </summary>
-    /// <param name="a">Primo BigInteger.</param>
-    /// <param name="b">Secondo BigInteger.</param>
-    /// <returns>Una tupla (BezoutA, BezoutB, Gcd) dove BezoutA * a + BezoutB * b = Gcd.</returns>
-    private static (BigInteger BezoutA, BigInteger BezoutB, BigInteger Gcd) ComputeGcd(BigInteger a, BigInteger b)
-    {
-        var s = BigInteger.Zero;
-        var bezoutOfA = BigInteger.One;
-        var r = b;
-        var gcd = a;
-        var bezoutOfB = BigInteger.Zero;
-        while (r != 0)
-        {
-            var quotient = gcd / r;
-            var tmp = gcd;
-            gcd = r;
-            r = tmp - quotient * r;
-            tmp = bezoutOfA;
-            bezoutOfA = s;
-            s = tmp - quotient * s;
-        }
-        if (b != 0)
-            bezoutOfB = (gcd - bezoutOfA * a) / b;
-        return (bezoutOfA, bezoutOfB, gcd);
+        return BigInteger.Parse(dec, CultureInfo.InvariantCulture);
     }
 }

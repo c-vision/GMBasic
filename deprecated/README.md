@@ -1033,3 +1033,13 @@ heap liberato dal bridge `ProgramBundleNative.cs`. Rimossi `ReadObject`/`ParseOp
 da `ProgramBundle.cs` (resta solo la conversione del merge in `JsonObject`).
 Verifica: `ProgramBundleCBackedTests` 4/4 (nuovo test array JSONC con commenti, trailing
 comma, elementi non-stringa, empty array, chiave mancante); build standard verdi.
+
+## commonlib/numerics/ — inverso modulare BigInteger su OpenSSL BIGNUM
+
+`Numerics.ComputeModMulInverse(BigInteger, BigInteger)` non usa più l'algoritmo di Euclide
+esteso managed (`ComputeGcd`/Bézout): delega a `gmb_crypto_bn_mod_inverse` in `gmb_crypto.c`
+(OpenSSL BIGNUM, conversione decimale, `BN_mod_inverse`), tramite `CryptoNative.ModInverseDecimal`.
+Restano in C# solo la conversione `BigInteger`↔decimale, la guardia e l'eccezione
+`ArithmeticException`. Originale già in `deprecated/commonlib/numerics/Math.cs`.
+Verifica: `CryptoCBackedTests` 5/5 (nuovo test inverso modulare BigInteger piccolo e a 78 cifre,
+non invertibile); build standard verdi.

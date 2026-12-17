@@ -116,4 +116,17 @@ public class CryptoCBackedTests
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva_inesistente_xyz"));
         Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
     }
+
+    [Fact]
+    public void ModInverse_BigInteger_Sul_C()
+    {
+        Assert.Equal(new System.Numerics.BigInteger(5),
+            Numerics.ComputeModMulInverse(new System.Numerics.BigInteger(3), new System.Numerics.BigInteger(7)));
+        var p = System.Numerics.BigInteger.Parse("115792089237316195423570985008687907853269984665640564039457584007913129639747");
+        var a = System.Numerics.BigInteger.Parse("12345678901234567890123456789012345678901234567890");
+        var inv = Numerics.ComputeModMulInverse(a, p);
+        Assert.Equal(System.Numerics.BigInteger.One, (a * inv) % p);
+        Assert.Throws<ArithmeticException>(() =>
+            Numerics.ComputeModMulInverse(new System.Numerics.BigInteger(6), new System.Numerics.BigInteger(9)));
+    }
 }

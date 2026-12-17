@@ -162,6 +162,18 @@ internal static class CryptoNative
     internal static extern int RsaOaepDecrypt([MarshalAs(UnmanagedType.LPUTF8Str)] string? privatePem,
         byte[] data, nuint len, out IntPtr outBuf, out nuint outLen);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_bn_mod_inverse", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int BnModInverse([MarshalAs(UnmanagedType.LPUTF8Str)] string? aDec,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? nDec, out IntPtr outDec);
+
+    internal static string? ModInverseDecimal(string aDec, string nDec, out bool ok)
+    {
+        ok = BnModInverse(aDec, nDec, out var p) != 0 && p != IntPtr.Zero;
+        if (!ok) return null;
+        try { return Marshal.PtrToStringUTF8(p); }
+        finally { Free(p); }
+    }
+
     internal static string TakeString(IntPtr p)
     {
         if (p == IntPtr.Zero) return string.Empty;
