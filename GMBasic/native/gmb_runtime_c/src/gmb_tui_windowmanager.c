@@ -1449,3 +1449,65 @@ int gmb_managed_window_handle_edit_key(gmb_managed_window_t* w, int key)
     }
     return 0;
 }
+
+/* Helpers clipboard per WindowManager.HandleClipboardKey (join/paste/clear contenuto). */
+char* gmb_managed_window_join_lines(gmb_managed_window_t* w, const char* newline)
+{
+    if (!w) return strdup("");
+    const char* nl = newline ? newline : "\n";
+    size_t nll = strlen(nl);
+    size_t cap = 64, len = 0;
+    char* out = (char*)malloc(cap);
+    if (!out) return NULL;
+    out[0] = '\0';
+    for (int i = 0; i < w->lines_count; i++)
+    {
+        const char* line = w->lines[i];
+        size_t ll = strlen(line);
+        if (i > 0)
+        {
+            while (len + nll + 1 > cap) { cap *= 2; char* nr = (char*)realloc(out, cap); if (!nr) { free(out); return NULL; } out = nr; }
+            memcpy(out + len, nl, nll); len += nll;
+        }
+        while (len + ll + 1 > cap) { cap *= 2; char* nr = (char*)realloc(out, cap); if (!nr) { free(out); return NULL; } out = nr; }
+        memcpy(out + len, line, ll); len += ll;
+    }
+    out[len] = '\0';
+    return out;
+}
+
+void gmb_managed_window_clear_content(gmb_managed_window_t* w)
+{
+    if (!w) return;
+    w->lines_count = 0;
+    w->scroll_offset = 0;
+    w->cursor_line = 0;
+    w->cursor_col = 0;
+}
+
+void gmb_managed_window_paste_text(gmb_managed_window_t* w, const char* text)
+{
+    if (!w) return;
+    if (!text) text = "";
+    const char* p = text;
+    for (;;)
+    {
+        const char* nl = strchr(p, '\n');
+        size_t len = nl ? (size_t)(nl - p) : strlen(p);
+        if (!nl && len == 0)
+        {
+            gmb_managed_window_append_line(w, "");
+            break;
+        }
+        char line[256];
+        if (len > sizeof(line) - 1) len = sizeof(line) - 1;
+        memcpy(line, p, len);
+        line[len] = '\0';
+        while (len > 0 && line[len - 1] == '\r') line[--len] = '\0';
+        gmb_managed_window_append_line(w, line);
+        if (!nl) break;
+        p = nl + 1;
+    }
+}
+
+void gmb_managed_window_free_str(char* s) { free(s); }

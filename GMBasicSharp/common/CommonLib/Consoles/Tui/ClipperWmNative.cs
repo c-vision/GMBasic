@@ -149,6 +149,10 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern void gmb_managed_window_snapshot_free(IntPtr snap);
     [DllImport(Lib)] public static extern void gmb_managed_window_restore_content(IntPtr w, IntPtr snap);
     [DllImport(Lib)] public static extern int gmb_managed_window_handle_edit_key(IntPtr w, int key);
+    [DllImport(Lib)] public static extern IntPtr gmb_managed_window_join_lines(IntPtr w, IntPtr newline);
+    [DllImport(Lib)] public static extern void gmb_managed_window_paste_text(IntPtr w, IntPtr text);
+    [DllImport(Lib)] public static extern void gmb_managed_window_clear_content(IntPtr w);
+    [DllImport(Lib)] public static extern void gmb_managed_window_free_str(IntPtr s);
 
     public static string Str(IntPtr p) => p == IntPtr.Zero ? "" : (Marshal.PtrToStringAnsi(p) ?? "");
     public static int GetInt(IntPtr w, int f) => gmb_managed_window_get_int(w, f);

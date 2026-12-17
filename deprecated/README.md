@@ -1092,6 +1092,18 @@ chiamano `ApplyKey`/`InsertChar`/`Text` sul C, mantenendo rendering console, sta
 Verifica: nuovo `KeyboardLineEditorCBackedTests` 1/1 (UTF-8 `caffè`, frecce, Home/End,
 Backspace/Delete, inserimento, tasto no-op); build standard verdi.
 
+## commonlib/tui/ — clipboard delle finestre TUI sul runtime C
+
+`WindowManager.HandleClipboardKey`: copy/cut non costruiscono più il testo con
+`string.Join(Lines)` né il paste con `Split('\n')`/`TrimEnd('\r')`/`AppendLine`; delegano
+alle nuove ABI C `gmb_managed_window_join_lines`, `gmb_managed_window_paste_text` e
+`gmb_managed_window_clear_content` (`gmb_tui_windowmanager.c`), con
+`gmb_managed_window_free_str`. Restano in managed il servizio clipboard (`IClipboardService`)
+e la mappatura tasti Ctrl+C/V/X. Originale già in
+`deprecated/commonlib/tui/TuiWindowManager.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 3/3 (nuovo test clipboard: copy, paste con CRLF e
+riga vuota finale, cut con clear di scroll/cursore); build standard verdi.
+
 ## commonlib/crypto/ — rimossi i generatori random managed morti
 
 `CryptoUtils.cs`: rimossi `CoreRandomInt`, `CoreRandomDouble`, `CoreRandomNormal` e

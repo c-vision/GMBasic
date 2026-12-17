@@ -1629,6 +1629,11 @@ void gmb_managed_window_pixel_box_at(gmb_managed_window_t* w, int top, int left,
                                      const char* border, int char_w);
 /* Editing tastiera del contenuto (frecce/Home/End/Invio/BS/caratteri): 1 se gestito. */
 int gmb_managed_window_handle_edit_key(gmb_managed_window_t* w, int key);
+/* Clipboard: join righe con newline, incolla testo (split '\n', trim '\r'), svuota. */
+char* gmb_managed_window_join_lines(gmb_managed_window_t* w, const char* newline);
+void  gmb_managed_window_paste_text(gmb_managed_window_t* w, const char* text);
+void  gmb_managed_window_clear_content(gmb_managed_window_t* w);
+void  gmb_managed_window_free_str(char* s);
 #define GMB_WM_MAX_WINDOWS 16
 typedef struct gmb_window_manager {
     gmb_rect_t work_area;

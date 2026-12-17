@@ -203,6 +203,30 @@ public class ManagedWindow : IDisposable
     internal bool HandleEditKey(int key)
         => ClipperWmNative.gmb_managed_window_handle_edit_key(C, key) != 0;
 
+    /// <summary>Testo del contenuto con unione righe con <paramref name="newline"/> (C).</summary>
+    internal string JoinLines(string newline)
+    {
+        var nl = Marshal.StringToCoTaskMemUTF8(newline ?? "\n");
+        IntPtr p;
+        try { p = ClipperWmNative.gmb_managed_window_join_lines(C, nl); }
+        finally { Marshal.FreeCoTaskMem(nl); }
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { ClipperWmNative.gmb_managed_window_free_str(p); }
+    }
+
+    /// <summary>Incolla testo nel contenuto (split '\n', trim '\r', append riga): C.</summary>
+    internal void PasteText(string? text)
+    {
+        var p = Marshal.StringToCoTaskMemUTF8(text ?? "");
+        try { ClipperWmNative.gmb_managed_window_paste_text(C, p); }
+        finally { Marshal.FreeCoTaskMem(p); }
+    }
+
+    /// <summary>Svuota il contenuto e riporta scroll/cursore a zero (C).</summary>
+    internal void ClearContent()
+        => ClipperWmNative.gmb_managed_window_clear_content(C);
+
     /// <summary>Vista IList&lt;string&gt; sul buffer C (line_set/insert/remove).</summary>
     private sealed class CWindowLines(ManagedWindow w) : IList<string>
     {
@@ -757,7 +781,7 @@ public class WindowManager
         {
             case 'C':
             {
-                var text = string.Join(Environment.NewLine, cw.Lines);
+                var text = cw.JoinLines(Environment.NewLine);
                 try { ClipboardService?.SetText(text); } catch { }
                 return true;
             }
@@ -766,16 +790,14 @@ public class WindowManager
                 try
                 {
                     var pasted = ClipboardService?.GetText() ?? "";
-                    foreach (var line in pasted.Split('\n'))
-                        cw.AppendLine(line.TrimEnd('\r'));
+                    cw.PasteText(pasted);
                 }
                 catch { }
                 return true;
             case 'X':
                 if (!cw.Editable) return false;
-                try { ClipboardService?.SetText(string.Join(Environment.NewLine, cw.Lines)); } catch { }
-                cw.Lines.Clear();
-                cw.ScrollOffset = 0;
+                try { ClipboardService?.SetText(cw.JoinLines(Environment.NewLine)); } catch { }
+                cw.ClearContent();
                 return true;
         }
         return false;

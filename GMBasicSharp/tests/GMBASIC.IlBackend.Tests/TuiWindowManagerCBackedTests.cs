@@ -88,4 +88,45 @@ public class TuiWindowManagerCBackedTests
         }
         finally { wm.Close(id); }
     }
+
+    [Fact]
+    public void WindowManager_Clipboard_Key_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("ClipTest", new ScreenRect(2, 2, 30, 10));
+        Assert.True(id > 0);
+        try
+        {
+            var clip = new FakeClipboard();
+            wm.ClipboardService = clip;
+            var w = wm.Get(id)!;
+            w.Editable = true;
+            w.SetLines(["uno", "due"]);
+            Assert.Equal(id, wm.Select(id));
+
+            Assert.True(wm.HandleEvent(new UiKey('C', KeyModifiers.Control)));
+            Assert.Equal("uno" + Environment.NewLine + "due", clip.Text);
+
+            clip.Text = "uno\r\ndue\n";
+            Assert.True(wm.HandleEvent(new UiKey('V', KeyModifiers.Control)));
+            Assert.Equal(["uno", "due", "uno", "due", ""], w.Lines);
+
+            Assert.True(wm.HandleEvent(new UiKey('X', KeyModifiers.Control)));
+            Assert.Equal("uno" + Environment.NewLine + "due" + Environment.NewLine +
+                         "uno" + Environment.NewLine + "due" + Environment.NewLine + "", clip.Text);
+            Assert.Empty(w.Lines);
+            Assert.Equal(0, w.ScrollOffset);
+            Assert.Equal(0, w.CursorLine);
+            Assert.Equal(0, w.CursorCol);
+        }
+        finally { wm.Close(id); }
+    }
+
+    private sealed class FakeClipboard : CommonLib.Clipboard.IClipboardService
+    {
+        public string? Text { get; set; }
+        public string? GetText() => Text;
+        public void SetText(string? text) => Text = text;
+        public void Clear() => Text = null;
+    }
 }
