@@ -985,3 +985,15 @@ l'API pubblica, la validazione degli argomenti e gli errori. Originale già in
 `deprecated/commonlib/compression/CompressionUtils.cs`.
 Verifica: `CompressionCBackedTests` 2/2 (aggiunto caso trim/LZMA alias); build standard
 verdi.
+
+## commonlib/crypto/ — hash e HMAC residui sul runtime C
+
+`CryptoUtils.cs`: `CoreHashData`/`CoreHashFile`/`CoreHmac` non usano più BouncyCastle né
+`HMACSHA1`/`HMACMD5` managed. Nuove primitive in `gmb_crypto.c`: `gmb_sha224` (IV FIPS 180-4
+su SHA-256), `gmb_sha384` (riuso `sha384_full`), `gmb_sha3_256`/`gmb_sha3_512` (Keccak-f[1600]
+con padding SHA-3 NIST), `gmb_hmac_md5`/`gmb_hmac_sha1` (RFC 2104). Bridge in
+`CryptoNative.cs`; restano in C# l'API pubblica e la crittografia asimmetrica BouncyCastle
+(tipi chiave `AsymmetricKeyParameter`). Originale già in
+`deprecated/commonlib/crypto/CryptoUtils.cs`.
+Verifica: `CryptoCBackedTests` 3/3 (aggiunti vettori SHA-224/SHA-384/SHA3-256/SHA3-512 e
+HMAC-MD5/HMAC-SHA1 RFC); build standard verdi.

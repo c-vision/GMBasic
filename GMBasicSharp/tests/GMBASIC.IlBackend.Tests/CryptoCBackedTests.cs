@@ -18,6 +18,17 @@ public class CryptoCBackedTests
         Assert.Equal("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", Convert.ToHexString(CryptoUtils.CoreHashData("SHA256", hello)).ToLowerInvariant());
         Assert.Equal("59e1748777448c69de6b800d7a33bbfb9ff1b463e44354c3553bcdb9c666fa90125a3c79f90397bdf5f6a13de828684f",
             Convert.ToHexString(CryptoUtils.CoreHashData("SHA384", hello)).ToLowerInvariant());
+        var abc = Encoding.UTF8.GetBytes("abc");
+        Assert.Equal("23097d223405d8228642a477bda255b32aadbce4bda0b3f7e36c9da7",
+            Convert.ToHexString(CryptoUtils.CoreHashData("SHA224", abc)).ToLowerInvariant());
+        Assert.Equal("cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7",
+            Convert.ToHexString(CryptoUtils.CoreHashData("SHA384", abc)).ToLowerInvariant());
+        Assert.Equal("3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532",
+            Convert.ToHexString(CryptoUtils.CoreHashData("SHA3-256", abc)).ToLowerInvariant());
+        Assert.Equal("b751850b1a57168a5693cd924b6b096e08f621827444f70d884f5d0240d2712e10e116e9192af3c91a7ec57647e3934057340b4cf408d5a56592f8274eec53f0",
+            Convert.ToHexString(CryptoUtils.CoreHashData("SHA3-512", abc)).ToLowerInvariant());
+        Assert.Equal("a7ffc6f8bf1ed76651c14756a061d662f580ff4de43b49fa82d80a4b80f8434a",
+            Convert.ToHexString(CryptoUtils.CoreHashData("SHA3-256", Array.Empty<byte>())).ToLowerInvariant());
 
         var key = Encoding.UTF8.GetBytes("key");
         var msg = Encoding.UTF8.GetBytes("data");
@@ -25,6 +36,13 @@ public class CryptoCBackedTests
             Convert.ToHexString(CryptoUtils.CoreHmac("SHA256", key, msg)).ToLowerInvariant());
         Assert.Equal("3c5953a18f7303ec653ba170ae334fafa08e3846f2efe317b87efce82376253cb52a8c31ddcde5a3a2eee183c2b34cb91f85e64ddbc325f7692b199473579c58",
             Convert.ToHexString(CryptoUtils.CoreHmac("SHA512", key, msg)).ToLowerInvariant());
+        var kMd5 = Enumerable.Repeat((byte)0x0b, 16).ToArray();
+        var kSha1 = Enumerable.Repeat((byte)0x0b, 20).ToArray();
+        var hi = Encoding.UTF8.GetBytes("Hi There");
+        Assert.Equal("9294727a3638bb1c13f48ef8158bfc9d",
+            Convert.ToHexString(CryptoUtils.CoreHmac("MD5", kMd5, hi)).ToLowerInvariant());
+        Assert.Equal("b617318655057264e28bc0b6fb378c8ef146be00",
+            Convert.ToHexString(CryptoUtils.CoreHmac("SHA1", kSha1, hi)).ToLowerInvariant());
     }
 
     [Fact]

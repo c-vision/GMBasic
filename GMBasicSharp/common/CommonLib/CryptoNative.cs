@@ -45,6 +45,18 @@ internal static class CryptoNative
     [DllImport(Lib, EntryPoint = "gmb_sha512", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Sha512(byte[] data, nuint len, byte[] out64);
 
+    [DllImport(Lib, EntryPoint = "gmb_sha224", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Sha224(byte[] data, nuint len, byte[] out28);
+
+    [DllImport(Lib, EntryPoint = "gmb_sha384", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Sha384(byte[] data, nuint len, byte[] out48);
+
+    [DllImport(Lib, EntryPoint = "gmb_sha3_256", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Sha3_256(byte[] data, nuint len, byte[] out32);
+
+    [DllImport(Lib, EntryPoint = "gmb_sha3_512", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Sha3_512(byte[] data, nuint len, byte[] out64);
+
     [DllImport(Lib, EntryPoint = "gmb_ripemd160", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Ripemd160(byte[] data, nuint len, byte[] out20);
 
@@ -62,6 +74,12 @@ internal static class CryptoNative
 
     [DllImport(Lib, EntryPoint = "gmb_hmac_sha512", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void HmacSha512(byte[] key, nuint keyLen, byte[] msg, nuint msgLen, byte[] out64);
+
+    [DllImport(Lib, EntryPoint = "gmb_hmac_md5", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void HmacMd5(byte[] key, nuint keyLen, byte[] msg, nuint msgLen, byte[] out16);
+
+    [DllImport(Lib, EntryPoint = "gmb_hmac_sha1", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void HmacSha1(byte[] key, nuint keyLen, byte[] msg, nuint msgLen, byte[] out20);
 
     [DllImport(Lib, EntryPoint = "gmb_pbkdf2_sha256", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Pbkdf2Sha256(byte[] password, nuint pwLen, byte[] salt, nuint saltLen,

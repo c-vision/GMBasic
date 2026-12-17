@@ -63,13 +63,13 @@ public static class CryptoUtils
             case "SHA1": return Digest(data, 20, CryptoNative.Sha1);
             case "SHA256": return Digest(data, 32, CryptoNative.Sha256);
             case "SHA512": return Digest(data, 64, CryptoNative.Sha512);
+            case "SHA384": return Digest(data, 48, CryptoNative.Sha384);
             case "RIPEMD160": return Digest(data, 20, CryptoNative.Ripemd160);
             case "KECCAK256": return Digest(data, 32, CryptoNative.Keccak256);
             case "BLAKE2B-256": return Digest(data, 32, CryptoNative.Blake2b256);
-            case "SHA224": return ComputeBouncyCastleHash(new Sha224Digest(), data);
-            case "SHA384": return ComputeBouncyCastleHash(new Sha384Digest(), data);
-            case "SHA3-256": return ComputeBouncyCastleHash(new Sha3Digest(256), data);
-            case "SHA3-512": return ComputeBouncyCastleHash(new Sha3Digest(512), data);
+            case "SHA224": return Digest(data, 28, CryptoNative.Sha224);
+            case "SHA3-256": return Digest(data, 32, CryptoNative.Sha3_256);
+            case "SHA3-512": return Digest(data, 64, CryptoNative.Sha3_512);
             default:
                 throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName));
         }
@@ -86,16 +86,8 @@ public static class CryptoUtils
 
     public static byte[] CoreHashFile(string algorithmName, string filePath)
     {
-        switch (algorithmName.ToUpperInvariant())
-        {
-            case "SHA224": using (var s = File.OpenRead(filePath)) return ComputeBouncyCastleHash(new Sha224Digest(), s);
-            case "SHA384": using (var s = File.OpenRead(filePath)) return ComputeBouncyCastleHash(new Sha384Digest(), s);
-            case "SHA3-256": using (var s = File.OpenRead(filePath)) return ComputeBouncyCastleHash(new Sha3Digest(256), s);
-            case "SHA3-512": using (var s = File.OpenRead(filePath)) return ComputeBouncyCastleHash(new Sha3Digest(512), s);
-            default:
-                try { return CoreHashData(algorithmName, File.ReadAllBytes(filePath)); }
-                catch (ArgumentException) { throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName)); }
-        }
+        try { return CoreHashData(algorithmName, File.ReadAllBytes(filePath)); }
+        catch (ArgumentException) { throw new ArgumentException($"Unsupported hash algorithm: {algorithmName}", nameof(algorithmName)); }
     }
 
     public static string[] CoreSupportedHashAlgorithms() =>
@@ -127,9 +119,17 @@ public static class CryptoUtils
                 return o;
             }
             case "SHA1":
-                using (var hmac = new HMACSHA1(key)) return hmac.ComputeHash(data);
+            {
+                var o = new byte[20];
+                CryptoNative.HmacSha1(key, (nuint)key.Length, data, (nuint)data.Length, o);
+                return o;
+            }
             case "MD5":
-                using (var hmac = new HMACMD5(key)) return hmac.ComputeHash(data);
+            {
+                var o = new byte[16];
+                CryptoNative.HmacMd5(key, (nuint)key.Length, data, (nuint)data.Length, o);
+                return o;
+            }
             default:
                 throw new ArgumentException($"Unsupported HMAC algorithm: {algorithmName}", nameof(algorithmName));
         }
@@ -210,25 +210,6 @@ public static class CryptoUtils
     }
 
     private static bool ConvertBool(int v) => v != 0;
-
-    internal static byte[] ComputeBouncyCastleHash(IDigest digest, byte[] data)
-    {
-        var output = new byte[digest.GetDigestSize()];
-        digest.BlockUpdate(data, 0, data.Length);
-        digest.DoFinal(output, 0);
-        return output;
-    }
-
-    internal static byte[] ComputeBouncyCastleHash(IDigest digest, Stream stream)
-    {
-        var buffer = new byte[4096];
-        int bytesRead;
-        while ((bytesRead = stream.Read(buffer, 0, buffer.Length)) > 0)
-            digest.BlockUpdate(buffer, 0, bytesRead);
-        var output = new byte[digest.GetDigestSize()];
-        digest.DoFinal(output, 0);
-        return output;
-    }
 
     public static (AsymmetricKeyParameter privateKey, AsymmetricKeyParameter publicKey) GenerateKeyPair(
         string algorithm, int? keySize = null, string? curveName = null)

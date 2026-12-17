@@ -975,3 +975,131 @@ gmb_string_t gmb_strhashfile_val(const char* path, const char* algo)
     else { r.data = (char*)calloc(1, 1); r.length = 0; }
     return r;
 }
+
+/* ============================ SHA-224 / SHA-384 / SHA-3 / HMAC MD5-SHA1 ============================ */
+/* SHA-224: stessa compressione di SHA-256 con IV FIPS 180-4 e digest troncato a 28 byte. */
+void gmb_sha224(const uint8_t* data, size_t len, uint8_t out[28]) {
+    sha256_ctx ctx;
+    ctx.h[0] = 0xc1059ed8; ctx.h[1] = 0x367cd507; ctx.h[2] = 0x3070dd17; ctx.h[3] = 0xf70e5939;
+    ctx.h[4] = 0xffc00b31; ctx.h[5] = 0x68581511; ctx.h[6] = 0x64f98fa7; ctx.h[7] = 0xbefa4fa4;
+    ctx.total_len = 0; ctx.block_len = 0;
+    sha256_update(&ctx, data, len);
+    uint8_t tmp[32];
+    sha256_final(&ctx, tmp);
+    memcpy(out, tmp, 28);
+}
+
+void gmb_sha384(const uint8_t* data, size_t len, uint8_t out[48]) {
+    sha384_full(data, len, out);
+}
+
+/* Keccak-f[1600] (sponge SHA-3 NIST, padding 0x06..0x80). */
+static const uint64_t gmb_keccakf_rc[24] = {
+    0x0000000000000001ULL, 0x0000000000008082ULL, 0x800000000000808aULL, 0x8000000080008000ULL,
+    0x000000000000808bULL, 0x0000000080000001ULL, 0x8000000080008081ULL, 0x8000000000008009ULL,
+    0x000000000000008aULL, 0x0000000000000088ULL, 0x0000000080008009ULL, 0x000000008000000aULL,
+    0x000000008000808bULL, 0x800000000000008bULL, 0x8000000000008089ULL, 0x8000000000008003ULL,
+    0x8000000000008002ULL, 0x8000000000000080ULL, 0x000000000000800aULL, 0x800000008000000aULL,
+    0x8000000080008081ULL, 0x8000000000008080ULL, 0x0000000080000001ULL, 0x8000000080008008ULL
+};
+static const int gmb_keccakf_rotc[24] = {
+    1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44
+};
+static const int gmb_keccakf_piln[24] = {
+    10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1
+};
+
+static void gmb_keccakf(uint64_t st[25]) {
+    for (int round = 0; round < 24; round++) {
+        uint64_t bc[5];
+        for (int i = 0; i < 5; i++)
+            bc[i] = st[i] ^ st[i + 5] ^ st[i + 10] ^ st[i + 15] ^ st[i + 20];
+        for (int i = 0; i < 5; i++) {
+            uint64_t t = bc[(i + 4) % 5] ^ ((bc[(i + 1) % 5] << 1) | (bc[(i + 1) % 5] >> 63));
+            for (int j = 0; j < 25; j += 5) st[j + i] ^= t;
+        }
+        uint64_t t = st[1];
+        for (int i = 0; i < 24; i++) {
+            int j = gmb_keccakf_piln[i];
+            uint64_t tmp = st[j];
+            st[j] = (t << gmb_keccakf_rotc[i]) | (t >> (64 - gmb_keccakf_rotc[i]));
+            t = tmp;
+        }
+        for (int j = 0; j < 25; j += 5) {
+            uint64_t b0 = st[j], b1 = st[j + 1], b2 = st[j + 2], b3 = st[j + 3], b4 = st[j + 4];
+            st[j]     ^= (~b1) & b2;
+            st[j + 1] ^= (~b2) & b3;
+            st[j + 2] ^= (~b3) & b4;
+            st[j + 3] ^= (~b4) & b0;
+            st[j + 4] ^= (~b0) & b1;
+        }
+        st[0] ^= gmb_keccakf_rc[round];
+    }
+}
+
+static void gmb_sha3(const uint8_t* data, size_t len, uint8_t* out, size_t out_len) {
+    size_t rate = (out_len == 32) ? 136 : 72;
+    uint64_t st[25];
+    memset(st, 0, sizeof(st));
+    size_t p = 0;
+    while (len - p >= rate) {
+        for (size_t i = 0; i < rate; i++)
+            st[i / 8] ^= ((uint64_t)data[p + i]) << (8 * (i % 8));
+        gmb_keccakf(st);
+        p += rate;
+    }
+    uint8_t block[136];
+    memset(block, 0, rate);
+    size_t rem = len - p;
+    if (rem) memcpy(block, data + p, rem);
+    block[rem] ^= 0x06;
+    block[rate - 1] ^= 0x80;
+    for (size_t i = 0; i < rate; i++)
+        st[i / 8] ^= ((uint64_t)block[i]) << (8 * (i % 8));
+    gmb_keccakf(st);
+    for (size_t i = 0; i < out_len; i++)
+        out[i] = (uint8_t)(st[i / 8] >> (8 * (i % 8)));
+}
+
+void gmb_sha3_256(const uint8_t* data, size_t len, uint8_t out[32]) {
+    gmb_sha3(data, len, out, 32);
+}
+
+void gmb_sha3_512(const uint8_t* data, size_t len, uint8_t out[64]) {
+    gmb_sha3(data, len, out, 64);
+}
+
+static void gmb_hmac_md5_sha1(const uint8_t* key, size_t key_len, const uint8_t* msg, size_t msg_len,
+                              uint8_t* out, int is_sha1) {
+    size_t dlen = is_sha1 ? 20 : 16;
+    uint8_t k[64];
+    memset(k, 0, sizeof(k));
+    if (key_len > 64) {
+        if (is_sha1) gmb_sha1(key, key_len, k);
+        else gmb_md5(key, key_len, k);
+    } else if (key_len) {
+        memcpy(k, key, key_len);
+    }
+    size_t ilen = 64 + msg_len;
+    uint8_t* inner = (uint8_t*)malloc(ilen ? ilen : 1);
+    if (!inner) { memset(out, 0, dlen); return; }
+    for (int i = 0; i < 64; i++) inner[i] = k[i] ^ 0x36;
+    if (msg_len) memcpy(inner + 64, msg, msg_len);
+    uint8_t ih[20];
+    if (is_sha1) gmb_sha1(inner, ilen, ih);
+    else gmb_md5(inner, ilen, ih);
+    free(inner);
+    uint8_t outer[64 + 20];
+    for (int i = 0; i < 64; i++) outer[i] = k[i] ^ 0x5c;
+    memcpy(outer + 64, ih, dlen);
+    if (is_sha1) gmb_sha1(outer, 64 + dlen, out);
+    else gmb_md5(outer, 64 + dlen, out);
+}
+
+void gmb_hmac_md5(const uint8_t* key, size_t key_len, const uint8_t* msg, size_t msg_len, uint8_t out[16]) {
+    gmb_hmac_md5_sha1(key, key_len, msg, msg_len, out, 0);
+}
+
+void gmb_hmac_sha1(const uint8_t* key, size_t key_len, const uint8_t* msg, size_t msg_len, uint8_t out[20]) {
+    gmb_hmac_md5_sha1(key, key_len, msg, msg_len, out, 1);
+}
