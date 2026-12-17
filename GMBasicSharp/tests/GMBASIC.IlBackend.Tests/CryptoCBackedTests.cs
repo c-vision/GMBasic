@@ -101,6 +101,11 @@ public class CryptoCBackedTests
         var ecPriv2 = CryptoUtils.ImportKeyFromPem(ecPrivPem).First(k => k.IsPrivate);
         var ecPub2 = CryptoUtils.ImportKeyFromPem(ecPubPem).First(k => !k.IsPrivate);
         Assert.Equal("SHA256withECDSA", CryptoUtils.GetSignatureAlgorithm(ecPriv2));
+        var both = CryptoUtils.ImportKeyFromPem(ecPrivPem + "\n" + ecPubPem);
+        Assert.Equal(2, both.Length);
+        Assert.True(both[0].IsPrivate);
+        Assert.False(both[1].IsPrivate);
+        Assert.Throws<ArgumentException>(() => CryptoUtils.ImportKeyFromPem("non-pem"));
         var ecSig = CryptoUtils.SignData(msg, ecPriv2, "SHA256withECDSA");
         Assert.True(CryptoUtils.VerifySignature(msg, ecSig, ecPub2, "SHA256withECDSA"));
         Assert.False(CryptoUtils.VerifySignature(Encoding.UTF8.GetBytes("tampered"), ecSig, ecPub2, "SHA256withECDSA"));

@@ -166,6 +166,40 @@ internal static class CryptoNative
     internal static extern int BnModInverse([MarshalAs(UnmanagedType.LPUTF8Str)] string? aDec,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? nDec, out IntPtr outDec);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_import_pem_list", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_import_pem_list([MarshalAs(UnmanagedType.LPUTF8Str)] string? pem,
+        out IntPtr items, out IntPtr privs, out IntPtr kinds, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_free_pem_list", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_free_pem_list(IntPtr items, IntPtr privs, IntPtr kinds, int count);
+
+    internal static int ImportPemList(string pem, out (string[] Pems, int[] Privs, int[] Kinds) result)
+    {
+        result = (Array.Empty<string>(), Array.Empty<int>(), Array.Empty<int>());
+        var rc = p_import_pem_list(pem, out var items, out var privs, out var kinds, out var count);
+        if (rc == 0 || items == IntPtr.Zero || privs == IntPtr.Zero || kinds == IntPtr.Zero || count <= 0)
+        {
+            p_free_pem_list(items, privs, kinds, count > 0 ? count : 0);
+            return rc;
+        }
+        try
+        {
+            var pems = new string[count];
+            var pv = new int[count];
+            var kd = new int[count];
+            for (var i = 0; i < count; i++)
+            {
+                var p = Marshal.ReadIntPtr(items, i * IntPtr.Size);
+                pems[i] = p == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(p) ?? "";
+                pv[i] = Marshal.ReadInt32(privs, i * sizeof(int));
+                kd[i] = Marshal.ReadInt32(kinds, i * sizeof(int));
+            }
+            result = (pems, pv, kd);
+            return rc;
+        }
+        finally { p_free_pem_list(items, privs, kinds, count); }
+    }
+
     internal static string? ModInverseDecimal(string aDec, string nDec, out bool ok)
     {
         ok = BnModInverse(aDec, nDec, out var p) != 0 && p != IntPtr.Zero;

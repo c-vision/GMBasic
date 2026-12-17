@@ -1428,3 +1428,93 @@ int gmb_crypto_bn_mod_inverse(const char* a_dec, const char* n_dec, char** out_d
 int gmb_crypto_bn_mod_inverse(const char* a_dec, const char* n_dec, char** out_dec)
 { (void)a_dec; (void)n_dec; if (out_dec) *out_dec = NULL; return 0; }
 #endif
+
+/* Import di uno o più blocchi PEM (CommonLib.CryptoUtils.ImportKeyFromPem). */
+#ifdef HAVE_OPENSSL
+void gmb_crypto_free_pem_list(char** items, int* privs, int* kinds, int count)
+{
+    if (items)
+    {
+        if (count > 0) for (int i = 0; i < count; i++) free(items[i]);
+        free(items);
+    }
+    free(privs);
+    free(kinds);
+}
+
+int gmb_crypto_import_pem_list(const char* pem, char*** out_items, int** out_privs, int** out_kinds, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_privs) *out_privs = NULL;
+    if (out_kinds) *out_kinds = NULL;
+    if (out_count) *out_count = 0;
+    if (!pem || !out_items || !out_privs || !out_kinds || !out_count) return -1;
+    int cap = 4, n = 0;
+    char** items = (char**)calloc((size_t)cap, sizeof(char*));
+    int* privs = (int*)calloc((size_t)cap, sizeof(int));
+    int* kinds = (int*)calloc((size_t)cap, sizeof(int));
+    if (!items || !privs || !kinds) goto fail;
+    const char* p = pem;
+    while ((p = strstr(p, "-----BEGIN ")) != NULL)
+    {
+        const char* line_end = strchr(p, '\n');
+        if (!line_end) goto fail;
+        const char* header = p + 11;
+        const char* he = line_end;
+        if (he > header && he[-1] == '\r') he--;
+        size_t label_len = (size_t)(he - header);
+        if (label_len < 5 || label_len >= 120 || strncmp(he - 5, "-----", 5) != 0) goto fail;
+        char label[128];
+        memcpy(label, header, label_len);
+        label[label_len] = '\0';
+        char end_marker[160];
+        snprintf(end_marker, sizeof(end_marker), "-----END %s", label);
+        const char* end_start = strstr(line_end, end_marker);
+        if (!end_start) goto fail;
+        size_t marker_len = strlen(end_marker);
+        size_t block_len = (size_t)(end_start + marker_len - p);
+        char* block = (char*)malloc(block_len + 1);
+        if (!block) goto fail;
+        memcpy(block, p, block_len);
+        block[block_len] = '\0';
+        int is_priv = 0, kind = 0;
+        if (!gmb_crypto_key_info_pem(block, &is_priv, &kind))
+        {
+            free(block);
+            goto fail;
+        }
+        if (n >= cap)
+        {
+            int nc = cap * 2;
+            char** ni = (char**)realloc(items, (size_t)nc * sizeof(char*));
+            int* np = (int*)realloc(privs, (size_t)nc * sizeof(int));
+            int* nk = (int*)realloc(kinds, (size_t)nc * sizeof(int));
+            if (!ni || !np || !nk) { free(block); goto fail; }
+            items = ni; privs = np; kinds = nk; cap = nc;
+        }
+        items[n] = block;
+        privs[n] = is_priv;
+        kinds[n] = kind;
+        n++;
+        p = end_start + marker_len;
+    }
+    if (n == 0)
+    {
+        free(items); free(privs); free(kinds);
+        return 0;
+    }
+    *out_items = items;
+    *out_privs = privs;
+    *out_kinds = kinds;
+    *out_count = n;
+    return 1;
+fail:
+    gmb_crypto_free_pem_list(items, privs, kinds, n);
+    return -1;
+}
+#else
+void gmb_crypto_free_pem_list(char** items, int* privs, int* kinds, int count)
+{ (void)items; (void)privs; (void)kinds; (void)count; }
+int gmb_crypto_import_pem_list(const char* pem, char*** out_items, int** out_privs, int** out_kinds, int* out_count)
+{ (void)pem; if (out_items) *out_items = NULL; if (out_privs) *out_privs = NULL; if (out_kinds) *out_kinds = NULL; if (out_count) *out_count = 0; return -1; }
+#endif

@@ -1124,6 +1124,15 @@ Bridge in `EventDispatcherNative.cs`. Originale già in `deprecated/commonlib/ap
 Verifica: `EventDispatcherCBackedTests` 1/1 (esteso a sprite collision e control event);
 build standard verdi.
 
+## commonlib/crypto/ — import PEM multiplo sul runtime C
+
+`CryptoUtils.ImportKeyFromPem`: lo scanner dei blocchi `-----BEGIN/END-----` non è più
+managed; `gmb_crypto_import_pem_list` in `gmb_crypto.c` (OpenSSL) estrae e valida ogni
+blocco con `gmb_crypto_key_info_pem`, restituendo PEM/flags/kind heap (liberati con
+`gmb_crypto_free_pem_list`). `CryptoNative.ImportPemList` fa il marshalling; `CryptoUtils`
+costruisce i `CryptoKey`. Test esteso a import multiplo privata+pubblica e input non PEM.
+Verifica: `CryptoCBackedTests` 5/5; build standard verdi.
+
 ## commonlib/crypto/ — rimossi i generatori random managed morti
 
 `CryptoUtils.cs`: rimossi `CoreRandomInt`, `CoreRandomDouble`, `CoreRandomNormal` e

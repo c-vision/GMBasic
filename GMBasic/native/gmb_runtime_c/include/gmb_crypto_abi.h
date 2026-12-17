@@ -44,6 +44,9 @@ int   gmb_crypto_rsa_oaep_encrypt_pem(const char* public_pem, const unsigned cha
 int   gmb_crypto_rsa_oaep_decrypt_pem(const char* private_pem, const unsigned char* data, size_t len,
                                       unsigned char** out, size_t* out_len);
 int   gmb_crypto_bn_mod_inverse(const char* a_dec, const char* n_dec, char** out_dec);
+int   gmb_crypto_import_pem_list(const char* pem, char*** out_items, int** out_privs,
+                                 int** out_kinds, int* out_count);
+void  gmb_crypto_free_pem_list(char** items, int* privs, int* kinds, int count);
 
 #ifdef __cplusplus
 }

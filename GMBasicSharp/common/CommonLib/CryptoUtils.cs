@@ -223,30 +223,13 @@ public static class CryptoUtils
     {
         if (string.IsNullOrWhiteSpace(pemData))
             throw new ArgumentException("No valid key found in PEM data.");
-        var result = new List<CryptoKey>();
-        var pos = 0;
-        while (pos < pemData.Length)
-        {
-            var begin = pemData.IndexOf("-----BEGIN ", pos, StringComparison.Ordinal);
-            if (begin < 0) break;
-            var lineEnd = pemData.IndexOf('\n', begin);
-            if (lineEnd < 0) throw new ArgumentException("Invalid or unsupported PEM format.");
-            var header = pemData.Substring(begin, lineEnd - begin).TrimEnd('\r');
-            var label = header["-----BEGIN ".Length..];
-            if (!label.EndsWith("-----", StringComparison.Ordinal))
-                throw new ArgumentException("Invalid or unsupported PEM format.");
-            var endMarker = "-----END " + label;
-            var endStart = pemData.IndexOf(endMarker, lineEnd, StringComparison.Ordinal);
-            if (endStart < 0) throw new ArgumentException("Invalid or unsupported PEM format.");
-            var blockEnd = endStart + endMarker.Length;
-            var block = pemData.Substring(begin, blockEnd - begin);
-            pos = blockEnd;
-            if (CryptoNative.KeyInfoPem(block, out var isPrivate, out var kind) == 0)
-                throw new ArgumentException("Invalid or unsupported PEM format.");
-            result.Add(new CryptoKey(block, isPrivate != 0, kind));
-        }
-        if (result.Count == 0) throw new ArgumentException("No valid key found in PEM data.");
-        return result.ToArray();
+        var rc = CryptoNative.ImportPemList(pemData, out var list);
+        if (rc < 0) throw new ArgumentException("Invalid or unsupported PEM format.");
+        if (list.Pems.Length == 0) throw new ArgumentException("No valid key found in PEM data.");
+        var result = new CryptoKey[list.Pems.Length];
+        for (var i = 0; i < result.Length; i++)
+            result[i] = new CryptoKey(list.Pems[i], list.Privs[i] != 0, list.Kinds[i]);
+        return result;
     }
 
     public static string GetSignatureAlgorithm(CryptoKey key)
