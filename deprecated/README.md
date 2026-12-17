@@ -839,3 +839,12 @@ del runtime C:
 
 Nessuna di queste classi duplica un algoritmo del runtime C; le eventuali nuove funzionalità
 condivise vanno aggiunte nel runtime C con bridge P/Invoke nella facciata CommonLib.
+
+## commonlib/numerics/ — SimdMatrix utility (Identity/Equals/Swap) sul kernel C
+
+`SimdMatrix.cs`/`MatrixNativeKernels.cs`: `Identity`, `Equals` (confronto con tolleranza
+`1e-10`), `SwapRows` e `SwapCols` non eseguono più cicli managed; delegano alle funzioni
+piatte `gmb_mxf_identity`, `gmb_mxf_equal_tol`, `gmb_mxf_swap_rows`, `gmb_mxf_swap_cols`
+di `gmb_matrix_flat.c` (lib `gmb_matrix_flat`). Restano rappresentazione `_data`, accesso
+per indice, `ToString` e serializzazione CSV/JSON host.
+Verifica: `NumericsCBackedTests` 17/17; build standard verdi.

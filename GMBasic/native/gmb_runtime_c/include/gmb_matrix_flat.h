@@ -32,6 +32,12 @@ int gmb_matrix_flat_op(const double* a, int64_t rows, int64_t cols, int op,
                        double* out, int64_t out_cap,
                        int64_t* out_rows, int64_t* out_cols);
 
+/* Utility SimdMatrix (Matrice row-major piatta). */
+void gmb_mxf_identity(double* data, int rows, int cols);
+int  gmb_mxf_equal_tol(const double* a, const double* b, int len, double epsilon);
+void gmb_mxf_swap_rows(double* data, int rows, int cols, int ra, int rb);
+void gmb_mxf_swap_cols(double* data, int rows, int cols, int ca, int cb);
+
 #ifdef __cplusplus
 }
 #endif

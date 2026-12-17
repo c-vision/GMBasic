@@ -113,8 +113,7 @@ public partial class SimdMatrix
     public static SimdMatrix Identity(int n)
     {
         var res = new SimdMatrix(n, n);
-        for (var i = 0; i < n; i++)
-            res[i, i] = 1.0;
+        MatrixNativeKernels.Identity(res._data, n, n);
         return res;
     }
 
@@ -307,9 +306,7 @@ public partial class SimdMatrix
     {
         const double epsilon = 1e-10; // tolleranza per il confronto
         if (obj is not SimdMatrix other || other.Rows != Rows || other.Cols != Cols) return false;
-        for (var i = 0; i < _data.Length; i++)
-            if (Math.Abs(_data[i] - other._data[i]) > epsilon) return false;
-        return true;
+        return MatrixNativeKernels.EqualTol(_data, other._data, epsilon);
     }
 
     /// <summary>
@@ -332,12 +329,7 @@ public partial class SimdMatrix
     public void SwapRows(int rowA, int rowB)
     {
         if (rowA == rowB) return;
-        for (var j = 0; j < Cols; j++)
-        {
-            var idxA = rowA * Cols + j;
-            var idxB = rowB * Cols + j;
-            (_data[idxA], _data[idxB]) = (_data[idxB], _data[idxA]);
-        }
+        MatrixNativeKernels.SwapRows(_data, Rows, Cols, rowA, rowB);
     }
 
     /// <summary>
@@ -348,12 +340,7 @@ public partial class SimdMatrix
     public void SwapCols(int colA, int colB)
     {
         if (colA == colB) return;
-        for (var i = 0; i < Rows; i++)
-        {
-            var idxA = i * Cols + colA;
-            var idxB = i * Cols + colB;
-            (_data[idxA], _data[idxB]) = (_data[idxB], _data[idxA]);
-        }
+        MatrixNativeKernels.SwapCols(_data, Rows, Cols, colA, colB);
     }
 
     /// <summary>

@@ -12,6 +12,7 @@
 #include "gmb_matrix.h"
 #include "gmb_matrix_flat.h"
 #include "gmb_runtime.h"   /* gmb_solve_lin_tol (solver unico del runtime) */
+#include <math.h>
 #include <stddef.h>
 
 enum {
@@ -72,6 +73,46 @@ int gmb_matrix_solve_lin(int64_t n, const double* a, const double* b, double* x,
     int ok = gmb_solve_lin_tol((int)n, ac, bc, x, tol);
     free(ac); free(bc);
     return ok;
+}
+
+/* Utility SimdMatrix: identità, confronto con tolleranza, swap righe/colonne. */
+void gmb_mxf_identity(double* data, int rows, int cols)
+{
+    if (!data || rows <= 0 || cols <= 0) return;
+    size_t n = (size_t)rows * (size_t)cols;
+    for (size_t i = 0; i < n; i++) data[i] = 0.0;
+    int d = rows < cols ? rows : cols;
+    for (int i = 0; i < d; i++) data[(size_t)i * cols + i] = 1.0;
+}
+
+int gmb_mxf_equal_tol(const double* a, const double* b, int len, double epsilon)
+{
+    if (!a || !b || len < 0) return 0;
+    for (int i = 0; i < len; i++)
+        if (fabs(a[i] - b[i]) > epsilon) return 0;
+    return 1;
+}
+
+void gmb_mxf_swap_rows(double* data, int rows, int cols, int ra, int rb)
+{
+    if (!data || rows <= 0 || cols <= 0 || ra < 0 || rb < 0 || ra >= rows || rb >= rows) return;
+    if (ra == rb) return;
+    for (int j = 0; j < cols; j++)
+    {
+        size_t ia = (size_t)ra * cols + j, ib = (size_t)rb * cols + j;
+        double t = data[ia]; data[ia] = data[ib]; data[ib] = t;
+    }
+}
+
+void gmb_mxf_swap_cols(double* data, int rows, int cols, int ca, int cb)
+{
+    if (!data || rows <= 0 || cols <= 0 || ca < 0 || cb < 0 || ca >= cols || cb >= cols) return;
+    if (ca == cb) return;
+    for (int i = 0; i < rows; i++)
+    {
+        size_t ia = (size_t)i * cols + ca, ib = (size_t)i * cols + cb;
+        double t = data[ia]; data[ia] = data[ib]; data[ib] = t;
+    }
 }
 
 /* Ancora il link della dylib con gmb_matrix_extra.o (gmb_runtime è statica: un oggetto

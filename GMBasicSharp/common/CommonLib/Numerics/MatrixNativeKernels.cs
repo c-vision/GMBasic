@@ -35,6 +35,22 @@ internal static class MatrixNativeKernels
 
     [DllImport(Lib, EntryPoint = "gmb_matrix_solve_lin", CallingConvention = CallingConvention.Cdecl)]
     private static extern int MatrixSolveLin(long n, double[] a, double[] b, double[] x, double tol);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_identity", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeIdentity(double[] data, int rows, int cols);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_equal_tol", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeEqualTol(double[] a, double[] b, int len, double epsilon);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_swap_rows", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeSwapRows(double[] data, int rows, int cols, int ra, int rb);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_swap_cols", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeSwapCols(double[] data, int rows, int cols, int ca, int cb);
+
+    internal static void Identity(double[] flat, int rows, int cols) => NativeIdentity(flat, rows, cols);
+    internal static bool EqualTol(double[] a, double[] b, double epsilon)
+        => NativeEqualTol(a, b, a.Length, epsilon) != 0;
+    internal static void SwapRows(double[] flat, int rows, int cols, int ra, int rb)
+        => NativeSwapRows(flat, rows, cols, ra, rb);
+    internal static void SwapCols(double[] flat, int rows, int cols, int ca, int cb)
+        => NativeSwapCols(flat, rows, cols, ca, cb);
 
     /// <summary>
     /// Risolve A·x = b (A n×n row-major) con l'UNICO solver del runtime (`gmb_solve_lin_tol`,

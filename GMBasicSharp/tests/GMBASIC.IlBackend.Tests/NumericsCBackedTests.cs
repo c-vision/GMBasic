@@ -506,4 +506,21 @@ public class NumericsCBackedTests
         Assert.True(double.IsNaN(CommonLib.Numerics.UniformSf(1.0, 1.0, 0.5)));
         AssertClose(2.0, CommonLib.Numerics.BoUcb(1.0, 2.0, 0.5));
     }
+
+    [Fact]
+    public void SimdMatrix_Identity_Swap_Equals_Use_C()
+    {
+        var id = CommonLib.SimdMatrix.Identity(3);
+        AssertClose(1.0, id[0, 0]);
+        AssertClose(0.0, id[0, 1]);
+        AssertClose(1.0, id[2, 2]);
+
+        var m = new CommonLib.SimdMatrix([1.0, 2.0, 3.0, 4.0], 2, 2);
+        m.SwapRows(0, 1);
+        Assert.Equal([3.0, 4.0, 1.0, 2.0], m.ToArray());
+        m.SwapCols(0, 1);
+        Assert.Equal([4.0, 3.0, 2.0, 1.0], m.ToArray());
+        Assert.True(m.Equals(new CommonLib.SimdMatrix([4.0, 3.0, 2.0, 1.0], 2, 2)));
+        Assert.False(m.Equals(new CommonLib.SimdMatrix([4.0, 3.0, 2.0, 0.0], 2, 2)));
+    }
 }
