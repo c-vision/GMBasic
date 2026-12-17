@@ -1065,3 +1065,10 @@ clonazione): delega a `gmb_settingsabi_compiler_apply` in `gmb_settings_abi.c`
 normalizzato), via `SettingsLoaderNative.CompilerApply`. `Resolve` resta la composizione
 `Apply(Apply(system, app), cli)`. Originale in `deprecated/commonlib/settings/SettingsRecords.cs`.
 Verifica: `CompilerSettingsTests` + `SettingsLoaderCBackedTests` 18/18; build standard verdi.
+
+## commonlib/crypto/ — rimossi i generatori random managed morti
+
+`CryptoUtils.cs`: rimossi `CoreRandomInt`, `CoreRandomDouble`, `CoreRandomNormal` e
+`DefaultRandom` (`System.Random`), API senza chiamanti nel repo; resta
+`CoreRandomCryptoBytes` → `CoreGetRandomBytes` sul RNG C (`gmb_crypto_abi_random`).
+Build standard verdi.

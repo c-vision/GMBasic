@@ -10,41 +10,20 @@ using System.Text;
 namespace CommonLib;
 
 /// <summary>
-/// Provides static cryptographic utility methods. Le primitive di hashing/AES/encoding/
-/// ChaCha20 stanno nel runtime C condiviso; qui restano API e adattatori BouncyCastle.
+/// Provides static cryptographic utility methods. Tutte le primitive (hashing, HMAC, AES,
+/// encoding, ChaCha20, random sicuro, asimmetrico OpenSSL) stanno nel runtime C condiviso;
+/// qui restano API e adattatori dei tipi managed.
 /// </summary>
 public static class CryptoUtils
 {
-    private static readonly ThreadLocal<Random> DefaultRandom = new(() => new Random());
-
     private const int AesKeySizeBits = 256;
     private const int AesNonceSizeBytes = 12;
     private const int AesTagSizeBytes = 16;
     private const int Pbkdf2Iterations = 100000;
     private const int SaltSizeBytes = 16;
 
-    public static int CoreRandomInt(int min, int max, int? seed = null)
-    {
-        var rnd = seed.HasValue ? new Random(seed.Value) : DefaultRandom.Value ?? new Random();
-        return rnd.Next(min, max);
-    }
-
-    public static double CoreRandomDouble(double min, double max, int? seed = null)
-    {
-        var rnd = seed.HasValue ? new Random(seed.Value) : DefaultRandom.Value ?? new Random();
-        return rnd.NextDouble() * (max - min) + min;
-    }
-
+    /// <summary>Byte casuali crittograficamente sicuri (RNG del runtime C).</summary>
     public static byte[] CoreRandomCryptoBytes(int count) => CoreGetRandomBytes(count);
-
-    public static double CoreRandomNormal(double mean = 0.0, double stddev = 1.0, int? seed = null)
-    {
-        var rnd = seed.HasValue ? new Random(seed.Value) : DefaultRandom.Value ?? new Random();
-        var u1 = 1.0 - rnd.NextDouble();
-        var u2 = 1.0 - rnd.NextDouble();
-        var randStdNormal = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Sin(2.0 * Math.PI * u2);
-        return mean + stddev * randStdNormal;
-    }
 
     public static byte[] CoreHashData(string algorithmName, byte[] data)
     {
