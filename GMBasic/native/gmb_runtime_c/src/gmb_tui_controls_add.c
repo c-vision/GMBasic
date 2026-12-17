@@ -291,6 +291,46 @@ long long gmb_tui_code_cursor_col(int i)
     return ((gmb_code_area_t*)c)->cursor_col;
 }
 
+/* FFI per l'IDE: cella (riga/colonna 0-based, coordinate schermo) del caret di un CodeArea:
+ * e' dove l'host ancora il popup del completamento. Passa da gmb_tui_control_cursor, che
+ * tiene conto di gutter e scroll. -1 se non e' un CodeArea. */
+long long gmb_tui_code_caret_row(int i) { int r = 0, c = 0; return gmb_tui_control_cursor(i, &r, &c) ? r : -1; }
+long long gmb_tui_code_caret_col(int i) { int r = 0, c = 0; return gmb_tui_control_cursor(i, &r, &c) ? c : -1; }
+
+/* Mostra/nasconde un controllo registrato: un controllo nascosto non si disegna, non
+ * riceve click (hit-test) e non entra nel giro di Tab. Usato dai popup dell'host. */
+void gmb_tui_control_set_visible(int i, int v)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (c) c->visible = v ? true : false;
+}
+
+/* Sposta/ridimensiona un controllo registrato (celle in TEXT, pixel in GRAPHICS): il
+ * popup del completamento si ancora al caret senza ricreare la UI. -1 = non toccare. */
+void gmb_tui_control_set_rect(int i, int x, int y, int w, int h)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (!c) return;
+    if (x >= 0) c->x = x;
+    if (y >= 0) c->y = y;
+    if (w > 0) c->width = w;
+    if (h > 0) c->height = h;
+}
+
+/* Seleziona la riga `row` (0-based) di una ListBox registrata e scrolla per mostrarla:
+ * e' la voce che il popup inserisce con Invio. Fuori range: clamp. */
+void gmb_tui_control_set_sel(int i, int row)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (!c || c->ctrl_kind != GMB_CK_LISTBOX) return;
+    gmb_widget_t* l = (gmb_widget_t*)c;
+    if (row < 0) row = 0;
+    if (l->nitems > 0 && row > l->nitems - 1) row = l->nitems - 1;
+    l->ival = row;
+    l->first = 0;
+    if (c->height > 0 && l->ival >= c->height) l->first = (int)l->ival - c->height + 1;
+}
+
 /* FFI per l'IDE: sostituisce gli `n` caratteri PRIMA del cursore con `text` (il
  * completamento: cancella il prefisso digitato e scrive la parola scelta). Passa dal key
  * handler del CodeArea, cosi' la semantica di editing resta UNA. Ritorna 1. */

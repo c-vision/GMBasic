@@ -1128,7 +1128,9 @@ static void tui_process_key(int k)
         for (int t = 0; t < g_reg_n; t++) {
             g_reg_focus = (g_reg_focus + 1) % g_reg_n;
             gmb_control_t* cc = g_reg_ctrl[g_reg_focus];
-            if (cc && (!cc->container[0] || strcmp(cc->container, act) == 0)) break;
+            /* Un controllo NASCOSTO non partecipa al ciclo di Tab: il popup del
+             * completamento e le finestre chiuse restano fuori dal giro. */
+            if (cc && cc->visible && (!cc->container[0] || strcmp(cc->container, act) == 0)) break;
         }
         return;
     }
@@ -1841,6 +1843,10 @@ long long gmb_tui_now_ms(void)
 /* ---- FFI-friendly per il BASIC: dimensione del buffer di rendering + mostra cursore ---- */
 int gmb_tui_screen_width(void) { gmb_screen_buffer_t* b = modal_target_buffer(); return b ? gmb_screen_width(b) : 80; }
 int gmb_tui_screen_height(void) { gmb_screen_buffer_t* b = modal_target_buffer(); return b ? gmb_screen_height(b) : 25; }
+/* 1 = la FINESTRA ha chiesto la chiusura (SDL_QUIT/X). Diverso da gmb_form_closed(), che
+ * e' vero anche dopo ESC (chiusura richiesta): l'host con un modale aperto (popup di
+ * completamento, barra di ricerca) consuma l'ESC con gmb_form_clear_close() e prosegue. */
+int gmb_tui_should_quit(void) { return GMB_GFX_SHOULD_QUIT() ? 1 : 0; }
 void gmb_tui_show_cursor(void) { fputs("\x1b[?25h", stdout); fflush(stdout); }
 /* Imposta/legge il controllo a fuoco (indice nel registry). */
 void gmb_tui_control_focus(int i) { if (i >= 0 && i < g_reg_n) g_reg_focus = i; }

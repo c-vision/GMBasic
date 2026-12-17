@@ -170,6 +170,10 @@ struct gmb_control* gmb_form_modal_control(void);
 int  gmb_form_poll_event(int* ev, int* widx);
 /* Richiede la chiusura (la callback puo' chiamarla per terminare il loop). */
 void gmb_form_request_close(void);
+/* Consuma la chiusura RICHIESTA (ESC): l'host che ha un livello modale proprio
+ * (popup/find bar) la annulla e prosegue. NON azzera la chiusura della FINESTRA
+ * (SDL_QUIT/X): quella resta vera e gmb_form_closed() continua a segnalarla. */
+void gmb_form_clear_close(void);
 
 /* Step NON bloccante: drena l'input disponibile e dispatcha le callback (inline
  * sul task chiamante). NON disegna: vedi gmb_form_render_if_dirty(). */

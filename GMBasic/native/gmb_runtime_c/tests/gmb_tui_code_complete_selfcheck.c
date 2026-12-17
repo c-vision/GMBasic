@@ -126,6 +126,97 @@ int main(void)
     check(gmb_tui_code_line_count(code) == 2, "insert: nuova riga");
     check(gmb_tui_code_cursor_line(code) == 1, "insert: cursore sulla nuova riga");
 
+    /* ---- popup del completamento: cella del caret + mostra/nascondi --------- */
+    gmb_tui_controls_reset();
+    gmb_tui_add_codearea(0, 2, 40, 8, "");
+    code = gmb_tui_control_count() - 1;
+    gmb_tui_add_statusbar(0, 12, 40, "");
+    status = gmb_tui_control_count() - 1;
+    {
+        gmb_code_area_t* ca = (gmb_code_area_t*)gmb_tui_control_at(code);
+        int gw = gmb_code_area_gutter(ca);
+        type_text(code, "Dim x\nPrint y");
+        gmb_code_area_goto_pos(code, 1, 3);
+        check(gmb_tui_code_caret_row(code) == 2 + 1, "caret_row: riga schermo (ctrl.y + riga - scroll)");
+        check(gmb_tui_code_caret_col(code) == gw + 3, "caret_col: colonna schermo (gutter + colonna)");
+        check(gmb_tui_code_caret_row(status) == -1, "caret_row: -1 fuori da un CodeArea");
+        check(gmb_tui_code_caret_col(status) == -1, "caret_col: -1 fuori da un CodeArea");
+    }
+    {
+        /* Il popup e' un controllo registrato: si mostra/nasconde in place (nessun
+         * ricreare la UI, il caret del CodeArea resta dov'e'). */
+        gmb_tui_add_listbox(0, 3, 16, 4, "Print|Println|Printf");
+        int pop = gmb_tui_control_count() - 1;
+        check(gmb_tui_control_at(pop)->visible == true, "popup: nasce visibile");
+        gmb_tui_control_set_visible(pop, 0);
+        check(gmb_tui_control_at(pop)->visible == false, "popup: nascosto da set_visible");
+        gmb_tui_control_set_visible(pop, 1);
+        check(gmb_tui_control_at(pop)->visible == true, "popup: rimostrato in place");
+        gmb_tui_control_set_visible(999, 0);   /* fuori range: no-op, nessun crash */
+        check(gmb_tui_control_at(pop)->visible == true, "popup: set_visible fuori range e' un no-op");
+        check(!strcmp(gmb_tui_control_text_ptr(pop), "Print"), "popup: voce selezionata leggibile");
+        /* ancoraggio al caret: il popup si sposta/ridimensiona in place */
+        gmb_tui_control_set_rect(pop, 5, 6, 12, 3);
+        check(gmb_tui_control_at(pop)->x == 5 && gmb_tui_control_at(pop)->y == 6 &&
+              gmb_tui_control_at(pop)->width == 12 && gmb_tui_control_at(pop)->height == 3,
+              "popup: set_rect sposta e ridimensiona");
+        gmb_tui_control_set_rect(pop, -1, 7, -1, 4);
+        check(gmb_tui_control_at(pop)->x == 5 && gmb_tui_control_at(pop)->width == 12 &&
+              gmb_tui_control_at(pop)->y == 7 && gmb_tui_control_at(pop)->height == 4,
+              "popup: set_rect con -1 non tocca posizione/dimensione");
+        /* la voce scelta con Invio e' quella selezionata nella lista */
+        gmb_tui_control_set_sel(pop, 2);
+        check(!strcmp(gmb_tui_control_text_ptr(pop), "Printf"), "popup: set_sel sceglie la voce");
+        gmb_tui_control_set_sel(pop, 99);
+        check(!strcmp(gmb_tui_control_text_ptr(pop), "Printf"), "popup: set_sel fuori range fa clamp");
+        gmb_tui_control_set_sel(pop, 0);
+        /* Il routing dell'host si regge su questo: le FRECCE le consuma la ListBox
+         * (cambiano la selezione), Invio NON e' consumato -> arriva all'host, che
+         * inserisce la voce scelta. */
+        check(gmb_control_handle_key(gmb_tui_control_at(pop), GMB_K_DOWN) == true,
+              "popup: le frecce le consuma la ListBox");
+        check(!strcmp(gmb_tui_control_text_ptr(pop), "Println"), "popup: DOWN cambia la selezione");
+        check(gmb_control_handle_key(gmb_tui_control_at(pop), 13) == false,
+              "popup: Invio arriva all'host (la ListBox non lo consuma)");
+    }
+
+    /* ---- flusso dell'host: popup al caret -> frecce -> Invio inserisce --------- */
+    gmb_tui_controls_reset();
+    gmb_tui_add_codearea(0, 2, 40, 10, "");
+    code = gmb_tui_control_count() - 1;
+    gmb_tui_add_listbox(0, 2, 20, 4, "");
+    {
+        int pop = gmb_tui_control_count() - 1;
+        char pref[32];
+        gmb_tui_control_set_visible(pop, 0);
+        type_text(code, "Pr");
+        /* il buffer statico di ritorno vale fino alla chiamata successiva: copialo */
+        snprintf(pref, sizeof pref, "%s", gmb_idef_prefix_at("Pr", 2));
+        check(has_word(gmb_idef_complete_at("Pr", 2), "Print"), "flow: 'Pr' ha candidati");
+        check(!strcmp(pref, "Pr"), "flow: prefisso digitato");
+        /* l'host riempie la lista (voci unite con CHR(10)), la ancora al caret e la mostra */
+        gmb_tui_control_set_text(pop, "Print\nPrintln");
+        gmb_tui_control_set_rect(pop, gmb_tui_code_caret_col(code),
+                                 gmb_tui_code_caret_row(code) + 1, 20, 2);
+        gmb_tui_control_set_sel(pop, 0);
+        gmb_tui_control_set_visible(pop, 1);
+        gmb_tui_control_focus(pop);
+        check(gmb_tui_control_at(pop)->visible == true && gmb_tui_control_focused() == pop,
+              "flow: popup aperto e a fuoco");
+        check(gmb_control_handle_key(gmb_tui_control_at(pop), GMB_K_DOWN) == true,
+              "flow: la freccia giu' va alla ListBox");
+        check(!strcmp(gmb_tui_control_text_ptr(pop), "Println"), "flow: selezione su Println");
+        check(gmb_control_handle_key(gmb_tui_control_at(pop), 13) == false,
+              "flow: Invio non e' consumato -> arriva all'host");
+        /* l'host sostituisce il prefisso con la voce scelta, poi chiude il popup */
+        check(gmb_tui_code_replace_before(code, (int)strlen(pref), gmb_tui_control_text_ptr(pop)) == 1,
+              "flow: sostituzione del prefisso");
+        gmb_tui_control_set_visible(pop, 0);
+        gmb_tui_control_focus(code);
+        check(!strcmp(gmb_tui_code_line_text(code, 0), "Println"), "flow: buffer con la voce scelta");
+        check(gmb_tui_code_cursor_col(code) == 7, "flow: caret dopo la voce inserita");
+    }
+
     if (g_fails == 0) printf("gmb_tui_code_complete_selfcheck: %d controlli, 0 falliti\n", g_checks);
     return g_fails == 0 ? 0 : 1;
 }

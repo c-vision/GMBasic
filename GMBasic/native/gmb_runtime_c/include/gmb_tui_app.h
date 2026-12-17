@@ -182,6 +182,11 @@ long long gmb_code_area_goto_line(int i, int line);               /* riga cursor
 long long gmb_code_area_goto_pos(int i, int line, int col);       /* riga+colonna cursore (0-based), -1 se non CodeArea */
 long long gmb_tui_code_cursor_line(int i);                        /* riga cursore CodeArea (0-based), -1 se non CodeArea */
 long long gmb_tui_code_cursor_col(int i);                         /* colonna cursore CodeArea (0-based), -1 se non CodeArea */
+long long gmb_tui_code_caret_row(int i);                          /* cella (riga schermo 0-based) del caret, -1 se non CodeArea */
+long long gmb_tui_code_caret_col(int i);                          /* cella (colonna schermo 0-based) del caret, -1 se non CodeArea */
+void gmb_tui_control_set_visible(int i, int v);                   /* mostra/nascondi un controllo registrato (popup, overlay) */
+void gmb_tui_control_set_rect(int i, int x, int y, int w, int h);  /* sposta/ridimensiona in place (-1 = non toccare) */
+void gmb_tui_control_set_sel(int i, int row);                      /* ListBox: riga selezionata (clamp + scroll) */
 long long gmb_tui_code_replace_before(int i, int n, const char* text); /* sostituisce gli n caratteri prima del cursore */
 long long gmb_tui_code_line_count(int i);                         /* numero righe CodeArea, -1 se non CodeArea */
 long long gmb_tui_code_insert(int i, const char* text);           /* inserisce testo alla posizione del cursore */
@@ -214,6 +219,7 @@ void gmb_tui_dispatch_mouse_px(int type, int x, int y, int button, int wheel);
 /* FFI-friendly (BASIC): dimensione del buffer di rendering + ripristino cursore. */
 int  gmb_tui_screen_width(void);
 int  gmb_tui_screen_height(void);
+int  gmb_tui_should_quit(void);   /* 1 = la FINESTRA chiede la chiusura (SDL_QUIT/X), non ESC */
 void gmb_tui_show_cursor(void);
 /* Layout dei controlli TUI (clausole EXPAND/ANCHOR/ALIGN): riapplica il rect
  * sulla dimensione corrente della griglia. Idempotente. Ritorna quanti mossi. */

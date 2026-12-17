@@ -833,6 +833,8 @@ void gmb_form_request_close(void)
     g_closed = 1;
 }
 
+void gmb_form_clear_close(void) { g_closed = 0; }
+
 int gmb_form_button_count(void) { return g_nbtn; }
 
 /* Colore per le API che usano resolve_color (line/draw_text): flag RGB, senza segno.
