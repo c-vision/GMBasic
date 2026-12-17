@@ -78,7 +78,8 @@ public static partial class Numerics
         return StatsDistNative.UniformCdf(a, b, x);
     }
 
-    public static double UniformSf(double a, double b, double x) => 1.0 - UniformCdf(a, b, x);
+    public static double UniformSf(double a, double b, double x)
+        => b <= a ? double.NaN : StatsDistNative.UniformSf(a, b, x);
 
     public static double UniformIsf(double p, double a, double b)
         => StatsDistNative.UniformIsf(a, b, p);

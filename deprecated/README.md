@@ -795,3 +795,13 @@ Unicode → PETSCII C64 vivono in `gmb_screen_font_is_legacy_mono` e
 managed i record/modelli, il mapping nomi palette e `GetDefault` (già C). Originale in
 `deprecated/commonlib/screens/ScreenConfig.cs`.
 Verifica: nuovo `ScreenConfigCBackedTests` 1/1; build standard verdi.
+
+## commonlib/numerics/ — Survival e BoUcb senza formule managed (3 file)
+
+`Stats.cs`/`StatsInverse.cs`: `ChiSf`, `BetaSf`, `LogisticSf`, `TriangularSf` e `UniformSf`
+delegavano a `1.0 - Cdf` in managed; ora usano i wrapper C `gmb_dstf_chi_sf`,
+`gmb_dstf_beta_sf`, `gmb_dstf_logistic_sf`, `gmb_dstf_triangular_sf` e
+`gmb_dstf_uniform_sf` in `gmb_dist_flat.c` (`gmb_dist_flat`), conservando le guardie di
+dominio/eccezioni. `Bo.cs`: `BoUcb` usa il kernel C già esistente `gmb_anf_bo_ucb` via
+`BoBoostNative.cs` invece della formula `mu + kappa * sd`.
+Verifica: `NumericsCBackedTests` 16/16 (nuovo test survival/BoUcb); build standard verdi.

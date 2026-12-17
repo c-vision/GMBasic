@@ -83,6 +83,12 @@ double gmb_dstf_gamma_cdf(double shape, double scale, double x);
 double gmb_dstf_gamma_sf(double shape, double scale, double x);
 double gmb_dstf_gamma_ppf(double shape, double scale, double p);
 double gmb_dstf_gamma_isf(double shape, double scale, double p);
+/* Survival (1 - CDF) delle distribuzioni base usate da Stats/StatsInverse. */
+double gmb_dstf_chi_sf(double df, double x);
+double gmb_dstf_beta_sf(double a, double b, double x);
+double gmb_dstf_logistic_sf(double mu, double s, double x);
+double gmb_dstf_triangular_sf(double min, double max, double mode, double x);
+double gmb_dstf_uniform_sf(double a, double b, double x);
 double gmb_dstf_ztpoisson_pmf(double lambda, int k);
 double gmb_dstf_ztpoisson_cdf(double lambda, int k);
 double gmb_dstf_mode(const double* a, int n);

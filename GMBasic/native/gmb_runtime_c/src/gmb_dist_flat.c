@@ -72,6 +72,11 @@ double gmb_dstf_gamma_cdf(double shape, double scale, double x) { return gmb_gam
 double gmb_dstf_gamma_sf(double shape, double scale, double x) { return gmb_gamma_sf(shape, scale, x); }
 double gmb_dstf_gamma_ppf(double shape, double scale, double p) { return gmb_gamma_ppf(shape, scale, p); }
 double gmb_dstf_gamma_isf(double shape, double scale, double p) { return gmb_gamma_isf(shape, scale, p); }
+double gmb_dstf_chi_sf(double df, double x) { return 1.0 - gmb_dist_chi_cdf(df, x); }
+double gmb_dstf_beta_sf(double a, double b, double x) { return 1.0 - gmb_dist_beta_cdf(a, b, x); }
+double gmb_dstf_logistic_sf(double mu, double s, double x) { return 1.0 - gmb_dist_logistic_cdf(mu, s, x); }
+double gmb_dstf_triangular_sf(double min, double max, double mode, double x) { return 1.0 - gmb_dist_triangular_cdf(min, max, mode, x); }
+double gmb_dstf_uniform_sf(double a, double b, double x) { return b <= a ? (0.0 / 0.0) : 1.0 - gmb_dist_uniform_cdf(a, b, x); }
 double gmb_dstf_ztpoisson_pmf(double lambda, int k) { return gmb_dist_ztpoisson_pmf(lambda, k); }
 double gmb_dstf_ztpoisson_cdf(double lambda, int k) { return gmb_dist_ztpoisson_cdf(lambda, k); }
 double gmb_dstf_mode(const double* a, int n) { return gmb_mode(a, n); }

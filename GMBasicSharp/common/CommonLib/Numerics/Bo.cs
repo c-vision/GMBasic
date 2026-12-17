@@ -12,7 +12,7 @@ public static partial class Numerics
     public static double BoPi(double mu, double sd, double best, double xi)
         => BoBoostNative.BoPi(mu, sd, best, xi);
 
-    public static double BoUcb(double mu, double sd, double kappa) => mu + kappa * sd;
+    public static double BoUcb(double mu, double sd, double kappa) => BoBoostNative.BoUcb(mu, sd, kappa);
 
     public static (int Index, double Value) BoNext(double[] x, double[] y, double[] cand,
         double l2, double noise, double kappa)

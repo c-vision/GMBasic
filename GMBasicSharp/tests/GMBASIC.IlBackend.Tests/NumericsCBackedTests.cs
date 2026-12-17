@@ -485,4 +485,25 @@ public class NumericsCBackedTests
             CommonLib.Numerics.InterpolateLinear));
         AssertClose(15.0, CommonLib.Numerics.InterpolateGeneric("linear", [0.0, 1.0], [10.0, 20.0], 0.5));
     }
+
+    [Fact]
+    public void Survival_Functions_And_BoUcb_Use_C()
+    {
+        AssertClose(1.0 - CommonLib.Numerics.ChiCdf(3.0, 1.0), CommonLib.Numerics.ChiSf(3.0, 1.0), 1e-15);
+        AssertClose(1.0, CommonLib.Numerics.ChiSf(3.0, -1.0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.ChiSf(0.0, 1.0));
+        AssertClose(1.0 - CommonLib.Numerics.BetaCdf(2.0, 3.0, 0.4), CommonLib.Numerics.BetaSf(2.0, 3.0, 0.4), 1e-15);
+        Assert.True(double.IsNaN(CommonLib.Numerics.BetaSf(0.0, 1.0, 0.5)));
+        AssertClose(1.0, CommonLib.Numerics.BetaSf(2.0, 3.0, 0.0));
+        AssertClose(0.0, CommonLib.Numerics.BetaSf(2.0, 3.0, 1.0));
+        AssertClose(1.0 - CommonLib.Numerics.LogisticCdf(0.0, 1.0, 0.5),
+            CommonLib.Numerics.LogisticSf(0.0, 1.0, 0.5), 1e-15);
+        Assert.True(double.IsNaN(CommonLib.Numerics.LogisticSf(0.0, 0.0, 0.5)));
+        AssertClose(1.0 - CommonLib.Numerics.TriangularCdf(0.0, 2.0, 4.0, 1.0),
+            CommonLib.Numerics.TriangularSf(0.0, 2.0, 4.0, 1.0), 1e-15);
+        Assert.True(double.IsNaN(CommonLib.Numerics.TriangularSf(0.0, 5.0, 4.0, 1.0)));
+        AssertClose(0.75, CommonLib.Numerics.UniformSf(0.0, 1.0, 0.25), 1e-15);
+        Assert.True(double.IsNaN(CommonLib.Numerics.UniformSf(1.0, 1.0, 0.5)));
+        AssertClose(2.0, CommonLib.Numerics.BoUcb(1.0, 2.0, 0.5));
+    }
 }

@@ -24,6 +24,16 @@ internal static class StatsDistNative
     internal static extern double NormalPdf(double mean, double sd, double x);
     [DllImport(Lib, EntryPoint = "gmb_dstf_normal_cdf", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double NormalCdf(double mean, double sd, double x);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_chi_sf", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double ChiSf(double df, double x);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_beta_sf", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double BetaSf(double a, double b, double x);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_logistic_sf", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double LogisticSf(double mu, double s, double x);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_triangular_sf", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double TriangularSf(double min, double max, double mode, double x);
+    [DllImport(Lib, EntryPoint = "gmb_dstf_uniform_sf", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern double UniformSf(double a, double b, double x);
     [DllImport(Lib, EntryPoint = "gmb_dstf_lognormal_pdf", CallingConvention = CallingConvention.Cdecl)]
     internal static extern double LognormalPdf(double mu, double sigma, double x);
     [DllImport(Lib, EntryPoint = "gmb_dstf_lognormal_cdf", CallingConvention = CallingConvention.Cdecl)]

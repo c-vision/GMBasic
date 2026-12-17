@@ -326,7 +326,11 @@ public static partial class Numerics
         return x < 0 ? 0.0 : StatsDistNative.ChiCdf(freedom, x);
     }
     /// <summary>Funzione di sopravvivenza Chi (1 - CDF).</summary>
-    public static double ChiSf(double k, double x) => 1.0 - ChiCdf(k, x);
+    public static double ChiSf(double k, double x)
+    {
+        if (k <= 0) throw new ArgumentOutOfRangeException(nameof(k));
+        return x < 0 ? 1.0 : StatsDistNative.ChiSf(k, x);
+    }
 
 
     /// <summary>
@@ -610,7 +614,13 @@ public static partial class Numerics
         return StatsDistNative.BetaCdf(a, b, x);
     }
     /// <summary>Funzione di sopravvivenza Beta (1 - CDF).</summary>
-    public static double BetaSf(double a, double b, double x) => 1.0 - BetaCdf(a, b, x);
+    public static double BetaSf(double a, double b, double x)
+    {
+        if (a <= 0 || b <= 0) return double.NaN;
+        if (x <= 0) return 1.0;
+        if (x >= 1) return 0.0;
+        return StatsDistNative.BetaSf(a, b, x);
+    }
 
 
     /// <summary>
@@ -760,7 +770,8 @@ public static partial class Numerics
         return StatsDistNative.LogisticCdf(mu, s, x);
     }
 
-    public static double LogisticSf(double mu, double s, double x) => 1.0 - LogisticCdf(mu, s, x);
+    public static double LogisticSf(double mu, double s, double x)
+        => s <= 0 ? double.NaN : StatsDistNative.LogisticSf(mu, s, x);
 
     public static double LogisticPdf(double mean, double scale, double x)
     {
@@ -785,7 +796,13 @@ public static partial class Numerics
         return StatsDistNative.TriangularCdf(min, max, mode, x);
     }
 
-    public static double TriangularSf(double min, double mode, double max, double x) => 1.0 - TriangularCdf(min, mode, max, x);
+    public static double TriangularSf(double min, double mode, double max, double x)
+    {
+        if (max <= min || mode < min || mode > max) return double.NaN;
+        if (x <= min) return 1.0;
+        if (x >= max) return 0.0;
+        return StatsDistNative.TriangularSf(min, max, mode, x);
+    }
 
     public static double TriangularPdf(double min, double mode, double max, double x)
     {
