@@ -20,7 +20,6 @@
 //   * la cache è verificata con sha256 (un file corrotto viene riscaricato, non usato);
 //   * il compilatore NON è richiesto: i tre gruppi arrivano firmati/verificati dall'indice.
 
-using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -413,22 +412,19 @@ public static class LibsResolver
         var dir = CacheDir(rid);
         Directory.CreateDirectory(dir);
         var installed = 0;
-        using var zip = ZipFile.OpenRead(archive);
         foreach (var name in wanted)
         {
             ct.ThrowIfCancellationRequested();
             var rel = name.Replace('/', '/');
-            var entry = FindEntry(zip, rel, gr.ExtractRoot);
-            if (entry is null)
-                throw new LibsResolutionException(
-                    $"'{name}' non è dentro il bundle '{group}' ({Path.GetFileName(archive)}) — indice e asset divergono");
             var dest = CachePath(rid, name);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
             var tmp = dest + ".part";
-            entry.ExtractToFile(tmp, overwrite: true);
+            if (LibsResolverNative.ExtractEntry(archive, rel, gr.ExtractRoot ?? "", tmp) == 0)
+                throw new LibsResolutionException(
+                    $"'{name}' non è dentro il bundle '{group}' ({Path.GetFileName(archive)}) — indice e asset divergono");
             if (files.TryGetValue(name, out var f) && !ArchiveFetcher.VerifySha256(tmp, f.Sha256))
             {
-                File.Delete(tmp);
+                try { File.Delete(tmp); } catch { }
                 throw new LibsResolutionException($"sha256 di '{name}' NON valido dopo l'estrazione (bundle '{group}')");
             }
             File.Move(tmp, dest, overwrite: true);
@@ -438,7 +434,7 @@ public static class LibsResolver
         }
 
         // l'archivio non serve più: la cache tiene i FILE (verificati), non i bundle
-        try { zip.Dispose(); File.Delete(archive); } catch { /* lock transitorio: si riproverà */ }
+        try { File.Delete(archive); } catch { /* lock transitorio: si riproverà */ }
         return installed;
     }
 
@@ -448,40 +444,8 @@ public static class LibsResolver
     /// (idempotente; `prune` non li tocca perché sono symlink derivati).</summary>
     private static void EnsureLinkerAlias(string path)
     {
-        try
-        {
-            var dir = Path.GetDirectoryName(path);
-            var name = Path.GetFileName(path);
-            var m = System.Text.RegularExpressions.Regex.Match(name,
-                @"^(?<base>lib.+?)(\.\d[\d.]*)?(\.dylib|\.so(\.[\d.]+)*|\.dll)$");
-            if (!m.Success) return;
-            var canonical = m.Groups["base"].Value + (name.EndsWith(".dylib") ? ".dylib" : name.EndsWith(".dll") ? ".dll" : ".so");
-            if (string.Equals(canonical, name, StringComparison.Ordinal)) return;
-            var alias = Path.Combine(dir!, canonical);
-            if (File.Exists(alias) || Directory.Exists(alias)) return;
-            File.CreateSymbolicLink(alias, name);   // relativo: la cache resta spostabile
-        }
+        try { _ = LibsResolverNative.EnsureAlias(path); }
         catch { /* niente symlink (es. Windows senza privilegi): il file versionato resta usabile */ }
-    }
-
-    /// <summary>Trova la voce del file: per nome, preferendo la sottocartella `extractRoot`.</summary>
-    private static ZipArchiveEntry? FindEntry(ZipArchive zip, string name, string? extractRoot)
-    {
-        var want = name;
-        ZipArchiveEntry? byBase = null;
-        foreach (var e in zip.Entries)
-        {
-            if (e.FullName.EndsWith("/") || e.Name.Length == 0) continue;
-            if (e.FullName.Replace('\\', '/').EndsWith("/" + want, StringComparison.Ordinal)
-                || e.FullName.Replace('\\', '/') == want)
-            {
-                if (!string.IsNullOrEmpty(extractRoot)
-                    && e.FullName.Replace('\\', '/').Contains(extractRoot + "/", StringComparison.Ordinal))
-                    return e;
-                byBase ??= e;
-            }
-        }
-        return byBase;
     }
 
     private static string Fmt(long b) =>

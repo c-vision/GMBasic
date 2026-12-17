@@ -765,3 +765,13 @@ search, join UTF-8, chunk, flatten DFS iterativo, pad, zip) vivono in `gmb_array
 statici di accesso all'`Array` .NET (get/set/compare/len/write, nodi per flatten) e le
 validazioni/eccezioni. Originale in `deprecated/commonlib/ArrayUtils.cs`.
 Verifica: nuovo `ArrayUtilsCBackedTests` 2/2; build standard verdi.
+
+## commonlib/libs/ — LibsResolver estrazione/alias sul runtime C (1 file, 513 righe)
+
+`LibsResolver.cs`: l'estrazione di una singola entry ZIP (match per nome o suffisso,
+preferenza `extractRoot/`, STORE/DEFLATE) e la creazione dell'alias relativo del linker per
+soname versionati (`libzstd.1.5.7.dylib` → `libzstd.dylib`) vivono in `gmb_libs_abi.c`
+(`gmb_runtime_core`) via `LibsResolverNative.cs`. Restano host adapter il manifest JSON,
+l'orchestrazione HTTP (`ArchiveFetcher`/C), i modelli e i log. Originale in
+`deprecated/commonlib/libs/LibsResolver.cs`.
+Verifica: nuovo `LibsResolverCBackedTests` 2/2; build standard verdi.
