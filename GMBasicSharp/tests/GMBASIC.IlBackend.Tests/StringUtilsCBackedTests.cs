@@ -33,6 +33,9 @@ public class StringUtilsCBackedTests
         Assert.Equal("ab-ab-ab", StringUtils.Repeat("ab", 3, "-"));
         Assert.Equal(" 42", StringUtils.Str(42.0));
         Assert.Equal("-3.5", StringUtils.Str(-3.5));
+        Assert.Equal(" 42", StringUtils.Str(42));
+        Assert.Equal("-7", StringUtils.Str(-7L));
+        Assert.Equal(" 42", StringUtils.Str((ulong)42));
         Assert.Equal("Ciao Mondo", StringUtils.Title("ciao mondo"));
         Assert.Equal("Ciao mondo", StringUtils.Sentence("ciao MONDO"));
         Assert.Equal("CiaoMondo", StringUtils.Pascal("ciao mondo"));

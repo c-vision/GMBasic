@@ -20,6 +20,9 @@ public class PixelWindowCBackedTests
             w!.Lines = ["alpha", "beta"];
             w.AppendLine("gamma");
             Assert.Equal(["alpha", "beta", "gamma"], w.Lines);
+            w.Lines = null!;
+            Assert.Empty(w.Lines);
+            w.Lines = ["alpha", "beta", "gamma"];
 
             Assert.Equal((16, 44, 188, 120), w.ClientRect);
             Assert.True(w.Closable);

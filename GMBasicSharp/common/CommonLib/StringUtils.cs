@@ -45,6 +45,10 @@ public static class StringUtils
                 return StringUtilsNative.StrBasic(f, isSingle: true);
             case decimal dec:
                 return (dec >= 0m ? " " : "") + dec.ToString(CultureInfo.InvariantCulture);
+            case sbyte or short or int or long:
+                return ConversionNative.CStrInt(Convert.ToInt64(value, CultureInfo.InvariantCulture));
+            case byte or ushort or uint or ulong:
+                return ConversionNative.CStrUlong(Convert.ToUInt64(value, CultureInfo.InvariantCulture));
             default:
             {
                 var strValue = value.ToString(CultureInfo.InvariantCulture);

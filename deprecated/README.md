@@ -1209,3 +1209,13 @@ stabile) in C, restituendo `char***` liberato con `gmb_colf_graph_free_scc`; in 
 restano solo mapping id→TNode e costruzione delle liste. Originale già in
 `deprecated/commonlib/collections/Graph.cs`. Verifica: `GraphAlgorithmsTests` 17/17
 (esteso a ordinamento componenti per dimensione e PageRank); build standard verdi.
+
+## commonlib/strings+graphics/ — ulteriore pulizia adattatori (STR interi e Lines PIXEL)
+
+`StringUtils.Str` per i tipi interi (`sbyte/short/int/long`, `byte/ushort/uint/ulong`)
+non costruisce più la stringa con `ToString`/`Convert.ToDouble`: delega a
+`ConversionNative.CStrInt/CStrUlong` (`gmb_conv_cstr_int/ulong` del runtime C). Restano
+solo i casi host `decimal` e il default `IConvertible`. `PixelWindow.Lines` setter non fa
+più `LinesClear`+`LineInsert` per riga: chiama in batch `gmb_managed_window_set_lines`
+attraverso `GfxWmNative.SetLines`. Verifica: `StringUtilsCBackedTests` 2/2 +
+`PixelWindowCBackedTests` 1/1 (incluso `Lines = null` e set batch); build standard verdi.

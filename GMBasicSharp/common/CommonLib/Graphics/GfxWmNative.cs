@@ -87,6 +87,7 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern void gmb_managed_window_line_insert(IntPtr w, int i, IntPtr s);
     [DllImport(Lib)] public static extern void gmb_managed_window_line_remove(IntPtr w, int i);
     [DllImport(Lib)] public static extern void gmb_managed_window_lines_clear(IntPtr w);
+    [DllImport(Lib)] private static extern void gmb_managed_window_set_lines(IntPtr w, IntPtr lines, int n);
     [DllImport(Lib)] public static extern void gmb_managed_window_client_rect_px(IntPtr w, int[] out4);
     [DllImport(Lib)] public static extern IntPtr gmb_managed_window_snapshot_new(IntPtr w);
     [DllImport(Lib)] public static extern void gmb_managed_window_snapshot_free(IntPtr snap);
@@ -141,6 +142,21 @@ internal static class GfxWmNative
     public static void LineInsert(IntPtr w, int i, string? s) { var p = A(s); try { gmb_managed_window_line_insert(w, i, p); } finally { F(p); } }
     public static void LineRemove(IntPtr w, int i) => gmb_managed_window_line_remove(w, i);
     public static void LinesClear(IntPtr w) => gmb_managed_window_lines_clear(w);
+
+    public static void SetLines(IntPtr w, IReadOnlyList<string>? lines)
+    {
+        var n = lines?.Count ?? 0;
+        if (n == 0) { gmb_managed_window_set_lines(w, IntPtr.Zero, 0); return; }
+        var arr = new IntPtr[n];
+        try
+        {
+            for (var i = 0; i < n; i++) arr[i] = A(lines![i]);
+            var buf = Marshal.AllocHGlobal(IntPtr.Size * n);
+            try { Marshal.Copy(arr, 0, buf, n); gmb_managed_window_set_lines(w, buf, n); }
+            finally { Marshal.FreeHGlobal(buf); }
+        }
+        finally { foreach (var p in arr) F(p); }
+    }
 
     public static int StartResize(IntPtr m, int id, int x, int y, string? edges)
     { var e = A(edges); try { return gmb_window_manager_start_resize(m, id, x, y, e); } finally { F(e); } }

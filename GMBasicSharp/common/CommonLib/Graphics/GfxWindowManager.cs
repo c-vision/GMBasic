@@ -147,13 +147,7 @@ public sealed class PixelWindow : IDisposable
             for (var i = 0; i < n; i++) list.Add(GfxWmNative.GetLine(C, i));
             return list;
         }
-        set
-        {
-            GfxWmNative.LinesClear(C);
-            if (value is null) return;
-            foreach (var line in value)
-                GfxWmNative.LineInsert(C, GfxWmNative.LinesCount(C), line);
-        }
+        set => GfxWmNative.SetLines(C, value);
     }
 
     public int ScrollOffset { get => Get(F_SCROLL); set => Set(F_SCROLL, value); }
