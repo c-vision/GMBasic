@@ -248,19 +248,23 @@ public sealed record CompilerSettings
     /// lista vuota disattiva.</summary>
     public static CompilerSettings Apply(CompilerSettings baseProfile, CompilerSettingsOverride? over)
     {
-        var s = baseProfile;
-        if (over == null) return s with
+        static string Join(List<string> l) => l.Count == 0 ? "" : string.Join('\n', l);
+        var r = SettingsLoaderNative.CompilerApply(
+            baseProfile.Cc,
+            Join(baseProfile.CFlags), Join(baseProfile.LdFlags), Join(baseProfile.Defines), Join(baseProfile.SearchFolders),
+            over is null ? 0 : 1,
+            over?.Cc,
+            over?.CFlags is null ? null : Join(over.CFlags),
+            over?.LdFlags is null ? null : Join(over.LdFlags),
+            over?.Defines is null ? null : Join(over.Defines),
+            over?.SearchFolders is null ? null : Join(over.SearchFolders));
+        return new CompilerSettings
         {
-            CFlags = [..s.CFlags], LdFlags = [..s.LdFlags], Defines = [..s.Defines],
-            SearchFolders = [..s.SearchFolders]
-        };
-        return s with
-        {
-            Cc = string.IsNullOrWhiteSpace(over.Cc) ? s.Cc : over.Cc.Trim(),
-            CFlags = over.CFlags is null ? [..s.CFlags] : [..over.CFlags],
-            LdFlags = over.LdFlags is null ? [..s.LdFlags] : [..over.LdFlags],
-            Defines = over.Defines is null ? [..s.Defines] : [..over.Defines],
-            SearchFolders = over.SearchFolders is null ? [..s.SearchFolders] : [..over.SearchFolders]
+            Cc = r.Cc,
+            CFlags = [.. r.CFlags],
+            LdFlags = [.. r.LdFlags],
+            Defines = [.. r.Defines],
+            SearchFolders = [.. r.SearchFolders]
         };
     }
 

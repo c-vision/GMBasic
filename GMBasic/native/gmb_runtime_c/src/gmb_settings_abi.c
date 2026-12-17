@@ -400,3 +400,57 @@ int gmb_settingsabi_read_string_array(const char* path, const char* key,
     gmb_val_free_temp_dict(root);
     return ok;
 }
+
+/* ── CompilerSettings.Apply (merge override per chiave dei settings compiler) ───────────── */
+static char* sac_trim_dup(const char* s)
+{
+    if (!s) s = "";
+    while (*s == ' ' || *s == '\t' || *s == '\n' || *s == '\r' || *s == '\v' || *s == '\f') s++;
+    size_t n = strlen(s);
+    while (n > 0 && (s[n - 1] == ' ' || s[n - 1] == '\t' || s[n - 1] == '\n' ||
+                     s[n - 1] == '\r' || s[n - 1] == '\v' || s[n - 1] == '\f')) n--;
+    char* out = (char*)malloc(n + 1);
+    if (!out) return NULL;
+    memcpy(out, s, n);
+    out[n] = '\0';
+    return out;
+}
+
+int gmb_settingsabi_compiler_apply(const char* base_cc,
+                                   const char* base_cflags, const char* base_ldflags,
+                                   const char* base_defines, const char* base_search,
+                                   int has_override,
+                                   const char* over_cc, const char* over_cflags,
+                                   const char* over_ldflags, const char* over_defines,
+                                   const char* over_search,
+                                   char** out_cc, char** out_cflags, char** out_ldflags,
+                                   char** out_defines, char** out_search)
+{
+    if (out_cc) *out_cc = NULL;
+    if (out_cflags) *out_cflags = NULL;
+    if (out_ldflags) *out_ldflags = NULL;
+    if (out_defines) *out_defines = NULL;
+    if (out_search) *out_search = NULL;
+    if (!out_cc || !out_cflags || !out_ldflags || !out_defines || !out_search) return -1;
+
+    char* cc = NULL;
+    if (has_override && over_cc && !sap_all_space(over_cc))
+        cc = sac_trim_dup(over_cc);
+    else
+        cc = strdup(base_cc ? base_cc : "");
+    char* cflags = strdup((has_override && over_cflags) ? over_cflags : (base_cflags ? base_cflags : ""));
+    char* ldflags = strdup((has_override && over_ldflags) ? over_ldflags : (base_ldflags ? base_ldflags : ""));
+    char* defines = strdup((has_override && over_defines) ? over_defines : (base_defines ? base_defines : ""));
+    char* search = strdup((has_override && over_search) ? over_search : (base_search ? base_search : ""));
+    if (!cc || !cflags || !ldflags || !defines || !search)
+    {
+        free(cc); free(cflags); free(ldflags); free(defines); free(search);
+        return -1;
+    }
+    *out_cc = cc;
+    *out_cflags = cflags;
+    *out_ldflags = ldflags;
+    *out_defines = defines;
+    *out_search = search;
+    return 0;
+}

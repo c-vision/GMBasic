@@ -40,6 +40,18 @@ int  gmb_settingsabi_read_string_array(const char* path, const char* key,
                                        char*** out_items, int* out_count);
 void gmb_settingsabi_free_strings(char** items, int count);
 
+/* CompilerSettings.Apply: cc (trim, override se non blank) e liste per chiave
+ * (override se presente anche vuota, altrimenti base). Liste codificate con '\n'. */
+int gmb_settingsabi_compiler_apply(const char* base_cc,
+                                   const char* base_cflags, const char* base_ldflags,
+                                   const char* base_defines, const char* base_search,
+                                   int has_override,
+                                   const char* over_cc, const char* over_cflags,
+                                   const char* over_ldflags, const char* over_defines,
+                                   const char* over_search,
+                                   char** out_cc, char** out_cflags, char** out_ldflags,
+                                   char** out_defines, char** out_search);
+
 /* BuildRuntimeSettings (ProgramBundle): merge JSONC delle sole sezioni runtime
  * (paths, consoleConfiguration, engine) con app che vince chiave per chiave sugli oggetti;
  * ritorna JSON heap (liberare con gmb_settingsabi_free) o NULL se mancano entrambi i file. */

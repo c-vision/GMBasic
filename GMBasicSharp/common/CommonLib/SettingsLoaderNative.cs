@@ -52,6 +52,47 @@ internal static class SettingsLoaderNative
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr p);
 
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_compiler_apply", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_compiler_apply(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseCc,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseCflags,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseLdflags,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseDefines,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? baseSearch,
+        int hasOverride,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? overCc,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? overCflags,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? overLdflags,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? overDefines,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? overSearch,
+        out IntPtr outCc, out IntPtr outCflags, out IntPtr outLdflags,
+        out IntPtr outDefines, out IntPtr outSearch);
+
+    internal static (string Cc, string[] CFlags, string[] LdFlags, string[] Defines, string[] SearchFolders)
+        CompilerApply(string? baseCc, string? baseCflags, string? baseLdflags, string? baseDefines, string? baseSearch,
+            int hasOverride, string? overCc, string? overCflags, string? overLdflags, string? overDefines,
+            string? overSearch)
+    {
+        if (p_compiler_apply(baseCc, baseCflags, baseLdflags, baseDefines, baseSearch, hasOverride,
+                overCc, overCflags, overLdflags, overDefines, overSearch,
+                out var cc, out var cf, out var lf, out var df, out var sf) != 0)
+            throw new InvalidOperationException("CompilerSettings.Apply: merge C fallito.");
+        try
+        {
+            static string Take(IntPtr p) => p == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(p) ?? "";
+            static string[] Split(string s) => s.Length == 0 ? [] : s.Split('\n');
+            return (Take(cc), Split(Take(cf)), Split(Take(lf)), Split(Take(df)), Split(Take(sf)));
+        }
+        finally
+        {
+            if (cc != IntPtr.Zero) Free(cc);
+            if (cf != IntPtr.Zero) Free(cf);
+            if (lf != IntPtr.Zero) Free(lf);
+            if (df != IntPtr.Zero) Free(df);
+            if (sf != IntPtr.Zero) Free(sf);
+        }
+    }
+
     internal static string ProjectDir(string input) => Read((b, c) => { p_project_dir(input, b, c); return 0; });
     internal static string FindApp(string projectRoot) => Read((b, c) => { p_find_app(projectRoot, b, c); return 0; });
     internal static string LocateSystem(string projectRoot, string? explicitPath, string? appBase)

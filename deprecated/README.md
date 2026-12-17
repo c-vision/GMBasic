@@ -1055,3 +1055,13 @@ Restano in managed il dispatch eventi (`HandleEvent`), clipboard e routing mouse
 Originale già in `deprecated/commonlib/tui/TuiWindowManager.cs`.
 Verifica: `TuiWindowManagerCBackedTests` 2/2 (nuovo test editing: digitazione, invio,
 Home/BS, merge righe, frecce, End, inserimento, non-editabile); build standard verdi.
+
+## commonlib/settings/ — CompilerSettings.Apply/Resolve sul runtime C
+
+`SettingsRecords.cs`: `CompilerSettings.Apply` non esegue più il merge managed per chiave
+(`Cc` trim/blank-check e sostituzione liste `CFlags`/`LdFlags`/`Defines`/`SearchFolders` con
+clonazione): delega a `gmb_settingsabi_compiler_apply` in `gmb_settings_abi.c`
+(liste codificate `\n`, override presente anche vuoto vince, assente conserva, `cc`
+normalizzato), via `SettingsLoaderNative.CompilerApply`. `Resolve` resta la composizione
+`Apply(Apply(system, app), cli)`. Originale in `deprecated/commonlib/settings/SettingsRecords.cs`.
+Verifica: `CompilerSettingsTests` + `SettingsLoaderCBackedTests` 18/18; build standard verdi.
