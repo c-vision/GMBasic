@@ -948,3 +948,17 @@ modificatori a `gmb_tui_mouse_from_inkey_state` (stessi `GMB_MA_*`/`GMB_MODKEY_*
 runtime). Restano modelli/enum/record e la lettura dei campi di stato host. Originali già
 in `deprecated/commonlib/tui/TuiPrimitives.cs` e `TuiWindowManager.cs`.
 Verifica: `TuiPrimitivesCBackedTests` esteso e 20/20; build standard verdi.
+
+## commonlib/graphics/ — PixelWindow sul modello C unico
+
+`GfxWindowManager.cs`: rimosso il fallback managed di `PixelWindow` (campi locali, `_localLines`,
+calcoli client rect/say/box/append). Tutte le proprietà e i metodi delegano a
+`gmb_managed_window_*` (lib `gmb_gfx`). Il layout testo pixel (append riga con metrica
+`char_h`, `SayAt` UTF-8 codepoint-aware con `maxCols = clientWidth/char_w`, `BoxAt` con bordi
+Unicode) vive nelle nuove ABI C `gmb_managed_window_pixel_append_line`,
+`gmb_managed_window_pixel_say_at`, `gmb_managed_window_pixel_box_at`. Snapshot/restore usano
+`gmb_managed_window_snapshot_new`/`snapshot_free` (copia heap con finalizer/`Dispose`) e
+`gmb_managed_window_restore_content` (solo contenuto/scroll/cursore/editable). Restano
+facade, enumerazioni/mappatura stato e orchestrazione del compositor.
+Originale in `deprecated/commonlib/graphics/GfxWindowManager.cs`.
+Verifica: nuovo `PixelWindowCBackedTests` 1/1; build standard verdi.

@@ -82,6 +82,13 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern void gmb_managed_window_line_remove(IntPtr w, int i);
     [DllImport(Lib)] public static extern void gmb_managed_window_lines_clear(IntPtr w);
     [DllImport(Lib)] public static extern void gmb_managed_window_client_rect_px(IntPtr w, int[] out4);
+    [DllImport(Lib)] public static extern IntPtr gmb_managed_window_snapshot_new(IntPtr w);
+    [DllImport(Lib)] public static extern void gmb_managed_window_snapshot_free(IntPtr snap);
+    [DllImport(Lib)] public static extern void gmb_managed_window_restore_content(IntPtr w, IntPtr snap);
+    [DllImport(Lib)] public static extern void gmb_managed_window_pixel_append_line(IntPtr w, IntPtr line, int charH);
+    [DllImport(Lib)] public static extern IntPtr gmb_managed_window_pixel_say_at(IntPtr w, int row, int col, IntPtr text, int charW);
+    [DllImport(Lib)] public static extern void gmb_managed_window_pixel_box_at(IntPtr w, int top, int left, int bottom,
+        int right, IntPtr border, int charW);
 
     public static int Define(string name, string title, int x, int y, int w, int h, bool shadow)
     {
@@ -128,6 +135,15 @@ internal static class GfxWmNative
 
     public static int StartResize(IntPtr m, int id, int x, int y, string? edges)
     { var e = A(edges); try { return gmb_window_manager_start_resize(m, id, x, y, e); } finally { F(e); } }
+
+    public static void PixelAppendLine(IntPtr w, string? line, int charH)
+    { var p = A(line); try { gmb_managed_window_pixel_append_line(w, p, charH); } finally { F(p); } }
+
+    public static string PixelSayAt(IntPtr w, int row, int col, string? text, int charW)
+    { var p = A(text); try { return Str(gmb_managed_window_pixel_say_at(w, row, col, p, charW)); } finally { F(p); } }
+
+    public static void PixelBoxAt(IntPtr w, int top, int left, int bottom, int right, string? border, int charW)
+    { var p = A(border); try { gmb_managed_window_pixel_box_at(w, top, left, bottom, right, p, charW); } finally { F(p); } }
 
     public static void SyncWorkArea(int width, int height)
     { var m = gmb_window_manager_static(); if (m != IntPtr.Zero) gmb_window_manager_sync_workarea(m, width, height); }

@@ -32,18 +32,36 @@ public enum GfxSnapZone
 }
 
 /// <summary>Finestra pixel: binding sottile sulla finestra C (gmb_managed_window_t).</summary>
-public sealed class PixelWindow
+public sealed class PixelWindow : IDisposable
 {
-    // 0 = istanza STACCATA (snapshot locale, es. SAVESCREEN). != 0 → tutte le proprietà
-    // leggono/scrivono la finestra C.
+    // Handle alla struct C (gmb_managed_window_t): il modello C è l'unica sorgente.
     internal IntPtr C;
+    private readonly bool _ownsSnapshot;
 
-    private int _id, _x, _y, _w, _h, _z, _state, _desktop = 1, _scroll, _curLine, _curCol;
-    private int _rx, _ry, _rw, _rh, _radius = 6;
-    private bool _minimized, _focused, _closable = true, _draggable = true, _resizable = true, _shadow = true;
-    private uint _bodyColor = 0xFF14161C, _fgColor = 0xFFD0D6E0, _titleColor = 0xFFD6DCE6;
-    private string _title = "", _name = "";
-    private List<string> _localLines = [];
+    internal PixelWindow(IntPtr c, bool ownsSnapshot = false)
+    {
+        C = c;
+        _ownsSnapshot = ownsSnapshot;
+    }
+
+    ~PixelWindow()
+    {
+        if (_ownsSnapshot && C != IntPtr.Zero)
+        {
+            try { GfxWmNative.gmb_managed_window_snapshot_free(C); } catch { }
+            C = IntPtr.Zero;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_ownsSnapshot && C != IntPtr.Zero)
+        {
+            GfxWmNative.gmb_managed_window_snapshot_free(C);
+            C = IntPtr.Zero;
+        }
+        GC.SuppressFinalize(this);
+    }
 
     // id dei campi del binding C (gmb_tui_windowmanager.c: enum GMB_MWF_*)
     private const int F_X = 0, F_Y = 1, F_W = 2, F_H = 3, F_Z = 4, F_STATE = 5,
@@ -53,25 +71,25 @@ public sealed class PixelWindow
         F_EDITABLE = 23, F_BODY_COLOR = 24, F_FG_COLOR = 25, F_TITLE_COLOR = 26,
         F_PIXEL = 27, F_RADIUS = 28, F_RESIZABLE = 29;
 
-    private int Get(int f, int local) => C != IntPtr.Zero ? GfxWmNative.GetInt(C, f) : local;
-    private void Set(int f, int v) { if (C != IntPtr.Zero) GfxWmNative.SetInt(C, f, v); }
+    private int Get(int f) => GfxWmNative.GetInt(C, f);
+    private void Set(int f, int v) => GfxWmNative.SetInt(C, f, v);
 
-    public int Id { get => Get(F_ID, _id); set => _id = value; }
+    public int Id { get => Get(F_ID); set { /* id immutabile nel modello C */ } }
     public string Name
     {
-        get => C != IntPtr.Zero ? GfxWmNative.GetStr(C, 1) : _name;
-        set { _name = value ?? ""; if (C != IntPtr.Zero) GfxWmNative.SetStr(C, 1, _name); }
+        get => GfxWmNative.GetStr(C, 1);
+        set => GfxWmNative.SetStr(C, 1, value ?? "");
     }
     public string Title
     {
-        get => C != IntPtr.Zero ? GfxWmNative.GetStr(C, 0) : _title;
-        set { _title = value ?? ""; if (C != IntPtr.Zero) GfxWmNative.SetStr(C, 0, _title); }
+        get => GfxWmNative.GetStr(C, 0);
+        set => GfxWmNative.SetStr(C, 0, value ?? "");
     }
-    public int X { get => Get(F_X, _x); set { _x = value; Set(F_X, value); } }
-    public int Y { get => Get(F_Y, _y); set { _y = value; Set(F_Y, value); } }
-    public int W { get => Get(F_W, _w); set { _w = value; Set(F_W, value); } }
-    public int H { get => Get(F_H, _h); set { _h = value; Set(F_H, value); } }
-    public int Z { get => Get(F_Z, _z); set { _z = value; Set(F_Z, value); } }
+    public int X { get => Get(F_X); set => Set(F_X, value); }
+    public int Y { get => Get(F_Y); set => Set(F_Y, value); }
+    public int W { get => Get(F_W); set => Set(F_W, value); }
+    public int H { get => Get(F_H); set => Set(F_H, value); }
+    public int Z { get => Get(F_Z); set => Set(F_Z, value); }
 
     /// <summary>Stato: mappato fra GfxWindowState (C#) e stati C (0 floating, 1 maximized,
     /// 2 minimized, 3 snapped-left, 4 snapped-right, 5 tiled).</summary>
@@ -79,8 +97,8 @@ public sealed class PixelWindow
     {
         get
         {
-            if (Get(F_MINIMIZED, _minimized ? 1 : 0) != 0) return GfxWindowState.Minimized;
-            return Get(F_STATE, _state) switch
+            if (Get(F_MINIMIZED) != 0) return GfxWindowState.Minimized;
+            return Get(F_STATE) switch
             {
                 1 => GfxWindowState.Maximized,
                 3 => GfxWindowState.SnappedLeft,
@@ -91,8 +109,6 @@ public sealed class PixelWindow
         }
         set
         {
-            _state = (int)value;
-            if (C == IntPtr.Zero) { _minimized = value == GfxWindowState.Minimized; return; }
             Set(F_MINIMIZED, value == GfxWindowState.Minimized ? 1 : 0);
             Set(F_STATE, value switch
             {
@@ -105,28 +121,27 @@ public sealed class PixelWindow
         }
     }
 
-    public int RestoreX { get => Get(F_RX, _rx); set { _rx = value; Set(F_RX, value); } }
-    public int RestoreY { get => Get(F_RY, _ry); set { _ry = value; Set(F_RY, value); } }
-    public int RestoreW { get => Get(F_RW, _rw); set { _rw = value; Set(F_RW, value); } }
-    public int RestoreH { get => Get(F_RH, _rh); set { _rh = value; Set(F_RH, value); } }
-    public bool Focused { get => Get(F_FOCUSED, _focused ? 1 : 0) != 0; set { _focused = value; Set(F_FOCUSED, value ? 1 : 0); } }
-    public bool Shadow { get => Get(F_SHADOW, _shadow ? 1 : 0) != 0; set { _shadow = value; Set(F_SHADOW, value ? 1 : 0); } }
-    public int BorderRadius { get => Get(F_RADIUS, _radius); set { _radius = value; Set(F_RADIUS, value); } }
-    public bool Closable { get => Get(F_CLOSABLE, _closable ? 1 : 0) != 0; set { _closable = value; Set(F_CLOSABLE, value ? 1 : 0); } }
-    public bool Draggable { get => Get(F_DRAGGABLE, _draggable ? 1 : 0) != 0; set { _draggable = value; Set(F_DRAGGABLE, value ? 1 : 0); } }
-    public bool Resizable { get => Get(F_RESIZABLE, _resizable ? 1 : 0) != 0; set { _resizable = value; Set(F_RESIZABLE, value ? 1 : 0); } }
-    public int Desktop { get => Get(F_DESKTOP, _desktop); set { _desktop = value; Set(F_DESKTOP, value); } }
+    public int RestoreX { get => Get(F_RX); set => Set(F_RX, value); }
+    public int RestoreY { get => Get(F_RY); set => Set(F_RY, value); }
+    public int RestoreW { get => Get(F_RW); set => Set(F_RW, value); }
+    public int RestoreH { get => Get(F_RH); set => Set(F_RH, value); }
+    public bool Focused { get => Get(F_FOCUSED) != 0; set => Set(F_FOCUSED, value ? 1 : 0); }
+    public bool Shadow { get => Get(F_SHADOW) != 0; set => Set(F_SHADOW, value ? 1 : 0); }
+    public int BorderRadius { get => Get(F_RADIUS); set => Set(F_RADIUS, value); }
+    public bool Closable { get => Get(F_CLOSABLE) != 0; set => Set(F_CLOSABLE, value ? 1 : 0); }
+    public bool Draggable { get => Get(F_DRAGGABLE) != 0; set => Set(F_DRAGGABLE, value ? 1 : 0); }
+    public bool Resizable { get => Get(F_RESIZABLE) != 0; set => Set(F_RESIZABLE, value ? 1 : 0); }
+    public int Desktop { get => Get(F_DESKTOP); set => Set(F_DESKTOP, value); }
 
     /// <summary>Colori per-finestra (ARGB). 0 = colore del tema.</summary>
-    public uint BodyColor { get => (uint)Get(F_BODY_COLOR, (int)_bodyColor); set { _bodyColor = value; Set(F_BODY_COLOR, (int)value); } }
-    public uint FgColor { get => (uint)Get(F_FG_COLOR, (int)_fgColor); set { _fgColor = value; Set(F_FG_COLOR, (int)value); } }
-    public uint TitleColor { get => (uint)Get(F_TITLE_COLOR, (int)_titleColor); set { _titleColor = value; Set(F_TITLE_COLOR, (int)value); } }
+    public uint BodyColor { get => (uint)Get(F_BODY_COLOR); set => Set(F_BODY_COLOR, (int)value); }
+    public uint FgColor { get => (uint)Get(F_FG_COLOR); set => Set(F_FG_COLOR, (int)value); }
+    public uint TitleColor { get => (uint)Get(F_TITLE_COLOR); set => Set(F_TITLE_COLOR, (int)value); }
 
     public List<string> Lines
     {
         get
         {
-            if (C == IntPtr.Zero) return _localLines;
             var n = GfxWmNative.LinesCount(C);
             var list = new List<string>(n);
             for (var i = 0; i < n; i++) list.Add(GfxWmNative.GetLine(C, i));
@@ -134,18 +149,17 @@ public sealed class PixelWindow
         }
         set
         {
-            _localLines = value?.ToList() ?? [];
-            if (C == IntPtr.Zero) return;
             GfxWmNative.LinesClear(C);
-            foreach (var line in _localLines) GfxWmNative.LineInsert(C, GfxWmNative.LinesCount(C), line);
+            if (value is null) return;
+            foreach (var line in value)
+                GfxWmNative.LineInsert(C, GfxWmNative.LinesCount(C), line);
         }
     }
 
-    public int ScrollOffset { get => Get(F_SCROLL, _scroll); set { _scroll = value; Set(F_SCROLL, value); } }
-    public bool Editable { get => Get(F_EDITABLE, _editable ? 1 : 0) != 0; set { _editable = value; Set(F_EDITABLE, value ? 1 : 0); } }
-    private bool _editable;
-    public int CursorLine { get => Get(F_CURSOR_LINE, _curLine); set { _curLine = value; Set(F_CURSOR_LINE, value); } }
-    public int CursorCol { get => Get(F_CURSOR_COL, _curCol); set { _curCol = value; Set(F_CURSOR_COL, value); } }
+    public int ScrollOffset { get => Get(F_SCROLL); set => Set(F_SCROLL, value); }
+    public bool Editable { get => Get(F_EDITABLE) != 0; set => Set(F_EDITABLE, value ? 1 : 0); }
+    public int CursorLine { get => Get(F_CURSOR_LINE); set => Set(F_CURSOR_LINE, value); }
+    public int CursorCol { get => Get(F_CURSOR_COL); set => Set(F_CURSOR_COL, value); }
 
     public int TitleHeight => 24;
     public int ClientPadding => 6;
@@ -155,86 +169,34 @@ public sealed class PixelWindow
     {
         get
         {
-            if (C != IntPtr.Zero)
-            {
-                var r = new int[4];
-                GfxWmNative.gmb_managed_window_client_rect_px(C, r);
-                return (r[0], r[1], r[2], r[3]);
-            }
-            return (X + ClientPadding, Y + TitleHeight, W - 2 * ClientPadding, H - TitleHeight - ClientPadding);
+            var r = new int[4];
+            GfxWmNative.gmb_managed_window_client_rect_px(C, r);
+            return (r[0], r[1], r[2], r[3]);
         }
     }
 
     public void AppendLine(string line)
-    {
-        var cr = ClientRect;
-        var rowH = Math.Max(1, GfxWindowManager.CharHeight());
-        var wasAtBottom = ScrollOffset + cr.h >= Lines.Count * rowH || Lines.Count == 0;
-        if (C != IntPtr.Zero) GfxWmNative.LineInsert(C, GfxWmNative.LinesCount(C), line ?? "");
-        else _localLines.Add(line ?? "");
-        if (wasAtBottom && Lines.Count > Math.Max(1, cr.h / rowH))
-            ScrollOffset = Lines.Count - Math.Max(1, cr.h / rowH);
-    }
+        => GfxWmNative.PixelAppendLine(C, line ?? "", GfxWindowManager.CharHeight());
 
     public string SayAt(int row, int col, string text)
-    {
-        var cr = ClientRect;
-        var charW = Math.Max(1, GfxWindowManager.CharWidth());
-        var charH = Math.Max(1, GfxWindowManager.CharHeight());
-        var maxCols = Math.Max(1, cr.w / charW);
-        var absRow = ScrollOffset + row;
-        var lines = Lines;
-        while (lines.Count <= absRow) lines.Add("");
-        var line = lines[absRow];
-        var start = Math.Max(0, Math.Min(col, maxCols - 1));
-        if (line.Length < start) line = line.PadRight(start);
-        var n = Math.Min(text?.Length ?? 0, maxCols - start);
-        var piece = (text ?? "")[..n];
-        line = line.Remove(start, Math.Min(piece.Length, line.Length - start)).Insert(start, piece);
-        lines[absRow] = line;
-        if (C != IntPtr.Zero) GfxWmNative.LineSet(C, absRow, line);
-        else _localLines = lines;
-        return line;
-    }
+        => GfxWmNative.PixelSayAt(C, row, col, text ?? "", GfxWindowManager.CharWidth());
 
     public void BoxAt(int top, int left, int bottom, int right, string? border)
-    {
-        var b = (border ?? "single") switch { "double" => "╔═╗║║╚═╝", "none" => "", _ => "┌─┐││└─┘" };
-        if (b.Length < 8) return;
-        for (var x = left; x <= right; x++)
-        {
-            SayAt(top, x, b[1].ToString());
-            SayAt(bottom, x, b[6].ToString());
-        }
-        for (var y = top; y <= bottom; y++)
-        {
-            SayAt(y, left, b[3].ToString());
-            SayAt(y, right, b[4].ToString());
-        }
-        SayAt(top, left, b[0].ToString());
-        SayAt(top, right, b[2].ToString());
-        SayAt(bottom, left, b[5].ToString());
-        SayAt(bottom, right, b[7].ToString());
-    }
+        => GfxWmNative.PixelBoxAt(C, top, left, bottom, right, border, GfxWindowManager.CharWidth());
 
-    /// <summary>Snapshot STACCATO (SAVESCREEN sulla finestra pixel).</summary>
-    public PixelWindow Snapshot() => new()
+    /// <summary>Snapshot STACCATO (SAVESCREEN sulla finestra pixel), copia C indipendente.</summary>
+    public PixelWindow Snapshot()
     {
-        Id = Id, Name = Name, Title = Title, X = X, Y = Y, W = W, H = H, Z = Z,
-        State = State, RestoreX = RestoreX, RestoreY = RestoreY, RestoreW = RestoreW, RestoreH = RestoreH,
-        Focused = Focused, Shadow = Shadow, BorderRadius = BorderRadius,
-        Closable = Closable, Draggable = Draggable, Resizable = Resizable,
-        Lines = [.. Lines], ScrollOffset = ScrollOffset,
-        Editable = Editable, CursorLine = CursorLine, CursorCol = CursorCol,
-    };
+        var p = GfxWmNative.gmb_managed_window_snapshot_new(C);
+        if (p == IntPtr.Zero)
+            throw new InvalidOperationException("PixelWindow: snapshot C non allocato.");
+        return new PixelWindow(p, ownsSnapshot: true);
+    }
 
     public void RestoreFrom(PixelWindow snap)
     {
-        Lines = [.. snap.Lines];
-        ScrollOffset = snap.ScrollOffset;
-        Editable = snap.Editable;
-        CursorLine = snap.CursorLine;
-        CursorCol = snap.CursorCol;
+        if (snap is null) return;
+        GfxWmNative.gmb_managed_window_restore_content(C, snap.C);
     }
 }
 
@@ -311,7 +273,7 @@ public sealed class GfxWindowManager
         var ptr = GfxWmNative.gmb_window_manager_get(M, id);
         if (ptr == IntPtr.Zero) return null;
         if (GfxWmNative.GetInt(ptr, 27 /* F_PIXEL */) == 0) return null;   // finestra TUI
-        return new PixelWindow { C = ptr };
+        return new PixelWindow(ptr);
     }
 
     public PixelWindow? Find(string name)

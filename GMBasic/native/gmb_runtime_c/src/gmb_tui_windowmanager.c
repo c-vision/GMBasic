@@ -1003,6 +1003,152 @@ void gmb_managed_window_restore_content(gmb_managed_window_t* w, const gmb_manag
     w->cursor_col = snap->cursor_col;
 }
 
+/* ---- Layout testo delle finestre PIXEL (client rect in pixel, metrica font) ---- */
+static size_t wm_px_utf8_advance(const char* s, size_t len, size_t pos)
+{
+    if (pos >= len) return 0;
+    unsigned char c = (unsigned char)s[pos];
+    if (c < 0x80) return 1;
+    size_t n = 0;
+    if ((c & 0xE0) == 0xC0) n = 1;
+    else if ((c & 0xF0) == 0xE0) n = 2;
+    else if ((c & 0xF8) == 0xF0) n = 3;
+    if (n == 0 || pos + n >= len) return 1;
+    return n + 1;
+}
+
+static int wm_px_offsets(const char* s, size_t len, size_t* offs, int max_cps)
+{
+    size_t pos = 0;
+    int n = 0;
+    if (max_cps > 0) offs[0] = 0;
+    while (pos < len && n < max_cps)
+    {
+        size_t adv = wm_px_utf8_advance(s, len, pos);
+        if (adv == 0) break;
+        pos += adv;
+        n++;
+        offs[n] = pos;
+    }
+    return n;
+}
+
+static void wm_px_append(char* out, size_t* olen, const char* src, size_t n)
+{
+    if (!out || !olen || *olen >= 255 || !src || n == 0) return;
+    if (*olen + n > 255) n = 255 - *olen;
+    memcpy(out + *olen, src, n);
+    *olen += n;
+    out[*olen] = '\0';
+}
+
+void gmb_managed_window_pixel_append_line(gmb_managed_window_t* w, const char* line, int char_h)
+{
+    if (!w) return;
+    int r[4];
+    gmb_managed_window_client_rect_px(w, r);
+    int row_h = char_h < 1 ? 1 : char_h;
+    int visible = r[3] / row_h;
+    if (visible < 1) visible = 1;
+    bool at_bottom = (w->scroll_offset + r[3] >= w->lines_count * row_h) || w->lines_count == 0;
+    if (w->lines_count < 256)
+    {
+        snprintf(w->lines[w->lines_count], 256, "%s", line ? line : "");
+        w->lines_count++;
+    }
+    if (at_bottom && w->lines_count > visible)
+        w->scroll_offset = w->lines_count - visible;
+}
+
+const char* gmb_managed_window_pixel_say_at(gmb_managed_window_t* w, int row, int col,
+                                            const char* text, int char_w)
+{
+    if (!w) return "";
+    int r[4];
+    gmb_managed_window_client_rect_px(w, r);
+    int cw = char_w < 1 ? 1 : char_w;
+    int max_cols = r[2] / cw;
+    if (max_cols < 1) max_cols = 1;
+    int abs_row = w->scroll_offset + row;
+    if (abs_row < 0 || abs_row >= 256) return "";
+    while (w->lines_count <= abs_row && w->lines_count < 256)
+    {
+        w->lines[w->lines_count][0] = '\0';
+        w->lines_count++;
+    }
+    if (abs_row >= w->lines_count) return "";
+
+    char cur[256];
+    snprintf(cur, sizeof(cur), "%s", w->lines[abs_row]);
+    size_t cur_len = strlen(cur);
+    size_t loffs[257];
+    int lcps = wm_px_offsets(cur, cur_len, loffs, 256);
+
+    int start = col;
+    if (start < 0) start = 0;
+    if (start > max_cols - 1) start = max_cols - 1;
+    if (start < 0) start = 0;
+
+    const char* t = text ? text : "";
+    size_t tlen = strlen(t);
+    int max_piece = max_cols - start;
+    if (max_piece < 0) max_piece = 0;
+    int tcp = 0;
+    size_t tpos = 0;
+    while (tpos < tlen && tcp < max_piece)
+    {
+        size_t adv = wm_px_utf8_advance(t, tlen, tpos);
+        if (adv == 0) break;
+        tpos += adv;
+        tcp++;
+    }
+
+    char out[256];
+    out[0] = '\0';
+    size_t olen = 0;
+    for (int i = 0; i < start; i++)
+    {
+        if (i < lcps)
+            wm_px_append(out, &olen, cur + loffs[i], loffs[i + 1] - loffs[i]);
+        else
+            wm_px_append(out, &olen, " ", 1);
+    }
+    wm_px_append(out, &olen, t, tpos);
+    int removed = tcp;
+    int avail = start < lcps ? lcps - start : 0;
+    if (removed > avail) removed = avail;
+    int rem_cp = start + removed;
+    if (rem_cp < lcps)
+        wm_px_append(out, &olen, cur + loffs[rem_cp], cur_len - loffs[rem_cp]);
+    snprintf(w->lines[abs_row], 256, "%s", out);
+    return w->lines[abs_row];
+}
+
+void gmb_managed_window_pixel_box_at(gmb_managed_window_t* w, int top, int left, int bottom,
+                                     int right, const char* border, int char_w)
+{
+    if (!w) return;
+    const char* tl = "\xE2\x94\x8C", *th = "\xE2\x94\x80", *tr = "\xE2\x94\x90";
+    const char* vl = "\xE2\x94\x82", *vr = "\xE2\x94\x82", *bl = "\xE2\x94\x94", *bh = "\xE2\x94\x80", *br = "\xE2\x94\x98";
+    if (border && strcmp(border, "double") == 0)
+    { tl = "\xE2\x95\x94"; th = "\xE2\x95\x90"; tr = "\xE2\x95\x97"; vl = "\xE2\x95\x91"; vr = "\xE2\x95\x91"; bl = "\xE2\x95\x9A"; bh = "\xE2\x95\x90"; br = "\xE2\x95\x9D"; }
+    else if (border && strcmp(border, "none") == 0) return;
+    for (int x = left; x <= right; x++)
+    {
+        gmb_managed_window_pixel_say_at(w, top, x, th, char_w);
+        gmb_managed_window_pixel_say_at(w, bottom, x, bh, char_w);
+    }
+    for (int y = top; y <= bottom; y++)
+    {
+        gmb_managed_window_pixel_say_at(w, y, left, vl, char_w);
+        gmb_managed_window_pixel_say_at(w, y, right, vr, char_w);
+    }
+    gmb_managed_window_pixel_say_at(w, top, left, tl, char_w);
+    gmb_managed_window_pixel_say_at(w, top, right, tr, char_w);
+    gmb_managed_window_pixel_say_at(w, bottom, left, bl, char_w);
+    gmb_managed_window_pixel_say_at(w, bottom, right, br, char_w);
+}
+
 /* ---- Hit-test della titlebar (parità ManagedWindow.ControlAt/ResizeEdgeAt) ---- */
 int gmb_managed_window_control_at(const gmb_managed_window_t* w, int x, int y)
 {

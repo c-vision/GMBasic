@@ -1621,6 +1621,12 @@ void gmb_managed_window_restore_from(gmb_managed_window_t* w, const gmb_managed_
 gmb_managed_window_t* gmb_managed_window_snapshot_new(const gmb_managed_window_t* w);
 void gmb_managed_window_snapshot_free(gmb_managed_window_t* snap);
 void gmb_managed_window_restore_content(gmb_managed_window_t* w, const gmb_managed_window_t* snap);
+
+/* Layout testo delle finestre PIXEL (metrica font in pixel: char_w/char_h). */
+void gmb_managed_window_pixel_append_line(gmb_managed_window_t* w, const char* line, int char_h);
+const char* gmb_managed_window_pixel_say_at(gmb_managed_window_t* w, int row, int col, const char* text, int char_w);
+void gmb_managed_window_pixel_box_at(gmb_managed_window_t* w, int top, int left, int bottom, int right,
+                                     const char* border, int char_w);
 #define GMB_WM_MAX_WINDOWS 16
 typedef struct gmb_window_manager {
     gmb_rect_t work_area;

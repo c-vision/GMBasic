@@ -1,0 +1,50 @@
+// FILE: tests/GMBASIC.IlBackend.Tests/PixelWindowCBackedTests.cs
+// Verifica PixelWindow sul modello C (testo, box, snapshot/restore content inclusi).
+using CommonLib.Graphics;
+using Xunit;
+
+namespace Basic.IlBackend.Tests;
+
+public class PixelWindowCBackedTests
+{
+    [Fact]
+    public void PixelWindow_Testo_Snapshot_Restore_Sul_C()
+    {
+        var wm = new GfxWindowManager();
+        var id = wm.AddWindow("pxtest", "Titolo", 10, 20, 200, 150);
+        Assert.True(id > 0);
+        try
+        {
+            var w = wm.Get(id);
+            Assert.NotNull(w);
+            w!.Lines = ["alpha", "beta"];
+            w.AppendLine("gamma");
+            Assert.Equal(["alpha", "beta", "gamma"], w.Lines);
+
+            Assert.Equal((16, 44, 188, 120), w.ClientRect);
+            Assert.Equal("Xlpha", w.SayAt(0, 0, "X"));
+
+            w.ScrollOffset = 0;
+            w.Editable = true;
+            w.CursorLine = 1;
+            w.CursorCol = 2;
+            var snap = w.Snapshot();
+            w.Lines = ["changed"];
+            w.Editable = false;
+            w.CursorLine = 0;
+            w.CursorCol = 0;
+            w.RestoreFrom(snap);
+            Assert.Equal(["Xlpha", "beta", "gamma"], w.Lines);
+            Assert.True(w.Editable);
+            Assert.Equal(1, w.CursorLine);
+            Assert.Equal(2, w.CursorCol);
+            snap.Dispose();
+
+            w.BoxAt(0, 0, 2, 4, "single");
+            Assert.StartsWith("┌───┐", w.Lines[0]);
+            Assert.StartsWith("│", w.Lines[1]);
+            Assert.StartsWith("└───┘", w.Lines[2]);
+        }
+        finally { wm.Close(id); }
+    }
+}
