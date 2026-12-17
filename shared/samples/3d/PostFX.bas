@@ -2,7 +2,8 @@
 '
 ' Un pannello bianco su fondo scuro, con la camera ferma: la vignette scurisce
 ' i bordi e lascia il centro, l'FXAA-lite ammorbidisce il bordo del pannello.
-' Spegnendo il post-effect il frame torna esattamente a quello di partenza.
+' Ogni modalità ricostruisce la scena con Build() (SCENE RESET): lo stato di FX
+' resta. Alla fine FX 0 spegne il post-effect.
 IMPORT SCENE
 
 SUB Build()

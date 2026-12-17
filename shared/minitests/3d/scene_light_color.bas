@@ -1,4 +1,4 @@
-' EXPECT: white7= 16777215|col= 16744448|face= 65344|amb= 2631720|hdiff= 1|toned= 11184810|tonered= 11141120|tonebg= 1779518|off= 16777215|keep= 16711680|neutral= 16777215
+' EXPECT: white7= 16777215|col= 16744448|face= 65344|amb= 2631720|hdiff= 1|toned= 11184810|tonered= 11141120|tonebg= 1779518|off= 16777215|hoff= 1|keep= 16711680|neutral= 16777215
 ' scene_light_color — `SCENE LIGHT dx, dy, dz, livello [, r, g, b]` (M-LIGHT-COLOR)
 ' e tonemap Reinhard con esposizione 2 tramite l'opzione `scene.tone` (M-TONE).
 '
@@ -17,7 +17,8 @@
 '      170 = 0xAA → 0xAAAAAA = 11184810;
 '   7. tonered=: colore (255,0,0) con tonemap → 0xAA0000 = 11141120;
 '   8. tonebg=: pixel di fondo 0x0F1729 con tonemap → 0x1B273E = 1779518;
-'   9. off=: voce svuotata → bianco 16777215 e hash uguale a prima;
+'   9. off=: voce svuotata → bianco 16777215; hoff=: l'hash torna uguale a
+'      quello di h0 (il tonemap spento non lascia tracce);
 '  10. keep=: la luce colorata è stato del materiale e sopravvive a SCENE RESET:
 '      cubo/quad di nuovo dichiarato, senza LIGHT, → rosso 0xFF0000 = 16711680;
 '  11. neutral=: un `SCENE LIGHT` a 4 argomenti riporta il colore a bianco.
@@ -53,6 +54,7 @@ SUB Main()
   DIM tonered AS LONG
   DIM tonebg AS LONG
   DIM offp AS LONG
+  DIM hoff AS LONG
   DIM keep AS LONG
   DIM neutral AS LONG
   DIM h0 AS LONG
@@ -112,6 +114,7 @@ SUB Main()
   SCENE RENDER
   offp = SCENE.PIXEL(8, 8)
   h2 = SCENE.HASH()
+  IF h2 = h0 THEN hoff = 1 ELSE hoff = 0
 
   ' 10) la luce colorata sopravvive a RESET (stato del materiale, come LIGHT)
   SCENE LIGHT 0, 0, -1, 255, 255, 0, 0
@@ -133,6 +136,7 @@ SUB Main()
   PRINT "tonered="; tonered
   PRINT "tonebg="; tonebg
   PRINT "off="; offp
+  PRINT "hoff="; hoff
   PRINT "keep="; keep
   PRINT "neutral="; neutral
 END SUB

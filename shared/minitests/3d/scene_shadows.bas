@@ -1,4 +1,4 @@
-' EXPECT: h0= 2067089004|flit0= 13948116  fsh0= 13948116|fh1= 1338741032|flit1= 13948116  fsh1= 2631720|n0= 2801957303|nlit0= 14013909  nsh0= 14013909|nh1= 1025540823|nlit1= 14013909  nsh1= 3026478|nh2= 1024319970|nmid= 2  nmidpx= 8553090  nmid0= 14013909  nmidsh= 3026478|keep= 2631720|err= 2|hz= 2801957303
+' EXPECT: h0= 2067089004|flit0= 13948116  fsh0= 13948116|fh1= 1338741032|flit1= 13948116  fsh1= 2631720|n0= 2801957303|nlit0= 14013909  nsh0= 14013909|nh1= 1025540823|nlit1= 14013909  nsh1= 3026478|nh2= 1024319970|nmid= 2  nmidpx= 8553090  nmid0= 14013909  nmidsh= 3026478|keep= 2631720|err= 2  errkeep= 1338741032|hz= 2801957303
 ' scene_shadows — `SCENE SHADOWS 0..2` (M-SHADOWS): ombre della luce direzionale.
 '
 ' La mappa d'ombra è una profondità ortografica 64×64 vista dalla direzione di
@@ -20,7 +20,8 @@
 '   5. la modalità sopravvive a SCENE RESET (stato del modulo 3D, come
 '      DEBUG/AA/PICK): rimessa SHADOWS 1, il quadro ricostruito è in ombra;
 '   6. un modo fuori 0..2 è un errore runtime catturabile (TRY/CATCH) e non
-'      cambia la modalità corrente.
+'      cambia la modalità corrente: il frame ri-renderizzato ha lo stesso hash
+'      della mappa dura (fh1).
 IMPORT SCENE
 
 SUB Build(nrm)
@@ -122,7 +123,8 @@ SUB Main()
   CATCH
     r = 2
   END TRY
-  PRINT "err="; r
+  SCENE RENDER
+  PRINT "err="; r; " errkeep="; SCENE.HASH()
 
   ' ── 7. ritorno a spento: stesso frame di partenza ───────────────────────
   SCENE SHADOWS 0

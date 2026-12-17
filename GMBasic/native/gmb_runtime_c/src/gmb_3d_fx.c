@@ -4,7 +4,7 @@
  *   0 spento (default): nessuna modifica, byte del frame identici a prima;
  *   1 vignette: scurisce verso i bordi, il centro resta invariato;
  *   2 FXAA-lite: media 5 punti (peso 2 al centro) dove il contrasto di luma
- *     con almeno un vicino ortogonale supera 24/255, aree piatte intatte;
+ *     con almeno un vicino ortogonale e' >= 24/255, aree piatte intatte;
  *   3 entrambi: prima vignette, poi FXAA-lite.
  *
  * Si applica dopo il readback hardware/tonemap e prima dell'overlay DEBUG,
@@ -43,18 +43,17 @@ static void fx_vignette(uint32_t* px, int w, int h)
         for (int x = 0; x < w; x++)
         {
             const long long dx = 2LL * x - mw;
-            long long d2 = dx * dx + dy * dy;
-            if (d2 > max_d) d2 = max_d;
+            const long long d2 = dx * dx + dy * dy;
             const unsigned int f = (unsigned int)(255
                 - (long long)GMB3D_FX_VIGNETTE_STRENGTH * d2 / max_d);
-            const uint32_t v = px[(size_t)y * (size_t)w + (size_t)x];
+            const size_t i = (size_t)y * (size_t)w + (size_t)x;
+            const uint32_t v = px[i];
             const unsigned int r = (unsigned int)((v >> 16) & 0xFFu);
             const unsigned int g = (unsigned int)((v >> 8) & 0xFFu);
             const unsigned int b = (unsigned int)(v & 0xFFu);
-            px[(size_t)y * (size_t)w + (size_t)x] =
-                (((r * f + 127u) / 255u) << 16)
-              | (((g * f + 127u) / 255u) << 8)
-              |  ((b * f + 127u) / 255u);
+            px[i] = (((r * f + 127u) / 255u) << 16)
+                  | (((g * f + 127u) / 255u) << 8)
+                  |  ((b * f + 127u) / 255u);
         }
     }
 }
@@ -69,7 +68,7 @@ static int fx_luma(uint32_t v)
 static int fx_abs(int v) { return v < 0 ? -v : v; }
 
 /* FXAA-lite: un solo passaggio, 5 punti (centro peso 2, 4 vicini peso 1)
- * solo sui pixel di bordo (contrasto di luma > soglia). I vicini fuori
+ * solo sui pixel di bordo (contrasto di luma >= soglia). I vicini fuori
  * dai bordi del frame sono limitati al bordo (clamp). */
 static void fx_fxaa(uint32_t* px, int w, int h)
 {
@@ -85,10 +84,11 @@ static void fx_fxaa(uint32_t* px, int w, int h)
         {
             const int xl = x > 0 ? x - 1 : 0;
             const int xr = x + 1 < w ? x + 1 : w - 1;
-            const size_t i = (size_t)y * (size_t)w + (size_t)x;
+            const size_t row = (size_t)y * (size_t)w;
+            const size_t i = row + (size_t)x;
             const uint32_t c = src[i];
-            const uint32_t l = src[(size_t)y * (size_t)w + (size_t)xl];
-            const uint32_t r = src[(size_t)y * (size_t)w + (size_t)xr];
+            const uint32_t l = src[row + (size_t)xl];
+            const uint32_t r = src[row + (size_t)xr];
             const uint32_t u = src[(size_t)yu * (size_t)w + (size_t)x];
             const uint32_t d = src[(size_t)yd * (size_t)w + (size_t)x];
             const int lc = fx_luma(c);

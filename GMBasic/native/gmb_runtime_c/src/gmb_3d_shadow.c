@@ -49,18 +49,32 @@ static void shadow_ortho(float* m, float l, float r, float b, float t, float n, 
     m[15] = 1.0f;
 }
 
+/* Mondo → clip della luce (colonna-maggiore). 0 se w non è valido. */
+static int shadow_clip(const float* m, float x, float y, float z, float c[4])
+{
+    c[0] = m[0] * x + m[4] * y + m[8] * z + m[12];
+    c[1] = m[1] * x + m[5] * y + m[9] * z + m[13];
+    c[2] = m[2] * x + m[6] * y + m[10] * z + m[14];
+    c[3] = m[3] * x + m[7] * y + m[11] * z + m[15];
+    return c[3] > 1e-6f;
+}
+
+/* Vertice locale → mondo (TRS dell'oggetto). */
+static void shadow_world(const float* m, const float* p, float out[3])
+{
+    out[0] = m[0] * p[0] + m[4] * p[1] + m[8]  * p[2] + m[12];
+    out[1] = m[1] * p[0] + m[5] * p[1] + m[9]  * p[2] + m[13];
+    out[2] = m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14];
+}
+
 /* Vertice mondo → spazio della mappa (pixel + profondità 0..1). */
 static int shadow_project(const float* m, const float* v, float out[3])
 {
-    const float x = v[0], y = v[1], z = v[2];
-    const float cx = m[0] * x + m[4] * y + m[8] * z + m[12];
-    const float cy = m[1] * x + m[5] * y + m[9] * z + m[13];
-    const float cz = m[2] * x + m[6] * y + m[10] * z + m[14];
-    const float cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-    if (!(cw > 1e-6f)) return 0;
-    out[0] = (cx / cw * 0.5f + 0.5f) * (float)GMB3D_SHADOW_RES;
-    out[1] = (cy / cw * 0.5f + 0.5f) * (float)GMB3D_SHADOW_RES;
-    out[2] = cz / cw * 0.5f + 0.5f;
+    float c[4];
+    if (!shadow_clip(m, v[0], v[1], v[2], c)) return 0;
+    out[0] = (c[0] / c[3] * 0.5f + 0.5f) * (float)GMB3D_SHADOW_RES;
+    out[1] = (c[1] / c[3] * 0.5f + 0.5f) * (float)GMB3D_SHADOW_RES;
+    out[2] = c[2] / c[3] * 0.5f + 0.5f;
     return 1;
 }
 
@@ -143,10 +157,9 @@ const gmb_3d_shadow_t* gmb_3d_shadow_prepare(const float dir_in[3], int level)
         gmb_3d_m4_model_trs(model, o->x, o->y, o->z, o->yaw, o->pitch, o->roll);
         for (int i = 0; i < go->nvert; i++)
         {
-            const float* p = pos + (size_t)i * 3u;
-            const float wx = model[0] * p[0] + model[4] * p[1] + model[8]  * p[2] + model[12];
-            const float wy = model[1] * p[0] + model[5] * p[1] + model[9]  * p[2] + model[13];
-            const float wz = model[2] * p[0] + model[6] * p[1] + model[10] * p[2] + model[14];
+            float wv[3];
+            shadow_world(model, pos + (size_t)i * 3u, wv);
+            const float wx = wv[0], wy = wv[1], wz = wv[2];
             if (!any)
             {
                 bmin[0] = bmax[0] = wx;
@@ -210,13 +223,8 @@ const gmb_3d_shadow_t* gmb_3d_shadow_prepare(const float dir_in[3], int level)
             int ok = 1;
             for (int k = 0; k < 3 && ok; k++)
             {
-                const float* p = pos + (size_t)tri[k] * 3u;
-                const float wv[3] = {
-                    model[0] * p[0] + model[4] * p[1] + model[8]  * p[2] + model[12],
-                    model[1] * p[0] + model[5] * p[1] + model[9]  * p[2] + model[13],
-                    model[2] * p[0] + model[6] * p[1] + model[10] * p[2] + model[14]
-                };
-                float pr[3];
+                float wv[3], pr[3];
+                shadow_world(model, pos + (size_t)tri[k] * 3u, wv);
                 if (!shadow_project(g_shadow.light_vp, wv, pr)) ok = 0;
                 else { s[k][0] = pr[0]; s[k][1] = pr[1]; d[k] = pr[2]; }
             }
@@ -238,14 +246,10 @@ static float shadow_lit_tap(const gmb_3d_shadow_t* s, int ix, int iy, float d)
  * 1 = in luce, 0 = in ombra. NULL = nessuna ombra. */
 float gmb_3d_shadow_factor(const gmb_3d_shadow_t* s, float x, float y, float z)
 {
-    if (s == NULL || s->mode <= 0) return 1.0f;
-    const float* m = s->light_vp;
-    const float cx = m[0] * x + m[4] * y + m[8]  * z + m[12];
-    const float cy = m[1] * x + m[5] * y + m[9]  * z + m[13];
-    const float cz = m[2] * x + m[6] * y + m[10] * z + m[14];
-    const float cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-    if (!(cw > 1e-6f)) return 1.0f;
-    const float nx = cx / cw, ny = cy / cw, nz = cz / cw;
+    if (s == NULL) return 1.0f;
+    float c[4];
+    if (!shadow_clip(s->light_vp, x, y, z, c)) return 1.0f;
+    const float nx = c[0] / c[3], ny = c[1] / c[3], nz = c[2] / c[3];
     if (nx < -1.0f || nx > 1.0f || ny < -1.0f || ny > 1.0f
         || nz < -1.0f || nz > 1.0f)
         return 1.0f;
