@@ -217,6 +217,10 @@ int main(void)
         check(gmb_tui_code_cursor_col(code) == 7, "flow: caret dopo la voce inserita");
     }
 
+    /* ---- dimensione reale del terminale (fallback 80x25) ------------------- */
+    check(gmb_tui_term_width() >= 20, "term: larghezza >= 20 (fallback 80)");
+    check(gmb_tui_term_height() >= 8, "term: altezza >= 8 (fallback 25)");
+
     if (g_fails == 0) printf("gmb_tui_code_complete_selfcheck: %d controlli, 0 falliti\n", g_checks);
     return g_fails == 0 ? 0 : 1;
 }

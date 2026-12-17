@@ -219,6 +219,8 @@ void gmb_tui_dispatch_mouse_px(int type, int x, int y, int button, int wheel);
 /* FFI-friendly (BASIC): dimensione del buffer di rendering + ripristino cursore. */
 int  gmb_tui_screen_width(void);
 int  gmb_tui_screen_height(void);
+int  gmb_tui_term_width(void);    /* colonne reali del terminale (fallback 80) */
+int  gmb_tui_term_height(void);   /* righe reali del terminale (fallback 25) */
 int  gmb_tui_should_quit(void);   /* 1 = la FINESTRA chiede la chiusura (SDL_QUIT/X), non ESC */
 void gmb_tui_show_cursor(void);
 /* Layout dei controlli TUI (clausole EXPAND/ANCHOR/ALIGN): riapplica il rect

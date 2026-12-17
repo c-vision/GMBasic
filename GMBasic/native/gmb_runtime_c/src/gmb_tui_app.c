@@ -1843,6 +1843,10 @@ long long gmb_tui_now_ms(void)
 /* ---- FFI-friendly per il BASIC: dimensione del buffer di rendering + mostra cursore ---- */
 int gmb_tui_screen_width(void) { gmb_screen_buffer_t* b = modal_target_buffer(); return b ? gmb_screen_width(b) : 80; }
 int gmb_tui_screen_height(void) { gmb_screen_buffer_t* b = modal_target_buffer(); return b ? gmb_screen_height(b) : 25; }
+/* Dimensione REALE del terminale (ioctl TIOCGWINSZ, fallback 80x25): l'host la legge
+ * per aprire la griglia a celle della dimensione giusta invece di un valore fisso. */
+int gmb_tui_term_width(void) { int w = 80, h = 25; gmb_terminal_size(&w, &h); return w; }
+int gmb_tui_term_height(void) { int w = 80, h = 25; gmb_terminal_size(&w, &h); return h; }
 /* 1 = la FINESTRA ha chiesto la chiusura (SDL_QUIT/X). Diverso da gmb_form_closed(), che
  * e' vero anche dopo ESC (chiusura richiesta): l'host con un modale aperto (popup di
  * completamento, barra di ricerca) consuma l'ESC con gmb_form_clear_close() e prosegue. */
