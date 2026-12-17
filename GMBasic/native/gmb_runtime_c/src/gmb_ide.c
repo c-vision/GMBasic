@@ -2,6 +2,7 @@
  * gmb_ide.c — implementazione del modello IDE (gmb_ide.h). Tutto in C.
  * ============================================================================ */
 #include "gmb_ide.h"
+#include "gmb_ide_syntax.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,23 +18,13 @@ static const char* stristr(const char* hay, const char* needle)
     return NULL;
 }
 
-/* ---- keyword del linguaggio (per completion/lint/rename-guard) ---- */
-static const char* const kKeywords[] = {
-    "DIM","REDIM","AS","SUB","END","FUNCTION","GENERATOR","RETURN","IF","THEN","ELSE","ELSEIF",
-    "FOR","TO","STEP","NEXT","DO","LOOP","WHILE","WEND","UNTIL","EXIT","CONTINUE","GOTO","GOSUB",
-    "ON","ERROR","RESUME","TRY","CATCH","FINALLY","PRINT","INPUT","LINEINPUT","OPEN","CLOSE","LET",
-    "CONST","LOCAL","GLOBAL","STATIC","BYREF","BYVAL","OPTIONAL","TYPE","CLASS","INHERITS","IMPLEMENTS",
-    "INTERFACE","NEW","DELETE","PUBLIC","PRIVATE","PROTECTED","VIRTUAL","OVERRIDE","IMPORT","REQUIRE",
-    "NAMESPACE","DATA","READ","RESTORE","RANDOMIZE","STOP","SWAP","RUN","DECLARE","YIELD","AND","OR",
-    "NOT","XOR","MOD","TRUE","FALSE","NULL","SELECT","CASE","REM","READ","WRITE","APPEND","SEEK"
-};
-#define GMB_IDE_NKW ((int)(sizeof(kKeywords)/sizeof(kKeywords[0])))
-
+/* ---- keyword del linguaggio (per lint/rename-guard) ---- */
+/* L'elenco canonico è quello dell'evidenziazione (`gmb_ide_syntax.c`): qui non si
+ * tiene una seconda copia, altrimenti un host vedrebbe parole diverse. */
 int gmb_ide_is_keyword(const char* word)
 {
     if (!word) return 0;
-    for (int i = 0; i < GMB_IDE_NKW; i++) if (!strcasecmp(word, kKeywords[i])) return 1;
-    return 0;
+    return gmb_ide_syntax_word_class(word, strlen(word)) == GMB_IDE_SYN_KEYWORD;
 }
 
 static int is_ident_start(int c) { return isalpha(c) || c == '_'; }
@@ -309,23 +300,60 @@ int gmb_ide_outline(gmb_ide_t* ide, char* out, int cap)
     return w;
 }
 
+/* 1 se la lista ';' già scritta in `out` contiene `word` (case-insensitive). */
+static int list_has_word(const char* out, int len, const char* word)
+{
+    int start = 0;
+    for (int i = 0; i <= len; i++)
+    {
+        if (i == len || out[i] == ';')
+        {
+            size_t n = (size_t)(i - start);
+            if (n == strlen(word) && !strncasecmp(out + start, word, n)) return 1;
+            start = i + 1;
+        }
+    }
+    return 0;
+}
+
+static void list_push(char* out, int cap, int* w, const char* word)
+{
+    int n = (int)strlen(word);
+    if (!n || list_has_word(out, *w, word)) return;
+    if (*w + n + 2 >= cap) return;
+    if (*w) out[(*w)++] = ';';
+    memcpy(out + *w, word, (size_t)n);
+    *w += n;
+    out[*w] = 0;
+}
+
+/* Candidati per il completamento: le stesse liste dell'evidenziazione (parole chiave,
+ * tipi, funzioni, costanti — nucleo condiviso `gmb_ide_syntax.c`) piu' i simboli del
+ * documento. Nessuna lista duplicata qui: la GUI/TUI/LSP vedono le stesse parole. */
 int gmb_ide_complete(gmb_ide_t* ide, const char* prefix, char* out, int cap)
 {
+    static const int classes[] = {
+        GMB_IDE_SYN_KEYWORD, GMB_IDE_SYN_TYPE, GMB_IDE_SYN_FUNCTION, GMB_IDE_SYN_CONSTANT
+    };
     ensure_analyzed(ide);
     if (!out || cap <= 0) return 0;
     out[0] = 0; int w = 0; int pl = prefix ? (int)strlen(prefix) : 0;
-    for (int i = 0; i < GMB_IDE_NKW; i++)
+    for (size_t c = 0; c < sizeof(classes) / sizeof(classes[0]); c++)
     {
-        if (pl && strncasecmp(kKeywords[i], prefix, (size_t)pl)) continue;
-        int n = (int)strlen(kKeywords[i]);
-        if (w + n + 2 < cap) { if (w) out[w++] = ';'; memcpy(out + w, kKeywords[i], (size_t)n); w += n; }
+        int n = gmb_ide_syntax_word_count(classes[c]);
+        for (int i = 0; i < n; i++)
+        {
+            const char* word = gmb_ide_syntax_word_at(classes[c], i);
+            if (!word) continue;
+            if (pl && strncasecmp(word, prefix, (size_t)pl)) continue;
+            list_push(out, cap, &w, word);
+        }
     }
     if (ide)
         for (int i = 0; i < ide->sym_count; i++)
         {
             if (pl && strncasecmp(ide->syms[i].name, prefix, (size_t)pl)) continue;
-            int n = (int)strlen(ide->syms[i].name);
-            if (w + n + 2 < cap) { if (w) out[w++] = ';'; memcpy(out + w, ide->syms[i].name, (size_t)n); w += n; }
+            list_push(out, cap, &w, ide->syms[i].name);
         }
     out[w] = 0;
     return w;
