@@ -4,6 +4,8 @@
  * ============================================================================ */
 #include "gmb_primitives_abi.h"
 #include "gmb_tui.h"
+#include "gmb_tui_mouse.h"
+#include "gmb_tui_widgets.h"
 
 int gmb_tui_rect_contains(int x, int y, int w, int h, int px, int py)
 {
@@ -47,4 +49,42 @@ int gmb_tui_key_from_console(int console_key)
         case 34: return GMB_K_PGDN;
         default: return console_key;
     }
+}
+
+/* Decodifica MouseAction da codice INKEY + stato mouse del chiamante (modificatori). */
+int gmb_tui_mouse_from_inkey_state(int inkey, int mouse_x, int mouse_y, int shift, int ctrl,
+                                   int* out_kind, int* out_x, int* out_y, int* out_mods)
+{
+    int raw = GMB_MOUSE_BASE - inkey;
+    if (raw < 0 || raw >= GMB_MA_COUNT) return 0;
+    unsigned int mods = 0;
+    if (shift) mods |= GMB_MODKEY_SHIFT;
+    if (ctrl) mods |= GMB_MODKEY_CONTROL;
+    if (out_kind) *out_kind = raw;
+    if (out_x) *out_x = mouse_x;
+    if (out_y) *out_y = mouse_y;
+    if (out_mods) *out_mods = (int)mods;
+    return 1;
+}
+
+void gmb_tui_tilegrid_init(int rows, int cols, int* out_rows, int* out_cols)
+{
+    gmb_tile_grid_t g;
+    gmb_tile_grid_init(&g, rows, cols);
+    if (out_rows) *out_rows = g.rows;
+    if (out_cols) *out_cols = g.cols;
+}
+
+int gmb_tui_tilegrid_cells(int rows, int cols)
+{
+    gmb_tile_grid_t g;
+    gmb_tile_grid_init(&g, rows, cols);
+    return gmb_tile_grid_cells(&g);
+}
+
+void gmb_tui_tilegrid_rowcol(int rows, int cols, int index, int* out_row, int* out_col)
+{
+    gmb_tile_grid_t g;
+    gmb_tile_grid_init(&g, rows, cols);
+    gmb_tile_grid_rowcol(&g, index, out_row, out_col);
 }

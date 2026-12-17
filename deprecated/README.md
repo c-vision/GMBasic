@@ -938,3 +938,13 @@ finalizer/`Dispose`), `gmb_managed_window_snapshot_free` e
 `RestoreFrom`). Restano solo la facade, il proxy `CWindowLines` e l'orchestrazione eventi di
 `WindowManager`. Originale in `deprecated/commonlib/tui/TuiWindowManager.cs`.
 Verifica: nuovo `TuiWindowManagerCBackedTests` 1/1; build standard verdi.
+
+## commonlib/tui/ — TileGrid e MouseAction.FromInkeyCode sul runtime C
+
+`TileGrid` (normalizzazione righe/colonne, `Cells`, `RowCol`) delega a
+`gmb_tui_tilegrid_init/cells/rowcol` (`gmb_primitives_abi.c`, riuso
+`gmb_tile_grid_*`). `MouseAction.FromInkeyCode` delega la decodifica di kind/coordinate/
+modificatori a `gmb_tui_mouse_from_inkey_state` (stessi `GMB_MA_*`/`GMB_MODKEY_*` del
+runtime). Restano modelli/enum/record e la lettura dei campi di stato host. Originali già
+in `deprecated/commonlib/tui/TuiPrimitives.cs` e `TuiWindowManager.cs`.
+Verifica: `TuiPrimitivesCBackedTests` esteso e 20/20; build standard verdi.

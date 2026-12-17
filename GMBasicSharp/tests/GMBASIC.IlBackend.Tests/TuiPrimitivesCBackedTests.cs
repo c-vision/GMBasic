@@ -84,4 +84,48 @@ public class TuiPrimitivesCBackedTests
         var cki = new ConsoleKeyInfo('x', key, false, false, false);
         Assert.Equal(expected, TuiKeyMapper.ToInternalKey(cki));
     }
+
+    [Fact]
+    public void TileGrid_Sul_C()
+    {
+        var norm = new TileGrid(-3, 0);
+        Assert.Equal(1, norm.Rows);
+        Assert.Equal(1, norm.Cols);
+        Assert.Equal(1, norm.Cells);
+        Assert.Equal((0, 0), norm.RowCol(0));
+
+        var g = new TileGrid(2, 3);
+        Assert.Equal(6, g.Cells);
+        Assert.Equal((1, 1), g.RowCol(4));
+        Assert.Equal((1, 2), g.RowCol(5));
+    }
+
+    [Fact]
+    public void MouseAction_FromInkeyCode_Sul_C()
+    {
+        var st = TuiClipper.State;
+        var ox = st.MouseX; var oy = st.MouseY;
+        var os = (bool[])st.MouseShift.Clone();
+        var oc = (bool[])st.MouseCtrl.Clone();
+        try
+        {
+            st.MouseX = 7; st.MouseY = 9;
+            st.MouseShift[2] = true;
+            st.MouseCtrl[0] = true;
+            var a = MouseAction.Drag(0, 0);
+            var back = MouseAction.FromInkeyCode(a.InkeyCode);
+            Assert.NotNull(back);
+            Assert.Equal(MouseActionKind.Drag, back!.Kind);
+            Assert.Equal(7, back.X);
+            Assert.Equal(9, back.Y);
+            Assert.Equal(KeyModifiers.Shift | KeyModifiers.Control, back.Modifiers);
+            Assert.Null(MouseAction.FromInkeyCode(1));
+        }
+        finally
+        {
+            st.MouseX = ox; st.MouseY = oy;
+            Array.Copy(os, st.MouseShift, os.Length);
+            Array.Copy(oc, st.MouseCtrl, oc.Length);
+        }
+    }
 }

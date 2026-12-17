@@ -50,4 +50,17 @@ internal static class TuiPrimitivesNative
 
     [DllImport(Lib, EntryPoint = "gmb_tui_key_from_console", CallingConvention = CallingConvention.Cdecl)]
     internal static extern int KeyFromConsole(int consoleKey);
+
+    [DllImport(Lib, EntryPoint = "gmb_tui_mouse_from_inkey_state", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int MouseFromInkeyState(int inkey, int mouseX, int mouseY, int shift, int ctrl,
+        out int kind, out int x, out int y, out int mods);
+
+    [DllImport(Lib, EntryPoint = "gmb_tui_tilegrid_init", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void TileGridInit(int rows, int cols, out int outRows, out int outCols);
+
+    [DllImport(Lib, EntryPoint = "gmb_tui_tilegrid_cells", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int TileGridCells(int rows, int cols);
+
+    [DllImport(Lib, EntryPoint = "gmb_tui_tilegrid_rowcol", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void TileGridRowCol(int rows, int cols, int index, out int row, out int col);
 }

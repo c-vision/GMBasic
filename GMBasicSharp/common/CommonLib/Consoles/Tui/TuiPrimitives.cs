@@ -172,16 +172,13 @@ public sealed class MouseAction
     /// <summary>Ricostruisce l'azione da un codice INKEY leggendo le coordinate dallo stato.</summary>
     public static MouseAction? FromInkeyCode(int inkey)
     {
-        var raw = KeyConstants.K_MOUSE_BASE - inkey;
-        if (Enum.IsDefined(typeof(MouseActionKind), raw))
-        {
-            var st = TuiClipper.State;
-            var mods = KeyModifiers.None;
-            if (st.MouseShift[0] || st.MouseShift[1] || st.MouseShift[2]) mods |= KeyModifiers.Shift;
-            if (st.MouseCtrl[0] || st.MouseCtrl[1] || st.MouseCtrl[2]) mods |= KeyModifiers.Control;
-            return new MouseAction((MouseActionKind)raw, st.MouseX, st.MouseY, mods);
-        }
-        return null;
+        var st = TuiClipper.State;
+        int shift = st.MouseShift[0] || st.MouseShift[1] || st.MouseShift[2] ? 1 : 0;
+        int ctrl = st.MouseCtrl[0] || st.MouseCtrl[1] || st.MouseCtrl[2] ? 1 : 0;
+        if (TuiPrimitivesNative.MouseFromInkeyState(inkey, st.MouseX, st.MouseY, shift, ctrl,
+                out var kind, out var x, out var y, out var mods) == 0)
+            return null;
+        return new MouseAction((MouseActionKind)kind, x, y, (KeyModifiers)mods);
     }
 
     public override string ToString() => $"{Kind}({X},{Y})";

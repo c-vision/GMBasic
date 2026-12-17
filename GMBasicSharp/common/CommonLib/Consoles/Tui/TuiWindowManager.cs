@@ -33,16 +33,16 @@ public class TileGrid
 
     public TileGrid(int rows, int cols)
     {
-        Rows = Math.Max(1, rows);
-        Cols = Math.Max(1, cols);
+        TuiPrimitivesNative.TileGridInit(rows, cols, out var r, out var c);
+        Rows = r;
+        Cols = c;
     }
 
-    public int Cells => Rows * Cols;
+    public int Cells => TuiPrimitivesNative.TileGridCells(Rows, Cols);
 
     public (int row, int col) RowCol(int index)
     {
-        var r = index / Cols;
-        var c = index % Cols;
+        TuiPrimitivesNative.TileGridRowCol(Rows, Cols, index, out var r, out var c);
         return (r, c);
     }
 }

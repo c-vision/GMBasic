@@ -14,6 +14,11 @@ int gmb_tui_rect_intersect(int ax, int ay, int aw, int ah,
                            int bx, int by, int bw, int bh,
                            int* ox, int* oy, int* ow, int* oh);
 int gmb_tui_key_from_console(int console_key);
+int gmb_tui_mouse_from_inkey_state(int inkey, int mouse_x, int mouse_y, int shift, int ctrl,
+                                   int* out_kind, int* out_x, int* out_y, int* out_mods);
+void gmb_tui_tilegrid_init(int rows, int cols, int* out_rows, int* out_cols);
+int  gmb_tui_tilegrid_cells(int rows, int cols);
+void gmb_tui_tilegrid_rowcol(int rows, int cols, int index, int* out_row, int* out_col);
 
 #ifdef __cplusplus
 }
