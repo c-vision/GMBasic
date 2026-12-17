@@ -1,9 +1,9 @@
-// FILE: CommonLib.App.EventDispatcher.cs (C-backed — ritiro ClipperLib)
-// Lo stato di registrazione key/window/mouse vive nel runtime C
+// FILE: CommonLib.App.EventDispatcher.cs (C-backed — dispatcher unico nel runtime C)
+// Lo stato di registrazione key/window/mouse e il dispatch vivono nel runtime C
 // (gmb_event_dispatcher_t, libgmb_gfx): il C# registra le sue action come HOOK
 // opzionali null-safe (fn pointer + GCHandle come ctx) e il C fa il dispatch.
 // Le parti non presenti nel dispatcher C (sprite collision, eventi controllo)
-// restano gestite in C# (additive). Fallback managed se la dylib non è caricabile.
+// restano gestite in C# (additive).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -14,45 +14,13 @@ namespace CommonLib.App;
 
 /// <summary>
 /// Dispatcher eventi unificato (ON KEY / ON MOUSE / ON WINDOW / CTRL+C).
-/// Store key/window/mouse nel C (<c>gmb_event_dispatcher_t</c>); il C# registra i suoi
-/// callback e il C li invoca (hook opzionali, null-safe). Additivi in C#: collisioni
+/// Store key/window/mouse e dispatch nel C (<c>gmb_event_dispatcher_t</c>); il C# registra
+/// i suoi callback e il C li invoca (hook opzionali, null-safe). Additivi in C#: collisioni
 /// sprite e eventi controllo.
 /// </summary>
 public sealed class EventDispatcher
 {
     public static EventDispatcher Instance { get; } = new();
-
-    private const string Lib = "gmb_gfx";
-
-    // ── P/Invoke verso il dispatcher C (libgmb_gfx) ──
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr gmb_event_dispatcher_new();
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_register_key(IntPtr d, int combo, IntPtr fn, IntPtr ctx);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_register_window(IntPtr d, int kind, IntPtr fn, IntPtr ctx);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_register_window_h(IntPtr d, int kind, int handle, IntPtr fn, IntPtr ctx);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_register_mouse(IntPtr d, int kind, IntPtr fn, IntPtr ctx);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int gmb_event_dispatcher_dispatch_key(IntPtr d, int combo);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_dispatch_window(IntPtr d, int kind);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_dispatch_window_h(IntPtr d, int kind, int handle);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_dispatch_mouse(IntPtr d, int kind, int x, int y);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern int gmb_event_dispatcher_has_key(IntPtr d, int combo);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_unregister_key(IntPtr d, int combo);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_unregister_window(IntPtr d, int kind);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_unregister_window_h(IntPtr d, int kind, int handle);
-    [DllImport(Lib, CallingConvention = CallingConvention.Cdecl)]
-    private static extern void gmb_event_dispatcher_unregister_mouse(IntPtr d, int kind);
 
     /* HANDLE PIGRO: `gmb_event_dispatcher_new()` è una P/Invoke su libgmb_gfx e il tipo viene
      * toccato all'avvio: creandolo nel ctor statico si caricava `libgmb_gfx` (+SDL, ~8 MB) anche
@@ -65,9 +33,11 @@ public sealed class EventDispatcher
         if (!_dInit)
         {
             _dInit = true;
-            try { _d = gmb_event_dispatcher_new(); }
+            try { _d = EventDispatcherNative.New(); }
             catch { _d = IntPtr.Zero; }
         }
+        if (_d == IntPtr.Zero)
+            throw new NotSupportedException("EventDispatcher: dispatcher C (libgmb_gfx) non disponibile.");
         return _d;
     }
 
@@ -91,11 +61,6 @@ public sealed class EventDispatcher
     private readonly List<(int Kind, int Handle, GCHandle H)> _winHandles = new();
     private readonly List<(int Kind, GCHandle H)> _mouseHandles = new();
 
-    // Fallback managed (solo se la dylib non è caricabile → dispatcher C assente).
-    private readonly List<(KeyCombination Combo, Action Action)> _keyFb = new();
-    private readonly List<(int Kind, int Handle, Action Action)> _winFb = new();
-    private readonly List<(int Kind, Action<int, int> Action)> _mouseFb = new();
-
     // Additivi (non nel dispatcher C).
     private readonly List<(bool Plural, Action Handler)> _spriteCollisionHandlers = new();
     private readonly List<(int Control, int Ev, Action Action)> _controlHandlers = new();
@@ -109,10 +74,9 @@ public sealed class EventDispatcher
         int comboInt = Encode(combo);
         lock (_lock)
         {
-            if (_d == IntPtr.Zero) { _keyFb.Add((combo, action)); return; }
             var h = GCHandle.Alloc(action);
             _keyHandles.Add((comboInt, h));
-            gmb_event_dispatcher_register_key(D(), comboInt, _keyTrampPtr, GCHandle.ToIntPtr(h));
+            EventDispatcherNative.RegisterKey(D(), comboInt, _keyTrampPtr, GCHandle.ToIntPtr(h));
         }
     }
 
@@ -121,10 +85,9 @@ public sealed class EventDispatcher
         int comboInt = Encode(combo);
         lock (_lock)
         {
-            if (_d == IntPtr.Zero) { _keyFb.RemoveAll(h => h.Combo == combo); return; }
             for (int i = _keyHandles.Count - 1; i >= 0; i--)
                 if (_keyHandles[i].Combo == comboInt) { _keyHandles[i].H.Free(); _keyHandles.RemoveAt(i); }
-            gmb_event_dispatcher_unregister_key(D(), comboInt);
+            EventDispatcherNative.UnregisterKey(D(), comboInt);
         }
     }
 
@@ -132,10 +95,7 @@ public sealed class EventDispatcher
     public bool HasKeyHandler(KeyCombination combo)
     {
         lock (_lock)
-        {
-            if (_d == IntPtr.Zero) return _keyFb.Exists(h => h.Combo == combo);
-            return gmb_event_dispatcher_has_key(D(), Encode(combo)) != 0;
-        }
+            return EventDispatcherNative.HasKey(D(), Encode(combo)) != 0;
     }
 
     public void RegisterWindow(int kind, Action action) => RegisterWindow(kind, -1, action);
@@ -147,21 +107,12 @@ public sealed class EventDispatcher
         if (action is null) return;
         lock (_lock)
         {
-            if (_d == IntPtr.Zero)
-            {
-                /* Una sola registrazione per (evento, handle): la successiva sostituisce
-                 * la precedente — stessa semantica delle gambe native (tabella per
-                 * (finestra, evento) in gmb_console.c / VM/C). */
-                _winFb.RemoveAll(h => h.Kind == kind && h.Handle == handle);
-                _winFb.Add((kind, handle, action));
-                return;
-            }
             for (int i = _winHandles.Count - 1; i >= 0; i--)
                 if (_winHandles[i].Kind == kind && _winHandles[i].Handle == handle)
                 { _winHandles[i].H.Free(); _winHandles.RemoveAt(i); }
             var h = GCHandle.Alloc(action);
             _winHandles.Add((kind, handle, h));
-            gmb_event_dispatcher_register_window_h(D(), kind, handle, _winTrampPtr, GCHandle.ToIntPtr(h));
+            EventDispatcherNative.RegisterWindowH(D(), kind, handle, _winTrampPtr, GCHandle.ToIntPtr(h));
         }
     }
 
@@ -171,10 +122,10 @@ public sealed class EventDispatcher
     {
         lock (_lock)
         {
-            if (_d == IntPtr.Zero) { _winFb.RemoveAll(h => h.Kind == kind && h.Handle == handle); return; }
             for (int i = _winHandles.Count - 1; i >= 0; i--)
-                if (_winHandles[i].Kind == kind && _winHandles[i].Handle == handle) { _winHandles[i].H.Free(); _winHandles.RemoveAt(i); }
-            gmb_event_dispatcher_unregister_window_h(D(), kind, handle);
+                if (_winHandles[i].Kind == kind && _winHandles[i].Handle == handle)
+                { _winHandles[i].H.Free(); _winHandles.RemoveAt(i); }
+            EventDispatcherNative.UnregisterWindowH(D(), kind, handle);
         }
     }
 
@@ -183,10 +134,9 @@ public sealed class EventDispatcher
         if (action is null) return;
         lock (_lock)
         {
-            if (_d == IntPtr.Zero) { _mouseFb.Add((kind, action)); return; }
             var h = GCHandle.Alloc(action);
             _mouseHandles.Add((kind, h));
-            gmb_event_dispatcher_register_mouse(D(), kind, _mouseTrampPtr, GCHandle.ToIntPtr(h));
+            EventDispatcherNative.RegisterMouse(D(), kind, _mouseTrampPtr, GCHandle.ToIntPtr(h));
         }
     }
 
@@ -194,10 +144,9 @@ public sealed class EventDispatcher
     {
         lock (_lock)
         {
-            if (_d == IntPtr.Zero) { _mouseFb.RemoveAll(h => h.Kind == kind); return; }
             for (int i = _mouseHandles.Count - 1; i >= 0; i--)
                 if (_mouseHandles[i].Kind == kind) { _mouseHandles[i].H.Free(); _mouseHandles.RemoveAt(i); }
-            gmb_event_dispatcher_unregister_mouse(D(), kind);
+            EventDispatcherNative.UnregisterMouse(D(), kind);
         }
     }
 
@@ -226,15 +175,7 @@ public sealed class EventDispatcher
     public bool DispatchKey(KeyCombination combo)
     {
         lock (_lock)
-        {
-            if (_d == IntPtr.Zero)
-            {
-                var acts = _keyFb.Where(h => h.Combo == combo).Select(h => h.Action).ToList();
-                foreach (var a in acts) { try { a(); } catch { } }
-                return acts.Count > 0;
-            }
-            return gmb_event_dispatcher_dispatch_key(D(), Encode(combo)) != 0;
-        }
+            return EventDispatcherNative.DispatchKey(D(), Encode(combo)) != 0;
     }
 
     public void DispatchWindow(int kind) => DispatchWindow(kind, -1);
@@ -244,29 +185,13 @@ public sealed class EventDispatcher
     public void DispatchWindow(int kind, int handle)
     {
         lock (_lock)
-        {
-            if (_d == IntPtr.Zero)
-            {
-                var acts = _winFb.Where(h => h.Kind == kind && (h.Handle < 0 || h.Handle == handle)).Select(h => h.Action).ToList();
-                foreach (var a in acts) { try { a(); } catch { } }
-                return;
-            }
-            gmb_event_dispatcher_dispatch_window_h(D(), kind, handle);
-        }
+            EventDispatcherNative.DispatchWindowH(D(), kind, handle);
     }
 
     public void DispatchMouse(int kind, int x, int y)
     {
         lock (_lock)
-        {
-            if (_d == IntPtr.Zero)
-            {
-                var acts = _mouseFb.Where(h => h.Kind == kind).Select(h => h.Action).ToList();
-                foreach (var a in acts) { try { a(x, y); } catch { } }
-                return;
-            }
-            gmb_event_dispatcher_dispatch_mouse(D(), kind, x, y);
-        }
+            EventDispatcherNative.DispatchMouse(D(), kind, x, y);
     }
 
     /// <summary>Inoltra una collisione sprite. plural=true → handler "COLLISIONS"

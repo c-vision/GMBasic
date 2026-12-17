@@ -830,7 +830,7 @@ del runtime C:
   `NetworkUtils` (socket .NET), `KeyboardServiceConsole`/`HeadlessKeyboardService`
   (`System.Console`/`ConsoleKeyInfo`/segnali), `Http/BspRuntime` (cache server host),
   `Http/BspSessionManager` (adapter `ISessionPersistence` host), `App/EventDispatcher`
-  (fallback host se `libgmb_gfx` non caricabile).
+  (facciata bridge C; dispatcher unico in `libgmb_gfx`).
 - **Modelli/record/contratti**: `SettingsRecords`, modelli `Screens/*` (`CellColor`,
   `ScreenCell`, `ScreenMode`, `ScreenCellAttributes`), modelli `Http/*` (`HttpOptions`,
   `HttpConfig`, `HttpRequest`, `HttpPostedData`), `Keyboard/*` (`IKeyboardService`,
@@ -894,3 +894,14 @@ rappresentazione `_data`, indicizzatore e costruzione oggetti. Originali in
 `deprecated/commonlib/numerics/SimdMatrix.cs` e `SimdMatrix.Utils.cs`.
 Verifica: nuovo `SimdMatrixUtilsCBackedTests` 2/2 + `SimdMatrixSerializationCBackedTests`
 2/2 + `NumericsCBackedTests` verdi; build standard verdi.
+
+## commonlib/app/ — EventDispatcher: dispatcher C unico (rimosso fallback managed)
+
+`EventDispatcher.cs`: le registrazioni key/window/mouse e il dispatch usano sempre il
+dispatcher C `gmb_event_dispatcher_*` (lib `gmb_gfx`) via nuovo bridge
+`EventDispatcherNative.cs`; rimosse le liste fallback managed (`_keyFb`/`_winFb`/`_mouseFb`)
+e il ramo che le selezionava (che di fatto rendeva il percorso C irraggiungibile).
+Restano in managed i trampolini/handle GCHandle per i callback e gli additivi sprite
+collision / control event. Se `libgmb_gfx` non è disponibile il dispatcher fallisce con
+`NotSupportedException` esplicito. Originale in `deprecated/commonlib/app/EventDispatcher.cs`.
+Verifica: nuovo `EventDispatcherCBackedTests` 1/1; build standard verdi.
