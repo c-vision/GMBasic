@@ -47,4 +47,45 @@ public class TuiWindowManagerCBackedTests
         Assert.Equal(20, w.Rect.W);
         Assert.Equal("s", w.ResizeEdgeAt(5, 11));
     }
+
+    [Fact]
+    public void WindowManager_EditKey_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id = wm.AddWindow("EditTest", new ScreenRect(2, 2, 30, 10));
+        Assert.True(id > 0);
+        try
+        {
+            var w = wm.Get(id)!;
+            w.Editable = true;
+            w.SetLines([]);
+            Assert.Equal(id, wm.Select(id));
+            Assert.True(wm.ProcessKeyOnActive('H', KeyModifiers.None));
+            Assert.True(wm.ProcessKeyOnActive('i', KeyModifiers.None));
+            Assert.True(wm.ProcessKeyOnActive(KeyConstants.K_ENTER, KeyModifiers.None));
+            Assert.True(wm.ProcessKeyOnActive('!', KeyModifiers.None));
+            Assert.Equal(["Hi", "!"], w.Lines);
+            Assert.Equal(1, w.CursorLine);
+            Assert.Equal(1, w.CursorCol);
+            Assert.True(wm.ProcessKeyOnActive(KeyConstants.K_HOME, KeyModifiers.None));
+            Assert.Equal(0, w.CursorCol);
+            Assert.True(wm.ProcessKeyOnActive(KeyConstants.K_BS, KeyModifiers.None));
+            Assert.Equal(["Hi!"], w.Lines);
+            Assert.Equal(0, w.CursorLine);
+            Assert.Equal(2, w.CursorCol);
+            Assert.True(wm.ProcessKeyOnActive(KeyConstants.K_BS, KeyModifiers.None));
+            Assert.Equal(["H!"], w.Lines);
+            Assert.Equal(1, w.CursorCol);
+            Assert.True(wm.ProcessKeyOnActive(KeyConstants.K_LEFT, KeyModifiers.None));
+            Assert.Equal(0, w.CursorCol);
+            Assert.True(wm.ProcessKeyOnActive(KeyConstants.K_END, KeyModifiers.None));
+            Assert.Equal(2, w.CursorCol);
+            Assert.True(wm.ProcessKeyOnActive('X', KeyModifiers.None));
+            Assert.Equal(["H!X"], w.Lines);
+            Assert.Equal(3, w.CursorCol);
+            w.Editable = false;
+            Assert.False(wm.ProcessKeyOnActive('Y', KeyModifiers.None));
+        }
+        finally { wm.Close(id); }
+    }
 }

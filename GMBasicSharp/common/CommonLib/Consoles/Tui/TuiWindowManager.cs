@@ -199,6 +199,10 @@ public class ManagedWindow : IDisposable
         => ClipperWmNative.gmb_managed_window_resize_edge_at(C, x, y) switch
         { 2 => "s", 4 => "e", 8 => "w", 5 => "ne", 9 => "nw", 6 => "se", 10 => "sw", _ => (string?)null };
 
+    /// <summary>Editing da tastiera sul contenuto (frecce/Home/End/Invio/BS/char): delega al C.</summary>
+    internal bool HandleEditKey(int key)
+        => ClipperWmNative.gmb_managed_window_handle_edit_key(C, key) != 0;
+
     /// <summary>Vista IList&lt;string&gt; sul buffer C (line_set/insert/remove).</summary>
     private sealed class CWindowLines(ManagedWindow w) : IList<string>
     {
@@ -777,70 +781,11 @@ public class WindowManager
         return false;
     }
 
-    /// <summary>Editing da tastiera sulla finestra focalizzata se Editable.</summary>
+    /// <summary>Editing da tastiera sulla finestra focalizzata se Editable (stato/logica nel C).</summary>
     private bool HandleEditKey(int key, KeyModifiers mods)
     {
         if (Focused is not int eid || Get(eid) is not { } ew) return false;
-        if (!ew.Editable) return false;
-        var cr = ew.ContentRect;
-        switch (key)
-        {
-            case KeyConstants.K_UP:
-                if (ew.CursorLine > 0) ew.CursorLine--;
-                ew.CursorCol = Math.Min(ew.CursorCol, ew.Lines.Count > 0 && ew.CursorLine < ew.Lines.Count ? ew.Lines[ew.CursorLine].Length : 0);
-                if (ew.CursorLine < ew.ScrollOffset) ew.ScrollOffset = ew.CursorLine;
-                return true;
-            case KeyConstants.K_DOWN:
-                if (ew.CursorLine < ew.Lines.Count - 1) ew.CursorLine++;
-                ew.CursorCol = Math.Min(ew.CursorCol, ew.Lines.Count > 0 && ew.CursorLine < ew.Lines.Count ? ew.Lines[ew.CursorLine].Length : 0);
-                if (ew.CursorLine >= ew.ScrollOffset + cr.H) ew.ScrollOffset = ew.CursorLine - cr.H + 1;
-                return true;
-            case KeyConstants.K_LEFT:
-                if (ew.CursorCol > 0) ew.CursorCol--;
-                return true;
-            case KeyConstants.K_RIGHT:
-                if (ew.Lines.Count > 0 && ew.CursorLine < ew.Lines.Count && ew.CursorCol < ew.Lines[ew.CursorLine].Length) ew.CursorCol++;
-                return true;
-            case KeyConstants.K_ENTER:
-                if (ew.Lines.Count == 0) ew.Lines.Add("");
-                var rest = ew.Lines[ew.CursorLine][ew.CursorCol..];
-                ew.Lines[ew.CursorLine] = ew.Lines[ew.CursorLine][..ew.CursorCol];
-                ew.Lines.Insert(ew.CursorLine + 1, rest);
-                ew.CursorLine++;
-                ew.CursorCol = 0;
-                if (ew.CursorLine >= ew.ScrollOffset + cr.H) ew.ScrollOffset = ew.CursorLine - cr.H + 1;
-                return true;
-            case KeyConstants.K_BS:
-                if (ew.Lines.Count == 0) return true;
-                if (ew.CursorCol > 0)
-                {
-                    ew.Lines[ew.CursorLine] = ew.Lines[ew.CursorLine].Remove(ew.CursorCol - 1, 1);
-                    ew.CursorCol--;
-                }
-                else if (ew.CursorLine > 0)
-                {
-                    var prevLen = ew.Lines[ew.CursorLine - 1].Length;
-                    ew.Lines[ew.CursorLine - 1] += ew.Lines[ew.CursorLine];
-                    ew.Lines.RemoveAt(ew.CursorLine);
-                    ew.CursorLine--;
-                    ew.CursorCol = prevLen;
-                }
-                return true;
-            case KeyConstants.K_HOME: ew.CursorCol = 0; return true;
-            case KeyConstants.K_END:
-                if (ew.Lines.Count > 0 && ew.CursorLine < ew.Lines.Count) ew.CursorCol = ew.Lines[ew.CursorLine].Length;
-                return true;
-            default:
-                if (key is >= 32 and <= 126)
-                {
-                    if (ew.Lines.Count == 0) ew.Lines.Add("");
-                    ew.Lines[ew.CursorLine] = ew.Lines[ew.CursorLine].Insert(ew.CursorCol, ((char)key).ToString());
-                    ew.CursorCol++;
-                    return true;
-                }
-                break;
-        }
-        return false;
+        return ew.HandleEditKey(key);
     }
 
     private bool HandleMouse(MouseAction ma)

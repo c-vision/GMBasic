@@ -1627,6 +1627,8 @@ void gmb_managed_window_pixel_append_line(gmb_managed_window_t* w, const char* l
 const char* gmb_managed_window_pixel_say_at(gmb_managed_window_t* w, int row, int col, const char* text, int char_w);
 void gmb_managed_window_pixel_box_at(gmb_managed_window_t* w, int top, int left, int bottom, int right,
                                      const char* border, int char_w);
+/* Editing tastiera del contenuto (frecce/Home/End/Invio/BS/caratteri): 1 se gestito. */
+int gmb_managed_window_handle_edit_key(gmb_managed_window_t* w, int key);
 #define GMB_WM_MAX_WINDOWS 16
 typedef struct gmb_window_manager {
     gmb_rect_t work_area;

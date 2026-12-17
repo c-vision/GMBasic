@@ -1320,3 +1320,132 @@ void gmb_managed_window_line_remove(gmb_managed_window_t* w, int i)
 }
 void gmb_managed_window_lines_clear(gmb_managed_window_t* w)
 { if (w) { w->lines_count = 0; w->scroll_offset = 0; w->cursor_line = 0; w->cursor_col = 0; } }
+
+/* Editing da tastiera del contenuto di una finestra TUI editabile (parità
+ * WindowManager.HandleEditKey): cursore, invio/backspace, home/end e caratteri stampabili. */
+int gmb_managed_window_handle_edit_key(gmb_managed_window_t* w, int key)
+{
+    if (!w || !w->editable) return 0;
+    int crh = gmb_managed_window_content_rect(w).h;
+    switch (key)
+    {
+        case GMB_K_UP:
+            if (w->cursor_line > 0) w->cursor_line--;
+            {
+                int len = (w->lines_count > 0 && w->cursor_line < w->lines_count)
+                          ? (int)strlen(w->lines[w->cursor_line]) : 0;
+                if (w->cursor_col > len) w->cursor_col = len;
+            }
+            if (w->cursor_line < w->scroll_offset) w->scroll_offset = w->cursor_line;
+            return 1;
+        case GMB_K_DOWN:
+            if (w->cursor_line < w->lines_count - 1) w->cursor_line++;
+            {
+                int len = (w->lines_count > 0 && w->cursor_line < w->lines_count)
+                          ? (int)strlen(w->lines[w->cursor_line]) : 0;
+                if (w->cursor_col > len) w->cursor_col = len;
+            }
+            if (w->cursor_line >= w->scroll_offset + crh) w->scroll_offset = w->cursor_line - crh + 1;
+            return 1;
+        case GMB_K_LEFT:
+            if (w->cursor_col > 0) w->cursor_col--;
+            return 1;
+        case GMB_K_RIGHT:
+            if (w->lines_count > 0 && w->cursor_line < w->lines_count &&
+                w->cursor_col < (int)strlen(w->lines[w->cursor_line]))
+                w->cursor_col++;
+            return 1;
+        case GMB_K_ENTER:
+        {
+            if (w->lines_count == 0 && w->lines_count < 256)
+            {
+                w->lines[0][0] = '\0';
+                w->lines_count = 1;
+            }
+            if (w->cursor_line < 0 || w->cursor_line >= w->lines_count) return 1;
+            int len = (int)strlen(w->lines[w->cursor_line]);
+            int col = w->cursor_col;
+            if (col < 0) col = 0;
+            if (col > len) col = len;
+            char rest[256];
+            memcpy(rest, w->lines[w->cursor_line] + col, (size_t)(len - col) + 1);
+            w->lines[w->cursor_line][col] = '\0';
+            if (w->lines_count < 256)
+            {
+                for (int k = w->lines_count; k > w->cursor_line + 1; k--)
+                    memcpy(w->lines[k], w->lines[k - 1], 256);
+                memcpy(w->lines[w->cursor_line + 1], rest, 256);
+                w->lines_count++;
+            }
+            w->cursor_line++;
+            w->cursor_col = 0;
+            if (w->cursor_line >= w->scroll_offset + crh) w->scroll_offset = w->cursor_line - crh + 1;
+            return 1;
+        }
+        case GMB_K_BS:
+        {
+            if (w->lines_count == 0) return 1;
+            if (w->cursor_line < 0 || w->cursor_line >= w->lines_count) return 1;
+            if (w->cursor_col > 0)
+            {
+                int len = (int)strlen(w->lines[w->cursor_line]);
+                int col = w->cursor_col > len ? len : w->cursor_col;
+                if (col > 0)
+                {
+                    memmove(w->lines[w->cursor_line] + col - 1,
+                            w->lines[w->cursor_line] + col,
+                            (size_t)(len - col) + 1);
+                }
+                w->cursor_col--;
+            }
+            else if (w->cursor_line > 0)
+            {
+                int prev_len = (int)strlen(w->lines[w->cursor_line - 1]);
+                int cur_len = (int)strlen(w->lines[w->cursor_line]);
+                if (prev_len + cur_len > 255) cur_len = 255 - prev_len;
+                if (cur_len < 0) cur_len = 0;
+                memcpy(w->lines[w->cursor_line - 1] + prev_len,
+                       w->lines[w->cursor_line], (size_t)cur_len);
+                w->lines[w->cursor_line - 1][prev_len + cur_len] = '\0';
+                for (int k = w->cursor_line; k < w->lines_count - 1; k++)
+                    memcpy(w->lines[k], w->lines[k + 1], 256);
+                w->lines_count--;
+                w->cursor_line--;
+                w->cursor_col = prev_len;
+            }
+            return 1;
+        }
+        case GMB_K_HOME:
+            w->cursor_col = 0;
+            return 1;
+        case GMB_K_END:
+            if (w->lines_count > 0 && w->cursor_line < w->lines_count)
+                w->cursor_col = (int)strlen(w->lines[w->cursor_line]);
+            return 1;
+        default:
+            if (key >= 32 && key <= 126)
+            {
+                if (w->lines_count == 0 && w->lines_count < 256)
+                {
+                    w->lines[0][0] = '\0';
+                    w->lines_count = 1;
+                }
+                if (w->cursor_line < 0 || w->cursor_line >= w->lines_count) return 1;
+                int len = (int)strlen(w->lines[w->cursor_line]);
+                int col = w->cursor_col;
+                if (col < 0) col = 0;
+                if (col > len) col = len;
+                if (len < 255)
+                {
+                    memmove(w->lines[w->cursor_line] + col + 1,
+                            w->lines[w->cursor_line] + col,
+                            (size_t)(len - col) + 1);
+                    w->lines[w->cursor_line][col] = (char)key;
+                }
+                w->cursor_col++;
+                return 1;
+            }
+            break;
+    }
+    return 0;
+}

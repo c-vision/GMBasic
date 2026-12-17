@@ -1043,3 +1043,15 @@ Restano in C# solo la conversione `BigInteger`↔decimale, la guardia e l'eccezi
 `ArithmeticException`. Originale già in `deprecated/commonlib/numerics/Math.cs`.
 Verifica: `CryptoCBackedTests` 5/5 (nuovo test inverso modulare BigInteger piccolo e a 78 cifre,
 non invertibile); build standard verdi.
+
+## commonlib/tui/ — editing da tastiera delle finestre TUI nel runtime C
+
+`WindowManager.HandleEditKey` / `ProcessKeyOnActive` non eseguono più la state machine managed
+di editing (frecce/Home/End/Invio/Backspace/inserimento caratteri stampabili, gestione
+scroll/cursore): delega a `gmb_managed_window_handle_edit_key` in `gmb_tui_windowmanager.c`
+(lib `gmb_gfx`/`gmb_runtime_core`), tramite `ManagedWindow.HandleEditKey` e
+`ClipperWmNative.cs`. Il C opera direttamente su linee/cursore/scroll della finestra C.
+Restano in managed il dispatch eventi (`HandleEvent`), clipboard e routing mouse.
+Originale già in `deprecated/commonlib/tui/TuiWindowManager.cs`.
+Verifica: `TuiWindowManagerCBackedTests` 2/2 (nuovo test editing: digitazione, invio,
+Home/BS, merge righe, frecce, End, inserimento, non-editabile); build standard verdi.
