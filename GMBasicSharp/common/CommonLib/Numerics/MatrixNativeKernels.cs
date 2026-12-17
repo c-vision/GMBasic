@@ -13,6 +13,8 @@
 // sull'implementazione gestita: i backend managed restano autosufficienti.
 
 using System;
+using System.Globalization;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading;
 using MathNet.Numerics.LinearAlgebra;
@@ -55,6 +57,71 @@ internal static class MatrixNativeKernels
         out IntPtr data, out int rows, out int cols);
     [DllImport(Lib, EntryPoint = "gmb_mxf_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void NativeSerFree(IntPtr p);
+
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    private delegate double MapCallback(double value, IntPtr ctx);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_clamp", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeClamp(double[] data, int len, double min, double max);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_fill", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeFill(double[] data, int len, double value);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_map_in_place", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeMapInPlace(double[] data, int len, MapCallback fn, IntPtr ctx);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_map_new", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void NativeMapNew(double[] src, double[] dst, int len, MapCallback fn, IntPtr ctx);
+    [DllImport(Lib, EntryPoint = "gmb_mxf_to_string", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeToString(double[] data, int rows, int cols,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string decSep,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string negSign,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string nanSym,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string posInfSym,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string negInfSym,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string newline);
+
+    private sealed class MapErrorBox
+    {
+        internal ExceptionDispatchInfo? Error;
+    }
+
+    private static MapCallback WrapMap(Func<double, double> func, MapErrorBox box)
+        => (value, _) =>
+        {
+            if (box.Error is not null) return value;
+            try { return func(value); }
+            catch (Exception ex) { box.Error = ExceptionDispatchInfo.Capture(ex); return value; }
+        };
+
+    internal static void Clamp(double[] data, double min, double max)
+        => NativeClamp(data, data.Length, min, max);
+    internal static void Fill(double[] data, double value)
+        => NativeFill(data, data.Length, value);
+
+    internal static void MapInPlace(double[] data, Func<double, double> func)
+    {
+        var box = new MapErrorBox();
+        var cb = WrapMap(func, box);
+        try { NativeMapInPlace(data, data.Length, cb, IntPtr.Zero); }
+        finally { GC.KeepAlive(cb); }
+        box.Error?.Throw();
+    }
+
+    internal static void MapInto(double[] src, double[] dst, Func<double, double> func)
+    {
+        var box = new MapErrorBox();
+        var cb = WrapMap(func, box);
+        try { NativeMapNew(src, dst, src.Length, cb, IntPtr.Zero); }
+        finally { GC.KeepAlive(cb); }
+        box.Error?.Throw();
+    }
+
+    internal static string FormatMatrix(double[] data, int rows, int cols, CultureInfo culture)
+    {
+        var nf = culture.NumberFormat;
+        var p = NativeToString(data, rows, cols, nf.NumberDecimalSeparator, nf.NegativeSign,
+            nf.NaNSymbol, nf.PositiveInfinitySymbol, nf.NegativeInfinitySymbol, Environment.NewLine);
+        if (p == IntPtr.Zero) return string.Empty;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { NativeSerFree(p); }
+    }
 
     internal static void Identity(double[] flat, int rows, int cols) => NativeIdentity(flat, rows, cols);
     internal static bool EqualTol(double[] a, double[] b, double epsilon)

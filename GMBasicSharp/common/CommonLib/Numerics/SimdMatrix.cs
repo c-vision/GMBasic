@@ -348,14 +348,5 @@ public partial class SimdMatrix
     /// </summary>
     /// <returns>Stringa con i valori della matrice, formattati per riga.</returns>
     public override string ToString()
-    {
-        var s = "";
-        for (var i = 0; i < Rows; i++)
-        {
-            for (var j = 0; j < Cols; j++)
-                s += $"{this[i, j]:0.###}\t";
-            s += Environment.NewLine;
-        }
-        return s;
-    }
+        => MatrixNativeKernels.FormatMatrix(_data, Rows, Cols, System.Globalization.CultureInfo.CurrentCulture);
 }

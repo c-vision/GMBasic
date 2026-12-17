@@ -23,29 +23,16 @@ public partial class SimdMatrix
         => MatrixNativeKernels.TryArgMin(_data, Rows, Cols, out var r, out var c) ? (r, c)
             : throw new NotSupportedException("SIMDMATRIX.ARGMIN: kernel C non disponibile (libgmb_matrix_flat).");
 
-    public void Clamp(double min, double max)
-    {
-        for (var i = 0; i < _data.Length; i++)
-            _data[i] = Math.Max(min, Math.Min(max, _data[i]));
-    }
+    public void Clamp(double min, double max) => MatrixNativeKernels.Clamp(_data, min, max);
 
-    public void Fill(double value)
-    {
-        for (var i = 0; i < _data.Length; i++)
-            _data[i] = value;
-    }
+    public void Fill(double value) => MatrixNativeKernels.Fill(_data, value);
 
-    public void MapInPlace(Func<double, double> func)
-    {
-        for (var i = 0; i < _data.Length; i++)
-            _data[i] = func(_data[i]);
-    }
+    public void MapInPlace(Func<double, double> func) => MatrixNativeKernels.MapInPlace(_data, func);
 
     public SimdMatrix Map(Func<double, double> func)
     {
         var res = new SimdMatrix(Rows, Cols);
-        for (var i = 0; i < _data.Length; i++)
-            res._data[i] = func(_data[i]);
+        MatrixNativeKernels.MapInto(_data, res._data, func);
         return res;
     }
 

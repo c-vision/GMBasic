@@ -880,3 +880,17 @@ Il bridge P/Invoke è `BspRuntimeNative.cs`. Restano facciata API (TTL `RenderCa
 `deprecated/commonlib/http/BspRuntime.cs` (l'archivio del commit `76d8a063`, che copre gli
 helper HTTP, è preservato).
 Verifica: `BspRuntimeCBackedTests` 2/2; build standard verdi.
+
+## commonlib/numerics/ — SimdMatrix Clamp/Fill/Map/ToString sul kernel C
+
+`SimdMatrix.Utils.cs` e `SimdMatrix.cs`: `Clamp`, `Fill`, `MapInPlace`, `Map` e
+`ToString` non eseguono più cicli/formattazione managed; delegano a `gmb_mxf_clamp`,
+`gmb_mxf_fill`, `gmb_mxf_map_in_place`, `gmb_mxf_map_new` e `gmb_mxf_to_string` in
+`gmb_matrix_flat.c` (lib `gmb_matrix_flat`). `ToString` replica `0.###` culture-aware
+(decimali shortest round-trip arrotondati a 3 cifre half-away-from-zero, separatori/segni/
+simboli NaN/Infinito dalla `NumberFormat` corrente, tab e `Environment.NewLine`). I callback
+`Func<double,double>` passano C#→C con cattura e rilancio delle eccezioni. Restano
+rappresentazione `_data`, indicizzatore e costruzione oggetti. Originali in
+`deprecated/commonlib/numerics/SimdMatrix.cs` e `SimdMatrix.Utils.cs`.
+Verifica: nuovo `SimdMatrixUtilsCBackedTests` 2/2 + `SimdMatrixSerializationCBackedTests`
+2/2 + `NumericsCBackedTests` verdi; build standard verdi.
