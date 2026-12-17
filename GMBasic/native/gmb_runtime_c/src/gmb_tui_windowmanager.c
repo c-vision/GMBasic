@@ -1398,6 +1398,14 @@ void gmb_managed_window_line_remove(gmb_managed_window_t* w, int i)
     for (int k = i; k < w->lines_count - 1; k++) memcpy(w->lines[k], w->lines[k + 1], 256);
     w->lines_count--;
 }
+int gmb_managed_window_line_index_of(const gmb_managed_window_t* w, const char* s, int start)
+{
+    if (!w || !s) return -1;
+    if (start < 0) start = 0;
+    for (int i = start; i < w->lines_count; i++)
+        if (strcmp(w->lines[i], s) == 0) return i;
+    return -1;
+}
 void gmb_managed_window_lines_clear(gmb_managed_window_t* w)
 { if (w) { w->lines_count = 0; w->scroll_offset = 0; w->cursor_line = 0; w->cursor_col = 0; } }
 

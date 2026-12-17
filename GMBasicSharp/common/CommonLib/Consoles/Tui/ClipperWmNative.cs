@@ -138,6 +138,12 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern void gmb_managed_window_line_set(IntPtr w, int i, IntPtr s);
     [DllImport(Lib)] public static extern void gmb_managed_window_line_insert(IntPtr w, int i, IntPtr s);
     [DllImport(Lib)] public static extern void gmb_managed_window_line_remove(IntPtr w, int i);
+    [DllImport(Lib)] private static extern int gmb_managed_window_line_index_of(IntPtr w, IntPtr s, int start);
+    public static int LineIndexOf(IntPtr w, string? s, int start)
+    {
+        var p = A(s);
+        try { return gmb_managed_window_line_index_of(w, p, start); } finally { Free(p); }
+    }
     [DllImport(Lib)] public static extern void gmb_managed_window_append_line(IntPtr w, IntPtr s);
     [DllImport(Lib)] public static extern void gmb_managed_window_set_lines(IntPtr w, IntPtr lines, int n);
     [DllImport(Lib)] public static extern void gmb_managed_window_scroll_to(IntPtr w, int off);

@@ -240,11 +240,11 @@ public class ManagedWindow : IDisposable
         public bool IsReadOnly => false;
         public void Add(string item) => ClipperWmNative.LineInsert(w.C, Count, item);
         public void Clear() => ClipperWmNative.SetLines(w.C, Array.Empty<string>());
-        public bool Contains(string item) { for (int i = 0; i < Count; i++) if (this[i] == item) return true; return false; }
+        public bool Contains(string item) => ClipperWmNative.LineIndexOf(w.C, item, 0) >= 0;
         public void CopyTo(string[] array, int arrayIndex) { for (int i = 0; i < Count; i++) array[arrayIndex + i] = this[i]; }
         public IEnumerator<string> GetEnumerator() { for (int i = 0; i < Count; i++) yield return this[i]; }
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
-        public int IndexOf(string item) { for (int i = 0; i < Count; i++) if (this[i] == item) return i; return -1; }
+        public int IndexOf(string item) => ClipperWmNative.LineIndexOf(w.C, item, 0);
         public void Insert(int index, string item) => ClipperWmNative.LineInsert(w.C, index, item);
         public bool Remove(string item) { int i = IndexOf(item); if (i < 0) return false; RemoveAt(i); return true; }
         public void RemoveAt(int index) => ClipperWmNative.LineRemove(w.C, index);

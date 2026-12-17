@@ -1161,3 +1161,11 @@ legge `(2, w-8, w-5)` da `gmb_managed_window_control_columns`. Tutte le ABI sono
 Verifica: `TuiWindowManagerCBackedTests` 4/4 + `PixelWindowCBackedTests` 1/1 (next id,
 z-order dopo `Raise`, desktop multiplo, control columns, WindowCount/Windows PIXEL); build
 standard verdi.
+
+## commonlib/tui/ — ricerca righe del contenuto finestra nel runtime C
+
+`CWindowLines.Contains`/`IndexOf` non scorrono più le righe managed con `this[i] == item`:
+delegano a `gmb_managed_window_line_index_of` (`gmb_tui_windowmanager.c`, `strcmp` da
+`start`) tramite `ClipperWmNative.LineIndexOf`. Restano l'adapter `IList<string>` e la
+copia/enumerazione host. Verifica: `TuiWindowManagerCBackedTests` 4/4 (esteso a
+Contains/IndexOf); build standard verdi.

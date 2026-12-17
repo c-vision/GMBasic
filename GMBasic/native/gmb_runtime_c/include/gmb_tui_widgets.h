@@ -1668,6 +1668,7 @@ const char* gmb_managed_window_line_get(const gmb_managed_window_t* w, int i);
 void gmb_managed_window_line_set(gmb_managed_window_t* w, int i, const char* s);
 void gmb_managed_window_line_insert(gmb_managed_window_t* w, int i, const char* s);
 void gmb_managed_window_line_remove(gmb_managed_window_t* w, int i);
+int  gmb_managed_window_line_index_of(const gmb_managed_window_t* w, const char* s, int start);
 void gmb_managed_window_lines_clear(gmb_managed_window_t* w);
 gmb_managed_window_t* gmb_window_manager_get(gmb_window_manager_t* m, int id);
 int  gmb_window_manager_focused(gmb_window_manager_t* m);

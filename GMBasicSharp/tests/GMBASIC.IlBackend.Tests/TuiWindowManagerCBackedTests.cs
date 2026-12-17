@@ -28,6 +28,10 @@ public class TuiWindowManagerCBackedTests
         w.CursorCol = 2;
         Assert.Equal("ONE", w.SayAt(0, 0, "ONE"));
         Assert.Equal("ONE", w.Lines[0]);
+        Assert.True(w.Lines.Contains("two"));
+        Assert.False(w.Lines.Contains("nope"));
+        Assert.Equal(2, w.Lines.IndexOf("three"));
+        Assert.Equal(-1, w.Lines.IndexOf("nope"));
 
         var snap = w.Snapshot();
         w.SetLines(["changed"]);
