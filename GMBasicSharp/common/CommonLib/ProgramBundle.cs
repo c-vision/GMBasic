@@ -39,12 +39,6 @@ public static class ProgramBundle
     /// gmb_settings.c), `engine` (gmb_opts.c / GmbEnv). Tutto il resto è del compilatore.</summary>
     public static readonly string[] RuntimeSections = ["paths", "consoleConfiguration", "engine"];
 
-    private static readonly JsonDocumentOptions ParseOpts = new()
-    {
-        CommentHandling = JsonCommentHandling.Skip,
-        AllowTrailingCommas = true,
-    };
-
     /// <summary>Scrive accanto all'eseguibile i settings minimi uniti e gli asset.
     /// Ritorna l'elenco dei file scritti/aggiornati (per il log del compilatore).</summary>
     public static IReadOnlyList<string> CopyNextTo(string outputDir, string basFile, Action<string>? log = null,
@@ -152,14 +146,10 @@ public static class ProgramBundle
         //    tutte e dichiararle è una scelta del programma (stesso schema di `"fixtures"`).
         try
         {
-            var app = appPath is not null && File.Exists(appPath) ? ReadObject(appPath) : null;
-            if (app is not null)
-            {
-                var n = 0;
-                n += CopyDeclared(app, "skills", GmbiPaths.SkillsDir, outputDir, "skills", written, log);
-                n += CopyDeclared(app, "plugins", GmbiPaths.PluginsDir, outputDir, "plugins", written, log);
-                if (n > 0) log?.Invoke($"[bundle] skills/plugins dichiarati: {n} file");
-            }
+            var n = 0;
+            n += CopyDeclared(ReadStringArray(appPath, "skills"), GmbiPaths.SkillsDir, outputDir, "skills", written, log);
+            n += CopyDeclared(ReadStringArray(appPath, "plugins"), GmbiPaths.PluginsDir, outputDir, "plugins", written, log);
+            if (n > 0) log?.Invoke($"[bundle] skills/plugins dichiarati: {n} file");
         }
         catch (Exception ex) { log?.Invoke($"[bundle] skills/plugins non copiati: {ex.Message}"); }
 
@@ -177,15 +167,10 @@ public static class ProgramBundle
             var cfgDst = Path.Combine(outputDir, "config");
             var appCfgSrc = appPath is not null ? Path.Combine(Path.GetDirectoryName(appPath) ?? "", "config") : null;
             var wanted = new List<string> { "providers.json" };
-            var app = appPath is not null && File.Exists(appPath) ? ReadObject(appPath) : null;
-            if (app?["config"] is JsonArray declared)
+            foreach (var name in ReadStringArray(appPath, "config"))
             {
-                foreach (var item in declared)
-                {
-                    if (item is JsonValue v && v.TryGetValue<string>(out var name) &&
-                        !string.IsNullOrWhiteSpace(name) && !wanted.Contains(name))
-                        wanted.Add(name);
-                }
+                if (!string.IsNullOrWhiteSpace(name) && !wanted.Contains(name))
+                    wanted.Add(name);
             }
             foreach (var name in wanted)
             {
@@ -218,16 +203,12 @@ public static class ProgramBundle
     /// dalla chiave <paramref name="key"/> dell'<c>app.settings.json</c> (<c>"skills": ["board"]</c>).
     /// Solo i DICHIARATI: l'archivio intero non si distribuisce. Ritorna i file copiati; una voce
     /// assente dall'archivio è un warning, non un errore (il programma gira lo stesso).</summary>
-    private static int CopyDeclared(JsonObject app, string key, string srcRoot, string outputDir,
+    private static int CopyDeclared(IReadOnlyList<string> names, string srcRoot, string outputDir,
                                     string kind, List<string> written, Action<string>? log)
     {
-        if (app[key] is not JsonArray arr) return 0;
         var n = 0;
-        foreach (var item in arr)
+        foreach (var name in names)
         {
-            // Solo stringhe: un valore di tipo diverso (numero/oggetto) è ignorato invece di
-            // far esplodere la conversione (la dichiarazione è dell'utente, non nostra).
-            if (item is not JsonValue v || !v.TryGetValue<string>(out var name)) continue;
             if (string.IsNullOrWhiteSpace(name)) continue;
             var src = Path.Combine(srcRoot, name);
             if (!Directory.Exists(src))
@@ -269,19 +250,26 @@ public static class ProgramBundle
         finally { ProgramBundleNative.Free(p); }
     }
 
-    private static JsonObject? ReadObject(string? path)
+    private static string[] ReadStringArray(string? path, string key)
     {
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return [];
+        if (ProgramBundleNative.ReadStringArray(path, key, out var ptr, out var count) == 0
+            || ptr == IntPtr.Zero || count <= 0)
+        {
+            if (ptr != IntPtr.Zero) ProgramBundleNative.FreeStrings(ptr, count > 0 ? count : 0);
+            return [];
+        }
         try
         {
-            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
-            /* ATTENZIONE: `JsonNode.Parse(rawText)` RIFÀ il parse con le opzioni di default (che
-             * NON ammettono commenti) → sui nostri settings (JSONC) falliva e il file veniva
-             * ignorato in silenzio (sintomo: si distribuiva solo l'app, senza i default globali).
-             * Qui si passa `documentOptions` esplicito. */
-            var node = JsonNode.Parse(File.ReadAllText(path), nodeOptions: null, documentOptions: ParseOpts);
-            return node as JsonObject;
+            var result = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var p = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            }
+            return result;
         }
-        catch { return null; }
+        finally { ProgramBundleNative.FreeStrings(ptr, count); }
     }
 
     private static bool SamePath(string a, string b)

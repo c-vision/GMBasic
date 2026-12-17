@@ -34,6 +34,12 @@ int gmb_settingsabi_resolve_palette(const char* name, int has_inline,
                                     const unsigned char* inline_rgb, int inline_count,
                                     unsigned char** out_rgb, int* out_count);
 
+/* Legge da un file JSONC (es. app.settings.json) l'array di stringhe `key`. Ritorna 1 se
+ * l'array esiste (anche vuoto), 0 altrimenti; items sono heap (liberare con free_strings). */
+int  gmb_settingsabi_read_string_array(const char* path, const char* key,
+                                       char*** out_items, int* out_count);
+void gmb_settingsabi_free_strings(char** items, int count);
+
 /* BuildRuntimeSettings (ProgramBundle): merge JSONC delle sole sezioni runtime
  * (paths, consoleConfiguration, engine) con app che vince chiave per chiave sugli oggetti;
  * ritorna JSON heap (liberare con gmb_settingsabi_free) o NULL se mancano entrambi i file. */

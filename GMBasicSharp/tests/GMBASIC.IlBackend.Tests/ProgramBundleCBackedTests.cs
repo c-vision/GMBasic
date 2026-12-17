@@ -124,4 +124,57 @@ public class ProgramBundleCBackedTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void ReadStringArray_Jsonc_Sul_C()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_arr_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var app = Path.Combine(root, "app.settings.json");
+            File.WriteAllText(app, """
+                // commento
+                {
+                  "skills": ["board", "  spaced  ", 123, null,],
+                  "config": [],
+                  "other": "x",
+                }
+                """);
+            var type = typeof(ProgramBundle).Assembly.GetType("CommonLib.ProgramBundleNative")!;
+            var read = type.GetMethod("ReadStringArray", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var free = type.GetMethod("FreeStrings", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+
+            string[] Invoke(string key, out int rc)
+            {
+                var args = new object?[] { app, key, null, 0 };
+                rc = (int)read.Invoke(null, args)!;
+                var ptr = (IntPtr)args[2]!;
+                var count = (int)args[3]!;
+                if (rc == 0 || ptr == IntPtr.Zero || count <= 0) return [];
+                try
+                {
+                    var res = new string[count];
+                    for (var i = 0; i < count; i++)
+                    {
+                        var p = System.Runtime.InteropServices.Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                        res[i] = p == IntPtr.Zero ? "" : System.Runtime.InteropServices.Marshal.PtrToStringUTF8(p) ?? "";
+                    }
+                    return res;
+                }
+                finally { free.Invoke(null, new object[] { ptr, count }); }
+            }
+
+            var skills = Invoke("skills", out var rc1);
+            Assert.Equal(1, rc1);
+            Assert.Equal(["board", "  spaced  "], skills);
+            var config = Invoke("config", out var rc2);
+            Assert.Equal(1, rc2);
+            Assert.Empty(config);
+            var missing = Invoke("missing", out var rc3);
+            Assert.Equal(0, rc3);
+            Assert.Empty(missing);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

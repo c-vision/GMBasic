@@ -350,3 +350,53 @@ int gmb_settingsabi_resolve_palette(const char* name, int has_inline,
     if (sap_fetch("Console", out_rgb, out_count) != 1) return -1;
     return 5;
 }
+
+static int sac_is_list(gmb_val_t v)
+{
+    if (v.kind != GMB_TYPE_OBJECT || !v.v_ptr) return 0;
+    gmb_obj_t* o = (gmb_obj_t*)v.v_ptr;
+    return o->type_name && strcmp(o->type_name, "gmb_list") == 0;
+}
+
+void gmb_settingsabi_free_strings(char** items, int count)
+{
+    if (!items) return;
+    if (count > 0) for (int i = 0; i < count; i++) free(items[i]);
+    free(items);
+}
+
+int gmb_settingsabi_read_string_array(const char* path, const char* key,
+                                      char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!path || !key || !out_items || !out_count) return 0;
+    gmb_val_t root = sac_parse_object(path);
+    if (!sac_is_object(root)) return 0;
+    gmb_dict_t rd = gmb_val_as_dict(root);
+    gmb_val_t* vp = sac_dict_find(&rd, key);
+    int ok = 0;
+    if (vp && sac_is_list(*vp))
+    {
+        gmb_list_t lst = gmb_val_as_list(*vp);
+        int n = (int)lst.count;
+        char** items = n > 0 ? (char**)calloc((size_t)n, sizeof(char*)) : NULL;
+        int m = 0;
+        if (n == 0 || items)
+        {
+            ok = 1;
+            for (size_t i = 0; i < lst.count; i++)
+            {
+                gmb_val_t it = lst.items[i];
+                if (it.kind != GMB_TYPE_STRING || !it.v_string.data) continue;
+                char* s = strdup(it.v_string.data);
+                if (!s) { ok = 0; break; }
+                items[m++] = s;
+            }
+            if (!ok) { gmb_settingsabi_free_strings(items, m); items = NULL; m = 0; }
+            else { *out_items = items; *out_count = m; }
+        }
+    }
+    gmb_val_free_temp_dict(root);
+    return ok;
+}

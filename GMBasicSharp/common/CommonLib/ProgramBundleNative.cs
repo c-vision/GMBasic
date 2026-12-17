@@ -27,4 +27,11 @@ internal static class ProgramBundleNative
 
     [DllImport(Lib, EntryPoint = "gmb_settingsabi_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void Free(IntPtr p);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_read_string_array", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ReadStringArray([MarshalAs(UnmanagedType.LPUTF8Str)] string? path,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? key, out IntPtr items, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_free_strings", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FreeStrings(IntPtr items, int count);
 }

@@ -1023,3 +1023,13 @@ Nuove ABI OpenSSL EVP in `gmb_crypto.c` (`gmb_crypto_curve_supported`,
 Verifica: `CryptoCBackedTests` 4/4 (ECDSA secp256k1, RSA 2048, sign/verify, PEM
 export/import/public-from-private, RSA-OAEP multi-blocco); `AI.Tests` `AgentIdentityTests`
 verde; build standard verdi.
+
+## commonlib/bundle/ — lettura array stringhe JSONC di ProgramBundle sul runtime C
+
+`ProgramBundle.ReadStringArray` (per `skills`, `plugins`, `config` di `CopyNextTo`) delega a
+`gmb_settingsabi_read_string_array` / `gmb_settingsabi_free_strings` in `gmb_settings_abi.c`:
+lettura JSONC (commenti/trailing comma), array di stringhe con filtro dei non-stringa, ritorno
+heap liberato dal bridge `ProgramBundleNative.cs`. Rimossi `ReadObject`/`ParseOpts` managed
+da `ProgramBundle.cs` (resta solo la conversione del merge in `JsonObject`).
+Verifica: `ProgramBundleCBackedTests` 4/4 (nuovo test array JSONC con commenti, trailing
+comma, elementi non-stringa, empty array, chiave mancante); build standard verdi.
