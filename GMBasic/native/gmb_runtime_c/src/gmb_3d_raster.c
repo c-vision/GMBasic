@@ -170,7 +170,8 @@ void gmb3d_tri(gmb_3d_target_t* t, const gmb_3d_material_t* mat,
              * canali (colore della direzionale compreso); M-FOG-COLOR: con nebbia
              * colorata lo stesso nucleo RGB fonde i canali verso il colore, quindi
              * si usa anche per i materiali senza `light_rgb`; altrimenti resta il
-             * percorso scalare di sempre. */
+             * percorso scalare di sempre. Qui luce e fog sono valutate PER PIXEL
+             * (l'hardware le valuta per vertice e le interpola sulla faccia). */
             if (mat->light_rgb || (env != NULL && env->fog_colored && env->fog > 0.0f))
             {
                 unsigned char base[3] = { mat->light_r, mat->light_g, mat->light_b };

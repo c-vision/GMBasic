@@ -707,7 +707,7 @@ void gmb_3d_hw_tri(const gmb_3d_vclip* a, const gmb_3d_vclip* b, const gmb_3d_vc
     {
         const gmb_3d_vclip* p = v[j];
         int cr, cg, cb;
-        if (mat->light_rgb || (env != NULL && env->fog_colored && env->fog > 0.0f))   /* M-LIGHT-COLOR/M-FOG-COLOR: luce a tre canali, stessa formula del raster */
+        if (mat->light_rgb || (env != NULL && env->fog_colored && env->fog > 0.0f))   /* M-LIGHT-COLOR/M-FOG-COLOR: luce e fog a tre canali con lo stesso nucleo RGB del raster, ma valutate PER VERTICE e interpolate sulla faccia (M-HW-PARITY) */
         {
             unsigned char base[3] = { mat->light_r, mat->light_g, mat->light_b };
             if (!mat->light_rgb)

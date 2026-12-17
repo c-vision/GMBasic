@@ -784,9 +784,9 @@ int64_t gmb_scene_light_color(double dx, double dy, double dz, int64_t level,
     if (frc == GMB_3D_OK) frc = g_scene_finite("SCENE LIGHT: colore non finito", b);
     if (frc != GMB_3D_OK) return frc;
     return scene_light_set(dx, dy, dz, level,
-                           g_scene_clampi((int64_t)(r + 0.5)),
-                           g_scene_clampi((int64_t)(g + 0.5)),
-                           g_scene_clampi((int64_t)(b + 0.5)));
+                           g_scene_color_byte(r),
+                           g_scene_color_byte(g),
+                           g_scene_color_byte(b));
 }
 
 

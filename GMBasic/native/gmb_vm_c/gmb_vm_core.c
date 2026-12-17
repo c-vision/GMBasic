@@ -7024,7 +7024,7 @@ static void vm_sys_scene_lamp(gmb_vm_t* vm, gmb_task_t* task, int code, int argc
 }
 static void vm_sys_scene_dist(gmb_vm_t* vm, gmb_task_t* task, int code, int argc) {
     (void)vm;
-    if (code == GMB_SC_SCENE_FOG && argc >= 4) {
+    if (code == GMB_SC_SCENE_FOG && argc == 4) {
         gmb_stack_entry_t a[4];
         vm_pop_args_ordered(task, a, 4);
         (void)gmb_scene_fog_color(vm_world_num(&a[0]), vm_world_num(&a[1]),
