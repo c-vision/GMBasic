@@ -811,31 +811,39 @@ Verifica: `NumericsCBackedTests` 16/16 (nuovo test survival/BoUcb); build standa
 Completata la migrazione della logica di business condivisa al runtime C; i file ancora vivi
 in `GMBasicSharp/common/CommonLib` rientrano esclusivamente nelle categorie ammesse
 (API/facciate, modelli, bridge P/Invoke, adattatori host) e non contengono copie di algoritmi
-del runtime C:
+del runtime C. Stato finale al 2026-12-17 (inclusi gli ultimi blocchi: `CryptoUtils` OpenSSL
+completo senza BouncyCastle, `CompressionUtils`/`SettingsLoader`/`ProgramBundle` policy in C,
+`CookieJar` sul jar C, `Keyboard.LineEditor`, `EventDispatcher` additivi e `TuiWindowManager`
+editing/clipboard nel runtime C, rimosse le dipendenze inutilizzate BouncyCastle/QLNet):
 
 - **Bridge P/Invoke / facciate C-backed**: tutti i `*Native.cs`, `FileSystemUtils`,
   `FileReadWriteUtils`, `FormatUtils`, `StringUtils`, `ConversionUtils`, `DateUtils`,
-  `CryptoUtils`, `GmbiPaths`, `EnvFile`, `GmbEnv`, `ArrayUtils`, `UdtUtils`, `ControlStyle`,
+  `CryptoUtils` (tutte le primitive su `gmb_crypto.c`/OpenSSL EVP; `CryptoKey` solo adapter
+  PEM), `GmbiPaths`, `EnvFile`, `GmbEnv`, `ArrayUtils`, `UdtUtils`, `ControlStyle`,
   `ScreenConfig`, `ScreenBuffer`, `ConsoleRenderer`, `TuiWindowManager`, `TuiClipperState`,
   `TuiPrimitives`, `TuiTheme`, `Ansi`, `PaletteManager`, `EventDispatcher`, `MouseInput`,
   `App`/`Graphics`/`Collections`/`Numerics`/`Http`/`SecurityValidation`/`WebEncoding`,
   `NativeBrains`/`NativeCompress`/`NativeFixtures`/`TrayUtils`/`ImageUtils`/`VideoUtils`,
-  `CompressionUtils`, `SettingsLoader`, `ProgramBundle`, `LibsResolver`.
-- **Adattatori host (operano solo su tipi/servizi .NET)**: `SettingsLoader` (JSON →
-  `System.Text.Json` + merge modelli), `ProgramBundle` (merge JSON/sezioni runtime),
-  `LibsResolver` (manifest JSON + orchestrazione HTTP), `FileSystemUtils` (residui
-  `System.IO`/`Path`/`FileInfo`), `GmbiPaths` (join host), `GmbBoot` (bootstrap
-  chicken-and-egg di `libgmb_boot`), `FirstUseBootstrap` (processo CLI), `EntrySource`,
-  `TeeTextWriter` (decoratore `TextWriter`), `ActiveConsoleIO`/`IConsole`, `NetworkHandles`/
-  `NetworkUtils` (socket .NET), `KeyboardServiceConsole`/`HeadlessKeyboardService`
-  (`System.Console`/`ConsoleKeyInfo`/segnali), `Http/BspRuntime` (cache server host),
+  `CompressionUtils`, `SettingsLoader`, `ProgramBundle`, `LibsResolver`, `Keyboard.LineEditor`,
+  `Http.CookieJar`.
+- **Adattatori host (operano solo su tipi/servizi .NET)**: `SettingsLoader` (deserializzazione
+  JSON nei modelli + merge palette/compiler policy in C), `ProgramBundle` (orchestrazione
+  bundle/copia; merge JSONC e lettura array in C), `LibsResolver` (manifest JSON +
+  orchestrazione HTTP), `FileSystemUtils` (residui `System.IO`/`Path`/`FileInfo`), `GmbiPaths`
+  (join host), `GmbBoot` (bootstrap chicken-and-egg di `libgmb_boot`), `FirstUseBootstrap`
+  (processo CLI), `EntrySource`, `TeeTextWriter` (decoratore `TextWriter`),
+  `ActiveConsoleIO`/`IConsole`, `NetworkHandles`/`NetworkUtils` (socket .NET),
+  `KeyboardServiceConsole`/`HeadlessKeyboardService` (`System.Console`/`ConsoleKeyInfo`/
+  segnali; editing cursore/testo in C), `Http/BspRuntime` (cache server host),
   `Http/BspSessionManager` (adapter `ISessionPersistence` host), `App/EventDispatcher`
-  (facciata bridge C; dispatcher unico in `libgmb_gfx`).
+  (facciata bridge C; dispatcher key/window/mouse e additivi sprite/control in `libgmb_gfx`),
+  `Graphics/GfxWindowManager` (facciata bridge C; ricerca titolo in C).
 - **Modelli/record/contratti**: `SettingsRecords`, modelli `Screens/*` (`CellColor`,
   `ScreenCell`, `ScreenMode`, `ScreenCellAttributes`), modelli `Http/*` (`HttpOptions`,
   `HttpConfig`, `HttpRequest`, `HttpPostedData`), `Keyboard/*` (`IKeyboardService`,
   `KeyboardTypes`, `KeyCombination`), `Collections/IKeyValueIndexable`, `Numerics/MatrixValue`
-  e `SimdMatrix` (rappresentazione/serializzazione host con kernel C per il calcolo).
+  e `SimdMatrix` (rappresentazione host con kernel C per calcolo, utility, conversione e
+  serializzazione).
 
 Nessuna di queste classi duplica un algoritmo del runtime C; le eventuali nuove funzionalità
 condivise vanno aggiunte nel runtime C con bridge P/Invoke nella facciata CommonLib.
