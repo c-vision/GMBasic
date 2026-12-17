@@ -105,4 +105,28 @@ public class SettingsLoaderCBackedTests
         var eff2 = SettingsLoader.Merge(sys2, null);
         Assert.Equal(vga.Length, eff2.ConsoleConfiguration[0].ResolvedPalette.Length);
     }
+
+    [Fact]
+    public void Merge_Liste_Distinct_Sul_C()
+    {
+        var sys = new SystemSettings
+        {
+            DefaultNamespaces = ["SYS", "SYS", "DUP"],
+            ImportFolders = ["a", "a", "c"],
+            LibraryFolders = ["L", "L"]
+        };
+        var app = new AppSettings
+        {
+            DefaultNamespaces = ["APP", "DUP", "APP"],
+            ImportFolders = ["b", "a"],
+            ImportFiles = ["x", "x", "y", "y"],
+            LibraryFolders = ["M", "M", "L"]
+        };
+        var eff = SettingsLoader.Merge(sys, app);
+
+        Assert.Equal(["SYS", "DUP", "APP", "DUP"], eff.DefaultNamespaces);
+        Assert.Equal(["a", "c", "b", "a"], eff.ImportFolders);
+        Assert.Equal(["x", "y"], eff.ImportFiles);
+        Assert.Equal(["L", "M", "L"], eff.LibraryFolders);
+    }
 }

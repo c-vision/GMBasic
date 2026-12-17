@@ -1169,3 +1169,13 @@ delegano a `gmb_managed_window_line_index_of` (`gmb_tui_windowmanager.c`, `strcm
 `start`) tramite `ClipperWmNative.LineIndexOf`. Restano l'adapter `IList<string>` e la
 copia/enumerazione host. Verifica: `TuiWindowManagerCBackedTests` 4/4 (esteso a
 Contains/IndexOf); build standard verdi.
+
+## commonlib/settings/ — merge Distinct delle liste settings nel runtime C
+
+`SettingsLoader.Merge` non usa più LINQ `Distinct()` sulle liste `DefaultNamespaces`,
+`ImportFolders`, `ImportFiles` e `LibraryFolders`: la deduplicazione ordinale conservando
+l'ordine di prima occorrenza vive in `gmb_settingsabi_distinct_list`
+(`gmb_settings_abi.c`), esposta da `SettingsLoaderNative.DistinctList`; resta in managed
+solo il marshalling `string`↔array C e la composizione base+app. Verifica:
+`SettingsLoaderCBackedTests` 4/4 (nuovo test merge liste con duplicati); build standard
+verdi.

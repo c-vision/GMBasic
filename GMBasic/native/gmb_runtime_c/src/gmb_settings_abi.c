@@ -454,3 +454,31 @@ int gmb_settingsabi_compiler_apply(const char* base_cc,
     *out_search = search;
     return 0;
 }
+
+/* Deduplica una lista di stringhe conservando l'ordine di prima occorrenza
+ * (parita' Enumerable.Distinct col comparatore ordinal di string). */
+int gmb_settingsabi_distinct_list(const char* const* items, int count,
+                                  char*** out_items, int* out_count)
+{
+    if (out_items) *out_items = NULL;
+    if (out_count) *out_count = 0;
+    if (!out_items || !out_count) return 0;
+    if (!items || count <= 0) return 1;
+    char** res = (char**)calloc((size_t)count, sizeof(char*));
+    if (!res) return 0;
+    int n = 0;
+    for (int i = 0; i < count; i++)
+    {
+        const char* s = items[i] ? items[i] : "";
+        int dup = 0;
+        for (int j = 0; j < n; j++)
+            if (strcmp(res[j], s) == 0) { dup = 1; break; }
+        if (dup) continue;
+        char* copy = strdup(s);
+        if (!copy) { gmb_settingsabi_free_strings(res, n); return 0; }
+        res[n++] = copy;
+    }
+    *out_items = res;
+    *out_count = n;
+    return 1;
+}

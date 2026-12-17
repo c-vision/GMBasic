@@ -40,6 +40,11 @@ int  gmb_settingsabi_read_string_array(const char* path, const char* key,
                                        char*** out_items, int* out_count);
 void gmb_settingsabi_free_strings(char** items, int count);
 
+/* Deduplica una lista di stringhe preservando l'ordine di prima occorrenza
+ * (SettingsLoader.Merge delle liste). Output heap liberato con free_strings. */
+int  gmb_settingsabi_distinct_list(const char* const* items, int count,
+                                   char*** out_items, int* out_count);
+
 /* CompilerSettings.Apply: cc (trim, override se non blank) e liste per chiave
  * (override se presente anche vuota, altrimenti base). Liste codificate con '\n'. */
 int gmb_settingsabi_compiler_apply(const char* base_cc,

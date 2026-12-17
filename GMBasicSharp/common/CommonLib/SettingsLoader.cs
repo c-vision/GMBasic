@@ -173,11 +173,14 @@ public static class SettingsLoader
 
         return new EffectiveSettings
         {
-            DefaultNamespaces = [.. system.DefaultNamespaces.Distinct(), .. (app.DefaultNamespaces ?? []).Distinct()],
-            ImportFolders = [.. system.ImportFolders.Distinct(), .. (app.ImportFolders ?? []).Distinct()],
-            ImportFiles = (app.ImportFiles ?? []).Distinct().ToList().AsReadOnly(),
+            DefaultNamespaces = [.. SettingsLoaderNative.DistinctList(system.DefaultNamespaces),
+                                 .. SettingsLoaderNative.DistinctList(app.DefaultNamespaces)],
+            ImportFolders = [.. SettingsLoaderNative.DistinctList(system.ImportFolders),
+                             .. SettingsLoaderNative.DistinctList(app.ImportFolders)],
+            ImportFiles = SettingsLoaderNative.DistinctList(app.ImportFiles),
             ConsoleConfiguration = resolvedConsoleConfigs.AsReadOnly(),
-            LibraryFolders = [.. system.LibraryFolders.Distinct(), .. (app.LibraryFolders ?? []).Distinct()],
+            LibraryFolders = [.. SettingsLoaderNative.DistinctList(system.LibraryFolders),
+                              .. SettingsLoaderNative.DistinctList(app.LibraryFolders)],
             DefaultProjectsFolder = system.DefaultProjectsFolder,
             Compiler = compiler
         };

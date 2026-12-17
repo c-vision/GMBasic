@@ -93,6 +93,47 @@ internal static class SettingsLoaderNative
         }
     }
 
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_distinct_list", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_distinct_list(IntPtr[] items, int count, out IntPtr outItems, out int outCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_free_strings", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_free_strings(IntPtr items, int count);
+
+    internal static string[] DistinctList(IReadOnlyList<string>? values)
+    {
+        if (values is null || values.Count == 0) return [];
+        var n = values.Count;
+        var ptrs = new IntPtr[n];
+        try
+        {
+            for (var i = 0; i < n; i++)
+                ptrs[i] = Marshal.StringToCoTaskMemUTF8(values[i] ?? "");
+            if (p_distinct_list(ptrs, n, out var outItems, out var outCount) == 0
+                || outItems == IntPtr.Zero || outCount <= 0)
+            {
+                if (outItems != IntPtr.Zero || outCount > 0)
+                    p_free_strings(outItems, outCount > 0 ? outCount : 0);
+                return [];
+            }
+            try
+            {
+                var result = new string[outCount];
+                for (var i = 0; i < outCount; i++)
+                {
+                    var p = Marshal.ReadIntPtr(outItems, i * IntPtr.Size);
+                    result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+                }
+                return result;
+            }
+            finally { p_free_strings(outItems, outCount); }
+        }
+        finally
+        {
+            for (var i = 0; i < n; i++)
+                if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+        }
+    }
+
     internal static string ProjectDir(string input) => Read((b, c) => { p_project_dir(input, b, c); return 0; });
     internal static string FindApp(string projectRoot) => Read((b, c) => { p_find_app(projectRoot, b, c); return 0; });
     internal static string LocateSystem(string projectRoot, string? explicitPath, string? appBase)
