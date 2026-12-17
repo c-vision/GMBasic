@@ -3,6 +3,7 @@
  * ============================================================================ */
 #include "gmb_ide.h"
 #include "gmb_ide_syntax.h"
+#include "gmb_ide_complete.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -501,6 +502,27 @@ static char g_ide_strbuf[1 << 20];
 
 const char* gmb_idef_outline(void) { gmb_ide_outline(gmb_ide_static(), g_ide_strbuf, sizeof(g_ide_strbuf)); return g_ide_strbuf; }
 const char* gmb_idef_complete(const char* prefix) { gmb_ide_complete(gmb_ide_static(), prefix, g_ide_strbuf, sizeof(g_ide_strbuf)); return g_ide_strbuf; }
+/* Completamento ALLA POSIZIONE del cursore: `text` e' il testo del documento e `caret`
+ * l'indice del cursore. Il contesto (prefisso digitato, qualifier dopo "Oggetto.") e' lo
+ * stesso nucleo che usa la GUI; dopo il punto arrivano i membri del controllo. */
+const char* gmb_idef_complete_at(const char* text, int caret)
+{
+    char qualifier[64] = {0}, prefix[64] = {0};
+    if (gmb_ide_complete_context(text, caret, qualifier, (int)sizeof qualifier,
+                                 prefix, (int)sizeof prefix) && qualifier[0])
+        gmb_ide_complete_members_of(qualifier, prefix, g_ide_strbuf, sizeof(g_ide_strbuf));
+    else
+        gmb_ide_complete_candidates(text, prefix, g_ide_strbuf, sizeof(g_ide_strbuf));
+    return g_ide_strbuf;
+}
+/* Prefisso che il cursore sta digitando (quello che il completamento sostituisce). */
+const char* gmb_idef_prefix_at(const char* text, int caret)
+{
+    char qualifier[64] = {0};
+    gmb_ide_complete_context(text, caret, qualifier, (int)sizeof qualifier,
+                             g_ide_strbuf, (int)sizeof(g_ide_strbuf));
+    return g_ide_strbuf;
+}
 long long   gmb_idef_gotodef(const char* name) { return gmb_ide_goto_def(gmb_ide_static(), name); }
 const char* gmb_idef_refs(const char* name) { gmb_ide_find_refs(gmb_ide_static(), name, g_ide_strbuf, sizeof(g_ide_strbuf)); return g_ide_strbuf; }
 const char* gmb_idef_lint(void) { gmb_ide_lint(gmb_ide_static(), g_ide_strbuf, sizeof(g_ide_strbuf)); return g_ide_strbuf; }

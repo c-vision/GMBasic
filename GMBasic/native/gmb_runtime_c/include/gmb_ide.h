@@ -100,6 +100,11 @@ int  gmb_ide_is_keyword(const char* word);
  * ritorni stringa (valido fino alla chiamata successiva). ---- */
 const char* gmb_idef_outline(void);
 const char* gmb_idef_complete(const char* prefix);
+/* Completamento alla posizione del cursore (`caret` = indice nel testo): prefisso e
+ * qualifier dal nucleo condiviso, membri dopo "Oggetto.". Ritorna la lista ';'. */
+const char* gmb_idef_complete_at(const char* text, int caret);
+/* Prefisso digitato prima del cursore (quello da sostituire con il candidato scelto). */
+const char* gmb_idef_prefix_at(const char* text, int caret);
 long long   gmb_idef_gotodef(const char* name);
 const char* gmb_idef_refs(const char* name);
 const char* gmb_idef_lint(void);

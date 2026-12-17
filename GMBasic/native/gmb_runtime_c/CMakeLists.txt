@@ -1837,6 +1837,12 @@ target_link_libraries(gmb_ide_tasks_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_ide_tasks_selfcheck PRIVATE include)
 add_test(NAME gmb_ide_tasks_selfcheck COMMAND gmb_ide_tasks_selfcheck)
 
+# Caret + completamento della TUI (riga/colonna nella status bar, parola al cursore).
+add_executable(gmb_tui_code_complete_selfcheck tests/gmb_tui_code_complete_selfcheck.c)
+target_link_libraries(gmb_tui_code_complete_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_tui_code_complete_selfcheck PRIVATE include)
+add_test(NAME gmb_tui_code_complete_selfcheck COMMAND gmb_tui_code_complete_selfcheck)
+
 # P7 blocco 7 — UI dichiarativa: descrizione YAML -> controlli del form.
 add_executable(gmb_form_decl_selfcheck tests/gmb_form_decl_selfcheck.c)
 target_link_libraries(gmb_form_decl_selfcheck PRIVATE gmb_runtime)

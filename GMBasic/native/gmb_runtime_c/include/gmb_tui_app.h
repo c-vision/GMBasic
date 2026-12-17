@@ -181,6 +181,8 @@ void gmb_tui_control_set_errors(int i, const char* lines_1based); /* squiggle: r
 long long gmb_code_area_goto_line(int i, int line);               /* riga cursore CodeArea (0-based), -1 se non CodeArea */
 long long gmb_code_area_goto_pos(int i, int line, int col);       /* riga+colonna cursore (0-based), -1 se non CodeArea */
 long long gmb_tui_code_cursor_line(int i);                        /* riga cursore CodeArea (0-based), -1 se non CodeArea */
+long long gmb_tui_code_cursor_col(int i);                         /* colonna cursore CodeArea (0-based), -1 se non CodeArea */
+long long gmb_tui_code_replace_before(int i, int n, const char* text); /* sostituisce gli n caratteri prima del cursore */
 long long gmb_tui_code_line_count(int i);                         /* numero righe CodeArea, -1 se non CodeArea */
 long long gmb_tui_code_insert(int i, const char* text);           /* inserisce testo alla posizione del cursore */
 void gmb_tui_code_set_auto_indent(int i, int unit);                /* CodeArea: auto-indent BASIC (0 = off) */

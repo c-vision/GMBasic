@@ -112,7 +112,7 @@ gmb_control_t* gmb_tui_add_hexview(int x, int y, int w, int h, const char* data)
 gmb_control_t* gmb_tui_add_bigtext(int x, int y, const char* text)
 { gmb_big_text_t* c = (gmb_big_text_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_big_text_init(c, x, y); gmb_big_text_set_text(c, text ? text : ""); c->ctrl.ctrl_kind = GMB_CK_BIGTEXT; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }
 gmb_control_t* gmb_tui_add_codearea(int x, int y, int w, int h, const char* csv)
-{ gmb_code_area_t* c = (gmb_code_area_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_code_area_init(c, x, y, w, h); char tmp[128][64]; int n = tui_split(csv, tmp, 128); const char* arr[128]; tui_set_arr(tmp, n, arr); gmb_code_area_set_lines(c, arr, n); c->ctrl.ctrl_kind = GMB_CK_CODEAREA; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }
+{ gmb_code_area_t* c = (gmb_code_area_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_code_area_init(c, x, y, w, h); char tmp[128][64]; int n = tui_split(csv, tmp, 128); const char* arr[128]; tui_set_arr(tmp, n, arr); gmb_code_area_set_lines(c, arr, n); if (c->lines_count == 0) { c->lines_count = 1; c->lines[0][0] = '\0'; } c->ctrl.ctrl_kind = GMB_CK_CODEAREA; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }
 gmb_control_t* gmb_tui_add_reorderlistbox(int x, int y, int w, int h, const char* csv)
 { gmb_reorder_listbox_t* c = (gmb_reorder_listbox_t*)calloc(1, sizeof(*c)); if (!c) return NULL; gmb_reorder_listbox_init(c, x, y, w, h); char tmp[128][64]; int n = tui_split(csv, tmp, 128); const char* arr[128]; tui_set_arr(tmp, n, arr); gmb_reorder_listbox_set_items(c, arr, n); c->ctrl.ctrl_kind = GMB_CK_REORDERLISTBOX; gmb_tui_control_add(&c->ctrl); return &c->ctrl; }
 gmb_control_t* gmb_tui_add_alertbox(int x, int y, int w, int h, const char* text)
@@ -281,6 +281,32 @@ long long gmb_tui_code_cursor_line(int i)
     gmb_control_t* c = gmb_tui_control_at(i);
     if (!c || c->ctrl_kind != GMB_CK_CODEAREA) return -1;
     return ((gmb_code_area_t*)c)->cursor_line;
+}
+
+/* FFI per l'IDE: colonna del cursore (0-based) di un CodeArea, o -1 se non e' un CodeArea. */
+long long gmb_tui_code_cursor_col(int i)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (!c || c->ctrl_kind != GMB_CK_CODEAREA) return -1;
+    return ((gmb_code_area_t*)c)->cursor_col;
+}
+
+/* FFI per l'IDE: sostituisce gli `n` caratteri PRIMA del cursore con `text` (il
+ * completamento: cancella il prefisso digitato e scrive la parola scelta). Passa dal key
+ * handler del CodeArea, cosi' la semantica di editing resta UNA. Ritorna 1. */
+long long gmb_tui_code_replace_before(int i, int n, const char* text)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (!c || c->ctrl_kind != GMB_CK_CODEAREA) return 0;
+    if (n < 0) n = 0;
+    for (int k = 0; k < n; k++) gmb_control_handle_key(c, GMB_K_BS);
+    if (text)
+        for (const char* p = text; *p; p++)
+        {
+            int key = (*p == '\n') ? GMB_K_ENTER : (unsigned char)*p;
+            gmb_control_handle_key(c, key);
+        }
+    return 1;
 }
 
 /* FFI per l'IDE: numero di righe di un CodeArea, o -1 se non e' un CodeArea. */

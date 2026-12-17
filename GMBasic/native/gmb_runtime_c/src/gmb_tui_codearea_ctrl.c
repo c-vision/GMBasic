@@ -414,6 +414,10 @@ void gmb_code_area_init(gmb_code_area_t* ca, int x, int y, int w, int h)
     memset(ca, 0, sizeof(*ca));
     gmb_control_init(&ca->ctrl, "", x, y, w, h, codearea_draw, codearea_key);
     ca->ctrl.ctrl_kind = GMB_CK_CODEAREA;
+    /* Un CodeArea nasce con UNA riga vuota: con zero righe il key handler rifiuta i tasti
+     * (`lines_count <= 0`) e un editor appena creato non si potrebbe scrivere. */
+    ca->lines_count = 1;
+    ca->lines[0][0] = '\0';
     ca->ctrl.draw_px_fn = codearea_draw_px;
     ca->ctrl.user = ca;
     ca->ctrl.handle_mouse_fn = codearea_mouse;
