@@ -1079,6 +1079,19 @@ Originali in `deprecated/commonlib/http/HttpOptions.cs` e `HttpClientHelper.cs`.
 Verifica: `HttpClientCBackedTests` + `HttpSessionsTests` 6/6 (incluso cookie jar, capture e
 `Clear`); build standard verdi.
 
+## commonlib/keyboard/ — editor di riga di ReadLineRequest/ConsoleKeyboardService sul runtime C
+
+`ReadLineRequest`/`ConsoleKeyboardService.cs`: il buffer di editing e il cursore vivono nel
+nuovo handle C `gmb_line_edit_abi_*` (`gmb_line_edit_abi.c`: testo code point UTF-8,
+inserimento, Backspace/Delete, frecce/Home/End con esito testo-cambiato/cursore-mosso);
+`LineEditor.cs`/`LineEditorNative.cs` sono la facciata managed. `ReadLineAsync` e
+`ReadLineBlocking` non duplicano più la manipolazione `StringBuilder`/`CursorPosition`:
+chiamano `ApplyKey`/`InsertChar`/`Text` sul C, mantenendo rendering console, stack
+`StringBuilder` di compatibilità e `charConversionRule`. Originali in
+`deprecated/commonlib/keyboard/KeyboardTypes.cs` e `ConsoleKeyboardService.cs`.
+Verifica: nuovo `KeyboardLineEditorCBackedTests` 1/1 (UTF-8 `caffè`, frecce, Home/End,
+Backspace/Delete, inserimento, tasto no-op); build standard verdi.
+
 ## commonlib/crypto/ — rimossi i generatori random managed morti
 
 `CryptoUtils.cs`: rimossi `CoreRandomInt`, `CoreRandomDouble`, `CoreRandomNormal` e

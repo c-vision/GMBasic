@@ -21,11 +21,18 @@ public sealed record ReadKeyRequest(TaskCompletionSource<ConsoleKeyInfo> Tcs, bo
 public sealed class ReadLineRequest : IBlockingRequest
 {
     public IConsole Console { get; }
-    public StringBuilder InputBuffer { get; }
+    internal LineEditor Editor { get; }
     public string Prompt { get; }
     public TaskCompletionSource<string?> Tcs { get; }
     public Func<char, string, (bool process, char convertedChar)>? CharConversionRule { get; }
-    public int CursorPosition { get; set; }
+    public int CursorPosition
+    {
+        get => Editor.Cursor;
+        set => Editor.Cursor = value;
+    }
+
+    /// <summary>Snapshot del testo corrente (compatibilità: l'editing vive nel buffer C).</summary>
+    public StringBuilder InputBuffer => new(Editor.Text);
 
     public ReadLineRequest(
         IConsole console,
@@ -35,10 +42,9 @@ public sealed class ReadLineRequest : IBlockingRequest
         Func<char, string, (bool process, char convertedChar)>? charConversionRule = null)
     {
         Console = console;
-        InputBuffer = inputBuffer;
+        Editor = new LineEditor(inputBuffer?.ToString() ?? "");
         Prompt = prompt;
         Tcs = tcs;
         CharConversionRule = charConversionRule;
-        CursorPosition = inputBuffer.Length;
     }
 }

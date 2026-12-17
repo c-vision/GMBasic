@@ -220,25 +220,13 @@ namespace CommonLib.Keyboard;
                         case ConsoleKey.Enter:
                             console.Out.WriteLine();
                             // Non serve un Present() qui perché il ciclo principale lo farà.
-                            return request.InputBuffer.ToString();
+                            return request.Editor.Text;
 
                         case ConsoleKey.Backspace:
-                            if (request.CursorPosition > 0)
-                            {
-                                request.CursorPosition--;
-                                request.InputBuffer.Remove(request.CursorPosition, 1);
-                                RenderLine(console, request.Prompt, request.InputBuffer, request.CursorPosition);
-                                // Forza il rendering dopo la cancellazione.
-                                console.Present();
-                            }
-
-                            break;
-
                         case ConsoleKey.Delete:
-                            if (request.CursorPosition < request.InputBuffer.Length)
+                            if (request.Editor.ApplyKey(keyInfo.Key) == 1)
                             {
-                                request.InputBuffer.Remove(request.CursorPosition, 1);
-                                RenderLine(console, request.Prompt, request.InputBuffer, request.CursorPosition);
+                                RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
                                 // Forza il rendering dopo la cancellazione.
                                 console.Present();
                             }
@@ -246,39 +234,16 @@ namespace CommonLib.Keyboard;
                             break;
 
                         case ConsoleKey.LeftArrow:
-                            if (request.CursorPosition > 0)
-                            {
-                                request.CursorPosition--;
-                                console.CursorLeft = request.Prompt.Length + request.CursorPosition;
-                                // Forza l'aggiornamento della posizione del cursore fisico.
-                                console.Present();
-                            }
-
-                            break;
-
                         case ConsoleKey.RightArrow:
-                            if (request.CursorPosition < request.InputBuffer.Length)
+                        case ConsoleKey.Home:
+                        case ConsoleKey.End:
+                            if (request.Editor.ApplyKey(keyInfo.Key) != 0)
                             {
-                                request.CursorPosition++;
-                                console.CursorLeft = request.Prompt.Length + request.CursorPosition;
+                                console.CursorLeft = request.Prompt.Length + request.Editor.Cursor;
                                 // Forza l'aggiornamento della posizione del cursore fisico.
                                 console.Present();
                             }
 
-                            break;
-
-                        case ConsoleKey.Home:
-                            request.CursorPosition = 0;
-                            console.CursorLeft = request.Prompt.Length;
-                            // Forza l'aggiornamento della posizione del cursore fisico.
-                            console.Present();
-                            break;
-
-                        case ConsoleKey.End:
-                            request.CursorPosition = request.InputBuffer.Length;
-                            console.CursorLeft = request.Prompt.Length + request.CursorPosition;
-                            // Forza l'aggiornamento della posizione del cursore fisico.
-                            console.Present();
                             break;
 
                         default:
@@ -290,7 +255,7 @@ namespace CommonLib.Keyboard;
                                 if (charConversionRule != null)
                                 {
                                     (processChar, charToInsert) = charConversionRule(keyInfo.KeyChar,
-                                        request.InputBuffer.ToString());
+                                        request.Editor.Text);
                                 }
                                 else
                                 {
@@ -300,9 +265,8 @@ namespace CommonLib.Keyboard;
 
                                 if (processChar)
                                 {
-                                    request.InputBuffer.Insert(request.CursorPosition, charToInsert);
-                                    request.CursorPosition++;
-                                    RenderLine(console, request.Prompt, request.InputBuffer, request.CursorPosition);
+                                    request.Editor.InsertChar(charToInsert);
+                                    RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
                                     // Forza il rendering dopo l'inserimento del carattere.
                                     console.Present();
                                 }
@@ -318,6 +282,7 @@ namespace CommonLib.Keyboard;
             {
                 console.CursorVisible = previousCursorState;
                 _activeRequest = null;
+                request.Editor.Dispose();
             }
         }
 
@@ -376,70 +341,40 @@ namespace CommonLib.Keyboard;
                         case ConsoleKey.Enter:
                             console.Out.WriteLine();
                             console.Out.Flush();
-                            return request.InputBuffer.ToString();
+                            return request.Editor.Text;
 
                         case ConsoleKey.Backspace:
-                            if (request.CursorPosition > 0)
-                            {
-                                request.CursorPosition--;
-                                request.InputBuffer.Remove(request.CursorPosition, 1);
-                                RenderLine(console, request.Prompt, request.InputBuffer, request.CursorPosition);
-                            }
-
-                            break;
-
                         case ConsoleKey.Delete:
-                            if (request.CursorPosition < request.InputBuffer.Length)
+                            if (request.Editor.ApplyKey(keyInfo.Key) == 1)
                             {
-                                request.InputBuffer.Remove(request.CursorPosition, 1);
-                                RenderLine(console, request.Prompt, request.InputBuffer, request.CursorPosition);
+                                RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
                             }
 
                             break;
 
                         case ConsoleKey.LeftArrow:
-                            if (request.CursorPosition > 0)
-                            {
-                                request.CursorPosition--;
-                                console.SetCursorPosition(request.Prompt.Length + request.CursorPosition,
-                                    console.CursorTop);
-                            }
-
-                            break;
-
                         case ConsoleKey.RightArrow:
-                            if (request.CursorPosition < request.InputBuffer.Length)
+                        case ConsoleKey.Home:
+                        case ConsoleKey.End:
+                            if (request.Editor.ApplyKey(keyInfo.Key) != 0)
                             {
-                                request.CursorPosition++;
-                                console.SetCursorPosition(request.Prompt.Length + request.CursorPosition,
+                                console.SetCursorPosition(request.Prompt.Length + request.Editor.Cursor,
                                     console.CursorTop);
                             }
 
-                            break;
-
-                        case ConsoleKey.Home:
-                            request.CursorPosition = 0;
-                            console.SetCursorPosition(request.Prompt.Length, console.CursorTop);
-                            break;
-
-                        case ConsoleKey.End:
-                            request.CursorPosition = request.InputBuffer.Length;
-                            console.SetCursorPosition(request.Prompt.Length + request.CursorPosition,
-                                console.CursorTop);
                             break;
 
                         default:
                             if (!char.IsControl(keyInfo.KeyChar))
                             {
                                 (var processChar, var charToInsert) = charConversionRule != null
-                                    ? charConversionRule(keyInfo.KeyChar, request.InputBuffer.ToString())
+                                    ? charConversionRule(keyInfo.KeyChar, request.Editor.Text)
                                     : (true, keyInfo.KeyChar);
 
                                 if (processChar)
                                 {
-                                    request.InputBuffer.Insert(request.CursorPosition, charToInsert);
-                                    request.CursorPosition++;
-                                    RenderLine(console, request.Prompt, request.InputBuffer, request.CursorPosition);
+                                    request.Editor.InsertChar(charToInsert);
+                                    RenderLine(console, request.Prompt, request.Editor.Text, request.Editor.Cursor);
                                 }
                             }
 
@@ -454,6 +389,7 @@ namespace CommonLib.Keyboard;
                 // Blocco CRITICO: assicura che lo stato venga sempre ripristinato.
                 console.CursorVisible = previousCursorState;
                 _activeRequest = null; // Pulisce lo stato.
+                request.Editor.Dispose();
                 Resume(); // Riattiva il listener in background.
             }
         }
@@ -761,7 +697,7 @@ namespace CommonLib.Keyboard;
         /// <summary>
         /// Metodo helper per ridisegnare la riga di input durante l'editing in modo ottimizzato.
         /// </summary>
-        private static void RenderLine(IConsole console, string prompt, StringBuilder buffer, int cursorPosition)
+        private static void RenderLine(IConsole console, string prompt, string text, int cursorPosition)
         {
             // Salva la posizione verticale del cursore, perché le operazioni di scrittura potrebbero alterarla.
             var originalTop = console.CursorTop;
@@ -770,7 +706,7 @@ namespace CommonLib.Keyboard;
             console.SetCursorPosition(prompt.Length, originalTop);
 
             // Scrive il contenuto corrente del buffer. Questo sovrascrive il vecchio testo.
-            console.Out.Write(buffer.ToString());
+            console.Out.Write(text);
 
             // Scrive uno spazio extra per cancellare l'ultimo carattere nel caso in cui
             // la nuova riga sia più corta della precedente (es. dopo un backspace).

@@ -1,0 +1,161 @@
+/* ============================================================================
+ * gmb_line_edit_abi.c — editor di riga testuale: buffer di code point e cursore.
+ * ============================================================================ */
+#include "gmb_line_edit_abi.h"
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    unsigned int* cps;
+    int len;
+    int cap;
+    int cursor;
+} gmb_line_edit_t;
+
+static int le_reserve(gmb_line_edit_t* e, int need)
+{
+    if (need <= e->cap) return 1;
+    int nc = e->cap ? e->cap * 2 : 32;
+    while (nc < need) nc *= 2;
+    unsigned int* np = (unsigned int*)realloc(e->cps, (size_t)nc * sizeof(*np));
+    if (!np) return 0;
+    e->cps = np;
+    e->cap = nc;
+    return 1;
+}
+
+void* gmb_line_edit_abi_new(void)
+{
+    gmb_line_edit_t* e = (gmb_line_edit_t*)calloc(1, sizeof(*e));
+    return e;
+}
+
+void gmb_line_edit_abi_free(void* h)
+{
+    if (!h) return;
+    gmb_line_edit_t* e = (gmb_line_edit_t*)h;
+    free(e->cps);
+    free(e);
+}
+
+int gmb_line_edit_abi_cursor(void* h)
+{
+    return h ? ((gmb_line_edit_t*)h)->cursor : 0;
+}
+
+int gmb_line_edit_abi_length(void* h)
+{
+    return h ? ((gmb_line_edit_t*)h)->len : 0;
+}
+
+void gmb_line_edit_abi_set_cursor(void* h, int pos)
+{
+    if (!h) return;
+    gmb_line_edit_t* e = (gmb_line_edit_t*)h;
+    if (pos < 0) pos = 0;
+    if (pos > e->len) pos = e->len;
+    e->cursor = pos;
+}
+
+void gmb_line_edit_abi_insert(void* h, unsigned int ch)
+{
+    if (!h) return;
+    gmb_line_edit_t* e = (gmb_line_edit_t*)h;
+    if (!le_reserve(e, e->len + 1)) return;
+    if (e->cursor < 0) e->cursor = 0;
+    if (e->cursor > e->len) e->cursor = e->len;
+    if (e->cursor < e->len)
+        memmove(e->cps + e->cursor + 1, e->cps + e->cursor,
+                (size_t)(e->len - e->cursor) * sizeof(unsigned int));
+    e->cps[e->cursor++] = ch;
+    e->len++;
+}
+
+int gmb_line_edit_abi_apply_key(void* h, int key_code)
+{
+    if (!h) return 0;
+    gmb_line_edit_t* e = (gmb_line_edit_t*)h;
+    switch (key_code)
+    {
+        case 8:  /* Backspace */
+            if (e->cursor <= 0) return 0;
+            e->cursor--;
+            if (e->cursor < e->len - 1)
+                memmove(e->cps + e->cursor, e->cursor + 1 < e->len ? e->cps + e->cursor + 1 : e->cps,
+                        (size_t)(e->len - e->cursor - 1) * sizeof(unsigned int));
+            e->len--;
+            return 1;
+        case 46: /* Delete */
+            if (e->cursor >= e->len) return 0;
+            if (e->cursor < e->len - 1)
+                memmove(e->cps + e->cursor, e->cps + e->cursor + 1,
+                        (size_t)(e->len - e->cursor - 1) * sizeof(unsigned int));
+            e->len--;
+            return 1;
+        case 37: /* LeftArrow */
+            if (e->cursor <= 0) return 0;
+            e->cursor--;
+            return 2;
+        case 39: /* RightArrow */
+            if (e->cursor >= e->len) return 0;
+            e->cursor++;
+            return 2;
+        case 36: /* Home */
+            e->cursor = 0;
+            return 2;
+        case 35: /* End */
+            e->cursor = e->len;
+            return 2;
+        default:
+            return 0;
+    }
+}
+
+static size_t le_utf8_len(unsigned int cp)
+{
+    if (cp < 0x80) return 1;
+    if (cp < 0x800) return 2;
+    if (cp < 0x10000) return 3;
+    return 4;
+}
+
+char* gmb_line_edit_abi_text(void* h)
+{
+    if (!h) return strdup("");
+    gmb_line_edit_t* e = (gmb_line_edit_t*)h;
+    size_t total = 0;
+    for (int i = 0; i < e->len; i++) total += le_utf8_len(e->cps[i]);
+    char* out = (char*)malloc(total + 1);
+    if (!out) return NULL;
+    size_t p = 0;
+    for (int i = 0; i < e->len; i++)
+    {
+        unsigned int cp = e->cps[i];
+        if (cp < 0x80)
+        {
+            out[p++] = (char)cp;
+        }
+        else if (cp < 0x800)
+        {
+            out[p++] = (char)(0xC0 | (cp >> 6));
+            out[p++] = (char)(0x80 | (cp & 0x3F));
+        }
+        else if (cp < 0x10000)
+        {
+            out[p++] = (char)(0xE0 | (cp >> 12));
+            out[p++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[p++] = (char)(0x80 | (cp & 0x3F));
+        }
+        else
+        {
+            out[p++] = (char)(0xF0 | (cp >> 18));
+            out[p++] = (char)(0x80 | ((cp >> 12) & 0x3F));
+            out[p++] = (char)(0x80 | ((cp >> 6) & 0x3F));
+            out[p++] = (char)(0x80 | (cp & 0x3F));
+        }
+    }
+    out[p] = '\0';
+    return out;
+}
+
+void gmb_line_edit_abi_free_str(char* s) { free(s); }

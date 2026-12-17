@@ -341,6 +341,7 @@ set(GMB_ALL_SRCS
     src/gmb_network.c
     src/gmb_http_parse.c
     src/gmb_http_jar_abi.c
+    src/gmb_line_edit_abi.c
     src/gmb_http_session.c
     src/gmb_archive.c
     src/gmb_ws_client.c

@@ -1,0 +1,49 @@
+// FILE: CommonLib.Keyboard.LineEditorNative.cs
+// Bridge P/Invoke all'editor di riga del runtime C condiviso (`gmb_line_edit_abi.c`,
+// esportato da gmb_runtime_core).
+using System;
+using System.Runtime.InteropServices;
+
+namespace CommonLib.Keyboard;
+
+internal static class LineEditorNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static LineEditorNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(LineEditorNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_new", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr New();
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Free(IntPtr h);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_text", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr Text(IntPtr h);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_free_str", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FreeStr(IntPtr s);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_cursor", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Cursor(IntPtr h);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_length", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int Length(IntPtr h);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_set_cursor", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void SetCursor(IntPtr h, int pos);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_insert", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Insert(IntPtr h, uint ch);
+
+    [DllImport(Lib, EntryPoint = "gmb_line_edit_abi_apply_key", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ApplyKey(IntPtr h, int keyCode);
+}
