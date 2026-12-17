@@ -1855,3 +1855,95 @@ void gmb_tui_show_cursor(void) { fputs("\x1b[?25h", stdout); fflush(stdout); }
 /* Imposta/legge il controllo a fuoco (indice nel registry). */
 void gmb_tui_control_focus(int i) { if (i >= 0 && i < g_reg_n) g_reg_focus = i; }
 long long gmb_tui_control_focused(void) { return g_reg_focus; }
+
+/* ---- EventDispatcher additivi (sprite collision / control event) ---- */
+#define GMB_EVT_ADD_MAX 64
+static int g_add_ctl_n = 0;
+static int g_add_ctl_ctrl[GMB_EVT_ADD_MAX];
+static int g_add_ctl_ev[GMB_EVT_ADD_MAX];
+static void (*g_add_ctl_fn[GMB_EVT_ADD_MAX])(void*);
+static void* g_add_ctl_ctx[GMB_EVT_ADD_MAX];
+static int g_add_spr_n = 0;
+static int g_add_spr_plural[GMB_EVT_ADD_MAX];
+static void (*g_add_spr_fn[GMB_EVT_ADD_MAX])(void*);
+static void* g_add_spr_ctx[GMB_EVT_ADD_MAX];
+
+void gmb_event_add_control_register(int control, int ev, void (*fn)(void*), void* ctx)
+{
+    if (!fn || g_add_ctl_n >= GMB_EVT_ADD_MAX) return;
+    int i = g_add_ctl_n++;
+    g_add_ctl_ctrl[i] = control;
+    g_add_ctl_ev[i] = ev;
+    g_add_ctl_fn[i] = fn;
+    g_add_ctl_ctx[i] = ctx;
+}
+
+void gmb_event_add_control_unregister(int control, int ev)
+{
+    int w = 0;
+    for (int i = 0; i < g_add_ctl_n; i++)
+    {
+        if (g_add_ctl_ctrl[i] == control && g_add_ctl_ev[i] == ev) continue;
+        g_add_ctl_ctrl[w] = g_add_ctl_ctrl[i];
+        g_add_ctl_ev[w] = g_add_ctl_ev[i];
+        g_add_ctl_fn[w] = g_add_ctl_fn[i];
+        g_add_ctl_ctx[w] = g_add_ctl_ctx[i];
+        w++;
+    }
+    g_add_ctl_n = w;
+}
+
+void gmb_event_add_control_dispatch(int control, int ev)
+{
+    void (*fns[GMB_EVT_ADD_MAX])(void*);
+    void* ctxs[GMB_EVT_ADD_MAX];
+    int n = 0;
+    for (int i = 0; i < g_add_ctl_n && n < GMB_EVT_ADD_MAX; i++)
+        if (g_add_ctl_ctrl[i] == control && g_add_ctl_ev[i] == ev)
+        {
+            fns[n] = g_add_ctl_fn[i];
+            ctxs[n] = g_add_ctl_ctx[i];
+            n++;
+        }
+    for (int i = 0; i < n; i++) fns[i](ctxs[i]);
+}
+
+void gmb_event_add_sprite_register(int plural, void (*fn)(void*), void* ctx)
+{
+    if (!fn || g_add_spr_n >= GMB_EVT_ADD_MAX) return;
+    int i = g_add_spr_n++;
+    g_add_spr_plural[i] = plural ? 1 : 0;
+    g_add_spr_fn[i] = fn;
+    g_add_spr_ctx[i] = ctx;
+}
+
+void gmb_event_add_sprite_unregister(int plural)
+{
+    int target = plural ? 1 : 0;
+    int w = 0;
+    for (int i = 0; i < g_add_spr_n; i++)
+    {
+        if (g_add_spr_plural[i] == target) continue;
+        g_add_spr_plural[w] = g_add_spr_plural[i];
+        g_add_spr_fn[w] = g_add_spr_fn[i];
+        g_add_spr_ctx[w] = g_add_spr_ctx[i];
+        w++;
+    }
+    g_add_spr_n = w;
+}
+
+void gmb_event_add_sprite_dispatch(int plural)
+{
+    int target = plural ? 1 : 0;
+    void (*fns[GMB_EVT_ADD_MAX])(void*);
+    void* ctxs[GMB_EVT_ADD_MAX];
+    int n = 0;
+    for (int i = 0; i < g_add_spr_n && n < GMB_EVT_ADD_MAX; i++)
+        if (g_add_spr_plural[i] == target)
+        {
+            fns[n] = g_add_spr_fn[i];
+            ctxs[n] = g_add_spr_ctx[i];
+            n++;
+        }
+    for (int i = 0; i < n; i++) fns[i](ctxs[i]);
+}

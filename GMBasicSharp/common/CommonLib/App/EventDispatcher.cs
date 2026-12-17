@@ -61,9 +61,9 @@ public sealed class EventDispatcher
     private readonly List<(int Kind, int Handle, GCHandle H)> _winHandles = new();
     private readonly List<(int Kind, GCHandle H)> _mouseHandles = new();
 
-    // Additivi (non nel dispatcher C).
-    private readonly List<(bool Plural, Action Handler)> _spriteCollisionHandlers = new();
-    private readonly List<(int Control, int Ev, Action Action)> _controlHandlers = new();
+    // Additivi (registri C in gmb_tui_app.c): qui solo gli handle GCHandle da liberare.
+    private readonly List<(bool Plural, GCHandle H)> _spriteHandles = new();
+    private readonly List<(int Control, int Ev, GCHandle H)> _controlHandles = new();
 
     private static int Encode(KeyCombination c) => (int)c.Key | ((int)c.Modifiers << 16);
 
@@ -150,24 +150,54 @@ public sealed class EventDispatcher
         }
     }
 
-    // ── Additivi C# ──
+    // ── Additivi (dispatch nel C) ──
     public void RegisterSpriteCollision(bool plural, Action handler)
     {
-        lock (_lock) _spriteCollisionHandlers.Add((plural, handler));
+        if (handler is null) return;
+        lock (_lock)
+        {
+            var h = GCHandle.Alloc(handler);
+            _spriteHandles.Add((plural, h));
+            EventDispatcherNative.AddSpriteRegister(plural ? 1 : 0, _keyTrampPtr, GCHandle.ToIntPtr(h));
+        }
     }
 
     public void UnregisterSpriteCollision(bool plural)
     {
-        lock (_lock) _spriteCollisionHandlers.RemoveAll(h => h.Plural == plural);
+        lock (_lock)
+        {
+            for (int i = _spriteHandles.Count - 1; i >= 0; i--)
+                if (_spriteHandles[i].Plural == plural)
+                { _spriteHandles[i].H.Free(); _spriteHandles.RemoveAt(i); }
+            EventDispatcherNative.AddSpriteUnregister(plural ? 1 : 0);
+        }
     }
 
-    public void RegisterControlEvent(int control, int ev, Action action) { lock (_lock) _controlHandlers.Add((control, ev, action)); }
-    public void UnregisterControlEvent(int control, int ev) { lock (_lock) _controlHandlers.RemoveAll(h => h.Control == control && h.Ev == ev); }
+    public void RegisterControlEvent(int control, int ev, Action action)
+    {
+        if (action is null) return;
+        lock (_lock)
+        {
+            var h = GCHandle.Alloc(action);
+            _controlHandles.Add((control, ev, h));
+            EventDispatcherNative.AddControlRegister(control, ev, _keyTrampPtr, GCHandle.ToIntPtr(h));
+        }
+    }
+
+    public void UnregisterControlEvent(int control, int ev)
+    {
+        lock (_lock)
+        {
+            for (int i = _controlHandles.Count - 1; i >= 0; i--)
+                if (_controlHandles[i].Control == control && _controlHandles[i].Ev == ev)
+                { _controlHandles[i].H.Free(); _controlHandles.RemoveAt(i); }
+            EventDispatcherNative.AddControlUnregister(control, ev);
+        }
+    }
+
     public void DispatchControlEvent(int control, int ev)
     {
-        List<Action> actions;
-        lock (_lock) actions = _controlHandlers.Where(h => h.Control == control && h.Ev == ev).Select(h => h.Action).ToList();
-        foreach (var a in actions) { try { a(); } catch { } }
+        lock (_lock) EventDispatcherNative.AddControlDispatch(control, ev);
     }
 
     // ── Dispatch ──
@@ -198,11 +228,6 @@ public sealed class EventDispatcher
     /// (invocato ad ogni tick con l'array aggiornato); false → handler singolo.</summary>
     public void DispatchSpriteCollision(bool plural)
     {
-        List<Action> actions;
-        lock (_lock)
-        {
-            actions = _spriteCollisionHandlers.Where(h => h.Plural == plural).Select(h => h.Handler).ToList();
-        }
-        foreach (var a in actions) { try { a(); } catch { } }
+        lock (_lock) EventDispatcherNative.AddSpriteDispatch(plural ? 1 : 0);
     }
 }

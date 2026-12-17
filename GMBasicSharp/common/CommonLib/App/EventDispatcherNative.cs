@@ -42,4 +42,17 @@ internal static class EventDispatcherNative
     internal static extern void UnregisterWindowH(IntPtr d, int kind, int handle);
     [DllImport(Lib, EntryPoint = "gmb_event_dispatcher_unregister_mouse", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void UnregisterMouse(IntPtr d, int kind);
+
+    [DllImport(Lib, EntryPoint = "gmb_event_add_control_register", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void AddControlRegister(int control, int ev, IntPtr fn, IntPtr ctx);
+    [DllImport(Lib, EntryPoint = "gmb_event_add_control_unregister", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void AddControlUnregister(int control, int ev);
+    [DllImport(Lib, EntryPoint = "gmb_event_add_control_dispatch", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void AddControlDispatch(int control, int ev);
+    [DllImport(Lib, EntryPoint = "gmb_event_add_sprite_register", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void AddSpriteRegister(int plural, IntPtr fn, IntPtr ctx);
+    [DllImport(Lib, EntryPoint = "gmb_event_add_sprite_unregister", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void AddSpriteUnregister(int plural);
+    [DllImport(Lib, EntryPoint = "gmb_event_add_sprite_dispatch", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void AddSpriteDispatch(int plural);
 }

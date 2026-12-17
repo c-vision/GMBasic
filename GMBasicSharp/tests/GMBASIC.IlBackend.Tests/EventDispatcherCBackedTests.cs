@@ -46,5 +46,30 @@ public class EventDispatcherCBackedTests
         ed.UnregisterMouse(mouseKind);
         ed.DispatchMouse(mouseKind, 1, 2);
         Assert.Equal(1, mouseHits);
+
+        int spriteHits = 0;
+        Action sprite = () => spriteHits++;
+        ed.UnregisterSpriteCollision(true);
+        ed.RegisterSpriteCollision(true, sprite);
+        ed.DispatchSpriteCollision(true);
+        Assert.Equal(1, spriteHits);
+        ed.DispatchSpriteCollision(false);
+        Assert.Equal(1, spriteHits);
+        ed.UnregisterSpriteCollision(true);
+        ed.DispatchSpriteCollision(true);
+        Assert.Equal(1, spriteHits);
+
+        int ctlHits = 0;
+        Action ctl = () => ctlHits++;
+        const int ctlId = 777, ctlEv = 888;
+        ed.UnregisterControlEvent(ctlId, ctlEv);
+        ed.RegisterControlEvent(ctlId, ctlEv, ctl);
+        ed.DispatchControlEvent(ctlId, ctlEv);
+        Assert.Equal(1, ctlHits);
+        ed.DispatchControlEvent(ctlId, ctlEv + 1);
+        Assert.Equal(1, ctlHits);
+        ed.UnregisterControlEvent(ctlId, ctlEv);
+        ed.DispatchControlEvent(ctlId, ctlEv);
+        Assert.Equal(1, ctlHits);
     }
 }

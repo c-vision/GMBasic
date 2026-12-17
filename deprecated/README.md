@@ -1113,6 +1113,17 @@ case-insensitive limitato alle finestre con flag `pixel`, parità del vecchio co
 Verifica: `PixelWindowCBackedTests` 1/1 (aggiunta ricerca per titolo); build standard
 verdi.
 
+## commonlib/app/ — additivi EventDispatcher (sprite collision/control) sul runtime C
+
+`EventDispatcher.cs`: le liste managed `_spriteCollisionHandlers`/`_controlHandlers` sono
+state sostituite da registri C in `gmb_tui_app.c` (`gmb_event_add_sprite_register/unregister/
+dispatch`, `gmb_event_add_control_register/unregister/dispatch`), con dispatch in C su
+snapshot dei callback (limite 64 per registro, come gli altri registri del dispatcher); in
+managed restano solo gli handle GCHandle per il ciclo di vita dei delegate e i trampolini.
+Bridge in `EventDispatcherNative.cs`. Originale già in `deprecated/commonlib/app/EventDispatcher.cs`.
+Verifica: `EventDispatcherCBackedTests` 1/1 (esteso a sprite collision e control event);
+build standard verdi.
+
 ## commonlib/crypto/ — rimossi i generatori random managed morti
 
 `CryptoUtils.cs`: rimossi `CoreRandomInt`, `CoreRandomDouble`, `CoreRandomNormal` e
