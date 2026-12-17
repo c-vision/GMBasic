@@ -81,6 +81,21 @@ public static class SettingsLoader
         }
     }
 
+    private static byte[][] PaletteFromFlat(IntPtr ptr, int count)
+    {
+        if (ptr == IntPtr.Zero || count <= 0) return [];
+        try
+        {
+            var flat = new byte[count * 3];
+            System.Runtime.InteropServices.Marshal.Copy(ptr, flat, 0, flat.Length);
+            var result = new byte[count][];
+            for (var i = 0; i < count; i++)
+                result[i] = [flat[i * 3], flat[i * 3 + 1], flat[i * 3 + 2]];
+            return result;
+        }
+        finally { SettingsLoaderNative.Free(ptr); }
+    }
+
     /// <summary>Merge con `app.settings` che ha la precedenza; risolve le palette in due passate.</summary>
     public static EffectiveSettings Merge(SystemSettings system, AppSettings? app)
     {
@@ -97,41 +112,45 @@ public static class SettingsLoader
             }
         }
 
-        // PASSATA 2: risoluzione delle palette per ogni configurazione console.
+        // PASSATA 2: risoluzione delle palette per ogni configurazione console (policy nel C).
         var consoleConfigsToProcess = app?.ConsoleConfiguration ?? system.ConsoleConfiguration;
         var resolvedConsoleConfigs = new List<ScreenConfig>();
         foreach (var config in consoleConfigsToProcess)
         {
             byte[][] finalPalette;
-
-            if (!string.IsNullOrEmpty(config.PaletteName) && config.PaletteData != null)
+            var inline = config.PaletteData;
+            int inlineCount = 0;
+            byte[]? inlineFlat = null;
+            if (inline is not null)
             {
-                try
+                inlineCount = inline.Length;
+                inlineFlat = new byte[inlineCount * 3];
+                for (var i = 0; i < inlineCount; i++)
                 {
-                    PaletteManager.RegisterPalette(config.PaletteName, config.PaletteData);
-                    finalPalette = config.PaletteData;
-                }
-                catch (Exception ex)
-                {
-                    Console.Error.WriteLine(
-                        $"[AVVISO] Impossibile registrare la palette inline '{config.PaletteName}': {ex.Message}. Verrà usata una palette di default.");
-                    finalPalette = PaletteManager.GetPalette("VGA16");
+                    var c = inline[i];
+                    if (c is null || c.Length == 0) continue;
+                    inlineFlat[i * 3] = c[0];
+                    inlineFlat[i * 3 + 1] = c.Length > 1 ? c[1] : (byte)0;
+                    inlineFlat[i * 3 + 2] = c.Length > 2 ? c[2] : (byte)0;
                 }
             }
-            else if (!string.IsNullOrEmpty(config.PaletteName))
+            var status = SettingsLoaderNative.ResolvePalette(config.PaletteName, inline is not null ? 1 : 0,
+                inlineFlat, inlineCount, out var rgbPtr, out var rgbCount);
+            if (status == 2)
+                Console.Error.WriteLine(
+                    $"[AVVISO] Impossibile registrare la palette inline '{config.PaletteName}'. Verrà usata una palette di default.");
+            else if (status == 3)
+                Console.Error.WriteLine(
+                    $"[AVVISO] Palette '{config.PaletteName}' non trovata. Verrà usata Console.");
+            if (status is 0 or 4)
             {
-                if (PaletteManager.TryGetPalette(config.PaletteName, out var foundPalette))
-                    finalPalette = foundPalette!;
-                else
-                {
-                    Console.Error.WriteLine(
-                        $"[AVVISO] Palette '{config.PaletteName}' non trovata. Verrà usata Console.");
-                    finalPalette = PaletteManager.GetPalette("Console");
-                }
+                SettingsLoaderNative.Free(rgbPtr);
+                finalPalette = inline ?? [];
             }
-            else if (config.PaletteData != null) finalPalette = config.PaletteData;
-            else finalPalette = PaletteManager.GetPalette("Console");
-
+            else
+            {
+                finalPalette = PaletteFromFlat(rgbPtr, rgbCount);
+            }
             resolvedConsoleConfigs.Add(config with { ResolvedPalette = finalPalette });
         }
 

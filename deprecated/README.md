@@ -997,3 +997,14 @@ con padding SHA-3 NIST), `gmb_hmac_md5`/`gmb_hmac_sha1` (RFC 2104). Bridge in
 `deprecated/commonlib/crypto/CryptoUtils.cs`.
 Verifica: `CryptoCBackedTests` 3/3 (aggiunti vettori SHA-224/SHA-384/SHA3-256/SHA3-512 e
 HMAC-MD5/HMAC-SHA1 RFC); build standard verdi.
+
+## commonlib/settings/ — risoluzione palette di SettingsLoader.Merge sul runtime C
+
+`SettingsLoader.Merge`: la policy di risoluzione della palette per ogni `ScreenConfig`
+(inline+nome con registrazione, lookup per nome, fallback `VGA16`/`Console`, inline senza
+nome) vive in `gmb_settingsabi_resolve_palette` (`gmb_settings_abi.c`), che usa il registro
+palette C (`gmb_color_palette_*`) e ritorna RGB piatto + status; restano in managed il
+flatten/unflatten `byte[][]` e i messaggi di avviso. Originale già in
+`deprecated/commonlib/settings/SettingsLoader.cs`.
+Verifica: `SettingsLoaderCBackedTests` 3/3 (nuovo test merge palette: nome, inline, fallback,
+inline senza nome, nome blank); build standard verdi.

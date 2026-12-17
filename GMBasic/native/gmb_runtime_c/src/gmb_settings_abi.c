@@ -4,6 +4,7 @@
 #include "gmb_settings_abi.h"
 #include "gmb_runtime.h"
 #include "gmb_fs_abi.h"
+#include "gmb_color_palette.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -268,4 +269,84 @@ char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char
     if (has_sys) gmb_val_free_temp_dict(sys);
     if (has_app) gmb_val_free_temp_dict(app);
     return out;
+}
+
+/* ── Risoluzione palette (SettingsLoader.Merge) ─────────────────────────────────────────── */
+static int sap_all_space(const char* s)
+{
+    if (!s) return 1;
+    for (const char* p = s; *p; p++)
+        if (*p != ' ' && *p != '\t' && *p != '\r' && *p != '\n' && *p != '\v' && *p != '\f') return 0;
+    return 1;
+}
+
+static int sap_copy(const unsigned char* rgb, int count, unsigned char** out_rgb, int* out_count)
+{
+    if (out_rgb) *out_rgb = NULL;
+    if (out_count) *out_count = 0;
+    if (count < 0) return -1;
+    if (count > 0)
+    {
+        if (!rgb) return -1;
+        unsigned char* buf = (unsigned char*)malloc((size_t)count * 3);
+        if (!buf) return -1;
+        memcpy(buf, rgb, (size_t)count * 3);
+        if (out_rgb) *out_rgb = buf; else free(buf);
+    }
+    if (out_count) *out_count = count;
+    return 0;
+}
+
+static int sap_fetch(const char* name, unsigned char** out_rgb, int* out_count)
+{
+    if (out_rgb) *out_rgb = NULL;
+    if (out_count) *out_count = 0;
+    int n = gmb_color_palette_count(name);
+    if (n < 0) return 0;  /* mancante */
+    if (n == 0) { if (out_count) *out_count = 0; return 1; }
+    unsigned char* buf = (unsigned char*)malloc((size_t)n * 3);
+    if (!buf) return -1;
+    int got = gmb_color_palette_get(name, buf, n);
+    if (got < 0) { free(buf); return -1; }
+    if (out_rgb) *out_rgb = buf; else free(buf);
+    if (out_count) *out_count = got;
+    return 1;
+}
+
+int gmb_settingsabi_resolve_palette(const char* name, int has_inline,
+                                    const unsigned char* inline_rgb, int inline_count,
+                                    unsigned char** out_rgb, int* out_count)
+{
+    if (out_rgb) *out_rgb = NULL;
+    if (out_count) *out_count = 0;
+    if (has_inline && inline_count < 0) return -1;
+    if (has_inline && inline_count > 0 && !inline_rgb) return -1;
+    int has_name = name && name[0] != '\0';
+
+    if (has_name && has_inline)
+    {
+        if (sap_all_space(name) ||
+            gmb_color_palette_register(name, inline_rgb, inline_count) == 0)
+        {
+            if (sap_fetch("VGA16", out_rgb, out_count) != 1) return -1;
+            return 2;
+        }
+        if (sap_copy(inline_rgb, inline_count, out_rgb, out_count) != 0) return -1;
+        return 0;
+    }
+    if (has_name)
+    {
+        int got = sap_fetch(name, out_rgb, out_count);
+        if (got < 0) return -1;
+        if (got == 1) return 1;
+        if (sap_fetch("Console", out_rgb, out_count) != 1) return -1;
+        return 3;
+    }
+    if (has_inline)
+    {
+        if (sap_copy(inline_rgb, inline_count, out_rgb, out_count) != 0) return -1;
+        return 4;
+    }
+    if (sap_fetch("Console", out_rgb, out_count) != 1) return -1;
+    return 5;
 }

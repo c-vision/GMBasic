@@ -25,6 +25,15 @@ void gmb_settingsabi_find_app(const char* project_root, char* out, size_t cap);
 int gmb_settingsabi_locate_system(const char* project_root, const char* explicit_path,
                                   const char* app_base, char* out, size_t cap);
 
+/* Risolve la palette di una ScreenConfig (SettingsLoader.Merge): nome registrato e/o dati
+ * inline RGB piatti (has_inline=1 anche se inline_count=0). Ritorna uno status:
+ * 0 = inline registrata, 1 = nome trovato, 2 = inline fallita -> VGA16,
+ * 3 = nome non trovato -> Console, 4 = inline senza nome, 5 = nessuna -> Console, -1 errore.
+ * out_rgb è malloc (gmb_settingsabi_free), out_count = numero colori. */
+int gmb_settingsabi_resolve_palette(const char* name, int has_inline,
+                                    const unsigned char* inline_rgb, int inline_count,
+                                    unsigned char** out_rgb, int* out_count);
+
 /* BuildRuntimeSettings (ProgramBundle): merge JSONC delle sole sezioni runtime
  * (paths, consoleConfiguration, engine) con app che vince chiave per chiave sugli oggetti;
  * ritorna JSON heap (liberare con gmb_settingsabi_free) o NULL se mancano entrambi i file. */

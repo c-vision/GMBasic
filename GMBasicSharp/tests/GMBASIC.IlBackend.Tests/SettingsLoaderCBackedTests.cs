@@ -1,6 +1,7 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/SettingsLoaderCBackedTests.cs
 // Verifica discovery/percorsi di SettingsLoader sul runtime C (gmb_settingsabi_*).
 using CommonLib;
+using CommonLib.Screens;
 using Xunit;
 
 namespace Basic.IlBackend.Tests;
@@ -63,5 +64,45 @@ public class SettingsLoaderCBackedTests
             finally { Directory.Delete(empty, true); }
         }
         finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void Merge_Risolve_Palette_Sul_C()
+    {
+        var inline = new byte[][] { [1, 2, 3], [4, 5, 6] };
+        var name = "PAL_TEST_" + Guid.NewGuid().ToString("N");
+        var sys = new SystemSettings
+        {
+            ConsoleConfiguration =
+            [
+                new ScreenConfig { PaletteName = "VGA16" },
+                new ScreenConfig { PaletteName = name, PaletteData = inline },
+                new ScreenConfig { PaletteName = "PAL_MISSING_XYZ" },
+                new ScreenConfig { PaletteData = inline },
+                new ScreenConfig(),
+            ]
+        };
+        var eff = SettingsLoader.Merge(sys, null);
+        var vga = PaletteManager.GetPalette("VGA16");
+        var console = PaletteManager.GetPalette("Console");
+
+        Assert.Equal(vga.Length, eff.ConsoleConfiguration[0].ResolvedPalette.Length);
+        Assert.Equal(vga[0], eff.ConsoleConfiguration[0].ResolvedPalette[0]);
+
+        Assert.Equal(inline.Length, eff.ConsoleConfiguration[1].ResolvedPalette.Length);
+        Assert.Equal(inline[1], eff.ConsoleConfiguration[1].ResolvedPalette[1]);
+        Assert.True(PaletteManager.TryGetPalette(name, out var registered));
+        Assert.Equal(inline.Length, registered!.Length);
+
+        Assert.Equal(console.Length, eff.ConsoleConfiguration[2].ResolvedPalette.Length);
+        Assert.Equal(inline[1], eff.ConsoleConfiguration[3].ResolvedPalette[1]);
+        Assert.Equal(console.Length, eff.ConsoleConfiguration[4].ResolvedPalette.Length);
+
+        var sys2 = new SystemSettings
+        {
+            ConsoleConfiguration = [new ScreenConfig { PaletteName = "   ", PaletteData = inline }]
+        };
+        var eff2 = SettingsLoader.Merge(sys2, null);
+        Assert.Equal(vga.Length, eff2.ConsoleConfiguration[0].ResolvedPalette.Length);
     }
 }

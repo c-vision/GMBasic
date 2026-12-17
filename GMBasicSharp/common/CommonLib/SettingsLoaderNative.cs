@@ -45,6 +45,13 @@ internal static class SettingsLoaderNative
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? explicitPath,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string? appBase, byte[] buf, nuint cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_resolve_palette", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int ResolvePalette([MarshalAs(UnmanagedType.LPUTF8Str)] string? name, int hasInline,
+        byte[]? inlineRgb, int inlineCount, out IntPtr outRgb, out int outCount);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Free(IntPtr p);
+
     internal static string ProjectDir(string input) => Read((b, c) => { p_project_dir(input, b, c); return 0; });
     internal static string FindApp(string projectRoot) => Read((b, c) => { p_find_app(projectRoot, b, c); return 0; });
     internal static string LocateSystem(string projectRoot, string? explicitPath, string? appBase)
