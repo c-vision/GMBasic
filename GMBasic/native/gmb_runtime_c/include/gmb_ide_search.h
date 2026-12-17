@@ -51,6 +51,14 @@ int  gmb_ide_text_find(const char* text, const char* term, int from, int flags,
 int  gmb_ide_text_find_back(const char* text, const char* term, int from, int flags,
                             gmb_ide_hit_t* hit);
 
+/* Tutte le occorrenze di `term` nel testo, dalla prima all'ultima, senza
+ * sovrapposizioni. Riempie `out` fino a `cap` hit e ritorna il TOTALE trovato
+ * (anche se maggiore di `cap`): l'host disegna le prime `cap`, il conteggio resta
+ * giusto. `out` può essere NULL (solo conteggio). GMB_IDE_FIND_WRAP è ignorato
+ * (qui si enumera, non si cerca in ciclo); term vuoto → 0. */
+int  gmb_ide_text_find_all(const char* text, const char* term, int flags,
+                           gmb_ide_hit_t* out, int cap);
+
 /* Sostituisce `term` con `repl`: la prima occorrenza (`all` = 0) o tutte (`all` != 0).
  * Scrive il testo risultante in `out` (troncato se non ci sta) e conta i rimpiazzi.
  * Ritorna la lunghezza scritta, -1 su argomenti non validi. */

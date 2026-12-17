@@ -88,6 +88,46 @@ int main(void)
         check(cell_is(buf, gw + 4, 0, 'w', ca.keyword_color), "TUI: parola aggiunta, ultima lettera");
     }
 
+    /* ricerca: le occorrenze del termine hanno lo sfondo dedicato (stesso nucleo
+     * gmb_ide_text_find_all della GUI) */
+    {
+        gmb_code_area_set_lines(&ca, lines, 3);
+        gmb_code_area_set_search(&ca, "x");
+        gmb_screen_clear(buf, GMB_CELLCOLOR_BLACK, GMB_CELLCOLOR_BLACK);
+        ca.ctrl.draw_fn(&ca, &ca.ctrl, buf);
+        {
+            gmb_screen_cell_t* h1 = cell_at(buf, gw + 4, 1);   /* 'x' in "Dim x As Long" */
+            gmb_screen_cell_t* h2 = cell_at(buf, gw + 0, 2);   /* 'x' in "x = 42" */
+            gmb_screen_cell_t* plain = cell_at(buf, gw + 0, 1); /* 'D', non occorrenza */
+            check(h1 && h1->character == 'x' &&
+                  gmb_cellcolor_eq(h1->bg_rgb, GMB_CELLCOLOR_DARKCYAN),
+                  "TUI: occorrenza evidenziata (riga 1)");
+            check(h2 && h2->character == 'x' &&
+                  gmb_cellcolor_eq(h2->bg_rgb, GMB_CELLCOLOR_DARKCYAN),
+                  "TUI: occorrenza evidenziata (riga 2)");
+            check(plain && !gmb_cellcolor_eq(plain->bg_rgb, GMB_CELLCOLOR_DARKCYAN),
+                  "TUI: non occorrenza senza sfondo di ricerca");
+        }
+        /* case-insensitive, come la ricerca smart */
+        gmb_code_area_set_search(&ca, "DIM");
+        gmb_screen_clear(buf, GMB_CELLCOLOR_BLACK, GMB_CELLCOLOR_BLACK);
+        ca.ctrl.draw_fn(&ca, &ca.ctrl, buf);
+        {
+            gmb_screen_cell_t* d = cell_at(buf, gw + 0, 1);
+            check(d && gmb_cellcolor_eq(d->bg_rgb, GMB_CELLCOLOR_DARKCYAN),
+                  "TUI: ricerca case-insensitive");
+        }
+        /* termine vuoto: nessuna evidenziazione */
+        gmb_code_area_set_search(&ca, "");
+        gmb_screen_clear(buf, GMB_CELLCOLOR_BLACK, GMB_CELLCOLOR_BLACK);
+        ca.ctrl.draw_fn(&ca, &ca.ctrl, buf);
+        {
+            gmb_screen_cell_t* d = cell_at(buf, gw + 0, 1);
+            check(d && !gmb_cellcolor_eq(d->bg_rgb, GMB_CELLCOLOR_DARKCYAN),
+                  "TUI: termine vuoto = nessuna evidenziazione");
+        }
+    }
+
     /* riga oltre il numero di righe: niente da disegnare, nessun crash */
     {
         gmb_code_area_set_lines(&ca, lines, 3);

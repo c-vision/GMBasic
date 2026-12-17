@@ -106,6 +106,32 @@ int main(void)
     check(gmb_ide_text_replace(out, sizeof out, doc, "", "x", 0, 0, &n) == -1,
           "replace: termine vuoto = errore");
 
+    /* ---- tutte le occorrenze ---------------------------------------------- */
+    {
+        gmb_ide_hit_t hits[8];
+        int total = gmb_ide_text_find_all(doc, "print", 0, hits, 8);
+        check(total == 2, "find_all: 'print' = 2 occorrenze");
+        check(hits[0].line == 2 && hits[0].col == 5 && hits[0].len == 5,
+              "find_all: prima hit 2:5 len 5");
+        check(hits[1].line == 3 && hits[1].col == 5, "find_all: seconda hit 3:5");
+        check(gmb_ide_text_find_all(doc, "PRINT", GMB_IDE_FIND_CASE, hits, 8) == 1,
+              "find_all: CASE prende solo la maiuscola");
+        check(gmb_ide_text_find_all("aaaa", "aa", 0, hits, 8) == 2,
+              "find_all: senza sovrapposizioni (aa in aaaa = 2)");
+        check(gmb_ide_text_find_all(doc, "print", 0, hits, 1) == 2 && hits[0].line == 2,
+              "find_all: cap 1 riempie una hit ma conta il totale");
+        check(gmb_ide_text_find_all(doc, "print", 0, NULL, 0) == 2,
+              "find_all: out NULL = solo conteggio");
+        check(gmb_ide_text_find_all(doc, "", 0, hits, 8) == 0,
+              "find_all: termine vuoto = 0");
+        check(gmb_ide_text_find_all(NULL, "x", 0, hits, 8) == 0,
+              "find_all: testo NULL = 0");
+        check(gmb_ide_text_find_all(doc, "Main", GMB_IDE_FIND_WORD, hits, 8) == 1,
+              "find_all: WORD trova 'Main' isolato");
+        check(gmb_ide_text_find_all(doc, "Mai", GMB_IDE_FIND_WORD, hits, 8) == 0,
+              "find_all: WORD ignora 'Mai' dentro 'Main'");
+    }
+
     /* ---- faccia FFI ------------------------------------------------------- */
     check(gmb_idef_find(doc, "print", 0, 0) == 15, "ffi find: offset 15");
     check(gmb_idef_hitline() == 2 && gmb_idef_hitcol() == 5 && gmb_idef_hitlen() == 5,

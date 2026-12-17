@@ -8,6 +8,7 @@
 #include "gmb_form.h"
 #include "gmb_graphics.h"
 #include "gmb_ide_indent.h"
+#include "gmb_ide_search.h"
 #include "gmb_ide_syntax.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -77,6 +78,17 @@ static int ca_line_classes(const gmb_code_area_t* ca, const char* line, int n,
     return n;
 }
 
+/* Occorrenze del termine di ricerca dentro una riga (0 se la ricerca è spenta).
+ * L'enumerazione è quella condivisa con la GUI (gmb_ide_text_find_all). */
+#define CA_MAX_SEARCH_HITS 64
+static int ca_line_hits(const gmb_code_area_t* ca, const char* line,
+                        gmb_ide_hit_t* hits)
+{
+    if (!ca->search_term[0]) return 0;
+    int total = gmb_ide_text_find_all(line, ca->search_term, 0, hits, CA_MAX_SEARCH_HITS);
+    return total > CA_MAX_SEARCH_HITS ? CA_MAX_SEARCH_HITS : total;
+}
+
 /* Disegno pixel di una riga: base in `fg`, poi ogni segmento omogeneo
  * ridisegnato sopra con il colore della sua classe sintattica. Gli offset
  * orizzontali usano la larghezza reale del font (gmb_gfx_text_width), non la
@@ -90,6 +102,25 @@ static void ca_draw_line_px(const gmb_code_area_t* ca, const char* line,
     int p = 0, xoff = 0;
     if (n > GMB_CODE_MAX_COLS - 1) n = GMB_CODE_MAX_COLS - 1;
     if (n < 0) n = 0;
+    /* sfondo delle occorrenze PRIMA del testo, così i glifi restano sopra */
+    {
+        gmb_ide_hit_t hits[CA_MAX_SEARCH_HITS];
+        int hn = ca_line_hits(ca, line, hits);
+        float scale = gmb_gfx_render_scale();
+        int th = (int)(gmb_gfx_text_height() / (scale > 0 ? scale : 1.0f));
+        for (int k = 0; k < hn; k++)
+        {
+            int s = hits[k].start, e = s + hits[k].len, x0, x1;
+            if (s >= n) continue;
+            if (e > n) e = n;
+            memcpy(tmp, line, (size_t)s); tmp[s] = '\0';
+            x0 = gmb_gfx_text_width(tmp);
+            memcpy(tmp, line, (size_t)e); tmp[e] = '\0';
+            x1 = gmb_gfx_text_width(tmp);
+            if (x1 > x0)
+                gmb_gfx_fill_rounded_rect(x + x0, y, x1 - x0, th, 0, 0x55008080u);
+        }
+    }
     gmb_gfx_draw_text(line, x, y, 0, (int)ca_col(fg));
     n = ca_line_classes(ca, line, n, cls);
     while (p < n)
@@ -172,9 +203,16 @@ static void codearea_draw(void* u, gmb_control_t* c, gmb_screen_buffer_t* buf)
         unsigned char cls[GMB_CODE_MAX_COLS];
         int x = c->x + gw;
         int n = ca_line_classes(ca, line, (int)strlen(line), cls);
+        gmb_ide_hit_t hits[CA_MAX_SEARCH_HITS];
+        int hn = ca_line_hits(ca, line, hits), hi = 0;
         for (int p = 0; p < n && x < c->x + gw + codeW; p++)
+        {
+            while (hi < hn && p >= hits[hi].start + hits[hi].len) hi++;
+            int in_hit = hi < hn && p >= hits[hi].start;
             gmb_screen_setchar(buf, x++, c->y + i, (unsigned char)line[p],
-                               ca_syn_color(ca, cls[p], fg), rowBg);
+                               ca_syn_color(ca, cls[p], fg),
+                               in_hit ? GMB_CELLCOLOR_DARKCYAN : rowBg);
+        }
     }
 
     gmb_cell_color_t track = { 0, 0, 100 };
@@ -418,6 +456,11 @@ void gmb_code_area_set_auto_indent(gmb_code_area_t* ca, int unit)
 {
     if (!ca) return;
     ca->auto_indent = unit > 0 ? unit : 0;
+}
+void gmb_code_area_set_search(gmb_code_area_t* ca, const char* term)
+{
+    if (!ca) return;
+    snprintf(ca->search_term, sizeof(ca->search_term), "%s", term ? term : "");
 }
 int gmb_code_area_gutter(const gmb_code_area_t* ca) { return gmb_codearea_gutter_width(ca->lines_count); }
 int gmb_code_area_cursor_line(const gmb_code_area_t* ca) { return ca ? ca->cursor_line : -1; }

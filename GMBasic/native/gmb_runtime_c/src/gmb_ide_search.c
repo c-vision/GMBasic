@@ -121,6 +121,41 @@ int gmb_ide_text_find_back(const char* text, const char* term, int from, int fla
     return 0;
 }
 
+int gmb_ide_text_find_all(const char* text, const char* term, int flags,
+                          gmb_ide_hit_t* out, int cap)
+{
+    if (!text || !term || !*term) return 0;
+    int len = (int)strlen(text);
+    int tlen = (int)strlen(term);
+    if (tlen > len) return 0;
+    if (cap < 0) cap = 0;
+    int n = 0;
+    /* riga/colonna calcolate in modo incrementale (at cresce sempre): niente O(n^2)
+     * quando le occorrenze sono tante */
+    int line = 1, line_start = 0, scan = 0;
+    /* qui la WRAP non ha senso: si enumera in un solo passaggio, senza cicli */
+    flags &= ~GMB_IDE_FIND_WRAP;
+    for (int at = 0; at + tlen <= len; ) {
+        if (match_at(text, at, term, tlen, flags)) {
+            if (out && n < cap) {
+                while (scan < at) {
+                    if (text[scan] == '\n') { line++; line_start = scan + 1; }
+                    scan++;
+                }
+                out[n].start = at;
+                out[n].len = tlen;
+                out[n].line = line;
+                out[n].col = at - line_start + 1;
+            }
+            n++;
+            at += tlen;
+        } else {
+            at++;
+        }
+    }
+    return n;
+}
+
 int gmb_ide_text_replace(char* out, int cap, const char* text,
                          const char* term, const char* repl,
                          int flags, int all, int* count)

@@ -312,6 +312,14 @@ void gmb_tui_code_set_auto_indent(int i, int unit)
     if (c && c->ctrl_kind == GMB_CK_CODEAREA) gmb_code_area_set_auto_indent((gmb_code_area_t*)c, unit);
 }
 
+/* FFI per l'IDE: evidenzia le occorrenze di `term` nel CodeArea i ("" = spegne).
+ * Stessa enumerazione del nucleo condiviso usato dalla GUI. */
+void gmb_tui_code_set_search(int i, const char* term)
+{
+    gmb_control_t* c = gmb_tui_control_at(i);
+    if (c && c->ctrl_kind == GMB_CK_CODEAREA) gmb_code_area_set_search((gmb_code_area_t*)c, term);
+}
+
 /* FFI per l'IDE: testo della riga n (0-based). Puntatore INTERNO (l'FFI legge la stringa). */
 const char* gmb_tui_code_line_text(int i, int n)
 {

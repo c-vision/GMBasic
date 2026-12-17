@@ -1814,6 +1814,7 @@ typedef struct gmb_code_area {
     gmb_cell_color_t keyword_color;
     gmb_cell_color_t gutter_color;
     int auto_indent;                    /* 0 = off; >0 = spazi per livello (Return/Tab rientrano) */
+    char search_term[GMB_CODE_MAX_COLS]; /* termine da evidenziare ("" = nessuno) */
 } gmb_code_area_t;
 void gmb_code_area_init(gmb_code_area_t* ca, int x, int y, int w, int h);
 void gmb_code_area_set_lines(gmb_code_area_t* ca, const char* const* lines, int n);
@@ -1826,6 +1827,9 @@ void gmb_code_area_add_keyword(gmb_code_area_t* ca, const char* kw);
 /* Auto-indent BASIC (0 = off, >0 = spazi per livello): Return e Tab rientrano il
  * blocco usando la regola condivisa di gmb_ide_indent.h. */
 void gmb_code_area_set_auto_indent(gmb_code_area_t* ca, int unit);
+/* Termine da evidenziare (sfondo delle occorrenze, case-insensitive); "" = off.
+ * L'enumerazione è il nucleo condiviso gmb_ide_text_find_all: stessa logica della GUI. */
+void gmb_code_area_set_search(gmb_code_area_t* ca, const char* term);
 int  gmb_code_area_gutter(const gmb_code_area_t* ca);
 int  gmb_code_area_cursor_line(const gmb_code_area_t* ca);
 typedef struct gmb_text_selection {
