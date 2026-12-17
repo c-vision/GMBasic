@@ -22,6 +22,12 @@ public class ScreenBuffer : IDisposable
     [DllImport(Lib)] private static extern void gmb_screen_get_cell(IntPtr b, int x, int y, int[] out10);
     [DllImport(Lib)] private static extern void gmb_screen_set_cell(IntPtr b, int x, int y, int ch, int attrs,
         int fgr, int fgg, int fgb, int fgd, int bgr, int bgg, int bgb, int bgd);
+    [DllImport(Lib)] private static extern int gmb_screen_setstring_opts(IntPtr b, int x, int y,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string s, GColor fg, int useFg, GColor bg, int useBg);
+    [DllImport(Lib)] private static extern int gmb_screen_setstring_n_opts(IntPtr b, int x, int y,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string s, int maxChars, GColor fg, int useFg, GColor bg, int useBg);
+    [DllImport(Lib)] private static extern void gmb_screen_fillrect_opts(IntPtr b, int top, int left,
+        int bottom, int right, uint ch, GColor fg, int useFg, GColor bg, int useBg);
 
     // gmb_cell_color_t { uint8 r,g,b; bool is_default; } = 4 byte.
     [StructLayout(LayoutKind.Sequential)]
@@ -91,23 +97,25 @@ public class ScreenBuffer : IDisposable
 
     public void SetString(int x, int y, string s, CellColor? fg = null, CellColor? bg = null)
     {
-        for (var i = 0; i < s.Length; i++)
-            SetChar(x + i, y, s[i], fg, bg);
+        gmb_screen_setstring_opts(_b, x, y, s ?? "",
+            ToG(fg ?? CellColor.White), fg is null ? 0 : 1,
+            ToG(bg ?? CellColor.Black), bg is null ? 0 : 1);
     }
 
     public void FillRect(int top, int left, int bottom, int right, char ch,
                          CellColor? fg = null, CellColor? bg = null)
     {
-        for (var y = top; y <= bottom && y < Height; y++)
-            for (var x = left; x <= right && x < Width; x++)
-                SetChar(x, y, ch, fg, bg);
+        gmb_screen_fillrect_opts(_b, top, left, bottom, right, ch,
+            ToG(fg ?? CellColor.White), fg is null ? 0 : 1,
+            ToG(bg ?? CellColor.Black), bg is null ? 0 : 1);
     }
 
     public int SetStringN(int x, int y, string s, int maxLen, CellColor? fg = null, CellColor? bg = null)
     {
         var n = Math.Min(s.Length, maxLen);
-        for (var i = 0; i < n; i++)
-            SetChar(x + i, y, s[i], fg, bg);
+        gmb_screen_setstring_n_opts(_b, x, y, s ?? "", n,
+            ToG(fg ?? CellColor.White), fg is null ? 0 : 1,
+            ToG(bg ?? CellColor.Black), bg is null ? 0 : 1);
         return x + n;
     }
 

@@ -218,6 +218,62 @@ int gmb_screen_setstring_n(gmb_screen_buffer_t* b, int x, int y, const char* s,
     return cx;
 }
 
+/* Varianti "keep colors" per ScreenBuffer C#: se use_fg/use_bg e' 0 conserva il colore
+ * esistente della cella (semantica SetChar con fg/bg nullable). */
+static void screen_setchar_opts(gmb_screen_buffer_t* b, int x, int y, uint32_t ch,
+                                gmb_cell_color_t fg, int use_fg,
+                                gmb_cell_color_t bg, int use_bg)
+{
+    if (!b) return;
+    if ((!use_fg || !use_bg) && b->cells && x >= 0 && x < b->width && y >= 0 && y < b->height)
+    {
+        const gmb_screen_cell_t* c = &b->cells[(size_t)y * b->width + x];
+        if (!use_fg) fg = c->fg_rgb;
+        if (!use_bg) bg = c->bg_rgb;
+    }
+    gmb_screen_setchar(b, x, y, ch, fg, bg);
+}
+
+int gmb_screen_setstring_opts(gmb_screen_buffer_t* b, int x, int y, const char* s,
+                              gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg)
+{
+    if (!b || !s) return x;
+    int cx = x;
+    const char* p = s;
+    while (*p)
+    {
+        screen_setchar_opts(b, cx, y, utf8_first(p), fg, use_fg, bg, use_bg);
+        p += utf8_len(p);
+        cx++;
+    }
+    return cx;
+}
+
+int gmb_screen_setstring_n_opts(gmb_screen_buffer_t* b, int x, int y, const char* s, int max_chars,
+                                gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg)
+{
+    if (!b || !s) return x;
+    int cx = x, n = 0;
+    const char* p = s;
+    while (*p && n < max_chars)
+    {
+        screen_setchar_opts(b, cx, y, utf8_first(p), fg, use_fg, bg, use_bg);
+        p += utf8_len(p);
+        cx++;
+        n++;
+    }
+    return cx;
+}
+
+void gmb_screen_fillrect_opts(gmb_screen_buffer_t* b, int top, int left, int bottom, int right,
+                              uint32_t ch, gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg)
+{
+    if (!b) return;
+    for (int y = top; y <= bottom && y < b->height; y++)
+        for (int x = left; x <= right && x < b->width; x++)
+            screen_setchar_opts(b, x, y, ch, fg, use_fg, bg, use_bg);
+}
+
 void gmb_screen_fillrect(gmb_screen_buffer_t* b, int top, int left, int bottom, int right,
                          uint32_t ch, gmb_cell_color_t fg, gmb_cell_color_t bg)
 {

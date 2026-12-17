@@ -194,6 +194,15 @@ int gmb_screen_setstring(gmb_screen_buffer_t* b, int x, int y, const char* s,
 /* SetStringN: come sopra ma max max_chars celle. Ritorna x avanzato. */
 int gmb_screen_setstring_n(gmb_screen_buffer_t* b, int x, int y, const char* s,
                            int max_chars, gmb_cell_color_t fg, gmb_cell_color_t bg);
+/* Varianti ScreenBuffer C# (fg/bg nullable per cella): use_fg/use_bg=0 conserva il colore
+ * esistente della cella; utf8-first per codepoint. Ritornano x avanzato. */
+int gmb_screen_setstring_opts(gmb_screen_buffer_t* b, int x, int y, const char* s,
+                              gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg);
+int gmb_screen_setstring_n_opts(gmb_screen_buffer_t* b, int x, int y, const char* s, int max_chars,
+                                gmb_cell_color_t fg, int use_fg, gmb_cell_color_t bg, int use_bg);
+void gmb_screen_fillrect_opts(gmb_screen_buffer_t* b, int top, int left, int bottom, int right,
+                              uint32_t ch, gmb_cell_color_t fg, int use_fg,
+                              gmb_cell_color_t bg, int use_bg);
 /* FillRect(top,left,bottom,right) inclusivi, specchio FillRect C#. */
 void gmb_screen_fillrect(gmb_screen_buffer_t* b, int top, int left, int bottom, int right,
                          uint32_t ch, gmb_cell_color_t fg, gmb_cell_color_t bg);

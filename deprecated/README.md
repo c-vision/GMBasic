@@ -775,3 +775,13 @@ soname versionati (`libzstd.1.5.7.dylib` → `libzstd.dylib`) vivono in `gmb_lib
 l'orchestrazione HTTP (`ArchiveFetcher`/C), i modelli e i log. Originale in
 `deprecated/commonlib/libs/LibsResolver.cs`.
 Verifica: nuovo `LibsResolverCBackedTests` 2/2; build standard verdi.
+
+## commonlib/tui/ — ScreenBuffer scrittura testo/rettangolo sul runtime C (1 file, 141 righe)
+
+`ScreenBuffer.cs`: `SetString`, `SetStringN` e `FillRect` (scrittura UTF-8 codepoint per
+codepoint e riempimento rettangolare, con clipping e conservazione per-cella dei colori
+quando fg/bg sono null) vivono in `gmb_screen_setstring_opts`, `gmb_screen_setstring_n_opts`
+e `gmb_screen_fillrect_opts` (`gmb_screen_buffer.c`, lib `gmb_screen`). Restano adapter
+C# le chiamate singole `SetChar`, la vista `CellsView` e la creazione/distruzione handle.
+Originale in `deprecated/commonlib/tui/ScreenBuffer.cs`.
+Verifica: nuovo `ScreenBufferCBackedTests` 1/1; build standard verdi.
