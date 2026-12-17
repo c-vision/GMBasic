@@ -1,5 +1,6 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/ProgramBundleCBackedTests.cs
 // Verifica copy-if-newer / write-if-changed di ProgramBundle sul runtime C (gmb_fsabi_*).
+using System.Reflection;
 using CommonLib;
 using Xunit;
 
@@ -38,6 +39,43 @@ public class ProgramBundleCBackedTests
             var third = ProgramBundle.CopyNextTo(outDir, main);
             Assert.Contains(outSettings, third);
             Assert.Contains("0.7", File.ReadAllText(outSettings));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public void CopyTree_And_TopFiles_Newer_Sul_C()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_tree_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var src = Path.Combine(root, "src");
+            var sub = Path.Combine(src, "sub");
+            Directory.CreateDirectory(sub);
+            File.WriteAllText(Path.Combine(src, "a.txt"), "x");
+            File.WriteAllText(Path.Combine(sub, "b.txt"), "y");
+            var dst = Path.Combine(root, "dst");
+            var type = typeof(ProgramBundle).Assembly.GetType("CommonLib.FileSystemUtilsNative")!;
+            var tree = type.GetMethod("CopyTreeNewer", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var first = (string?)tree.Invoke(null, new object[] { src, dst });
+            Assert.Contains(Path.Combine(dst, "a.txt"), first);
+            Assert.Contains(Path.Combine(dst, "sub", "b.txt"), first);
+            Assert.Equal("x", File.ReadAllText(Path.Combine(dst, "a.txt")));
+            Assert.Equal("y", File.ReadAllText(Path.Combine(dst, "sub", "b.txt")));
+            var second = (string?)tree.Invoke(null, new object[] { src, dst });
+            Assert.Equal("", second);
+            File.WriteAllText(Path.Combine(src, "a.txt"), "contenuto piu lungo");
+            var third = (string?)tree.Invoke(null, new object[] { src, dst });
+            Assert.Contains(Path.Combine(dst, "a.txt"), third);
+            Assert.Equal("contenuto piu lungo", File.ReadAllText(Path.Combine(dst, "a.txt")));
+
+            var dstTop = Path.Combine(root, "dstTop");
+            var top = type.GetMethod("CopyTopFilesNewer", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)!;
+            var lines = (string?)top.Invoke(null, new object[] { src, dstTop });
+            Assert.Contains(Path.Combine(dstTop, "a.txt"), lines);
+            Assert.DoesNotContain("b.txt", lines);
+            Assert.False(File.Exists(Path.Combine(dstTop, "sub", "b.txt")));
         }
         finally { Directory.Delete(root, true); }
     }

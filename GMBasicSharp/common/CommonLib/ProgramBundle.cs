@@ -86,12 +86,7 @@ public static class ProgramBundle
             if (Directory.Exists(resSrc))
             {
                 var resDst = Path.Combine(outputDir, "Resources");
-                foreach (var f in Directory.EnumerateFiles(resSrc, "*", SearchOption.TopDirectoryOnly))
-                {
-                    var dst = Path.Combine(resDst, Path.GetFileName(f));
-                    Directory.CreateDirectory(resDst);
-                    CopyIfNewer(f, dst, written, log);
-                }
+                AddCopiedLines(FileSystemUtilsNative.CopyTopFilesNewer(resSrc, resDst), written, log);
             }
         }
         catch { /* niente asset condivisi: si compila comunque */ }
@@ -239,14 +234,21 @@ public static class ProgramBundle
                 log?.Invoke($"[bundle] {kind} '{name}' non trovato in {srcRoot}: non copiato");
                 continue;
             }
-            foreach (var f in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
-            {
-                var rel = Path.GetRelativePath(src, f);
-                var dst = Path.Combine(outputDir, kind, name, rel);
-                var before = written.Count;
-                CopyIfNewer(f, dst, written, null);
-                if (written.Count > before) n++;
-            }
+            var dstRoot = Path.Combine(outputDir, kind, name);
+            n += AddCopiedLines(FileSystemUtilsNative.CopyTreeNewer(src, dstRoot), written, null);
+        }
+        return n;
+    }
+
+    private static int AddCopiedLines(string? lines, List<string> written, Action<string>? log)
+    {
+        if (string.IsNullOrEmpty(lines)) return 0;
+        var n = 0;
+        foreach (var line in lines.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            written.Add(line);
+            log?.Invoke($"[bundle] {Path.GetFileName(line)}");
+            n++;
         }
         return n;
     }

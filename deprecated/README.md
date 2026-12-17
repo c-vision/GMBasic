@@ -848,3 +848,14 @@ piatte `gmb_mxf_identity`, `gmb_mxf_equal_tol`, `gmb_mxf_swap_rows`, `gmb_mxf_sw
 di `gmb_matrix_flat.c` (lib `gmb_matrix_flat`). Restano rappresentazione `_data`, accesso
 per indice, `ToString` e serializzazione CSV/JSON host.
 Verifica: `NumericsCBackedTests` 17/17; build standard verdi.
+
+## commonlib/bundle/ — copy tree/top-level di ProgramBundle sul runtime C
+
+`ProgramBundle.cs`: la copia di `Resources/` (solo file top-level) e quella ricorsiva delle
+cartelle dichiarate in `skills`/`plugins` (`CopyDeclared`) non usano più
+`Directory.EnumerateFiles`/`Path.GetRelativePath` gestiti: delegano a
+`gmb_fsabi_copy_top_files_newer` e `gmb_fsabi_copy_tree_newer` in `gmb_fs_abi.c` (copy-if-newer
+per ogni file, lista destinazioni copiate separata da `\n`). Restano host adapter JSON
+`app.settings.json`, merge sezioni runtime e scrittura config. Originale già in
+`deprecated/commonlib/bundle/ProgramBundle.cs`.
+Verifica: `ProgramBundleCBackedTests` 2/2; build standard verdi.

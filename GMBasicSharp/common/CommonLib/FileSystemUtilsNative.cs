@@ -119,7 +119,27 @@ internal static class FileSystemUtilsNative
     private static extern int p_write_if_changed([MarshalAs(UnmanagedType.LPUTF8Str)] string dst, byte[] content, nuint len);
     [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_if_newer", CallingConvention = CallingConvention.Cdecl)]
     private static extern int p_copy_if_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_tree_newer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_copy_tree_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_copy_top_files_newer", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr p_copy_top_files_newer([MarshalAs(UnmanagedType.LPUTF8Str)] string src, [MarshalAs(UnmanagedType.LPUTF8Str)] string dst);
+    [DllImport(Lib, EntryPoint = "gmb_fsabi_free", CallingConvention = CallingConvention.Cdecl)]
+    private static extern void p_fsabi_free(IntPtr p);
     internal static bool SamePath(string a, string b) => p_same_path(a, b) != 0;
     internal static int WriteIfChanged(string dst, byte[] content) => p_write_if_changed(dst, content, (nuint)content.Length);
     internal static int CopyIfNewer(string src, string dst) => p_copy_if_newer(src, dst);
+    internal static string? CopyTreeNewer(string src, string dst)
+    {
+        var p = p_copy_tree_newer(src, dst);
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_fsabi_free(p); }
+    }
+    internal static string? CopyTopFilesNewer(string src, string dst)
+    {
+        var p = p_copy_top_files_newer(src, dst);
+        if (p == IntPtr.Zero) return null;
+        try { return Marshal.PtrToStringUTF8(p) ?? string.Empty; }
+        finally { p_fsabi_free(p); }
+    }
 }

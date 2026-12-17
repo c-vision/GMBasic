@@ -35,6 +35,13 @@ int       gmb_fsabi_same_path(const char* a, const char* b);
 int       gmb_fsabi_write_if_changed(const char* dst, const char* content, size_t len);
 int       gmb_fsabi_copy_if_newer(const char* src, const char* dst);
 
+/* Copia albero/file top-level in dst solo se mancanti o più vecchi (stessa regola di
+ * copy_if_newer). Ritorna stringa malloc con i path destinazione copiati separati da '\n'
+ * (vuota se nessuno), NULL se la sorgente non è una directory. Liberare con gmb_fsabi_free. */
+char*     gmb_fsabi_copy_tree_newer(const char* src_dir, const char* dst_dir);
+char*     gmb_fsabi_copy_top_files_newer(const char* src_dir, const char* dst_dir);
+void      gmb_fsabi_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif

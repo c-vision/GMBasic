@@ -501,3 +501,92 @@ int gmb_fsabi_copy_if_newer(const char* src, const char* dst)
     int rc = fs_copy_one(src, dst);
     return rc == 0 ? 1 : -1;
 }
+
+typedef struct { char* buf; size_t len, cap; int ok; } fs_paths_t;
+
+static void fs_paths_append(fs_paths_t* p, const char* path)
+{
+    if (!p->ok) return;
+    size_t n = strlen(path);
+    if (p->len + n + 2 > p->cap)
+    {
+        size_t nc = p->cap ? p->cap * 2 : 1024;
+        while (nc < p->len + n + 2) nc *= 2;
+        char* nb = (char*)realloc(p->buf, nc);
+        if (!nb) { p->ok = 0; return; }
+        p->buf = nb; p->cap = nc;
+    }
+    memcpy(p->buf + p->len, path, n);
+    p->len += n;
+    p->buf[p->len++] = '\n';
+    p->buf[p->len] = '\0';
+}
+
+static void fs_copy_tree_rec(const char* src, const char* dst, fs_paths_t* paths, int* count)
+{
+    DIR* d = opendir(src);
+    if (!d) return;
+    struct dirent* e;
+    while ((e = readdir(d)) != NULL)
+    {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+        char s[4096], t[4096];
+        snprintf(s, sizeof(s), "%s/%s", src, e->d_name);
+        snprintf(t, sizeof(t), "%s/%s", dst, e->d_name);
+        struct stat st;
+        if (stat(s, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode))
+        {
+            fs_copy_tree_rec(s, t, paths, count);
+        }
+        else if (S_ISREG(st.st_mode))
+        {
+            if (gmb_fsabi_copy_if_newer(s, t) == 1)
+            {
+                fs_paths_append(paths, t);
+                (*count)++;
+            }
+        }
+    }
+    closedir(d);
+}
+
+char* gmb_fsabi_copy_tree_newer(const char* src_dir, const char* dst_dir)
+{
+    if (!src_dir || !*src_dir || !dst_dir || !*dst_dir || !fs_isdir(src_dir)) return NULL;
+    fs_paths_t paths = {0};
+    paths.ok = 1;
+    int count = 0;
+    fs_copy_tree_rec(src_dir, dst_dir, &paths, &count);
+    if (!paths.buf) return strdup("");
+    if (!paths.ok) { free(paths.buf); return NULL; }
+    return paths.buf;
+}
+
+char* gmb_fsabi_copy_top_files_newer(const char* src_dir, const char* dst_dir)
+{
+    if (!src_dir || !*src_dir || !dst_dir || !*dst_dir || !fs_isdir(src_dir)) return NULL;
+    fs_paths_t paths = {0};
+    paths.ok = 1;
+    DIR* d = opendir(src_dir);
+    if (d)
+    {
+        struct dirent* e;
+        while ((e = readdir(d)) != NULL)
+        {
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
+            char s[4096], t[4096];
+            snprintf(s, sizeof(s), "%s/%s", src_dir, e->d_name);
+            snprintf(t, sizeof(t), "%s/%s", dst_dir, e->d_name);
+            struct stat st;
+            if (stat(s, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+            if (gmb_fsabi_copy_if_newer(s, t) == 1) fs_paths_append(&paths, t);
+        }
+        closedir(d);
+    }
+    if (!paths.buf) return strdup("");
+    if (!paths.ok) { free(paths.buf); return NULL; }
+    return paths.buf;
+}
+
+void gmb_fsabi_free(void* p) { free(p); }
