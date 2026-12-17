@@ -92,15 +92,8 @@ public static class BspRuntime
     }
 
     // ─── Resa memoizzata (opt-in) ────────────────────────────────────────────────
-    // Il costo per richiesta di una pagina è l'ESECUZIONE (misurato: ~2 ms per una pagina
-    // da 47 KB con 6 query; host+VM costano ~0,07 ms). Con molti client in polling la stessa
-    // pagina viene rieseguita identica decine di volte al secondo: qui si memoizza il CORPO
-    // per una finestra breve (TTL configurabile, 0 = disattivato) e si serve con ETag/304.
-    // Chiave = path + query string (una pagina può dipendere da QUERY).
-    private static readonly ConcurrentDictionary<string, Rendered> _renderCache = new();
-
-    private sealed record Rendered(byte[] Body, DateTime At);
-
+    // La cache (chiave, body, TTL, invalidazione per prefisso) vive nel runtime C
+    // (`gmb_bsp_cache_abi.c`, `gmb_bsp_rc_*`). Qui restano TTL e API public.
     /// <summary>TTL della resa memoizzata in ms (0 = nessuna cache: si esegue sempre la pagina).</summary>
     public static int RenderCacheTtlMs { get; set; }
 
@@ -134,34 +127,22 @@ public static class BspRuntime
     }
 
     public static byte[]? RenderGet(string key)
-    {
-        if (RenderCacheTtlMs <= 0) return null;
-        if (!_renderCache.TryGetValue(key, out var r)) return null;
-        if ((DateTime.UtcNow - r.At).TotalMilliseconds > RenderCacheTtlMs)
-        {
-            _renderCache.TryRemove(key, out _);
-            return null;
-        }
-        return r.Body;
-    }
+        => RenderCacheTtlMs <= 0 ? null : BspRuntimeNative.RenderGet(key, RenderCacheTtlMs);
 
     public static void RenderPut(string key, byte[] body)
     {
         if (RenderCacheTtlMs <= 0) return;
-        _renderCache[key] = new Rendered(body, DateTime.UtcNow);
+        BspRuntimeNative.RenderPut(key, body ?? []);
     }
 
     /// <summary>Invalida la resa memoizzata di una pagina (tutte le chiavi con quel prefisso).</summary>
     public static void RenderInvalidate(string pagePath)
-    {
-        foreach (var k in _renderCache.Keys)
-            if (k.StartsWith(pagePath, StringComparison.Ordinal)) _renderCache.TryRemove(k, out _);
-    }
+        => BspRuntimeNative.RenderInvalidate(pagePath);
 
     public static void ClearAll()
     {
         _pageCache.Clear();
-        _renderCache.Clear();
+        BspRuntimeNative.RenderClear();
     }
 
     // ─── HTTP: ETag, 304, gzip ───────────────────────────────────────────────────

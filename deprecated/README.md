@@ -869,3 +869,14 @@ equivalente a `double.ToString(InvariantCulture)` (`-0`, `NaN`, `Infinity`, sogl
 scientifica `E±NN`). Restano host adapter `File.WriteAllText`/`File.Exists` e la
 costruzione `SimdMatrix`. Originale in `deprecated/commonlib/numerics/SimdMatrix.Serialization.cs`.
 Verifica: nuovo `SimdMatrixSerializationCBackedTests` 1/1; build standard verdi.
+
+## commonlib/http/ — cache render BSP sul runtime C
+
+`BspRuntime.cs`: `RenderGet`, `RenderPut`, `RenderInvalidate` e `ClearAll` non usano più la
+cache managed `_renderCache`; la cache (chiave, body, TTL, invalidazione per prefisso, mutex,
+timestamp monotonic) vive in `gmb_bsp_cache_abi.c` (`gmb_bsp_rc_put/get/invalidate/clear/free`).
+Il bridge P/Invoke è `BspRuntimeNative.cs`. Restano facciata API (TTL `RenderCacheTtlMs`,
+`ClearAll` per la cache dei chunk P-Code) e selezione motore. L'originale pre-migrazione è in
+`deprecated/commonlib/http/BspRuntime.cs` (l'archivio del commit `76d8a063`, che copre gli
+helper HTTP, è preservato).
+Verifica: `BspRuntimeCBackedTests` 2/2; build standard verdi.

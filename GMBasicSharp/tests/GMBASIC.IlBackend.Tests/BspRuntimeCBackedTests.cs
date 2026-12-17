@@ -32,4 +32,33 @@ public class BspRuntimeCBackedTests
         gz.CopyTo(outMs);
         Assert.Equal(body, outMs.ToArray());
     }
+
+    [Fact]
+    public void RenderCache_Ttl_Invalidate_Clear_Sul_C()
+    {
+        var old = BspRuntime.RenderCacheTtlMs;
+        try
+        {
+            BspRuntime.ClearAll();
+            BspRuntime.RenderCacheTtlMs = 0;
+            BspRuntime.RenderPut("key0", new byte[] { 9 });
+            Assert.Null(BspRuntime.RenderGet("key0"));
+
+            BspRuntime.RenderCacheTtlMs = 60000;
+            BspRuntime.RenderPut("page1?x=1", new byte[] { 1, 2 });
+            Assert.Equal(new byte[] { 1, 2 }, BspRuntime.RenderGet("page1?x=1"));
+            BspRuntime.RenderInvalidate("page1");
+            Assert.Null(BspRuntime.RenderGet("page1?x=1"));
+
+            BspRuntime.RenderPut("page2", new byte[] { 3 });
+            Assert.Equal(new byte[] { 3 }, BspRuntime.RenderGet("page2"));
+            BspRuntime.ClearAll();
+            Assert.Null(BspRuntime.RenderGet("page2"));
+        }
+        finally
+        {
+            BspRuntime.RenderCacheTtlMs = old;
+            BspRuntime.ClearAll();
+        }
+    }
 }

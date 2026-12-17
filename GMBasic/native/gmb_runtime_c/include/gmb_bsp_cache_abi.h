@@ -1,0 +1,24 @@
+/* ============================================================================
+ * gmb_bsp_cache_abi.h — cache di resa BSP (TTL, invalidazione per prefisso) in C
+ * condiviso per CommonLib.Http.BspRuntime.
+ * ============================================================================ */
+#ifndef GMB_BSP_CACHE_ABI_H
+#define GMB_BSP_CACHE_ABI_H
+
+#include <stddef.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int  gmb_bsp_rc_put(const char* key, const unsigned char* data, size_t len);
+int  gmb_bsp_rc_get(const char* key, int ttl_ms, unsigned char** out_data, size_t* out_len);
+void gmb_bsp_rc_invalidate(const char* prefix);
+void gmb_bsp_rc_clear(void);
+void gmb_bsp_rc_free(void* p);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* GMB_BSP_CACHE_ABI_H */
