@@ -177,6 +177,8 @@ void gmb_tui_control_clear_errors(int i);
 /* FFI-friendly (BASIC): ritorni `const char*` su buffer statico; setter per indice. */
 const char* gmb_tui_control_text_ptr(int i);                 /* CodeArea: righe '\n'-unite; ListBox: selezionato */
 void gmb_tui_control_set_text(int i, const char* text);      /* split su '\n' -> righe CodeArea / voci ListBox */
+void gmb_tui_control_set_text_by_name(const char* name, const char* text); /* idem, risolve il controllo per nome */
+void gmb_tui_tab_set_items(const char* name, const char* items); /* TAB per nome: voci separate da '|' */
 void gmb_tui_control_set_errors(int i, const char* lines_1based); /* squiggle: righe 1-based, sep '|' o ';' */
 long long gmb_code_area_goto_line(int i, int line);               /* riga cursore CodeArea (0-based), -1 se non CodeArea */
 long long gmb_code_area_goto_pos(int i, int line, int col);       /* riga+colonna cursore (0-based), -1 se non CodeArea */

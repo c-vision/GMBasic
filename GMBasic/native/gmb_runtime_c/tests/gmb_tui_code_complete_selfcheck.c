@@ -217,6 +217,70 @@ int main(void)
         check(gmb_tui_code_cursor_col(code) == 7, "flow: caret dopo la voce inserita");
     }
 
+    /* ---- set_text: la ListBox accetta anche '|', come le factory ------------ */
+    {
+        gmb_tui_controls_reset();
+        gmb_tui_add_listbox(0, 0, 20, 4, "");
+        int lb = gmb_tui_control_count() - 1;
+        gmb_tui_control_set_text(lb, "alpha|beta|gamma");
+        gmb_tui_control_set_sel(lb, 1);
+        check(!strcmp(gmb_tui_control_text_ptr(lb), "beta"),
+              "set_text: '|' separa le voci come le factory");
+        gmb_tui_control_set_sel(lb, 2);
+        check(!strcmp(gmb_tui_control_text_ptr(lb), "gamma"), "set_text: terza voce con '|'");
+        /* un testo multi-riga resta a righe: '|' e' contenuto, non separatore */
+        gmb_tui_control_set_text(lb, "A|B\nC");
+        gmb_tui_control_set_sel(lb, 0);
+        check(!strcmp(gmb_tui_control_text_ptr(lb), "A|B"),
+              "set_text: con newline il '|' resta nel contenuto");
+        gmb_tui_control_set_sel(lb, 1);
+        check(!strcmp(gmb_tui_control_text_ptr(lb), "C"),
+              "set_text: con newline le voci sono le righe");
+    }
+
+    /* ---- setter per NOME (ListBox) e voci dei TAB -------------------------- */
+    {
+        gmb_tui_controls_reset();
+        gmb_tui_add_listbox(0, 0, 20, 4, "");
+        int lb = gmb_tui_control_count() - 1;
+        snprintf(gmb_tui_control_at(lb)->name, sizeof gmb_tui_control_at(lb)->name, "Pop");
+        gmb_tui_control_set_text_by_name("Pop", "uno|due|tre");
+        gmb_tui_control_set_sel(lb, 2);
+        check(!strcmp(gmb_tui_control_text_ptr(lb), "tre"),
+              "set_text_by_name: risolve il controllo e usa '|'");
+        /* nome sconosciuto: nessun effetto (il valore resta quello di prima) */
+        gmb_tui_control_set_text_by_name("NonEsiste", "x|y");
+        check(!strcmp(gmb_tui_control_text_ptr(lb), "tre"),
+              "set_text_by_name: nome sconosciuto non tocca il controllo");
+
+        /* TAB per nome: voci separate da '|', come la factory */
+        gmb_tui_add_tab(0, 6, 20, "A|B");
+        int tab = gmb_tui_control_count() - 1;
+        snprintf(gmb_tui_control_at(tab)->name, sizeof gmb_tui_control_at(tab)->name, "Tabs1");
+        gmb_tui_tab_set_items("Tabs1", "One|Two|Three");
+        gmb_widget_t* tw = (gmb_widget_t*)gmb_tui_control_at(tab);
+        check(tw->nitems == 3, "tab_set_items: tre voci");
+        check(!strcmp(tw->items[1], "Two"), "tab_set_items: seconda voce");
+        /* su un controllo che NON e' un TAB non fa nulla */
+        gmb_tui_tab_set_items("Pop", "x|y");
+        check(tw->nitems == 3, "tab_set_items: ignora i controlli non-TAB");
+    }
+
+    /* ---- text_ptr: due buffer a rotazione (uso annidato) ------------------- */
+    {
+        gmb_tui_controls_reset();
+        gmb_tui_add_listbox(0, 0, 20, 2, "primo");
+        int a = gmb_tui_control_count() - 1;
+        gmb_tui_add_listbox(0, 3, 20, 2, "secondo");
+        int b = gmb_tui_control_count() - 1;
+        const char* ta = gmb_tui_control_text_ptr(a);
+        const char* tb = gmb_tui_control_text_ptr(b);
+        check(!strcmp(ta, "primo"), "text_ptr: primo valore");
+        check(!strcmp(tb, "secondo"), "text_ptr: secondo valore");
+        /* la prima lettura NON e' stata clobberata dalla seconda */
+        check(!strcmp(ta, "primo"), "text_ptr: la prima lettura resta valida");
+    }
+
     /* ---- dimensione reale del terminale (fallback 80x25) ------------------- */
     check(gmb_tui_term_width() >= 20, "term: larghezza >= 20 (fallback 80)");
     check(gmb_tui_term_height() >= 8, "term: altezza >= 8 (fallback 25)");

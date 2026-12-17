@@ -178,30 +178,43 @@ void gmb_tui_control_clear_errors(int i)
 /* ---- FFI-friendly (per il BASIC via DECLARE ... LIB "gmb_gfx") ----
  * L'IDE TUI in BASIC legge/scrive i controlli per indice con ritorni `const char*` (buffer
  * statico condiviso) invece che con out-buffer (che il FFI BASIC non può passare). */
-static char g_tui_textbuf[1 << 20];
+/* Due buffer a rotazione: un uso annidato (es. set_text(i, text_ptr(j))) non clobbera
+ * il valore appena letto. Oltre due letture "vive" insieme la garanzia non c'e' (i
+ * chiamanti FFI copiano subito nella stringa BASIC). */
+static char g_tui_textbuf[2][1 << 20];
+static int g_tui_textbuf_slot = 0;
 
 /* Testo del controllo i come stringa: CodeArea -> righe unite con '\n'; ListBox -> valore
- * selezionato. Valido fino alla chiamata successiva. */
+ * selezionato. Valido fino alle DUE chiamate successive (buffer a rotazione). */
 const char* gmb_tui_control_text_ptr(int i)
 {
-    gmb_tui_control_text(i, g_tui_textbuf, (int)sizeof(g_tui_textbuf));
-    return g_tui_textbuf;
+    char* buf = g_tui_textbuf[g_tui_textbuf_slot];
+    g_tui_textbuf_slot ^= 1;
+    gmb_tui_control_text(i, buf, (int)sizeof(g_tui_textbuf[0]));
+    return buf;
 }
 
-/* Imposta il contenuto del controllo i (split su '\n'): CodeArea -> righe; ListBox -> voci. */
+/* Imposta il contenuto del controllo i (split su '\n'): CodeArea -> righe; ListBox -> voci.
+ * Per la ListBox vale anche '|' (il separatore delle factory `gmb_tui_add_*`) quando il
+ * testo NON contiene newline: cosi' l'host puo' usare lo stesso separatore ovunque senza
+ * una variante apposita. Un testo multi-riga resta a righe, '|' compreso nel contenuto. */
 void gmb_tui_control_set_text(int i, const char* text)
 {
     gmb_control_t* c = gmb_tui_control_at(i);
     if (!c || !text) return;
+    int pipe_items = (c->ctrl_kind == GMB_CK_LISTBOX) && strchr(text, '\n') == NULL;
     static char tmp[GMB_CODE_MAX_LINES][GMB_CODE_MAX_COLS];
     int n = 0;
     const char* p = text;
     while (n < GMB_CODE_MAX_LINES)
     {
         int col = 0;
-        while (*p && *p != '\n' && col < GMB_CODE_MAX_COLS - 1) tmp[n][col++] = *p++;
+        while (*p && *p != '\n' && !(pipe_items && *p == '|') && col < GMB_CODE_MAX_COLS - 1)
+            tmp[n][col++] = *p++;
         tmp[n][col] = 0; n++;
-        if (*p == '\n') p++; else break;
+        if (*p == '\n') p++;
+        else if (pipe_items && *p == '|') p++;
+        else break;
     }
     if (c->ctrl_kind == GMB_CK_CODEAREA)
     {
@@ -227,6 +240,31 @@ void gmb_tui_control_set_text(int i, const char* text)
     {
         gmb_label_set_text((gmb_label_t*)c, text);
     }
+}
+
+/* Variante per NOME dello stesso setter: risolve il controllo nel registry e riusa
+ * l'unica implementazione (split '\n', oppure '|' per la ListBox). */
+void gmb_tui_control_set_text_by_name(const char* name, const char* text)
+{
+    if (!name || !*name || !text) return;
+    int n = gmb_tui_control_count();
+    for (int i = 0; i < n; i++)
+    {
+        gmb_control_t* c = gmb_tui_control_at(i);
+        if (c && strcmp(c->name, name) == 0) { gmb_tui_control_set_text(i, text); return; }
+    }
+}
+
+/* Voci dei TAB per nome (separatore '|', come le factory `gmb_tui_add_tab`). */
+void gmb_tui_tab_set_items(const char* name, const char* items)
+{
+    gmb_control_t* c = gmb_tui_control_find_by_name(name);
+    if (!c || c->ctrl_kind != GMB_CK_TAB) return;
+    char tmp[64][64];
+    int n = tui_split(items ? items : "", tmp, 64);
+    const char* arr[64];
+    tui_set_arr(tmp, n, arr);
+    gmb_tab_set_tabs((gmb_tab_t*)c, arr, n);
 }
 
 /* Posiziona il cursore del CodeArea i sulla riga (0-based) e scrolla per renderla visibile.
