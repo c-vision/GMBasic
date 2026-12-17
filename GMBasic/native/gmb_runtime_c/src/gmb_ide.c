@@ -27,7 +27,6 @@ int gmb_ide_is_keyword(const char* word)
     return gmb_ide_syntax_word_class(word, strlen(word)) == GMB_IDE_SYN_KEYWORD;
 }
 
-static int is_ident_start(int c) { return isalpha(c) || c == '_'; }
 static int is_ident_char(int c) { return isalnum(c) || c == '_'; }
 
 /* Riconosce una parola di tipo routine all'inizio della riga (dopo il numero BASIC). */
