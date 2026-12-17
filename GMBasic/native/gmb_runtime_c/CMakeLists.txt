@@ -1832,6 +1832,12 @@ target_link_libraries(gmb_ide_complete_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_ide_complete_selfcheck PRIVATE include)
 add_test(NAME gmb_ide_complete_selfcheck COMMAND gmb_ide_complete_selfcheck)
 
+# Rename e snippet del nucleo IDE: sostituzione a confine di parola + parola al cursore.
+add_executable(gmb_ide_rename_selfcheck tests/gmb_ide_rename_selfcheck.c)
+target_link_libraries(gmb_ide_rename_selfcheck PRIVATE gmb_runtime)
+target_include_directories(gmb_ide_rename_selfcheck PRIVATE include)
+add_test(NAME gmb_ide_rename_selfcheck COMMAND gmb_ide_rename_selfcheck)
+
 add_executable(gmb_ide_tasks_selfcheck tests/gmb_ide_tasks_selfcheck.c)
 target_link_libraries(gmb_ide_tasks_selfcheck PRIVATE gmb_runtime)
 target_include_directories(gmb_ide_tasks_selfcheck PRIVATE include)

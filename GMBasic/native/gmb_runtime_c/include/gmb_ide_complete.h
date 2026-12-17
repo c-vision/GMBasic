@@ -44,6 +44,11 @@ int gmb_ide_complete_candidates(const char* text, const char* prefix, char* out,
 int gmb_ide_complete_context(const char* text, int caret,
                              char* qualifier, int qcap, char* prefix, int pcap);
 
+/* Identificatore SOTTO il cursore: la parola INTERA (non solo il prefisso digitato),
+ * cioe' il simbolo su cui sta il caret — e' quello che il rename rinomina. Un numero non
+ * e' un identificatore. Ritorna la lunghezza scritta, 0 se il cursore non tocca parole. */
+int gmb_ide_word_at(const char* text, int caret, char* out, int cap);
+
 /* Membri VB6 del tipo di controllo ("TextBox", "VB.Form", ...), filtrati per `prefix`.
  * Tipo sconosciuto → membri comuni a tutti i controlli. Ritorna la lunghezza scritta. */
 int gmb_ide_complete_members(const char* type, const char* prefix, char* out, int cap);

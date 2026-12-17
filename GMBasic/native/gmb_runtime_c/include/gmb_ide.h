@@ -83,6 +83,11 @@ int  gmb_ide_find_refs(gmb_ide_t* ide, const char* name, char* out, int cap);
 int  gmb_ide_lint(gmb_ide_t* ide, char* out, int cap);
 /* rename: rinomina l'identificatore (solo se non e' keyword); ritorna n. sostituzioni */
 int  gmb_ide_rename(gmb_ide_t* ide, const char* from, const char* to);
+/* Rename su un TESTO (l'unica implementazione: la usa anche gmb_ide_rename):
+ * sostituisce `from` con `to` solo a CONFINE DI PAROLA, e mai se uno dei due e' una
+ * keyword. Scrive il risultato in `out` (sempre NUL-terminata). Ritorna il numero di
+ * sostituzioni, -1 se `from`/`to` sono keyword (o argomenti non validi). */
+int  gmb_ide_text_rename(const char* text, const char* from, const char* to, char* out, int cap);
 /* snippet per kind (SUB/FUNCTION/GENERATOR/FOR/IF/WHILE/SELECT/CLASS): testo multi-riga */
 int  gmb_ide_snippet(const char* kind, char* out, int cap);
 
@@ -109,6 +114,13 @@ long long   gmb_idef_gotodef(const char* name);
 const char* gmb_idef_refs(const char* name);
 const char* gmb_idef_lint(void);
 int         gmb_idef_rename(const char* from, const char* to);
+/* Rename su testo (per gli host che hanno il buffer in mano, come la TUI): ritorna il
+ * testo rinominato in g_ide_strbuf; il conteggio dell'ultima chiamata e' in
+ * gmb_idef_rename_count(). */
+const char* gmb_idef_rename_in(const char* text, const char* from, const char* to);
+int         gmb_idef_rename_count(void);
+/* Identificatore SOTTO il cursore (parola intera): e' il simbolo da rinominare. */
+const char* gmb_idef_word_at(const char* text, int caret);
 const char* gmb_idef_snippet(const char* kind);
 int         gmb_idef_tabcount(void);
 const char* gmb_idef_tabname(int i);

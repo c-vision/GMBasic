@@ -415,32 +415,49 @@ int gmb_ide_lint(gmb_ide_t* ide, char* out, int cap)
     return count;
 }
 
+/* Rename su TESTO: l'unica implementazione (gmb_ide_rename la usa per riga). Sostituisce
+ * `from` con `to` solo a confine di parola (un carattere ident adiacente esclude il match,
+ * cosi' `x` non rinomina dentro `max`) e mai se uno dei due nomi e' una keyword. */
+int gmb_ide_text_rename(const char* text, const char* from, const char* to, char* out, int cap)
+{
+    if (!out || cap <= 0) return 0;
+    out[0] = '\0';
+    if (!text || !from || !*from || !to || !*to) return 0;
+    if (gmb_ide_is_keyword(from) || gmb_ide_is_keyword(to)) return -1;   /* guard: no keyword */
+    int fl = (int)strlen(from), tl = (int)strlen(to), total = 0;
+    const char* p = text;
+    char* o = out;
+    while (*p)
+    {
+        int boundary = (p == text || !is_ident_char((unsigned char)p[-1]));
+        if (boundary && !strncmp(p, from, (size_t)fl) && !is_ident_char((unsigned char)p[fl]))
+        {
+            if ((int)(o - out) + tl >= cap - 1) break;   /* non ci sta: si ferma (out resta valido) */
+            memcpy(o, to, (size_t)tl); o += tl;
+            p += fl; total++;
+        }
+        else
+        {
+            if ((int)(o - out) >= cap - 1) break;
+            *o++ = *p++;
+        }
+    }
+    *o = '\0';
+    return total;
+}
+
 int gmb_ide_rename(gmb_ide_t* ide, const char* from, const char* to)
 {
     if (!ide || ide->active < 0 || ide->active >= ide->doc_count) return 0;
     if (!from || !to || !*from || !*to) return 0;
-    if (gmb_ide_is_keyword(from) || gmb_ide_is_keyword(to)) return -1;   /* guard: no keyword */
     gmb_ide_doc_t* d = &ide->docs[ide->active];
     int total = 0;
     for (int i = 0; i < d->line_count; i++)
     {
-        char buf[GMB_IDE_LINE_CAP]; char* o = buf; const char* p = d->lines[i]; int fl = (int)strlen(from);
-        buf[0] = 0;
-        while (*p)
-        {
-            if (!strncmp(p, from, (size_t)fl) &&
-                (p == d->lines[i] || !is_ident_char((unsigned char)p[-1])) &&
-                !is_ident_char((unsigned char)p[fl]))
-            {
-                int tl = (int)strlen(to);
-                if ((int)(o - buf) + tl < GMB_IDE_LINE_CAP - 1) { memcpy(o, to, (size_t)tl); o += tl; }
-                p += fl; total++;
-            }
-            else if ((int)(o - buf) < GMB_IDE_LINE_CAP - 1) *o++ = *p++;
-            else break;
-        }
-        *o = 0;
-        if (strcmp(buf, d->lines[i]) != 0) snprintf(d->lines[i], GMB_IDE_LINE_CAP, "%s", buf);
+        char buf[GMB_IDE_LINE_CAP];
+        int n = gmb_ide_text_rename(d->lines[i], from, to, buf, (int)sizeof buf);
+        if (n < 0) return -1;               /* keyword: nessuna modifica */
+        if (n > 0) { snprintf(d->lines[i], GMB_IDE_LINE_CAP, "%s", buf); total += n; }
     }
     if (total) { d->dirty = true; ide->analyzed_dirty = true; }
     return total;
@@ -527,6 +544,22 @@ long long   gmb_idef_gotodef(const char* name) { return gmb_ide_goto_def(gmb_ide
 const char* gmb_idef_refs(const char* name) { gmb_ide_find_refs(gmb_ide_static(), name, g_ide_strbuf, sizeof(g_ide_strbuf)); return g_ide_strbuf; }
 const char* gmb_idef_lint(void) { gmb_ide_lint(gmb_ide_static(), g_ide_strbuf, sizeof(g_ide_strbuf)); return g_ide_strbuf; }
 int         gmb_idef_rename(const char* from, const char* to) { return gmb_ide_rename(gmb_ide_static(), from, to); }
+/* Rename sul testo dell'host (TUI): risultato in g_ide_strbuf, conteggio in g_rename_count. */
+static int g_rename_count = 0;
+const char* gmb_idef_rename_in(const char* text, const char* from, const char* to)
+{
+    g_rename_count = gmb_ide_text_rename(text, from, to, g_ide_strbuf, (int)sizeof(g_ide_strbuf));
+    if (g_rename_count < 0) g_rename_count = 0;          /* keyword: nessuna sostituzione */
+    if (g_rename_count == 0 && text) snprintf(g_ide_strbuf, sizeof(g_ide_strbuf), "%s", text);
+    return g_ide_strbuf;
+}
+int gmb_idef_rename_count(void) { return g_rename_count; }
+/* Identificatore sotto il cursore: e' il simbolo che il rename va a cambiare. */
+const char* gmb_idef_word_at(const char* text, int caret)
+{
+    gmb_ide_word_at(text, caret, g_ide_strbuf, (int)sizeof(g_ide_strbuf));
+    return g_ide_strbuf;
+}
 const char* gmb_idef_snippet(const char* kind) { gmb_ide_snippet(kind, g_ide_strbuf, sizeof(g_ide_strbuf)); return g_ide_strbuf; }
 int         gmb_idef_tabcount(void) { return gmb_ide_tab_count(gmb_ide_static()); }
 const char* gmb_idef_tabname(int i) { return gmb_ide_tab_name(gmb_ide_static(), i); }

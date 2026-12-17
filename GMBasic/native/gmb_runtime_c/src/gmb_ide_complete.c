@@ -264,6 +264,28 @@ int gmb_ide_complete_context(const char* text, int caret,
     return 0;
 }
 
+/* Identificatore SOTTO il cursore: la parola INTERA (non solo il prefisso digitato), che
+ * e' il simbolo su cui il caret sta — serve al rename. Un numero non e' un identificatore.
+ * Ritorna la lunghezza scritta, 0 se il cursore non tocca una parola. */
+int gmb_ide_word_at(const char* text, int caret, char* out, int cap)
+{
+    if (out && cap > 0) out[0] = '\0';
+    if (!text || !out || cap <= 0) return 0;
+    int len = (int)strlen(text);
+    if (caret < 0) caret = 0;
+    if (caret > len) caret = len;
+    int start = caret;
+    while (start > 0 && word_char((unsigned char)text[start - 1])) start--;
+    int end = caret;
+    while (end < len && word_char((unsigned char)text[end])) end++;
+    int n = end - start;
+    if (n <= 0 || isdigit((unsigned char)text[start])) return 0;
+    if (n > cap - 1) n = cap - 1;
+    memcpy(out, text + start, (size_t)n);
+    out[n] = '\0';
+    return n;
+}
+
 /* ---- membri VB6 per tipo di controllo ------------------------------------- */
 
 static const char* const k_common[] = {
