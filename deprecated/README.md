@@ -1104,6 +1104,15 @@ e la mappatura tasti Ctrl+C/V/X. Originale già in
 Verifica: `TuiWindowManagerCBackedTests` 3/3 (nuovo test clipboard: copy, paste con CRLF e
 riga vuota finale, cut con clear di scroll/cursore); build standard verdi.
 
+## commonlib/graphics/ — ricerca finestra PIXEL per titolo sul runtime C
+
+`GfxWindowManager.Find`: il fallback per titolo non scorre più `Windows` in managed;
+delega a `gmb_window_manager_find_pixel_by_title` in `gmb_tui_windowmanager.c` (match
+case-insensitive limitato alle finestre con flag `pixel`, parità del vecchio confronto
+`OrdinalIgnoreCase`), via `GfxWmNative.cs`. Restano API, enumerazioni e orchestrazione.
+Verifica: `PixelWindowCBackedTests` 1/1 (aggiunta ricerca per titolo); build standard
+verdi.
+
 ## commonlib/crypto/ — rimossi i generatori random managed morti
 
 `CryptoUtils.cs`: rimossi `CoreRandomInt`, `CoreRandomDouble`, `CoreRandomNormal` e

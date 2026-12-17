@@ -25,6 +25,7 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_window_count(IntPtr m, int desktop);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_id_at(IntPtr m, int index);
     [DllImport(Lib)] public static extern IntPtr gmb_window_manager_get(IntPtr m, int id);
+    [DllImport(Lib)] public static extern int gmb_window_manager_find_pixel_by_title(IntPtr m, IntPtr title);
     [DllImport(Lib)] public static extern void gmb_window_manager_remove(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_focused(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_raise(IntPtr m, int id);
@@ -102,6 +103,9 @@ internal static class GfxWmNative
     }
 
     public static int Id(string name) { var n = A(name); try { return gmb_winstmt_id(n); } finally { F(n); } }
+
+    public static int FindPixelByTitle(IntPtr m, string? title)
+    { var t = A(title); try { return gmb_window_manager_find_pixel_by_title(m, t); } finally { F(t); } }
 
     public static int ControlAt(string name, int x, int y)
     { var n = A(name); try { return gmb_winstmt_pixel_control_at(n, x, y); } finally { F(n); } }

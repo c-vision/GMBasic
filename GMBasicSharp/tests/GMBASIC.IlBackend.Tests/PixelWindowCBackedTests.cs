@@ -44,6 +44,16 @@ public class PixelWindowCBackedTests
             Assert.StartsWith("┌───┐", w.Lines[0]);
             Assert.StartsWith("│", w.Lines[1]);
             Assert.StartsWith("└───┘", w.Lines[2]);
+
+            var id2 = wm.AddWindow("ptfind_name", "ptfind_title", 10, 20, 100, 80);
+            Assert.True(id2 > 0);
+            try
+            {
+                var found = wm.Find("ptfind_title");
+                Assert.NotNull(found);
+                Assert.Equal(id2, found!.Id);
+            }
+            finally { wm.Close(id2); }
         }
         finally { wm.Close(id); }
     }

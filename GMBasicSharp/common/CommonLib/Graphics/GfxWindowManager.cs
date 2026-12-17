@@ -282,10 +282,8 @@ public sealed class GfxWindowManager
         var id = GfxWmNative.Id(name);
         var w = id >= 0 ? Get(id) : null;
         if (w is not null) return w;
-        // fallback per titolo
-        foreach (var p in Windows)
-            if (string.Equals(p.Title, name, StringComparison.OrdinalIgnoreCase)) return p;
-        return null;
+        var titleId = GfxWmNative.FindPixelByTitle(M, name);
+        return titleId >= 0 ? Get(titleId) : null;
     }
 
     public int? FocusedId

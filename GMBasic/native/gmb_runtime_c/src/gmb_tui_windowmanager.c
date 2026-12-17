@@ -127,6 +127,16 @@ int gmb_window_manager_find_by_title(gmb_window_manager_t* m, const char* title)
     return -1;
 }
 
+/* Ricerca per titolo LIMITATA alle finestre PIXEL (parità GfxWindowManager.Find). */
+int gmb_window_manager_find_pixel_by_title(gmb_window_manager_t* m, const char* title)
+{
+    if (!m || !title || title[0] == 0) return -1;
+    for (int i = 0; i < m->count; i++)
+        if (m->windows[i].pixel && wm_title_iequals(m->windows[i].title, title))
+            return m->windows[i].id;
+    return -1;
+}
+
 /* Nome BASIC della finestra (`WINDOW DEFINE nome ...`): distinto dal titolo. Serve a
  * riconoscere un re-DEFINE dello stesso nome → si aggiorna la finestra, non se ne crea
  * una seconda (parità con gmb_winstmt_define). */
