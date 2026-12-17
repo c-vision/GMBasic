@@ -363,8 +363,11 @@ static void codearea_draw_px(void* u, gmb_control_t* c)
             gmb_gfx_draw_text(nb, x + pad, ry + (rh - (int)(gmb_gfx_text_height() / (gmb_gfx_render_scale() > 0 ? gmb_gfx_render_scale() : 1.0f))) / 2, 0,
                               (int)(0x40000000u | (st.text_disabled & 0xFFFFFFu)));
         }
-        gmb_gfx_draw_text(ca->lines[ln], x + pad + gw + 4, ry + (rh - (int)(gmb_gfx_text_height() / (gmb_gfx_render_scale() > 0 ? gmb_gfx_render_scale() : 1.0f))) / 2, 0,
-                          (int)(0x40000000u | (st.text & 0xFFFFFFu)));
+        gmb_cell_color_t text_col = { (uint8_t)((st.text >> 16) & 0xFF), (uint8_t)((st.text >> 8) & 0xFF),
+                                      (uint8_t)(st.text & 0xFF), 0 };
+        ca_draw_line_px(ca, ca->lines[ln], x + pad + gw + 4,
+                        ry + (rh - (int)(gmb_gfx_text_height() / (gmb_gfx_render_scale() > 0 ? gmb_gfx_render_scale() : 1.0f))) / 2,
+                        text_col);
     }
 }
 void gmb_code_area_init(gmb_code_area_t* ca, int x, int y, int w, int h)
