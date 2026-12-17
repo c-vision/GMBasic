@@ -4,7 +4,13 @@
 # Pipeline: raster della suite -> TARGET 3D del runtime -> cattura DAL TARGET -> PNG
 # -> golden per RID. Non usa gmb_gfx_present_capture (headless = -1).
 #
-# Uso: tools/sh/check_3d_oracle.sh [--http] [--bless] [--tol PCT] [--quiet] [--rid linux-x64|linux-arm64]
+# Uso: tools/sh/check_3d_oracle.sh [--http] [--bless|--check] [--tol PCT] [--quiet] [--rid linux-x64|linux-arm64]
+# `--check` è il modo esplicito per fare solo verifica (default quando non c'è `--bless`).
+#
+# Banchi a tempo (P2, P5): girano SEMPRE e stampano il numero misurato. La soglia è tarata
+# su osx-arm64 (host di riferimento). Su un altro host (es. runner CI osx-x64) un valore
+# sopra soglia è SKIP con il numero misurato, non FAIL. Errori funzionali del banco
+# (crash, mediana assente, allocazioni per frame) restano FAIL su ogni host.
 #
 # Build in una cartella FUORI dal repo (come tools/sh/test_c_selfchecks.sh): il working
 # tree è condiviso e non si creano cartelle di build da ripulire.
@@ -33,6 +39,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --http)  HTTP_ON=1; shift ;;
     --bless) BLESS=1; shift ;;
+    --check) BLESS=0; shift ;;
     --tol)   TOL="${2:-0.0}"; shift 2 ;;
     --quiet) QUIET=1; shift ;;
     --rid)   RID="${2:-}"; shift 2 ;;
@@ -192,14 +199,46 @@ esito_rc() {   # $1 = etichetta; $2 = RC (0 = PASS)
   fi
 }
 
+# ── Banchi a tempo: soglia solo sull'host di riferimento ─────────────────────────────────────
+# Le soglie (P2 <= 4 ms, P5 >= 30 fps) sono tarate su osx-arm64. Il banco gira e il
+# numero misurato è sempre stampato; se supera la soglia:
+#   - su osx-arm64 → FAIL;
+#   - su un altro host → SKIP con il valore misurato (il tempo è dell'hardware, non del motore).
+BENCH_REF_RID="osx-arm64"
+banco_oltre_soglia() {   # $1 etichetta; $2 dettaglio misurato; $3 limite
+  if [ "$HOST_RID" = "$BENCH_REF_RID" ]; then
+    esito_rc "$1" 1
+  else
+    local riga="SKIP  ${1}  (sopra soglia su ${HOST_RID}: ${2}, ${3}; soglia tarata su ${BENCH_REF_RID})"
+    ESITI="${ESITI}${riga}
+"
+    echo "$riga"
+  fi
+}
+
 # 3) Guardie, null mode e load R11: prima di guardare i pixel. I documenti di
 # prova del load si scrivono in $BUILD (mai nel repo).
 esito "selftest scheduler/guardie/load R11 (P1)" \
   "$BIN" --selftest "$BUILD" --demo "$DEMO"
 
 # 3bis) Frame time della mappa demo a 640x300: accettazione P2 (<= 4 ms).
-esito "frame time mappa demo 640x300 (P2)" \
-  "$BIN" --bench --demo "$DEMO" --frames 120
+# Il numero è sempre stampato; la soglia si applica su BENCH_REF_RID (vedi banco_oltre_soglia).
+if BENCH_OUT="$("$BIN" --bench --demo "$DEMO" --frames 120 2>&1)"; then
+  BENCH_RC=0
+else
+  BENCH_RC=$?
+fi
+printf '%s\n' "$BENCH_OUT"
+if [ "$BENCH_RC" = "0" ]; then
+  esito_rc "frame time mappa demo 640x300 (P2)" 0
+elif printf '%s\n' "$BENCH_OUT" | grep -q '^BENCH .* LENTO$'; then
+  BENCH_MED="$(printf '%s\n' "$BENCH_OUT" | sed -n 's/.* med=\([0-9.][0-9.]*\)ms.*/\1/p' | head -1)"
+  BENCH_LIM="$(printf '%s\n' "$BENCH_OUT" | sed -n 's/.* limite=\([0-9.][0-9.]*\)ms.*/\1/p' | head -1)"
+  banco_oltre_soglia "frame time mappa demo 640x300 (P2)" "med=${BENCH_MED}ms" "limite=${BENCH_LIM}ms"
+else
+  echo "check_3d_oracle: banco della demo fallito (vedi output sopra)" >&2
+  esito_rc "frame time mappa demo 640x300 (P2)" 1
+fi
 
 # 3ter) P5: culling per oggetto (M-CULL). Conteggi simmetrici e — soprattutto —
 # hash IDENTICO fra una scena con gli oggetti fuori campo e la stessa senza: il
@@ -266,40 +305,40 @@ fi
 
 # 3quater) P5: banco della scena. 500 oggetti a 640x360, accettazione >= 30 fps
 # (mediana <= 33,3 ms). Il numero stampato e' quello misurato, non una stima.
-if P5_OUT="$("$BIN" --bench-scene --objects 500 --size 640x360 --frames 60)" && say "$P5_OUT"; then
-  P5_MED="$(printf '%s\n' "$P5_OUT" | sed -n 's/.* med=\([0-9.][0-9.]*\).*/\1/p')"
+if P5_OUT="$("$BIN" --bench-scene --objects 500 --size 640x360 --frames 60 2>&1)"; then
   P5_RC=0
-  if [ -z "$P5_MED" ]; then
-    echo "check_3d_oracle: banco della scena senza mediana" >&2
-    P5_RC=1
-  elif awk "BEGIN{exit !($P5_MED > 33.34)}"; then
-    echo "check_3d_oracle: 500 oggetti a 640x360 sotto 30 fps (med=${P5_MED} ms)" >&2
-    P5_RC=1
-  fi
-  esito_rc "banco scena 500 oggetti (P5)" "$P5_RC"
 else
+  P5_RC=$?
+fi
+printf '%s\n' "$P5_OUT"
+P5_MED="$(printf '%s\n' "$P5_OUT" | sed -n 's/.* med=\([0-9.][0-9.]*\).*/\1/p')"
+if [ "$P5_RC" != "0" ] || [ -z "$P5_MED" ]; then
   echo "check_3d_oracle: banco della scena fallito" >&2
   esito_rc "banco scena 500 oggetti (P5)" 1
+elif awk "BEGIN{exit !($P5_MED > 33.34)}"; then
+  banco_oltre_soglia "banco scena 500 oggetti (P5)" "med=${P5_MED}ms" "limite=33.34ms"
+else
+  esito_rc "banco scena 500 oggetti (P5)" 0
 fi
 
 # 3quater-bis) P5: accettazione dei 200k triangoli (capacità dinamica dei buffer).
 # 200.000 triangoli dichiarati (16.667 box da 12) a 640x360, >= 30 fps. Il banco
 # FALLISCE da solo se un frame alloca (allocs != 0), quindi il check copre anche
 # «nessuna allocazione per frame».
-if P5T_OUT="$("$BIN" --bench-scene --tris 200000 --size 640x360 --frames 20)" && say "$P5T_OUT"; then
-  P5T_MED="$(printf '%s\n' "$P5T_OUT" | sed -n 's/.* med=\([0-9.][0-9.]*\).*/\1/p')"
+if P5T_OUT="$("$BIN" --bench-scene --tris 200000 --size 640x360 --frames 20 2>&1)"; then
   P5T_RC=0
-  if [ -z "$P5T_MED" ]; then
-    echo "check_3d_oracle: banco dei 200k senza mediana" >&2
-    P5T_RC=1
-  elif awk "BEGIN{exit !($P5T_MED > 33.34)}"; then
-    echo "check_3d_oracle: 200k triangoli a 640x360 sotto 30 fps (med=${P5T_MED} ms)" >&2
-    P5T_RC=1
-  fi
-  esito_rc "banco 200k triangoli (P5)" "$P5T_RC"
 else
+  P5T_RC=$?
+fi
+printf '%s\n' "$P5T_OUT"
+P5T_MED="$(printf '%s\n' "$P5T_OUT" | sed -n 's/.* med=\([0-9.][0-9.]*\).*/\1/p')"
+if [ "$P5T_RC" != "0" ] || [ -z "$P5T_MED" ]; then
   echo "check_3d_oracle: banco dei 200k triangoli fallito (o frame con allocazioni)" >&2
   esito_rc "banco 200k triangoli (P5)" 1
+elif awk "BEGIN{exit !($P5T_MED > 33.34)}"; then
+  banco_oltre_soglia "banco 200k triangoli (P5)" "med=${P5T_MED}ms" "limite=33.34ms"
+else
+  esito_rc "banco 200k triangoli (P5)" 0
 fi
 
 # 4) Golden (23 scene, terreno compreso: tile, skirt, morph). Il RID lo decide il

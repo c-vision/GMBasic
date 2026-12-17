@@ -1,0 +1,132 @@
+# .github/workflows/golden-3d-osx-x64.yml — genera e verifica le golden 3D del RID osx-x64
+#
+# PERCHÉ ESISTE. Le golden del motore 3D sono per RID (`shared/minitests/3d/golden/<scena>.<rid>.png`)
+# e l'oracolo sceglie il RID di compilazione. Su un host osx-arm64 non si può eseguire un binario
+# osx-x64 (niente Rosetta, niente artefatti osx-x64 in locale), quindi le 24 golden `osx-x64`
+# mancavano. Questo workflow le produce su un runner Intel nativo (`macos-15-intel`):
+#   1. `check_3d_oracle.sh --bless` scrive `shared/minitests/3d/golden/*.osx-x64.png`;
+#   2. `check_3d_oracle.sh --check` esegue il gate completo (selftest, banchi, golden, scissor)
+#      sullo stesso RID: i banchi a tempo girano e stampano il numero misurato, ma la
+#      soglia resta attiva solo su osx-arm64 (host di riferimento): su osx-x64 sopra
+#      soglia risultano SKIP con il valore, non FAIL;
+#   3. l'artefatto `golden-3d-osx-x64` porta i PNG, da copiare nel repo.
+#
+# USO: Actions → "golden-3d-osx-x64" → Run workflow.
+#
+# VARIABILI: `LLMENV_REPO` (es. c-vision/LLMEnv) o `LLMENV_DIR`, come `libs.yml`/`ffi.yml`.
+name: golden-3d-osx-x64
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  golden:
+    name: golden 3D osx-x64
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      LLMENV: ${{ vars.LLMENV_DIR || '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Solo le librerie OBBLIGATORIE dell'oracolo (niente SDL2/curl, che su Intel trascinerebbero
+      # aggiornamenti e build da sorgente). Il runner le ha già installate: si installa solo ciò
+      # che manca, senza `brew update`.
+      - name: dipendenze di sistema (macOS)
+        run: |
+          export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          need=()
+          for f in cmake openssl@3 zstd brotli xz lz4 pcre2; do
+            if brew list --formula "$f" >/dev/null 2>&1; then
+              brew list --versions "$f"
+            else
+              need+=("$f")
+            fi
+          done
+          if [ "${#need[@]}" -gt 0 ]; then
+            brew install "${need[@]}"
+          fi
+
+      - name: checkout LLMEnv
+        if: ${{ vars.LLMENV_REPO != '' }}
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ vars.LLMENV_REPO }}
+          path: LLMEnv
+
+      - name: compute LLMENV
+        run: |
+          if [ -d "$GITHUB_WORKSPACE/LLMEnv" ]; then echo "LLMENV=$GITHUB_WORKSPACE/LLMEnv" >> "$GITHUB_ENV"; fi
+
+      - name: LLMEnv presente? (errore chiaro)
+        run: |
+          if [ -z "${LLMENV:-}" ] || [ ! -d "$LLMENV" ]; then
+            echo "::error::LLMEnv non trovato: imposta la variable LLMENV_REPO (es. c-vision/LLMEnv) o LLMENV_DIR." >&2
+            exit 1
+          fi
+
+      - name: toolchain zig (versione dichiarata da tools/sh/zigcc.sh)
+        run: |
+          ZV="$(sed -n 's/^ZIG_VERSION="\([^"]*\)".*/\1/p' tools/sh/zigcc.sh)"
+          case "$RUNNER_ARCH" in
+            ARM64) ZA=aarch64-macos ;;
+            X64)   ZA=x86_64-macos ;;
+            *) echo "::error::architettura runner non gestita: $RUNNER_ARCH" >&2; exit 1 ;;
+          esac
+          [ -n "$ZV" ] || { echo "::error::ZIG_VERSION non trovata in tools/sh/zigcc.sh" >&2; exit 1; }
+          curl -fsSL "https://ziglang.org/download/${ZV}/zig-${ZA}-${ZV}.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
+          mkdir -p "$RUNNER_TEMP/zig"
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP/zig" --strip-components=1
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/zig/zig" version
+
+      - name: terze parti di sistema nella cache del RID
+        run: bash tools/sh/libs_stage_system_deps.sh osx-x64 "$HOME/.gmbasic/libs/osx-x64"
+
+      # L'oracolo include gmb_graphics_text.c, che include <SDL2/SDL_ttf.h> anche in build headless.
+      # Su Intel macOS il runner non ha SDL2/SDL2_ttf e brew li compilerebbe da sorgente (lento e
+      # senza bottiglie): bastano gli HEADER ufficiali; la libreria resta opzionale e non linkata.
+      - name: intestazioni SDL2/SDL2_ttf (solo header)
+        run: |
+          set -euo pipefail
+          m2="$RUNNER_TEMP/sdl2-dmg"; mt="$RUNNER_TEMP/sdl2ttf-dmg"
+          mkdir -p "$m2" "$mt"
+          curl -fsSL https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.dmg -o "$RUNNER_TEMP/SDL2.dmg"
+          curl -fsSL https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.dmg -o "$RUNNER_TEMP/SDL2_ttf.dmg"
+          hdiutil attach -nobrowse -readonly -mountpoint "$m2" "$RUNNER_TEMP/SDL2.dmg" >/dev/null
+          hdiutil attach -nobrowse -readonly -mountpoint "$mt" "$RUNNER_TEMP/SDL2_ttf.dmg" >/dev/null
+          trap 'hdiutil detach "$m2" >/dev/null 2>&1 || true; hdiutil detach "$mt" >/dev/null 2>&1 || true' EXIT
+          cache="$HOME/.gmbasic/libs/osx-x64"
+          rm -f "$cache/include"
+          mkdir -p "$cache/include/SDL2"
+          for p in /usr/local/include/*; do ln -s "$p" "$cache/include/"; done
+          cp -R "$m2/SDL2.framework/Headers/." "$cache/include/SDL2/"
+          cp "$mt/SDL2_ttf.framework/Headers/SDL_ttf.h" "$cache/include/SDL2/"
+          cp "$mt/SDL2_ttf.framework/Headers/SDL_ttf.h" "$cache/include/"
+          # I binari dei framework servono al link e a runtime (id @rpath/...): si copiano
+          # interi nella cache del RID, che è già negli rpath del binario.
+          cp -R "$m2/SDL2.framework" "$cache/SDL2.framework"
+          cp -R "$mt/SDL2_ttf.framework" "$cache/SDL2_ttf.framework"
+          ln -sf SDL2.framework/Versions/A/SDL2 "$cache/libSDL2.dylib"
+          ln -sf SDL2_ttf.framework/Versions/A/SDL2_ttf "$cache/libSDL2_ttf.dylib"
+
+      - name: golden osx-x64 (--bless)
+        run: bash tools/sh/check_3d_oracle.sh --bless
+
+      - name: log del build se fallisce
+        if: failure()
+        run: tail -60 "${TMPDIR:-/tmp}/gmb-3d-oracle-build/build.log" || true
+
+      # I banchi a tempo girano e stampano il valore misurato. La soglia è tarata su osx-arm64:
+      # sul runner Intel un valore sopra soglia è SKIP con il numero, non FAIL.
+      - name: verifica golden osx-x64 (--check)
+        run: bash tools/sh/check_3d_oracle.sh --check
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: golden-3d-osx-x64
+          path: shared/minitests/3d/golden/*.osx-x64.png
+          if-no-files-found: error
