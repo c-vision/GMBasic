@@ -1,5 +1,6 @@
 // FILE: tests/GMBASIC.IlBackend.Tests/TuiPrimitivesCBackedTests.cs
-// Verifica ANSI, decodifica key mouse e ScreenConfig sul runtime C condiviso.
+// Verifica ANSI, decodifica key mouse, ScreenConfig, geometria ScreenRect e mapping
+// TuiKeyMapper sul runtime C condiviso.
 using CommonLib.Consoles.Tui;
 using CommonLib.Screens;
 using Xunit;
@@ -42,5 +43,45 @@ public class TuiPrimitivesCBackedTests
         var vga = ScreenConfig.Palettes.Vga16Managed;
         Assert.Equal(16, vga.Length);
         Assert.Equal(new byte[] { 0, 0, 0 }, vga[0]);
+    }
+
+    [Fact]
+    public void ScreenRect_Contains_Intersect_Sul_C()
+    {
+        var r = new ScreenRect(2, 3, 4, 5);
+        Assert.True(r.Contains(2, 3));
+        Assert.True(r.Contains(5, 7));
+        Assert.False(r.Contains(1, 3));
+        Assert.False(r.Contains(6, 7));
+        Assert.False(r.Contains(2, 8));
+
+        var hit = r.Intersect(new ScreenRect(4, 1, 4, 4));
+        Assert.Equal(new ScreenRect(4, 3, 2, 2), hit);
+
+        Assert.Null(r.Intersect(new ScreenRect(6, 3, 2, 2)));
+        Assert.Null(new ScreenRect(0, 0, 1, 1).Intersect(new ScreenRect(5, 5, 1, 1)));
+        Assert.Equal(new ScreenRect(2, 3, 4, 5), r.Intersect(r));
+    }
+
+    [Theory]
+    [InlineData(ConsoleKey.UpArrow, KeyConstants.K_UP)]
+    [InlineData(ConsoleKey.DownArrow, KeyConstants.K_DOWN)]
+    [InlineData(ConsoleKey.LeftArrow, KeyConstants.K_LEFT)]
+    [InlineData(ConsoleKey.RightArrow, KeyConstants.K_RIGHT)]
+    [InlineData(ConsoleKey.Tab, KeyConstants.K_TAB)]
+    [InlineData(ConsoleKey.Enter, KeyConstants.K_ENTER)]
+    [InlineData(ConsoleKey.Escape, KeyConstants.K_ESC)]
+    [InlineData(ConsoleKey.Backspace, KeyConstants.K_BS)]
+    [InlineData(ConsoleKey.Delete, KeyConstants.K_DEL)]
+    [InlineData(ConsoleKey.Insert, KeyConstants.K_INS)]
+    [InlineData(ConsoleKey.Home, KeyConstants.K_HOME)]
+    [InlineData(ConsoleKey.End, KeyConstants.K_END)]
+    [InlineData(ConsoleKey.PageUp, KeyConstants.K_PGUP)]
+    [InlineData(ConsoleKey.PageDown, KeyConstants.K_PGDN)]
+    [InlineData(ConsoleKey.A, 65)]
+    public void TuiKeyMapper_Sul_C(ConsoleKey key, int expected)
+    {
+        var cki = new ConsoleKeyInfo('x', key, false, false, false);
+        Assert.Equal(expected, TuiKeyMapper.ToInternalKey(cki));
     }
 }

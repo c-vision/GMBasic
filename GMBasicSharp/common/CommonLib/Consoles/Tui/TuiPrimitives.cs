@@ -25,16 +25,14 @@ public struct ScreenRect
     public int Bottom => Y + H - 1;
 
     public bool Contains(int x, int y) =>
-        x >= X && x < X + W && y >= Y && y < Y + H;
+        TuiPrimitivesNative.RectContains(X, Y, W, H, x, y) != 0;
 
     public ScreenRect? Intersect(ScreenRect o)
     {
-        var x = Math.Max(X, o.X);
-        var y = Math.Max(Y, o.Y);
-        var r = Math.Min(Right, o.Right);
-        var b = Math.Min(Bottom, o.Bottom);
-        if (r < x || b < y) return null;
-        return new ScreenRect(x, y, r - x + 1, b - y + 1);
+        if (TuiPrimitivesNative.RectIntersect(X, Y, W, H, o.X, o.Y, o.W, o.H,
+                out var x, out var y, out var w, out var h) == 0)
+            return null;
+        return new ScreenRect(x, y, w, h);
     }
 }
 
@@ -193,24 +191,5 @@ public sealed class MouseAction
 public static class TuiKeyMapper
 {
     public static int ToInternalKey(ConsoleKeyInfo cki)
-    {
-        return cki.Key switch
-        {
-            ConsoleKey.UpArrow => KeyConstants.K_UP,
-            ConsoleKey.DownArrow => KeyConstants.K_DOWN,
-            ConsoleKey.LeftArrow => KeyConstants.K_LEFT,
-            ConsoleKey.RightArrow => KeyConstants.K_RIGHT,
-            ConsoleKey.Tab => KeyConstants.K_TAB,
-            ConsoleKey.Enter => KeyConstants.K_ENTER,
-            ConsoleKey.Escape => KeyConstants.K_ESC,
-            ConsoleKey.Backspace => KeyConstants.K_BS,
-            ConsoleKey.Delete => KeyConstants.K_DEL,
-            ConsoleKey.Insert => KeyConstants.K_INS,
-            ConsoleKey.Home => KeyConstants.K_HOME,
-            ConsoleKey.End => KeyConstants.K_END,
-            ConsoleKey.PageUp => KeyConstants.K_PGUP,
-            ConsoleKey.PageDown => KeyConstants.K_PGDN,
-            _ => (int)cki.Key
-        };
-    }
+        => TuiPrimitivesNative.KeyFromConsole((int)cki.Key);
 }

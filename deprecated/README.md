@@ -905,3 +905,13 @@ Restano in managed i trampolini/handle GCHandle per i callback e gli additivi sp
 collision / control event. Se `libgmb_gfx` non è disponibile il dispatcher fallisce con
 `NotSupportedException` esplicito. Originale in `deprecated/commonlib/app/EventDispatcher.cs`.
 Verifica: nuovo `EventDispatcherCBackedTests` 1/1; build standard verdi.
+
+## commonlib/tui/ — TuiPrimitives geometria e mapping tasti sul runtime C
+
+`TuiPrimitives.cs`: `ScreenRect.Contains`/`Intersect` e `TuiKeyMapper.ToInternalKey`
+(mapping ConsoleKey .NET → codici `GMB_K_*`) delegano a `gmb_tui_rect_contains`,
+`gmb_tui_rect_intersect` e `gmb_tui_key_from_console` in `gmb_primitives_abi.c`
+(`gmb_runtime_core`), tramite `TuiPrimitivesNative.cs`; il calcolo riusa i primitivi
+`gmb_rect_*` di `gmb_tui.h`. Restano modelli/enum, record eventi e accessori `Right`/`Bottom`.
+Originale già in `deprecated/commonlib/tui/TuiPrimitives.cs` (commit `d52ec7e7`).
+Verifica: `TuiPrimitivesCBackedTests` esteso e 18/18; build standard verdi.

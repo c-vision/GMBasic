@@ -40,4 +40,14 @@ internal static class TuiPrimitivesNative
     [return: MarshalAs(UnmanagedType.I1)]
     internal static extern bool KeyDecodeMouse(int key, out int x, out int y, out int button,
         [MarshalAs(UnmanagedType.I1)] out bool pressed);
+
+    [DllImport(Lib, EntryPoint = "gmb_tui_rect_contains", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RectContains(int x, int y, int w, int h, int px, int py);
+
+    [DllImport(Lib, EntryPoint = "gmb_tui_rect_intersect", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RectIntersect(int ax, int ay, int aw, int ah,
+        int bx, int by, int bw, int bh, out int ox, out int oy, out int ow, out int oh);
+
+    [DllImport(Lib, EntryPoint = "gmb_tui_key_from_console", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int KeyFromConsole(int consoleKey);
 }
