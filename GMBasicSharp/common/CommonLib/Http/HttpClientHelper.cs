@@ -58,7 +58,7 @@ public sealed class FetchResult
 /// </summary>
 public sealed class HttpClientHelper
 {
-    private readonly CookieContainer _cookies = new();
+    private readonly CookieJar _cookies = new();
 
     /// <summary>Esegue una richiesta HTTP/HTTPS asincrona.</summary>
     public async Task<FetchResult> PerformRequestAsync(
@@ -86,9 +86,7 @@ public sealed class HttpClientHelper
     {
         ct.ThrowIfCancellationRequested();
         var uri = new Uri(url, UriKind.Absolute);
-        var cookieJar = options.CookieJar is not null
-            ? options.CookieJar.Container
-            : (options.UseCookies ? _cookies : null);
+        var cookieJar = options.CookieJar ?? (options.UseCookies ? _cookies : null);
 
         var strings = new List<IntPtr>();
         IntPtr bodyPtr = IntPtr.Zero;
@@ -143,7 +141,7 @@ public sealed class HttpClientHelper
                 if (payload.Length > 0) Marshal.Copy(payload, 0, bodyPtr, payload.Length);
             }
 
-            var cookieHeader = cookieJar?.GetCookieHeader(uri);
+            var cookieHeader = cookieJar?.GetCookieHeader();
             var native = new HttpNative.Options
             {
                 Method = AllocUtf8(string.IsNullOrEmpty(options.Method) ? "GET" : options.Method),
@@ -192,14 +190,7 @@ public sealed class HttpClientHelper
 
                 var rawHeaders = headersPtr == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(headersPtr) ?? "";
                 var headers = ParseHeaders(rawHeaders);
-                if (cookieJar is not null)
-                {
-                    var cookieUri = uri;
-                    var finalUrl = urlPtr == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(urlPtr) ?? "";
-                    if (!string.IsNullOrEmpty(finalUrl) && Uri.TryCreate(finalUrl, UriKind.Absolute, out var fu))
-                        cookieUri = fu;
-                    CaptureCookies(cookieJar, cookieUri, rawHeaders);
-                }
+                cookieJar?.CaptureRawHeaders(rawHeaders);
                 var effectiveUrl = urlPtr == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(urlPtr) ?? "";
                 return new FetchResult
                 {
@@ -246,21 +237,5 @@ public sealed class HttpClientHelper
         }
         finally { HttpProtocolNative.HeadersFree(namesPtr, valuesPtr, n); }
         return headers;
-    }
-
-    private static void CaptureCookies(CookieContainer jar, Uri uri, string raw)
-    {
-        if (HttpProtocolNative.ExtractSetCookies(raw, out var valsPtr, out var n) != 0) return;
-        try
-        {
-            for (var i = 0; i < n; i++)
-            {
-                var vp = Marshal.ReadIntPtr(valsPtr, i * IntPtr.Size);
-                var value = vp == IntPtr.Zero ? "" : Marshal.PtrToStringUTF8(vp) ?? "";
-                if (value.Length == 0) continue;
-                try { jar.SetCookies(uri, value); } catch { /* malformed Set-Cookie: ignora */ }
-            }
-        }
-        finally { HttpProtocolNative.StringsFree(valsPtr, n); }
     }
 }

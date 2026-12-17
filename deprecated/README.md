@@ -1066,6 +1066,19 @@ normalizzato), via `SettingsLoaderNative.CompilerApply`. `Resolve` resta la comp
 `Apply(Apply(system, app), cli)`. Originale in `deprecated/commonlib/settings/SettingsRecords.cs`.
 Verifica: `CompilerSettingsTests` + `SettingsLoaderCBackedTests` 18/18; build standard verdi.
 
+## commonlib/http/ — CookieJar e cookie HTTP sul jar C condiviso
+
+`HttpOptions.cs`/`HttpClientHelper.cs`: `CookieJar` non usa più `System.Net.CookieContainer`
+(rimossa anche la cattura managed `CaptureCookies`/`SetCookies`); ogni jar è un handle sul
+dict C condiviso (`gmb_http_jar_cookie_header`/`gmb_http_jar_capture` di `gmb_network.c`)
+tramite nuove ABI `gmb_http_jar_abi_new/free/clear/header/capture/free_str` in
+`gmb_http_jar_abi.c` e bridge `HttpJarNative.cs`. `HttpClientHelper` costruisce l'header
+Cookie dal jar C, invia la richiesta invariata e cattura i `Set-Cookie` dal blocco header
+della risposta C. Restano API/modelli, marshalling `HttpOptions` e trasporto .NET.
+Originali in `deprecated/commonlib/http/HttpOptions.cs` e `HttpClientHelper.cs`.
+Verifica: `HttpClientCBackedTests` + `HttpSessionsTests` 6/6 (incluso cookie jar, capture e
+`Clear`); build standard verdi.
+
 ## commonlib/crypto/ — rimossi i generatori random managed morti
 
 `CryptoUtils.cs`: rimossi `CoreRandomInt`, `CoreRandomDouble`, `CoreRandomNormal` e

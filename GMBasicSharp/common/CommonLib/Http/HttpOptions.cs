@@ -143,18 +143,52 @@ public sealed class HttpOptions
 /// <summary>
 /// Cookie jar dedicato, per mantenere sessioni HTTP indipendenti fra loro (es. simulare più
 /// utenti/tab di un browser in parallelo). Esposto al runtime BASIC come tipo built-in
-/// (creabile con NEW COOKIEJAR). Wrapper sottile su System.Net.CookieContainer.
+/// (creabile con NEW COOKIEJAR). Handle sul jar C condiviso (`gmb_http_jar_*`).
 /// </summary>
-public sealed class CookieJar
+public sealed class CookieJar : IDisposable
 {
-    public System.Net.CookieContainer Container { get; } = new();
+    private IntPtr _handle;
+
+    public CookieJar()
+    {
+        _handle = HttpJarNative.New();
+        if (_handle == IntPtr.Zero)
+            throw new InvalidOperationException("CookieJar: allocazione del jar C fallita.");
+    }
+
+    ~CookieJar() => Release();
 
     /// <summary>Rimuove tutti i cookie memorizzati in questo jar.</summary>
     public void Clear()
     {
-        // CookieContainer non espone un Clear() diretto: GetAllCookies() (.NET 4.7.2+) enumera
-        // ogni cookie di ogni dominio noto — marcarli Expired li rimuove effettivamente dal jar.
-        foreach (System.Net.Cookie cookie in Container.GetAllCookies())
-            cookie.Expired = true;
+        if (_handle != IntPtr.Zero) HttpJarNative.Clear(_handle);
+    }
+
+    internal string? GetCookieHeader()
+    {
+        if (_handle == IntPtr.Zero) return null;
+        var p = HttpJarNative.Header(_handle);
+        if (p == IntPtr.Zero) return null;
+        try { return System.Runtime.InteropServices.Marshal.PtrToStringUTF8(p); }
+        finally { HttpJarNative.FreeStr(p); }
+    }
+
+    internal void CaptureRawHeaders(string? rawHeaders)
+    {
+        if (_handle != IntPtr.Zero && !string.IsNullOrEmpty(rawHeaders))
+            HttpJarNative.Capture(_handle, rawHeaders);
+    }
+
+    private void Release()
+    {
+        var h = _handle;
+        _handle = IntPtr.Zero;
+        if (h != IntPtr.Zero) HttpJarNative.Free(h);
+    }
+
+    public void Dispose()
+    {
+        Release();
+        GC.SuppressFinalize(this);
     }
 }

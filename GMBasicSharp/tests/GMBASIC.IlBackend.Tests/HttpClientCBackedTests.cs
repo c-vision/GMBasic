@@ -158,6 +158,9 @@ public class HttpClientCBackedTests
         await helper.PerformRequestAsync(otherServer.BaseUrl + "/cookie", jarOpts);
         await helper.PerformRequestAsync(otherServer.BaseUrl + "/hello", jarOpts);
         Assert.Equal("sid=abc123", otherServer.LastCookie);
+        jar.Clear();
+        await helper.PerformRequestAsync(otherServer.BaseUrl + "/hello", jarOpts);
+        Assert.Equal("", otherServer.LastCookie);
     }
 
     [Fact]
