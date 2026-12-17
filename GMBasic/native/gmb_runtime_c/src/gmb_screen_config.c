@@ -258,3 +258,44 @@ void gmb_screen_config_apply(const gmb_screen_config_t* cfg)
     if (cfg->font_path && cfg->font_size > 0)
         gmb_gfx_font(cfg->font_path, gmb_a11y_scale_px(cfg->font_size));
 }
+
+int gmb_screen_font_is_legacy_mono(const char* font_family)
+{
+    if (!font_family) return 0;
+    char norm[128];
+    size_t o = 0;
+    for (const char* p = font_family; *p && o + 1 < sizeof(norm); p++)
+    {
+        if (*p == ' ') continue;
+        norm[o++] = *p;
+    }
+    norm[o] = '\0';
+    size_t a = 0, b = o;
+    while (a < b && (norm[a] == '\t' || norm[a] == '\r' || norm[a] == '\n')) a++;
+    while (b > a && (norm[b - 1] == '\t' || norm[b - 1] == '\r' || norm[b - 1] == '\n')) b--;
+    norm[b] = '\0';
+    const char* s = norm + a;
+    return (strcmp(s, "Monaco") == 0 || strcmp(s, "AndaleMono") == 0 || strcmp(s, "CourierNewPS") == 0) ? 1 : 0;
+}
+
+int gmb_screen_c64_petscii_pairs(unsigned int* out_from, unsigned int* out_to, int cap)
+{
+    static const unsigned int k_from[] = {
+        0x2554, 0x2550, 0x2557, 0x2551, 0x255A, 0x255D, 0x2560, 0x2563, 0x2566, 0x2569, 0x256C,
+        0x250C, 0x2500, 0x2510, 0x2502, 0x2514, 0x2518, 0x251C, 0x2524, 0x252C, 0x2534, 0x253C,
+        0x2588, 0x2584, 0x258C, 0x2590, 0x2580
+    };
+    static const unsigned int k_to[] = {
+        218, 196, 191, 179, 192, 217, 195, 180, 194, 193, 197,
+        218, 196, 191, 179, 192, 217, 195, 180, 194, 193, 197,
+        219, 220, 221, 222, 223
+    };
+    int n = (int)(sizeof(k_from) / sizeof(k_from[0]));
+    int m = cap < 0 ? 0 : (cap < n ? cap : n);
+    for (int i = 0; i < m; i++)
+    {
+        if (out_from) out_from[i] = k_from[i];
+        if (out_to) out_to[i] = k_to[i];
+    }
+    return n;
+}

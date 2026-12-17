@@ -53,4 +53,9 @@ int gmb_screen_palette_named_list(char out[][32], int cap);
 /* Applica la config allo stato console+grafica corrente (dimensioni/palette/fg/bg/font). */
 void gmb_screen_config_apply(const gmb_screen_config_t* cfg);
 
+/* Heuristiche ScreenConfig: font monospaziato legacy (Monaco/AndaleMono/CourierNewPS) e
+ * mappa box-drawing Unicode -> PETSCII C64 (coppie from/to, ritorna il numero totale). */
+int gmb_screen_font_is_legacy_mono(const char* font_family);
+int gmb_screen_c64_petscii_pairs(unsigned int* out_from, unsigned int* out_to, int cap);
+
 #endif

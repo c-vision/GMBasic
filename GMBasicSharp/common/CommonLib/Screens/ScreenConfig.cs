@@ -233,21 +233,19 @@ public sealed record ScreenConfig
             CharGridHeight = gridHeight
         };
 
-        return fontFamilyName.Replace(" ", "").Trim() switch
-        {
-            "Monaco" or "AndaleMono" or "CourierNewPS" => baseConfig with
+        return NativeScreenConfig.gmb_screen_font_is_legacy_mono(fontFamilyName ?? "") != 0
+            ? baseConfig with
             {
                 FontHinting = SdlFontHinting.Monospace,
                 UseLogicalSizeScaling = false,
                 UseNativeResolutionRendering = false
-            },
-            _ => baseConfig with
+            }
+            : baseConfig with
             {
                 FontHinting = SdlFontHinting.Normal,
                 UseLogicalSizeScaling = true,
                 UseNativeResolutionRendering = true
-            }
-        };
+            };
     }
 
     /// <summary>Mappa box drawing Unicode -> codici PETSCII del Commodore 64.
@@ -255,19 +253,15 @@ public sealed record ScreenConfig
     /// PETSCII ai codepoint Latin-1 (C64 Pro Mono, rimosso per licenza). La console usa ora un
     /// font Unicode e disegna le cornici proceduralmente; il metodo resta per compatibilita'
     /// con chi lo chiama esplicitamente.</para></summary>
-    public static Dictionary<char, char> GetC64PetsciiRemapping() => new()
+    public static Dictionary<char, char> GetC64PetsciiRemapping()
     {
-        { '╔', (char)218 }, { '═', (char)196 }, { '╗', (char)191 },
-        { '║', (char)179 }, { '╚', (char)192 }, { '╝', (char)217 },
-        { '╠', (char)195 }, { '╣', (char)180 }, { '╦', (char)194 },
-        { '╩', (char)193 }, { '╬', (char)197 },
-        { '┌', (char)218 }, { '─', (char)196 }, { '┐', (char)191 },
-        { '│', (char)179 }, { '└', (char)192 }, { '┘', (char)217 },
-        { '├', (char)195 }, { '┤', (char)180 }, { '┬', (char)194 },
-        { '┴', (char)193 }, { '┼', (char)197 },
-        { '█', (char)219 }, { '▄', (char)220 }, { '▌', (char)221 },
-        { '▐', (char)222 }, { '▀', (char)223 },
-    };
+        var from = new uint[64];
+        var to = new uint[64];
+        var count = Math.Min(NativeScreenConfig.gmb_screen_c64_petscii_pairs(from, to, from.Length), from.Length);
+        var map = new Dictionary<char, char>(count);
+        for (var i = 0; i < count; i++) map[(char)from[i]] = (char)to[i];
+        return map;
+    }
 
     #endregion
 }

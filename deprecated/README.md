@@ -785,3 +785,13 @@ e `gmb_screen_fillrect_opts` (`gmb_screen_buffer.c`, lib `gmb_screen`). Restano 
 C# le chiamate singole `SetChar`, la vista `CellsView` e la creazione/distruzione handle.
 Originale in `deprecated/commonlib/tui/ScreenBuffer.cs`.
 Verifica: nuovo `ScreenBufferCBackedTests` 1/1; build standard verdi.
+
+## commonlib/screens/ — ScreenConfig heuristiche sul runtime C (1 file, 273 righe)
+
+`ScreenConfig.cs`: l'heuristica del font monospaziato legacy (`Monaco`/`AndaleMono`/
+`CourierNewPS`, con rimozione spazi/trim) e la tabella dei 27 rimappaggi box-drawing
+Unicode → PETSCII C64 vivono in `gmb_screen_font_is_legacy_mono` e
+`gmb_screen_c64_petscii_pairs` (`gmb_screen_config.c`, `gmb_runtime_core`). Restano in
+managed i record/modelli, il mapping nomi palette e `GetDefault` (già C). Originale in
+`deprecated/commonlib/screens/ScreenConfig.cs`.
+Verifica: nuovo `ScreenConfigCBackedTests` 1/1; build standard verdi.
