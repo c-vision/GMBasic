@@ -26,6 +26,7 @@ static const char *const g_keywords[] = {
     "Input", "Line", "Get", "Put", "Lock", "Unlock", "Seek", "Width", "Name",
     "Kill", "MkDir", "RmDir", "ChDir", "ChDrive", "FileCopy", "Dir",
     "Namespace", "Import", "Require", "Class", "Inherits", "Generator", "Yield",
+    "Try", "Catch", "Finally", "EndTry", "Swap", "LineInput", "Delete",
     "Screen", "Window", "Control", "Controls", "Mouse", "Joy", "Tui", "AI", "LLM",
     "Train", "Torch", "Vector", "Matrix", "Chart", "DBF", "ISAM", "SPEED", "SQL",
     "RDD", "Ledger", "Net", "Http", "Json", "Crypto", "Finance", "Stats", "Geom",
@@ -262,4 +263,37 @@ int gmb_ide_syntax_word_class(const char *word, size_t len)
     if (in_list(word, len, g_builtins)) return GMB_IDE_SYN_FUNCTION;
     if (is_constant_word(word, len)) return GMB_IDE_SYN_CONSTANT;
     return GMB_IDE_SYN_DEFAULT;
+}
+
+/* Catalogo delle parole per il completamento: la STESSA lista dell'evidenziazione,
+ * così un host non tiene una seconda copia delle parole chiave. `cls` è
+ * gmb_ide_syn_class_t (KEYWORD/TYPE/FUNCTION/CONSTANT); DEFAULT non è un catalogo. */
+int gmb_ide_syntax_word_count(int cls)
+{
+    const char *const *list;
+    int i;
+    switch (cls) {
+        case GMB_IDE_SYN_KEYWORD:  list = g_keywords;  break;
+        case GMB_IDE_SYN_TYPE:     list = g_types;     break;
+        case GMB_IDE_SYN_FUNCTION: list = g_builtins;  break;
+        case GMB_IDE_SYN_CONSTANT: list = g_constants; break;
+        default: return 0;
+    }
+    for (i = 0; list[i]; i++) { }
+    return i;
+}
+
+const char *gmb_ide_syntax_word_at(int cls, int i)
+{
+    const char *const *list;
+    switch (cls) {
+        case GMB_IDE_SYN_KEYWORD:  list = g_keywords;  break;
+        case GMB_IDE_SYN_TYPE:     list = g_types;     break;
+        case GMB_IDE_SYN_FUNCTION: list = g_builtins;  break;
+        case GMB_IDE_SYN_CONSTANT: list = g_constants; break;
+        default: return NULL;
+    }
+    if (i < 0) return NULL;
+    for (int k = 0; k <= i; k++) if (!list[k]) return NULL;
+    return list[i];
 }

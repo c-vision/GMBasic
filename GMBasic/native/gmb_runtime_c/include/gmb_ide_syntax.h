@@ -59,4 +59,10 @@ int gmb_ide_syntax_line(const char *line, int len, unsigned char *out_cls, int c
  * isolato, es. una lista di parole chiave aggiunte dall'app). */
 int gmb_ide_syntax_word_class(const char *word, size_t len);
 
+/* Catalogo delle parole per classe (KEYWORD/TYPE/FUNCTION/CONSTANT): la stessa lista
+ * dell'evidenziazione, così il completamento non duplica le parole negli host.
+ * `gmb_ide_syntax_word_at` ritorna NULL fuori range (o per DEFAULT). */
+int gmb_ide_syntax_word_count(int cls);
+const char *gmb_ide_syntax_word_at(int cls, int i);
+
 #endif /* GMB_IDE_SYNTAX_H */
