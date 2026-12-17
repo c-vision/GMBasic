@@ -31,6 +31,8 @@ public class CompressionCBackedTests
         Assert.Equal(payload, CommonLib.CompressionUtils.Bunzip2(CommonLib.CompressionUtils.Bzip2(payload)));
         Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.Compress(payload, "NOPE"));
         Assert.Throws<ArgumentException>(() => CommonLib.CompressionUtils.CompressString("x", "NOPE"));
+        var lzma = CommonLib.CompressionUtils.Compress(payload, "  lzma ");
+        Assert.Equal(payload, CommonLib.CompressionUtils.Decompress(lzma, "XZ"));
     }
 
     [Fact]

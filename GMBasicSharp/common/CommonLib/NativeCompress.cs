@@ -38,11 +38,17 @@ public static class NativeCompress
     private static extern IntPtr DecompressB64Native([MarshalAs(UnmanagedType.LPUTF8Str)] string algo,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string b64);
 
-    [DllImport(Lib, EntryPoint = "gmb_compress_algo", CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr CompressAlgoNative(int algo, byte[] data, nuint len, out nuint outLen);
+    [DllImport(Lib, EntryPoint = "gmb_compress_algo_code", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int CompressAlgoCodeNative([MarshalAs(UnmanagedType.LPUTF8Str)] string? algo,
+        byte[] canonical, nuint cap);
 
-    [DllImport(Lib, EntryPoint = "gmb_decompress_algo", CallingConvention = CallingConvention.Cdecl)]
-    private static extern IntPtr DecompressAlgoNative(int algo, byte[] data, nuint len, out nuint outLen);
+    [DllImport(Lib, EntryPoint = "gmb_compress_named", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr CompressNamedNative([MarshalAs(UnmanagedType.LPUTF8Str)] string algo,
+        byte[] data, nuint len, out nuint outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_decompress_named", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr DecompressNamedNative([MarshalAs(UnmanagedType.LPUTF8Str)] string algo,
+        byte[] data, nuint len, out nuint outLen);
 
     [DllImport(Lib, EntryPoint = "gmb_compress_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void CompressFree(IntPtr p);
@@ -92,10 +98,19 @@ public static class NativeCompress
         finally { CompressFree(p); }
     }
 
-    internal static byte[]? CompressAlgo(int algo, byte[] data)
+    internal static string? ResolveAlgo(string? algorithm)
+    {
+        var buf = new byte[32];
+        if (CompressAlgoCodeNative(algorithm ?? "", buf, (nuint)buf.Length) < 0) return null;
+        var n = Array.IndexOf(buf, (byte)0);
+        if (n < 0) n = buf.Length;
+        return System.Text.Encoding.ASCII.GetString(buf, 0, n);
+    }
+
+    internal static byte[]? CompressNamed(string algo, byte[] data)
     {
         var input = data.Length == 0 ? new byte[1] : data;
-        var p = CompressAlgoNative(algo, input, (nuint)data.Length, out var len);
+        var p = CompressNamedNative(algo, input, (nuint)data.Length, out var len);
         if (p == IntPtr.Zero) return null;
         try
         {
@@ -106,10 +121,10 @@ public static class NativeCompress
         finally { CompressFree(p); }
     }
 
-    internal static byte[]? DecompressAlgo(int algo, byte[] data)
+    internal static byte[]? DecompressNamed(string algo, byte[] data)
     {
         var input = data.Length == 0 ? new byte[1] : data;
-        var p = DecompressAlgoNative(algo, input, (nuint)data.Length, out var len);
+        var p = DecompressNamedNative(algo, input, (nuint)data.Length, out var len);
         if (p == IntPtr.Zero) return null;
         try
         {

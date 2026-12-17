@@ -974,3 +974,14 @@ C# la conversione del risultato in `JsonObject` (`ProgramBundleNative.cs`) e l'u
 bundling. Originale già in `deprecated/commonlib/bundle/ProgramBundle.cs`.
 Verifica: `ProgramBundleCBackedTests` 3/3 (nuovo test merge JSONC/commenti/trailing comma);
 build standard verdi.
+
+## commonlib/compression/ — risoluzione algoritmi sul runtime C
+
+`CompressionUtils.cs`: rimossa la mappa managed nome→codice (`AlgoCode`). Le nuove funzioni
+C `gmb_compress_algo_code` (trim, case-insensitive, alias `LZMA`→`xz`, ritorna codice e nome
+canonico) e `gmb_compress_named` in `gmb_compress.c` sono usate da `NativeCompress.cs`
+(`ResolveAlgo`, `CompressNamed`, `DecompressNamed`) per codec binari/Base64; restano in C#
+l'API pubblica, la validazione degli argomenti e gli errori. Originale già in
+`deprecated/commonlib/compression/CompressionUtils.cs`.
+Verifica: `CompressionCBackedTests` 2/2 (aggiunto caso trim/LZMA alias); build standard
+verdi.

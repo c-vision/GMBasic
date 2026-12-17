@@ -1015,3 +1015,41 @@ int gmb_zip_files_semicolon(const char* paths, const char* dest)
     free(copy);
     return rc;
 }
+
+/* ── Risoluzione algoritmo per nome/caso (CommonLib.CompressionUtils) ───────────────────── */
+unsigned char* gmb_compress_named(const char* algo, const unsigned char* data, size_t len, size_t* out_len)
+{
+    return gmb_compress_by_name(algo, data, len, out_len);
+}
+
+int gmb_compress_algo_code(const char* algo, char* canonical, size_t cap)
+{
+    if (canonical && cap) canonical[0] = '\0';
+    if (!algo) return -1;
+    while (*algo == ' ' || *algo == '\t' || *algo == '\n' || *algo == '\r') algo++;
+    size_t len = strlen(algo);
+    while (len > 0 && (algo[len - 1] == ' ' || algo[len - 1] == '\t' ||
+                       algo[len - 1] == '\n' || algo[len - 1] == '\r')) len--;
+    if (len == 0 || len >= 32) return -1;
+    char up[32];
+    for (size_t i = 0; i < len; i++)
+    {
+        char c = algo[i];
+        if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        up[i] = c;
+    }
+    up[len] = '\0';
+    const char* name = NULL;
+    int code = -1;
+    if (strcmp(up, "GZIP") == 0) { code = 0; name = "gzip"; }
+    else if (strcmp(up, "ZLIB") == 0) { code = 1; name = "zlib"; }
+    else if (strcmp(up, "DEFLATE") == 0) { code = 2; name = "deflate"; }
+    else if (strcmp(up, "BZIP2") == 0) { code = 3; name = "bzip2"; }
+    else if (strcmp(up, "BROTLI") == 0) { code = 4; name = "brotli"; }
+    else if (strcmp(up, "ZSTD") == 0) { code = 5; name = "zstd"; }
+    else if (strcmp(up, "LZ4") == 0) { code = 6; name = "lz4"; }
+    else if (strcmp(up, "XZ") == 0 || strcmp(up, "LZMA") == 0) { code = 7; name = "xz"; }
+    if (code < 0) return -1;
+    if (canonical && cap) snprintf(canonical, cap, "%s", name);
+    return code;
+}

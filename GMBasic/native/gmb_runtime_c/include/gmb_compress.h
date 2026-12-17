@@ -57,6 +57,12 @@ int gmb_zip_foreach_mem(const unsigned char* data, size_t len,
                         int (*cb)(const char* name, const unsigned char* content, size_t clen, void* ctx),
                         void* ctx);
 
+/* Risoluzione algoritmo per nome/caso (CommonLib.CompressionUtils): ritorna il codice 0..7
+ * (0 gzip,1 zlib,2 deflate,3 bzip2,4 brotli,5 zstd,6 lz4,7 xz) e il nome canonico in
+ * `canonical`, oppure -1 se sconosciuto. */
+int gmb_compress_algo_code(const char* algo, char* canonical, size_t cap);
+unsigned char* gmb_compress_named(const char* algo, const unsigned char* data, size_t len, size_t* out_len);
+
 #ifdef __cplusplus
 }
 #endif
