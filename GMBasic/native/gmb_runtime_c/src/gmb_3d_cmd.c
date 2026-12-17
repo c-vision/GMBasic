@@ -301,12 +301,13 @@ static int g_scene_clampi(int64_t v)
 }
 
 /* Canale di colore 0..255: il clamp viene PRIMA del cast, così un double finito
- * enorme (es. 1e30) non arriva mai a un cast intero fuori range (UB in C). */
+ * enorme (es. 1e30) non arriva mai a un cast intero fuori range (UB in C).
+ * Dopo i guard 0..255 il valore è già nel range e il cast è sicuro. */
 static int g_scene_color_byte(double v)
 {
     if (v <= 0.0) return 0;
     if (v >= 255.0) return 255;
-    return g_scene_clampi((int64_t)(v + 0.5));
+    return (int)(v + 0.5);
 }
 
 /* --- comandi -------------------------------------------------------------- */

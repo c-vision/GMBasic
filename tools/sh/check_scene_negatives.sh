@@ -125,8 +125,9 @@ CASES=(
   'value~FOG-nan~SCENE FOG (1e308*10 - 1e308*10)~SCENE FOG: distanza non negativa e finita~6'
   'value~FOG-col-nan~SCENE FOG 6, 255, (1e308*10 - 1e308*10), 0~SCENE FOG: colore non finito~6'
   'value~FOG-col-inf~SCENE FOG 6, 255, 0, 1e308*10~SCENE FOG: colore non finito~6'
-  'value~FOG-4-neg~SCENE FOG -1, 255, 0, 0~SCENE FOG: distanza non negativa e finita~6'
-  'valid~FOG-col-big~SCENE FOG 6, 1e30, -1e30, 0~~0'
+  'value~FOG-4-neg~SCENE FOG -1, 0, 255, 0~SCENE FOG: distanza non negativa e finita~6'
+  'value~FOG-prio-dcol~SCENE FOG -1, 255, (1e308*10 - 1e308*10), 0~SCENE FOG: colore non finito~6'
+  'valid~FOG-col-big~SCENE FOG 3, 1e30, -1e30, 1e30~~0'
   'valid~FOG-zero-col~SCENE FOG 0, 255, 0, 0~~0'
   'valid~FOG-col-frac~SCENE FOG 3, 10.6, 20.4, 30.5~~0'
 
