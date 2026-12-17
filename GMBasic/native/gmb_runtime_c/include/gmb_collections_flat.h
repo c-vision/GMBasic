@@ -178,6 +178,7 @@ gmb_colf_graph_named_t* gmb_colf_graph_pagerank(int64_t h, double damping, int i
 gmb_colf_graph_named_t* gmb_colf_graph_bellman(int64_t h, const char* start,
                                                int* has_neg_cycle, int* out_len);
 gmb_colf_graph_comp_t* gmb_colf_graph_connected_components(int64_t h, int* out_len);
+char*** gmb_colf_graph_components_sorted(int64_t h, int* out_count);
 char*** gmb_colf_graph_scc(int64_t h, int* out_count);
 char**  gmb_colf_graph_toposort(int64_t h, int* out_len);
 int     gmb_colf_graph_has_cycle(int64_t h);

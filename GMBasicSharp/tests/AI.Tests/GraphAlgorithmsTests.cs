@@ -95,6 +95,27 @@ public sealed class GraphAlgorithmsTests
         Assert.Contains(comps[0], n => n == "a");
         Assert.Contains(comps[0], n => n == "b");
         Assert.Contains(comps[0], n => n == "c");
+        Assert.Equal(3, comps[0].Count);
+        Assert.Equal(["x", "y"], comps[1]);
+    }
+
+    [Fact]
+    public void PageRank_Stable_Order_And_Connected_Sizes_Sul_C()
+    {
+        var g = new Graph<string>();
+        foreach (var n in new[] { "p", "q" }) g.AddNode(n);
+        var pr = g.PageRank();
+        Assert.Equal(2, pr.Count);
+        Assert.Contains(pr, x => x.Node == "p");
+        Assert.Contains(pr, x => x.Node == "q");
+
+        var g2 = new Graph<string>();
+        foreach (var n in new[] { "solo", "a", "b", "c" }) g2.AddNode(n);
+        g2.AddEdge("a", "b", 1);
+        g2.AddEdge("b", "c", 1);
+        var comps = g2.ConnectedComponents();
+        Assert.Equal(["a", "b", "c"], comps[0]);
+        Assert.Equal(["solo"], comps[1]);
     }
 
     [Fact]

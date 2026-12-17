@@ -636,10 +636,20 @@ gmb_colf_graph_named_t* gmb_colf_graph_pagerank(int64_t h, double damping, int i
         }
     }
     free(src);
+    if (out && n > 1)
+    {
+        /* ordinamento stabile per rank decrescente (parita' OrderByDescending LINQ). */
+        for (int i = 1; i < n; i++)
+        {
+            gmb_colf_graph_named_t key = out[i];
+            int j = i - 1;
+            while (j >= 0 && out[j].value < key.value) { out[j + 1] = out[j]; j--; }
+            out[j + 1] = key;
+        }
+    }
     if (out_len) *out_len = out ? n : 0;
     return out;
 }
-
 gmb_colf_graph_named_t* gmb_colf_graph_bellman(int64_t h, const char* start,
                                                int* has_neg_cycle, int* out_len)
 {
@@ -702,6 +712,49 @@ gmb_colf_graph_comp_t* gmb_colf_graph_connected_components(int64_t h, int* out_l
     gmb_graph_comp_t* src = gmb_graph_connected_components(h, &n);
     gmb_colf_graph_comp_t* out = colf_copy_comps(src, n);
     if (out_len) *out_len = out ? n : 0;
+    return out;
+}
+
+/* Componenti connesse (deboli) raggruppate e ordinate per dimensione decrescente,
+ * con ordine stabile fra componenti di pari dimensione (parita' Graph.ConnectedComponents). */
+char*** gmb_colf_graph_components_sorted(int64_t h, int* out_count)
+{
+    if (out_count) *out_count = 0;
+    int n = 0;
+    gmb_graph_comp_t* src = gmb_graph_connected_components(h, &n);
+    if (!src || n <= 0) { free(src); return NULL; }
+    int maxc = -1;
+    for (int i = 0; i < n; i++) if (src[i].component > maxc) maxc = src[i].component;
+    int k = maxc + 1;
+    if (k <= 0) { free(src); return NULL; }
+    int* sizes = (int*)calloc((size_t)k, sizeof(int));
+    int* order = (int*)malloc((size_t)k * sizeof(int));
+    if (!sizes || !order) { free(src); free(sizes); free(order); return NULL; }
+    for (int i = 0; i < n; i++)
+        if (src[i].component >= 0 && src[i].component < k) sizes[src[i].component]++;
+    for (int j = 0; j < k; j++) order[j] = j;
+    for (int i = 1; i < k; i++)
+    {
+        int key = order[i];
+        int j = i - 1;
+        while (j >= 0 && sizes[order[j]] < sizes[key]) { order[j + 1] = order[j]; j--; }
+        order[j + 1] = key;
+    }
+    char*** out = (char***)calloc((size_t)k, sizeof(char**));
+    if (!out) { free(src); free(sizes); free(order); return NULL; }
+    for (int oi = 0; oi < k; oi++)
+    {
+        int comp = order[oi];
+        int cnt = sizes[comp];
+        out[oi] = (char**)calloc((size_t)cnt + 1, sizeof(char*));
+        if (!out[oi]) continue;
+        int p = 0;
+        for (int i = 0; i < n && p < cnt; i++)
+            if (src[i].component == comp)
+                out[oi][p++] = strdup(src[i].node ? src[i].node : "");
+    }
+    free(src); free(sizes); free(order);
+    if (out_count) *out_count = k;
     return out;
 }
 

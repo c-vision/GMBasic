@@ -245,24 +245,34 @@ public class Graph<TNode> where TNode : notnull
 
     public List<List<TNode>> ConnectedComponents()
     {
-        var ptr = CollectionsNative.GraphComponentsPtr(_handle, out var n);
-        var raw = ReadComps(ptr, n);
-        if (raw.Count == 0) return [];
-        var byComp = new Dictionary<int, List<TNode>>();
-        var order = new List<List<TNode>>();
-        foreach (var (id, comp) in raw)
+        var ptr = CollectionsNative.GraphComponentsSortedPtr(_handle, out var count);
+        var result = new List<List<TNode>>();
+        if (ptr == IntPtr.Zero || count <= 0)
         {
-            if (!_idToNode.TryGetValue(id, out var node)) continue;
-            if (!byComp.TryGetValue(comp, out var list))
-            {
-                list = new List<TNode>();
-                byComp[comp] = list;
-                order.Add(list);
-            }
-            list.Add(node);
+            if (ptr != IntPtr.Zero) CollectionsNative.GraphFreeScc(ptr, count > 0 ? count : 0);
+            return result;
         }
-        order.Sort((a, b) => b.Count.CompareTo(a.Count));
-        return order;
+        try
+        {
+            for (var i = 0; i < count; i++)
+            {
+                var inner = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                var comp = new List<TNode>();
+                if (inner != IntPtr.Zero)
+                {
+                    for (var j = 0; ; j++)
+                    {
+                        var sp = Marshal.ReadIntPtr(inner, j * IntPtr.Size);
+                        if (sp == IntPtr.Zero) break;
+                        var id = Marshal.PtrToStringUTF8(sp) ?? "";
+                        if (_idToNode.TryGetValue(id, out var node)) comp.Add(node);
+                    }
+                }
+                result.Add(comp);
+            }
+        }
+        finally { CollectionsNative.GraphFreeScc(ptr, count); }
+        return result;
     }
 
     public List<List<TNode>> StronglyConnectedComponents()
@@ -326,7 +336,7 @@ public class Graph<TNode> where TNode : notnull
         var result = new List<(TNode Node, double Rank)>(raw.Count);
         foreach (var (id, rank) in raw)
             if (_idToNode.TryGetValue(id, out var node)) result.Add((node, rank));
-        return result.OrderByDescending(x => x.Rank).ToList();
+        return result;
     }
 
     public double Diameter() => CollectionsNative.GraphDiameter(_handle);

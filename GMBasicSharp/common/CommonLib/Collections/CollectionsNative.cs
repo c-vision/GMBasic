@@ -472,6 +472,9 @@ internal static class CollectionsNative
     [DllImport(Lib, EntryPoint = "gmb_colf_graph_connected_components", CallingConvention = CallingConvention.Cdecl)]
     private static extern IntPtr NativeGraphConnectedComponents(long h, out int outLen);
 
+    [DllImport(Lib, EntryPoint = "gmb_colf_graph_components_sorted", CallingConvention = CallingConvention.Cdecl)]
+    private static extern IntPtr NativeGraphComponentsSorted(long h, out int outCount);
+
     [DllImport(Lib, EntryPoint = "gmb_colf_graph_scc", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr NativeGraphScc(long h, out int outCount);
 
@@ -549,6 +552,8 @@ internal static class CollectionsNative
         => NativeGraphBellman(h, start, out hasNeg, out n);
     internal static IntPtr GraphComponentsPtr(long h, out int n)
         => NativeGraphConnectedComponents(h, out n);
+    internal static IntPtr GraphComponentsSortedPtr(long h, out int n)
+        => NativeGraphComponentsSorted(h, out n);
     internal static IntPtr GraphToposortPtr(long h, out int n)
         => NativeGraphToposort(h, out n);
     internal static IntPtr GraphBetweennessPtr(long h, out int n)

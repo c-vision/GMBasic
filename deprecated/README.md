@@ -1198,3 +1198,14 @@ minimo 16x24 pixel in C, delta e `resize_by` nel runtime). `WindowManager.AddWin
 non riscrive più `Closable/Draggable` (già default di `gmb_window_manager_add`). Restano
 facciate ed enum. Verifica: `TuiWindowManagerCBackedTests` 4/4 +
 `PixelWindowCBackedTests` 1/1 (default PIXEL e resize clamp 16x24); build standard verdi.
+
+## commonlib/collections/ — ordinamento di PageRank e ConnectedComponents nel runtime C
+
+`Graph.PageRank` non ordina più in managed con `OrderByDescending`: `gmb_colf_graph_pagerank`
+(`gmb_collections_flat.c`) applica l'ordinamento stabile per rank decrescente in C.
+`Graph.ConnectedComponents` usa il nuovo `gmb_colf_graph_components_sorted`, che
+raggruppa i nodi per componente e ordina i gruppi per dimensione decrescente (ordine
+stabile) in C, restituendo `char***` liberato con `gmb_colf_graph_free_scc`; in managed
+restano solo mapping id→TNode e costruzione delle liste. Originale già in
+`deprecated/commonlib/collections/Graph.cs`. Verifica: `GraphAlgorithmsTests` 17/17
+(esteso a ordinamento componenti per dimensione e PageRank); build standard verdi.
