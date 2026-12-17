@@ -1008,3 +1008,18 @@ flatten/unflatten `byte[][]` e i messaggi di avviso. Originale già in
 `deprecated/commonlib/settings/SettingsLoader.cs`.
 Verifica: `SettingsLoaderCBackedTests` 3/3 (nuovo test merge palette: nome, inline, fallback,
 inline senza nome, nome blank); build standard verdi.
+
+## commonlib/crypto/ — crittografia asimmetrica su OpenSSL EVP (BouncyCastle rimosso)
+
+`CryptoUtils.cs`: `GenerateKeyPair` (RSA ≥2048, ECDSA con nome curva via `OBJ_txt2nid`),
+`ExportKeyToPem`, `ImportKeyFromPem`, `GetSignatureAlgorithm`, `SignData`,
+`VerifySignature`, `EncryptAsymmetric`, `DecryptAsymmetric` non usano più BouncyCastle.
+Nuove ABI OpenSSL EVP in `gmb_crypto.c` (`gmb_crypto_curve_supported`,
+`gmb_crypto_keygen_pem`, `gmb_crypto_key_info_pem`, `gmb_crypto_public_pem`,
+`gmb_crypto_sign_pem`, `gmb_crypto_verify_pem`, `gmb_crypto_rsa_oaep_*`), bridge in
+`CryptoNative.cs`; nuovo tipo `CryptoKey` (PEM + `IsPrivate` + kind). Rimossa la dipendenza
+`BouncyCastle.Cryptography` da `CommonLib.csproj` e i tipi BouncyCastle da
+`CryptoKeyRegistry`/`IlRuntime`. Originale già in `deprecated/commonlib/crypto/CryptoUtils.cs`.
+Verifica: `CryptoCBackedTests` 4/4 (ECDSA secp256k1, RSA 2048, sign/verify, PEM
+export/import/public-from-private, RSA-OAEP multi-blocco); `AI.Tests` `AgentIdentityTests`
+verde; build standard verdi.

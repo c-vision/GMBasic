@@ -7,23 +7,23 @@
 // (CommonLib.CryptoUtils, chiamata con la chiave già risolta).
 
 using System.Collections.Concurrent;
-using Org.BouncyCastle.Crypto;
+using CommonLib;
 
 namespace Basic.Runtime.Crypto;
 
 public static class CryptoKeyRegistry
 {
-    private static readonly ConcurrentDictionary<long, AsymmetricKeyParameter> Keys = new();
+    private static readonly ConcurrentDictionary<long, CryptoKey> Keys = new();
     private static long _nextHandle;
 
-    public static long Store(AsymmetricKeyParameter key)
+    public static long Store(CryptoKey key)
     {
         var handle = System.Threading.Interlocked.Increment(ref _nextHandle);
         Keys[handle] = key;
         return handle;
     }
 
-    public static AsymmetricKeyParameter? Get(long handle)
+    public static CryptoKey? Get(long handle)
         => Keys.TryGetValue(handle, out var key) ? key : null;
 
     public static void Close(long handle) => Keys.TryRemove(handle, out _);

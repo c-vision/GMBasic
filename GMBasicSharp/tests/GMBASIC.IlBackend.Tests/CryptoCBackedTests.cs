@@ -86,4 +86,34 @@ public class CryptoCBackedTests
         Assert.Equal(data, CryptoUtils.CoreChaCha20Poly1305Decrypt(ct, tag, key, nonce, Encoding.UTF8.GetBytes("aad")));
         Assert.Null(CryptoUtils.CoreChaCha20Poly1305Decrypt(ct, tag, key, nonce, Encoding.UTF8.GetBytes("altro")));
     }
+
+    [Fact]
+    public void Asimmetrico_RSA_ECDSA_Sul_C()
+    {
+        var msg = Encoding.UTF8.GetBytes("messaggio da firmare");
+        var (ecPriv, ecPub) = CryptoUtils.GenerateKeyPair("ECDSA", null, "secp256k1");
+        Assert.True(ecPriv.IsPrivate);
+        Assert.False(ecPub.IsPrivate);
+        var ecPrivPem = CryptoUtils.ExportKeyToPem(ecPriv, includePrivate: true);
+        var ecPubPem = CryptoUtils.ExportKeyToPem(ecPriv, includePrivate: false);
+        Assert.Contains("PRIVATE KEY", ecPrivPem);
+        Assert.Contains("PUBLIC KEY", ecPubPem);
+        var ecPriv2 = CryptoUtils.ImportKeyFromPem(ecPrivPem).First(k => k.IsPrivate);
+        var ecPub2 = CryptoUtils.ImportKeyFromPem(ecPubPem).First(k => !k.IsPrivate);
+        Assert.Equal("SHA256withECDSA", CryptoUtils.GetSignatureAlgorithm(ecPriv2));
+        var ecSig = CryptoUtils.SignData(msg, ecPriv2, "SHA256withECDSA");
+        Assert.True(CryptoUtils.VerifySignature(msg, ecSig, ecPub2, "SHA256withECDSA"));
+        Assert.False(CryptoUtils.VerifySignature(Encoding.UTF8.GetBytes("tampered"), ecSig, ecPub2, "SHA256withECDSA"));
+
+        var (rsaPriv, rsaPub) = CryptoUtils.GenerateKeyPair("RSA", 2048);
+        Assert.Equal("SHA256withRSA", CryptoUtils.GetSignatureAlgorithm(rsaPub));
+        var rsaSig = CryptoUtils.SignData(msg, rsaPriv, "SHA256withRSA");
+        Assert.True(CryptoUtils.VerifySignature(msg, rsaSig, rsaPub, "SHA256withRSA"));
+        var big = Encoding.UTF8.GetBytes(string.Concat(Enumerable.Repeat("blocco-rsa-oaep-0123456789 ", 20)));
+        var enc = CryptoUtils.EncryptAsymmetric(big, rsaPub);
+        Assert.Equal(big, CryptoUtils.DecryptAsymmetric(enc, rsaPriv));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.EncryptAsymmetric(msg, ecPub));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("ECDSA", null, "curva_inesistente_xyz"));
+        Assert.Throws<ArgumentException>(() => CryptoUtils.GenerateKeyPair("RSA", 1024));
+    }
 }

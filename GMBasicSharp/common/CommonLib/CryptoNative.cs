@@ -129,6 +129,39 @@ internal static class CryptoNative
     [DllImport(Lib, EntryPoint = "gmb_hex_decode", CallingConvention = CallingConvention.Cdecl)]
     internal static extern IntPtr HexDecode([MarshalAs(UnmanagedType.LPUTF8Str)] string input, out nuint len);
 
+    [DllImport(Lib, EntryPoint = "gmb_crypto_curve_supported", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int CurveSupported([MarshalAs(UnmanagedType.LPUTF8Str)] string? name);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_keygen_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int KeygenPem([MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm,
+        int keySize, [MarshalAs(UnmanagedType.LPUTF8Str)] string? curve,
+        out IntPtr outPrivate, out IntPtr outPublic);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_key_info_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int KeyInfoPem([MarshalAs(UnmanagedType.LPUTF8Str)] string? pem,
+        out int isPrivate, out int kind);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_public_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int PublicPem([MarshalAs(UnmanagedType.LPUTF8Str)] string? pem, out IntPtr outPublic);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_sign_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int SignPem([MarshalAs(UnmanagedType.LPUTF8Str)] string? privatePem,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm, byte[] data, nuint len,
+        out IntPtr outSig, out nuint outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_verify_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int VerifyPem([MarshalAs(UnmanagedType.LPUTF8Str)] string? publicPem,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? algorithm, byte[] data, nuint len,
+        byte[] sig, nuint sigLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_rsa_oaep_encrypt_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RsaOaepEncrypt([MarshalAs(UnmanagedType.LPUTF8Str)] string? publicPem,
+        byte[] data, nuint len, out IntPtr outBuf, out nuint outLen);
+
+    [DllImport(Lib, EntryPoint = "gmb_crypto_rsa_oaep_decrypt_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int RsaOaepDecrypt([MarshalAs(UnmanagedType.LPUTF8Str)] string? privatePem,
+        byte[] data, nuint len, out IntPtr outBuf, out nuint outLen);
+
     internal static string TakeString(IntPtr p)
     {
         if (p == IntPtr.Zero) return string.Empty;

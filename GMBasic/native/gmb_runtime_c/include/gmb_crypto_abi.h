@@ -27,6 +27,23 @@ void  gmb_hmac_md5(const unsigned char* key, size_t key_len,
 void  gmb_hmac_sha1(const unsigned char* key, size_t key_len,
                     const unsigned char* msg, size_t msg_len, unsigned char* out20);
 
+/* Crittografia asimmetrica OpenSSL EVP (CommonLib.CryptoUtils): PEM/chiavi, firma e RSA-OAEP. */
+int   gmb_crypto_curve_supported(const char* name);
+int   gmb_crypto_keygen_pem(const char* algorithm, int key_size, const char* curve_name,
+                            char** out_private, char** out_public);
+int   gmb_crypto_key_info_pem(const char* pem, int* out_private, int* out_kind);
+int   gmb_crypto_public_pem(const char* pem, char** out_public);
+int   gmb_crypto_sign_pem(const char* private_pem, const char* algorithm,
+                          const unsigned char* data, size_t len,
+                          unsigned char** out_sig, size_t* out_len);
+int   gmb_crypto_verify_pem(const char* public_pem, const char* algorithm,
+                            const unsigned char* data, size_t len,
+                            const unsigned char* sig, size_t sig_len);
+int   gmb_crypto_rsa_oaep_encrypt_pem(const char* public_pem, const unsigned char* data, size_t len,
+                                      unsigned char** out, size_t* out_len);
+int   gmb_crypto_rsa_oaep_decrypt_pem(const char* private_pem, const unsigned char* data, size_t len,
+                                      unsigned char** out, size_t* out_len);
+
 #ifdef __cplusplus
 }
 #endif

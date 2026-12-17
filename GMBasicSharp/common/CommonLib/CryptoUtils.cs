@@ -1,20 +1,11 @@
 // FILE: CommonLib.CryptoUtils.cs
 // Primitive crittografiche: hashing, HMAC, AES-GCM/PBKDF2, random sicuro, Base64/Hex,
-// ChaCha20/Poly1305 e password hash vivono nel runtime C condiviso (`gmb_runtime_core`,
-// via CryptoNative.cs). Restano qui l'API pubblica, gli algoritmi non presenti nel C
-// (SHA224/SHA384/SHA3 via BouncyCastle) e i tipi chiave BouncyCastle (AsymmetricKeyParameter).
+// ChaCha20/Poly1305, password hash e crittografia asimmetrica (OpenSSL EVP) vivono nel
+// runtime C condiviso (`gmb_runtime_core`, via CryptoNative.cs). Qui restano l'API pubblica
+// e l'adattamento dei tipi `CryptoKey` al materiale PEM.
 
 using System.Security.Cryptography;
 using System.Text;
-using Org.BouncyCastle.Asn1.X9;
-using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Digests;
-using Org.BouncyCastle.Crypto.Encodings;
-using Org.BouncyCastle.Crypto.Engines;
-using Org.BouncyCastle.Crypto.Generators;
-using Org.BouncyCastle.Crypto.Parameters;
-using Org.BouncyCastle.OpenSsl;
-using Org.BouncyCastle.Security;
 
 namespace CommonLib;
 
@@ -211,119 +202,124 @@ public static class CryptoUtils
 
     private static bool ConvertBool(int v) => v != 0;
 
-    public static (AsymmetricKeyParameter privateKey, AsymmetricKeyParameter publicKey) GenerateKeyPair(
+    public static (CryptoKey privateKey, CryptoKey publicKey) GenerateKeyPair(
         string algorithm, int? keySize = null, string? curveName = null)
     {
-        AsymmetricCipherKeyPair keyPair;
         if (algorithm.Equals("RSA", StringComparison.OrdinalIgnoreCase))
         {
-            var generator = new RsaKeyPairGenerator();
             var rsaKeySize = keySize ?? 2048;
             if (rsaKeySize < 2048) throw new ArgumentException("RSA key size must be at least 2048 bits.");
-            generator.Init(new KeyGenerationParameters(new SecureRandom(), rsaKeySize));
-            keyPair = generator.GenerateKeyPair();
+            if (CryptoNative.KeygenPem("RSA", rsaKeySize, null, out var privPtr, out var pubPtr) == 0)
+                throw new CryptographicException("Generazione coppia chiavi RSA fallita.");
+            var privPem = TakeString(privPtr);
+            var pubPem = TakeString(pubPtr);
+            return (new CryptoKey(privPem, true, 2), new CryptoKey(pubPem, false, 2));
         }
-        else if (algorithm.Equals("ECDSA", StringComparison.OrdinalIgnoreCase))
+        if (algorithm.Equals("ECDSA", StringComparison.OrdinalIgnoreCase))
         {
-            var curve = ECNamedCurveTable.GetByName(curveName ?? "secp256k1");
-            if (curve == null) throw new ArgumentException($"Curve ECDSA non supportata: {curveName}");
-            var domainParams = new ECDomainParameters(curve.Curve, curve.G, curve.N, curve.H);
-            var generator = new ECKeyPairGenerator("ECDSA");
-            generator.Init(new ECKeyGenerationParameters(domainParams, new SecureRandom()));
-            keyPair = generator.GenerateKeyPair();
+            var curve = curveName ?? "secp256k1";
+            if (CryptoNative.CurveSupported(curve) == 0)
+                throw new ArgumentException($"Curve ECDSA non supportata: {curveName}");
+            if (CryptoNative.KeygenPem("ECDSA", 0, curve, out var privPtr, out var pubPtr) == 0)
+                throw new CryptographicException("Generazione coppia chiavi ECDSA fallita.");
+            var privPem = TakeString(privPtr);
+            var pubPem = TakeString(pubPtr);
+            return (new CryptoKey(privPem, true, 1), new CryptoKey(pubPem, false, 1));
         }
-        else throw new ArgumentException("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.");
-        return (keyPair.Private, keyPair.Public);
+        throw new ArgumentException("Unsupported key algorithm. Use 'RSA' or 'ECDSA'.");
     }
 
-    public static string ExportKeyToPem(AsymmetricKeyParameter key, bool includePrivate = false)
+    private static string TakeString(IntPtr p) => CryptoNative.TakeString(p);
+
+    public static string ExportKeyToPem(CryptoKey key, bool includePrivate = false)
     {
-        using var stringWriter = new StringWriter();
-        var pemWriter = new PemWriter(stringWriter);
-        pemWriter.WriteObject(key);
-        return stringWriter.ToString();
+        ArgumentNullException.ThrowIfNull(key);
+        if (includePrivate || !key.IsPrivate) return key.Pem;
+        if (CryptoNative.PublicPem(key.Pem, out var ptr) == 0 || ptr == IntPtr.Zero)
+            throw new CryptographicException("Export PEM della chiave pubblica fallito.");
+        return TakeString(ptr);
     }
 
-    public static AsymmetricKeyParameter[] ImportKeyFromPem(string pemData)
+    public static CryptoKey[] ImportKeyFromPem(string pemData)
     {
-        using var stringReader = new StringReader(pemData);
-        var pemReader = new PemReader(stringReader);
-        var result = new List<AsymmetricKeyParameter>();
-        while (true)
+        if (string.IsNullOrWhiteSpace(pemData))
+            throw new ArgumentException("No valid key found in PEM data.");
+        var result = new List<CryptoKey>();
+        var pos = 0;
+        while (pos < pemData.Length)
         {
-            var keyObject = pemReader.ReadObject();
-            if (keyObject == null) break;
-            if (keyObject is AsymmetricCipherKeyPair pair) { result.Add(pair.Private); result.Add(pair.Public); }
-            else if (keyObject is AsymmetricKeyParameter key) result.Add(key);
-            else throw new ArgumentException("Invalid or unsupported PEM format.");
+            var begin = pemData.IndexOf("-----BEGIN ", pos, StringComparison.Ordinal);
+            if (begin < 0) break;
+            var lineEnd = pemData.IndexOf('\n', begin);
+            if (lineEnd < 0) throw new ArgumentException("Invalid or unsupported PEM format.");
+            var header = pemData.Substring(begin, lineEnd - begin).TrimEnd('\r');
+            var label = header["-----BEGIN ".Length..];
+            if (!label.EndsWith("-----", StringComparison.Ordinal))
+                throw new ArgumentException("Invalid or unsupported PEM format.");
+            var endMarker = "-----END " + label;
+            var endStart = pemData.IndexOf(endMarker, lineEnd, StringComparison.Ordinal);
+            if (endStart < 0) throw new ArgumentException("Invalid or unsupported PEM format.");
+            var blockEnd = endStart + endMarker.Length;
+            var block = pemData.Substring(begin, blockEnd - begin);
+            pos = blockEnd;
+            if (CryptoNative.KeyInfoPem(block, out var isPrivate, out var kind) == 0)
+                throw new ArgumentException("Invalid or unsupported PEM format.");
+            result.Add(new CryptoKey(block, isPrivate != 0, kind));
         }
         if (result.Count == 0) throw new ArgumentException("No valid key found in PEM data.");
         return result.ToArray();
     }
 
-    public static string GetSignatureAlgorithm(AsymmetricKeyParameter key) => key switch
+    public static string GetSignatureAlgorithm(CryptoKey key)
     {
-        ECKeyParameters => "SHA256withECDSA",
-        RsaKeyParameters => "SHA256withRSA",
-        _ => "SHA256withRSA"
-    };
+        ArgumentNullException.ThrowIfNull(key);
+        return key.Kind == 1 ? "SHA256withECDSA" : "SHA256withRSA";
+    }
 
-    public static byte[] SignData(byte[] data, AsymmetricKeyParameter privateKey, string algorithm)
+    public static byte[] SignData(byte[] data, CryptoKey privateKey, string algorithm)
     {
+        ArgumentNullException.ThrowIfNull(privateKey);
         if (!privateKey.IsPrivate)
             throw new ArgumentException("A private key is required for signing.", nameof(privateKey));
-        var signer = SignerUtilities.GetSigner(algorithm);
-        signer.Init(true, privateKey);
-        signer.BlockUpdate(data, 0, data.Length);
-        return signer.GenerateSignature();
+        if (CryptoNative.SignPem(privateKey.Pem, algorithm, data, (nuint)data.Length,
+                out var sigPtr, out var sigLen) == 0 || sigPtr == IntPtr.Zero)
+            throw new CryptographicException("Signing failed.");
+        return CryptoNative.TakeBytes(sigPtr, sigLen);
     }
 
-    public static bool VerifySignature(byte[] data, byte[] signature, AsymmetricKeyParameter publicKey, string algorithm)
+    public static bool VerifySignature(byte[] data, byte[] signature, CryptoKey publicKey, string algorithm)
     {
+        ArgumentNullException.ThrowIfNull(publicKey);
         if (publicKey.IsPrivate)
             throw new ArgumentException("A public key is required for verification.", nameof(publicKey));
-        var signer = SignerUtilities.GetSigner(algorithm);
-        signer.Init(false, publicKey);
-        signer.BlockUpdate(data, 0, data.Length);
-        return signer.VerifySignature(signature);
+        return CryptoNative.VerifyPem(publicKey.Pem, algorithm, data, (nuint)data.Length,
+            signature, (nuint)signature.Length) != 0;
     }
 
-    public static byte[] EncryptAsymmetric(byte[] data, AsymmetricKeyParameter publicKey)
+    public static byte[] EncryptAsymmetric(byte[] data, CryptoKey publicKey)
     {
+        ArgumentNullException.ThrowIfNull(publicKey);
         if (publicKey.IsPrivate)
             throw new ArgumentException("A public key is required for encryption.", nameof(publicKey));
-        if (publicKey is not RsaKeyParameters rsaKey)
+        if (publicKey.Kind != 2)
             throw new ArgumentException("Asymmetric encryption is only supported for RSA keys.", nameof(publicKey));
-        var cipher = new OaepEncoding(new RsaEngine(), new Sha256Digest());
-        cipher.Init(true, publicKey);
-        var blockSize = (rsaKey.Modulus.BitLength + 7) / 8 - 2 * new Sha256Digest().GetDigestSize() - 2;
-        using var ms = new MemoryStream();
-        for (var offset = 0; offset < data.Length; offset += blockSize)
-        {
-            var chunkSize = Math.Min(blockSize, data.Length - offset);
-            var chunk = cipher.ProcessBlock(data, offset, chunkSize);
-            ms.Write(chunk, 0, chunk.Length);
-        }
-        return ms.ToArray();
+        if (CryptoNative.RsaOaepEncrypt(publicKey.Pem, data, (nuint)data.Length,
+                out var ptr, out var len) == 0 || ptr == IntPtr.Zero)
+            throw new CryptographicException("Asymmetric encryption failed.");
+        return CryptoNative.TakeBytes(ptr, len);
     }
 
-    public static byte[] DecryptAsymmetric(byte[] encryptedData, AsymmetricKeyParameter privateKey)
+    public static byte[] DecryptAsymmetric(byte[] encryptedData, CryptoKey privateKey)
     {
+        ArgumentNullException.ThrowIfNull(privateKey);
         if (!privateKey.IsPrivate)
             throw new ArgumentException("A private key is required for decryption.", nameof(privateKey));
-        if (privateKey is not RsaKeyParameters rsaKey)
+        if (privateKey.Kind != 2)
             throw new ArgumentException("Asymmetric decryption is only supported for RSA keys.", nameof(privateKey));
-        var cipher = new OaepEncoding(new RsaEngine(), new Sha256Digest());
-        cipher.Init(false, privateKey);
-        var blockSize = (rsaKey.Modulus.BitLength + 7) / 8;
-        using var ms = new MemoryStream();
-        for (var offset = 0; offset < encryptedData.Length; offset += blockSize)
-        {
-            var chunkSize = Math.Min(blockSize, encryptedData.Length - offset);
-            var chunk = cipher.ProcessBlock(encryptedData, offset, chunkSize);
-            ms.Write(chunk, 0, chunk.Length);
-        }
-        return ms.ToArray();
+        if (CryptoNative.RsaOaepDecrypt(privateKey.Pem, encryptedData, (nuint)encryptedData.Length,
+                out var ptr, out var len) == 0 || ptr == IntPtr.Zero)
+            throw new CryptographicException("Asymmetric decryption failed.");
+        return CryptoNative.TakeBytes(ptr, len);
     }
 
     public static string CorePasswordHash(string password)

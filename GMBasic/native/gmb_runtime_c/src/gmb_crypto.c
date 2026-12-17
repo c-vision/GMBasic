@@ -11,6 +11,14 @@
 #include <CommonCrypto/CommonDigest.h>
 #endif
 
+#ifdef HAVE_OPENSSL
+#include <openssl/bio.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
+#include <openssl/rsa.h>
+#include <openssl/objects.h>
+#endif
+
 /* ============================ SHA-256 ============================ */
 
 /* Il contesto è dichiarato in gmb_commonlib.h (gmb_sha256_stream): UNA sola definizione, così
@@ -1103,3 +1111,286 @@ void gmb_hmac_md5(const uint8_t* key, size_t key_len, const uint8_t* msg, size_t
 void gmb_hmac_sha1(const uint8_t* key, size_t key_len, const uint8_t* msg, size_t msg_len, uint8_t out[20]) {
     gmb_hmac_md5_sha1(key, key_len, msg, msg_len, out, 1);
 }
+
+/* ============================ CRITTOGRAFIA ASIMMETRICA (OpenSSL EVP) ============================ */
+#ifdef HAVE_OPENSSL
+static char* gmb_ossl_bio_dup(BIO* bio)
+{
+    char* p = NULL;
+    long n = BIO_get_mem_data(bio, &p);
+    if (n < 0 || !p) return NULL;
+    char* out = (char*)malloc((size_t)n + 1);
+    if (!out) return NULL;
+    memcpy(out, p, (size_t)n);
+    out[n] = '\0';
+    return out;
+}
+
+static EVP_PKEY* gmb_ossl_read_private(const char* pem)
+{
+    if (!pem) return NULL;
+    BIO* b = BIO_new_mem_buf(pem, -1);
+    if (!b) return NULL;
+    EVP_PKEY* pk = PEM_read_bio_PrivateKey(b, NULL, NULL, NULL);
+    BIO_free(b);
+    return pk;
+}
+
+static EVP_PKEY* gmb_ossl_read_public_only(const char* pem)
+{
+    if (!pem) return NULL;
+    BIO* b = BIO_new_mem_buf(pem, -1);
+    if (!b) return NULL;
+    EVP_PKEY* pk = PEM_read_bio_PUBKEY(b, NULL, NULL, NULL);
+    BIO_free(b);
+    return pk;
+}
+
+int gmb_crypto_curve_supported(const char* name)
+{
+    if (!name || !*name) return 0;
+    int nid = OBJ_txt2nid(name);
+    return nid != NID_undef;
+}
+
+int gmb_crypto_keygen_pem(const char* algorithm, int key_size, const char* curve_name,
+                          char** out_private, char** out_public)
+{
+    if (out_private) *out_private = NULL;
+    if (out_public) *out_public = NULL;
+    if (!algorithm || !out_private || !out_public) return 0;
+    int is_rsa = strcasecmp(algorithm, "RSA") == 0;
+    int is_ec = strcasecmp(algorithm, "ECDSA") == 0 || strcasecmp(algorithm, "EC") == 0;
+    if (!is_rsa && !is_ec) return 0;
+    EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_id(is_rsa ? EVP_PKEY_RSA : EVP_PKEY_EC, NULL);
+    if (!ctx) return 0;
+    EVP_PKEY* pk = NULL;
+    int ok = EVP_PKEY_keygen_init(ctx) == 1;
+    if (ok && is_rsa)
+        ok = EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, key_size < 2048 ? 2048 : key_size) == 1;
+    if (ok && is_ec)
+    {
+        const char* c = (curve_name && *curve_name) ? curve_name : "secp256k1";
+        int nid = OBJ_txt2nid(c);
+        ok = nid != NID_undef && EVP_PKEY_CTX_set_ec_paramgen_curve_nid(ctx, nid) == 1;
+    }
+    if (ok) ok = EVP_PKEY_keygen(ctx, &pk) == 1;
+    EVP_PKEY_CTX_free(ctx);
+    if (!ok || !pk) return 0;
+
+    BIO* po = BIO_new(BIO_s_mem());
+    BIO* uo = BIO_new(BIO_s_mem());
+    ok = po && uo && PEM_write_bio_PrivateKey(po, pk, NULL, NULL, 0, NULL, NULL) == 1
+            && PEM_write_bio_PUBKEY(uo, pk) == 1;
+    if (ok)
+    {
+        char* priv = gmb_ossl_bio_dup(po);
+        char* pub = gmb_ossl_bio_dup(uo);
+        if (priv && pub) { *out_private = priv; *out_public = pub; }
+        else { free(priv); free(pub); ok = 0; }
+    }
+    if (po) BIO_free(po);
+    if (uo) BIO_free(uo);
+    EVP_PKEY_free(pk);
+    return ok;
+}
+
+int gmb_crypto_key_info_pem(const char* pem, int* out_private, int* out_kind)
+{
+    if (out_private) *out_private = 0;
+    if (out_kind) *out_kind = 0;
+    if (!pem) return 0;
+    EVP_PKEY* pk = gmb_ossl_read_private(pem);
+    int priv = 1;
+    if (!pk) { pk = gmb_ossl_read_public_only(pem); priv = 0; }
+    if (!pk) return 0;
+    int id = EVP_PKEY_base_id(pk);
+    int kind = id == EVP_PKEY_EC ? 1 : (id == EVP_PKEY_RSA ? 2 : 0);
+    EVP_PKEY_free(pk);
+    if (!kind) return 0;
+    if (out_private) *out_private = priv;
+    if (out_kind) *out_kind = kind;
+    return 1;
+}
+
+int gmb_crypto_public_pem(const char* pem, char** out_public)
+{
+    if (out_public) *out_public = NULL;
+    if (!pem || !out_public) return 0;
+    EVP_PKEY* pk = gmb_ossl_read_public_only(pem);
+    if (!pk) pk = gmb_ossl_read_private(pem);
+    if (!pk) return 0;
+    BIO* bio = BIO_new(BIO_s_mem());
+    int ok = bio && PEM_write_bio_PUBKEY(bio, pk) == 1;
+    if (ok)
+    {
+        char* s = gmb_ossl_bio_dup(bio);
+        if (s) *out_public = s; else ok = 0;
+    }
+    if (bio) BIO_free(bio);
+    EVP_PKEY_free(pk);
+    return ok;
+}
+
+static const EVP_MD* gmb_ossl_digest_for(const char* algorithm)
+{
+    if (!algorithm) return NULL;
+    const char* w = NULL;
+    for (const char* p = algorithm; *p; p++)
+    {
+        if ((p[0] == 'w' || p[0] == 'W') && (p[1] == 'i' || p[1] == 'I') &&
+            (p[2] == 't' || p[2] == 'T') && (p[3] == 'h' || p[3] == 'H'))
+        { w = p; break; }
+    }
+    size_t dlen = w ? (size_t)(w - algorithm) : strlen(algorithm);
+    if (dlen == 0 || dlen >= 32) return NULL;
+    char d[32];
+    memcpy(d, algorithm, dlen);
+    d[dlen] = '\0';
+    if (strcasecmp(d, "SHA256") == 0 || strcasecmp(d, "SHA-256") == 0) return EVP_sha256();
+    if (strcasecmp(d, "SHA384") == 0 || strcasecmp(d, "SHA-384") == 0) return EVP_sha384();
+    if (strcasecmp(d, "SHA512") == 0 || strcasecmp(d, "SHA-512") == 0) return EVP_sha512();
+    if (strcasecmp(d, "SHA1") == 0 || strcasecmp(d, "SHA-1") == 0) return EVP_sha1();
+    if (strcasecmp(d, "MD5") == 0) return EVP_md5();
+    return NULL;
+}
+
+int gmb_crypto_sign_pem(const char* private_pem, const char* algorithm,
+                        const unsigned char* data, size_t len,
+                        unsigned char** out_sig, size_t* out_len)
+{
+    if (out_sig) *out_sig = NULL;
+    if (out_len) *out_len = 0;
+    if (!private_pem || !out_sig || !out_len) return 0;
+    const EVP_MD* md = gmb_ossl_digest_for(algorithm);
+    if (!md) return 0;
+    EVP_PKEY* pk = gmb_ossl_read_private(private_pem);
+    if (!pk) return 0;
+    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+    int ok = ctx && EVP_DigestSignInit(ctx, NULL, md, NULL, pk) == 1
+          && EVP_DigestSignUpdate(ctx, data, len) == 1;
+    size_t slen = 0;
+    if (ok) ok = EVP_DigestSignFinal(ctx, NULL, &slen) == 1;
+    unsigned char* sig = NULL;
+    if (ok && slen > 0)
+    {
+        sig = (unsigned char*)malloc(slen);
+        if (!sig) ok = 0;
+        else if (EVP_DigestSignFinal(ctx, sig, &slen) != 1) ok = 0;
+    }
+    if (ctx) EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(pk);
+    if (!ok || !sig) { free(sig); return 0; }
+    *out_sig = sig;
+    *out_len = slen;
+    return 1;
+}
+
+int gmb_crypto_verify_pem(const char* public_pem, const char* algorithm,
+                          const unsigned char* data, size_t len,
+                          const unsigned char* sig, size_t sig_len)
+{
+    if (!public_pem || !sig) return 0;
+    const EVP_MD* md = gmb_ossl_digest_for(algorithm);
+    if (!md) return 0;
+    EVP_PKEY* pk = gmb_ossl_read_public_only(public_pem);
+    if (!pk) return 0;
+    EVP_MD_CTX* ctx = EVP_MD_CTX_new();
+    int ok = ctx && EVP_DigestVerifyInit(ctx, NULL, md, NULL, pk) == 1
+          && EVP_DigestVerifyUpdate(ctx, data, len) == 1
+          && EVP_DigestVerifyFinal(ctx, sig, sig_len) == 1;
+    if (ctx) EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(pk);
+    return ok ? 1 : 0;
+}
+
+int gmb_crypto_rsa_oaep_encrypt_pem(const char* public_pem, const unsigned char* data, size_t len,
+                                    unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!public_pem || !out || !out_len) return 0;
+    EVP_PKEY* pk = gmb_ossl_read_public_only(public_pem);
+    if (!pk) return 0;
+    if (EVP_PKEY_base_id(pk) != EVP_PKEY_RSA) { EVP_PKEY_free(pk); return 0; }
+    size_t key_size = (size_t)EVP_PKEY_size(pk);
+    if (key_size <= 2 * 32 + 2) { EVP_PKEY_free(pk); return 0; }
+    size_t chunk_max = key_size - 2 * 32 - 2;
+    EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new(pk, NULL);
+    int ok = ctx && EVP_PKEY_encrypt_init(ctx) == 1
+          && EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING) == 1
+          && EVP_PKEY_CTX_set_rsa_oaep_md(ctx, EVP_sha256()) == 1
+          && EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, EVP_sha256()) == 1;
+    size_t cap = len == 0 ? 1 : ((len + chunk_max - 1) / chunk_max) * key_size + 1;
+    unsigned char* result = ok ? (unsigned char*)malloc(cap) : NULL;
+    if (!result) ok = 0;
+    size_t out_pos = 0, in_pos = 0;
+    while (ok && in_pos < len)
+    {
+        size_t chunk = len - in_pos;
+        if (chunk > chunk_max) chunk = chunk_max;
+        size_t olen = key_size;
+        if (out_pos + key_size > cap)
+        {
+            cap = cap * 2 + key_size;
+            unsigned char* nr = (unsigned char*)realloc(result, cap);
+            if (!nr) { ok = 0; break; }
+            result = nr;
+        }
+        if (EVP_PKEY_encrypt(ctx, result + out_pos, &olen, data + in_pos, chunk) != 1) { ok = 0; break; }
+        out_pos += olen;
+        in_pos += chunk;
+    }
+    if (ctx) EVP_PKEY_CTX_free(ctx);
+    EVP_PKEY_free(pk);
+    if (!ok) { free(result); return 0; }
+    *out = result;
+    *out_len = out_pos;
+    return 1;
+}
+
+int gmb_crypto_rsa_oaep_decrypt_pem(const char* private_pem, const unsigned char* data, size_t len,
+                                    unsigned char** out, size_t* out_len)
+{
+    if (out) *out = NULL;
+    if (out_len) *out_len = 0;
+    if (!private_pem || !data || !out || !out_len) return 0;
+    EVP_PKEY* pk = gmb_ossl_read_private(private_pem);
+    if (!pk) return 0;
+    if (EVP_PKEY_base_id(pk) != EVP_PKEY_RSA) { EVP_PKEY_free(pk); return 0; }
+    size_t key_size = (size_t)EVP_PKEY_size(pk);
+    if (key_size == 0) { EVP_PKEY_free(pk); return 0; }
+    EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new(pk, NULL);
+    int ok = ctx && EVP_PKEY_decrypt_init(ctx) == 1
+          && EVP_PKEY_CTX_set_rsa_padding(ctx, RSA_PKCS1_OAEP_PADDING) == 1
+          && EVP_PKEY_CTX_set_rsa_oaep_md(ctx, EVP_sha256()) == 1
+          && EVP_PKEY_CTX_set_rsa_mgf1_md(ctx, EVP_sha256()) == 1;
+    size_t cap = len ? len + key_size : 1;
+    unsigned char* result = ok ? (unsigned char*)malloc(cap) : NULL;
+    if (!result) ok = 0;
+    size_t out_pos = 0;
+    for (size_t in_pos = 0; ok && in_pos < len; in_pos += key_size)
+    {
+        size_t chunk = len - in_pos;
+        if (chunk > key_size) chunk = key_size;
+        size_t olen = cap - out_pos;
+        if (EVP_PKEY_decrypt(ctx, result + out_pos, &olen, data + in_pos, chunk) != 1) { ok = 0; break; }
+        out_pos += olen;
+    }
+    if (ctx) EVP_PKEY_CTX_free(ctx);
+    EVP_PKEY_free(pk);
+    if (!ok) { free(result); return 0; }
+    *out = result;
+    *out_len = out_pos;
+    return 1;
+}
+#else
+int gmb_crypto_curve_supported(const char* name) { (void)name; return 0; }
+int gmb_crypto_keygen_pem(const char* a, int s, const char* c, char** p, char** u) { (void)a;(void)s;(void)c;(void)p;(void)u; return 0; }
+int gmb_crypto_key_info_pem(const char* pem, int* p, int* k) { (void)pem;(void)p;(void)k; return 0; }
+int gmb_crypto_public_pem(const char* pem, char** out) { (void)pem;(void)out; return 0; }
+int gmb_crypto_sign_pem(const char* k, const char* a, const unsigned char* d, size_t n, unsigned char** o, size_t* on) { (void)k;(void)a;(void)d;(void)n;(void)o;(void)on; return 0; }
+int gmb_crypto_verify_pem(const char* k, const char* a, const unsigned char* d, size_t n, const unsigned char* s, size_t sn) { (void)k;(void)a;(void)d;(void)n;(void)s;(void)sn; return 0; }
+int gmb_crypto_rsa_oaep_encrypt_pem(const char* k, const unsigned char* d, size_t n, unsigned char** o, size_t* on) { (void)k;(void)d;(void)n;(void)o;(void)on; return 0; }
+int gmb_crypto_rsa_oaep_decrypt_pem(const char* k, const unsigned char* d, size_t n, unsigned char** o, size_t* on) { (void)k;(void)d;(void)n;(void)o;(void)on; return 0; }
+#endif

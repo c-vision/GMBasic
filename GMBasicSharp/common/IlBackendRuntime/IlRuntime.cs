@@ -17,8 +17,6 @@ using Basic.AI.Agents;
 using Basic.AI.Browser;
 using CommonLib;
 using CommonLib.Keyboard;
-using Org.BouncyCastle.Crypto;
-using Org.BouncyCastle.Crypto.Parameters;
 
 namespace Basic.IlBackend;
 
@@ -90,7 +88,6 @@ public static partial class IlRuntime
     // consumino reciprocamente i dati; BeginData lo reinizializza sempre prima di Main.
     [ThreadStatic] private static object?[]? _data;
     [ThreadStatic] private static int _dataPointer;
-    private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, AsymmetricKeyParameter> CryptoKeys = new();
     private static long _nextFileHandle;
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<long, FileStream> OpenFiles = new();
     // Reader di riga PERSISTENTE per handle (2026-10-01, fix Bugs/(solved) - PRINTFile-
