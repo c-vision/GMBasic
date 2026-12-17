@@ -1,18 +1,112 @@
 /* ============================================================================
  * gmb_tui_codearea_ctrl.c — CodeArea (specchio CodeArea.cs): Control con gutter
- * (numeri + marker breakpoint/bookmark), syntax highlighting per keyword,
- * riga di esecuzione, scrollbar; draw a celle + chrome nativo gfx.
+ * (numeri + marker breakpoint/bookmark), syntax highlighting per classi
+ * (gmb_ide_syntax, lo stesso nucleo della GUI), riga di esecuzione, scrollbar;
+ * draw a celle + chrome nativo gfx.
  * ============================================================================ */
 #include "gmb_tui_widgets.h"
 #include "gmb_form.h"
 #include "gmb_graphics.h"
 #include "gmb_ide_indent.h"
+#include "gmb_ide_syntax.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
 static uint32_t ca_col(gmb_cell_color_t c) { return 0x40000000u | ((uint32_t)c.r << 16) | ((uint32_t)c.g << 8) | c.b; }
+
+/* Colore per classe sintattica: la classificazione e' del nucleo condiviso
+ * gmb_ide_syntax (stessa per GUI e TUI), qui solo la palette Turbo Vision.
+ * Sfondo editor blu: keyword giallo (esistente), commento verde, stringa
+ * bianca, numero/type/funzione ciano, costante magenta. */
+static gmb_cell_color_t ca_syn_color(const gmb_code_area_t* ca, int cls, gmb_cell_color_t fg)
+{
+    switch (cls)
+    {
+        case GMB_IDE_SYN_KEYWORD:  return ca->keyword_color;
+        case GMB_IDE_SYN_COMMENT:  return GMB_CELLCOLOR_GREEN;
+        case GMB_IDE_SYN_STRING:   return GMB_CELLCOLOR_WHITE;
+        case GMB_IDE_SYN_NUMBER:   return GMB_CELLCOLOR_CYAN;
+        case GMB_IDE_SYN_CONSTANT: return GMB_CELLCOLOR_MAGENTA;
+        case GMB_IDE_SYN_FUNCTION:
+        case GMB_IDE_SYN_TYPE:     return GMB_CELLCOLOR_CYAN;
+        default:                   return fg;
+    }
+}
+
+/* Variante per il disegno pixel: formato colore di gmb_gfx_draw_text. */
+static uint32_t ca_syn_rgb(const gmb_code_area_t* ca, int cls, gmb_cell_color_t fg)
+{
+    return ca_col(ca_syn_color(ca, cls, fg));
+}
+
+/* Classi per-carattere di una riga, con il fallback sulle parole aggiunte
+ * dall'app (ca->keywords): gli identificatori che il nucleo lascia DEFAULT e
+ * che l'host vuole comunque evidenziare. Ritorna la lunghezza considerata. */
+static int ca_line_classes(const gmb_code_area_t* ca, const char* line, int n,
+                           unsigned char* cls)
+{
+    if (n > GMB_CODE_MAX_COLS - 1) n = GMB_CODE_MAX_COLS - 1;
+    if (n < 0) n = 0;
+    gmb_ide_syntax_line(line, n, cls, GMB_CODE_MAX_COLS);
+    if (ca->keyword_count > 0)
+    {
+        int p = 0;
+        while (p < n)
+        {
+            if (cls[p] == GMB_IDE_SYN_DEFAULT &&
+                (isalpha((unsigned char)line[p]) || line[p] == '_'))
+            {
+                int j = p, wl;
+                char word[32];
+                while (j < n && (isalnum((unsigned char)line[j]) || line[j] == '_')) j++;
+                wl = j - p; if (wl > 31) wl = 31;
+                memcpy(word, line + p, (size_t)wl); word[wl] = '\0';
+                for (int k = 0; k < ca->keyword_count; k++)
+                    if (strcmp(ca->keywords[k], word) == 0)
+                    {
+                        for (int q = p; q < j; q++) cls[q] = GMB_IDE_SYN_KEYWORD;
+                        break;
+                    }
+                p = j;
+            }
+            else p++;
+        }
+    }
+    return n;
+}
+
+/* Disegno pixel di una riga: base in `fg`, poi ogni segmento omogeneo
+ * ridisegnato sopra con il colore della sua classe sintattica. Gli offset
+ * orizzontali usano la larghezza reale del font (gmb_gfx_text_width), non la
+ * griglia delle celle, cosi' i segmenti restano allineati ai glifi. */
+static void ca_draw_line_px(const gmb_code_area_t* ca, const char* line,
+                            int x, int y, gmb_cell_color_t fg)
+{
+    unsigned char cls[GMB_CODE_MAX_COLS];
+    char tmp[GMB_CODE_MAX_COLS + 1];
+    int n = (int)strlen(line);
+    int p = 0, xoff = 0;
+    if (n > GMB_CODE_MAX_COLS - 1) n = GMB_CODE_MAX_COLS - 1;
+    if (n < 0) n = 0;
+    gmb_gfx_draw_text(line, x, y, 0, (int)ca_col(fg));
+    n = ca_line_classes(ca, line, n, cls);
+    while (p < n)
+    {
+        int q = p + 1, xend;
+        while (q < n && cls[q] == cls[p]) q++;
+        memcpy(tmp, line, (size_t)q); tmp[q] = '\0';
+        xend = gmb_gfx_text_width(tmp);
+        if (cls[p] != GMB_IDE_SYN_DEFAULT)
+        {
+            memcpy(tmp, line + p, (size_t)(q - p)); tmp[q - p] = '\0';
+            gmb_gfx_draw_text(tmp, x + xoff, y, 0, (int)ca_syn_rgb(ca, cls[p], fg));
+        }
+        xoff = xend;
+        p = q;
+    }
+}
 
 static void codearea_draw(void* u, gmb_control_t* c, gmb_screen_buffer_t* buf)
 {
@@ -43,13 +137,13 @@ static void codearea_draw(void* u, gmb_control_t* c, gmb_screen_buffer_t* buf)
                 gmb_codearea_format_line_number(i + 1, gw - 1, num, sizeof(num));
                 gmb_gfx_draw_text(num, sk->origin_x + c->x * sk->cell_w,
                                   sk->origin_y + (c->y + row) * sk->cell_h + sk->cell_h / 4, 0, (int)ca_col(ca->gutter_color));
-                gmb_gfx_draw_text(ca->lines[i], sk->origin_x + (c->x + gw) * sk->cell_w,
-                                  sk->origin_y + (c->y + row) * sk->cell_h + sk->cell_h / 4, 0, (int)ca_col(fg));
+                ca_draw_line_px(ca, ca->lines[i], sk->origin_x + (c->x + gw) * sk->cell_w,
+                                sk->origin_y + (c->y + row) * sk->cell_h + sk->cell_h / 4, fg);
             }
             else
             {
-                gmb_gfx_draw_text(ca->lines[i], sk->origin_x + c->x * sk->cell_w,
-                                  sk->origin_y + (c->y + row) * sk->cell_h + sk->cell_h / 4, 0, (int)ca_col(fg));
+                ca_draw_line_px(ca, ca->lines[i], sk->origin_x + c->x * sk->cell_w,
+                                sk->origin_y + (c->y + row) * sk->cell_h + sk->cell_h / 4, fg);
             }
         }
         return;
@@ -75,31 +169,12 @@ static void codearea_draw(void* u, gmb_control_t* c, gmb_screen_buffer_t* buf)
             gmb_screen_setstring(buf, c->x + 1, c->y + i, num, ca->gutter_color, rowBg);
         }
         const char* line = ca->lines[idx];
+        unsigned char cls[GMB_CODE_MAX_COLS];
         int x = c->x + gw;
-        int n = (int)strlen(line), p = 0;
-        while (p < n && x < c->x + gw + codeW)
-        {
-            char ch = line[p];
-            if (isalpha((unsigned char)ch) || ch == '_')
-            {
-                int j = p;
-                while (j < n && (isalnum((unsigned char)line[j]) || line[j] == '_')) j++;
-                char word[32];
-                int wl = j - p; if (wl > 31) wl = 31;
-                memcpy(word, line + p, (size_t)wl); word[wl] = '\0';
-                gmb_cell_color_t col = fg;
-                for (int k = 0; k < ca->keyword_count; k++)
-                    if (strcmp(ca->keywords[k], word) == 0) { col = ca->keyword_color; break; }
-                for (int q = p; q < j && x < c->x + gw + codeW; q++)
-                    gmb_screen_setchar(buf, x++, c->y + i, (unsigned char)line[q], col, rowBg);
-                p = j;
-            }
-            else
-            {
-                gmb_screen_setchar(buf, x++, c->y + i, (unsigned char)ch, fg, rowBg);
-                p++;
-            }
-        }
+        int n = ca_line_classes(ca, line, (int)strlen(line), cls);
+        for (int p = 0; p < n && x < c->x + gw + codeW; p++)
+            gmb_screen_setchar(buf, x++, c->y + i, (unsigned char)line[p],
+                               ca_syn_color(ca, cls[p], fg), rowBg);
     }
 
     gmb_cell_color_t track = { 0, 0, 100 };
