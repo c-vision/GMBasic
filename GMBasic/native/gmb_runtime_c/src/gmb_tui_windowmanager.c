@@ -587,6 +587,68 @@ int gmb_window_manager_window_id_at(gmb_window_manager_t* m, int index)
     if (!m || index < 0 || index >= m->count) return -1;
     return m->windows[index].id;
 }
+
+/* Id libero successivo = max id esistente + 1 (parita' WindowManager.AddWindow). */
+int gmb_window_manager_next_id(gmb_window_manager_t* m)
+{
+    if (!m) return 1;
+    int max_id = 0;
+    for (int i = 0; i < m->count; i++)
+        if (m->windows[i].id > max_id) max_id = m->windows[i].id;
+    return max_id + 1;
+}
+
+/* Id delle finestre di un desktop (desktop<=0 = tutti), filtrate opzionalmente alle
+ * sole PIXEL, ordinati per z crescente (parita' WindowManager.ZOrdered/Gfx.ZOrdered). */
+int gmb_window_manager_zordered_ids(gmb_window_manager_t* m, int desktop, int pixel_only,
+                                    int* ids, int cap)
+{
+    if (!m || !ids || cap <= 0) return 0;
+    int n = 0;
+    for (int i = 0; i < m->count; i++)
+    {
+        gmb_managed_window_t* w = &m->windows[i];
+        if (desktop > 0 && w->desktop != desktop) continue;
+        if (pixel_only && !w->pixel) continue;
+        if (n < cap) ids[n++] = w->id;
+    }
+    /* insertion sort per z crescente (n <= GMB_WM_MAX_WINDOWS) */
+    for (int i = 1; i < n; i++)
+    {
+        int id = ids[i];
+        gmb_managed_window_t* wi = gmb_window_manager_get(m, id);
+        int z = wi ? wi->z : 0;
+        int j = i - 1;
+        while (j >= 0)
+        {
+            gmb_managed_window_t* wj = gmb_window_manager_get(m, ids[j]);
+            int zj = wj ? wj->z : 0;
+            if (zj <= z) break;
+            ids[j + 1] = ids[j];
+            j--;
+        }
+        ids[j + 1] = id;
+    }
+    return n;
+}
+
+int gmb_window_manager_pixel_count(gmb_window_manager_t* m, int desktop)
+{
+    if (!m) return 0;
+    int n = 0;
+    for (int i = 0; i < m->count; i++)
+        if (m->windows[i].pixel && (desktop <= 0 || m->windows[i].desktop == desktop)) n++;
+    return n;
+}
+
+int gmb_window_manager_pixel_ids(gmb_window_manager_t* m, int* ids, int cap)
+{
+    if (!m || !ids || cap <= 0) return 0;
+    int n = 0;
+    for (int i = 0; i < m->count && n < cap; i++)
+        if (m->windows[i].pixel) ids[n++] = m->windows[i].id;
+    return n;
+}
 int gmb_window_manager_current_desktop(gmb_window_manager_t* m) { return m ? m->current_desktop : 1; }
 const char* gmb_window_manager_status_text(gmb_window_manager_t* m) { return m ? m->status_text : ""; }
 void gmb_window_manager_set_title(gmb_window_manager_t* m, int id, const char* title)
@@ -1168,6 +1230,14 @@ int gmb_managed_window_control_at(const gmb_managed_window_t* w, int x, int y)
     if (ww >= 12 && lx >= ww - 8 && lx <= ww - 6) return 2;             /* Minimize */
     if (ww >= 10 && lx >= ww - 5 && lx <= ww - 3) return 3;             /* Maximize */
     return 0;
+}
+void gmb_managed_window_control_columns(const gmb_managed_window_t* w, int* out3)
+{
+    if (!out3) return;
+    int ww = w ? w->rect.w : 0;
+    out3[0] = 2;
+    out3[1] = ww - 8;
+    out3[2] = ww - 5;
 }
 int gmb_managed_window_resize_edge_at(const gmb_managed_window_t* w, int x, int y)
 {

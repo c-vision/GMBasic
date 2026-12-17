@@ -184,8 +184,9 @@ public class ManagedWindow : IDisposable
     {
         get
         {
-            var w = Rect.W;
-            return (2, w - 8, w - 5);
+            var cols = new int[3];
+            ClipperWmNative.gmb_managed_window_control_columns(C, cols);
+            return (cols[0], cols[1], cols[2]);
         }
     }
 
@@ -380,12 +381,7 @@ public class WindowManager
 
     public int AddWindow(string title, ScreenRect rect)
     {
-        var nextId = 1;
-        for (var i = 0; i < TotalWindowCount; i++)
-        {
-            var wid = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_window_id_at(_c, i);
-            if (wid >= nextId) nextId = wid + 1;
-        }
+        var nextId = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_next_id(_c);
 
         var ev = new WindowEventArgs(nextId) { Title = title, Rect = rect, State = WindowState.Floating };
         OnWindowOpening(ev);
@@ -427,16 +423,15 @@ public class WindowManager
     {
         get
         {
-            var list = new List<ManagedWindow>();
             var desktop = CurrentDesktop;
             var total = TotalWindowCount;
-            for (var i = 0; i < total; i++)
-            {
-                var id = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_window_id_at(_c, i);
-                var w = Get(id);
-                if (w is not null && w.Desktop == desktop) list.Add(w);
-            }
-            return [.. list.OrderBy(w => w.Z)];
+            if (total <= 0) return [];
+            var ids = new int[total];
+            var n = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_zordered_ids(_c, desktop, 0, ids, total);
+            var list = new List<ManagedWindow>(n);
+            for (var i = 0; i < n; i++)
+                if (Get(ids[i]) is { } w) list.Add(w);
+            return list;
         }
     }
 

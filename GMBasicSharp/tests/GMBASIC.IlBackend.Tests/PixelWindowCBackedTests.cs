@@ -45,6 +45,7 @@ public class PixelWindowCBackedTests
             Assert.StartsWith("│", w.Lines[1]);
             Assert.StartsWith("└───┘", w.Lines[2]);
 
+            var beforeCount = wm.WindowCount;
             var id2 = wm.AddWindow("ptfind_name", "ptfind_title", 10, 20, 100, 80);
             Assert.True(id2 > 0);
             try
@@ -52,6 +53,13 @@ public class PixelWindowCBackedTests
                 var found = wm.Find("ptfind_title");
                 Assert.NotNull(found);
                 Assert.Equal(id2, found!.Id);
+                Assert.Equal(beforeCount + 1, wm.WindowCount);
+                var zorder = wm.ZOrdered.Select(x => x.Id).ToList();
+                Assert.True(zorder.IndexOf(id) < zorder.IndexOf(id2));
+                wm.Raise(id);
+                zorder = wm.ZOrdered.Select(x => x.Id).ToList();
+                Assert.True(zorder.IndexOf(id) > zorder.IndexOf(id2));
+                Assert.Contains(wm.Windows, x => x.Id == id2);
             }
             finally { wm.Close(id2); }
         }

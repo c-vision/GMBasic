@@ -45,7 +45,38 @@ public class TuiWindowManagerCBackedTests
         Assert.Equal(new ScreenRect(2, 2, 20, 1), w.TitlebarRect);
         Assert.Equal(WinControl.Close, w.ControlAt(4, 2));
         Assert.Equal(20, w.Rect.W);
+        Assert.Equal((2, 12, 15), w.ControlColumns);
         Assert.Equal("s", w.ResizeEdgeAt(5, 11));
+    }
+
+    [Fact]
+    public void WindowManager_NextId_ZOrdered_Sul_C()
+    {
+        var wm = new WindowManager(new ScreenRect(0, 0, 80, 24));
+        var id1 = wm.AddWindow("First", new ScreenRect(1, 1, 20, 8));
+        var id2 = wm.AddWindow("Second", new ScreenRect(5, 5, 20, 8));
+        var id3 = -1;
+        Assert.True(id1 > 0 && id2 > 0 && id2 > id1);
+        try
+        {
+            Assert.Equal([id1, id2], wm.ZOrdered.Select(x => x.Id).ToArray());
+            wm.Raise(id1);
+            Assert.Equal([id2, id1], wm.ZOrdered.Select(x => x.Id).ToArray());
+
+            wm.SwitchDesktop(2);
+            id3 = wm.AddWindow("OtherDesk", new ScreenRect(2, 2, 15, 6));
+            Assert.True(id3 > id2);
+            Assert.Equal([id3], wm.ZOrdered.Select(x => x.Id).ToArray());
+
+            wm.SwitchDesktop(1);
+            Assert.Equal([id2, id1], wm.ZOrdered.Select(x => x.Id).ToArray());
+        }
+        finally
+        {
+            wm.Close(id1);
+            wm.Close(id2);
+            if (id3 > 0) wm.Close(id3);
+        }
     }
 
     [Fact]

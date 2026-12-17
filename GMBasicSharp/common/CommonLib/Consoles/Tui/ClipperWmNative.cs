@@ -33,6 +33,9 @@ public static class ClipperWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_window_z(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_count(IntPtr m, int desktop);
     [DllImport(Lib)] public static extern int gmb_window_manager_window_id_at(IntPtr m, int index);
+    [DllImport(Lib)] public static extern int gmb_window_manager_next_id(IntPtr m);
+    [DllImport(Lib)] public static extern int gmb_window_manager_zordered_ids(IntPtr m, int desktop, int pixelOnly, int[] ids, int cap);
+    [DllImport(Lib)] public static extern void gmb_managed_window_control_columns(IntPtr w, int[] out3);
     [DllImport(Lib)] public static extern int gmb_window_manager_current_desktop(IntPtr m);
     [DllImport(Lib)] [return: MarshalAs(UnmanagedType.LPStr)] public static extern string gmb_window_manager_status_text(IntPtr m);
     [DllImport(Lib)] public static extern void gmb_window_manager_set_title(IntPtr m, int id, IntPtr title);

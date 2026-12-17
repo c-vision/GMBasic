@@ -1653,6 +1653,8 @@ void gmb_window_manager_init(gmb_window_manager_t* m, gmb_rect_t work);
 int  gmb_window_manager_add(gmb_window_manager_t* m, const char* title, gmb_rect_t rect);
 int  gmb_window_manager_add_ex(gmb_window_manager_t* m, const char* name, const char* title, gmb_rect_t rect, int border, int frame_style, int shadow, int desktop);
 int  gmb_managed_window_control_at(const gmb_managed_window_t* w, int x, int y);
+/* Colonne titlebar (close,min,max) offset da Rect.X (parita' ControlColumns). */
+void gmb_managed_window_control_columns(const gmb_managed_window_t* w, int* out3);
 int  gmb_managed_window_resize_edge_at(const gmb_managed_window_t* w, int x, int y);
 /* Client rect in pixel logici (title 24, padding 6) di una finestra PIXEL. */
 void gmb_managed_window_client_rect_px(const gmb_managed_window_t* w, int* out4);
@@ -1734,6 +1736,11 @@ int  gmb_window_manager_window_z(gmb_window_manager_t* m, int id);
 /* --- Query per il client C# (P/Invoke): lo stato vive SOLO qui, il C# non tiene copie. --- */
 int  gmb_window_manager_window_count(gmb_window_manager_t* m, int desktop);  /* desktop<=0 = tutti */
 int  gmb_window_manager_window_id_at(gmb_window_manager_t* m, int index);    /* ordine di creazione, -1 se fuori */
+int  gmb_window_manager_next_id(gmb_window_manager_t* m);
+int  gmb_window_manager_zordered_ids(gmb_window_manager_t* m, int desktop, int pixel_only,
+                                     int* ids, int cap);
+int  gmb_window_manager_pixel_count(gmb_window_manager_t* m, int desktop);
+int  gmb_window_manager_pixel_ids(gmb_window_manager_t* m, int* ids, int cap);
 int  gmb_window_manager_current_desktop(gmb_window_manager_t* m);
 const char* gmb_window_manager_status_text(gmb_window_manager_t* m);
 void gmb_window_manager_set_title(gmb_window_manager_t* m, int id, const char* title);

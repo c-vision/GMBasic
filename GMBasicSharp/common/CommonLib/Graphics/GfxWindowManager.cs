@@ -239,14 +239,13 @@ public sealed class GfxWindowManager
     {
         get
         {
-            var list = new List<PixelWindow>();
             var total = GfxWmNative.gmb_window_manager_window_count(M, 0);
-            for (var i = 0; i < total; i++)
-            {
-                var id = GfxWmNative.gmb_window_manager_window_id_at(M, i);
-                var w = Get(id);
-                if (w is not null) list.Add(w);
-            }
+            if (total <= 0) return [];
+            var ids = new int[total];
+            var n = GfxWmNative.gmb_window_manager_pixel_ids(M, ids, total);
+            var list = new List<PixelWindow>(n);
+            for (var i = 0; i < n; i++)
+                if (Get(ids[i]) is { } w) list.Add(w);
             return list;
         }
     }
@@ -296,10 +295,22 @@ public sealed class GfxWindowManager
         }
     }
 
-    public List<PixelWindow> ZOrdered =>
-        [.. Windows.Where(w => w.Desktop == CurrentDesktop).OrderBy(w => w.Z)];
+    public List<PixelWindow> ZOrdered
+    {
+        get
+        {
+            var total = GfxWmNative.gmb_window_manager_window_count(M, 0);
+            if (total <= 0) return [];
+            var ids = new int[total];
+            var n = GfxWmNative.gmb_window_manager_zordered_ids(M, CurrentDesktop, 1, ids, total);
+            var list = new List<PixelWindow>(n);
+            for (var i = 0; i < n; i++)
+                if (Get(ids[i]) is { } w) list.Add(w);
+            return list;
+        }
+    }
 
-    public int WindowCount => Windows.Count(w => w.Desktop == CurrentDesktop);
+    public int WindowCount => GfxWmNative.gmb_window_manager_pixel_count(M, CurrentDesktop);
 
     public PixelWindow? TopmostAt(int x, int y)
     {

@@ -1147,3 +1147,17 @@ Verifica: `CryptoCBackedTests` 5/5; build standard verdi.
 `DefaultRandom` (`System.Random`), API senza chiamanti nel repo; resta
 `CoreRandomCryptoBytes` → `CoreGetRandomBytes` sul RNG C (`gmb_crypto_abi_random`).
 Build standard verdi.
+
+## commonlib/tui+gfx/ — enumerazione, z-order e id del WindowManager nel runtime C
+
+`WindowManager.AddWindow` non calcola più `nextId` con un ciclo managed su
+`TotalWindowCount`: usa `gmb_window_manager_next_id` (max id esistente + 1).
+`WindowManager.ZOrdered` e `GfxWindowManager.ZOrdered` delegano a
+`gmb_window_manager_zordered_ids` (filtro desktop, opzione solo-PIXEL, ordinamento per z
+crescente in C); `GfxWindowManager.Windows` usa `gmb_window_manager_pixel_ids`,
+`GfxWindowManager.WindowCount` usa `gmb_window_manager_pixel_count`. `ManagedWindow.ControlColumns`
+legge `(2, w-8, w-5)` da `gmb_managed_window_control_columns`. Tutte le ABI sono in
+`gmb_tui_windowmanager.c`/`gmb_tui_widgets.h`; restano facciate, eventi e routing host.
+Verifica: `TuiWindowManagerCBackedTests` 4/4 + `PixelWindowCBackedTests` 1/1 (next id,
+z-order dopo `Raise`, desktop multiplo, control columns, WindowCount/Windows PIXEL); build
+standard verdi.
