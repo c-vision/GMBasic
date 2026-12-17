@@ -392,11 +392,6 @@ public class WindowManager
             CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_current_desktop(_c));
         if (id < 0) return -1;
 
-        if (Get(id) is { } w)
-        {
-            w.Closable = true;
-            w.Draggable = true;
-        }
         OnWindowOpened(Args(id));
         return id;
     }

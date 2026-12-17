@@ -1188,3 +1188,13 @@ in percentuale con arrotondamento ties-to-even (parità `Math.Round`) e chiama i
 `gmb_percentile`; in managed restano solo le guardie e il marshalling. Originale in
 `deprecated/commonlib/numerics/Stats.cs`. Verifica: `NumericsCBackedTests` 18/18 (nuovo
 test 0.125/0.5/0.375 su 1..100); build standard verdi.
+
+## commonlib/graphics/ — default finestre PIXEL e resize minimo nel runtime C
+
+`GfxWindowManager.AddWindow` non imposta più in managed `Closable/Draggable/Resizable`
+né `BorderRadius=6`: `gmb_window_manager_init_pixel` (`gmb_tui_windowmanager.c`) applica i
+default C dopo il DEFINE; `ResizeTo` delega a `gmb_window_manager_resize_pixel` (clamp
+minimo 16x24 pixel in C, delta e `resize_by` nel runtime). `WindowManager.AddWindow` TUI
+non riscrive più `Closable/Draggable` (già default di `gmb_window_manager_add`). Restano
+facciate ed enum. Verifica: `TuiWindowManagerCBackedTests` 4/4 +
+`PixelWindowCBackedTests` 1/1 (default PIXEL e resize clamp 16x24); build standard verdi.

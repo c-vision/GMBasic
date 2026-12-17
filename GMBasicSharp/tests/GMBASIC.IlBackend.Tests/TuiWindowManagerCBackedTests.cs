@@ -50,6 +50,8 @@ public class TuiWindowManagerCBackedTests
         Assert.Equal(WinControl.Close, w.ControlAt(4, 2));
         Assert.Equal(20, w.Rect.W);
         Assert.Equal((2, 12, 15), w.ControlColumns);
+        Assert.True(w.Closable);
+        Assert.True(w.Draggable);
         Assert.Equal("s", w.ResizeEdgeAt(5, 11));
     }
 

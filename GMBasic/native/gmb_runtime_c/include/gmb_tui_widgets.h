@@ -1742,6 +1742,10 @@ int  gmb_window_manager_zordered_ids(gmb_window_manager_t* m, int desktop, int p
                                      int* ids, int cap);
 int  gmb_window_manager_pixel_count(gmb_window_manager_t* m, int desktop);
 int  gmb_window_manager_pixel_ids(gmb_window_manager_t* m, int* ids, int cap);
+/* Default delle finestre PIXEL create da GfxWindowManager.AddWindow (closable/draggable/
+ * resizable=true, radius=6) e resize con minimi 16x24 pixel. */
+void gmb_window_manager_init_pixel(gmb_window_manager_t* m, int id);
+void gmb_window_manager_resize_pixel(gmb_window_manager_t* m, int id, int w, int h);
 int  gmb_window_manager_current_desktop(gmb_window_manager_t* m);
 const char* gmb_window_manager_status_text(gmb_window_manager_t* m);
 void gmb_window_manager_set_title(gmb_window_manager_t* m, int id, const char* title);

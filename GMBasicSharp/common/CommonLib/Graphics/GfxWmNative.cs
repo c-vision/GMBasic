@@ -27,6 +27,8 @@ internal static class GfxWmNative
     [DllImport(Lib)] public static extern int gmb_window_manager_zordered_ids(IntPtr m, int desktop, int pixelOnly, int[] ids, int cap);
     [DllImport(Lib)] public static extern int gmb_window_manager_pixel_count(IntPtr m, int desktop);
     [DllImport(Lib)] public static extern int gmb_window_manager_pixel_ids(IntPtr m, int[] ids, int cap);
+    [DllImport(Lib)] public static extern void gmb_window_manager_init_pixel(IntPtr m, int id);
+    [DllImport(Lib)] public static extern void gmb_window_manager_resize_pixel(IntPtr m, int id, int w, int h);
     [DllImport(Lib)] public static extern IntPtr gmb_window_manager_get(IntPtr m, int id);
     [DllImport(Lib)] public static extern int gmb_window_manager_find_pixel_by_title(IntPtr m, IntPtr title);
     [DllImport(Lib)] public static extern void gmb_window_manager_remove(IntPtr m, int id);

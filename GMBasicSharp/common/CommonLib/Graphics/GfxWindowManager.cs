@@ -256,13 +256,7 @@ public sealed class GfxWindowManager
     {
         var id = GfxWmNative.Define(name, title, x, y, Math.Max(16, w), Math.Max(24, h), shadow);
         if (id < 0) return -1;
-        if (Get(id) is { } win)
-        {
-            win.Closable = true;
-            win.Draggable = true;
-            win.Resizable = true;
-            win.BorderRadius = 6;
-        }
+        GfxWmNative.gmb_window_manager_init_pixel(M, id);
         GfxWmNative.gmb_window_manager_raise(M, id);
         return id;
     }
@@ -336,11 +330,7 @@ public sealed class GfxWindowManager
     public void MoveTo(int id, int x, int y) => GfxWmNative.gmb_window_manager_move_to(M, id, x, y);
 
     public void ResizeTo(int id, int wNew, int hNew)
-    {
-        var w = Get(id);
-        if (w is null) return;
-        GfxWmNative.gmb_window_manager_resize_by(M, id, Math.Max(16, wNew) - w.W, Math.Max(24, hNew) - w.H);
-    }
+        => GfxWmNative.gmb_window_manager_resize_pixel(M, id, wNew, hNew);
 
     public void Snap(int id, GfxSnapZone zone)
         => GfxWmNative.gmb_window_manager_snap_zone(M, id, zone == GfxSnapZone.Left ? 0 : 1);

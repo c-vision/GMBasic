@@ -649,6 +649,23 @@ int gmb_window_manager_pixel_ids(gmb_window_manager_t* m, int* ids, int cap)
         if (m->windows[i].pixel) ids[n++] = m->windows[i].id;
     return n;
 }
+void gmb_window_manager_init_pixel(gmb_window_manager_t* m, int id)
+{
+    gmb_managed_window_t* w = gmb_window_manager_get(m, id);
+    if (!w) return;
+    w->closable = true;
+    w->draggable = true;
+    w->resizable = true;
+    w->radius = 6;
+}
+void gmb_window_manager_resize_pixel(gmb_window_manager_t* m, int id, int w, int h)
+{
+    gmb_managed_window_t* win = gmb_window_manager_get(m, id);
+    if (!win) return;
+    if (w < 16) w = 16;
+    if (h < 24) h = 24;
+    gmb_window_manager_resize_by(m, id, w - win->rect.w, h - win->rect.h);
+}
 int gmb_window_manager_current_desktop(gmb_window_manager_t* m) { return m ? m->current_desktop : 1; }
 const char* gmb_window_manager_status_text(gmb_window_manager_t* m) { return m ? m->status_text : ""; }
 void gmb_window_manager_set_title(gmb_window_manager_t* m, int id, const char* title)

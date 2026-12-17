@@ -22,6 +22,10 @@ public class PixelWindowCBackedTests
             Assert.Equal(["alpha", "beta", "gamma"], w.Lines);
 
             Assert.Equal((16, 44, 188, 120), w.ClientRect);
+            Assert.True(w.Closable);
+            Assert.True(w.Draggable);
+            Assert.True(w.Resizable);
+            Assert.Equal(6, w.BorderRadius);
             Assert.Equal("Xlpha", w.SayAt(0, 0, "X"));
 
             w.ScrollOffset = 0;
@@ -60,6 +64,10 @@ public class PixelWindowCBackedTests
                 zorder = wm.ZOrdered.Select(x => x.Id).ToList();
                 Assert.True(zorder.IndexOf(id) > zorder.IndexOf(id2));
                 Assert.Contains(wm.Windows, x => x.Id == id2);
+                wm.ResizeTo(id2, 2, 3);
+                var resized = wm.Get(id2)!;
+                Assert.Equal(16, resized.W);
+                Assert.Equal(24, resized.H);
             }
             finally { wm.Close(id2); }
         }
