@@ -51,6 +51,8 @@ internal static class AnalysisNative
     private static extern double NativeMax(double[] a, int n);
     [DllImport(Lib, EntryPoint = "gmb_anf_percentile", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativePercentile(double[] a, int n, double percent);
+    [DllImport(Lib, EntryPoint = "gmb_anf_percentile_fraction", CallingConvention = CallingConvention.Cdecl)]
+    private static extern double NativePercentileFraction(double[] a, int n, double fraction);
     [DllImport(Lib, EntryPoint = "gmb_anf_mad", CallingConvention = CallingConvention.Cdecl)]
     private static extern double NativeMad(double[] a, int n);
 
@@ -223,6 +225,7 @@ internal static class AnalysisNative
     internal static double Max(double[] a) => NativeMax(a, a.Length);
     /// <summary>`percent` è in percentuale 0..100 (il chiamante arrotonda la frazione come prima).</summary>
     internal static double PercentilePercent(double[] a, double percent) => NativePercentile(a, a.Length, percent);
+    internal static double PercentileFraction(double[] a, double fraction) => NativePercentileFraction(a, a.Length, fraction);
     internal static double Mad(double[] a) => NativeMad(a, a.Length);
 
     // ── RMT e SVM ──────────────────────────────────────────────────────────────────────────

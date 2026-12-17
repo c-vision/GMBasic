@@ -203,8 +203,7 @@ public static partial class Numerics
             throw new ArgumentException("Array vuoto");
         if (fraction is < 0.0 or > 1.0)
             throw new ArgumentOutOfRangeException(nameof(fraction), "Il percentile deve essere tra 0 e 1");
-        var perc = (int)Math.Round(fraction * 100);
-        return AnalysisNative.PercentilePercent(data, perc);
+        return AnalysisNative.PercentileFraction(data, fraction);
     }
 
     /// <summary>

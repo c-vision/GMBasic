@@ -149,6 +149,9 @@ double  gmb_anf_min(const double* a, int n);
 double  gmb_anf_max(const double* a, int n);
 /* `percent` è in PERCENTUALE 0..100 (come gmb_percentile), non in frazione. */
 double  gmb_anf_percentile(const double* a, int n, double percent);
+/* Frazione percentile 0..1 (API CommonLib.Numerics.Percentile): converte in percentuale
+ * con arrotondamento ties-to-even (parita' Math.Round) e chiama gmb_percentile. */
+double  gmb_anf_percentile_fraction(const double* a, int n, double fraction);
 double  gmb_anf_mad(const double* a, int n);
 
 /* ── RMT e SVM (MULTIVARIATE) ─────────────────────────────────────────────────────────────── */

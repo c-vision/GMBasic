@@ -38,6 +38,24 @@ double gmb_anf_correlation(const double* x, const double* y, int n) { return gmb
 double gmb_anf_min(const double* a, int n) { return gmb_min_arr(a, n); }
 double gmb_anf_max(const double* a, int n) { return gmb_max_arr(a, n); }
 double gmb_anf_percentile(const double* a, int n, double percent) { return gmb_percentile(a, n, percent); }
+/* Arrotondamento non negativo ties-to-even (Math.Round): evita il round-half-away del
+ * C su fraction*100 (es. 0.125*100=12.5 -> 12 come il vecchio (int)Math.Round). */
+static int gmb_anf_round_even_nonneg(double v)
+{
+    if (!(v >= 0.0)) return 0;
+    double fl = floor(v);
+    double frac = v - fl;
+    int i = (int)fl;
+    if (frac > 0.5) return i + 1;
+    if (frac < 0.5) return i;
+    return (i % 2 == 0) ? i : i + 1;
+}
+double gmb_anf_percentile_fraction(const double* a, int n, double fraction)
+{
+    double v = fraction * 100.0;
+    int perc = gmb_anf_round_even_nonneg(v);
+    return gmb_percentile(a, n, (double)perc);
+}
 double gmb_anf_mad(const double* a, int n) { return gmb_mad(a, n); }
 
 /* ── RMT e SVM ────────────────────────────────────────────────────────────────────────────── */

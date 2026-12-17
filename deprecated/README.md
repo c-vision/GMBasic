@@ -1179,3 +1179,12 @@ l'ordine di prima occorrenza vive in `gmb_settingsabi_distinct_list`
 solo il marshalling `string`↔array C e la composizione base+app. Verifica:
 `SettingsLoaderCBackedTests` 4/4 (nuovo test merge liste con duplicati); build standard
 verdi.
+
+## commonlib/numerics/ — conversione frazione→percentuale di Percentile nel runtime C
+
+`Numerics.Percentile` non calcola più in managed `(int)Math.Round(fraction * 100)`:
+delega a `gmb_anf_percentile_fraction` in `gmb_analysis_flat.c`, che converte la frazione
+in percentuale con arrotondamento ties-to-even (parità `Math.Round`) e chiama il kernel
+`gmb_percentile`; in managed restano solo le guardie e il marshalling. Originale in
+`deprecated/commonlib/numerics/Stats.cs`. Verifica: `NumericsCBackedTests` 18/18 (nuovo
+test 0.125/0.5/0.375 su 1..100); build standard verdi.

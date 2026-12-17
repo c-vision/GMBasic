@@ -508,6 +508,15 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Percentile_Frazione_Converts_Sul_C()
+    {
+        var data = Enumerable.Range(1, 100).Select(i => (double)i).ToArray();
+        AssertClose(12.0, CommonLib.Numerics.Percentile(data, 0.125));
+        AssertClose(50.0, CommonLib.Numerics.Percentile(data, 0.5));
+        AssertClose(38.0, CommonLib.Numerics.Percentile(data, 0.375));
+    }
+
+    [Fact]
     public void SimdMatrix_Identity_Swap_Equals_Use_C()
     {
         var id = CommonLib.SimdMatrix.Identity(3);
