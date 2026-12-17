@@ -962,3 +962,15 @@ Unicode) vive nelle nuove ABI C `gmb_managed_window_pixel_append_line`,
 facade, enumerazioni/mappatura stato e orchestrazione del compositor.
 Originale in `deprecated/commonlib/graphics/GfxWindowManager.cs`.
 Verifica: nuovo `PixelWindowCBackedTests` 1/1; build standard verdi.
+
+## commonlib/bundle/ — BuildRuntimeSettings sul runtime C
+
+`ProgramBundle.BuildRuntimeSettings` non esegue più il merge JSONC in managed: il runtime C
+(`gmb_settingsabi_build_runtime_settings` in `gmb_settings_abi.c`, con
+`gmb_jsonc_strip_comments_alloc` in `gmb_file.c` e rimozione delle trailing comma) legge
+`system`/`app`, tiene solo le sezioni runtime `paths`/`consoleConfiguration`/`engine`,
+unisce gli oggetti chiave per chiave con precedenza all'app e serializza il JSON. Restano in
+C# la conversione del risultato in `JsonObject` (`ProgramBundleNative.cs`) e l'uso nel
+bundling. Originale già in `deprecated/commonlib/bundle/ProgramBundle.cs`.
+Verifica: `ProgramBundleCBackedTests` 3/3 (nuovo test merge JSONC/commenti/trailing comma);
+build standard verdi.

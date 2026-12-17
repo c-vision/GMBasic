@@ -25,6 +25,12 @@ void gmb_settingsabi_find_app(const char* project_root, char* out, size_t cap);
 int gmb_settingsabi_locate_system(const char* project_root, const char* explicit_path,
                                   const char* app_base, char* out, size_t cap);
 
+/* BuildRuntimeSettings (ProgramBundle): merge JSONC delle sole sezioni runtime
+ * (paths, consoleConfiguration, engine) con app che vince chiave per chiave sugli oggetti;
+ * ritorna JSON heap (liberare con gmb_settingsabi_free) o NULL se mancano entrambi i file. */
+char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char* app_path);
+void  gmb_settingsabi_free(void* p);
+
 #ifdef __cplusplus
 }
 #endif

@@ -2,10 +2,14 @@
  * gmb_settings_abi.c — discovery percorsi settings per CommonLib.SettingsLoader.
  * ============================================================================ */
 #include "gmb_settings_abi.h"
+#include "gmb_runtime.h"
 #include "gmb_fs_abi.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+
+extern char* gmb_jsonc_strip_comments_alloc(const char* src);
 
 static int sa_file(const char* p)
 {
@@ -120,4 +124,148 @@ int gmb_settingsabi_locate_system(const char* project_root, const char* explicit
         if (sa_file(cand)) { snprintf(out, cap, "%s", cand); return 1; }
     }
     return 0;
+}
+
+/* ── BuildRuntimeSettings (ProgramBundle) ─────────────────────────────────────────────────── */
+static char* sac_slurp(const char* path)
+{
+    if (!path || !*path) return NULL;
+    FILE* f = fopen(path, "rb");
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long n = ftell(f);
+    if (n < 0) { fclose(f); return NULL; }
+    rewind(f);
+    char* b = (char*)malloc((size_t)n + 1);
+    if (!b) { fclose(f); return NULL; }
+    size_t rd = fread(b, 1, (size_t)n, f);
+    fclose(f);
+    b[rd] = '\0';
+    return b;
+}
+
+static char* sac_clean_jsonc(const char* path)
+{
+    char* raw = sac_slurp(path);
+    if (!raw) return NULL;
+    const char* p = raw;
+    if ((unsigned char)p[0] == 0xEF && (unsigned char)p[1] == 0xBB && (unsigned char)p[2] == 0xBF)
+        p += 3;
+    char* out = gmb_jsonc_strip_comments_alloc(p);
+    free(raw);
+    if (!out) return NULL;
+    /* AllowTrailingCommas: rimuove le virgole prima di } o ] fuori dalle stringhe. */
+    size_t w = 0;
+    int in_str = 0;
+    for (size_t i = 0; out[i]; i++)
+    {
+        char c = out[i];
+        if (in_str)
+        {
+            out[w++] = c;
+            if (c == '\\' && out[i + 1]) { out[w++] = out[i + 1]; i++; }
+            else if (c == '"') in_str = 0;
+            continue;
+        }
+        if (c == '"') { in_str = 1; out[w++] = c; continue; }
+        if (c == ',')
+        {
+            size_t j = i + 1;
+            while (out[j] == ' ' || out[j] == '\t' || out[j] == '\n' || out[j] == '\r') j++;
+            if (out[j] == '}' || out[j] == ']') continue;
+        }
+        out[w++] = c;
+    }
+    out[w] = '\0';
+    return out;
+}
+
+static int sac_is_object(gmb_val_t v)
+{
+    if (v.kind != GMB_TYPE_OBJECT || !v.v_ptr) return 0;
+    gmb_obj_t* o = (gmb_obj_t*)v.v_ptr;
+    return o->type_name && strcmp(o->type_name, "gmb_dict") == 0;
+}
+
+static gmb_val_t sac_parse_object(const char* path)
+{
+    char* clean = sac_clean_jsonc(path);
+    if (!clean) return gmb_val_nil();
+    gmb_val_t v = gmb_json_parse(clean);
+    free(clean);
+    if (!sac_is_object(v)) return gmb_val_nil();
+    return v;
+}
+
+static gmb_val_t* sac_dict_find(gmb_dict_t* d, const char* key)
+{
+    if (!d || !key) return NULL;
+    for (size_t i = 0; i < d->count; i++)
+        if (d->items[i].key && strcmp(d->items[i].key, key) == 0)
+            return &d->items[i].value;
+    return NULL;
+}
+
+void gmb_settingsabi_free(void* p) { free(p); }
+
+char* gmb_settingsabi_build_runtime_settings(const char* system_path, const char* app_path)
+{
+    gmb_val_t sys = sac_parse_object(system_path);
+    gmb_val_t app = sac_parse_object(app_path);
+    int has_sys = sac_is_object(sys);
+    int has_app = sac_is_object(app);
+    if (!has_sys && !has_app) return NULL;
+
+    gmb_dict_t sd = has_sys ? gmb_val_as_dict(sys) : (gmb_dict_t){0};
+    gmb_dict_t ad = has_app ? gmb_val_as_dict(app) : (gmb_dict_t){0};
+    static const char* sections[] = { "paths", "consoleConfiguration", "engine" };
+    gmb_dict_t result = gmb_dict_new();
+
+    for (size_t si = 0; si < sizeof(sections) / sizeof(sections[0]); si++)
+    {
+        const char* sec = sections[si];
+        gmb_val_t* sp = sac_dict_find(&sd, sec);
+        gmb_val_t* ap = sac_dict_find(&ad, sec);
+        gmb_val_t sv = sp ? *sp : gmb_val_nil();
+        gmb_val_t av = ap ? *ap : gmb_val_nil();
+        int s_present = sp && sv.kind != GMB_TYPE_NIL;
+        int a_present = ap && av.kind != GMB_TYPE_NIL;
+        if (!s_present && !a_present) continue;
+        if (s_present && a_present && sac_is_object(sv) && sac_is_object(av))
+        {
+            gmb_dict_t so = gmb_val_as_dict(sv);
+            gmb_dict_t ao = gmb_val_as_dict(av);
+            gmb_dict_t merged = gmb_dict_new();
+            for (size_t i = 0; i < so.count; i++)
+            {
+                const char* k = so.items[i].key ? so.items[i].key : "";
+                gmb_val_t* ov = sac_dict_find(&ao, k);
+                gmb_dict_set(&merged, k, ov ? *ov : so.items[i].value);
+            }
+            for (size_t i = 0; i < ao.count; i++)
+            {
+                const char* k = ao.items[i].key ? ao.items[i].key : "";
+                if (!sac_dict_find(&so, k))
+                    gmb_dict_set(&merged, k, ao.items[i].value);
+            }
+            gmb_val_t boxed = gmb_make_val_dict_take(&merged);
+            gmb_dict_set(&result, sec, boxed);
+        }
+        else if (a_present)
+        {
+            gmb_dict_set(&result, sec, av);
+        }
+        else
+        {
+            gmb_dict_set(&result, sec, sv);
+        }
+    }
+
+    gmb_string_t js = gmb_dict_to_json(&result);
+    char* out = strdup(js.data ? js.data : "{}");
+    gmb_string_free(&js);
+    gmb_dict_free(&result);
+    if (has_sys) gmb_val_free_temp_dict(sys);
+    if (has_app) gmb_val_free_temp_dict(app);
+    return out;
 }

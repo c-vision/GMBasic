@@ -1093,6 +1093,16 @@ static void frw_strip_json_comments(const char* src, char* out, size_t cap)
     out[oi] = '\0';
 }
 
+char* gmb_jsonc_strip_comments_alloc(const char* src)
+{
+    if (!src) return NULL;
+    size_t n = strlen(src);
+    char* out = (char*)malloc(n + 1);
+    if (!out) return NULL;
+    frw_strip_json_comments(src, out, n + 1);
+    return out;
+}
+
 /* Legge l'intero file. Ritorna buffer allocato (da free) o NULL. */
 static char* frw_slurp(const char* path)
 {

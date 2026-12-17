@@ -26,6 +26,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -254,29 +255,18 @@ public static class ProgramBundle
     }
 
     /// <summary>Unisce le sezioni di RUNTIME di `system` e `app` (l'app vince chiave per chiave).
-    /// null se non esiste nessuno dei due file.</summary>
+    /// null se non esiste nessuno dei due file. Merge JSONC nel runtime C
+    /// (`gmb_settingsabi_build_runtime_settings`); qui resta solo la conversione in JsonObject.</summary>
     public static JsonObject? BuildRuntimeSettings(string? systemPath, string? appPath)
     {
-        var sys = ReadObject(systemPath);
-        var app = ReadObject(appPath);
-        if (sys is null && app is null) return null;
-
-        var result = new JsonObject();
-        foreach (var section in RuntimeSections)
+        var p = ProgramBundleNative.BuildRuntimeSettings(systemPath, appPath);
+        if (p == IntPtr.Zero) return null;
+        try
         {
-            var s = sys?[section];
-            var a = app?[section];
-            if (a is null && s is null) continue;
-            if (a is JsonObject ao && s is JsonObject so)
-            {
-                var merged = (JsonObject)so.DeepClone();      // copia dei default
-                foreach (var kv in ao) merged[kv.Key] = kv.Value?.DeepClone();   // override per chiave
-                result[section] = merged;
-            }
-            else if (a is not null) result[section] = a.DeepClone();   // lista/valore: l'app sostituisce
-            else result[section] = s!.DeepClone();
+            var json = Marshal.PtrToStringUTF8(p);
+            return json is null ? null : JsonNode.Parse(json) as JsonObject;
         }
-        return result;
+        finally { ProgramBundleNative.Free(p); }
     }
 
     private static JsonObject? ReadObject(string? path)

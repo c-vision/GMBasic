@@ -79,4 +79,49 @@ public class ProgramBundleCBackedTests
         }
         finally { Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public void BuildRuntimeSettings_Merge_Jsonc_Sul_C()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "gmb_bundle_rs_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var sys = Path.Combine(root, "system.settings.json");
+            var app = Path.Combine(root, "app.settings.json");
+            File.WriteAllText(sys, """
+                // commento di riga
+                {
+                  /* commento di blocco */
+                  "paths": { "configDir": "cfg", "tempDir": "tmp", },
+                  "consoleConfiguration": [ { "fontSize": 12 }, ],
+                  "engine": { "temperature": 0.5, "model": "a" },
+                  "ignored": 123,
+                }
+                """);
+            File.WriteAllText(app, """
+                {
+                  "paths": { "tempDir": "tmp2" },
+                  "engine": { "model": "b" },
+                  "importFolders": ["locale"],
+                }
+                """);
+            var merged = ProgramBundle.BuildRuntimeSettings(sys, app);
+            Assert.NotNull(merged);
+            Assert.Equal("cfg", (string?)merged!["paths"]!["configDir"]);
+            Assert.Equal("tmp2", (string?)merged["paths"]!["tempDir"]);
+            Assert.Equal(12, (int?)merged["consoleConfiguration"]![0]!["fontSize"]);
+            Assert.Equal(0.5, (double?)merged["engine"]!["temperature"]);
+            Assert.Equal("b", (string?)merged["engine"]!["model"]);
+            Assert.Null(merged["ignored"]);
+            Assert.Null(merged["importFolders"]);
+
+            Assert.Null(ProgramBundle.BuildRuntimeSettings(Path.Combine(root, "missing1"), Path.Combine(root, "missing2")));
+            var onlyApp = ProgramBundle.BuildRuntimeSettings(null, app);
+            Assert.NotNull(onlyApp);
+            Assert.Equal("tmp2", (string?)onlyApp!["paths"]!["tempDir"]);
+            Assert.Null(onlyApp["engine"]!["temperature"]);
+        }
+        finally { Directory.Delete(root, true); }
+    }
 }

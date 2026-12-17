@@ -1,0 +1,30 @@
+// FILE: CommonLib.ProgramBundleNative.cs
+// Bridge P/Invoke al merge JSONC delle sezioni runtime di ProgramBundle
+// (`gmb_settingsabi_build_runtime_settings`, lib `gmb_runtime_core`).
+using System;
+using System.Runtime.InteropServices;
+
+namespace CommonLib;
+
+internal static class ProgramBundleNative
+{
+    private const string Lib = "gmb_runtime_core";
+
+    static ProgramBundleNative()
+    {
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(ProgramBundleNative).Assembly,
+                (name, _, _) => GmbBoot.ResolveDllImport(name));
+        }
+        catch (InvalidOperationException) { /* resolver già installato da CommonLib */ }
+    }
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_build_runtime_settings", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr BuildRuntimeSettings(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? systemPath,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? appPath);
+
+    [DllImport(Lib, EntryPoint = "gmb_settingsabi_free", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void Free(IntPtr p);
+}
