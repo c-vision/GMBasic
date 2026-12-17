@@ -303,41 +303,27 @@ public static class FileReadWriteUtils
         return count;
     }
 
-    /// <summary>Suddivide una riga CSV gestendo virgolette e doppie virgolette di escape.</summary>
+    /// <summary>Suddivide una riga CSV gestendo virgolette e doppie virgolette di escape
+    /// (parsing nel runtime C: `gmb_ini_split_csv_line`).</summary>
     public static string[] SplitCsvLine(string line)
     {
-        var fields = new List<string>();
-        var currentField = new StringBuilder();
-        var i = 0;
-        var inQuotes = false;
-        while (i < line.Length)
+        var ptr = FileReadWriteNative.SplitCsvLine(line, out var count);
+        if (ptr == IntPtr.Zero || count <= 0)
         {
-            var c = line[i];
-            if (inQuotes)
-            {
-                if (c == '"')
-                {
-                    if (i + 1 < line.Length && line[i + 1] == '"')
-                    { currentField.Append('"'); i++; }
-                    else { inQuotes = false; }
-                }
-                else { currentField.Append(c); }
-            }
-            else
-            {
-                switch (c)
-                {
-                    case '"' when string.IsNullOrWhiteSpace(currentField.ToString()):
-                        currentField.Clear(); inQuotes = true; break;
-                    case ',':
-                        fields.Add(currentField.ToString()); currentField.Clear(); break;
-                    default: currentField.Append(c); break;
-                }
-            }
-            i++;
+            FileReadWriteNative.FreeFields(ptr, count > 0 ? count : 0);
+            return [];
         }
-        fields.Add(currentField.ToString());
-        return fields.ToArray();
+        try
+        {
+            var result = new string[count];
+            for (var i = 0; i < count; i++)
+            {
+                var p = Marshal.ReadIntPtr(ptr, i * IntPtr.Size);
+                result[i] = p == IntPtr.Zero ? string.Empty : Marshal.PtrToStringUTF8(p) ?? string.Empty;
+            }
+            return result;
+        }
+        finally { FileReadWriteNative.FreeFields(ptr, count); }
     }
     private static int _lastFileError = 0;
     public static int FileError { get => _lastFileError; set => _lastFileError = value; }

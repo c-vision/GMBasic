@@ -44,3 +44,116 @@ int gmb_ini_abi_write_section(const char* path, const char* section,
     gmb_dict_free(&d);
     return 0;
 }
+
+/* ── Split CSV (CommonLib.FileReadWriteUtils.SplitCsvLine) ───────────────────────────────
+ * Stessa semantica del managed: virgolette di apertura solo se il campo corrente è vuoto o
+ * composto da soli spazi (Unicode White_Space); `""` dentro le virgolette è un apice
+ * letterale; fuori dalle virgolette la virgola separa; un apice non iniziale è letterale. */
+typedef struct { char* buf; size_t len, cap; } csv_fld_t;
+
+static int csv_fld_reserve(csv_fld_t* f, size_t need) {
+    if (need <= f->cap) return 1;
+    size_t nc = f->cap ? f->cap * 2 : 32;
+    while (nc < need) nc *= 2;
+    char* nb = (char*)realloc(f->buf, nc);
+    if (!nb) return 0;
+    f->buf = nb; f->cap = nc;
+    return 1;
+}
+
+static int csv_fld_putc(csv_fld_t* f, char c) {
+    if (!csv_fld_reserve(f, f->len + 2)) return 0;
+    f->buf[f->len++] = c;
+    f->buf[f->len] = '\0';
+    return 1;
+}
+
+static int csv_is_ws_cp(unsigned int cp) {
+    return (cp >= 0x09 && cp <= 0x0D) || cp == 0x20 || cp == 0x85 || cp == 0xA0 ||
+           cp == 0x1680 || (cp >= 0x2000 && cp <= 0x200A) || cp == 0x2028 ||
+           cp == 0x2029 || cp == 0x202F || cp == 0x205F || cp == 0x3000;
+}
+
+static int csv_is_all_ws(const char* s, size_t len) {
+    size_t i = 0;
+    while (i < len) {
+        unsigned char c = (unsigned char)s[i];
+        unsigned int cp; size_t adv;
+        if (c < 0x80) { cp = c; adv = 1; }
+        else if ((c & 0xE0) == 0xC0 && i + 1 < len) {
+            cp = ((unsigned int)(c & 0x1F) << 6) | (unsigned int)((unsigned char)s[i + 1] & 0x3F); adv = 2;
+        } else if ((c & 0xF0) == 0xE0 && i + 2 < len) {
+            cp = ((unsigned int)(c & 0x0F) << 12) |
+                 ((unsigned int)((unsigned char)s[i + 1] & 0x3F) << 6) |
+                 (unsigned int)((unsigned char)s[i + 2] & 0x3F); adv = 3;
+        } else if ((c & 0xF8) == 0xF0 && i + 3 < len) {
+            cp = ((unsigned int)(c & 0x07) << 18) |
+                 ((unsigned int)((unsigned char)s[i + 1] & 0x3F) << 12) |
+                 ((unsigned int)((unsigned char)s[i + 2] & 0x3F) << 6) |
+                 (unsigned int)((unsigned char)s[i + 3] & 0x3F); adv = 4;
+        } else { cp = c; adv = 1; }
+        if (!csv_is_ws_cp(cp)) return 0;
+        i += adv;
+    }
+    return 1;
+}
+
+void gmb_ini_free_fields(char** fields, int count) {
+    if (!fields) return;
+    if (count > 0) for (int i = 0; i < count; i++) free(fields[i]);
+    free(fields);
+}
+
+char** gmb_ini_split_csv_line(const char* line, int* out_count) {
+    if (out_count) *out_count = -1;
+    if (!line) line = "";
+    size_t n = strlen(line);
+    int cap = 8, count = 0;
+    char** fields = (char**)malloc(sizeof(char*) * (size_t)cap);
+    csv_fld_t fld = {0};
+    if (!fields || !csv_fld_reserve(&fld, n + 1)) {
+        free(fields); free(fld.buf);
+        return NULL;
+    }
+    fld.buf[0] = '\0';
+    int in_quotes = 0;
+    for (size_t i = 0; i < n; i++) {
+        char c = line[i];
+        if (in_quotes) {
+            if (c == '"') {
+                if (i + 1 < n && line[i + 1] == '"') { if (!csv_fld_putc(&fld, '"')) goto oom; i++; }
+                else in_quotes = 0;
+            } else if (!csv_fld_putc(&fld, c)) goto oom;
+        } else if (c == '"' && csv_is_all_ws(fld.buf, fld.len)) {
+            fld.len = 0; fld.buf[0] = '\0'; in_quotes = 1;
+        } else if (c == ',') {
+            if (count >= cap) {
+                int nc = cap * 2;
+                char** nf = (char**)realloc(fields, sizeof(char*) * (size_t)nc);
+                if (!nf) goto oom;
+                fields = nf; cap = nc;
+            }
+            char* copy = strdup(fld.buf ? fld.buf : "");
+            if (!copy) goto oom;
+            fields[count++] = copy;
+            fld.len = 0; fld.buf[0] = '\0';
+        } else if (!csv_fld_putc(&fld, c)) goto oom;
+    }
+    if (count >= cap) {
+        char** nf = (char**)realloc(fields, sizeof(char*) * (size_t)(cap + 1));
+        if (!nf) goto oom;
+        fields = nf;
+    }
+    {
+        char* copy = strdup(fld.buf ? fld.buf : "");
+        if (!copy) goto oom;
+        fields[count++] = copy;
+    }
+    free(fld.buf);
+    if (out_count) *out_count = count;
+    return fields;
+oom:
+    gmb_ini_free_fields(fields, count);
+    free(fld.buf);
+    return NULL;
+}

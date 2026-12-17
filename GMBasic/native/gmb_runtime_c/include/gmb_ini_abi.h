@@ -17,6 +17,9 @@ void gmb_ini_free_section(char** lines, int count);
 int  gmb_ini_abi_section_object_json(const char* path, const char* section, char** out_json);
 int  gmb_ini_abi_write_section(const char* path, const char* section,
                                const char* const* keys, const char* const* values, int count);
+/* Split di una riga CSV (quote/escape, virgola separatore) per FileReadWriteUtils.SplitCsvLine. */
+char** gmb_ini_split_csv_line(const char* line, int* out_count);
+void   gmb_ini_free_fields(char** fields, int count);
 
 #ifdef __cplusplus
 }

@@ -915,3 +915,12 @@ Verifica: nuovo `EventDispatcherCBackedTests` 1/1; build standard verdi.
 `gmb_rect_*` di `gmb_tui.h`. Restano modelli/enum, record eventi e accessori `Right`/`Bottom`.
 Originale già in `deprecated/commonlib/tui/TuiPrimitives.cs` (commit `d52ec7e7`).
 Verifica: `TuiPrimitivesCBackedTests` esteso e 18/18; build standard verdi.
+
+## commonlib/io/ — SplitCsvLine sul runtime C
+
+`FileReadWriteUtils.SplitCsvLine`: il parser CSV (virgolette di apertura solo su campo
+vuoto/whitespace Unicode, `""` escape, virgola separatore, apice non iniziale letterale)
+vive in `gmb_ini_split_csv_line`/`gmb_ini_free_fields` (`gmb_ini_abi.c`,
+`gmb_runtime_core`) via `FileReadWriteNative.cs`; resta solo il marshalling dell'array
+`string[]`. Originale già in `deprecated/commonlib/io/FileReadWriteUtils.cs`.
+Verifica: `FileReadWriteCBackedTests` 4/4 (nuovo test SplitCsvLine); build standard verdi.

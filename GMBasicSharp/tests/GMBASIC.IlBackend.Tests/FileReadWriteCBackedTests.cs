@@ -94,4 +94,18 @@ public class FileReadWriteCBackedTests
         }
         finally { Directory.Delete(dir, true); }
     }
+
+    [Fact]
+    public void SplitCsvLine_Sul_C()
+    {
+        Assert.Equal(["a", "b", "c"], FileReadWriteUtils.SplitCsvLine("a,b,c"));
+        Assert.Equal([""], FileReadWriteUtils.SplitCsvLine(""));
+        Assert.Equal(["", ""], FileReadWriteUtils.SplitCsvLine(","));
+        Assert.Equal(["Mario, Rossi", "42"], FileReadWriteUtils.SplitCsvLine("\"Mario, Rossi\",42"));
+        Assert.Equal(["say \"hi\"", "x"], FileReadWriteUtils.SplitCsvLine("\"say \"\"hi\"\"\",x"));
+        Assert.Equal(["a", "b c"], FileReadWriteUtils.SplitCsvLine("a,   \"b c\""));
+        Assert.Equal(["a", ""], FileReadWriteUtils.SplitCsvLine("a,\""));
+        Assert.Equal(["ab\"c", "d"], FileReadWriteUtils.SplitCsvLine("ab\"c,d"));
+        Assert.Equal(["", "x"], FileReadWriteUtils.SplitCsvLine("\u00A0\"\",x"));
+    }
 }

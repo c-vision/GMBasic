@@ -51,4 +51,10 @@ internal static class FileReadWriteNative
 
     [DllImport(Lib, EntryPoint = "gmb_ini_free_section", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void FreeSection(IntPtr lines, int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_ini_split_csv_line", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern IntPtr SplitCsvLine([MarshalAs(UnmanagedType.LPUTF8Str)] string? line, out int count);
+
+    [DllImport(Lib, EntryPoint = "gmb_ini_free_fields", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern void FreeFields(IntPtr fields, int count);
 }
