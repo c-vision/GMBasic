@@ -805,3 +805,37 @@ delegavano a `1.0 - Cdf` in managed; ora usano i wrapper C `gmb_dstf_chi_sf`,
 dominio/eccezioni. `Bo.cs`: `BoUcb` usa il kernel C già esistente `gmb_anf_bo_ucb` via
 `BoBoostNative.cs` invece della formula `mu + kappa * sd`.
 Verifica: `NumericsCBackedTests` 16/16 (nuovo test survival/BoUcb); build standard verdi.
+
+## Perimetro residuo di CommonLib — solo modelli, bridge e adattatori host (chiusura audit)
+
+Completata la migrazione della logica di business condivisa al runtime C; i file ancora vivi
+in `GMBasicSharp/common/CommonLib` rientrano esclusivamente nelle categorie ammesse
+(API/facciate, modelli, bridge P/Invoke, adattatori host) e non contengono copie di algoritmi
+del runtime C:
+
+- **Bridge P/Invoke / facciate C-backed**: tutti i `*Native.cs`, `FileSystemUtils`,
+  `FileReadWriteUtils`, `FormatUtils`, `StringUtils`, `ConversionUtils`, `DateUtils`,
+  `CryptoUtils`, `GmbiPaths`, `EnvFile`, `GmbEnv`, `ArrayUtils`, `UdtUtils`, `ControlStyle`,
+  `ScreenConfig`, `ScreenBuffer`, `ConsoleRenderer`, `TuiWindowManager`, `TuiClipperState`,
+  `TuiPrimitives`, `TuiTheme`, `Ansi`, `PaletteManager`, `EventDispatcher`, `MouseInput`,
+  `App`/`Graphics`/`Collections`/`Numerics`/`Http`/`SecurityValidation`/`WebEncoding`,
+  `NativeBrains`/`NativeCompress`/`NativeFixtures`/`TrayUtils`/`ImageUtils`/`VideoUtils`,
+  `CompressionUtils`, `SettingsLoader`, `ProgramBundle`, `LibsResolver`.
+- **Adattatori host (operano solo su tipi/servizi .NET)**: `SettingsLoader` (JSON →
+  `System.Text.Json` + merge modelli), `ProgramBundle` (merge JSON/sezioni runtime),
+  `LibsResolver` (manifest JSON + orchestrazione HTTP), `FileSystemUtils` (residui
+  `System.IO`/`Path`/`FileInfo`), `GmbiPaths` (join host), `GmbBoot` (bootstrap
+  chicken-and-egg di `libgmb_boot`), `FirstUseBootstrap` (processo CLI), `EntrySource`,
+  `TeeTextWriter` (decoratore `TextWriter`), `ActiveConsoleIO`/`IConsole`, `NetworkHandles`/
+  `NetworkUtils` (socket .NET), `KeyboardServiceConsole`/`HeadlessKeyboardService`
+  (`System.Console`/`ConsoleKeyInfo`/segnali), `Http/BspRuntime` (cache server host),
+  `Http/BspSessionManager` (adapter `ISessionPersistence` host), `App/EventDispatcher`
+  (fallback host se `libgmb_gfx` non caricabile).
+- **Modelli/record/contratti**: `SettingsRecords`, modelli `Screens/*` (`CellColor`,
+  `ScreenCell`, `ScreenMode`, `ScreenCellAttributes`), modelli `Http/*` (`HttpOptions`,
+  `HttpConfig`, `HttpRequest`, `HttpPostedData`), `Keyboard/*` (`IKeyboardService`,
+  `KeyboardTypes`, `KeyCombination`), `Collections/IKeyValueIndexable`, `Numerics/MatrixValue`
+  e `SimdMatrix` (rappresentazione/serializzazione host con kernel C per il calcolo).
+
+Nessuna di queste classi duplica un algoritmo del runtime C; le eventuali nuove funzionalità
+condivise vanno aggiunte nel runtime C con bridge P/Invoke nella facciata CommonLib.

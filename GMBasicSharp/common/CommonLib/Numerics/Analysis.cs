@@ -42,9 +42,7 @@ public static partial class Numerics
         // Il kernel C usa l'inizializzazione deterministica canonica (gmb_kmeans), la stessa
         // delle gambe C; `seed` resta nella firma storica ma non serve più (nessun RNG managed).
         _ = seed;
-        var centroids = AnalysisNative.KMeans(data, k, maxIterations);
-        Array.Sort(centroids);
-        return centroids;
+        return AnalysisNative.KMeans(data, k, maxIterations);
     }
 
     /// <summary>

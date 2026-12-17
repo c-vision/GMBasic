@@ -3,6 +3,7 @@
  * Nessuna formula qui: solo inoltro (una sola implementazione: gmb_math.c). */
 #include "gmb_analysis_flat.h"
 #include <math.h>
+#include <stdlib.h>
 
 double gmb_anf_euclidean_distance_squared(const double* a, const double* b, int n) {
     return gmb_euclidean_distance_squared(a, b, n);
@@ -321,9 +322,14 @@ int gmb_anf_outliers(const double* data, int n, double threshold, double* out_id
 double gmb_anf_max_drawdown(const double* r, int n) { return gmb_max_drawdown(r, n); }
 double gmb_anf_conditional_var(const double* r, int n, double confidence) { return gmb_conditional_var(r, n, confidence); }
 
+static int gmb_anf_cmp_double(const void* a, const void* b) {
+    double x = *(const double*)a, y = *(const double*)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
 int gmb_anf_kmeans(const double* data, int n, int k, int max_iter, double* centroids, int cap) {
     if (!data || !centroids || n <= 0 || k <= 0 || k > n || cap < k) return 0;
     gmb_kmeans_max(data, n, k, max_iter, centroids);
+    qsort(centroids, (size_t)k, sizeof(double), gmb_anf_cmp_double);
     return 1;
 }
 
