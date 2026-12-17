@@ -981,6 +981,27 @@ void gmb_managed_window_snapshot(const gmb_managed_window_t* w, gmb_managed_wind
 { if (w && out) memcpy(out, w, sizeof(*out)); }
 void gmb_managed_window_restore_from(gmb_managed_window_t* w, const gmb_managed_window_t* snap)
 { if (w && snap) memcpy(w, snap, sizeof(*w)); }
+gmb_managed_window_t* gmb_managed_window_snapshot_new(const gmb_managed_window_t* w)
+{
+    if (!w) return NULL;
+    gmb_managed_window_t* out = (gmb_managed_window_t*)malloc(sizeof(*out));
+    if (!out) return NULL;
+    memcpy(out, w, sizeof(*out));
+    return out;
+}
+void gmb_managed_window_snapshot_free(gmb_managed_window_t* snap) { free(snap); }
+/* Restore dello stato di CONTENUTO (parità ManagedWindow.RestoreFrom: lines, scroll,
+ * cursore, editable), senza toccare geometria/titolo/stato della finestra. */
+void gmb_managed_window_restore_content(gmb_managed_window_t* w, const gmb_managed_window_t* snap)
+{
+    if (!w || !snap) return;
+    memcpy(w->lines, snap->lines, sizeof(w->lines));
+    w->lines_count = snap->lines_count;
+    w->scroll_offset = snap->scroll_offset;
+    w->editable = snap->editable;
+    w->cursor_line = snap->cursor_line;
+    w->cursor_col = snap->cursor_col;
+}
 
 /* ---- Hit-test della titlebar (parità ManagedWindow.ControlAt/ResizeEdgeAt) ---- */
 int gmb_managed_window_control_at(const gmb_managed_window_t* w, int x, int y)

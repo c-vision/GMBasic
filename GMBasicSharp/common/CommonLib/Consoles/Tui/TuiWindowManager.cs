@@ -48,20 +48,37 @@ public class TileGrid
 }
 
 /// <summary>Finestra gestita dal WindowManager.</summary>
-public class ManagedWindow
+public class ManagedWindow : IDisposable
 {
-    // Handle alla struct C (gmb_managed_window_t). 0 = snapshot STACCATO (solo locale).
-    // Quando C != 0 TUTTE le proprieta' leggono/scrivono la finestra C: il modello C e'
-    // l'unica sorgente; questa classe e' un binding sottile (P/Invoke).
+    // Handle alla struct C (gmb_managed_window_t): il modello C e' l'unica sorgente;
+    // questa classe e' un binding sottile (P/Invoke). Gli snapshot sono copie heap C.
     internal IntPtr C;
+    private readonly bool _ownsSnapshot;
 
-    private int _id, _x, _y, _w, _h, _z, _state, _desktop = 1, _scroll, _curLine, _curCol;
-    private int _rx, _ry, _rw, _rh;
-    private bool _minimized, _focused = false, _closable = true, _draggable = true, _editable, _shadow = true;
-    private int _border = (int)PanelBorder.Double, _frame = (int)FrameStyle.Double;
-    private string _title = "", _name = "";
-    private List<string> _localLines = [];
-    private CWindowLines? _proxyLines;
+    internal ManagedWindow(IntPtr c, bool ownsSnapshot = false)
+    {
+        C = c;
+        _ownsSnapshot = ownsSnapshot;
+    }
+
+    ~ManagedWindow()
+    {
+        if (_ownsSnapshot && C != IntPtr.Zero)
+        {
+            try { ClipperWmNative.gmb_managed_window_snapshot_free(C); } catch { }
+            C = IntPtr.Zero;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_ownsSnapshot && C != IntPtr.Zero)
+        {
+            ClipperWmNative.gmb_managed_window_snapshot_free(C);
+            C = IntPtr.Zero;
+        }
+        GC.SuppressFinalize(this);
+    }
 
     private const int F_X = 0, F_Y = 1, F_W = 2, F_H = 3, F_Z = 4, F_STATE = 5, F_BORDER = 6,
         F_FRAME = 7, F_SHADOW = 8, F_FOCUSED = 9, F_MINIMIZED = 10, F_DESKTOP = 11,
@@ -69,149 +86,97 @@ public class ManagedWindow
         F_CLOSABLE = 16, F_DRAGGABLE = 17, F_ID = 18, F_RX = 19, F_RY = 20, F_RW = 21,
         F_RH = 22, F_EDITABLE = 23;
 
-    private int Get(int f, int local) => C != IntPtr.Zero ? CommonLib.Consoles.Tui.ClipperWmNative.GetInt(C, f) : local;
-    private void Set(int f, int v) { if (C != IntPtr.Zero) CommonLib.Consoles.Tui.ClipperWmNative.SetInt(C, f, v); }
-    private string GetS(int f, string local) => C != IntPtr.Zero ? CommonLib.Consoles.Tui.ClipperWmNative.GetStr(C, f) : local;
-    private void SetS2(int f, string v) { if (C != IntPtr.Zero) CommonLib.Consoles.Tui.ClipperWmNative.SetStr(C, f, v); }
+    private int Get(int f) => ClipperWmNative.GetInt(C, f);
+    private void Set(int f, int v) => ClipperWmNative.SetInt(C, f, v);
+    private string GetS(int f) => ClipperWmNative.GetStr(C, f);
+    private void SetS2(int f, string v) => ClipperWmNative.SetStr(C, f, v);
 
-    public int Id { get => Get(F_ID, _id); set { _id = value; } }
-    public string Title { get => GetS(0, _title); set { _title = value ?? ""; SetS2(0, _title); } }
+    public int Id { get => Get(F_ID); set { /* id immutabile nel modello C */ } }
+    public string Title { get => GetS(0); set => SetS2(0, value ?? ""); }
     /// <summary>Nome della finestra (dal DEFINE, es. "Edit") — distinto dal Title (es. "Editor").</summary>
-    public string Name { get => GetS(1, _name); set { _name = value ?? ""; SetS2(1, _name); } }
+    public string Name { get => GetS(1); set => SetS2(1, value ?? ""); }
 
     public ScreenRect Rect
     {
-        get => new(Get(F_X, _x), Get(F_Y, _y), Get(F_W, _w), Get(F_H, _h));
-        set { _x = value.X; _y = value.Y; _w = value.W; _h = value.H; Set(F_X, _x); Set(F_Y, _y); Set(F_W, _w); Set(F_H, _h); }
+        get => new(Get(F_X), Get(F_Y), Get(F_W), Get(F_H));
+        set { Set(F_X, value.X); Set(F_Y, value.Y); Set(F_W, value.W); Set(F_H, value.H); }
     }
-    public int Z { get => Get(F_Z, _z); set { _z = value; Set(F_Z, value); } }
-    public WindowState State { get => (WindowState)Get(F_STATE, _state); set { _state = (int)value; Set(F_STATE, _state); } }
+    public int Z { get => Get(F_Z); set => Set(F_Z, value); }
+    public WindowState State { get => (WindowState)Get(F_STATE); set => Set(F_STATE, (int)value); }
     public ScreenRect RestoreRect
     {
-        get => new(Get(F_RX, _rx), Get(F_RY, _ry), Get(F_RW, _rw), Get(F_RH, _rh));
-        set { _rx = value.X; _ry = value.Y; _rw = value.W; _rh = value.H; Set(F_RX, _rx); Set(F_RY, _ry); Set(F_RW, _rw); Set(F_RH, _rh); }
+        get => new(Get(F_RX), Get(F_RY), Get(F_RW), Get(F_RH));
+        set { Set(F_RX, value.X); Set(F_RY, value.Y); Set(F_RW, value.W); Set(F_RH, value.H); }
     }
-    public bool Minimized { get => Get(F_MINIMIZED, _minimized ? 1 : 0) != 0; set { _minimized = value; Set(F_MINIMIZED, value ? 1 : 0); } }
-    public PanelBorder Border { get => (PanelBorder)Get(F_BORDER, _border); set { _border = (int)value; Set(F_BORDER, _border); } }
-    public bool Shadow { get => Get(F_SHADOW, _shadow ? 1 : 0) != 0; set { _shadow = value; Set(F_SHADOW, value ? 1 : 0); } }
-    public FrameStyle FrameStyle { get => (FrameStyle)Get(F_FRAME, _frame); set { _frame = (int)value; Set(F_FRAME, _frame); } }
-    public int Desktop { get => Get(F_DESKTOP, _desktop); set { _desktop = value; Set(F_DESKTOP, value); } }
-    public bool Focused { get => Get(F_FOCUSED, _focused ? 1 : 0) != 0; set { _focused = value; Set(F_FOCUSED, value ? 1 : 0); } }
-    public bool Closable { get => Get(F_CLOSABLE, _closable ? 1 : 0) != 0; set { _closable = value; Set(F_CLOSABLE, value ? 1 : 0); } }
-    public bool Draggable { get => Get(F_DRAGGABLE, _draggable ? 1 : 0) != 0; set { _draggable = value; Set(F_DRAGGABLE, value ? 1 : 0); } }
+    public bool Minimized { get => Get(F_MINIMIZED) != 0; set => Set(F_MINIMIZED, value ? 1 : 0); }
+    public PanelBorder Border { get => (PanelBorder)Get(F_BORDER); set => Set(F_BORDER, (int)value); }
+    public bool Shadow { get => Get(F_SHADOW) != 0; set => Set(F_SHADOW, value ? 1 : 0); }
+    public FrameStyle FrameStyle { get => (FrameStyle)Get(F_FRAME); set => Set(F_FRAME, (int)value); }
+    public int Desktop { get => Get(F_DESKTOP); set => Set(F_DESKTOP, value); }
+    public bool Focused { get => Get(F_FOCUSED) != 0; set => Set(F_FOCUSED, value ? 1 : 0); }
+    public bool Closable { get => Get(F_CLOSABLE) != 0; set => Set(F_CLOSABLE, value ? 1 : 0); }
+    public bool Draggable { get => Get(F_DRAGGABLE) != 0; set => Set(F_DRAGGABLE, value ? 1 : 0); }
 
     // ── Contenuto della finestra (buffer + scroll) ──
-    /// <summary>Righe del contenuto. Con C != 0 e' una vista sul buffer C.</summary>
+    private CWindowLines? _proxyLines;
+    /// <summary>Righe del contenuto: vista sul buffer C.</summary>
     public IList<string> Lines
     {
-        get => C != IntPtr.Zero ? (_proxyLines ??= new CWindowLines(this)) : _localLines;
-        set
-        {
-            _localLines = value?.ToList() ?? [];
-            if (C != IntPtr.Zero) CommonLib.Consoles.Tui.ClipperWmNative.SetLines(C, _localLines);
-        }
+        get => _proxyLines ??= new CWindowLines(this);
+        set => ClipperWmNative.SetLines(C, value?.ToList() ?? []);
     }
-    public int ScrollOffset { get => Get(F_SCROLL, _scroll); set { _scroll = value; Set(F_SCROLL, value); } }
+    public int ScrollOffset { get => Get(F_SCROLL); set => Set(F_SCROLL, value); }
     /// <summary>Se true il contenuto accetta editing da tastiera.</summary>
-    public bool Editable { get => Get(F_EDITABLE, _editable ? 1 : 0) != 0; set { _editable = value; Set(F_EDITABLE, value ? 1 : 0); } }
-    public int CursorLine { get => Get(F_CURSOR_LINE, _curLine); set { _curLine = value; Set(F_CURSOR_LINE, value); } }
-    public int CursorCol { get => Get(F_CURSOR_COL, _curCol); set { _curCol = value; Set(F_CURSOR_COL, value); } }
+    public bool Editable { get => Get(F_EDITABLE) != 0; set => Set(F_EDITABLE, value ? 1 : 0); }
+    public int CursorLine { get => Get(F_CURSOR_LINE); set => Set(F_CURSOR_LINE, value); }
+    public int CursorCol { get => Get(F_CURSOR_COL); set => Set(F_CURSOR_COL, value); }
 
     /// <summary>Aggiunge una riga al buffer e scrolla in fondo se eravamo in coda.</summary>
-    public void AppendLine(string line)
-    {
-        var wasAtBottom = ScrollOffset + ContentRect.H >= Lines.Count || Lines.Count == 0;
-        Lines.Add(line ?? "");
-        if (wasAtBottom && Lines.Count > ContentRect.H)
-            ScrollOffset = Lines.Count - ContentRect.H;
-    }
+    public void AppendLine(string line) => ClipperWmNative.AppendLine(C, line ?? "");
 
     /// <summary>Imposta il buffer (array di righe) e riporta lo scroll in cima.</summary>
     public void SetLines(IEnumerable<string> lines)
-    {
-        Lines = lines?.ToList() ?? [];
-        ScrollOffset = 0;
-        CursorLine = 0;
-        CursorCol = 0;
-    }
+        => ClipperWmNative.SetLines(C, lines?.ToList() ?? []);
 
     /// <summary>Scroll verticale vincolato ai limiti del buffer.</summary>
-    public void ScrollTo(int offset)
-    {
-        var max = Math.Max(0, Lines.Count - Math.Max(1, ContentRect.H));
-        ScrollOffset = Math.Clamp(offset, 0, max);
-    }
-    public void ScrollBy(int delta) => ScrollTo(ScrollOffset + delta);
+    public void ScrollTo(int offset) => ClipperWmNative.ScrollTo(C, offset);
+    public void ScrollBy(int delta) => ClipperWmNative.ScrollBy(C, delta);
 
     /// <summary>Scrive un testo alla riga relativa `row` e colonna relativa `col` della
     /// viewport. Ritorna la riga scritta.</summary>
     public string SayAt(int row, int col, string text)
-    {
-        if (C != IntPtr.Zero) return CommonLib.Consoles.Tui.ClipperWmNative.SayAt(C, row, col, text);
-        var absRow = ScrollOffset + row;
-        while (_localLines.Count <= absRow) _localLines.Add("");
-        var line = _localLines[absRow];
-        if (line.Length < col) line = line.PadRight(col);
-        line = line.Remove(col, Math.Min(text.Length, line.Length - col)).Insert(col, text);
-        _localLines[absRow] = line;
-        return line;
-    }
+        => ClipperWmNative.SayAt(C, row, col, text ?? "");
 
     /// <summary>Disegna un box (bordi) alle coordinate relative della viewport.</summary>
     public void BoxAt(int top, int left, int bottom, int right, string? border)
-    {
-        if (C != IntPtr.Zero) { CommonLib.Consoles.Tui.ClipperWmNative.BoxAt(C, top, left, bottom, right, border); return; }
-        var b = (border ?? "single") switch { "double" => "╔═╗║║╚═╝", "none" => "", _ => "┌─┐││└─┘" };
-        if (b.Length < 8) return;
-        for (int x = left; x <= right; x++) { SayAt(top, x, b[1].ToString()); SayAt(bottom, x, b[6].ToString()); }
-        for (int y = top; y <= bottom; y++) { SayAt(y, left, b[3].ToString()); SayAt(y, right, b[4].ToString()); }
-        SayAt(top, left, b[0].ToString()); SayAt(top, right, b[2].ToString());
-        SayAt(bottom, left, b[5].ToString()); SayAt(bottom, right, b[7].ToString());
-    }
+        => ClipperWmNative.BoxAt(C, top, left, bottom, right, border);
 
-    /// <summary>Snapshot del buffer (SAVESCREEN sulla finestra): copia righe+scroll+cursore.</summary>
+    /// <summary>Snapshot del buffer (SAVESCREEN sulla finestra): copia C indipendente.</summary>
     public ManagedWindow Snapshot()
     {
-        return new ManagedWindow
-        {
-            Id = Id, Title = Title, Name = Name, Rect = Rect, Z = Z, State = State,
-            RestoreRect = RestoreRect, Minimized = Minimized, Border = Border, Shadow = Shadow,
-            FrameStyle = FrameStyle, Desktop = Desktop, Focused = Focused, Closable = Closable,
-            Draggable = Draggable, Lines = [.. Lines], ScrollOffset = ScrollOffset,
-            Editable = Editable, CursorLine = CursorLine, CursorCol = CursorCol,
-        };
+        var p = ClipperWmNative.gmb_managed_window_snapshot_new(C);
+        if (p == IntPtr.Zero)
+            throw new InvalidOperationException("ManagedWindow: snapshot C non allocato.");
+        return new ManagedWindow(p, ownsSnapshot: true);
     }
 
     /// <summary>Ripristina lo snapshot del buffer (RESTORESCREEN sulla finestra).</summary>
     public void RestoreFrom(ManagedWindow snap)
     {
-        Lines = [.. snap.Lines];
-        ScrollOffset = snap.ScrollOffset;
-        Editable = snap.Editable;
-        CursorLine = snap.CursorLine;
-        CursorCol = snap.CursorCol;
+        if (snap is null) return;
+        ClipperWmNative.gmb_managed_window_restore_content(C, snap.C);
     }
 
     /// <summary>Rettangolo interno del contenuto (esclude titolo e bordi).</summary>
     public ScreenRect ContentRect
     {
-        get
-        {
-            if (C != IntPtr.Zero) { var r = CommonLib.Consoles.Tui.ClipperWmNative.gmb_managed_window_content_rect(C); return new(r.x, r.y, r.w, r.h); }
-            var rr = Rect;
-            return new(rr.X + 1, rr.Y + 1, Math.Max(0, rr.W - 2), Math.Max(0, rr.H - 2));
-        }
+        get { var r = ClipperWmNative.gmb_managed_window_content_rect(C); return new(r.x, r.y, r.w, r.h); }
     }
 
     /// <summary>Rettangolo della titlebar (riga superiore di Rect).</summary>
     public ScreenRect TitlebarRect
     {
-        get
-        {
-            if (C != IntPtr.Zero) { var r = CommonLib.Consoles.Tui.ClipperWmNative.gmb_managed_window_titlebar_rect(C); return new(r.x, r.y, r.w, r.h); }
-            var rr = Rect;
-            return new(rr.X, rr.Y, rr.W, 1);
-        }
+        get { var r = ClipperWmNative.gmb_managed_window_titlebar_rect(C); return new(r.x, r.y, r.w, r.h); }
     }
 
     /// <summary>Colonne dei pulsanti titlebar in stile Turbo Vision: (close, min, max) offset da Rect.X.</summary>
@@ -226,64 +191,34 @@ public class ManagedWindow
 
     /// <summary>Quale controllo titlebar si trova nel punto globale (x,y), se presente.</summary>
     public WinControl? ControlAt(int x, int y)
-    {
-        if (C != IntPtr.Zero)
-            return CommonLib.Consoles.Tui.ClipperWmNative.gmb_managed_window_control_at(C, x, y) switch
-            { 1 => WinControl.Close, 2 => WinControl.Minimize, 3 => WinControl.Maximize, _ => (WinControl?)null };
-        var rr = Rect;
-        if (y != rr.Y) return null;
-        var lx = x - rr.X;
-        var w = rr.W;
-        if (Closable && w >= 7 && lx >= 2 && lx <= 4) return WinControl.Close;
-        if (w >= 12 && lx >= w - 8 && lx <= w - 6) return WinControl.Minimize;
-        if (w >= 10 && lx >= w - 5 && lx <= w - 3) return WinControl.Maximize;
-        return null;
-    }
+        => ClipperWmNative.gmb_managed_window_control_at(C, x, y) switch
+        { 1 => WinControl.Close, 2 => WinControl.Minimize, 3 => WinControl.Maximize, _ => (WinControl?)null };
 
     /// <summary>Bordo di resize sotto il cursore, se presente: null / "s" / "e" / "w" / "ne" / "nw" / "se" / "sw".</summary>
     public string? ResizeEdgeAt(int x, int y)
-    {
-        if (C != IntPtr.Zero)
-            return CommonLib.Consoles.Tui.ClipperWmNative.gmb_managed_window_resize_edge_at(C, x, y) switch
-            { 2 => "s", 4 => "e", 8 => "w", 5 => "ne", 9 => "nw", 6 => "se", 10 => "sw", _ => (string?)null };
-        var rr = Rect;
-        const int edge = 1;
-        if (x < rr.X - edge || x >= rr.X + rr.W + edge) return null;
-        if (y < rr.Y - edge || y >= rr.Y + rr.H + edge) return null;
-        var onN = y == rr.Y;
-        var onS = y == rr.Y + rr.H - 1;
-        var onE = x == rr.X + rr.W - 1;
-        var onW = x == rr.X;
-        if (onN && onE) return "ne";
-        if (onN && onW) return "nw";
-        if (onS && onE) return "se";
-        if (onS && onW) return "sw";
-        if (onS) return "s";
-        if (onE) return "e";
-        if (onW) return "w";
-        return null;
-    }
+        => ClipperWmNative.gmb_managed_window_resize_edge_at(C, x, y) switch
+        { 2 => "s", 4 => "e", 8 => "w", 5 => "ne", 9 => "nw", 6 => "se", 10 => "sw", _ => (string?)null };
 
     /// <summary>Vista IList&lt;string&gt; sul buffer C (line_set/insert/remove).</summary>
     private sealed class CWindowLines(ManagedWindow w) : IList<string>
     {
         public string this[int index]
         {
-            get => CommonLib.Consoles.Tui.ClipperWmNative.GetLine(w.C, index);
-            set => CommonLib.Consoles.Tui.ClipperWmNative.LineSet(w.C, index, value);
+            get => ClipperWmNative.GetLine(w.C, index);
+            set => ClipperWmNative.LineSet(w.C, index, value);
         }
-        public int Count => CommonLib.Consoles.Tui.ClipperWmNative.LinesCount(w.C);
+        public int Count => ClipperWmNative.LinesCount(w.C);
         public bool IsReadOnly => false;
-        public void Add(string item) => CommonLib.Consoles.Tui.ClipperWmNative.LineInsert(w.C, Count, item);
-        public void Clear() => CommonLib.Consoles.Tui.ClipperWmNative.SetLines(w.C, Array.Empty<string>());
+        public void Add(string item) => ClipperWmNative.LineInsert(w.C, Count, item);
+        public void Clear() => ClipperWmNative.SetLines(w.C, Array.Empty<string>());
         public bool Contains(string item) { for (int i = 0; i < Count; i++) if (this[i] == item) return true; return false; }
         public void CopyTo(string[] array, int arrayIndex) { for (int i = 0; i < Count; i++) array[arrayIndex + i] = this[i]; }
         public IEnumerator<string> GetEnumerator() { for (int i = 0; i < Count; i++) yield return this[i]; }
         System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         public int IndexOf(string item) { for (int i = 0; i < Count; i++) if (this[i] == item) return i; return -1; }
-        public void Insert(int index, string item) => CommonLib.Consoles.Tui.ClipperWmNative.LineInsert(w.C, index, item);
+        public void Insert(int index, string item) => ClipperWmNative.LineInsert(w.C, index, item);
         public bool Remove(string item) { int i = IndexOf(item); if (i < 0) return false; RemoveAt(i); return true; }
-        public void RemoveAt(int index) => CommonLib.Consoles.Tui.ClipperWmNative.LineRemove(w.C, index);
+        public void RemoveAt(int index) => ClipperWmNative.LineRemove(w.C, index);
     }
 }
 
@@ -447,7 +382,7 @@ public class WindowManager
     public ManagedWindow? Get(int id)
     {
         var ptr = CommonLib.Consoles.Tui.ClipperWmNative.gmb_window_manager_get(_c, id);
-        return ptr == IntPtr.Zero ? null : new ManagedWindow { C = ptr };
+        return ptr == IntPtr.Zero ? null : new ManagedWindow(ptr);
     }
 
     public int? Focused

@@ -924,3 +924,17 @@ vive in `gmb_ini_split_csv_line`/`gmb_ini_free_fields` (`gmb_ini_abi.c`,
 `gmb_runtime_core`) via `FileReadWriteNative.cs`; resta solo il marshalling dell'array
 `string[]`. Originale già in `deprecated/commonlib/io/FileReadWriteUtils.cs`.
 Verifica: `FileReadWriteCBackedTests` 4/4 (nuovo test SplitCsvLine); build standard verdi.
+
+## commonlib/tui/ — ManagedWindow e WindowManager senza fallback managed
+
+`TuiWindowManager.cs`: rimosso il modello locale/fallback di `ManagedWindow` (campi managed
+duplicati, operazioni su `_localLines`, coordinate/control/resize calcolati in C#). Ogni
+proprietà e metodo (`Rect`, titolo/nome, stato, `Lines`, `AppendLine`, `SetLines`,
+`ScrollTo/By`, `SayAt`, `BoxAt`, `ContentRect`, `TitlebarRect`, `ControlAt`,
+`ResizeEdgeAt`) delega ora direttamente a `gmb_managed_window_*` (lib `gmb_gfx`). Snapshot e
+restore usano le nuove ABI C `gmb_managed_window_snapshot_new` (copia heap, liberata dal
+finalizer/`Dispose`), `gmb_managed_window_snapshot_free` e
+`gmb_managed_window_restore_content` (solo lines/scroll/cursore/editable, parità
+`RestoreFrom`). Restano solo la facade, il proxy `CWindowLines` e l'orchestrazione eventi di
+`WindowManager`. Originale in `deprecated/commonlib/tui/TuiWindowManager.cs`.
+Verifica: nuovo `TuiWindowManagerCBackedTests` 1/1; build standard verdi.

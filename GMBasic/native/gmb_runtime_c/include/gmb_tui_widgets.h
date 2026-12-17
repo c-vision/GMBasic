@@ -1618,6 +1618,9 @@ const char* gmb_managed_window_say_at(gmb_managed_window_t* w, int row, int col,
 void gmb_managed_window_box_at(gmb_managed_window_t* w, int top, int left, int bottom, int right, const char* border);
 void gmb_managed_window_snapshot(const gmb_managed_window_t* w, gmb_managed_window_t* out);
 void gmb_managed_window_restore_from(gmb_managed_window_t* w, const gmb_managed_window_t* snap);
+gmb_managed_window_t* gmb_managed_window_snapshot_new(const gmb_managed_window_t* w);
+void gmb_managed_window_snapshot_free(gmb_managed_window_t* snap);
+void gmb_managed_window_restore_content(gmb_managed_window_t* w, const gmb_managed_window_t* snap);
 #define GMB_WM_MAX_WINDOWS 16
 typedef struct gmb_window_manager {
     gmb_rect_t work_area;
