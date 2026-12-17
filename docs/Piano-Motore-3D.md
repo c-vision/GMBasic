@@ -304,12 +304,12 @@ Senza oracolo, P2–P4 non si possono verificare: si fa prima di scrivere un ren
 * `RENDER` in **null mode** (precedente: l'host console del riferimento esegue il mondo e non disegna): lo stato avanza, il disegno non avviene.
 * Cattura del fotogramma **dal target 3D** (o da `gmb_gfx_visible_pixels()` per il 2D) → PNG → confronto. **Non** `gmb_gfx_present_capture`: richiede video reale e main thread e in headless restituisce `-1` (nota tecnica §7).
 * **Verificato prima di scrivere: la cattura dal target non esisteva** (`grep` di `gmb_3d*` = 0 file, nessuna API 3D nel runtime). Aggiunta qui, come chiesto: `include/gmb_3d.h` + `src/gmb_3d_frame.c` — `gmb_3d_target_alloc/clear/blit_argb/capture_argb/capture_png`, `gmb_3d_present_mode_*` (null mode), guardie `gmb_3d_render_begin/end` (`R3`/`R5`, senza attese) e `gmb_3d_alloc_count()` per la regola «nessuna allocazione per frame». Il modulo non include header SDL e non dipende da `gm_*`: il raster della suite si compila solo nell'oracolo.
-* **Golden per RID** (`osx-arm64`, `linux-x64`, `linux-arm64`; `osx-x64` non generata): `cc` e `zcc` possono divergere nei float; una golden non riproducibile fuori dal RID che l'ha generata si dichiara e resta riferimento visivo, non gate. Le 21 scene esistono per tutti e tre i RID presenti su questa macchina, e si rigenerano con `bash tools/sh/check_3d_oracle.sh --bless --rid <RID>`: la gamba cross compila l'oracolo con zig e lo esegue nel container. Confronto fra RID: 20 scene su 21 **bit-identiche**; `scissor` differisce di **3 byte su 3072** (bordo, dichiarato).
+* **Golden per RID** (`osx-arm64`, `linux-x64`, `linux-arm64`, `osx-x64`): `cc` e `zcc` possono divergere nei float; una golden non riproducibile fuori dal RID che l'ha generata si dichiara e resta riferimento visivo, non gate. Le 24 golden per RID (23 scene + `scissor`) esistono per tutti e quattro i RID; `osx-x64` è stata generata il 2026-12-17 dal job CI `golden-3d-osx-x64` su `macos-15-intel` (§P9). Si rigenerano con `bash tools/sh/check_3d_oracle.sh --bless --rid <RID>` (gamba cross Linux: zig + container) oppure, per `osx-x64`, con il `--bless` del job CI. Confronto fra i tre RID del 2026-12-03: 20 scene su 21 **bit-identiche**; `scissor` differisce di **3 byte su 3072** (bordo, dichiarato).
 * **L'oracolo è T3 per la cattura**: `--check`/`--bless` girano fuori da un task (processo di test o tool C) e non leggono stato di proprietà. `--selftest` invece avvia **davvero** `gmb_gpm_start` per la sola parte `R3`/`R5`: due task veri sono l'unico modo di dimostrare che la chiusura da non-proprietario non blocca il renderer. Lo stesso codice di cattura resta usabile **dentro** un task, dove però il salvataggio su file **parca** (`R11`).
 * Prima scena d'oro: triangolo texturizzato con `gm_raster_triangle_tex` (già pronto da P0) → pipeline completa di verifica senza aspettare il motore.
 * **Accettazione**: 3 golden generate e confrontate; un fotogramma con 1 pixel alterato viene respinto; `RENDER` in null mode non alloca per frame.
 
-**Risultato misurato** (`tools/sh/check_3d_oracle.sh`, build in cartella fuori dal repo): gate A/B sul file C con `cc` **e** `tools/sh/zcc`; `--selftest` → **37 check, 0 FAIL** (ricorsione rifiutata `R5`; **due task GPM veri**: il secondo riceve `E_BUSY` senza attesa e il suo `RENDER END` non tocca il claim del proprietario vivo, mentre con il proprietario **finito senza `END`** lo stesso `END` libera il claim orfano e il renderer torna apribile; null mode che non scrive e non alloca su 100 frame, cattura identica bit per bit al target, `alloc_count` invariato, errori espliciti sul blit di dimensioni diverse). Mutazione di prova: togliendo il recupero dell'orfano il selftest diventa **36 ok / 1 FAIL, exit 1**. I riferimenti a GPM sono **forti**: un link senza scheduler fallisce su `_gmb_c99gpm_active`/`_gmb_cur`/`_gmb_task_finished`, quindi la guardia non può tornare inerte in silenzio; `--bless` → 3 golden in `shared/minitests/3d/golden/` (`tri_tex`, `tri_mask`, `tri_depth`, **19200 px** ciascuna); `--check` → **diff=0** su tutte e tre; `--perturb 1` (un pixel alterato) → **3 DIFF, exit 1**. Le golden sono per RID: esistono `osx-arm64` (host), `linux-x64` e `linux-arm64` (generate dall'oracolo cross, 2026-12-03), quindi `--rid linux-*` verifica davvero il RID e non solo l'host. `osx-x64` resta non generata e si produce con `--bless` su un artefatto di quel RID (nessun artefatto locale su questa macchina: §0 del protocollo).
+**Risultato misurato** (`tools/sh/check_3d_oracle.sh`, build in cartella fuori dal repo): gate A/B sul file C con `cc` **e** `tools/sh/zcc`; `--selftest` → **37 check, 0 FAIL** (ricorsione rifiutata `R5`; **due task GPM veri**: il secondo riceve `E_BUSY` senza attesa e il suo `RENDER END` non tocca il claim del proprietario vivo, mentre con il proprietario **finito senza `END`** lo stesso `END` libera il claim orfano e il renderer torna apribile; null mode che non scrive e non alloca su 100 frame, cattura identica bit per bit al target, `alloc_count` invariato, errori espliciti sul blit di dimensioni diverse). Mutazione di prova: togliendo il recupero dell'orfano il selftest diventa **36 ok / 1 FAIL, exit 1**. I riferimenti a GPM sono **forti**: un link senza scheduler fallisce su `_gmb_c99gpm_active`/`_gmb_cur`/`_gmb_task_finished`, quindi la guardia non può tornare inerte in silenzio; `--bless` → 3 golden in `shared/minitests/3d/golden/` (`tri_tex`, `tri_mask`, `tri_depth`, **19200 px** ciascuna); `--check` → **diff=0** su tutte e tre; `--perturb 1` (un pixel alterato) → **3 DIFF, exit 1**. Le golden sono per RID: esistono `osx-arm64` (host), `linux-x64` e `linux-arm64` (generate dall'oracolo cross, 2026-12-03), quindi `--rid linux-*` verifica davvero il RID e non solo l'host; `osx-x64` è stata generata il 2026-12-17 dal job CI `golden-3d-osx-x64` su runner nativo `macos-15-intel` (§P9).
 
 ### P2 — Settori/portali, tempo, mappa demo (10–15 gg) — **FATTO** (2026-11-19)
 
@@ -1298,7 +1298,7 @@ misurata, non ipotesi).
 * **Accettazione**: `tools/README.md` aggiornato (sezione «3D tooling» + conteggi); gate in
   `tools_verify.sh` come gruppo **opt-in `--3d`** (non nel default: build C + `parity4`).
 
-### P9 — Documentazione e release (5–8 gg) — **consegnata il 2026-11-29; schede tool verdi, `check_minitests.sh` rosso sui 3 file 2D del lavoro non committato di un'altra sessione (riverificato 2026-12-01)**
+### P9 — Documentazione e release (5–8 gg) — **consegnata il 2026-11-29; schede tool verdi, `check_minitests.sh` rosso sui 3 file 2D del lavoro non committato di un'altra sessione (riverificato 2026-12-01); il 2026-12-17 i 3 file `PALETTE` sono verdi, restano 4 regressioni non 3D (`ai/ai_impact`, `collections/containsvalue`, `collections/timeline_keys`, `ffi/ffi_udt_result_as_arg`)**
 
 * Guide `SCENE-*`, `WORLD-*`, polimorfismo, tabella di migrazione da Engine1999; schede tool con `tools_docs.sh`.
 * **Accettazione**: ogni comando ha MiniTest + sample + guida (§4.1 AGENTS); `check_minitests.sh` verde; nessun file > 1200 righe.
@@ -1332,9 +1332,30 @@ misurata, non ipotesi).
    **42 PNG** in `shared/minitests/3d/golden/`, blessate e riverificate: `P1-ORACLE ok=20 diff=0` e
    `scissor diff=0` su entrambi, selftest `ok=150 fail=0`. Confronto fra RID: **20 scene su 21
    bit-identiche** a `osx-arm64`; `scissor` differisce di **3 byte su 3072** (bordo, dichiarato, non
-   è un gate). `osx-x64` resta non generata: nessun artefatto di quel RID su questa macchina (§0).
+   è un gate). `osx-x64` è stata aggiunta il 2026-12-17 (punto 6).
    Rigenerazione: `bash tools/sh/check_3d_oracle.sh --bless --rid linux-x64`; la gamba cross non
    esegue i banchi dei tempi, perché sotto emulazione il numero non è quello della RID.
+6. **Golden `osx-x64` e job CI `golden-3d-osx-x64` (2026-12-17).** Su questa macchina non esistono
+   artefatti `osx-x64` (§0) ed era assente Rosetta, quindi le 24 golden di quel RID mancavano.
+   Aggiunto il workflow `.github/workflows/golden-3d-osx-x64.yml` (`workflow_dispatch`, solo
+   `macos-15-intel`, nessun altro workflow toccato): prepara le dipendenze obbligatorie, la
+   toolchain Zig 0.17.0 e gli header/framework SDL2 2.32.10 / SDL2_ttf 2.24.0 dai DMG ufficiali
+   (evita le build da sorgente di brew su Intel), compila l'oracolo nativo con
+   `check_3d_oracle.sh --bless`, poi verifica con `check_3d_oracle.sh --check`, e carica
+   l'artefatto `golden-3d-osx-x64` con i PNG `*.osx-x64.png`. Le **24 golden** (23 scene +
+   `scissor`) sono in `shared/minitests/3d/golden/` e committate.
+   Verifica del gate sul runner `osx-x64` (run CI `50068402451`, verde):
+   `P1-SELFTEST ok=168 fail=0`, `P1-ORACLE ok=23 diff=0 skip=0 rid=osx-x64`,
+   `GOLDEN scissor rid=osx-x64 total=3072 diff=0 pct=0.000% tol=0.00% OK`,
+   `PASS golden 3D (23 scene, tol=0.0)`, `PASS scissor SCENE VIEW (P3)`,
+   `PASS banco scena 500 oggetti (P5)`. I banchi a tempo girano e stampano il numero misurato,
+   ma la soglia è tarata su `osx-arm64`: sul runner Intel i valori sopra soglia sono `SKIP` con
+   il numero misurato, non `FAIL` — `BENCH 640x300 frames=120 ... med=6.73ms limite=4.00ms
+   LENTO` → `SKIP frame time mappa demo 640x300 (P2) (sopra soglia su osx-x64: med=6.73ms,
+   limite=4.00ms; soglia tarata su osx-arm64)` e `BENCH-SCENE objects=16667 ... med=40.738 ...`
+   → `SKIP banco 200k triangoli (P5) (sopra soglia su osx-x64: med=40.738ms, limite=33.34ms;
+   soglia tarata su osx-arm64)`. Errori funzionali dei banchi restano `FAIL` su ogni host.
+   `tools/sh/check_3d_oracle.sh --check` passa quindi da solo su `osx-x64`.
 
 **Schede tool chiuse; `check_minitests.sh` ancora aperto (2026-11-29).**
 
@@ -1372,6 +1393,18 @@ non validi`), `graphics/headless_nonblocking.bas` resta `parse error: statement 
 (riga 12)` (`PALETTE 1, 255, 0, 0`). Nessuno dei tre appartiene al piano 3D: sono i comandi `PALETTE`
 dell'emitter C che quella sessione ha in corso e non committato. Il rosso di `check_minitests.sh`
 **non è un residuo del piano 3D**.
+
+**Riverifica del 2026-12-17 (dopo aver ricompilato `gmb` da HEAD, perché `bin/gmb` era del 15 dicembre).**
+I tre file `PALETTE` (`graphics/gfx_surface_parity.bas`, `graphics/gfx_surface_pixels.bas`,
+`graphics/headless_nonblocking.bas`) **non sono più in regressione**: quel rosso è chiuso. Il gate resta
+FAIL con **4 nuove regressioni**, tutte fuori dal piano 3D e dovute a codice recente di altre sessioni
+(emitter C99/runtime): `ai/ai_impact.bas` (`emissione: numero argomenti errato per Mid: arità
+disponibili (0)`), `collections/containsvalue.bas` e `collections/timeline_keys.bas` (errori C
+`passing 'int'/'gmb_val_t' to parameter of incompatible type 'gmb_val_t'/'gmb_double_t'`),
+`ffi/ffi_udt_result_as_arg.bas` (stesso tipo di errore C su `gmb_val_t`). Conteggio: `MiniTests: 2780
+file, 2739 eseguiti — PASS 2735 · CC-FAIL 3 · DRIVER-FAIL 1 (di cui 0 crash)`, `baseline: 4 nuovi
+FAIL, 0 risolti — REGRESSIONE`. Nessuno dei 4 file appartiene al piano 3D e nessuno dei file toccati
+dal piano 3D è coinvolto.
 
 Una nota di scopo: la voce «polimorfismo» è soddisfatta **per i domini 3D** dentro le guide di
 `SCENE`/`WORLD`; un documento trasversale a tutto il linguaggio non esiste nel repo e non fa parte
@@ -2409,7 +2442,7 @@ software dopo il readback.
 * **Comando**: `SCENE FOG d, r, g, b` — stessa syscall `SCENE_FOG` con due arità (`1`/`4`, nessun TokenKind nuovo); la forma a 1 argomento resta la nebbia nera di sempre, la forma a 4 fonde ogni canale verso il colore `0…255` (arrotondato e clampato; `NaN`/`Inf` → errore `SCENE FOG: colore non finito`). `d` resta validata come prima (`SCENE FOG: distanza non negativa e finita`); un comando rifiutato non cambia lo stato; la forma a 1 argomento riporta il colore a nero e `RESET` azzera distanza e colore.
 * **Modello**: `env.fog_colored`/`env.fog_r/g/b` in `gmb_3d_env_t`; nel nucleo RGB (`gmb3d_light_core_rgb`) `lv_c = round(lv_c·k + fog_c·(1−k))` con `k = 1 − dist·inv_fog`, clampato `0…255`; con colore nero (1 argomento) la formula scalare e i byte restano quelli di prima. Raster e hardware usano il nucleo RGB anche per i materiali senza `light_rgb` quando la nebbia colorata è attiva (`fog_colored` e `fog > 0`), ma il raster software calcola luce e fog **per pixel** e l'hardware **per vertice** (interpolato sulla faccia): la parità byte-per-byte col raster non è garantita su triangoli grandi o con texture (vedi `M-HW-PARITY`).
 * **File**: `gmb_3d_cmd.c` **1898** (baseline 1866→1889→1898, `scene_fog_set`, `gmb_scene_fog`, `gmb_scene_fog_color`); `gmb_3d_light.c` **458** (`gmb3d_fog_apply_c`, ramo colorato nel nucleo RGB); `gmb_3d_raster.c` e `gmb_3d_hw.c` (ramo RGB quando `env->fog_colored && env->fog > 0`); `include/gmb_3d.h`; superficie sulle 4 gambe (`gmb_c99_emit_3d.c`, parser/compiler C#, `IlProgramCompiler.Scene.cs`, `IlRuntime.Scene.cs`, `Scene3DNative.FogColor`, `PCodeProcessor.Syscalls.cs`, `gmb_vm_core.c` `vm_sys_scene_dist`).
-* **Verifica**: MiniTest `3d/scene_fog_color.bas` → `black= 8421504|red= 16744576|clamp= 16744640|explicit= 16744640|full= 660510|zero= 16777215|frac= 726047|big= 16711935|back= 8421504|neutral= 16777215|err= 2  errkeep= 16744576|derr= 2|derrkeep= 16744576` (C99Native con `cc` e `tools/sh/zcc`, gate A/B `cc == zcc`; gamba VM/C verificata il 2026-12-17 dopo la correzione del link, parità `vmc == c99n`); sample `shared/samples/3d/FogColor.bas` su IL, PCode e C99Native (VM/C non rieseguita su questo sample); `check_3d_oracle.sh` con le 23 golden `diff=0`; `check_scene_negatives.sh` con le nuove righe FOG; guida `Guide/utente/SCENE-Guida-Utente.md` (§ `SCENE FOG`) e specifica `M-FOG-COLOR`.
+* **Verifica**: MiniTest `3d/scene_fog_color.bas` → `black= 8421504|red= 16744576|clamp= 16744640|explicit= 16744640|full= 660510|zero= 16777215|frac= 726047|big= 16711935|back= 8421504|neutral= 16777215|err= 2  errkeep= 16744576|derr= 2|derrkeep= 16744576` (C99Native con `cc` e `tools/sh/zcc`, gate A/B `cc == zcc`; gamba VM/C verificata il 2026-12-17 dopo la correzione del link, parità `vmc == c99n`); sample `shared/samples/3d/FogColor.bas` su IL, PCode e C99Native, e su VM/C il 2026-12-17 con `tools/sh/parity4 --legs vmc,c99n` (PASS, `vmc == c99n`, 5 righe, exit 0); `check_3d_oracle.sh` con le 23 golden `diff=0`; `check_scene_negatives.sh` con le nuove righe FOG; guida `Guide/utente/SCENE-Guida-Utente.md` (§ `SCENE FOG`) e specifica `M-FOG-COLOR`.
 
 ---
 
