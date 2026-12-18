@@ -68,7 +68,7 @@ public static partial class Numerics
     /// <example>double mean = Numerics.Mean(new double[] {1.0, 2.0, 3.0}); // restituisce 2.0</example>
     public static double Mean(double[] data)
     {
-        if (data == null || data.Length == 0)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
             throw new ArgumentException("L'array di dati per MEAN non può essere vuoto.");
         return AnalysisNative.Mean(data);
     }
@@ -82,7 +82,7 @@ public static partial class Numerics
     /// <example>double median = Numerics.Median(new double[] {1.0, 3.0, 2.0}); // restituisce 2.0</example>
     public static double Median(double[] data)
     {
-        if (data == null || data.Length == 0)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
             throw new ArgumentException("L'array di dati per MEDIAN non può essere vuoto.");
         return AnalysisNative.Median(data);
     }
@@ -96,7 +96,7 @@ public static partial class Numerics
     /// <example>double variance = Numerics.Variance(new double[] {1.0, 2.0, 3.0}); // restituisce 1.0</example>
     public static double Variance(double[] data)
     {
-        if (data == null || data.Length <= 1)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 2) != 0)
             throw new ArgumentException("L'array di dati per VARIANCE deve contenere almeno due elementi.");
         return AnalysisNative.Variance(data);
     }
@@ -110,7 +110,7 @@ public static partial class Numerics
     /// <example>double std = Numerics.StdDev(new double[] {1.0, 2.0, 3.0}); // restituisce 1.0</example>
     public static double StdDev(double[] data)
     {
-        if (data == null || data.Length <= 1)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 2) != 0)
             throw new ArgumentException("L'array di dati per STDDEV deve contenere almeno due elementi.");
         return AnalysisNative.StdDev(data);
     }
@@ -124,7 +124,7 @@ public static partial class Numerics
     /// <example>double skew = Numerics.Skewness(new double[] {1.0, 2.0, 3.0, 10.0});</example>
     public static double Skewness(double[] data)
     {
-        if (data == null || data.Length < 3)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 3) != 0)
             throw new ArgumentException("L'array di dati per SKEWNESS deve contenere almeno tre elementi.");
         return AnalysisNative.Skewness(data);
     }
@@ -138,7 +138,7 @@ public static partial class Numerics
     /// <example>double kurt = Numerics.Kurtosis(new double[] {1.0, 2.0, 3.0, 4.0, 5.0});</example>
     public static double Kurtosis(double[] data)
     {
-        if (data == null || data.Length < 4)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 4) != 0)
             throw new ArgumentException("L'array di dati per KURTOSIS deve contenere almeno quattro elementi.");
         return AnalysisNative.Kurtosis(data);
     }
@@ -153,10 +153,11 @@ public static partial class Numerics
     /// <example>double r = Numerics.Correlation(new double[] {1, 2, 3}, new double[] {2, 4, 6}); // restituisce 1.0</example>
     public static double Correlation(double[] dataA, double[] dataB)
     {
-        if (dataA == null || dataB == null || dataA.Length == 0 || dataB.Length == 0)
-            throw new ArgumentException("Gli array di dati per CORRELATION non possono essere vuoti.");
-        if (dataA.Length != dataB.Length)
-            throw new ArgumentException("Gli array di dati per CORRELATION devono avere la stessa lunghezza.");
+        switch (AnalysisNative.CheckCorrelation(dataA, dataA?.Length ?? 0, dataB, dataB?.Length ?? 0))
+        {
+            case 1: throw new ArgumentException("Gli array di dati per CORRELATION non possono essere vuoti.");
+            case 2: throw new ArgumentException("Gli array di dati per CORRELATION devono avere la stessa lunghezza.");
+        }
         return AnalysisNative.Correlation(dataA, dataB);
     }
 
@@ -169,7 +170,7 @@ public static partial class Numerics
     /// <example>double min = Numerics.Min(new double[] {3.0, 1.0, 2.0}); // restituisce 1.0</example>
     public static double Min(double[] data)
     {
-        if (data == null || data.Length == 0)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
             throw new ArgumentException("L'array di dati per MIN non può essere vuoto.");
         return AnalysisNative.Min(data);
     }
@@ -183,7 +184,7 @@ public static partial class Numerics
     /// <example>double max = Numerics.Max(new double[] {3.0, 1.0, 2.0}); // restituisce 3.0</example>
     public static double Max(double[] data)
     {
-        if (data == null || data.Length == 0)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
             throw new ArgumentException("L'array di dati per MAX non può essere vuoto.");
         return AnalysisNative.Max(data);
     }
@@ -199,9 +200,9 @@ public static partial class Numerics
     /// <example>double p50 = Numerics.Percentile(new double[] {1.0, 2.0, 3.0, 4.0, 5.0}, 0.5); // restituisce 3.0</example>
     public static double Percentile(double[] data, double fraction)
     {
-        if (data == null || data.Length == 0)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
             throw new ArgumentException("Array vuoto");
-        if (fraction is < 0.0 or > 1.0)
+        if (AnalysisNative.CheckFraction(fraction) != 0)
             throw new ArgumentOutOfRangeException(nameof(fraction), "Il percentile deve essere tra 0 e 1");
         return AnalysisNative.PercentileFraction(data, fraction);
     }
@@ -215,7 +216,7 @@ public static partial class Numerics
     /// <example>double mad = Numerics.Mad(new double[] {1.0, 2.0, 3.0, 4.0, 5.0});</example>
     public static double Mad(double[] data)
     {
-        if (data == null || data.Length == 0)
+        if (AnalysisNative.CheckArray(data, data?.Length ?? 0, 1) != 0)
             throw new ArgumentException("L'array di dati per MAD non può essere vuoto.");
         return AnalysisNative.Mad(data);
     }

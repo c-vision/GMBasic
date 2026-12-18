@@ -397,6 +397,22 @@ int gmb_stats_check_max_len(int len, int max_len) {
     return len > max_len ? 1 : 0;
 }
 
+int gmb_stats_check_array(const double* a, int n, int min_len) {
+    if (!a) return 1;
+    if (n < min_len) return 2;
+    return 0;
+}
+
+int gmb_stats_check_correlation(const double* a, int na, const double* b, int nb) {
+    if (!a || !b || na == 0 || nb == 0) return 1;
+    if (na != nb) return 2;
+    return 0;
+}
+
+int gmb_stats_check_fraction(double fraction) {
+    return (fraction < 0.0 || fraction > 1.0) ? 1 : 0;
+}
+
 int gmb_chi2_gof_check(const double* observed, int nobs, const double* expected, int nexp) {
     if (!observed) return 1;
     if (nobs < 2) return 2;

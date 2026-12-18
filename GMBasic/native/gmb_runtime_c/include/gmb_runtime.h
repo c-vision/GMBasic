@@ -1829,6 +1829,9 @@ int gmb_stats_check_pair(const double* a, int na, const double* b, int nb, int m
 int gmb_stats_check_fisher4(int a, int b, int c, int d);
 int gmb_stats_check_ztest(double sigma);
 int gmb_stats_check_max_len(int len, int max_len);
+int gmb_stats_check_array(const double* a, int n, int min_len);
+int gmb_stats_check_correlation(const double* a, int na, const double* b, int nb);
+int gmb_stats_check_fraction(double fraction);
 gmb_val_t gmb_fisher(gmb_int_t a, gmb_int_t b, gmb_int_t c, gmb_int_t d);
 gmb_val_t gmb_ztest(gmb_val_t x_val, gmb_val_t mu_val, gmb_val_t sigma_val);
 gmb_val_t gmb_ks(gmb_val_t x_val, gmb_val_t y_val);

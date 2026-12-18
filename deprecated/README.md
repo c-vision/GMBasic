@@ -1592,3 +1592,15 @@ SVM multiclasse, RMT spectral norm e distribuzioni multivariate: `gmb_mv_check_g
 `HypothesisNative.CheckGpRegress/CheckGmm` e `AnalysisNative.CheckSvm/CheckRmtSpectral/
 CheckMvDim/CheckMvStudent`. Originale già in `deprecated/commonlib/numerics/Stats.cs`.
 Verifica: `NumericsCBackedTests` 30/30; build standard verdi.
+
+## commonlib/numerics/ — validazioni statistiche descrittive nel C
+
+`Stats` non valuta più in managed nullità/lunghezza minima di `Mean`, `Median`,
+`Variance`, `StdDev`, `Skewness`, `Kurtosis`, `Correlation`, `Min`, `Max`, `Percentile`
+e `Mad`: `gmb_stats_check_array`, `gmb_stats_check_correlation` e
+`gmb_stats_check_fraction` (`gmb_stats.c`) ritornano status espliciti, esposti da
+`gmb_anf_check_array/correlation/fraction` (`gmb_analysis_flat.c`/`.h`) e
+`AnalysisNative.CheckArray/CheckCorrelation/CheckFraction`; `Stats.cs` mappa gli
+status nelle stesse eccezioni. Originale già in `deprecated/commonlib/numerics/Stats.cs`.
+Verifica: `NumericsCBackedTests` + `SciPyStatsInverseTests` 43/43; build standard
+verdi.

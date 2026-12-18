@@ -663,6 +663,26 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Descriptive_Stats_Validation_Is_In_C()
+    {
+        Assert.Equal(2.0, CommonLib.Numerics.Mean([1.0, 2.0, 3.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Mean([]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Mean(null!));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Median([]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Variance([1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.StdDev([1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Skewness([1.0, 2.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Kurtosis([1.0, 2.0, 3.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Correlation([], []));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Correlation([1.0, 2.0], [1.0]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Min([]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Max([]));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Percentile([], 0.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => CommonLib.Numerics.Percentile([1.0, 2.0], 1.5));
+        Assert.Throws<ArgumentException>(() => CommonLib.Numerics.Mad([]));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

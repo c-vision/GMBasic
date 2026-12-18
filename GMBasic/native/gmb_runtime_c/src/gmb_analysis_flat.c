@@ -403,6 +403,9 @@ double gmb_anf_vector_norm(const double* a, int alen) { return gmb_vector_norm_f
 double gmb_anf_mv_gauss_logpdf(int d, const double* x, const double* loc, const double* cov) {
     return gmb_mv_gauss_logpdf(d, x, loc, cov);
 }
+int gmb_anf_check_array(const double* a, int n, int min_len) { return gmb_stats_check_array(a, n, min_len); }
+int gmb_anf_check_correlation(const double* a, int na, const double* b, int nb) { return gmb_stats_check_correlation(a, na, b, nb); }
+int gmb_anf_check_fraction(double fraction) { return gmb_stats_check_fraction(fraction); }
 int gmb_anf_check_svm(int n, int d, int k, double C, int max_iter) { return gmb_mv_check_svm(n, d, k, C, max_iter); }
 int gmb_anf_check_rmt_spectral(int n, int len) { return gmb_mv_check_rmt_spectral(n, len); }
 int gmb_anf_check_mv_dim(int d, int loc_len, int cov_len) { return gmb_mv_check_dim(d, loc_len, cov_len); }

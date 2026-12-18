@@ -104,6 +104,12 @@ internal static class AnalysisNative
     [DllImport(Lib, EntryPoint = "gmb_anf_svm_predict", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeSvmPredict(double[] w, double[] x, int d, int k);
 
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_array", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckArray(double[]? a, int n, int minLen);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_correlation", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckCorrelation(double[]? a, int na, double[]? b, int nb);
+    [DllImport(Lib, EntryPoint = "gmb_anf_check_fraction", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int NativeCheckFraction(double fraction);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_svm", CallingConvention = CallingConvention.Cdecl)]
     private static extern int NativeCheckSvm(int n, int d, int k, double c, int maxIter);
     [DllImport(Lib, EntryPoint = "gmb_anf_check_rmt_spectral", CallingConvention = CallingConvention.Cdecl)]
@@ -247,6 +253,10 @@ internal static class AnalysisNative
     internal static double RmtTightness(double observed, double bound) => NativeRmtTightness(observed, bound);
 
     /// <summary>Perceptron multi-classe: `w` (k·d) è preallocato dal chiamante.</summary>
+    internal static int CheckArray(double[]? a, int n, int minLen) => NativeCheckArray(a, n, minLen);
+    internal static int CheckCorrelation(double[]? a, int na, double[]? b, int nb)
+        => NativeCheckCorrelation(a, na, b, nb);
+    internal static int CheckFraction(double fraction) => NativeCheckFraction(fraction);
     internal static int CheckSvm(int n, int d, int k, double c, int maxIter)
         => NativeCheckSvm(n, d, k, c, maxIter);
     internal static int CheckRmtSpectral(int n, int len) => NativeCheckRmtSpectral(n, len);
