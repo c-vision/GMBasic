@@ -86,6 +86,9 @@ public class HttpParserCBackedTests
         Assert.Equal("1", dict["a"]);
         Assert.Equal("2", dict["b"]);
         Assert.Empty(RequestBodyParser.ParseFormDictionary("application/json", "a=1"));
+        Assert.Empty(RequestBodyParser.ParseFormDictionary(
+            "application/json; x=application/x-www-form-urlencoded", "a=1"));
+        Assert.Empty(RequestBodyParser.ParseFormDictionary(null, "a=1"));
 
         const string boundary = "----gmb-boundary";
         var body = new List<byte>();

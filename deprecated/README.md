@@ -1298,3 +1298,15 @@ marshalling. Restano in managed solo l'eccezione per algoritmo sconosciuto e la 
 buffer. Originale già in `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica:
 `CryptoCBackedTests` 5/5 (aggiunti nomi lowercase e algoritmi sconosciuti); build
 standard verdi.
+
+## commonlib/http/ — gate Content-Type di form/multipart nel runtime C
+
+`RequestBodyParser.ParseFormDictionary` non controlla più in managed il prefisso
+`application/x-www-form-urlencoded`: usa `gmb_http_form_parse` (`gmb_network.c`, gate di
+prefisso `strncasecmp` corretto — prima `strcasestr` accettava il tipo in qualunque
+posizione) via `HttpProtocolNative.FormParse`. `ParseMultipartData` rimuove il controllo
+managed `StartsWith("multipart/form-data")`: il gate resta in
+`gmb_http_multipart_parse_bin`. Restano la conversione C→dizionario `FormField/FileField`
+e il marshalling. Originale già in `deprecated/commonlib/http/RequestBodyParser.cs`.
+Verifica: `HttpParserCBackedTests` 3/3 (aggiunti content-type con form in coda e null);
+build standard verdi.

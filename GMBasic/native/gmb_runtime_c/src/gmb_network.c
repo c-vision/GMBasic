@@ -5990,7 +5990,8 @@ int gmb_http_form_parse(const char* body, const char* ct, char*** keys_out, char
     if (keys_out) *keys_out = NULL;
     if (vals_out) *vals_out = NULL;
     if (n_out) *n_out = 0;
-    if (!ct || !strcasestr(ct, "application/x-www-form-urlencoded"))
+    static const char kFormCt[] = "application/x-www-form-urlencoded";
+    if (!ct || strncasecmp(ct, kFormCt, strlen(kFormCt)) != 0)
         return -1;
     return gmb_http_form_parse_body(body, keys_out, vals_out, n_out);
 }

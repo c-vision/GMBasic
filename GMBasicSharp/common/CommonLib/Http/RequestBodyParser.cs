@@ -40,10 +40,15 @@ public static class RequestBodyParser
     public static Dictionary<string, object?> ParseFormDictionary(string? contentType, string? body)
     {
         var result = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrEmpty(contentType) ||
-            !contentType.StartsWith("application/x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrEmpty(contentType)) return result;
+        if (HttpProtocolNative.FormParse(body ?? "", contentType, out var keysPtr, out var valsPtr, out var n) != 0)
             return result;
-        foreach (var kv in ParseFormData(body ?? "")) result[kv.Key] = kv.Value;
+        try
+        {
+            for (var i = 0; i < n; i++)
+                result[ReadString(keysPtr, i)] = ReadString(valsPtr, i);
+        }
+        finally { HttpProtocolNative.FormFree(keysPtr, valsPtr, n); }
         return result;
     }
 
@@ -53,8 +58,6 @@ public static class RequestBodyParser
         if (!request.Headers.TryGetPropertyValue("Content-Type", out var contentTypeNode))
             return null;
         var contentType = contentTypeNode?.GetValue<string>() ?? string.Empty;
-        if (!contentType.StartsWith("multipart/form-data", StringComparison.OrdinalIgnoreCase))
-            return null;
 
         var body = request.BodyBytes ?? [];
         var rc = HttpProtocolNative.MultipartParseBin(body, (nuint)body.Length, contentType,

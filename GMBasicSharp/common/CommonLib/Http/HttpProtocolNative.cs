@@ -62,6 +62,11 @@ internal static class HttpProtocolNative
     internal static extern int FormParseBody([MarshalAs(UnmanagedType.LPUTF8Str)] string? body,
         out IntPtr keys, out IntPtr vals, out int count);
 
+    [DllImport(Lib, EntryPoint = "gmb_http_form_parse", CallingConvention = CallingConvention.Cdecl)]
+    internal static extern int FormParse([MarshalAs(UnmanagedType.LPUTF8Str)] string? body,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? contentType,
+        out IntPtr keys, out IntPtr vals, out int count);
+
     [DllImport(Lib, EntryPoint = "gmb_http_form_free", CallingConvention = CallingConvention.Cdecl)]
     internal static extern void FormFree(IntPtr keys, IntPtr vals, int count);
 
