@@ -21,6 +21,8 @@ public class GmbiPathsCBackedTests
         Assert.True(Directory.Exists(GmbiPaths.RepoLibsDir));
         Assert.NotNull(GmbiPaths.PackagesDir);
         Assert.NotNull(GmbiPaths.LibsDir);
-        Assert.Contains(GmbiPaths.PackagesDir, GmbiPaths.PackagesSearchPath());
+        var search = GmbiPaths.PackagesSearchPath();
+        Assert.Contains(GmbiPaths.PackagesDir, search);
+        Assert.All(search, p => Assert.True(Path.IsPathRooted(p)));
     }
 }

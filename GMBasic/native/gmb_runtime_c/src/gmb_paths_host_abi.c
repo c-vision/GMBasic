@@ -462,6 +462,40 @@ int gmb_paths_host_local_packages_dir(const char* app_base, char* out, size_t ca
     return 1;
 }
 
+static int hp_ieq_ascii(const char* a, const char* b)
+{
+    if (!a || !b) return 0;
+    while (*a && *b)
+    {
+        char ca = *a, cb = *b;
+        if (ca >= 'A' && ca <= 'Z') ca = (char)(ca + 32);
+        if (cb >= 'A' && cb <= 'Z') cb = (char)(cb + 32);
+        if (ca != cb) return 0;
+        a++; b++;
+    }
+    return *a == *b;
+}
+
+/* PackagesSearchPath: [local, cache] oppure solo [cache] se i percorsi normalizzati coincidono
+ * (parità GmbiPaths.PackagesSearchPath). Ritorna il numero di voci, separate da '\n'. */
+int gmb_paths_host_packages_search(char* out, size_t cap)
+{
+    if (!out || !cap) return 0;
+    out[0] = '\0';
+    char local[4096], cache[4096], nl[4096], nc[4096];
+    if (!gmb_paths_host_local_packages_dir(g_host_base, local, sizeof(local))) return 0;
+    if (!gmb_paths_host_packages_dir(cache, sizeof(cache))) return 0;
+    hp_norm(local, nl, sizeof(nl));
+    hp_norm(cache, nc, sizeof(nc));
+    if (hp_ieq_ascii(nl, nc))
+    {
+        snprintf(out, cap, "%s", cache);
+        return 1;
+    }
+    snprintf(out, cap, "%s\n%s", local, cache);
+    return 2;
+}
+
 int gmb_paths_host_libs_dir(char* out, size_t cap)
 {
     if (!out || !cap) return 0;

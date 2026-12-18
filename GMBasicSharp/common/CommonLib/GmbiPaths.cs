@@ -97,11 +97,9 @@ public static class GmbiPaths
 
     public static IReadOnlyList<string> PackagesSearchPath()
     {
-        var local = LocalPackagesDir;
-        var cache = PackagesDir;
-        return string.Equals(Path.GetFullPath(local), Path.GetFullPath(cache), StringComparison.OrdinalIgnoreCase)
-            ? new[] { cache }
-            : new[] { local, cache };
+        Init();
+        var raw = GmbiPathsNative.PackagesSearchRaw();
+        return raw.Length == 0 ? [] : raw.Split('\n', StringSplitOptions.RemoveEmptyEntries);
     }
 
     public static string DiscoverRepoRoot() => GmbiPathsNative.DiscoverRepoRoot();

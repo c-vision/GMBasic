@@ -88,6 +88,9 @@ internal static class GmbiPathsNative
     [DllImport(Lib, EntryPoint = "gmb_paths_host_local_packages_dir", CallingConvention = CallingConvention.Cdecl)]
     private static extern int HostLocalPackagesDir([MarshalAs(UnmanagedType.LPUTF8Str)] string appBase, byte[] buf, nuint cap);
 
+    [DllImport(Lib, EntryPoint = "gmb_paths_host_packages_search", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int HostPackagesSearch(byte[] buf, nuint cap);
+
     [DllImport(Lib, EntryPoint = "gmb_paths_host_libs_dir", CallingConvention = CallingConvention.Cdecl)]
     private static extern int HostLibsDir(byte[] buf, nuint cap);
 
@@ -221,6 +224,7 @@ internal static class GmbiPathsNative
     internal static string LibsDir() => Read((b, c) => { HostLibsDir(b, c); return 0; });
     internal static string PackagesDir() => Read((b, c) => { HostPackagesDir(b, c); return 0; });
     internal static string LocalPackagesDir() => Read((b, c) => { HostLocalPackagesDir(AppBase, b, c); return 0; });
+    internal static string PackagesSearchRaw() => Read((b, c) => { HostPackagesSearch(b, c); return 0; }, 8192);
     internal static string? AbiDir()
     {
         var buf = new byte[4096];

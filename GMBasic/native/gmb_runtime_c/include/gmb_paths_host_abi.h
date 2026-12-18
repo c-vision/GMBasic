@@ -29,6 +29,7 @@ int  gmb_paths_host_shared_resources_dir(const char* root, const char* app_base,
 int  gmb_paths_host_packages_dir_for(const char* root, const char* configured, char* out, size_t cap);
 int  gmb_paths_host_packages_dir(char* out, size_t cap);
 int  gmb_paths_host_local_packages_dir(const char* app_base, char* out, size_t cap);
+int  gmb_paths_host_packages_search(char* out, size_t cap);
 int  gmb_paths_host_libs_dir(char* out, size_t cap);
 int  gmb_paths_host_abi_dir(char* out, size_t cap);
 int  gmb_paths_host_component_dir(const char* comp, const char* rid, char* out, size_t cap);

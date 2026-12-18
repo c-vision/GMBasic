@@ -1374,3 +1374,13 @@ invocano i kernel C ritornando status espliciti (1 key, 2 nonce, 3 tag, 4 cifrat
 `ArgumentException`/`CryptographicException`/null. Originale già in
 `deprecated/commonlib/crypto/CryptoUtils.cs`. Verifica: `CryptoCBackedTests` 5/5
 (aggiunti key/nonce/tag invalidi); build standard verdi.
+
+## commonlib/paths/ — PackagesSearchPath con dedup/ordine nel runtime C
+
+`GmbiPaths.PackagesSearchPath` non calcola più in managed `Path.GetFullPath(local)==
+Path.GetFullPath(cache)` né costruisce l'array: `gmb_paths_host_packages_search`
+(`gmb_paths_host_abi.c`) normalizza i due percorsi, li confronta in modo ASCII
+case-insensitive e ritorna `local\ncache` oppure solo `cache`; `GmbiPathsNative` fa il
+marshalling e `GmbiPaths` divide in lista. Restano API e join host. Originale già in
+`deprecated/commonlib/paths/GmbiPaths.cs`. Verifica: `GmbiPathsCBackedTests` 1/1 (percorsi
+assoluti + contiene cache); build standard verdi.
