@@ -59,7 +59,7 @@ public static class FormatUtils
     }
 
     private static bool HasNumericTokens(string format)
-        => format.AsSpan().IndexOfAny('#', '0') >= 0;
+        => FormatNative.HasNumericTokens(format);
 
     /// <summary>Vero se il formato contiene token di data/ora fuori da literal/escape.</summary>
     public static bool ContainsDateTimeTokens(string format)

@@ -1252,3 +1252,11 @@ managed restano `MessageRow/MessageText` e `ScreenBuffer.PromptMessage`. Origina
 `deprecated/commonlib/tui/TuiClipperState.cs`. Verifica: `TuiPrimitivesCBackedTests` +
 `ScreenBufferCBackedTests` 22/22 (nuovo test prompt/cancellazione/riga non messaggio);
 build standard verdi.
+
+## commonlib/format/ — riconoscimento placeholder numerici di FORMAT nel runtime C
+
+`FormatUtils.HasNumericTokens` non scorre più la maschera in managed con
+`AsSpan().IndexOfAny('#', '0')`: delega a `gmb_fmt_has_numeric_tokens` in `gmb_format.c`
+(esposta da `FormatNative.HasNumericTokens`). Restano dispatch per tipo host e conversione
+OADate/seriali. Verifica: `FormatCBackedTests` 3/3 (aggiunti TimeSpan con maschera
+numerica `0` e data `HH:mm`); build standard verdi.

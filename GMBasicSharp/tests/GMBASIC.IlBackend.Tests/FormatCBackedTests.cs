@@ -47,5 +47,7 @@ public class FormatCBackedTests
         Assert.Equal("02", FormatUtils.FormatSingleDateTimeToken(
             new DateTime(2026, 1, 2), "dd", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal("1234.50", FormatUtils.FormatNumeric(1234.5, "0.00"));
+        Assert.Equal("1", FormatUtils.FormatValue(TimeSpan.FromDays(1), "0"));
+        Assert.Equal("00:00", FormatUtils.FormatValue(TimeSpan.FromDays(1), "HH:mm"));
     }
 }

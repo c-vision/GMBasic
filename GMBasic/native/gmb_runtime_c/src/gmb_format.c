@@ -509,6 +509,13 @@ int gmb_fmt_contains_datetime_tokens(const char* fmt) {
     return 0;
 }
 
+int gmb_fmt_has_numeric_tokens(const char* fmt) {
+    if (!fmt) return 0;
+    for (const char* p = fmt; *p; p++)
+        if (*p == '#' || *p == '0') return 1;
+    return 0;
+}
+
 int gmb_fmt_is_boolean_format(const char* fmt) {
     return fmt && strchr(fmt, ';') != NULL;
 }

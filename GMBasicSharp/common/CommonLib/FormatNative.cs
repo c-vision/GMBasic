@@ -37,6 +37,9 @@ internal static class FormatNative
     [DllImport(Lib, EntryPoint = "gmb_fmt_contains_datetime_tokens", CallingConvention = CallingConvention.Cdecl)]
     private static extern int ContainsDateTimeTokensRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? format);
 
+    [DllImport(Lib, EntryPoint = "gmb_fmt_has_numeric_tokens", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int HasNumericTokensRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? format);
+
     [DllImport(Lib, EntryPoint = "gmb_fmt_is_boolean_format", CallingConvention = CallingConvention.Cdecl)]
     private static extern int IsBooleanFormatRaw([MarshalAs(UnmanagedType.LPUTF8Str)] string? format);
 
@@ -55,6 +58,9 @@ internal static class FormatNative
 
     internal static bool ContainsDateTimeTokens(string format)
         => ContainsDateTimeTokensRaw(format) != 0;
+
+    internal static bool HasNumericTokens(string format)
+        => HasNumericTokensRaw(format) != 0;
 
     internal static bool IsBooleanFormat(string format)
         => IsBooleanFormatRaw(format) != 0;
