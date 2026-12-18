@@ -34,6 +34,42 @@ public class BspRuntimeCBackedTests
     }
 
     [Fact]
+    public void PageCache_Freshness_With_Dependencies_Sul_C()
+    {
+        var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gmb_bsp_cache_" + System.Guid.NewGuid().ToString("N"));
+        System.IO.Directory.CreateDirectory(dir);
+        try
+        {
+            var page = System.IO.Path.Combine(dir, "p.bsp");
+            var dep = System.IO.Path.Combine(dir, "h.inc");
+            System.IO.File.WriteAllText(page, "page");
+            System.IO.File.WriteAllText(dep, "dep");
+            var t0 = new System.DateTime(2026, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
+            System.IO.File.SetLastWriteTimeUtc(page, t0);
+            System.IO.File.SetLastWriteTimeUtc(dep, t0);
+            BspRuntime.ClearAll();
+            BspRuntime.CacheStore(page, new byte[] { 1 }, System.Array.Empty<object>(), System.Array.Empty<int>(),
+                dependencies: new[] { dep, System.IO.Path.Combine(dir, "missing.inc") });
+            Assert.NotNull(BspRuntime.CacheGet(page));
+
+            System.IO.File.SetLastWriteTimeUtc(dep, t0.AddMinutes(1));
+            Assert.Null(BspRuntime.CacheGet(page));
+
+            BspRuntime.CacheStore(page, new byte[] { 2 }, System.Array.Empty<object>(), System.Array.Empty<int>(),
+                dependencies: new[] { dep });
+            Assert.NotNull(BspRuntime.CacheGet(page));
+
+            System.IO.File.Delete(page);
+            Assert.Null(BspRuntime.CacheGet(page));
+        }
+        finally
+        {
+            try { System.IO.Directory.Delete(dir, true); } catch { }
+            BspRuntime.ClearAll();
+        }
+    }
+
+    [Fact]
     public void RenderCache_Ttl_Invalidate_Clear_Sul_C()
     {
         var old = BspRuntime.RenderCacheTtlMs;

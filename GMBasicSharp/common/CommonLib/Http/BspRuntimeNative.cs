@@ -35,6 +35,29 @@ internal static class BspRuntimeNative
     [DllImport(Lib, EntryPoint = "gmb_bsp_rc_free", CallingConvention = CallingConvention.Cdecl)]
     private static extern void p_free(IntPtr p);
 
+    [DllImport(Lib, EntryPoint = "gmb_bsp_rc_page_fresh", CallingConvention = CallingConvention.Cdecl)]
+    private static extern int p_page_fresh([MarshalAs(UnmanagedType.LPUTF8Str)] string path, long sourceTicks,
+        [In, MarshalAs(UnmanagedType.LPArray, SizeParamIndex = 3)] IntPtr[]? deps, int ndeps);
+
+    internal static bool PageFresh(string path, long sourceTicks, string[]? deps)
+    {
+        if (deps is null || deps.Length == 0)
+            return p_page_fresh(path, sourceTicks, null, 0) != 0;
+        var ptrs = new IntPtr[deps.Length];
+        try
+        {
+            for (var i = 0; i < deps.Length; i++)
+                if (!string.IsNullOrEmpty(deps[i]))
+                    ptrs[i] = Marshal.StringToCoTaskMemUTF8(deps[i]);
+            return p_page_fresh(path, sourceTicks, ptrs, ptrs.Length) != 0;
+        }
+        finally
+        {
+            for (var i = 0; i < ptrs.Length; i++)
+                if (ptrs[i] != IntPtr.Zero) Marshal.FreeCoTaskMem(ptrs[i]);
+        }
+    }
+
     internal static void RenderPut(string key, byte[] data)
         => p_put(key, data, (nuint)data.Length);
 

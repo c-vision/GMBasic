@@ -43,21 +43,10 @@ public static class BspRuntime
     {
         if (_pageCache.TryGetValue(path, out var cached))
         {
-            try
-            {
-                var fresh = File.Exists(path) && File.GetLastWriteTimeUtc(path) <= cached.SourceModified;
-                if (fresh && cached.Dependencies is { Length: > 0 } deps)
-                {
-                    foreach (var dep in deps)
-                        if (File.Exists(dep) && File.GetLastWriteTimeUtc(dep) > cached.SourceModified)
-                        {
-                            fresh = false;   // un .inc importato è più recente → ricompila
-                            break;
-                        }
-                }
-                if (fresh) return cached;
-            }
-            catch { /* file inaccessibile, ricompila */ }
+            bool fresh;
+            try { fresh = BspRuntimeNative.PageFresh(path, cached.SourceModified.Ticks, cached.Dependencies); }
+            catch { fresh = false; /* file inaccessibile, ricompila */ }
+            if (fresh) return cached;
             _pageCache.TryRemove(path, out _);
         }
         return null;

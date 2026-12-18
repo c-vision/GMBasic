@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <sys/stat.h>
 #if defined(_WIN32) || defined(_WIN64)
 #  include <windows.h>
 #endif
@@ -150,3 +151,38 @@ void gmb_bsp_rc_clear(void)
 }
 
 void gmb_bsp_rc_free(void* p) { free(p); }
+
+static long long bsp_file_mtime_ticks(const char* path)
+{
+    struct stat st;
+    if (!path || !*path || stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return -1;
+    long long sec, nsec = 0;
+#if defined(_WIN32) || defined(_WIN64)
+    sec = (long long)st.st_mtime;
+#elif defined(__APPLE__)
+    sec = (long long)st.st_mtimespec.tv_sec;
+    nsec = (long long)st.st_mtimespec.tv_nsec;
+#else
+    sec = (long long)st.st_mtim.tv_sec;
+    nsec = (long long)st.st_mtim.tv_nsec;
+#endif
+    return (sec + 62135596800LL) * 10000000LL + nsec / 100LL;
+}
+
+/* Cache pagina BSP: 1 se page esiste ed è <= source_ticks e nessuna dipendenza
+ * esistente è più recente (mtime in tick .NET 100ns, parità BspRuntime.CacheGet). */
+int gmb_bsp_rc_page_fresh(const char* path, long long source_ticks,
+                          const char* const* deps, int ndeps)
+{
+    long long m = bsp_file_mtime_ticks(path);
+    if (m < 0 || m > source_ticks) return 0;
+    if (deps)
+    {
+        for (int i = 0; i < ndeps; i++)
+        {
+            long long dm = bsp_file_mtime_ticks(deps[i]);
+            if (dm >= 0 && dm > source_ticks) return 0;
+        }
+    }
+    return 1;
+}

@@ -16,6 +16,8 @@ int  gmb_bsp_rc_get(const char* key, int ttl_ms, unsigned char** out_data, size_
 void gmb_bsp_rc_invalidate(const char* prefix);
 void gmb_bsp_rc_clear(void);
 void gmb_bsp_rc_free(void* p);
+int  gmb_bsp_rc_page_fresh(const char* path, long long source_ticks,
+                           const char* const* deps, int ndeps);
 
 #ifdef __cplusplus
 }

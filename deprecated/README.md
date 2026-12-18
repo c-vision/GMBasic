@@ -1568,3 +1568,16 @@ eccezioni: `gmb_dist_check_positive`, `check_probability`, `check_binomial`,
 `GeometricPmf`, `NegativeBinomialPmf` mappano gli status nelle stesse eccezioni
 tipate. Originale già in `deprecated/commonlib/numerics/Stats.cs`. Verifica:
 `NumericsCBackedTests` + `SciPyStatsInverseTests` 41/41; build standard verdi.
+
+## commonlib/http/ — freschezza cache pagine BSP (dipendenze) nel runtime C
+
+`BspRuntime.CacheGet` non controlla più in managed `File.Exists`/`File.GetLastWriteTimeUtc`
+della pagina e di ogni `.inc` dipendente: `gmb_bsp_rc_page_fresh` (`gmb_bsp_cache_abi.c`)
+confronta l'mtime (in tick .NET 100ns) della pagina e delle dipendenze esistenti con
+`SourceModified`, ritornando 1 solo se la pagina esiste e nessuna dipendenza è più
+recente. `BspRuntimeNative.PageFresh` fa il marshalling del path e dell'array di
+dipendenze (UTF-8). Restano in managed la cache dei `CachedPage` e il calcolo di
+`SourceModified` in `CacheStore` (adattatore host). Originali in
+`deprecated/commonlib/http/BspRuntime.cs` e `BspRuntimeNative.cs`. Verifica:
+`BspRuntimeCBackedTests` 3/3 (incluso test con dipendenze aggiornate/mancanti/pagina
+cancellata); build standard verdi.
