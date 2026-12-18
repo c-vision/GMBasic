@@ -1082,20 +1082,21 @@ gmb_val_t gmb_jarquebera(gmb_val_t data)
 {
     int n = 0;
     double* a = gmb_stats_to_arr(&data, &n);
-    double jb = 0, p = 0;
-    if (n >= 3)
+    if (n < 3)
     {
-        double mean = 0;
-        for (int i = 0; i < n; i++) mean += a[i];
-        mean /= n;
-        double m2 = 0, m3 = 0, m4 = 0;
-        for (int i = 0; i < n; i++) { double d = a[i] - mean; m2 += d * d; m3 += d * d * d; m4 += d * d * d * d; }
-        m2 /= n; m3 /= n; m4 /= n;
-        double s = m2 > 0 ? m3 / pow(m2, 1.5) : 0;
-        double k = m2 > 0 ? m4 / (m2 * m2) : 0;
-        jb = (n / 6.0) * (s * s + (k - 3.0) * (k - 3.0));
-        p = 1.0 - gmb_gamma_p(1.0, jb / 2.0);
+        free(a);
+        return gmb_make_dict(3, "Statistic", gmb_make_val_double(NAN), "PValue", gmb_make_val_double(NAN), "DegreesOfFreedom", gmb_make_val_double(NAN));
     }
+    double mean = 0;
+    for (int i = 0; i < n; i++) mean += a[i];
+    mean /= n;
+    double m2 = 0, m3 = 0, m4 = 0;
+    for (int i = 0; i < n; i++) { double d = a[i] - mean; m2 += d * d; m3 += d * d * d; m4 += d * d * d * d; }
+    m2 /= n; m3 /= n; m4 /= n;
+    double s = m2 > 0 ? m3 / pow(m2, 1.5) : 0;
+    double k = m2 > 0 ? m4 / (m2 * m2) : 0;
+    double jb = (n / 6.0) * (s * s + (k - 3.0) * (k - 3.0));
+    double p = 1.0 - gmb_gamma_p(1.0, jb / 2.0);
     free(a);
     return gmb_make_dict(3, "Statistic", gmb_make_val_double(jb), "PValue", gmb_make_val_double(p), "DegreesOfFreedom", gmb_make_val_double(NAN));
 }
@@ -1104,6 +1105,18 @@ gmb_val_t gmb_describe(gmb_val_t data)
 {
     int n = 0;
     double* a = gmb_stats_to_arr(&data, &n);
+    if (n <= 0)
+    {
+        free(a);
+        return gmb_make_dict(7,
+            "Nobs", gmb_make_val_double(0),
+            "Min", gmb_make_val_double(NAN),
+            "Max", gmb_make_val_double(NAN),
+            "Mean", gmb_make_val_double(NAN),
+            "Variance", gmb_make_val_double(NAN),
+            "Skewness", gmb_make_val_double(NAN),
+            "Kurtosis", gmb_make_val_double(NAN));
+    }
     double mean = 0;
     for (int i = 0; i < n; i++) mean += a[i];
     mean /= n;

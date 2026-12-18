@@ -148,8 +148,6 @@ public static partial class Numerics
     /// replicava scipy nemmeno approssimativamente per campioni non banali).</summary>
     public static StatisticalTestResult SkewTest(double[] data)
     {
-        var n = data.Length;
-        if (n < 3) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.SkewTest(data);
     }
 
@@ -158,16 +156,12 @@ public static partial class Numerics
     /// motivo di <see cref="SkewTest"/>.</summary>
     public static StatisticalTestResult KurtosisTest(double[] data)
     {
-        var n = data.Length;
-        if (n < 4) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.KurtosisTest(data);
     }
 
     /// <summary>scipy.stats.jarque_bera — JB = n/6·(S² + (K−3)²/4), p da chi²(2).</summary>
     public static StatisticalTestResult JarqueBeraTest(double[] data)
     {
-        var n = data.Length;
-        if (n < 3) return new StatisticalTestResult(double.NaN, double.NaN, double.NaN);
         return HypothesisNative.JarqueBera(data);
     }
 
@@ -178,16 +172,13 @@ public static partial class Numerics
     /// <summary>scipy.stats.mode — valore più frequente (pareggi → il più piccolo).</summary>
     public static double Mode(double[] data)
     {
-        if (data.Length == 0) return double.NaN;
         return StatsDistNative.Mode(data, data.Length);
     }
 
     /// <summary>scipy.stats.moment — momento centrale di ordine k (attorno alla media).</summary>
     public static double Moment(double[] data, int order)
     {
-        var n = data.Length;
-        if (n == 0) return double.NaN;
-        return StatsDistNative.Moment(data, n, order);
+        return StatsDistNative.Moment(data, data.Length, order);
     }
 
     /// <summary>scipy.stats.iqr — Q3 − Q1 (numpy.percentile, interpolazione lineare).</summary>
@@ -196,7 +187,6 @@ public static partial class Numerics
     /// <summary>scipy.stats.describe — statistiche descrittive complete.</summary>
     public static DescribeResult Describe(double[] data)
     {
-        if (data.Length == 0) return new DescribeResult(0, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN);
         var (nobs, vmin, vmax, mean, variance, skewness, kurtosis) = HypothesisNative.Describe(data);
         return new DescribeResult(nobs, vmin, vmax, mean, variance, skewness, kurtosis);
     }

@@ -408,6 +408,31 @@ public class NumericsCBackedTests
     }
 
     [Fact]
+    public void Stats_Normality_And_Describe_Guards_In_C()
+    {
+        var skew = CommonLib.Numerics.SkewTest([1, 2]);
+        Assert.True(double.IsNaN(skew.Statistic));
+        Assert.True(double.IsNaN(skew.PValue));
+        var kurt = CommonLib.Numerics.KurtosisTest([1, 2, 3]);
+        Assert.True(double.IsNaN(kurt.Statistic));
+        Assert.True(double.IsNaN(kurt.PValue));
+        var jb = CommonLib.Numerics.JarqueBeraTest([1, 2]);
+        Assert.True(double.IsNaN(jb.Statistic));
+        Assert.True(double.IsNaN(jb.PValue));
+
+        var desc = CommonLib.Numerics.Describe(Array.Empty<double>());
+        Assert.Equal(0, desc.Nobs);
+        Assert.True(double.IsNaN(desc.Min));
+        Assert.True(double.IsNaN(desc.Max));
+        Assert.True(double.IsNaN(desc.Mean));
+        Assert.True(double.IsNaN(desc.Variance));
+        Assert.True(double.IsNaN(desc.Skewness));
+        Assert.True(double.IsNaN(desc.Kurtosis));
+        Assert.True(double.IsNaN(CommonLib.Numerics.Mode(Array.Empty<double>())));
+        Assert.True(double.IsNaN(CommonLib.Numerics.Moment(Array.Empty<double>(), 2)));
+    }
+
+    [Fact]
     public void Numerics_Scalar_Facade_Delegates_To_C()
     {
         AssertClose(5.0, CommonLib.Numerics.Add(2.0, 3.0));

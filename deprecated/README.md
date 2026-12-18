@@ -1394,3 +1394,13 @@ strutturali `rows == 0`/`cols == 0` e il flatten row-major. Originale archiviato
 `deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests` +
 `SciPyStatsInverseTests` 31/31 (nuovo test tabella tutta-zero/colonne vuote); build
 standard verdi.
+
+## commonlib/numerics/ — guardie normalità/descrittive nel runtime C
+
+`StatsCommon` non decide più in managed i casi vuoti/piccoli: `SkewTest`,
+`KurtosisTest`, `JarqueBeraTest`, `Mode`, `Moment` e `Describe` inoltrano direttamente
+ai kernel. `gmb_jarquebera` (`gmb_stats.c`) ritorna dict a NaN per `n < 3` (prima
+0/0, ora parità con IL/PCode) e `gmb_describe` gestisce `n <= 0` ritornando `Nobs=0`
+e NaN senza accedere a `a[0]`. Originale già in
+`deprecated/commonlib/numerics/StatsCommon.cs`. Verifica: `NumericsCBackedTests` +
+`SciPyStatsInverseTests` 32/32 (nuovo test guardie); build standard verdi.
